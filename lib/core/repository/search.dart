@@ -302,7 +302,9 @@ extension HubRepositorySearch on HubRepository {
           'action' => '本人が追加した行動（整理しません）',
           _ => '未整理',
         };
-        out.writeln('種類: ${HubRepository._bundleKindLabels[root.kind]} / 状態: $state');
+        out.writeln(
+          '種類: ${HubRepository._bundleKindLabels[root.kind]} / 状態: $state',
+        );
         if (owned != null) out.writeln('プロジェクト: ${projectLabel(owned)}、本人指定');
         final estimated = unit.related.where((p) => p != owned).toList()
           ..sort();

@@ -416,6 +416,13 @@
 - `test/progress_test.dart`で確認: 対応表（`item_progress`）と項目一覧の`progress`の読み方（不正な印は本体と同じく一覧ごと読まない）、ひとことの規則が本体と同じこと、Dartが保存した`item-progress`の依頼（付ける・見た印を添えたひとことの書き直し）を固定参照の本体が受理して項目一覧とNOWに反映し、ひとことをNOWに載せないこと（`scripts/check_request_protocol.mjs`）、画面で見た印と読み直した印が違うときや連絡待ちの項目・対応前の本体には送らないこと、「取りかかる」「どこまで進んだか書く」「取りかかり中をやめる」の操作と、ホーム・「次の一手」の先頭への表示、先に済ませることとの組み合わせ（片付いた後は取りかかり中だけに出し、先待ちの間は出さない）。
 - 未検証: Mac・Androidの実機での表示（ネイティブ側の変更はありません）。週次レビューの「止まった取りかかり中」の欄と、プロジェクト未定の行動の行での操作は、ウィジェットテストでは確かめていません。
 
+## repository.dartの分割（2026-11-29）
+
+- Linux上のFlutter 3.47.9で、静的解析の指摘なし、共通テスト（667件）はすべて成功。本体の固定参照は変えていません。
+- `lib/core/repository.dart`（6,367行）の分割は振る舞いを変えない移動です。メソッドを`lib/core/repository/`の`part`ファイルの拡張へ移し、元のファイルの行と分割後の行を突き合わせて、意図した変更（拡張の宣言・静的メンバーの`HubRepository.`での修飾・拡張のメソッドを使うファイルでの`repository.dart`の読み込み）だけであることを確かめました。拡張の中では同じ名前のトップレベルの関数・変数が`HubRepository`のメンバーより先に解決されるため、メンバー名と、読み込んでいるライブラリのトップレベルの名前に重なりがないことも確かめました。
+- 受付の読み取り（`_readIntake`、1,525行）は、依頼の種類ごとの形の確認（`_checkIntakeRequest`）と受付の一覧の見出し（`_intakeTitle`）を別の関数にしました。形の確認は副作用がなく、合わなければ例外で読めない依頼として扱う点も同じです。`scripts/check_file_sizes.sh`の警告から`repository`系のファイルは消えました。
+- 未検証: Mac・Androidの実機での表示（ネイティブ側の変更はありません）。
+
 ## 再検証
 
 基本検証は `scripts/verify.sh`、release生成は `scripts/build.sh macos` と `scripts/build.sh android` です。上流protocol検査はDartテストから本体を呼び出します。GitHub Actions（`.github/workflows/ci.yml`）も、push・pull requestごとにLinux上で `scripts/verify.sh` を実行します（submoduleを含めて取得し、Node 24とFlutter 3.47.9を用意します。actionsはcommitのSHAで固定し、権限は`contents: read`だけです）。MacのSwift検査とビルド、Androidのビルドは含みません。Release用のビルドと公開は別のワークフロー（`.github/workflows/release.yml`。READMEの「リリースの自動公開」）で、pull requestで `android/`・`macos/`・`scripts/build.sh` などを変えたときも、両OSのビルドだけを確かめます。

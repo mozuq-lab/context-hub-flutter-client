@@ -449,7 +449,8 @@ extension HubRepositoryIntakeChecks on HubRepository {
                 (m['project'] is! String ||
                     !projectIdPattern.hasMatch(m['project']))) ||
             m.containsKey('tool') ||
-            (m['meta'] != null && HubRepositoryUnassigned._actionSourceOf(m['meta']) == null))) {
+            (m['meta'] != null &&
+                HubRepositoryUnassigned._actionSourceOf(m['meta']) == null))) {
       throw const FormatException();
     }
     final decision = [
