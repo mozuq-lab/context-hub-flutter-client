@@ -979,6 +979,11 @@ class RepeatRule {
     'weekdays': ?weekdays,
   };
 
+  /// 間隔が7日以内の繰り返し（毎日・N日ごと（7日まで）・毎週・曜日の指定）。本体のshortRepeatと同じ。
+  /// 次の回がいつも「7日以内」に入るので、待っている回を「定例」の欄にたたむ。
+  bool get shortInterval =>
+      unit == 'day' ? every <= 7 : unit == 'week' && every == 1;
+
   /// 本体が受け付ける形か（単位・間隔の範囲と、曜日は毎週にだけ小さい順で付くこと）。依頼を書く前に確かめる。
   bool get wellFormed =>
       units.contains(unit) &&
@@ -1171,11 +1176,14 @@ const scheduleBucketLabels = {
   return (bucket: bucket, hidden: hidden);
 }
 
-/// 次の回を待っている定例か（繰り返しがあり、期日が今日より後）。本体のawaitingRoundと同じ。
+/// 次の回を待っている定例か（間隔の短い繰り返しがあり、期日が今日より後）。本体のawaitingRoundと同じ。
 /// 期日が来た回（今日・期限切れ）だけを期日の欄に出し、待っている回は「定例」の欄にたたむ
 /// （毎日・毎週の定例が「7日以内」に出続けないように）。見直す日まで休ませている項目は呼ぶ側で先に除く。
+/// 2週ごと・毎月などの間隔の長い定例は、ふつうの期日と同じく7日前から「7日以内」に出す。
 bool awaitingRound(NowItemRef item, String today) =>
-    item.repeat != null && item.due != null && item.due!.compareTo(today) > 0;
+    item.repeat?.shortInterval == true &&
+    item.due != null &&
+    item.due!.compareTo(today) > 0;
 
 class HubDigest {
   HubDigest({required this.body, this.generatedAt, this.periodDays});

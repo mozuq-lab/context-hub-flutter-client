@@ -460,7 +460,7 @@ extension HubNext on HubViewState {
           padding: const EdgeInsets.only(top: 20),
           child: emptyText(
             context,
-            '「${[if (filter != null) effortFilters[filter], if (contextChoice != null) contextChoice == contextFilterNone ? '札なし' : '@$contextChoice'].join('・')}」に合う${sectionLabels[section]}はありません。目安と札は各項目の「…」から付けられます。',
+            '「${[if (filter != null) effortFilters[filter], if (contextChoice != null) contextChoice == contextFilterNone ? '札なし' : '@$contextChoice'].join('・')}」に合う${sectionLabels[section]}はありません${routines.length + resting.length > 0 ? '（合うもののうち、次の回を待っている定例・見直す日まで休ませている項目${routines.length + resting.length}件は下にたたんでいます）' : ''}。目安と札は各項目の「…」から付けられます。',
           ),
         )
       else if (count[section] == 0)
@@ -579,7 +579,7 @@ extension HubNext on HubViewState {
             key: const Key('next-routines'),
             title: Text('定例（次の回を待っているもの ${routines.length}件）'),
             subtitle: Text(
-              '期日が来た回は、上の「今日」に出ます。最も近い回は ${dateWithWeekday(routines.first.$3.due!)} です。',
+              '毎日・毎週などの定例は、期日が来た回だけを上の期日の欄に出します。最も近い回は ${dateWithWeekday(routines.first.$3.due!)} です。',
             ),
             childrenPadding: const EdgeInsets.fromLTRB(18, 0, 18, 6),
             expandedCrossAxisAlignment: CrossAxisAlignment.start,

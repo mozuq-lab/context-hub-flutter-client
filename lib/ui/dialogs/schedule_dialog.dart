@@ -39,14 +39,31 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
       c.text.trim().isEmpty ? null : c.text.trim();
   String? problem(TextEditingController c) => scheduleDateProblem(c.text);
 
-  Widget field(String key, String label, String help, TextEditingController c) =>
-      ScheduleDateField(
-        keyPrefix: 'schedule-$key',
-        label: label,
-        help: help,
-        controller: c,
-        onChanged: () => setState(() {}),
-      );
+  Widget field(
+    String key,
+    String label,
+    String help,
+    TextEditingController c, {
+    VoidCallback? onChanged,
+  }) => ScheduleDateField(
+    keyPrefix: 'schedule-$key',
+    label: label,
+    help: help,
+    controller: c,
+    onChanged: () => setState(onChanged ?? () {}),
+  );
+
+  /// 期日を変えたとき。消したら繰り返しの選択も外し（入れ直したときに前の選択が黙って戻らない）、
+  /// 曜日を指定した繰り返しを選んでいれば、新しい期日をその曜日の最初の日に合わせる。
+  void dueChanged() {
+    final on = value(due), days = repeat?.weekdays;
+    if (on == null) {
+      if (widget.repeatSupported) repeat = null;
+    } else if (widget.repeatSupported && days != null && problem(due) == null) {
+      final aligned = alignToWeekdays(on, days);
+      if (aligned != on) due.text = aligned;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -78,7 +95,15 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 16),
-              field('due', '期日（任意）', '過ぎた・今日・7日以内になると「次の一手」の先頭に出ます。', due),
+              field(
+                'due',
+                '期日（任意）',
+                widget.repeatSupported
+                    ? '過ぎた・今日・7日以内になると「次の一手」の先頭に出ます。毎日・毎週などの定例は、期日が来た回だけを出します。'
+                    : '過ぎた・今日・7日以内になると「次の一手」の先頭に出ます。',
+                due,
+                onChanged: dueChanged,
+              ),
               if (widget.repeatSupported) ...[
                 const SizedBox(height: 14),
                 const Text('繰り返し（定例）', style: TextStyle(fontSize: 13)),

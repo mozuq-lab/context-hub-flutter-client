@@ -66,7 +66,9 @@ try{
   const item=(await readNowItems(vault,packet.project_id)).items.find(i=>i.key===packet.item_key);
   const clearing=packet.due===null&&packet.review_after===null;
   // 繰り返しを省いた依頼は今の繰り返しを保ち、添えた依頼はそのとおりにする（毎月は期日の日を覚える）。
-  if(packet.repeat!==undefined)assert.deepEqual(record.repeat??null,packet.repeat&&packet.due?{...packet.repeat,...(packet.repeat.unit==='month'?{day:Number(packet.due.slice(8))}:{})}:null);
+  // 曜日を外す依頼（weekdays: null）は、曜日のない繰り返しとして記録される。
+  const sent=packet.repeat?(({weekdays,...base})=>weekdays?{...base,weekdays}:base)(packet.repeat):packet.repeat;
+  if(packet.repeat!==undefined)assert.deepEqual(record.repeat??null,sent&&packet.due?{...sent,...(sent.unit==='month'?{day:Number(packet.due.slice(8))}:{})}:null);
   // 項目一覧では、曜日の指定をrepeatの外（scheduleのweekdays）に書く（曜日を知らない版のアプリがrepeatを読めるように）。
   const listed=(()=>{if(!record.repeat)return {};const {weekdays,...base}=record.repeat;return {repeat:base,...(weekdays?{weekdays}:{})};})();
   assert.deepEqual(item.schedule,clearing?null:{id:record.id,due:packet.due,review_after:packet.review_after,...listed});

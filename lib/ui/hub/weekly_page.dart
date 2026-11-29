@@ -115,7 +115,12 @@ extension HubWeekly on HubViewState {
   List<(WeeklyItem, HubProject?, NowEntry?, NowItemRef)> get weeklyDated =>
       weeklyRows(
         repo.weeklyReview?.dated ?? const [],
-        (i, w) => !i.waiting && !i.someday && i.due == w.date,
+        // 次の回を待っている定例は、本体の週次レビューも期日の行に入れない（古い本体の一覧や、反映前に今の回を片付けた項目を除く）。
+        (i, w) =>
+            !i.waiting &&
+            !i.someday &&
+            i.due == w.date &&
+            !awaitingRound(i, hubToday()),
       );
 
   /// 次の一手も連絡待ちもない進行中のプロジェクト（足した行動が反映待ちのものは除く）。

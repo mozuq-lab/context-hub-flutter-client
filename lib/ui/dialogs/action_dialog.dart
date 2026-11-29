@@ -237,11 +237,21 @@ class _ActionDialogState extends State<ActionDialog> {
                 ScheduleDateField(
                   keyPrefix: 'action-due',
                   label: '期日（任意）',
-                  help: '過ぎた・今日・7日以内になると「次の一手」の先頭に出ます。',
+                  help: widget.repeatChoice
+                      ? '過ぎた・今日・7日以内になると「次の一手」の先頭に出ます。毎日・毎週などの定例は、期日が来た回だけを出します。'
+                      : '過ぎた・今日・7日以内になると「次の一手」の先頭に出ます。',
                   controller: due,
                   // 期日を消したら繰り返しの選択も外す（日付を入れ直したときに、前の選択が黙って戻らない）。
+                  // 曜日を指定した繰り返しを選んでいれば、新しい期日をその曜日の最初の日に合わせる。
                   onChanged: () => setState(() {
-                    if (due.text.trim().isEmpty) repeat = null;
+                    final on = due.text.trim(), days = repeat?.weekdays;
+                    if (on.isEmpty) {
+                      repeat = null;
+                    } else if (days != null &&
+                        scheduleDateProblem(due.text) == null) {
+                      final aligned = alignToWeekdays(on, days);
+                      if (aligned != on) due.text = aligned;
+                    }
                   }),
                   offsets: scheduleDayOffsets.take(4).toList(),
                 ),

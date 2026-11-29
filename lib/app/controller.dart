@@ -2848,7 +2848,7 @@ class HubController extends ChangeNotifier {
         // 依頼する日付と最新の日付記録を含め、同じ内容の再試行だけを同じ操作として扱う。
         // 項目の現在の日付のIDは外すと元に戻るため、付ける→外す→同じ日付を付ける、で過去の操作と混ざらないよう
         // 外した記録も含む最新の記録IDを使う（引き継いだ日付は項目のキーに記録がないため、現在の日付のIDも含める）。
-        return 'schedule/$projectId/$itemKey/${parsed.latestScheduleIdFor(itemKey) ?? '-'}/${found.scheduleId ?? '-'}/${due ?? '-'}/${reviewAfter ?? '-'}${withRepeat ? '/${repeat == null ? 'none' : '${repeat.unit}${repeat.every}${repeat.weekdays?.join() ?? ''}'}' : ''}';
+        return 'schedule/$projectId/$itemKey/${parsed.latestScheduleIdFor(itemKey) ?? '-'}/${found.scheduleId ?? '-'}/${due ?? '-'}/${reviewAfter ?? '-'}${withRepeat ? '/${repeat == null ? 'none' : '${repeat.unit}${repeat.every}${repeat.weekdays == null ? '' : '-${repeat.weekdays!.join()}'}'}' : ''}';
       },
       (service, parsed, operation) => service.saveItemSchedule(
         operation,

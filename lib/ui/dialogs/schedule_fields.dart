@@ -154,7 +154,8 @@ class RepeatChips extends StatelessWidget {
               ChoiceChip(
                 key: Key('$keyPrefix-weekdays'),
                 label: const Text('曜日を選ぶ'),
-                selected: days != null && selected != RepeatRule.workdays,
+                // 平日も曜日の指定なので、曜日の札を出している間はこちらも選ばれた形にする（平日の札と並んで点く）。
+                selected: days != null,
                 onSelected: enabled
                     ? (_) => onChanged(
                         days != null
