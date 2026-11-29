@@ -322,7 +322,7 @@ extension HubItemRows on HubViewState {
           ),
           enabled: !c.composing,
           value: () => addAction(project: project, from: from),
-          child: const Text('自分の行動にする'),
+          child: const Text('やることに確定'),
         ),
       if (movable)
         PopupMenuItem(
@@ -479,7 +479,7 @@ extension HubItemRows on HubViewState {
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     child: Text('報告済み（反映待ち）', style: noteStyle(context)),
                   ),
-              // 「提案」の行は、自分の行動にするのが主な操作なので、そのまま出す。
+              // 「提案」の行は、「やることに確定」が主な操作なので、そのまま出す。
               if (entry.itemKey == null &&
                   !project.merged &&
                   repo.intakeFeatures.actions)
@@ -492,7 +492,7 @@ extension HubItemRows on HubViewState {
                         ? null
                         : () => addAction(project: project, from: from),
                     icon: const Icon(Icons.person_add_alt, size: 15),
-                    label: const Text('自分の行動にする'),
+                    label: const Text('やることに確定'),
                   ),
               for (final id in entry.references)
                 sourceLink(

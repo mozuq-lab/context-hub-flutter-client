@@ -146,7 +146,7 @@ class _ActionDialogState extends State<ActionDialog> {
             (!widget.dueChoice || scheduleDateProblem(due.text) == null);
     return HubAlertDialog(
       key: const Key('action-dialog'),
-      title: Text(widget.from == null ? '次の一手を追加' : '自分の行動にする'),
+      title: Text(widget.from == null ? '次の一手を追加' : 'やることに確定'),
       onClose: () => Navigator.pop(context),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
@@ -355,7 +355,13 @@ class _ActionDialogState extends State<ActionDialog> {
                   repeat: nextRepeat,
                 ))
               : null,
-          child: Text(lines.length > 1 ? '${lines.length}件を追加する' : '追加する'),
+          child: Text(
+            widget.from != null
+                ? '確定する'
+                : lines.length > 1
+                ? '${lines.length}件を追加する'
+                : '追加する',
+          ),
         ),
       ],
     );

@@ -183,7 +183,7 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('プロジェクト未定のAIの行から「自分の行動にする」を開くと、プロジェクト未定を選んでおく', (t) async {
+  testWidgets('プロジェクト未定のAIの行から「やることに確定」を開くと、プロジェクト未定を選んでおく', (t) async {
     final a = MemoryUIAccess(), c = await sample(t, a, inboxFiles());
     await t.tap(find.byKey(const Key('home-unassigned')));
     await t.pumpAndSettle();
@@ -209,7 +209,7 @@ void main() {
     await t.pumpAndSettle();
     // 反映待ちの間は、元の行に操作を出さない。
     expect(find.byKey(Key('unassigned-take-$tag')), findsNothing);
-    expect(find.text('自分の行動にしました（反映待ち）'), findsOneWidget);
+    expect(find.text('やることに確定しました（反映待ち）'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
@@ -237,7 +237,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(Key('unassigned-action-$tag')), findsOneWidget);
     expect(find.text('本人が追加: 電池を買う'), findsOneWidget);
-    // 本人が追加した行動には、自分の行動にする操作は出さない。
+    // 本人が追加した行動には、「やることに確定」は出さない。
     expect(find.byKey(Key('unassigned-take-$tag')), findsNothing);
     await t.ensureVisible(find.byKey(Key('unassigned-resolve-$tag')));
     await t.tap(find.byKey(Key('unassigned-resolve-$tag')));
@@ -257,7 +257,7 @@ void main() {
     expect(c.repository!.intakeFeatures.unassignedActions, isFalse);
     await t.tap(find.byKey(const Key('home-unassigned')));
     await t.pumpAndSettle();
-    // 対応前の本体は引き取った行を一覧から外さないため、プロジェクト未定の行に「自分の行動にする」を出さない。
+    // 対応前の本体は引き取った行を一覧から外さないため、プロジェクト未定の行に「やることに確定」を出さない。
     for (final item in c.repository!.unassignedItems) {
       expect(
         find.byKey(Key('unassigned-take-${item.key.substring(0, 12)}')),
