@@ -25,6 +25,16 @@ import '../core/parser.dart' show clip, projectIdPattern;
 import '../core/secrets.dart' show SecretPolicy;
 import '../ai/guided_services.dart';
 
+/// 行動をまとめて追加した結果。[saved]は保存できた件数、[total]は頼んだ件数。
+/// [last]は、最後に結果の分かった依頼。すべて保存できたときは最後の依頼、保存を確認できずに止まったときはその依頼、
+/// 途中の失敗で止まったときは、その前に保存できた最後の依頼。[error]は、途中の失敗で止まったときの理由（それ以外はnull）。
+typedef ActionBatch = ({
+  int saved,
+  int total,
+  CaptureResult last,
+  Object? error,
+});
+
 class ReviewConfirmation {
   ReviewConfirmation(
     this.candidate,
@@ -2506,21 +2516,75 @@ class HubController extends ChangeNotifier {
   /// [projectId]が[unassignedScope]なら、プロジェクトを決めずにプロジェクト未定の次の一手へ載せる。
   /// [from]はAIが読み取った行（提案・作業要約の次の一手）を行動にするときの元の行。文面は本人が直したもの。
   /// [effort]と[contexts]は、追加と一緒に付ける手間の目安と場所・道具の札（本人が選んだときだけ）。
+  /// [due]と[repeat]は、追加と一緒に付ける期日と定例の繰り返し（本人が選んだときだけ。繰り返しには期日が要る）。
   Future<CaptureResult> requestAction(
     String projectId,
     String text, {
     ActionSource? from,
     String? effort,
     List<String>? contexts,
-  }) {
-    if (!validActionText(text)) {
+    String? due,
+    RepeatRule? repeat,
+  }) async {
+    final batch = await requestActions(
+      projectId,
+      [text],
+      from: from,
+      effort: effort,
+      contexts: contexts,
+      due: due,
+      repeat: repeat,
+    );
+    return batch.last;
+  }
+
+  /// 保存できずに残った、次の一手の追加の内容。端末のメモリにだけ持ち、次に追加の画面を開いたときに戻す（書いた行を失わないため）。
+  /// 書いたVaultと一緒に持ち、別のVaultでは戻さない。
+  ({String identity, ActionDraft draft})? _actionDraft;
+  ActionDraft? get actionDraft =>
+      _actionDraft != null && _actionDraft!.identity == location?.identity
+      ? _actionDraft!.draft
+      : null;
+  set actionDraft(ActionDraft? value) => _actionDraft =
+      value == null || location == null
+      ? null
+      : (identity: location!.identity, draft: value);
+
+  /// 本人が決めた行動を、まとめて「次の一手」へ載せる（買い物のように、1行に1件で書いたもの）。
+  /// 現状を1回だけ確かめ、1件ずつ別の依頼として保存する。手間の目安・札・期日・繰り返しは、どの行動にも同じものを付ける。
+  /// 保存を確認できない依頼が出たら、そこで止める（残りは保存しない）。[from]は1件のときだけ指定できる。
+  Future<ActionBatch> requestActions(
+    String projectId,
+    List<String> texts, {
+    ActionSource? from,
+    String? effort,
+    List<String>? contexts,
+    String? due,
+    RepeatRule? repeat,
+  }) async {
+    if (texts.isEmpty ||
+        texts.length > actionBatchMax ||
+        texts.toSet().length != texts.length ||
+        (from != null && texts.length != 1)) {
+      throw StateError('まとめて追加できるのは、文面の違う行動$actionBatchMax件までです。');
+    }
+    if (!texts.every(validActionText)) {
       throw StateError('行動は1行・$actionTextChars文字以内で、前後に空白を付けずに入力してください。');
     }
     if ((effort != null && !itemEfforts.contains(effort)) ||
         (contexts != null && !validContextTags(contexts))) {
       throw StateError('手間の目安と札を選び直してください。');
     }
-    return _confirmedRequest(
+    if ((due != null && !validScheduleDate(due)) ||
+        (repeat != null && due == null)) {
+      throw StateError('期日と繰り返しを選び直してください（繰り返しには期日が要ります）。');
+    }
+    // 同じ内容の再試行だけを同じ操作として扱う。保存できたら操作IDを外すので、同じ文面を改めて足すこともできる。
+    String keyOf(String text) =>
+        'action/$projectId/${digest(jsonEncode([text, from?.inputId, from?.text, from?.key, effort, contexts, due, repeat?.toJson()]))}';
+    var saved = 0;
+    Object? error;
+    final last = await _confirmedRequest(
       (parsed) {
         if (!parsed.intakeFeatures.actions) {
           throw StateError('Mac miniの本体が次の一手の直接追加に対応していません。本体を更新してください。');
@@ -2528,6 +2592,10 @@ class HubController extends ChangeNotifier {
         if ((effort != null && !parsed.intakeFeatures.actionEffort) ||
             (contexts != null && !parsed.intakeFeatures.actionContexts)) {
           throw StateError('Mac miniの本体が、追加と一緒に手間の目安や札を付けることに対応していません。本体を更新してください。');
+        }
+        if ((due != null && !parsed.intakeFeatures.actionDue) ||
+            (repeat != null && !parsed.intakeFeatures.actionRepeat)) {
+          throw StateError('Mac miniの本体が、追加と一緒に期日や繰り返しを付けることに対応していません。本体を更新してください。');
         }
         // プロジェクト未定の置き場を指定したときは、プロジェクトを付けずに追加する（対応した本体だけが受け付ける）。
         final unassigned = projectId == unassignedScope;
@@ -2577,18 +2645,43 @@ class HubController extends ChangeNotifier {
         if (from != null && parsed.takenOver(from.inputId, from.text)) {
           throw StateError('この行は既に「やることに確定」しています。次の一手を確認してください。');
         }
-        // 同じ内容の再試行だけを同じ操作として扱う。保存できたら操作IDを外すので、同じ文面を改めて足すこともできる。
-        return 'action/$projectId/${digest(jsonEncode([text, from?.inputId, from?.text, from?.key, effort, contexts]))}';
+        return keyOf(texts.first);
       },
-      (service, parsed, operation) => service.saveAction(
-        operation,
-        projectId,
-        text,
-        from: from,
-        effort: effort,
-        contexts: contexts,
-      ),
+      (service, parsed, _) async {
+        late CaptureResult result;
+        for (final text in texts) {
+          // 文面ごとの操作IDで、1件ずつ保存する（1件目は、確認で決めた操作IDと同じになる）。
+          final key = '${service.location.identity}/${keyOf(text)}';
+          final id = _reviewOperations.putIfAbsent(
+            key,
+            () => const Uuid().v4(),
+          );
+          try {
+            result = await service.saveAction(
+              id,
+              projectId,
+              text,
+              from: from,
+              effort: effort,
+              contexts: contexts,
+              due: due,
+              repeat: repeat,
+            );
+          } catch (e) {
+            // 1件も保存していなければ、失敗をそのまま伝える。途中の失敗は、保存できた件数と理由を一緒に伝える。
+            if (saved == 0) rethrow;
+            error = e;
+            return result;
+          }
+          // 保存を確認できない依頼の後は、保存と反映で確かめるまで次を保存しない。
+          if (!result.saved) return result;
+          _reviewOperations.remove(key);
+          saved++;
+        }
+        return result;
+      },
     );
+    return (saved: saved, total: texts.length, last: last, error: error);
   }
 
   /// 本人が追加した行動を、別の置き場（プロジェクト・プロジェクト未定）へ移す依頼を保存する。

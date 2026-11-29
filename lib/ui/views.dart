@@ -23,6 +23,7 @@ export 'dialogs/project_status_dialog.dart';
 export 'dialogs/schedule_dialog.dart';
 export 'dialogs/steps_dialog.dart';
 export 'dialogs/wait_dialog.dart';
+export 'hub/action_add.dart';
 export 'hub/day_close_section.dart';
 export 'hub/home_page.dart';
 export 'hub/hub_common.dart';

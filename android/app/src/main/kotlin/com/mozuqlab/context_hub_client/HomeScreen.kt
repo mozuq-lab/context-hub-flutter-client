@@ -21,6 +21,8 @@ import org.json.JSONObject
 object LaunchActions {
     private const val PREFIX = "com.mozuqlab.contexthub.action."
     const val CAPTURE = PREFIX + "CAPTURE"
+    /** 本人が決めた行動（買い物のような単発のやること・定例）を、次の一手に追加する画面を開く。 */
+    const val ACTION = PREFIX + "ACTION"
     const val GUIDED = PREFIX + "GUIDED"
     const val NEXT = PREFIX + "NEXT"
     /** 確認待ちの通知から、増えた判断待ちを判断できる画面を開く。 */
@@ -48,8 +50,9 @@ object LaunchActions {
                     .build()
             manager.setDynamicShortcuts(listOf(
                 shortcut("capture", CAPTURE, R.string.shortcut_capture_short, R.string.shortcut_capture_long, R.drawable.ic_shortcut_capture, 0),
-                shortcut("guided", GUIDED, R.string.shortcut_guided_short, R.string.shortcut_guided_long, R.drawable.ic_shortcut_guided, 1),
-                shortcut("next", NEXT, R.string.shortcut_next_short, R.string.shortcut_next_long, R.drawable.ic_shortcut_next, 2),
+                shortcut("action", ACTION, R.string.shortcut_action_short, R.string.shortcut_action_long, R.drawable.ic_shortcut_action, 1),
+                shortcut("guided", GUIDED, R.string.shortcut_guided_short, R.string.shortcut_guided_long, R.drawable.ic_shortcut_guided, 2),
+                shortcut("next", NEXT, R.string.shortcut_next_short, R.string.shortcut_next_long, R.drawable.ic_shortcut_next, 3),
             ))
         } catch (_: Exception) {
             // 登録できなくても、アプリの通常の操作は使える。
@@ -61,6 +64,7 @@ object LaunchActions {
         if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
         return when (intent.action) {
             CAPTURE -> "capture"
+            ACTION -> "action"
             GUIDED -> "guided"
             NEXT -> "next"
             ATTENTION -> "attention"

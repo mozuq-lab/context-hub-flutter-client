@@ -611,6 +611,20 @@ class ActionSource {
   final String? key;
 }
 
+/// まとめて追加できる行動の件数（1行に1件で書いたものを、1件ずつ別の依頼として保存する）。
+const actionBatchMax = 10;
+
+/// 次の一手を追加する画面で決めた内容。[texts]は追加する行動（1行に1件。ふつうは1件）。
+/// 手間の目安・札・期日・繰り返しは、どの行動にも同じものを付ける。
+typedef ActionDraft = ({
+  String projectId,
+  List<String> texts,
+  String? effort,
+  List<String>? contexts,
+  String? due,
+  RepeatRule? repeat,
+});
+
 /// 本人が追加を依頼し、まだNOWの項目一覧に載っていない行動（端末に保存した依頼・Miniが受け付けた依頼）。
 class PendingAction {
   const PendingAction({
@@ -620,9 +634,19 @@ class PendingAction {
     required this.state,
     this.from,
     this.inputId,
+    this.due,
+    this.repeat,
   });
   final String requestId, projectId, text, state;
   final ActionSource? from;
+
+  /// 追加と一緒に頼んだ期日（YYYY-MM-DD）と定例の繰り返し。添えていなければnull。
+  final String? due;
+  final RepeatRule? repeat;
+
+  /// 反映待ちの行に添える、頼んだ期日と繰り返しの表示（本体が載せた後の行と同じ書き方）。添えていなければ空文字。
+  String get scheduleLabel =>
+      due == null ? '' : '期日 $due${repeat == null ? '' : '（${repeat!.label}）'}';
 
   /// Mac miniが受け付けた行動の入力ID（受け付け前はnull）。
   final String? inputId;

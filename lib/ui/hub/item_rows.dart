@@ -62,7 +62,10 @@ extension HubItemRows on HubViewState {
           style: const TextStyle(fontSize: 15),
         ),
         Text(
-          '反映待ち（${intakeStateLabel(action.state)}）',
+          [
+            '反映待ち（${intakeStateLabel(action.state)}）',
+            if (action.scheduleLabel.isNotEmpty) action.scheduleLabel,
+          ].join('・'),
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],

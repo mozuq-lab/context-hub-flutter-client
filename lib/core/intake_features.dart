@@ -174,6 +174,16 @@ class IntakeFeatures {
   bool get actionContexts =>
       actions && contexts && actionFields.contains('contexts');
 
+  /// 行動を追加するときに、期日を一緒に付けられる（追加の反映を待ってから付け直さなくてよい）。
+  bool get actionDue =>
+      actions &&
+      operations.contains('item-schedule') &&
+      actionFields.contains('due');
+
+  /// 行動を追加するときに、期日と一緒に定例の繰り返しを付けられる。
+  bool get actionRepeat =>
+      actionDue && repeat && actionFields.contains('repeat');
+
   /// 本人が追加した行動を、別のプロジェクト・プロジェクト未定へ移せる（移す先へ元の行動を指す行動を足す）。
   /// 対応前の本体は元の行動を一覧から外さず二重に並ぶため、移す操作を出さない。
   bool get actionMoves => actions && actionMoveSupport;
