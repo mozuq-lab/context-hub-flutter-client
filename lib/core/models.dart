@@ -1628,8 +1628,16 @@ class SomedayEntry {
 /// 「いつかやる」を見直していないとみなす日数の既定（本体の`someday_review_days`がないとき）。
 const somedayReviewDaysDefault = 30;
 
-/// 本体のsomeday-reviewsの判断。add: アイデアを置く / keep: そのまま / start: 始めた / drop: やめた。
-const somedayReviewActions = ['add', 'keep', 'start', 'drop'];
+/// 本体のsomeday-reviewsの判断。add: アイデアを置く / keep: そのまま / start: 始めた / drop: やめた（しまう） /
+/// reopen: しまったアイデアをアイデアの一覧へ戻す。
+const somedayReviewActions = ['add', 'keep', 'start', 'drop', 'reopen'];
+
+/// 本人がしまったアイデア（本体の「いつかやる」の一覧の`closed_ideas`）。アイデアの一覧から外し、「しまったアイデア」に並べる。
+/// [action]は start（始めた）か drop（やめた・しまった）、[on]はしまった日。
+class ClosedIdea {
+  const ClosedIdea({required this.id, required this.action, required this.on});
+  final String id, action, on;
+}
 
 /// 本体が書く週次レビューの点検の一覧（90_system/weekly-review.json）の、項目を指す行。
 /// [scope]はプロジェクトIDか、プロジェクト未定の`_unassigned`。[date]は段によって、根拠のメモの日付（長く残っている項目）・
