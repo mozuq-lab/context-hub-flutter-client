@@ -184,7 +184,7 @@ class ReviewCandidate {
   String get label => switch (kind) {
     'project' => 'プロジェクト案',
     'knowledge' => '知識',
-    'decision' => '判断・方針',
+    'decision' => '方針',
     'preference' => '好み',
     _ => '要確認',
   };
@@ -756,6 +756,13 @@ class ReviewRepository {
     }
     return null;
   }
+
+  /// まとめて却下できる候補。確認待ちの方針・好み・知識の候補のうち、判断の依頼を保存していないもの。
+  /// プロジェクト案は、同じ対象の案をまとめる判断があるので、1件ずつ確かめる。
+  List<ReviewCandidate> get bulkRejectable => [
+    for (final i in pending)
+      if (i.kind != 'project' && requestIdFor(i.id) == null) i,
+  ];
 
   /// 確認待ちの一覧に並べる候補。代表の案にまとめた案は、代表の行に含めて1件と数える。
   late final List<ReviewCandidate> pendingRows = List.unmodifiable(

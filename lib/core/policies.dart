@@ -338,3 +338,55 @@ class PolicyReader {
 class _NewerPolicies implements Exception {
   const _NewerPolicies();
 }
+
+/// 画面に出す、いま有効な方針1件。本体がAIへ渡している内容と同じ。
+class ActivePolicy {
+  const ActivePolicy(this.id, this.kind, this.claim, this.projectId);
+
+  /// 採用した記録のID（KNW-…）。
+  final String id;
+  final String kind, claim;
+
+  /// 使う場所のプロジェクト。すべての作業に共通の方針はnull。
+  final String? projectId;
+
+  /// 採用する前の候補のID。採用履歴の行と同じ候補を指す。
+  String get candidateId => 'CAN-${id.substring(4)}';
+  String get label => kind == 'preference' ? '好み' : '方針';
+}
+
+/// いま有効な方針の一覧（採用して反映済みで、適用停止も置き換えもしていない方針と好み）。
+class ActivePolicies {
+  ActivePolicies._(this.global, this.projects);
+
+  /// すべての作業に共通の方針。
+  final List<ActivePolicy> global;
+
+  /// プロジェクトごとの方針。方針のないプロジェクトは空のリスト。
+  final Map<String, List<ActivePolicy>> projects;
+  List<ActivePolicy> of(String projectId) => projects[projectId] ?? const [];
+  int get count =>
+      global.length + projects.values.fold(0, (n, list) => n + list.length);
+
+  /// 方針の一覧が未同期・不整合で読めないときはnull（空の方針とは扱わない）。
+  static ActivePolicies? read(VaultSnapshot snapshot) {
+    try {
+      final data = PolicyReader(snapshot).read().data;
+      List<ActivePolicy> list(Object? raw, String? projectId) => [
+        for (final e in raw as List)
+          ActivePolicy(
+            e['id'] as String,
+            e['kind'] as String,
+            e['claim'] as String,
+            projectId,
+          ),
+      ];
+      return ActivePolicies._(list(data['global'], null), {
+        for (final e in (data['projects'] as Map).entries)
+          e.key as String: list(e.value, e.key as String),
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+}

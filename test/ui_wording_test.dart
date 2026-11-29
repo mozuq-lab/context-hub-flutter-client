@@ -17,10 +17,11 @@ void main() {
     expect(intakeNextStep('organized'), isNull);
   });
 
-  test('採用したときに起きることを、種類ごとに短く示す', () {
+  test('採用したときに起きることを、種類ごとに示す', () {
     expect(adoptMeaning('project'), contains('プロジェクトを作ります'));
     expect(adoptMeaning('knowledge'), contains('参照'));
-    expect(adoptMeaning('decision'), contains('守ります'));
-    expect(adoptMeaning('preference'), contains('守ります'));
+    // 方針は、どこに並び、どこで使われるかまで伝える（test/policy_views_test.dartでも確かめる）。
+    expect(adoptMeaning('decision'), contains('「方針」になり'));
+    expect(adoptMeaning('preference'), contains('「方針」になり'));
   });
 }
