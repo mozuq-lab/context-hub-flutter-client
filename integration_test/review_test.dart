@@ -47,7 +47,7 @@ void main() {
           .first,
     );
     await t.pumpAndSettle();
-    await t.tap(find.text('全ての作業に共通（明示選択）').last);
+    await t.tap(find.text('すべての作業（共通）').last);
     await t.pumpAndSettle();
     await t.ensureVisible(find.byKey(const Key('review-approve')));
     await t.tap(find.byKey(const Key('review-approve')));
@@ -62,7 +62,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('confirm-review')));
     await t.pumpAndSettle();
-    expect(find.textContaining('Miniの判断待ち'), findsWidgets);
+    expect(find.textContaining('Mac miniの判断待ち'), findsWidgets);
     final after = await access.readSnapshot(c.location!);
     for (final e in before.files.entries) {
       expect(after.files[e.key], e.value, reason: e.key);
