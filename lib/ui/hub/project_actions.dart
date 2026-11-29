@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
 import '../../core/models.dart';
+import '../../core/repository.dart';
 import '../../storage/capture_service.dart';
 import '../dialogs/area_dialog.dart';
 import '../dialogs/project_definition_dialog.dart';

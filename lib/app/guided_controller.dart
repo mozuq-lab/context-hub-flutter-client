@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../ai/claude_client.dart';
 import '../ai/guided_services.dart';
 import '../core/guided.dart';
+import '../core/repository.dart';
 import '../core/secrets.dart';
 import '../storage/capture_service.dart';
 import '../storage/guided_store.dart';

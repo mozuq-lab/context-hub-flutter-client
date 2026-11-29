@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../app/controller.dart';
 import '../../core/models.dart';
+import '../../core/repository.dart';
 import '../dialogs/capture_dialog.dart';
 import '../guided_view.dart';
 import '../labels.dart';

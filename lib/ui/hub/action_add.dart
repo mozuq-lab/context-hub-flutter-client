@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
+import '../../core/repository.dart';
 import '../dialogs/action_dialog.dart';
 import '../notice.dart';
 import '../save_checks.dart';

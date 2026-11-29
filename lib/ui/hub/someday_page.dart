@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
+import '../../core/repository.dart';
 import '../../storage/capture_service.dart';
 import '../labels.dart';
 import '../notice.dart';

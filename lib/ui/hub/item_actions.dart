@@ -6,6 +6,7 @@ import '../../app/controller.dart';
 import '../../core/calendar.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
+import '../../core/repository.dart';
 import '../dialogs/blocks_dialog.dart';
 import '../dialogs/contexts_dialog.dart';
 import '../dialogs/effort_dialog.dart';
