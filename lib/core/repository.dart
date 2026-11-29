@@ -13,6 +13,7 @@ part 'repository/intake.dart';
 part 'repository/intake_checks.dart';
 part 'repository/now_items.dart';
 part 'repository/item_marks.dart';
+part 'repository/item_detail.dart';
 part 'repository/projects.dart';
 part 'repository/unassigned.dart';
 part 'repository/references.dart';
@@ -127,6 +128,9 @@ class HubRepository {
   final Map<String, DateTime> _somedayTimes = {};
   final Map<String, String> _outstandingSomedays = {};
   final Map<String, String> _latestSomedays = {};
+
+  /// 本人が付けた印・報告の記録（作った順。詳細画面で開いたときに初めて読む）。
+  late final List<_ItemRecord> _itemRecords = _readItemRecords();
 
   /// アイデア・休止中のプロジェクトの見直しの記録の作成時刻（記録IDごと）と、反映を待っている依頼（[SomedayEntry.ref]の対象ごと）。
   final Map<String, DateTime> _somedayReviewTimes = {};

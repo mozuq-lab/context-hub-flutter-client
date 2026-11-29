@@ -10,9 +10,33 @@ import '../parts.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
+import 'item_detail_page.dart';
 import 'progress_section.dart';
 import 'someday_page.dart';
 import 'today_section.dart';
+
+/// プロジェクトの項目に出せる操作（true）と、反映を待っている依頼（〜Pending）。[HubItemRows._itemOps]が求める。
+typedef _ItemOps = ({
+  bool scheduling,
+  bool effortPending,
+  bool effort,
+  bool contextsPending,
+  bool contexts,
+  bool stepsPending,
+  bool steps,
+  bool waitPending,
+  bool wait,
+  bool blocksPending,
+  bool blocks,
+  bool progressPending,
+  bool progress,
+  bool somedayPending,
+  bool someday,
+  bool rounds,
+  ActionSource? from,
+  bool movable,
+  bool calendar,
+});
 
 /// 次の一手・未解決の行と、行ごとの操作のボタン・メニュー（「次の一手」画面・プロジェクト・ホームで共通）。
 extension HubItemRows on HubViewState {
@@ -180,8 +204,9 @@ extension HubItemRows on HubViewState {
     HubProject project,
     String section,
     NowEntry entry,
-    NowItemRef item,
-  ) {
+    NowItemRef item, {
+    bool detail = true,
+  }) {
     final key = item.key, tag = key.substring(0, 12);
     // 完了・解決の報告が反映待ちの間は、ほかの操作を出さない（本体が断るため）。
     if (repo.itemRequestIdFor(key) != null) {
@@ -192,6 +217,86 @@ extension HubItemRows on HubViewState {
         ),
       ];
     }
+    final o = _itemOps(project, section, entry, item),
+        more = itemMenu(project, section, entry, item);
+    return [
+      if (o.rounds)
+        TextButton.icon(
+          key: Key('round-done-$tag'),
+          onPressed: busy
+              ? null
+              : () => completeRound(project.id, item, 'done'),
+          icon: const Icon(Icons.task_alt, size: 15),
+          label: Text(occurrenceActionLabels['done']!),
+        )
+      else if (!item.repeating)
+        TextButton.icon(
+          key: Key('resolve-$tag'),
+          onPressed: busy ? null : () => reportItem(project, item, 'resolve'),
+          icon: const Icon(Icons.check_circle_outline, size: 15),
+          label: Text(section == 'next' ? '完了にする' : '解決にする'),
+        ),
+      if (o.scheduling)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Text('期日を依頼済み（反映待ち）', style: noteStyle(context)),
+        ),
+      if (o.effortPending)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Text('目安を依頼済み（反映待ち）', style: noteStyle(context)),
+        ),
+      if (o.contextsPending)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Text('札を依頼済み（反映待ち）', style: noteStyle(context)),
+        ),
+      if (o.stepsPending)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Text('手順を依頼済み（反映待ち）', style: noteStyle(context)),
+        ),
+      if (o.steps && !o.stepsPending) ?stepButton(project.id, item, tag),
+      if (o.waitPending)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Text('連絡待ちを依頼済み（反映待ち）', style: noteStyle(context)),
+        ),
+      if (o.somedayPending)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Text('「いつかやる」を依頼済み（反映待ち）', style: noteStyle(context)),
+        ),
+      if (o.progressPending) progressPendingNote(),
+      if (o.blocksPending)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Text('先に済ませることを依頼済み（反映待ち）', style: noteStyle(context)),
+        ),
+      // 今日の3つ（この端末だけ）。
+      todayToggle(project.id, key),
+      PopupMenuButton<VoidCallback>(
+        key: Key('item-more-$tag'),
+        enabled: !busy,
+        tooltip: 'ほかの操作',
+        icon: const Icon(Icons.more_horiz, size: 18),
+        onSelected: (action) => action(),
+        itemBuilder: (_) => more,
+      ),
+      // 印と経緯をまとめて見る（詳細画面の中では出さない）。
+      if (detail) itemDetailButton(project.id, item, tag),
+    ];
+  }
+
+  /// プロジェクトの項目に出せる操作と、反映待ちの依頼（行のボタン・「…」・詳細画面で共通）。
+  /// [entry]はNOWの行。見つからない（欄から外れた項目など）ときはnullで、「やることに確定」を出さない。
+  _ItemOps _itemOps(
+    HubProject project,
+    String section,
+    NowEntry? entry,
+    NowItemRef item,
+  ) {
+    final key = item.key;
     final scheduling = repo.scheduleRequestIdFor(key) != null,
             // 手間の目安。依頼が反映待ちの間は出さない。
             effortPending =
@@ -232,7 +337,7 @@ extension HubItemRows on HubViewState {
             // 定例の今の回を片付ける。日付の依頼が反映待ちの間は出さない。
             rounds =
             item.repeating && repo.intakeFeatures.occurrence && !scheduling,
-        from = !project.merged && repo.intakeFeatures.actions
+        from = !project.merged && repo.intakeFeatures.actions && entry != null
             ? actionSourceOf(project, section, entry)
             : null,
             // 本人が追加した行動は、別のプロジェクト・プロジェクト未定へ移せる。ほかの依頼が反映待ちの間は出さない。
@@ -253,57 +358,89 @@ extension HubItemRows on HubViewState {
             !somedayPending &&
             !blocksPending,
         calendar = c.access.calendarSupported && validScheduleDate(item.due) && !item.resolved;
-    final more = <PopupMenuEntry<VoidCallback>>[
+    return (
+      scheduling: scheduling,
+      effortPending: effortPending,
+      effort: effort,
+      contextsPending: contextsPending,
+      contexts: contexts,
+      stepsPending: stepsPending,
+      steps: steps,
+      waitPending: waitPending,
+      wait: wait,
+      blocksPending: blocksPending,
+      blocks: blocks,
+      progressPending: progressPending,
+      progress: progress,
+      somedayPending: somedayPending,
+      someday: someday,
+      rounds: rounds,
+      from: from,
+      movable: movable,
+      calendar: calendar,
+    );
+  }
+
+  /// プロジェクトの項目の「…」に出す操作。行の「…」と詳細画面で共通に使う。
+  List<PopupMenuEntry<VoidCallback>> itemMenu(
+    HubProject project,
+    String section,
+    NowEntry? entry,
+    NowItemRef item,
+  ) {
+    final tag = item.key.substring(0, 12),
+        o = _itemOps(project, section, entry, item);
+    return [
       ...progressMenu(
         project.id,
         item,
         tag,
-        enabled: progress && !progressPending,
+        enabled: o.progress && !o.progressPending,
       ),
-      ...stepsMenu(project.id, item, tag, steps && !stepsPending),
-      if (!scheduling)
+      ...stepsMenu(project.id, item, tag, o.steps && !o.stepsPending),
+      if (!o.scheduling)
         PopupMenuItem(
           key: Key('schedule-$tag'),
           value: () => scheduleItem(project.id, item),
           child: Text(item.scheduled ? '期日を変える' : '期日を付ける'),
         ),
-      if (effort && !effortPending)
+      if (o.effort && !o.effortPending)
         PopupMenuItem(
           key: Key('effort-$tag'),
           value: () => effortItem(project.id, item),
           child: Text(item.effort == null ? '手間の目安を付ける' : '手間の目安を変える'),
         ),
-      if (contexts && !contextsPending)
+      if (o.contexts && !o.contextsPending)
         PopupMenuItem(
           key: Key('contexts-$tag'),
           value: () => contextsItem(project.id, item),
           child: Text(item.contexts.isEmpty ? '場所・道具の札を付ける' : '場所・道具の札を変える'),
         ),
-      if (wait && !waitPending && !somedayPending && !item.someday)
+      if (o.wait && !o.waitPending && !o.somedayPending && !item.someday)
         PopupMenuItem(
           key: Key('wait-$tag'),
           value: () => waitItem(project.id, item),
           child: Text(item.waiting ? '連絡待ちを変える' : '連絡待ちにする'),
         ),
-      if (wait && !waitPending && item.waiting)
+      if (o.wait && !o.waitPending && item.waiting)
         PopupMenuItem(
           key: Key('unwait-$tag'),
           value: () => unwaitItem(project.id, item),
           child: const Text('連絡待ちを外す'),
         ),
-      if (blocks && !blocksPending)
+      if (o.blocks && !o.blocksPending)
         PopupMenuItem(
           key: Key('blocks-$tag'),
           value: () => blocksItem(project.id, item),
           child: Text(item.after == null ? '先に済ませることを選ぶ' : '先に済ませることを変える・外す'),
         ),
-      if (someday && !somedayPending && !waitPending && !item.waiting)
+      if (o.someday && !o.somedayPending && !o.waitPending && !item.waiting)
         PopupMenuItem(
           key: Key('someday-$tag'),
           value: () => somedayItem(project.id, item),
           child: Text(item.someday ? '「いつかやる」から戻す' : '「いつかやる」へ移す'),
         ),
-      if (rounds)
+      if (o.rounds)
         PopupMenuItem(
           key: Key('round-skip-$tag'),
           value: () => completeRound(project.id, item, 'skip'),
@@ -315,7 +452,7 @@ extension HubItemRows on HubViewState {
           value: () => reportItem(project, item, 'resolve'),
           child: const Text('定例をやめる'),
         ),
-      if (from != null)
+      if (o.from case final from?)
         PopupMenuItem(
           key: Key(
             'take-action-${digest('${from.inputId}\n${from.text}').substring(0, 12)}',
@@ -324,7 +461,7 @@ extension HubItemRows on HubViewState {
           value: () => addAction(project: project, from: from),
           child: const Text('やることに確定'),
         ),
-      if (movable)
+      if (o.movable)
         PopupMenuItem(
           key: Key('move-action-$tag'),
           enabled: !c.composing,
@@ -332,7 +469,7 @@ extension HubItemRows on HubViewState {
           child: const Text('別の置き場へ移す'),
         ),
       // 本人が付けた期日だけを、端末のカレンダーの予定作成画面へ渡す。保存するかはカレンダーで本人が決める。
-      if (calendar)
+      if (o.calendar)
         PopupMenuItem(
           key: Key('calendar-$tag'),
           value: () => addToCalendar(project.id, project.title, item),
@@ -342,71 +479,6 @@ extension HubItemRows on HubViewState {
         key: Key('exclude-$tag'),
         value: () => excludeItem(project, item),
         child: const Text('誤りとして外す'),
-      ),
-    ];
-    return [
-      if (rounds)
-        TextButton.icon(
-          key: Key('round-done-$tag'),
-          onPressed: busy
-              ? null
-              : () => completeRound(project.id, item, 'done'),
-          icon: const Icon(Icons.task_alt, size: 15),
-          label: Text(occurrenceActionLabels['done']!),
-        )
-      else if (!item.repeating)
-        TextButton.icon(
-          key: Key('resolve-$tag'),
-          onPressed: busy ? null : () => reportItem(project, item, 'resolve'),
-          icon: const Icon(Icons.check_circle_outline, size: 15),
-          label: Text(section == 'next' ? '完了にする' : '解決にする'),
-        ),
-      if (scheduling)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Text('期日を依頼済み（反映待ち）', style: noteStyle(context)),
-        ),
-      if (effortPending)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Text('目安を依頼済み（反映待ち）', style: noteStyle(context)),
-        ),
-      if (contextsPending)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Text('札を依頼済み（反映待ち）', style: noteStyle(context)),
-        ),
-      if (stepsPending)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Text('手順を依頼済み（反映待ち）', style: noteStyle(context)),
-        ),
-      if (steps && !stepsPending) ?stepButton(project.id, item, tag),
-      if (waitPending)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Text('連絡待ちを依頼済み（反映待ち）', style: noteStyle(context)),
-        ),
-      if (somedayPending)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Text('「いつかやる」を依頼済み（反映待ち）', style: noteStyle(context)),
-        ),
-      if (progressPending) progressPendingNote(),
-      if (blocksPending)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Text('先に済ませることを依頼済み（反映待ち）', style: noteStyle(context)),
-        ),
-      // 今日の3つ（この端末だけ）。
-      todayToggle(project.id, key),
-      PopupMenuButton<VoidCallback>(
-        key: Key('item-more-$tag'),
-        enabled: !busy,
-        tooltip: 'ほかの操作',
-        icon: const Icon(Icons.more_horiz, size: 18),
-        onSelected: (action) => action(),
-        itemBuilder: (_) => more,
       ),
     ];
   }
