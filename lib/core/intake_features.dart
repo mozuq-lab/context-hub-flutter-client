@@ -28,6 +28,7 @@ class IntakeFeatures {
     this.itemEfforts = const {},
     this.itemRecordScopes = const {},
     this.somedayReviewDays = somedayReviewDaysDefault,
+    this.ideaCloseSupport = false,
     this.actionMoveSupport = false,
     this.projectOutcome,
     this.actionFields = const {},
@@ -190,6 +191,12 @@ class IntakeFeatures {
       operations.contains('item-someday') &&
       operations.contains('someday-review');
 
+  /// 本体が、アイデアを「いつかやる」に置かずにしまう・しまったアイデアを戻す依頼を受け付けるか（`idea_close`）。
+  final bool ideaCloseSupport;
+
+  /// アイデアをしまい、しまったアイデアを戻せる（someday-reviewのstart・drop・reopen）。
+  bool get ideaClose => someday && ideaCloseSupport;
+
   /// 週次レビューを終えたと報告できる（weekly-review）。点検の一覧（weekly-review.json）も書く本体。
   bool get weeklyReview => operations.contains('weekly-review');
 
@@ -296,6 +303,7 @@ class IntakeFeatures {
             reviewDays is int && reviewDays >= 1 && reviewDays <= 3650
             ? reviewDays
             : somedayReviewDaysDefault,
+        ideaCloseSupport: m['idea_close'] == true,
         askEnabled: ask is Map && ask['enabled'] == true,
         askMaxChars: askMax is int && askMax > 0 && askMax <= askQuestionChars
             ? askMax

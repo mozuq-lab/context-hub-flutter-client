@@ -4,6 +4,7 @@ import '../core/review_candidates.dart';
 import '../core/parser.dart';
 import '../core/repository.dart' show displayTime;
 import 'parts.dart';
+import 'policy_views.dart';
 import 'views.dart';
 
 String reviewState(ReviewCandidate i) => switch (i.status) {
@@ -71,10 +72,16 @@ class ReviewView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = controller.review!;
-    Widget section(String title, List<ReviewCandidate> items) => Column(
+    // [below]は見出しの下に置く操作。見出しの行に並べると、狭い画面や大きな文字で見出しが押しつぶされる。
+    Widget section(
+      String title,
+      List<ReviewCandidate> items, {
+      Widget? below,
+    }) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         sectionTitle(context, '$title（${items.length}件）'),
+        if (below != null) Align(alignment: Alignment.centerLeft, child: below),
         if (items.isEmpty)
           Text(
             '該当する候補はありません。',
@@ -115,15 +122,20 @@ class ReviewView extends StatelessWidget {
               context,
               '候補を確認する',
               subtitle:
-                  'AIが見つけた方針・知識・プロジェクト案です。採用すると、AIが以後の作業で使います。内容と元のメモを見て決めてください。',
+                  'AIが見つけた方針の候補とプロジェクト案です。採用した方針は、下の「いま有効な方針」に並び、AIが以後の作業で使います。内容と元のメモを見て決めてください。',
             ),
             for (final w in r.warnings)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: NoticeBox(w, error: true),
               ),
-            section('確認待ち', r.pendingRows),
+            section(
+              '確認待ち',
+              r.pendingRows,
+              below: BulkRejectButton(controller: controller),
+            ),
             section('要確認', r.attention),
+            ActivePoliciesSection(controller: controller),
             section('判断履歴', r.history),
           ],
         ),
@@ -650,6 +662,22 @@ class _ReviewDetailState extends State<ReviewDetail> {
                         _targetPicker(item),
                         const SizedBox(height: 16),
                       ],
+                      // 採用した方針が、いまどこで使われているか。本体がAIへ渡している一覧にあるときだけ示す
+                      // （置き換えられた方針や、一覧を確かめられないときは示さない）。
+                      if (item.retirable &&
+                          item.kind != 'knowledge' &&
+                          c.repository?.activePolicies?.candidateIds.contains(
+                                item.id,
+                              ) ==
+                              true)
+                        const Padding(
+                          padding: EdgeInsets.only(bottom: 12),
+                          child: Text(
+                            'いま有効な方針です。$policyUseNote',
+                            key: Key('review-active-policy'),
+                            style: TextStyle(fontSize: 13),
+                          ),
+                        ),
                       if (item.keepable) _policyReview(item),
                       if (item.retirable)
                         FilledButton(
@@ -881,5 +909,8 @@ class ReviewContent extends StatelessWidget {
 String adoptMeaning(String kind) => switch (kind) {
   'project' => '採用すると、このプロジェクトを作ります。',
   'knowledge' => '採用すると、参考の知識として、必要なときにAIが参照します。',
-  _ => '採用すると、方針として、AIが作業で守ります。',
+  _ =>
+    '採用すると「方針」になり、使う場所に選んだプロジェクトの画面と、確認待ちの「いま有効な方針」に並びます。'
+        'AIがメモを整理するとき・質問に答えてまとめるとき・AI向けにコピーする資料に、この内容を添えます。合わなくなったら適用停止できます。\n'
+        'これからの進め方を決めた内容でなければ、却下して構いません（元のメモとアイデアは残ります）。',
 };
