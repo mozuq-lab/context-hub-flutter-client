@@ -29,6 +29,7 @@ class IntakeFeatures {
     this.itemRecordScopes = const {},
     this.somedayReviewDays = somedayReviewDaysDefault,
     this.actionMoveSupport = false,
+    this.projectCreateFields = const {},
     this.projectOutcome,
     this.actionFields = const {},
     this.contextLimits,
@@ -76,6 +77,16 @@ class IntakeFeatures {
 
   /// 本人が追加した行動を別の置き場へ移す依頼を、本体が元の行動を一覧から外して扱う（`action_moves`）。
   final bool actionMoveSupport;
+
+  /// プロジェクトの作成（project-create）に添えられる欄（`project_create_fields`。`first_action`は最初の次の一手）。
+  final Set<String> projectCreateFields;
+
+  /// プロジェクトの作成と一緒に、最初の次の一手（本人の行動）を足せる。元の行（プロジェクト未定の行など）を引き継ぐこともできる。
+  /// 対応前の本体へ送ると作成の依頼ごと断られるので、欄と「新しいプロジェクトにする」を出さない。
+  bool get projectFirstAction =>
+      operations.contains('project-create') &&
+      actions &&
+      projectCreateFields.contains('first_action');
 
   /// プロジェクトの望む結果（`outcome`）を、定義の変更・作成・案の採用の依頼で送れるときの上限（`project_outcome`）。
   /// 対応前の本体はnull。対応前の本体へ送ると依頼ごと断られるので、望む結果の欄を出さない。
@@ -296,6 +307,11 @@ class IntakeFeatures {
         // 知らない値は、本文を出さない側に倒す。
         calendarTitles: titles == null || titles == 'item' ? 'item' : 'project',
         actionMoveSupport: m['action_moves'] == true,
+        projectCreateFields: {
+          if (m['project_create_fields'] case final List fields)
+            for (final f in fields)
+              if (f is String) f,
+        },
         projectOutcome: switch (m['project_outcome']) {
           {'max_chars': final int chars, 'max_lines': final int lines}
               when chars >= 1 && lines >= 1 =>

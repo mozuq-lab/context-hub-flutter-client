@@ -3554,9 +3554,13 @@ class HubRepository {
                 m['keywords'] is! List ||
                 (m['aliases'] as List).any((a) => a is! String) ||
                 (m['keywords'] as List).any((k) => k is! String) ||
-                (m.containsKey('outcome') && m['outcome'] is! String))) {
+                (m.containsKey('outcome') && m['outcome'] is! String) ||
+                !_validCreationAction(m))) {
           throw const FormatException();
         }
+        // 作成に添えた最初の次の一手が引き継ぐ元の行と、本体が保存した行動の入力ID。
+        final creationFrom = creation ? _creationActionSource(m) : null;
+        String? creationActionId;
         String? conflictProject;
         var acceptedMemo = false;
         if (conflictResolve) {
@@ -4131,7 +4135,14 @@ class HubRepository {
                   : 'Mac miniが記録しました（${applied.map((g) => preferenceGroupLabels[g]).join('・')}）。';
             }
             if (creation) {
-              final r = ack['result'] as Map, memo = r['firstMemoInputId'];
+              final r = ack['result'] as Map,
+                  memo = r['firstMemoInputId'],
+                  first = r['firstActionInputId'];
+              if (first != null &&
+                  (first is! String || !inputIdPattern.hasMatch(first))) {
+                throw const FormatException();
+              }
+              creationActionId = first as String?;
               if (r['projectId'] != m['project_id'] ||
                   r['creationId'] is! String ||
                   !RegExp(
@@ -4276,6 +4287,16 @@ class HubRepository {
                 ? 'conflict'
                 : 'rejected';
             item.detail = clip(_intakeErrorDetail(error), 300);
+            // 引き継ぐ行を確かめられずに断られた作成依頼は、行のことだと分かる文にする（本体はプロジェクトを作る前に断る）。
+            final reason = error['reason'];
+            if (creation &&
+                item.state == 'rejected' &&
+                reason is Map &&
+                const ['item-closed', 'item-missing'].contains(reason['code'])) {
+              item.detail =
+                  '${reason['code'] == 'item-closed' ? '最初の次の一手にする行が、既に完了・却下されていました。' : '最初の次の一手にする行が、一覧に見当たりませんでした（既に行動にしたか、別の置き場へ移した可能性があります）。'}'
+                  'プロジェクトは作成していません。行を確かめてから、もう一度依頼してください。';
+            }
           }
         }
         // 訂正は、本体が受け付けて訂正原文が同期されるまで反映待ちとする。
@@ -4337,6 +4358,22 @@ class HubRepository {
             _outstandingMergeInto[m['project_id'] as String] = item.id;
             item.detail = 'Mac miniが受け取り済み。統合先のプロジェクト定義の同期を待っています。';
           }
+        }
+        // 作成に添えた最初の次の一手が元の行を引き継ぐ依頼は、行動が新しいプロジェクトの一覧に載るまで、元の行を「反映待ち」として示す
+        // （プロジェクトがこの端末に届くまで移した先に出せないので、元の行は隠さない）。断られた依頼では、元の行をそのまま操作できる。
+        // 受け付けた結果に行動がない依頼（作成の後に止まり、再送までに元の行が片付いたとき）は、行を引き継いでいないので示さない。
+        if (creationFrom != null &&
+            (item.state == 'waiting' ||
+                (item.state == 'accepted' &&
+                    creationActionId != null &&
+                    !projects.values.any(
+                      (p) => p.nowItems.any(
+                        (i) => i.inputId == creationActionId && i.action,
+                      ),
+                    )))) {
+          _creationActionRefs['${creationFrom.inputId}\n${creationFrom.text}'] =
+              m['title'] as String;
+          _creationActionInputs[creationFrom.inputId] = m['title'] as String;
         }
         if (creation &&
             ['waiting', 'accepted'].contains(item.state) &&
@@ -5414,6 +5451,42 @@ class HubRepository {
     return ActionSource(inputId: input, text: text, key: key as String?);
   }
 
+  /// プロジェクトの作成に添えた最初の次の一手の形（任意の`action_text`と、一緒にだけ送れる元の行）。
+  static bool _validCreationAction(Map<String, dynamic> m) {
+    final text = m['action_text'];
+    final hasFrom = [
+      'action_from_input',
+      'action_from_text',
+      'action_from_key',
+    ].any(m.containsKey);
+    if (text == null) return !m.containsKey('action_text') && !hasFrom;
+    return validActionText(text) && (!hasFrom || _creationActionSource(m) != null);
+  }
+
+  /// プロジェクトの作成に添えた最初の次の一手が引き継ぐ元の行。指定がない・形式が合わないときはnull。
+  static ActionSource? _creationActionSource(Map<String, dynamic> m) =>
+      m.containsKey('action_from_input')
+      ? _actionSourceOf({
+          for (final k in [
+            'action_from_input',
+            'action_from_text',
+            'action_from_key',
+          ])
+            if (m.containsKey(k)) k: m[k],
+        })
+      : null;
+
+  /// 作成を依頼した新しいプロジェクトが最初の次の一手として引き継ぐ行（根拠の入力IDと本文の組→プロジェクトの名前）。
+  final Map<String, String> _creationActionRefs = {};
+
+  /// 同じく、引き継ぐ行が本人の行動のときに使う、元の行動の入力ID→プロジェクトの名前（行動は入力1件が1項目）。
+  final Map<String, String> _creationActionInputs = {};
+
+  /// この行を最初の次の一手として引き継ぐ、作成を依頼中の新しいプロジェクトの名前。なければnull。
+  String? projectCreationTaking(NowItemRef item) => item.action
+      ? _creationActionInputs[item.inputId]
+      : _creationActionRefs['${item.inputId}\n${item.text}'];
+
   /// 行動の追加の反映状況。NOWの項目一覧に、受け付けた入力の項目が載れば反映済みとする。
   /// それまでは「反映待ち」としてプロジェクトの次の一手に示す（追加したのに一覧にない時間をなくす）。
   void _actionRequest(
@@ -5612,6 +5685,7 @@ class HubRepository {
   /// 行動にした行（反映待ちの行動の元と、どの置き場の行動にも記録された元の行）の、根拠の入力IDと本文の組。
   Set<String> get _takenRefs => {
     ..._movedRefs,
+    ..._creationActionRefs.keys,
     for (final a in [
       for (final p in projects.values) ...p.pendingActions,
       ...unassignedPendingActions,
