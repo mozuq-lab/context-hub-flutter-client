@@ -11,14 +11,21 @@ class SafeMarkdown extends StatelessWidget {
     required this.sourcePath,
     required this.controller,
     required this.onRecord,
+    this.links = true,
   });
   final String text, sourcePath;
   final HubController controller;
   final void Function(String) onRecord;
+
+  /// falseなら、本文の中のリンクを押しても何も開かない（確認のダイアログの中など、画面を移したくない場所）。
+  final bool links;
   @override
   Widget build(BuildContext context) => MarkdownBody(
     data: text,
     selectable: true,
+    // 段落の中の改行は、空白につなげずに改行のまま出す。メモは1行ずつ書くことが多く、
+    // 本体が作る文書も「出典: …」「承認: …」のように1行に1項目で書いている。
+    softLineBreak: true,
     // 「```mermaid」のコードブロックは図にする。
     blockSyntaxes: const [MermaidBlockSyntax()],
     builders: {mermaidTag: MermaidElementBuilder()},
@@ -27,7 +34,7 @@ class SafeMarkdown extends StatelessWidget {
       style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
     ),
     onTapLink: (label, href, title) async {
-      if (href == null) {
+      if (!links || href == null) {
         return;
       }
       final id = controller.resolveLink(sourcePath, href);
@@ -52,11 +59,12 @@ class SafeMarkdown extends StatelessWidget {
         }
       }
     },
-    styleSheet: _styleSheet(Theme.of(context)),
+    styleSheet: _styleSheet(Theme.of(context), links: links),
   );
 
   /// 本文の文字の大きさと見出しの段差。見出しは画面の見出しより小さくし、本文の中で目立ちすぎないようにする。
-  static MarkdownStyleSheet _styleSheet(ThemeData theme) {
+  /// 押しても開かないリンク（[links]がfalse）は、まわりの文字と同じ見た目にする。
+  static MarkdownStyleSheet _styleSheet(ThemeData theme, {bool links = true}) {
     final scheme = theme.colorScheme;
     const body = TextStyle(fontSize: 15, height: 1.8);
     return MarkdownStyleSheet.fromTheme(theme).copyWith(
@@ -87,7 +95,9 @@ class SafeMarkdown extends StatelessWidget {
       horizontalRuleDecoration: BoxDecoration(
         border: Border(top: BorderSide(color: scheme.outlineVariant)),
       ),
-      a: TextStyle(color: scheme.primary, fontWeight: FontWeight.w500),
+      a: links
+          ? TextStyle(color: scheme.primary, fontWeight: FontWeight.w500)
+          : const TextStyle(),
     );
   }
   void _message(BuildContext context, String text) => notice(context, text);

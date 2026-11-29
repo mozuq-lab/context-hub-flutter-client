@@ -3,6 +3,7 @@ import '../app/controller.dart';
 import '../core/review_candidates.dart';
 import '../core/parser.dart';
 import '../core/repository.dart' show displayTime;
+import 'markdown_view.dart';
 import 'parts.dart';
 import 'views.dart';
 
@@ -64,6 +65,15 @@ String groupBlockedNote(
       items.map((c) => '「${c.title}」').join();
   return '「${blocker.title}」の採用を依頼済みです。採用が反映されると、名前か別名が同じ${names(clashes)}は古い案になり、その案を含むまとめた依頼は全体が受け付けられなくなります。反映されるまで、まとめた判断は依頼できません。${clashes.any((c) => c.id == lead.id) ? '同期して、採用の反映を確かめてから判断してください（すべてのチェックを外すと、この案だけの判断はできます）。' : '${names(clashes)}のチェックを外すと、残りの案を判断できます。'}';
 }
+
+/// 使う場所の表示。プロジェクトは名前で示し、名前が分からないとき（プロジェクトが未同期など）だけIDで示す。
+String targetLabel(HubController c, AdoptionTarget target) => target.label(
+  c.repository?.projects[target.projectId]?.title ??
+      c.review?.projects
+              .where((p) => p['id'] == target.projectId)
+              .firstOrNull?['title']
+          as String?,
+);
 
 class ReviewView extends StatelessWidget {
   const ReviewView({super.key, required this.controller});
@@ -196,7 +206,7 @@ class _ReviewDetailState extends State<ReviewDetail> {
                 children: [
                   if (ticket.target != null)
                     Text(
-                      '使う場所: ${ticket.target!.label}',
+                      '使う場所: ${targetLabel(c, ticket.target!)}',
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
                   if (action == 'retire')
@@ -771,6 +781,35 @@ class ReviewContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final repo = controller.repository!;
+    // 元のメモと置き換え元の本文。書式を付けて示す（採用する文そのものは、下で原文のまま示す）。
+    // 短い本文でも面の幅がそろうよう、横いっぱいに広げる。
+    Widget body(Key key, String text, String path) => SizedBox(
+      width: double.infinity,
+      child: Card(
+        margin: const EdgeInsets.only(top: 4),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: SafeMarkdown(
+            key: key,
+            text: text,
+            sourcePath: path,
+            controller: controller,
+            links: links,
+            onRecord: (id) {
+              final linked = controller.repository?.records[id];
+              if (linked == null) return;
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) =>
+                      RecordView(controller: controller, record: linked),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
     Widget source(String id) {
       final record = repo.records.values
           .where((r) => r.sourceId == id)
@@ -794,10 +833,15 @@ class ReviewContent extends StatelessWidget {
               )
             else
               SelectableText(id, style: const TextStyle(fontSize: 12)),
-            SelectableText(
-              record?.body ?? '元のメモが未同期です。',
-              style: const TextStyle(height: 1.7),
-            ),
+            if (record == null)
+              const Text('元のメモが未同期です。', style: TextStyle(height: 1.7))
+            else
+              // メモの本文は、記録の画面と同じ書式で1枚の面に載せ、候補の説明と分ける。
+              body(
+                Key('review-source-body-$id'),
+                record.body,
+                record.path,
+              ),
           ],
         ),
       );
@@ -810,22 +854,23 @@ class ReviewContent extends StatelessWidget {
         ? null
         : repo.snapshot.files.entries
               .where((e) => e.key.endsWith('/${item.supersedes}.md'))
-              .firstOrNull
-              ?.value;
+              .firstOrNull;
     String? previousBody;
     if (previous != null) {
       try {
-        previousBody = parseMarkdown(previous).body;
+        previousBody = parseMarkdown(previous.value).body;
       } catch (_) {
-        previousBody = '置き換え元の形式を確認できません。';
+        // 読めないときは、下で形式を確認できない旨を示す。
       }
     }
+    final target = item.adoptedTarget;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (item.adoptedTarget != null)
-          Text('使う場所: ${item.adoptedTarget!.label}'),
+        if (target != null) Text('使う場所: ${targetLabel(controller, target)}'),
         if (item.retired) Text('適用停止: ${item.retiredAt ?? "記録あり"}（本文と履歴を保持）'),
+        // 使う場所の行が、すぐ下の見出しにくっついて見えないようにする。
+        if (target != null || item.retired) const SizedBox(height: 12),
         Text(
           '主張・内容',
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -850,7 +895,7 @@ class ReviewContent extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         SelectableText(
-          '候補: ${item.id}\n生成: ${item.generatedAt ?? '未取得'}${item.decisionId == null ? '' : '\n判断: ${item.decisionId}'}',
+          '候補: ${item.id}\n生成: ${item.generatedAt ?? '未取得'}${item.decisionId == null ? '' : '\n判断: ${item.decisionId}'}${target?.projectId == null ? '' : '\n使う場所のID: ${target!.projectId}'}',
           style: const TextStyle(fontSize: 12, height: 1.8),
         ),
         const SizedBox(height: 20),
@@ -870,7 +915,16 @@ class ReviewContent extends StatelessWidget {
           const SizedBox(height: 20),
           const Text('置き換え元', style: TextStyle(fontWeight: FontWeight.bold)),
           SelectableText(item.supersedes!),
-          SelectableText(previousBody ?? '未同期です。'),
+          if (previous == null)
+            const Text('未同期です。')
+          else if (previousBody == null)
+            const Text('置き換え元の形式を確認できません。')
+          else
+            body(
+              const Key('review-previous-body'),
+              previousBody,
+              previous.key,
+            ),
         ],
       ],
     );

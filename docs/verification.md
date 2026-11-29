@@ -416,6 +416,13 @@
 - `test/progress_test.dart`で確認: 対応表（`item_progress`）と項目一覧の`progress`の読み方（不正な印は本体と同じく一覧ごと読まない）、ひとことの規則が本体と同じこと、Dartが保存した`item-progress`の依頼（付ける・見た印を添えたひとことの書き直し）を固定参照の本体が受理して項目一覧とNOWに反映し、ひとことをNOWに載せないこと（`scripts/check_request_protocol.mjs`）、画面で見た印と読み直した印が違うときや連絡待ちの項目・対応前の本体には送らないこと、「取りかかる」「どこまで進んだか書く」「取りかかり中をやめる」の操作と、ホーム・「次の一手」の先頭への表示、先に済ませることとの組み合わせ（片付いた後は取りかかり中だけに出し、先待ちの間は出さない）。
 - 未検証: Mac・Androidの実機での表示（ネイティブ側の変更はありません）。週次レビューの「止まった取りかかり中」の欄と、プロジェクト未定の行動の行での操作は、ウィジェットテストでは確かめていません。
 
+## 候補の詳細のMarkdown表示と、使う場所のプロジェクト名（2026-11-29）
+
+- Linux上のFlutter 3.47.9で、静的解析の指摘なし、共通テストはすべて成功。本体の変更はありません。
+- `test/review_markdown_test.dart`で確認: 候補の詳細で、元のメモと置き換え元の本文をMarkdownとして表示すること（見出し・箇条書き・強調・リンクの記号を出さない）、本文の中のリンクから取得済みの記録を開けること、採用・却下の確認画面と同じ`links: false`では内部・外部のリンクを開かないこと、主張と理由は記号やHTMLだけの行を含めて文字のまま出すこと、元のメモが未同期のときの表示。採用した候補と採用の確認画面の「使う場所」をプロジェクトの名前で示し、IDを小さく添えること、名前が分からないプロジェクトはIDで示すこと。`SafeMarkdown`が段落の中の改行を改行のまま出すこと（記録の詳細・ふりかえり・人・経緯など、Markdownを表示するすべての画面に効きます）。
+- 見出し・箇条書き・表・Mermaidの図・改行のあるメモを根拠にした候補の詳細と、同じメモの記録の詳細、採用した候補の詳細、採用の確認画面を、Macの幅とAndroidの幅でテスト上に描画して見た目を確認（Noto Sans JPを読み込んだテスト環境での描画で、実機の書体ではない）。
+- 未検証: Mac・Androidのビルドと実アプリでの表示（この環境にXcode・Android SDKがありません）。`integration_test/scoped_policy_test.dart`は、確認画面の「使う場所」の期待値をプロジェクトの名前に直しましたが、端末での実行はしていません。
+
 ## 再検証
 
 基本検証は `scripts/verify.sh`、release生成は `scripts/build.sh macos` と `scripts/build.sh android` です。上流protocol検査はDartテストから本体を呼び出します。GitHub Actions（`.github/workflows/ci.yml`）も、push・pull requestごとにLinux上で `scripts/verify.sh` を実行します（submoduleを含めて取得し、Node 24とFlutter 3.47.9を用意します。actionsはcommitのSHAで固定し、権限は`contents: read`だけです）。MacのSwift検査とビルド、Androidのビルドは含みません。Release用のビルドと公開は別のワークフロー（`.github/workflows/release.yml`。READMEの「リリースの自動公開」）で、pull requestで `android/`・`macos/`・`scripts/build.sh` などを変えたときも、両OSのビルドだけを確かめます。
