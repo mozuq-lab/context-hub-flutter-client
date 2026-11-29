@@ -10,6 +10,7 @@ import '../labels.dart';
 import '../markdown_view.dart';
 import '../notice.dart';
 import '../parts.dart';
+import '../policy_views.dart';
 import '../save_checks.dart';
 import 'home_page.dart';
 import 'hub_common.dart';
@@ -467,6 +468,8 @@ extension HubProjectPage on HubViewState {
             nowEntry(project, section.$1, entry, added),
         ]),
       ],
+      // このプロジェクトで採用した方針（AIへ渡している内容）。
+      ...projectPolicySection(context, c, project.id),
       if (project.resolvedItems.isNotEmpty) ...[
         sectionHeading('解決済み・完了（本人報告）'),
         Card(

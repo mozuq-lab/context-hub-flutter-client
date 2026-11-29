@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +15,7 @@ import 'package:context_hub_client/ui/app.dart';
 
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
+import 'idea_links_test.dart' show runNode;
 import 'unassigned_actions_test.dart' show fixturePath;
 import 'unassigned_records_test.dart' show writeFixture;
 import 'waiting_test.dart' show withWaiting;
@@ -70,6 +72,37 @@ Map<String, String> withSomeday(
   return {
     ...files,
     path: jsonEncode(items),
+    '90_system/someday.json': jsonEncode(list),
+  };
+}
+
+/// アイデアをしまう操作に対応する前の本体が書いた形にする（対応表の`idea_close`と、一覧の`closed_ideas`がない）。
+Map<String, String> withoutIdeaClose(Map<String, String> files) {
+  final features = jsonDecode(files[intakeFeaturesPath]!) as Map..remove('idea_close');
+  final list = jsonDecode(files['90_system/someday.json']!) as Map..remove('closed_ideas');
+  return {
+    ...files,
+    intakeFeaturesPath: jsonEncode(features),
+    '90_system/someday.json': jsonEncode(list),
+  };
+}
+
+/// しまったアイデアのあるVaultにする（対応表の`idea_close`と、一覧の`closed_ideas`）。
+/// [closed]は、しまったアイデアのID → (判断, しまった日)。
+Map<String, String> withIdeaClose(
+  Map<String, String> files, {
+  Map<String, (String, String)> closed = const {},
+}) {
+  final features = jsonDecode(files[intakeFeaturesPath]!) as Map;
+  features['idea_close'] = true;
+  final list = jsonDecode(files['90_system/someday.json']!) as Map<String, dynamic>;
+  list['closed_ideas'] = [
+    for (final e in closed.entries)
+      {'idea_id': e.key, 'action': e.value.$1, 'on': e.value.$2},
+  ];
+  return {
+    ...files,
+    intakeFeaturesPath: jsonEncode(features),
     '90_system/someday.json': jsonEncode(list),
   };
 }
@@ -216,6 +249,25 @@ void main() {
       expect(repo.warnings, isEmpty);
       expect(repo.somedayIdea(ideaId), isFalse);
       expect(repo.somedayEntries, isEmpty);
+      // やめたアイデアは、しまったアイデアとしてアイデアの一覧から外れる。
+      expect(repo.closedIdeas[ideaId]?.action, 'drop');
+      expect(repo.ideas.any((r) => r.sourceId == ideaId), isFalse);
+      expect(repo.closedIdeaRecords.single.sourceId, ideaId);
+
+      // 戻すと一覧へ戻り（「いつかやる」には置かない）、置いていないアイデアをそのまましまえる。
+      final reopened = await service.saveSomedayReview('c3111111-2222-4333-8444-555555555555', 'idea', ideaId, 'reopen', today);
+      files = await protocol(access, reopened.requestId, await writeFixture(access, files), 'idea-reopen');
+      repo = HubRepository(VaultSnapshot(files));
+      expect(repo.warnings, isEmpty);
+      expect((repo.closedIdea(ideaId), repo.somedayIdea(ideaId)), (false, false));
+      expect(repo.ideas.any((r) => r.sourceId == ideaId), isTrue);
+      expect(repo.somedayReviewRequestIdFor('idea', ideaId), isNull);
+      final closed = await service.saveSomedayReview('c4111111-2222-4333-8444-555555555555', 'idea', ideaId, 'start', today);
+      files = await protocol(access, closed.requestId, await writeFixture(access, files), 'idea-close');
+      repo = HubRepository(VaultSnapshot(files));
+      expect(repo.warnings, isEmpty);
+      expect(repo.closedIdeas[ideaId]?.action, 'start');
+      expect(repo.somedayReviewRequestIdFor('idea', ideaId), isNull);
     } finally {
       await access.directory.delete(recursive: true);
     }
@@ -393,6 +445,184 @@ void main() {
       (request['operation'], request['target'], request['target_id'], request['action']),
       ('someday-review', 'idea', ideaId, 'add'),
     );
+  });
+
+  test('しまったアイデアを含む組は似ているアイデアの候補に出さず、しまったアイデアはしまった日の新しい順に並べる', () async {
+    // 本体が作った、似ているアイデアの組があるVault。
+    final dir = await Directory.systemTemp.createTemp('ctx-closed-ideas-');
+    addTearDown(() => dir.delete(recursive: true));
+    final prepared = await runNode(['prepare'], dir);
+    final open = HubRepository(VaultSnapshot(prepared)), pair = open.ideaCandidates.single;
+    final a = pair.a, b = pair.b;
+    expect(open.similarIdeas(a).single.other(a), b);
+    expect(open.similarIdeas(b).single.other(b), a);
+    // 片方だけしまうと、残ったアイデアの側にも候補を出さない。
+    final half = HubRepository(VaultSnapshot(withIdeaClose(prepared, closed: {a: ('drop', '2026-11-18')})));
+    expect(half.warnings, isEmpty);
+    expect(half.similarIdeas(a), isEmpty);
+    expect(half.similarIdeas(b), isEmpty);
+    expect(half.ideas.map((r) => r.sourceId), allOf(contains(b), isNot(contains(a))));
+    // 先にしまったaより、後でしまったbを上に並べる（アイデアの一覧の並びとは別）。
+    for (final days in [('2026-11-18', '2026-11-20'), ('2026-11-20', '2026-11-18')]) {
+      final both = HubRepository(
+        VaultSnapshot(withIdeaClose(prepared, closed: {a: ('drop', days.$1), b: ('start', days.$2)})),
+      );
+      expect(
+        both.closedIdeaRecords.map((r) => r.sourceId),
+        days.$1.compareTo(days.$2) < 0 ? [b, a] : [a, b],
+      );
+      expect(both.ideas.map((r) => r.sourceId), allOf(isNot(contains(a)), isNot(contains(b))));
+    }
+  });
+
+  test('しまったアイデアの一覧は、形の合わない行を読み飛ばし、対応前の本体のVaultも読める', () {
+    // 対応する前の本体のVaultも、今までどおり読める。
+    final plain = HubRepository(fixture(withoutIdeaClose(fixtureFiles())));
+    expect(plain.warnings, isEmpty);
+    expect(plain.intakeFeatures.ideaClose, isFalse);
+    expect(plain.closedIdeas, isEmpty);
+    // 固定参照の本体は対応を書き出している。
+    expect(HubRepository(fixture()).intakeFeatures.ideaClose, isTrue);
+    final all = plain.ideas.map((r) => r.sourceId).toList();
+    expect(all, contains(ideaId));
+    expect(plain.closedIdeaRecords, isEmpty);
+
+    final files = withIdeaClose(fixtureFiles(), closed: {ideaId: ('drop', '2026-11-20')});
+    // 形の合わない行と、知らない判断の行は読み飛ばす（一覧は捨てない）。
+    final list = jsonDecode(files['90_system/someday.json']!) as Map<String, dynamic>;
+    (list['closed_ideas'] as List).addAll([
+      {'idea_id': 'IDEA-x', 'action': 'drop', 'on': '2026-11-20'},
+      {'idea_id': ideaId.replaceFirst('01M', '01N'), 'action': 'archive', 'on': '2026-11-20'},
+      'broken',
+    ]);
+    final repo = HubRepository(fixture({...files, '90_system/someday.json': jsonEncode(list)}));
+    expect(repo.warnings, isEmpty);
+    expect(repo.intakeFeatures.ideaClose, isTrue);
+    expect(repo.closedIdeas.keys, [ideaId]);
+    expect(repo.closedIdea(ideaId), isTrue);
+    expect(repo.ideas.map((r) => r.sourceId), all.where((id) => id != ideaId));
+    expect(repo.closedIdeaRecords.map((r) => r.sourceId), [ideaId]);
+    // 記録そのものは残り、検索では見つかる。
+    expect(repo.ideaRecord(ideaId), isNotNull);
+    expect(repo.similarIdeas(ideaId), isEmpty);
+    for (final c in repo.ideaCandidates) {
+      if (c.has(ideaId)) expect(repo.similarIdeas(c.other(ideaId)).contains(c), isFalse);
+    }
+    // 対応表にidea_closeのない本体では、しまう操作を出さない（一覧の欄があれば表示には使う）。
+    final old = jsonDecode(files[intakeFeaturesPath]!) as Map..remove('idea_close');
+    expect(HubRepository(fixture({...files, intakeFeaturesPath: jsonEncode(old)})).intakeFeatures.ideaClose, isFalse);
+  });
+
+  test('アイデアをしまう・戻す依頼は、対応する本体と今の状態に合うときだけ保存する', () async {
+    Future<(HubController, MemoryUIAccess)> open(Map<String, String> files) async {
+      final access = MemoryUIAccess()..current = fixture(files);
+      final c = HubController(access, sampleLoader: () async => files);
+      addTearDown(c.dispose);
+      await c.useSample();
+      return (c, access);
+    }
+
+    // 対応前の本体: 「いつかやる」に置いていないアイデアはしまえず、戻す依頼も出さない。
+    final (old, oldAccess) = await open(withoutIdeaClose(fixtureFiles()));
+    await expectLater(old.requestSomedayReview('idea', ideaId, 'drop'), throwsA(isA<StateError>()));
+    await expectLater(old.requestSomedayReview('idea', ideaId, 'reopen'), throwsA(isA<StateError>()));
+    expect(oldAccess.requests, isEmpty);
+
+    // 対応する本体: 置いていないアイデアをそのまましまえる。しまっていないアイデアは戻せない。
+    final (c, access) = await open(withIdeaClose(fixtureFiles()));
+    await expectLater(c.requestSomedayReview('idea', ideaId, 'reopen'), throwsA(isA<StateError>()));
+    expect((await c.requestSomedayReview('idea', ideaId, 'drop')).saved, isTrue);
+    final drop = parseMarkdown(access.requests.values.single).meta;
+    expect(
+      (drop['operation'], drop['target'], drop['target_id'], drop['action'], drop['on']),
+      ('someday-review', 'idea', ideaId, 'drop', hubToday()),
+    );
+
+    // しまったアイデアは、戻さずに「いつかやる」に置き直すこともできる（本体は、置くとしまったアイデアから外す）。
+    final (e, addAccess) = await open(withIdeaClose(fixtureFiles(), closed: {ideaId: ('drop', '2026-11-20')}));
+    expect((await e.requestSomedayReview('idea', ideaId, 'add')).saved, isTrue);
+    expect(parseMarkdown(addAccess.requests.values.single).meta['action'], 'add');
+
+    // しまったアイデア: もう一度しまえず、見直せず、戻せる。
+    final (d, closedAccess) = await open(withIdeaClose(fixtureFiles(), closed: {ideaId: ('drop', '2026-11-20')}));
+    await expectLater(d.requestSomedayReview('idea', ideaId, 'drop'), throwsA(isA<StateError>()));
+    await expectLater(d.requestSomedayReview('idea', ideaId, 'start'), throwsA(isA<StateError>()));
+    await expectLater(d.requestSomedayReview('idea', ideaId, 'keep'), throwsA(isA<StateError>()));
+    expect((await d.requestSomedayReview('idea', ideaId, 'reopen')).saved, isTrue);
+    expect(parseMarkdown(closedAccess.requests.values.single).meta['action'], 'reopen');
+  });
+
+  testWidgets('アイデアの画面からしまい、しまったアイデアの欄から一覧へ戻せる', (tester) async {
+    tester.view.physicalSize = const Size(1280, 1400);
+    tester.view.devicePixelRatio = 1;
+    final access = MemoryUIAccess();
+    await access.init();
+    final files = withIdeaClose(fixtureFiles());
+    access.current = fixture(files);
+    final c = HubController(access, sampleLoader: () async => files);
+    addTearDown(() {
+      c.dispose();
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    await tester.pumpWidget(ContextHubApp(controller: c));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('サンプルで試す'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('nav-ideas')).last);
+    await tester.pumpAndSettle();
+    final title = c.repository!.ideaRecord(ideaId)!.title;
+    expect(find.byKey(const Key('closed-ideas-toggle')), findsNothing);
+    await tester.tap(find.text(title).first);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('idea-close')));
+    await tester.tap(find.byKey(const Key('idea-close')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('検索では見つかります'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('idea-close-confirm')));
+    await tester.pumpAndSettle();
+    final request = parseMarkdown(access.requests.values.single).meta;
+    expect(
+      (request['operation'], request['target'], request['target_id'], request['action']),
+      ('someday-review', 'idea', ideaId, 'drop'),
+    );
+
+    // 依頼が同期されて反映待ちの間は、操作を重ねて出さない。
+    access.current = fixture({
+      ...files,
+      for (final e in access.requests.entries) 'Input/${e.key}.md': e.value,
+    });
+    await c.reload();
+    await tester.pumpAndSettle();
+    expect(find.text('このアイデアへの依頼を保存済み（反映待ち）'), findsOneWidget);
+    expect(find.byKey(const Key('idea-close')), findsNothing);
+    expect(find.byKey(const Key('idea-someday')), findsNothing);
+
+    // 反映後は一覧から外れ、末尾の「しまったアイデア」に並ぶ。
+    final closed = withIdeaClose(fixtureFiles(), closed: {ideaId: ('drop', hubToday())});
+    access.current = fixture(closed);
+    await c.reload();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('idea-closed')), findsOneWidget);
+    expect(find.byKey(const Key('idea-someday')), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text(title), findsNothing);
+    expect(find.text('しまったアイデア（1件）'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('closed-ideas-toggle')));
+    await tester.tap(find.byKey(const Key('closed-ideas-toggle')));
+    await tester.pumpAndSettle();
+    expect(find.text('しまった（${hubToday()}）'), findsOneWidget);
+    await tester.ensureVisible(find.text(title).first);
+    await tester.tap(find.text(title).first);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('idea-reopen')));
+    await tester.tap(find.byKey(const Key('idea-reopen')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('idea-close-confirm')));
+    await tester.pumpAndSettle();
+    final reopen = parseMarkdown(access.requests.values.last).meta;
+    expect((reopen['target_id'], reopen['action']), (ideaId, 'reopen'));
   });
 
   testWidgets('プロジェクト未定の行動も「いつかやる」の画面から戻せる', (tester) async {

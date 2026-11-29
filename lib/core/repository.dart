@@ -35,6 +35,15 @@ typedef _Unit = ({
 
 class HubRepository {
   late final review = ReviewRepository(snapshot, records.values);
+
+  /// 方針の正本をすべて確かめ直すので、方針を出す画面が初めて使うときに読む（読み込んだVaultごとに1回）。
+  late final _policies = ActivePolicies.load(snapshot);
+
+  /// いま有効な方針（本体がAIへ渡している方針と好み）。方針の一覧が未同期・不整合で読めないときはnull。
+  ActivePolicies? get activePolicies => _policies.policies;
+
+  /// いま有効な方針を読めない理由。読めたときはnull。
+  String? get activePoliciesProblem => _policies.problem;
   final VaultSnapshot snapshot;
   final Map<String, HubRecord> records = {};
   final Map<String, HubProject> projects = {};
@@ -131,6 +140,9 @@ class HubRepository {
 
   /// 本体が書く「いつかやる」の一覧（最後に見直した日の古い順）。一覧がない・読めない本体では空。
   final List<SomedayEntry> somedayEntries = [];
+
+  /// 本人がしまったアイデア（アイデアID → しまった判断と日付）。本体の一覧（90_system/someday.json）の`closed_ideas`。
+  final Map<String, ClosedIdea> closedIdeas = {};
 
   /// 「いつかやる」の一覧を本体が書いた日時。見直しの依頼の反映を確かめるのに使う。
   DateTime? somedayGeneratedAt;

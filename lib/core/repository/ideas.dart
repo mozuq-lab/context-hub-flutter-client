@@ -167,9 +167,13 @@ extension HubRepositoryIdeas on HubRepository {
     return r?.kind == 'idea' ? r : null;
   }
 
-  /// このアイデアと似ている、未確認の組。似ている度合いの高い順。
-  List<IdeaCandidate> similarIdeas(String ideaId) =>
-      ideaCandidates.where((c) => c.has(ideaId)).toList();
+  /// このアイデアと似ている、未確認の組。似ている度合いの高い順。しまったアイデアとの組は出さない
+  /// （本体も候補から外すが、索引が作り直されるまでの間も出さない）。
+  List<IdeaCandidate> similarIdeas(String ideaId) => closedIdea(ideaId)
+      ? const []
+      : ideaCandidates
+            .where((c) => c.has(ideaId) && !closedIdea(c.other(ideaId)))
+            .toList();
 
   /// このアイデアを含む束。束ねていなければnull。
   IdeaGroup? ideaGroupOf(String ideaId) =>

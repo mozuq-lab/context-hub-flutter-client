@@ -344,7 +344,25 @@ extension HubRepositoryReviews on HubRepository {
             continue;
         }
       }
+      // しまったアイデア。この欄を書かない本体では空。形の合わない行は読み飛ばす（一覧全体は捨てない）。
+      final closed = <String, ClosedIdea>{};
+      if (j['closed_ideas'] case final List rows) {
+        for (final e in rows) {
+          if (e is Map &&
+              e['idea_id'] is String &&
+              ideaIdPattern.hasMatch(e['idea_id']) &&
+              const ['start', 'drop'].contains(e['action']) &&
+              validScheduleDate(e['on'])) {
+            closed[e['idea_id'] as String] = ClosedIdea(
+              id: e['idea_id'] as String,
+              action: e['action'] as String,
+              on: e['on'] as String,
+            );
+          }
+        }
+      }
       somedayEntries.addAll(entries);
+      closedIdeas.addAll(closed);
       somedayGeneratedAt = generated;
     } catch (_) {
       _problem(path);
@@ -358,6 +376,9 @@ extension HubRepositoryReviews on HubRepository {
   /// 「いつかやる」に置いているアイデアか（本体の一覧に載っている）。
   bool somedayIdea(String ideaId) =>
       somedayEntries.any((e) => e.kind == 'idea' && e.id == ideaId);
+
+  /// 本人がしまったアイデアか（本体の一覧の`closed_ideas`に載っている）。
+  bool closedIdea(String ideaId) => closedIdeas.containsKey(ideaId);
 
   /// 「いつかやる」の一覧のうち、見直していないとみなす行（最後に見直してから既定の日数以上）。
   List<SomedayEntry> staleSomedayEntries(String today) => [

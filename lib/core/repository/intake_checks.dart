@@ -663,8 +663,16 @@ extension HubRepositoryIntakeChecks on HubRepository {
         ? '${m['target'] == 'project' ? '休止中のプロジェクトを見直した（そのまま）' : switch (m['action']) {
                 'add' => 'アイデアを「いつかやる」に置く依頼',
                 'keep' => '「いつかやる」のアイデアを見直した（そのまま）',
-                'start' => '「いつかやる」のアイデアを始めた',
-                _ => '「いつかやる」のアイデアをやめた',
+                // しまう操作に対応する前の本体では、始めた・やめたは「いつかやる」から外すだけ。
+                'start' =>
+                  intakeFeatures.ideaClose
+                      ? 'アイデアを始めた（しまう）'
+                      : '「いつかやる」のアイデアを始めた',
+                'reopen' => 'しまったアイデアを戻す依頼',
+                _ =>
+                  intakeFeatures.ideaClose
+                      ? 'アイデアをしまう依頼'
+                      : '「いつかやる」のアイデアをやめた',
               }}: ${_somedayTargetTitle(m['target'] as String, m['target_id'] as String)}'
         : weeklyDone
         ? '週次レビューを見直した（${m['on']}）'

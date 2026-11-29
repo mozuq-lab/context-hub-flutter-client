@@ -35,7 +35,26 @@ extension HubRepositorySearch on HubRepository {
             ['memo', 'work-summary', 'action', 'correction'].contains(r.kind),
       )
       .toList();
-  List<HubRecord> get ideas => _ordered.where((r) => r.kind == 'idea').toList();
+
+  /// アイデアの一覧（新しい順）。本人がしまったアイデアは除く。
+  List<HubRecord> get ideas => _ordered
+      .where((r) => r.kind == 'idea' && !closedIdea(r.sourceId))
+      .toList();
+
+  /// 本人がしまったアイデア。しまった日の新しい順（同じ日は記録の新しい順）。
+  List<HubRecord> get closedIdeaRecords {
+    final list = _ordered
+        .where((r) => r.kind == 'idea' && closedIdea(r.sourceId))
+        .toList();
+    final at = {for (var i = 0; i < list.length; i++) list[i].sourceId: i};
+    list.sort((a, b) {
+      final byDay = closedIdeas[b.sourceId]!.on.compareTo(
+        closedIdeas[a.sourceId]!.on,
+      );
+      return byDay != 0 ? byDay : at[a.sourceId]!.compareTo(at[b.sourceId]!);
+    });
+    return list;
+  }
 
   /// 記録とプロジェクトの関係。本人が指定した帰属・NOW・プロジェクト知識は確定（owned）、
   /// 整理結果の関連候補はAI推定（estimated）。アイデアは元のメモに従い、共通の知識はどのプロジェクトにも含めない。
