@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../app/controller.dart';
 import '../../core/models.dart';
+import '../../core/repository.dart';
 import '../../storage/capture_service.dart';
 import '../parts.dart';
 import '../save_checks.dart';

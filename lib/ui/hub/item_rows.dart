@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
+import '../../core/repository.dart';
 import '../labels.dart';
 import '../markdown_view.dart';
 import '../parts.dart';

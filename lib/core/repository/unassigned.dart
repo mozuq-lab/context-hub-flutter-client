@@ -1,0 +1,356 @@
+part of '../repository.dart';
+
+/// プロジェクト未定のメモ・行動と、本人が足した行動・移した行動・引き取った提案の読み取り。
+extension HubRepositoryUnassigned on HubRepository {
+  /// プロジェクト未定のメモの1行（メモの本文か提案）の項目。項目一覧がない・行が載っていなければnull。
+  NowItemRef? unassignedRow(String inputId, String text) => unassignedItems
+      .where((i) => i.inputId == inputId && i.text == text)
+      .firstOrNull;
+
+  /// プロジェクトを決めずに本人が追加した行動のうち、片付いていないもの（追加した順）。対応前の本体では空。
+  /// 本人が連絡待ちの印を付けた行動（[unassignedWaitingActions]）と、「いつかやる」へ移した行動は含めない。
+  List<NowItemRef> get unassignedOwnActions => [
+    for (final i in unassignedItems)
+      if (i.action && !i.resolved && !i.waiting && !i.someday) i,
+  ];
+
+  /// プロジェクトを決めずに本人が追加した行動のうち、連絡待ちの印を付けたもの（追加した順）。
+  List<NowItemRef> get unassignedWaitingActions => [
+    for (final i in unassignedItems)
+      if (i.action && i.waiting) i,
+  ];
+
+  /// プロジェクトを決めずに本人が追加した行動のうち、「いつかやる」へ移したものの数。
+  int get unassignedSomedayCount => [
+    for (final i in unassignedItems)
+      if (i.action && i.someday) i,
+  ].length;
+
+  /// プロジェクト未定の次の一手として数える件数（本人が追加した行動と、その反映待ち）。AIの読み取りの行と、連絡待ちの行動は数えない。
+  int get unassignedActionCount =>
+      unassignedOwnActions.length + unassignedPendingActions.length;
+
+  /// プロジェクト未定の行のうち、本人が完了・却下したもの（新しい報告順）。
+  List<NowItemRef> get closedUnassigned => [
+    for (final i in unassignedItems)
+      if (i.resolved) i,
+  ];
+
+  /// 本体が書く「プロジェクト未定の次の一手」の一覧を読む。原文が届いているメモだけを使う。
+  void _readUnassignedActions() {
+    const path = HubRepository.unassignedActionsPath;
+    final raw = snapshot.files[path];
+    if (raw == null) return;
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      final memos = j['memos'], total = j['total_memos'];
+      if (j['schema_version'] != 1 ||
+          timestamp(j['generated_at']) == null ||
+          memos is! List ||
+          memos.length > 200 ||
+          total is! int ||
+          total < memos.length) {
+        throw const FormatException();
+      }
+      final seen = <String>{};
+      for (final m in memos) {
+        if (m is! Map) throw const FormatException();
+        final id = m['input_id'],
+            text = m['text'],
+            own = m['own_words'],
+            task = m['task'],
+            suggestions = m['suggestions'],
+            at = timestamp(m['occurred_at']);
+        if (id is! String ||
+            !inputIdPattern.hasMatch(id) ||
+            !seen.add(id) ||
+            text is! String ||
+            text.trim().isEmpty ||
+            own is! bool ||
+            task is! bool ||
+            at == null ||
+            suggestions is! List ||
+            suggestions.length > 10 ||
+            !suggestions.every((s) => s is String && s.trim().isNotEmpty)) {
+          throw const FormatException();
+        }
+        // 原文が届いていないメモは開いて確かめられないので、届いてから載せる。
+        final input = _inputs[id];
+        if (input == null || input.kind == 'correction') continue;
+        // 訂正が届いたメモは、一覧が訂正を反映するまで載せない（本体も、訂正の反映を待つメモを載せない）。
+        // 本人の言葉として載っている行は訂正前の一覧のもので、AIの要約の行は訂正の整理が済むまで古い。
+        final unit = _unitBySource[id];
+        if (unit != null &&
+            unit.chain.length > 1 &&
+            (own || unit.receipt?['input_id'] != unit.chain.last.sourceId)) {
+          continue;
+        }
+        unassignedMemos.add(
+          UnassignedMemo(
+            inputId: id,
+            at: at,
+            text: text.trim(),
+            ownWords: own,
+            task: task,
+            suggestions: [for (final s in suggestions) (s as String).trim()],
+          ),
+        );
+      }
+      unassignedTotal = total;
+    } catch (_) {
+      unassignedMemos.clear();
+      unassignedTotal = 0;
+      _problem(path);
+    }
+  }
+
+  /// 本体が書く「プロジェクト未定」の行の項目一覧を読む。原文が届いているメモの行だけを使う。
+  void _readUnassignedItems() {
+    final path = '90_system/now-items/$unassignedScope.json',
+        raw = snapshot.files[path];
+    if (raw == null) return;
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      if (j['schema_version'] != 1 ||
+          j['project'] != unassignedScope ||
+          j['items'] is! List) {
+        throw const FormatException();
+      }
+      final items = [for (final raw in j['items'] as List) _nowItemRef(raw)];
+      unassignedItemsGeneratedAt = timestamp(j['generated_at']);
+      final seen = <String>{};
+      for (final item in items) {
+        if (!seen.add(item.key)) throw const FormatException();
+        final input = _inputs[item.inputId];
+        if (input == null || input.kind == 'correction') continue;
+        unassignedItems.add(item);
+      }
+    } catch (_) {
+      unassignedItems.clear();
+      _problem(path);
+    }
+  }
+
+  /// 行動の元の行の参照（本体のassertActionMetaと同じ形）。形が合わなければnull。
+  static ActionSource? _actionSourceOf(Object? meta) {
+    if (meta is! Map ||
+        meta.keys.any(
+          (k) => !const [
+            'action_from_input',
+            'action_from_text',
+            'action_from_key',
+          ].contains(k),
+        )) {
+      return null;
+    }
+    final input = meta['action_from_input'],
+        text = meta['action_from_text'],
+        key = meta['action_from_key'];
+    if (input is! String ||
+        !inputIdPattern.hasMatch(input) ||
+        text is! String ||
+        text.isEmpty ||
+        text.length > 2000 ||
+        (key != null &&
+            (key is! String || !RegExp(r'^[a-f0-9]{64}$').hasMatch(key)))) {
+      return null;
+    }
+    return ActionSource(inputId: input, text: text, key: key as String?);
+  }
+
+  /// 行動の追加の反映状況。NOWの項目一覧に、受け付けた入力の項目が載れば反映済みとする。
+  /// それまでは「反映待ち」としてプロジェクトの次の一手に示す（追加したのに一覧にない時間をなくす）。
+  void _actionRequest(
+    IntakeStatus item,
+    Map<String, dynamic> m,
+    String text,
+    String? inputId,
+  ) {
+    final unassigned = m['project'] == null,
+        project = unassigned ? null : projects[m['project']];
+    // NOWの本文（NOW.md）に載った、または完了・誤りとして外した後なら反映済み。項目一覧だけに載った
+    // （NOWの手編集で本文を作り直せなかった・同期の途中）ときは、行動が見えなくならないよう反映待ちのまま示す。
+    // プロジェクト未定の行動は、プロジェクト未定の項目一覧に載れば反映済み（NOWの本文はない）。
+    final shown =
+        inputId != null &&
+        (projects.values.any(
+              (p) => p.nowItems.any(
+                (i) =>
+                    i.inputId == inputId &&
+                    i.action &&
+                    (i.resolved ||
+                        p.sections['next']!.any((e) => e.itemKey == i.key)),
+              ),
+            ) ||
+            unassignedItems.any((i) => i.inputId == inputId && i.action));
+    if (item.state == 'accepted') {
+      item.detail = shown
+          ? '次の一手にMac miniが追加しました。'
+          : 'Mac miniが受け取り済み。現状の同期を待っています。';
+    }
+    final from = m['meta'] == null ? null : _actionSourceOf(m['meta']);
+    // 断られていない依頼の元の行（行動を移した依頼なら、移した元の行動の入力ID）。
+    // 移す先のプロジェクトがこの端末にまだない依頼では、元の行動を隠さない（移した先にも反映待ちとして出せないため）。
+    if (from != null &&
+        (project != null || unassigned) &&
+        const ['waiting', 'accepted'].contains(item.state)) {
+      _actionFromInputs.add(from.inputId);
+    }
+    if ((project == null && !unassigned) ||
+        shown ||
+        !const ['waiting', 'accepted'].contains(item.state)) {
+      return;
+    }
+    final pending = PendingAction(
+      requestId: item.id,
+      projectId: project?.id ?? unassignedScope,
+      text: text,
+      state: item.state,
+      from: from,
+      inputId: inputId,
+    );
+    (project?.pendingActions ?? unassignedPendingActions).add(pending);
+    _pendingActionStatus[item.id] = item;
+  }
+
+  /// NOWの「提案」の行を行動にするときの、元の行（根拠の入力IDと本文）。行の形が合わないときはnull。
+  /// 本体はNOWへ本文を無害化（改行を空白に、HTMLコメントの開始を無効に）して載せ、元の本文で照合する。
+  /// そのため処理記録から同じ表示になる本文を探し、1件に決まればそれを使う。処理記録がないときは表示の本文を使う。
+  ActionSource? proposalSource(NowEntry entry) {
+    final m = HubRepository._proposalRow.firstMatch(entry.raw);
+    if (m == null) return null;
+    final shown = m[1]!, id = m[2]!;
+    String nowText(String s) =>
+        s.replaceAll(RegExp(r'[\r\n]+'), ' ').replaceAll('<!--', '&lt;!--');
+    final candidates = <String>{};
+    for (final r in _receiptsByRoot[id] ?? const <Map<String, dynamic>>[]) {
+      final result = r['result'];
+      if (result is! Map) continue;
+      if (result['summary'] case final String s) candidates.add(s);
+      if (result['next_action_suggestions'] case final List list) {
+        candidates.addAll(list.whereType<String>());
+      }
+      if (result['extracted'] case final Map extracted) {
+        for (final section in ['current', 'next']) {
+          if (extracted[section] case final List list) {
+            for (final v in list) {
+              if (v is Map && v['text'] is String) candidates.add(v['text']);
+            }
+          }
+        }
+      }
+    }
+    final found = candidates.where((t) => nowText(t) == shown).toList();
+    final text = found.length == 1
+        ? found.single
+        : found.isEmpty && !shown.contains('&lt;!--')
+        ? shown
+        : null;
+    if (text == null || text.length > 2000) return null;
+    return ActionSource(inputId: id, text: text);
+  }
+
+  /// 反映待ちの行動の元にした行（作業要約の次の一手・「提案」）を、次の一手と提案の欄から外す。
+  /// 本体も反映するとどのプロジェクトのNOWからも外すため、反映待ちの間に二重に並べたり数えたりしない。
+  void _hideTakenOver() {
+    _hideMovedActions();
+    // 反映済みの行動の元の行も外す。同期の順で、行動の載った一覧（プロジェクト未定など）だけが先に届き、
+    // 元の行のNOWがまだ古いときに、二重に並べたり数えたりしないため。
+    final taken = _takenRefs;
+    if (taken.isEmpty) return;
+    for (final p in projects.values) {
+      p.sections['next']!.removeWhere((e) {
+        final item = e.itemKey == null
+            ? null
+            : p.nowItems.where((i) => i.key == e.itemKey).firstOrNull;
+        return item != null &&
+            !item.action &&
+            taken.contains('${item.inputId}\n${item.text}');
+      });
+      p.sections['proposals']!.removeWhere((e) {
+        final from = proposalSource(e);
+        return from != null && taken.contains('${from.inputId}\n${from.text}');
+      });
+    }
+  }
+
+  /// 別の置き場へ移した行動（本人が追加した行動）を、元の置き場から外す。
+  /// 本体は移した元の行動を一覧から外すが、移す依頼の反映待ちの間と、移した先の一覧だけが先に同期されたときに、
+  /// 二重に並べたり数えたりしないため。行動は入力1件が1項目なので、入力IDで判定する（本体と同じ）。
+  /// 移した後は、元の行動の追加の依頼が「反映待ち」に戻らないようにする（元の行動は一覧から外れるため）。
+  void _hideMovedActions() {
+    final moved = <String>{
+      ..._actionFromInputs,
+      // 本体と同じく、同期済みの行動の入力の元の行も含める（本体のCLIで移した行動や、移した後にさらに移した行動）。
+      for (final r in _inputs.values)
+        if (_actionSourceOf(r.metadata['meta']) case final from?
+            when r.kind == 'action')
+          from.inputId,
+      for (final i in [
+        for (final p in projects.values) ...p.nowItems,
+        ...unassignedItems,
+      ])
+        if (i.action && i.fromInputId != null) i.fromInputId!,
+    };
+    if (moved.isEmpty) return;
+    bool gone(NowItemRef i) => i.action && moved.contains(i.inputId);
+    // 外す行動が引き取った元の行（AIの行）は、引き取ったものとして覚えておく（本体も元の行を隠し続ける）。
+    for (final i in [
+      for (final p in projects.values) ...p.nowItems,
+      ...unassignedItems,
+    ]) {
+      if (gone(i) && i.fromInputId != null && i.fromText != null) {
+        _movedRefs.add('${i.fromInputId}\n${i.fromText}');
+      }
+    }
+    for (final p in projects.values) {
+      final keys = {
+        for (final i in p.nowItems)
+          if (gone(i)) i.key,
+      };
+      if (keys.isNotEmpty) {
+        p.sections['next']!.removeWhere((e) => keys.contains(e.itemKey));
+        p.nowItems.removeWhere((i) => keys.contains(i.key));
+      }
+    }
+    unassignedItems.removeWhere(gone);
+    for (final list in [
+      for (final p in projects.values) p.pendingActions,
+      unassignedPendingActions,
+    ]) {
+      list.removeWhere((a) {
+        if (a.inputId == null || !moved.contains(a.inputId)) return false;
+        _pendingActionStatus[a.requestId]?.detail = '次の一手にMac miniが追加しました。';
+        return true;
+      });
+    }
+  }
+
+  /// 行動にした行（反映待ちの行動の元と、どの置き場の行動にも記録された元の行）の、根拠の入力IDと本文の組。
+  Set<String> get _takenRefs => {
+    ..._movedRefs,
+    for (final a in [
+      for (final p in projects.values) ...p.pendingActions,
+      ...unassignedPendingActions,
+    ])
+      if (a.from case final from?) '${from.inputId}\n${from.text}',
+    for (final i in [
+      for (final p in projects.values) ...p.nowItems,
+      ...unassignedItems,
+    ])
+      if (i.fromInputId != null && i.fromText != null)
+        '${i.fromInputId}\n${i.fromText}',
+  };
+
+  /// 反映待ちの行動の元にした行か（どのプロジェクトの行動でも、プロジェクト未定の行動でも、
+  /// 同じ行は本人が引き取ったものとして扱う。本体と同じ）。
+  bool pendingActionFrom(String inputId, String text) =>
+      [
+        for (final p in projects.values) ...p.pendingActions,
+        ...unassignedPendingActions,
+      ].any((a) => a.from?.inputId == inputId && a.from?.text == text);
+
+  /// 行動にした行か（反映待ちの行動の元か、どの置き場の行動の元の行として記録されているか）。
+  bool takenOver(String inputId, String text) =>
+      _takenRefs.contains('$inputId\n$text');
+}

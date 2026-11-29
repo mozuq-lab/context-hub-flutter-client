@@ -167,7 +167,7 @@ class NowItemRef {
   final String key, section, label, text, inputId;
 
   /// 本人が付けた「先に済ませること」（本体のitem-blocks）。先の項目の置き場・キーと、付けた時の欄・本文。
-  /// 付けていない項目や、先に済ませることを知らない本体ではnull。先の項目の今の状態は[HubRepository.prerequisiteState]で決める。
+  /// 付けていない項目や、先に済ませることを知らない本体ではnull。先の項目の今の状態は[HubRepositoryNowItems.prerequisiteState]で決める。
   final ItemAfter? after;
 
   /// 本人が「いつかやる」へ移した記録（本体のitem-somedays）。効いている記録のID・移した日・最後に見直した日（YYYY-MM-DD）。

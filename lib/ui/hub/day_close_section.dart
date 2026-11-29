@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
+import '../../core/repository.dart';
 import '../../core/today.dart';
 import '../dialogs/day_close_dialog.dart';
 import '../notice.dart';
