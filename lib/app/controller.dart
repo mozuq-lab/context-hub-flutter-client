@@ -25,8 +25,15 @@ import '../core/parser.dart' show clip, projectIdPattern;
 import '../core/secrets.dart' show SecretPolicy;
 import '../ai/guided_services.dart';
 
-/// 行動をまとめて追加した結果。[saved]は保存できた件数、[total]は頼んだ件数、[last]は最後に保存を試みた依頼の結果。
-typedef ActionBatch = ({int saved, int total, CaptureResult last});
+/// 行動をまとめて追加した結果。[saved]は保存できた件数、[total]は頼んだ件数。
+/// [last]は、最後に結果の分かった依頼。すべて保存できたときは最後の依頼、保存を確認できずに止まったときはその依頼、
+/// 途中の失敗で止まったときは、その前に保存できた最後の依頼。[error]は、途中の失敗で止まったときの理由（それ以外はnull）。
+typedef ActionBatch = ({
+  int saved,
+  int total,
+  CaptureResult last,
+  Object? error,
+});
 
 class ReviewConfirmation {
   ReviewConfirmation(
@@ -2421,6 +2428,18 @@ class HubController extends ChangeNotifier {
     return batch.last;
   }
 
+  /// 保存できずに残った、次の一手の追加の内容。端末のメモリにだけ持ち、次に追加の画面を開いたときに戻す（書いた行を失わないため）。
+  /// 書いたVaultと一緒に持ち、別のVaultでは戻さない。
+  ({String identity, ActionDraft draft})? _actionDraft;
+  ActionDraft? get actionDraft =>
+      _actionDraft != null && _actionDraft!.identity == location?.identity
+      ? _actionDraft!.draft
+      : null;
+  set actionDraft(ActionDraft? value) => _actionDraft =
+      value == null || location == null
+      ? null
+      : (identity: location!.identity, draft: value);
+
   /// 本人が決めた行動を、まとめて「次の一手」へ載せる（買い物のように、1行に1件で書いたもの）。
   /// 現状を1回だけ確かめ、1件ずつ別の依頼として保存する。手間の目安・札・期日・繰り返しは、どの行動にも同じものを付ける。
   /// 保存を確認できない依頼が出たら、そこで止める（残りは保存しない）。[from]は1件のときだけ指定できる。
@@ -2454,6 +2473,7 @@ class HubController extends ChangeNotifier {
     String keyOf(String text) =>
         'action/$projectId/${digest(jsonEncode([text, from?.inputId, from?.text, from?.key, effort, contexts, due, repeat?.toJson()]))}';
     var saved = 0;
+    Object? error;
     final last = await _confirmedRequest(
       (parsed) {
         if (!parsed.intakeFeatures.actions) {
@@ -2537,9 +2557,10 @@ class HubController extends ChangeNotifier {
               due: due,
               repeat: repeat,
             );
-          } catch (_) {
-            // 1件も保存していなければ、失敗をそのまま伝える。途中の失敗は、保存できた件数と一緒に伝える。
+          } catch (e) {
+            // 1件も保存していなければ、失敗をそのまま伝える。途中の失敗は、保存できた件数と理由を一緒に伝える。
             if (saved == 0) rethrow;
+            error = e;
             return result;
           }
           // 保存を確認できない依頼の後は、保存と反映で確かめるまで次を保存しない。
@@ -2550,7 +2571,7 @@ class HubController extends ChangeNotifier {
         return result;
       },
     );
-    return (saved: saved, total: texts.length, last: last);
+    return (saved: saved, total: texts.length, last: last, error: error);
   }
 
   /// 本人が追加した行動を、別の置き場（プロジェクト・プロジェクト未定）へ移す依頼を保存する。

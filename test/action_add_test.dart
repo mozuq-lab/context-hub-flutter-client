@@ -41,12 +41,28 @@ Map<String, String> withoutActions() {
   return files;
 }
 
-/// 2件目より後の依頼を書けない端末（保存の途中で止まる）。
+/// 2件目より後の依頼を書けない端末（依頼を書けたか確かめられず、保存の確認待ちで止まる）。
 class _FailingAccess extends MemoryUIAccess {
   @override
   Future<void> writeRequest(VaultLocation l, String id, String raw) async {
     if (requests.isNotEmpty) throw StateError('書けません');
     await super.writeRequest(l, id, raw);
+  }
+}
+
+/// 2件目の操作の記録（journal）を書けない端末（依頼を書く前に失敗して止まる）。[broken]を下ろすと直る。
+class _BrokenJournalAccess extends MemoryUIAccess {
+  bool broken = true;
+  @override
+  Future<void> writeState(
+    String name,
+    String raw, {
+    bool exclusive = false,
+  }) async {
+    if (broken && exclusive && requests.isNotEmpty) {
+      throw StateError('端末の空きがありません');
+    }
+    await super.writeState(name, raw, exclusive: exclusive);
   }
 }
 
@@ -262,7 +278,7 @@ void main() {
     expect(requestsOf(access).single.containsKey('due'), isFalse);
   });
 
-  test('まとめて追加の途中で保存できなくなったら、そこで止めて保存できた件数を返す', () async {
+  test('まとめて追加の途中で保存を確認できなくなったら、そこで止めて確認待ちにする', () async {
     final access = _FailingAccess(),
         c = await controllerOf(access, inboxFiles());
     final batch = await c.requestActions(unassignedScope, [
@@ -272,30 +288,81 @@ void main() {
     ]);
     expect(batch.saved, 1);
     expect(batch.total, 3);
-    // 保存できたのは1件目だけ。2件目の後は続けて保存しない。
+    // 2件目は保存を確認できない依頼として返り、失敗の理由は付かない。3件目は保存を試みない。
+    expect(batch.last.saved, isFalse);
+    expect(batch.error, isNull);
+    expect(c.pending, hasLength(1));
     expect(access.requests, hasLength(1));
     expect(
       parseMarkdown(access.requests.values.single).body.trim(),
       '牛乳を買う',
     );
+    // 確認待ちが残っている間は、次の追加を受け付けない。
+    await expectLater(
+      c.requestActions(unassignedScope, ['パンを買う']),
+      throwsA(
+        isA<StateError>().having(
+          (e) => e.message,
+          'message',
+          contains('保存確認待ち'),
+        ),
+      ),
+    );
+  });
+
+  test('まとめて追加の途中の失敗は、保存できた件数と理由を返し、残りはやり直せる', () async {
+    final access = _BrokenJournalAccess(),
+        c = await controllerOf(access, inboxFiles());
+    final batch = await c.requestActions(unassignedScope, [
+      '牛乳を買う',
+      '卵を買う',
+      'パンを買う',
+    ]);
+    expect((batch.saved, batch.total), (1, 3));
+    // 最後に結果の分かった依頼は保存できた1件目で、止まった理由が付く。
+    expect(batch.last.saved, isTrue);
+    expect(HubController.message(batch.error!), '端末の空きがありません');
+    expect(c.pending, isEmpty);
+    expect(access.requests, hasLength(1));
+    // 1件目から失敗したときは、失敗をそのまま伝える。
+    await expectLater(
+      c.requestActions(unassignedScope, ['卵を買う', 'パンを買う']),
+      throwsA(isA<StateError>()),
+    );
+    expect(access.requests, hasLength(1));
+    // 直った後は、残りを改めて追加できる（保存済みの1件目とは別の依頼になる）。
+    access.broken = false;
+    final rest = await c.requestActions(unassignedScope, ['卵を買う', 'パンを買う']);
+    expect((rest.saved, rest.total, rest.error), (2, 2, null));
+    expect(
+      [for (final raw in access.requests.values) parseMarkdown(raw).body.trim()],
+      ['牛乳を買う', '卵を買う', 'パンを買う'],
+    );
+    expect({for (final r in requestsOf(access)) r['request_id']}, hasLength(3));
   });
 
   testWidgets('狭い画面の右下から、期日と繰り返しを付けて複数の行動をまとめて追加する', (t) async {
     final a = MemoryUIAccess(),
         c = await sample(t, a, inboxFiles(), size: const Size(390, 900));
-    // メモの追加と、次の一手の追加を並べる。
-    expect(find.byKey(const Key('new-memo')), findsOneWidget);
+    // メモの追加の左に、次の一手の追加を並べる（縦に重ねず、一覧の末尾と案内に重なる高さを増やさない）。
+    final memo = t.getRect(find.byKey(const Key('new-memo'))),
+        action = t.getRect(find.byKey(const Key('new-action')));
+    expect(action.right, lessThan(memo.left));
+    expect(action.center.dy, moreOrLessEquals(memo.center.dy, epsilon: 1));
+    expect(action.left, greaterThan(16));
     await t.tap(find.byKey(const Key('new-action')));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('action-dialog')), findsOneWidget);
     // 画面の外の入口からは、プロジェクトを決めない行動を最初に選んでおく。
-    expect(find.textContaining('プロジェクト未定の次の一手に載ります'), findsOneWidget);
+    expect(find.textContaining('プロジェクト未定の次の一手に載ります。'), findsOneWidget);
+    // まとめて追加の説明は、欄の下の説明と分けて、狭い画面でも切らずに示す。
+    expect(find.byKey(const Key('action-multiple-note')), findsOneWidget);
+    // 改行の種類によらず行に分け、表から貼り付けた行のタブは空白にする。空の行と同じ文面の行は数えない。
     await t.enterText(
       find.byKey(const Key('action-text')),
-      '牛乳を買う\n\n 卵を買う \n牛乳を買う\nパンを買う',
+      '牛乳を買う\r\n\n 卵を買う \n牛乳を買う\nパンを\t買う',
     );
     await t.pumpAndSettle();
-    // 空の行と同じ文面の行は数えない。
     expect(find.text('3件'), findsOneWidget);
     expect(find.text('3件を追加する'), findsOneWidget);
     // 繰り返しは、期日を入れるまで選べない。
@@ -323,19 +390,239 @@ void main() {
       expect(r['due'], tomorrow);
       expect(r['repeat'], {'unit': 'week', 'every': 1});
     }
+    expect(
+      [for (final raw in a.requests.values) parseMarkdown(raw).body.trim()],
+      ['牛乳を買う', '卵を買う', 'パンを 買う'],
+    );
     expect(find.textContaining('次の一手3件の追加を保存しました'), findsOneWidget);
-    // 反映待ちの行に、選んだ期日と繰り返しを示す。
+    // すべて保存できたので、次に開いた画面には何も戻さない。
+    expect(c.actionDraft, isNull);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('反映待ちの行に、追加と一緒に選んだ期日と繰り返しを示す', (t) async {
+    final a = MemoryUIAccess(), c = await sample(t, a, inboxFiles());
+    await t.tap(find.byKey(const Key('new-action')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('action-text')), '燃えるゴミを出す');
+    await t.enterText(find.byKey(const Key('action-due')), '2026-12-01');
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('action-repeat-week-1')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('action-submit')));
+    await t.pumpAndSettle();
     a.current = VaultSnapshot({
       ...inboxFiles(),
       for (final e in a.requests.entries) 'Input/${e.key}.md': e.value,
     });
     await c.reload();
     await t.pumpAndSettle();
-    expect(c.repository!.unassignedPendingActions, hasLength(3));
+    final waiting = c.repository!.unassignedPendingActions.single;
+    expect((waiting.due, waiting.repeat), ('2026-12-01', weekly));
+    await t.tap(find.byKey(const Key('home-unassigned')));
+    await t.pumpAndSettle();
+    final row = find.byKey(Key('pending-action-${waiting.requestId}'));
     expect(
-      c.repository!.unassignedPendingActions.map((p) => (p.due, p.repeat)),
-      everyElement((tomorrow, weekly)),
+      find.descendant(
+        of: row,
+        matching: find.textContaining('・期日 2026-12-01（毎週）'),
+      ),
+      findsOneWidget,
     );
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('11件以上の行は追加できないと示し、AIの行を行動にする画面は1件のまま日付の欄を出さない', (t) async {
+    final a = MemoryUIAccess(), c = await sample(t, a, inboxFiles());
+    await t.tap(find.byKey(const Key('new-action')));
+    await t.pumpAndSettle();
+    FilledButton submit() =>
+        t.widget<FilledButton>(find.byKey(const Key('action-submit')));
+    await t.enterText(find.byKey(const Key('action-text')), [
+      for (var i = 0; i <= actionBatchMax; i++) '行動$i',
+    ].join('\n'));
+    await t.pumpAndSettle();
+    expect(find.text('まとめて追加できるのは$actionBatchMax件までです。'), findsOneWidget);
+    expect(submit().onPressed, isNull);
+    // 1件に減らすと、文字数はその1件で数える（同じ文面の行をまとめた後も、入力の全体では数えない）。
+    await t.enterText(find.byKey(const Key('action-text')), '牛乳\n牛乳');
+    await t.pumpAndSettle();
+    expect(find.text('2 / $actionTextChars'), findsOneWidget);
+    await t.enterText(
+      find.byKey(const Key('action-text')),
+      '${'あ' * (actionTextChars + 1)}\n牛乳',
+    );
+    await t.pumpAndSettle();
+    expect(find.text('1件は$actionTextChars文字以内で入力してください。'), findsOneWidget);
+    expect(submit().onPressed, isNull);
+    await t.tap(find.text('やめる'));
+    await t.pumpAndSettle();
+    // AIの行を行動にするときは、元の行の期日・目安・札を本体が写すので、1件だけを追加する。
+    await t.tap(find.byKey(const Key('home-unassigned')));
+    await t.pumpAndSettle();
+    final repo = c.repository!,
+        memo = repo.unassignedMemos.firstWhere((m) => m.suggestions.isNotEmpty),
+        row = repo.unassignedRow(memo.inputId, memo.suggestions.first)!,
+        tag = row.key.substring(0, 12);
+    await t.ensureVisible(find.byKey(Key('unassigned-take-$tag')));
+    await t.tap(find.byKey(Key('unassigned-take-$tag')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('action-from')), findsOneWidget);
+    expect(
+      t.widget<TextField>(find.byKey(const Key('action-text'))).maxLines,
+      1,
+    );
+    for (final key in [
+      'action-multiple-note',
+      'action-due',
+      'action-repeat-none',
+      'action-effort-quick',
+    ]) {
+      expect(find.byKey(Key(key)), findsNothing);
+    }
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('秘密情報らしい文字列は行ごとに確かめ、戻って直すと書いた内容のまま開き直す', (t) async {
+    const secret = 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123',
+        typed = '牛乳を買う\nキーは $secret を使う';
+    final a = MemoryUIAccess();
+    await sample(t, a, inboxFiles());
+    await t.tap(find.byKey(const Key('new-action')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('action-text')), typed);
+    await t.enterText(find.byKey(const Key('action-due')), '2026-12-10');
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('action-submit')));
+    await t.pumpAndSettle();
+    // 2行目にあっても知らせる。
+    expect(find.byKey(const Key('secret-warning')), findsOneWidget);
+    await t.tap(find.text('戻って直す'));
+    await t.pumpAndSettle();
+    expect(a.requests, isEmpty);
+    expect(find.byKey(const Key('action-dialog')), findsOneWidget);
+    // 自分で戻ったときは、前に保存できなかった内容としては示さない。
+    expect(find.byKey(const Key('action-restored')), findsNothing);
+    TextField field(String key) => t.widget<TextField>(find.byKey(Key(key)));
+    expect(field('action-text').controller!.text, typed);
+    expect(field('action-due').controller!.text, '2026-12-10');
+    await t.tap(find.byKey(const Key('action-submit')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('secret-redact')));
+    await t.pumpAndSettle();
+    // 伏せ字も行ごとで、行の数は変わらない。
+    final bodies = [
+      for (final raw in a.requests.values) parseMarkdown(raw).body.trim(),
+    ];
+    expect(bodies, hasLength(2));
+    expect(bodies.first, '牛乳を買う');
+    expect(bodies.last, isNot(contains(secret)));
+    expect(bodies.last, startsWith('キーは '));
+    expect(requestsOf(a).map((r) => r['due']), everyElement('2026-12-10'));
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('保存できなかった内容は、次に追加の画面を開いたときに戻し、やめると破棄する', (t) async {
+    final a = MemoryUIAccess(), c = await sample(t, a, inboxFiles());
+    await t.tap(find.byKey(const Key('new-action')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('action-text')), '牛乳を買う\n卵を買う');
+    await t.enterText(find.byKey(const Key('action-due')), '2026-12-10');
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('action-repeat-week-1')));
+    await t.pumpAndSettle();
+    // 画面を開いている間に、行動の追加を知らない本体の内容へ変わった（保存の前の確認で断られる）。
+    a.current = VaultSnapshot(withoutActions());
+    await t.tap(find.byKey(const Key('action-submit')));
+    await t.pumpAndSettle();
+    expect(a.requests, isEmpty);
+    expect(find.textContaining('書いた内容は、もう一度「次の一手を追加」を開くと戻ります'), findsOneWidget);
+    expect(c.actionDraft?.texts, ['牛乳を買う', '卵を買う']);
+    // 対応した本体の内容に戻ると、書いた行と選んだ期日・繰り返しを戻して開く。
+    a.current = VaultSnapshot(inboxFiles());
+    await c.reload();
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('new-action')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('action-restored')), findsOneWidget);
+    TextField field(String key) => t.widget<TextField>(find.byKey(Key(key)));
+    expect(field('action-text').controller!.text, '牛乳を買う\n卵を買う');
+    expect(field('action-due').controller!.text, '2026-12-10');
+    expect(
+      t
+          .widget<ChoiceChip>(find.byKey(const Key('action-repeat-week-1')))
+          .selected,
+      isTrue,
+    );
+    // やめると破棄し、次は空の画面を開く。
+    await t.tap(find.text('やめる'));
+    await t.pumpAndSettle();
+    expect(c.actionDraft, isNull);
+    await t.tap(find.byKey(const Key('new-action')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('action-restored')), findsNothing);
+    expect(field('action-text').controller!.text, isEmpty);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('途中まで保存できたら、残りの行だけを次の画面に戻す', (t) async {
+    final a = _BrokenJournalAccess(), c = await sample(t, a, inboxFiles());
+    await t.tap(find.byKey(const Key('new-action')));
+    await t.pumpAndSettle();
+    await t.enterText(
+      find.byKey(const Key('action-text')),
+      '牛乳を買う\n卵を買う\nパンを買う',
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('action-submit')));
+    await t.pumpAndSettle();
+    expect(a.requests, hasLength(1));
+    // 保存できた件数と、止まった理由を示す。
+    expect(
+      find.textContaining('3件のうち1件を保存しました。残りの2件は保存できませんでした（端末の空きがありません）'),
+      findsOneWidget,
+    );
+    expect(c.actionDraft?.texts, ['卵を買う', 'パンを買う']);
+    a.broken = false;
+    await t.tap(find.byKey(const Key('new-action')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('action-restored')), findsOneWidget);
+    expect(
+      t
+          .widget<TextField>(find.byKey(const Key('action-text')))
+          .controller!
+          .text,
+      '卵を買う\nパンを買う',
+    );
+    await t.tap(find.byKey(const Key('action-submit')));
+    await t.pumpAndSettle();
+    expect(a.requests, hasLength(3));
+    expect(c.actionDraft, isNull);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('保存の確認待ちがあるときは、追加の画面を開く前に知らせる', (t) async {
+    final a = _FailingAccess(), c = await sample(t, a, inboxFiles());
+    await t.tap(find.byKey(const Key('new-action')));
+    await t.pumpAndSettle();
+    await t.enterText(
+      find.byKey(const Key('action-text')),
+      '牛乳を買う\n卵を買う\nパンを買う',
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('action-submit')));
+    await t.pumpAndSettle();
+    expect(
+      find.textContaining('3件のうち1件を保存しました。次の1件は保存結果を確認できません'),
+      findsOneWidget,
+    );
+    expect(c.pending, hasLength(1));
+    // 確認できなかった1件は保存と反映で確かめるので、その後の行だけを残す。
+    expect(c.actionDraft?.texts, ['パンを買う']);
+    await t.tap(find.byKey(const Key('new-action')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('action-dialog')), findsNothing);
+    expect(find.textContaining('保存確認待ちの操作があります'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
@@ -358,6 +645,14 @@ void main() {
     await t.tap(find.byKey(const Key('action-due-clear')));
     await t.pumpAndSettle();
     expect(find.text('繰り返しは期日を入れると選べます。'), findsOneWidget);
+    // 日付を入れ直しても、前に選んだ繰り返しは黙って戻らない。
+    await t.enterText(find.byKey(const Key('action-due')), '2026-12-11');
+    await t.pumpAndSettle();
+    ChoiceChip chip(String key) => t.widget<ChoiceChip>(find.byKey(Key(key)));
+    expect(chip('action-repeat-month-1').selected, isFalse);
+    expect(chip('action-repeat-none').selected, isTrue);
+    await t.tap(find.byKey(const Key('action-due-clear')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('action-submit')));
     await t.pumpAndSettle();
     final request = requestsOf(a).single;
@@ -415,8 +710,24 @@ void main() {
     await sample(t, a, withoutActions());
     expect(find.byKey(const Key('new-memo')), findsOneWidget);
     expect(find.byKey(const Key('new-action')), findsNothing);
+    // キーボード操作の一覧には載っているので、何も起きないままにせず、できない理由を知らせる。
     await press(t, LogicalKeyboardKey.keyT);
     expect(find.byKey(const Key('action-dialog')), findsNothing);
+    expect(find.textContaining('次の一手の直接追加に対応していない'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('行動の追加を知らない本体では、アイコン長押しの操作から開かずに知らせる', (t) async {
+    final a = HomeScreenAccess()..action = 'action';
+    final files = withoutActions();
+    a.current = VaultSnapshot(files);
+    final c = HubController(a, sampleLoader: () async => files);
+    addTearDown(c.dispose);
+    await c.useSample();
+    await t.pumpWidget(ContextHubApp(controller: c));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('action-dialog')), findsNothing);
+    expect(find.textContaining('次の一手の直接追加に対応していない'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 

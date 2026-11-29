@@ -206,7 +206,7 @@ class _HubShellState extends State<HubShell> {
       if (canAddAction(c)) {
         await addAction();
       } else {
-        notice(context, 'Mac miniの本体が次の一手の直接追加に対応していないか、追加先がありません。');
+        notice(context, _noActionAdd);
       }
     }
   }
@@ -268,6 +268,7 @@ class _HubShellState extends State<HubShell> {
 
   /// 次の一手を追加できるか（メモを書ける状態で、本体が行動の追加に対応し、保存の途中でない）。
   bool get canAct => canCompose && !c.saving && canAddAction(c);
+  static const _noActionAdd = 'Mac miniの本体が次の一手の直接追加に対応していないか、追加先がありません。';
 
   /// 画面の外の入口（右下のボタン・サイドバー・キーボード・アイコン長押し）から次の一手を追加する。
   /// プロジェクトの画面からは、そのプロジェクトを最初に選んでおく。それ以外は、買い物のような単発のやることを足しやすいよう、プロジェクト未定を選んでおく。
@@ -343,7 +344,12 @@ class _HubShellState extends State<HubShell> {
       case HubCommand.newMemo:
         if (canCompose) await showCapture(context, c);
       case HubCommand.newAction:
-        if (canAct) await addAction();
+        if (canAct) {
+          await addAction();
+        } else if (canCompose && !c.saving && !canAddAction(c)) {
+          // 一覧とメニューには載っている操作なので、何も起きないままにしない。
+          notice(context, _noActionAdd);
+        }
       case HubCommand.guided:
         if (canCompose) await showGuided(context, c);
       case HubCommand.search:
@@ -1022,7 +1028,8 @@ class _HubShellState extends State<HubShell> {
     });
   });
 
-  /// 狭い画面の右下の「メモを追加」と、その上の小さな「次の一手を追加」。
+  /// 狭い画面の右下の「メモを追加」と、その左の小さな「次の一手を追加」。
+  /// 横に並べる（縦に重ねると、一覧の末尾の行と案内に重なる高さが増える）。
   /// 押せないとき（読込中・保存の確認情報を読めないとき）は薄く示す。次の一手は、本体が行動の追加に対応しているときだけ出す。
   Widget memoButton() {
     final scheme = Theme.of(context).colorScheme;
@@ -1038,9 +1045,8 @@ class _HubShellState extends State<HubShell> {
       label: const Text('メモを追加'),
     );
     if (!canAddAction(c)) return memo;
-    return Column(
+    return Row(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         FloatingActionButton.small(
           key: const Key('new-action'),
@@ -1053,7 +1059,7 @@ class _HubShellState extends State<HubShell> {
           foregroundColor: canAct ? scheme.primary : off,
           child: const Icon(Icons.add_task),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(width: 12),
         memo,
       ],
     );
@@ -1273,6 +1279,10 @@ class _HubShellState extends State<HubShell> {
           // 詳細や一覧を本文の領域に重ねている間と設定の画面では出さない。
           floatingActionButton: has && !wide && page != 'settings' && !detailOpen
               ? memoButton()
+              : null,
+          // 2つ並べたボタンは、Scaffoldが1つの丸いボタンと同じ出し方（拡大と回転）で出すので、出し入れの動きを付けない。
+          floatingActionButtonAnimator: has && canAddAction(c)
+              ? FloatingActionButtonAnimator.noAnimation
               : null,
           body: Row(
             children: [

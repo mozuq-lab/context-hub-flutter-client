@@ -614,6 +614,17 @@ class ActionSource {
 /// まとめて追加できる行動の件数（1行に1件で書いたものを、1件ずつ別の依頼として保存する）。
 const actionBatchMax = 10;
 
+/// 次の一手を追加する画面で決めた内容。[texts]は追加する行動（1行に1件。ふつうは1件）。
+/// 手間の目安・札・期日・繰り返しは、どの行動にも同じものを付ける。
+typedef ActionDraft = ({
+  String projectId,
+  List<String> texts,
+  String? effort,
+  List<String>? contexts,
+  String? due,
+  RepeatRule? repeat,
+});
+
 /// 本人が追加を依頼し、まだNOWの項目一覧に載っていない行動（端末に保存した依頼・Miniが受け付けた依頼）。
 class PendingAction {
   const PendingAction({

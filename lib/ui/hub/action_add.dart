@@ -13,7 +13,7 @@ bool canAddAction(HubController c) {
   final repo = c.repository;
   if (repo == null || !repo.intakeFeatures.actions) return false;
   return repo.intakeFeatures.unassignedActions ||
-      repo.actionableProjects.any((p) => !p.merged);
+      repo.projects.values.any((p) => p.active && !p.merged);
 }
 
 /// 本人が決めた行動を次の一手に追加する。[project]を渡すとそのプロジェクトに決まり、渡さないと進行中のプロジェクトから選ぶ。
@@ -23,6 +23,8 @@ bool canAddAction(HubController c) {
 /// [initialProject]は、選べるプロジェクトのうち最初から選んでおくもの（表示中のプロジェクトなど。[unassigned]より優先する）。
 ///
 /// 新しく足す行動（[from]がない）は、1行に1件でまとめて追加でき、対応した本体なら期日と繰り返し・手間の目安・札を一緒に付けられる。
+/// 書いた行は失わない。秘密情報の確認から戻ったときは同じ内容で画面を開き直し、保存できなかった行は
+/// 端末のメモリに残して（[HubController.actionDraft]）、次に追加の画面を開いたときに戻す。
 Future<void> showActionAdd(
   BuildContext context,
   HubController c, {
@@ -43,71 +45,126 @@ Future<void> showActionAdd(
     notice(context, '追加できる進行中のプロジェクトがありません。');
     return;
   }
-  // AIの行を引き取るときは、元の行に付いていた期日・手間の目安・札を本体が写すので、ここでは選ばせない。
-  final features = repo.intakeFeatures;
-  final value = await showDialog<ActionDraft>(
-    context: context,
-    builder: (_) => ActionDialog(
-      projects: choices,
-      from: from,
-      allowUnassigned: allowUnassigned,
-      unassigned: unassigned || choices.isEmpty,
-      initialProject: initialProject,
-      effortChoice: from == null && features.actionEffort,
-      contextChoices: from == null && features.actionContexts
-          ? repo.contextVocabulary
-          : null,
-      dueChoice: from == null && features.actionDue,
-      repeatChoice: from == null && features.actionRepeat,
-      multiple: from == null,
-    ),
-  );
-  if (value == null || !context.mounted) return;
-  // 秘密情報らしい文字列は、追加する行をまとめて確かめる（伏せ字にしても行の数は変わらない）。
-  final checked = await checkSecretsBeforeSave(
-    context,
-    value.texts.join('\n'),
-    secrets: repo.secretPolicy,
-  );
-  if (checked == null || !context.mounted) return;
-  final texts = checked.split('\n');
-  if (texts.length != value.texts.length ||
-      texts.toSet().length != texts.length ||
-      !texts.every(validActionText)) {
-    notice(
-      context,
-      '伏せ字にすると、文面が$actionTextChars文字を超えるか、同じ文面の行ができます。文面を直してください。',
-    );
+  // 保存を確かめられていない操作があると、依頼は保存できない。書いてから断られないよう、画面を開く前に知らせる。
+  if (c.pending.isNotEmpty) {
+    notice(context, '保存確認待ちの操作があります。保存と反映で確認してから追加してください。');
     return;
   }
-  final where = value.projectId == unassignedScope
-      ? 'Mac miniで処理されるとプロジェクト未定の一覧に反映されます。'
-      : 'Mac miniで処理されると現状に反映されます。';
-  try {
-    final result = await c.requestActions(
-      value.projectId,
-      texts,
-      from: from,
+  // AIの行を引き取るときは、元の行に付いていた期日・手間の目安・札を本体が写すので、ここでは選ばせない。
+  final features = repo.intakeFeatures;
+  // 古い本体では、プロジェクト未定の行動に付けられないもの・できないことを、追加の前に知らせる。
+  final limits = [
+    if (!features.unassignedRecords) '期日は付けられません',
+    if (from == null && !features.actionMoves) '後からプロジェクトへは移せません',
+  ];
+  // 前に保存できずに残った内容（新しく足す行動だけ）。
+  var draft = from == null ? c.actionDraft : null;
+  var restored = draft != null;
+  while (true) {
+    final initial = draft, wasRestored = restored;
+    final value = await showDialog<ActionDraft>(
+      context: context,
+      // 書きかけの行を、枠の外のタップで失わない（閉じるのは「やめる」と×）。
+      barrierDismissible: false,
+      builder: (_) => ActionDialog(
+        projects: choices,
+        from: from,
+        allowUnassigned: allowUnassigned,
+        unassigned: unassigned || choices.isEmpty,
+        initialProject: initialProject,
+        initial: initial,
+        restored: wasRestored,
+        unassignedLimits: limits,
+        effortChoice: from == null && features.actionEffort,
+        contextChoices: from == null && features.actionContexts
+            ? repo.contextVocabulary
+            : null,
+        dueChoice: from == null && features.actionDue,
+        repeatChoice: from == null && features.actionRepeat,
+        multiple: from == null,
+      ),
+    );
+    if (!context.mounted) return;
+    if (value == null) {
+      // やめたときは、残してあった内容も捨てる。
+      if (from == null) c.actionDraft = null;
+      return;
+    }
+    // 秘密情報らしい文字列は、1件ずつ追加したときと同じになるよう、行ごとに確かめる。
+    final texts = await checkSecretLinesBeforeSave(
+      context,
+      value.texts,
+      secrets: repo.secretPolicy,
+    );
+    if (!context.mounted) return;
+    if (texts == null) {
+      // 戻って直す。同じ内容で開き直す。
+      draft = value;
+      restored = false;
+      continue;
+    }
+    if (texts.toSet().length != texts.length ||
+        !texts.every(validActionText)) {
+      notice(
+        context,
+        '伏せ字にすると、文面が$actionTextChars文字を超えるか、同じ文面の行ができます。文面を直してください。',
+      );
+      draft = value;
+      restored = false;
+      continue;
+    }
+    ActionDraft rest(List<String> left) => (
+      projectId: value.projectId,
+      texts: left,
       effort: value.effort,
       contexts: value.contexts,
       due: value.due,
       repeat: value.repeat,
     );
-    if (!context.mounted) return;
-    final rest = result.total - result.saved;
-    notice(
-      context,
-      rest == 0
-          ? result.total == 1
-                ? '次の一手への追加を保存しました。$where'
-                : '次の一手${result.total}件の追加を保存しました。$where'
-          : result.total == 1
-          ? '保存結果を確認できません。保存と反映から同じ操作を確認してください。'
-          : result.last.saved
-          ? '${result.total}件のうち${result.saved}件を保存しました。残りの$rest件は保存できませんでした。次の一手を確かめてから、足りない分を追加してください。'
-          : '${result.total}件のうち${result.saved}件を保存しました。次の1件は保存結果を確認できず、残りは保存していません。保存と反映を確認してから、足りない分を追加してください。',
-    );
-  } catch (e) {
-    if (context.mounted) notice(context, HubController.message(e));
+    final where = value.projectId == unassignedScope
+        ? 'Mac miniで処理されるとプロジェクト未定の一覧に反映されます。'
+        : 'Mac miniで処理されると現状に反映されます。';
+    try {
+      final result = await c.requestActions(
+        value.projectId,
+        texts,
+        from: from,
+        effort: value.effort,
+        contexts: value.contexts,
+        due: value.due,
+        repeat: value.repeat,
+      );
+      final total = result.total, saved = result.saved, missing = total - saved;
+      // 保存を確認できなかった1件は、保存と反映で確かめる。それより後の、保存していない行を残す。
+      final unconfirmed = result.error == null && missing > 0 ? 1 : 0,
+          left = texts.sublist(saved + unconfirmed);
+      if (from == null) c.actionDraft = left.isEmpty ? null : rest(left);
+      if (!context.mounted) return;
+      const reopen = 'もう一度「次の一手を追加」を開くと、入力欄に戻ります。';
+      notice(
+        context,
+        missing == 0
+            ? total == 1
+                  ? '次の一手への追加を保存しました。$where'
+                  : '次の一手$total件の追加を保存しました。$where'
+            : total == 1
+            ? '保存結果を確認できません。保存と反映から同じ操作を確認してください。'
+            : result.error != null
+            ? '$total件のうち$saved件を保存しました。残りの$missing件は保存できませんでした（${HubController.message(result.error!)}）。$reopen'
+            : '$total件のうち$saved件を保存しました。次の1件は保存結果を確認できません。保存と反映で確認してください。${left.isEmpty ? '' : '残りの${left.length}件は保存していません。確認の後で、$reopen'}',
+      );
+    } catch (e) {
+      // 1件も保存していない。書いた内容は残し、次に開いたときに戻す。
+      if (from == null) c.actionDraft = rest(texts);
+      if (context.mounted) {
+        notice(
+          context,
+          from == null
+              ? '${HubController.message(e)} 書いた内容は、もう一度「次の一手を追加」を開くと戻ります。'
+              : HubController.message(e),
+        );
+      }
+    }
+    return;
   }
 }
