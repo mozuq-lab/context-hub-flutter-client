@@ -12,10 +12,34 @@ import '../reference_shelf.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
+import 'item_detail_page.dart';
 import 'item_rows.dart';
 import 'progress_section.dart';
 import 'someday_page.dart';
 import 'today_section.dart';
+
+/// プロジェクト未定の項目に出せる操作（true）と、反映を待っている依頼（〜Pending）。[HubUnassigned._unassignedOps]が求める。
+typedef _UnassignedOps = ({
+  bool canTake,
+  bool records,
+  bool scheduling,
+  bool effortPending,
+  bool effort,
+  bool contextsPending,
+  bool contexts,
+  bool stepsPending,
+  bool steps,
+  bool waitPending,
+  bool wait,
+  bool progressPending,
+  bool progress,
+  bool somedayPending,
+  bool someday,
+  bool rounds,
+  bool calendar,
+  bool movable,
+  bool creatable,
+});
 
 /// プロジェクト未定の次の一手（本人の行動とメモから出た行）。
 extension HubUnassigned on HubViewState {
@@ -211,7 +235,11 @@ extension HubUnassigned on HubViewState {
 
   /// プロジェクト未定の項目の操作（今日やる・完了・却下）。[takeOver]ならAIの行を「やることに確定」する操作も出す。
   /// 本人が追加した行動には、対応した本体のとき、期日・手間の目安・定例の回の操作も「…」に出す。
-  Widget unassignedItemActions(NowItemRef item, {bool takeOver = false}) {
+  Widget unassignedItemActions(
+    NowItemRef item, {
+    bool takeOver = false,
+    bool detail = true,
+  }) {
     if (creationNote(item) case final note?) return note;
     if (repo.itemRequestIdFor(item.key) != null) {
       return Padding(
@@ -220,7 +248,88 @@ extension HubUnassigned on HubViewState {
       );
     }
     final tag = item.key.substring(0, 12),
-            // 行動にする先は、進行中のプロジェクトかプロジェクト未定。引き取った行を一覧から外すのは
+        o = _unassignedOps(item, takeOver: takeOver),
+        more = unassignedMenu(item, takeOver: takeOver);
+    return rowActions(
+      context,
+      Wrap(
+        spacing: 2,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          todayToggle(unassignedScope, item.key),
+          // 定例の行動は、今の回を完了にする（行動は残る）。定例をやめるときは「完了」。
+          if (o.rounds)
+            TextButton.icon(
+              key: Key('unassigned-round-done-$tag'),
+              onPressed: busy
+                  ? null
+                  : () => completeRound(unassignedScope, item, 'done'),
+              icon: const Icon(Icons.task_alt, size: 15),
+              label: Text(occurrenceActionLabels['done']!),
+            ),
+          TextButton.icon(
+            key: Key('unassigned-resolve-$tag'),
+            onPressed: busy ? null : () => reportUnassigned(item, 'resolve'),
+            icon: const Icon(Icons.check_circle_outline, size: 15),
+            label: Text(o.rounds ? '定例をやめる' : '完了'),
+          ),
+          TextButton.icon(
+            key: Key('unassigned-reject-$tag'),
+            onPressed: busy ? null : () => reportUnassigned(item, 'exclude'),
+            icon: const Icon(Icons.close, size: 15),
+            label: const Text('却下'),
+          ),
+          if (o.scheduling && o.records)
+            Text('期日を依頼済み（反映待ち）', style: noteStyle(context)),
+          if (o.effortPending && o.records)
+            Text('目安を依頼済み（反映待ち）', style: noteStyle(context)),
+          if (o.contextsPending && o.records)
+            Text('札を依頼済み（反映待ち）', style: noteStyle(context)),
+          if (o.stepsPending && o.records)
+            Text('手順を依頼済み（反映待ち）', style: noteStyle(context)),
+          if (o.steps && !o.stepsPending)
+            ?stepButton(unassignedScope, item, 'unassigned-$tag'),
+          if (o.waitPending && o.records)
+            Text('連絡待ちを依頼済み（反映待ち）', style: noteStyle(context)),
+          if (o.somedayPending && o.records)
+            Text('「いつかやる」を依頼済み（反映待ち）', style: noteStyle(context)),
+          if (o.progressPending && o.records)
+            Text('取りかかり中を依頼済み（反映待ち）', style: noteStyle(context)),
+          if (more.isNotEmpty)
+            PopupMenuButton<VoidCallback>(
+              key: Key('unassigned-more-$tag'),
+              enabled: !busy,
+              tooltip: 'ほかの操作',
+              icon: const Icon(Icons.more_horiz, size: 18),
+              onSelected: (action) => action(),
+              itemBuilder: (_) => more,
+            ),
+          if (o.canTake)
+            TextButton.icon(
+              key: Key('unassigned-take-$tag'),
+              onPressed: busy || c.composing
+                  ? null
+                  : () => addAction(
+                      from: ActionSource(
+                        inputId: item.inputId,
+                        text: item.text,
+                        key: item.key,
+                      ),
+                      unassigned: true,
+                    ),
+              icon: const Icon(Icons.person_add_alt, size: 15),
+              label: const Text('やることに確定'),
+            ),
+          // 印と経緯をまとめて見る（詳細画面の中では出さない）。
+          if (detail) itemDetailButton(unassignedScope, item, tag),
+        ],
+      ),
+    );
+  }
+
+  /// プロジェクト未定の項目に出せる操作と、反映待ちの依頼（行のボタン・「…」・詳細画面で共通）。
+  _UnassignedOps _unassignedOps(NowItemRef item, {required bool takeOver}) {
+    final // 行動にする先は、進行中のプロジェクトかプロジェクト未定。引き取った行を一覧から外すのは
             // プロジェクトを決めない行動に対応した本体だけなので、対応前の本体には出さない。
             canTake =
             takeOver && !item.action && repo.intakeFeatures.unassignedActions,
@@ -273,155 +382,112 @@ extension HubUnassigned on HubViewState {
             item.section == 'next' &&
             repo.intakeFeatures.projectFirstAction &&
             (movable || (canTake && !scheduling));
-    final more = <PopupMenuEntry<VoidCallback>>[
+    return (
+      canTake: canTake,
+      records: records,
+      scheduling: scheduling,
+      effortPending: effortPending,
+      effort: effort,
+      contextsPending: contextsPending,
+      contexts: contexts,
+      stepsPending: stepsPending,
+      steps: steps,
+      waitPending: waitPending,
+      wait: wait,
+      progressPending: progressPending,
+      progress: progress,
+      somedayPending: somedayPending,
+      someday: someday,
+      rounds: rounds,
+      calendar: calendar,
+      movable: movable,
+      creatable: creatable,
+    );
+  }
+
+  /// プロジェクト未定の項目の「…」に出す操作。行の「…」と詳細画面で共通に使う。
+  List<PopupMenuEntry<VoidCallback>> unassignedMenu(
+    NowItemRef item, {
+    bool takeOver = false,
+  }) {
+    final tag = item.key.substring(0, 12),
+        o = _unassignedOps(item, takeOver: takeOver);
+    return [
       ...progressMenu(
         unassignedScope,
         item,
         'unassigned-$tag',
-        enabled: progress && !progressPending,
+        enabled: o.progress && !o.progressPending,
       ),
       ...stepsMenu(
         unassignedScope,
         item,
         'unassigned-$tag',
-        steps && !stepsPending,
+        o.steps && !o.stepsPending,
       ),
-      if (movable)
+      if (o.movable)
         PopupMenuItem(
           key: Key('unassigned-move-$tag'),
           enabled: !c.composing,
           value: () => moveAction(unassignedScope, item),
           child: const Text('プロジェクトへ移す'),
         ),
-      if (creatable)
+      if (o.creatable)
         PopupMenuItem(
           key: Key('unassigned-new-project-$tag'),
           enabled: !c.composing,
           value: () => newProjectFrom(unassignedScope, item),
           child: const Text('新しいプロジェクトにする'),
         ),
-      if (records && !scheduling)
+      if (o.records && !o.scheduling)
         PopupMenuItem(
           key: Key('unassigned-schedule-$tag'),
           value: () => scheduleItem(unassignedScope, item),
           child: Text(item.scheduled ? '期日を変える' : '期日を付ける'),
         ),
-      if (effort && !effortPending)
+      if (o.effort && !o.effortPending)
         PopupMenuItem(
           key: Key('unassigned-effort-$tag'),
           value: () => effortItem(unassignedScope, item),
           child: Text(item.effort == null ? '手間の目安を付ける' : '手間の目安を変える'),
         ),
-      if (contexts && !contextsPending)
+      if (o.contexts && !o.contextsPending)
         PopupMenuItem(
           key: Key('unassigned-contexts-$tag'),
           value: () => contextsItem(unassignedScope, item),
           child: Text(item.contexts.isEmpty ? '場所・道具の札を付ける' : '場所・道具の札を変える'),
         ),
-      if (wait && !waitPending && !somedayPending && !item.someday)
+      if (o.wait && !o.waitPending && !o.somedayPending && !item.someday)
         PopupMenuItem(
           key: Key('unassigned-wait-$tag'),
           value: () => waitItem(unassignedScope, item),
           child: Text(item.waiting ? '連絡待ちを変える' : '連絡待ちにする'),
         ),
-      if (wait && !waitPending && item.waiting)
+      if (o.wait && !o.waitPending && item.waiting)
         PopupMenuItem(
           key: Key('unassigned-unwait-$tag'),
           value: () => unwaitItem(unassignedScope, item),
           child: const Text('連絡待ちを外す'),
         ),
-      if (someday && !somedayPending && !waitPending && !item.waiting)
+      if (o.someday && !o.somedayPending && !o.waitPending && !item.waiting)
         PopupMenuItem(
           key: Key('unassigned-someday-$tag'),
           value: () => somedayItem(unassignedScope, item),
           child: Text(item.someday ? '「いつかやる」から戻す' : '「いつかやる」へ移す'),
         ),
-      if (rounds)
+      if (o.rounds)
         PopupMenuItem(
           key: Key('unassigned-round-skip-$tag'),
           value: () => completeRound(unassignedScope, item, 'skip'),
           child: Text(occurrenceActionLabels['skip']!),
         ),
-      if (calendar)
+      if (o.calendar)
         PopupMenuItem(
           key: Key('unassigned-calendar-$tag'),
           value: () => addToCalendar(unassignedScope, 'プロジェクト未定', item),
           child: const Text('カレンダーに入れる'),
         ),
     ];
-    return rowActions(
-      context,
-      Wrap(
-        spacing: 2,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          todayToggle(unassignedScope, item.key),
-          // 定例の行動は、今の回を完了にする（行動は残る）。定例をやめるときは「完了」。
-          if (rounds)
-            TextButton.icon(
-              key: Key('unassigned-round-done-$tag'),
-              onPressed: busy
-                  ? null
-                  : () => completeRound(unassignedScope, item, 'done'),
-              icon: const Icon(Icons.task_alt, size: 15),
-              label: Text(occurrenceActionLabels['done']!),
-            ),
-          TextButton.icon(
-            key: Key('unassigned-resolve-$tag'),
-            onPressed: busy ? null : () => reportUnassigned(item, 'resolve'),
-            icon: const Icon(Icons.check_circle_outline, size: 15),
-            label: Text(rounds ? '定例をやめる' : '完了'),
-          ),
-          TextButton.icon(
-            key: Key('unassigned-reject-$tag'),
-            onPressed: busy ? null : () => reportUnassigned(item, 'exclude'),
-            icon: const Icon(Icons.close, size: 15),
-            label: const Text('却下'),
-          ),
-          if (scheduling && records)
-            Text('期日を依頼済み（反映待ち）', style: noteStyle(context)),
-          if (effortPending && records)
-            Text('目安を依頼済み（反映待ち）', style: noteStyle(context)),
-          if (contextsPending && records)
-            Text('札を依頼済み（反映待ち）', style: noteStyle(context)),
-          if (stepsPending && records)
-            Text('手順を依頼済み（反映待ち）', style: noteStyle(context)),
-          if (steps && !stepsPending)
-            ?stepButton(unassignedScope, item, 'unassigned-$tag'),
-          if (waitPending && records)
-            Text('連絡待ちを依頼済み（反映待ち）', style: noteStyle(context)),
-          if (somedayPending && records)
-            Text('「いつかやる」を依頼済み（反映待ち）', style: noteStyle(context)),
-          if (progressPending && records)
-            Text('取りかかり中を依頼済み（反映待ち）', style: noteStyle(context)),
-          if (more.isNotEmpty)
-            PopupMenuButton<VoidCallback>(
-              key: Key('unassigned-more-$tag'),
-              enabled: !busy,
-              tooltip: 'ほかの操作',
-              icon: const Icon(Icons.more_horiz, size: 18),
-              onSelected: (action) => action(),
-              itemBuilder: (_) => more,
-            ),
-          if (canTake)
-            TextButton.icon(
-              key: Key('unassigned-take-$tag'),
-              onPressed: busy || c.composing
-                  ? null
-                  : () => addAction(
-                      from: ActionSource(
-                        inputId: item.inputId,
-                        text: item.text,
-                        key: item.key,
-                      ),
-                      unassigned: true,
-                    ),
-              icon: const Icon(Icons.person_add_alt, size: 15),
-              label: const Text('やることに確定'),
-            ),
-        ],
-      ),
-    );
   }
 
   /// プロジェクトを決めずに本人が追加した行動の1行。本人が付けた日付と手間の目安を本文の下に示す。
