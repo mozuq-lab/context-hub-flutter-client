@@ -223,7 +223,7 @@ extension HubProjectPage on HubViewState {
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: NoticeBox(
-            '最終根拠から$projectStaleDays日を超えて新しい入力がありません。再開するか、休止・完了にするかを判断してください。${project.outcomeLines.isEmpty ? '' : '\n望む結果: ${project.outcomeLines.join(' / ')}'}',
+            '最終根拠から$projectStaleDays日を超えて新しい入力がなく、その間に定例の完了もありません。再開するか、休止・完了にするかを判断してください。${project.outcomeLines.isEmpty ? '' : '\n望む結果: ${project.outcomeLines.join(' / ')}'}',
             key: const Key('project-stale'),
           ),
         ),

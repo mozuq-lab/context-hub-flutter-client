@@ -145,11 +145,14 @@ extension HubHome on HubViewState {
     if (target != null) {
       return '統合済み（統合先: ${repo.projects[target]?.title ?? target}）';
     }
-    final days = project.daysSinceEvidence(now);
+    final days = project.daysSinceEvidence(now),
+        routine = project.daysSinceRoutine(now);
     return [
       project.lifecycleLabel +
           (project.lifecycle == project.status ? '' : '（${project.status}）'),
       days == null ? '最終根拠なし' : '最終根拠から$days日',
+      // 定例の回を完了しているプロジェクトは、停滞の日数をそこから数える。
+      if (routine != null) '定例の完了から$routine日',
       if (project.stale(now)) '停滞（$projectStaleDays日超）',
     ].join(' · ');
   }
@@ -677,7 +680,7 @@ extension HubHome on HubViewState {
           title: Text(p.title, maxLines: 1, overflow: TextOverflow.ellipsis),
           // 望む結果を添え、続けるか・完了にするかを判断しやすくする。
           subtitle: Text(
-            '$projectStaleDays日以上、新しいメモがありません${p.outcomeLines.isEmpty ? '' : '\n望む結果: ${p.outcomeLines.join(' / ')}'}',
+            '$projectStaleDays日以上、新しいメモも定例の完了もありません${p.outcomeLines.isEmpty ? '' : '\n望む結果: ${p.outcomeLines.join(' / ')}'}',
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
           ),
