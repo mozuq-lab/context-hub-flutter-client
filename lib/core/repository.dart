@@ -689,7 +689,6 @@ class HubRepository {
     'knowledge': '知識',
     'project': 'NOW',
   };
-
 }
 
 String displayTime(DateTime? date) {

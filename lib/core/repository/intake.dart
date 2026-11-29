@@ -366,6 +366,7 @@ extension HubRepositoryIntake on HubRepository {
           throw const FormatException();
         }
         _checkIntakeRequest(m, doc);
+        // 依頼の種類の判定（statusChangeなど）は、_readIntake・_checkIntakeRequest・_intakeTitleの3か所で同じに保つ。
         final statusChange = m['operation'] == 'project-status';
         String? changeId;
         final mergeChange = const [

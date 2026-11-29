@@ -1,9 +1,10 @@
 part of '../repository.dart';
 
-/// 受付ファイルの依頼の形の確認と、受付の一覧に出す見出し・断られた理由の文。
+/// 受付ファイルの依頼の形の確認と、受付の一覧に出す見出し。
 extension HubRepositoryIntakeChecks on HubRepository {
   /// 受付ファイル（`Input/`）の依頼の中身が依頼の種類ごとの形に合うかを確かめる。合わなければ例外を投げ、読めない依頼として扱わせる。
   void _checkIntakeRequest(Map<String, dynamic> m, MarkdownDocument doc) {
+    // 依頼の種類の判定（statusChangeなど）は、_readIntake・_checkIntakeRequest・_intakeTitleの3か所で同じに保つ。
     final statusChange = m['operation'] == 'project-status';
     if (statusChange &&
         (doc.body.trim().isNotEmpty ||
@@ -540,6 +541,7 @@ extension HubRepositoryIntakeChecks on HubRepository {
     MarkdownDocument doc,
     String? conflictProject,
   ) {
+    // 依頼の種類の判定（statusChangeなど）は、_readIntake・_checkIntakeRequest・_intakeTitleの3か所で同じに保つ。
     final statusChange = m['operation'] == 'project-status';
     final mergeChange = const [
       'project-merge',
