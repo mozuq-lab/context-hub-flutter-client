@@ -6,7 +6,6 @@ import '../../app/controller.dart';
 import '../../core/calendar.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
-import '../dialogs/action_dialog.dart';
 import '../dialogs/blocks_dialog.dart';
 import '../dialogs/contexts_dialog.dart';
 import '../dialogs/effort_dialog.dart';
@@ -16,7 +15,7 @@ import '../dialogs/steps_dialog.dart';
 import '../dialogs/wait_dialog.dart';
 import '../notice.dart';
 import '../parts.dart';
-import '../save_checks.dart';
+import 'action_add.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 
@@ -489,81 +488,18 @@ extension HubItemActions on HubViewState {
     }
   }
 
-  /// 本人が決めた行動を次の一手に追加する。[project]を渡すとそのプロジェクトに決まり、渡さないと進行中のプロジェクトから選ぶ。
-  /// 本体が対応していれば、プロジェクトを決めない「プロジェクト未定」も選べる（[unassigned]なら最初からそれを選ぶ）。
-  /// [from]はAIが読み取った行（提案・作業要約の次の一手・プロジェクト未定の行）を行動にするときの元の行。
-  /// AIの行を行動にするときは、元の行のプロジェクトのほかに「プロジェクト未定」も選べる。
+  /// 本人が決めた行動を次の一手に追加する（[showActionAdd]）。
   Future<void> addAction({
     HubProject? project,
     ActionSource? from,
     bool unassigned = false,
-  }) async {
-    final choices = project != null
-        ? [project]
-        : repo.actionableProjects.where((p) => !p.merged).toList();
-    final allowUnassigned =
-        repo.intakeFeatures.unassignedActions &&
-        (project == null || from != null);
-    if (choices.isEmpty && !allowUnassigned) {
-      notice(context, '追加できる進行中のプロジェクトがありません。');
-      return;
-    }
-    // 新しく足す行動には、対応した本体なら手間の目安と札を一緒に付けられる（AIの行を引き取るときは、元の行の札と目安を本体が写す）。
-    final features = repo.intakeFeatures;
-    final value =
-        await showDialog<
-          ({
-            String projectId,
-            String text,
-            String? effort,
-            List<String>? contexts,
-          })
-        >(
-          context: context,
-          builder: (_) => ActionDialog(
-            projects: choices,
-            from: from,
-            allowUnassigned: allowUnassigned,
-            unassigned: unassigned || choices.isEmpty,
-            effortChoice: from == null && features.actionEffort,
-            contextChoices: from == null && features.actionContexts
-                ? repo.contextVocabulary
-                : null,
-          ),
-        );
-    if (value == null || !mounted) return;
-    final checked = await checkSecretsBeforeSave(
-      context,
-      value.text,
-      secrets: repo.secretPolicy,
-    );
-    if (checked == null || !mounted) return;
-    if (!validActionText(checked)) {
-      notice(context, '伏せ字にすると$actionTextChars文字を超えます。文面を短くしてください。');
-      return;
-    }
-    try {
-      final result = await c.requestAction(
-        value.projectId,
-        checked,
-        from: from,
-        effort: value.effort,
-        contexts: value.contexts,
-      );
-      if (mounted) {
-        notice(
-          context,
-          result.saved
-              ? value.projectId == unassignedScope
-                    ? '次の一手への追加を保存しました。Mac miniで処理されるとプロジェクト未定の一覧に反映されます。'
-                    : '次の一手への追加を保存しました。Mac miniで処理されると現状に反映されます。'
-              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
-        );
-      }
-    } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
-    }
-  }
+  }) => showActionAdd(
+    context,
+    c,
+    project: project,
+    from: from,
+    unassigned: unassigned,
+  );
 
   /// 期日・見直す日（と繰り返し）を依頼する。依頼を保存できたらtrue。[projectId]は項目の置き場（プロジェクト未定もある）。
   Future<bool> scheduleItem(String projectId, NowItemRef item) async {

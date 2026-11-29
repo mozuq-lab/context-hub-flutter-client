@@ -5457,6 +5457,14 @@ class HubRepository {
         !const ['waiting', 'accepted'].contains(item.state)) {
       return;
     }
+    // 追加と一緒に頼んだ期日と繰り返し（本体が載せるまで、反映待ちの行に示す）。形の合わないものは示さない。
+    final due = m['due'] is String && validScheduleDate(m['due'] as String)
+        ? m['due'] as String
+        : null;
+    RepeatRule? repeat;
+    if (due != null && _validRepeatRequest(m['repeat'])) {
+      repeat = RepeatRule.parse(m['repeat']);
+    }
     final pending = PendingAction(
       requestId: item.id,
       projectId: project?.id ?? unassignedScope,
@@ -5464,6 +5472,8 @@ class HubRepository {
       state: item.state,
       from: from,
       inputId: inputId,
+      due: due,
+      repeat: repeat,
     );
     (project?.pendingActions ?? unassignedPendingActions).add(pending);
     _pendingActionStatus[item.id] = item;

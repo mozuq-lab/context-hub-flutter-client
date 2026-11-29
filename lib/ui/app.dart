@@ -202,6 +202,12 @@ class _HubShellState extends State<HubShell> {
       await showCapture(context, c);
     } else if (action == 'guided') {
       await showGuided(context, c);
+    } else if (action == 'action') {
+      if (canAddAction(c)) {
+        await addAction();
+      } else {
+        notice(context, 'Mac miniの本体が次の一手の直接追加に対応していないか、追加先がありません。');
+      }
     }
   }
 
@@ -259,6 +265,14 @@ class _HubShellState extends State<HubShell> {
   bool get canCompose =>
       c.repository != null && c.captureWarning == null && !c.loading;
   bool get canReload => c.location != null && !c.loading;
+
+  /// 次の一手を追加できるか（メモを書ける状態で、本体が行動の追加に対応し、保存の途中でない）。
+  bool get canAct => canCompose && !c.saving && canAddAction(c);
+
+  /// 画面の外の入口（右下のボタン・サイドバー・キーボード・アイコン長押し）から次の一手を追加する。
+  /// プロジェクトの画面からは、そのプロジェクトを最初に選んでおく。それ以外は、買い物のような単発のやることを足しやすいよう、プロジェクト未定を選んでおく。
+  Future<void> addAction() =>
+      showActionAdd(context, c, unassigned: true, initialProject: openProject);
   String? get openProject =>
       page.startsWith('project:') ? page.substring(8) : null;
 
@@ -328,6 +342,8 @@ class _HubShellState extends State<HubShell> {
     switch (command) {
       case HubCommand.newMemo:
         if (canCompose) await showCapture(context, c);
+      case HubCommand.newAction:
+        if (canAct) await addAction();
       case HubCommand.guided:
         if (canCompose) await showGuided(context, c);
       case HubCommand.search:
@@ -428,6 +444,7 @@ class _HubShellState extends State<HubShell> {
           PlatformMenuItemGroup(
             members: [
               item(HubCommand.newMemo, canCompose),
+              item(HubCommand.newAction, canAct),
               item(HubCommand.guided, canCompose),
             ],
           ),
@@ -773,6 +790,17 @@ class _HubShellState extends State<HubShell> {
                     label: const Text('メモを追加'),
                   ),
                   const SizedBox(height: 2),
+                  if (canAddAction(c))
+                    TextButton.icon(
+                      key: const Key('new-action'),
+                      style: TextButton.styleFrom(
+                        alignment: Alignment.centerLeft,
+                        foregroundColor: scheme.onSurfaceVariant,
+                      ),
+                      onPressed: canAct ? addAction : null,
+                      icon: const Icon(Icons.add_task, size: 18),
+                      label: const Text('次の一手を追加'),
+                    ),
                   TextButton.icon(
                     key: const Key('open-guided'),
                     style: TextButton.styleFrom(
@@ -994,19 +1022,40 @@ class _HubShellState extends State<HubShell> {
     });
   });
 
-  /// 狭い画面の右下の「メモを追加」。押せないとき（読込中・保存の確認情報を読めないとき）は薄く示す。
+  /// 狭い画面の右下の「メモを追加」と、その上の小さな「次の一手を追加」。
+  /// 押せないとき（読込中・保存の確認情報を読めないとき）は薄く示す。次の一手は、本体が行動の追加に対応しているときだけ出す。
   Widget memoButton() {
     final scheme = Theme.of(context).colorScheme;
     final enabled = c.captureWarning == null && !c.loading;
-    return FloatingActionButton.extended(
+    final off = scheme.onSurface.withValues(alpha: .38);
+    final memo = FloatingActionButton.extended(
       key: const Key('new-memo'),
+      heroTag: 'new-memo',
       onPressed: enabled ? () => showCapture(context, c) : null,
       backgroundColor: enabled ? null : scheme.surfaceContainerHighest,
-      foregroundColor: enabled
-          ? null
-          : scheme.onSurface.withValues(alpha: .38),
+      foregroundColor: enabled ? null : off,
       icon: const Icon(Icons.edit_outlined),
       label: const Text('メモを追加'),
+    );
+    if (!canAddAction(c)) return memo;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        FloatingActionButton.small(
+          key: const Key('new-action'),
+          heroTag: 'new-action',
+          tooltip: '次の一手を追加',
+          onPressed: canAct ? addAction : null,
+          backgroundColor: canAct
+              ? scheme.surfaceContainerHigh
+              : scheme.surfaceContainerHighest,
+          foregroundColor: canAct ? scheme.primary : off,
+          child: const Icon(Icons.add_task),
+        ),
+        const SizedBox(height: 12),
+        memo,
+      ],
     );
   }
 
