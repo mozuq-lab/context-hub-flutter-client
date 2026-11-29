@@ -129,8 +129,8 @@ class HubRepository {
   final Map<String, String> _outstandingSomedays = {};
   final Map<String, String> _latestSomedays = {};
 
-  /// 項目キーごとの、本人が付けた印・報告の経緯（詳細画面で開いたときに初めて読む）。
-  late final Map<String, List<ItemEvent>> _itemEvents = _readItemEvents();
+  /// 本人が付けた印・報告の記録（作った順。詳細画面で開いたときに初めて読む）。
+  late final List<_ItemRecord> _itemRecords = _readItemRecords();
 
   /// アイデア・休止中のプロジェクトの見直しの記録の作成時刻（記録IDごと）と、反映を待っている依頼（[SomedayEntry.ref]の対象ごと）。
   final Map<String, DateTime> _somedayReviewTimes = {};

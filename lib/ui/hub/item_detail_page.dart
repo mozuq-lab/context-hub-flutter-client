@@ -45,12 +45,17 @@ extension HubItemDetail on HubViewState {
     NowItemRef opened,
   ) {
     final repository = c.repository;
+    // 保存先を切り替えている間（読み込み前）は、中身を示さない。
+    if (repository == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('項目の詳細')),
+        body: const Center(child: Text('読み込んでいます')),
+      );
+    }
     // 再読込で項目が見つからなくなったら、開いたときの内容を示し、操作は出さない。
-    final current = repository == null
-        ? null
-        : (repository.itemsOf(scope) ?? const <NowItemRef>[])
-              .where((i) => i.key == key)
-              .firstOrNull;
+    final current = (repository.itemsOf(scope) ?? const <NowItemRef>[])
+        .where((i) => i.key == key)
+        .firstOrNull;
     final item = current ?? opened;
     final project = scope == unassignedScope ? null : repo.projects[scope];
     final entry = project == null
@@ -60,7 +65,16 @@ extension HubItemDetail on HubViewState {
             ...project.sections['open']!,
           ].where((e) => e.itemKey == key).firstOrNull;
     final tag = key.substring(0, 12);
-    final menu = current == null || repository == null
+    // 行と同じく、片付いた項目・報告の反映を待っている項目・行動にした（新しいプロジェクトへ引き継ぐ）行には、
+    // 印を変える操作を出さない（本体が断るため）。
+    final closed =
+        current == null ||
+        item.resolved ||
+        repo.itemRequestIdFor(key) != null ||
+        (project == null &&
+            (creationNote(item) != null ||
+                (!item.action && repo.takenOver(item.inputId, item.text))));
+    final menu = closed
         ? const <PopupMenuEntry<VoidCallback>>[]
         : project == null
         ? unassignedMenu(item, takeOver: !item.action)
@@ -143,7 +157,7 @@ extension HubItemDetail on HubViewState {
     final afterStates = after == null || item.resolved
         ? const <PrerequisiteState>[]
         : prerequisiteStates(item);
-    final operations = current == null
+    final operations = closed
         ? null
         : project == null
         ? unassignedItemActions(item, takeOver: !item.action, detail: false)
@@ -198,7 +212,7 @@ extension HubItemDetail on HubViewState {
                 item.action
                     ? item.fromText == null
                           ? '本人が次の一手として足した行動です。'
-                          : 'AIが読み取った行「${clip(item.fromText!, 80)}」を、本人が行動にしたものです。'
+                          : '「${clip(item.fromText!, 80)}」を引き継いだ行動です（AIが読み取った行をやることに確定したか、別の置き場から移したもの）。'
                     : 'AIがメモから読み取った項目です。',
                 key: const Key('detail-origin-kind'),
                 style: noteStyle(context),
@@ -216,6 +230,18 @@ extension HubItemDetail on HubViewState {
                 )
               else
                 Text('元のメモの原文はまだ届いていません。', style: noteStyle(context)),
+              // 引き継いだ元の行の根拠のメモ（行動の依頼とは別のとき）。
+              if (item.fromInputId case final from?
+                  when from != item.inputId && repo.itemOriginOf(from) != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: sourceLink(
+                    context,
+                    key: const Key('detail-origin-from'),
+                    label: '引き継いだ行の元のメモ: ${repo.itemOriginOf(from)!.title}',
+                    onPressed: () => open(repo.itemOriginOf(from)!.id),
+                  ),
+                ),
               sectionTitle(
                 context,
                 '付いている印',
@@ -298,7 +324,7 @@ extension HubItemDetail on HubViewState {
                 '「いつかやる」',
                 item.somedaySince == null
                     ? null
-                    : '${item.somedaySince}に移した${item.somedayReviewed == null ? '' : '・最後に見直した日 ${item.somedayReviewed}'}',
+                    : '${item.somedaySince}に移した${item.somedayReviewed == null || item.somedayReviewed == item.somedaySince ? '' : '・最後に見直した日 ${item.somedayReviewed}'}',
                 ops: const ['someday'],
               ),
               if (dependents.isNotEmpty) ...[
@@ -320,8 +346,7 @@ extension HubItemDetail on HubViewState {
               sectionTitle(
                 context,
                 'これまでの動き',
-                note:
-                    '本人が付けた印と報告の記録を古い順に並べています。定例の回の完了と見送りは、プロジェクトの経緯で確かめてください。',
+                note: '本人が付けた印と報告の記録を古い順に並べています。「引き継いだ記録」は、統合する前のプロジェクトや、行動にする前・移す前・文面を直す前の行に付けた記録です。',
               ),
               if (timeline.isEmpty)
                 Text('まだ記録はありません。', style: noteStyle(context))
@@ -346,7 +371,7 @@ extension HubItemDetail on HubViewState {
                         ),
                         Expanded(
                           child: Text(
-                            e.former ? '${e.label}（統合・行動にする前の記録）' : e.label,
+                            e.former ? '${e.label}（引き継いだ記録）' : e.label,
                             style: theme.textTheme.bodyMedium,
                           ),
                         ),

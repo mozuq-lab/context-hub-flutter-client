@@ -9,6 +9,7 @@ import 'package:context_hub_client/ui/app.dart';
 import 'blocks_day_close_withdraw_test.dart' show withAfter, nextKey, openKey;
 import 'fixtures.dart';
 import 'progress_test.dart' show withProgress;
+import 'recurring_ask_preferences_test.dart' show withRepeat;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show projectId;
 
@@ -20,6 +21,7 @@ MapEntry<String, String> itemRecord(
   String at,
   Map<String, Object?> fields, {
   String section = 'next',
+  String? event,
 }) => MapEntry(
   '90_system/$dir/$id.json',
   jsonEncode({
@@ -32,6 +34,7 @@ MapEntry<String, String> itemRecord(
     'input_id': 'IN-01M2DSFVRRA5MFS95MKFPP2CCM',
     ...fields,
     'source': 'test',
+    'source_event_id': ?event,
     'created_at': at,
   }),
 );
@@ -241,6 +244,111 @@ void main() {
     ]);
   });
 
+  test('本体が印を引き継ぐ先のキーの記録と定例の回の記録を経緯に入れ、写しは重ねない', () {
+    const other =
+        'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9';
+    // 同じ本文の行が別のメモから出直して、前のキーに付けた期日が効いている（いま効いている記録のIDでたどる）。
+    var files = withRepeat(fixtureFiles(), 0, due: '2026-12-08');
+    final items = jsonDecode(
+      files['90_system/now-items/$projectId.json']!,
+    ) as Map<String, dynamic>;
+    final scheduleId =
+        ((items['items'] as List)[0] as Map)['schedule']['id'] as String;
+    files = {
+      ...files,
+      ...Map.fromEntries([
+        itemRecord(
+          'item-schedules',
+          scheduleId.replaceFirst('01M7', '01M6'),
+          other,
+          '2026-11-20T01:00:00Z',
+          {
+            'due': '2026-12-01',
+            'review_after': null,
+            'repeat': {'unit': 'week', 'every': 1},
+          },
+        ),
+        // 定例の回を片付けて、本体が書いた次の回の期日と、最初に戻した手順。
+        itemRecord(
+          'item-schedules',
+          scheduleId,
+          other,
+          '2026-11-21T01:00:00Z',
+          {
+            'due': '2026-12-08',
+            'review_after': null,
+            'repeat': {'unit': 'week', 'every': 1},
+          },
+        ),
+        itemRecord(
+          'item-steps',
+          'STP-01M7AAAAAAAAAAAAAAAAAAAA01',
+          nextKey,
+          '2026-11-21T01:00:00Z',
+          {
+            'steps': {
+              'items': ['仕様を固める', '比べる'],
+              'done': 0,
+            },
+          },
+          event: 'occurrence:OCC-01M7AAAAAAAAAAAAAAAAAAAA01',
+        ),
+        // 前のキーの取りかかり中と、それを行動へ写した記録（同じ状態なので重ねない）。
+        itemRecord(
+          'item-progress',
+          'PROG-01M7AAAAAAAAAAAAAAAAAAAA01',
+          other,
+          '2026-11-22T01:00:00Z',
+          {
+            'progress': {'since': '2026-11-22'},
+          },
+        ),
+        itemRecord(
+          'item-progress',
+          'PROG-01M7AAAAAAAAAAAAAAAAAAAA02',
+          nextKey,
+          '2026-11-22T01:00:00Z',
+          {
+            'progress': {'since': '2026-11-22'},
+          },
+          event: 'take-over:IN-01M2DSFVRRA5MFS95MKFPP2CCM:PROG-01M7AAAAAAAAAAAAAAAAAAAA01',
+        ),
+        // 写したあとのひとことの書き直しは、写す元の記録と比べる。
+        itemRecord(
+          'item-progress',
+          'PROG-01M7AAAAAAAAAAAAAAAAAAAA03',
+          nextKey,
+          '2026-11-23T01:00:00Z',
+          {
+            'progress': {'since': '2026-11-22', 'note': '半分'},
+          },
+        ),
+      ]),
+    };
+    final path = '90_system/now-items/$projectId.json',
+        list = jsonDecode(files[path]!) as Map<String, dynamic>;
+    ((list['items'] as List)[0] as Map)['progress'] = {
+      'id': 'PROG-01M7AAAAAAAAAAAAAAAAAAAA03',
+      'since': '2026-11-22',
+      'updated': '2026-11-23',
+      'note': '半分',
+    };
+    files = {...files, path: jsonEncode(list)};
+    final repo = HubRepository(fixture(files));
+    final item = repo.projects[projectId]!.nowItems.firstWhere(
+      (i) => i.key == nextKey,
+    );
+    final timeline = repo.itemTimeline(projectId, item).skip(1).toList();
+    expect(timeline.map((e) => e.label), [
+      '期日・見直す日を付けた（期日 2026-12-01・定例 毎週）',
+      '定例の次の回へ進んだ（期日 2026-12-08）',
+      '定例の回を終えて、手順を最初に戻した',
+      '取りかかった',
+      'どこまで進んだかを書いた：「半分」',
+    ]);
+    expect(timeline.map((e) => e.former), [true, true, false, true, false]);
+  });
+
   test('この項目を先に済ませることに選んでいる、残っている項目を逆向きに探す', () {
     final files = withAfter(fixtureFiles(), 0, [(projectId, openKey)]);
     final repo = HubRepository(fixture(files));
@@ -314,6 +422,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('schedule-save')), findsOneWidget);
     await tester.tap(find.text('やめる').last);
+    await tester.pumpAndSettle();
+
+    // 詳細から完了を報告すると、反映を待つ間は印を変える操作を出さない（本体が断るため）。
+    await tester.tap(find.byKey(Key('resolve-$tag')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm-action')));
+    await tester.pumpAndSettle();
+    access.current = fixture({
+      ...files,
+      for (final e in access.requests.entries) 'Input/${e.key}.md': e.value,
+    });
+    await c.reload();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('detail-pending')), findsOneWidget);
+    expect(find.byKey(Key('detail-schedule-$tag')), findsNothing);
+    expect(find.byKey(Key('resolve-$tag')), findsNothing);
+    access.current = fixture(files);
+    access.requests.clear();
+    await c.reload();
     await tester.pumpAndSettle();
 
     // 戻って、先の項目の詳細では「この項目が済むと動ける項目」に待っている項目が出る。

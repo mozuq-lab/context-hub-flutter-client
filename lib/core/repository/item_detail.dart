@@ -24,6 +24,9 @@ class ItemEvent {
   final bool former;
 }
 
+/// 項目の印・報告の記録1件（種類・作成日時・本文）。
+typedef _ItemRecord = ({String kind, DateTime at, Map<String, dynamic> j});
+
 /// 項目の詳細画面の読み取り（項目の経緯と、この項目が済むのを待っている項目）。
 extension HubRepositoryItemDetail on HubRepository {
   /// 経緯を集める記録の置き場と、記録IDの書き出し。
@@ -39,17 +42,15 @@ extension HubRepositoryItemDetail on HubRepository {
     'resolution': ('item-resolutions', 'RES'),
   };
 
-  /// 項目の印・報告の記録を、項目キーごとに古い順に読む。読めない記録は飛ばす（注意は各読み取りが出す）。
-  /// 同じ種類の1つ前の記録と比べて、「付けた・変えた・外した」を決める。
-  Map<String, List<ItemEvent>> _readItemEvents() {
+  /// 項目の印・報告の記録をすべて読む（記録IDの順）。読めない記録は飛ばす（注意は各読み取りが出す）。
+  List<_ItemRecord> _readItemRecords() {
     final pattern = RegExp(
       r'^90_system/(item-[a-z]+)/((?:SCH|EFF|CTX|STP|BLK|WAIT|PROG|SMD|RES)-[0-9A-HJKMNP-TV-Z]{26})\.json$',
     );
     final kinds = {
       for (final e in _eventDirs.entries) e.value.$1: (e.key, e.value.$2),
     };
-    // 種類ごと・項目キーごとの記録（記録IDの順に並べてから比べる）。
-    final grouped = <String, Map<String, List<Map<String, dynamic>>>>{};
+    final out = <_ItemRecord>[];
     for (final e in _files.entries) {
       final match = pattern.firstMatch(e.key);
       final kind = match == null ? null : kinds[match.group(1)];
@@ -58,44 +59,31 @@ extension HubRepositoryItemDetail on HubRepository {
       }
       try {
         final j = jsonDecode(e.value);
+        final at = j is Map<String, dynamic>
+            ? timestamp(j['created_at'])
+            : null;
         if (j is! Map<String, dynamic> ||
             j['schema_version'] != 1 ||
             j['id'] != match.group(2) ||
             j['item_key'] is! String ||
-            timestamp(j['created_at']) == null) {
+            j['project_id'] is! String ||
+            j['input_id'] is! String ||
+            at == null) {
           continue;
         }
-        grouped
-            .putIfAbsent(kind.$1, () => {})
-            .putIfAbsent(j['item_key'] as String, () => [])
-            .add(j);
+        out.add((kind: kind.$1, at: at, j: j));
       } catch (_) {
         continue;
       }
     }
-    final out = <String, List<ItemEvent>>{};
-    for (final MapEntry(key: kind, value: byKey) in grouped.entries) {
-      for (final MapEntry(key: key, value: list) in byKey.entries) {
-        list.sort((a, b) => (a['id'] as String).compareTo(b['id'] as String));
-        Map<String, dynamic>? previous;
-        for (final j in list) {
-          final label = _eventLabel(kind, j, previous);
-          previous = j;
-          if (label == null) continue;
-          out
-              .putIfAbsent(key, () => [])
-              .add(
-                ItemEvent(
-                  timestamp(j['created_at'])!,
-                  kind,
-                  label,
-                  id: j['id'] as String,
-                ),
-              );
-        }
-      }
-    }
+    out.sort((a, b) => _ulid(a.j['id']).compareTo(_ulid(b.j['id'])));
     return out;
+  }
+
+  /// 記録IDの時刻と乱数の部分（種類の頭を除く）。種類をまたいで作った順に並べるのに使う。
+  static String _ulid(Object? id) {
+    final s = id as String;
+    return s.substring(s.indexOf('-') + 1);
   }
 
   /// 記録1件の文。形が合わない記録はnull（経緯に出さない）。
@@ -126,6 +114,18 @@ extension HubRepositoryItemDetail on HubRepository {
           if (repeat != null) '定例 ${repeat.label}',
           if (review != null) '見直す日 $review',
         ].join('・');
+        // 定例の回を片付けると、本体は同じ繰り返しの次の期日の記録を書く（見直す日は外れる）。印を付けた記録と分けて示す。
+        // 回の記録（item-occurrences）はアプリが読まないため、繰り返しが同じで期日だけが先へ進んだ記録をこれとみなす。
+        final before = previous?['repeat'];
+        if (repeat != null &&
+            review == null &&
+            before != null &&
+            jsonEncode(before) == jsonEncode(j['repeat']) &&
+            previous!['due'] is String &&
+            due is String &&
+            due.compareTo(previous['due'] as String) > 0) {
+          return '定例の次の回へ進んだ（期日 $due）';
+        }
         return '${hadDates ? '期日・見直す日を変えた' : '期日・見直す日を付けた'}（$parts）';
       case 'effort':
         final label = itemEffortLabels[j['effort']];
@@ -143,6 +143,11 @@ extension HubRepositoryItemDetail on HubRepository {
         if (j['steps'] == null) return '手順を外した';
         final steps = ItemSteps.tryParse(j['steps']);
         if (steps == null) return null;
+        // 定例の回を片付けたときに、本体が手順を最初に戻した記録。
+        if (j['source_event_id'] case final String e
+            when e.startsWith('occurrence:')) {
+          return '定例の回を終えて、手順を最初に戻した';
+        }
         final before = ItemSteps.tryParse(previous?['steps']);
         if (before == null) return '手順に分けた（${steps.items.length}個）';
         final sameItems =
@@ -203,37 +208,86 @@ extension HubRepositoryItemDetail on HubRepository {
   /// 項目が出てきた元のメモ（AIの読み取りなら元のメモ、本人が足した行動ならその依頼）。原文が届いていなければnull。
   HubRecord? itemOrigin(NowItemRef item) => _inputs[item.inputId];
 
-  /// 項目の経緯（古い順）。元のメモを先頭に置き、統合する前のプロジェクトでのキーと、行動にする前の行のキーに付いた記録も含める。
-  /// [scope]は項目の置き場（プロジェクトIDかプロジェクト未定）。定例の回を片付けた記録は読まない（本体の経緯を見る）。
+  /// 入力IDの原文（届いていなければnull）。
+  HubRecord? itemOriginOf(String inputId) => _inputs[inputId];
+
+  /// 項目の経緯（古い順）。元のメモを先頭に置く。本体が印を引き継ぐ先のキーの記録も含める（統合する前のプロジェクトでのキー、
+  /// 行動にする前・移す前の行のキー、いま効いている印の記録のキー、本人が足した行動の直す前の文面のキー）。
+  /// 行動にしたときに本体が写した記録は、写す元の記録と重なるので出さない。[scope]は項目の置き場（プロジェクトIDかプロジェクト未定）。
   List<ItemEvent> itemTimeline(String scope, NowItemRef item) {
-    final former = <String>{
+    final ids = {
+      item.scheduleId,
+      item.waitingId,
+      item.progressId,
+      item.somedayId,
+      item.after?.id,
+      item.resolutionId,
+    }.nonNulls.toSet();
+    final keys = <String>{
+      item.key,
       ?item.fromKey,
       if (scope != unassignedScope)
         for (final p in mergedSources(scope))
           digest('${p.id}\n${item.section}\n${item.inputId}\n${item.text}'),
-    }..remove(item.key);
-    final origin = itemOrigin(item);
-    final out = <ItemEvent>[
-      if (origin != null && (origin.at ?? origin.receivedAt) != null)
+      for (final r in _itemRecords)
+        if (ids.contains(r.j['id']) ||
+            // 本人が足した行動は、文面を直しても同じ入力の同じ行動（本体のlineageと同じ）。
+            (item.action &&
+                r.j['input_id'] == item.inputId &&
+                r.j['section'] == item.section &&
+                resolveProject(r.j['project_id'] as String) ==
+                    resolveProject(scope)))
+          r.j['item_key'] as String,
+    };
+    final chosen = [
+      for (final r in _itemRecords)
+        if (keys.contains(r.j['item_key'])) r,
+    ];
+    final chosenIds = {for (final r in chosen) r.j['id']};
+    final previous = <String, Map<String, dynamic>>{};
+    final events = <ItemEvent>[];
+    for (final r in chosen) {
+      final event = r.j['source_event_id'];
+      // 行動にしたとき・移したときの写し。写す元の記録が経緯にあれば重ねない（状態は元の記録と同じ）。
+      if (event is String &&
+          event.startsWith('take-over:') &&
+          chosenIds.contains(event.substring(event.lastIndexOf(':') + 1))) {
+        continue;
+      }
+      final label = _eventLabel(r.kind, r.j, previous[r.kind]);
+      previous[r.kind] = r.j;
+      if (label == null) continue;
+      events.add(
         ItemEvent(
-          (origin.at ?? origin.receivedAt)!,
+          r.at,
+          r.kind,
+          label,
+          id: r.j['id'] as String,
+          former: r.j['item_key'] != item.key,
+        ),
+      );
+    }
+    final origin = itemOrigin(item);
+    final originAt = origin == null ? null : origin.at ?? origin.receivedAt;
+    final out = <ItemEvent>[
+      if (origin != null && originAt != null)
+        ItemEvent(
+          originAt,
           'origin',
           item.action ? '次の一手として足した' : 'メモ「${clip(origin.title, 40)}」から読み取った',
           id: item.inputId,
         ),
-      ...?_itemEvents[item.key],
-      for (final key in former)
-        for (final e in _itemEvents[key] ?? const <ItemEvent>[])
-          ItemEvent(e.at, e.kind, e.label, id: e.id, former: true),
+      ...events,
     ];
-    // 同じ時刻なら元のメモを先に、記録はIDの順（作った順）に並べる。
+    // 同じ時刻なら元のメモを先に、記録は作った順に並べる（Dartのsortは安定ではないので、明示して比べる）。
+    final order = {for (final (i, e) in events.indexed) e: i};
     out.sort((a, b) {
       final at = a.at.compareTo(b.at);
       if (at != 0) return at;
       if (a.kind == 'origin' || b.kind == 'origin') {
-        return a.kind == 'origin' ? -1 : 1;
+        return a.kind == b.kind ? 0 : (a.kind == 'origin' ? -1 : 1);
       }
-      return (a.id ?? '').compareTo(b.id ?? '');
+      return order[a]!.compareTo(order[b]!);
     });
     return out;
   }
@@ -269,11 +323,10 @@ extension HubRepositoryItemDetail on HubRepository {
       for (final other in itemsOf(s) ?? const <NowItemRef>[]) {
         if (other.resolved || other.key == item.key) continue;
         final refs = other.after?.items ?? const <ItemAfterRef>[];
-        if (refs.any(
-          (r) =>
-              _locatePrerequisite(r).item?.key == item.key &&
-              prerequisiteScope(r) == scope,
-        )) {
+        if (refs.any((r) {
+          final found = _locatePrerequisite(r);
+          return found.item?.key == item.key && found.scope == scope;
+        })) {
           out.add((scope: s, item: other));
         }
       }
