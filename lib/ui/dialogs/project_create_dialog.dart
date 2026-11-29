@@ -9,15 +9,28 @@ import '../../storage/capture_service.dart';
 import '../parts.dart';
 import '../save_checks.dart';
 
-Future<void> showProjectCreate(BuildContext context, HubController c) async {
-  if (c.composing) return;
+/// 新しいプロジェクトの作成を依頼する画面を開く。作成の依頼を端末に保存したらtrueを返す。
+/// [actionFrom]を渡すと、その行（プロジェクト未定の行など）を最初の次の一手として引き継ぐ。
+Future<bool> showProjectCreate(
+  BuildContext context,
+  HubController c, {
+  ActionSource? actionFrom,
+}) async {
+  if (c.composing) return false;
   c.composing = true;
+  // 保存できたかは、閉じ方（ボタン・端末の「戻る」）に関係なく、画面から受け取る。
+  var saved = false;
   try {
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => ProjectCreateDialog(controller: c),
+      builder: (_) => ProjectCreateDialog(
+        controller: c,
+        actionFrom: actionFrom,
+        onSaved: () => saved = true,
+      ),
     );
+    return saved;
   } finally {
     c.composing = false;
   }
@@ -26,15 +39,32 @@ Future<void> showProjectCreate(BuildContext context, HubController c) async {
 /// 新しいプロジェクトの作成を依頼するフォーム。IDと操作IDはフォームを開いたときに決め、
 /// 保存結果が不明なときは同じ操作IDで確認する。
 class ProjectCreateDialog extends StatefulWidget {
-  const ProjectCreateDialog({super.key, required this.controller});
+  const ProjectCreateDialog({
+    super.key,
+    required this.controller,
+    this.actionFrom,
+    this.onSaved,
+  });
   final HubController controller;
+
+  /// 作成の依頼を端末に保存できたときに呼ぶ。
+  final VoidCallback? onSaved;
+
+  /// 最初の次の一手として引き継ぐ行（プロジェクト未定の行など）。名前と次の一手の初期値にする。
+  final ActionSource? actionFrom;
   @override
   State<ProjectCreateDialog> createState() => _ProjectCreateDialogState();
 }
 
 class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
-  final title = TextEditingController(),
-      aliases = TextEditingController(),
+  /// 引き継ぐ行の文面（1行にそろえる）。名前は上限に収まるときだけ初期値にする。
+  late final String _fromText =
+      widget.actionFrom?.text.replaceAll(RegExp(r'\s+'), ' ').trim() ?? '';
+  late final title = TextEditingController(
+        text: _fromText.length <= 200 ? _fromText : '',
+      ),
+      action = TextEditingController(text: _fromText);
+  final aliases = TextEditingController(),
       keywords = TextEditingController(),
       outcome = TextEditingController(),
       area = TextEditingController(),
@@ -47,6 +77,10 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
     return repo != null && repo.intakeFeatures.areas ? repo.areasInUse : null;
   }
 
+  /// 本体が、作成と一緒に最初の次の一手を足すことに対応しているか。対応前の本体では欄を出さない。
+  bool get firstActionField =>
+      widget.controller.repository?.intakeFeatures.projectFirstAction ?? false;
+
   /// 本体が望む結果に対応していれば、その上限。対応前の本体ではnull（欄を出さない）。
   ({int maxChars, int maxLines})? get outcomeLimits =>
       widget.controller.repository?.intakeFeatures.projectOutcome;
@@ -56,7 +90,7 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
 
   @override
   void dispose() {
-    for (final c in [title, aliases, keywords, outcome, area, memo]) {
+    for (final c in [title, action, aliases, keywords, outcome, area, memo]) {
       c.dispose();
     }
     super.dispose();
@@ -74,6 +108,8 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
     area: areaChoices == null || area.text.trim().isEmpty
         ? null
         : normalizeArea(area.text),
+    firstAction: firstActionField ? action.text.trim() : '',
+    actionFrom: firstActionField ? widget.actionFrom : null,
   );
 
   Future<void> submit() async {
@@ -86,6 +122,15 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
       );
       if (checked == null || !mounted) return;
       if (checked != memo.text) memo.text = checked;
+    }
+    if (firstActionField && action.text.trim().isNotEmpty) {
+      final checked = await checkSecretsBeforeSave(
+        context,
+        action.text.trim(),
+        secrets: widget.controller.repository?.secretPolicy,
+      );
+      if (checked == null || !mounted) return;
+      if (checked != action.text.trim()) action.text = checked;
     }
     final r = request, repo = widget.controller.repository;
     final problem =
@@ -107,6 +152,7 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
     });
     try {
       final saved = await widget.controller.requestProjectCreate(r);
+      if (saved.saved) widget.onSaved?.call();
       if (mounted) setState(() => result = saved);
     } catch (e) {
       if (mounted) {
@@ -150,11 +196,22 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
     ),
   );
 
+  /// 最初の次の一手の欄。行から開いたときは、その行を引き継ぐことを添える。
+  Widget get actionField => field(
+    'project-create-action',
+    action,
+    widget.actionFrom == null ? '最初の次の一手（任意）' : '最初の次の一手',
+    hint: widget.actionFrom == null
+        ? 'このプロジェクトの次の一手に、自分の行動として載せます（1行・$actionTextChars文字まで）'
+        : '元の行を、この文面でプロジェクトの次の一手に引き継ぎます。期日などの記録も移ります',
+    max: actionTextChars,
+  );
+
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !busy,
     child: HubAlertDialog(
-      title: const Text('新しいプロジェクト'),
+      title: Text(widget.actionFrom == null ? '新しいプロジェクト' : '新しいプロジェクトにする'),
       onClose: busy ? null : () => Navigator.pop(context),
       content: SizedBox(
         width: 620,
@@ -169,7 +226,17 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
                 top: 0,
               ),
               const SizedBox(height: 16),
+              if (widget.actionFrom case final from?)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Text(
+                    '元の行: ${from.text}',
+                    key: const Key('project-create-from'),
+                    style: noteStyle(context),
+                  ),
+                ),
               field('project-create-title', title, '名前', max: 200),
+              if (firstActionField && widget.actionFrom != null) actionField,
               field(
                 'project-create-aliases',
                 aliases,
@@ -219,6 +286,7 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
                     ),
                   ),
               ],
+              if (firstActionField && widget.actionFrom == null) actionField,
               field(
                 'project-create-memo',
                 memo,
@@ -228,7 +296,7 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
                 max: 8000,
               ),
               Text(
-                '作成の依頼を保存します。Mac miniで処理されるとプロジェクト一覧に表示されます。名前・別名が既存のプロジェクトと重なる場合は作成されません。',
+                '作成の依頼を保存します。Mac miniで処理されるとプロジェクト一覧に表示されます。名前・別名が既存のプロジェクトと重なる場合は作成されません。${widget.actionFrom == null ? '' : '元の行は、作成が反映されると元の一覧から外れ、新しいプロジェクトの次の一手に載ります。'}',
                 style: noteStyle(context),
               ),
               if (error != null)
@@ -276,6 +344,7 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
                     setState(() => busy = true);
                     try {
                       final r = await widget.controller.confirm(operation);
+                      if (r.saved) widget.onSaved?.call();
                       if (mounted) setState(() => result = r);
                     } catch (e) {
                       if (mounted) {

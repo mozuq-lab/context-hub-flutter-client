@@ -11,6 +11,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/core/review_candidates.dart';
 import 'package:context_hub_client/storage/review_service.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/save_checks.dart' show NoticeBox;
 import 'capture_test.dart' show TempAccess, location, op;
 import 'controller_test.dart' show UIAccess;
 import 'review_test.dart' show nativeReviewFiles;
@@ -585,6 +586,94 @@ void main() {
         (await access.readRequest(c.location!, saved.requestId))!,
       ).meta;
       expect(meta['cover_ids'], members.map((m) => m.id));
+    });
+
+    testWidgets('既にあるプロジェクトと似ている案は、一覧・詳細・採用の確認に似たプロジェクトを示す', (t) async {
+      // 本体が、確認待ちの案に、似ているプロジェクトの印を付けた。
+      final files = inboxFiles(),
+          index =
+              jsonDecode(files['90_system/review/index.json']!)
+                  as Map<String, dynamic>,
+          row = (index['items'] as List).cast<Map<String, dynamic>>().singleWhere(
+            (i) => i['title'] == '家計の見直し',
+          );
+      row['similarProjects'] = ['garden'];
+      files['90_system/review/index.json'] = jsonEncode(index);
+      final a = MemoryUIAccess(), c = await sample(t, a, files);
+      expect(c.review!.warnings, isEmpty);
+      final item = c.review!.pendingRows.singleWhere(
+        (i) => i.title == '家計の見直し',
+      );
+      expect(item.similarProjects, ['garden']);
+      // 印のない案には示さない。
+      expect(leadOf(c.review!).similarProjects, isEmpty);
+      await t.tap(find.byKey(const Key('home-review')));
+      await t.pumpAndSettle();
+      expect(
+        find.text('プロジェクト案 · 未承認\n似たプロジェクトがあります: 家庭菜園'),
+        findsOneWidget,
+      );
+      await t.tap(find.byKey(Key('review-${leadOf(c.review!).id}')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('review-similar-projects')), findsNothing);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(Key('review-${item.id}')));
+      await t.pumpAndSettle();
+      expect(
+        t
+            .widget<NoticeBox>(find.byKey(const Key('review-similar-projects')))
+            .text,
+        contains('似たプロジェクトが既にあります: 「家庭菜園」'),
+      );
+      // 却下の確認には示さず、採用の確認で、別のプロジェクトになることを示す。
+      await t.ensureVisible(find.text('却下する'));
+      await t.tap(find.text('却下する'));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('review-similar-confirm')), findsNothing);
+      await t.tap(find.text('取消'));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.text('採用する'));
+      await t.tap(find.text('採用する'));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('review-similar-confirm')), findsOneWidget);
+      await t.tap(find.text('取消'));
+      await t.pumpAndSettle();
+      expect(a.writes, 0);
+    });
+
+    test('似ているプロジェクトの印は、プロジェクト案のプロジェクトのIDだけを受け付ける', () {
+      Map<String, String> marked(Object? value, {String title = '家計の見直し'}) {
+        final files = inboxFiles(),
+            index =
+                jsonDecode(files['90_system/review/index.json']!)
+                    as Map<String, dynamic>;
+        (index['items'] as List).cast<Map<String, dynamic>>().singleWhere(
+              (i) => i['title'] == title,
+            )['similarProjects'] =
+            value;
+        files['90_system/review/index.json'] = jsonEncode(index);
+        return files;
+      }
+
+      ReviewRepository read(Map<String, String> files) {
+        final snapshot = VaultSnapshot(files);
+        return ReviewRepository(snapshot, HubRepository(snapshot).records.values);
+      }
+
+      expect(read(marked(['garden'])).warnings, isEmpty);
+      // 一覧にないプロジェクトのIDは、IDのまま示す（一覧の読み込みは止めない）。
+      final unknown = read(marked(['missing-project']));
+      expect(unknown.warnings, isEmpty);
+      expect(
+        unknown.pendingRows
+            .singleWhere((i) => i.title == '家計の見直し')
+            .similarProjects,
+        ['missing-project'],
+      );
+      // 形の違う印は、一覧の読み込みを止める。
+      expect(read(marked(['Not An Id'])).warnings, isNotEmpty);
+      expect(read(marked('garden')).warnings, isNotEmpty);
     });
 
     testWidgets('ホームの並びと、まとめた案の確認から却下の依頼までを操作できる', (t) async {

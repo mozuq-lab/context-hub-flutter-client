@@ -173,6 +173,12 @@ class ReviewCandidate {
 
   /// プロジェクト案だけ。代表の案とまとめて判断された案に付く、代表の案のID。
   String? get coveredBy => data['coveredBy'] as String?;
+
+  /// 確認待ちのプロジェクト案だけ。本体が、この案と同じ対象を指すと見なした、既にあるプロジェクトのID。
+  /// 採用すると別のプロジェクトになるので、同じものかを本人が確かめる。対応前の本体では空。
+  List<String> get similarProjects => status == 'pending'
+      ? List<String>.from(data['similarProjects'] as List? ?? const [])
+      : const [];
   Map<String, dynamic> get dependencies =>
       Map<String, dynamic>.from(data['dependencies'] as Map);
   bool get actionable => status == 'pending';
@@ -432,6 +438,15 @@ class ReviewRepository {
           others.length > 5000 ||
           others.toSet().length != others.length ||
           others.any((o) => !proposal.hasMatch(o) || o == id)) {
+        throw const FormatException();
+      }
+    }
+    // 既にあるプロジェクトと似ている確認待ちの案に付く、似ているプロジェクトのID。
+    if (d['similarProjects'] != null) {
+      final similar = List<String>.from(d['similarProjects'] as List);
+      if (kind != 'project' ||
+          similar.length > 100 ||
+          similar.any((id) => !projectIdPattern.hasMatch(id))) {
         throw const FormatException();
       }
     }
