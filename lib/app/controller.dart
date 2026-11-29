@@ -51,6 +51,8 @@ class BulkRejectResult {
     required this.saved,
     required this.skipped,
     required this.unknown,
+    this.failed = 0,
+    this.problem,
   });
 
   /// 却下の依頼を保存した候補の数。
@@ -61,6 +63,12 @@ class BulkRejectResult {
 
   /// 保存を確かめられない依頼があり、そこで止めた（残りは依頼していない）。
   final bool unknown;
+
+  /// 保存できなかった候補の数（ほかの候補の依頼は続けている）。
+  final int failed;
+
+  /// 保存できなかった最初の理由。
+  final String? problem;
 }
 
 /// 既読判定に使うNOWの1行。hashは欄と本文（出典・訂正の注記を除く）から作る。
@@ -1838,6 +1846,7 @@ class HubController extends ChangeNotifier {
   ///
   /// [shown]は、確認の画面で本人に見せて却下すると決めた候補。見せた後に内容が変わった候補・判断できなくなった候補・
   /// 依頼を保存済みの候補は飛ばす（[BulkRejectResult.skipped]）。保存を確かめられない依頼が出たら、そこで止める。
+  /// 1件を保存できなくても、残りの候補の依頼は続ける（[BulkRejectResult.failed]）。保存済みの件数を必ず返す。
   Future<BulkRejectResult> rejectReviewCandidates(
     List<ReviewCandidate> shown,
   ) async {
@@ -1853,12 +1862,17 @@ class HubController extends ChangeNotifier {
     }
     saving = true;
     _changed();
-    var saved = 0, skipped = 0, unknown = false;
+    var saved = 0, skipped = 0, failed = 0, unknown = false;
+    String? problem;
     try {
       final fresh = await access.readSnapshot(target);
       if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
       repository = HubRepository(fresh);
       _changed();
+      // 保存を確かめられていない操作が残っている間は、新しい依頼を重ねない（ほかの依頼と同じ）。
+      if (pending.isNotEmpty) {
+        throw StateError('保存確認待ちの操作があります。保存と反映で確認してから依頼してください。');
+      }
       final service = ReviewService(access, target), seen = <String>{};
       for (final item in shown) {
         if (!seen.add(item.id)) continue;
@@ -1872,24 +1886,38 @@ class HubController extends ChangeNotifier {
           continue;
         }
         // 1件ずつの却下と同じ操作のキーにする（同じ内容の依頼を二重に保存しない）。
-        final failed = review!.failedRequestIdsFor(candidate.id);
+        final refused = review!.failedRequestIdsFor(candidate.id);
         final key =
-            '${target.identity}/${candidate.id}/${candidate.candidateHash}${failed.isEmpty ? '' : '/after/${failed.join('+')}'}';
+            '${target.identity}/${candidate.id}/${candidate.candidateHash}${refused.isEmpty ? '' : '/after/${refused.join('+')}'}';
         final operation = _reviewOperations.putIfAbsent(
           key,
           () => const Uuid().v4(),
         );
-        final result = await service.submit(operation, candidate, 'reject');
-        if (epoch != _epoch || _disposed) {
-          throw StateError('Vaultが切り替わりました。');
+        try {
+          final result = await service.submit(operation, candidate, 'reject');
+          if (!result.saved) {
+            unknown = true;
+            break;
+          }
+          _reviewOperations.remove(key);
+          saved++;
+        } catch (e) {
+          // 1件を保存できなくても、保存済みの件数を伝えられるように、残りの候補を続ける。
+          failed++;
+          problem ??= message(e);
         }
-        if (!result.saved) {
-          unknown = true;
+        if (epoch != _epoch || _disposed) {
+          problem ??= 'Vaultが切り替わりました。';
           break;
         }
-        saved++;
       }
-      return BulkRejectResult(saved: saved, skipped: skipped, unknown: unknown);
+      return BulkRejectResult(
+        saved: saved,
+        skipped: skipped,
+        unknown: unknown,
+        failed: failed,
+        problem: problem,
+      );
     } finally {
       saving = false;
       if (!_disposed) await reload();
@@ -3206,9 +3234,15 @@ class HubController extends ChangeNotifier {
         }
         final closing = action == 'start' || action == 'drop';
         final closed = target == 'idea' && parsed.closedIdea(targetId);
-        if ((action == 'reopen' || (closing && entry == null)) &&
-            !parsed.intakeFeatures.ideaClose) {
-          throw StateError('Mac miniの本体が、アイデアをしまう操作に対応していません。本体を更新してください。');
+        if (!parsed.intakeFeatures.ideaClose) {
+          if (action == 'reopen') {
+            throw StateError('Mac miniの本体が、アイデアをしまう操作に対応していません。本体を更新してください。');
+          }
+          // 対応する前の本体では、始めた・やめたは「いつかやる」に置いたアイデアにだけ記録できる。
+          // 置いていないアイデアへの依頼は、表示の後に一覧から外れたときにしか起きない。
+          if (closing && entry == null) {
+            throw StateError('現状が更新されています。表示を確認してから操作してください。');
+          }
         }
         // 置くのは一覧にないアイデアだけ、見直すのは一覧にあるものだけ。しまう（始めた・やめた）のはまだしまっていないアイデア、
         // 戻すのはしまったアイデアだけ。

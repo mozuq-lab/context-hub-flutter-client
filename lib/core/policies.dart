@@ -326,7 +326,7 @@ class PolicyReader {
       }
       return PolicyBundle(m, projectId, modified.toList()..sort());
     } on _NewerPolicies {
-      throw const FormatException('有効方針を本体が新しい形式で書いています。アプリを更新してください。');
+      throw const FormatException(newerPoliciesMessage);
     } catch (_) {
       throw const FormatException(
         '有効方針が未同期・未初期化・不整合です。Mac miniで集約し同期して再読込してください。',
@@ -338,6 +338,9 @@ class PolicyReader {
 class _NewerPolicies implements Exception {
   const _NewerPolicies();
 }
+
+/// 方針の一覧を、このアプリより新しい本体が新しい形式で書いているときの案内。
+const newerPoliciesMessage = '有効方針を本体が新しい形式で書いています。アプリを更新してください。';
 
 /// 画面に出す、いま有効な方針1件。本体がAIへ渡している内容と同じ。
 class ActivePolicy {
@@ -368,25 +371,50 @@ class ActivePolicies {
   int get count =>
       global.length + projects.values.fold(0, (n, list) => n + list.length);
 
-  /// 方針の一覧が未同期・不整合で読めないときはnull（空の方針とは扱わない）。
-  static ActivePolicies? read(VaultSnapshot snapshot) {
+  /// 有効な方針の、採用する前の候補のID。
+  late final Set<String> candidateIds = {
+    for (final p in global) p.candidateId,
+    for (final list in projects.values)
+      for (final p in list) p.candidateId,
+  };
+
+  /// 方針の一覧を読む。未同期・不整合・新しい形式で読めないときは、[policies]をnullにして理由を返す
+  /// （空の方針とは扱わない）。
+  static ({ActivePolicies? policies, String? problem}) load(
+    VaultSnapshot snapshot,
+  ) {
     try {
-      final data = PolicyReader(snapshot).read().data;
-      List<ActivePolicy> list(Object? raw, String? projectId) => [
-        for (final e in raw as List)
-          ActivePolicy(
-            e['id'] as String,
-            e['kind'] as String,
-            e['claim'] as String,
-            projectId,
-          ),
-      ];
-      return ActivePolicies._(list(data['global'], null), {
-        for (final e in (data['projects'] as Map).entries)
-          e.key as String: list(e.value, e.key as String),
-      });
+      return (policies: _read(snapshot), problem: null);
+    } on FormatException catch (e) {
+      return (
+        policies: null,
+        problem: e.message == newerPoliciesMessage
+            ? '方針の一覧を、本体が新しい形式で書いています。アプリを更新してください。'
+            : unreadPoliciesMessage,
+      );
     } catch (_) {
-      return null;
+      return (policies: null, problem: unreadPoliciesMessage);
     }
+  }
+
+  /// 方針の一覧が未同期・不整合で読めないときの案内。
+  static const unreadPoliciesMessage =
+      '方針の一覧を読めません（同期の途中かもしれません）。同期後に再読込してください。';
+
+  static ActivePolicies _read(VaultSnapshot snapshot) {
+    final data = PolicyReader(snapshot).read().data;
+    List<ActivePolicy> list(Object? raw, String? projectId) => [
+      for (final e in raw as List)
+        ActivePolicy(
+          e['id'] as String,
+          e['kind'] as String,
+          e['claim'] as String,
+          projectId,
+        ),
+    ];
+    return ActivePolicies._(list(data['global'], null), {
+      for (final e in (data['projects'] as Map).entries)
+        e.key as String: list(e.value, e.key as String),
+    });
   }
 }

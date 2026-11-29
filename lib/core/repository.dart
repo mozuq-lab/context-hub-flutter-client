@@ -25,9 +25,14 @@ typedef _Unit = ({
 class HubRepository {
   late final review = ReviewRepository(snapshot, records.values);
 
+  /// 方針の正本をすべて確かめ直すので、方針を出す画面が初めて使うときに読む（読み込んだVaultごとに1回）。
+  late final _policies = ActivePolicies.load(snapshot);
+
   /// いま有効な方針（本体がAIへ渡している方針と好み）。方針の一覧が未同期・不整合で読めないときはnull。
-  /// 方針の正本をすべて確かめ直すので、方針を出す画面を開いたときに1回だけ読む。
-  late final ActivePolicies? activePolicies = ActivePolicies.read(snapshot);
+  ActivePolicies? get activePolicies => _policies.policies;
+
+  /// いま有効な方針を読めない理由。読めたときはnull。
+  String? get activePoliciesProblem => _policies.problem;
   final VaultSnapshot snapshot;
   final Map<String, HubRecord> records = {};
   final Map<String, HubProject> projects = {};
@@ -3805,9 +3810,16 @@ class HubRepository {
               ? '${m['target'] == 'project' ? '休止中のプロジェクトを見直した（そのまま）' : switch (m['action']) {
                       'add' => 'アイデアを「いつかやる」に置く依頼',
                       'keep' => '「いつかやる」のアイデアを見直した（そのまま）',
-                      'start' => 'アイデアを始めた（しまう）',
+                      // しまう操作に対応する前の本体では、始めた・やめたは「いつかやる」から外すだけ。
+                      'start' =>
+                        intakeFeatures.ideaClose
+                            ? 'アイデアを始めた（しまう）'
+                            : '「いつかやる」のアイデアを始めた',
                       'reopen' => 'しまったアイデアを戻す依頼',
-                      _ => 'アイデアをしまう依頼',
+                      _ =>
+                        intakeFeatures.ideaClose
+                            ? 'アイデアをしまう依頼'
+                            : '「いつかやる」のアイデアをやめた',
                     }}: ${_somedayTargetTitle(m['target'] as String, m['target_id'] as String)}'
               : weeklyDone
               ? '週次レビューを見直した（${m['on']}）'

@@ -65,7 +65,7 @@ class ActivePoliciesSection extends StatelessWidget {
         ),
         if (policies == null)
           Text(
-            '方針の一覧を読めません（同期の途中かもしれません）。同期後に再読込してください。',
+            repo?.activePoliciesProblem ?? ActivePolicies.unreadPoliciesMessage,
             key: const Key('active-policies-unread'),
             style: Theme.of(context).textTheme.bodySmall,
           )
@@ -89,14 +89,26 @@ class ActivePoliciesSection extends StatelessWidget {
 }
 
 /// プロジェクトの画面の「方針」。このプロジェクトで採用した方針があるときだけ出す。
+/// 方針の一覧を読めないときは、方針がないのと見分けられるように、読めないことを示す。
 List<Widget> projectPolicySection(
   BuildContext context,
   HubController c,
   String projectId,
 ) {
-  final policies = c.repository?.activePolicies,
-      own = policies?.of(projectId) ?? const <ActivePolicy>[];
-  if (policies == null || own.isEmpty) return const [];
+  final repo = c.repository, policies = repo?.activePolicies;
+  if (repo == null) return const [];
+  if (policies == null) {
+    return [
+      sectionTitle(
+        context,
+        '方針',
+        key: const Key('project-policies'),
+        note: repo.activePoliciesProblem ?? ActivePolicies.unreadPoliciesMessage,
+      ),
+    ];
+  }
+  final own = policies.of(projectId);
+  if (own.isEmpty) return const [];
   final shared = policies.global.length;
   return [
     sectionTitle(
@@ -110,13 +122,24 @@ List<Widget> projectPolicySection(
   ];
 }
 
-/// まとめて却下した結果の案内。
+/// まとめて却下した結果の案内。保存できた件数を先に、依頼しなかった・保存できなかった件数を後に伝える。
 String bulkRejectMessage(BulkRejectResult r) {
-  if (r.unknown) {
-    return '${r.saved == 0 ? '' : '${r.saved}件の却下を保存しました。'}次の1件は保存結果が不明なため、そこで止めました。再送せず、保存と反映から同じ操作の保存確認をしてください。';
+  final saved = r.saved == 0
+          ? ''
+          : r.unknown
+          ? '${r.saved}件の却下を保存しました。'
+          : '${r.saved}件の却下を依頼しました。同期・Mac miniの判断待ちです。',
+      skipped = r.skipped == 0 ? '' : '確認の後に変わった${r.skipped}件は依頼していません。',
+      failed = r.failed == 0
+          ? ''
+          : '${r.failed}件は保存できませんでした${r.problem == null ? '' : '（${r.problem}）'}。その候補は1件ずつ開いて確かめてください。',
+      unknown = r.unknown
+          ? '次の1件は保存結果が不明なため、そこで止めました。再送せず、保存と反映から同じ操作の保存確認をしてください。'
+          : '';
+  if (saved.isEmpty && failed.isEmpty && unknown.isEmpty) {
+    return r.problem ?? '確認の後に候補が変わったため、依頼しませんでした。表示を確かめてください。';
   }
-  if (r.saved == 0) return '確認の後に候補が変わったため、依頼しませんでした。表示を確かめてください。';
-  return '${r.saved}件の却下を依頼しました。同期・Mac miniの判断待ちです。${r.skipped == 0 ? '' : '確認の後に変わった${r.skipped}件は依頼していません。'}';
+  return '$saved$skipped$failed$unknown';
 }
 
 /// 確認待ちの方針の候補を、まとめて却下するボタン。候補が2件以上あるときだけ出す。
@@ -136,9 +159,11 @@ class _BulkRejectButtonState extends State<BulkRejectButton> {
     setState(() => busy = true);
     c.composing = true;
     try {
+      // 確認の画面に出す候補は、開いた時点のものに固定する（開いている間に一覧が変わっても、見せた候補だけを依頼する）。
+      final items = c.review!.bulkRejectable;
       final chosen = await showDialog<List<ReviewCandidate>>(
         context: context,
-        builder: (_) => BulkRejectDialog(items: c.review!.bulkRejectable),
+        builder: (_) => BulkRejectDialog(items: items),
       );
       if (chosen == null || chosen.isEmpty || !mounted) return;
       if (c.location?.identity != identity) {

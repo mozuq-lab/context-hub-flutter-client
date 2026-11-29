@@ -72,18 +72,16 @@ class ReviewView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = controller.review!;
+    // [below]は見出しの下に置く操作。見出しの行に並べると、狭い画面や大きな文字で見出しが押しつぶされる。
     Widget section(
       String title,
       List<ReviewCandidate> items, {
-      List<Widget> trailing = const [],
+      Widget? below,
     }) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        sectionTitle(
-          context,
-          '$title（${items.length}件）',
-          trailing: trailing,
-        ),
+        sectionTitle(context, '$title（${items.length}件）'),
+        if (below != null) Align(alignment: Alignment.centerLeft, child: below),
         if (items.isEmpty)
           Text(
             '該当する候補はありません。',
@@ -134,7 +132,7 @@ class ReviewView extends StatelessWidget {
             section(
               '確認待ち',
               r.pendingRows,
-              trailing: [BulkRejectButton(controller: controller)],
+              below: BulkRejectButton(controller: controller),
             ),
             section('要確認', r.attention),
             ActivePoliciesSection(controller: controller),
@@ -664,8 +662,14 @@ class _ReviewDetailState extends State<ReviewDetail> {
                         _targetPicker(item),
                         const SizedBox(height: 16),
                       ],
-                      // 採用した方針が、いまどこで使われているか。
-                      if (item.retirable && item.kind != 'knowledge')
+                      // 採用した方針が、いまどこで使われているか。本体がAIへ渡している一覧にあるときだけ示す
+                      // （置き換えられた方針や、一覧を確かめられないときは示さない）。
+                      if (item.retirable &&
+                          item.kind != 'knowledge' &&
+                          c.repository?.activePolicies?.candidateIds.contains(
+                                item.id,
+                              ) ==
+                              true)
                         const Padding(
                           padding: EdgeInsets.only(bottom: 12),
                           child: Text(

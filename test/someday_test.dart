@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +15,7 @@ import 'package:context_hub_client/ui/app.dart';
 
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
+import 'idea_links_test.dart' show runNode;
 import 'unassigned_actions_test.dart' show fixturePath;
 import 'unassigned_records_test.dart' show writeFixture;
 import 'waiting_test.dart' show withWaiting;
@@ -445,7 +447,35 @@ void main() {
     );
   });
 
-  test('しまったアイデアは一覧と似ているアイデアの候補から外れ、しまった日の新しい順に並ぶ', () {
+  test('しまったアイデアを含む組は似ているアイデアの候補に出さず、しまったアイデアはしまった日の新しい順に並べる', () async {
+    // 本体が作った、似ているアイデアの組があるVault。
+    final dir = await Directory.systemTemp.createTemp('ctx-closed-ideas-');
+    addTearDown(() => dir.delete(recursive: true));
+    final prepared = await runNode(['prepare'], dir);
+    final open = HubRepository(VaultSnapshot(prepared)), pair = open.ideaCandidates.single;
+    final a = pair.a, b = pair.b;
+    expect(open.similarIdeas(a).single.other(a), b);
+    expect(open.similarIdeas(b).single.other(b), a);
+    // 片方だけしまうと、残ったアイデアの側にも候補を出さない。
+    final half = HubRepository(VaultSnapshot(withIdeaClose(prepared, closed: {a: ('drop', '2026-11-18')})));
+    expect(half.warnings, isEmpty);
+    expect(half.similarIdeas(a), isEmpty);
+    expect(half.similarIdeas(b), isEmpty);
+    expect(half.ideas.map((r) => r.sourceId), allOf(contains(b), isNot(contains(a))));
+    // 先にしまったaより、後でしまったbを上に並べる（アイデアの一覧の並びとは別）。
+    for (final days in [('2026-11-18', '2026-11-20'), ('2026-11-20', '2026-11-18')]) {
+      final both = HubRepository(
+        VaultSnapshot(withIdeaClose(prepared, closed: {a: ('drop', days.$1), b: ('start', days.$2)})),
+      );
+      expect(
+        both.closedIdeaRecords.map((r) => r.sourceId),
+        days.$1.compareTo(days.$2) < 0 ? [b, a] : [a, b],
+      );
+      expect(both.ideas.map((r) => r.sourceId), allOf(isNot(contains(a)), isNot(contains(b))));
+    }
+  });
+
+  test('しまったアイデアの一覧は、形の合わない行を読み飛ばし、対応前の本体のVaultも読める', () {
     // 対応する前の本体のVaultも、今までどおり読める。
     final plain = HubRepository(fixture(withoutIdeaClose(fixtureFiles())));
     expect(plain.warnings, isEmpty);
@@ -508,7 +538,12 @@ void main() {
       ('someday-review', 'idea', ideaId, 'drop', hubToday()),
     );
 
-    // しまったアイデア: もう一度しまえず、見直せず、戻せる。「いつかやる」に置き直すこともできる。
+    // しまったアイデアは、戻さずに「いつかやる」に置き直すこともできる（本体は、置くとしまったアイデアから外す）。
+    final (e, addAccess) = await open(withIdeaClose(fixtureFiles(), closed: {ideaId: ('drop', '2026-11-20')}));
+    expect((await e.requestSomedayReview('idea', ideaId, 'add')).saved, isTrue);
+    expect(parseMarkdown(addAccess.requests.values.single).meta['action'], 'add');
+
+    // しまったアイデア: もう一度しまえず、見直せず、戻せる。
     final (d, closedAccess) = await open(withIdeaClose(fixtureFiles(), closed: {ideaId: ('drop', '2026-11-20')}));
     await expectLater(d.requestSomedayReview('idea', ideaId, 'drop'), throwsA(isA<StateError>()));
     await expectLater(d.requestSomedayReview('idea', ideaId, 'start'), throwsA(isA<StateError>()));

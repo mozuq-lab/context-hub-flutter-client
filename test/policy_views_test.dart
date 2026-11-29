@@ -1,9 +1,15 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart';
+import 'package:context_hub_client/core/policies.dart';
 import 'package:context_hub_client/core/repository.dart';
+import 'package:context_hub_client/core/review_candidates.dart';
+import 'package:context_hub_client/storage/review_service.dart';
+import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/policy_views.dart';
 import 'package:context_hub_client/ui/review_view.dart';
@@ -12,11 +18,46 @@ import 'widget_test.dart' show MemoryUIAccess;
 import 'policy_test.dart' show scopedFiles;
 import 'review_test.dart' show reviewFiles;
 
-/// 候補のファイルを書き換えて、確認の後に内容が変わった状態を作る。
+/// ファイルを書き換えて、表示の後に内容が変わった状態を作る（一覧のhashと合わなくなる）。
 Map<String, String> changed(Map<String, String> files, String path) => {
   ...files,
   path: '${files[path]}\n追記',
 };
+
+/// 本体が候補を作り直した状態を作る。候補は確認待ちのままで、内容のhashだけが変わる。
+Map<String, String> regenerated(Map<String, String> files, ReviewCandidate c) {
+  final next = changed(files, c.path),
+      index = jsonDecode(files['90_system/review/index.json']!) as Map,
+      row = (index['items'] as List).firstWhere((i) => i['id'] == c.id) as Map;
+  row['candidateHash'] = digest(next[c.path]!);
+  (row['dependencies'] as Map)[c.path] = row['candidateHash'];
+  return {...next, '90_system/review/index.json': jsonEncode(index)};
+}
+
+/// 決めた回の保存だけを失敗させる。[lost]はInputへの書き込みを失わせ（保存を確かめられない）、
+/// [broken]は操作の記録を書けなくする（保存していないと分かる）。
+class FlakyAccess extends MemoryUIAccess {
+  int? lost, broken;
+  int _requests = 0, _journals = 0;
+  @override
+  Future<void> writeRequest(VaultLocation l, String id, String raw) async {
+    if (++_requests == lost) throw StateError('応答なし');
+    await super.writeRequest(l, id, raw);
+  }
+
+  @override
+  Future<void> writeState(
+    String name,
+    String raw, {
+    bool exclusive = false,
+  }) async {
+    // 操作の記録を新しく作る書き込み（排他）だけを数える。保存を確かめた後の書き直しは数えない。
+    if (exclusive && name != 'settings.json' && ++_journals == broken) {
+      throw StateError('端末に書き込めません');
+    }
+    await super.writeState(name, raw, exclusive: exclusive);
+  }
+}
 
 void main() {
   Future<HubController> open(
@@ -55,15 +96,58 @@ void main() {
     expect(policies.of('unknown'), isEmpty);
   });
 
-  test('方針の一覧が未同期・不整合なら、空の方針として扱わない', () {
-    final missing = scopedFiles()..remove('90_system/policies/index.json');
-    expect(HubRepository(VaultSnapshot(missing)).activePolicies, isNull);
+  test('方針の一覧が未同期・不整合なら、空の方針として扱わず、読めない理由を示す', () {
+    final ok = HubRepository(VaultSnapshot(scopedFiles()));
+    expect(ok.activePoliciesProblem, isNull);
+    final missing = HubRepository(
+      VaultSnapshot(scopedFiles()..remove('90_system/policies/index.json')),
+    );
+    expect(missing.activePolicies, isNull);
+    expect(missing.activePoliciesProblem, ActivePolicies.unreadPoliciesMessage);
     final files = scopedFiles(),
         path = files.keys.firstWhere((p) => p.startsWith('30_knowledge/'));
     expect(
       HubRepository(VaultSnapshot(changed(files, path))).activePolicies,
       isNull,
     );
+    // 新しい形式の一覧は、同期を待つのではなくアプリの更新を案内する。
+    final index = jsonDecode(files['90_system/policies/index.json']!) as Map
+      ..['schema_version'] = 2;
+    final newer = HubRepository(
+      VaultSnapshot({...files, '90_system/policies/index.json': jsonEncode(index)}),
+    );
+    expect(newer.activePolicies, isNull);
+    expect(newer.activePoliciesProblem, contains('アプリを更新'));
+  });
+
+  test('方針の行に添える依頼の状況は、Inputを行ごとに読み直さずに調べる', () async {
+    final files = scopedFiles(), repo = HubRepository(VaultSnapshot(files));
+    final policy = repo.activePolicies!.global.single,
+        item = repo.review.byId(policy.candidateId)!;
+    expect(repo.review.retirementRequestIdFor(item.id), isNull);
+    expect(repo.review.policyKeepRequestIdFor(item.id), isNull);
+    // 適用停止と「まだ有効」の依頼を保存して同期した後は、その方針の依頼として見つかる。
+    final a = MemoryUIAccess();
+    const location = VaultLocation('sample', 'サンプル');
+    final service = ReviewService(a, location);
+    final retire = await service.retire(
+          'a1111111-2222-4333-8444-555555555555',
+          item,
+        ),
+        keep = await service.keep('a2111111-2222-4333-8444-555555555555', item);
+    final synced = HubRepository(
+      VaultSnapshot({
+        ...files,
+        for (final e in a.requests.entries) 'Input/${e.key}.md': e.value,
+        // 関係のない依頼と、壊れた依頼のファイルは読み飛ばす。
+        'Input/REQ-broken.md': '壊れた依頼',
+      }),
+    ).review;
+    expect(synced.retirementRequestIdFor(item.id), retire.requestId);
+    expect(synced.policyKeepRequestIdFor(item.id), keep.requestId);
+    final other = repo.activePolicies!.of('example').single.candidateId;
+    expect(synced.retirementRequestIdFor(other), isNull);
+    expect(synced.policyKeepRequestIdFor(other), isNull);
   });
 
   testWidgets('確認待ちの画面に、いま有効な方針が使う場所つきで並び、詳細から止められる', (t) async {
@@ -105,6 +189,85 @@ void main() {
     expect(find.text('いま有効な方針'), findsOneWidget);
     expect(find.byKey(const Key('active-policies-unread')), findsOneWidget);
     expect(find.byKey(const Key('active-policies-empty')), findsNothing);
+    // プロジェクトの画面でも、方針の欄を黙って消さずに、読めないことを示す。
+    await t.tap(find.byKey(const Key('project-example')).first);
+    await t.pumpAndSettle();
+    final heading = find.byKey(
+      const Key('project-policies'),
+      skipOffstage: false,
+    );
+    expect(t.widget<Text>(heading).data, '方針');
+    expect(
+      find.text(ActivePolicies.unreadPoliciesMessage, skipOffstage: false),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('採用した方針の詳細は、AIへ渡している一覧にあるときだけ「いま有効」と示す', (t) async {
+    Future<void> detail(Map<String, String> files, bool active) async {
+      final a = MemoryUIAccess()..current = VaultSnapshot(files);
+      final c = HubController(a, sampleLoader: () async => files);
+      addTearDown(c.dispose);
+      await c.useSample();
+      final item = c.review!.history.firstWhere(
+        (i) => i.kind == 'preference' && i.retirable,
+      );
+      await t.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          home: ReviewDetail(
+            controller: c,
+            id: item.id,
+            identity: c.location!.identity,
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(
+        find.byKey(const Key('review-active-policy'), skipOffstage: false),
+        active ? findsOneWidget : findsNothing,
+      );
+      // 適用停止は、一覧を確かめられないときも今までどおりできる。
+      expect(
+        find.byKey(const Key('review-retire'), skipOffstage: false),
+        findsOneWidget,
+      );
+    }
+
+    await detail(scopedFiles(), true);
+    // 方針の一覧を確かめられないとき（未同期や、置き換えられて一覧から外れたとき）は示さない。
+    await detail(
+      scopedFiles()..remove('90_system/policies/index.json'),
+      false,
+    );
+  });
+
+  testWidgets('狭い画面と大きな文字でも、確認待ちの見出しと「まとめて却下」が収まる', (t) async {
+    t.view.physicalSize = const Size(360, 800);
+    t.view.devicePixelRatio = 1;
+    t.platformDispatcher.textScaleFactorTestValue = 2;
+    final a = MemoryUIAccess(), files = reviewFiles();
+    a.current = VaultSnapshot(files);
+    final c = HubController(a, sampleLoader: () async => files);
+    addTearDown(() {
+      c.dispose();
+      t.view.resetPhysicalSize();
+      t.view.resetDevicePixelRatio();
+      t.platformDispatcher.clearTextScaleFactorTestValue();
+    });
+    await c.useSample();
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: ReviewView(controller: c)),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('review-bulk-reject')), findsOneWidget);
+    expect(
+      t.getSize(find.textContaining('確認待ち（')).width,
+      greaterThan(200),
+    );
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('プロジェクトの画面に、そのプロジェクトで採用した方針を出す', (t) async {
@@ -232,28 +395,93 @@ void main() {
     await c.useSample();
     final shown = c.review!.bulkRejectable, moved = shown.first;
     expect(shown.length, greaterThanOrEqualTo(3));
-    // 確認の後に、1件の候補のファイルが変わった。
-    a.current = VaultSnapshot(changed(files, moved.path));
+    // 確認の後に、本体が1件の候補を作り直した（確認待ちのままで、内容が変わった）。
+    final next = regenerated(files, moved);
+    a.current = VaultSnapshot(next);
     final first = await c.rejectReviewCandidates([...shown, shown.last]);
+    expect(c.review!.byId(moved.id)!.actionable, isTrue);
+    expect(c.review!.byId(moved.id)!.candidateHash, isNot(moved.candidateHash));
     expect(first.saved, shown.length - 1);
     expect(first.skipped, 1);
-    expect(first.unknown, isFalse);
+    expect((first.unknown, first.failed), (false, 0));
     expect(a.requests, hasLength(shown.length - 1));
     expect(
       a.requests.values.map((raw) => parseMarkdown(raw).meta['candidate_id']),
       isNot(contains(moved.id)),
     );
-    // 保存した依頼が同期された後は、同じ候補をもう一度依頼しない。
+    // 保存した依頼が同期された後は、同じ候補をもう一度依頼しない。作り直された候補は、見直した内容でなら依頼できる。
     a.current = VaultSnapshot({
-      ...files,
+      ...next,
       for (final e in a.requests.entries) 'Input/${e.key}.md': e.value,
     });
     await c.reload();
     expect(c.review!.bulkRejectable.map((i) => i.id), [moved.id]);
     final second = await c.rejectReviewCandidates(shown);
-    expect(second.saved, 1);
-    expect(second.skipped, shown.length - 1);
+    expect((second.saved, second.skipped), (0, shown.length));
+    final third = await c.rejectReviewCandidates(c.review!.bulkRejectable);
+    expect((third.saved, third.skipped), (1, 0));
     expect(a.requests, hasLength(shown.length));
+  });
+
+  test('まとめて却下は、読めなくなった候補とプロジェクト案を飛ばす', () async {
+    final a = MemoryUIAccess(), files = reviewFiles();
+    a.current = VaultSnapshot(files);
+    final c = HubController(a, sampleLoader: () async => files);
+    addTearDown(c.dispose);
+    await c.useSample();
+    final shown = c.review!.bulkRejectable,
+        project = c.review!.pending.firstWhere((i) => i.kind == 'project');
+    // 候補のファイルが一覧と合わなくなった（同期の途中）候補は、判断できない。
+    a.current = VaultSnapshot(changed(files, shown.first.path));
+    final result = await c.rejectReviewCandidates([project, ...shown]);
+    expect(c.review!.byId(shown.first.id)!.actionable, isFalse);
+    expect((result.saved, result.skipped), (shown.length - 1, 2));
+    expect(
+      a.requests.values.map((raw) => parseMarkdown(raw).meta['operation']),
+      everyElement('knowledge-reject'),
+    );
+  });
+
+  test('まとめて却下は、保存を確かめられない依頼が出たらそこで止め、保存済みの件数を返す', () async {
+    final a = FlakyAccess()..lost = 2, files = reviewFiles();
+    a.current = VaultSnapshot(files);
+    final c = HubController(a, sampleLoader: () async => files);
+    addTearDown(c.dispose);
+    await c.useSample();
+    final shown = c.review!.bulkRejectable;
+    expect(shown, hasLength(3));
+    final result = await c.rejectReviewCandidates(shown);
+    expect((result.saved, result.unknown, result.failed), (1, true, 0));
+    // 3件目は依頼していない。
+    expect(a.requests, hasLength(1));
+    expect(c.saving, isFalse);
+    expect(bulkRejectMessage(result), allOf(contains('1件の却下を保存しました'), contains('保存結果が不明')));
+    // 保存を確かめられていない操作が残っている間は、まとめて却下を重ねない。
+    expect(c.pending, isNotEmpty);
+    await expectLater(c.rejectReviewCandidates(shown), throwsStateError);
+    expect(a.requests, hasLength(1));
+  });
+
+  test('まとめて却下は、1件を保存できなくても残りを続け、保存した件数と理由を返す', () async {
+    final a = FlakyAccess()..broken = 2, files = reviewFiles();
+    a.current = VaultSnapshot(files);
+    final c = HubController(a, sampleLoader: () async => files);
+    addTearDown(c.dispose);
+    await c.useSample();
+    final shown = c.review!.bulkRejectable;
+    final result = await c.rejectReviewCandidates(shown);
+    expect((result.saved, result.failed, result.unknown), (2, 1, false));
+    expect(result.problem, contains('端末に書き込めません'));
+    expect(a.requests, hasLength(2));
+    expect(
+      a.requests.values.map((raw) => parseMarkdown(raw).meta['candidate_id']),
+      [shown[0].id, shown[2].id],
+    );
+    expect(c.saving, isFalse);
+    expect(
+      bulkRejectMessage(result),
+      allOf(contains('2件の却下を依頼しました'), contains('1件は保存できませんでした'), contains('1件ずつ開いて')),
+    );
   });
 
   test('まとめて却下の案内は、保存した件数と依頼しなかった件数を伝える', () {
@@ -280,6 +508,18 @@ void main() {
         const BulkRejectResult(saved: 1, skipped: 0, unknown: true),
       ),
       allOf(contains('1件の却下を保存しました'), contains('保存結果が不明')),
+    );
+    expect(
+      bulkRejectMessage(
+        const BulkRejectResult(
+          saved: 0,
+          skipped: 0,
+          unknown: false,
+          failed: 2,
+          problem: '理由',
+        ),
+      ),
+      '2件は保存できませんでした（理由）。その候補は1件ずつ開いて確かめてください。',
     );
   });
 
