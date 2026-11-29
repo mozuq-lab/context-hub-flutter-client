@@ -12,6 +12,7 @@ import '../dialogs/blocks_dialog.dart';
 import '../dialogs/contexts_dialog.dart';
 import '../dialogs/effort_dialog.dart';
 import '../dialogs/exclude_dialog.dart';
+import '../dialogs/project_create_dialog.dart';
 import '../dialogs/schedule_dialog.dart';
 import '../dialogs/steps_dialog.dart';
 import '../dialogs/wait_dialog.dart';
@@ -268,6 +269,31 @@ extension HubItemActions on HubViewState {
               ? '連絡待ちは依頼しましたが、見直す日は送れませんでした: ${HubController.message(e)}'
               : HubController.message(e),
         );
+      }
+    }
+  }
+
+  /// 一覧の行（本人が追加した行動・AIが読み取った行）から、新しいプロジェクトの作成を依頼する。
+  /// 行は、作ったプロジェクトの最初の次の一手として引き継ぐ（付けていた期日などは本体が写し、元の行は元の一覧から外れる）。
+  Future<void> newProjectFrom(String fromScope, NowItemRef item) async {
+    final saved = await showProjectCreate(
+      context,
+      c,
+      actionFrom: ActionSource(
+        inputId: item.inputId,
+        text: item.text,
+        key: item.key,
+      ),
+    );
+    if (!saved || !mounted) return;
+    // 引き継ぐと項目キーが変わり、元の選択は見つからなくなるため、今日の3つ・持ち越しから外す。
+    final today = c.today;
+    if (today.picked(item.key) ||
+        today.carry.any((p) => p.itemKey == item.key)) {
+      try {
+        await c.setToday(fromScope, item.key, false);
+      } catch (_) {
+        // 外せなくても、作成の依頼は保存済み。
       }
     }
   }

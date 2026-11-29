@@ -158,6 +158,36 @@ extension HubRepositoryUnassigned on HubRepository {
     return ActionSource(inputId: input, text: text, key: key as String?);
   }
 
+  /// プロジェクトの作成に添えた最初の次の一手の形（任意の`action_text`と、一緒にだけ送れる元の行）。
+  static bool _validCreationAction(Map<String, dynamic> m) {
+    final text = m['action_text'];
+    final hasFrom = [
+      'action_from_input',
+      'action_from_text',
+      'action_from_key',
+    ].any(m.containsKey);
+    if (text == null) return !m.containsKey('action_text') && !hasFrom;
+    return validActionText(text) && (!hasFrom || _creationActionSource(m) != null);
+  }
+
+  /// プロジェクトの作成に添えた最初の次の一手が引き継ぐ元の行。指定がない・形式が合わないときはnull。
+  static ActionSource? _creationActionSource(Map<String, dynamic> m) =>
+      m.containsKey('action_from_input')
+      ? _actionSourceOf({
+          for (final k in [
+            'action_from_input',
+            'action_from_text',
+            'action_from_key',
+          ])
+            if (m.containsKey(k)) k: m[k],
+        })
+      : null;
+
+  /// この行を最初の次の一手として引き継ぐ、作成を依頼中の新しいプロジェクトの名前。なければnull。
+  String? projectCreationTaking(NowItemRef item) => item.action
+      ? _creationActionInputs[item.inputId]
+      : _creationActionRefs['${item.inputId}\n${item.text}'];
+
   /// 行動の追加の反映状況。NOWの項目一覧に、受け付けた入力の項目が載れば反映済みとする。
   /// それまでは「反映待ち」としてプロジェクトの次の一手に示す（追加したのに一覧にない時間をなくす）。
   void _actionRequest(
@@ -329,6 +359,7 @@ extension HubRepositoryUnassigned on HubRepository {
   /// 行動にした行（反映待ちの行動の元と、どの置き場の行動にも記録された元の行）の、根拠の入力IDと本文の組。
   Set<String> get _takenRefs => {
     ..._movedRefs,
+    ..._creationActionRefs.keys,
     for (final a in [
       for (final p in projects.values) ...p.pendingActions,
       ...unassignedPendingActions,

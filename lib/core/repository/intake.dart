@@ -406,6 +406,11 @@ extension HubRepositoryIntake on HubRepository {
         String? reactionId;
         final creation = m['operation'] == 'project-create',
             conflictResolve = m['operation'] == 'conflict-resolve';
+        // 作成に添えた最初の次の一手が引き継ぐ元の行と、本体が保存した行動の入力ID。
+        final creationFrom = creation
+            ? HubRepositoryUnassigned._creationActionSource(m)
+            : null;
+        String? creationActionId;
         String? conflictProject;
         var acceptedMemo = false;
         if (conflictResolve) {
@@ -792,7 +797,14 @@ extension HubRepositoryIntake on HubRepository {
                   : 'Mac miniが記録しました（${applied.map((g) => preferenceGroupLabels[g]).join('・')}）。';
             }
             if (creation) {
-              final r = ack['result'] as Map, memo = r['firstMemoInputId'];
+              final r = ack['result'] as Map,
+                  memo = r['firstMemoInputId'],
+                  first = r['firstActionInputId'];
+              if (first != null &&
+                  (first is! String || !inputIdPattern.hasMatch(first))) {
+                throw const FormatException();
+              }
+              creationActionId = first as String?;
               if (r['projectId'] != m['project_id'] ||
                   r['creationId'] is! String ||
                   !RegExp(
@@ -937,6 +949,16 @@ extension HubRepositoryIntake on HubRepository {
                 ? 'conflict'
                 : 'rejected';
             item.detail = clip(_intakeErrorDetail(error), 300);
+            // 引き継ぐ行を確かめられずに断られた作成依頼は、行のことだと分かる文にする（本体はプロジェクトを作る前に断る）。
+            final reason = error['reason'];
+            if (creation &&
+                item.state == 'rejected' &&
+                reason is Map &&
+                const ['item-closed', 'item-missing'].contains(reason['code'])) {
+              item.detail =
+                  '${reason['code'] == 'item-closed' ? '最初の次の一手にする行が、既に完了・却下されていました。' : '最初の次の一手にする行が、一覧に見当たりませんでした（既に行動にしたか、別の置き場へ移した可能性があります）。'}'
+                  'プロジェクトは作成していません。行を確かめてから、もう一度依頼してください。';
+            }
           }
         }
         // 訂正は、本体が受け付けて訂正原文が同期されるまで反映待ちとする。
@@ -998,6 +1020,22 @@ extension HubRepositoryIntake on HubRepository {
             _outstandingMergeInto[m['project_id'] as String] = item.id;
             item.detail = 'Mac miniが受け取り済み。統合先のプロジェクト定義の同期を待っています。';
           }
+        }
+        // 作成に添えた最初の次の一手が元の行を引き継ぐ依頼は、行動が新しいプロジェクトの一覧に載るまで、元の行を「反映待ち」として示す
+        // （プロジェクトがこの端末に届くまで移した先に出せないので、元の行は隠さない）。断られた依頼では、元の行をそのまま操作できる。
+        // 受け付けた結果に行動がない依頼（作成の後に止まり、再送までに元の行が片付いたとき）は、行を引き継いでいないので示さない。
+        if (creationFrom != null &&
+            (item.state == 'waiting' ||
+                (item.state == 'accepted' &&
+                    creationActionId != null &&
+                    !projects.values.any(
+                      (p) => p.nowItems.any(
+                        (i) => i.inputId == creationActionId && i.action,
+                      ),
+                    )))) {
+          _creationActionRefs['${creationFrom.inputId}\n${creationFrom.text}'] =
+              m['title'] as String;
+          _creationActionInputs[creationFrom.inputId] = m['title'] as String;
         }
         if (creation &&
             ['waiting', 'accepted'].contains(item.state) &&

@@ -70,6 +70,10 @@ extension HubToday on HubViewState {
     Widget pickRow(TodayEntry e) {
       final key = e.pick.itemKey,
           reported = repo.itemRequestIdFor(key) != null,
+          // 新しいプロジェクトの最初の次の一手として引き継ぐ依頼をした行（反映されると、この行は元の一覧から外れる）。
+          creating = e.item == null
+              ? null
+              : repo.projectCreationTaking(e.item!),
           finished = e.done || reported || e.someday;
       return KeyedSubtree(
         key: Key('today-pick-${key.substring(0, 12)}'),
@@ -100,6 +104,12 @@ extension HubToday on HubViewState {
               )
             else if (reported)
               Text('報告済み（反映待ち）', style: noteStyle(context))
+            else if (creating != null)
+              Text(
+                '新しいプロジェクト「$creating」の次の一手にします（反映待ち）',
+                key: Key('today-creating-${key.substring(0, 12)}'),
+                style: noteStyle(context),
+              )
             else if (e.someday)
               const Text('「いつかやる」へ移しました', style: TextStyle(fontSize: 12)),
             rowActions(
@@ -107,7 +117,7 @@ extension HubToday on HubViewState {
               Wrap(
                 spacing: 2,
                 children: [
-                  if (!finished && !e.missing)
+                  if (!finished && !e.missing && creating == null)
                     TextButton.icon(
                       key: Key('today-resolve-${key.substring(0, 12)}'),
                       onPressed: busy

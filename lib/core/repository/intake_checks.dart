@@ -413,7 +413,8 @@ extension HubRepositoryIntakeChecks on HubRepository {
             m['keywords'] is! List ||
             (m['aliases'] as List).any((a) => a is! String) ||
             (m['keywords'] as List).any((k) => k is! String) ||
-            (m.containsKey('outcome') && m['outcome'] is! String))) {
+            (m.containsKey('outcome') && m['outcome'] is! String) ||
+            !HubRepositoryUnassigned._validCreationAction(m))) {
       throw const FormatException();
     }
     String? conflictProject;

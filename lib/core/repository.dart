@@ -604,6 +604,12 @@ class HubRepository {
   /// 反映待ちとして示した行動の追加の依頼（依頼ID→依頼の状況）。
   final Map<String, IntakeStatus> _pendingActionStatus = {};
 
+  /// 作成を依頼した新しいプロジェクトが最初の次の一手として引き継ぐ行（根拠の入力IDと本文の組→プロジェクトの名前）。
+  final Map<String, String> _creationActionRefs = {};
+
+  /// 同じく、引き継ぐ行が本人の行動のときに使う、元の行動の入力ID→プロジェクトの名前（行動は入力1件が1項目）。
+  final Map<String, String> _creationActionInputs = {};
+
   /// 根拠の入力ID（訂正の整理ならチェーンの先頭）ごとの処理記録。「提案」の行の元の本文を探すときに使う。
   late final Map<String, List<Map<String, dynamic>>> _receiptsByRoot = () {
     final map = <String, List<Map<String, dynamic>>>{};

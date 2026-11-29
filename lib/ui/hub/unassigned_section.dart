@@ -159,6 +159,7 @@ extension HubUnassigned on HubViewState {
   Widget unassignedActions(String inputId, String text) {
     final item = repo.unassignedRow(inputId, text);
     if (item == null || item.resolved) return const SizedBox.shrink();
+    if (creationNote(item) case final note?) return note;
     // 行動にした行は、操作を出さない（本体が一覧を作り直すと外れる）。
     if (repo.takenOver(item.inputId, item.text)) {
       return Padding(
@@ -169,9 +170,24 @@ extension HubUnassigned on HubViewState {
     return unassignedItemActions(item, takeOver: true);
   }
 
+  /// 新しいプロジェクトの最初の次の一手として引き継ぐ依頼をした行に、操作の代わりに出す知らせ。依頼していなければnull。
+  Widget? creationNote(NowItemRef item) {
+    final title = repo.projectCreationTaking(item);
+    if (title == null) return null;
+    return Padding(
+      key: Key('unassigned-creating-${item.key.substring(0, 12)}'),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Text(
+        '新しいプロジェクト「$title」の次の一手にします（反映待ち）',
+        style: noteStyle(context),
+      ),
+    );
+  }
+
   /// プロジェクト未定の項目の操作（今日やる・完了・却下）。[takeOver]ならAIの行を自分の行動にする操作も出す。
   /// 本人が追加した行動には、対応した本体のとき、期日・手間の目安・定例の回の操作も「…」に出す。
   Widget unassignedItemActions(NowItemRef item, {bool takeOver = false}) {
+    if (creationNote(item) case final note?) return note;
     if (repo.itemRequestIdFor(item.key) != null) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
@@ -224,7 +240,14 @@ extension HubUnassigned on HubViewState {
             !stepsPending &&
             !waitPending &&
             !progressPending &&
-            !somedayPending;
+            !somedayPending,
+            // 行を、新しいプロジェクトの最初の次の一手にする（プロジェクトの作成と一緒に引き継ぐ）。対応した本体にだけ出す。
+            // 本人の行動は移せるとき、AIの行は自分の行動にできるときに出す。
+            creatable =
+            !item.resolved &&
+            item.section == 'next' &&
+            repo.intakeFeatures.projectFirstAction &&
+            (movable || (canTake && !scheduling));
     final more = <PopupMenuEntry<VoidCallback>>[
       ...progressMenu(
         unassignedScope,
@@ -244,6 +267,13 @@ extension HubUnassigned on HubViewState {
           enabled: !c.composing,
           value: () => moveAction(unassignedScope, item),
           child: const Text('プロジェクトへ移す'),
+        ),
+      if (creatable)
+        PopupMenuItem(
+          key: Key('unassigned-new-project-$tag'),
+          enabled: !c.composing,
+          value: () => newProjectFrom(unassignedScope, item),
+          child: const Text('新しいプロジェクトにする'),
         ),
       if (records && !scheduling)
         PopupMenuItem(
