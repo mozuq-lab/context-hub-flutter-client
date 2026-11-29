@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../parts.dart';
+import '../save_checks.dart' show NoticeBox;
 import 'contexts_dialog.dart';
+import 'schedule_fields.dart';
 
 /// 本人が決めた行動を「次の一手」に追加する画面。AIの読み取り（提案など）を行動にするときは、元の行を初期値にする。
 class ActionDialog extends StatefulWidget {
@@ -13,9 +15,42 @@ class ActionDialog extends StatefulWidget {
     this.from,
     this.allowUnassigned = false,
     this.unassigned = false,
+    this.initialProject,
     this.effortChoice = false,
     this.contextChoices,
-  });
+    this.dueChoice = false,
+    this.repeatChoice = false,
+    this.multiple = false,
+    this.initial,
+    this.restored = false,
+    this.unassignedLimits = const [],
+  }) : assert(
+         from == null ||
+             (!multiple &&
+                 !dueChoice &&
+                 !repeatChoice &&
+                 !effortChoice &&
+                 contextChoices == null),
+         'AIの行を行動にするときは、1件だけを追加し、期日・繰り返し・目安・札は選ばせない（元の行のものを本体が写す）',
+       );
+
+  /// 最初から入れておく内容（秘密情報の確認から戻ったとき・前に保存できずに残った内容）。選べない値は入れない。
+  final ActionDraft? initial;
+
+  /// [initial]が、前に保存できずに残った内容である（戻したことを画面に示す）。
+  final bool restored;
+
+  /// プロジェクト未定の行動について、この本体ではできないこと（古い本体。説明に添える）。
+  final List<String> unassignedLimits;
+
+  /// 追加と一緒に期日を選べる（対応した本体で、新しく足す行動のとき）。
+  final bool dueChoice;
+
+  /// 期日と一緒に定例の繰り返しを選べる（[dueChoice]のときだけ効く）。
+  final bool repeatChoice;
+
+  /// 改行で区切って、1行に1件ずつまとめて追加できる（新しく足す行動のとき）。
+  final bool multiple;
 
   /// 追加と一緒に手間の目安を選べる（対応した本体で、新しく足す行動のとき）。
   final bool effortChoice;
@@ -32,6 +67,9 @@ class ActionDialog extends StatefulWidget {
   /// 最初から「プロジェクト未定」を選んでおく（[allowUnassigned]のときだけ効く）。
   final bool unassigned;
 
+  /// 最初から選んでおくプロジェクトのID（[projects]にあるときだけ効き、[unassigned]より優先する）。
+  final String? initialProject;
+
   /// AIが読み取った行を行動にするときの元の行。
   final ActionSource? from;
   @override
@@ -39,26 +77,69 @@ class ActionDialog extends StatefulWidget {
 }
 
 class _ActionDialogState extends State<ActionDialog> {
+  /// 行の区切り（貼り付けた文面の改行の種類によらず、1行に1件として分ける）。
+  static final _lineBreak = RegExp('\r\n?|\n|\u2028|\u2029');
+
+  bool _selectable(String? id) =>
+      id != null &&
+      (widget.projects.any((p) => p.id == id) ||
+          (id == unassignedScope && widget.allowUnassigned));
   late final text = TextEditingController(
-    text: widget.from?.text.replaceAll(RegExp(r'\s+'), ' ').trim() ?? '',
+    text:
+        widget.initial?.texts.join('\n') ??
+        widget.from?.text.replaceAll(RegExp(r'\s+'), ' ').trim() ??
+        '',
   );
-  late String project =
-      widget.allowUnassigned && (widget.unassigned || widget.projects.isEmpty)
+  late String project = _selectable(widget.initial?.projectId)
+      ? widget.initial!.projectId
+      : widget.projects.any((p) => p.id == widget.initialProject)
+      ? widget.initialProject!
+      : widget.allowUnassigned &&
+            (widget.unassigned || widget.projects.isEmpty)
       ? unassignedScope
       : widget.projects.first.id;
-  String? effort;
-  List<String> contexts = const [];
+  late final due = TextEditingController(
+    text: widget.dueChoice ? widget.initial?.due ?? '' : '',
+  );
+  late String? effort = widget.effortChoice ? widget.initial?.effort : null;
+  late RepeatRule? repeat = widget.repeatChoice ? widget.initial?.repeat : null;
+  late List<String> contexts = [
+    for (final tag in widget.initial?.contexts ?? const <String>[])
+      if (widget.contextChoices?.contains(tag) ?? false) tag,
+  ];
 
   @override
   void dispose() {
     text.dispose();
+    due.dispose();
     super.dispose();
   }
 
+  /// 追加する行動。まとめて追加できるときは、空の行を除いた1行に1件（同じ文面の行は1件にする）。
+  /// 表から貼り付けた行に入るタブは、空白に置き換える（行動の文面にタブは使えない）。
+  List<String> get lines => widget.multiple
+      ? {
+          for (final line in text.text.split(_lineBreak))
+            if (line.replaceAll('\t', ' ').trim().isNotEmpty)
+              line.replaceAll('\t', ' ').trim(),
+        }.toList()
+      : [if (text.text.trim().isNotEmpty) text.text.trim()];
+
   @override
   Widget build(BuildContext context) {
-    final value = text.text.trim(),
-        valid = validActionText(value) && contexts.length <= contextTagsMax;
+    final lines = this.lines;
+    final dueOn = widget.dueChoice && due.text.trim().isNotEmpty
+        ? due.text.trim()
+        : null;
+    // 繰り返しは期日があるときだけ付く。期日を消したら繰り返しも外れる。
+    final nextRepeat = dueOn != null && widget.repeatChoice ? repeat : null;
+    final tooMany = lines.length > actionBatchMax,
+        valid =
+            lines.isNotEmpty &&
+            !tooMany &&
+            lines.every(validActionText) &&
+            contexts.length <= contextTagsMax &&
+            (!widget.dueChoice || scheduleDateProblem(due.text) == null);
     return HubAlertDialog(
       key: const Key('action-dialog'),
       title: Text(widget.from == null ? '次の一手を追加' : '自分の行動にする'),
@@ -70,6 +151,13 @@ class _ActionDialogState extends State<ActionDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (widget.restored) ...[
+                const NoticeBox(
+                  '前に保存できなかった内容を戻しました。「やめる」を押すと、この内容は破棄します。',
+                  key: Key('action-restored'),
+                ),
+                const SizedBox(height: 16),
+              ],
               if (widget.projects.length + (widget.allowUnassigned ? 1 : 0) ==
                   1)
                 Text(
@@ -111,18 +199,66 @@ class _ActionDialogState extends State<ActionDialog> {
                 key: const Key('action-text'),
                 controller: text,
                 autofocus: true,
-                maxLines: 1,
+                minLines: 1,
+                maxLines: widget.multiple ? 6 : 1,
+                keyboardType: widget.multiple ? TextInputType.multiline : null,
                 decoration: InputDecoration(
-                  labelText: '次にやること（1行）',
+                  labelText: widget.multiple ? '次にやること（1行に1件）' : '次にやること（1行）',
                   helperText: '自分の言葉で書いてください。AIは書き換えません。',
                   // 本体の検査と同じ数え方（UTF-16の単位。絵文字などは2文字と数える）で示す。
-                  counterText: '${value.length} / $actionTextChars',
-                  errorText: value.isEmpty || valid
+                  counterText: lines.length > 1
+                      ? '${lines.length}件'
+                      : '${lines.firstOrNull?.length ?? 0} / $actionTextChars',
+                  errorText: tooMany
+                      ? 'まとめて追加できるのは$actionBatchMax件までです。'
+                      : lines.every(validActionText)
                       ? null
+                      : lines.length > 1
+                      ? '1件は$actionTextChars文字以内で入力してください。'
                       : '1行・$actionTextChars文字以内で入力してください。',
                 ),
                 onChanged: (_) => setState(() {}),
               ),
+              if (widget.multiple) ...[
+                const SizedBox(height: 6),
+                // 欄の下の説明に入れると狭い画面で切れるので、別の行で示す。
+                Text(
+                  '改行すると、行ごとに別の項目として追加します（$actionBatchMax件まで）。',
+                  key: const Key('action-multiple-note'),
+                  style: noteStyle(context),
+                ),
+              ],
+              if (widget.dueChoice) ...[
+                const SizedBox(height: 16),
+                ScheduleDateField(
+                  keyPrefix: 'action-due',
+                  label: '期日（任意）',
+                  help: '過ぎた・今日・7日以内になると「次の一手」の先頭に出ます。',
+                  controller: due,
+                  // 期日を消したら繰り返しの選択も外す（日付を入れ直したときに、前の選択が黙って戻らない）。
+                  onChanged: () => setState(() {
+                    if (due.text.trim().isEmpty) repeat = null;
+                  }),
+                  offsets: scheduleDayOffsets.take(4).toList(),
+                ),
+                if (widget.repeatChoice) ...[
+                  const SizedBox(height: 14),
+                  fieldLabel(context, '繰り返し（定例・任意）'),
+                  RepeatChips(
+                    keyPrefix: 'action-repeat',
+                    selected: nextRepeat,
+                    enabled: dueOn != null,
+                    onChanged: (r) => setState(() => repeat = r),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    dueOn == null
+                        ? '繰り返しは期日を入れると選べます。'
+                        : '繰り返しを付けると、「今回を完了」「今回は見送る」で期日が次の回へ進み、項目は欄に残ります。',
+                    style: noteStyle(context),
+                  ),
+                ],
+              ],
               if (widget.effortChoice) ...[
                 const SizedBox(height: 16),
                 fieldLabel(context, '手間の目安（任意）'),
@@ -164,9 +300,7 @@ class _ActionDialogState extends State<ActionDialog> {
               const SizedBox(height: 8),
               Text(
                 project == unassignedScope
-                    ? widget.from == null
-                          ? '本人が追加した行動として、プロジェクト未定の次の一手に載ります。AIは書き換えず、完了か却下するまで残ります（期日は付けられません。後からプロジェクトへは移せません）。'
-                          : '本人が追加した行動としてプロジェクト未定の次の一手に載り、元の行はAIの読み取りの欄から外れます。完了か却下するまで残ります（期日は付けられません）。'
+                    ? '${widget.from == null ? '本人が追加した行動として、プロジェクト未定の次の一手に載ります。AIは書き換えず、完了か却下するまで残ります' : '本人が追加した行動としてプロジェクト未定の次の一手に載り、元の行はAIの読み取りの欄から外れます。完了か却下するまで残ります'}${widget.unassignedLimits.isEmpty ? '' : '（${widget.unassignedLimits.join('。')}）'}。'
                     : widget.from == null
                     ? '本人が追加した行動として、そのまま次の一手に載ります。AIは書き換えず、完了か誤りとして外すと報告するまで、新しい作業要約が届いても残ります。Mac miniで処理されると現状に反映されます。'
                     : '本人が追加した行動として次の一手に載り、元の行はAIの読み取りの欄から外れます。完了か誤りとして外すと報告するまで、新しい作業要約が届いても残ります。Mac miniで処理されると現状に反映されます。',
@@ -184,16 +318,18 @@ class _ActionDialogState extends State<ActionDialog> {
         FilledButton(
           key: const Key('action-submit'),
           onPressed: valid
-              ? () => Navigator.pop(context, (
+              ? () => Navigator.pop<ActionDraft>(context, (
                   projectId: project,
-                  text: value,
+                  texts: lines,
                   effort: widget.effortChoice ? effort : null,
                   contexts: widget.contextChoices != null && contexts.isNotEmpty
                       ? contexts
                       : null,
+                  due: dueOn,
+                  repeat: nextRepeat,
                 ))
               : null,
-          child: const Text('追加する'),
+          child: Text(lines.length > 1 ? '${lines.length}件を追加する' : '追加する'),
         ),
       ],
     );

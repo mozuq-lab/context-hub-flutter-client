@@ -60,6 +60,7 @@ const _digits = [
 /// アプリ全体の操作。
 enum HubCommand {
   newMemo('メモを追加'),
+  newAction('次の一手を追加'),
   guided('質問に答えてまとめる'),
   search('検索'),
   reload('再読込'),
@@ -72,6 +73,7 @@ enum HubCommand {
 
   SingleActivator get activator => switch (this) {
     HubCommand.newMemo => primaryKey(LogicalKeyboardKey.keyN),
+    HubCommand.newAction => primaryKey(LogicalKeyboardKey.keyT),
     HubCommand.guided => primaryKey(LogicalKeyboardKey.keyN, shift: true),
     HubCommand.search => primaryKey(LogicalKeyboardKey.keyF),
     HubCommand.reload => primaryKey(LogicalKeyboardKey.keyR),

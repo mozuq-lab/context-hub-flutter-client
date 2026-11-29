@@ -401,7 +401,12 @@ extension HubHome on HubViewState {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
-              subtitle: Text('反映待ち（${intakeStateLabel(action.state)}）'),
+              subtitle: Text(
+                [
+                  '反映待ち（${intakeStateLabel(action.state)}）',
+                  if (action.scheduleLabel.isNotEmpty) action.scheduleLabel,
+                ].join('・'),
+              ),
               onTap: openNext,
             ),
           for (final item in own.take(
