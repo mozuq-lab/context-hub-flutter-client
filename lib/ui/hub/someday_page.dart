@@ -106,11 +106,12 @@ extension HubSomeday on HubViewState {
           ),
         ),
       const SizedBox(height: 12),
-      const Text(
+      Text(
         '始める: 項目は元の欄へ戻し、休止中のプロジェクトは進行中にします。アイデアは始めた記録を残し、続けて次の一手を追加できます。\n'
         'そのまま: 見直した日だけを今日にします（一覧の後ろへ回ります）。\n'
-        'やめる: 項目は「誤り（古い情報）」として外し、プロジェクトは完了にし、アイデアは一覧から外します。原文のメモは残ります。',
-        style: TextStyle(fontSize: 12),
+        'やめる: 項目は「誤り（古い情報）」として外し、プロジェクトは完了にし、アイデアは一覧から外します。原文のメモは残ります。'
+        '${repo.intakeFeatures.ideaClose ? '\n始めた・やめたアイデアは、アイデアの画面の「しまったアイデア」に移ります（そこから一覧へ戻せます）。' : ''}',
+        style: const TextStyle(fontSize: 12),
       ),
     ];
   }
@@ -233,6 +234,11 @@ extension HubSomeday on HubViewState {
     }
   }
 
+  /// 始めた・やめたアイデアが「しまったアイデア」へ移ることの添え書き（対応する本体だけ）。
+  String get closedIdeaNote => repo.intakeFeatures.ideaClose
+      ? 'アイデアの一覧からも外れ、アイデアの画面の「しまったアイデア」に移ります（戻せます）。'
+      : '';
+
   /// 始める。項目は元の欄へ戻し、プロジェクトは進行中にし、アイデアは始めた記録を残して次の一手の追加を開く。
   Future<void> startSomeday(
     SomedayEntry e,
@@ -246,9 +252,7 @@ extension HubSomeday on HubViewState {
       ),
       'project' => ('このプロジェクトを進行中に戻すよう依頼します。', '進行中にする'),
       _ => (
-        repo.intakeFeatures.actions
-            ? 'このアイデアを始めたと記録し、「いつかやる」から外すよう依頼します。続けて最初の次の一手を追加できます（追加しなくても構いません）。'
-            : 'このアイデアを始めたと記録し、「いつかやる」から外すよう依頼します。',
+        '${repo.intakeFeatures.actions ? 'このアイデアを始めたと記録し、「いつかやる」から外すよう依頼します。続けて最初の次の一手を追加できます（追加しなくても構いません）。' : 'このアイデアを始めたと記録し、「いつかやる」から外すよう依頼します。'}$closedIdeaNote',
         '始める',
       ),
     };
@@ -304,7 +308,10 @@ extension HubSomeday on HubViewState {
         ].join('\n\n'),
         '完了にする',
       ),
-      _ => ('このアイデアをやめたと記録し、「いつかやる」から外すよう依頼します。アイデアの記録は残ります。', 'やめる'),
+      _ => (
+        'このアイデアをやめたと記録し、「いつかやる」から外すよう依頼します。アイデアの記録は残ります。$closedIdeaNote',
+        'やめる',
+      ),
     };
     if (!await confirmAction('やめる', '${e.title}\n\n$body', ok) || !mounted) {
       return;

@@ -45,6 +45,32 @@ class ReviewConfirmation {
   final List<ReviewCandidate> covers;
 }
 
+/// 候補をまとめて却下した結果。
+class BulkRejectResult {
+  const BulkRejectResult({
+    required this.saved,
+    required this.skipped,
+    required this.unknown,
+    this.failed = 0,
+    this.problem,
+  });
+
+  /// 却下の依頼を保存した候補の数。
+  final int saved;
+
+  /// 確認の後に内容や状況が変わっていたため、依頼しなかった候補の数。
+  final int skipped;
+
+  /// 保存を確かめられない依頼があり、そこで止めた（残りは依頼していない）。
+  final bool unknown;
+
+  /// 保存できなかった候補の数（ほかの候補の依頼は続けている）。
+  final int failed;
+
+  /// 保存できなかった最初の理由。
+  final String? problem;
+}
+
 /// 既読判定に使うNOWの1行。hashは欄と本文（出典・訂正の注記を除く）から作る。
 /// textは外れた項目の表示用で、記録の容量を抑えるため短く切り、容量を超えると空にする。
 class SeenItem {
@@ -1816,6 +1842,89 @@ class HubController extends ChangeNotifier {
     }
   }
 
+  /// 確認待ちの方針・好み・知識の候補を、まとめて却下する。1件ずつの却下と同じ依頼を、候補ごとに保存する。
+  ///
+  /// [shown]は、確認の画面で本人に見せて却下すると決めた候補。見せた後に内容が変わった候補・判断できなくなった候補・
+  /// 依頼を保存済みの候補は飛ばす（[BulkRejectResult.skipped]）。保存を確かめられない依頼が出たら、そこで止める。
+  /// 1件を保存できなくても、残りの候補の依頼は続ける（[BulkRejectResult.failed]）。保存済みの件数を必ず返す。
+  Future<BulkRejectResult> rejectReviewCandidates(
+    List<ReviewCandidate> shown,
+  ) async {
+    final target = location, epoch = _epoch;
+    if (target == null ||
+        repository == null ||
+        _disposed ||
+        loading ||
+        saving ||
+        captureWarning != null ||
+        error != null) {
+      throw StateError('保存先と候補を先に再読込してください。');
+    }
+    saving = true;
+    _changed();
+    var saved = 0, skipped = 0, failed = 0, unknown = false;
+    String? problem;
+    try {
+      final fresh = await access.readSnapshot(target);
+      if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
+      repository = HubRepository(fresh);
+      _changed();
+      // 保存を確かめられていない操作が残っている間は、新しい依頼を重ねない（ほかの依頼と同じ）。
+      if (pending.isNotEmpty) {
+        throw StateError('保存確認待ちの操作があります。保存と反映で確認してから依頼してください。');
+      }
+      final service = ReviewService(access, target), seen = <String>{};
+      for (final item in shown) {
+        if (!seen.add(item.id)) continue;
+        final candidate = review?.byId(item.id);
+        if (candidate == null ||
+            candidate.kind == 'project' ||
+            !candidate.actionable ||
+            candidate.candidateHash != item.candidateHash ||
+            review!.requestIdFor(candidate.id) != null) {
+          skipped++;
+          continue;
+        }
+        // 1件ずつの却下と同じ操作のキーにする（同じ内容の依頼を二重に保存しない）。
+        final refused = review!.failedRequestIdsFor(candidate.id);
+        final key =
+            '${target.identity}/${candidate.id}/${candidate.candidateHash}${refused.isEmpty ? '' : '/after/${refused.join('+')}'}';
+        final operation = _reviewOperations.putIfAbsent(
+          key,
+          () => const Uuid().v4(),
+        );
+        try {
+          final result = await service.submit(operation, candidate, 'reject');
+          if (!result.saved) {
+            unknown = true;
+            break;
+          }
+          _reviewOperations.remove(key);
+          saved++;
+        } catch (e) {
+          // 1件を保存できなくても、保存済みの件数を伝えられるように、残りの候補を続ける。
+          failed++;
+          problem ??= message(e);
+        }
+        if (epoch != _epoch || _disposed) {
+          problem ??= 'Vaultが切り替わりました。';
+          break;
+        }
+      }
+      return BulkRejectResult(
+        saved: saved,
+        skipped: skipped,
+        unknown: unknown,
+        failed: failed,
+        problem: problem,
+      );
+    } finally {
+      saving = false;
+      if (!_disposed) await reload();
+      _changed();
+    }
+  }
+
   /// 採用した方針を「まだ有効」と確かめたことを、表示中の内容のhashに結び付けてInputへ依頼する。
   /// 古い本体はこの依頼を知らず受け付けられないため、本体が対応を書き出しているときだけ依頼する。
   Future<CaptureResult> requestPolicyKeep(
@@ -3089,8 +3198,10 @@ class HubController extends ChangeNotifier {
     );
   }
 
-  /// アイデアを「いつかやる」に置く（add）・見直した（keep）・始めた（start）・やめた（drop）、
+  /// アイデアを「いつかやる」に置く（add）・見直した（keep）・始めた（start）・やめた（drop）・しまったものを戻す（reopen）、
   /// 休止中のプロジェクトを見直した（[target]がprojectでkeep）ことを依頼する。判断した日は端末の今日。
+  /// 始めた・やめたアイデアは「しまったアイデア」になり、アイデアの一覧から外れる。対応する本体では、
+  /// 「いつかやる」に置いていないアイデアもそのまましまえる。
   Future<CaptureResult> requestSomedayReview(
     String target,
     String targetId,
@@ -3121,8 +3232,27 @@ class HubController extends ChangeNotifier {
           }
           _refuseMerged(parsed, project);
         }
-        // 置くのは一覧にないアイデアだけ、見直す・始める・やめるのは一覧にあるものだけ。
-        if ((action == 'add') != (entry == null)) {
+        final closing = action == 'start' || action == 'drop';
+        final closed = target == 'idea' && parsed.closedIdea(targetId);
+        if (!parsed.intakeFeatures.ideaClose) {
+          if (action == 'reopen') {
+            throw StateError('Mac miniの本体が、アイデアをしまう操作に対応していません。本体を更新してください。');
+          }
+          // 対応する前の本体では、始めた・やめたは「いつかやる」に置いたアイデアにだけ記録できる。
+          // 置いていないアイデアへの依頼は、表示の後に一覧から外れたときにしか起きない。
+          if (closing && entry == null) {
+            throw StateError('現状が更新されています。表示を確認してから操作してください。');
+          }
+        }
+        // 置くのは一覧にないアイデアだけ、見直すのは一覧にあるものだけ。しまう（始めた・やめた）のはまだしまっていないアイデア、
+        // 戻すのはしまったアイデアだけ。
+        final stale = switch (action) {
+          'add' => entry != null,
+          'keep' => entry == null,
+          'reopen' => !closed,
+          _ => closed,
+        };
+        if (stale) {
           throw StateError('現状が更新されています。表示を確認してから操作してください。');
         }
         if (action == 'keep' && entry?.reviewed == today) {
@@ -3131,7 +3261,7 @@ class HubController extends ChangeNotifier {
         if (parsed.somedayReviewRequestIdFor(target, targetId) != null) {
           throw StateError('この「いつかやる」は依頼済みです。保存と反映を確認してください。');
         }
-        return 'someday-review/$target/$targetId/$action/$today/${entry?.reviewed ?? '-'}';
+        return 'someday-review/$target/$targetId/$action/$today/${entry?.reviewed ?? '-'}${closed ? '/closed:${parsed.closedIdeas[targetId]!.on}' : ''}';
       },
       (service, parsed, operation) => service.saveSomedayReview(
         operation,

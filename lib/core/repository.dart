@@ -24,6 +24,15 @@ typedef _Unit = ({
 
 class HubRepository {
   late final review = ReviewRepository(snapshot, records.values);
+
+  /// 方針の正本をすべて確かめ直すので、方針を出す画面が初めて使うときに読む（読み込んだVaultごとに1回）。
+  late final _policies = ActivePolicies.load(snapshot);
+
+  /// いま有効な方針（本体がAIへ渡している方針と好み）。方針の一覧が未同期・不整合で読めないときはnull。
+  ActivePolicies? get activePolicies => _policies.policies;
+
+  /// いま有効な方針を読めない理由。読めたときはnull。
+  String? get activePoliciesProblem => _policies.problem;
   final VaultSnapshot snapshot;
   final Map<String, HubRecord> records = {};
   final Map<String, HubProject> projects = {};
@@ -120,6 +129,9 @@ class HubRepository {
 
   /// 本体が書く「いつかやる」の一覧（最後に見直した日の古い順）。一覧がない・読めない本体では空。
   final List<SomedayEntry> somedayEntries = [];
+
+  /// 本人がしまったアイデア（アイデアID → しまった判断と日付）。本体の一覧（90_system/someday.json）の`closed_ideas`。
+  final Map<String, ClosedIdea> closedIdeas = {};
 
   /// 「いつかやる」の一覧を本体が書いた日時。見直しの依頼の反映を確かめるのに使う。
   DateTime? somedayGeneratedAt;
@@ -1711,7 +1723,25 @@ class HubRepository {
             continue;
         }
       }
+      // しまったアイデア。この欄を書かない本体では空。形の合わない行は読み飛ばす（一覧全体は捨てない）。
+      final closed = <String, ClosedIdea>{};
+      if (j['closed_ideas'] case final List rows) {
+        for (final e in rows) {
+          if (e is Map &&
+              e['idea_id'] is String &&
+              ideaIdPattern.hasMatch(e['idea_id']) &&
+              const ['start', 'drop'].contains(e['action']) &&
+              validScheduleDate(e['on'])) {
+            closed[e['idea_id'] as String] = ClosedIdea(
+              id: e['idea_id'] as String,
+              action: e['action'] as String,
+              on: e['on'] as String,
+            );
+          }
+        }
+      }
       somedayEntries.addAll(entries);
+      closedIdeas.addAll(closed);
       somedayGeneratedAt = generated;
     } catch (_) {
       _problem(path);
@@ -1816,9 +1846,13 @@ class HubRepository {
     return r?.kind == 'idea' ? r : null;
   }
 
-  /// このアイデアと似ている、未確認の組。似ている度合いの高い順。
-  List<IdeaCandidate> similarIdeas(String ideaId) =>
-      ideaCandidates.where((c) => c.has(ideaId)).toList();
+  /// このアイデアと似ている、未確認の組。似ている度合いの高い順。しまったアイデアとの組は出さない
+  /// （本体も候補から外すが、索引が作り直されるまでの間も出さない）。
+  List<IdeaCandidate> similarIdeas(String ideaId) => closedIdea(ideaId)
+      ? const []
+      : ideaCandidates
+            .where((c) => c.has(ideaId) && !closedIdea(c.other(ideaId)))
+            .toList();
 
   /// このアイデアを含む束。束ねていなければnull。
   IdeaGroup? ideaGroupOf(String ideaId) =>
@@ -2071,6 +2105,9 @@ class HubRepository {
   /// 「いつかやる」に置いているアイデアか（本体の一覧に載っている）。
   bool somedayIdea(String ideaId) =>
       somedayEntries.any((e) => e.kind == 'idea' && e.id == ideaId);
+
+  /// 本人がしまったアイデアか（本体の一覧の`closed_ideas`に載っている）。
+  bool closedIdea(String ideaId) => closedIdeas.containsKey(ideaId);
 
   /// 「いつかやる」の一覧のうち、見直していないとみなす行（最後に見直してから既定の日数以上）。
   List<SomedayEntry> staleSomedayEntries(String today) => [
@@ -3773,8 +3810,16 @@ class HubRepository {
               ? '${m['target'] == 'project' ? '休止中のプロジェクトを見直した（そのまま）' : switch (m['action']) {
                       'add' => 'アイデアを「いつかやる」に置く依頼',
                       'keep' => '「いつかやる」のアイデアを見直した（そのまま）',
-                      'start' => '「いつかやる」のアイデアを始めた',
-                      _ => '「いつかやる」のアイデアをやめた',
+                      // しまう操作に対応する前の本体では、始めた・やめたは「いつかやる」から外すだけ。
+                      'start' =>
+                        intakeFeatures.ideaClose
+                            ? 'アイデアを始めた（しまう）'
+                            : '「いつかやる」のアイデアを始めた',
+                      'reopen' => 'しまったアイデアを戻す依頼',
+                      _ =>
+                        intakeFeatures.ideaClose
+                            ? 'アイデアをしまう依頼'
+                            : '「いつかやる」のアイデアをやめた',
                     }}: ${_somedayTargetTitle(m['target'] as String, m['target_id'] as String)}'
               : weeklyDone
               ? '週次レビューを見直した（${m['on']}）'
@@ -5800,7 +5845,26 @@ class HubRepository {
             ['memo', 'work-summary', 'action', 'correction'].contains(r.kind),
       )
       .toList();
-  List<HubRecord> get ideas => _ordered.where((r) => r.kind == 'idea').toList();
+
+  /// アイデアの一覧（新しい順）。本人がしまったアイデアは除く。
+  List<HubRecord> get ideas => _ordered
+      .where((r) => r.kind == 'idea' && !closedIdea(r.sourceId))
+      .toList();
+
+  /// 本人がしまったアイデア。しまった日の新しい順（同じ日は記録の新しい順）。
+  List<HubRecord> get closedIdeaRecords {
+    final list = _ordered
+        .where((r) => r.kind == 'idea' && closedIdea(r.sourceId))
+        .toList();
+    final at = {for (var i = 0; i < list.length; i++) list[i].sourceId: i};
+    list.sort((a, b) {
+      final byDay = closedIdeas[b.sourceId]!.on.compareTo(
+        closedIdeas[a.sourceId]!.on,
+      );
+      return byDay != 0 ? byDay : at[a.sourceId]!.compareTo(at[b.sourceId]!);
+    });
+    return list;
+  }
 
   /// 検索語を本体と同じ規則（NFKC・小文字化・空白区切りのすべてを含む）で語に分ける。
   static List<String> searchTokens(String query) => unicode
