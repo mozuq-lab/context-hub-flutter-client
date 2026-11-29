@@ -38,12 +38,6 @@ class HubRepository {
 
   /// 方針の正本をすべて確かめ直すので、方針を出す画面が初めて使うときに読む（読み込んだVaultごとに1回）。
   late final _policies = ActivePolicies.load(snapshot);
-
-  /// いま有効な方針（本体がAIへ渡している方針と好み）。方針の一覧が未同期・不整合で読めないときはnull。
-  ActivePolicies? get activePolicies => _policies.policies;
-
-  /// いま有効な方針を読めない理由。読めたときはnull。
-  String? get activePoliciesProblem => _policies.problem;
   final VaultSnapshot snapshot;
   final Map<String, HubRecord> records = {};
   final Map<String, HubProject> projects = {};

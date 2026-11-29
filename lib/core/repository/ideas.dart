@@ -1,7 +1,13 @@
 part of '../repository.dart';
 
-/// アイデアの索引と束ねる・別の話にする依頼、記録に聞く（問いと答え）、端末どうしの好み、作業記録の下書きの読み取り。
+/// アイデアの索引と束ねる・別の話にする依頼、記録に聞く（問いと答え）、端末どうしの好み、いま有効な方針、作業記録の下書きの読み取り。
 extension HubRepositoryIdeas on HubRepository {
+  /// いま有効な方針（本体がAIへ渡している方針と好み）。方針の一覧が未同期・不整合で読めないときはnull。
+  ActivePolicies? get activePolicies => _policies.policies;
+
+  /// いま有効な方針を読めない理由。読めたときはnull。
+  String? get activePoliciesProblem => _policies.problem;
+
   /// アイデアの題。訂正のない短いメモ1件から作られたアイデアは、AIの言い換えではなく本人の言葉を題にする。
   /// 本体は新しく整理する短いメモの要約に本人の言葉を使う。それより前に整理されたアイデアも同じ見え方にする。
   String _ownIdeaTitle(String body, List<String> refs, Set<String> corrected) {

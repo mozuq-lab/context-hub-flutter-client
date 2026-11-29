@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../app/controller.dart';
 import '../core/review_candidates.dart';
 import '../core/parser.dart';
-import '../core/repository.dart' show displayTime;
+import '../core/repository.dart';
 import 'markdown_view.dart';
 import 'parts.dart';
 import 'policy_views.dart';
