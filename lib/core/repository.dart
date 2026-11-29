@@ -10,6 +10,7 @@ import 'parser.dart';
 import 'preferences.dart';
 
 part 'repository/intake.dart';
+part 'repository/intake_checks.dart';
 part 'repository/now_items.dart';
 part 'repository/item_marks.dart';
 part 'repository/projects.dart';
