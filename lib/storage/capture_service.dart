@@ -495,7 +495,7 @@ class CaptureService {
         (contexts != null && !validContextTags(contexts)) ||
         (due != null && !validScheduleDate(due)) ||
         // 繰り返しは期日があるときだけ付けられる。
-        (repeat != null && due == null) ||
+        (repeat != null && (due == null || !repeat.wellFormed)) ||
         (from != null &&
             (!inputIdPattern.hasMatch(from.inputId) ||
                 from.text.isEmpty ||
@@ -1012,7 +1012,8 @@ class CaptureService {
         item.resolved ||
         (due != null && !validScheduleDate(due)) ||
         (reviewAfter != null && !validScheduleDate(reviewAfter)) ||
-        (repeat != null && (!withRepeat || due == null)) ||
+        (repeat != null &&
+            (!withRepeat || due == null || !repeat.wellFormed)) ||
         (due == item.due &&
             reviewAfter == item.reviewAfter &&
             nextRepeat == item.repeat)) {

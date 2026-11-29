@@ -140,8 +140,8 @@ extension HubWeekly on HubViewState {
                 when project.active && !project.merged)
               project,
       ]..sort(
-        (a, b) => (a.lastEvidenceAt ?? DateTime(0)).compareTo(
-          b.lastEvidenceAt ?? DateTime(0),
+        (a, b) => (a.lastActivityAt ?? DateTime(0)).compareTo(
+          b.lastActivityAt ?? DateTime(0),
         ),
       );
 
@@ -529,7 +529,7 @@ extension HubWeekly on HubViewState {
         final stale = weeklyStaleProjects;
         body.add(
           Text(
-            '最終根拠から${review.projectStaleDays}日を超えて新しい入力がない進行中のプロジェクトです。次の一手を足して再開するか、休止・完了にしてください。',
+            '最終根拠から${review.projectStaleDays}日を超えて新しい入力がなく、その間に定例の完了もない進行中のプロジェクトです。次の一手を足して再開するか、休止・完了にしてください。',
             style: const TextStyle(fontSize: 12),
           ),
         );

@@ -92,7 +92,10 @@ class ScheduleDateField extends StatelessWidget {
 /// 定例の繰り返しを選ぶ札（なし・毎日・毎週など）。期日がなければ選べない（[enabled]がfalse）。
 ///
 /// [extra]は、選べる札にない繰り返し（今の項目に付いているもの）を選択肢に足す。
-/// 部品のキーは`<keyPrefix>-none`と`<keyPrefix>-<単位>-<間隔>`。
+/// [weekdays]なら、曜日の指定（「平日」と「曜日を選ぶ」）も選べる。曜日を指定した繰り返しを選んでいる間は、
+/// 月〜日の札を下に出し、押すたびにその曜日を足す・外す（1つは残す）。「曜日を選ぶ」を押すと、[anchor]（期日。なければ今日）の曜日から始める。
+/// 部品のキーは`<keyPrefix>-none`、`<keyPrefix>-<単位>-<間隔>`、`<keyPrefix>-workdays`（平日）、
+/// `<keyPrefix>-weekdays`（曜日を選ぶ）、`<keyPrefix>-weekday-<1〜7>`（月〜日）。
 class RepeatChips extends StatelessWidget {
   const RepeatChips({
     super.key,
@@ -101,31 +104,104 @@ class RepeatChips extends StatelessWidget {
     required this.enabled,
     required this.onChanged,
     this.extra,
+    this.weekdays = false,
+    this.anchor,
   });
   final String keyPrefix;
   final RepeatRule? selected, extra;
-  final bool enabled;
+  final bool enabled, weekdays;
+  final String? anchor;
   final ValueChanged<RepeatRule?> onChanged;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 6,
-    runSpacing: 6,
-    children: [
-      ChoiceChip(
-        key: Key('$keyPrefix-none'),
-        label: const Text('なし'),
-        selected: selected == null,
-        onSelected: (_) => onChanged(null),
+  Widget build(BuildContext context) {
+    final days = weekdays ? selected?.weekdays : null,
+        // 曜日を選べないとき（対応していない本体）に付いている曜日の指定は、そのままの札として示す。
+        other = extra != null && (extra!.weekdays == null || !weekdays)
+        ? extra
+        : null;
+    Widget chip(RepeatRule r, {String? key}) => ChoiceChip(
+      key: Key(
+        key ??
+            '$keyPrefix-${r.unit}-${r.every}${r.weekdays == null ? '' : '-${r.weekdays!.join()}'}',
       ),
-      for (final r in {...RepeatRule.choices, ?extra})
-        ChoiceChip(
-          key: Key('$keyPrefix-${r.unit}-${r.every}'),
-          label: Text(r.label),
-          selected: selected == r,
-          // 期日がなければ繰り返しは付けられない。
-          onSelected: enabled ? (_) => onChanged(r) : null,
+      label: Text(r.label),
+      selected: selected == r,
+      // 期日がなければ繰り返しは付けられない。
+      onSelected: enabled ? (_) => onChanged(r) : null,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            ChoiceChip(
+              key: Key('$keyPrefix-none'),
+              label: const Text('なし'),
+              selected: selected == null,
+              onSelected: (_) => onChanged(null),
+            ),
+            for (final r in {...RepeatRule.choices, ?other}) ...[
+              chip(r),
+              // 平日は、毎日の次に置く。
+              if (weekdays && r == RepeatRule.choices.first)
+                chip(RepeatRule.workdays, key: '$keyPrefix-workdays'),
+            ],
+            if (weekdays)
+              ChoiceChip(
+                key: Key('$keyPrefix-weekdays'),
+                label: const Text('曜日を選ぶ'),
+                selected: days != null && selected != RepeatRule.workdays,
+                onSelected: enabled
+                    ? (_) => onChanged(
+                        days != null
+                            ? selected
+                            : RepeatRule.onWeekdays([
+                                scheduleWeekday(anchor ?? hubToday()),
+                              ]),
+                      )
+                    : null,
+              ),
+          ],
         ),
-    ],
-  );
+        if (days != null) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (var d = 1; d <= 7; d++)
+                FilterChip(
+                  key: Key('$keyPrefix-weekday-$d'),
+                  label: Text(RepeatRule.weekdayNames[d - 1]),
+                  showCheckmark: false,
+                  selected: days.contains(d),
+                  onSelected: enabled
+                      ? (on) {
+                          final next = {...days};
+                          on ? next.add(d) : next.remove(d);
+                          // 曜日は1つは残す（外すときは「なし」やほかの繰り返しを選ぶ）。
+                          if (next.isNotEmpty) {
+                            onChanged(RepeatRule.onWeekdays(next));
+                          }
+                        }
+                      : null,
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
 }
+
+/// 繰り返しの札の下に添える説明。期日がなければ選べないこと、選ぶと何が起きるかを示す。
+String repeatHelp({required bool hasDue, RepeatRule? repeat, bool monthNote = false}) =>
+    !hasDue
+    ? '繰り返しは期日を入れると選べます。'
+    : repeat?.weekdays != null
+    ? '選んだ曜日ごとに回が来ます。期日は、選んだ曜日の最初の日に合わせます。「今回を完了」「今回は見送る」で期日が次の曜日へ進み、項目は欄に残ります。'
+    : '繰り返しを付けると、「今回を完了」「今回は見送る」で期日が次の回へ進み、項目は欄に残ります。${monthNote ? '毎月は期日の日を覚えます（短い月は月末）。' : ''}';

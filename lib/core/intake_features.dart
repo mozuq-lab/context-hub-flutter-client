@@ -232,6 +232,9 @@ class IntakeFeatures {
 
   /// 期日に繰り返しを付けられ、定例の今の回を完了・見送りにできる。
   bool get repeat => itemScheduleFields.contains('repeat') && occurrence;
+
+  /// 繰り返しに曜日（平日・月水金など）を指定できる。行動の追加に添える繰り返しでも同じ。
+  bool get repeatWeekdays => repeat && itemScheduleFields.contains('weekdays');
   bool get occurrence => operations.contains('item-occurrence');
 
   /// 「記録に聞く」の問いを送れる（本体が受け付け、設定で有効）。

@@ -10,11 +10,15 @@ class ScheduleDialog extends StatefulWidget {
     super.key,
     required this.item,
     this.repeatSupported = false,
+    this.weekdaysSupported = false,
   });
   final NowItemRef item;
 
   /// 本体が繰り返し（定例）に対応している。対応していなければ選ばせない。
   final bool repeatSupported;
+
+  /// 本体が、繰り返しの曜日の指定（平日・月水金など）に対応している。
+  final bool weekdaysSupported;
   @override
   State<ScheduleDialog> createState() => _ScheduleDialogState();
 }
@@ -84,11 +88,25 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
                   selected: nextRepeat,
                   extra: widget.item.repeat,
                   enabled: nextDue != null,
-                  onChanged: (r) => setState(() => repeat = r),
+                  weekdays: widget.weekdaysSupported,
+                  anchor: problem(due) == null ? nextDue : null,
+                  onChanged: (r) => setState(() {
+                    repeat = r;
+                    // 曜日を選んだら、期日をその曜日の最初の日に合わせる（平日の定例が土曜から始まらないように）。
+                    final days = r?.weekdays, on = value(due);
+                    if (days != null && on != null && problem(due) == null) {
+                      due.text = alignToWeekdays(on, days);
+                    }
+                  }),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  nextDue == null ? '繰り返しは期日を入れると選べます。' : '繰り返しを付けると、「今回を完了」「今回は見送る」で期日が次の回へ進み、項目は欄に残ります。毎月は期日の日を覚えます（短い月は月末）。',
+                  repeatHelp(
+                    hasDue: nextDue != null,
+                    repeat: nextRepeat,
+                    monthNote: true,
+                  ),
+                  key: const Key('schedule-repeat-help'),
                   style: const TextStyle(fontSize: 12),
                 ),
               ],

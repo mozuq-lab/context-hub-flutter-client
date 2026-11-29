@@ -881,8 +881,9 @@ class HubRepository {
                         !RegExp(r'^[a-f0-9]{64}$').hasMatch(from['key'])))))) {
       throw const FormatException();
     }
+    // 曜日の指定は、本体がrepeatの外（scheduleのweekdays）に書く（曜日を知らない版のアプリがrepeatを読めるように）。
     final repeat = sc is Map && sc['repeat'] != null
-        ? RepeatRule.parse(sc['repeat'])
+        ? RepeatRule.parse(sc['repeat'], listedWeekdays: sc['weekdays'])
         : null;
     final hints = <NowItemHint>[];
     final rawHints = i['hints'];
@@ -2030,13 +2031,15 @@ class HubRepository {
           final group = listed.where((p) => p.area == area).toList();
           DateTime? last, activeLast;
           for (final p in group) {
-            final at = p.lastEvidenceAt;
             // 最後の根拠は、本体と同じく完了したプロジェクトを除いて数える。
-            if (at == null || p.lifecycle == 'done') continue;
-            if (last == null || at.isAfter(last)) last = at;
+            if (p.lifecycle == 'done') continue;
+            final at = p.lastEvidenceAt, moved = p.lastActivityAt;
+            if (at != null && (last == null || at.isAfter(last))) last = at;
+            // 「静か」かどうかは、本体と同じく定例の完了も含めた最後に動いた日時で判断する。
             if (p.lifecycle == 'active' &&
-                (activeLast == null || at.isAfter(activeLast))) {
-              activeLast = at;
+                moved != null &&
+                (activeLast == null || moved.isAfter(activeLast))) {
+              activeLast = moved;
             }
           }
           final active = group.where((p) => p.lifecycle == 'active').length;
@@ -2736,6 +2739,8 @@ class HubRepository {
           region = autoRegion(doc.body);
       project.generatedAt = timestamp(m['generated_at']);
       project.lastEvidenceAt = timestamp(m['last_evidence_at']);
+      // 定例の回を最後に完了した日時。完了した回のないプロジェクトと、この欄を知らない本体のNOWにはない。
+      project.lastOccurrenceAt = timestamp(m['last_occurrence_at']);
       project.nowRecordId = recordId(path);
       if (region == null ||
           m['project'] != project.id ||
@@ -5726,7 +5731,7 @@ class HubRepository {
     ];
   }
 
-  /// 進行中のプロジェクトを、ピン留めしたものから本人が決めた順に、残りは最新の根拠が新しい順に並べる。
+  /// 進行中のプロジェクトを、ピン留めしたものから本人が決めた順に、残りは最後に動いた日時（最新の根拠と、定例の回の完了の新しいほう）が新しい順に並べる。
   /// 根拠のないものは後ろへ置き、同じ日時ならID順。
   List<HubProject> get actionableProjects {
     final front = pinnedProjects.where((p) => p.active).toList(),
@@ -5735,7 +5740,7 @@ class HubRepository {
       ...front,
       ...projects.values.where((p) => p.active && !ids.contains(p.id)).toList()
         ..sort((a, b) {
-          final x = a.lastEvidenceAt, y = b.lastEvidenceAt;
+          final x = a.lastActivityAt, y = b.lastActivityAt;
           if (x != null && y != null && x != y) return y.compareTo(x);
           if ((x == null) != (y == null)) return x == null ? 1 : -1;
           return a.id.compareTo(b.id);

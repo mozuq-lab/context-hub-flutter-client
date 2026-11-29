@@ -67,7 +67,9 @@ try{
   const clearing=packet.due===null&&packet.review_after===null;
   // 繰り返しを省いた依頼は今の繰り返しを保ち、添えた依頼はそのとおりにする（毎月は期日の日を覚える）。
   if(packet.repeat!==undefined)assert.deepEqual(record.repeat??null,packet.repeat&&packet.due?{...packet.repeat,...(packet.repeat.unit==='month'?{day:Number(packet.due.slice(8))}:{})}:null);
-  assert.deepEqual(item.schedule,clearing?null:{id:record.id,due:packet.due,review_after:packet.review_after,...(record.repeat?{repeat:record.repeat}:{})});
+  // 項目一覧では、曜日の指定をrepeatの外（scheduleのweekdays）に書く（曜日を知らない版のアプリがrepeatを読めるように）。
+  const listed=(()=>{if(!record.repeat)return {};const {weekdays,...base}=record.repeat;return {repeat:base,...(weekdays?{weekdays}:{})};})();
+  assert.deepEqual(item.schedule,clearing?null:{id:record.id,due:packet.due,review_after:packet.review_after,...listed});
   assert.equal(activeSchedules((await readItemSchedules(vault)).records).has(packet.item_key),!clearing);
  }else if(packet.operation==='item-effort'){
   // 変更後の目安がそのまま記録され、NOWの項目一覧に反映される。nullなら外す。
@@ -229,7 +231,7 @@ try{
   // 追加と一緒に付けた期日と繰り返しは、行動の日付の記録として、追加と同じ受付で項目に載る（日付の依頼を別に送らない）。
   if(packet.due!==undefined){
    assert.equal(item.schedule?.due,packet.due);
-   assert.deepEqual(item.schedule.repeat?{unit:item.schedule.repeat.unit,every:item.schedule.repeat.every}:null,packet.repeat??null);
+   assert.deepEqual(item.schedule.repeat?{unit:item.schedule.repeat.unit,every:item.schedule.repeat.every,...(item.schedule.weekdays?{weekdays:item.schedule.weekdays}:{})}:null,packet.repeat??null);
    assert.equal((await readItemSchedules(vault)).records.filter(r=>r.input_id===saved.id).length,1);
   }
   // 本人が追加した行動を移した（元の行が行動の）ときは、元の行動はどの置き場の一覧からも外れる。

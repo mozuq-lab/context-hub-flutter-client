@@ -510,8 +510,11 @@ extension HubItemActions on HubViewState {
           ({String? due, String? reviewAfter, RepeatRule? repeat})
         >(
           context: context,
-          builder: (_) =>
-              ScheduleDialog(item: item, repeatSupported: repeatable),
+          builder: (_) => ScheduleDialog(
+            item: item,
+            repeatSupported: repeatable,
+            weekdaysSupported: repo.intakeFeatures.repeatWeekdays,
+          ),
         );
     if (value == null || !mounted) return false;
     try {
