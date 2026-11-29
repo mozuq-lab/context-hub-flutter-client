@@ -465,26 +465,81 @@ class RecordView extends StatelessWidget {
     if (repo == null || !repo.intakeFeatures.someday) {
       return const SizedBox.shrink();
     }
+    final busy = controller.saving || controller.loading;
+    final canClose = repo.intakeFeatures.ideaClose;
+    // しまう。アイデアの一覧から外す（メモと検索は変わらず、戻せる）。
+    Widget closeButton() => TextButton.icon(
+      key: const Key('idea-close'),
+      onPressed: busy
+          ? null
+          : () => sendIdeaClose(context, controller, id, record.title, 'drop'),
+      icon: const Icon(Icons.archive_outlined, size: 18),
+      label: const Text('しまう'),
+    );
     final Widget child;
+    final closed = repo.closedIdeas[id];
     if (repo.somedayReviewRequestIdFor('idea', id) != null) {
-      child = Text('「いつかやる」を依頼済み（反映待ち）', style: noteStyle(context));
+      child = Text('このアイデアへの依頼を保存済み（反映待ち）', style: noteStyle(context));
+    } else if (closed != null) {
+      child = Wrap(
+        spacing: 12,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            '${closed.action == 'start' ? '始めたアイデアとして' : ''}しまっています（${closed.on}）。アイデアの一覧には出ません。',
+            key: const Key('idea-closed'),
+            style: const TextStyle(fontSize: 12),
+          ),
+          if (canClose)
+            OutlinedButton.icon(
+              key: const Key('idea-reopen'),
+              onPressed: busy
+                  ? null
+                  : () => sendIdeaClose(
+                      context,
+                      controller,
+                      id,
+                      record.title,
+                      'reopen',
+                    ),
+              icon: const Icon(Icons.unarchive_outlined, size: 18),
+              label: const Text('一覧へ戻す'),
+            ),
+        ],
+      );
     } else if (repo.somedayIdea(id)) {
-      child = const Text(
-        '「いつかやる」に置いています。見直しは「いつかやる」の画面で行います。',
-        key: Key('idea-someday-listed'),
-        style: TextStyle(fontSize: 12),
+      child = Wrap(
+        spacing: 12,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          const Text(
+            '「いつかやる」に置いています。見直しは「いつかやる」の画面で行います。',
+            key: Key('idea-someday-listed'),
+            style: TextStyle(fontSize: 12),
+          ),
+          if (canClose) closeButton(),
+        ],
       );
     } else if (repo.somedayGeneratedAt == null) {
-      // 本体の一覧がまだないときは、置いてあるか分からないので操作を出さない。
+      // 本体の一覧がまだないときは、置いてあるか・しまってあるか分からないので操作を出さない。
       return const SizedBox.shrink();
     } else {
-      child = OutlinedButton.icon(
-        key: const Key('idea-someday'),
-        onPressed: controller.saving || controller.loading
-            ? null
-            : () => sendIdeaSomeday(context, controller, id, record.title),
-        icon: const Icon(Icons.inventory_2_outlined, size: 18),
-        label: const Text('「いつかやる」に置く'),
+      child = Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          OutlinedButton.icon(
+            key: const Key('idea-someday'),
+            onPressed: busy
+                ? null
+                : () => sendIdeaSomeday(context, controller, id, record.title),
+            icon: const Icon(Icons.inventory_2_outlined, size: 18),
+            label: const Text('「いつかやる」に置く'),
+          ),
+          if (canClose) closeButton(),
+        ],
       );
     }
     return Padding(padding: const EdgeInsets.only(top: 16), child: child);
@@ -758,6 +813,54 @@ Future<void> sendIdeaSomeday(
         context,
         result.saved
             ? '「いつかやる」に置く依頼を保存しました。Mac miniで処理されると反映されます。'
+            : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+      );
+    }
+  } catch (e) {
+    if (context.mounted) notice(context, HubController.message(e));
+  }
+}
+
+/// アイデアをしまう（[action]がdrop）・しまったアイデアを一覧へ戻す（reopen）依頼。しまうかは本人が決め、AIはしまわない。
+Future<void> sendIdeaClose(
+  BuildContext context,
+  HubController c,
+  String ideaId,
+  String title,
+  String action,
+) async {
+  final reopening = action == 'reopen';
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (dialog) => HubAlertDialog(
+      title: Text(reopening ? 'アイデアの一覧へ戻す' : 'アイデアをしまう'),
+      onClose: () => Navigator.pop(dialog, false),
+      content: Text(
+        reopening
+            ? '「$title」を、アイデアの一覧へ戻すよう依頼します。「いつかやる」には置きません。'
+            : '「$title」をアイデアの一覧から外し、「しまったアイデア」に移すよう依頼します。アイデアと元のメモは変わらず、検索では見つかります。アイデアの画面の「しまったアイデア」から、いつでも戻せます。',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialog, false),
+          child: const Text('やめる'),
+        ),
+        FilledButton(
+          key: const Key('idea-close-confirm'),
+          onPressed: () => Navigator.pop(dialog, true),
+          child: Text(reopening ? '戻す' : 'しまう'),
+        ),
+      ],
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  try {
+    final result = await c.requestSomedayReview('idea', ideaId, action);
+    if (context.mounted) {
+      notice(
+        context,
+        result.saved
+            ? '${reopening ? '一覧へ戻す' : 'しまう'}依頼を保存しました。Mac miniで処理されると反映されます。'
             : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
       );
     }

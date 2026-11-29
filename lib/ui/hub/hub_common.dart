@@ -363,8 +363,14 @@ extension HubCommon on HubViewState {
         ideas ? '原文に戻りながら、育てたいアイデアを探します。' : '雑な思いつきも、作業の記録も、そのまま残せます。',
       ),
     );
+    final closed = ideas ? repo.closedIdeaRecords : const <HubRecord>[];
     if (records.isEmpty) {
-      children.add(emptyText(context, 'まだ記録がありません。'));
+      children.add(
+        emptyText(
+          context,
+          closed.isEmpty ? 'まだ記録がありません。' : '一覧に出すアイデアはありません。',
+        ),
+      );
     } else {
       children.add(
         Padding(
@@ -380,6 +386,43 @@ extension HubCommon on HubViewState {
       );
     }
     children.add(moreButton(records.length));
+    if (closed.isNotEmpty) children.addAll(closedIdeasSection(closed));
     return children;
+  }
+
+  /// アイデアの画面の末尾に置く、しまったアイデアの欄。ふだんは畳み、件数だけを示す。
+  List<Widget> closedIdeasSection(List<HubRecord> closed) => [
+    Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          key: const Key('closed-ideas-toggle'),
+          onPressed: () => refresh(() => closedIdeasShown = !closedIdeasShown),
+          icon: Icon(
+            closedIdeasShown ? Icons.expand_less : Icons.expand_more,
+            size: 18,
+          ),
+          label: Text('しまったアイデア（${closed.length}件）'),
+        ),
+      ),
+    ),
+    if (closedIdeasShown) ...[
+      Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Text(
+          '一覧と、似ているアイデアの候補には出しません。検索では見つかります。開いて「一覧へ戻す」を選ぶと戻せます。',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ),
+      recordList(closed, badgeOf: closedIdeaBadge),
+    ],
+  ];
+
+  /// しまったアイデアの印。始めたアイデアはそう示す。
+  String? closedIdeaBadge(HubRecord r) {
+    final closed = repo.closedIdeas[r.sourceId];
+    if (closed == null) return null;
+    return '${closed.action == 'start' ? '始めた' : 'しまった'}（${closed.on}）';
   }
 }

@@ -15,8 +15,40 @@ import 'widget_test.dart' show MemoryUIAccess;
 import 'review_test.dart' show reviewFiles;
 import 'policy_test.dart' show scopedFiles;
 
-const memoPath = '00_inbox/2026-11-01_IN-01M89DNYM8R2E7BRJP4RCP9V7Y.md';
-const otherPath = '00_inbox/2026-11-01_IN-01M89DNYXZGMVJJK01S8SDMRQ0.md';
+// 見本のVault（fixture）は本体で作り直すたびにIDが変わるので、IDは決め打ちにせず見本から求める。
+
+/// 確認待ちの判断候補の、元のメモの入力ID。
+String memoId(Map<String, String> files) =>
+    (row(
+              files,
+              (i) => i['kind'] == 'decision' && i['status'] == 'pending',
+            )['inputIds']
+            as List)
+        .single
+        as String;
+
+/// 確認待ちの判断候補の、元のメモ。
+String memoPath(Map<String, String> files) => files.keys.firstWhere(
+  (k) => k.startsWith('00_inbox/') && k.endsWith('_${memoId(files)}.md'),
+);
+
+/// 元のメモと同じフォルダーにある、別の取得済みのメモ（リンクの宛先に使う）。
+String otherPath(Map<String, String> files) => (files.keys.toList()..sort())
+    .firstWhere(
+      (k) =>
+          k.startsWith('00_inbox/') &&
+          k != memoPath(files) &&
+          files.containsKey(
+            '90_system/receipts/${k.split('_').last.replaceAll('.md', '')}.json',
+          ),
+    );
+
+/// [otherPath]への、元のメモからの相対リンク。
+String otherLink(Map<String, String> files) => otherPath(files).split('/').last;
+
+/// 見本にない入力と知識のID。
+const missingInput = 'IN-01M00000000000000000000000';
+const missingKnowledge = 'KNW-01M00000000000000000000000';
 
 /// 外部のリンクを開いた記録を残す。
 class LinkAccess extends MemoryUIAccess {
@@ -26,17 +58,24 @@ class LinkAccess extends MemoryUIAccess {
 }
 
 /// 元のメモの本文の後ろに足す、書式のある続き。
-const markdownTail = '''
+String markdownTail(Map<String, String> files) =>
+    '''
 
 
 ## 背景
 
 - **正本**はMarkdown
-- [古い方針のメモ](2026-11-01_IN-01M89DNYXZGMVJJK01S8SDMRQ0.md)
+- [古い方針のメモ](${otherLink(files)})
 
 1行目
 2行目
 ''';
+
+/// 元のメモの後ろに、書式のある続き（と[extra]）を足す。
+void appendMarkdown(Map<String, String> files, [String extra = '']) {
+  final path = memoPath(files);
+  files[path] = '${files[path]!.trimRight()}${markdownTail(files)}$extra';
+}
 
 /// マークダウンの中のリンクの文字（[of]の中だけを探す）。見つからなければnull。
 TextSpan? linkSpan(WidgetTester t, String label, {Finder? of}) {
@@ -69,9 +108,11 @@ bool tapLink(WidgetTester t, String label, {Finder? of}) {
 
 /// 元のメモを書式のある本文に差し替え、処理記録と候補が指すhashも合わせる（候補を判断できる状態に保つ）。
 Map<String, String> markdownReviewFiles([String extra = '']) {
-  const receiptPath = '90_system/receipts/IN-01M89DNYM8R2E7BRJP4RCP9V7Y.json';
   final files = reviewFiles();
-  final next = '${files[memoPath]!.trimRight()}$markdownTail$extra';
+  final path = memoPath(files);
+  final receiptPath = '90_system/receipts/${memoId(files)}.json';
+  appendMarkdown(files, extra);
+  final next = files[path]!;
   final receipt = jsonEncode({
     ...jsonDecode(files[receiptPath]!) as Map,
     'input_hash': digest(next),
@@ -79,12 +120,11 @@ Map<String, String> markdownReviewFiles([String extra = '']) {
   final root = jsonDecode(files['90_system/review/index.json']!) as Map;
   for (final item in root['items'] as List) {
     final deps = (item as Map)['dependencies'];
-    if (deps is Map && deps.containsKey(memoPath)) {
-      deps[memoPath] = digest(next);
+    if (deps is Map && deps.containsKey(path)) {
+      deps[path] = digest(next);
       deps[receiptPath] = digest(receipt);
     }
   }
-  files[memoPath] = next;
   files[receiptPath] = receipt;
   files['90_system/review/index.json'] = jsonEncode(root);
   return files;
@@ -125,14 +165,14 @@ void main() {
   group('候補の詳細のマークダウン表示', () {
     testWidgets('元のメモは書式を付けて表示し、改行はそのまま改行にする', (t) async {
       final files = reviewFiles();
-      files[memoPath] = '${files[memoPath]!.trimRight()}$markdownTail';
+      appendMarkdown(files);
       final c = await load(t, files);
       final item = ReviewCandidate(
         row(files, (i) => i['kind'] == 'decision' && i['status'] == 'pending'),
       );
       await show(t, ReviewContent(controller: c, item: item));
       expect(
-        find.byKey(const Key('review-source-body-IN-01M89DNYM8R2E7BRJP4RCP9V7Y')),
+        find.byKey(Key('review-source-body-${memoId(files)}')),
         findsOneWidget,
       );
       // 見出し・箇条書き・強調・リンクの記号は出さない。
@@ -148,7 +188,7 @@ void main() {
 
     testWidgets('元のメモの中のリンクから、取得済みの記録を開ける', (t) async {
       final files = reviewFiles();
-      files[memoPath] = '${files[memoPath]!.trimRight()}$markdownTail';
+      appendMarkdown(files);
       final c = await load(t, files);
       final item = ReviewCandidate(
         row(files, (i) => i['kind'] == 'decision' && i['status'] == 'pending'),
@@ -159,14 +199,13 @@ void main() {
       expect(find.text('記録の詳細'), findsOneWidget);
       expect(
         t.widget<RecordView>(find.byType(RecordView)).record.path,
-        otherPath,
+        otherPath(files),
       );
     });
 
     testWidgets('確認のダイアログ（links: false）では、元のメモの中のリンクを開かない', (t) async {
       final files = reviewFiles();
-      files[memoPath] =
-          '${files[memoPath]!.trimRight()}$markdownTail\n[外のページ](https://example.com/x)\n';
+      appendMarkdown(files, '\n[外のページ](https://example.com/x)\n');
       final c = await load(t, files);
       final item = ReviewCandidate(
         row(files, (i) => i['kind'] == 'decision' && i['status'] == 'pending'),
@@ -196,7 +235,12 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      await t.ensureVisible(find.byKey(const Key('review-reject')));
+      // 詳細は一覧（ListView）なので、画面の外のボタンは作られていない。見えるまで送る。
+      await t.scrollUntilVisible(
+        find.byKey(const Key('review-reject')),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('review-reject')));
       await t.pumpAndSettle();
@@ -220,16 +264,15 @@ void main() {
     testWidgets('「原文のまま見る」で、書式にすると見えなくなる行も文字のまま確かめられる', (t) async {
       final files = reviewFiles();
       const hidden = '<details>\n隠れる行\n</details>';
-      final body = '${parseMarkdown(files[memoPath]!).body.trimRight()}\n\n$hidden\n';
-      files[memoPath] = '${files[memoPath]!.trimRight()}\n\n$hidden\n';
+      final path = memoPath(files);
+      final body = '${parseMarkdown(files[path]!).body.trimRight()}\n\n$hidden\n';
+      files[path] = '${files[path]!.trimRight()}\n\n$hidden\n';
       final c = await load(t, files);
       final item = ReviewCandidate(
         row(files, (i) => i['kind'] == 'decision' && i['status'] == 'pending'),
       );
       await show(t, ReviewContent(controller: c, item: item));
-      final source = find.byKey(
-        const Key('review-source-body-IN-01M89DNYM8R2E7BRJP4RCP9V7Y'),
-      );
+      final source = find.byKey(Key('review-source-body-${memoId(files)}'));
       Finder inSource(Finder f) => find.descendant(of: source, matching: f);
       // 書式を付けた表示では、HTMLだけの行は出ない。
       expect(inSource(find.byType(SafeMarkdown)), findsOneWidget);
@@ -277,7 +320,7 @@ void main() {
           files,
           (i) => i['kind'] == 'decision' && i['status'] == 'pending',
         ),
-        'inputIds': ['IN-01M89DNYM8R2E7BRJP4RCP9V7Z'],
+        'inputIds': [missingInput],
       });
       await show(t, ReviewContent(controller: c, item: item));
       expect(find.text('元のメモが未同期です。'), findsOneWidget);
@@ -286,10 +329,18 @@ void main() {
 
     testWidgets('置き換え元の知識も、書式を付けて表示する', (t) async {
       final files = scopedFiles();
+      // 見本の中の、人が採用した好み（本体が書いた知識のファイル）。
+      final knowledge = files.keys
+          .firstWhere(
+            (k) => k.contains('/KNW-') && files[k]!.contains('# 人が承認した好み'),
+          )
+          .split('/')
+          .last
+          .replaceAll('.md', '');
       final c = await load(t, files);
       final item = ReviewCandidate({
         ...row(files, (i) => i['status'] == 'pending'),
-        'supersedes': 'KNW-01M89DP0GTQWS5BF7KWSC4EDFS',
+        'supersedes': knowledge,
       });
       await show(t, ReviewContent(controller: c, item: item));
       final previous = find.byKey(const Key('review-previous-body'));
@@ -304,7 +355,9 @@ void main() {
       expect(
         find.descendant(
           of: previous,
-          matching: find.textContaining('\n承認: APR-01M89DP0GTQWS5BF7KWSC4EDFS\n'),
+          matching: find.textContaining(
+            '\n承認: ${knowledge.replaceFirst('KNW-', 'APR-')}\n',
+          ),
         ),
         findsOneWidget,
       );
@@ -318,7 +371,7 @@ void main() {
       final c = await load(t, files);
       final item = ReviewCandidate({
         ...row(files, (i) => i['status'] == 'pending'),
-        'supersedes': 'KNW-01M89DP0GTQWS5BF7KWSC4EDFZ',
+        'supersedes': missingKnowledge,
       });
       await show(t, ReviewContent(controller: c, item: item));
       expect(find.text('未同期です。'), findsOneWidget);
@@ -327,11 +380,11 @@ void main() {
 
     testWidgets('置き換え元の形式を読めないなら、その旨を示す', (t) async {
       final files = scopedFiles();
-      files['30_knowledge/KNW-01M89DP0GTQWS5BF7KWSC4EDFZ.md'] = '本文だけ';
+      files['30_knowledge/$missingKnowledge.md'] = '本文だけ';
       final c = await load(t, files);
       final item = ReviewCandidate({
         ...row(files, (i) => i['status'] == 'pending'),
-        'supersedes': 'KNW-01M89DP0GTQWS5BF7KWSC4EDFZ',
+        'supersedes': missingKnowledge,
       });
       await show(t, ReviewContent(controller: c, item: item));
       expect(find.text('置き換え元の形式を確認できません。'), findsOneWidget);
@@ -414,12 +467,13 @@ void main() {
 
   group('SafeMarkdown', () {
     testWidgets('段落の中の改行を、空白につなげずに改行のまま出す', (t) async {
-      final c = await load(t, reviewFiles());
+      final files = reviewFiles();
+      final c = await load(t, files);
       await show(
         t,
         SafeMarkdown(
           text: '買うもの\n牛乳\n卵\n\n- 項目\n  続きの行',
-          sourcePath: memoPath,
+          sourcePath: memoPath(files),
           controller: c,
           onRecord: (_) {},
         ),
@@ -429,14 +483,14 @@ void main() {
     });
 
     testWidgets('links: falseでは、内部のリンクも外部のリンクも開かない', (t) async {
-      final c = await load(t, reviewFiles());
+      final files = reviewFiles();
+      final c = await load(t, files);
       final opened = <String>[];
       await show(
         t,
         SafeMarkdown(
-          text:
-              '[中](2026-11-01_IN-01M89DNYXZGMVJJK01S8SDMRQ0.md) と [外](https://example.com/x)',
-          sourcePath: memoPath,
+          text: '[中](${otherLink(files)}) と [外](https://example.com/x)',
+          sourcePath: memoPath(files),
           controller: c,
           onRecord: opened.add,
           links: false,
@@ -450,7 +504,8 @@ void main() {
     });
 
     testWidgets('links: falseのリンクは、まわりの文字と同じ色で出す', (t) async {
-      final c = await load(t, reviewFiles());
+      final files = reviewFiles();
+      final c = await load(t, files);
       for (final links in [true, false]) {
         await t.pumpWidget(
           MaterialApp(
@@ -459,7 +514,7 @@ void main() {
               body: SafeMarkdown(
                 key: ValueKey(links),
                 text: '前 [外](https://example.com/x) 後',
-                sourcePath: memoPath,
+                sourcePath: memoPath(files),
                 controller: c,
                 onRecord: (_) {},
                 links: links,
@@ -484,14 +539,14 @@ void main() {
     });
 
     testWidgets('通常は、内部のリンクは記録を開き、外部のリンクは外で開く', (t) async {
-      final c = await load(t, reviewFiles());
+      final files = reviewFiles();
+      final c = await load(t, files);
       final opened = <String>[];
       await show(
         t,
         SafeMarkdown(
-          text:
-              '[中](2026-11-01_IN-01M89DNYXZGMVJJK01S8SDMRQ0.md) と [外](https://example.com/x)',
-          sourcePath: memoPath,
+          text: '[中](${otherLink(files)}) と [外](https://example.com/x)',
+          sourcePath: memoPath(files),
           controller: c,
           onRecord: opened.add,
         ),

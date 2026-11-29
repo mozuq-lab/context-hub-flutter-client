@@ -165,6 +165,8 @@ try{
   assert.deepEqual({target:record.target,id:record.target_id,action:record.action,on:record.on,event:record.source_event_id},{target:packet.target,id:packet.target_id,action:packet.action,on:packet.on,event:packet.request_id});
   const list=JSON.parse(await vault.read(somedayListPath)),listed=list.entries.some(e=>e.kind===packet.target&&(e.idea_id??e.project_id)===packet.target_id);
   assert.equal(listed,['add','keep'].includes(packet.action));
+  // 始めた・やめたアイデアは、しまったアイデアとして一覧に載る。戻すと外れる。
+  if(packet.target==='idea')assert.deepEqual((list.closed_ideas??[]).filter(e=>e.idea_id===packet.target_id),['start','drop'].includes(packet.action)?[{idea_id:packet.target_id,action:packet.action,on:packet.on}]:[]);
   assert.ok(Date.parse(list.generated_at)>=Date.parse(record.created_at));
  }else if(packet.operation==='weekly-review'){
   // 見直した日が記録され、点検の一覧が記録の後に書き直される（アプリは書いた日時で反映を確かめる）。

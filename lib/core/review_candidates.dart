@@ -188,7 +188,7 @@ class ReviewCandidate {
   String get label => switch (kind) {
     'project' => 'プロジェクト案',
     'knowledge' => '知識',
-    'decision' => '判断・方針',
+    'decision' => '方針',
     'preference' => '好み',
     _ => '要確認',
   };
@@ -488,24 +488,44 @@ class ReviewRepository {
     }
   }
 
+  /// 保存済みの適用停止・「まだ有効」の依頼（Input）のmeta。snapshotは変わらないので、1回だけ読む
+  /// （方針の行ごとにInputを読み直すと、依頼のファイルが増えるほど画面の作り直しが遅くなる）。
+  late final List<({String path, String raw, Map<String, dynamic> meta})>
+  _policyRequests = [
+    for (final e in snapshot.files.entries.where(
+      (e) => e.key.startsWith('Input/') && e.key.endsWith('.md'),
+    ))
+      ?_policyRequest(e.key, e.value),
+  ];
+  static ({String path, String raw, Map<String, dynamic> meta})? _policyRequest(
+    String path,
+    String raw,
+  ) {
+    try {
+      final m = parseMarkdown(raw).meta, id = m['request_id'];
+      if (!const ['knowledge-retire', 'policy-keep'].contains(m['operation']) ||
+          m['confirmed'] != true ||
+          id is! String ||
+          !requestIdPattern.hasMatch(id) ||
+          path != 'Input/$id.md') {
+        return null;
+      }
+      return (path: path, raw: raw, meta: m);
+    } catch (_) {
+      return null;
+    }
+  }
+
   String? retirementRequestIdFor(String candidateId) {
     final c = byId(candidateId);
     if (c == null) return null;
-    for (final e in snapshot.files.entries.where(
-      (e) => e.key.startsWith('Input/') && e.key.endsWith('.md'),
-    )) {
-      try {
-        final m = parseMarkdown(e.value).meta;
-        if (m['operation'] == 'knowledge-retire' &&
-            m['target_id'] == 'KNW-${candidateId.substring(4)}' &&
-            m['target_hash'] == c.dependencies[c.targetPath] &&
-            m['confirmed'] == true &&
-            m['request_id'] is String &&
-            requestIdPattern.hasMatch(m['request_id']) &&
-            e.key == 'Input/${m['request_id']}.md') {
-          return m['request_id'];
-        }
-      } catch (_) {}
+    for (final r in _policyRequests) {
+      final m = r.meta;
+      if (m['operation'] == 'knowledge-retire' &&
+          m['target_id'] == 'KNW-${candidateId.substring(4)}' &&
+          m['target_hash'] == c.dependencies[c.targetPath]) {
+        return m['request_id'] as String;
+      }
     }
     return null;
   }
@@ -516,30 +536,15 @@ class ReviewRepository {
   String? policyKeepRequestIdFor(String candidateId) {
     final c = byId(candidateId);
     if (c == null) return null;
-    for (final e in snapshot.files.entries.where(
-      (e) => e.key.startsWith('Input/') && e.key.endsWith('.md'),
-    )) {
-      try {
-        final m = parseMarkdown(e.value).meta;
-        if (m['operation'] == 'policy-keep' &&
-            m['knowledge_id'] == 'KNW-${candidateId.substring(4)}' &&
-            m['knowledge_hash'] == c.dependencies[c.targetPath] &&
-            m['confirmed'] == true &&
-            m['request_id'] is String &&
-            requestIdPattern.hasMatch(m['request_id']) &&
-            e.key == 'Input/${m['request_id']}.md' &&
-            !snapshot.files.containsKey(
-              '90_system/intake/${m['request_id']}.json',
-            ) &&
-            !_DecisionRequest._refused(
-              e.key,
-              e.value,
-              m['request_id'],
-              snapshot,
-            )) {
-          return m['request_id'];
-        }
-      } catch (_) {}
+    for (final r in _policyRequests) {
+      final m = r.meta, id = m['request_id'] as String;
+      if (m['operation'] == 'policy-keep' &&
+          m['knowledge_id'] == 'KNW-${candidateId.substring(4)}' &&
+          m['knowledge_hash'] == c.dependencies[c.targetPath] &&
+          !snapshot.files.containsKey('90_system/intake/$id.json') &&
+          !_DecisionRequest._refused(r.path, r.raw, id, snapshot)) {
+        return id;
+      }
     }
     return null;
   }
@@ -760,6 +765,13 @@ class ReviewRepository {
     }
     return null;
   }
+
+  /// まとめて却下できる候補。確認待ちの方針・好み・知識の候補のうち、判断の依頼を保存していないもの。
+  /// プロジェクト案は、同じ対象の案をまとめる判断があるので、1件ずつ確かめる。
+  List<ReviewCandidate> get bulkRejectable => [
+    for (final i in pending)
+      if (i.kind != 'project' && requestIdFor(i.id) == null) i,
+  ];
 
   /// 確認待ちの一覧に並べる候補。代表の案にまとめた案は、代表の行に含めて1件と数える。
   late final List<ReviewCandidate> pendingRows = List.unmodifiable(
