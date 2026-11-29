@@ -47,7 +47,7 @@ void main() {
     );
     await t.tap(find.byKey(const Key('review-approve')));
     await t.pumpAndSettle();
-    expect(find.textContaining('プロジェクト: example'), findsWidgets);
+    expect(find.textContaining('プロジェクト: 対象の例'), findsWidgets);
     await t.tap(find.byKey(const Key('confirm-review')));
     await t.pumpAndSettle();
     final after = await access.readSnapshot(c.location!);
