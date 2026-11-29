@@ -61,7 +61,7 @@ class _ActionDialogState extends State<ActionDialog> {
         valid = validActionText(value) && contexts.length <= contextTagsMax;
     return HubAlertDialog(
       key: const Key('action-dialog'),
-      title: Text(widget.from == null ? '次の一手を追加' : '自分の行動にする'),
+      title: Text(widget.from == null ? '次の一手を追加' : 'やることに確定'),
       onClose: () => Navigator.pop(context),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
@@ -193,7 +193,7 @@ class _ActionDialogState extends State<ActionDialog> {
                       : null,
                 ))
               : null,
-          child: const Text('追加する'),
+          child: Text(widget.from == null ? '追加する' : '確定する'),
         ),
       ],
     );
