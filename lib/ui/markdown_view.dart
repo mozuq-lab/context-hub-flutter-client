@@ -95,9 +95,12 @@ class SafeMarkdown extends StatelessWidget {
       horizontalRuleDecoration: BoxDecoration(
         border: Border(top: BorderSide(color: scheme.outlineVariant)),
       ),
+      // 色を指定しないと、部品の既定の青が残る。
       a: links
           ? TextStyle(color: scheme.primary, fontWeight: FontWeight.w500)
-          : const TextStyle(),
+          : TextStyle(
+              color: theme.textTheme.bodyMedium?.color ?? scheme.onSurface,
+            ),
     );
   }
   void _message(BuildContext context, String text) => notice(context, text);

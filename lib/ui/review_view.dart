@@ -66,14 +66,19 @@ String groupBlockedNote(
   return '「${blocker.title}」の採用を依頼済みです。採用が反映されると、名前か別名が同じ${names(clashes)}は古い案になり、その案を含むまとめた依頼は全体が受け付けられなくなります。反映されるまで、まとめた判断は依頼できません。${clashes.any((c) => c.id == lead.id) ? '同期して、採用の反映を確かめてから判断してください（すべてのチェックを外すと、この案だけの判断はできます）。' : '${names(clashes)}のチェックを外すと、残りの案を判断できます。'}';
 }
 
-/// 使う場所の表示。プロジェクトは名前で示し、名前が分からないとき（プロジェクトが未同期など）だけIDで示す。
-String targetLabel(HubController c, AdoptionTarget target) => target.label(
-  c.repository?.projects[target.projectId]?.title ??
-      c.review?.projects
-              .where((p) => p['id'] == target.projectId)
-              .firstOrNull?['title']
-          as String?,
-);
+/// プロジェクトの名前。分からないとき（プロジェクトが未同期など）はnull。
+String? _projectTitle(HubController c, String? id) {
+  final title = c.repository?.projects[id]?.title;
+  return title == null || title.trim().isEmpty ? null : title;
+}
+
+/// 使う場所の表示。プロジェクトは名前で示し、名前が分からないときだけIDで示す。
+String targetLabel(HubController c, AdoptionTarget target) =>
+    target.label(_projectTitle(c, target.projectId));
+
+/// 使う場所を名前で示したプロジェクトのID（名前に小さく添える）。共通の方針と、IDで示しているときはnull。
+String? targetIdNote(HubController c, AdoptionTarget target) =>
+    _projectTitle(c, target.projectId) == null ? null : target.projectId;
 
 class ReviewView extends StatelessWidget {
   const ReviewView({super.key, required this.controller});
@@ -204,11 +209,20 @@ class _ReviewDetailState extends State<ReviewDetail> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (ticket.target != null)
+                  if (ticket.target case final target?) ...[
                     Text(
-                      '使う場所: ${targetLabel(c, ticket.target!)}',
+                      '使う場所: ${targetLabel(c, target)}',
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
+                    // 採用の依頼はプロジェクトのIDに結び付くので、名前に添えて確かめられるようにする。
+                    if (targetIdNote(c, target) case final id?)
+                      Text(
+                        'プロジェクトのID: $id',
+                        key: const Key('review-target-id'),
+                        style: noteStyle(context),
+                      ),
+                    const SizedBox(height: 12),
+                  ],
                   if (action == 'retire')
                     const Text('自動適用を止めます。本文と採用履歴は保持します。'),
                   if (ticket.covers.isNotEmpty)
@@ -781,35 +795,6 @@ class ReviewContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final repo = controller.repository!;
-    // 元のメモと置き換え元の本文。書式を付けて示す（採用する文そのものは、下で原文のまま示す）。
-    // 短い本文でも面の幅がそろうよう、横いっぱいに広げる。
-    Widget body(Key key, String text, String path) => SizedBox(
-      width: double.infinity,
-      child: Card(
-        margin: const EdgeInsets.only(top: 4),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-          child: SafeMarkdown(
-            key: key,
-            text: text,
-            sourcePath: path,
-            controller: controller,
-            links: links,
-            onRecord: (id) {
-              final linked = controller.repository?.records[id];
-              if (linked == null) return;
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) =>
-                      RecordView(controller: controller, record: linked),
-                ),
-              );
-            },
-          ),
-        ),
-      ),
-    );
     Widget source(String id) {
       final record = repo.records.values
           .where((r) => r.sourceId == id)
@@ -837,10 +822,12 @@ class ReviewContent extends StatelessWidget {
               const Text('元のメモが未同期です。', style: TextStyle(height: 1.7))
             else
               // メモの本文は、記録の画面と同じ書式で1枚の面に載せ、候補の説明と分ける。
-              body(
-                Key('review-source-body-$id'),
-                record.body,
-                record.path,
+              ReviewBody(
+                key: Key('review-source-body-$id'),
+                controller: controller,
+                text: record.body,
+                sourcePath: record.path,
+                links: links,
               ),
           ],
         ),
@@ -863,7 +850,8 @@ class ReviewContent extends StatelessWidget {
         // 読めないときは、下で形式を確認できない旨を示す。
       }
     }
-    final target = item.adoptedTarget;
+    final target = item.adoptedTarget,
+        targetId = target == null ? null : targetIdNote(controller, target);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -895,7 +883,7 @@ class ReviewContent extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         SelectableText(
-          '候補: ${item.id}\n生成: ${item.generatedAt ?? '未取得'}${item.decisionId == null ? '' : '\n判断: ${item.decisionId}'}${target?.projectId == null ? '' : '\n使う場所のID: ${target!.projectId}'}',
+          '候補: ${item.id}\n生成: ${item.generatedAt ?? '未取得'}${item.decisionId == null ? '' : '\n判断: ${item.decisionId}'}${targetId == null ? '' : '\n使う場所のID: $targetId'}',
           style: const TextStyle(fontSize: 12, height: 1.8),
         ),
         const SizedBox(height: 20),
@@ -920,15 +908,90 @@ class ReviewContent extends StatelessWidget {
           else if (previousBody == null)
             const Text('置き換え元の形式を確認できません。')
           else
-            body(
-              const Key('review-previous-body'),
-              previousBody,
-              previous.key,
+            ReviewBody(
+              key: const Key('review-previous-body'),
+              controller: controller,
+              text: previousBody,
+              sourcePath: previous.key,
+              links: links,
             ),
         ],
       ],
     );
   }
+}
+
+/// 元のメモ・置き換え元の本文を、1枚の面に載せて示す。
+///
+/// 書式を付けて示し、「原文のまま見る」で文字のままの原文に切り替えられる。Markdownの表示では
+/// HTMLだけの行・リンクの宛先・参照の定義が見えなくなるため、判断の前に原文を確かめられるようにする
+/// （採用する文そのものは、[ReviewContent]が初めから文字のまま示す）。
+class ReviewBody extends StatefulWidget {
+  const ReviewBody({
+    super.key,
+    required this.controller,
+    required this.text,
+    required this.sourcePath,
+    this.links = true,
+  });
+  final HubController controller;
+  final String text, sourcePath;
+
+  /// falseなら、本文の中のリンクを押しても開かない（確認のダイアログの中）。
+  final bool links;
+  @override
+  State<ReviewBody> createState() => _ReviewBodyState();
+}
+
+class _ReviewBodyState extends State<ReviewBody> {
+  bool raw = false;
+  @override
+  Widget build(BuildContext context) => Column(
+    // 短い本文でも面の幅がそろうよう、横いっぱいに広げる。
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Card(
+        margin: const EdgeInsets.only(top: 4),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: raw
+              ? SelectableText(
+                  widget.text,
+                  key: const Key('review-body-raw'),
+                  style: const TextStyle(height: 1.7),
+                )
+              : SafeMarkdown(
+                  text: widget.text,
+                  sourcePath: widget.sourcePath,
+                  controller: widget.controller,
+                  links: widget.links,
+                  onRecord: (id) {
+                    final linked = widget.controller.repository?.records[id];
+                    if (linked == null) return;
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => RecordView(
+                          controller: widget.controller,
+                          record: linked,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ),
+      Align(
+        alignment: Alignment.centerRight,
+        child: TextButton.icon(
+          key: const Key('review-body-toggle'),
+          onPressed: () => setState(() => raw = !raw),
+          icon: Icon(raw ? Icons.notes : Icons.code, size: 18),
+          label: Text(raw ? '書式を付けて見る' : '原文のまま見る'),
+        ),
+      ),
+    ],
+  );
 }
 
 /// 採用したときに起きること（種類ごと）。
