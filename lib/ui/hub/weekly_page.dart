@@ -115,7 +115,12 @@ extension HubWeekly on HubViewState {
   List<(WeeklyItem, HubProject?, NowEntry?, NowItemRef)> get weeklyDated =>
       weeklyRows(
         repo.weeklyReview?.dated ?? const [],
-        (i, w) => !i.waiting && !i.someday && i.due == w.date,
+        // 次の回を待っている定例は、本体の週次レビューも期日の行に入れない（古い本体の一覧や、反映前に今の回を片付けた項目を除く）。
+        (i, w) =>
+            !i.waiting &&
+            !i.someday &&
+            i.due == w.date &&
+            !awaitingRound(i, hubToday()),
       );
 
   /// 次の一手も連絡待ちもない進行中のプロジェクト（足した行動が反映待ちのものは除く）。
@@ -140,8 +145,8 @@ extension HubWeekly on HubViewState {
                 when project.active && !project.merged)
               project,
       ]..sort(
-        (a, b) => (a.lastEvidenceAt ?? DateTime(0)).compareTo(
-          b.lastEvidenceAt ?? DateTime(0),
+        (a, b) => (a.lastActivityAt ?? DateTime(0)).compareTo(
+          b.lastActivityAt ?? DateTime(0),
         ),
       );
 
@@ -529,7 +534,7 @@ extension HubWeekly on HubViewState {
         final stale = weeklyStaleProjects;
         body.add(
           Text(
-            '最終根拠から${review.projectStaleDays}日を超えて新しい入力がない進行中のプロジェクトです。次の一手を足して再開するか、休止・完了にしてください。',
+            '最終根拠から${review.projectStaleDays}日を超えて新しい入力がなく、その間に定例の完了もない進行中のプロジェクトです。次の一手を足して再開するか、休止・完了にしてください。',
             style: const TextStyle(fontSize: 12),
           ),
         );

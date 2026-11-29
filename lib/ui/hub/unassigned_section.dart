@@ -71,6 +71,30 @@ extension HubUnassigned on HubViewState {
   /// どのプロジェクトにも結び付いていないメモの、AIによるタスクの分類と次の一手の提案を新しい順に並べる。
   /// 本体が対応していれば、行ごとに今日やる・完了・却下・「やることに確定」ができる。
   /// [own]は、ここに並べる本人の行動（期日の欄・休ませている項目に出したものを除く）。
+  /// 本人が追加した行動のうち、[own]（この欄に並べるもの）に入らず、ほかの欄に出したものの置き場（「次の一手」の画面の並び順）。
+  List<String> movedPlaces(List<NowItemRef> own) {
+    final today = hubToday(),
+        listed = {for (final i in own) i.key},
+        places = <String>{};
+    for (final i in repo.unassignedOwnActions) {
+      if (listed.contains(i.key)) continue;
+      final b = i.scheduled ? scheduleBucket(i.due, i.reviewAfter, today) : null;
+      places.add(
+        i.progressing
+            ? '取りかかり中'
+            : b != null && b.hidden
+            ? '見直す日まで休ませている項目'
+            : awaitingRound(i, today)
+            ? '定例'
+            : '期日の欄',
+      );
+    }
+    return [
+      for (final p in ['取りかかり中', '期日の欄', '定例', '見直す日まで休ませている項目'])
+        if (places.contains(p)) p,
+    ];
+  }
+
   List<Widget> unassignedGroup(List<NowItemRef> own) {
     final memos = repo.unassignedMemos,
         listed = memos.take(unassignedShown).toList(),
@@ -82,6 +106,7 @@ extension HubUnassigned on HubViewState {
             total =
             repo.unassignedActionCount,
         moved = repo.unassignedOwnActions.length - own.length,
+        places = movedPlaces(own),
         counts = [
           if (total > 0) '行動$total件',
           if (repo.unassignedTotal > 0) 'メモ${repo.unassignedTotal}件',
@@ -100,7 +125,7 @@ extension HubUnassigned on HubViewState {
       ],
       if (moved > 0) ...[
         Text(
-          '期日が近い・見直す日まで休ませている行動$moved件は、上の期日の欄と「見直す日まで休ませている項目」にあります。',
+          'ほかの欄に出している行動が$moved件あります（${places.join('・')}）。',
           key: const Key('unassigned-moved'),
           style: Theme.of(context).textTheme.bodySmall,
         ),

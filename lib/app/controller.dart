@@ -2597,6 +2597,10 @@ class HubController extends ChangeNotifier {
             (repeat != null && !parsed.intakeFeatures.actionRepeat)) {
           throw StateError('Mac miniの本体が、追加と一緒に期日や繰り返しを付けることに対応していません。本体を更新してください。');
         }
+        if (repeat?.weekdays != null &&
+            !parsed.intakeFeatures.repeatWeekdays) {
+          throw StateError('Mac miniの本体が繰り返しの曜日の指定に対応していません。本体を更新してください。');
+        }
         // プロジェクト未定の置き場を指定したときは、プロジェクトを付けずに追加する（対応した本体だけが受け付ける）。
         final unassigned = projectId == unassignedScope;
         if (unassigned && !parsed.intakeFeatures.unassignedActions) {
@@ -2828,6 +2832,11 @@ class HubController extends ChangeNotifier {
         if (withRepeat && !parsed.intakeFeatures.repeat) {
           throw StateError('Mac miniの本体が繰り返しに対応していません。本体を更新してください。');
         }
+        // 曜日を知らない本体は、曜日を付けた繰り返しを断る。
+        if (repeat?.weekdays != null &&
+            !parsed.intakeFeatures.repeatWeekdays) {
+          throw StateError('Mac miniの本体が繰り返しの曜日の指定に対応していません。本体を更新してください。');
+        }
         if (parsed.scheduleRequestIdFor(itemKey) != null) {
           throw StateError('この項目の日付は依頼済みです。保存と反映を確認してください。');
         }
@@ -2839,7 +2848,7 @@ class HubController extends ChangeNotifier {
         // 依頼する日付と最新の日付記録を含め、同じ内容の再試行だけを同じ操作として扱う。
         // 項目の現在の日付のIDは外すと元に戻るため、付ける→外す→同じ日付を付ける、で過去の操作と混ざらないよう
         // 外した記録も含む最新の記録IDを使う（引き継いだ日付は項目のキーに記録がないため、現在の日付のIDも含める）。
-        return 'schedule/$projectId/$itemKey/${parsed.latestScheduleIdFor(itemKey) ?? '-'}/${found.scheduleId ?? '-'}/${due ?? '-'}/${reviewAfter ?? '-'}${withRepeat ? '/${repeat == null ? 'none' : '${repeat.unit}${repeat.every}'}' : ''}';
+        return 'schedule/$projectId/$itemKey/${parsed.latestScheduleIdFor(itemKey) ?? '-'}/${found.scheduleId ?? '-'}/${due ?? '-'}/${reviewAfter ?? '-'}${withRepeat ? '/${repeat == null ? 'none' : '${repeat.unit}${repeat.every}${repeat.weekdays == null ? '' : '-${repeat.weekdays!.join()}'}'}' : ''}';
       },
       (service, parsed, operation) => service.saveItemSchedule(
         operation,

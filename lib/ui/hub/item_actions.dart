@@ -536,18 +536,23 @@ extension HubItemActions on HubViewState {
           ({String? due, String? reviewAfter, RepeatRule? repeat})
         >(
           context: context,
-          builder: (_) =>
-              ScheduleDialog(item: item, repeatSupported: repeatable),
+          builder: (_) => ScheduleDialog(
+            item: item,
+            repeatSupported: repeatable,
+            weekdaysSupported: repo.intakeFeatures.repeatWeekdays,
+          ),
         );
     if (value == null || !mounted) return false;
+    // 繰り返しを変えないときは送らない（本体は今の繰り返しを曜日ごと保つ）。
+    final withRepeat = repeatable && value.repeat != item.repeat;
     try {
       final result = await c.requestItemSchedule(
         projectId,
         item.key,
         value.due,
         value.reviewAfter,
-        withRepeat: repeatable,
-        repeat: value.repeat,
+        withRepeat: withRepeat,
+        repeat: withRepeat ? value.repeat : null,
       );
       if (mounted) {
         notice(
