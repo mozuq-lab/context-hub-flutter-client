@@ -5,7 +5,7 @@
 ## 「自分の行動にする」を「やることに確定」へ改名（2026-11-29）
 
 - AIの行を本人の行動として引き取る操作の名前を、行の「…」とボタン・ダイアログの見出し・反映待ちの表示・説明文・週次レビューの案内・断られたときの文で「やることに確定」に揃え、ダイアログの決定ボタンを「確定する」にした（新しく足すときは「追加する」のまま）。プロジェクト未定の行の説明に「今日やる」との違いを書いた。動きと依頼の形は変えていない。
-- 見出し・決定ボタンの文言をwidgetテストで確認し、`scripts/verify.sh`（analyze・Flutterテスト・fixture比較）が通ることを確認。fixtureの本体の生成文（HOME・REVIEW）は、固定参照の本体が新しい名前になってから再生成する。以下の項目の「自分の行動にする」は、当時の名前のまま残している。
+- 見出し・決定ボタンの文言をwidgetテストで確認し、`scripts/verify.sh`（analyze・Flutterテスト・fixture比較）が通ることを確認。本体側の呼び方を揃えた mozuq-lab/context-hub#66 のmerge後、固定参照をそのmergeコミット（`652f163`）へ付け替え、HOME・REVIEWの生成文が変わったfixture（`assets/sample.json`・`assets/review.json`・`test/fixtures/insights.json`・`test/fixtures/unassigned-and-proposals.json`）を再生成した。以下の項目の「自分の行動にする」は、当時の名前のまま残している。
 
 ## Macでウインドウを閉じても終了しない（2026-11-23）
 
