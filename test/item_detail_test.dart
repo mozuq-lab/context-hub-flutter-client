@@ -349,6 +349,88 @@ void main() {
     expect(timeline.map((e) => e.former), [true, true, false, true, false]);
   });
 
+  test('移した行動の写しを何段でもたどり、取りかかった日の変更とひとことの変更を書き分ける', () {
+    const moved =
+        'b1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9';
+    const line =
+        'c1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9';
+    const take = 'take-over:IN-01M2DSFVRRA5MFS95MKFPP2CCM';
+    final files = {
+      ...fixtureFiles(),
+      ...Map.fromEntries([
+        // 元の行（line）で連絡待ちにし、行動にして（moved）、さらに今の置き場へ移した（nextKey）。
+        itemRecord(
+          'item-waits',
+          'WAIT-01M7AAAAAAAAAAAAAAAAAAAA01',
+          line,
+          '2026-11-20T01:00:00Z',
+          {
+            'waiting': {'since': '2026-11-20', 'who': '田中さん'},
+          },
+        ),
+        itemRecord(
+          'item-waits',
+          'WAIT-01M7AAAAAAAAAAAAAAAAAAAA02',
+          moved,
+          '2026-11-21T01:00:00Z',
+          {
+            'waiting': {'since': '2026-11-20', 'who': '田中さん'},
+          },
+          event: '$take:WAIT-01M7AAAAAAAAAAAAAAAAAAAA01',
+        ),
+        itemRecord(
+          'item-waits',
+          'WAIT-01M7AAAAAAAAAAAAAAAAAAAA03',
+          nextKey,
+          '2026-11-22T01:00:00Z',
+          {
+            'waiting': {'since': '2026-11-20', 'who': '田中さん'},
+          },
+          event: '$take:WAIT-01M7AAAAAAAAAAAAAAAAAAAA02',
+        ),
+        itemRecord(
+          'item-progress',
+          'PROG-01M7AAAAAAAAAAAAAAAAAAAA01',
+          nextKey,
+          '2026-11-24T01:00:00Z',
+          {
+            'progress': {'since': '2026-11-24', 'note': '半分'},
+          },
+        ),
+        itemRecord(
+          'item-progress',
+          'PROG-01M7AAAAAAAAAAAAAAAAAAAA02',
+          nextKey,
+          '2026-11-26T01:00:00Z',
+          {
+            'progress': {'since': '2026-11-26', 'note': '半分'},
+          },
+        ),
+        // 何も変わっていない記録は経緯に出さない。
+        itemRecord(
+          'item-progress',
+          'PROG-01M7AAAAAAAAAAAAAAAAAAAA03',
+          nextKey,
+          '2026-11-27T01:00:00Z',
+          {
+            'progress': {'since': '2026-11-26', 'note': '半分'},
+          },
+        ),
+      ]),
+    };
+    final repo = HubRepository(fixture(files));
+    final item = repo.projects[projectId]!.nowItems.firstWhere(
+      (i) => i.key == nextKey,
+    );
+    final timeline = repo.itemTimeline(projectId, item).skip(1).toList();
+    expect(timeline.map((e) => e.label), [
+      '連絡待ちにした（頼んだ日 2026-11-20・相手 田中さん）',
+      '取りかかった：「半分」',
+      '取りかかった日を2026-11-26にした：「半分」',
+    ]);
+    expect(timeline.map((e) => e.former), [true, false, false]);
+  });
+
   test('この項目を先に済ませることに選んでいる、残っている項目を逆向きに探す', () {
     final files = withAfter(fixtureFiles(), 0, [(projectId, openKey)]);
     final repo = HubRepository(fixture(files));

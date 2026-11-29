@@ -80,6 +80,13 @@ extension HubRepositoryItemDetail on HubRepository {
     return out;
   }
 
+  /// 行動にしたとき・移したときに写した記録なら、写す元の記録のID。
+  static String? _takeOverSource(Map<String, dynamic> j) {
+    final event = j['source_event_id'];
+    if (event is! String || !event.startsWith('take-over:')) return null;
+    return event.substring(event.lastIndexOf(':') + 1);
+  }
+
   /// 記録IDの時刻と乱数の部分（種類の頭を除く）。種類をまたいで作った順に並べるのに使う。
   static String _ulid(Object? id) {
     final s = id as String;
@@ -181,6 +188,11 @@ extension HubRepositoryItemDetail on HubRepository {
         if (before is! Map) {
           return note.isEmpty ? '取りかかった' : '取りかかった：$note';
         }
+        if (before['since'] != g['since']) {
+          final changed = '取りかかった日を${g['since']}にした';
+          return note.isEmpty ? changed : '$changed：$note';
+        }
+        if ((before['note'] ?? '') == (g['note'] ?? '')) return null;
         return note.isEmpty ? 'どこまで進んだかのひとことを消した' : 'どこまで進んだかを書いた：$note';
       case 'someday':
         final d = j['someday'];
@@ -239,6 +251,20 @@ extension HubRepositoryItemDetail on HubRepository {
                     resolveProject(scope)))
           r.j['item_key'] as String,
     };
+    // 行動にしたとき・移したときの写し（take-over:）をたどり、写す元の記録のキーも含める。移した行動をさらに移した場合も追う。
+    final byId = {for (final r in _itemRecords) r.j['id']: r.j};
+    for (var grew = true; grew;) {
+      grew = false;
+      for (final r in _itemRecords) {
+        final source = _takeOverSource(r.j);
+        final original = source != null && keys.contains(r.j['item_key'])
+            ? byId[source]
+            : null;
+        if (original != null && keys.add(original['item_key'] as String)) {
+          grew = true;
+        }
+      }
+    }
     final chosen = [
       for (final r in _itemRecords)
         if (keys.contains(r.j['item_key'])) r,
@@ -247,13 +273,9 @@ extension HubRepositoryItemDetail on HubRepository {
     final previous = <String, Map<String, dynamic>>{};
     final events = <ItemEvent>[];
     for (final r in chosen) {
-      final event = r.j['source_event_id'];
       // 行動にしたとき・移したときの写し。写す元の記録が経緯にあれば重ねない（状態は元の記録と同じ）。
-      if (event is String &&
-          event.startsWith('take-over:') &&
-          chosenIds.contains(event.substring(event.lastIndexOf(':') + 1))) {
-        continue;
-      }
+      final source = _takeOverSource(r.j);
+      if (source != null && chosenIds.contains(source)) continue;
       final label = _eventLabel(r.kind, r.j, previous[r.kind]);
       previous[r.kind] = r.j;
       if (label == null) continue;
