@@ -2647,7 +2647,7 @@ class HubController extends ChangeNotifier {
           throw StateError('現状が更新されています。表示を確認してから操作してください。');
         }
         if (from != null && parsed.takenOver(from.inputId, from.text)) {
-          throw StateError('この行は既に行動にしています。次の一手を確認してください。');
+          throw StateError('この行は既に「やることに確定」しています。次の一手を確認してください。');
         }
         return keyOf(texts.first);
       },
@@ -3743,7 +3743,7 @@ class HubController extends ChangeNotifier {
   }
 
   /// 新しいプロジェクトの最初の次の一手として引き継ぐ行を確かめる。引き継げないときは理由を投げる。
-  /// 本人が追加した行動は「プロジェクトへ移す」、AIの行は「自分の行動にする」と同じ条件にする。
+  /// 本人が追加した行動は「プロジェクトへ移す」、AIの行は「やることに確定」と同じ条件にする。
   static void _checkCreationSource(HubRepository parsed, ActionSource from) {
     final key = from.key;
     final found = key == null
@@ -3775,7 +3775,7 @@ class HubController extends ChangeNotifier {
     }
     if (parsed.takenOver(found.inputId, found.text) ||
         parsed.projectCreationTaking(found) != null) {
-      throw StateError('この行は既に行動にするか、移す依頼をしています。保存と反映を確認してください。');
+      throw StateError('この行は既に「やることに確定」したか、移す依頼をしています。保存と反映を確認してください。');
     }
   }
 

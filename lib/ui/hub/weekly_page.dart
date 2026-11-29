@@ -368,7 +368,7 @@ extension HubWeekly on HubViewState {
       case 'unassigned':
         body.add(
           const Text(
-            'どのプロジェクトにも結び付いていない行動と、メモから出たタスク・提案です。行動にする・完了・却下を選んでください。',
+            'どのプロジェクトにも結び付いていない行動と、メモから出たタスク・提案です。「やることに確定」・完了・却下を選んでください。',
             style: TextStyle(fontSize: 12),
           ),
         );

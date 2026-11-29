@@ -372,6 +372,13 @@ void main() {
     expect(submit().onPressed, isNull);
     await tester.enterText(find.byKey(const Key('action-text')), ' 発表資料を作る ');
     await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('action-submit')),
+        matching: find.text('追加する'),
+      ),
+      findsOneWidget,
+    );
     await tester.tap(find.byKey(const Key('action-submit')));
     await tester.pumpAndSettle();
     final request = parseMarkdown(access.requests.values.single);
@@ -396,6 +403,19 @@ void main() {
     await tester.tap(find.byKey(Key('take-action-$short')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('action-from')), findsOneWidget);
+    // 引き取るときは「やることに確定」の見出しと「確定する」で保存する。
+    final takeDialog = find.byKey(const Key('action-dialog'));
+    expect(
+      find.descendant(of: takeDialog, matching: find.text('やることに確定')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('action-submit')),
+        matching: find.text('確定する'),
+      ),
+      findsOneWidget,
+    );
     expect(
       tester
           .widget<TextField>(find.byKey(const Key('action-text')))
@@ -537,7 +557,7 @@ void main() {
     await tester.tap(find.byKey(const Key('project-context-hub')).last);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('project-add-action')), findsNothing);
-    expect(find.text('自分の行動にする'), findsNothing);
+    expect(find.text('やることに確定'), findsNothing);
     await expectLater(
       c.requestAction(projectId, '発表資料を作る'),
       throwsA(

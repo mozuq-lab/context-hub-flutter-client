@@ -69,7 +69,7 @@ extension HubUnassigned on HubViewState {
 
   /// 「次の一手」画面の「プロジェクト未定」。プロジェクトを決めずに本人が追加した行動を先に、
   /// どのプロジェクトにも結び付いていないメモの、AIによるタスクの分類と次の一手の提案を新しい順に並べる。
-  /// 本体が対応していれば、行ごとに今日やる・完了・却下・自分の行動にするができる。
+  /// 本体が対応していれば、行ごとに今日やる・完了・却下・「やることに確定」ができる。
   /// [own]は、ここに並べる本人の行動（期日の欄・休ませている項目に出したものを除く）。
   /// 本人が追加した行動のうち、[own]（この欄に並べるもの）に入らず、ほかの欄に出したものの置き場（「次の一手」の画面の並び順）。
   List<String> movedPlaces(List<NowItemRef> own) {
@@ -134,7 +134,7 @@ extension HubUnassigned on HubViewState {
       if (listed.isNotEmpty || rest > 0) ...[
         Text(
           actionable
-              ? 'どのプロジェクトにも属さないメモから、AIがタスクと見た行と提案です（未検証）。やるなら「今日やる」、やらないなら「却下」で一覧から外せます。'
+              ? 'どのプロジェクトにも属さないメモから、AIがタスクと見た行と提案です（未検証）。自分でやると決めたら「やることに確定」、今日手を付けるなら「今日やる」、やらないなら「却下」で一覧から外せます。'
               : 'どのプロジェクトにも属さないメモから、AIがタスクと見た行と提案です（未検証）。メモがプロジェクトに結び付くと、そのプロジェクトへ移ります。',
           style: Theme.of(context).textTheme.bodySmall,
         ),
@@ -188,7 +188,7 @@ extension HubUnassigned on HubViewState {
     if (repo.takenOver(item.inputId, item.text)) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Text('自分の行動にしました（反映待ち）', style: noteStyle(context)),
+        child: Text('やることに確定しました（反映待ち）', style: noteStyle(context)),
       );
     }
     return unassignedItemActions(item, takeOver: true);
@@ -208,7 +208,7 @@ extension HubUnassigned on HubViewState {
     );
   }
 
-  /// プロジェクト未定の項目の操作（今日やる・完了・却下）。[takeOver]ならAIの行を自分の行動にする操作も出す。
+  /// プロジェクト未定の項目の操作（今日やる・完了・却下）。[takeOver]ならAIの行を「やることに確定」する操作も出す。
   /// 本人が追加した行動には、対応した本体のとき、期日・手間の目安・定例の回の操作も「…」に出す。
   Widget unassignedItemActions(NowItemRef item, {bool takeOver = false}) {
     if (creationNote(item) case final note?) return note;
@@ -266,7 +266,7 @@ extension HubUnassigned on HubViewState {
             !progressPending &&
             !somedayPending,
             // 行を、新しいプロジェクトの最初の次の一手にする（プロジェクトの作成と一緒に引き継ぐ）。対応した本体にだけ出す。
-            // 本人の行動は移せるとき、AIの行は自分の行動にできるときに出す。
+            // 本人の行動は移せるとき、AIの行は「やることに確定」できるときに出す。
             creatable =
             !item.resolved &&
             item.section == 'next' &&
@@ -416,7 +416,7 @@ extension HubUnassigned on HubViewState {
                       unassigned: true,
                     ),
               icon: const Icon(Icons.person_add_alt, size: 15),
-              label: const Text('自分の行動にする'),
+              label: const Text('やることに確定'),
             ),
         ],
       ),
