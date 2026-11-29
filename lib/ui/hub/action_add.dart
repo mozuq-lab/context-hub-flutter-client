@@ -82,6 +82,8 @@ Future<void> showActionAdd(
             : null,
         dueChoice: from == null && features.actionDue,
         repeatChoice: from == null && features.actionRepeat,
+        weekdayChoice:
+            from == null && features.actionRepeat && features.repeatWeekdays,
         multiple: from == null,
       ),
     );

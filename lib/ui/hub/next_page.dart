@@ -16,8 +16,9 @@ import 'unassigned_section.dart';
 
 /// 「次の一手」画面と、項目の行・ボタン。
 extension HubNext on HubViewState {
-  /// 進行中のプロジェクトの「次の一手」（または未解決）を、ピン留めしたものから順に、残りは最新の根拠が新しい順にまとめる。
+  /// 進行中のプロジェクトの「次の一手」（または未解決）を、ピン留めしたものから順に、残りは最後に動いた日時が新しい順にまとめる。
   /// 本人が付けた期日が過ぎた・今日・7日以内の項目はプロジェクトをまたいで先頭に出し、見直す日が先の項目はたたむ。
+  /// 定例は、期日が来た回（今日・期限切れ）だけを先頭に出し、次の回を待っているものは「定例」の欄にたたむ。
   List<Widget> nextView() {
     // 期日の通知から開いたら、通知で数えた項目が隠れないよう、次の一手の欄に戻して絞り込みを外す。
     if (c.dueOpened != dueOpenedShown) {
@@ -60,6 +61,10 @@ extension HubNext on HubViewState {
     final front =
             <ScheduleBucket, List<(HubProject?, NowEntry?, NowItemRef, int)>>{},
         resting = <(HubProject?, NowEntry?, NowItemRef, int)>[],
+            // 次の回を待っている定例（繰り返しがあり、期日が今日より後）。期日の欄と一覧から外して下にたたむ（件数には含める）。
+            // 毎日・毎週の定例が「7日以内」に出続けないようにする。
+            routines =
+            <(HubProject?, NowEntry?, NowItemRef, int)>[],
         listed = <String, List<NowEntry>>{},
             // プロジェクト未定の行動のうち、期日の欄・休ませている項目に出さないもの。
             ownListed =
@@ -141,11 +146,14 @@ extension HubNext on HubViewState {
           rest.add(entry);
           continue;
         }
-        final b = scheduleBucket(item.due, item.reviewAfter, today);
-        // 見直す日まで休ませている項目は畳んで示すので、絞り込みの「該当なし」の判定には数えない。
-        if (!b.hidden) matched++;
+        final b = scheduleBucket(item.due, item.reviewAfter, today),
+            round = !b.hidden && awaitingRound(item, today);
+        // 見直す日まで休ませている項目と、次の回を待っている定例は畳んで示すので、絞り込みの「該当なし」の判定には数えない。
+        if (!b.hidden && !round) matched++;
         if (b.hidden) {
           resting.add((project, entry, item, order));
+        } else if (round) {
+          routines.add((project, entry, item, order));
         } else if (scheduleBucketLabels.containsKey(b.bucket)) {
           front.putIfAbsent(b.bucket, () => []).add((
             project,
@@ -190,11 +198,14 @@ extension HubNext on HubViewState {
         if (!effortFits(filter, item.effort)) continue;
         if (!contextFits(contextChoice, item.contexts)) continue;
         final b = item.scheduled
-            ? scheduleBucket(item.due, item.reviewAfter, today)
-            : null;
-        if (b == null || !b.hidden) matched++;
+                ? scheduleBucket(item.due, item.reviewAfter, today)
+                : null,
+            round = b != null && !b.hidden && awaitingRound(item, today);
+        if (b == null || (!b.hidden && !round)) matched++;
         if (b != null && b.hidden) {
           resting.add((null, null, item, order));
+        } else if (round) {
+          routines.add((null, null, item, order));
         } else if (b != null && scheduleBucketLabels.containsKey(b.bucket)) {
           front.putIfAbsent(b.bucket, () => []).add((null, null, item, order));
         } else {
@@ -202,7 +213,8 @@ extension HubNext on HubViewState {
         }
       }
     }
-    for (final list in front.values) {
+    // 次の回の近い順（同じ日は置き場とNOWでの並び順）。
+    for (final list in [...front.values, routines]) {
       list.sort(
         (a, b) => a.$3.due!.compareTo(b.$3.due!) != 0
             ? a.$3.due!.compareTo(b.$3.due!)
@@ -434,6 +446,7 @@ extension HubNext on HubViewState {
       if (projects.isEmpty &&
           front.isEmpty &&
           resting.isEmpty &&
+          routines.isEmpty &&
           waits.isEmpty &&
           blocked.isEmpty &&
           progressing.isEmpty &&
@@ -448,7 +461,7 @@ extension HubNext on HubViewState {
           padding: const EdgeInsets.only(top: 20),
           child: emptyText(
             context,
-            '「${[if (filter != null) effortFilters[filter], if (contextChoice != null) contextChoice == contextFilterNone ? '札なし' : '@$contextChoice'].join('・')}」に合う${sectionLabels[section]}はありません。目安と札は各項目の「…」から付けられます。',
+            '「${[if (filter != null) effortFilters[filter], if (contextChoice != null) contextChoice == contextFilterNone ? '札なし' : '@$contextChoice'].join('・')}」に合う${sectionLabels[section]}はありません${routines.length + resting.length > 0 ? '（合うもののうち、次の回を待っている定例・見直す日まで休ませている項目${routines.length + resting.length}件は下にたたんでいます）' : ''}。目安と札は各項目の「…」から付けられます。',
           ),
         )
       else if (count[section] == 0)
@@ -560,8 +573,25 @@ extension HubNext on HubViewState {
         ),
         entryCard([for (final e in blocked) crossEntry(e)]),
       ],
-      if (resting.isNotEmpty) ...[
+      if (routines.isNotEmpty) ...[
         const SizedBox(height: 24),
+        Card(
+          child: ExpansionTile(
+            key: const Key('next-routines'),
+            title: Text('定例（次の回を待っているもの ${routines.length}件）'),
+            subtitle: Text(
+              '毎日・毎週などの定例は、期日が来た回だけを上の期日の欄に出します。最も近い回は ${dateWithWeekday(routines.first.$3.due!)} です。',
+            ),
+            childrenPadding: const EdgeInsets.fromLTRB(18, 0, 18, 6),
+            expandedCrossAxisAlignment: CrossAxisAlignment.start,
+            children: dividedRows([
+              for (final e in routines) crossEntry(e),
+            ], gap: 4),
+          ),
+        ),
+      ],
+      if (resting.isNotEmpty) ...[
+        SizedBox(height: routines.isEmpty ? 24 : 12),
         Card(
           child: ExpansionTile(
             key: const Key('next-resting'),

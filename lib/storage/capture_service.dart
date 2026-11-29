@@ -495,7 +495,7 @@ class CaptureService {
         (contexts != null && !validContextTags(contexts)) ||
         (due != null && !validScheduleDate(due)) ||
         // 繰り返しは期日があるときだけ付けられる。
-        (repeat != null && due == null) ||
+        (repeat != null && (due == null || !repeat.wellFormed)) ||
         (from != null &&
             (!inputIdPattern.hasMatch(from.inputId) ||
                 from.text.isEmpty ||
@@ -1012,7 +1012,8 @@ class CaptureService {
         item.resolved ||
         (due != null && !validScheduleDate(due)) ||
         (reviewAfter != null && !validScheduleDate(reviewAfter)) ||
-        (repeat != null && (!withRepeat || due == null)) ||
+        (repeat != null &&
+            (!withRepeat || due == null || !repeat.wellFormed)) ||
         (due == item.due &&
             reviewAfter == item.reviewAfter &&
             nextRepeat == item.repeat)) {
@@ -1024,7 +1025,17 @@ class CaptureService {
       'item_key': item.key,
       'due': due,
       'review_after': reviewAfter,
-      if (withRepeat) 'repeat': repeat?.toJson(),
+      if (withRepeat)
+        'repeat': repeat == null
+            ? null
+            : {
+                ...repeat.toJson(),
+                // 曜日のない毎週を送ると、本体は今の曜日を保つ（曜日を知らない古いアプリが毎週のまま送り返しても
+                // 曜日が消えないように）。曜日を付けた項目から曜日を外すときだけ、nullで外すことを明示する。
+                // 曜日の付いた項目は曜日に対応した本体だけが書くので、この欄を知らない本体には送らない。
+                if (repeat.weekdays == null && item.repeat?.weekdays != null)
+                  'weekdays': null,
+              },
       'confirmed': true,
     };
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');

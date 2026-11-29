@@ -770,6 +770,24 @@ class HubProject {
   final String? definitionHash;
   String? nowRecordId;
   DateTime? generatedAt, lastEvidenceAt;
+
+  /// 定例の回を最後に完了した日時（NOWのfrontmatterのlast_occurrence_at）。完了した回のないプロジェクトと、
+  /// この欄を知らない本体ではnull。
+  DateTime? lastOccurrenceAt;
+
+  /// 最後に動いた日時。最終根拠と、定例の回を最後に完了した日時の新しいほう（本体のHOMEと同じ）。
+  /// 停滞と「最近動いた順」はこれで判断する（メモを書かずに定例をこなしているプロジェクトを止まっているとしない）。
+  DateTime? get lastActivityAt {
+    final evidence = lastEvidenceAt, occurrence = lastOccurrenceAt;
+    return evidence == null || (occurrence != null && occurrence.isAfter(evidence))
+        ? occurrence ?? evidence
+        : evidence;
+  }
+
+  /// 定例の回の完了が、最終根拠より新しい（停滞の日数を、定例の完了から数えている）。
+  bool get routineActive =>
+      lastOccurrenceAt != null &&
+      (lastEvidenceAt == null || lastOccurrenceAt!.isAfter(lastEvidenceAt!));
   String notes = '';
   final Map<String, List<NowEntry>> sections = {
     'current': [],
@@ -878,10 +896,18 @@ class HubProject {
     return days < 0 ? 0 : days;
   }
 
+  /// 定例の回を最後に完了してからの経過日数。完了が最終根拠より新しいときだけ（そうでなければnull）。
+  int? daysSinceRoutine(DateTime now) {
+    if (!routineActive) return null;
+    final days = now.difference(lastOccurrenceAt!).inDays;
+    return days < 0 ? 0 : days;
+  }
+
+  /// 最後に動いてから[projectStaleDays]日を超えた進行中のプロジェクト。定例の回を完了していれば、新しいメモがなくても停滞としない。
   bool stale(DateTime now) =>
       active &&
-      lastEvidenceAt != null &&
-      now.difference(lastEvidenceAt!) > const Duration(days: projectStaleDays);
+      lastActivityAt != null &&
+      now.difference(lastActivityAt!) > const Duration(days: projectStaleDays);
 }
 
 /// 期日・見直す日に使う暦日（YYYY-MM-DD）。本体と同じく2000〜2099年の実在する日だけ。
@@ -898,9 +924,13 @@ bool validScheduleDate(Object? value) {
 
 /// 定例の繰り返し（本体の`repeat`）。期日をunitのevery個分ずつ進める。
 class RepeatRule {
-  const RepeatRule(this.unit, this.every);
+  const RepeatRule(this.unit, this.every, [this.weekdays]);
   final String unit;
   final int every;
+
+  /// 曜日の指定（1=月 … 7=日。小さい順で重ならない）。毎週（week・1）にだけ付く。指定のない繰り返しではnull。
+  /// 次の回は、期日より後の、指定した曜日の最初の日になる（平日は1〜5）。
+  final List<int>? weekdays;
   static const units = ['day', 'week', 'month'];
 
   /// 繰り返しの間隔の上限（本体のREPEAT_EVERY_MAXと同じ）。
@@ -915,35 +945,119 @@ class RepeatRule {
     RepeatRule('month', 3),
   ];
 
-  /// 本体のrepeatLabelと同じ表示（毎日・毎週・毎月・N日ごと・N週ごと・Nか月ごと）。
-  String get label => every == 1
-      ? const {'day': '毎日', 'week': '毎週', 'month': '毎月'}[unit]!
-      : '$every${const {'day': '日', 'week': '週', 'month': 'か月'}[unit]}ごと';
+  /// 平日（月〜金）。曜日の指定に対応した本体でだけ選べる。
+  static const workdays = RepeatRule('week', 1, [1, 2, 3, 4, 5]);
 
-  Map<String, Object> toJson() => {'unit': unit, 'every': every};
+  /// 曜日の名前（1=月 … 7=日の順）。
+  static const weekdayNames = ['月', '火', '水', '木', '金', '土', '日'];
 
-  /// 本体の記録のrepeat（{unit, every, day?}）。形式が合わなければFormatException。
-  static RepeatRule parse(Object? value) {
+  /// 曜日を指定した繰り返し。[days]は順不同でよく、小さい順にそろえる。
+  factory RepeatRule.onWeekdays(Iterable<int> days) =>
+      RepeatRule('week', 1, List.unmodifiable(days.toSet().toList()..sort()));
+
+  /// 本体のrepeatLabelと同じ表示（毎日・毎週・毎月・N日ごと・N週ごと・Nか月ごと。曜日の指定は平日・土日・毎週 月・水・金）。
+  String get label {
+    final days = weekdays;
+    if (days != null && days.isNotEmpty) {
+      final key = days.join();
+      return key == '12345'
+          ? '平日'
+          : key == '67'
+          ? '土日'
+          : key == '1234567'
+          ? '毎日'
+          : '毎週 ${days.map((d) => weekdayNames[d - 1]).join('・')}';
+    }
+    return every == 1
+        ? const {'day': '毎日', 'week': '毎週', 'month': '毎月'}[unit]!
+        : '$every${const {'day': '日', 'week': '週', 'month': 'か月'}[unit]}ごと';
+  }
+
+  Map<String, Object> toJson() => {
+    'unit': unit,
+    'every': every,
+    'weekdays': ?weekdays,
+  };
+
+  /// 間隔が7日以内の繰り返し（毎日・N日ごと（7日まで）・毎週・曜日の指定）。本体のshortRepeatと同じ。
+  /// 次の回がいつも「7日以内」に入るので、待っている回を「定例」の欄にたたむ。
+  bool get shortInterval =>
+      unit == 'day' ? every <= 7 : unit == 'week' && every == 1;
+
+  /// 本体が受け付ける形か（単位・間隔の範囲と、曜日は毎週にだけ小さい順で付くこと）。依頼を書く前に確かめる。
+  bool get wellFormed =>
+      units.contains(unit) &&
+      every >= 1 &&
+      every <= maxEvery &&
+      (weekdays == null ||
+          (validWeekdays(weekdays) && unit == 'week' && every == 1));
+
+  /// 曜日の指定の形（1〜7の整数を小さい順に、重ならないように1〜7個）。
+  static bool validWeekdays(Object? value) {
+    if (value is! List || value.isEmpty || value.length > 7) return false;
+    var last = 0;
+    for (final d in value) {
+      if (d is! int || d <= last || d > 7) return false;
+      last = d;
+    }
+    return true;
+  }
+
+  /// 本体の記録のrepeat（{unit, every, day?, weekdays?}）。形式が合わなければFormatException。
+  /// 項目一覧では、曜日はrepeatの外（scheduleのweekdays）にある。それを[listedWeekdays]で渡す。
+  static RepeatRule parse(Object? value, {Object? listedWeekdays}) {
     if (value is! Map ||
         !units.contains(value['unit']) ||
         value['every'] is! int ||
         (value['every'] as int) < 1 ||
         (value['every'] as int) > maxEvery ||
-        value.keys.any((k) => !const ['unit', 'every', 'day'].contains(k)) ||
+        value.keys.any(
+          (k) => !const ['unit', 'every', 'day', 'weekdays'].contains(k),
+        ) ||
         (value['day'] != null &&
             (value['day'] is! int ||
                 (value['day'] as int) < 1 ||
                 (value['day'] as int) > 31))) {
       throw const FormatException();
     }
-    return RepeatRule(value['unit'] as String, value['every'] as int);
+    final days = value['weekdays'] ?? listedWeekdays;
+    if (days != null &&
+        (!validWeekdays(days) ||
+            value['unit'] != 'week' ||
+            value['every'] != 1)) {
+      throw const FormatException();
+    }
+    return RepeatRule(
+      value['unit'] as String,
+      value['every'] as int,
+      days == null ? null : List.unmodifiable((days as List).cast<int>()),
+    );
   }
 
   @override
   bool operator ==(Object other) =>
-      other is RepeatRule && other.unit == unit && other.every == every;
+      other is RepeatRule &&
+      other.unit == unit &&
+      other.every == every &&
+      (other.weekdays ?? const []).join() == (weekdays ?? const []).join();
   @override
-  int get hashCode => Object.hash(unit, every);
+  int get hashCode => Object.hash(unit, every, (weekdays ?? const []).join());
+}
+
+/// 日付（YYYY-MM-DD）の曜日（1=月 … 7=日）。
+int scheduleWeekday(String date) => DateTime.parse(date).weekday;
+
+/// 日付に曜日を添えた表示（例: 2026-11-23（月））。
+String dateWithWeekday(String date) =>
+    '$date（${RepeatRule.weekdayNames[scheduleWeekday(date) - 1]}）';
+
+/// [date]以降で、[weekdays]のどれかに当たる最初の日（[date]が当たっていればそのまま）。曜日を選んだときに、期日をその曜日に合わせるために使う。
+String alignToWeekdays(String date, List<int> weekdays) {
+  var day = date;
+  for (var i = 0; i < 6 && !weekdays.contains(scheduleWeekday(day)); i++) {
+    day = addScheduleDays(day, 1);
+  }
+  return day;
 }
 
 /// 定例の今の回を片付ける操作。done: 今回を完了 / skip: 今回は見送る。
@@ -1061,6 +1175,15 @@ const scheduleBucketLabels = {
       (bucket == ScheduleBucket.none || bucket == ScheduleBucket.later);
   return (bucket: bucket, hidden: hidden);
 }
+
+/// 次の回を待っている定例か（間隔の短い繰り返しがあり、期日が今日より後）。本体のawaitingRoundと同じ。
+/// 期日が来た回（今日・期限切れ）だけを期日の欄に出し、待っている回は「定例」の欄にたたむ
+/// （毎日・毎週の定例が「7日以内」に出続けないように）。見直す日まで休ませている項目は呼ぶ側で先に除く。
+/// 2週ごと・毎月などの間隔の長い定例は、ふつうの期日と同じく7日前から「7日以内」に出す。
+bool awaitingRound(NowItemRef item, String today) =>
+    item.repeat?.shortInterval == true &&
+    item.due != null &&
+    item.due!.compareTo(today) > 0;
 
 class HubDigest {
   HubDigest({required this.body, this.generatedAt, this.periodDays});

@@ -173,8 +173,9 @@ extension HubRepositoryNowItems on HubRepository {
                         !RegExp(r'^[a-f0-9]{64}$').hasMatch(from['key'])))))) {
       throw const FormatException();
     }
+    // 曜日の指定は、本体がrepeatの外（scheduleのweekdays）に書く（曜日を知らない版のアプリがrepeatを読めるように）。
     final repeat = sc is Map && sc['repeat'] != null
-        ? RepeatRule.parse(sc['repeat'])
+        ? RepeatRule.parse(sc['repeat'], listedWeekdays: sc['weekdays'])
         : null;
     final hints = <NowItemHint>[];
     final rawHints = i['hints'];
@@ -647,6 +648,8 @@ extension HubRepositoryNowItems on HubRepository {
           region = autoRegion(doc.body);
       project.generatedAt = timestamp(m['generated_at']);
       project.lastEvidenceAt = timestamp(m['last_evidence_at']);
+      // 定例の回を最後に完了した日時。完了した回のないプロジェクトと、この欄を知らない本体のNOWにはない。
+      project.lastOccurrenceAt = timestamp(m['last_occurrence_at']);
       project.nowRecordId = recordId(path);
       if (region == null ||
           m['project'] != project.id ||
