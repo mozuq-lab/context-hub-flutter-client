@@ -1235,6 +1235,12 @@ class NewProjectRequest {
 
   /// 作成と一緒に付ける領域（付けなければnull。領域に対応した本体にだけ送る）。
   final String? area;
+
+  /// 最初の次の一手（作ったプロジェクトに、本人が追加した行動として載せる。空なら送らない。対応した本体にだけ送る）。
+  final String firstAction;
+
+  /// 最初の次の一手が引き継ぐ元の行（プロジェクト未定の行など）。元の行に付けていた期日などは本体が写し、元の行は一覧から外れる。
+  final ActionSource? actionFrom;
   NewProjectRequest({
     required this.operationId,
     required this.projectId,
@@ -1245,6 +1251,8 @@ class NewProjectRequest {
     String outcome = '',
     this.outcomeLimits,
     this.area,
+    this.firstAction = '',
+    this.actionFrom,
   }) : outcome = normalizeProjectOutcome(outcome),
        _rawOutcome = outcome;
   final String _rawOutcome;
@@ -1289,6 +1297,12 @@ class NewProjectRequest {
     if (area != null && !validArea(area)) {
       return '領域は1〜$areaChars文字の1行で、前後に空白を付けずに入力してください（「$noAreaLabel」は使えません）。';
     }
+    if (firstAction.isNotEmpty && !validActionText(firstAction)) {
+      return '最初の次の一手は1行・$actionTextChars文字以内で、前後に空白を付けずに入力してください。';
+    }
+    if (actionFrom != null && firstAction.isEmpty) {
+      return '引き継ぐ行の、次の一手の文面を入力してください。';
+    }
     if (firstMemo.length > 8000 || utf8.encode(firstMemo).length > 32000) {
       return '最初のメモは8000文字までで入力してください。';
     }
@@ -1316,6 +1330,10 @@ class NewProjectRequest {
     'keywords': keywords,
     if (outcome.isNotEmpty) 'outcome': outcome,
     'area': ?area,
+    if (firstAction.isNotEmpty) 'action_text': firstAction,
+    if (firstAction.isNotEmpty) 'action_from_input': ?actionFrom?.inputId,
+    if (firstAction.isNotEmpty) 'action_from_text': ?actionFrom?.text,
+    if (firstAction.isNotEmpty) 'action_from_key': ?actionFrom?.key,
     'confirmed': true,
   };
 

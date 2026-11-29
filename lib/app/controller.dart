@@ -2492,6 +2492,7 @@ class HubController extends ChangeNotifier {
         if (found == null || (action != 'reopen') == found.resolved) {
           throw StateError('現状が更新されています。表示を確認してから操作してください。');
         }
+        _refuseTaken(parsed, found);
         if (parsed.itemRequestIdFor(itemKey) != null) {
           throw StateError('この項目は報告済みです。保存と反映を確認してください。');
         }
@@ -2738,7 +2739,8 @@ class HubController extends ChangeNotifier {
             parsed.correctionRequestIdForInput(found.inputId) != null) {
           throw StateError('この行動への依頼が反映待ちです。保存と反映を確認してください。');
         }
-        if (parsed.takenOver(found.inputId, found.text)) {
+        if (parsed.takenOver(found.inputId, found.text) ||
+            parsed.projectCreationTaking(found) != null) {
           throw StateError('この行動は既に移す依頼をしています。保存と反映を確認してください。');
         }
         item = found;
@@ -2766,17 +2768,32 @@ class HubController extends ChangeNotifier {
           'Mac miniの本体がプロジェクト未定の行動の期日・手間の目安に対応していません。本体を更新してください。',
         );
       }
-      return parsed.unassignedItems
-          .where((i) => i.key == itemKey && i.action)
-          .firstOrNull;
+      return _refuseTaken(
+        parsed,
+        parsed.unassignedItems
+            .where((i) => i.key == itemKey && i.action)
+            .firstOrNull,
+      );
     }
     // 定義だけ先に同期された統合済みのプロジェクトには、古いNOWの項目が残っていても依頼しない（本体が断る）。
     if (parsed.projects[projectId] case final owner?) {
       _refuseMerged(parsed, owner);
     }
-    return parsed.projects[projectId]?.nowItems
-        .where((i) => i.key == itemKey)
-        .firstOrNull;
+    return _refuseTaken(
+      parsed,
+      parsed.projects[projectId]?.nowItems
+          .where((i) => i.key == itemKey)
+          .firstOrNull,
+    );
+  }
+
+  /// 新しいプロジェクトの最初の次の一手として引き継ぐ依頼をした行には、反映されるまで、ほかの依頼を重ねない
+  /// （作成が反映されると行は元の一覧から外れ、後から届いた依頼を本体が断るため）。
+  static NowItemRef? _refuseTaken(HubRepository parsed, NowItemRef? item) {
+    if (item != null && parsed.projectCreationTaking(item) != null) {
+      throw StateError('この行は、新しいプロジェクトの次の一手にする依頼をしています。反映されるまで待ってください。');
+    }
+    return item;
   }
 
   /// NOWの項目に期日・次に見直す日を付ける（両方nullで外す）依頼を保存する。
@@ -3689,6 +3706,13 @@ class HubController extends ChangeNotifier {
       if (request.area != null && !parsed.intakeFeatures.areas) {
         throw StateError('Mac miniの本体が領域に対応していません。領域を空にするか、本体を更新してください。');
       }
+      // 最初の次の一手に対応していない本体へ送ると、作成の依頼ごと断られる。
+      if (request.firstAction.isNotEmpty &&
+          !parsed.intakeFeatures.projectFirstAction) {
+        throw StateError(
+          'Mac miniの本体が、作成と一緒に次の一手を足すことに対応していません。次の一手を空にするか、本体を更新してください。',
+        );
+      }
       // 保存結果が不明だった同じ依頼の確認では、自分自身を作成依頼中として重なりに数えない。
       if (!pending.any((p) => p.operationId == request.operationId)) {
         final overlap = request.overlapError(
@@ -3696,12 +3720,53 @@ class HubController extends ChangeNotifier {
           parsed.pendingProjectCreations,
         );
         if (overlap != null) throw StateError(overlap);
+        // 引き継ぐ元の行は、今の一覧に未解決で載っていて、ほかの依頼が反映待ちでないときだけ送る（本体が断る依頼を作らない）。
+        if (request.actionFrom case final from?) {
+          _checkCreationSource(parsed, from);
+        }
       }
       return await CaptureService(access, target).saveProjectCreate(request);
     } finally {
       saving = false;
       if (!_disposed) await reload();
       _changed();
+    }
+  }
+
+  /// 新しいプロジェクトの最初の次の一手として引き継ぐ行を確かめる。引き継げないときは理由を投げる。
+  /// 本人が追加した行動は「プロジェクトへ移す」、AIの行は「自分の行動にする」と同じ条件にする。
+  static void _checkCreationSource(HubRepository parsed, ActionSource from) {
+    final key = from.key;
+    final found = key == null
+        ? null
+        : [
+            for (final p in parsed.projects.values) ...p.nowItems,
+            ...parsed.unassignedItems,
+          ].where((i) => i.key == key).firstOrNull;
+    if (found == null ||
+        found.section != 'next' ||
+        found.inputId != from.inputId ||
+        found.text != from.text) {
+      throw StateError('現状が更新されています。表示を確認してから操作してください。');
+    }
+    if (found.resolved) {
+      throw StateError('完了・却下した行は、新しいプロジェクトの次の一手にできません。未解決へ戻してから操作してください。');
+    }
+    if (parsed.itemRequestIdFor(found.key) != null ||
+        parsed.scheduleRequestIdFor(found.key) != null ||
+        parsed.effortRequestIdFor(found.key) != null ||
+        parsed.contextsRequestIdFor(found.key) != null ||
+        parsed.stepsRequestIdFor(found.key) != null ||
+        parsed.waitRequestIdFor(found.key) != null ||
+        parsed.progressRequestIdFor(found.key) != null ||
+        parsed.somedayRequestIdFor(found.key) != null ||
+        (found.action &&
+            parsed.correctionRequestIdForInput(found.inputId) != null)) {
+      throw StateError('この行への依頼が反映待ちです。保存と反映を確認してください。');
+    }
+    if (parsed.takenOver(found.inputId, found.text) ||
+        parsed.projectCreationTaking(found) != null) {
+      throw StateError('この行は既に行動にするか、移す依頼をしています。保存と反映を確認してください。');
     }
   }
 
