@@ -484,6 +484,8 @@ class CaptureService {
     ActionSource? from,
     String? effort,
     List<String>? contexts,
+    String? due,
+    RepeatRule? repeat,
   }) => _serial(() async {
     final unassigned = projectId == unassignedScope;
     if (!_uuid.hasMatch(operationId) ||
@@ -491,6 +493,9 @@ class CaptureService {
         !validActionText(text) ||
         (effort != null && !itemEfforts.contains(effort)) ||
         (contexts != null && !validContextTags(contexts)) ||
+        (due != null && !validScheduleDate(due)) ||
+        // 繰り返しは期日があるときだけ付けられる。
+        (repeat != null && due == null) ||
         (from != null &&
             (!inputIdPattern.hasMatch(from.inputId) ||
                 from.text.isEmpty ||
@@ -510,6 +515,7 @@ class CaptureService {
           text,
           if (from != null) [from.inputId, from.text, from.key],
           if (effort != null || contexts != null) [effort, contexts],
+          if (due != null) [due, repeat?.toJson()],
         ]),
       ),
       {
@@ -518,6 +524,8 @@ class CaptureService {
         if (!unassigned) 'project': projectId,
         'effort': ?effort,
         'contexts': ?contexts,
+        'due': ?due,
+        'repeat': ?repeat?.toJson(),
         if (from != null)
           'meta': {
             'action_from_input': from.inputId,

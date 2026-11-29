@@ -167,7 +167,7 @@ abstract class VaultAccess {
 
 /// 起動時の操作として受け付ける名前。ほかの値は無視する。
 /// `due`は期日の通知から開いたときで、同期済みの内容を読み込んでから次の一手を開く。
-const launchActions = {'capture', 'guided', 'next', 'attention', 'due'};
+const launchActions = {'capture', 'guided', 'action', 'next', 'attention', 'due'};
 
 /// アプリを閉じている間の通知の種類。確認待ち（attention）と期日（due）。
 const notificationKinds = {'attention', 'due'};

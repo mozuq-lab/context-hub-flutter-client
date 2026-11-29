@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
 import '../parts.dart';
+import 'schedule_fields.dart';
 
 /// NOWの項目に期日と次に見直す日を付ける画面。日付は本人が選び、AIは推測しない。
 class ScheduleDialog extends StatefulWidget {
@@ -32,62 +33,16 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
 
   String? value(TextEditingController c) =>
       c.text.trim().isEmpty ? null : c.text.trim();
-  String? problem(TextEditingController c) {
-    final v = value(c);
-    return v == null || validScheduleDate(v)
-        ? null
-        : 'YYYY-MM-DDの実在する日で入力してください（2000〜2099年）。';
-  }
+  String? problem(TextEditingController c) => scheduleDateProblem(c.text);
 
-  Widget field(String key, String label, String help, TextEditingController c) {
-    final today = hubToday();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        TextField(
-          key: Key('schedule-$key'),
-          controller: c,
-          decoration: InputDecoration(
-            labelText: label,
-            hintText: 'YYYY-MM-DD',
-            helperText: help,
-            helperMaxLines: 2,
-            errorText: problem(c),
-            suffixIcon: c.text.isEmpty
-                ? null
-                : IconButton(
-                    key: Key('schedule-$key-clear'),
-                    tooltip: '外す',
-                    icon: const Icon(Icons.clear),
-                    onPressed: () => setState(c.clear),
-                  ),
-          ),
-          onChanged: (_) => setState(() {}),
-        ),
-        const SizedBox(height: 6),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final (label, days) in [
-              ('今日', 0),
-              ('明日', 1),
-              ('3日後', 3),
-              ('1週間後', 7),
-              ('2週間後', 14),
-              ('30日後', 30),
-            ])
-              ActionChip(
-                key: Key('schedule-$key-$days'),
-                label: Text(label),
-                onPressed: () =>
-                    setState(() => c.text = addScheduleDays(today, days)),
-              ),
-          ],
-        ),
-      ],
-    );
-  }
+  Widget field(String key, String label, String help, TextEditingController c) =>
+      ScheduleDateField(
+        keyPrefix: 'schedule-$key',
+        label: label,
+        help: help,
+        controller: c,
+        onChanged: () => setState(() {}),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -104,7 +59,6 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
             nextReview != widget.item.reviewAfter ||
             nextRepeat != widget.item.repeat,
         clearing = nextDue == null && nextReview == null;
-    final choices = {...RepeatRule.choices, ?widget.item.repeat}.toList();
     return HubAlertDialog(
       title: const Text('期日と次に見直す日'),
       onClose: () => Navigator.pop(context),
@@ -125,27 +79,12 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
                 const SizedBox(height: 14),
                 const Text('繰り返し（定例）', style: TextStyle(fontSize: 13)),
                 const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    ChoiceChip(
-                      key: const Key('schedule-repeat-none'),
-                      label: const Text('なし'),
-                      selected: nextRepeat == null,
-                      onSelected: (_) => setState(() => repeat = null),
-                    ),
-                    for (final r in choices)
-                      ChoiceChip(
-                        key: Key('schedule-repeat-${r.unit}-${r.every}'),
-                        label: Text(r.label),
-                        selected: nextRepeat == r,
-                        // 期日がなければ繰り返しは付けられない。
-                        onSelected: nextDue == null
-                            ? null
-                            : (_) => setState(() => repeat = r),
-                      ),
-                  ],
+                RepeatChips(
+                  keyPrefix: 'schedule-repeat',
+                  selected: nextRepeat,
+                  extra: widget.item.repeat,
+                  enabled: nextDue != null,
+                  onChanged: (r) => setState(() => repeat = r),
                 ),
                 const SizedBox(height: 4),
                 Text(

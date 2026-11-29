@@ -16,49 +16,73 @@ Future<String?> checkSecretsBeforeSave(
   String text, {
   SecretPolicy? secrets,
 }) async {
-  final rules = secrets == null || !secrets.usable
-      ? SecretPolicy.builtin
-      : secrets;
-  final findings = rules.find(text);
+  final rules = _usableRules(secrets), findings = rules.find(text);
   if (findings.isEmpty) return text;
-  final choice = await showDialog<String>(
-    context: context,
-    builder: (dialog) => HubAlertDialog(
-      key: const Key('secret-warning'),
-      title: const Text('秘密情報らしい文字列があります'),
-      onClose: () => Navigator.pop(dialog),
-      content: SizedBox(
-        width: 480,
-        child: Text(
-          '${describeSecrets(findings)}に見える文字列があります。\n\n'
-          '保存したメモは、同期先のすべての端末とバックアップに残り、後から消せません（訂正しても元のメモは残ります）。'
-          '読み取り用のAIへは伏せ字にして渡しますが、本当に秘密の値なら「伏せ字にして保存」を選んでください。',
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialog),
-          child: const Text('戻って直す'),
-        ),
-        TextButton(
-          key: const Key('secret-keep'),
-          onPressed: () => Navigator.pop(dialog, 'keep'),
-          child: const Text('そのまま保存'),
-        ),
-        FilledButton(
-          key: const Key('secret-redact'),
-          onPressed: () => Navigator.pop(dialog, 'redact'),
-          child: const Text('伏せ字にして保存'),
-        ),
-      ],
-    ),
-  );
-  return switch (choice) {
+  return switch (await _askAboutSecrets(context, findings)) {
     'redact' => rules.redact(text),
     'keep' => text,
     _ => null,
   };
 }
+
+/// 1行に1件の文面（まとめて追加する次の一手）を、行ごとに確かめる。警告は1回だけ出す。
+/// 行は別々の入力として保存されるので、1件ずつ追加したときと同じ結果になるよう、検出も伏せ字も行ごとに行う
+/// （つないだ文面に当てると、行頭・行末を見る規則が2行目以降を見逃し、行をまたぐ一致で行の数が変わる）。
+/// 保存する行（伏せ字にしたもの、またはそのまま。数と順は[lines]と同じ）を返す。戻って直すならnull。
+Future<List<String>?> checkSecretLinesBeforeSave(
+  BuildContext context,
+  List<String> lines, {
+  SecretPolicy? secrets,
+}) async {
+  final rules = _usableRules(secrets),
+      findings = [for (final line in lines) ...rules.find(line)];
+  if (findings.isEmpty) return lines;
+  return switch (await _askAboutSecrets(context, findings)) {
+    'redact' => [for (final line in lines) rules.redact(line)],
+    'keep' => lines,
+    _ => null,
+  };
+}
+
+SecretPolicy _usableRules(SecretPolicy? secrets) =>
+    secrets == null || !secrets.usable ? SecretPolicy.builtin : secrets;
+
+/// 見つかった秘密情報らしい文字列を示して、どうするかを聞く。`redact`（伏せ字にして保存）・`keep`（そのまま保存）・null（戻って直す）。
+Future<String?> _askAboutSecrets(
+  BuildContext context,
+  List<SecretFinding> findings,
+) => showDialog<String>(
+  context: context,
+  builder: (dialog) => HubAlertDialog(
+    key: const Key('secret-warning'),
+    title: const Text('秘密情報らしい文字列があります'),
+    onClose: () => Navigator.pop(dialog),
+    content: SizedBox(
+      width: 480,
+      child: Text(
+        '${describeSecrets(findings)}に見える文字列があります。\n\n'
+        '保存したメモは、同期先のすべての端末とバックアップに残り、後から消せません（訂正しても元のメモは残ります）。'
+        '読み取り用のAIへは伏せ字にして渡しますが、本当に秘密の値なら「伏せ字にして保存」を選んでください。',
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(dialog),
+        child: const Text('戻って直す'),
+      ),
+      TextButton(
+        key: const Key('secret-keep'),
+        onPressed: () => Navigator.pop(dialog, 'keep'),
+        child: const Text('そのまま保存'),
+      ),
+      FilledButton(
+        key: const Key('secret-redact'),
+        onPressed: () => Navigator.pop(dialog, 'redact'),
+        child: const Text('伏せ字にして保存'),
+      ),
+    ],
+  ),
+);
 
 class NoticeBox extends StatelessWidget {
   const NoticeBox(this.text, {super.key, this.error = false});
