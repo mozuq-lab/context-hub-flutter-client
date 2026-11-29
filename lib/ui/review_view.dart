@@ -31,6 +31,23 @@ String groupNote(ReviewRepository r, ReviewCandidate i) {
   return '';
 }
 
+/// 確認待ちのプロジェクト案（[items]）と同じ対象を指すと本体が見なした、既にあるプロジェクトの名前。
+/// 名前は確認待ち一覧のプロジェクトの一覧から引き、見つからなければIDを示す。対応前の本体では空。
+List<String> similarProjectTitles(
+  ReviewRepository r,
+  Iterable<ReviewCandidate> items,
+) => [
+  for (final id in {for (final i in items) ...i.similarProjects})
+    r.projects.where((p) => p['id'] == id).firstOrNull?['title'] as String? ??
+        id,
+];
+
+/// 既にあるプロジェクトと似ている確認待ちのプロジェクト案を、一覧の行で示す。
+String similarNote(ReviewRepository r, ReviewCandidate i) {
+  final titles = similarProjectTitles(r, [i, ...r.groupMembers(i)]);
+  return titles.isEmpty ? '' : '\n似たプロジェクトがあります: ${titles.join('、')}';
+}
+
 /// 採用した方針の見直しの状態を、一覧の行に添える。見直す時期の方針と、「まだ有効」の依頼を保存済みの方針だけ。
 String policyNote(ReviewRepository r, ReviewCandidate i) {
   final review = i.policyReview;
@@ -94,7 +111,7 @@ class ReviewView extends StatelessWidget {
                 key: Key('review-${i.id}'),
                 title: Text(i.title),
                 subtitle: Text(
-                  '${i.label} · ${reviewState(i)}${groupNote(r, i)}${requestNote(r, i)}${policyNote(r, i)}',
+                  '${i.label} · ${reviewState(i)}${groupNote(r, i)}${similarNote(r, i)}${requestNote(r, i)}${policyNote(r, i)}',
                 ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.push(
@@ -187,6 +204,10 @@ class _ReviewDetailState extends State<ReviewDetail> {
         exclude: {...excluded},
       );
       if (!mounted) return;
+      final similar = similarProjectTitles(c.review!, [
+        ticket.candidate,
+        ...ticket.covers,
+      ]);
       final yes = await showDialog<bool>(
         context: context,
         builder: (context) => HubAlertDialog(
@@ -213,6 +234,16 @@ class _ReviewDetailState extends State<ReviewDetail> {
                     ),
                   if (action == 'retire')
                     const Text('自動適用を止めます。本文と採用履歴は保持します。'),
+                  // 既にあるプロジェクトと似ている案を採用すると、別のプロジェクトがもう1つできる。
+                  if (action == 'approve' && similar.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        '似たプロジェクトが既にあります: ${similar.map((t) => '「$t」').join()}。採用すると、別のプロジェクトとして作ります。',
+                        key: const Key('review-similar-confirm'),
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
                   if (ticket.covers.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
@@ -529,6 +560,15 @@ class _ReviewDetailState extends State<ReviewDetail> {
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),
                           child: NoticeBox(warning),
+                        ),
+                      if (similarProjectTitles(c.review!, [item, ...included])
+                          case final similar when similar.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: NoticeBox(
+                            '似たプロジェクトが既にあります: ${similar.map((t) => '「$t」').join()}。採用すると、別のプロジェクトとして作ります。同じものなら却下し、別の取り組みなら採用してください。',
+                            key: const Key('review-similar-projects'),
+                          ),
                         ),
                       if (members.isNotEmpty)
                         Padding(
