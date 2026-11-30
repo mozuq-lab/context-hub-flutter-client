@@ -14,6 +14,7 @@ import 'intake_page.dart';
 import 'next_page.dart';
 import 'people_page.dart';
 import 'project_page.dart';
+import 'projects_page.dart';
 import 'search_page.dart';
 import 'someday_page.dart';
 import 'weekly_page.dart';
@@ -147,6 +148,8 @@ class HubViewState extends State<HubView> {
       } else {
         children.addAll(projectView(project));
       }
+    } else if (page == 'projects') {
+      children.addAll(projectsView());
     } else if (page == 'people') {
       children.addAll(peopleView());
     } else if (page.startsWith('person:')) {

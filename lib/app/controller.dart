@@ -684,6 +684,25 @@ class HubController extends ChangeNotifier {
     _changed();
   }
 
+  // ---- メニューの欄の開閉（端末ごと。Vaultには書かない） ----
+  /// メニューで畳んでいる欄（`projects`・`browse`）。settings.jsonの`navCollapsed`。
+  Set<String> navCollapsed = {};
+
+  /// メニューの欄を畳む・開く。表示の好みなので、端末に保存できなくても切り替えは続ける。
+  Future<void> setNavCollapsed(String section, bool collapsed) async {
+    await _loadSeen();
+    navCollapsed = {
+      ...navCollapsed.where((s) => s != section),
+      if (collapsed) section,
+    };
+    _changed();
+    try {
+      await _writeSettings();
+    } catch (_) {
+      // 保存できなくても、この起動の間は畳んだままにする。
+    }
+  }
+
   /// 前回の読込から変わっていないか。ファイルの更新時刻と大きさが分かる端末ではそれで、分からなければ本文で比べる。
   static bool _sameSnapshot(VaultSnapshot a, VaultSnapshot b) {
     if (!listEquals(a.warnings, b.warnings) || a.recognized != b.recognized) {
@@ -3934,6 +3953,12 @@ class HubController extends ChangeNotifier {
                 as Map<String, dynamic>;
       }
       if (value is Map) autoReload = value['autoReload'] != false;
+      if (value is Map && value['navCollapsed'] is List) {
+        navCollapsed = {
+          for (final v in value['navCollapsed'] as List)
+            if (v is String) v,
+        };
+      }
       if (value is Map && value['today'] is Map) {
         _today = Map<String, dynamic>.from(value['today'] as Map);
       }
@@ -3978,6 +4003,7 @@ class HubController extends ChangeNotifier {
     if (_today.isNotEmpty) 'today': _today,
     if (_weekly.isNotEmpty) 'weeklyReview': _weekly,
     if (!autoReload) 'autoReload': false,
+    if (navCollapsed.isNotEmpty) 'navCollapsed': navCollapsed.toList()..sort(),
     if (_attention.identity != null || attentionNotify || dueNotify)
       'attention': AttentionSettings(
         _attention,

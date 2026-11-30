@@ -275,9 +275,27 @@ extension HubProjectPage on HubViewState {
       if (sources.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
-          child: NoticeBox(
-            '統合されたプロジェクト: ${sources.map((p) => p.title).join('、')}\nこれらを指定したメモ・完了報告・日付も、このプロジェクトのものとして読んでいます。',
-            key: const Key('project-merge-sources'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              NoticeBox(
+                '統合されたプロジェクト: ${sources.map((p) => p.title).join('、')}\nこれらを指定したメモ・完了報告・日付も、このプロジェクトのものとして読んでいます。',
+                key: const Key('project-merge-sources'),
+              ),
+              // 統合済みのプロジェクトはメニューに出さないので、取り消しのためにここから開けるようにする。
+              Wrap(
+                spacing: 4,
+                children: [
+                  for (final source in sources)
+                    TextButton(
+                      key: Key('project-merge-source-${source.id}'),
+                      onPressed: () =>
+                          widget.onNavigate('project:${source.id}'),
+                      child: Text('「${source.title}」を開く'),
+                    ),
+                ],
+              ),
+            ],
           ),
         ),
       if (merging)
