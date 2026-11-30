@@ -1,0 +1,324 @@
+part of '../controller.dart';
+
+/// プロジェクトの状態・統合と取り消し・名前と別名とキーワード・領域と領域の語彙・新しいプロジェクトの作成の依頼。
+extension HubControllerProjectRequests on HubController {
+  /// 表示中の定義hashに結び付けて、プロジェクトの状態変更をInputへ依頼する。
+  Future<CaptureResult> requestProjectStatus(
+    String projectId,
+    String expectedHash,
+    String status,
+  ) async {
+    final target = location, epoch = _epoch;
+    if (target == null ||
+        repository == null ||
+        loading ||
+        saving ||
+        error != null ||
+        captureWarning != null) {
+      throw StateError('保存先と確認情報を先に確認してください。');
+    }
+    saving = true;
+    _changed();
+    try {
+      final fresh = await access.readSnapshot(target);
+      if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
+      final parsed = HubRepository(fresh);
+      repository = parsed;
+      _changed();
+      final project = parsed.projects[projectId];
+      if (project == null || project.definitionHash != expectedHash) {
+        throw StateError('プロジェクト定義が変更されています。表示を確認してから操作してください。');
+      }
+      if (parsed.projectStatusRequestIdFor(projectId) != null) {
+        throw StateError('このプロジェクトの状態変更は依頼済みです。保存と反映を確認してください。');
+      }
+      if (parsed.projectDefinitionRequestIdFor(projectId) != null ||
+          parsed.projectAreaRequestIdFor(projectId) != null) {
+        throw StateError('呼び名とキーワード・領域の変更が反映されるまで待ってから依頼してください。');
+      }
+      HubController._refuseMerged(parsed, project);
+      if (pending.isNotEmpty) {
+        throw StateError('保存確認待ちの操作があります。保存と反映で確認してから依頼してください。');
+      }
+      // 状態を含めないことで、保存結果が不明なまま別の状態を依頼する二重送信を防ぐ。
+      // 最新の変更記録を含め、同じ定義へ戻った後の依頼が過去の操作と混ざらないようにする。
+      final key =
+          '${target.identity}/project-status/$projectId/$expectedHash/${parsed.latestStatusChangeId(projectId) ?? '-'}';
+      final operation = _reviewOperations.putIfAbsent(
+        key,
+        () => const Uuid().v4(),
+      );
+      final result = await CaptureService(
+        access,
+        target,
+      ).saveProjectStatus(operation, project, status);
+      if (result.saved) _reviewOperations.remove(key);
+      return result;
+    } finally {
+      saving = false;
+      if (!_disposed) await reload();
+      _changed();
+    }
+  }
+
+  /// 表示中の2つの定義hashに結び付けて、プロジェクトの統合（[unmerge]なら取り消し）をInputへ依頼する。
+  ///
+  /// 統合すると、統合元の入力・完了報告・日付を統合先のものとして読む（原文と記録は動かさない）。
+  Future<CaptureResult> requestProjectMerge(
+    String fromId,
+    String fromHash,
+    String intoId,
+    String intoHash, {
+    bool unmerge = false,
+  }) {
+    late HubProject from, into;
+    return _confirmedRequest(
+      (parsed) {
+        final a = parsed.projects[fromId], b = parsed.projects[intoId];
+        if (a == null ||
+            b == null ||
+            a.definitionHash != fromHash ||
+            b.definitionHash != intoHash) {
+          throw StateError('プロジェクト定義が変更されています。表示を確認してから操作してください。');
+        }
+        for (final p in [a, b]) {
+          if (parsed.projectMergeRequestIdFor(p.id) != null ||
+              parsed.projectDefinitionRequestIdFor(p.id) != null ||
+              parsed.projectStatusRequestIdFor(p.id) != null ||
+              parsed.projectAreaRequestIdFor(p.id) != null) {
+            throw StateError('「${p.title}」への依頼が反映待ちです。保存と反映を確認してください。');
+          }
+        }
+        if (unmerge) {
+          if (a.mergedInto != intoId) {
+            throw StateError('統合先が変わっています。表示を確認してから操作してください。');
+          }
+        } else {
+          if (fromId == intoId) throw StateError('別のプロジェクトを統合先に選んでください。');
+          if (a.mergedInto != null) {
+            throw StateError('「${a.title}」は既に統合済みです。');
+          }
+          if (b.mergedInto != null) {
+            throw StateError('「${b.title}」は統合済みです。統合先を選び直してください。');
+          }
+          if (parsed.projects.values.any((p) => p.mergedInto == fromId)) {
+            throw StateError(
+              '「${a.title}」にはほかのプロジェクトが統合されています。先にそちらの統合を取り消してください。',
+            );
+          }
+        }
+        from = a;
+        into = b;
+        // 最新の統合の記録を含め、取り消した後の同じ定義への依頼が過去の操作と混ざらないようにする。
+        return 'project-${unmerge ? 'unmerge' : 'merge'}/$fromId/$fromHash/$intoId/$intoHash/${parsed.latestMergeChangeId(fromId) ?? '-'}';
+      },
+      (service, parsed, operation) =>
+          service.saveProjectMerge(operation, from, into, unmerge: unmerge),
+    );
+  }
+
+  /// 表示中の定義hashに結び付けて、名前・別名・キーワードの変更をInputへ依頼する。
+  Future<CaptureResult> requestProjectDefinition(
+    String projectId,
+    String expectedHash,
+    ProjectDefinitionDraft next,
+  ) {
+    late HubProject project;
+    return _confirmedRequest(
+      (parsed) {
+        final found = parsed.projects[projectId];
+        if (found == null || found.definitionHash != expectedHash) {
+          throw StateError('プロジェクト定義が変更されています。表示を確認してから操作してください。');
+        }
+        if (parsed.projectDefinitionRequestIdFor(projectId) != null ||
+            parsed.projectStatusRequestIdFor(projectId) != null ||
+            parsed.projectAreaRequestIdFor(projectId) != null) {
+          throw StateError('このプロジェクトへの依頼が反映待ちです。保存と反映を確認してください。');
+        }
+        HubController._refuseMerged(parsed, found);
+        // 望む結果に対応していない本体へ送ると、依頼ごと断られる。
+        if (next.outcome != null &&
+            parsed.intakeFeatures.projectOutcome == null) {
+          throw StateError('Mac miniの本体が望む結果に対応していません。本体を更新してください。');
+        }
+        final problem = next.problem;
+        if (problem != null) throw StateError(problem);
+        if (next.sameAs(found)) {
+          throw StateError('名前・別名・キーワード・望む結果に変更がありません。');
+        }
+        project = found;
+        // 変更後の内容と最新の変更記録を含め、同じ定義へ戻す依頼が過去の操作と混ざらないようにする。
+        return 'project-definition/$projectId/$expectedHash/${digest(jsonEncode([next.title, next.aliases, next.keywords, if (next.outcome != null) next.outcome]))}/${parsed.latestDefinitionChangeId(projectId) ?? '-'}';
+      },
+      (service, parsed, operation) =>
+          service.saveProjectDefinition(operation, project, next),
+    );
+  }
+
+  /// プロジェクトに領域を付ける・変える・外す（[area]がnull）依頼。表示中の定義hash（[expectedHash]）に結び付ける。
+  /// 領域は本人が選び、AIは付けない。本体はメモの関連付けをやり直さない（登録簿のhashに含めない）。
+  Future<CaptureResult> requestProjectArea(
+    String projectId,
+    String expectedHash,
+    String? area,
+  ) {
+    if (area != null && !validArea(area)) {
+      throw StateError('領域は1〜$areaChars文字の1行で、前後に空白を付けずに入力してください（「$noAreaLabel」は使えません）。');
+    }
+    late HubProject project;
+    return _confirmedRequest(
+      (parsed) {
+        if (!parsed.intakeFeatures.areas) {
+          throw StateError('Mac miniの本体が領域に対応していません。本体を更新してください。');
+        }
+        final found = parsed.projects[projectId];
+        if (found == null || found.definitionHash != expectedHash) {
+          throw StateError('プロジェクト定義が変更されています。表示を確認してから操作してください。');
+        }
+        if (parsed.projectDefinitionRequestIdFor(projectId) != null ||
+            parsed.projectStatusRequestIdFor(projectId) != null ||
+            parsed.projectAreaRequestIdFor(projectId) != null) {
+          throw StateError('このプロジェクトへの依頼が反映待ちです。保存と反映を確認してください。');
+        }
+        HubController._refuseMerged(parsed, found);
+        if (found.area == area) {
+          throw StateError(area == null ? '外す領域はありません。' : '既に領域「$area」です。');
+        }
+        project = found;
+        // 変更後の領域と最新の変更記録を含め、同じ領域へ戻す依頼が過去の操作と混ざらないようにする。
+        return 'project-area/$projectId/$expectedHash/${digest(jsonEncode([area]))}/${parsed.latestAreaChangeId(projectId) ?? '-'}';
+      },
+      (service, parsed, operation) =>
+          service.saveProjectArea(operation, project, area),
+    );
+  }
+
+  /// 領域の語彙（領域を選ぶときの一覧、並びも含む）を変える依頼。Vaultの好みに置き、すべての端末で同じ一覧と並びを使う。
+  /// 好みをそろえる設定とは関係なく送る。語彙から外した領域は、付いているプロジェクトに残る。
+  Future<CaptureResult> requestAreaVocabulary(List<String> items) {
+    if (!validAreaVocabulary(items)) {
+      throw StateError('領域は$areaVocabularyMax個まで、同じ領域を重ねずに入力してください。');
+    }
+    late String payload;
+    return _confirmedRequest(
+      (parsed) {
+        if (!parsed.intakeFeatures.areas) {
+          throw StateError('Mac miniの本体が領域に対応していません。本体を更新してください。');
+        }
+        if (listEquals(parsed.areaVocabulary, items)) {
+          throw StateError('領域の一覧は変わっていません。');
+        }
+        // 変えた日時は、知っている版（Vaultの版・反映待ちの版）より必ず後にする（遅れて届いた古い変更で巻き戻さないため）。
+        final known = parsed.vocabularyAt('areas');
+        final now = DateTime.now().toUtc(),
+            after = known?.add(const Duration(milliseconds: 1));
+        payload = encodePreferencesPayload(_deviceName, {
+          'areas': (
+            at: after != null && after.isAfter(now) ? after : now,
+            value: {'items': items},
+          ),
+        });
+        return 'areas-vocabulary/${digest(jsonEncode([parsed.sharedPreferences['areas']?.requestId, known?.toIso8601String(), items]))}';
+      },
+      (service, parsed, operation) =>
+          service.savePreferences(operation, payload),
+    );
+  }
+
+  /// 新しいプロジェクトの作成を依頼する。操作IDとプロジェクトIDは入力フォームが持ち、
+  /// 保存結果が不明なときは同じ操作IDで確認する。
+  Future<CaptureResult> requestProjectCreate(NewProjectRequest request) async {
+    final target = location, epoch = _epoch;
+    if (target == null ||
+        repository == null ||
+        loading ||
+        saving ||
+        error != null ||
+        captureWarning != null) {
+      throw StateError('保存先と確認情報を先に確認してください。');
+    }
+    final problem = request.formatError;
+    if (problem != null) throw StateError(problem);
+    saving = true;
+    _changed();
+    try {
+      final fresh = await access.readSnapshot(target);
+      if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
+      final parsed = HubRepository(fresh);
+      repository = parsed;
+      _changed();
+      if (pending.any((p) => p.operationId != request.operationId)) {
+        throw StateError('保存確認待ちの操作があります。保存と反映で確認してから依頼してください。');
+      }
+      // 望む結果に対応していない本体へ送ると、作成の依頼ごと断られる。
+      if (request.outcome.isNotEmpty &&
+          parsed.intakeFeatures.projectOutcome == null) {
+        throw StateError('Mac miniの本体が望む結果に対応していません。望む結果を空にするか、本体を更新してください。');
+      }
+      if (request.area != null && !parsed.intakeFeatures.areas) {
+        throw StateError('Mac miniの本体が領域に対応していません。領域を空にするか、本体を更新してください。');
+      }
+      // 最初の次の一手に対応していない本体へ送ると、作成の依頼ごと断られる。
+      if (request.firstAction.isNotEmpty &&
+          !parsed.intakeFeatures.projectFirstAction) {
+        throw StateError(
+          'Mac miniの本体が、作成と一緒に次の一手を足すことに対応していません。次の一手を空にするか、本体を更新してください。',
+        );
+      }
+      // 保存結果が不明だった同じ依頼の確認では、自分自身を作成依頼中として重なりに数えない。
+      if (!pending.any((p) => p.operationId == request.operationId)) {
+        final overlap = request.overlapError(
+          parsed.projects.values,
+          parsed.pendingProjectCreations,
+        );
+        if (overlap != null) throw StateError(overlap);
+        // 引き継ぐ元の行は、今の一覧に未解決で載っていて、ほかの依頼が反映待ちでないときだけ送る（本体が断る依頼を作らない）。
+        if (request.actionFrom case final from?) {
+          _checkCreationSource(parsed, from);
+        }
+      }
+      return await CaptureService(access, target).saveProjectCreate(request);
+    } finally {
+      saving = false;
+      if (!_disposed) await reload();
+      _changed();
+    }
+  }
+
+  /// 新しいプロジェクトの最初の次の一手として引き継ぐ行を確かめる。引き継げないときは理由を投げる。
+  /// 本人が追加した行動は「プロジェクトへ移す」、AIの行は「やることに確定」と同じ条件にする。
+  static void _checkCreationSource(HubRepository parsed, ActionSource from) {
+    final key = from.key;
+    final found = key == null
+        ? null
+        : [
+            for (final p in parsed.projects.values) ...p.nowItems,
+            ...parsed.unassignedItems,
+          ].where((i) => i.key == key).firstOrNull;
+    if (found == null ||
+        found.section != 'next' ||
+        found.inputId != from.inputId ||
+        found.text != from.text) {
+      throw StateError('現状が更新されています。表示を確認してから操作してください。');
+    }
+    if (found.resolved) {
+      throw StateError('完了・却下した行は、新しいプロジェクトの次の一手にできません。未解決へ戻してから操作してください。');
+    }
+    if (parsed.itemRequestIdFor(found.key) != null ||
+        parsed.scheduleRequestIdFor(found.key) != null ||
+        parsed.effortRequestIdFor(found.key) != null ||
+        parsed.contextsRequestIdFor(found.key) != null ||
+        parsed.stepsRequestIdFor(found.key) != null ||
+        parsed.waitRequestIdFor(found.key) != null ||
+        parsed.progressRequestIdFor(found.key) != null ||
+        parsed.somedayRequestIdFor(found.key) != null ||
+        (found.action &&
+            parsed.correctionRequestIdForInput(found.inputId) != null)) {
+      throw StateError('この行への依頼が反映待ちです。保存と反映を確認してください。');
+    }
+    if (parsed.takenOver(found.inputId, found.text) ||
+        parsed.projectCreationTaking(found) != null) {
+      throw StateError('この行は既に「やることに確定」したか、移す依頼をしています。保存と反映を確認してください。');
+    }
+  }
+}

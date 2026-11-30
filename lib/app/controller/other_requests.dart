@@ -1,0 +1,374 @@
+part of '../controller.dart';
+
+/// そのほかの依頼（整理のやり直し・資料・人・送った依頼の取り下げ・記録に聞く・「片付いたかも」の見送り・
+/// 生成物の競合・アイデアを束ねる・今週の気づきへの反応・下書きの見送り）。
+extension HubControllerOtherRequests on HubController {
+  /// 整理（AIの読み取り）に失敗したメモ1件を、次の整理でもう一度試すよう頼む。
+  /// 本人が見た失敗の試行回数に結び付け、同じ失敗へは重ねて頼まない（本体も1回だけ試す）。
+  Future<CaptureResult> requestOrganizeRetry(String inputId) {
+    late int attempts;
+    return _confirmedRequest(
+      (parsed) {
+        if (!parsed.intakeFeatures.organizeRetry) {
+          throw StateError('Mac miniの本体が整理のやり直しに対応していません。本体を更新してください。');
+        }
+        final found = parsed.failedAttemptsFor(inputId);
+        if (found == null) {
+          throw StateError('このメモは整理に失敗していません。表示を確認してください。');
+        }
+        if (!parsed.organizeRetryable(inputId)) {
+          throw StateError('このメモには訂正が届いているか、訂正を依頼中です。訂正した後のメモが整理されるので、やり直しは要りません。');
+        }
+        if (parsed.organizeRetryRequestIdFor(inputId) != null ||
+            parsed.organizeRetryQueued(inputId)) {
+          throw StateError('このメモのやり直しは依頼済みです。次の整理を待ってください。');
+        }
+        attempts = found;
+        return 'organize-retry/$inputId/$attempts';
+      },
+      (service, parsed, operation) =>
+          service.saveOrganizeRetry(operation, inputId, attempts),
+    );
+  }
+
+  /// 保存済みのメモを資料棚に載せる・名前を変える・外した資料を戻す（[action]が`add`）か、資料棚から外す（`remove`）依頼。
+  /// [title]は本人が付ける資料の名前（`add`だけ）。nullならAIの要約を資料の名前にする。
+  Future<CaptureResult> requestReferenceMark(
+    String inputId,
+    String action, {
+    String? title,
+  }) {
+    late int max;
+    return _confirmedRequest(
+      (parsed) {
+        final features = parsed.intakeFeatures;
+        if (!features.references) {
+          throw StateError('Mac miniの本体が資料棚の編集に対応していません。本体を更新してください。');
+        }
+        max = features.referenceTitleMax ?? referenceTitleChars;
+        if (!const ['add', 'remove'].contains(action) ||
+            (title != null &&
+                (action != 'add' || !validReferenceTitle(title, max: max)))) {
+          throw StateError('資料の名前は1行・$max文字以内で、前後に空白を付けずに書いてください。');
+        }
+        if (title != null && parsed.secretInReferenceTitle(title)) {
+          throw StateError(referenceTitleSecretMessage);
+        }
+        final input = parsed.inputRecord(inputId);
+        if (input == null) {
+          throw StateError('資料にするメモが見つかりません。同期してから、表示を確認してください。');
+        }
+        if (input.kind != 'memo' && input.kind != 'work-summary') {
+          throw StateError('資料にできるのはメモと作業要約だけです。');
+        }
+        if (parsed.referenceRequestIdFor(inputId) != null) {
+          throw StateError('この資料への依頼が反映待ちです。資料棚に反映されてから、もう一度操作してください。');
+        }
+        final entry = parsed.referenceEntryOf(inputId);
+        if (action == 'remove' && entry == null) {
+          throw StateError('このメモは資料棚にありません。表示を確認してください。');
+        }
+        if (action == 'add' && entry != null && entry.title == title) {
+          throw StateError(
+            title == null ? 'このメモはすでに資料棚にあります。' : '資料の名前は変わっていません。',
+          );
+        }
+        return 'reference-mark/$inputId/$action/${title ?? ''}';
+      },
+      (service, parsed, operation) => service.saveReferenceMark(
+        operation,
+        inputId,
+        action,
+        title: title,
+        titleMax: max,
+      ),
+    );
+  }
+
+  /// 人の登録（[personId]がまだない人）・名前と呼び名の変更・外す依頼。
+  /// 変更と外すは、表示中の定義hash（[expectedHash]）に結び付ける。[draft]は外すときだけnull。
+  Future<CaptureResult> requestPerson(
+    String personId,
+    String action, {
+    String? expectedHash,
+    PersonDraft? draft,
+  }) => _confirmedRequest(
+    (parsed) {
+      if (!parsed.intakeFeatures.people) {
+        throw StateError('Mac miniの本体がまだ人の登録に対応していません。本体を更新してください。');
+      }
+      final found = parsed.people[personId];
+      if (action == 'add') {
+        if (found != null ||
+            parsed.pendingPersonAdds.any((p) => p.personId == personId)) {
+          // 同じ登録の保存結果が不明だった場合の確認は、同じ操作IDで受け付ける。
+          if (!parsed.pendingPersonAdds.any(
+            (p) => p.personId == personId && p.name == draft?.name,
+          )) {
+            throw StateError('同じIDの人が既にいます。画面を開き直してください。');
+          }
+        }
+      } else {
+        if (found == null || found.definitionHash != expectedHash) {
+          throw StateError('人の定義が変更されています。表示を確認してから操作してください。');
+        }
+        if (parsed.personRequestIdFor(personId) != null) {
+          throw StateError('この人への依頼が反映待ちです。保存と反映を確認してください。');
+        }
+      }
+      if (draft != null) {
+        final problem = draft.problem;
+        if (problem != null) throw StateError(problem);
+        final other = draft.overlap(parsed.peopleForOverlap, except: personId);
+        if (other != null) {
+          throw StateError('名前か呼び名が「${other.name}」と重なります。別の呼び名にしてください。');
+        }
+        if (found != null && action == 'edit' && draft.sameAs(found)) {
+          throw StateError('名前・呼び名に変更がありません。');
+        }
+      }
+      return 'person-definition/$personId/$action/${expectedHash ?? '-'}/${digest(jsonEncode([draft?.name, draft?.aliases]))}/${parsed.latestPersonChangeId(personId) ?? '-'}';
+    },
+    (service, parsed, operation) => service.savePersonDefinition(
+      operation,
+      personId: personId,
+      action: action,
+      expectedHash: expectedHash,
+      draft: draft,
+    ),
+  );
+
+  /// この端末が保存し、まだMac miniが受け付けていない依頼か（取り下げられる）。
+  /// 受け付けられなかった依頼（形式の誤り・理由付きで断ったもの）も、ファイルを消して片付けられる。
+  bool canWithdraw(IntakeStatus status) =>
+      access.withdrawSupported &&
+      ownRequests.containsKey(status.id) &&
+      const ['waiting', 'rejected'].contains(status.state);
+
+  /// この端末が保存した依頼を取り下げる（Inputの依頼と添えたファイルを消す）。消す直前にVaultを読み直し、
+  /// 受け付けの記録が同期されていれば消さない。削除がMac miniへ伝わる前に受け付けられることはあり得るので、
+  /// 結果は取り下げた依頼の一覧（[withdrawnRequests]）で、受付の記録が後から届いたかを見て示す。
+  Future<void> withdrawRequest(String requestId) async {
+    final target = location, epoch = _epoch;
+    if (target == null ||
+        repository == null ||
+        loading ||
+        saving ||
+        error != null ||
+        captureWarning != null) {
+      throw StateError('保存先と確認情報を先に確認してください。');
+    }
+    final operationId = ownRequests[requestId];
+    if (operationId == null || !access.withdrawSupported) {
+      throw StateError('この端末から保存した依頼だけを取り下げられます。');
+    }
+    saving = true;
+    _changed();
+    try {
+      final fresh = HubRepository(await access.readSnapshot(target));
+      if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
+      repository = fresh;
+      _changed();
+      final status = fresh.intake.where((s) => s.id == requestId).firstOrNull;
+      if (status == null) {
+        throw StateError('依頼が見つかりません。既に取り下げたか、同期で消えた可能性があります。');
+      }
+      if (!const ['waiting', 'rejected'].contains(status.state)) {
+        throw StateError(
+          'Mac miniが既に受け取っているため、取り下げられません。逆の操作（訂正・未解決に戻すなど）をしてください。',
+        );
+      }
+      await CaptureService(access, target).withdraw(operationId, status.title);
+      _tracked.remove(requestId);
+      // 同じ操作をもう一度したときに、取り下げた操作IDを使い回さない（新しい依頼として保存する）。
+      _reviewOperations.removeWhere((_, value) => value == operationId);
+    } finally {
+      saving = false;
+      if (!_disposed) await reload();
+      _changed();
+    }
+  }
+
+  /// 「記録に聞く」の問いを保存する。答えは本体の次の整理のときに作られ、同期で届く。
+  Future<CaptureResult> requestAsk(String question, String? project) {
+    final text = question.trim();
+    if (text.isEmpty || text.length > askQuestionChars) {
+      throw StateError('問いは1〜$askQuestionChars文字で入力してください。');
+    }
+    return _confirmedRequest(
+      (parsed) {
+        if (!parsed.intakeFeatures.ask) {
+          throw StateError('今は「記録に聞く」を使えません。Mac miniの本体を更新するか、この機能をオンにしてください。');
+        }
+        if (project != null && !parsed.projects.containsKey(project)) {
+          throw StateError('プロジェクトが見つかりません。選び直してください。');
+        }
+        // 同じ問いを聞き直す場合も、新しい問いとして送る（前の答えの後に記録が増えていることがあるため）。
+        return 'ask/${digest('$text\n${project ?? ''}')}/${parsed.asks.length}';
+      },
+      (service, parsed, operation) => service.saveAsk(operation, text, project),
+    );
+  }
+
+  /// 「片付いたかも」が違うとき、そのメモからの候補を見送る依頼を保存する。項目の完了・解決は変えない。
+  Future<CaptureResult> requestHintDismiss(
+    String projectId,
+    String itemKey,
+    String inputId,
+  ) {
+    late NowItemRef item;
+    return _confirmedRequest(
+      (parsed) {
+        // 定義だけ先に同期された統合済みのプロジェクトには、古いNOWの項目が残っていても依頼しない（本体が断る）。
+        if (parsed.projects[projectId] case final owner?) {
+          HubController._refuseMerged(parsed, owner);
+        }
+        final found = parsed.projects[projectId]?.nowItems
+            .where((i) => i.key == itemKey)
+            .firstOrNull;
+        if (found == null ||
+            found.resolved ||
+            !found.hints.any((h) => h.inputId == inputId)) {
+          throw StateError('現状が更新されています。表示を確認してから操作してください。');
+        }
+        if (parsed.itemRequestIdFor(itemKey) != null) {
+          throw StateError('この項目は完了・解決を報告済みです。保存と反映を確認してください。');
+        }
+        if (parsed.hintDismissRequestIdFor(itemKey, inputId) != null) {
+          throw StateError('この候補は見送り済みです。保存と反映を確認してください。');
+        }
+        item = found;
+        return 'hint/$projectId/$itemKey/$inputId';
+      },
+      (service, parsed, operation) =>
+          service.saveHintDismiss(operation, projectId, item, inputId),
+    );
+  }
+
+  /// 手で書き換えて止まったNOWを、表示中のNOW.mdのhashに結び付けて生成版へ戻す依頼を保存する。
+  Future<CaptureResult> requestConflictResolve(
+    String projectId,
+    String expectedHash,
+  ) {
+    late HubProject project;
+    return _confirmedRequest(
+      (parsed) {
+        final found = parsed.projects[projectId];
+        if (found?.nowConflict?.nowHash != expectedHash) {
+          throw StateError('現状が更新されています。表示を確認してから操作してください。');
+        }
+        if (parsed.conflictRequestIdFor(projectId) != null) {
+          throw StateError('生成版に戻す依頼は送信済みです。保存と反映を確認してください。');
+        }
+        project = found!;
+        return 'conflict-resolve/$projectId/$expectedHash';
+      },
+      (service, parsed, operation) =>
+          service.saveConflictResolve(operation, project),
+    );
+  }
+
+  /// 表示中のアイデアのhash。確認の画面を出すときに取り、依頼に渡す。読めなければnull。
+  String? ideaSeenHash(String id) {
+    final repo = repository, record = repo?.ideaRecord(id);
+    final raw = record == null ? null : repo!.snapshot.files[record.path];
+    return raw == null ? null : digest(raw);
+  }
+
+  /// 似ているアイデアの組を束ねる（link）か、別の話とする（separate）依頼を保存する。
+  /// 束ねるのは索引にある未確認の組、束から外すのは同じ束にある組、別の話とするのはそのどちらか。
+  ///
+  /// [seenA]・[seenB]は、本人が確認の画面で見ていた時点の両方のアイデアのhash（[ideaSeenHash]）。
+  /// 読み直した内容と食い違えば、依頼を保存せずに止める。
+  Future<CaptureResult> requestIdeaLink(
+    String a,
+    String b,
+    String action, {
+    required String seenA,
+    required String seenB,
+  }) {
+    late String hashA, hashB;
+    return _confirmedRequest(
+      (parsed) {
+        final key = ideaPairKey(a, b);
+        final candidate = parsed.ideaCandidates
+            .where((c) => ideaPairKey(c.a, c.b) == key)
+            .firstOrNull;
+        // 束から外せるのは、本人が直接束ねた組だけ（束を間接につないでいる組は外しても束に残る）。
+        final linked = parsed.ideaGroupOf(a)?.linksDirectly(a, b) ?? false;
+        if (!ideaLinkActions.contains(action) ||
+            (action == 'link' && candidate == null) ||
+            (action == 'separate' && candidate == null && !linked)) {
+          throw StateError('似ているアイデアの一覧が更新されています。表示を確認してから操作してください。');
+        }
+        if (parsed.ideaLinkRequestIdFor(a, b) != null) {
+          throw StateError('この組は依頼済みです。保存と反映を確認してください。');
+        }
+        final ra = parsed.ideaRecord(a), rb = parsed.ideaRecord(b);
+        if (ra == null || rb == null) {
+          throw StateError('アイデアが見つかりません。再読込してください。');
+        }
+        // 依頼には、本人が見ていた内容のhashを付ける。読み直した内容が変わっていれば止める。
+        hashA = digest(parsed.snapshot.files[ra.path]!);
+        hashB = digest(parsed.snapshot.files[rb.path]!);
+        if (hashA != seenA || hashB != seenB) {
+          throw StateError('アイデアの内容が更新されました。表示を確認してから、もう一度操作してください。');
+        }
+        // 索引がアイデアより先に（または後に）同期されている間は、束ねる依頼を出さない。
+        if (candidate != null &&
+            action == 'link' &&
+            ((candidate.a == a ? candidate.hashA : candidate.hashB) != hashA ||
+                (candidate.a == b ? candidate.hashA : candidate.hashB) !=
+                    hashB)) {
+          throw StateError('似ているアイデアの一覧とアイデアの同期が揃っていません。再読込してから操作してください。');
+        }
+        return 'idea-link/$key/$action/$hashA/$hashB';
+      },
+      (service, parsed, operation) =>
+          service.saveIdeaLink(operation, a, hashA, b, hashB, action),
+    );
+  }
+
+  /// 今週の気づきの項目へ反応（[insightReactions]）を付ける依頼を保存する。noneは反応を外す。
+  /// 一覧が別の週の気づきに入れ替わっていれば、保存せずに止める。
+  Future<CaptureResult> requestInsightReaction(
+    String runId,
+    String itemKey,
+    String reaction,
+  ) => _confirmedRequest(
+    (parsed) {
+      final current = parsed.insights;
+      if (!insightReactions.contains(reaction) ||
+          current?.runId != runId ||
+          !current!.items.any((i) => i.key == itemKey)) {
+        throw StateError('今週の気づきが更新されています。表示を確認してから操作してください。');
+      }
+      return 'insight-reaction/$runId/$itemKey/$reaction';
+    },
+    (service, parsed, operation) =>
+        service.saveInsightReaction(operation, runId, itemKey, reaction),
+  );
+
+  /// 作業記録の下書きを見送る依頼を保存する。
+  Future<CaptureResult> requestGitDraftDismiss(
+    String draftId,
+    String expectedHash,
+  ) {
+    late GitDraft draft;
+    return _confirmedRequest(
+      (parsed) {
+        final found = parsed.gitDrafts[draftId];
+        if (found == null || found.hash != expectedHash) {
+          throw StateError('下書きが更新されています。表示を確認してから操作してください。');
+        }
+        if (parsed.draftRequestIdFor(draftId) != null) {
+          throw StateError('この下書きは操作済みです。保存と反映を確認してください。');
+        }
+        draft = found;
+        return 'git-draft-dismiss/$draftId/$expectedHash';
+      },
+      (service, parsed, operation) =>
+          service.saveGitDraftDismiss(operation, draft),
+    );
+  }
+}
