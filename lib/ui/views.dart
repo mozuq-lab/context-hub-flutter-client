@@ -37,6 +37,7 @@ export 'hub/people_page.dart';
 export 'hub/progress_section.dart';
 export 'hub/project_actions.dart';
 export 'hub/project_page.dart';
+export 'hub/projects_page.dart';
 export 'hub/search_page.dart';
 export 'hub/someday_page.dart';
 export 'hub/today_section.dart';

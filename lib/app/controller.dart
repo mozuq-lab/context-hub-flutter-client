@@ -232,6 +232,10 @@ class HubController extends ChangeNotifier {
   /// 最後にVaultが変わっていないかを確かめた（または読み込んだ）時刻。前面に戻ったときの間引きに使う。
   DateTime? lastCheckedAt;
 
+  // ---- メニューの欄の開閉（端末ごと。Vaultには書かない） ----
+  /// メニューで畳んでいる欄（`projects`・`browse`）。settings.jsonの`navCollapsed`。
+  Set<String> navCollapsed = {};
+
   // ---- この端末から保存したメモの進み具合（アプリを開いている間だけ。どこにも保存しない） ----
   final Map<String, CaptureStage> _tracked = {};
 

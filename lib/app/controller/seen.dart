@@ -27,6 +27,12 @@ extension HubControllerSeen on HubController {
                 as Map<String, dynamic>;
       }
       if (value is Map) autoReload = value['autoReload'] != false;
+      if (value is Map && value['navCollapsed'] is List) {
+        navCollapsed = {
+          for (final v in value['navCollapsed'] as List)
+            if (v is String) v,
+        };
+      }
       if (value is Map && value['today'] is Map) {
         _today = Map<String, dynamic>.from(value['today'] as Map);
       }
@@ -71,6 +77,7 @@ extension HubControllerSeen on HubController {
     if (_today.isNotEmpty) 'today': _today,
     if (_weekly.isNotEmpty) 'weeklyReview': _weekly,
     if (!autoReload) 'autoReload': false,
+    if (navCollapsed.isNotEmpty) 'navCollapsed': navCollapsed.toList()..sort(),
     if (_attention.identity != null || attentionNotify || dueNotify)
       'attention': AttentionSettings(
         _attention,

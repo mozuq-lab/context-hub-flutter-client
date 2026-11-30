@@ -1,7 +1,7 @@
 part of '../controller.dart';
 
 /// 端末ごとの好み（プロジェクトのピン留めと並び順・好みを端末間でそろえる・メモのひな形）と、
-/// 同期で届いた変更の自動の読込。
+/// 同期で届いた変更の自動の読込、メニューの欄の開閉。
 extension HubControllerPreferences on HubController {
   static const _maxPinVaults = 12;
 
@@ -475,6 +475,21 @@ extension HubControllerPreferences on HubController {
       throw StateError('設定を保存できませんでした。もう一度お試しください。');
     }
     _changed();
+  }
+
+  /// メニューの欄を畳む・開く。表示の好みなので、端末に保存できなくても切り替えは続ける。
+  Future<void> setNavCollapsed(String section, bool collapsed) async {
+    await _loadSeen();
+    navCollapsed = {
+      ...navCollapsed.where((s) => s != section),
+      if (collapsed) section,
+    };
+    _changed();
+    try {
+      await _writeSettings();
+    } catch (_) {
+      // 保存できなくても、この起動の間は畳んだままにする。
+    }
   }
 
   /// 前回の読込から変わっていないか。ファイルの更新時刻と大きさが分かる端末ではそれで、分からなければ本文で比べる。
