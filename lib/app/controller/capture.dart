@@ -1,0 +1,256 @@
+part of '../controller.dart';
+
+/// メモ・作業要約の保存、訂正、保存の確認、メモに添えるファイル、
+/// 確かめた記録に結び付けた依頼の保存（[_confirmedRequest]。ほかの依頼の拡張から使う）。
+extension HubControllerCapture on HubController {
+  Future<CaptureResult> save(CaptureDraft draft) async {
+    if (location == null ||
+        repository == null ||
+        loading ||
+        error != null ||
+        captureWarning != null ||
+        saving) {
+      throw StateError('保存先と確認情報を先に確認してください。');
+    }
+    if (draft.continues != null && !repository!.intakeFeatures.continues) {
+      throw StateError('Mac miniの本体が「続き」に対応していません。本体を更新してください。');
+    }
+    if (draft.reference && !repository!.intakeFeatures.references) {
+      throw StateError('Mac miniの本体が「資料として保存」に対応していません。本体を更新してください。');
+    }
+    if (draft.referenceTitle != null &&
+        repository!.secretInReferenceTitle(draft.referenceTitle!)) {
+      throw StateError(referenceTitleSecretMessage);
+    }
+    if (draft.attachment case final file?) {
+      if (!attachmentsAvailable) {
+        throw StateError('この端末か、Mac miniの本体がファイルの添付に対応していません。');
+      }
+      if (repository!.secretInReferenceTitle(file.name)) {
+        throw StateError(fileNameSecretMessage);
+      }
+    }
+    final draftId = draft.gitDraftId;
+    if (draftId != null) {
+      // 保存確認待ちの操作がある間は、同じ下書きから二重に入力を作らない。
+      if (pending.isNotEmpty) {
+        throw StateError('保存確認待ちの操作があります。保存と反映で確認してから保存してください。');
+      }
+      final found = repository!.gitDrafts[draftId];
+      if (found == null ||
+          found.hash != draft.gitDraftHash ||
+          found.projectId != draft.project ||
+          repository!.draftRequestIdFor(draftId) != null) {
+        throw StateError('下書きが更新されたか、操作済みです。表示を確認してください。');
+      }
+    }
+    saving = true;
+    _changed();
+    try {
+      final result = await CaptureService(access, location!).save(draft);
+      _track(result);
+      return result;
+    } finally {
+      saving = false;
+      await reload();
+      _changed();
+    }
+  }
+
+  /// 現在のVaultでの書きかけのキー。Vaultが未選択ならnull。
+  String? draftKey({String? gitDraftId, String? answerTo, String? continues}) {
+    final target = location;
+    return target == null
+        ? null
+        : DraftStore.keyFor(
+            target.identity,
+            gitDraftId: gitDraftId,
+            answerTo: answerTo,
+            continues: continues,
+          );
+  }
+
+  /// 書きかけに残した操作IDの保存状態。journalがなければnull、読めなければ再送を防ぐため'uncertain'。
+  Future<String?> operationState(String operationId) async {
+    final target = location;
+    if (target == null) return 'uncertain';
+    try {
+      return await CaptureService(access, target).journalState(operationId);
+    } catch (_) {
+      return 'uncertain';
+    }
+  }
+
+  /// 表示中の記録の訂正チェーンを最新のVaultで確かめ、最新の入力（expectedLatestId）への訂正を保存する。
+  /// 操作IDは入力フォームが持ち、保存結果が不明なときは同じ操作IDで確認する。
+  Future<CaptureResult> requestCorrection(
+    String operationId,
+    String recordId,
+    String expectedLatestId,
+    String text,
+  ) async {
+    final target = location, epoch = _epoch;
+    if (target == null ||
+        repository == null ||
+        loading ||
+        saving ||
+        error != null ||
+        captureWarning != null) {
+      throw StateError('保存先と確認情報を先に確認してください。');
+    }
+    saving = true;
+    _changed();
+    try {
+      // 結果不明の依頼が残っていると、同じチェーンへの訂正が届いているかを判断できない。
+      if (pending.isNotEmpty) {
+        throw StateError('保存確認待ちの操作があります。保存と反映で確認してから訂正してください。');
+      }
+      final fresh = await access.readSnapshot(target);
+      if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
+      final parsed = HubRepository(fresh);
+      repository = parsed;
+      _changed();
+      final chain = parsed.correctionChainOf(recordId);
+      if (chain == null || chain.last.sourceId != expectedLatestId) {
+        throw CorrectionTargetChanged();
+      }
+      if (parsed.correctionRequestIdFor(recordId) != null) {
+        throw StateError('このメモの訂正は反映待ちです。保存と反映を確認してください。');
+      }
+      if (text.trim() == chain.last.body.trim()) {
+        throw StateError('訂正前と同じ本文です。直したい箇所を書き換えてください。');
+      }
+      // 行動の文面は、行動と同じく1行・200文字以内にする（本体が断るため）。
+      if (chain.first.kind == 'action' && !validActionText(text)) {
+        throw StateError('行動の文面は1行・$actionTextChars文字以内で、前後に空白を付けずに入力してください。');
+      }
+      // 本体は訂正を32件まで、元のメモと訂正の合計を32000文字までに制限する。
+      if (chain.length > 32 ||
+          chain.fold<int>(text.length, (n, r) => n + r.body.length) > 32000) {
+        throw StateError('このメモは訂正の上限に達しています。新しいメモとして追加してください。');
+      }
+      final result = await CaptureService(
+        access,
+        target,
+      ).saveCorrection(operationId, expectedLatestId, text);
+      _track(result);
+      return result;
+    } finally {
+      saving = false;
+      if (!_disposed) await reload();
+      _changed();
+    }
+  }
+
+  Future<CaptureResult> confirm(String operation) async {
+    if (location == null || saving) {
+      throw StateError('保存先を確認してください。');
+    }
+    saving = true;
+    _changed();
+    try {
+      final result = await CaptureService(access, location!).confirm(operation);
+      // 受付状況から保存を確認できた操作は、同じ内容の次の依頼で使い回さない。
+      if (result.saved) {
+        _reviewOperations.removeWhere((_, value) => value == operation);
+      }
+      return result;
+    } finally {
+      saving = false;
+      await reload();
+      _changed();
+    }
+  }
+
+  /// ファイルを選んでメモに添えられるか（端末と本体の両方が対応し、架空サンプルでない）。
+  bool get attachmentsAvailable =>
+      access.attachmentsSupported &&
+      location != null &&
+      location!.handle != 'sample' &&
+      (repository?.intakeFeatures.attachments ?? false);
+
+  /// メモに添えるファイルを選ぶ（端末の選択画面）。名前は本体の規則で整える。選ばなければnull。
+  Future<PickedAttachment?> pickAttachment() async {
+    final picked = await access.pickAttachment();
+    if (picked == null) return null;
+    final max =
+        repository?.intakeFeatures.attachmentLimits?.nameMaxBytes ??
+        fileNameMaxBytes;
+    return PickedAttachment(
+      picked.token,
+      sanitizeFileName(picked.name, maxBytes: max),
+      picked.bytes,
+    );
+  }
+
+  /// メモに添えたファイル（Vaultの05_files）を、端末の既定のアプリで開く。
+  Future<void> openVaultFile(HubFile file) async {
+    if (location == null || !access.attachmentsSupported) {
+      throw StateError('この端末ではファイルを開けません。');
+    }
+    if (!attachmentPathPattern.hasMatch(file.path)) {
+      throw StateError('ファイルの場所を確かめられません。');
+    }
+    // 開くとプログラムとして動く種類のファイルは開かない（Vaultに書ける誰かが置いたものを実行しないため）。
+    if (launchableFileName(file.name) ||
+        launchableFileName(file.path.split('/').last)) {
+      throw StateError(attachmentFailureMessages['file_launchable']!);
+    }
+    try {
+      await access.openVaultFile(location!, file.path);
+    } on StateError {
+      rethrow;
+    } catch (_) {
+      throw StateError('ファイルを開けません。Vaultを読めるか（保存先と権限）を確かめてください。');
+    }
+  }
+
+  /// 最新のVaultを読み直して確認し、同じ確認内容には同じ操作IDを使って依頼を保存する。
+  Future<CaptureResult> _confirmedRequest(
+    String Function(HubRepository parsed) keyFor,
+    Future<CaptureResult> Function(
+      CaptureService service,
+      HubRepository parsed,
+      String operation,
+    )
+    save,
+  ) async {
+    final target = location, epoch = _epoch;
+    if (target == null ||
+        repository == null ||
+        loading ||
+        saving ||
+        error != null ||
+        captureWarning != null) {
+      throw StateError('保存先と確認情報を先に確認してください。');
+    }
+    saving = true;
+    _changed();
+    try {
+      final fresh = await access.readSnapshot(target);
+      if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
+      final parsed = HubRepository(fresh);
+      repository = parsed;
+      _changed();
+      final key = '${target.identity}/${keyFor(parsed)}';
+      if (pending.isNotEmpty) {
+        throw StateError('保存確認待ちの操作があります。保存と反映で確認してから依頼してください。');
+      }
+      final operation = _reviewOperations.putIfAbsent(
+        key,
+        () => const Uuid().v4(),
+      );
+      final result = await save(
+        CaptureService(access, target),
+        parsed,
+        operation,
+      );
+      if (result.saved) _reviewOperations.remove(key);
+      return result;
+    } finally {
+      saving = false;
+      if (!_disposed) await reload();
+      _changed();
+    }
+  }
+}
