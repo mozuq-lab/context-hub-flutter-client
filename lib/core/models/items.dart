@@ -1,0 +1,477 @@
+part of '../models.dart';
+
+// NOWの項目（次の一手・未解決）と、本人が付ける印（外す理由・手間の目安・取りかかり中・先に済ませること・手順・場所と道具の札・連絡待ち）、本人が追加する行動、プロジェクト未定のメモ。
+
+/// 本体のitem-resolutionsと同じ、項目を「誤り」として外す理由。
+const exclusionReasons = ['misread', 'wrong-project', 'outdated'];
+const exclusionReasonLabels = {
+  'misread': '読み違い',
+  'wrong-project': '別のプロジェクトの話',
+  'outdated': 'もう古い',
+};
+
+/// 誤りとして外すときの一言の上限（本体のEXCLUSION_NOTE_CHARSと同じ）。
+const exclusionNoteChars = 200;
+
+/// 一言が本体の検査（1〜200文字・1行・制御文字なし・前後の空白なし）を通るか。
+bool validExclusionNote(Object? value) =>
+    value is String &&
+    value.isNotEmpty &&
+    value.length <= exclusionNoteChars &&
+    value.trim() == value &&
+    !RegExp(r'\p{Cc}', unicode: true).hasMatch(value);
+
+/// 本体がNOWと同時に書く項目一覧の1件。完了・解決、または誤りとして外した項目はresolutionIdを持つ。
+class NowItemRef {
+  NowItemRef({
+    required this.key,
+    required this.section,
+    required this.label,
+    required this.text,
+    required this.inputId,
+    this.resolutionId,
+    this.resolvedAt,
+    this.exclusionReason,
+    this.exclusionNote,
+    this.scheduleId,
+    this.due,
+    this.reviewAfter,
+    this.repeat,
+    this.hints = const [],
+    this.action = false,
+    this.fromInputId,
+    this.fromText,
+    this.fromKey,
+    this.effort,
+    this.contexts = const [],
+    this.steps,
+    this.waitingId,
+    this.waitingSince,
+    this.waitingWho,
+    this.progressId,
+    this.progressSince,
+    this.progressUpdated,
+    this.progressNote,
+    this.somedayId,
+    this.somedaySince,
+    this.somedayReviewed,
+    this.after,
+  });
+  final String key, section, label, text, inputId;
+
+  /// 本人が付けた「先に済ませること」（本体のitem-blocks）。先の項目の置き場・キーと、付けた時の欄・本文。
+  /// 付けていない項目や、先に済ませることを知らない本体ではnull。先の項目の今の状態は[HubRepositoryNowItems.prerequisiteState]で決める。
+  final ItemAfter? after;
+
+  /// 本人が「いつかやる」へ移した記録（本体のitem-somedays）。効いている記録のID・移した日・最後に見直した日（YYYY-MM-DD）。
+  /// 移していない項目や、「いつかやる」を知らない本体ではnull。
+  final String? somedayId, somedaySince, somedayReviewed;
+
+  /// 「いつかやる」へ移してある（片付いた項目には付かない）。次の一手の一覧・件数・ウィジェットから外す。
+  bool get someday => somedaySince != null && !resolved;
+
+  /// 本人が付けた連絡待ちの印（本体のitem-waits）。効いている記録のID・頼んだ日（YYYY-MM-DD）・相手（任意）。
+  /// 印のない項目や、連絡待ちを知らない本体ではnull。相手はホーム画面のウィジェットと通知には出さない。
+  final String? waitingId, waitingSince, waitingWho;
+
+  /// 連絡待ちの印が付いている（片付いた項目には付かない）。「いつかやる」の項目は連絡待ちとして扱わない。
+  bool get waiting => waitingSince != null && !resolved && !someday;
+
+  /// 本人が付けた「取りかかり中」の印（本体のitem-progress）。効いている記録のID・始めた日・最後に印を更新した日（YYYY-MM-DD）と、
+  /// どこまで進んだかのひとこと（任意）。印のない項目や、取りかかり中を知らない本体ではnull。ひとことはNOWの本文には載らない。
+  final String? progressId, progressSince, progressUpdated, progressNote;
+
+  /// 取りかかり中の印が付いている（片付いた項目には付かない）。
+  bool get progressing => progressSince != null && !resolved;
+
+  /// 本人が付けた手間の目安（[itemEfforts]）。目安のない項目や、目安を知らない本体ではnull。
+  final String? effort;
+
+  /// 本人が付けた場所・道具の札（本体のitem-contexts、付けた順）。札のない項目や、札を知らない本体では空。
+  final List<String> contexts;
+
+  /// 本人が付けた手順と、終えた手順の数（本体のitem-steps）。手順のない項目や、手順を知らない本体ではnull。
+  final ItemSteps? steps;
+
+  /// 本人が直接追加した行動（本体の入力の種類action）。AIの読み取りではない。
+  final bool action;
+
+  /// AIが読み取った行を行動にしたときの、元の行の根拠の入力ID・直す前の本文・項目キー（キー付きの項目だったときだけ）。
+  final String? fromInputId, fromText, fromKey;
+  final String? resolutionId;
+  final DateTime? resolvedAt;
+
+  /// 本人が「誤り」として外した理由（[exclusionReasons]）と一言。完了・解決した項目ではnull。
+  final String? exclusionReason, exclusionNote;
+
+  /// 本人が付けた期日・次に見直す日（YYYY-MM-DD）。古い本体や日付のない項目ではnull。
+  final String? scheduleId, due, reviewAfter;
+
+  /// 期日の繰り返し（定例）。繰り返さない項目や、繰り返しを知らない本体ではnull。期日があるときだけ付く。
+  final RepeatRule? repeat;
+
+  /// 定例の今の回（期日）を片付けられる。
+  bool get repeating => repeat != null && due != null && !resolved;
+
+  /// 本人がプロジェクトを指定したメモから、本体の整理でAIが「片付いたかも」と示したもの。未確認で、完了・解決ではない。
+  final List<NowItemHint> hints;
+
+  /// 欄から外れている（完了・解決した、または誤りとして外した）。
+  bool get resolved => resolutionId != null;
+
+  /// 完了・解決ではなく、誤りとして外した。
+  bool get excluded => resolutionId != null && exclusionReason != null;
+  bool get scheduled => due != null || reviewAfter != null;
+
+  /// 本体のNOWの行と同じ表示文（views.tsのplainと同じ置換）。
+  String get display =>
+      '$label${text.replaceAll(RegExp(r'[\r\n]+'), ' ').replaceAll('<!--', '&lt;!--')}';
+}
+
+/// 本体のitem-effortsと同じ、本人が付ける手間の目安。quick: 15分ほど / hour: 1時間ほど / half-day: 半日以上。
+const itemEfforts = ['quick', 'hour', 'half-day'];
+const itemEffortLabels = {
+  'quick': '15分ほど',
+  'hour': '1時間ほど',
+  'half-day': '半日以上',
+};
+
+/// 本人が付けた日付・手間の目安の表示（本体のNOW・HOMEの行末と同じ並び）。どれもなければ空文字。
+/// 連絡待ちは相手と日数を添えたwaitingLabelで、取りかかり中は日数とひとことを添えたprogressDetailで別の行に示すので、ここには含めない。
+/// 本体がNOWの本文に書かない置き場（プロジェクト未定の行動）で、行の下に示す。相手の名前は含めない。
+String itemRecordLabel(NowItemRef item) => [
+  if (item.due != null)
+    '期日 ${item.due}${item.repeat == null ? '' : '（${item.repeat!.label}）'}',
+  if (item.reviewAfter != null) '見直す日 ${item.reviewAfter}',
+  if (itemEffortLabels[item.effort] case final effort?) '手間 $effort',
+  if (item.contexts.isNotEmpty) contextsLabel(item.contexts),
+  if (item.steps case final steps?) steps.label,
+].join('・');
+
+/// 本体と同じ、取りかかり中のひとことの文字数の上限（PROGRESS_NOTE_CHARS）。本体の一覧（`item_progress`）が優先する。
+const progressNoteChars = 80;
+
+/// 本体と同じ、印もひとことも更新していない取りかかり中を「止まった」とみなす日数（PROGRESS_STALE_DAYS）。
+const progressStaleDaysDefault = 14;
+
+/// 本体と同じ、取りかかり中のひとこと（progressNoteSchema）: 1行・前後に空白なし・1〜[max]文字。
+bool validProgressNote(Object? note, [int max = progressNoteChars]) =>
+    note is String &&
+    note.isNotEmpty &&
+    note.length <= max &&
+    note.trim() == note &&
+    !RegExp(r'[\p{Cc}\u2028\u2029]', unicode: true).hasMatch(note);
+
+/// 本体のNOWの行末と同じ、取りかかり中の表示（ひとことは含めない）。
+String progressLabel(NowItemRef item) => '取りかかり中 ${item.progressSince}から';
+
+/// 印もひとことも[staleDays]日以上更新していない取りかかり中か。
+bool progressStale(NowItemRef item, String today, int staleDays) =>
+    item.progressing && waitingDays(item.progressUpdated!, today) >= staleDays;
+
+/// 取りかかり中の詳しい表示（本体のprogressDetailと同じ: 始めてからの日数、止まっていれば更新のない日数、ひとこと）。
+String progressDetail(NowItemRef item, String today, int staleDays) {
+  final quiet = waitingDays(item.progressUpdated!, today);
+  return [
+    '取りかかり中 ${item.progressSince}から${waitingDays(item.progressSince!, today)}日',
+    if (quiet >= staleDays) '$quiet日更新なし',
+    if (item.progressNote case final note?) 'どこまで: $note',
+  ].join('・');
+}
+
+/// 本体と同じ、先に済ませることにできる項目の数の上限（ITEM_BLOCKS_MAX）。
+const itemBlocksMax = 3;
+
+/// 先に済ませる項目の1件。置き場（プロジェクトIDかプロジェクト未定）と項目キー、付けた時の欄と本文。
+class ItemAfterRef {
+  const ItemAfterRef(
+    this.projectId,
+    this.itemKey,
+    this.section,
+    this.text, [
+    this.inputId,
+  ]);
+  final String projectId, itemKey, section, text;
+
+  /// 先の項目の根拠の入力（統合したプロジェクトの項目を、統合先の項目として探すのに使う）。旧版の一覧にはない。
+  final String? inputId;
+
+  /// 依頼で送る形（置き場とキーだけ）。
+  Map<String, String> toRequest() => {
+    'project_id': projectId,
+    'item_key': itemKey,
+  };
+}
+
+/// 項目に付けた「先に済ませること」（効いている記録のIDと、先の項目1〜3件。先に済ませる順）。
+class ItemAfter {
+  const ItemAfter(this.id, this.items);
+  final String id;
+  final List<ItemAfterRef> items;
+
+  /// 本体のNOWの行末と同じ表示（先の項目の本文は載せない）。
+  String get label => '先に済ませること ${items.length}件';
+}
+
+/// 先の項目の今の状態（本体のPrerequisiteStateと同じ）。open: まだ残っている / done: 完了・解決した /
+/// dropped: 誤りとして外した / missing: 一覧に見当たらない（待たずに、付け直しを促す）。
+enum PrerequisiteState { open, done, dropped, missing }
+
+const prerequisiteStateLabels = {
+  PrerequisiteState.open: '残っている',
+  PrerequisiteState.done: '済み',
+  PrerequisiteState.dropped: '外した',
+  PrerequisiteState.missing: '見当たらない',
+};
+
+/// 先の項目がすべて片付いた（残っているものがない）か。見当たらないものは待たない。
+bool blockSettled(Iterable<PrerequisiteState> states) =>
+    states.every((s) => s != PrerequisiteState.open);
+
+/// 本体と同じ、手順の数の下限・上限（1つの手順の文面は行動と同じ[actionTextChars]文字まで）。
+const itemStepsMin = 2, itemStepsMax = 10;
+
+/// 次の一手に本人が付けた手順（2〜10個）と、終えた手順の数（0〜手順の数）。AIは手順を作らない。
+class ItemSteps {
+  const ItemSteps(this.items, this.done);
+  final List<String> items;
+  final int done;
+
+  /// すべての手順を終えた（元の項目の完了は本人が別に報告する）。
+  bool get finished => done >= items.length;
+
+  /// 今の手順（すべて終えていればnull）。
+  String? get current => finished ? null : items[done];
+
+  /// 本体のNOW・HOMEと同じ表示（「手順 2/4: …」、すべて終えたら完了を促す）。
+  String get label => finished
+      ? '手順 ${items.length}/${items.length} 済み・項目の完了を確かめる'
+      : '手順 ${done + 1}/${items.length}: ${items[done]}';
+
+  /// 本体の受付・項目一覧と同じ形。
+  Map<String, dynamic> toJson() => {'items': items, 'done': done};
+
+  /// 本体と同じ規則（2〜10個、1つは1行・200文字以内で前後に空白なし、終えた数は0〜手順の数）。合わなければnull。
+  static ItemSteps? tryParse(Object? value) {
+    if (value is! Map ||
+        value.length != 2 ||
+        value['items'] is! List ||
+        value['done'] is! int) {
+      return null;
+    }
+    final items = value['items'] as List, done = value['done'] as int;
+    if (!validStepItems(items) || done < 0 || done > items.length) return null;
+    return ItemSteps(List<String>.from(items), done);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ItemSteps &&
+      other.done == done &&
+      other.items.length == items.length &&
+      other.items.indexed.every((e) => items[e.$1] == e.$2);
+
+  @override
+  int get hashCode => Object.hash(done, Object.hashAll(items));
+}
+
+/// 手順の一覧として送れるか（本体のitemStepsSchemaと同じ）。
+bool validStepItems(List items) =>
+    items.length >= itemStepsMin &&
+    items.length <= itemStepsMax &&
+    items.every(validActionText);
+
+/// 本体と同じ、場所・道具の札の上限（1つの札の文字数・1項目の札の数・語彙の数）。
+const contextTagChars = 20, contextTagsMax = 8, contextVocabularyMax = 30;
+
+/// 語彙がないときの既定の例（本体のdefaultContextVocabularyと同じ）。
+const defaultContextVocabulary = ['家', '外出先', 'PC', '電話'];
+
+/// 本体のNOWの行末と同じ、札の表示（「@家 @PC」）。
+String contextsLabel(List<String> tags) => tags.map((t) => '@$t').join(' ');
+
+/// 札として送れる文字列か（本体のcontextTagSchemaと同じ規則: 1〜20文字、NFC、空白・制御文字・書式文字・「@・、,<>`」・括弧を含まない）。
+bool validContextTag(Object? value) =>
+    value is String &&
+    value.isNotEmpty &&
+    value.length <= contextTagChars &&
+    unicode.nfc(value) == value &&
+    !_contextTagForbidden.hasMatch(value);
+
+/// 入力した札を送る形に整える（前後の空白を除き、NFCにする）。
+String normalizeContextTag(String value) => unicode.nfc(value.trim());
+
+/// 札に使えない文字（本体の`contextTagSchema`と同じ。制御・書式・空白の各文字と、表示の区切りやMarkdownと紛れる文字）。
+final _contextTagForbidden = RegExp(
+  r'[\p{Cc}\p{Cf}\p{Z}\s@＠、,，・()（）\[\]［］<>`]',
+  unicode: true,
+);
+
+/// 項目の札の全体として送れるか（1〜8個、同じ札を重ねない）。
+bool validContextTags(List<String> tags) =>
+    tags.isNotEmpty &&
+    tags.length <= contextTagsMax &&
+    tags.toSet().length == tags.length &&
+    tags.every(validContextTag);
+
+/// 「次の一手」画面の札での絞り込みで、札のない項目を選ぶ値（札そのものとは重ならない）。
+const contextFilterNone = '';
+
+/// 札が絞り込み（nullはすべて、[contextFilterNone]は札なし、ほかは札そのもの）に合うか。
+bool contextFits(String? filter, List<String> contexts) => switch (filter) {
+  null => true,
+  contextFilterNone => contexts.isEmpty,
+  final tag => contexts.contains(tag),
+};
+
+/// 本体と同じ、連絡待ちの相手の上限（UTF-16の単位で数える）。
+const waitWhoChars = 40;
+
+/// 連絡待ちの相手として送れる文字列か（本体のwaitWhoSchemaと同じ規則: 1行・40文字まで・前後に空白なし）。
+bool validWaitWho(Object? value) =>
+    value is String &&
+    value.isNotEmpty &&
+    value.length <= waitWhoChars &&
+    value.trim() == value &&
+    !RegExp(r'[\x00-\x1f\x7f-\x9f\u2028\u2029]').hasMatch(value);
+
+/// 頼んだ日から今日（YYYY-MM-DD）までの日数。今日頼んだなら0。
+int waitingDays(String since, String today) {
+  DateTime at(String d) => DateTime.utc(
+    int.parse(d.substring(0, 4)),
+    int.parse(d.substring(5, 7)),
+    int.parse(d.substring(8, 10)),
+  );
+  final days = at(today).difference(at(since)).inDays;
+  return days < 0 ? 0 : days;
+}
+
+/// 連絡待ちの行の下に示す表示（相手と、頼んでからの日数）。相手の名前を含むので、アプリの画面の中だけで使う
+/// （ホーム画面のウィジェットと通知には出さない）。印のない項目では空文字。
+String waitingLabel(NowItemRef item, String today) => !item.waiting
+    ? ''
+    : [
+        '連絡待ち',
+        if (item.waitingWho case final who?) '相手: $who',
+        '頼んでから${waitingDays(item.waitingSince!, today)}日',
+      ].join('・');
+
+/// 見直す日が来た連絡待ち（「次の一手」の先頭に、連絡待ちの確認として出す）。
+bool waitingCheckDue(NowItemRef item, String today) =>
+    item.waiting &&
+    item.reviewAfter != null &&
+    item.reviewAfter!.compareTo(today) <= 0;
+
+/// 「次の一手」画面の手間の目安での絞り込み。1時間でできるものには15分でできるものも含める。
+const effortFilters = {'quick': '15分でできる', 'hour': '1時間でできる', 'none': '目安なし'};
+
+/// 目安が絞り込み（[effortFilters]のキー。nullはすべて）に合うか。
+bool effortFits(String? filter, String? effort) => switch (filter) {
+  'quick' => effort == 'quick',
+  'hour' => effort == 'quick' || effort == 'hour',
+  'none' => effort == null,
+  _ => true,
+};
+
+/// 本体と同じ、本人が追加する行動の文面の上限（UTF-16の単位で数える）。
+const actionTextChars = 200;
+
+/// 行動の文面が本体の検査（1〜200文字・1行・制御文字と行区切り・段落区切り・文字の向きを変える制御なし・前後の空白なし）を通るか。
+bool validActionText(Object? value) =>
+    value is String &&
+    value.isNotEmpty &&
+    value.length <= actionTextChars &&
+    value.trim() == value &&
+    !RegExp(
+      r'[\p{Cc}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]',
+      unicode: true,
+    ).hasMatch(value);
+
+/// 本体のNOWで、本人が追加した行動に付くラベル。
+const actionLabel = '本人が追加: ';
+
+/// AIが読み取った行（NOWの提案・作業要約の次の一手）を行動にするときの、元の行。
+class ActionSource {
+  const ActionSource({required this.inputId, required this.text, this.key});
+  final String inputId, text;
+
+  /// 元の行がNOWの項目（キー付き）だったときの項目キー。
+  final String? key;
+}
+
+/// まとめて追加できる行動の件数（1行に1件で書いたものを、1件ずつ別の依頼として保存する）。
+const actionBatchMax = 10;
+
+/// 次の一手を追加する画面で決めた内容。[texts]は追加する行動（1行に1件。ふつうは1件）。
+/// 手間の目安・札・期日・繰り返しは、どの行動にも同じものを付ける。
+typedef ActionDraft = ({
+  String projectId,
+  List<String> texts,
+  String? effort,
+  List<String>? contexts,
+  String? due,
+  RepeatRule? repeat,
+});
+
+/// 本人が追加を依頼し、まだNOWの項目一覧に載っていない行動（端末に保存した依頼・Miniが受け付けた依頼）。
+class PendingAction {
+  const PendingAction({
+    required this.requestId,
+    required this.projectId,
+    required this.text,
+    required this.state,
+    this.from,
+    this.inputId,
+    this.due,
+    this.repeat,
+  });
+  final String requestId, projectId, text, state;
+  final ActionSource? from;
+
+  /// 追加と一緒に頼んだ期日（YYYY-MM-DD）と定例の繰り返し。添えていなければnull。
+  final String? due;
+  final RepeatRule? repeat;
+
+  /// 反映待ちの行に添える、頼んだ期日と繰り返しの表示（本体が載せた後の行と同じ書き方）。添えていなければ空文字。
+  String get scheduleLabel =>
+      due == null ? '' : '期日 $due${repeat == null ? '' : '（${repeat!.label}）'}';
+
+  /// Mac miniが受け付けた行動の入力ID（受け付け前はnull）。
+  final String? inputId;
+}
+
+/// 「片付いたかも」の根拠。メモのIDと、メモの原文からの引用。
+class NowItemHint {
+  const NowItemHint({required this.inputId, required this.quote, this.at});
+  final String inputId, quote;
+  final DateTime? at;
+}
+
+/// 本体が書く、どのプロジェクトにも結び付いていないメモのタスク候補とAIの提案
+/// （90_system/unassigned-actions.json）。表示だけで、完了の報告や期日の対象にはならない。
+class UnassignedMemo {
+  const UnassignedMemo({
+    required this.inputId,
+    required this.at,
+    required this.text,
+    required this.ownWords,
+    required this.task,
+    required this.suggestions,
+  });
+
+  /// 元のメモ。
+  final String inputId;
+  final DateTime at;
+
+  /// 訂正のない短いメモは本人の言葉、それ以外はAIの一行要約（未検証）。
+  final String text;
+
+  /// [text]が本人の言葉か。falseならAIの一行要約（未検証）。
+  final bool ownWords;
+
+  /// AIが「タスク」と分類したメモか（未検証）。
+  final bool task;
+
+  /// AIが挙げた次の一手の提案（未検証）。
+  final List<String> suggestions;
+}
