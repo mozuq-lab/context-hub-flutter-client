@@ -142,6 +142,9 @@ void main() {
     expect(c.basket.ids, [recent[0].id, recent[1].id]);
     expect(find.text('文脈かご（2）'), findsOneWidget);
 
+    // メニューが長いときは、かごの行まで送ってから押す。
+    await tester.ensureVisible(find.byKey(const Key('nav-basket')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('nav-basket')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('basket-item-1')), findsOneWidget);
@@ -200,6 +203,9 @@ void main() {
       },
     });
     final c = await open(tester, access);
+    // メニューが長いときは、かごの行まで送ってから押す。
+    await tester.ensureVisible(find.byKey(const Key('nav-basket')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('nav-basket')));
     await tester.pumpAndSettle();
     expect(find.text('見つからない記録'), findsOneWidget);

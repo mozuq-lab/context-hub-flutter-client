@@ -1066,6 +1066,8 @@ class _HubShellState extends State<HubShell> {
                   // 畳んでいる間も、開いている画面の行だけは残す。
                   if (shownInBrowse('digest'))
                     item('digest', 'ふりかえり', Icons.event_note_outlined),
+                  if (shownInBrowse('days'))
+                    item('days', '日付から振り返る', Icons.calendar_month_outlined),
                   // いつかやるは、一覧に行があるとき（または開いている間）だけメニューに出す。
                   // 空のうちは、項目の「…」やアイデアの画面から置くと現れる。
                   if (((repo?.somedayEntries.isNotEmpty ?? false) ||
@@ -1472,6 +1474,7 @@ class _HubShellState extends State<HubShell> {
                 'next' => '次の一手',
                 'someday' => 'いつかやる',
                 'digest' => 'ふりかえり',
+                'days' => '日付から振り返る',
                 'weekly' => '週次レビュー',
                 'recent' => '最近のメモ',
                 'ideas' => 'アイデア',
