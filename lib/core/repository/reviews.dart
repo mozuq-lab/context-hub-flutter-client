@@ -404,6 +404,7 @@ extension HubRepositoryReviews on HubRepository {
           throw const FormatException();
         }
         _weeklyReviewTimes[j['id'] as String] = at;
+        _weeklyReviewDays.add(j['on'] as String);
       } catch (_) {
         _problem(e.key);
       }

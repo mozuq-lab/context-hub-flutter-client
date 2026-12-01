@@ -8,6 +8,7 @@ import '../labels.dart';
 import '../parts.dart';
 import '../review_view.dart';
 import '../save_checks.dart';
+import 'day_page.dart';
 import 'home_page.dart';
 import 'hub_common.dart';
 import 'intake_page.dart';
@@ -55,6 +56,9 @@ class HubViewState extends State<HubView> {
   int shown = pageSize;
   Object? searchCacheKey;
   List<HubRecord> searchCache = const [];
+
+  /// 「日付から振り返る」で選んでいる日（YYYY-MM-DD）と、カレンダーに出している月（YYYY-MM）。nullなら今日と今月。
+  String? dayDate, dayMonth;
 
   /// 「次の一手」画面で表示する欄（next または open）。
   String nextSection = 'next';
@@ -163,6 +167,8 @@ class HubViewState extends State<HubView> {
       }
     } else if (page == 'digest') {
       children.addAll(digestView());
+    } else if (page == 'days') {
+      children.addAll(daysView());
     } else if (page == 'next') {
       children.addAll(nextView());
     } else if (page == 'someday') {

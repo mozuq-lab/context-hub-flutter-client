@@ -1,0 +1,295 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:context_hub_client/app/controller.dart';
+import 'package:context_hub_client/core/repository.dart';
+import 'package:context_hub_client/ui/app.dart';
+
+import 'blocks_day_close_withdraw_test.dart'
+    show nextKey, openKey, withDayClose, withResolved;
+import 'fixtures.dart';
+import 'item_detail_test.dart' show itemRecord;
+import 'widget_test.dart' show MemoryUIAccess;
+import 'work_records_test.dart' show projectId;
+
+/// サンプルに、出来事の日付で記録したメモ・完了・定例の回・締め・週次レビューを足す。
+Map<String, String> withDays(Map<String, String> files) => {
+  ...withDayClose(
+    withResolved(files, nextKey),
+    'DAY-01KAXQZ0000000000000000001',
+    '2026-11-24',
+    '見積もりの返事を確かめる',
+  ),
+  // 9/16に書いた「9/14の会議」（発生日時はその日の正午）。
+  '00_inbox/2026-09-16_IN-01M2DSFVTTTTTTTTTTTTTTTTTT.md': '''---
+schema_version: 1
+id: IN-01M2DSFVTTTTTTTTTTTTTTTTTT
+kind: memo
+source: cli
+source_event_id: sample-happened
+occurred_at: 2026-09-14T03:00:00.000Z
+received_at: 2026-09-16T01:00:00.000Z
+happened_on: 2026-09-14
+recorded_at: 2026-09-16T01:00:00.000Z
+origin: user-note
+---
+会議で配布方法を決めた
+''',
+  ...Map.fromEntries([
+    // 定例の回を片付けると、本体は同じ繰り返しの次の期日の記録を書く。
+    itemRecord(
+      'item-schedules',
+      'SCH-01KAXQZ0000000000000000001',
+      openKey,
+      '2026-11-10T01:00:00Z',
+      {
+        'due': '2026-11-20',
+        'review_after': null,
+        'repeat': {'unit': 'week', 'every': 1},
+      },
+      section: 'open',
+    ),
+    itemRecord(
+      'item-schedules',
+      'SCH-01KAXQZ0000000000000000002',
+      openKey,
+      '2026-11-20T03:00:00Z',
+      {
+        'due': '2026-11-27',
+        'review_after': null,
+        'repeat': {'unit': 'week', 'every': 1},
+      },
+      section: 'open',
+    ),
+    // 完了・解決の報告の記録。項目一覧にない項目（完了の後で本文が変わったなど）も、報告した日に数える。
+    itemRecord(
+      'item-resolutions',
+      'RES-01KAXQZ0000000000000000001',
+      nextKey,
+      '2026-11-24T03:00:00Z',
+      {'action': 'resolve'},
+    ),
+    itemRecord(
+      'item-resolutions',
+      'RES-01KAXQZ0000000000000000002',
+      'a' * 64,
+      '2026-11-24T04:00:00Z',
+      {'action': 'resolve', 'text': '今は一覧にない項目'},
+    ),
+    // 完了にした後で戻した項目は数えない。
+    itemRecord(
+      'item-resolutions',
+      'RES-01KAXQZ0000000000000000003',
+      'b' * 64,
+      '2026-11-24T05:00:00Z',
+      {'action': 'resolve', 'text': '戻した項目'},
+    ),
+    itemRecord(
+      'item-resolutions',
+      'RES-01KAXQZ0000000000000000004',
+      'b' * 64,
+      '2026-11-25T05:00:00Z',
+      {'action': 'reopen', 'text': '戻した項目'},
+    ),
+    // 本人の依頼で期日を後ろへずらした記録（受付IDが付く）は、回を片付けたものとはみなさない。
+    itemRecord(
+      'item-schedules',
+      'SCH-01KAXQZ0000000000000000004',
+      openKey,
+      '2026-11-22T03:00:00Z',
+      {
+        'due': '2026-12-06',
+        'review_after': null,
+        'repeat': {'unit': 'week', 'every': 2},
+      },
+      section: 'open',
+      event: 'REQ-01KAXQZ0000000000000000001',
+    ),
+    // 繰り返しを変えた記録は、回を片付けたものとはみなさない。
+    itemRecord(
+      'item-schedules',
+      'SCH-01KAXQZ0000000000000000003',
+      openKey,
+      '2026-11-21T03:00:00Z',
+      {
+        'due': '2026-12-04',
+        'review_after': null,
+        'repeat': {'unit': 'week', 'every': 2},
+      },
+      section: 'open',
+    ),
+  ]),
+  '90_system/weekly-reviews/WRV-01KAXQZ0000000000000000001.json': jsonEncode({
+    'schema_version': 1,
+    'id': 'WRV-01KAXQZ0000000000000000001',
+    'on': '2026-11-23',
+    'source': 'cli',
+    'created_at': '2026-11-23T10:00:00Z',
+  }),
+};
+
+void main() {
+  test('その日に書いたメモ（出来事の日付はその日）・完了・定例の回・締め・週次レビューを日ごとに集める', () {
+    final repo = HubRepository(fixture(withDays(fixtureFiles())));
+
+    final memo = repo.dayView('2026-09-14');
+    // 発生日時の順。出来事の日付のメモは、その日の正午に置かれる。
+    expect(memo.inputs.map((i) => i.latest.body.trim()).toList(), [
+      '数日ぶりの開発再開を助ける仕組み、面白そう。\nhttps://example.com/context',
+      startsWith('## 現在地'),
+      '同期とバックアップを分けるにはどうする？',
+      '会議で配布方法を決めた',
+    ]);
+    final happened = memo.inputs[3];
+    expect(happened.recordedOn, '2026-09-16');
+    expect(memo.inputs[1].projects, [projectId]);
+    expect(memo.inputs.first.recordedOn, isNull);
+    // 実際に書いた日には数えない。
+    expect(repo.dayView('2026-09-16').inputs, isEmpty);
+    expect(memo.previous, isNull);
+    expect(memo.next, '2026-11-20');
+
+    final routine = repo.dayView('2026-11-20');
+    expect(routine.routines.map((r) => (r.text, r.due, r.place)).toList(), [
+      ('サンプルの検索を確認する。', '2026-11-27', 'AI Context Hub'),
+    ]);
+    expect(repo.dayView('2026-11-21').routines, isEmpty);
+    expect(repo.dayView('2026-11-22').routines, isEmpty);
+
+    final closed = repo.dayView('2026-11-24');
+    expect(
+      closed.done.map((d) => (d.scope, d.text, d.item?.key)).toList(),
+      [
+        (projectId, 'サンプルの検索を確認する。', nextKey),
+        (projectId, '今は一覧にない項目', null),
+      ],
+    );
+    expect(closed.close?.note, '見積もりの返事を確かめる');
+    expect(closed.previous, '2026-11-23');
+    expect(repo.dayView('2026-11-23').weeklyReview, isTrue);
+
+    // 記録のない日も開け、前後の記録のある日を示す。
+    final empty = repo.dayView('2026-10-01');
+    expect(empty.isEmpty, isTrue);
+    expect((empty.previous, empty.next), ('2026-09-14', '2026-11-20'));
+
+    expect(repo.dayCounts('2026-11'), {
+      '2026-11-20': 1,
+      '2026-11-23': 1,
+      '2026-11-24': 3,
+    });
+    expect(repo.dayCounts('2026-09'), {'2026-09-14': 4});
+  });
+
+  test('誤りとして外した項目は、完了・解決として数えない', () {
+    final repo = HubRepository(
+      fixture({
+        ...withResolved(fixtureFiles(), nextKey, exclude: true),
+        ...Map.fromEntries([
+          itemRecord(
+            'item-resolutions',
+            'RES-01KAXQZ0000000000000000001',
+            nextKey,
+            '2026-11-24T03:00:00Z',
+            {'action': 'exclude', 'reason': 'outdated'},
+          ),
+        ]),
+      }),
+    );
+    expect(repo.dayView('2026-11-24').done, isEmpty);
+  });
+
+  test('行動の文面を直してキーが変わった直後の回も、同じ根拠の入力の前の記録と比べて数える', () {
+    final repo = HubRepository(
+      fixture({
+        ...fixtureFiles(),
+        ...Map.fromEntries([
+          itemRecord(
+            'item-schedules',
+            'SCH-01KAXQZ0000000000000000001',
+            'c' * 64,
+            '2026-11-10T01:00:00Z',
+            {
+              'due': '2026-11-20',
+              'review_after': null,
+              'repeat': {'unit': 'week', 'every': 1},
+            },
+            event: 'REQ-01KAXQZ0000000000000000001',
+          ),
+          itemRecord(
+            'item-schedules',
+            'SCH-01KAXQZ0000000000000000002',
+            'd' * 64,
+            '2026-11-20T03:00:00Z',
+            {
+              'due': '2026-11-27',
+              'review_after': null,
+              'repeat': {'unit': 'week', 'every': 1},
+            },
+          ),
+        ]),
+      }),
+    );
+    expect(repo.dayView('2026-11-20').routines.map((r) => r.due).toList(), [
+      '2026-11-27',
+    ]);
+  });
+
+  testWidgets('メニューの「日付から振り返る」でカレンダーから日を選び、その日の記録を開ける', (tester) async {
+    tester.view.physicalSize = const Size(1280, 2400);
+    tester.view.devicePixelRatio = 1;
+    final access = MemoryUIAccess();
+    await access.init();
+    final files = withDays(fixtureFiles());
+    access.current = fixture(files);
+    final c = HubController(access, sampleLoader: () async => files);
+    addTearDown(() {
+      c.dispose();
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    await tester.pumpWidget(ContextHubApp(controller: c));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('サンプルで試す'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('nav-days')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('day-title')), findsOneWidget);
+
+    // 記録のある前の日へ戻り、11/24の締めと完了を読む（今日より前の記録はこのサンプルでは11/24が最後）。
+    await tester.tap(find.byKey(const Key('day-previous')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(find.byKey(const Key('day-title'))).data,
+      startsWith('2026年11月24日（火）'),
+    );
+    expect(find.text('明日へのひとこと: 見積もりの返事を確かめる'), findsOneWidget);
+    expect(find.byKey(const Key('day-done-0')), findsOneWidget);
+    expect(find.text('今は一覧にない項目'), findsOneWidget);
+    expect(find.text('2026年11月'), findsOneWidget);
+
+    // 前の月へ移って9/14を選ぶと、出来事の日付で記録したメモも出る。
+    await tester.tap(find.byKey(const Key('day-month-previous')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('day-month-previous')));
+    await tester.pumpAndSettle();
+    expect(find.text('2026年9月'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('day-cell-2026-09-14')));
+    await tester.pumpAndSettle();
+    expect(find.text('会議で配布方法を決めた'), findsOneWidget);
+    expect(find.textContaining('2026-09-16に記録'), findsOneWidget);
+
+    // 記録のない日は、そう示す。
+    await tester.tap(find.byKey(const Key('day-cell-2026-09-15')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('day-empty')), findsOneWidget);
+
+    // メモを開くと、記録の画面へ進む。
+    await tester.tap(find.byKey(const Key('day-cell-2026-09-14')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('会議で配布方法を決めた'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('出来事の日付: 2026-09-14'), findsWidgets);
+  });
+}

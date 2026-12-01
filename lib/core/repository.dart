@@ -3,6 +3,7 @@ import 'policies.dart';
 import 'dart:convert';
 import 'review_candidates.dart';
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
+import 'happened.dart';
 import 'models.dart';
 import 'secrets.dart';
 import 'intake_features.dart';
@@ -20,6 +21,7 @@ part 'repository/references.dart';
 part 'repository/reviews.dart';
 part 'repository/ideas.dart';
 part 'repository/search.dart';
+part 'repository/day_view.dart';
 
 /// 元の入力と訂正のチェーン、有効な処理記録、関連するプロジェクト。
 typedef _Unit = ({
@@ -131,6 +133,15 @@ class HubRepository {
 
   /// 本人が付けた印・報告の記録（作った順。詳細画面で開いたときに初めて読む）。
   late final List<_ItemRecord> _itemRecords = _readItemRecords();
+
+  /// 日付から振り返る画面のための、日ごとの記録（初めて使うときに集める）。
+  late final Map<String, _DayBucket> _days = _collectDays();
+
+  /// 記録のある日（古い順）。
+  late final List<String> _dayDates = _days.keys.toList()..sort();
+
+  /// 週次レビューを見直した日（本人の「見直した」の記録の日付）。
+  final Set<String> _weeklyReviewDays = {};
 
   /// アイデア・休止中のプロジェクトの見直しの記録の作成時刻（記録IDごと）と、反映を待っている依頼（[SomedayEntry.ref]の対象ごと）。
   final Map<String, DateTime> _somedayReviewTimes = {};
