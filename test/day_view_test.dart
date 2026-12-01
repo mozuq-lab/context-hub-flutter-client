@@ -62,6 +62,50 @@ origin: user-note
       },
       section: 'open',
     ),
+    // 完了・解決の報告の記録。項目一覧にない項目（完了の後で本文が変わったなど）も、報告した日に数える。
+    itemRecord(
+      'item-resolutions',
+      'RES-01KAXQZ0000000000000000001',
+      nextKey,
+      '2026-11-24T03:00:00Z',
+      {'action': 'resolve'},
+    ),
+    itemRecord(
+      'item-resolutions',
+      'RES-01KAXQZ0000000000000000002',
+      'a' * 64,
+      '2026-11-24T04:00:00Z',
+      {'action': 'resolve', 'text': '今は一覧にない項目'},
+    ),
+    // 完了にした後で戻した項目は数えない。
+    itemRecord(
+      'item-resolutions',
+      'RES-01KAXQZ0000000000000000003',
+      'b' * 64,
+      '2026-11-24T05:00:00Z',
+      {'action': 'resolve', 'text': '戻した項目'},
+    ),
+    itemRecord(
+      'item-resolutions',
+      'RES-01KAXQZ0000000000000000004',
+      'b' * 64,
+      '2026-11-25T05:00:00Z',
+      {'action': 'reopen', 'text': '戻した項目'},
+    ),
+    // 本人の依頼で期日を後ろへずらした記録（受付IDが付く）は、回を片付けたものとはみなさない。
+    itemRecord(
+      'item-schedules',
+      'SCH-01KAXQZ0000000000000000004',
+      openKey,
+      '2026-11-22T03:00:00Z',
+      {
+        'due': '2026-12-06',
+        'review_after': null,
+        'repeat': {'unit': 'week', 'every': 2},
+      },
+      section: 'open',
+      event: 'REQ-01KAXQZ0000000000000000001',
+    ),
     // 繰り返しを変えた記録は、回を片付けたものとはみなさない。
     itemRecord(
       'item-schedules',
@@ -111,11 +155,16 @@ void main() {
       ('サンプルの検索を確認する。', '2026-11-27', 'AI Context Hub'),
     ]);
     expect(repo.dayView('2026-11-21').routines, isEmpty);
+    expect(repo.dayView('2026-11-22').routines, isEmpty);
 
     final closed = repo.dayView('2026-11-24');
-    expect(closed.done.map((d) => (d.scope, d.item.key)).toList(), [
-      (projectId, nextKey),
-    ]);
+    expect(
+      closed.done.map((d) => (d.scope, d.text, d.item?.key)).toList(),
+      [
+        (projectId, 'サンプルの検索を確認する。', nextKey),
+        (projectId, '今は一覧にない項目', null),
+      ],
+    );
     expect(closed.close?.note, '見積もりの返事を確かめる');
     expect(closed.previous, '2026-11-23');
     expect(repo.dayView('2026-11-23').weeklyReview, isTrue);
@@ -128,16 +177,63 @@ void main() {
     expect(repo.dayCounts('2026-11'), {
       '2026-11-20': 1,
       '2026-11-23': 1,
-      '2026-11-24': 2,
+      '2026-11-24': 3,
     });
     expect(repo.dayCounts('2026-09'), {'2026-09-14': 4});
   });
 
   test('誤りとして外した項目は、完了・解決として数えない', () {
     final repo = HubRepository(
-      fixture(withResolved(fixtureFiles(), nextKey, exclude: true)),
+      fixture({
+        ...withResolved(fixtureFiles(), nextKey, exclude: true),
+        ...Map.fromEntries([
+          itemRecord(
+            'item-resolutions',
+            'RES-01KAXQZ0000000000000000001',
+            nextKey,
+            '2026-11-24T03:00:00Z',
+            {'action': 'exclude', 'reason': 'outdated'},
+          ),
+        ]),
+      }),
     );
     expect(repo.dayView('2026-11-24').done, isEmpty);
+  });
+
+  test('行動の文面を直してキーが変わった直後の回も、同じ根拠の入力の前の記録と比べて数える', () {
+    final repo = HubRepository(
+      fixture({
+        ...fixtureFiles(),
+        ...Map.fromEntries([
+          itemRecord(
+            'item-schedules',
+            'SCH-01KAXQZ0000000000000000001',
+            'c' * 64,
+            '2026-11-10T01:00:00Z',
+            {
+              'due': '2026-11-20',
+              'review_after': null,
+              'repeat': {'unit': 'week', 'every': 1},
+            },
+            event: 'REQ-01KAXQZ0000000000000000001',
+          ),
+          itemRecord(
+            'item-schedules',
+            'SCH-01KAXQZ0000000000000000002',
+            'd' * 64,
+            '2026-11-20T03:00:00Z',
+            {
+              'due': '2026-11-27',
+              'review_after': null,
+              'repeat': {'unit': 'week', 'every': 1},
+            },
+          ),
+        ]),
+      }),
+    );
+    expect(repo.dayView('2026-11-20').routines.map((r) => r.due).toList(), [
+      '2026-11-27',
+    ]);
   });
 
   testWidgets('メニューの「日付から振り返る」でカレンダーから日を選び、その日の記録を開ける', (tester) async {
@@ -169,7 +265,8 @@ void main() {
       startsWith('2026年11月24日（火）'),
     );
     expect(find.text('明日へのひとこと: 見積もりの返事を確かめる'), findsOneWidget);
-    expect(find.byKey(Key('day-done-$nextKey')), findsOneWidget);
+    expect(find.byKey(const Key('day-done-0')), findsOneWidget);
+    expect(find.text('今は一覧にない項目'), findsOneWidget);
     expect(find.text('2026年11月'), findsOneWidget);
 
     // 前の月へ移って9/14を選ぶと、出来事の日付で記録したメモも出る。

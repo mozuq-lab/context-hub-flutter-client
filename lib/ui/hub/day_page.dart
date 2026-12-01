@@ -76,13 +76,10 @@ extension HubDays on HubViewState {
               button: true,
               selected: isSelected,
               label: '$m月$d日${count == 0 ? '・記録なし' : '・記録$count件'}',
-              child: InkWell(
-                key: Key('day-cell-$date'),
-                borderRadius: BorderRadius.circular(8),
-                onTap: () => _pickDay(date),
-                child: Container(
-                  margin: const EdgeInsets.all(2),
-                  alignment: Alignment.center,
+              child: Padding(
+                padding: const EdgeInsets.all(2),
+                // 色はInkで塗る（Containerで塗ると、押したときの波紋が色の下に隠れる）。
+                child: Ink(
                   decoration: BoxDecoration(
                     color: isSelected ? scheme.primary : tint,
                     borderRadius: BorderRadius.circular(8),
@@ -90,12 +87,19 @@ extension HubDays on HubViewState {
                         ? Border.all(color: scheme.primary)
                         : null,
                   ),
-                  child: ExcludeSemantics(
-                    child: Text(
-                      '$d',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: isSelected ? scheme.onPrimary : null,
-                        fontWeight: count > 0 ? FontWeight.w600 : null,
+                  child: InkWell(
+                    key: Key('day-cell-$date'),
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => _pickDay(date),
+                    child: Center(
+                      child: ExcludeSemantics(
+                        child: Text(
+                          '$d',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: isSelected ? scheme.onPrimary : null,
+                            fontWeight: count > 0 ? FontWeight.w600 : null,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -136,7 +140,9 @@ extension HubDays on HubViewState {
           crossAxisCount: 7,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          childAspectRatio: 1.4,
+          // 文字を大きくしたときは、数字がはみ出さないようセルを高くする。
+          childAspectRatio:
+              1.4 / MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.5),
           children: [
             for (final w in _weekdays)
               Center(child: Text(w, style: noteStyle(context))),
@@ -243,15 +249,18 @@ extension HubDays on HubViewState {
         Card(
           child: Column(
             children: [
-              for (final d in view.done)
+              for (final (i, d) in view.done.indexed)
                 ListTile(
-                  key: Key('day-done-${d.item.key}'),
+                  key: Key('day-done-$i'),
                   leading: const Icon(Icons.check_circle_outline),
-                  title: Text(clip(d.item.text, 200)),
+                  title: Text(clip(d.text, 200)),
                   subtitle: Text(
-                    '${d.place} · ${d.item.section == 'next' ? '完了' : '解決'}${d.item.resolvedAt == null ? '' : ' · ${_time(d.item.resolvedAt!)}'}',
+                    '${d.place} · ${d.section == 'next' ? '完了' : '解決'} · ${_time(d.at)}',
                   ),
-                  onTap: () => openItemDetail(d.scope, d.item),
+                  // 項目一覧から外れた項目（完了の後でメモを訂正したなど）は、詳細を開けない。
+                  onTap: d.item == null
+                      ? null
+                      : () => openItemDetail(d.scope, d.item!),
                 ),
             ],
           ),
@@ -266,11 +275,15 @@ extension HubDays on HubViewState {
         Card(
           child: Column(
             children: [
-              for (final r in view.routines)
+              for (final (i, r) in view.routines.indexed)
                 ListTile(
+                  key: Key('day-routine-$i'),
                   leading: const Icon(Icons.event_repeat_outlined),
                   title: Text(clip(r.text, 200)),
                   subtitle: Text('${r.place} · 次の回 ${r.due} · ${_time(r.at)}'),
+                  onTap: r.item == null
+                      ? null
+                      : () => openItemDetail(r.scope, r.item!),
                 ),
             ],
           ),
@@ -291,7 +304,10 @@ extension HubDays on HubViewState {
                     _ => Icons.notes_outlined,
                   }),
                   title: Text(
-                    clip(i.latest.body.trim().replaceAll(RegExp(r'\s+'), ' '), 200),
+                    clip(
+                      i.latest.body.trim().replaceAll(RegExp(r'\s+'), ' '),
+                      200,
+                    ),
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                   ),

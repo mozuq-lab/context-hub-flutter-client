@@ -135,7 +135,10 @@ class HubRepository {
   late final List<_ItemRecord> _itemRecords = _readItemRecords();
 
   /// 日付から振り返る画面のための、日ごとの記録（初めて使うときに集める）。
-  late final Map<String, _DayRecords> _days = _collectDays();
+  late final Map<String, _DayBucket> _days = _collectDays();
+
+  /// 記録のある日（古い順）。
+  late final List<String> _dayDates = _days.keys.toList()..sort();
 
   /// 週次レビューを見直した日（本人の「見直した」の記録の日付）。
   final Set<String> _weeklyReviewDays = {};

@@ -24,25 +24,54 @@ class DayInput {
 }
 
 /// その日に完了・解決にした項目（今も完了・解決のまま。誤りとして外したものは含めない）。
+///
+/// 本体の`ctx day show`と同じく、完了・解決の報告の記録（item-resolutions）から集める。項目一覧から外れた項目
+/// （完了にした後でメモを訂正した・プロジェクト未定の古い片付けた行など）も数え、そのときは[item]がnull。
 class DayDone {
-  const DayDone(this.scope, this.place, this.item);
+  const DayDone(
+    this.scope,
+    this.place,
+    this.section,
+    this.text,
+    this.at,
+    this.item,
+  );
 
   /// 項目の置き場（プロジェクトのIDかプロジェクト未定）と、その名前。
   final String scope, place;
-  final NowItemRef item;
+
+  /// 欄（next: 次の一手 / open: 未解決）と、報告した時点の本文。
+  final String section, text;
+
+  /// 報告した日時。
+  final DateTime at;
+
+  /// 今の項目一覧にある項目（詳細を開ける）。一覧にない・完了ではなくなっていればnull。
+  final NowItemRef? item;
 }
 
 /// その日に片付けた定例の回（本体が次の回の期日を付けた）。
 ///
 /// アプリは回の記録（item-occurrences）を同期しないため、完了と見送りを見分けない。
-/// 項目の詳細の経緯と同じく、繰り返しが同じで期日だけが先へ進んだ日付の記録を回を片付けたものとみなす。
+/// 本体は回を片付けると、受付IDを付けずに同じ繰り返しの次の期日の記録を書く（本人の依頼で付けた期日には受付IDが付く）。
+/// 受付IDのない日付の記録のうち、同じ項目の前の記録と繰り返しが同じで期日が先へ進んだものを、回を片付けたものとみなす。
 class DayRoutine {
-  const DayRoutine(this.scope, this.place, this.text, this.due, this.at);
+  const DayRoutine(
+    this.scope,
+    this.place,
+    this.text,
+    this.due,
+    this.at,
+    this.item,
+  );
   final String scope, place, text;
 
   /// 次の回の期日。
   final String due;
   final DateTime at;
+
+  /// 今の項目一覧にある項目（詳細を開ける）。見つからなければnull。
+  final NowItemRef? item;
 }
 
 /// 1日分の記録（日付から振り返る）。本体の`ctx day show`と同じ規則で、記録からモデルを使わずに集める。
@@ -86,69 +115,77 @@ class DayView {
       (weeklyReview ? 1 : 0);
 }
 
-/// 日ごとに集めた記録（日付→その日の記録）。
-typedef _DayRecords = ({
-  List<DayInput> inputs,
-  List<DayDone> done,
-  List<DayRoutine> routines,
-});
+/// 日ごとに集めた記録（日付→その日の記録）。締めと週次レビューだけの日もここに入る。
+class _DayBucket {
+  final inputs = <DayInput>[];
+  final done = <DayDone>[];
+  final routines = <DayRoutine>[];
+  DayClose? close;
+  bool weeklyReview = false;
+  int get count =>
+      inputs.length +
+      done.length +
+      routines.length +
+      (close == null ? 0 : 1) +
+      (weeklyReview ? 1 : 0);
+}
 
 /// 日付から振り返る画面の読み取り。
 extension HubRepositoryDayView on HubRepository {
   /// [date]（YYYY-MM-DD、日本時間の暦日）の記録。記録のない日も空の内容で返す。
   DayView dayView(String date) {
     final r = _days[date];
-    final dates = dayDates;
+    // 記録のある日は古い順に並んでいるので、前後の日は二分探索で探す。
+    var lo = 0, hi = _dayDates.length;
+    while (lo < hi) {
+      final mid = (lo + hi) >> 1;
+      if (_dayDates[mid].compareTo(date) < 0) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    final after = lo < _dayDates.length && _dayDates[lo] == date ? lo + 1 : lo;
     return DayView(
       date: date,
       inputs: r?.inputs ?? const [],
       done: r?.done ?? const [],
       routines: r?.routines ?? const [],
-      close: dayCloseOn(date),
-      weeklyReview: _weeklyReviewDays.contains(date),
-      previous: dates.where((d) => d.compareTo(date) < 0).lastOrNull,
-      next: dates.where((d) => d.compareTo(date) > 0).firstOrNull,
+      close: r?.close,
+      weeklyReview: r?.weeklyReview ?? false,
+      previous: lo > 0 ? _dayDates[lo - 1] : null,
+      next: after < _dayDates.length ? _dayDates[after] : null,
     );
   }
 
   /// 記録のある日（古い順）。
-  List<String> get dayDates =>
-      {
-        ..._days.keys,
-        for (final c in dayCloses) c.on,
-        ..._weeklyReviewDays,
-      }.toList()
-        ..sort();
+  List<String> get dayDates => _dayDates;
 
   /// 月（YYYY-MM）の、記録のある日ごとの件数（カレンダーの印）。
-  Map<String, int> dayCounts(String month) {
-    int count(String d) {
-      final r = _days[d];
-      return (r == null
-              ? 0
-              : r.inputs.length + r.done.length + r.routines.length) +
-          (dayCloseOn(d) == null ? 0 : 1) +
-          (_weeklyReviewDays.contains(d) ? 1 : 0);
-    }
-
-    return {
-      for (final d in dayDates)
-        if (d.startsWith('$month-')) d: count(d),
-    };
-  }
+  Map<String, int> dayCounts(String month) => {
+    for (final e in _days.entries)
+      if (e.key.startsWith('$month-')) e.key: e.value.count,
+  };
 
   /// プロジェクトの名前。プロジェクト未定と、見つからないプロジェクトはそれと分かる名前にする。
   String dayPlaceTitle(String scope) => scope == unassignedScope
       ? 'プロジェクト未定'
       : projects[resolveProject(scope)]?.title ?? scope;
 
+  /// 今の項目一覧から、置き場[scope]のキー[key]の項目を探す（詳細を開くため）。
+  NowItemRef? _dayItem(String scope, String key) {
+    final items = scope == unassignedScope
+        ? unassignedItems
+        : projects[scope]?.nowItems ?? const <NowItemRef>[];
+    return items.where((i) => i.key == key).firstOrNull;
+  }
+
   /// すべての日の記録を集める（読み込んだVaultごとに1回）。
-  Map<String, _DayRecords> _collectDays() {
-    final days = <String, _DayRecords>{};
-    _DayRecords at(String date) => days.putIfAbsent(
-      date,
-      () => (inputs: <DayInput>[], done: <DayDone>[], routines: <DayRoutine>[]),
-    );
+  Map<String, _DayBucket> _collectDays() {
+    final days = <String, _DayBucket>{};
+    _DayBucket at(String date) => days.putIfAbsent(date, _DayBucket.new);
+    String place(String scope) =>
+        scope == unassignedScope ? unassignedScope : resolveProject(scope);
 
     // メモ・作業要約・行動。出来事の日付があれば、発生日時はその日の正午なので、その日に数える。
     for (final unit in _units) {
@@ -168,32 +205,50 @@ extension HubRepositoryDayView on HubRepository {
       );
     }
 
-    // 完了・解決。今の項目一覧で完了・解決のままの項目を、報告した日に数える（後で戻した項目は未解決なので入らない）。
-    void addDone(String scope, String place, NowItemRef item) {
-      final resolvedAt = item.resolvedAt;
-      if (!item.resolved || item.excluded || resolvedAt == null) return;
-      at(hubToday(resolvedAt)).done.add(DayDone(scope, place, item));
-    }
-
-    for (final p in projects.values) {
-      if (p.merged) continue;
-      for (final item in p.nowItems) {
-        addDone(p.id, p.title, item);
+    // 完了・解決。項目ごとに最後の報告を見て、完了・解決のままのものを報告した日に数える
+    // （本体のactiveResolutionsと同じ。後で戻した項目と、誤りとして外した項目は数えない）。
+    final latest = <String, _ItemRecord>{};
+    for (final r in _itemRecords) {
+      if (r.kind == 'resolution') {
+        latest['${r.j['project_id']}\n${r.j['item_key']}'] = r;
       }
     }
-    for (final item in unassignedItems) {
-      addDone(unassignedScope, 'プロジェクト未定', item);
+    for (final r in latest.values) {
+      final j = r.j;
+      if (j['action'] != 'resolve' ||
+          j['section'] is! String ||
+          j['text'] is! String) {
+        continue;
+      }
+      final scope = place(j['project_id'] as String);
+      final item = _dayItem(scope, j['item_key'] as String);
+      at(hubToday(r.at)).done.add(
+        DayDone(
+          scope,
+          dayPlaceTitle(scope),
+          j['section'] as String,
+          j['text'] as String,
+          r.at,
+          item != null && item.resolved && !item.excluded ? item : null,
+        ),
+      );
     }
 
-    // 定例の回。同じ項目の日付の記録を作った順に比べ、繰り返しが同じで期日だけが先へ進んだものを回を片付けた記録とみなす。
-    final previous = <String, Map<String, dynamic>>{};
+    // 定例の回。同じ項目の前の日付の記録と比べる。行動の文面を直した・統合したなどでキーが変わった直後の回は、
+    // 同じ置き場・同じ根拠の入力・同じ欄の、いちばん新しい記録と比べる（本体は前のキーの日付を引き継ぐ）。
+    final byKey = <String, Map<String, dynamic>>{},
+        byInput = <String, Map<String, dynamic>>{};
     for (final record in _itemRecords) {
       if (record.kind != 'schedule') continue;
-      final j = record.j, id = '${j['project_id']}\n${j['item_key']}';
-      final before = previous[id];
-      previous[id] = j;
+      final j = record.j, scope = place(j['project_id'] as String);
+      final keyId = '$scope\n${j['item_key']}',
+          inputId = '$scope\n${j['input_id']}\n${j['section']}';
+      final before = byKey[keyId] ?? byInput[inputId];
+      byKey[keyId] = j;
+      byInput[inputId] = j;
       final due = j['due'], repeat = j['repeat'];
       if (before == null ||
+          j['source_event_id'] != null ||
           repeat == null ||
           j['review_after'] != null ||
           jsonEncode(before['repeat']) != jsonEncode(repeat) ||
@@ -203,34 +258,32 @@ extension HubRepositoryDayView on HubRepository {
           j['text'] is! String) {
         continue;
       }
-      final scope = j['project_id'] as String;
-      final place = scope == unassignedScope
-          ? unassignedScope
-          : resolveProject(scope);
       at(hubToday(record.at)).routines.add(
         DayRoutine(
-          place,
-          dayPlaceTitle(place),
+          scope,
+          dayPlaceTitle(scope),
           j['text'] as String,
           due,
           record.at,
+          _dayItem(scope, j['item_key'] as String),
         ),
       );
     }
 
+    for (final c in dayCloses) {
+      at(c.on).close = c;
+    }
+    for (final d in _weeklyReviewDays) {
+      at(d).weeklyReview = true;
+    }
+
     final epoch = DateTime.utc(0);
     for (final r in days.values) {
-      r.inputs.sort(
-        (a, b) =>
-            (a.root.at ?? epoch).compareTo(b.root.at ?? epoch) != 0
-            ? (a.root.at ?? epoch).compareTo(b.root.at ?? epoch)
-            : a.root.id.compareTo(b.root.id),
-      );
-      r.done.sort(
-        (a, b) => (a.item.resolvedAt ?? epoch).compareTo(
-          b.item.resolvedAt ?? epoch,
-        ),
-      );
+      r.inputs.sort((a, b) {
+        final c = (a.root.at ?? epoch).compareTo(b.root.at ?? epoch);
+        return c != 0 ? c : a.root.id.compareTo(b.root.id);
+      });
+      r.done.sort((a, b) => a.at.compareTo(b.at));
       r.routines.sort((a, b) => a.at.compareTo(b.at));
     }
     return days;

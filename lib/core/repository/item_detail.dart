@@ -123,8 +123,10 @@ extension HubRepositoryItemDetail on HubRepository {
         ].join('・');
         // 定例の回を片付けると、本体は同じ繰り返しの次の期日の記録を書く（見直す日は外れる）。印を付けた記録と分けて示す。
         // 回の記録（item-occurrences）はアプリが読まないため、繰り返しが同じで期日だけが先へ進んだ記録をこれとみなす。
+        // 本人の依頼で付けた期日には受付IDが付き、回を片付けたときの記録には付かないので、受付IDのある記録は除く。
         final before = previous?['repeat'];
         if (repeat != null &&
+            j['source_event_id'] == null &&
             review == null &&
             before != null &&
             jsonEncode(before) == jsonEncode(j['repeat']) &&
