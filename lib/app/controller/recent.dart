@@ -6,8 +6,9 @@ extension HubControllerRecent on HubController {
     if (_recentsFor == target.identity) return;
     final loaded = await recentStore.read(target.identity);
     if (location?.identity != target.identity) return;
-    recents = loaded;
-    _recentsFor = target.identity;
+    // 読めなかったときは空として示し、読めたことにはしない（次の操作で読み直す）。
+    recents = loaded ?? const [];
+    if (loaded != null) _recentsFor = target.identity;
   }
 
   Future<void> _setRecents(
@@ -16,11 +17,14 @@ extension HubControllerRecent on HubController {
     final target = location;
     if (target == null) return;
     await _ensureRecents(target);
-    if (_recentsFor != target.identity) return;
-    final next = List<RecentEntry>.unmodifiable(change(recents));
-    recents = next;
+    // 画面にはすぐ示し、保存は読み直した最新の履歴に同じ変更を当てる（読めなかった間の写しで上書きしない）。
+    recents = List<RecentEntry>.unmodifiable(change(recents));
     _changed();
-    await recentStore.write(target.identity, next);
+    final saved = await recentStore.update(target.identity, change);
+    if (saved == null || location?.identity != target.identity) return;
+    recents = saved;
+    _recentsFor = target.identity;
+    _changed();
   }
 
   /// 開いたものを先頭に置く（同じものは先頭へ移し、見出しを今のものにする）。

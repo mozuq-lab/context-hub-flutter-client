@@ -173,10 +173,10 @@ extension HubRepositoryItemMarks on HubRepository {
   String? latestWaitIdFor(String itemKey) => _latestWaits[itemKey];
 
   /// [personId]の人と「次に話すこと」にしている、片付いていない項目と置き場（プロジェクトの並び順、プロジェクト未定は最後）。
-  /// 統合済みのプロジェクトの項目は統合先の一覧にあるので数えない。
+  /// 統合済みのプロジェクトの項目は統合先の一覧にあるので数えない。完了したプロジェクトの項目は本体の人の一覧と同じく数えない。
   List<({String scope, NowItemRef item})> agendaFor(String personId) => [
     for (final p in orderedProjects)
-      if (!p.merged)
+      if (!p.merged && p.lifecycle != 'done')
         for (final i in p.nowItems)
           if (i.agendaPerson == personId) (scope: p.id, item: i),
     for (final i in unassignedItems)

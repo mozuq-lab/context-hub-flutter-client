@@ -349,6 +349,7 @@ extension HubItemRows on HubViewState {
             !project.merged &&
             repo.projectMergeRequestIdFor(project.id) == null &&
             repo.correctionRequestIdForInput(item.inputId) == null &&
+            repo.agendaRequestIdFor(item.key) == null &&
             repo.intakeFeatures.actionMoves &&
             !scheduling &&
             !effortPending &&

@@ -90,7 +90,11 @@ extension HubAgenda on HubViewState {
       context: context,
       builder: (dialog) => SimpleDialog(
         key: const Key('agenda-dialog'),
-        title: const Text('次に話す相手'),
+        titlePadding: closableTitlePadding,
+        title: closableTitle(
+          const Text('次に話す相手'),
+          () => Navigator.of(dialog).pop(),
+        ),
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),

@@ -136,24 +136,39 @@ class RecentStore {
     _vaults = vaults;
   }
 
-  /// [identity]のVaultで最近開いたもの（新しい順）。
-  Future<List<RecentEntry>> read(String identity) async {
+  /// [identity]のVaultで最近開いたもの（新しい順）。状態ファイルを読めなかったときはnull（空の履歴とは分ける）。
+  /// 先に頼んだ書き込みが済んでから読む（Vaultを切り替えて戻ったときに、書く前の履歴を読まないように）。
+  Future<List<RecentEntry>?> read(String identity) async {
+    await _tail;
     if (_unreadable) _loading = null;
     await _load();
+    if (_unreadable) return null;
     return List.unmodifiable(_vaults![identity] ?? const <RecentEntry>[]);
   }
 
   /// [identity]のVaultの履歴を[items]（新しい順）に置き換える。空なら消す。
-  Future<void> write(String identity, List<RecentEntry> items) {
+  Future<List<RecentEntry>?> write(String identity, List<RecentEntry> items) =>
+      update(identity, (_) => items);
+
+  /// [identity]のVaultの履歴を、保存されている最新の履歴に[change]を当てたものにする（空なら消す）。
+  /// 画面が持っている写しではなく読み直した履歴に当てるので、読めなかった間の写しで保存済みの履歴を消さない。
+  /// 書いた後の履歴を返す。状態ファイルを読めないときは書かずにnullを返す。
+  Future<List<RecentEntry>?> update(
+    String identity,
+    List<RecentEntry> Function(List<RecentEntry> current) change,
+  ) {
     final next = _tail.then((_) async {
       if (_unreadable) _loading = null;
       await _load();
-      if (_unreadable) return;
+      if (_unreadable) return null;
       final vaults = _vaults!;
+      final items = change(
+        List.unmodifiable(vaults[identity] ?? const <RecentEntry>[]),
+      ).take(maxItems).toList();
       if (items.isEmpty) {
         vaults.remove(identity);
       } else {
-        vaults[identity] = items.take(maxItems).toList();
+        vaults[identity] = items;
       }
       while (vaults.length > maxVaults) {
         final oldest = vaults.entries.reduce(
@@ -175,8 +190,9 @@ class RecentStore {
       } catch (_) {
         // 保存に失敗しても、この起動中の履歴はそのまま使える。
       }
+      return List<RecentEntry>.unmodifiable(items);
     });
-    _tail = next.catchError((Object _) {});
-    return _tail;
+    _tail = next.then((_) {}, onError: (Object _) {});
+    return next;
   }
 }

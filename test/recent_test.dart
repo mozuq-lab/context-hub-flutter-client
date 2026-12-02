@@ -14,6 +14,19 @@ import 'fixtures.dart';
 
 final _key = 'a' * 64;
 
+/// 最近開いたものの状態ファイルの読み出しが[failures]回だけ失敗する端末。
+class _FlakyAccess extends MemoryUIAccess {
+  int failures = 0;
+  @override
+  Future<String?> readState(String name) async {
+    if (name == RecentStore.fileName && failures > 0) {
+      failures--;
+      throw StateError('読めません');
+    }
+    return super.readState(name);
+  }
+}
+
 void main() {
   group('RecentStore', () {
     test('Vaultごとに新しい順で残し、読めない行は飛ばす', () async {
@@ -27,10 +40,10 @@ void main() {
       await store.write('vault-b', [RecentEntry('person', 'tanaka', '田中さん')]);
       final again = RecentStore(access);
       expect(
-        [for (final e in await again.read('vault-a')) '${e.kind}:${e.id}'],
+        [for (final e in (await again.read('vault-a'))!) '${e.kind}:${e.id}'],
         ['project:context-hub', 'item:_unassigned:$_key', 'day:2026-12-01'],
       );
-      expect((await again.read('vault-b')).single.title, '田中さん');
+      expect((await again.read('vault-b'))!.single.title, '田中さん');
       expect(await again.read('vault-c'), isEmpty);
     });
 
@@ -57,7 +70,7 @@ void main() {
           ],
         },
       });
-      final items = await RecentStore(access).read('v');
+      final items = (await RecentStore(access).read('v'))!;
       expect([for (final e in items) e.id], ['record-${'b' * 24}']);
 
       access.states[RecentStore.fileName] = '{壊れた';
@@ -75,7 +88,7 @@ void main() {
             '$i',
           ),
       ]);
-      expect((await store.read('v')).length, RecentStore.maxItems);
+      expect((await store.read('v'))!.length, RecentStore.maxItems);
       for (var i = 0; i <= RecentStore.maxVaults; i++) {
         await store.write('vault-$i', [
           RecentEntry(
@@ -133,6 +146,32 @@ void main() {
       expect([for (final e in c2.recents) e.id], [record.id]);
       await c2.clearRecents();
       expect(c2.recents, isEmpty);
+    });
+
+    test('一度読めなかった後に開いても、保存済みの履歴を消さない', () async {
+      final access = _FlakyAccess();
+      final c = HubController(
+        access,
+        sampleLoader: () async => fixture().files,
+      );
+      addTearDown(c.dispose);
+      await c.activate(const VaultLocation('a', 'A'));
+      await c.rememberRecent('day', '2026-12-01', '2026-12-01');
+      await c.rememberRecent('day', '2026-12-02', '2026-12-02');
+      final c2 = HubController(
+        access,
+        sampleLoader: () async => fixture().files,
+      );
+      addTearDown(c2.dispose);
+      access.failures = 1;
+      await c2.activate(const VaultLocation('a', 'A'));
+      expect(c2.recents, isEmpty);
+      await c2.rememberRecent('day', '2026-12-03', '2026-12-03');
+      expect([for (final e in c2.recents) e.id], [
+        '2026-12-03',
+        '2026-12-02',
+        '2026-12-01',
+      ]);
     });
 
     test('別のVaultの履歴は混ぜない', () async {

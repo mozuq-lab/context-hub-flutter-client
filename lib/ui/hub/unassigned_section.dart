@@ -369,6 +369,7 @@ extension HubUnassigned on HubViewState {
             repo.intakeFeatures.actionMoves &&
             repo.intakeFeatures.unassignedActions &&
             repo.correctionRequestIdForInput(item.inputId) == null &&
+            repo.agendaRequestIdFor(item.key) == null &&
             !scheduling &&
             !effortPending &&
             !contextsPending &&
