@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../../core/intake_features.dart' show unassignedScope;
+import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
+import '../../storage/recent_store.dart' show RecentEntry;
 import '../labels.dart';
 import '../parts.dart';
 import '../save_checks.dart' show NoticeBox;
 import 'hub_common.dart';
+import 'agenda_section.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
 import 'item_rows.dart';
@@ -18,7 +21,13 @@ import 'unassigned_section.dart';
 /// 新しい記録は増やさず、本体が残した記録を読んで並べる。印を変える操作は行の「…」と同じものを使う。
 extension HubItemDetail on HubViewState {
   /// 項目の詳細を本文の領域に重ねて開く。[scope]は項目の置き場（プロジェクトIDかプロジェクト未定）。
-  void openItemDetail(String scope, NowItemRef item) => Navigator.push(
+  void openItemDetail(String scope, NowItemRef item) {
+    // この端末の「最近開いたもの」に残す。
+    c.rememberRecent('item', RecentEntry.itemId(scope, item.key), item.text);
+    _pushItemDetail(scope, item);
+  }
+
+  void _pushItemDetail(String scope, NowItemRef item) => Navigator.push(
     context,
     MaterialPageRoute(
       builder: (_) => ListenableBuilder(
@@ -305,6 +314,14 @@ extension HubItemDetail on HubViewState {
                 '連絡待ち',
                 item.waiting ? waitingLabel(item, today) : null,
                 ops: const ['wait', 'unwait'],
+              ),
+              mark(
+                'agenda',
+                '次に話すこと',
+                item.agendaPerson == null
+                    ? null
+                    : '${agendaName(item.agendaPerson!)}と話す',
+                ops: const ['agenda', 'agenda-done'],
               ),
               mark(
                 'blocks',

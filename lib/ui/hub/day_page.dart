@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
@@ -37,11 +38,19 @@ extension HubDays on HubViewState {
     ];
   }
 
-  /// 日を選ぶ。カレンダーの月も、その日の月に合わせる。
-  void _pickDay(String date) => refresh(() {
-    dayDate = date;
-    dayMonth = date.substring(0, 7);
-  });
+  /// 日を選ぶ。カレンダーの月も、その日の月に合わせる。選んだ日は、この端末の「最近開いたもの」に残す。
+  void _pickDay(String date) {
+    refresh(() {
+      dayDate = date;
+      dayMonth = date.substring(0, 7);
+    });
+    final weekday = DateTime.tryParse(date)?.weekday;
+    c.rememberRecent(
+      'day',
+      date,
+      weekday == null ? date : '$date（${_weekdays[weekday - 1]}）',
+    );
+  }
 
   /// 表示する月を前後に移す（選んでいる日は変えない）。
   void _shiftMonth(String month, int delta) => refresh(() {

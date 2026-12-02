@@ -1,7 +1,7 @@
 part of '../controller.dart';
 
 /// 項目の印の依頼（期日と見直す日・手間の目安・手順・先に済ませること・場所と道具の札と札の語彙・
-/// いつかやるとその見直し・連絡待ち・取りかかり中・定例の今回の完了と見送り）。
+/// いつかやるとその見直し・連絡待ち・次に話すこと・取りかかり中・定例の今回の完了と見送り）。
 extension HubControllerItemMarks on HubController {
   /// 期日・手間の目安・定例の回を依頼する項目。見つからなければnull。
   /// [projectId]が[unassignedScope]なら、プロジェクトを決めずに本人が追加した行動だけを対象にする（AIの行には付けない）。
@@ -540,6 +540,48 @@ extension HubControllerItemMarks on HubController {
         item,
         since == null ? null : (who: who, since: since),
       ),
+    );
+  }
+
+  /// 「次に話すこと」の印を依頼する。[person]は話す相手（登録した人のID）で、nullなら印を外す。
+  /// 相手は人の画面とこの端末にだけ示し、NOW.md（別AIへ渡すcontext）には載らない。
+  Future<CaptureResult> requestItemAgenda(
+    String projectId,
+    String itemKey,
+    String? person,
+  ) {
+    if (person != null && !personIdPattern.hasMatch(person)) {
+      throw StateError('話す相手を確認してください。');
+    }
+    late NowItemRef item;
+    return _confirmedRequest(
+      (parsed) {
+        if (!parsed.intakeFeatures.agenda) {
+          throw StateError('Mac miniの本体が「次に話すこと」に対応していません。本体を更新してください。');
+        }
+        final found = _recordTarget(parsed, projectId, itemKey);
+        if (found == null || found.resolved) {
+          throw StateError('現状が更新されています。表示を確認してから操作してください。');
+        }
+        if (found.agendaPerson == person) {
+          throw StateError('話す相手は変わっていません。');
+        }
+        if (person != null && !parsed.people.containsKey(person)) {
+          throw StateError('話す相手が登録されていません。人の一覧を確認してください。');
+        }
+        if (parsed.agendaRequestIdFor(itemKey) != null) {
+          throw StateError('この項目の「次に話すこと」は依頼済みです。保存と反映を確認してください。');
+        }
+        // 完了・解決の報告が先に反映されると、本体は「次に話すこと」の依頼を断る。
+        if (parsed.itemRequestIdFor(itemKey) != null) {
+          throw StateError('この項目の完了・解決の報告が反映されるまで待ってから依頼してください。');
+        }
+        item = found;
+        // 外した記録も含む最新の記録IDを含め、同じ内容の再試行だけを同じ操作にする。
+        return 'agenda/$projectId/$itemKey/${parsed.latestAgendaIdFor(itemKey) ?? '-'}/${found.agendaId ?? '-'}/${person ?? 'none'}';
+      },
+      (service, parsed, operation) =>
+          service.saveItemAgenda(operation, projectId, item, person),
     );
   }
 

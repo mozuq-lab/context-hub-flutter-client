@@ -200,7 +200,7 @@ class _HubShellState extends State<HubShell> {
     }
     // 記録の詳細などを開いていても、その上に開く。
     if (action == 'capture') {
-      await showCapture(context, c);
+      await showCapture(context, c, onNavigate: show);
     } else if (action == 'guided') {
       await showGuided(context, c);
     } else if (action == 'action') {
@@ -343,7 +343,7 @@ class _HubShellState extends State<HubShell> {
     if (!idle) return;
     switch (command) {
       case HubCommand.newMemo:
-        if (canCompose) await showCapture(context, c);
+        if (canCompose) await showCapture(context, c, onNavigate: show);
       case HubCommand.newAction:
         if (canAct) {
           await addAction();
@@ -876,7 +876,9 @@ class _HubShellState extends State<HubShell> {
                   const SizedBox(height: 10),
                   FilledButton.icon(
                     key: const Key('new-memo'),
-                    onPressed: composing ? () => showCapture(context, c) : null,
+                    onPressed: composing
+                        ? () => showCapture(context, c, onNavigate: show)
+                        : null,
                     icon: const Icon(Icons.edit_outlined, size: 18),
                     label: const Text('メモを追加'),
                   ),
@@ -1078,6 +1080,10 @@ class _HubShellState extends State<HubShell> {
                     item('ideas', 'アイデア', Icons.lightbulb_outline),
                   if (shownInBrowse('people'))
                     item('people', '人', Icons.people_outline),
+                  // 最近開いたものは、履歴があるとき（または開いている間）だけメニューに出す。
+                  if ((c.recents.isNotEmpty || page == 'recents') &&
+                      shownInBrowse('recents'))
+                    item('recents', '最近開いたもの', Icons.history),
                   // 記録に聞くは、本体が対応しているとき（または問いがあるとき）だけメニューに出す。
                   if ((repo?.intakeFeatures.ask == true ||
                           (repo?.asks.isNotEmpty ?? false) ||
@@ -1165,7 +1171,9 @@ class _HubShellState extends State<HubShell> {
     final memo = FloatingActionButton.extended(
       key: const Key('new-memo'),
       heroTag: 'new-memo',
-      onPressed: enabled ? () => showCapture(context, c) : null,
+      onPressed: enabled
+          ? () => showCapture(context, c, onNavigate: show)
+          : null,
       backgroundColor: enabled ? null : scheme.surfaceContainerHighest,
       foregroundColor: enabled ? null : off,
       icon: const Icon(Icons.edit_outlined),
@@ -1482,6 +1490,7 @@ class _HubShellState extends State<HubShell> {
                 'search' => '検索',
                 'ask' => '記録に聞く',
                 'basket' => '文脈かご',
+                'recents' => '最近開いたもの',
                 'people' => '人',
                 'projects' => 'プロジェクト一覧',
                 _ when page.startsWith('person:') => '人',

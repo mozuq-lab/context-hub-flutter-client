@@ -8,6 +8,7 @@ import '../../app/controller.dart';
 import '../../core/happened.dart';
 import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
+import '../../core/people.dart' show HubPerson;
 import '../../core/related.dart';
 import '../../core/repository.dart';
 import '../../core/templates.dart';
@@ -29,6 +30,7 @@ Future<void> showCapture(
   GitDraft? draft,
   InsightAnswerTarget? answer,
   HubRecord? continues,
+  void Function(String page)? onNavigate,
 }) async {
   if (c.composing) {
     return;
@@ -43,6 +45,7 @@ Future<void> showCapture(
         draft: draft,
         answer: answer,
         continues: continues,
+        onNavigate: onNavigate,
       ),
     );
   } finally {
@@ -57,8 +60,12 @@ class CaptureDialog extends StatefulWidget {
     this.draft,
     this.answer,
     this.continues,
+    this.onNavigate,
   });
   final HubController controller;
+
+  /// 保存後の案内から画面を開く（人の画面など）。nullなら開くボタンを出さない。
+  final void Function(String page)? onNavigate;
 
   /// 続きとして書く前のメモ（訂正を除いた元の入力の記録）。前のメモで指定したプロジェクトを初期値にする。
   final HubRecord? continues;
@@ -77,6 +84,9 @@ class _CaptureDialogState extends State<CaptureDialog> {
   String operation = const Uuid().v4();
   String kind = 'memo';
   String? project, error;
+
+  /// 保存したメモに名前が出てきた人のうち、「次に話すこと」がある人と件数。
+  List<({HubPerson person, int count})> _agendaPeople = const [];
 
   /// 本人が選んだ出来事の日付（YYYY-MM-DD）。今日のことならnull。
   String? happenedOn;
@@ -926,7 +936,13 @@ class _CaptureDialogState extends State<CaptureDialog> {
       );
       await _settled(r);
       if (mounted) {
-        setState(() => result = r);
+        setState(() {
+          result = r;
+          _agendaPeople = r.saved
+              ? widget.controller.repository?.agendaPeopleIn(text.text) ??
+                    const []
+              : const [];
+        });
       }
     } catch (e) {
       // 保存の記録（journal）を作る前に止まった場合（ファイルを写せなかった・形式の誤りなど）は、直して送り直せるようにする。
@@ -958,6 +974,10 @@ class _CaptureDialogState extends State<CaptureDialog> {
         setState(() {
           result = r;
           _confirmedOnce = true;
+          _agendaPeople = r.saved
+              ? widget.controller.repository?.agendaPeopleIn(text.text) ??
+                    const []
+              : const [];
         });
       }
     } catch (e) {
@@ -1249,6 +1269,35 @@ class _CaptureDialogState extends State<CaptureDialog> {
                                   : '保存確認待ちです。再送せず同じ操作を確認してください。',
                             ),
                           ),
+                        // メモに出てきた人と「次に話すこと」があれば、会う前・会った後に見返せるよう知らせる。
+                        if (result?.saved == true)
+                          for (final (:person, :count) in _agendaPeople)
+                            Padding(
+                              key: Key('capture-agenda-${person.id}'),
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.forum_outlined, size: 18),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      '${person.name}と次に話すことが$count件あります',
+                                    ),
+                                  ),
+                                  if (widget.onNavigate case final go?)
+                                    TextButton(
+                                      key: Key(
+                                        'capture-agenda-open-${person.id}',
+                                      ),
+                                      onPressed: () {
+                                        Navigator.pop(context);
+                                        go('person:${person.id}');
+                                      },
+                                      child: const Text('見る'),
+                                    ),
+                                ],
+                              ),
+                            ),
                         if (locked)
                           Padding(
                             padding: const EdgeInsets.only(top: 12),

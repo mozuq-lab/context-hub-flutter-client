@@ -1,0 +1,290 @@
+part of '../capture_service.dart';
+
+class CaptureDraft {
+  const CaptureDraft({
+    required this.operationId,
+    required this.text,
+    this.kind = 'memo',
+    this.project,
+    this.gitDraftId,
+    this.gitDraftHash,
+    this.meta,
+    this.happenedOn,
+    this.maxBackdateDays = defaultMaxBackdateDays,
+    this.continues,
+    this.reference = false,
+    this.referenceTitle,
+    this.referenceTitleMax = referenceTitleChars,
+    this.attachment,
+    this.attachmentMaxBytes = 0,
+    this.fileNameMaxBytes = attachments.fileNameMaxBytes,
+  });
+  final String operationId;
+
+  /// メモに添えるファイル（名前は本体の規則で整えたもの）。資料として保存するメモにだけ付け、対応した本体にだけ送る。
+  /// 保存のときに`Input/files/<受付ID>`へ写してから依頼を書く。
+  final PickedAttachment? attachment;
+
+  /// 添えられるファイルの大きさとファイル名の上限。本体が`intake-features.json`で示す値を渡す。
+  final int attachmentMaxBytes, fileNameMaxBytes;
+
+  /// 資料として保存する（AIの分類に関係なく資料棚に載せる）。対応した本体にだけ送る。
+  final bool reference;
+
+  /// 資料として保存するときに本人が付けた資料の名前。空ならAIの要約を資料の名前にする。
+  final String? referenceTitle;
+
+  /// 資料の名前の上限。本体が`intake-features.json`で示す値を渡す。
+  final int referenceTitleMax;
+
+  /// 続きとして書いたときの前のメモの入力ID（訂正を除いた元の入力）。対応した本体にだけ送る。
+  final String? continues;
+
+  /// 出来事の日付をさかのぼれる日数。本体が`intake-features.json`で示す値（画面で選べる範囲と同じ）を渡す。
+  final int maxBackdateDays;
+
+  /// 本人が選んだ出来事の日付（YYYY-MM-DD）。今日のことならnull。対応した本体にだけ送る。
+  final String? happenedOn;
+  final String text;
+  final String kind;
+  final String? project;
+
+  /// 入力に付ける補足（選んで深掘りの目的・問数など）。作業記録の下書きの入力とは同時に使わない。
+  final Map<String, String>? meta;
+
+  /// 作業記録の下書きから作った入力なら、その下書きID。本体は使用済みとして扱う。
+  final String? gitDraftId;
+
+  /// 本人が確認した下書きのhash。本体は一致するときだけ下書きを使用済みにする。
+  final String? gitDraftHash;
+}
+
+/// メモ・AI作業要約の保存、本人が足す行動、訂正。
+extension CaptureServiceCapture on CaptureService {
+  Future<CaptureResult> save(CaptureDraft draft) => _serial(() async {
+    if (!_uuid.hasMatch(draft.operationId) ||
+        draft.text.trim().isEmpty ||
+        draft.text.length > 8000 ||
+        utf8.encode(draft.text).length > 32000 ||
+        !['memo', 'work-summary'].contains(draft.kind) ||
+        (draft.project != null && !projectIdPattern.hasMatch(draft.project!)) ||
+        (draft.gitDraftId != null &&
+            !RegExp(
+              r'^GDR-[0-9A-HJKMNP-TV-Z]{26}$',
+            ).hasMatch(draft.gitDraftId!)) ||
+        (draft.gitDraftId != null) != (draft.gitDraftHash != null) ||
+        (draft.gitDraftHash != null &&
+            !RegExp(r'^[a-f0-9]{64}$').hasMatch(draft.gitDraftHash!)) ||
+        (draft.meta != null && !_validMeta(draft.meta!, draft.gitDraftId)) ||
+        (draft.continues != null &&
+            (!inputIdPattern.hasMatch(draft.continues!) ||
+                draft.gitDraftId != null ||
+                draft.kind == 'action'))) {
+      throw const FormatException('本文は1〜8000文字、種別とprojectは有効な値を指定してください。');
+    }
+    if (draft.referenceTitle != null &&
+        (!draft.reference ||
+            !validReferenceTitle(
+              draft.referenceTitle,
+              max: draft.referenceTitleMax,
+            ))) {
+      throw FormatException(
+        '資料の名前は1行・${draft.referenceTitleMax}文字以内で、前後に空白を付けずに書いてください。',
+      );
+    }
+    final file = draft.attachment;
+    if (file != null &&
+        (draft.kind != 'memo' ||
+            !draft.reference ||
+            draft.gitDraftId != null ||
+            !attachments.validFileName(
+              file.name,
+              maxBytes: draft.fileNameMaxBytes,
+            ))) {
+      throw const FormatException('ファイルは、資料として保存するメモにだけ添えられます。');
+    }
+    if (file != null &&
+        (file.bytes < 1 || file.bytes > draft.attachmentMaxBytes)) {
+      throw FormatException(
+        file.bytes < 1
+            ? '空のファイルは添えられません。'
+            : 'ファイルが大きすぎます（上限${attachments.fileLimitLabel(draft.attachmentMaxBytes)}）。',
+      );
+    }
+    // 本体の対応表と同じ範囲（1〜3650日）に収める。
+    final maxDays = draft.maxBackdateDays.clamp(1, 3650);
+    if (draft.happenedOn != null &&
+        !validHappenedOn(draft.happenedOn, maxDays: maxDays)) {
+      throw FormatException('出来事の日付は、昨日から$maxDays日前までの日を選んでください。');
+    }
+    // 本体の入力形式と同じく、キーの順を固定して記録とfingerprintを決める。
+    final meta = draft.meta == null
+        ? null
+        : {
+            for (final k in draft.meta!.keys.toList()..sort())
+              k: draft.meta![k]!,
+          };
+    return _saveRequest(
+      draft.operationId,
+      digest(
+        jsonEncode([
+          draft.text,
+          draft.kind,
+          draft.project,
+          if (draft.gitDraftId != null) draft.gitDraftId,
+          if (draft.gitDraftHash != null) draft.gitDraftHash,
+          if (meta != null)
+            [
+              for (final e in meta.entries) [e.key, e.value],
+            ],
+          if (draft.happenedOn != null) ['happened_on', draft.happenedOn],
+          if (draft.continues != null) ['continues', draft.continues],
+          if (draft.reference) ['reference', draft.referenceTitle],
+          if (file != null) ['attachment', file.name, file.bytes],
+        ]),
+      ),
+      {
+        'operation': 'capture',
+        'kind': draft.kind,
+        if (draft.project != null) 'project': draft.project,
+        'tool': 'context-hub-client',
+        if (draft.gitDraftId != null)
+          'meta': {
+            'git_draft': draft.gitDraftId,
+            'git_draft_hash': draft.gitDraftHash,
+          }
+        else
+          'meta': ?meta,
+        'happened_on': ?draft.happenedOn,
+        'continues': ?draft.continues,
+        if (draft.reference) 'reference': true,
+        'reference_title': ?draft.referenceTitle,
+      },
+      draft.text,
+      // ファイルは依頼より先にInput/filesへ写す（本体はファイルが届くまで依頼を保留する）。
+      // 写した後・確認情報を書く前に止まると、依頼のないファイルが残る（本体は依頼のないファイルを使わない）。
+      stage: file == null
+          ? null
+          : (requestId) async {
+              final staged = await access.stageAttachment(
+                location,
+                requestId,
+                file,
+                maxBytes: draft.attachmentMaxBytes,
+              );
+              if (staged.bytes < 1 || staged.bytes > draft.attachmentMaxBytes) {
+                throw StateError('ファイルの大きさが変わりました。選び直してください。');
+              }
+              return {
+                'attachment': {
+                  'name': file.name,
+                  'bytes': staged.bytes,
+                  'sha256': staged.sha256,
+                },
+              };
+            },
+    );
+  });
+
+  /// metaは本体の入力形式（キー100字・値2000字の文字列）に収め、本体が意味を持つ下書きのキーは使わない。
+  static bool _validMeta(Map<String, String> meta, String? gitDraftId) =>
+      gitDraftId == null &&
+      meta.isNotEmpty &&
+      meta.length <= 20 &&
+      meta.entries.every(
+        (e) =>
+            RegExp(r'^[a-z][a-z0-9_]{0,99}$').hasMatch(e.key) &&
+            !e.key.startsWith('git_draft') &&
+            e.value.isNotEmpty &&
+            e.value.length <= 2000,
+      );
+
+  /// 本人が決めた行動を、モデルを通さずにプロジェクトの「次の一手」へ載せる依頼（capture・kind: action）。
+  /// [projectId]が[unassignedScope]ならプロジェクトを付けず、プロジェクト未定の次の一手に載せる。
+  /// [from]はAIが読み取った行を行動にしたときの元の行。本文は本人が確かめた1行の文面。作業ツールは付けない。
+  /// [effort]と[contexts]は、追加と一緒に付ける手間の目安と場所・道具の札（対応した本体だけに送る）。
+  Future<CaptureResult> saveAction(
+    String operationId,
+    String projectId,
+    String text, {
+    ActionSource? from,
+    String? effort,
+    List<String>? contexts,
+    String? due,
+    RepeatRule? repeat,
+  }) => _serial(() async {
+    final unassigned = projectId == unassignedScope;
+    if (!_uuid.hasMatch(operationId) ||
+        (!unassigned && !projectIdPattern.hasMatch(projectId)) ||
+        !validActionText(text) ||
+        (effort != null && !itemEfforts.contains(effort)) ||
+        (contexts != null && !validContextTags(contexts)) ||
+        (due != null && !validScheduleDate(due)) ||
+        // 繰り返しは期日があるときだけ付けられる。
+        (repeat != null && (due == null || !repeat.wellFormed)) ||
+        (from != null &&
+            (!inputIdPattern.hasMatch(from.inputId) ||
+                from.text.isEmpty ||
+                from.text.length > 2000 ||
+                (from.key != null &&
+                    !RegExp(r'^[a-f0-9]{64}$').hasMatch(from.key!))))) {
+      throw const FormatException(
+        '行動は1行・$actionTextChars文字以内で入力し、プロジェクトを選んでください。',
+      );
+    }
+    return _saveRequest(
+      operationId,
+      digest(
+        jsonEncode([
+          'action',
+          projectId,
+          text,
+          if (from != null) [from.inputId, from.text, from.key],
+          if (effort != null || contexts != null) [effort, contexts],
+          if (due != null) [due, repeat?.toJson()],
+        ]),
+      ),
+      {
+        'operation': 'capture',
+        'kind': 'action',
+        if (!unassigned) 'project': projectId,
+        'effort': ?effort,
+        'contexts': ?contexts,
+        'due': ?due,
+        'repeat': ?repeat?.toJson(),
+        if (from != null)
+          'meta': {
+            'action_from_input': from.inputId,
+            'action_from_text': from.text,
+            'action_from_key': ?from.key,
+          },
+      },
+      text,
+    );
+  });
+
+  /// 原文を残したまま、訂正チェーンの最新の入力（targetId）を訂正する依頼。本文は訂正後の全文。
+  Future<CaptureResult> saveCorrection(
+    String operationId,
+    String targetId,
+    String text,
+  ) => _serial(() async {
+    if (!_uuid.hasMatch(operationId) ||
+        !inputIdPattern.hasMatch(targetId) ||
+        text.trim().isEmpty ||
+        text.length > 8000 ||
+        utf8.encode(text).length > 32000) {
+      throw const FormatException('訂正文は1〜8000文字で入力してください。');
+    }
+    final fields = <String, dynamic>{
+      'operation': 'correct',
+      'target_id': targetId,
+    };
+    return _saveRequest(
+      operationId,
+      digest(jsonEncode(['correct', targetId, text])),
+      fields,
+      text,
+    );
+  });
+}

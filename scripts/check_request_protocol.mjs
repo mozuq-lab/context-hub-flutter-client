@@ -1,4 +1,4 @@
-// Dartが保存したNOW項目の完了・解決報告と、本人が追加する次の一手（行動）と「誤りとして外す」報告、期日・見直す日（と繰り返し）・手間の目安・場所・道具の札・連絡待ち・「いつかやる」の依頼、「いつかやる」の見直し、週次レビューの「見直した」、定例の回の完了・見送り、記録に聞くの問い、端末間でそろえる好み、「片付いたかも」の見送り、作業記録の下書きの見送り、下書きから作った入力、メモの続き、メモの訂正のREQを、
+// Dartが保存したNOW項目の完了・解決報告と、本人が追加する次の一手（行動）と「誤りとして外す」報告、期日・見直す日（と繰り返し）・手間の目安・場所・道具の札・連絡待ち・「いつかやる」・次に話すことの依頼、「いつかやる」の見直し、週次レビューの「見直した」、定例の回の完了・見送り、記録に聞くの問い、端末間でそろえる好み、「片付いたかも」の見送り、作業記録の下書きの見送り、下書きから作った入力、メモの続き、メモの訂正のREQを、
 // 手順・領域・整理のやり直しの依頼、先に済ませること・1日の締め（明日へのひとことを消すを含む）・取りかかり中の依頼、ファイルを添えたメモ（files/<受付ID>に置いたファイル）も含む。
 // 固定参照の本体が受理して反映するかを検査する。fixtureには前回の出力（ファイルの対応表）も渡せる。
 // 4番目の引数に stale を渡すと、古い訂正対象への訂正として本体が受付を断り、理由を記録することを確認する。
@@ -7,9 +7,9 @@ import {copyFile,mkdir,mkdtemp,readFile,rm,stat,utimes,writeFile} from 'node:fs/
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join,basename,dirname} from 'node:path';
-import {parseIntake,defaultConfig,Vault,ingest,organize,MockLlm,readItemResolutions,readItemSchedules,activeSchedules,readNowItems,readHintDismissals,readGitDrafts,readRereads,rebuildDashboard,readInputs,readItemOccurrences,readAskRecords,answerPending,readClientPreferences,readItemEfforts,readItemContexts,readItemSteps,readOrganizeRetries,readProjectAreaChanges,readProjects,readReceipts,readItemWaits,readItemSomedays,readSomedayReviews,somedayListPath,readWeeklyReviews,weeklyReviewPath,readReferenceMarks,rebuildReferences,readReferenceIndex,readItemBlocks,readDayCloses,currentDayNote,readItemProgress} from '../vendor/context-hub/packages/core/dist/index.js';
+import {parseIntake,defaultConfig,Vault,ingest,organize,MockLlm,readItemResolutions,readItemSchedules,activeSchedules,readNowItems,readHintDismissals,readGitDrafts,readRereads,rebuildDashboard,readInputs,readItemOccurrences,readAskRecords,answerPending,readClientPreferences,readItemEfforts,readItemContexts,readItemSteps,readOrganizeRetries,readProjectAreaChanges,readProjects,readReceipts,readItemWaits,readItemSomedays,readSomedayReviews,somedayListPath,readWeeklyReviews,weeklyReviewPath,readReferenceMarks,rebuildReferences,readReferenceIndex,readItemBlocks,readDayCloses,currentDayNote,readItemProgress,readItemAgendas,rebuildPeople} from '../vendor/context-hub/packages/core/dist/index.js';
 const [file,fixture,out,mode]=process.argv.slice(2),raw=await readFile(file,'utf8'),path=`Input/${basename(file)}`,packet=parseIntake(path,raw,8000);
-assert.ok(['item-resolution','item-hint-dismiss','item-schedule','item-effort','item-contexts','item-steps','project-area','organize-retry','item-wait','item-someday','someday-review','weekly-review','item-occurrence','ask','client-preferences','git-draft-dismiss','reference-mark','item-blocks','day-close','item-progress','capture','correct'].includes(packet.operation));
+assert.ok(['item-resolution','item-hint-dismiss','item-schedule','item-effort','item-contexts','item-steps','project-area','organize-retry','item-wait','item-someday','someday-review','weekly-review','item-occurrence','ask','client-preferences','git-draft-dismiss','reference-mark','item-blocks','day-close','item-progress','item-agenda','capture','correct'].includes(packet.operation));
 const root=await mkdtemp(join(tmpdir(),'ctx-request-protocol-'));
 try{
  const config=defaultConfig(join(root,'vault'),join(root,'state')),vault=new Vault(config);await vault.init();
@@ -140,6 +140,19 @@ try{
   assert.deepEqual(item.waiting??null,packet.waiting?{id:record.id,...packet.waiting}:null);
   if(packet.waiting?.who){
    for(const p of await vault.files('10_projects')) if(p.endsWith('/NOW.md')) assert.ok(!(await vault.read(p)).includes(packet.waiting.who));
+  }
+ }else if(packet.operation==='item-agenda'){
+  // 話す相手がそのまま記録され、項目一覧に反映される。nullなら外す。NOW.mdには相手を載せず、その人の画面の先頭にまとまる。
+  assert.deepEqual({projectId:ack.result.projectId,itemKey:ack.result.itemKey,deduped:ack.result.deduped},{projectId:packet.project_id,itemKey:packet.item_key,deduped:false});
+  const record=(await readItemAgendas(vault)).records.find(r=>r.id===ack.result.agendaId);
+  assert.deepEqual({person:record.person,source:record.source,event:record.source_event_id},{person:packet.person,source:packet.source,event:packet.request_id});
+  const item=(await readNowItems(vault,packet.project_id)).items.find(i=>i.key===packet.item_key);
+  assert.deepEqual(item.agenda??null,packet.person?{id:record.id,person:packet.person}:null);
+  if(packet.person){
+   for(const p of await vault.files('10_projects')) if(p.endsWith('/NOW.md')) assert.ok(!(await vault.read(p)).includes(packet.person));
+   // 人の画面は本体の周期処理（cycle）で作り直される。
+   await rebuildPeople(config);
+   assert.match(await vault.read(`40_people/${packet.person}/SUMMARY.md`),/^## 次に話すこと（1件）$/m);
   }
  }else if(packet.operation==='item-progress'){
   // 変更後の印（始めた日とひとこと）がそのまま記録され、項目一覧に反映される。nullなら外す。NOW.mdにはひとことを載せない。
@@ -279,7 +292,7 @@ try{
  }
  assert.equal(await vault.read(path),raw);
  await rebuildDashboard(config,{now:new Date('2026-11-02T00:00:00Z')});
- const snapshot={};for(const dir of ['00_inbox','10_projects','20_ideas','30_knowledge','90_system','Input'])for(const p of await vault.files(dir))snapshot[p]=await vault.read(p);
+ const snapshot={};for(const dir of ['00_inbox','10_projects','20_ideas','30_knowledge','40_people','90_system','Input'])for(const p of await vault.files(dir))snapshot[p]=await vault.read(p);
  for(const p of ['POLICY.md','REVIEW.md']){const v=await vault.read(p);if(v!==undefined)snapshot[p]=v;}
  await writeFile(out,JSON.stringify(snapshot));
  process.stdout.write(`DartのREQ（${packet.operation}）を受理し、反映と重複なしを確認\n`);

@@ -8,6 +8,7 @@ import '../labels.dart';
 import '../markdown_view.dart';
 import '../parts.dart';
 import 'hub_common.dart';
+import 'agenda_section.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
 import 'item_detail_page.dart';
@@ -428,6 +429,12 @@ extension HubItemRows on HubViewState {
           value: () => unwaitItem(project.id, item),
           child: const Text('連絡待ちを外す'),
         ),
+      ...agendaMenu(
+        project.id,
+        item,
+        tag,
+        enabled: agendaAvailable(item, merged: project.merged),
+      ),
       if (o.blocks && !o.blocksPending)
         PopupMenuItem(
           key: Key('blocks-$tag'),
@@ -527,6 +534,9 @@ extension HubItemRows on HubViewState {
         // 取りかかり中の日数とひとこと（NOWの本文には始めた日だけを書くため、ここで示す）。
         if (project.itemOf(entry) case final item? when item.progressing)
           progressLine(item),
+        // 次に話す相手（NOWの本文には相手を書かないため、ここで示す）。
+        if (project.itemOf(entry) case final item? when !item.resolved)
+          agendaLine(item),
         // 先に済ませること（NOWの本文には件数だけを書くため、先の項目と状態をここで示す）。
         if (project.itemOf(entry) case final item?
             when item.after != null && !item.resolved)

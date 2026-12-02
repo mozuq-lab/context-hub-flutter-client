@@ -122,6 +122,17 @@ extension HubRepositoryNowItems on HubRepository {
     if (i['after'] != null && after == null) throw const FormatException();
     // 本人が付けた連絡待ちの印。旧版の一覧と印のない項目にはない。
     final wait = i['waiting'];
+    // 本人が付けた「次に話すこと」の印。旧版の一覧と印のない項目にはない。
+    final agenda = i['agenda'];
+    if (agenda != null &&
+        (agenda is! Map ||
+            agenda.length != 2 ||
+            agenda['id'] is! String ||
+            !RegExp(r'^AGD-[0-9A-HJKMNP-TV-Z]{26}$').hasMatch(agenda['id']) ||
+            agenda['person'] is! String ||
+            !personIdPattern.hasMatch(agenda['person']))) {
+      throw const FormatException();
+    }
     // 本人が付けた取りかかり中の印。旧版の一覧と印のない項目にはない。
     final progress = i['progress'];
     if (progress != null &&
@@ -225,6 +236,8 @@ extension HubRepositoryNowItems on HubRepository {
       waitingId: wait is Map ? wait['id'] as String : null,
       waitingSince: wait is Map ? wait['since'] as String : null,
       waitingWho: wait is Map ? wait['who'] as String? : null,
+      agendaId: agenda is Map ? agenda['id'] as String : null,
+      agendaWith: agenda is Map ? agenda['person'] as String : null,
       progressId: progress is Map ? progress['id'] as String : null,
       progressSince: progress is Map ? progress['since'] as String : null,
       progressUpdated: progress is Map ? progress['updated'] as String : null,
@@ -435,6 +448,32 @@ extension HubRepositoryNowItems on HubRepository {
         _waitTimes[id] = at;
         final last = _latestWaits[key];
         if (last == null || id.compareTo(last) > 0) _latestWaits[key] = id;
+      } catch (_) {
+        _problem(e.key);
+      }
+    }
+    // 「次に話すこと」の記録。依頼の反映を確かめる時刻と、項目ごとの最新の記録IDだけを読む（有効な印は項目一覧のagendaを使う）。
+    final agendaRecord = RegExp(
+      r'^90_system/item-agendas/(AGD-[0-9A-HJKMNP-TV-Z]{26})\.json$',
+    );
+    for (final e in _files.entries) {
+      final match = agendaRecord.firstMatch(e.key);
+      if (match == null) continue;
+      try {
+        final j = jsonDecode(e.value) as Map<String, dynamic>;
+        final at = timestamp(j['created_at']), who = j['person'];
+        if (j['schema_version'] != 1 ||
+            j['id'] != match.group(1) ||
+            j['item_key'] is! String ||
+            !j.containsKey('person') ||
+            (who != null && (who is! String || !personIdPattern.hasMatch(who))) ||
+            at == null) {
+          throw const FormatException();
+        }
+        final id = j['id'] as String, key = j['item_key'] as String;
+        _agendaTimes[id] = at;
+        final last = _latestAgendas[key];
+        if (last == null || id.compareTo(last) > 0) _latestAgendas[key] = id;
       } catch (_) {
         _problem(e.key);
       }

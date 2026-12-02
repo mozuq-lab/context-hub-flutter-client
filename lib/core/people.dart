@@ -168,3 +168,35 @@ Map<String, HubPerson> readPeople(
   }
   return people;
 }
+
+final _asciiWord = RegExp(r'[a-z0-9]');
+
+/// [text]に[person]の名前か呼び名が出てくるか（本体のfindMentionと同じ規則）。
+/// 全角・半角と大文字・小文字をそろえて比べ、和文は含まれていれば一致とする。
+/// 英数字で始まる・終わる呼び名は、前後が英数字でないときだけ一致とする（「Ken」が「Kenji」に一致しない）。
+bool mentionsPerson(String text, HubPerson person) {
+  final folded = unicode.nfkc(text).toLowerCase();
+  for (final raw in [person.name, ...person.aliases]) {
+    final term = foldName(raw);
+    if (term.isEmpty) continue;
+    for (
+      var at = folded.indexOf(term);
+      at >= 0;
+      at = folded.indexOf(term, at + 1)
+    ) {
+      final end = at + term.length;
+      if (_asciiWord.hasMatch(term[0]) &&
+          at > 0 &&
+          _asciiWord.hasMatch(folded[at - 1])) {
+        continue;
+      }
+      if (_asciiWord.hasMatch(term[term.length - 1]) &&
+          end < folded.length &&
+          _asciiWord.hasMatch(folded[end])) {
+        continue;
+      }
+      return true;
+    }
+  }
+  return false;
+}

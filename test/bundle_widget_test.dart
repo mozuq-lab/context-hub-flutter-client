@@ -140,11 +140,15 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(c.basket.ids, [recent[0].id, recent[1].id]);
+    // メニューが長いとき（開いた記録で「最近開いたもの」の行が増える）は、かごの行まで送ってから確かめて押す。
+    await tester.dragUntilVisible(
+      find.byKey(const Key('nav-basket')),
+      find.byKey(const Key('nav-digest')),
+      const Offset(0, -80),
+    );
+    await tester.pumpAndSettle();
     expect(find.text('文脈かご（2）'), findsOneWidget);
 
-    // メニューが長いときは、かごの行まで送ってから押す。
-    await tester.ensureVisible(find.byKey(const Key('nav-basket')));
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('nav-basket')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('basket-item-1')), findsOneWidget);

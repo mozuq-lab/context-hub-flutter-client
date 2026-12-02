@@ -13,6 +13,7 @@ import '../parts.dart';
 import '../people_view.dart';
 import '../save_checks.dart';
 import 'hub_common.dart';
+import 'agenda_section.dart';
 import 'hub_view.dart';
 
 /// 人ごとの見返しの画面と、人の登録・変更・外す。
@@ -66,6 +67,8 @@ extension HubPeople on HubViewState {
                   person.page == null
                       ? '一覧はまだ作られていません（次のAI読み取りで作られます）'
                       : '最後に出てきた日: ${person.lastSeen == null ? 'まだありません' : displayTime(person.lastSeen).substring(0, 10)} · 記録 ${person.records}件 · 未完了の項目 ${person.openItems}件',
+                  if (repo.agendaFor(person.id).length case final n when n > 0)
+                    '次に話すこと $n件',
                 ].join('\n'),
                 style: const TextStyle(height: 1.6),
               ),
@@ -133,6 +136,7 @@ extension HubPeople on HubViewState {
           child: NoticeBox('この人への依頼が反映待ちです。Mac miniで処理されると反映されます。'),
         ),
       const SizedBox(height: 16),
+      ...agendaSection(person),
       if (page == null)
         const Text(
           'まだ一覧が作られていません。Mac miniで次のAI読み取りが終わり、同期されると表示されます。',
@@ -150,7 +154,7 @@ extension HubPeople on HubViewState {
             padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
             child: SafeMarkdown(
               key: const Key('person-body'),
-              text: page.body,
+              text: withoutAgendaSection(page.body),
               sourcePath: personPagePath(person.id),
               controller: c,
               onRecord: open,

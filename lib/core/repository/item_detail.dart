@@ -37,6 +37,7 @@ extension HubRepositoryItemDetail on HubRepository {
     'steps': ('item-steps', 'STP'),
     'blocks': ('item-blocks', 'BLK'),
     'wait': ('item-waits', 'WAIT'),
+    'agenda': ('item-agendas', 'AGD'),
     'progress': ('item-progress', 'PROG'),
     'someday': ('item-somedays', 'SMD'),
     'resolution': ('item-resolutions', 'RES'),
@@ -45,7 +46,7 @@ extension HubRepositoryItemDetail on HubRepository {
   /// 項目の印・報告の記録をすべて読む（記録IDの順）。読めない記録は飛ばす（注意は各読み取りが出す）。
   List<_ItemRecord> _readItemRecords() {
     final pattern = RegExp(
-      r'^90_system/(item-[a-z]+)/((?:SCH|EFF|CTX|STP|BLK|WAIT|PROG|SMD|RES)-[0-9A-HJKMNP-TV-Z]{26})\.json$',
+      r'^90_system/(item-[a-z]+)/((?:SCH|EFF|CTX|STP|BLK|WAIT|PROG|SMD|RES|AGD)-[0-9A-HJKMNP-TV-Z]{26})\.json$',
     );
     final kinds = {
       for (final e in _eventDirs.entries) e.value.$1: (e.key, e.value.$2),
@@ -98,6 +99,7 @@ extension HubRepositoryItemDetail on HubRepository {
     String kind,
     Map<String, dynamic> j,
     Map<String, dynamic>? previous,
+    Map<String, HubPerson> people,
   ) {
     switch (kind) {
       case 'schedule':
@@ -181,6 +183,14 @@ extension HubRepositoryItemDetail on HubRepository {
         if (w is! Map || !validScheduleDate(w['since'])) return null;
         final who = w['who'] is String ? '・相手 ${w['who']}' : '';
         return '${previous?['waiting'] == null ? '連絡待ちにした' : '連絡待ちを変えた'}（頼んだ日 ${w['since']}$who）';
+      case 'agenda':
+        final who = j['person'];
+        if (who == null) return '次に話すことから外した';
+        if (who is! String || !personIdPattern.hasMatch(who)) return null;
+        final name = people[who]?.name ?? who;
+        return previous?['person'] == null
+            ? '次に話すことにした（相手 $name）'
+            : '話す相手を変えた（$name）';
       case 'progress':
         final g = j['progress'];
         if (g == null) return '取りかかり中を外した';
@@ -232,6 +242,7 @@ extension HubRepositoryItemDetail on HubRepository {
     final ids = {
       item.scheduleId,
       item.waitingId,
+      item.agendaId,
       item.progressId,
       item.somedayId,
       item.after?.id,
@@ -278,7 +289,7 @@ extension HubRepositoryItemDetail on HubRepository {
       // 行動にしたとき・移したときの写し。写す元の記録が経緯にあれば重ねない（状態は元の記録と同じ）。
       final source = _takeOverSource(r.j);
       if (source != null && chosenIds.contains(source)) continue;
-      final label = _eventLabel(r.kind, r.j, previous[r.kind]);
+      final label = _eventLabel(r.kind, r.j, previous[r.kind], people);
       previous[r.kind] = r.j;
       if (label == null) continue;
       events.add(
@@ -327,6 +338,7 @@ extension HubRepositoryItemDetail on HubRepository {
       if (_outstandingSteps.containsKey(key)) '手順',
       if (_outstandingBlocks.containsKey(key)) '先に済ませること',
       if (_outstandingWaits.containsKey(key)) '連絡待ち',
+      if (_outstandingAgendas.containsKey(key)) '次に話すこと',
       if (_outstandingProgress.containsKey(key)) '取りかかり中',
       if (_outstandingSomedays.containsKey(key)) '「いつかやる」',
     ];

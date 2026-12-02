@@ -1,0 +1,182 @@
+import 'dart:async';
+import 'dart:convert';
+
+import '../core/parser.dart' show projectIdPattern;
+import '../core/people.dart' show personIdPattern;
+import 'vault_access.dart';
+
+/// 最近開いたものの種類。プロジェクト・人・記録（メモなど）・項目の詳細・日付から振り返るの日。
+const recentKinds = ['project', 'person', 'record', 'item', 'day'];
+
+/// 最近開いたもの1件。[id]は種類ごとの鍵（項目は`置き場:項目キー`、日はYYYY-MM-DD）。
+/// [title]は開いたときの見出しで、開くときは今のVaultで引き直す。
+class RecentEntry {
+  RecentEntry(this.kind, this.id, String title, {DateTime? at})
+    : title = clipTitle(title),
+      at = (at ?? DateTime.now()).toUtc();
+  final String kind, id, title;
+  final DateTime at;
+
+  /// 項目の鍵。[scope]はプロジェクトIDかプロジェクト未定の置き場。
+  static String itemId(String scope, String key) => '$scope:$key';
+
+  /// 項目の鍵を置き場と項目キーに分ける。形が違えばnull。
+  static ({String scope, String key})? splitItem(String id) {
+    final i = id.lastIndexOf(':');
+    if (i < 1) return null;
+    return (scope: id.substring(0, i), key: id.substring(i + 1));
+  }
+
+  static final _record = RegExp(r'^record-[a-f0-9]{24}$'),
+      _itemKey = RegExp(r'^[a-f0-9]{64}$'),
+      _scope = RegExp(r'^(_unassigned|[a-z0-9][a-z0-9-]{1,40})$'),
+      _day = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+
+  /// 種類と鍵が読める形か（壊れた・古い形の記録は読み飛ばす）。
+  static bool valid(String kind, String id) => switch (kind) {
+    'project' => projectIdPattern.hasMatch(id),
+    'person' => personIdPattern.hasMatch(id),
+    'record' => _record.hasMatch(id),
+    'item' => switch (splitItem(id)) {
+      final s? => _scope.hasMatch(s.scope) && _itemKey.hasMatch(s.key),
+      null => false,
+    },
+    'day' =>
+      _day.hasMatch(id) &&
+          DateTime.tryParse(id) != null &&
+          DateTime.parse(id).toIso8601String().startsWith(id),
+    _ => false,
+  };
+
+  /// 見出しは1行・[titleChars]文字まで（サロゲートペアを分けない）。
+  static const titleChars = 120;
+  static String clipTitle(String title) {
+    final line = title.replaceAll(RegExp(r'\s+'), ' ').trim();
+    return line.runes.length > titleChars
+        ? '${String.fromCharCodes(line.runes.take(titleChars - 1))}…'
+        : line;
+  }
+
+  bool same(RecentEntry other) => kind == other.kind && id == other.id;
+
+  Map<String, String> toJson() => {
+    'kind': kind,
+    'id': id,
+    'title': title,
+    'at': at.toIso8601String(),
+  };
+
+  static RecentEntry? fromJson(Object? value) {
+    if (value
+        case {
+          'kind': final String kind,
+          'id': final String id,
+          'title': final String title,
+          'at': final String at,
+        }
+        when valid(kind, id) && DateTime.tryParse(at) != null) {
+      return RecentEntry(kind, id, title, at: DateTime.parse(at));
+    }
+    return null;
+  }
+}
+
+/// 最近開いたものを端末に残す。Vaultには書かず、アプリ専用領域の`recent.json`にVaultのidentityごとに保存する。
+/// 端末の間ではそろえない（どこで何を開いたかは端末ごとのもの）。
+///
+/// 補助なので、読めない・書けないときも閲覧を止めない。書き込みは直列にする。
+class RecentStore {
+  RecentStore(this.access);
+  final VaultAccess access;
+  static const fileName = 'recent.json';
+
+  /// 1つのVaultに残す件数。
+  static const maxItems = 30;
+
+  /// 残すVaultの数。超えたら最後に開いたのが古いVaultの履歴から捨てる。
+  static const maxVaults = 10;
+
+  Map<String, List<RecentEntry>>? _vaults;
+  Future<void>? _loading;
+
+  /// 状態ファイルを読めなかった（壊れた内容ではなく、読み出しそのものの失敗）。
+  /// ほかのVaultの履歴を消さないよう、読めるまで書かずに次の操作で読み直す。
+  bool _unreadable = false;
+  Future<void> _tail = Future.value();
+
+  Future<void> _load() => _loading ??= _read();
+
+  Future<void> _read() async {
+    final vaults = <String, List<RecentEntry>>{};
+    _unreadable = false;
+    String? raw;
+    try {
+      raw = await access.readState(fileName);
+    } catch (_) {
+      _unreadable = true;
+    }
+    try {
+      final value = raw == null ? null : jsonDecode(raw);
+      if (value is Map && value['version'] == 1 && value['vaults'] is Map) {
+        for (final e in (value['vaults'] as Map).entries) {
+          if (e.key is! String || e.value is! List) continue;
+          final items = <RecentEntry>[];
+          for (final v in e.value as List) {
+            final entry = RecentEntry.fromJson(v);
+            if (entry == null || items.any(entry.same)) continue;
+            items.add(entry);
+            if (items.length == maxItems) break;
+          }
+          if (items.isNotEmpty) vaults[e.key as String] = items;
+        }
+      }
+    } catch (_) {
+      // 読めない記録は空の履歴として扱う。
+    }
+    _vaults = vaults;
+  }
+
+  /// [identity]のVaultで最近開いたもの（新しい順）。
+  Future<List<RecentEntry>> read(String identity) async {
+    if (_unreadable) _loading = null;
+    await _load();
+    return List.unmodifiable(_vaults![identity] ?? const <RecentEntry>[]);
+  }
+
+  /// [identity]のVaultの履歴を[items]（新しい順）に置き換える。空なら消す。
+  Future<void> write(String identity, List<RecentEntry> items) {
+    final next = _tail.then((_) async {
+      if (_unreadable) _loading = null;
+      await _load();
+      if (_unreadable) return;
+      final vaults = _vaults!;
+      if (items.isEmpty) {
+        vaults.remove(identity);
+      } else {
+        vaults[identity] = items.take(maxItems).toList();
+      }
+      while (vaults.length > maxVaults) {
+        final oldest = vaults.entries.reduce(
+          (a, b) => a.value.first.at.isBefore(b.value.first.at) ? a : b,
+        );
+        vaults.remove(oldest.key);
+      }
+      try {
+        await access.writeState(
+          fileName,
+          jsonEncode({
+            'version': 1,
+            'vaults': {
+              for (final e in vaults.entries)
+                e.key: [for (final i in e.value) i.toJson()],
+            },
+          }),
+        );
+      } catch (_) {
+        // 保存に失敗しても、この起動中の履歴はそのまま使える。
+      }
+    });
+    _tail = next.catchError((Object _) {});
+    return _tail;
+  }
+}

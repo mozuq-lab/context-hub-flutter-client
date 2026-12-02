@@ -1,0 +1,125 @@
+part of '../capture_service.dart';
+
+/// 整理のやり直し・資料・人・記録に聞く・端末間でそろえる好み。
+extension CaptureServiceOtherRequests on CaptureService {
+  /// 整理（AIの読み取り）に失敗したメモ1件のやり直しの依頼。[attempts]は本人が確かめた時点の試行回数。
+  Future<CaptureResult> saveOrganizeRetry(
+    String operationId,
+    String inputId,
+    int attempts,
+  ) => _serial(() async {
+    if (!_uuid.hasMatch(operationId) ||
+        !inputIdPattern.hasMatch(inputId) ||
+        attempts < 1) {
+      throw const FormatException('やり直すメモを確認してください。');
+    }
+    final fields = <String, dynamic>{
+      'operation': 'organize-retry',
+      'input_id': inputId,
+      'attempts': attempts,
+      'confirmed': true,
+    };
+    return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
+  });
+
+  /// 保存済みのメモを資料棚に載せる（[action]が`add`）か、資料棚から外す（`remove`）依頼。
+  /// 名前を変えるのも外した資料を戻すのも`add`で、変更後の名前（[title]、nullならAIの要約のまま）を送る。
+  Future<CaptureResult> saveReferenceMark(
+    String operationId,
+    String inputId,
+    String action, {
+    String? title,
+    int titleMax = referenceTitleChars,
+  }) => _serial(() async {
+    if (!_uuid.hasMatch(operationId) ||
+        !inputIdPattern.hasMatch(inputId) ||
+        !const ['add', 'remove'].contains(action) ||
+        (title != null &&
+            (action != 'add' || !validReferenceTitle(title, max: titleMax)))) {
+      throw FormatException(
+        '資料の名前は1行・$titleMax文字以内で、前後に空白を付けずに書いてください。',
+      );
+    }
+    final fields = <String, dynamic>{
+      'operation': 'reference-mark',
+      'input_id': inputId,
+      'action': action,
+      'title': ?title,
+      'confirmed': true,
+    };
+    return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
+  });
+
+  /// 人の登録（add）・名前と呼び名の変更（edit）・外す（remove）の依頼。
+  /// 変更と外すは、表示中のperson.mdのhashに結び付けて送る。
+  Future<CaptureResult> savePersonDefinition(
+    String operationId, {
+    required String personId,
+    required String action,
+    String? expectedHash,
+    PersonDraft? draft,
+  }) => _serial(() async {
+    final problem = draft?.problem;
+    if (!_uuid.hasMatch(operationId) ||
+        !personIdPattern.hasMatch(personId) ||
+        !const ['add', 'edit', 'remove'].contains(action) ||
+        (action == 'add') != (expectedHash == null) ||
+        (expectedHash != null &&
+            !RegExp(r'^[a-f0-9]{64}$').hasMatch(expectedHash)) ||
+        (action == 'remove') != (draft == null) ||
+        problem != null) {
+      throw FormatException(problem ?? '人の登録・変更の内容を確認してください。');
+    }
+    final fields = <String, dynamic>{
+      'operation': 'person-definition',
+      'person_id': personId,
+      'action': action,
+      'person_hash': ?expectedHash,
+      if (draft != null) 'name': draft.name,
+      if (draft != null) 'aliases': draft.aliases,
+      'confirmed': true,
+    };
+    return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
+  });
+
+  /// 「記録に聞く」の問い。本文が問いで、[project]は任意（そのプロジェクトの記録だけから答える）。
+  Future<CaptureResult> saveAsk(
+    String operationId,
+    String question,
+    String? project,
+  ) => _serial(() async {
+    final text = question.trim();
+    if (!_uuid.hasMatch(operationId) ||
+        text.isEmpty ||
+        text.length > askQuestionChars ||
+        (project != null && !projectIdPattern.hasMatch(project))) {
+      throw const FormatException('問いは1〜$askQuestionChars文字で入力してください。');
+    }
+    final fields = <String, dynamic>{'operation': 'ask', 'project': ?project};
+    return _saveRequest(
+      operationId,
+      digest(jsonEncode(['ask', text, project])),
+      fields,
+      text,
+    );
+  });
+
+  /// 端末間でそろえる好み。本文は[encodePreferencesPayload]で作ったJSON。
+  Future<CaptureResult> savePreferences(String operationId, String payload) =>
+      _serial(() async {
+        if (!_uuid.hasMatch(operationId) ||
+            preferenceGroupsOf(payload) == null) {
+          throw const FormatException('そろえる好みを確認してください。');
+        }
+        final fields = <String, dynamic>{
+          'operation': 'client-preferences',
+          'confirmed': true,
+        };
+        return _saveRequest(
+          operationId,
+          digest(jsonEncode(['client-preferences', payload])),
+          fields,
+          payload,
+        );
+      });
+}
