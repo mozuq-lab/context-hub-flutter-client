@@ -245,13 +245,11 @@ void main() {
     }
   });
 
-  test('「提案」の行を行動にすると、同じメモ・同じ文面の未解決の写しも反映待ちの間から外れる', () async {
-    final access = TempAccess();
-    await access.init();
-    try {
-      // AIが同じ文面を「提案」と未確認の次の一手（未解決）の両方に挙げた、古い本体のNOW。
+  test('同じメモ・同じ文面の未解決の写しは、行動にすると反映待ちの間も欄から外す。キーのない提案からなら印のない行だけ', () async {
+    const copy = '同期導入は後日検討する。';
+    // AIが同じ文面を「提案」と未確認の次の一手（未解決）の両方に挙げた、前の版の本体のNOW。
+    Map<String, String> withCopy({String? effort}) {
       final files = fixtureFiles();
-      const copy = '同期導入は後日検討する。';
       final row = files[nowPath]!
           .split('\n')
           .firstWhere((l) => l.startsWith('- 提案: $copy'));
@@ -269,9 +267,38 @@ void main() {
         'input_id': inputId,
         'resolution': null,
         'schedule': null,
+        'effort': ?effort,
       });
       files[itemsPath] = jsonEncode(items);
-      final repo = HubRepository(fixture(files));
+      return files;
+    }
+
+    final access = TempAccess();
+    await access.init();
+    try {
+      final service = CaptureService(access, location);
+      var n = 0;
+      Future<List<String>> openAfter(
+        Map<String, String> files,
+        ActionSource from,
+      ) async {
+        final saved = await service.saveAction(
+          '4111111${n++}-2222-4333-8444-666666666666',
+          projectId,
+          copy,
+          from: from,
+        );
+        final p = (await withRequest(
+          access,
+          files,
+          saved.requestId,
+        )).projects[projectId]!;
+        expect(p.sections['proposals'], isEmpty);
+        return p.sections['open']!.map((e) => e.text).toList();
+      }
+
+      final plain = withCopy();
+      final repo = HubRepository(fixture(plain));
       final project = repo.projects[projectId]!;
       expect(
         project.sections['open']!.where((e) => e.itemKey == 'f' * 64),
@@ -280,24 +307,27 @@ void main() {
       final source = repo.proposalSource(
         project.sections['proposals']!.single,
       )!;
-      final saved = await CaptureService(access, location).saveAction(
-        '41111111-2222-4333-8444-666666666666',
-        projectId,
-        copy,
-        from: source,
-      );
-      final pending = (await withRequest(
-        access,
-        files,
-        saved.requestId,
-      )).projects[projectId]!;
-      expect(pending.sections['proposals'], isEmpty);
+      final others = project.sections['open']!
+          .where((e) => e.itemKey != 'f' * 64)
+          .map((e) => e.text)
+          .toList();
+      expect(others, hasLength(2));
+      // 提案（キーなし）から引き取ると、印のない写しは外れ、文面の違う未解決は残る。
+      expect(await openAfter(plain, source), others);
+      // 手間の目安を付けた写しは、本人が扱った行なので残す。
+      final marked = withCopy(effort: 'quick');
       expect(
-        pending.sections['open']!.map((e) => e.itemKey),
-        isNot(contains('f' * 64)),
+        await openAfter(marked, source),
+        containsAll([...others, contains(copy)]),
       );
-      // 文面の違う未解決は残す。
-      expect(pending.sections['open'], hasLength(2));
+      // 未解決の行そのもの（キー付き）を引き取ったときは、印があっても外す（本体が印を行動へ写す）。
+      expect(
+        await openAfter(
+          marked,
+          ActionSource(inputId: inputId, text: copy, key: 'f' * 64),
+        ),
+        others,
+      );
     } finally {
       await access.directory.delete(recursive: true);
     }

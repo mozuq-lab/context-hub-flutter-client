@@ -291,8 +291,9 @@ extension HubRepositoryUnassigned on HubRepository {
     return ActionSource(inputId: id, text: text);
   }
 
-  /// 反映待ちの行動の元にした行（作業要約の次の一手・「提案」）を、次の一手と提案の欄から外す。
-  /// 同じメモの同じ文面の未解決（AIが未確認の次の一手としても抜き出した写し）も、未解決の欄から外す。
+  /// 反映待ちの行動の元にした行（作業要約の次の一手・未解決・「提案」）を、それぞれの欄から外す。
+  /// キーのない「提案」の行から引き取ったときは、同じメモ・同じ文面の未解決（AIが未確認の次の一手としても抜き出した写し）も、
+  /// 本人が片付けておらず印も付けていなければ外す（本体のmergeProposalCopiesと同じ）。
   /// 本体も反映するとどのプロジェクトのNOWからも外すため、反映待ちの間に二重に並べたり数えたりしない。
   void _hideTakenOver() {
     _hideMovedActions();
@@ -300,15 +301,28 @@ extension HubRepositoryUnassigned on HubRepository {
     // 元の行のNOWがまだ古いときに、二重に並べたり数えたりしないため。
     final taken = _takenRefs;
     if (taken.isEmpty) return;
+    final keys = _takenKeys;
+    bool marked(NowItemRef i) =>
+        i.scheduled ||
+        i.effort != null ||
+        i.contexts.isNotEmpty ||
+        i.waitingSince != null ||
+        i.somedaySince != null ||
+        i.progressSince != null ||
+        i.steps != null ||
+        i.after != null;
     for (final p in projects.values) {
       for (final section in const ['next', 'open']) {
         p.sections[section]!.removeWhere((e) {
           final item = e.itemKey == null
               ? null
               : p.nowItems.where((i) => i.key == e.itemKey).firstOrNull;
-          return item != null &&
-              !item.action &&
-              taken.contains('${item.inputId}\n${item.text}');
+          if (item == null ||
+              item.action ||
+              !taken.contains('${item.inputId}\n${item.text}')) {
+            return false;
+          }
+          return section == 'next' || keys.contains(item.key) || !marked(item);
         });
       }
       p.sections['proposals']!.removeWhere((e) {
@@ -385,6 +399,20 @@ extension HubRepositoryUnassigned on HubRepository {
     ])
       if (i.fromInputId != null && i.fromText != null)
         '${i.fromInputId}\n${i.fromText}',
+  };
+
+  /// 行動にした行のうち、項目キーで指した行のキー（反映待ちの行動と、どの置き場の行動にも記録された元の行）。
+  Set<String> get _takenKeys => {
+    for (final a in [
+      for (final p in projects.values) ...p.pendingActions,
+      ...unassignedPendingActions,
+    ])
+      ?a.from?.key,
+    for (final i in [
+      for (final p in projects.values) ...p.nowItems,
+      ...unassignedItems,
+    ])
+      ?i.fromKey,
   };
 
   /// 反映待ちの行動の元にした行か（どのプロジェクトの行動でも、プロジェクト未定の行動でも、

@@ -650,14 +650,17 @@ extension HubItemActions on HubViewState {
     }
   }
 
-  /// 行動にできるAIの読み取りの行なら、その元の行。作業要約の次の一手（キー付きの未完了の項目）と「提案」の行が対象。
+  /// 行動にできるAIの読み取りの行なら、その元の行。作業要約の次の一手・未解決（キー付きの未完了の項目）と「提案」の行が対象。
+  /// 未解決も対象にするのは、AIが同じメモの同じ文面を提案と未確認の次の一手の両方に挙げたとき、本体が未解決の1行にまとめるため。
   ActionSource? actionSourceOf(
     HubProject project,
     String section,
     NowEntry entry,
   ) {
     if (section == 'proposals') return repo.proposalSource(entry);
-    if (section != 'next' || entry.itemKey == null) return null;
+    if ((section != 'next' && section != 'open') || entry.itemKey == null) {
+      return null;
+    }
     // 完了などの報告・日付や定例の回の依頼が反映待ちの項目は、行動にしない（受付の順で依頼が断られるため）。
     if (repo.itemRequestIdFor(entry.itemKey!) != null ||
         repo.scheduleRequestIdFor(entry.itemKey!) != null) {
