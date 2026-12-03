@@ -172,7 +172,9 @@ extension HubControllerItemRequests on HubController {
           if (found == null ||
               found.resolved ||
               found.action ||
-              (found.section != 'next' && found.section != 'open') ||
+              (found.section != 'next' &&
+                  (found.section != 'open' ||
+                      !parsed.intakeFeatures.openActions)) ||
               found.inputId != from!.inputId ||
               found.text != from.text) {
             throw StateError('現状が更新されています。表示を確認してから操作してください。');

@@ -245,6 +245,33 @@ void main() {
     }
   });
 
+  test('未解決の項目を「やることに確定」できるのは、対応した本体（action_from_sectionsにopen）だけ', () {
+    final files = fixtureFiles();
+    final features =
+        jsonDecode(files['90_system/intake-features.json']!)
+            as Map<String, dynamic>;
+    features.remove('action_from_sections');
+    expect(
+      HubRepository(
+        fixture({
+          ...files,
+          '90_system/intake-features.json': jsonEncode(features),
+        }),
+      ).intakeFeatures.openActions,
+      isFalse,
+    );
+    features['action_from_sections'] = ['next', 'open'];
+    expect(
+      HubRepository(
+        fixture({
+          ...files,
+          '90_system/intake-features.json': jsonEncode(features),
+        }),
+      ).intakeFeatures.openActions,
+      isTrue,
+    );
+  });
+
   test('同じメモ・同じ文面の未解決の写しは、行動にすると反映待ちの間も欄から外す。キーのない提案からなら印のない行だけ', () async {
     const copy = '同期導入は後日検討する。';
     // AIが同じ文面を「提案」と未確認の次の一手（未解決）の両方に挙げた、前の版の本体のNOW。
@@ -540,6 +567,60 @@ void main() {
     expect(find.byKey(const Key('action-dialog')), findsOneWidget);
     await tester.tap(find.text('やめる'));
     await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('対応した本体では、未解決の項目も「やることに確定」でき、元の行をキーで指す', (tester) async {
+    tester.view.physicalSize = const Size(1280, 2400);
+    tester.view.devicePixelRatio = 1;
+    Map<String, String> filesWith({required bool open}) {
+      final files = fixtureFiles();
+      final features =
+          jsonDecode(files['90_system/intake-features.json']!)
+              as Map<String, dynamic>;
+      features['action_from_sections'] = ['next', if (open) 'open'];
+      return {
+        ...files,
+        '90_system/intake-features.json': jsonEncode(features),
+      };
+    }
+
+    for (final open in [false, true]) {
+      final access = MemoryUIAccess();
+      await access.init();
+      final files = filesWith(open: open);
+      access.current = VaultSnapshot(files);
+      final c = HubController(access, sampleLoader: () async => files);
+      await tester.pumpWidget(ContextHubApp(controller: c));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('サンプルで試す'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('project-context-hub')).last);
+      await tester.pumpAndSettle();
+      final item = c.repository!.projects[projectId]!.nowItems.firstWhere(
+        (i) => i.section == 'open',
+      );
+      final short = digest('${item.inputId}\n${item.text}').substring(0, 12);
+      await openMore(tester, item.key.substring(0, 12));
+      if (!open) {
+        expect(find.byKey(Key('take-action-$short')), findsNothing);
+      } else {
+        await tester.tap(find.byKey(Key('take-action-$short')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('action-submit')));
+        await tester.pumpAndSettle();
+        final meta = parseMarkdown(access.requests.values.single).meta;
+        expect(meta['meta'], {
+          'action_from_input': item.inputId,
+          'action_from_text': item.text,
+          'action_from_key': item.key,
+        });
+      }
+      await tester.pumpWidget(const SizedBox());
+      c.dispose();
+    }
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
     expect(tester.takeException(), isNull);
   });
 

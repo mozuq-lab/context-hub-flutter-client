@@ -292,8 +292,9 @@ extension HubRepositoryUnassigned on HubRepository {
   }
 
   /// 反映待ちの行動の元にした行（作業要約の次の一手・未解決・「提案」）を、それぞれの欄から外す。
-  /// キーのない「提案」の行から引き取ったときは、同じメモ・同じ文面の未解決（AIが未確認の次の一手としても抜き出した写し）も、
-  /// 本人が片付けておらず印も付けていなければ外す（本体のmergeProposalCopiesと同じ）。
+  /// 未解決は、項目キーで指して引き取った行と、キーのない「提案」の行から引き取るのを待っている間の、同じメモ・同じ文面の写し
+  /// （AIが未確認の次の一手としても抜き出した行）のうち、本人が印を付けていない行を外す。反映した後は本体の一覧に従う
+  /// （本体のmergeProposalCopiesは、アプリが読まない印も見て残すかを決めるため）。
   /// 本体も反映するとどのプロジェクトのNOWからも外すため、反映待ちの間に二重に並べたり数えたりしない。
   void _hideTakenOver() {
     _hideMovedActions();
@@ -301,7 +302,14 @@ extension HubRepositoryUnassigned on HubRepository {
     // 元の行のNOWがまだ古いときに、二重に並べたり数えたりしないため。
     final taken = _takenRefs;
     if (taken.isEmpty) return;
-    final keys = _takenKeys;
+    final keys = _takenKeys,
+        pending = {
+          for (final a in [
+            for (final p in projects.values) ...p.pendingActions,
+            ...unassignedPendingActions,
+          ])
+            if (a.from case final from?) '${from.inputId}\n${from.text}',
+        };
     bool marked(NowItemRef i) =>
         i.scheduled ||
         i.effort != null ||
@@ -322,7 +330,10 @@ extension HubRepositoryUnassigned on HubRepository {
               !taken.contains('${item.inputId}\n${item.text}')) {
             return false;
           }
-          return section == 'next' || keys.contains(item.key) || !marked(item);
+          return section == 'next' ||
+              keys.contains(item.key) ||
+              (pending.contains('${item.inputId}\n${item.text}') &&
+                  !marked(item));
         });
       }
       p.sections['proposals']!.removeWhere((e) {

@@ -31,6 +31,7 @@ class IntakeFeatures {
     this.ideaCloseSupport = false,
     this.actionMoveSupport = false,
     this.projectCreateFields = const {},
+    this.actionFromSections = const {},
     this.projectOutcome,
     this.actionFields = const {},
     this.contextLimits,
@@ -81,6 +82,13 @@ class IntakeFeatures {
 
   /// プロジェクトの作成（project-create）に添えられる欄（`project_create_fields`。`first_action`は最初の次の一手）。
   final Set<String> projectCreateFields;
+
+  /// AIの行を「やることに確定」で行動にするとき、項目キーで指せる元の行の欄（`action_from_sections`）。
+  /// `open`があれば未解決の項目も行動にできる。対応前の本体は未解決の元の行を欄から外さず二重に並ぶため、出さない。
+  final Set<String> actionFromSections;
+
+  /// 未解決の項目を「やることに確定」で行動にできる（本体が同じメモの同じ文面の提案と未解決を未解決の1行にまとめる版）。
+  bool get openActions => actions && actionFromSections.contains('open');
 
   /// プロジェクトの作成と一緒に、最初の次の一手（本人の行動）を足せる。元の行（プロジェクト未定の行など）を引き継ぐこともできる。
   /// 対応前の本体へ送ると作成の依頼ごと断られるので、欄と「新しいプロジェクトにする」を出さない。
@@ -332,6 +340,11 @@ class IntakeFeatures {
           if (m['project_create_fields'] case final List fields)
             for (final f in fields)
               if (f is String) f,
+        },
+        actionFromSections: {
+          if (m['action_from_sections'] case final List sections)
+            for (final v in sections)
+              if (v is String) v,
         },
         projectOutcome: switch (m['project_outcome']) {
           {'max_chars': final int chars, 'max_lines': final int lines}
