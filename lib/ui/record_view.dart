@@ -652,7 +652,14 @@ class RecordView extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => _RecentVisit(
+    // 記録を開いたことを、この端末の「最近開いたもの」に残す（開いたときに1回）。
+    key: ValueKey(record.id),
+    onVisit: () => controller.rememberRecent('record', record.id, record.title),
+    child: _scaffold(context),
+  );
+
+  Widget _scaffold(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Text('記録の詳細'),
       actions: [
@@ -929,4 +936,26 @@ Future<void> sendIdeaLink(
   } catch (e) {
     if (context.mounted) notice(context, HubController.message(e));
   }
+}
+
+/// 画面を開いたときに1回だけ[onVisit]を呼ぶ（描き直しのたびには呼ばない）。
+class _RecentVisit extends StatefulWidget {
+  const _RecentVisit({super.key, required this.onVisit, required this.child});
+  final VoidCallback onVisit;
+  final Widget child;
+  @override
+  State<_RecentVisit> createState() => _RecentVisitState();
+}
+
+class _RecentVisitState extends State<_RecentVisit> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onVisit();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

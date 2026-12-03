@@ -259,6 +259,7 @@ extension HubInsights on HubViewState {
                             : () => showCapture(
                                 context,
                                 c,
+                                onNavigate: widget.onNavigate,
                                 answer: InsightAnswerTarget(
                                   runId: runId,
                                   itemKey: item.key,

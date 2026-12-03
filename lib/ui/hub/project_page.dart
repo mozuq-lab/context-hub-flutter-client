@@ -593,7 +593,12 @@ extension HubProjectPage on HubViewState {
                           key: Key('draft-use-${draft.id}'),
                           onPressed: busy || c.composing
                               ? null
-                              : () => showCapture(context, c, draft: draft),
+                              : () => showCapture(
+                                  context,
+                                  c,
+                                  draft: draft,
+                                  onNavigate: widget.onNavigate,
+                                ),
                           child: const Text('メモとして保存'),
                         ),
                         TextButton(

@@ -48,6 +48,8 @@ class NowItemRef {
     this.waitingId,
     this.waitingSince,
     this.waitingWho,
+    this.agendaId,
+    this.agendaWith,
     this.progressId,
     this.progressSince,
     this.progressUpdated,
@@ -76,6 +78,13 @@ class NowItemRef {
 
   /// 連絡待ちの印が付いている（片付いた項目には付かない）。「いつかやる」の項目は連絡待ちとして扱わない。
   bool get waiting => waitingSince != null && !resolved && !someday;
+
+  /// 本人が付けた「次に話すこと」の印（本体のitem-agendas）。効いている記録のIDと、話す相手の人のID。
+  /// 印のない項目や、次に話すことを知らない本体ではnull。相手はホーム画面のウィジェットと通知には出さない。
+  final String? agendaId, agendaWith;
+
+  /// 「次に話すこと」の相手（片付いた項目には付かない）。印がなければnull。
+  String? get agendaPerson => resolved ? null : agendaWith;
 
   /// 本人が付けた「取りかかり中」の印（本体のitem-progress）。効いている記録のID・始めた日・最後に印を更新した日（YYYY-MM-DD）と、
   /// どこまで進んだかのひとこと（任意）。印のない項目や、取りかかり中を知らない本体ではnull。ひとことはNOWの本文には載らない。

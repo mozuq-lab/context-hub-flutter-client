@@ -16,6 +16,7 @@ import 'next_page.dart';
 import 'people_page.dart';
 import 'project_page.dart';
 import 'projects_page.dart';
+import 'recent_page.dart';
 import 'search_page.dart';
 import 'someday_page.dart';
 import 'weekly_page.dart';
@@ -112,11 +113,22 @@ class HubViewState extends State<HubView> {
   }
 
   /// プロジェクトを開いたら、前回見たときとの比較を固定してから既読にする。
+  /// プロジェクトと人の画面は、この端末の「最近開いたもの」にも残す。
   void _visit() {
     final page = widget.page;
-    if (!page.startsWith('project:')) return;
+    if (!page.startsWith('project:') && !page.startsWith('person:')) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && widget.page == page) c.beginVisit(page.substring(8));
+      if (!mounted || widget.page != page) return;
+      final repo = c.repository;
+      if (page.startsWith('project:')) {
+        final id = page.substring(8);
+        c.beginVisit(id);
+        final project = repo?.projects[id];
+        if (project != null) c.rememberRecent('project', id, project.title);
+      } else {
+        final id = page.substring(7), person = repo?.people[id];
+        if (person != null) c.rememberRecent('person', id, person.name);
+      }
     });
   }
 
@@ -187,6 +199,8 @@ class HubViewState extends State<HubView> {
         ),
       );
       children.add(AskPanel(controller: c, onRecord: open));
+    } else if (page == 'recents') {
+      children.addAll(recentsView());
     } else if (page == 'basket') {
       children.addAll(basketView());
     } else if (page == 'intake') {

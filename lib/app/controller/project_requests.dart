@@ -310,6 +310,7 @@ extension HubControllerProjectRequests on HubController {
         parsed.contextsRequestIdFor(found.key) != null ||
         parsed.stepsRequestIdFor(found.key) != null ||
         parsed.waitRequestIdFor(found.key) != null ||
+        parsed.agendaRequestIdFor(found.key) != null ||
         parsed.progressRequestIdFor(found.key) != null ||
         parsed.somedayRequestIdFor(found.key) != null ||
         (found.action &&

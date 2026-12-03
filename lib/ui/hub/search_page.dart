@@ -12,6 +12,7 @@ import '../parts.dart';
 import '../save_checks.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
+import 'recent_page.dart';
 import 'unassigned_section.dart';
 
 /// 一致箇所の前後を抜き出す。最初に見つかった語の少し前から始める。
@@ -370,6 +371,7 @@ extension HubSearch on HubViewState {
       const SizedBox(height: 20),
     ];
     if (words.isEmpty && !filter.active) {
+      out.addAll(recentsForSearch());
       out.add(const Text('語を入力するか、条件で絞り込んでください。'));
       return out;
     }

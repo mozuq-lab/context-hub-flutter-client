@@ -255,6 +255,22 @@ extension HubRepositoryIntakeChecks on HubRepository {
                     ))))) {
       throw const FormatException();
     }
+    final itemAgenda = m['operation'] == 'item-agenda';
+    final agendaValue = m['person'];
+    if (itemAgenda &&
+        (doc.body.trim().isNotEmpty ||
+            m['confirmed'] != true ||
+            m['project_id'] is! String ||
+            (m['project_id'] != unassignedScope &&
+                !projectIdPattern.hasMatch(m['project_id'])) ||
+            m['item_key'] is! String ||
+            !RegExp(r'^[a-f0-9]{64}$').hasMatch(m['item_key']) ||
+            !m.containsKey('person') ||
+            (agendaValue != null &&
+                (agendaValue is! String ||
+                    !personIdPattern.hasMatch(agendaValue))))) {
+      throw const FormatException();
+    }
     final itemProgress = m['operation'] == 'item-progress';
     final progressValue = m['progress'], expectedProgress = m['expected'];
     bool progressShape(Object? v) =>
@@ -568,6 +584,8 @@ extension HubRepositoryIntakeChecks on HubRepository {
     final contextsValueOf = m['contexts'];
     final itemWait = m['operation'] == 'item-wait';
     final waitValue = m['waiting'];
+    final itemAgenda = m['operation'] == 'item-agenda';
+    final agendaValue = m['person'];
     final itemProgress = m['operation'] == 'item-progress';
     final progressValue = m['progress'], expectedProgress = m['expected'];
     final itemSomeday = m['operation'] == 'item-someday';
@@ -656,6 +674,8 @@ extension HubRepositoryIntakeChecks on HubRepository {
         ? '${contextsValueOf == null ? '場所・道具の札を外す依頼' : '場所・道具の札の依頼（${contextsLabel(List<String>.from(contextsValueOf as List))}）'}: ${_itemTitle(m['project_id'], m['item_key'])}'
         : itemWait
         ? '${waitValue == null ? '連絡待ちを外す依頼' : '連絡待ちの依頼（${(waitValue as Map)['who'] == null ? '' : '相手: ${waitValue['who']}・'}頼んだ日 ${waitValue['since']}）'}: ${_itemTitle(m['project_id'], m['item_key'])}'
+        : itemAgenda
+        ? '${agendaValue == null ? '「次に話すこと」から外す依頼' : '「次に話すこと」の依頼（相手: ${people[agendaValue]?.name ?? agendaValue}）'}: ${_itemTitle(m['project_id'], m['item_key'])}'
         : itemProgress
         ? '${progressValue == null ? '取りかかり中をやめる依頼' : expectedProgress == null ? '取りかかり中にする依頼' : 'どこまで進んだかの依頼${(progressValue as Map)['note'] is String ? '（${progressValue['note']}）' : ''}'}: ${_itemTitle(m['project_id'], m['item_key'])}'
         : itemSomeday

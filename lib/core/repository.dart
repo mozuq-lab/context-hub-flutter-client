@@ -121,6 +121,11 @@ class HubRepository {
   final Map<String, String> _outstandingWaits = {};
   final Map<String, String> _latestWaits = {};
 
+  /// 「次に話すこと」の記録の作成時刻（記録IDごと）と、反映を待っている印の依頼・最新の記録（項目キーごと）。
+  final Map<String, DateTime> _agendaTimes = {};
+  final Map<String, String> _outstandingAgendas = {};
+  final Map<String, String> _latestAgendas = {};
+
   /// 取りかかり中の記録の作成時刻（記録IDごと）と、反映を待っている印の依頼・最新の記録（項目キーごと）。
   final Map<String, DateTime> _progressTimes = {};
   final Map<String, String> _outstandingProgress = {};

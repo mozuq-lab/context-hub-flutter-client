@@ -10,6 +10,7 @@ import '../notice.dart';
 import '../parts.dart';
 import '../reference_shelf.dart';
 import 'hub_common.dart';
+import 'agenda_section.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
 import 'item_detail_page.dart';
@@ -368,6 +369,7 @@ extension HubUnassigned on HubViewState {
             repo.intakeFeatures.actionMoves &&
             repo.intakeFeatures.unassignedActions &&
             repo.correctionRequestIdForInput(item.inputId) == null &&
+            repo.agendaRequestIdFor(item.key) == null &&
             !scheduling &&
             !effortPending &&
             !contextsPending &&
@@ -469,6 +471,13 @@ extension HubUnassigned on HubViewState {
           value: () => unwaitItem(unassignedScope, item),
           child: const Text('連絡待ちを外す'),
         ),
+      ...agendaMenu(
+        unassignedScope,
+        item,
+        tag,
+        enabled: o.records && agendaAvailable(item),
+        prefix: 'unassigned-',
+      ),
       if (o.someday && !o.somedayPending && !o.waitPending && !item.waiting)
         PopupMenuItem(
           key: Key('unassigned-someday-$tag'),
@@ -518,6 +527,7 @@ extension HubUnassigned on HubViewState {
             style: Theme.of(context).textTheme.bodySmall,
           ),
         if (item.progressing) progressLine(item),
+        if (!item.resolved) agendaLine(item),
         unassignedItemActions(item),
       ],
     ),

@@ -8,6 +8,7 @@ import '../storage/capture_service.dart';
 import '../storage/draft_store.dart';
 import '../storage/template_store.dart';
 import '../storage/basket_store.dart';
+import '../storage/recent_store.dart';
 import '../core/repository.dart';
 import '../core/attention.dart';
 import '../core/home_widget.dart';
@@ -36,6 +37,7 @@ part 'controller/item_marks.dart';
 part 'controller/day_week.dart';
 part 'controller/other_requests.dart';
 part 'controller/seen.dart';
+part 'controller/recent.dart';
 
 /// 行動をまとめて追加した結果。[saved]は保存できた件数、[total]は頼んだ件数。
 /// [last]は、最後に結果の分かった依頼。すべて保存できたときは最後の依頼、保存を確認できずに止まったときはその依頼、
@@ -292,6 +294,13 @@ class HubController extends ChangeNotifier {
   /// [basket]を読み込んだVaultのidentity。読む前にかごを書き換えて、残したかごを消さないようにする。
   String? _basketFor;
 
+  /// 最近開いたもの（端末内のみ・新しい順）。
+  late final RecentStore recentStore = RecentStore(access);
+  List<RecentEntry> recents = const [];
+
+  /// [recents]を読み込んだVaultのidentity。読む前に書き換えて、残した履歴を消さないようにする。
+  String? _recentsFor;
+
   /// 書きかけのメモ（端末内のみ）。
   late final DraftStore drafts = DraftStore(access);
 
@@ -400,6 +409,8 @@ class HubController extends ChangeNotifier {
     captureWarning = null;
     basket = const Basket();
     _basketFor = null;
+    recents = const [];
+    _recentsFor = null;
     // 前のVaultで保存したメモの知らせは、別のVaultで出さない。
     _tracked.clear();
     _notices.clear();
@@ -413,6 +424,7 @@ class HubController extends ChangeNotifier {
       lastCheckedAt = DateTime.now();
       _visits.clear();
       await _ensureBasket(target);
+      await _ensureRecents(target);
       if (epoch != _epoch) return;
       await _loadSeen();
       _initializeSeen();
@@ -456,6 +468,7 @@ class HubController extends ChangeNotifier {
       lastCheckedAt = DateTime.now();
       // Vaultを開くのに失敗した後の再読込でも、残したかごを読んでから使う（空のかごで上書きしない）。
       await _ensureBasket(target);
+      await _ensureRecents(target);
       // Vaultを開くのに失敗した後の再読込でも、残した設定（既読・ピン留め・ウィジェット・判断待ち）を読んでから書く（空の設定で上書きしない）。
       await _loadSeen();
       if (!current()) return;

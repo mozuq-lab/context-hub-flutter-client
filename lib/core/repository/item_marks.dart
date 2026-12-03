@@ -172,6 +172,31 @@ extension HubRepositoryItemMarks on HubRepository {
   /// この項目の最新の連絡待ちの記録のID（外した記録を含む）。記録がなければnull。
   String? latestWaitIdFor(String itemKey) => _latestWaits[itemKey];
 
+  /// [personId]の人と「次に話すこと」にしている、片付いていない項目と置き場（プロジェクトの並び順、プロジェクト未定は最後）。
+  /// 統合済みのプロジェクトの項目は統合先の一覧にあるので数えない。完了したプロジェクトの項目は本体の人の一覧と同じく数えない。
+  List<({String scope, NowItemRef item})> agendaFor(String personId) => [
+    for (final p in orderedProjects)
+      if (!p.merged && p.lifecycle != 'done')
+        for (final i in p.nowItems)
+          if (i.agendaPerson == personId) (scope: p.id, item: i),
+    for (final i in unassignedItems)
+      if (i.agendaPerson == personId) (scope: unassignedScope, item: i),
+  ];
+
+  /// [text]に名前か呼び名が出てくる登録した人のうち、「次に話すこと」がある人と件数（登録の並び順）。
+  List<({HubPerson person, int count})> agendaPeopleIn(String text) => [
+    for (final person in orderedPeople)
+      if (agendaFor(person.id).length case final count
+          when count > 0 && mentionsPerson(text, person))
+        (person: person, count: count),
+  ];
+
+  /// 反映を待っている、この項目への「次に話すこと」の依頼（付ける・相手を変える・外す）。
+  String? agendaRequestIdFor(String itemKey) => _outstandingAgendas[itemKey];
+
+  /// この項目の最新の「次に話すこと」の記録のID（外した記録を含む）。記録がなければnull。
+  String? latestAgendaIdFor(String itemKey) => _latestAgendas[itemKey];
+
   /// 反映を待っている、この項目への取りかかり中の依頼（付ける・ひとことを書き直す・外す）。
   String? progressRequestIdFor(String itemKey) => _outstandingProgress[itemKey];
 

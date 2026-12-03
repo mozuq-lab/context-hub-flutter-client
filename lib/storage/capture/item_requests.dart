@@ -1,0 +1,66 @@
+part of '../capture_service.dart';
+
+/// NOWの項目の完了・解決・誤りとして外す報告と、「片付いたかも」の見送り。
+extension CaptureServiceItemRequests on CaptureService {
+  /// NOWの項目を完了・解決（resolve）、誤りとして外す（exclude）、または未解決へ戻す（reopen）報告。
+  /// 誤りとして外すときは理由（[exclusionReasons]）が要り、一言は任意。
+  Future<CaptureResult> saveItemResolution(
+    String operationId,
+    String projectId,
+    NowItemRef item,
+    String action, {
+    String? reason,
+    String? note,
+  }) => _serial(() async {
+    final exclude = action == 'exclude';
+    if (!_uuid.hasMatch(operationId) ||
+        (projectId != unassignedScope &&
+            !projectIdPattern.hasMatch(projectId)) ||
+        // プロジェクト未定の行は、「もう古い」としてだけ外せる（本体と同じ）。
+        (projectId == unassignedScope && exclude && reason != 'outdated') ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(item.key) ||
+        !['resolve', 'reopen', 'exclude'].contains(action) ||
+        (action != 'reopen') == item.resolved ||
+        (exclude
+            ? !exclusionReasons.contains(reason) ||
+                  (note != null && !validExclusionNote(note))
+            : reason != null || note != null)) {
+      throw const FormatException('項目と操作を確認してください。');
+    }
+    final fields = <String, dynamic>{
+      'operation': 'item-resolution',
+      'project_id': projectId,
+      'item_key': item.key,
+      'action': action,
+      'reason': ?reason,
+      'note': ?note,
+      'confirmed': true,
+    };
+    return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
+  });
+
+  /// 「片付いたかも」が違うとき、そのメモからの候補を見送る依頼。項目は未解決のまま。
+  Future<CaptureResult> saveHintDismiss(
+    String operationId,
+    String projectId,
+    NowItemRef item,
+    String inputId,
+  ) => _serial(() async {
+    if (!_uuid.hasMatch(operationId) ||
+        !projectIdPattern.hasMatch(projectId) ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(item.key) ||
+        !inputIdPattern.hasMatch(inputId) ||
+        item.resolved ||
+        !item.hints.any((h) => h.inputId == inputId)) {
+      throw const FormatException('項目と候補を確認してください。');
+    }
+    final fields = <String, dynamic>{
+      'operation': 'item-hint-dismiss',
+      'project_id': projectId,
+      'item_key': item.key,
+      'input_id': inputId,
+      'confirmed': true,
+    };
+    return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
+  });
+}

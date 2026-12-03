@@ -342,6 +342,7 @@ extension HubRepositoryIntake on HubRepository {
               'item-effort',
               'item-contexts',
               'item-wait',
+              'item-agenda',
               'item-progress',
               'item-someday',
               'someday-review',
@@ -392,6 +393,7 @@ extension HubRepositoryIntake on HubRepository {
         final itemEffort = m['operation'] == 'item-effort';
         final itemContexts = m['operation'] == 'item-contexts';
         final itemWait = m['operation'] == 'item-wait';
+        final itemAgenda = m['operation'] == 'item-agenda';
         final itemProgress = m['operation'] == 'item-progress';
         final itemSomeday = m['operation'] == 'item-someday';
         final somedayReview = m['operation'] == 'someday-review';
@@ -442,6 +444,7 @@ extension HubRepositoryIntake on HubRepository {
             retryId,
             referenceMarkId,
             waitId,
+            agendaId,
             progressId,
             somedayId,
             reviewId,
@@ -701,6 +704,18 @@ extension HubRepositoryIntake on HubRepository {
                 throw const FormatException();
               }
               waitId = r['waitId'] as String;
+            }
+            if (itemAgenda) {
+              final r = ack['result'] as Map;
+              if (r['projectId'] != m['project_id'] ||
+                  r['itemKey'] != m['item_key'] ||
+                  r['agendaId'] is! String ||
+                  !RegExp(r'^AGD-[0-9A-HJKMNP-TV-Z]{26}$')
+                      .hasMatch(r['agendaId']) ||
+                  r['deduped'] is! bool) {
+                throw const FormatException();
+              }
+              agendaId = r['agendaId'] as String;
             }
             if (itemProgress) {
               final r = ack['result'] as Map;
@@ -1200,6 +1215,16 @@ extension HubRepositoryIntake on HubRepository {
             times: _waitTimes,
             outstanding: _outstandingWaits,
             what: '連絡待ち',
+          );
+        }
+        if (itemAgenda) {
+          _itemRequest(
+            item,
+            m,
+            agendaId,
+            times: _agendaTimes,
+            outstanding: _outstandingAgendas,
+            what: '次に話すこと',
           );
         }
         if (itemProgress) {

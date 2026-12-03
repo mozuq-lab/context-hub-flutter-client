@@ -215,6 +215,9 @@ class IntakeFeatures {
   /// プロジェクト未定の行動に付けられるかは[unassignedRecords]で決まる。
   bool get wait => operations.contains('item-wait');
 
+  /// 次の一手・未解決に「次に話すこと」の印（登録した人）を付け外しできる（item-agenda）。
+  bool get agenda => operations.contains('item-agenda');
+
   /// メモ・作業要約を、前のメモの続きとして送れる（`continues`）。
   bool get continues => captureFields.contains('continues');
 
