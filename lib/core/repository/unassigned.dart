@@ -292,6 +292,7 @@ extension HubRepositoryUnassigned on HubRepository {
   }
 
   /// 反映待ちの行動の元にした行（作業要約の次の一手・「提案」）を、次の一手と提案の欄から外す。
+  /// 同じメモの同じ文面の未解決（AIが未確認の次の一手としても抜き出した写し）も、未解決の欄から外す。
   /// 本体も反映するとどのプロジェクトのNOWからも外すため、反映待ちの間に二重に並べたり数えたりしない。
   void _hideTakenOver() {
     _hideMovedActions();
@@ -300,14 +301,16 @@ extension HubRepositoryUnassigned on HubRepository {
     final taken = _takenRefs;
     if (taken.isEmpty) return;
     for (final p in projects.values) {
-      p.sections['next']!.removeWhere((e) {
-        final item = e.itemKey == null
-            ? null
-            : p.nowItems.where((i) => i.key == e.itemKey).firstOrNull;
-        return item != null &&
-            !item.action &&
-            taken.contains('${item.inputId}\n${item.text}');
-      });
+      for (final section in const ['next', 'open']) {
+        p.sections[section]!.removeWhere((e) {
+          final item = e.itemKey == null
+              ? null
+              : p.nowItems.where((i) => i.key == e.itemKey).firstOrNull;
+          return item != null &&
+              !item.action &&
+              taken.contains('${item.inputId}\n${item.text}');
+        });
+      }
       p.sections['proposals']!.removeWhere((e) {
         final from = proposalSource(e);
         return from != null && taken.contains('${from.inputId}\n${from.text}');

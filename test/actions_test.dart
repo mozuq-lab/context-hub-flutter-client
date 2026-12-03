@@ -245,6 +245,64 @@ void main() {
     }
   });
 
+  test('「提案」の行を行動にすると、同じメモ・同じ文面の未解決の写しも反映待ちの間から外れる', () async {
+    final access = TempAccess();
+    await access.init();
+    try {
+      // AIが同じ文面を「提案」と未確認の次の一手（未解決）の両方に挙げた、古い本体のNOW。
+      final files = fixtureFiles();
+      const copy = '同期導入は後日検討する。';
+      final row = files[nowPath]!
+          .split('\n')
+          .firstWhere((l) => l.startsWith('- 提案: $copy'));
+      files[nowPath] = files[nowPath]!.replaceFirst(
+        '# 未解決\n',
+        '# 未解決\n${row.replaceFirst('- 提案: ', '- 未確認: ')}\n',
+      );
+      final itemsPath = '90_system/now-items/$projectId.json';
+      final items = jsonDecode(files[itemsPath]!) as Map<String, dynamic>;
+      (items['items'] as List).add({
+        'key': 'f' * 64,
+        'section': 'open',
+        'label': '未確認: ',
+        'text': copy,
+        'input_id': inputId,
+        'resolution': null,
+        'schedule': null,
+      });
+      files[itemsPath] = jsonEncode(items);
+      final repo = HubRepository(fixture(files));
+      final project = repo.projects[projectId]!;
+      expect(
+        project.sections['open']!.where((e) => e.itemKey == 'f' * 64),
+        hasLength(1),
+      );
+      final source = repo.proposalSource(
+        project.sections['proposals']!.single,
+      )!;
+      final saved = await CaptureService(access, location).saveAction(
+        '41111111-2222-4333-8444-666666666666',
+        projectId,
+        copy,
+        from: source,
+      );
+      final pending = (await withRequest(
+        access,
+        files,
+        saved.requestId,
+      )).projects[projectId]!;
+      expect(pending.sections['proposals'], isEmpty);
+      expect(
+        pending.sections['open']!.map((e) => e.itemKey),
+        isNot(contains('f' * 64)),
+      );
+      // 文面の違う未解決は残す。
+      expect(pending.sections['open'], hasLength(2));
+    } finally {
+      await access.directory.delete(recursive: true);
+    }
+  });
+
   test('「提案」の行の形が合わないときは行動にしない。処理記録がないときは表示の本文を使う', () {
     final files = fixtureFiles();
     final repo = HubRepository(fixture(files));
