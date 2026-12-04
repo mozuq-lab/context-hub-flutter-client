@@ -1,0 +1,165 @@
+part of '../../repository.dart';
+
+// メモ・訂正・資料・整理のやり直しの依頼。
+
+/// 本人が次の一手へ直接追加する行動（capture・kind: action）か。本文は1行の本人の言葉。
+bool _actionCaptureOf(Map<String, dynamic> m) =>
+    m['operation'] == 'capture' && m['kind'] == 'action';
+
+/// 資料として保存するメモ（capture・reference: true）か。
+bool _referenceCaptureOf(Map<String, dynamic> m) =>
+    m['operation'] == 'capture' && m['reference'] == true;
+
+/// メモ・作業要約・行動・資料として保存するメモ。
+final _captureKind = _IntakeKind(
+  const ['capture'],
+  check: (repo, m, doc) {
+    // プロジェクトを指定しない行動は、プロジェクト未定の次の一手に載る。
+    if (_actionCaptureOf(m)) {
+      _require(
+        validActionText(doc.body) &&
+            (m['project'] == null ||
+                (m['project'] is String &&
+                    projectIdPattern.hasMatch(m['project']))) &&
+            !m.containsKey('tool') &&
+            (m['meta'] == null ||
+                HubRepositoryUnassigned._actionSourceOf(m['meta']) != null),
+      );
+    }
+  },
+  title: (repo, read) {
+    final m = read.m, doc = read.doc;
+    if (_actionCaptureOf(m)) {
+      return '次の一手への追加: ${doc.body}（${m['project'] == null ? 'プロジェクト未定' : repo.projects[m['project']]?.title ?? m['project']}）';
+    }
+    if (_referenceCaptureOf(m)) {
+      return '資料として保存: ${m['reference_title'] is String ? m['reference_title'] : readableTitle(doc.body)}${switch (m['attachment']) {
+        {'name': final String name} => '（ファイル: $name）',
+        _ => '',
+      }}';
+    }
+    return readableTitle(doc.body);
+  },
+  accept: (repo, read, r, ack, input) {
+    if (_actionCaptureOf(read.m) || _referenceCaptureOf(read.m)) {
+      final id = r['inputId'];
+      _require(id is String && inputIdPattern.hasMatch(id));
+      read.capturedInputId = id as String;
+    }
+  },
+  apply: (repo, read, scan) {
+    final m = read.m, item = read.item;
+    if (_actionCaptureOf(m)) {
+      repo._actionRequest(item, m, read.doc.body, read.capturedInputId);
+    }
+    if (_referenceCaptureOf(m)) {
+      repo._captureReferenceRequest(item, read.capturedInputId);
+    }
+    // 下書きから作った入力は、本体に届くまで下書きを使用中として扱う。
+    final usedDraft = m['meta'] is Map ? (m['meta'] as Map)['git_draft'] : null;
+    if (usedDraft is String &&
+        ['waiting', 'accepted'].contains(item.state) &&
+        repo.gitDrafts.containsKey(usedDraft)) {
+      repo._outstandingDrafts[usedDraft] = item.id;
+    }
+  },
+);
+
+/// 元のメモの訂正（全文の置き換え）。
+final _correctKind = _IntakeKind(
+  const ['correct'],
+  check: (repo, m, doc) => _require(
+    doc.body.trim().isNotEmpty &&
+        m['target_id'] is String &&
+        inputIdPattern.hasMatch(m['target_id']),
+  ),
+  title: (repo, read) => '訂正: ${readableTitle(read.doc.body)}',
+  accept: (repo, read, r, ack, input) {
+    // 本体は同じ対象・同じ本文の既存の訂正を重複として返すことがあるため、出典ではなく受領結果の入力で判断する。
+    if (input != null &&
+        input.kind == 'correction' &&
+        input.metadata['corrects_input_id'] == read.m['target_id']) {
+      read.correctionSynced = true;
+    }
+  },
+  apply: (repo, read, scan) {
+    final item = read.item;
+    // 訂正は、本体が受け付けて訂正原文が同期されるまで反映待ちとする。
+    if (item.state == 'waiting' ||
+        (item.state == 'accepted' && !read.correctionSynced)) {
+      repo._outstandingCorrections[read.m['target_id'] as String] = item.id;
+      if (item.state == 'accepted') {
+        item.detail = 'Mac miniが受け取り済み。訂正原文の同期を待っています。';
+      }
+    }
+  },
+);
+
+/// 資料棚に加える・外す・名前を変える依頼。
+final _referenceMarkKind = _IntakeKind(
+  const ['reference-mark'],
+  check: (repo, m, doc) => _require(
+    _confirmedEmpty(m, doc) &&
+        m['input_id'] is String &&
+        inputIdPattern.hasMatch(m['input_id']) &&
+        const ['add', 'remove'].contains(m['action']) &&
+        (!m.containsKey('title') ||
+            (m['action'] == 'add' &&
+                validReferenceTitle(m['title'], max: 1000))),
+  ),
+  title: (repo, read) {
+    final m = read.m;
+    return '${m['action'] == 'remove'
+        ? '資料棚から外す依頼'
+        : m['title'] is String
+        ? '資料の名前の依頼（${m['title']}）'
+        : '資料に加える依頼'}: ${repo._referenceTitle(m['input_id'] as String)}';
+  },
+  resultInput: false,
+  accept: (repo, read, r, ack, input) {
+    _require(
+      r['inputId'] == read.m['input_id'] && r['action'] == read.m['action'],
+    );
+    read.recordId = _ackRecordId(r, 'markId', 'REFM');
+  },
+  apply: (repo, read, scan) =>
+      repo._referenceRequest(read.item, read.m, read.recordId),
+);
+
+/// 整理に失敗したメモを1件だけやり直す依頼。
+final _organizeRetryKind = _IntakeKind(
+  const ['organize-retry'],
+  check: (repo, m, doc) => _require(
+    _confirmedEmpty(m, doc) &&
+        m['input_id'] is String &&
+        inputIdPattern.hasMatch(m['input_id']) &&
+        m['attempts'] is int &&
+        (m['attempts'] as int) >= 1,
+  ),
+  title: (repo, read) =>
+      '整理のやり直しの依頼: ${repo._inputs[read.m['input_id']]?.title ?? read.m['input_id']}',
+  resultInput: false,
+  accept: (repo, read, r, ack, input) {
+    _require(r['inputId'] == read.m['input_id']);
+    read.recordId = _ackRecordId(r, 'retryId', 'ORT');
+  },
+  apply: (repo, read, scan) {
+    final item = read.item, inputId = read.m['input_id'] as String;
+    if (item.state == 'waiting') {
+      repo._outstandingRetries[inputId] = item.id;
+    } else if (item.state == 'accepted') {
+      final recorded = repo._organizeRetries.any((r) => r.id == read.recordId);
+      final status = repo._inputs[inputId]?.status;
+      if (!recorded) {
+        repo._outstandingRetries[inputId] = item.id;
+        item.detail = 'Mac miniが受け取り済み。やり直しの記録の同期を待っています。';
+      } else if (status == 'organized') {
+        item.detail = 'やり直した整理が終わりました。';
+      } else if (repo.organizeRetryQueued(inputId)) {
+        item.detail = 'Mac miniがやり直しを記録しました。次の整理でもう一度試します。';
+      } else {
+        item.detail = 'やり直した整理も失敗しました。理由を確かめてください。';
+      }
+    }
+  },
+);

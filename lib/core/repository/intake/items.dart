@@ -1,0 +1,348 @@
+part of '../../repository.dart';
+
+// 次の一手・未解決の項目への報告と印（期日・手間の目安・札・連絡待ち・手順など）。
+
+/// 完了・解決・未解決へ戻す・誤りとして外す報告。
+final _itemResolutionKind = _IntakeKind(
+  const ['item-resolution'],
+  check: (repo, m, doc) => _require(
+    _confirmedEmpty(m, doc) &&
+        _itemTarget(m) &&
+        const ['resolve', 'reopen', 'exclude'].contains(m['action']) &&
+        (m['action'] == 'exclude'
+            ? exclusionReasons.contains(m['reason']) &&
+                  (!m.containsKey('note') || validExclusionNote(m['note']))
+            : !m.containsKey('reason') && !m.containsKey('note')),
+  ),
+  title: (repo, read) {
+    final m = read.m;
+    return '${m['action'] == 'resolve'
+        ? '完了・解決'
+        : m['action'] == 'exclude' && m['project_id'] == unassignedScope
+        ? '却下'
+        : m['action'] == 'exclude'
+        ? '誤りとして外す（${exclusionReasonLabels[m['reason']]}）'
+        : '未解決に戻す'}報告: ${repo._itemTitle(m['project_id'], m['item_key'])}';
+  },
+  accept: (repo, read, r, ack, input) {
+    _ackSameItem(r, read.m);
+    _require(r['action'] == read.m['action']);
+    read.recordId = _ackRecordId(r, 'resolutionId', 'RES');
+  },
+  apply: (repo, read, scan) =>
+      repo._itemRequest(read.item, read.m, read.recordId),
+);
+
+/// 「片付いたかも」の候補を見送る依頼。
+final _itemHintDismissKind = _IntakeKind(
+  const ['item-hint-dismiss'],
+  check: (repo, m, doc) => _require(
+    _confirmedEmpty(m, doc) &&
+        _itemTarget(m, unassigned: false) &&
+        m['input_id'] is String &&
+        inputIdPattern.hasMatch(m['input_id']),
+  ),
+  title: (repo, read) =>
+      '「片付いたかも」の見送り: ${repo._itemTitle(read.m['project_id'], read.m['item_key'])}',
+  accept: (repo, read, r, ack, input) {
+    _ackSameItem(r, read.m);
+    _require(r['hintInputId'] == read.m['input_id']);
+    _ackRecordId(r, 'dismissalId', 'HDM');
+  },
+  apply: (repo, read, scan) => repo._hintDismissRequest(read.item, read.m),
+);
+
+/// 定例の今回を完了・見送りにする依頼。
+final _itemOccurrenceKind = _IntakeKind(
+  const ['item-occurrence'],
+  check: (repo, m, doc) => _require(
+    _confirmedEmpty(m, doc) &&
+        _itemTarget(m) &&
+        occurrenceActions.contains(m['action']) &&
+        validScheduleDate(m['due']),
+  ),
+  title: (repo, read) {
+    final m = read.m;
+    return '定例の「${occurrenceActionLabels[m['action']]}」（期日 ${m['due']}）: ${repo._itemTitle(m['project_id'], m['item_key'])}';
+  },
+  accept: (repo, read, r, ack, input) {
+    _ackSameItem(r, read.m);
+    _require(
+      r['action'] == read.m['action'] && validScheduleDate(r['nextDue']),
+    );
+    _ackRecordId(r, 'occurrenceId', 'OCC');
+    read.nextDue = r['nextDue'] as String;
+    read.received = timestamp(ack['received_at']);
+  },
+  apply: (repo, read, scan) =>
+      repo._occurrenceRequest(read.item, read.m, read.nextDue, read.received),
+);
+
+/// 項目の印（期日・手間の目安・札など）の依頼の定義。どれも変更後の全体を送り、本体の記録が反映されたNOWの
+/// 項目一覧が同期されるまで反映待ちにする（`_itemRequest`）。[unassigned]ならプロジェクト未定の置き場も指せる。
+_IntakeKind _itemMarkKind(
+  String operation, {
+  required bool Function(Map<String, dynamic> m) valid,
+  required String Function(HubRepository repo, Map<String, dynamic> m) label,
+  required String idField,
+  required String idPrefix,
+  required Map<String, DateTime> Function(HubRepository repo) times,
+  required Map<String, String> Function(HubRepository repo) outstanding,
+  required String what,
+  bool unassigned = true,
+}) => _IntakeKind(
+  [operation],
+  check: (repo, m, doc) => _require(
+    _confirmedEmpty(m, doc) &&
+        _itemTarget(m, unassigned: unassigned) &&
+        valid(m),
+  ),
+  title: (repo, read) =>
+      '${label(repo, read.m)}: ${repo._itemTitle(read.m['project_id'], read.m['item_key'])}',
+  accept: (repo, read, r, ack, input) {
+    _ackSameItem(r, read.m);
+    read.recordId = _ackRecordId(r, idField, idPrefix);
+  },
+  apply: (repo, read, scan) => repo._itemRequest(
+    read.item,
+    read.m,
+    read.recordId,
+    times: times(repo),
+    outstanding: outstanding(repo),
+    what: what,
+  ),
+);
+
+/// 期日・次に見直す日・定例の繰り返し。
+final _itemScheduleKind = _itemMarkKind(
+  'item-schedule',
+  valid: (m) =>
+      m.containsKey('due') &&
+      m.containsKey('review_after') &&
+      (m['due'] == null || validScheduleDate(m['due'])) &&
+      (m['review_after'] == null || validScheduleDate(m['review_after'])) &&
+      (m['repeat'] == null ||
+          (m['due'] != null && _validRepeatRequest(m['repeat']))),
+  label: (repo, m) => m['due'] == null && m['review_after'] == null
+      ? '日付を外す依頼'
+      : '日付の依頼（${[if (m['due'] != null) '期日 ${m['due']}${m['repeat'] is Map ? '・${_repeatLabelOf(m['repeat'])}' : ''}', if (m['review_after'] != null) '見直す日 ${m['review_after']}'].join('・')}）',
+  idField: 'scheduleId',
+  idPrefix: 'SCH',
+  times: (repo) => repo._scheduleTimes,
+  outstanding: (repo) => repo._outstandingSchedules,
+  what: '日付',
+);
+
+/// 手間の目安。
+final _itemEffortKind = _itemMarkKind(
+  'item-effort',
+  valid: (m) =>
+      m.containsKey('effort') &&
+      (m['effort'] == null || itemEfforts.contains(m['effort'])),
+  label: (repo, m) => m['effort'] == null
+      ? '手間の目安を外す依頼'
+      : '手間の目安の依頼（${itemEffortLabels[m['effort']]}）',
+  idField: 'effortId',
+  idPrefix: 'EFF',
+  times: (repo) => repo._effortTimes,
+  outstanding: (repo) => repo._outstandingEfforts,
+  what: '手間の目安',
+);
+
+/// 場所・道具の札（変更後の全体。nullは外す）。
+final _itemContextsKind = _itemMarkKind(
+  'item-contexts',
+  valid: (m) {
+    final value = m['contexts'];
+    return m.containsKey('contexts') &&
+        (value == null ||
+            (value is List &&
+                validContextTags([
+                  for (final t in value)
+                    if (t is String) t else '',
+                ])));
+  },
+  label: (repo, m) => m['contexts'] == null
+      ? '場所・道具の札を外す依頼'
+      : '場所・道具の札の依頼（${contextsLabel(List<String>.from(m['contexts'] as List))}）',
+  idField: 'contextId',
+  idPrefix: 'CTX',
+  times: (repo) => repo._contextTimes,
+  outstanding: (repo) => repo._outstandingContexts,
+  what: '場所・道具の札',
+);
+
+/// 連絡待ち（相手・頼んだ日。nullは外す）。
+final _itemWaitKind = _itemMarkKind(
+  'item-wait',
+  valid: (m) {
+    final value = m['waiting'];
+    return m.containsKey('waiting') &&
+        (value == null ||
+            (value is Map &&
+                validScheduleDate(value['since']) &&
+                (value['who'] == null || validWaitWho(value['who'])) &&
+                value.keys.every((k) => k == 'since' || k == 'who')));
+  },
+  label: (repo, m) {
+    final value = m['waiting'];
+    return value == null
+        ? '連絡待ちを外す依頼'
+        : '連絡待ちの依頼（${(value as Map)['who'] == null ? '' : '相手: ${value['who']}・'}頼んだ日 ${value['since']}）';
+  },
+  idField: 'waitId',
+  idPrefix: 'WAIT',
+  times: (repo) => repo._waitTimes,
+  outstanding: (repo) => repo._outstandingWaits,
+  what: '連絡待ち',
+);
+
+/// 「いつかやる」へ移す・見直した・戻す（nullは戻す）。
+final _itemSomedayKind = _itemMarkKind(
+  'item-someday',
+  valid: (m) {
+    final value = m['someday'];
+    return m.containsKey('someday') &&
+        (value == null ||
+            (value is Map &&
+                validScheduleDate(value['since']) &&
+                (value['reviewed'] == null ||
+                    validScheduleDate(value['reviewed'])) &&
+                value.keys.every((k) => k == 'since' || k == 'reviewed')));
+  },
+  label: (repo, m) {
+    final value = m['someday'];
+    return value == null
+        ? '「いつかやる」から戻す依頼'
+        : (value as Map)['reviewed'] != null &&
+              value['reviewed'] != value['since']
+        ? '「いつかやる」を見直した（そのまま）'
+        : '「いつかやる」へ移す依頼';
+  },
+  idField: 'somedayId',
+  idPrefix: 'SMD',
+  times: (repo) => repo._somedayTimes,
+  outstanding: (repo) => repo._outstandingSomedays,
+  what: '「いつかやる」',
+);
+
+/// 大きな次の一手の手順（変更後の全体と、本人が見ていた手順。nullは外す）。
+final _itemStepsKind = _itemMarkKind(
+  'item-steps',
+  valid: (m) =>
+      m.containsKey('steps') &&
+      (m['steps'] == null || ItemSteps.tryParse(m['steps']) != null) &&
+      m.containsKey('expected') &&
+      (m['expected'] == null || ItemSteps.tryParse(m['expected']) != null),
+  label: (repo, m) => switch (ItemSteps.tryParse(m['steps'])) {
+    null => '手順を外す依頼',
+    final next => '手順の依頼（${next.items.length}つのうち${next.done}つ済み）',
+  },
+  idField: 'stepsId',
+  idPrefix: 'STP',
+  times: (repo) => repo._stepTimes,
+  outstanding: (repo) => repo._outstandingSteps,
+  what: '手順',
+);
+
+/// 先に済ませること。afterは変更後の全体（先の項目の置き場とキー）で、nullは外す依頼。付けられるのはプロジェクトの項目だけ。
+final _itemBlocksKind = _itemMarkKind(
+  'item-blocks',
+  unassigned: false,
+  valid: (m) {
+    final value = m['after'];
+    return m.containsKey('after') &&
+        (value == null ||
+            (value is List &&
+                value.isNotEmpty &&
+                value.length <= itemBlocksMax &&
+                value.every(
+                  (a) =>
+                      a is Map &&
+                      a.length == 2 &&
+                      a['project_id'] is String &&
+                      (a['project_id'] == unassignedScope ||
+                          projectIdPattern.hasMatch(a['project_id'])) &&
+                      _isSha256(a['item_key']),
+                )));
+  },
+  label: (repo, m) => m['after'] == null
+      ? '先に済ませることを外す依頼'
+      : '先に済ませることの依頼（${(m['after'] as List).length}件）',
+  idField: 'blocksId',
+  idPrefix: 'BLK',
+  times: (repo) => repo._blockTimes,
+  outstanding: (repo) => repo._outstandingBlocks,
+  what: '先に済ませること',
+);
+
+/// 取りかかり中の印（始めた日とどこまで進んだかのひとこと）か、印を外すnull。
+bool _progressShape(Object? v) =>
+    v == null ||
+    (v is Map &&
+        validScheduleDate(v['since']) &&
+        // ひとことの上限は対応表で変わりうるので、ここでは項目一覧と同じく広めに確かめる。
+        (v['note'] == null || validProgressNote(v['note'], 200)) &&
+        v.keys.every((k) => k == 'since' || k == 'note'));
+
+/// 取りかかり中（変更後の全体と、本人が見ていた今の印）。
+final _itemProgressKind = _itemMarkKind(
+  'item-progress',
+  valid: (m) =>
+      m.containsKey('progress') &&
+      m.containsKey('expected') &&
+      _progressShape(m['progress']) &&
+      _progressShape(m['expected']),
+  label: (repo, m) {
+    final value = m['progress'];
+    return value == null
+        ? '取りかかり中をやめる依頼'
+        : m['expected'] == null
+        ? '取りかかり中にする依頼'
+        : 'どこまで進んだかの依頼${(value as Map)['note'] is String ? '（${value['note']}）' : ''}';
+  },
+  idField: 'progressId',
+  idPrefix: 'PROG',
+  times: (repo) => repo._progressTimes,
+  outstanding: (repo) => repo._outstandingProgress,
+  what: '取りかかり中',
+);
+
+/// 次に話すこと（登録した人。nullは外す）。
+final _itemAgendaKind = _itemMarkKind(
+  'item-agenda',
+  valid: (m) {
+    final value = m['person'];
+    return m.containsKey('person') &&
+        (value == null || (value is String && personIdPattern.hasMatch(value)));
+  },
+  label: (repo, m) {
+    final value = m['person'];
+    return value == null
+        ? '「次に話すこと」から外す依頼'
+        : '「次に話すこと」の依頼（相手: ${repo.people[value]?.name ?? value}）';
+  },
+  idField: 'agendaId',
+  idPrefix: 'AGD',
+  times: (repo) => repo._agendaTimes,
+  outstanding: (repo) => repo._outstandingAgendas,
+  what: '次に話すこと',
+);
+
+/// 期日の依頼の繰り返し（定例）。日にちの指定（day）は本体が期日から決めるので、依頼には含めない。
+bool _validRepeatRequest(Object? value) {
+  try {
+    RepeatRule.parse(value);
+    return value is Map && !value.containsKey('day');
+  } catch (_) {
+    return false;
+  }
+}
+
+String _repeatLabelOf(Object? value) {
+  try {
+    return RepeatRule.parse(value).label;
+  } catch (_) {
+    return '繰り返し';
+  }
+}

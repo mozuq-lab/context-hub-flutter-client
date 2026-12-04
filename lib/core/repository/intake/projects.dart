@@ -1,0 +1,225 @@
+part of '../../repository.dart';
+
+// プロジェクトの状態・定義・領域の変更、作成、統合と取り消し。
+
+/// プロジェクトの状態（進行中・休止・完了）の変更。
+final _projectStatusKind = _IntakeKind(
+  const ['project-status'],
+  check: (repo, m, doc) => _require(
+    _confirmedEmpty(m, doc) &&
+        _projectTarget(m) &&
+        projectLifecycles.contains(m['status']),
+  ),
+  title: (repo, read) {
+    final m = read.m;
+    return '状態変更依頼: ${repo.projects[m['project_id']]?.title ?? m['project_id']} → ${projectLifecycleLabels[m['status']]}';
+  },
+  accept: (repo, read, r, ack, input) {
+    _require(
+      r['projectId'] == read.m['project_id'] && r['status'] == read.m['status'],
+    );
+    read.recordId = _ackRecordId(r, 'changeId', 'PST');
+  },
+  apply: (repo, read, scan) => repo._projectRequest(
+    read.item,
+    read.m,
+    read.recordId,
+    records: repo._statusChanges,
+    latest: repo.latestStatusChangeId,
+    outstanding: repo._outstandingStatus,
+    what: '状態の変更',
+  ),
+);
+
+/// プロジェクトの呼び名・キーワード・望む結果の変更。
+final _projectDefinitionKind = _IntakeKind(
+  const ['project-definition'],
+  check: (repo, m, doc) => _require(
+    _confirmedEmpty(m, doc) &&
+        _projectTarget(m) &&
+        m['title'] is String &&
+        _intakeTerms(m['aliases']) &&
+        _intakeTerms(m['keywords']) &&
+        (!m.containsKey('outcome') || m['outcome'] is String),
+  ),
+  title: (repo, read) =>
+      '${read.m.containsKey('outcome') ? '呼び名・キーワード・望む結果' : '呼び名とキーワード'}の変更依頼: ${read.m['title']}',
+  accept: (repo, read, r, ack, input) {
+    _require(r['projectId'] == read.m['project_id'] && r['changed'] is List);
+    read.recordId = _ackRecordId(r, 'changeId', 'PDEF');
+  },
+  apply: (repo, read, scan) => repo._projectRequest(
+    read.item,
+    read.m,
+    read.recordId,
+    records: repo._definitionChanges,
+    latest: repo.latestDefinitionChangeId,
+    outstanding: repo._outstandingDefinition,
+    what: read.m.containsKey('outcome') ? '呼び名・キーワード・望む結果の変更' : '呼び名とキーワードの変更',
+  ),
+);
+
+/// プロジェクトの作成（最初の次の一手を添えられる）。
+final _projectCreateKind = _IntakeKind(
+  const ['project-create'],
+  check: (repo, m, doc) => _require(
+    m['confirmed'] == true &&
+        m['project_id'] is String &&
+        newProjectIdPattern.hasMatch(m['project_id']) &&
+        m['title'] is String &&
+        (m['title'] as String).isNotEmpty &&
+        m['aliases'] is List &&
+        m['keywords'] is List &&
+        (m['aliases'] as List).every((a) => a is String) &&
+        (m['keywords'] as List).every((k) => k is String) &&
+        (!m.containsKey('outcome') || m['outcome'] is String) &&
+        HubRepositoryUnassigned._validCreationAction(m),
+  ),
+  // 作成に添えた最初の次の一手が引き継ぐ元の行。
+  prepare: (repo, read) =>
+      read.creationFrom = HubRepositoryUnassigned._creationActionSource(read.m),
+  title: (repo, read) => '新しいプロジェクトの作成依頼: ${read.m['title']}',
+  accept: (repo, read, r, ack, input) {
+    final m = read.m,
+        memo = r['firstMemoInputId'],
+        first = r['firstActionInputId'];
+    _require(
+      first == null || (first is String && inputIdPattern.hasMatch(first)),
+    );
+    // 本体が保存した最初の次の一手の入力ID。
+    read.creationActionId = first as String?;
+    _require(
+      r['projectId'] == m['project_id'] &&
+          (memo == null || (memo is String && inputIdPattern.hasMatch(memo))),
+    );
+    _ackRecordId(r, 'creationId', 'PCR');
+    read.item.detail = repo.projects.containsKey(m['project_id'])
+        ? 'プロジェクトを作成しました。'
+        : 'Mac miniが受け取り済み。プロジェクト定義の同期を待っています。';
+  },
+  // 引き継ぐ行を確かめられずに断られた作成依頼は、行のことだと分かる文にする（本体はプロジェクトを作る前に断る）。
+  refused: (read, error) {
+    final reason = error['reason'];
+    if (read.item.state == 'rejected' &&
+        reason is Map &&
+        const ['item-closed', 'item-missing'].contains(reason['code'])) {
+      read.item.detail =
+          '${reason['code'] == 'item-closed' ? '最初の次の一手にする行が、既に完了・却下されていました。' : '最初の次の一手にする行が、一覧に見当たりませんでした（既に「やることに確定」したか、別の置き場へ移した可能性があります）。'}'
+          'プロジェクトは作成していません。行を確かめてから、もう一度依頼してください。';
+    }
+  },
+  apply: (repo, read, scan) {
+    final m = read.m, item = read.item, from = read.creationFrom;
+    // 作成に添えた最初の次の一手が元の行を引き継ぐ依頼は、行動が新しいプロジェクトの一覧に載るまで、元の行を「反映待ち」として示す
+    // （プロジェクトがこの端末に届くまで移した先に出せないので、元の行は隠さない）。断られた依頼では、元の行をそのまま操作できる。
+    // 受け付けた結果に行動がない依頼（作成の後に止まり、再送までに元の行が片付いたとき）は、行を引き継いでいないので示さない。
+    if (from != null &&
+        (item.state == 'waiting' ||
+            (item.state == 'accepted' &&
+                read.creationActionId != null &&
+                !repo.projects.values.any(
+                  (p) => p.nowItems.any(
+                    (i) => i.inputId == read.creationActionId && i.action,
+                  ),
+                )))) {
+      repo._creationActionRefs['${from.inputId}\n${from.text}'] =
+          m['title'] as String;
+      repo._creationActionInputs[from.inputId] = m['title'] as String;
+    }
+    if (['waiting', 'accepted'].contains(item.state) &&
+        !repo.projects.containsKey(m['project_id'])) {
+      repo.pendingProjectCreations.add(
+        PendingProjectCreation(
+          requestId: item.id,
+          projectId: m['project_id'] as String,
+          title: m['title'] as String,
+          state: item.state,
+        ),
+      );
+    }
+  },
+);
+
+/// プロジェクトの統合と、統合の取り消し。
+final _projectMergeKind = _IntakeKind(
+  const ['project-merge', 'project-unmerge'],
+  check: (repo, m, doc) => _require(
+    _confirmedEmpty(m, doc) &&
+        _projectTarget(m) &&
+        m['into_id'] is String &&
+        projectIdPattern.hasMatch(m['into_id']) &&
+        m['into_id'] != m['project_id'] &&
+        _isSha256(m['into_hash']),
+  ),
+  title: (repo, read) {
+    final m = read.m, merge = m['operation'] == 'project-merge';
+    return '${merge ? '統合の依頼' : '統合の取り消しの依頼'}: ${repo.projects[m['project_id']]?.title ?? m['project_id']} ${merge ? '→' : '←'} ${repo.projects[m['into_id']]?.title ?? m['into_id']}';
+  },
+  accept: (repo, read, r, ack, input) {
+    final m = read.m;
+    _require(
+      r['fromId'] == m['project_id'] &&
+          r['intoId'] == m['into_id'] &&
+          r['action'] ==
+              (m['operation'] == 'project-merge' ? 'merge' : 'unmerge'),
+    );
+    read.recordId = _ackRecordId(r, 'mergeId', 'PMG');
+  },
+  apply: (repo, read, scan) {
+    final m = read.m, item = read.item, changeId = read.recordId;
+    repo._projectRequest(
+      item,
+      m,
+      changeId,
+      records: repo._mergeChanges,
+      latest: repo.latestMergeChangeId,
+      outstanding: repo._outstandingMerge,
+      what: m['operation'] == 'project-merge' ? '統合' : '統合の取り消し',
+    );
+    // 統合先の別名・キーワードも変わるため、反映されるまで統合先への依頼も止める。
+    // 統合元の定義だけが先に同期されることがあるので、統合先の定義が記録の変更前のままの間も待つ。
+    final into = m['into_id'] as String, record = repo._mergeChanges[changeId];
+    if (repo._outstandingMerge[m['project_id']] == item.id) {
+      repo._outstandingMergeInto[into] = item.id;
+    } else if (item.state == 'accepted' &&
+        record != null &&
+        record['into_before_hash'] is String &&
+        record['into_before_hash'] != record['into_after_hash'] &&
+        repo.projects[into]?.definitionHash == record['into_before_hash'] &&
+        repo._latestMergeIntoId(into) == changeId) {
+      repo._outstandingMergeInto[into] = item.id;
+      repo._outstandingMergeInto[m['project_id'] as String] = item.id;
+      item.detail = 'Mac miniが受け取り済み。統合先のプロジェクト定義の同期を待っています。';
+    }
+  },
+);
+
+/// プロジェクトの領域の変更。
+final _projectAreaKind = _IntakeKind(
+  const ['project-area'],
+  check: (repo, m, doc) => _require(
+    _confirmedEmpty(m, doc) &&
+        _projectTarget(m) &&
+        m.containsKey('area') &&
+        (m['area'] == null || validArea(m['area'])),
+  ),
+  title: (repo, read) {
+    final m = read.m;
+    return '${m['area'] == null ? '領域を外す依頼' : '領域の依頼（${m['area']}）'}: ${repo.projects[m['project_id']]?.title ?? m['project_id']}';
+  },
+  accept: (repo, read, r, ack, input) {
+    _require(
+      r['projectId'] == read.m['project_id'] && r['area'] == read.m['area'],
+    );
+    read.recordId = _ackRecordId(r, 'areaChangeId', 'PAREA');
+  },
+  apply: (repo, read, scan) => repo._projectRequest(
+    read.item,
+    read.m,
+    read.recordId,
+    records: repo._areaChanges,
+    latest: repo.latestAreaChangeId,
+    outstanding: repo._outstandingArea,
+    what: '領域の変更',
+  ),
+);
