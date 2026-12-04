@@ -30,6 +30,8 @@ const snapshotSkippedPaths = [
   '90_system/synthesis',
   // 定例の回を片付けた記録。アプリは、NOWの項目一覧の次の期日と、本体の経緯（HISTORY.md）だけを読む。
   '90_system/item-occurrences',
+  // 受け付けた古い依頼のまとめ（本体の`ctx intake archive`）。画面では使わない（.jsonlなので数えもしないが、走査も省く）。
+  '90_system/intake-archive',
 ];
 
 /// 本体が知らない上位の版（schema_version 2以降）で書いた記録があるときの注意。ファイルごとには出さず1件だけ出す。

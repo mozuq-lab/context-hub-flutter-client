@@ -236,8 +236,7 @@ extension HubRepositoryUnassigned on HubRepository {
         ? m['due'] as String
         : null;
     RepeatRule? repeat;
-    if (due != null &&
-        HubRepositoryIntakeChecks._validRepeatRequest(m['repeat'])) {
+    if (due != null && _validRepeatRequest(m['repeat'])) {
       repeat = RepeatRule.parse(m['repeat']);
     }
     final pending = PendingAction(

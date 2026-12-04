@@ -11,7 +11,13 @@ import 'parser.dart';
 import 'preferences.dart';
 
 part 'repository/intake.dart';
-part 'repository/intake_checks.dart';
+part 'repository/intake/kinds.dart';
+part 'repository/intake/memos.dart';
+part 'repository/intake/decisions.dart';
+part 'repository/intake/projects.dart';
+part 'repository/intake/items.dart';
+part 'repository/intake/reviews.dart';
+part 'repository/intake/others.dart';
 part 'repository/now_items.dart';
 part 'repository/item_marks.dart';
 part 'repository/item_detail.dart';

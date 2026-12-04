@@ -41,6 +41,7 @@ class IntakeFeatures {
     this.progressLimits,
     this.referenceTitleMax,
     this.attachmentLimits,
+    this.archiveAfterDays,
   });
   static const none = IntakeFeatures._({}, {});
   final Set<String> operations, captureFields;
@@ -131,6 +132,10 @@ class IntakeFeatures {
 
   /// 資料の名前の文字数の上限（`references.title_max_chars`）。対応前の本体はnull。
   final int? referenceTitleMax;
+
+  /// 本体が受け付けてからこの日数を過ぎた依頼を自動でまとめる（`intake_archive.after_days`）。まとめた依頼は「保存と反映」から消える。
+  /// 本人が設定していない・対応前の本体はnull（`ctx intake archive`で手でまとめることはある）。
+  final int? archiveAfterDays;
 
   /// メモに添えられるファイルの大きさの上限（バイト）とファイル名の上限（UTF-8のバイト数）（`attachments`）。対応前の本体はnull。
   final ({int maxBytes, int nameMaxBytes})? attachmentLimits;
@@ -349,10 +354,10 @@ class IntakeFeatures {
         },
         contextLimits: switch (m['item_contexts']) {
           {
-                'max_tags': final int tags,
-                'max_chars': final int chars,
-                'vocabulary_max': final int vocabulary,
-              }
+            'max_tags': final int tags,
+            'max_chars': final int chars,
+            'vocabulary_max': final int vocabulary,
+          }
               when tags >= 1 && chars >= 1 && vocabulary >= 1 =>
             (maxTags: tags, maxChars: chars, vocabularyMax: vocabulary),
           _ => null,
@@ -371,6 +376,10 @@ class IntakeFeatures {
         },
         referenceTitleMax: switch (m['references']) {
           {'title_max_chars': final int chars} when chars >= 1 => chars,
+          _ => null,
+        },
+        archiveAfterDays: switch (m['intake_archive']) {
+          {'after_days': final int days} when days >= 1 => days,
           _ => null,
         },
         blocksMax: switch (m['item_blocks']) {
@@ -399,10 +408,10 @@ class IntakeFeatures {
         },
         stepLimits: switch (m['item_steps']) {
           {
-                'min': final int min,
-                'max': final int max,
-                'max_chars': final int chars,
-              }
+            'min': final int min,
+            'max': final int max,
+            'max_chars': final int chars,
+          }
               when min >= 1 && max >= min && chars >= 1 =>
             (min: min, max: max, maxChars: chars),
           _ => null,

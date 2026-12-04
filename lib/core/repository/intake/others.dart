@@ -1,0 +1,196 @@
+part of '../../repository.dart';
+
+// そのほかの依頼: 作業記録の下書きの見送り、現状を生成版に戻す、記録に聞く、端末どうしの好み、人の登録。
+
+/// 作業記録の下書きを見送る依頼。
+final _gitDraftDismissKind = _IntakeKind(
+  const ['git-draft-dismiss'],
+  check: (repo, m, doc) => _require(
+    _confirmedEmpty(m, doc) &&
+        m['draft_id'] is String &&
+        RegExp(r'^GDR-[0-9A-HJKMNP-TV-Z]{26}$').hasMatch(m['draft_id']) &&
+        _isSha256(m['draft_hash']),
+  ),
+  title: (repo, read) =>
+      '下書きの見送り: ${repo.gitDrafts[read.m['draft_id']]?.repo ?? read.m['draft_id']}',
+  accept: (repo, read, r, ack, input) {
+    _require(
+      r['draftId'] == read.m['draft_id'] &&
+          r['dismissed'] == true &&
+          r['deduped'] is bool,
+    );
+    read.item.detail = 'Mac miniが見送りを受け取りました。';
+  },
+  apply: (repo, read, scan) {
+    final m = read.m, item = read.item;
+    if (['waiting', 'accepted'].contains(item.state) &&
+        repo.gitDrafts.containsKey(m['draft_id'])) {
+      repo._outstandingDrafts[m['draft_id'] as String] = item.id;
+    }
+  },
+);
+
+/// 現状を戻す依頼の対象のプロジェクト（`10_projects/<id>/NOW.md`の`<id>`）。NOW.mdでなければnull。
+String? _conflictProjectOf(Map<String, dynamic> m) {
+  final target = m['target'];
+  return target is String
+      ? RegExp(r'^10_projects/([a-z0-9][a-z0-9-]{1,40})/NOW\.md$')
+            .firstMatch(target)
+            ?.group(1)
+      : null;
+}
+
+/// 手で変えて止まった現状（NOW.md・HOME.md・REVIEW.md）を生成版に戻す依頼。
+final _conflictResolveKind = _IntakeKind(
+  const ['conflict-resolve'],
+  check: (repo, m, doc) => _require(
+    _confirmedEmpty(m, doc) &&
+        (_conflictProjectOf(m) != null ||
+            const ['HOME.md', 'REVIEW.md'].contains(m['target'])) &&
+        _isSha256(m['target_hash']),
+  ),
+  prepare: (repo, read) => read.conflictProject = _conflictProjectOf(read.m),
+  title: (repo, read) =>
+      '現状を生成版に戻す依頼: ${repo.projects[read.conflictProject]?.title ?? read.m['target']}',
+  accept: (repo, read, r, ack, input) {
+    final memo = r['memoInputId'];
+    _require(
+      r['target'] == read.m['target'] &&
+          r['conflictResolutionId'] is String &&
+          RegExp(r'^CRS-[0-9A-HJKMNP-TV-Z]{26}$')
+              .hasMatch(r['conflictResolutionId']) &&
+          (memo == null || (memo is String && inputIdPattern.hasMatch(memo))) &&
+          r['archived'] is int &&
+          r['deduped'] is bool,
+    );
+    read.acceptedMemo = memo is String;
+  },
+  apply: (repo, read, scan) {
+    final project = read.conflictProject, item = read.item;
+    if (project == null) return;
+    final conflict = repo.projects[project]?.nowConflict;
+    if (item.state == 'waiting' && conflict?.nowHash == read.m['target_hash']) {
+      repo._outstandingConflicts[project] = item.id;
+    } else if (item.state == 'accepted') {
+      // 確認したNOWのままなら同期待ち。片付け後に新しく止まったNOWは、別の競合として扱う。
+      if (conflict != null && conflict.nowHash == read.m['target_hash']) {
+        repo._outstandingConflicts[project] = item.id;
+        item.detail = 'Mac miniが受け取り済み。現状の同期を待っています。';
+      } else {
+        item.detail = read.acceptedMemo
+            ? '現状を生成版に戻しました。手で変えた行はメモとして残っています。'
+            : '現状を生成版に戻しました。';
+      }
+    }
+  },
+);
+
+/// 記録に聞く（問い）。答えは本体が書き、問いの一覧に並べる。
+final _askKind = _IntakeKind(
+  const ['ask'],
+  check: (repo, m, doc) => _require(
+    doc.body.trim().isNotEmpty &&
+        doc.body.length <= askQuestionChars &&
+        (m['project'] == null ||
+            (m['project'] is String &&
+                projectIdPattern.hasMatch(m['project']))),
+  ),
+  title: (repo, read) =>
+      '記録に聞く: ${clip(read.doc.body.trim().replaceAll(RegExp(r'\s+'), ' '), 60)}',
+  accept: (repo, read, r, ack, input) {
+    read.recordId = _ackRecordId(r, 'askId', 'ASK');
+    read.received = timestamp(ack['received_at']);
+  },
+  apply: (repo, read, scan) => repo._askRequest(
+    read.item,
+    read.m,
+    read.doc.body,
+    read.recordId,
+    read.received,
+  ),
+);
+
+/// 端末どうしでそろえる好み（札・領域の語彙など）。語彙の反映待ちは読み終えてから決める。
+final _clientPreferencesKind = _IntakeKind(
+  const ['client-preferences'],
+  check: (repo, m, doc) =>
+      _require(m['confirmed'] == true && preferenceGroupsOf(doc.body) != null),
+  title: (repo, read) {
+    final groups = preferenceGroupsOf(read.doc.body)!;
+    return groups.every(vaultPreferenceGroups.contains)
+        ? '${groups.map((g) => preferenceGroupLabels[g]).join('・')}を変える'
+        : '好みをほかの端末とそろえる（${groups.map((g) => preferenceGroupLabels[g]).join('・')}）';
+  },
+  accept: (repo, read, r, ack, input) {
+    final applied = r['applied'];
+    _require(
+      applied is List &&
+          applied.every(sharedPreferenceGroups.contains) &&
+          r['deduped'] is bool,
+    );
+    read.preferenceAck = (
+      applied: applied as List,
+      received: timestamp(ack['received_at']),
+    );
+    read.item.detail = applied.isEmpty
+        ? 'Mac miniが受け取り済み。ほかの端末の変更の方が新しいか、同じ内容のため、記録は変わりませんでした。'
+        : 'Mac miniが記録しました（${applied.map((g) => preferenceGroupLabels[g]).join('・')}）。';
+  },
+  apply: (repo, read, scan) {
+    final item = read.item, ack = read.preferenceAck, received = ack?.received;
+    for (final group in vaultPreferenceGroups) {
+      final entry = preferenceEntryOf(read.doc.body, group);
+      if (entry == null) continue;
+      // 受け付けたが語彙を記録しなかった依頼（ほかの端末の変更の方が新しい）は、反映待ちにしない。
+      if (item.state == 'waiting' ||
+          (item.state == 'accepted' &&
+              ack != null &&
+              ack.applied.contains(group))) {
+        // 変えた日時は、受け付けた後は本体が記録した日時（受け付けた時刻より先なら受け付けた時刻）。
+        scan.vocabularies[group]!.add((
+          item,
+          (
+            at: received != null && entry.at.isAfter(received)
+                ? received
+                : entry.at,
+            value: entry.value,
+          ),
+        ));
+      }
+    }
+  },
+);
+
+/// 人の登録・名前と呼び名の変更・外す依頼。
+final _personDefinitionKind = _IntakeKind(
+  const ['person-definition'],
+  check: (repo, m, doc) => _require(
+    _confirmedEmpty(m, doc) &&
+        m['person_id'] is String &&
+        personIdPattern.hasMatch(m['person_id']) &&
+        const ['add', 'edit', 'remove'].contains(m['action']) &&
+        (m['action'] == 'add'
+            ? !m.containsKey('person_hash')
+            : _isSha256(m['person_hash'])) &&
+        (m['action'] == 'remove'
+            ? !m.containsKey('name') && !m.containsKey('aliases')
+            : m['name'] is String &&
+                  (!m.containsKey('aliases') || _intakeTerms(m['aliases']))),
+  ),
+  title: (repo, read) {
+    final m = read.m;
+    return '${switch (m['action']) {
+      'add' => '人の登録依頼',
+      'edit' => '人の名前・呼び名の変更依頼',
+      _ => '人を外す依頼',
+    }}: ${m['name'] ?? repo.people[m['person_id']]?.name ?? m['person_id']}';
+  },
+  accept: (repo, read, r, ack, input) {
+    _require(
+      r['personId'] == read.m['person_id'] && r['action'] == read.m['action'],
+    );
+    read.recordId = _ackRecordId(r, 'changeId', 'PPL');
+  },
+  apply: (repo, read, scan) =>
+      repo._personRequest(read.item, read.m, read.recordId),
+);
