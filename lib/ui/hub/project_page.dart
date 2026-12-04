@@ -218,6 +218,15 @@ extension HubProjectPage on HubViewState {
         project.title,
         '${projectStatusLine(project, now)}\n最新の根拠: ${timeLabel(project.lastEvidenceAt)} · 要約の生成: ${timeLabel(project.generatedAt)}',
       ),
+      // 休止・完了にしたときに本人が残した締めのひとこと（再開するときの手がかりなど）。
+      if (repo.statusNoteFor(project.id) case final closing?)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: NoticeBox(
+            '${statusNoteLabels[closing.status]}（${projectLifecycleLabels[closing.status]}にしたとき${DateTime.tryParse(closing.changedAt) == null ? '' : '・${timeLabel(DateTime.tryParse(closing.changedAt))}'}）:\n${closing.note}',
+            key: const Key('project-status-note'),
+          ),
+        ),
       projectOutcome(project, editable),
       projectArea(project, editable),
       if (project.stale(now))

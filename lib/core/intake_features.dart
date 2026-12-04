@@ -32,6 +32,7 @@ class IntakeFeatures {
     this.actionMoveSupport = false,
     this.projectCreateFields = const {},
     this.projectOutcome,
+    this.statusNoteLimits,
     this.actionFields = const {},
     this.contextLimits,
     this.areaLimits,
@@ -92,6 +93,14 @@ class IntakeFeatures {
   /// プロジェクトの望む結果（`outcome`）を、定義の変更・作成・案の採用の依頼で送れるときの上限（`project_outcome`）。
   /// 対応前の本体はnull。対応前の本体へ送ると依頼ごと断られるので、望む結果の欄を出さない。
   final ({int maxChars, int maxLines})? projectOutcome;
+
+  /// 休止・完了にするときに、状態の変更の依頼（project-status）の本文へ締めのひとことを書けるときの上限（`project_status_note`）。
+  /// 対応前の本体はnull。対応前の本体は本文のある状態の変更を断るので、ひとことの欄を出さない。
+  final ({int maxChars, int maxLines})? statusNoteLimits;
+
+  /// 休止・完了にするときに締めのひとことを添えられる。
+  bool get statusNote =>
+      operations.contains('project-status') && statusNoteLimits != null;
 
   /// 行動の追加（kind: action）に添えて、行動の記録として一緒に付けられる欄（`action_fields`）。
   /// `effort`は手間の目安、`contexts`は場所・道具の札。
@@ -337,6 +346,12 @@ class IntakeFeatures {
               if (f is String) f,
         },
         projectOutcome: switch (m['project_outcome']) {
+          {'max_chars': final int chars, 'max_lines': final int lines}
+              when chars >= 1 && lines >= 1 =>
+            (maxChars: chars, maxLines: lines),
+          _ => null,
+        },
+        statusNoteLimits: switch (m['project_status_note']) {
           {'max_chars': final int chars, 'max_lines': final int lines}
               when chars >= 1 && lines >= 1 =>
             (maxChars: chars, maxLines: lines),

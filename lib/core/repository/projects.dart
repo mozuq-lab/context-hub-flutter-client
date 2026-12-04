@@ -137,6 +137,33 @@ extension HubRepositoryProjects on HubRepository {
       _outstandingStatus[projectId];
 
   /// 本体が記録した、このプロジェクトの最新の状態変更ID。
+  /// 今の状態（休止・完了）にした最後の切り替えに本人が添えた締めのひとこと（本体の`statusNoteOf`と同じ規則）。
+  /// 進行中のとき、最後の切り替えが今の状態と合わない（project.mdを手で書き換えた）とき、最後の切り替えにひとことがないときはnull。
+  /// 前の休止のひとことを、再開した後や付けずに完了した後へ持ち越さない。
+  StatusNote? statusNoteFor(String projectId) {
+    final project = projects[projectId];
+    if (project == null || project.lifecycle == 'active') return null;
+    Map<String, dynamic>? last;
+    String at(Map<String, dynamic> c) =>
+        c['changed_at'] is String ? c['changed_at'] as String : '';
+    for (final c in _statusChanges.values) {
+      if (c['project_id'] != projectId) continue;
+      if (last == null) {
+        last = c;
+        continue;
+      }
+      final order = at(c).compareTo(at(last));
+      if (order > 0 ||
+          (order == 0 && (c['id'] as String).compareTo(last['id'] as String) > 0)) {
+        last = c;
+      }
+    }
+    if (last == null || last['to'] != project.lifecycle) return null;
+    final note = last['note'];
+    if (note is! String) return null;
+    return (status: project.lifecycle, note: note, changedAt: at(last));
+  }
+
   String? latestStatusChangeId(String projectId) {
     final ids =
         _statusChanges.values
@@ -295,7 +322,12 @@ extension HubRepositoryProjects on HubRepository {
             j['project_id'] is! String ||
             !projectLifecycles.contains(j['to']) ||
             j['before_hash'] is! String ||
-            j['after_hash'] is! String) {
+            j['after_hash'] is! String ||
+            // 締めのひとこと（任意）は、休止・完了にした記録にだけ、本体の検査を通る形で付く。
+            (j.containsKey('note') &&
+                (j['to'] == 'active' ||
+                    !validStatusNote(j['note']) ||
+                    normalizeDayNote(j['note'] as String) != j['note']))) {
           throw const FormatException();
         }
         _statusChanges[j['id'] as String] = j;

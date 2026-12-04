@@ -1,83 +1,242 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../../core/parser.dart' show clip;
 import '../parts.dart';
 import '../save_checks.dart';
 
+/// 状態の変更で本人が選んだこと。
+class ProjectStatusChoice {
+  const ProjectStatusChoice(this.status, {this.note, this.items = const {}});
+
+  /// 新しい状態（[projectLifecycles]）。
+  final String status;
+
+  /// 休止・完了に添える締めのひとこと（整えたもの）。付けないときはnull。
+  final String? note;
+
+  /// 残っている項目の行き先（項目キー → `resolve`、または`move:<置き場>`）。そのまま残す項目は含めない。
+  final Map<String, String> items;
+}
+
+/// プロジェクトの状態を切り替える。休止・完了にするときは、望む結果を添え、締めのひとこと（[noteLimits]があるとき）と、
+/// 残っている次の一手・未解決の行き先（そのまま残す・完了／解決にする・別の置き場へ移す）を選べる。
+/// 項目の操作は既存の依頼として、状態の変更より先に保存する（呼び出し側）。モデルは使わない。
 class ProjectStatusDialog extends StatefulWidget {
   const ProjectStatusDialog({
     super.key,
     required this.project,
     this.outcomeSupported = true,
+    this.noteLimits,
+    this.leftovers = const [],
+    this.moveTargets = const [],
+    this.waitingItems = 0,
   });
   final HubProject project;
 
   /// 本体が望む結果に対応しているか。対応前の本体では書けないため、未記入の案内を出さない。
   final bool outcomeSupported;
+
+  /// 締めのひとことの上限。本体が対応していなければnullで、ひとことの欄を出さない。
+  final ({int maxChars, int maxLines})? noteLimits;
+
+  /// 残っている次の一手・未解決（行き先を選べるもの）。
+  final List<NowItemRef> leftovers;
+
+  /// 本人が追加した行動を移せる先（進行中のプロジェクト・プロジェクト未定）。移す操作に対応していなければ空。
+  final List<({String id, String title})> moveTargets;
+
+  /// ほかの依頼が反映待ちで、ここでは行き先を選べない項目の数。
+  final int waitingItems;
+
   @override
   State<ProjectStatusDialog> createState() => _ProjectStatusDialogState();
 }
 
 class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
   String? selected;
+  final note = TextEditingController();
+  final choices = <String, String>{};
+
   @override
-  Widget build(BuildContext context) => HubAlertDialog(
-    title: Text('${widget.project.title}の状態'),
-    onClose: () => Navigator.pop(context),
-    content: DialogScroll(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('現在: ${widget.project.lifecycleLabel}'),
-          const SizedBox(height: 12),
-          for (final status in projectLifecycles)
-            if (status != widget.project.lifecycle)
-              ListTile(
-                key: Key('project-status-$status'),
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(
-                  selected == status
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_unchecked,
-                ),
-                title: Text(projectLifecycleLabels[status]!),
-                onTap: () => setState(() => selected = status),
-              ),
-          // 完了・休止の判断の基準として、本人が書いた望む結果を添える。
-          if (selected != null &&
-              selected != 'active' &&
-              (widget.outcomeSupported ||
-                  widget.project.outcomeLines.isNotEmpty))
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: NoticeBox(
-                widget.project.outcomeLines.isEmpty
-                    ? '望む結果は書かれていません。'
-                    : '望む結果:\n${widget.project.outcomeLines.join('\n')}${selected == 'done' ? '\nこれを満たしたかを確かめてから完了にしてください。' : ''}',
-                key: const Key('project-status-outcome'),
-              ),
-            ),
-          const SizedBox(height: 8),
-          Text(
-            '休止・完了にすると、ホームの後ろにまとめて表示し、AIの帰属候補から外します。メモで明示したプロジェクトは引き続き使えます。依頼は保存され、Mac miniで処理されると反映されます。',
-            style: noteStyle(context),
-          ),
-        ],
-      ),
+  void dispose() {
+    note.dispose();
+    super.dispose();
+  }
+
+  bool get closing => selected != null && selected != 'active';
+  bool get noteShown => closing && widget.noteLimits != null;
+
+  String? get noteError {
+    final limits = widget.noteLimits;
+    final text = normalizeDayNote(note.text);
+    if (!noteShown || limits == null || text == null) return null;
+    if (text.split('\n').length > limits.maxLines) {
+      return '${limits.maxLines}行以内にしてください。';
+    }
+    if (text.length > limits.maxChars) return '${limits.maxChars}文字以内にしてください。';
+    return validShortNote(text, limits.maxChars, limits.maxLines)
+        ? null
+        : '使えない文字が含まれています。';
+  }
+
+  List<DropdownMenuItem<String>> optionsFor(NowItemRef item) => [
+    const DropdownMenuItem(value: 'keep', child: Text('そのまま残す')),
+    DropdownMenuItem(
+      value: 'resolve',
+      child: Text(item.section == 'next' ? '完了にする' : '解決にする'),
     ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('キャンセル'),
+    if (item.action && item.section == 'next')
+      for (final t in widget.moveTargets)
+        DropdownMenuItem(
+          value: 'move:${t.id}',
+          child: Text('移す: ${clip(t.title, 24)}', overflow: TextOverflow.ellipsis),
+        ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final heading = Theme.of(
+      context,
+    ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700);
+    final label = statusNoteLabels[selected];
+    return HubAlertDialog(
+      title: Text('${widget.project.title}の状態'),
+      onClose: () => Navigator.pop(context),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: DialogScroll(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('現在: ${widget.project.lifecycleLabel}'),
+              const SizedBox(height: 12),
+              for (final status in projectLifecycles)
+                if (status != widget.project.lifecycle)
+                  ListTile(
+                    key: Key('project-status-$status'),
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      selected == status
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_unchecked,
+                    ),
+                    title: Text(projectLifecycleLabels[status]!),
+                    onTap: () => setState(() => selected = status),
+                  ),
+              // 完了・休止の判断の基準として、本人が書いた望む結果を添える。
+              if (closing &&
+                  (widget.outcomeSupported ||
+                      widget.project.outcomeLines.isNotEmpty))
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: NoticeBox(
+                    widget.project.outcomeLines.isEmpty
+                        ? '望む結果は書かれていません。'
+                        : '望む結果:\n${widget.project.outcomeLines.join('\n')}${selected == 'done' ? '\nこれを満たしたかを確かめてから完了にしてください。' : ''}',
+                    key: const Key('project-status-outcome'),
+                  ),
+                ),
+              if (noteShown && label != null) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  key: const Key('project-status-note'),
+                  controller: note,
+                  minLines: 2,
+                  maxLines: widget.noteLimits!.maxLines + 1,
+                  decoration: InputDecoration(
+                    labelText: '$label（任意）',
+                    helperText:
+                        '${selected == 'paused' ? 'どこまで進めたか・どこから再開するかなど。' : 'どうなったか・次に活かすことなど。'}'
+                        '${widget.noteLimits!.maxLines}行・${widget.noteLimits!.maxChars}文字まで。'
+                        'プロジェクトの画面と経緯に出し、整理用のモデルへは渡しません。',
+                    helperMaxLines: 3,
+                    errorText: noteError,
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ],
+              if (closing &&
+                  (widget.leftovers.isNotEmpty || widget.waitingItems > 0)) ...[
+                const SizedBox(height: 16),
+                Text(
+                  '残っている次の一手・未解決（${widget.leftovers.length + widget.waitingItems}件）',
+                  style: heading,
+                ),
+                const SizedBox(height: 4),
+                for (final item in widget.leftovers)
+                  Padding(
+                    key: Key('project-status-item-${item.key.substring(0, 12)}'),
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${item.section == 'next' ? '次の一手' : '未解決'}: ${clip(item.display, 80)}',
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: DropdownButton<String>(
+                            key: Key(
+                              'project-status-choice-${item.key.substring(0, 12)}',
+                            ),
+                            isExpanded: true,
+                            value: choices[item.key] ?? 'keep',
+                            items: optionsFor(item),
+                            onChanged: (v) => setState(
+                              () => v == null || v == 'keep'
+                                  ? choices.remove(item.key)
+                                  : choices[item.key] = v,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                Text(
+                  [
+                    '${projectLifecycleLabels[selected]}にしたプロジェクトの項目は、ホームの次の一手と期日の欄に出しません。片付いたものは完了・解決に、続けるものは別の置き場へ移せます（移せるのは自分で追加した行動だけです）。',
+                    if (widget.waitingItems > 0)
+                      'ほかの依頼が反映待ちの${widget.waitingItems}件は、ここでは選べません。',
+                  ].join(''),
+                  style: noteStyle(context),
+                ),
+              ],
+              const SizedBox(height: 8),
+              Text(
+                '休止・完了にすると、ホームの後ろにまとめて表示し、AIの帰属候補から外します。メモで明示したプロジェクトは引き続き使えます。依頼は保存され、Mac miniで処理されると反映されます。',
+                style: noteStyle(context),
+              ),
+            ],
+          ),
+        ),
       ),
-      FilledButton(
-        key: const Key('project-status-submit'),
-        onPressed: selected == null
-            ? null
-            : () => Navigator.pop(context, selected),
-        child: const Text('変更を依頼'),
-      ),
-    ],
-  );
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('キャンセル'),
+        ),
+        FilledButton(
+          key: const Key('project-status-submit'),
+          onPressed: selected == null || noteError != null
+              ? null
+              : () => Navigator.pop(
+                  context,
+                  ProjectStatusChoice(
+                    selected!,
+                    note: noteShown ? normalizeDayNote(note.text) : null,
+                    items: closing ? Map.of(choices) : const {},
+                  ),
+                ),
+          child: Text(
+            closing && choices.isNotEmpty
+                ? '${choices.length}件の操作と変更を依頼'
+                : '変更を依頼',
+          ),
+        ),
+      ],
+    );
+  }
 }

@@ -82,12 +82,16 @@ class ProjectDefinitionDraft {
 
 /// プロジェクトの状態・統合・作成・NOWを生成版に戻す・領域・名前と別名とキーワード。
 extension CaptureServiceProjects on CaptureService {
+  /// プロジェクトの状態の変更の依頼。[note]は休止・完了に添える締めのひとこと（任意。本文として送る）。
+  /// ひとことは対応する本体にだけ送る（呼び出し側が`project_status_note`を確かめる）。
   Future<CaptureResult> saveProjectStatus(
     String operationId,
     HubProject project,
-    String status,
-  ) => _serial(() async {
+    String status, {
+    String? note,
+  }) => _serial(() async {
     final hash = project.definitionHash;
+    final text = note == null ? null : normalizeDayNote(note);
     if (!_uuid.hasMatch(operationId) ||
         !projectIdPattern.hasMatch(project.id) ||
         hash == null ||
@@ -96,6 +100,11 @@ extension CaptureServiceProjects on CaptureService {
         status == project.lifecycle) {
       throw const FormatException('プロジェクトと新しい状態を確認してください。');
     }
+    if (text != null && (status == 'active' || !validStatusNote(text))) {
+      throw const FormatException(
+        '締めのひとことは、休止・完了にするときに$statusNoteLines行・$statusNoteChars文字以内で入力してください。',
+      );
+    }
     final fields = <String, dynamic>{
       'operation': 'project-status',
       'project_id': project.id,
@@ -103,7 +112,13 @@ extension CaptureServiceProjects on CaptureService {
       'status': status,
       'confirmed': true,
     };
-    return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
+    // ひとことのない依頼は、対応前と同じ確認情報にする（保存結果が不明な操作の確認を変えない）。
+    return _saveRequest(
+      operationId,
+      digest(jsonEncode(text == null ? fields : [fields, text])),
+      fields,
+      text ?? '',
+    );
   });
 
   /// プロジェクトの統合（[unmerge]なら取り消し）の依頼。確認した統合元と統合先の定義hashに結び付ける。

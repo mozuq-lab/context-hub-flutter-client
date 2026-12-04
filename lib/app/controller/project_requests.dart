@@ -3,11 +3,19 @@ part of '../controller.dart';
 /// プロジェクトの状態・統合と取り消し・名前と別名とキーワード・領域と領域の語彙・新しいプロジェクトの作成の依頼。
 extension HubControllerProjectRequests on HubController {
   /// 表示中の定義hashに結び付けて、プロジェクトの状態変更をInputへ依頼する。
+  /// [note]は休止・完了に添える締めのひとこと（任意）。本体が対応していなければ断る。
   Future<CaptureResult> requestProjectStatus(
     String projectId,
     String expectedHash,
-    String status,
-  ) async {
+    String status, {
+    String? note,
+  }) async {
+    final text = note == null ? null : normalizeDayNote(note);
+    if (text != null && (status == 'active' || !validStatusNote(text))) {
+      throw StateError(
+        '締めのひとことは、休止・完了にするときに$statusNoteLines行・$statusNoteChars文字以内で入力してください。',
+      );
+    }
     final target = location, epoch = _epoch;
     if (target == null ||
         repository == null ||
@@ -32,6 +40,9 @@ extension HubControllerProjectRequests on HubController {
       if (parsed.projectStatusRequestIdFor(projectId) != null) {
         throw StateError('このプロジェクトの状態変更は依頼済みです。保存と反映を確認してください。');
       }
+      if (text != null && !parsed.intakeFeatures.statusNote) {
+        throw StateError('Mac miniの本体が締めのひとことに対応していません。本体を更新するか、ひとことを空にしてください。');
+      }
       if (parsed.projectDefinitionRequestIdFor(projectId) != null ||
           parsed.projectAreaRequestIdFor(projectId) != null) {
         throw StateError('呼び名とキーワード・領域の変更が反映されるまで待ってから依頼してください。');
@@ -42,6 +53,7 @@ extension HubControllerProjectRequests on HubController {
       }
       // 状態を含めないことで、保存結果が不明なまま別の状態を依頼する二重送信を防ぐ。
       // 最新の変更記録を含め、同じ定義へ戻った後の依頼が過去の操作と混ざらないようにする。
+      // ひとことも状態と同じく含めない（保存結果が不明なまま、ひとことを変えて送り直す二重送信を防ぐ）。
       final key =
           '${target.identity}/project-status/$projectId/$expectedHash/${parsed.latestStatusChangeId(projectId) ?? '-'}';
       final operation = _reviewOperations.putIfAbsent(
@@ -51,7 +63,7 @@ extension HubControllerProjectRequests on HubController {
       final result = await CaptureService(
         access,
         target,
-      ).saveProjectStatus(operation, project, status);
+      ).saveProjectStatus(operation, project, status, note: text);
       if (result.saved) _reviewOperations.remove(key);
       return result;
     } finally {

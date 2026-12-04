@@ -6,8 +6,11 @@ extension HubRepositoryIntakeChecks on HubRepository {
   void _checkIntakeRequest(Map<String, dynamic> m, MarkdownDocument doc) {
     // 依頼の種類の判定（statusChangeなど）は、_readIntake・_checkIntakeRequest・_intakeTitleの3か所で同じに保つ。
     final statusChange = m['operation'] == 'project-status';
+    // 本文は休止・完了に添える締めのひとこと（任意）。進行中へ戻す依頼は本文なし。
+    final statusNote = normalizeDayNote(doc.body);
     if (statusChange &&
-        (doc.body.trim().isNotEmpty ||
+        ((statusNote != null &&
+                (m['status'] == 'active' || !validStatusNote(statusNote))) ||
             m['confirmed'] != true ||
             m['project_id'] is! String ||
             !projectIdPattern.hasMatch(m['project_id']) ||
@@ -632,7 +635,7 @@ extension HubRepositoryIntakeChecks on HubRepository {
         : mergeChange
         ? '${m['operation'] == 'project-merge' ? '統合の依頼' : '統合の取り消しの依頼'}: ${projects[m['project_id']]?.title ?? m['project_id']} ${m['operation'] == 'project-merge' ? '→' : '←'} ${projects[m['into_id']]?.title ?? m['into_id']}'
         : statusChange
-        ? '状態変更依頼: ${projects[m['project_id']]?.title ?? m['project_id']} → ${projectLifecycleLabels[m['status']]}'
+        ? '状態変更依頼: ${projects[m['project_id']]?.title ?? m['project_id']} → ${projectLifecycleLabels[m['status']]}${normalizeDayNote(doc.body) == null ? '' : '（${clip(normalizeDayNote(doc.body)!.replaceAll('\n', ' / '), 60)}）'}'
         : definitionChange
         ? '${m.containsKey('outcome') ? '呼び名・キーワード・望む結果' : '呼び名とキーワード'}の変更依頼: ${m['title']}'
         : personChange

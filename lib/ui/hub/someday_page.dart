@@ -184,6 +184,17 @@ extension HubSomeday on HubViewState {
               color: stale ? Theme.of(context).colorScheme.error : null,
             ),
           ),
+          // 休止したときに残した再開の手がかりを、見直す判断の材料として添える。
+          if (e.kind == 'project')
+            if (repo.statusNoteFor(e.id) case final closing?)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  '${statusNoteLabels[closing.status]}: ${closing.note.replaceAll('\n', ' / ')}',
+                  key: Key('someday-status-note-$tag'),
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ),
           if (pending)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
