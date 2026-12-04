@@ -245,6 +245,121 @@ void main() {
     }
   });
 
+  test('未解決の項目を「やることに確定」できるのは、対応した本体（action_from_sectionsにopen）だけ', () {
+    final files = fixtureFiles();
+    final features =
+        jsonDecode(files['90_system/intake-features.json']!)
+            as Map<String, dynamic>;
+    features.remove('action_from_sections');
+    expect(
+      HubRepository(
+        fixture({
+          ...files,
+          '90_system/intake-features.json': jsonEncode(features),
+        }),
+      ).intakeFeatures.openActions,
+      isFalse,
+    );
+    features['action_from_sections'] = ['next', 'open'];
+    expect(
+      HubRepository(
+        fixture({
+          ...files,
+          '90_system/intake-features.json': jsonEncode(features),
+        }),
+      ).intakeFeatures.openActions,
+      isTrue,
+    );
+  });
+
+  test('同じメモ・同じ文面の未解決の写しは、行動にすると反映待ちの間も欄から外す。キーのない提案からなら印のない行だけ', () async {
+    const copy = '同期導入は後日検討する。';
+    // AIが同じ文面を「提案」と未確認の次の一手（未解決）の両方に挙げた、前の版の本体のNOW。
+    Map<String, String> withCopy({String? effort}) {
+      final files = fixtureFiles();
+      final row = files[nowPath]!
+          .split('\n')
+          .firstWhere((l) => l.startsWith('- 提案: $copy'));
+      files[nowPath] = files[nowPath]!.replaceFirst(
+        '# 未解決\n',
+        '# 未解決\n${row.replaceFirst('- 提案: ', '- 未確認: ')}\n',
+      );
+      final itemsPath = '90_system/now-items/$projectId.json';
+      final items = jsonDecode(files[itemsPath]!) as Map<String, dynamic>;
+      (items['items'] as List).add({
+        'key': 'f' * 64,
+        'section': 'open',
+        'label': '未確認: ',
+        'text': copy,
+        'input_id': inputId,
+        'resolution': null,
+        'schedule': null,
+        'effort': ?effort,
+      });
+      files[itemsPath] = jsonEncode(items);
+      return files;
+    }
+
+    final access = TempAccess();
+    await access.init();
+    try {
+      final service = CaptureService(access, location);
+      var n = 0;
+      Future<List<String>> openAfter(
+        Map<String, String> files,
+        ActionSource from,
+      ) async {
+        final saved = await service.saveAction(
+          '4111111${n++}-2222-4333-8444-666666666666',
+          projectId,
+          copy,
+          from: from,
+        );
+        final p = (await withRequest(
+          access,
+          files,
+          saved.requestId,
+        )).projects[projectId]!;
+        expect(p.sections['proposals'], isEmpty);
+        return p.sections['open']!.map((e) => e.text).toList();
+      }
+
+      final plain = withCopy();
+      final repo = HubRepository(fixture(plain));
+      final project = repo.projects[projectId]!;
+      expect(
+        project.sections['open']!.where((e) => e.itemKey == 'f' * 64),
+        hasLength(1),
+      );
+      final source = repo.proposalSource(
+        project.sections['proposals']!.single,
+      )!;
+      final others = project.sections['open']!
+          .where((e) => e.itemKey != 'f' * 64)
+          .map((e) => e.text)
+          .toList();
+      expect(others, hasLength(2));
+      // 提案（キーなし）から引き取ると、印のない写しは外れ、文面の違う未解決は残る。
+      expect(await openAfter(plain, source), others);
+      // 手間の目安を付けた写しは、本人が扱った行なので残す。
+      final marked = withCopy(effort: 'quick');
+      expect(
+        await openAfter(marked, source),
+        containsAll([...others, contains(copy)]),
+      );
+      // 未解決の行そのもの（キー付き）を引き取ったときは、印があっても外す（本体が印を行動へ写す）。
+      expect(
+        await openAfter(
+          marked,
+          ActionSource(inputId: inputId, text: copy, key: 'f' * 64),
+        ),
+        others,
+      );
+    } finally {
+      await access.directory.delete(recursive: true);
+    }
+  });
+
   test('「提案」の行の形が合わないときは行動にしない。処理記録がないときは表示の本文を使う', () {
     final files = fixtureFiles();
     final repo = HubRepository(fixture(files));
@@ -452,6 +567,60 @@ void main() {
     expect(find.byKey(const Key('action-dialog')), findsOneWidget);
     await tester.tap(find.text('やめる'));
     await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('対応した本体では、未解決の項目も「やることに確定」でき、元の行をキーで指す', (tester) async {
+    tester.view.physicalSize = const Size(1280, 2400);
+    tester.view.devicePixelRatio = 1;
+    Map<String, String> filesWith({required bool open}) {
+      final files = fixtureFiles();
+      final features =
+          jsonDecode(files['90_system/intake-features.json']!)
+              as Map<String, dynamic>;
+      features['action_from_sections'] = ['next', if (open) 'open'];
+      return {
+        ...files,
+        '90_system/intake-features.json': jsonEncode(features),
+      };
+    }
+
+    for (final open in [false, true]) {
+      final access = MemoryUIAccess();
+      await access.init();
+      final files = filesWith(open: open);
+      access.current = VaultSnapshot(files);
+      final c = HubController(access, sampleLoader: () async => files);
+      await tester.pumpWidget(ContextHubApp(controller: c));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('サンプルで試す'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('project-context-hub')).last);
+      await tester.pumpAndSettle();
+      final item = c.repository!.projects[projectId]!.nowItems.firstWhere(
+        (i) => i.section == 'open',
+      );
+      final short = digest('${item.inputId}\n${item.text}').substring(0, 12);
+      await openMore(tester, item.key.substring(0, 12));
+      if (!open) {
+        expect(find.byKey(Key('take-action-$short')), findsNothing);
+      } else {
+        await tester.tap(find.byKey(Key('take-action-$short')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('action-submit')));
+        await tester.pumpAndSettle();
+        final meta = parseMarkdown(access.requests.values.single).meta;
+        expect(meta['meta'], {
+          'action_from_input': item.inputId,
+          'action_from_text': item.text,
+          'action_from_key': item.key,
+        });
+      }
+      await tester.pumpWidget(const SizedBox());
+      c.dispose();
+    }
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
     expect(tester.takeException(), isNull);
   });
 
