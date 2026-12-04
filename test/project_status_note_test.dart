@@ -8,6 +8,8 @@ import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/hub/hub_view.dart';
+import 'package:context_hub_client/ui/hub/project_actions.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
@@ -220,21 +222,21 @@ void main() {
     await openProjectMore(tester);
     await tester.tap(find.byKey(const Key('project-status')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('project-status-note')), findsNothing);
+    expect(find.byKey(const Key('project-status-note-field')), findsNothing);
     await tester.tap(find.byKey(const Key('project-status-paused')));
     await tester.pumpAndSettle();
     expect(find.text('再開するときの手がかり（任意）'), findsOneWidget);
     final submit = find.byKey(const Key('project-status-submit'));
     // 上限を超えるひとことは送れない。
     await tester.enterText(
-      find.byKey(const Key('project-status-note')),
+      find.byKey(const Key('project-status-note-field')),
       '1\n2\n3\n4',
     );
     await tester.pump();
     expect(tester.widget<FilledButton>(submit).onPressed, isNull);
     expect(find.text('3行以内にしてください。'), findsOneWidget);
     await tester.enterText(
-      find.byKey(const Key('project-status-note')),
+      find.byKey(const Key('project-status-note-field')),
       '比較表の更新から再開する',
     );
     await tester.pump();
@@ -310,4 +312,80 @@ void main() {
     expect(find.textContaining('比較表の更新から再開する'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('呼び名の変更が反映待ちなら、残っている項目の操作も保存せずに断る。対応前の本体ではひとことの欄を出さない', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1000);
+    tester.view.devicePixelRatio = 1;
+    final base = fixtureFiles(),
+        project = HubRepository(fixture(base)).projects['context-hub']!;
+    // 実際のファイルの読み書きは、テストの時計の外で行う。
+    final (saved, raw) = (await tester.runAsync(() async {
+      final temp = TempAccess();
+      await temp.init();
+      try {
+        final saved = await CaptureService(temp, location)
+            .saveProjectDefinition(
+              '61111111-2222-4333-8444-555555555555',
+              project,
+              ProjectDefinitionDraft(
+                title: project.title,
+                aliases: [...project.aliases, 'ContextHub'],
+                keywords: project.keywords,
+              ),
+            );
+        return (saved, (await temp.readRequest(location, saved.requestId))!);
+      } finally {
+        await temp.directory.delete(recursive: true);
+      }
+    }))!;
+    final features =
+        jsonDecode(base['90_system/intake-features.json']!)
+            as Map<String, dynamic>
+          ..remove('project_status_note');
+    final files = {
+      ...base,
+      'Input/${saved.requestId}.md': raw,
+      '90_system/intake-features.json': jsonEncode(features),
+    };
+    final access = MemoryUIAccess();
+    await access.init();
+    access.current = fixture(files);
+    final c = HubController(access, sampleLoader: () async => files);
+    addTearDown(() async {
+      c.dispose();
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    await tester.pumpWidget(ContextHubApp(controller: c));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('サンプルで試す'));
+    await tester.pumpAndSettle();
+    expect(c.repository!.projectDefinitionRequestIdFor('context-hub'), saved.requestId);
+    final leftover = c.repository!.projects['context-hub']!.nowItems
+        .where((i) => !i.resolved && i.section == 'next')
+        .first;
+    final state = tester.state(find.byType(HubView)) as HubViewState;
+    final opened = state.changeStatus(c.repository!.projects['context-hub']!);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('project-status-paused')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('project-status-note-field')), findsNothing);
+    final choice = find.byKey(
+      Key('project-status-choice-${leftover.key.substring(0, 12)}'),
+    );
+    await tester.ensureVisible(choice);
+    await tester.tap(choice);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('完了にする').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('project-status-submit')));
+    await tester.pumpAndSettle();
+    await opened;
+    expect(find.textContaining('呼び名とキーワード・領域の変更が反映されるまで'), findsOneWidget);
+    expect(access.writes, 0);
+    expect(tester.takeException(), isNull);
+  });
 }
+

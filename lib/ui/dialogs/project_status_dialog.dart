@@ -75,6 +75,10 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
       return '${limits.maxLines}行以内にしてください。';
     }
     if (text.length > limits.maxChars) return '${limits.maxChars}文字以内にしてください。';
+    // 本体が示す上限と、アプリが送る前に確かめる上限（本体の既定）の両方に収める。
+    if (text.length > statusNoteChars || text.split('\n').length > statusNoteLines) {
+      return '$statusNoteLines行・$statusNoteChars文字以内にしてください。';
+    }
     return validShortNote(text, limits.maxChars, limits.maxLines)
         ? null
         : '使えない文字が含まれています。';
@@ -141,7 +145,7 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
               if (noteShown && label != null) ...[
                 const SizedBox(height: 12),
                 TextField(
-                  key: const Key('project-status-note'),
+                  key: const Key('project-status-note-field'),
                   controller: note,
                   minLines: 2,
                   maxLines: widget.noteLimits!.maxLines + 1,

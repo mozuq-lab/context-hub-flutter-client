@@ -62,9 +62,22 @@ extension HubProjectActions on HubViewState {
             !repo.takenOver(i.inputId, i.text))
           i,
     ];
+    // ほかの依頼が反映待ちの項目と、新しいプロジェクトへ引き継ぐ依頼をした行は、完了・移す依頼が断られるため選ばせない。
+    bool waiting(NowItemRef i) =>
+        repo.itemRequestIdFor(i.key) != null ||
+        repo.scheduleRequestIdFor(i.key) != null ||
+        repo.effortRequestIdFor(i.key) != null ||
+        repo.contextsRequestIdFor(i.key) != null ||
+        repo.stepsRequestIdFor(i.key) != null ||
+        repo.waitRequestIdFor(i.key) != null ||
+        repo.agendaRequestIdFor(i.key) != null ||
+        repo.progressRequestIdFor(i.key) != null ||
+        repo.somedayRequestIdFor(i.key) != null ||
+        repo.correctionRequestIdForInput(i.inputId) != null ||
+        repo.projectCreationTaking(i) != null;
     final leftovers = [
       for (final i in open)
-        if (repo.itemRequestIdFor(i.key) == null) i,
+        if (!waiting(i)) i,
     ];
     final moveTargets = !features.actionMoves
         ? const <({String id, String title})>[]
@@ -89,6 +102,13 @@ extension HubProjectActions on HubViewState {
       ),
     );
     if (choice == null || !mounted) return;
+    // 状態変更が断られる状態（呼び名の変更の反映待ちなど）なら、項目の操作も保存しない。
+    try {
+      c.checkProjectStatus(project.id, hash, note: choice.note);
+    } catch (e) {
+      notice(context, HubController.message(e));
+      return;
+    }
     // 残っている項目の操作を先に保存する。1件でも保存できなければ、状態は変えずに止める（選び直せるように）。
     var done = 0;
     for (final MapEntry(key: itemKey, value: action) in choice.items.entries) {
@@ -130,7 +150,7 @@ extension HubProjectActions on HubViewState {
         }
         return;
       }
-      if (!mounted) return;
+      // 途中で画面を移っても、状態の変更まで依頼する（案内だけを省く）。
     }
     try {
       final result = await c.requestProjectStatus(

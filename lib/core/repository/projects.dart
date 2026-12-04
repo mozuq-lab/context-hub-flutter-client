@@ -136,7 +136,6 @@ extension HubRepositoryProjects on HubRepository {
   String? projectStatusRequestIdFor(String projectId) =>
       _outstandingStatus[projectId];
 
-  /// 本体が記録した、このプロジェクトの最新の状態変更ID。
   /// 今の状態（休止・完了）にした最後の切り替えに本人が添えた締めのひとこと（本体の`statusNoteOf`と同じ規則）。
   /// 進行中のとき、最後の切り替えが今の状態と合わない（project.mdを手で書き換えた）とき、最後の切り替えにひとことがないときはnull。
   /// 前の休止のひとことを、再開した後や付けずに完了した後へ持ち越さない。
@@ -164,6 +163,7 @@ extension HubRepositoryProjects on HubRepository {
     return (status: project.lifecycle, note: note, changedAt: at(last));
   }
 
+  /// 本体が記録した、このプロジェクトの最新の状態変更ID。
   String? latestStatusChangeId(String projectId) {
     final ids =
         _statusChanges.values
@@ -323,6 +323,7 @@ extension HubRepositoryProjects on HubRepository {
             !projectLifecycles.contains(j['to']) ||
             j['before_hash'] is! String ||
             j['after_hash'] is! String ||
+            j['changed_at'] is! String ||
             // 締めのひとこと（任意）は、休止・完了にした記録にだけ、本体の検査を通る形で付く。
             (j.containsKey('note') &&
                 (j['to'] == 'active' ||

@@ -33,24 +33,7 @@ extension HubControllerProjectRequests on HubController {
       final parsed = HubRepository(fresh);
       repository = parsed;
       _changed();
-      final project = parsed.projects[projectId];
-      if (project == null || project.definitionHash != expectedHash) {
-        throw StateError('プロジェクト定義が変更されています。表示を確認してから操作してください。');
-      }
-      if (parsed.projectStatusRequestIdFor(projectId) != null) {
-        throw StateError('このプロジェクトの状態変更は依頼済みです。保存と反映を確認してください。');
-      }
-      if (text != null && !parsed.intakeFeatures.statusNote) {
-        throw StateError('Mac miniの本体が締めのひとことに対応していません。本体を更新するか、ひとことを空にしてください。');
-      }
-      if (parsed.projectDefinitionRequestIdFor(projectId) != null ||
-          parsed.projectAreaRequestIdFor(projectId) != null) {
-        throw StateError('呼び名とキーワード・領域の変更が反映されるまで待ってから依頼してください。');
-      }
-      HubController._refuseMerged(parsed, project);
-      if (pending.isNotEmpty) {
-        throw StateError('保存確認待ちの操作があります。保存と反映で確認してから依頼してください。');
-      }
+      final project = _checkProjectStatus(parsed, projectId, expectedHash, text);
       // 状態を含めないことで、保存結果が不明なまま別の状態を依頼する二重送信を防ぐ。
       // 最新の変更記録を含め、同じ定義へ戻った後の依頼が過去の操作と混ざらないようにする。
       // ひとことも状態と同じく含めない（保存結果が不明なまま、ひとことを変えて送り直す二重送信を防ぐ）。
@@ -71,6 +54,50 @@ extension HubControllerProjectRequests on HubController {
       if (!_disposed) await reload();
       _changed();
     }
+  }
+
+  /// 状態変更を依頼できるかを、今の表示（[repository]）で確かめる。依頼できなければ理由の例外を投げる。
+  /// 休止・完了の画面で残っている項目の操作を保存する前に呼び、状態変更だけが断られて項目の操作だけが残ることを避ける。
+  void checkProjectStatus(String projectId, String expectedHash, {String? note}) {
+    final parsed = repository;
+    if (parsed == null || loading || saving || captureWarning != null) {
+      throw StateError('保存先と確認情報を先に確認してください。');
+    }
+    final text = note == null ? null : normalizeDayNote(note);
+    if (text != null && !validStatusNote(text)) {
+      throw StateError(
+        '締めのひとことは、休止・完了にするときに$statusNoteLines行・$statusNoteChars文字以内で入力してください。',
+      );
+    }
+    _checkProjectStatus(parsed, projectId, expectedHash, text);
+  }
+
+  /// 状態変更の依頼の前提（定義hash・依頼済み・ひとことへの対応・呼び名と領域の反映待ち・統合・保存確認待ち）。
+  HubProject _checkProjectStatus(
+    HubRepository parsed,
+    String projectId,
+    String expectedHash,
+    String? note,
+  ) {
+    final project = parsed.projects[projectId];
+    if (project == null || project.definitionHash != expectedHash) {
+      throw StateError('プロジェクト定義が変更されています。表示を確認してから操作してください。');
+    }
+    if (parsed.projectStatusRequestIdFor(projectId) != null) {
+      throw StateError('このプロジェクトの状態変更は依頼済みです。保存と反映を確認してください。');
+    }
+    if (note != null && !parsed.intakeFeatures.statusNote) {
+      throw StateError('Mac miniの本体が締めのひとことに対応していません。本体を更新するか、ひとことを空にしてください。');
+    }
+    if (parsed.projectDefinitionRequestIdFor(projectId) != null ||
+        parsed.projectAreaRequestIdFor(projectId) != null) {
+      throw StateError('呼び名とキーワード・領域の変更が反映されるまで待ってから依頼してください。');
+    }
+    HubController._refuseMerged(parsed, project);
+    if (pending.isNotEmpty) {
+      throw StateError('保存確認待ちの操作があります。保存と反映で確認してから依頼してください。');
+    }
+    return project;
   }
 
   /// 表示中の2つの定義hashに結び付けて、プロジェクトの統合（[unmerge]なら取り消し）をInputへ依頼する。
