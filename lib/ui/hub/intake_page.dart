@@ -40,6 +40,16 @@ extension HubIntake on HubViewState {
         'この端末で保存したものが、Mac miniに受け取られ、反映されるまでを示します。同期の後に再読込すると進みます。',
       ),
     );
+    // 本体が古い依頼を自動でまとめる設定なら、一覧から消えることを先に知らせる。
+    if (repo.intakeFeatures.archiveAfterDays case final days?) {
+      children.add(
+        emptyText(
+          context,
+          key: const Key('intake-archive-note'),
+          'Mac miniは、受け取ってから$days日を過ぎた依頼をまとめて片付けます（アプリが読むファイルを増やしすぎないため）。片付けた依頼はこの一覧から消えますが、反映した内容は残ります。',
+        ),
+      );
+    }
     for (final result in c.pending) {
       children.add(
         Card(

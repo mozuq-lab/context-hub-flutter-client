@@ -236,8 +236,7 @@ extension HubRepositoryUnassigned on HubRepository {
         ? m['due'] as String
         : null;
     RepeatRule? repeat;
-    if (due != null &&
-        HubRepositoryIntakeChecks._validRepeatRequest(m['repeat'])) {
+    if (due != null && _validRepeatRequest(m['repeat'])) {
       repeat = RepeatRule.parse(m['repeat']);
     }
     final pending = PendingAction(
@@ -291,7 +290,10 @@ extension HubRepositoryUnassigned on HubRepository {
     return ActionSource(inputId: id, text: text);
   }
 
-  /// 反映待ちの行動の元にした行（作業要約の次の一手・「提案」）を、次の一手と提案の欄から外す。
+  /// 反映待ちの行動の元にした行（作業要約の次の一手・未解決・「提案」）を、それぞれの欄から外す。
+  /// 未解決は、項目キーで指して引き取った行と、キーのない「提案」の行から引き取るのを待っている間の、同じメモ・同じ文面の写し
+  /// （AIが未確認の次の一手としても抜き出した行）のうち、本人が印を付けていない行を外す。反映した後は本体の一覧に従う
+  /// （本体のmergeProposalCopiesは、アプリが読まない印も見て残すかを決めるため）。
   /// 本体も反映するとどのプロジェクトのNOWからも外すため、反映待ちの間に二重に並べたり数えたりしない。
   void _hideTakenOver() {
     _hideMovedActions();
@@ -299,15 +301,40 @@ extension HubRepositoryUnassigned on HubRepository {
     // 元の行のNOWがまだ古いときに、二重に並べたり数えたりしないため。
     final taken = _takenRefs;
     if (taken.isEmpty) return;
+    final keys = _takenKeys,
+        pending = {
+          for (final a in [
+            for (final p in projects.values) ...p.pendingActions,
+            ...unassignedPendingActions,
+          ])
+            if (a.from case final from?) '${from.inputId}\n${from.text}',
+        };
+    bool marked(NowItemRef i) =>
+        i.scheduled ||
+        i.effort != null ||
+        i.contexts.isNotEmpty ||
+        i.waitingSince != null ||
+        i.somedaySince != null ||
+        i.progressSince != null ||
+        i.steps != null ||
+        i.after != null;
     for (final p in projects.values) {
-      p.sections['next']!.removeWhere((e) {
-        final item = e.itemKey == null
-            ? null
-            : p.nowItems.where((i) => i.key == e.itemKey).firstOrNull;
-        return item != null &&
-            !item.action &&
-            taken.contains('${item.inputId}\n${item.text}');
-      });
+      for (final section in const ['next', 'open']) {
+        p.sections[section]!.removeWhere((e) {
+          final item = e.itemKey == null
+              ? null
+              : p.nowItems.where((i) => i.key == e.itemKey).firstOrNull;
+          if (item == null ||
+              item.action ||
+              !taken.contains('${item.inputId}\n${item.text}')) {
+            return false;
+          }
+          return section == 'next' ||
+              keys.contains(item.key) ||
+              (pending.contains('${item.inputId}\n${item.text}') &&
+                  !marked(item));
+        });
+      }
       p.sections['proposals']!.removeWhere((e) {
         final from = proposalSource(e);
         return from != null && taken.contains('${from.inputId}\n${from.text}');
@@ -382,6 +409,20 @@ extension HubRepositoryUnassigned on HubRepository {
     ])
       if (i.fromInputId != null && i.fromText != null)
         '${i.fromInputId}\n${i.fromText}',
+  };
+
+  /// 行動にした行のうち、項目キーで指した行のキー（反映待ちの行動と、どの置き場の行動にも記録された元の行）。
+  Set<String> get _takenKeys => {
+    for (final a in [
+      for (final p in projects.values) ...p.pendingActions,
+      ...unassignedPendingActions,
+    ])
+      ?a.from?.key,
+    for (final i in [
+      for (final p in projects.values) ...p.nowItems,
+      ...unassignedItems,
+    ])
+      ?i.fromKey,
   };
 
   /// 反映待ちの行動の元にした行か（どのプロジェクトの行動でも、プロジェクト未定の行動でも、
