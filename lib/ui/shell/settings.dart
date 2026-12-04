@@ -1,0 +1,145 @@
+part of '../app.dart';
+
+/// 設定の画面（この端末での表示・通知、Vaultの切り替え、ヘルプ）。
+extension _HubShellSettings on _HubShellState {
+  /// 設定。この端末での表示・通知と、Vaultの切り替え、ヘルプをまとめる。
+  Widget settingsView({required bool wide}) {
+    final theme = Theme.of(context);
+    Widget heading(String text) => Padding(
+      padding: const EdgeInsets.fromLTRB(4, 24, 4, 8),
+      child: Text(
+        text,
+        style: theme.textTheme.labelMedium?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+    Widget group(List<Widget> children) => Card(
+      child: Column(
+        children: [
+          for (final (i, child) in children.indexed) ...[
+            if (i > 0) const Divider(indent: 16, endIndent: 16),
+            child,
+          ],
+        ],
+      ),
+    );
+    const chevron = Icon(Icons.chevron_right, size: 20);
+    final has = c.repository != null;
+    final device = [
+      if (c.homeScreenSupported && has)
+        ListTile(
+          key: const Key('home-widget-settings'),
+          leading: const Icon(Icons.widgets_outlined),
+          title: const Text('ウィジェットの表示'),
+          subtitle: const Text('ホーム画面のウィジェットに出す内容'),
+          trailing: chevron,
+          enabled: !c.loading,
+          onTap: () => showHomeWidgetSettings(context, c),
+        ),
+      if (c.attentionNotificationsSupported && has)
+        ListTile(
+          key: const Key('attention-settings'),
+          leading: const Icon(Icons.notifications_none_outlined),
+          title: const Text('確認待ちの通知'),
+          subtitle: Text(c.attentionNotify ? 'オン' : 'オフ'),
+          trailing: chevron,
+          enabled: !c.loading,
+          onTap: () => showAttentionSettings(context, c),
+        ),
+      if (c.attentionNotificationsSupported && has)
+        ListTile(
+          key: const Key('due-settings'),
+          leading: const Icon(Icons.event_outlined),
+          title: const Text('期日の通知'),
+          subtitle: Text(c.dueNotify ? 'オン' : 'オフ'),
+          trailing: chevron,
+          enabled: !c.loading,
+          onTap: () => showDueSettings(context, c),
+        ),
+      if (has && (c.preferenceSyncSupported || c.preferenceSyncEnabled))
+        ListTile(
+          key: const Key('preference-sync-settings'),
+          leading: const Icon(Icons.devices_outlined),
+          title: Text(
+            c.preferenceSyncEnabled ? '好みを端末間でそろえています' : '好みを端末間でそろえる',
+          ),
+          subtitle: const Text('ピン留めと並び順・ひな形・かごの上限'),
+          trailing: chevron,
+          enabled: !c.loading,
+          onTap: () => showPreferenceSync(context, c),
+        ),
+    ];
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: ListView(
+          key: const ValueKey('settings'),
+          padding: EdgeInsets.fromLTRB(
+            wide ? 40 : 16,
+            wide ? 32 : 12,
+            wide ? 40 : 16,
+            40,
+          ),
+          children: [
+            heading('Vault'),
+            group([
+              ListTile(
+                leading: const Icon(Icons.folder_outlined),
+                title: Text(c.location?.name ?? '未選択'),
+                subtitle: const Text('手元のMarkdownを表示しています'),
+              ),
+              ListTile(
+                key: const Key('choose-vault'),
+                leading: const Icon(Icons.drive_folder_upload_outlined),
+                title: const Text('Vaultを選び直す'),
+                trailing: chevron,
+                enabled: !c.loading,
+                onTap: () => run(c.chooseVault),
+              ),
+            ]),
+            if (has) ...[
+              heading('読み込み'),
+              group([
+                SwitchListTile(
+                  key: const Key('auto-reload'),
+                  secondary: const Icon(Icons.sync_outlined),
+                  title: const Text('同期した変更を自動で読み込む'),
+                  subtitle: const Text('開いている間と、アプリに戻ったときに確かめます'),
+                  value: c.autoReload,
+                  onChanged: c.loading
+                      ? null
+                      : (v) => run(() => c.setAutoReload(v)),
+                ),
+              ]),
+            ],
+            if (device.isNotEmpty) ...[heading('この端末'), group(device)],
+            heading('ヘルプ'),
+            group([
+              if (wide)
+                ListTile(
+                  key: const Key('keyboard-help-button'),
+                  leading: const Icon(Icons.keyboard_outlined),
+                  title: const Text('キーボード操作'),
+                  trailing: Text(
+                    keyLabel(HubCommand.keyboardHelp.activator),
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  onTap: () => showKeyboardHelp(context),
+                ),
+              ListTile(
+                key: const Key('about'),
+                leading: const Icon(Icons.info_outline),
+                title: const Text('このアプリについて'),
+                subtitle: Text('バージョン $appVersion'),
+                trailing: chevron,
+                onTap: about,
+              ),
+            ]),
+          ],
+        ),
+      ),
+    );
+  }
+}
