@@ -456,6 +456,10 @@ class Utf16LengthLimit extends TextInputFormatter {
   ) {
     final text = newValue.text;
     if (text.length <= max || newValue.composing.isValid) return newValue;
+    // 上限に達した本文の途中へ打ったときは、末尾を黙って消さずに入力を受け付けない（maxLengthと同じ）。
+    if (oldValue.text.length >= max && oldValue.selection.isCollapsed) {
+      return oldValue;
+    }
     // サロゲートペアの途中では切らない。
     final end = (text.codeUnitAt(max - 1) & 0xFC00) == 0xD800 ? max - 1 : max;
     final cut = text.substring(0, end);

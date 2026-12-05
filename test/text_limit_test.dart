@@ -1,6 +1,5 @@
 import 'package:context_hub_client/ui/parts.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -18,6 +17,16 @@ void main() {
     expect(limit.formatEditUpdate(v(''), v('😀😀😀')).text, '😀😀');
     expect(limit.formatEditUpdate(v(''), v('ab😀😀')).text, 'ab😀');
     expect(limit.formatEditUpdate(v(''), v('abcdefg')).text, 'abcde');
+    // 上限ちょうどの本文の途中へ打っても、末尾を消さずに入力を受け付けない。
+    final atMax = TextEditingValue(
+      text: 'abcde',
+      selection: const TextSelection.collapsed(offset: 2),
+    );
+    final typed = TextEditingValue(
+      text: 'abXcde',
+      selection: const TextSelection.collapsed(offset: 3),
+    );
+    expect(limit.formatEditUpdate(atMax, typed), atMax);
     // 変換中は切らない（確定したときに切る）。
     final composing = v('abcdefg', composing: const TextRange(start: 4, end: 7));
     expect(limit.formatEditUpdate(v(''), composing).text, 'abcdefg');

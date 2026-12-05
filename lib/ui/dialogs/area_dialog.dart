@@ -157,7 +157,9 @@ class _AreaVocabularyDialogState extends State<AreaVocabularyDialog> {
 
   /// 入力欄に書いたまま「足す」を押していない分も足してから依頼する（黙って捨てない）。足せない内容なら止めて理由を出す。
   void submit() {
-    if (normalizeArea(input.text).isNotEmpty) {
+    final typed = normalizeArea(input.text);
+    // 一覧にすでにあるものは、足しても変わらないので止めない。
+    if (typed.isNotEmpty && !items.contains(typed)) {
       add();
       if (error != null) return;
     }

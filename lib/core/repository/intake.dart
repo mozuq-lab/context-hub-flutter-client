@@ -1,6 +1,9 @@
 part of '../repository.dart';
 
 /// 受付（Input/の依頼と、本体の受け取り・断りの記録）と、訂正のチェーン・整理のやり直しの読み取り。
+final _associationIndexes = Expando<Map<String, List<String>>>();
+final _hash64 = RegExp(r'^[0-9a-f]{64}$');
+
 extension HubRepositoryIntake on HubRepository {
   /// 整理（AIの読み取り）に失敗したメモの、本体のreceiptの試行回数。失敗していない・receiptがなければnull。
   int? failedAttemptsFor(String inputId) {
@@ -40,23 +43,40 @@ extension HubRepositoryIntake on HubRepository {
         correctionRequestIdFor(record.id) == null;
   }
 
+  /// 関連付けの記録（90_system/associations/<メモのID>/<ファイル>）を、メモのIDごとにまとめた索引。
+  /// メモごとにVault全体を探さないよう、読み込みごとに1回だけ作る。
+  Map<String, List<String>> get _associationIndex =>
+      _associationIndexes[snapshot] ??= () {
+        const root = '90_system/associations/';
+        final index = <String, List<String>>{};
+        for (final path in snapshot.files.keys) {
+          if (!path.startsWith(root)) continue;
+          final rest = path.substring(root.length), slash = rest.indexOf('/');
+          if (slash <= 0 || rest.indexOf('/', slash + 1) != -1) continue;
+          (index[rest.substring(0, slash)] ??= []).add(path);
+        }
+        return index;
+      }();
+
   /// 前の定義一覧で求めた関連付けのうち、関連が付いた最新のもの（今の定義一覧のものは除く）。壊れた記録は飛ばす（doctorが示す）。
   Map? _previousAssociation(
     String inputId,
     String evidenceHash,
     String registry,
   ) {
-    final prefix = '90_system/associations/$inputId/$evidenceHash.';
+    final prefix = '$evidenceHash.';
     Map? best;
     DateTime? bestAt;
-    for (final entry in snapshot.files.entries) {
-      if (!entry.key.startsWith(prefix) || !entry.key.endsWith('.json')) {
-        continue;
-      }
-      final other = entry.key.substring(prefix.length, entry.key.length - 5);
-      if (other == registry || other.contains('/')) continue;
+    for (final path in _associationIndex[inputId] ?? const <String>[]) {
+      final name = path.substring(path.lastIndexOf('/') + 1);
+      if (!name.startsWith(prefix) || !name.endsWith('.json')) continue;
+      final other = name.substring(prefix.length, name.length - 5);
+      // 本体と同じく、<証拠のハッシュ>.<定義一覧のハッシュ>.json の形の記録だけを見る。
+      if (other == registry || !_hash64.hasMatch(other)) continue;
+      final text = snapshot.files[path];
+      if (text == null) continue;
       try {
-        final record = jsonDecode(entry.value) as Map;
+        final record = jsonDecode(text) as Map;
         final at = timestamp(record['associated_at']);
         if (record['status'] != 'associated' ||
             record['input_id'] != inputId ||

@@ -109,9 +109,10 @@ extension HubControllerSeen on HubController {
     if (current is Map && repo != null) {
       // 定義が読めない・同期の途中で一覧にないだけのプロジェクト（フォルダーはある）の既読は消さない。
       // 消すと、読めるようになったときに、見た内容がすべて新着に戻るため。
+      final folder = RegExp(r'^10_projects/([^/]+)/');
       final folders = {
         for (final path in repo.snapshot.files.keys)
-          ?RegExp(r'^10_projects/([^/]+)/').firstMatch(path)?[1],
+          ?folder.firstMatch(path)?[1],
       };
       current.removeWhere(
         (id, _) => !repo.projects.containsKey(id) && !folders.contains(id),
