@@ -1,0 +1,240 @@
+part of '../capture_dialog.dart';
+
+/// フォームの欄の組み立て（buildの骨組みから呼ぶ。下のボタンは閉じるボタンと並べて見比べられるようbuildに置く）。描き直しの範囲を変えないよう、Widgetのクラスにはせずメソッドで返す。
+extension _CaptureForm on _CaptureDialogState {
+  /// 戻した書きかけ・前のメモ（続き）・答える問いの案内。
+  List<Widget> _noticeFields(BuildContext context) => [
+    if (_restoredAt != null && result?.saved != true) ...[
+      const SizedBox(height: 12),
+      NoticeBox(
+        locked
+            ? '前回、保存結果を確かめられないまま閉じた書きかけです（${timeLabel(_restoredAt)}）。同じ内容を送り直さず、「同じ操作を確認」を押してください。'
+            : '前回の書きかけを戻しました（${timeLabel(_restoredAt)}）。',
+        key: const Key('draft-restored'),
+      ),
+      // 保存結果が不明なまま閉じた書きかけは、同じ操作を確かめてからでないと閉じられない。
+      // 先に閉じると新しい操作IDで同じ内容を送り直しやすくなるため。
+      if (!locked || _confirmedOnce)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            key: const Key('draft-discard'),
+            onPressed: busy ? null : _discard,
+            child: Text(locked ? '書きかけを閉じて新しく書く' : '書きかけを破棄して新しく書く'),
+          ),
+        ),
+    ],
+    if (widget.continues case final previous?) ...[
+      const SizedBox(height: 12),
+      NoticeBox(
+        '前のメモの続きとして保存します。前のメモは変わりません。Mac miniのAI読み取りでは、前のメモを前提として読みます。\n前のメモ: ${clip(previous.title.replaceAll(RegExp(r'\s+'), ' '), 80)}',
+        key: const Key('continues-previous'),
+      ),
+    ],
+    if (widget.answer case final answer?) ...[
+      const SizedBox(height: 12),
+      Container(
+        key: const Key('answer-question'),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.secondaryContainer
+              .withValues(alpha: 0.5),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('今週の気づきの問い（AIの推定・未検証）', style: noteStyle(context)),
+            const SizedBox(height: 4),
+            Text(answer.question, style: const TextStyle(height: 1.6)),
+          ],
+        ),
+      ),
+      fieldNote(
+        context,
+        '答えはふつうのメモとして保存し、この問いへの答えだと分かるように記録します。次の週の読み直しで使われます。',
+        top: 8,
+      ),
+    ],
+  ];
+
+  /// 種類とひな形、本文、関係ありそうな記録、プロジェクト、出来事の日付、資料の欄。
+  List<Widget> _bodyFields(BuildContext context) => [
+    const SizedBox(height: 16),
+    // 種類は、本文の上に2つの切り替えで並べる（ほとんどはメモのまま）。ひな形は、収まれば同じ行の右に、狭い画面では次の行に置く。
+    if (widget.answer == null)
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            _kindChooser(context),
+            if (!locked) _templateMenu(context),
+          ],
+        ),
+      ),
+    // 下書きから作る入力では、下の案内が同じことを伝えるので出さない。
+    if (widget.answer == null && widget.draft == null && kind == 'work-summary')
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: fieldNote(
+          context,
+          'AIが書いた作業の報告を貼るときの種類です。AIの自己報告（未検証）として読み取り、プロジェクトの現在地・次の一手の材料にします。',
+          key: const Key('memo-kind-note'),
+          top: 0,
+        ),
+      ),
+    TextField(
+      key: const Key('memo-text'),
+      controller: text,
+      focusNode: _textFocus,
+      // Macではキーボードで開いたまま書けるよう、本文へ移る。
+      autofocus: usesCommandKey,
+      readOnly: locked,
+      minLines: 5,
+      maxLines: 10,
+      maxLength: 8000,
+      decoration: InputDecoration(
+        hintText: widget.answer != null ? '1行からで構いません' : '断片的なメモ、疑問、あとで考えたいこと…',
+        alignLabelWithHint: true,
+      ),
+    ),
+    if (_related.isNotEmpty && _showRelated && !locked) _relatedBox(),
+    fieldGap,
+    DropdownButtonFormField<String>(
+      key: ValueKey('memo-project-$_formGeneration'),
+      initialValue: project ?? '',
+      isExpanded: true,
+      style: fieldTextStyle(context),
+      decoration: const InputDecoration(labelText: 'プロジェクト（任意）'),
+      items: [
+        // 続きでは、指定しなければ本体が前のメモのプロジェクトを引き継ぐので、そのとおりに示す。
+        DropdownMenuItem(
+          value: '',
+          child: Text(
+            _inheritedTitle == null ? '指定しない' : '前のメモと同じ（$_inheritedTitle）',
+          ),
+        ),
+        // 統合済みのプロジェクトは選ばせない（統合先を選ぶ）。
+        for (final p
+            in (widget.controller.repository?.projects.values ??
+                    const <HubProject>[])
+                .where((p) => !p.merged || p.id == project))
+          DropdownMenuItem(
+            value: p.id,
+            child: Text(p.title, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      // 下書きは同じプロジェクトの入力でだけ使用済みになるため、プロジェクトを固定する。
+      onChanged: locked || widget.draft != null
+          ? null
+          : (v) {
+              _update(() => project = v == '' ? null : v);
+              _schedulePersist();
+              _scheduleRelated();
+            },
+    ),
+    if (_canBackdate) ...[fieldGap, _happenedChooser(context)],
+    if (_canReference) ...[
+      const SizedBox(height: 12),
+      _referenceChooser(context),
+    ],
+    if (widget.draft != null && kind == 'work-summary')
+      const Padding(
+        padding: EdgeInsets.only(top: 12),
+        child: NoticeBox(
+          '作業要約として保存すると、プロジェクトの現在地・次の一手はこの本文から作られます。次の一手を書き足してください。',
+        ),
+      ),
+    fieldNote(
+      context,
+      '保存すると、同期の後にMac miniが受け取り、AIが読み取ります。進み具合は「保存と反映」で見られます。',
+      top: 16,
+    ),
+  ];
+
+  /// この端末だけの設定（書きかけを残す・関係ありそうな記録を出す）。
+  List<Widget> _deviceFields(BuildContext context) => [
+    // この端末だけの設定は、メモの中身の欄と見出しで分けて、控えめにまとめる。
+    if (_draftKey != null || widget.answer == null) ...[
+      fieldGap,
+      fieldLabel(context, 'この端末の設定'),
+    ],
+    if (_draftKey != null)
+      CheckboxListTile(
+        key: const Key('keep-drafts'),
+        contentPadding: EdgeInsets.zero,
+        visualDensity: formTileDensity,
+        horizontalTitleGap: formTileGap,
+        controlAffinity: ListTileControlAffinity.leading,
+        value: _keepDrafts,
+        onChanged: (v) => _setKeepDrafts(v ?? true),
+        title: Text('書きかけをこの端末に残す', style: formTileTitle(context)),
+        subtitle: const Text(
+          'フォームを閉じたりアプリが終了したりしても、次に開いたときに続きから書けます。保存が確かめられたら消します。Vaultには書きません。',
+        ),
+      ),
+    if (widget.answer == null)
+      CheckboxListTile(
+        key: const Key('show-related'),
+        contentPadding: EdgeInsets.zero,
+        visualDensity: formTileDensity,
+        horizontalTitleGap: formTileGap,
+        controlAffinity: ListTileControlAffinity.leading,
+        value: _showRelated,
+        onChanged: (v) => _setShowRelated(v ?? true),
+        title: Text('書いている途中に、関係ありそうな過去の記録を出す', style: formTileTitle(context)),
+        subtitle: const Text('この端末に読み込んだ記録だけを比べます。ネットワークにもAIにも送りません。'),
+      ),
+  ];
+
+  /// 保存の結果・誤り・次に話すことがある人・操作ID。
+  List<Widget> _resultFields(BuildContext context) => [
+    if (error != null)
+      Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: NoticeBox(error!, error: true),
+      ),
+    if (result != null)
+      Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: NoticeBox(
+          result!.saved ? 'この端末に保存しました' : '保存確認待ちです。再送せず同じ操作を確認してください。',
+        ),
+      ),
+    // メモに出てきた人と「次に話すこと」があれば、会う前・会った後に見返せるよう知らせる。
+    if (result?.saved == true)
+      for (final (:person, :count) in _agendaPeople)
+        Padding(
+          key: Key('capture-agenda-${person.id}'),
+          padding: const EdgeInsets.only(top: 8),
+          child: Row(
+            children: [
+              const Icon(Icons.forum_outlined, size: 18),
+              const SizedBox(width: 8),
+              Expanded(child: Text('${person.name}と次に話すことが$count件あります')),
+              if (widget.onNavigate case final go?)
+                TextButton(
+                  key: Key('capture-agenda-open-${person.id}'),
+                  onPressed: () {
+                    Navigator.pop(context);
+                    go('person:${person.id}');
+                  },
+                  child: const Text('見る'),
+                ),
+            ],
+          ),
+        ),
+    if (locked)
+      Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: SelectableText(
+          '操作ID: $operation',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ),
+  ];
+}

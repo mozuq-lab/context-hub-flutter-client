@@ -37,9 +37,7 @@ extension _CaptureSubmit on _CaptureDialogState {
     if (_canBackdate &&
         happenedOn != null &&
         !validHappenedOn(happenedOn, maxDays: _maxBackdateDays)) {
-      _update(
-        () => error = '「いつのこと」の日付は、昨日から$_maxBackdateDays日前までで選び直してください。',
-      );
+      _update(() => error = '「いつのこと」の日付は、昨日から$_maxBackdateDays日前までで選び直してください。');
       return;
     }
     final title = _canReference && reference ? _referenceTitleValue : null;
