@@ -155,6 +155,15 @@ class _AreaVocabularyDialogState extends State<AreaVocabularyDialog> {
     });
   }
 
+  /// 入力欄に書いたまま「足す」を押していない分も足してから依頼する（黙って捨てない）。足せない内容なら止めて理由を出す。
+  void submit() {
+    if (normalizeArea(input.text).isNotEmpty) {
+      add();
+      if (error != null) return;
+    }
+    Navigator.pop(context, [...items]);
+  }
+
   @override
   Widget build(BuildContext context) => HubAlertDialog(
     key: const Key('area-vocabulary-dialog'),
@@ -210,6 +219,7 @@ class _AreaVocabularyDialogState extends State<AreaVocabularyDialog> {
                       labelText: '新しい領域（例: 仕事・家・健康・お金）',
                       errorText: error,
                     ),
+                    onChanged: (_) => setState(() {}),
                     onSubmitted: (_) => add(),
                   ),
                 ),
@@ -236,9 +246,11 @@ class _AreaVocabularyDialogState extends State<AreaVocabularyDialog> {
       ),
       FilledButton(
         key: const Key('area-vocabulary-submit'),
-        onPressed: listEquals(items, widget.current)
+        onPressed:
+            listEquals(items, widget.current) &&
+                normalizeArea(input.text).isEmpty
             ? null
-            : () => Navigator.pop(context, [...items]),
+            : submit,
         child: const Text('依頼する'),
       ),
     ],

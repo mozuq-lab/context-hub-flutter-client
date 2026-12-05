@@ -96,7 +96,9 @@ extension _CaptureForm on _CaptureDialogState {
       readOnly: locked,
       minLines: 5,
       maxLines: 10,
-      maxLength: 8000,
+      // 上限は本体と同じくUTF-16の長さで数える（絵文字は2と数える）。
+      inputFormatters: [Utf16LengthLimit(8000)],
+      buildCounter: utf16Counter(text, 8000),
       decoration: InputDecoration(
         hintText: widget.answer != null ? '1行からで構いません' : '断片的なメモ、疑問、あとで考えたいこと…',
         alignLabelWithHint: true,

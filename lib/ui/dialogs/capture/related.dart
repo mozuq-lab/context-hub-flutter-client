@@ -146,7 +146,8 @@ extension _CaptureRelated on _CaptureDialogState {
           ),
           IconButton(
             key: Key('related-open-${hit.root.id}'),
-            tooltip: '開く（同じ内容なら、開いた画面から訂正を書けます）',
+            // 書いている間は開いた画面の「訂正を書く」を押せないため、訂正の案内は出さない。
+            tooltip: '開く（同じ内容なら、この入力を閉じてから記録の画面で訂正を書けます）',
             icon: const Icon(Icons.open_in_new, size: 18),
             onPressed: () => Navigator.push(
               context,

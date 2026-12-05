@@ -7,6 +7,7 @@ import '../../storage/recent_store.dart';
 import '../labels.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
+import '../notice.dart';
 import 'item_detail_page.dart';
 
 /// 最近開いたもの（プロジェクト・人・記録・項目の詳細・日付から振り返るの日）。端末内の履歴から並べる。
@@ -151,7 +152,7 @@ extension HubRecents on HubViewState {
               key: Key('recent-forget-${e.kind}-${e.id}'),
               tooltip: '履歴から外す',
               icon: const Icon(Icons.close, size: 18),
-              onPressed: () => c.forgetRecent(e),
+              onPressed: () => guarded(context, () => c.forgetRecent(e)),
             )
           : null,
     );
@@ -163,6 +164,6 @@ extension HubRecents on HubViewState {
       'Vaultの記録は変わりません。',
       '消す',
     );
-    if (ok) await c.clearRecents();
+    if (ok && mounted) await guarded(context, c.clearRecents);
   }
 }

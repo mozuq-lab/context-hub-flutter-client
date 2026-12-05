@@ -111,9 +111,7 @@ extension HubControllerSeen on HubController {
       // 消すと、読めるようになったときに、見た内容がすべて新着に戻るため。
       final folders = {
         for (final path in repo.snapshot.files.keys)
-          if (RegExp(r'^10_projects/([^/]+)/').firstMatch(path)?[1]
-              case final id?)
-            id,
+          ?RegExp(r'^10_projects/([^/]+)/').firstMatch(path)?[1],
       };
       current.removeWhere(
         (id, _) => !repo.projects.containsKey(id) && !folders.contains(id),
