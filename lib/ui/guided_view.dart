@@ -9,7 +9,12 @@ import '../core/parser.dart' show clip;
 import '../storage/guided_store.dart';
 import 'notice.dart';
 import 'views.dart'
-    show NoticeBox, checkSecretsBeforeSave, timeLabel, uncertainSaveText;
+    show
+        DiscardUnsavedButton,
+        NoticeBox,
+        checkSecretsBeforeSave,
+        timeLabel,
+        uncertainSaveText;
 
 /// 選んで深掘りを開く。入力フォームと同じく、開いている間はVaultを切り替えない。
 Future<void> showGuided(
@@ -886,6 +891,8 @@ class _GuidedPageState extends State<GuidedPage> {
               : '保存確認待ちです。同じ内容を送り直さず、「同じ操作を確認」を押してください。',
           key: const Key('guided-uncertain'),
         ),
+        if (r.missing)
+          DiscardUnsavedButton(onPressed: g.saving ? null : g.discardUnsaved),
       ],
       if (g.locked)
         Padding(

@@ -276,7 +276,7 @@ void main() {
     expect((await restarted.save(draft)).state, 'uncertain');
     expect(access.writes, 1);
   });
-  test('Inputへ書けなかった操作は、依頼のファイルがないと確かめて取りやめられ、新しい操作で送り直せる', () async {
+  test('Inputへ書けなかった操作は、依頼のファイルがないと確かめて破棄でき、新しい操作で送り直せる', () async {
     access.refuseWrite = true;
     final failed = await service.save(draft);
     expect((failed.state, failed.missing), ('uncertain', true));
@@ -288,18 +288,18 @@ void main() {
 
     await service.discard(op);
     expect(await service.pending(), isEmpty);
-    // 取りやめた操作は、journalのない操作と同じく、新しい操作IDで送り直す。
+    // 破棄した操作は、journalのない操作と同じく、新しい操作IDで送り直す。
     expect(await service.journalState(op), isNull);
     access.refuseWrite = false;
     final message = isA<StateError>().having(
       (e) => e.message,
       'message',
-      contains('取りやめ済み'),
+      contains('破棄済み'),
     );
     await expectLater(service.save(draft), throwsA(message));
     await expectLater(service.confirm(op), throwsA(message));
     expect(access.writes, 0);
-    // 取りやめは繰り返しても同じ。アプリを起動し直しても保存確認待ちに戻らない。
+    // 破棄は繰り返しても同じ。アプリを起動し直しても保存確認待ちに戻らない。
     await service.discard(op);
     final restarted = CaptureService(access, location);
     expect(await restarted.pending(), isEmpty);
@@ -312,7 +312,7 @@ void main() {
     expect(access.writes, 1);
     expect(await access.readRequest(location, failed.requestId), isNull);
   });
-  test('依頼のファイルがある・あるかを確かめられない操作は取りやめられない', () async {
+  test('依頼のファイルがある・あるかを確かめられない操作は破棄できない', () async {
     // 書けたが応答が届かず、読み返しもできなかった（結果不明）。
     access
       ..loseResponse = true
@@ -330,7 +330,7 @@ void main() {
         ),
       ),
     );
-    // 読めるようになると、届いていた依頼は取りやめられず、確認で保存済みになる。
+    // 読めるようになると、届いていた依頼は破棄できず、確認で保存済みになる。
     access.unreadableRequests = false;
     expect((await service.pending()).single.missing, isFalse);
     await expectLater(
@@ -346,7 +346,7 @@ void main() {
     expect((await service.confirm(op)).saved, isTrue);
     await expectLater(service.discard(op), throwsStateError);
     expect(await service.journalState(op), 'saved');
-    // 別のVaultの操作は取りやめられない。
+    // 別のVaultの操作は破棄できない。
     await expectLater(
       CaptureService(access, const VaultLocation('two', '別')).discard(op),
       throwsStateError,

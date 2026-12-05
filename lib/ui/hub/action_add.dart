@@ -142,6 +142,10 @@ Future<void> showActionAdd(
       final unconfirmed = result.error == null && missing > 0 ? 1 : 0,
           left = texts.sublist(saved + unconfirmed);
       if (from == null) c.actionDraft = left.isEmpty ? null : rest(left);
+      // 保存を確認できなかった1件は、保存と反映でその操作を破棄したときに、入力欄へ戻せるよう覚えておく。
+      if (from == null && unconfirmed == 1) {
+        c.keepUnconfirmedAction(result.last.operationId, rest([texts[saved]]));
+      }
       if (!context.mounted) return;
       const reopen = 'もう一度「次の一手を追加」を開くと、入力欄に戻ります。';
       notice(
@@ -151,7 +155,7 @@ Future<void> showActionAdd(
                   ? '次の一手への追加を保存しました。$where'
                   : '次の一手$total件の追加を保存しました。$where'
             : total == 1
-            ? '保存結果を確認できません。保存と反映から同じ操作を確認してください。'
+            ? '保存結果を確認できません。保存と反映から同じ操作を確認してください。${from == null && result.last.missing ? '保存できていなければ、そこで破棄すると、$reopen' : ''}'
             : result.error != null
             ? '$total件のうち$saved件を保存しました。残りの$missing件は保存できませんでした（${HubController.message(result.error!)}）。$reopen'
             : '$total件のうち$saved件を保存しました。次の1件は保存結果を確認できません。保存と反映で確認してください。${left.isEmpty ? '' : '残りの${left.length}件は保存していません。確認の後で、$reopen'}',

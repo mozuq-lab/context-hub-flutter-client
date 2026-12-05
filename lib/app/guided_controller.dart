@@ -625,11 +625,40 @@ class GuidedController extends ChangeNotifier {
       confirmedOnce = true;
       if (r.saved) await _finish();
     } catch (e) {
+      // 「保存と反映」で破棄した操作は、確かめる相手がない。まとめを残したまま、保存し直せるようにする。
+      if (await hub.operationState(op) == null) await _unlock();
       error = HubController.message(e);
     } finally {
       saving = false;
       _changed();
     }
+  }
+
+  /// 保存できていない操作（Inputに依頼のファイルがないと確かめられたもの）を破棄し、まとめを残したまま、
+  /// 新しい操作として保存し直せるようにする。
+  Future<void> discardUnsaved() async {
+    final op = active?.operationId;
+    if (op == null || saving || busy) return;
+    saving = true;
+    error = null;
+    _changed();
+    try {
+      await hub.discardPending(op);
+      await _unlock();
+    } catch (e) {
+      error = HubController.message(e);
+    } finally {
+      saving = false;
+      _changed();
+    }
+  }
+
+  /// 破棄した操作から離れる（操作IDを外し、保存できる状態へ戻す）。
+  Future<void> _unlock() async {
+    active?.operationId = null;
+    result = null;
+    confirmedOnce = false;
+    await _persist();
   }
 
   Future<void> _finish() async {

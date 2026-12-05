@@ -240,6 +240,10 @@ extension HubControllerPreferences on HubController {
     });
   }
 
+  /// 保存確認待ちの操作があって、好みを送るのを止めている間の案内。
+  static const preferencesPausedNotice =
+      '保存確認待ちの操作があるため、好みをほかの端末とそろえるのを止めています。保存と反映で確認（保存できていなければ破棄）すると、続きを送ります。';
+
   /// まだ送っていないまとまりを、まとまりごとの受付ファイルで送る。本体が受け付けていないときは何もしない。
   Future<void> sendPreferences() async {
     final target = location, repo = repository;
@@ -252,6 +256,8 @@ extension HubControllerPreferences on HubController {
       return;
     }
     final identity = target.identity;
+    // 送るものがなければ、操作の記録も読まない（再読込のたびに呼ばれるため）。
+    if (_dirtyOf(identity).isEmpty) return;
     bool still() => !_disposed && location?.identity == identity;
     _sendingPreferences = true;
     final notices = <String>[];
@@ -260,7 +266,12 @@ extension HubControllerPreferences on HubController {
       // 保存確認待ちの操作がある間は、ほかの依頼と同じく送らない（結果が不明のまま、依頼を重ねて作らない）。
       // 読込の途中でも確かめられるよう、操作の記録を直接読む。
       final waiting = await service.pending();
-      if (!still() || waiting.isNotEmpty) return;
+      if (!still()) return;
+      if (waiting.isNotEmpty) {
+        // 止めている間は、そろえていないことを好みの画面で伝える（黙って止めない）。
+        preferenceNotice = preferencesPausedNotice;
+        return;
+      }
       for (final group in _dirtyOf(identity)) {
         final at = _preferenceTime(group, identity) ?? _stamp(identity, group);
         Map<String, Object?>? value;
@@ -318,7 +329,7 @@ extension HubControllerPreferences on HubController {
         }
         // 同じ内容は同じ操作IDで送る（結果が不明になった後は、新しい依頼を作らずに同じ操作の保存を確かめる）。
         // 操作IDは送る前に端末の設定へ残す。残せなければ、今回は送らない。
-        // 本人が取りやめた操作・記録を作る前に止まった操作（どちらも何も送っていない）は、新しい操作IDで送る。
+        // 本人が破棄した操作・記録を作る前に止まった操作（どちらも何も送っていない）は、新しい操作IDで送る。
         final hash = digest(payload), kept = _preferenceOperation(identity, group);
         final reuse =
             kept != null &&
@@ -345,6 +356,7 @@ extension HubControllerPreferences on HubController {
               if (p.operationId != result.operationId) p,
             result,
           ];
+          notices.add(preferencesPausedNotice);
           break;
         }
         _setPreferenceOperation(identity, group, null);

@@ -186,11 +186,14 @@ extension HubToday on HubViewState {
     Widget carryRow(TodayEntry e) {
       final key = e.pick.itemKey,
               // 日付が変わった後に片付いた・報告した項目は、続けたり日付を付けたりできない。
+              // 定例は、持ち越した後に今回の分を片付けた（依頼して反映を待っている回も含む）なら、同じく片付いたものとして扱う。
               closed =
               e.missing ||
               e.done ||
               e.someday ||
-              repo.itemRequestIdFor(key) != null;
+              repo.itemRequestIdFor(key) != null ||
+              repo.roundRequested(key) ||
+              todayRoundCleared(repo, e.pick, focus.date);
       return KeyedSubtree(
         key: Key('today-carry-${key.substring(0, 12)}'),
         child: Column(

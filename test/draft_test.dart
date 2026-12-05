@@ -502,31 +502,37 @@ void main() {
     expect(access.states[DraftStore.fileName], isNot(contains('後で確認されたメモ')));
   });
 
-  testWidgets('Inputへ書けなかった保存は、保存と反映で取りやめて、書きかけを送り直せる', (tester) async {
+  testWidgets('Inputへ書けなかった保存は、保存と反映で破棄して、書きかけを送り直せる', (tester) async {
     final access = FailingWriteAccess()..fail = true;
     final c = await openSample(tester, access);
     await openForm(tester);
     await tester.enterText(find.byKey(const Key('memo-text')), '届かなかったメモ');
     await tester.tap(find.byKey(const Key('save-memo')));
     await tester.pumpAndSettle();
-    // 依頼のファイルがないと確かめられたときは、確認を繰り返させず、取りやめられることを伝える。
-    expect(
-      find.textContaining('保存できていません（Inputに依頼のファイルがありません）'),
-      findsOneWidget,
-    );
+    // 依頼のファイルがないと確かめられたときは、確認を繰り返させず、破棄できることを伝える。
+    expect(find.textContaining('保存できていません。'), findsOneWidget);
+    expect(find.byKey(const Key('discard-unsaved')), findsOneWidget);
     await closeForm(tester);
     final waiting = c.pending.single;
     expect(waiting.missing, isTrue);
+    expect(waiting.occurredAt, isNotNull);
+    // 全体の案内も、確認だけでなく破棄できることを伝える。
+    expect(find.textContaining('うち1件は保存できていません'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('nav-intake')));
     await tester.pumpAndSettle();
+    expect(find.text('保存できていない操作'), findsOneWidget);
     expect(
-      find.byKey(Key('pending-missing-${waiting.requestId}')),
-      findsOneWidget,
+      tester
+          .widget<Text>(find.byKey(Key('pending-missing-${waiting.requestId}')))
+          .data,
+      allOf(contains('の操作 · ${waiting.requestId}'), contains('書き込みが届いていません')),
     );
     await tester.tap(find.byKey(Key('pending-discard-${waiting.requestId}')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('取りやめる'));
+    // 「やめる」（閉じる）と紛れない名前にする。
+    expect(find.text('取りやめる'), findsNothing);
+    await tester.tap(find.text('破棄する'));
     await tester.pumpAndSettle();
     expect(c.pending, isEmpty);
     expect(
@@ -551,7 +557,203 @@ void main() {
     expect(c.pending, isEmpty);
   });
 
-  testWidgets('依頼のファイルがあるかを確かめられない保存確認待ちには、取りやめを出さない', (tester) async {
+  testWidgets('書きかけを残さない設定でも、フォームの中で破棄すれば、書いた内容のまま送り直せる', (tester) async {
+    final access = FailingWriteAccess()..fail = true;
+    final c = await openSample(tester, access);
+    await openForm(tester);
+    await tester.tap(find.byKey(const Key('keep-drafts')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('memo-text')), '残さない設定のメモ');
+    await tester.tap(find.byKey(const Key('save-memo')));
+    await tester.pumpAndSettle();
+    final waiting = c.pending.single;
+    expect(find.byKey(const Key('confirm-same')), findsOneWidget);
+    // フォームを閉じずに破棄する（閉じると、残さない設定では本文が消える）。
+    await tester.ensureVisible(find.byKey(const Key('discard-unsaved')));
+    await tester.tap(find.byKey(const Key('discard-unsaved')));
+    await tester.pumpAndSettle();
+    expect(c.pending, isEmpty);
+    expect(find.byKey(const Key('discard-unsaved')), findsNothing);
+    expect(find.byKey(const Key('confirm-same')), findsNothing);
+    expect(find.text('残さない設定のメモ'), findsOneWidget);
+    // 破棄した操作IDは、書きかけにも残さない（次に開いたときに、確認へ戻さない）。
+    expect(
+      access.states[DraftStore.fileName] ?? '',
+      isNot(contains(waiting.operationId)),
+    );
+
+    access.fail = false;
+    await tester.tap(find.byKey(const Key('save-memo')));
+    await tester.pumpAndSettle();
+    expect(find.text('この端末に保存しました'), findsOneWidget);
+    expect(access.requests.keys.single, isNot(waiting.requestId));
+    expect(
+      parseMarkdown(access.requests.values.single).body.trim(),
+      '残さない設定のメモ',
+    );
+  });
+
+  testWidgets('保存と反映で破棄した操作をフォームで確かめると、書いた内容のまま保存し直せる', (tester) async {
+    final access = FailingWriteAccess()..fail = true;
+    final c = await openSample(tester, access);
+    await openForm(tester);
+    await tester.enterText(find.byKey(const Key('memo-text')), '別の画面で破棄したメモ');
+    await tester.tap(find.byKey(const Key('save-memo')));
+    await tester.pumpAndSettle();
+    final waiting = c.pending.single;
+    // フォームを開いたまま、別の画面（保存と反映）で破棄したのと同じ状態にする。
+    await c.discardPending(waiting.operationId);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm-same')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('破棄済み'), findsOneWidget);
+    expect(find.byKey(const Key('confirm-same')), findsNothing);
+    expect(find.byKey(const Key('save-memo')), findsOneWidget);
+    expect(find.text('別の画面で破棄したメモ'), findsOneWidget);
+  });
+
+  testWidgets('Mac miniが受け付けた記録が届いている依頼と、30日以上前の操作は、届いていないと言い切らない', (
+    tester,
+  ) async {
+    final access = FailingWriteAccess()..fail = true;
+    final c = await openSample(tester, access);
+    await openForm(tester);
+    await tester.enterText(find.byKey(const Key('memo-text')), '古い操作のメモ');
+    await tester.tap(find.byKey(const Key('save-memo')));
+    await tester.pumpAndSettle();
+    await closeForm(tester);
+    final waiting = c.pending.single;
+    // 読み込んだ後で受付の記録が届いた依頼は、画面の読込が古くても破棄しない（いまのVaultを読み直して確かめる）。
+    final receipt = '90_system/intake/${waiting.requestId}.json';
+    final loaded = access.current;
+    access.current = VaultSnapshot({...loaded.files, receipt: '{}'});
+    await expectLater(
+      c.discardPending(waiting.operationId),
+      throwsA(
+        isA<StateError>().having((e) => e.message, 'message', contains('受け付けています')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(c.pending.single.operationId, waiting.operationId);
+    access.current = loaded;
+
+    // 受け付けた依頼を本体がまとめて片付けるほど古い操作は、ファイルがなくても、届いていないと言い切らない。
+    final name = '${waiting.operationId}.json';
+    final journal = jsonDecode(access.states[name]!) as Map<String, dynamic>;
+    journal['occurredAt'] = DateTime.now()
+        .toUtc()
+        .subtract(const Duration(days: intakeArchiveMinDays + 1))
+        .toIso8601String();
+    access.states[name] = jsonEncode(journal);
+    await c.reload();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('nav-intake')));
+    await tester.pumpAndSettle();
+    final text = tester
+        .widget<Text>(find.byKey(Key('pending-missing-${waiting.requestId}')))
+        .data!;
+    expect(text, contains('まとめて片付けた可能性があります'));
+    expect(text, isNot(contains('書き込みが届いていません')));
+    // 破棄はできる（変わるのはこの端末の記録だけ）。
+    await tester.tap(find.byKey(Key('pending-discard-${waiting.requestId}')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('記録に入っていないことを確かめてから'), findsWidgets);
+    await tester.tap(find.text('破棄する'));
+    await tester.pumpAndSettle();
+    expect(c.pending, isEmpty);
+  });
+
+  testWidgets('訂正とプロジェクトの作成も、フォームの中で破棄して、書いた内容のまま送り直せる', (tester) async {
+    final access = FailingWriteAccess()..fail = true;
+    final c = await openSample(tester, access);
+    // 訂正: 書きかけを残す仕組みがないので、閉じると訂正文が消える。フォームの中で破棄できるようにする。
+    await tester.tap(find.byKey(const Key('nav-search')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('search-query')), 'バックアップ');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('search-result')).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('write-correction')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('correction-text')),
+      '届かなかった訂正文。',
+    );
+    await tester.tap(find.byKey(const Key('save-correction')));
+    await tester.pumpAndSettle();
+    final first = c.pending.single;
+    expect(first.missing, isTrue);
+    expect(find.byKey(const Key('save-correction')), findsNothing);
+    await tester.tap(find.byKey(const Key('discard-unsaved')));
+    await tester.pumpAndSettle();
+    expect(c.pending, isEmpty);
+    expect(find.text('届かなかった訂正文。'), findsOneWidget);
+    access.fail = false;
+    await tester.tap(find.byKey(const Key('save-correction')));
+    await tester.pumpAndSettle();
+    expect(find.text('この端末に訂正を保存しました'), findsOneWidget);
+    expect(access.requests.keys.single, isNot(first.requestId));
+    expect(
+      parseMarkdown(access.requests.values.single).body.trim(),
+      '届かなかった訂正文。',
+    );
+    await tester.tap(find.text('閉じる'));
+    await tester.pumpAndSettle();
+
+    // プロジェクトの作成。
+    access.fail = true;
+    await tester.tap(find.byKey(const Key('new-project')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('project-create-title')),
+      '家庭菜園',
+    );
+    await tester.tap(find.byKey(const Key('project-create-submit')));
+    await tester.pumpAndSettle();
+    final second = c.pending.single;
+    expect(second.missing, isTrue);
+    expect(find.byKey(const Key('project-create-submit')), findsNothing);
+    await tester.ensureVisible(find.byKey(const Key('discard-unsaved')));
+    await tester.tap(find.byKey(const Key('discard-unsaved')));
+    await tester.pumpAndSettle();
+    expect(c.pending, isEmpty);
+    expect(find.text('家庭菜園'), findsOneWidget);
+    access.fail = false;
+    await tester.tap(find.byKey(const Key('project-create-submit')));
+    await tester.pumpAndSettle();
+    expect(find.text('この端末に作成の依頼を保存しました'), findsOneWidget);
+    final create = access.requests.entries
+        .map((e) => (e.key, parseMarkdown(e.value).meta))
+        .firstWhere((e) => e.$2['operation'] == 'project-create');
+    expect(create.$1, isNot(second.requestId));
+    expect(create.$2['title'], '家庭菜園');
+  });
+
+  testWidgets('保存を確かめられなかった次の一手は、破棄すると追加の画面に戻る', (tester) async {
+    final access = FailingWriteAccess();
+    final c = await openSample(tester, access);
+    await tester.tap(find.byKey(const Key('project-context-hub')).first);
+    await tester.pumpAndSettle();
+    access.fail = true;
+    final batch = await c.requestActions('context-hub', ['牛乳を買う']);
+    expect((batch.saved, batch.last.missing), (0, true));
+    c.keepUnconfirmedAction(batch.last.operationId, (
+      projectId: 'context-hub',
+      texts: ['牛乳を買う'],
+      effort: null,
+      contexts: null,
+      due: null,
+      repeat: null,
+    ));
+    expect(c.actionDraft, isNull);
+    // 保存を確かめられたら、戻さない（同じ行を二重に足さないため）。破棄したときだけ戻す。
+    await c.discardPending(batch.last.operationId);
+    await tester.pumpAndSettle();
+    expect(c.pending, isEmpty);
+    expect(c.actionDraft!.texts, ['牛乳を買う']);
+  });
+
+  testWidgets('依頼のファイルがあるかを確かめられない保存確認待ちには、破棄を出さな', (tester) async {
     final access = LosingAccess()..lose = true;
     final c = await openSample(tester, access);
     await openForm(tester);

@@ -25,15 +25,35 @@ class CaptureResult {
     this.requestId,
     this.state, {
     this.missing = false,
+    this.occurredAt,
   });
   final String operationId;
   final String requestId;
   final String state;
   bool get saved => state == 'saved';
 
-  /// 保存を確かめられず、Inputに依頼のファイルがないと確かめられた（書き込みが届いていない）。
-  /// このときだけ、本人が操作を取りやめられる（[CaptureService.discard]）。確かめられなかったときはfalse。
+  /// 保存を確かめられず、Inputに依頼のファイルがないと確かめられた。
+  /// このときだけ、本人が操作を破棄できる（[CaptureService.discard]）。確かめられなかったときはfalse。
   final bool missing;
+
+  /// 操作した日時（journalに残した依頼の日時）。読めなければnull。
+  final DateTime? occurredAt;
+
+  /// ファイルがないことが、書き込みが届いていない証拠にならないほど古い操作か。
+  ///
+  /// Mac miniの本体は、受け付けてから[intakeArchiveMinDays]日以上過ぎた依頼を、Inputの依頼のファイルと受付の記録ごと
+  /// まとめて片付けることがある（アプリはまとめを読まない）。それより新しい操作は、ファイルも受付の記録もなければ届いていない。
+  bool staleAt(DateTime now) =>
+      occurredAt == null ||
+      now.difference(occurredAt!).inDays >= intakeArchiveMinDays;
+}
+
+/// Mac miniの本体が受け付けた依頼をまとめて片付けるまでの最短の日数（本体のINTAKE_ARCHIVE_MIN_DAYS）。
+const intakeArchiveMinDays = 30;
+
+DateTime? _journalTime(Map<String, dynamic> j) {
+  final at = j['occurredAt'];
+  return at is String ? DateTime.tryParse(at) : null;
 }
 
 class _CaptureQueue {
@@ -50,7 +70,7 @@ class CaptureService {
   final VaultLocation location;
   static final _queues = Expando<_CaptureQueue>();
 
-  /// 保存を確かめた（saved）・本人が取りやめた（discarded）journalの名前。どちらも結果が決まっていて、
+  /// 保存を確かめた（saved）・本人が破棄した（discarded）journalの名前。どちらも結果が決まっていて、
   /// もう変わらない。journalはこのアプリだけが書き、書くときはここから外すので、一度検証したものは
   /// 再読込のたびに読み直さない（journalは消さずに残るため、読み直すと保存の数だけネイティブ呼び出しが増える）。
   /// アプリを起動し直すと1回ずつ検証する。
@@ -144,7 +164,7 @@ class CaptureService {
     }
     if (j['state'] == 'discarded') throw StateError(_discardedMessage);
     // 依頼のファイルが「ない」と確かめられたとき（[missing]）と、確かめられなかったときを分ける。
-    // どちらも再送はしないが、ないと確かめられた操作は本人が取りやめられる。
+    // どちらも再送はしないが、ないと確かめられた操作は本人が破棄できる。
     var state = 'uncertain', missing = false;
     try {
       final raw = await access.readRequest(location, j['requestId'] as String);
@@ -168,10 +188,11 @@ class CaptureService {
       j['requestId'],
       state,
       missing: missing,
+      occurredAt: _journalTime(j),
     );
   }
 
-  static const _discardedMessage = 'この操作は取りやめ済みです。もう一度操作してください。';
+  static const _discardedMessage = 'この操作は破棄済みです。もう一度操作してください。';
 
   /// この端末のjournalがある依頼（受付IDから操作IDへ）。名前だけから作り、journalの中身は読まない
   /// （別のVaultの依頼が混ざることがある。取り下げるときにjournalで確かめる）。
@@ -208,7 +229,7 @@ class CaptureService {
     if (await access.readState(name) != null) {
       final old = await _readJournal(name);
       if (old != null) {
-        // 取りやめた操作IDでは保存し直さない（取りやめた後で前の書き込みが届いても、同じ受付IDの依頼を2つ作らない）。
+        // 破棄した操作IDでは保存し直さない（破棄した後で前の書き込みが届いても、同じ受付IDの依頼を2つ作らない）。
         if (old['state'] == 'discarded') throw StateError(_discardedMessage);
         if (old['fingerprint'] != fingerprint) {
           throw StateError('この操作IDの内容は変更できません。まず保存状況を確認してください。');
@@ -260,9 +281,10 @@ class CaptureService {
     return _confirm(await _journal('$operationId.json'));
   });
 
-  /// 保存を確かめられない操作を、本人が取りやめる。Inputに依頼のファイルがないと、いま確かめられたときだけ
-  /// （書き込みが届いていない）。ファイルがある・確かめられないときは取りやめない（結果不明は確認のみ）。
-  /// 取りやめた操作は保存確認待ちから外れ、同じ操作IDでは保存し直さない（送り直すときは新しい操作IDにする）。
+  /// 保存を確かめられない操作を、本人が破棄する。Inputに依頼のファイルがないと、いま確かめられたときだけ。
+  /// ファイルがある・確かめられないときは破棄しない（結果不明は確認のみ）。
+  /// 破棄した操作は保存確認待ちから外れ、同じ操作IDでは保存し直さない（送り直すときは新しい操作IDにする）。
+  /// 変えるのはこの端末の記録（journal）だけで、Vaultのファイルには触れない。
   Future<void> discard(String operationId) => _serial(() async {
     if (!_uuid.hasMatch(operationId)) {
       throw const FormatException('操作IDが不正です。');
@@ -273,21 +295,21 @@ class CaptureService {
     }
     if (j['state'] == 'discarded') return;
     if (j['state'] == 'saved') {
-      throw StateError('この操作は保存されています。取りやめる必要はありません。');
+      throw StateError('この操作は保存されています。破棄する必要はありません。');
     }
     final String? raw;
     try {
       raw = await access.readRequest(location, j['requestId'] as String);
     } catch (_) {
       throw StateError(
-        '依頼のファイルがあるかを確かめられないため、取りやめられません。保存先を確かめてから、もう一度試してください。',
+        '依頼のファイルがあるかを確かめられないため、破棄できません。保存先を確かめてから、もう一度試してください。',
       );
     }
     if (raw != null) {
       throw StateError(
         digest(raw) == j['rawHash']
             ? 'この操作は保存されています。「同じ操作を確認」を押してください。'
-            : '同じ受付IDの依頼がInputにあるため、取りやめられません。同期の競合を確かめてください。',
+            : '同じ受付IDの依頼がInputにあるため、破棄できません。同期の競合を確かめてください。',
       );
     }
     j['state'] = 'discarded';
@@ -295,7 +317,7 @@ class CaptureService {
     await access.writeState(name, jsonEncode(j));
   });
 
-  /// 操作journalの状態（saved・uncertain・prepared）。journalがない・取りやめた操作はnull
+  /// 操作journalの状態（saved・uncertain・prepared）。journalがない・破棄した操作はnull
   /// （どちらも、新しい操作IDで保存し直せる）。別のVaultの操作は対象外。
   Future<String?> journalState(String operationId) => _serial(() async {
     if (!_uuid.hasMatch(operationId)) return null;
@@ -333,6 +355,7 @@ class CaptureService {
             j['requestId'],
             'uncertain',
             missing: missing,
+            occurredAt: _journalTime(j),
           ),
         );
       }

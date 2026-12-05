@@ -2,13 +2,21 @@ import '../app/controller.dart';
 import '../core/happened.dart';
 import '../core/models.dart';
 import '../core/repository.dart';
-import '../storage/capture_service.dart' show CaptureResult;
+import '../storage/capture_service.dart'
+    show CaptureResult, intakeArchiveMinDays;
 
 /// 保存を確かめられなかったときの案内。Inputに依頼のファイルがないと確かめられたときは、同じ操作の確認では進まないので、
-/// 取りやめて送り直せることを伝える。
-String uncertainSaveText(CaptureResult result) => result.missing
-    ? '保存できていません（Inputに依頼のファイルがありません）。この画面を閉じ、「保存と反映」でこの操作を取りやめると、送り直せます。'
-    : '保存確認待ちです。再送せず同じ操作を確認してください。';
+/// その操作を破棄して（書いた内容は残して）送り直せることを伝える。
+String uncertainSaveText(CaptureResult result, {DateTime? now}) =>
+    !result.missing
+    ? '保存確認待ちです。再送せず同じ操作を確認してください。'
+    : '${unsavedReason(result, now: now)}「この操作を破棄する」を押すと、書いた内容を残したまま、新しい操作として送り直せます。';
+
+/// Inputに依頼のファイルがない操作の説明。受け付けた依頼をMac miniがまとめて片付けるほど古い操作は、届いていないと言い切らない。
+String unsavedReason(CaptureResult result, {DateTime? now}) =>
+    result.staleAt(now ?? DateTime.now())
+    ? 'Inputにこの依頼のファイルが見当たりません。$intakeArchiveMinDays日以上前の操作のため、Mac miniが受け付けた後に、古い依頼としてまとめて片付けた可能性があります。記録に入っていないことを確かめてから破棄してください。'
+    : '保存できていません。Inputにこの依頼のファイルがなく、書き込みが届いていません。';
 
 /// 空の文字列をnullにする（表示を省く判定に使う）。
 extension BlankToNull on String {

@@ -311,6 +311,11 @@ class HubController extends ChangeNotifier {
   /// 書いたVaultと一緒に持ち、別のVaultでは戻さない。
   ({String identity, ActionDraft draft})? _actionDraft;
 
+  /// 保存を確かめられなかった、次の一手の追加の1件（操作IDと内容）。その操作を本人が破棄したら、内容を[_actionDraft]の先頭へ戻す
+  /// （保存できていなかった行を打ち直さずに済むように）。保存を確かめられたら捨てる。端末のメモリにだけ持つ。
+  ({String identity, String operationId, ActionDraft draft})?
+  _unconfirmedAction;
+
   // ---- 週次レビューの途中の進み具合（端末ごと・Vaultごと。Vaultには書かない） ----
   Map<String, dynamic> _weekly = {};
 

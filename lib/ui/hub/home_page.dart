@@ -743,7 +743,7 @@ extension HubHome on HubViewState {
                     child: Text(
                       // 問題があるときだけ件数を並べ、なければ反映待ちの件数だけを示す。
                       problem
-                          ? '保存と反映: 失敗 $failing件 · 保存確認待ち ${c.pending.length}件（開いて確かめる）'
+                          ? '保存と反映: 失敗 $failing件 · 保存確認待ち ${c.pending.length}件${c.pending.any((p) => p.missing) ? '（うち保存できていない操作 ${c.pending.where((p) => p.missing).length}件）' : ''}（開いて確かめる）'
                           : '保存と反映: Mac miniの受け取り待ち $waiting件',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),

@@ -31,25 +31,39 @@ extension HubIntake on HubViewState {
     }
   }
 
-  /// 保存できなかった操作（Inputに依頼のファイルがないと確かめられたもの）を取りやめる。
+  /// 保存できていない操作（Inputに依頼のファイルがないと確かめられたもの）を破棄する。
   Future<void> discardPending(CaptureResult result) async {
+    final preference = c.preferenceOperation(result.operationId);
     if (!await confirmAction(
-          '保存できなかった操作を取りやめる',
-          '${result.requestId}\n\nInputにこの依頼のファイルがないことを確かめました。この操作はMac miniへ届いていません。'
-              '取りやめると保存確認待ちから外れ、ほかの保存を再開できます。'
-              '同じ内容は、もう一度操作して送り直してください（書きかけのメモは「メモを追加」に残っています）。',
-          '取りやめる',
+          '保存できていない操作を破棄する',
+          '${pendingLabel(result)}\n\n${unsavedReason(result)}\n\n'
+              '破棄すると保存確認待ちから外れ、ほかの保存を再開できます。破棄で変わるのはこの端末の記録だけで、Vaultのファイルは消しません。'
+              '${preference ? '並び順や表示の好みをそろえる依頼なので、破棄すると、アプリが次の再読込で送り直します。' : '同じ内容は、もう一度操作して送り直してください（書きかけのメモは「メモを追加」に、保存できていなかった次の一手は「次の一手を追加」に残っています）。'}',
+          '破棄する',
         ) ||
         !mounted) {
       return;
     }
     try {
       await c.discardPending(result.operationId);
-      if (mounted) notice(context, '操作を取りやめました。必要なら、もう一度操作してください。');
+      if (mounted) {
+        notice(
+          context,
+          preference
+              ? '操作を破棄しました。好みは、アプリが次の再読込で送り直します。'
+              : '操作を破棄しました。必要なら、もう一度操作してください。',
+        );
+      }
     } catch (e) {
       if (mounted) notice(context, HubController.message(e));
     }
   }
+
+  /// 保存確認待ちの操作の見出し（操作した日時と受付ID）。
+  String pendingLabel(CaptureResult result) => [
+    if (result.occurredAt case final at?) '${timeLabel(at.toLocal())}の操作',
+    result.requestId,
+  ].join(' · ');
 
   /// 保存と反映。この端末から保存した依頼と、本体での受付・整理の状況。
   List<Widget> intakeView() {
@@ -83,7 +97,7 @@ extension HubIntake on HubViewState {
                       r.saved
                           ? 'この端末に保存されています'
                           : r.missing
-                          ? 'Inputに依頼のファイルがありません。保存できていないので、取りやめて送り直せます。'
+                          ? 'Inputに依頼のファイルがありません。この操作を破棄すると、送り直せます。'
                           : 'まだ保存を確認できません。同じ操作IDを保持しています。',
                     );
                   }
@@ -98,21 +112,21 @@ extension HubIntake on HubViewState {
       children.add(
         Card(
           child: result.missing
-              // 依頼のファイルがないと確かめられた操作は、確認を繰り返しても進まないので、取りやめられるようにする。
+              // 依頼のファイルがないと確かめられた操作は、確認を繰り返しても進まないので、破棄できるようにする。
               ? Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '保存確認待ち（保存できていません）',
+                        '保存できていない操作',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${result.requestId}\n'
-                        'Inputにこの依頼のファイルがありません（書き込みが届いていません）。'
-                        'この操作を取りやめると、ほかの保存を再開でき、同じ内容を送り直せます。',
+                        '${pendingLabel(result)}\n'
+                        '${unsavedReason(result)}'
+                        '${c.preferenceOperation(result.operationId) ? '並び順や表示の好みをそろえる依頼です。破棄すると、ほかの保存を再開でき、好みはアプリが次の再読込で送り直します。' : '破棄すると、ほかの保存を再開でき、同じ内容を送り直せます。'}',
                         key: Key('pending-missing-${result.requestId}'),
                       ),
                       Align(
@@ -126,7 +140,7 @@ extension HubIntake on HubViewState {
                               onPressed: c.saving
                                   ? null
                                   : () => discardPending(result),
-                              child: const Text('この操作を取りやめる'),
+                              child: const Text('この操作を破棄する'),
                             ),
                           ],
                         ),
@@ -136,7 +150,7 @@ extension HubIntake on HubViewState {
                 )
               : ListTile(
                   title: const Text('保存確認待ち'),
-                  subtitle: Text(result.requestId),
+                  subtitle: Text(pendingLabel(result)),
                   trailing: confirm,
                 ),
         ),

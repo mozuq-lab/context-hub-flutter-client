@@ -205,6 +205,8 @@ extension _CaptureForm on _CaptureDialogState {
           result!.saved ? 'この端末に保存しました' : uncertainSaveText(result!),
         ),
       ),
+    if (result != null && !result!.saved && result!.missing)
+      DiscardUnsavedButton(onPressed: busy ? null : discardUnsaved),
     // メモに出てきた人と「次に話すこと」があれば、会う前・会った後に見返せるよう知らせる。
     if (result?.saved == true)
       for (final (:person, :count) in _agendaPeople)

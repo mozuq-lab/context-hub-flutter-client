@@ -515,10 +515,24 @@ void main() {
     expect(access.requests.length, sent + 1);
     final waiting = c.pending.single;
     expect(waiting.missing, isFalse);
+    // 送る前に、操作IDを端末の設定へ残してある（アプリが終了しても、同じ操作の確認へ戻れる）。
+    Map syncState() =>
+        ((jsonDecode(access.states['settings.json']!)
+                        as Map)['preferenceSync']
+                    as Map)['vaults']
+                as Map;
+    expect(
+      ((syncState().values.single as Map)['ops'] as Map)['basket'],
+      containsPair('id', waiting.operationId),
+    );
+    expect(c.preferenceOperation(waiting.operationId), isTrue);
+    // 止めていることを、好みの画面で伝える。
+    expect(c.preferenceNotice, contains('止めています'));
     // 保存確認待ちの間は、同じまとまりもほかのまとまりも送らない（依頼と操作の記録を増やさない）。
     await c.setPinned('context-hub', true);
     await c.sendPreferences();
     await c.sendPreferences();
+    expect(c.preferenceNotice, contains('止めています'));
     expect(access.requests.length, sent + 1);
     final journals = access.states.keys.where((n) => n.length == 41).length;
     expect(journals, sent + 1);
@@ -535,17 +549,20 @@ void main() {
       ['pins'],
     );
     expect(c.pending, isEmpty);
+    expect(c.preferenceNotice, isNull);
+    expect(c.preferenceOperation(waiting.operationId), isFalse);
     // 送り終えた操作IDは残さない。送ったかごの上限は「送った」と記録する。
-    final settings = jsonDecode(access.states['settings.json']!) as Map;
-    final vault =
-        ((settings['preferenceSync'] as Map)['vaults'] as Map).values.single
-            as Map;
+    final vault = syncState().values.single as Map;
     expect(vault.containsKey('ops'), isFalse);
     expect(vault['dirty'], isEmpty);
     expect((vault['sent'] as Map)['basket'], waiting.requestId);
+    // 送るものがないときは、操作の記録も読まない（再読込のたびに呼ばれるため）。
+    final reads = access.journalLists;
+    await c.sendPreferences();
+    expect(access.journalLists, reads);
   });
 
-  test('届かなかった好みの依頼を取りやめると、新しい操作として送り直す', () async {
+  test('届かなかった好みの依頼を破棄すると、新しい操作として送り直す', () async {
     final access = FailingWriteAccess();
     await access.init();
     final files = multiProjectFiles();
@@ -565,10 +582,15 @@ void main() {
     await c.sendPreferences();
     expect(c.pending.single.operationId, waiting.operationId);
 
+    // 好みをそろえる依頼だと見分けられる（破棄しても、アプリが送り直すと案内する）。
+    expect(c.preferenceOperation(waiting.operationId), isTrue);
+    expect(c.preferenceNotice, contains('止めています'));
+
     access.fail = false;
     await c.discardPending(waiting.operationId);
     expect(c.pending, isEmpty);
     await c.sendPreferences();
+    expect(c.preferenceNotice, isNull);
     expect(access.requests.length, sent + 1);
     expect(access.requests.containsKey(waiting.requestId), isFalse);
     expect(parseMarkdown(access.requests.values.last).body, contains('30000'));
