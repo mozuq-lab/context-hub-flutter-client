@@ -6,7 +6,9 @@ import {tmpdir} from 'node:os';
 import {join,basename} from 'node:path';
 import {parseIntake,defaultConfig,Vault,ingest,readProjects,readProjectStatusChanges,rebuildDashboard,hash} from '../vendor/context-hub/packages/core/dist/index.js';
 const [file,fixture,out]=process.argv.slice(2),raw=await readFile(file,'utf8'),path=`Input/${basename(file)}`,packet=parseIntake(path,raw,8000);
-assert.equal(packet.operation,'project-status');assert.equal(packet.text,'');assert.equal(packet.confirmed,true);
+assert.equal(packet.operation,'project-status');assert.equal(packet.confirmed,true);
+// 本文は休止・完了に添える締めのひとこと（任意）。進行中へ戻す依頼は本文なし。
+if(packet.status==='active')assert.equal(packet.text,'');
 const root=await mkdtemp(join(tmpdir(),'ctx-status-protocol-'));
 try{
  const config=defaultConfig(join(root,'vault'),join(root,'state')),vault=new Vault(config);await vault.init();
@@ -18,7 +20,9 @@ try{
  const ack=JSON.parse(await vault.read(`90_system/intake/${packet.request_id}.json`));
  assert.deepEqual({projectId:ack.result.projectId,status:ack.result.status,deduped:ack.result.deduped},{projectId:packet.project_id,status:packet.status,deduped:false});
  assert.equal((await readProjects(config)).find(p=>p.id===packet.project_id).status,packet.status);
- assert.equal((await readProjectStatusChanges(vault)).length,changesBefore+1);
+ const changes=await readProjectStatusChanges(vault);assert.equal(changes.length,changesBefore+1);
+ const note=packet.text.trim()===''?undefined:changes.find(c=>c.source_event_id===packet.request_id).note;
+ if(packet.text.trim()!=='')assert.ok(note,'締めのひとことが記録されていない');
  assert.equal(await vault.read(path),raw);
  await rebuildDashboard(config,{now:new Date('2026-11-02T00:00:00Z')});
  if(packet.status!=='active')assert.match(await vault.read('HOME.md'),/## 休止・完了（1件）/);

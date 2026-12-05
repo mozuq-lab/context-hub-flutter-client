@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
+import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../../storage/capture_service.dart';
@@ -52,26 +53,127 @@ extension HubProjectActions on HubViewState {
   Future<void> changeStatus(HubProject project) async {
     final hash = project.definitionHash;
     if (hash == null) return;
-    final status = await showDialog<String>(
+    final features = repo.intakeFeatures;
+    // 休止・完了にするときに行き先を選べる、残っている次の一手・未解決。ほかの依頼が反映待ちの項目は数だけ示す。
+    final open = [
+      for (final i in project.nowItems)
+        if (!i.resolved &&
+            (i.section == 'next' || i.section == 'open') &&
+            !repo.takenOver(i.inputId, i.text))
+          i,
+    ];
+    // ほかの依頼が反映待ちの項目と、新しいプロジェクトへ引き継ぐ依頼をした行は、完了・移す依頼が断られるため選ばせない。
+    bool waiting(NowItemRef i) =>
+        repo.itemRequestIdFor(i.key) != null ||
+        repo.scheduleRequestIdFor(i.key) != null ||
+        repo.effortRequestIdFor(i.key) != null ||
+        repo.contextsRequestIdFor(i.key) != null ||
+        repo.stepsRequestIdFor(i.key) != null ||
+        repo.waitRequestIdFor(i.key) != null ||
+        repo.agendaRequestIdFor(i.key) != null ||
+        repo.progressRequestIdFor(i.key) != null ||
+        repo.somedayRequestIdFor(i.key) != null ||
+        repo.correctionRequestIdForInput(i.inputId) != null ||
+        repo.projectCreationTaking(i) != null;
+    final leftovers = [
+      for (final i in open)
+        if (!waiting(i)) i,
+    ];
+    final moveTargets = !features.actionMoves
+        ? const <({String id, String title})>[]
+        : [
+            for (final p in repo.actionableProjects)
+              if (!p.merged &&
+                  p.id != project.id &&
+                  repo.projectMergeRequestIdFor(p.id) == null)
+                (id: p.id, title: p.title),
+            if (features.unassignedActions)
+              (id: unassignedScope, title: 'プロジェクト未定'),
+          ];
+    final choice = await showDialog<ProjectStatusChoice>(
       context: context,
       builder: (_) => ProjectStatusDialog(
         project: project,
-        outcomeSupported: repo.intakeFeatures.projectOutcome != null,
+        outcomeSupported: features.projectOutcome != null,
+        noteLimits: features.statusNote ? features.statusNoteLimits : null,
+        leftovers: leftovers,
+        moveTargets: moveTargets,
+        waitingItems: open.length - leftovers.length,
       ),
     );
-    if (status == null || !mounted) return;
+    if (choice == null || !mounted) return;
+    // 状態変更が断られる状態（呼び名の変更の反映待ちなど）なら、項目の操作も保存しない。
     try {
-      final result = await c.requestProjectStatus(project.id, hash, status);
+      c.checkProjectStatus(project.id, hash, note: choice.note);
+    } catch (e) {
+      notice(context, HubController.message(e));
+      return;
+    }
+    // 残っている項目の操作を先に保存する。1件でも保存できなければ、状態は変えずに止める（選び直せるように）。
+    var done = 0;
+    for (final MapEntry(key: itemKey, value: action) in choice.items.entries) {
+      try {
+        final result = action == 'resolve'
+            ? await c.requestItemResolution(project.id, itemKey, 'resolve')
+            : await c.requestMoveAction(
+                project.id,
+                itemKey,
+                action.substring('move:'.length),
+              );
+        if (!result.saved) {
+          if (mounted) {
+            notice(
+              context,
+              '${done > 0 ? '$done件の操作を依頼しました。' : ''}保存結果を確認できない操作があるため、状態の変更は依頼していません。保存と反映を確認してから、もう一度状態を変えてください。',
+            );
+          }
+          return;
+        }
+        done++;
+        // 移すと項目キーが変わり、元の選択は見つからなくなるため、今日の3つ・持ち越しから外す（行動を移す操作と同じ）。
+        final today = c.today;
+        if (action != 'resolve' &&
+            (today.picked(itemKey) ||
+                today.carry.any((p) => p.itemKey == itemKey))) {
+          try {
+            await c.setToday(project.id, itemKey, false);
+          } catch (_) {
+            // 外せなくても、移す依頼は保存済み。
+          }
+        }
+      } catch (e) {
+        if (mounted) {
+          notice(
+            context,
+            '${done > 0 ? '$done件の操作を依頼しました。' : ''}状態の変更は依頼していません: ${HubController.message(e)}',
+          );
+        }
+        return;
+      }
+      // 途中で画面を移っても、状態の変更まで依頼する（案内だけを省く）。
+    }
+    try {
+      final result = await c.requestProjectStatus(
+        project.id,
+        hash,
+        choice.status,
+        note: choice.note,
+      );
       if (mounted) {
         notice(
           context,
           result.saved
-              ? '状態の変更を依頼しました。Mac miniで処理されると反映されます。'
+              ? '${done > 0 ? '残っていた$done件の操作と、' : ''}状態の変更を依頼しました。Mac miniで処理されると反映されます。'
               : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
         );
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      if (mounted) {
+        notice(
+          context,
+          '${done > 0 ? '$done件の操作は依頼しました。' : ''}${HubController.message(e)}',
+        );
+      }
     }
   }
 

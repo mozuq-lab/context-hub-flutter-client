@@ -2,17 +2,21 @@ part of '../../repository.dart';
 
 // プロジェクトの状態・定義・領域の変更、作成、統合と取り消し。
 
-/// プロジェクトの状態（進行中・休止・完了）の変更。
+/// プロジェクトの状態（進行中・休止・完了）の変更。本文は休止・完了に添える締めのひとこと（任意）で、進行中へ戻す依頼は本文なし。
 final _projectStatusKind = _IntakeKind(
   const ['project-status'],
-  check: (repo, m, doc) => _require(
-    _confirmedEmpty(m, doc) &&
-        _projectTarget(m) &&
-        projectLifecycles.contains(m['status']),
-  ),
+  check: (repo, m, doc) {
+    final note = normalizeDayNote(doc.body);
+    _require(
+      m['confirmed'] == true &&
+          _projectTarget(m) &&
+          projectLifecycles.contains(m['status']) &&
+          (note == null || (m['status'] != 'active' && validStatusNote(note))),
+    );
+  },
   title: (repo, read) {
-    final m = read.m;
-    return '状態変更依頼: ${repo.projects[m['project_id']]?.title ?? m['project_id']} → ${projectLifecycleLabels[m['status']]}';
+    final m = read.m, note = normalizeDayNote(read.doc.body);
+    return '状態変更依頼: ${repo.projects[m['project_id']]?.title ?? m['project_id']} → ${projectLifecycleLabels[m['status']]}${note == null ? '' : '（${clip(note.replaceAll('\n', ' / '), 60)}）'}';
   },
   accept: (repo, read, r, ack, input) {
     _require(

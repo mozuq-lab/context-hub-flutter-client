@@ -28,10 +28,15 @@ String? normalizeDayNote(String text) {
 /// 整えたひとことが本体の検査（300文字・3行まで、改行以外の制御文字なし）を通るか。
 /// 文字数は本体（JavaScriptの文字列の長さ）と同じく、UTF-16の長さで数える。
 bool validDayNote(Object? value) =>
+    validShortNote(value, dayNoteChars, dayNoteLines);
+
+/// 整えた短いひとこと（明日へのひとこと・締めのひとこと）が、本体の検査（[maxChars]文字・[maxLines]行まで、
+/// 改行以外の制御文字なし）を通るか。文字数は本体（JavaScriptの文字列の長さ）と同じく、UTF-16の長さで数える。
+bool validShortNote(Object? value, int maxChars, int maxLines) =>
     value is String &&
     value.isNotEmpty &&
-    value.length <= dayNoteChars &&
-    value.split('\n').length <= dayNoteLines &&
+    value.length <= maxChars &&
+    value.split('\n').length <= maxLines &&
     value
         .split('\n')
         .every(

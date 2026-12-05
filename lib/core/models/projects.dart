@@ -70,6 +70,20 @@ const projectMergeActions = ['merge', 'unmerge'];
 const projectLifecycles = ['active', 'paused', 'done'];
 const projectLifecycleLabels = {'active': '進行中', 'paused': '休止', 'done': '完了'};
 
+/// 本体と同じ、休止・完了にするときに添える締めのひとことの上限（STATUS_NOTE_CHARS・STATUS_NOTE_LINES）。
+/// 本体が対応しているか・上限は`intake-features.json`の`project_status_note`で確かめる（[IntakeFeatures.statusNoteLimits]）。
+const statusNoteChars = 300, statusNoteLines = 3;
+
+/// 締めのひとことの見出し。休止では再開するときの手がかり、完了ではどうなったか・次に活かすことを書く。
+const statusNoteLabels = {'paused': '再開するときの手がかり', 'done': '締めのひとこと'};
+
+/// 整えた締めのひとこと（[normalizeDayNote]と同じ規則で整えたもの）が、本体の検査を通るか。
+bool validStatusNote(Object? value) =>
+    validShortNote(value, statusNoteChars, statusNoteLines);
+
+/// 今の状態（休止・完了）にした切り替えに本人が添えた締めのひとこと。
+typedef StatusNote = ({String status, String note, String changedAt});
+
 /// 本体のretrieve.staleDaysの既定値。HOMEの停滞表示と同じ日数で判断する。
 const projectStaleDays = 14;
 
