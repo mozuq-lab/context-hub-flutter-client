@@ -346,3 +346,15 @@ String _repeatLabelOf(Object? value) {
     return '繰り返し';
   }
 }
+
+/// 続いていない定例を「そのまま」にする依頼（間隔も繰り返しも変えない。本文は空）。
+final _itemRoundKeepKind = _itemMarkKind(
+  'item-round-keep',
+  valid: (m) => true,
+  label: (repo, m) => '続いていない定例を「そのまま」にする依頼',
+  idField: 'keepId',
+  idPrefix: 'RKP',
+  times: (repo) => repo._roundKeepTimes,
+  outstanding: (repo) => repo._outstandingRoundKeeps,
+  what: '定例の「そのまま」',
+);

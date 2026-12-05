@@ -267,7 +267,23 @@ extension HubItemDetail on HubViewState {
                           '見直す日 ${item.reviewAfter}',
                       ].join('・')
                     : null,
-                ops: const ['schedule', 'round-skip'],
+                ops: const ['schedule', 'round-skip', 'round-keep'],
+                extra: [
+                  // 定例の直近の回の続き具合（古い回から。○は完了、－は見送り）。本体が数えたときだけ出す。
+                  if (item.rounds case final rounds?
+                      when item.repeating && rounds.recent.isNotEmpty)
+                    Semantics(
+                      // ○と－の並びは読み上げず、同じ内容の文だけを読む。
+                      label:
+                          '続き具合: ${rounds.label}${rounds.lagging ? '（続いていない）' : ''}${rounds.keptOn == null ? '' : '・${rounds.keptOn}にそのままにした'}',
+                      excludeSemantics: true,
+                      child: Text(
+                        '続き具合: ${rounds.recent.map((a) => a == 'done' ? '○' : '－').join()}  ${rounds.label}${rounds.lagging ? '（続いていない）' : ''}${rounds.keptOn == null ? '' : '・${rounds.keptOn}にそのままにした'}',
+                        key: const Key('detail-rounds'),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                ],
               ),
               mark(
                 'effort',

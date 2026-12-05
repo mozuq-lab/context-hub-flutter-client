@@ -132,6 +132,13 @@ class HubRepository {
   final Map<String, String> _outstandingAgendas = {};
   final Map<String, String> _latestAgendas = {};
 
+  /// 続いていない定例を「そのまま」にした記録の作成時刻（記録IDごと）と、反映を待っている依頼（項目キーごと）。
+  final Map<String, DateTime> _roundKeepTimes = {};
+  final Map<String, String> _outstandingRoundKeeps = {};
+
+  /// 本体が書く増えた・片付けたの週ごとの推移（90_system/item-flow.json）。対応前の本体や読めないときはnull。
+  ItemFlow? itemFlow;
+
   /// 取りかかり中の記録の作成時刻（記録IDごと）と、反映を待っている印の依頼・最新の記録（項目キーごと）。
   final Map<String, DateTime> _progressTimes = {};
   final Map<String, String> _outstandingProgress = {};
@@ -519,6 +526,7 @@ class HubRepository {
     _readSharedPreferences();
     _readSomeday();
     _readWeeklyReview();
+    _readItemFlow();
     _readReferences();
     _readIntake();
     _hideTakenOver();

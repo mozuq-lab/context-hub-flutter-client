@@ -435,3 +435,53 @@ class WeeklyProgress {
     'base': base,
   };
 }
+
+/// 増えた・片付けたの1週分（本体のitem-flow.json）。[week]はその週の月曜日。[open]はその週の残り、[added]は増えた数
+/// （本体が残りを積む前の週はnull）。片付けた数は、完了・解決・誤りとして外した・定例の回の完了・「いつかやる」へ移した。
+class FlowWeek {
+  const FlowWeek({
+    required this.week,
+    required this.open,
+    required this.added,
+    required this.resolved,
+    required this.excluded,
+    required this.rounds,
+    required this.someday,
+  });
+  final String week;
+  final int? open, added;
+  final int resolved, excluded, rounds, someday;
+
+  int get closed => resolved + excluded + rounds + someday;
+}
+
+/// 置き場ごとの推移。[scope]はプロジェクトIDか、プロジェクト未定の`_unassigned`。[growing]は残りが続けて増えていること。
+class FlowScope {
+  const FlowScope({
+    required this.scope,
+    required this.title,
+    required this.growing,
+    required this.weeks,
+  });
+  final String scope, title;
+  final bool growing;
+  final List<FlowWeek> weeks;
+}
+
+/// 本体が書く増えた・片付けたの週ごとの推移（90_system/item-flow.json）。[weeks]は全体（古い週から）、[scopes]は置き場ごと。
+/// [growingWeeks]は「続けて増えている」とみなす週の数。
+class ItemFlow {
+  const ItemFlow({
+    required this.generatedAt,
+    required this.growingWeeks,
+    required this.weeks,
+    required this.scopes,
+  });
+  final DateTime generatedAt;
+  final int growingWeeks;
+  final List<FlowWeek> weeks;
+  final List<FlowScope> scopes;
+
+  FlowScope? scopeOf(String scope) =>
+      scopes.where((s) => s.scope == scope).firstOrNull;
+}

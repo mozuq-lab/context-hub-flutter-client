@@ -246,6 +246,8 @@ extension HubRepositoryNowItems on HubRepository {
       somedaySince: someday is Map ? someday['since'] as String : null,
       somedayReviewed: someday is Map ? someday['reviewed'] as String : null,
       after: after,
+      // 定例の続き具合。形が合わないときは続き具合だけを出さない（項目一覧の全体は捨てない）。
+      rounds: ItemRounds.tryParse(i['rounds']),
     );
   }
 
@@ -474,6 +476,27 @@ extension HubRepositoryNowItems on HubRepository {
         _agendaTimes[id] = at;
         final last = _latestAgendas[key];
         if (last == null || id.compareTo(last) > 0) _latestAgendas[key] = id;
+      } catch (_) {
+        _problem(e.key);
+      }
+    }
+    // 続いていない定例を「そのまま」にした記録。依頼の反映を確かめる時刻だけを読む（続き具合は項目一覧のroundsを使う）。
+    final roundKeepRecord = RegExp(
+      r'^90_system/item-round-keeps/(RKP-[0-9A-HJKMNP-TV-Z]{26})\.json$',
+    );
+    for (final e in _files.entries) {
+      final match = roundKeepRecord.firstMatch(e.key);
+      if (match == null) continue;
+      try {
+        final j = jsonDecode(e.value) as Map<String, dynamic>;
+        final at = timestamp(j['created_at']);
+        if (j['schema_version'] != 1 ||
+            j['id'] != match.group(1) ||
+            j['item_key'] is! String ||
+            at == null) {
+          throw const FormatException();
+        }
+        _roundKeepTimes[j['id'] as String] = at;
       } catch (_) {
         _problem(e.key);
       }

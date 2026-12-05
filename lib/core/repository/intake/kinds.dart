@@ -146,6 +146,7 @@ final List<_IntakeKind> _intakeKinds = [
   _dayCloseKind,
   _itemProgressKind,
   _itemAgendaKind,
+  _itemRoundKeepKind,
 ];
 
 /// 操作名 → 定義。

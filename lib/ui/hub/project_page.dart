@@ -12,6 +12,7 @@ import '../notice.dart';
 import '../parts.dart';
 import '../policy_views.dart';
 import '../save_checks.dart';
+import 'flow_section.dart';
 import 'home_page.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
@@ -497,6 +498,8 @@ extension HubProjectPage on HubViewState {
       ],
       // このプロジェクトで採用した方針（AIへ渡している内容）。
       ...projectPolicySection(context, c, project.id),
+      // このプロジェクトの増えた・片付けたの週ごとの推移。
+      ...flowSection(scope: project.id),
       if (project.resolvedItems.isNotEmpty) ...[
         sectionHeading('解決済み・完了（本人報告）'),
         Card(

@@ -454,6 +454,15 @@ extension HubItemRows on HubViewState {
           value: () => completeRound(project.id, item, 'skip'),
           child: Text(occurrenceActionLabels['skip']!),
         ),
+      if (o.rounds &&
+          item.lagging &&
+          repo.intakeFeatures.roundKeep &&
+          repo.roundKeepRequestIdFor(item.key) == null)
+        PopupMenuItem(
+          key: Key('round-keep-$tag'),
+          value: () => keepRound(project.id, item),
+          child: const Text('続いていない定例をそのままにする'),
+        ),
       if (item.repeating)
         PopupMenuItem(
           key: Key('resolve-$tag'),

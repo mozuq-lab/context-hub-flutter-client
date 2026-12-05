@@ -194,6 +194,10 @@ extension HubRepositoryItemMarks on HubRepository {
   /// 反映を待っている、この項目への「次に話すこと」の依頼（付ける・相手を変える・外す）。
   String? agendaRequestIdFor(String itemKey) => _outstandingAgendas[itemKey];
 
+  /// 反映を待っている「続いていない定例をそのままにする」依頼の受付ID。なければnull。
+  String? roundKeepRequestIdFor(String itemKey) =>
+      _outstandingRoundKeeps[itemKey];
+
   /// この項目の最新の「次に話すこと」の記録のID（外した記録を含む）。記録がなければnull。
   String? latestAgendaIdFor(String itemKey) => _latestAgendas[itemKey];
 
