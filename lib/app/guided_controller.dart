@@ -289,7 +289,8 @@ class GuidedController extends ChangeNotifier {
     final kept = await _persist();
     if (!kept || epoch != _epoch) {
       st.usage = st.usage.add(services.clock(), calls: -1);
-      if (kept && !_disposed) await _persist();
+      // 画面を閉じた後も、利用回数は端末に残す（使った分を数え漏らさない）。
+      if (kept) await _persist();
       throw ModelException(
         kept
             ? '中止しました。'
@@ -299,7 +300,7 @@ class GuidedController extends ChangeNotifier {
     try {
       final reply = await services.model.send(prompt, apiKey: key);
       st.usage = st.usage.add(services.clock(), used: reply.usage);
-      if (epoch != _epoch && !_disposed) _persist();
+      if (epoch != _epoch) _persist();
       return reply;
     } on ModelException catch (e) {
       // 断られた・途中で止まった応答も、使ったトークンは数える。途中で途切れて数え切れない
@@ -310,7 +311,7 @@ class GuidedController extends ChangeNotifier {
         uncertain: e.costUncertain,
       );
       // 中止した後に届いた失敗は画面に出さないが、使った分は残す。
-      if (epoch != _epoch && !_disposed) _persist();
+      if (epoch != _epoch) _persist();
       rethrow;
     }
   }
@@ -526,6 +527,8 @@ class GuidedController extends ChangeNotifier {
     final st = state;
     if (st == null) return false;
     final ok = await store.write(st);
+    // 閉じた後の保存（利用回数を残すため）では、画面へ知らせない。
+    if (_disposed) return ok;
     if (persistFailed != !ok) {
       persistFailed = !ok;
       _changed();

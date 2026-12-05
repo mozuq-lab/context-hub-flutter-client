@@ -120,7 +120,11 @@ class ReviewCandidate {
       kind != 'project' &&
       targetPath != null &&
       dependencies[targetPath] is String;
-  String? get retiredAt => data['retiredAt'] as String?;
+  // 形の違う値（手で書き換えた一覧など）で画面を止めないよう、文字列のときだけ使う。
+  String? get retiredAt => switch (data['retiredAt']) {
+    final String at => at,
+    _ => null,
+  };
 
   /// 採用した方針（判断・好み）の見直しの状態。本体が付けた値で、古い本体・参考知識・形式が読めないときはnull。
   PolicyReviewState? get policyReview =>
@@ -205,7 +209,7 @@ class ReviewRepository {
   static const projectsStaleWarning =
       '一部のプロジェクトの定義が未同期か、一覧を作った後に変更されています。そのプロジェクトは「使う場所」に選べません。同期後、Mac miniでHOMEを更新して再読込してください。';
 
-  ReviewRepository(this.snapshot, Iterable<HubRecord> records) {
+  ReviewRepository(this.snapshot) {
     final staleRejects = IntakeFeatures.parse(
       snapshot.files[intakeFeaturesPath],
     ).staleReject;
@@ -277,7 +281,10 @@ class ReviewRepository {
       // 読めないメモはnullとして残す（根拠のあるすべての候補を未同期扱いにする）。
       final inbox = <Map<String, dynamic>?>[
         for (final entry in snapshot.files.entries)
-          if (entry.key.startsWith('00_inbox/') && entry.key.endsWith('.md'))
+          // 同期の競合コピーは原文として数えない（読めない写しで根拠のある候補が全部未同期にならないように）。
+          if (entry.key.startsWith('00_inbox/') &&
+              entry.key.endsWith('.md') &&
+              !isConflictCopy(entry.key))
             _metaOf(entry.value),
       ];
       final hashes = <String, String?>{};

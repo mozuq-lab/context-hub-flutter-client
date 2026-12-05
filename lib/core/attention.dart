@@ -164,6 +164,9 @@ class AttentionState {
           k: keys[k]!,
         ...current,
       },
+      // 判断待ちが欠けて見えている間（pruneがfalse）は、覚えきれなかった状態を保つ。
+      // 欠けた読み込みで印を外すと、覚えていなかった古い判断待ちが次の読み込みで新着・通知になるため。
+      full: !first && !prune && full,
     );
   }
 

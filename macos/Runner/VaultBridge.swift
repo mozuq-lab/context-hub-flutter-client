@@ -488,8 +488,12 @@ final class VaultBridge {
           guard let path = args["path"] as? String, handle != "sample" else { throw Failure.invalid }
           let file = try vaultFile(root, path)
           // 開くとプログラムとして動く種類（実行ファイル・スクリプト・アプリ・場所へのリンク）は開かない（Dartでも名前で断る）。
-          if let type = UTType(filenameExtension: file.pathExtension),
-             [UTType.executable, .script, .shellScript, .applicationBundle, .application].contains(where: { type.conforms(to: $0) }) {
+          // 拡張子だけでなく、中身から決まる種類と実行の許可も見る（拡張子のない実行ファイルを開かない）。
+          let launchable: [UTType] = [.executable, .script, .shellScript, .applicationBundle, .application]
+          let named = UTType(filenameExtension: file.pathExtension)
+          let actual = (try? file.resourceValues(forKeys: [.contentTypeKey]))?.contentType
+          if [named, actual].contains(where: { type in type.map { t in launchable.contains(where: { t.conforms(to: $0) }) } ?? false })
+              || FileManager.default.isExecutableFile(atPath: file.path) {
             throw Failure.attachment("file_launchable")
           }
           let opened = DispatchQueue.main.sync { NSWorkspace.shared.open(file) }

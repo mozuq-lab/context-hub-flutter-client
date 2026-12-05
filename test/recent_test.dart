@@ -104,6 +104,28 @@ void main() {
       expect(kept.length, RecentStore.maxVaults);
     });
 
+    test('長い見出しが多くても、状態ファイルの上限（64KiB）に収めて保存する', () async {
+      final access = MemoryUIAccess();
+      final store = RecentStore(access);
+      for (var v = 0; v < RecentStore.maxVaults; v++) {
+        await store.write('vault-$v', [
+          for (var i = 0; i < RecentStore.maxItems; i++)
+            RecentEntry(
+              'project',
+              'p-$i',
+              '長い見出し' * 30,
+              at: DateTime.utc(2026, 1, 1).add(Duration(days: v, minutes: i)),
+            ),
+        ]);
+      }
+      final raw = access.states[RecentStore.fileName]!;
+      expect(utf8.encode(raw).length, lessThanOrEqualTo(RecentStore.budget));
+      // 最後に書いたVaultの履歴は残り、古いVaultの履歴から捨てる。
+      final kept = (jsonDecode(raw)['vaults'] as Map);
+      expect(kept['vault-${RecentStore.maxVaults - 1}'], hasLength(RecentStore.maxItems));
+      expect(kept.containsKey('vault-0'), isFalse);
+    });
+
     test('見出しは1行にそろえ、長いものは切る', () {
       final e = RecentEntry('project', 'p-1', '  a\nb\t c  ');
       expect(e.title, 'a b c');

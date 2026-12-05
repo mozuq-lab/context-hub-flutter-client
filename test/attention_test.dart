@@ -175,6 +175,21 @@ void main() {
     expect(complete({...baseFiles(), '00_inbox/broken.md': '壊れた記録'}), isFalse);
   });
 
+  test('覚えきれなかった状態は、判断待ちが欠けて見える読み込みでは外さない', () {
+    final many = [
+      for (var i = 0; i < attentionMaxKeys + 5; i++)
+        AttentionItem('candidate', 'CAN-$i', 'review'),
+    ];
+    final full = const AttentionState().sync('vault-1', many);
+    expect(full.full, isTrue);
+    final partial = full.sync('vault-1', many.take(3).toList(), prune: false);
+    expect(partial.full, isTrue);
+    // 覚えていなかった古い判断待ちを、次の読み込みで新着・通知にしない。
+    expect(partial.unknown(many), isEmpty);
+    // すべて読めた読み込みでは、今の判断待ちだけを覚え直す。
+    expect(full.sync('vault-1', many.take(3).toList()).full, isFalse);
+  });
+
   test('見つからない鍵を残すときは上限に収め、古いものから捨てる', () {
     AttentionItem item(int i) => AttentionItem('draft', 'GDR-$i', project);
     var state = const AttentionState().sync('vault-1', [item(0)]);
