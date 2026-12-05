@@ -1,0 +1,151 @@
+part of '../capture_dialog.dart';
+
+/// Inputへの保存と、保存結果が不明なときの「同じ操作を確認」。
+extension _CaptureSubmit on _CaptureDialogState {
+  Future<void> _settled(CaptureResult r) async {
+    if (r.saved) {
+      await _finish();
+    } else {
+      await _persist();
+    }
+  }
+
+  Future<void> submit() async {
+    // 中身を書かなかったひな形の見出しは保存しない。文字数は取り除いた後の本文で数える。
+    var body = stripEmptyTemplateHeadings(
+      text.text,
+      templateHeadings(_templates),
+    );
+    if (body.trim().isEmpty && text.text.trim().isNotEmpty) {
+      _update(() => error = 'ひな形の見出しだけで、中身がありません。見出しの下に書いてから保存してください。');
+      return;
+    }
+    final file = attachment;
+    if (file != null && (!_canAttach || kind != 'memo' || !reference)) {
+      _update(
+        () => error = 'ファイルを添えられなくなりました（本体か保存先が変わりました）。ファイルを外してから保存してください。',
+      );
+      return;
+    }
+    // ファイルだけを添えたときは、ファイル名を本文にする。
+    if (body.trim().isEmpty && file != null) body = file.name;
+    if (body.trim().isEmpty || body.length > 8000) {
+      _update(() => error = '本文は1〜8000文字で入力してください。');
+      return;
+    }
+    // 日をまたいで開いていたなどで選べない日付になったときは、保存の前に選び直してもらう。
+    if (_canBackdate &&
+        happenedOn != null &&
+        !validHappenedOn(happenedOn, maxDays: _maxBackdateDays)) {
+      _update(() => error = '「いつのこと」の日付は、昨日から$_maxBackdateDays日前までで選び直してください。');
+      return;
+    }
+    final title = _canReference && reference ? _referenceTitleValue : null;
+    if (title != null && !validReferenceTitle(title, max: _referenceTitleMax)) {
+      _update(() => error = '資料の名前は1行・$_referenceTitleMax文字以内で書いてください。');
+      return;
+    }
+    if (title != null &&
+        (widget.controller.repository?.secretInReferenceTitle(title) ??
+            false)) {
+      _update(() => error = referenceTitleSecretMessage);
+      return;
+    }
+    final checked = await checkSecretsBeforeSave(
+      context,
+      body,
+      secrets: widget.controller.repository?.secretPolicy,
+    );
+    if (checked == null || !mounted) return;
+    if (checked != body && checked.length > 8000) {
+      _update(() => error = '伏せ字にすると8000文字を超えます。本文を短くしてください。');
+      return;
+    }
+    // 保存する本文（空の見出しを除き、選んだ場合は伏せ字にしたもの）を画面にも示す。
+    if (checked != text.text) text.text = checked;
+    _update(() {
+      busy = true;
+      locked = true;
+      error = null;
+    });
+    // 保存中に終了されても同じ操作の確認へ戻れるよう、先に操作IDを書きかけへ残す。
+    _debounce?.cancel();
+    await _persist();
+    try {
+      final r = await widget.controller.save(
+        CaptureDraft(
+          operationId: operation,
+          text: text.text,
+          kind: kind,
+          project: project,
+          gitDraftId: widget.draft?.id,
+          gitDraftHash: widget.draft?.hash,
+          meta: widget.answer?.meta,
+          happenedOn: _canBackdate ? happenedOn : null,
+          maxBackdateDays: _maxBackdateDays,
+          continues: widget.continues?.sourceId,
+          reference: _canReference && reference,
+          referenceTitle: title,
+          referenceTitleMax: _referenceTitleMax,
+          attachment: file,
+          attachmentMaxBytes: _attachmentLimits.maxBytes,
+          fileNameMaxBytes: _attachmentLimits.nameMaxBytes,
+        ),
+      );
+      await _settled(r);
+      if (mounted) {
+        _update(() {
+          result = r;
+          _agendaPeople = r.saved
+              ? widget.controller.repository?.agendaPeopleIn(text.text) ??
+                    const []
+              : const [];
+        });
+      }
+    } catch (e) {
+      // 保存の記録（journal）を作る前に止まった場合（ファイルを写せなかった・形式の誤りなど）は、直して送り直せるようにする。
+      // 写しかけのファイルと重ならないよう、次の保存は別の操作IDにする。記録後に結果が不明になった場合は、同じ操作IDで確認する。
+      final state = await widget.controller.operationState(operation);
+      if (mounted) {
+        _update(() {
+          error = HubController.message(e);
+          if (state == null) {
+            locked = false;
+            operation = const Uuid().v4();
+          }
+        });
+        if (state == null) await _persist();
+      }
+    } finally {
+      if (mounted) {
+        _update(() => busy = false);
+      }
+    }
+  }
+
+  Future<void> confirmSame() async {
+    _update(() => busy = true);
+    try {
+      final r = await widget.controller.confirm(operation);
+      await _settled(r);
+      if (mounted) {
+        _update(() {
+          result = r;
+          _confirmedOnce = true;
+          _agendaPeople = r.saved
+              ? widget.controller.repository?.agendaPeopleIn(text.text) ??
+                    const []
+              : const [];
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        _update(() => error = HubController.message(e));
+      }
+    } finally {
+      if (mounted) {
+        _update(() => busy = false);
+      }
+    }
+  }
+}

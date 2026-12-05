@@ -1,0 +1,119 @@
+part of '../capture_dialog.dart';
+
+/// 書きかけの復元・保存・破棄（端末内のみ）。入力の監視に渡す`_schedulePersist`・`_persistNow`は、外せるよう状態クラスに置く。
+extension _CaptureDrafts on _CaptureDialogState {
+  /// 前回の書きかけを戻す。保存済みの操作の書きかけは消し、保存結果が不明なものは確認へ戻す。
+  Future<void> _restore() async {
+    final key = _draftKey;
+    try {
+      _templates = await widget.controller.templates.list();
+      _showRelated = await _drafts.relatedEnabled();
+      if (key == null) return;
+      _keepDrafts = await _drafts.enabled();
+      final stored = await _drafts.read(key);
+      if (stored == null) return;
+      final draft = widget.draft;
+      final projects = widget.controller.repository?.projects ?? const {};
+      if ((draft != null && stored.gitDraftHash != draft.hash) ||
+          (draft != null && stored.project != draft.projectId)) {
+        // 下書きが作り直された場合、古い本文は戻さない。
+        await _drafts.remove(key);
+        return;
+      }
+      final op = stored.operationId;
+      final state = op == null
+          ? null
+          : await widget.controller.operationState(op);
+      if (state == 'saved') {
+        await _drafts.remove(key);
+        return;
+      }
+      if (!mounted || text.text != (draft?.text ?? '')) return;
+      text.text = stored.text;
+      kind = widget.answer != null ? 'memo' : stored.kind;
+      project = draft != null
+          ? draft.projectId
+          : stored.project != null && projects.containsKey(stored.project)
+          ? stored.project
+          : null;
+      // 日付が古くなって選べなくなった書きかけは、今日のことに戻す。
+      happenedOn =
+          _canBackdate &&
+              validHappenedOn(stored.happenedOn, maxDays: _maxBackdateDays)
+          ? stored.happenedOn
+          : null;
+      reference = _canReference && stored.reference;
+      referenceTitle.text = reference ? stored.referenceTitle ?? '' : '';
+      // 保存の記録を作る前に止まった書きかけ（ファイルを写している途中など）も、ファイルは戻せないため選び直してもらう。
+      _lostAttachment = reference && (op == null || state == null)
+          ? stored.attachmentName
+          : null;
+      _restoredAt = stored.updatedAt;
+      if (op != null && state != null) {
+        // 保存を試みた操作は、同じ操作IDで確認だけを行う（再送しない）。
+        operation = op;
+        locked = true;
+        result = CaptureResult(op, '', 'uncertain');
+      }
+    } catch (_) {
+      // 書きかけを戻せなくても入力は始められる。
+    } finally {
+      if (mounted) _update(() => _ready = true);
+    }
+  }
+
+  /// 書きかけを残さない設定では、保存を試みた操作IDだけを残す（本文は[DraftStore]が外す）。
+  Future<void> _persist() async {
+    final key = _draftKey;
+    if (key == null || !_ready || _finished) return;
+    if (!_keepDrafts && !locked) return;
+    await _drafts.write(
+      key,
+      WritingDraft(
+        text: text.text.length > DraftStore.maxChars
+            ? text.text.substring(0, DraftStore.maxChars)
+            : text.text,
+        kind: kind,
+        project: project,
+        gitDraftHash: widget.draft?.hash,
+        operationId: locked ? operation : null,
+        happenedOn: happenedOn,
+        reference: reference,
+        referenceTitle: reference ? _referenceTitleValue : null,
+        attachmentName: reference ? attachment?.name ?? _lostAttachment : null,
+        updatedAt: DateTime.now(),
+      ),
+    );
+  }
+
+  Future<void> _finish() async {
+    _finished = true;
+    _debounce?.cancel();
+    final key = _draftKey;
+    if (key != null) await _drafts.remove(key);
+  }
+
+  /// 戻した書きかけを捨て、最初の状態から書き直す。
+  Future<void> _discard() async {
+    final key = _draftKey;
+    _debounce?.cancel();
+    if (key != null) await _drafts.remove(key);
+    if (!mounted) return;
+    _update(() {
+      _initial();
+      operation = const Uuid().v4();
+      locked = false;
+      result = null;
+      error = null;
+      _restoredAt = null;
+      _confirmedOnce = false;
+      _formGeneration++;
+    });
+  }
+
+  Future<void> _setKeepDrafts(bool value) async {
+    _update(() => _keepDrafts = value);
+    await _drafts.setEnabled(value);
+    if (value) await _persist();
+  }
+}
