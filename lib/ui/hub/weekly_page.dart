@@ -124,6 +124,61 @@ extension HubWeekly on HubViewState {
             !awaitingRound(i, hubToday()),
       );
 
+  /// 続いていない定例（本体が項目一覧に付けた直近の回の続き具合で、見送りが続く・完了が少ない定例）。
+  /// いつかやる・連絡待ちの項目と、「そのまま」を依頼済みの項目は除く。見送りが長く続いている順。
+  List<(WeeklyItem, HubProject?, NowEntry?, NowItemRef)> get weeklyLagging {
+    WeeklyItem row(String scope, String section, NowItemRef i) => WeeklyItem(
+      scope: scope,
+      key: i.key,
+      section: section,
+      label: i.label,
+      text: i.text,
+      date: i.due ?? '',
+    );
+    bool keep(NowItemRef i) =>
+        i.lagging &&
+        !i.someday &&
+        !i.waiting &&
+        repo.roundKeepRequestIdFor(i.key) == null &&
+        // 日付の依頼・完了などの報告が反映待ちの項目は、本体が「そのまま」を断るので出さない。
+        repo.scheduleRequestIdFor(i.key) == null &&
+        repo.itemRequestIdFor(i.key) == null;
+    final rows = <(WeeklyItem, HubProject?, NowEntry?, NowItemRef)>[
+      for (final project in repo.projects.values)
+        if (project.active && !project.merged)
+          for (final section in const ['next', 'open'])
+            for (final entry in project.entriesWithSource(section))
+              if (project.itemOf(entry) case final item?
+                  when !item.resolved && keep(item))
+                (row(project.id, section, item), project, entry, item),
+      for (final item in repo.unassignedOwnActions)
+        if (keep(item)) (row(unassignedScope, 'next', item), null, null, item),
+    ];
+    // 本体の週次レビュー（lagging_repeats）と同じ順: 見送りの連続が長い順、完了の割合が低い順、置き場、項目キー。
+    double ratio(ItemRounds? r) =>
+        r == null || r.recent.isEmpty ? 0 : r.done / r.recent.length;
+    rows.sort((a, b) {
+      final ra = a.$4.rounds, rb = b.$4.rounds;
+      final streak = (rb?.skipStreak ?? 0).compareTo(ra?.skipStreak ?? 0);
+      if (streak != 0) return streak;
+      final done = ratio(ra).compareTo(ratio(rb));
+      if (done != 0) return done;
+      final scope = a.$1.scope.compareTo(b.$1.scope);
+      return scope != 0 ? scope : a.$1.key.compareTo(b.$1.key);
+    });
+    return rows;
+  }
+
+  /// 残りが続けて増えている進行中のプロジェクトとプロジェクト未定（本体の増えた・片付けたの推移から）。
+  List<FlowScope> get weeklyGrowing => [
+    for (final s in repo.itemFlow?.scopes ?? const <FlowScope>[])
+      if (s.growing)
+        if (s.scope == unassignedScope ||
+            (repo.projects[s.scope]?.active == true &&
+                repo.projects[s.scope]?.merged == false))
+          s,
+  ];
+
   /// 次の一手も連絡待ちもない進行中のプロジェクト（足した行動が反映待ちのものは除く）。
   List<HubProject> get weeklyEmptyProjects => [
     for (final p in repo.weeklyReview?.projects ?? const <WeeklyProject>[])
@@ -168,7 +223,10 @@ extension HubWeekly on HubViewState {
           weeklyStalledProgress.length,
     'stale' => weeklyStaleProjects.length,
     'waiting' => weeklyWaiting.length,
-    'dates' => weeklyDated.length,
+    // 期限の来た続いていない定例は、期日の行と定例の行の両方に出るので、項目ごとに1つと数える。
+    'dates' => {
+      for (final r in [...weeklyDated, ...weeklyLagging]) r.$1.key,
+    }.length,
     'someday' => repo.staleSomedayEntries(hubToday(now)).length,
     _ => null,
   };
@@ -515,6 +573,37 @@ extension HubWeekly on HubViewState {
             );
           }
         }
+        // 残りが続けて増えている置き場。次の一手を絞るか、いつかやるへ移すかを考える。
+        final growing = weeklyGrowing;
+        if (growing.isNotEmpty) {
+          body.add(
+            weeklyHeading(
+              '残りが${repo.itemFlow!.growingWeeks}週続けて増えている',
+              key: const Key('weekly-growing'),
+            ),
+          );
+          body.add(
+            weeklyCard([
+              for (final g in growing)
+                ListTile(
+                  key: Key('weekly-growing-${g.scope}'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    g.scope == unassignedScope ? 'プロジェクト未定' : g.title,
+                  ),
+                  subtitle: Text(
+                    '残り ${g.weeks.where((w) => w.open != null).map((w) => '${w.open}').join(' → ')} 件',
+                  ),
+                  trailing: g.scope == unassignedScope
+                      ? null
+                      : const Icon(Icons.chevron_right),
+                  onTap: g.scope == unassignedScope
+                      ? null
+                      : () => widget.onNavigate('project:${g.scope}'),
+                ),
+            ], gap: 0),
+          );
+        }
         if (hinted.isNotEmpty) {
           body.add(weeklyHeading('片付いたかも'));
           body.add(
@@ -607,6 +696,46 @@ extension HubWeekly on HubViewState {
                 style: const TextStyle(fontSize: 12),
               ),
             ),
+          );
+        }
+        // 続いていない定例。間隔を変える・やめる・そのままにするを決める。
+        final lagging = weeklyLagging;
+        if (lagging.isNotEmpty) {
+          body.add(weeklyHeading('続いていない定例', key: const Key('weekly-lagging')));
+          body.add(
+            const Text(
+              '直近の回で見送りが続いている・完了が少ない定例です。間隔を変えるか（「…」の「期日・見直す日」）、やめるか（「定例をやめる」）、このまま続けるかを決めてください。',
+              style: TextStyle(fontSize: 12),
+            ),
+          );
+          body.add(const SizedBox(height: 8));
+          body.add(
+            weeklyCard([
+              for (final r in lagging)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    weeklyRow(r, head: r.$4.rounds!.label),
+                    if (repo.intakeFeatures.roundKeep)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: OutlinedButton(
+                          key: Key(
+                            'weekly-round-keep-${r.$1.key.substring(0, 12)}',
+                          ),
+                          style: compactOutlinedStyle(context),
+                          onPressed:
+                              busy ||
+                                  c.composing ||
+                                  repo.roundKeepRequestIdFor(r.$1.key) != null
+                              ? null
+                              : () => keepRound(r.$1.scope, r.$4),
+                          child: const Text('そのまま続ける'),
+                        ),
+                      ),
+                  ],
+                ),
+            ]),
           );
         }
       case 'someday':

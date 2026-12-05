@@ -701,4 +701,34 @@ extension HubControllerItemMarks on HubController {
           service.saveItemOccurrence(operation, projectId, item, action),
     );
   }
+
+  /// 続いていない定例を「そのまま」にする依頼を保存する（間隔も繰り返しも変えない）。
+  Future<CaptureResult> requestItemRoundKeep(String projectId, String itemKey) {
+    late NowItemRef item;
+    return _confirmedRequest(
+      (parsed) {
+        if (!parsed.intakeFeatures.roundKeep) {
+          throw StateError('Mac miniの本体が定例の「そのまま」に対応していません。本体を更新してください。');
+        }
+        final found = _recordTarget(parsed, projectId, itemKey);
+        if (found == null || !found.repeating) {
+          throw StateError('現状が更新されています。表示を確認してから操作してください。');
+        }
+        if (parsed.roundKeepRequestIdFor(itemKey) != null) {
+          throw StateError('この定例の「そのまま」は依頼済みです。保存と反映を確認してください。');
+        }
+        if (parsed.scheduleRequestIdFor(itemKey) != null) {
+          throw StateError('この項目の日付は依頼済みです。保存と反映を確認してください。');
+        }
+        if (parsed.itemRequestIdFor(itemKey) != null) {
+          throw StateError('この項目の完了・解決の報告が反映されるまで待ってから依頼してください。');
+        }
+        item = found;
+        // 同じ回の並びのまま押し直したときだけ、同じ操作として扱う（新しい回の後に選び直したら別の依頼）。
+        return 'round-keep/$projectId/$itemKey/${found.scheduleId ?? '-'}';
+      },
+      (service, parsed, operation) =>
+          service.saveItemRoundKeep(operation, projectId, item),
+    );
+  }
 }

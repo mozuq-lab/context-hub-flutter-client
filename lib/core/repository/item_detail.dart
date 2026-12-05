@@ -40,13 +40,14 @@ extension HubRepositoryItemDetail on HubRepository {
     'agenda': ('item-agendas', 'AGD'),
     'progress': ('item-progress', 'PROG'),
     'someday': ('item-somedays', 'SMD'),
+    'round-keep': ('item-round-keeps', 'RKP'),
     'resolution': ('item-resolutions', 'RES'),
   };
 
   /// 項目の印・報告の記録をすべて読む（記録IDの順）。読めない記録は飛ばす（注意は各読み取りが出す）。
   List<_ItemRecord> _readItemRecords() {
     final pattern = RegExp(
-      r'^90_system/(item-[a-z]+)/((?:SCH|EFF|CTX|STP|BLK|WAIT|PROG|SMD|RES|AGD)-[0-9A-HJKMNP-TV-Z]{26})\.json$',
+      r'^90_system/(item-[a-z-]+)/((?:SCH|EFF|CTX|STP|BLK|WAIT|PROG|SMD|RKP|RES|AGD)-[0-9A-HJKMNP-TV-Z]{26})\.json$',
     );
     final kinds = {
       for (final e in _eventDirs.entries) e.value.$1: (e.key, e.value.$2),
@@ -206,6 +207,9 @@ extension HubRepositoryItemDetail on HubRepository {
         }
         if ((before['note'] ?? '') == (g['note'] ?? '')) return null;
         return note.isEmpty ? 'どこまで進んだかのひとことを消した' : 'どこまで進んだかを書いた：$note';
+      case 'round-keep':
+        // 本体のhistoryLabelと同じ文。
+        return '続いていない定例を、そのままにした';
       case 'someday':
         final d = j['someday'];
         if (d == null) return '「いつかやる」から戻した';
@@ -339,6 +343,7 @@ extension HubRepositoryItemDetail on HubRepository {
       if (_outstandingBlocks.containsKey(key)) '先に済ませること',
       if (_outstandingWaits.containsKey(key)) '連絡待ち',
       if (_outstandingAgendas.containsKey(key)) '次に話すこと',
+      if (_outstandingRoundKeeps.containsKey(key)) '定例の「そのまま」',
       if (_outstandingProgress.containsKey(key)) '取りかかり中',
       if (_outstandingSomedays.containsKey(key)) '「いつかやる」',
     ];

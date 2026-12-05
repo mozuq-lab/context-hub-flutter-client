@@ -273,6 +273,9 @@ class IntakeFeatures {
   bool get repeatWeekdays => repeat && itemScheduleFields.contains('weekdays');
   bool get occurrence => operations.contains('item-occurrence');
 
+  /// 続いていない定例を「そのまま」にできる（item-round-keep）。
+  bool get roundKeep => operations.contains('item-round-keep');
+
   /// 「記録に聞く」の問いを送れる（本体が受け付け、設定で有効）。
   bool get ask => operations.contains('ask') && askEnabled;
 

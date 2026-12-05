@@ -21,6 +21,56 @@ bool validExclusionNote(Object? value) =>
     value.trim() == value &&
     !RegExp(r'\p{Cc}', unicode: true).hasMatch(value);
 
+/// 定例の続き具合（本体が項目一覧に書く`rounds`）。[recent]は直近の回（古い順、done・skip）、[skipStreak]は最後から続けて
+/// 見送った回の数、[delayDays]は完了した回の期日からの遅れの日数（中央値。完了した回がなければnull）、[lagging]は続いていないか、
+/// [keptOn]は本人が最後に「そのまま」を選んだ日。
+class ItemRounds {
+  const ItemRounds({
+    required this.recent,
+    required this.skipStreak,
+    required this.delayDays,
+    required this.lagging,
+    this.keptOn,
+  });
+  final List<String> recent;
+  final int skipStreak;
+  final int? delayDays;
+  final bool lagging;
+  final String? keptOn;
+
+  int get done => recent.where((a) => a == 'done').length;
+
+  /// 本体の形に合わなければnull（項目一覧の全体は捨てず、続き具合だけを出さない）。
+  static ItemRounds? tryParse(Object? raw) {
+    if (raw is! Map) return null;
+    final recent = raw['recent'],
+        streak = raw['skip_streak'],
+        delay = raw['delay_days'];
+    if (recent is! List ||
+        recent.length > 8 ||
+        recent.any((a) => a != 'done' && a != 'skip') ||
+        streak is! int ||
+        streak < 0 ||
+        streak > recent.length ||
+        (delay != null && (delay is! int || delay < 0)) ||
+        raw['lagging'] is! bool ||
+        (raw['kept_on'] != null && !validScheduleDate(raw['kept_on']))) {
+      return null;
+    }
+    return ItemRounds(
+      recent: List<String>.from(recent),
+      skipStreak: streak,
+      delayDays: delay as int?,
+      lagging: raw['lagging'] as bool,
+      keptOn: raw['kept_on'] as String?,
+    );
+  }
+
+  /// 「直近8回で完了5回・見送り3回続く・遅れ2日ほど」のような短い表示（本体のroundsLabelと同じ）。
+  String get label =>
+      '直近${recent.length}回で完了$done回${skipStreak > 0 ? '・見送り$skipStreak回続く' : ''}${(delayDays ?? 0) > 0 ? '・遅れ$delayDays日ほど' : ''}';
+}
+
 /// 本体がNOWと同時に書く項目一覧の1件。完了・解決、または誤りとして外した項目はresolutionIdを持つ。
 class NowItemRef {
   NowItemRef({
@@ -58,8 +108,15 @@ class NowItemRef {
     this.somedaySince,
     this.somedayReviewed,
     this.after,
+    this.rounds,
   });
   final String key, section, label, text, inputId;
+
+  /// 定例の続き具合（本体のitem-rounds）。回の記録のない定例・繰り返しのない項目・続き具合を知らない本体ではnull。
+  final ItemRounds? rounds;
+
+  /// 続いていない定例（見送りが続く・完了が半分に満たない）。片付いた項目・繰り返しを外した項目では偽。
+  bool get lagging => repeating && (rounds?.lagging ?? false);
 
   /// 本人が付けた「先に済ませること」（本体のitem-blocks）。先の項目の置き場・キーと、付けた時の欄・本文。
   /// 付けていない項目や、先に済ませることを知らない本体ではnull。先の項目の今の状態は[HubRepositoryNowItems.prerequisiteState]で決める。

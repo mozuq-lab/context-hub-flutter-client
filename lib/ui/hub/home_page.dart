@@ -14,6 +14,7 @@ import '../review_view.dart';
 import '../save_checks.dart';
 import '../theme.dart';
 import 'day_close_section.dart';
+import 'flow_section.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'insights_section.dart';
@@ -204,6 +205,7 @@ extension HubHome on HubViewState {
         '生成: ${timeLabel(digest.generatedAt)} · 読み込み: ${timeLabel(repo.snapshot.loadedAt)}',
       ),
       ?weekly,
+      ...flowSection(),
       for (final warning in digest.warnings)
         Padding(
           padding: const EdgeInsets.only(bottom: 10),

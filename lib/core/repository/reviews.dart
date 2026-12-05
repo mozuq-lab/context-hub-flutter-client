@@ -539,6 +539,77 @@ extension HubRepositoryReviews on HubRepository {
     }
   }
 
+  /// 増えた・片付けたの週ごとの推移（本体のitem-flow.json）。読めなければ問題として示し、図を出さない。
+  void _readItemFlow() {
+    const path = '90_system/item-flow.json';
+    final raw = snapshot.files[path];
+    if (raw == null) return;
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      if (newerSchema(j)) {
+        _noteNewer(path);
+        return;
+      }
+      int count(Object? v) {
+        if (v is! int || v < 0) throw const FormatException();
+        return v;
+      }
+
+      int? maybe(Object? v) => v == null ? null : count(v);
+      List<FlowWeek> weeks(Object? v) {
+        if (v is! List) throw const FormatException();
+        return [
+          for (final w in v)
+            if (w is! Map ||
+                !validScheduleDate(w['week']) ||
+                w['closed'] is! Map)
+              throw const FormatException()
+            else
+              FlowWeek(
+                week: w['week'] as String,
+                open: maybe(w['open']),
+                added: maybe(w['added']),
+                resolved: count((w['closed'] as Map)['resolved']),
+                excluded: count((w['closed'] as Map)['excluded']),
+                rounds: count((w['closed'] as Map)['rounds']),
+                someday: count((w['closed'] as Map)['someday']),
+              ),
+        ];
+      }
+
+      final generated = timestamp(j['generated_at']);
+      if (j['schema_version'] != 1 ||
+          generated == null ||
+          j['scopes'] is! List) {
+        throw const FormatException();
+      }
+      itemFlow = ItemFlow(
+        generatedAt: generated,
+        growingWeeks: count(j['growing_weeks']),
+        weeks: weeks(j['weeks']),
+        scopes: [
+          for (final s in j['scopes'] as List)
+            if (s is! Map ||
+                s['scope'] is! String ||
+                (s['scope'] != unassignedScope &&
+                    !projectIdPattern.hasMatch(s['scope'])) ||
+                s['title'] is! String ||
+                s['growing'] is! bool)
+              throw const FormatException()
+            else
+              FlowScope(
+                scope: s['scope'] as String,
+                title: s['title'] as String,
+                growing: s['growing'] as bool,
+                weeks: weeks(s['weeks']),
+              ),
+        ],
+      );
+    } catch (_) {
+      _problem(path);
+    }
+  }
+
   void _readDigest() {
     final raw = snapshot.files['REVIEW.md'];
     if (raw == null) return;

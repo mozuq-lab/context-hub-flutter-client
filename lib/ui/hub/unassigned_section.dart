@@ -490,6 +490,15 @@ extension HubUnassigned on HubViewState {
           value: () => completeRound(unassignedScope, item, 'skip'),
           child: Text(occurrenceActionLabels['skip']!),
         ),
+      if (o.rounds &&
+          item.lagging &&
+          repo.intakeFeatures.roundKeep &&
+          repo.roundKeepRequestIdFor(item.key) == null)
+        PopupMenuItem(
+          key: Key('unassigned-round-keep-$tag'),
+          value: () => keepRound(unassignedScope, item),
+          child: const Text('続いていない定例をそのままにする'),
+        ),
       if (o.calendar)
         PopupMenuItem(
           key: Key('unassigned-calendar-$tag'),

@@ -312,6 +312,29 @@ extension CaptureServiceItemMarks on CaptureService {
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
   });
 
+  /// 続いていない定例を「そのまま」にする依頼。間隔も繰り返しも変えず、本体はこの後の回だけで続いていないかを判断し直す。
+  Future<CaptureResult> saveItemRoundKeep(
+    String operationId,
+    String projectId,
+    NowItemRef item,
+  ) => _serial(() async {
+    if (!_uuid.hasMatch(operationId) ||
+        // プロジェクト未定の本人が追加した行動は、置き場_unassignedで依頼する。
+        (projectId != unassignedScope &&
+            !projectIdPattern.hasMatch(projectId)) ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(item.key) ||
+        !item.repeating) {
+      throw const FormatException('項目と操作を確認してください。');
+    }
+    final fields = <String, dynamic>{
+      'operation': 'item-round-keep',
+      'project_id': projectId,
+      'item_key': item.key,
+      'confirmed': true,
+    };
+    return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
+  });
+
   /// 次の一手・未解決の「先に済ませること」を、[after]の全体（先の項目。先に済ませる順）に置き換える依頼。nullで外す。
   /// 付けられるのはプロジェクトの項目だけ。先の項目は本体が置き場とキーで探し、見当たらなければ断る。
   Future<CaptureResult> saveItemBlocks(

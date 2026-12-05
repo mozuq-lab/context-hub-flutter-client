@@ -617,6 +617,32 @@ extension HubItemActions on HubViewState {
     }
   }
 
+  /// 続いていない定例を「そのまま」にする（間隔も繰り返しも変えない）。週次レビューで見直す一覧に、次の回から数え直すまで出さない。
+  Future<void> keepRound(String projectId, NowItemRef item) async {
+    if (!await confirmAction(
+          '定例をそのままにする',
+          '${item.display}\n\n${item.rounds?.label ?? ''}\n\n間隔も繰り返しも変えずに続けます。これから後の回で、また続いていなければ見直す一覧に戻ります。'
+              '間隔を変えるときは「…」の「期日・見直す日」から、やめるときは「定例をやめる」を使ってください。',
+          'そのままにする',
+        ) ||
+        !mounted) {
+      return;
+    }
+    try {
+      final result = await c.requestItemRoundKeep(projectId, item.key);
+      if (mounted) {
+        notice(
+          context,
+          result.saved
+              ? '定例の「そのまま」を依頼しました。Mac miniで処理されると、見直す一覧から外れます。'
+              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+        );
+      }
+    } catch (e) {
+      if (mounted) notice(context, HubController.message(e));
+    }
+  }
+
   /// 「片付いたかも」が違うときに、そのメモからの候補を見送る。項目は未解決のまま残る。
   Future<void> dismissHint(
     HubProject project,
