@@ -474,6 +474,13 @@
 - 受付の読み取り（`_readIntake`、1,525行）は、依頼の種類ごとの形の確認（`_checkIntakeRequest`）と受付の一覧の見出し（`_intakeTitle`）を別の関数にしました。形の確認は副作用がなく、合わなければ例外で読めない依頼として扱う点も同じです。`scripts/check_file_sizes.sh`の警告から`repository`系のファイルは消えました。
 - 未検証: Mac・Androidの実機での表示（ネイティブ側の変更はありません）。
 
+## 全体レビューの指摘の修正（2026-12-05）
+
+- 今日の3つの定例: 定例の項目には「完了にする」（定例そのものを終える報告）を出さず、「今回を完了」で回の依頼（`item-occurrence`）だけを保存すること、依頼が反映待ちの間と本体が次の回の期日を付けた後は済んだものとして示すこと、選んだ日から後に回を片付けた定例は翌日に持ち越さないことを、単体テストとwidgetテストで確認（`test/today_test.dart`）。
+- 保存確認待ち: Inputへ書けなかった操作は依頼のファイルがないと確かめて取りやめられること、取りやめた操作IDでは保存も確認もしないこと、アプリを起動し直しても保存確認待ちに戻らないこと、依頼のファイルがある・あるかを確かめられない操作と別のVaultの操作は取りやめられないことを単体テストで確認（`test/capture_test.dart`）。「保存と反映」から取りやめた後、書きかけのメモを新しい操作として送り直せること、確かめられない保存確認待ちには取りやめを出さないことをwidgetテストで確認（`test/draft_test.dart`）。
+- 好みをそろえる依頼: 保存結果が不明になった後は依頼と操作の記録を増やさないこと、同じ操作の保存を確かめた後は同じ内容を作り直さず残りのまとまりだけを送ること、届かなかった依頼を取りやめると新しい操作として送り直すことを確認（`test/recurring_ask_preferences_test.dart`）。
+- 実機（Mac・Android）での書き込み失敗の再現は未検証です。SAFやハードリンクを作れない保存先で、書き込みが失敗した後に依頼のファイルが「ない」と読めることは、テスト用のアクセスで確かめた範囲です。
+
 ## 再検証
 
 基本検証は `scripts/verify.sh`、release生成は `scripts/build.sh macos` と `scripts/build.sh android` です。上流protocol検査はDartテストから本体を呼び出します。GitHub Actions（`.github/workflows/ci.yml`）も、push・pull requestごとにLinux上で `scripts/verify.sh` を実行します（submoduleを含めて取得し、Node 24とFlutter 3.47.9を用意します。actionsはcommitのSHAで固定し、権限は`contents: read`だけです）。MacのSwift検査とビルド、Androidのビルドは含みません。Release用のビルドと公開は別のワークフロー（`.github/workflows/release.yml`。READMEの「リリースの自動公開」）で、pull requestで `android/`・`macos/`・`scripts/build.sh` などを変えたときも、両OSのビルドだけを確かめます。

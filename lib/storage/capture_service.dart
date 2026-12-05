@@ -20,11 +20,20 @@ part 'capture/review_requests.dart';
 part 'capture/withdraw.dart';
 
 class CaptureResult {
-  const CaptureResult(this.operationId, this.requestId, this.state);
+  const CaptureResult(
+    this.operationId,
+    this.requestId,
+    this.state, {
+    this.missing = false,
+  });
   final String operationId;
   final String requestId;
   final String state;
   bool get saved => state == 'saved';
+
+  /// 保存を確かめられず、Inputに依頼のファイルがないと確かめられた（書き込みが届いていない）。
+  /// このときだけ、本人が操作を取りやめられる（[CaptureService.discard]）。確かめられなかったときはfalse。
+  final bool missing;
 }
 
 class _CaptureQueue {
@@ -41,9 +50,10 @@ class CaptureService {
   final VaultLocation location;
   static final _queues = Expando<_CaptureQueue>();
 
-  /// 保存を確かめた（saved）journalの名前。journalはこのアプリだけが書き、書くときはここから
-  /// 外すので、一度検証したものは再読込のたびに読み直さない（journalは消さずに残るため、
-  /// 読み直すと保存の数だけネイティブ呼び出しが増える）。アプリを起動し直すと1回ずつ検証する。
+  /// 保存を確かめた（saved）・本人が取りやめた（discarded）journalの名前。どちらも結果が決まっていて、
+  /// もう変わらない。journalはこのアプリだけが書き、書くときはここから外すので、一度検証したものは
+  /// 再読込のたびに読み直さない（journalは消さずに残るため、読み直すと保存の数だけネイティブ呼び出しが増える）。
+  /// アプリを起動し直すと1回ずつ検証する。
   static final _savedJournals = Expando<Set<String>>();
   Set<String> get _saved => _savedJournals[access] ??= <String>{};
   Future<T> _serial<T>(Future<T> Function() action) {
@@ -89,14 +99,14 @@ class CaptureService {
           !_uuid.hasMatch(j['operationId'] as String) ||
           j['requestId'] !=
               'REQ-${(j['operationId'] as String).replaceAll('-', '')}' ||
-          !['saved', 'uncertain', 'prepared'].contains(j['state']) ||
+          !['saved', 'uncertain', 'prepared', 'discarded'].contains(j['state']) ||
           !RegExp(r'^[a-f0-9]{64}$').hasMatch(j['rootHash'] as String) ||
           !RegExp(r'^[a-f0-9]{64}$').hasMatch(j['fingerprint'] as String) ||
           !RegExp(r'^[a-f0-9]{64}$').hasMatch(j['rawHash'] as String) ||
           DateTime.tryParse(j['occurredAt'] as String) == null) {
         throw const FormatException();
       }
-      if (j['state'] == 'saved') _saved.add(name);
+      if (j['state'] == 'saved' || j['state'] == 'discarded') _saved.add(name);
       return j;
     } catch (_) {
       // どの操作の記録かを示し、Vaultの受付状況で同じREQ IDを確かめられるようにする。
@@ -132,10 +142,15 @@ class CaptureService {
     if (j['rootHash'] != digest(location.identity)) {
       throw StateError('この操作は別のVaultに属しています。元のVaultを選択してください。');
     }
-    var state = 'uncertain';
+    if (j['state'] == 'discarded') throw StateError(_discardedMessage);
+    // 依頼のファイルが「ない」と確かめられたとき（[missing]）と、確かめられなかったときを分ける。
+    // どちらも再送はしないが、ないと確かめられた操作は本人が取りやめられる。
+    var state = 'uncertain', missing = false;
     try {
       final raw = await access.readRequest(location, j['requestId'] as String);
-      if (raw != null && digest(raw) == j['rawHash']) {
+      if (raw == null) {
+        missing = true;
+      } else if (digest(raw) == j['rawHash']) {
         state = 'saved';
       }
     } catch (_) {
@@ -148,8 +163,15 @@ class CaptureService {
     } catch (_) {
       state = 'uncertain';
     }
-    return CaptureResult(j['operationId'], j['requestId'], state);
+    return CaptureResult(
+      j['operationId'],
+      j['requestId'],
+      state,
+      missing: missing,
+    );
   }
+
+  static const _discardedMessage = 'この操作は取りやめ済みです。もう一度操作してください。';
 
   /// この端末のjournalがある依頼（受付IDから操作IDへ）。名前だけから作り、journalの中身は読まない
   /// （別のVaultの依頼が混ざることがある。取り下げるときにjournalで確かめる）。
@@ -186,6 +208,8 @@ class CaptureService {
     if (await access.readState(name) != null) {
       final old = await _readJournal(name);
       if (old != null) {
+        // 取りやめた操作IDでは保存し直さない（取りやめた後で前の書き込みが届いても、同じ受付IDの依頼を2つ作らない）。
+        if (old['state'] == 'discarded') throw StateError(_discardedMessage);
         if (old['fingerprint'] != fingerprint) {
           throw StateError('この操作IDの内容は変更できません。まず保存状況を確認してください。');
         }
@@ -236,23 +260,80 @@ class CaptureService {
     return _confirm(await _journal('$operationId.json'));
   });
 
-  /// 操作journalの状態（saved・uncertain・prepared）。journalがなければnull。別のVaultの操作は対象外。
+  /// 保存を確かめられない操作を、本人が取りやめる。Inputに依頼のファイルがないと、いま確かめられたときだけ
+  /// （書き込みが届いていない）。ファイルがある・確かめられないときは取りやめない（結果不明は確認のみ）。
+  /// 取りやめた操作は保存確認待ちから外れ、同じ操作IDでは保存し直さない（送り直すときは新しい操作IDにする）。
+  Future<void> discard(String operationId) => _serial(() async {
+    if (!_uuid.hasMatch(operationId)) {
+      throw const FormatException('操作IDが不正です。');
+    }
+    final name = '$operationId.json', j = await _journal(name);
+    if (j['rootHash'] != digest(location.identity)) {
+      throw StateError('この操作は別のVaultに属しています。元のVaultを選択してください。');
+    }
+    if (j['state'] == 'discarded') return;
+    if (j['state'] == 'saved') {
+      throw StateError('この操作は保存されています。取りやめる必要はありません。');
+    }
+    final String? raw;
+    try {
+      raw = await access.readRequest(location, j['requestId'] as String);
+    } catch (_) {
+      throw StateError(
+        '依頼のファイルがあるかを確かめられないため、取りやめられません。保存先を確かめてから、もう一度試してください。',
+      );
+    }
+    if (raw != null) {
+      throw StateError(
+        digest(raw) == j['rawHash']
+            ? 'この操作は保存されています。「同じ操作を確認」を押してください。'
+            : '同じ受付IDの依頼がInputにあるため、取りやめられません。同期の競合を確かめてください。',
+      );
+    }
+    j['state'] = 'discarded';
+    _saved.remove(name);
+    await access.writeState(name, jsonEncode(j));
+  });
+
+  /// 操作journalの状態（saved・uncertain・prepared）。journalがない・取りやめた操作はnull
+  /// （どちらも、新しい操作IDで保存し直せる）。別のVaultの操作は対象外。
   Future<String?> journalState(String operationId) => _serial(() async {
     if (!_uuid.hasMatch(operationId)) return null;
     if (await access.readState('$operationId.json') == null) return null;
     final j = await _readJournal('$operationId.json');
-    if (j == null || j['rootHash'] != digest(location.identity)) return null;
+    if (j == null ||
+        j['rootHash'] != digest(location.identity) ||
+        j['state'] == 'discarded') {
+      return null;
+    }
     return j['state'] as String;
   });
+
+  /// 保存を確かめられていない操作（保存確認待ち）。依頼のファイルがないと確かめられた操作には[CaptureResult.missing]を付ける。
   Future<List<CaptureResult>> pending() => _serial(() async {
     final results = <CaptureResult>[];
     for (final name in await _journalNames()) {
       if (_saved.contains(name)) continue;
       final j = await _readJournal(name);
       if (j == null) continue;
-      if (j['rootHash'] == digest(location.identity) && j['state'] != 'saved') {
+      if (j['rootHash'] == digest(location.identity) &&
+          j['state'] != 'saved' &&
+          j['state'] != 'discarded') {
+        var missing = false;
+        try {
+          missing =
+              await access.readRequest(location, j['requestId'] as String) ==
+              null;
+        } catch (_) {
+          /* 確かめられなければ、確認だけを出す。 */
+        }
         results.add(
-          CaptureResult(j['operationId'], j['requestId'], 'uncertain'),
+          CaptureResult(
+            j['operationId'],
+            j['requestId'],
+            'uncertain',
+            missing: missing,
+          ),
         );
       }
     }

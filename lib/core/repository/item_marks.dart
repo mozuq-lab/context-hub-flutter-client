@@ -80,6 +80,9 @@ extension HubRepositoryItemMarks on HubRepository {
   String? scheduleRequestIdFor(String itemKey) =>
       _outstandingSchedules[itemKey];
 
+  /// 反映を待っている、この項目の定例の回を片付ける（完了・見送り）依頼があるか。
+  bool roundRequested(String itemKey) => _outstandingRounds.contains(itemKey);
+
   /// 反映を待っている、この項目への手間の目安の依頼。
   String? effortRequestIdFor(String itemKey) => _outstandingEfforts[itemKey];
 
@@ -237,6 +240,7 @@ extension HubRepositoryItemMarks on HubRepository {
             .firstOrNull;
     if (item.state == 'waiting') {
       _outstandingSchedules[key] = item.id;
+      _outstandingRounds.add(key);
     } else if (item.state == 'accepted') {
       final generated = unassigned
           ? unassignedItemsGeneratedAt
@@ -247,6 +251,7 @@ extension HubRepositoryItemMarks on HubRepository {
               receivedAt == null ||
               generated.isBefore(receivedAt))) {
         _outstandingSchedules[key] = item.id;
+        _outstandingRounds.add(key);
         item.detail = 'Mac miniが受け取り済み。現状の同期を待っています。';
       } else {
         item.detail =

@@ -570,6 +570,14 @@ extension HubItemActions on HubViewState {
     }
   }
 
+  /// 定例の今の回を片付けられるか（行のボタン・「…」・詳細画面・今日の3つで共通）。日付の依頼が反映待ちの間は出さない。
+  /// プロジェクト未定の行では、本人が追加した行動に、記録に対応した本体のときだけ。
+  bool canCompleteRound(NowItemRef item, {bool unassigned = false}) =>
+      item.repeating &&
+      repo.intakeFeatures.occurrence &&
+      repo.scheduleRequestIdFor(item.key) == null &&
+      (!unassigned || (item.action && repo.intakeFeatures.unassignedRecords));
+
   /// 定例の今の回を完了にする・見送る。本体が次の回の期日を付け、項目は欄に残る。
   Future<void> completeRound(
     String projectId,

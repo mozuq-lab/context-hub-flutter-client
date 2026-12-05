@@ -162,6 +162,43 @@ extension HubControllerPreferences on HubController {
     if (sent != null) vault['sent'] = _mapOf(vault, 'sent')..[group] = sent;
   }
 
+  /// 送っている途中のまとまりの操作IDと、送る内容のhash（端末の設定の`ops`）。なければnull。
+  ({String id, String hash})? _preferenceOperation(
+    String identity,
+    String group,
+  ) {
+    final vault = _syncFor(identity);
+    if (vault == null) return null;
+    if (_mapOf(vault, 'ops')[group] case {
+      'id': final String id,
+      'hash': final String hash,
+    } when _operationIdPattern.hasMatch(id)) {
+      return (id: id, hash: hash);
+    }
+    return null;
+  }
+
+  /// 送っている途中のまとまりの操作IDを残す。nullなら外す（送り終えた・この操作IDでは送れない）。
+  void _setPreferenceOperation(
+    String identity,
+    String group,
+    ({String id, String hash})? operation,
+  ) {
+    final vault = _syncFor(identity);
+    if (vault == null) return;
+    final ops = _mapOf(vault, 'ops');
+    if (operation == null) {
+      ops.remove(group);
+    } else {
+      ops[group] = {'id': operation.id, 'hash': operation.hash};
+    }
+    ops.isEmpty ? vault.remove('ops') : vault['ops'] = ops;
+  }
+
+  static final _operationIdPattern = RegExp(
+    r'^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$',
+  );
+
   /// 本人の変更に付ける日時。知っている版（この端末の版とVaultの版）より必ず後にする。
   DateTime _stamp(String identity, String group) {
     var known = _preferenceTime(group, identity);
@@ -219,6 +256,11 @@ extension HubControllerPreferences on HubController {
     _sendingPreferences = true;
     final notices = <String>[];
     try {
+      final service = CaptureService(access, target);
+      // 保存確認待ちの操作がある間は、ほかの依頼と同じく送らない（結果が不明のまま、依頼を重ねて作らない）。
+      // 読込の途中でも確かめられるよう、操作の記録を直接読む。
+      final waiting = await service.pending();
+      if (!still() || waiting.isNotEmpty) return;
       for (final group in _dirtyOf(identity)) {
         final at = _preferenceTime(group, identity) ?? _stamp(identity, group);
         Map<String, Object?>? value;
@@ -274,13 +316,40 @@ extension HubControllerPreferences on HubController {
           );
           continue;
         }
-        final result = await CaptureService(
-          access,
-          target,
-        ).savePreferences(const Uuid().v4(), payload);
+        // 同じ内容は同じ操作IDで送る（結果が不明になった後は、新しい依頼を作らずに同じ操作の保存を確かめる）。
+        // 操作IDは送る前に端末の設定へ残す。残せなければ、今回は送らない。
+        // 本人が取りやめた操作・記録を作る前に止まった操作（どちらも何も送っていない）は、新しい操作IDで送る。
+        final hash = digest(payload), kept = _preferenceOperation(identity, group);
+        final reuse =
+            kept != null &&
+            kept.hash == hash &&
+            await service.journalState(kept.id) != null;
         if (!still()) return;
+        final operation = reuse ? kept.id : const Uuid().v4();
+        if (!reuse) {
+          _setPreferenceOperation(identity, group, (id: operation, hash: hash));
+          try {
+            await _writeSettings();
+          } catch (_) {
+            _setPreferenceOperation(identity, group, kept);
+            continue;
+          }
+          if (!still()) return;
+        }
+        final result = await service.savePreferences(operation, payload);
+        if (!still()) return;
+        if (!result.saved) {
+          // 結果が不明なら、残りのまとまりも送らない。保存と反映に保存確認待ちとして出す。
+          pending = [
+            for (final p in pending)
+              if (p.operationId != result.operationId) p,
+            result,
+          ];
+          break;
+        }
+        _setPreferenceOperation(identity, group, null);
         // 送っている間に本人がもう一度変えたまとまりは、次にまた送る。
-        if (result.saved && _preferenceTime(group, identity) == at) {
+        if (_preferenceTime(group, identity) == at) {
           _setPreferenceState(
             identity,
             group,

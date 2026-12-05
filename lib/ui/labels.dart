@@ -2,6 +2,13 @@ import '../app/controller.dart';
 import '../core/happened.dart';
 import '../core/models.dart';
 import '../core/repository.dart';
+import '../storage/capture_service.dart' show CaptureResult;
+
+/// 保存を確かめられなかったときの案内。Inputに依頼のファイルがないと確かめられたときは、同じ操作の確認では進まないので、
+/// 取りやめて送り直せることを伝える。
+String uncertainSaveText(CaptureResult result) => result.missing
+    ? '保存できていません（Inputに依頼のファイルがありません）。この画面を閉じ、「保存と反映」でこの操作を取りやめると、送り直せます。'
+    : '保存確認待ちです。再送せず同じ操作を確認してください。';
 
 /// 空の文字列をnullにする（表示を省く判定に使う）。
 extension BlankToNull on String {

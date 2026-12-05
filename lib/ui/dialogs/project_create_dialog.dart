@@ -7,6 +7,7 @@ import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../../storage/capture_service.dart';
+import '../labels.dart' show uncertainSaveText;
 import '../parts.dart';
 import '../save_checks.dart';
 
@@ -311,7 +312,7 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
                   child: NoticeBox(
                     result!.saved
                         ? 'この端末に作成の依頼を保存しました'
-                        : '保存確認待ちです。再送せず同じ操作を確認してください。',
+                        : uncertainSaveText(result!),
                   ),
                 ),
               if (locked && result != null)

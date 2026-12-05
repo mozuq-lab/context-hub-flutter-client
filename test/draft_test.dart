@@ -38,6 +38,16 @@ class LosingAccess extends MemoryUIAccess {
   }
 }
 
+/// Inputへ書けない（保存先に書き込めないなど。何も書かずに失敗する）アクセス。
+class FailingWriteAccess extends MemoryUIAccess {
+  bool fail = false;
+  @override
+  Future<void> writeRequest(VaultLocation l, String id, String raw) async {
+    if (fail) throw StateError('書込不可');
+    await super.writeRequest(l, id, raw);
+  }
+}
+
 WritingDraft draft(String text, {DateTime? at, String? op}) =>
     WritingDraft(text: text, updatedAt: at ?? DateTime.now(), operationId: op);
 
@@ -490,5 +500,76 @@ void main() {
     expect(find.byKey(const Key('draft-restored')), findsNothing);
     expect(find.byKey(const Key('save-memo')), findsOneWidget);
     expect(access.states[DraftStore.fileName], isNot(contains('後で確認されたメモ')));
+  });
+
+  testWidgets('Inputへ書けなかった保存は、保存と反映で取りやめて、書きかけを送り直せる', (tester) async {
+    final access = FailingWriteAccess()..fail = true;
+    final c = await openSample(tester, access);
+    await openForm(tester);
+    await tester.enterText(find.byKey(const Key('memo-text')), '届かなかったメモ');
+    await tester.tap(find.byKey(const Key('save-memo')));
+    await tester.pumpAndSettle();
+    // 依頼のファイルがないと確かめられたときは、確認を繰り返させず、取りやめられることを伝える。
+    expect(
+      find.textContaining('保存できていません（Inputに依頼のファイルがありません）'),
+      findsOneWidget,
+    );
+    await closeForm(tester);
+    final waiting = c.pending.single;
+    expect(waiting.missing, isTrue);
+
+    await tester.tap(find.byKey(const Key('nav-intake')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(Key('pending-missing-${waiting.requestId}')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(Key('pending-discard-${waiting.requestId}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('取りやめる'));
+    await tester.pumpAndSettle();
+    expect(c.pending, isEmpty);
+    expect(
+      find.byKey(Key('pending-discard-${waiting.requestId}')),
+      findsNothing,
+    );
+    expect(access.requests, isEmpty);
+
+    // 書きかけは残っていて、同じ操作の確認ではなく、新しい操作として送り直せる。
+    access.fail = false;
+    await openForm(tester);
+    expect(find.byKey(const Key('draft-restored')), findsOneWidget);
+    expect(find.byKey(const Key('confirm-same')), findsNothing);
+    await tester.tap(find.byKey(const Key('save-memo')));
+    await tester.pumpAndSettle();
+    expect(find.text('この端末に保存しました'), findsOneWidget);
+    expect(access.requests.keys.single, isNot(waiting.requestId));
+    expect(
+      parseMarkdown(access.requests.values.single).body.trim(),
+      '届かなかったメモ',
+    );
+    expect(c.pending, isEmpty);
+  });
+
+  testWidgets('依頼のファイルがあるかを確かめられない保存確認待ちには、取りやめを出さない', (tester) async {
+    final access = LosingAccess()..lose = true;
+    final c = await openSample(tester, access);
+    await openForm(tester);
+    await tester.enterText(find.byKey(const Key('memo-text')), '結果不明のメモ');
+    await tester.tap(find.byKey(const Key('save-memo')));
+    await tester.pumpAndSettle();
+    await closeForm(tester);
+    final waiting = c.pending.single;
+    expect(waiting.missing, isFalse);
+    await tester.tap(find.byKey(const Key('nav-intake')));
+    await tester.pumpAndSettle();
+    expect(find.text('同じ操作を確認'), findsOneWidget);
+    expect(
+      find.byKey(Key('pending-discard-${waiting.requestId}')),
+      findsNothing,
+    );
+    await expectLater(c.discardPending(waiting.operationId), throwsStateError);
+    await tester.pumpAndSettle();
+    expect(c.pending.single.operationId, waiting.operationId);
   });
 }

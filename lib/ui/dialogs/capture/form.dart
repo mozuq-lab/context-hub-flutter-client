@@ -202,7 +202,7 @@ extension _CaptureForm on _CaptureDialogState {
       Padding(
         padding: const EdgeInsets.only(top: 12),
         child: NoticeBox(
-          result!.saved ? 'この端末に保存しました' : '保存確認待ちです。再送せず同じ操作を確認してください。',
+          result!.saved ? 'この端末に保存しました' : uncertainSaveText(result!),
         ),
       ),
     // メモに出てきた人と「次に話すこと」があれば、会う前・会った後に見返せるよう知らせる。

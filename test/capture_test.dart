@@ -10,6 +10,12 @@ class TempAccess extends VaultAccess {
   late Directory directory;
   int writes = 0;
   bool loseResponse = false;
+
+  /// Inputへ書けない（保存先に書き込めないなど。何も書かずに失敗する）。
+  bool refuseWrite = false;
+
+  /// 依頼のファイルを読めない（あるかどうかを確かめられない）。
+  bool unreadableRequests = false;
   Future<void> init() async {
     directory = await Directory.systemTemp.createTemp(
       'context-hub-client-test-',
@@ -22,12 +28,14 @@ class TempAccess extends VaultAccess {
   File state(String name) => File('${directory.path}/state/$name');
   @override
   Future<String?> readRequest(VaultLocation l, String id) async {
+    if (unreadableRequests) throw StateError('読取不可');
     final f = request(l, id);
     return await f.exists() ? f.readAsString() : null;
   }
 
   @override
   Future<void> writeRequest(VaultLocation l, String id, String raw) async {
+    if (refuseWrite) throw StateError('書込不可');
     final f = request(l, id);
     await f.parent.create(recursive: true);
     if (await f.exists()) {
@@ -267,6 +275,82 @@ void main() {
     expect((await restarted.confirm(op)).state, 'uncertain');
     expect((await restarted.save(draft)).state, 'uncertain');
     expect(access.writes, 1);
+  });
+  test('Inputへ書けなかった操作は、依頼のファイルがないと確かめて取りやめられ、新しい操作で送り直せる', () async {
+    access.refuseWrite = true;
+    final failed = await service.save(draft);
+    expect((failed.state, failed.missing), ('uncertain', true));
+    // 確認を繰り返しても、ファイルがないので保存済みにはならない（再送もしない）。
+    final again = await service.confirm(op);
+    expect((again.state, again.missing), ('uncertain', true));
+    final waiting = (await service.pending()).single;
+    expect((waiting.operationId, waiting.missing), (op, true));
+
+    await service.discard(op);
+    expect(await service.pending(), isEmpty);
+    // 取りやめた操作は、journalのない操作と同じく、新しい操作IDで送り直す。
+    expect(await service.journalState(op), isNull);
+    access.refuseWrite = false;
+    final message = isA<StateError>().having(
+      (e) => e.message,
+      'message',
+      contains('取りやめ済み'),
+    );
+    await expectLater(service.save(draft), throwsA(message));
+    await expectLater(service.confirm(op), throwsA(message));
+    expect(access.writes, 0);
+    // 取りやめは繰り返しても同じ。アプリを起動し直しても保存確認待ちに戻らない。
+    await service.discard(op);
+    final restarted = CaptureService(access, location);
+    expect(await restarted.pending(), isEmpty);
+    expect(await restarted.journalRequests(), isEmpty);
+    const next = '99999999-2222-4333-8444-555555555555';
+    final resent = await restarted.save(
+      CaptureDraft(operationId: next, text: draft.text, project: draft.project),
+    );
+    expect(resent.saved, isTrue);
+    expect(access.writes, 1);
+    expect(await access.readRequest(location, failed.requestId), isNull);
+  });
+  test('依頼のファイルがある・あるかを確かめられない操作は取りやめられない', () async {
+    // 書けたが応答が届かず、読み返しもできなかった（結果不明）。
+    access
+      ..loseResponse = true
+      ..unreadableRequests = true;
+    final lost = await service.save(draft);
+    expect((lost.state, lost.missing), ('uncertain', false));
+    expect((await service.pending()).single.missing, isFalse);
+    await expectLater(
+      service.discard(op),
+      throwsA(
+        isA<StateError>().having(
+          (e) => e.message,
+          'message',
+          contains('確かめられない'),
+        ),
+      ),
+    );
+    // 読めるようになると、届いていた依頼は取りやめられず、確認で保存済みになる。
+    access.unreadableRequests = false;
+    expect((await service.pending()).single.missing, isFalse);
+    await expectLater(
+      service.discard(op),
+      throwsA(
+        isA<StateError>().having(
+          (e) => e.message,
+          'message',
+          contains('保存されています'),
+        ),
+      ),
+    );
+    expect((await service.confirm(op)).saved, isTrue);
+    await expectLater(service.discard(op), throwsStateError);
+    expect(await service.journalState(op), 'saved');
+    // 別のVaultの操作は取りやめられない。
+    await expectLater(
+      CaptureService(access, const VaultLocation('two', '別')).discard(op),
+      throwsStateError,
+    );
   });
   test('出来事の日付は、本体が示すさかのぼれる日数で確かめる', () async {
     final old = addScheduleDays(hubToday(), -400);

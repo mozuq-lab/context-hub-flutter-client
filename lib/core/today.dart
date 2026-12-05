@@ -203,15 +203,37 @@ TodayEntry todayEntry(HubRepository repo, TodayPick pick) {
   return TodayEntry(pick, project, item);
 }
 
-/// 持ち越すか（日付が変わったときに、まだ片付いていないか）。
+/// [since]（今日の3つを選んだ日）から後に、選んだ定例の回を片付けたか（完了・見送り）。
+///
+/// 定例は回を片付けても項目が欄に残り、期日だけが次の回へ進む。アプリは回の記録を読まないので、
+/// 日付から振り返る画面と同じ見分け方（本体が付けた次の回の期日の記録）で判定する。
+/// 反映が日付をまたいだ回も拾えるよう、選んだ日より後の日も見る。
+bool todayRoundCleared(HubRepository repo, TodayPick pick, String? since) {
+  if (since == null) return false;
+  for (final date in repo.dayDates.reversed) {
+    if (date.compareTo(since) < 0) break;
+    if (repo
+        .dayView(date)
+        .routines
+        .any((r) => r.item?.key == pick.itemKey)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// 持ち越すか（日付が変わったときに、まだ片付いていないか）。[since]は今日の3つを選んだ日。
 ///
 /// NOWから見つからない項目は、同期の途中や読取の失敗で見えないだけのこともあるため、持ち越して本人に外してもらう。
-bool todayOpen(HubRepository repo, TodayPick pick) {
+bool todayOpen(HubRepository repo, TodayPick pick, {String? since}) {
   final entry = todayEntry(repo, pick);
   if (entry.missing) return true;
   // 完了・解決や誤りとして外す報告を送って反映を待っている項目も、片付いたものとして扱う。
   // 「いつかやる」へ移した項目は、今はやらないと決めたものなので持ち越さない。
+  // 定例は、選んだ日から後に回を片付けた（依頼して反映を待っている回も含む）なら持ち越さない。
   return !entry.done &&
       !entry.someday &&
-      repo.itemRequestIdFor(pick.itemKey) == null;
+      repo.itemRequestIdFor(pick.itemKey) == null &&
+      !repo.roundRequested(pick.itemKey) &&
+      !todayRoundCleared(repo, pick, since);
 }

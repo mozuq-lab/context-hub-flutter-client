@@ -12,6 +12,7 @@ import 'package:context_hub_client/core/templates.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'capture_test.dart' show TempAccess, location;
+import 'draft_test.dart' show FailingWriteAccess, LosingAccess;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
 import 'next_actions_test.dart' show multiProjectFiles;
@@ -493,6 +494,84 @@ void main() {
     expect(c.preferenceSyncEnabled, isFalse);
     final settings = jsonDecode(access.states['settings.json']!) as Map;
     expect((settings['preferenceSync'] as Map)['device'], startsWith('app-'));
+  });
+
+  test('好みの依頼は、保存結果が不明になっても重ねて作らず、同じ操作の保存を確かめてから続きを送る', () async {
+    final access = LosingAccess();
+    await access.init();
+    final files = multiProjectFiles();
+    access.current = fixture(files);
+    final c = HubController(access, sampleLoader: () async => files);
+    addTearDown(c.dispose);
+    await c.useSample();
+    await c.enablePreferenceSync(useVault: false);
+    final sent = access.requests.length;
+    expect(sent, 3);
+
+    // 書き込みの応答が届かず、読み返しもできない（保存結果が不明）。
+    access.lose = true;
+    await c.setBasketLimit(30000);
+    await c.sendPreferences();
+    expect(access.requests.length, sent + 1);
+    final waiting = c.pending.single;
+    expect(waiting.missing, isFalse);
+    // 保存確認待ちの間は、同じまとまりもほかのまとまりも送らない（依頼と操作の記録を増やさない）。
+    await c.setPinned('context-hub', true);
+    await c.sendPreferences();
+    await c.sendPreferences();
+    expect(access.requests.length, sent + 1);
+    final journals = access.states.keys.where((n) => n.length == 41).length;
+    expect(journals, sent + 1);
+
+    // 同じ操作の保存を確かめた後は、同じ内容を作り直さず、残りのまとまりだけを送る。
+    access.lose = false;
+    expect((await c.confirm(waiting.operationId)).saved, isTrue);
+    await c.sendPreferences();
+    final bodies = access.requests.values.map((r) => parseMarkdown(r).body);
+    expect(bodies.where((b) => b.contains('30000')).length, 1);
+    expect(access.requests.length, sent + 2);
+    expect(
+      preferenceGroupsOf(parseMarkdown(access.requests.values.last).body),
+      ['pins'],
+    );
+    expect(c.pending, isEmpty);
+    // 送り終えた操作IDは残さない。送ったかごの上限は「送った」と記録する。
+    final settings = jsonDecode(access.states['settings.json']!) as Map;
+    final vault =
+        ((settings['preferenceSync'] as Map)['vaults'] as Map).values.single
+            as Map;
+    expect(vault.containsKey('ops'), isFalse);
+    expect(vault['dirty'], isEmpty);
+    expect((vault['sent'] as Map)['basket'], waiting.requestId);
+  });
+
+  test('届かなかった好みの依頼を取りやめると、新しい操作として送り直す', () async {
+    final access = FailingWriteAccess();
+    await access.init();
+    final files = multiProjectFiles();
+    access.current = fixture(files);
+    final c = HubController(access, sampleLoader: () async => files);
+    addTearDown(c.dispose);
+    await c.useSample();
+    await c.enablePreferenceSync(useVault: false);
+    final sent = access.requests.length;
+
+    access.fail = true;
+    await c.setBasketLimit(30000);
+    await c.sendPreferences();
+    final waiting = c.pending.single;
+    expect(waiting.missing, isTrue);
+    expect(access.requests.length, sent);
+    await c.sendPreferences();
+    expect(c.pending.single.operationId, waiting.operationId);
+
+    access.fail = false;
+    await c.discardPending(waiting.operationId);
+    expect(c.pending, isEmpty);
+    await c.sendPreferences();
+    expect(access.requests.length, sent + 1);
+    expect(access.requests.containsKey(waiting.requestId), isFalse);
+    expect(parseMarkdown(access.requests.values.last).body, contains('30000'));
   });
 
   testWidgets('定例の項目で今回を完了でき、日付の画面で繰り返しを選べる', (tester) async {

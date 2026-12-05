@@ -31,6 +31,26 @@ extension HubIntake on HubViewState {
     }
   }
 
+  /// 保存できなかった操作（Inputに依頼のファイルがないと確かめられたもの）を取りやめる。
+  Future<void> discardPending(CaptureResult result) async {
+    if (!await confirmAction(
+          '保存できなかった操作を取りやめる',
+          '${result.requestId}\n\nInputにこの依頼のファイルがないことを確かめました。この操作はMac miniへ届いていません。'
+              '取りやめると保存確認待ちから外れ、ほかの保存を再開できます。'
+              '同じ内容は、もう一度操作して送り直してください（書きかけのメモは「メモを追加」に残っています）。',
+          '取りやめる',
+        ) ||
+        !mounted) {
+      return;
+    }
+    try {
+      await c.discardPending(result.operationId);
+      if (mounted) notice(context, '操作を取りやめました。必要なら、もう一度操作してください。');
+    } catch (e) {
+      if (mounted) notice(context, HubController.message(e));
+    }
+  }
+
   /// 保存と反映。この端末から保存した依頼と、本体での受付・整理の状況。
   List<Widget> intakeView() {
     final children = <Widget>[];
@@ -51,34 +71,74 @@ extension HubIntake on HubViewState {
       );
     }
     for (final result in c.pending) {
+      final confirm = TextButton(
+        onPressed: c.saving
+            ? null
+            : () async {
+                try {
+                  final r = await c.confirm(result.operationId);
+                  if (mounted) {
+                    notice(
+                      context,
+                      r.saved
+                          ? 'この端末に保存されています'
+                          : r.missing
+                          ? 'Inputに依頼のファイルがありません。保存できていないので、取りやめて送り直せます。'
+                          : 'まだ保存を確認できません。同じ操作IDを保持しています。',
+                    );
+                  }
+                } catch (e) {
+                  if (mounted) {
+                    notice(context, HubController.message(e));
+                  }
+                }
+              },
+        child: const Text('同じ操作を確認'),
+      );
       children.add(
         Card(
-          child: ListTile(
-            title: const Text('保存確認待ち'),
-            subtitle: Text(result.requestId),
-            trailing: TextButton(
-              onPressed: c.saving
-                  ? null
-                  : () async {
-                      try {
-                        final r = await c.confirm(result.operationId);
-                        if (mounted) {
-                          notice(
-                            context,
-                            r.saved
-                                ? 'この端末に保存されています'
-                                : 'まだ保存を確認できません。同じ操作IDを保持しています。',
-                          );
-                        }
-                      } catch (e) {
-                        if (mounted) {
-                          notice(context, HubController.message(e));
-                        }
-                      }
-                    },
-              child: const Text('同じ操作を確認'),
-            ),
-          ),
+          child: result.missing
+              // 依頼のファイルがないと確かめられた操作は、確認を繰り返しても進まないので、取りやめられるようにする。
+              ? Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '保存確認待ち（保存できていません）',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${result.requestId}\n'
+                        'Inputにこの依頼のファイルがありません（書き込みが届いていません）。'
+                        'この操作を取りやめると、ほかの保存を再開でき、同じ内容を送り直せます。',
+                        key: Key('pending-missing-${result.requestId}'),
+                      ),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Wrap(
+                          spacing: 2,
+                          children: [
+                            confirm,
+                            TextButton(
+                              key: Key('pending-discard-${result.requestId}'),
+                              onPressed: c.saving
+                                  ? null
+                                  : () => discardPending(result),
+                              child: const Text('この操作を取りやめる'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              : ListTile(
+                  title: const Text('保存確認待ち'),
+                  subtitle: Text(result.requestId),
+                  trailing: confirm,
+                ),
         ),
       );
     }

@@ -162,6 +162,34 @@ extension HubControllerCapture on HubController {
     }
   }
 
+  /// 保存を確かめられない操作を取りやめる。Inputに依頼のファイルがないと確かめられたとき（[CaptureResult.missing]）だけ。
+  /// 取りやめると保存確認待ちから外れ、ほかの保存を再開できる。同じ内容は、新しい操作として送り直す。
+  Future<void> discardPending(String operation) async {
+    final target = location;
+    if (target == null || saving) {
+      throw StateError('保存先を確認してください。');
+    }
+    saving = true;
+    _changed();
+    try {
+      // Mac miniが受け付けた記録が届いている依頼は、書き込みが届いていたものなので取りやめない。
+      final requestId = 'REQ-${operation.replaceAll('-', '')}';
+      if (repository?.snapshot.files.containsKey(
+            '90_system/intake/$requestId.json',
+          ) ??
+          false) {
+        throw StateError('Mac miniがこの依頼を受け付けています。取りやめずに、再読込して保存と反映を確かめてください。');
+      }
+      await CaptureService(access, target).discard(operation);
+      // 取りやめた操作IDは使い回さない（同じ内容の次の依頼は、新しい操作IDで送る）。
+      _reviewOperations.removeWhere((_, value) => value == operation);
+    } finally {
+      saving = false;
+      if (!_disposed) await reload();
+      _changed();
+    }
+  }
+
   /// ファイルを選んでメモに添えられるか（端末と本体の両方が対応し、架空サンプルでない）。
   bool get attachmentsAvailable =>
       access.attachmentsSupported &&
