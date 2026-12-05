@@ -48,6 +48,16 @@ class FailingWriteAccess extends MemoryUIAccess {
   }
 }
 
+/// 状態ファイル（書きかけ）の読み出しに失敗するアクセス。
+class UnreadableDraftsAccess extends MemoryUIAccess {
+  bool broken = false;
+  @override
+  Future<String?> readState(String name) async {
+    if (broken && name == DraftStore.fileName) throw StateError('読取不可');
+    return super.readState(name);
+  }
+}
+
 WritingDraft draft(String text, {DateTime? at, String? op}) =>
     WritingDraft(text: text, updatedAt: at ?? DateTime.now(), operationId: op);
 
@@ -213,6 +223,56 @@ void main() {
       expect(await again.enabled(), isFalse);
       expect(await again.read(key), isNull);
       expect(access.states[DraftStore.fileName], isNot(contains('途中')));
+    });
+
+    test('状態ファイルを読めない間は書かず、読めたら残っていた書きかけに、その間の変更を重ねる', () async {
+      final access = UnreadableDraftsAccess();
+      final a = DraftStore.keyFor('v'),
+          b = DraftStore.keyFor('v', gitDraftId: 'GDR-X'),
+          c = DraftStore.keyFor('v', continues: 'IN-1'),
+          d = DraftStore.keyFor('w');
+      final before = DraftStore(access);
+      await before.write(a, draft('残っていたメモ'));
+      await before.write(b, draft('保存を試みた下書き', op: 'op-b'));
+      await before.write(c, draft('後で消す続き'));
+      final saved = access.states[DraftStore.fileName]!;
+
+      // 読めない間は、残っている書きかけと操作IDを空で上書きしない。この起動中に書いた分は手元に持つ。
+      access.broken = true;
+      final store = DraftStore(access);
+      expect(await store.read(a), isNull);
+      await store.write(d, draft('読めない間に書いたメモ', op: 'op-d'));
+      await store.remove(c);
+      expect(access.states[DraftStore.fileName], saved);
+      expect((await store.read(d))!.operationId, 'op-d');
+
+      // 読めるようになったら、残っていた内容に、読めない間の変更（追加と削除）を重ねて書く。
+      access.broken = false;
+      expect((await store.read(a))!.text, '残っていたメモ');
+      expect((await store.read(b))!.operationId, 'op-b');
+      expect((await store.read(d))!.text, '読めない間に書いたメモ');
+      expect(await store.read(c), isNull);
+      await store.write(a, draft('書き足したメモ'));
+      final again = DraftStore(access);
+      expect((await again.read(a))!.text, '書き足したメモ');
+      expect((await again.read(b))!.operationId, 'op-b');
+      expect((await again.read(d))!.operationId, 'op-d');
+      expect(await again.read(c), isNull);
+
+      // 読めない間に「残さない」へ変えた設定も、読めたときに残っていた書きかけへ当てる。
+      access.broken = true;
+      final off = DraftStore(access);
+      await off.setEnabled(false);
+      access.broken = false;
+      expect(await off.enabled(), isFalse);
+      expect(await off.read(a), isNull);
+      expect((await off.read(b))!.text, '');
+      expect((await off.read(b))!.operationId, 'op-b');
+      await off.setRelatedEnabled(false);
+      final last = DraftStore(access);
+      expect(await last.enabled(), isFalse);
+      expect(await last.read(a), isNull);
+      expect((await last.read(d))!.operationId, 'op-d');
     });
 
     test('壊れた記録は空として扱い、操作journalの検査にも含めない', () async {

@@ -26,6 +26,16 @@ class FailingStateAccess extends MemoryUIAccess {
   }
 }
 
+/// 端末の設定ファイルの読み出しに失敗する端末。
+class UnreadableSettingsAccess extends MemoryUIAccess {
+  bool broken = false;
+  @override
+  Future<String?> readState(String name) async {
+    if (broken && name == 'settings.json') throw StateError('読取不可');
+    return super.readState(name);
+  }
+}
+
 /// Vaultの読取を1回だけ失敗させる端末。
 class FlakySnapshotAccess extends MemoryUIAccess {
   bool failSnapshot = false;
@@ -70,6 +80,45 @@ void main() {
     });
     expect(after['homeWidget'], before['homeWidget']);
     expect(after['seen'], before['seen']);
+  });
+
+  test('端末の設定を読めない間は設定を書かず、読めた後は残したピン留め・ウィジェット・既読を使う', () async {
+    final access = UnreadableSettingsAccess();
+    final files = multiProjectFiles();
+    access.current = fixture(files);
+    final first = HubController(access, sampleLoader: () async => files);
+    await first.useSample();
+    await first.setPinned('old-plan', true);
+    await first.setHomeWidget(const HomeWidgetSettings(showText: true));
+    final target = first.location!;
+    final saved = access.states['settings.json']!;
+    first.dispose();
+
+    final c = HubController(access, sampleLoader: () async => files);
+    addTearDown(c.dispose);
+    access.broken = true;
+    await c.activate(target);
+    // 読めなかったことを知らせ、残した設定を空の設定で上書きしない。Vaultは読める。
+    expect(c.error, contains('端末に残した設定を読めなかった'));
+    expect(c.repository, isNotNull);
+    expect(access.states['settings.json'], saved);
+    // 読めない間の変更は、保存できたように見せない。
+    await expectLater(c.setPinned('context-hub', true), throwsStateError);
+    expect(c.pinnedProjectIds, isEmpty);
+    expect(access.states['settings.json'], saved);
+
+    access.broken = false;
+    await c.reload();
+    expect(c.error, isNull);
+    expect(c.pinnedProjectIds, ['old-plan']);
+    expect(c.homeWidget, const HomeWidgetSettings(showText: true));
+    await c.setPinned('context-hub', true);
+    final after = jsonDecode(access.states['settings.json']!) as Map;
+    expect(after['pins'], {
+      'sample': ['old-plan', 'context-hub'],
+    });
+    expect(after['homeWidget'], (jsonDecode(saved) as Map)['homeWidget']);
+    expect(after['seen'], (jsonDecode(saved) as Map)['seen']);
   });
 
   test('ピン留めしたプロジェクトを本人が決めた順で先頭に、残りは今までの順に並べる', () {

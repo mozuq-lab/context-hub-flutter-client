@@ -111,6 +111,80 @@ void main() {
     expect(find.textContaining('Mac miniの判断待ち'), findsWidgets);
     expect(t.takeException(), isNull);
   });
+  testWidgets('提案された使う場所が今は選べないときは、選び直すまで採用できない', (t) async {
+    t.view.physicalSize = const Size(1280, 1000);
+    t.view.devicePixelRatio = 1;
+    final files = reviewFiles(),
+        root = jsonDecode(files['90_system/review/index.json']!) as Map,
+        project = (root['projects'] as List).single as Map;
+    Map target(String hash) => {
+      'scope': 'project',
+      'projectId': project['id'],
+      'projectHash': hash,
+    };
+    // 方針の候補には定義が変わる前のプロジェクトを、知識の候補には今のプロジェクトを、使う場所として提案する。
+    files['90_system/review/index.json'] = jsonEncode({
+      ...root,
+      'items': [
+        for (final i in root['items'] as List)
+          if (i['status'] == 'pending' && i['kind'] == 'decision')
+            {...i as Map, 'suggestedTarget': target('f' * 64)}
+          else if (i['status'] == 'pending' && i['kind'] == 'knowledge')
+            {...i as Map, 'suggestedTarget': target(project['hash'] as String)}
+          else
+            i,
+      ],
+    });
+    final a = MemoryUIAccess();
+    a.current = VaultSnapshot(files);
+    final c = HubController(a, sampleLoader: () async => files);
+    addTearDown(() {
+      c.dispose();
+      t.view.resetPhysicalSize();
+      t.view.resetDevicePixelRatio();
+    });
+    await t.pumpWidget(ContextHubApp(controller: c));
+    await t.pumpAndSettle();
+    await c.useSample();
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('nav-review')));
+    await t.pumpAndSettle();
+    bool canApprove() =>
+        t
+            .widget<FilledButton>(find.byKey(const Key('review-approve')))
+            .onPressed !=
+        null;
+    final stale = c.review!.pending.firstWhere((i) => i.kind == 'decision');
+    await t.tap(find.byKey(Key('review-${stale.id}')));
+    await t.pumpAndSettle();
+    // 欄が空のまま「採用する」を押せるようにしない。選び直せば採用できる。
+    expect(find.textContaining('使う場所は未定です'), findsOneWidget);
+    expect(canApprove(), isFalse);
+    await t.ensureVisible(find.byKey(const Key('review-target')));
+    await t.tap(
+      find
+          .descendant(
+            of: find.byKey(const Key('review-target')),
+            matching: find.byType(TextField),
+          )
+          .first,
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.text('すべての作業（共通）').last);
+    await t.pumpAndSettle();
+    expect(canApprove(), isTrue);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    // 今も選べる提案は、選んだ状態で開く。
+    final fresh = c.review!.pending.firstWhere((i) => i.kind == 'knowledge');
+    await t.ensureVisible(find.byKey(Key('review-${fresh.id}')));
+    await t.tap(find.byKey(Key('review-${fresh.id}')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('使う場所は未定です'), findsNothing);
+    expect(canApprove(), isTrue);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('モバイル幅の一覧と履歴がoverflowしない', (t) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;

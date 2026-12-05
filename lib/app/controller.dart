@@ -435,9 +435,16 @@ class HubController extends ChangeNotifier {
       _initializeSeen();
       _syncAttention();
       _syncToday();
-      await _writeSettings();
-      await _syncPreferences();
+      // 設定を書けなくても（端末の設定を読めない間も含む）、保存できていない操作の確認は飛ばさない。
+      Object? settingsError;
+      try {
+        await _writeSettings();
+      } catch (e) {
+        settingsError = e;
+      }
+      if (settingsError == null) await _syncPreferences();
       await _pending(target, epoch);
+      if (settingsError != null) throw settingsError;
     } catch (e) {
       if (epoch == _epoch) {
         error = message(e);

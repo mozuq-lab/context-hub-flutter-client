@@ -446,6 +446,12 @@ class _ReviewDetailState extends State<ReviewDetail> {
     );
   }
 
+  /// 「使う場所」の選択肢にある採用先か。統合済みのプロジェクトと、定義が一覧と食い違うプロジェクトは選べない。
+  bool _selectable(AdoptionTarget t) =>
+      c.review?.targetAvailable(t) == true &&
+      (t.scope != 'project' ||
+          c.repository?.projects[t.projectId]?.merged != true);
+
   Widget _targetPicker(ReviewCandidate item) {
     // 統合済みのプロジェクトは採用先にできない（本体が受け付けない）ので、選択肢から外す。
     final projects =
@@ -558,6 +564,11 @@ class _ReviewDetailState extends State<ReviewDetail> {
         if (item.suggestedTarget?.scope == 'project') {
           selectedTarget = item.suggestedTarget;
         }
+      }
+      // 統合済み・定義が変わったプロジェクトは選択肢にない。選んだままにせず、選び直してもらう
+      // （欄が空なのに「採用する」を押せる状態にしない）。
+      if (selectedTarget case final t? when !_selectable(t)) {
+        selectedTarget = null;
       }
       return Scaffold(
         appBar: AppBar(

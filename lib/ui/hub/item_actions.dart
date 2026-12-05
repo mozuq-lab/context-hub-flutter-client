@@ -414,12 +414,15 @@ extension HubItemActions on HubViewState {
             item: item,
             choices: choices,
             max: max < itemBlocksMax ? max : itemBlocksMax,
+            // 先の項目は、いまの置き場（統合先・移した先）で選んだ状態にする。記録に残した置き場のままだと、
+            // 統合・移動の後に「先に済ませる項目が見つかりません」になる。
             current: [
               for (final a in item.after?.items ?? const <ItemAfterRef>[])
                 if (repo.findPrerequisite(a) case final found?
-                    when !found.resolved &&
-                        choices.any((c) => c.item.key == found.key))
-                  (scope: a.projectId, key: found.key),
+                    when !found.resolved)
+                  if (choices.where((c) => c.item.key == found.key).firstOrNull
+                      case final choice?)
+                    (scope: choice.scope, key: found.key),
             ],
           ),
         );

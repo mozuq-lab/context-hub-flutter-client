@@ -27,6 +27,34 @@ void main() {
     }
   });
 
+  test('「PW」の鍵と、暗証番号・PINの数字を本体と同じように伏せる', () {
+    // 本体の試験データ（secret-cases.json）に足した例と同じ。固定上流を進めた後は、上の試験が同じ例を読む。
+    const cases = [
+      (
+        'PW: hunter22x と pw=abc12345',
+        'PW: [伏せ字:パスワード等] と pw=[伏せ字:パスワード等]',
+        2,
+      ),
+      ('mpw: abcdef12 と pwned: abcdef12', 'mpw: abcdef12 と pwned: abcdef12', 0),
+      (
+        '暗証番号：0412、PINは 9876、PINコード: 135790',
+        '暗証番号：[伏せ字:パスワード等]、PINは [伏せ字:パスワード等]、PINコード: [伏せ字:パスワード等]',
+        3,
+      ),
+      ('暗証番号は「0412」、pin=4321', '暗証番号は「[伏せ字:パスワード等]」、pin=[伏せ字:パスワード等]', 2),
+      (
+        '暗証番号は4桁で、spin: 1234 と PIN: 12a4、PIN: 123456789',
+        '暗証番号は4桁で、spin: 1234 と PIN: 12a4、PIN: 123456789',
+        0,
+      ),
+    ];
+    for (final (text, redacted, count) in cases) {
+      expect(redactSecrets(text), redacted, reason: text);
+      expect(findSecrets(text), hasLength(count), reason: text);
+      expect(redactSecrets(redacted), redacted, reason: text);
+    }
+  });
+
   test('種類ごとの件数を短く示す', () {
     final findings = findSecrets(
       'password=hunter2pass と token: abcdefgh と sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123',

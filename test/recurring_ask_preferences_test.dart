@@ -477,6 +477,23 @@ void main() {
     expect(c.pinnedProjectIds, ['old-plan', 'context-hub']);
     expect(c.basket.maxChars, 30000);
 
+    // 自動の読込でも、ほかの端末の新しいピン留めを取り込む。
+    access.current = fixture({
+      ...files,
+      clientPreferencesPath: preferencesFile({
+        'pins': {
+          'updated_at': newer.add(const Duration(minutes: 1)).toIso8601String(),
+          'device': 'app-android',
+          'request_id': 'REQ-${'d' * 32}',
+          'value': {
+            'ids': ['side-app', 'old-plan'],
+          },
+        },
+      }),
+    });
+    expect(await c.refreshQuietly(), isTrue);
+    expect(c.pinnedProjectIds, ['side-app', 'old-plan']);
+
     // ひな形に秘密情報らしい文字列があれば、ひな形は送らずに知らせる。
     await c.saveTemplates([
       const MemoTemplate(

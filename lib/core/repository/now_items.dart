@@ -29,7 +29,8 @@ extension HubRepositoryNowItems on HubRepository {
                 : j['reason'] != null || j['note'] != null)) {
           throw const FormatException();
         }
-        final id = j['id'] as String, key = j['item_key'] as String;
+        // 統合元のプロジェクトで付けた記録は、統合先の項目の記録として読む。
+        final id = j['id'] as String, key = _settledItemKey(j);
         _resolutionTimes[id] = at;
         if (j['action'] == 'reopen') _reopenIds.add(id);
         final last = _latestResolutions[key];
@@ -51,6 +52,26 @@ extension HubRepositoryNowItems on HubRepository {
         _problem(e.key);
       }
     }
+  }
+
+  /// 統合元のプロジェクトで付けた記録の項目キーを、統合先でのキーに読み替える（本体のretargetItemRecordと同じ作り方）。
+  /// 項目キーはプロジェクトIDを含むので、記録に残した欄・根拠の入力・本文から求め直す。
+  /// 統合していないプロジェクトの記録と、欄・根拠・本文のない記録はそのまま。
+  /// 統合を取り消した後の読み替え（本体のsettleItemRecordsの後半）は行わない。
+  String _settledItemKey(Map<String, dynamic> j) {
+    final project = j['project_id'], key = j['item_key'] as String;
+    if (project is! String || project == unassignedScope) return key;
+    final target = resolveProject(project),
+        section = j['section'],
+        input = j['input_id'],
+        text = j['text'];
+    if (target == project ||
+        section is! String ||
+        input is! String ||
+        text is! String) {
+      return key;
+    }
+    return digest('$target\n$section\n$input\n$text');
   }
 
   /// 項目一覧の1件を読む。形式に合わなければFormatException。プロジェクトの項目一覧と「プロジェクト未定」の項目一覧で共通。
@@ -639,8 +660,11 @@ extension HubRepositoryNowItems on HubRepository {
 
   /// 項目の元のメモが、本人がそのプロジェクトを指定して保存したものか。
   /// そうでなければ、プロジェクトとの関連はAIの推定（「別のプロジェクトの話」として外すと関連も外れる）。
-  bool itemOwnedByProject(String projectId, NowItemRef item) =>
-      _unitBySource[item.inputId]?.root.metadata['project'] == projectId;
+  /// 統合したプロジェクトを指定したメモは、統合先を指定したものとして扱う（本体と同じ）。
+  bool itemOwnedByProject(String projectId, NowItemRef item) {
+    final given = _unitBySource[item.inputId]?.root.metadata['project'];
+    return given is String && resolveProject(given) == projectId;
+  }
 
   /// 本体がNOWの新版を退避していれば、止まっている状態と手で変えた行を求める。
   void _readNowConflict(

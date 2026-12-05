@@ -650,6 +650,8 @@ extension HubControllerPreferences on HubController {
       if (seen || attended || rolled) {
         await _writeSettings().catchError((Object _) {});
       }
+      // 再読込と同じく、ほかの端末がそろえた好み（ピン留めなど）も取り込む。
+      if (still()) await _syncPreferences();
       await _pending(target, epoch, still);
       _changed();
       return true;
