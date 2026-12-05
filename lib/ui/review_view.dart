@@ -487,7 +487,13 @@ class _ReviewDetailState extends State<ReviewDetail> {
               : 'どこで使うか（AIが作業で守ります）',
         ),
         const SizedBox(height: 8),
-        DropdownMenu<String>(
+        // 選んだ使う場所が外れたとき（定義が変わった・統合された）に、欄に前の名前を残さないよう、
+        // 選択が変わるたびに作り直す（DropdownMenuは、選択肢にない値へ変わっても欄の文字を消さない）。
+        KeyedSubtree(
+          key: ValueKey(
+            selectedTarget == null ? 'none' : keyFor(selectedTarget!),
+          ),
+          child: DropdownMenu<String>(
           key: const Key('review-target'),
           width: MediaQuery.sizeOf(context).width < 700
               ? MediaQuery.sizeOf(context).width - 64
@@ -519,6 +525,7 @@ class _ReviewDetailState extends State<ReviewDetail> {
                         : ' · AIの推定'}',
             );
           }).toList(),
+        ),
         ),
         if (selectedTarget == null)
           const Text(

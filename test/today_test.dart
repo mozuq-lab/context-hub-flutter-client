@@ -62,6 +62,17 @@ List<(String, NowItemRef)> itemsOf(HubRepository repo) => [
 ];
 
 void main() {
+  test('持ち越した定例を今日もう一度選ぶと、続けた日数は残し、期日は選んだ時点のものにする', () {
+    final key = 'a' * 64;
+    final focus = TodayFocus(
+      date: '2026-11-21',
+      carry: [TodayPick('p', key, '請求書を出す', carried: 1, due: '2026-11-20')],
+    ).add(TodayPick('p', key, '請求書を出す', due: '2026-11-27'));
+    expect(focus.carry, isEmpty);
+    expect(focus.picks.single.carried, 1);
+    expect(focus.picks.single.due, '2026-11-27');
+  });
+
   test('今日の3つは3件までで、同じ項目を重ねず、持ち越しから選ぶと続けた日数を残す', () {
     var t = const TodayFocus(date: '2026-11-21');
     t = t.add(pick('a')).add(pick('b')).add(pick('a'));

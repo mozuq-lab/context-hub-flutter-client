@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../core/happened.dart';
+import 'state_read_failures.dart';
 import 'vault_access.dart';
 
 /// 書きかけの入力。Vaultには書かず、アプリ専用領域の`drafts.json`だけに残す。
@@ -126,9 +127,17 @@ class DraftStore {
   /// 状態ファイルを読めなかった（壊れた内容ではなく、読み出しそのものの失敗）。
   /// 残っている書きかけと操作IDを空で上書きしないよう、読めるまで書かずに次の操作で読み直す。
   /// 読めない間に変えた分（[_touched]のキーと設定）は手元に持ち、読めたときに読んだ内容へ重ねる。
+  /// 続けて読めないときは、受け付けない中身とみなして空から書き直す（[StateReadFailures]）。
   bool _unreadable = false, _reading = false;
   final _touched = <String>{};
   bool? _enabledSet, _relatedSet;
+  final _failures = StateReadFailures();
+
+  /// 読めない間の変更を、読めた内容へ重ねた後、まだ書いていない。
+  bool _recovered = false;
+
+  /// 読めない間に「残さない」へ変えたことがある（後で戻しても、その時点で残っていた本文は消す）。
+  bool _disabledMeanwhile = false;
 
   /// 読込は1回だけ行い、同時の呼び出しは同じ読込を待つ。読めなかった後は、次の呼び出しで読み直す。
   Future<void> _load() {
@@ -144,10 +153,15 @@ class DraftStore {
       String? raw;
       try {
         raw = await access.readState(fileName);
+        _failures.succeed();
       } catch (_) {
-        _unreadable = true;
-        _drafts ??= drafts;
-        return;
+        if (!_failures.fail()) {
+          _unreadable = true;
+          _drafts ??= drafts;
+          return;
+        }
+        // 続けて読めない中身は、壊れた記録と同じに空として扱う。
+        raw = null;
       }
       try {
         final value = raw == null ? null : jsonDecode(raw);
@@ -168,16 +182,32 @@ class DraftStore {
       final kept = _drafts;
       if (_unreadable && kept != null) {
         for (final key in _touched) {
-          final d = kept[key];
+          final d = kept[key], stored = drafts[key];
+          // 保存結果を確かめていない書きかけ（操作IDあり）は、読めない間に開いた空のフォームなどで消さない
+          // （消すと同じ操作の確認へ戻れず、同じメモを二重に送れてしまう）。
+          if (stored?.operationId != null && d?.operationId == null) continue;
           d == null ? drafts.remove(key) : drafts[key] = d;
         }
         enabled = _enabledSet ?? enabled;
         related = _relatedSet ?? related;
-        if (_enabledSet == false) _dropTexts(drafts);
+        if (_disabledMeanwhile) {
+          final untouched = {
+            for (final e in drafts.entries)
+              if (!_touched.contains(e.key)) e.key: e.value,
+          };
+          _dropTexts(untouched);
+          drafts
+            ..removeWhere((k, _) => !_touched.contains(k))
+            ..addAll(untouched);
+        }
+        _recovered = true;
       }
+      // 残さない設定なら、読めない間に書いた本文も残さない。
+      if (!enabled) _dropTexts(drafts);
       _unreadable = false;
       _touched.clear();
       _enabledSet = _relatedSet = null;
+      _disabledMeanwhile = false;
       _enabled = enabled;
       _related = related;
       _drafts = drafts;
@@ -188,12 +218,21 @@ class DraftStore {
 
   Future<bool> enabled() async {
     await _load();
+    _flushRecovered();
     return _enabled;
   }
 
   Future<bool> relatedEnabled() async {
     await _load();
+    _flushRecovered();
     return _related;
+  }
+
+  /// 読めない間の変更を読めた内容へ重ねたら、次の書き込みを待たずに書く。
+  void _flushRecovered() {
+    if (!_recovered) return;
+    _recovered = false;
+    _serial(() async {});
   }
 
   Future<void> setRelatedEnabled(bool value) => _serial(() async {
@@ -204,6 +243,7 @@ class DraftStore {
 
   Future<WritingDraft?> read(String key) async {
     await _load();
+    _flushRecovered();
     final draft = _drafts![key];
     return _enabled || draft?.operationId != null ? draft : null;
   }
@@ -235,7 +275,10 @@ class DraftStore {
   Future<void> setEnabled(bool value) => _serial(() async {
     await _load();
     _enabled = value;
-    if (_unreadable) _enabledSet = value;
+    if (_unreadable) {
+      _enabledSet = value;
+      if (!value) _disabledMeanwhile = true;
+    }
     if (value) return;
     _dropTexts(_drafts!);
   });
@@ -272,6 +315,7 @@ class DraftStore {
 
   Future<void> _flush() async {
     if (_unreadable) return;
+    _recovered = false;
     var raw = _encode();
     bool over() => utf8.encode(raw).length > budget;
     List<String> oldest(bool Function(WritingDraft) test) => [

@@ -257,7 +257,11 @@ extension HubControllerPreferences on HubController {
     }
     final identity = target.identity;
     // 送るものがなければ、操作の記録も読まない（再読込のたびに呼ばれるため）。
-    if (_dirtyOf(identity).isEmpty) return;
+    // 止めていた知らせは、送るものがなくなった（ほかの端末の新しい版を取り込んだなど）ら外す。
+    if (_dirtyOf(identity).isEmpty) {
+      if (preferenceNotice == preferencesPausedNotice) preferenceNotice = null;
+      return;
+    }
     bool still() => !_disposed && location?.identity == identity;
     _sendingPreferences = true;
     final notices = <String>[];

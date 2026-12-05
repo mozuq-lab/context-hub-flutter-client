@@ -9,6 +9,7 @@ import '../storage/draft_store.dart';
 import '../storage/template_store.dart';
 import '../storage/basket_store.dart';
 import '../storage/recent_store.dart';
+import '../storage/state_read_failures.dart';
 import '../core/repository.dart';
 import '../core/attention.dart';
 import '../core/home_widget.dart';
@@ -322,6 +323,9 @@ class HubController extends ChangeNotifier {
   // ---- 前回見てからの変化（端末ごと・Vaultごと。Vaultには書かない） ----
   Map<String, dynamic> _seen = {};
   bool _seenLoaded = false;
+
+  /// 端末の設定ファイルを続けて読めないか（[StateReadFailures]）。
+  final _settingsReadFailures = StateReadFailures();
   final Map<String, List<SeenItem>?> _visits = {};
 
   @override
@@ -412,6 +416,8 @@ class HubController extends ChangeNotifier {
     ownRequests = const {};
     withdrawnRequests = const [];
     captureWarning = null;
+    // 好みの知らせは開いていたVaultのもの。切り替えたら持ち越さない。
+    preferenceNotice = null;
     basket = const Basket();
     _basketFor = null;
     recents = const [];

@@ -188,8 +188,17 @@ extension HubControllerCapture on HubController {
         );
       }
       if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
-      if (fresh.files.containsKey('90_system/intake/$requestId.json')) {
-        throw StateError('Mac miniがこの依頼を受け付けています。破棄せずに、再読込して保存と反映を確かめてください。');
+      // 読取の上限で一部しか読めなかったときは、記録が届いていないと言い切れない。
+      if (fresh.limitReached) {
+        throw StateError(
+          'Mac miniがこの依頼を受け付けていないかを確かめられないため（読取の上限）、破棄できません。',
+        );
+      }
+      if (fresh.files.containsKey('90_system/intake/$requestId.json') ||
+          fresh.files.containsKey(
+            '90_system/intake-errors/${digest('Input/$requestId.md')}.json',
+          )) {
+        throw StateError('Mac miniにこの依頼が届いています。破棄せずに、再読込して保存と反映を確かめてください。');
       }
       await CaptureService(access, target).discard(operation);
       // 破棄した操作IDは使い回さない（同じ内容の次の依頼は、新しい操作IDで送る）。

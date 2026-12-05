@@ -182,6 +182,27 @@ void main() {
     await t.pumpAndSettle();
     expect(find.textContaining('使う場所は未定です'), findsNothing);
     expect(canApprove(), isTrue);
+    // 開いている間にプロジェクトの定義が変わったら、選んでいた使う場所を外し、欄にも前の名前を残さない。
+    final path = project['path'] as String;
+    a.current = VaultSnapshot({...files, path: '${files[path]}\n追記'});
+    await c.reload();
+    await t.pumpAndSettle();
+    expect(canApprove(), isFalse);
+    expect(find.textContaining('使う場所は未定です'), findsOneWidget);
+    expect(
+      t
+          .widget<TextField>(
+            find
+                .descendant(
+                  of: find.byKey(const Key('review-target')),
+                  matching: find.byType(TextField),
+                )
+                .first,
+          )
+          .controller!
+          .text,
+      isEmpty,
+    );
     expect(t.takeException(), isNull);
   });
 

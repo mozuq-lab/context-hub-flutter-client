@@ -7,6 +7,7 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/draft_store.dart';
+import 'package:context_hub_client/storage/state_read_failures.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'fixtures.dart';
@@ -273,6 +274,45 @@ void main() {
       expect(await last.enabled(), isFalse);
       expect(await last.read(a), isNull);
       expect((await last.read(d))!.operationId, 'op-d');
+    });
+
+    test('読めない間に開いた空のフォームや「残さない」設定で、保存を確かめていない書きかけと設定を崩さない', () async {
+      final access = UnreadableDraftsAccess();
+      final a = DraftStore.keyFor('v'), b = DraftStore.keyFor('w');
+      final before = DraftStore(access);
+      await before.write(a, draft('保存を試みたメモ', op: 'op-a'));
+      await before.setEnabled(false);
+      expect((await DraftStore(access).read(a))!.operationId, 'op-a');
+
+      access.broken = true;
+      final store = DraftStore(access);
+      // 読めない間は「残す」設定に見え、空のフォームの書きかけ（操作IDなし）や新しい本文が書かれる。
+      await store.write(a, draft(''));
+      await store.write(b, draft('読めない間に書いた本文'));
+      access.broken = false;
+      // 読めたら、保存を確かめていない操作IDを残し、「残さない」設定に合わせて本文を残さない。
+      expect((await store.read(a))!.operationId, 'op-a');
+      expect(await store.read(b), isNull);
+      expect(await store.enabled(), isFalse);
+      // 読めたときに重ねた結果は、次の書き込みを待たずに書く。
+      await Future<void>.delayed(Duration.zero);
+      final again = DraftStore(access);
+      expect((await again.read(a))!.operationId, 'op-a');
+      expect(jsonDecode(access.states[DraftStore.fileName]!).toString(), isNot(contains('読めない間に書いた本文')));
+    });
+
+    test('書きかけを続けて読めないときは、受け付けない中身とみなして空から書き直す', () async {
+      final window = StateReadFailures.window;
+      StateReadFailures.window = Duration.zero;
+      addTearDown(() => StateReadFailures.window = window);
+      final access = UnreadableDraftsAccess()..broken = true;
+      access.states[DraftStore.fileName] = '{"version":1,"drafts":{}}';
+      final store = DraftStore(access), key = DraftStore.keyFor('v');
+      await store.write(key, draft('1回目'));
+      await store.write(key, draft('2回目'));
+      expect(access.states[DraftStore.fileName], '{"version":1,"drafts":{}}');
+      await store.write(key, draft('3回目'));
+      expect(access.states[DraftStore.fileName], contains('3回目'));
     });
 
     test('壊れた記録は空として扱い、操作journalの検査にも含めない', () async {
@@ -690,9 +730,16 @@ void main() {
     await expectLater(
       c.discardPending(waiting.operationId),
       throwsA(
-        isA<StateError>().having((e) => e.message, 'message', contains('受け付けています')),
+        isA<StateError>().having((e) => e.message, 'message', contains('届いています')),
       ),
     );
+    await tester.pumpAndSettle();
+    expect(c.pending.single.operationId, waiting.operationId);
+    // 断った記録が届いている依頼も、書き込みが届いていたものなので破棄しない。
+    final refused =
+        '90_system/intake-errors/${digest('Input/${waiting.requestId}.md')}.json';
+    access.current = VaultSnapshot({...loaded.files, refused: '{}'});
+    await expectLater(c.discardPending(waiting.operationId), throwsStateError);
     await tester.pumpAndSettle();
     expect(c.pending.single.operationId, waiting.operationId);
     access.current = loaded;
@@ -806,7 +853,7 @@ void main() {
       repeat: null,
     ));
     expect(c.actionDraft, isNull);
-    // 保存を確かめられたら、戻さない（同じ行を二重に足さないため）。破棄したときだけ戻す。
+    // 破棄したときだけ戻す（画面からの流れは action_add_test.dart で確かめる）。
     await c.discardPending(batch.last.operationId);
     await tester.pumpAndSettle();
     expect(c.pending, isEmpty);

@@ -16,10 +16,12 @@ extension HubControllerSeen on HubController {
     String? raw;
     try {
       raw = await access.readState('settings.json');
+      _settingsReadFailures.succeed();
     } catch (_) {
       // 読み出しそのものに失敗した間は、読めたことにしない（壊れた内容とは分ける）。
       // 読めるまでは[_writeSettings]も書かず、残した既読・ピン留め・今日の3つなどを空で上書きしない。
-      return;
+      // 続けて読めないときは、端末が受け付けない中身とみなし、壊れた記録と同じに空から始める。
+      if (!_settingsReadFailures.fail()) return;
     }
     try {
       final value = raw == null ? null : jsonDecode(raw);

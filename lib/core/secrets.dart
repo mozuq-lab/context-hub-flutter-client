@@ -109,7 +109,7 @@ final List<SecretRule> secretRules = [
     'パスワード等',
     RegExp(
       '$_keys$_keyGap'
-      r'''[ \t]*["']?(?!\[伏せ字)('''
+      r'''[ \t]*["']?(?![「『（]?\[伏せ字)('''
       '$_valueChar{6,})',
       caseSensitive: false,
     ),
@@ -121,7 +121,7 @@ final List<SecretRule> secretRules = [
     'パスワード等',
     RegExp(
       '(?<![A-Za-z0-9])pass$_keyGap'
-      r'''[ \t]*["']?(?!\[伏せ字)('''
+      r'''[ \t]*["']?(?![「『（]?\[伏せ字)('''
       '$_particleValue)',
       caseSensitive: false,
     ),
@@ -135,12 +135,13 @@ final List<SecretRule> secretRules = [
     group: 1,
   ),
   // 暗証番号・PINは数字だけの4〜8桁でも伏せる（ほかの鍵は「120,000」のような普通の数を伏せないよう6字以上か記号を求める）。
+  // 年（2024年）・小数（1234.5）・番号の区切り（0120-123-456）・時刻やポート（8080/tcp）の一部は伏せない。
   SecretRule(
     'assignment-pin',
     'パスワード等',
     RegExp(
       '(?:暗証番号|(?<![A-Za-z0-9])PIN(?:コード|番号)?)(?:$_keyGap|は)'
-      '[ \\t\u3000]*「?(?!\\[伏せ字)([0-9]{4,8})(?![0-9A-Za-z])',
+      '[ \\t\u3000]*「?(?!\\[伏せ字)([0-9]{4,8})(?![0-9A-Za-z年]|[.:/-][0-9A-Za-z])',
       caseSensitive: false,
     ),
     group: 1,

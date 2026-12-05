@@ -162,7 +162,20 @@ class TodayFocus {
     if (full) throw StateError('今日の3つは$todayMax件までです。先にどれかを外してください。');
     final kept = carry.where((p) => p.itemKey == pick.itemKey).firstOrNull;
     return _with(
-      picks: [...picks, kept ?? pick],
+      picks: [
+        ...picks,
+        // 持ち越しから移すときも、期日は今選んだ時点のものにする（持ち越した後に回を片付けた定例を、
+        // 選び直した直後に片付いたものと見なさないため）。
+        kept == null
+            ? pick
+            : TodayPick(
+                kept.projectId,
+                kept.itemKey,
+                kept.text,
+                carried: kept.carried,
+                due: pick.due,
+              ),
+      ],
       carry: [
         for (final p in carry)
           if (p.itemKey != pick.itemKey) p,

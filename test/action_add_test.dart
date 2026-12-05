@@ -623,6 +623,12 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(const Key('action-dialog')), findsNothing);
     expect(find.textContaining('保存確認待ちの操作があります'), findsOneWidget);
+    // 確認できなかった1件は、保存できていないと確かめて破棄すると、追加の画面に戻す行へ加える。
+    expect(c.pending.single.missing, isTrue);
+    await c.discardPending(c.pending.single.operationId);
+    await t.pumpAndSettle();
+    expect(c.pending, isEmpty);
+    expect(c.actionDraft?.texts, containsAll(['卵を買う', 'パンを買う']));
     expect(t.takeException(), isNull);
   });
 
