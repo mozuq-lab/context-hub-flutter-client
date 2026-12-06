@@ -52,6 +52,9 @@ class HubViewState extends State<HubView> {
   int? searchDays;
   String searchSort = 'relevance';
 
+  /// 検索のタグでの絞り込み（比べる形）。本体の `ctx find --tag` に対応する。
+  String? searchTag;
+
   /// 一覧・検索結果は[pageSize]件ずつ表示し、「さらに読み込む」で古い記録へさかのぼる。
   static const pageSize = 50;
   int shown = pageSize;

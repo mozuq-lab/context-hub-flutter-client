@@ -9,6 +9,7 @@ import 'secrets.dart';
 import 'intake_features.dart';
 import 'parser.dart';
 import 'preferences.dart';
+import 'tags.dart';
 
 part 'repository/intake.dart';
 part 'repository/intake/kinds.dart';
@@ -28,6 +29,7 @@ part 'repository/reviews.dart';
 part 'repository/ideas.dart';
 part 'repository/search.dart';
 part 'repository/day_view.dart';
+part 'repository/tags.dart';
 
 /// 元の入力と訂正のチェーン、有効な処理記録、関連するプロジェクト。
 typedef _Unit = ({
@@ -141,6 +143,13 @@ class HubRepository {
 
   /// 本体が書く増えた・片付けたの週ごとの推移（90_system/item-flow.json）。対応前の本体や読めないときはnull。
   ItemFlow? itemFlow;
+
+  /// 本体が書く、メモに書いた #タグ の一覧（90_system/tags.json）。対応前の本体・タグのない記録・読めないときはnull。
+  TagIndex? tagIndex;
+
+  /// 読み込んだ記録の本文から拾ったタグ（記録IDごと。求めたものだけを覚える）。
+  final Map<String, List<String>> _tagsOf = {};
+  List<({String tag, String key, int count})>? _tagChoices;
 
   /// 取りかかり中の記録の作成時刻（記録IDごと）と、反映を待っている印の依頼・最新の記録（項目キーごと）。
   final Map<String, DateTime> _progressTimes = {};
@@ -530,6 +539,7 @@ class HubRepository {
     _readSomeday();
     _readWeeklyReview();
     _readItemFlow();
+    _readTagIndex();
     _readReferences();
     _readIntake();
     _hideTakenOver();

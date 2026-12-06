@@ -114,6 +114,12 @@ extension HubRepositorySearch on HubRepository {
         continue;
       }
       if (project != null && projectRelation(r, project) == null) continue;
+      // タグは元のメモ・作業要約の1件として返す（訂正そのものは返さない。本体の --tag と同じ）。
+      if (filter.tag != null &&
+          (r.kind == 'correction' ||
+              !tagsOf(r).any((t) => tagMatches(tagKey(t), filter.tag!)))) {
+        continue;
+      }
       final at = searchTimeOf(r);
       if (filter.since != null && (at == null || at.isBefore(filter.since!))) {
         continue;

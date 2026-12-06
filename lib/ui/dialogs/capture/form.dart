@@ -104,6 +104,7 @@ extension _CaptureForm on _CaptureDialogState {
         alignLabelWithHint: true,
       ),
     ),
+    _tagSuggestions(),
     if (_related.isNotEmpty && _showRelated && !locked) _relatedBox(),
     fieldGap,
     DropdownButtonFormField<String>(

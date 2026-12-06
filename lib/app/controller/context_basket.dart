@@ -1,7 +1,14 @@
 part of '../controller.dart';
 
-/// 別のAIへ渡す文脈（context）のコピーと、文脈かご。
+/// 別のAIへ渡す文脈（context）のコピーと、文脈かご。記録のタグから検索を開く。
 extension HubControllerContextBasket on HubController {
+  /// [key]（比べる形のタグ）で絞り込んだ検索を開くよう、画面に知らせる。
+  void searchByTag(String key) {
+    tagSearch = key;
+    tagSearches++;
+    _notifyListeners();
+  }
+
   Future<String> context(String project) async =>
       (await _verifiedRepository()).context(project);
 
