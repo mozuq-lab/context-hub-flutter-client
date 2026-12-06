@@ -14,6 +14,7 @@ import '../core/repository.dart';
 import '../core/attention.dart';
 import '../core/home_widget.dart';
 import '../core/load_timing.dart';
+import '../core/snapshot_cache.dart';
 import '../core/today.dart';
 import '../core/capture_progress.dart';
 import '../core/review_candidates.dart';
@@ -40,6 +41,7 @@ part 'controller/day_week.dart';
 part 'controller/other_requests.dart';
 part 'controller/seen.dart';
 part 'controller/recent.dart';
+part 'controller/snapshot_cache.dart';
 
 /// 行動をまとめて追加した結果。[saved]は保存できた件数、[total]は頼んだ件数。
 /// [last]は、最後に結果の分かった依頼。すべて保存できたときは最後の依頼、保存を確認できずに止まったときはその依頼、
@@ -131,6 +133,7 @@ class HubController extends ChangeNotifier {
     required this.sampleLoader,
     GuidedServices? guided,
     this.autoReloadInterval,
+    this.snapshotCacheDelay = const Duration(seconds: 2),
   }) : guidedServices = guided ?? GuidedServices.native();
   final VaultAccess access;
   final Future<Map<String, String>> Function() sampleLoader;
@@ -192,6 +195,12 @@ class HubController extends ChangeNotifier {
         _progressFor = repository;
         _syncProgress();
       }
+      // 読み直して内容が入れ替わったら、端末に残す前回の内容も新しくする（残せる端末だけ）。
+      final snapshot = repository?.snapshot;
+      if (snapshot != null && !identical(snapshot, _keptFor)) {
+        _keptFor = snapshot;
+        _keepSnapshotLater(snapshot);
+      }
       _syncHomeWidget();
       _syncDockBadge();
       notifyListeners();
@@ -244,6 +253,26 @@ class HubController extends ChangeNotifier {
 
   /// 端末に残した保存先を確かめている（起動してから、読み込むVaultがあるかが分かるまで）。
   bool restoring = false;
+
+  // ---- 前回読んだ内容を端末に残す（Androidだけ。アプリのキャッシュ領域に置き、Vaultには書かない） ----
+  /// 前回読んだ内容を端末に残し、次に開いたときに変わったファイルだけを読むか。settings.jsonの`keepSnapshot`（既定は有効）。
+  bool keepSnapshot = true;
+
+  /// 内容が入れ替わってから端末に残すまでの待ち時間（続けて読み直したときに1回にまとめ、読込の直後の画面を止めない）。
+  final Duration snapshotCacheDelay;
+  Timer? _snapshotCacheTimer;
+
+  /// 端末に残すかを最後に確かめたsnapshot。
+  VaultSnapshot? _keptFor;
+
+  /// 端末に残してある内容のstamp。残していない・分からないときはnull。
+  Map<String, String>? _keptStamps;
+
+  /// 表示中の内容の元になった、最後にVault全体を読んだ時刻（残した内容を使える期間の起点）。
+  DateTime? _fullReadAt;
+
+  /// 端末に残す・消す処理の並び（重ねて書かない）。
+  Future<void> _snapshotCacheWork = Future.value();
 
   // ---- メニューの欄の開閉（端末ごと。Vaultには書かない） ----
   /// メニューで畳んでいる欄（`projects`・`browse`）。settings.jsonの`navCollapsed`。
@@ -342,6 +371,7 @@ class HubController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _preferenceTimer?.cancel();
+    _snapshotCacheTimer?.cancel();
     _epoch++;
     super.dispose();
   }
@@ -361,6 +391,8 @@ class HubController extends ChangeNotifier {
         return;
       }
       final value = jsonDecode(raw) as Map<String, dynamic>;
+      // 残りの設定は読み込んだ後に読む（[_loadSeen]）。端末に残した前回の内容を使うかは、読み始める前に要る。
+      keepSnapshot = value['keepSnapshot'] != false;
       await activate(VaultLocation.fromJson(value), since: watch);
     } catch (e) {
       error = message(e);
@@ -464,10 +496,19 @@ class HubController extends ChangeNotifier {
     startupLoad = null;
     lastLoad = null;
     lastFullRead = null;
+    // 本人がVaultを選び直したときは、前に開いていたVaultの内容を端末に残さない。
+    if (since == null) unawaited(_forgetKeptSnapshot());
+    _fullReadAt = null;
     _changed();
     try {
+      // 起動時は、端末に残した前回の内容があれば、変わっていないファイルを開かずに引き継ぐ。
+      final begun = watch.elapsedMilliseconds;
+      final tryKept = since != null && _keepsSnapshot(target);
+      final kept = tryKept ? await _keptSnapshot(target) : null;
       final asked = watch.elapsedMilliseconds;
-      final data = await access.readSnapshot(target);
+      final data = kept == null
+          ? await access.readSnapshot(target)
+          : await access.refreshSnapshot(target, kept);
       final read = watch.elapsedMilliseconds;
       if (epoch != _epoch) {
         return;
@@ -478,6 +519,7 @@ class HubController extends ChangeNotifier {
         read - asked,
         parseMs: watch.elapsedMilliseconds - read,
         leadMs: asked,
+        keptMs: tryKept ? asked - begun : null,
         startup: since != null,
       );
       lastCheckedAt = DateTime.now();

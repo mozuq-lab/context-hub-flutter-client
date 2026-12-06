@@ -12,6 +12,7 @@ class LoadTiming {
     this.totalMs,
     this.leadMs,
     this.launchMs,
+    this.keptMs,
     this.device,
   });
 
@@ -36,6 +37,9 @@ class LoadTiming {
   /// 画面を作り始めてから、端末がVaultを読み始めるまで（端末が測る）。起動時の読込だけ。
   /// [leadMs]の時間はこの中に含まれる。
   final int? launchMs;
+
+  /// 端末に残した前回の内容の読み出し（[leadMs]に含まれる）。起動時の読込で、残す設定のときだけ。
+  final int? keptMs;
 
   /// 端末が測った内訳。測らない端末・版ではnull。
   final SnapshotTimings? device;
@@ -66,6 +70,7 @@ class LoadTiming {
     totalMs: totalMs,
     leadMs: leadMs,
     launchMs: launchMs,
+    keptMs: keptMs,
     device: device,
   );
 
@@ -76,6 +81,7 @@ class LoadTiming {
     int readMs, {
     int? parseMs,
     int? leadMs,
+    int? keptMs,
     bool startup = false,
   }) => LoadTiming(
     at: snapshot.loadedAt,
@@ -85,6 +91,7 @@ class LoadTiming {
     parseMs: parseMs,
     leadMs: startup ? leadMs : null,
     launchMs: startup ? snapshot.timings?.launchMs : null,
+    keptMs: startup ? keptMs : null,
     device: snapshot.timings,
   );
 }
@@ -96,12 +103,13 @@ String secondsLabel(int ms) =>
 /// 読込の内訳を、上から順に読める行にする。
 List<String> loadTimingLines(LoadTiming t) {
   final device = t.device, launch = t.launchMs, lead = t.leadMs;
-  final other = t.otherMs, parse = t.parseMs;
+  final other = t.otherMs, parse = t.parseMs, kept = t.keptMs;
   return [
     if (launch != null)
       'アプリの起動から読み始めるまで: ${secondsLabel(launch)}'
     else if (lead != null)
       '読み始めるまで（端末に残した保存先の確認）: ${secondsLabel(lead)}',
+    if (kept != null) '　端末に残した前回の内容の読み出し: ${secondsLabel(kept)}',
     'Vaultの読み取り: ${secondsLabel(t.readMs)}',
     if (device != null)
       '　フォルダーの一覧: ${secondsLabel(device.listMs)}（${device.folders}個）',

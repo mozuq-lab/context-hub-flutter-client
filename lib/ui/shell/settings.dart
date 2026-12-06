@@ -112,6 +112,19 @@ extension _HubShellSettings on _HubShellState {
                       ? null
                       : (v) => run(() => c.setAutoReload(v)),
                 ),
+                if (c.snapshotCacheSupported)
+                  SwitchListTile(
+                    key: const Key('keep-snapshot'),
+                    secondary: const Icon(Icons.bolt_outlined),
+                    title: const Text('前回読んだ内容をこの端末に残す'),
+                    subtitle: const Text(
+                      '次に開いたとき、変わったファイルだけを読むので早く使えます。外すと、残した内容を消します',
+                    ),
+                    value: c.keepSnapshot,
+                    onChanged: c.loading
+                        ? null
+                        : (v) => run(() => c.setKeepSnapshot(v)),
+                  ),
                 ListTile(
                   key: const Key('load-timing'),
                   leading: const Icon(Icons.timer_outlined),

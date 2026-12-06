@@ -64,6 +64,8 @@ class VaultBridge(
         const val READERS = 4
         const val READ_BATCH = 32
         const val READ_BATCH_BYTES = 4L * 1_048_576
+        /** 端末に残す前回の内容（Dartが作る写し）の大きさの上限。 */
+        const val MAX_SNAPSHOT_CACHE = 48L * 1_048_576
         /** 秘密の暗号化に使うAndroid Keystoreの鍵の名前。鍵は端末の外へ取り出せない。 */
         const val SECRET_ALIAS = "context-hub-secrets"
         /** アプリを閉じている間の確認（画面なし）で使える操作。読むことと通知だけで、書く操作と秘密の読取は受け付けない。 */
@@ -92,6 +94,12 @@ class VaultBridge(
     private val state = File(data, "state").apply { mkdirs() }
     private val secrets = File(data, "secrets").apply { mkdirs() }
     private val sample = File(data, "sample-vault")
+    /**
+     * 前回読んだVaultの内容の写し（次に開いたとき、変わっていないファイルを開かずに済ませる）。中身の形はDartが決める。
+     * Vaultの記録の写しで、消えても読み直せば戻るので、OSが空きを作るときに消してよいキャッシュ領域に置く
+     * （状態ファイルの領域には置かない。操作journalの検査にも含めない）。
+     */
+    private val snapshotCache = File(context.cacheDir, "vault-snapshot.json")
     private var picker: MethodChannel.Result? = null
     /** メモに添えるファイルの選択画面の結果を待っている呼び出し。 */
     private var attachmentPicker: MethodChannel.Result? = null
@@ -755,6 +763,22 @@ class VaultBridge(
                 val file = secretFile(args["name"] as String)
                 if (file.exists()) require(file.delete())
                 syncDir(secrets)
+                return null
+            }
+            "readSnapshotCache" -> {
+                if (!snapshotCache.isFile || snapshotCache.length() > MAX_SNAPSHOT_CACHE) return null
+                return snapshotCache.readBytes()
+            }
+            "writeSnapshotCache" -> {
+                val bytes = args["bytes"] as ByteArray?
+                val dir = snapshotCache.parentFile!!
+                // 途中で止まった書きかけを片付ける。
+                dir.listFiles { f -> f.name.startsWith(".vault-snapshot-") }?.forEach { it.delete() }
+                if (bytes == null) { if (snapshotCache.exists()) require(snapshotCache.delete()); return null }
+                require(bytes.size <= MAX_SNAPSHOT_CACHE)
+                // 書きかけを読ませないよう、別の名前に書いてから置き換える。写しなので、電源断に備えた同期（fsync）はしない。
+                val temp = File(dir, ".vault-snapshot-${UUID.randomUUID()}.tmp")
+                try { FileOutputStream(temp).use { it.write(bytes) }; Os.rename(temp.path, snapshotCache.path) } finally { temp.delete() }
                 return null
             }
             "readState" -> {

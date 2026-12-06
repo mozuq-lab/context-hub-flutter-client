@@ -62,6 +62,15 @@ abstract class VaultAccess {
     VaultLocation location,
     VaultSnapshot previous,
   ) => readSnapshot(location);
+
+  /// 前回読んだ内容を端末に残せる端末か（Androidだけ。保存先の仕組みを通すため、ファイルを開くたびに待ちが生じる）。
+  bool get snapshotCacheSupported => false;
+
+  /// 端末に残した前回の内容（`lib/core/snapshot_cache.dart`の形）を読む。なければnull。
+  Future<Uint8List?> readSnapshotCache() async => null;
+
+  /// 前回の内容を端末（アプリのキャッシュ領域）に残す。nullなら消す。Vaultには触れない。
+  Future<void> writeSnapshotCache(Uint8List? bytes) async {}
   Future<String?> readRequest(VaultLocation location, String requestId);
   Future<void> writeRequest(
     VaultLocation location,
@@ -230,6 +239,21 @@ class NativeVaultAccess implements VaultAccess {
     previous: previous,
     timings: SnapshotTimings.parse(value['timings']),
   );
+
+  @override
+  bool get snapshotCacheSupported => homeScreenSupported;
+
+  @override
+  Future<Uint8List?> readSnapshotCache() async {
+    if (!snapshotCacheSupported) return null;
+    return channel.invokeMethod<Uint8List>('readSnapshotCache');
+  }
+
+  @override
+  Future<void> writeSnapshotCache(Uint8List? bytes) async {
+    if (!snapshotCacheSupported) return;
+    await channel.invokeMethod('writeSnapshotCache', {'bytes': bytes});
+  }
 
   @override
   Future<String?> readRequest(VaultLocation location, String requestId) =>
