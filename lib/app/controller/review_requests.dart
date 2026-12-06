@@ -17,7 +17,7 @@ extension HubControllerReviewRequests on HubController {
         captureWarning != null) {
       throw StateError('保存先と候補を先に再読込してください。');
     }
-    final fresh = await access.readSnapshot(vaultTarget);
+    final fresh = await _readAll(vaultTarget);
     if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
     repository = HubRepository(fresh);
     _changed();
@@ -85,7 +85,7 @@ extension HubControllerReviewRequests on HubController {
     saving = true;
     _changed();
     try {
-      final fresh = await access.readSnapshot(target);
+      final fresh = await _readAll(target);
       if (ticket.epoch != _epoch || _disposed) {
         throw StateError('Vaultが切り替わりました。');
       }
@@ -189,7 +189,7 @@ extension HubControllerReviewRequests on HubController {
     var saved = 0, skipped = 0, failed = 0, unknown = false;
     String? problem;
     try {
-      final fresh = await access.readSnapshot(target);
+      final fresh = await _readAll(target);
       if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
       repository = HubRepository(fresh);
       _changed();
@@ -267,7 +267,7 @@ extension HubControllerReviewRequests on HubController {
     saving = true;
     _changed();
     try {
-      final fresh = await access.readSnapshot(target);
+      final fresh = await _readAll(target);
       if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
       final parsed = HubRepository(fresh);
       repository = parsed;

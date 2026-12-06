@@ -632,7 +632,9 @@ extension HubControllerPreferences on HubController {
         !_disposed &&
         identical(repository?.snapshot, previous);
     try {
+      final watch = Stopwatch()..start();
       final data = await access.refreshSnapshot(target, previous);
+      final read = watch.elapsedMilliseconds;
       if (!current()) return false;
       lastCheckedAt = DateTime.now();
       if (_sameSnapshot(previous, data)) {
@@ -644,6 +646,11 @@ extension HubControllerPreferences on HubController {
         return false;
       }
       repository = HubRepository(data);
+      final timing = LoadTiming.of(
+        data,
+        read,
+        parseMs: watch.elapsedMilliseconds - read,
+      );
       await _ensureBasket(target);
       await _loadSeen();
       bool still() => epoch == _epoch && generation == _reloads && !_disposed;
@@ -657,6 +664,7 @@ extension HubControllerPreferences on HubController {
       // 再読込と同じく、ほかの端末がそろえた好み（ピン留めなど）も取り込む。
       if (still()) await _syncPreferences();
       await _pending(target, epoch, still);
+      if (still()) lastLoad = timing.finished(watch.elapsedMilliseconds);
       _changed();
       return true;
     } catch (_) {

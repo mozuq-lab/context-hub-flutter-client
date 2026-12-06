@@ -112,6 +112,14 @@ extension _HubShellSettings on _HubShellState {
                       ? null
                       : (v) => run(() => c.setAutoReload(v)),
                 ),
+                ListTile(
+                  key: const Key('load-timing'),
+                  leading: const Icon(Icons.timer_outlined),
+                  title: const Text('読み込みにかかった時間'),
+                  subtitle: Text(loadTimingSummary(c)),
+                  trailing: chevron,
+                  onTap: () => showLoadTiming(context, c),
+                ),
               ]),
             ],
             if (device.isNotEmpty) ...[heading('この端末'), group(device)],

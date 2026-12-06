@@ -228,6 +228,7 @@ class NativeVaultAccess implements VaultAccess {
     warnings: List<String>.from(value['warnings'] ?? []),
     recognized: value['recognized'] == true,
     previous: previous,
+    timings: SnapshotTimings.parse(value['timings']),
   );
 
   @override
@@ -481,6 +482,7 @@ VaultSnapshot mergeSnapshot({
   required List<String> warnings,
   required bool recognized,
   required Map<String, String> previous,
+  SnapshotTimings? timings,
 }) {
   final merged = Map<String, String>.of(files);
   for (final path in unchanged) {
@@ -496,5 +498,6 @@ VaultSnapshot mergeSnapshot({
     recognized: recognized,
     stamps: stamps,
     reused: unchanged.length,
+    timings: timings,
   );
 }

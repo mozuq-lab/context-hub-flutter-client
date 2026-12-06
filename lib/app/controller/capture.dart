@@ -105,7 +105,7 @@ extension HubControllerCapture on HubController {
       if (pending.isNotEmpty) {
         throw StateError('保存確認待ちの操作があります。保存と反映で確認してから訂正してください。');
       }
-      final fresh = await access.readSnapshot(target);
+      final fresh = await _readAll(target);
       if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
       final parsed = HubRepository(fresh);
       repository = parsed;
@@ -181,7 +181,7 @@ extension HubControllerCapture on HubController {
       final requestId = 'REQ-${operation.replaceAll('-', '')}';
       final VaultSnapshot fresh;
       try {
-        fresh = await access.readSnapshot(target);
+        fresh = await _readAll(target);
       } catch (_) {
         throw StateError(
           'Mac miniがこの依頼を受け付けていないかを確かめられないため、破棄できません。再読込してから、もう一度試してください。',
@@ -285,7 +285,7 @@ extension HubControllerCapture on HubController {
     saving = true;
     _changed();
     try {
-      final fresh = await access.readSnapshot(target);
+      final fresh = await _readAll(target);
       if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
       final parsed = HubRepository(fresh);
       repository = parsed;

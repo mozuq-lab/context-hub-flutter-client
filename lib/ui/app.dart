@@ -410,8 +410,12 @@ class _HubShellState extends State<HubShell> {
           ),
         Expanded(
           // Vaultを読めていないときは、設定を開いていても、ようこそ画面（Vaultを選ぶ・サンプル）を出す。
+          // 保存先を確かめている間と、選んであるVaultを読んでいる間は、ようこそ画面の代わりに読み込み中と示す
+          // （Vaultを選び直す画面に見えると、設定が消えたように見えるため）。
           child: !has
-              ? _welcome()
+              ? (c.restoring || (c.loading && c.location != null)
+                    ? _loadingView()
+                    : _welcome())
               : page == 'settings'
               ? settingsView(wide: wide)
               : HubView(
@@ -422,6 +426,35 @@ class _HubShellState extends State<HubShell> {
                 ),
         ),
       ],
+    ),
+  );
+
+  /// 起動してから最初の画面が出るまでの表示。
+  Widget _loadingView() => Center(
+    key: const Key('vault-loading'),
+    child: Padding(
+      padding: const EdgeInsets.all(28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(
+            width: 28,
+            height: 28,
+            child: CircularProgressIndicator(strokeWidth: 3),
+          ),
+          const SizedBox(height: 20),
+          Text(
+            c.location == null ? '保存先を確かめています…' : 'Vaultを読み込んでいます…',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '記録の数が多いと、時間がかかることがあります。',
+            style: noteStyle(context),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
     ),
   );
 

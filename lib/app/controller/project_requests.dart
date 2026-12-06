@@ -28,7 +28,7 @@ extension HubControllerProjectRequests on HubController {
     saving = true;
     _changed();
     try {
-      final fresh = await access.readSnapshot(target);
+      final fresh = await _readAll(target);
       if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
       final parsed = HubRepository(fresh);
       repository = parsed;
@@ -281,7 +281,7 @@ extension HubControllerProjectRequests on HubController {
     saving = true;
     _changed();
     try {
-      final fresh = await access.readSnapshot(target);
+      final fresh = await _readAll(target);
       if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
       final parsed = HubRepository(fresh);
       repository = parsed;

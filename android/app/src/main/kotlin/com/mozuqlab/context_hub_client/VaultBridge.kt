@@ -40,6 +40,8 @@ class VaultBridge(
     private val activity: Activity? = null,
     /** アプリを閉じている間の確認が終わったことを受け取る。 */
     private val backgroundDone: (() -> Unit)? = null,
+    /** アプリの画面を作り始めた時刻（端末の起動からのミリ秒）。最初の読取で、起動から読み始めるまでの時間を返すのに使う。 */
+    private val launchedAt: Long? = null,
     /** ショートカットやウィジェットで選ばれた起動時の操作を1回だけ取り出す。 */
     private val takeLaunchAction: () -> String? = { null },
 ) {
@@ -57,6 +59,8 @@ class VaultBridge(
     }
     private val resolver = context.contentResolver
     private val executor = Executors.newSingleThreadExecutor()
+    /** 起動から読み始めるまでの時間を返したか（最初の読取だけ返す）。読取用のスレッドからだけ使う。 */
+    private var launchReported = false
     private val main = Handler(Looper.getMainLooper())
     private val folders = setOf("00_inbox", "10_projects", "20_ideas", "30_knowledge", "40_people", "Input", "90_system")
     // Vault直下で読む生成物。共通方針と、本体が生成するふりかえり。
@@ -522,12 +526,16 @@ class VaultBridge(
      * knownに前回のstamp（更新時刻と大きさ）が一致するファイルは本文を読まずunchangedに返す。stampは読む前に取る。
      * 更新時刻が読取開始の直前（RACY_MS以内）のファイルはstampを返さない。時刻の粒度が粗い保存先では、
      * 同じ時刻のうちに同じ大きさで書き換えられても区別できないため、次回も本文を読み直す。
+     * timingsに、かかった時間の内訳（フォルダーの一覧・本文の読取・全体のミリ秒と、一覧を取ったフォルダーの数）を返す。
      */
     private fun snapshot(handle: String, skip: Set<String> = emptySet(), known: Map<String, String> = emptyMap()): Map<String, Any> {
         val files = linkedMapOf<String, String>(); val warnings = arrayListOf<String>()
         val unchanged = arrayListOf<String>(); val stamps = linkedMapOf<String, String>()
         var entries = 0; var count = 0; var total = 0L; var recognized = false
         val started = System.currentTimeMillis()
+        val begun = System.nanoTime(); var listNanos = 0L; var readNanos = 0L; var listed = 0
+        val sinceLaunch = launchedAt?.takeIf { !launchReported }?.let { android.os.SystemClock.elapsedRealtime() - it }
+        launchReported = true
         val limitWarning = "読取の上限（ファイル${MAX_FILES}件・合計64MB）に達したため、"
         fun over() = entries > MAX_ENTRIES || count > MAX_FILES || total > MAX_TOTAL
         fun add(path: String, stamp: String?, size: Long?, read: () -> String) {
@@ -538,7 +546,9 @@ class VaultBridge(
                 return
             }
             try {
-                val raw = read(); total += raw.toByteArray(Charsets.UTF_8).size
+                val from = System.nanoTime()
+                val raw = try { read() } finally { readNanos += System.nanoTime() - from }
+                total += raw.toByteArray(Charsets.UTF_8).size
                 require(total <= MAX_TOTAL)
                 files[path] = raw
                 val modified = stamp?.substringBefore(':')?.toLongOrNull()
@@ -561,10 +571,15 @@ class VaultBridge(
                 }
             }
         }
+        /** フォルダーの一覧を取り、かかった時間を数える。 */
+        fun listing(dir: Uri, limit: Int): List<Entry> {
+            val from = System.nanoTime()
+            try { return children(dir, limit) } finally { listNanos += System.nanoTime() - from; listed++ }
+        }
         fun visit(dir: Uri, prefix: String, depth: Int) {
             if (depth > 12) { warnings.add("深さの上限に達しました。"); return }
             // 1つのフォルダーの項目数が上限を超えた場合も、読取の上限として扱う。
-            val list = try { children(dir, MAX_ENTRIES - entries) } catch (e: EntryLimit) { entries = MAX_ENTRIES + 1; throw e }
+            val list = try { listing(dir, MAX_ENTRIES - entries) } catch (e: EntryLimit) { entries = MAX_ENTRIES + 1; throw e }
             for (e in list) {
                 require(++entries <= MAX_ENTRIES)
                 if (e.name.startsWith('.') || e.name.endsWith(".tmp")) continue
@@ -595,7 +610,7 @@ class VaultBridge(
                 catch (_: Exception) { warnings.add(limitWarning + name + "を読めませんでした。") }
             }
         } else {
-            val top = children(tree(handle))
+            val top = listing(tree(handle), MAX_ENTRIES)
             for (e in top) {
                 if (e.name !in folders) continue
                 try { require(e.dir); recognized = true; visit(e.uri, e.name, 1) }
@@ -610,7 +625,12 @@ class VaultBridge(
                 catch (_: Exception) { warnings.add(limitWarning + e.name + "を読めませんでした。") }
             }
         }
-        return mapOf("files" to files, "warnings" to warnings, "recognized" to recognized, "unchanged" to unchanged, "stamps" to stamps)
+        val timings = hashMapOf<String, Any>(
+            "listMs" to listNanos / 1_000_000, "readMs" to readNanos / 1_000_000,
+            "totalMs" to (System.nanoTime() - begun) / 1_000_000, "folders" to listed)
+        if (sinceLaunch != null) timings["launchMs"] = sinceLaunch
+        return mapOf("files" to files, "warnings" to warnings, "recognized" to recognized, "unchanged" to unchanged,
+            "stamps" to stamps, "timings" to timings)
     }
     private fun invoke(method: String, args: Map<*, *>): Any? {
         when (method) {

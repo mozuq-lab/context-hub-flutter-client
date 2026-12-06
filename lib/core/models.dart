@@ -47,6 +47,47 @@ bool newerSchema(Object? value) {
 /// ネイティブの読取上限に達したときの注意の書き出し。
 const snapshotLimitWarningPrefix = '読取の上限';
 
+/// 端末がVaultを読むのにかかった時間の内訳（ミリ秒）。端末で確かめるための表示にだけ使う。
+class SnapshotTimings {
+  const SnapshotTimings({
+    required this.listMs,
+    required this.readMs,
+    required this.totalMs,
+    required this.folders,
+    this.launchMs,
+  });
+
+  /// フォルダーの一覧を取るのにかかった時間と、本文を読むのにかかった時間、読取の全体。
+  final int listMs, readMs, totalMs;
+
+  /// 一覧を取ったフォルダーの数。
+  final int folders;
+
+  /// アプリの画面を作り始めてから、この読取を始めるまで。起動して最初の読取にだけ付く（Android）。
+  final int? launchMs;
+
+  /// 端末の読取結果の`timings`から読む。測らない端末・版と、形が違うものはnull。
+  static SnapshotTimings? parse(Object? value) {
+    if (value is! Map) return null;
+    if (value case {
+      'listMs': final int listMs,
+      'readMs': final int readMs,
+      'totalMs': final int totalMs,
+      'folders': final int folders,
+    } when listMs >= 0 && readMs >= 0 && totalMs >= 0 && folders >= 0) {
+      final launch = value['launchMs'];
+      return SnapshotTimings(
+        listMs: listMs,
+        readMs: readMs,
+        totalMs: totalMs,
+        folders: folders,
+        launchMs: launch is int && launch >= 0 ? launch : null,
+      );
+    }
+    return null;
+  }
+}
+
 class VaultSnapshot {
   final Map<String, String> files;
   final List<String> warnings;
@@ -58,6 +99,9 @@ class VaultSnapshot {
 
   /// 前回の読取から本文を引き継いだファイルの数。
   final int reused;
+
+  /// 端末が測った読取の時間の内訳。測らない端末・版ではnull。
+  final SnapshotTimings? timings;
   VaultSnapshot(
     this.files, {
     this.warnings = const [],
@@ -65,6 +109,7 @@ class VaultSnapshot {
     DateTime? loadedAt,
     this.stamps = const {},
     this.reused = 0,
+    this.timings,
   }) : loadedAt = loadedAt ?? DateTime.now();
 
   /// 読取の上限に達し、一部の記録を読めていない。
