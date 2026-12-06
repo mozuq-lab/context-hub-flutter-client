@@ -237,7 +237,8 @@ class HubController extends ChangeNotifier {
   DateTime? lastCheckedAt;
 
   // ---- 読込にかかった時間（アプリを開いている間だけ。端末にもVaultにも保存しない） ----
-  /// アプリを開いて最初の読込、いちばん最近の読込、いちばん最近の保存前の確認の読み直し（Vault全体）。
+  /// アプリを開いて最初の読込、いちばん最近の読込、いちばん最近の確認の読み直し（保存・コピー・破棄の前にVault全体を読む）。
+  /// 開いているVaultの記録だけを持つ（Vaultを選び直したら消す）。
   /// 設定の「読み込みにかかった時間」に出し、遅いときにどこで時間がかかっているかを端末で確かめられるようにする。
   LoadTiming? startupLoad, lastLoad, lastFullRead;
 
@@ -366,9 +367,10 @@ class HubController extends ChangeNotifier {
       _changed();
     } finally {
       // 保存先がなかったとき・読めなかったときも、確かめ終えたことを画面へ伝える。
+      // 記録は変わっていないので、ウィジェットやドックの件数は送り直さない（Vaultを選ぶ前に空の内容を送らない）。
       if (restoring) {
         restoring = false;
-        _changed();
+        if (!_disposed) _notifyListeners();
       }
     }
   }
@@ -377,7 +379,10 @@ class HubController extends ChangeNotifier {
   Future<VaultSnapshot> _readAll(VaultLocation target) async {
     final watch = Stopwatch()..start();
     final data = await access.readSnapshot(target);
-    lastFullRead = LoadTiming.of(data, watch.elapsedMilliseconds);
+    // 読んでいる間にVaultを切り替えていたら、前のVaultの時間は残さない。
+    if (location?.identity == target.identity) {
+      lastFullRead = LoadTiming.of(data, watch.elapsedMilliseconds);
+    }
     return data;
   }
 
@@ -455,6 +460,10 @@ class HubController extends ChangeNotifier {
     // 前のVaultで保存したメモの知らせは、別のVaultで出さない。
     _tracked.clear();
     _notices.clear();
+    // 読込にかかった時間も、開いているVaultのものだけを残す。
+    startupLoad = null;
+    lastLoad = null;
+    lastFullRead = null;
     _changed();
     try {
       final asked = watch.elapsedMilliseconds;
@@ -468,6 +477,8 @@ class HubController extends ChangeNotifier {
         data,
         read - asked,
         parseMs: watch.elapsedMilliseconds - read,
+        leadMs: asked,
+        startup: since != null,
       );
       lastCheckedAt = DateTime.now();
       _visits.clear();

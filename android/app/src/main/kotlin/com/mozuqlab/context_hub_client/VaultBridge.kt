@@ -28,6 +28,7 @@ import java.text.Normalizer
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
@@ -56,9 +57,13 @@ class VaultBridge(
         /** 更新時刻の粒度（FAT32は2秒）を見込んで、これより新しいファイルは差分読取で再利用しない。 */
         const val RACY_MS = 3_000L
         const val MAX_TOTAL = 64L * 1_048_576
-        /** 本文を並行して読むスレッドの数と、一度にまとめて読むファイルの数（まとめた分は数え上げの前にメモリに載る）。 */
+        /**
+         * 本文を並行して読むスレッドの数と、一度にまとめて読むファイルの数・大きさの目安。
+         * まとめた分は数え上げの前にメモリに載るため、件数だけでなく大きさでも区切る（大きさが分からないファイルは1MiBとみなす）。
+         */
         const val READERS = 4
         const val READ_BATCH = 32
+        const val READ_BATCH_BYTES = 4L * 1_048_576
         /** 秘密の暗号化に使うAndroid Keystoreの鍵の名前。鍵は端末の外へ取り出せない。 */
         const val SECRET_ALIAS = "context-hub-secrets"
         /** アプリを閉じている間の確認（画面なし）で使える操作。読むことと通知だけで、書く操作と秘密の読取は受け付けない。 */
@@ -560,21 +565,35 @@ class VaultBridge(
             val reusable get() = stamp != null && size != null && known[path] == stamp
         }
         val found = ArrayList<Found>()
+        var foundBytes = 0L
+        // 読取用のスレッドを使えなくなった理由（止められた・割り込まれた）。あれば、読めた分を結果にせず読取ごと失敗させる。
+        var aborted: Exception? = null
         /**
          * 見つけたものを走査の順に数え上げる。引き継げないファイルの本文は、数え上げの前に並行に読んでおく。
          * 件数か合計の上限を超えたら、そのファイルで止める（残りは捨てる）。
          */
         fun flush() {
             if (found.isEmpty()) return
-            val batch = ArrayList(found); found.clear()
-            val from = System.nanoTime()
-            val results: List<String?> = try {
-                val jobs = batch.map { f ->
-                    val read = f.read
-                    Callable<String?> { if (read == null || f.reusable) null else try { read() } catch (_: Exception) { null } }
-                }
-                readerPool().invokeAll(jobs).map { try { it.get() } catch (_: Exception) { null } }
-            } finally { readNanos += System.nanoTime() - from }
+            val batch = ArrayList(found); found.clear(); foundBytes = 0
+            val results = arrayOfNulls<String>(batch.size)
+            val reads = batch.indices.filter { batch[it].read != null && !batch[it].reusable }
+            if (reads.isNotEmpty()) {
+                val from = System.nanoTime()
+                try {
+                    fun job(index: Int) = Callable<String?> { try { batch[index].read!!() } catch (_: Exception) { null } }
+                    // 読むファイルが1件だけなら、スレッドを起こさずにその場で読む（変わったファイルが少ない差分読取）。
+                    if (reads.size == 1) results[reads[0]] = job(reads[0]).call()
+                    else {
+                        val done = try { readerPool().invokeAll(reads.map { job(it) }) } catch (e: Exception) {
+                            if (e is InterruptedException) Thread.currentThread().interrupt()
+                            aborted = e; throw e
+                        }
+                        // 読取の中のExceptionはjobが受けている。ここへ届くのはError（メモリ不足など）で、1件ずつ読むときと同じく外へ出す。
+                        for ((n, future) in done.withIndex()) results[reads[n]] =
+                            try { future.get() } catch (e: ExecutionException) { throw e.cause ?: e }
+                    }
+                } finally { readNanos += System.nanoTime() - from }
+            }
             for ((index, f) in batch.withIndex()) {
                 if (f.warning != null) { warnings.add(f.warning); continue }
                 require(++count <= MAX_FILES)
@@ -598,8 +617,10 @@ class VaultBridge(
         /** 走査が途中で止まったときも、止まる前に見つけたものは数える。 */
         fun settle() { try { flush() } catch (_: Exception) { /* 件数か合計の上限。over()が示す。 */ } }
         fun add(path: String, stamp: String?, size: Long?, read: () -> String) {
-            found.add(Found(path, stamp, size, read))
-            if (found.size >= READ_BATCH) flush()
+            val f = Found(path, stamp, size, read)
+            found.add(f)
+            if (!f.reusable) foundBytes += size ?: 1_048_576
+            if (found.size >= READ_BATCH || foundBytes >= READ_BATCH_BYTES) flush()
         }
         fun warn(text: String) {
             found.add(Found("", null, null, null, text))
@@ -607,7 +628,9 @@ class VaultBridge(
         }
         fun local(dir: File, prefix: String, depth: Int) {
             if (depth > 12) { warn("深さの上限に達しました。"); return }
-            for (file in safe(dir).listFiles() ?: error("読取不可")) {
+            val from = System.nanoTime()
+            val list = try { safe(dir).listFiles() } finally { listNanos += System.nanoTime() - from; listed++ }
+            for (file in list ?: error("読取不可")) {
                 require(++entries <= MAX_ENTRIES)
                 if (file.name.startsWith('.') || file.extension == "tmp") continue
                 val path = "$prefix/${file.name}"
@@ -649,7 +672,7 @@ class VaultBridge(
                 val dir = File(sample, name)
                 if (!dir.exists()) continue
                 try { require(dir.isDirectory); recognized = true; local(dir, name, 1); flush() }
-                catch (_: Exception) { settle(); if (interrupted(name)) break }
+                catch (_: Exception) { settle(); if (aborted != null || interrupted(name)) break }
             }
             for (name in rootFiles) {
                 val file = File(sample, name)
@@ -663,7 +686,7 @@ class VaultBridge(
             for (e in top) {
                 if (e.name !in folders) continue
                 try { require(e.dir); recognized = true; visit(e.uri, e.name, 1); flush() }
-                catch (_: Exception) { settle(); if (interrupted(e.name)) break }
+                catch (_: Exception) { settle(); if (aborted != null || interrupted(e.name)) break }
             }
             // macOSと同じく、フォルダーの読取が上限で止まっても直下の方針・ふりかえりは読む。
             for (e in top) {
@@ -674,6 +697,7 @@ class VaultBridge(
                 catch (_: Exception) { warnings.add(limitWarning + e.name + "を読めませんでした。") }
             }
         }
+        aborted?.let { throw IllegalStateException("読取を続けられませんでした。", it) }
         val timings = hashMapOf<String, Any>(
             "listMs" to listNanos / 1_000_000, "readMs" to readNanos / 1_000_000,
             "totalMs" to (System.nanoTime() - begun) / 1_000_000, "folders" to listed)

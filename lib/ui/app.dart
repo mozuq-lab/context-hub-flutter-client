@@ -429,7 +429,7 @@ class _HubShellState extends State<HubShell> {
     ),
   );
 
-  /// 起動してから最初の画面が出るまでの表示。
+  /// 保存先を確かめている間と、選んであるVaultを読んでいる間（起動時・Vaultの切り替え・失敗後の再読込）の表示。
   Widget _loadingView() => Center(
     key: const Key('vault-loading'),
     child: Padding(

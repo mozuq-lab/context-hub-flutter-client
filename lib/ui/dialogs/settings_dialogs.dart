@@ -22,11 +22,8 @@ String loadTimingSummary(HubController c) {
 /// 読み込みにかかった時間の内訳を示す。遅いときに、どこで時間がかかっているかを端末で確かめるためのもの。
 Future<void> showLoadTiming(BuildContext context, HubController c) {
   final startup = c.startupLoad, last = c.lastLoad, full = c.lastFullRead;
-  String clock(DateTime at) {
-    final t = at.toLocal();
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${two(t.hour)}:${two(t.minute)}';
-  }
+  // ほかの画面の読込時刻と同じ表示（日本時間）にそろえる。
+  String clock(DateTime at) => displayTime(at);
 
   String total(String label, int? ms) =>
       ms == null ? label : '$label: 合計 ${secondsLabel(ms)}';
@@ -75,7 +72,7 @@ Future<void> showLoadTiming(BuildContext context, HubController c) {
                     last,
                   ),
                 if (full != null)
-                  section('保存前の確認の読み直し（${clock(full.at)}）', full),
+                  section('保存やコピーの前の確認の読み直し（${clock(full.at)}）', full),
               ],
             ),
           ),
