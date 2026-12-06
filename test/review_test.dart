@@ -23,7 +23,7 @@ Map<String, String> nativeReviewFiles(Map<String, String> files) => {
 };
 ReviewRepository review(Map<String, String> files) {
   final s = VaultSnapshot(files);
-  return ReviewRepository(s, HubRepository(s).records.values);
+  return ReviewRepository(s);
 }
 
 void main() {
@@ -80,6 +80,39 @@ void main() {
       expect(r.byId(item.id)!.actionable, isFalse, reason: mode);
       expect(r.pending.any((i) => i.kind == 'preference'), isTrue);
     }
+  });
+  test('プロジェクトの定義が1件食い違っても、確認待ち全体を読めない扱いにしない', () {
+    final files = reviewFiles(),
+        before = review(files),
+        p = before.projects.single,
+        target = AdoptionTarget.project(p['id'] as String, p['hash'] as String);
+    expect(before.warnings, isEmpty);
+    expect(before.targetAvailable(target), isTrue);
+    // 一覧を作った後に定義が変わった・定義がまだ届いていないプロジェクトは、「使う場所」から外すだけにする。
+    for (final change in [
+      () => files[p['path'] as String] = '${files[p['path']]}\n追記',
+      () => files.remove(p['path']),
+    ]) {
+      change();
+      final r = review(files);
+      expect(r.projects, isEmpty);
+      expect(r.warnings, [ReviewRepository.projectsStaleWarning]);
+      expect(r.pending.length, before.pending.length);
+      expect(r.targetAvailable(target), isFalse);
+      expect(() => r.validateTarget(target), throwsFormatException);
+      expect(r.targetAvailable(AdoptionTarget.global()), isTrue);
+    }
+    // 形式そのものが不正な一覧は、今までどおり全体を読めない扱いにする。
+    final broken = reviewFiles(),
+        root = jsonDecode(broken['90_system/review/index.json']!) as Map;
+    broken['90_system/review/index.json'] = jsonEncode({
+      ...root,
+      'projects': [
+        {...root['projects'][0] as Map, 'hash': 'x'},
+      ],
+    });
+    expect(review(broken).pending, isEmpty);
+    expect(review(broken).warnings.single, contains('読み取れません'));
   });
   test('pageのhash不一致や破損行を他の閲覧へ波及させない', () {
     final files = reviewFiles(),

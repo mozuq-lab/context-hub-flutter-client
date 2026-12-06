@@ -1881,6 +1881,53 @@ void main() {
       expect((await GuidedStore(access).read(now)).session, isNull);
     });
 
+    test('Inputへ書けなかった保存は、深掘りの画面で破棄して、まとめを残したまま保存し直せる', () async {
+      model.replies.addAll([
+        question('Q1', ['a', 'b']),
+        question('Q2', ['c', 'd']),
+        recordSummary(),
+      ]);
+      final g = await started(keep: false);
+      await g.answer(const GuidedAnswer.unknown());
+      await g.summarize();
+      final summary = g.active!.summary;
+      access.refuseWrite = true;
+      await g.save();
+      expect((g.result!.saved, g.result!.missing), (false, true));
+      expect(g.locked, isTrue);
+      final op = g.active!.operationId!;
+      await g.discardUnsaved();
+      // 操作IDを外して、まとめを残したまま保存できる状態へ戻す（保存確認待ちも残さない）。
+      expect((g.locked, g.result, g.error), (false, null, null));
+      expect(g.active!.summary, summary);
+      expect(hub.pending, isEmpty);
+      expect((await GuidedStore(access).read(now)).session!.operationId, isNull);
+      access.refuseWrite = false;
+      await g.save();
+      expect(g.result!.saved, isTrue);
+      expect(g.result!.operationId, isNot(op));
+      expect(access.writes, 1);
+    });
+
+    test('保存と反映で破棄した操作を深掘りの画面で確かめると、まとめを残したまま保存し直せる', () async {
+      model.replies.addAll([
+        question('Q1', ['a', 'b']),
+        question('Q2', ['c', 'd']),
+        recordSummary(),
+      ]);
+      final g = await started(keep: false);
+      await g.answer(const GuidedAnswer.unknown());
+      await g.summarize();
+      access.refuseWrite = true;
+      await g.save();
+      final op = g.active!.operationId!;
+      await hub.discardPending(op);
+      await g.confirmSame();
+      expect(g.error, contains('破棄済み'));
+      expect((g.locked, g.result), (false, null));
+      expect(g.active!.summary, isNotNull);
+    });
+
     test('10問に答えたあとは問いを作らず、まとめの中止でも問いへ戻らない', () async {
       model.replies.addAll([
         for (var i = 0; i < guidedMaxQuestions; i++)

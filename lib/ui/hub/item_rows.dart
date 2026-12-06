@@ -337,7 +337,7 @@ extension HubItemRows on HubViewState {
             (project.active || item.someday),
             // 定例の今の回を片付ける。日付の依頼が反映待ちの間は出さない。
             rounds =
-            item.repeating && repo.intakeFeatures.occurrence && !scheduling,
+            canCompleteRound(item),
         from = !project.merged && repo.intakeFeatures.actions && entry != null
             ? actionSourceOf(project, section, entry)
             : null,

@@ -203,7 +203,8 @@ extension HubSearch on HubViewState {
                 ButtonSegment(value: limit, label: Text('$limit字')),
             ],
             selected: {c.basket.maxChars},
-            onSelectionChanged: (v) => c.setBasketLimit(v.first),
+            onSelectionChanged: (v) =>
+                guarded(context, () => c.setBasketLimit(v.first)),
           ),
           TextButton(
             key: const Key('basket-clear'),
@@ -227,7 +228,9 @@ extension HubSearch on HubViewState {
                   ],
                 ),
               );
-              if (yes == true) await c.clearBasket();
+              if (yes == true && mounted) {
+                await guarded(context, c.clearBasket);
+              }
             },
             child: const Text('かごを空にする'),
           ),
@@ -284,7 +287,9 @@ extension HubSearch on HubViewState {
               IconButton(
                 key: Key('basket-up-$i'),
                 tooltip: '上へ',
-                onPressed: i == 0 ? null : () => c.moveInBasket(i, i - 1),
+                onPressed: i == 0
+                    ? null
+                    : () => guarded(context, () => c.moveInBasket(i, i - 1)),
                 icon: const Icon(Icons.arrow_upward),
               ),
               IconButton(
@@ -292,13 +297,13 @@ extension HubSearch on HubViewState {
                 tooltip: '下へ',
                 onPressed: i == ids.length - 1
                     ? null
-                    : () => c.moveInBasket(i, i + 1),
+                    : () => guarded(context, () => c.moveInBasket(i, i + 1)),
                 icon: const Icon(Icons.arrow_downward),
               ),
               IconButton(
                 key: Key('basket-remove-$i'),
                 tooltip: 'かごから外す',
-                onPressed: () => c.removeFromBasket(id),
+                onPressed: () => guarded(context, () => c.removeFromBasket(id)),
                 icon: const Icon(Icons.close),
               ),
             ],

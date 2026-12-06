@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// 画面の共通の部品。どの画面も同じ見出し・余白・面の作法で並べるために使う。
 
@@ -440,3 +441,51 @@ class HubAlertDialog extends StatelessWidget {
     actions: actions,
   );
 }
+
+/// 入力欄の長さを本体と同じ数え方（UTF-16の単位、絵文字は2）で[max]までに抑える。
+/// TextFieldのmaxLengthは見た目の文字で数えるため、絵文字を含むと本体の上限を超えて入力できてしまう。
+/// 変換中（IMEの未確定）は抑えず、確定した時に切る。保存の前の確かめは各画面で行う。
+class Utf16LengthLimit extends TextInputFormatter {
+  Utf16LengthLimit(this.max);
+  final int max;
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final text = newValue.text;
+    if (text.length <= max || newValue.composing.isValid) return newValue;
+    // 上限に達した本文の途中へ打ったときは、末尾を黙って消さずに入力を受け付けない（maxLengthと同じ）。
+    if (oldValue.text.length >= max && oldValue.selection.isCollapsed) {
+      return oldValue;
+    }
+    // サロゲートペアの途中では切らない。
+    final end = (text.codeUnitAt(max - 1) & 0xFC00) == 0xD800 ? max - 1 : max;
+    final cut = text.substring(0, end);
+    return TextEditingValue(
+      text: cut,
+      selection: TextSelection.collapsed(
+        offset: newValue.selection.extentOffset.clamp(0, cut.length),
+      ),
+    );
+  }
+}
+
+/// [Utf16LengthLimit]と組にする文字数の表示（今の長さ/上限、UTF-16の単位）。
+InputCounterWidgetBuilder utf16Counter(TextEditingController controller, int max) =>
+    (context, {required currentLength, required isFocused, maxLength}) =>
+        ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) {
+            final theme = Theme.of(context);
+            return Text(
+              '${controller.text.length}/$max',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: controller.text.length > max
+                    ? theme.colorScheme.error
+                    : null,
+              ),
+            );
+          },
+        );

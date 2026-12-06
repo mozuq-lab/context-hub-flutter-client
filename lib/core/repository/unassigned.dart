@@ -117,7 +117,6 @@ extension HubRepositoryUnassigned on HubRepository {
         throw const FormatException();
       }
       final items = [for (final raw in j['items'] as List) _nowItemRef(raw)];
-      unassignedItemsGeneratedAt = timestamp(j['generated_at']);
       final seen = <String>{};
       for (final item in items) {
         if (!seen.add(item.key)) throw const FormatException();
@@ -125,8 +124,11 @@ extension HubRepositoryUnassigned on HubRepository {
         if (input == null || input.kind == 'correction') continue;
         unassignedItems.add(item);
       }
+      // 一覧全体を読めたときだけ作成日時を使う（壊れた一覧で依頼を「反映した」と扱わない）。
+      unassignedItemsGeneratedAt = timestamp(j['generated_at']);
     } catch (_) {
       unassignedItems.clear();
+      unassignedItemsGeneratedAt = null;
       _problem(path);
     }
   }
@@ -317,7 +319,9 @@ extension HubRepositoryUnassigned on HubRepository {
         i.somedaySince != null ||
         i.progressSince != null ||
         i.steps != null ||
-        i.after != null;
+        i.after != null ||
+        // 「次に話すこと」の印も、本体（mergeProposalCopies）と同じく印として数える。
+        i.agendaId != null;
     for (final p in projects.values) {
       for (final section in const ['next', 'open']) {
         p.sections[section]!.removeWhere((e) {

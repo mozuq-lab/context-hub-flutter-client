@@ -283,6 +283,8 @@ class _HubShellState extends State<HubShell> {
           if (mounted) closeDetails();
         });
       }
+      // 開いたまま画面が広がると、メニューは閉じた通知なしに消えるため、開いていない扱いに戻す。
+      if (wide || !has) drawerOpen = false;
       final scheme = Theme.of(context).colorScheme;
       return keyboard(
         Scaffold(
@@ -414,7 +416,12 @@ class _HubShellState extends State<HubShell> {
           if (c.captureWarning != null)
             NoticeBox(c.captureWarning!, error: true),
           if (c.pending.isNotEmpty)
-            NoticeBox('保存確認待ちが${c.pending.length}件あります。保存と反映から同じ操作を確認できます。'),
+            // 保存できていないと確かめられた操作は、確認を繰り返しても進まないので、破棄できることを伝える。
+            NoticeBox(
+              c.pending.any((p) => p.missing)
+                  ? '保存を確かめられていない操作が${c.pending.length}件あります（うち${c.pending.where((p) => p.missing).length}件は保存できていません）。保存と反映で、確認するか破棄してください。それまで、一部の操作は保存できません。'
+                  : '保存確認待ちが${c.pending.length}件あります。保存と反映から同じ操作を確認できます。',
+            ),
         ])
           Padding(
             padding: EdgeInsets.fromLTRB(wide ? 24 : 12, 10, wide ? 24 : 12, 0),
@@ -422,8 +429,12 @@ class _HubShellState extends State<HubShell> {
           ),
         Expanded(
           // Vaultを読めていないときは、設定を開いていても、ようこそ画面（Vaultを選ぶ・サンプル）を出す。
+          // 保存先を確かめている間と、選んであるVaultを読んでいる間は、ようこそ画面の代わりに読み込み中と示す
+          // （Vaultを選び直す画面に見えると、設定が消えたように見えるため）。
           child: !has
-              ? _welcome()
+              ? (c.restoring || (c.loading && c.location != null)
+                    ? _loadingView()
+                    : _welcome())
               : page == 'settings'
               ? settingsView(wide: wide)
               : HubView(
@@ -434,6 +445,35 @@ class _HubShellState extends State<HubShell> {
                 ),
         ),
       ],
+    ),
+  );
+
+  /// 保存先を確かめている間と、選んであるVaultを読んでいる間（起動時・Vaultの切り替え・失敗後の再読込）の表示。
+  Widget _loadingView() => Center(
+    key: const Key('vault-loading'),
+    child: Padding(
+      padding: const EdgeInsets.all(28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(
+            width: 28,
+            height: 28,
+            child: CircularProgressIndicator(strokeWidth: 3),
+          ),
+          const SizedBox(height: 20),
+          Text(
+            c.location == null ? '保存先を確かめています…' : 'Vaultを読み込んでいます…',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '記録の数が多いと、時間がかかることがあります。',
+            style: noteStyle(context),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
     ),
   );
 

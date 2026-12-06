@@ -2,11 +2,91 @@ import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
 import '../../core/home_widget.dart';
+import '../../core/load_timing.dart';
 import '../../core/repository.dart';
 import '../notice.dart';
 import '../parts.dart';
 
-// 設定の画面から開く、この端末の表示・通知の設定（Androidのホーム画面ウィジェット・確認待ちの通知・期日の通知）。
+// 設定の画面から開く、この端末の表示・通知の設定（Androidのホーム画面ウィジェット・確認待ちの通知・期日の通知）と、
+// 読み込みにかかった時間の内訳。
+
+/// 設定の行に出す、読み込みにかかった時間のひとこと。
+String loadTimingSummary(HubController c) {
+  final startup = c.startupLoad, last = c.lastLoad;
+  final whole = startup?.wholeMs, latest = last?.totalMs;
+  if (whole != null) return '起動時 ${secondsLabel(whole)}';
+  if (latest != null) return '最後の読み込み ${secondsLabel(latest)}';
+  return 'まだ測っていません';
+}
+
+/// 読み込みにかかった時間の内訳を示す。遅いときに、どこで時間がかかっているかを端末で確かめるためのもの。
+Future<void> showLoadTiming(BuildContext context, HubController c) {
+  final startup = c.startupLoad, last = c.lastLoad, full = c.lastFullRead;
+  // ほかの画面の読込時刻と同じ表示（日本時間）にそろえる。
+  String clock(DateTime at) => displayTime(at);
+
+  String total(String label, int? ms) =>
+      ms == null ? label : '$label: 合計 ${secondsLabel(ms)}';
+  return showDialog<void>(
+    context: context,
+    builder: (dialog) {
+      final theme = Theme.of(dialog);
+      Widget section(String title, LoadTiming t) => Padding(
+        padding: const EdgeInsets.only(top: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: theme.textTheme.titleSmall),
+            const SizedBox(height: 4),
+            for (final line in loadTimingLines(t))
+              Text(line, style: const TextStyle(fontSize: 13, height: 1.6)),
+          ],
+        ),
+      );
+      return HubAlertDialog(
+        key: const Key('load-timing-dialog'),
+        title: const Text('読み込みにかかった時間'),
+        onClose: () => Navigator.pop(dialog),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: DialogScroll(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'アプリを開いてからの記録です。アプリを終了すると消えます。',
+                  style: noteStyle(dialog),
+                ),
+                if (startup == null && last == null && full == null)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 16),
+                    child: Text('まだ測っていません。'),
+                  ),
+                if (startup != null)
+                  section(total('起動時（${clock(startup.at)}）', startup.wholeMs), startup),
+                // 起動時の読込のほかに読み込んでいなければ、同じ内容を2つ並べない。
+                if (last != null && !identical(last, startup))
+                  section(
+                    total('最後の読み込み（${clock(last.at)}）', last.totalMs),
+                    last,
+                  ),
+                if (full != null)
+                  section('保存やコピーの前の確認の読み直し（${clock(full.at)}）', full),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('閉じる'),
+          ),
+        ],
+      );
+    },
+  );
+}
 
 /// Androidのホーム画面ウィジェットに何を出すかを選ぶ。
 Future<void> showHomeWidgetSettings(

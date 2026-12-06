@@ -8,7 +8,13 @@ import '../core/guided.dart';
 import '../core/models.dart';
 import '../core/parser.dart' show clip;
 import 'notice.dart';
-import 'views.dart' show NoticeBox, checkSecretsBeforeSave, timeLabel;
+import 'views.dart'
+    show
+        DiscardUnsavedButton,
+        NoticeBox,
+        checkSecretsBeforeSave,
+        timeLabel,
+        uncertainSaveText;
 import 'dialogs/guided_settings_dialog.dart';
 import 'guided/shared.dart';
 

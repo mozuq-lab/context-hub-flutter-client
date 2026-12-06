@@ -29,13 +29,15 @@ extension HubHome on HubViewState {
   Widget homeHeader(DateTime now) {
     final theme = Theme.of(context);
     const week = ['月', '火', '水', '木', '金', '土', '日'];
+    // ほかの画面と同じく、本体の「今日」（日本時間の暦日）で出す。
+    final today = DateTime.parse(hubToday(now));
     return Padding(
       padding: const EdgeInsets.only(bottom: 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '${now.month}月${now.day}日（${week[now.weekday - 1]}）',
+            '${today.month}月${today.day}日（${week[today.weekday - 1]}）',
             style: theme.textTheme.labelMedium?.copyWith(
               color: theme.colorScheme.primary,
             ),
@@ -743,7 +745,7 @@ extension HubHome on HubViewState {
                     child: Text(
                       // 問題があるときだけ件数を並べ、なければ反映待ちの件数だけを示す。
                       problem
-                          ? '保存と反映: 失敗 $failing件 · 保存確認待ち ${c.pending.length}件（開いて確かめる）'
+                          ? '保存と反映: 失敗 $failing件 · 保存確認待ち ${c.pending.length}件${c.pending.any((p) => p.missing) ? '（うち保存できていない操作 ${c.pending.where((p) => p.missing).length}件）' : ''}（開いて確かめる）'
                           : '保存と反映: Mac miniの受け取り待ち $waiting件',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
@@ -767,8 +769,9 @@ extension HubHome on HubViewState {
           if (readyNow(i) && !i.someday && !i.waiting && !i.progressing) (p, i),
     ];
     if (items.isEmpty) return const [];
-    void openNext() {
-      nextSection = 'next';
+    // 項目のある欄（次の一手・未解決）を開く。
+    void openSection(String section) {
+      nextSection = section == 'open' ? 'open' : 'next';
       widget.onNavigate('next');
     }
 
@@ -786,7 +789,7 @@ extension HubHome on HubViewState {
             ),
             subtitle: Text('${p.title}・先に済ませることが片付きました'),
             trailing: const Icon(Icons.chevron_right, size: 20),
-            onTap: openNext,
+            onTap: () => openSection(i.section),
           ),
       ]),
       const SizedBox(height: 12),

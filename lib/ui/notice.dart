@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../app/controller.dart';
 
 /// 画面下に案内を出す。
 ///
@@ -33,3 +34,15 @@ void notice(
 /// 案内を出しておく時間。長い文ほど長く出す（4〜10秒）。
 Duration noticeDuration(String text) =>
     Duration(milliseconds: (2000 + text.length * 80).clamp(4000, 10000));
+
+/// 操作を行い、失敗したら理由を案内に出す（押しても何も起きないように見せない）。
+Future<void> guarded(
+  BuildContext context,
+  Future<void> Function() action,
+) async {
+  try {
+    await action();
+  } catch (e) {
+    if (context.mounted) notice(context, HubController.message(e));
+  }
+}

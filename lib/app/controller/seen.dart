@@ -7,10 +7,23 @@ extension HubControllerSeen on HubController {
   // 状態ファイルは64KiBまでなので、保存先の設定と合わせて[_settingsBudget]以内に収める。
   static const _settingsBudget = 48 * 1024;
 
+  /// 端末の設定ファイルを読めない間に、設定を書こうとしたときの文。
+  static const settingsUnreadableMessage =
+      '端末に残した設定を読めなかったため、変更を保存できませんでした。少し待ってから、もう一度操作してください。';
+
   Future<void> _loadSeen() async {
     if (_seenLoaded) return;
+    String? raw;
     try {
-      final raw = await access.readState('settings.json');
+      raw = await access.readState('settings.json');
+      _settingsReadFailures.succeed();
+    } catch (_) {
+      // 読み出しそのものに失敗した間は、読めたことにしない（壊れた内容とは分ける）。
+      // 読めるまでは[_writeSettings]も書かず、残した既読・ピン留め・今日の3つなどを空で上書きしない。
+      // 続けて読めないときは、端末が受け付けない中身とみなし、壊れた記録と同じに空から始める。
+      if (!_settingsReadFailures.fail()) return;
+    }
+    try {
       final value = raw == null ? null : jsonDecode(raw);
       if (value is Map && value['seen'] is Map) {
         _seen = Map<String, dynamic>.from(value['seen'] as Map);
@@ -27,6 +40,7 @@ extension HubControllerSeen on HubController {
                 as Map<String, dynamic>;
       }
       if (value is Map) autoReload = value['autoReload'] != false;
+      if (value is Map) keepSnapshot = value['keepSnapshot'] != false;
       if (value is Map && value['navCollapsed'] is List) {
         navCollapsed = {
           for (final v in value['navCollapsed'] as List)
@@ -46,7 +60,7 @@ extension HubControllerSeen on HubController {
         dueNotify = settings.due;
       }
     } catch (_) {
-      // 読めない記録は空として扱う。保存先の設定はrestoreで別に扱う。
+      // 壊れた記録は空として扱う。保存先の設定はrestoreで別に扱う。
     }
     _seenLoaded = true;
     _applyPins();
@@ -59,6 +73,7 @@ extension HubControllerSeen on HubController {
     final target = location;
     if (target == null) return;
     await _loadSeen();
+    if (!_seenLoaded) throw StateError(settingsUnreadableMessage);
     String encoded;
     try {
       encoded = _encodeSettings(target);
@@ -77,6 +92,7 @@ extension HubControllerSeen on HubController {
     if (_today.isNotEmpty) 'today': _today,
     if (_weekly.isNotEmpty) 'weeklyReview': _weekly,
     if (!autoReload) 'autoReload': false,
+    if (!keepSnapshot) 'keepSnapshot': false,
     if (navCollapsed.isNotEmpty) 'navCollapsed': navCollapsed.toList()..sort(),
     if (_attention.identity != null || attentionNotify || dueNotify)
       'attention': AttentionSettings(
@@ -91,9 +107,18 @@ extension HubControllerSeen on HubController {
     String encode() => jsonEncode({..._settingsBase(target), 'seen': _seen});
     bool fits(String v) => utf8.encode(v).length <= _settingsBudget;
     final current = _seen[target.identity];
-    final projects = repository?.projects;
-    if (current is Map && projects != null) {
-      current.removeWhere((id, _) => !projects.containsKey(id));
+    final repo = repository;
+    if (current is Map && repo != null) {
+      // 定義が読めない・同期の途中で一覧にないだけのプロジェクト（フォルダーはある）の既読は消さない。
+      // 消すと、読めるようになったときに、見た内容がすべて新着に戻るため。
+      final folder = RegExp(r'^10_projects/([^/]+)/');
+      final folders = {
+        for (final path in repo.snapshot.files.keys)
+          ?folder.firstMatch(path)?[1],
+      };
+      current.removeWhere(
+        (id, _) => !repo.projects.containsKey(id) && !folders.contains(id),
+      );
     }
     String at(Object? v) => v is Map && v['at'] is String ? v['at'] : '';
     String vaultAt(Object? v) => v is Map

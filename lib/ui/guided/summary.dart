@@ -116,10 +116,14 @@ extension _GuidedSummary on _GuidedPageState {
       ],
       if (r != null && !r.saved) ...[
         const SizedBox(height: 8),
-        const NoticeBox(
-          '保存確認待ちです。同じ内容を送り直さず、「同じ操作を確認」を押してください。',
-          key: Key('guided-uncertain'),
+        NoticeBox(
+          r.missing
+              ? uncertainSaveText(r)
+              : '保存確認待ちです。同じ内容を送り直さず、「同じ操作を確認」を押してください。',
+          key: const Key('guided-uncertain'),
         ),
+        if (r.missing)
+          DiscardUnsavedButton(onPressed: g.saving ? null : g.discardUnsaved),
       ],
       if (g.locked)
         Padding(

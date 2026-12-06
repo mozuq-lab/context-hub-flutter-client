@@ -208,9 +208,11 @@ extension HubRepositoryDayView on HubRepository {
     // 完了・解決。項目ごとに最後の報告を見て、完了・解決のままのものを報告した日に数える
     // （本体のactiveResolutionsと同じ。後で戻した項目と、誤りとして外した項目は数えない）。
     final latest = <String, _ItemRecord>{};
+    // 統合元のプロジェクトで付けた報告は、統合先の項目の報告として比べる（統合の前に完了にし、後で戻した項目を数えない）。
     for (final r in _itemRecords) {
       if (r.kind == 'resolution') {
-        latest['${r.j['project_id']}\n${r.j['item_key']}'] = r;
+        latest['${place(r.j['project_id'] as String)}\n${_settledItemKey(r.j)}'] =
+            r;
       }
     }
     for (final r in latest.values) {
@@ -221,7 +223,7 @@ extension HubRepositoryDayView on HubRepository {
         continue;
       }
       final scope = place(j['project_id'] as String);
-      final item = _dayItem(scope, j['item_key'] as String);
+      final item = _dayItem(scope, _settledItemKey(j));
       at(hubToday(r.at)).done.add(
         DayDone(
           scope,

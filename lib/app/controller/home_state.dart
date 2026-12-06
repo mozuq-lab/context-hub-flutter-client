@@ -50,7 +50,10 @@ extension HubControllerHomeState on HubController {
     final stored = TodayFocus.fromJson(_today[location?.identity ?? '']);
     final repo = repository;
     if (repo == null) return stored;
-    return stored.rollOver(hubToday(), (p) => todayOpen(repo, p));
+    return stored.rollOver(
+      hubToday(),
+      (p) => todayOpen(repo, p, since: stored.date),
+    );
   }
 
   /// 日付が変わった後の状態を記録へ反映する。記録が変わったらtrue（設定の保存が要る）。

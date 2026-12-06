@@ -26,9 +26,14 @@ class MemoryUIAccess extends UIAccess {
     states[name] = raw;
   }
 
+  /// 操作の記録の一覧を読んだ回数。
+  int journalLists = 0;
   @override
-  Future<List<String>> listJournals() async =>
-      states.keys.where((n) => n != 'settings.json').toList();
+  Future<List<String>> listJournals() async {
+    journalLists++;
+    return states.keys.where((n) => n != 'settings.json').toList();
+  }
+
   @override
   Future<String?> readRequest(VaultLocation l, String id) async => requests[id];
   @override

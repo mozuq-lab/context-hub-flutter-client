@@ -352,11 +352,7 @@ extension HubUnassigned on HubViewState {
         progress = records && progressAvailable(item),
         somedayPending = repo.somedayRequestIdFor(item.key) != null,
         someday = records && repo.intakeFeatures.someday,
-        rounds =
-            records &&
-            item.repeating &&
-            repo.intakeFeatures.occurrence &&
-            !scheduling,
+        rounds = canCompleteRound(item, unassigned: true),
         calendar =
             records &&
             c.access.calendarSupported &&

@@ -148,6 +148,31 @@ void main() {
     final other = repo.activePolicies!.of('example').single.candidateId;
     expect(synced.retirementRequestIdFor(other), isNull);
     expect(synced.policyKeepRequestIdFor(other), isNull);
+    // 本体が受け付けられなかった適用停止の依頼は、依頼済みとして扱わない（もう一度依頼できる）。
+    // 受け付けた記録が届いた後は、失敗の記録が残っていても依頼済みのまま。
+    final path = 'Input/${retire.requestId}.md',
+        refusedFiles = {
+          ...files,
+          for (final e in a.requests.entries) 'Input/${e.key}.md': e.value,
+          '90_system/intake-errors/${digest(path)}.json': jsonEncode({
+            'schema_version': 1,
+            'path': path,
+            'file_hash': digest(a.requests[retire.requestId]!),
+            'status': 'error',
+            'code': '対象が変更されています',
+            'failed_at': '2026-11-20T00:00:00.000Z',
+          }),
+        };
+    final refused = HubRepository(VaultSnapshot(refusedFiles)).review;
+    expect(refused.retirementRequestIdFor(item.id), isNull);
+    expect(refused.policyKeepRequestIdFor(item.id), keep.requestId);
+    final accepted = HubRepository(
+      VaultSnapshot({
+        ...refusedFiles,
+        '90_system/intake/${retire.requestId}.json': '{}',
+      }),
+    ).review;
+    expect(accepted.retirementRequestIdFor(item.id), retire.requestId);
   });
 
   testWidgets('確認待ちの画面に、いま有効な方針が使う場所つきで並び、詳細から止められる', (t) async {

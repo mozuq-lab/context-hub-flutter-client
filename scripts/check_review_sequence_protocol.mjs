@@ -32,8 +32,10 @@ try{
   assert.equal(ack,undefined);
   const error=JSON.parse(await vault.read(errorPath));
   assert.equal(error.schema_version,1);assert.equal(error.path,second.path);assert.equal(error.file_hash,sha(second.raw));assert.equal(error.status,'error');
-  // 理由を示さない失敗は、実行のたびに受け付け直す。状況が変わらなければ、受け付けられないままになる。
-  assert.equal(error.reason,undefined);assert.equal((await ingest(config)).accepted,0);
+  // 理由を示さない失敗（古い本体）は、実行のたびに受け付け直す。状況が変わらなければ、受け付けられないままになる。
+  // 新しい本体は理由（古い案への判断）を記録に残し、同じ依頼を受け付け直さない。
+  if(error.reason!==undefined)assert.deepEqual(error.reason,{code:'proposal-refused',cause:'stale'});
+  assert.equal((await ingest(config)).accepted,0);
  }else{
   assert.equal(outcome.accepted,1);assert.equal(outcome.rejected,0);
   assert.equal(JSON.parse(ack).result.candidateId,second.packet.candidate_id);assert.equal(await vault.read(errorPath),undefined);

@@ -125,7 +125,8 @@ Map<String, HubPerson> readPeople(
           (m['aliases'] as List).length > PersonDraft.maxAliases ||
           [m['name'], ...m['aliases'] as List].any(
             (t) =>
-                (t as String).length > PersonDraft.maxChars ||
+                // 本体と同じく、前後の空白を除いてから長さを比べる。
+                (t as String).trim().length > PersonDraft.maxChars ||
                 foldName(t).runes.length < PersonDraft.minChars,
           )) {
         throw const FormatException();

@@ -45,7 +45,7 @@ typedef _Unit = ({
 });
 
 class HubRepository {
-  late final review = ReviewRepository(snapshot, records.values);
+  late final review = ReviewRepository(snapshot);
 
   /// 方針の正本をすべて確かめ直すので、方針を出す画面が初めて使うときに読む（読み込んだVaultごとに1回）。
   late final _policies = ActivePolicies.load(snapshot);
@@ -90,6 +90,9 @@ class HubRepository {
   final Map<String, DateTime> _scheduleTimes = {};
   final Map<String, String> _latestSchedules = {};
   final Map<String, String> _outstandingSchedules = {};
+
+  /// 反映を待っている、定例の回を片付ける依頼のある項目（項目キー）。[_outstandingSchedules]にも入れる。
+  final Set<String> _outstandingRounds = {};
 
   /// 手間の目安の記録の作成時刻（記録IDごと）と、反映を待っている目安の依頼（項目キーごと）。
   final Map<String, DateTime> _effortTimes = {};
@@ -556,7 +559,8 @@ class HubRepository {
       <String, ({String requestId, String? reaction})>{};
 
   void _problem(String path) {
-    problemPaths.add(path);
+    // 同じファイルの注意は1件だけにする（NOWの出典リンクごと・訂正ごとに同じ注意を重ねない）。
+    if (!problemPaths.add(path)) return;
     if (_newerFile(snapshot.files[path])) {
       _noteNewer(path);
       return;

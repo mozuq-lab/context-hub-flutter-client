@@ -1,6 +1,9 @@
 part of '../repository.dart';
 
 /// 受付（Input/の依頼と、本体の受け取り・断りの記録）と、訂正のチェーン・整理のやり直しの読み取り。
+final _associationIndexes = Expando<Map<String, List<String>>>();
+final _hash64 = RegExp(r'^[0-9a-f]{64}$');
+
 extension HubRepositoryIntake on HubRepository {
   /// 整理（AIの読み取り）に失敗したメモの、本体のreceiptの試行回数。失敗していない・receiptがなければnull。
   int? failedAttemptsFor(String inputId) {
@@ -38,6 +41,59 @@ extension HubRepositoryIntake on HubRepository {
     return chain != null &&
         chain.last.sourceId == inputId &&
         correctionRequestIdFor(record.id) == null;
+  }
+
+  /// 関連付けの記録（90_system/associations/<メモのID>/<ファイル>）を、メモのIDごとにまとめた索引。
+  /// メモごとにVault全体を探さないよう、読み込みごとに1回だけ作る。
+  Map<String, List<String>> get _associationIndex =>
+      _associationIndexes[snapshot] ??= () {
+        const root = '90_system/associations/';
+        final index = <String, List<String>>{};
+        for (final path in snapshot.files.keys) {
+          if (!path.startsWith(root)) continue;
+          final rest = path.substring(root.length), slash = rest.indexOf('/');
+          if (slash <= 0 || rest.indexOf('/', slash + 1) != -1) continue;
+          (index[rest.substring(0, slash)] ??= []).add(path);
+        }
+        return index;
+      }();
+
+  /// 前の定義一覧で求めた関連付けのうち、関連が付いた最新のもの（今の定義一覧のものは除く）。壊れた記録は飛ばす（doctorが示す）。
+  Map? _previousAssociation(
+    String inputId,
+    String evidenceHash,
+    String registry,
+  ) {
+    final prefix = '$evidenceHash.';
+    Map? best;
+    DateTime? bestAt;
+    for (final path in _associationIndex[inputId] ?? const <String>[]) {
+      final name = path.substring(path.lastIndexOf('/') + 1);
+      if (!name.startsWith(prefix) || !name.endsWith('.json')) continue;
+      final other = name.substring(prefix.length, name.length - 5);
+      // 本体と同じく、<証拠のハッシュ>.<定義一覧のハッシュ>.json の形の記録だけを見る。
+      if (other == registry || !_hash64.hasMatch(other)) continue;
+      final text = snapshot.files[path];
+      if (text == null) continue;
+      try {
+        final record = jsonDecode(text) as Map;
+        final at = timestamp(record['associated_at']);
+        if (record['status'] != 'associated' ||
+            record['input_id'] != inputId ||
+            record['evidence_hash'] != evidenceHash ||
+            record['registry_hash'] != other ||
+            at == null) {
+          continue;
+        }
+        if (bestAt == null || at.isAfter(bestAt)) {
+          best = record;
+          bestAt = at;
+        }
+      } catch (_) {
+        continue;
+      }
+    }
+    return best;
   }
 
   /// 反映を待っている（本体がまだ記録していない）、このメモのやり直しの依頼。
@@ -170,24 +226,35 @@ extension HubRepositoryIntake on HubRepository {
         }
         final associationPath =
             '90_system/associations/${root.sourceId}/$evidenceHash.$registry.json';
+        Map? association;
         if (snapshot.files.containsKey(associationPath)) {
           try {
-            final association =
+            final current =
                 jsonDecode(snapshot.files[associationPath]!) as Map;
-            if (association['input_id'] != root.sourceId ||
-                association['evidence_hash'] != evidenceHash ||
-                association['registry_hash'] != registry) {
+            if (current['input_id'] != root.sourceId ||
+                current['evidence_hash'] != evidenceHash ||
+                current['registry_hash'] != registry) {
               throw const FormatException();
             }
-            if (association['status'] == 'associated') {
-              final at = timestamp(association['associated_at']);
-              // 本体と同じく、関連の見直しより後の読み直しを優先する。
-              if (reread == null || at == null || reread.at.isBefore(at)) {
-                candidates = association['project_candidates'];
-              }
-            }
+            association = current;
           } catch (_) {
             _problem(associationPath);
+          }
+        }
+        // 本体（associations.tsのpreviousAssociation）と同じく、今の定義一覧での関連付けがまだない（または失敗した）間は、
+        // 前の定義一覧で求めた関連付けのうち最新のものを使う（定義を少し変えただけで関連が消えないように）。
+        if ((association == null || association['status'] == 'failed') &&
+            owner == null &&
+            receipt['project_registry_hash'] != registry) {
+          association =
+              _previousAssociation(root.sourceId, evidenceHash, registry) ??
+              association;
+        }
+        if (association != null && association['status'] == 'associated') {
+          final at = timestamp(association['associated_at']);
+          // 本体と同じく、関連の見直しより後の読み直しを優先する。
+          if (reread == null || at == null || reread.at.isBefore(at)) {
+            candidates = association['project_candidates'];
           }
         }
         // 本人が「別のプロジェクトの話」として外したプロジェクトは、AIが推定した関連から除く（本人が指定したプロジェクトは変えない）。
@@ -239,7 +306,13 @@ extension HubRepositoryIntake on HubRepository {
       for (final r in records.values) {
         if (ids.contains(r.sourceId) ||
             r.references.any((id) => ids.contains(records[id]?.sourceId))) {
-          r.warnings.add(action ? '行動の文面を直しています。元の文面も原文に残っています。' : notice);
+          // 行動の文面を直した注意は、その行動の原文にだけ付ける（NOWはプロジェクトと注意を共有し、反映の注意が別に付く）。
+          // 同じ注意は重ねない（訂正が何本あっても1本）。
+          final text = action ? '行動の文面を直しています。元の文面も原文に残っています。' : notice;
+          if ((!action || ids.contains(r.sourceId)) &&
+              !r.warnings.contains(text)) {
+            r.warnings.add(text);
+          }
           for (final c in chain) {
             if (c.id != r.id && !r.references.contains(c.id)) {
               r.references.add(c.id);

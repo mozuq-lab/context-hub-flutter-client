@@ -446,6 +446,12 @@ class _ReviewDetailState extends State<ReviewDetail> {
     );
   }
 
+  /// 「使う場所」の選択肢にある採用先か。統合済みのプロジェクトと、定義が一覧と食い違うプロジェクトは選べない。
+  bool _selectable(AdoptionTarget t) =>
+      c.review?.targetAvailable(t) == true &&
+      (t.scope != 'project' ||
+          c.repository?.projects[t.projectId]?.merged != true);
+
   Widget _targetPicker(ReviewCandidate item) {
     // 統合済みのプロジェクトは採用先にできない（本体が受け付けない）ので、選択肢から外す。
     final projects =
@@ -481,7 +487,13 @@ class _ReviewDetailState extends State<ReviewDetail> {
               : 'どこで使うか（AIが作業で守ります）',
         ),
         const SizedBox(height: 8),
-        DropdownMenu<String>(
+        // 選んだ使う場所が外れたとき（定義が変わった・統合された）に、欄に前の名前を残さないよう、
+        // 選択が変わるたびに作り直す（DropdownMenuは、選択肢にない値へ変わっても欄の文字を消さない）。
+        KeyedSubtree(
+          key: ValueKey(
+            selectedTarget == null ? 'none' : keyFor(selectedTarget!),
+          ),
+          child: DropdownMenu<String>(
           key: const Key('review-target'),
           width: MediaQuery.sizeOf(context).width < 700
               ? MediaQuery.sizeOf(context).width - 64
@@ -513,6 +525,7 @@ class _ReviewDetailState extends State<ReviewDetail> {
                         : ' · AIの推定'}',
             );
           }).toList(),
+        ),
         ),
         if (selectedTarget == null)
           const Text(
@@ -558,6 +571,11 @@ class _ReviewDetailState extends State<ReviewDetail> {
         if (item.suggestedTarget?.scope == 'project') {
           selectedTarget = item.suggestedTarget;
         }
+      }
+      // 統合済み・定義が変わったプロジェクトは選択肢にない。選んだままにせず、選び直してもらう
+      // （欄が空なのに「採用する」を押せる状態にしない）。
+      if (selectedTarget case final t? when !_selectable(t)) {
+        selectedTarget = null;
       }
       return Scaffold(
         appBar: AppBar(

@@ -227,11 +227,12 @@ class _CaptureDialogState extends State<CaptureDialog> {
       saveFormActivator: () {
         if (!busy && _ready && !locked) submit();
       },
-      // Escは、本文が空（変換中でもない）ときだけ「フォームを閉じる」と同じ操作をする。書きかけを誤って捨てないため。
+      // Escは、本文が空（変換中でもない）で添付も選んでいないときだけ「フォームを閉じる」と同じ操作をする。書きかけを誤って捨てないため。
       const SingleActivator(LogicalKeyboardKey.escape): () {
         if (!busy &&
             !text.value.composing.isValid &&
-            text.text.trim().isEmpty) {
+            text.text.trim().isEmpty &&
+            attachment == null) {
           Navigator.pop(context);
         }
       },

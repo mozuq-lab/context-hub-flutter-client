@@ -96,7 +96,9 @@ extension _CaptureForm on _CaptureDialogState {
       readOnly: locked,
       minLines: 5,
       maxLines: 10,
-      maxLength: 8000,
+      // 上限は本体と同じくUTF-16の長さで数える（絵文字は2と数える）。
+      inputFormatters: [Utf16LengthLimit(8000)],
+      buildCounter: utf16Counter(text, 8000),
       decoration: InputDecoration(
         hintText: widget.answer != null ? '1行からで構いません' : '断片的なメモ、疑問、あとで考えたいこと…',
         alignLabelWithHint: true,
@@ -203,9 +205,11 @@ extension _CaptureForm on _CaptureDialogState {
       Padding(
         padding: const EdgeInsets.only(top: 12),
         child: NoticeBox(
-          result!.saved ? 'この端末に保存しました' : '保存確認待ちです。再送せず同じ操作を確認してください。',
+          result!.saved ? 'この端末に保存しました' : uncertainSaveText(result!),
         ),
       ),
+    if (result != null && !result!.saved && result!.missing)
+      DiscardUnsavedButton(onPressed: busy ? null : discardUnsaved),
     // メモに出てきた人と「次に話すこと」があれば、会う前・会った後に見返せるよう知らせる。
     if (result?.saved == true)
       for (final (:person, :count) in _agendaPeople)

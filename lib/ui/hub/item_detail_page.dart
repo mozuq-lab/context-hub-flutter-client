@@ -33,7 +33,13 @@ extension HubItemDetail on HubViewState {
       builder: (_) => ListenableBuilder(
         // 依頼の保存や再読込のたびに、最新の読み取りで描き直す。
         listenable: c,
-        builder: (context, _) => _itemDetail(context, scope, item.key, item),
+        // 開いた元の画面が閉じられた後（設定を開いた遷移の途中など）は、その画面の操作を使えないので中身を描かない。
+        builder: (context, _) => mounted
+            ? _itemDetail(context, scope, item.key, item)
+            : Scaffold(
+                appBar: AppBar(title: const Text('項目の詳細')),
+                body: const Center(child: Text('元の画面が閉じられました。戻ってから開き直してください。')),
+              ),
       ),
     ),
   );

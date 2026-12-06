@@ -120,7 +120,11 @@ class ReviewCandidate {
       kind != 'project' &&
       targetPath != null &&
       dependencies[targetPath] is String;
-  String? get retiredAt => data['retiredAt'] as String?;
+  // 形の違う値（手で書き換えた一覧など）で画面を止めないよう、文字列のときだけ使う。
+  String? get retiredAt => switch (data['retiredAt']) {
+    final String at => at,
+    _ => null,
+  };
 
   /// 採用した方針（判断・好み）の見直しの状態。本体が付けた値で、古い本体・参考知識・形式が読めないときはnull。
   PolicyReviewState? get policyReview =>
@@ -201,7 +205,11 @@ class ReviewCandidate {
 }
 
 class ReviewRepository {
-  ReviewRepository(this.snapshot, Iterable<HubRecord> records) {
+  /// 確認待ち一覧のプロジェクトのうち、定義が未同期か変わっているものを「使う場所」から外したときの注意。
+  static const projectsStaleWarning =
+      '一部のプロジェクトの定義が未同期か、一覧を作った後に変更されています。そのプロジェクトは「使う場所」に選べません。同期後、Mac miniでHOMEを更新して再読込してください。';
+
+  ReviewRepository(this.snapshot) {
     final staleRejects = IntakeFeatures.parse(
       snapshot.files[intakeFeaturesPath],
     ).staleReject;
@@ -228,9 +236,14 @@ class ReviewRepository {
             projects.any((v) => v['id'] == id)) {
           throw const FormatException();
         }
+        // 定義が未同期か、一覧を作った後に変わったプロジェクトは「使う場所」から外すだけにする
+        // （1件の食い違いで、確認待ち全体を読めない扱いにしない）。その定義に依る候補は、下の依存の照合で操作できなくなる。
         final raw = snapshot.files[p['path']];
         if (raw == null || digest(raw) != p['hash']) {
-          throw const FormatException();
+          if (!warnings.contains(projectsStaleWarning)) {
+            warnings.add(projectsStaleWarning);
+          }
+          continue;
         }
         projects.add(p);
       }
@@ -268,7 +281,10 @@ class ReviewRepository {
       // 読めないメモはnullとして残す（根拠のあるすべての候補を未同期扱いにする）。
       final inbox = <Map<String, dynamic>?>[
         for (final entry in snapshot.files.entries)
-          if (entry.key.startsWith('00_inbox/') && entry.key.endsWith('.md'))
+          // 同期の競合コピーは原文として数えない（読めない写しで根拠のある候補が全部未同期にならないように）。
+          if (entry.key.startsWith('00_inbox/') &&
+              entry.key.endsWith('.md') &&
+              !isConflictCopy(entry.key))
             _metaOf(entry.value),
       ];
       final hashes = <String, String?>{};
@@ -494,13 +510,18 @@ class ReviewRepository {
 
   final List<Map<String, dynamic>> projects = [];
   void validateTarget(AdoptionTarget target) {
-    if (target.scope == 'global') return;
-    final p = projects.where((p) => p['id'] == target.projectId).firstOrNull;
-    if (p == null ||
-        p['hash'] != target.projectHash ||
-        digest(snapshot.files[p['path']] ?? '') != target.projectHash) {
+    if (!targetAvailable(target)) {
       throw const FormatException('採用先が変更・未同期です。');
     }
+  }
+
+  /// 採用先として今も選べるか（プロジェクトなら、確認待ち一覧のプロジェクトの定義と一致している）。
+  bool targetAvailable(AdoptionTarget target) {
+    if (target.scope == 'global') return true;
+    final p = projects.where((p) => p['id'] == target.projectId).firstOrNull;
+    return p != null &&
+        p['hash'] == target.projectHash &&
+        digest(snapshot.files[p['path']] ?? '') == target.projectHash;
   }
 
   /// 保存済みの適用停止・「まだ有効」の依頼（Input）のmeta。snapshotは変わらないので、1回だけ読む
@@ -531,15 +552,18 @@ class ReviewRepository {
     }
   }
 
+  /// 表示中の内容で適用停止を依頼した、反映を待っている依頼のREQ ID。
+  /// 本体が受け付けられなかった依頼は数えない（数えると「依頼済み」のまま、もう一度依頼できなくなる）。
   String? retirementRequestIdFor(String candidateId) {
     final c = byId(candidateId);
     if (c == null) return null;
     for (final r in _policyRequests) {
-      final m = r.meta;
+      final m = r.meta, id = m['request_id'] as String;
       if (m['operation'] == 'knowledge-retire' &&
           m['target_id'] == 'KNW-${candidateId.substring(4)}' &&
-          m['target_hash'] == c.dependencies[c.targetPath]) {
-        return m['request_id'] as String;
+          m['target_hash'] == c.dependencies[c.targetPath] &&
+          !_DecisionRequest._refused(r.path, r.raw, id, snapshot)) {
+        return id;
       }
     }
     return null;

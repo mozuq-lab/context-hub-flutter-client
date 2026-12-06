@@ -132,7 +132,7 @@ extension HubDayClose on HubViewState {
         .length;
     final remaining = [
       for (final p in c.today.picks)
-        if (todayOpen(repo, p)) todayEntry(repo, p),
+        if (todayOpen(repo, p, since: today)) todayEntry(repo, p),
     ];
     final result = await showDialog<({String? note, Set<String> drop})>(
       context: context,
@@ -148,18 +148,27 @@ extension HubDayClose on HubViewState {
     try {
       final saved = await c.requestDayClose(today, result.note);
       // 今日の3つから外すのは、締めを保存できた後（断られたときは選んだままにする）。
+      // 外せなくても締めは保存済みなので、締めたことと外せなかったことを両方伝える。
+      Object? dropFailure;
       if (saved.saved) {
         for (final key in result.drop) {
-          await c.setToday(unassignedScope, key, false);
+          try {
+            await c.setToday(unassignedScope, key, false);
+          } catch (e) {
+            dropFailure ??= e;
+          }
         }
       }
       if (mounted) {
         notice(
           context,
           saved.saved
-              ? result.note == null
-                    ? '今日を締めました。Mac miniで処理されると記録に残ります。'
-                    : '今日を締めました。明日へのひとことは、Mac miniで処理されると次に締めるまでホームの先頭に出ます。'
+              ? (result.note == null
+                        ? '今日を締めました。Mac miniで処理されると記録に残ります。'
+                        : '今日を締めました。明日へのひとことは、Mac miniで処理されると次に締めるまでホームの先頭に出ます。') +
+                    (dropFailure == null
+                        ? ''
+                        : '\n今日の3つから外せなかった項目があります: ${HubController.message(dropFailure)}')
               : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
         );
       }
