@@ -15,8 +15,11 @@ class MainActivity : FlutterActivity() {
     private lateinit var bridge: VaultBridge
     /** ショートカットやウィジェットで選ばれ、まだFlutter側が受け取っていない操作。 */
     private var launchAction: String? = null
+    /** 画面を作り始めた時刻（端末の起動からのミリ秒）。起動から読み始めるまでの時間を測るのに使う。 */
+    private var launchedAt = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        launchedAt = android.os.SystemClock.elapsedRealtime()
         // 画面の作り直し（回転など）では、前回の操作を繰り返さない。
         if (savedInstanceState == null) launchAction = LaunchActions.of(intent)
         super.onCreate(savedInstanceState)
@@ -24,7 +27,7 @@ class MainActivity : FlutterActivity() {
     }
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        bridge = VaultBridge(this, flutterEngine.dartExecutor.binaryMessenger, this) {
+        bridge = VaultBridge(this, flutterEngine.dartExecutor.binaryMessenger, this, launchedAt = launchedAt) {
             val action = launchAction
             launchAction = null
             action

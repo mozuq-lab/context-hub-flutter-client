@@ -13,6 +13,8 @@ import '../storage/state_read_failures.dart';
 import '../core/repository.dart';
 import '../core/attention.dart';
 import '../core/home_widget.dart';
+import '../core/load_timing.dart';
+import '../core/snapshot_cache.dart';
 import '../core/today.dart';
 import '../core/capture_progress.dart';
 import '../core/review_candidates.dart';
@@ -39,6 +41,7 @@ part 'controller/day_week.dart';
 part 'controller/other_requests.dart';
 part 'controller/seen.dart';
 part 'controller/recent.dart';
+part 'controller/snapshot_cache.dart';
 
 /// 行動をまとめて追加した結果。[saved]は保存できた件数、[total]は頼んだ件数。
 /// [last]は、最後に結果の分かった依頼。すべて保存できたときは最後の依頼、保存を確認できずに止まったときはその依頼、
@@ -130,6 +133,7 @@ class HubController extends ChangeNotifier {
     required this.sampleLoader,
     GuidedServices? guided,
     this.autoReloadInterval,
+    this.snapshotCacheDelay = const Duration(seconds: 2),
   }) : guidedServices = guided ?? GuidedServices.native();
   final VaultAccess access;
   final Future<Map<String, String>> Function() sampleLoader;
@@ -191,6 +195,12 @@ class HubController extends ChangeNotifier {
         _progressFor = repository;
         _syncProgress();
       }
+      // 読み直して内容が入れ替わったら、端末に残す前回の内容も新しくする（残せる端末だけ）。
+      final snapshot = repository?.snapshot;
+      if (snapshot != null && !identical(snapshot, _keptFor)) {
+        _keptFor = snapshot;
+        _keepSnapshotLater(snapshot);
+      }
       _syncHomeWidget();
       _syncDockBadge();
       notifyListeners();
@@ -234,6 +244,35 @@ class HubController extends ChangeNotifier {
 
   /// 最後にVaultが変わっていないかを確かめた（または読み込んだ）時刻。前面に戻ったときの間引きに使う。
   DateTime? lastCheckedAt;
+
+  // ---- 読込にかかった時間（アプリを開いている間だけ。端末にもVaultにも保存しない） ----
+  /// アプリを開いて最初の読込、いちばん最近の読込、いちばん最近の確認の読み直し（保存・コピー・破棄の前にVault全体を読む）。
+  /// 開いているVaultの記録だけを持つ（Vaultを選び直したら消す）。
+  /// 設定の「読み込みにかかった時間」に出し、遅いときにどこで時間がかかっているかを端末で確かめられるようにする。
+  LoadTiming? startupLoad, lastLoad, lastFullRead;
+
+  /// 端末に残した保存先を確かめている（起動してから、読み込むVaultがあるかが分かるまで）。
+  bool restoring = false;
+
+  // ---- 前回読んだ内容を端末に残す（Androidだけ。アプリのキャッシュ領域に置き、Vaultには書かない） ----
+  /// 前回読んだ内容を端末に残し、次に開いたときに変わったファイルだけを読むか。settings.jsonの`keepSnapshot`（既定は有効）。
+  bool keepSnapshot = true;
+
+  /// 内容が入れ替わってから端末に残すまでの待ち時間（続けて読み直したときに1回にまとめ、読込の直後の画面を止めない）。
+  final Duration snapshotCacheDelay;
+  Timer? _snapshotCacheTimer;
+
+  /// 端末に残すかを最後に確かめたsnapshot。
+  VaultSnapshot? _keptFor;
+
+  /// 端末に残してある内容のstamp。残していない・分からないときはnull。
+  Map<String, String>? _keptStamps;
+
+  /// 端末に残した内容を消すたびに進める。消す前に始めた書き込みの結果を、消した後に使わないため。
+  int _keptEpoch = 0;
+
+  /// 端末に残す・消す処理の並び（重ねて書かない）。
+  Future<void> _snapshotCacheWork = Future.value();
 
   // ---- メニューの欄の開閉（端末ごと。Vaultには書かない） ----
   /// メニューで畳んでいる欄（`projects`・`browse`）。settings.jsonの`navCollapsed`。
@@ -332,6 +371,7 @@ class HubController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _preferenceTimer?.cancel();
+    _snapshotCacheTimer?.cancel();
     _epoch++;
     super.dispose();
   }
@@ -343,17 +383,42 @@ class HubController extends ChangeNotifier {
   }
 
   Future<void> restore() async {
+    final watch = Stopwatch()..start();
+    restoring = true;
     try {
       final raw = await access.readState('settings.json');
       if (raw == null) {
+        // 保存先がないのに残っている前回の内容は、持ち主のVaultが分からないので消す。
+        unawaited(_forgetKeptSnapshot());
         return;
       }
       final value = jsonDecode(raw) as Map<String, dynamic>;
-      await activate(VaultLocation.fromJson(value));
+      // 残りの設定は読み込んだ後に読む（[_loadSeen]）。端末に残した前回の内容を使うかは、読み始める前に要る。
+      keepSnapshot = value['keepSnapshot'] != false;
+      await activate(VaultLocation.fromJson(value), since: watch);
     } catch (e) {
       error = message(e);
       _changed();
+    } finally {
+      // 保存先がなかったとき・読めなかったときも、確かめ終えたことを画面へ伝える。
+      // 記録は変わっていないので、ウィジェットやドックの件数は送り直さない（Vaultを選ぶ前に空の内容を送らない）。
+      if (restoring) {
+        restoring = false;
+        if (!_disposed) _notifyListeners();
+      }
     }
+  }
+
+  /// 確認のためにVault全体を読み直す。かかった時間を残す（[lastFullRead]）。
+  Future<VaultSnapshot> _readAll(VaultLocation target) async {
+    final watch = Stopwatch()..start();
+    final data = await access.readSnapshot(target);
+    _inheritFullRead(data, null);
+    // 読んでいる間にVaultを切り替えていたら、前のVaultの時間は残さない。
+    if (location?.identity == target.identity) {
+      lastFullRead = LoadTiming.of(data, watch.elapsedMilliseconds);
+    }
+    return data;
   }
 
   Future<void> useSample() async {
@@ -404,10 +469,15 @@ class HubController extends ChangeNotifier {
     }
   }
 
-  Future<void> activate(VaultLocation target) async {
+  /// [since]は、起動時の復元で始めた計測（[restore]）。起動して最初の読込の時間として残す。
+  Future<void> activate(VaultLocation target, {Stopwatch? since}) async {
     _maySwitch();
     final epoch = ++_epoch;
+    final watch = since ?? (Stopwatch()..start());
+    LoadTiming? timing;
     loading = true;
+    // 読み込むVaultが決まったので、ここからは読込中として示す。
+    restoring = false;
     error = null;
     repository = null;
     attention = const [];
@@ -425,13 +495,48 @@ class HubController extends ChangeNotifier {
     // 前のVaultで保存したメモの知らせは、別のVaultで出さない。
     _tracked.clear();
     _notices.clear();
+    // 読込にかかった時間も、開いているVaultのものだけを残す。
+    startupLoad = null;
+    lastLoad = null;
+    lastFullRead = null;
     _changed();
     try {
-      final data = await access.readSnapshot(target);
+      // 起動時は、端末に残した前回の内容があれば、変わっていないファイルを開かずに引き継ぐ。
+      final begun = watch.elapsedMilliseconds;
+      final tryKept = since != null && _keepsSnapshot(target);
+      // 残した内容を使わないとき（本人がVaultを選び直した・残さない設定・架空サンプル）は、読み始める前に消す。
+      // 前に開いていたVaultの内容や、前に消せなかった内容を端末に残さない。消せなくても読み込みは続ける。
+      if (!tryKept && access.snapshotCacheSupported) {
+        try {
+          await _forgetKeptSnapshot();
+        } catch (_) {}
+      }
+      final kept = tryKept ? await _keptSnapshot(target) : null;
+      final asked = watch.elapsedMilliseconds;
+      final VaultSnapshot data;
+      try {
+        data = kept == null
+            ? await access.readSnapshot(target)
+            : await access.refreshSnapshot(target, kept);
+      } catch (_) {
+        // Vaultを読めないとき（権限が外れた・フォルダーがなくなったなど）は、その内容の写しも端末に残さない。
+        unawaited(_forgetKeptSnapshot());
+        rethrow;
+      }
+      _inheritFullRead(data, kept);
+      final read = watch.elapsedMilliseconds;
       if (epoch != _epoch) {
         return;
       }
       repository = HubRepository(data);
+      timing = LoadTiming.of(
+        data,
+        read - asked,
+        parseMs: watch.elapsedMilliseconds - read,
+        leadMs: asked,
+        keptMs: tryKept ? asked - begun : null,
+        startup: since != null,
+      );
       lastCheckedAt = DateTime.now();
       _visits.clear();
       await _ensureBasket(target);
@@ -458,6 +563,10 @@ class HubController extends ChangeNotifier {
     } finally {
       if (epoch == _epoch) {
         loading = false;
+        if (timing != null) {
+          lastLoad = timing.finished(watch.elapsedMilliseconds);
+          if (since != null) startupLoad ??= lastLoad;
+        }
         _changed();
       }
     }
@@ -473,16 +582,32 @@ class HubController extends ChangeNotifier {
     final epoch = _epoch, generation = ++_reloads;
     bool current() => epoch == _epoch && generation == _reloads;
     final previous = repository?.snapshot;
+    final watch = Stopwatch()..start();
+    LoadTiming? timing;
     loading = true;
     error = null;
     _changed();
     try {
       // 表示の更新では、変わっていないファイルを読み直さない。
-      final data = previous == null
-          ? await access.readSnapshot(target)
-          : await access.refreshSnapshot(target, previous);
+      final VaultSnapshot data;
+      try {
+        data = previous == null
+            ? await access.readSnapshot(target)
+            : await access.refreshSnapshot(target, previous);
+      } catch (_) {
+        // 本人が読み直してVaultを読めなかったときも、その内容の写しを端末に残さない。
+        if (current()) unawaited(_forgetKeptSnapshot());
+        rethrow;
+      }
+      _inheritFullRead(data, previous);
+      final read = watch.elapsedMilliseconds;
       if (!current()) return;
       repository = HubRepository(data);
+      timing = LoadTiming.of(
+        data,
+        read,
+        parseMs: watch.elapsedMilliseconds - read,
+      );
       lastCheckedAt = DateTime.now();
       // Vaultを開くのに失敗した後の再読込でも、残したかごを読んでから使う（空のかごで上書きしない）。
       await _ensureBasket(target);
@@ -509,6 +634,9 @@ class HubController extends ChangeNotifier {
     } finally {
       if (current()) {
         loading = false;
+        if (timing != null) {
+          lastLoad = timing.finished(watch.elapsedMilliseconds);
+        }
         _changed();
       }
     }
@@ -522,7 +650,7 @@ class HubController extends ChangeNotifier {
     if (target == null || old == null || loading || error != null) {
       throw StateError('先にVaultを再読込してください。');
     }
-    final fresh = await access.readSnapshot(target);
+    final fresh = await _readAll(target);
     if (epoch != _epoch || _disposed) {
       throw StateError('Vaultが切り替わりました。');
     }
@@ -533,7 +661,7 @@ class HubController extends ChangeNotifier {
       throw StateError('Vaultに変更がありました。表示を更新したので、内容を確認してからコピーしてください。');
     }
     // 列挙後に届いた採用・停止を、別の走査でもう一度照合する。
-    final confirmed = await access.readSnapshot(target);
+    final confirmed = await _readAll(target);
     if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
     // 読取の注意の有無は、読み直した内容（parsed）でコピーする資料ごとに判断する。
     // 確認の走査で注意が変わったときは、判断の前提が変わったので止める。
