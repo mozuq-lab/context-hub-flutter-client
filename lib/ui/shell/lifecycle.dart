@@ -48,10 +48,12 @@ extension _HubShellLifecycle on _HubShellState {
     final navigator = Navigator.of(context);
     // 入力・保存・確認の途中には割り込まず、開けなかったことを知らせる。
     // 本文の領域に開いた選択肢の一覧なども、確認の途中として扱う。
-    if (c.composing ||
+    bool busy() =>
+        c.composing ||
         c.saving ||
         _HubShellState.topRoute(navigator) is PopupRoute ||
-        contentPopupOpen) {
+        contentPopupOpen;
+    if (busy()) {
       notice(context, '開いている入力や確認を閉じてから、もう一度お試しください。');
       return;
     }
@@ -70,6 +72,11 @@ extension _HubShellLifecycle on _HubShellState {
       // アプリを開いたままだった場合は、通知のもとになった同期済みの内容を読み込んでから開く。
       await c.reload();
       if (!mounted) return;
+      // 読み込みの間に開いた入力や確認は閉じない。
+      if (busy()) {
+        notice(context, '開いている入力や確認を閉じてから、もう一度お試しください。');
+        return;
+      }
     }
     if (action == 'next' || action == 'attention' || action == 'due') {
       // 記録の詳細などを開いていたら閉じて、次の一手の一覧（確認待ちの通知からは、増えた判断待ちを判断できる画面）へ戻る。

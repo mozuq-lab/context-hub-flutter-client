@@ -220,7 +220,9 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
                       minLines: action ? 1 : 5,
                       maxLines: action ? 1 : 12,
                       // 行動の文面は本体と同じ数え方（UTF-16の単位）で示し、保存の前に確かめる。
-                      maxLength: action ? null : 8000,
+                      // 訂正文も本体と同じくUTF-16の長さで抑える。
+                      inputFormatters: action ? null : [Utf16LengthLimit(8000)],
+                      buildCounter: action ? null : utf16Counter(text, 8000),
                       decoration: InputDecoration(
                         alignLabelWithHint: true,
                         counterText: action

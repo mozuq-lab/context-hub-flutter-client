@@ -326,6 +326,8 @@ extension HubControllerItemRequests on HubController {
             parsed.agendaRequestIdFor(itemKey) != null ||
             parsed.progressRequestIdFor(itemKey) != null ||
             parsed.somedayRequestIdFor(itemKey) != null ||
+            parsed.blocksRequestIdFor(itemKey) != null ||
+            parsed.roundKeepRequestIdFor(itemKey) != null ||
             parsed.correctionRequestIdForInput(found.inputId) != null) {
           throw StateError('この行動への依頼が反映待ちです。保存と反映を確認してください。');
         }

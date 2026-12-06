@@ -204,6 +204,17 @@ class _ContextVocabularyDialogState extends State<ContextVocabularyDialog> {
     });
   }
 
+  /// 入力欄に書いたまま「足す」を押していない分も足してから依頼する（黙って捨てない）。足せない内容なら止めて理由を出す。
+  void submit() {
+    final typed = normalizeContextTag(input.text);
+    // 一覧にすでにあるものは、足しても変わらないので止めない。
+    if (typed.isNotEmpty && !items.contains(typed)) {
+      add();
+      if (error != null) return;
+    }
+    Navigator.pop(context, [...items]);
+  }
+
   @override
   Widget build(BuildContext context) => HubAlertDialog(
     key: const Key('context-vocabulary-dialog'),
@@ -259,6 +270,7 @@ class _ContextVocabularyDialogState extends State<ContextVocabularyDialog> {
                       labelText: '新しい札（例: 家・外出先・PC・電話・元気なとき）',
                       errorText: error,
                     ),
+                    onChanged: (_) => setState(() {}),
                     onSubmitted: (_) => add(),
                   ),
                 ),
@@ -285,9 +297,11 @@ class _ContextVocabularyDialogState extends State<ContextVocabularyDialog> {
       ),
       FilledButton(
         key: const Key('vocabulary-submit'),
-        onPressed: listEquals(items, widget.current)
+        onPressed:
+            listEquals(items, widget.current) &&
+                normalizeContextTag(input.text).isEmpty
             ? null
-            : () => Navigator.pop(context, [...items]),
+            : submit,
         child: const Text('依頼する'),
       ),
     ],

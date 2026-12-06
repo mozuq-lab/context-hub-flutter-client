@@ -109,6 +109,9 @@ extension _CaptureDrafts on _CaptureDialogState {
       _confirmedOnce = false;
       _formGeneration++;
     });
+    // 最初の状態へ戻した本文の変更で予約された保存を取り消す（破棄した直後に、最初の本文が書きかけとして残らないように）。
+    _debounce?.cancel();
+    _debounce = null;
   }
 
   Future<void> _setKeepDrafts(bool value) async {

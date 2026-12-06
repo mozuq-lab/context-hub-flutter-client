@@ -425,8 +425,8 @@ void main() {
     await tester.tap(find.byKey(const Key('vocabulary-add')));
     await tester.pumpAndSettle();
     expect(find.textContaining('空白'), findsWidgets);
+    // 「足す」を押さずに依頼しても、入力欄に書いた札は黙って捨てずに足す。
     await tester.enterText(find.byKey(const Key('vocabulary-input')), '電話');
-    await tester.tap(find.byKey(const Key('vocabulary-add')));
     await tester.pump();
     await tester.tap(find.byKey(const Key('vocabulary-remove-PC')));
     await tester.pumpAndSettle();

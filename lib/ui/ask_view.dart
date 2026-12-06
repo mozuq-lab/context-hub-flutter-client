@@ -244,7 +244,9 @@ class _AskPanelState extends State<AskPanel> {
             controller: question,
             minLines: 2,
             maxLines: 5,
-            maxLength: max,
+            // 上限は本体と同じくUTF-16の長さで数える。
+            inputFormatters: [Utf16LengthLimit(max)],
+            buildCounter: utf16Counter(question, max),
             decoration: const InputDecoration(
               labelText: '聞きたいこと',
               hintText: '例: バックアップは結局どういう方式にしたんだっけ',

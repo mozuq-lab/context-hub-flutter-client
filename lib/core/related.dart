@@ -98,9 +98,7 @@ class RelatedIndex {
   final Map<String, int> frequency;
 }
 
-String _clip(String text) => text.length <= relatedMaxCharsPerRecord
-    ? text
-    : text.substring(0, relatedMaxCharsPerRecord);
+String _clip(String text) => clipUnits(text, relatedMaxCharsPerRecord);
 
 RelatedIndex _buildIndex(List<String> texts) {
   final features = [for (final t in texts) relatedFeatures(t)];
@@ -121,18 +119,29 @@ List<String> _texts(HubRepository repo, int maxScan) => [
     _clip('${c.latest.title}\n${c.latest.body}'),
 ];
 
-final _cache = Expando<Future<RelatedIndex>>();
+final _cache = Expando<({int maxScan, Future<RelatedIndex> index})>();
 
-/// 読み込んだ記録の特徴。読み込みごとに1回だけ作る。記録が多いときは別のisolateで作り、入力を止めない。
+/// 読み込んだ記録の特徴。読み込みごと（と[maxScan]ごと）に1回だけ作る。記録が多いときは別のisolateで作り、入力を止めない。
+/// 作れなかったときは覚えず、次に求めたときに作り直す。
 Future<RelatedIndex> relatedIndex(
   HubRepository repo, {
   int maxScan = relatedMaxScan,
-}) => _cache[repo] ??= () {
+}) {
+  final cached = _cache[repo];
+  if (cached != null && cached.maxScan == maxScan) return cached.index;
   final texts = _texts(repo, maxScan);
-  return texts.length <= relatedSyncLimit
+  final index = texts.length <= relatedSyncLimit
       ? Future.value(_buildIndex(texts))
       : _buildInIsolate(texts);
-}();
+  _cache[repo] = (maxScan: maxScan, index: index);
+  index.then<void>(
+    (_) {},
+    onError: (Object _) {
+      if (identical(_cache[repo]?.index, index)) _cache[repo] = null;
+    },
+  );
+  return index;
+}
 
 /// 書いている本文と関係ありそうな記録を、近い順に[limit]件まで返す。
 /// 本文の特徴を、多くの記録に出てくるものほど軽く数え、その[minScore]以上を含み、

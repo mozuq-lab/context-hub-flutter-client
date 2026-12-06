@@ -266,6 +266,8 @@ class _HubShellState extends State<HubShell> {
           if (mounted) closeDetails();
         });
       }
+      // 開いたまま画面が広がると、メニューは閉じた通知なしに消えるため、開いていない扱いに戻す。
+      if (wide || !has) drawerOpen = false;
       final scheme = Theme.of(context).colorScheme;
       return keyboard(
         Scaffold(

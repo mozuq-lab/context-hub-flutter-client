@@ -178,11 +178,11 @@ class _GuidedPageState extends State<GuidedPage> {
         )) {
       return;
     }
+    // 確認の間に閉じられたら何もしない。
+    if (!mounted) return;
     if (includeContext && !_materialShown(project)) {
       setState(() {});
-      if (mounted) {
-        notice(context, 'Vaultの資料が更新されました。表示した資料を確かめてから、もう一度「始める」を押してください。');
-      }
+      notice(context, 'Vaultの資料が更新されました。表示した資料を確かめてから、もう一度「始める」を押してください。');
       return;
     }
     await g.start(

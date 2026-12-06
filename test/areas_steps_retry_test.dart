@@ -313,6 +313,15 @@ void main() {
       final failed = HubRepository(fixture(withFailed(files, item.inputId)));
       expect(failed.failedAttemptsFor(item.inputId), 1);
       expect(failed.organizeErrorFor(item.inputId), contains('応答'));
+      // 本体の受付と同じく、試行回数は1〜1000回の範囲だけ送る。
+      await expectLater(
+        service.saveOrganizeRetry(
+          'e1111111-2222-4333-8444-555555555556',
+          item.inputId,
+          1001,
+        ),
+        throwsFormatException,
+      );
       final retry = await service.saveOrganizeRetry(
         'e1111111-2222-4333-8444-555555555555',
         item.inputId,

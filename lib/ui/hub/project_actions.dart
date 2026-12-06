@@ -73,6 +73,8 @@ extension HubProjectActions on HubViewState {
         repo.agendaRequestIdFor(i.key) != null ||
         repo.progressRequestIdFor(i.key) != null ||
         repo.somedayRequestIdFor(i.key) != null ||
+        repo.blocksRequestIdFor(i.key) != null ||
+        repo.roundKeepRequestIdFor(i.key) != null ||
         repo.correctionRequestIdForInput(i.inputId) != null ||
         repo.projectCreationTaking(i) != null;
     final leftovers = [
