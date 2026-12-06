@@ -96,6 +96,9 @@ class RecentStore {
   /// 残すVaultの数。超えたら最後に開いたのが古いVaultの履歴から捨てる。
   static const maxVaults = 10;
 
+  /// 状態ファイル（64KiBまで）に書く履歴の大きさの上限。
+  static const budget = 60 * 1024;
+
   Map<String, List<RecentEntry>>? _vaults;
   Future<void>? _loading;
 
@@ -176,17 +179,33 @@ class RecentStore {
         );
         vaults.remove(oldest.key);
       }
+      String encode() => jsonEncode({
+        'version': 1,
+        'vaults': {
+          for (final e in vaults.entries)
+            e.key: [for (final i in e.value) i.toJson()],
+        },
+      });
+      // 状態ファイルは64KiBまで。超えるときは、ほかのVaultの古い履歴から、次に今のVaultの古い履歴から捨てる
+      // （上限を超えて保存できないまま、以後の履歴を黙って失わないように）。
+      var raw = encode();
+      while (utf8.encode(raw).length > budget) {
+        final others = vaults.entries.where((e) => e.key != identity).toList();
+        if (others.isNotEmpty) {
+          final oldest = others.reduce(
+            (a, b) => a.value.first.at.isBefore(b.value.first.at) ? a : b,
+          );
+          vaults.remove(oldest.key);
+        } else if (items.length > 1) {
+          items.removeLast();
+          vaults[identity] = items;
+        } else {
+          break;
+        }
+        raw = encode();
+      }
       try {
-        await access.writeState(
-          fileName,
-          jsonEncode({
-            'version': 1,
-            'vaults': {
-              for (final e in vaults.entries)
-                e.key: [for (final i in e.value) i.toJson()],
-            },
-          }),
-        );
+        await access.writeState(fileName, raw);
       } catch (_) {
         // 保存に失敗しても、この起動中の履歴はそのまま使える。
       }

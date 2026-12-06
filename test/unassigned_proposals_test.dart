@@ -658,7 +658,7 @@ void main() {
 
       ReviewRepository read(Map<String, String> files) {
         final snapshot = VaultSnapshot(files);
-        return ReviewRepository(snapshot, HubRepository(snapshot).records.values);
+        return ReviewRepository(snapshot);
       }
 
       expect(read(marked(['garden'])).warnings, isEmpty);

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:context_hub_client/ai/claude_client.dart';
 import 'package:context_hub_client/ai/guided_services.dart';
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/app/guided_controller.dart';
@@ -106,6 +107,31 @@ void main() {
     expect((await GuidedStore(access).read(now)).usage.calls, 1);
   });
 
+  test('画面を閉じて打ち切った呼び出しも、費用が出たかもしれない分を端末に残す', () async {
+    final cut = _CutModel(question('Q1', ['a', 'b']));
+    final other = HubController(
+      access,
+      sampleLoader: () async => fixture().files,
+      guided: GuidedServices(
+        model: cut,
+        secrets: MemorySecrets('sk-ant-test-key-0000000000'),
+        clock: () => now,
+      ),
+    );
+    addTearDown(other.dispose);
+    await other.useSample();
+    final g = GuidedController(other);
+    await g.load();
+    await g.start(GuidedPurpose.idea, seed: '案');
+    final pending = g.answer(const GuidedAnswer.selected(['a']));
+    await until(() => cut.sent == 2);
+    // 送っている途中で画面を閉じる。打ち切った呼び出しは、費用が出たかもしれない1回として数える。
+    g.dispose();
+    await pending.catchError((_) => null);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect((await GuidedStore(access).read(now)).usage.uncertain, 1);
+  });
+
   test('回数を端末に残せないときは、Claude APIへ送らない', () async {
     model.replies.addAll([
       question('Q1', ['a', 'b']),
@@ -142,4 +168,27 @@ void main() {
     expect(next.month, '2026-11');
     expect(next.current(DateTime(2026, 12, 1)).calls, 0);
   });
+}
+
+/// 1回目は[first]を返し、2回目は打ち切られるまで待つ。打ち切ると、費用が出たかもしれない失敗で終わる。
+class _CutModel implements ModelClient {
+  _CutModel(this.first);
+  final String first;
+  int sent = 0;
+  Completer<ModelReply>? _held;
+  @override
+  Future<ModelReply> send(GuidedPrompt prompt, {required String apiKey}) {
+    sent++;
+    if (sent == 1) {
+      return Future.value(
+        ModelReply(text: first, model: 'test-model', inputTokens: 100, outputTokens: 20),
+      );
+    }
+    return (_held = Completer<ModelReply>()).future;
+  }
+
+  @override
+  void abort() => _held?.completeError(
+    const ModelException('打ち切り', costUncertain: true),
+  );
 }

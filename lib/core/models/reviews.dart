@@ -183,9 +183,7 @@ class InsightAnswerTarget {
     'capture_mode': 'insight-answer',
     'insight_run': runId,
     'insight_key': itemKey,
-    'insight_question': question.length > 2000
-        ? question.substring(0, 2000)
-        : question,
+    'insight_question': clipUnits(question, 2000),
   };
 }
 

@@ -23,7 +23,7 @@ Map<String, String> nativeReviewFiles(Map<String, String> files) => {
 };
 ReviewRepository review(Map<String, String> files) {
   final s = VaultSnapshot(files);
-  return ReviewRepository(s, HubRepository(s).records.values);
+  return ReviewRepository(s);
 }
 
 void main() {

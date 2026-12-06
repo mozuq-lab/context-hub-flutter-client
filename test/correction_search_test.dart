@@ -86,6 +86,37 @@ void main() {
       expect(repo.search('', const SearchFilter(project: 'other')), isEmpty);
     });
 
+    test('今の定義一覧での関連付けがまだない間は、前の定義一覧で求めた関連付けを使う', () {
+      final files = fixtureFiles();
+      const receiptPath = '90_system/receipts/$ideaInput.json';
+      final receipt = jsonDecode(files[receiptPath]!) as Map<String, dynamic>;
+      (receipt['result'] as Map)['project_candidates'] = [];
+      final old = 'a' * 64;
+      receipt['project_registry_hash'] = old;
+      files[receiptPath] = jsonEncode(receipt);
+      String? relation() {
+        final repo = HubRepository(fixture(files));
+        return repo.projectRelation(input(repo, ideaInput), 'context-hub');
+      }
+
+      expect(relation(), isNull);
+      final source = files['00_inbox/2026-09-14_$ideaInput.md']!;
+      final evidence = digest('$ideaInput:${digest(source)}');
+      files['90_system/associations/$ideaInput/$evidence.$old.json'] =
+          jsonEncode({
+            'schema_version': 1,
+            'input_id': ideaInput,
+            'evidence_hash': evidence,
+            'registry_hash': old,
+            'status': 'associated',
+            'associated_at': '2026-10-01T00:00:00Z',
+            'project_candidates': [
+              {'id': 'context-hub', 'confidence': 0.9},
+            ],
+          });
+      expect(relation(), 'estimated');
+    });
+
     test('種類と期間で絞り込み、検索語がなければ新しい順にする', () {
       final repo = HubRepository(fixture());
       final memos = repo.search('', const SearchFilter(kinds: {'memo'}));

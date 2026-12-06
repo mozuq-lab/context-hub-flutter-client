@@ -43,7 +43,7 @@ typedef _Unit = ({
 });
 
 class HubRepository {
-  late final review = ReviewRepository(snapshot, records.values);
+  late final review = ReviewRepository(snapshot);
 
   /// 方針の正本をすべて確かめ直すので、方針を出す画面が初めて使うときに読む（読み込んだVaultごとに1回）。
   late final _policies = ActivePolicies.load(snapshot);
@@ -549,7 +549,8 @@ class HubRepository {
       <String, ({String requestId, String? reaction})>{};
 
   void _problem(String path) {
-    problemPaths.add(path);
+    // 同じファイルの注意は1件だけにする（NOWの出典リンクごと・訂正ごとに同じ注意を重ねない）。
+    if (!problemPaths.add(path)) return;
     if (_newerFile(snapshot.files[path])) {
       _noteNewer(path);
       return;

@@ -16,6 +16,15 @@ part 'models/records.dart';
 part 'models/system.dart';
 
 String digest(String value) => sha256.convert(utf8.encode(value)).toString();
+
+/// UTF-16の[max]単位までで切る。サロゲートペア（絵文字など）の途中にかかるときは、そのペアの前で切る（壊れた文字を残さない）。
+String clipUnits(String text, int max) {
+  if (text.length <= max) return text;
+  final end = max > 0 && (text.codeUnitAt(max - 1) & 0xFC00) == 0xD800
+      ? max - 1
+      : max;
+  return text.substring(0, end);
+}
 String recordId(String path) => 'record-${digest(path).substring(0, 24)}';
 
 /// アプリが使わない本体の記録。読取の件数と時間を抑えるため、ネイティブ側で数えず読まない。

@@ -105,9 +105,18 @@ extension HubControllerSeen on HubController {
     String encode() => jsonEncode({..._settingsBase(target), 'seen': _seen});
     bool fits(String v) => utf8.encode(v).length <= _settingsBudget;
     final current = _seen[target.identity];
-    final projects = repository?.projects;
-    if (current is Map && projects != null) {
-      current.removeWhere((id, _) => !projects.containsKey(id));
+    final repo = repository;
+    if (current is Map && repo != null) {
+      // 定義が読めない・同期の途中で一覧にないだけのプロジェクト（フォルダーはある）の既読は消さない。
+      // 消すと、読めるようになったときに、見た内容がすべて新着に戻るため。
+      final folder = RegExp(r'^10_projects/([^/]+)/');
+      final folders = {
+        for (final path in repo.snapshot.files.keys)
+          ?folder.firstMatch(path)?[1],
+      };
+      current.removeWhere(
+        (id, _) => !repo.projects.containsKey(id) && !folders.contains(id),
+      );
     }
     String at(Object? v) => v is Map && v['at'] is String ? v['at'] : '';
     String vaultAt(Object? v) => v is Map

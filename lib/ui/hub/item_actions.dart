@@ -234,6 +234,10 @@ extension HubItemActions on HubViewState {
       // 期日は、ダイアログを開いている間に別の端末で変わっていることがあるため、読み直した項目のものを使う。
       final current = currentItem(projectId, item.key) ?? item;
       final review = choice.reviewAfter != current.reviewAfter;
+      if (!changed && !review) {
+        if (mounted) notice(context, '連絡待ちも見直す日も変わっていないため、依頼しませんでした。');
+        return;
+      }
       if (saved && review && mounted) {
         if (repo.scheduleRequestIdFor(item.key) != null) {
           notice(

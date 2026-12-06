@@ -10,7 +10,9 @@ extension CaptureServiceOtherRequests on CaptureService {
   ) => _serial(() async {
     if (!_uuid.hasMatch(operationId) ||
         !inputIdPattern.hasMatch(inputId) ||
-        attempts < 1) {
+        // 本体の受付と同じ範囲（1〜1000回）。範囲外の依頼は本体が形式の誤りとして断るため、書く前に止める。
+        attempts < 1 ||
+        attempts > 1000) {
       throw const FormatException('やり直すメモを確認してください。');
     }
     final fields = <String, dynamic>{
