@@ -27,7 +27,7 @@ const _placeholderHead = '[伏せ字:';
 /// 代入の形で値を伏せる鍵の名前。英数字に続く位置では始めないため、DB_PASSWORDのように
 /// 前に語が付いた環境変数名にも当たり、passwordlessのような語の途中には当たらない。
 const _keys =
-    r'(?:(?<![A-Za-z0-9])(?:password|passwd|pwd|passphrase|secret|client[_-]?secret|api[_-]?key|access[_-]?key|secret[_-]?key|access[_-]?token|auth[_-]?token|refresh[_-]?token|token|signature|sig)(?![A-Za-z0-9])|パスワード|暗証番号|合言葉)';
+    r'(?:(?<![A-Za-z0-9])(?:password|passwd|pwd|pw|passphrase|secret|client[_-]?secret|api[_-]?key|access[_-]?key|secret[_-]?key|access[_-]?token|auth[_-]?token|refresh[_-]?token|token|signature|sig)(?![A-Za-z0-9])|パスワード|暗証番号|合言葉)';
 
 /// 鍵の名前と区切り（: = ：）の間。空白、続けて（あれば）引用符1つとその後の空白、最後に区切りを認める。
 /// 「空白*・引用符?・空白*」と書くと引用符がないときに空白の分け方が二乗に増えて後戻りするため、
@@ -109,7 +109,7 @@ final List<SecretRule> secretRules = [
     'パスワード等',
     RegExp(
       '$_keys$_keyGap'
-      r'''[ \t]*["']?(?!\[伏せ字)('''
+      r'''[ \t]*["']?(?![「『（]?\[伏せ字)('''
       '$_valueChar{6,})',
       caseSensitive: false,
     ),
@@ -121,7 +121,7 @@ final List<SecretRule> secretRules = [
     'パスワード等',
     RegExp(
       '(?<![A-Za-z0-9])pass$_keyGap'
-      r'''[ \t]*["']?(?!\[伏せ字)('''
+      r'''[ \t]*["']?(?![「『（]?\[伏せ字)('''
       '$_particleValue)',
       caseSensitive: false,
     ),
@@ -132,6 +132,18 @@ final List<SecretRule> secretRules = [
     'assignment-particle',
     'パスワード等',
     RegExp('(?:パスワード|暗証番号|合言葉)は[ \\t\u3000]*「?(?!\\[伏せ字)($_particleValue)'),
+    group: 1,
+  ),
+  // 暗証番号・PINは数字だけの4〜8桁でも伏せる（ほかの鍵は「120,000」のような普通の数を伏せないよう6字以上か記号を求める）。
+  // 年（2024年）・小数（1234.5）・番号の区切り（0120-123-456）・時刻やポート（8080/tcp）の一部は伏せない。
+  SecretRule(
+    'assignment-pin',
+    'パスワード等',
+    RegExp(
+      '(?:暗証番号|(?<![A-Za-z0-9])PIN(?:コード|番号)?)(?:$_keyGap|は)'
+      '[ \\t\u3000]*「?(?!\\[伏せ字)([0-9]{4,8})(?![0-9A-Za-z年]|[.:/-][0-9A-Za-z])',
+      caseSensitive: false,
+    ),
     group: 1,
   ),
 ];

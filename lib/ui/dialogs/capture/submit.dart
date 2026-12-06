@@ -139,6 +139,9 @@ extension _CaptureSubmit on _CaptureDialogState {
         });
       }
     } catch (e) {
+      // 「保存と反映」で破棄した操作は、確かめる相手がない。書いた内容を残したまま、保存し直せるようにする。
+      final state = await widget.controller.operationState(operation);
+      if (state == null) await _unlock();
       if (mounted) {
         _update(() => error = HubController.message(e));
       }
@@ -146,6 +149,43 @@ extension _CaptureSubmit on _CaptureDialogState {
       if (mounted) {
         _update(() => busy = false);
       }
+    }
+  }
+
+  /// 保存できていない操作を破棄し、書いた内容を残したまま、新しい操作として送り直せるようにする。
+  Future<void> discardUnsaved() async {
+    _update(() => busy = true);
+    try {
+      await widget.controller.discardPending(operation);
+      await _unlock();
+    } catch (e) {
+      if (mounted) {
+        _update(() => error = HubController.message(e));
+      }
+    } finally {
+      if (mounted) {
+        _update(() => busy = false);
+      }
+    }
+  }
+
+  /// 破棄した操作から離れる（新しい操作IDにして、保存できる状態へ戻す）。
+  Future<void> _unlock() async {
+    if (!mounted) return;
+    _update(() {
+      operation = const Uuid().v4();
+      locked = false;
+      result = null;
+      error = null;
+      _confirmedOnce = false;
+    });
+    // 残してある書きかけから、破棄した操作IDを外す（次に開いたときに、確認へ戻さない）。
+    final key = _draftKey;
+    if (key == null || _finished) return;
+    if (_keepDrafts) {
+      await _persist();
+    } else {
+      await _drafts.remove(key);
     }
   }
 }

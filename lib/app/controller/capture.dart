@@ -153,6 +153,9 @@ extension HubControllerCapture on HubController {
       // 受付状況から保存を確認できた操作は、同じ内容の次の依頼で使い回さない。
       if (result.saved) {
         _reviewOperations.removeWhere((_, value) => value == operation);
+        if (_unconfirmedAction?.operationId == operation) {
+          _unconfirmedAction = null;
+        }
       }
       return result;
     } finally {
@@ -160,6 +163,61 @@ extension HubControllerCapture on HubController {
       await reload();
       _changed();
     }
+  }
+
+  /// 保存を確かめられない操作を破棄する。Inputに依頼のファイルがないと確かめられたとき（[CaptureResult.missing]）だけ。
+  /// 破棄すると保存確認待ちから外れ、ほかの保存を再開できる。同じ内容は、新しい操作として送り直す。
+  /// 変えるのはこの端末の記録だけで、Vaultのファイルには触れない。
+  Future<void> discardPending(String operation) async {
+    final target = location, epoch = _epoch;
+    if (target == null || saving) {
+      throw StateError('保存先を確認してください。');
+    }
+    saving = true;
+    _changed();
+    try {
+      // Mac miniが受け付けた（または断った）記録が届いている依頼は、書き込みが届いていたものなので破棄しない。
+      // 画面に出ている読込が古いこともあるため、いまのVaultを読み直して確かめる。読めなければ破棄しない。
+      final requestId = 'REQ-${operation.replaceAll('-', '')}';
+      final VaultSnapshot fresh;
+      try {
+        fresh = await access.readSnapshot(target);
+      } catch (_) {
+        throw StateError(
+          'Mac miniがこの依頼を受け付けていないかを確かめられないため、破棄できません。再読込してから、もう一度試してください。',
+        );
+      }
+      if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
+      // 読取の上限で一部しか読めなかったときは、記録が届いていないと言い切れない。
+      if (fresh.limitReached) {
+        throw StateError(
+          'Mac miniがこの依頼を受け付けていないかを確かめられないため（読取の上限）、破棄できません。',
+        );
+      }
+      if (fresh.files.containsKey('90_system/intake/$requestId.json') ||
+          fresh.files.containsKey(
+            '90_system/intake-errors/${digest('Input/$requestId.md')}.json',
+          )) {
+        throw StateError('Mac miniにこの依頼が届いています。破棄せずに、再読込して保存と反映を確かめてください。');
+      }
+      await CaptureService(access, target).discard(operation);
+      // 破棄した操作IDは使い回さない（同じ内容の次の依頼は、新しい操作IDで送る）。
+      _reviewOperations.removeWhere((_, value) => value == operation);
+      _restoreUnconfirmedAction(operation);
+    } finally {
+      saving = false;
+      if (!_disposed) await reload();
+      _changed();
+    }
+  }
+
+  /// [operation]が、並び順や表示の好みをほかの端末とそろえる依頼か（破棄しても、アプリが次に送り直す）。
+  bool preferenceOperation(String operation) {
+    final identity = location?.identity;
+    if (identity == null) return false;
+    return preferenceGroups.any(
+      (g) => _preferenceOperation(identity, g)?.id == operation,
+    );
   }
 
   /// ファイルを選んでメモに添えられるか（端末と本体の両方が対応し、架空サンプルでない）。

@@ -7,6 +7,7 @@ import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../../storage/capture_service.dart';
+import '../labels.dart' show uncertainSaveText;
 import '../parts.dart';
 import '../save_checks.dart';
 
@@ -70,7 +71,8 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
       outcome = TextEditingController(),
       area = TextEditingController(),
       memo = TextEditingController();
-  final operation = const Uuid().v4(), projectId = newProjectId();
+  final projectId = newProjectId();
+  String operation = const Uuid().v4();
 
   /// 本体が領域に対応していれば、選べる領域（語彙と、今のプロジェクトに付いている領域）。対応前の本体ではnull（欄を出さない）。
   List<String>? get areaChoices {
@@ -170,6 +172,26 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  /// 保存できていない操作を破棄し、書いた内容を残したまま、新しい操作として依頼し直せるようにする。
+  Future<void> discardUnsaved() async {
+    setState(() => busy = true);
+    try {
+      await widget.controller.discardPending(operation);
+      if (mounted) setState(_unlock);
+    } catch (e) {
+      if (mounted) setState(() => error = HubController.message(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  void _unlock() {
+    operation = const Uuid().v4();
+    locked = false;
+    result = null;
+    error = null;
   }
 
   Widget field(
@@ -311,9 +333,11 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
                   child: NoticeBox(
                     result!.saved
                         ? 'この端末に作成の依頼を保存しました'
-                        : '保存確認待ちです。再送せず同じ操作を確認してください。',
+                        : uncertainSaveText(result!),
                   ),
                 ),
+              if (result != null && !result!.saved && result!.missing)
+                DiscardUnsavedButton(onPressed: busy ? null : discardUnsaved),
               if (locked && result != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
@@ -348,8 +372,15 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
                       if (r.saved) widget.onSaved?.call();
                       if (mounted) setState(() => result = r);
                     } catch (e) {
+                      // 「保存と反映」で破棄した操作は、確かめる相手がない。書いた内容を残したまま、依頼し直せるようにする。
+                      final gone =
+                          await widget.controller.operationState(operation) ==
+                          null;
                       if (mounted) {
-                        setState(() => error = HubController.message(e));
+                        setState(() {
+                          if (gone) _unlock();
+                          error = HubController.message(e);
+                        });
                       }
                     } finally {
                       if (mounted) setState(() => busy = false);

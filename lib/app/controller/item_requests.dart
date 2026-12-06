@@ -100,6 +100,39 @@ extension HubControllerItemRequests on HubController {
       ? null
       : (identity: location!.identity, draft: value);
 
+  /// 保存を確かめられなかった追加の1件を覚える（[operationId]を破棄したときに、[draft]を追加の画面へ戻す）。
+  void keepUnconfirmedAction(String operationId, ActionDraft draft) {
+    final target = location;
+    if (target == null) return;
+    _unconfirmedAction = (
+      identity: target.identity,
+      operationId: operationId,
+      draft: draft,
+    );
+  }
+
+  /// 破棄した操作が、覚えてある追加の1件なら、その行を残してある内容の先頭へ戻す。
+  void _restoreUnconfirmedAction(String operationId) {
+    final kept = _unconfirmedAction;
+    if (kept == null || kept.operationId != operationId) return;
+    _unconfirmedAction = null;
+    if (kept.identity != location?.identity) return;
+    final rest = actionDraft;
+    actionDraft = (
+      projectId: kept.draft.projectId,
+      texts: [
+        ...kept.draft.texts,
+        if (rest != null)
+          for (final t in rest.texts)
+            if (!kept.draft.texts.contains(t)) t,
+      ],
+      effort: kept.draft.effort,
+      contexts: kept.draft.contexts,
+      due: kept.draft.due,
+      repeat: kept.draft.repeat,
+    );
+  }
+
   /// 本人が決めた行動を、まとめて「次の一手」へ載せる（買い物のように、1行に1件で書いたもの）。
   /// 現状を1回だけ確かめ、1件ずつ別の依頼として保存する。手間の目安・札・期日・繰り返しは、どの行動にも同じものを付ける。
   /// 保存を確認できない依頼が出たら、そこで止める（残りは保存しない）。[from]は1件のときだけ指定できる。

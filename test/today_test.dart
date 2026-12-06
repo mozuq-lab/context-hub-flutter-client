@@ -7,14 +7,52 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/core/today.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/core/parser.dart' show parseMarkdown;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'next_actions_test.dart' show multiProjectFiles;
 import 'project_pins_test.dart' show FailingStateAccess;
+import 'blocks_day_close_withdraw_test.dart' show nextKey;
+import 'item_detail_test.dart' show itemRecord;
+import 'recurring_ask_preferences_test.dart' show withRepeat;
+import 'work_records_test.dart' show projectId;
 import 'fixtures.dart';
 
 String key(String c) => c * 64;
 TodayPick pick(String c, {int carried = 0}) =>
     TodayPick('p-$c', key(c), '項目$c', carried: carried);
+
+/// 項目一覧の先頭の次の一手を毎週の定例にし、[clearedAt]に回を片付けた記録（本体が付けた次の回の期日[due]）を足す。
+Map<String, String> withClearedRound(
+  Map<String, String> files, {
+  required String due,
+  required String clearedAt,
+}) => {
+  ...withRepeat(files, 0, due: due),
+  ...Map.fromEntries([
+    itemRecord(
+      'item-schedules',
+      'SCH-01KAXQZ0000000000000000001',
+      nextKey,
+      '2000-01-01T01:00:00Z',
+      {
+        'due': addScheduleDays(due, -7),
+        'review_after': null,
+        'repeat': {'unit': 'week', 'every': 1},
+      },
+    ),
+    itemRecord(
+      'item-schedules',
+      'SCH-01KAXQZ0000000000000000002',
+      nextKey,
+      clearedAt,
+      {
+        'due': due,
+        'review_after': null,
+        'repeat': {'unit': 'week', 'every': 1},
+      },
+    ),
+  ]),
+};
 
 /// [repo]の進行中のプロジェクトの、次の一手・未解決の項目（プロジェクトID、項目）。
 List<(String, NowItemRef)> itemsOf(HubRepository repo) => [
@@ -24,6 +62,17 @@ List<(String, NowItemRef)> itemsOf(HubRepository repo) => [
 ];
 
 void main() {
+  test('持ち越した定例を今日もう一度選ぶと、続けた日数は残し、期日は選んだ時点のものにする', () {
+    final key = 'a' * 64;
+    final focus = TodayFocus(
+      date: '2026-11-21',
+      carry: [TodayPick('p', key, '請求書を出す', carried: 1, due: '2026-11-20')],
+    ).add(TodayPick('p', key, '請求書を出す', due: '2026-11-27'));
+    expect(focus.carry, isEmpty);
+    expect(focus.picks.single.carried, 1);
+    expect(focus.picks.single.due, '2026-11-27');
+  });
+
   test('今日の3つは3件までで、同じ項目を重ねず、持ち越しから選ぶと続けた日数を残す', () {
     var t = const TodayFocus(date: '2026-11-21');
     t = t.add(pick('a')).add(pick('b')).add(pick('a'));
@@ -300,5 +349,174 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('today-carry')), findsNothing);
     expect(c.today.picks.single.itemKey, items[0].$2.key);
+  });
+
+  test('定例は、選んだ日から後に回を片付けていれば持ち越さない', () {
+    final repo = HubRepository(
+      fixture(
+        withClearedRound(
+          fixtureFiles(),
+          due: '2026-11-27',
+          clearedAt: '2026-11-20T03:00:00Z',
+        ),
+      ),
+    );
+    final project = repo.projects[projectId]!, item = project.nowItems.first;
+    expect((item.key, item.repeating), (nextKey, true));
+    // 回を片付ける前（期日が今回の分のとき）に選んだもの。
+    final before = HubRepository(
+      fixture(withRepeat(fixtureFiles(), 0, due: '2026-11-20')),
+    ).projects[projectId]!;
+    final chosen = TodayPick.of(before, before.nowItems.first);
+    expect((chosen.itemKey, chosen.due), (nextKey, '2026-11-20'));
+    expect(TodayPick.fromJson(chosen.toJson())!.due, '2026-11-20');
+    expect(chosen.carry().due, '2026-11-20');
+    // 定例は回を片付けても項目が欄に残る。選んだ日を渡さなければ、片付いたとは決めない。
+    expect(todayOpen(repo, chosen), isTrue);
+    expect(todayOpen(repo, chosen, since: '2026-11-20'), isFalse);
+    // 反映が日付をまたいだ回（選んだ日より後の記録）も、片付けたものとして扱う。
+    expect(todayOpen(repo, chosen, since: '2026-11-19'), isFalse);
+    // 回を片付けた後の日に選び直したものは、まだ片付いていない。
+    expect(todayOpen(repo, chosen, since: '2026-11-21'), isTrue);
+    final next = TodayFocus(
+      date: '2026-11-20',
+      picks: [chosen],
+    ).rollOver('2026-11-21', (p) => todayOpen(repo, p, since: '2026-11-20'));
+    expect(next.carry, isEmpty);
+    // 同じ日に回を片付けた後で選んだもの（選んだときの期日が、もう次の回）は、選んだ後には片付けていない。
+    final after = TodayPick.of(project, item);
+    expect(after.due, '2026-11-27');
+    expect(todayOpen(repo, after, since: '2026-11-20'), isTrue);
+    // 期日を覚えていない前の版の選択は、日付だけで見分ける。
+    final legacy = TodayPick(projectId, item.key, item.text);
+    expect(todayOpen(repo, legacy, since: '2026-11-20'), isFalse);
+    // 回を片付けていない定例は、ほかの項目と同じく持ち越す。
+    final plain = HubRepository(
+      fixture(withRepeat(fixtureFiles(), 0, due: '2026-11-20')),
+    );
+    expect(todayOpen(plain, chosen, since: '2026-11-20'), isTrue);
+  });
+
+  testWidgets('今日の3つの定例は「今回を完了」で回だけを片付け、定例そのものは終わらせない', (tester) async {
+    tester.view.physicalSize = const Size(1280, 2400);
+    tester.view.devicePixelRatio = 1;
+    final access = MemoryUIAccess();
+    await access.init();
+    final files = withRepeat(fixtureFiles(), 0, due: '2026-11-16');
+    access.current = fixture(files);
+    final c = HubController(access, sampleLoader: () async => files);
+    addTearDown(() {
+      c.dispose();
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    await tester.pumpWidget(ContextHubApp(controller: c));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('サンプルで試す'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('project-$projectId')).first);
+    await tester.pumpAndSettle();
+    final short = nextKey.substring(0, 12);
+    await tester.ensureVisible(find.byKey(Key('today-$short')));
+    await tester.tap(find.byKey(Key('today-$short')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ホーム').first);
+    await tester.pumpAndSettle();
+    // 定例には「完了にする」（定例をやめる報告）を出さず、今回の分だけを片付ける操作を出す。
+    expect(find.byKey(Key('today-pick-$short')), findsOneWidget);
+    expect(find.byKey(Key('today-resolve-$short')), findsNothing);
+    await tester.ensureVisible(find.byKey(Key('today-round-done-$short')));
+    await tester.tap(find.byKey(Key('today-round-done-$short')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('round-done-confirm')));
+    await tester.pumpAndSettle();
+    final request = parseMarkdown(access.requests.values.single).meta;
+    expect(
+      (request['operation'], request['action'], request['due']),
+      ('item-occurrence', 'done', '2026-11-16'),
+    );
+
+    // 依頼が同期されて反映待ちの間は、済んだものとして示し、同じ操作を重ねて出さない。
+    access.current = fixture({
+      ...files,
+      for (final e in access.requests.entries) 'Input/${e.key}.md': e.value,
+    });
+    await c.reload();
+    await tester.pumpAndSettle();
+    expect(find.byKey(Key('today-round-pending-$short')), findsOneWidget);
+    expect(find.byKey(Key('today-round-done-$short')), findsNothing);
+    expect(find.byKey(Key('today-resolve-$short')), findsNothing);
+    final pending = c.repository!;
+    expect(todayOpen(pending, c.today.picks.single), isFalse);
+
+    // 本体が次の回の期日を付けたら、今回の分は片付いたと示す（項目は欄に残り、定例は続く）。
+    final now = DateTime.now().toUtc(),
+        nextDue = addScheduleDays(hubToday(now), 7);
+    access.current = fixture(
+      withClearedRound(
+        files,
+        due: nextDue,
+        clearedAt: now.toIso8601String(),
+      ),
+    );
+    await c.reload();
+    await tester.pumpAndSettle();
+    expect(find.byKey(Key('today-round-cleared-$short')), findsOneWidget);
+    expect(find.text('今回の分は片付きました（次の期日 $nextDue）'), findsOneWidget);
+    expect(find.byKey(Key('today-round-done-$short')), findsNothing);
+    final item = c.repository!.projects[projectId]!.nowItems.first;
+    expect((item.repeating, item.resolved), (true, false));
+  });
+
+  testWidgets('持ち越した定例は、今回の分を片付けた後は「今日も続ける」を出さない', (tester) async {
+    tester.view.physicalSize = const Size(1280, 2400);
+    tester.view.devicePixelRatio = 1;
+    final access = MemoryUIAccess();
+    await access.init();
+    final files = withRepeat(fixtureFiles(), 0, due: '2026-11-16');
+    access.current = fixture(files);
+    final short = nextKey.substring(0, 12);
+    access.states['settings.json'] = jsonEncode({
+      'handle': 'sample',
+      'name': 'サンプル',
+      'identity': 'sample',
+      'today': {
+        'sample': {
+          'date': hubToday(),
+          'carry': [
+            {'p': projectId, 'k': nextKey, 't': '定例の項目', 'n': 1, 'd': '2026-11-16'},
+          ],
+        },
+      },
+    });
+    final c = HubController(access, sampleLoader: () async => files);
+    addTearDown(() {
+      c.dispose();
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    await tester.pumpWidget(ContextHubApp(controller: c));
+    await tester.pumpAndSettle();
+    if (c.location == null) {
+      await tester.tap(find.text('サンプルで試す'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.byKey(Key('today-carry-$short')), findsOneWidget);
+    expect(find.byKey(Key('today-keep-$short')), findsOneWidget);
+
+    // 持ち越しの確認が出ている間に今回の分を片付けたら、続けるかは聞かない（片付いたものとして外せる）。
+    final now = DateTime.now().toUtc();
+    access.current = fixture(
+      withClearedRound(
+        files,
+        due: addScheduleDays(hubToday(now), 7),
+        clearedAt: now.toIso8601String(),
+      ),
+    );
+    await c.reload();
+    await tester.pumpAndSettle();
+    expect(find.byKey(Key('today-carry-$short')), findsOneWidget);
+    expect(find.byKey(Key('today-keep-$short')), findsNothing);
+    expect(find.text('片付いたか、報告済みです。'), findsOneWidget);
   });
 }

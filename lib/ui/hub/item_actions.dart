@@ -414,12 +414,15 @@ extension HubItemActions on HubViewState {
             item: item,
             choices: choices,
             max: max < itemBlocksMax ? max : itemBlocksMax,
+            // 先の項目は、いまの置き場（統合先・移した先）で選んだ状態にする。記録に残した置き場のままだと、
+            // 統合・移動の後に「先に済ませる項目が見つかりません」になる。
             current: [
               for (final a in item.after?.items ?? const <ItemAfterRef>[])
                 if (repo.findPrerequisite(a) case final found?
-                    when !found.resolved &&
-                        choices.any((c) => c.item.key == found.key))
-                  (scope: a.projectId, key: found.key),
+                    when !found.resolved)
+                  if (choices.where((c) => c.item.key == found.key).firstOrNull
+                      case final choice?)
+                    (scope: choice.scope, key: found.key),
             ],
           ),
         );
@@ -569,6 +572,14 @@ extension HubItemActions on HubViewState {
       return false;
     }
   }
+
+  /// 定例の今の回を片付けられるか（行のボタン・「…」・詳細画面・今日の3つで共通）。日付の依頼が反映待ちの間は出さない。
+  /// プロジェクト未定の行では、本人が追加した行動に、記録に対応した本体のときだけ。
+  bool canCompleteRound(NowItemRef item, {bool unassigned = false}) =>
+      item.repeating &&
+      repo.intakeFeatures.occurrence &&
+      repo.scheduleRequestIdFor(item.key) == null &&
+      (!unassigned || (item.action && repo.intakeFeatures.unassignedRecords));
 
   /// 定例の今の回を完了にする・見送る。本体が次の回の期日を付け、項目は欄に残る。
   Future<void> completeRound(

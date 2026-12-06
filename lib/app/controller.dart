@@ -9,6 +9,7 @@ import '../storage/draft_store.dart';
 import '../storage/template_store.dart';
 import '../storage/basket_store.dart';
 import '../storage/recent_store.dart';
+import '../storage/state_read_failures.dart';
 import '../core/repository.dart';
 import '../core/attention.dart';
 import '../core/home_widget.dart';
@@ -311,12 +312,20 @@ class HubController extends ChangeNotifier {
   /// 書いたVaultと一緒に持ち、別のVaultでは戻さない。
   ({String identity, ActionDraft draft})? _actionDraft;
 
+  /// 保存を確かめられなかった、次の一手の追加の1件（操作IDと内容）。その操作を本人が破棄したら、内容を[_actionDraft]の先頭へ戻す
+  /// （保存できていなかった行を打ち直さずに済むように）。保存を確かめられたら捨てる。端末のメモリにだけ持つ。
+  ({String identity, String operationId, ActionDraft draft})?
+  _unconfirmedAction;
+
   // ---- 週次レビューの途中の進み具合（端末ごと・Vaultごと。Vaultには書かない） ----
   Map<String, dynamic> _weekly = {};
 
   // ---- 前回見てからの変化（端末ごと・Vaultごと。Vaultには書かない） ----
   Map<String, dynamic> _seen = {};
   bool _seenLoaded = false;
+
+  /// 端末の設定ファイルを続けて読めないか（[StateReadFailures]）。
+  final _settingsReadFailures = StateReadFailures();
   final Map<String, List<SeenItem>?> _visits = {};
 
   @override
@@ -407,6 +416,8 @@ class HubController extends ChangeNotifier {
     ownRequests = const {};
     withdrawnRequests = const [];
     captureWarning = null;
+    // 好みの知らせは開いていたVaultのもの。切り替えたら持ち越さない。
+    preferenceNotice = null;
     basket = const Basket();
     _basketFor = null;
     recents = const [];
@@ -430,9 +441,16 @@ class HubController extends ChangeNotifier {
       _initializeSeen();
       _syncAttention();
       _syncToday();
-      await _writeSettings();
-      await _syncPreferences();
+      // 設定を書けなくても（端末の設定を読めない間も含む）、保存できていない操作の確認は飛ばさない。
+      Object? settingsError;
+      try {
+        await _writeSettings();
+      } catch (e) {
+        settingsError = e;
+      }
+      if (settingsError == null) await _syncPreferences();
       await _pending(target, epoch);
+      if (settingsError != null) throw settingsError;
     } catch (e) {
       if (epoch == _epoch) {
         error = message(e);

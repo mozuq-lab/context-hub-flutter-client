@@ -397,7 +397,12 @@ class _HubShellState extends State<HubShell> {
           if (c.captureWarning != null)
             NoticeBox(c.captureWarning!, error: true),
           if (c.pending.isNotEmpty)
-            NoticeBox('保存確認待ちが${c.pending.length}件あります。保存と反映から同じ操作を確認できます。'),
+            // 保存できていないと確かめられた操作は、確認を繰り返しても進まないので、破棄できることを伝える。
+            NoticeBox(
+              c.pending.any((p) => p.missing)
+                  ? '保存を確かめられていない操作が${c.pending.length}件あります（うち${c.pending.where((p) => p.missing).length}件は保存できていません）。保存と反映で、確認するか破棄してください。それまで、一部の操作は保存できません。'
+                  : '保存確認待ちが${c.pending.length}件あります。保存と反映から同じ操作を確認できます。',
+            ),
         ])
           Padding(
             padding: EdgeInsets.fromLTRB(wide ? 24 : 12, 10, wide ? 24 : 12, 0),

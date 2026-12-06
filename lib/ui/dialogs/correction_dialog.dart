@@ -8,6 +8,7 @@ import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../../storage/capture_service.dart';
+import '../labels.dart' show uncertainSaveText;
 import '../parts.dart';
 import '../save_checks.dart';
 import '../shortcuts.dart';
@@ -51,7 +52,7 @@ class CorrectionDialog extends StatefulWidget {
 
 class _CorrectionDialogState extends State<CorrectionDialog> {
   late final text = TextEditingController(text: widget.latest.body.trimRight());
-  final operation = const Uuid().v4();
+  String operation = const Uuid().v4();
 
   /// 本人が追加した行動の文面を直す。行動と同じく1行・200文字以内にする。
   late final bool action =
@@ -131,10 +132,36 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
       final r = await widget.controller.confirm(operation);
       if (mounted) setState(() => result = r);
     } catch (e) {
+      // 「保存と反映」で破棄した操作は、確かめる相手がない。訂正文を残したまま、保存し直せるようにする。
+      final gone = await widget.controller.operationState(operation) == null;
+      if (mounted) {
+        setState(() {
+          if (gone) _unlock();
+          error = HubController.message(e);
+        });
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  /// 保存できていない操作を破棄し、訂正文を残したまま、新しい操作として送り直せるようにする。
+  Future<void> discardUnsaved() async {
+    setState(() => busy = true);
+    try {
+      await widget.controller.discardPending(operation);
+      if (mounted) setState(_unlock);
+    } catch (e) {
       if (mounted) setState(() => error = HubController.message(e));
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  void _unlock() {
+    operation = const Uuid().v4();
+    result = null;
+    error = null;
   }
 
   @override
@@ -213,8 +240,12 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
                         child: NoticeBox(
                           result!.saved
                               ? 'この端末に訂正を保存しました'
-                              : '保存確認待ちです。再送せず同じ操作を確認してください。',
+                              : uncertainSaveText(result!),
                         ),
+                      ),
+                    if (result != null && !result!.saved && result!.missing)
+                      DiscardUnsavedButton(
+                        onPressed: busy ? null : discardUnsaved,
                       ),
                     if (locked)
                       Padding(

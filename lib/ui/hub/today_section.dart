@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
+import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../../core/today.dart';
 import '../notice.dart';
@@ -74,7 +75,15 @@ extension HubToday on HubViewState {
           creating = e.item == null
               ? null
               : repo.projectCreationTaking(e.item!),
-          finished = e.done || reported || e.someday;
+          // 定例は、回を片付けても項目が欄に残る。今回の分を依頼した・片付けた行は、済んだものとして示す。
+          routine = e.item?.repeating ?? false,
+          roundPending = routine && repo.roundRequested(key),
+          roundCleared =
+              routine &&
+              !roundPending &&
+              todayRoundCleared(repo, e.pick, focus.date),
+          finished =
+              e.done || reported || e.someday || roundPending || roundCleared;
       return KeyedSubtree(
         key: Key('today-pick-${key.substring(0, 12)}'),
         child: Column(
@@ -111,13 +120,43 @@ extension HubToday on HubViewState {
                 style: noteStyle(context),
               )
             else if (e.someday)
-              const Text('「いつかやる」へ移しました', style: TextStyle(fontSize: 12)),
+              const Text('「いつかやる」へ移しました', style: TextStyle(fontSize: 12))
+            else if (roundPending)
+              Text(
+                '今回の分を依頼済み（反映待ち）',
+                key: Key('today-round-pending-${key.substring(0, 12)}'),
+                style: noteStyle(context),
+              )
+            else if (roundCleared)
+              Text(
+                '今回の分は片付きました（次の期日 ${e.item!.due}）',
+                key: Key('today-round-cleared-${key.substring(0, 12)}'),
+                style: const TextStyle(fontSize: 12),
+              )
+            else if (routine && repo.scheduleRequestIdFor(key) != null)
+              Text('期日を依頼済み（反映待ち）', style: noteStyle(context)),
             rowActions(
               context,
               Wrap(
                 spacing: 2,
                 children: [
-                  if (!finished && !e.missing && creating == null)
+                  // 定例は「完了にする」で定例そのものを終わらせず、行のボタンと同じく今回の分だけを片付ける。
+                  // 定例をやめるときは、項目の「…」の「定例をやめる」から。
+                  if (!finished && !e.missing && creating == null && routine)
+                    if (canCompleteRound(e.item!, unassigned: e.unassigned))
+                      TextButton.icon(
+                        key: Key('today-round-done-${key.substring(0, 12)}'),
+                        onPressed: busy
+                            ? null
+                            : () => completeRound(
+                                e.pick.projectId,
+                                e.item!,
+                                'done',
+                              ),
+                        icon: const Icon(Icons.task_alt, size: 15),
+                        label: Text(occurrenceActionLabels['done']!),
+                      ),
+                  if (!finished && !e.missing && creating == null && !routine)
                     TextButton.icon(
                       key: Key('today-resolve-${key.substring(0, 12)}'),
                       onPressed: busy
@@ -147,11 +186,14 @@ extension HubToday on HubViewState {
     Widget carryRow(TodayEntry e) {
       final key = e.pick.itemKey,
               // 日付が変わった後に片付いた・報告した項目は、続けたり日付を付けたりできない。
+              // 定例は、持ち越した後に今回の分を片付けた（依頼して反映を待っている回も含む）なら、同じく片付いたものとして扱う。
               closed =
               e.missing ||
               e.done ||
               e.someday ||
-              repo.itemRequestIdFor(key) != null;
+              repo.itemRequestIdFor(key) != null ||
+              repo.roundRequested(key) ||
+              todayRoundCleared(repo, e.pick, focus.date);
       return KeyedSubtree(
         key: Key('today-carry-${key.substring(0, 12)}'),
         child: Column(

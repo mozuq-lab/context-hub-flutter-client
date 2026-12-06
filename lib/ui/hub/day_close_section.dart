@@ -132,7 +132,7 @@ extension HubDayClose on HubViewState {
         .length;
     final remaining = [
       for (final p in c.today.picks)
-        if (todayOpen(repo, p)) todayEntry(repo, p),
+        if (todayOpen(repo, p, since: today)) todayEntry(repo, p),
     ];
     final result = await showDialog<({String? note, Set<String> drop})>(
       context: context,

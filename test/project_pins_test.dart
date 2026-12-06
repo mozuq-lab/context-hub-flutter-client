@@ -5,6 +5,7 @@ import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/home_widget.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/repository.dart';
+import 'package:context_hub_client/storage/state_read_failures.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/views.dart';
@@ -23,6 +24,22 @@ class FailingStateAccess extends MemoryUIAccess {
   }) async {
     if (fail) throw StateError('書けません');
     await super.writeState(name, raw, exclusive: exclusive);
+  }
+}
+
+/// 端末の設定ファイルの読み出しに失敗する端末。
+class UnreadableSettingsAccess extends MemoryUIAccess {
+  bool broken = false, failRequests = false;
+  @override
+  Future<String?> readState(String name) async {
+    if (broken && name == 'settings.json') throw StateError('読取不可');
+    return super.readState(name);
+  }
+
+  @override
+  Future<void> writeRequest(VaultLocation l, String id, String raw) async {
+    if (failRequests) throw StateError('書けません');
+    await super.writeRequest(l, id, raw);
   }
 }
 
@@ -70,6 +87,75 @@ void main() {
     });
     expect(after['homeWidget'], before['homeWidget']);
     expect(after['seen'], before['seen']);
+  });
+
+  test('端末の設定を読めない間は設定を書かず、読めた後は残したピン留め・ウィジェット・既読を使う', () async {
+    final access = UnreadableSettingsAccess();
+    final files = multiProjectFiles();
+    access.current = fixture(files);
+    final first = HubController(access, sampleLoader: () async => files);
+    await first.useSample();
+    await first.setPinned('old-plan', true);
+    await first.setHomeWidget(const HomeWidgetSettings(showText: true));
+    final target = first.location!;
+    final saved = access.states['settings.json']!;
+    // 保存を確かめられない操作も残しておく。
+    access.failRequests = true;
+    await first.requestActions('context-hub', ['牛乳を買う']);
+    expect(first.pending, hasLength(1));
+    access.failRequests = false;
+    first.dispose();
+
+    final c = HubController(access, sampleLoader: () async => files);
+    addTearDown(c.dispose);
+    access.broken = true;
+    await c.activate(target);
+    // 設定を読めなくても、保存を確かめられない操作の確認は飛ばさない。
+    expect(c.pending, hasLength(1));
+    // 読めなかったことを知らせ、残した設定を空の設定で上書きしない。Vaultは読める。
+    expect(c.error, contains('端末に残した設定を読めなかった'));
+    expect(c.repository, isNotNull);
+    expect(access.states['settings.json'], saved);
+    // 読めない間の変更は、保存できたように見せない。
+    await expectLater(c.setPinned('context-hub', true), throwsStateError);
+    expect(c.pinnedProjectIds, isEmpty);
+    expect(access.states['settings.json'], saved);
+
+    access.broken = false;
+    await c.reload();
+    expect(c.error, isNull);
+    expect(c.pinnedProjectIds, ['old-plan']);
+    expect(c.homeWidget, const HomeWidgetSettings(showText: true));
+    await c.setPinned('context-hub', true);
+    final after = jsonDecode(access.states['settings.json']!) as Map;
+    expect(after['pins'], {
+      'sample': ['old-plan', 'context-hub'],
+    });
+    expect(after['homeWidget'], (jsonDecode(saved) as Map)['homeWidget']);
+    expect(after['seen'], (jsonDecode(saved) as Map)['seen']);
+  });
+
+  test('端末の設定を続けて読めないときは、受け付けない中身とみなして空から書き直す', () async {
+    final window = StateReadFailures.window;
+    StateReadFailures.window = Duration.zero;
+    addTearDown(() => StateReadFailures.window = window);
+    final access = UnreadableSettingsAccess();
+    final files = multiProjectFiles();
+    access.current = fixture(files);
+    final c = HubController(access, sampleLoader: () async => files);
+    addTearDown(c.dispose);
+    access.broken = true;
+    await c.useSample();
+    expect(c.error, contains('端末に残した設定を読めなかった'));
+    // 何度か読み直しても読めなければ、設定を空から書き直して使えるようにする。
+    await c.setPinned('context-hub', true);
+    expect(c.pinnedProjectIds, ['context-hub']);
+    expect(
+      (jsonDecode(access.states['settings.json']!) as Map)['pins'],
+      {
+        'sample': ['context-hub'],
+      },
+    );
   });
 
   test('ピン留めしたプロジェクトを本人が決めた順で先頭に、残りは今までの順に並べる', () {

@@ -11,6 +11,7 @@ import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'widget_test.dart' show MemoryUIAccess;
+import 'recurring_ask_preferences_test.dart' show openMore;
 import 'fixtures.dart';
 
 const script = 'scripts/check_project_merge_protocol.mjs';
@@ -106,6 +107,155 @@ void main() {
     },
     timeout: const Timeout(Duration(minutes: 3)),
   );
+
+  test(
+    '統合元のプロジェクトで付けた報告は、統合先の項目の報告として読む',
+    () async {
+      final states = await mergeStates();
+      final old = HubRepository(
+        fixture(states.before),
+      ).projects['hub-tool']!.nowItems.firstWhere((i) => i.section == 'open');
+      final merged = HubRepository(fixture(states.merged));
+      final item = merged.projects['context-hub']!.nowItems.firstWhere(
+        (i) => i.inputId == old.inputId && i.text == old.text,
+      );
+      // 項目キーはプロジェクトIDを含むので、統合先では別のキーになる。
+      expect(item.key, isNot(old.key));
+      // 統合元を指定して保存したメモの項目は、統合先でも本人が指定したものとして扱う（AIの推定による関連としない）。
+      expect(merged.itemOwnedByProject('context-hub', item), isTrue);
+      expect(merged.itemOwnedByProject('hub-tool', item), isFalse);
+
+      MapEntry<String, String> record(
+        String id,
+        String project,
+        String key,
+        String action,
+        String at,
+      ) => MapEntry(
+        '90_system/item-resolutions/$id.json',
+        jsonEncode({
+          'schema_version': 1,
+          'id': id,
+          'project_id': project,
+          'item_key': key,
+          'section': old.section,
+          'text': old.text,
+          'input_id': old.inputId,
+          'action': action,
+          'source': 'test',
+          'created_at': at,
+        }),
+      );
+      const resolved = 'RES-01KAXQZ0000000000000000001',
+          reopened = 'RES-01KAXQZ0000000000000000002';
+      // 統合の前に、統合元で完了にしていた。
+      final before = Map.fromEntries([
+        ...states.merged.entries,
+        record(resolved, 'hub-tool', old.key, 'resolve', '2026-11-20T03:00:00Z'),
+      ]);
+      final a = HubRepository(fixture(before));
+      expect(a.problemPaths, isEmpty);
+      expect(a.latestResolutionIdFor(item.key), resolved);
+      expect(a.dayView('2026-11-20').done.map((d) => d.text), [old.text]);
+      expect(a.dayView('2026-11-20').done.single.scope, 'context-hub');
+      // 統合の後に統合先で戻した項目は、統合の前の完了を数えない。
+      final b = HubRepository(
+        fixture(
+          Map.fromEntries([
+            ...before.entries,
+            record(
+              reopened,
+              'context-hub',
+              item.key,
+              'reopen',
+              '2026-11-25T03:00:00Z',
+            ),
+          ]),
+        ),
+      );
+      expect(b.latestResolutionIdFor(item.key), reopened);
+      expect(b.dayView('2026-11-20').done, isEmpty);
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  testWidgets('統合の前に選んだ「先に済ませること」は、統合先の項目として選んだ状態で開き、そのまま依頼し直せる', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 1100);
+    tester.view.devicePixelRatio = 1;
+    final states = (await tester.runAsync(mergeStates))!;
+    final old = HubRepository(
+      fixture(states.before),
+    ).projects['hub-tool']!.nowItems.firstWhere((i) => i.section == 'open');
+    // 統合の前に、統合元の項目を先に済ませることにしていた（記録の置き場とキーは統合元のまま）。
+    const path = '90_system/now-items/context-hub.json';
+    final list = jsonDecode(states.merged[path]!) as Map<String, dynamic>,
+        first =
+            (list['items'] as List).firstWhere(
+                  (i) => (i as Map)['section'] == 'next',
+                )
+                as Map<String, dynamic>;
+    first['after'] = {
+      'id': 'BLK-01KAXQZ0000000000000000000',
+      'items': [
+        {
+          'project_id': 'hub-tool',
+          'item_key': old.key,
+          'section': old.section,
+          'text': old.text,
+          'input_id': old.inputId,
+        },
+      ],
+    };
+    final files = {...states.merged, path: jsonEncode(list)};
+    final access = MemoryUIAccess();
+    await access.init();
+    access.current = fixture(files);
+    final c = HubController(access, sampleLoader: () async => files);
+    addTearDown(() {
+      c.dispose();
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    await tester.pumpWidget(ContextHubApp(controller: c));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('サンプルで試す'));
+    await tester.pumpAndSettle();
+    final item = c.repository!.projects['context-hub']!.nowItems.firstWhere(
+          (i) => i.key == first['key'],
+        ),
+        moved = c.repository!.findPrerequisite(item.after!.items.single)!;
+    expect(moved.key, isNot(old.key));
+    await tester.tap(find.byKey(const Key('nav-next')).last);
+    await tester.pumpAndSettle();
+    final tag = item.key.substring(0, 12);
+    await openMore(tester, tag);
+    await tester.tap(find.byKey(Key('blocks-$tag')));
+    await tester.pumpAndSettle();
+    // もう1件を足して依頼する。前から選んでいた項目は、統合先の置き場とキーで送る。
+    final other = c.repository!.projects['context-hub']!.nowItems.firstWhere(
+      (i) => i.section == 'open' && i.key != moved.key,
+    );
+    await tester.enterText(
+      find.byKey(const Key('blocks-search')),
+      other.text.substring(0, 6),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(Key('blocks-choice-${other.key.substring(0, 12)}')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('blocks-submit')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('見つかりません'), findsNothing);
+    final meta = parseMarkdown(access.requests.values.single).meta;
+    expect(meta['operation'], 'item-blocks');
+    expect(meta['after'], [
+      {'project_id': 'context-hub', 'item_key': moved.key},
+      {'project_id': 'context-hub', 'item_key': other.key},
+    ]);
+  });
 
   test(
     '統合の反映は統合先の定義も同期されるまで待ち、統合先への依頼を止めておく',

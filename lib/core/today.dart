@@ -17,8 +17,18 @@ const todayCarryNudge = 3;
 /// 項目はプロジェクトIDとNOWの項目キーで指す。本文は、NOWから項目が見つからなくなったときに
 /// 何を選んでいたかを示すためだけに短く残す。
 class TodayPick {
-  const TodayPick(this.projectId, this.itemKey, this.text, {this.carried = 0});
+  const TodayPick(
+    this.projectId,
+    this.itemKey,
+    this.text, {
+    this.carried = 0,
+    this.due,
+  });
   final String projectId, itemKey, text;
+
+  /// 選んだときの期日（YYYY-MM-DD）。定例は回を片付けると期日が次の回へ進むので、選んだ後に回を片付けたかを見分けるのに使う
+  /// （選ぶ前に同じ日の回を片付けていた定例を、選んだ直後に片付いたものと見なさないため）。期日のない項目・前の版の記録ではnull。
+  final String? due;
 
   /// 前の日から持ち越した日数（日付が変わって開くたびに1つ増える）。今日選んだばかりなら0。
   final int carried;
@@ -27,19 +37,21 @@ class TodayPick {
   static const _maxText = 40;
 
   TodayPick carry() =>
-      TodayPick(projectId, itemKey, text, carried: carried + 1);
+      TodayPick(projectId, itemKey, text, carried: carried + 1, due: due);
 
   Map<String, Object?> toJson() => {
     'p': projectId,
     'k': itemKey,
     't': text,
     if (carried > 0) 'n': carried,
+    if (due != null) 'd': due,
   };
 
   /// 読めない値はnull（その1件だけを捨てる）。
   static TodayPick? fromJson(Object? value) {
     if (value is! Map) return null;
     final p = value['p'], k = value['k'], t = value['t'], n = value['n'];
+    final d = value['d'];
     if (p is! String || p.isEmpty || p.length > 200) return null;
     if (k is! String || !_key.hasMatch(k)) return null;
     if (t is! String) return null;
@@ -49,16 +61,27 @@ class TodayPick {
       k,
       clip(t, _maxText),
       carried: n is int ? (n > 365 ? 365 : n) : 0,
+      due: d is String && scheduleDatePattern.hasMatch(d) ? d : null,
     );
   }
 
   /// [item]を今日選ぶときの記録。
   factory TodayPick.of(HubProject project, NowItemRef item) =>
-      TodayPick(project.id, item.key, clip(item.text.trim(), _maxText));
+      TodayPick(
+        project.id,
+        item.key,
+        clip(item.text.trim(), _maxText),
+        due: item.due,
+      );
 
   /// プロジェクト未定の行[item]を今日選ぶときの記録。
   factory TodayPick.unassigned(NowItemRef item) =>
-      TodayPick(unassignedScope, item.key, clip(item.text.trim(), _maxText));
+      TodayPick(
+        unassignedScope,
+        item.key,
+        clip(item.text.trim(), _maxText),
+        due: item.due,
+      );
 
   /// プロジェクト未定の行か。
   bool get unassigned => projectId == unassignedScope;
@@ -139,7 +162,20 @@ class TodayFocus {
     if (full) throw StateError('今日の3つは$todayMax件までです。先にどれかを外してください。');
     final kept = carry.where((p) => p.itemKey == pick.itemKey).firstOrNull;
     return _with(
-      picks: [...picks, kept ?? pick],
+      picks: [
+        ...picks,
+        // 持ち越しから移すときも、期日は今選んだ時点のものにする（持ち越した後に回を片付けた定例を、
+        // 選び直した直後に片付いたものと見なさないため）。
+        kept == null
+            ? pick
+            : TodayPick(
+                kept.projectId,
+                kept.itemKey,
+                kept.text,
+                carried: kept.carried,
+                due: pick.due,
+              ),
+      ],
       carry: [
         for (final p in carry)
           if (p.itemKey != pick.itemKey) p,
@@ -203,15 +239,43 @@ TodayEntry todayEntry(HubRepository repo, TodayPick pick) {
   return TodayEntry(pick, project, item);
 }
 
-/// 持ち越すか（日付が変わったときに、まだ片付いていないか）。
+/// [since]（今日の3つを選んだ日）から後に、選んだ定例の回を片付けたか（完了・見送り）。
+///
+/// 定例は回を片付けても項目が欄に残り、期日だけが次の回へ進む。アプリは回の記録を読まないので、
+/// 日付から振り返る画面と同じ見分け方（本体が付けた次の回の期日の記録）で判定する。
+/// 反映が日付をまたいだ回も拾えるよう、選んだ日より後の日も見る。
+///
+/// 見分けは日付の単位なので、選ぶ前に同じ日の回を片付けていた定例も拾ってしまう。選んだときの期日を覚えている選択では、
+/// 期日が選んだときのままなら、選んだ後には片付けていないものとして扱う。
+bool todayRoundCleared(HubRepository repo, TodayPick pick, String? since) {
+  if (since == null) return false;
+  if (pick.due != null && todayEntry(repo, pick).item?.due == pick.due) {
+    return false;
+  }
+  for (final date in repo.dayDates.reversed) {
+    if (date.compareTo(since) < 0) break;
+    if (repo
+        .dayView(date)
+        .routines
+        .any((r) => r.item?.key == pick.itemKey)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// 持ち越すか（日付が変わったときに、まだ片付いていないか）。[since]は今日の3つを選んだ日。
 ///
 /// NOWから見つからない項目は、同期の途中や読取の失敗で見えないだけのこともあるため、持ち越して本人に外してもらう。
-bool todayOpen(HubRepository repo, TodayPick pick) {
+bool todayOpen(HubRepository repo, TodayPick pick, {String? since}) {
   final entry = todayEntry(repo, pick);
   if (entry.missing) return true;
   // 完了・解決や誤りとして外す報告を送って反映を待っている項目も、片付いたものとして扱う。
   // 「いつかやる」へ移した項目は、今はやらないと決めたものなので持ち越さない。
+  // 定例は、選んだ日から後に回を片付けた（依頼して反映を待っている回も含む）なら持ち越さない。
   return !entry.done &&
       !entry.someday &&
-      repo.itemRequestIdFor(pick.itemKey) == null;
+      repo.itemRequestIdFor(pick.itemKey) == null &&
+      !repo.roundRequested(pick.itemKey) &&
+      !todayRoundCleared(repo, pick, since);
 }

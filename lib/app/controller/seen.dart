@@ -7,10 +7,23 @@ extension HubControllerSeen on HubController {
   // 状態ファイルは64KiBまでなので、保存先の設定と合わせて[_settingsBudget]以内に収める。
   static const _settingsBudget = 48 * 1024;
 
+  /// 端末の設定ファイルを読めない間に、設定を書こうとしたときの文。
+  static const settingsUnreadableMessage =
+      '端末に残した設定を読めなかったため、変更を保存できませんでした。少し待ってから、もう一度操作してください。';
+
   Future<void> _loadSeen() async {
     if (_seenLoaded) return;
+    String? raw;
     try {
-      final raw = await access.readState('settings.json');
+      raw = await access.readState('settings.json');
+      _settingsReadFailures.succeed();
+    } catch (_) {
+      // 読み出しそのものに失敗した間は、読めたことにしない（壊れた内容とは分ける）。
+      // 読めるまでは[_writeSettings]も書かず、残した既読・ピン留め・今日の3つなどを空で上書きしない。
+      // 続けて読めないときは、端末が受け付けない中身とみなし、壊れた記録と同じに空から始める。
+      if (!_settingsReadFailures.fail()) return;
+    }
+    try {
       final value = raw == null ? null : jsonDecode(raw);
       if (value is Map && value['seen'] is Map) {
         _seen = Map<String, dynamic>.from(value['seen'] as Map);
@@ -46,7 +59,7 @@ extension HubControllerSeen on HubController {
         dueNotify = settings.due;
       }
     } catch (_) {
-      // 読めない記録は空として扱う。保存先の設定はrestoreで別に扱う。
+      // 壊れた記録は空として扱う。保存先の設定はrestoreで別に扱う。
     }
     _seenLoaded = true;
     _applyPins();
@@ -59,6 +72,7 @@ extension HubControllerSeen on HubController {
     final target = location;
     if (target == null) return;
     await _loadSeen();
+    if (!_seenLoaded) throw StateError(settingsUnreadableMessage);
     String encoded;
     try {
       encoded = _encodeSettings(target);
