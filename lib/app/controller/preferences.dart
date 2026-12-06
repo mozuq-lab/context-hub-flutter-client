@@ -634,6 +634,7 @@ extension HubControllerPreferences on HubController {
     try {
       final watch = Stopwatch()..start();
       final data = await access.refreshSnapshot(target, previous);
+      _inheritFullRead(data, previous);
       final read = watch.elapsedMilliseconds;
       if (!current()) return false;
       lastCheckedAt = DateTime.now();

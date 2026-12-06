@@ -268,8 +268,8 @@ class HubController extends ChangeNotifier {
   /// 端末に残してある内容のstamp。残していない・分からないときはnull。
   Map<String, String>? _keptStamps;
 
-  /// 表示中の内容の元になった、最後にVault全体を読んだ時刻（残した内容を使える期間の起点）。
-  DateTime? _fullReadAt;
+  /// 端末に残した内容を消すたびに進める。消す前に始めた書き込みの結果を、消した後に使わないため。
+  int _keptEpoch = 0;
 
   /// 端末に残す・消す処理の並び（重ねて書かない）。
   Future<void> _snapshotCacheWork = Future.value();
@@ -388,6 +388,8 @@ class HubController extends ChangeNotifier {
     try {
       final raw = await access.readState('settings.json');
       if (raw == null) {
+        // 保存先がないのに残っている前回の内容は、持ち主のVaultが分からないので消す。
+        unawaited(_forgetKeptSnapshot());
         return;
       }
       final value = jsonDecode(raw) as Map<String, dynamic>;
@@ -411,6 +413,7 @@ class HubController extends ChangeNotifier {
   Future<VaultSnapshot> _readAll(VaultLocation target) async {
     final watch = Stopwatch()..start();
     final data = await access.readSnapshot(target);
+    _inheritFullRead(data, null);
     // 読んでいる間にVaultを切り替えていたら、前のVaultの時間は残さない。
     if (location?.identity == target.identity) {
       lastFullRead = LoadTiming.of(data, watch.elapsedMilliseconds);
@@ -496,19 +499,31 @@ class HubController extends ChangeNotifier {
     startupLoad = null;
     lastLoad = null;
     lastFullRead = null;
-    // 本人がVaultを選び直したときは、前に開いていたVaultの内容を端末に残さない。
-    if (since == null) unawaited(_forgetKeptSnapshot());
-    _fullReadAt = null;
     _changed();
     try {
       // 起動時は、端末に残した前回の内容があれば、変わっていないファイルを開かずに引き継ぐ。
       final begun = watch.elapsedMilliseconds;
       final tryKept = since != null && _keepsSnapshot(target);
+      // 残した内容を使わないとき（本人がVaultを選び直した・残さない設定・架空サンプル）は、読み始める前に消す。
+      // 前に開いていたVaultの内容や、前に消せなかった内容を端末に残さない。消せなくても読み込みは続ける。
+      if (!tryKept && access.snapshotCacheSupported) {
+        try {
+          await _forgetKeptSnapshot();
+        } catch (_) {}
+      }
       final kept = tryKept ? await _keptSnapshot(target) : null;
       final asked = watch.elapsedMilliseconds;
-      final data = kept == null
-          ? await access.readSnapshot(target)
-          : await access.refreshSnapshot(target, kept);
+      final VaultSnapshot data;
+      try {
+        data = kept == null
+            ? await access.readSnapshot(target)
+            : await access.refreshSnapshot(target, kept);
+      } catch (_) {
+        // Vaultを読めないとき（権限が外れた・フォルダーがなくなったなど）は、その内容の写しも端末に残さない。
+        unawaited(_forgetKeptSnapshot());
+        rethrow;
+      }
+      _inheritFullRead(data, kept);
       final read = watch.elapsedMilliseconds;
       if (epoch != _epoch) {
         return;
@@ -574,9 +589,17 @@ class HubController extends ChangeNotifier {
     _changed();
     try {
       // 表示の更新では、変わっていないファイルを読み直さない。
-      final data = previous == null
-          ? await access.readSnapshot(target)
-          : await access.refreshSnapshot(target, previous);
+      final VaultSnapshot data;
+      try {
+        data = previous == null
+            ? await access.readSnapshot(target)
+            : await access.refreshSnapshot(target, previous);
+      } catch (_) {
+        // 本人が読み直してVaultを読めなかったときも、その内容の写しを端末に残さない。
+        if (current()) unawaited(_forgetKeptSnapshot());
+        rethrow;
+      }
+      _inheritFullRead(data, previous);
       final read = watch.elapsedMilliseconds;
       if (!current()) return;
       repository = HubRepository(data);

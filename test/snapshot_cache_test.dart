@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -26,34 +27,50 @@ class KeepingAccess extends MemoryUIAccess {
     stamps.remove('POLICY.md');
   }
   bool supported = true, failWrite = false, failDelete = false;
+  bool failRead = false;
   Uint8List? kept;
   int keptReads = 0, keptWrites = 0, keptDeletes = 0;
   int fullReads = 0, refreshes = 0;
   final files = Map<String, String>.of(fixture().files);
   final stamps = <String, String>{};
 
+  /// 端末を呼んだ順（残した内容の読み書きと、Vaultの読取）。
+  final calls = <String>[];
+
+  /// 次の書き込み・消去・差分読取を、テストが渡すまで止める。
+  Completer<void>? holdWrite, holdDelete, holdRefresh;
+
   /// 最後の読取で、本文を読んだファイル。
   List<String> opened = const [];
 
-  void write(String path, String raw, {String? stamp}) {
+  /// Vaultのファイルを書く。[fresh]は書かれた直後で、端末がstampを返さないファイル（次も必ず読み直す）。
+  void write(String path, String raw, {bool fresh = false}) {
     files[path] = raw;
-    stamps[path] = stamp ?? '${2000 + files.length}:${raw.length}';
+    if (fresh) {
+      stamps.remove(path);
+    } else {
+      stamps[path] = '${2000 + files.length}:${raw.length}';
+    }
   }
 
   @override
   bool get snapshotCacheSupported => supported;
   @override
   Future<Uint8List?> readSnapshotCache() async {
+    calls.add('readKept');
     keptReads++;
     return kept;
   }
 
   @override
   Future<void> writeSnapshotCache(Uint8List? bytes) async {
+    calls.add(bytes == null ? 'deleteKept' : 'writeKept');
     if (bytes == null) {
+      await holdDelete?.future;
       if (failDelete) throw StateError('消せません');
       keptDeletes++;
     } else {
+      await holdWrite?.future;
       if (failWrite) throw StateError('書けません');
       keptWrites++;
     }
@@ -81,6 +98,8 @@ class KeepingAccess extends MemoryUIAccess {
 
   @override
   Future<VaultSnapshot> readSnapshot(VaultLocation location) async {
+    calls.add('readAll');
+    if (failRead) throw StateError('フォルダーを読めません。');
     fullReads++;
     return _read(const {}, const {});
   }
@@ -90,7 +109,10 @@ class KeepingAccess extends MemoryUIAccess {
     VaultLocation location,
     VaultSnapshot previous,
   ) async {
+    calls.add('refresh');
+    if (failRead) throw StateError('フォルダーを読めません。');
     refreshes++;
+    await holdRefresh?.future;
     return _read({
       for (final e in previous.stamps.entries)
         if (previous.files.containsKey(e.key)) e.key: e.value,
@@ -363,6 +385,93 @@ void main() {
       expect(_kept(access)!.snapshot.files['00_inbox/new.md'], '新しいメモ');
     });
 
+    test('Vaultを読めなかったら、その内容の写しも端末に残さない', () async {
+      final access = KeepingAccess()
+        ..states['settings.json'] = jsonEncode(_location);
+      final first = _controller(access);
+      await first.restore();
+      await _settle();
+      first.dispose();
+      expect(access.kept, isNotNull);
+      // 権限が外れた・フォルダーがなくなったなどで、起動時にVaultを読めない。
+      // この状態では設定の画面を開けないので、写しはその場で消す。
+      access.failRead = true;
+      final c = _controller(access);
+      addTearDown(c.dispose);
+      await c.restore();
+      await _settle();
+      expect(c.error, isNotNull);
+      expect(c.repository, isNull);
+      expect(access.kept, isNull);
+      // 読めるようになったら、全体を読んで残し直す。
+      access.failRead = false;
+      await c.reload();
+      await _settle();
+      expect(c.error, isNull);
+      expect(access.fullReads, 2);
+      expect(_kept(access)!.snapshot.stamps, access.stamps);
+      // 開いている間に本人が読み直して読めなかったときも、残さない。
+      access.failRead = true;
+      await c.reload();
+      await _settle();
+      expect(c.error, isNotNull);
+      expect(access.kept, isNull);
+    });
+
+    test('使えない写しは、Vaultを読めなくてもその場で消す', () async {
+      final other = encodeSnapshotCache(
+        identity: 'other',
+        snapshot: VaultSnapshot({'00_inbox/x.md': '別の内容'}, stamps: {
+          '00_inbox/x.md': '1:4',
+        }),
+        fullReadAt: DateTime.now(),
+      )!;
+      final access = KeepingAccess()
+        ..states['settings.json'] = jsonEncode(_location)
+        ..kept = other
+        ..failRead = true;
+      final c = _controller(access);
+      addTearDown(c.dispose);
+      await c.restore();
+      await _settle();
+      expect(c.error, isNotNull);
+      expect(access.kept, isNull);
+    });
+
+    test('保存先がない起動では、残っていた写しを消す', () async {
+      final access = KeepingAccess()..kept = Uint8List.fromList([1, 2, 3]);
+      final c = _controller(access);
+      addTearDown(c.dispose);
+      await c.restore();
+      await _settle();
+      expect(c.location, isNull);
+      expect(access.kept, isNull);
+    });
+
+    test('書かれた直後でstampのないファイルは残さず、次の起動で読み直す', () async {
+      final access = KeepingAccess()
+        ..states['settings.json'] = jsonEncode(_location);
+      final first = _controller(access);
+      await first.restore();
+      await _settle();
+      access.write('00_inbox/fresh.md', '書いたばかり', fresh: true);
+      await first.reload();
+      await _settle();
+      first.dispose();
+      expect(first.repository!.snapshot.files['00_inbox/fresh.md'], '書いたばかり');
+      // 残す対象は何も変わっていないので、書き直さない。
+      expect(access.keptWrites, 1);
+      expect(
+        _kept(access)!.snapshot.files.containsKey('00_inbox/fresh.md'),
+        isFalse,
+      );
+      final c = _controller(access);
+      addTearDown(c.dispose);
+      await c.restore();
+      expect(access.opened.toSet(), {'00_inbox/fresh.md', 'POLICY.md'});
+      expect(c.repository!.snapshot.files, access.files);
+    });
+
     test('残せない端末（Mac）では、読みも書きもしない', () async {
       final access = KeepingAccess()
         ..supported = false
@@ -416,16 +525,22 @@ void main() {
     test('残した内容を使える期間は、最後にVault全体を読んだ時刻から数える', () async {
       final access = KeepingAccess()
         ..states['settings.json'] = jsonEncode(_location);
+      // 6日前に全体を読んだ内容が残っている。
+      final old = DateTime.now().toUtc().subtract(const Duration(days: 6));
+      access.kept = encodeSnapshotCache(
+        identity: 'saved',
+        snapshot: VaultSnapshot(access.files, stamps: access.stamps),
+        fullReadAt: old,
+      );
       final first = _controller(access);
       await first.restore();
-      await _settle();
-      final fullReadAt = _kept(access)!.fullReadAt;
-      // 差分読取で内容が入れ替わっても、起点は変えない。
+      expect((access.fullReads, access.refreshes), (0, 1));
+      // 差分読取で内容が入れ替わっても、起点は変えない（引き継いだ本文は6日前に確かめたままなので）。
       access.write('00_inbox/new.md', '新しいメモ');
       await first.reload();
       await _settle();
-      expect(access.keptWrites, 2);
-      expect(_kept(access)!.fullReadAt, fullReadAt);
+      expect(access.keptWrites, 1);
+      expect(_kept(access)!.fullReadAt, old);
       first.dispose();
       // 次の起動で引き継いだ後も同じ。
       access.write('00_inbox/newer.md', 'さらに新しいメモ');
@@ -433,8 +548,72 @@ void main() {
       addTearDown(c.dispose);
       await c.restore();
       await _settle();
+      expect(access.keptWrites, 2);
+      expect(_kept(access)!.fullReadAt, old);
+      // 確認のためにVault全体を読み直すと、起点はそのときになる
+      // （足したメモは形の合わない記録なので、読み直した後でコピーは止まる）。
+      final before = DateTime.now().toUtc();
+      await expectLater(c.context('context-hub'), throwsFormatException);
+      await _settle();
       expect(access.keptWrites, 3);
-      expect(_kept(access)!.fullReadAt, fullReadAt);
+      expect(_kept(access)!.fullReadAt.isBefore(before), isFalse);
+      // その後の差分読取は、新しい起点を継ぐ。
+      final renewed = _kept(access)!.fullReadAt;
+      access.write('00_inbox/newest.md', 'いちばん新しいメモ');
+      await c.reload();
+      await _settle();
+      expect(access.keptWrites, 4);
+      expect(_kept(access)!.fullReadAt, renewed);
+    });
+
+    test('確認の読み直しの後で遅れて終わった自動の読込は、残した内容も起点も変えない', () async {
+      final access = KeepingAccess()
+        ..states['settings.json'] = jsonEncode(_location);
+      final old = DateTime.now().toUtc().subtract(const Duration(days: 6));
+      access.kept = encodeSnapshotCache(
+        identity: 'saved',
+        snapshot: VaultSnapshot(access.files, stamps: access.stamps),
+        fullReadAt: old,
+      );
+      final c = _controller(access);
+      addTearDown(c.dispose);
+      await c.restore();
+      // 自動の読込が、6日前の内容を元にした差分読取を始めて止まっている。
+      access.write('30_knowledge/note.md', '# 覚え書き\n');
+      access.holdRefresh = Completer<void>();
+      final quiet = c.refreshQuietly();
+      await pumpEventQueue();
+      // その間に、確認のための全体の読み直しが終わる（起点は今になる）。
+      await expectLater(c.context('context-hub'), throwsStateError);
+      final confirmed = c.repository!.snapshot;
+      expect(confirmed.reused, 0);
+      await _settle();
+      final renewed = _kept(access)!.fullReadAt;
+      expect(renewed.isAfter(old), isTrue);
+      // 遅れて終わった差分読取（6日前の内容が元）は使わない。残した内容と起点もそのまま。
+      access.holdRefresh!.complete();
+      expect(await quiet, isFalse);
+      await _settle();
+      expect(c.repository!.snapshot, same(confirmed));
+      expect(_kept(access)!.fullReadAt, renewed);
+      expect(_kept(access)!.snapshot.stamps, access.stamps);
+    });
+
+    test('上限を超えるVaultになったら、残してあった内容を消す', () async {
+      final access = KeepingAccess()
+        ..states['settings.json'] = jsonEncode(_location);
+      final c = _controller(access);
+      addTearDown(c.dispose);
+      await c.restore();
+      await _settle();
+      expect(access.kept, isNotNull);
+      for (var i = 0; i < 9; i++) {
+        access.write('30_knowledge/big$i.md', 'x' * (1024 * 1024 - 1));
+      }
+      await c.reload();
+      await _settle();
+      expect(access.kept, isNull);
+      expect(c.error, isNull);
     });
 
     test('Vaultを選び直したら、前のVaultの内容をすぐに消す', () async {
@@ -445,13 +624,36 @@ void main() {
       await c.restore();
       await _settle();
       expect(access.kept, isNotNull);
-      // 架空サンプルは残さない。
+      // 架空サンプルは残さない。前のVaultの内容は、新しいVaultを読み始める前に消す。
+      access.calls.clear();
       await c.useSample();
-      expect(access.keptDeletes, 1);
+      expect(access.calls.take(2), ['deleteKept', 'readAll']);
       expect(access.kept, isNull);
       await _settle();
       expect(access.kept, isNull);
       expect(access.keptWrites, 1);
+    });
+
+    test('選び直したときに消せなかった内容は、次の起動で消す', () async {
+      final access = KeepingAccess()
+        ..states['settings.json'] = jsonEncode(_location);
+      final first = _controller(access);
+      await first.restore();
+      await _settle();
+      access.failDelete = true;
+      await first.useSample();
+      await _settle();
+      // 消せなくても、選んだVaultの読み込みは続ける。
+      expect(first.error, isNull);
+      expect(first.repository, isNotNull);
+      expect(access.kept, isNotNull);
+      first.dispose();
+      access.failDelete = false;
+      final c = _controller(access);
+      addTearDown(c.dispose);
+      await c.restore();
+      expect(c.location!.handle, 'sample');
+      expect(access.kept, isNull);
     });
 
     test('残す前にVaultを選び直したら、前のVaultの内容を残さない', () async {
@@ -523,6 +725,48 @@ void main() {
       await expectLater(c.setKeepSnapshot(false), throwsStateError);
       expect(c.keepSnapshot, isTrue);
       expect(access.kept, isNotNull);
+    });
+
+    test('書き込みの途中で設定を外しても、消した後に残っていることにしない', () async {
+      final access = KeepingAccess()
+        ..states['settings.json'] = jsonEncode(_location)
+        ..holdWrite = Completer<void>();
+      final c = _controller(access);
+      addTearDown(c.dispose);
+      await c.restore();
+      await _settle();
+      // 書き込みが終わる前に設定を外す。消すのは、書き込みの後になる。
+      expect(access.calls.last, 'writeKept');
+      final off = c.setKeepSnapshot(false);
+      access.holdWrite!.complete();
+      await off;
+      expect(access.kept, isNull);
+      // 内容が変わらないまま設定を戻しても、残し直す。
+      await c.reload();
+      await c.setKeepSnapshot(true);
+      await _settle();
+      expect(_kept(access)!.snapshot.stamps, access.stamps);
+    });
+
+    test('消すのに時間がかかっている間に内容が入れ替わっても、残し直さない', () async {
+      final access = KeepingAccess()
+        ..states['settings.json'] = jsonEncode(_location);
+      final c = _controller(access);
+      addTearDown(c.dispose);
+      await c.restore();
+      await _settle();
+      access.holdDelete = Completer<void>();
+      final off = c.setKeepSnapshot(false);
+      await pumpEventQueue();
+      access.write('00_inbox/new.md', '新しいメモ');
+      await c.reload();
+      await _settle();
+      access.holdDelete!.complete();
+      await off;
+      await _settle();
+      expect(c.keepSnapshot, isFalse);
+      expect(access.kept, isNull);
+      expect(access.keptWrites, 1);
     });
 
     testWidgets('残せる端末でだけ、設定に切り替えを出す', (tester) async {
