@@ -27,7 +27,11 @@ import java.security.MessageDigest
 import java.text.Normalizer
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Callable
 import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -52,6 +56,9 @@ class VaultBridge(
         /** 更新時刻の粒度（FAT32は2秒）を見込んで、これより新しいファイルは差分読取で再利用しない。 */
         const val RACY_MS = 3_000L
         const val MAX_TOTAL = 64L * 1_048_576
+        /** 本文を並行して読むスレッドの数と、一度にまとめて読むファイルの数（まとめた分は数え上げの前にメモリに載る）。 */
+        const val READERS = 4
+        const val READ_BATCH = 32
         /** 秘密の暗号化に使うAndroid Keystoreの鍵の名前。鍵は端末の外へ取り出せない。 */
         const val SECRET_ALIAS = "context-hub-secrets"
         /** アプリを閉じている間の確認（画面なし）で使える操作。読むことと通知だけで、書く操作と秘密の読取は受け付けない。 */
@@ -59,8 +66,15 @@ class VaultBridge(
     }
     private val resolver = context.contentResolver
     private val executor = Executors.newSingleThreadExecutor()
+    /**
+     * ファイルの本文を並行して読むスレッド。SAFは1件開くたびに保存先の仕組みへ問い合わせるため、1件ずつ読むと件数に比例して待つ。
+     * 初めての読取で作り、使わない間はスレッドを残さない。読取用のスレッド（executor）からだけ使う。
+     */
+    @Volatile private var readers: ThreadPoolExecutor? = null
     /** 起動から読み始めるまでの時間を返したか（最初の読取だけ返す）。読取用のスレッドからだけ使う。 */
     private var launchReported = false
+    private fun readerPool(): ThreadPoolExecutor = readers ?: ThreadPoolExecutor(
+        READERS, READERS, 30, TimeUnit.SECONDS, LinkedBlockingQueue()).apply { allowCoreThreadTimeOut(true) }.also { readers = it }
     private val main = Handler(Looper.getMainLooper())
     private val folders = setOf("00_inbox", "10_projects", "20_ideas", "30_knowledge", "40_people", "Input", "90_system")
     // Vault直下で読む生成物。共通方針と、本体が生成するふりかえり。
@@ -220,7 +234,7 @@ class VaultBridge(
         }
     }
     /** アプリを閉じている間の確認が終わったら、読取用のスレッドを止める。 */
-    fun close() { executor.shutdown() }
+    fun close() { executor.shutdown(); readers?.shutdown() }
     /** 通知の許可画面の結果。許可されたら数時間おきの確認を登録する。 */
     fun permissionResult(request: Int): Boolean {
         if (request != AttentionCheck.PERMISSION_REQUEST) return false
@@ -526,6 +540,7 @@ class VaultBridge(
      * knownに前回のstamp（更新時刻と大きさ）が一致するファイルは本文を読まずunchangedに返す。stampは読む前に取る。
      * 更新時刻が読取開始の直前（RACY_MS以内）のファイルはstampを返さない。時刻の粒度が粗い保存先では、
      * 同じ時刻のうちに同じ大きさで書き換えられても区別できないため、次回も本文を読み直す。
+     * 本文はREAD_BATCH件ずつまとめて並行に読み、数え上げは走査の順に行う（結果は、上限で止まる場所も含めて1件ずつ読むときと同じ）。
      * timingsに、かかった時間の内訳（フォルダーの一覧・本文の読取・全体のミリ秒と、一覧を取ったフォルダーの数）を返す。
      */
     private fun snapshot(handle: String, skip: Set<String> = emptySet(), known: Map<String, String> = emptyMap()): Map<String, Any> {
@@ -538,32 +553,66 @@ class VaultBridge(
         launchReported = true
         val limitWarning = "読取の上限（ファイル${MAX_FILES}件・合計64MB）に達したため、"
         fun over() = entries > MAX_ENTRIES || count > MAX_FILES || total > MAX_TOTAL
-        fun add(path: String, stamp: String?, size: Long?, read: () -> String) {
-            require(++count <= MAX_FILES)
-            if (stamp != null && size != null && known[path] == stamp) {
-                total += size; require(total <= MAX_TOTAL)
-                unchanged.add(path); stamps[path] = stamp
-                return
-            }
-            try {
-                val from = System.nanoTime()
-                val raw = try { read() } finally { readNanos += System.nanoTime() - from }
-                total += raw.toByteArray(Charsets.UTF_8).size
+        // 走査で見つけたもの（走査の順）。.md/.jsonのファイルか、その場所で出す注意。
+        // ここでは数えず、flushで走査の順に数える（上限で止まる場所が、1件ずつ読むときと同じになる）。
+        class Found(val path: String, val stamp: String?, val size: Long?, val read: (() -> String)?, val warning: String? = null) {
+            /** 前回と同じstampで、本文を読まずに引き継げる。 */
+            val reusable get() = stamp != null && size != null && known[path] == stamp
+        }
+        val found = ArrayList<Found>()
+        /**
+         * 見つけたものを走査の順に数え上げる。引き継げないファイルの本文は、数え上げの前に並行に読んでおく。
+         * 件数か合計の上限を超えたら、そのファイルで止める（残りは捨てる）。
+         */
+        fun flush() {
+            if (found.isEmpty()) return
+            val batch = ArrayList(found); found.clear()
+            val from = System.nanoTime()
+            val results: List<String?> = try {
+                val jobs = batch.map { f ->
+                    val read = f.read
+                    Callable<String?> { if (read == null || f.reusable) null else try { read() } catch (_: Exception) { null } }
+                }
+                readerPool().invokeAll(jobs).map { try { it.get() } catch (_: Exception) { null } }
+            } finally { readNanos += System.nanoTime() - from }
+            for ((index, f) in batch.withIndex()) {
+                if (f.warning != null) { warnings.add(f.warning); continue }
+                require(++count <= MAX_FILES)
+                if (f.reusable) {
+                    total += f.size!!; require(total <= MAX_TOTAL)
+                    unchanged.add(f.path); stamps[f.path] = f.stamp!!
+                    continue
+                }
+                val raw = results[index]
+                if (raw != null) total += raw.toByteArray(Charsets.UTF_8).size
+                if (raw == null || total > MAX_TOTAL) warnings.add("読取できないファイル: ${f.path}")
+                else {
+                    files[f.path] = raw
+                    val modified = f.stamp?.substringBefore(':')?.toLongOrNull()
+                    if (f.stamp != null && modified != null && modified < started - RACY_MS) stamps[f.path] = f.stamp
+                }
+                // 合計の上限を超えた後は、読めなかったファイルでも止める。
                 require(total <= MAX_TOTAL)
-                files[path] = raw
-                val modified = stamp?.substringBefore(':')?.toLongOrNull()
-                if (stamp != null && modified != null && modified < started - RACY_MS) stamps[path] = stamp
-            } catch (_: Exception) { warnings.add("読取できないファイル: $path") }
-            require(total <= MAX_TOTAL)
+            }
+        }
+        /** 走査が途中で止まったときも、止まる前に見つけたものは数える。 */
+        fun settle() { try { flush() } catch (_: Exception) { /* 件数か合計の上限。over()が示す。 */ } }
+        fun add(path: String, stamp: String?, size: Long?, read: () -> String) {
+            found.add(Found(path, stamp, size, read))
+            if (found.size >= READ_BATCH) flush()
+        }
+        fun warn(text: String) {
+            found.add(Found("", null, null, null, text))
+            if (found.size >= READ_BATCH) flush()
         }
         fun local(dir: File, prefix: String, depth: Int) {
-            if (depth > 12) { warnings.add("深さの上限に達しました。"); return }
+            if (depth > 12) { warn("深さの上限に達しました。"); return }
             for (file in safe(dir).listFiles() ?: error("読取不可")) {
                 require(++entries <= MAX_ENTRIES)
                 if (file.name.startsWith('.') || file.extension == "tmp") continue
                 val path = "$prefix/${file.name}"
                 if (path in skip) continue
-                if (file.canonicalPath != file.absolutePath) { warnings.add("symlinkを除外: $path"); continue }
+                if (file.canonicalPath != file.absolutePath) { warn("symlinkを除外: $path"); continue }
                 if (file.isDirectory) local(file, path, depth + 1)
                 else if (file.extension in listOf("md", "json")) {
                     val size = file.length(); val modified = file.lastModified()
@@ -577,7 +626,7 @@ class VaultBridge(
             try { return children(dir, limit) } finally { listNanos += System.nanoTime() - from; listed++ }
         }
         fun visit(dir: Uri, prefix: String, depth: Int) {
-            if (depth > 12) { warnings.add("深さの上限に達しました。"); return }
+            if (depth > 12) { warn("深さの上限に達しました。"); return }
             // 1つのフォルダーの項目数が上限を超えた場合も、読取の上限として扱う。
             val list = try { listing(dir, MAX_ENTRIES - entries) } catch (e: EntryLimit) { entries = MAX_ENTRIES + 1; throw e }
             for (e in list) {
@@ -599,29 +648,29 @@ class VaultBridge(
             for (name in folders) {
                 val dir = File(sample, name)
                 if (!dir.exists()) continue
-                try { require(dir.isDirectory); recognized = true; local(dir, name, 1) }
-                catch (_: Exception) { if (interrupted(name)) break }
+                try { require(dir.isDirectory); recognized = true; local(dir, name, 1); flush() }
+                catch (_: Exception) { settle(); if (interrupted(name)) break }
             }
             for (name in rootFiles) {
                 val file = File(sample, name)
                 if (!file.exists()) continue
                 if (count + 1 > MAX_FILES) warnings.add(limitWarning + name + "を読めませんでした。")
-                else try { add(name, null, null) { text(safe(file).inputStream()) } }
+                else try { add(name, null, null) { text(safe(file).inputStream()) }; flush() }
                 catch (_: Exception) { warnings.add(limitWarning + name + "を読めませんでした。") }
             }
         } else {
             val top = listing(tree(handle), MAX_ENTRIES)
             for (e in top) {
                 if (e.name !in folders) continue
-                try { require(e.dir); recognized = true; visit(e.uri, e.name, 1) }
-                catch (_: Exception) { if (interrupted(e.name)) break }
+                try { require(e.dir); recognized = true; visit(e.uri, e.name, 1); flush() }
+                catch (_: Exception) { settle(); if (interrupted(e.name)) break }
             }
             // macOSと同じく、フォルダーの読取が上限で止まっても直下の方針・ふりかえりは読む。
             for (e in top) {
                 if (e.name !in rootFiles) continue
                 if (count + 1 > MAX_FILES) warnings.add(limitWarning + e.name + "を読めませんでした。")
                 else if (e.dir) warnings.add("${e.name}が通常ファイルではありません")
-                else try { add(e.name, null, null) { text(resolver.openInputStream(e.uri) ?: error("読取不可")) } }
+                else try { add(e.name, null, null) { text(resolver.openInputStream(e.uri) ?: error("読取不可")) }; flush() }
                 catch (_: Exception) { warnings.add(limitWarning + e.name + "を読めませんでした。") }
             }
         }
