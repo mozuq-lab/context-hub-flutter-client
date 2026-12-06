@@ -11,6 +11,7 @@ import '../../core/parser.dart' show clip;
 import '../../core/people.dart' show HubPerson;
 import '../../core/related.dart';
 import '../../core/repository.dart';
+import '../../core/tags.dart';
 import '../../core/templates.dart';
 import '../../storage/capture_service.dart';
 import '../../storage/draft_store.dart';
@@ -30,6 +31,7 @@ part 'capture/form.dart';
 part 'capture/happened.dart';
 part 'capture/related.dart';
 part 'capture/submit.dart';
+part 'capture/tags.dart';
 part 'capture/templates.dart';
 
 Future<void> showCapture(

@@ -274,6 +274,11 @@ class HubController extends ChangeNotifier {
   /// 期日の通知から「次の一手」を開いた回数。画面は、増えたら「次の一手」の欄に戻し、絞り込みを外す
   /// （通知で数えた項目が、前に開いていた欄や絞り込みで隠れないように）。
   int dueOpened = 0;
+
+  /// 記録の画面でタグを押して検索を開いた回数と、まだ検索の画面に渡していないタグ（比べる形）。外枠は回数が増えたら
+  /// 検索の画面を開き、検索の画面はタグを受け取ったら（nullに戻して）ほかの条件を外してそのタグで絞り込む。
+  int tagSearches = 0;
+  String? tagSearch;
   String _visiblePage = 'home';
   int? _dockBadgeSent;
   bool _attentionScheduleChecked = false;

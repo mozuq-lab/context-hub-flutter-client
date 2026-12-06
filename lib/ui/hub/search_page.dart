@@ -5,6 +5,7 @@ import 'package:unorm_dart/unorm_dart.dart' as unicode;
 import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
+import '../../core/tags.dart';
 import '../../storage/basket_store.dart';
 import '../labels.dart';
 import '../notice.dart';
@@ -81,7 +82,71 @@ extension HubSearch on HubViewState {
           ? null
           : now.subtract(Duration(days: searchDays!)),
       sort: searchSort,
+      tag: searchTag,
     );
+  }
+
+  /// 記録の画面で押されたタグを受け取り、ほかの条件と検索語を外してそのタグで絞り込む。
+  void _takeTagSearch() {
+    final tag = c.tagSearch;
+    if (tag == null) return;
+    c.tagSearch = null;
+    searchTag = tag;
+    searchProject = null;
+    selectedKinds.clear();
+    searchDays = null;
+    query = '';
+    queryController.clear();
+    shown = HubViewState.pageSize;
+  }
+
+  /// タグの表示名（本体の一覧か読み込んだ記録での書き方。見つからなければ比べる形のまま）。
+  String tagLabel(String key) {
+    for (final t in repo.tagChoices) {
+      if (t.key == key) return t.tag;
+    }
+    return key;
+  }
+
+  /// タグを選んで絞り込む。本体の一覧（すべての記録の件数）と、読み込んだ記録のタグから選ぶ。
+  Future<void> chooseTag() async {
+    final choices = repo.tagChoices;
+    final chosen = await showDialog<String>(
+      context: context,
+      builder: (dialog) =>
+          _TagChooser(choices: choices, indexed: repo.tagIndex != null),
+    );
+    if (chosen != null && mounted) updateSearch(() => searchTag = chosen);
+  }
+
+  /// 検索欄が空のとき、検索画面に並べるタグ（最後に使った順に[limit]個まで）。
+  List<Widget> tagsForSearch({int limit = 12}) {
+    final choices = repo.tagChoices;
+    if (choices.isEmpty) return const [];
+    return [
+      Text('タグ', style: Theme.of(context).textTheme.titleSmall),
+      const SizedBox(height: 8),
+      Wrap(
+        key: const Key('search-tags'),
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final t in choices.take(limit))
+            ActionChip(
+              key: Key('search-tag-${t.key}'),
+              label: Text('#${t.tag}（${t.count}）'),
+              onPressed: () => updateSearch(() => searchTag = t.key),
+            ),
+          if (choices.length > limit)
+            TextButton(
+              key: const Key('search-tags-all'),
+              onPressed: chooseTag,
+              child: Text('すべてのタグ（${choices.length}個）'),
+            ),
+        ],
+      ),
+      const SizedBox(height: 20),
+    ];
   }
 
   /// 文脈かご。選んだ記録を並べ、出典・方針付きの1つの文章としてコピーする。
@@ -247,6 +312,7 @@ extension HubSearch on HubViewState {
 
   /// 検索画面。検索語と、プロジェクト・種類・期間・並び順の絞り込み。
   List<Widget> searchView() {
+    _takeTagSearch();
     // 同期で消えたプロジェクトが選ばれたままにならないようにする。
     if (searchProject != null && !repo.projects.containsKey(searchProject)) {
       searchProject = null;
@@ -356,6 +422,23 @@ extension HubSearch on HubViewState {
                 () => on ? selectedKinds.add(kind) : selectedKinds.remove(kind),
               ),
             ),
+          if (searchTag != null)
+            InputChip(
+              key: const Key('search-tag'),
+              avatar: const Icon(Icons.tag, size: 18),
+              label: Text('#${tagLabel(searchTag!)}'),
+              tooltip: 'タグを選び直す',
+              deleteButtonTooltipMessage: 'タグの絞り込みを外す',
+              onPressed: chooseTag,
+              onDeleted: () => updateSearch(() => searchTag = null),
+            )
+          else if (repo.tagChoices.isNotEmpty)
+            ActionChip(
+              key: const Key('search-tag-choose'),
+              avatar: const Icon(Icons.tag, size: 18),
+              label: const Text('タグで絞り込む'),
+              onPressed: chooseTag,
+            ),
           if (filter.active)
             TextButton(
               key: const Key('search-clear'),
@@ -363,6 +446,7 @@ extension HubSearch on HubViewState {
                 searchProject = null;
                 selectedKinds.clear();
                 searchDays = null;
+                searchTag = null;
               }),
               child: const Text('条件をクリア'),
             ),
@@ -372,6 +456,7 @@ extension HubSearch on HubViewState {
     ];
     if (words.isEmpty && !filter.active) {
       out.addAll(recentsForSearch());
+      out.addAll(tagsForSearch());
       out.add(const Text('語を入力するか、条件で絞り込んでください。'));
       return out;
     }
@@ -383,6 +468,7 @@ extension HubSearch on HubViewState {
       (selectedKinds.toList()..sort()).join(','),
       searchDays,
       searchSort,
+      searchTag,
     );
     if (searchCacheKey != key) {
       searchCacheKey = key;
@@ -413,5 +499,80 @@ extension HubSearch on HubViewState {
     }
     out.add(moreButton(results.length));
     return out;
+  }
+}
+
+/// タグを選ぶダイアログ。名前の一部で絞り込める。
+class _TagChooser extends StatefulWidget {
+  const _TagChooser({required this.choices, required this.indexed});
+  final List<({String tag, String key, int count})> choices;
+
+  /// 本体の一覧（すべての記録の件数）を読めたか。読めなければ、読み込んだ記録で数えた件数だと示す。
+  final bool indexed;
+  @override
+  State<_TagChooser> createState() => _TagChooserState();
+}
+
+class _TagChooserState extends State<_TagChooser> {
+  String filter = '';
+  @override
+  Widget build(BuildContext context) {
+    final words = tagKey(filter.trim().replaceFirst(RegExp(r'^[#＃]'), ''));
+    final shown = widget.choices
+        .where((t) => words.isEmpty || t.key.contains(words))
+        .toList();
+    return HubAlertDialog(
+      key: const Key('tag-chooser'),
+      title: const Text('タグで絞り込む'),
+      onClose: () => Navigator.pop(context),
+      content: SizedBox(
+        width: 420,
+        height: 420,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.indexed
+                  ? 'メモ・作業要約の本文に書いた #タグ です。件数はすべての記録の数で、絞り込みはこの端末に読み込んだ記録から探します。'
+                  : 'この端末に読み込んだメモ・作業要約の本文に書いた #タグ です（件数も読み込んだ記録の数）。',
+              style: noteStyle(context),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              key: const Key('tag-chooser-filter'),
+              autofocus: true,
+              decoration: const InputDecoration(
+                hintText: 'タグの名前で絞り込む',
+                prefixIcon: Icon(Icons.tag),
+              ),
+              onChanged: (v) => setState(() => filter = v),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: shown.isEmpty
+                  ? const Text('当てはまるタグはありません。')
+                  : ListView(
+                      children: [
+                        for (final t in shown)
+                          ListTile(
+                            key: Key('tag-choice-${t.key}'),
+                            dense: true,
+                            title: Text('#${t.tag}'),
+                            trailing: Text('${t.count}件'),
+                            onTap: () => Navigator.pop(context, t.key),
+                          ),
+                      ],
+                    ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('閉じる'),
+        ),
+      ],
+    );
   }
 }

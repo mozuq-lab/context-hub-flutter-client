@@ -60,6 +60,9 @@ class _HubShellState extends State<HubShell> {
   late final AppLifecycleListener _lifecycle;
   Timer? _autoReloadTimer;
 
+  /// 記録の画面でタグを押した回数（[HubController.tagSearches]）のうち、検索の画面を開いた分。
+  int _tagSearchesShown = 0;
+
   /// 前面に戻ったときは、この時間より前に読み込んでいたら確かめる（すぐ切り替えたときに読み直さない）。
   static const _resumeAfter = Duration(seconds: 20);
 
@@ -73,6 +76,7 @@ class _HubShellState extends State<HubShell> {
     c.access.listenLaunchActions(_launch);
     FocusManager.instance.addListener(keepFocus);
     c.addListener(_announce);
+    c.addListener(_followTagSearch);
     _lifecycle = AppLifecycleListener(
       onResume: () {
         final checked = c.lastCheckedAt;
@@ -98,6 +102,18 @@ class _HubShellState extends State<HubShell> {
       },
     );
     _startAutoReloadTimer();
+  }
+
+  /// 記録の画面でタグが押されたら、詳細を閉じて検索の画面を開く（絞り込みは検索の画面がタグを受け取って行う）。
+  void _followTagSearch() {
+    if (!mounted || c.tagSearches == _tagSearchesShown) return;
+    _tagSearchesShown = c.tagSearches;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      show('search');
+      // 保存の途中などで移れなかったときは、押したタグを捨てる（後で検索を開いたときに、書いた検索語を消して絞り込まない）。
+      if (page != 'search') c.tagSearch = null;
+    });
   }
 
   /// この端末から保存したメモが、Miniで受け付けられた・整理された・受け付けられなかったことを知らせる。
@@ -128,6 +144,7 @@ class _HubShellState extends State<HubShell> {
     _autoReloadTimer?.cancel();
     _lifecycle.dispose();
     c.removeListener(_announce);
+    c.removeListener(_followTagSearch);
     FocusManager.instance.removeListener(keepFocus);
     searchFocus.dispose();
     shellFocus.dispose();

@@ -110,7 +110,7 @@ const searchKindLabels = {
   'reference': '資料',
 };
 
-/// 検索の絞り込み条件。本体の `ctx find` の --project・--kind・--since・--until・--sort に対応する。
+/// 検索の絞り込み条件。本体の `ctx find` の --project・--kind・--tag・--since・--until・--sort に対応する。
 class SearchFilter {
   const SearchFilter({
     this.project,
@@ -118,15 +118,23 @@ class SearchFilter {
     this.since,
     this.until,
     this.sort = 'relevance',
+    this.tag,
   });
   final String? project;
   final Set<String> kinds;
+
+  /// 本文にこの #タグ（比べる形。tags.dartの`tagKey`）を含むメモ・作業要約・訂正だけにする。#仕事 は #仕事/会議 も含む（本体の --tag と同じ）。
+  final String? tag;
   final DateTime? since, until;
 
   /// relevance（一致数の多い順）またはnewest（新しい順）。検索語がなければ新しい順。
   final String sort;
   bool get active =>
-      project != null || kinds.isNotEmpty || since != null || until != null;
+      project != null ||
+      kinds.isNotEmpty ||
+      since != null ||
+      until != null ||
+      tag != null;
 }
 
 /// 本体が書く、似ているアイデアの未確認の組（90_system/idea-index.json）。

@@ -7,6 +7,7 @@ import '../core/happened.dart';
 import '../core/models.dart';
 import '../core/parser.dart' show clip;
 import '../core/repository.dart';
+import '../core/tags.dart';
 import 'dialogs/capture_dialog.dart';
 import 'dialogs/correction_dialog.dart';
 import 'labels.dart';
@@ -93,6 +94,33 @@ class RecordView extends StatelessWidget {
         ),
       );
     }
+  }
+
+  /// 本文に書いた #タグ。押すと、そのタグで絞り込んだ検索を開く。タグを拾わない種類の記録やタグのない本文では出さない。
+  Widget tagPanel(BuildContext context) {
+    final tags = controller.repository?.tagsOf(record) ?? const <String>[];
+    if (tags.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Wrap(
+        key: const Key('record-tags'),
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final tag in tags)
+            ActionChip(
+              key: Key('record-tag-${tagKey(tag)}'),
+              avatar: const Icon(Icons.tag, size: 16),
+              label: Text(tag),
+              tooltip: '#$tag の記録を探す',
+              // メモの入力の途中（入力画面から開いた記録）は、入力を閉じずに検索へ移れないので押せなくする。
+              onPressed: controller.composing
+                  ? null
+                  : () => controller.searchByTag(tagKey(tag)),
+            ),
+        ],
+      ),
+    );
   }
 
   /// 原文の訂正。最新の訂正に対して書き、反映待ちの間は重ねて訂正しない。
@@ -716,6 +744,7 @@ class RecordView extends StatelessWidget {
                 ),
               ),
             ),
+            tagPanel(context),
             if (record.kind == 'idea')
               ListenableBuilder(
                 listenable: controller,
