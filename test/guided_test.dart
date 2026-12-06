@@ -12,7 +12,7 @@ import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/guided_store.dart';
 import 'package:context_hub_client/storage/secret_store.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
-import 'package:context_hub_client/ui/guided_view.dart' show usageLines;
+import 'package:context_hub_client/ui/guided/shared.dart' show usageLines;
 import 'capture_test.dart' show TempAccess, location;
 import 'controller_test.dart' show UIAccess;
 import 'fixtures.dart';
