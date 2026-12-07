@@ -104,6 +104,11 @@ class HubRepository {
   final Map<String, String> _outstandingContexts = {};
   final Map<String, String> _latestContexts = {};
 
+  /// 次の一手に添えた資料の記録の作成時刻（記録IDごと）と、反映を待っている資料の依頼・最新の記録（項目キーごと）。
+  final Map<String, DateTime> _itemReferenceTimes = {};
+  final Map<String, String> _outstandingItemReferences = {};
+  final Map<String, String> _latestItemReferences = {};
+
   /// 手順の記録の作成時刻（記録IDごと）と、反映を待っている手順の依頼・最新の記録（項目キーごと）。
   final Map<String, DateTime> _stepTimes = {};
   final Map<String, String> _outstandingSteps = {};

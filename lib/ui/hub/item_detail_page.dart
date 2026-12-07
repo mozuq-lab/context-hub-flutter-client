@@ -112,6 +112,8 @@ extension HubItemDetail on HubViewState {
             ),
     ];
     final theme = Theme.of(context), today = hubToday();
+    // 資料を添える・変える操作（「…」の「資料を添える」と同じ）。
+    final referenceActions = actions(['references']);
     final origin = repo.itemOrigin(item);
     final timeline = repo.itemTimeline(scope, item);
     final pending = repo.pendingFor(item);
@@ -257,6 +259,37 @@ extension HubItemDetail on HubViewState {
                     onPressed: () => open(repo.itemOriginOf(from)!.id),
                   ),
                 ),
+              if (item.references.isNotEmpty || referenceActions.isNotEmpty) ...[
+                sectionTitle(
+                  context,
+                  '取りかかるときに見る資料',
+                  key: const Key('detail-references'),
+                  note: '本人が添えた記録とURLです。URLは押したときだけ外部のブラウザーで開きます。',
+                ),
+                if (item.references.isEmpty)
+                  Text('まだ添えていません。', style: noteStyle(context)),
+                for (final (i, r) in item.references.indexed)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: sourceLink(
+                      context,
+                      key: Key('detail-reference-$i'),
+                      icon: r.url != null ? Icons.link : Icons.article_outlined,
+                      label: switch (r) {
+                        ItemReference(:final title?, :final url?) =>
+                          '$title（${Uri.tryParse(url)?.host ?? url}）',
+                        ItemReference(:final title?) => title,
+                        ItemReference(:final inputId?) =>
+                          itemReferenceInputLabel(inputId),
+                        _ => r.url!,
+                      },
+                      onPressed: () => openItemReference(r),
+                    ),
+                  ),
+                if (repo.itemReferencesRequestIdFor(key) != null)
+                  Text('資料を依頼済み（反映待ち）', style: noteStyle(context)),
+                Wrap(spacing: 4, children: referenceActions),
+              ],
               sectionTitle(
                 context,
                 '付いている印',

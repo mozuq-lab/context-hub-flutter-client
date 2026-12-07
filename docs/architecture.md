@@ -160,6 +160,10 @@ OSフォルダー選択と再起動後の権限保持、実端末・実同期な
 
 手間の目安は、`operations`に`item-effort`があり、`item_efforts`に`quick`・`hour`・`half-day`がそろっているときだけ依頼できます。項目一覧（`90_system/now-items/`）の各項目の`effort`を読み、`operation: item-effort`（`effort`に変更後の目安、`null`で外す）で依頼します。依頼の反映は、本体の目安の記録（`90_system/item-efforts/EFF-*.json`）の作成時刻と項目一覧の生成時刻で確かめ、反映待ちの間は同じ項目の目安を重ねて依頼しません。「次の一手」画面の絞り込みは端末の表示だけで、Vaultには書きません。
 
+## 次の一手に添える資料
+
+次の一手・未解決に添える資料は、`operations`に`item-references`があり、`item_references`（1項目の件数・名前の文字数・URLの文字数の上限）が書かれているときだけ依頼できます。項目一覧の各項目の`references`（添えた順。`{kind: input, input_id, title?}`か`{kind: url, url, title?}`）を読み、`operation: item-references`（`references`に変更後の全体、`null`で外す）で依頼します。反映の確かめには`90_system/item-references/IREF-*.json`の作成時刻と項目ごとの最新の記録IDだけを使います。記録の資料は、本体が見つからない記録・訂正・行動を断るので、項目の置き場の資料棚から選ばせます。URLはhttp・httpsだけで、本人が押したときだけ外部のブラウザーで開き、秘密情報らしい文字列を含むURLと名前は送りません（本体も断ります。本体と同じく、新しく足したURLと新しく付けた・変えた名前だけを調べます）。操作は行の「…」に置き、詳細画面は同じ操作を鍵で探して出します。資料の依頼が反映待ちの項目は、行動を移す・完了をまとめて選ぶなどの操作から外します。
+
 ## 場所・道具の札
 
 場所・道具の札は、`operations`に`item-contexts`と`client-preferences`があり、`item_contexts`（1項目の札の数・札の文字数・語彙の数の上限）が書かれているときだけ依頼できます。項目一覧の各項目の`contexts`（付けた順の札）を読み、`operation: item-contexts`（`contexts`に変更後の札の全体、`null`で外す）で依頼します。反映の確かめ方と反映待ちの扱いは手間の目安と同じで、記録は`90_system/item-contexts/CTX-*.json`です。札の規則（1〜20文字、空白・制御文字・「@・、,」・括弧を含まない、1項目に8個まで、重ねない）は本体と同じものを端末でも確かめます。

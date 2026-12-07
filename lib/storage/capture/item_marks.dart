@@ -139,6 +139,44 @@ extension CaptureServiceItemMarks on CaptureService {
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
   });
 
+  /// NOWの項目に添える資料を、[references]の全体に置き換える依頼。nullで外す。
+  Future<CaptureResult> saveItemReferences(
+    String operationId,
+    String projectId,
+    NowItemRef item,
+    List<ItemReference>? references, {
+    int max = itemReferencesMax,
+    int titleMax = referenceTitleChars,
+    int urlMax = itemReferenceUrlChars,
+  }) => _serial(() async {
+    if (!_uuid.hasMatch(operationId) ||
+        (projectId != unassignedScope &&
+            !projectIdPattern.hasMatch(projectId)) ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(item.key) ||
+        item.resolved ||
+        (references != null &&
+            !validItemReferences(
+              references,
+              max: max,
+              titleMax: titleMax,
+              urlMax: urlMax,
+            )) ||
+        (references == null && item.references.isEmpty) ||
+        (references != null &&
+            references.length == item.references.length &&
+            references.indexed.every((e) => item.references[e.$1] == e.$2))) {
+      throw const FormatException('項目と資料を確認してください。');
+    }
+    final fields = <String, dynamic>{
+      'operation': 'item-references',
+      'project_id': projectId,
+      'item_key': item.key,
+      'references': references?.map((r) => r.toJson()).toList(),
+      'confirmed': true,
+    };
+    return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
+  });
+
   /// NOWの項目を「いつかやる」へ移す・見直した（そのまま）・戻す依頼。[someday]は変更後の全体
   /// （移した日と、最後に見直した日。見直していなければ移した日と同じ）で、nullで元の欄へ戻す。
   Future<CaptureResult> saveItemSomeday(

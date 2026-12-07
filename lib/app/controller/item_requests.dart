@@ -321,6 +321,7 @@ extension HubControllerItemRequests on HubController {
             parsed.scheduleRequestIdFor(itemKey) != null ||
             parsed.effortRequestIdFor(itemKey) != null ||
             parsed.contextsRequestIdFor(itemKey) != null ||
+            parsed.itemReferencesRequestIdFor(itemKey) != null ||
             parsed.stepsRequestIdFor(itemKey) != null ||
             parsed.waitRequestIdFor(itemKey) != null ||
             parsed.agendaRequestIdFor(itemKey) != null ||
