@@ -7,9 +7,9 @@ import {copyFile,mkdir,mkdtemp,readFile,rm,stat,utimes,writeFile} from 'node:fs/
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join,basename,dirname} from 'node:path';
-import {parseIntake,defaultConfig,Vault,ingest,organize,MockLlm,readItemResolutions,readItemSchedules,activeSchedules,readNowItems,readHintDismissals,readGitDrafts,readRereads,rebuildDashboard,readInputs,readItemOccurrences,readAskRecords,answerPending,readClientPreferences,readItemEfforts,readItemContexts,readItemSteps,readOrganizeRetries,readProjectAreaChanges,readProjects,readReceipts,readItemWaits,readItemSomedays,readSomedayReviews,somedayListPath,readWeeklyReviews,weeklyReviewPath,readReferenceMarks,rebuildReferences,readReferenceIndex,readItemBlocks,readDayCloses,currentDayNote,readItemProgress,readItemAgendas,rebuildPeople,readItemRoundKeeps} from '../vendor/context-hub/packages/core/dist/index.js';
+import {parseIntake,defaultConfig,Vault,ingest,organize,MockLlm,readItemResolutions,readItemSchedules,activeSchedules,readNowItems,readHintDismissals,readGitDrafts,readRereads,rebuildDashboard,readInputs,readItemOccurrences,readAskRecords,answerPending,readClientPreferences,readItemEfforts,readItemContexts,readItemReferences,readItemSteps,readOrganizeRetries,readProjectAreaChanges,readProjects,readReceipts,readItemWaits,readItemSomedays,readSomedayReviews,somedayListPath,readWeeklyReviews,weeklyReviewPath,readReferenceMarks,rebuildReferences,readReferenceIndex,readItemBlocks,readDayCloses,currentDayNote,readItemProgress,readItemAgendas,rebuildPeople,readItemRoundKeeps} from '../vendor/context-hub/packages/core/dist/index.js';
 const [file,fixture,out,mode]=process.argv.slice(2),raw=await readFile(file,'utf8'),path=`Input/${basename(file)}`,packet=parseIntake(path,raw,8000);
-assert.ok(['item-resolution','item-hint-dismiss','item-schedule','item-effort','item-contexts','item-steps','project-area','organize-retry','item-wait','item-someday','someday-review','weekly-review','item-occurrence','ask','client-preferences','git-draft-dismiss','reference-mark','item-blocks','day-close','item-progress','item-agenda','item-round-keep','capture','correct'].includes(packet.operation));
+assert.ok(['item-resolution','item-hint-dismiss','item-schedule','item-effort','item-contexts','item-references','item-steps','project-area','organize-retry','item-wait','item-someday','someday-review','weekly-review','item-occurrence','ask','client-preferences','git-draft-dismiss','reference-mark','item-blocks','day-close','item-progress','item-agenda','item-round-keep','capture','correct'].includes(packet.operation));
 const root=await mkdtemp(join(tmpdir(),'ctx-request-protocol-'));
 try{
  const config=defaultConfig(join(root,'vault'),join(root,'state')),vault=new Vault(config);await vault.init();
@@ -88,6 +88,14 @@ try{
   const item=(await readNowItems(vault,packet.project_id)).items.find(i=>i.key===packet.item_key);
   assert.deepEqual(item.contexts??null,packet.contexts);
   if(packet.contexts&&packet.project_id!=='_unassigned')assert.ok((await vault.read(`10_projects/${packet.project_id}/NOW.md`)).includes(packet.contexts.map(t=>`@${t}`).join(' ')));
+ }else if(packet.operation==='item-references'){
+  // 変更後の資料の全体がそのまま記録され、項目一覧に反映される。NOWの行末には件数だけが載る（名前とURLは載らない）。nullなら外す。
+  assert.deepEqual({projectId:ack.result.projectId,itemKey:ack.result.itemKey,deduped:ack.result.deduped},{projectId:packet.project_id,itemKey:packet.item_key,deduped:false});
+  const record=(await readItemReferences(vault)).records.find(r=>r.id===ack.result.referenceId);
+  assert.deepEqual({references:record.references,source:record.source,event:record.source_event_id},{references:packet.references,source:packet.source,event:packet.request_id});
+  const item=(await readNowItems(vault,packet.project_id)).items.find(i=>i.key===packet.item_key);
+  assert.deepEqual(item.references??null,packet.references);
+  if(packet.references&&packet.project_id!=='_unassigned'){const now=await vault.read(`10_projects/${packet.project_id}/NOW.md`);assert.ok(now.includes(`資料${packet.references.length}件`));for(const r of packet.references)if(r.url)assert.ok(!now.includes(r.url));}
  }else if(packet.operation==='item-steps'){
   // 変更後の手順の全体がそのまま記録され、項目一覧とNOWの行末（今の手順）に反映される。nullなら外す。
   assert.deepEqual({projectId:ack.result.projectId,itemKey:ack.result.itemKey,deduped:ack.result.deduped},{projectId:packet.project_id,itemKey:packet.item_key,deduped:false});

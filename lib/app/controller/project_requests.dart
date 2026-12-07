@@ -347,6 +347,7 @@ extension HubControllerProjectRequests on HubController {
         parsed.scheduleRequestIdFor(found.key) != null ||
         parsed.effortRequestIdFor(found.key) != null ||
         parsed.contextsRequestIdFor(found.key) != null ||
+        parsed.itemReferencesRequestIdFor(found.key) != null ||
         parsed.stepsRequestIdFor(found.key) != null ||
         parsed.waitRequestIdFor(found.key) != null ||
         parsed.agendaRequestIdFor(found.key) != null ||

@@ -94,6 +94,7 @@ class NowItemRef {
     this.fromKey,
     this.effort,
     this.contexts = const [],
+    this.references = const [],
     this.steps,
     this.waitingId,
     this.waitingSince,
@@ -156,6 +157,9 @@ class NowItemRef {
   /// 本人が付けた場所・道具の札（本体のitem-contexts、付けた順）。札のない項目や、札を知らない本体では空。
   final List<String> contexts;
 
+  /// 本人が添えた資料（本体のitem-references、添えた順）。資料のない項目や、資料を知らない本体では空。
+  final List<ItemReference> references;
+
   /// 本人が付けた手順と、終えた手順の数（本体のitem-steps）。手順のない項目や、手順を知らない本体ではnull。
   final ItemSteps? steps;
 
@@ -211,6 +215,7 @@ String itemRecordLabel(NowItemRef item) => [
   if (item.reviewAfter != null) '見直す日 ${item.reviewAfter}',
   if (itemEffortLabels[item.effort] case final effort?) '手間 $effort',
   if (item.contexts.isNotEmpty) contextsLabel(item.contexts),
+  if (item.references.isNotEmpty) itemReferencesLabel(item.references),
   if (item.steps case final steps?) steps.label,
 ].join('・');
 
@@ -541,3 +546,89 @@ class UnassignedMemo {
   /// AIが挙げた次の一手の提案（未検証）。
   final List<String> suggestions;
 }
+
+/// 本体と同じ、1つの項目に添えられる資料の数（ITEM_REFERENCES_MAX）。本体の一覧（`item_references`）が優先する。
+const itemReferencesMax = 5;
+
+/// 本体と同じ、資料にするURLの文字数の上限（ITEM_REFERENCE_URL_CHARS。資料棚のREFERENCE_URL_CHARSと同じ値）。本体の一覧（`item_references`）が優先する。
+const itemReferenceUrlChars = 500;
+
+/// 次の一手・未解決に本人が添えた資料1件（本体のitem-references）。[inputId]は記録（メモ・作業要約の元の入力）、
+/// [url]はhttp・httpsのURLで、どちらか一方だけを持つ。[title]は本人が付けた名前（任意）。
+class ItemReference {
+  const ItemReference.input(String this.inputId, {this.title}) : url = null;
+  const ItemReference.url(String this.url, {this.title}) : inputId = null;
+  final String? inputId, url, title;
+
+  /// 本体へ送る形（`{kind, input_id|url, title?}`）。
+  Map<String, dynamic> toJson() => {
+    'kind': inputId != null ? 'input' : 'url',
+    if (inputId != null) 'input_id': inputId else 'url': url,
+    if (title != null) 'title': title,
+  };
+
+  /// 同じ資料か（名前は比べない）。
+  bool sameTarget(ItemReference other) =>
+      inputId == other.inputId && url == other.url;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ItemReference &&
+      other.inputId == inputId &&
+      other.url == url &&
+      other.title == title;
+
+  @override
+  int get hashCode => Object.hash(inputId, url, title);
+
+  /// 項目一覧の1件を読む。形が違えばnull。
+  static ItemReference? tryParse(Object? value) {
+    if (value is! Map) return null;
+    final title = value['title'];
+    // 本体は名前のnullを書かないので、nullの名前も形が違うとみなす。
+    if (value.containsKey('title') && !validReferenceTitle(title)) return null;
+    final keys = value.keys.toSet()..remove('title');
+    return switch (value['kind']) {
+      'input'
+          when keys.length == 2 &&
+              value['input_id'] is String &&
+              _inputIdPattern.hasMatch(value['input_id']) =>
+        ItemReference.input(value['input_id'], title: title as String?),
+      'url' when keys.length == 2 && validItemReferenceUrl(value['url']) =>
+        ItemReference.url(value['url'], title: title as String?),
+      _ => null,
+    };
+  }
+}
+
+final _inputIdPattern = RegExp(r'^IN-[0-9A-HJKMNP-TV-Z]{26}$');
+
+/// 資料にするURLとして送れるか（本体の検証と同じ規則: http・httpsで始まり、空白・制御文字のない1行、上限以内）。
+bool validItemReferenceUrl(Object? value, {int max = itemReferenceUrlChars}) =>
+    value is String &&
+    value.length <= max &&
+    RegExp(r'^https?://[^\s/?#]+\S*$').hasMatch(value) &&
+    !RegExp(r'[\p{Cc}\p{Cf}\p{Z}]', unicode: true).hasMatch(value);
+
+/// 項目の資料の全体として送れるか（1〜[max]件、同じ記録・同じURLを重ねない、名前は1行）。
+bool validItemReferences(
+  List<ItemReference> list, {
+  int max = itemReferencesMax,
+  int titleMax = referenceTitleChars,
+  int urlMax = itemReferenceUrlChars,
+}) =>
+    list.isNotEmpty &&
+    list.length <= max &&
+    list.indexed.every(
+      (e) => !list.take(e.$1).any((x) => x.sameTarget(e.$2)),
+    ) &&
+    list.every(
+      (r) =>
+          (r.title == null || validReferenceTitle(r.title, max: titleMax)) &&
+          (r.inputId != null
+              ? _inputIdPattern.hasMatch(r.inputId!)
+              : validItemReferenceUrl(r.url, max: urlMax)),
+    );
+
+/// 行の下や詳細に示す資料の件数（本体のNOWの行末と同じ「資料N件」。名前とURLは載せない）。
+String itemReferencesLabel(List<ItemReference> list) => '資料${list.length}件';

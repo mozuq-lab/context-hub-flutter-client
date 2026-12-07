@@ -28,6 +28,8 @@ typedef _UnassignedOps = ({
   bool effort,
   bool contextsPending,
   bool contexts,
+  bool referencesPending,
+  bool references,
   bool stepsPending,
   bool steps,
   bool waitPending,
@@ -286,6 +288,8 @@ extension HubUnassigned on HubViewState {
             Text('目安を依頼済み（反映待ち）', style: noteStyle(context)),
           if (o.contextsPending && o.records)
             Text('札を依頼済み（反映待ち）', style: noteStyle(context)),
+          if (o.referencesPending && o.records)
+            Text('資料を依頼済み（反映待ち）', style: noteStyle(context)),
           if (o.stepsPending && o.records)
             Text('手順を依頼済み（反映待ち）', style: noteStyle(context)),
           if (o.steps && !o.stepsPending)
@@ -340,6 +344,8 @@ extension HubUnassigned on HubViewState {
         effort = records && repo.intakeFeatures.effort,
         contextsPending = repo.contextsRequestIdFor(item.key) != null,
         contexts = records && repo.intakeFeatures.contexts,
+        referencesPending = repo.itemReferencesRequestIdFor(item.key) != null,
+        references = records && repo.intakeFeatures.itemReferences,
         stepsPending = repo.stepsRequestIdFor(item.key) != null,
         steps =
             records &&
@@ -369,6 +375,7 @@ extension HubUnassigned on HubViewState {
             !scheduling &&
             !effortPending &&
             !contextsPending &&
+            !referencesPending &&
             !stepsPending &&
             !waitPending &&
             !progressPending &&
@@ -388,6 +395,8 @@ extension HubUnassigned on HubViewState {
       effort: effort,
       contextsPending: contextsPending,
       contexts: contexts,
+      referencesPending: referencesPending,
+      references: references,
       stepsPending: stepsPending,
       steps: steps,
       waitPending: waitPending,
@@ -454,6 +463,12 @@ extension HubUnassigned on HubViewState {
           key: Key('unassigned-contexts-$tag'),
           value: () => contextsItem(unassignedScope, item),
           child: Text(item.contexts.isEmpty ? '場所・道具の札を付ける' : '場所・道具の札を変える'),
+        ),
+      if (o.references && !o.referencesPending)
+        PopupMenuItem(
+          key: Key('unassigned-references-$tag'),
+          value: () => referencesItem(unassignedScope, item),
+          child: Text(item.references.isEmpty ? '資料を添える' : '資料を変える'),
         ),
       if (o.wait && !o.waitPending && !o.somedayPending && !item.someday)
         PopupMenuItem(

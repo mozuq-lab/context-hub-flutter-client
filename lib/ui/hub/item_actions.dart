@@ -11,6 +11,7 @@ import '../dialogs/blocks_dialog.dart';
 import '../dialogs/contexts_dialog.dart';
 import '../dialogs/effort_dialog.dart';
 import '../dialogs/exclude_dialog.dart';
+import '../dialogs/item_references_dialog.dart';
 import '../dialogs/project_create_dialog.dart';
 import '../dialogs/schedule_dialog.dart';
 import '../dialogs/steps_dialog.dart';
@@ -119,6 +120,76 @@ extension HubItemActions on HubViewState {
       }
     } catch (e) {
       if (mounted) notice(context, HubController.message(e));
+    }
+  }
+
+  /// 取りかかるときに見る資料を、選んで添える・外す（項目の詳細画面から）。資料は本人が選び、AIは付けない。
+  /// [projectId]は項目の置き場（プロジェクト未定もある）。選べるのはその置き場の資料棚と、URL。
+  Future<void> referencesItem(String projectId, NowItemRef item) async {
+    final limits = repo.intakeFeatures.itemReferenceLimits;
+    final shelf = projectId == unassignedScope
+        ? repo.unassignedReferences
+        : repo.referencesFor(projectId);
+    final choice = await showDialog<({List<ItemReference>? references})>(
+      context: context,
+      builder: (_) => ItemReferencesDialog(
+        item: item,
+        shelf: [for (final e in shelf) (inputId: e.inputId, label: e.label)],
+        labelOf: itemReferenceInputLabel,
+        max: limits?.max ?? itemReferencesMax,
+        titleMax: limits?.titleMaxChars ?? referenceTitleChars,
+        urlMax: limits?.urlMaxChars ?? itemReferenceUrlChars,
+        secretIn: repo.secretInReferenceTitle,
+      ),
+    );
+    if (choice == null || !mounted) return;
+    try {
+      final result = await c.requestItemReferences(
+        projectId,
+        item.key,
+        choice.references,
+      );
+      if (mounted) {
+        notice(
+          context,
+          result.saved
+              ? '資料を依頼しました。Mac miniで処理されると項目の詳細に反映されます。'
+              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+        );
+      }
+    } catch (e) {
+      if (mounted) notice(context, HubController.message(e));
+    }
+  }
+
+  /// 名前のない記録の資料に示す文。資料棚の文、なければ記録の題名、Vaultに見つからなければその旨。
+  String itemReferenceInputLabel(String inputId) =>
+      repo.referenceEntryOf(inputId)?.label ??
+      repo.itemOriginOf(inputId)?.title ??
+      '見つからない記録（$inputId）';
+
+  /// 添えた資料を開く。記録は記録の画面で、URLは本人の操作で外部のブラウザーで開く（中身は取得しない）。
+  Future<void> openItemReference(ItemReference r) async {
+    if (r.inputId case final id?) {
+      final record = repo.itemOriginOf(id);
+      if (record == null) {
+        notice(context, 'この記録はVaultに見つかりません。同期を確かめてください。');
+        return;
+      }
+      open(record.id);
+      return;
+    }
+    final url = r.url!, uri = Uri.tryParse(url);
+    if (uri == null ||
+        !['http', 'https'].contains(uri.scheme) ||
+        uri.host.isEmpty) {
+      notice(context, 'このURLは開けません。');
+      return;
+    }
+    try {
+      await c.access.openExternal(url);
+    } catch (_) {
+      if (mounted) notice(context, 'リンクを開けませんでした。');
     }
   }
 

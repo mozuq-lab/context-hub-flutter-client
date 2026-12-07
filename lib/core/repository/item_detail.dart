@@ -339,6 +339,7 @@ extension HubRepositoryItemDetail on HubRepository {
       if (_outstandingSchedules.containsKey(key)) '期日・見直す日',
       if (_outstandingEfforts.containsKey(key)) '手間の目安',
       if (_outstandingContexts.containsKey(key)) '場所・道具の札',
+      if (_outstandingItemReferences.containsKey(key)) '資料',
       if (_outstandingSteps.containsKey(key)) '手順',
       if (_outstandingBlocks.containsKey(key)) '先に済ませること',
       if (_outstandingWaits.containsKey(key)) '連絡待ち',

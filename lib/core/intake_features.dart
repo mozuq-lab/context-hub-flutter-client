@@ -42,6 +42,7 @@ class IntakeFeatures {
     this.dayCloseLimits,
     this.progressLimits,
     this.referenceTitleMax,
+    this.itemReferenceLimits,
     this.attachmentLimits,
     this.archiveAfterDays,
   });
@@ -149,6 +150,13 @@ class IntakeFeatures {
 
   /// 資料の名前の文字数の上限（`references.title_max_chars`）。対応前の本体はnull。
   final int? referenceTitleMax;
+
+  /// 次の一手・未解決に添える資料の上限（`item_references`: 1項目の件数・名前の文字数・URLの文字数）。対応前の本体はnull。
+  final ({int max, int titleMaxChars, int urlMaxChars})? itemReferenceLimits;
+
+  /// 次の一手・未解決に、取りかかるときに見る資料（記録・URL）を添える・外せる（item-references）。
+  bool get itemReferences =>
+      operations.contains('item-references') && itemReferenceLimits != null;
 
   /// 本体が受け付けてからこの日数を過ぎた依頼を自動でまとめる（`intake_archive.after_days`）。まとめた依頼は「保存と反映」から消える。
   /// 本人が設定していない・対応前の本体はnull（`ctx intake archive`で手でまとめることはある）。
@@ -403,6 +411,16 @@ class IntakeFeatures {
           {'max_bytes': final int bytes, 'name_max_bytes': final int name}
               when bytes >= 1 && name >= 1 =>
             (maxBytes: bytes, nameMaxBytes: name),
+          _ => null,
+        },
+        itemReferenceLimits: switch (m['item_references']) {
+          {
+            'max': final int max,
+            'title_max_chars': final int title,
+            'url_max_chars': final int url,
+          }
+              when max >= 1 && title >= 1 && url >= 1 =>
+            (max: max, titleMaxChars: title, urlMaxChars: url),
           _ => null,
         },
         referenceTitleMax: switch (m['references']) {

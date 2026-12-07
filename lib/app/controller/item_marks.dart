@@ -327,6 +327,85 @@ extension HubControllerItemMarks on HubController {
     );
   }
 
+  /// 取りかかるときに見る資料を、[references]の全体に置き換える依頼。nullなら外す。資料は本人が選び、AIは付けない。
+  Future<CaptureResult> requestItemReferences(
+    String projectId,
+    String itemKey,
+    List<ItemReference>? references,
+  ) {
+    late NowItemRef item;
+    late ({int max, int titleMaxChars, int urlMaxChars}) limits;
+    return _confirmedRequest(
+      (parsed) {
+        final features = parsed.intakeFeatures;
+        if (!features.itemReferences) {
+          throw StateError('Mac miniの本体が次の一手に資料を添えることに対応していません。本体を更新してください。');
+        }
+        limits = features.itemReferenceLimits!;
+        if (references != null &&
+            !validItemReferences(
+              references,
+              max: limits.max,
+              titleMax: limits.titleMaxChars,
+              urlMax: limits.urlMaxChars,
+            )) {
+          throw StateError(
+            '資料を選び直してください（${limits.max}件まで、同じ資料を重ねず、名前は${limits.titleMaxChars}文字以内の1行）。',
+          );
+        }
+        final found = _recordTarget(parsed, projectId, itemKey);
+        if (found == null || found.resolved) {
+          throw StateError('現状が更新されています。表示を確認してから操作してください。');
+        }
+        // 本体と同じく、新しく足したURLと、新しく付けた・変えた名前だけを調べる（設定を変えた後でも、今の資料は残せる）。
+        final added = [
+          for (final r in references ?? const <ItemReference>[])
+            if (!found.references.any(r.sameTarget)) r,
+        ];
+        if (added.any(
+          (r) => r.url != null && parsed.secretInReferenceTitle(r.url!),
+        )) {
+          throw StateError('URLに秘密情報らしい文字列（トークンなど）があります。その部分を除いたURLを添えてください。');
+        }
+        if ((references ?? const <ItemReference>[]).any(
+          (r) =>
+              r.title != null &&
+              !found.references.any(
+                (x) => x.sameTarget(r) && x.title == r.title,
+              ) &&
+              parsed.secretInReferenceTitle(r.title!),
+        )) {
+          throw StateError(referenceTitleSecretMessage);
+        }
+        if (listEquals(
+          found.references,
+          references ?? const <ItemReference>[],
+        )) {
+          throw StateError('資料は変わっていません。');
+        }
+        if (parsed.itemReferencesRequestIdFor(itemKey) != null) {
+          throw StateError('この項目の資料は依頼済みです。保存と反映を確認してください。');
+        }
+        // 完了・解決の報告が先に反映されると、本体は資料の依頼を断る。
+        if (parsed.itemRequestIdFor(itemKey) != null) {
+          throw StateError('この項目の完了・解決の報告が反映されるまで待ってから依頼してください。');
+        }
+        item = found;
+        // 外した記録も含む最新の記録IDを含め、同じ内容の再試行だけを同じ操作にする。
+        return 'item-references/$projectId/$itemKey/${parsed.latestItemReferenceIdFor(itemKey) ?? '-'}/${digest(jsonEncode([found.references.map((r) => r.toJson()).toList(), references?.map((r) => r.toJson()).toList()]))}';
+      },
+      (service, parsed, operation) => service.saveItemReferences(
+        operation,
+        projectId,
+        item,
+        references,
+        max: limits.max,
+        titleMax: limits.titleMaxChars,
+        urlMax: limits.urlMaxChars,
+      ),
+    );
+  }
+
   /// 場所・道具の札の語彙（札を選ぶときの一覧、並びも含む）を変える依頼。Vaultの好みに置き、すべての端末で同じ一覧を使う。
   /// 好みをそろえる設定とは関係なく送る。語彙から外した札は、付いている項目に残る。
   Future<CaptureResult> requestContextVocabulary(List<String> items) {

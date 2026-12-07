@@ -23,6 +23,8 @@ typedef _ItemOps = ({
   bool effort,
   bool contextsPending,
   bool contexts,
+  bool referencesPending,
+  bool references,
   bool stepsPending,
   bool steps,
   bool waitPending,
@@ -252,6 +254,11 @@ extension HubItemRows on HubViewState {
           padding: const EdgeInsets.symmetric(vertical: 10),
           child: Text('札を依頼済み（反映待ち）', style: noteStyle(context)),
         ),
+      if (o.referencesPending)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Text('資料を依頼済み（反映待ち）', style: noteStyle(context)),
+        ),
       if (o.stepsPending)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),
@@ -307,6 +314,10 @@ extension HubItemRows on HubViewState {
             contextsPending =
             repo.contextsRequestIdFor(key) != null,
         contexts = repo.intakeFeatures.contexts && !project.merged,
+            // 取りかかるときに見る資料。依頼が反映待ちの間は出さない。
+            referencesPending =
+            repo.itemReferencesRequestIdFor(key) != null,
+        references = repo.intakeFeatures.itemReferences && !project.merged,
             // 手順（次の一手だけ）。依頼が反映待ちの間は出さない。
             stepsPending =
             repo.stepsRequestIdFor(key) != null,
@@ -354,6 +365,7 @@ extension HubItemRows on HubViewState {
             !scheduling &&
             !effortPending &&
             !contextsPending &&
+            !referencesPending &&
             !stepsPending &&
             !waitPending &&
             !progressPending &&
@@ -366,6 +378,8 @@ extension HubItemRows on HubViewState {
       effort: effort,
       contextsPending: contextsPending,
       contexts: contexts,
+      referencesPending: referencesPending,
+      references: references,
       stepsPending: stepsPending,
       steps: steps,
       waitPending: waitPending,
@@ -417,6 +431,12 @@ extension HubItemRows on HubViewState {
           key: Key('contexts-$tag'),
           value: () => contextsItem(project.id, item),
           child: Text(item.contexts.isEmpty ? '場所・道具の札を付ける' : '場所・道具の札を変える'),
+        ),
+      if (o.references && !o.referencesPending)
+        PopupMenuItem(
+          key: Key('references-$tag'),
+          value: () => referencesItem(project.id, item),
+          child: Text(item.references.isEmpty ? '資料を添える' : '資料を変える'),
         ),
       if (o.wait && !o.waitPending && !o.somedayPending && !item.someday)
         PopupMenuItem(

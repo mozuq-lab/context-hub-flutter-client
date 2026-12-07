@@ -14,6 +14,7 @@ export 'dialogs/correction_dialog.dart';
 export 'dialogs/day_close_dialog.dart';
 export 'dialogs/effort_dialog.dart';
 export 'dialogs/exclude_dialog.dart';
+export 'dialogs/item_references_dialog.dart';
 export 'dialogs/pin_order_dialog.dart';
 export 'dialogs/progress_dialog.dart';
 export 'dialogs/project_create_dialog.dart';

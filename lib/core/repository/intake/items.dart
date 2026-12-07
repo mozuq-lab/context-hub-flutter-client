@@ -172,6 +172,28 @@ final _itemContextsKind = _itemMarkKind(
   what: '場所・道具の札',
 );
 
+/// 次の一手・未解決に添える資料（変更後の全体。nullは外す）。
+final _itemReferencesKind = _itemMarkKind(
+  'item-references',
+  valid: (m) {
+    final value = m['references'];
+    if (!m.containsKey('references')) return false;
+    if (value == null) return true;
+    if (value is! List) return false;
+    final list = value.map(ItemReference.tryParse).toList();
+    return !list.contains(null) &&
+        validItemReferences(list.cast<ItemReference>());
+  },
+  label: (repo, m) => m['references'] == null
+      ? '資料を外す依頼'
+      : '資料の依頼（${(m['references'] as List).length}件）',
+  idField: 'referenceId',
+  idPrefix: 'IREF',
+  times: (repo) => repo._itemReferenceTimes,
+  outstanding: (repo) => repo._outstandingItemReferences,
+  what: '資料',
+);
+
 /// 連絡待ち（相手・頼んだ日。nullは外す）。
 final _itemWaitKind = _itemMarkKind(
   'item-wait',

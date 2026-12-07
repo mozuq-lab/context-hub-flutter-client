@@ -117,6 +117,14 @@ extension HubRepositoryItemMarks on HubRepository {
   String? contextsRequestIdFor(String itemKey) =>
       _outstandingContexts[itemKey];
 
+  /// 反映を待っている、この項目への資料の依頼。
+  String? itemReferencesRequestIdFor(String itemKey) =>
+      _outstandingItemReferences[itemKey];
+
+  /// この項目の最新の資料の記録のID（外した記録を含む）。記録がなければnull。
+  String? latestItemReferenceIdFor(String itemKey) =>
+      _latestItemReferences[itemKey];
+
   /// この項目の最新の場所・道具の札の記録のID（外した記録を含む）。記録がなければnull。
   String? latestContextIdFor(String itemKey) => _latestContexts[itemKey];
 

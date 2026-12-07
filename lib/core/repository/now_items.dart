@@ -124,6 +124,17 @@ extension HubRepositoryNowItems on HubRepository {
             ]))) {
       throw const FormatException();
     }
+    // 本人が添えた資料。旧版の一覧と資料のない項目にはない。
+    final rawReferences = i['references'];
+    final references = rawReferences is List
+        ? [for (final r in rawReferences) ItemReference.tryParse(r)]
+        : const <ItemReference?>[];
+    if (rawReferences != null &&
+        (rawReferences is! List ||
+            references.contains(null) ||
+            !validItemReferences(references.cast<ItemReference>()))) {
+      throw const FormatException();
+    }
     // 本人が付けた手順（効いている記録のIDと、手順・終えた数）。旧版の一覧と手順のない項目にはない。
     final rawSteps = i['steps'];
     final steps = rawSteps is Map
@@ -253,6 +264,7 @@ extension HubRepositoryNowItems on HubRepository {
       fromKey: from is Map ? from['key'] as String? : null,
       effort: effort,
       contexts: rawContexts is List ? List<String>.from(rawContexts) : const [],
+      references: references.cast<ItemReference>(),
       steps: steps,
       waitingId: wait is Map ? wait['id'] as String : null,
       waitingSince: wait is Map ? wait['since'] as String : null,
@@ -392,6 +404,36 @@ extension HubRepositoryNowItems on HubRepository {
         _contextTimes[id] = at;
         final last = _latestContexts[key];
         if (last == null || id.compareTo(last) > 0) _latestContexts[key] = id;
+      } catch (_) {
+        _problem(e.key);
+      }
+    }
+    // 次の一手に添えた資料の記録。依頼の反映を確かめる時刻と、項目ごとの最新の記録IDだけを読む（有効な資料は項目一覧のreferencesを使う）。
+    final itemReferenceRecord = RegExp(
+      r'^90_system/item-references/(IREF-[0-9A-HJKMNP-TV-Z]{26})\.json$',
+    );
+    for (final e in _files.entries) {
+      final match = itemReferenceRecord.firstMatch(e.key);
+      if (match == null) continue;
+      try {
+        final j = jsonDecode(e.value) as Map<String, dynamic>;
+        final at = timestamp(j['created_at']), list = j['references'];
+        if (j['schema_version'] != 1 ||
+            j['id'] != match.group(1) ||
+            j['item_key'] is! String ||
+            !j.containsKey('references') ||
+            (list != null &&
+                (list is! List ||
+                    list.map(ItemReference.tryParse).contains(null))) ||
+            at == null) {
+          throw const FormatException();
+        }
+        final id = j['id'] as String, key = j['item_key'] as String;
+        _itemReferenceTimes[id] = at;
+        final last = _latestItemReferences[key];
+        if (last == null || id.compareTo(last) > 0) {
+          _latestItemReferences[key] = id;
+        }
       } catch (_) {
         _problem(e.key);
       }
