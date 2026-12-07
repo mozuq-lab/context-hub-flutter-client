@@ -201,19 +201,19 @@ void main() {
           '81111111-2222-4333-8444-555555555556',
           projectId,
           item,
-          '2026-12-04',
+          '2099-12-04',
           null,
           withRepeat: true,
           repeat: const RepeatRule('month', 1, [1]),
         ),
         throwsFormatException,
       );
-      // 2026-12-04は金曜。
+      // 2099-12-04は金曜。本体は次の回を今日より後の日にするため、実行日より先の日付で確かめる。
       final saved = await service.saveItemSchedule(
         '81111111-2222-4333-8444-555555555555',
         projectId,
         item,
-        '2026-12-04',
+        '2099-12-04',
         null,
         withRepeat: true,
         repeat: RepeatRule.workdays,
@@ -228,7 +228,7 @@ void main() {
         HubRepository(
           fixture({...files, 'Input/${saved.requestId}.md': raw}),
         ).intake.firstWhere((i) => i.id == saved.requestId).title,
-        startsWith('日付の依頼（期日 2026-12-04・平日）'),
+        startsWith('日付の依頼（期日 2099-12-04・平日）'),
       );
       final scheduledFiles = await protocol(
         access,
@@ -250,10 +250,10 @@ void main() {
       final now = scheduled.projects[projectId]!.nowItems.firstWhere(
         (i) => i.key == item.key,
       );
-      expect((now.due, now.repeat), ('2026-12-04', RepeatRule.workdays));
+      expect((now.due, now.repeat), ('2099-12-04', RepeatRule.workdays));
       expect(
         scheduled.projects[projectId]!.sections['next']!.single.text,
-        contains('期日 2026-12-04（平日）'),
+        contains('期日 2099-12-04（平日）'),
       );
       expect(scheduled.projects[projectId]!.lastOccurrenceAt, isNull);
 
@@ -278,7 +278,7 @@ void main() {
         (i) => i.key == item.key,
       );
       // 金曜の次の平日は月曜。
-      expect((next.due, next.repeat), ('2026-12-07', RepeatRule.workdays));
+      expect((next.due, next.repeat), ('2099-12-07', RepeatRule.workdays));
       // 定例の回を完了した日時がNOWに載り、停滞の判断に使われる。
       final project = synced.projects[projectId]!;
       expect(project.lastOccurrenceAt, isNotNull);
