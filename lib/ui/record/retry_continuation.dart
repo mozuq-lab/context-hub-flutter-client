@@ -1,0 +1,136 @@
+part of '../record_view.dart';
+
+/// 記録の画面の、整理のやり直しと続き（前のメモ・続き）の欄。
+extension _RecordRetryContinuation on RecordView {
+  /// 整理（AIの読み取り）に失敗したメモの、失敗の理由と「整理をやり直す」。
+  /// 本人が頼んだ1件だけを、次の整理でもう一度試す（本体が1回だけ試し、原文は変えない）。
+  Widget retryPanel(BuildContext context) {
+    final repo = controller.repository;
+    if (repo == null) return const SizedBox.shrink();
+    final attempts = repo.failedAttemptsFor(record.sourceId);
+    if (attempts == null) return const SizedBox.shrink();
+    final retryable = repo.organizeRetryable(record.sourceId);
+    final requested = repo.organizeRetryRequestIdFor(record.sourceId) != null,
+        queued = repo.organizeRetryQueued(record.sourceId),
+        supported = repo.intakeFeatures.organizeRetry,
+        error = repo.organizeErrorFor(record.sourceId);
+    return Padding(
+      key: const Key('organize-retry-panel'),
+      padding: const EdgeInsets.only(top: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'AIの読み取り（整理）に失敗しています（$attempts回試しました）。原文は残っています。',
+            style: const TextStyle(fontSize: 12),
+          ),
+          if (error != null && error.isNotEmpty)
+            Text(
+              '理由: ${clip(error.replaceAll(RegExp(r'\s+'), ' '), 160)}',
+              key: const Key('organize-error'),
+              style: const TextStyle(fontSize: 12),
+            ),
+          if (requested || queued)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                queued ? 'やり直しを頼みました。次の整理でもう一度試します。' : 'やり直しを依頼済みです（反映待ち）。',
+                key: const Key('organize-retry-requested'),
+                style: const TextStyle(fontSize: 12),
+              ),
+            )
+          else if (supported && !retryable)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text(
+                '訂正が届いている（または依頼中の）メモは、訂正した後のメモが整理されます。',
+                key: Key('organize-retry-superseded'),
+                style: TextStyle(fontSize: 12),
+              ),
+            )
+          else if (supported)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: OutlinedButton.icon(
+                key: const Key('organize-retry'),
+                icon: const Icon(Icons.refresh),
+                label: const Text('整理をやり直す'),
+                onPressed: controller.saving
+                    ? null
+                    : () async {
+                        try {
+                          final result = await controller.requestOrganizeRetry(
+                            record.sourceId,
+                          );
+                          if (context.mounted) {
+                            notice(
+                              context,
+                              result.saved
+                                  ? 'やり直しを依頼しました。次の整理でもう一度試します。'
+                                  : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+                            );
+                          }
+                        } catch (e) {
+                          if (context.mounted) {
+                            notice(context, HubController.message(e));
+                          }
+                        }
+                      },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// 続き。前のメモとこのメモの続きをたどり、このメモの続きを書ける（訂正とは別に、前のメモを残したまま追記する）。
+  Widget continuationPanel(BuildContext context) {
+    final repo = controller.repository;
+    final chain = repo?.correctionChainOf(record.id);
+    if (repo == null || chain == null) return const SizedBox.shrink();
+    final root = chain.first;
+    if (root.kind != 'memo' && root.kind != 'work-summary') {
+      return const SizedBox.shrink();
+    }
+    final previous = repo.previousOf(root),
+        missing = root.metadata['continues_input_id'],
+        later = repo.continuationsOf(root.sourceId);
+    // 続きを書く操作は訂正の欄に並べるので、ここには前のメモと続きがあるときだけ出す。
+    if (previous == null && missing == null && later.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    Widget link(HubRecord r) => TextButton(
+      key: Key('continuation-${r.sourceId}'),
+      style: TextButton.styleFrom(
+        padding: EdgeInsets.zero,
+        alignment: Alignment.centerLeft,
+      ),
+      onPressed: () => open(context, r.id),
+      child: Text(
+        '${timeLabel(r.at)} ${clip(r.title.replaceAll(RegExp(r'\s+'), ' '), 60)}',
+        textAlign: TextAlign.left,
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (previous != null) ...[
+            const Text('前のメモ', style: TextStyle(fontSize: 12)),
+            link(previous),
+          ] else if (missing is String)
+            Text(
+              '前のメモ（$missing）はまだ届いていません。',
+              style: const TextStyle(fontSize: 12),
+            ),
+          if (later.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text('続き（${later.length}件）', style: const TextStyle(fontSize: 12)),
+            for (final r in later) link(r),
+          ],
+        ],
+      ),
+    );
+  }
+}
