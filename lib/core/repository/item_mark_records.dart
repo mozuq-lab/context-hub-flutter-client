@@ -198,7 +198,8 @@ extension HubRepositoryItemMarkRecords on HubRepository {
         problems[kind]!.add(e.key);
       }
     }
-    // 注意は種類ごとにまとめ、種類の中ではファイルの順に出す（種類ごとに走査していたときと同じ並び）。
+    // 注意は種類ごとにまとめ、一覧の順に、種類の中ではファイルの順に出す（種類ごとに走査していたときと同じ並び）。
+    // ただし、いつかやるの記録は以前は`_readSomeday`で読んでいたので、その注意はほかの読み取りの注意より前に出るようになった。
     for (final paths in problems.values) {
       paths.forEach(_problem);
     }

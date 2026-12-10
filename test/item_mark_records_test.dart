@@ -226,6 +226,25 @@ void main() {
       });
     });
   }
+  test('読めない記録の注意は、種類の一覧の順に、種類の中ではファイルの順に出す', () {
+    // ファイルの並びは種類の一覧と逆にし、種類の中では名前の新しい順にする。
+    final paths = [
+      for (final c in markCases.reversed)
+        for (final n in [2, 1]) markPath(c, markId(c.prefix, n)),
+    ];
+    final repo = HubRepository(
+      fixture({...fixtureFiles(), for (final path in paths) path: '{'}),
+    );
+    final order = [
+      for (final w in repo.warnings)
+        for (final path in paths)
+          if (w.startsWith('$path:')) path,
+    ];
+    expect(order, [
+      for (final c in markCases)
+        for (final n in [2, 1]) markPath(c, markId(c.prefix, n)),
+    ]);
+  });
 }
 
 String _withoutField(String body, String field) {

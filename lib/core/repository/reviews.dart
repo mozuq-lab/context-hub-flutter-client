@@ -250,9 +250,7 @@ extension HubRepositoryReviews on HubRepository {
         return;
       }
       final generated = timestamp(j['generated_at']);
-      if (j['schema_version'] != 1 ||
-          j['entries'] is! List ||
-          generated == null) {
+      if (j['schema_version'] != 1 || j['entries'] is! List || generated == null) {
         throw const FormatException();
       }
       final entries = <SomedayEntry>[];
@@ -305,8 +303,9 @@ extension HubRepositoryReviews on HubRepository {
             );
           case 'idea':
             if (e['idea_id'] is! String ||
-                !RegExp(r'^IDEA-[0-9A-HJKMNP-TV-Z]{26}$')
-                    .hasMatch(e['idea_id']) ||
+                !RegExp(
+                  r'^IDEA-[0-9A-HJKMNP-TV-Z]{26}$',
+                ).hasMatch(e['idea_id']) ||
                 e['summary'] is! String ||
                 e['path'] is! String) {
               throw const FormatException();
