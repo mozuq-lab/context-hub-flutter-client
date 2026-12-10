@@ -90,13 +90,15 @@ extension HubRepositoryItemMarks on HubRepository {
   String? stepsRequestIdFor(String itemKey) => _outstandingSteps[itemKey];
 
   /// この項目の最新の手順の記録のID（外した記録を含む）。記録がなければnull。
-  String? latestStepsIdFor(String itemKey) => _latestSteps[itemKey];
+  String? latestStepsIdFor(String itemKey) =>
+      _latestMarkOf(_stepRecords, itemKey);
 
   /// 反映を待っている、この項目への先に済ませることの依頼。
   String? blocksRequestIdFor(String itemKey) => _outstandingBlocks[itemKey];
 
   /// この項目の最新の先に済ませることの記録のID（外した記録を含む）。記録がなければnull。
-  String? latestBlocksIdFor(String itemKey) => _latestBlocks[itemKey];
+  String? latestBlocksIdFor(String itemKey) =>
+      _latestMarkOf(_blockRecords, itemKey);
 
   /// いま示す明日へのひとこと（本体のcurrentDayNoteと同じ）。いちばん新しい日の締めにひとことがあり、消していなければ、その締め。
   DayClose? get currentDayNote {
@@ -123,10 +125,11 @@ extension HubRepositoryItemMarks on HubRepository {
 
   /// この項目の最新の資料の記録のID（外した記録を含む）。記録がなければnull。
   String? latestItemReferenceIdFor(String itemKey) =>
-      _latestItemReferences[itemKey];
+      _latestMarkOf(_itemReferenceRecords, itemKey);
 
   /// この項目の最新の場所・道具の札の記録のID（外した記録を含む）。記録がなければnull。
-  String? latestContextIdFor(String itemKey) => _latestContexts[itemKey];
+  String? latestContextIdFor(String itemKey) =>
+      _latestMarkOf(_contextRecords, itemKey);
 
   /// 札を選ぶときの語彙（本人が決めた並び）。反映を待っている変更があればそれを、なければVaultの好み、
   /// どちらもなければ既定の例を使う。
@@ -181,7 +184,8 @@ extension HubRepositoryItemMarks on HubRepository {
   String? waitRequestIdFor(String itemKey) => _outstandingWaits[itemKey];
 
   /// この項目の最新の連絡待ちの記録のID（外した記録を含む）。記録がなければnull。
-  String? latestWaitIdFor(String itemKey) => _latestWaits[itemKey];
+  String? latestWaitIdFor(String itemKey) =>
+      _latestMarkOf(_waitRecords, itemKey);
 
   /// [personId]の人と「次に話すこと」にしている、片付いていない項目と置き場（プロジェクトの並び順、プロジェクト未定は最後）。
   /// 統合済みのプロジェクトの項目は統合先の一覧にあるので数えない。完了したプロジェクトの項目は本体の人の一覧と同じく数えない。
@@ -210,25 +214,30 @@ extension HubRepositoryItemMarks on HubRepository {
       _outstandingRoundKeeps[itemKey];
 
   /// この項目の最新の「次に話すこと」の記録のID（外した記録を含む）。記録がなければnull。
-  String? latestAgendaIdFor(String itemKey) => _latestAgendas[itemKey];
+  String? latestAgendaIdFor(String itemKey) =>
+      _latestMarkOf(_agendaRecords, itemKey);
 
   /// 反映を待っている、この項目への取りかかり中の依頼（付ける・ひとことを書き直す・外す）。
   String? progressRequestIdFor(String itemKey) => _outstandingProgress[itemKey];
 
   /// この項目の最新の取りかかり中の記録のID（外した記録を含む）。記録がなければnull。
-  String? latestProgressIdFor(String itemKey) => _latestProgress[itemKey];
+  String? latestProgressIdFor(String itemKey) =>
+      _latestMarkOf(_progressRecords, itemKey);
 
   /// 反映を待っている、この項目への「いつかやる」の依頼（移す・そのまま・戻す）。
   String? somedayRequestIdFor(String itemKey) => _outstandingSomedays[itemKey];
 
   /// この項目の最新の「いつかやる」の記録のID（戻した記録を含む）。記録がなければnull。
-  String? latestSomedayIdFor(String itemKey) => _latestSomedays[itemKey];
+  String? latestSomedayIdFor(String itemKey) =>
+      _latestMarkOf(_somedayRecords, itemKey);
 
   /// この項目の最新の手間の目安の記録のID（外した記録を含む）。記録がなければnull。
-  String? latestEffortIdFor(String itemKey) => _latestEfforts[itemKey];
+  String? latestEffortIdFor(String itemKey) =>
+      _latestMarkOf(_effortRecords, itemKey);
 
   /// この項目の最新の期日・見直す日の記録のID（外した記録を含む）。記録がなければnull。
-  String? latestScheduleIdFor(String itemKey) => _latestSchedules[itemKey];
+  String? latestScheduleIdFor(String itemKey) =>
+      _latestMarkOf(_scheduleRecords, itemKey);
 
   /// 定例の回を片付ける依頼の反映状況。本体は次の回の期日を付けるので、NOWの項目の期日が依頼した回から動いたら反映済みとする。
   /// 受け付けた後に作られたNOWが同じ期日のまま（後から同じ期日を付け直した）なら、待たない。

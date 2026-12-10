@@ -214,47 +214,28 @@ extension HubRepositoryReviews on HubRepository {
     }
   }
 
-  /// 「いつかやる」の記録（反映を確かめる時刻と、項目ごとの最新の記録ID）と、本体が書く一覧を読む。
+  /// 「いつかやる」の見直しの記録（アイデア・休止中のプロジェクト。反映を確かめる時刻）と、本体が書く一覧を読む。
+  /// 項目を移した記録は、ほかの印と同じく`_readItemMarkRecords`で読む。
   /// 有効な状態は、項目は項目一覧のsomeday、アイデア・プロジェクトは一覧（90_system/someday.json）を使う。
   void _readSomeday() {
-    final itemRecord = RegExp(
-      r'^90_system/item-somedays/(SMD-[0-9A-HJKMNP-TV-Z]{26})\.json$',
-    );
     final reviewRecord = RegExp(
       r'^90_system/someday-reviews/(SDR-[0-9A-HJKMNP-TV-Z]{26})\.json$',
     );
     for (final e in _files.entries) {
-      final item = itemRecord.firstMatch(e.key),
-          review = item == null ? reviewRecord.firstMatch(e.key) : null;
-      if (item == null && review == null) continue;
+      final review = reviewRecord.firstMatch(e.key);
+      if (review == null) continue;
       try {
         final j = jsonDecode(e.value) as Map<String, dynamic>;
         final at = timestamp(j['created_at']);
         if (j['schema_version'] != 1 ||
-            j['id'] != (item ?? review)!.group(1) ||
-            at == null) {
+            j['id'] != review.group(1) ||
+            at == null ||
+            !const ['idea', 'project'].contains(j['target']) ||
+            j['target_id'] is! String ||
+            !somedayReviewActions.contains(j['action'])) {
           throw const FormatException();
         }
-        final id = j['id'] as String;
-        if (review != null) {
-          if (!const ['idea', 'project'].contains(j['target']) ||
-              j['target_id'] is! String ||
-              !somedayReviewActions.contains(j['action'])) {
-            throw const FormatException();
-          }
-          _somedayReviewTimes[id] = at;
-          continue;
-        }
-        final d = j['someday'];
-        if (j['item_key'] is! String ||
-            !j.containsKey('someday') ||
-            (d != null && (d is! Map || !validScheduleDate(d['since'])))) {
-          throw const FormatException();
-        }
-        final key = j['item_key'] as String;
-        _somedayTimes[id] = at;
-        final last = _latestSomedays[key];
-        if (last == null || id.compareTo(last) > 0) _latestSomedays[key] = id;
+        _somedayReviewTimes[j['id'] as String] = at;
       } catch (_) {
         _problem(e.key);
       }
@@ -269,7 +250,9 @@ extension HubRepositoryReviews on HubRepository {
         return;
       }
       final generated = timestamp(j['generated_at']);
-      if (j['schema_version'] != 1 || j['entries'] is! List || generated == null) {
+      if (j['schema_version'] != 1 ||
+          j['entries'] is! List ||
+          generated == null) {
         throw const FormatException();
       }
       final entries = <SomedayEntry>[];
@@ -322,9 +305,8 @@ extension HubRepositoryReviews on HubRepository {
             );
           case 'idea':
             if (e['idea_id'] is! String ||
-                !RegExp(
-                  r'^IDEA-[0-9A-HJKMNP-TV-Z]{26}$',
-                ).hasMatch(e['idea_id']) ||
+                !RegExp(r'^IDEA-[0-9A-HJKMNP-TV-Z]{26}$')
+                    .hasMatch(e['idea_id']) ||
                 e['summary'] is! String ||
                 e['path'] is! String) {
               throw const FormatException();

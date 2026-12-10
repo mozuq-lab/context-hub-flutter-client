@@ -20,6 +20,7 @@ part 'repository/intake/items.dart';
 part 'repository/intake/reviews.dart';
 part 'repository/intake/others.dart';
 part 'repository/now_items.dart';
+part 'repository/item_mark_records.dart';
 part 'repository/item_marks.dart';
 part 'repository/item_detail.dart';
 part 'repository/projects.dart';
@@ -87,37 +88,36 @@ class HubRepository {
   /// バックアップから復元できるかの確認結果（本体の`ctx backup verify`の記録）。
   BackupStatus backup = const BackupStatus();
   final Map<String, String> _outstandingItems = {};
-  final Map<String, DateTime> _scheduleTimes = {};
-  final Map<String, String> _latestSchedules = {};
+
+  /// 項目の印の記録（期日・手間・札など。種類は[_itemMarkRecordKinds]）の作成時刻（種類ごとに記録IDごと）と、
+  /// 項目ごとの最新の記録ID（[_ItemMarkRecords.latest]の種類だけ。ほかは空のまま）。
+  final Map<_ItemMarkRecords, Map<String, DateTime>> _markTimes = {
+    for (final kind in _itemMarkRecordKinds) kind: {},
+  };
+  final Map<_ItemMarkRecords, Map<String, String>> _latestMarks = {
+    for (final kind in _itemMarkRecordKinds) kind: {},
+  };
+
+  /// 反映を待っている期日・見直す日の依頼（項目キーごと）。
   final Map<String, String> _outstandingSchedules = {};
 
   /// 反映を待っている、定例の回を片付ける依頼のある項目（項目キー）。[_outstandingSchedules]にも入れる。
   final Set<String> _outstandingRounds = {};
 
-  /// 手間の目安の記録の作成時刻（記録IDごと）と、反映を待っている目安の依頼（項目キーごと）。
-  final Map<String, DateTime> _effortTimes = {};
+  /// 反映を待っている手間の目安の依頼（項目キーごと）。
   final Map<String, String> _outstandingEfforts = {};
-  final Map<String, String> _latestEfforts = {};
 
-  /// 場所・道具の札の記録の作成時刻（記録IDごと）と、反映を待っている札の依頼・最新の記録（項目キーごと）。
-  final Map<String, DateTime> _contextTimes = {};
+  /// 反映を待っている場所・道具の札の依頼（項目キーごと）。
   final Map<String, String> _outstandingContexts = {};
-  final Map<String, String> _latestContexts = {};
 
-  /// 次の一手に添えた資料の記録の作成時刻（記録IDごと）と、反映を待っている資料の依頼・最新の記録（項目キーごと）。
-  final Map<String, DateTime> _itemReferenceTimes = {};
+  /// 反映を待っている次の一手に添えた資料の依頼（項目キーごと）。
   final Map<String, String> _outstandingItemReferences = {};
-  final Map<String, String> _latestItemReferences = {};
 
-  /// 手順の記録の作成時刻（記録IDごと）と、反映を待っている手順の依頼・最新の記録（項目キーごと）。
-  final Map<String, DateTime> _stepTimes = {};
+  /// 反映を待っている手順の依頼（項目キーごと）。
   final Map<String, String> _outstandingSteps = {};
-  final Map<String, String> _latestSteps = {};
 
-  /// 先に済ませることの記録の作成時刻（記録IDごと）と、反映を待っている依頼・最新の記録（項目キーごと）。
-  final Map<String, DateTime> _blockTimes = {};
+  /// 反映を待っている先に済ませることの依頼（項目キーごと）。
   final Map<String, String> _outstandingBlocks = {};
-  final Map<String, String> _latestBlocks = {};
 
   /// 1日の締めの記録（日ごとに最後の締め。日付の古い順）と、消したひとことの締めのID。対応前の本体では空。
   final List<DayClose> dayCloses = [];
@@ -132,18 +132,13 @@ class HubRepository {
   final Map<String, ({List<String> items, DateTime at})> _pendingVocabularies =
       {};
 
-  /// 連絡待ちの記録の作成時刻（記録IDごと）と、反映を待っている印の依頼・最新の記録（項目キーごと）。
-  final Map<String, DateTime> _waitTimes = {};
+  /// 反映を待っている連絡待ちの依頼（項目キーごと）。
   final Map<String, String> _outstandingWaits = {};
-  final Map<String, String> _latestWaits = {};
 
-  /// 「次に話すこと」の記録の作成時刻（記録IDごと）と、反映を待っている印の依頼・最新の記録（項目キーごと）。
-  final Map<String, DateTime> _agendaTimes = {};
+  /// 反映を待っている「次に話すこと」の依頼（項目キーごと）。
   final Map<String, String> _outstandingAgendas = {};
-  final Map<String, String> _latestAgendas = {};
 
-  /// 続いていない定例を「そのまま」にした記録の作成時刻（記録IDごと）と、反映を待っている依頼（項目キーごと）。
-  final Map<String, DateTime> _roundKeepTimes = {};
+  /// 反映を待っている、続いていない定例を「そのまま」にする依頼（項目キーごと）。
   final Map<String, String> _outstandingRoundKeeps = {};
 
   /// 本体が書く増えた・片付けたの週ごとの推移（90_system/item-flow.json）。対応前の本体や読めないときはnull。
@@ -156,15 +151,11 @@ class HubRepository {
   final Map<String, List<String>> _tagsOf = {};
   List<({String tag, String key, int count})>? _tagChoices;
 
-  /// 取りかかり中の記録の作成時刻（記録IDごと）と、反映を待っている印の依頼・最新の記録（項目キーごと）。
-  final Map<String, DateTime> _progressTimes = {};
+  /// 反映を待っている取りかかり中の依頼（項目キーごと）。
   final Map<String, String> _outstandingProgress = {};
-  final Map<String, String> _latestProgress = {};
 
-  /// 「いつかやる」へ移した記録の作成時刻（記録IDごと）と、反映を待っている依頼・最新の記録（項目キーごと）。
-  final Map<String, DateTime> _somedayTimes = {};
+  /// 反映を待っている「いつかやる」へ移す依頼（項目キーごと）。
   final Map<String, String> _outstandingSomedays = {};
-  final Map<String, String> _latestSomedays = {};
 
   /// 本人が付けた印・報告の記録（作った順。詳細画面で開いたときに初めて読む）。
   late final List<_ItemRecord> _itemRecords = _readItemRecords();
@@ -531,6 +522,7 @@ class HubRepository {
     people = readPeople(snapshot.files, _problem);
     _readPersonChanges();
     _readMergeChanges();
+    _readItemMarkRecords();
     _readNowItems();
     _readDayCloses();
     _readHistories();
