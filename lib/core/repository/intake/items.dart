@@ -79,14 +79,14 @@ final _itemOccurrenceKind = _IntakeKind(
 );
 
 /// 項目の印（期日・手間の目安・札など）の依頼の定義。どれも変更後の全体を送り、本体の記録が反映されたNOWの
-/// 項目一覧が同期されるまで反映待ちにする（`_itemRequest`）。[unassigned]ならプロジェクト未定の置き場も指せる。
+/// 項目一覧が同期されるまで反映待ちにする（`_itemRequest`）。[records]は本体が書く記録の種類（受領の記録IDの接頭辞と、
+/// 反映を確かめる作成時刻に使う）。[unassigned]ならプロジェクト未定の置き場も指せる。
 _IntakeKind _itemMarkKind(
   String operation, {
   required bool Function(Map<String, dynamic> m) valid,
   required String Function(HubRepository repo, Map<String, dynamic> m) label,
   required String idField,
-  required String idPrefix,
-  required Map<String, DateTime> Function(HubRepository repo) times,
+  required _ItemMarkRecords records,
   required Map<String, String> Function(HubRepository repo) outstanding,
   required String what,
   bool unassigned = true,
@@ -101,13 +101,13 @@ _IntakeKind _itemMarkKind(
       '${label(repo, read.m)}: ${repo._itemTitle(read.m['project_id'], read.m['item_key'])}',
   accept: (repo, read, r, ack, input) {
     _ackSameItem(r, read.m);
-    read.recordId = _ackRecordId(r, idField, idPrefix);
+    read.recordId = _ackRecordId(r, idField, records.prefix);
   },
   apply: (repo, read, scan) => repo._itemRequest(
     read.item,
     read.m,
     read.recordId,
-    times: times(repo),
+    times: repo._markTimes[records]!,
     outstanding: outstanding(repo),
     what: what,
   ),
@@ -127,8 +127,7 @@ final _itemScheduleKind = _itemMarkKind(
       ? '日付を外す依頼'
       : '日付の依頼（${[if (m['due'] != null) '期日 ${m['due']}${m['repeat'] is Map ? '・${_repeatLabelOf(m['repeat'])}' : ''}', if (m['review_after'] != null) '見直す日 ${m['review_after']}'].join('・')}）',
   idField: 'scheduleId',
-  idPrefix: 'SCH',
-  times: (repo) => repo._scheduleTimes,
+  records: _scheduleRecords,
   outstanding: (repo) => repo._outstandingSchedules,
   what: '日付',
 );
@@ -143,8 +142,7 @@ final _itemEffortKind = _itemMarkKind(
       ? '手間の目安を外す依頼'
       : '手間の目安の依頼（${itemEffortLabels[m['effort']]}）',
   idField: 'effortId',
-  idPrefix: 'EFF',
-  times: (repo) => repo._effortTimes,
+  records: _effortRecords,
   outstanding: (repo) => repo._outstandingEfforts,
   what: '手間の目安',
 );
@@ -166,8 +164,7 @@ final _itemContextsKind = _itemMarkKind(
       ? '場所・道具の札を外す依頼'
       : '場所・道具の札の依頼（${contextsLabel(List<String>.from(m['contexts'] as List))}）',
   idField: 'contextId',
-  idPrefix: 'CTX',
-  times: (repo) => repo._contextTimes,
+  records: _contextRecords,
   outstanding: (repo) => repo._outstandingContexts,
   what: '場所・道具の札',
 );
@@ -188,8 +185,7 @@ final _itemReferencesKind = _itemMarkKind(
       ? '資料を外す依頼'
       : '資料の依頼（${(m['references'] as List).length}件）',
   idField: 'referenceId',
-  idPrefix: 'IREF',
-  times: (repo) => repo._itemReferenceTimes,
+  records: _itemReferenceRecords,
   outstanding: (repo) => repo._outstandingItemReferences,
   what: '資料',
 );
@@ -213,8 +209,7 @@ final _itemWaitKind = _itemMarkKind(
         : '連絡待ちの依頼（${(value as Map)['who'] == null ? '' : '相手: ${value['who']}・'}頼んだ日 ${value['since']}）';
   },
   idField: 'waitId',
-  idPrefix: 'WAIT',
-  times: (repo) => repo._waitTimes,
+  records: _waitRecords,
   outstanding: (repo) => repo._outstandingWaits,
   what: '連絡待ち',
 );
@@ -242,8 +237,7 @@ final _itemSomedayKind = _itemMarkKind(
         : '「いつかやる」へ移す依頼';
   },
   idField: 'somedayId',
-  idPrefix: 'SMD',
-  times: (repo) => repo._somedayTimes,
+  records: _somedayRecords,
   outstanding: (repo) => repo._outstandingSomedays,
   what: '「いつかやる」',
 );
@@ -261,8 +255,7 @@ final _itemStepsKind = _itemMarkKind(
     final next => '手順の依頼（${next.items.length}つのうち${next.done}つ済み）',
   },
   idField: 'stepsId',
-  idPrefix: 'STP',
-  times: (repo) => repo._stepTimes,
+  records: _stepRecords,
   outstanding: (repo) => repo._outstandingSteps,
   what: '手順',
 );
@@ -292,8 +285,7 @@ final _itemBlocksKind = _itemMarkKind(
       ? '先に済ませることを外す依頼'
       : '先に済ませることの依頼（${(m['after'] as List).length}件）',
   idField: 'blocksId',
-  idPrefix: 'BLK',
-  times: (repo) => repo._blockTimes,
+  records: _blockRecords,
   outstanding: (repo) => repo._outstandingBlocks,
   what: '先に済ませること',
 );
@@ -324,8 +316,7 @@ final _itemProgressKind = _itemMarkKind(
         : 'どこまで進んだかの依頼${(value as Map)['note'] is String ? '（${value['note']}）' : ''}';
   },
   idField: 'progressId',
-  idPrefix: 'PROG',
-  times: (repo) => repo._progressTimes,
+  records: _progressRecords,
   outstanding: (repo) => repo._outstandingProgress,
   what: '取りかかり中',
 );
@@ -345,8 +336,7 @@ final _itemAgendaKind = _itemMarkKind(
         : '「次に話すこと」の依頼（相手: ${repo.people[value]?.name ?? value}）';
   },
   idField: 'agendaId',
-  idPrefix: 'AGD',
-  times: (repo) => repo._agendaTimes,
+  records: _agendaRecords,
   outstanding: (repo) => repo._outstandingAgendas,
   what: '次に話すこと',
 );
@@ -375,8 +365,7 @@ final _itemRoundKeepKind = _itemMarkKind(
   valid: (m) => true,
   label: (repo, m) => '続いていない定例を「そのまま」にする依頼',
   idField: 'keepId',
-  idPrefix: 'RKP',
-  times: (repo) => repo._roundKeepTimes,
+  records: _roundKeepRecords,
   outstanding: (repo) => repo._outstandingRoundKeeps,
   what: '定例の「そのまま」',
 );
