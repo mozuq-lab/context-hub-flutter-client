@@ -34,14 +34,16 @@ extension HubMilestones on HubViewState {
         .milestonesOf(project.id)!
         .milestones
         .where((m) => !m.passed && m.id != item.milestoneId);
+    // 今の並びにある節目に入っているときだけ、移す・外すを出す（外した節目を指す古い印には出さない）。
+    final inMilestone = repo.milestoneOfItem(project.id, item) != null;
     return [
       if (open.isNotEmpty)
         PopupMenuItem(
           key: Key('milestone-item-$tag'),
           value: () => milestoneItem(project, item),
-          child: Text(item.milestoneId == null ? '節目に入れる' : '別の節目へ移す'),
+          child: Text(inMilestone ? '別の節目へ移す' : '節目に入れる'),
         ),
-      if (item.milestoneId != null)
+      if (inMilestone)
         PopupMenuItem(
           key: Key('milestone-item-clear-$tag'),
           value: () => _sendItemMilestone(

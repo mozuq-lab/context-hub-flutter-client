@@ -234,7 +234,7 @@ bool _milestoneRequestEntry(Object? raw) =>
     raw.keys.every(
       (k) => const ['id', 'title', 'target', 'passed_on', 'note'].contains(k),
     ) &&
-    (raw['id'] == null ||
+    (!raw.containsKey('id') ||
         raw['id'] is String && milestoneIdPattern.hasMatch(raw['id'])) &&
     validMilestoneTitle(raw['title'], 1000) &&
     (raw['target'] == null || validScheduleDate(raw['target'])) &&

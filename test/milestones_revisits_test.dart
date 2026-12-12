@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/intake_features.dart';
+import 'package:context_hub_client/core/models.dart' show digest;
 import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
@@ -521,6 +522,89 @@ void main() {
     );
   });
 
+  test('本体が断った節目・振り分け・読み返しの依頼は、理由を示し、次の依頼を妨げない', () async {
+    final access = TempAccess();
+    await access.init();
+    try {
+      final files = threeMilestones();
+      final repo = HubRepository(fixture(files));
+      final item = repo.projects[projectId]!.nowItems.first;
+      final service = CaptureService(access, location);
+      final saved = [
+        await service.saveProjectMilestones(
+          'e1111111-2222-4333-8444-555555555555',
+          projectId,
+          repo.milestonesOf(projectId)!.recordId,
+          const [
+            Milestone(id: null, title: '試作'),
+            Milestone(id: null, title: '公開'),
+          ],
+        ),
+        await service.saveItemMilestone(
+          'e2222222-2222-4333-8444-555555555555',
+          projectId,
+          item,
+          ms1,
+        ),
+        await service.saveRecordRevisit(
+          'e3333333-2222-4333-8444-555555555555',
+          inputId,
+          on: null,
+          reason: 'read',
+        ),
+      ];
+      final reasons = [
+        {'code': 'milestone-refused', 'cause': 'duplicate'},
+        {'code': 'milestone-refused', 'cause': 'passed'},
+        {'code': 'revisit-refused', 'cause': 'unchanged'},
+      ];
+      final withErrors = {...files};
+      for (final (i, r) in saved.indexed) {
+        final path = 'Input/${r.requestId}.md';
+        withErrors[path] = (await access.readRequest(location, r.requestId))!;
+        withErrors['90_system/intake-errors/${digest(path)}.json'] = jsonEncode(
+          {
+            'schema_version': 1,
+            'path': path,
+            'file_hash': digest(withErrors[path]!),
+            'status': 'error',
+            'code': 'x',
+            'updated_at': '2026-12-12T10:00:00Z',
+            'reason': reasons[i],
+          },
+        );
+      }
+      final refused = HubRepository(fixture(withErrors));
+      expect(refused.milestonesRequestIdFor(projectId), isNull);
+      expect(refused.itemMilestoneRequestIdFor(item.key), isNull);
+      expect(refused.revisitRequestIdFor(inputId), isNull);
+      String detail(int i) =>
+          refused.intake.firstWhere((x) => x.id == saved[i].requestId).detail;
+      expect(detail(0), contains('同じ名前の節目が2つあります'));
+      expect(detail(1), contains('越えた節目には、項目を入れられません'));
+      expect(detail(2), contains('外す読み返しの予約はありません'));
+    } finally {
+      await access.directory.delete(recursive: true);
+    }
+  });
+
+  test('本体が読まない形の節目の記録（目標日のnull・上限を超える数）は今の並びにしない', () {
+    for (final milestones in [
+      [
+        {'id': ms1, 'title': '試作', 'target': null},
+      ],
+      [
+        for (var i = 1; i <= 7; i++) {'id': ulidId('MS', i), 'title': '節目$i'},
+      ],
+    ]) {
+      final repo = HubRepository(
+        fixture(withMilestones(fixtureFiles(), milestones)),
+      );
+      expect(repo.milestonesOf(projectId), isNull);
+      expect(repo.problemPaths, isNotEmpty);
+    }
+  });
+
   testWidgets('プロジェクトの画面で節目を足し、項目を節目に入れる', (tester) async {
     tester.view.physicalSize = const Size(1280, 1600);
     tester.view.devicePixelRatio = 1;
@@ -671,5 +755,47 @@ void main() {
     await tester.pumpAndSettle();
     final set = parseMarkdown(access.requests.values.single).meta;
     expect((set['on'], set['note']), ('2099-01-10', '読み直す'));
+  });
+
+  testWidgets('「今日読み返す」が上限を超えたら、すべて表示で残りも並べる', (tester) async {
+    tester.view.physicalSize = const Size(1280, 2400);
+    tester.view.devicePixelRatio = 1;
+    final access = MemoryUIAccess();
+    await access.init();
+    var files = fixtureFiles();
+    // 元の記録が同じ予約は1件にまとまるので、記録を変えて6件の予約を作る。
+    final memo = parseMarkdown(files[inputPath]!);
+    for (var i = 1; i <= 6; i++) {
+      final id = 'IN-01KB${i.toString().padLeft(22, '0')}';
+      files['00_inbox/2026-09-14_$id.md'] = encodePacket({
+        ...memo.meta,
+        'id': id,
+        'source_event_id': 'fixture-$i',
+      }, 'メモ$i');
+      files = withRevisit(files, n: i, input: id, on: '2026-12-0$i');
+    }
+    access.current = fixture(files);
+    final c = HubController(access, sampleLoader: () async => files);
+    addTearDown(() {
+      c.dispose();
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    await tester.pumpWidget(ContextHubApp(controller: c));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('サンプルで試す'));
+    await tester.pumpAndSettle();
+    expect(find.text('今日読み返す（6件）'), findsOneWidget);
+    expect(
+      find.byKey(const Key('home-revisit-IN-01KB0000000000000000000006')),
+      findsNothing,
+    );
+    await tester.ensureVisible(find.byKey(const Key('home-revisits-more')));
+    await tester.tap(find.byKey(const Key('home-revisits-more')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('home-revisit-IN-01KB0000000000000000000006')),
+      findsOneWidget,
+    );
   });
 }

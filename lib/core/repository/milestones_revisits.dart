@@ -14,6 +14,16 @@ extension HubRepositoryMilestonesRevisits on HubRepository {
   static final _milestonesPath = RegExp(
     r'^90_system/project-milestones/(PMS-[0-9A-HJKMNP-TV-Z]{26})\.json$',
   );
+  static const _milestonesRecordKeys = {
+    'schema_version',
+    'id',
+    'project_id',
+    'milestones',
+    'base',
+    'source',
+    'source_event_id',
+    'changed_at',
+  };
   static final _revisitPath = RegExp(
     r'^90_system/record-revisits/(RRV-[0-9A-HJKMNP-TV-Z]{26})\.json$',
   );
@@ -29,8 +39,19 @@ extension HubRepositoryMilestonesRevisits on HubRepository {
           _noteNewer(e.key);
           continue;
         }
-        final at = timestamp(j['changed_at']), list = j['milestones'];
+        final at = timestamp(j['changed_at']),
+            list = j['milestones'],
+            source = j['source'],
+            event = j['source_event_id'];
+        // 本体の記録の形（projectMilestonesRecordSchema）と同じ。本体が読まない記録を今の並びにしない。
         if (j['schema_version'] != 1 ||
+            j.keys.any((k) => !_milestonesRecordKeys.contains(k)) ||
+            !j.containsKey('base') ||
+            source is! String ||
+            source.isEmpty ||
+            source.length > 200 ||
+            (j.containsKey('source_event_id') &&
+                (event is! String || event.isEmpty || event.length > 200)) ||
             j['id'] != match.group(1) ||
             j['project_id'] is! String ||
             !projectIdPattern.hasMatch(j['project_id']) ||
@@ -38,6 +59,7 @@ extension HubRepositoryMilestonesRevisits on HubRepository {
                 (j['base'] is! String ||
                     !milestonesRecordIdPattern.hasMatch(j['base']))) ||
             list is! List ||
+            list.length > milestonesMax ||
             at == null) {
           throw const FormatException();
         }
@@ -181,27 +203,18 @@ extension HubRepositoryMilestonesRevisits on HubRepository {
   }
 
   /// 元の記録の最新の訂正（なければ元の記録）。
-  HubRecord _latestOfRoot(HubRecord root) {
-    var latest = root;
-    for (var depth = 0; depth < 100; depth++) {
-      final next = _inputs.values
-          .where((r) => r.metadata['corrects_input_id'] == latest.sourceId)
-          .firstOrNull;
-      if (next == null) break;
-      latest = next;
-    }
-    return latest;
-  }
+  HubRecord _latestOfRoot(HubRecord root) =>
+      correctionChainOf(root.id)?.last ?? root;
 
   /// この記録（訂正のIDでもよい）に今付いている予約。付いていなければnull。
   RecordRevisit? revisitOf(String inputId) {
-    final r = latestRevisits(_revisits)[revisitRootOf(inputId)];
+    final r = _latestRevisits[revisitRootOf(inputId)];
     return r == null || r.on == null ? null : r;
   }
 
   /// この記録の最新の予約の記録ID（外した記録を含む）。
   String? latestRevisitIdFor(String inputId) =>
-      latestRevisits(_revisits)[revisitRootOf(inputId)]?.id;
+      _latestRevisits[revisitRootOf(inputId)]?.id;
 
   /// 反映を待っている、この記録の読み返しの依頼。
   String? revisitRequestIdFor(String inputId) =>
@@ -213,7 +226,7 @@ extension HubRepositoryMilestonesRevisits on HubRepository {
   ) {
     final due = <DueRevisit>[];
     var upcoming = 0, missing = 0;
-    for (final r in latestRevisits(_revisits).values) {
+    for (final r in _latestRevisits.values) {
       final on = r.on;
       if (on == null) continue;
       if (on.compareTo(today) > 0) {
@@ -261,7 +274,7 @@ extension HubRepositoryMilestonesRevisits on HubRepository {
       item.detail = 'Mac miniが受け取り済み。読み返しの記録の同期を待っています。';
       return;
     }
-    item.detail = latestRevisits(_revisits)[root]?.id == recordId
+    item.detail = _latestRevisits[root]?.id == recordId
         ? '読み返しの予約をMac miniが反映しました。'
         : '読み返しの予約をMac miniが反映しました（その後に別の判断があります）。';
   }

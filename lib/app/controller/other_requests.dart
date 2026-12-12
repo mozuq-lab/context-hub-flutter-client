@@ -380,6 +380,8 @@ extension HubControllerOtherRequests on HubController {
     String? reason,
   }) {
     late int noteMax;
+    // 訂正のIDで頼まれても、元の記録のIDで送る（同じ内容の再試行を同じ操作にするため）。
+    late String root;
     return _confirmedRequest(
       (parsed) {
         final features = parsed.intakeFeatures;
@@ -395,17 +397,18 @@ extension HubControllerOtherRequests on HubController {
         if (note != null && !validRevisitNote(note, noteMax)) {
           throw StateError('ひとことは$noteMax文字以内の1行で、前後に空白を付けずに書いてください。');
         }
-        final input = parsed.inputRecord(parsed.revisitRootOf(inputId));
+        root = parsed.revisitRootOf(inputId);
+        final input = parsed.inputRecord(root);
         if (input == null) {
           throw StateError('記録が見つかりません。同期してから、表示を確認してください。');
         }
         if (input.kind != 'memo' && input.kind != 'work-summary') {
           throw StateError('読み返す日を付けられるのはメモと作業要約だけです。');
         }
-        if (parsed.revisitRequestIdFor(inputId) != null) {
+        if (parsed.revisitRequestIdFor(root) != null) {
           throw StateError('この記録の読み返しの依頼が反映待ちです。保存と反映を確認してください。');
         }
-        final current = parsed.revisitOf(inputId);
+        final current = parsed.revisitOf(root);
         if (on == null && current == null) {
           throw StateError('この記録に読み返す日は付いていません。');
         }
@@ -413,11 +416,11 @@ extension HubControllerOtherRequests on HubController {
           throw StateError('読み返す日は変わっていません。');
         }
         // 元の記録と最新の判断の記録を含め、同じ内容の再試行だけを同じ操作にする。
-        return 'record-revisit/${parsed.revisitRootOf(inputId)}/${parsed.latestRevisitIdFor(inputId) ?? '-'}/${on ?? reason}/${digest(jsonEncode([note]))}';
+        return 'record-revisit/$root/${parsed.latestRevisitIdFor(root) ?? '-'}/${on ?? reason}/${digest(jsonEncode([note]))}';
       },
       (service, parsed, operation) => service.saveRecordRevisit(
         operation,
-        inputId,
+        root,
         on: on,
         note: note,
         reason: reason,

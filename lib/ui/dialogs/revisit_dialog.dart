@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
 import '../../app/controller.dart';
 import '../../core/models.dart';
@@ -44,7 +45,9 @@ class _RevisitDialogState extends State<RevisitDialog> {
     super.dispose();
   }
 
-  String? get noteValue => note.text.trim().isEmpty ? null : note.text.trim();
+  // 本体と同じくNFCにそろえる（変わっていないかを本体と同じ形で比べるため）。
+  String? get noteValue =>
+      note.text.trim().isEmpty ? null : unicode.nfc(note.text.trim());
   String? get noteProblem {
     final v = noteValue;
     return v == null || validRevisitNote(v, widget.noteMaxChars)

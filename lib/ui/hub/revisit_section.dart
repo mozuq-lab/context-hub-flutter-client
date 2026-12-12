@@ -35,7 +35,7 @@ extension HubRevisits on HubViewState {
       ),
       if (due.isNotEmpty)
         groupCard([
-          for (final d in due.take(limits.homeLimit))
+          for (final d in revisitsExpanded ? due : due.take(limits.homeLimit))
             ListTile(
               key: Key('home-revisit-${d.revisit.inputId}'),
               dense: true,
@@ -54,11 +54,17 @@ extension HubRevisits on HubViewState {
             ),
         ]),
       if (due.length > limits.homeLimit)
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text(
-            'ほかに${due.length - limits.homeLimit}件あります（記録の画面の「また読む日」から確かめられます）。',
-            style: noteStyle(context),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            key: const Key('home-revisits-more'),
+            onPressed: () =>
+                refresh(() => revisitsExpanded = !revisitsExpanded),
+            child: Text(
+              revisitsExpanded
+                  ? '先頭の${limits.homeLimit}件だけにする'
+                  : 'ほか${due.length - limits.homeLimit}件もすべて表示',
+            ),
           ),
         ),
       if (missing > 0)

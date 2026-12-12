@@ -844,6 +844,10 @@ extension HubControllerItemMarks on HubController {
             throw StateError('越えた節目には入れられません。');
           }
         }
+        // 節目の並びの変更が反映される前に振り分けると、外した節目を指すことがある。
+        if (parsed.milestonesRequestIdFor(projectId) != null) {
+          throw StateError('このプロジェクトの節目の変更が反映されるまで待ってから依頼してください。');
+        }
         if (parsed.itemMilestoneRequestIdFor(itemKey) != null) {
           throw StateError('この項目の節目は依頼済みです。保存と反映を確認してください。');
         }

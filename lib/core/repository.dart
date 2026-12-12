@@ -156,6 +156,11 @@ class HubRepository {
   final List<RecordRevisit> _revisits = [];
   final Map<String, String> _outstandingRevisits = {};
 
+  /// 記録ごとに、本人が最後に判断した予約の記録（読み込んだ後に初めて求める）。
+  late final Map<String, RecordRevisit> _latestRevisits = latestRevisits(
+    _revisits,
+  );
+
   /// 反映を待っている、続いていない定例を「そのまま」にする依頼（項目キーごと）。
   final Map<String, String> _outstandingRoundKeeps = {};
 

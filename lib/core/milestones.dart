@@ -93,6 +93,7 @@ class Milestone {
 
   /// 記録の1件。形が合わなければnull。
   static Milestone? tryParse(Object? raw) {
+    // 本体の記録の形（milestoneSchema）と同じ。目標日・越えた日・ひとことは、ないときは欄ごと書かない。
     if (raw is! Map ||
         raw.keys.any(
           (k) =>
@@ -100,12 +101,13 @@ class Milestone {
         ) ||
         raw['id'] is! String ||
         !milestoneIdPattern.hasMatch(raw['id']) ||
-        !validMilestoneTitle(raw['title'], 1000) ||
-        (raw['target'] != null && !validScheduleDate(raw['target'])) ||
-        (raw['passed_on'] != null && !validScheduleDate(raw['passed_on'])) ||
-        (raw['note'] != null &&
-            (!validMilestoneNote(raw['note'], 1000) ||
-                raw['passed_on'] == null))) {
+        !validMilestoneTitle(raw['title']) ||
+        (raw.containsKey('target') && !validScheduleDate(raw['target'])) ||
+        (raw.containsKey('passed_on') &&
+            !validScheduleDate(raw['passed_on'])) ||
+        (raw.containsKey('note') &&
+            (!validMilestoneNote(raw['note']) ||
+                !raw.containsKey('passed_on')))) {
       return null;
     }
     return Milestone(

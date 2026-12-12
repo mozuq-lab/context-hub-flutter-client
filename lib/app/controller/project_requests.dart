@@ -390,6 +390,12 @@ extension HubControllerProjectRequests on HubController {
         if (parsed.milestonesRequestIdFor(projectId) != null) {
           throw StateError('このプロジェクトの節目の依頼が反映待ちです。保存と反映を確認してください。');
         }
+        // 振り分けの依頼が反映される前に節目を外すと、振り分けが断られることがある。
+        if (found.nowItems.any(
+          (i) => parsed.itemMilestoneRequestIdFor(i.key) != null,
+        )) {
+          throw StateError('このプロジェクトの項目の節目への振り分けが反映されるまで待ってから依頼してください。');
+        }
         if (next.length > limits.max) {
           throw StateError('節目は1つのプロジェクトに${limits.max}つまでです。');
         }
