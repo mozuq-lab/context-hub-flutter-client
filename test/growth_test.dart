@@ -10,6 +10,7 @@ import 'fixtures.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/policies.dart';
 import 'package:context_hub_client/core/repository.dart';
+import 'package:context_hub_client/core/review_candidates.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 
 /// 固定参照の本体で、端末からのメモを[count]件受け付けて整理したVaultを作る。

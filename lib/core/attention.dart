@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'models.dart' show digest;
 import 'repository.dart';
+import 'review_candidates.dart';
 
 /// 本人の判断を待っているもの。確認待ちの候補、作業記録の下書き、手で書き換えて止まったNOW。
 ///

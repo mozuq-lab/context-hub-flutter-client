@@ -526,6 +526,13 @@
 - 今日の3つ: 持ち越した定例を選び直すと、期日は選んだ時点のものにすること（`test/today_test.dart`）。
 - 本体の新しい断りの理由（古い案への判断など）: `scripts/check_review_sequence_protocol.mjs`は、理由を示さない本体（固定参照）と、理由を記録する本体のどちらでも通るようにしました。
 
+## review_candidates.dartの分割（2026-12-12）
+
+- Linux上のFlutter 3.47.9で、静的解析の指摘なし、共通テスト（933件）はすべて成功。本体の固定参照は変えていません。
+- `lib/core/review_candidates.dart`（916行）の分割は振る舞いを変えない移動です。型を`lib/core/review_candidates/`の`targets.dart`・`candidate.dart`へ、`ReviewRepository`のメソッドを`index.dart`・`requests.dart`・`groups.dart`の拡張へ移し、コンストラクターの中身（確認待ち一覧の読み取り）は拡張の`_readIndex`にしてコンストラクターから呼びます。元のファイルの行と分割後の行を突き合わせ、意図した変更（拡張の宣言・クラスに残したフィールドの並びの寄せ集め・静的メンバーの`ReviewRepository.`や拡張の名前での修飾・拡張のメソッドを使うファイルでの`review_candidates.dart`の読み込み）だけであることを確かめました。寄せ集めたフィールドの初期値は空の値か、読み込んだ後に初めて求める遅延の値で、並びが変わっても結果は同じです。拡張の中で使うメンバー名と、読み込んでいるライブラリのトップレベルの名前に重なりがないことも確かめました。
+- 名前か別名が同じ案の一覧（`sameNamed`）を確かめるテストを足しました（`test/proposal_requests_test.dart`）。
+- 未検証: Mac・Androidの実機での表示（ネイティブ側の変更はありません）。
+
 ## 再検証
 
 基本検証は `scripts/verify.sh`、release生成は `scripts/build.sh macos` と `scripts/build.sh android` です。上流protocol検査はDartテストから本体を呼び出します。GitHub Actions（`.github/workflows/ci.yml`）も、push・pull requestごとにLinux上で `scripts/verify.sh` を実行します（submoduleを含めて取得し、Node 24とFlutter 3.47.9を用意します。actionsはcommitのSHAで固定し、権限は`contents: read`だけです）。MacのSwift検査とビルド、Androidのビルドは含みません。Release用のビルドと公開は別のワークフロー（`.github/workflows/release.yml`。READMEの「リリースの自動公開」）で、pull requestで `android/`・`macos/`・`scripts/build.sh` などを変えたときも、両OSのビルドだけを確かめます。

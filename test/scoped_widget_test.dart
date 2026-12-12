@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/models.dart';
+import 'package:context_hub_client/core/review_candidates.dart';
 import 'package:context_hub_client/ui/review_view.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'policy_test.dart' show scopedFiles;

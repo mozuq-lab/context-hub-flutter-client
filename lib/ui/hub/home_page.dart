@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
+import '../../core/review_candidates.dart';
 import '../dialogs/pin_order_dialog.dart';
 import '../labels.dart';
 import '../markdown_view.dart';
