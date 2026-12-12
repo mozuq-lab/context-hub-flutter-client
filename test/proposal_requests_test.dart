@@ -1029,9 +1029,15 @@ void main() {
       );
       expect(access.writes, 1);
       // 待つ理由の案と名前か別名が同じ案は、代表の案だけ（画面はこの一覧で、どの案と重なるかを示す）。
+      // 代表の案の名前を含むだけの案（「読書ノートアプリ」）は、名前が一致しないので含めない。
+      expect(
+        c.review!.byId(members.first.id)!.title,
+        contains(c.review!.byId(lead.id)!.title),
+      );
       expect(
         c.review!
             .sameNamed(c.review!.byId(members.last.id)!, [
+              c.review!.byId(members.first.id)!,
               c.review!.byId(lead.id)!,
               c.review!.byId(single.id)!,
             ])

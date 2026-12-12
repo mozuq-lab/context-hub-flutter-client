@@ -50,8 +50,9 @@ extension ReviewRepositoryIndex on ReviewRepository {
         for (final page in pages) {
           try {
             final path = page['path'] as String;
-            if (!RegExp(r'^90_system/review/page-\d{5}\.json$')
-                    .hasMatch(path) ||
+            if (!RegExp(
+                  r'^90_system/review/page-\d{5}\.json$',
+                ).hasMatch(path) ||
                 !seen.add(path)) {
               throw const FormatException();
             }
@@ -223,8 +224,9 @@ extension ReviewRepositoryIndex on ReviewRepository {
       }
     }
     if (d['supersedes'] != null &&
-        !RegExp(r'^KNW-[0-9A-HJKMNP-TV-Z]{26}$')
-            .hasMatch(d['supersedes'] as String)) {
+        !RegExp(
+          r'^KNW-[0-9A-HJKMNP-TV-Z]{26}$',
+        ).hasMatch(d['supersedes'] as String)) {
       throw const FormatException();
     }
     // 同じ対象を指すプロジェクト案のまとめ。代表の案（duplicates）とまとめられた案（duplicateOf）は両立しない。
@@ -274,8 +276,9 @@ extension ReviewRepositoryIndex on ReviewRepository {
     final sha = RegExp(r'^[a-f0-9]{64}$');
     for (final e in deps.entries) {
       if (!validPath(e.key) ||
-          !RegExp(r'^(00_inbox|10_projects|30_knowledge|90_system)/')
-              .hasMatch(e.key) ||
+          !RegExp(
+            r'^(00_inbox|10_projects|30_knowledge|90_system)/',
+          ).hasMatch(e.key) ||
           (e.value != null &&
               (e.value is! String || !sha.hasMatch(e.value as String)))) {
         throw const FormatException();
