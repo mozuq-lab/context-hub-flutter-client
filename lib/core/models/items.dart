@@ -110,8 +110,13 @@ class NowItemRef {
     this.somedayReviewed,
     this.after,
     this.rounds,
+    this.worked,
   });
   final String key, section, label, text, inputId;
+
+  /// 作業したAIが作業要約でこの項目を進めたと名指しした、いちばん新しい記録（本体の項目一覧の`worked`）。
+  /// 名指しのない項目・名指しを知らない本体・形の合わない記録ではnull。
+  final ItemWorked? worked;
 
   /// 定例の続き具合（本体のitem-rounds）。回の記録のない定例・繰り返しのない項目・続き具合を知らない本体ではnull。
   final ItemRounds? rounds;
@@ -236,13 +241,62 @@ bool validProgressNote(Object? note, [int max = progressNoteChars]) =>
 /// 本体のNOWの行末と同じ、取りかかり中の表示（ひとことは含めない）。
 String progressLabel(NowItemRef item) => '取りかかり中 ${item.progressSince}から';
 
-/// 印もひとことも[staleDays]日以上更新していない取りかかり中か。
+/// 作業したAIが作業要約で項目を名指しした記録（本体のnowItemSchemaの`worked`）。[on]は作業要約を書いた日（YYYY-MM-DD）、
+/// [state]は進めた（progressed）か終えたかも（maybe-done）、[tool]は作業したツール（あれば）。
+class ItemWorked {
+  const ItemWorked({
+    required this.on,
+    required this.inputId,
+    required this.state,
+    this.tool,
+  });
+  final String on, inputId, state;
+  final String? tool;
+
+  /// 本体のworkedStateLabelsと同じ表示。
+  static const stateLabels = {'progressed': '進めた', 'maybe-done': '終えたかも'};
+  String get stateLabel => stateLabels[state] ?? state;
+
+  /// 項目一覧の`worked`。形が合わなければnull（項目一覧の全体は捨てない）。
+  static ItemWorked? tryParse(Object? raw) {
+    if (raw is! Map ||
+        !validScheduleDate(raw['on']) ||
+        raw['input_id'] is! String ||
+        !_inputIdPattern.hasMatch(raw['input_id'] as String) ||
+        !stateLabels.containsKey(raw['state']) ||
+        (raw['tool'] != null &&
+            (raw['tool'] is! String || (raw['tool'] as String).isEmpty))) {
+      return null;
+    }
+    return ItemWorked(
+      on: raw['on'] as String,
+      inputId: raw['input_id'] as String,
+      state: raw['state'] as String,
+      tool: raw['tool'] as String?,
+    );
+  }
+}
+
+/// 作業したAIの名指しの表示（「作業したAI（Claude Code）が2026-12-10に「進めた」と添えた」）。名指しがなければnull。
+String? workedLabel(NowItemRef item) {
+  final w = item.worked;
+  if (w == null || item.resolved) return null;
+  return '作業したAI${w.tool == null ? '' : '（${w.tool}）'}が${w.on}に「${w.stateLabel}」と添えた';
+}
+
+/// 取りかかり中の項目が最後に動いた日（本体のprogressMovedと同じ）: 印・ひとことの更新と、作業したAIの名指しの新しいほう。
+String progressMoved(NowItemRef item) {
+  final updated = item.progressUpdated!, worked = item.worked?.on;
+  return worked != null && worked.compareTo(updated) > 0 ? worked : updated;
+}
+
+/// 印もひとことも、作業要約での名指しも[staleDays]日以上ない取りかかり中か。
 bool progressStale(NowItemRef item, String today, int staleDays) =>
-    item.progressing && waitingDays(item.progressUpdated!, today) >= staleDays;
+    item.progressing && waitingDays(progressMoved(item), today) >= staleDays;
 
 /// 取りかかり中の詳しい表示（本体のprogressDetailと同じ: 始めてからの日数、止まっていれば更新のない日数、ひとこと）。
 String progressDetail(NowItemRef item, String today, int staleDays) {
-  final quiet = waitingDays(item.progressUpdated!, today);
+  final quiet = waitingDays(progressMoved(item), today);
   return [
     '取りかかり中 ${item.progressSince}から${waitingDays(item.progressSince!, today)}日',
     if (quiet >= staleDays) '$quiet日更新なし',

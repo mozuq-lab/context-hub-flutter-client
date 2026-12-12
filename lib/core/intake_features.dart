@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'happened.dart' show defaultMaxBackdateDays;
 import 'models.dart' as models show itemEfforts;
 import 'models.dart' show askQuestionChars, somedayReviewDaysDefault;
+import 'due_load.dart' show DueLoadSettings;
 
 /// 本体の「プロジェクト未定」の行を指す、項目の置き場（記録と依頼の`project_id`に入る）。
 const unassignedScope = '_unassigned';
@@ -45,9 +46,14 @@ class IntakeFeatures {
     this.itemReferenceLimits,
     this.attachmentLimits,
     this.archiveAfterDays,
+    this.dueLoad,
   });
   static const none = IntakeFeatures._({}, {});
   final Set<String> operations, captureFields;
+
+  /// 期日が重なる日の数え方（本体の`due_load`: 今日から数える日数・1日の件数と手間の合計（時間）の目安・手間の目安を時間に直した値）。
+  /// 書かれていない本体ではnull（期日が重なる日を示さない）。
+  final DueLoadSettings? dueLoad;
 
   /// 出来事の日付をさかのぼれる日数（本体の`capture.maxBackdateDays`）。書かれていなければ本体の既定と同じ365日。
   final int maxBackdateDays;
@@ -455,6 +461,7 @@ class IntakeFeatures {
             (maxChars: chars, maxLines: lines, backDays: days),
           _ => null,
         },
+        dueLoad: DueLoadSettings.tryParse(m['due_load']),
         stepLimits: switch (m['item_steps']) {
           {
             'min': final int min,

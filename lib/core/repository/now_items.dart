@@ -281,6 +281,8 @@ extension HubRepositoryNowItems on HubRepository {
       after: after,
       // 定例の続き具合。形が合わないときは続き具合だけを出さない（項目一覧の全体は捨てない）。
       rounds: ItemRounds.tryParse(i['rounds']),
+      // 作業したAIの名指し。形が合わないときは名指しだけを出さない。
+      worked: r == null ? ItemWorked.tryParse(i['worked']) : null,
     );
   }
 

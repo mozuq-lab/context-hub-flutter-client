@@ -87,6 +87,17 @@ extension HubProgress on HubViewState {
     );
   }
 
+  /// 作業したAIが作業要約でこの項目を名指しした日と、進めた・終えたかも（行の下に添える。完了にするかは本人が決める）。
+  Widget workedLine(NowItemRef item) {
+    final label = workedLabel(item);
+    if (label == null) return const SizedBox.shrink();
+    return Text(
+      label,
+      key: Key('worked-label-${item.key.substring(0, 12)}'),
+      style: Theme.of(context).textTheme.bodySmall,
+    );
+  }
+
   /// 今日から取りかかり中にする（ひとことは後から「どこまで進んだか書く」で足す）。
   Future<void> startProgress(String scope, NowItemRef item) => _sendProgress(
     scope,

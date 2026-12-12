@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/due_load.dart';
 import '../../core/models.dart';
 import '../parts.dart';
 import 'schedule_fields.dart';
@@ -11,8 +12,16 @@ class ScheduleDialog extends StatefulWidget {
     required this.item,
     this.repeatSupported = false,
     this.weekdaysSupported = false,
+    this.load,
+    this.scope,
   });
   final NowItemRef item;
+
+  /// 期日が重なる日の数え方と今の重なり（本体が数え方を書いていなければnull）。期日を選んだ日の件数と手間を示す。
+  final DueLoad? load;
+
+  /// 項目の置き場（プロジェクトIDかプロジェクト未定）。重なりの数えからこの項目自身を除くのに使う。
+  final String? scope;
 
   /// 本体が繰り返し（定例）に対応している。対応していなければ選ばせない。
   final bool repeatSupported;
@@ -65,6 +74,50 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
     }
   }
 
+  /// 選んだ期日の日の件数と手間の合計。重なる日になるなら、近くの空いている日を選べるように示す。
+  List<Widget> loadHint(String? on, RepeatRule? repeat) {
+    final load = widget.load, scope = widget.scope;
+    if (load == null || scope == null || on == null || problem(due) != null) {
+      return const [];
+    }
+    final p = dueLoadPlacement(load, on, scope, widget.item, repeat: repeat);
+    if (p == null) return const [];
+    final hours = p.hours > 0 ? '・手間 約${hoursLabel(p.hours)}' : '';
+    final scheme = Theme.of(context).colorScheme;
+    return [
+      const SizedBox(height: 8),
+      Text(
+        p.crowded
+            ? '${dateWithWeekday(on)}はこの項目を入れて${p.count}件$hoursになり、期日が重なる日です（目安: 1日${load.settings.maxItems}件・${hoursLabel(load.settings.maxHours)}まで）。'
+            : p.others == 0
+            ? '${dateWithWeekday(on)}にほかの期日はありません。'
+            : '${dateWithWeekday(on)}はこの項目を入れて${p.count}件$hoursです。',
+        key: const Key('schedule-load'),
+        style: TextStyle(fontSize: 12, color: p.crowded ? scheme.error : null),
+      ),
+      if (p.free.isNotEmpty) ...[
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            const Text('近くの空いている日:', style: TextStyle(fontSize: 12)),
+            for (final d in p.free)
+              ActionChip(
+                key: Key('schedule-load-free-$d'),
+                label: Text(dateWithWeekday(d)),
+                onPressed: () => setState(() {
+                  due.text = d;
+                  dueChanged();
+                }),
+              ),
+          ],
+        ),
+      ],
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final nextDue = value(due), nextReview = value(review);
@@ -104,6 +157,7 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
                 due,
                 onChanged: dueChanged,
               ),
+              ...loadHint(nextDue, nextRepeat),
               if (widget.repeatSupported) ...[
                 const SizedBox(height: 14),
                 const Text('繰り返し（定例）', style: TextStyle(fontSize: 13)),

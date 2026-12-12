@@ -547,6 +547,7 @@ extension HubUnassigned on HubViewState {
             style: Theme.of(context).textTheme.bodySmall,
           ),
         if (item.progressing) progressLine(item),
+        if (item.worked != null) workedLine(item),
         if (!item.resolved) agendaLine(item),
         unassignedItemActions(item),
       ],

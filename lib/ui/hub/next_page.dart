@@ -8,6 +8,7 @@ import '../labels.dart';
 import '../parts.dart';
 import '../theme.dart';
 import 'home_page.dart';
+import 'due_load_section.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
@@ -489,6 +490,8 @@ extension HubNext on HubViewState {
           ),
           entryCard([for (final e in entries) crossEntry(e)]),
         ],
+      // 期日が重なる日は、期日の欄の後に置く（ずらす項目を選ぶため）。絞り込み中は出さない。
+      if (section == 'next' && !filtering) ...dueLoadNext(),
       for (final project in projects)
         if (listed[project.id]! case final entries
             when entries.isNotEmpty ||

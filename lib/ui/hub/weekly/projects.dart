@@ -1,0 +1,184 @@
+part of '../weekly_page.dart';
+
+/// 週次レビューの「進行中のプロジェクト」の段。
+extension HubWeeklyProjects on HubViewState {
+  /// 「進行中のプロジェクト」の段: 領域の見渡し、次の一手がないプロジェクト、長く残っている項目、止まった取りかかり中、残りが増えている置き場、片付いたかも。
+  List<Widget> weeklyProjectsStep(WeeklyFrame f) {
+    final now = f.now, today = f.today, review = f.review;
+    final body = <Widget>[];
+    final empty = weeklyEmptyProjects,
+        lingering = weeklyLingering,
+        stalled = weeklyStalledProgress,
+        hinted = [
+          for (final p in review.projects)
+            if (p.hints > 0)
+              if (repo.projects[p.id] case final project?
+                  when project.active && !project.merged)
+                (project, p.hints),
+        ];
+    body.add(
+      Text(
+        '進行中のプロジェクトを1つずつ確かめます。次の一手がなければ足すか、休止・完了にします。根拠のメモから次の一手は${review.nextStaleDays}日、未解決は${review.openStaleDays}日以上たった項目は、まだ続けるかを決めてください（期日・見直す日を付けた項目は除いています）。',
+        style: const TextStyle(fontSize: 12),
+      ),
+    );
+    // 領域を付けていれば、先に領域ごとの数を見渡す（進行中のない領域・長く動いていない領域を示す）。
+    if (repo.usesAreas) {
+      body.add(const SizedBox(height: 12));
+      body.add(
+        Column(
+          key: const Key('weekly-areas'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('領域を見渡す', style: Theme.of(context).textTheme.titleSmall),
+            for (final a in repo.areaOverview(now))
+              Text(
+                '${a.area ?? noAreaLabel}: 進行中 ${a.active}件・休止 ${a.paused}件・完了 ${a.done}件${a.noActive
+                    ? '（進行中なし）'
+                    : a.quiet
+                    ? '（30日以上動いていない）'
+                    : ''}',
+                key: Key('weekly-area-${a.area ?? noAreaLabel}'),
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.7,
+                  color: a.noActive || a.quiet
+                      ? Theme.of(context).colorScheme.error
+                      : null,
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+    if (empty.isEmpty &&
+        lingering.isEmpty &&
+        stalled.isEmpty &&
+        hinted.isEmpty) {
+      body.add(const SizedBox(height: 12));
+      body.add(
+        const Text(
+          '次の一手がないプロジェクトも、長く残っている項目もありません。',
+          key: Key('weekly-projects-empty'),
+        ),
+      );
+    }
+    if (empty.isNotEmpty) {
+      body.add(
+        weeklyHeading(
+          '次の一手がないプロジェクト（${empty.length}件）',
+          key: const Key('weekly-empty-projects'),
+        ),
+      );
+      body.add(weeklyCard([for (final p in empty) weeklyProjectRow(p, now)]));
+    }
+    if (lingering.isNotEmpty) {
+      body.add(
+        weeklyHeading(
+          '長く残っている項目（${lingering.length}件）',
+          key: const Key('weekly-lingering'),
+        ),
+      );
+      body.add(
+        weeklyCard([
+          for (final r in lingering)
+            weeklyRow(r, head: '根拠から${waitingDays(r.$1.date, today)}日'),
+        ]),
+      );
+    }
+    if (review.lingeringTotal > review.lingering.length) {
+      body.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            'ほかに${review.lingeringTotal - review.lingering.length}件あります（根拠の古い${review.lingering.length}件だけを並べています）。',
+            style: const TextStyle(fontSize: 12),
+          ),
+        ),
+      );
+    }
+    if (stalled.isNotEmpty) {
+      body.add(
+        weeklyHeading(
+          '止まった取りかかり中（${stalled.length}件）',
+          key: const Key('weekly-progress-stale'),
+        ),
+      );
+      body.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text(
+            '取りかかり中のまま$progressStaleDays日以上、印もひとことも更新していない項目です。続けるなら「どこまで進んだか書く」で書き直し、手を止めているなら「取りかかり中をやめる」か「いつかやる」へ移してください。',
+            style: const TextStyle(fontSize: 12),
+          ),
+        ),
+      );
+      body.add(
+        weeklyCard([
+          for (final r in stalled)
+            weeklyRow(
+              r,
+              head: '${waitingDays(progressMoved(r.$4), today)}日更新なし',
+            ),
+        ]),
+      );
+      if (review.progressStaleTotal > review.progressStale.length) {
+        body.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'ほかに${review.progressStaleTotal - review.progressStale.length}件あります（更新の古い${review.progressStale.length}件だけを並べています）。',
+              style: const TextStyle(fontSize: 12),
+            ),
+          ),
+        );
+      }
+    }
+    // 残りが続けて増えている置き場。次の一手を絞るか、いつかやるへ移すかを考える。
+    final growing = weeklyGrowing;
+    if (growing.isNotEmpty) {
+      body.add(
+        weeklyHeading(
+          '残りが${repo.itemFlow!.growingWeeks}週続けて増えている',
+          key: const Key('weekly-growing'),
+        ),
+      );
+      body.add(
+        weeklyCard([
+          for (final g in growing)
+            ListTile(
+              key: Key('weekly-growing-${g.scope}'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(g.scope == unassignedScope ? 'プロジェクト未定' : g.title),
+              subtitle: Text(
+                '残り ${g.weeks.where((w) => w.open != null).map((w) => '${w.open}').join(' → ')} 件',
+              ),
+              trailing: g.scope == unassignedScope
+                  ? null
+                  : const Icon(Icons.chevron_right),
+              onTap: g.scope == unassignedScope
+                  ? null
+                  : () => widget.onNavigate('project:${g.scope}'),
+            ),
+        ], gap: 0),
+      );
+    }
+    if (hinted.isNotEmpty) {
+      body.add(weeklyHeading('片付いたかも'));
+      body.add(
+        weeklyCard([
+          for (final (project, n) in hinted)
+            ListTile(
+              key: Key('weekly-hints-${project.id}'),
+              contentPadding: EdgeInsets.zero,
+              title: Text('${project.title}: 片付いたかも $n件'),
+              subtitle: const Text('AIが完了・解決の可能性を見つけた項目です。プロジェクトの画面で確かめます'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => widget.onNavigate('project:${project.id}'),
+            ),
+        ], gap: 0),
+      );
+    }
+    return body;
+  }
+}

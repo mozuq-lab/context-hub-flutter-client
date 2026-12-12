@@ -11,7 +11,7 @@ class ItemEvent {
   });
   final DateTime at;
 
-  /// 記録の種類（origin・schedule・effort・contexts・steps・blocks・wait・progress・someday・resolution）。
+  /// 記録の種類（origin・work（作業したAIの名指し）・schedule・effort・contexts・steps・blocks・wait・progress・someday・resolution）。
   final String kind;
 
   /// 画面に出す文（「期日を付けた（期日 2026-12-05）」など）。
@@ -303,6 +303,49 @@ extension HubRepositoryItemDetail on HubRepository {
           label,
           id: r.j['id'] as String,
           former: r.j['item_key'] != item.key,
+        ),
+      );
+    }
+    // 作業したAIが作業要約でこの項目を名指しした作業（本体のitem showの'work'と同じ）。本人の報告ではないので、完了・解決とは別に並べる。
+    // 項目一覧の名指しと同じく、統合元のプロジェクトで書いた作業要約も読む（統合元でのキーは[keys]に入っている）。
+    final owners = {
+      scope,
+      if (scope != unassignedScope)
+        for (final p in mergedSources(scope)) p.id,
+    };
+    for (final w in _inputs.values) {
+      final named = w.metadata['worked_items'];
+      if (w.kind != 'work-summary' ||
+          !owners.contains(w.metadata['project']) ||
+          w.sourceId == item.inputId ||
+          named is! List) {
+        continue;
+      }
+      final at = w.at ?? w.receivedAt;
+      if (at == null) continue;
+      final tool = w.metadata['tool'];
+      // 同じ作業要約が今のキーと引き継ぐ前のキーの両方を名指ししていても、1件だけにする（今のキーを優先）。
+      final matched =
+          [
+            for (final n in named)
+              if (n is Map &&
+                  n['key'] is String &&
+                  keys.contains(n['key']) &&
+                  ItemWorked.stateLabels.containsKey(n['state']))
+                n,
+          ]..sort(
+            (a, b) =>
+                (a['key'] == item.key ? 0 : 1) - (b['key'] == item.key ? 0 : 1),
+          );
+      if (matched.isEmpty) continue;
+      final n = matched.first;
+      events.add(
+        ItemEvent(
+          at,
+          'work',
+          '作業したAI${tool is String && tool.isNotEmpty ? '（$tool）' : ''}が作業要約で「${ItemWorked.stateLabels[n['state']]}」と添えた',
+          id: w.sourceId,
+          former: n['key'] != item.key,
         ),
       );
     }
