@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/home_widget.dart';
 import 'package:context_hub_client/core/repository.dart';
+import 'package:context_hub_client/core/review_candidates.dart';
 import 'package:context_hub_client/core/secrets.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';

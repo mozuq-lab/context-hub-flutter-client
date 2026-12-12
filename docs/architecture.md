@@ -112,7 +112,7 @@ MacはNOFOLLOW・排他公開・file/dir fsyncを使います。保存先識別�
 
 ## 同じ対象を指すプロジェクト案
 
-確認待ち一覧（`90_system/review/index.json`）のプロジェクト案には、本体が同じ対象と見なした組の印が付きます（代表の案に`duplicates`、まとめられた案に`duplicateOf`、まとめて判断された案に`coveredBy`）。`lib/core/review_candidates.dart`の`groupMembers`が、代表の案とまとめる案の両方をこの端末で確認待ちとして読めているときだけ1組にし、`pendingRows`が1組を1件として返します。一覧・ホーム・判断待ちの件数・ホーム画面ウィジェットは`pendingRows`を使います。候補のID・保存済みの依頼・組は、読み込んだ記録ごとに1回だけ求めます。
+確認待ち一覧（`90_system/review/index.json`）のプロジェクト案には、本体が同じ対象と見なした組の印が付きます（代表の案に`duplicates`、まとめられた案に`duplicateOf`、まとめて判断された案に`coveredBy`）。`lib/core/review_candidates/groups.dart`の`groupMembers`が、代表の案とまとめる案の両方をこの端末で確認待ちとして読めているときだけ1組にし、`pendingRows`が1組を1件として返します。一覧・ホーム・判断待ちの件数・ホーム画面ウィジェットは`pendingRows`を使います。候補のID・保存済みの依頼・組は、読み込んだ記録ごとに1回だけ求めます。
 
 まとめて判断する依頼は、代表の案の`project-approve`・`project-reject`に`cover_ids`と`cover_hashes`（同じ順）を添えます。確認の画面を出す前と依頼の保存の直前にVault全体を読み直し、確認の画面で示した案が、いまもこの代表の案にまとめられる案で、内容のhashも同じときだけ保存します。本人が確認の画面の前に外した案は、依頼に含めません。まとめる案がない依頼には欄を付けないので、対応前の本体でもこれまでどおり受理されます。
 
