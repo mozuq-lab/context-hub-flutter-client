@@ -99,8 +99,18 @@ void main() {
     ]) {
       expect(DueLoadSettings.tryParse(bad), isNull, reason: '$bad');
     }
-    // 対応表にない本体では、重なる日を示さない。
-    final repo = HubRepository(fixture());
+    // 対応表に数え方のない（対応前の）本体では、重なる日を示さない。
+    final files = fixtureFiles();
+    final features =
+        jsonDecode(files[intakeFeaturesPath]!) as Map<String, dynamic>
+          ..remove('due_load');
+    files[intakeFeaturesPath] = jsonEncode(features);
+    expect(
+      HubRepository(fixture()).intakeFeatures.dueLoad?.days,
+      14,
+      reason: '本体が書くサンプルには数え方がある',
+    );
+    final repo = HubRepository(fixture(files));
     expect(repo.intakeFeatures.dueLoad, isNull);
     expect(dueLoadOf(repo, '2026-12-14'), isNull);
   });
