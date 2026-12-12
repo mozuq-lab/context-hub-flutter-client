@@ -77,8 +77,9 @@ void main() {
     expect(layout(tester), [
       ...headingOf(r),
       'Card',
-      // タグ（ないので空）・訂正・続き・やり直し・資料。添えたファイルの欄はメモと訂正だけ。
+      // タグ（ないので空）・訂正・続き・やり直し・資料・また読む日。添えたファイルの欄はメモと訂正だけ。
       'SizedBox',
+      'ListenableBuilder',
       'ListenableBuilder',
       'ListenableBuilder',
       'ListenableBuilder',
@@ -117,8 +118,9 @@ void main() {
       'ListenableBuilder',
       'ListenableBuilder',
       'ListenableBuilder',
-      // 添えたファイル（ないので空）。本人の操作では変わらないので描き直しの包みはない。
+      // 添えたファイル（ないので空）。本人の操作では変わらないので描き直しの包みはない。その後に資料・また読む日。
       'SizedBox',
+      'ListenableBuilder',
       'ListenableBuilder',
       ...sources,
     ]);

@@ -18,6 +18,7 @@ import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
 import 'item_rows.dart';
+import 'milestone_section.dart';
 import 'project_actions.dart';
 
 /// プロジェクトの画面と、状態・定義・統合・領域・経緯・資料の操作。
@@ -230,6 +231,7 @@ extension HubProjectPage on HubViewState {
         ),
       projectOutcome(project, editable),
       projectArea(project, editable),
+      milestonesPanel(project, editable),
       if (project.stale(now))
         Padding(
           padding: const EdgeInsets.only(bottom: 10),

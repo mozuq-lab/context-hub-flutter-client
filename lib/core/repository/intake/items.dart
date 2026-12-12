@@ -369,3 +369,28 @@ final _itemRoundKeepKind = _itemMarkKind(
   outstanding: (repo) => repo._outstandingRoundKeeps,
   what: '定例の「そのまま」',
 );
+
+/// プロジェクトの節目への振り分け（nullは外す）。節目はプロジェクトのものなので、プロジェクト未定の行動は指せない。
+final _itemMilestoneKind = _itemMarkKind(
+  'item-milestone',
+  unassigned: false,
+  valid: (m) {
+    final value = m['milestone'];
+    return m.containsKey('milestone') &&
+        (value == null ||
+            (value is String && milestoneIdPattern.hasMatch(value)));
+  },
+  label: (repo, m) {
+    final value = m['milestone'];
+    if (value == null) return '節目から外す依頼';
+    final title = repo._milestones[m['project_id']]?.milestones
+        .where((x) => x.id == value)
+        .firstOrNull
+        ?.title;
+    return '節目に入れる依頼（${title ?? value}）';
+  },
+  idField: 'itemMilestoneId',
+  records: _itemMilestoneRecords,
+  outstanding: (repo) => repo._outstandingItemMilestones,
+  what: '節目への振り分け',
+);

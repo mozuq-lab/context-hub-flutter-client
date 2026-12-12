@@ -122,6 +122,14 @@ final List<MarkCase> markCases = [
     },
     latest: (repo, key) => repo.latestSomedayIdFor(key),
   ),
+  (
+    dir: 'item-milestones',
+    prefix: 'IMS',
+    field: 'milestone',
+    valid: {'milestone': 'MS-01KB0000000000000000000001'},
+    invalid: {'milestone': 'IMS-01KB0000000000000000000001'},
+    latest: (repo, key) => repo.latestItemMilestoneIdFor(key),
+  ),
 ];
 
 /// 先頭の[prefix]と、末尾が[n]の記録ID（ULIDの文字だけを使う）。

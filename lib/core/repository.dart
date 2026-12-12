@@ -10,6 +10,11 @@ import 'intake_features.dart';
 import 'parser.dart';
 import 'preferences.dart';
 import 'tags.dart';
+import 'milestones.dart';
+import 'revisits.dart';
+
+export 'milestones.dart';
+export 'revisits.dart';
 
 part 'repository/intake.dart';
 part 'repository/intake/kinds.dart';
@@ -31,6 +36,7 @@ part 'repository/ideas.dart';
 part 'repository/search.dart';
 part 'repository/day_view.dart';
 part 'repository/tags.dart';
+part 'repository/milestones_revisits.dart';
 
 /// 元の入力と訂正のチェーン、有効な処理記録、関連するプロジェクト。
 typedef _Unit = ({
@@ -137,6 +143,18 @@ class HubRepository {
 
   /// 反映を待っている「次に話すこと」の依頼（項目キーごと）。
   final Map<String, String> _outstandingAgendas = {};
+
+  /// 本人が置いたプロジェクトの節目（プロジェクトごとに最後の記録）と、記録のID（反映の確認に使う）。対応前の本体では空。
+  final Map<String, ProjectMilestones> _milestones = {};
+  final Set<String> _milestoneRecordIds = {};
+
+  /// 反映を待っている節目の並びの依頼（プロジェクトごと）と、節目への振り分けの依頼（項目キーごと）。
+  final Map<String, String> _outstandingMilestones = {};
+  final Map<String, String> _outstandingItemMilestones = {};
+
+  /// 記録の「また読む日」の記録（本体のrecord-revisits）と、反映を待っている依頼（元の入力IDごと）。対応前の本体では空。
+  final List<RecordRevisit> _revisits = [];
+  final Map<String, String> _outstandingRevisits = {};
 
   /// 反映を待っている、続いていない定例を「そのまま」にする依頼（項目キーごと）。
   final Map<String, String> _outstandingRoundKeeps = {};
@@ -538,6 +556,8 @@ class HubRepository {
     _readItemFlow();
     _readTagIndex();
     _readReferences();
+    _readMilestones();
+    _readRevisits();
     _readIntake();
     _hideTakenOver();
     _readDigest();

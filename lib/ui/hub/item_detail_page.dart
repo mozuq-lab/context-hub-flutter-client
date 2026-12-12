@@ -378,6 +378,17 @@ extension HubItemDetail on HubViewState {
                     : '${agendaName(item.agendaPerson!)}と話す',
                 ops: const ['agenda', 'agenda-done'],
               ),
+              if (project != null)
+                mark(
+                  'milestone',
+                  '節目',
+                  switch (repo.milestoneOfItem(project.id, item)) {
+                    final m? =>
+                      '${m.title}${repo.milestonesOf(project.id)?.current?.id == m.id ? '（今の節目）' : m.passed ? '（越えた節目）' : ''}',
+                    null => null,
+                  },
+                  ops: const ['milestone-item', 'milestone-item-clear'],
+                ),
               mark(
                 'blocks',
                 '先に済ませること',

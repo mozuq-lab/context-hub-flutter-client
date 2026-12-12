@@ -42,12 +42,13 @@ extension HubRepositoryItemDetail on HubRepository {
     'someday': ('item-somedays', 'SMD'),
     'round-keep': ('item-round-keeps', 'RKP'),
     'resolution': ('item-resolutions', 'RES'),
+    'milestone': ('item-milestones', 'IMS'),
   };
 
   /// 項目の印・報告の記録をすべて読む（記録IDの順）。読めない記録は飛ばす（注意は各読み取りが出す）。
   List<_ItemRecord> _readItemRecords() {
     final pattern = RegExp(
-      r'^90_system/(item-[a-z-]+)/((?:SCH|EFF|CTX|STP|BLK|WAIT|PROG|SMD|RKP|RES|AGD)-[0-9A-HJKMNP-TV-Z]{26})\.json$',
+      r'^90_system/(item-[a-z-]+)/((?:SCH|EFF|CTX|STP|BLK|WAIT|PROG|SMD|RKP|RES|AGD|IMS)-[0-9A-HJKMNP-TV-Z]{26})\.json$',
     );
     final kinds = {
       for (final e in _eventDirs.entries) e.value.$1: (e.key, e.value.$2),
@@ -192,6 +193,12 @@ extension HubRepositoryItemDetail on HubRepository {
         return previous?['person'] == null
             ? '次に話すことにした（相手 $name）'
             : '話す相手を変えた（$name）';
+      case 'milestone':
+        // 本体のhistoryLabelと同じ文（節目は名前を変えられるので、付けた・移した・外したことだけを書く）。
+        final m = j['milestone'];
+        if (m == null) return '節目から外した';
+        if (m is! String || !milestoneIdPattern.hasMatch(m)) return null;
+        return previous?['milestone'] != null ? '別の節目へ移した' : '節目に入れた';
       case 'progress':
         final g = j['progress'];
         if (g == null) return '取りかかり中を外した';
@@ -247,6 +254,7 @@ extension HubRepositoryItemDetail on HubRepository {
       item.scheduleId,
       item.waitingId,
       item.agendaId,
+      item.milestoneMarkId,
       item.progressId,
       item.somedayId,
       item.after?.id,
@@ -390,6 +398,7 @@ extension HubRepositoryItemDetail on HubRepository {
       if (_outstandingRoundKeeps.containsKey(key)) '定例の「そのまま」',
       if (_outstandingProgress.containsKey(key)) '取りかかり中',
       if (_outstandingSomedays.containsKey(key)) '「いつかやる」',
+      if (_outstandingItemMilestones.containsKey(key)) '節目',
     ];
   }
 

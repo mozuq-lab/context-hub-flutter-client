@@ -47,6 +47,8 @@ class IntakeFeatures {
     this.attachmentLimits,
     this.archiveAfterDays,
     this.dueLoad,
+    this.milestoneLimits,
+    this.revisitLimits,
   });
   static const none = IntakeFeatures._({}, {});
   final Set<String> operations, captureFields;
@@ -163,6 +165,24 @@ class IntakeFeatures {
   /// 次の一手・未解決に、取りかかるときに見る資料（記録・URL）を添える・外せる（item-references）。
   bool get itemReferences =>
       operations.contains('item-references') && itemReferenceLimits != null;
+
+  /// プロジェクトの節目の上限（`project_milestones`: 1プロジェクトの節目の数・名前の文字数・越えたときのひとことの文字数）。対応前の本体はnull。
+  final ({int max, int titleMaxChars, int noteMaxChars})? milestoneLimits;
+
+  /// プロジェクトに節目を置き・越え・並べ替えられる（project-milestones）。
+  bool get milestones =>
+      operations.contains('project-milestones') && milestoneLimits != null;
+
+  /// 次の一手・未解決をプロジェクトの節目に振り分けられる（item-milestone）。
+  bool get itemMilestones =>
+      milestones && operations.contains('item-milestone');
+
+  /// 記録の「また読む日」の上限（`record_revisits`: ひとことの文字数・ホームに並べる件数・読み返し待ちとする日数）。対応前の本体はnull。
+  final ({int noteMaxChars, int homeLimit, int overdueDays})? revisitLimits;
+
+  /// メモ・作業要約に「また読む日」を付け外しできる（record-revisit）。
+  bool get revisits =>
+      operations.contains('record-revisit') && revisitLimits != null;
 
   /// 本体が受け付けてからこの日数を過ぎた依頼を自動でまとめる（`intake_archive.after_days`）。まとめた依頼は「保存と反映」から消える。
   /// 本人が設定していない・対応前の本体はnull（`ctx intake archive`で手でまとめることはある）。
@@ -417,6 +437,26 @@ class IntakeFeatures {
           {'max_bytes': final int bytes, 'name_max_bytes': final int name}
               when bytes >= 1 && name >= 1 =>
             (maxBytes: bytes, nameMaxBytes: name),
+          _ => null,
+        },
+        milestoneLimits: switch (m['project_milestones']) {
+          {
+            'max': final int max,
+            'title_max_chars': final int title,
+            'note_max_chars': final int note,
+          }
+              when max >= 1 && title >= 1 && note >= 1 =>
+            (max: max, titleMaxChars: title, noteMaxChars: note),
+          _ => null,
+        },
+        revisitLimits: switch (m['record_revisits']) {
+          {
+            'note_max_chars': final int note,
+            'home_limit': final int limit,
+            'overdue_days': final int overdue,
+          }
+              when note >= 1 && limit >= 1 && overdue >= 1 =>
+            (noteMaxChars: note, homeLimit: limit, overdueDays: overdue),
           _ => null,
         },
         itemReferenceLimits: switch (m['item_references']) {

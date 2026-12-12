@@ -9,6 +9,7 @@ import '../markdown_view.dart';
 import '../parts.dart';
 import 'hub_common.dart';
 import 'agenda_section.dart';
+import 'milestone_section.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
 import 'item_detail_page.dart';
@@ -456,6 +457,7 @@ extension HubItemRows on HubViewState {
         tag,
         enabled: agendaAvailable(item, merged: project.merged),
       ),
+      ...milestoneMenu(project, item, tag),
       if (o.blocks && !o.blocksPending)
         PopupMenuItem(
           key: Key('blocks-$tag'),
@@ -570,6 +572,9 @@ extension HubItemRows on HubViewState {
         // 次に話す相手（NOWの本文には相手を書かないため、ここで示す）。
         if (project.itemOf(entry) case final item? when !item.resolved)
           agendaLine(item),
+        // 入れた節目（NOWの本文には書かないため、ここで示す）。
+        if (project.itemOf(entry) case final item? when !item.resolved)
+          milestoneLine(project, item),
         // 先に済ませること（NOWの本文には件数だけを書くため、先の項目と状態をここで示す）。
         if (project.itemOf(entry) case final item?
             when item.after != null && !item.resolved)
