@@ -59,7 +59,7 @@ extension HubWeeklyDates on HubViewState {
         body.add(dueLoadDayCard(d, keyPrefix: 'weekly-due-load'));
       }
     }
-        // 続いていない定例。間隔を変える・やめる・そのままにするを決める。
+    // 続いていない定例。間隔を変える・やめる・そのままにするを決める。
     final lagging = weeklyLagging;
     if (lagging.isNotEmpty) {
       body.add(weeklyHeading('続いていない定例', key: const Key('weekly-lagging')));

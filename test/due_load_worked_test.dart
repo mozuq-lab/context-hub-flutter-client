@@ -216,6 +216,37 @@ void main() {
     expect(same.free, isEmpty);
     // 期間の外は示さない。
     expect(dueLoadPlacement(load, '2027-02-01', 'p', item), isNull);
+    // 毎日・平日の定例は日ごとの判定に数えないので示さない。
+    expect(
+      dueLoadPlacement(
+        load,
+        '2026-12-16',
+        'p',
+        item,
+        repeat: RepeatRule.workdays,
+      ),
+      isNull,
+    );
+    // 定例の項目は、後の回も含めてどの日からも自分を除いてから置く。
+    final weekly = ref(
+      'w',
+      '2026-12-15',
+      repeat: const RepeatRule('week', 1),
+      effort: 'hour',
+    );
+    final withWeekly = dueLoad(
+      [
+        (scope: 'p', item: weekly),
+        for (final k in ['a', 'b', 'c'])
+          (scope: 'p', item: ref(k, '2026-12-22')),
+      ],
+      '2026-12-14',
+      settings,
+    );
+    expect(withWeekly.on('2026-12-22')!.count, 4);
+    final moved = dueLoadPlacement(withWeekly, '2026-12-22', 'p', weekly)!;
+    expect((moved.count, moved.crowded), (4, true));
+    expect(dueLoadPlacement(withWeekly, '2026-12-15', 'p', weekly)!.count, 1);
   });
 
   test('作業したAIの名指しを読み、取りかかり中の止まった日数はその日からも数える', () {

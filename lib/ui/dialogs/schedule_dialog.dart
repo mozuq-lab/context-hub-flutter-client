@@ -75,12 +75,12 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
   }
 
   /// 選んだ期日の日の件数と手間の合計。重なる日になるなら、近くの空いている日を選べるように示す。
-  List<Widget> loadHint(String? on) {
+  List<Widget> loadHint(String? on, RepeatRule? repeat) {
     final load = widget.load, scope = widget.scope;
     if (load == null || scope == null || on == null || problem(due) != null) {
       return const [];
     }
-    final p = dueLoadPlacement(load, on, scope, widget.item);
+    final p = dueLoadPlacement(load, on, scope, widget.item, repeat: repeat);
     if (p == null) return const [];
     final hours = p.hours > 0 ? '・手間 約${hoursLabel(p.hours)}' : '';
     final scheme = Theme.of(context).colorScheme;
@@ -157,7 +157,7 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
                 due,
                 onChanged: dueChanged,
               ),
-              ...loadHint(nextDue),
+              ...loadHint(nextDue, nextRepeat),
               if (widget.repeatSupported) ...[
                 const SizedBox(height: 14),
                 const Text('繰り返し（定例）', style: TextStyle(fontSize: 13)),

@@ -227,15 +227,18 @@ DueLoad? dueLoadOf(HubRepository repo, String today) {
 
 /// 期日を付ける画面の見通し: [date]にこの項目を置いたときの、その日の件数と手間の合計、重なる日になるか、
 /// 重なるなら前後の近い空いている日（今日より前は選ばない。近い順・同じ近さなら後の日を先に、[maxFree]件まで）。
-/// [date]が数える期間の外ならnull。この項目がすでにその日に数えられていれば、二重に数えない。
+/// [date]が数える期間の外ならnull。この項目自身（今の期日と定例の後の回）はどの日からも除いてから置くので、二重に数えない。
+/// [repeat]は画面で選んでいる繰り返し。毎日・平日の定例は日ごとの判定に数えない（本体と同じ）ので、nullを返す。
 ({int count, double hours, bool crowded, int others, List<String> free})?
 dueLoadPlacement(
   DueLoad load,
   String date,
   String scope,
   NowItemRef item, {
+  RepeatRule? repeat,
   int maxFree = 2,
 }) {
+  if (everyDayRepeat(repeat)) return null;
   final s = load.settings, mine = s.effortHours[item.effort] ?? 0;
   ({int count, double hours}) placed(DueLoadDay d) {
     final others = [

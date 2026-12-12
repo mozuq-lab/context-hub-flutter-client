@@ -307,10 +307,16 @@ extension HubRepositoryItemDetail on HubRepository {
       );
     }
     // 作業したAIが作業要約でこの項目を名指しした作業（本体のitem showの'work'と同じ）。本人の報告ではないので、完了・解決とは別に並べる。
+    // 項目一覧の名指しと同じく、統合元のプロジェクトで書いた作業要約も読む（統合元でのキーは[keys]に入っている）。
+    final owners = {
+      scope,
+      if (scope != unassignedScope)
+        for (final p in mergedSources(scope)) p.id,
+    };
     for (final w in _inputs.values) {
       final named = w.metadata['worked_items'];
       if (w.kind != 'work-summary' ||
-          w.metadata['project'] != scope ||
+          !owners.contains(w.metadata['project']) ||
           w.sourceId == item.inputId ||
           named is! List) {
         continue;
