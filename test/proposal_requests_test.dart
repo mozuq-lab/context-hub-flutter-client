@@ -1028,6 +1028,16 @@ void main() {
         throwsStateError,
       );
       expect(access.writes, 1);
+      // 待つ理由の案と名前か別名が同じ案は、代表の案だけ（画面はこの一覧で、どの案と重なるかを示す）。
+      expect(
+        c.review!
+            .sameNamed(c.review!.byId(members.last.id)!, [
+              c.review!.byId(lead.id)!,
+              c.review!.byId(single.id)!,
+            ])
+            .map((i) => i.id),
+        [lead.id],
+      );
       // 名前も別名も一致しない案の採用と、却下は止めない。
       expect(c.review!.approveBlocker(c.review!.byId(single.id)!), isNull);
       expect(
