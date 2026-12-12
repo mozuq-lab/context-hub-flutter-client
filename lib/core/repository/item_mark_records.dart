@@ -143,6 +143,17 @@ final _somedayRecords = _ItemMarkRecords(
   },
 );
 
+/// プロジェクトの節目への振り分け（`milestone`がnullは外した記録）。
+final _itemMilestoneRecords = _ItemMarkRecords(
+  'item-milestones',
+  'IMS',
+  valid: (j) {
+    final m = j['milestone'];
+    return j.containsKey('milestone') &&
+        (m == null || m is String && milestoneIdPattern.hasMatch(m));
+  },
+);
+
 /// 項目の印の記録の種類の一覧。読めない記録の注意はこの順に出す。
 final List<_ItemMarkRecords> _itemMarkRecordKinds = [
   _scheduleRecords,
@@ -156,6 +167,7 @@ final List<_ItemMarkRecords> _itemMarkRecordKinds = [
   _roundKeepRecords,
   _progressRecords,
   _somedayRecords,
+  _itemMilestoneRecords,
 ];
 
 final Map<String, _ItemMarkRecords> _itemMarkRecordsByDir = {

@@ -124,4 +124,34 @@ extension CaptureServiceOtherRequests on CaptureService {
           payload,
         );
       });
+
+  /// 記録に「また読む日」を付ける（[on]がYYYY-MM-DD）・外す（[on]がnullで、[reason]は読んだ`read`か取りやめた`cancelled`）依頼。
+  /// [inputId]は元の記録の入力ID（訂正のIDでもよい。本体が元の記録に直す）。
+  Future<CaptureResult> saveRecordRevisit(
+    String operationId,
+    String inputId, {
+    required String? on,
+    String? note,
+    String? reason,
+    int noteMaxChars = revisitNoteChars,
+  }) => _serial(() async {
+    if (!_uuid.hasMatch(operationId) ||
+        !inputIdPattern.hasMatch(inputId) ||
+        (on == null
+            ? !const ['read', 'cancelled'].contains(reason) || note != null
+            : !validScheduleDate(on) ||
+                  reason != null ||
+                  (note != null && !validRevisitNote(note, noteMaxChars)))) {
+      throw const FormatException('記録と読み返す日を確認してください。');
+    }
+    final fields = <String, dynamic>{
+      'operation': 'record-revisit',
+      'input_id': inputId,
+      'on': on,
+      'note': ?note,
+      'reason': ?reason,
+      'confirmed': true,
+    };
+    return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
+  });
 }

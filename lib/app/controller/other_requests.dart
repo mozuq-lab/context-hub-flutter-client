@@ -371,4 +371,61 @@ extension HubControllerOtherRequests on HubController {
           service.saveGitDraftDismiss(operation, draft),
     );
   }
+
+  /// 記録の「また読む日」を依頼する。[on]がYYYY-MM-DDなら予約（付け直しを含む）、nullなら外す（[reason]は読んだ`read`か取りやめた`cancelled`）。
+  Future<CaptureResult> requestRecordRevisit(
+    String inputId, {
+    required String? on,
+    String? note,
+    String? reason,
+  }) {
+    late int noteMax;
+    // 訂正のIDで頼まれても、元の記録のIDで送る（同じ内容の再試行を同じ操作にするため）。
+    late String root;
+    return _confirmedRequest(
+      (parsed) {
+        final features = parsed.intakeFeatures;
+        if (!features.revisits) {
+          throw StateError('Mac miniの本体が「また読む日」に対応していません。本体を更新してください。');
+        }
+        noteMax = features.revisitLimits!.noteMaxChars;
+        if (on == null
+            ? !const ['read', 'cancelled'].contains(reason) || note != null
+            : !validScheduleDate(on) || reason != null) {
+          throw StateError('読み返す日を確認してください。');
+        }
+        if (note != null && !validRevisitNote(note, noteMax)) {
+          throw StateError('ひとことは$noteMax文字以内の1行で、前後に空白を付けずに書いてください。');
+        }
+        root = parsed.revisitRootOf(inputId);
+        final input = parsed.inputRecord(root);
+        if (input == null) {
+          throw StateError('記録が見つかりません。同期してから、表示を確認してください。');
+        }
+        if (input.kind != 'memo' && input.kind != 'work-summary') {
+          throw StateError('読み返す日を付けられるのはメモと作業要約だけです。');
+        }
+        if (parsed.revisitRequestIdFor(root) != null) {
+          throw StateError('この記録の読み返しの依頼が反映待ちです。保存と反映を確認してください。');
+        }
+        final current = parsed.revisitOf(root);
+        if (on == null && current == null) {
+          throw StateError('この記録に読み返す日は付いていません。');
+        }
+        if (on != null && current?.on == on && current?.note == note) {
+          throw StateError('読み返す日は変わっていません。');
+        }
+        // 元の記録と最新の判断の記録を含め、同じ内容の再試行だけを同じ操作にする。
+        return 'record-revisit/$root/${parsed.latestRevisitIdFor(root) ?? '-'}/${on ?? reason}/${digest(jsonEncode([note]))}';
+      },
+      (service, parsed, operation) => service.saveRecordRevisit(
+        operation,
+        root,
+        on: on,
+        note: note,
+        reason: reason,
+        noteMaxChars: noteMax,
+      ),
+    );
+  }
 }

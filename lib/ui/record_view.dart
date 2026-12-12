@@ -10,6 +10,7 @@ import '../core/repository.dart';
 import '../core/tags.dart';
 import 'dialogs/capture_dialog.dart';
 import 'dialogs/correction_dialog.dart';
+import 'dialogs/revisit_dialog.dart';
 import 'labels.dart';
 import 'markdown_view.dart';
 import 'notice.dart';
@@ -23,6 +24,7 @@ part 'record/tags_corrections.dart';
 part 'record/attachments_references.dart';
 part 'record/retry_continuation.dart';
 part 'record/idea_panels.dart';
+part 'record/revisit.dart';
 
 /// 記録の画面。ここには画面の入口（記録を開く`open`と`build`）だけを置き、
 /// 骨組みと欄は`lib/ui/record/`の`part`ファイルの拡張に置く。

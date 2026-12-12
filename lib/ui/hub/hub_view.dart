@@ -86,6 +86,9 @@ class HubViewState extends State<HubView> {
   /// ホームの「今週の気づき」は、欄ごとに先頭の1件を出す。「ほかN件を表示」で残りも出す。
   bool insightsExpanded = false;
 
+  /// ホームの「今日読み返す」を、上限を超えてすべて並べるか。
+  bool revisitsExpanded = false;
+
   /// アイデアの画面で、しまったアイデアの一覧を開いているか。
   bool closedIdeasShown = false;
   HubController get c => widget.controller;

@@ -409,4 +409,32 @@ extension CaptureServiceItemMarks on CaptureService {
     };
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
   });
+
+  /// 次の一手・未解決をプロジェクトの節目に振り分ける依頼。[milestone]は節目のIDで、nullで外す。
+  /// 節目はプロジェクトのものなので、プロジェクト未定の行動には付けない。
+  Future<CaptureResult> saveItemMilestone(
+    String operationId,
+    String projectId,
+    NowItemRef item,
+    String? milestone,
+  ) => _serial(() async {
+    if (!_uuid.hasMatch(operationId) ||
+        !projectIdPattern.hasMatch(projectId) ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(item.key) ||
+        item.resolved ||
+        (milestone == null
+            ? item.milestoneId == null
+            : !milestoneIdPattern.hasMatch(milestone) ||
+                  item.milestoneId == milestone)) {
+      throw const FormatException('項目と節目を確認してください。');
+    }
+    final fields = <String, dynamic>{
+      'operation': 'item-milestone',
+      'project_id': projectId,
+      'item_key': item.key,
+      'milestone': milestone,
+      'confirmed': true,
+    };
+    return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
+  });
 }

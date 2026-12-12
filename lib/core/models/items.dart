@@ -101,6 +101,8 @@ class NowItemRef {
     this.waitingWho,
     this.agendaId,
     this.agendaWith,
+    this.milestoneMarkId,
+    this.milestoneId,
     this.progressId,
     this.progressSince,
     this.progressUpdated,
@@ -148,6 +150,10 @@ class NowItemRef {
 
   /// 「次に話すこと」の相手（片付いた項目には付かない）。印がなければnull。
   String? get agendaPerson => resolved ? null : agendaWith;
+
+  /// 本人が振り分けたプロジェクトの節目（本体のitem-milestones）。効いている記録のIDと、節目のID（今の並びにある節目だけ）。
+  /// 振り分けのない項目・プロジェクト未定の行・節目を知らない本体ではnull。片付けた項目にも、片付けたときの節目が残る（節目の残りを数えるため）。
+  final String? milestoneMarkId, milestoneId;
 
   /// 本人が付けた「取りかかり中」の印（本体のitem-progress）。効いている記録のID・始めた日・最後に印を更新した日（YYYY-MM-DD）と、
   /// どこまで進んだかのひとこと（任意）。印のない項目や、取りかかり中を知らない本体ではnull。ひとことはNOWの本文には載らない。

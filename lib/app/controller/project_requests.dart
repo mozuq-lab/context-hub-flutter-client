@@ -362,4 +362,76 @@ extension HubControllerProjectRequests on HubController {
       throw StateError('この行は既に「やることに確定」したか、移す依頼をしています。保存と反映を確認してください。');
     }
   }
+
+  /// プロジェクトの節目の並びを依頼する。[next]は変更後の並び全体（新しく足す節目はIDなし）、
+  /// [expectedBase]は本人が見た今の並びの記録ID（節目がまだなければnull）。
+  Future<CaptureResult> requestProjectMilestones(
+    String projectId,
+    String? expectedBase,
+    List<Milestone> next,
+  ) {
+    late ({int max, int titleMaxChars, int noteMaxChars}) limits;
+    return _confirmedRequest(
+      (parsed) {
+        final features = parsed.intakeFeatures;
+        if (!features.milestones) {
+          throw StateError('Mac miniの本体が節目に対応していません。本体を更新してください。');
+        }
+        limits = features.milestoneLimits!;
+        final found = parsed.projects[projectId];
+        if (found == null) {
+          throw StateError('プロジェクトが見つかりません。表示を確認してから操作してください。');
+        }
+        HubController._refuseMerged(parsed, found);
+        final current = parsed.milestonesOf(projectId);
+        if (current?.recordId != expectedBase) {
+          throw StateError('節目が別の端末などで変わっています。表示を確認してから操作してください。');
+        }
+        if (parsed.milestonesRequestIdFor(projectId) != null) {
+          throw StateError('このプロジェクトの節目の依頼が反映待ちです。保存と反映を確認してください。');
+        }
+        // 振り分けの依頼が反映される前に節目を外すと、振り分けが断られることがある。
+        if (found.nowItems.any(
+          (i) => parsed.itemMilestoneRequestIdFor(i.key) != null,
+        )) {
+          throw StateError('このプロジェクトの項目の節目への振り分けが反映されるまで待ってから依頼してください。');
+        }
+        if (next.length > limits.max) {
+          throw StateError('節目は1つのプロジェクトに${limits.max}つまでです。');
+        }
+        final keys = next.map((m) => milestoneTitleKey(m.title)).toSet();
+        if (keys.length != next.length) {
+          throw StateError('同じ名前の節目が2つあります。名前を変えてください。');
+        }
+        if (next.any(
+          (m) =>
+              !validMilestoneTitle(m.title, limits.titleMaxChars) ||
+              (m.note != null &&
+                  !validMilestoneNote(m.note, limits.noteMaxChars)),
+        )) {
+          throw StateError(
+            '節目の名前は${limits.titleMaxChars}文字以内、ひとことは${limits.noteMaxChars}文字以内の1行で、前後に空白を付けずに書いてください。',
+          );
+        }
+        final known = {for (final m in current?.milestones ?? <Milestone>[]) m.id};
+        if (next.any((m) => m.id != null && !known.contains(m.id))) {
+          throw StateError('選んだ節目がありません。表示を確認してから操作してください。');
+        }
+        if (listEquals(next, current?.milestones ?? const <Milestone>[])) {
+          throw StateError(next.isEmpty ? '外す節目はありません。' : '節目は今と同じです。');
+        }
+        // 変更後の並びと確かめた並びを含め、同じ内容の再試行だけを同じ操作にする。
+        return 'project-milestones/$projectId/${expectedBase ?? '-'}/${digest(jsonEncode([for (final m in next) m.toRequest()]))}';
+      },
+      (service, parsed, operation) => service.saveProjectMilestones(
+        operation,
+        projectId,
+        expectedBase,
+        next,
+        max: limits.max,
+        titleMaxChars: limits.titleMaxChars,
+        noteMaxChars: limits.noteMaxChars,
+      ),
+    );
+  }
 }

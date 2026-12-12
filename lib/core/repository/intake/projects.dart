@@ -227,3 +227,53 @@ final _projectAreaKind = _IntakeKind(
     what: '領域の変更',
   ),
 );
+
+/// 節目の依頼の1件（本体のproject-milestonesの`milestones`の1件。新しく足す節目はIDなし）。
+bool _milestoneRequestEntry(Object? raw) =>
+    raw is Map &&
+    raw.keys.every(
+      (k) => const ['id', 'title', 'target', 'passed_on', 'note'].contains(k),
+    ) &&
+    (!raw.containsKey('id') ||
+        raw['id'] is String && milestoneIdPattern.hasMatch(raw['id'])) &&
+    validMilestoneTitle(raw['title'], 1000) &&
+    (raw['target'] == null || validScheduleDate(raw['target'])) &&
+    (raw['passed_on'] == null || validScheduleDate(raw['passed_on'])) &&
+    (raw['note'] == null ||
+        validMilestoneNote(raw['note'], 1000) && raw['passed_on'] != null);
+
+/// プロジェクトの節目の並びの変更（変更後の並び全体）。
+final _projectMilestonesKind = _IntakeKind(
+  const ['project-milestones'],
+  check: (repo, m, doc) {
+    final list = m['milestones'];
+    _require(
+      _confirmedEmpty(m, doc) &&
+          m['project_id'] is String &&
+          projectIdPattern.hasMatch(m['project_id']) &&
+          m.containsKey('base') &&
+          (m['base'] == null ||
+              m['base'] is String &&
+                  milestonesRecordIdPattern.hasMatch(m['base'])) &&
+          list is List &&
+          list.length <= 100 &&
+          list.every(_milestoneRequestEntry),
+    );
+  },
+  title: (repo, read) {
+    final m = read.m, list = m['milestones'] as List;
+    return '${list.isEmpty ? '節目をすべて外す依頼' : '節目の依頼（${list.length}件）'}: ${repo.projects[m['project_id']]?.title ?? m['project_id']}';
+  },
+  accept: (repo, read, r, ack, input) {
+    final ids = r['milestoneIds'];
+    _require(
+      r['projectId'] == read.m['project_id'] &&
+          ids is List &&
+          ids.length == (read.m['milestones'] as List).length &&
+          ids.every((id) => id is String && milestoneIdPattern.hasMatch(id)),
+    );
+    read.recordId = _ackRecordId(r, 'milestonesId', 'PMS');
+  },
+  apply: (repo, read, scan) =>
+      repo._milestonesRequest(read.item, read.m, read.recordId),
+);

@@ -163,3 +163,40 @@ final _organizeRetryKind = _IntakeKind(
     }
   },
 );
+
+/// 記録の「また読む日」を付ける・外す依頼。
+final _recordRevisitKind = _IntakeKind(
+  const ['record-revisit'],
+  check: (repo, m, doc) {
+    final on = m['on'];
+    _require(
+      _confirmedEmpty(m, doc) &&
+          m['input_id'] is String &&
+          inputIdPattern.hasMatch(m['input_id']) &&
+          m.containsKey('on') &&
+          (on == null
+              ? const ['read', 'cancelled'].contains(m['reason']) &&
+                    !m.containsKey('note')
+              : validScheduleDate(on) &&
+                    !m.containsKey('reason') &&
+                    (!m.containsKey('note') ||
+                        validRevisitNote(m['note'], 1000))),
+    );
+  },
+  title: (repo, read) {
+    final m = read.m;
+    final what = m['on'] != null
+        ? '読み返す日の依頼（${m['on']}）'
+        : m['reason'] == 'read'
+        ? '読み返したことの依頼'
+        : '読み返しの予約を外す依頼';
+    return '$what: ${repo._inputs[m['input_id']]?.title ?? m['input_id']}';
+  },
+  resultInput: false,
+  accept: (repo, read, r, ack, input) {
+    _require(r['inputId'] is String && r['on'] == read.m['on']);
+    read.recordId = _ackRecordId(r, 'revisitId', 'RRV');
+  },
+  apply: (repo, read, scan) =>
+      repo._revisitRequest(read.item, read.m, read.recordId),
+);

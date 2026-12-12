@@ -245,4 +245,48 @@ extension CaptureServiceProjects on CaptureService {
     };
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
   });
+
+  /// プロジェクトの節目の並びを変える依頼。[milestones]は変更後の並び全体（新しく足す節目はIDなし）。
+  /// [base]は本人が確かめた今の並びの記録ID（節目がまだなければnull）。本体は今の並びと違えば断る。
+  Future<CaptureResult> saveProjectMilestones(
+    String operationId,
+    String projectId,
+    String? base,
+    List<Milestone> milestones, {
+    int max = milestonesMax,
+    int titleMaxChars = milestoneTitleChars,
+    int noteMaxChars = milestoneNoteChars,
+  }) => _serial(() async {
+    final ids = [
+      for (final m in milestones)
+        if (m.id != null) m.id!,
+    ];
+    if (!_uuid.hasMatch(operationId) ||
+        !projectIdPattern.hasMatch(projectId) ||
+        (base != null && !milestonesRecordIdPattern.hasMatch(base)) ||
+        milestones.length > max ||
+        ids.toSet().length != ids.length ||
+        ids.any((id) => !milestoneIdPattern.hasMatch(id)) ||
+        milestones.map((m) => milestoneTitleKey(m.title)).toSet().length !=
+            milestones.length ||
+        milestones.any(
+          (m) =>
+              !validMilestoneTitle(m.title, titleMaxChars) ||
+              (m.target != null && !validScheduleDate(m.target)) ||
+              (m.passedOn != null && !validScheduleDate(m.passedOn)) ||
+              (m.note != null &&
+                  (m.passedOn == null ||
+                      !validMilestoneNote(m.note, noteMaxChars))),
+        )) {
+      throw const FormatException('節目の名前・目標日・ひとことを確認してください。');
+    }
+    final fields = <String, dynamic>{
+      'operation': 'project-milestones',
+      'project_id': projectId,
+      'base': base,
+      'milestones': [for (final m in milestones) m.toRequest()],
+      'confirmed': true,
+    };
+    return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
+  });
 }

@@ -148,6 +148,9 @@ final List<_IntakeKind> _intakeKinds = [
   _itemAgendaKind,
   _itemRoundKeepKind,
   _itemReferencesKind,
+  _projectMilestonesKind,
+  _itemMilestoneKind,
+  _recordRevisitKind,
 ];
 
 /// 操作名 → 定義。

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import '../core/happened.dart';
+import '../core/milestones.dart';
+import '../core/revisits.dart';
 import '../core/people.dart';
 import '../core/models.dart';
 import '../core/intake_features.dart' show unassignedScope;

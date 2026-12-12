@@ -628,6 +628,22 @@ extension HubRepositoryIntake on HubRepository {
     if (reason is Map && reason['code'] == 'conflict-missing') {
       return '戻す必要のある競合がありませんでした。既に生成版に戻っている可能性があります。';
     }
+    if (reason is Map && reason['code'] == 'milestone-refused') {
+      // 本体のmilestoneMessageと同じ文。
+      return switch (reason['cause']) {
+        'duplicate' => '同じ名前の節目が2つあります。名前を変えてから、もう一度操作してください。',
+        'passed' => '越えた節目には、項目を入れられません。今の節目かこの先の節目を選んでください。',
+        _ => '選んだ節目がありません。別の端末などで外された可能性があります。同期して今の節目を確かめてから、もう一度操作してください。',
+      };
+    }
+    if (reason is Map && reason['code'] == 'revisit-refused') {
+      // 本体のrevisitMessageと同じ文。
+      return switch (reason['cause']) {
+        'kind' => 'また読む日を付けられるのはメモと作業要約だけです（次の一手には見直す日を使ってください）。',
+        'unchanged' => 'この記録に外す読み返しの予約はありません。',
+        _ => 'また読む日を付ける記録が見つかりません。同期してから、記録を確かめ直してください。',
+      };
+    }
     if (reason is Map && reason['code'] == 'reference-refused') {
       return switch (reason['cause']) {
         'secret' => referenceTitleSecretMessage,

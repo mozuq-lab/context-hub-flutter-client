@@ -533,6 +533,12 @@
 - 名前か別名が同じ案の一覧（`sameNamed`）を確かめるテストを足しました（`test/proposal_requests_test.dart`）。
 - 未検証: Mac・Androidの実機での表示（ネイティブ側の変更はありません）。
 
+## 節目と「また読む日」（2026-12-12）
+
+- Linux上のFlutter 3.47.9で、静的解析の指摘なし、共通テストはすべて成功。本体の固定参照は、節目（`project-milestones`・`item-milestone`）と「また読む日」（`record-revisit`）を加えた本体のマージコミット（mozuq-lab/context-hub#81、07f7516）です。fixtureは固定参照の本体で作り直しました。
+- `test/milestones_revisits_test.dart`で確認: 節目の並びの記録と項目一覧の`milestone`の読み方（新しい記録を今の並びとすること、本体が読まない形の記録・項目一覧の扱い）、今の節目までの残りの言い方が本体と同じこと、読み返しの予約の読み方（訂正からも元の記録の予約を引くこと、判断した日時の順、元の記録が届いていない予約）、Dartが保存した3つの依頼を固定参照の本体が受理して並び・項目一覧・予約に反映すること（`scripts/check_request_protocol.mjs`）、本体が断った依頼の理由と反映待ちの解除、対応前の本体・確かめた並びの違い・変わらない並び・越えた節目・付いていない予約には送らないこと、プロジェクトの画面での節目の追加と「節目に入れる」、ホームの「今日読み返す」の「読んだ」と「すべて表示」、記録の画面での予約。`test/item_mark_records_test.dart`に振り分けの記録（`item-milestones`）を足しました。
+- 未検証: Mac・Androidの実機での表示（ネイティブ側の変更はありません）。節目の編集の画面の並べ替え・越えた・戻す・外すの操作と、項目の詳細画面の節目の欄は、ウィジェットテストでは確かめていません。
+
 ## 再検証
 
 基本検証は `scripts/verify.sh`、release生成は `scripts/build.sh macos` と `scripts/build.sh android` です。上流protocol検査はDartテストから本体を呼び出します。GitHub Actions（`.github/workflows/ci.yml`）も、push・pull requestごとにLinux上で `scripts/verify.sh` を実行します（submoduleを含めて取得し、Node 24とFlutter 3.47.9を用意します。actionsはcommitのSHAで固定し、権限は`contents: read`だけです）。MacのSwift検査とビルド、Androidのビルドは含みません。Release用のビルドと公開は別のワークフロー（`.github/workflows/release.yml`。READMEの「リリースの自動公開」）で、pull requestで `android/`・`macos/`・`scripts/build.sh` などを変えたときも、両OSのビルドだけを確かめます。

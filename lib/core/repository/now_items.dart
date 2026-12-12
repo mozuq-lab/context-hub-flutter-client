@@ -165,6 +165,17 @@ extension HubRepositoryNowItems on HubRepository {
             !personIdPattern.hasMatch(agenda['person']))) {
       throw const FormatException();
     }
+    // 本人が振り分けたプロジェクトの節目。旧版の一覧と振り分けのない項目にはない。
+    final milestone = i['milestone'];
+    if (milestone != null &&
+        (milestone is! Map ||
+            milestone.length != 2 ||
+            milestone['id'] is! String ||
+            !itemMilestoneIdPattern.hasMatch(milestone['id']) ||
+            milestone['milestone'] is! String ||
+            !milestoneIdPattern.hasMatch(milestone['milestone']))) {
+      throw const FormatException();
+    }
     // 本人が付けた取りかかり中の印。旧版の一覧と印のない項目にはない。
     final progress = i['progress'];
     if (progress != null &&
@@ -271,6 +282,8 @@ extension HubRepositoryNowItems on HubRepository {
       waitingWho: wait is Map ? wait['who'] as String? : null,
       agendaId: agenda is Map ? agenda['id'] as String : null,
       agendaWith: agenda is Map ? agenda['person'] as String : null,
+      milestoneMarkId: milestone is Map ? milestone['id'] as String : null,
+      milestoneId: milestone is Map ? milestone['milestone'] as String : null,
       progressId: progress is Map ? progress['id'] as String : null,
       progressSince: progress is Map ? progress['since'] as String : null,
       progressUpdated: progress is Map ? progress['updated'] as String : null,

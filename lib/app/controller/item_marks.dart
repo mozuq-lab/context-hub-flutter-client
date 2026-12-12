@@ -810,4 +810,57 @@ extension HubControllerItemMarks on HubController {
           service.saveItemRoundKeep(operation, projectId, item),
     );
   }
+
+  /// 次の一手・未解決を節目に振り分ける依頼。[milestone]は節目のIDで、nullなら外す。
+  Future<CaptureResult> requestItemMilestone(
+    String projectId,
+    String itemKey,
+    String? milestone,
+  ) {
+    if (!projectIdPattern.hasMatch(projectId)) {
+      throw StateError('節目に入れられるのはプロジェクトの項目だけです。');
+    }
+    late NowItemRef item;
+    return _confirmedRequest(
+      (parsed) {
+        if (!parsed.intakeFeatures.itemMilestones) {
+          throw StateError('Mac miniの本体が節目に対応していません。本体を更新してください。');
+        }
+        final found = _recordTarget(parsed, projectId, itemKey);
+        if (found == null || found.resolved) {
+          throw StateError('現状が更新されています。表示を確認してから操作してください。');
+        }
+        if (found.milestoneId == milestone) {
+          throw StateError(milestone == null ? 'この項目は節目に入っていません。' : '既にこの節目に入っています。');
+        }
+        if (milestone != null) {
+          final target = parsed.milestonesOf(projectId)?.milestones
+              .where((m) => m.id == milestone)
+              .firstOrNull;
+          if (target == null) {
+            throw StateError('選んだ節目がありません。表示を確認してから操作してください。');
+          }
+          if (target.passed) {
+            throw StateError('越えた節目には入れられません。');
+          }
+        }
+        // 節目の並びの変更が反映される前に振り分けると、外した節目を指すことがある。
+        if (parsed.milestonesRequestIdFor(projectId) != null) {
+          throw StateError('このプロジェクトの節目の変更が反映されるまで待ってから依頼してください。');
+        }
+        if (parsed.itemMilestoneRequestIdFor(itemKey) != null) {
+          throw StateError('この項目の節目は依頼済みです。保存と反映を確認してください。');
+        }
+        // 完了・解決の報告が先に反映されると、本体は節目の依頼を断る。
+        if (parsed.itemRequestIdFor(itemKey) != null) {
+          throw StateError('この項目の完了・解決の報告が反映されるまで待ってから依頼してください。');
+        }
+        item = found;
+        // 外した記録も含む最新の記録IDを含め、同じ内容の再試行だけを同じ操作にする。
+        return 'item-milestone/$projectId/$itemKey/${parsed.latestItemMilestoneIdFor(itemKey) ?? '-'}/${found.milestoneMarkId ?? '-'}/${milestone ?? 'none'}';
+      },
+      (service, parsed, operation) =>
+          service.saveItemMilestone(operation, projectId, item, milestone),
+    );
+  }
 }
