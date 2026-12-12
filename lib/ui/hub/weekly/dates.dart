@@ -42,7 +42,24 @@ extension HubWeeklyDates on HubViewState {
         ),
       );
     }
-    // 続いていない定例。間隔を変える・やめる・そのままにするを決める。
+    // 期日が重なる日。来週以降の詰まった日を前もって見て、ずらせる項目の期日を付け直す。
+    final load = dueLoadToday;
+    if (load != null && load.crowded.isNotEmpty) {
+      body.add(
+        weeklyHeading(
+          '期日が重なる日（${load.crowded.length}日）',
+          key: const Key('weekly-due-load'),
+        ),
+      );
+      body.add(Text(dueLoadNote(load), style: const TextStyle(fontSize: 12)));
+      body.add(const SizedBox(height: 8));
+      body.add(dueLoadStrip(load));
+      body.add(const SizedBox(height: 8));
+      for (final d in load.crowded) {
+        body.add(dueLoadDayCard(d, keyPrefix: 'weekly-due-load'));
+      }
+    }
+        // 続いていない定例。間隔を変える・やめる・そのままにするを決める。
     final lagging = weeklyLagging;
     if (lagging.isNotEmpty) {
       body.add(weeklyHeading('続いていない定例', key: const Key('weekly-lagging')));

@@ -564,6 +564,9 @@ extension HubItemRows on HubViewState {
         // 取りかかり中の日数とひとこと（NOWの本文には始めた日だけを書くため、ここで示す）。
         if (project.itemOf(entry) case final item? when item.progressing)
           progressLine(item),
+        // 作業したAIが作業要約で進めたと名指しした日（NOWの本文には書かないため、ここで示す）。
+        if (project.itemOf(entry) case final item? when item.worked != null)
+          workedLine(item),
         // 次に話す相手（NOWの本文には相手を書かないため、ここで示す）。
         if (project.itemOf(entry) case final item? when !item.resolved)
           agendaLine(item),

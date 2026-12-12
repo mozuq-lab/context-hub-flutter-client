@@ -16,9 +16,13 @@ bool validScheduleDate(Object? value) {
 
 /// 定例の繰り返し（本体の`repeat`）。期日をunitのevery個分ずつ進める。
 class RepeatRule {
-  const RepeatRule(this.unit, this.every, [this.weekdays]);
+  const RepeatRule(this.unit, this.every, [this.weekdays, this.monthDay]);
   final String unit;
   final int every;
+
+  /// 毎月の繰り返しで本人が付けた日（本体の記録のrepeat.day。1〜31）。短い月では月末に丸めて次の回を求める。
+  /// 依頼には送らない（本体が期日から決める）。記録にない・毎月でない繰り返しではnull。
+  final int? monthDay;
 
   /// 曜日の指定（1=月 … 7=日。小さい順で重ならない）。毎週（week・1）にだけ付く。指定のない繰り返しではnull。
   /// 次の回は、期日より後の、指定した曜日の最初の日になる（平日は1〜5）。
@@ -123,6 +127,7 @@ class RepeatRule {
       value['unit'] as String,
       value['every'] as int,
       days == null ? null : List.unmodifiable((days as List).cast<int>()),
+      value['unit'] == 'month' ? value['day'] as int? : null,
     );
   }
 

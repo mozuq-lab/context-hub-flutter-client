@@ -118,7 +118,7 @@ extension HubWeeklyProjects on HubViewState {
           for (final r in stalled)
             weeklyRow(
               r,
-              head: '${waitingDays(r.$4.progressUpdated!, today)}日更新なし',
+              head: '${waitingDays(progressMoved(r.$4), today)}日更新なし',
             ),
         ]),
       );

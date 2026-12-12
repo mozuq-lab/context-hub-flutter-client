@@ -15,6 +15,7 @@ import '../save_checks.dart';
 import '../theme.dart';
 import 'day_close_section.dart';
 import 'flow_section.dart';
+import 'due_load_section.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'insights_section.dart';
@@ -288,6 +289,8 @@ extension HubHome on HubViewState {
     children.addAll(progressHome());
     children.addAll(dayCloseHome());
     children.addAll(readyHome());
+    // 期日が重なる日は、動ける項目の後に置く（期日を付け直す日を選ぶため）。
+    children.addAll(dueLoadHome());
     // 今週の気づきは、行動につながる欄（次の一手）より前に置く。
     children.addAll(insightsHome());
     // 件数の札。毎日開く画面への入口を横に並べ、件数と要点だけを示す。

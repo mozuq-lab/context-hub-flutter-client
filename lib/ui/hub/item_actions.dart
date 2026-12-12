@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
 import '../../core/calendar.dart';
+import '../../core/due_load.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/repository.dart';
@@ -619,6 +620,8 @@ extension HubItemActions on HubViewState {
             item: item,
             repeatSupported: repeatable,
             weekdaysSupported: repo.intakeFeatures.repeatWeekdays,
+            load: dueLoadOf(repo, hubToday()),
+            scope: projectId,
           ),
         );
     if (value == null || !mounted) return false;
