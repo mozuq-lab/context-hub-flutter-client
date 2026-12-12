@@ -9,6 +9,8 @@ import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/hub/hub_view.dart';
+import 'package:context_hub_client/ui/hub/weekly_page.dart';
 
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
@@ -282,6 +284,47 @@ void main() {
     await tester.pumpAndSettle();
     expect(c.weeklyProgress, isNull);
     expect(find.text('週次レビュー: 前回から1日'), findsOneWidget);
+  });
+
+  testWidgets('段の表はすべての段を持ち、各段の見出しと段の札の残りの件数が表と合う', (tester) async {
+    tester.view.physicalSize = const Size(1280, 4000);
+    tester.view.devicePixelRatio = 1;
+    final access = MemoryUIAccess();
+    await access.init();
+    final files = fixtureFiles();
+    access.current = fixture(files);
+    final c = HubController(access, sampleLoader: () async => files);
+    addTearDown(() {
+      c.dispose();
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    await tester.pumpWidget(ContextHubApp(controller: c));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('サンプルで試す'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('nav-digest')).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('digest-weekly')));
+    await tester.pumpAndSettle();
+    final state = tester.state<HubViewState>(find.byType(HubView));
+    // 段を足したら表にも足す（表にない段は「見直した」の段の中身になってしまう）。
+    expect(state.weeklyStepTable.keys.toList(), weeklySteps);
+    final now = DateTime.now();
+    for (final (i, s) in state.weeklyStepIds.indexed) {
+      await tester.tap(find.byKey(Key('weekly-step-$s')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(find.byKey(const Key('weekly-step-title'))).data, weeklyStepLabels[s]);
+      final n = state.weeklyRemaining(s, now);
+      final chip = tester.widget<ChoiceChip>(find.byKey(Key('weekly-step-$s')));
+      expect((chip.label as Text).data, '${i + 1}. ${weeklyStepLabels[s]}${n != null && n > 0 ? ' $n' : ''}');
+      // 最後の段だけが「見直した」のボタンを持ち、それ以外は次の段へ進める。
+      expect(find.byKey(const Key('weekly-done')), s == 'finish' ? findsOneWidget : findsNothing);
+      expect(find.byKey(const Key('weekly-next')), s == 'finish' ? findsNothing : findsOneWidget);
+    }
+    // サンプルでは、進行中のプロジェクトの段に点検するものがある。
+    expect(state.weeklyRemaining('projects', now), greaterThan(0));
+    expect(state.weeklyRemaining('finish', now), isNull);
   });
 
   testWidgets('対応前の本体では、ふりかえりに週次レビューの入口を出さない', (tester) async {
