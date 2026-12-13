@@ -1,40 +1,9 @@
 part of '../controller.dart';
 
 /// 項目の印の依頼（期日と見直す日・手間の目安・手順・先に済ませること・場所と道具の札と札の語彙・
-/// いつかやるとその見直し・連絡待ち・次に話すこと・取りかかり中・定例の今回の完了と見送り）。
+/// いつかやるとその見直し・連絡待ち・次に話すこと・取りかかり中・定例の今回の完了と見送り・節目への振り分け）。
+/// 項目への依頼に共通の前提確認（本体の対応・対象・依頼済み・反映待ち）と種類ごとの定義は`item_mark_requests.dart`。
 extension HubControllerItemMarks on HubController {
-  /// 期日・手間の目安・定例の回を依頼する項目。見つからなければnull。
-  /// [projectId]が[unassignedScope]なら、プロジェクトを決めずに本人が追加した行動だけを対象にする（AIの行には付けない）。
-  static NowItemRef? _recordTarget(
-    HubRepository parsed,
-    String projectId,
-    String itemKey,
-  ) {
-    if (projectId == unassignedScope) {
-      if (!parsed.intakeFeatures.unassignedRecords) {
-        throw StateError(
-          'Mac miniの本体がプロジェクト未定の行動の期日・手間の目安に対応していません。本体を更新してください。',
-        );
-      }
-      return HubController._refuseTaken(
-        parsed,
-        parsed.unassignedItems
-            .where((i) => i.key == itemKey && i.action)
-            .firstOrNull,
-      );
-    }
-    // 定義だけ先に同期された統合済みのプロジェクトには、古いNOWの項目が残っていても依頼しない（本体が断る）。
-    if (parsed.projects[projectId] case final owner?) {
-      HubController._refuseMerged(parsed, owner);
-    }
-    return HubController._refuseTaken(
-      parsed,
-      parsed.projects[projectId]?.nowItems
-          .where((i) => i.key == itemKey)
-          .firstOrNull,
-    );
-  }
-
   /// NOWの項目に期日・次に見直す日を付ける（両方nullで外す）依頼を保存する。
   /// [projectId]が[unassignedScope]なら、プロジェクト未定の本人が追加した行動に付ける。
   Future<CaptureResult> requestItemSchedule(
@@ -48,13 +17,11 @@ extension HubControllerItemMarks on HubController {
     if (repeat != null && (!withRepeat || due == null)) {
       throw StateError('繰り返しには期日が必要です。');
     }
-    late NowItemRef item;
-    return _confirmedRequest(
-      (parsed) {
-        final found = _recordTarget(parsed, projectId, itemKey);
-        if (found == null || found.resolved) {
-          throw StateError('現状が更新されています。表示を確認してから操作してください。');
-        }
+    return _requestItemMark(
+      _markSchedule,
+      projectId,
+      itemKey,
+      check: (parsed, found) {
         // 繰り返しを送らない依頼では、本体は今の繰り返しを保つ（期日を外すと繰り返しも外れる）。
         final nextRepeat = withRepeat
             ? repeat
@@ -68,24 +35,15 @@ extension HubControllerItemMarks on HubController {
           throw StateError('Mac miniの本体が繰り返しに対応していません。本体を更新してください。');
         }
         // 曜日を知らない本体は、曜日を付けた繰り返しを断る。
-        if (repeat?.weekdays != null &&
-            !parsed.intakeFeatures.repeatWeekdays) {
+        if (repeat?.weekdays != null && !parsed.intakeFeatures.repeatWeekdays) {
           throw StateError('Mac miniの本体が繰り返しの曜日の指定に対応していません。本体を更新してください。');
         }
-        if (parsed.scheduleRequestIdFor(itemKey) != null) {
-          throw StateError('この項目の日付は依頼済みです。保存と反映を確認してください。');
-        }
-        // 完了・解決の報告が先に反映されると、本体は日付の依頼を断る。
-        if (parsed.itemRequestIdFor(itemKey) != null) {
-          throw StateError('この項目の完了・解決の報告が反映されるまで待ってから依頼してください。');
-        }
-        item = found;
-        // 依頼する日付と最新の日付記録を含め、同じ内容の再試行だけを同じ操作として扱う。
-        // 項目の現在の日付のIDは外すと元に戻るため、付ける→外す→同じ日付を付ける、で過去の操作と混ざらないよう
-        // 外した記録も含む最新の記録IDを使う（引き継いだ日付は項目のキーに記録がないため、現在の日付のIDも含める）。
-        return 'schedule/$projectId/$itemKey/${parsed.latestScheduleIdFor(itemKey) ?? '-'}/${found.scheduleId ?? '-'}/${due ?? '-'}/${reviewAfter ?? '-'}${withRepeat ? '/${repeat == null ? 'none' : '${repeat.unit}${repeat.every}${repeat.weekdays == null ? '' : '-${repeat.weekdays!.join()}'}'}' : ''}';
       },
-      (service, parsed, operation) => service.saveItemSchedule(
+      // 依頼する日付を含め、同じ内容の再試行だけを同じ操作として扱う。引き継いだ日付は項目のキーに記録がないため、
+      // 現在の日付のIDも含める。
+      key: (parsed, found) =>
+          '${found.scheduleId ?? '-'}/${due ?? '-'}/${reviewAfter ?? '-'}${withRepeat ? '/${repeat == null ? 'none' : '${repeat.unit}${repeat.every}${repeat.weekdays == null ? '' : '-${repeat.weekdays!.join()}'}'}' : ''}',
+      save: (service, operation, item) => service.saveItemSchedule(
         operation,
         projectId,
         item,
@@ -106,31 +64,15 @@ extension HubControllerItemMarks on HubController {
     if (effort != null && !itemEfforts.contains(effort)) {
       throw StateError('手間の目安を選び直してください。');
     }
-    late NowItemRef item;
-    return _confirmedRequest(
-      (parsed) {
-        if (!parsed.intakeFeatures.effort) {
-          throw StateError('Mac miniの本体が手間の目安に対応していません。本体を更新してください。');
-        }
-        final found = _recordTarget(parsed, projectId, itemKey);
-        if (found == null || found.resolved) {
-          throw StateError('現状が更新されています。表示を確認してから操作してください。');
-        }
-        if (found.effort == effort) {
-          throw StateError('手間の目安は変わっていません。');
-        }
-        if (parsed.effortRequestIdFor(itemKey) != null) {
-          throw StateError('この項目の手間の目安は依頼済みです。保存と反映を確認してください。');
-        }
-        // 完了・解決の報告が先に反映されると、本体は目安の依頼を断る。
-        if (parsed.itemRequestIdFor(itemKey) != null) {
-          throw StateError('この項目の完了・解決の報告が反映されるまで待ってから依頼してください。');
-        }
-        item = found;
-        // 日付と同じく、外した記録も含む最新の記録IDを含め、同じ内容の再試行だけを同じ操作にする。
-        return 'effort/$projectId/$itemKey/${parsed.latestEffortIdFor(itemKey) ?? '-'}/${found.effort ?? '-'}/${effort ?? 'none'}';
+    return _requestItemMark(
+      _markEffort,
+      projectId,
+      itemKey,
+      check: (parsed, found) {
+        if (found.effort == effort) throw StateError('手間の目安は変わっていません。');
       },
-      (service, parsed, operation) =>
+      key: (parsed, found) => '${found.effort ?? '-'}/${effort ?? 'none'}',
+      save: (service, operation, item) =>
           service.saveItemEffort(operation, projectId, item, effort),
     );
   }
@@ -145,18 +87,15 @@ extension HubControllerItemMarks on HubController {
     required ItemSteps? seen,
   }) {
     if (steps != null && ItemSteps.tryParse(steps.toJson()) == null) {
-      throw StateError('手順は$itemStepsMin〜$itemStepsMax個、それぞれ1行・$actionTextChars文字以内で入力してください。');
+      throw StateError(
+        '手順は$itemStepsMin〜$itemStepsMax個、それぞれ1行・$actionTextChars文字以内で入力してください。',
+      );
     }
-    late NowItemRef item;
-    return _confirmedRequest(
-      (parsed) {
-        if (!parsed.intakeFeatures.steps) {
-          throw StateError('Mac miniの本体が手順に対応していません。本体を更新してください。');
-        }
-        final found = _recordTarget(parsed, projectId, itemKey);
-        if (found == null || found.resolved) {
-          throw StateError('現状が更新されています。表示を確認してから操作してください。');
-        }
+    return _requestItemMark(
+      _markSteps,
+      projectId,
+      itemKey,
+      check: (parsed, found) {
         if (found.section != 'next') {
           throw StateError('手順は「次の一手」の項目だけに付けられます。');
         }
@@ -166,18 +105,11 @@ extension HubControllerItemMarks on HubController {
         if (found.steps == steps) {
           throw StateError(steps == null ? '外す手順はありません。' : '手順は変わっていません。');
         }
-        if (parsed.stepsRequestIdFor(itemKey) != null) {
-          throw StateError('この項目の手順は依頼済みです。保存と反映を確認してください。');
-        }
-        // 完了・解決の報告が先に反映されると、本体は手順の依頼を断る。
-        if (parsed.itemRequestIdFor(itemKey) != null) {
-          throw StateError('この項目の完了・解決の報告が反映されるまで待ってから依頼してください。');
-        }
-        item = found;
-        // 外した記録も含む最新の記録IDと変更前後を含め、同じ内容の再試行だけを同じ操作にする。
-        return 'steps/$projectId/$itemKey/${parsed.latestStepsIdFor(itemKey) ?? '-'}/${digest(jsonEncode([found.steps?.toJson(), steps?.toJson()]))}';
       },
-      (service, parsed, operation) =>
+      // 変更前後を含め、同じ内容の再試行だけを同じ操作にする。
+      key: (parsed, found) =>
+          digest(jsonEncode([found.steps?.toJson(), steps?.toJson()])),
+      save: (service, operation, item) =>
           service.saveItemSteps(operation, projectId, item, steps),
     );
   }
@@ -196,20 +128,17 @@ extension HubControllerItemMarks on HubController {
             after.map((a) => a.key).toSet().length != after.length)) {
       throw StateError('先に済ませることは$itemBlocksMax件まで、重ねずに選んでください。');
     }
-    late NowItemRef item;
     late List<ItemAfterRef>? refs;
-    return _confirmedRequest(
-      (parsed) {
-        if (!parsed.intakeFeatures.blocks) {
-          throw StateError('Mac miniの本体が先に済ませることに対応していません。本体を更新してください。');
-        }
+    return _requestItemMark(
+      _markBlocks,
+      projectId,
+      itemKey,
+      before: (parsed) {
         if (projectId == unassignedScope) {
           throw StateError('先に済ませることは、プロジェクトの項目に付けられます。');
         }
-        final found = _recordTarget(parsed, projectId, itemKey);
-        if (found == null || found.resolved) {
-          throw StateError('現状が更新されています。表示を確認してから操作してください。');
-        }
+      },
+      check: (parsed, found) {
         if (found.after?.id != seen) {
           throw StateError(
             'この項目の先に済ませることは、別の端末などで変わっています。今の内容を確かめてから操作してください。',
@@ -270,21 +199,15 @@ extension HubControllerItemMarks on HubController {
             )) {
           throw StateError('先に済ませることは変わっていません。');
         }
-        if (parsed.blocksRequestIdFor(itemKey) != null) {
-          throw StateError('この項目の先に済ませることは依頼済みです。保存と反映を確認してください。');
-        }
-        // 完了・解決の報告が先に反映されると、本体はこの依頼を断る。
-        if (parsed.itemRequestIdFor(itemKey) != null) {
-          throw StateError('この項目の完了・解決の報告が反映されるまで待ってから依頼してください。');
-        }
-        item = found;
         refs = after == null ? null : next;
-        return 'blocks/$projectId/$itemKey/${parsed.latestBlocksIdFor(itemKey) ?? '-'}/${digest(jsonEncode([
+      },
+      key: (parsed, found) => digest(
+        jsonEncode([
           found.after?.id,
           after == null ? null : [for (final a in after) '${a.scope}/${a.key}'],
-        ]))}';
-      },
-      (service, parsed, operation) =>
+        ]),
+      ),
+      save: (service, operation, item) =>
           service.saveItemBlocks(operation, projectId, item, refs),
     );
   }
@@ -298,31 +221,17 @@ extension HubControllerItemMarks on HubController {
     if (contexts != null && !validContextTags(contexts)) {
       throw StateError('札を選び直してください（$contextTagsMax個まで）。');
     }
-    late NowItemRef item;
-    return _confirmedRequest(
-      (parsed) {
-        if (!parsed.intakeFeatures.contexts) {
-          throw StateError('Mac miniの本体が場所・道具の札に対応していません。本体を更新してください。');
-        }
-        final found = _recordTarget(parsed, projectId, itemKey);
-        if (found == null || found.resolved) {
-          throw StateError('現状が更新されています。表示を確認してから操作してください。');
-        }
+    return _requestItemMark(
+      _markContexts,
+      projectId,
+      itemKey,
+      check: (parsed, found) {
         if (listEquals(found.contexts, contexts ?? const <String>[])) {
           throw StateError('札は変わっていません。');
         }
-        if (parsed.contextsRequestIdFor(itemKey) != null) {
-          throw StateError('この項目の札は依頼済みです。保存と反映を確認してください。');
-        }
-        // 完了・解決の報告が先に反映されると、本体は札の依頼を断る。
-        if (parsed.itemRequestIdFor(itemKey) != null) {
-          throw StateError('この項目の完了・解決の報告が反映されるまで待ってから依頼してください。');
-        }
-        item = found;
-        // 外した記録も含む最新の記録IDを含め、同じ内容の再試行だけを同じ操作にする。
-        return 'contexts/$projectId/$itemKey/${parsed.latestContextIdFor(itemKey) ?? '-'}/${digest(jsonEncode([found.contexts, contexts]))}';
       },
-      (service, parsed, operation) =>
+      key: (parsed, found) => digest(jsonEncode([found.contexts, contexts])),
+      save: (service, operation, item) =>
           service.saveItemContexts(operation, projectId, item, contexts),
     );
   }
@@ -333,15 +242,13 @@ extension HubControllerItemMarks on HubController {
     String itemKey,
     List<ItemReference>? references,
   ) {
-    late NowItemRef item;
     late ({int max, int titleMaxChars, int urlMaxChars}) limits;
-    return _confirmedRequest(
-      (parsed) {
-        final features = parsed.intakeFeatures;
-        if (!features.itemReferences) {
-          throw StateError('Mac miniの本体が次の一手に資料を添えることに対応していません。本体を更新してください。');
-        }
-        limits = features.itemReferenceLimits!;
+    return _requestItemMark(
+      _markReferences,
+      projectId,
+      itemKey,
+      before: (parsed) {
+        limits = parsed.intakeFeatures.itemReferenceLimits!;
         if (references != null &&
             !validItemReferences(
               references,
@@ -353,10 +260,8 @@ extension HubControllerItemMarks on HubController {
             '資料を選び直してください（${limits.max}件まで、同じ資料を重ねず、名前は${limits.titleMaxChars}文字以内の1行）。',
           );
         }
-        final found = _recordTarget(parsed, projectId, itemKey);
-        if (found == null || found.resolved) {
-          throw StateError('現状が更新されています。表示を確認してから操作してください。');
-        }
+      },
+      check: (parsed, found) {
         // 本体と同じく、新しく足したURLと、新しく付けた・変えた名前だけを調べる（設定を変えた後でも、今の資料は残せる）。
         final added = [
           for (final r in references ?? const <ItemReference>[])
@@ -383,18 +288,14 @@ extension HubControllerItemMarks on HubController {
         )) {
           throw StateError('資料は変わっていません。');
         }
-        if (parsed.itemReferencesRequestIdFor(itemKey) != null) {
-          throw StateError('この項目の資料は依頼済みです。保存と反映を確認してください。');
-        }
-        // 完了・解決の報告が先に反映されると、本体は資料の依頼を断る。
-        if (parsed.itemRequestIdFor(itemKey) != null) {
-          throw StateError('この項目の完了・解決の報告が反映されるまで待ってから依頼してください。');
-        }
-        item = found;
-        // 外した記録も含む最新の記録IDを含め、同じ内容の再試行だけを同じ操作にする。
-        return 'item-references/$projectId/$itemKey/${parsed.latestItemReferenceIdFor(itemKey) ?? '-'}/${digest(jsonEncode([found.references.map((r) => r.toJson()).toList(), references?.map((r) => r.toJson()).toList()]))}';
       },
-      (service, parsed, operation) => service.saveItemReferences(
+      key: (parsed, found) => digest(
+        jsonEncode([
+          found.references.map((r) => r.toJson()).toList(),
+          references?.map((r) => r.toJson()).toList(),
+        ]),
+      ),
+      save: (service, operation, item) => service.saveItemReferences(
         operation,
         projectId,
         item,
@@ -452,45 +353,35 @@ extension HubControllerItemMarks on HubController {
       throw StateError('項目と操作を確認してください。');
     }
     final today = hubToday(now);
-    late NowItemRef item;
-    late ({String since, String reviewed})? someday;
-    return _confirmedRequest(
-      (parsed) {
-        if (!parsed.intakeFeatures.someday) {
-          throw StateError('Mac miniの本体が「いつかやる」に対応していません。本体を更新してください。');
-        }
-        final found = _recordTarget(parsed, projectId, itemKey);
-        if (found == null || found.resolved) {
-          throw StateError('現状が更新されています。表示を確認してから操作してください。');
-        }
-        if (action == 'move' ? found.someday : !found.someday) {
-          throw StateError('現状が更新されています。表示を確認してから操作してください。');
-        }
+    return _requestItemMark(
+      _markSomeday,
+      projectId,
+      itemKey,
+      // 移すのは「いつかやる」でない項目だけ、見直す・戻すのは「いつかやる」の項目だけ。
+      current: (found) =>
+          !found.resolved &&
+          (action == 'move' ? !found.someday : found.someday),
+      check: (parsed, found) {
         if (action == 'move' && found.waiting) {
           throw StateError('連絡待ちの項目は「いつかやる」へ移せません。先に連絡待ちの印を外してください。');
         }
         if (action == 'keep' && found.somedayReviewed == today) {
           throw StateError('今日すでに見直しています。');
         }
-        if (parsed.somedayRequestIdFor(itemKey) != null) {
-          throw StateError('この項目の「いつかやる」は依頼済みです。保存と反映を確認してください。');
-        }
-        // 完了・解決の報告が先に反映されると、本体は依頼を断る。連絡待ちの依頼とも重ねない。
-        if (parsed.itemRequestIdFor(itemKey) != null ||
-            parsed.waitRequestIdFor(itemKey) != null) {
-          throw StateError('この項目への別の依頼が反映されるまで待ってから依頼してください。');
-        }
-        item = found;
-        someday = switch (action) {
-          'move' => (since: today, reviewed: today),
-          'keep' => (since: found.somedaySince!, reviewed: today),
-          _ => null,
-        };
-        // 外した記録も含む最新の記録IDを含め、同じ内容の再試行だけを同じ操作にする。
-        return 'someday/$projectId/$itemKey/${parsed.latestSomedayIdFor(itemKey) ?? '-'}/${found.somedayId ?? '-'}/$action/$today';
       },
-      (service, parsed, operation) =>
-          service.saveItemSomeday(operation, projectId, item, someday),
+      // 完了・解決の報告が先に反映されると、本体は依頼を断る。連絡待ちの依頼とも重ねない。
+      waitFor: (parsed) =>
+          parsed.itemRequestIdFor(itemKey) != null ||
+              parsed.waitRequestIdFor(itemKey) != null
+          ? _otherPendingMessage
+          : null,
+      key: (parsed, found) => '${found.somedayId ?? '-'}/$action/$today',
+      save: (service, operation, item) =>
+          service.saveItemSomeday(operation, projectId, item, switch (action) {
+            'move' => (since: today, reviewed: today),
+            'keep' => (since: item.somedaySince!, reviewed: today),
+            _ => null,
+          }),
     );
   }
 
@@ -559,13 +450,8 @@ extension HubControllerItemMarks on HubController {
         }
         return 'someday-review/$target/$targetId/$action/$today/${entry?.reviewed ?? '-'}${closed ? '/closed:${parsed.closedIdeas[targetId]!.on}' : ''}';
       },
-      (service, parsed, operation) => service.saveSomedayReview(
-        operation,
-        target,
-        targetId,
-        action,
-        today,
-      ),
+      (service, parsed, operation) =>
+          service.saveSomedayReview(operation, target, targetId, action, today),
     );
   }
 
@@ -581,39 +467,26 @@ extension HubControllerItemMarks on HubController {
         (who != null && (since == null || !validWaitWho(who)))) {
       throw StateError('相手と頼んだ日を確認してください。');
     }
-    late NowItemRef item;
-    return _confirmedRequest(
-      (parsed) {
-        if (!parsed.intakeFeatures.wait) {
-          throw StateError('Mac miniの本体が連絡待ちに対応していません。本体を更新してください。');
-        }
-        final found = _recordTarget(parsed, projectId, itemKey);
-        if (found == null || found.resolved) {
-          throw StateError('現状が更新されています。表示を確認してから操作してください。');
-        }
+    return _requestItemMark(
+      _markWait,
+      projectId,
+      itemKey,
+      check: (parsed, found) {
         if (since == null
             ? !found.waiting
             : found.waitingSince == since && found.waitingWho == who) {
           throw StateError('連絡待ちは変わっていません。');
         }
-        if (parsed.waitRequestIdFor(itemKey) != null) {
-          throw StateError('この項目の連絡待ちは依頼済みです。保存と反映を確認してください。');
-        }
         if (since != null && found.someday) {
           throw StateError('「いつかやる」の項目には連絡待ちの印を付けられません。先に元の欄へ戻してください。');
         }
-        if (parsed.somedayRequestIdFor(itemKey) != null) {
-          throw StateError('この項目の「いつかやる」の依頼が反映されるまで待ってから依頼してください。');
-        }
-        // 完了・解決の報告が先に反映されると、本体は連絡待ちの依頼を断る。
-        if (parsed.itemRequestIdFor(itemKey) != null) {
-          throw StateError('この項目の完了・解決の報告が反映されるまで待ってから依頼してください。');
-        }
-        item = found;
-        // 日付と同じく、外した記録も含む最新の記録IDを含め、同じ内容の再試行だけを同じ操作にする。
-        return 'wait/$projectId/$itemKey/${parsed.latestWaitIdFor(itemKey) ?? '-'}/${found.waitingId ?? '-'}/${since ?? 'none'}/${who ?? '-'}';
       },
-      (service, parsed, operation) => service.saveItemWait(
+      waitFor: (parsed) => parsed.somedayRequestIdFor(itemKey) != null
+          ? 'この項目の「いつかやる」の依頼が反映されるまで待ってから依頼してください。'
+          : HubControllerItemMarkRequests._resolutionPending(parsed, itemKey),
+      key: (parsed, found) =>
+          '${found.waitingId ?? '-'}/${since ?? 'none'}/${who ?? '-'}',
+      save: (service, operation, item) => service.saveItemWait(
         operation,
         projectId,
         item,
@@ -632,34 +505,20 @@ extension HubControllerItemMarks on HubController {
     if (person != null && !personIdPattern.hasMatch(person)) {
       throw StateError('話す相手を確認してください。');
     }
-    late NowItemRef item;
-    return _confirmedRequest(
-      (parsed) {
-        if (!parsed.intakeFeatures.agenda) {
-          throw StateError('Mac miniの本体が「次に話すこと」に対応していません。本体を更新してください。');
-        }
-        final found = _recordTarget(parsed, projectId, itemKey);
-        if (found == null || found.resolved) {
-          throw StateError('現状が更新されています。表示を確認してから操作してください。');
-        }
+    return _requestItemMark(
+      _markAgenda,
+      projectId,
+      itemKey,
+      check: (parsed, found) {
         if (found.agendaPerson == person) {
           throw StateError('話す相手は変わっていません。');
         }
         if (person != null && !parsed.people.containsKey(person)) {
           throw StateError('話す相手が登録されていません。人の一覧を確認してください。');
         }
-        if (parsed.agendaRequestIdFor(itemKey) != null) {
-          throw StateError('この項目の「次に話すこと」は依頼済みです。保存と反映を確認してください。');
-        }
-        // 完了・解決の報告が先に反映されると、本体は「次に話すこと」の依頼を断る。
-        if (parsed.itemRequestIdFor(itemKey) != null) {
-          throw StateError('この項目の完了・解決の報告が反映されるまで待ってから依頼してください。');
-        }
-        item = found;
-        // 外した記録も含む最新の記録IDを含め、同じ内容の再試行だけを同じ操作にする。
-        return 'agenda/$projectId/$itemKey/${parsed.latestAgendaIdFor(itemKey) ?? '-'}/${found.agendaId ?? '-'}/${person ?? 'none'}';
       },
-      (service, parsed, operation) =>
+      key: (parsed, found) => '${found.agendaId ?? '-'}/${person ?? 'none'}',
+      save: (service, operation, item) =>
           service.saveItemAgenda(operation, projectId, item, person),
     );
   }
@@ -674,15 +533,15 @@ extension HubControllerItemMarks on HubController {
     required ({String since, String? note})? expected,
   }) {
     if (progress == expected) throw StateError('取りかかり中は変わっていません。');
-    late NowItemRef item;
     late int noteMax;
-    return _confirmedRequest(
-      (parsed) {
-        final features = parsed.intakeFeatures;
-        if (!features.progress) {
-          throw StateError('Mac miniの本体が取りかかり中に対応していません。本体を更新してください。');
-        }
-        noteMax = features.progressLimits!.noteMaxChars;
+    // 今は手を動かせない項目には新しく付けない（付いている印のひとことの書き直しと、外すのは送れる）。本体と同じ。
+    final adding = progress != null && expected == null;
+    return _requestItemMark(
+      _markProgress,
+      projectId,
+      itemKey,
+      before: (parsed) {
+        noteMax = parsed.intakeFeatures.progressLimits!.noteMaxChars;
         if (progress != null &&
             (!validScheduleDate(progress.since) ||
                 progress.since.compareTo(hubToday()) > 0 ||
@@ -690,53 +549,47 @@ extension HubControllerItemMarks on HubController {
                     !validProgressNote(progress.note, noteMax)))) {
           throw StateError('始めた日とひとことを確認してください（ひとことは1行・$noteMax文字まで）。');
         }
-        final found = _recordTarget(parsed, projectId, itemKey);
-        if (found == null || found.resolved || found.section != 'next') {
-          throw StateError('現状が更新されています。表示を確認してから操作してください。');
-        }
+      },
+      current: (found) => !found.resolved && found.section == 'next',
+      check: (parsed, found) {
         final current = found.progressing
             ? (since: found.progressSince!, note: found.progressNote)
             : null;
         if (current != expected) {
           throw StateError('取りかかり中の印が別の端末で変わっています。表示を確認してから操作してください。');
         }
-        if (parsed.progressRequestIdFor(itemKey) != null) {
-          throw StateError('この項目の取りかかり中は依頼済みです。保存と反映を確認してください。');
+        if (!adding) return;
+        if (found.waiting) {
+          throw StateError('連絡待ちの項目は取りかかり中にできません。返事が来たら連絡待ちを外してください。');
         }
-        // 完了・解決の報告や「いつかやる」の依頼が先に反映されると、本体は取りかかり中の依頼を断る。
+        if (found.someday) {
+          throw StateError('「いつかやる」の項目は取りかかり中にできません。先に元の欄へ戻してください。');
+        }
+        if (found.after != null &&
+            !blockSettled([
+              for (final a in found.after!.items) parsed.prerequisiteState(a),
+            ])) {
+          throw StateError('先に済ませることが残っている項目は取りかかり中にできません。');
+        }
+      },
+      // 完了・解決の報告や「いつかやる」の依頼が先に反映されると、本体は取りかかり中の依頼を断る。
+      // 新しく付けるときは、連絡待ち・先に済ませることの依頼の反映も待つ。
+      waitFor: (parsed) {
         if (parsed.itemRequestIdFor(itemKey) != null ||
             parsed.somedayRequestIdFor(itemKey) != null) {
-          throw StateError('この項目への別の依頼が反映されるまで待ってから依頼してください。');
+          return _otherPendingMessage;
         }
-        // 今は手を動かせない項目には新しく付けない（付いている印のひとことの書き直しと、外すのは送れる）。本体と同じ。
-        if (progress != null && current == null) {
-          if (found.waiting) {
-            throw StateError('連絡待ちの項目は取りかかり中にできません。返事が来たら連絡待ちを外してください。');
-          }
-          if (found.someday) {
-            throw StateError('「いつかやる」の項目は取りかかり中にできません。先に元の欄へ戻してください。');
-          }
-          if (found.after != null &&
-              !blockSettled([
-                for (final a in found.after!.items) parsed.prerequisiteState(a),
-              ])) {
-            throw StateError('先に済ませることが残っている項目は取りかかり中にできません。');
-          }
-          if (parsed.waitRequestIdFor(itemKey) != null ||
-              parsed.blocksRequestIdFor(itemKey) != null) {
-            throw StateError(
-              'この項目への連絡待ち・先に済ませることの依頼が反映されるまで待ってから依頼してください。',
-            );
-          }
+        if (adding &&
+            (parsed.waitRequestIdFor(itemKey) != null ||
+                parsed.blocksRequestIdFor(itemKey) != null)) {
+          return 'この項目への連絡待ち・先に済ませることの依頼が反映されるまで待ってから依頼してください。';
         }
-        item = found;
-        // 外した記録も含む最新の記録IDを含め、同じ内容の再試行だけを同じ操作にする。ひとことは長いので要約する。
-        final to = progress == null
-            ? 'none'
-            : '${progress.since}/${progress.note == null ? '-' : digest(progress.note!).substring(0, 16)}';
-        return 'progress/$projectId/$itemKey/${parsed.latestProgressIdFor(itemKey) ?? '-'}/${found.progressId ?? '-'}/$to';
+        return null;
       },
-      (service, parsed, operation) => service.saveItemProgress(
+      // ひとことは長いので要約する。
+      key: (parsed, found) =>
+          '${found.progressId ?? '-'}/${progress == null ? 'none' : '${progress.since}/${progress.note == null ? '-' : digest(progress.note!).substring(0, 16)}'}',
+      save: (service, operation, item) => service.saveItemProgress(
         operation,
         projectId,
         item,
@@ -756,57 +609,31 @@ extension HubControllerItemMarks on HubController {
     if (!occurrenceActions.contains(action)) {
       throw StateError('項目と操作を確認してください。');
     }
-    late NowItemRef item;
-    return _confirmedRequest(
-      (parsed) {
-        if (!parsed.intakeFeatures.occurrence) {
-          throw StateError('Mac miniの本体が定例の回の完了に対応していません。本体を更新してください。');
-        }
-        final found = _recordTarget(parsed, projectId, itemKey);
-        if (found == null || !found.repeating) {
-          throw StateError('現状が更新されています。表示を確認してから操作してください。');
-        }
-        if (parsed.scheduleRequestIdFor(itemKey) != null) {
-          throw StateError('この項目の日付は依頼済みです。保存と反映を確認してください。');
-        }
-        if (parsed.itemRequestIdFor(itemKey) != null) {
-          throw StateError('この項目の完了・解決の報告が反映されるまで待ってから依頼してください。');
-        }
-        item = found;
-        // 確認した回（期日）と日付の記録を含め、同じ回への同じ操作の再試行だけを同じ操作として扱う。
-        return 'occurrence/$projectId/$itemKey/${found.due}/$action/${found.scheduleId ?? '-'}';
-      },
-      (service, parsed, operation) =>
+    return _requestItemMark(
+      _markOccurrence,
+      projectId,
+      itemKey,
+      current: (found) => found.repeating,
+      // 確認した回（期日）と日付の記録を含め、同じ回への同じ操作の再試行だけを同じ操作として扱う。
+      key: (parsed, found) => '${found.due}/$action/${found.scheduleId ?? '-'}',
+      save: (service, operation, item) =>
           service.saveItemOccurrence(operation, projectId, item, action),
     );
   }
 
   /// 続いていない定例を「そのまま」にする依頼を保存する（間隔も繰り返しも変えない）。
   Future<CaptureResult> requestItemRoundKeep(String projectId, String itemKey) {
-    late NowItemRef item;
-    return _confirmedRequest(
-      (parsed) {
-        if (!parsed.intakeFeatures.roundKeep) {
-          throw StateError('Mac miniの本体が定例の「そのまま」に対応していません。本体を更新してください。');
-        }
-        final found = _recordTarget(parsed, projectId, itemKey);
-        if (found == null || !found.repeating) {
-          throw StateError('現状が更新されています。表示を確認してから操作してください。');
-        }
-        if (parsed.roundKeepRequestIdFor(itemKey) != null) {
-          throw StateError('この定例の「そのまま」は依頼済みです。保存と反映を確認してください。');
-        }
-        if (parsed.scheduleRequestIdFor(itemKey) != null) {
-          throw StateError('この項目の日付は依頼済みです。保存と反映を確認してください。');
-        }
-        if (parsed.itemRequestIdFor(itemKey) != null) {
-          throw StateError('この項目の完了・解決の報告が反映されるまで待ってから依頼してください。');
-        }
-        item = found;
-        // 同じ回の並びのまま押し直したときだけ、同じ操作として扱う（新しい回の後に選び直したら別の依頼）。
-        return 'round-keep/$projectId/$itemKey/${found.scheduleId ?? '-'}';
-      },
-      (service, parsed, operation) =>
+    return _requestItemMark(
+      _markRoundKeep,
+      projectId,
+      itemKey,
+      current: (found) => found.repeating,
+      waitFor: (parsed) => parsed.scheduleRequestIdFor(itemKey) != null
+          ? _scheduleRequestedMessage
+          : HubControllerItemMarkRequests._resolutionPending(parsed, itemKey),
+      // 同じ回の並びのまま押し直したときだけ、同じ操作として扱う（新しい回の後に選び直したら別の依頼）。
+      key: (parsed, found) => found.scheduleId ?? '-',
+      save: (service, operation, item) =>
           service.saveItemRoundKeep(operation, projectId, item),
     );
   }
@@ -820,21 +647,20 @@ extension HubControllerItemMarks on HubController {
     if (!projectIdPattern.hasMatch(projectId)) {
       throw StateError('節目に入れられるのはプロジェクトの項目だけです。');
     }
-    late NowItemRef item;
-    return _confirmedRequest(
-      (parsed) {
-        if (!parsed.intakeFeatures.itemMilestones) {
-          throw StateError('Mac miniの本体が節目に対応していません。本体を更新してください。');
-        }
-        final found = _recordTarget(parsed, projectId, itemKey);
-        if (found == null || found.resolved) {
-          throw StateError('現状が更新されています。表示を確認してから操作してください。');
-        }
+    return _requestItemMark(
+      _markMilestone,
+      projectId,
+      itemKey,
+      check: (parsed, found) {
         if (found.milestoneId == milestone) {
-          throw StateError(milestone == null ? 'この項目は節目に入っていません。' : '既にこの節目に入っています。');
+          throw StateError(
+            milestone == null ? 'この項目は節目に入っていません。' : '既にこの節目に入っています。',
+          );
         }
         if (milestone != null) {
-          final target = parsed.milestonesOf(projectId)?.milestones
+          final target = parsed
+              .milestonesOf(projectId)
+              ?.milestones
               .where((m) => m.id == milestone)
               .firstOrNull;
           if (target == null) {
@@ -848,18 +674,10 @@ extension HubControllerItemMarks on HubController {
         if (parsed.milestonesRequestIdFor(projectId) != null) {
           throw StateError('このプロジェクトの節目の変更が反映されるまで待ってから依頼してください。');
         }
-        if (parsed.itemMilestoneRequestIdFor(itemKey) != null) {
-          throw StateError('この項目の節目は依頼済みです。保存と反映を確認してください。');
-        }
-        // 完了・解決の報告が先に反映されると、本体は節目の依頼を断る。
-        if (parsed.itemRequestIdFor(itemKey) != null) {
-          throw StateError('この項目の完了・解決の報告が反映されるまで待ってから依頼してください。');
-        }
-        item = found;
-        // 外した記録も含む最新の記録IDを含め、同じ内容の再試行だけを同じ操作にする。
-        return 'item-milestone/$projectId/$itemKey/${parsed.latestItemMilestoneIdFor(itemKey) ?? '-'}/${found.milestoneMarkId ?? '-'}/${milestone ?? 'none'}';
       },
-      (service, parsed, operation) =>
+      key: (parsed, found) =>
+          '${found.milestoneMarkId ?? '-'}/${milestone ?? 'none'}',
+      save: (service, operation, item) =>
           service.saveItemMilestone(operation, projectId, item, milestone),
     );
   }
