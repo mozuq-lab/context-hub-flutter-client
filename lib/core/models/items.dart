@@ -101,6 +101,14 @@ class NowItemRef {
     this.waitingWho,
     this.agendaId,
     this.agendaWith,
+    this.promiseId,
+    this.promiseSince,
+    this.promisePerson,
+    this.promiseWho,
+    this.delegationId,
+    this.delegationSince,
+    this.delegationTo,
+    this.delegationNote,
     this.milestoneMarkId,
     this.milestoneId,
     this.progressId,
@@ -150,6 +158,21 @@ class NowItemRef {
 
   /// 「次に話すこと」の相手（片付いた項目には付かない）。印がなければnull。
   String? get agendaPerson => resolved ? null : agendaWith;
+
+  /// 本人が付けた「頼まれたこと」の印（本体のitem-promises）。効いている記録のID・頼まれた日（YYYY-MM-DD）と、
+  /// 頼んだ相手（登録した人のID[promisePerson]か、登録していない人の名前[promiseWho]のどちらか）。
+  /// 印のない項目や、頼まれたことを知らない本体ではnull。相手はホーム画面のウィジェットと通知には出さない。
+  final String? promiseId, promiseSince, promisePerson, promiseWho;
+
+  /// 「頼まれたこと」の印が付いている（片付いた項目には付かない）。「いつかやる」の項目は頼まれたこととして扱わない。
+  bool get promised => promiseSince != null && !resolved && !someday;
+
+  /// 本人が付けた「AIに任せる」の印（本体のitem-delegations）。効いている記録のID・任せた日（YYYY-MM-DD）・
+  /// 任せる相手のAI（任意）・頼むときのひとこと（任意）。印のない項目や、AIに任せるを知らない本体ではnull。
+  final String? delegationId, delegationSince, delegationTo, delegationNote;
+
+  /// 「AIに任せる」の印が付いている（片付いた項目には付かない）。「いつかやる」の項目には付かない。
+  bool get delegated => delegationSince != null && !resolved && !someday;
 
   /// 本人が振り分けたプロジェクトの節目（本体のitem-milestones）。効いている記録のIDと、節目のID（今の並びにある節目だけ）。
   /// 振り分けのない項目・プロジェクト未定の行・節目を知らない本体ではnull。片付けた項目にも、片付けたときの節目が残る（節目の残りを数えるため）。
@@ -465,6 +488,31 @@ bool validWaitWho(Object? value) =>
     value.length <= waitWhoChars &&
     value.trim() == value &&
     !RegExp(r'[\x00-\x1f\x7f-\x9f\u2028\u2029]').hasMatch(value);
+
+/// 本体と同じ、「AIに任せる」の相手とひとことの文字数の上限（DELEGATION_TO_CHARS・DELEGATION_NOTE_CHARS）。
+/// 本体の一覧（`item_delegations`）が優先する。
+const delegationToChars = 40, delegationNoteChars = 200;
+
+/// 本体と同じ、任せて（作業したAIが最後に名指しして）から動きのない項目を「動きなし」とみなす日数（DELEGATION_STALE_DAYS）。
+const delegationStaleDaysDefault = 14;
+
+/// 本体と同じ、頼まれてから期日のないまま週次レビューに出す日数（PROMISE_UNDATED_DAYS）と、
+/// 完了・解決にしてから人の画面の「返したこと」に残す日数（PROMISE_RETURNED_DAYS）。
+const promiseUndatedDaysDefault = 14, promiseReturnedDaysDefault = 30;
+
+/// 本体と同じ、「AIに任せる」の相手・ひとこと: 1行・前後に空白なし・1〜[max]文字。
+bool validDelegationText(Object? value, int max) =>
+    value is String &&
+    value.isNotEmpty &&
+    value.length <= max &&
+    value.trim() == value &&
+    !RegExp(r'[\x00-\x1f\x7f-\x9f\u2028\u2029]').hasMatch(value);
+
+/// 本体のNOWの行末と同じ、頼まれたことの表示（相手は含めない）。
+String promiseLabel(NowItemRef item) => '頼まれたこと ${item.promiseSince}から';
+
+/// 本体のNOWの行末と同じ、AIに任せたことの表示（相手とひとことは含めない）。
+String delegationLabel(NowItemRef item) => 'AIに任せた ${item.delegationSince}から';
 
 /// 頼んだ日から今日（YYYY-MM-DD）までの日数。今日頼んだなら0。
 int waitingDays(String since, String today) {

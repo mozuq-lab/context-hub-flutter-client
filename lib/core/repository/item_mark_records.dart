@@ -113,6 +113,28 @@ final _agendaRecords = _ItemMarkRecords(
   },
 );
 
+/// 頼まれたこと（相手は登録した人のIDか名前のどちらか。nullは外した記録）。
+final _promiseRecords = _ItemMarkRecords(
+  'item-promises',
+  'PROM',
+  valid: (j) {
+    final p = j['promise'];
+    return j.containsKey('promise') &&
+        (p == null || p is Map && validScheduleDate(p['since']));
+  },
+);
+
+/// AIに任せる（nullは外した記録）。
+final _delegationRecords = _ItemMarkRecords(
+  'item-delegations',
+  'DELEG',
+  valid: (j) {
+    final d = j['delegation'];
+    return j.containsKey('delegation') &&
+        (d == null || d is Map && validScheduleDate(d['since']));
+  },
+);
+
 /// 続いていない定例を「そのまま」にした記録（続き具合は項目一覧のroundsを使うので、最新の記録は覚えない）。
 final _roundKeepRecords = _ItemMarkRecords(
   'item-round-keeps',
@@ -168,6 +190,8 @@ final List<_ItemMarkRecords> _itemMarkRecordKinds = [
   _progressRecords,
   _somedayRecords,
   _itemMilestoneRecords,
+  _promiseRecords,
+  _delegationRecords,
 ];
 
 final Map<String, _ItemMarkRecords> _itemMarkRecordsByDir = {

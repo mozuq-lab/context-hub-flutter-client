@@ -365,6 +365,14 @@ extension HubControllerItemMarks on HubController {
         if (action == 'move' && found.waiting) {
           throw StateError('連絡待ちの項目は「いつかやる」へ移せません。先に連絡待ちの印を外してください。');
         }
+        if (action == 'move' && found.promised) {
+          throw StateError(
+            '頼まれたことは「いつかやる」へ移せません。返せないなら相手に伝えて、先に「頼まれたこと」の印を外してください。',
+          );
+        }
+        if (action == 'move' && found.delegated) {
+          throw StateError('AIに任せた項目は「いつかやる」へ移せません。先に「AIに任せる」の印を外してください。');
+        }
         if (action == 'keep' && found.somedayReviewed == today) {
           throw StateError('今日すでに見直しています。');
         }
@@ -520,6 +528,131 @@ extension HubControllerItemMarks on HubController {
       key: (parsed, found) => '${found.agendaId ?? '-'}/${person ?? 'none'}',
       save: (service, operation, item) =>
           service.saveItemAgenda(operation, projectId, item, person),
+    );
+  }
+
+  /// 「頼まれたこと」の印を依頼する。[since]（頼まれた日）がnullなら印を外す。相手は登録した人の[person]か、
+  /// 登録していない人の名前[who]のどちらか1つ。返すと言った日は期日（[requestItemSchedule]）で付ける。
+  /// 相手は人の画面とこの端末にだけ示し、NOW.md（別AIへ渡すcontext）には載らない。
+  Future<CaptureResult> requestItemPromise(
+    String projectId,
+    String itemKey, {
+    String? since,
+    String? person,
+    String? who,
+  }) {
+    if (since == null
+        ? person != null || who != null
+        : !validScheduleDate(since) ||
+              since.compareTo(hubToday()) > 0 ||
+              (person == null) == (who == null) ||
+              (person != null && !personIdPattern.hasMatch(person)) ||
+              (who != null && !validWaitWho(who))) {
+      throw StateError('頼んだ相手と頼まれた日を確認してください（頼まれた日は今日まで）。');
+    }
+    late int whoMax;
+    return _requestItemMark(
+      _markPromise,
+      projectId,
+      itemKey,
+      before: (parsed) {
+        whoMax = parsed.intakeFeatures.promiseLimits!.whoMaxChars;
+        if (who != null && who.length > whoMax) {
+          throw StateError('頼んだ相手の名前は$whoMax文字以内にしてください。');
+        }
+      },
+      check: (parsed, found) {
+        if (since == null
+            ? !found.promised
+            : found.promised &&
+                  found.promiseSince == since &&
+                  found.promisePerson == person &&
+                  found.promiseWho == who) {
+          throw StateError(
+            since == null ? 'この項目は「頼まれたこと」ではありません。' : '頼まれたことは変わっていません。',
+          );
+        }
+        if (since != null && !found.promised && found.someday) {
+          throw StateError('「いつかやる」の項目には「頼まれたこと」の印を付けられません。先に元の欄へ戻してください。');
+        }
+        if (person != null &&
+            person != found.promisePerson &&
+            !parsed.people.containsKey(person)) {
+          throw StateError('頼んだ相手が登録されていません。人の一覧を確認するか、名前で指定してください。');
+        }
+      },
+      waitFor: (parsed) => parsed.somedayRequestIdFor(itemKey) != null
+          ? 'この項目の「いつかやる」の依頼が反映されるまで待ってから依頼してください。'
+          : HubControllerItemMarkRequests._resolutionPending(parsed, itemKey),
+      key: (parsed, found) =>
+          '${found.promiseId ?? '-'}/${since ?? 'none'}/${person ?? '-'}/${who == null ? '-' : digest(who).substring(0, 16)}',
+      save: (service, operation, item) => service.saveItemPromise(
+        operation,
+        projectId,
+        item,
+        since == null ? null : (since: since, person: person, who: who),
+        whoMaxChars: whoMax,
+      ),
+    );
+  }
+
+  /// 「AIに任せる」の印を依頼する。[since]（任せた日）がnullなら印を外す（自分でやる）。[to]（相手のAI）と[note]（頼むときのひとこと）は任意。
+  /// 印を付けても作業は自動では始まらない。ひとことはNOW.mdと整理用のモデルへ渡す資料に載らず、MCPのcontexthub_delegatedで任されたAIに渡る。
+  Future<CaptureResult> requestItemDelegation(
+    String projectId,
+    String itemKey, {
+    String? since,
+    String? to,
+    String? note,
+  }) {
+    if (since == null
+        ? to != null || note != null
+        : !validScheduleDate(since) || since.compareTo(hubToday()) > 0) {
+      throw StateError('任せた日を確認してください（今日まで）。');
+    }
+    late ({int toMaxChars, int noteMaxChars, int staleDays}) limits;
+    return _requestItemMark(
+      _markDelegation,
+      projectId,
+      itemKey,
+      before: (parsed) {
+        limits = parsed.intakeFeatures.delegationLimits!;
+        if ((to != null && !validDelegationText(to, limits.toMaxChars)) ||
+            (note != null && !validDelegationText(note, limits.noteMaxChars))) {
+          throw StateError(
+            '相手は${limits.toMaxChars}文字、ひとことは${limits.noteMaxChars}文字までの1行で入力してください。',
+          );
+        }
+      },
+      check: (parsed, found) {
+        if (since == null
+            ? !found.delegated
+            : found.delegated &&
+                  found.delegationSince == since &&
+                  found.delegationTo == to &&
+                  found.delegationNote == note) {
+          throw StateError(
+            since == null ? 'この項目はAIに任せていません。' : 'AIへの任せ方は変わっていません。',
+          );
+        }
+        if (since != null && !found.delegated && found.someday) {
+          throw StateError('「いつかやる」の項目はAIに任せられません。先に元の欄へ戻してください。');
+        }
+      },
+      waitFor: (parsed) => parsed.somedayRequestIdFor(itemKey) != null
+          ? 'この項目の「いつかやる」の依頼が反映されるまで待ってから依頼してください。'
+          : HubControllerItemMarkRequests._resolutionPending(parsed, itemKey),
+      // ひとことは長いので要約する。
+      key: (parsed, found) =>
+          '${found.delegationId ?? '-'}/${since ?? 'none'}/${digest(jsonEncode([to, note])).substring(0, 16)}',
+      save: (service, operation, item) => service.saveItemDelegation(
+        operation,
+        projectId,
+        item,
+        since == null ? null : (since: since, to: to, note: note),
+        toMaxChars: limits.toMaxChars,
+        noteMaxChars: limits.noteMaxChars,
+      ),
     );
   }
 

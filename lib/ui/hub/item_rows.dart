@@ -9,6 +9,7 @@ import '../markdown_view.dart';
 import '../parts.dart';
 import 'hub_common.dart';
 import 'agenda_section.dart';
+import 'promise_delegation_section.dart';
 import 'milestone_section.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
@@ -362,6 +363,8 @@ extension HubItemRows on HubViewState {
             repo.projectMergeRequestIdFor(project.id) == null &&
             repo.correctionRequestIdForInput(item.inputId) == null &&
             repo.agendaRequestIdFor(item.key) == null &&
+            repo.promiseRequestIdFor(item.key) == null &&
+            repo.delegationRequestIdFor(item.key) == null &&
             repo.intakeFeatures.actionMoves &&
             !scheduling &&
             !effortPending &&
@@ -457,6 +460,18 @@ extension HubItemRows on HubViewState {
         tag,
         enabled: agendaAvailable(item, merged: project.merged),
       ),
+      ...promiseMenu(
+        project.id,
+        item,
+        tag,
+        enabled: promiseAvailable(item, merged: project.merged),
+      ),
+      ...delegationMenu(
+        project.id,
+        item,
+        tag,
+        enabled: delegationAvailable(item, merged: project.merged),
+      ),
       ...milestoneMenu(project, item, tag),
       if (o.blocks && !o.blocksPending)
         PopupMenuItem(
@@ -464,7 +479,13 @@ extension HubItemRows on HubViewState {
           value: () => blocksItem(project.id, item),
           child: Text(item.after == null ? '先に済ませることを選ぶ' : '先に済ませることを変える・外す'),
         ),
-      if (o.someday && !o.somedayPending && !o.waitPending && !item.waiting)
+      // 頼まれたこと・AIに任せた項目は、黙って一覧から消えないよう「いつかやる」へ移さない（本体も断る）。
+      if (o.someday &&
+          !o.somedayPending &&
+          !o.waitPending &&
+          !item.waiting &&
+          !item.promised &&
+          !item.delegated)
         PopupMenuItem(
           key: Key('someday-$tag'),
           value: () => somedayItem(project.id, item),
@@ -572,6 +593,11 @@ extension HubItemRows on HubViewState {
         // 次に話す相手（NOWの本文には相手を書かないため、ここで示す）。
         if (project.itemOf(entry) case final item? when !item.resolved)
           agendaLine(item),
+        // 頼まれたことの相手とAIに任せた相手・ひとこと（NOWの本文には日付だけを書くため、ここで示す）。
+        if (project.itemOf(entry) case final item? when !item.resolved) ...[
+          promiseLine(item),
+          delegationLine(item),
+        ],
         // 入れた節目（NOWの本文には書かないため、ここで示す）。
         if (project.itemOf(entry) case final item? when !item.resolved)
           milestoneLine(project, item),

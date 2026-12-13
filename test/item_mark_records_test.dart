@@ -130,6 +130,30 @@ final List<MarkCase> markCases = [
     invalid: {'milestone': 'IMS-01KB0000000000000000000001'},
     latest: (repo, key) => repo.latestItemMilestoneIdFor(key),
   ),
+  (
+    dir: 'item-promises',
+    prefix: 'PROM',
+    field: 'promise',
+    valid: {
+      'promise': {'since': '2026-11-20', 'who': '山田さん'},
+    },
+    invalid: {
+      'promise': {'since': 'x', 'who': '山田さん'},
+    },
+    latest: (repo, key) => repo.latestPromiseIdFor(key),
+  ),
+  (
+    dir: 'item-delegations',
+    prefix: 'DELEG',
+    field: 'delegation',
+    valid: {
+      'delegation': {'since': '2026-11-20', 'to': 'Claude Code'},
+    },
+    invalid: {
+      'delegation': {'since': 'x'},
+    },
+    latest: (repo, key) => repo.latestDelegationIdFor(key),
+  ),
 ];
 
 /// 先頭の[prefix]と、末尾が[n]の記録ID（ULIDの文字だけを使う）。

@@ -69,7 +69,13 @@ extension HubWeeklyRows on HubViewState {
   List<(WeeklyItem, HubProject?, NowEntry?, NowItemRef)> get weeklyLingering =>
       weeklyRows(
         repo.weeklyReview?.lingering ?? const [],
-        (i, _) => !i.waiting && !i.someday && !i.scheduled && !i.progressing,
+        (i, _) =>
+            !i.waiting &&
+            !i.someday &&
+            !i.scheduled &&
+            !i.progressing &&
+            !i.promised &&
+            !i.delegated,
       );
 
   /// 止まった取りかかり中（印を外した・ひとことを書き直して動き出した・片付けた項目は除く）。
@@ -79,13 +85,36 @@ extension HubWeeklyRows on HubViewState {
     (i, _) =>
         !i.waiting &&
         !i.someday &&
+        !i.delegated &&
         !blockedNow(i) &&
         progressStale(i, hubToday(), progressStaleDays),
   );
 
+  /// 動きのない「AIに任せた」項目（印を外した・作業要約で名指しされて動いた・片付けた項目は除く）。
+  List<(WeeklyItem, HubProject?, NowEntry?, NowItemRef)>
+  get weeklyDelegatedStale => weeklyRows(
+    repo.weeklyReview?.delegatedStale ?? const [],
+    (i, _) =>
+        i.delegated &&
+        waitingDays(delegationMoved(i), hubToday()) >= delegationStaleDays,
+  );
+
+  /// 期日のない「頼まれたこと」（印を外した・期日を付けた・片付けた項目は除く）。
+  List<(WeeklyItem, HubProject?, NowEntry?, NowItemRef)>
+  get weeklyPromiseUndated => weeklyRows(
+    repo.weeklyReview?.promiseUndated ?? const [],
+    (i, _) =>
+        i.promised &&
+        i.due == null &&
+        waitingDays(i.promiseSince!, hubToday()) >= promiseUndatedDays,
+  );
+
   /// 連絡待ちの行（印を外した項目は除く）。
   List<(WeeklyItem, HubProject?, NowEntry?, NowItemRef)> get weeklyWaiting =>
-      weeklyRows(repo.weeklyReview?.waiting ?? const [], (i, _) => i.waiting);
+      weeklyRows(
+        repo.weeklyReview?.waiting ?? const [],
+        (i, _) => i.waiting && !i.promised && !i.delegated,
+      );
 
   /// 期日の行（期日を付け直した・連絡待ちやいつかやるにした項目は除く）。
   List<(WeeklyItem, HubProject?, NowEntry?, NowItemRef)> get weeklyDated =>

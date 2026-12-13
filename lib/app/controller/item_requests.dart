@@ -325,6 +325,8 @@ extension HubControllerItemRequests on HubController {
             parsed.stepsRequestIdFor(itemKey) != null ||
             parsed.waitRequestIdFor(itemKey) != null ||
             parsed.agendaRequestIdFor(itemKey) != null ||
+            parsed.promiseRequestIdFor(itemKey) != null ||
+            parsed.delegationRequestIdFor(itemKey) != null ||
             parsed.progressRequestIdFor(itemKey) != null ||
             parsed.somedayRequestIdFor(itemKey) != null ||
             parsed.blocksRequestIdFor(itemKey) != null ||

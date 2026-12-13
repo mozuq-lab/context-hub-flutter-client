@@ -43,12 +43,14 @@ extension HubRepositoryItemDetail on HubRepository {
     'round-keep': ('item-round-keeps', 'RKP'),
     'resolution': ('item-resolutions', 'RES'),
     'milestone': ('item-milestones', 'IMS'),
+    'promise': ('item-promises', 'PROM'),
+    'delegation': ('item-delegations', 'DELEG'),
   };
 
   /// 項目の印・報告の記録をすべて読む（記録IDの順）。読めない記録は飛ばす（注意は各読み取りが出す）。
   List<_ItemRecord> _readItemRecords() {
     final pattern = RegExp(
-      r'^90_system/(item-[a-z-]+)/((?:SCH|EFF|CTX|STP|BLK|WAIT|PROG|SMD|RKP|RES|AGD|IMS)-[0-9A-HJKMNP-TV-Z]{26})\.json$',
+      r'^90_system/(item-[a-z-]+)/((?:SCH|EFF|CTX|STP|BLK|WAIT|PROG|SMD|RKP|RES|AGD|IMS|PROM|DELEG)-[0-9A-HJKMNP-TV-Z]{26})\.json$',
     );
     final kinds = {
       for (final e in _eventDirs.entries) e.value.$1: (e.key, e.value.$2),
@@ -193,6 +195,27 @@ extension HubRepositoryItemDetail on HubRepository {
         return previous?['person'] == null
             ? '次に話すことにした（相手 $name）'
             : '話す相手を変えた（$name）';
+      case 'promise':
+        // 本体のhistoryLabelと同じ文（登録した人の相手は、アプリでは名前で示す）。
+        final o = j['promise'];
+        if (o == null) return '「頼まれたこと」から外した';
+        if (o is! Map || !validScheduleDate(o['since'])) return null;
+        final person = o['person'], who = o['who'];
+        final from = person is String
+            ? people[person]?.name ?? person
+            : who is String
+            ? who
+            : null;
+        return '${previous?['promise'] is Map ? '「頼まれたこと」を変えた' : '頼まれたことにした'}（頼まれた日 ${o['since']}${from == null ? '' : '・相手 $from'}）';
+      case 'delegation':
+        // 本体のhistoryLabelと同じ文（ひとことは経緯に書かない）。
+        final l = j['delegation'];
+        if (l == null) return 'AIに任せるのをやめた';
+        if (l is! Map || !validScheduleDate(l['since'])) return null;
+        final to = l['to'] is String ? '・相手 ${l['to']}' : '';
+        return previous?['delegation'] is Map
+            ? 'AIへの任せ方を変えた（${l['since']}$to）'
+            : 'AIに任せた（${l['since']}$to）';
       case 'milestone':
         // 本体のhistoryLabelと同じ文（節目は名前を変えられるので、付けた・移した・外したことだけを書く）。
         final m = j['milestone'];
@@ -254,6 +277,8 @@ extension HubRepositoryItemDetail on HubRepository {
       item.scheduleId,
       item.waitingId,
       item.agendaId,
+      item.promiseId,
+      item.delegationId,
       item.milestoneMarkId,
       item.progressId,
       item.somedayId,
@@ -395,6 +420,8 @@ extension HubRepositoryItemDetail on HubRepository {
       if (_outstandingBlocks.containsKey(key)) '先に済ませること',
       if (_outstandingWaits.containsKey(key)) '連絡待ち',
       if (_outstandingAgendas.containsKey(key)) '次に話すこと',
+      if (_outstandingPromises.containsKey(key)) '頼まれたこと',
+      if (_outstandingDelegations.containsKey(key)) 'AIに任せる',
       if (_outstandingRoundKeeps.containsKey(key)) '定例の「そのまま」',
       if (_outstandingProgress.containsKey(key)) '取りかかり中',
       if (_outstandingSomedays.containsKey(key)) '「いつかやる」',

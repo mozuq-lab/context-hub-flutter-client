@@ -13,6 +13,7 @@ import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
 import 'item_rows.dart';
+import 'promise_delegation_section.dart';
 import 'today_section.dart';
 import 'unassigned_section.dart';
 
@@ -83,7 +84,13 @@ extension HubNext on HubViewState {
             // 本人が取りかかり中の印を付けた次の一手。絞り込みに関係なく先頭にまとめる（件数には含める）。
             progressing =
             <(HubProject?, NowEntry?, NowItemRef, int)>[],
-            // 次の一手の画面に出す、未解決の欄の連絡待ち（HOMEと同じく、次の一手の画面でもまとめて示す）。
+            // 本人が「AIに任せる」の印を付けた項目。連絡待ち・先待ち・取りかかり中より優先し、先頭の「AIに任せた」にまとめる（本体のHOMEと同じ）。
+            delegated =
+            <(HubProject?, NowEntry?, NowItemRef, int)>[],
+            // 本人が「頼まれたこと」の印を付けた項目。連絡待ちの印もある項目はこちらに寄せる（返すのは自分なので）。
+            promised =
+            <(HubProject?, NowEntry?, NowItemRef, int)>[],
+            // 次の一手の画面に出す、未解決の欄の連絡待ち・頼まれたこと・AIに任せた項目（HOMEと同じく、次の一手の画面でもまとめて示す）。
             openWaits =
             Set<NowEntry>.identity();
     // 手間の目安での絞り込み。目安に対応した本体のときだけ使う。
@@ -117,6 +124,16 @@ extension HubNext on HubViewState {
         // 「いつかやる」へ移した項目は、件数にも一覧にも出さず、「いつかやる」の画面にまとめる。
         if (item != null && item.someday) {
           somedays++;
+          continue;
+        }
+        if (item != null && (item.delegated || item.promised)) {
+          if (effortFits(filter, item.effort) &&
+              contextFits(contextChoice, item.contexts)) {
+            matched++;
+          }
+          // 頼まれたことをAIに任せた項目は、本体のHOMEと同じく両方の欄に出す。
+          if (item.delegated) delegated.add((project, entry, item, order));
+          if (item.promised) promised.add((project, entry, item, order));
           continue;
         }
         if (item != null && item.waiting) {
@@ -173,9 +190,13 @@ extension HubNext on HubViewState {
         for (final entry in project.entriesWithSource('open')) {
           openOrder++;
           final item = project.itemOf(entry);
-          if (item == null || !item.waiting) continue;
+          if (item == null || item.someday) continue;
+          if (!item.delegated && !item.promised && !item.waiting) continue;
           openWaits.add(entry);
-          waits.add((project, entry, item, order + openOrder));
+          final row = (project, entry, item, order + openOrder);
+          if (item.delegated) delegated.add(row);
+          if (item.promised) promised.add(row);
+          if (!item.delegated && !item.promised) waits.add(row);
         }
       }
     }
@@ -184,11 +205,23 @@ extension HubNext on HubViewState {
     if (section == 'next') {
       var waitOrder = 0;
       for (final item in repo.unassignedWaitingActions) {
+        if (item.delegated || item.promised) continue;
         waits.add((null, null, item, ++waitOrder));
       }
       var order = 0;
+      for (final item in repo.unassignedItems) {
+        if (!item.action || !(item.delegated || item.promised)) continue;
+        if (effortFits(filter, item.effort) &&
+            contextFits(contextChoice, item.contexts)) {
+          matched++;
+        }
+        order++;
+        if (item.delegated) delegated.add((null, null, item, order));
+        if (item.promised) promised.add((null, null, item, order));
+      }
       for (final item in repo.unassignedOwnActions) {
         order++;
+        if (item.delegated || item.promised) continue;
         if (item.progressing) {
           if (effortFits(filter, item.effort) &&
               contextFits(contextChoice, item.contexts)) {
@@ -237,6 +270,18 @@ extension HubNext on HubViewState {
           : a.$3.progressSince!.compareTo(b.$3.progressSince!),
     );
     final progressLimit = repo.intakeFeatures.progressLimits?.limit;
+    // AIに任せた項目は任せた日の古い順、頼まれたことは期日を過ぎたもの→期日の近い順→頼まれた日の古い順（本体のHOMEと同じ）。
+    delegated.sort(
+      (a, b) => a.$3.delegationSince!.compareTo(b.$3.delegationSince!) != 0
+          ? a.$3.delegationSince!.compareTo(b.$3.delegationSince!)
+          : a.$4.compareTo(b.$4),
+    );
+    final promisedOrder = [
+      for (final r in sortedPromised([
+        for (final e in promised) (scope: e.$1?.id ?? unassignedScope, item: e.$3),
+      ], today))
+        promised.firstWhere((e) => identical(e.$3, r.item)),
+    ];
     // 連絡待ちは頼んだ日の古い順（同じ日は置き場とNOWでの並び順）。
     // 見直す日が来た確認は絞り込みに関係なく先頭に出し、残りの連絡待ちは目安で絞り込んでいる間は出さない。
     waits.sort(
@@ -419,6 +464,15 @@ extension HubNext on HubViewState {
           ),
         ),
       const SizedBox(height: 4),
+      if (delegated.isNotEmpty) ...[
+        sectionHeading(
+          'AIに任せた（${delegated.length}件）',
+          key: const Key('next-delegated'),
+          note:
+              'AIエージェントに任せた項目です。エージェントに「任せた項目をやって」と頼むと、この一覧を読みます。$delegationStaleDays日動きのないものは週次レビューに出ます。',
+        ),
+        entryCard([for (final e in delegated) crossEntry(e)]),
+      ],
       if (progressing.isNotEmpty) ...[
         sectionHeading(
           '取りかかり中（${progressing.length}件）',
@@ -437,6 +491,14 @@ extension HubNext on HubViewState {
         ),
         entryCard([for (final e in ready) crossEntry(e)]),
       ],
+      if (promisedOrder.isNotEmpty) ...[
+        sectionHeading(
+          '頼まれたこと（${promisedOrder.length}件）',
+          key: const Key('next-promised'),
+          note: '人から頼まれて、自分が返すものです。期日を過ぎたものから並びます。返したら完了にしてください。',
+        ),
+        entryCard([for (final e in promisedOrder) crossEntry(e)]),
+      ],
       if (checks.isNotEmpty) ...[
         sectionHeading(
           '連絡待ちの確認（${checks.length}件）',
@@ -452,6 +514,8 @@ extension HubNext on HubViewState {
           waits.isEmpty &&
           blocked.isEmpty &&
           progressing.isEmpty &&
+          delegated.isEmpty &&
+          promised.isEmpty &&
           ready.isEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 20),

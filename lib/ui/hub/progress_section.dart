@@ -182,7 +182,12 @@ extension HubProgress on HubViewState {
     if (!repo.intakeFeatures.progress) return const [];
     final items = [
       for (final e in repo.progressingItems)
-        if (!e.item.waiting && !e.item.someday && !blockedNow(e.item)) e,
+        if (!e.item.waiting &&
+            !e.item.someday &&
+            !e.item.delegated &&
+            !e.item.promised &&
+            !blockedNow(e.item))
+          e,
     ];
     if (items.isEmpty) return const [];
     final limit = repo.intakeFeatures.progressLimits!.limit;

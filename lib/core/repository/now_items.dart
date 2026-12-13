@@ -165,6 +165,43 @@ extension HubRepositoryNowItems on HubRepository {
             !personIdPattern.hasMatch(agenda['person']))) {
       throw const FormatException();
     }
+    // 本人が付けた「頼まれたこと」の印。旧版の一覧と印のない項目にはない。相手は登録した人のIDか名前のどちらか1つ。
+    final promise = i['promise'];
+    if (promise != null &&
+        (promise is! Map ||
+            promise['id'] is! String ||
+            !RegExp(r'^PROM-[0-9A-HJKMNP-TV-Z]{26}$').hasMatch(promise['id']) ||
+            !validScheduleDate(promise['since']) ||
+            !promise.keys.every(
+              (k) => const {'id', 'since', 'person', 'who'}.contains(k),
+            ) ||
+            (promise['person'] == null) == (promise['who'] == null) ||
+            (promise['person'] != null &&
+                (promise['person'] is! String ||
+                    !personIdPattern.hasMatch(promise['person']))) ||
+            (promise['who'] != null && !validWaitWho(promise['who'])))) {
+      throw const FormatException();
+    }
+    // 本人が付けた「AIに任せる」の印。旧版の一覧と印のない項目にはない。
+    final delegation = i['delegation'];
+    if (delegation != null &&
+        (delegation is! Map ||
+            delegation['id'] is! String ||
+            !RegExp(r'^DELEG-[0-9A-HJKMNP-TV-Z]{26}$')
+                .hasMatch(delegation['id']) ||
+            !validScheduleDate(delegation['since']) ||
+            !delegation.keys.every(
+              (k) => const {'id', 'since', 'to', 'note'}.contains(k),
+            ) ||
+            (delegation['to'] != null &&
+                !validDelegationText(delegation['to'], delegationToChars)) ||
+            (delegation['note'] != null &&
+                !validDelegationText(
+                  delegation['note'],
+                  delegationNoteChars,
+                )))) {
+      throw const FormatException();
+    }
     // 本人が振り分けたプロジェクトの節目。旧版の一覧と振り分けのない項目にはない。
     final milestone = i['milestone'];
     if (milestone != null &&
@@ -282,6 +319,14 @@ extension HubRepositoryNowItems on HubRepository {
       waitingWho: wait is Map ? wait['who'] as String? : null,
       agendaId: agenda is Map ? agenda['id'] as String : null,
       agendaWith: agenda is Map ? agenda['person'] as String : null,
+      promiseId: promise is Map ? promise['id'] as String : null,
+      promiseSince: promise is Map ? promise['since'] as String : null,
+      promisePerson: promise is Map ? promise['person'] as String? : null,
+      promiseWho: promise is Map ? promise['who'] as String? : null,
+      delegationId: delegation is Map ? delegation['id'] as String : null,
+      delegationSince: delegation is Map ? delegation['since'] as String : null,
+      delegationTo: delegation is Map ? delegation['to'] as String? : null,
+      delegationNote: delegation is Map ? delegation['note'] as String? : null,
       milestoneMarkId: milestone is Map ? milestone['id'] as String : null,
       milestoneId: milestone is Map ? milestone['milestone'] as String : null,
       progressId: progress is Map ? progress['id'] as String : null,

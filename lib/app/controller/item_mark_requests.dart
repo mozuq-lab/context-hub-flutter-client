@@ -162,6 +162,26 @@ final _markMilestone = _ItemMarkRequest(
   latest: (p, k) => p.latestItemMilestoneIdFor(k),
 );
 
+/// 頼まれたこと。
+final _markPromise = _ItemMarkRequest(
+  kind: 'promise',
+  supported: (p) => p.intakeFeatures.promise,
+  unsupportedMessage: 'Mac miniの本体が「頼まれたこと」に対応していません。本体を更新してください。',
+  requested: (p, k) => p.promiseRequestIdFor(k),
+  requestedMessage: 'この項目の「頼まれたこと」は依頼済みです。保存と反映を確認してください。',
+  latest: (p, k) => p.latestPromiseIdFor(k),
+);
+
+/// AIに任せる。
+final _markDelegation = _ItemMarkRequest(
+  kind: 'delegation',
+  supported: (p) => p.intakeFeatures.delegation,
+  unsupportedMessage: 'Mac miniの本体が「AIに任せる」に対応していません。本体を更新してください。',
+  requested: (p, k) => p.delegationRequestIdFor(k),
+  requestedMessage: 'この項目の「AIに任せる」は依頼済みです。保存と反映を確認してください。',
+  latest: (p, k) => p.latestDelegationIdFor(k),
+);
+
 /// 項目の印の依頼に共通の前提確認と保存。
 extension HubControllerItemMarkRequests on HubController {
   /// 印を依頼する項目。見つからなければnull。

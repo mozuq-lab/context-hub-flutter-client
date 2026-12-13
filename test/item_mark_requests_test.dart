@@ -170,6 +170,35 @@ final markCases = <MarkCase>[
     requested: 'この項目の節目は依頼済みです。保存と反映を確認してください。',
     waiting: resolution,
   ),
+  (
+    name: '頼まれたこと',
+    operation: 'item-promise',
+    files: () => withPerson(),
+    call: (c, k) => c.requestItemPromise(
+      projectId,
+      k,
+      since: '2026-11-10',
+      person: 'tanaka',
+    ),
+    unsupported: 'Mac miniの本体が「頼まれたこと」に対応していません。本体を更新してください。',
+    requested: 'この項目の「頼まれたこと」は依頼済みです。保存と反映を確認してください。',
+    waiting: resolution,
+  ),
+  (
+    name: 'AIに任せる',
+    operation: 'item-delegation',
+    files: fixtureFiles,
+    call: (c, k) => c.requestItemDelegation(
+      projectId,
+      k,
+      since: '2026-11-10',
+      to: 'Claude Code',
+      note: 'READMEの手順を確かめる',
+    ),
+    unsupported: 'Mac miniの本体が「AIに任せる」に対応していません。本体を更新してください。',
+    requested: 'この項目の「AIに任せる」は依頼済みです。保存と反映を確認してください。',
+    waiting: resolution,
+  ),
 ];
 
 /// サンプルを読み込んだ操作の窓口。

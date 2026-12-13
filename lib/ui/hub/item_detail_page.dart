@@ -11,6 +11,7 @@ import '../parts.dart';
 import '../save_checks.dart' show NoticeBox;
 import 'hub_common.dart';
 import 'agenda_section.dart';
+import 'promise_delegation_section.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
 import 'item_rows.dart';
@@ -126,6 +127,10 @@ extension HubItemDetail on HubViewState {
         ? (item.section == 'next' ? '完了' : '解決')
         : item.someday
         ? '「いつかやる」に置いている'
+        : item.delegated
+        ? 'AIに任せた'
+        : item.promised
+        ? '頼まれたこと'
         : item.waiting
         ? '連絡待ち'
         : item.progressing
@@ -377,6 +382,18 @@ extension HubItemDetail on HubViewState {
                     ? null
                     : '${agendaName(item.agendaPerson!)}と話す',
                 ops: const ['agenda', 'agenda-done'],
+              ),
+              mark(
+                'promise',
+                '頼まれたこと',
+                item.promised ? promiseDetail(item, today) : null,
+                ops: const ['promise', 'promise-clear'],
+              ),
+              mark(
+                'delegation',
+                'AIに任せる',
+                item.delegated ? delegationDetail(item, today) : null,
+                ops: const ['delegate', 'delegate-clear'],
               ),
               if (project != null)
                 mark(

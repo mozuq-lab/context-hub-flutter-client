@@ -283,6 +283,88 @@ extension CaptureServiceItemMarks on CaptureService {
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
   });
 
+  /// 次の一手・未解決に「頼まれたこと」の印を付ける依頼。[promise]は変更後の全体（頼まれた日と、登録した人のIDか名前のどちらか）で、
+  /// nullで外す。相手の名前はVaultに残る（同期先とバックアップにも入る）。付けるときの相手の確認は本体が行う。
+  Future<CaptureResult> saveItemPromise(
+    String operationId,
+    String projectId,
+    NowItemRef item,
+    ({String since, String? person, String? who})? promise, {
+    int whoMaxChars = waitWhoChars,
+  }) => _serial(() async {
+    if (!_uuid.hasMatch(operationId) ||
+        // プロジェクト未定の本人が追加した行動は、置き場_unassignedで依頼する。
+        (projectId != unassignedScope &&
+            !projectIdPattern.hasMatch(projectId)) ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(item.key) ||
+        item.resolved ||
+        (promise == null
+            ? !item.promised
+            : !validScheduleDate(promise.since) ||
+                  (promise.person == null) == (promise.who == null) ||
+                  (promise.person != null &&
+                      !personIdPattern.hasMatch(promise.person!)) ||
+                  (promise.who != null &&
+                      (!validWaitWho(promise.who) ||
+                          promise.who!.length > whoMaxChars)))) {
+      throw const FormatException('項目と頼んだ相手を確認してください。');
+    }
+    final fields = <String, dynamic>{
+      'operation': 'item-promise',
+      'project_id': projectId,
+      'item_key': item.key,
+      'promise': promise == null
+          ? null
+          : {
+              'since': promise.since,
+              if (promise.person != null) 'person': promise.person,
+              if (promise.who != null) 'who': promise.who,
+            },
+      'confirmed': true,
+    };
+    return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
+  });
+
+  /// 次の一手・未解決に「AIに任せる」の印を付ける依頼。[delegation]は変更後の全体（任せた日・相手のAI・ひとこと）で、nullで外す。
+  /// 印を付けても作業は自動では始まらない。エージェントはMCPのcontexthub_delegatedで任された項目を読む。
+  Future<CaptureResult> saveItemDelegation(
+    String operationId,
+    String projectId,
+    NowItemRef item,
+    ({String since, String? to, String? note})? delegation, {
+    int toMaxChars = delegationToChars,
+    int noteMaxChars = delegationNoteChars,
+  }) => _serial(() async {
+    if (!_uuid.hasMatch(operationId) ||
+        (projectId != unassignedScope &&
+            !projectIdPattern.hasMatch(projectId)) ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(item.key) ||
+        item.resolved ||
+        (delegation == null
+            ? !item.delegated
+            : !validScheduleDate(delegation.since) ||
+                  (delegation.to != null &&
+                      !validDelegationText(delegation.to, toMaxChars)) ||
+                  (delegation.note != null &&
+                      !validDelegationText(delegation.note, noteMaxChars)))) {
+      throw const FormatException('項目と任せる内容を確認してください。');
+    }
+    final fields = <String, dynamic>{
+      'operation': 'item-delegation',
+      'project_id': projectId,
+      'item_key': item.key,
+      'delegation': delegation == null
+          ? null
+          : {
+              'since': delegation.since,
+              if (delegation.to != null) 'to': delegation.to,
+              if (delegation.note != null) 'note': delegation.note,
+            },
+      'confirmed': true,
+    };
+    return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
+  });
+
   /// 次の一手に「取りかかり中」の印を付ける依頼。[progress]は変更後の全体（始めた日と任意のひとこと）で、nullで外す。
   /// [expected]は本人が見た今の印（なければnull）。本体は今の印と違えば断る（別の端末で書き直したひとことを上書きしない）。
   Future<CaptureResult> saveItemProgress(

@@ -28,6 +28,7 @@ export 'dialogs/steps_dialog.dart';
 export 'dialogs/wait_dialog.dart';
 export 'hub/action_add.dart';
 export 'hub/agenda_section.dart';
+export 'hub/promise_delegation_section.dart';
 export 'hub/day_close_section.dart';
 export 'hub/flow_section.dart';
 export 'hub/home_page.dart';

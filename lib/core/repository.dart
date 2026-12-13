@@ -143,6 +143,8 @@ class HubRepository {
 
   /// 反映を待っている「次に話すこと」の依頼（項目キーごと）。
   final Map<String, String> _outstandingAgendas = {};
+  final Map<String, String> _outstandingPromises = {};
+  final Map<String, String> _outstandingDelegations = {};
 
   /// 本人が置いたプロジェクトの節目（プロジェクトごとに最後の記録）と、記録のID（反映の確認に使う）。対応前の本体では空。
   final Map<String, ProjectMilestones> _milestones = {};

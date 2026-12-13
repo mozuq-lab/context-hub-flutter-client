@@ -72,6 +72,8 @@ extension HubProjectActions on HubViewState {
         repo.stepsRequestIdFor(i.key) != null ||
         repo.waitRequestIdFor(i.key) != null ||
         repo.agendaRequestIdFor(i.key) != null ||
+        repo.promiseRequestIdFor(i.key) != null ||
+        repo.delegationRequestIdFor(i.key) != null ||
         repo.progressRequestIdFor(i.key) != null ||
         repo.somedayRequestIdFor(i.key) != null ||
         repo.blocksRequestIdFor(i.key) != null ||
