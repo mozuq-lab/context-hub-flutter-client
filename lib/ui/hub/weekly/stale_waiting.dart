@@ -26,7 +26,7 @@ extension HubWeeklyStaleWaiting on HubViewState {
   List<Widget> weeklyWaitingStep(WeeklyFrame f) {
     final today = f.today;
     final body = <Widget>[];
-    final rows = weeklyWaiting;
+    final rows = weeklyWaiting, undated = weeklyPromiseUndated;
     body.add(
       const Text(
         '人に頼んだこと・返事を待っていることです。返事が来ていれば印を外すか完了に、まだなら催促して見直す日を付け直してください。',
@@ -46,6 +46,46 @@ extension HubWeeklyStaleWaiting on HubViewState {
                 ),
             ]),
     );
+    // 人から頼まれて期日のないもの（連絡待ちの逆向き）。返す日を決めるか、返せないなら相手に伝えて外す。
+    if (undated.isNotEmpty) {
+      final review = f.review;
+      body.add(
+        weeklyHeading(
+          '期日のない頼まれたこと（${undated.length}件）',
+          key: const Key('weekly-promise-undated'),
+        ),
+      );
+      body.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text(
+            '人から頼まれて$promiseUndatedDays日以上たち、返す日を決めていない項目です。返す日を「期日を付ける」で決めるか、返せないなら相手に伝えて「頼まれたことから外す」を選んでください。',
+            style: const TextStyle(fontSize: 12),
+          ),
+        ),
+      );
+      body.add(
+        weeklyCard([
+          for (final r in undated)
+            weeklyRow(
+              r,
+              head:
+                  '${promiseFrom(r.$4)}に頼まれてから${waitingDays(r.$4.promiseSince!, today)}日',
+            ),
+        ]),
+      );
+      if (review.promiseUndatedTotal > review.promiseUndated.length) {
+        body.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'ほかに${review.promiseUndatedTotal - review.promiseUndated.length}件あります（頼まれた日の古い${review.promiseUndated.length}件だけを並べています）。',
+              style: const TextStyle(fontSize: 12),
+            ),
+          ),
+        );
+      }
+    }
     return body;
   }
 }

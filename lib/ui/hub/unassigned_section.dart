@@ -11,6 +11,7 @@ import '../parts.dart';
 import '../reference_shelf.dart';
 import 'hub_common.dart';
 import 'agenda_section.dart';
+import 'promise_delegation_section.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
 import 'item_detail_page.dart';
@@ -108,7 +109,11 @@ extension HubUnassigned on HubViewState {
       if (listed.contains(i.key)) continue;
       final b = i.scheduled ? scheduleBucket(i.due, i.reviewAfter, today) : null;
       places.add(
-        i.progressing
+        i.delegated
+            ? 'AIに任せた'
+            : i.promised
+            ? '頼まれたこと'
+            : i.progressing
             ? '取りかかり中'
             : b != null && b.hidden
             ? '見直す日まで休ませている項目'
@@ -118,7 +123,14 @@ extension HubUnassigned on HubViewState {
       );
     }
     return [
-      for (final p in ['取りかかり中', '期日の欄', '定例', '見直す日まで休ませている項目'])
+      for (final p in [
+        'AIに任せた',
+        '取りかかり中',
+        '頼まれたこと',
+        '期日の欄',
+        '定例',
+        '見直す日まで休ませている項目',
+      ])
         if (places.contains(p)) p,
     ];
   }
@@ -372,6 +384,8 @@ extension HubUnassigned on HubViewState {
             repo.intakeFeatures.unassignedActions &&
             repo.correctionRequestIdForInput(item.inputId) == null &&
             repo.agendaRequestIdFor(item.key) == null &&
+            repo.promiseRequestIdFor(item.key) == null &&
+            repo.delegationRequestIdFor(item.key) == null &&
             !scheduling &&
             !effortPending &&
             !contextsPending &&
@@ -489,7 +503,27 @@ extension HubUnassigned on HubViewState {
         enabled: o.records && agendaAvailable(item),
         prefix: 'unassigned-',
       ),
-      if (o.someday && !o.somedayPending && !o.waitPending && !item.waiting)
+      ...promiseMenu(
+        unassignedScope,
+        item,
+        tag,
+        enabled: o.records && item.action && promiseAvailable(item),
+        prefix: 'unassigned-',
+      ),
+      ...delegationMenu(
+        unassignedScope,
+        item,
+        tag,
+        enabled: o.records && item.action && delegationAvailable(item),
+        prefix: 'unassigned-',
+      ),
+      // 頼まれたこと・AIに任せた項目は、黙って一覧から消えないよう「いつかやる」へ移さない（本体も断る）。
+      if (o.someday &&
+          !o.somedayPending &&
+          !o.waitPending &&
+          !item.waiting &&
+          !item.promised &&
+          !item.delegated)
         PopupMenuItem(
           key: Key('unassigned-someday-$tag'),
           value: () => somedayItem(unassignedScope, item),
@@ -549,6 +583,8 @@ extension HubUnassigned on HubViewState {
         if (item.progressing) progressLine(item),
         if (item.worked != null) workedLine(item),
         if (!item.resolved) agendaLine(item),
+        if (!item.resolved) promiseLine(item),
+        if (!item.resolved) delegationLine(item),
         unassignedItemActions(item),
       ],
     ),

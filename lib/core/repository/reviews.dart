@@ -510,6 +510,19 @@ extension HubRepositoryReviews on HubRepository {
         progressStaleTotal: j['progress_stale_total'] == null
             ? 0
             : count(j['progress_stale_total']),
+        // 動きのないAIに任せた項目と、期日のない頼まれたこと。1件でもあるときだけ書かれる（対応前の本体にはない）。
+        delegatedStale: j['delegated_stale'] == null
+            ? const []
+            : items(j['delegated_stale'], 'delegated'),
+        delegatedStaleTotal: j['delegated_stale_total'] == null
+            ? 0
+            : count(j['delegated_stale_total']),
+        promiseUndated: j['promise_undated'] == null
+            ? const []
+            : items(j['promise_undated'], 'promise'),
+        promiseUndatedTotal: j['promise_undated_total'] == null
+            ? 0
+            : count(j['promise_undated_total']),
         dated: items(j['dated'], 'dated'),
         datedTotal: count(j['dated_total']),
         somedayTotal: count(someday['total']),

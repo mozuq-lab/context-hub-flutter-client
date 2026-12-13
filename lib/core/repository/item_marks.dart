@@ -193,10 +193,71 @@ extension HubRepositoryItemMarks on HubRepository {
     for (final p in orderedProjects)
       if (!p.merged && p.lifecycle != 'done')
         for (final i in p.nowItems)
-          if (i.agendaPerson == personId) (scope: p.id, item: i),
+          if (i.agendaPerson == personId && !promisedBy(i).contains(personId))
+            (scope: p.id, item: i),
     for (final i in unassignedItems)
-      if (i.agendaPerson == personId) (scope: unassignedScope, item: i),
+      if (i.agendaPerson == personId && !promisedBy(i).contains(personId))
+        (scope: unassignedScope, item: i),
   ];
+
+  /// 「頼まれたこと」の相手にした登録した人のID。登録した人を相手にしたならその人（登録から外した人は除く）、
+  /// 名前で書いた相手なら、その名前に名前か呼び名が出てくる人（本体の人の一覧と同じ規則）。印がなければ空。
+  List<String> promisedBy(NowItemRef item) {
+    if (!item.promised) return const [];
+    if (item.promisePerson case final id?) {
+      return people.containsKey(id) ? [id] : const [];
+    }
+    final who = item.promiseWho;
+    return [
+      if (who != null)
+        for (final person in orderedPeople)
+          if (mentionsPerson(who, person)) person.id,
+    ];
+  }
+
+  /// 片付いていない「頼まれたこと」の項目と置き場（プロジェクトの並び順、プロジェクト未定は最後）。
+  /// 本体のHOMEと同じく、進行中のプロジェクトとプロジェクト未定の本人の行動を数える。[personId]を渡すと、
+  /// 本体の人の画面と同じく休止中のプロジェクトも含めて、その人に頼まれた項目だけにする。
+  List<({String scope, NowItemRef item})> promisedItems([String? personId]) => [
+    for (final p in orderedProjects)
+      if (!p.merged &&
+          (personId == null ? p.lifecycle == 'active' : p.lifecycle != 'done'))
+        for (final i in p.nowItems)
+          if (i.promised &&
+              (personId == null || promisedBy(i).contains(personId)))
+            (scope: p.id, item: i),
+    for (final i in unassignedItems)
+      if (i.action &&
+          i.promised &&
+          (personId == null || promisedBy(i).contains(personId)))
+        (scope: unassignedScope, item: i),
+  ];
+
+  /// 片付いていない「AIに任せた」項目と置き場（進行中のプロジェクトの並び順、プロジェクト未定は最後）。
+  /// 本体のHOMEの「AIに任せた」と同じく、進行中のプロジェクトとプロジェクト未定の本人の行動だけを数える。
+  List<({String scope, NowItemRef item})> get delegatedItems => [
+    for (final p in orderedProjects)
+      if (!p.merged && p.lifecycle == 'active')
+        for (final i in p.nowItems)
+          if (i.delegated) (scope: p.id, item: i),
+    for (final i in unassignedItems)
+      if (i.action && i.delegated) (scope: unassignedScope, item: i),
+  ];
+
+  /// 反映を待っている、この項目への「頼まれたこと」の依頼（付ける・相手を変える・外す）。
+  String? promiseRequestIdFor(String itemKey) => _outstandingPromises[itemKey];
+
+  /// この項目の最新の「頼まれたこと」の記録のID（外した記録を含む）。記録がなければnull。
+  String? latestPromiseIdFor(String itemKey) =>
+      _latestMarkOf(_promiseRecords, itemKey);
+
+  /// 反映を待っている、この項目への「AIに任せる」の依頼（付ける・変える・外す）。
+  String? delegationRequestIdFor(String itemKey) =>
+      _outstandingDelegations[itemKey];
+
+  /// この項目の最新の「AIに任せる」の記録のID（外した記録を含む）。記録がなければnull。
+  String? latestDelegationIdFor(String itemKey) =>
+      _latestMarkOf(_delegationRecords, itemKey);
 
   /// [text]に名前か呼び名が出てくる登録した人のうち、「次に話すこと」がある人と件数（登録の並び順）。
   List<({HubPerson person, int count})> agendaPeopleIn(String text) => [

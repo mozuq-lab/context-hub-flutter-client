@@ -17,6 +17,7 @@ import 'item_actions.dart';
 import 'item_rows.dart';
 import 'progress_section.dart';
 import 'project_actions.dart';
+import 'promise_delegation_section.dart';
 import 'someday_page.dart';
 import 'unassigned_section.dart';
 
@@ -73,7 +74,8 @@ extension HubWeekly on HubViewState {
       remaining: (_) =>
           weeklyEmptyProjects.length +
           weeklyLingering.length +
-          weeklyStalledProgress.length,
+          weeklyStalledProgress.length +
+          weeklyDelegatedStale.length,
     ),
     'stale': (
       body: weeklyStaleStep,
@@ -81,7 +83,7 @@ extension HubWeekly on HubViewState {
     ),
     'waiting': (
       body: weeklyWaitingStep,
-      remaining: (_) => weeklyWaiting.length,
+      remaining: (_) => weeklyWaiting.length + weeklyPromiseUndated.length,
     ),
     'dates': (
       body: weeklyDatesStep,

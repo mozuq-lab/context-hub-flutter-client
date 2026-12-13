@@ -341,6 +341,61 @@ final _itemAgendaKind = _itemMarkKind(
   what: '次に話すこと',
 );
 
+/// 頼まれたことの印（頼まれた日と、登録した人のIDか名前のどちらか1つ）か、印を外すnull。
+bool _promiseShape(Object? v) =>
+    v == null ||
+    (v is Map &&
+        validScheduleDate(v['since']) &&
+        v.keys.every((k) => k == 'since' || k == 'person' || k == 'who') &&
+        (v['person'] == null) != (v['who'] == null) &&
+        (v['person'] == null ||
+            (v['person'] is String && personIdPattern.hasMatch(v['person']))) &&
+        (v['who'] == null || validWaitWho(v['who'])));
+
+/// 頼まれたこと（相手と頼まれた日。nullは外す）。相手の名前は依頼の一覧に出す（端末の中だけ）。
+final _itemPromiseKind = _itemMarkKind(
+  'item-promise',
+  valid: (m) => m.containsKey('promise') && _promiseShape(m['promise']),
+  label: (repo, m) {
+    final value = m['promise'];
+    if (value is! Map) return '「頼まれたこと」から外す依頼';
+    final person = value['person'];
+    final from = person is String
+        ? repo.people[person]?.name ?? person
+        : value['who'];
+    return '「頼まれたこと」の依頼（相手: $from・頼まれた日 ${value['since']}）';
+  },
+  idField: 'promiseId',
+  records: _promiseRecords,
+  outstanding: (repo) => repo._outstandingPromises,
+  what: '頼まれたこと',
+);
+
+/// AIに任せる印（任せた日・相手のAI・ひとこと）か、印を外すnull。文字数の上限は対応表で変わりうるので、ここでは本体の既定で確かめる。
+bool _delegationShape(Object? v) =>
+    v == null ||
+    (v is Map &&
+        validScheduleDate(v['since']) &&
+        v.keys.every((k) => k == 'since' || k == 'to' || k == 'note') &&
+        (v['to'] == null || validDelegationText(v['to'], 200)) &&
+        (v['note'] == null || validDelegationText(v['note'], 1000)));
+
+/// AIに任せる（nullは外す）。
+final _itemDelegationKind = _itemMarkKind(
+  'item-delegation',
+  valid: (m) =>
+      m.containsKey('delegation') && _delegationShape(m['delegation']),
+  label: (repo, m) {
+    final value = m['delegation'];
+    if (value is! Map) return '「AIに任せる」をやめる依頼';
+    return 'AIに任せる依頼（${[if (value['to'] is String) '相手: ${value['to']}', '任せた日 ${value['since']}'].join('・')}）';
+  },
+  idField: 'delegationId',
+  records: _delegationRecords,
+  outstanding: (repo) => repo._outstandingDelegations,
+  what: 'AIに任せる',
+);
+
 /// 期日の依頼の繰り返し（定例）。日にちの指定（day）は本体が期日から決めるので、依頼には含めない。
 bool _validRepeatRequest(Object? value) {
   try {

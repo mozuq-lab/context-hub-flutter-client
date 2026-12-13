@@ -346,6 +346,10 @@ class WeeklyReview {
     required this.waiting,
     this.progressStale = const [],
     this.progressStaleTotal = 0,
+    this.delegatedStale = const [],
+    this.delegatedStaleTotal = 0,
+    this.promiseUndated = const [],
+    this.promiseUndatedTotal = 0,
     required this.dated,
     required this.datedTotal,
     required this.somedayTotal,
@@ -365,6 +369,15 @@ class WeeklyReview {
   /// 行の日付（[WeeklyItem.date]）は始めた日。
   final List<WeeklyItem> progressStale;
   final int progressStaleTotal;
+
+  /// 動きのないAIに任せた項目（任せた日と作業したAIの名指しの新しいほうから長く動きのないもの。任せた日の古い順）と、その総数。
+  /// 対応前の本体では空。行の日付は任せた日。
+  final List<WeeklyItem> delegatedStale;
+  final int delegatedStaleTotal;
+
+  /// 頼まれてから長くたち、期日のない頼まれたこと（頼まれた日の古い順）と、その総数。対応前の本体では空。行の日付は頼まれた日。
+  final List<WeeklyItem> promiseUndated;
+  final int promiseUndatedTotal;
 
   /// 最後に見直してから[today]までの日数。記録がなければnull。
   int? daysSinceReview(String today) =>

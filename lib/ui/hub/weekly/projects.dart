@@ -9,6 +9,7 @@ extension HubWeeklyProjects on HubViewState {
     final empty = weeklyEmptyProjects,
         lingering = weeklyLingering,
         stalled = weeklyStalledProgress,
+        delegatedStale = weeklyDelegatedStale,
         hinted = [
           for (final p in review.projects)
             if (p.hints > 0)
@@ -54,6 +55,7 @@ extension HubWeeklyProjects on HubViewState {
     if (empty.isEmpty &&
         lingering.isEmpty &&
         stalled.isEmpty &&
+        delegatedStale.isEmpty &&
         hinted.isEmpty) {
       body.add(const SizedBox(height: 12));
       body.add(
@@ -128,6 +130,43 @@ extension HubWeeklyProjects on HubViewState {
             padding: const EdgeInsets.only(top: 8),
             child: Text(
               'ほかに${review.progressStaleTotal - review.progressStale.length}件あります（更新の古い${review.progressStale.length}件だけを並べています）。',
+              style: const TextStyle(fontSize: 12),
+            ),
+          ),
+        );
+      }
+    }
+    if (delegatedStale.isNotEmpty) {
+      body.add(
+        weeklyHeading(
+          '動きのないAIに任せた項目（${delegatedStale.length}件）',
+          key: const Key('weekly-delegated-stale'),
+        ),
+      );
+      body.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text(
+            'AIに任せてから$delegationStaleDays日以上、作業要約で進めたと名指しされていない項目です。自分でやるなら「AIに任せるのをやめる」、任せ直すなら「AIへの任せ方を変える」でひとことを書き直し、要らなければ外してください。',
+            style: const TextStyle(fontSize: 12),
+          ),
+        ),
+      );
+      body.add(
+        weeklyCard([
+          for (final r in delegatedStale)
+            weeklyRow(
+              r,
+              head: '${waitingDays(delegationMoved(r.$4), today)}日動きなし',
+            ),
+        ]),
+      );
+      if (review.delegatedStaleTotal > review.delegatedStale.length) {
+        body.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'ほかに${review.delegatedStaleTotal - review.delegatedStale.length}件あります（動きの古い${review.delegatedStale.length}件だけを並べています）。',
               style: const TextStyle(fontSize: 12),
             ),
           ),

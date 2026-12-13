@@ -321,7 +321,9 @@ extension HubRepositoryUnassigned on HubRepository {
         i.steps != null ||
         i.after != null ||
         // 「次に話すこと」の印も、本体（mergeProposalCopies）と同じく印として数える。
-        i.agendaId != null;
+        i.agendaId != null ||
+        i.promiseId != null ||
+        i.delegationId != null;
     for (final p in projects.values) {
       for (final section in const ['next', 'open']) {
         p.sections[section]!.removeWhere((e) {

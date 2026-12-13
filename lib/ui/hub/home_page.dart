@@ -22,6 +22,7 @@ import 'hub_view.dart';
 import 'insights_section.dart';
 import 'item_actions.dart';
 import 'progress_section.dart';
+import 'promise_delegation_section.dart';
 import 'revisit_section.dart';
 import 'today_section.dart';
 import 'weekly_page.dart';
@@ -288,7 +289,11 @@ extension HubHome on HubViewState {
     // 本人が今日やると決めたものを、いちばん上に置く。
     children.addAll(todaySection(compact: true));
     // 取りかかり中の項目は、今日の3つの次に置く（手を付けているものを先に思い出す）。
+    // AIに任せた項目は取りかかり中の前に置く（本体のHOMEの「次の一手」の先頭と同じ）。
+    children.addAll(delegatedHome());
     children.addAll(progressHome());
+    // 頼まれたこと（人に返すもの）は、取りかかり中の次に置く。
+    children.addAll(promisedHome());
     children.addAll(dayCloseHome());
     children.addAll(readyHome());
     // 期日が重なる日は、動ける項目の後に置く（期日を付け直す日を選ぶため）。
@@ -773,7 +778,13 @@ extension HubHome on HubViewState {
       for (final p in repo.actionableProjects)
         for (final i in p.nowItems)
           // 取りかかり中の項目は「取りかかり中」に出す（本体のHOME・「次の一手」画面と同じ）。
-          if (readyNow(i) && !i.someday && !i.waiting && !i.progressing) (p, i),
+          if (readyNow(i) &&
+              !i.someday &&
+              !i.waiting &&
+              !i.progressing &&
+              !i.delegated &&
+              !i.promised)
+            (p, i),
     ];
     if (items.isEmpty) return const [];
     // 項目のある欄（次の一手・未解決）を開く。

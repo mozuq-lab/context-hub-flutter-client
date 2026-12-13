@@ -49,6 +49,8 @@ class IntakeFeatures {
     this.dueLoad,
     this.milestoneLimits,
     this.revisitLimits,
+    this.promiseLimits,
+    this.delegationLimits,
   });
   static const none = IntakeFeatures._({}, {});
   final Set<String> operations, captureFields;
@@ -271,6 +273,21 @@ class IntakeFeatures {
   /// プロジェクト未定の行動に付けられるかは[unassignedRecords]で決まる。
   bool get wait => operations.contains('item-wait');
 
+  /// 「頼まれたこと」の相手の名前の文字数・期日のないまま週次レビューに出す日数・返したことを人の画面に残す日数（`item_promises`）。
+  /// 対応前の本体はnull。
+  final ({int whoMaxChars, int undatedDays, int returnedDays})? promiseLimits;
+
+  /// 次の一手・未解決に「頼まれたこと」の印（相手と頼まれた日）を付け外しできる（item-promise）。
+  bool get promise =>
+      operations.contains('item-promise') && promiseLimits != null;
+
+  /// 「AIに任せる」の相手とひとことの文字数・動きなしとみなす日数（`item_delegations`）。対応前の本体はnull。
+  final ({int toMaxChars, int noteMaxChars, int staleDays})? delegationLimits;
+
+  /// 次の一手・未解決に「AIに任せる」の印（任せた日・相手のAI・ひとこと）を付け外しできる（item-delegation）。
+  bool get delegation =>
+      operations.contains('item-delegation') && delegationLimits != null;
+
   /// 次の一手・未解決に「次に話すこと」の印（登録した人）を付け外しできる（item-agenda）。
   bool get agenda => operations.contains('item-agenda');
 
@@ -447,6 +464,26 @@ class IntakeFeatures {
           }
               when max >= 1 && title >= 1 && note >= 1 =>
             (max: max, titleMaxChars: title, noteMaxChars: note),
+          _ => null,
+        },
+        promiseLimits: switch (m['item_promises']) {
+          {
+            'who_max_chars': final int who,
+            'undated_days': final int undated,
+            'returned_days': final int returned,
+          }
+              when who >= 1 && undated >= 1 && returned >= 1 =>
+            (whoMaxChars: who, undatedDays: undated, returnedDays: returned),
+          _ => null,
+        },
+        delegationLimits: switch (m['item_delegations']) {
+          {
+            'to_max_chars': final int to,
+            'note_max_chars': final int note,
+            'stale_days': final int stale,
+          }
+              when to >= 1 && note >= 1 && stale >= 1 =>
+            (toMaxChars: to, noteMaxChars: note, staleDays: stale),
           _ => null,
         },
         revisitLimits: switch (m['record_revisits']) {
