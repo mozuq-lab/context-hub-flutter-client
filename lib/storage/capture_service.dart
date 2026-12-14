@@ -3,6 +3,8 @@ import 'dart:convert';
 import '../core/happened.dart';
 import '../core/milestones.dart';
 import '../core/revisits.dart';
+import '../core/excerpts.dart';
+import '../core/metrics.dart';
 import '../core/people.dart';
 import '../core/models.dart';
 import '../core/intake_features.dart' show unassignedScope;
@@ -20,6 +22,7 @@ part 'capture/other_requests.dart';
 part 'capture/project_requests.dart';
 part 'capture/review_requests.dart';
 part 'capture/withdraw.dart';
+part 'capture/excerpts_metrics.dart';
 
 class CaptureResult {
   const CaptureResult(

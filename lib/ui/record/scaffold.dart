@@ -116,6 +116,11 @@ extension _RecordScaffold on RecordView {
         listenable: controller,
         builder: (context, _) => revisitPanel(context),
       ),
+    if (const ['memo', 'work-summary', 'correction'].contains(record.kind))
+      ListenableBuilder(
+        listenable: controller,
+        builder: (context, _) => excerptPanel(context),
+      ),
   ];
 
   /// 出典・日時と、出典の記録へのリンク。

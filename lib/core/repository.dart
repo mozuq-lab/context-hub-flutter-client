@@ -12,9 +12,13 @@ import 'preferences.dart';
 import 'tags.dart';
 import 'milestones.dart';
 import 'revisits.dart';
+import 'excerpts.dart';
+import 'metrics.dart';
 
 export 'milestones.dart';
 export 'revisits.dart';
+export 'excerpts.dart';
+export 'metrics.dart';
 
 part 'repository/intake.dart';
 part 'repository/intake/kinds.dart';
@@ -37,6 +41,7 @@ part 'repository/search.dart';
 part 'repository/day_view.dart';
 part 'repository/tags.dart';
 part 'repository/milestones_revisits.dart';
+part 'repository/excerpts_metrics.dart';
 
 /// 元の入力と訂正のチェーン、有効な処理記録、関連するプロジェクト。
 typedef _Unit = ({
@@ -162,6 +167,34 @@ class HubRepository {
   late final Map<String, RecordRevisit> _latestRevisits = latestRevisits(
     _revisits,
   );
+
+  /// 記録の抜き書きの記録（本体のrecord-excerpts。IDの順）。対応前の本体では空。
+  final List<RecordExcerpt> _excerpts = [];
+
+  /// 外していない抜き書き（読み込んだ後に初めて求める）。
+  late final Map<String, RecordExcerpt> _activeExcerpts = activeExcerpts(
+    _excerpts,
+  );
+
+  /// 反映を待っている抜き書きの依頼。足す依頼は元の入力IDごと（依頼IDの並び）、外す依頼は抜き書きのIDごと。
+  final Map<String, List<String>> _outstandingExcerptAdds = {};
+  final Map<String, String> _outstandingExcerptRemovals = {};
+  final Map<String, Set<String>> _pendingExcerptQuotes = {};
+
+  /// プロジェクトの数字（プロジェクトごとに最後の定義の記録）と、定義の記録のID（反映の確認に使う）。
+  final Map<String, ProjectMetrics> _metrics = {};
+  final Set<String> _metricRecordIds = {};
+
+  /// 数字ごとに、初めて並びに入った定義の記録の日時（まだ値のない数字の古さに使う）。
+  final Map<String, DateTime> _metricDefinedAt = {};
+  final Map<String, String> _metricFirstRecord = {};
+
+  /// 数字の値の記録（IDの順）。
+  final List<MetricValue> _metricValues = [];
+
+  /// 反映を待っている数字の並びの依頼（プロジェクトごと）と、値の依頼（数字のIDごと）。
+  final Map<String, String> _outstandingMetrics = {};
+  final Map<String, String> _outstandingMetricValues = {};
 
   /// 反映を待っている、続いていない定例を「そのまま」にする依頼（項目キーごと）。
   final Map<String, String> _outstandingRoundKeeps = {};
@@ -565,6 +598,8 @@ class HubRepository {
     _readReferences();
     _readMilestones();
     _readRevisits();
+    _readExcerpts();
+    _readMetrics();
     _readIntake();
     _hideTakenOver();
     _readDigest();

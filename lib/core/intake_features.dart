@@ -51,6 +51,8 @@ class IntakeFeatures {
     this.revisitLimits,
     this.promiseLimits,
     this.delegationLimits,
+    this.excerptLimits,
+    this.metricLimits,
   });
   static const none = IntakeFeatures._({}, {});
   final Set<String> operations, captureFields;
@@ -288,6 +290,32 @@ class IntakeFeatures {
   bool get delegation =>
       operations.contains('item-delegation') && delegationLimits != null;
 
+  /// 記録の抜き書きの上限（`record_excerpts`: 抜き書き・ひとことの文字数と、抜き書きに要る字・数字の数）。対応前の本体はnull。
+  final ({int quoteMaxChars, int noteMaxChars, int minLetters})? excerptLimits;
+
+  /// メモ・作業要約の本文から数文を抜き書きにして残せる（record-excerpt）。
+  bool get excerpts =>
+      operations.contains('record-excerpt') && excerptLimits != null;
+
+  /// プロジェクトの数字の上限と数え方（`project_metrics`）。対応前の本体はnull。
+  final ({
+    int max,
+    int nameMaxChars,
+    int unitMaxChars,
+    int noteMaxChars,
+    num valueMax,
+    int changeDays,
+    int trendDays,
+    int staleDays,
+  })?
+  metricLimits;
+
+  /// プロジェクトに数字を置き・値を記録できる（project-metrics・metric-value）。
+  bool get metrics =>
+      operations.contains('project-metrics') &&
+      operations.contains('metric-value') &&
+      metricLimits != null;
+
   /// 次の一手・未解決に「次に話すこと」の印（登録した人）を付け外しできる（item-agenda）。
   bool get agenda => operations.contains('item-agenda');
 
@@ -484,6 +512,47 @@ class IntakeFeatures {
           }
               when to >= 1 && note >= 1 && stale >= 1 =>
             (toMaxChars: to, noteMaxChars: note, staleDays: stale),
+          _ => null,
+        },
+        excerptLimits: switch (m['record_excerpts']) {
+          {
+            'quote_max_chars': final int quote,
+            'note_max_chars': final int note,
+            'min_letters': final int letters,
+          }
+              when quote >= 1 && note >= 1 && letters >= 0 =>
+            (quoteMaxChars: quote, noteMaxChars: note, minLetters: letters),
+          _ => null,
+        },
+        metricLimits: switch (m['project_metrics']) {
+          {
+            'max': final int max,
+            'name_max_chars': final int name,
+            'unit_max_chars': final int unit,
+            'note_max_chars': final int note,
+            'value_max': final num valueMax,
+            'change_days': final int change,
+            'trend_days': final int trend,
+            'stale_days': final int stale,
+          }
+              when max >= 1 &&
+                  name >= 1 &&
+                  unit >= 1 &&
+                  note >= 1 &&
+                  valueMax > 0 &&
+                  change >= 1 &&
+                  trend >= 1 &&
+                  stale >= 1 =>
+            (
+              max: max,
+              nameMaxChars: name,
+              unitMaxChars: unit,
+              noteMaxChars: note,
+              valueMax: valueMax,
+              changeDays: change,
+              trendDays: trend,
+              staleDays: stale,
+            ),
           _ => null,
         },
         revisitLimits: switch (m['record_revisits']) {

@@ -43,6 +43,7 @@ part 'controller/other_requests.dart';
 part 'controller/seen.dart';
 part 'controller/recent.dart';
 part 'controller/snapshot_cache.dart';
+part 'controller/excerpts_metrics.dart';
 
 /// 行動をまとめて追加した結果。[saved]は保存できた件数、[total]は頼んだ件数。
 /// [last]は、最後に結果の分かった依頼。すべて保存できたときは最後の依頼、保存を確認できずに止まったときはその依頼、

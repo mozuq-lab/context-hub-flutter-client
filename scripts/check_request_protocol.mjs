@@ -7,9 +7,9 @@ import {copyFile,mkdir,mkdtemp,readFile,rm,stat,utimes,writeFile} from 'node:fs/
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join,basename,dirname} from 'node:path';
-import {parseIntake,defaultConfig,Vault,ingest,organize,MockLlm,readItemResolutions,readItemSchedules,activeSchedules,readNowItems,readHintDismissals,readGitDrafts,readRereads,rebuildDashboard,readInputs,readItemOccurrences,readAskRecords,answerPending,readClientPreferences,readItemEfforts,readItemContexts,readItemReferences,readItemSteps,readOrganizeRetries,readProjectAreaChanges,readProjects,readReceipts,readItemWaits,readItemSomedays,readSomedayReviews,somedayListPath,readWeeklyReviews,weeklyReviewPath,readReferenceMarks,rebuildReferences,readReferenceIndex,readItemBlocks,readDayCloses,currentDayNote,readItemProgress,readItemAgendas,rebuildPeople,readItemRoundKeeps,readProjectMilestones,latestMilestones,readItemMilestones,readRecordRevisits,latestRevisits,readItemPromises,readItemDelegations} from '../vendor/context-hub/packages/core/dist/index.js';
+import {parseIntake,defaultConfig,Vault,ingest,organize,MockLlm,readItemResolutions,readItemSchedules,activeSchedules,readNowItems,readHintDismissals,readGitDrafts,readRereads,rebuildDashboard,readInputs,readItemOccurrences,readAskRecords,answerPending,readClientPreferences,readItemEfforts,readItemContexts,readItemReferences,readItemSteps,readOrganizeRetries,readProjectAreaChanges,readProjects,readReceipts,readItemWaits,readItemSomedays,readSomedayReviews,somedayListPath,readWeeklyReviews,weeklyReviewPath,readReferenceMarks,rebuildReferences,readReferenceIndex,readItemBlocks,readDayCloses,currentDayNote,readItemProgress,readItemAgendas,rebuildPeople,readItemRoundKeeps,readProjectMilestones,latestMilestones,readItemMilestones,readRecordRevisits,latestRevisits,readItemPromises,readItemDelegations,readRecordExcerpts,activeExcerpts,readProjectMetrics,latestMetrics,readMetricValues,metricSeries,referencesPath} from '../vendor/context-hub/packages/core/dist/index.js';
 const [file,fixture,out,mode]=process.argv.slice(2),raw=await readFile(file,'utf8'),path=`Input/${basename(file)}`,packet=parseIntake(path,raw,8000);
-assert.ok(['item-resolution','item-hint-dismiss','item-schedule','item-effort','item-contexts','item-references','item-steps','project-area','organize-retry','item-wait','item-someday','someday-review','weekly-review','item-occurrence','ask','client-preferences','git-draft-dismiss','reference-mark','item-blocks','day-close','item-progress','item-agenda','item-promise','item-delegation','item-round-keep','project-milestones','item-milestone','record-revisit','capture','correct'].includes(packet.operation));
+assert.ok(['item-resolution','item-hint-dismiss','item-schedule','item-effort','item-contexts','item-references','item-steps','project-area','organize-retry','item-wait','item-someday','someday-review','weekly-review','item-occurrence','ask','client-preferences','git-draft-dismiss','reference-mark','item-blocks','day-close','item-progress','item-agenda','item-promise','item-delegation','item-round-keep','project-milestones','item-milestone','record-revisit','record-excerpt','project-metrics','metric-value','capture','correct'].includes(packet.operation));
 const root=await mkdtemp(join(tmpdir(),'ctx-request-protocol-'));
 try{
  const config=defaultConfig(join(root,'vault'),join(root,'state')),vault=new Vault(config);await vault.init();
@@ -212,6 +212,40 @@ try{
   assert.deepEqual({on:record.on,note:record.note??null,reason:record.reason??null,event:record.source_event_id},{on:packet.on,note:packet.note??null,reason:packet.reason??null,event:packet.request_id});
   assert.equal(record.input_id,ack.result.inputId);
   assert.equal(latestRevisits(records).get(record.input_id).id,record.id);
+ }else if(packet.operation==='record-excerpt'){
+  // 足すときは本文の文がそのまま抜き書きになり、REFERENCES.mdに載る（プロジェクトを選んだとき）。外すときは外す記録が付き、今の抜き書きから消える。
+  const {records}=await readRecordExcerpts(vault),active=activeExcerpts(records);
+  assert.deepEqual({action:ack.result.action,deduped:ack.result.deduped},{action:packet.action,deduped:false});
+  if(packet.action==='add'){
+   const record=records.find(r=>r.id===ack.result.excerptId);
+   assert.deepEqual({action:record.action,quote:record.quote,note:record.note??null,project:record.project??null,input:record.input_id,event:record.source_event_id},{action:'add',quote:packet.text.trim().normalize('NFC'),note:packet.note??null,project:packet.project??null,input:ack.result.inputId,event:packet.request_id});
+   assert.ok(active.has(record.id));
+   if(packet.project){
+    await rebuildReferences(config);
+    const text=await vault.read(referencesPath(packet.project));
+    assert.match(text,/^## 抜き書き（1件）$/m);
+   }
+  }else{
+   assert.equal(ack.result.excerptId,packet.excerpt_id);
+   assert.ok(records.some(r=>r.action==='remove'&&r.removes===packet.excerpt_id&&r.source_event_id===packet.request_id));
+   assert.ok(!active.has(packet.excerpt_id));
+  }
+ }else if(packet.operation==='project-metrics'){
+  // 変更後の並び全体がそのまま今の並びになる。新しく足した数字にはIDが付き、既にある数字はIDを保つ。
+  assert.deepEqual({projectId:ack.result.projectId,deduped:ack.result.deduped},{projectId:packet.project_id,deduped:false});
+  const {records}=await readProjectMetrics(vault),latest=latestMetrics(records,packet.project_id);
+  assert.equal(latest.id,ack.result.metricsId);assert.equal(latest.base,packet.base);assert.equal(latest.source_event_id,packet.request_id);
+  assert.deepEqual(latest.metrics.map(m=>m.id),ack.result.metricIds);
+  const shape=m=>({name:m.name,unit:m.unit??null,direction:m.direction,target:m.target??null,target_on:m.target_on??null});
+  assert.deepEqual(latest.metrics.map(shape),packet.metrics.map(shape));
+  packet.metrics.forEach((m,i)=>{if(m.id)assert.equal(latest.metrics[i].id,m.id);});
+ }else if(packet.operation==='metric-value'){
+  // 値（またはその日の取り消し）がそのまま記録され、その日の値になる。
+  assert.deepEqual({projectId:ack.result.projectId,metric:ack.result.metric,on:ack.result.on,value:ack.result.value,deduped:ack.result.deduped},{projectId:packet.project_id,metric:packet.metric,on:packet.on,value:packet.value,deduped:false});
+  const {records}=await readMetricValues(vault),record=records.find(r=>r.id===ack.result.valueId);
+  assert.deepEqual({value:record.value,note:record.note??null,on:record.on,event:record.source_event_id},{value:packet.value,note:packet.note??null,on:packet.on,event:packet.request_id});
+  const day=metricSeries(records,packet.metric).find(p=>p.on===packet.on);
+  assert.deepEqual(day?{value:day.value,note:day.note}:null,packet.value===null?null:{value:packet.value,note:packet.note??null});
  }else if(packet.operation==='item-progress'){
   // 変更後の印（始めた日とひとこと）がそのまま記録され、項目一覧に反映される。nullなら外す。NOW.mdにはひとことを載せない。
   assert.deepEqual({projectId:ack.result.projectId,itemKey:ack.result.itemKey,deduped:ack.result.deduped},{projectId:packet.project_id,itemKey:packet.item_key,deduped:false});

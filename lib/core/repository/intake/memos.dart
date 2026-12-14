@@ -200,3 +200,56 @@ final _recordRevisitKind = _IntakeKind(
   apply: (repo, read, scan) =>
       repo._revisitRequest(read.item, read.m, read.recordId),
 );
+
+/// 記録の本文から数文を抜き書きにする・外す依頼。足すときの本文は抜き書きの文、外すときは空。
+final _recordExcerptKind = _IntakeKind(
+  const ['record-excerpt'],
+  check: (repo, m, doc) {
+    final add = m['action'] == 'add';
+    _require(
+      m['confirmed'] == true &&
+          (add
+              ? m['input_id'] is String &&
+                    inputIdPattern.hasMatch(m['input_id']) &&
+                    !m.containsKey('excerpt_id') &&
+                    validExcerptQuote(doc.body.trim(), max: 1000) &&
+                    (!m.containsKey('note') ||
+                        validExcerptNote(m['note'], 1000)) &&
+                    (!m.containsKey('project') ||
+                        m['project'] is String &&
+                            projectIdPattern.hasMatch(m['project']))
+              : m['action'] == 'remove' &&
+                    doc.body.trim().isEmpty &&
+                    m['excerpt_id'] is String &&
+                    excerptIdPattern.hasMatch(m['excerpt_id']) &&
+                    !m.containsKey('input_id') &&
+                    !m.containsKey('note') &&
+                    !m.containsKey('project')),
+    );
+  },
+  title: (repo, read) {
+    final m = read.m;
+    if (m['action'] == 'add') {
+      return '抜き書きの依頼: ${excerptLine(read.doc.body.trim(), 40)}';
+    }
+    final e = repo._excerpts
+        .where((e) => e.id == m['excerpt_id'])
+        .firstOrNull;
+    return '抜き書きを外す依頼${e?.quote == null ? '' : ': ${excerptLine(e!.quote!, 40)}'}';
+  },
+  resultInput: false,
+  accept: (repo, read, r, ack, input) {
+    _require(r['action'] == read.m['action'] && r['inputId'] is String);
+    read.recordId = _ackRecordId(r, 'excerptId', 'EXC');
+    if (read.m['action'] == 'remove') {
+      _require(read.recordId == read.m['excerpt_id']);
+    }
+  },
+  apply: (repo, read, scan) =>
+      repo._excerptRequest(
+        read.item,
+        read.m,
+        read.recordId,
+        read.doc.body.trim(),
+      ),
+);
