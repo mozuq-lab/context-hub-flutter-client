@@ -277,3 +277,102 @@ final _projectMilestonesKind = _IntakeKind(
   apply: (repo, read, scan) =>
       repo._milestonesRequest(read.item, read.m, read.recordId),
 );
+
+bool _metricRequestEntry(Object? raw) =>
+    raw is Map &&
+    raw.keys.every(
+      (k) => const [
+        'id',
+        'name',
+        'unit',
+        'direction',
+        'target',
+        'target_on',
+      ].contains(k),
+    ) &&
+    (!raw.containsKey('id') ||
+        raw['id'] is String && metricIdPattern.hasMatch(raw['id'])) &&
+    validMetricName(raw['name'], 1000) &&
+    (raw['unit'] == null || validMetricUnit(raw['unit'], 1000)) &&
+    const ['up', 'down'].contains(raw['direction']) &&
+    (raw['target'] == null || validMetricNumber(raw['target'])) &&
+    (raw['target_on'] == null ||
+        validScheduleDate(raw['target_on']) && raw['target'] != null);
+
+/// プロジェクトの数字の並びの変更（変更後の並び全体）。
+final _projectMetricsKind = _IntakeKind(
+  const ['project-metrics'],
+  check: (repo, m, doc) {
+    final list = m['metrics'];
+    _require(
+      _confirmedEmpty(m, doc) &&
+          m['project_id'] is String &&
+          projectIdPattern.hasMatch(m['project_id']) &&
+          m.containsKey('base') &&
+          (m['base'] == null ||
+              m['base'] is String &&
+                  metricsRecordIdPattern.hasMatch(m['base'])) &&
+          list is List &&
+          list.length <= 100 &&
+          list.every(_metricRequestEntry),
+    );
+  },
+  title: (repo, read) {
+    final m = read.m, list = m['metrics'] as List;
+    return '${list.isEmpty ? '数字をすべて外す依頼' : '数字の依頼（${list.length}件）'}: ${repo.projects[m['project_id']]?.title ?? m['project_id']}';
+  },
+  accept: (repo, read, r, ack, input) {
+    final ids = r['metricIds'];
+    _require(
+      r['projectId'] == read.m['project_id'] &&
+          ids is List &&
+          ids.length == (read.m['metrics'] as List).length &&
+          ids.every((id) => id is String && metricIdPattern.hasMatch(id)),
+    );
+    read.recordId = _ackRecordId(r, 'metricsId', 'PMT');
+  },
+  apply: (repo, read, scan) =>
+      repo._metricsRequest(read.item, read.m, read.recordId),
+);
+
+/// 数字の値の記録（valueがnullならその日の値を取り消す）。
+final _metricValueKind = _IntakeKind(
+  const ['metric-value'],
+  check: (repo, m, doc) {
+    final value = m['value'];
+    _require(
+      _confirmedEmpty(m, doc) &&
+          m['project_id'] is String &&
+          projectIdPattern.hasMatch(m['project_id']) &&
+          m['metric'] is String &&
+          metricIdPattern.hasMatch(m['metric']) &&
+          validScheduleDate(m['on']) &&
+          m.containsKey('value') &&
+          (value == null || validMetricNumber(value)) &&
+          (!m.containsKey('note') ||
+              value != null && validMetricNote(m['note'], 1000)),
+    );
+  },
+  title: (repo, read) {
+    final m = read.m;
+    final metric = repo._metrics[m['project_id']]?.metrics
+        .where((x) => x.id == m['metric'])
+        .firstOrNull;
+    final name = metric?.name ?? '数字';
+    final value = m['value'];
+    return value == null
+        ? '数字の値を取り消す依頼（${m['on']}）: $name'
+        : '数字の値の依頼（${m['on']}）: $name ${metricNumber(value as num)}${metric?.unit ?? ''}';
+  },
+  accept: (repo, read, r, ack, input) {
+    _require(
+      r['projectId'] == read.m['project_id'] &&
+          r['metric'] == read.m['metric'] &&
+          r['on'] == read.m['on'] &&
+          r['value'] == read.m['value'],
+    );
+    read.recordId = _ackRecordId(r, 'valueId', 'MVAL');
+  },
+  apply: (repo, read, scan) =>
+      repo._metricValueRequest(read.item, read.m, read.recordId),
+);

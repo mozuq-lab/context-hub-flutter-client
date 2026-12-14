@@ -644,6 +644,26 @@ extension HubRepositoryIntake on HubRepository {
         _ => 'また読む日を付ける記録が見つかりません。同期してから、記録を確かめ直してください。',
       };
     }
+    if (reason is Map && reason['code'] == 'excerpt-refused') {
+      // 本体のexcerptMessageと同じ文。
+      return switch (reason['cause']) {
+        'missing' => '抜き書きする記録が見つかりません。同期してから、記録を確かめ直してください。',
+        'kind' => '抜き書きにできるのはメモと作業要約だけです。',
+        'not-found' => '選んだ文が記録の本文に見つかりません。記録が訂正された可能性があります。再読込して、本文から選び直してください。',
+        'duplicate' => 'この記録から同じ文を既に抜き書きしています。',
+        'project' => '指定したプロジェクトがありません。同期してから、プロジェクトを選び直してください。',
+        _ => 'この抜き書きは既に外されているか、見つかりません。',
+      };
+    }
+    if (reason is Map && reason['code'] == 'metric-refused') {
+      // 本体のmetricMessageと同じ文。
+      return switch (reason['cause']) {
+        'missing' => '選んだ数字がありません。別の端末などで外された可能性があります。同期して今の数字を確かめてから、もう一度操作してください。',
+        'duplicate' => '同じ名前の数字が2つあります。名前を変えてから、もう一度操作してください。',
+        'future' => '先の日付の値は記録できません。今日までの日付を選んでください。',
+        _ => 'その日の値は記録されていません。',
+      };
+    }
     if (reason is Map && reason['code'] == 'reference-refused') {
       return switch (reason['cause']) {
         'secret' => referenceTitleSecretMessage,

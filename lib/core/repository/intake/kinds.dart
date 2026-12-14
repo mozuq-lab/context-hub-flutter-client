@@ -153,6 +153,9 @@ final List<_IntakeKind> _intakeKinds = [
   _recordRevisitKind,
   _itemPromiseKind,
   _itemDelegationKind,
+  _recordExcerptKind,
+  _projectMetricsKind,
+  _metricValueKind,
 ];
 
 /// 操作名 → 定義。

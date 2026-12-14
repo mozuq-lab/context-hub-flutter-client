@@ -18,6 +18,7 @@ import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
 import 'item_rows.dart';
+import 'metric_excerpt_section.dart';
 import 'milestone_section.dart';
 import 'project_actions.dart';
 
@@ -232,6 +233,7 @@ extension HubProjectPage on HubViewState {
       projectOutcome(project, editable),
       projectArea(project, editable),
       milestonesPanel(project, editable),
+      metricsPanel(project, editable),
       if (project.stale(now))
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
@@ -502,6 +504,8 @@ extension HubProjectPage on HubViewState {
       ...projectPolicySection(context, c, project.id),
       // このプロジェクトの増えた・片付けたの週ごとの推移。
       ...flowSection(scope: project.id),
+      // 本人が記録から残した抜き書き。
+      ...excerptsSection(project),
       if (project.resolvedItems.isNotEmpty) ...[
         sectionHeading('解決済み・完了（本人報告）'),
         Card(
