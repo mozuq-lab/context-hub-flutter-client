@@ -496,6 +496,8 @@ void main() {
     await tester.tap(find.byKey(const Key('concern-prep-action-add')));
     await tester.pumpAndSettle();
     expect(find.text('印刷所に1週間の延長を相談する'), findsWidgets);
+    // 前に保存できなかった内容を戻したのではないので、その注意は出さない。
+    expect(find.byKey(const Key('action-restored')), findsNothing);
     await tester.tap(find.text('やめる').last);
     await tester.pumpAndSettle();
     expect(access.requests, isEmpty);
@@ -527,6 +529,27 @@ void main() {
       addScheduleDays(hubToday(), 14),
     );
     await tester.tap(find.text('重さ大'));
+    await tester.enterText(
+      find.byKey(const Key('concern-sign-0')),
+      'キー sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('concerns-submit')));
+    await tester.pumpAndSettle();
+    // 秘密情報の確認から戻ると、書いた内容のまま開き直す。
+    expect(find.byKey(const Key('secret-warning')), findsOneWidget);
+    await tester.tap(find.text('戻って直す'));
+    await tester.pumpAndSettle();
+    expect(access.requests, isEmpty);
+    expect(find.byKey(const Key('concerns-dialog')), findsOneWidget);
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const Key('concern-prep-0')))
+          .controller!
+          .text,
+      '延長を相談',
+    );
+    await tester.enterText(find.byKey(const Key('concern-sign-0')), '');
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('concerns-submit')));
     await tester.pumpAndSettle();

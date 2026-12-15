@@ -222,7 +222,7 @@ extension HubWeeklyProjects on HubViewState {
               note: concern.due(today)
                   ? concernLine(concern, today)
                   : '重さ大・${waitingDays(concern.lastLooked, today)}日見直していない（最後に見直した日 ${concern.lastLooked}）',
-              editable: repo.intakeFeatures.concerns,
+              editable: concernsEditable(project),
             ),
         ]),
       );
@@ -231,7 +231,7 @@ extension HubWeeklyProjects on HubViewState {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-              'ほかに${review.concernsTotal - review.concerns.length}件あります（古い${review.concerns.length}件だけを並べています）。',
+              'ほかに${review.concernsTotal - review.concerns.length}件あります（一覧を作ったときに古い${review.concerns.length}件だけを選び、その後に見直したものは除いています）。',
               style: const TextStyle(fontSize: 12),
             ),
           ),

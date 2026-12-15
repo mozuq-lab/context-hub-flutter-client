@@ -64,6 +64,19 @@ extension HubConcerns on HubViewState {
     );
   }
 
+  /// ホーム・週次レビューから懸念を見直せるか（プロジェクトの画面で編集できるときと同じ条件）。
+  bool concernsEditable(HubProject project) =>
+      repo.intakeFeatures.concerns &&
+      !c.loading &&
+      !c.saving &&
+      !project.merged &&
+      c.captureWarning == null &&
+      project.definitionHash != null &&
+      repo.projectStatusRequestIdFor(project.id) == null &&
+      repo.projectDefinitionRequestIdFor(project.id) == null &&
+      repo.projectAreaRequestIdFor(project.id) == null &&
+      repo.projectMergeRequestIdFor(project.id) == null;
+
   /// 「…」に並べる「懸念を置く」（懸念のない、対応した本体のプロジェクトだけ。統合済みは除く）。
   bool canAddConcerns(HubProject project) =>
       repo.intakeFeatures.concerns &&
@@ -137,7 +150,6 @@ extension HubConcerns on HubViewState {
   List<Widget> concernHome() {
     final rows = repo.dueConcernsAll(hubToday());
     if (rows.isEmpty) return const [];
-    final supported = repo.intakeFeatures.concerns;
     return [
       sectionHeading(
         '見直す懸念（${rows.length}件）',
@@ -150,7 +162,7 @@ extension HubConcerns on HubViewState {
             r.project,
             r.concern,
             projectTitle: r.project.title,
-            editable: supported,
+            editable: concernsEditable(r.project),
           ),
       ]),
       const SizedBox(height: 12),

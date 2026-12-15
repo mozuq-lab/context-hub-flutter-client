@@ -22,6 +22,7 @@ bool canAddAction(HubController c) {
 /// [from]はAIが読み取った行（提案・作業要約の次の一手・プロジェクト未定の行）を行動にするときの元の行。
 /// AIの行を行動にするときは、元の行のプロジェクトのほかに「プロジェクト未定」も選べる。
 /// [initialProject]は、選べるプロジェクトのうち最初から選んでおくもの（表示中のプロジェクトなど。[unassigned]より優先する）。
+/// [initialTexts]は、[project]を渡したときに最初から入れておく行（起きた懸念の備えなど）。
 ///
 /// 新しく足す行動（[from]がない）は、1行に1件でまとめて追加でき、対応した本体なら期日と繰り返し・手間の目安・札を一緒に付けられる。
 /// 書いた行は失わない。秘密情報の確認から戻ったときは同じ内容で画面を開き直し、保存できなかった行は
@@ -33,6 +34,7 @@ Future<void> showActionAdd(
   ActionSource? from,
   bool unassigned = false,
   String? initialProject,
+  List<String>? initialTexts,
 }) async {
   final repo = c.repository;
   if (repo == null) return;
@@ -58,9 +60,23 @@ Future<void> showActionAdd(
     if (!features.unassignedRecords) '期日は付けられません',
     if (from == null && !features.actionMoves) '後からプロジェクトへは移せません',
   ];
-  // 前に保存できずに残った内容（新しく足す行動だけ）。
-  var draft = from == null ? c.actionDraft : null;
-  var restored = draft != null;
+  // 前に保存できずに残った内容（新しく足す行動だけ）を、次に開いたときに戻せるよう端末のメモリに残すか。
+  // 文を渡して開いたとき（懸念の備えなど）に残った内容があれば、それを上書きも破棄もしない（この追加の内容は残さない）。
+  final keepDraft =
+      from == null && (initialTexts == null || c.actionDraft == null);
+  var draft = initialTexts != null && from == null && project != null
+      ? (
+          projectId: project.id,
+          texts: initialTexts,
+          effort: null,
+          contexts: null,
+          due: null,
+          repeat: null,
+        )
+      : from == null
+      ? c.actionDraft
+      : null;
+  var restored = initialTexts == null && draft != null;
   while (true) {
     final initial = draft, wasRestored = restored;
     final value = await showDialog<ActionDraft>(
@@ -90,7 +106,7 @@ Future<void> showActionAdd(
     if (!context.mounted) return;
     if (value == null) {
       // やめたときは、残してあった内容も捨てる。
-      if (from == null) c.actionDraft = null;
+      if (keepDraft) c.actionDraft = null;
       return;
     }
     // 秘密情報らしい文字列は、1件ずつ追加したときと同じになるよう、行ごとに確かめる。
@@ -141,9 +157,9 @@ Future<void> showActionAdd(
       // 保存を確認できなかった1件は、保存と反映で確かめる。それより後の、保存していない行を残す。
       final unconfirmed = result.error == null && missing > 0 ? 1 : 0,
           left = texts.sublist(saved + unconfirmed);
-      if (from == null) c.actionDraft = left.isEmpty ? null : rest(left);
+      if (keepDraft) c.actionDraft = left.isEmpty ? null : rest(left);
       // 保存を確認できなかった1件は、保存と反映でその操作を破棄したときに、入力欄へ戻せるよう覚えておく。
-      if (from == null && unconfirmed == 1) {
+      if (keepDraft && unconfirmed == 1) {
         c.keepUnconfirmedAction(result.last.operationId, rest([texts[saved]]));
       }
       if (!context.mounted) return;
@@ -155,18 +171,18 @@ Future<void> showActionAdd(
                   ? '次の一手への追加を保存しました。$where'
                   : '次の一手$total件の追加を保存しました。$where'
             : total == 1
-            ? '保存結果を確認できません。保存と反映から同じ操作を確認してください。${from == null && result.last.missing ? '保存できていなければ、そこで破棄すると、$reopen' : ''}'
+            ? '保存結果を確認できません。保存と反映から同じ操作を確認してください。${keepDraft && result.last.missing ? '保存できていなければ、そこで破棄すると、$reopen' : ''}'
             : result.error != null
             ? '$total件のうち$saved件を保存しました。残りの$missing件は保存できませんでした（${HubController.message(result.error!)}）。$reopen'
             : '$total件のうち$saved件を保存しました。次の1件は保存結果を確認できません。保存と反映で確認してください。${left.isEmpty ? '' : '残りの${left.length}件は保存していません。確認の後で、$reopen'}',
       );
     } catch (e) {
       // 1件も保存していない。書いた内容は残し、次に開いたときに戻す。
-      if (from == null) c.actionDraft = rest(texts);
+      if (keepDraft) c.actionDraft = rest(texts);
       if (context.mounted) {
         notice(
           context,
-          from == null
+          keepDraft
               ? '${HubController.message(e)} 書いた内容は、もう一度「次の一手を追加」を開くと戻ります。'
               : HubController.message(e),
         );

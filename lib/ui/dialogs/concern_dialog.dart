@@ -16,6 +16,7 @@ class ConcernsDialog extends StatefulWidget {
     super.key,
     required this.projectTitle,
     required this.concerns,
+    this.initial,
     this.max = concernsMax,
     this.textMaxChars = concernTextChars,
     this.signMaxChars = concernSignChars,
@@ -25,6 +26,9 @@ class ConcernsDialog extends StatefulWidget {
 
   /// 今の並び（懸念がなければ空）。
   final List<Concern> concerns;
+
+  /// 最初に入れておく並び（秘密情報の確認から戻ったときの、前に書いた内容）。nullなら[concerns]。
+  final List<Concern>? initial;
   final int max, textMaxChars, signMaxChars, prepMaxChars;
 
   @override
@@ -33,8 +37,9 @@ class ConcernsDialog extends StatefulWidget {
 
 /// 編集中の1つの懸念の欄。
 class _ConcernRow {
-  _ConcernRow(Concern? c)
-    : original = c,
+  /// [c]は欄に入れる内容、[original]は今の並びにある同じ懸念（新しく足す懸念ではnull）。
+  _ConcernRow(Concern? c, [Concern? original])
+    : original = original ?? (c?.id == null ? null : c),
       weight = c?.weight ?? 'medium',
       text = TextEditingController(text: c?.text ?? ''),
       sign = TextEditingController(text: c?.sign ?? ''),
@@ -53,7 +58,13 @@ class _ConcernRow {
 }
 
 class _ConcernsDialogState extends State<ConcernsDialog> {
-  late final rows = [for (final c in widget.concerns) _ConcernRow(c)];
+  late final rows = [
+    for (final c in widget.initial ?? widget.concerns)
+      _ConcernRow(
+        c,
+        widget.concerns.where((o) => o.id != null && o.id == c.id).firstOrNull,
+      ),
+  ];
 
   @override
   void dispose() {
@@ -552,26 +563,38 @@ Future<void> editProjectConcerns(
   if (repo == null || limits == null) return;
   final list = repo.concernsOf(project.id);
   final before = list?.concerns ?? const <Concern>[];
-  final value = await showDialog<List<Concern>>(
-    context: context,
-    // 書きかけの懸念を、枠の外のタップで失わない（閉じるのは「やめる」と×）。
-    barrierDismissible: false,
-    builder: (_) => ConcernsDialog(
-      projectTitle: project.title,
-      concerns: before,
-      max: limits.max,
+  List<Concern>? initial;
+  late List<Concern> next;
+  // 秘密情報の確認で「戻って直す」を選んだ・伏せ字で文字数を超えたときは、書いた内容のまま開き直す。
+  while (true) {
+    final value = await showDialog<List<Concern>>(
+      context: context,
+      // 書きかけの懸念を、枠の外のタップで失わない（閉じるのは「やめる」と×）。
+      barrierDismissible: false,
+      builder: (_) => ConcernsDialog(
+        projectTitle: project.title,
+        concerns: before,
+        initial: initial,
+        max: limits.max,
+        textMaxChars: limits.textMaxChars,
+        signMaxChars: limits.signMaxChars,
+        prepMaxChars: limits.prepMaxChars,
+      ),
+    );
+    if (value == null || !context.mounted) return;
+    final checked = await _checkConcernSecrets(context, repo, value, before, (
       textMaxChars: limits.textMaxChars,
       signMaxChars: limits.signMaxChars,
       prepMaxChars: limits.prepMaxChars,
-    ),
-  );
-  if (value == null || !context.mounted) return;
-  final next = await _checkConcernSecrets(context, repo, value, before, (
-    textMaxChars: limits.textMaxChars,
-    signMaxChars: limits.signMaxChars,
-    prepMaxChars: limits.prepMaxChars,
-  ));
-  if (next == null || !context.mounted) return;
+    ));
+    if (!context.mounted) return;
+    if (checked == null) {
+      initial = value;
+      continue;
+    }
+    next = checked;
+    break;
+  }
   await _sendConcerns(
     context,
     () => c.requestProjectConcerns(project.id, list?.recordId, next),
@@ -656,13 +679,5 @@ Future<void> reviewProjectConcern(
     ),
   );
   if (add != true || !context.mounted) return;
-  c.actionDraft = (
-    projectId: project.id,
-    texts: [prep],
-    effort: null,
-    contexts: null,
-    due: null,
-    repeat: null,
-  );
-  await showActionAdd(context, c, project: project);
+  await showActionAdd(context, c, project: project, initialTexts: [prep]);
 }

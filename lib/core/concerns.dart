@@ -145,8 +145,8 @@ class Concern {
   bool quiet(String today, [int quietDays = concernQuietDays]) =>
       weight == 'high' &&
       !due(today) &&
-      DateTime.parse(today).difference(DateTime.parse(lastLooked)).inDays >=
-          quietDays;
+      // 暦日の差（夏時間で1時間ずれても日数が変わらないよう、本体と同じくUTCの日で数える）。
+      waitingDays(lastLooked, today) >= quietDays;
 }
 
 /// 閉じた懸念（その記録で「起きた」「もう心配ない」を選んだもの）。
