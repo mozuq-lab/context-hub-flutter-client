@@ -264,6 +264,9 @@ class HubRepository {
   final List<ResearchThread> researches = [];
   final Map<String, ResearchResult> _researchResults = {};
 
+  /// 調べた結果から資料として保存し、まだ本体に届いていないメモの依頼（調べた結果のID → 受付ID）。
+  final Map<String, String> _pendingResearchSaves = {};
+
   /// 端末間でそろえる好み（`90_system/client-preferences.json`）。まとまり名 → 記録。ないか読めなければ空。
   final Map<String, SharedPreference> sharedPreferences = {};
   final Map<String, String> _outstandingDrafts = {};

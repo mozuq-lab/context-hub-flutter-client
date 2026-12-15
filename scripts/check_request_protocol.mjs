@@ -313,7 +313,7 @@ try{
   // 依頼は受付で調べ待ちとして記録し、下書きはcycleと同じ処理で作る（Webを調べないモックのエージェント）。
   const before=(await readResearchRecords(vault)).records.find(r=>r.id===ack.result.researchId);
   assert.deepEqual({status:before.status,question:before.question,project:before.project,use_records:before.use_records,event:before.source_event_id},{status:'pending',question:packet.text,project:packet.project??null,use_records:packet.records!==false,event:packet.request_id});
-  await researchPending(config,new MockResearchAgent());
+  await researchPending(config,new MockResearchAgent(),new MockLlm());
   const after=(await readResearchRecords(vault)).records.find(r=>r.id===ack.result.researchId);
   assert.equal(after.status,'done');
  }else if(packet.operation==='client-preferences'){

@@ -12,6 +12,10 @@ extension HubRepositoryResearch on HubRepository {
       .map((e) => e.key)
       .firstOrNull;
 
+  /// この調べた結果から資料として保存し、まだVaultに届いていないメモの依頼があるか。
+  bool researchSavePending(String researchId) =>
+      _pendingResearchSaves.containsKey(researchId);
+
   /// 依頼の受付と結果を結び付ける。結果は受付のresearchIdか、結果の記録の受付ID（source_event_id）で探す。
   void _researchRequest(
     IntakeStatus item,
@@ -75,7 +79,9 @@ extension HubRepositoryResearch on HubRepository {
     final name = RegExp(
       r'^90_system/research/(RSR-[0-9A-HJKMNP-TV-Z]{26})\.json$',
     );
-    final ref = RegExp(r'^[WS][0-9]{1,2}$');
+    final webRef = RegExp(r'^W[0-9]{1,2}$'), recordRef = RegExp(r'^S[0-9]{1,2}$');
+    final kinds = {'memo', 'work-summary'};
+    bool within(dynamic v, int max) => v is String && v.length <= max;
     for (final e in _files.entries) {
       final id = name.firstMatch(e.key)?.group(1);
       if (id == null) continue;
@@ -92,15 +98,22 @@ extension HubRepositoryResearch on HubRepository {
             !researchStatusLabels.containsKey(j['status']) ||
             j['question'] is! String ||
             (j['question'] as String).trim().isEmpty ||
+            (j['question'] as String).length > researchQuestionChars ||
             (j['project'] != null &&
                 (j['project'] is! String ||
                     !projectIdPattern.hasMatch(j['project']))) ||
             j['use_records'] is! bool ||
             asked == null ||
-            j['title'] is! String ||
-            j['report'] is! String ||
+            !within(j['title'], researchTitleChars) ||
+            !within(j['report'], researchReportChars) ||
             j['web_sources'] is! List ||
+            (j['web_sources'] as List).length > researchMaxWebSources ||
             j['record_sources'] is! List ||
+            (j['record_sources'] as List).length > researchMaxRecords ||
+            (j['records_error'] != null &&
+                !researchRecordsErrorKinds.contains(j['records_error'])) ||
+            (j['error'] != null &&
+                !researchFailureLabels.containsKey(j['error'])) ||
             (j['tools'] != null && j['tools'] is! List)) {
           throw const FormatException();
         }
@@ -109,10 +122,10 @@ extension HubRepositoryResearch on HubRepository {
           final url = s is Map ? s['url'] : null;
           if (s is! Map ||
               s['ref'] is! String ||
-              !ref.hasMatch(s['ref']) ||
+              !webRef.hasMatch(s['ref']) ||
               url is! String ||
               !isWebUrl(url) ||
-              s['title'] is! String) {
+              !within(s['title'], researchSourceTitleChars)) {
             throw const FormatException();
           }
           web.add((
@@ -125,9 +138,13 @@ extension HubRepositoryResearch on HubRepository {
         for (final s in j['record_sources'] as List) {
           if (s is! Map ||
               s['ref'] is! String ||
-              !ref.hasMatch(s['ref']) ||
+              !recordRef.hasMatch(s['ref']) ||
               s['input_id'] is! String ||
               !inputIdPattern.hasMatch(s['input_id']) ||
+              s['root_id'] is! String ||
+              !inputIdPattern.hasMatch(s['root_id']) ||
+              s['occurred_at'] is! String ||
+              !kinds.contains(s['kind']) ||
               s['cited'] is! bool) {
             throw const FormatException();
           }
@@ -155,6 +172,7 @@ extension HubRepositoryResearch on HubRepository {
           report: j['report'] as String,
           webSources: web,
           recordSources: records,
+          recordsError: j['records_error'] as String?,
           tools: tools,
           model: j['model'] is String ? j['model'] as String : null,
           error: j['error'] is String ? j['error'] as String : null,

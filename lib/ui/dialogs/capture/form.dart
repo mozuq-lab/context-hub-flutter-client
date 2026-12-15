@@ -34,7 +34,17 @@ extension _CaptureForm on _CaptureDialogState {
     if (widget.research != null) ...[
       const SizedBox(height: 12),
       NoticeBox(
-        '「調べてまとめる」でAIが書いた下書き（未検証）から作ります。出典を開いて確かめ、直してから保存してください。保存したメモは資料棚に載ります。${researchMemoText(widget.research!).length > 8000 ? '\n下書きが8000文字を超えるため、後ろを切っています。' : ''}',
+        [
+          '「調べてまとめる」でAIが書いた下書き（未検証）から作ります。出典を開いて確かめ、直してから保存してください。',
+          if (!_canReference)
+            'この本体は資料棚に対応していないため、普通のメモとして保存します。'
+          else if (reference)
+            '保存したメモは資料棚に載ります。'
+          else
+            '「資料として保存」を外したので、普通のメモとして保存します。',
+          if (researchMemo(widget.research!).clipped)
+            '\n下書きが$researchMemoMaxChars文字を超えるため、出典の一覧を残して下書きの後ろを切っています。',
+        ].join(''),
         key: const Key('research-seed'),
       ),
     ],

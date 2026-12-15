@@ -541,8 +541,8 @@
 
 ## 調べてまとめる（2026-12-15）
 
-- 本体の固定参照を、調べてまとめる（`research`）を加えた本体のブランチ（mozuq-lab/context-hub の `claude/project-thread-j8vktp`）のコミット（`2c63234`）へ進めました。読取fixtureは`90_system/intake-features.json`だけを新しい本体の出力に合わせました（`research`の操作と欄。既定は無効）。
-- `test/research_test.dart`で確認: 対応表の`research`（有効・上限・道具）の読み方、Dartが保存した依頼（`records: false`とプロジェクト付き）を固定参照の本体が受理し、Webを調べないモックのエージェントで下書きを作って、依頼に結び付けて読めること（`scripts/check_request_protocol.mjs`）、形式の合わない結果（http(s)でない出典など）を使わず問題として示すこと、道具の記録がない・使わなかった結果の示し方、資料として保存する本文（出典・参照した記録・依頼）、画面で依頼を送り、届いた下書きを「直して資料として保存」で入力欄へ入れ、直した本文を`reference`と`capture_mode: research`付きで保存すること、本体で無効にすると依頼の欄を出さないこと。
+- 本体の固定参照を、調べてまとめる（`research`）を加えた本体のブランチ（mozuq-lab/context-hub の `claude/project-thread-j8vktp`）のコミット（`9486b6b`。レビューの指摘を直した版。記録はWebを調べるエージェントに渡さず、道具を持たないモデルで突き合わせる）へ進めました。読取fixtureは`90_system/intake-features.json`だけを新しい本体の出力に合わせました（`research`の操作と欄。既定は無効）。
+- `test/research_test.dart`で確認: 対応表の`research`（有効・上限・道具）の読み方、Dartが保存した依頼（`records: false`とプロジェクト付き）を固定参照の本体が受理し、Webを調べないモックのエージェントで下書きを作って、依頼に結び付けて読めること（`scripts/check_request_protocol.mjs`）、形式の合わない結果（http(s)でない出典など）を使わず問題として示すこと、道具の記録がない・使わなかった結果の示し方、資料として保存する本文（出典・参照した記録・依頼）、画面で依頼を送り、届いた下書きを「直して資料として保存」で入力欄へ入れ、直した本文を`reference`と`capture_mode: research`付きで保存すること、本体で無効にすると依頼の欄を出さないこと。レビューの後に足した確認: 本体の記録の上限・出典と記録の番号の形・ユーザー名付きのURL・未知の失敗の理由を使わないこと、記録との突き合わせの失敗（`records_error`）を読むこと、資料として保存する本文が8000文字を超えるときに出典・使った記録・依頼を残して下書きの後ろを切ること（絵文字の途中で切らない）、下書きの本文のリンクを押しても開かず出典の一覧からだけ開くこと、保存したメモが本体に届くまで「保存済み（反映待ち）」と示すこと、資料棚に対応しない本体では普通のメモとして保存すると示すこと。
 - Linux上のFlutter 3.47.9で静的解析の指摘なし。関係するテスト（`research_test.dart`・`draft_test.dart`・`recurring_ask_preferences_test.dart`・`dialog_close_test.dart`・`capture_test.dart`・`reference_shelf_test.dart`・`fixture_drift_test.dart`）は成功。全体のテストはGitHubのCIで確かめます。
 - 未検証: Mac・Androidの実機での表示と、出典を既定のブラウザーで開く操作（ネイティブ側の変更はありません）。本体側で実際のOpenClawとWeb検索を使った下書きの質（モデルの課金とWeb検索の利用にあたるため未実施）。
 

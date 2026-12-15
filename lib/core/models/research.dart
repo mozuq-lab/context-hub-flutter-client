@@ -8,6 +8,17 @@ const researchQuestionChars = 500;
 /// 本体が調べた結果を残す日数（本体のRESEARCH_RETENTION_DAYSと同じ）。
 const researchRetentionDays = 30;
 
+/// 本体の記録の上限（本体のresearchRecordSchemaと同じ）。題・本文・出典の題・URL・出典の数・記録の数。
+const researchTitleChars = 60,
+    researchReportChars = 16000,
+    researchSourceTitleChars = 200,
+    researchUrlChars = 2000,
+    researchMaxWebSources = 20,
+    researchMaxRecords = 20;
+
+/// 資料として保存するメモの本文の上限（UTF-16の単位。メモの入力の上限と同じ）。
+const researchMemoMaxChars = 8000;
+
 /// 調べてまとめるの状態（本体のresearchStatuses）。
 const researchStatusLabels = {
   'pending': '調べ待ち',
@@ -23,6 +34,14 @@ const researchFailureLabels = {
   'tool-policy': '許していない道具が使われたため、結果を使いませんでした',
   'interrupted': '途中で止まりました',
   'project-missing': '選んだプロジェクトが見つからなくなりました。選び直して頼み直してください',
+};
+
+/// 記録との突き合わせができなかった理由（本体のRESEARCH_RECORDS_ERROR_KINDS）。下書きはWebの結果だけで届く。
+const researchRecordsErrorKinds = {
+  'invalid-output',
+  'timeout',
+  'prompt-too-large',
+  'llm-error',
 };
 
 /// 本体の設定で「調べてまとめる」が無効の間、受け付け済みの依頼に示す状態。本体は有効に戻すと調べる。
@@ -42,7 +61,7 @@ String researchStatus(ResearchResult result, {bool researchOff = false}) {
 /// Webの出典（本体が確かめたのはURLの形だけ。開いて確かめる）。
 typedef ResearchWebSource = ({String ref, String url, String title});
 
-/// エージェントへ渡した本人の記録。[cited]は下書きの本文で参照されたもの。
+/// 記録との突き合わせに渡した本人の記録。[cited]は下書きの本文で参照されたもの。
 typedef ResearchRecordSource = ({String ref, String inputId, bool cited});
 
 /// 本体が`90_system/research/RSR-*.json`に書く、依頼と下書き。下書きはAI生成・未検証。
@@ -60,12 +79,16 @@ class ResearchResult {
     this.report = '',
     this.webSources = const [],
     this.recordSources = const [],
+    this.recordsError,
     this.tools,
     this.model,
     this.error,
   });
   final String id, status, question, title, report;
   final String? project, requestId, model, error;
+
+  /// 記録との突き合わせができなかった理由。できた・しなかったときはnull。
+  final String? recordsError;
   final bool useRecords;
   final DateTime askedAt;
   final DateTime? finishedAt;
@@ -101,29 +124,43 @@ class ResearchThread {
   final ResearchResult? result;
 }
 
-/// 下書きを資料として保存するときのメモの本文。下書きの後に出典と渡した記録の一覧を付ける（本人が直してから保存する）。
-String researchMemoText(ResearchResult r) {
-  final b = StringBuffer(r.report.trim());
+/// 下書きを資料として保存するときのメモの本文。下書きの後に出典と使った記録の一覧と依頼を付ける（本人が直してから保存する）。
+/// 上限（UTF-16で[limit]単位）を超えるときは、出典などの一覧を残して下書きの後ろを切り、[clipped]をtrueにする。
+({String text, bool clipped}) researchMemo(
+  ResearchResult r, {
+  int limit = researchMemoMaxChars,
+}) {
+  final tail = StringBuffer();
   if (r.webSources.isNotEmpty) {
-    b.write('\n\n## 出典\n');
+    tail.write('\n\n## 出典\n');
     for (final s in r.webSources) {
       final title = s.title.trim().isEmpty ? s.url : s.title.trim();
-      b.write('- [${s.ref}] $title <${s.url}>\n');
+      tail.write('- [${s.ref}] $title <${s.url}>\n');
     }
   }
   final cited = r.recordSources.where((s) => s.cited).toList();
   if (cited.isNotEmpty) {
-    b.write(r.webSources.isEmpty ? '\n\n' : '\n');
-    b.write('## 使った記録\n');
+    tail.write(r.webSources.isEmpty ? '\n\n' : '\n');
+    tail.write('## 使った記録\n');
     for (final s in cited) {
-      b.write('- [${s.ref}] ${s.inputId}\n');
+      tail.write('- [${s.ref}] ${s.inputId}\n');
     }
   }
-  b.write(
+  tail.write(
     '\n（「調べてまとめる」でAIが書いた下書きを、本人が確かめて保存。依頼: ${r.question.replaceAll(RegExp(r'\s+'), ' ').trim()}）',
   );
-  return b.toString().trim();
+  final report = r.report.trim(), end = tail.toString().trimRight();
+  final whole = '$report$end'.trim();
+  if (whole.length <= limit) return (text: whole, clipped: false);
+  const cut = '\n\n（長いため、ここから後ろを切りました）';
+  final room = limit - end.length - cut.length;
+  // 一覧だけで上限に近いときは、全体を上限で切る。
+  if (room < 200) return (text: clipUnits(whole, limit), clipped: true);
+  return (text: '${clipUnits(report, room).trimRight()}$cut$end'.trim(), clipped: true);
 }
+
+/// [researchMemo]の本文。
+String researchMemoText(ResearchResult r) => researchMemo(r).text;
 
 /// 資料として保存するメモに添える補足（どの調べた結果から作ったか）。
 Map<String, String> researchMemoMeta(ResearchResult r) => {
@@ -131,10 +168,14 @@ Map<String, String> researchMemoMeta(ResearchResult r) => {
   'research_id': r.id,
 };
 
-/// 開けるWebのURL（http/httpsで、ホストがあるもの）。
+/// 開けるWebのURL（http/httpsで、ホストがあり、ユーザー名などと空白を含まないもの）。
 bool isWebUrl(String url) {
+  if (url.isEmpty || url.length > researchUrlChars || RegExp(r'\s').hasMatch(url)) {
+    return false;
+  }
   final uri = Uri.tryParse(url);
   return uri != null &&
       ['http', 'https'].contains(uri.scheme) &&
-      uri.host.isNotEmpty;
+      uri.host.isNotEmpty &&
+      uri.userInfo.isEmpty;
 }

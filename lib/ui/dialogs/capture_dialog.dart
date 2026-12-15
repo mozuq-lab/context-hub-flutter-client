@@ -182,7 +182,7 @@ class _CaptureDialogState extends State<CaptureDialog> {
   /// 初めに入れる本文（下書き・調べた結果から作るとき）。書きかけを戻すのは、本文がこのままのときだけ。
   String get _seedText {
     final research = widget.research;
-    if (research != null) return clip(researchMemoText(research), 8000);
+    if (research != null) return researchMemo(research).text;
     return widget.draft?.text ?? '';
   }
 
@@ -192,9 +192,12 @@ class _CaptureDialogState extends State<CaptureDialog> {
     kind = 'memo';
     // 続きは、プロジェクトを指定しなければ本体が前のメモのプロジェクトを引き継ぐ（統合を戻したときも前のメモと一緒に動く）。
     project = draft?.projectId;
-    final projects = widget.controller.repository?.projects ?? const {};
-    if (research?.project case final id? when projects.containsKey(id)) {
-      project = id;
+    final repo = widget.controller.repository;
+    // 統合済みのプロジェクトは統合先にする（統合済みのプロジェクトは選ばせない）。
+    if (research?.project case final id?
+        when repo != null && repo.projects.containsKey(id)) {
+      final resolved = repo.resolveProject(id);
+      if (repo.projects[resolved]?.merged == false) project = resolved;
     }
     happenedOn = null;
     reference = research != null && _canReference;

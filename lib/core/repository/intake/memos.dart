@@ -55,6 +55,11 @@ final _captureKind = _IntakeKind(
     if (_referenceCaptureOf(m)) {
       repo._captureReferenceRequest(item, read.capturedInputId);
     }
+    // 調べた結果から資料として保存したメモは、Vaultに届くまで「保存済み（反映待ち）」として示す（同じ下書きを二重に保存しにくくする）。
+    final research = m['meta'] is Map ? (m['meta'] as Map)['research_id'] : null;
+    if (research is String && ['waiting', 'accepted'].contains(item.state)) {
+      repo._pendingResearchSaves[research] = item.id;
+    }
     // 下書きから作った入力は、本体に届くまで下書きを使用中として扱う。
     final usedDraft = m['meta'] is Map ? (m['meta'] as Map)['git_draft'] : null;
     if (usedDraft is String &&

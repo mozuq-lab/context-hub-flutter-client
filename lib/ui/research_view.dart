@@ -146,9 +146,18 @@ class _ResearchPanelState extends State<ResearchPanel> {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-              'AIはWebを調べていません（検索・取得の道具を使った記録がありません）。記録と、AIがもともと知っていることだけで書いた下書きです。',
+              'AIはWebを調べていません（検索・取得の道具を使った記録がありません）。Webの部分は、AIがもともと知っていることだけで書いた下書きです。',
               key: Key('research-no-web-$index'),
               style: TextStyle(fontSize: 12, color: scheme.error),
+            ),
+          ),
+        if (r.recordsError != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              '記録との突き合わせはできませんでした。Webを調べた結果だけの下書きです。',
+              key: Key('research-records-error-$index'),
+              style: noteStyle(context),
             ),
           ),
         if (cited.isNotEmpty) ...[
@@ -187,6 +196,10 @@ class _ResearchPanelState extends State<ResearchPanel> {
     final saved = result == null
         ? null
         : c.repository?.researchSavedAs(result.id);
+    final savePending =
+        saved == null &&
+        result != null &&
+        (c.repository?.researchSavePending(result.id) ?? false);
     return Card(
       key: Key('research-thread-$index'),
       child: Padding(
@@ -203,7 +216,7 @@ class _ResearchPanelState extends State<ResearchPanel> {
               [
                 timeLabel(t.at),
                 ?projectTitle,
-                if (!t.useRecords) '記録は渡さない',
+                if (!t.useRecords) '記録と突き合わせない',
                 statusOf(t),
               ].where((s) => s.isNotEmpty).join(' · '),
               style: TextStyle(
@@ -243,6 +256,8 @@ class _ResearchPanelState extends State<ResearchPanel> {
                 sourcePath: '90_system/research/${result.id}.json',
                 controller: c,
                 onRecord: widget.onRecord,
+                // 出典は下の一覧（行き先のホストを示す）からだけ開く。本文のリンクで行き先を偽れないようにする。
+                links: false,
               ),
               sources(result, index),
               const SizedBox(height: 12),
@@ -257,8 +272,18 @@ class _ResearchPanelState extends State<ResearchPanel> {
                         ? null
                         : () => saveAsReference(result),
                     icon: const Icon(Icons.bookmark_add_outlined, size: 16),
-                    label: Text(saved == null ? '直して資料として保存' : 'もう一度保存する'),
+                    label: Text(
+                      saved == null && !savePending
+                          ? '直して資料として保存'
+                          : 'もう一度保存する',
+                    ),
                   ),
+                  if (savePending)
+                    Text(
+                      '保存済み（Mac miniへの反映待ち）',
+                      key: Key('research-save-pending-$index'),
+                      style: noteStyle(context),
+                    ),
                   if (saved != null)
                     TextButton.icon(
                       key: Key('research-saved-$index'),
@@ -287,7 +312,12 @@ class _ResearchPanelState extends State<ResearchPanel> {
       project = null;
     }
     final busy = sending || c.saving || c.loading;
-    final browser = features.researchTools.contains('browser');
+    final tools = features.researchTools;
+    final how = [
+      if (tools.contains('web_search')) '検索',
+      if (tools.contains('web_fetch')) 'ページの取得',
+      if (tools.contains('browser')) 'ブラウザでページを開くこと',
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -344,7 +374,7 @@ class _ResearchPanelState extends State<ResearchPanel> {
               ),
               FilterChip(
                 key: const Key('research-use-records'),
-                label: const Text('関係する記録も渡す'),
+                label: const Text('関係する記録と突き合わせる'),
                 selected: useRecords,
                 onSelected: busy
                     ? null
@@ -364,10 +394,13 @@ class _ResearchPanelState extends State<ResearchPanel> {
           const SizedBox(height: 8),
           Text(
             [
-              '依頼を保存し、Mac miniが次のAI読み取りのときに、AIがWebを${browser ? '検索・取得し、ブラウザでページを開いて' : '検索・取得して'}調べます（数分かかり、AIとWeb検索の利用料がかかります）。',
+              '依頼を保存し、Mac miniが次のAI読み取りのときに、AIがWebを調べます（${how.isEmpty ? '' : '${how.join('・')}を使います。'}数分かかり、AIとWeb検索の利用料がかかります）。',
               '依頼の文（秘密情報らしい文字列は伏せ字）はWeb検索にも使われます。人の名前や社外秘の内容は書かないでください。',
-              if (useRecords) '依頼に近いメモと作業要約を最大10件ほど、伏せ字にしてAIへ渡します。',
-              '下書きはメモになりません。直して「資料として保存」したときだけ資料棚に載ります。',
+              if (useRecords)
+                'Webを調べた後、依頼に近いメモと作業要約を伏せ字にし、道具を持たないAIで下書きと突き合わせます（記録はWebを調べるAIには渡しません）。',
+              features.references
+                  ? '下書きはメモになりません。直して「資料として保存」したときだけ資料棚に載ります。'
+                  : '下書きはメモになりません。直して保存したときだけメモになります。',
             ].join(''),
             style: noteStyle(context),
           ),

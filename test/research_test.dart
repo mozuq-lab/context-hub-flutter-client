@@ -31,7 +31,7 @@ Map<String, Object?> researchRecord([Map<String, Object?> extra = const {}]) =>
       'last_attempt_at': '2026-11-20T00:00:01.000Z',
       'finished_at': '2026-11-20T00:05:00.000Z',
       'title': 'バックアップの方式',
-      'report': '## 要点\n- 外付けへ毎晩 [S1]\n- 世代管理が要る [W1]',
+      'report': '## 要点\n- 世代管理が要る [W1]\n\n## 本人の記録から\n\n- 外付けへ毎晩 [S1]',
       'web_sources': [
         {'ref': 'W1', 'url': 'https://example.com/backup', 'title': '一般論'},
       ],
@@ -45,6 +45,7 @@ Map<String, Object?> researchRecord([Map<String, Object?> extra = const {}]) =>
           'cited': true,
         },
       ],
+      'records_error': null,
       'tools': ['web_search', 'web_fetch'],
       'tool_calls': 3,
       'model': 'anthropic/claude-opus-5-5',
@@ -68,6 +69,13 @@ Map<String, String> withResearch(
     'tools': tools,
   };
   return {...files, intakeFeaturesPath: jsonEncode(features)};
+}
+
+/// 外部で開いたURLを覚える。
+class _OpeningAccess extends MemoryUIAccess {
+  final opened = <String>[];
+  @override
+  Future<void> openExternal(String url) async => opened.add(url);
 }
 
 void main() {
@@ -166,10 +174,34 @@ void main() {
         ],
       },
       {
+        'web_sources': [
+          {'ref': 'W1', 'url': 'https://user@example.com/', 'title': 'x'},
+        ],
+      },
+      {
+        'web_sources': [
+          {'ref': 'S1', 'url': 'https://example.com/', 'title': 'x'},
+        ],
+      },
+      {
         'record_sources': [
           {'ref': 'S1', 'input_id': 'IN-x', 'cited': true},
         ],
       },
+      {
+        'record_sources': [
+          {'ref': 'W1', 'input_id': inputId, 'root_id': inputId, 'occurred_at': '2026-09-14T00:00:00Z', 'kind': 'memo', 'cited': true},
+        ],
+      },
+      {
+        'record_sources': [
+          {'ref': 'S1', 'input_id': inputId, 'cited': true},
+        ],
+      },
+      {'title': 'あ' * (researchTitleChars + 1)},
+      {'question': 'あ' * (researchQuestionChars + 1)},
+      {'records_error': 'oops'},
+      {'error': 'oops'},
       {'id': 'RSR-01M7AAAAAAAAAAAAAAAAAAAA01'},
     ]) {
       final broken = HubRepository(
@@ -193,6 +225,17 @@ void main() {
       }),
     );
     expect(none.researches.single.result!.webUsed, isFalse);
+    // 記録との突き合わせができなかった理由を読む。
+    final merge = HubRepository(
+      fixture({
+        ...fixtureFiles(),
+        researchPath: jsonEncode(researchRecord({'records_error': 'timeout'})),
+      }),
+    );
+    expect(merge.researches.single.result!.recordsError, 'timeout');
+    expect(isWebUrl('https://example.com/a b'), isFalse);
+    expect(isWebUrl('https://a@example.com/'), isFalse);
+    expect(isWebUrl('https://example.com/a'), isTrue);
   });
 
   test('状態の表示は、調べられなかった理由と、本体で無効にしている間の調べ待ちを示す', () {
@@ -221,6 +264,7 @@ void main() {
     final r = repo.researches.single.result!;
     final text = researchMemoText(r);
     expect(text, startsWith('## 要点'));
+    expect(researchMemo(r).clipped, isFalse);
     expect(text, contains('## 出典\n- [W1] 一般論 <https://example.com/backup>'));
     expect(text, contains('## 使った記録\n- [S1] $inputId'));
     expect(text, contains('依頼: バックアップの方式を調べて'));
@@ -228,16 +272,39 @@ void main() {
       'capture_mode': 'research',
       'research_id': researchId,
     });
+    // 上限を超えるときは、出典・使った記録・依頼を残して下書きの後ろを切る。
+    final long = HubRepository(
+      fixture({
+        ...fixtureFiles(),
+        researchPath: jsonEncode(researchRecord({'report': '😀' * 7000})),
+      }),
+    ).researches.single.result!;
+    final memo = researchMemo(long);
+    expect(memo.clipped, isTrue);
+    expect(memo.text.length, lessThanOrEqualTo(researchMemoMaxChars));
+    expect(memo.text, contains('ここから後ろを切りました'));
+    expect(memo.text, contains('## 出典\n- [W1] 一般論 <https://example.com/backup>'));
+    expect(memo.text, contains('## 使った記録\n- [S1] $inputId'));
+    expect(memo.text, endsWith('依頼: バックアップの方式を調べて）'));
+    expect(
+      RegExp(r'[\uD800-\uDBFF](?![\uDC00-\uDFFF])').hasMatch(memo.text),
+      isFalse,
+    );
   });
 
   testWidgets('調べてまとめるで依頼を送り、届いた下書きを直して資料として保存できる', (tester) async {
     tester.view.physicalSize = const Size(1280, 1000);
     tester.view.devicePixelRatio = 1;
-    final access = MemoryUIAccess();
+    final access = _OpeningAccess();
     await access.init();
     final files = withResearch({
       ...fixtureFiles(),
-      researchPath: jsonEncode(researchRecord()),
+      researchPath: jsonEncode(
+        researchRecord({
+          'report':
+              '## 要点\n- 世代管理が要る [W1]\n- [公式](https://example.com/hidden)\n\n## 本人の記録から\n\n- 外付けへ毎晩 [S1]',
+        }),
+      ),
     });
     access.current = fixture(files);
     final c = HubController(access, sampleLoader: () async => files);
@@ -256,6 +323,14 @@ void main() {
     expect(find.textContaining('世代管理が要る'), findsOneWidget);
     expect(find.byKey(const Key('research-source-0-W1')), findsOneWidget);
     expect(find.byKey(const Key('research-record-0-S1')), findsOneWidget);
+    // 本文のリンクは開かない。出典は一覧から押したときだけ開く。
+    expect(access.opened, isEmpty);
+    await tester.tap(find.text('公式'));
+    await tester.pumpAndSettle();
+    expect(access.opened, isEmpty);
+    await tester.tap(find.byKey(const Key('research-source-0-W1')));
+    await tester.pumpAndSettle();
+    expect(access.opened, ['https://example.com/backup']);
 
     // 記録を渡さない依頼を送る。
     await tester.enterText(
@@ -279,10 +354,16 @@ void main() {
           (w.key! as ValueKey<String>).value.startsWith('research-save-'),
     );
     expect(save, findsOneWidget);
+    // 送ったときの知らせがボタンに重ならないよう閉じる。
+    tester
+        .firstState<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
+        .clearSnackBars();
+    await tester.pumpAndSettle();
     await tester.ensureVisible(save);
     await tester.tap(save);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('research-seed')), findsOneWidget);
+    expect(find.textContaining('保存したメモは資料棚に載ります'), findsOneWidget);
     final body = tester.widget<TextField>(find.byKey(const Key('memo-text')));
     expect(body.controller!.text, contains('## 出典'));
     final title = tester.widget<TextField>(
@@ -307,6 +388,29 @@ void main() {
       'research_id': researchId,
     });
     expect(memo.body, contains('本人の追記'));
+    await tester.tap(find.text('閉じる'));
+    await tester.pumpAndSettle();
+    // Mac miniに届くまでは、保存済み（反映待ち）と示す。
+    final memoId = access.requests.entries
+        .firstWhere((e) => parseMarkdown(e.value).meta['operation'] == 'capture')
+        .key;
+    access.current = fixture({
+      ...files,
+      'Input/$memoId.md': access.requests[memoId]!,
+    });
+    await c.reload();
+    await tester.pumpAndSettle();
+    expect(
+      find.byWidgetPredicate(
+        (w) =>
+            w.key is ValueKey<String> &&
+            (w.key! as ValueKey<String>).value.startsWith(
+              'research-save-pending-',
+            ),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('もう一度保存する'), findsOneWidget);
 
     // 本体で無効にすると、依頼の欄を出さず、これまでの下書きは残す。
     access.current = fixture(withResearch(files, enabled: false));
@@ -314,5 +418,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('research-unavailable')), findsOneWidget);
     expect(find.byKey(const Key('research-question')), findsNothing);
+  });
+
+  testWidgets('資料棚に対応しない本体では、普通のメモとして保存すると示す', (tester) async {
+    tester.view.physicalSize = const Size(1280, 1000);
+    tester.view.devicePixelRatio = 1;
+    final access = MemoryUIAccess();
+    await access.init();
+    final base = withResearch({
+      ...fixtureFiles(),
+      researchPath: jsonEncode(researchRecord()),
+    });
+    final features =
+        jsonDecode(base[intakeFeaturesPath]!) as Map<String, dynamic>;
+    features['capture_fields'] = [
+      for (final f in features['capture_fields'] as List)
+        if (f != 'reference' && f != 'reference_title') f,
+    ];
+    final files = {...base, intakeFeaturesPath: jsonEncode(features)};
+    access.current = fixture(files);
+    final c = HubController(access, sampleLoader: () async => files);
+    addTearDown(() {
+      c.dispose();
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    await tester.pumpWidget(ContextHubApp(controller: c));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('サンプルで試す'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('nav-research')).first);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('research-save-0')));
+    await tester.tap(find.byKey(const Key('research-save-0')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('普通のメモとして保存します'), findsOneWidget);
+    expect(find.textContaining('資料棚に載ります'), findsNothing);
+    expect(find.byKey(const Key('capture-reference-title')), findsNothing);
   });
 }
