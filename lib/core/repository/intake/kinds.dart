@@ -135,7 +135,6 @@ final List<_IntakeKind> _intakeKinds = [
   _projectMergeKind,
   _insightReactionKind,
   _askKind,
-  _researchKind,
   _clientPreferencesKind,
   _policyKeepKind,
   _personDefinitionKind,
@@ -157,6 +156,7 @@ final List<_IntakeKind> _intakeKinds = [
   _recordExcerptKind,
   _projectMetricsKind,
   _metricValueKind,
+  _researchKind,
 ];
 
 /// 操作名 → 定義。
