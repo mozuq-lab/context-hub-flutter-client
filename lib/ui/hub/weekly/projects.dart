@@ -2,6 +2,27 @@ part of '../weekly_page.dart';
 
 /// 週次レビューの「進行中のプロジェクト」の段。
 extension HubWeeklyProjects on HubViewState {
+  /// 見直す懸念（本体の一覧の行のうち、今も見直す日が来ている・重さ「大」で長く見直していない懸念。見直した・閉じた懸念は除く）。
+  List<(WeeklyConcern, HubProject, Concern)> get weeklyConcerns {
+    final review = repo.weeklyReview;
+    if (review == null) return const [];
+    final today = hubToday();
+    return [
+      for (final row in review.concerns)
+        if (repo.projects[row.projectId] case final project?
+            when project.active)
+          if (repo
+                  .concernsOf(project.id)
+                  ?.concerns
+                  .where((c) => c.id == row.concernId)
+                  .firstOrNull
+              case final concern?
+              when concern.due(today) ||
+                  concern.quiet(today, review.concernQuietDays))
+            (row, project, concern),
+    ];
+  }
+
   /// 「進行中のプロジェクト」の段: 領域の見渡し、次の一手がないプロジェクト、長く残っている項目、止まった取りかかり中、残りが増えている置き場、片付いたかも。
   List<Widget> weeklyProjectsStep(WeeklyFrame f) {
     final now = f.now, today = f.today, review = f.review;
@@ -10,6 +31,7 @@ extension HubWeeklyProjects on HubViewState {
         lingering = weeklyLingering,
         stalled = weeklyStalledProgress,
         delegatedStale = weeklyDelegatedStale,
+        concerns = weeklyConcerns,
         hinted = [
           for (final p in review.projects)
             if (p.hints > 0)
@@ -56,6 +78,7 @@ extension HubWeeklyProjects on HubViewState {
         lingering.isEmpty &&
         stalled.isEmpty &&
         delegatedStale.isEmpty &&
+        concerns.isEmpty &&
         hinted.isEmpty) {
       body.add(const SizedBox(height: 12));
       body.add(
@@ -167,6 +190,48 @@ extension HubWeeklyProjects on HubViewState {
             padding: const EdgeInsets.only(top: 8),
             child: Text(
               'ほかに${review.delegatedStaleTotal - review.delegatedStale.length}件あります（動きの古い${review.delegatedStale.length}件だけを並べています）。',
+              style: const TextStyle(fontSize: 12),
+            ),
+          ),
+        );
+      }
+    }
+    if (concerns.isNotEmpty) {
+      body.add(
+        weeklyHeading(
+          '見直す懸念（${concerns.length}件）',
+          key: const Key('weekly-concerns'),
+        ),
+      );
+      body.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text(
+            '見直す日が来た懸念と、重さ「大」で${review.concernQuietDays}日以上見直していない懸念です。まだあるなら次の見直す日を決め、起きたら備えを次の一手に、心配がなくなったら閉じてください。',
+            style: const TextStyle(fontSize: 12),
+          ),
+        ),
+      );
+      body.add(
+        weeklyCard([
+          for (final (_, project, concern) in concerns)
+            concernTile(
+              project,
+              concern,
+              projectTitle: project.title,
+              note: concern.due(today)
+                  ? concernLine(concern, today)
+                  : '重さ大・${waitingDays(concern.lastLooked, today)}日見直していない（最後に見直した日 ${concern.lastLooked}）',
+              editable: repo.intakeFeatures.concerns,
+            ),
+        ]),
+      );
+      if (review.concernsTotal > review.concerns.length) {
+        body.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'ほかに${review.concernsTotal - review.concerns.length}件あります（古い${review.concerns.length}件だけを並べています）。',
               style: const TextStyle(fontSize: 12),
             ),
           ),

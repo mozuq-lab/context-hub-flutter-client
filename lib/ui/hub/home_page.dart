@@ -14,6 +14,7 @@ import '../parts.dart';
 import '../review_view.dart';
 import '../save_checks.dart';
 import '../theme.dart';
+import 'concern_section.dart';
 import 'day_close_section.dart';
 import 'flow_section.dart';
 import 'due_load_section.dart';
@@ -300,6 +301,8 @@ extension HubHome on HubViewState {
     children.addAll(dueLoadHome());
     // 本人が「また読む日」を付けた記録のうち、その日が来たもの。
     children.addAll(revisitHome());
+    // 見直す日が来た懸念（本体のHOMEと同じく、読み返す記録の次に置く）。
+    children.addAll(concernHome());
     // 今週の気づきは、行動につながる欄（次の一手）より前に置く。
     children.addAll(insightsHome());
     // 件数の札。毎日開く画面への入口を横に並べ、件数と要点だけを示す。
@@ -709,6 +712,8 @@ extension HubHome on HubViewState {
       children.add(sectionHeading('見直しと判断'));
       children.add(groupCard(decide));
     }
+    // 前の今ごろ（1か月前・3か月前・半年前・1年前の同じ日のメモ）は、最近のメモの前に置く。
+    children.addAll(lookingBackHome());
     children.add(
       sectionHeading(
         '最近のメモ',

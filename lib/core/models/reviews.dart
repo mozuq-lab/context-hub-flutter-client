@@ -350,6 +350,9 @@ class WeeklyReview {
     this.delegatedStaleTotal = 0,
     this.promiseUndated = const [],
     this.promiseUndatedTotal = 0,
+    this.concerns = const [],
+    this.concernsTotal = 0,
+    this.concernQuietDays = 30,
     required this.dated,
     required this.datedTotal,
     required this.somedayTotal,
@@ -379,6 +382,11 @@ class WeeklyReview {
   final List<WeeklyItem> promiseUndated;
   final int promiseUndatedTotal;
 
+  /// 見直す懸念（見直す日が来たもの、重さ「大」で[concernQuietDays]日以上見直していないもの。進行中のプロジェクトだけ）と、その総数。
+  /// 対応前の本体・1件もないときは空。
+  final List<WeeklyConcern> concerns;
+  final int concernsTotal, concernQuietDays;
+
   /// 最後に見直してから[today]までの日数。記録がなければnull。
   int? daysSinceReview(String today) =>
       lastReviewOn == null ? null : waitingDays(lastReviewOn!, today);
@@ -388,6 +396,25 @@ class WeeklyReview {
     final days = daysSinceReview(today);
     return days == null || days >= intervalDays;
   }
+}
+
+/// 週次レビューの見直す懸念の1行（本体のweekly-review.jsonの`concerns`）。
+/// [due]は見直す日が来たもの、[quiet]は重さ「大」で長く見直していないもの。[lastLooked]は最後に見直した日（見直していなければ置いた日）。
+class WeeklyConcern {
+  const WeeklyConcern({
+    required this.projectId,
+    required this.title,
+    required this.concernId,
+    required this.text,
+    required this.weight,
+    required this.reviewOn,
+    required this.lastLooked,
+    required this.due,
+    required this.quiet,
+  });
+  final String projectId, title, concernId, text, weight, lastLooked;
+  final String? reviewOn;
+  final bool due, quiet;
 }
 
 /// 週次レビューの段（点検の順）。insightsは今週の気づきがあるときだけ使う。
