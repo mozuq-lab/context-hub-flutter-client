@@ -1,5 +1,7 @@
 part of '../guided.dart';
 
+// モデルが書いたまとめの検証と、保存するメモの本文（まとめ＋問答の記録）・metaの組み立て。
+
 /// まとめの出力（JSON）を検証し、目的ごとの見出しのMarkdownにする。
 String guidedSummary(GuidedPurpose purpose, String raw) {
   final Object? value;

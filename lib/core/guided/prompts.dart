@@ -1,5 +1,7 @@
 part of '../guided.dart';
 
+// モデルへの依頼（問いを作る・まとめを書く）の指示文とJSONの形。資料と問答は囲みに入れ、きっかけ・問い・回答は1件ずつ伏せる。
+
 /// モデルへの1回の依頼。資料（[context]）は深掘りの間変わらないので、キャッシュできる前半に置く。
 class GuidedPrompt {
   const GuidedPrompt({
