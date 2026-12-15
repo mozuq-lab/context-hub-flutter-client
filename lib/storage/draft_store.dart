@@ -115,6 +115,7 @@ class DraftStore {
     String? gitDraftId,
     String? answerTo,
     String? continues,
+    String? research,
   }) =>
       '$identity\u001f${gitDraftId != null
           ? 'git:$gitDraftId'
@@ -122,6 +123,8 @@ class DraftStore {
           ? 'insight:$answerTo'
           : continues != null
           ? 'continue:$continues'
+          : research != null
+          ? 'research:$research'
           : 'memo'}';
 
   /// 状態ファイルを読めなかった（壊れた内容ではなく、読み出しそのものの失敗）。

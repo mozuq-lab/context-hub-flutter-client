@@ -58,7 +58,12 @@ extension HubControllerCapture on HubController {
   }
 
   /// 現在のVaultでの書きかけのキー。Vaultが未選択ならnull。
-  String? draftKey({String? gitDraftId, String? answerTo, String? continues}) {
+  String? draftKey({
+    String? gitDraftId,
+    String? answerTo,
+    String? continues,
+    String? research,
+  }) {
     final target = location;
     return target == null
         ? null
@@ -67,6 +72,7 @@ extension HubControllerCapture on HubController {
             gitDraftId: gitDraftId,
             answerTo: answerTo,
             continues: continues,
+            research: research,
           );
   }
 

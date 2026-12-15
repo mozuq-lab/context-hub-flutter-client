@@ -31,6 +31,13 @@ extension _CaptureForm on _CaptureDialogState {
         key: const Key('continues-previous'),
       ),
     ],
+    if (widget.research != null) ...[
+      const SizedBox(height: 12),
+      NoticeBox(
+        '「調べてまとめる」でAIが書いた下書き（未検証）から作ります。出典を開いて確かめ、直してから保存してください。保存したメモは資料棚に載ります。${researchMemoText(widget.research!).length > 8000 ? '\n下書きが8000文字を超えるため、後ろを切っています。' : ''}',
+        key: const Key('research-seed'),
+      ),
+    ],
     if (widget.answer case final answer?) ...[
       const SizedBox(height: 12),
       Container(
@@ -62,7 +69,7 @@ extension _CaptureForm on _CaptureDialogState {
   List<Widget> _bodyFields(BuildContext context) => [
     const SizedBox(height: 16),
     // 種類は、本文の上に2つの切り替えで並べる（ほとんどはメモのまま）。ひな形は、収まれば同じ行の右に、狭い画面では次の行に置く。
-    if (widget.answer == null)
+    if (widget.answer == null && widget.research == null)
       Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: Wrap(

@@ -40,6 +40,7 @@ Future<void> showCapture(
   GitDraft? draft,
   InsightAnswerTarget? answer,
   HubRecord? continues,
+  ResearchResult? research,
   void Function(String page)? onNavigate,
 }) async {
   if (c.composing) {
@@ -55,6 +56,7 @@ Future<void> showCapture(
         draft: draft,
         answer: answer,
         continues: continues,
+        research: research,
         onNavigate: onNavigate,
       ),
     );
@@ -70,6 +72,7 @@ class CaptureDialog extends StatefulWidget {
     this.draft,
     this.answer,
     this.continues,
+    this.research,
     this.onNavigate,
   });
   final HubController controller;
@@ -85,6 +88,9 @@ class CaptureDialog extends StatefulWidget {
 
   /// 今週の気づきの問いに答える場合の対象。答えはふつうのメモとして保存し、どの問いへの答えかをmetaで添える。
   final InsightAnswerTarget? answer;
+
+  /// 「調べてまとめる」の下書きから資料を作る場合の結果。本文・題・プロジェクトを初期値にし、資料として保存する。
+  final ResearchResult? research;
   @override
   State<CaptureDialog> createState() => _CaptureDialogState();
 }
@@ -160,6 +166,7 @@ class _CaptureDialogState extends State<CaptureDialog> {
       gitDraftId: widget.draft?.id,
       answerTo: answer == null ? null : '${answer.runId}/${answer.itemKey}',
       continues: widget.continues?.sourceId,
+      research: widget.research?.id,
     );
     text.addListener(_schedulePersist);
     text.addListener(_scheduleRelated);
@@ -172,15 +179,31 @@ class _CaptureDialogState extends State<CaptureDialog> {
     _restore();
   }
 
+  /// 初めに入れる本文（下書き・調べた結果から作るとき）。書きかけを戻すのは、本文がこのままのときだけ。
+  String get _seedText {
+    final research = widget.research;
+    if (research != null) return clip(researchMemoText(research), 8000);
+    return widget.draft?.text ?? '';
+  }
+
   void _initial() {
-    final draft = widget.draft;
-    text.text = draft?.text ?? '';
+    final draft = widget.draft, research = widget.research;
+    text.text = _seedText;
     kind = 'memo';
     // 続きは、プロジェクトを指定しなければ本体が前のメモのプロジェクトを引き継ぐ（統合を戻したときも前のメモと一緒に動く）。
     project = draft?.projectId;
+    final projects = widget.controller.repository?.projects ?? const {};
+    if (research?.project case final id? when projects.containsKey(id)) {
+      project = id;
+    }
     happenedOn = null;
-    reference = false;
-    referenceTitle.text = '';
+    reference = research != null && _canReference;
+    referenceTitle.text = research != null && reference
+        ? clip(
+            research.title.replaceAll(RegExp(r'\s+'), ' ').trim(),
+            _referenceTitleMax,
+          )
+        : '';
     attachment = null;
     _lostAttachment = null;
   }
@@ -247,6 +270,8 @@ class _CaptureDialogState extends State<CaptureDialog> {
           title: Text(
             widget.answer != null
                 ? '問いに答える'
+                : widget.research != null
+                ? '調べた結果を資料として保存'
                 : widget.continues != null
                 ? '続きを書く'
                 : widget.draft == null

@@ -80,7 +80,11 @@ extension _CaptureSubmit on _CaptureDialogState {
           project: project,
           gitDraftId: widget.draft?.id,
           gitDraftHash: widget.draft?.hash,
-          meta: widget.answer?.meta,
+          meta:
+              widget.answer?.meta ??
+              (widget.research == null
+                  ? null
+                  : researchMemoMeta(widget.research!)),
           happenedOn: _canBackdate ? happenedOn : null,
           maxBackdateDays: _maxBackdateDays,
           continues: widget.continues?.sourceId,

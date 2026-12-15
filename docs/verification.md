@@ -539,6 +539,13 @@
 - `test/milestones_revisits_test.dart`で確認: 節目の並びの記録と項目一覧の`milestone`の読み方（新しい記録を今の並びとすること、本体が読まない形の記録・項目一覧の扱い）、今の節目までの残りの言い方が本体と同じこと、読み返しの予約の読み方（訂正からも元の記録の予約を引くこと、判断した日時の順、元の記録が届いていない予約）、Dartが保存した3つの依頼を固定参照の本体が受理して並び・項目一覧・予約に反映すること（`scripts/check_request_protocol.mjs`）、本体が断った依頼の理由と反映待ちの解除、対応前の本体・確かめた並びの違い・変わらない並び・越えた節目・付いていない予約には送らないこと、プロジェクトの画面での節目の追加と「節目に入れる」、ホームの「今日読み返す」の「読んだ」と「すべて表示」、記録の画面での予約。`test/item_mark_records_test.dart`に振り分けの記録（`item-milestones`）を足しました。
 - 未検証: Mac・Androidの実機での表示（ネイティブ側の変更はありません）。節目の編集の画面の並べ替え・越えた・戻す・外すの操作と、項目の詳細画面の節目の欄は、ウィジェットテストでは確かめていません。
 
+## 調べてまとめる（2026-12-15）
+
+- 本体の固定参照を、調べてまとめる（`research`）を加えた本体のブランチ（mozuq-lab/context-hub の `claude/project-thread-j8vktp`）のコミット（`2c63234`）へ進めました。読取fixtureは`90_system/intake-features.json`だけを新しい本体の出力に合わせました（`research`の操作と欄。既定は無効）。
+- `test/research_test.dart`で確認: 対応表の`research`（有効・上限・道具）の読み方、Dartが保存した依頼（`records: false`とプロジェクト付き）を固定参照の本体が受理し、Webを調べないモックのエージェントで下書きを作って、依頼に結び付けて読めること（`scripts/check_request_protocol.mjs`）、形式の合わない結果（http(s)でない出典など）を使わず問題として示すこと、道具の記録がない・使わなかった結果の示し方、資料として保存する本文（出典・参照した記録・依頼）、画面で依頼を送り、届いた下書きを「直して資料として保存」で入力欄へ入れ、直した本文を`reference`と`capture_mode: research`付きで保存すること、本体で無効にすると依頼の欄を出さないこと。
+- Linux上のFlutter 3.47.9で静的解析の指摘なし。関係するテスト（`research_test.dart`・`draft_test.dart`・`recurring_ask_preferences_test.dart`・`dialog_close_test.dart`・`capture_test.dart`・`reference_shelf_test.dart`・`fixture_drift_test.dart`）は成功。全体のテストはGitHubのCIで確かめます。
+- 未検証: Mac・Androidの実機での表示と、出典を既定のブラウザーで開く操作（ネイティブ側の変更はありません）。本体側で実際のOpenClawとWeb検索を使った下書きの質（モデルの課金とWeb検索の利用にあたるため未実施）。
+
 ## 再検証
 
 基本検証は `scripts/verify.sh`、release生成は `scripts/build.sh macos` と `scripts/build.sh android` です。上流protocol検査はDartテストから本体を呼び出します。GitHub Actions（`.github/workflows/ci.yml`）も、push・pull requestごとにLinux上で `scripts/verify.sh` を実行します（submoduleを含めて取得し、Node 24とFlutter 3.47.9を用意します。actionsはcommitのSHAで固定し、権限は`contents: read`だけです）。MacのSwift検査とビルド、Androidのビルドは含みません。Release用のビルドと公開は別のワークフロー（`.github/workflows/release.yml`。READMEの「リリースの自動公開」）で、pull requestで `android/`・`macos/`・`scripts/build.sh` などを変えたときも、両OSのビルドだけを確かめます。

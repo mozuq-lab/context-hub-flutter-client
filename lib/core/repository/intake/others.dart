@@ -110,6 +110,32 @@ final _askKind = _IntakeKind(
   ),
 );
 
+/// 調べてまとめる（依頼）。下書きは本体が書き、依頼の一覧に並べる。
+final _researchKind = _IntakeKind(
+  const ['research'],
+  check: (repo, m, doc) => _require(
+    doc.body.trim().isNotEmpty &&
+        doc.body.length <= researchQuestionChars &&
+        (m['project'] == null ||
+            (m['project'] is String &&
+                projectIdPattern.hasMatch(m['project']))) &&
+        (m['records'] == null || m['records'] is bool),
+  ),
+  title: (repo, read) =>
+      '調べてまとめる: ${clip(read.doc.body.trim().replaceAll(RegExp(r'\s+'), ' '), 60)}',
+  accept: (repo, read, r, ack, input) {
+    read.recordId = _ackRecordId(r, 'researchId', 'RSR');
+    read.received = timestamp(ack['received_at']);
+  },
+  apply: (repo, read, scan) => repo._researchRequest(
+    read.item,
+    read.m,
+    read.doc.body,
+    read.recordId,
+    read.received,
+  ),
+);
+
 /// 端末どうしでそろえる好み（札・領域の語彙など）。語彙の反映待ちは読み終えてから決める。
 final _clientPreferencesKind = _IntakeKind(
   const ['client-preferences'],

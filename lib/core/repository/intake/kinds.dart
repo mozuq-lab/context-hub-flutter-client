@@ -135,6 +135,7 @@ final List<_IntakeKind> _intakeKinds = [
   _projectMergeKind,
   _insightReactionKind,
   _askKind,
+  _researchKind,
   _clientPreferencesKind,
   _policyKeepKind,
   _personDefinitionKind,

@@ -6,6 +6,7 @@ extension _CaptureHappened on _CaptureDialogState {
   bool get _canBackdate =>
       widget.draft == null &&
       widget.answer == null &&
+      widget.research == null &&
       (widget.controller.repository?.intakeFeatures.happenedOn ?? false);
 
   /// 本体の設定でさかのぼれる日数。

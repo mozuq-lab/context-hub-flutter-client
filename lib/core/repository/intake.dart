@@ -516,6 +516,7 @@ extension HubRepositoryIntake on HubRepository {
       );
     }
     asks.sort((a, b) => b.at.compareTo(a.at));
+    _researchFromElsewhere();
   }
 
   /// 受付失敗の理由。本体のintakeErrorMessageと同じ内容を、アプリの操作に合わせた文で示す。

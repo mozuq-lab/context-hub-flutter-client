@@ -2,7 +2,8 @@ import 'dart:convert';
 
 import 'happened.dart' show defaultMaxBackdateDays;
 import 'models.dart' as models show itemEfforts;
-import 'models.dart' show askQuestionChars, somedayReviewDaysDefault;
+import 'models.dart'
+    show askQuestionChars, researchQuestionChars, somedayReviewDaysDefault;
 import 'due_load.dart' show DueLoadSettings;
 
 /// 本体の「プロジェクト未定」の行を指す、項目の置き場（記録と依頼の`project_id`に入る）。
@@ -22,6 +23,9 @@ class IntakeFeatures {
     this.itemScheduleFields = const {},
     this.askEnabled = false,
     this.askMaxChars = askQuestionChars,
+    this.researchEnabled = false,
+    this.researchMaxChars = researchQuestionChars,
+    this.researchTools = const [],
     this.captureKinds = const {},
     this.itemScopes = const {},
     this.actionScopes = const {},
@@ -73,6 +77,11 @@ class IntakeFeatures {
   /// 本人が本体の設定で「記録に聞く」を有効にしているか（`ask.enabled`）と、問いの上限の文字数。
   final bool askEnabled;
   final int askMaxChars;
+
+  /// 本人が本体の設定で「調べてまとめる」を有効にしているか（`research.enabled`）、依頼の上限の文字数、エージェントに許す道具。
+  final bool researchEnabled;
+  final int researchMaxChars;
+  final List<String> researchTools;
 
   /// 送れる入力の種類（`capture_kinds`）。書かれていなければメモと作業要約だけ。
   final Set<String> captureKinds;
@@ -361,6 +370,12 @@ class IntakeFeatures {
   /// 「記録に聞く」に対応した本体で、本人が設定で無効にしているか。受け付け済みの問いは有効に戻すまで答え待ちのまま残る。
   bool get askOff => operations.contains('ask') && !askEnabled;
 
+  /// 「調べてまとめる」の依頼を送れる（本体が受け付け、設定で有効）。
+  bool get research => operations.contains('research') && researchEnabled;
+
+  /// 「調べてまとめる」に対応した本体で、本人が設定で無効にしているか（既定は無効）。受け付け済みの依頼は有効に戻すまで調べ待ちのまま残る。
+  bool get researchOff => operations.contains('research') && !researchEnabled;
+
   /// アプリの好みを端末間でそろえられる。
   bool get preferences => operations.contains('client-preferences');
 
@@ -383,6 +398,11 @@ class IntakeFeatures {
           efforts = m['item_efforts'],
           recordScopes = m['item_record_scopes'];
       final askMax = ask is Map ? ask['max_question_chars'] : null;
+      final research = m['research'];
+      final researchMax = research is Map
+          ? research['max_question_chars']
+          : null;
+      final researchTools = research is Map ? research['tools'] : null;
       final reviewDays = m['someday_review_days'];
       return IntakeFeatures._(
         itemScheduleFields: {
@@ -429,6 +449,18 @@ class IntakeFeatures {
         askMaxChars: askMax is int && askMax > 0 && askMax <= askQuestionChars
             ? askMax
             : askQuestionChars,
+        researchEnabled: research is Map && research['enabled'] == true,
+        researchMaxChars:
+            researchMax is int &&
+                researchMax > 0 &&
+                researchMax <= researchQuestionChars
+            ? researchMax
+            : researchQuestionChars,
+        researchTools: [
+          if (researchTools is List)
+            for (final v in researchTools)
+              if (v is String) v,
+        ],
         maxBackdateDays: days is int && days >= 1 && days <= 3650
             ? days
             : defaultMaxBackdateDays,

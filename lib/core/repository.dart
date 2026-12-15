@@ -38,6 +38,7 @@ part 'repository/references.dart';
 part 'repository/reviews.dart';
 part 'repository/ideas.dart';
 part 'repository/search.dart';
+part 'repository/research.dart';
 part 'repository/day_view.dart';
 part 'repository/tags.dart';
 part 'repository/milestones_revisits.dart';
@@ -258,6 +259,10 @@ class HubRepository {
   /// 「記録に聞く」の問いと答え（新しい順）。この端末から送った問いと、CLIなどほかから聞いた問いの答え。
   final List<AskThread> asks = [];
   final Map<String, AskAnswer> _answers = {};
+
+  /// 「調べてまとめる」の依頼と下書き（新しい順）。この端末から送った依頼と、CLIなどほかから頼んだ結果。
+  final List<ResearchThread> researches = [];
+  final Map<String, ResearchResult> _researchResults = {};
 
   /// 端末間でそろえる好み（`90_system/client-preferences.json`）。まとまり名 → 記録。ないか読めなければ空。
   final Map<String, SharedPreference> sharedPreferences = {};
@@ -590,6 +595,7 @@ class HubRepository {
     _readUnassignedItems();
     _readInsights();
     _readAnswers();
+    _readResearch();
     _readSharedPreferences();
     _readSomeday();
     _readWeeklyReview();
