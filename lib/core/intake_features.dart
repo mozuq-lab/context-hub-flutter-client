@@ -57,6 +57,8 @@ class IntakeFeatures {
     this.delegationLimits,
     this.excerptLimits,
     this.metricLimits,
+    this.concernLimits,
+    this.lookingBack,
   });
   static const none = IntakeFeatures._({}, {});
   final Set<String> operations, captureFields;
@@ -325,6 +327,23 @@ class IntakeFeatures {
       operations.contains('metric-value') &&
       metricLimits != null;
 
+  /// プロジェクトの懸念の上限（`project_concerns`: 数・起きたら困ること・兆し・備えの文字数と、重さ「大」を週次レビューに出す日数）。対応前の本体はnull。
+  final ({
+    int max,
+    int textMaxChars,
+    int signMaxChars,
+    int prepMaxChars,
+    int quietDays,
+  })?
+  concernLimits;
+
+  /// プロジェクトに懸念を置き・見直せる（project-concerns）。
+  bool get concerns =>
+      operations.contains('project-concerns') && concernLimits != null;
+
+  /// 前の今ごろの何か月前の日と1日の件数（`looking_back`）。対応前の本体はnull（アプリの既定で出す）。
+  final ({List<int> months, int perDay})? lookingBack;
+
   /// 次の一手・未解決に「次に話すこと」の印（登録した人）を付け外しできる（item-agenda）。
   bool get agenda => operations.contains('item-agenda');
 
@@ -585,6 +604,37 @@ class IntakeFeatures {
               trendDays: trend,
               staleDays: stale,
             ),
+          _ => null,
+        },
+        concernLimits: switch (m['project_concerns']) {
+          {
+            'max': final int max,
+            'text_max_chars': final int text,
+            'sign_max_chars': final int sign,
+            'prep_max_chars': final int prep,
+            'quiet_days': final int quiet,
+          }
+              when max >= 1 &&
+                  text >= 1 &&
+                  sign >= 1 &&
+                  prep >= 1 &&
+                  quiet >= 1 =>
+            (
+              max: max,
+              textMaxChars: text,
+              signMaxChars: sign,
+              prepMaxChars: prep,
+              quietDays: quiet,
+            ),
+          _ => null,
+        },
+        lookingBack: switch (m['looking_back']) {
+          {'months': final List months, 'per_day': final int perDay}
+              when perDay >= 1 &&
+                  months.isNotEmpty &&
+                  months.length <= 12 &&
+                  months.every((x) => x is int && x >= 1 && x <= 120) =>
+            (months: months.cast<int>(), perDay: perDay),
           _ => null,
         },
         revisitLimits: switch (m['record_revisits']) {

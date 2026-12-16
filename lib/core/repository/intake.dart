@@ -665,6 +665,13 @@ extension HubRepositoryIntake on HubRepository {
         _ => 'その日の値は記録されていません。',
       };
     }
+    if (reason is Map && reason['code'] == 'concern-refused') {
+      // 本体のconcernMessageと同じ文。
+      return switch (reason['cause']) {
+        'missing' => '選んだ懸念がありません。別の端末などで閉じられた可能性があります。同期して今の懸念を確かめてから、もう一度操作してください。',
+        _ => '同じ文の懸念が2つあります。文を変えてから、もう一度操作してください。',
+      };
+    }
     if (reason is Map && reason['code'] == 'reference-refused') {
       return switch (reason['cause']) {
         'secret' => referenceTitleSecretMessage,

@@ -5,6 +5,7 @@ import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../dialogs/capture_dialog.dart';
+import '../dialogs/concern_dialog.dart';
 import '../guided_view.dart';
 import '../labels.dart';
 import '../markdown_view.dart';
@@ -12,6 +13,7 @@ import '../notice.dart';
 import '../parts.dart';
 import '../policy_views.dart';
 import '../save_checks.dart';
+import 'concern_section.dart';
 import 'flow_section.dart';
 import 'home_page.dart';
 import 'hub_common.dart';
@@ -234,6 +236,7 @@ extension HubProjectPage on HubViewState {
       projectArea(project, editable),
       milestonesPanel(project, editable),
       metricsPanel(project, editable),
+      concernsPanel(project, editable),
       if (project.stale(now))
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
@@ -455,6 +458,14 @@ extension HubProjectPage on HubViewState {
                   enabled: mergeable && sources.isEmpty,
                   value: () => mergeProject(project),
                   child: const Text('ほかのプロジェクトへ統合'),
+                ),
+              if (canAddConcerns(project))
+                PopupMenuItem(
+                  key: const Key('project-concerns-add'),
+                  enabled:
+                      editable && repo.concernsRequestIdFor(project.id) == null,
+                  value: () => editProjectConcerns(context, c, project),
+                  child: const Text('懸念を置く（起きたら困ること）'),
                 ),
             ],
           ),

@@ -250,7 +250,9 @@ extension HubRepositoryReviews on HubRepository {
         return;
       }
       final generated = timestamp(j['generated_at']);
-      if (j['schema_version'] != 1 || j['entries'] is! List || generated == null) {
+      if (j['schema_version'] != 1 ||
+          j['entries'] is! List ||
+          generated == null) {
         throw const FormatException();
       }
       final entries = <SomedayEntry>[];
@@ -303,9 +305,8 @@ extension HubRepositoryReviews on HubRepository {
             );
           case 'idea':
             if (e['idea_id'] is! String ||
-                !RegExp(
-                  r'^IDEA-[0-9A-HJKMNP-TV-Z]{26}$',
-                ).hasMatch(e['idea_id']) ||
+                !RegExp(r'^IDEA-[0-9A-HJKMNP-TV-Z]{26}$')
+                    .hasMatch(e['idea_id']) ||
                 e['summary'] is! String ||
                 e['path'] is! String) {
               throw const FormatException();
@@ -451,6 +452,39 @@ extension HubRepositoryReviews on HubRepository {
         ];
       }
 
+      List<WeeklyConcern> concernRows(Object? v) {
+        if (v is! List) throw const FormatException();
+        return [
+          for (final e in v)
+            if (e is! Map ||
+                e['project_id'] is! String ||
+                !projectIdPattern.hasMatch(e['project_id']) ||
+                e['title'] is! String ||
+                e['concern_id'] is! String ||
+                !concernIdPattern.hasMatch(e['concern_id']) ||
+                e['text'] is! String ||
+                !concernWeights.contains(e['weight']) ||
+                (e['review_on'] != null &&
+                    !validScheduleDate(e['review_on'])) ||
+                !validScheduleDate(e['last_looked']) ||
+                e['due'] is! bool ||
+                e['quiet'] is! bool)
+              throw const FormatException()
+            else
+              WeeklyConcern(
+                projectId: e['project_id'] as String,
+                title: e['title'] as String,
+                concernId: e['concern_id'] as String,
+                text: e['text'] as String,
+                weight: e['weight'] as String,
+                reviewOn: e['review_on'] as String?,
+                lastLooked: e['last_looked'] as String,
+                due: e['due'] as bool,
+                quiet: e['quiet'] as bool,
+              ),
+        ];
+      }
+
       final last = j['last_review'];
       if (j['schema_version'] != 1 ||
           generated == null ||
@@ -523,6 +557,14 @@ extension HubRepositoryReviews on HubRepository {
         promiseUndatedTotal: j['promise_undated_total'] == null
             ? 0
             : count(j['promise_undated_total']),
+        // 見直す懸念。1件でもあるときだけ書かれる（対応前の本体にはない）。
+        concerns: j['concerns'] == null ? const [] : concernRows(j['concerns']),
+        concernsTotal: j['concerns_total'] == null
+            ? 0
+            : count(j['concerns_total']),
+        concernQuietDays: j['concern_quiet_days'] == null
+            ? concernQuietDays
+            : days(j['concern_quiet_days']),
         dated: items(j['dated'], 'dated'),
         datedTotal: count(j['dated_total']),
         somedayTotal: count(someday['total']),

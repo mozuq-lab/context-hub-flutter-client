@@ -376,3 +376,80 @@ final _metricValueKind = _IntakeKind(
   apply: (repo, read, scan) =>
       repo._metricValueRequest(read.item, read.m, read.recordId),
 );
+
+bool _concernRequestEntry(Object? raw) =>
+    raw is Map &&
+    raw.keys.every(
+      (k) => const [
+        'id',
+        'text',
+        'sign',
+        'prep',
+        'weight',
+        'review_on',
+        'reviewed',
+      ].contains(k),
+    ) &&
+    (!raw.containsKey('id') ||
+        raw['id'] is String && concernIdPattern.hasMatch(raw['id'])) &&
+    validConcernText(raw['text'], 1000) &&
+    (raw['sign'] == null || validConcernText(raw['sign'], 1000)) &&
+    (raw['prep'] == null || validConcernText(raw['prep'], 1000)) &&
+    concernWeights.contains(raw['weight']) &&
+    (raw['review_on'] == null || validScheduleDate(raw['review_on'])) &&
+    (!raw.containsKey('reviewed') ||
+        raw['reviewed'] is bool &&
+            (raw['reviewed'] == false || raw.containsKey('id')));
+
+bool _concernCloseEntry(Object? raw) =>
+    raw is Map &&
+    raw.keys.every((k) => const ['id', 'outcome'].contains(k)) &&
+    raw['id'] is String &&
+    concernIdPattern.hasMatch(raw['id']) &&
+    concernOutcomeLabels.containsKey(raw['outcome']);
+
+/// プロジェクトの懸念の並びの変更（変更後の見張っている並び全体と、見直しで閉じる懸念）。
+final _projectConcernsKind = _IntakeKind(
+  const ['project-concerns'],
+  check: (repo, m, doc) {
+    final list = m['concerns'], closed = m['closed'];
+    _require(
+      _confirmedEmpty(m, doc) &&
+          m['project_id'] is String &&
+          projectIdPattern.hasMatch(m['project_id']) &&
+          m.containsKey('base') &&
+          (m['base'] == null ||
+              m['base'] is String &&
+                  concernsRecordIdPattern.hasMatch(m['base'])) &&
+          list is List &&
+          list.length <= 100 &&
+          list.every(_concernRequestEntry) &&
+          (closed == null ||
+              closed is List &&
+                  closed.length <= 100 &&
+                  closed.every(_concernCloseEntry)),
+    );
+  },
+  title: (repo, read) {
+    final m = read.m,
+        list = m['concerns'] as List,
+        closed = (m['closed'] as List?) ?? const [];
+    final what = [
+      if (closed.isNotEmpty) '閉じる${closed.length}件',
+      if (list.any((c) => (c as Map)['reviewed'] == true)) '見直し',
+    ];
+    return '${list.isEmpty && closed.isEmpty ? '懸念をすべて外す依頼' : '懸念の依頼（${list.length}件${what.isEmpty ? '' : '・${what.join('・')}'}）'}: ${repo.projects[m['project_id']]?.title ?? m['project_id']}';
+  },
+  accept: (repo, read, r, ack, input) {
+    final ids = r['concernIds'];
+    _require(
+      r['projectId'] == read.m['project_id'] &&
+          ids is List &&
+          ids.length == (read.m['concerns'] as List).length &&
+          ids.every((id) => id is String && concernIdPattern.hasMatch(id)),
+    );
+    read.recordId = _ackRecordId(r, 'concernsId', 'PCN');
+  },
+  apply: (repo, read, scan) =>
+      repo._concernsRequest(read.item, read.m, read.recordId),
+);

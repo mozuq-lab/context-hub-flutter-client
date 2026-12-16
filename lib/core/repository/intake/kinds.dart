@@ -156,6 +156,7 @@ final List<_IntakeKind> _intakeKinds = [
   _recordExcerptKind,
   _projectMetricsKind,
   _metricValueKind,
+  _projectConcernsKind,
   _researchKind,
 ];
 
