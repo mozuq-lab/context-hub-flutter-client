@@ -117,6 +117,38 @@ void main() {
     }
   });
 
+  test('文面が変わる前のキーで並べた選択肢も、項目の詳細の経緯に出る', () {
+    final files = withOptions(fixtureFiles(), 1);
+    final item = HubRepository(fixture(files)).projects[projectId]!.nowItems[1];
+    final id = item.optionsId!;
+    final repo = HubRepository(
+      fixture({
+        ...files,
+        '90_system/item-options/$id.json': jsonEncode({
+          'schema_version': 1,
+          'id': id,
+          'project_id': projectId,
+          'item_key': 'f' * 64,
+          'section': 'open',
+          'text': item.text,
+          'input_id': item.inputId,
+          'options': {
+            'since': '2026-11-10',
+            'list': [for (final o in twoOptions) o.toJson()],
+          },
+          'source': 'cli',
+          'created_at': '2026-11-10T00:00:00.000Z',
+        }),
+      }),
+    );
+    expect(repo.warnings, isEmpty);
+    final now = repo.projects[projectId]!.nowItems[1];
+    expect(
+      repo.itemTimeline(projectId, now).map((e) => e.label),
+      contains('選択肢を並べた（2個）'),
+    );
+  });
+
   test('送れる選択肢の並びと文字の形を本体と同じに確かめる', () {
     expect(validOptionList(twoOptions), isTrue);
     expect(validOptionList([...twoOptions, ...twoOptions]), isFalse);

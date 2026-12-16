@@ -470,6 +470,8 @@ Future<void> decideItemOption(
   while (true) {
     final value = await showDialog<({String? reason})>(
       context: context,
+      // 書きかけの理由を、枠の外のタップで失わない（閉じるのは「やめる」と×）。
+      barrierDismissible: false,
       builder: (_) => DecisionDialog(
         item: item,
         chosen: chosen,

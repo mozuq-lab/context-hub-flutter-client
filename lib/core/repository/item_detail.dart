@@ -291,6 +291,7 @@ extension HubRepositoryItemDetail on HubRepository {
       item.agendaId,
       item.promiseId,
       item.delegationId,
+      item.optionsId,
       item.milestoneMarkId,
       item.progressId,
       item.somedayId,

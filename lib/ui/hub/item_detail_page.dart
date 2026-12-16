@@ -405,7 +405,12 @@ extension HubItemDetail on HubViewState {
                       ? '${optionsLabel(item)}（${item.optionsSince}から${optionsAge(item, today).undecided ? '・決めかねている' : ''}）'
                       : null,
                   extra: item.choosing
-                      ? optionsDetail(scope, item, decidable: !closed)
+                      ? optionsDetail(
+                          scope,
+                          item,
+                          // 統合済みのプロジェクトの項目は、統合先で決める（本体が断るため）。
+                          decidable: !closed && !project.merged,
+                        )
                       : const [],
                   ops: const ['options', 'options-clear'],
                 ),
