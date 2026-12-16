@@ -656,6 +656,72 @@ extension HubControllerItemMarks on HubController {
     );
   }
 
+  /// 未解決に選択肢を並べる（[options]は変更後の並びの全体）よう依頼する。nullなら選択肢を外す。
+  /// 選択肢はNOW.mdと整理用のモデルへ渡す資料に載らない（NOWには件数だけ）。決めるときは[requestItemResolution]の`chosen`で送る。
+  Future<CaptureResult> requestItemOptions(
+    String projectId,
+    String itemKey,
+    List<ItemOption>? options,
+  ) {
+    if (projectId == unassignedScope) {
+      throw StateError('プロジェクト未定の行には選択肢を並べられません。');
+    }
+    late ({
+      int min,
+      int max,
+      int labelMaxChars,
+      int noteMaxChars,
+      int reasonMaxChars,
+      int undecidedDays,
+    })
+    limits;
+    return _requestItemMark(
+      _markOptions,
+      projectId,
+      itemKey,
+      before: (parsed) {
+        limits = parsed.intakeFeatures.optionsLimits!;
+        if (options != null &&
+            !validOptionList(
+              options,
+              min: limits.min,
+              max: limits.max,
+              labelMax: limits.labelMaxChars,
+              noteMax: limits.noteMaxChars,
+            )) {
+          throw StateError(
+            '選択肢は${limits.min}〜${limits.max}個、名前は${limits.labelMaxChars}文字、良い点・気になる点は${limits.noteMaxChars}文字までの1行で、同じ名前を重ねずに入力してください。',
+          );
+        }
+      },
+      check: (parsed, found) {
+        if (found.section != 'open') {
+          throw StateError('選択肢を並べられるのは「未解決」の項目だけです。');
+        }
+        if (options == null
+            ? !found.choosing
+            : listEquals(found.options, options)) {
+          throw StateError(
+            options == null ? 'この項目には選択肢が並んでいません。' : '選択肢は変わっていません。',
+          );
+        }
+      },
+      key: (parsed, found) => options == null
+          ? 'none'
+          : digest(jsonEncode([for (final o in options) o.toJson()])).substring(0, 16),
+      save: (service, operation, item) => service.saveItemOptions(
+        operation,
+        projectId,
+        item,
+        options,
+        min: limits.min,
+        max: limits.max,
+        labelMaxChars: limits.labelMaxChars,
+        noteMaxChars: limits.noteMaxChars,
+      ),
+    );
+  }
+
   /// 次の一手の「取りかかり中」の印を依頼する。[progress]は変更後の全体（始めた日とひとこと）で、nullなら印を外す。
   /// [expected]は本人が画面で見た印（なければnull）。読み直した項目の印と違えば送らず、本体にも添えて、
   /// 別の端末で書き直したひとことを古い表示から上書きしない。

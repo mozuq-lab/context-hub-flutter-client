@@ -350,6 +350,9 @@ class WeeklyReview {
     this.delegatedStaleTotal = 0,
     this.promiseUndated = const [],
     this.promiseUndatedTotal = 0,
+    this.undecided = const [],
+    this.undecidedTotal = 0,
+    this.undecidedDays = optionsUndecidedDaysDefault,
     this.concerns = const [],
     this.concernsTotal = 0,
     this.concernQuietDays = 30,
@@ -381,6 +384,11 @@ class WeeklyReview {
   /// 頼まれてから長くたち、期日のない頼まれたこと（頼まれた日の古い順）と、その総数。対応前の本体では空。行の日付は頼まれた日。
   final List<WeeklyItem> promiseUndated;
   final int promiseUndatedTotal;
+
+  /// 決めかねている問い（選択肢を並べて[undecidedDays]日以上決めていない未解決。並べた日の古い順）と、その総数。
+  /// 対応前の本体では空。行の日付は最初に並べた日。
+  final List<WeeklyItem> undecided;
+  final int undecidedTotal, undecidedDays;
 
   /// 見直す懸念（見直す日が来たもの、重さ「大」で[concernQuietDays]日以上見直していないもの。進行中のプロジェクトだけ）と、その総数。
   /// 対応前の本体・1件もないときは空。

@@ -557,6 +557,16 @@ extension HubRepositoryReviews on HubRepository {
         promiseUndatedTotal: j['promise_undated_total'] == null
             ? 0
             : count(j['promise_undated_total']),
+        // 決めかねている問い。1件でもあるときだけ書かれる（対応前の本体にはない）。
+        undecided: j['undecided'] == null
+            ? const []
+            : items(j['undecided'], 'undecided'),
+        undecidedTotal: j['undecided_total'] == null
+            ? 0
+            : count(j['undecided_total']),
+        undecidedDays: j['undecided_days'] == null
+            ? optionsUndecidedDaysDefault
+            : days(j['undecided_days']),
         // 見直す懸念。1件でもあるときだけ書かれる（対応前の本体にはない）。
         concerns: j['concerns'] == null ? const [] : concernRows(j['concerns']),
         concernsTotal: j['concerns_total'] == null

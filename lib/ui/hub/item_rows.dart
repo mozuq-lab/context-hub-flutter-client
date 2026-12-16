@@ -9,6 +9,7 @@ import '../markdown_view.dart';
 import '../parts.dart';
 import 'hub_common.dart';
 import 'agenda_section.dart';
+import 'options_section.dart';
 import 'promise_delegation_section.dart';
 import 'milestone_section.dart';
 import 'hub_view.dart';
@@ -472,6 +473,12 @@ extension HubItemRows on HubViewState {
         tag,
         enabled: delegationAvailable(item, merged: project.merged),
       ),
+      ...optionsMenu(
+        project.id,
+        item,
+        tag,
+        enabled: optionsAvailable(project.id, item, merged: project.merged),
+      ),
       ...milestoneMenu(project, item, tag),
       if (o.blocks && !o.blocksPending)
         PopupMenuItem(
@@ -597,6 +604,8 @@ extension HubItemRows on HubViewState {
         if (project.itemOf(entry) case final item? when !item.resolved) ...[
           promiseLine(item),
           delegationLine(item),
+          // 並べた選択肢の名前（NOWの本文には個数だけを書くため、ここで示す）。
+          optionsLine(item),
         ],
         // 入れた節目（NOWの本文には書かないため、ここで示す）。
         if (project.itemOf(entry) case final item? when !item.resolved)

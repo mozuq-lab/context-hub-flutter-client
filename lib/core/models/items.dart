@@ -109,6 +109,9 @@ class NowItemRef {
     this.delegationSince,
     this.delegationTo,
     this.delegationNote,
+    this.optionsId,
+    this.optionsSince,
+    this.options = const [],
     this.milestoneMarkId,
     this.milestoneId,
     this.progressId,
@@ -173,6 +176,14 @@ class NowItemRef {
 
   /// 「AIに任せる」の印が付いている（片付いた項目には付かない）。「いつかやる」の項目には付かない。
   bool get delegated => delegationSince != null && !resolved && !someday;
+
+  /// 本人が未解決に並べた選択肢（本体のitem-options）。効いている記録のID・最初に並べた日（YYYY-MM-DD）と、選択肢の並び。
+  /// 選択肢のない項目や、選択肢を知らない本体ではnullと空。
+  final String? optionsId, optionsSince;
+  final List<ItemOption> options;
+
+  /// 選択肢が並んでいる、片付いていない未解決か。
+  bool get choosing => options.isNotEmpty && !resolved;
 
   /// 本人が振り分けたプロジェクトの節目（本体のitem-milestones）。効いている記録のIDと、節目のID（今の並びにある節目だけ）。
   /// 振り分けのない項目・プロジェクト未定の行・節目を知らない本体ではnull。片付けた項目にも、片付けたときの節目が残る（節目の残りを数えるため）。
@@ -510,6 +521,73 @@ bool validDelegationText(Object? value, int max) =>
 
 /// 本体のNOWの行末と同じ、頼まれたことの表示（相手は含めない）。
 String promiseLabel(NowItemRef item) => '頼まれたこと ${item.promiseSince}から';
+
+/// 未解決に並べる選択肢1つ（本体のitem-options）。[label]は名前、[pros]は良い点、[cons]は気になる点（どちらも任意）。
+class ItemOption {
+  const ItemOption(this.label, {this.pros, this.cons});
+  final String label;
+  final String? pros, cons;
+
+  Map<String, String> toJson() => {
+    'label': label,
+    'pros': ?pros,
+    'cons': ?cons,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is ItemOption &&
+      other.label == label &&
+      other.pros == pros &&
+      other.cons == cons;
+
+  @override
+  int get hashCode => Object.hash(label, pros, cons);
+}
+
+/// 本体と同じ、選択肢の数の下限・上限と、名前・良い点と気になる点・決めた理由の文字数の上限（ITEM_OPTIONS_MIN・MAX、
+/// OPTION_LABEL_CHARS・OPTION_NOTE_CHARS・DECISION_REASON_CHARS）。本体の一覧（`item_options`）が優先する。
+const itemOptionsMin = 2,
+    itemOptionsMax = 4,
+    optionLabelChars = 40,
+    optionNoteChars = 80,
+    decisionReasonChars = 200;
+
+/// 本体と同じ、選択肢を並べてから決めていない未解決を「決めかねている問い」とみなす日数（OPTIONS_UNDECIDED_DAYS）。
+const optionsUndecidedDaysDefault = 14;
+
+/// 本体と同じ、選択肢の名前・良い点・気になる点・決めた理由: 1行・前後に空白なし・1〜[max]文字。
+bool validOptionText(Object? value, int max) =>
+    value is String &&
+    value.isNotEmpty &&
+    value.length <= max &&
+    value.trim() == value &&
+    !RegExp(r'[\x00-\x1f\x7f-\x9f\u2028\u2029]').hasMatch(value);
+
+/// 本体と同じ、送れる選択肢の並びか（数・各欄・名前の重なり）。
+bool validOptionList(
+  List<ItemOption> list, {
+  int min = itemOptionsMin,
+  int max = itemOptionsMax,
+  int labelMax = optionLabelChars,
+  int noteMax = optionNoteChars,
+}) =>
+    list.length >= min &&
+    list.length <= max &&
+    list.map((o) => o.label).toSet().length == list.length &&
+    list.every(
+      (o) =>
+          validOptionText(o.label, labelMax) &&
+          (o.pros == null || validOptionText(o.pros, noteMax)) &&
+          (o.cons == null || validOptionText(o.cons, noteMax)),
+    );
+
+/// 本体のNOWの行末と同じ、選択肢の表示（中身は含めない）。
+String optionsLabel(NowItemRef item) => '選択肢${item.options.length}個';
+
+/// 本体の経緯と同じ、選択肢から決めた解決の文（「「直接渡す」にした（理由: …）。見送った案: …」）。
+String decisionLabel(String chosen, String? reason, List<String> others) =>
+    '「$chosen」にした${reason != null ? '（理由: $reason）' : ''}${others.isNotEmpty ? '。見送った案: ${others.join('・')}' : ''}';
 
 /// 本体のNOWの行末と同じ、AIに任せたことの表示（相手とひとことは含めない）。
 String delegationLabel(NowItemRef item) => 'AIに任せた ${item.delegationSince}から';

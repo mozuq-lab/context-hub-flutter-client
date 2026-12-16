@@ -7,9 +7,9 @@ import {copyFile,mkdir,mkdtemp,readFile,rm,stat,utimes,writeFile} from 'node:fs/
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join,basename,dirname} from 'node:path';
-import {parseIntake,defaultConfig,Vault,ingest,organize,MockLlm,readItemResolutions,readItemSchedules,activeSchedules,readNowItems,readHintDismissals,readGitDrafts,readRereads,rebuildDashboard,readInputs,readItemOccurrences,readAskRecords,answerPending,readResearchRecords,researchPending,MockResearchAgent,readClientPreferences,readItemEfforts,readItemContexts,readItemReferences,readItemSteps,readOrganizeRetries,readProjectAreaChanges,readProjects,readReceipts,readItemWaits,readItemSomedays,readSomedayReviews,somedayListPath,readWeeklyReviews,weeklyReviewPath,readReferenceMarks,rebuildReferences,readReferenceIndex,readItemBlocks,readDayCloses,currentDayNote,readItemProgress,readItemAgendas,rebuildPeople,readItemRoundKeeps,readProjectMilestones,latestMilestones,readItemMilestones,readRecordRevisits,latestRevisits,readItemPromises,readItemDelegations,readRecordExcerpts,activeExcerpts,readProjectMetrics,latestMetrics,readMetricValues,metricSeries,readProjectConcerns,latestConcerns,referencesPath} from '../vendor/context-hub/packages/core/dist/index.js';
+import {parseIntake,defaultConfig,Vault,ingest,organize,MockLlm,readItemResolutions,readItemSchedules,activeSchedules,readNowItems,readHintDismissals,readGitDrafts,readRereads,rebuildDashboard,readInputs,readItemOccurrences,readAskRecords,answerPending,readResearchRecords,researchPending,MockResearchAgent,readClientPreferences,readItemEfforts,readItemContexts,readItemReferences,readItemSteps,readOrganizeRetries,readProjectAreaChanges,readProjects,readReceipts,readItemWaits,readItemSomedays,readSomedayReviews,somedayListPath,readWeeklyReviews,weeklyReviewPath,readReferenceMarks,rebuildReferences,readReferenceIndex,readItemBlocks,readDayCloses,currentDayNote,readItemProgress,readItemAgendas,rebuildPeople,readItemRoundKeeps,readProjectMilestones,latestMilestones,readItemMilestones,readRecordRevisits,latestRevisits,readItemPromises,readItemDelegations,readItemOptions,buildHistory,readRecordExcerpts,activeExcerpts,readProjectMetrics,latestMetrics,readMetricValues,metricSeries,readProjectConcerns,latestConcerns,referencesPath} from '../vendor/context-hub/packages/core/dist/index.js';
 const [file,fixture,out,mode]=process.argv.slice(2),raw=await readFile(file,'utf8'),path=`Input/${basename(file)}`,packet=parseIntake(path,raw,8000);
-assert.ok(['item-resolution','item-hint-dismiss','item-schedule','item-effort','item-contexts','item-references','item-steps','project-area','organize-retry','item-wait','item-someday','someday-review','weekly-review','item-occurrence','ask','research','client-preferences','git-draft-dismiss','reference-mark','item-blocks','day-close','item-progress','item-agenda','item-promise','item-delegation','item-round-keep','project-milestones','item-milestone','record-revisit','record-excerpt','project-metrics','metric-value','project-concerns','capture','correct'].includes(packet.operation));
+assert.ok(['item-resolution','item-hint-dismiss','item-schedule','item-effort','item-contexts','item-references','item-steps','project-area','organize-retry','item-wait','item-someday','someday-review','weekly-review','item-occurrence','ask','research','client-preferences','git-draft-dismiss','reference-mark','item-blocks','day-close','item-progress','item-agenda','item-promise','item-delegation','item-options','item-round-keep','project-milestones','item-milestone','record-revisit','record-excerpt','project-metrics','metric-value','project-concerns','capture','correct'].includes(packet.operation));
 const root=await mkdtemp(join(tmpdir(),'ctx-request-protocol-'));
 try{
  const config=defaultConfig(join(root,'vault'),join(root,'state')),vault=new Vault(config);await vault.init();
@@ -60,6 +60,12 @@ try{
     assert.equal((await readNowItems(vault,packet.project_id)).items.find(i=>i.key===packet.item_key)?.resolution?.id,ack.result.resolutionId);
    }
   }else assert.equal(item.resolution?.action,undefined);
+  if(packet.chosen!==undefined){
+   // 選択肢から決めた解決は、選んだ名前・理由と解決の記録IDを選択肢の記録に残し、経緯に「◯◯にした」と載る。
+   const decided=(await readItemOptions(vault)).records.find(r=>r.decision?.resolution===ack.result.resolutionId);
+   assert.deepEqual({chosen:decided.decision.chosen,reason:decided.decision.reason??null,event:decided.source_event_id},{chosen:packet.chosen,reason:packet.decision_reason??null,event:packet.request_id});
+   assert.ok((await buildHistory(config,packet.project_id)).includes(`「${packet.chosen}」にした`));
+  }
  }else if(packet.operation==='item-schedule'){
   // 変更後の全体（期日と見直す日）がそのまま記録され、NOWの項目一覧に反映される。両方nullなら外す。
   assert.deepEqual({projectId:ack.result.projectId,itemKey:ack.result.itemKey,deduped:ack.result.deduped},{projectId:packet.project_id,itemKey:packet.item_key,deduped:false});
@@ -192,6 +198,21 @@ try{
   if(packet.delegation){
    await rebuildDashboard(config);
    assert.match(await vault.read('HOME.md'),/^### AIに任せた（1件）$/m);
+  }
+ }else if(packet.operation==='item-options'){
+  // 変更後の選択肢の並びがそのまま記録され、項目一覧に反映される。nullなら外す。NOW.mdには個数だけを載せ、名前・良い点・気になる点は載せない。
+  assert.deepEqual({projectId:ack.result.projectId,itemKey:ack.result.itemKey,deduped:ack.result.deduped},{projectId:packet.project_id,itemKey:packet.item_key,deduped:false});
+  const record=(await readItemOptions(vault)).records.find(r=>r.id===ack.result.optionsId);
+  assert.deepEqual({list:record.options?.list??null,source:record.source,event:record.source_event_id},{list:packet.options,source:packet.source,event:packet.request_id});
+  const item=(await readNowItems(vault,packet.project_id)).items.find(i=>i.key===packet.item_key);
+  assert.deepEqual(item.options?.list??null,packet.options);
+  const nows=(await vault.files('10_projects')).filter(p=>p.endsWith('/NOW.md'));
+  for(const o of packet.options??[]){
+   for(const text of [o.label,o.pros,o.cons].filter(Boolean)) for(const p of nows) assert.ok(!(await vault.read(p)).includes(text));
+  }
+  if(packet.options){
+   const now=await vault.read(nows.find(p=>p.includes(packet.project_id)));
+   assert.ok(now.includes(`選択肢${packet.options.length}個`));
   }
  }else if(packet.operation==='project-milestones'){
   // 変更後の並び全体がそのまま今の並びになる。新しく足した節目にはIDが付き、既にある節目はIDを保つ。

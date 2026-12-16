@@ -135,6 +135,19 @@ final _delegationRecords = _ItemMarkRecords(
   },
 );
 
+/// 未解決に並べた選択肢（nullは外した記録。decisionは選んで解決にしたときの記録）。
+final _optionsRecords = _ItemMarkRecords(
+  'item-options',
+  'OPT',
+  valid: (j) {
+    final o = j['options'], d = j['decision'];
+    return j.containsKey('options') &&
+        (o == null ||
+            o is Map && validScheduleDate(o['since']) && o['list'] is List) &&
+        (d == null || (o is Map && d is Map && d['chosen'] is String));
+  },
+);
+
 /// 続いていない定例を「そのまま」にした記録（続き具合は項目一覧のroundsを使うので、最新の記録は覚えない）。
 final _roundKeepRecords = _ItemMarkRecords(
   'item-round-keeps',
@@ -192,6 +205,7 @@ final List<_ItemMarkRecords> _itemMarkRecordKinds = [
   _itemMilestoneRecords,
   _promiseRecords,
   _delegationRecords,
+  _optionsRecords,
 ];
 
 final Map<String, _ItemMarkRecords> _itemMarkRecordsByDir = {

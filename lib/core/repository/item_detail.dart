@@ -45,12 +45,13 @@ extension HubRepositoryItemDetail on HubRepository {
     'milestone': ('item-milestones', 'IMS'),
     'promise': ('item-promises', 'PROM'),
     'delegation': ('item-delegations', 'DELEG'),
+    'options': ('item-options', 'OPT'),
   };
 
   /// 項目の印・報告の記録をすべて読む（記録IDの順）。読めない記録は飛ばす（注意は各読み取りが出す）。
   List<_ItemRecord> _readItemRecords() {
     final pattern = RegExp(
-      r'^90_system/(item-[a-z-]+)/((?:SCH|EFF|CTX|STP|BLK|WAIT|PROG|SMD|RKP|RES|AGD|IMS|PROM|DELEG)-[0-9A-HJKMNP-TV-Z]{26})\.json$',
+      r'^90_system/(item-[a-z-]+)/((?:SCH|EFF|CTX|STP|BLK|WAIT|PROG|SMD|RKP|RES|AGD|IMS|PROM|DELEG|OPT)-[0-9A-HJKMNP-TV-Z]{26})\.json$',
     );
     final kinds = {
       for (final e in _eventDirs.entries) e.value.$1: (e.key, e.value.$2),
@@ -247,9 +248,20 @@ extension HubRepositoryItemDetail on HubRepository {
         return previous?['someday'] is Map
             ? '「いつかやる」で見直した（そのまま）'
             : '「いつかやる」へ移した';
+      case 'options':
+        // 決めた記録は、同時に書いた解決の記録の行（「解決にした：◯◯にした」）で示す（本体のhistoryLabelと同じ）。
+        if (j['decision'] != null) return null;
+        final o = j['options'];
+        if (o == null) return '選択肢を外した';
+        if (o is! Map || o['list'] is! List) return null;
+        final n = (o['list'] as List).length;
+        return previous?['options'] is Map ? '選択肢を直した（$n個）' : '選択肢を並べた（$n個）';
       case 'resolution':
         final done = j['section'] == 'open' ? '解決にした' : '完了にした';
+        final decided = j['decision'];
         return switch (j['action']) {
+          'resolve' when decided is ({String chosen, String? reason, List<String> others}) =>
+            '解決にした：${decisionLabel(decided.chosen, decided.reason, decided.others)}',
           'resolve' => done,
           'reopen' => '未解決に戻した',
           'exclude' when j['project_id'] == unassignedScope => '却下した',
@@ -322,11 +334,33 @@ extension HubRepositoryItemDetail on HubRepository {
     final chosenIds = {for (final r in chosen) r.j['id']};
     final previous = <String, Map<String, dynamic>>{};
     final events = <ItemEvent>[];
+    // 選択肢から決めた解決の記録（解決の記録IDで引く。本体のdecisionsByResolutionと同じ）。
+    final decisions = <String, ({String chosen, String? reason, List<String> others})>{};
+    for (final r in _itemRecords) {
+      final d = r.j['decision'], o = r.j['options'];
+      if (r.kind != 'options' || d is! Map || o is! Map || o['list'] is! List) continue;
+      final labels = [
+        for (final x in o['list'] as List)
+          if (x is Map && x['label'] is String) x['label'] as String,
+      ];
+      if (d['resolution'] is! String || !labels.contains(d['chosen'])) continue;
+      decisions[d['resolution'] as String] = (
+        chosen: d['chosen'] as String,
+        reason: d['reason'] as String?,
+        others: [for (final l in labels) if (l != d['chosen']) l],
+      );
+    }
     for (final r in chosen) {
       // 行動にしたとき・移したときの写し。写す元の記録が経緯にあれば重ねない（状態は元の記録と同じ）。
       final source = _takeOverSource(r.j);
       if (source != null && chosenIds.contains(source)) continue;
-      final label = _eventLabel(r.kind, r.j, previous[r.kind], people);
+      final decided = r.kind == 'resolution' ? decisions[r.j['id']] : null;
+      final label = _eventLabel(
+        r.kind,
+        decided == null ? r.j : {...r.j, 'decision': decided},
+        previous[r.kind],
+        people,
+      );
       previous[r.kind] = r.j;
       if (label == null) continue;
       events.add(
@@ -422,6 +456,7 @@ extension HubRepositoryItemDetail on HubRepository {
       if (_outstandingAgendas.containsKey(key)) '次に話すこと',
       if (_outstandingPromises.containsKey(key)) '頼まれたこと',
       if (_outstandingDelegations.containsKey(key)) 'AIに任せる',
+      if (_outstandingOptions.containsKey(key)) '選択肢',
       if (_outstandingRoundKeeps.containsKey(key)) '定例の「そのまま」',
       if (_outstandingProgress.containsKey(key)) '取りかかり中',
       if (_outstandingSomedays.containsKey(key)) '「いつかやる」',

@@ -182,6 +182,16 @@ final _markDelegation = _ItemMarkRequest(
   latest: (p, k) => p.latestDelegationIdFor(k),
 );
 
+/// 未解決に並べる選択肢。
+final _markOptions = _ItemMarkRequest(
+  kind: 'options',
+  supported: (p) => p.intakeFeatures.options,
+  unsupportedMessage: 'Mac miniの本体が選択肢に対応していません。本体を更新してください。',
+  requested: (p, k) => p.optionsRequestIdFor(k),
+  requestedMessage: 'この項目の選択肢は依頼済みです。保存と反映を確認してください。',
+  latest: (p, k) => p.latestOptionsIdFor(k),
+);
+
 /// 項目の印の依頼に共通の前提確認と保存。
 extension HubControllerItemMarkRequests on HubController {
   /// 印を依頼する項目。見つからなければnull。

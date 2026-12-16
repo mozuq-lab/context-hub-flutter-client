@@ -109,6 +109,13 @@ extension HubWeeklyRows on HubViewState {
         waitingDays(i.promiseSince!, hubToday()) >= promiseUndatedDays,
   );
 
+  /// 決めかねている問い（選択肢を外した・片付けた項目は除く）。
+  List<(WeeklyItem, HubProject?, NowEntry?, NowItemRef)> get weeklyUndecided =>
+      weeklyRows(
+        repo.weeklyReview?.undecided ?? const [],
+        (i, _) => i.choosing,
+      );
+
   /// 連絡待ちの行（印を外した項目は除く）。
   List<(WeeklyItem, HubProject?, NowEntry?, NowItemRef)> get weeklyWaiting =>
       weeklyRows(
