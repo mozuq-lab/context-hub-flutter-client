@@ -10,8 +10,13 @@ extension HubControllerItemRequests on HubController {
     String action, {
     String? reason,
     String? note,
+    String? chosen,
+    String? decisionReason,
   }) {
     final exclude = action == 'exclude';
+    if (chosen == null ? decisionReason != null : action != 'resolve') {
+      throw StateError('項目と操作を確認してください。');
+    }
     if (!['resolve', 'reopen', 'exclude'].contains(action) ||
         (exclude
             ? !exclusionReasons.contains(reason)
@@ -22,6 +27,7 @@ extension HubControllerItemRequests on HubController {
       throw StateError('一言は1行・$exclusionNoteChars文字以内で入力してください。');
     }
     late NowItemRef item;
+    var reasonMax = decisionReasonChars;
     return _confirmedRequest(
       (parsed) {
         final unassigned = projectId == unassignedScope;
@@ -49,10 +55,27 @@ extension HubControllerItemRequests on HubController {
         if (parsed.itemRequestIdFor(itemKey) != null) {
           throw StateError('この項目は報告済みです。保存と反映を確認してください。');
         }
+        if (chosen != null) {
+          if (!parsed.intakeFeatures.options) {
+            throw StateError('Mac miniの本体が選択肢に対応していません。本体を更新してください。');
+          }
+          final limit = parsed.intakeFeatures.optionsLimits!.reasonMaxChars;
+          if (decisionReason != null && !validOptionText(decisionReason, limit)) {
+            throw StateError('理由は$limit文字までの1行で入力してください。');
+          }
+          // 選んだ選択肢が今の並びにない（別の端末で直した）なら、表示が古い。
+          if (!found.options.any((o) => o.label == chosen)) {
+            throw StateError('現状が更新されています。表示を確認してから操作してください。');
+          }
+          if (parsed.optionsRequestIdFor(itemKey) != null) {
+            throw StateError('この項目の選択肢の依頼が反映されるまで待ってから決めてください。');
+          }
+          reasonMax = limit;
+        }
         item = found;
         // 最新の解決・再開記録を含め、解決→再開→解決のように同じ操作を繰り返しても過去の操作と混ざらないようにする。
-        // 外す操作は理由と一言も含め、内容を変えた依頼を同じ操作として扱わない。
-        return 'item/$projectId/$itemKey/$action/${parsed.latestResolutionIdFor(itemKey) ?? '-'}${exclude ? '/${digest('$reason\n${note ?? ''}')}' : ''}';
+        // 外す操作は理由と一言も含め、内容を変えた依頼を同じ操作として扱わない。選択肢から決めるときは選んだ名前と理由も含める。
+        return 'item/$projectId/$itemKey/$action/${parsed.latestResolutionIdFor(itemKey) ?? '-'}${exclude ? '/${digest('$reason\n${note ?? ''}')}' : ''}${chosen != null ? '/${digest(jsonEncode([chosen, decisionReason])).substring(0, 16)}' : ''}';
       },
       (service, parsed, operation) => service.saveItemResolution(
         operation,
@@ -61,6 +84,9 @@ extension HubControllerItemRequests on HubController {
         action,
         reason: reason,
         note: note,
+        chosen: chosen,
+        decisionReason: decisionReason,
+        reasonMaxChars: reasonMax,
       ),
     );
   }

@@ -154,6 +154,24 @@ final List<MarkCase> markCases = [
     },
     latest: (repo, key) => repo.latestDelegationIdFor(key),
   ),
+  (
+    dir: 'item-options',
+    prefix: 'OPT',
+    field: 'options',
+    valid: {
+      'options': {
+        'since': '2026-11-20',
+        'list': [
+          {'label': '直接渡す'},
+          {'label': '郵送する'},
+        ],
+      },
+    },
+    invalid: {
+      'options': {'since': 'x', 'list': []},
+    },
+    latest: (repo, key) => repo.latestOptionsIdFor(key),
+  ),
 ];
 
 /// 先頭の[prefix]と、末尾が[n]の記録ID（ULIDの文字だけを使う）。

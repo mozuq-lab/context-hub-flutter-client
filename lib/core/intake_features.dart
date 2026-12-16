@@ -55,6 +55,7 @@ class IntakeFeatures {
     this.revisitLimits,
     this.promiseLimits,
     this.delegationLimits,
+    this.optionsLimits,
     this.excerptLimits,
     this.metricLimits,
     this.concernLimits,
@@ -300,6 +301,21 @@ class IntakeFeatures {
   /// 次の一手・未解決に「AIに任せる」の印（任せた日・相手のAI・ひとこと）を付け外しできる（item-delegation）。
   bool get delegation =>
       operations.contains('item-delegation') && delegationLimits != null;
+
+  /// 未解決に並べる選択肢の上限（`item_options`: 数の下限・上限と、名前・良い点と気になる点・決めた理由の文字数、決めかねているとみなす日数）。対応前の本体はnull。
+  final ({
+    int min,
+    int max,
+    int labelMaxChars,
+    int noteMaxChars,
+    int reasonMaxChars,
+    int undecidedDays,
+  })?
+  optionsLimits;
+
+  /// 未解決に選択肢を並べ（item-options）、選んだ選択肢と理由を添えて解決にできる（item-resolutionのchosen）。
+  bool get options =>
+      operations.contains('item-options') && optionsLimits != null;
 
   /// 記録の抜き書きの上限（`record_excerpts`: 抜き書き・ひとことの文字数と、抜き書きに要る字・数字の数）。対応前の本体はnull。
   final ({int quoteMaxChars, int noteMaxChars, int minLetters})? excerptLimits;
@@ -563,6 +579,31 @@ class IntakeFeatures {
           }
               when to >= 1 && note >= 1 && stale >= 1 =>
             (toMaxChars: to, noteMaxChars: note, staleDays: stale),
+          _ => null,
+        },
+        optionsLimits: switch (m['item_options']) {
+          {
+            'min': final int min,
+            'max': final int max,
+            'label_max_chars': final int label,
+            'note_max_chars': final int note,
+            'reason_max_chars': final int reason,
+            'undecided_days': final int undecided,
+          }
+              when min >= 1 &&
+                  max >= min &&
+                  label >= 1 &&
+                  note >= 1 &&
+                  reason >= 1 &&
+                  undecided >= 1 =>
+            (
+              min: min,
+              max: max,
+              labelMaxChars: label,
+              noteMaxChars: note,
+              reasonMaxChars: reason,
+              undecidedDays: undecided,
+            ),
           _ => null,
         },
         excerptLimits: switch (m['record_excerpts']) {

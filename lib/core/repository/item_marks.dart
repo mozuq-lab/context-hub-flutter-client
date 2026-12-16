@@ -259,6 +259,13 @@ extension HubRepositoryItemMarks on HubRepository {
   String? latestDelegationIdFor(String itemKey) =>
       _latestMarkOf(_delegationRecords, itemKey);
 
+  /// 反映を待っている、この項目への選択肢の依頼（並べる・直す・外す）。
+  String? optionsRequestIdFor(String itemKey) => _outstandingOptions[itemKey];
+
+  /// この項目の最新の選択肢の記録のID（外した記録・決めた記録を含む）。記録がなければnull。
+  String? latestOptionsIdFor(String itemKey) =>
+      _latestMarkOf(_optionsRecords, itemKey);
+
   /// [text]に名前か呼び名が出てくる登録した人のうち、「次に話すこと」がある人と件数（登録の並び順）。
   List<({HubPerson person, int count})> agendaPeopleIn(String text) => [
     for (final person in orderedPeople)

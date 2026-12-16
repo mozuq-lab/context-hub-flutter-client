@@ -157,6 +157,9 @@ class HubRepository {
   final Map<String, String> _outstandingPromises = {};
   final Map<String, String> _outstandingDelegations = {};
 
+  /// 反映を待っている、未解決に並べる選択肢の依頼（項目キーごと）。
+  final Map<String, String> _outstandingOptions = {};
+
   /// 本人が置いたプロジェクトの節目（プロジェクトごとに最後の記録）と、記録のID（反映の確認に使う）。対応前の本体では空。
   final Map<String, ProjectMilestones> _milestones = {};
   final Set<String> _milestoneRecordIds = {};

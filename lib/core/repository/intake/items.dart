@@ -12,10 +12,20 @@ final _itemResolutionKind = _IntakeKind(
         (m['action'] == 'exclude'
             ? exclusionReasons.contains(m['reason']) &&
                   (!m.containsKey('note') || validExclusionNote(m['note']))
-            : !m.containsKey('reason') && !m.containsKey('note')),
+            : !m.containsKey('reason') && !m.containsKey('note')) &&
+        // 選択肢から決めて解決にするときの、選んだ選択肢の名前と理由（解決のときだけ）。
+        (m.containsKey('chosen')
+            ? m['action'] == 'resolve' &&
+                  validOptionText(m['chosen'], 1000) &&
+                  (!m.containsKey('decision_reason') ||
+                      validOptionText(m['decision_reason'], 1000))
+            : !m.containsKey('decision_reason')),
   ),
   title: (repo, read) {
     final m = read.m;
+    if (m['chosen'] is String) {
+      return '「${m['chosen']}」にして解決する報告: ${repo._itemTitle(m['project_id'], m['item_key'])}';
+    }
     return '${m['action'] == 'resolve'
         ? '完了・解決'
         : m['action'] == 'exclude' && m['project_id'] == unassignedScope
@@ -448,4 +458,42 @@ final _itemMilestoneKind = _itemMarkKind(
   records: _itemMilestoneRecords,
   outstanding: (repo) => repo._outstandingItemMilestones,
   what: '節目への振り分け',
+);
+
+/// 未解決に並べる選択肢（変更後の並びの全体。nullは外す）。文字数の上限は対応表で変わりうるので、ここでは数と形を確かめる。
+final _itemOptionsKind = _itemMarkKind(
+  'item-options',
+  valid: (m) {
+    final v = m['options'];
+    if (!m.containsKey('options')) return false;
+    if (v == null) return true;
+    if (v is! List) return false;
+    final list = <ItemOption>[];
+    for (final o in v) {
+      if (o is! Map ||
+          !o.keys.every((k) => k == 'label' || k == 'pros' || k == 'cons') ||
+          o['label'] is! String) {
+        return false;
+      }
+      list.add(
+        ItemOption(
+          o['label'] as String,
+          pros: o['pros'] is String ? o['pros'] as String : null,
+          cons: o['cons'] is String ? o['cons'] as String : null,
+        ),
+      );
+    }
+    return validOptionList(list, labelMax: 1000, noteMax: 1000);
+  },
+  label: (repo, m) {
+    final value = m['options'];
+    return value is List
+        ? '選択肢の依頼（${[for (final o in value) (o as Map)['label']].join('・')}）'
+        : '選択肢を外す依頼';
+  },
+  idField: 'optionsId',
+  records: _optionsRecords,
+  outstanding: (repo) => repo._outstandingOptions,
+  what: '選択肢',
+  unassigned: false,
 );

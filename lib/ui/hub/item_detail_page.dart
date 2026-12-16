@@ -11,6 +11,7 @@ import '../parts.dart';
 import '../save_checks.dart' show NoticeBox;
 import 'hub_common.dart';
 import 'agenda_section.dart';
+import 'options_section.dart';
 import 'promise_delegation_section.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
@@ -395,6 +396,24 @@ extension HubItemDetail on HubViewState {
                 item.delegated ? delegationDetail(item, today) : null,
                 ops: const ['delegate', 'delegate-clear'],
               ),
+              // 並べた選択肢（未解決だけ。決めた後は経緯に「◯◯にした」として残る）。
+              if (project != null && item.section == 'open')
+                mark(
+                  'options',
+                  '選択肢',
+                  item.choosing
+                      ? '${optionsLabel(item)}（${item.optionsSince}から${optionsAge(item, today).undecided ? '・決めかねている' : ''}）'
+                      : null,
+                  extra: item.choosing
+                      ? optionsDetail(
+                          scope,
+                          item,
+                          // 統合済みのプロジェクトの項目は、統合先で決める（本体が断るため）。
+                          decidable: !closed && !project.merged,
+                        )
+                      : const [],
+                  ops: const ['options', 'options-clear'],
+                ),
               if (project != null)
                 mark(
                   'milestone',

@@ -672,6 +672,16 @@ extension HubRepositoryIntake on HubRepository {
         _ => '同じ文の懸念が2つあります。文を変えてから、もう一度操作してください。',
       };
     }
+    if (reason is Map && reason['code'] == 'options-refused') {
+      // 本体のitemOptionsMessageと同じ文。
+      return switch (reason['cause']) {
+        'not-open' => '選択肢を並べられるのは「未解決」の項目だけです。次の一手は、そのまま進めるか完了にしてください。',
+        'unassigned' => 'プロジェクト未定の行には選択肢を並べられません。プロジェクトに移してから、その未解決に並べてください。',
+        'no-options' => 'この項目には選択肢が並んでいません。同期して今の項目を確かめてください。',
+        'choice-missing' => '選んだ選択肢が、今の並びにありません。別の端末などで選択肢が直された可能性があります。同期して今の選択肢から選び直してください。',
+        _ => '選んだ選択肢を添えられるのは、解決にするときだけです。',
+      };
+    }
     if (reason is Map && reason['code'] == 'reference-refused') {
       return switch (reason['cause']) {
         'secret' => referenceTitleSecretMessage,

@@ -4,6 +4,7 @@ part of '../capture_service.dart';
 extension CaptureServiceItemRequests on CaptureService {
   /// NOWの項目を完了・解決（resolve）、誤りとして外す（exclude）、または未解決へ戻す（reopen）報告。
   /// 誤りとして外すときは理由（[exclusionReasons]）が要り、一言は任意。
+  /// 並べた選択肢から決めて解決にするときは、選んだ選択肢の名前[chosen]と理由[decisionReason]（任意）を添える。
   Future<CaptureResult> saveItemResolution(
     String operationId,
     String projectId,
@@ -11,6 +12,9 @@ extension CaptureServiceItemRequests on CaptureService {
     String action, {
     String? reason,
     String? note,
+    String? chosen,
+    String? decisionReason,
+    int reasonMaxChars = decisionReasonChars,
   }) => _serial(() async {
     final exclude = action == 'exclude';
     if (!_uuid.hasMatch(operationId) ||
@@ -24,7 +28,13 @@ extension CaptureServiceItemRequests on CaptureService {
         (exclude
             ? !exclusionReasons.contains(reason) ||
                   (note != null && !validExclusionNote(note))
-            : reason != null || note != null)) {
+            : reason != null || note != null) ||
+        (chosen == null
+            ? decisionReason != null
+            : action != 'resolve' ||
+                  !item.options.any((o) => o.label == chosen) ||
+                  (decisionReason != null &&
+                      !validOptionText(decisionReason, reasonMaxChars)))) {
       throw const FormatException('項目と操作を確認してください。');
     }
     final fields = <String, dynamic>{
@@ -34,6 +44,8 @@ extension CaptureServiceItemRequests on CaptureService {
       'action': action,
       'reason': ?reason,
       'note': ?note,
+      'chosen': ?chosen,
+      'decision_reason': ?decisionReason,
       'confirmed': true,
     };
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');

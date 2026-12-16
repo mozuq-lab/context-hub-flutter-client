@@ -202,6 +202,39 @@ extension HubRepositoryNowItems on HubRepository {
                 )))) {
       throw const FormatException();
     }
+    // 本人が未解決に並べた選択肢。旧版の一覧と選択肢のない項目にはない。
+    final rawOptions = i['options'];
+    final options = <ItemOption>[];
+    if (rawOptions != null) {
+      if (rawOptions is! Map ||
+          rawOptions['id'] is! String ||
+          !RegExp(r'^OPT-[0-9A-HJKMNP-TV-Z]{26}$').hasMatch(rawOptions['id']) ||
+          !validScheduleDate(rawOptions['since']) ||
+          !rawOptions.keys.every((k) => const {'id', 'since', 'list'}.contains(k)) ||
+          rawOptions['list'] is! List) {
+        throw const FormatException();
+      }
+      for (final o in rawOptions['list'] as List) {
+        if (o is! Map ||
+            !o.keys.every((k) => const {'label', 'pros', 'cons'}.contains(k)) ||
+            o['label'] is! String ||
+            (o['pros'] != null && o['pros'] is! String) ||
+            (o['cons'] != null && o['cons'] is! String)) {
+          throw const FormatException();
+        }
+        options.add(
+          ItemOption(
+            o['label'] as String,
+            pros: o['pros'] as String?,
+            cons: o['cons'] as String?,
+          ),
+        );
+      }
+      // 文字数の上限は本体の一覧（item_options）で変わりうるので、ここでは数と名前の重なりだけを確かめる。
+      if (!validOptionList(options, labelMax: 1000, noteMax: 1000)) {
+        throw const FormatException();
+      }
+    }
     // 本人が振り分けたプロジェクトの節目。旧版の一覧と振り分けのない項目にはない。
     final milestone = i['milestone'];
     if (milestone != null &&
@@ -327,6 +360,9 @@ extension HubRepositoryNowItems on HubRepository {
       delegationSince: delegation is Map ? delegation['since'] as String : null,
       delegationTo: delegation is Map ? delegation['to'] as String? : null,
       delegationNote: delegation is Map ? delegation['note'] as String? : null,
+      optionsId: rawOptions is Map ? rawOptions['id'] as String : null,
+      optionsSince: rawOptions is Map ? rawOptions['since'] as String : null,
+      options: options,
       milestoneMarkId: milestone is Map ? milestone['id'] as String : null,
       milestoneId: milestone is Map ? milestone['milestone'] as String : null,
       progressId: progress is Map ? progress['id'] as String : null,

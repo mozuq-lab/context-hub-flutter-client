@@ -31,6 +31,7 @@ extension HubWeeklyProjects on HubViewState {
         lingering = weeklyLingering,
         stalled = weeklyStalledProgress,
         delegatedStale = weeklyDelegatedStale,
+        undecided = weeklyUndecided,
         concerns = weeklyConcerns,
         hinted = [
           for (final p in review.projects)
@@ -78,6 +79,7 @@ extension HubWeeklyProjects on HubViewState {
         lingering.isEmpty &&
         stalled.isEmpty &&
         delegatedStale.isEmpty &&
+        undecided.isEmpty &&
         concerns.isEmpty &&
         hinted.isEmpty) {
       body.add(const SizedBox(height: 12));
@@ -190,6 +192,44 @@ extension HubWeeklyProjects on HubViewState {
             padding: const EdgeInsets.only(top: 8),
             child: Text(
               'ほかに${review.delegatedStaleTotal - review.delegatedStale.length}件あります（動きの古い${review.delegatedStale.length}件だけを並べています）。',
+              style: const TextStyle(fontSize: 12),
+            ),
+          ),
+        );
+      }
+    }
+    if (undecided.isNotEmpty) {
+      body.add(
+        weeklyHeading(
+          '決めかねている問い（${undecided.length}件）',
+          key: const Key('weekly-undecided'),
+        ),
+      );
+      body.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text(
+            '選択肢を並べて${review.undecidedDays}日以上、まだ決めていない未解決です。項目を開いて選択肢から選んで解決にするか、選択肢を直す・外すを選んでください。',
+            style: const TextStyle(fontSize: 12),
+          ),
+        ),
+      );
+      body.add(
+        weeklyCard([
+          for (final r in undecided)
+            weeklyRow(
+              r,
+              head:
+                  '選択肢${r.$4.options.length}個・並べてから${waitingDays(r.$4.optionsSince ?? r.$1.date, today)}日',
+            ),
+        ]),
+      );
+      if (review.undecidedTotal > review.undecided.length) {
+        body.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'ほかに${review.undecidedTotal - review.undecided.length}件あります（並べた日の古い${review.undecided.length}件だけを並べています）。',
               style: const TextStyle(fontSize: 12),
             ),
           ),

@@ -365,6 +365,43 @@ extension CaptureServiceItemMarks on CaptureService {
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
   });
 
+  /// 未解決に選択肢を並べる依頼。[options]は変更後の並びの全体（2〜4個）で、nullで外す。決めるときは[saveItemResolution]の`chosen`で送る。
+  Future<CaptureResult> saveItemOptions(
+    String operationId,
+    String projectId,
+    NowItemRef item,
+    List<ItemOption>? options, {
+    int min = itemOptionsMin,
+    int max = itemOptionsMax,
+    int labelMaxChars = optionLabelChars,
+    int noteMaxChars = optionNoteChars,
+  }) => _serial(() async {
+    if (!_uuid.hasMatch(operationId) ||
+        !projectIdPattern.hasMatch(projectId) ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(item.key) ||
+        item.resolved ||
+        item.section != 'open' ||
+        (options == null
+            ? !item.choosing
+            : !validOptionList(
+                options,
+                min: min,
+                max: max,
+                labelMax: labelMaxChars,
+                noteMax: noteMaxChars,
+              ))) {
+      throw const FormatException('項目と選択肢を確認してください。');
+    }
+    final fields = <String, dynamic>{
+      'operation': 'item-options',
+      'project_id': projectId,
+      'item_key': item.key,
+      'options': options == null ? null : [for (final o in options) o.toJson()],
+      'confirmed': true,
+    };
+    return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
+  });
+
   /// 次の一手に「取りかかり中」の印を付ける依頼。[progress]は変更後の全体（始めた日と任意のひとこと）で、nullで外す。
   /// [expected]は本人が見た今の印（なければnull）。本体は今の印と違えば断る（別の端末で書き直したひとことを上書きしない）。
   Future<CaptureResult> saveItemProgress(
