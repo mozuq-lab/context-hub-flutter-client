@@ -371,6 +371,7 @@ class _HubShellState extends State<HubShell> {
                 'review' => '確認待ち',
                 'search' => '検索',
                 'ask' => '記録に聞く',
+                'research' => '調べてまとめる',
                 'basket' => '文脈かご',
                 'recents' => '最近開いたもの',
                 'people' => '人',

@@ -13,6 +13,7 @@ part 'models/schedules.dart';
 part 'models/projects.dart';
 part 'models/reviews.dart';
 part 'models/records.dart';
+part 'models/research.dart';
 part 'models/system.dart';
 
 String digest(String value) => sha256.convert(utf8.encode(value)).toString();

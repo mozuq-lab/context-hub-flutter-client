@@ -28,9 +28,11 @@ extension _CaptureDrafts on _CaptureDialogState {
         await _drafts.remove(key);
         return;
       }
-      if (!mounted || text.text != (draft?.text ?? '')) return;
+      if (!mounted || text.text != _seedText) return;
       text.text = stored.text;
-      kind = widget.answer != null ? 'memo' : stored.kind;
+      kind = widget.answer != null || widget.research != null
+          ? 'memo'
+          : stored.kind;
       project = draft != null
           ? draft.projectId
           : stored.project != null && projects.containsKey(stored.project)

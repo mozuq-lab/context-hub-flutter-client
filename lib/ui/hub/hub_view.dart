@@ -4,6 +4,7 @@ import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../ask_view.dart';
+import '../research_view.dart';
 import '../labels.dart';
 import '../parts.dart';
 import '../review_view.dart';
@@ -205,6 +206,14 @@ class HubViewState extends State<HubView> {
         ),
       );
       children.add(AskPanel(controller: c, onRecord: open));
+    } else if (page == 'research') {
+      children.add(
+        title(
+          '調べてまとめる',
+          'AIがWebを調べ、関係する記録も踏まえて資料の下書きを書きます。直して資料として保存できます。\n読み込み: ${timeLabel(repo.snapshot.loadedAt)}',
+        ),
+      );
+      children.add(ResearchPanel(controller: c, onRecord: open));
     } else if (page == 'recents') {
       children.addAll(recentsView());
     } else if (page == 'basket') {

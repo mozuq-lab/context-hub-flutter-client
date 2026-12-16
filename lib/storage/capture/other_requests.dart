@@ -106,6 +106,34 @@ extension CaptureServiceOtherRequests on CaptureService {
     );
   });
 
+  /// 「調べてまとめる」の依頼。本文が調べることで、[project]は任意（そのプロジェクトの記録を渡す）。
+  /// [useRecords]がfalseなら、記録を渡さずWebだけで調べる（`records: false`）。
+  Future<CaptureResult> saveResearch(
+    String operationId,
+    String question,
+    String? project,
+    bool useRecords,
+  ) => _serial(() async {
+    final text = question.trim();
+    if (!_uuid.hasMatch(operationId) ||
+        text.isEmpty ||
+        text.length > researchQuestionChars ||
+        (project != null && !projectIdPattern.hasMatch(project))) {
+      throw const FormatException('調べることは1〜$researchQuestionChars文字で入力してください。');
+    }
+    final fields = <String, dynamic>{
+      'operation': 'research',
+      'project': ?project,
+      if (!useRecords) 'records': false,
+    };
+    return _saveRequest(
+      operationId,
+      digest(jsonEncode(['research', text, project, useRecords])),
+      fields,
+      text,
+    );
+  });
+
   /// 端末間でそろえる好み。本文は[encodePreferencesPayload]で作ったJSON。
   Future<CaptureResult> savePreferences(String operationId, String payload) =>
       _serial(() async {

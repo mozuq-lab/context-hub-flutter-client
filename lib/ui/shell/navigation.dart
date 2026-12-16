@@ -492,6 +492,12 @@ extension _HubShellNavigation on _HubShellState {
                           page == 'ask') &&
                       shownInBrowse('ask'))
                     item('ask', '記録に聞く', Icons.question_answer_outlined),
+                  // 調べてまとめるは、本体で有効にしているとき（または依頼があるとき）だけメニューに出す。
+                  if ((repo?.intakeFeatures.research == true ||
+                          (repo?.researches.isNotEmpty ?? false) ||
+                          page == 'research') &&
+                      shownInBrowse('research'))
+                    item('research', '調べてまとめる', Icons.travel_explore),
                   // 文脈かごは、記録を入れたとき（または開いている間）だけメニューに出す。
                   if ((c.basket.ids.isNotEmpty || page == 'basket') &&
                       shownInBrowse('basket'))

@@ -210,6 +210,32 @@ extension HubControllerOtherRequests on HubController {
     );
   }
 
+  /// 「調べてまとめる」の依頼を保存する。本体が次のAI読み取りのときに調べ、下書きが同期で届く。
+  Future<CaptureResult> requestResearch(
+    String question,
+    String? project, {
+    bool useRecords = true,
+  }) {
+    final text = question.trim();
+    if (text.isEmpty || text.length > researchQuestionChars) {
+      throw StateError('調べることは1〜$researchQuestionChars文字で入力してください。');
+    }
+    return _confirmedRequest(
+      (parsed) {
+        if (!parsed.intakeFeatures.research) {
+          throw StateError('今は「調べてまとめる」を使えません。Mac miniの本体を更新するか、この機能をオンにしてください。');
+        }
+        if (project != null && !parsed.projects.containsKey(project)) {
+          throw StateError('プロジェクトが見つかりません。選び直してください。');
+        }
+        // 同じ依頼を頼み直す場合も、新しい依頼として送る（Webの情報は変わるため）。
+        return 'research/${digest('$text\n${project ?? ''}\n$useRecords')}/${parsed.researches.length}';
+      },
+      (service, parsed, operation) =>
+          service.saveResearch(operation, text, project, useRecords),
+    );
+  }
+
   /// 「片付いたかも」が違うとき、そのメモからの候補を見送る依頼を保存する。項目の完了・解決は変えない。
   Future<CaptureResult> requestHintDismiss(
     String projectId,
