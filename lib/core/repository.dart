@@ -14,11 +14,15 @@ import 'milestones.dart';
 import 'revisits.dart';
 import 'excerpts.dart';
 import 'metrics.dart';
+import 'concerns.dart';
+import 'looking_back.dart';
 
 export 'milestones.dart';
 export 'revisits.dart';
 export 'excerpts.dart';
 export 'metrics.dart';
+export 'concerns.dart';
+export 'looking_back.dart';
 
 part 'repository/intake.dart';
 part 'repository/intake/kinds.dart';
@@ -42,6 +46,7 @@ part 'repository/day_view.dart';
 part 'repository/tags.dart';
 part 'repository/milestones_revisits.dart';
 part 'repository/excerpts_metrics.dart';
+part 'repository/concerns_looking_back.dart';
 
 /// 元の入力と訂正のチェーン、有効な処理記録、関連するプロジェクト。
 typedef _Unit = ({
@@ -195,6 +200,13 @@ class HubRepository {
   /// 反映を待っている数字の並びの依頼（プロジェクトごと）と、値の依頼（数字のIDごと）。
   final Map<String, String> _outstandingMetrics = {};
   final Map<String, String> _outstandingMetricValues = {};
+
+  /// プロジェクトの懸念（プロジェクトごとに最後の記録）と、記録のID（反映の確認に使う）。
+  final Map<String, ProjectConcerns> _concerns = {};
+  final Set<String> _concernRecordIds = {};
+
+  /// 反映を待っている懸念の依頼（プロジェクトごと）。
+  final Map<String, String> _outstandingConcerns = {};
 
   /// 反映を待っている、続いていない定例を「そのまま」にする依頼（項目キーごと）。
   final Map<String, String> _outstandingRoundKeeps = {};
@@ -600,6 +612,7 @@ class HubRepository {
     _readRevisits();
     _readExcerpts();
     _readMetrics();
+    _readConcerns();
     _readIntake();
     _hideTakenOver();
     _readDigest();

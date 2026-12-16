@@ -9,6 +9,7 @@ import '../notice.dart';
 import '../parts.dart';
 import '../review_view.dart';
 import 'home_page.dart';
+import 'concern_section.dart';
 import 'due_load_section.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
@@ -75,7 +76,8 @@ extension HubWeekly on HubViewState {
           weeklyEmptyProjects.length +
           weeklyLingering.length +
           weeklyStalledProgress.length +
-          weeklyDelegatedStale.length,
+          weeklyDelegatedStale.length +
+          weeklyConcerns.length,
     ),
     'stale': (
       body: weeklyStaleStep,

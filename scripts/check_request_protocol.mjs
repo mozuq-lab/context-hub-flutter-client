@@ -7,9 +7,9 @@ import {copyFile,mkdir,mkdtemp,readFile,rm,stat,utimes,writeFile} from 'node:fs/
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join,basename,dirname} from 'node:path';
-import {parseIntake,defaultConfig,Vault,ingest,organize,MockLlm,readItemResolutions,readItemSchedules,activeSchedules,readNowItems,readHintDismissals,readGitDrafts,readRereads,rebuildDashboard,readInputs,readItemOccurrences,readAskRecords,answerPending,readClientPreferences,readItemEfforts,readItemContexts,readItemReferences,readItemSteps,readOrganizeRetries,readProjectAreaChanges,readProjects,readReceipts,readItemWaits,readItemSomedays,readSomedayReviews,somedayListPath,readWeeklyReviews,weeklyReviewPath,readReferenceMarks,rebuildReferences,readReferenceIndex,readItemBlocks,readDayCloses,currentDayNote,readItemProgress,readItemAgendas,rebuildPeople,readItemRoundKeeps,readProjectMilestones,latestMilestones,readItemMilestones,readRecordRevisits,latestRevisits,readItemPromises,readItemDelegations,readRecordExcerpts,activeExcerpts,readProjectMetrics,latestMetrics,readMetricValues,metricSeries,referencesPath} from '../vendor/context-hub/packages/core/dist/index.js';
+import {parseIntake,defaultConfig,Vault,ingest,organize,MockLlm,readItemResolutions,readItemSchedules,activeSchedules,readNowItems,readHintDismissals,readGitDrafts,readRereads,rebuildDashboard,readInputs,readItemOccurrences,readAskRecords,answerPending,readClientPreferences,readItemEfforts,readItemContexts,readItemReferences,readItemSteps,readOrganizeRetries,readProjectAreaChanges,readProjects,readReceipts,readItemWaits,readItemSomedays,readSomedayReviews,somedayListPath,readWeeklyReviews,weeklyReviewPath,readReferenceMarks,rebuildReferences,readReferenceIndex,readItemBlocks,readDayCloses,currentDayNote,readItemProgress,readItemAgendas,rebuildPeople,readItemRoundKeeps,readProjectMilestones,latestMilestones,readItemMilestones,readRecordRevisits,latestRevisits,readItemPromises,readItemDelegations,readRecordExcerpts,activeExcerpts,readProjectMetrics,latestMetrics,readMetricValues,metricSeries,readProjectConcerns,latestConcerns,referencesPath} from '../vendor/context-hub/packages/core/dist/index.js';
 const [file,fixture,out,mode]=process.argv.slice(2),raw=await readFile(file,'utf8'),path=`Input/${basename(file)}`,packet=parseIntake(path,raw,8000);
-assert.ok(['item-resolution','item-hint-dismiss','item-schedule','item-effort','item-contexts','item-references','item-steps','project-area','organize-retry','item-wait','item-someday','someday-review','weekly-review','item-occurrence','ask','client-preferences','git-draft-dismiss','reference-mark','item-blocks','day-close','item-progress','item-agenda','item-promise','item-delegation','item-round-keep','project-milestones','item-milestone','record-revisit','record-excerpt','project-metrics','metric-value','capture','correct'].includes(packet.operation));
+assert.ok(['item-resolution','item-hint-dismiss','item-schedule','item-effort','item-contexts','item-references','item-steps','project-area','organize-retry','item-wait','item-someday','someday-review','weekly-review','item-occurrence','ask','client-preferences','git-draft-dismiss','reference-mark','item-blocks','day-close','item-progress','item-agenda','item-promise','item-delegation','item-round-keep','project-milestones','item-milestone','record-revisit','record-excerpt','project-metrics','metric-value','project-concerns','capture','correct'].includes(packet.operation));
 const root=await mkdtemp(join(tmpdir(),'ctx-request-protocol-'));
 try{
  const config=defaultConfig(join(root,'vault'),join(root,'state')),vault=new Vault(config);await vault.init();
@@ -239,6 +239,16 @@ try{
   const shape=m=>({name:m.name,unit:m.unit??null,direction:m.direction,target:m.target??null,target_on:m.target_on??null});
   assert.deepEqual(latest.metrics.map(shape),packet.metrics.map(shape));
   packet.metrics.forEach((m,i)=>{if(m.id)assert.equal(latest.metrics[i].id,m.id);});
+ }else if(packet.operation==='project-concerns'){
+  // 変更後の並び全体がそのまま今の並びになる。新しく足した懸念にはIDが付き、既にある懸念はIDを保つ。閉じた懸念はclosedに残る。
+  assert.deepEqual({projectId:ack.result.projectId,deduped:ack.result.deduped},{projectId:packet.project_id,deduped:false});
+  const {records}=await readProjectConcerns(vault),latest=latestConcerns(records,packet.project_id);
+  assert.equal(latest.id,ack.result.concernsId);assert.equal(latest.base,packet.base);assert.equal(latest.source_event_id,packet.request_id);
+  assert.deepEqual(latest.concerns.map(c=>c.id),ack.result.concernIds);
+  const shape=c=>({text:c.text,sign:c.sign??null,prep:c.prep??null,weight:c.weight,review_on:c.review_on??null});
+  assert.deepEqual(latest.concerns.map(shape),packet.concerns.map(shape));
+  packet.concerns.forEach((c,i)=>{if(c.id)assert.equal(latest.concerns[i].id,c.id);if(c.reviewed)assert.ok(latest.concerns[i].reviewed_on);});
+  assert.deepEqual(latest.closed.map(c=>({id:c.id,outcome:c.outcome})),(packet.closed??[]).map(c=>({id:c.id,outcome:c.outcome})));
  }else if(packet.operation==='metric-value'){
   // 値（またはその日の取り消し）がそのまま記録され、その日の値になる。
   assert.deepEqual({projectId:ack.result.projectId,metric:ack.result.metric,on:ack.result.on,value:ack.result.value,deduped:ack.result.deduped},{projectId:packet.project_id,metric:packet.metric,on:packet.on,value:packet.value,deduped:false});
