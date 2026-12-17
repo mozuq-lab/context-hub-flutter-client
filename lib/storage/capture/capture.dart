@@ -212,6 +212,7 @@ extension CaptureServiceCapture on CaptureService {
     List<String>? contexts,
     String? due,
     RepeatRule? repeat,
+    String? firmness,
   }) => _serial(() async {
     final unassigned = projectId == unassignedScope;
     if (!_uuid.hasMatch(operationId) ||
@@ -222,6 +223,8 @@ extension CaptureServiceCapture on CaptureService {
         (due != null && !validScheduleDate(due)) ||
         // 繰り返しは期日があるときだけ付けられる。
         (repeat != null && (due == null || !repeat.wellFormed)) ||
+        (firmness != null &&
+            (due == null || !dueFirmnesses.contains(firmness))) ||
         (from != null &&
             (!inputIdPattern.hasMatch(from.inputId) ||
                 from.text.isEmpty ||
@@ -241,7 +244,7 @@ extension CaptureServiceCapture on CaptureService {
           text,
           if (from != null) [from.inputId, from.text, from.key],
           if (effort != null || contexts != null) [effort, contexts],
-          if (due != null) [due, repeat?.toJson()],
+          if (due != null) [due, repeat?.toJson(), ?firmness],
         ]),
       ),
       {
@@ -252,6 +255,7 @@ extension CaptureServiceCapture on CaptureService {
         'contexts': ?contexts,
         'due': ?due,
         'repeat': ?repeat?.toJson(),
+        'firmness': ?firmness,
         if (from != null)
           'meta': {
             'action_from_input': from.inputId,

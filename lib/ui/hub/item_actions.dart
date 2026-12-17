@@ -610,16 +610,23 @@ extension HubItemActions on HubViewState {
   /// 期日・見直す日（と繰り返し）を依頼する。依頼を保存できたらtrue。[projectId]は項目の置き場（プロジェクト未定もある）。
   Future<bool> scheduleItem(String projectId, NowItemRef item) async {
     // 繰り返しに対応した本体にだけ、繰り返しを選ばせて送る（古い本体は知らない欄を断るため）。
-    final repeatable = repo.intakeFeatures.repeat;
+    final repeatable = repo.intakeFeatures.repeat,
+        firmable = repo.intakeFeatures.firmness;
     final value =
         await showDialog<
-          ({String? due, String? reviewAfter, RepeatRule? repeat})
+          ({
+            String? due,
+            String? reviewAfter,
+            RepeatRule? repeat,
+            String? firmness,
+          })
         >(
           context: context,
           builder: (_) => ScheduleDialog(
             item: item,
             repeatSupported: repeatable,
             weekdaysSupported: repo.intakeFeatures.repeatWeekdays,
+            firmnessSupported: firmable,
             load: dueLoadOf(repo, hubToday()),
             scope: projectId,
           ),
@@ -627,6 +634,11 @@ extension HubItemActions on HubViewState {
     if (value == null || !mounted) return false;
     // 繰り返しを変えないときは送らない（本体は今の繰り返しを曜日ごと保つ）。
     final withRepeat = repeatable && value.repeat != item.repeat;
+    // 必ず・目安も変えたときだけ送る（送らなければ本体は今のまま保つ。期日を外すと外れる）。
+    final withFirmness =
+        firmable &&
+        value.due != null &&
+        value.firmness != (item.due == null ? null : item.firmness);
     try {
       final result = await c.requestItemSchedule(
         projectId,
@@ -635,6 +647,8 @@ extension HubItemActions on HubViewState {
         value.reviewAfter,
         withRepeat: withRepeat,
         repeat: withRepeat ? value.repeat : null,
+        withFirmness: withFirmness,
+        firmness: withFirmness ? value.firmness : null,
       );
       if (mounted) {
         notice(

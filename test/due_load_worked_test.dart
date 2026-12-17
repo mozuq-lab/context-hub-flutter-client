@@ -175,7 +175,10 @@ void main() {
     );
     expect(load.everyDay.map((x) => x.item.key), ['d']);
     expect(load.crowded.map((d) => d.date), ['2026-12-16']);
-    expect(load.rule, '今後14日のうち、期日が1日3件を超えるか、手間の目安の合計が4時間を超える日');
+    expect(
+      load.rule,
+      '今後14日のうち、期日が1日3件を超えるか、手間の目安の合計が4時間を超えるか、「必ず」の期日が2件以上ある日',
+    );
   });
 
   test('毎月の定例は本人が付けた日を覚え、短い月は月末に丸めて次の月で戻す', () {

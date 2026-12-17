@@ -27,7 +27,7 @@ final metricValueIdPattern = RegExp(r'^MVAL-[0-9A-HJKMNP-TV-Z]{26}$');
 bool _lineText(Object? value, int max) =>
     value is String &&
     value.isNotEmpty &&
-    value.length <= max &&
+    value.runes.length <= max &&
     !RegExp(
       r'[\p{Cc}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]',
       unicode: true,

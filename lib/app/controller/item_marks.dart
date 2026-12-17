@@ -13,9 +13,17 @@ extension HubControllerItemMarks on HubController {
     String? reviewAfter, {
     bool withRepeat = false,
     RepeatRule? repeat,
+    bool withFirmness = false,
+    String? firmness,
   }) {
     if (repeat != null && (!withRepeat || due == null)) {
       throw StateError('繰り返しには期日が必要です。');
+    }
+    if (firmness != null && (!withFirmness || due == null)) {
+      throw StateError('「必ず」「目安」には期日が必要です。');
+    }
+    if (firmness != null && !dueFirmnesses.contains(firmness)) {
+      throw StateError('「必ず」「目安」を選び直してください。');
     }
     return _requestItemMark(
       _markSchedule,
@@ -26,10 +34,20 @@ extension HubControllerItemMarks on HubController {
         final nextRepeat = withRepeat
             ? repeat
             : (due == null ? null : found.repeat);
+        // 必ず・目安も、送らなければ今のまま（期日を外すと外れる）。
+        final nextFirmness = due == null
+            ? null
+            : withFirmness
+            ? firmness
+            : found.firmness;
         if (found.due == due &&
             found.reviewAfter == reviewAfter &&
-            found.repeat == nextRepeat) {
+            found.repeat == nextRepeat &&
+            (found.due == null ? null : found.firmness) == nextFirmness) {
           throw StateError('日付は変わっていません。');
+        }
+        if (withFirmness && !parsed.intakeFeatures.firmness) {
+          throw StateError('Mac miniの本体が期日の「必ず」「目安」に対応していません。本体を更新してください。');
         }
         if (withRepeat && !parsed.intakeFeatures.repeat) {
           throw StateError('Mac miniの本体が繰り返しに対応していません。本体を更新してください。');
@@ -42,7 +60,7 @@ extension HubControllerItemMarks on HubController {
       // 依頼する日付を含め、同じ内容の再試行だけを同じ操作として扱う。引き継いだ日付は項目のキーに記録がないため、
       // 現在の日付のIDも含める。
       key: (parsed, found) =>
-          '${found.scheduleId ?? '-'}/${due ?? '-'}/${reviewAfter ?? '-'}${withRepeat ? '/${repeat == null ? 'none' : '${repeat.unit}${repeat.every}${repeat.weekdays == null ? '' : '-${repeat.weekdays!.join()}'}'}' : ''}',
+          '${found.scheduleId ?? '-'}/${due ?? '-'}/${reviewAfter ?? '-'}${withRepeat ? '/${repeat == null ? 'none' : '${repeat.unit}${repeat.every}${repeat.weekdays == null ? '' : '-${repeat.weekdays!.join()}'}'}' : ''}${withFirmness ? '/${firmness ?? 'none'}' : ''}',
       save: (service, operation, item) => service.saveItemSchedule(
         operation,
         projectId,
@@ -51,6 +69,8 @@ extension HubControllerItemMarks on HubController {
         reviewAfter,
         withRepeat: withRepeat,
         repeat: repeat,
+        withFirmness: withFirmness,
+        firmness: firmness,
       ),
     );
   }

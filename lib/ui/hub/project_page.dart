@@ -6,6 +6,7 @@ import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../dialogs/capture_dialog.dart';
 import '../dialogs/concern_dialog.dart';
+import '../dialogs/goal_dialog.dart';
 import '../guided_view.dart';
 import '../labels.dart';
 import '../markdown_view.dart';
@@ -15,6 +16,7 @@ import '../policy_views.dart';
 import '../save_checks.dart';
 import 'concern_section.dart';
 import 'flow_section.dart';
+import 'goal_section.dart';
 import 'home_page.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
@@ -234,6 +236,7 @@ extension HubProjectPage on HubViewState {
         ),
       projectOutcome(project, editable),
       projectArea(project, editable),
+      projectGoals(project),
       milestonesPanel(project, editable),
       metricsPanel(project, editable),
       concernsPanel(project, editable),
@@ -458,6 +461,20 @@ extension HubProjectPage on HubViewState {
                   enabled: mergeable && sources.isEmpty,
                   value: () => mergeProject(project),
                   child: const Text('ほかのプロジェクトへ統合'),
+                ),
+              // 期間のある目標を置き、このプロジェクトを結ぶ（ほかの目標に結ぶのはホームの目標の「…」から）。
+              if (repo.intakeFeatures.goals &&
+                  !project.merged &&
+                  project.lifecycle == 'active')
+                PopupMenuItem(
+                  key: const Key('project-goal-add'),
+                  enabled:
+                      goalsEditable &&
+                      (repo.goals?.goals.length ?? 0) <
+                          repo.intakeFeatures.goalLimits!.max,
+                  value: () =>
+                      editGoal(context, c, null, withProject: project.id),
+                  child: const Text('目標を置いてこのプロジェクトを結ぶ'),
                 ),
               if (canAddConcerns(project))
                 PopupMenuItem(

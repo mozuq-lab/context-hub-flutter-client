@@ -429,7 +429,9 @@ extension HubRepositoryReviews on HubRepository {
                 !const ['next', 'open'].contains(e['section']) ||
                 e['label'] is! String ||
                 e['text'] is! String ||
-                !validScheduleDate(e[kind == 'dated' ? 'due' : 'since']) ||
+                !validScheduleDate(
+                  e[kind == 'dated' || kind == 'soft' ? 'due' : 'since'],
+                ) ||
                 (kind == 'dated' &&
                     !const [
                       'overdue',
@@ -445,7 +447,9 @@ extension HubRepositoryReviews on HubRepository {
                 section: e['section'] as String,
                 label: e['label'] as String,
                 text: e['text'] as String,
-                date: e[kind == 'dated' ? 'due' : 'since'] as String,
+                date:
+                    e[kind == 'dated' || kind == 'soft' ? 'due' : 'since']
+                        as String,
                 bucket: kind == 'dated' ? e['bucket'] as String : null,
                 check: kind == 'waiting' && e['check'] == true,
               ),
@@ -575,6 +579,16 @@ extension HubRepositoryReviews on HubRepository {
         concernQuietDays: j['concern_quiet_days'] == null
             ? concernQuietDays
             : days(j['concern_quiet_days']),
+        // 目安を過ぎたままの項目。1件でもあるときだけ書かれる（対応前の本体にはない）。
+        softLate: j['soft_late'] == null
+            ? const []
+            : items(j['soft_late'], 'soft'),
+        softLateTotal: j['soft_late_total'] == null
+            ? 0
+            : count(j['soft_late_total']),
+        softLateDays: j['soft_late_days'] == null
+            ? softLateReviewDays
+            : days(j['soft_late_days']),
         dated: items(j['dated'], 'dated'),
         datedTotal: count(j['dated_total']),
         somedayTotal: count(someday['total']),

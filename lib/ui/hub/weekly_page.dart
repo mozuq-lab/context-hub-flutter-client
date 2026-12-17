@@ -11,6 +11,7 @@ import '../review_view.dart';
 import 'home_page.dart';
 import 'concern_section.dart';
 import 'due_load_section.dart';
+import 'goal_section.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'insights_section.dart';
@@ -77,7 +78,8 @@ extension HubWeekly on HubViewState {
           weeklyLingering.length +
           weeklyStalledProgress.length +
           weeklyDelegatedStale.length +
-          weeklyConcerns.length,
+          weeklyConcerns.length +
+          weeklyGoals.length,
     ),
     'stale': (
       body: weeklyStaleStep,
@@ -91,7 +93,8 @@ extension HubWeekly on HubViewState {
       body: weeklyDatesStep,
       // 期限の来た続いていない定例は、期日の行と定例の行の両方に出るので、項目ごとに1つと数える。
       remaining: (_) => {
-        for (final r in [...weeklyDated, ...weeklyLagging]) r.$1.key,
+        for (final r in [...weeklyDated, ...weeklyLagging, ...weeklySoftLate])
+          r.$1.key,
       }.length,
     ),
     'someday': (

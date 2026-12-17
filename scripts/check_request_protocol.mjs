@@ -1,5 +1,5 @@
 // Dartが保存したNOW項目の完了・解決報告と、本人が追加する次の一手（行動）と「誤りとして外す」報告、期日・見直す日（と繰り返し）・手間の目安・場所・道具の札・連絡待ち・「いつかやる」・次に話すことの依頼、「いつかやる」の見直し、週次レビューの「見直した」、定例の回の完了・見送り、記録に聞くの問い、調べてまとめるの依頼、端末間でそろえる好み、「片付いたかも」の見送り、作業記録の下書きの見送り、下書きから作った入力、メモの続き、メモの訂正のREQを、
-// 手順・領域・整理のやり直しの依頼、先に済ませること・1日の締め（明日へのひとことを消すを含む）・取りかかり中の依頼、続いていない定例の「そのまま」の依頼、ファイルを添えたメモ（files/<受付ID>に置いたファイル）も含む。
+// 手順・領域・整理のやり直しの依頼、先に済ませること・1日の締め（明日へのひとことを消すを含む）・取りかかり中の依頼、続いていない定例の「そのまま」の依頼、ファイルを添えたメモ（files/<受付ID>に置いたファイル）、期日の「必ず」「目安」、期間のある目標の依頼も含む。
 // 固定参照の本体が受理して反映するかを検査する。fixtureには前回の出力（ファイルの対応表）も渡せる。
 // 4番目の引数に stale を渡すと、古い訂正対象への訂正として本体が受付を断り、理由を記録することを確認する。
 import assert from 'node:assert/strict';
@@ -7,9 +7,9 @@ import {copyFile,mkdir,mkdtemp,readFile,rm,stat,utimes,writeFile} from 'node:fs/
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join,basename,dirname} from 'node:path';
-import {parseIntake,defaultConfig,Vault,ingest,organize,MockLlm,readItemResolutions,readItemSchedules,activeSchedules,readNowItems,readHintDismissals,readGitDrafts,readRereads,rebuildDashboard,readInputs,readItemOccurrences,readAskRecords,answerPending,readResearchRecords,researchPending,MockResearchAgent,readClientPreferences,readItemEfforts,readItemContexts,readItemReferences,readItemSteps,readOrganizeRetries,readProjectAreaChanges,readProjects,readReceipts,readItemWaits,readItemSomedays,readSomedayReviews,somedayListPath,readWeeklyReviews,weeklyReviewPath,readReferenceMarks,rebuildReferences,readReferenceIndex,readItemBlocks,readDayCloses,currentDayNote,readItemProgress,readItemAgendas,rebuildPeople,readItemRoundKeeps,readProjectMilestones,latestMilestones,readItemMilestones,readRecordRevisits,latestRevisits,readItemPromises,readItemDelegations,readItemOptions,buildHistory,readRecordExcerpts,activeExcerpts,readProjectMetrics,latestMetrics,readMetricValues,metricSeries,readProjectConcerns,latestConcerns,referencesPath} from '../vendor/context-hub/packages/core/dist/index.js';
+import {parseIntake,defaultConfig,Vault,ingest,organize,MockLlm,readItemResolutions,readItemSchedules,activeSchedules,readNowItems,readHintDismissals,readGitDrafts,readRereads,rebuildDashboard,readInputs,readItemOccurrences,readAskRecords,answerPending,readResearchRecords,researchPending,MockResearchAgent,readClientPreferences,readItemEfforts,readItemContexts,readItemReferences,readItemSteps,readOrganizeRetries,readProjectAreaChanges,readProjects,readReceipts,readItemWaits,readItemSomedays,readSomedayReviews,somedayListPath,readWeeklyReviews,weeklyReviewPath,readReferenceMarks,rebuildReferences,readReferenceIndex,readItemBlocks,readDayCloses,currentDayNote,readItemProgress,readItemAgendas,rebuildPeople,readItemRoundKeeps,readProjectMilestones,latestMilestones,readItemMilestones,readRecordRevisits,latestRevisits,readItemPromises,readItemDelegations,readItemOptions,buildHistory,readRecordExcerpts,activeExcerpts,readProjectMetrics,latestMetrics,readMetricValues,metricSeries,readProjectConcerns,latestConcerns,readGoals,latestGoals,referencesPath} from '../vendor/context-hub/packages/core/dist/index.js';
 const [file,fixture,out,mode]=process.argv.slice(2),raw=await readFile(file,'utf8'),path=`Input/${basename(file)}`,packet=parseIntake(path,raw,8000);
-assert.ok(['item-resolution','item-hint-dismiss','item-schedule','item-effort','item-contexts','item-references','item-steps','project-area','organize-retry','item-wait','item-someday','someday-review','weekly-review','item-occurrence','ask','research','client-preferences','git-draft-dismiss','reference-mark','item-blocks','day-close','item-progress','item-agenda','item-promise','item-delegation','item-options','item-round-keep','project-milestones','item-milestone','record-revisit','record-excerpt','project-metrics','metric-value','project-concerns','capture','correct'].includes(packet.operation));
+assert.ok(['item-resolution','item-hint-dismiss','item-schedule','item-effort','item-contexts','item-references','item-steps','project-area','organize-retry','item-wait','item-someday','someday-review','weekly-review','item-occurrence','ask','research','client-preferences','git-draft-dismiss','reference-mark','item-blocks','day-close','item-progress','item-agenda','item-promise','item-delegation','item-options','item-round-keep','project-milestones','item-milestone','record-revisit','record-excerpt','project-metrics','metric-value','project-concerns','goals','capture','correct'].includes(packet.operation));
 const root=await mkdtemp(join(tmpdir(),'ctx-request-protocol-'));
 try{
  const config=defaultConfig(join(root,'vault'),join(root,'state')),vault=new Vault(config);await vault.init();
@@ -79,7 +79,9 @@ try{
   if(packet.repeat!==undefined)assert.deepEqual(record.repeat??null,sent&&packet.due?{...sent,...(sent.unit==='month'?{day:Number(packet.due.slice(8))}:{})}:null);
   // 項目一覧では、曜日の指定をrepeatの外（scheduleのweekdays）に書く（曜日を知らない版のアプリがrepeatを読めるように）。
   const listed=(()=>{if(!record.repeat)return {};const {weekdays,...base}=record.repeat;return {repeat:base,...(weekdays?{weekdays}:{})};})();
-  assert.deepEqual(item.schedule,clearing?null:{id:record.id,due:packet.due,review_after:packet.review_after,...listed});
+  // 必ず・目安は、送った依頼はそのとおりに（nullなら外す）、省いた依頼は前の値を保つ。期日のない記録には付かない。
+  if(packet.firmness!==undefined)assert.equal(record.firmness??null,packet.due?packet.firmness:null);
+  assert.deepEqual(item.schedule,clearing?null:{id:record.id,due:packet.due,review_after:packet.review_after,...listed,...(record.firmness?{firmness:record.firmness}:{})});
   assert.equal(activeSchedules((await readItemSchedules(vault)).records).has(packet.item_key),!clearing);
  }else if(packet.operation==='item-effort'){
   // 変更後の目安がそのまま記録され、NOWの項目一覧に反映される。nullなら外す。
@@ -272,6 +274,16 @@ try{
   assert.deepEqual(latest.concerns.map(shape),packet.concerns.map(shape));
   packet.concerns.forEach((c,i)=>{if(c.id)assert.equal(latest.concerns[i].id,c.id);if(c.reviewed)assert.ok(latest.concerns[i].reviewed_on);});
   assert.deepEqual(latest.closed.map(c=>({id:c.id,outcome:c.outcome})),(packet.closed??[]).map(c=>({id:c.id,outcome:c.outcome})));
+ }else if(packet.operation==='goals'){
+  // 変更後の並び全体がそのまま今の並びになる。新しく足した目標にはIDが付き、既にある目標はIDを保つ。閉じた目標はclosedに残る。
+  assert.equal(ack.result.deduped,false);
+  const {records}=await readGoals(vault),latest=latestGoals(records);
+  assert.equal(latest.id,ack.result.goalsId);assert.equal(latest.base,packet.base);assert.equal(latest.source_event_id,packet.request_id);
+  assert.deepEqual(latest.goals.map(g=>g.id),ack.result.goalIds);
+  const shape=g=>({title:g.title,done_when:g.done_when??null,start:g.start,end:g.end,project_ids:g.project_ids});
+  assert.deepEqual(latest.goals.map(shape),packet.goals.map(shape));
+  packet.goals.forEach((g,i)=>{if(g.id)assert.equal(latest.goals[i].id,g.id);});
+  assert.deepEqual(latest.closed.map(c=>({id:c.id,outcome:c.outcome,note:c.note??null})),(packet.closed??[]).map(c=>({id:c.id,outcome:c.outcome,note:c.note??null})));
  }else if(packet.operation==='metric-value'){
   // 値（またはその日の取り消し）がそのまま記録され、その日の値になる。
   assert.deepEqual({projectId:ack.result.projectId,metric:ack.result.metric,on:ack.result.on,value:ack.result.value,deduped:ack.result.deduped},{projectId:packet.project_id,metric:packet.metric,on:packet.on,value:packet.value,deduped:false});
@@ -388,6 +400,7 @@ try{
    assert.equal(item.schedule?.due,packet.due);
    assert.deepEqual(item.schedule.repeat?{unit:item.schedule.repeat.unit,every:item.schedule.repeat.every,...(item.schedule.weekdays?{weekdays:item.schedule.weekdays}:{})}:null,packet.repeat??null);
    assert.equal((await readItemSchedules(vault)).records.filter(r=>r.input_id===saved.id).length,1);
+   assert.equal(item.schedule.firmness??null,packet.firmness??null);
   }
   // 本人が追加した行動を移した（元の行が行動の）ときは、元の行動はどの置き場の一覧からも外れる。
   if(packet.meta)for(const p of ['_unassigned',...(await vault.files('90_system/now-items')).map(f=>basename(f,'.json')).filter(x=>x!=='_unassigned')])assert.ok(!((await readNowItems(vault,p))?.items??[]).some(i=>i.action&&i.input_id===packet.meta.action_from_input));

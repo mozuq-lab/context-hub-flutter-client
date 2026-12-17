@@ -14,7 +14,7 @@ final revisitIdPattern = RegExp(r'^RRV-[0-9A-HJKMNP-TV-Z]{26}$');
 bool validRevisitNote(Object? value, [int max = revisitNoteChars]) =>
     value is String &&
     value.isNotEmpty &&
-    value.length <= max &&
+    value.runes.length <= max &&
     !RegExp(
       r'[\p{Cc}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]',
       unicode: true,

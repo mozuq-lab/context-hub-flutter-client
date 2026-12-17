@@ -453,3 +453,75 @@ final _projectConcernsKind = _IntakeKind(
   apply: (repo, read, scan) =>
       repo._concernsRequest(read.item, read.m, read.recordId),
 );
+
+bool _goalRequestEntry(Object? raw) =>
+    raw is Map &&
+    raw.keys.every(
+      (k) => const [
+        'id',
+        'title',
+        'done_when',
+        'start',
+        'end',
+        'project_ids',
+      ].contains(k),
+    ) &&
+    (!raw.containsKey('id') ||
+        raw['id'] is String && goalIdPattern.hasMatch(raw['id'])) &&
+    validGoalText(raw['title'], 1000) &&
+    (raw['done_when'] == null || validGoalText(raw['done_when'], 1000)) &&
+    validScheduleDate(raw['start']) &&
+    validScheduleDate(raw['end']) &&
+    raw['project_ids'] is List &&
+    (raw['project_ids'] as List).length <= 100 &&
+    (raw['project_ids'] as List).every(
+      (p) => p is String && projectIdPattern.hasMatch(p),
+    );
+
+bool _goalCloseEntry(Object? raw) =>
+    raw is Map &&
+    raw.keys.every((k) => const ['id', 'outcome', 'note'].contains(k)) &&
+    raw['id'] is String &&
+    goalIdPattern.hasMatch(raw['id']) &&
+    goalOutcomeLabels.containsKey(raw['outcome']) &&
+    (raw['note'] == null || validGoalText(raw['note'], 1000));
+
+/// 期間のある目標の並びの変更（変更後の目標の並び全体と、閉じる目標）。
+final _goalsKind = _IntakeKind(
+  const ['goals'],
+  check: (repo, m, doc) {
+    final list = m['goals'], closed = m['closed'];
+    _require(
+      _confirmedEmpty(m, doc) &&
+          m.containsKey('base') &&
+          (m['base'] == null ||
+              m['base'] is String &&
+                  goalsRecordIdPattern.hasMatch(m['base'])) &&
+          list is List &&
+          list.length <= 100 &&
+          list.every(_goalRequestEntry) &&
+          (closed == null ||
+              closed is List &&
+                  closed.length <= 100 &&
+                  closed.every(_goalCloseEntry)),
+    );
+  },
+  title: (repo, read) {
+    final m = read.m,
+        list = m['goals'] as List,
+        closed = (m['closed'] as List?) ?? const [];
+    return list.isEmpty && closed.isEmpty
+        ? '目標をすべて外す依頼'
+        : '目標の依頼（${list.length}件${closed.isEmpty ? '' : '・閉じる${closed.length}件'}）';
+  },
+  accept: (repo, read, r, ack, input) {
+    final ids = r['goalIds'];
+    _require(
+      ids is List &&
+          ids.length == (read.m['goals'] as List).length &&
+          ids.every((id) => id is String && goalIdPattern.hasMatch(id)),
+    );
+    read.recordId = _ackRecordId(r, 'goalsId', 'GLS');
+  },
+  apply: (repo, read, scan) => repo._goalsRequest(read.item, read.recordId),
+);

@@ -15,6 +15,7 @@ import 'revisits.dart';
 import 'excerpts.dart';
 import 'metrics.dart';
 import 'concerns.dart';
+import 'goals.dart';
 import 'looking_back.dart';
 
 export 'milestones.dart';
@@ -22,6 +23,7 @@ export 'revisits.dart';
 export 'excerpts.dart';
 export 'metrics.dart';
 export 'concerns.dart';
+export 'goals.dart';
 export 'looking_back.dart';
 
 part 'repository/intake.dart';
@@ -48,6 +50,7 @@ part 'repository/tags.dart';
 part 'repository/milestones_revisits.dart';
 part 'repository/excerpts_metrics.dart';
 part 'repository/concerns_looking_back.dart';
+part 'repository/goals.dart';
 
 /// 元の入力と訂正のチェーン、有効な処理記録、関連するプロジェクト。
 typedef _Unit = ({
@@ -211,6 +214,13 @@ class HubRepository {
 
   /// 反映を待っている懸念の依頼（プロジェクトごと）。
   final Map<String, String> _outstandingConcerns = {};
+
+  /// 期間のある目標（最後の記録）と、記録のID（反映の確認に使う）。記録がない・対応前の本体ではnull。
+  HubGoals? _goals;
+  final Set<String> _goalRecordIds = {};
+
+  /// 反映を待っている目標の依頼。
+  String? _outstandingGoals;
 
   /// 反映を待っている、続いていない定例を「そのまま」にする依頼（項目キーごと）。
   final Map<String, String> _outstandingRoundKeeps = {};
@@ -625,6 +635,7 @@ class HubRepository {
     _readExcerpts();
     _readMetrics();
     _readConcerns();
+    _readGoals();
     _readIntake();
     _hideTakenOver();
     _readDigest();

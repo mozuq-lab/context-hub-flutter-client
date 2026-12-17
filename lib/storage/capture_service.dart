@@ -6,6 +6,7 @@ import '../core/revisits.dart';
 import '../core/excerpts.dart';
 import '../core/metrics.dart';
 import '../core/concerns.dart';
+import '../core/goals.dart';
 import '../core/people.dart';
 import '../core/models.dart';
 import '../core/intake_features.dart' show unassignedScope;
@@ -25,6 +26,7 @@ part 'capture/review_requests.dart';
 part 'capture/withdraw.dart';
 part 'capture/excerpts_metrics.dart';
 part 'capture/concerns.dart';
+part 'capture/goals.dart';
 
 class CaptureResult {
   const CaptureResult(

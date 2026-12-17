@@ -23,11 +23,11 @@ const concernWeightLabels = {'high': '大', 'medium': '中', 'low': '小'};
 /// 閉じたときの結果（本体のconcernOutcomeLabelsと同じ）。
 const concernOutcomeLabels = {'occurred': '起きた', 'cleared': 'もう心配ない'};
 
-/// 本体のlineTextと同じ1行の文字の規則。
+/// 本体のlineTextと同じ1行の文字の規則。文字数は本体（zod 4の文字列の上限）と同じくコードポイントで数える（絵文字1つは1文字）。
 bool validConcernText(Object? value, int max) =>
     value is String &&
     value.isNotEmpty &&
-    value.length <= max &&
+    value.runes.length <= max &&
     !RegExp(
       r'[\p{Cc}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]',
       unicode: true,

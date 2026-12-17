@@ -4,6 +4,7 @@ import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../parts.dart';
+import 'goal_section.dart';
 import 'home_page.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
@@ -112,6 +113,8 @@ extension HubProjects on HubViewState {
       ),
       if (repo.projects.isEmpty && repo.pendingProjectCreations.isEmpty)
         Text('プロジェクトはまだありません。', style: Theme.of(context).textTheme.bodySmall),
+      // 期間のある目標（複数のプロジェクトを束ねる）。目標を置く入口もここに置く。
+      ...goalProjectsList(),
       ...group('ピン留め', 'pinned', pinned),
       ...group('進行中', 'active', active),
       ...group('休止・完了', 'rest', rest),

@@ -62,7 +62,7 @@ extension HubNext on HubViewState {
     // 末尾の番号はNOWでの並び順。期日とプロジェクトが同じ項目の順を保つために使う。
     // プロジェクトとNOWの行がnullの項目は、プロジェクトを決めずに本人が追加した行動。
     final front =
-            <ScheduleBucket, List<(HubProject?, NowEntry?, NowItemRef, int)>>{},
+            <DuePlacement, List<(HubProject?, NowEntry?, NowItemRef, int)>>{},
         resting = <(HubProject?, NowEntry?, NowItemRef, int)>[],
             // 次の回を待っている定例（繰り返しがあり、期日が今日より後）。期日の欄と一覧から外して下にたたむ（件数には含める）。
             // 毎日・毎週の定例が「7日以内」に出続けないようにする。
@@ -174,12 +174,9 @@ extension HubNext on HubViewState {
         } else if (round) {
           routines.add((project, entry, item, order));
         } else if (scheduleBucketLabels.containsKey(b.bucket)) {
-          front.putIfAbsent(b.bucket, () => []).add((
-            project,
-            entry,
-            item,
-            order,
-          ));
+          front
+              .putIfAbsent(duePlacement(b.bucket, item.firmness), () => [])
+              .add((project, entry, item, order));
         } else {
           rest.add(entry);
         }
@@ -242,7 +239,9 @@ extension HubNext on HubViewState {
         } else if (round) {
           routines.add((null, null, item, order));
         } else if (b != null && scheduleBucketLabels.containsKey(b.bucket)) {
-          front.putIfAbsent(b.bucket, () => []).add((null, null, item, order));
+          front
+              .putIfAbsent(duePlacement(b.bucket, item.firmness), () => [])
+              .add((null, null, item, order));
         } else {
           ownListed.add(item);
         }
@@ -540,20 +539,49 @@ extension HubNext on HubViewState {
                 : '進行中のプロジェクトに未解決はありません。',
           ),
         ),
-      for (final bucket in [
-        ScheduleBucket.overdue,
-        ScheduleBucket.today,
-        ScheduleBucket.week,
+      // 「必ず」の期限切れ・今日を先頭に、期限切れ・今日・7日以内と並べる。「目安」の期限切れは1行にたたむ（本体のHOMEと同じ）。
+      for (final place in [
+        DuePlacement.firm,
+        DuePlacement.overdue,
+        DuePlacement.today,
+        DuePlacement.week,
       ])
-        if (front[bucket] case final entries?) ...[
+        if (front[place] case final entries?) ...[
           sectionTitle(
             context,
-            '${scheduleBucketLabels[bucket]}（${entries.length}件）',
-            key: Key('next-bucket-${bucket.name}'),
-            color: bucket == ScheduleBucket.overdue ? scheme.error : null,
+            '${duePlacementLabels[place]}（${entries.length}件）',
+            key: Key('next-bucket-${place.name}'),
+            color: place == DuePlacement.overdue || place == DuePlacement.firm
+                ? scheme.error
+                : null,
           ),
+          if (place == DuePlacement.firm)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                '人や外部と約束した、期限切れ・今日の締め切りです。',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
           entryCard([for (final e in entries) crossEntry(e)]),
         ],
+      if (front[DuePlacement.softLate] case final late?) ...[
+        const SizedBox(height: 16),
+        Card(
+          child: ExpansionTile(
+            key: const Key('next-soft-late'),
+            title: Text('目安を過ぎた ${late.length}件'),
+            subtitle: Text(
+              '自分で決めた目安の日を過ぎた項目です（最も古い目安 ${dateWithWeekday(late.first.$3.due!)}）。付け直す・期日を外す・いつかやるへ移すを、各項目の「…」から選んでください。',
+            ),
+            childrenPadding: const EdgeInsets.fromLTRB(18, 0, 18, 6),
+            expandedCrossAxisAlignment: CrossAxisAlignment.start,
+            children: dividedRows([
+              for (final e in late) crossEntry(e),
+            ], gap: 4),
+          ),
+        ),
+      ],
       // 期日が重なる日は、期日の欄の後に置く（ずらす項目を選ぶため）。絞り込み中は出さない。
       if (section == 'next' && !filtering) ...dueLoadNext(),
       for (final project in projects)

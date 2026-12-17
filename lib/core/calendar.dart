@@ -99,7 +99,11 @@ CalendarEvent? dueEvent(
     date: due,
     // 本体の`calendar.titles: project`と同じく、本文を入れない設定では件名をプロジェクト名と欄の名前だけにする。
     title: hide(
-      '[期日] $projectTitle: ${withText ? _clip(body, _titleChars) : section}',
+      '[期日${item.firm
+          ? '・必ず'
+          : item.firmness == 'soft'
+          ? '・目安'
+          : ''}] $projectTitle: ${withText ? _clip(body, _titleChars) : section}',
     ),
     description: hide(
       [

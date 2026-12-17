@@ -72,6 +72,7 @@ Future<void> showActionAdd(
           contexts: null,
           due: null,
           repeat: null,
+          firmness: null,
         )
       : from == null
       ? c.actionDraft
@@ -100,6 +101,7 @@ Future<void> showActionAdd(
         repeatChoice: from == null && features.actionRepeat,
         weekdayChoice:
             from == null && features.actionRepeat && features.repeatWeekdays,
+        firmnessChoice: from == null && features.actionFirmness,
         multiple: from == null,
       ),
     );
@@ -139,6 +141,7 @@ Future<void> showActionAdd(
       contexts: value.contexts,
       due: value.due,
       repeat: value.repeat,
+      firmness: value.firmness,
     );
     final where = value.projectId == unassignedScope
         ? 'Mac miniで処理されるとプロジェクト未定の一覧に反映されます。'
@@ -152,6 +155,7 @@ Future<void> showActionAdd(
         contexts: value.contexts,
         due: value.due,
         repeat: value.repeat,
+        firmness: value.firmness,
       );
       final total = result.total, saved = result.saved, missing = total - saved;
       // 保存を確認できなかった1件は、保存と反映で確かめる。それより後の、保存していない行を残す。

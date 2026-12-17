@@ -157,6 +157,50 @@ String alignToWeekdays(String date, List<int> weekdays) {
   return day;
 }
 
+/// 期日の重み（本体のdueFirmnesses・dueFirmnessLabelsと同じ）。firmは人や外部と約束した締め切り、softは自分で決めた目安の日。
+const dueFirmnesses = ['firm', 'soft'];
+const dueFirmnessLabels = {'firm': '必ず', 'soft': '目安'};
+
+/// 「必ず」の期日が1日にこの件数以上重なる日は、件数・手間を問わず重なる日とする（本体のFIRM_CROWDEDと同じ。本体の`due_load.firm_crowded`で上書きする）。
+const firmCrowdedDefault = 2;
+
+/// 「目安」の期日を過ぎてこの日数以上たった項目を、週次レビューで付け直しを促す（本体のSOFT_LATE_REVIEW_DAYSと同じ）。
+const softLateReviewDays = 7;
+
+/// 期日の欄での置き場（本体のDuePlacementと同じ）。「必ず」の期限切れ・今日は先頭の「必ず」へ、「目安」の期限切れは1行の「目安を過ぎた」へまとめる。
+enum DuePlacement { firm, overdue, today, week, softLate }
+
+/// 期日の欄の見出し（本体のHOMEの「必ず」「期限切れ」「今日」「7日以内」「目安を過ぎた項目」と同じ）。
+const duePlacementLabels = {
+  DuePlacement.firm: '必ず',
+  DuePlacement.overdue: '期限切れ',
+  DuePlacement.today: '今日',
+  DuePlacement.week: '7日以内',
+  DuePlacement.softLate: '目安を過ぎた項目',
+};
+
+/// 本体のduePlacementと同じ。[bucket]は期限切れ・今日・7日以内のどれか。
+DuePlacement duePlacement(ScheduleBucket bucket, String? firmness) {
+  if (firmness == 'firm' &&
+      (bucket == ScheduleBucket.overdue || bucket == ScheduleBucket.today)) {
+    return DuePlacement.firm;
+  }
+  if (firmness == 'soft' && bucket == ScheduleBucket.overdue) {
+    return DuePlacement.softLate;
+  }
+  return switch (bucket) {
+    ScheduleBucket.overdue => DuePlacement.overdue,
+    ScheduleBucket.today => DuePlacement.today,
+    _ => DuePlacement.week,
+  };
+}
+
+/// 本体のdueNotesと同じ、期日の後ろに付ける繰り返しと重みの表示（「（毎週・必ず）」。どちらもなければ空）。
+String dueNotes(RepeatRule? repeat, String? firmness) {
+  final notes = [?repeat?.label, ?dueFirmnessLabels[firmness]].join('・');
+  return notes.isEmpty ? '' : '（$notes）';
+}
+
 /// 定例の今の回を片付ける操作。done: 今回を完了 / skip: 今回は見送る。
 const occurrenceActions = ['done', 'skip'];
 const occurrenceActionLabels = {'done': '今回を完了', 'skip': '今回は見送る'};

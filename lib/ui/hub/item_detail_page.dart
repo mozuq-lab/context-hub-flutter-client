@@ -307,7 +307,7 @@ extension HubItemDetail on HubViewState {
                 item.scheduled
                     ? [
                         if (item.due != null)
-                          '期日 ${item.due}${item.repeat == null ? '' : '（定例 ${item.repeat!.label}）'}',
+                          '期日 ${item.due}${dueNotes(item.repeat, item.firmness)}',
                         if (item.reviewAfter != null)
                           '見直す日 ${item.reviewAfter}',
                       ].join('・')

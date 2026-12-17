@@ -338,6 +338,13 @@ extension HubRepositoryNowItems on HubRepository {
       due: sc is Map ? sc['due'] as String? : null,
       reviewAfter: sc is Map ? sc['review_after'] as String? : null,
       repeat: repeat,
+      // 期日の重み（必ず・目安）。知らない値は重みなしとして読む（項目一覧全体は捨てない）。
+      firmness:
+          sc is Map &&
+              sc['due'] != null &&
+              dueFirmnesses.contains(sc['firmness'])
+          ? sc['firmness'] as String
+          : null,
       hints: r == null ? hints : const [],
       action: act is Map,
       fromInputId: from is Map ? from['input_id'] as String : null,

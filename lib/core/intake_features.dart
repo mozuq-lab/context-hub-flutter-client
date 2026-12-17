@@ -20,6 +20,7 @@ class IntakeFeatures {
     this.captureFields, {
     this.maxBackdateDays = defaultMaxBackdateDays,
     this.calendarTitles = 'item',
+    this.calendarDueDates = 'all',
     this.itemScheduleFields = const {},
     this.askEnabled = false,
     this.askMaxChars = askQuestionChars,
@@ -59,6 +60,7 @@ class IntakeFeatures {
     this.excerptLimits,
     this.metricLimits,
     this.concernLimits,
+    this.goalLimits,
     this.lookingBack,
   });
   static const none = IntakeFeatures._({}, {});
@@ -73,6 +75,9 @@ class IntakeFeatures {
 
   /// 期日のカレンダーの件名の設定（本体の`calendar.titles`）。`project`なら予定に項目の本文を入れない。
   final String calendarTitles;
+
+  /// 期日のカレンダーに入れる期日（本体の`calendar.dueDates`）。`firm`なら本人が「必ず」を付けた期日だけ。古い本体ではすべて。
+  final String calendarDueDates;
 
   /// 期日の依頼（item-schedule）に添えられる欄。`repeat`は定例の繰り返し。
   final Set<String> itemScheduleFields;
@@ -357,6 +362,31 @@ class IntakeFeatures {
   bool get concerns =>
       operations.contains('project-concerns') && concernLimits != null;
 
+  /// 期間のある目標の上限（`goals`: 数・名前・達成の目安・ひとことの文字数、1つの目標に結べるプロジェクトの数、期間の上限の日数、
+  /// 結んだプロジェクトがどれも動いていない目標を週次レビューに出す日数）。対応前の本体はnull。
+  final ({
+    int max,
+    int titleMaxChars,
+    int doneWhenMaxChars,
+    int noteMaxChars,
+    int projectsMax,
+    int spanDaysMax,
+    int quietDays,
+  })?
+  goalLimits;
+
+  /// 期間のある目標を置き・結び・閉じられる（goals）。
+  bool get goals => operations.contains('goals') && goalLimits != null;
+
+  /// 期日に「必ず」「目安」を付けられる（item-scheduleの`firmness`）。
+  bool get firmness =>
+      operations.contains('item-schedule') &&
+      itemScheduleFields.contains('firmness');
+
+  /// 行動を追加するときに、期日と一緒に「必ず」「目安」を付けられる。
+  bool get actionFirmness =>
+      actionDue && firmness && actionFields.contains('firmness');
+
   /// 前の今ごろの何か月前の日と1日の件数（`looking_back`）。対応前の本体はnull（アプリの既定で出す）。
   final ({List<int> months, int perDay})? lookingBack;
 
@@ -501,6 +531,8 @@ class IntakeFeatures {
             : defaultMaxBackdateDays,
         // 知らない値は、本文を出さない側に倒す。
         calendarTitles: titles == null || titles == 'item' ? 'item' : 'project',
+        // 知らない値は、すべての期日を入れる（今までと同じ）。
+        calendarDueDates: m['calendar_due_dates'] == 'firm' ? 'firm' : 'all',
         actionMoveSupport: m['action_moves'] == true,
         projectCreateFields: {
           if (m['project_create_fields'] case final List fields)
@@ -644,6 +676,34 @@ class IntakeFeatures {
               changeDays: change,
               trendDays: trend,
               staleDays: stale,
+            ),
+          _ => null,
+        },
+        goalLimits: switch (m['goals']) {
+          {
+            'max': final int max,
+            'title_max_chars': final int title,
+            'done_when_max_chars': final int doneWhen,
+            'note_max_chars': final int note,
+            'projects_max': final int projects,
+            'span_days_max': final int span,
+            'quiet_days': final int quiet,
+          }
+              when max >= 1 &&
+                  title >= 1 &&
+                  doneWhen >= 1 &&
+                  note >= 1 &&
+                  projects >= 1 &&
+                  span >= 1 &&
+                  quiet >= 1 =>
+            (
+              max: max,
+              titleMaxChars: title,
+              doneWhenMaxChars: doneWhen,
+              noteMaxChars: note,
+              projectsMax: projects,
+              spanDaysMax: span,
+              quietDays: quiet,
             ),
           _ => null,
         },

@@ -12,6 +12,7 @@ class ScheduleDialog extends StatefulWidget {
     required this.item,
     this.repeatSupported = false,
     this.weekdaysSupported = false,
+    this.firmnessSupported = false,
     this.load,
     this.scope,
   });
@@ -28,6 +29,9 @@ class ScheduleDialog extends StatefulWidget {
 
   /// 本体が、繰り返しの曜日の指定（平日・月水金など）に対応している。
   final bool weekdaysSupported;
+
+  /// 本体が期日の「必ず」「目安」に対応している。対応していなければ選ばせない。
+  final bool firmnessSupported;
   @override
   State<ScheduleDialog> createState() => _ScheduleDialogState();
 }
@@ -36,6 +40,7 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
   late final due = TextEditingController(text: widget.item.due ?? ''),
       review = TextEditingController(text: widget.item.reviewAfter ?? '');
   late RepeatRule? repeat = widget.item.repeat;
+  late String? firmness = widget.item.due == null ? null : widget.item.firmness;
 
   @override
   void dispose() {
@@ -68,6 +73,7 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
     final on = value(due), days = repeat?.weekdays;
     if (on == null) {
       if (widget.repeatSupported) repeat = null;
+      if (widget.firmnessSupported) firmness = null;
     } else if (widget.repeatSupported && days != null && problem(due) == null) {
       final aligned = alignToWeekdays(on, days);
       if (aligned != on) due.text = aligned;
@@ -127,11 +133,19 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
         : widget.repeatSupported
         ? repeat
         : widget.item.repeat;
+    // 必ず・目安も期日があるときだけ付く。
+    final current = widget.item.due == null ? null : widget.item.firmness;
+    final nextFirmness = nextDue == null
+        ? null
+        : widget.firmnessSupported
+        ? firmness
+        : current;
     final valid = problem(due) == null && problem(review) == null,
         changed =
             nextDue != widget.item.due ||
             nextReview != widget.item.reviewAfter ||
-            nextRepeat != widget.item.repeat,
+            nextRepeat != widget.item.repeat ||
+            nextFirmness != current,
         clearing = nextDue == null && nextReview == null;
     return HubAlertDialog(
       title: const Text('期日と次に見直す日'),
@@ -189,6 +203,23 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
                   style: const TextStyle(fontSize: 12),
                 ),
               ],
+              if (widget.firmnessSupported) ...[
+                const SizedBox(height: 14),
+                const Text('期日の重み', style: TextStyle(fontSize: 13)),
+                const SizedBox(height: 6),
+                FirmnessChips(
+                  keyPrefix: 'schedule-firmness',
+                  selected: nextFirmness,
+                  enabled: nextDue != null,
+                  onChanged: (f) => setState(() => firmness = f),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  firmnessHelp(hasDue: nextDue != null, firmness: nextFirmness),
+                  key: const Key('schedule-firmness-help'),
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ],
               const SizedBox(height: 18),
               field(
                 'review',
@@ -217,6 +248,7 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
                   due: nextDue,
                   reviewAfter: nextReview,
                   repeat: widget.repeatSupported ? nextRepeat : null,
+                  firmness: nextFirmness,
                 ))
               : null,
           child: Text(clearing ? '日付を外す' : '依頼する'),

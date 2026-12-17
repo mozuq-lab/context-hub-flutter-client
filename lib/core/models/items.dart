@@ -87,6 +87,7 @@ class NowItemRef {
     this.due,
     this.reviewAfter,
     this.repeat,
+    this.firmness,
     this.hints = const [],
     this.action = false,
     this.fromInputId,
@@ -225,6 +226,12 @@ class NowItemRef {
   /// 期日の繰り返し（定例）。繰り返さない項目や、繰り返しを知らない本体ではnull。期日があるときだけ付く。
   final RepeatRule? repeat;
 
+  /// 本人が期日に付けた重み（[dueFirmnesses]。firmは必ず、softは目安）。付けていない期日・重みを知らない本体ではnull。
+  final String? firmness;
+
+  /// 期日が「必ず」か。
+  bool get firm => firmness == 'firm' && due != null;
+
   /// 定例の今の回（期日）を片付けられる。
   bool get repeating => repeat != null && due != null && !resolved;
 
@@ -255,8 +262,7 @@ const itemEffortLabels = {
 /// 連絡待ちは相手と日数を添えたwaitingLabelで、取りかかり中は日数とひとことを添えたprogressDetailで別の行に示すので、ここには含めない。
 /// 本体がNOWの本文に書かない置き場（プロジェクト未定の行動）で、行の下に示す。相手の名前は含めない。
 String itemRecordLabel(NowItemRef item) => [
-  if (item.due != null)
-    '期日 ${item.due}${item.repeat == null ? '' : '（${item.repeat!.label}）'}',
+  if (item.due != null) '期日 ${item.due}${dueNotes(item.repeat, item.firmness)}',
   if (item.reviewAfter != null) '見直す日 ${item.reviewAfter}',
   if (itemEffortLabels[item.effort] case final effort?) '手間 $effort',
   if (item.contexts.isNotEmpty) contextsLabel(item.contexts),
@@ -668,6 +674,9 @@ typedef ActionDraft = ({
   List<String>? contexts,
   String? due,
   RepeatRule? repeat,
+
+  /// 期日の「必ず」「目安」（期日があるときだけ。なければnull）。
+  String? firmness,
 });
 
 /// 本人が追加を依頼し、まだNOWの項目一覧に載っていない行動（端末に保存した依頼・Miniが受け付けた依頼）。
@@ -681,6 +690,7 @@ class PendingAction {
     this.inputId,
     this.due,
     this.repeat,
+    this.firmness,
   });
   final String requestId, projectId, text, state;
   final ActionSource? from;
@@ -689,9 +699,12 @@ class PendingAction {
   final String? due;
   final RepeatRule? repeat;
 
-  /// 反映待ちの行に添える、頼んだ期日と繰り返しの表示（本体が載せた後の行と同じ書き方）。添えていなければ空文字。
+  /// 追加と一緒に頼んだ期日の「必ず」「目安」。添えていなければnull。
+  final String? firmness;
+
+  /// 反映待ちの行に添える、頼んだ期日と繰り返し・重みの表示（本体が載せた後の行と同じ書き方）。添えていなければ空文字。
   String get scheduleLabel =>
-      due == null ? '' : '期日 $due${repeat == null ? '' : '（${repeat!.label}）'}';
+      due == null ? '' : '期日 $due${dueNotes(repeat, firmness)}';
 
   /// Mac miniが受け付けた行動の入力ID（受け付け前はnull）。
   final String? inputId;
