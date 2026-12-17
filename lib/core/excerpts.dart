@@ -39,7 +39,7 @@ bool validExcerptQuote(
 bool validExcerptNote(Object? value, [int max = excerptNoteChars]) =>
     value is String &&
     value.isNotEmpty &&
-    value.length <= max &&
+    value.runes.length <= max &&
     !RegExp(
       r'[\p{Cc}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]',
       unicode: true,

@@ -132,10 +132,12 @@ final _itemScheduleKind = _itemMarkKind(
       (m['due'] == null || validScheduleDate(m['due'])) &&
       (m['review_after'] == null || validScheduleDate(m['review_after'])) &&
       (m['repeat'] == null ||
-          (m['due'] != null && _validRepeatRequest(m['repeat']))),
+          (m['due'] != null && _validRepeatRequest(m['repeat']))) &&
+      (m['firmness'] == null ||
+          (m['due'] != null && dueFirmnesses.contains(m['firmness']))),
   label: (repo, m) => m['due'] == null && m['review_after'] == null
       ? '日付を外す依頼'
-      : '日付の依頼（${[if (m['due'] != null) '期日 ${m['due']}${m['repeat'] is Map ? '・${_repeatLabelOf(m['repeat'])}' : ''}', if (m['review_after'] != null) '見直す日 ${m['review_after']}'].join('・')}）',
+      : '日付の依頼（${[if (m['due'] != null) '期日 ${m['due']}${m['repeat'] is Map ? '・${_repeatLabelOf(m['repeat'])}' : ''}${m['firmness'] is String && dueFirmnessLabels.containsKey(m['firmness']) ? '・${dueFirmnessLabels[m['firmness']]}' : ''}', if (m['review_after'] != null) '見直す日 ${m['review_after']}'].join('・')}）',
   idField: 'scheduleId',
   records: _scheduleRecords,
   outstanding: (repo) => repo._outstandingSchedules,

@@ -206,3 +206,49 @@ String repeatHelp({required bool hasDue, RepeatRule? repeat, bool monthNote = fa
     : repeat?.weekdays != null
     ? '選んだ曜日ごとに回が来ます。期日は、選んだ曜日の最初の日に合わせます。「今回を完了」「今回は見送る」で期日が次の曜日へ進み、項目は欄に残ります。'
     : '繰り返しを付けると、「今回を完了」「今回は見送る」で期日が次の回へ進み、項目は欄に残ります。${monthNote ? '毎月は期日の日を覚えます（短い月は月末）。' : ''}';
+
+/// 期日の「必ず」「目安」を選ぶ札（なし・必ず・目安）。期日がなければ選べない（[enabled]がfalse）。
+/// 部品のキーは`<keyPrefix>-none`・`<keyPrefix>-firm`・`<keyPrefix>-soft`。
+class FirmnessChips extends StatelessWidget {
+  const FirmnessChips({
+    super.key,
+    required this.keyPrefix,
+    required this.selected,
+    required this.enabled,
+    required this.onChanged,
+  });
+  final String keyPrefix;
+  final String? selected;
+  final bool enabled;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 6,
+    runSpacing: 6,
+    children: [
+      ChoiceChip(
+        key: Key('$keyPrefix-none'),
+        label: const Text('なし'),
+        selected: selected == null,
+        onSelected: (_) => onChanged(null),
+      ),
+      for (final f in dueFirmnesses)
+        ChoiceChip(
+          key: Key('$keyPrefix-$f'),
+          label: Text(dueFirmnessLabels[f]!),
+          selected: selected == f,
+          onSelected: enabled ? (_) => onChanged(f) : null,
+        ),
+    ],
+  );
+}
+
+/// 「必ず」「目安」の札の下に添える説明。
+String firmnessHelp({required bool hasDue, String? firmness}) => !hasDue
+    ? '「必ず」「目安」は期日を入れると選べます。'
+    : switch (firmness) {
+        'firm' => '人や外部と約束した締め切りです。期限切れ・今日になると期日の欄の先頭に出し、2件重なる日は「期日が重なる日」にします。',
+        'soft' => '自分で決めた目安の日です。過ぎても期限切れの欄には並べず、「目安を過ぎた N件」の1行にまとめます。',
+        _ => '付けなければ今までどおりの期日です。人と約束した締め切りは「必ず」、自分で決めた日は「目安」にできます。',
+      };

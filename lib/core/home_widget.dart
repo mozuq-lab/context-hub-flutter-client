@@ -91,7 +91,9 @@ Map<String, Object?> homeWidgetContent(
       final b = scheduleBucket(item.due, item.reviewAfter, today);
       // 見直す日まで休ませている項目と、次の回を待っている定例は出さない（定例は期日が来た回だけを出す）。
       if (b.hidden || awaitingRound(item, today)) continue;
-      if (scheduleBucketLabels.containsKey(b.bucket)) {
+      // 「目安」を過ぎた項目は先頭に出さない（次の一手の画面・通知と同じ）。
+      if (scheduleBucketLabels.containsKey(b.bucket) &&
+          duePlacement(b.bucket, item.firmness) != DuePlacement.softLate) {
         soon.add((p.id, p.title, e, item.due!, order));
       } else {
         rest.add((p.id, p.title, e));
@@ -122,7 +124,8 @@ Map<String, Object?> homeWidgetContent(
       }
       final b = scheduleBucket(i.due, i.reviewAfter, today);
       if (b.hidden || awaitingRound(i, today)) continue;
-      if (scheduleBucketLabels.containsKey(b.bucket)) {
+      if (scheduleBucketLabels.containsKey(b.bucket) &&
+          duePlacement(b.bucket, i.firmness) != DuePlacement.softLate) {
         soon.add((row.$1, row.$2, row.$3, i.due!, order));
       } else {
         rest.add(row);

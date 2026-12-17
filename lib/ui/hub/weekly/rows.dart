@@ -135,6 +135,18 @@ extension HubWeeklyRows on HubViewState {
             !awaitingRound(i, hubToday()),
       );
 
+  /// 「目安」の期日を過ぎたままの項目（付け直した・外した・必ずに変えた・いつかやるへ移した項目は除く）。
+  List<(WeeklyItem, HubProject?, NowEntry?, NowItemRef)> get weeklySoftLate =>
+      weeklyRows(
+        repo.weeklyReview?.softLate ?? const [],
+        (i, w) =>
+            !i.waiting &&
+            !i.someday &&
+            i.due == w.date &&
+            i.firmness == 'soft' &&
+            repo.scheduleRequestIdFor(i.key) == null,
+      );
+
   /// 続いていない定例（本体が項目一覧に付けた直近の回の続き具合で、見送りが続く・完了が少ない定例）。
   /// いつかやる・連絡待ちの項目と、「そのまま」を依頼済みの項目は除く。見送りが長く続いている順。
   List<(WeeklyItem, HubProject?, NowEntry?, NowItemRef)> get weeklyLagging {

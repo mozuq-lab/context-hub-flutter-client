@@ -19,7 +19,7 @@ class DueItem {
 ///
 /// 進行中のプロジェクトの次の一手・未解決と、プロジェクトを決めずに本人が追加した行動が対象。
 /// 完了・解決にした項目と誤りとして外した項目（NOWの行に結び付かない）、連絡待ちの印を付けた項目、
-/// 「いつかやる」へ移した項目、見直す日が先で休ませている項目は数えない。
+/// 「いつかやる」へ移した項目、見直す日が先で休ませている項目、「目安」の期日を過ぎた項目は数えない。
 /// この端末から完了・解決や日付の変更を依頼して反映を待っている項目も、本人が対応済みなので数えない。
 List<DueItem> dueItems(HubRepository repo, String today) {
   final items = <DueItem>[], seen = <String>{};
@@ -37,6 +37,8 @@ List<DueItem> dueItems(HubRepository repo, String today) {
         b.bucket != ScheduleBucket.today) {
       return;
     }
+    // 「目安」の期限切れは期日の欄でも1行にたたむので、通知でも数えない（自分で決めた日を過ぎただけで毎日知らせない）。
+    if (duePlacement(b.bucket, item.firmness) == DuePlacement.softLate) return;
     if (!seen.add(item.key)) return;
     items.add(DueItem(item.key, b.bucket, open: open));
   }

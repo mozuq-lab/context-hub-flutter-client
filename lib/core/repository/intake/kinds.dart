@@ -159,6 +159,7 @@ final List<_IntakeKind> _intakeKinds = [
   _projectConcernsKind,
   _researchKind,
   _itemOptionsKind,
+  _goalsKind,
 ];
 
 /// 操作名 → 定義。

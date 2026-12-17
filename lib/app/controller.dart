@@ -1,8 +1,12 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+
 import 'dart:convert';
+
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
+
 import '../storage/vault_access.dart';
 import '../storage/capture_service.dart';
 import '../storage/draft_store.dart';
@@ -24,7 +28,9 @@ import '../core/people.dart';
 import '../core/models.dart';
 import '../core/preferences.dart';
 import '../core/templates.dart';
+
 import 'dart:math' show Random;
+
 import '../core/parser.dart' show clip, projectIdPattern;
 import '../core/secrets.dart' show SecretPolicy;
 import '../ai/guided_services.dart';
@@ -45,6 +51,7 @@ part 'controller/recent.dart';
 part 'controller/snapshot_cache.dart';
 part 'controller/excerpts_metrics.dart';
 part 'controller/concerns.dart';
+part 'controller/goals.dart';
 
 /// 行動をまとめて追加した結果。[saved]は保存できた件数、[total]は頼んだ件数。
 /// [last]は、最後に結果の分かった依頼。すべて保存できたときは最後の依頼、保存を確認できずに止まったときはその依頼、

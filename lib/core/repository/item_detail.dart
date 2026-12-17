@@ -125,6 +125,8 @@ extension HubRepositoryItemDetail on HubRepository {
             (previous['due'] != null || previous['review_after'] != null);
         final parts = [
           if (due != null) '期日 $due',
+          if (due != null && dueFirmnessLabels[j['firmness']] is String)
+            dueFirmnessLabels[j['firmness']]!,
           if (repeat != null) '定例 ${repeat.label}',
           if (review != null) '見直す日 $review',
         ].join('・');

@@ -250,6 +250,9 @@ extension HubRepositoryUnassigned on HubRepository {
       inputId: inputId,
       due: due,
       repeat: repeat,
+      firmness: due != null && dueFirmnesses.contains(m['firmness'])
+          ? m['firmness'] as String
+          : null,
     );
     (project?.pendingActions ?? unassignedPendingActions).add(pending);
     _pendingActionStatus[item.id] = item;

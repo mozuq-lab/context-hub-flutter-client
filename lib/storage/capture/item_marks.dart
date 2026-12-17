@@ -11,9 +11,17 @@ extension CaptureServiceItemMarks on CaptureService {
     String? reviewAfter, {
     bool withRepeat = false,
     RepeatRule? repeat,
+    bool withFirmness = false,
+    String? firmness,
   }) => _serial(() async {
     // 繰り返しを送らない依頼では、本体は今の繰り返しを保つ（期日を外したときは繰り返しも外れる）。
     final nextRepeat = withRepeat ? repeat : (due == null ? null : item.repeat);
+    // 必ず・目安も同じ（送らなければ今のまま、nullで外す。期日を外すと外れる）。
+    final nextFirmness = due == null
+        ? null
+        : withFirmness
+        ? firmness
+        : item.firmness;
     if (!_uuid.hasMatch(operationId) ||
         // プロジェクト未定の本人が追加した行動は、置き場_unassignedで依頼する。
         (projectId != unassignedScope &&
@@ -24,9 +32,14 @@ extension CaptureServiceItemMarks on CaptureService {
         (reviewAfter != null && !validScheduleDate(reviewAfter)) ||
         (repeat != null &&
             (!withRepeat || due == null || !repeat.wellFormed)) ||
+        (firmness != null &&
+            (!withFirmness ||
+                due == null ||
+                !dueFirmnesses.contains(firmness))) ||
         (due == item.due &&
             reviewAfter == item.reviewAfter &&
-            nextRepeat == item.repeat)) {
+            nextRepeat == item.repeat &&
+            nextFirmness == (item.due == null ? null : item.firmness))) {
       throw const FormatException('項目と日付を確認してください。');
     }
     final fields = <String, dynamic>{
@@ -46,6 +59,8 @@ extension CaptureServiceItemMarks on CaptureService {
                 if (repeat.weekdays == null && item.repeat?.weekdays != null)
                   'weekdays': null,
               },
+      // 必ず・目安を知らない本体には送らない（呼ぶ側が本体の対応を確かめる）。
+      if (withFirmness) 'firmness': firmness,
       'confirmed': true,
     };
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');

@@ -33,6 +33,7 @@ extension HubWeeklyProjects on HubViewState {
         delegatedStale = weeklyDelegatedStale,
         undecided = weeklyUndecided,
         concerns = weeklyConcerns,
+        goals = weeklyGoals,
         hinted = [
           for (final p in review.projects)
             if (p.hints > 0)
@@ -81,6 +82,7 @@ extension HubWeeklyProjects on HubViewState {
         delegatedStale.isEmpty &&
         undecided.isEmpty &&
         concerns.isEmpty &&
+        goals.isEmpty &&
         hinted.isEmpty) {
       body.add(const SizedBox(height: 12));
       body.add(
@@ -89,6 +91,23 @@ extension HubWeeklyProjects on HubViewState {
           key: Key('weekly-projects-empty'),
         ),
       );
+    }
+    // 見直す目標（期間が終わったもの・結んだプロジェクトがすべて完了したもの・どれも動いていないもの）。複数のプロジェクトをまたぐので先に置く。
+    if (goals.isNotEmpty) {
+      body.add(
+        weeklyHeading(
+          '見直す目標（${goals.length}件）',
+          key: const Key('weekly-goals'),
+        ),
+      );
+      body.add(
+        Text(
+          '期間が終わった目標は「…」から達成・持ち越す・やめるを選びます。結んだプロジェクトがすべて完了した目標は、達成にするかを決めます。結んだプロジェクトがどれも${repo.intakeFeatures.goalLimits?.quietDays ?? goalQuietDays}日動いていない目標は、続けるか、結ぶプロジェクトを見直してください。',
+          style: const TextStyle(fontSize: 12),
+        ),
+      );
+      body.add(const SizedBox(height: 8));
+      body.add(weeklyCard([for (final s in goals) goalTile(s)]));
     }
     if (empty.isNotEmpty) {
       body.add(

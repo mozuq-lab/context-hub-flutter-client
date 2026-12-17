@@ -7,6 +7,7 @@ import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../../core/review_candidates.dart';
 import '../dialogs/pin_order_dialog.dart';
+import 'goal_section.dart';
 import '../labels.dart';
 import '../markdown_view.dart';
 import '../notice.dart';
@@ -303,6 +304,8 @@ extension HubHome on HubViewState {
     children.addAll(revisitHome());
     // 見直す日が来た懸念（本体のHOMEと同じく、読み返す記録の次に置く）。
     children.addAll(concernHome());
+    // 期間のある目標（複数のプロジェクトをまたぐ上位の意図）。
+    children.addAll(goalHome());
     // 今週の気づきは、行動につながる欄（次の一手）より前に置く。
     children.addAll(insightsHome());
     // 件数の札。毎日開く画面への入口を横に並べ、件数と要点だけを示す。

@@ -27,7 +27,7 @@ extension HubWeeklyDates on HubViewState {
                           ? '期限切れ'
                           : r.$1.date == today
                           ? '今日'
-                          : '7日以内'} ${r.$1.date}',
+                          : '7日以内'} ${r.$1.date}${dueNotes(null, r.$4.firmness)}',
                 ),
             ]),
     );
@@ -41,6 +41,39 @@ extension HubWeeklyDates on HubViewState {
           ),
         ),
       );
+    }
+    // 目安を過ぎたままの項目。自分で決めた日なので、付け直す・期日を外す・いつかやるへ移すのどれかを選ぶ。
+    final late = weeklySoftLate;
+    if (late.isNotEmpty) {
+      body.add(
+        weeklyHeading(
+          '目安を過ぎたままの項目（${late.length}件）',
+          key: const Key('weekly-soft-late'),
+        ),
+      );
+      body.add(
+        Text(
+          '自分で決めた目安の日を${review.softLateDays}日以上過ぎています。付け直す・期日を外す（「…」の「期日・見直す日」）か、「いつかやる」へ移すかを選んでください。',
+          style: const TextStyle(fontSize: 12),
+        ),
+      );
+      body.add(const SizedBox(height: 8));
+      body.add(
+        weeklyCard([
+          for (final r in late) weeklyRow(r, head: '目安 ${r.$1.date}'),
+        ]),
+      );
+      if (review.softLateTotal > review.softLate.length) {
+        body.add(
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'ほかに${review.softLateTotal - review.softLate.length}件あります。次の一手の画面の「目安を過ぎた」で確かめてください。',
+              style: const TextStyle(fontSize: 12),
+            ),
+          ),
+        );
+      }
     }
     // 期日が重なる日。来週以降の詰まった日を前もって見て、ずらせる項目の期日を付け直す。
     final load = dueLoadToday;

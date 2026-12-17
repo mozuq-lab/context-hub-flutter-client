@@ -156,6 +156,7 @@ extension HubControllerItemRequests on HubController {
       contexts: kept.draft.contexts,
       due: kept.draft.due,
       repeat: kept.draft.repeat,
+      firmness: kept.draft.firmness,
     );
   }
 
@@ -170,6 +171,7 @@ extension HubControllerItemRequests on HubController {
     List<String>? contexts,
     String? due,
     RepeatRule? repeat,
+    String? firmness,
   }) async {
     if (texts.isEmpty ||
         texts.length > actionBatchMax ||
@@ -188,9 +190,13 @@ extension HubControllerItemRequests on HubController {
         (repeat != null && due == null)) {
       throw StateError('期日と繰り返しを選び直してください（繰り返しには期日が要ります）。');
     }
+    if (firmness != null &&
+        (due == null || !dueFirmnesses.contains(firmness))) {
+      throw StateError('「必ず」「目安」を選び直してください（期日が要ります）。');
+    }
     // 同じ内容の再試行だけを同じ操作として扱う。保存できたら操作IDを外すので、同じ文面を改めて足すこともできる。
     String keyOf(String text) =>
-        'action/$projectId/${digest(jsonEncode([text, from?.inputId, from?.text, from?.key, effort, contexts, due, repeat?.toJson()]))}';
+        'action/$projectId/${digest(jsonEncode([text, from?.inputId, from?.text, from?.key, effort, contexts, due, repeat?.toJson(), ?firmness]))}';
     var saved = 0;
     Object? error;
     final last = await _confirmedRequest(
@@ -209,6 +215,11 @@ extension HubControllerItemRequests on HubController {
         if (repeat?.weekdays != null &&
             !parsed.intakeFeatures.repeatWeekdays) {
           throw StateError('Mac miniの本体が繰り返しの曜日の指定に対応していません。本体を更新してください。');
+        }
+        if (firmness != null && !parsed.intakeFeatures.actionFirmness) {
+          throw StateError(
+            'Mac miniの本体が、追加と一緒に期日の「必ず」「目安」を付けることに対応していません。本体を更新してください。',
+          );
         }
         // プロジェクト未定の置き場を指定したときは、プロジェクトを付けずに追加する（対応した本体だけが受け付ける）。
         final unassigned = projectId == unassignedScope;
@@ -281,6 +292,7 @@ extension HubControllerItemRequests on HubController {
               contexts: contexts,
               due: due,
               repeat: repeat,
+              firmness: firmness,
             );
           } catch (e) {
             // 1件も保存していなければ、失敗をそのまま伝える。途中の失敗は、保存できた件数と理由を一緒に伝える。

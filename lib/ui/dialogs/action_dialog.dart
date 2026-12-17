@@ -21,6 +21,7 @@ class ActionDialog extends StatefulWidget {
     this.dueChoice = false,
     this.repeatChoice = false,
     this.weekdayChoice = false,
+    this.firmnessChoice = false,
     this.multiple = false,
     this.initial,
     this.restored = false,
@@ -30,6 +31,7 @@ class ActionDialog extends StatefulWidget {
              (!multiple &&
                  !dueChoice &&
                  !repeatChoice &&
+                 !firmnessChoice &&
                  !effortChoice &&
                  contextChoices == null),
          'AIの行を行動にするときは、1件だけを追加し、期日・繰り返し・目安・札は選ばせない（元の行のものを本体が写す）',
@@ -52,6 +54,9 @@ class ActionDialog extends StatefulWidget {
 
   /// 繰り返しに曜日（平日・月水金など）を指定できる（[repeatChoice]のときだけ効く）。
   final bool weekdayChoice;
+
+  /// 期日と一緒に「必ず」「目安」を選べる（[dueChoice]のときだけ効く）。
+  final bool firmnessChoice;
 
   /// 改行で区切って、1行に1件ずつまとめて追加できる（新しく足す行動のとき）。
   final bool multiple;
@@ -107,6 +112,9 @@ class _ActionDialogState extends State<ActionDialog> {
   );
   late String? effort = widget.effortChoice ? widget.initial?.effort : null;
   late RepeatRule? repeat = widget.repeatChoice ? widget.initial?.repeat : null;
+  late String? firmness = widget.firmnessChoice
+      ? widget.initial?.firmness
+      : null;
   late List<String> contexts = [
     for (final tag in widget.initial?.contexts ?? const <String>[])
       if (widget.contextChoices?.contains(tag) ?? false) tag,
@@ -137,6 +145,9 @@ class _ActionDialogState extends State<ActionDialog> {
         : null;
     // 繰り返しは期日があるときだけ付く。期日を消したら繰り返しも外れる。
     final nextRepeat = dueOn != null && widget.repeatChoice ? repeat : null;
+    final nextFirmness = dueOn != null && widget.firmnessChoice
+        ? firmness
+        : null;
     final tooMany = lines.length > actionBatchMax,
         valid =
             lines.isNotEmpty &&
@@ -247,6 +258,7 @@ class _ActionDialogState extends State<ActionDialog> {
                     final on = due.text.trim(), days = repeat?.weekdays;
                     if (on.isEmpty) {
                       repeat = null;
+                      firmness = null;
                     } else if (days != null &&
                         scheduleDateProblem(due.text) == null) {
                       final aligned = alignToWeekdays(on, days);
@@ -281,6 +293,22 @@ class _ActionDialogState extends State<ActionDialog> {
                   Text(
                     repeatHelp(hasDue: dueOn != null, repeat: nextRepeat),
                     key: const Key('action-repeat-help'),
+                    style: noteStyle(context),
+                  ),
+                ],
+                if (widget.firmnessChoice) ...[
+                  const SizedBox(height: 14),
+                  fieldLabel(context, '期日の重み（任意）'),
+                  FirmnessChips(
+                    keyPrefix: 'action-firmness',
+                    selected: nextFirmness,
+                    enabled: dueOn != null,
+                    onChanged: (f) => setState(() => firmness = f),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    firmnessHelp(hasDue: dueOn != null, firmness: nextFirmness),
+                    key: const Key('action-firmness-help'),
                     style: noteStyle(context),
                   ),
                 ],
@@ -353,6 +381,7 @@ class _ActionDialogState extends State<ActionDialog> {
                       : null,
                   due: dueOn,
                   repeat: nextRepeat,
+                  firmness: nextFirmness,
                 ))
               : null,
           child: Text(

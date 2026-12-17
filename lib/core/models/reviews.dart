@@ -356,6 +356,9 @@ class WeeklyReview {
     this.concerns = const [],
     this.concernsTotal = 0,
     this.concernQuietDays = 30,
+    this.softLate = const [],
+    this.softLateTotal = 0,
+    this.softLateDays = softLateReviewDays,
     required this.dated,
     required this.datedTotal,
     required this.somedayTotal,
@@ -394,6 +397,11 @@ class WeeklyReview {
   /// 対応前の本体・1件もないときは空。
   final List<WeeklyConcern> concerns;
   final int concernsTotal, concernQuietDays;
+
+  /// 「目安」の期日を[softLateDays]日以上過ぎたままの項目（目安の古い順）と、その総数。対応前の本体・1件もないときは空。
+  /// 行の日付は目安の日。
+  final List<WeeklyItem> softLate;
+  final int softLateTotal, softLateDays;
 
   /// 最後に見直してから[today]までの日数。記録がなければnull。
   int? daysSinceReview(String today) =>

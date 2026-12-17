@@ -94,16 +94,21 @@ CalendarEvent? dueEvent(
   if (due == null || !validScheduleDate(due) || item.resolved) return null;
   final section = item.section == 'next' ? '次の一手' : '未解決';
   final body = hide('${item.label}${item.text}');
+  final label = item.firm
+      ? '期日・必ず'
+      : item.firmness == 'soft'
+      ? '期日・目安'
+      : '期日';
   return CalendarEvent(
     uid: calendarUid(projectId, item.key, 'due'),
     date: due,
     // 本体の`calendar.titles: project`と同じく、本文を入れない設定では件名をプロジェクト名と欄の名前だけにする。
     title: hide(
-      '[期日] $projectTitle: ${withText ? _clip(body, _titleChars) : section}',
+      '[$label] $projectTitle: ${withText ? _clip(body, _titleChars) : section}',
     ),
     description: hide(
       [
-        'ContextHubの$sectionに本人が付けた期日です。',
+        'ContextHubの$sectionに本人が付けた$labelです。',
         if (withText) _clip(body, _descriptionChars),
         if (item.reviewAfter != null) '見直す日: ${item.reviewAfter}',
         projectId == unassignedScope ? 'プロジェクト: 未定' : 'プロジェクト: $projectId',
