@@ -77,10 +77,12 @@ extension HubGoalSection on HubViewState {
     final quietDays =
         repo.intakeFeatures.goalLimits?.quietDays ?? goalQuietDays;
     final ended = rows.where((s) => s.ended).length,
+        done = rows.where((s) => !s.ended && s.allDone).length,
         quiet = rows.where((s) => s.quiet).length;
     return [
       '本人が置いた期間のある目標です。「動いた」は結んだ進行中のプロジェクトのメモ・作業要約・定例の完了で数えます。',
       if (ended > 0) '期間が終わった目標が$ended件あります。「…」から達成・持ち越す・やめるを選んでください。',
+      if (done > 0) '結んだプロジェクトがすべて完了した目標が$done件あります。達成にするなら「…」から閉じてください。',
       if (quiet > 0) '結んだプロジェクトがどれも$quietDays日動いていない目標が$quiet件あります。',
     ].join('');
   }
@@ -165,9 +167,9 @@ extension HubGoalSection on HubViewState {
     );
   }
 
-  /// 週次レビューの「見直す目標」: 期間が終わった目標と、結んだプロジェクトがどれも動いていない目標。
+  /// 週次レビューの「見直す目標」: 期間が終わった目標、結んだプロジェクトがすべて完了した目標、結んだプロジェクトがどれも動いていない目標（本体の週次レビューと同じ）。
   List<GoalSummary> get weeklyGoals => [
     for (final s in repo.goalSummariesAt(DateTime.now()))
-      if (s.ended || s.quiet) s,
+      if (s.ended || s.allDone || s.quiet) s,
   ];
 }

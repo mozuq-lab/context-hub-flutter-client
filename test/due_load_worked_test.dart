@@ -50,17 +50,23 @@ Map<String, String> withDue(
   return {...files, path: jsonEncode(items)};
 }
 
-NowItemRef ref(String key, String? due, {RepeatRule? repeat, String? effort}) =>
-    NowItemRef(
-      key: key,
-      section: 'next',
-      label: '',
-      text: key,
-      inputId: 'IN-01M2DSFVRRA5MFS95MKFPP2CCM',
-      due: due,
-      repeat: repeat,
-      effort: effort,
-    );
+NowItemRef ref(
+  String key,
+  String? due, {
+  RepeatRule? repeat,
+  String? effort,
+  String? firmness,
+}) => NowItemRef(
+  key: key,
+  section: 'next',
+  label: '',
+  text: key,
+  inputId: 'IN-01M2DSFVRRA5MFS95MKFPP2CCM',
+  due: due,
+  repeat: repeat,
+  effort: effort,
+  firmness: firmness,
+);
 
 const settings = DueLoadSettings(
   days: 14,
@@ -229,6 +235,23 @@ void main() {
     expect(same.free, isEmpty);
     // 期間の外は示さない。
     expect(dueLoadPlacement(load, '2027-02-01', 'p', item), isNull);
+    // 「必ず」を選んでいるときは、その日の「必ず」と合わせて数える（2件で重なる日）。
+    final firmLoad = dueLoad(
+      [(scope: 'p', item: ref('f', '2026-12-17', firmness: 'firm'))],
+      '2026-12-14',
+      settings,
+    );
+    final soft = dueLoadPlacement(firmLoad, '2026-12-17', 'p', item)!;
+    expect((soft.crowded, soft.firm), (false, 1));
+    final firm = dueLoadPlacement(
+      firmLoad,
+      '2026-12-17',
+      'p',
+      item,
+      firm: true,
+    )!;
+    expect((firm.crowded, firm.firm), (true, 2));
+    expect(firm.free, ['2026-12-18', '2026-12-16']);
     // 毎日・平日の定例は日ごとの判定に数えないので示さない。
     expect(
       dueLoadPlacement(

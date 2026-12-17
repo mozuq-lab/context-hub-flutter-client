@@ -286,10 +286,7 @@ void main() {
     final rows = repo.goalSummariesAt(DateTime.now());
     expect(rows.first.phase, GoalPhase.active);
     expect(rows.first.daysLeft, 60);
-    expect(
-      goalSummaryLabel(rows.first),
-      startsWith('残り60日・結んだ1プロジェクトのうち14日で動いたのは'),
-    );
+    expect(goalSummaryLabel(rows.first), startsWith('残り60日・結んだプロジェクトは14日'));
     expect(rows.last.ended, isTrue);
     expect(
       goalSummaryLabel(rows.last),
@@ -297,6 +294,27 @@ void main() {
     );
     expect(repo.goalsOf(projectId), hasLength(2));
     expect(repo.unlinkedToGoals(), isEmpty);
+    // 動きの言い方（本体のgoals.test.tsと同じ文）。置いたばかりの目標は動いていないと数えない。
+    final p = repo.projects[projectId]!;
+    GoalSummary row(List<bool> moved, {bool settled = true}) => GoalSummary(
+      goal: goals.goals.first,
+      phase: GoalPhase.active,
+      daysLeft: 41,
+      settled: settled,
+      projects: [for (final m in moved) (project: p, moved: m)],
+    );
+    expect(
+      goalSummaryLabel(row([true, false])),
+      '残り41日・結んだ2プロジェクトのうち14日で動いたのは1つ',
+    );
+    expect(
+      goalSummaryLabel(row([false, false])),
+      '残り41日・結んだ2プロジェクトはどれも14日動いていない',
+    );
+    expect(goalSummaryLabel(row([false])), '残り41日・結んだプロジェクトは14日動いていない');
+    expect(goalSummaryLabel(row([true])), '残り41日・結んだプロジェクトは14日以内に動いた');
+    expect(row([false]).quiet, isTrue);
+    expect(row([false], settled: false).quiet, isFalse);
     // 目標がなければ、結んでいないプロジェクトの数を出さない。
     expect(HubRepository(fixture()).unlinkedToGoals(), isEmpty);
     // 形の合わない記録は問題として示す。
@@ -409,7 +427,12 @@ void main() {
       final goal = synced.goals!.goals.single;
       expect(
         [goal.title, goal.doneWhen, goal.end, goal.projectIds],
-        ['本を出す', '入稿が終わる', '2027-03-31', [projectId]],
+        [
+          '本を出す',
+          '入稿が終わる',
+          '2027-03-31',
+          [projectId],
+        ],
       );
       // 「達成」で閉じる（ひとことを添える）。
       final closed = await service.saveGoals(
@@ -511,6 +534,47 @@ void main() {
       await refusal(paused, (c) => c.requestGoals(null, [draft('本')])),
       contains('新しく結べるのは進行中のプロジェクトだけです'),
     );
+    // 前から結んでいるプロジェクトが休止しても、ほかの欄は書き直せる。
+    final pausedWithGoal = withGoals(paused, [goalJson(gl1, '本を出す')]);
+    final linked = HubRepository(fixture(pausedWithGoal)).goals!;
+    expect(
+      await refusal(
+        pausedWithGoal,
+        (c) => c.requestGoals(linked.recordId, [
+          linked.goals.first.copyWith(title: '本を出し直す'),
+        ]),
+      ),
+      '',
+    );
+    // 同じ目標を残しつつ閉じることはできない。
+    expect(
+      await refusal(
+        files,
+        (c) => c.requestGoals(
+          current.recordId,
+          current.goals,
+          closed: [(id: gl1, outcome: 'achieved', note: null)],
+        ),
+      ),
+      contains('同じ目標を2回選んでいます'),
+    );
+  });
+
+  test('画面で選んだプロジェクトを記録のIDへ戻す（統合したものは元のIDのまま、見つからないIDも残す）', () {
+    final repo = HubRepository(fixture(fixtureFiles()));
+    final p = repo.projects[projectId]!;
+    final projects = {projectId: p};
+    // 統合元の'old'は記録に残し、画面では統合先として選ばれている。
+    final old = HubRepository(fixture(fixtureFiles())).projects[projectId]!
+      ..mergeTarget = projectId;
+    final withMerged = {...projects, 'old': old};
+    expect(restoreGoalProjectIds(['old', 'gone'], [projectId], withMerged), [
+      'old',
+      'gone',
+    ]);
+    // 統合先を外せば元のIDも外れ、新しく選んだものは画面のIDで足す。
+    expect(restoreGoalProjectIds(['old'], const [], withMerged), isEmpty);
+    expect(restoreGoalProjectIds(const [], [projectId], projects), [projectId]);
   });
 
   testWidgets('ホームの目標の欄から閉じ、プロジェクトの画面から目標を置く', (t) async {

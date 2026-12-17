@@ -92,7 +92,7 @@ extension HubWeeklyProjects on HubViewState {
         ),
       );
     }
-    // 見直す目標（期間が終わったもの・結んだプロジェクトがどれも動いていないもの）。複数のプロジェクトをまたぐので先に置く。
+    // 見直す目標（期間が終わったもの・結んだプロジェクトがすべて完了したもの・どれも動いていないもの）。複数のプロジェクトをまたぐので先に置く。
     if (goals.isNotEmpty) {
       body.add(
         weeklyHeading(
@@ -102,7 +102,7 @@ extension HubWeeklyProjects on HubViewState {
       );
       body.add(
         Text(
-          '期間が終わった目標は「…」から達成・持ち越す・やめるを選びます。結んだプロジェクトがどれも${repo.intakeFeatures.goalLimits?.quietDays ?? goalQuietDays}日動いていない目標は、続けるか、結ぶプロジェクトを見直してください。',
+          '期間が終わった目標は「…」から達成・持ち越す・やめるを選びます。結んだプロジェクトがすべて完了した目標は、達成にするかを決めます。結んだプロジェクトがどれも${repo.intakeFeatures.goalLimits?.quietDays ?? goalQuietDays}日動いていない目標は、続けるか、結ぶプロジェクトを見直してください。',
           style: const TextStyle(fontSize: 12),
         ),
       );

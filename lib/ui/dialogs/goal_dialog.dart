@@ -303,9 +303,18 @@ class _GoalCloseDialogState extends State<GoalCloseDialog> {
       'remove' => true,
       _ => noteProblem == null,
     };
-    Widget option(String value, String label, String help) => RadioListTile(
+    // 期間の上限まで延ばしても今日より前で終わるなら、持ち越しても期間が終わったままなので選べなくする。
+    final cap = addScheduleDays(g.start, widget.spanDaysMax),
+        canExtend = cap.compareTo(hubToday()) >= 0 && cap.compareTo(g.end) > 0;
+    Widget option(
+      String value,
+      String label,
+      String help, {
+      bool enabled = true,
+    }) => RadioListTile(
       key: Key('goal-close-$value'),
       value: value,
+      enabled: enabled,
       dense: true,
       contentPadding: EdgeInsets.zero,
       title: Text(label),
@@ -333,7 +342,14 @@ class _GoalCloseDialogState extends State<GoalCloseDialog> {
                 if (g.doneWhen != null) Text('達成の目安: ${g.doneWhen}'),
                 const SizedBox(height: 10),
                 option('achieved', '達成', '目標を閉じ、プロジェクトの経緯に「達成」と残します。'),
-                option('extend', '持ち越す', '終了日を延ばして続けます。'),
+                option(
+                  'extend',
+                  '持ち越す',
+                  canExtend
+                      ? '終了日を延ばして続けます。'
+                      : '期間は開始日から${widget.spanDaysMax}日（$capまで）なので、これ以上延ばせません。続けるなら新しい目標として置き直してください。',
+                  enabled: canExtend,
+                ),
                 option('dropped', 'やめる', '目標を閉じ、経緯に「やめる」と残します。'),
                 option('remove', '外す（置いたのが誤り）', '記録に残さずに外します。'),
                 if (choice == 'extend') ...[
@@ -489,7 +505,16 @@ Future<void> editGoal(
       initial = edited;
       continue;
     }
-    value = next;
+    // 画面では統合先へ読み替えて示したので、前から結んでいたものは記録のIDへ戻す。
+    value = goal == null
+        ? next
+        : next.copyWith(
+            projectIds: restoreGoalProjectIds(
+              goal.projectIds,
+              next.projectIds,
+              repo.projects,
+            ),
+          );
     break;
   }
   await _sendGoals(

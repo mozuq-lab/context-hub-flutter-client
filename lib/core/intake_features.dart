@@ -20,7 +20,6 @@ class IntakeFeatures {
     this.captureFields, {
     this.maxBackdateDays = defaultMaxBackdateDays,
     this.calendarTitles = 'item',
-    this.calendarDueDates = 'all',
     this.itemScheduleFields = const {},
     this.askEnabled = false,
     this.askMaxChars = askQuestionChars,
@@ -75,9 +74,6 @@ class IntakeFeatures {
 
   /// 期日のカレンダーの件名の設定（本体の`calendar.titles`）。`project`なら予定に項目の本文を入れない。
   final String calendarTitles;
-
-  /// 期日のカレンダーに入れる期日（本体の`calendar.dueDates`）。`firm`なら本人が「必ず」を付けた期日だけ。古い本体ではすべて。
-  final String calendarDueDates;
 
   /// 期日の依頼（item-schedule）に添えられる欄。`repeat`は定例の繰り返し。
   final Set<String> itemScheduleFields;
@@ -531,8 +527,6 @@ class IntakeFeatures {
             : defaultMaxBackdateDays,
         // 知らない値は、本文を出さない側に倒す。
         calendarTitles: titles == null || titles == 'item' ? 'item' : 'project',
-        // 知らない値は、すべての期日を入れる（今までと同じ）。
-        calendarDueDates: m['calendar_due_dates'] == 'firm' ? 'firm' : 'all',
         actionMoveSupport: m['action_moves'] == true,
         projectCreateFields: {
           if (m['project_create_fields'] case final List fields)

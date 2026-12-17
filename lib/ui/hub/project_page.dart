@@ -470,6 +470,7 @@ extension HubProjectPage on HubViewState {
                   key: const Key('project-goal-add'),
                   enabled:
                       goalsEditable &&
+                      !busy &&
                       (repo.goals?.goals.length ?? 0) <
                           repo.intakeFeatures.goalLimits!.max,
                   value: () =>

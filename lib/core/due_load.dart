@@ -248,7 +248,15 @@ DueLoad? dueLoadOf(HubRepository repo, String today) {
 /// 重なるなら前後の近い空いている日（今日より前は選ばない。近い順・同じ近さなら後の日を先に、[maxFree]件まで）。
 /// [date]が数える期間の外ならnull。この項目自身（今の期日と定例の後の回）はどの日からも除いてから置くので、二重に数えない。
 /// [repeat]は画面で選んでいる繰り返し。毎日・平日の定例は日ごとの判定に数えない（本体と同じ）ので、nullを返す。
-({int count, double hours, bool crowded, int others, List<String> free})?
+/// firmはこの項目を入れたときの、その日の「必ず」の件数。
+({
+  int count,
+  double hours,
+  bool crowded,
+  int others,
+  List<String> free,
+  int firm,
+})?
 dueLoadPlacement(
   DueLoad load,
   String date,
@@ -299,5 +307,6 @@ dueLoadPlacement(
     crowded: crowded,
     others: here.count - 1,
     free: free,
+    firm: here.firm,
   );
 }

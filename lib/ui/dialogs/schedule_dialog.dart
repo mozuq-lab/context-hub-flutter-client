@@ -81,12 +81,19 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
   }
 
   /// 選んだ期日の日の件数と手間の合計。重なる日になるなら、近くの空いている日を選べるように示す。
-  List<Widget> loadHint(String? on, RepeatRule? repeat) {
+  List<Widget> loadHint(String? on, RepeatRule? repeat, {bool firm = false}) {
     final load = widget.load, scope = widget.scope;
     if (load == null || scope == null || on == null || problem(due) != null) {
       return const [];
     }
-    final p = dueLoadPlacement(load, on, scope, widget.item, repeat: repeat);
+    final p = dueLoadPlacement(
+      load,
+      on,
+      scope,
+      widget.item,
+      repeat: repeat,
+      firm: firm,
+    );
     if (p == null) return const [];
     final hours = p.hours > 0 ? '・手間 約${hoursLabel(p.hours)}' : '';
     final scheme = Theme.of(context).colorScheme;
@@ -94,7 +101,7 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
       const SizedBox(height: 8),
       Text(
         p.crowded
-            ? '${dateWithWeekday(on)}はこの項目を入れて${p.count}件$hoursになり、期日が重なる日です（目安: 1日${load.settings.maxItems}件・${hoursLabel(load.settings.maxHours)}まで）。'
+            ? '${dateWithWeekday(on)}はこの項目を入れて${p.count}件$hoursになり、期日が重なる日です（目安: 1日${load.settings.maxItems}件・${hoursLabel(load.settings.maxHours)}まで）。${p.firm >= load.settings.firmCrowded ? '「必ず」の期日が${p.firm}件重なります。' : ''}'
             : p.others == 0
             ? '${dateWithWeekday(on)}にほかの期日はありません。'
             : '${dateWithWeekday(on)}はこの項目を入れて${p.count}件$hoursです。',
@@ -171,7 +178,7 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
                 due,
                 onChanged: dueChanged,
               ),
-              ...loadHint(nextDue, nextRepeat),
+              ...loadHint(nextDue, nextRepeat, firm: nextFirmness == 'firm'),
               if (widget.repeatSupported) ...[
                 const SizedBox(height: 14),
                 const Text('繰り返し（定例）', style: TextStyle(fontSize: 13)),

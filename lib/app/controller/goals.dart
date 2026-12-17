@@ -81,11 +81,18 @@ extension HubControllerGoals on HubController {
         ].any((id) => !known.containsKey(id))) {
           throw StateError('選んだ目標がありません。表示を確認してから操作してください。');
         }
-        // 新しく結ぶプロジェクトは、あって進行中で統合されていないものだけ（前から結んでいたものはそのまま残せる）。
+        if (closed.any((x) => next.any((g) => g.id == x.id)) ||
+            closed.map((x) => x.id).toSet().length != closed.length) {
+          throw StateError('同じ目標を2回選んでいます。表示を確認してから操作してください。');
+        }
+        // 新しく結ぶプロジェクトは、あって進行中で統合されていないものだけ（前から結んでいたものはそのまま残せる。
+        // 本体と同じく、統合したプロジェクトは統合先・統合元のどちらのIDでも結んだままとみなす）。
+        String target(String id) => parsed.projects[id]?.mergeTarget ?? id;
         for (final g in next) {
-          final before = {...?known[g.id]?.projectIds};
+          final raw = known[g.id]?.projectIds ?? const <String>[];
+          final before = {...raw, ...raw.map(target)};
           for (final id in g.projectIds) {
-            if (before.contains(id)) continue;
+            if (before.contains(id) || before.contains(target(id))) continue;
             final p = parsed.projects[id];
             if (p == null) {
               throw StateError('結ぼうとしたプロジェクトが見つかりません。表示を確認してから操作してください。');

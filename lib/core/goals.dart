@@ -255,11 +255,15 @@ class GoalSummary {
     required this.phase,
     required this.daysLeft,
     required this.projects,
+    this.settled = true,
   });
   final Goal goal;
   final GoalPhase phase;
   final int daysLeft;
   final List<GoalProjectState> projects;
+
+  /// 置いてから動いていないと数える日数がたった（置いたばかりの目標は動いていないと数えない）。
+  final bool settled;
 
   /// 進行中の結んだプロジェクトの数。
   int get active =>
@@ -273,8 +277,9 @@ class GoalSummary {
       projects.isNotEmpty &&
       projects.every((s) => s.project.lifecycle == 'done');
 
-  /// 期間中で、進行中の結んだプロジェクトがあり、どれも直近に動いていない。
-  bool get quiet => phase == GoalPhase.active && active > 0 && moved == 0;
+  /// 期間中で、置いてから日数がたち、進行中の結んだプロジェクトがあり、どれも直近に動いていない。
+  bool get quiet =>
+      phase == GoalPhase.active && settled && active > 0 && moved == 0;
 
   /// 期間が終わった（週次レビューで達成・持ち越す・やめるを選ぶ）。
   bool get ended => phase == GoalPhase.ended;
@@ -294,6 +299,8 @@ List<GoalSummary> goalSummaries(
         goal: goal,
         phase: goalPhase(goal.start, goal.end, today),
         daysLeft: goalDaysLeft(goal.end, today),
+        settled:
+            goal.since == null || goalSpanDays(goal.since!, today) >= quietDays,
         projects: [
           for (final id in goalProjectIds(goal.projectIds, projects))
             if (projects[id] case final p?)
@@ -321,9 +328,40 @@ String goalSummaryLabel(GoalSummary s, {int quietDays = goalQuietDays}) {
       ? '結んだプロジェクトはすべて完了'
       : s.active == 0
       ? '進行中の結んだプロジェクトなし'
+      : s.moved == 0
+      ? goalQuietText(s.active, quietDays)
+      : s.active == 1
+      ? '結んだプロジェクトは$quietDays日以内に動いた'
       : '結んだ${s.active}プロジェクトのうち$quietDays日で動いたのは${s.moved}つ';
   return '$when・$motion';
 }
+
+/// 画面で選んだプロジェクト（統合先へ読み替えたID）を、記録のIDへ戻す。
+/// 前から結んでいたIDは、統合先が選ばれたままなら元のIDのまま残し（統合を取り消すと戻るように）、
+/// 今は見つからないIDもそのまま残す（本体も残す）。新しく選んだものだけ画面のIDで足す。
+List<String> restoreGoalProjectIds(
+  List<String> raw,
+  List<String> selected,
+  Map<String, HubProject> projects,
+) {
+  final out = <String>[], kept = <String>{};
+  for (final id in raw) {
+    final target = projects[id]?.mergeTarget ?? id;
+    if (projects[target] == null) {
+      out.add(id);
+    } else if (selected.contains(target) && kept.add(target)) {
+      out.add(id);
+    }
+  }
+  for (final id in selected) {
+    if (!kept.contains(id) && !out.contains(id)) out.add(id);
+  }
+  return out;
+}
+
+/// 進行中の結んだプロジェクトがどれも動いていないことの言い方（本体のgoalQuietTextと同じ）。
+String goalQuietText(int active, [int days = goalQuietDays]) =>
+    active == 1 ? '結んだプロジェクトは$days日動いていない' : '結んだ$activeプロジェクトはどれも$days日動いていない';
 
 /// どの目標にも結んでいない、進行中（統合されていない）のプロジェクト（本体のunlinkedProjectsと同じ）。
 List<HubProject> unlinkedProjects(
