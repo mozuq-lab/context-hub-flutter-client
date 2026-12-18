@@ -153,7 +153,8 @@ extension HubRepositoryProjects on HubRepository {
       }
       final order = at(c).compareTo(at(last));
       if (order > 0 ||
-          (order == 0 && (c['id'] as String).compareTo(last['id'] as String) > 0)) {
+          (order == 0 &&
+              (c['id'] as String).compareTo(last['id'] as String) > 0)) {
         last = c;
       }
     }
@@ -409,5 +410,115 @@ extension HubRepositoryProjects on HubRepository {
       waiting = current == m['project_hash'];
     }
     if (waiting) outstanding[projectId] = item.id;
+  }
+
+  /// 本体が書くキーワードの候補（90_system/project-keyword-hints.json）を読む。読めなければ問題として示し、候補を出さない。
+  void _readKeywordHints() {
+    const path = '90_system/project-keyword-hints.json';
+    final raw = snapshot.files[path];
+    if (raw == null) return;
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      if (newerSchema(j)) {
+        _noteNewer(path);
+        return;
+      }
+      int count(Object? v, {int min = 0}) {
+        if (v is! int || v < min) throw const FormatException();
+        return v;
+      }
+
+      final generated = timestamp(j['generated_at']);
+      if (j['schema_version'] != 1 ||
+          generated == null ||
+          j['projects'] is! List) {
+        throw const FormatException();
+      }
+      final byProject = <String, ProjectKeywordHints>{};
+      for (final p in j['projects'] as List) {
+        if (p is! Map ||
+            p['project_id'] is! String ||
+            !projectIdPattern.hasMatch(p['project_id']) ||
+            p['title'] is! String ||
+            p['hints'] is! List) {
+          throw const FormatException();
+        }
+        byProject[p['project_id'] as String] = ProjectKeywordHints(
+          projectId: p['project_id'] as String,
+          title: p['title'] as String,
+          hintless: count(p['hintless']),
+          hints: [
+            for (final h in p['hints'] as List)
+              if (h is! Map ||
+                  h['term'] is! String ||
+                  (h['term'] as String).isEmpty ||
+                  h['input_ids'] is! List ||
+                  !(h['input_ids'] as List).every(
+                    (id) => id is String && inputIdPattern.hasMatch(id),
+                  ))
+                throw const FormatException()
+              else
+                KeywordHint(
+                  term: h['term'] as String,
+                  memos: count(h['memos'], min: 1),
+                  others: count(h['others']),
+                  inputIds: List<String>.from(h['input_ids'] as List),
+                ),
+          ],
+        );
+      }
+      keywordHints = KeywordHints(
+        generatedAt: generated,
+        windowDays: count(j['window_days'], min: 1),
+        minMemos: count(j['min_memos'], min: 1),
+        projects: byProject,
+      );
+    } catch (_) {
+      keywordHints = null;
+      _problem(path);
+    }
+  }
+
+  /// このプロジェクトに今出すキーワードの候補。一覧の後で定義に加わった語（名前・別名・キーワード）と、
+  /// 「候補にしない」を依頼済みの語は除く。統合済み・進行中でないプロジェクトには出さない（本体と同じ）。
+  List<KeywordHint> keywordHintsFor(HubProject project) {
+    if (project.merged ||
+        project.mergedInto != null ||
+        project.lifecycle != 'active') {
+      return const [];
+    }
+    final hints = keywordHints?.projects[project.id]?.hints;
+    if (hints == null) return const [];
+    final known = {
+      for (final t in [project.title, ...project.aliases, ...project.keywords])
+        keywordTermKey(t),
+    };
+    return [
+      for (final h in hints)
+        if (!known.contains(h.key) &&
+            keywordHintDismissRequestIdFor(project.id, h.term) == null)
+          h,
+    ];
+  }
+
+  /// 反映を待っている、この語の「候補にしない」の依頼。
+  String? keywordHintDismissRequestIdFor(String projectId, String term) =>
+      _outstandingKeywordHintDismissals['$projectId/${keywordTermKey(term)}'];
+
+  /// 「候補にしない」の反映状況。本体の候補の一覧からその語が消えていれば反映済みとする。
+  void _keywordHintDismissRequest(IntakeStatus item, Map<String, dynamic> m) {
+    final projectId = m['project_id'] as String,
+        key = keywordTermKey(m['term'] as String);
+    final shown =
+        keywordHints?.projects[projectId]?.hints.any((h) => h.key == key) ??
+        false;
+    if (item.state == 'waiting' || (item.state == 'accepted' && shown)) {
+      _outstandingKeywordHintDismissals['$projectId/$key'] = item.id;
+      if (item.state == 'accepted') {
+        item.detail = 'Mac miniが受け取り済み。キーワードの候補の同期を待っています。';
+      }
+    } else if (item.state == 'accepted') {
+      item.detail = '「候補にしない」をMac miniが反映しました。';
+    }
   }
 }

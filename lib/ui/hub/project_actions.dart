@@ -190,6 +190,10 @@ extension HubProjectActions on HubViewState {
       builder: (_) => ProjectDefinitionDialog(
         project: project,
         outcomeLimits: repo.intakeFeatures.projectOutcome,
+        hints: repo.keywordHintsFor(project),
+        onDismiss: repo.intakeFeatures.keywordHints
+            ? (term) => dismissKeywordHint(project, term)
+            : null,
       ),
     );
     if (next == null || !mounted) return;
@@ -205,6 +209,25 @@ extension HubProjectActions on HubViewState {
       }
     } catch (e) {
       if (mounted) notice(context, HubController.message(e));
+    }
+  }
+
+  /// キーワードの候補の語を「候補にしない」依頼。保存できたらtrue。
+  Future<bool> dismissKeywordHint(HubProject project, String term) async {
+    try {
+      final result = await c.requestKeywordHintDismiss(project.id, term);
+      if (mounted) {
+        notice(
+          context,
+          result.saved
+              ? '「$term」を候補にしないよう依頼しました。Mac miniで処理されると、どの端末でも出なくなります。'
+              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+        );
+      }
+      return result.saved;
+    } catch (e) {
+      if (mounted) notice(context, HubController.message(e));
+      return false;
     }
   }
 

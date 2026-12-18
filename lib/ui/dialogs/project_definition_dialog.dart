@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/keyword_hints.dart';
 import '../../core/models.dart';
 import '../../storage/capture_service.dart';
 import '../parts.dart';
@@ -12,9 +13,18 @@ class ProjectDefinitionDialog extends StatefulWidget {
     super.key,
     required this.project,
     this.outcomeLimits,
+    this.hints = const [],
+    this.onDismiss,
   });
   final HubProject project;
   final ({int maxChars, int maxLines})? outcomeLimits;
+
+  /// 本体が拾ったキーワードの候補（手がかりのないメモに繰り返し出る語）。「加える」はキーワードの欄に足すだけで、
+  /// 送るのは「変更を依頼」を押したとき。
+  final List<KeywordHint> hints;
+
+  /// 「候補にしない」を依頼する（本体が対応しているときだけ渡す）。依頼を保存できたらtrue。
+  final Future<bool> Function(String term)? onDismiss;
   @override
   State<ProjectDefinitionDialog> createState() =>
       _ProjectDefinitionDialogState();
@@ -27,6 +37,10 @@ class _ProjectDefinitionDialogState extends State<ProjectDefinitionDialog> {
         text: widget.project.keywords.join('\n'),
       ),
       outcome = TextEditingController(text: widget.project.outcome ?? '');
+
+  /// この画面で「候補にしない」を依頼した語（比べる形）と、依頼中の語。
+  final Set<String> _dismissed = {};
+  String? _dismissing;
 
   /// 望む結果は、欄を書き換えたときだけ送る（手で書いた文を、ほかの変更のついでに整えて書き換えない）。
   ProjectDefinitionDraft get draft => ProjectDefinitionDraft(
@@ -112,6 +126,7 @@ class _ProjectDefinitionDialogState extends State<ProjectDefinitionDialog> {
                       '${next.keywords.length}/${ProjectDefinitionDraft.maxTerms}件',
                 ),
               ),
+              ..._hintRows(context, next),
               if (limits != null) ...[
                 const SizedBox(height: 8),
                 TextField(
@@ -154,5 +169,61 @@ class _ProjectDefinitionDialogState extends State<ProjectDefinitionDialog> {
         ),
       ],
     );
+  }
+
+  /// キーワードの候補の欄。今の欄（別名・キーワード・名前）に既にある語と、「候補にしない」を依頼した語は出さない。
+  List<Widget> _hintRows(BuildContext context, ProjectDefinitionDraft next) {
+    final known = {
+      for (final t in [next.title, ...next.aliases, ...next.keywords])
+        keywordTermKey(t),
+    };
+    final shown = [
+      for (final h in widget.hints)
+        if (!known.contains(h.key) && !_dismissed.contains(h.key)) h,
+    ];
+    if (shown.isEmpty) return const [];
+    return [
+      const SizedBox(height: 8),
+      Text('キーワードの候補', style: Theme.of(context).textTheme.titleSmall),
+      Text(
+        'このプロジェクトに決めて書いたメモのうち、名前・別名・キーワードが出てこないものに繰り返し出る語です（モデルを使わずに拾っています）。加えると、プロジェクトを決めずに書いたメモをAIが結び付けやすくなります。',
+        style: noteStyle(context),
+      ),
+      for (final h in shown)
+        Row(
+          key: Key('keyword-hint-${h.key}'),
+          children: [
+            Expanded(
+              child: Text(
+                '${h.term}（メモ${h.memos}件${h.others > 0 ? '・ほかのプロジェクト${h.others}件' : ''}）',
+              ),
+            ),
+            TextButton(
+              key: Key('keyword-hint-add-${h.key}'),
+              onPressed: () {
+                final text = keywords.text.trimRight();
+                keywords.text = text.isEmpty ? h.term : '$text\n${h.term}';
+              },
+              child: const Text('加える'),
+            ),
+            if (widget.onDismiss case final dismiss?)
+              TextButton(
+                key: Key('keyword-hint-dismiss-${h.key}'),
+                onPressed: _dismissing != null
+                    ? null
+                    : () async {
+                        setState(() => _dismissing = h.key);
+                        final saved = await dismiss(h.term);
+                        if (!mounted) return;
+                        setState(() {
+                          _dismissing = null;
+                          if (saved) _dismissed.add(h.key);
+                        });
+                      },
+                child: const Text('候補にしない'),
+              ),
+          ],
+        ),
+    ];
   }
 }

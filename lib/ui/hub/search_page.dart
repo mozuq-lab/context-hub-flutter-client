@@ -4,6 +4,7 @@ import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
 import '../../app/controller.dart';
 import '../../core/models.dart';
+import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
 import '../../core/tags.dart';
 import '../../storage/basket_store.dart';
@@ -13,6 +14,7 @@ import '../parts.dart';
 import '../save_checks.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
+import 'item_detail_page.dart';
 import 'recent_page.dart';
 import 'unassigned_section.dart';
 
@@ -478,16 +480,20 @@ extension HubSearch on HubViewState {
     if (searchCacheKey != key) {
       searchCacheKey = key;
       searchCache = repo.search(query, filter);
+      doneCache = repo.searchDone(query, filter);
     }
-    final results = searchCache;
+    final results = searchCache, done = doneCache;
     out.add(
       Text(
-        '${results.length}件',
+        done.isEmpty
+            ? '${results.length}件'
+            : '${results.length + done.length}件（片付けた項目 ${done.length}件を含む）',
         key: const Key('search-count'),
         style: Theme.of(context).textTheme.bodySmall,
       ),
     );
     out.add(const SizedBox(height: 10));
+    if (done.isNotEmpty) out.addAll(_doneResults(done, words));
     if (results.isNotEmpty) {
       out.add(
         recordList(
@@ -504,6 +510,58 @@ extension HubSearch on HubViewState {
     }
     out.add(moreButton(results.length));
     return out;
+  }
+
+  /// 検索に当たった片付けた項目。種類を「片付けた項目」だけにしているときはすべて（ページごと）、
+  /// ほかの記録と一緒に探しているときは先頭の数件と「片付けた項目だけを見る」を示す。
+  List<Widget> _doneResults(List<DoneItem> done, List<String> words) {
+    const preview = 5;
+    final only = selectedKinds.length == 1 && selectedKinds.contains('done');
+    final rows = only ? done.take(shown) : done.take(preview);
+    final mark = Theme.of(context).colorScheme.tertiaryContainer;
+    return [
+      sectionHeading(
+        '片付けた項目（${done.length}件）',
+        note: '完了・解決にした次の一手・未解決と、完了にした行動です。片付けた日で並べ、押すと項目の詳細を開きます。',
+      ),
+      groupCard([
+        for (final (i, d) in rows.indexed)
+          ListTile(
+            key: Key('search-done-$i'),
+            leading: const Icon(Icons.check_circle_outline),
+            title: Text.rich(
+              TextSpan(
+                children: highlightSpans(clip(d.text, 200), words, mark),
+              ),
+            ),
+            subtitle: Text(
+              '${displayTime(d.at)} · ${d.heading} · ${d.place}'
+              '${d.decision == null ? '' : '\n${decisionLabel(d.decision!.chosen, d.decision!.reason, d.decision!.others)}'}',
+              style: noteStyle(context),
+            ),
+            // 項目一覧から外れた項目（完了の後でメモを訂正したなど）は、詳細を開けない。
+            onTap: d.item == null
+                ? null
+                : () => openItemDetail(d.scope, d.item!),
+          ),
+      ]),
+      if (only)
+        moreButton(done.length)
+      else if (done.length > preview)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            key: const Key('search-done-only'),
+            onPressed: () => updateSearch(() {
+              selectedKinds
+                ..clear()
+                ..add('done');
+            }),
+            child: Text('片付けた項目だけを見る（${done.length}件）'),
+          ),
+        ),
+      const SizedBox(height: 16),
+    ];
   }
 }
 

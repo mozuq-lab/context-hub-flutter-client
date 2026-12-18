@@ -343,6 +343,23 @@ extension HubProjectPage on HubViewState {
           style: theme.textTheme.bodySmall,
         ),
       ),
+      // 手がかりのないメモに繰り返し出る語（本体が拾ったキーワードの候補）。開くと「呼び名とキーワード」で加える・候補にしないを選べる。
+      if (repo.keywordHintsFor(project) case final hints when hints.isNotEmpty)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: TextButton.icon(
+              key: const Key('project-keyword-hints'),
+              style: actionStyle,
+              onPressed: editable ? () => changeDefinition(project) : null,
+              icon: const Icon(Icons.lightbulb_outline, size: 16),
+              label: Text(
+                'キーワードの候補: ${hints.take(3).map((h) => h.term).join('・')}${hints.length > 3 ? ' ほか${hints.length - 3}件' : ''}',
+              ),
+            ),
+          ),
+        ),
       for (final warning in problems)
         Padding(
           padding: const EdgeInsets.only(bottom: 10),

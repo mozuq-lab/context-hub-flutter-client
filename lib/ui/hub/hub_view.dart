@@ -62,6 +62,9 @@ class HubViewState extends State<HubView> {
   Object? searchCacheKey;
   List<HubRecord> searchCache = const [];
 
+  /// 検索に当たった片付けた項目（[searchCacheKey]が同じ間は探し直さない）。
+  List<DoneItem> doneCache = const [];
+
   /// 「日付から振り返る」で選んでいる日（YYYY-MM-DD）と、カレンダーに出している月（YYYY-MM）。nullなら今日と今月。
   String? dayDate, dayMonth;
 
