@@ -67,7 +67,7 @@ void main() {
       ('Syncthing', 4, 0),
       ('ｈｕｂ', 3, 0), // 別名「Hub」と同じ語（全角・小文字の違い）。
       ('受付', 3, 1),
-      ('${'a' * 101}', 3, 0), // 送れない長さの語は出さない。
+      ('a' * 101, 3, 0), // 送れない長さの語は出さない。
     ]);
     final repo = HubRepository(fixture(files));
     expect(repo.warnings, isEmpty);
