@@ -98,8 +98,9 @@ extension HubRepositoryItemDetail on HubRepository {
     final decisions = <String, ResolvedDecision>{};
     for (final r in _itemRecords) {
       final d = r.j['decision'], o = r.j['options'];
-      if (r.kind != 'options' || d is! Map || o is! Map || o['list'] is! List)
+      if (r.kind != 'options' || d is! Map || o is! Map || o['list'] is! List) {
         continue;
+      }
       final labels = [
         for (final x in o['list'] as List)
           if (x is Map && x['label'] is String) x['label'] as String,

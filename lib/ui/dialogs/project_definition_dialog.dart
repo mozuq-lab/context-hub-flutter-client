@@ -162,7 +162,8 @@ class _ProjectDefinitionDialogState extends State<ProjectDefinitionDialog> {
         ),
         FilledButton(
           key: const Key('definition-submit'),
-          onPressed: problem != null || unchanged
+          // 「候補にしない」の保存中は依頼できない（保存中の依頼は断られ、書き換えた欄が失われるため）。
+          onPressed: problem != null || unchanged || _dismissing != null
               ? null
               : () => Navigator.pop(context, next),
           child: const Text('変更を依頼'),

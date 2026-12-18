@@ -42,6 +42,8 @@ const snapshotSkippedPaths = [
   '90_system/item-occurrences',
   // 受け付けた古い依頼のまとめ（本体の`ctx intake archive`）。画面では使わない（.jsonlなので数えもしないが、走査も省く）。
   '90_system/intake-archive',
+  // キーワードの候補を「候補にしない」記録。アプリは、本体がまとめた候補の一覧（90_system/project-keyword-hints.json）だけを読む。
+  '90_system/keyword-hint-dismissals',
 ];
 
 /// 本体が知らない上位の版（schema_version 2以降）で書いた記録があるときの注意。ファイルごとには出さず1件だけ出す。

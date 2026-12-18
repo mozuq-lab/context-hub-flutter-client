@@ -414,7 +414,7 @@ extension HubRepositoryProjects on HubRepository {
 
   /// 本体が書くキーワードの候補（90_system/project-keyword-hints.json）を読む。読めなければ問題として示し、候補を出さない。
   void _readKeywordHints() {
-    const path = '90_system/project-keyword-hints.json';
+    const path = keywordHintsPath;
     final raw = snapshot.files[path];
     if (raw == null) return;
     try {
@@ -495,7 +495,9 @@ extension HubRepositoryProjects on HubRepository {
     };
     return [
       for (final h in hints)
-        if (!known.contains(h.key) &&
+        // 送れない語（本体の上限を超える・前後に空白があるなど）は、加えることも候補から外すこともできないので出さない。
+        if (validKeywordHintTerm(h.term) &&
+            !known.contains(h.key) &&
             keywordHintDismissRequestIdFor(project.id, h.term) == null)
           h,
     ];

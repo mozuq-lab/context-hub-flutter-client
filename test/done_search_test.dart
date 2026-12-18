@@ -93,6 +93,11 @@ void main() {
     final action = repo.searchDone('印刷する', done);
     expect(action.map((d) => d.heading), ['完了にした行動', '解決にした未解決']);
     expect(action.first.place, 'プロジェクト未定');
+    // 本体と同じく、見出し（片付け方）でも引ける。
+    expect(
+      repo.searchDone('完了にした行動', done).map((d) => d.heading),
+      ['完了にした行動'],
+    );
 
     // 種類を指定しない検索にも出る。ほかの種類だけ・タグで絞ったときは出さない。
     expect(repo.searchDone('見積'), hasLength(1));

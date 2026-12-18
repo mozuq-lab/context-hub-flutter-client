@@ -712,7 +712,9 @@ class HubRepository {
           path == insightsPath ||
           // 資料の一覧と資料の記録は資料棚の表示と依頼の確認にだけ使う（別AIへ渡す資料はメモ・処理記録から作る）。
           path == '90_system/references.json' ||
-          path.startsWith('90_system/reference-marks/')) {
+          path.startsWith('90_system/reference-marks/') ||
+          // キーワードの候補の一覧はプロジェクトの画面の表示にだけ使う。
+          path == keywordHintsPath) {
         continue;
       }
       final folder = RegExp(r'^10_projects/([^/]+)/').firstMatch(path)?[1];

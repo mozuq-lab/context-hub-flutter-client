@@ -5,6 +5,9 @@ import 'package:unorm_dart/unorm_dart.dart' as unicode;
 /// 本体がモデルを使わずに拾い、`90_system/project-keyword-hints.json`に書く。アプリはその一覧を読んで「呼び名とキーワード」に出し、
 /// 本人が「加える」（定義の変更）か「候補にしない」（`keyword-hint-dismiss`）を選ぶ。AIは候補を作らず、自動では加えない。
 
+/// 本体が書く候補の一覧の置き場。
+const keywordHintsPath = '90_system/project-keyword-hints.json';
+
 /// 語の上限の文字数（本体と同じ）。
 const keywordHintTermChars = 100;
 

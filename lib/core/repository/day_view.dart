@@ -90,10 +90,10 @@ class DoneItem {
       ? '完了にした次の一手'
       : '解決にした未解決';
 
-  /// 検索の対象にする本文（項目の本文と、選択肢から決めたなら選んだ案・理由・見送った案）。
+  /// 検索の対象にする本文（本体のdoneItemTextと同じく、見出し・項目の本文と、選択肢から決めたなら選んだ案・理由・見送った案）。
   String get searchText => decision == null
-      ? text
-      : '$text\n${decisionLabel(decision!.chosen, decision!.reason, decision!.others)}';
+      ? '$heading: $text'
+      : '$heading: $text\n${decisionLabel(decision!.chosen, decision!.reason, decision!.others)}';
 }
 
 /// その日に片付けた定例の回（本体が次の回の期日を付けた）。
@@ -263,7 +263,11 @@ extension HubRepositoryDayView on HubRepository {
         ),
       );
     }
-    return out..sort((a, b) => a.at.compareTo(b.at));
+    // 同じ日時は記録IDの順（並びを毎回同じにする）。
+    return out..sort((a, b) {
+      final c = a.at.compareTo(b.at);
+      return c != 0 ? c : a.id.compareTo(b.id);
+    });
   }
 
   /// すべての日の記録を集める（読み込んだVaultごとに1回）。
