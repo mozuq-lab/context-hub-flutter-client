@@ -682,6 +682,15 @@ extension HubRepositoryIntake on HubRepository {
         _ => '選んだ選択肢を添えられるのは、解決にするときだけです。',
       };
     }
+    if (reason is Map && reason['code'] == 'unfold-refused') {
+      // 本体のunfoldMessageと同じ文。
+      return switch (reason['cause']) {
+        'project-missing' =>
+          '分けようとした行のプロジェクトが見つかりません。同期して今のプロジェクトを確かめてから、もう一度操作してください。',
+        'event-conflict' => '同じ受付IDで別の行を分ける記録があります。保存と反映から依頼を確かめてください。',
+        _ => '分ける依頼を受け付けられませんでした。同期して今の行を確かめてください。',
+      };
+    }
     if (reason is Map && reason['code'] == 'reference-refused') {
       return switch (reason['cause']) {
         'secret' => referenceTitleSecretMessage,

@@ -252,6 +252,33 @@ extension ReviewRepositoryIndex on ReviewRepository {
         throw const FormatException();
       }
     }
+    // ほぼ同じ内容としてまとめた方針の候補（代表の候補のfoldedと、まとめた候補のfoldedInto）。両立しない。
+    final knowledgeId = RegExp(r'^CAN-[0-9A-HJKMNP-TV-Z]{26}$');
+    if (d['foldedInto'] != null &&
+        (kind == 'project' ||
+            d['foldedInto'] is! String ||
+            !knowledgeId.hasMatch(d['foldedInto']) ||
+            d['foldedInto'] == id ||
+            d['folded'] != null)) {
+      throw const FormatException();
+    }
+    if (d['folded'] != null) {
+      final folded = d['folded'];
+      if (kind == 'project' ||
+          folded is! List ||
+          folded.isEmpty ||
+          folded.length > 5000 ||
+          folded.any(
+            (f) =>
+                f is! Map ||
+                f['id'] is! String ||
+                !knowledgeId.hasMatch(f['id']) ||
+                f['id'] == id ||
+                !const ['same-text', 'ai'].contains(f['source']),
+          )) {
+        throw const FormatException();
+      }
+    }
     // 既にあるプロジェクトと似ている確認待ちの案に付く、似ているプロジェクトのID。
     if (d['similarProjects'] != null) {
       final similar = List<String>.from(d['similarProjects'] as List);

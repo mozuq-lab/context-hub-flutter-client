@@ -224,19 +224,22 @@ class TodayEntry {
 }
 
 /// [pick]をNOWの項目へ結び付ける。
+/// 選んだ行が、後からほぼ同じ行として代表の行へまとめられていたら、代表の行に結び付ける（完了などの報告は代表の行に付けるため）。
 TodayEntry todayEntry(HubRepository repo, TodayPick pick) {
+  final scope = pick.unassigned ? unassignedScope : pick.projectId;
+  final lead = repo
+      .foldsIn(scope)
+      .where((f) => f.key == pick.itemKey)
+      .firstOrNull
+      ?.intoKey;
+  NowItemRef? find(Iterable<NowItemRef> items) =>
+      items.where((i) => i.key == pick.itemKey).firstOrNull ??
+      (lead == null ? null : items.where((i) => i.key == lead).firstOrNull);
   if (pick.unassigned) {
-    return TodayEntry(
-      pick,
-      null,
-      repo.unassignedItems.where((i) => i.key == pick.itemKey).firstOrNull,
-    );
+    return TodayEntry(pick, null, find(repo.unassignedItems));
   }
   final project = repo.projects[pick.projectId];
-  final item = project?.nowItems
-      .where((i) => i.key == pick.itemKey)
-      .firstOrNull;
-  return TodayEntry(pick, project, item);
+  return TodayEntry(pick, project, find(project?.nowItems ?? const []));
 }
 
 /// [since]（今日の3つを選んだ日）から後に、選んだ定例の回を片付けたか（完了・見送り）。

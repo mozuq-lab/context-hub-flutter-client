@@ -12,6 +12,7 @@ part 'review/row_labels.dart';
 part 'review/requests.dart';
 part 'review/target_picker.dart';
 part 'review/content.dart';
+part 'review/policy_folds.dart';
 
 class ReviewView extends StatelessWidget {
   const ReviewView({super.key, required this.controller});
@@ -233,6 +234,8 @@ class _ReviewDetailState extends State<ReviewDetail> {
                             key: const Key('review-grouped'),
                           ),
                         ),
+                      // ほぼ同じ内容として本体がまとめた方針の候補（代表の候補の詳細と、まとめた候補の詳細）。
+                      ...policyFoldPanels(item),
                       if (item.coveredBy case final by?)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),

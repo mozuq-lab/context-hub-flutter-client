@@ -75,4 +75,28 @@ extension CaptureServiceItemRequests on CaptureService {
     };
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
   });
+
+  /// ほぼ同じ行として本体がまとめた行を分けて、元の欄へ戻す依頼。[scope]はプロジェクトID・`_unassigned`・`_policies`、
+  /// [key]はまとめた行のキー（方針の候補は候補ID）。
+  Future<CaptureResult> saveUnfold(
+    String operationId,
+    String scope,
+    String key,
+  ) => _serial(() async {
+    final policy = scope == '_policies';
+    if (!_uuid.hasMatch(operationId) ||
+        !(policy || scope == '_unassigned' || projectIdPattern.hasMatch(scope)) ||
+        !RegExp(
+          policy ? r'^CAN-[0-9A-HJKMNP-TV-Z]{26}$' : r'^[a-f0-9]{64}$',
+        ).hasMatch(key)) {
+      throw const FormatException('分ける行を確認してください。');
+    }
+    final fields = <String, dynamic>{
+      'operation': 'item-unfold',
+      'project_id': scope,
+      'item_key': key,
+      'confirmed': true,
+    };
+    return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
+  });
 }
