@@ -4,7 +4,7 @@
 
 ## やらないこと・連絡待ちの「返事が来たかも」・文書のリンクの確かめ（2026-12-19）
 
-- Linux上のFlutter 3.47.9で、静的解析の指摘なし。本体の固定参照は、やらないこと（`project.md`の`not_doing`・外す理由`out-of-scope`と`not_doing_line`）と「返事が来たかも」（`90_system/wait-replies.json`・`item-wait-reply`）を加えた本体のブランチのコミットです（本体のPRのマージ後にマージコミットへ付け替えます）。読取fixtureは再生成しました（差は対応表の`item-wait-reply`・`project_not_doing`・`wait_replies`と、日時など）。
+- Linux上のFlutter 3.47.9で、静的解析の指摘なし。本体の固定参照は、やらないこと（`project.md`の`not_doing`・外す理由`out-of-scope`と`not_doing_line`）と「返事が来たかも」（`90_system/wait-replies.json`・`item-wait-reply`）を加えた本体の main（2ea1120。ほぼ同じ行のまとめも含む）です。読取fixtureは再生成しました（差は対応表の`item-wait-reply`・`project_not_doing`・`wait_replies`と、日時など）。
 - `test/not_doing_wait_replies_test.dart`で確認: やらないことの読み方（文字列・一覧・重なる行）、対応前の本体では欄も理由も出さないこと、プロジェクトの画面での表示と定義の画面からの変更（上限を超えると送れないこと）、行を選んで「やらないと決めたこと」として外す依頼、やらないことのないプロジェクトでは理由を出さないこと、Dartの定義の変更と外す報告を本体が受け付けて反映すること。「返事が来たかも」の一覧の読み方（連絡待ちでない項目・「違う」を依頼済みの候補・形の崩れた一覧・対応前の本体）、「次の一手」の先頭への表示と「違う」の依頼、Dartの「違う」の依頼を本体が受け付けて記録を残すこと。
 - やらないことの行の整え方・上限・外すときに添える行の規則は、本体の`rule-cases.json`の例で`test/rule_cases_test.dart`が突き合わせます。
 - `test/docs_links_test.dart`を足し、README・AGENTS.md・SECURITY.md・docsの相対リンクの先・見出しへのリンク（GitHubと同じ規則のアンカー）と、文中に書いた`lib/…`・`test/…`・`scripts/…`などの場所が今のリポジトリにあるかを確かめます。意図して今はない場所を書いた2行（公開対象外のフォルダーと、削除したテストの経緯）には`<!-- docs-check: skip -->`を付けました。
