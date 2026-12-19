@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 git submodule update --init
-test "$(git -C vendor/context-hub rev-parse HEAD)" = c0a3c565a417de8d6bbc815a2443ecb9bea27e83
+test "$(git -C vendor/context-hub rev-parse HEAD)" = be38c1242605ee38ac53e045fc2596a036e428c3
 npm ci --ignore-scripts
 npm run build:protocol
 scripts/check_file_sizes.sh

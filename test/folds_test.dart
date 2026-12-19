@@ -65,6 +65,15 @@ const requestId = 'REQ-0123456789abcdef0123456789abcdef';
 final raw =
     '---\n${jsonEncode({'schema_version': 1, 'request_id': requestId, 'operation': 'item-unfold', 'source': 'context-hub-client', 'occurred_at': '2026-12-19T00:00:00.000Z', 'project_id': projectId, 'item_key': aiKey, 'confirmed': true})}\n---\n';
 
+/// 確認待ちの方針の候補（知識と好み）のID。fixtureを作り直すとIDが変わるので、一覧から探す。
+(String, String) pendingPolicies(Map<String, String> files) {
+  final items = (jsonDecode(files['90_system/review/index.json']!) as Map)['items'] as List;
+  String find(String kind) => (items.firstWhere(
+    (i) => i['kind'] == kind && i['status'] == 'pending',
+  ) as Map)['id'] as String;
+  return (find('knowledge'), find('preference'));
+}
+
 void main() {
   test('まとめた行の記録を読み、形の合わない記録だけを飛ばす', () {
     final good = {
@@ -262,10 +271,9 @@ void main() {
   });
 
   test('確認待ちの方針の候補は、代表の候補にまとめた候補を一覧に並べない', () {
-    const lead = 'CAN-01MA620D6DX59WE0F9JSCZVGCT',
-        member = 'CAN-01MA620D6H2Y8C9FKSES1ZPM4K',
-        indexPath = '90_system/review/index.json';
+    const indexPath = '90_system/review/index.json';
     final files = reviewFiles();
+    final (lead, member) = pendingPolicies(files);
     final index = jsonDecode(files[indexPath]!) as Map<String, dynamic>;
     for (final item in index['items'] as List) {
       if (item['id'] == lead) {
@@ -335,7 +343,7 @@ void main() {
 
       // 方針の候補（候補ID）とプロジェクト未定の行も、固定参照の本体が受け付ける。
       for (final (n, scope, key, fixturePath) in [
-        (6, '_policies', 'CAN-01MA620D6DX59WE0F9JSCZVGCT', 'assets/review.json'),
+        (6, '_policies', pendingPolicies(reviewFiles()).$1, 'assets/review.json'),
         (7, '_unassigned', sameKey, 'assets/sample.json'),
       ]) {
         final other = await service.saveUnfold(
