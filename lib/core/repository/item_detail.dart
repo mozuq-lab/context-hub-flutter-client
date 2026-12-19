@@ -27,6 +27,13 @@ class ItemEvent {
 /// 項目の印・報告の記録1件（種類・作成日時・本文）。
 typedef _ItemRecord = ({String kind, DateTime at, Map<String, dynamic> j});
 
+/// 選択肢から決めた解決（選んだ案・理由・見送った案）。
+typedef ResolvedDecision = ({
+  String chosen,
+  String? reason,
+  List<String> others,
+});
+
 /// 項目の詳細画面の読み取り（項目の経緯と、この項目が済むのを待っている項目）。
 extension HubRepositoryItemDetail on HubRepository {
   /// 経緯を集める記録の置き場と、記録IDの書き出し。
@@ -84,6 +91,31 @@ extension HubRepositoryItemDetail on HubRepository {
     }
     out.sort((a, b) => _ulid(a.j['id']).compareTo(_ulid(b.j['id'])));
     return out;
+  }
+
+  /// 選択肢から決めた解決の記録（解決の記録IDで引く。本体のdecisionsByResolutionと同じ）。
+  Map<String, ResolvedDecision> _readResolutionDecisions() {
+    final decisions = <String, ResolvedDecision>{};
+    for (final r in _itemRecords) {
+      final d = r.j['decision'], o = r.j['options'];
+      if (r.kind != 'options' || d is! Map || o is! Map || o['list'] is! List) {
+        continue;
+      }
+      final labels = [
+        for (final x in o['list'] as List)
+          if (x is Map && x['label'] is String) x['label'] as String,
+      ];
+      if (d['resolution'] is! String || !labels.contains(d['chosen'])) continue;
+      decisions[d['resolution'] as String] = (
+        chosen: d['chosen'] as String,
+        reason: d['reason'] as String?,
+        others: [
+          for (final l in labels)
+            if (l != d['chosen']) l,
+        ],
+      );
+    }
+    return decisions;
   }
 
   /// 行動にしたとき・移したときに写した記録なら、写す元の記録のID。
@@ -262,7 +294,9 @@ extension HubRepositoryItemDetail on HubRepository {
         final done = j['section'] == 'open' ? '解決にした' : '完了にした';
         final decided = j['decision'];
         return switch (j['action']) {
-          'resolve' when decided is ({String chosen, String? reason, List<String> others}) =>
+          'resolve'
+              when decided
+                  is ({String chosen, String? reason, List<String> others}) =>
             '解決にした：${decisionLabel(decided.chosen, decided.reason, decided.others)}',
           'resolve' => done,
           'reopen' => '未解決に戻した',
@@ -337,22 +371,7 @@ extension HubRepositoryItemDetail on HubRepository {
     final chosenIds = {for (final r in chosen) r.j['id']};
     final previous = <String, Map<String, dynamic>>{};
     final events = <ItemEvent>[];
-    // 選択肢から決めた解決の記録（解決の記録IDで引く。本体のdecisionsByResolutionと同じ）。
-    final decisions = <String, ({String chosen, String? reason, List<String> others})>{};
-    for (final r in _itemRecords) {
-      final d = r.j['decision'], o = r.j['options'];
-      if (r.kind != 'options' || d is! Map || o is! Map || o['list'] is! List) continue;
-      final labels = [
-        for (final x in o['list'] as List)
-          if (x is Map && x['label'] is String) x['label'] as String,
-      ];
-      if (d['resolution'] is! String || !labels.contains(d['chosen'])) continue;
-      decisions[d['resolution'] as String] = (
-        chosen: d['chosen'] as String,
-        reason: d['reason'] as String?,
-        others: [for (final l in labels) if (l != d['chosen']) l],
-      );
-    }
+    final decisions = _resolutionDecisions;
     for (final r in chosen) {
       // 行動にしたとき・移したときの写し。写す元の記録が経緯にあれば重ねない（状態は元の記録と同じ）。
       final source = _takeOverSource(r.j);

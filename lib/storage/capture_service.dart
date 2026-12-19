@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+
 import '../core/happened.dart';
 import '../core/milestones.dart';
 import '../core/revisits.dart';
@@ -7,6 +8,7 @@ import '../core/excerpts.dart';
 import '../core/metrics.dart';
 import '../core/concerns.dart';
 import '../core/goals.dart';
+import '../core/keyword_hints.dart';
 import '../core/people.dart';
 import '../core/models.dart';
 import '../core/intake_features.dart' show unassignedScope;
@@ -128,7 +130,12 @@ class CaptureService {
           !_uuid.hasMatch(j['operationId'] as String) ||
           j['requestId'] !=
               'REQ-${(j['operationId'] as String).replaceAll('-', '')}' ||
-          !['saved', 'uncertain', 'prepared', 'discarded'].contains(j['state']) ||
+          ![
+            'saved',
+            'uncertain',
+            'prepared',
+            'discarded',
+          ].contains(j['state']) ||
           !RegExp(r'^[a-f0-9]{64}$').hasMatch(j['rootHash'] as String) ||
           !RegExp(r'^[a-f0-9]{64}$').hasMatch(j['fingerprint'] as String) ||
           !RegExp(r'^[a-f0-9]{64}$').hasMatch(j['rawHash'] as String) ||
@@ -310,9 +317,7 @@ class CaptureService {
     try {
       raw = await access.readRequest(location, j['requestId'] as String);
     } catch (_) {
-      throw StateError(
-        '依頼のファイルがあるかを確かめられないため、破棄できません。保存先を確かめてから、もう一度試してください。',
-      );
+      throw StateError('依頼のファイルがあるかを確かめられないため、破棄できません。保存先を確かめてから、もう一度試してください。');
     }
     if (raw != null) {
       throw StateError(

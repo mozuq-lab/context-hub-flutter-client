@@ -289,4 +289,24 @@ extension CaptureServiceProjects on CaptureService {
     };
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
   });
+
+  /// キーワードの候補の語を「候補にしない」依頼。[term]は表示した候補の語（書き方のまま送る）。
+  Future<CaptureResult> saveKeywordHintDismiss(
+    String operationId,
+    String projectId,
+    String term,
+  ) => _serial(() async {
+    if (!_uuid.hasMatch(operationId) ||
+        !projectIdPattern.hasMatch(projectId) ||
+        !validKeywordHintTerm(term)) {
+      throw const FormatException('キーワードの候補を確認してください。');
+    }
+    final fields = <String, dynamic>{
+      'operation': 'keyword-hint-dismiss',
+      'project_id': projectId,
+      'term': term,
+      'confirmed': true,
+    };
+    return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
+  });
 }

@@ -525,3 +525,25 @@ final _goalsKind = _IntakeKind(
   },
   apply: (repo, read, scan) => repo._goalsRequest(read.item, read.recordId),
 );
+
+/// キーワードの候補の語を「候補にしない」依頼。加えるときは定義の変更（project-definition）を使う。
+final _keywordHintDismissKind = _IntakeKind(
+  const ['keyword-hint-dismiss'],
+  check: (repo, m, doc) => _require(
+    _confirmedEmpty(m, doc) &&
+        m['project_id'] is String &&
+        projectIdPattern.hasMatch(m['project_id']) &&
+        m['term'] is String &&
+        validKeywordHintTerm(m['term']),
+  ),
+  title: (repo, read) =>
+      'キーワードの候補にしない: ${read.m['term']}（${repo.projects[read.m['project_id']]?.title ?? read.m['project_id']}）',
+  accept: (repo, read, r, ack, input) {
+    _require(
+      r['projectId'] == read.m['project_id'] && r['term'] == read.m['term'],
+    );
+    read.recordId = _ackRecordId(r, 'dismissalId', 'KHD');
+  },
+  apply: (repo, read, scan) =>
+      repo._keywordHintDismissRequest(read.item, read.m),
+);

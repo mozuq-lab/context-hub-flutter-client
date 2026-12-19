@@ -33,7 +33,12 @@ extension HubControllerProjectRequests on HubController {
       final parsed = HubRepository(fresh);
       repository = parsed;
       _changed();
-      final project = _checkProjectStatus(parsed, projectId, expectedHash, text);
+      final project = _checkProjectStatus(
+        parsed,
+        projectId,
+        expectedHash,
+        text,
+      );
       // 状態を含めないことで、保存結果が不明なまま別の状態を依頼する二重送信を防ぐ。
       // 最新の変更記録を含め、同じ定義へ戻った後の依頼が過去の操作と混ざらないようにする。
       // ひとことも状態と同じく含めない（保存結果が不明なまま、ひとことを変えて送り直す二重送信を防ぐ）。
@@ -58,7 +63,11 @@ extension HubControllerProjectRequests on HubController {
 
   /// 状態変更を依頼できるかを、今の表示（[repository]）で確かめる。依頼できなければ理由の例外を投げる。
   /// 休止・完了の画面で残っている項目の操作を保存する前に呼び、状態変更だけが断られて項目の操作だけが残ることを避ける。
-  void checkProjectStatus(String projectId, String expectedHash, {String? note}) {
+  void checkProjectStatus(
+    String projectId,
+    String expectedHash, {
+    String? note,
+  }) {
     final parsed = repository;
     if (parsed == null || loading || saving || captureWarning != null) {
       throw StateError('保存先と確認情報を先に確認してください。');
@@ -194,6 +203,35 @@ extension HubControllerProjectRequests on HubController {
     );
   }
 
+  /// キーワードの候補の語を「候補にしない」依頼。表示中の候補にある語だけを送る（どの端末でも次から出さない）。
+  /// 加えるときは定義の変更（[requestProjectDefinition]）を使う。
+  Future<CaptureResult> requestKeywordHintDismiss(
+    String projectId,
+    String term,
+  ) {
+    return _confirmedRequest(
+      (parsed) {
+        if (!parsed.intakeFeatures.keywordHints) {
+          throw StateError('Mac miniの本体がキーワードの候補に対応していません。本体を更新してください。');
+        }
+        final found = parsed.projects[projectId];
+        if (found == null) throw StateError('プロジェクトが見つかりません。');
+        HubController._refuseMerged(parsed, found);
+        if (parsed.keywordHintDismissRequestIdFor(projectId, term) != null) {
+          throw StateError('この語は「候補にしない」を依頼済みです。保存と反映を確認してください。');
+        }
+        if (!parsed
+            .keywordHintsFor(found)
+            .any((h) => h.key == keywordTermKey(term))) {
+          throw StateError('キーワードの候補が更新されています。表示を確認してから操作してください。');
+        }
+        return 'keyword-hint-dismiss/$projectId/${digest(keywordTermKey(term))}';
+      },
+      (service, parsed, operation) =>
+          service.saveKeywordHintDismiss(operation, projectId, term),
+    );
+  }
+
   /// プロジェクトに領域を付ける・変える・外す（[area]がnull）依頼。表示中の定義hash（[expectedHash]）に結び付ける。
   /// 領域は本人が選び、AIは付けない。本体はメモの関連付けをやり直さない（登録簿のhashに含めない）。
   Future<CaptureResult> requestProjectArea(
@@ -202,7 +240,9 @@ extension HubControllerProjectRequests on HubController {
     String? area,
   ) {
     if (area != null && !validArea(area)) {
-      throw StateError('領域は1〜$areaChars文字の1行で、前後に空白を付けずに入力してください（「$noAreaLabel」は使えません）。');
+      throw StateError(
+        '領域は1〜$areaChars文字の1行で、前後に空白を付けずに入力してください（「$noAreaLabel」は使えません）。',
+      );
     }
     late HubProject project;
     return _confirmedRequest(
@@ -415,7 +455,9 @@ extension HubControllerProjectRequests on HubController {
             '節目の名前は${limits.titleMaxChars}文字以内、ひとことは${limits.noteMaxChars}文字以内の1行で、前後に空白を付けずに書いてください。',
           );
         }
-        final known = {for (final m in current?.milestones ?? <Milestone>[]) m.id};
+        final known = {
+          for (final m in current?.milestones ?? <Milestone>[]) m.id,
+        };
         if (next.any((m) => m.id != null && !known.contains(m.id))) {
           throw StateError('選んだ節目がありません。表示を確認してから操作してください。');
         }

@@ -160,6 +160,7 @@ final List<_IntakeKind> _intakeKinds = [
   _researchKind,
   _itemOptionsKind,
   _goalsKind,
+  _keywordHintDismissKind,
 ];
 
 /// 操作名 → 定義。

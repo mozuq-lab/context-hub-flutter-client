@@ -1,8 +1,12 @@
 import 'people.dart';
 import 'policies.dart';
+
 import 'dart:convert';
+
 import 'review_candidates.dart';
+
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
+
 import 'happened.dart';
 import 'models.dart';
 import 'secrets.dart';
@@ -17,6 +21,7 @@ import 'metrics.dart';
 import 'concerns.dart';
 import 'goals.dart';
 import 'looking_back.dart';
+import 'keyword_hints.dart';
 
 export 'milestones.dart';
 export 'revisits.dart';
@@ -25,6 +30,7 @@ export 'metrics.dart';
 export 'concerns.dart';
 export 'goals.dart';
 export 'looking_back.dart';
+export 'keyword_hints.dart';
 
 part 'repository/intake.dart';
 part 'repository/intake/kinds.dart';
@@ -86,8 +92,7 @@ class HubRepository {
   final Map<String, String> _outstandingArea = {};
 
   /// 本人が頼んだ整理のやり直しの記録（ORT-。入力IDと、頼んだ時点の試行回数）と、反映を待っている依頼（入力IDごと）。
-  final List<({String id, String inputId, int attempts})> _organizeRetries =
-      [];
+  final List<({String id, String inputId, int attempts})> _organizeRetries = [];
   final Map<String, String> _outstandingRetries = {};
   final Map<String, String> _outstandingDefinition = {};
   final Map<String, Map<String, dynamic>> _mergeChanges = {};
@@ -231,6 +236,12 @@ class HubRepository {
   /// 本体が書く、メモに書いた #タグ の一覧（90_system/tags.json）。対応前の本体・タグのない記録・読めないときはnull。
   TagIndex? tagIndex;
 
+  /// 本体が書くプロジェクトのキーワードの候補（90_system/project-keyword-hints.json）。対応前の本体・読めないときはnull。
+  KeywordHints? keywordHints;
+
+  /// 反映を待っている「候補にしない」の依頼（`プロジェクトID/語の比べる形`ごと）。
+  final Map<String, String> _outstandingKeywordHintDismissals = {};
+
   /// 読み込んだ記録の本文から拾ったタグ（記録IDごと。求めたものだけを覚える）。
   final Map<String, List<String>> _tagsOf = {};
   List<({String tag, String key, int count})>? _tagChoices;
@@ -243,6 +254,13 @@ class HubRepository {
 
   /// 本人が付けた印・報告の記録（作った順。詳細画面で開いたときに初めて読む）。
   late final List<_ItemRecord> _itemRecords = _readItemRecords();
+
+  /// 選択肢から決めた解決の記録（解決の記録IDごと。初めて使うときに集める）。
+  late final Map<String, ResolvedDecision> _resolutionDecisions =
+      _readResolutionDecisions();
+
+  /// 片付けた項目（今も完了・解決のまま。初めて使うときに集める）。日付から振り返る画面と検索で使う。
+  late final List<DoneItem> doneItems = _collectDoneItems();
 
   /// 日付から振り返る画面のための、日ごとの記録（初めて使うときに集める）。
   late final Map<String, _DayBucket> _days = _collectDays();
@@ -629,6 +647,7 @@ class HubRepository {
     _readWeeklyReview();
     _readItemFlow();
     _readTagIndex();
+    _readKeywordHints();
     _readReferences();
     _readMilestones();
     _readRevisits();
@@ -693,7 +712,9 @@ class HubRepository {
           path == insightsPath ||
           // 資料の一覧と資料の記録は資料棚の表示と依頼の確認にだけ使う（別AIへ渡す資料はメモ・処理記録から作る）。
           path == '90_system/references.json' ||
-          path.startsWith('90_system/reference-marks/')) {
+          path.startsWith('90_system/reference-marks/') ||
+          // キーワードの候補の一覧はプロジェクトの画面の表示にだけ使う。
+          path == keywordHintsPath) {
         continue;
       }
       final folder = RegExp(r'^10_projects/([^/]+)/').firstMatch(path)?[1];

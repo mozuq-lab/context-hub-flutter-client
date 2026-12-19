@@ -50,6 +50,52 @@ class DayDone {
   final NowItemRef? item;
 }
 
+/// 片付けた項目（今も完了・解決のまま。誤りとして外したもの・未解決へ戻したものは含めない）。
+///
+/// 完了・解決の報告の記録（item-resolutions）から集める。日付から振り返る画面と、検索の種類「片付けた項目」で使う。
+class DoneItem {
+  const DoneItem({
+    required this.id,
+    required this.scope,
+    required this.place,
+    required this.section,
+    required this.text,
+    required this.at,
+    required this.item,
+    this.decision,
+  });
+
+  /// 完了・解決の報告の記録ID（RES-…）。
+  final String id;
+
+  /// 項目の置き場（プロジェクトのIDかプロジェクト未定。統合したものは統合先）と、その名前。
+  final String scope, place;
+
+  /// 欄（next: 次の一手 / open: 未解決）と、報告した時点の本文。
+  final String section, text;
+
+  /// 報告した日時。
+  final DateTime at;
+
+  /// 今の項目一覧にある項目（詳細を開ける）。一覧にない・完了ではなくなっていればnull。
+  final NowItemRef? item;
+
+  /// 選択肢から決めた未解決なら、選んだ案と理由。
+  final ResolvedDecision? decision;
+
+  /// 欄と片付け方の見出し（本体の検索と同じ言い方）。
+  String get heading => scope == unassignedScope
+      ? '完了にした行動'
+      : section == 'next'
+      ? '完了にした次の一手'
+      : '解決にした未解決';
+
+  /// 検索の対象にする本文（本体のdoneItemTextと同じく、見出し・項目の本文と、選択肢から決めたなら選んだ案・理由・見送った案）。
+  String get searchText => decision == null
+      ? '$heading: $text'
+      : '$heading: $text\n${decisionLabel(decision!.chosen, decision!.reason, decision!.others)}';
+}
+
 /// その日に片付けた定例の回（本体が次の回の期日を付けた）。
 ///
 /// アプリは回の記録（item-occurrences）を同期しないため、完了と見送りを見分けない。
@@ -180,6 +226,50 @@ extension HubRepositoryDayView on HubRepository {
     return items.where((i) => i.key == key).firstOrNull;
   }
 
+  /// 片付けた項目を集める。項目ごとに最後の報告を見て、完了・解決のままのものだけ（本体のactiveResolutionsと同じ。
+  /// 後で戻した項目と、誤りとして外した項目は含めない）。定例の「今回を完了」は回の記録なので含まない。報告した日時の古い順。
+  List<DoneItem> _collectDoneItems() {
+    String place(String scope) =>
+        scope == unassignedScope ? unassignedScope : resolveProject(scope);
+    final latest = <String, _ItemRecord>{};
+    // 統合元のプロジェクトで付けた報告は、統合先の項目の報告として比べる（統合の前に完了にし、後で戻した項目を数えない）。
+    for (final r in _itemRecords) {
+      if (r.kind == 'resolution') {
+        latest['${place(r.j['project_id'] as String)}\n${_settledItemKey(r.j)}'] =
+            r;
+      }
+    }
+    final out = <DoneItem>[];
+    for (final r in latest.values) {
+      final j = r.j;
+      if (j['action'] != 'resolve' ||
+          j['section'] is! String ||
+          j['text'] is! String ||
+          j['id'] is! String) {
+        continue;
+      }
+      final scope = place(j['project_id'] as String);
+      final item = _dayItem(scope, _settledItemKey(j));
+      out.add(
+        DoneItem(
+          id: j['id'] as String,
+          scope: scope,
+          place: dayPlaceTitle(scope),
+          section: j['section'] as String,
+          text: j['text'] as String,
+          at: r.at,
+          item: item != null && item.resolved && !item.excluded ? item : null,
+          decision: _resolutionDecisions[j['id']],
+        ),
+      );
+    }
+    // 同じ日時は記録IDの順（並びを毎回同じにする）。
+    return out..sort((a, b) {
+      final c = a.at.compareTo(b.at);
+      return c != 0 ? c : a.id.compareTo(b.id);
+    });
+  }
+
   /// すべての日の記録を集める（読み込んだVaultごとに1回）。
   Map<String, _DayBucket> _collectDays() {
     final days = <String, _DayBucket>{};
@@ -205,35 +295,10 @@ extension HubRepositoryDayView on HubRepository {
       );
     }
 
-    // 完了・解決。項目ごとに最後の報告を見て、完了・解決のままのものを報告した日に数える
-    // （本体のactiveResolutionsと同じ。後で戻した項目と、誤りとして外した項目は数えない）。
-    final latest = <String, _ItemRecord>{};
-    // 統合元のプロジェクトで付けた報告は、統合先の項目の報告として比べる（統合の前に完了にし、後で戻した項目を数えない）。
-    for (final r in _itemRecords) {
-      if (r.kind == 'resolution') {
-        latest['${place(r.j['project_id'] as String)}\n${_settledItemKey(r.j)}'] =
-            r;
-      }
-    }
-    for (final r in latest.values) {
-      final j = r.j;
-      if (j['action'] != 'resolve' ||
-          j['section'] is! String ||
-          j['text'] is! String) {
-        continue;
-      }
-      final scope = place(j['project_id'] as String);
-      final item = _dayItem(scope, _settledItemKey(j));
-      at(hubToday(r.at)).done.add(
-        DayDone(
-          scope,
-          dayPlaceTitle(scope),
-          j['section'] as String,
-          j['text'] as String,
-          r.at,
-          item != null && item.resolved && !item.excluded ? item : null,
-        ),
-      );
+    // 完了・解決。今も完了・解決のままのものを報告した日に数える。
+    for (final d in doneItems) {
+      at(hubToday(d.at)).done
+          .add(DayDone(d.scope, d.place, d.section, d.text, d.at, d.item));
     }
 
     // 定例の回。同じ項目の前の日付の記録と比べる。行動の文面を直した・統合したなどでキーが変わった直後の回は、

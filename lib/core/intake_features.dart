@@ -374,6 +374,9 @@ class IntakeFeatures {
   /// 期間のある目標を置き・結び・閉じられる（goals）。
   bool get goals => operations.contains('goals') && goalLimits != null;
 
+  /// キーワードの候補を「候補にしない」にできる（keyword-hint-dismiss）。候補の一覧は対応した本体だけが書く。
+  bool get keywordHints => operations.contains('keyword-hint-dismiss');
+
   /// 期日に「必ず」「目安」を付けられる（item-scheduleの`firmness`）。
   bool get firmness =>
       operations.contains('item-schedule') &&
