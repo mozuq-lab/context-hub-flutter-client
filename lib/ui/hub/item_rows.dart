@@ -19,6 +19,7 @@ import 'item_detail_page.dart';
 import 'progress_section.dart';
 import 'someday_page.dart';
 import 'today_section.dart';
+import 'wait_reply_section.dart';
 
 /// プロジェクトの項目に出せる操作（true）と、反映を待っている依頼（〜Pending）。[HubItemRows._itemOps]が求める。
 typedef _ItemOps = ({
@@ -629,6 +630,9 @@ extension HubItemRows on HubViewState {
               project.id,
               repo.foldsIntoProposal(project.id, from.inputId, from.text),
             ),
+        // 連絡待ちの「返事が来たかも」（本体がモデルなしで拾った候補。NOWの本文には書かないため、ここで示す）。
+        if (project.itemOf(entry) case final item? when item.waiting)
+          waitReplyBox(project, item),
         rowActions(
           context,
           Wrap(

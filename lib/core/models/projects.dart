@@ -198,8 +198,12 @@ class HubProject {
     this.definitionHash,
     this.mergedInto,
     this.outcome,
+    this.notDoing = const [],
     this.area,
   });
+
+  /// 本人が書いたやらないこと（project.mdの`not_doing`。[projectNotDoingLines]で読んだ行）。書いていなければ空。
+  final List<String> notDoing;
 
   /// 本人が付けた領域（project.mdの`area`）。付けていない・規則に合わない値ならnull（本体と同じ）。
   final String? area;
@@ -285,6 +289,10 @@ class NewProjectRequest {
   /// 本体が示した望む結果の上限。望む結果に対応していない本体ではnull。
   final ({int maxChars, int maxLines})? outcomeLimits;
 
+  /// やらないこと（整えた行。空なら送らない）と、本体が示した上限（対応していない本体ではnull）。
+  final List<String> notDoing;
+  final ({int maxItems, int maxChars, String exclusionReason})? notDoingLimits;
+
   /// 作成と一緒に付ける領域（付けなければnull。領域に対応した本体にだけ送る）。
   final String? area;
 
@@ -302,6 +310,8 @@ class NewProjectRequest {
     this.firstMemo = '',
     String outcome = '',
     this.outcomeLimits,
+    this.notDoing = const [],
+    this.notDoingLimits,
     this.area,
     this.firstAction = '',
     this.actionFrom,
@@ -346,6 +356,13 @@ class NewProjectRequest {
         return '望む結果は${limits.maxChars}文字・${limits.maxLines}行までにしてください。';
       }
     }
+    if (notDoing.isNotEmpty) {
+      final max = notDoingLimits?.maxItems ?? projectNotDoingMax,
+          chars = notDoingLimits?.maxChars ?? projectNotDoingChars;
+      if (normalizeNotDoing(notDoing, max: max, maxChars: chars) == null) {
+        return 'やらないことは$max件まで・1件$chars文字までにしてください。';
+      }
+    }
     if (area != null && !validArea(area)) {
       return '領域は1〜$areaChars文字の1行で、前後に空白を付けずに入力してください（「$noAreaLabel」は使えません）。';
     }
@@ -381,6 +398,7 @@ class NewProjectRequest {
     'aliases': aliases,
     'keywords': keywords,
     if (outcome.isNotEmpty) 'outcome': outcome,
+    if (notDoing.isNotEmpty) 'not_doing': notDoing,
     'area': ?area,
     if (firstAction.isNotEmpty) 'action_text': firstAction,
     if (firstAction.isNotEmpty) 'action_from_input': ?actionFrom?.inputId,
@@ -431,6 +449,54 @@ List<String> projectOutcomeLines(String? outcome) => (outcome ?? '')
     )
     .where((l) => l.isNotEmpty)
     .toList();
+
+/// やらないこと（本人が決めた範囲の外）の上限（本体の`PROJECT_NOT_DOING_MAX`・`PROJECT_NOT_DOING_CHARS`。
+/// 対応した本体は`intake-features.json`の`project_not_doing`で示す）。文字数はコードポイント（runes）で数える。
+const projectNotDoingMax = 5, projectNotDoingChars = 100;
+
+/// やらないことの1行の整え方（本体の`cleanNotDoingLine`と同じ）。制御文字・行区切りを空白にし、前後の空白と行頭の箇条書きの印を除く。
+String cleanNotDoingLine(String value) => value
+    .replaceAll(RegExp(r'[\u0000-\u001f\u007f-\u009f\u2028\u2029]+'), ' ')
+    .trim()
+    .replaceFirst(RegExp(r'^(?:[-*+](?:\s+|$)|・\s*)+'), '')
+    .trim();
+
+/// project.mdの`not_doing`の行（本体の`notDoingLines`と同じ）。文字列は改行で分け、文字列の一覧はそのまま読む（ほかの値は空）。
+/// 空の行と、NFKC・小文字で同じになる行を除く。上限は確かめない（表示はそのまま、送るときに[normalizeNotDoing]で確かめる）。
+List<String> projectNotDoingLines(Object? value) {
+  final raw = value is String
+      ? value.split(RegExp(r'\r\n?|\n'))
+      : value is List
+      ? [for (final v in value) if (v is String) v]
+      : const <String>[];
+  final seen = <String>{}, out = <String>[];
+  for (final line in raw.map(cleanNotDoingLine)) {
+    if (line.isEmpty || !seen.add(unicode.nfkc(line).toLowerCase())) continue;
+    out.add(line);
+  }
+  return out;
+}
+
+/// 送るやらないことの正規化（本体の`normalizeNotDoing`と同じ）。整えた行が上限を超えればnull（本体は断る）。空の一覧は「外す」。
+List<String>? normalizeNotDoing(
+  List<String> values, {
+  int max = projectNotDoingMax,
+  int maxChars = projectNotDoingChars,
+}) {
+  final lines = projectNotDoingLines(values);
+  if (lines.length > max || lines.any((l) => l.runes.length > maxChars)) {
+    return null;
+  }
+  return lines;
+}
+
+/// 「やらないと決めたこと」として外すときに添える行として送れるか（本体の`notDoingLineSchema`と同じ。1〜100文字・制御文字なし・前後の空白なし）。
+bool validNotDoingLine(Object? value) =>
+    value is String &&
+    value.isNotEmpty &&
+    value.runes.length <= projectNotDoingChars &&
+    !RegExp(r'\p{Cc}', unicode: true).hasMatch(value) &&
+    value.trim() == value;
 
 /// 望む結果の上限（本体の既定。対応した本体は`intake-features.json`の`project_outcome`で示す）。
 const projectOutcomeChars = 500, projectOutcomeMaxLines = 10;

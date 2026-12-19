@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'happened.dart' show defaultMaxBackdateDays;
-import 'models.dart' as models show itemEfforts;
+import 'models.dart' as models show itemEfforts, outOfScopeReason;
 import 'models.dart'
     show askQuestionChars, researchQuestionChars, somedayReviewDaysDefault;
 import 'due_load.dart' show DueLoadSettings;
@@ -38,6 +38,8 @@ class IntakeFeatures {
     this.projectCreateFields = const {},
     this.actionFromSections = const {},
     this.projectOutcome,
+    this.notDoingLimits,
+    this.waitRepliesMax,
     this.statusNoteLimits,
     this.actionFields = const {},
     this.contextLimits,
@@ -128,6 +130,25 @@ class IntakeFeatures {
   /// プロジェクトの望む結果（`outcome`）を、定義の変更・作成・案の採用の依頼で送れるときの上限（`project_outcome`）。
   /// 対応前の本体はnull。対応前の本体へ送ると依頼ごと断られるので、望む結果の欄を出さない。
   final ({int maxChars, int maxLines})? projectOutcome;
+
+  /// プロジェクトのやらないこと（`not_doing`）を、定義の変更・作成の依頼で送れるときの上限と、
+  /// 項目を「やらないと決めたこと」として外す理由の値（`project_not_doing`）。対応前の本体はnull（欄も外す理由も出さない）。
+  final ({int maxItems, int maxChars, String exclusionReason})? notDoingLimits;
+
+  /// やらないことを書ける。
+  bool get notDoing => notDoingLimits != null;
+
+  /// 項目を「やらないと決めたこと」として外せる（item-resolutionの理由と、当たる行`not_doing_line`）。
+  bool get outOfScopeExclusion =>
+      operations.contains('item-resolution') &&
+      notDoingLimits?.exclusionReason == models.outOfScopeReason;
+
+  /// 連絡待ちの「返事が来たかも」の一覧の上限（`wait_replies`）。対応前の本体はnull（一覧を読まず、「違う」を出さない）。
+  final int? waitRepliesMax;
+
+  /// 「返事が来たかも」の一覧を読み、「違う」（item-wait-reply）を送れる。
+  bool get waitReplies =>
+      waitRepliesMax != null && operations.contains('item-wait-reply');
 
   /// 休止・完了にするときに、状態の変更の依頼（project-status）の本文へ締めのひとことを書けるときの上限（`project_status_note`）。
   /// 対応前の本体はnull。対応前の本体は本文のある状態の変更を断るので、ひとことの欄を出さない。
@@ -548,6 +569,22 @@ class IntakeFeatures {
           {'max_chars': final int chars, 'max_lines': final int lines}
               when chars >= 1 && lines >= 1 =>
             (maxChars: chars, maxLines: lines),
+          _ => null,
+        },
+        notDoingLimits: switch (m['project_not_doing']) {
+          {
+            'max_items': final int items,
+            'max_chars': final int chars,
+            'exclusion_reason': final String reason,
+          }
+              when items >= 1 && chars >= 1 =>
+            (maxItems: items, maxChars: chars, exclusionReason: reason),
+          _ => null,
+        },
+        waitRepliesMax: switch (m['wait_replies']) {
+          {'max': final int max, 'path': '90_system/wait-replies.json'}
+              when max >= 1 =>
+            max,
           _ => null,
         },
         statusNoteLimits: switch (m['project_status_note']) {

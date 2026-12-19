@@ -189,14 +189,17 @@ extension HubControllerProjectRequests on HubController {
             parsed.intakeFeatures.projectOutcome == null) {
           throw StateError('Mac miniの本体が望む結果に対応していません。本体を更新してください。');
         }
+        if (next.notDoing != null && !parsed.intakeFeatures.notDoing) {
+          throw StateError('Mac miniの本体がやらないことに対応していません。本体を更新してください。');
+        }
         final problem = next.problem;
         if (problem != null) throw StateError(problem);
         if (next.sameAs(found)) {
-          throw StateError('名前・別名・キーワード・望む結果に変更がありません。');
+          throw StateError('名前・別名・キーワード・望む結果・やらないことに変更がありません。');
         }
         project = found;
         // 変更後の内容と最新の変更記録を含め、同じ定義へ戻す依頼が過去の操作と混ざらないようにする。
-        return 'project-definition/$projectId/$expectedHash/${digest(jsonEncode([next.title, next.aliases, next.keywords, if (next.outcome != null) next.outcome]))}/${parsed.latestDefinitionChangeId(projectId) ?? '-'}';
+        return 'project-definition/$projectId/$expectedHash/${digest(jsonEncode([next.title, next.aliases, next.keywords, if (next.outcome != null) next.outcome, if (next.notDoing != null) next.notDoing]))}/${parsed.latestDefinitionChangeId(projectId) ?? '-'}';
       },
       (service, parsed, operation) =>
           service.saveProjectDefinition(operation, project, next),
@@ -333,6 +336,9 @@ extension HubControllerProjectRequests on HubController {
       if (request.outcome.isNotEmpty &&
           parsed.intakeFeatures.projectOutcome == null) {
         throw StateError('Mac miniの本体が望む結果に対応していません。望む結果を空にするか、本体を更新してください。');
+      }
+      if (request.notDoing.isNotEmpty && !parsed.intakeFeatures.notDoing) {
+        throw StateError('Mac miniの本体がやらないことに対応していません。やらないことを空にするか、本体を更新してください。');
       }
       if (request.area != null && !parsed.intakeFeatures.areas) {
         throw StateError('Mac miniの本体が領域に対応していません。領域を空にするか、本体を更新してください。');

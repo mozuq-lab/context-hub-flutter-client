@@ -301,10 +301,9 @@ extension HubRepositoryItemDetail on HubRepository {
           'resolve' => done,
           'reopen' => '未解決に戻した',
           'exclude' when j['project_id'] == unassignedScope => '却下した',
-          'exclude' => switch (exclusionReasonLabels[j['reason']]) {
-            final String reason => '誤りとして外した（$reason）',
-            _ => '誤りとして外した',
-          },
+          'exclude' when exclusionReasonLabels.containsKey(j['reason']) =>
+            '誤りとして外した（${exclusionReasonText(j['reason'] as String, j['not_doing_line'] is String ? j['not_doing_line'] as String : null)}）',
+          'exclude' => '誤りとして外した',
           _ => null,
         };
     }
