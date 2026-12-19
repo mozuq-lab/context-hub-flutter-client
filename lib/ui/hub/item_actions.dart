@@ -565,13 +565,23 @@ extension HubItemActions on HubViewState {
 
   /// AIの読み違いなどを、理由を選んで「誤り」として外すよう依頼する。完了・解決には数えない。
   Future<void> excludeItem(HubProject project, NowItemRef item) async {
-    final choice = await showDialog<({String reason, String? note})>(
-      context: context,
-      builder: (_) => ExcludeDialog(
-        item: item,
-        owned: repo.itemOwnedByProject(project.id, item),
-      ),
-    );
+    final choice =
+        await showDialog<({String reason, String? note, String? line})>(
+          context: context,
+          builder: (_) => ExcludeDialog(
+            item: item,
+            owned: repo.itemOwnedByProject(project.id, item),
+            // 本体が対応していて、プロジェクトにやらないことがあるときだけ「やらないと決めたこと」を選べる。
+            // 手で書いた上限を超える行は送れない（本体が断る）ので選ばせない。本人が足した行動は「もう古い」としてだけ外せる。
+            // 定義の変更を依頼して反映待ちの間は、行が変わるかもしれないので選ばせない。
+            notDoing:
+                repo.intakeFeatures.outOfScopeExclusion &&
+                    !item.action &&
+                    repo.projectDefinitionRequestIdFor(project.id) == null
+                ? project.notDoing.where(validNotDoingLine).toList()
+                : const [],
+          ),
+        );
     if (choice == null || !mounted) return;
     try {
       final result = await c.requestItemResolution(
@@ -580,6 +590,7 @@ extension HubItemActions on HubViewState {
         'exclude',
         reason: choice.reason,
         note: choice.note,
+        notDoingLine: choice.line,
       );
       if (mounted) {
         notice(

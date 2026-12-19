@@ -44,10 +44,11 @@ final _projectDefinitionKind = _IntakeKind(
         m['title'] is String &&
         _intakeTerms(m['aliases']) &&
         _intakeTerms(m['keywords']) &&
-        (!m.containsKey('outcome') || m['outcome'] is String),
+        (!m.containsKey('outcome') || m['outcome'] is String) &&
+        _intakeNotDoing(m),
   ),
   title: (repo, read) =>
-      '${read.m.containsKey('outcome') ? '呼び名・キーワード・望む結果' : '呼び名とキーワード'}の変更依頼: ${read.m['title']}',
+      '${_definitionWhat(read.m)}の変更依頼: ${read.m['title']}',
   accept: (repo, read, r, ack, input) {
     _require(r['projectId'] == read.m['project_id'] && r['changed'] is List);
     read.recordId = _ackRecordId(r, 'changeId', 'PDEF');
@@ -59,9 +60,21 @@ final _projectDefinitionKind = _IntakeKind(
     records: repo._definitionChanges,
     latest: repo.latestDefinitionChangeId,
     outstanding: repo._outstandingDefinition,
-    what: read.m.containsKey('outcome') ? '呼び名・キーワード・望む結果の変更' : '呼び名とキーワードの変更',
+    what: '${_definitionWhat(read.m)}の変更',
   ),
 );
+
+/// やらないこと（`not_doing`）は任意で、送るなら文字列の一覧（空の一覧は外す）。
+bool _intakeNotDoing(Map<String, dynamic> m) =>
+    !m.containsKey('not_doing') ||
+    (m['not_doing'] is List && (m['not_doing'] as List).every((v) => v is String));
+
+/// 定義の変更の依頼で変えるもの（一覧の見出しと反映待ちの文に使う）。
+String _definitionWhat(Map<String, dynamic> m) => [
+  '呼び名・キーワード',
+  if (m.containsKey('outcome')) '望む結果',
+  if (m.containsKey('not_doing')) 'やらないこと',
+].join('・').replaceFirst(RegExp(r'^呼び名・キーワード$'), '呼び名とキーワード');
 
 /// プロジェクトの作成（最初の次の一手を添えられる）。
 final _projectCreateKind = _IntakeKind(
@@ -77,6 +90,7 @@ final _projectCreateKind = _IntakeKind(
         (m['aliases'] as List).every((a) => a is String) &&
         (m['keywords'] as List).every((k) => k is String) &&
         (!m.containsKey('outcome') || m['outcome'] is String) &&
+        _intakeNotDoing(m) &&
         HubRepositoryUnassigned._validCreationAction(m),
   ),
   // 作成に添えた最初の次の一手が引き継ぐ元の行。

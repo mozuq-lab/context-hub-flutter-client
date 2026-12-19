@@ -293,15 +293,22 @@ extension HubNext on HubViewState {
           ? (a.$1?.id ?? unassignedScope).compareTo(b.$1?.id ?? unassignedScope)
           : a.$4.compareTo(b.$4),
     );
-    final checks = [
+    // 「返事が来たかも」の候補がある連絡待ちは、絞り込みに関係なく先頭に出す（本体のHOMEと同じ）。
+    bool replied((HubProject?, NowEntry?, NowItemRef, int) w) =>
+        repo.waitReplyFor(w.$1?.id ?? unassignedScope, w.$3) != null;
+    final replies = [
           for (final w in waits)
-            if (waitingCheckDue(w.$3, today)) w,
+            if (replied(w)) w,
         ],
-        // 確認に出したものは、下の「連絡待ち」には重ねて出さない（同じ操作が2か所に並ばないように）。
+        checks = [
+          for (final w in waits)
+            if (!replied(w) && waitingCheckDue(w.$3, today)) w,
+        ],
+        // 確認・返事の候補に出したものは、下の「連絡待ち」には重ねて出さない（同じ操作が2か所に並ばないように）。
         waitRest = [
           if (!filtering)
             for (final w in waits)
-              if (!waitingCheckDue(w.$3, today)) w,
+              if (!replied(w) && !waitingCheckDue(w.$3, today)) w,
         ];
     Widget crossEntry((HubProject?, NowEntry?, NowItemRef, int) e) =>
         switch (e) {
@@ -497,6 +504,14 @@ extension HubNext on HubViewState {
           note: '人から頼まれて、自分が返すものです。期日を過ぎたものから並びます。返したら完了にしてください。',
         ),
         entryCard([for (final e in promisedOrder) crossEntry(e)]),
+      ],
+      if (replies.isNotEmpty) ...[
+        sectionHeading(
+          '返事が来たかも（${replies.length}件）',
+          key: const Key('next-wait-replies'),
+          note: '頼んだ日より後のメモに、相手の名前と項目の言葉が出た連絡待ちです（文字の一致で拾っただけで、未確認です）。返事が来ていれば「連絡待ちを外す」か完了に、違えば「違う」を選んでください。',
+        ),
+        entryCard([for (final e in replies) crossEntry(e)]),
       ],
       if (checks.isNotEmpty) ...[
         sectionHeading(

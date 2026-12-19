@@ -161,6 +161,7 @@ final List<_IntakeKind> _intakeKinds = [
   _itemOptionsKind,
   _goalsKind,
   _keywordHintDismissKind,
+  _itemWaitReplyKind,
 ];
 
 /// 操作名 → 定義。

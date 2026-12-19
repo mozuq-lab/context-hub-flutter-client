@@ -11,8 +11,11 @@ final _itemResolutionKind = _IntakeKind(
         const ['resolve', 'reopen', 'exclude'].contains(m['action']) &&
         (m['action'] == 'exclude'
             ? exclusionReasons.contains(m['reason']) &&
-                  (!m.containsKey('note') || validExclusionNote(m['note']))
-            : !m.containsKey('reason') && !m.containsKey('note')) &&
+                  (!m.containsKey('note') || validExclusionNote(m['note'])) &&
+                  validExclusionLine(m['reason'], m['not_doing_line'])
+            : !m.containsKey('reason') &&
+                  !m.containsKey('note') &&
+                  !m.containsKey('not_doing_line')) &&
         // 選択肢から決めて解決にするときの、選んだ選択肢の名前と理由（解決のときだけ）。
         (m.containsKey('chosen')
             ? m['action'] == 'resolve' &&
@@ -31,7 +34,7 @@ final _itemResolutionKind = _IntakeKind(
         : m['action'] == 'exclude' && m['project_id'] == unassignedScope
         ? '却下'
         : m['action'] == 'exclude'
-        ? '誤りとして外す（${exclusionReasonLabels[m['reason']]}）'
+        ? '誤りとして外す（${exclusionReasonText(m['reason'], m['not_doing_line'] as String?)}）'
         : '未解決に戻す'}報告: ${repo._itemTitle(m['project_id'], m['item_key'])}';
   },
   accept: (repo, read, r, ack, input) {
@@ -60,6 +63,28 @@ final _itemHintDismissKind = _IntakeKind(
     _ackRecordId(r, 'dismissalId', 'HDM');
   },
   apply: (repo, read, scan) => repo._hintDismissRequest(read.item, read.m),
+);
+
+/// 連絡待ちの「返事が来たかも」を「違う」とする依頼（そのメモについてだけ見送る。項目は連絡待ちのまま）。
+final _itemWaitReplyKind = _IntakeKind(
+  const ['item-wait-reply'],
+  check: (repo, m, doc) => _require(
+    _confirmedEmpty(m, doc) &&
+        _itemTarget(m) &&
+        m['action'] == 'dismiss' &&
+        m['input_id'] is String &&
+        inputIdPattern.hasMatch(m['input_id']),
+  ),
+  // 受領結果の`inputId`は返事らしいメモで、この依頼の入力ではない（整理の進み具合で状態を変えない）。
+  resultInput: false,
+  title: (repo, read) =>
+      '「返事が来たかも」を違うとする: ${repo._itemTitle(read.m['project_id'], read.m['item_key'])}',
+  accept: (repo, read, r, ack, input) {
+    _ackSameItem(r, read.m);
+    _require(r['inputId'] == read.m['input_id']);
+    _ackRecordId(r, 'dismissalId', 'WREP');
+  },
+  apply: (repo, read, scan) => repo._waitReplyDismissRequest(read.item, read.m),
 );
 
 /// 定例の今回を完了・見送りにする依頼。

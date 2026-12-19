@@ -44,6 +44,8 @@ const snapshotSkippedPaths = [
   '90_system/intake-archive',
   // キーワードの候補を「候補にしない」記録。アプリは、本体がまとめた候補の一覧（90_system/project-keyword-hints.json）だけを読む。
   '90_system/keyword-hint-dismissals',
+  // 連絡待ちの「返事が来たかも」を「違う」とした記録。アプリは、本体がまとめた一覧（90_system/wait-replies.json）だけを読む。
+  '90_system/wait-reply-dismissals',
 ];
 
 /// 本体が知らない上位の版（schema_version 2以降）で書いた記録があるときの注意。ファイルごとには出さず1件だけ出す。

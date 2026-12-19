@@ -10,6 +10,7 @@ import '../notice.dart';
 import '../parts.dart';
 import '../reference_shelf.dart';
 import 'hub_common.dart';
+import 'wait_reply_section.dart';
 import 'agenda_section.dart';
 import 'promise_delegation_section.dart';
 import 'hub_view.dart';
@@ -585,6 +586,7 @@ extension HubUnassigned on HubViewState {
         if (!item.resolved) agendaLine(item),
         if (!item.resolved) promiseLine(item),
         if (!item.resolved) delegationLine(item),
+        if (item.waiting) waitReplyBox(null, item),
         unassignedItemActions(item),
       ],
     ),
