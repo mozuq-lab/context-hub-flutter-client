@@ -74,13 +74,18 @@ extension HubControllerItemRequests on HubController {
                   false)) {
             throw StateError('やらないことの行が見つかりません。プロジェクトの定義を確かめ直してください。');
           }
+          // 定義の変更が反映待ちの間は、行が消えるかもしれないので送らない。
+          if (parsed.projectDefinitionRequestIdFor(projectId) != null) {
+            throw StateError('プロジェクトの定義の変更が反映待ちです。反映されてから選び直してください。');
+          }
         }
         if (chosen != null) {
           if (!parsed.intakeFeatures.options) {
             throw StateError('Mac miniの本体が選択肢に対応していません。本体を更新してください。');
           }
           final limit = parsed.intakeFeatures.optionsLimits!.reasonMaxChars;
-          if (decisionReason != null && !validOptionText(decisionReason, limit)) {
+          if (decisionReason != null &&
+              !validOptionText(decisionReason, limit)) {
             throw StateError('理由は$limit文字までの1行で入力してください。');
           }
           // 選んだ選択肢が今の並びにない（別の端末で直した）なら、表示が古い。
@@ -142,8 +147,8 @@ extension HubControllerItemRequests on HubController {
       _actionDraft != null && _actionDraft!.identity == location?.identity
       ? _actionDraft!.draft
       : null;
-  set actionDraft(ActionDraft? value) => _actionDraft =
-      value == null || location == null
+  set actionDraft(ActionDraft? value) =>
+      _actionDraft = value == null || location == null
       ? null
       : (identity: location!.identity, draft: value);
 
@@ -227,14 +232,17 @@ extension HubControllerItemRequests on HubController {
         }
         if ((effort != null && !parsed.intakeFeatures.actionEffort) ||
             (contexts != null && !parsed.intakeFeatures.actionContexts)) {
-          throw StateError('Mac miniの本体が、追加と一緒に手間の目安や札を付けることに対応していません。本体を更新してください。');
+          throw StateError(
+            'Mac miniの本体が、追加と一緒に手間の目安や札を付けることに対応していません。本体を更新してください。',
+          );
         }
         if ((due != null && !parsed.intakeFeatures.actionDue) ||
             (repeat != null && !parsed.intakeFeatures.actionRepeat)) {
-          throw StateError('Mac miniの本体が、追加と一緒に期日や繰り返しを付けることに対応していません。本体を更新してください。');
+          throw StateError(
+            'Mac miniの本体が、追加と一緒に期日や繰り返しを付けることに対応していません。本体を更新してください。',
+          );
         }
-        if (repeat?.weekdays != null &&
-            !parsed.intakeFeatures.repeatWeekdays) {
+        if (repeat?.weekdays != null && !parsed.intakeFeatures.repeatWeekdays) {
           throw StateError('Mac miniの本体が繰り返しの曜日の指定に対応していません。本体を更新してください。');
         }
         if (firmness != null && !parsed.intakeFeatures.actionFirmness) {
@@ -404,7 +412,11 @@ extension HubControllerItemRequests on HubController {
         operation,
         toScope,
         item.text,
-        from: ActionSource(inputId: item.inputId, text: item.text, key: item.key),
+        from: ActionSource(
+          inputId: item.inputId,
+          text: item.text,
+          key: item.key,
+        ),
       ),
     );
   }

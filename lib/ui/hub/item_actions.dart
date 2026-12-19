@@ -572,8 +572,12 @@ extension HubItemActions on HubViewState {
             item: item,
             owned: repo.itemOwnedByProject(project.id, item),
             // 本体が対応していて、プロジェクトにやらないことがあるときだけ「やらないと決めたこと」を選べる。
-            // 手で書いた上限を超える行は送れない（本体が断る）ので選ばせない。
-            notDoing: repo.intakeFeatures.outOfScopeExclusion
+            // 手で書いた上限を超える行は送れない（本体が断る）ので選ばせない。本人が足した行動は「もう古い」としてだけ外せる。
+            // 定義の変更を依頼して反映待ちの間は、行が変わるかもしれないので選ばせない。
+            notDoing:
+                repo.intakeFeatures.outOfScopeExclusion &&
+                    !item.action &&
+                    repo.projectDefinitionRequestIdFor(project.id) == null
                 ? project.notDoing.where(validNotDoingLine).toList()
                 : const [],
           ),

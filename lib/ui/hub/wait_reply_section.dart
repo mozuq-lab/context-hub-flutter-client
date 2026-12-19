@@ -23,12 +23,16 @@ extension HubWaitReplies on HubViewState {
     final scheme = Theme.of(context).colorScheme,
         memo = repo.inputRecord(reply.inputId),
         tag = item.key.substring(0, 12),
-        // 完了・解決や連絡待ちの変更を依頼済みなら、ここからは操作しない（行の表示が反映待ちを示す）。
-        reported =
+            // 完了・解決や連絡待ちの変更を依頼済みなら、ここからは操作しない（行の表示が反映待ちを示す）。
+            reported =
             repo.itemRequestIdFor(item.key) != null ||
             repo.waitRequestIdFor(item.key) != null,
         verb = item.section == 'next' ? '完了にする' : '解決にする',
-        merged = project?.merged ?? false;
+        merged = project?.merged ?? false,
+            // 定例は「片付いた」で今の回を完了にする（完了・解決にすると定例そのものが終わるため）。回を片付けられないときは出さない。
+            rounds =
+            item.repeating &&
+            canCompleteRound(item, unassigned: project == null);
     return Container(
       key: Key('wait-reply-$tag'),
       margin: const EdgeInsets.only(top: 6),
@@ -75,15 +79,24 @@ extension HubWaitReplies on HubViewState {
                   onPressed: busy ? null : () => unwaitItem(scope, item),
                   child: const Text('返事が来た（連絡待ちを外す）'),
                 ),
-                TextButton(
-                  key: Key('wait-reply-resolve-$tag'),
-                  onPressed: busy
-                      ? null
-                      : () => project == null
-                            ? reportUnassigned(item, 'resolve')
-                            : reportItem(project, item, 'resolve'),
-                  child: Text('片付いた（$verb）'),
-                ),
+                if (rounds)
+                  TextButton(
+                    key: Key('wait-reply-resolve-$tag'),
+                    onPressed: busy
+                        ? null
+                        : () => completeRound(scope, item, 'done'),
+                    child: Text('片付いた（${occurrenceActionLabels['done']}）'),
+                  )
+                else if (!item.repeating)
+                  TextButton(
+                    key: Key('wait-reply-resolve-$tag'),
+                    onPressed: busy
+                        ? null
+                        : () => project == null
+                              ? reportUnassigned(item, 'resolve')
+                              : reportItem(project, item, 'resolve'),
+                    child: Text('片付いた（$verb）'),
+                  ),
                 if (repo.intakeFeatures.waitReplies)
                   TextButton.icon(
                     key: Key('wait-reply-dismiss-$tag'),

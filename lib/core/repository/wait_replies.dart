@@ -25,10 +25,14 @@ extension HubRepositoryWaitReplies on HubRepository {
   /// この項目に今出す「返事が来たかも」。一覧を書いた後で連絡待ちを外した・片付けた項目と、
   /// 「違う」を依頼済みの候補には出さない。[scope]はプロジェクトIDか[unassignedScope]。
   WaitReply? waitReplyFor(String scope, NowItemRef item) {
-    if (!item.waiting || item.resolved) return null;
+    // 本体と同じく、AIに任せた・頼まれた項目は対象外。一覧を作った後に印を付け直したら（頼んだ日が違えば）出さない。
+    if (!item.waiting || item.resolved || item.delegated || item.promised) {
+      return null;
+    }
     for (final r in waitReplies) {
       if (r.scope == scope &&
           r.itemKey == item.key &&
+          r.since == item.waitingSince &&
           waitReplyDismissRequestIdFor(scope, item.key, r.inputId) == null) {
         return r;
       }

@@ -8,18 +8,35 @@ import 'package:flutter_test/flutter_test.dart';
 /// Markdownのパーサーは使わず、行単位で読む。意図して古い書き方を残す行は、行末に`<!-- docs-check: skip -->`を書けば除ける。
 const skipMark = '<!-- docs-check: skip -->';
 
-/// 確かめる文書（submoduleの本体・生成物は含めない）。
-List<String> documents() => [
-  for (final f in ['README.md', 'AGENTS.md', 'SECURITY.md'])
-    if (File(f).existsSync()) f,
-  ...Directory('docs')
-      .listSync(recursive: true)
-      .whereType<File>()
-      .map((f) => f.path.replaceAll(r'\', '/'))
-      .where((p) => p.endsWith('.md'))
-      .toList()
-    ..sort(),
-];
+/// 確かめる文書（submoduleの本体・生成物は含めない）。Gitの対象外にした作業メモ（`docs/superpowers/`・`docs/reviews/`など）は、
+/// 手元にだけあってCIには無いので含めない（Gitのリポジトリでないときは、すべてを含める）。
+List<String> documents() {
+  final listed = Process.runSync('git', [
+    'ls-files',
+    '-z',
+    '--cached',
+    '--others',
+    '--exclude-standard',
+  ]);
+  final tracked = listed.exitCode == 0
+      ? (listed.stdout as String)
+            .split('\x00')
+            .where((p) => p.isNotEmpty)
+            .toSet()
+      : null;
+  bool keep(String path) => tracked == null || tracked.contains(path);
+  return [
+    for (final f in ['README.md', 'AGENTS.md', 'SECURITY.md'])
+      if (File(f).existsSync() && keep(f)) f,
+    ...Directory('docs')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .map((f) => f.path.replaceAll(r'\', '/'))
+        .where((p) => p.endsWith('.md') && keep(p))
+        .toList()
+      ..sort(),
+  ];
+}
 
 typedef Line = ({String text, int line, bool fenced});
 
@@ -55,10 +72,7 @@ List<Line> scanLines(String source) {
 String slugify(String heading) {
   final text = heading
       .replaceAll(RegExp(r'<[^>]+>'), '')
-      .replaceAllMapped(
-        RegExp(r'!?\[([^\]]*)\]\([^)]*\)'),
-        (m) => m.group(1)!,
-      )
+      .replaceAllMapped(RegExp(r'!?\[([^\]]*)\]\([^)]*\)'), (m) => m.group(1)!)
       .replaceAll(RegExp(r'[`*~]'), '')
       .trim();
   return text
@@ -105,8 +119,11 @@ String? resolveFrom(String from, String path) {
   return parts.join('/');
 }
 
-/// `%XX`を戻す（日本語の見出しはそのまま書くことが多く、Dartの`decodeComponent`は非ASCIIの文字を受け付けないため、先に符号化する）。
-String decode(String value) => Uri.decodeComponent(Uri.encodeFull(value));
+/// `%XX`の並びだけを戻す（日本語の見出しはそのまま書くことが多く、そのままの文字はそのまま残す）。
+String decode(String value) => value.replaceAllMapped(
+  RegExp(r'(?:%[0-9A-Fa-f]{2})+'),
+  (m) => Uri.decodeComponent(m[0]!),
+);
 
 bool exists(String path) =>
     File(path).existsSync() || Directory(path).existsSync();
@@ -125,8 +142,10 @@ List<String> checkLinks(List<String> files) {
       for (final m in link.allMatches(withoutCode(l.text))) {
         final href = m.group(1)!, at = '$file:${l.line}';
         // 外部のURL・mailtoは確かめない。
-        if (RegExp(r'^[a-z][a-z0-9+.-]*:', caseSensitive: false)
-                .hasMatch(href) ||
+        if (RegExp(
+              r'^[a-z][a-z0-9+.-]*:',
+              caseSensitive: false,
+            ).hasMatch(href) ||
             href.startsWith('//')) {
           continue;
         }
@@ -182,10 +201,11 @@ void main() {
     expect(slugify('本体（submodule）とfixture'), '本体submoduleとfixture');
     expect(slugify('Hello, `World`! 2.0'), 'hello-world-20');
     expect(slugify('[リンク](x.md) の見出し'), 'リンク-の見出し');
-    expect(
-      anchors('# A\n\n```\n# 見出しではない\n```\n\n## A\n### B c\n'),
-      {'a', 'a-1', 'b-c'},
-    );
+    expect(anchors('# A\n\n```\n# 見出しではない\n```\n\n## A\n### B c\n'), {
+      'a',
+      'a-1',
+      'b-c',
+    });
   });
 
   test('壊れたリンク・見出し・ファイルの場所を見つける', () {
@@ -197,7 +217,7 @@ void main() {
       Directory('lib').createSync();
       File('lib/a.dart').writeAsStringSync('');
       File('README.md').writeAsStringSync(
-        '# 使い方\n\n[ok](docs/x.md#節) [ng](docs/x.md#ない節) [none](docs/y.md) [ext](https://example.com)\n'
+        '# 使い方\n\n[ok](docs/x.md#節) [enc](docs/x.md#%E7%AF%80) [ng](docs/x.md#ない節) [none](docs/y.md) [ext](https://example.com)\n'
         '`lib/a.dart` `lib/b.dart` `lib/c-*.dart`\n'
         '[skip](docs/z.md) $skipMark\n',
       );
@@ -208,9 +228,7 @@ void main() {
         'README.md:3: リンク docs/x.md#ない節 の見出し #ない節 が docs/x.md にありません',
         'README.md:3: リンク docs/y.md の先（docs/y.md）がありません',
       ]);
-      expect(checkPaths(files), [
-        'README.md:4: `lib/b.dart` がリポジトリにありません',
-      ]);
+      expect(checkPaths(files), ['README.md:4: `lib/b.dart` がリポジトリにありません']);
     } finally {
       Directory.current = prev;
       dir.deleteSync(recursive: true);
