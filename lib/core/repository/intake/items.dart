@@ -499,3 +499,29 @@ final _itemOptionsKind = _itemMarkKind(
   what: '選択肢',
   unassigned: false,
 );
+
+/// ほぼ同じ行として本体がまとめた行（方針の候補を含む）を分けて、元の欄へ戻す依頼。
+final _itemUnfoldKind = _IntakeKind(
+  const ['item-unfold'],
+  check: (repo, m, doc) => _require(
+    _confirmedEmpty(m, doc) &&
+        m['project_id'] is String &&
+        (m['project_id'] == policyFoldScope
+            ? m['item_key'] is String &&
+                  RegExp(r'^CAN-[0-9A-HJKMNP-TV-Z]{26}$').hasMatch(m['item_key'])
+            : _itemTarget(m)),
+  ),
+  title: (repo, read) {
+    final text = repo._unfoldTitle(
+      read.m['project_id'] as String,
+      read.m['item_key'] as String,
+    );
+    return text.isEmpty ? '似た行を分ける' : '似た行を分ける: $text';
+  },
+  accept: (repo, read, r, ack, input) {
+    _require(r['scope'] == read.m['project_id'] && r['key'] == read.m['item_key']);
+    _ackRecordId(r, 'unfoldId', 'UNF');
+  },
+  resultInput: false,
+  apply: (repo, read, scan) => repo._unfoldRequest(read.item, read.m),
+);

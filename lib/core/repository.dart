@@ -57,6 +57,7 @@ part 'repository/milestones_revisits.dart';
 part 'repository/excerpts_metrics.dart';
 part 'repository/concerns_looking_back.dart';
 part 'repository/goals.dart';
+part 'repository/folds.dart';
 
 /// 元の入力と訂正のチェーン、有効な処理記録、関連するプロジェクト。
 typedef _Unit = ({
@@ -299,6 +300,9 @@ class HubRepository {
   String? _outstandingWeeklyReview;
   final Map<String, String> _outstandingHintDismissals = {};
 
+  /// 置き場/キー → 反映待ちの「分ける」依頼のREQ ID（folds.dart）。
+  final Map<String, String> _outstandingUnfolds = {};
+
   /// 「記録に聞く」の問いと答え（新しい順）。この端末から送った問いと、CLIなどほかから聞いた問いの答え。
   final List<AskThread> asks = [];
   final Map<String, AskAnswer> _answers = {};
@@ -353,6 +357,9 @@ class HubRepository {
 
   /// 「プロジェクト未定」の行の項目（本体の`now-items/_unassigned.json`）。完了・却下した行を含む。対応前の本体では空。
   final List<NowItemRef> unassignedItems = [];
+
+  /// 「プロジェクト未定」の行のうち、本体がほぼ同じ行として代表の行へまとめた行（項目一覧の`folds`）。
+  final List<FoldedRow> unassignedFolds = [];
 
   /// 「プロジェクト未定」の項目一覧を本体が書いた日時。完了・却下の反映を確かめるのに使う。
   DateTime? unassignedItemsGeneratedAt;

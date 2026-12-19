@@ -80,6 +80,15 @@ class ReviewCandidate {
   List<String> get duplicates =>
       List<String>.from(data['duplicates'] as List? ?? const []);
 
+  /// 確認待ちの方針の候補だけ。本体がほぼ同じ内容として代表の候補へまとめた候補に付く、代表の候補のID。対応前の本体ではnull。
+  String? get foldedInto => data['foldedInto'] as String?;
+
+  /// 確認待ちの方針の候補だけ。代表の候補に付く、まとめた候補のIDと、AIが同じことと判定したまとめか（falseなら同じ文面）。
+  List<({String id, bool ai})> get folded => [
+    for (final f in data['folded'] as List? ?? const [])
+      if (f is Map && f['id'] is String) (id: f['id'] as String, ai: f['source'] == 'ai'),
+  ];
+
   /// プロジェクト案だけ。代表の案とまとめて判断された案に付く、代表の案のID。
   String? get coveredBy => data['coveredBy'] as String?;
 

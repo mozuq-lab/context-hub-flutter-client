@@ -710,6 +710,68 @@ class PendingAction {
   final String? inputId;
 }
 
+/// ほぼ同じ行として、本体が代表の行へまとめた行（項目一覧の`folds`）。まとめた行は項目一覧の`items`と欄に載らない。
+/// [section]は next・open・proposal（提案。項目キーのない行）。[into]は代表の行（キー・欄・本文・根拠の入力ID）。
+/// [ai]はAIが言い換えを同じことと判定したまとめ（falseなら同じ文面）。
+class FoldedRow {
+  const FoldedRow({
+    required this.key,
+    required this.section,
+    required this.text,
+    this.inputId,
+    required this.intoKey,
+    required this.intoSection,
+    required this.intoText,
+    this.intoInputId,
+    required this.ai,
+  });
+  final String key, section, text, intoKey, intoSection, intoText;
+  final String? inputId, intoInputId;
+  final bool ai;
+
+  static final _key = RegExp(r'^[a-f0-9]{64}$'),
+      _input = RegExp(r'^IN-[0-9A-HJKMNP-TV-Z]{26}$');
+  static const _sections = {'next', 'open', 'proposal'};
+
+  /// 項目一覧の`folds`の1件。形の合わない記録はnull（まとめを示さないだけで、一覧は読む）。
+  static FoldedRow? parse(Object? raw) {
+    if (raw is! Map || raw['into'] is! Map) return null;
+    final into = raw['into'] as Map;
+    bool text(Object? v) => v is String && v.length <= 4000;
+    bool input(Object? v) => v == null || (v is String && _input.hasMatch(v));
+    if (raw['key'] is! String ||
+        !_key.hasMatch(raw['key']) ||
+        !_sections.contains(raw['section']) ||
+        !text(raw['text']) ||
+        !input(raw['input_id']) ||
+        into['key'] is! String ||
+        !_key.hasMatch(into['key']) ||
+        !_sections.contains(into['section']) ||
+        !text(into['text']) ||
+        !input(into['input_id']) ||
+        !const ['same-text', 'ai'].contains(raw['source'])) {
+      return null;
+    }
+    return FoldedRow(
+      key: raw['key'] as String,
+      section: raw['section'] as String,
+      text: raw['text'] as String,
+      inputId: raw['input_id'] as String?,
+      intoKey: into['key'] as String,
+      intoSection: into['section'] as String,
+      intoText: into['text'] as String,
+      intoInputId: into['input_id'] as String?,
+      ai: raw['source'] == 'ai',
+    );
+  }
+
+  /// 項目一覧の`folds`全体。形の合わない記録は飛ばす。
+  static List<FoldedRow> parseAll(Object? raw) => [
+    if (raw is List)
+      for (final r in raw.take(2000)) ?parse(r),
+  ];
+}
+
 /// 「片付いたかも」の根拠。メモのIDと、メモの原文からの引用。
 class NowItemHint {
   const NowItemHint({required this.inputId, required this.quote, this.at});

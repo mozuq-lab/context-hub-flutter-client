@@ -34,6 +34,35 @@ extension ReviewRepositoryGroups on ReviewRepository {
     return List.unmodifiable(members);
   }
 
+  /// 本体がほぼ同じ内容として代表の方針の候補へまとめた、確認待ちの候補（本体の一覧の順）。
+  /// 代表の候補が確認待ちで判断を依頼していないときだけまとめる。判断を依頼済みの候補はまとめない。
+  List<ReviewCandidate> policyMembers(ReviewCandidate lead) {
+    if (lead.kind == 'project' ||
+        lead.status != 'pending' ||
+        lead.folded.isEmpty ||
+        _request(lead) != null) {
+      return const [];
+    }
+    return [
+      for (final f in lead.folded)
+        if (byId(f.id) case final member?
+            when member.status == 'pending' &&
+                member.foldedInto == lead.id &&
+                _request(member) == null)
+          member,
+    ];
+  }
+
+  /// この方針の候補をまとめている、確認待ちの代表の候補。まとめられていなければnull。
+  ReviewCandidate? policyLead(ReviewCandidate member) {
+    final id = member.foldedInto;
+    if (id == null) return null;
+    final lead = byId(id);
+    return lead != null && policyMembers(lead).any((m) => m.id == member.id)
+        ? lead
+        : null;
+  }
+
   /// この案をまとめている、確認待ちの代表の案。まとめられていなければnull。
   ReviewCandidate? groupLead(ReviewCandidate member) {
     final id = member.duplicateOf;

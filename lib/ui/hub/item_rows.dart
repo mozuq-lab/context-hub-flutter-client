@@ -13,6 +13,7 @@ import 'options_section.dart';
 import 'promise_delegation_section.dart';
 import 'milestone_section.dart';
 import 'hub_view.dart';
+import 'fold_section.dart';
 import 'item_actions.dart';
 import 'item_detail_page.dart';
 import 'progress_section.dart';
@@ -619,6 +620,15 @@ extension HubItemRows on HubViewState {
           if (project.nowItems.where((i) => i.key == key).firstOrNull
               case final item?)
             for (final hint in item.hints) hintBox(project, item, hint),
+        // ほぼ同じ行として本体がこの行へまとめた行（提案の行は、根拠の入力IDと本文で探す）。
+        if (entry.itemKey case final key?)
+          foldLine(project.id, repo.foldsInto(project.id, key))
+        else if (section == 'proposals')
+          if (repo.proposalSource(entry) case final from?)
+            foldLine(
+              project.id,
+              repo.foldsIntoProposal(project.id, from.inputId, from.text),
+            ),
         rowActions(
           context,
           Wrap(

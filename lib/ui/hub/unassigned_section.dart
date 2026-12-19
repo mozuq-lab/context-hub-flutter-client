@@ -9,6 +9,7 @@ import '../../core/repository.dart';
 import '../notice.dart';
 import '../parts.dart';
 import '../reference_shelf.dart';
+import 'fold_section.dart';
 import 'hub_common.dart';
 import 'agenda_section.dart';
 import 'promise_delegation_section.dart';
@@ -223,6 +224,21 @@ extension HubUnassigned on HubViewState {
   Widget unassignedActions(String inputId, String text) {
     final item = repo.unassignedRow(inputId, text);
     if (item == null || item.resolved) return const SizedBox.shrink();
+    // ほぼ同じ行として本体がこの行へまとめた行があれば、操作の上に添える。
+    final folds = repo.foldsInto(unassignedScope, item.key);
+    if (folds.isNotEmpty) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          foldLine(unassignedScope, folds),
+          _unassignedRowActions(item),
+        ],
+      );
+    }
+    return _unassignedRowActions(item);
+  }
+
+  Widget _unassignedRowActions(NowItemRef item) {
     if (creationNote(item) case final note?) return note;
     // 行動にした行は、操作を出さない（本体が一覧を作り直すと外れる）。
     if (repo.takenOver(item.inputId, item.text)) {
@@ -582,6 +598,7 @@ extension HubUnassigned on HubViewState {
           ),
         if (item.progressing) progressLine(item),
         if (item.worked != null) workedLine(item),
+        foldLine(unassignedScope, repo.foldsInto(unassignedScope, item.key)),
         if (!item.resolved) agendaLine(item),
         if (!item.resolved) promiseLine(item),
         if (!item.resolved) delegationLine(item),
@@ -596,7 +613,14 @@ extension HubUnassigned on HubViewState {
     dense: true,
     contentPadding: EdgeInsets.zero,
     title: Text(item.display, maxLines: 2, overflow: TextOverflow.ellipsis),
-    subtitle: Text(item.excluded ? '却下' : '完了'),
+    // 完了にした行へまとめたままの行（完了より前のメモの行）も、ここから分けられる。
+    subtitle: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(item.excluded ? '却下' : '完了'),
+        foldLine(unassignedScope, repo.foldsInto(unassignedScope, item.key)),
+      ],
+    ),
     trailing: repo.itemRequestIdFor(item.key) != null
         ? Text('反映待ち', style: noteStyle(context))
         : TextButton(
