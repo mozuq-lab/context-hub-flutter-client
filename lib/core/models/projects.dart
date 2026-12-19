@@ -141,6 +141,9 @@ class HubProject {
 
   /// 本体のNOW項目一覧。古い本体では空。
   final List<NowItemRef> nowItems = [];
+
+  /// 本体がほぼ同じ行として代表の行へまとめた行（項目一覧の`folds`）。まとめのない一覧・古い本体では空。
+  final List<FoldedRow> folds = [];
   DateTime? nowItemsGeneratedAt;
   Iterable<NowItemRef> get resolvedItems =>
       nowItems.where((i) => i.resolved && !i.excluded);

@@ -271,6 +271,30 @@ extension HubControllerOtherRequests on HubController {
     );
   }
 
+  /// ほぼ同じ行として本体がまとめた行（方針の候補を含む）を分けて、元の欄へ戻す依頼を保存する。
+  /// [scope]はプロジェクトID・`_unassigned`・`_policies`、[key]はまとめた行のキー（方針の候補は候補ID）。
+  Future<CaptureResult> requestUnfold(String scope, String key) =>
+      _confirmedRequest(
+        (parsed) {
+          if (!parsed.intakeFeatures.unfold) {
+            throw StateError('Mac miniの本体が古いため、分けられません。本体を更新してください。');
+          }
+          if (parsed.projects[scope] case final owner?) {
+            HubController._refuseMerged(parsed, owner);
+          }
+          if (scope != policyFoldScope &&
+              !parsed.foldsIn(scope).any((f) => f.key == key)) {
+            throw StateError('現状が更新されています。表示を確認してから操作してください。');
+          }
+          if (parsed.unfoldRequestIdFor(scope, key) != null) {
+            throw StateError('この行は分ける依頼をしています。保存と反映を確認してください。');
+          }
+          return 'unfold/$scope/$key';
+        },
+        (service, parsed, operation) =>
+            service.saveUnfold(operation, scope, key),
+      );
+
   /// 手で書き換えて止まったNOWを、表示中のNOW.mdのhashに結び付けて生成版へ戻す依頼を保存する。
   Future<CaptureResult> requestConflictResolve(
     String projectId,

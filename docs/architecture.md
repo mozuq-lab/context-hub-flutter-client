@@ -191,6 +191,12 @@ OSフォルダー選択と再起動後の権限保持、実端末・実同期な
 
 整理のやり直しは、`operations`に`organize-retry`があるときだけ依頼できます。処理記録（`90_system/receipts/IN-*.json`）が失敗のメモの詳細に、失敗の理由（`error`）と「整理をやり直す」を出し、`operation: organize-retry`で入力IDと、本人が見た失敗の試行回数（`attempts`）を送ります。やり直しの記録（`90_system/organize-retries/ORT-*.json`）が同じ試行回数で残っている間は「次の整理でもう一度試します」と示し、重ねて頼みません。受領結果の`inputId`はやり直すメモなので、依頼の状態（失敗・整理済み）にはそのメモの状態を写しません。
 
+## ほぼ同じ行のまとめ
+
+本体は、同じ置き場（プロジェクト・プロジェクト未定・確認待ちの方針の候補）にあるほぼ同じ行を、代表の行へまとめて欄・件数から外します。同じ文面（全角半角・句読点・語尾の「する」などの違いだけ）は本体が決まった規則でまとめ、言い換えはAIが同じことと判定したものだけをまとめます（本体の`docs/work-records.md`）。アプリは、項目一覧（`90_system/now-items/*.json`）の`folds`（まとめた行のキー・欄・本文・根拠のメモID・代表の行・`same-text`か`ai`か）を読み（`FoldedRow`、`lib/core/repository/folds.dart`）、代表の行の下に「似た行N件をまとめています」と添えます（`lib/ui/hub/fold_section.dart`）。押すとまとめた行を示し、違うものは「分ける」で`operation: item-unfold`（`project_id`に置き場、`item_key`に項目キー、`confirmed: true`、本文なし）の依頼を送ります。`operations`に`item-unfold`があるときだけ「分ける」を出します。受け付けた後も、まとめからその行が外れるまでは反映待ちとして扱います。形の合わない`folds`の1件は飛ばし、ほかの行は読みます。
+
+確認待ちの方針の候補は、確認待ち一覧（`90_system/review/index.json`）の`foldedInto`（まとめた候補に付く代表の候補ID）と`folded`（代表の候補に付く、まとめた候補IDと出どころ）を読みます。まとめた候補は一覧に並べず、代表の候補の詳細に並べます。代表の候補を採用・却下すると、その依頼を保存した後で、まとめた候補を1件ずつの却下として依頼します（同じ内容を二重に採用しないため）。分けるときは`project_id: _policies`と候補IDを送ります。
+
 ## キーワードの候補と片付けた項目の検索
 
 キーワードの候補は、本体が書く`90_system/project-keyword-hints.json`（プロジェクトごとの語・手がかりのないメモの件数・ほかのプロジェクトのメモでの件数・根拠のメモID。本文は含まない）を読みます（`lib/core/keyword_hints.dart`の型、`lib/core/repository/projects.dart`の`keywordHintsFor`）。進行中で統合されていないプロジェクトにだけ出し、一覧の後で定義に加わった語（名前・別名・キーワードと大文字小文字・全角半角だけが違うものを含む）と、「候補にしない」を依頼済みの語は出しません。「加える」は「呼び名とキーワード」の欄に足すだけで、送るのは今までどおりの定義の変更（`project-definition`）です。「候補にしない」は`operation: keyword-hint-dismiss`（`project_id`・`term`・`confirmed: true`、本文なし）の依頼で、`operations`に`keyword-hint-dismiss`があるときだけ出します。受け付けた後も、候補の一覧からその語が消えるまでは反映待ちとして扱います。一覧のない本体・形の合わない一覧では候補を出しません（形の合わないときは読取の注意を出します）。

@@ -20,6 +20,10 @@ extension _ReviewDetailRequests on _ReviewDetailState {
         exclude: {...excluded},
       );
       if (!mounted) return;
+      // ほぼ同じ内容としてまとめた方針の候補。代表の判断を保存した後、却下として記録する。
+      final folded = action == 'retire'
+          ? const <ReviewCandidate>[]
+          : c.review!.policyMembers(ticket.candidate);
       final similar = similarProjectTitles(c.review!, [
         ticket.candidate,
         ...ticket.covers,
@@ -80,6 +84,15 @@ extension _ReviewDetailRequests on _ReviewDetailState {
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                     ),
+                  if (folded.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        'まとめたほぼ同じ内容の候補${folded.length}件は、却下として記録します。',
+                        key: const Key('review-policy-folds-note'),
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
                   ReviewContent(
                     controller: c,
                     item: ticket.candidate,
@@ -124,11 +137,19 @@ extension _ReviewDetailRequests on _ReviewDetailState {
       );
       if (yes != true) return;
       final saved = await c.submitReview(ticket, action);
+      // 代表の判断を保存できたら、まとめた候補の却下を依頼する（1件ずつの却下と同じ依頼）。
+      var foldNote = '';
+      if (saved.saved && folded.isNotEmpty) {
+        final rejected = await c.rejectReviewCandidates(folded);
+        foldNote = rejected.saved == folded.length
+            ? 'まとめた候補${folded.length}件の却下も保存しました。'
+            : 'まとめた候補のうち${rejected.saved}件の却下を保存しました。残りは確認待ちに戻ったら、1件ずつ判断してください。';
+      }
       if (mounted) {
         _update(() {
           savedId = saved.requestId;
           result = saved.saved
-              ? '依頼をこの端末に保存しました。同期・Mac miniの判断待ちです。'
+              ? '依頼をこの端末に保存しました。同期・Mac miniの判断待ちです。$foldNote'
               : '保存結果が不明です。再送せず、保存と反映から同じ操作の保存確認をしてください。';
         });
       }
@@ -136,6 +157,29 @@ extension _ReviewDetailRequests on _ReviewDetailState {
       if (mounted) _update(() => error = HubController.message(e));
     } finally {
       c.composing = false;
+      if (mounted) _update(() => busy = false);
+    }
+  }
+
+  /// ほぼ同じ内容として本体がまとめた方針の候補を分けて、確認待ちへ戻す依頼を送る。
+  Future<void> unfoldPolicy(ReviewCandidate member) async {
+    if (busy || c.composing) return;
+    _update(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final saved = await c.requestUnfold(policyFoldScope, member.id);
+      if (mounted) {
+        _update(
+          () => result = saved.saved
+              ? '「${member.title}」を分ける依頼を保存しました。Mac miniで処理されると確認待ちに戻ります。'
+              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+        );
+      }
+    } catch (e) {
+      if (mounted) _update(() => error = HubController.message(e));
+    } finally {
       if (mounted) _update(() => busy = false);
     }
   }

@@ -169,6 +169,9 @@ class IntakeFeatures {
   /// 付けられるのはプロジェクトの項目だけで、先の項目にはプロジェクト未定の本人の行動も選べる。
   bool get blocks => operations.contains('item-blocks') && blocksMax != null;
 
+  /// ほぼ同じ行として本体がまとめた行（方針の候補を含む）を分けて戻せるか（item-unfold）。
+  bool get unfold => operations.contains('item-unfold');
+
   /// 1日を締め、明日へのひとことを残し・消せる（day-close）。
   bool get dayClose =>
       operations.contains('day-close') && dayCloseLimits != null;

@@ -103,8 +103,8 @@ class ReviewRepository {
           [lead, for (final e in r.covers.entries) ?_unchanged(e.key, e.value)],
   ];
 
-  /// 確認待ちの一覧に並べる候補。代表の案にまとめた案は、代表の行に含めて1件と数える。
+  /// 確認待ちの一覧に並べる候補。代表の案にまとめた案と、代表の方針の候補にまとめた似た候補は、代表の行に含めて1件と数える。
   late final List<ReviewCandidate> pendingRows = List.unmodifiable(
-    pending.where((i) => groupLead(i) == null),
+    pending.where((i) => groupLead(i) == null && policyLead(i) == null),
   );
 }
