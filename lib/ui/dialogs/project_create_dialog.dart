@@ -69,6 +69,7 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
   final aliases = TextEditingController(),
       keywords = TextEditingController(),
       outcome = TextEditingController(),
+      notDoing = TextEditingController(),
       area = TextEditingController(),
       memo = TextEditingController();
   final projectId = newProjectId();
@@ -87,13 +88,26 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
   /// 本体が望む結果に対応していれば、その上限。対応前の本体ではnull（欄を出さない）。
   ({int maxChars, int maxLines})? get outcomeLimits =>
       widget.controller.repository?.intakeFeatures.projectOutcome;
+
+  /// 本体がやらないことに対応していれば、その上限。対応前の本体ではnull（欄を出さない）。
+  ({int maxItems, int maxChars, String exclusionReason})? get notDoingLimits =>
+      widget.controller.repository?.intakeFeatures.notDoingLimits;
   String? error;
   CaptureResult? result;
   bool busy = false, locked = false;
 
   @override
   void dispose() {
-    for (final c in [title, action, aliases, keywords, outcome, area, memo]) {
+    for (final c in [
+      title,
+      action,
+      aliases,
+      keywords,
+      outcome,
+      notDoing,
+      area,
+      memo,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -108,6 +122,10 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
     firstMemo: memo.text.trim().isEmpty ? '' : memo.text,
     outcome: outcomeLimits == null ? '' : outcome.text,
     outcomeLimits: outcomeLimits,
+    notDoing: notDoingLimits == null
+        ? const []
+        : projectNotDoingLines(notDoing.text.split('\n')),
+    notDoingLimits: notDoingLimits,
     area: areaChoices == null || area.text.trim().isEmpty
         ? null
         : normalizeArea(area.text),
@@ -280,6 +298,15 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
                   // 上限は整えた後の文で数える（本体と同じ）。入力欄では切らず、送るときに確かめる。
                   hint:
                       'どうなればこのプロジェクトを完了にできるか（${limits.maxChars}文字・${limits.maxLines}行まで）',
+                  lines: 2,
+                ),
+              if (notDoingLimits case final limits?)
+                field(
+                  'project-create-not-doing',
+                  notDoing,
+                  'やらないこと（任意・1行に1つ）',
+                  hint:
+                      '決めた範囲の外のこと（${limits.maxItems}件・1件${limits.maxChars}文字まで）。AIはこれに当たる次の一手を出しません',
                   lines: 2,
                 ),
               if (areaChoices case final choices?) ...[

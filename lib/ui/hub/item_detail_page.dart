@@ -123,7 +123,7 @@ extension HubItemDetail on HubViewState {
     final state = item.excluded
         ? (scope == unassignedScope
               ? '却下'
-              : '誤りとして外した${exclusionReasonLabels[item.exclusionReason] == null ? '' : '（${exclusionReasonLabels[item.exclusionReason]}）'}')
+              : '誤りとして外した${exclusionReasonLabels[item.exclusionReason] == null ? '' : '（${exclusionReasonText(item.exclusionReason, item.exclusionLine)}）'}')
         : item.resolved
         ? (item.section == 'next' ? '完了' : '解決')
         : item.someday

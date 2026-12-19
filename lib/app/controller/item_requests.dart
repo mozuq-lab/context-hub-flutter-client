@@ -10,10 +10,15 @@ extension HubControllerItemRequests on HubController {
     String action, {
     String? reason,
     String? note,
+    String? notDoingLine,
     String? chosen,
     String? decisionReason,
   }) {
     final exclude = action == 'exclude';
+    // 「やらないと決めたこと」として外すときだけ、当たったやらないことの行を添える（本体と同じ）。
+    if (!validExclusionLine(exclude ? reason : null, notDoingLine)) {
+      throw StateError('外す理由と、当たるやらないことの行を確認してください。');
+    }
     if (chosen == null ? decisionReason != null : action != 'resolve') {
       throw StateError('項目と操作を確認してください。');
     }
@@ -55,6 +60,21 @@ extension HubControllerItemRequests on HubController {
         if (parsed.itemRequestIdFor(itemKey) != null) {
           throw StateError('この項目は報告済みです。保存と反映を確認してください。');
         }
+        if (reason == outOfScopeReason) {
+          if (!parsed.intakeFeatures.outOfScopeExclusion) {
+            throw StateError(
+              'Mac miniの本体が「やらないと決めたこと」として外すことに対応していません。本体を更新してください。',
+            );
+          }
+          // 当たる行は、今のプロジェクトのやらないことにあるものだけ（別の端末で直したなら表示が古い）。
+          // 本人が足した行動・プロジェクト未定の行は、「もう古い」としてだけ外せる（本体と同じ）。
+          if (unassigned ||
+              found.action ||
+              !(parsed.projects[projectId]?.notDoing.contains(notDoingLine) ??
+                  false)) {
+            throw StateError('やらないことの行が見つかりません。プロジェクトの定義を確かめ直してください。');
+          }
+        }
         if (chosen != null) {
           if (!parsed.intakeFeatures.options) {
             throw StateError('Mac miniの本体が選択肢に対応していません。本体を更新してください。');
@@ -75,7 +95,7 @@ extension HubControllerItemRequests on HubController {
         item = found;
         // 最新の解決・再開記録を含め、解決→再開→解決のように同じ操作を繰り返しても過去の操作と混ざらないようにする。
         // 外す操作は理由と一言も含め、内容を変えた依頼を同じ操作として扱わない。選択肢から決めるときは選んだ名前と理由も含める。
-        return 'item/$projectId/$itemKey/$action/${parsed.latestResolutionIdFor(itemKey) ?? '-'}${exclude ? '/${digest('$reason\n${note ?? ''}')}' : ''}${chosen != null ? '/${digest(jsonEncode([chosen, decisionReason])).substring(0, 16)}' : ''}';
+        return 'item/$projectId/$itemKey/$action/${parsed.latestResolutionIdFor(itemKey) ?? '-'}${exclude ? '/${digest('$reason\n${note ?? ''}${notDoingLine == null ? '' : '\n$notDoingLine'}')}' : ''}${chosen != null ? '/${digest(jsonEncode([chosen, decisionReason])).substring(0, 16)}' : ''}';
       },
       (service, parsed, operation) => service.saveItemResolution(
         operation,
@@ -84,6 +104,7 @@ extension HubControllerItemRequests on HubController {
         action,
         reason: reason,
         note: note,
+        notDoingLine: notDoingLine,
         chosen: chosen,
         decisionReason: decisionReason,
         reasonMaxChars: reasonMax,

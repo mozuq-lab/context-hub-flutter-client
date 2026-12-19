@@ -191,6 +191,12 @@ OSフォルダー選択と再起動後の権限保持、実端末・実同期な
 
 整理のやり直しは、`operations`に`organize-retry`があるときだけ依頼できます。処理記録（`90_system/receipts/IN-*.json`）が失敗のメモの詳細に、失敗の理由（`error`）と「整理をやり直す」を出し、`operation: organize-retry`で入力IDと、本人が見た失敗の試行回数（`attempts`）を送ります。やり直しの記録（`90_system/organize-retries/ORT-*.json`）が同じ試行回数で残っている間は「次の整理でもう一度試します」と示し、重ねて頼みません。受領結果の`inputId`はやり直すメモなので、依頼の状態（失敗・整理済み）にはそのメモの状態を写しません。
 
+## やらないことと連絡待ちの「返事が来たかも」
+
+やらないことは、`project.md`の`not_doing`（文字列の一覧。手で書いた1つの文字列は改行で分けて読む）を本体の`notDoingLines`と同じ規則で読みます（`lib/core/models/projects.dart`の`projectNotDoingLines`。行頭の箇条書きの印・前後の空白・空の行と、NFKC・小文字で同じ行を除く。規則は本体の`rule-cases.json`で突き合わせる）。`intake-features.json`の`project_not_doing`（件数・1件の文字数の上限と、外す理由の値）があるときだけ、定義の変更（`project-definition`）と作成（`project-create`）の欄を出し、欄を書き換えたときだけ`not_doing`を送ります（空の一覧は外す）。プロジェクトの画面では望む結果の下にたたんで出します。項目を外す理由「やらないと決めたこと」（`reason: out-of-scope`）は、当たったやらないことの行（`not_doing_line`）を必ず添え、プロジェクトのAIの読み取りにだけ出します（本人が足した行動とプロジェクト未定の行は「もう古い」だけ）。外した記録と項目一覧の`resolution`は、理由に当たった行を添えて読み、表示は「やらないと決めたこと「…」」にします。やらないことは帰属の判断に使わないので、登録簿hashには含めません（本体と同じ）。
+
+「返事が来たかも」は、本体が書く`90_system/wait-replies.json`（連絡待ちの項目ごとに、頼んだ日より後のメモで相手の名前と項目の言葉がどちらも出たもの。本体が伏せ字を通した抜き書きと、メモの入力ID）を、`intake-features.json`の`wait_replies`があるときだけ読みます（`lib/core/wait_replies.dart`の型、`lib/core/repository/wait_replies.dart`の`waitReplyFor`）。一覧を書いた後で連絡待ちを外した・片付けた項目と、「違う」を依頼済みの候補には出しません。連絡待ちの行の下に抜き書き・メモへのリンクと「返事が来た（連絡待ちを外す）」「片付いた（完了・解決）」「違う」を出し、「次の一手」の画面では先頭の「返事が来たかも」にまとめて、「連絡待ちの確認」「連絡待ち」には重ねません。「違う」は`operation: item-wait-reply`（`action: dismiss`・`project_id`・`item_key`・`input_id`・`confirmed: true`、本文なし）で、そのメモについてだけ見送ります（連絡待ちの印は変えず、別のメモが来れば再び出る）。受領結果の`inputId`は返事らしいメモなので、依頼の状態にそのメモの整理の状態を写しません。受け付けた後も、一覧からその候補が消えるまでは反映待ちとして扱います。「違う」の記録（`90_system/wait-reply-dismissals/`）は読みません（`snapshotSkippedPaths`）。
+
 ## キーワードの候補と片付けた項目の検索
 
 キーワードの候補は、本体が書く`90_system/project-keyword-hints.json`（プロジェクトごとの語・手がかりのないメモの件数・ほかのプロジェクトのメモでの件数・根拠のメモID。本文は含まない）を読みます（`lib/core/keyword_hints.dart`の型、`lib/core/repository/projects.dart`の`keywordHintsFor`）。進行中で統合されていないプロジェクトにだけ出し、一覧の後で定義に加わった語（名前・別名・キーワードと大文字小文字・全角半角だけが違うものを含む）と、「候補にしない」を依頼済みの語は出しません。「加える」は「呼び名とキーワード」の欄に足すだけで、送るのは今までどおりの定義の変更（`project-definition`）です。「候補にしない」は`operation: keyword-hint-dismiss`（`project_id`・`term`・`confirmed: true`、本文なし）の依頼で、`operations`に`keyword-hint-dismiss`があるときだけ出します。受け付けた後も、候補の一覧からその語が消えるまでは反映待ちとして扱います。一覧のない本体・形の合わない一覧では候補を出しません（形の合わないときは読取の注意を出します）。

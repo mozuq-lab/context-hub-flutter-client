@@ -190,6 +190,7 @@ extension HubProjectActions on HubViewState {
       builder: (_) => ProjectDefinitionDialog(
         project: project,
         outcomeLimits: repo.intakeFeatures.projectOutcome,
+        notDoingLimits: repo.intakeFeatures.notDoingLimits,
         hints: repo.keywordHintsFor(project),
         onDismiss: repo.intakeFeatures.keywordHints
             ? (term) => dismissKeywordHint(project, term)
@@ -203,7 +204,7 @@ extension HubProjectActions on HubViewState {
         notice(
           context,
           result.saved
-              ? '${next.outcome == null ? '呼び名とキーワード' : '呼び名・キーワード・望む結果'}の変更を依頼しました。Mac miniで処理されると反映されます。'
+              ? '${['呼び名・キーワード', if (next.outcome != null) '望む結果', if (next.notDoing != null) 'やらないこと'].join('・').replaceFirst(RegExp(r'^呼び名・キーワード$'), '呼び名とキーワード')}の変更を依頼しました。Mac miniで処理されると反映されます。'
               : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
         );
       }
