@@ -124,7 +124,7 @@ extension HubRepositoryUnassigned on HubRepository {
         if (input == null || input.kind == 'correction') continue;
         unassignedItems.add(item);
       }
-      unassignedFolds.addAll(FoldedRow.parseAll(j['folds']));
+      unassignedFolds.addAll(_readFolds(path, j['folds']));
       // 一覧全体を読めたときだけ作成日時を使う（壊れた一覧で依頼を「反映した」と扱わない）。
       unassignedItemsGeneratedAt = timestamp(j['generated_at']);
     } catch (_) {

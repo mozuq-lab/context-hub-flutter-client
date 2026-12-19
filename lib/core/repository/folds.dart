@@ -28,15 +28,33 @@ extension HubRepositoryFolds on HubRepository {
         f,
   ];
 
+  /// 項目一覧の`folds`。形の合わない記録は飛ばし（ほかの行と項目は読む）、飛ばしたことを読取の注意に残す。
+  List<FoldedRow> _readFolds(String path, Object? raw) {
+    final rows = FoldedRow.parseAll(raw);
+    if (raw is List && rows.length < raw.take(2000).length) {
+      warnings.add('$path: まとめた似た行の記録のうち${raw.take(2000).length - rows.length}件を読めませんでした。同期後に再読込してください。');
+    }
+    return rows;
+  }
+
   /// 反映を待っている、この行を分ける依頼のREQ ID。
   String? unfoldRequestIdFor(String scope, String key) =>
       _outstandingUnfolds['$scope/$key'];
 
-  /// 分ける依頼の反映状況。行がまとめから外れていれば反映済みとする（方針の候補は確認待ち一覧で示すので、受け取った時点で反映済みとする）。
+  /// 分ける依頼の反映状況。行がまとめから外れていれば反映済みとする。
+  /// 方針の候補は確認待ち一覧（別のファイル）で示すので、受け取った後も反映待ちとして残す。確認待ちの画面は、候補がまだまとめられている間だけこれを見る。
   void _unfoldRequest(IntakeStatus item, Map<String, dynamic> m) {
     final scope = m['project_id'] as String, key = m['item_key'] as String;
-    final still =
-        scope != policyFoldScope && foldsIn(scope).any((f) => f.key == key);
+    if (scope == policyFoldScope) {
+      if (item.state == 'waiting' || item.state == 'accepted') {
+        _outstandingUnfolds['$scope/$key'] = item.id;
+      }
+      if (item.state == 'accepted') {
+        item.detail = 'Mac miniが受け取りました。確認待ちの一覧が更新されると、候補が確認待ちへ戻ります。';
+      }
+      return;
+    }
+    final still = foldsIn(scope).any((f) => f.key == key);
     if (item.state == 'waiting' || (item.state == 'accepted' && still)) {
       _outstandingUnfolds['$scope/$key'] = item.id;
       if (item.state == 'accepted') {

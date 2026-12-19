@@ -6,6 +6,7 @@ import 'package:context_hub_client/core/models.dart' show FoldedRow, digest;
 import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/core/review_candidates.dart';
+import 'package:context_hub_client/core/today.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 
 import 'capture_test.dart' show TempAccess, location;
@@ -113,6 +114,28 @@ void main() {
     expect(broken.foldsIn(projectId), isEmpty);
     expect(broken.warnings, isNotEmpty);
     expect(HubRepository(fixture()).foldsIn(projectId), isEmpty);
+    // 形の合わない1件だけを飛ばし、ほかのまとめと項目は読む。飛ばしたことは読取の注意に残す。
+    final items = jsonDecode(withFolds(fixtureFiles())[nowItemsPath]!) as Map;
+    final partial = HubRepository(
+      fixture(
+        withFolds(
+          fixtureFiles(),
+          folds: [...items['folds'] as List, {'key': 'x'}],
+        ),
+      ),
+    );
+    expect(partial.foldsIn(projectId), hasLength(2));
+    expect(partial.projects[projectId]!.nowItems, hasLength(3));
+    expect(partial.warnings.single, contains('1件を読めませんでした'));
+  });
+
+  test('今日の3つに選んだ行が後からまとめられたら、代表の行に結び付ける', () {
+    final repo = HubRepository(fixture(withFolds(fixtureFiles())));
+    final entry = todayEntry(repo, TodayPick(projectId, aiKey, 'サンプルで検索できるか試す'));
+    expect(entry.item?.key, nextKey);
+    expect(entry.text, 'サンプルの検索を確認する。');
+    // まとめられていない見つからない行は、今までどおり見つからない。
+    expect(todayEntry(repo, TodayPick(projectId, 'c3' * 32, '消えた行')).item, isNull);
   });
 
   test('分ける依頼は、行がまとめから外れるまで反映待ちとして示す', () {
@@ -259,6 +282,9 @@ void main() {
     expect(r.pendingRows, hasLength(before - 1));
     expect(r.policyMembers(r.byId(lead)!).map((i) => i.id), [member]);
     expect(r.policyLead(r.byId(member)!)?.id, lead);
+    // まとめて却下の一覧にも、まとめた候補は並べない（代表と一緒に却下する）。
+    expect(r.bulkRejectable.map((i) => i.id), isNot(contains(member)));
+    expect(r.bulkRejectable.map((i) => i.id), contains(lead));
     // 代表とまとめた候補が両方を名乗る形の崩れた一覧は読まない。
     for (final item in index['items'] as List) {
       if (item['id'] == member) {
@@ -306,6 +332,21 @@ void main() {
         (e) => e.key.startsWith('90_system/unfolds/UNF-'),
       );
       expect(jsonDecode(record.value), containsPair('key', aiKey));
+
+      // 方針の候補（候補ID）とプロジェクト未定の行も、固定参照の本体が受け付ける。
+      for (final (n, scope, key, fixturePath) in [
+        (6, '_policies', 'CAN-01MA620D6DX59WE0F9JSCZVGCT', 'assets/review.json'),
+        (7, '_unassigned', sameKey, 'assets/sample.json'),
+      ]) {
+        final other = await service.saveUnfold(
+          '81111111-2222-4333-8444-55555555555$n',
+          scope,
+          key,
+        );
+        final result = await protocol(access, other.requestId, fixturePath, 'unfold-$n');
+        final ack = jsonDecode(result['90_system/intake/${other.requestId}.json']!) as Map;
+        expect((ack['status'], (ack['result'] as Map)['scope']), ('accepted', scope));
+      }
     } finally {
       await access.directory.delete(recursive: true);
     }

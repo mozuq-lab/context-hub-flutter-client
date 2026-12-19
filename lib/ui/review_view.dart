@@ -12,6 +12,7 @@ part 'review/row_labels.dart';
 part 'review/requests.dart';
 part 'review/target_picker.dart';
 part 'review/content.dart';
+part 'review/policy_folds.dart';
 
 class ReviewView extends StatelessWidget {
   const ReviewView({super.key, required this.controller});
@@ -233,74 +234,8 @@ class _ReviewDetailState extends State<ReviewDetail> {
                             key: const Key('review-grouped'),
                           ),
                         ),
-                      // ほぼ同じ内容として本体がまとめた方針の候補。代表の候補を判断すると、まとめた候補は却下として記録する。
-                      if (c.review!.policyMembers(item) case final similar
-                          when similar.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              NoticeBox(
-                                'ほぼ同じ内容の候補${similar.length}件をまとめています。この候補を採用・却下すると、まとめた候補は却下として記録します（同じ内容を二重に採用しないため）。違う内容なら「分ける」で確認待ちへ戻せます。',
-                                key: const Key('review-policy-folds'),
-                              ),
-                              for (final m in similar)
-                                Padding(
-                                  key: Key('review-policy-fold-${m.id}'),
-                                  padding: const EdgeInsets.only(top: 6),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      SelectableText('「${m.claim}」'),
-                                      Text(
-                                        item.folded.any(
-                                              (f) => f.id == m.id && f.ai,
-                                            )
-                                            ? 'AIが同じことと判定'
-                                            : '同じ文面',
-                                        style: noteStyle(context),
-                                      ),
-                                      if (c.repository?.unfoldRequestIdFor(
-                                            policyFoldScope,
-                                            m.id,
-                                          ) !=
-                                          null)
-                                        Text(
-                                          '分ける依頼をしました（反映待ち）',
-                                          style: noteStyle(context),
-                                        )
-                                      else if (c
-                                              .repository
-                                              ?.intakeFeatures
-                                              .unfold ??
-                                          false)
-                                        TextButton.icon(
-                                          key: Key('review-unfold-${m.id}'),
-                                          onPressed: busy
-                                              ? null
-                                              : () => unfoldPolicy(m),
-                                          icon: const Icon(
-                                            Icons.call_split,
-                                            size: 15,
-                                          ),
-                                          label: const Text('分ける'),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      if (c.review!.policyLead(item) case final policy?)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: NoticeBox(
-                            '「${policy.title}」とほぼ同じ内容の候補として、まとめて表示しています。ここでの採用・却下は、この候補だけに記録します。',
-                            key: const Key('review-policy-folded'),
-                          ),
-                        ),
+                      // ほぼ同じ内容として本体がまとめた方針の候補（代表の候補の詳細と、まとめた候補の詳細）。
+                      ...policyFoldPanels(item),
                       if (item.coveredBy case final by?)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),

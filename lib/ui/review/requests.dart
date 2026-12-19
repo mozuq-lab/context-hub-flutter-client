@@ -21,6 +21,7 @@ extension _ReviewDetailRequests on _ReviewDetailState {
       );
       if (!mounted) return;
       // ほぼ同じ内容としてまとめた方針の候補。代表の判断を保存した後、却下として記録する。
+      // 代表の判断を本体が断っても、代表の候補は確認待ちに残る（まとめた候補は代表と同じ内容なので、内容は失われない）。
       final folded = action == 'retire'
           ? const <ReviewCandidate>[]
           : c.review!.policyMembers(ticket.candidate);
@@ -140,10 +141,16 @@ extension _ReviewDetailRequests on _ReviewDetailState {
       // 代表の判断を保存できたら、まとめた候補の却下を依頼する（1件ずつの却下と同じ依頼）。
       var foldNote = '';
       if (saved.saved && folded.isNotEmpty) {
-        final rejected = await c.rejectReviewCandidates(folded);
-        foldNote = rejected.saved == folded.length
-            ? 'まとめた候補${folded.length}件の却下も保存しました。'
-            : 'まとめた候補のうち${rejected.saved}件の却下を保存しました。残りは確認待ちに戻ったら、1件ずつ判断してください。';
+        // 代表の依頼は保存済みなので、まとめた候補の却下に失敗しても、代表の結果は必ず示す。
+        try {
+          final rejected = await c.rejectReviewCandidates(folded);
+          foldNote = rejected.saved == folded.length
+              ? 'まとめた候補${folded.length}件の却下も保存しました。'
+              : 'まとめた候補のうち${rejected.saved}件の却下を保存しました。残りは確認待ちに戻ったら、1件ずつ判断してください。';
+        } catch (e) {
+          foldNote =
+              'まとめた候補の却下は保存できませんでした（${HubController.message(e)}）。確認待ちに戻ったら、1件ずつ判断してください。';
+        }
       }
       if (mounted) {
         _update(() {
@@ -168,7 +175,11 @@ extension _ReviewDetailRequests on _ReviewDetailState {
       busy = true;
       error = null;
     });
+    c.composing = true;
     try {
+      if (c.location?.identity != widget.identity) {
+        throw StateError('Vaultが切り替わりました。一覧へ戻ってください。');
+      }
       final saved = await c.requestUnfold(policyFoldScope, member.id);
       if (mounted) {
         _update(
@@ -180,6 +191,7 @@ extension _ReviewDetailRequests on _ReviewDetailState {
     } catch (e) {
       if (mounted) _update(() => error = HubController.message(e));
     } finally {
+      c.composing = false;
       if (mounted) _update(() => busy = false);
     }
   }

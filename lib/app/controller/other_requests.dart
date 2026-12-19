@@ -282,8 +282,11 @@ extension HubControllerOtherRequests on HubController {
           if (parsed.projects[scope] case final owner?) {
             HubController._refuseMerged(parsed, owner);
           }
-          if (scope != policyFoldScope &&
-              !parsed.foldsIn(scope).any((f) => f.key == key)) {
+          // 読み直した一覧で、まだまとめられている行（方針の候補はまとめられた確認待ちの候補）だけを分ける。
+          final stillFolded = scope == policyFoldScope
+              ? ReviewRepository(parsed.snapshot).byId(key)?.foldedInto != null
+              : parsed.foldsIn(scope).any((f) => f.key == key);
+          if (!stillFolded) {
             throw StateError('現状が更新されています。表示を確認してから操作してください。');
           }
           if (parsed.unfoldRequestIdFor(scope, key) != null) {

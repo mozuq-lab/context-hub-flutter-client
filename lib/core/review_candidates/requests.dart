@@ -98,9 +98,13 @@ extension ReviewRepositoryRequests on ReviewRepository {
 
   /// まとめて却下できる候補。確認待ちの方針・好み・知識の候補のうち、判断の依頼を保存していないもの。
   /// プロジェクト案は、同じ対象の案をまとめる判断があるので、1件ずつ確かめる。
+  /// ほぼ同じ内容として代表の候補へまとめた候補は並べない（確認待ちの件数と合わせる。代表を却下するときに一緒に却下する）。
   List<ReviewCandidate> get bulkRejectable => [
     for (final i in pending)
-      if (i.kind != 'project' && requestIdFor(i.id) == null) i,
+      if (i.kind != 'project' &&
+          requestIdFor(i.id) == null &&
+          policyLead(i) == null)
+        i,
   ];
 }
 

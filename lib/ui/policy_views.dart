@@ -170,7 +170,11 @@ class _BulkRejectButtonState extends State<BulkRejectButton> {
       if (c.location?.identity != identity) {
         throw StateError('Vaultが切り替わりました。一覧を確かめてください。');
       }
-      final result = await c.rejectReviewCandidates(chosen);
+      // ほぼ同じ内容として代表の候補へまとめた候補も、代表と一緒に却下する（1件ずつの判断と同じ）。
+      final review = c.review!;
+      final result = await c.rejectReviewCandidates([
+        for (final lead in chosen) ...[lead, ...review.policyMembers(lead)],
+      ]);
       if (mounted) notice(context, bulkRejectMessage(result));
     } catch (e) {
       if (mounted) notice(context, HubController.message(e));

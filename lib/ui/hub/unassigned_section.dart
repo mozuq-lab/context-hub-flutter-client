@@ -613,7 +613,14 @@ extension HubUnassigned on HubViewState {
     dense: true,
     contentPadding: EdgeInsets.zero,
     title: Text(item.display, maxLines: 2, overflow: TextOverflow.ellipsis),
-    subtitle: Text(item.excluded ? '却下' : '完了'),
+    // 完了にした行へまとめたままの行（完了より前のメモの行）も、ここから分けられる。
+    subtitle: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(item.excluded ? '却下' : '完了'),
+        foldLine(unassignedScope, repo.foldsInto(unassignedScope, item.key)),
+      ],
+    ),
     trailing: repo.itemRequestIdFor(item.key) != null
         ? Text('反映待ち', style: noteStyle(context))
         : TextButton(

@@ -445,7 +445,7 @@ extension HubRepositoryNowItems on HubRepository {
         }
         project.nowItems.addAll(items);
         project.nowItemsGeneratedAt = timestamp(j['generated_at']);
-        project.folds.addAll(FoldedRow.parseAll(j['folds']));
+        project.folds.addAll(_readFolds(path, j['folds']));
         // NOWの行は「ラベル+本文 [入力ID](出典)…」の形。生の行が表示文と入力IDの組で始まる未解決の項目だけに結び付ける。
         for (final section in ['next', 'open']) {
           for (final entry in project.sections[section]!) {
