@@ -612,10 +612,22 @@ void main() {
         },
       ];
     });
+    final before = HubRepository(fixture(fixtureFiles())).somedayEntries;
     final repo = HubRepository(fixture(files));
     expect(repo.warnings, isEmpty);
+    expect(repo.somedayEntries, hasLength(before.length));
     expect(repo.weeklyReview!.progressStale, isEmpty);
     expect(repo.weeklyReview!.undecidedDays, greaterThan(0));
     expect(repo.closedIdeas.keys, ['IDEA-01M2DSFVQMH65989604KSVE1PV']);
+  });
+
+  test('無効にした今週の気づきは、最新の回の中身を確かめずに何も出さない', () {
+    final files = _changed(insightsFiles(), HubRepository.insightsPath, (j) {
+      j['enabled'] = false;
+      ((j['latest'] as Map)['items'] as List).first['sources'] = [];
+    });
+    final repo = HubRepository(fixture(files));
+    expect(repo.problemPaths, isNot(contains(HubRepository.insightsPath)));
+    expect(repo.insights, isNull);
   });
 }
