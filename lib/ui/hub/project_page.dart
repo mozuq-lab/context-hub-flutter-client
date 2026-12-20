@@ -92,6 +92,48 @@ extension HubProjectPage on HubViewState {
     );
   }
 
+  /// 望む結果の下に置くやらないこと（本人が決めた範囲の外）。書いてあるときだけ、たたんで出す。
+  /// 書く・直すのは「呼び名とキーワード」の画面（本体が対応しているときだけ欄がある）。
+  Widget projectNotDoing(HubProject project, bool editable) {
+    final lines = project.notDoing;
+    if (lines.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      key: const Key('project-not-doing'),
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Card(
+        child: ExpansionTile(
+          title: Text(
+            'やらないこと（${lines.length}件）',
+            style: Theme.of(context).textTheme.labelLarge,
+          ),
+          subtitle: Text(
+            '本人が決めた範囲の外です。AIはこれに当たる次の一手を出しません。',
+            style: noteStyle(context),
+          ),
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SelectableText(
+              lines.map((l) => '・$l').join('\n'),
+              key: const Key('project-not-doing-text'),
+              style: const TextStyle(height: 1.6),
+            ),
+            if (repo.intakeFeatures.notDoing)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  key: const Key('project-not-doing-edit'),
+                  onPressed: editable ? () => changeDefinition(project) : null,
+                  icon: const Icon(Icons.edit_outlined, size: 16),
+                  label: const Text('やらないことを直す'),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// プロジェクトの画面の先頭に置く望む結果。書いていなければ、対応した本体のときだけ書く操作を出す。
   Widget projectOutcome(HubProject project, bool editable) {
     final lines = project.outcomeLines,
@@ -235,6 +277,7 @@ extension HubProjectPage on HubViewState {
           ),
         ),
       projectOutcome(project, editable),
+      projectNotDoing(project, editable),
       projectArea(project, editable),
       projectGoals(project),
       milestonesPanel(project, editable),
@@ -605,7 +648,7 @@ extension HubProjectPage on HubViewState {
                     children: [
                       Expanded(
                         child: Text(
-                          '${item.section == 'next' ? '次の一手' : '未解決'}: ${item.display}\n理由: ${exclusionReasonLabels[item.exclusionReason]}${item.exclusionNote == null ? '' : '（${item.exclusionNote}）'}（${timeLabel(item.resolvedAt)}）',
+                          '${item.section == 'next' ? '次の一手' : '未解決'}: ${item.display}\n理由: ${exclusionReasonText(item.exclusionReason, item.exclusionLine)}${item.exclusionNote == null ? '' : '（${item.exclusionNote}）'}（${timeLabel(item.resolvedAt)}）',
                         ),
                       ),
                       repo.itemRequestIdFor(item.key) != null

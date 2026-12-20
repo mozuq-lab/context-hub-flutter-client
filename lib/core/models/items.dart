@@ -3,12 +3,26 @@ part of '../models.dart';
 // NOWの項目（次の一手・未解決）と、本人が付ける印（外す理由・手間の目安・取りかかり中・先に済ませること・手順・場所と道具の札・連絡待ち）、本人が追加する行動、プロジェクト未定のメモ。
 
 /// 本体のitem-resolutionsと同じ、項目を「誤り」として外す理由。
-const exclusionReasons = ['misread', 'wrong-project', 'outdated'];
+/// 「やらないと決めたこと」（[outOfScopeReason]）は、プロジェクトのやらないことの行に当たる項目を外す理由で、当たった行を添える
+/// （本体が`project_not_doing`で示すときだけ選べる。記録はどの本体のものでも読む）。
+const exclusionReasons = ['misread', 'wrong-project', 'outdated', outOfScopeReason];
 const exclusionReasonLabels = {
   'misread': '読み違い',
   'wrong-project': '別のプロジェクトの話',
   'outdated': 'もう古い',
+  outOfScopeReason: 'やらないと決めたこと',
 };
+
+/// 外す理由「やらないと決めたこと」の値（本体の`project_not_doing.exclusion_reason`）。
+const outOfScopeReason = 'out-of-scope';
+
+/// 外した理由の表示（本体の`exclusionReasonText`と同じ）。やらないことに当たるときは、当たった行を添える。
+String exclusionReasonText(String? reason, [String? line]) =>
+    '${exclusionReasonLabels[reason] ?? ''}${reason == outOfScopeReason && line != null ? '「$line」' : ''}';
+
+/// 外す記録の理由と当たった行の組み合わせが本体の規則に合うか（行は「やらないと決めたこと」のときだけ、必ず添える）。
+bool validExclusionLine(String? reason, Object? line) =>
+    reason == outOfScopeReason ? validNotDoingLine(line) : line == null;
 
 /// 誤りとして外すときの一言の上限（本体のEXCLUSION_NOTE_CHARSと同じ）。
 const exclusionNoteChars = 200;
@@ -83,6 +97,7 @@ class NowItemRef {
     this.resolvedAt,
     this.exclusionReason,
     this.exclusionNote,
+    this.exclusionLine,
     this.scheduleId,
     this.due,
     this.reviewAfter,
@@ -219,6 +234,9 @@ class NowItemRef {
 
   /// 本人が「誤り」として外した理由（[exclusionReasons]）と一言。完了・解決した項目ではnull。
   final String? exclusionReason, exclusionNote;
+
+  /// 「やらないと決めたこと」として外したときの、当たったやらないことの行。ほかの理由ではnull。
+  final String? exclusionLine;
 
   /// 本人が付けた期日・次に見直す日（YYYY-MM-DD）。古い本体や日付のない項目ではnull。
   final String? scheduleId, due, reviewAfter;

@@ -298,6 +298,44 @@ extension HubControllerOtherRequests on HubController {
             service.saveUnfold(operation, scope, key),
       );
 
+  /// 連絡待ちの「返事が来たかも」が違うとき、そのメモからの候補を見送る依頼を保存する。連絡待ちの印は変えない。
+  /// [scope]はプロジェクトIDか、プロジェクト未定の[unassignedScope]。
+  Future<CaptureResult> requestWaitReplyDismiss(
+    String scope,
+    String itemKey,
+    String inputId,
+  ) {
+    late NowItemRef item;
+    return _confirmedRequest(
+      (parsed) {
+        if (!parsed.intakeFeatures.waitReplies) {
+          throw StateError('Mac miniの本体が「返事が来たかも」に対応していません。本体を更新してください。');
+        }
+        if (parsed.projects[scope] case final owner?) {
+          HubController._refuseMerged(parsed, owner);
+        }
+        final found =
+            (scope == unassignedScope
+                    ? parsed.unassignedItems
+                    : parsed.projects[scope]?.nowItems ?? const <NowItemRef>[])
+                .where((i) => i.key == itemKey)
+                .firstOrNull;
+        if (parsed.waitReplyDismissRequestIdFor(scope, itemKey, inputId) !=
+            null) {
+          throw StateError('この候補は「違う」を依頼済みです。保存と反映を確認してください。');
+        }
+        if (found == null ||
+            parsed.waitReplyFor(scope, found)?.inputId != inputId) {
+          throw StateError('現状が更新されています。表示を確認してから操作してください。');
+        }
+        item = found;
+        return 'wait-reply/$scope/$itemKey/$inputId';
+      },
+      (service, parsed, operation) =>
+          service.saveWaitReplyDismiss(operation, scope, item, inputId),
+    );
+  }
+
   /// 手で書き換えて止まったNOWを、表示中のNOW.mdのhashに結び付けて生成版へ戻す依頼を保存する。
   Future<CaptureResult> requestConflictResolve(
     String projectId,

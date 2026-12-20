@@ -1,6 +1,6 @@
 part of '../capture_service.dart';
 
-/// アプリで編集した名前・別名・キーワード（と望む結果）。整えた値を持ち、上限は本体と同じにする。
+/// アプリで編集した名前・別名・キーワード（と望む結果・やらないこと）。整えた値を持ち、上限は本体と同じにする。
 class ProjectDefinitionDraft {
   ProjectDefinitionDraft({
     required String title,
@@ -8,11 +8,14 @@ class ProjectDefinitionDraft {
     required List<String> keywords,
     String? outcome,
     this.outcomeLimits,
+    List<String>? notDoing,
+    this.notDoingLimits,
   }) : title = _clean(title),
        aliases = normalizeTerms(aliases),
        keywords = normalizeTerms(keywords),
        rawOutcome = outcome,
-       outcome = outcome == null ? null : normalizeProjectOutcome(outcome);
+       outcome = outcome == null ? null : normalizeProjectOutcome(outcome),
+       notDoing = notDoing == null ? null : projectNotDoingLines(notDoing);
   final String title;
   final List<String> aliases, keywords;
 
@@ -24,6 +27,12 @@ class ProjectDefinitionDraft {
 
   /// 本体が示した望む結果の上限（`intake-features.json`の`project_outcome`）。
   final ({int maxChars, int maxLines})? outcomeLimits;
+
+  /// 変更後のやらないこと（整えた行。空の一覧は外す）。nullなら送らず、本体は今の行を保つ。
+  final List<String>? notDoing;
+
+  /// 本体が示したやらないことの上限（`intake-features.json`の`project_not_doing`）。
+  final ({int maxItems, int maxChars, String exclusionReason})? notDoingLimits;
   static const maxTerms = 50, maxTermChars = 100, maxTitleChars = 200;
 
   static String _clean(String value) =>
@@ -64,6 +73,13 @@ class ProjectDefinitionDraft {
         return '望む結果は${limits.maxChars}文字・${limits.maxLines}行までにしてください。';
       }
     }
+    if (notDoing case final lines?) {
+      final max = notDoingLimits?.maxItems ?? projectNotDoingMax,
+          chars = notDoingLimits?.maxChars ?? projectNotDoingChars;
+      if (normalizeNotDoing(lines, max: max, maxChars: chars) == null) {
+        return 'やらないことは$max件まで・1件$chars文字までにしてください。';
+      }
+    }
     return null;
   }
 
@@ -73,7 +89,8 @@ class ProjectDefinitionDraft {
       listEquals(aliases, project.aliases) &&
       listEquals(keywords, project.keywords) &&
       (outcome == null ||
-          outcome == normalizeProjectOutcome(project.outcome ?? ''));
+          outcome == normalizeProjectOutcome(project.outcome ?? '')) &&
+      (notDoing == null || listEquals(notDoing!, project.notDoing));
 
   static bool listEquals(List<String> a, List<String> b) =>
       a.length == b.length &&
@@ -216,7 +233,7 @@ extension CaptureServiceProjects on CaptureService {
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
   });
 
-  /// 名前・別名・キーワード（と望む結果）の変更依頼。変更後の全体を、表示中の定義hashに結び付けて送る。
+  /// 名前・別名・キーワード（と望む結果・やらないこと）の変更依頼。変更後の全体を、表示中の定義hashに結び付けて送る。
   Future<CaptureResult> saveProjectDefinition(
     String operationId,
     HubProject project,
@@ -230,7 +247,7 @@ extension CaptureServiceProjects on CaptureService {
         !RegExp(r'^[a-f0-9]{64}$').hasMatch(hash) ||
         problem != null ||
         next.sameAs(project)) {
-      throw FormatException(problem ?? '名前・別名・キーワード・望む結果の変更を確認してください。');
+      throw FormatException(problem ?? '名前・別名・キーワード・望む結果・やらないことの変更を確認してください。');
     }
     final fields = <String, dynamic>{
       'operation': 'project-definition',
@@ -241,6 +258,8 @@ extension CaptureServiceProjects on CaptureService {
       'keywords': next.keywords,
       // 望む結果は変えるときだけ送る（送らなければ本体は今の望む結果を保つ）。
       'outcome': ?next.outcome,
+      // やらないことも変えるときだけ送る（空の一覧は外す）。
+      'not_doing': ?next.notDoing,
       'confirmed': true,
     };
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');

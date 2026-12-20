@@ -13,11 +13,15 @@ class ProjectDefinitionDialog extends StatefulWidget {
     super.key,
     required this.project,
     this.outcomeLimits,
+    this.notDoingLimits,
     this.hints = const [],
     this.onDismiss,
   });
   final HubProject project;
   final ({int maxChars, int maxLines})? outcomeLimits;
+
+  /// やらないことの上限。本体が対応しているときだけ渡し、そのときだけ欄を出す。
+  final ({int maxItems, int maxChars, String exclusionReason})? notDoingLimits;
 
   /// 本体が拾ったキーワードの候補（手がかりのないメモに繰り返し出る語）。「加える」はキーワードの欄に足すだけで、
   /// 送るのは「変更を依頼」を押したとき。
@@ -36,7 +40,10 @@ class _ProjectDefinitionDialogState extends State<ProjectDefinitionDialog> {
       keywords = TextEditingController(
         text: widget.project.keywords.join('\n'),
       ),
-      outcome = TextEditingController(text: widget.project.outcome ?? '');
+      outcome = TextEditingController(text: widget.project.outcome ?? ''),
+      notDoing = TextEditingController(
+        text: widget.project.notDoing.join('\n'),
+      );
 
   /// この画面で「候補にしない」を依頼した語（比べる形）と、依頼中の語。
   final Set<String> _dismissed = {};
@@ -53,12 +60,19 @@ class _ProjectDefinitionDialogState extends State<ProjectDefinitionDialog> {
         ? null
         : outcome.text,
     outcomeLimits: widget.outcomeLimits,
+    // やらないことも、欄を書き換えたときだけ送る。
+    notDoing:
+        widget.notDoingLimits == null ||
+            notDoing.text == widget.project.notDoing.join('\n')
+        ? null
+        : notDoing.text.split('\n'),
+    notDoingLimits: widget.notDoingLimits,
   );
 
   @override
   void initState() {
     super.initState();
-    for (final t in [title, aliases, keywords, outcome]) {
+    for (final t in [title, aliases, keywords, outcome, notDoing]) {
       t.addListener(() => setState(() {}));
     }
   }
@@ -69,6 +83,7 @@ class _ProjectDefinitionDialogState extends State<ProjectDefinitionDialog> {
     aliases.dispose();
     keywords.dispose();
     outcome.dispose();
+    notDoing.dispose();
     super.dispose();
   }
 
@@ -139,6 +154,23 @@ class _ProjectDefinitionDialogState extends State<ProjectDefinitionDialog> {
                     hintText: 'どうなればこのプロジェクトを完了にできるか',
                     helperText:
                         '${normalizeProjectOutcome(outcome.text).length}/${limits.maxChars}文字・${limits.maxLines}行まで。空にすると外します',
+                    alignLabelWithHint: true,
+                  ),
+                ),
+              ],
+              if (widget.notDoingLimits case final l?) ...[
+                const SizedBox(height: 8),
+                TextField(
+                  key: const Key('definition-not-doing'),
+                  controller: notDoing,
+                  minLines: 2,
+                  maxLines: 6,
+                  decoration: InputDecoration(
+                    labelText: 'やらないこと（任意・1行に1つ）',
+                    hintText: '例: iOS版は作らない — 端末を持っていない',
+                    helperText:
+                        '${projectNotDoingLines(notDoing.text.split('\n')).length}/${l.maxItems}件・1件${l.maxChars}文字まで。決めた範囲の外のことで、AIはこれに当たる次の一手を出しません。空にすると外します',
+                    helperMaxLines: 3,
                     alignLabelWithHint: true,
                   ),
                 ),

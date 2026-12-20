@@ -47,6 +47,8 @@ const snapshotSkippedPaths = [
   // 似た行のまとめの記録（AIの判定とAIに見せた行）と分けた記録。アプリは、本体が項目一覧の`folds`と確認待ち一覧にまとめた結果だけを読む。
   '90_system/folds',
   '90_system/unfolds',
+  // 連絡待ちの「返事が来たかも」を「違う」とした記録。アプリは、本体がまとめた一覧（90_system/wait-replies.json）だけを読む。
+  '90_system/wait-reply-dismissals',
 ];
 
 /// 本体が知らない上位の版（schema_version 2以降）で書いた記録があるときの注意。ファイルごとには出さず1件だけ出す。
