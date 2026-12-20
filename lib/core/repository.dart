@@ -11,6 +11,7 @@ import 'happened.dart';
 import 'models.dart';
 import 'secrets.dart';
 import 'intake_features.dart';
+import 'json_record.dart';
 import 'parser.dart';
 import 'preferences.dart';
 import 'tags.dart';
@@ -679,14 +680,18 @@ class HubRepository {
   final _pendingInsightReactions =
       <String, ({String requestId, String? reaction})>{};
 
-  void _problem(String path) {
+  /// [path]を読めない記録として注意に出す。[error]が共通の読み手（`JsonRecord`）の例外なら、形の違った欄を添える。
+  void _problem(String path, [Object? error]) {
     // 同じファイルの注意は1件だけにする（NOWの出典リンクごと・訂正ごとに同じ注意を重ねない）。
     if (!problemPaths.add(path)) return;
     if (_newerFile(snapshot.files[path])) {
       _noteNewer(path);
       return;
     }
-    warnings.add('$path: 形式・参照・整合性を確認できません。同期後に再読込してください。');
+    final field = error is RecordFormatException && error.field.isNotEmpty
+        ? '（欄: ${error.field}）'
+        : '';
+    warnings.add('$path: 形式・参照・整合性を確認できません$field。同期後に再読込してください。');
   }
 
   /// 同期の競合コピー（本体と同じく通常の記録から外し、注意を1件だけ出す）。
