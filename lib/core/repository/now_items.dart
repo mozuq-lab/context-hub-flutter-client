@@ -23,10 +23,13 @@ extension HubRepositoryNowItems on HubRepository {
             (exclude
                 ? !exclusionReasons.contains(j['reason']) ||
                       (j['note'] != null && !validExclusionNote(j['note'])) ||
+                      !validExclusionLine(j['reason'], j['not_doing_line']) ||
                       j['project_id'] is! String ||
                       j['input_id'] is! String ||
                       !inputIdPattern.hasMatch(j['input_id'])
-                : j['reason'] != null || j['note'] != null)) {
+                : j['reason'] != null ||
+                      j['note'] != null ||
+                      j['not_doing_line'] != null)) {
           throw const FormatException();
         }
         // 統合元のプロジェクトで付けた記録は、統合先の項目の記録として読む。
@@ -93,10 +96,13 @@ extension HubRepositoryNowItems on HubRepository {
                 // 誤りとして外した項目だけが、理由と一言を持つ。
                 (r['action'] == 'exclude'
                     ? !exclusionReasons.contains(r['reason']) ||
-                          (r['note'] != null && !validExclusionNote(r['note']))
+                          (r['note'] != null &&
+                              !validExclusionNote(r['note'])) ||
+                          !validExclusionLine(r['reason'], r['not_doing_line'])
                     : r['action'] != null ||
                           r['reason'] != null ||
-                          r['note'] != null))) ||
+                          r['note'] != null ||
+                          r['not_doing_line'] != null))) ||
         (sc != null &&
             (sc is! Map ||
                 sc['id'] is! String ||
@@ -334,6 +340,7 @@ extension HubRepositoryNowItems on HubRepository {
       resolvedAt: r is Map ? timestamp(r['at']) : null,
       exclusionReason: r is Map ? r['reason'] as String? : null,
       exclusionNote: r is Map ? r['note'] as String? : null,
+      exclusionLine: r is Map ? r['not_doing_line'] as String? : null,
       scheduleId: sc is Map ? sc['id'] as String : null,
       due: sc is Map ? sc['due'] as String? : null,
       reviewAfter: sc is Map ? sc['review_after'] as String? : null,

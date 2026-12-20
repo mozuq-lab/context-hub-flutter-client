@@ -123,6 +123,10 @@ final Map<String, Object? Function(Map<String, dynamic>)> ruleFunctions = {
     'days_left': goalDaysLeft(i['end'], i['today']),
   },
   'today-in': (i) => hubToday(DateTime.parse(i['now'])),
+  'not-doing-lines': (i) => projectNotDoingLines(i['value']),
+  'not-doing-normalize': (i) =>
+      normalizeNotDoing(List<String>.from(i['value'] as List)),
+  'not-doing-line': (i) => validNotDoingLine(i['text']),
 };
 
 /// 数はJSONでは整数と小数を区別しないので、比べる前にそろえる。

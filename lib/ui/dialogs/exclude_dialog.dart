@@ -5,8 +5,16 @@ import '../parts.dart';
 
 /// NOWの項目を「誤り」として外す理由と一言を選ぶ。完了・解決とは別の報告にする。
 class ExcludeDialog extends StatefulWidget {
-  const ExcludeDialog({super.key, required this.item, required this.owned});
+  const ExcludeDialog({
+    super.key,
+    required this.item,
+    required this.owned,
+    this.notDoing = const [],
+  });
   final NowItemRef item;
+
+  /// プロジェクトのやらないことの行。本体が「やらないと決めたこと」に対応していて、行があるときだけ渡す（空なら理由を出さない）。
+  final List<String> notDoing;
 
   /// 元のメモが、本人がこのプロジェクトを指定して保存したものか。
   final bool owned;
@@ -16,6 +24,9 @@ class ExcludeDialog extends StatefulWidget {
 
 class _ExcludeDialogState extends State<ExcludeDialog> {
   String? reason;
+
+  /// 「やらないと決めたこと」で選んだ、当たるやらないことの行。
+  String? line;
   final note = TextEditingController();
 
   @override
@@ -31,13 +42,23 @@ class _ExcludeDialogState extends State<ExcludeDialog> {
       widget.owned
           ? 'このプロジェクトの話ではない。プロジェクトを指定して保存したメモなので、関連付けは変えず、この項目だけを外します。'
           : 'このプロジェクトの話ではない。AIが推定した関連付けなので、このメモをこのプロジェクトから外し、読み直して関連先を見直します。このメモから出たほかの項目も、このプロジェクトから外れます。',
+    outOfScopeReason =>
+      'プロジェクトの「やらないこと」に当たる。当たる行を選びます。項目を外すだけで読み直さず、次からのAI読み取りで同じような項目を出さない手がかりにします。',
     _ => '読みは合っているが、今は当てはまらない。項目を外すだけで、読み直しません。',
   };
 
   @override
   Widget build(BuildContext context) {
     final text = note.text.trim(),
-        valid = text.isEmpty || validExclusionNote(text);
+        valid = text.isEmpty || validExclusionNote(text),
+        // 本人が追加した行動はAIの読み取りではないため、「もう古い」だけを選べる（本体も同じ）。
+        reasons = widget.item.action
+            ? const ['outdated']
+            : [
+                for (final r in exclusionReasons)
+                  if (r != outOfScopeReason || widget.notDoing.isNotEmpty) r,
+              ],
+        lineMissing = reason == outOfScopeReason && line == null;
     return HubAlertDialog(
       key: const Key('exclude-dialog'),
       title: const Text('誤りとして外す'),
@@ -54,9 +75,7 @@ class _ExcludeDialogState extends State<ExcludeDialog> {
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 12),
-              // 本人が追加した行動はAIの読み取りではないため、「もう古い」だけを選べる（本体も同じ）。
-              for (final r
-                  in widget.item.action ? const ['outdated'] : exclusionReasons)
+              for (final r in reasons)
                 ListTile(
                   key: Key('exclude-reason-$r'),
                   contentPadding: EdgeInsets.zero,
@@ -69,6 +88,29 @@ class _ExcludeDialogState extends State<ExcludeDialog> {
                   subtitle: Text(effect(r), style: noteStyle(context)),
                   onTap: () => setState(() => reason = r),
                 ),
+              if (reason == outOfScopeReason) ...[
+                Padding(
+                  padding: const EdgeInsets.only(left: 16, top: 4),
+                  child: Text(
+                    '当たるやらないこと',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+                for (final (i, l) in widget.notDoing.indexed)
+                  ListTile(
+                    key: Key('exclude-not-doing-$i'),
+                    contentPadding: const EdgeInsets.only(left: 16),
+                    dense: true,
+                    leading: Icon(
+                      line == l
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_unchecked,
+                      size: 20,
+                    ),
+                    title: Text(l),
+                    onTap: () => setState(() => line = l),
+                  ),
+              ],
               const SizedBox(height: 8),
               TextField(
                 key: const Key('exclude-note'),
@@ -101,11 +143,12 @@ class _ExcludeDialogState extends State<ExcludeDialog> {
         ),
         FilledButton(
           key: const Key('exclude-submit'),
-          onPressed: reason == null || !valid
+          onPressed: reason == null || !valid || lineMissing
               ? null
               : () => Navigator.pop(context, (
                   reason: reason!,
                   note: text.isEmpty ? null : text,
+                  line: reason == outOfScopeReason ? line : null,
                 )),
           child: const Text('誤りとして外す'),
         ),

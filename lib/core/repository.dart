@@ -22,6 +22,7 @@ import 'concerns.dart';
 import 'goals.dart';
 import 'looking_back.dart';
 import 'keyword_hints.dart';
+import 'wait_replies.dart';
 
 export 'milestones.dart';
 export 'revisits.dart';
@@ -31,6 +32,7 @@ export 'concerns.dart';
 export 'goals.dart';
 export 'looking_back.dart';
 export 'keyword_hints.dart';
+export 'wait_replies.dart';
 
 part 'repository/intake.dart';
 part 'repository/intake/kinds.dart';
@@ -58,6 +60,7 @@ part 'repository/excerpts_metrics.dart';
 part 'repository/concerns_looking_back.dart';
 part 'repository/goals.dart';
 part 'repository/folds.dart';
+part 'repository/wait_replies.dart';
 
 /// 元の入力と訂正のチェーン、有効な処理記録、関連するプロジェクト。
 typedef _Unit = ({
@@ -242,6 +245,12 @@ class HubRepository {
 
   /// 反映を待っている「候補にしない」の依頼（`プロジェクトID/語の比べる形`ごと）。
   final Map<String, String> _outstandingKeywordHintDismissals = {};
+
+  /// 本体が書く連絡待ちの「返事が来たかも」（90_system/wait-replies.json）。対応前の本体・読めないときは空。
+  List<WaitReply> waitReplies = const [];
+
+  /// 反映を待っている「違う」の依頼（`置き場/項目キー/入力ID`ごと）。
+  final Map<String, String> _outstandingWaitReplyDismissals = {};
 
   /// 読み込んだ記録の本文から拾ったタグ（記録IDごと。求めたものだけを覚える）。
   final Map<String, List<String>> _tagsOf = {};
@@ -581,6 +590,8 @@ class HubRepository {
             definitionHash: digest(entry.value),
             mergedInto: m['merged_into'] as String?,
             outcome: projectOutcomeLines(outcome).isEmpty ? null : outcome,
+            // やらないことは任意。手で書いた値も本体と同じく、文字列か文字列の一覧だけを読む（ほかの値は書いていないものとする）。
+            notDoing: projectNotDoingLines(m['not_doing']),
             // 領域は任意。規則に合わない手書きの値は、本体と同じく付いていないものとして読む（定義全体は捨てない）。
             area: validArea(m['area']) ? m['area'] as String : null,
           );
@@ -655,6 +666,7 @@ class HubRepository {
     _readItemFlow();
     _readTagIndex();
     _readKeywordHints();
+    _readWaitReplies();
     _readReferences();
     _readMilestones();
     _readRevisits();

@@ -1,6 +1,6 @@
 part of '../capture_service.dart';
 
-/// NOWの項目の完了・解決・誤りとして外す報告と、「片付いたかも」の見送り。
+/// NOWの項目の完了・解決・誤りとして外す報告と、「片付いたかも」・連絡待ちの「返事が来たかも」の見送り。
 extension CaptureServiceItemRequests on CaptureService {
   /// NOWの項目を完了・解決（resolve）、誤りとして外す（exclude）、または未解決へ戻す（reopen）報告。
   /// 誤りとして外すときは理由（[exclusionReasons]）が要り、一言は任意。
@@ -12,6 +12,7 @@ extension CaptureServiceItemRequests on CaptureService {
     String action, {
     String? reason,
     String? note,
+    String? notDoingLine,
     String? chosen,
     String? decisionReason,
     int reasonMaxChars = decisionReasonChars,
@@ -27,8 +28,9 @@ extension CaptureServiceItemRequests on CaptureService {
         (action != 'reopen') == item.resolved ||
         (exclude
             ? !exclusionReasons.contains(reason) ||
-                  (note != null && !validExclusionNote(note))
-            : reason != null || note != null) ||
+                  (note != null && !validExclusionNote(note)) ||
+                  !validExclusionLine(reason, notDoingLine)
+            : reason != null || note != null || notDoingLine != null) ||
         (chosen == null
             ? decisionReason != null
             : action != 'resolve' ||
@@ -44,6 +46,7 @@ extension CaptureServiceItemRequests on CaptureService {
       'action': action,
       'reason': ?reason,
       'note': ?note,
+      'not_doing_line': ?notDoingLine,
       'chosen': ?chosen,
       'decision_reason': ?decisionReason,
       'confirmed': true,
@@ -95,6 +98,33 @@ extension CaptureServiceItemRequests on CaptureService {
       'operation': 'item-unfold',
       'project_id': scope,
       'item_key': key,
+      'confirmed': true,
+    };
+    return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
+  });
+
+  /// 連絡待ちの「返事が来たかも」が違うとき、そのメモからの候補を見送る依頼。項目は連絡待ちのまま。
+  /// [scope]はプロジェクトIDか、プロジェクト未定の[unassignedScope]。
+  Future<CaptureResult> saveWaitReplyDismiss(
+    String operationId,
+    String scope,
+    NowItemRef item,
+    String inputId,
+  ) => _serial(() async {
+    if (!_uuid.hasMatch(operationId) ||
+        (scope != unassignedScope && !projectIdPattern.hasMatch(scope)) ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(item.key) ||
+        !inputIdPattern.hasMatch(inputId) ||
+        item.resolved ||
+        !item.waiting) {
+      throw const FormatException('項目と候補を確認してください。');
+    }
+    final fields = <String, dynamic>{
+      'operation': 'item-wait-reply',
+      'action': 'dismiss',
+      'project_id': scope,
+      'item_key': item.key,
+      'input_id': inputId,
       'confirmed': true,
     };
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
