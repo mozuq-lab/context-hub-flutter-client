@@ -1,9 +1,28 @@
 part of '../repository.dart';
 
 /// 週次レビュー・いつかやるの一覧と見直し・今週の気づきと反応・まとめ（digest）・バックアップの確認の読み取り。
+///
+/// 記録の形は共通の読み手（`JsonRecord`）で確かめる。形の違う記録は、読み手が投げた欄を添えて`_problem`に渡す。
 extension HubRepositoryReviews on HubRepository {
   /// 反映を待っている「見直した」の依頼（この端末や別の端末から送り、本体の一覧にまだ反映されていないもの）。
   String? get weeklyReviewRequestId => _outstandingWeeklyReview;
+
+  /// 項目キー（本文のhash）の形。
+  static final _itemKeyPattern = RegExp(r'^[a-f0-9]{64}$');
+
+  /// 週次レビューの「見直した」記録のIDの形。
+  static final _weeklyReviewIdPattern = RegExp(r'^WRV-[0-9A-HJKMNP-TV-Z]{26}$');
+
+  /// 行の置き場の欄（プロジェクト未定か、プロジェクトID）。
+  static String _scopeOf(JsonRecord row) {
+    final scope = row.str('scope');
+    row.check(
+      'scope',
+      scope == unassignedScope || projectIdPattern.hasMatch(scope),
+      '置き場ではありません',
+    );
+    return scope;
+  }
 
   /// バックアップの確認結果を読む。最後の確認と、確かめた復元点（復元できたいちばん新しいバックアップ）だけを使う。
   void _readBackupChecks() {
@@ -15,39 +34,35 @@ extension HubRepositoryReviews on HubRepository {
       final match = pattern.firstMatch(e.key);
       if (match == null) continue;
       try {
-        final j = jsonDecode(e.value) as Map<String, dynamic>;
-        final created = timestamp(j['archive_created_at']),
-            checked = timestamp(j['checked_at']),
-            issues = j['issues'],
-            days = j['verify_max_age_days'];
-        if (j['schema_version'] != 1 ||
-            j['id'] != match.group(1) ||
-            j['archive'] is! String ||
-            (j['archive'] as String).isEmpty ||
-            RegExp(r'[/\\\p{Cc}]', unicode: true).hasMatch(j['archive']) ||
-            created == null ||
-            checked == null ||
-            !['ok', 'failed'].contains(j['status']) ||
-            issues is! List ||
-            (j['status'] == 'ok') != issues.isEmpty ||
-            days is! int ||
-            days < 1) {
-          throw const FormatException();
-        }
+        final j = JsonRecord.versioned(e.value);
+        final id = j.str('id');
+        j.check('id', id == match.group(1), 'ファイル名と違います');
+        final archive = j.str('archive', nonEmpty: true);
+        j.check(
+          'archive',
+          !RegExp(r'[/\\\p{Cc}]', unicode: true).hasMatch(archive),
+          'ファイル名ではありません',
+        );
+        final created = j.time('archive_created_at'),
+            checked = j.time('checked_at'),
+            ok = j.oneOf('status', const ['ok', 'failed']) == 'ok',
+            issues = j.list('issues'),
+            days = j.integer('verify_max_age_days', min: 1);
+        j.check('issues', ok == issues.isEmpty, '確認の結果と合いません');
         checks.add(
           BackupCheck(
-            id: j['id'] as String,
-            archive: j['archive'] as String,
+            id: id,
+            archive: archive,
             archiveCreatedAt: created,
             checkedAt: checked,
-            ok: j['status'] == 'ok',
+            ok: ok,
             issueCount: issues.length,
             maxAgeDays: days,
             encrypted: j['encrypted'] == true,
           ),
         );
-      } catch (_) {
-        _problem(e.key);
+      } catch (error) {
+        _problem(e.key, error);
       }
     }
     if (checks.isEmpty) return;
@@ -62,82 +77,48 @@ extension HubRepositoryReviews on HubRepository {
     final raw = snapshot.files[path];
     if (raw == null) return;
     try {
-      final j = jsonDecode(raw) as Map<String, dynamic>;
-      final latest = j['latest'],
-          attempt = j['last_attempt'],
-          interval = j['interval_days'],
-          problems = j['record_problems'];
-      if (j['schema_version'] != 1 ||
-          timestamp(j['generated_at']) == null ||
-          j['enabled'] is! bool ||
-          interval is! int ||
-          interval < 1 ||
-          problems is! int ||
-          problems < 0 ||
-          (latest != null && latest is! Map) ||
-          (attempt != null && attempt is! Map) ||
-          (j['next_due_at'] != null && timestamp(j['next_due_at']) == null)) {
-        throw const FormatException();
-      }
+      final j = JsonRecord.versioned(raw);
+      final generatedAt = j.time('generated_at'),
+          enabled = j.boolean('enabled'),
+          interval = j.integer('interval_days', min: 1),
+          problems = j.integer('record_problems', min: 0),
+          latest = j.optRecord('latest'),
+          attempt = j.optRecord('last_attempt');
+      j.optTime('next_due_at');
       // 本体で無効にしたときは、何も出さない。
-      if (j['enabled'] == false) return;
+      if (!enabled) return;
       DateTime? createdAt;
       String? mode, runId;
       var feedback = false;
       final items = <InsightItem>[];
       var waiting = 0;
-      if (latest is Map) {
-        final id = latest['id'], list = latest['items'], kind = latest['mode'];
-        createdAt = timestamp(latest['created_at']);
-        if (id is! String ||
-            !HubRepository._insightRunId.hasMatch(id) ||
-            createdAt == null ||
-            kind is! String ||
-            list is! List ||
-            list.length > 100) {
-          throw const FormatException();
-        }
-        mode = kind;
-        runId = id;
+      if (latest != null) {
+        runId = latest.str('id', pattern: HubRepository._insightRunId);
+        createdAt = latest.time('created_at');
+        mode = latest.str('mode');
+        final list = latest.list('items', max: 100);
+        // 反応と答えの欄（値がnullでもよい）をどの項目も持つときだけ、反応を付けられる本体の一覧とみなす。
         feedback = list.every(
           (i) =>
               i is Map && i.containsKey('reaction') && i.containsKey('answers'),
         );
         final seen = <String>{};
-        for (final item in list) {
-          if (item is! Map) throw const FormatException();
-          final key = item['key'],
-              section = item['section'],
-              text = item['text'],
-              step = item['first_step'],
-              sources = item['sources'],
-              reaction = item['reaction'],
-              answers = item['answers'] ?? const [];
-          if (key is! String ||
-              !HubRepository._insightKey.hasMatch(key) ||
-              !seen.add(key) ||
-              section is! String ||
-              text is! String ||
-              text.trim().isEmpty ||
-              (step != null && (step is! String || step.trim().isEmpty)) ||
-              sources is! List ||
-              sources.isEmpty ||
-              sources.length > 20 ||
-              (reaction != null && reaction is! String) ||
-              answers is! List ||
-              answers.length > 20) {
-            throw const FormatException();
-          }
+        for (final item in latest.records('items', max: 100)) {
+          final key = item.str('key', pattern: HubRepository._insightKey);
+          item.check('key', seen.add(key), '同じ項目が重なっています');
+          final section = item.str('section'),
+              text = item.str('text', nonBlank: true),
+              step = item.optStr('first_step', nonBlank: true),
+              sources = item.records('sources', nonEmpty: true, max: 20),
+              reaction = item.optStr('reaction'),
+              answers = item.has('answers')
+                  ? item.records('answers', max: 20)
+                  : const <JsonRecord>[];
           // 答えのメモ。この端末に届いていない答えは、届いてから示す（項目は載せる）。
           final answered = <InsightAnswer>[];
           for (final answer in answers) {
-            final inputId = answer is Map ? answer['input_id'] : null,
-                at = answer is Map ? timestamp(answer['occurred_at']) : null;
-            if (inputId is! String ||
-                !inputIdPattern.hasMatch(inputId) ||
-                at == null) {
-              throw const FormatException();
-            }
+            final inputId = answer.str('input_id', pattern: inputIdPattern),
+                at = answer.time('occurred_at');
             if (_inputs[inputId] != null) {
               answered.add(InsightAnswer(inputId: inputId, at: at));
             }
@@ -145,18 +126,11 @@ extension HubRepositoryReviews on HubRepository {
           final parsed = <InsightSource>[], seenSources = <String>{};
           var missing = false;
           for (final source in sources) {
-            if (source is! Map) throw const FormatException();
-            final inputId = source['input_id'],
-                at = timestamp(source['occurred_at']),
-                corrected = source['corrected'];
+            final inputId = source.str('input_id', pattern: inputIdPattern);
             // 本体は同じメモを1つの項目の根拠に重ねて挙げない。
-            if (inputId is! String ||
-                !inputIdPattern.hasMatch(inputId) ||
-                !seenSources.add(inputId) ||
-                at == null ||
-                corrected is! bool) {
-              throw const FormatException();
-            }
+            source.check('input_id', seenSources.add(inputId), '同じメモが重なっています');
+            final at = source.time('occurred_at'),
+                corrected = source.boolean('corrected');
             final input = _inputs[inputId];
             if (input == null || input.kind == 'correction') missing = true;
             parsed.add(
@@ -175,11 +149,11 @@ extension HubRepositoryReviews on HubRepository {
               key: key,
               section: section,
               text: text.trim(),
-              firstStep: (step as String?)?.trim(),
+              firstStep: step?.trim(),
               sources: parsed,
               // このアプリの知らない反応は、反応なしとして扱う。
               reaction: insightReactionLabels.containsKey(reaction)
-                  ? reaction as String
+                  ? reaction
                   : null,
               answers: answered,
             ),
@@ -187,18 +161,15 @@ extension HubRepositoryReviews on HubRepository {
         }
       }
       String? failure;
-      if (attempt is Map) {
-        final status = attempt['status'], error = attempt['error'];
-        if (status is! String || (error != null && error is! String)) {
-          throw const FormatException();
-        }
+      if (attempt != null) {
+        final status = attempt.str('status'), error = attempt.optStr('error');
         if (status == 'failed') {
           failure = insightFailureLabels[error] ?? '理由は本体のHOMEで確認';
         }
       }
       insights = Insights(
         runId: runId,
-        generatedAt: timestamp(j['generated_at'])!,
+        generatedAt: generatedAt,
         feedback: feedback,
         intervalDays: interval,
         createdAt: createdAt,
@@ -208,9 +179,9 @@ extension HubRepositoryReviews on HubRepository {
         failure: failure,
         recordProblems: problems,
       );
-    } catch (_) {
+    } catch (error) {
       insights = null;
-      _problem(path);
+      _problem(path, error);
     }
   }
 
@@ -225,100 +196,76 @@ extension HubRepositoryReviews on HubRepository {
       final review = reviewRecord.firstMatch(e.key);
       if (review == null) continue;
       try {
-        final j = jsonDecode(e.value) as Map<String, dynamic>;
-        final at = timestamp(j['created_at']);
-        if (j['schema_version'] != 1 ||
-            j['id'] != review.group(1) ||
-            at == null ||
-            !const ['idea', 'project'].contains(j['target']) ||
-            j['target_id'] is! String ||
-            !somedayReviewActions.contains(j['action'])) {
-          throw const FormatException();
-        }
-        _somedayReviewTimes[j['id'] as String] = at;
-      } catch (_) {
-        _problem(e.key);
+        final j = JsonRecord.versioned(e.value);
+        final id = j.str('id');
+        j.check('id', id == review.group(1), 'ファイル名と違います');
+        final at = j.time('created_at');
+        j.oneOf('target', const ['idea', 'project']);
+        j.str('target_id');
+        j.oneOf('action', somedayReviewActions);
+        _somedayReviewTimes[id] = at;
+      } catch (error) {
+        _problem(e.key, error);
       }
     }
     const path = '90_system/someday.json';
     final raw = snapshot.files[path];
     if (raw == null) return;
     try {
-      final j = jsonDecode(raw) as Map<String, dynamic>;
-      if (newerSchema(j)) {
+      final j = JsonRecord.decode(raw);
+      if (newerSchema(j.raw)) {
         _noteNewer(path);
         return;
       }
-      final generated = timestamp(j['generated_at']);
-      if (j['schema_version'] != 1 ||
-          j['entries'] is! List ||
-          generated == null) {
-        throw const FormatException();
-      }
+      j.requireVersion(1);
+      final generated = j.time('generated_at');
       final entries = <SomedayEntry>[];
-      String? date(Object? v, {bool nullable = false}) {
-        if (v == null && nullable) return null;
-        if (!validScheduleDate(v)) throw const FormatException();
-        return v as String;
-      }
-
-      for (final e in j['entries'] as List) {
-        if (e is! Map) throw const FormatException();
+      for (final e in j.records('entries')) {
         switch (e['kind']) {
           case 'item':
-            if (e['scope'] is! String ||
-                e['item_key'] is! String ||
-                !RegExp(r'^[a-f0-9]{64}$').hasMatch(e['item_key']) ||
-                !const ['next', 'open'].contains(e['section']) ||
-                e['label'] is! String ||
-                e['text'] is! String ||
-                e['title'] is! String) {
-              throw const FormatException();
-            }
+            final scope = e.str('scope'),
+                key = e.str('item_key', pattern: _itemKeyPattern),
+                section = e.oneOf('section', const ['next', 'open']),
+                label = e.str('label'),
+                text = e.str('text'),
+                title = e.str('title');
             entries.add(
               SomedayEntry(
                 kind: 'item',
-                id: e['item_key'] as String,
-                title: e['text'] as String,
-                label: e['label'] as String,
-                scope: e['scope'] as String,
-                section: e['section'] as String,
-                since: date(e['since']),
-                reviewed: date(e['reviewed']),
-                place: e['title'] as String,
+                id: key,
+                title: text,
+                label: label,
+                scope: scope,
+                section: section,
+                since: e.date('since'),
+                reviewed: e.date('reviewed'),
+                place: title,
               ),
             );
           case 'project':
-            if (e['project_id'] is! String ||
-                !projectIdPattern.hasMatch(e['project_id']) ||
-                e['title'] is! String) {
-              throw const FormatException();
-            }
+            final id = e.str('project_id', pattern: projectIdPattern),
+                title = e.str('title');
             entries.add(
               SomedayEntry(
                 kind: 'project',
-                id: e['project_id'] as String,
-                title: e['title'] as String,
-                since: date(e['since'], nullable: true),
-                reviewed: date(e['reviewed'], nullable: true),
+                id: id,
+                title: title,
+                since: e.optDate('since'),
+                reviewed: e.optDate('reviewed'),
               ),
             );
           case 'idea':
-            if (e['idea_id'] is! String ||
-                !RegExp(r'^IDEA-[0-9A-HJKMNP-TV-Z]{26}$')
-                    .hasMatch(e['idea_id']) ||
-                e['summary'] is! String ||
-                e['path'] is! String) {
-              throw const FormatException();
-            }
+            final id = e.str('idea_id', pattern: ideaIdPattern),
+                summary = e.str('summary'),
+                ideaPath = e.str('path');
             entries.add(
               SomedayEntry(
                 kind: 'idea',
-                id: e['idea_id'] as String,
-                title: e['summary'] as String,
-                since: date(e['since']),
-                reviewed: date(e['reviewed']),
-                path: e['path'] as String,
+                id: id,
+                title: summary,
+                since: e.date('since'),
+                reviewed: e.date('reviewed'),
+                path: ideaPath,
               ),
             );
           default:
@@ -329,25 +276,26 @@ extension HubRepositoryReviews on HubRepository {
       // しまったアイデア。この欄を書かない本体では空。形の合わない行は読み飛ばす（一覧全体は捨てない）。
       final closed = <String, ClosedIdea>{};
       if (j['closed_ideas'] case final List rows) {
-        for (final e in rows) {
-          if (e is Map &&
-              e['idea_id'] is String &&
-              ideaIdPattern.hasMatch(e['idea_id']) &&
-              const ['start', 'drop'].contains(e['action']) &&
-              validScheduleDate(e['on'])) {
-            closed[e['idea_id'] as String] = ClosedIdea(
-              id: e['idea_id'] as String,
-              action: e['action'] as String,
-              on: e['on'] as String,
+        for (final row in rows) {
+          if (row is! Map) continue;
+          try {
+            final e = JsonRecord(row);
+            final id = e.str('idea_id', pattern: ideaIdPattern);
+            closed[id] = ClosedIdea(
+              id: id,
+              action: e.oneOf('action', const ['start', 'drop']),
+              on: e.date('on'),
             );
+          } on RecordFormatException {
+            continue;
           }
         }
       }
       somedayEntries.addAll(entries);
       closedIdeas.addAll(closed);
       somedayGeneratedAt = generated;
-    } catch (_) {
-      _problem(path);
+    } catch (error) {
+      _problem(path, error);
     }
   }
 
@@ -377,225 +325,138 @@ extension HubRepositoryReviews on HubRepository {
       final match = record.firstMatch(e.key);
       if (match == null) continue;
       try {
-        final j = jsonDecode(e.value) as Map<String, dynamic>;
-        final at = timestamp(j['created_at']);
-        if (j['schema_version'] != 1 ||
-            j['id'] != match.group(1) ||
-            !validScheduleDate(j['on']) ||
-            at == null) {
-          throw const FormatException();
-        }
-        _weeklyReviewTimes[j['id'] as String] = at;
-        _weeklyReviewDays.add(j['on'] as String);
-      } catch (_) {
-        _problem(e.key);
+        final j = JsonRecord.versioned(e.value);
+        final id = j.str('id');
+        j.check('id', id == match.group(1), 'ファイル名と違います');
+        final on = j.date('on'), at = j.time('created_at');
+        _weeklyReviewTimes[id] = at;
+        _weeklyReviewDays.add(on);
+      } catch (error) {
+        _problem(e.key, error);
       }
     }
     const path = '90_system/weekly-review.json';
     final raw = snapshot.files[path];
     if (raw == null) return;
     try {
-      final j = jsonDecode(raw) as Map<String, dynamic>;
-      if (newerSchema(j)) {
+      final j = JsonRecord.decode(raw);
+      if (newerSchema(j.raw)) {
         _noteNewer(path);
         return;
       }
-      final generated = timestamp(j['generated_at']);
-      int count(Object? v) {
-        if (v is! int || v < 0) throw const FormatException();
-        return v;
-      }
+      j.requireVersion(1);
+      final generated = j.time('generated_at');
+      int count(JsonRecord r, String key) => r.integer(key, min: 0);
+      int days(String key) => j.integer(key, min: 1, max: 3650);
 
-      int days(Object? v) {
-        if (v is! int || v < 1 || v > 3650) throw const FormatException();
-        return v;
-      }
-
-      Map<String, dynamic> map(Object? v) {
-        if (v is! Map<String, dynamic>) throw const FormatException();
-        return v;
-      }
-
-      List<WeeklyItem> items(Object? v, String kind) {
-        if (v is! List) throw const FormatException();
+      List<WeeklyItem> items(String key, String kind) {
+        // 期日の段と目安を過ぎた段は期日、ほかは根拠の日付（since）を持つ。
+        final dateKey = kind == 'dated' || kind == 'soft' ? 'due' : 'since';
         return [
-          for (final e in v)
-            if (e is! Map ||
-                e['scope'] is! String ||
-                (e['scope'] != unassignedScope &&
-                    !projectIdPattern.hasMatch(e['scope'])) ||
-                e['item_key'] is! String ||
-                !RegExp(r'^[a-f0-9]{64}$').hasMatch(e['item_key']) ||
-                !const ['next', 'open'].contains(e['section']) ||
-                e['label'] is! String ||
-                e['text'] is! String ||
-                !validScheduleDate(
-                  e[kind == 'dated' || kind == 'soft' ? 'due' : 'since'],
-                ) ||
-                (kind == 'dated' &&
-                    !const [
-                      'overdue',
-                      'today',
-                      'week',
-                    ].contains(e['bucket'])) ||
-                (kind == 'waiting' && e['check'] is! bool))
-              throw const FormatException()
-            else
-              WeeklyItem(
-                scope: e['scope'] as String,
-                key: e['item_key'] as String,
-                section: e['section'] as String,
-                label: e['label'] as String,
-                text: e['text'] as String,
-                date:
-                    e[kind == 'dated' || kind == 'soft' ? 'due' : 'since']
-                        as String,
-                bucket: kind == 'dated' ? e['bucket'] as String : null,
-                check: kind == 'waiting' && e['check'] == true,
-              ),
-        ];
-      }
-
-      List<WeeklyConcern> concernRows(Object? v) {
-        if (v is! List) throw const FormatException();
-        return [
-          for (final e in v)
-            if (e is! Map ||
-                e['project_id'] is! String ||
-                !projectIdPattern.hasMatch(e['project_id']) ||
-                e['title'] is! String ||
-                e['concern_id'] is! String ||
-                !concernIdPattern.hasMatch(e['concern_id']) ||
-                e['text'] is! String ||
-                !concernWeights.contains(e['weight']) ||
-                (e['review_on'] != null &&
-                    !validScheduleDate(e['review_on'])) ||
-                !validScheduleDate(e['last_looked']) ||
-                e['due'] is! bool ||
-                e['quiet'] is! bool)
-              throw const FormatException()
-            else
-              WeeklyConcern(
-                projectId: e['project_id'] as String,
-                title: e['title'] as String,
-                concernId: e['concern_id'] as String,
-                text: e['text'] as String,
-                weight: e['weight'] as String,
-                reviewOn: e['review_on'] as String?,
-                lastLooked: e['last_looked'] as String,
-                due: e['due'] as bool,
-                quiet: e['quiet'] as bool,
-              ),
-        ];
-      }
-
-      final last = j['last_review'];
-      if (j['schema_version'] != 1 ||
-          generated == null ||
-          (last != null &&
-              (last is! Map ||
-                  last['id'] is! String ||
-                  !RegExp(r'^WRV-[0-9A-HJKMNP-TV-Z]{26}$')
-                      .hasMatch(last['id']) ||
-                  !validScheduleDate(last['on']))) ||
-          j['projects'] is! List) {
-        throw const FormatException();
-      }
-      final inbox = map(j['inbox']),
-          unassigned = map(j['unassigned']),
-          someday = map(j['someday']);
-      final projects = <WeeklyProject>[
-        for (final p in j['projects'] as List)
-          if (p is! Map ||
-              p['project_id'] is! String ||
-              !projectIdPattern.hasMatch(p['project_id']) ||
-              p['title'] is! String ||
-              (p['next'] != null && (p['next'] is! int || p['next'] < 0)) ||
-              (p['open'] != null && (p['open'] is! int || p['open'] < 0)) ||
-              p['stale'] is! bool)
-            throw const FormatException()
-          else
-            WeeklyProject(
-              id: p['project_id'] as String,
-              title: p['title'] as String,
-              next: p['next'] as int?,
-              open: p['open'] as int?,
-              waiting: count(p['waiting']),
-              hints: count(p['hints']),
-              stale: p['stale'] as bool,
+          for (final e in j.records(key))
+            WeeklyItem(
+              scope: _scopeOf(e),
+              key: e.str('item_key', pattern: _itemKeyPattern),
+              section: e.oneOf('section', const ['next', 'open']),
+              label: e.str('label'),
+              text: e.str('text'),
+              date: e.date(dateKey),
+              bucket: kind == 'dated'
+                  ? e.oneOf('bucket', const ['overdue', 'today', 'week'])
+                  : null,
+              check: kind == 'waiting' && e.boolean('check'),
             ),
+        ];
+      }
+
+      // 1件でもあるときだけ書かれる段（対応前の本体にはない）。ないときは空の一覧と0件。
+      List<WeeklyItem> optionalItems(String key, String kind) =>
+          j.has(key) ? items(key, kind) : const [];
+      int optionalCount(String key) => j.has(key) ? count(j, key) : 0;
+
+      List<WeeklyConcern> concernRows(String key) => [
+        for (final e in j.records(key))
+          WeeklyConcern(
+            projectId: e.str('project_id', pattern: projectIdPattern),
+            title: e.str('title'),
+            concernId: e.str('concern_id', pattern: concernIdPattern),
+            text: e.str('text'),
+            weight: e.oneOf('weight', concernWeights),
+            reviewOn: e.optDate('review_on'),
+            lastLooked: e.date('last_looked'),
+            due: e.boolean('due'),
+            quiet: e.boolean('quiet'),
+          ),
+      ];
+
+      final last = j.optRecord('last_review');
+      final lastId = last?.str('id', pattern: _weeklyReviewIdPattern),
+          lastOn = last?.date('on');
+      final projectRows = j.records('projects');
+      final inbox = j.record('inbox'),
+          unassigned = j.record('unassigned'),
+          someday = j.record('someday');
+      final projects = <WeeklyProject>[
+        for (final p in projectRows)
+          WeeklyProject(
+            id: p.str('project_id', pattern: projectIdPattern),
+            title: p.str('title'),
+            next: p.optInt('next', min: 0),
+            open: p.optInt('open', min: 0),
+            waiting: count(p, 'waiting'),
+            hints: count(p, 'hints'),
+            stale: p.boolean('stale'),
+          ),
       ];
       weeklyReview = WeeklyReview(
         generatedAt: generated,
-        intervalDays: days(j['interval_days']),
-        nextStaleDays: days(j['next_stale_days']),
-        openStaleDays: days(j['open_stale_days']),
-        projectStaleDays: days(j['project_stale_days']),
-        lastReviewId: last is Map ? last['id'] as String : null,
-        lastReviewOn: last is Map ? last['on'] as String : null,
-        candidates: count(inbox['candidates']),
-        drafts: count(inbox['drafts']),
-        unassignedActions: count(unassigned['actions']),
-        unassignedSuggestions: count(unassigned['suggestions']),
+        intervalDays: days('interval_days'),
+        nextStaleDays: days('next_stale_days'),
+        openStaleDays: days('open_stale_days'),
+        projectStaleDays: days('project_stale_days'),
+        lastReviewId: lastId,
+        lastReviewOn: lastOn,
+        candidates: count(inbox, 'candidates'),
+        drafts: count(inbox, 'drafts'),
+        unassignedActions: count(unassigned, 'actions'),
+        unassignedSuggestions: count(unassigned, 'suggestions'),
         projects: projects,
-        lingering: items(j['lingering'], 'lingering'),
-        lingeringTotal: count(j['lingering_total']),
-        waiting: items(j['waiting'], 'waiting'),
-        // 止まった取りかかり中は、1件でもあるときだけ書かれる（対応前の本体にはない）。
-        progressStale: j['progress_stale'] == null
-            ? const []
-            : items(j['progress_stale'], 'progress'),
-        progressStaleTotal: j['progress_stale_total'] == null
-            ? 0
-            : count(j['progress_stale_total']),
-        // 動きのないAIに任せた項目と、期日のない頼まれたこと。1件でもあるときだけ書かれる（対応前の本体にはない）。
-        delegatedStale: j['delegated_stale'] == null
-            ? const []
-            : items(j['delegated_stale'], 'delegated'),
-        delegatedStaleTotal: j['delegated_stale_total'] == null
-            ? 0
-            : count(j['delegated_stale_total']),
-        promiseUndated: j['promise_undated'] == null
-            ? const []
-            : items(j['promise_undated'], 'promise'),
-        promiseUndatedTotal: j['promise_undated_total'] == null
-            ? 0
-            : count(j['promise_undated_total']),
-        // 決めかねている問い。1件でもあるときだけ書かれる（対応前の本体にはない）。
-        undecided: j['undecided'] == null
-            ? const []
-            : items(j['undecided'], 'undecided'),
-        undecidedTotal: j['undecided_total'] == null
-            ? 0
-            : count(j['undecided_total']),
-        undecidedDays: j['undecided_days'] == null
-            ? optionsUndecidedDaysDefault
-            : days(j['undecided_days']),
-        // 見直す懸念。1件でもあるときだけ書かれる（対応前の本体にはない）。
-        concerns: j['concerns'] == null ? const [] : concernRows(j['concerns']),
-        concernsTotal: j['concerns_total'] == null
-            ? 0
-            : count(j['concerns_total']),
-        concernQuietDays: j['concern_quiet_days'] == null
-            ? concernQuietDays
-            : days(j['concern_quiet_days']),
-        // 目安を過ぎたままの項目。1件でもあるときだけ書かれる（対応前の本体にはない）。
-        softLate: j['soft_late'] == null
-            ? const []
-            : items(j['soft_late'], 'soft'),
-        softLateTotal: j['soft_late_total'] == null
-            ? 0
-            : count(j['soft_late_total']),
-        softLateDays: j['soft_late_days'] == null
-            ? softLateReviewDays
-            : days(j['soft_late_days']),
-        dated: items(j['dated'], 'dated'),
-        datedTotal: count(j['dated_total']),
-        somedayTotal: count(someday['total']),
-        somedayStale: count(someday['stale']),
+        lingering: items('lingering', 'lingering'),
+        lingeringTotal: count(j, 'lingering_total'),
+        waiting: items('waiting', 'waiting'),
+        // 止まった取りかかり中。
+        progressStale: optionalItems('progress_stale', 'progress'),
+        progressStaleTotal: optionalCount('progress_stale_total'),
+        // 動きのないAIに任せた項目と、期日のない頼まれたこと。
+        delegatedStale: optionalItems('delegated_stale', 'delegated'),
+        delegatedStaleTotal: optionalCount('delegated_stale_total'),
+        promiseUndated: optionalItems('promise_undated', 'promise'),
+        promiseUndatedTotal: optionalCount('promise_undated_total'),
+        // 決めかねている問い。
+        undecided: optionalItems('undecided', 'undecided'),
+        undecidedTotal: optionalCount('undecided_total'),
+        undecidedDays: j.has('undecided_days')
+            ? days('undecided_days')
+            : optionsUndecidedDaysDefault,
+        // 見直す懸念。
+        concerns: j.has('concerns') ? concernRows('concerns') : const [],
+        concernsTotal: optionalCount('concerns_total'),
+        concernQuietDays: j.has('concern_quiet_days')
+            ? days('concern_quiet_days')
+            : concernQuietDays,
+        // 目安を過ぎたままの項目。
+        softLate: optionalItems('soft_late', 'soft'),
+        softLateTotal: optionalCount('soft_late_total'),
+        softLateDays: j.has('soft_late_days')
+            ? days('soft_late_days')
+            : softLateReviewDays,
+        dated: items('dated', 'dated'),
+        datedTotal: count(j, 'dated_total'),
+        somedayTotal: count(someday, 'total'),
+        somedayStale: count(someday, 'stale'),
       );
-    } catch (_) {
-      _problem(path);
+    } catch (error) {
+      _problem(path, error);
     }
   }
 
@@ -605,77 +466,53 @@ extension HubRepositoryReviews on HubRepository {
     final raw = snapshot.files[path];
     if (raw == null) return;
     try {
-      final j = jsonDecode(raw) as Map<String, dynamic>;
-      if (newerSchema(j)) {
+      final j = JsonRecord.decode(raw);
+      if (newerSchema(j.raw)) {
         _noteNewer(path);
         return;
       }
-      int count(Object? v) {
-        if (v is! int || v < 0) throw const FormatException();
-        return v;
-      }
+      j.requireVersion(1);
+      final generated = j.time('generated_at');
+      final scopeRows = j.records('scopes');
+      List<FlowWeek> weeks(JsonRecord r) => [
+        for (final w in r.records('weeks'))
+          FlowWeek(
+            week: w.date('week'),
+            open: w.optInt('open', min: 0),
+            added: w.optInt('added', min: 0),
+            resolved: w.record('closed').integer('resolved', min: 0),
+            excluded: w.record('closed').integer('excluded', min: 0),
+            rounds: w.record('closed').integer('rounds', min: 0),
+            someday: w.record('closed').integer('someday', min: 0),
+          ),
+      ];
 
-      int? maybe(Object? v) => v == null ? null : count(v);
-      List<FlowWeek> weeks(Object? v) {
-        if (v is! List) throw const FormatException();
-        return [
-          for (final w in v)
-            if (w is! Map ||
-                !validScheduleDate(w['week']) ||
-                w['closed'] is! Map)
-              throw const FormatException()
-            else
-              FlowWeek(
-                week: w['week'] as String,
-                open: maybe(w['open']),
-                added: maybe(w['added']),
-                resolved: count((w['closed'] as Map)['resolved']),
-                excluded: count((w['closed'] as Map)['excluded']),
-                rounds: count((w['closed'] as Map)['rounds']),
-                someday: count((w['closed'] as Map)['someday']),
-              ),
-        ];
-      }
-
-      final generated = timestamp(j['generated_at']);
-      if (j['schema_version'] != 1 ||
-          generated == null ||
-          j['scopes'] is! List) {
-        throw const FormatException();
-      }
       itemFlow = ItemFlow(
         generatedAt: generated,
-        growingWeeks: count(j['growing_weeks']),
-        weeks: weeks(j['weeks']),
+        growingWeeks: j.integer('growing_weeks', min: 0),
+        weeks: weeks(j),
         scopes: [
-          for (final s in j['scopes'] as List)
-            if (s is! Map ||
-                s['scope'] is! String ||
-                (s['scope'] != unassignedScope &&
-                    !projectIdPattern.hasMatch(s['scope'])) ||
-                s['title'] is! String ||
-                s['growing'] is! bool)
-              throw const FormatException()
-            else
-              FlowScope(
-                scope: s['scope'] as String,
-                title: s['title'] as String,
-                growing: s['growing'] as bool,
-                weeks: weeks(s['weeks']),
-              ),
+          for (final s in scopeRows)
+            FlowScope(
+              scope: _scopeOf(s),
+              title: s.str('title'),
+              growing: s.boolean('growing'),
+              weeks: weeks(s),
+            ),
         ],
       );
-    } catch (_) {
-      _problem(path);
+    } catch (error) {
+      _problem(path, error);
     }
   }
 
+  /// ふりかえり（REVIEW.md）を読む。作った日時と期間は、読めなければ示さない（本文は示す）。
   void _readDigest() {
     final raw = snapshot.files['REVIEW.md'];
     if (raw == null) return;
     try {
       final doc = parseMarkdown(raw), m = doc.meta;
-      if (m['schema_version'] != 1) throw const FormatException();
+      JsonRecord(m).requireVersion(1);
       final result = HubDigest(
         body: doc.body,
         generatedAt: timestamp(m['generated_at']),
@@ -685,8 +522,8 @@ extension HubRepositoryReviews on HubRepository {
         result.warnings.add('ふりかえりの整合性を確認できません。手動変更や同期の途中の可能性があります。');
       }
       digestDocument = result;
-    } catch (_) {
-      _problem('REVIEW.md');
+    } catch (error) {
+      _problem('REVIEW.md', error);
     }
   }
 
@@ -708,19 +545,14 @@ extension HubRepositoryReviews on HubRepository {
       final id = name.firstMatch(e.key)?.group(1);
       if (id == null) continue;
       try {
-        final j = jsonDecode(e.value);
-        final decided = j is Map ? timestamp(j['decided_at']) : null,
-            created = j is Map ? timestamp(j['created_at']) : null;
-        if (j is! Map ||
-            j['id'] != id ||
-            j['run_id'] is! String ||
-            j['item_key'] is! String ||
-            decided == null ||
-            created == null) {
-          continue;
-        }
+        final j = JsonRecord.decode(e.value);
+        j.check('id', j['id'] == id, 'ファイル名と違います');
+        final runId = j.str('run_id'),
+            itemKey = j.str('item_key'),
+            decided = j.time('decided_at'),
+            created = j.time('created_at');
         records[id] = (
-          ref: '${j['run_id']}|${j['item_key']}',
+          ref: '$runId|$itemKey',
           decidedAt: decided,
           createdAt: created,
         );
