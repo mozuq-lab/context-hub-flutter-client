@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/intake_features.dart' show IntakeFeatures, unassignedScope;
 import '../../core/models.dart';
+import '../../core/decision_checks.dart' show DecisionCheckView;
 import '../../core/repository.dart';
 import '../labels.dart';
 import '../notice.dart';
@@ -10,6 +11,7 @@ import '../parts.dart';
 import '../review_view.dart';
 import 'home_page.dart';
 import 'concern_section.dart';
+import 'decision_check_section.dart';
 import 'due_load_section.dart';
 import 'goal_section.dart';
 import 'hub_common.dart';
@@ -79,7 +81,10 @@ extension HubWeekly on HubViewState {
           weeklyStalledProgress.length +
           weeklyDelegatedStale.length +
           weeklyConcerns.length +
-          weeklyGoals.length,
+          weeklyGoals.length +
+          (repo.intakeFeatures.decisionChecks
+              ? repo.dueDecisionChecks().length
+              : 0),
     ),
     'stale': (
       body: weeklyStaleStep,

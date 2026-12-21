@@ -556,6 +556,13 @@
 - Linux上のFlutter 3.47.9で静的解析の指摘なし。関係するテスト（`research_test.dart`・`draft_test.dart`・`recurring_ask_preferences_test.dart`・`dialog_close_test.dart`・`capture_test.dart`・`reference_shelf_test.dart`・`fixture_drift_test.dart`）は成功。全体のテストはGitHubのCIで確かめます。
 - 未検証: Mac・Androidの実機での表示と、出典を既定のブラウザーで開く操作（ネイティブ側の変更はありません）。本体側で実際のOpenClawとWeb検索を使った下書きの質（モデルの課金とWeb検索の利用にあたるため未実施）。
 
+## 決めたことの答え合わせと [[ ]] リンク（2026-12-21）
+
+- 本体の固定参照を、答え合わせ（`item-decision-checks`）・[[ ]] リンク（`record-links`）・性質のテストを加えた本体のブランチ（mozuq-lab/context-hub の `claude/project-thread-6z23du`）のコミットへ付け替え、fixtureを作り直した。
+- `test/decision_checks_links_test.dart`で確認: 対応表の`item_decision_checks`の読み方、Dartが保存した答え合わせの日付きの解決の報告と答え（よかった・ひとこと）を固定参照の本体が受理し（`scripts/check_request_protocol.mjs`）、日が来た答え合わせ・項目の詳細の経緯・前の答え合わせとして読めること、対応前の本体・遠すぎる日・答えられない答え合わせを送らないこと、[[ ]] の拾い方と本文の内部リンクへの置き換え（コードとURLの中・解決できないものはそのまま）、本体の一覧の読み方と逆リンク、壊れた一覧の注意。`test/rule_cases_test.dart`で、日の候補・経過の表示・答え合わせの日の範囲・[[ ]] の拾い方・名前の比べ方・IDの形を本体の例と突き合わせた。
+- Linux上のFlutter 3.47.9で静的解析の指摘なし。`flutter test`の全件が成功。
+- 未検証: Mac・Androidの実機での表示と操作（ネイティブ側の変更はありません）。
+
 ## 再検証
 
 基本検証は `scripts/verify.sh`、release生成は `scripts/build.sh macos` と `scripts/build.sh android` です。上流protocol検査はDartテストから本体を呼び出します。GitHub Actions（`.github/workflows/ci.yml`）も、push・pull requestごとにLinux上で `scripts/verify.sh` を実行します（submoduleを含めて取得し、Node 24とFlutter 3.47.9を用意します。actionsはcommitのSHAで固定し、権限は`contents: read`だけです）。MacのSwift検査とビルド、Androidのビルドは含みません。Release用のビルドと公開は別のワークフロー（`.github/workflows/release.yml`。READMEの「リリースの自動公開」）で、pull requestで `android/`・`macos/`・`scripts/build.sh` などを変えたときも、両OSのビルドだけを確かめます。

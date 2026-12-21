@@ -28,6 +28,7 @@ import '../core/people.dart';
 import '../core/models.dart';
 import '../core/preferences.dart';
 import '../core/templates.dart';
+import '../core/decision_checks.dart';
 
 import 'dart:math' show Random;
 
@@ -329,6 +330,11 @@ class HubController extends ChangeNotifier {
   /// 検索の画面を開き、検索の画面はタグを受け取ったら（nullに戻して）ほかの条件を外してそのタグで絞り込む。
   int tagSearches = 0;
   String? tagSearch;
+
+  /// 記録の本文の [[ ]] リンクからプロジェクト・人の画面を開いた回数と、開く画面（`project:ID`・`person:ID`）。
+  /// 外枠は回数が増えたら詳細を閉じてその画面を開く。
+  int pageRequests = 0;
+  String? pageRequest;
   String _visiblePage = 'home';
   int? _dockBadgeSent;
   bool _attentionScheduleChecked = false;

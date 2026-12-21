@@ -9,6 +9,13 @@ extension HubControllerContextBasket on HubController {
     _notifyListeners();
   }
 
+  /// プロジェクト・人の画面（`project:ID`・`person:ID`）を開くよう、画面に知らせる（記録の本文の [[ ]] リンクから）。
+  void openPage(String page) {
+    pageRequest = page;
+    pageRequests++;
+    _notifyListeners();
+  }
+
   Future<String> context(String project) async =>
       (await _verifiedRepository()).context(project);
 

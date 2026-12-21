@@ -4,6 +4,7 @@ import 'happened.dart' show defaultMaxBackdateDays;
 import 'models.dart' as models show itemEfforts, outOfScopeReason;
 import 'models.dart'
     show askQuestionChars, researchQuestionChars, somedayReviewDaysDefault;
+import 'decision_checks.dart' show DecisionCheckLimits, decisionCheckOutcomes;
 import 'due_load.dart' show DueLoadSettings;
 
 /// 本体の「プロジェクト未定」の行を指す、項目の置き場（記録と依頼の`project_id`に入る）。
@@ -58,6 +59,7 @@ class IntakeFeatures {
     this.promiseLimits,
     this.delegationLimits,
     this.optionsLimits,
+    this.decisionCheckLimits,
     this.excerptLimits,
     this.metricLimits,
     this.concernLimits,
@@ -341,6 +343,15 @@ class IntakeFeatures {
   /// 未解決に選択肢を並べ（item-options）、選んだ選択肢と理由を添えて解決にできる（item-resolutionのchosen）。
   bool get options =>
       operations.contains('item-options') && optionsLimits != null;
+
+  /// 決めたことの答え合わせの上限（`item_decision_checks`: ひとことの文字数・既定の候補の月数・付けられる日数・ホームの件数・詳細に添える件数）。対応前の本体はnull。
+  final DecisionCheckLimits? decisionCheckLimits;
+
+  /// 未解決を解決にするときに答え合わせの日を付け（item-resolutionの`check_on`）、その日に答えられる（item-decision-check）。
+  bool get decisionChecks =>
+      operations.contains('item-resolution') &&
+      operations.contains('item-decision-check') &&
+      decisionCheckLimits != null;
 
   /// 記録の抜き書きの上限（`record_excerpts`: 抜き書き・ひとことの文字数と、抜き書きに要る字・数字の数）。対応前の本体はnull。
   final ({int quoteMaxChars, int noteMaxChars, int minLetters})? excerptLimits;
@@ -672,6 +683,30 @@ class IntakeFeatures {
               noteMaxChars: note,
               reasonMaxChars: reason,
               undecidedDays: undecided,
+            ),
+          _ => null,
+        },
+        decisionCheckLimits: switch (m['item_decision_checks']) {
+          {
+            'outcomes': final List outcomes,
+            'note_max_chars': final int note,
+            'preset_months': final List months,
+            'max_days': final int maxDays,
+            'home_limit': final int home,
+            'recent': final int recent,
+          }
+              when decisionCheckOutcomes.every(outcomes.contains) &&
+                  note >= 1 &&
+                  months.every((v) => v is int && v >= 1) &&
+                  maxDays >= 1 &&
+                  home >= 1 &&
+                  recent >= 1 =>
+            (
+              noteMaxChars: note,
+              presetMonths: [for (final v in months) v as int],
+              maxDays: maxDays,
+              homeLimit: home,
+              recent: recent,
             ),
           _ => null,
         },

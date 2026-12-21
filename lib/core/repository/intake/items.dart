@@ -22,12 +22,21 @@ final _itemResolutionKind = _IntakeKind(
                   validOptionText(m['chosen'], 1000) &&
                   (!m.containsKey('decision_reason') ||
                       validOptionText(m['decision_reason'], 1000))
-            : !m.containsKey('decision_reason')),
+            : !m.containsKey('decision_reason')) &&
+        // 未解決を解決にするときに付ける答え合わせの日（解決のときだけ）。
+        (!m.containsKey('check_on') ||
+            (m['action'] == 'resolve' && validScheduleDate(m['check_on']))),
   ),
   title: (repo, read) {
     final m = read.m;
+    final check = m['check_on'] is String
+        ? '（答え合わせ ${m['check_on']}）'
+        : '';
     if (m['chosen'] is String) {
-      return '「${m['chosen']}」にして解決する報告: ${repo._itemTitle(m['project_id'], m['item_key'])}';
+      return '「${m['chosen']}」にして解決する報告$check: ${repo._itemTitle(m['project_id'], m['item_key'])}';
+    }
+    if (check.isNotEmpty) {
+      return '解決にする報告$check: ${repo._itemTitle(m['project_id'], m['item_key'])}';
     }
     return '${m['action'] == 'resolve'
         ? '完了・解決'
@@ -549,4 +558,37 @@ final _itemUnfoldKind = _IntakeKind(
   },
   resultInput: false,
   apply: (repo, read, scan) => repo._unfoldRequest(read.item, read.m),
+);
+
+/// 決めたことの答え合わせに答える依頼（よかった・まずかった・まだ分からない。まだ分からないは次に確かめる日を付ける）。
+final _itemDecisionCheckKind = _IntakeKind(
+  const ['item-decision-check'],
+  check: (repo, m, doc) => _require(
+    _confirmedEmpty(m, doc) &&
+        _itemTarget(m, unassigned: false) &&
+        m['resolution_id'] is String &&
+        RegExp(r'^RES-[0-9A-HJKMNP-TV-Z]{26}$').hasMatch(m['resolution_id']) &&
+        decisionCheckOutcomes.contains(m['outcome']) &&
+        (m['outcome'] == 'unsure'
+            ? validScheduleDate(m['check_on'])
+            : !m.containsKey('check_on')) &&
+        (!m.containsKey('note') ||
+            (m['note'] is String && validDecisionCheckNote(m['note'], 1000))),
+  ),
+  title: (repo, read) {
+    final m = read.m;
+    final outcome = decisionCheckOutcomeLabels[m['outcome']];
+    return '答え合わせ（$outcome${m['check_on'] is String ? '・次は${m['check_on']}' : ''}）: ${repo._itemTitle(m['project_id'], m['item_key'])}';
+  },
+  accept: (repo, read, r, ack, input) {
+    _ackSameItem(r, read.m);
+    _require(
+      r['resolutionId'] == read.m['resolution_id'] &&
+          r['outcome'] == read.m['outcome'],
+    );
+    read.recordId = _ackRecordId(r, 'decisionCheckId', 'DCK');
+  },
+  resultInput: false,
+  apply: (repo, read, scan) =>
+      repo._decisionCheckRequest(read.item, read.m, read.recordId),
 );

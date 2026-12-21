@@ -16,6 +16,7 @@ import '../review_view.dart';
 import '../save_checks.dart';
 import '../theme.dart';
 import 'concern_section.dart';
+import 'decision_check_section.dart';
 import 'day_close_section.dart';
 import 'flow_section.dart';
 import 'due_load_section.dart';
@@ -304,6 +305,8 @@ extension HubHome on HubViewState {
     children.addAll(revisitHome());
     // 見直す日が来た懸念（本体のHOMEと同じく、読み返す記録の次に置く）。
     children.addAll(concernHome());
+    // 答え合わせの日が来た決めごと（本体のHOMEと同じく、見直す懸念の次に置く）。
+    children.addAll(decisionCheckHome());
     // 期間のある目標（複数のプロジェクトをまたぐ上位の意図）。
     children.addAll(goalHome());
     // 今週の気づきは、行動につながる欄（次の一手）より前に置く。

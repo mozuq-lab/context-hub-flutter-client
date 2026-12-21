@@ -23,8 +23,8 @@ const _hidden = '\uFFFC';
 final _hashes = RegExp('[#＃﹟]');
 final _url = RegExp(r'\b[a-z][a-z0-9+.-]*://\S+', caseSensitive: false);
 
-/// コードブロックの行を空にし、インラインコード・URLを空白に置き換える。
-String _visibleText(String text) {
+/// コードブロックの行を空にし、インラインコード・URLを空白に置き換える（タグと [[ ]] リンクを拾う本文。本体の`visibleText`と同じ）。
+String visibleText(String text) {
   final result = <String>[];
   String? fence;
   for (final line in text.split(RegExp(r'\r?\n'))) {
@@ -71,7 +71,7 @@ String tagKey(String tag) =>
 /// 本文から #タグ を、出てきた順に拾う（同じタグは最初の書き方を1つだけ。# は付けない）。
 List<String> extractTags(String text) {
   if (!_hashes.hasMatch(text)) return const [];
-  final visible = _visibleText(unicode.nfkc(text));
+  final visible = visibleText(unicode.nfkc(text));
   final seen = <String>{}, result = <String>[];
   for (final m in _tag.allMatches(visible)) {
     final tag = _cleanTag(m.group(2)!);
