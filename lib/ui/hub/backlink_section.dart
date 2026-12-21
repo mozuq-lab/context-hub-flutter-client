@@ -29,7 +29,7 @@ extension HubBacklinks on HubViewState {
                   overflow: TextOverflow.ellipsis,
                 ),
                 subtitle: Text(timeLabel(s.at ?? s.receivedAt)),
-                onTap: () => open(s.id),
+                onTap: () => open((repo.correctionChainOf(s.id)?.last ?? s).id),
               ),
             if (repo.recordLinks!.truncated)
               const Padding(

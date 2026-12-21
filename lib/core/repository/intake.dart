@@ -672,6 +672,17 @@ extension HubRepositoryIntake on HubRepository {
         _ => '同じ文の懸念が2つあります。文を変えてから、もう一度操作してください。',
       };
     }
+    if (reason is Map && reason['code'] == 'decision-check-refused') {
+      // 本体のdecisionCheckMessageと同じ文。
+      return switch (reason['cause']) {
+        'target' => '答え合わせの日を付けられるのは、プロジェクトの未解決を解決にするときだけです。',
+        'date' => '答え合わせの日は、明日から$decisionCheckMaxDays日以内の日にしてください。',
+        'missing' => 'この解決には答え合わせの日が付いていません。同期して今の記録を確かめてください。',
+        'answered' => 'この答え合わせはもう答えています。別の端末で答えた可能性があります。',
+        'reopened' => 'この項目は未解決に戻したため、次に確かめる日へは延ばせません（よかった・まずかった は残せます）。',
+        _ => '「まだ分からない」には次に確かめる日を付け、ほかの答えには日を付けないでください。',
+      };
+    }
     if (reason is Map && reason['code'] == 'options-refused') {
       // 本体のitemOptionsMessageと同じ文。
       return switch (reason['cause']) {

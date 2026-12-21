@@ -180,7 +180,8 @@ extension HubControllerItemRequests on HubController {
         }
         view = found;
         // 最後の記録（「まだ分からない」で延ばした後なら延ばした記録）に結び付け、同じ答え合わせに二重に答えない。
-        return 'decision-check/$resolutionId/${found.record.id}';
+        // 答え・ひとこと・日も含め、内容を変えた答えを同じ操作として扱わない。
+        return 'decision-check/$resolutionId/${found.record.id}/${digest(jsonEncode([outcome, note, checkOn])).substring(0, 16)}';
       },
       (service, parsed, operation) => service.saveDecisionCheck(
         operation,

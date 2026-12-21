@@ -83,7 +83,7 @@ extension HubWeekly on HubViewState {
           weeklyConcerns.length +
           weeklyGoals.length +
           (repo.intakeFeatures.decisionChecks
-              ? repo.dueDecisionChecks().length
+              ? repo.dueDecisionChecks(hubToday()).length
               : 0),
     ),
     'stale': (

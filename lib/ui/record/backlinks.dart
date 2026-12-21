@@ -56,7 +56,8 @@ extension _RecordBacklinks on RecordView {
                 overflow: TextOverflow.ellipsis,
               ),
               subtitle: Text(timeLabel(s.at ?? s.receivedAt)),
-              onTap: () => open(context, s.id),
+              onTap: () =>
+                  open(context, (repo.correctionChainOf(s.id)?.last ?? s).id),
             ),
           if (repo.recordLinks!.truncated)
             Text(

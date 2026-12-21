@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
 import 'json_record.dart';
@@ -43,7 +45,9 @@ List<ParsedLink> parseLinks(String text) {
       heading: headingText == null || headingText.isEmpty ? null : headingText,
       alias: aliasText == null || aliasText.isEmpty ? null : aliasText,
     );
-    if (!seen.add('${link.target}\n${link.heading}\n${link.alias}')) continue;
+    if (!seen.add(jsonEncode([link.target, link.heading, link.alias]))) {
+      continue;
+    }
     result.add(link);
   }
   return result;
@@ -119,10 +123,21 @@ class RecordLinks {
     for (final l in links) {
       if (l.from == from && l.text == text) return l;
     }
-    // 同じ先へのリンクは本体が1つにまとめる（書き方が違っても同じ名前なら同じ先）。
+    // IDの形の先は、IDで比べる（本体は記録IDを大文字小文字で区別するので、名前としては比べない）。
+    if (linkIdOf(text) case final id?) {
+      for (final l in links) {
+        if (l.from == from && l.kind == id.kind && l.id == id.id) return l;
+      }
+      return null;
+    }
+    // 同じ先へのリンクは本体が1つにまとめる（書き方が違っても同じ名前なら同じ先）。名前はプロジェクト・人だけ。
     final key = linkKey(text);
     for (final l in links) {
-      if (l.from == from && linkKey(l.text) == key) return l;
+      if (l.from == from &&
+          (l.kind == 'project' || l.kind == 'person') &&
+          linkKey(l.text) == key) {
+        return l;
+      }
     }
     return null;
   }
@@ -160,14 +175,62 @@ class RecordLinks {
 }
 
 final _fenceLine = RegExp(r'^(?: {0,3})(`{3,}|~{3,})');
-final _inlineCodeSpan = RegExp(r'`+[^`]*`+');
 final _urlSpan = RegExp(r'\b[a-z][a-z0-9+.-]*://\S+', caseSensitive: false);
 
-/// コードブロックの行・インラインコード・URLを、同じ長さの置き換えの文字で隠す（[visibleText]と同じ範囲。位置は元の本文と同じ）。
+/// インラインコード（同じ長さのバッククォートの並びで閉じる範囲。CommonMarkと同じ）を、同じ長さの置き換えの文字で隠す。
+String _maskCodeSpans(String line) {
+  final out = StringBuffer();
+  var i = 0;
+  while (i < line.length) {
+    if (line[i] != '`') {
+      out.write(line[i]);
+      i++;
+      continue;
+    }
+    var n = i;
+    while (n < line.length && line[n] == '`') {
+      n++;
+    }
+    final run = n - i;
+    // 同じ長さのバッククォートの並び（前後に別のバッククォートが続かない）で閉じる。
+    var close = -1;
+    for (var j = n; j < line.length;) {
+      if (line[j] != '`') {
+        j++;
+        continue;
+      }
+      var k = j;
+      while (k < line.length && line[k] == '`') {
+        k++;
+      }
+      if (k - j == run) {
+        close = k;
+        break;
+      }
+      j = k;
+    }
+    if (close < 0) {
+      out.write(line.substring(i, n));
+      i = n;
+    } else {
+      out.write('\uFFFC' * (close - i));
+      i = close;
+    }
+  }
+  return out.toString();
+}
+
+final _indented = RegExp(r'^(?: {4}|\t)');
+final _listItem = RegExp(r'^\s*(?:[-*+]|\d+[.)])\s');
+
+/// 表示のために、コードとして描かれる範囲（コードブロック・字下げのコード・インラインコード）とURLを、同じ長さの置き換えの文字で隠す。
+/// [visibleText]の範囲に加え、Markdownがコードとして描く範囲も隠す（位置は元の本文と同じ）。
 String _maskCode(String text) {
   String hide(Match m) => '\uFFFC' * (m.end - m.start);
   final out = StringBuffer();
   String? fence;
+  // 直前の行が空行か字下げのコードの行で、リストの中でなければ、4つ以上の字下げはコードの行（CommonMarkと同じ）。
+  var blankBefore = true, inList = false, indentedCode = false;
   final lines = text.split('\n');
   for (final (i, raw) in lines.indexed) {
     // 行末のCRは本文の位置を保つため残し、判定にだけ使わない。
@@ -188,11 +251,21 @@ String _maskCode(String text) {
         !(m.group(1)![0] == '`' && line.substring(m.end).contains('`'))) {
       fence = m.group(1);
       masked = '\uFFFC' * line.length;
+    } else if (_indented.hasMatch(line) &&
+        line.trim().isNotEmpty &&
+        !inList &&
+        (blankBefore || indentedCode)) {
+      indentedCode = true;
+      masked = '\uFFFC' * line.length;
     } else {
-      masked = line
-          .replaceAllMapped(_inlineCodeSpan, hide)
-          .replaceAllMapped(_urlSpan, hide);
+      masked = _maskCodeSpans(line).replaceAllMapped(_urlSpan, hide);
     }
+    final blank = line.trim().isEmpty;
+    if (!blank && !(_indented.hasMatch(line) && indentedCode)) {
+      indentedCode = false;
+      inList = _listItem.hasMatch(line) || (inList && _indented.hasMatch(line));
+    }
+    blankBefore = blank;
     out.write(masked);
     if (cr) out.write('\r');
     if (i < lines.length - 1) out.write('\n');
@@ -222,7 +295,7 @@ String linkedMarkdown(String text, RecordLink? Function(String target) resolve) 
     final shown = alias.isNotEmpty ? alias : body.trim();
     // Markdownで意味を持つ記号は無効にする（表示名に書いた * や _ で強調にならないように）。
     final label = shown.replaceAllMapped(
-      RegExp(r'[\\`*_<>{}()#+!|~-]'),
+      RegExp(r'[\\`*_<>{}()#+!|~&-]'),
       (x) => '\\${x[0]}',
     );
     out

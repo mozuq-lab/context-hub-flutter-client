@@ -24,6 +24,9 @@ const decisionCheckOutcomeLabels = {
   'unsure': 'まだ分からない',
 };
 
+/// 答え合わせの日として付けられる、今日からの日数の上限（本体の`DECISION_CHECK_MAX_DAYS`。断られた理由の文に使う）。
+const decisionCheckMaxDays = 731;
+
 /// 本体の`intake-features.json`の`item_decision_checks`（対応前の本体はnull）。
 typedef DecisionCheckLimits = ({
   int noteMaxChars,

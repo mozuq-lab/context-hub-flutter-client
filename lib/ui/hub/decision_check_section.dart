@@ -22,6 +22,9 @@ extension HubDecisionChecks on HubViewState {
   Widget decisionCheckTile(DecisionCheckView v, {bool showScope = true}) {
     final waiting = repo.decisionCheckRequestIdFor(v.record.resolution) != null;
     final item = currentItem(v.scope, v.itemKey);
+    // 保存・読込の途中と、この項目への報告の反映待ちの間は答えられない（送る前に断られるため押させない）。
+    final busy =
+        c.saving || c.loading || repo.itemRequestIdFor(v.itemKey) != null;
     return ListTile(
       key: Key('decision-check-${v.record.resolution}'),
       dense: true,
@@ -44,7 +47,7 @@ extension HubDecisionChecks on HubViewState {
           ? null
           : TextButton(
               key: Key('decision-check-answer-${v.record.resolution}'),
-              onPressed: () => answerDecisionCheck(context, c, v),
+              onPressed: busy ? null : () => answerDecisionCheck(context, c, v),
               child: const Text('答える'),
             ),
     );
@@ -123,7 +126,12 @@ extension HubDecisionChecks on HubViewState {
           if (!waiting)
             TextButton(
               key: const Key('item-decision-check-answer'),
-              onPressed: () => answerDecisionCheck(context, c, v),
+              onPressed:
+                  c.saving ||
+                      c.loading ||
+                      repo.itemRequestIdFor(item.key) != null
+                  ? null
+                  : () => answerDecisionCheck(context, c, v),
               child: const Text('答える'),
             ),
         ],

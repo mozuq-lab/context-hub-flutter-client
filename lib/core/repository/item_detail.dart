@@ -390,6 +390,11 @@ extension HubRepositoryItemDetail on HubRepository {
       // 行動にしたとき・移したときの写し。写す元の記録が経緯にあれば重ねない（状態は元の記録と同じ）。
       final source = _takeOverSource(r.j);
       if (source != null && chosenIds.contains(source)) continue;
+      // 解決の記録がない答え合わせの記録（解決を書く前に止まった・書き直した）は出さない（本体と同じ）。
+      if (r.kind == 'decision-check' &&
+          !_resolutionTimes.containsKey(r.j['resolution'])) {
+        continue;
+      }
       final decided = r.kind == 'resolution' ? decisions[r.j['id']] : null;
       final label = _eventLabel(
         r.kind,

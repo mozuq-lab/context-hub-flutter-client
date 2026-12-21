@@ -131,7 +131,13 @@ class SafeMarkdown extends StatelessWidget {
       _ => null,
     };
     if (record != null) {
-      onRecord(record.id);
+      // 訂正のある記録は、最新の訂正を開く（本文の [[ ]] もそこで押せる）。
+      onRecord((repo!.correctionChainOf(record.id)?.last ?? record).id);
+      return;
+    }
+    // メモの入力の途中（入力画面から開いた記録）は、入力を閉じずにプロジェクト・人の画面へ移れない。
+    if ((kind == 'project' || kind == 'person') && controller.composing) {
+      _message(context, 'メモの入力を閉じてから開いてください。');
       return;
     }
     if (kind == 'project' && repo?.projects[id] != null) {
