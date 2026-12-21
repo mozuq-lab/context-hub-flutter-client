@@ -77,7 +77,8 @@ void main() {
     expect(layout(tester), [
       ...headingOf(r),
       'Card',
-      // タグ（ないので空）・訂正・続き・やり直し・資料・また読む日・抜き書き。添えたファイルの欄はメモと訂正だけ。
+      // タグ（ないので空）・訂正・続き・やり直し・資料・また読む日・抜き書き・[[ ]] で指しているメモ（ないので空）。
+      // 添えたファイルの欄はメモと訂正だけ。
       'SizedBox',
       'ListenableBuilder',
       'ListenableBuilder',
@@ -85,6 +86,7 @@ void main() {
       'ListenableBuilder',
       'ListenableBuilder',
       'ListenableBuilder',
+      'SizedBox',
       ...sources,
     ]);
     expect(find.text('記録の詳細'), findsOneWidget);
@@ -119,11 +121,13 @@ void main() {
       'ListenableBuilder',
       'ListenableBuilder',
       'ListenableBuilder',
-      // 添えたファイル（ないので空）。本人の操作では変わらないので描き直しの包みはない。その後に資料・また読む日・抜き書き。
+      // 添えたファイル（ないので空）。本人の操作では変わらないので描き直しの包みはない。その後に資料・また読む日・抜き書き、
+      // [[ ]] で指しているメモ（ないので空。本人の操作では変わらないので包みはない）。
       'SizedBox',
       'ListenableBuilder',
       'ListenableBuilder',
       'ListenableBuilder',
+      'SizedBox',
       ...sources,
     ]);
     expect(
@@ -139,17 +143,18 @@ void main() {
     final r = recordOf(c, 'idea');
     await show(tester, c, r);
     expect(find.byKey(const Key('record-basket')), findsOneWidget);
-    // タグ・いつかやる・似ているアイデアと束ねたアイデアの欄、出典（とリンク）。
+    // タグ・いつかやる・似ているアイデアと束ねたアイデアの欄・[[ ]] で指しているメモ（ないので空）、出典（とリンク）。
     final shape = layout(tester), top = headingOf(r).length;
-    expect(shape.sublist(0, top + 4), [
+    expect(shape.sublist(0, top + 5), [
       ...headingOf(r),
       'Card',
       'SizedBox',
       'ListenableBuilder',
       'ListenableBuilder',
+      'SizedBox',
     ]);
-    expect(shape.sublist(top + 4, top + 6), sources);
-    expect(shape.sublist(top + 6), everyElement('TextButton'));
+    expect(shape.sublist(top + 5, top + 7), sources);
+    expect(shape.sublist(top + 7), everyElement('TextButton'));
     expect(c.repository!.intakeFeatures.someday, isTrue);
     expect(c.repository!.somedayGeneratedAt, isNotNull);
     expect(

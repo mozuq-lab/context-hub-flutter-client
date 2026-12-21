@@ -24,6 +24,8 @@ import 'goals.dart';
 import 'looking_back.dart';
 import 'keyword_hints.dart';
 import 'wait_replies.dart';
+import 'decision_checks.dart';
+import 'record_links.dart';
 
 export 'milestones.dart';
 export 'revisits.dart';
@@ -62,6 +64,8 @@ part 'repository/concerns_looking_back.dart';
 part 'repository/goals.dart';
 part 'repository/folds.dart';
 part 'repository/wait_replies.dart';
+part 'repository/decision_checks.dart';
+part 'repository/record_links.dart';
 
 /// 元の入力と訂正のチェーン、有効な処理記録、関連するプロジェクト。
 typedef _Unit = ({
@@ -252,6 +256,22 @@ class HubRepository {
 
   /// 反映を待っている「違う」の依頼（`置き場/項目キー/入力ID`ごと）。
   final Map<String, String> _outstandingWaitReplyDismissals = {};
+
+  /// 決めたことの答え合わせの記録（90_system/decision-checks/。記録IDの順）。
+  List<DecisionCheck> decisionChecks = const [];
+
+  /// 答えを待つ答え合わせと答えた答え合わせ（初めて使うときに集める）。
+  late final ({
+    List<DecisionCheckView> pending,
+    List<DecisionCheckView> answered,
+  })
+  _decisionChecks = _collectDecisionChecks();
+
+  /// 反映を待っている答え合わせの答えの依頼（解決の記録IDごと）。
+  final Map<String, String> _outstandingDecisionChecks = {};
+
+  /// 本体が書く、メモの [[ ]] リンクの一覧（90_system/record-links.json）。対応前の本体・読めないときはnull。
+  RecordLinks? recordLinks;
 
   /// 読み込んだ記録の本文から拾ったタグ（記録IDごと。求めたものだけを覚える）。
   final Map<String, List<String>> _tagsOf = {};
@@ -668,6 +688,8 @@ class HubRepository {
     _readTagIndex();
     _readKeywordHints();
     _readWaitReplies();
+    _readDecisionChecks();
+    _readRecordLinks();
     _readReferences();
     _readMilestones();
     _readRevisits();

@@ -67,6 +67,7 @@ extension _RecordScaffold on RecordView {
         sourcePath: record.path,
         controller: controller,
         onRecord: (id) => open(context, id),
+        linkFrom: linkFrom,
       ),
     ),
   );
@@ -121,6 +122,13 @@ extension _RecordScaffold on RecordView {
         listenable: controller,
         builder: (context, _) => excerptPanel(context),
       ),
+    if (const [
+      'memo',
+      'work-summary',
+      'correction',
+      'idea',
+    ].contains(record.kind))
+      backlinkPanel(context),
   ];
 
   /// 出典・日時と、出典の記録へのリンク。

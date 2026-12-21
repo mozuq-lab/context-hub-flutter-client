@@ -11,6 +11,7 @@ import '../parts.dart';
 import '../save_checks.dart' show NoticeBox;
 import 'hub_common.dart';
 import 'agenda_section.dart';
+import 'decision_check_section.dart';
 import 'options_section.dart';
 import 'promise_delegation_section.dart';
 import 'hub_view.dart';
@@ -230,6 +231,8 @@ extension HubItemDetail on HubViewState {
                   ),
                 ),
               ?operations,
+              // 解決にしたときに付けた答え合わせの日（答えを待つもの）と「答える」。
+              ...pendingDecisionCheckLines(scope, item),
               sectionTitle(context, '元のメモ', top: 20),
               Text(
                 item.action
@@ -405,12 +408,16 @@ extension HubItemDetail on HubViewState {
                       ? '${optionsLabel(item)}（${item.optionsSince}から${optionsAge(item, today).undecided ? '・決めかねている' : ''}）'
                       : null,
                   extra: item.choosing
-                      ? optionsDetail(
-                          scope,
-                          item,
-                          // 統合済みのプロジェクトの項目は、統合先で決める（本体が断るため）。
-                          decidable: !closed && !project.merged,
-                        )
+                      ? [
+                          ...optionsDetail(
+                            scope,
+                            item,
+                            // 統合済みのプロジェクトの項目は、統合先で決める（本体が断るため）。
+                            decidable: !closed && !project.merged,
+                          ),
+                          // 決める前に、同じプロジェクトで前に決めたことがどうだったかを見返せるようにする。
+                          if (!item.resolved) ...pastDecisionCheckLines(scope),
+                        ]
                       : const [],
                   ops: const ['options', 'options-clear'],
                 ),

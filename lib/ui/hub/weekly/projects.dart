@@ -32,6 +32,9 @@ extension HubWeeklyProjects on HubViewState {
         stalled = weeklyStalledProgress,
         delegatedStale = weeklyDelegatedStale,
         undecided = weeklyUndecided,
+        checks = repo.intakeFeatures.decisionChecks
+            ? repo.dueDecisionChecks(today)
+            : const <DecisionCheckView>[],
         concerns = weeklyConcerns,
         goals = weeklyGoals,
         hinted = [
@@ -81,6 +84,7 @@ extension HubWeeklyProjects on HubViewState {
         stalled.isEmpty &&
         delegatedStale.isEmpty &&
         undecided.isEmpty &&
+        checks.isEmpty &&
         concerns.isEmpty &&
         goals.isEmpty &&
         hinted.isEmpty) {
@@ -254,6 +258,25 @@ extension HubWeeklyProjects on HubViewState {
           ),
         );
       }
+    }
+    // 答え合わせの日が来た決めごと（本体の週次レビューの段3と同じく、決めかねている問いの次に置く）。
+    if (checks.isNotEmpty) {
+      body.add(
+        weeklyHeading(
+          '答え合わせ（${checks.length}件）',
+          key: const Key('weekly-decision-checks'),
+        ),
+      );
+      body.add(
+        const Padding(
+          padding: EdgeInsets.only(bottom: 4),
+          child: Text(
+            '解決にしたときに答え合わせの日を付けた決めごとです。よかった・まずかった・まだ分からないを選んで、ひとことを残してください。',
+            style: TextStyle(fontSize: 12),
+          ),
+        ),
+      );
+      body.add(weeklyCard([for (final v in checks) decisionCheckTile(v)]));
     }
     if (concerns.isNotEmpty) {
       body.add(

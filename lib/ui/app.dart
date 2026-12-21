@@ -63,6 +63,9 @@ class _HubShellState extends State<HubShell> {
   /// 記録の画面でタグを押した回数（[HubController.tagSearches]）のうち、検索の画面を開いた分。
   int _tagSearchesShown = 0;
 
+  /// 記録の本文の [[ ]] リンクからプロジェクト・人の画面を開いた回数（[HubController.pageRequests]）のうち、開いた分。
+  int _pageRequestsShown = 0;
+
   /// 前面に戻ったときは、この時間より前に読み込んでいたら確かめる（すぐ切り替えたときに読み直さない）。
   static const _resumeAfter = Duration(seconds: 20);
 
@@ -77,6 +80,7 @@ class _HubShellState extends State<HubShell> {
     FocusManager.instance.addListener(keepFocus);
     c.addListener(_announce);
     c.addListener(_followTagSearch);
+    c.addListener(_followPageRequest);
     _lifecycle = AppLifecycleListener(
       onResume: () {
         final checked = c.lastCheckedAt;
@@ -116,6 +120,18 @@ class _HubShellState extends State<HubShell> {
     });
   }
 
+  /// 記録の本文の [[ ]] リンクでプロジェクト・人が押されたら、詳細を閉じてその画面を開く。
+  void _followPageRequest() {
+    if (!mounted || c.pageRequests == _pageRequestsShown) return;
+    _pageRequestsShown = c.pageRequests;
+    final target = c.pageRequest;
+    c.pageRequest = null;
+    if (target == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) show(target);
+    });
+  }
+
   /// この端末から保存したメモが、Miniで受け付けられた・整理された・受け付けられなかったことを知らせる。
   void _announce() {
     if (!mounted || !c.hasCaptureNotices) return;
@@ -145,6 +161,7 @@ class _HubShellState extends State<HubShell> {
     _lifecycle.dispose();
     c.removeListener(_announce);
     c.removeListener(_followTagSearch);
+    c.removeListener(_followPageRequest);
     FocusManager.instance.removeListener(keepFocus);
     searchFocus.dispose();
     shellFocus.dispose();

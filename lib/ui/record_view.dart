@@ -27,6 +27,7 @@ part 'record/retry_continuation.dart';
 part 'record/idea_panels.dart';
 part 'record/revisit.dart';
 part 'record/excerpts.dart';
+part 'record/backlinks.dart';
 
 /// 記録の画面。ここには画面の入口（記録を開く`open`と`build`）だけを置き、
 /// 骨組みと欄は`lib/ui/record/`の`part`ファイルの拡張に置く。

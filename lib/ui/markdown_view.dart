@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import '../app/controller.dart';
+import '../core/record_links.dart' show linkedMarkdown, parseLinkHref;
+import '../core/repository.dart';
 import 'mermaid_block.dart';
 import 'notice.dart';
 
@@ -12,8 +14,12 @@ class SafeMarkdown extends StatelessWidget {
     required this.controller,
     required this.onRecord,
     this.links = true,
+    this.linkFrom,
   });
   final String text, sourcePath;
+
+  /// 本文が最新のメモ・作業要約なら、その元の記録の入力ID。本文の [[ ]] を、本体が解決した先への内部リンクにする。
+  final String? linkFrom;
   final HubController controller;
   final void Function(String) onRecord;
 
@@ -21,7 +27,7 @@ class SafeMarkdown extends StatelessWidget {
   final bool links;
   @override
   Widget build(BuildContext context) => MarkdownBody(
-    data: text,
+    data: _data,
     selectable: true,
     // 段落の中の改行は、空白につなげずに改行のまま出す。メモは1行ずつ書くことが多く、
     // 本体が作る文書も「出典: …」「承認: …」のように1行に1項目で書いている。
@@ -35,6 +41,10 @@ class SafeMarkdown extends StatelessWidget {
     ),
     onTapLink: (label, href, title) async {
       if (!links || href == null) {
+        return;
+      }
+      if (parseLinkHref(href) case final target?) {
+        _openLinkTarget(context, target.kind, target.id);
         return;
       }
       final id = controller.resolveLink(sourcePath, href);
@@ -104,4 +114,40 @@ class SafeMarkdown extends StatelessWidget {
     );
   }
   void _message(BuildContext context, String text) => notice(context, text);
+
+  /// 表示する本文。[linkFrom]があれば、本体が解決した [[ ]] を内部リンクに置き換える（解決できないものはそのまま）。
+  String get _data {
+    final from = linkFrom, list = controller.repository?.recordLinks;
+    if (from == null || list == null || !links) return text;
+    return linkedMarkdown(text, (target) => list.resolved(from, target));
+  }
+
+  /// [[ ]] の先を開く。記録・アイデアは記録の画面、プロジェクト・人はその画面。取得していなければ知らせる。
+  void _openLinkTarget(BuildContext context, String kind, String id) {
+    final repo = controller.repository;
+    final record = switch (kind) {
+      'input' => repo?.inputRecord(id),
+      'idea' => repo?.ideaRecord(id),
+      _ => null,
+    };
+    if (record != null) {
+      // 訂正のある記録は、最新の訂正を開く（本文の [[ ]] もそこで押せる）。
+      onRecord((repo!.correctionChainOf(record.id)?.last ?? record).id);
+      return;
+    }
+    // メモの入力の途中（入力画面から開いた記録）は、入力を閉じずにプロジェクト・人の画面へ移れない。
+    if ((kind == 'project' || kind == 'person') && controller.composing) {
+      _message(context, 'メモの入力を閉じてから開いてください。');
+      return;
+    }
+    if (kind == 'project' && repo?.projects[id] != null) {
+      controller.openPage('project:$id');
+      return;
+    }
+    if (kind == 'person' && repo?.people[id] != null) {
+      controller.openPage('person:$id');
+      return;
+    }
+    _message(context, 'リンクの先はまだ取得していません。同期を待ってください。');
+  }
 }

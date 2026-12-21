@@ -10,6 +10,7 @@ import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../dialogs/blocks_dialog.dart';
 import '../dialogs/contexts_dialog.dart';
+import '../dialogs/decision_check_dialog.dart';
 import '../dialogs/effort_dialog.dart';
 import '../dialogs/exclude_dialog.dart';
 import '../dialogs/item_references_dialog.dart';
@@ -40,7 +41,23 @@ extension HubItemActions on HubViewState {
         '誤りとして外したときのメモの読み直しと、このプロジェクトとの関連の変更も元に戻ります。',
       _ => '',
     };
-    if (!await confirmAction(
+    // プロジェクトの未解決を解決にするときは、本体が対応していれば答え合わせの日を選べる。
+    final checkLimits = repo.intakeFeatures.decisionChecks
+        ? repo.intakeFeatures.decisionCheckLimits
+        : null;
+    String? checkOn;
+    if (resolve &&
+        item.section == 'open' &&
+        !item.repeating &&
+        project.id != unassignedScope &&
+        checkLimits != null) {
+      final choice = await showDialog<({String? checkOn})>(
+        context: context,
+        builder: (_) => ResolveDialog(item: item, limits: checkLimits),
+      );
+      if (choice == null || !mounted) return;
+      checkOn = choice.checkOn;
+    } else if (!await confirmAction(
           resolve ? resolveLabel : '未解決に戻す',
           '${item.display}\n\n${resolve ? 'この項目を現状の「解決済み・完了」へ移すよう依頼します。原文とAIの読み取り結果は変わりません。' : 'この項目を現状の元の欄へ戻すよう依頼します。$undo'}',
           resolve ? resolveLabel : '戻す',
@@ -53,6 +70,7 @@ extension HubItemActions on HubViewState {
         project.id,
         item.key,
         action,
+        checkOn: checkOn,
       );
       if (mounted) {
         notice(

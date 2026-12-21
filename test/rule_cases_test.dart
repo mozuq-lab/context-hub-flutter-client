@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/core/concerns.dart';
+import 'package:context_hub_client/core/decision_checks.dart';
+import 'package:context_hub_client/core/record_links.dart';
 import 'package:context_hub_client/core/due_load.dart';
 import 'package:context_hub_client/core/goals.dart';
 import 'package:context_hub_client/core/models.dart';
@@ -127,6 +129,23 @@ final Map<String, Object? Function(Map<String, dynamic>)> ruleFunctions = {
   'not-doing-normalize': (i) =>
       normalizeNotDoing(List<String>.from(i['value'] as List)),
   'not-doing-line': (i) => validNotDoingLine(i['text']),
+  'add-months-clamped': (i) => addMonthsClamped(i['date'], i['months']),
+  'elapsed-label': (i) => elapsedLabel(i['from'], i['to']),
+  'decision-check-date': (i) =>
+      decisionCheckDateAllowed(i['date'], i['today'], 731),
+  'record-link-parse': (i) => [
+    for (final l in parseLinks(i['text']))
+      {
+        'target': l.target,
+        if (l.heading != null) 'heading': l.heading,
+        if (l.alias != null) 'alias': l.alias,
+      },
+  ],
+  'record-link-key': (i) => linkKey(i['text']),
+  'record-link-id': (i) => switch (linkIdOf(i['text'])) {
+    final id? => {'kind': id.kind, 'id': id.id},
+    null => null,
+  },
 };
 
 /// 数はJSONでは整数と小数を区別しないので、比べる前にそろえる。

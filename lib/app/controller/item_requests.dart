@@ -13,8 +13,13 @@ extension HubControllerItemRequests on HubController {
     String? notDoingLine,
     String? chosen,
     String? decisionReason,
+    String? checkOn,
   }) {
     final exclude = action == 'exclude';
+    if (checkOn != null &&
+        (action != 'resolve' || projectId == unassignedScope)) {
+      throw StateError('答え合わせの日は、プロジェクトの未解決を解決にするときだけ付けられます。');
+    }
     // 「やらないと決めたこと」として外すときだけ、当たったやらないことの行を添える（本体と同じ）。
     if (!validExclusionLine(exclude ? reason : null, notDoingLine)) {
       throw StateError('外す理由と、当たるやらないことの行を確認してください。');
@@ -97,10 +102,22 @@ extension HubControllerItemRequests on HubController {
           }
           reasonMax = limit;
         }
+        if (checkOn != null) {
+          final limits = parsed.intakeFeatures.decisionCheckLimits;
+          if (!parsed.intakeFeatures.decisionChecks || limits == null) {
+            throw StateError('Mac miniの本体が答え合わせに対応していません。本体を更新してください。');
+          }
+          if (found.section != 'open') {
+            throw StateError('答え合わせの日は、プロジェクトの未解決を解決にするときだけ付けられます。');
+          }
+          if (!decisionCheckDateAllowed(checkOn, hubToday(), limits.maxDays)) {
+            throw StateError('答え合わせの日は、明日から${limits.maxDays}日以内の日にしてください。');
+          }
+        }
         item = found;
         // 最新の解決・再開記録を含め、解決→再開→解決のように同じ操作を繰り返しても過去の操作と混ざらないようにする。
         // 外す操作は理由と一言も含め、内容を変えた依頼を同じ操作として扱わない。選択肢から決めるときは選んだ名前と理由も含める。
-        return 'item/$projectId/$itemKey/$action/${parsed.latestResolutionIdFor(itemKey) ?? '-'}${exclude ? '/${digest('$reason\n${note ?? ''}${notDoingLine == null ? '' : '\n$notDoingLine'}')}' : ''}${chosen != null ? '/${digest(jsonEncode([chosen, decisionReason])).substring(0, 16)}' : ''}';
+        return 'item/$projectId/$itemKey/$action/${parsed.latestResolutionIdFor(itemKey) ?? '-'}${exclude ? '/${digest('$reason\n${note ?? ''}${notDoingLine == null ? '' : '\n$notDoingLine'}')}' : ''}${chosen != null ? '/${digest(jsonEncode([chosen, decisionReason])).substring(0, 16)}' : ''}${checkOn != null ? '/check:$checkOn' : ''}';
       },
       (service, parsed, operation) => service.saveItemResolution(
         operation,
@@ -113,6 +130,68 @@ extension HubControllerItemRequests on HubController {
         chosen: chosen,
         decisionReason: decisionReason,
         reasonMaxChars: reasonMax,
+        checkOn: checkOn,
+      ),
+    );
+  }
+
+  /// 決めたことの答え合わせに答える（よかった・まずかった・まだ分からない）。[checkOn]は「まだ分からない」の次に確かめる日。
+  /// [note]は保存の前に秘密情報らしい文字列を確かめたひとこと（任意）。「まずかった」で元の問いを未解決に戻すのは、
+  /// 続けて[requestItemResolution]の`reopen`で依頼する（本体と同じく別の依頼）。
+  Future<CaptureResult> requestDecisionCheck(
+    String resolutionId,
+    String outcome, {
+    String? note,
+    String? checkOn,
+  }) {
+    if (!decisionCheckOutcomes.contains(outcome) ||
+        (outcome == 'unsure') != (checkOn != null)) {
+      throw StateError('答え合わせの答えを確認してください。');
+    }
+    late DecisionCheckView view;
+    var noteMax = 200;
+    return _confirmedRequest(
+      (parsed) {
+        final limits = parsed.intakeFeatures.decisionCheckLimits;
+        if (!parsed.intakeFeatures.decisionChecks || limits == null) {
+          throw StateError('Mac miniの本体が答え合わせに対応していません。本体を更新してください。');
+        }
+        noteMax = limits.noteMaxChars;
+        if (note != null && !validDecisionCheckNote(note, noteMax)) {
+          throw StateError('ひとことは1行・$noteMax文字以内で入力してください。');
+        }
+        if (checkOn != null &&
+            !decisionCheckDateAllowed(checkOn, hubToday(), limits.maxDays)) {
+          throw StateError('次に確かめる日は、明日から${limits.maxDays}日以内の日にしてください。');
+        }
+        final found = [
+          for (final v in parsed.dueDecisionChecks('9999-12-31'))
+            if (v.record.resolution == resolutionId) v,
+        ].firstOrNull;
+        // 答えた・未解決に戻した（別の端末で操作した）答え合わせには答えない。
+        if (found == null) {
+          throw StateError('現状が更新されています。表示を確認してから操作してください。');
+        }
+        if (parsed.decisionCheckRequestIdFor(resolutionId) != null) {
+          throw StateError('この答え合わせは答えを保存済みです。保存と反映を確認してください。');
+        }
+        if (parsed.itemRequestIdFor(found.itemKey) != null) {
+          throw StateError('この項目への報告が反映されるまで待ってから答えてください。');
+        }
+        view = found;
+        // 最後の記録（「まだ分からない」で延ばした後なら延ばした記録）に結び付け、同じ答え合わせに二重に答えない。
+        // 答え・ひとこと・日も含め、内容を変えた答えを同じ操作として扱わない。
+        return 'decision-check/$resolutionId/${found.record.id}/${digest(jsonEncode([outcome, note, checkOn])).substring(0, 16)}';
+      },
+      (service, parsed, operation) => service.saveDecisionCheck(
+        operation,
+        view.scope,
+        view.itemKey,
+        resolutionId,
+        outcome,
+        note: note,
+        checkOn: checkOn,
+        noteMaxChars: noteMax,
       ),
     );
   }

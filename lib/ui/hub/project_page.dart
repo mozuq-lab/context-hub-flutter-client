@@ -18,6 +18,7 @@ import 'concern_section.dart';
 import 'flow_section.dart';
 import 'goal_section.dart';
 import 'home_page.dart';
+import 'backlink_section.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
@@ -720,6 +721,8 @@ extension HubProjectPage on HubViewState {
             ),
           ),
       ],
+      // 本人がメモに [[プロジェクト名]] と書いたメモ（統合したプロジェクトは統合先に集まる）。
+      ...backlinkSection(repo.projectBacklinks(project.id), tag: 'project'),
       if (project.notes.trim().isNotEmpty) ...[
         sectionHeading('手動メモ'),
         SafeMarkdown(

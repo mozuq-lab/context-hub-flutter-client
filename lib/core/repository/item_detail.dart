@@ -53,12 +53,14 @@ extension HubRepositoryItemDetail on HubRepository {
     'promise': ('item-promises', 'PROM'),
     'delegation': ('item-delegations', 'DELEG'),
     'options': ('item-options', 'OPT'),
+    // 決めたことの答え合わせ（答え合わせの日を付けた・答えた）。置き場は項目の印と別（90_system/decision-checks/）。
+    'decision-check': ('decision-checks', 'DCK'),
   };
 
   /// 項目の印・報告の記録をすべて読む（記録IDの順）。読めない記録は飛ばす（注意は各読み取りが出す）。
   List<_ItemRecord> _readItemRecords() {
     final pattern = RegExp(
-      r'^90_system/(item-[a-z-]+)/((?:SCH|EFF|CTX|STP|BLK|WAIT|PROG|SMD|RKP|RES|AGD|IMS|PROM|DELEG|OPT)-[0-9A-HJKMNP-TV-Z]{26})\.json$',
+      r'^90_system/(item-[a-z-]+|decision-checks)/((?:SCH|EFF|CTX|STP|BLK|WAIT|PROG|SMD|RKP|RES|AGD|IMS|PROM|DELEG|OPT|DCK)-[0-9A-HJKMNP-TV-Z]{26})\.json$',
     );
     final kinds = {
       for (final e in _eventDirs.entries) e.value.$1: (e.key, e.value.$2),
@@ -290,6 +292,19 @@ extension HubRepositoryItemDetail on HubRepository {
         if (o is! Map || o['list'] is! List) return null;
         final n = (o['list'] as List).length;
         return previous?['options'] is Map ? '選択肢を直した（$n個）' : '選択肢を並べた（$n個）';
+      case 'decision-check':
+        final outcome = j['outcome'], on = j['check_on'], note = j['note'];
+        if (!validScheduleDate(on) ||
+            (outcome != null && !decisionCheckOutcomes.contains(outcome)) ||
+            (note != null && note is! String)) {
+          return null;
+        }
+        final said = note is String ? '「$note」' : '';
+        return switch (outcome) {
+          null => '答え合わせの日を付けた：$on',
+          'unsure' => '答え合わせ：まだ分からない（次は$on）$said',
+          _ => '答え合わせ：${decisionCheckOutcomeLabels[outcome]}$said',
+        };
       case 'resolution':
         final done = j['section'] == 'open' ? '解決にした' : '完了にした';
         final decided = j['decision'];
@@ -375,6 +390,11 @@ extension HubRepositoryItemDetail on HubRepository {
       // 行動にしたとき・移したときの写し。写す元の記録が経緯にあれば重ねない（状態は元の記録と同じ）。
       final source = _takeOverSource(r.j);
       if (source != null && chosenIds.contains(source)) continue;
+      // 解決の記録がない答え合わせの記録（解決を書く前に止まった・書き直した）は出さない（本体と同じ）。
+      if (r.kind == 'decision-check' &&
+          !_resolutionTimes.containsKey(r.j['resolution'])) {
+        continue;
+      }
       final decided = r.kind == 'resolution' ? decisions[r.j['id']] : null;
       final label = _eventLabel(
         r.kind,

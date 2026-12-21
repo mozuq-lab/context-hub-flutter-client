@@ -12,6 +12,7 @@ import '../notice.dart';
 import '../parts.dart';
 import '../people_view.dart';
 import '../save_checks.dart';
+import 'backlink_section.dart';
 import 'hub_common.dart';
 import 'agenda_section.dart';
 import 'promise_delegation_section.dart';
@@ -143,6 +144,8 @@ extension HubPeople on HubViewState {
       // 頼まれていること（返すもの）は、次に話すことより前に置く（会う前・連絡する前に確かめる）。
       ...promiseSection(person),
       ...agendaSection(person),
+      // 本人がメモに [[名前]] と書いたメモ。
+      ...backlinkSection(repo.personBacklinks(person.id), tag: 'person'),
       if (page == null)
         const Text(
           'まだ一覧が作られていません。Mac miniで次のAI読み取りが終わり、同期されると表示されます。',

@@ -16,6 +16,7 @@ extension CaptureServiceItemRequests on CaptureService {
     String? chosen,
     String? decisionReason,
     int reasonMaxChars = decisionReasonChars,
+    String? checkOn,
   }) => _serial(() async {
     final exclude = action == 'exclude';
     if (!_uuid.hasMatch(operationId) ||
@@ -36,7 +37,13 @@ extension CaptureServiceItemRequests on CaptureService {
             : action != 'resolve' ||
                   !item.options.any((o) => o.label == chosen) ||
                   (decisionReason != null &&
-                      !validOptionText(decisionReason, reasonMaxChars)))) {
+                      !validOptionText(decisionReason, reasonMaxChars))) ||
+        // 答え合わせの日は、プロジェクトの未解決を解決にするときだけ（本体と同じ）。
+        (checkOn != null &&
+            (action != 'resolve' ||
+                projectId == unassignedScope ||
+                item.section != 'open' ||
+                !validScheduleDate(checkOn)))) {
       throw const FormatException('項目と操作を確認してください。');
     }
     final fields = <String, dynamic>{
@@ -49,6 +56,42 @@ extension CaptureServiceItemRequests on CaptureService {
       'not_doing_line': ?notDoingLine,
       'chosen': ?chosen,
       'decision_reason': ?decisionReason,
+      'check_on': ?checkOn,
+      'confirmed': true,
+    };
+    return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
+  });
+
+  /// 決めたことの答え合わせに答える依頼。[outcome]は`good`・`bad`・`unsure`で、`unsure`のときだけ次に確かめる日[checkOn]を付ける。
+  /// [note]はひとこと（任意。保存の前に秘密情報らしい文字列を確かめたもの）。
+  Future<CaptureResult> saveDecisionCheck(
+    String operationId,
+    String projectId,
+    String itemKey,
+    String resolutionId,
+    String outcome, {
+    String? note,
+    String? checkOn,
+    int noteMaxChars = 200,
+  }) => _serial(() async {
+    if (!_uuid.hasMatch(operationId) ||
+        !projectIdPattern.hasMatch(projectId) ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(itemKey) ||
+        !RegExp(r'^RES-[0-9A-HJKMNP-TV-Z]{26}$').hasMatch(resolutionId) ||
+        !decisionCheckOutcomes.contains(outcome) ||
+        (outcome == 'unsure') != (checkOn != null) ||
+        (checkOn != null && !validScheduleDate(checkOn)) ||
+        (note != null && !validDecisionCheckNote(note, noteMaxChars))) {
+      throw const FormatException('答え合わせの答えを確認してください。');
+    }
+    final fields = <String, dynamic>{
+      'operation': 'item-decision-check',
+      'project_id': projectId,
+      'item_key': itemKey,
+      'resolution_id': resolutionId,
+      'outcome': outcome,
+      'note': ?note,
+      'check_on': ?checkOn,
       'confirmed': true,
     };
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
