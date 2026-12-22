@@ -506,6 +506,7 @@ extension HubRepositoryItemDetail on HubRepository {
       _pendingItemNotes[itemKey]?.length ?? 0;
 
   /// このメモ（元の入力ID）を書いた項目と置き場。本体が今の項目に結び付けていなければnull。
+  /// 一覧の`notes`に載るのは新しい20件までなので、載っていないメモは、原文に残る書いたときの項目（`about_item`）から今の項目を探す。
   ({String scope, NowItemRef item})? itemOfNote(String inputId) {
     for (final scope in [
       unassignedScope,
@@ -518,7 +519,22 @@ extension HubRepositoryItemDetail on HubRepository {
         }
       }
     }
-    return null;
+    final about = _inputs[inputId]?.metadata['about_item'];
+    if (about is! Map || about['project_id'] is! String) return null;
+    final written = about['project_id'] as String,
+        scope = projects[written]?.mergeTarget ?? written,
+        items = itemsOf(scope) ?? const <NowItemRef>[];
+    final item =
+        items.where((i) => i.key == about['item_key']).firstOrNull ??
+        items
+            .where(
+              (i) =>
+                  !i.resolved &&
+                  i.section == about['section'] &&
+                  i.text == about['text'],
+            )
+            .firstOrNull;
+    return item == null ? null : (scope: scope, item: item);
   }
 
   /// この項目への、反映を待っている依頼の種類（画面に出す名前）。

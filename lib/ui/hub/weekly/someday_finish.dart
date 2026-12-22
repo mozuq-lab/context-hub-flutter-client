@@ -38,7 +38,7 @@ extension HubWeeklySomedayFinish on HubViewState {
         Text(
           repo.somedayEntries.isEmpty
               ? '「いつかやる」は空です。'
-              : '「いつかやる」の${repo.somedayEntries.length}件は、すべて$days日以内に見直しています。',
+              : somedayReviewedLabel(days),
           key: const Key('weekly-someday-empty'),
         ),
       );

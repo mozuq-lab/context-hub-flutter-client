@@ -4,7 +4,7 @@
 
 ## 項目についてのメモと再開を考える日（2026-12-22）
 
-- 本体の固定参照を、項目についてのメモ（`item-notes`）と再開を考える日（`project-resumes`）を加えた本体のブランチ（mozuq-lab/context-hub の `claude/project-thread-nuqcpn`）のコミットへ付け替え、fixtureを作り直した。
+- 本体の固定参照を、項目についてのメモ（`item-notes`）と再開を考える日（`project-resumes`）を加えた本体のコミット（mozuq-lab/context-hub#95 のマージ後）へ付け替え、fixtureを作り直した。
 - `test/item_notes_resumes_test.dart`で確認: 項目一覧の`notes`の読み方と形の合わないものの扱い、Dartが保存した項目についてのメモ・日付きの休止・日を変える／外す見直しを固定参照の本体が受理して一覧に載せること（`scripts/check_request_protocol.mjs`・`check_project_status_protocol.mjs`）、メモの入力画面で種類とプロジェクトを固定すること、片付いた項目の詳細・記録の画面との行き来、日が来たものだけをホームに出すこと、対応前の本体・範囲の外の日を送らないこと。
 - 日の範囲・見直していない行・止まった取りかかり中の数え方は、本体の規則の例（`test/rule_cases_test.dart`）と一致。
 - Linux上のFlutter 3.47.9で静的解析の指摘なし。`flutter test`の全件が成功。

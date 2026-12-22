@@ -67,7 +67,7 @@ extension HubItemNotes on HubViewState {
         key: const Key('detail-notes'),
         note: '調べたこと・途中の結果・考えを、項目の経過としてためておけます。書いても項目の状態は変わりません。',
       ),
-      if (notes.isEmpty) Text('まだ書いていません。', style: noteStyle(context)),
+      if (notes.isEmpty && pending == 0) Text('まだ書いていません。', style: noteStyle(context)),
       for (final n in notes)
         if (n.record case final record?)
           ListTile(

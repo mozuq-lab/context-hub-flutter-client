@@ -381,7 +381,7 @@ extension HubHome on HubViewState {
                 title: 'いつかやる ${repo.somedayEntries.length}件',
                 caption: somedayStale > 0
                     ? '$somedayDays日以上見直していないもの$somedayStale件'
-                    : '今は取り組まないことの置き場 · すべて$somedayDays日以内に見直し済み',
+                    : '今は取り組まないことの置き場 · ${repo.somedayEntries.any((e) => e.resumeOn != null) ? '$somedayDays日以上見直していないものはありません' : 'すべて$somedayDays日以内に見直し済み'}',
                 compact: compact,
                 onTap: () => widget.onNavigate('someday'),
               ),

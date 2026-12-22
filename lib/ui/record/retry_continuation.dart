@@ -168,7 +168,7 @@ extension _RecordRetryContinuation on RecordView {
             )
           else
             Text(
-              found == null ? '$label（今の一覧にはありません）' : label,
+              found == null ? '$label（今の項目の一覧では見つかりませんでした）' : label,
               style: const TextStyle(fontSize: 13),
             ),
         ],

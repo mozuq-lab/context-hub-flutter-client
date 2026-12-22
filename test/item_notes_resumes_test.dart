@@ -8,15 +8,18 @@ import 'package:context_hub_client/core/intake_features.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
+import 'package:context_hub_client/core/templates.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 
 import 'blocks_day_close_withdraw_test.dart' show nextKey, openKey;
 import 'capture_test.dart' show TempAccess, location;
+import 'done_search_test.dart' show withDone;
 import 'fixtures.dart';
 import 'project_status_note_test.dart' show projectPath, statusChange, withStatus;
 import 'recurring_ask_preferences_test.dart' show openMore;
 import 'unassigned_records_test.dart' show writeFixture;
+import 'unassigned_proposals_test.dart' show inboxFiles;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
 
@@ -229,23 +232,28 @@ void main() {
   });
 
   testWidgets('行の「…」からメモを書くと、種類とプロジェクトを固定して項目のキーを送る', (tester) async {
-    final (c, access) = await openApp(tester, fixtureFiles());
+    final (c, access) = await openApp(
+      tester,
+      withNotes(fixtureFiles(), nextKey, {
+        'count': 1,
+        'on': '2026-12-19',
+        'input_ids': ['IN-01M2DSFVRRA5MFS95MKFPP2CCM'],
+      }),
+    );
     await tapKey(tester, 'project-$projectId');
+    // 行には件数と最後の日だけを出す。
+    expect(find.text('メモ1件（最後は2026-12-19）'), findsOneWidget);
     final tag = nextKey.substring(0, 12);
     await openMore(tester, tag);
     await tapKey(tester, 'note-$tag');
     expect(find.text('この項目についてメモを書く'), findsWidgets);
     expect(find.byKey(const Key('about-item')), findsOneWidget);
     // 種類は選ばせず、プロジェクトは項目の置き場に固定する。
-    expect(find.text('AI作業要約'), findsNothing);
-    expect(
-      tester
-          .widgetList<DropdownButtonFormField<String?>>(
-            find.byType(DropdownButtonFormField<String?>),
-          )
-          .every((w) => w.onChanged == null),
-      isTrue,
+    expect(find.byKey(const Key('memo-kind-work-summary')), findsNothing);
+    final field = tester.widget<DropdownButtonFormField<String>>(
+      find.byType(DropdownButtonFormField<String>),
     );
+    expect((field.initialValue, field.onChanged), (projectId, null));
     await tester.enterText(find.byType(TextField).first, '調べた結果のメモ');
     await tester.pumpAndSettle();
     await tapKey(tester, 'save-memo');
@@ -265,7 +273,7 @@ void main() {
     final doc = parseMarkdown(fixtureFiles()[memo.path]!);
     final files = withNotes(
       {
-        ...fixtureFiles(),
+        ...withDone(fixtureFiles()),
         memo.path: encodePacket({
           ...doc.meta,
           'about_item': {
@@ -285,10 +293,15 @@ void main() {
       },
     );
     await openApp(tester, files, height: 3200);
-    await tapKey(tester, 'project-$projectId');
-    final tag = openKey.substring(0, 12);
-    expect(find.byKey(Key('notes-label-$tag')), findsWidgets);
-    await tapKey(tester, 'item-detail-$tag');
+    // 片付いた項目は、検索（片付けた項目）から詳細を開く。
+    await tapKey(tester, 'nav-search');
+    await tester.enterText(
+      find.byKey(const Key('search-query')),
+      'Discord実機接続',
+    );
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'search-kind-done');
+    await tapKey(tester, 'search-done-0');
     expect(find.byKey(const Key('detail-notes')), findsOneWidget);
     expect(find.textContaining('ほか2件'), findsOneWidget);
     expect(find.byKey(const Key('detail-note-write')), findsOneWidget);
@@ -476,18 +489,98 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('休止にする画面で日を選び、完了に変えたら日を送らない', (tester) async {
+  testWidgets('ホームの「完了にする…」は、完了を選んだ状態の変更の画面を開く', (tester) async {
     final (_, access) = await openApp(
       tester,
       withPaused(resumeOn: '2026-10-01'),
     );
-    // 「完了にする…」は、完了を選んだ状態の変更の画面を開く。
     await tapKey(tester, 'resume-done-$projectId');
     expect(find.byKey(const Key('project-resume-date')), findsNothing);
     await tapKey(tester, 'project-status-submit');
-    var meta = parseMarkdown(access.requests.values.single).meta;
+    final meta = parseMarkdown(access.requests.values.single).meta;
     expect((meta['status'], meta.containsKey('resume_on')), ('done', false));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('休止で日を選んだ後に完了へ変えたら、日を送らない', (tester) async {
+    final (_, access) = await openApp(tester, fixtureFiles());
+    await tapKey(tester, 'project-$projectId');
+    await tapKey(tester, 'project-more');
+    await tapKey(tester, 'project-status');
+    await tapKey(tester, 'project-status-paused');
+    await tapKey(tester, 'project-resume-1か月後');
+    await tapKey(tester, 'project-status-done');
+    expect(find.byKey(const Key('project-resume-date')), findsNothing);
+    await tapKey(tester, 'project-status-submit');
+    final meta = parseMarkdown(access.requests.values.single).meta;
+    expect((meta['status'], meta.containsKey('resume_on')), ('done', false));
+  });
+
+  testWidgets('プロジェクト未定の項目のメモでは、ひな形の既定のプロジェクトを使わない', (tester) async {
+    final (c, access) = await openApp(tester, inboxFiles());
+    await c.saveTemplates([
+      MemoTemplate(
+        id: 't-mine',
+        name: '自作',
+        body: '## 自作\n',
+        projects: {
+          c.location!.identity: c.repository!.projects.values.first.id,
+        },
+      ),
+    ]);
+    final repo = c.repository!,
+        memo = repo.unassignedMemos.firstWhere((m) => m.suggestions.isNotEmpty),
+        item = repo.unassignedRow(memo.inputId, memo.suggestions.first)!;
+    final tag = item.key.substring(0, 12);
+    await tapKey(tester, 'home-unassigned');
+    await tapKey(tester, 'unassigned-more-$tag');
+    await tapKey(tester, 'note-unassigned-$tag');
+    await tapKey(tester, 'template-menu');
+    await tapKey(tester, 'template-item-t-mine');
+    await tester.enterText(find.byType(TextField).first, '電話で聞いた内容');
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'save-memo');
+    final meta = parseMarkdown(access.requests.values.single).meta;
+    expect(
+      (meta['about_item'], meta.containsKey('project')),
+      (item.key, false),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  test('一覧に載らない古いメモは、原文に残る項目から今の項目を探す', () {
+    final memo = HubRepository(fixture()).records.values.firstWhere(
+      (r) => r.kind == 'memo',
+    );
+    final item = HubRepository(
+      fixture(),
+    ).projects[projectId]!.nowItems.firstWhere((i) => i.key == nextKey);
+    HubRepository read(String key, String text) {
+      final doc = parseMarkdown(fixtureFiles()[memo.path]!);
+      return HubRepository(
+        fixture({
+          ...fixtureFiles(),
+          memo.path: encodePacket({
+            ...doc.meta,
+            'about_item': {
+              'project_id': projectId,
+              'item_key': key,
+              'section': 'next',
+              'input_id': item.inputId,
+              'text': text,
+            },
+          }, doc.body),
+        }),
+      );
+    }
+
+    expect(read(nextKey, 'x').itemOfNote(memo.sourceId)?.item.key, nextKey);
+    // 作業要約が届いてキーが変わっていても、同じ欄・同じ本文の項目へ移れる。
+    expect(
+      read('a' * 64, item.text).itemOfNote(memo.sourceId)?.item.key,
+      nextKey,
+    );
+    expect(read('a' * 64, '別の文').itemOfNote(memo.sourceId), isNull);
   });
 
   testWidgets('進行中から休止にするとき、再開を考える日を添える', (tester) async {

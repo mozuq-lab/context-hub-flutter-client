@@ -228,11 +228,13 @@ extension HubUnassigned on HubViewState {
     if (item == null || item.resolved) return const SizedBox.shrink();
     // ほぼ同じ行として本体がこの行へまとめた行があれば、操作の上に添える。
     final folds = repo.foldsInto(unassignedScope, item.key);
-    if (folds.isNotEmpty) {
+    // 本人が書いた、この行についてのメモの件数も同じ場所に添える。
+    if (folds.isNotEmpty || item.notes != null) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          foldLine(unassignedScope, folds),
+          if (folds.isNotEmpty) foldLine(unassignedScope, folds),
+          if (item.notes != null) itemNotesLine(item),
           _unassignedRowActions(item),
         ],
       );

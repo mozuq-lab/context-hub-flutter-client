@@ -122,6 +122,14 @@ extension HubProjectResume on HubViewState {
     );
   }
 
+  /// 長く見直していないものが「いつかやる」にないときの文。再開を考える日を決めたプロジェクトは、見直した日を問わず数えないので、そう添える。
+  String somedayReviewedLabel(int days) {
+    final total = repo.somedayEntries.length,
+        dated = repo.somedayEntries.where((e) => e.resumeOn != null).length;
+    if (dated == 0) return '「いつかやる」の$total件は、すべて$days日以内に見直しています。';
+    return '「いつかやる」の$total件に、$days日以上見直していないものはありません（再開を考える日を決めたプロジェクト$dated件は数えていません）。';
+  }
+
   /// ホームの「再開を考えるプロジェクト」。日が来たものがなければ空。
   List<Widget> resumeHome() {
     final today = hubToday(), due = repo.dueResumes(today);

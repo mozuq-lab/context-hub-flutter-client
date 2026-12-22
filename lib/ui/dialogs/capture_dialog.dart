@@ -77,8 +77,13 @@ class AboutItemTarget {
   /// 保存先のプロジェクト。プロジェクト未定ならnull。
   String? get project => scope == unassignedScope ? null : scope;
 
-  /// 書きかけのキー。作業要約が届くと項目のキーが変わるので、置き場・欄・本文から作る。
-  String get draftId => digest('$scope\n${item.section}\n${item.text}');
+  /// 書きかけのキー。本人が足した行動は元の入力が変わらないので、その入力から作る（文面を直しても同じ書きかけを使う）。
+  /// AIの行は作業要約が届くと入力も項目のキーも変わるので、置き場・欄・本文から作る。
+  String get draftId => digest(
+    item.action
+        ? 'action\n${item.inputId}'
+        : '$scope\n${item.section}\n${item.text}',
+  );
 }
 
 class CaptureDialog extends StatefulWidget {
