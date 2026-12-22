@@ -24,6 +24,11 @@ Map<String, String> withoutFirstAction(Map<String, String> files) {
   final features =
       jsonDecode(files[intakeFeaturesPath]!) as Map<String, dynamic>;
   features.remove('project_create_fields');
+  // 項目についてのメモもない（どの項目にも書けるので、残すと「…」が出る）。
+  features['capture_fields'] = [
+    for (final f in features['capture_fields'] as List)
+      if (f != 'about_item') f,
+  ];
   return {...files, intakeFeaturesPath: jsonEncode(features)};
 }
 

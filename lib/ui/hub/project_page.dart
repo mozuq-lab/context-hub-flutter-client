@@ -22,6 +22,7 @@ import 'backlink_section.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
+import 'resume_section.dart';
 import 'item_rows.dart';
 import 'metric_excerpt_section.dart';
 import 'milestone_section.dart';
@@ -277,6 +278,7 @@ extension HubProjectPage on HubViewState {
             key: const Key('project-status-note'),
           ),
         ),
+      ...resumePanel(project, editable),
       projectOutcome(project, editable),
       projectNotDoing(project, editable),
       projectArea(project, editable),

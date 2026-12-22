@@ -736,6 +736,17 @@ class HubController extends ChangeNotifier {
     }
   }
 
+  /// 再開を考える日を付けた・外す依頼を、対応する本体にだけ、選べる範囲の日で送る。[on]がnullなら日を外す。
+  static void _checkResume(HubRepository parsed, String? on, String today) {
+    final limits = parsed.intakeFeatures.resumeLimits;
+    if (!parsed.intakeFeatures.projectResume || limits == null) {
+      throw StateError('Mac miniの本体が「再開を考える日」に対応していません。本体を更新してください。');
+    }
+    if (on != null && !projectResumeDateAllowed(on, today, limits.maxDays)) {
+      throw StateError('再開を考える日は、明日から${limits.maxDays}日以内の日にしてください。');
+    }
+  }
+
   /// 新しいプロジェクトの最初の次の一手として引き継ぐ依頼をした行には、反映されるまで、ほかの依頼を重ねない
   /// （作成が反映されると行は元の一覧から外れ、後から届いた依頼を本体が断るため）。
   static NowItemRef? _refuseTaken(HubRepository parsed, NowItemRef? item) {

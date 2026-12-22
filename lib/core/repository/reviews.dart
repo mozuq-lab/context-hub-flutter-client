@@ -203,6 +203,8 @@ extension HubRepositoryReviews on HubRepository {
         j.oneOf('target', const ['idea', 'project']);
         j.str('target_id');
         j.oneOf('action', somedayReviewActions);
+        // 次に再開を考える日（任意。nullは外した）。
+        j.optDate('resume_on');
         _somedayReviewTimes[id] = at;
       } catch (error) {
         _problem(e.key, error);
@@ -252,6 +254,7 @@ extension HubRepositoryReviews on HubRepository {
                 title: title,
                 since: e.optDate('since'),
                 reviewed: e.optDate('reviewed'),
+                resumeOn: e.optDate('resume_on'),
               ),
             );
           case 'idea':
@@ -315,6 +318,29 @@ extension HubRepositoryReviews on HubRepository {
     for (final e in somedayEntries)
       if (e.stale(today, intakeFeatures.somedayReviewDays)) e,
   ];
+
+  /// 再開を考える日が来た休止中のプロジェクト（日の古い順。本体の`dueResumes`と同じ）。
+  /// 一覧ができた後に再開・完了にしたもの、統合したものは出さない。
+  List<SomedayEntry> dueResumes(String today) =>
+      [
+        for (final e in somedayEntries)
+          if (e.kind == 'project' &&
+              e.resumeDue(today) &&
+              projects[e.id]?.lifecycle == 'paused' &&
+              projects[e.id]?.merged == false)
+            e,
+      ]..sort((a, b) {
+        final order = a.resumeOn!.compareTo(b.resumeOn!);
+        return order != 0 ? order : a.id.compareTo(b.id);
+      });
+
+  /// 休止中のプロジェクトの、「いつかやる」の一覧の行。なければnull。
+  SomedayEntry? pausedEntryOf(String projectId) =>
+      projects[projectId]?.lifecycle != 'paused'
+      ? null
+      : somedayEntries
+            .where((e) => e.kind == 'project' && e.id == projectId)
+            .firstOrNull;
 
   /// 週次レビューの「見直した」記録（反映を確かめる時刻）と、本体が書く点検の一覧を読む。
   void _readWeeklyReview() {

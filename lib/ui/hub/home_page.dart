@@ -24,6 +24,7 @@ import 'hub_common.dart';
 import 'hub_view.dart';
 import 'insights_section.dart';
 import 'item_actions.dart';
+import 'resume_section.dart';
 import 'progress_section.dart';
 import 'promise_delegation_section.dart';
 import 'revisit_section.dart';
@@ -307,6 +308,8 @@ extension HubHome on HubViewState {
     children.addAll(concernHome());
     // 答え合わせの日が来た決めごと（本体のHOMEと同じく、見直す懸念の次に置く）。
     children.addAll(decisionCheckHome());
+    // 再開を考える日が来た休止中のプロジェクト（本体のHOMEと同じく、答え合わせの次に置く）。
+    children.addAll(resumeHome());
     // 期間のある目標（複数のプロジェクトをまたぐ上位の意図）。
     children.addAll(goalHome());
     // 今週の気づきは、行動につながる欄（次の一手）より前に置く。

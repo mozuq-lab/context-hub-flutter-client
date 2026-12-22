@@ -234,6 +234,7 @@ class SomedayEntry {
     this.label = '',
     this.path,
     this.place,
+    this.resumeOn,
   });
 
   /// item・project・idea。
@@ -256,6 +257,13 @@ class SomedayEntry {
   /// 項目の置き場の名前（プロジェクト名か「プロジェクト未定」）。
   final String? place;
 
+  /// 休止中のプロジェクトの、本人が決めた再開を考える日（YYYY-MM-DD）。決めていない・対応前の本体ではnull。
+  final String? resumeOn;
+
+  /// 再開を考える日が来たか（本体の`projectResumeDue`と同じ）。
+  bool resumeDue(String today) =>
+      resumeOn != null && resumeOn!.compareTo(today) <= 0;
+
   /// 一覧の中で行を区別するキー（種類と対象）。
   String get ref => '$kind:${scope == null ? '' : '$scope:'}$id';
 
@@ -264,8 +272,10 @@ class SomedayEntry {
       reviewed == null ? null : waitingDays(reviewed!, today);
 
   /// 見直していないとみなす行か（最後に見直してから[reviewDays]日以上、または見直した記録がない）。
+  /// 再開を考える日を決めたプロジェクトは、その日まで見直しを求めず、日が来たら「再開を考えるプロジェクト」に出すので数えない（本体と同じ）。
   bool stale(String today, int reviewDays) =>
-      reviewed == null || waitingDays(reviewed!, today) >= reviewDays;
+      resumeOn == null &&
+      (reviewed == null || waitingDays(reviewed!, today) >= reviewDays);
 }
 
 /// 「いつかやる」を見直していないとみなす日数の既定（本体の`someday_review_days`がないとき）。

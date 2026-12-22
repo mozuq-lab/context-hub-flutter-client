@@ -140,12 +140,16 @@ class NowItemRef {
     this.after,
     this.rounds,
     this.worked,
+    this.notes,
   });
   final String key, section, label, text, inputId;
 
   /// 作業したAIが作業要約でこの項目を進めたと名指しした、いちばん新しい記録（本体の項目一覧の`worked`）。
   /// 名指しのない項目・名指しを知らない本体・形の合わない記録ではnull。
   final ItemWorked? worked;
+
+  /// 本人がこの項目について書いたメモ（本体の項目一覧の`notes`）。書いていない項目・知らない本体・形の合わないときはnull。
+  final ItemNotes? notes;
 
   /// 定例の続き具合（本体のitem-rounds）。回の記録のない定例・繰り返しのない項目・続き具合を知らない本体ではnull。
   final ItemRounds? rounds;
@@ -341,6 +345,43 @@ class ItemWorked {
   }
 }
 
+/// 本人が項目について書いたメモのまとめ（本体のnowItemSchemaの`notes`）。[count]は全部の件数、[on]は最後のメモの日（YYYY-MM-DD）、
+/// [inputIds]はメモの入力ID（新しい順に20件まで）。
+class ItemNotes {
+  const ItemNotes({
+    required this.count,
+    required this.on,
+    required this.inputIds,
+  });
+  final int count;
+  final String on;
+  final List<String> inputIds;
+
+  /// 項目一覧の`notes`。形が合わなければnull（項目一覧の全体は捨てない）。
+  static ItemNotes? tryParse(Object? raw) {
+    if (raw is! Map ||
+        raw['count'] is! int ||
+        !validScheduleDate(raw['on']) ||
+        raw['input_ids'] is! List) {
+      return null;
+    }
+    final count = raw['count'] as int, ids = raw['input_ids'] as List;
+    if (ids.isEmpty ||
+        ids.length > count ||
+        ids.any((id) => id is! String || !_inputIdPattern.hasMatch(id))) {
+      return null;
+    }
+    return ItemNotes(
+      count: count,
+      on: raw['on'] as String,
+      inputIds: List<String>.from(ids),
+    );
+  }
+
+  /// 行に添える短い表示。
+  String get label => 'メモ$count件（最後は$on）';
+}
+
 /// 作業したAIの名指しの表示（「作業したAI（Claude Code）が2026-12-10に「進めた」と添えた」）。名指しがなければnull。
 String? workedLabel(NowItemRef item) {
   final w = item.worked;
@@ -348,13 +389,15 @@ String? workedLabel(NowItemRef item) {
   return '作業したAI${w.tool == null ? '' : '（${w.tool}）'}が${w.on}に「${w.stateLabel}」と添えた';
 }
 
-/// 取りかかり中の項目が最後に動いた日（本体のprogressMovedと同じ）: 印・ひとことの更新と、作業したAIの名指しの新しいほう。
-String progressMoved(NowItemRef item) {
-  final updated = item.progressUpdated!, worked = item.worked?.on;
-  return worked != null && worked.compareTo(updated) > 0 ? worked : updated;
-}
+/// 取りかかり中の項目が最後に動いた日（本体のprogressMoved・progressTouchedと同じ）:
+/// 印・ひとことの更新と、作業したAIの名指しと、本人が書いた項目についてのメモのいちばん新しい日。
+String progressMoved(NowItemRef item) => [
+  item.progressUpdated!,
+  ?item.worked?.on,
+  ?item.notes?.on,
+].reduce((a, b) => b.compareTo(a) > 0 ? b : a);
 
-/// 印もひとことも、作業要約での名指しも[staleDays]日以上ない取りかかり中か。
+/// 印もひとことも、作業要約での名指しも、項目についてのメモも[staleDays]日以上ない取りかかり中か。
 bool progressStale(NowItemRef item, String today, int staleDays) =>
     item.progressing && waitingDays(progressMoved(item), today) >= staleDays;
 

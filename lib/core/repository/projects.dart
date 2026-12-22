@@ -329,7 +329,10 @@ extension HubRepositoryProjects on HubRepository {
             (j.containsKey('note') &&
                 (j['to'] == 'active' ||
                     !validStatusNote(j['note']) ||
-                    normalizeDayNote(j['note'] as String) != j['note']))) {
+                    normalizeDayNote(j['note'] as String) != j['note'])) ||
+            // 再開を考える日（任意）は、休止にした記録にだけ付く。
+            (j.containsKey('resume_on') &&
+                (j['to'] != 'paused' || !validScheduleDate(j['resume_on'])))) {
           throw const FormatException();
         }
         _statusChanges[j['id'] as String] = j;

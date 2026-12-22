@@ -3,7 +3,11 @@ import 'dart:convert';
 import 'happened.dart' show defaultMaxBackdateDays;
 import 'models.dart' as models show itemEfforts, outOfScopeReason;
 import 'models.dart'
-    show askQuestionChars, researchQuestionChars, somedayReviewDaysDefault;
+    show
+        ProjectResumeLimits,
+        askQuestionChars,
+        researchQuestionChars,
+        somedayReviewDaysDefault;
 import 'decision_checks.dart' show DecisionCheckLimits, decisionCheckOutcomes;
 import 'due_load.dart' show DueLoadSettings;
 
@@ -42,6 +46,7 @@ class IntakeFeatures {
     this.notDoingLimits,
     this.waitRepliesMax,
     this.statusNoteLimits,
+    this.resumeLimits,
     this.actionFields = const {},
     this.contextLimits,
     this.areaLimits,
@@ -159,6 +164,16 @@ class IntakeFeatures {
   /// 休止・完了にするときに締めのひとことを添えられる。
   bool get statusNote =>
       operations.contains('project-status') && statusNoteLimits != null;
+
+  /// 休止にするときと休止中の見直しに添える、再開を考える日の上限と候補（`project_resume`）。対応前の本体はnull。
+  /// 対応前の本体は日付のある依頼を断るので、日付の欄を出さない。
+  final ProjectResumeLimits? resumeLimits;
+
+  /// 休止にするとき（project-status）と休止中の見直し（someday-reviewのkeep）に、再開を考える日を付けられる。
+  bool get projectResume =>
+      operations.contains('project-status') &&
+      operations.contains('someday-review') &&
+      resumeLimits != null;
 
   /// 行動の追加（kind: action）に添えて、行動の記録として一緒に付けられる欄（`action_fields`）。
   /// `effort`は手間の目安、`contexts`は場所・道具の札。
@@ -430,6 +445,9 @@ class IntakeFeatures {
   /// メモ・作業要約を、前のメモの続きとして送れる（`continues`）。
   bool get continues => captureFields.contains('continues');
 
+  /// 次の一手・未解決を1つ選んで、その項目についてのメモを送れる（`about_item`）。
+  bool get aboutItem => captureFields.contains('about_item');
+
   /// 古くなった候補を却下できる。
   bool get staleReject => reviewRejects.contains('stale');
 
@@ -602,6 +620,12 @@ class IntakeFeatures {
           {'max_chars': final int chars, 'max_lines': final int lines}
               when chars >= 1 && lines >= 1 =>
             (maxChars: chars, maxLines: lines),
+          _ => null,
+        },
+        resumeLimits: switch (m['project_resume']) {
+          {'max_days': final int maxDays, 'months': final List months}
+              when maxDays >= 1 && months.every((v) => v is int && v >= 1) =>
+            (maxDays: maxDays, months: [for (final v in months) v as int]),
           _ => null,
         },
         actionFields: {

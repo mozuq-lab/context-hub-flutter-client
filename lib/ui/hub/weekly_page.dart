@@ -18,6 +18,7 @@ import 'hub_common.dart';
 import 'hub_view.dart';
 import 'insights_section.dart';
 import 'item_actions.dart';
+import 'resume_section.dart';
 import 'item_rows.dart';
 import 'progress_section.dart';
 import 'project_actions.dart';
@@ -104,7 +105,10 @@ extension HubWeekly on HubViewState {
     ),
     'someday': (
       body: weeklySomedayStep,
-      remaining: (now) => repo.staleSomedayEntries(hubToday(now)).length,
+      // 再開を考える日が来た休止中のプロジェクトも、この段で決める（見直していない件数には数えない）。
+      remaining: (now) =>
+          repo.staleSomedayEntries(hubToday(now)).length +
+          repo.dueResumes(hubToday(now)).length,
     ),
     'finish': (body: weeklyFinishStep, remaining: (_) => null),
   };

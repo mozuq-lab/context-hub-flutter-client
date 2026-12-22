@@ -2,6 +2,14 @@
 
 2026-11-01。架空サンプル・一時Vault・専用エミュレーターを使用した確認結果です。実Vault・実モデル・Gateway・同期サービスへの接続や設定反映は含みません。
 
+## 項目についてのメモと再開を考える日（2026-12-22）
+
+- 本体の固定参照を、項目についてのメモ（`item-notes`）と再開を考える日（`project-resumes`）を加えた本体のブランチ（mozuq-lab/context-hub の `claude/project-thread-nuqcpn`）のコミットへ付け替え、fixtureを作り直した。
+- `test/item_notes_resumes_test.dart`で確認: 項目一覧の`notes`の読み方と形の合わないものの扱い、Dartが保存した項目についてのメモ・日付きの休止・日を変える／外す見直しを固定参照の本体が受理して一覧に載せること（`scripts/check_request_protocol.mjs`・`check_project_status_protocol.mjs`）、メモの入力画面で種類とプロジェクトを固定すること、片付いた項目の詳細・記録の画面との行き来、日が来たものだけをホームに出すこと、対応前の本体・範囲の外の日を送らないこと。
+- 日の範囲・見直していない行・止まった取りかかり中の数え方は、本体の規則の例（`test/rule_cases_test.dart`）と一致。
+- Linux上のFlutter 3.47.9で静的解析の指摘なし。`flutter test`の全件が成功。
+- 未検証: Mac・Androidの実機での表示と操作（ネイティブ側の変更はありません）。
+
 ## やらないこと・連絡待ちの「返事が来たかも」・文書のリンクの確かめ（2026-12-19）
 
 - Linux上のFlutter 3.47.9で、静的解析の指摘なし。本体の固定参照は、やらないこと（`project.md`の`not_doing`・外す理由`out-of-scope`と`not_doing_line`）と「返事が来たかも」（`90_system/wait-replies.json`・`item-wait-reply`）を加えた本体の main（2ea1120。ほぼ同じ行のまとめも含む）です。読取fixtureは再生成しました（差は対応表の`item-wait-reply`・`project_not_doing`・`wait_replies`と、日時など）。

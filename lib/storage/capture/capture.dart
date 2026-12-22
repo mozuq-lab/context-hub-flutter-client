@@ -12,6 +12,7 @@ class CaptureDraft {
     this.happenedOn,
     this.maxBackdateDays = defaultMaxBackdateDays,
     this.continues,
+    this.aboutItem,
     this.reference = false,
     this.referenceTitle,
     this.referenceTitleMax = referenceTitleChars,
@@ -39,6 +40,9 @@ class CaptureDraft {
 
   /// 続きとして書いたときの前のメモの入力ID（訂正を除いた元の入力）。対応した本体にだけ送る。
   final String? continues;
+
+  /// 項目についてのメモで選んだ項目のキー（置き場は[project]。省くとプロジェクト未定）。メモにだけ付け、対応した本体にだけ送る。
+  final String? aboutItem;
 
   /// 出来事の日付をさかのぼれる日数。本体が`intake-features.json`で示す値（画面で選べる範囲と同じ）を渡す。
   final int maxBackdateDays;
@@ -79,7 +83,12 @@ extension CaptureServiceCapture on CaptureService {
         (draft.continues != null &&
             (!inputIdPattern.hasMatch(draft.continues!) ||
                 draft.gitDraftId != null ||
-                draft.kind == 'action'))) {
+                draft.kind == 'action')) ||
+        (draft.aboutItem != null &&
+            (!RegExp(r'^[a-f0-9]{64}$').hasMatch(draft.aboutItem!) ||
+                draft.kind != 'memo' ||
+                draft.continues != null ||
+                draft.gitDraftId != null))) {
       throw const FormatException('本文は1〜8000文字、種別とprojectは有効な値を指定してください。');
     }
     if (draft.referenceTitle != null &&
@@ -139,6 +148,7 @@ extension CaptureServiceCapture on CaptureService {
             ],
           if (draft.happenedOn != null) ['happened_on', draft.happenedOn],
           if (draft.continues != null) ['continues', draft.continues],
+          if (draft.aboutItem != null) ['about_item', draft.aboutItem],
           if (draft.reference) ['reference', draft.referenceTitle],
           if (file != null) ['attachment', file.name, file.bytes],
         ]),
@@ -157,6 +167,7 @@ extension CaptureServiceCapture on CaptureService {
           'meta': ?meta,
         'happened_on': ?draft.happenedOn,
         'continues': ?draft.continues,
+        'about_item': ?draft.aboutItem,
         if (draft.reference) 'reference': true,
         'reference_title': ?draft.referenceTitle,
       },

@@ -15,6 +15,7 @@ import 'milestone_section.dart';
 import 'hub_view.dart';
 import 'fold_section.dart';
 import 'item_actions.dart';
+import 'item_notes_section.dart';
 import 'item_detail_page.dart';
 import 'progress_section.dart';
 import 'someday_page.dart';
@@ -421,6 +422,7 @@ extension HubItemRows on HubViewState {
         enabled: o.progress && !o.progressPending,
       ),
       ...stepsMenu(project.id, item, tag, o.steps && !o.stepsPending),
+      ...itemNoteMenu(project.id, item, tag),
       if (!o.scheduling)
         PopupMenuItem(
           key: Key('schedule-$tag'),
@@ -599,6 +601,9 @@ extension HubItemRows on HubViewState {
         // 作業したAIが作業要約で進めたと名指しした日（NOWの本文には書かないため、ここで示す）。
         if (project.itemOf(entry) case final item? when item.worked != null)
           workedLine(item),
+        // 本人が書いた項目についてのメモの件数（中身は項目の詳細に出す）。
+        if (project.itemOf(entry) case final item? when item.notes != null)
+          itemNotesLine(item),
         // 次に話す相手（NOWの本文には相手を書かないため、ここで示す）。
         if (project.itemOf(entry) case final item? when !item.resolved)
           agendaLine(item),

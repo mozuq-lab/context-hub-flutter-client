@@ -77,6 +77,23 @@ const statusNoteChars = 300, statusNoteLines = 3;
 /// 締めのひとことの見出し。休止では再開するときの手がかり、完了ではどうなったか・次に活かすことを書く。
 const statusNoteLabels = {'paused': '再開するときの手がかり', 'done': '締めのひとこと'};
 
+/// 本体と同じ、休止したプロジェクトの再開を考える日を選べる範囲（PROJECT_RESUME_MAX_DAYS。決めた日の翌日から2年）。
+/// 本体が対応しているか・上限・候補の月数は`intake-features.json`の`project_resume`で確かめる（[IntakeFeatures.resumeLimits]）。
+const projectResumeMaxDays = 731;
+
+/// 再開を考える日の候補（決めた日からの月数）と、選べる日数の上限。
+typedef ProjectResumeLimits = ({int maxDays, List<int> months});
+
+/// 再開を考える日として受け付けるか。[decidedOn]は本人が決めた日。本体の`projectResumeDateAllowed`と同じ。
+bool projectResumeDateAllowed(
+  String date,
+  String decidedOn, [
+  int maxDays = projectResumeMaxDays,
+]) =>
+    validScheduleDate(date) &&
+    date.compareTo(decidedOn) > 0 &&
+    date.compareTo(addScheduleDays(decidedOn, maxDays)) <= 0;
+
 /// 整えた締めのひとこと（[normalizeDayNote]と同じ規則で整えたもの）が、本体の検査を通るか。
 bool validStatusNote(Object? value) =>
     validShortNote(value, statusNoteChars, statusNoteLines);

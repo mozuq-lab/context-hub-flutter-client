@@ -50,7 +50,7 @@ extension HubProjectActions on HubViewState {
     }
   }
 
-  Future<void> changeStatus(HubProject project) async {
+  Future<void> changeStatus(HubProject project, {String? initial}) async {
     final hash = project.definitionHash;
     if (hash == null) return;
     final features = repo.intakeFeatures;
@@ -101,6 +101,8 @@ extension HubProjectActions on HubViewState {
         project: project,
         outcomeSupported: features.projectOutcome != null,
         noteLimits: features.statusNote ? features.statusNoteLimits : null,
+        resumeLimits: features.projectResume ? features.resumeLimits : null,
+        initial: initial,
         leftovers: leftovers,
         moveTargets: moveTargets,
         waitingItems: open.length - leftovers.length,
@@ -109,7 +111,12 @@ extension HubProjectActions on HubViewState {
     if (choice == null || !mounted) return;
     // 状態変更が断られる状態（呼び名の変更の反映待ちなど）なら、項目の操作も保存しない。
     try {
-      c.checkProjectStatus(project.id, hash, note: choice.note);
+      c.checkProjectStatus(
+        project.id,
+        hash,
+        note: choice.note,
+        resumeOn: choice.resumeOn,
+      );
     } catch (e) {
       notice(context, HubController.message(e));
       return;
@@ -163,6 +170,7 @@ extension HubProjectActions on HubViewState {
         hash,
         choice.status,
         note: choice.note,
+        resumeOn: choice.resumeOn,
       );
       if (mounted) {
         notice(

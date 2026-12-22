@@ -2,6 +2,27 @@ part of '../capture_dialog.dart';
 
 /// Inputへの保存と、保存結果が不明なときの「同じ操作を確認」。
 extension _CaptureSubmit on _CaptureDialogState {
+  /// 保存する項目のキー。書いている間に作業要約が届いて項目のキーが変わっていれば、同じ欄・同じ本文の今の項目のキーにする
+  /// （見つからなければ開いたときのキーを送り、本体に任せる）。
+  String? get _aboutKey {
+    final about = widget.about;
+    if (about == null) return null;
+    final items =
+        widget.controller.repository?.itemsOf(about.scope) ??
+        const <NowItemRef>[];
+    if (items.any((i) => i.key == about.item.key)) return about.item.key;
+    return items
+            .where(
+              (i) =>
+                  !i.resolved &&
+                  i.section == about.item.section &&
+                  i.text == about.item.text,
+            )
+            .firstOrNull
+            ?.key ??
+        about.item.key;
+  }
+
   Future<void> _settled(CaptureResult r) async {
     if (r.saved) {
       await _finish();
@@ -88,6 +109,7 @@ extension _CaptureSubmit on _CaptureDialogState {
           happenedOn: _canBackdate ? happenedOn : null,
           maxBackdateDays: _maxBackdateDays,
           continues: widget.continues?.sourceId,
+          aboutItem: _aboutKey,
           reference: _canReference && reference,
           referenceTitle: title,
           referenceTitleMax: _referenceTitleMax,

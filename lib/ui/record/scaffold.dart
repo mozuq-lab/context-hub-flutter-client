@@ -95,6 +95,11 @@ extension _RecordScaffold on RecordView {
         listenable: controller,
         builder: (context, _) => correctionPanel(context),
       ),
+    if (const ['memo', 'correction'].contains(record.kind))
+      ListenableBuilder(
+        listenable: controller,
+        builder: (context, _) => aboutItemPanel(context),
+      ),
     if (const ['memo', 'work-summary', 'correction'].contains(record.kind))
       ListenableBuilder(
         listenable: controller,

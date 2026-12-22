@@ -32,16 +32,25 @@ part 'record/backlinks.dart';
 /// 記録の画面。ここには画面の入口（記録を開く`open`と`build`）だけを置き、
 /// 骨組みと欄は`lib/ui/record/`の`part`ファイルの拡張に置く。
 class RecordView extends StatelessWidget {
-  const RecordView({super.key, required this.controller, required this.record});
+  const RecordView({
+    super.key,
+    required this.controller,
+    required this.record,
+    this.onItem,
+  });
   final HubController controller;
   final HubRecord record;
+
+  /// 項目についてのメモから、その項目の詳細を開く（ホームの画面から開いたときだけ渡す。nullなら項目の文だけを示す）。
+  final void Function(String scope, NowItemRef item)? onItem;
   void open(BuildContext context, String id) {
     final r = controller.repository?.records[id];
     if (r != null) {
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => RecordView(controller: controller, record: r),
+          builder: (_) =>
+              RecordView(controller: controller, record: r, onItem: onItem),
         ),
       );
     }

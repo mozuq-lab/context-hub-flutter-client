@@ -16,6 +16,7 @@ import 'agenda_section.dart';
 import 'promise_delegation_section.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
+import 'item_notes_section.dart';
 import 'item_detail_page.dart';
 import 'item_rows.dart';
 import 'progress_section.dart';
@@ -463,6 +464,7 @@ extension HubUnassigned on HubViewState {
         'unassigned-$tag',
         o.steps && !o.stepsPending,
       ),
+      ...itemNoteMenu(unassignedScope, item, 'unassigned-$tag'),
       if (o.movable)
         PopupMenuItem(
           key: Key('unassigned-move-$tag'),
@@ -599,6 +601,7 @@ extension HubUnassigned on HubViewState {
           ),
         if (item.progressing) progressLine(item),
         if (item.worked != null) workedLine(item),
+        if (item.notes != null) itemNotesLine(item),
         foldLine(unassignedScope, repo.foldsInto(unassignedScope, item.key)),
         if (!item.resolved) agendaLine(item),
         if (!item.resolved) promiseLine(item),

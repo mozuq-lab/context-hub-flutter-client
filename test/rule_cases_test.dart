@@ -79,6 +79,35 @@ final Map<String, Object? Function(Map<String, dynamic>)> ruleFunctions = {
     i['unestimated'],
     i['firm'],
   ),
+  'project-resume-date': (i) =>
+      projectResumeDateAllowed(i['date'], i['decided_on']),
+  'someday-stale': (i) => SomedayEntry(
+    kind: 'project',
+    id: 'p',
+    title: 'p',
+    since: null,
+    reviewed: i['reviewed'],
+    resumeOn: i['resume_on'],
+  ).stale(i['today'], somedayReviewDaysDefault),
+  'progress-stale': (i) => progressStale(
+    NowItemRef(
+      key: 'x',
+      section: 'next',
+      label: '',
+      text: 'x',
+      inputId: 'IN-x',
+      progressSince: i['updated'],
+      progressUpdated: i['updated'],
+      worked: i['worked'] == null
+          ? null
+          : ItemWorked(on: i['worked'], state: 'progressed', inputId: 'IN-x'),
+      notes: i['note'] == null
+          ? null
+          : ItemNotes(count: 1, on: i['note'], inputIds: const ['IN-x']),
+    ),
+    i['today'],
+    progressStaleDaysDefault,
+  ),
   'due-load': (i) {
     final settings = DueLoadSettings.tryParse(i['settings'])!;
     final load = dueLoad(

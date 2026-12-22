@@ -45,6 +45,8 @@ export 'hub/hub_view.dart';
 export 'hub/insights_section.dart';
 export 'hub/intake_page.dart';
 export 'hub/item_actions.dart';
+export 'hub/item_notes_section.dart';
+export 'hub/resume_section.dart';
 export 'hub/item_rows.dart';
 export 'hub/metric_excerpt_section.dart';
 export 'hub/milestone_section.dart';

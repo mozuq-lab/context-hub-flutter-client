@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../app/controller.dart';
 import '../../core/happened.dart';
+import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
 import '../../core/people.dart' show HubPerson;
@@ -41,6 +42,7 @@ Future<void> showCapture(
   InsightAnswerTarget? answer,
   HubRecord? continues,
   ResearchResult? research,
+  AboutItemTarget? about,
   void Function(String page)? onNavigate,
 }) async {
   if (c.composing) {
@@ -57,12 +59,26 @@ Future<void> showCapture(
         answer: answer,
         continues: continues,
         research: research,
+        about: about,
         onNavigate: onNavigate,
       ),
     );
   } finally {
     c.composing = false;
   }
+}
+
+/// 項目についてのメモを書く対象の項目。[scope]は置き場（プロジェクトIDかプロジェクト未定）。
+class AboutItemTarget {
+  const AboutItemTarget({required this.scope, required this.item});
+  final String scope;
+  final NowItemRef item;
+
+  /// 保存先のプロジェクト。プロジェクト未定ならnull。
+  String? get project => scope == unassignedScope ? null : scope;
+
+  /// 書きかけのキー。作業要約が届くと項目のキーが変わるので、置き場・欄・本文から作る。
+  String get draftId => digest('$scope\n${item.section}\n${item.text}');
 }
 
 class CaptureDialog extends StatefulWidget {
@@ -73,6 +89,7 @@ class CaptureDialog extends StatefulWidget {
     this.answer,
     this.continues,
     this.research,
+    this.about,
     this.onNavigate,
   });
   final HubController controller;
@@ -91,6 +108,9 @@ class CaptureDialog extends StatefulWidget {
 
   /// 「調べてまとめる」の下書きから資料を作る場合の結果。本文・題・プロジェクトを初期値にし、資料として保存する。
   final ResearchResult? research;
+
+  /// 項目についてのメモを書くときの、選んだ項目。種類はメモ、保存先のプロジェクトは項目の置き場に固定する。
+  final AboutItemTarget? about;
   @override
   State<CaptureDialog> createState() => _CaptureDialogState();
 }
@@ -167,6 +187,7 @@ class _CaptureDialogState extends State<CaptureDialog> {
       answerTo: answer == null ? null : '${answer.runId}/${answer.itemKey}',
       continues: widget.continues?.sourceId,
       research: widget.research?.id,
+      aboutItem: widget.about?.draftId,
     );
     text.addListener(_schedulePersist);
     text.addListener(_scheduleRelated);
@@ -191,7 +212,7 @@ class _CaptureDialogState extends State<CaptureDialog> {
     text.text = _seedText;
     kind = 'memo';
     // 続きは、プロジェクトを指定しなければ本体が前のメモのプロジェクトを引き継ぐ（統合を戻したときも前のメモと一緒に動く）。
-    project = draft?.projectId;
+    project = widget.about?.project ?? draft?.projectId;
     final repo = widget.controller.repository;
     // 統合済みのプロジェクトは統合先にする（統合済みのプロジェクトは選ばせない）。
     if (research?.project case final id?
@@ -277,6 +298,8 @@ class _CaptureDialogState extends State<CaptureDialog> {
                 ? '調べた結果を資料として保存'
                 : widget.continues != null
                 ? '続きを書く'
+                : widget.about != null
+                ? 'この項目についてメモを書く'
                 : widget.draft == null
                 ? '思いつきを、そのまま。'
                 : '下書きから入力を作る',

@@ -4,10 +4,16 @@ import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
 import '../parts.dart';
 import '../save_checks.dart';
+import 'project_resume_dialog.dart';
 
 /// 状態の変更で本人が選んだこと。
 class ProjectStatusChoice {
-  const ProjectStatusChoice(this.status, {this.note, this.items = const {}});
+  const ProjectStatusChoice(
+    this.status, {
+    this.note,
+    this.resumeOn,
+    this.items = const {},
+  });
 
   /// 新しい状態（[projectLifecycles]）。
   final String status;
@@ -15,11 +21,15 @@ class ProjectStatusChoice {
   /// 休止・完了に添える締めのひとこと（整えたもの）。付けないときはnull。
   final String? note;
 
+  /// 休止に添える再開を考える日（YYYY-MM-DD）。決めないときはnull。
+  final String? resumeOn;
+
   /// 残っている項目の行き先（項目キー → `resolve`、または`move:<置き場>`）。そのまま残す項目は含めない。
   final Map<String, String> items;
 }
 
 /// プロジェクトの状態を切り替える。休止・完了にするときは、望む結果を添え、締めのひとこと（[noteLimits]があるとき）と、
+/// 休止なら再開を考える日（[resumeLimits]があるとき）と、
 /// 残っている次の一手・未解決の行き先（そのまま残す・完了／解決にする・別の置き場へ移す）を選べる。
 /// 項目の操作は既存の依頼として、状態の変更より先に保存する（呼び出し側）。モデルは使わない。
 class ProjectStatusDialog extends StatefulWidget {
@@ -28,6 +38,8 @@ class ProjectStatusDialog extends StatefulWidget {
     required this.project,
     this.outcomeSupported = true,
     this.noteLimits,
+    this.resumeLimits,
+    this.initial,
     this.leftovers = const [],
     this.moveTargets = const [],
     this.waitingItems = 0,
@@ -39,6 +51,12 @@ class ProjectStatusDialog extends StatefulWidget {
 
   /// 締めのひとことの上限。本体が対応していなければnullで、ひとことの欄を出さない。
   final ({int maxChars, int maxLines})? noteLimits;
+
+  /// 再開を考える日の候補と上限。本体が対応していなければnullで、日付の欄を出さない。
+  final ProjectResumeLimits? resumeLimits;
+
+  /// 開いたときに選んでおく状態。
+  final String? initial;
 
   /// 残っている次の一手・未解決（行き先を選べるもの）。
   final List<NowItemRef> leftovers;
@@ -54,7 +72,8 @@ class ProjectStatusDialog extends StatefulWidget {
 }
 
 class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
-  String? selected;
+  late String? selected = widget.initial;
+  String? resumeOn;
   final note = TextEditingController();
   final choices = <String, String>{};
 
@@ -161,6 +180,15 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
                   onChanged: (_) => setState(() {}),
                 ),
               ],
+              if (selected == 'paused')
+                if (widget.resumeLimits case final limits?) ...[
+                  const SizedBox(height: 16),
+                  ProjectResumeDateField(
+                    value: resumeOn,
+                    limits: limits,
+                    onChanged: (v) => setState(() => resumeOn = v),
+                  ),
+                ],
               if (closing &&
                   (widget.leftovers.isNotEmpty || widget.waitingItems > 0)) ...[
                 const SizedBox(height: 16),
@@ -231,6 +259,7 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
                   ProjectStatusChoice(
                     selected!,
                     note: noteShown ? normalizeDayNote(note.text) : null,
+                    resumeOn: selected == 'paused' ? resumeOn : null,
                     items: closing ? Map.of(choices) : const {},
                   ),
                 ),

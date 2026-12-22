@@ -391,6 +391,8 @@ extension HubRepositoryNowItems on HubRepository {
       rounds: ItemRounds.tryParse(i['rounds']),
       // 作業したAIの名指し。形が合わないときは名指しだけを出さない。
       worked: r == null ? ItemWorked.tryParse(i['worked']) : null,
+      // 項目についてのメモ（片付いた項目にも残る）。形が合わないときはメモだけを出さない。
+      notes: ItemNotes.tryParse(i['notes']),
     );
   }
 

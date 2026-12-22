@@ -133,4 +133,46 @@ extension _RecordRetryContinuation on RecordView {
       ),
     );
   }
+
+  /// 項目についてのメモで選んだ項目。今の項目に結び付いていれば、その文を示し、押すと項目の詳細を開く。
+  /// 結び付いていない（一覧から外れた）ときは、書いたときの項目の文を示す。
+  Widget aboutItemPanel(BuildContext context) {
+    final repo = controller.repository,
+        root = repo?.correctionChainOf(record.id)?.first,
+        about = root?.metadata['about_item'];
+    if (repo == null || root == null || about is! Map) {
+      return const SizedBox.shrink();
+    }
+    final found = repo.itemOfNote(root.sourceId);
+    final text = found?.item.text ?? about['text'],
+        section = found?.item.section ?? about['section'];
+    if (text is! String) return const SizedBox.shrink();
+    final label =
+        '${section == 'open' ? '未解決' : '次の一手'}「${clip(text.replaceAll(RegExp(r'\s+'), ' '), 80)}」';
+    return Padding(
+      key: const Key('record-about-item'),
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('この項目についてのメモ', style: TextStyle(fontSize: 12)),
+          if (found != null && onItem != null)
+            TextButton(
+              key: const Key('record-about-item-open'),
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                alignment: Alignment.centerLeft,
+              ),
+              onPressed: () => onItem!(found.scope, found.item),
+              child: Text(label, textAlign: TextAlign.left),
+            )
+          else
+            Text(
+              found == null ? '$label（今の一覧にはありません）' : label,
+              style: const TextStyle(fontSize: 13),
+            ),
+        ],
+      ),
+    );
+  }
 }
