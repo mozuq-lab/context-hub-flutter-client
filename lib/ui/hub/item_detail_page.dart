@@ -15,6 +15,7 @@ import 'decision_check_section.dart';
 import 'options_section.dart';
 import 'promise_delegation_section.dart';
 import 'hub_view.dart';
+import 'item_action_list.dart';
 import 'item_actions.dart';
 import 'item_notes_section.dart';
 import 'item_rows.dart';
@@ -72,52 +73,25 @@ extension HubItemDetail on HubViewState {
       );
     }
     // 再読込で項目が見つからなくなったら、開いたときの内容を示し、操作は出さない。
-    final current = (repository.itemsOf(scope) ?? const <NowItemRef>[])
-        .where((i) => i.key == key)
-        .firstOrNull;
-    final item = current ?? opened;
+    final now = itemActionsOf(scope, key), item = now?.item ?? opened;
     final project = scope == unassignedScope ? null : repo.projects[scope];
-    final entry = project == null
-        ? null
-        : [
-            ...project.sections['next']!,
-            ...project.sections['open']!,
-          ].where((e) => e.itemKey == key).firstOrNull;
+    final entry = project?.entryOf(item);
     final tag = key.substring(0, 12);
-    // 行と同じく、片付いた項目・報告の反映を待っている項目・行動にした（新しいプロジェクトへ引き継ぐ）行には、
-    // 印を変える操作を出さない（本体が断るため）。
-    final closed =
-        current == null ||
-        item.resolved ||
-        repo.itemRequestIdFor(key) != null ||
-        (project == null &&
-            (creationNote(item) != null ||
-                (!item.action && repo.takenOver(item.inputId, item.text))));
-    final menu = closed
-        ? const <PopupMenuEntry<VoidCallback>>[]
-        : project == null
-        ? unassignedMenu(item, takeOver: !item.action)
-        : itemMenu(project, item.section, entry, item);
-    // 印の横に置く操作。「…」の操作を鍵で探す。プロジェクト未定の項目は鍵の頭に「unassigned-」が付く
-    // （取りかかり中と手順は、操作名の後ろに付く）。
-    Set<Key> keysOf(String name) => scope == unassignedScope
-        ? {Key('unassigned-$name-$tag'), Key('$name-unassigned-$tag')}
-        : {Key('$name-$tag')};
-    List<Widget> actions(List<String> names) => [
-      for (final name in names)
-        for (final m in menu)
-          if (m is PopupMenuItem<VoidCallback> &&
-              keysOf(name).contains(m.key) &&
-              m.value != null)
+    final closed = now?.closed ?? true;
+    // 印の横に置く操作。「…」の操作を名前で探す。
+    List<Widget> actions(List<ItemOp> ops) => [
+      for (final op in ops)
+        for (final a in now?.actions ?? const <ItemAction>[])
+          if (a.op == op)
             TextButton(
-              key: Key('detail-$name-$tag'),
-              onPressed: busy || !m.enabled ? null : m.value,
-              child: m.child ?? const SizedBox.shrink(),
+              key: Key('detail-${op.id}-$tag'),
+              onPressed: busy || !a.enabled ? null : () => runItemAction(a),
+              child: Text(a.label),
             ),
     ];
     final theme = Theme.of(context), today = hubToday();
     // 資料を添える・変える操作（「…」の「資料を添える」と同じ）。
-    final referenceActions = actions(['references']);
+    final referenceActions = actions([ItemOp.references]);
     final origin = repo.itemOrigin(item);
     final timeline = repo.itemTimeline(scope, item);
     final pending = repo.pendingFor(item);
@@ -143,7 +117,7 @@ extension HubItemDetail on HubViewState {
       String name,
       String label,
       String? value, {
-      List<String> ops = const [],
+      List<ItemOp> ops = const [],
       List<Widget> extra = const [],
     }) {
       final buttons = actions(ops);
@@ -218,7 +192,7 @@ extension HubItemDetail on HubViewState {
                 label:
                     '${scopeTitle(scope)} · ${item.section == 'next' ? '次の一手' : '未解決'} · $state',
               ),
-              if (current == null)
+              if (now == null)
                 const Padding(
                   padding: EdgeInsets.only(bottom: 12),
                   child: NoticeBox('最新の読み込みでは、この項目が見つかりません。開いたときの内容を示しています。'),
@@ -318,7 +292,7 @@ extension HubItemDetail on HubViewState {
                           '見直す日 ${item.reviewAfter}',
                       ].join('・')
                     : null,
-                ops: const ['schedule', 'round-skip', 'round-keep'],
+                ops: const [ItemOp.schedule, ItemOp.roundSkip, ItemOp.roundKeep],
                 extra: [
                   // 定例の直近の回の続き具合（古い回から。○は完了、－は見送り）。本体が数えたときだけ出す。
                   if (item.rounds case final rounds?
@@ -340,13 +314,13 @@ extension HubItemDetail on HubViewState {
                 'effort',
                 '手間の目安',
                 itemEffortLabels[item.effort],
-                ops: const ['effort'],
+                ops: const [ItemOp.effort],
               ),
               mark(
                 'contexts',
                 '場所・道具の札',
                 item.contexts.isEmpty ? null : contextsLabel(item.contexts),
-                ops: const ['contexts'],
+                ops: const [ItemOp.contexts],
               ),
               mark(
                 'steps',
@@ -366,7 +340,7 @@ extension HubItemDetail on HubViewState {
                         ),
                       ),
                 ],
-                ops: const ['steps', 'steps-back'],
+                ops: const [ItemOp.steps, ItemOp.stepsBack],
               ),
               mark(
                 'progress',
@@ -374,13 +348,13 @@ extension HubItemDetail on HubViewState {
                 item.progressing
                     ? progressDetail(item, today, progressStaleDays)
                     : null,
-                ops: const ['progress-start', 'progress-note', 'progress-stop'],
+                ops: const [ItemOp.progressStart, ItemOp.progressNote, ItemOp.progressStop],
               ),
               mark(
                 'wait',
                 '連絡待ち',
                 item.waiting ? waitingLabel(item, today) : null,
-                ops: const ['wait', 'unwait'],
+                ops: const [ItemOp.wait, ItemOp.unwait],
               ),
               mark(
                 'agenda',
@@ -388,19 +362,19 @@ extension HubItemDetail on HubViewState {
                 item.agendaPerson == null
                     ? null
                     : '${agendaName(item.agendaPerson!)}と話す',
-                ops: const ['agenda', 'agenda-done'],
+                ops: const [ItemOp.agenda, ItemOp.agendaDone],
               ),
               mark(
                 'promise',
                 '頼まれたこと',
                 item.promised ? promiseDetail(item, today) : null,
-                ops: const ['promise', 'promise-clear'],
+                ops: const [ItemOp.promise, ItemOp.promiseClear],
               ),
               mark(
                 'delegation',
                 'AIに任せる',
                 item.delegated ? delegationDetail(item, today) : null,
-                ops: const ['delegate', 'delegate-clear'],
+                ops: const [ItemOp.delegate, ItemOp.delegateClear],
               ),
               // 並べた選択肢（未解決だけ。決めた後は経緯に「◯◯にした」として残る）。
               if (project != null && item.section == 'open')
@@ -422,7 +396,7 @@ extension HubItemDetail on HubViewState {
                           if (!item.resolved) ...pastDecisionCheckLines(scope),
                         ]
                       : const [],
-                  ops: const ['options', 'options-clear'],
+                  ops: const [ItemOp.options, ItemOp.optionsClear],
                 ),
               if (project != null)
                 mark(
@@ -433,7 +407,7 @@ extension HubItemDetail on HubViewState {
                       '${m.title}${repo.milestonesOf(project.id)?.current?.id == m.id ? '（今の節目）' : m.passed ? '（越えた節目）' : ''}',
                     null => null,
                   },
-                  ops: const ['milestone-item', 'milestone-item-clear'],
+                  ops: const [ItemOp.milestone, ItemOp.milestoneClear],
                 ),
               mark(
                 'blocks',
@@ -446,7 +420,7 @@ extension HubItemDetail on HubViewState {
                       style: theme.textTheme.bodySmall,
                     ),
                 ],
-                ops: const ['blocks'],
+                ops: const [ItemOp.blocks],
               ),
               mark(
                 'someday',
@@ -454,7 +428,7 @@ extension HubItemDetail on HubViewState {
                 item.somedaySince == null
                     ? null
                     : '${item.somedaySince}に移した${item.somedayReviewed == null || item.somedayReviewed == item.somedaySince ? '' : '・最後に見直した日 ${item.somedayReviewed}'}',
-                ops: const ['someday'],
+                ops: const [ItemOp.someday],
               ),
               if (dependents.isNotEmpty) ...[
                 sectionTitle(

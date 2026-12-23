@@ -8,6 +8,7 @@ import '../dialogs/milestones_dialog.dart';
 import '../notice.dart';
 import '../parts.dart';
 import 'hub_view.dart';
+import 'item_action_list.dart';
 
 /// プロジェクトの節目（本人が置く区切り）と、次の一手・未解決の振り分け。
 /// プロジェクトの画面の欄と、行の「…」の操作・行の下の表示。
@@ -20,7 +21,7 @@ extension HubMilestones on HubViewState {
       (repo.milestonesOf(project.id)?.milestones.isNotEmpty ?? false);
 
   /// 「…」に並べる、節目への振り分けの操作。依頼が反映待ちの間は出さない。
-  List<PopupMenuEntry<VoidCallback>> milestoneMenu(
+  List<ItemAction> milestoneMenu(
     HubProject project,
     NowItemRef item,
     String tag,
@@ -38,21 +39,23 @@ extension HubMilestones on HubViewState {
     final inMilestone = repo.milestoneOfItem(project.id, item) != null;
     return [
       if (open.isNotEmpty)
-        PopupMenuItem(
+        ItemAction(
+          ItemOp.milestone,
           key: Key('milestone-item-$tag'),
-          value: () => milestoneItem(project, item),
-          child: Text(inMilestone ? '別の節目へ移す' : '節目に入れる'),
+          run: () => milestoneItem(project, item),
+          label: inMilestone ? '別の節目へ移す' : '節目に入れる',
         ),
       if (inMilestone)
-        PopupMenuItem(
+        ItemAction(
+          ItemOp.milestoneClear,
           key: Key('milestone-item-clear-$tag'),
-          value: () => _sendItemMilestone(
+          run: () => _sendItemMilestone(
             project.id,
             item,
             null,
             saved: '節目から外す依頼を保存しました。Mac miniで処理されると反映されます。',
           ),
-          child: const Text('節目から外す'),
+          label: '節目から外す',
         ),
     ];
   }

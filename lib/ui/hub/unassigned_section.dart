@@ -15,12 +15,12 @@ import 'wait_reply_section.dart';
 import 'agenda_section.dart';
 import 'promise_delegation_section.dart';
 import 'hub_view.dart';
+import 'item_action_list.dart';
 import 'item_actions.dart';
 import 'item_notes_section.dart';
 import 'item_detail_page.dart';
 import 'item_rows.dart';
 import 'progress_section.dart';
-import 'someday_page.dart';
 import 'today_section.dart';
 
 /// プロジェクト未定の項目に出せる操作（true）と、反映を待っている依頼（〜Pending）。[HubUnassigned._unassignedOps]が求める。
@@ -333,14 +333,7 @@ extension HubUnassigned on HubViewState {
           if (o.progressPending && o.records)
             Text('取りかかり中を依頼済み（反映待ち）', style: noteStyle(context)),
           if (more.isNotEmpty)
-            PopupMenuButton<VoidCallback>(
-              key: Key('unassigned-more-$tag'),
-              enabled: !busy,
-              tooltip: 'ほかの操作',
-              icon: const Icon(Icons.more_horiz, size: 18),
-              onSelected: (action) => action(),
-              itemBuilder: (_) => more,
-            ),
+            itemMoreButton(Key('unassigned-more-$tag'), unassignedScope, item),
           if (o.canTake)
             TextButton.icon(
               key: Key('unassigned-take-$tag'),
@@ -447,7 +440,7 @@ extension HubUnassigned on HubViewState {
   }
 
   /// プロジェクト未定の項目の「…」に出す操作。行の「…」と詳細画面で共通に使う。
-  List<PopupMenuEntry<VoidCallback>> unassignedMenu(
+  List<ItemAction> unassignedMenu(
     NowItemRef item, {
     bool takeOver = false,
   }) {
@@ -468,55 +461,39 @@ extension HubUnassigned on HubViewState {
       ),
       ...itemNoteMenu(unassignedScope, item, 'unassigned-$tag'),
       if (o.movable)
-        PopupMenuItem(
+        ItemAction(
+          ItemOp.move,
           key: Key('unassigned-move-$tag'),
           enabled: !c.composing,
-          value: () => moveAction(unassignedScope, item),
-          child: const Text('プロジェクトへ移す'),
+          run: () => moveAction(unassignedScope, item),
+          label: 'プロジェクトへ移す',
         ),
       if (o.creatable)
-        PopupMenuItem(
+        ItemAction(
+          ItemOp.newProject,
           key: Key('unassigned-new-project-$tag'),
           enabled: !c.composing,
-          value: () => newProjectFrom(unassignedScope, item),
-          child: const Text('新しいプロジェクトにする'),
+          run: () => newProjectFrom(unassignedScope, item),
+          label: '新しいプロジェクトにする',
         ),
-      if (o.records && !o.scheduling)
-        PopupMenuItem(
-          key: Key('unassigned-schedule-$tag'),
-          value: () => scheduleItem(unassignedScope, item),
-          child: Text(item.scheduled ? '期日を変える' : '期日を付ける'),
-        ),
-      if (o.effort && !o.effortPending)
-        PopupMenuItem(
-          key: Key('unassigned-effort-$tag'),
-          value: () => effortItem(unassignedScope, item),
-          child: Text(item.effort == null ? '手間の目安を付ける' : '手間の目安を変える'),
-        ),
-      if (o.contexts && !o.contextsPending)
-        PopupMenuItem(
-          key: Key('unassigned-contexts-$tag'),
-          value: () => contextsItem(unassignedScope, item),
-          child: Text(item.contexts.isEmpty ? '場所・道具の札を付ける' : '場所・道具の札を変える'),
-        ),
-      if (o.references && !o.referencesPending)
-        PopupMenuItem(
-          key: Key('unassigned-references-$tag'),
-          value: () => referencesItem(unassignedScope, item),
-          child: Text(item.references.isEmpty ? '資料を添える' : '資料を変える'),
-        ),
-      if (o.wait && !o.waitPending && !o.somedayPending && !item.someday)
-        PopupMenuItem(
-          key: Key('unassigned-wait-$tag'),
-          value: () => waitItem(unassignedScope, item),
-          child: Text(item.waiting ? '連絡待ちを変える' : '連絡待ちにする'),
-        ),
-      if (o.wait && !o.waitPending && item.waiting)
-        PopupMenuItem(
-          key: Key('unassigned-unwait-$tag'),
-          value: () => unwaitItem(unassignedScope, item),
-          child: const Text('連絡待ちを外す'),
-        ),
+      ...sharedItemActions(unassignedScope, 'プロジェクト未定', item, (
+        schedule: o.records && !o.scheduling,
+        effort: o.effort && !o.effortPending,
+        contexts: o.contexts && !o.contextsPending,
+        references: o.references && !o.referencesPending,
+        wait: o.wait && !o.waitPending && !o.somedayPending && !item.someday,
+        unwait: o.wait && !o.waitPending && item.waiting,
+        // 頼まれたこと・AIに任せた項目は、黙って一覧から消えないよう「いつかやる」へ移さない（本体も断る）。
+        someday:
+            o.someday &&
+            !o.somedayPending &&
+            !o.waitPending &&
+            !item.waiting &&
+            !item.promised &&
+            !item.delegated,
+        rounds: o.rounds,
+        calendar: o.calendar,
+      ), prefix: 'unassigned-'),
       ...agendaMenu(
         unassignedScope,
         item,
@@ -538,39 +515,6 @@ extension HubUnassigned on HubViewState {
         enabled: o.records && item.action && delegationAvailable(item),
         prefix: 'unassigned-',
       ),
-      // 頼まれたこと・AIに任せた項目は、黙って一覧から消えないよう「いつかやる」へ移さない（本体も断る）。
-      if (o.someday &&
-          !o.somedayPending &&
-          !o.waitPending &&
-          !item.waiting &&
-          !item.promised &&
-          !item.delegated)
-        PopupMenuItem(
-          key: Key('unassigned-someday-$tag'),
-          value: () => somedayItem(unassignedScope, item),
-          child: Text(item.someday ? '「いつかやる」から戻す' : '「いつかやる」へ移す'),
-        ),
-      if (o.rounds)
-        PopupMenuItem(
-          key: Key('unassigned-round-skip-$tag'),
-          value: () => completeRound(unassignedScope, item, 'skip'),
-          child: Text(occurrenceActionLabels['skip']!),
-        ),
-      if (o.rounds &&
-          item.lagging &&
-          repo.intakeFeatures.roundKeep &&
-          repo.roundKeepRequestIdFor(item.key) == null)
-        PopupMenuItem(
-          key: Key('unassigned-round-keep-$tag'),
-          value: () => keepRound(unassignedScope, item),
-          child: const Text('続いていない定例をそのままにする'),
-        ),
-      if (o.calendar)
-        PopupMenuItem(
-          key: Key('unassigned-calendar-$tag'),
-          value: () => addToCalendar(unassignedScope, 'プロジェクト未定', item),
-          child: const Text('カレンダーに入れる'),
-        ),
     ];
   }
 

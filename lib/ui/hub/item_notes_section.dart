@@ -9,6 +9,7 @@ import '../labels.dart';
 import '../parts.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
+import 'item_action_list.dart';
 
 /// 項目についてのメモ（次の一手・未解決を1つ選んで書くメモ）。書く操作・行の件数・詳細画面の一覧。
 extension HubItemNotes on HubViewState {
@@ -28,17 +29,18 @@ extension HubItemNotes on HubViewState {
   );
 
   /// 「…」の操作に並べる「この項目についてメモを書く」。
-  List<PopupMenuEntry<VoidCallback>> itemNoteMenu(
+  List<ItemAction> itemNoteMenu(
     String scope,
     NowItemRef item,
     String tag,
   ) => [
     if (itemNoteAvailable(scope, item))
-      PopupMenuItem(
+      ItemAction(
+          ItemOp.note,
         key: Key('note-$tag'),
         enabled: !c.composing,
-        value: () => writeItemNote(scope, item),
-        child: const Text('この項目についてメモを書く'),
+        run: () => writeItemNote(scope, item),
+        label: 'この項目についてメモを書く',
       ),
   ];
 

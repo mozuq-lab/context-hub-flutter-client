@@ -11,6 +11,7 @@ import '../parts.dart';
 import '../save_checks.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
+import 'item_action_list.dart';
 import 'item_detail_page.dart';
 
 /// 「AIに任せる」の最後に動いた日（任せた日と、作業したAIが作業要約で名指しした日の新しいほう）。本体のdelegationMovedと同じ。
@@ -77,7 +78,7 @@ extension HubPromiseDelegation on HubViewState {
   }
 
   /// 「…」の操作に並べる、頼まれたことの操作。依頼が反映待ちの間は出さない。
-  List<PopupMenuEntry<VoidCallback>> promiseMenu(
+  List<ItemAction> promiseMenu(
     String scope,
     NowItemRef item,
     String tag, {
@@ -88,22 +89,24 @@ extension HubPromiseDelegation on HubViewState {
       return const [];
     }
     return [
-      PopupMenuItem(
+      ItemAction(
+          ItemOp.promise,
         key: Key('${prefix}promise-$tag'),
-        value: () => promiseItem(scope, item),
-        child: Text(item.promised ? '頼まれたことを変える' : '頼まれたことにする'),
+        run: () => promiseItem(scope, item),
+        label: item.promised ? '頼まれたことを変える' : '頼まれたことにする',
       ),
       if (item.promised)
-        PopupMenuItem(
+        ItemAction(
+          ItemOp.promiseClear,
           key: Key('${prefix}promise-clear-$tag'),
-          value: () => promiseClear(scope, item),
-          child: const Text('頼まれたことから外す（断った・渡した）'),
+          run: () => promiseClear(scope, item),
+          label: '頼まれたことから外す（断った・渡した）',
         ),
     ];
   }
 
   /// 「…」の操作に並べる、AIに任せるの操作。依頼が反映待ちの間は出さない。
-  List<PopupMenuEntry<VoidCallback>> delegationMenu(
+  List<ItemAction> delegationMenu(
     String scope,
     NowItemRef item,
     String tag, {
@@ -114,16 +117,18 @@ extension HubPromiseDelegation on HubViewState {
       return const [];
     }
     return [
-      PopupMenuItem(
+      ItemAction(
+          ItemOp.delegate,
         key: Key('${prefix}delegate-$tag'),
-        value: () => delegateItem(scope, item),
-        child: Text(item.delegated ? 'AIへの任せ方を変える' : 'AIに任せる'),
+        run: () => delegateItem(scope, item),
+        label: item.delegated ? 'AIへの任せ方を変える' : 'AIに任せる',
       ),
       if (item.delegated)
-        PopupMenuItem(
+        ItemAction(
+          ItemOp.delegateClear,
           key: Key('${prefix}delegate-clear-$tag'),
-          value: () => delegateClear(scope, item),
-          child: const Text('AIに任せるのをやめる（自分でやる）'),
+          run: () => delegateClear(scope, item),
+          label: 'AIに任せるのをやめる（自分でやる）',
         ),
     ];
   }

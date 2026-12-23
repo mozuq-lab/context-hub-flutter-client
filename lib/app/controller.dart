@@ -13,10 +13,12 @@ import '../storage/draft_store.dart';
 import '../storage/template_store.dart';
 import '../storage/basket_store.dart';
 import '../storage/recent_store.dart';
+import '../storage/item_op_store.dart';
 import '../storage/state_read_failures.dart';
 import '../core/repository.dart';
 import '../core/attention.dart';
 import '../core/home_widget.dart';
+import '../core/item_ops.dart';
 import '../core/load_timing.dart';
 import '../core/snapshot_cache.dart';
 import '../core/today.dart';
@@ -44,6 +46,7 @@ part 'controller/review_requests.dart';
 part 'controller/project_requests.dart';
 part 'controller/item_requests.dart';
 part 'controller/item_marks.dart';
+part 'controller/item_ops.dart';
 part 'controller/item_mark_requests.dart';
 part 'controller/day_week.dart';
 part 'controller/other_requests.dart';
@@ -361,6 +364,11 @@ class HubController extends ChangeNotifier {
 
   /// [recents]を読み込んだVaultのidentity。読む前に書き換えて、残した履歴を消さないようにする。
   String? _recentsFor;
+
+  /// 項目の「…」でよく使う操作（端末内のみ。項目や置き場の情報は持たないので、Vaultを切り替えても変えない）。
+  late final ItemOpStore itemOpStore = ItemOpStore(access);
+  ItemOpHabits itemOps = const ItemOpHabits();
+  bool _itemOpsLoaded = false;
 
   /// 書きかけのメモ（端末内のみ）。
   late final DraftStore drafts = DraftStore(access);

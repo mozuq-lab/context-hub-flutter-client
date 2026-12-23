@@ -10,6 +10,7 @@ import '../notice.dart';
 import '../parts.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
+import 'item_action_list.dart';
 import 'item_detail_page.dart';
 
 /// 項目に付ける「次に話すこと」の印（登録した人と、その人に会ったときに聞く・伝えること）。
@@ -21,7 +22,7 @@ extension HubAgenda on HubViewState {
 
   /// 「…」の操作に並べる、次に話すことの操作。[prefix]はプロジェクト未定の項目の鍵の頭（`unassigned-`）。
   /// 依頼が反映待ちの間は出さない。登録した人がいなければ、付ける操作は出さない（外す操作は出す）。
-  List<PopupMenuEntry<VoidCallback>> agendaMenu(
+  List<ItemAction> agendaMenu(
     String scope,
     NowItemRef item,
     String tag, {
@@ -32,16 +33,18 @@ extension HubAgenda on HubViewState {
     final current = item.agendaPerson;
     return [
       if (repo.people.isNotEmpty)
-        PopupMenuItem(
+        ItemAction(
+          ItemOp.agenda,
           key: Key('${prefix}agenda-$tag'),
-          value: () => agendaItem(scope, item),
-          child: Text(current == null ? '次に話すことにする' : '話す相手を変える'),
+          run: () => agendaItem(scope, item),
+          label: current == null ? '次に話すことにする' : '話す相手を変える',
         ),
       if (current != null)
-        PopupMenuItem(
+        ItemAction(
+          ItemOp.agendaDone,
           key: Key('${prefix}agenda-done-$tag'),
-          value: () => agendaDone(scope, item),
-          child: const Text('話した（次に話すことから外す）'),
+          run: () => agendaDone(scope, item),
+          label: '話した（次に話すことから外す）',
         ),
     ];
   }
