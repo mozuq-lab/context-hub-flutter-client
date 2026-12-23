@@ -10,6 +10,12 @@ bool _actionCaptureOf(Map<String, dynamic> m) =>
 bool _referenceCaptureOf(Map<String, dynamic> m) =>
     m['operation'] == 'capture' && m['reference'] == true;
 
+/// 項目についてのメモ（capture・about_item: 項目キー）の、選んだ項目のキー。ほかの依頼ではnull。
+String? _aboutItemOf(Map<String, dynamic> m) =>
+    m['operation'] == 'capture' && m['about_item'] is String
+    ? m['about_item'] as String
+    : null;
+
 /// メモ・作業要約・行動・資料として保存するメモ。
 final _captureKind = _IntakeKind(
   const ['capture'],
@@ -41,7 +47,9 @@ final _captureKind = _IntakeKind(
     return readableTitle(doc.body);
   },
   accept: (repo, read, r, ack, input) {
-    if (_actionCaptureOf(read.m) || _referenceCaptureOf(read.m)) {
+    if (_actionCaptureOf(read.m) ||
+        _referenceCaptureOf(read.m) ||
+        _aboutItemOf(read.m) != null) {
       final id = r['inputId'];
       _require(id is String && inputIdPattern.hasMatch(id));
       read.capturedInputId = id as String;
@@ -54,6 +62,13 @@ final _captureKind = _IntakeKind(
     }
     if (_referenceCaptureOf(m)) {
       repo._captureReferenceRequest(item, read.capturedInputId);
+    }
+    // 項目についてのメモは、原文が届くまで「メモを保存済み（反映待ち）」として項目の詳細に示す。
+    if (_aboutItemOf(m) case final key?
+        when item.state == 'waiting' ||
+            (item.state == 'accepted' &&
+                !repo._inputs.containsKey(read.capturedInputId))) {
+      repo._pendingItemNotes.putIfAbsent(key, () => []).add(item.id);
     }
     // 調べた結果から資料として保存したメモは、Vaultに届くまで「保存済み（反映待ち）」として示す（同じ下書きを二重に保存しにくくする）。
     final research = m['meta'] is Map ? (m['meta'] as Map)['research_id'] : null;

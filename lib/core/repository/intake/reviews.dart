@@ -15,11 +15,15 @@ final _somedayReviewKind = _IntakeKind(
             .hasMatch(m['target_id']) &&
         somedayReviewActions.contains(m['action']) &&
         (m['target'] != 'project' || m['action'] == 'keep') &&
+        (!m.containsKey('resume_on') ||
+            (m['target'] == 'project' &&
+                (m['resume_on'] == null ||
+                    validScheduleDate(m['resume_on'])))) &&
         validScheduleDate(m['on']),
   ),
   title: (repo, read) {
     final m = read.m;
-    return '${m['target'] == 'project' ? '休止中のプロジェクトを見直した（そのまま）' : switch (m['action']) {
+    return '${m['target'] == 'project' ? '休止中のプロジェクトを見直した（${!m.containsKey('resume_on') ? 'そのまま' : m['resume_on'] == null ? '再開を考える日を外す' : 'まだ休む・再開を考える日 ${m['resume_on']}'}）' : switch (m['action']) {
             'add' => 'アイデアを「いつかやる」に置く依頼',
             'keep' => '「いつかやる」のアイデアを見直した（そのまま）',
             // しまう操作に対応する前の本体では、始めた・やめたは「いつかやる」から外すだけ。

@@ -11,12 +11,14 @@ final _projectStatusKind = _IntakeKind(
       m['confirmed'] == true &&
           _projectTarget(m) &&
           projectLifecycles.contains(m['status']) &&
-          (note == null || (m['status'] != 'active' && validStatusNote(note))),
+          (note == null || (m['status'] != 'active' && validStatusNote(note))) &&
+          (!m.containsKey('resume_on') ||
+              (m['status'] == 'paused' && validScheduleDate(m['resume_on']))),
     );
   },
   title: (repo, read) {
     final m = read.m, note = normalizeDayNote(read.doc.body);
-    return '状態変更依頼: ${repo.projects[m['project_id']]?.title ?? m['project_id']} → ${projectLifecycleLabels[m['status']]}${note == null ? '' : '（${clip(note.replaceAll('\n', ' / '), 60)}）'}';
+    return '状態変更依頼: ${repo.projects[m['project_id']]?.title ?? m['project_id']} → ${projectLifecycleLabels[m['status']]}${note == null ? '' : '（${clip(note.replaceAll('\n', ' / '), 60)}）'}${m['resume_on'] is String ? '（再開を考える日 ${m['resume_on']}）' : ''}';
   },
   accept: (repo, read, r, ack, input) {
     _require(

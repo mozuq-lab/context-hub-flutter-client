@@ -30,10 +30,15 @@ extension _CaptureDrafts on _CaptureDialogState {
       }
       if (!mounted || text.text != _seedText) return;
       text.text = stored.text;
-      kind = widget.answer != null || widget.research != null
+      kind =
+          widget.answer != null ||
+              widget.research != null ||
+              widget.about != null
           ? 'memo'
           : stored.kind;
-      project = draft != null
+      project = widget.about != null
+          ? widget.about!.project
+          : draft != null
           ? draft.projectId
           : stored.project != null && projects.containsKey(stored.project)
           ? stored.project

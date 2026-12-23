@@ -8,6 +8,7 @@ import '../notice.dart';
 import '../parts.dart';
 import '../save_checks.dart';
 import 'capture_dialog.dart' show showCapture;
+import 'preset_date_field.dart';
 
 /// 決めたことの答え合わせのダイアログ: 解決にするときの「答え合わせの日」の欄（[DecisionCheckDateField]）、
 /// 未解決を解決にする確認（[ResolveDialog]）、答え合わせに答える（[DecisionCheckAnswerDialog]と[answerDecisionCheck]）。
@@ -31,75 +32,19 @@ class DecisionCheckDateField extends StatelessWidget {
   final bool none;
 
   @override
-  Widget build(BuildContext context) {
-    final today = hubToday();
-    final presets = [
-      for (final m in limits.presetMonths)
-        if (decisionCheckDateAllowed(
-          addMonthsClamped(today, m),
-          today,
-          limits.maxDays,
-        ))
-          (label: '$mか月後', date: addMonthsClamped(today, m)),
-    ];
-    final custom =
-        value != null && !presets.any((p) => p.date == value);
-    Future<void> pick() async {
-      final first = DateTime.parse(addScheduleDays(today, 1)),
-          last = DateTime.parse(addScheduleDays(today, limits.maxDays));
-      final current = value != null ? DateTime.parse(value!) : first;
-      final picked = await showDatePicker(
-        context: context,
-        initialDate: current.isBefore(first) || current.isAfter(last)
-            ? first
-            : current,
-        firstDate: first,
-        lastDate: last,
-        helpText: '答え合わせの日',
-      );
-      if (picked != null) onChanged(scheduleDate(picked));
-    }
-
-    return Column(
-      key: const Key('decision-check-date'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        fieldLabel(context, label),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            if (none)
-              ChoiceChip(
-                key: const Key('decision-check-none'),
-                label: const Text('付けない'),
-                selected: value == null,
-                onSelected: (_) => onChanged(null),
-              ),
-            for (final p in presets)
-              ChoiceChip(
-                key: Key('decision-check-${p.label}'),
-                label: Text('${p.label}（${p.date}）'),
-                selected: value == p.date,
-                onSelected: (_) => onChanged(p.date),
-              ),
-            ChoiceChip(
-              key: const Key('decision-check-pick'),
-              label: Text(custom ? value! : '日付を選ぶ…'),
-              selected: custom,
-              onSelected: (_) => pick(),
-            ),
-          ],
-        ),
-        if (none && value != null)
-          fieldNote(
-            context,
-            'この日にホームと週次レビューで「どうだった？」と聞きます。よかった・まずかった・まだ分からないを選んで、ひとことを残せます。',
-            top: 8,
-          ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => PresetDateField(
+    prefix: 'decision-check',
+    value: value,
+    months: limits.presetMonths,
+    maxDays: limits.maxDays,
+    onChanged: onChanged,
+    label: label,
+    help: '答え合わせの日',
+    noneLabel: none ? '付けない' : null,
+    note: none
+        ? 'この日にホームと週次レビューで「どうだった？」と聞きます。よかった・まずかった・まだ分からないを選んで、ひとことを残せます。'
+        : null,
+  );
 }
 
 /// 未解決を解決にする確認。本体が答え合わせに対応していれば、答え合わせの日を選べる。

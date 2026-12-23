@@ -11,7 +11,7 @@ class ItemEvent {
   });
   final DateTime at;
 
-  /// 記録の種類（origin・work（作業したAIの名指し）・schedule・effort・contexts・steps・blocks・wait・progress・someday・resolution）。
+  /// 記録の種類（origin・work（作業したAIの名指し）・note（項目についてのメモ）・schedule・effort・contexts・steps・blocks・wait・progress・someday・resolution）。
   final String kind;
 
   /// 画面に出す文（「期日を付けた（期日 2026-12-05）」など）。
@@ -457,6 +457,11 @@ extension HubRepositoryItemDetail on HubRepository {
         ),
       );
     }
+    // 本人がこの項目について書いたメモ（本体のitem showの'note'と同じ。どの項目のメモかは、本体が項目一覧で決める）。
+    for (final id in item.notes?.inputIds ?? const <String>[]) {
+      final note = _inputs[id], at = note?.at ?? note?.receivedAt;
+      if (at != null) events.add(ItemEvent(at, 'note', 'メモを書いた', id: id));
+    }
     final origin = itemOrigin(item);
     final originAt = origin == null ? null : origin.at ?? origin.receivedAt;
     final out = <ItemEvent>[
@@ -482,6 +487,56 @@ extension HubRepositoryItemDetail on HubRepository {
     return out;
   }
 
+  /// 本人がこの項目について書いたメモ（新しい順）。[record]は元のメモ、[latest]は最新の訂正。原文がまだ届いていなければnull。
+  List<({String inputId, HubRecord? record, HubRecord? latest})> notesOf(
+    NowItemRef item,
+  ) => [
+    for (final id in item.notes?.inputIds ?? const <String>[])
+      (
+        inputId: id,
+        record: _inputs[id],
+        latest: _inputs[id] == null
+            ? null
+            : correctionChainOf(_inputs[id]!.id)?.last ?? _inputs[id],
+      ),
+  ];
+
+  /// 保存したがまだ項目に載っていない、この項目についてのメモの件数。
+  int pendingNotesFor(String itemKey) =>
+      _pendingItemNotes[itemKey]?.length ?? 0;
+
+  /// このメモ（元の入力ID）を書いた項目と置き場。本体が今の項目に結び付けていなければnull。
+  /// 一覧の`notes`に載るのは新しい20件までなので、載っていないメモは、原文に残る書いたときの項目（`about_item`）から今の項目を探す。
+  ({String scope, NowItemRef item})? itemOfNote(String inputId) {
+    for (final scope in [
+      unassignedScope,
+      for (final p in projects.values)
+        if (!p.merged) p.id,
+    ]) {
+      for (final item in itemsOf(scope) ?? const <NowItemRef>[]) {
+        if (item.notes?.inputIds.contains(inputId) ?? false) {
+          return (scope: scope, item: item);
+        }
+      }
+    }
+    final about = _inputs[inputId]?.metadata['about_item'];
+    if (about is! Map || about['project_id'] is! String) return null;
+    final written = about['project_id'] as String,
+        scope = projects[written]?.mergeTarget ?? written,
+        items = itemsOf(scope) ?? const <NowItemRef>[];
+    final item =
+        items.where((i) => i.key == about['item_key']).firstOrNull ??
+        items
+            .where(
+              (i) =>
+                  !i.resolved &&
+                  i.section == about['section'] &&
+                  i.text == about['text'],
+            )
+            .firstOrNull;
+    return item == null ? null : (scope: scope, item: item);
+  }
+
   /// この項目への、反映を待っている依頼の種類（画面に出す名前）。
   List<String> pendingFor(NowItemRef item) {
     final key = item.key;
@@ -502,6 +557,7 @@ extension HubRepositoryItemDetail on HubRepository {
       if (_outstandingProgress.containsKey(key)) '取りかかり中',
       if (_outstandingSomedays.containsKey(key)) '「いつかやる」',
       if (_outstandingItemMilestones.containsKey(key)) '節目',
+      if (pendingNotesFor(key) case final n when n > 0) 'メモ$n件',
     ];
   }
 

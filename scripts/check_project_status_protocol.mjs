@@ -22,6 +22,7 @@ try{
  assert.equal((await readProjects(config)).find(p=>p.id===packet.project_id).status,packet.status);
  const changes=await readProjectStatusChanges(vault);assert.equal(changes.length,changesBefore+1);
  const note=packet.text.trim()===''?undefined:changes.find(c=>c.source_event_id===packet.request_id).note;
+ assert.equal(changes.find(c=>c.source_event_id===packet.request_id).resume_on,packet.resume_on);
  if(packet.text.trim()!=='')assert.ok(note,'締めのひとことが記録されていない');
  assert.equal(await vault.read(path),raw);
  await rebuildDashboard(config,{now:new Date('2026-11-02T00:00:00Z')});

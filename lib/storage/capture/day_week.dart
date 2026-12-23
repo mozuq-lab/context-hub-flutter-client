@@ -4,13 +4,16 @@ part of '../capture_service.dart';
 extension CaptureServiceDayWeek on CaptureService {
   /// アイデアを「いつかやる」に置く（add）・見直した（keep）・始めた（start）・やめた（drop）、
   /// 休止中のプロジェクトを見直した（keep）ことを記録する依頼。[on]は判断した日（YYYY-MM-DD）。
+  /// [resume]は休止中のプロジェクトの次に再開を考える日（`on`がnullなら日を外す）。省くと日を決めない見直し。
+  /// 対応する本体にだけ送る（呼び出し側が`project_resume`を確かめる）。
   Future<CaptureResult> saveSomedayReview(
     String operationId,
     String target,
     String targetId,
     String action,
-    String on,
-  ) => _serial(() async {
+    String on, {
+    ({String? on})? resume,
+  }) => _serial(() async {
     if (!_uuid.hasMatch(operationId) ||
         !const ['idea', 'project'].contains(target) ||
         !(target == 'idea'
@@ -19,6 +22,9 @@ extension CaptureServiceDayWeek on CaptureService {
             .hasMatch(targetId) ||
         !somedayReviewActions.contains(action) ||
         (target == 'project' && action != 'keep') ||
+        (resume != null &&
+            (target != 'project' ||
+                (resume.on != null && !validScheduleDate(resume.on)))) ||
         !validScheduleDate(on)) {
       throw const FormatException('「いつかやる」の見直しを確認してください。');
     }
@@ -28,6 +34,7 @@ extension CaptureServiceDayWeek on CaptureService {
       'target_id': targetId,
       'action': action,
       'on': on,
+      if (resume != null) 'resume_on': resume.on,
       'confirmed': true,
     };
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');

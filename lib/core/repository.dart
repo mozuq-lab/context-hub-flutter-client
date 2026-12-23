@@ -348,6 +348,9 @@ class HubRepository {
   final Map<String, SharedPreference> sharedPreferences = {};
   final Map<String, String> _outstandingDrafts = {};
 
+  /// 保存したがまだ項目一覧に載っていない、項目についてのメモの依頼（項目キー→受付IDの一覧）。
+  final Map<String, List<String>> _pendingItemNotes = {};
+
   /// プロジェクトID → 反映待ちの「NOWを生成版に戻す」依頼のREQ ID。
   final Map<String, String> _outstandingConflicts = {};
 

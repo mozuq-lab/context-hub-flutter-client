@@ -18,7 +18,9 @@ extension _CaptureTemplates on _CaptureDialogState {
         selection: TextSelection.collapsed(offset: next.cursor),
       );
       // ひな形の既定のプロジェクトは、未指定のときだけ使う（本人が選んだものを変えない）。
+      // 項目についてのメモは項目の置き場に保存するので使わない（プロジェクト未定の項目が別のプロジェクトのメモになる）。
       if (widget.draft == null &&
+          widget.about == null &&
           project == null &&
           preset != null &&
           projects.containsKey(preset)) {

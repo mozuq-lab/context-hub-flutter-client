@@ -100,12 +100,14 @@ class ProjectDefinitionDraft {
 /// プロジェクトの状態・統合・作成・NOWを生成版に戻す・領域・名前と別名とキーワード。
 extension CaptureServiceProjects on CaptureService {
   /// プロジェクトの状態の変更の依頼。[note]は休止・完了に添える締めのひとこと（任意。本文として送る）。
-  /// ひとことは対応する本体にだけ送る（呼び出し側が`project_status_note`を確かめる）。
+  /// [resumeOn]は休止にするときに添える再開を考える日（任意）。
+  /// ひとことと日付は対応する本体にだけ送る（呼び出し側が`project_status_note`・`project_resume`を確かめる）。
   Future<CaptureResult> saveProjectStatus(
     String operationId,
     HubProject project,
     String status, {
     String? note,
+    String? resumeOn,
   }) => _serial(() async {
     final hash = project.definitionHash;
     final text = note == null ? null : normalizeDayNote(note);
@@ -122,11 +124,16 @@ extension CaptureServiceProjects on CaptureService {
         '締めのひとことは、休止・完了にするときに$statusNoteLines行・$statusNoteChars文字以内で入力してください。',
       );
     }
+    if (resumeOn != null &&
+        (status != 'paused' || !validScheduleDate(resumeOn))) {
+      throw const FormatException('再開を考える日は、休止にするときだけ指定できます。');
+    }
     final fields = <String, dynamic>{
       'operation': 'project-status',
       'project_id': project.id,
       'project_hash': hash,
       'status': status,
+      'resume_on': ?resumeOn,
       'confirmed': true,
     };
     // ひとことのない依頼は、対応前と同じ確認情報にする（保存結果が不明な操作の確認を変えない）。

@@ -1,4 +1,4 @@
-// Dartが保存したNOW項目の完了・解決報告と、本人が追加する次の一手（行動）と「誤りとして外す」報告、期日・見直す日（と繰り返し）・手間の目安・場所・道具の札・連絡待ち・「いつかやる」・次に話すことの依頼、「いつかやる」の見直し、週次レビューの「見直した」、定例の回の完了・見送り、記録に聞くの問い、調べてまとめるの依頼、端末間でそろえる好み、「片付いたかも」の見送り、作業記録の下書きの見送り、下書きから作った入力、メモの続き、メモの訂正のREQを、
+// Dartが保存したNOW項目の完了・解決報告と、本人が追加する次の一手（行動）と「誤りとして外す」報告、期日・見直す日（と繰り返し）・手間の目安・場所・道具の札・連絡待ち・「いつかやる」・次に話すことの依頼、「いつかやる」の見直し、週次レビューの「見直した」、定例の回の完了・見送り、記録に聞くの問い、調べてまとめるの依頼、端末間でそろえる好み、「片付いたかも」の見送り、作業記録の下書きの見送り、下書きから作った入力、メモの続き、項目についてのメモ、メモの訂正のREQを、
 // 手順・領域・整理のやり直しの依頼、先に済ませること・1日の締め（明日へのひとことを消すを含む）・取りかかり中の依頼、続いていない定例の「そのまま」の依頼、ファイルを添えたメモ（files/<受付ID>に置いたファイル）、期日の「必ず」「目安」、期間のある目標の依頼、キーワードの候補の「候補にしない」、連絡待ちの「返事が来たかも」の「違う」、「やらないと決めたこと」として外す報告、ほぼ同じ行としてまとめた行を分ける依頼も含む。
 // 固定参照の本体が受理して反映するかを検査する。fixtureには前回の出力（ファイルの対応表）も渡せる。
 // 4番目の引数に stale を渡すと、古い訂正対象への訂正として本体が受付を断り、理由を記録することを確認する。
@@ -347,9 +347,11 @@ try{
   // 見直しの記録が残り、「いつかやる」の一覧が記録の後に書き直される（アプリは書いた日時で反映を確かめる）。
   assert.deepEqual({target:ack.result.target,targetId:ack.result.targetId,action:ack.result.action,deduped:ack.result.deduped},{target:packet.target,targetId:packet.target_id,action:packet.action,deduped:false});
   const record=(await readSomedayReviews(vault)).records.find(r=>r.id===ack.result.reviewId);
-  assert.deepEqual({target:record.target,id:record.target_id,action:record.action,on:record.on,event:record.source_event_id},{target:packet.target,id:packet.target_id,action:packet.action,on:packet.on,event:packet.request_id});
+  assert.deepEqual({target:record.target,id:record.target_id,action:record.action,on:record.on,resume:record.resume_on,event:record.source_event_id},{target:packet.target,id:packet.target_id,action:packet.action,on:packet.on,resume:packet.resume_on,event:packet.request_id});
   const list=JSON.parse(await vault.read(somedayListPath)),listed=list.entries.some(e=>e.kind===packet.target&&(e.idea_id??e.project_id)===packet.target_id);
   assert.equal(listed,['add','keep'].includes(packet.action));
+  // 次に再開を考える日は、休止中のプロジェクトの行に載る（nullなら外れる）。
+  if(packet.resume_on!==undefined)assert.equal(list.entries.find(e=>e.project_id===packet.target_id).resume_on??null,packet.resume_on);
   // 始めた・やめたアイデアは、しまったアイデアとして一覧に載る。戻すと外れる。
   if(packet.target==='idea')assert.deepEqual((list.closed_ideas??[]).filter(e=>e.idea_id===packet.target_id),['start','drop'].includes(packet.action)?[{idea_id:packet.target_id,action:packet.action,on:packet.on}]:[]);
   assert.ok(Date.parse(list.generated_at)>=Date.parse(record.created_at));
@@ -438,6 +440,12 @@ try{
   const llm=new MockLlm();let calls=0;const complete=llm.complete.bind(llm);llm.complete=(...a)=>{calls++;return complete(...a);};
   await organize(config,llm);assert.equal(calls,0);
   if(packet.meta&&packet.project)assert.ok(!(await vault.read(`10_projects/${packet.project}/NOW.md`)).includes(`${packet.meta.action_from_text} [${packet.meta.action_from_input}](`));
+ }else if(packet.about_item!==undefined){
+  // 項目についてのメモは、選んだ項目の文を添えて保存され、項目一覧の`notes`に載る。項目の状態は変わらない。
+  const scope=packet.project??'_unassigned',saved=(await readInputs(config)).find(i=>i.id===ack.result.inputId);
+  assert.deepEqual({text:saved.text,kind:saved.kind,scope:saved.about_item.project_id,key:saved.about_item.item_key},{text:packet.text,kind:'memo',scope,key:packet.about_item});
+  const item=(await readNowItems(vault,scope)).items.find(i=>i.key===packet.about_item);
+  assert.equal(item.text,saved.about_item.text);assert.equal(item.notes.input_ids[0],saved.id);
  }else if(packet.continues!==undefined){
   // 続きは前のメモにつながり、プロジェクトを選ばなければ前のメモで指定したプロジェクトを引き継ぐ。
   const inputs=await readInputs(config),saved=inputs.find(i=>i.id===ack.result.inputId),parent=inputs.find(i=>i.id===packet.continues);

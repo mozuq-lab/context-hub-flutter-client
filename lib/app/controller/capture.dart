@@ -15,6 +15,9 @@ extension HubControllerCapture on HubController {
     if (draft.continues != null && !repository!.intakeFeatures.continues) {
       throw StateError('Mac miniの本体が「続き」に対応していません。本体を更新してください。');
     }
+    if (draft.aboutItem != null && !repository!.intakeFeatures.aboutItem) {
+      throw StateError('Mac miniの本体が「項目についてのメモ」に対応していません。本体を更新してください。');
+    }
     if (draft.reference && !repository!.intakeFeatures.references) {
       throw StateError('Mac miniの本体が「資料として保存」に対応していません。本体を更新してください。');
     }
@@ -63,6 +66,7 @@ extension HubControllerCapture on HubController {
     String? answerTo,
     String? continues,
     String? research,
+    String? aboutItem,
   }) {
     final target = location;
     return target == null
@@ -73,6 +77,7 @@ extension HubControllerCapture on HubController {
             answerTo: answerTo,
             continues: continues,
             research: research,
+            aboutItem: aboutItem,
           );
   }
 

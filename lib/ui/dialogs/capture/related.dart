@@ -97,6 +97,7 @@ extension _CaptureRelated on _CaptureDialogState {
         !owner.merged &&
         project == null &&
         widget.draft == null &&
+        widget.about == null &&
         !locked;
     return Padding(
       key: Key('related-${hit.root.id}'),

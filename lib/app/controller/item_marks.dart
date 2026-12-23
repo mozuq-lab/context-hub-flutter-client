@@ -417,15 +417,18 @@ extension HubControllerItemMarks on HubController {
   /// 休止中のプロジェクトを見直した（[target]がprojectでkeep）ことを依頼する。判断した日は端末の今日。
   /// 始めた・やめたアイデアは「しまったアイデア」になり、アイデアの一覧から外れる。対応する本体では、
   /// 「いつかやる」に置いていないアイデアもそのまましまえる。
+  /// [resume]は休止中のプロジェクトの次に再開を考える日（`on`がnullなら外す）。省くと、先の日付はそのまま残り、日が来ていれば外れる。
   Future<CaptureResult> requestSomedayReview(
     String target,
     String targetId,
     String action, {
+    ({String? on})? resume,
     DateTime? now,
   }) {
     if (!const ['idea', 'project'].contains(target) ||
         !somedayReviewActions.contains(action) ||
-        (target == 'project' && action != 'keep')) {
+        (target == 'project' && action != 'keep') ||
+        (resume != null && target != 'project')) {
       throw StateError('対象と操作を確認してください。');
     }
     final today = hubToday(now);
@@ -446,6 +449,12 @@ extension HubControllerItemMarks on HubController {
             throw StateError('現状が更新されています。表示を確認してから操作してください。');
           }
           HubController._refuseMerged(parsed, project);
+          if (parsed.projectStatusRequestIdFor(targetId) != null) {
+            throw StateError('このプロジェクトの状態変更は依頼済みです。保存と反映を確認してください。');
+          }
+          if (resume != null) {
+            HubController._checkResume(parsed, resume.on, today);
+          }
         }
         final closing = action == 'start' || action == 'drop';
         final closed = target == 'idea' && parsed.closedIdea(targetId);
@@ -470,16 +479,27 @@ extension HubControllerItemMarks on HubController {
         if (stale) {
           throw StateError('現状が更新されています。表示を確認してから操作してください。');
         }
-        if (action == 'keep' && entry?.reviewed == today) {
+        // 今日見直した後でも、再開を考える日を決める・変える・外す依頼は送れる。日が来た後の「そのまま」も、日を外すので送れる。
+        if (action == 'keep' &&
+            entry?.reviewed == today &&
+            (resume == null
+                ? !(entry?.resumeDue(today) ?? false)
+                : resume.on == entry?.resumeOn)) {
           throw StateError('今日すでに見直しています。');
         }
         if (parsed.somedayReviewRequestIdFor(target, targetId) != null) {
           throw StateError('この「いつかやる」は依頼済みです。保存と反映を確認してください。');
         }
-        return 'someday-review/$target/$targetId/$action/$today/${entry?.reviewed ?? '-'}${closed ? '/closed:${parsed.closedIdeas[targetId]!.on}' : ''}';
+        return 'someday-review/$target/$targetId/$action/$today/${entry?.reviewed ?? '-'}${closed ? '/closed:${parsed.closedIdeas[targetId]!.on}' : ''}${resume != null ? '/resume:${entry?.resumeOn ?? '-'}' : ''}';
       },
-      (service, parsed, operation) =>
-          service.saveSomedayReview(operation, target, targetId, action, today),
+      (service, parsed, operation) => service.saveSomedayReview(
+        operation,
+        target,
+        targetId,
+        action,
+        today,
+        resume: resume,
+      ),
     );
   }
 

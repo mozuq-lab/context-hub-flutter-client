@@ -31,6 +31,14 @@ extension _CaptureForm on _CaptureDialogState {
         key: const Key('continues-previous'),
       ),
     ],
+    if (widget.about case final about?) ...[
+      const SizedBox(height: 12),
+      NoticeBox(
+        '${about.item.section == 'next' ? '次の一手' : '未解決'}「${clip(about.item.text.replaceAll(RegExp(r'\s+'), ' '), 120)}」についてのメモとして保存します。項目の状態は変わりません。'
+        'Mac miniのAI読み取りでは、この項目の話として読みます。',
+        key: const Key('about-item'),
+      ),
+    ],
     if (widget.research != null) ...[
       const SizedBox(height: 12),
       NoticeBox(
@@ -88,7 +96,8 @@ extension _CaptureForm on _CaptureDialogState {
           spacing: 12,
           runSpacing: 8,
           children: [
-            _kindChooser(context),
+            // 項目についてのメモは、種類をメモに固定する。
+            if (widget.about == null) _kindChooser(context),
             if (!locked) _templateMenu(context),
           ],
         ),
@@ -135,7 +144,11 @@ extension _CaptureForm on _CaptureDialogState {
         DropdownMenuItem(
           value: '',
           child: Text(
-            _inheritedTitle == null ? '指定しない' : '前のメモと同じ（$_inheritedTitle）',
+            widget.about != null
+                ? 'プロジェクト未定'
+                : _inheritedTitle == null
+                ? '指定しない'
+                : '前のメモと同じ（$_inheritedTitle）',
           ),
         ),
         // 統合済みのプロジェクトは選ばせない（統合先を選ぶ）。
@@ -148,8 +161,8 @@ extension _CaptureForm on _CaptureDialogState {
             child: Text(p.title, overflow: TextOverflow.ellipsis),
           ),
       ],
-      // 下書きは同じプロジェクトの入力でだけ使用済みになるため、プロジェクトを固定する。
-      onChanged: locked || widget.draft != null
+      // 下書きは同じプロジェクトの入力でだけ使用済みになるため、項目についてのメモは項目の置き場に保存するため、プロジェクトを固定する。
+      onChanged: locked || widget.draft != null || widget.about != null
           ? null
           : (v) {
               _update(() => project = v == '' ? null : v);

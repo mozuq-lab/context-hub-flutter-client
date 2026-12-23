@@ -110,12 +110,14 @@ class DraftStore {
   Future<void> _tail = Future.value();
 
   /// [answerTo]は、今週の気づきの項目へ答えるときの「実行ID/項目キー」。
+  /// [aboutItem]は、項目についてのメモの項目（作業要約が届いてもキーが変わらないよう、置き場・欄・本文から作った値）。
   static String keyFor(
     String identity, {
     String? gitDraftId,
     String? answerTo,
     String? continues,
     String? research,
+    String? aboutItem,
   }) =>
       '$identity\u001f${gitDraftId != null
           ? 'git:$gitDraftId'
@@ -125,6 +127,8 @@ class DraftStore {
           ? 'continue:$continues'
           : research != null
           ? 'research:$research'
+          : aboutItem != null
+          ? 'item:$aboutItem'
           : 'memo'}';
 
   /// 状態ファイルを読めなかった（壊れた内容ではなく、読み出しそのものの失敗）。

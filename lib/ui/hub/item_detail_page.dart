@@ -16,6 +16,7 @@ import 'options_section.dart';
 import 'promise_delegation_section.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
+import 'item_notes_section.dart';
 import 'item_rows.dart';
 import 'progress_section.dart';
 import 'unassigned_section.dart';
@@ -268,6 +269,8 @@ extension HubItemDetail on HubViewState {
                     onPressed: () => open(repo.itemOriginOf(from)!.id),
                   ),
                 ),
+              // 本人がこの項目について書いたメモと「メモを書く」。片付いた項目にも書ける。
+              ...itemNotesSection(context, scope, item),
               if (item.references.isNotEmpty || referenceActions.isNotEmpty) ...[
                 sectionTitle(
                   context,

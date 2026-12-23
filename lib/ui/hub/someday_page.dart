@@ -13,6 +13,7 @@ import '../parts.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
+import 'resume_section.dart';
 
 /// 「いつかやる」の画面と、移す・始める・そのまま・やめる。
 extension HubSomeday on HubViewState {
@@ -110,6 +111,7 @@ extension HubSomeday on HubViewState {
       Text(
         '始める: 項目は元の欄へ戻し、休止中のプロジェクトは進行中にします。アイデアは始めた記録を残し、続けて次の一手を追加できます。\n'
         'そのまま: 見直した日だけを今日にします（一覧の後ろへ回ります）。\n'
+        '${repo.intakeFeatures.projectResume ? 'まだ休む: 休止中のプロジェクトを見直した日を今日にし、次に再開を考える日を決められます。\n' : ''}'
         'やめる: 項目は「誤り（古い情報）」として外し、プロジェクトは完了にし、アイデアは一覧から外します。原文のメモは残ります。'
         '${repo.intakeFeatures.ideaClose ? '\n始めた・やめたアイデアは、アイデアの画面の「しまったアイデア」に移ります（そこから一覧へ戻せます）。' : ''}',
         style: const TextStyle(fontSize: 12),
@@ -178,10 +180,13 @@ extension HubSomeday on HubViewState {
                   : e.reviewed == e.since
                   ? '置いてから$age日'
                   : '見直してから$age日',
+              if (e.resumeOn != null) '再開を考える日 ${e.resumeOn}',
             ].join(' · '),
             style: TextStyle(
               fontSize: 12,
-              color: stale ? Theme.of(context).colorScheme.error : null,
+              color: stale || e.resumeDue(today)
+                  ? Theme.of(context).colorScheme.error
+                  : null,
             ),
           ),
           // 休止したときに残した再開の手がかりを、見直す判断の材料として添える。
@@ -210,14 +215,23 @@ extension HubSomeday on HubViewState {
                   icon: const Icon(Icons.play_arrow_outlined, size: 15),
                   label: const Text('始める'),
                 ),
-                TextButton.icon(
-                  key: Key('someday-keep-$tag'),
-                  onPressed: busy || e.reviewed == today
-                      ? null
-                      : () => keepSomeday(e),
-                  icon: const Icon(Icons.schedule, size: 15),
-                  label: Text(e.reviewed == today ? '今日見直し済み' : 'そのまま'),
-                ),
+                // 休止中のプロジェクトは、対応する本体では次に再開を考える日も選べる。
+                if (project != null && repo.intakeFeatures.projectResume)
+                  TextButton.icon(
+                    key: Key('someday-rest-$tag'),
+                    onPressed: busy ? null : () => restProject(e),
+                    icon: const Icon(Icons.schedule, size: 15),
+                    label: const Text('まだ休む…'),
+                  )
+                else
+                  TextButton.icon(
+                    key: Key('someday-keep-$tag'),
+                    onPressed: busy || e.reviewed == today
+                        ? null
+                        : () => keepSomeday(e),
+                    icon: const Icon(Icons.schedule, size: 15),
+                    label: Text(e.reviewed == today ? '今日見直し済み' : 'そのまま'),
+                  ),
                 TextButton.icon(
                   key: Key('someday-drop-$tag'),
                   onPressed: busy ? null : () => dropSomeday(e, item, project),

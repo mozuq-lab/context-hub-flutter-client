@@ -7,7 +7,25 @@ extension HubWeeklySomedayFinish on HubViewState {
     final today = f.today, features = f.features;
     final body = <Widget>[];
     final days = features.somedayReviewDays,
-        stale = repo.staleSomedayEntries(today);
+        stale = repo.staleSomedayEntries(today),
+        resumes = repo.dueResumes(today);
+    if (resumes.isNotEmpty) {
+      body.addAll([
+        Text(
+          '再開を考えるプロジェクト（${resumes.length}件）',
+          key: const Key('weekly-resumes'),
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          '休止にしたときや見直したときに決めた日が来ました。再開する・まだ休む・完了にするを選んでください。',
+          style: TextStyle(fontSize: 12),
+        ),
+        const SizedBox(height: 8),
+        weeklyCard([for (final e in resumes) resumeRow(e, today)]),
+        const SizedBox(height: 16),
+      ]);
+    }
     body.add(
       Text(
         '今は取り組まないことの置き場です。$days日以上見直していないものについて、始める・そのまま・やめるを選んでください。',
@@ -20,7 +38,7 @@ extension HubWeeklySomedayFinish on HubViewState {
         Text(
           repo.somedayEntries.isEmpty
               ? '「いつかやる」は空です。'
-              : '「いつかやる」の${repo.somedayEntries.length}件は、すべて$days日以内に見直しています。',
+              : somedayReviewedLabel(days),
           key: const Key('weekly-someday-empty'),
         ),
       );

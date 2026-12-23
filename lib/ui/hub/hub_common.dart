@@ -9,6 +9,7 @@ import '../labels.dart';
 import '../parts.dart';
 import '../record_view.dart';
 import 'hub_view.dart';
+import 'item_detail_page.dart';
 import 'search_page.dart';
 
 /// ホームの各画面で共通に使う見出し・タイル・記録の行と、確認の操作。
@@ -33,7 +34,8 @@ extension HubCommon on HubViewState {
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => RecordView(controller: c, record: record),
+          builder: (_) =>
+              RecordView(controller: c, record: record, onItem: openItemDetail),
         ),
       );
     }
@@ -346,7 +348,8 @@ extension HubCommon on HubViewState {
   void openRecordFrom(BuildContext from, HubRecord record) => Navigator.push(
     from,
     MaterialPageRoute(
-      builder: (_) => RecordView(controller: c, record: record),
+      builder: (_) =>
+          RecordView(controller: c, record: record, onItem: openItemDetail),
     ),
   );
 

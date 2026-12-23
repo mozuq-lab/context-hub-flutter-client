@@ -683,6 +683,11 @@ extension HubRepositoryIntake on HubRepository {
         _ => '「まだ分からない」には次に確かめる日を付け、ほかの答えには日を付けないでください。',
       };
     }
+    if (reason is Map && reason['code'] == 'resume-date-refused') {
+      // 本体のprojectResumeMessageと同じ文。
+      final days = reason['max_days'];
+      return '再開を考える日は、決めた日の翌日から${days is int ? days : projectResumeMaxDays}日以内の日にしてください。日を選び直して、もう一度操作してください。';
+    }
     if (reason is Map && reason['code'] == 'options-refused') {
       // 本体のitemOptionsMessageと同じ文。
       return switch (reason['cause']) {

@@ -24,6 +24,11 @@ Map<String, String> withoutRecordScopes(Map<String, String> files) {
       jsonDecode(files[intakeFeaturesPath]!) as Map<String, dynamic>;
   features.remove('item_record_scopes');
   features.remove('action_moves');
+  // 項目についてのメモもない（どの項目にも書けるので、残すと「…」が出る）。
+  features['capture_fields'] = [
+    for (final f in features['capture_fields'] as List)
+      if (f != 'about_item') f,
+  ];
   return {...files, intakeFeaturesPath: jsonEncode(features)};
 }
 
