@@ -442,6 +442,76 @@ final _itemDelegationKind = _itemMarkKind(
   what: 'AIに任せる',
 );
 
+/// 任されたAIが残す質問（MCPのcontexthub_ask_ownerが書く。本人の確認を経ないので`confirmed`はない）。このアプリは書かない。
+final _itemQuestionKind = _IntakeKind(
+  const ['item-question'],
+  check: (repo, m, doc) {
+    final choices = m['choices'], tool = m['tool'];
+    _require(
+      doc.body.trim().isEmpty &&
+          _itemTarget(m) &&
+          validDelegationText(m['question'], 1000) &&
+          (choices == null ||
+              (choices is List &&
+                  choices.isNotEmpty &&
+                  choices.length <= 20 &&
+                  choices.every((c) => validDelegationText(c, 1000)))) &&
+          (tool == null || validDelegationText(tool, 200)),
+    );
+  },
+  title: (repo, read) =>
+      'AIからの質問「${clip(read.m['question'] as String, 60)}」: ${repo._itemTitle(read.m['project_id'], read.m['item_key'])}',
+  accept: (repo, read, r, ack, input) {
+    _ackSameItem(r, read.m);
+    read.recordId = _ackRecordId(r, 'questionId', _questionRecords.prefix);
+  },
+  // 質問の反映待ちは項目の操作を止めないので、項目ごとには覚えない。
+  apply: (repo, read, scan) => repo._itemRequest(
+    read.item,
+    read.m,
+    read.recordId,
+    times: repo._markTimes[_questionRecords]!,
+    outstanding: {},
+    what: 'AIからの質問',
+  ),
+);
+
+/// AIからの質問に答える（answer。答えは本文）か、質問を取り下げる（dismiss。本文は空）依頼。
+final _itemAnswerKind = _IntakeKind(
+  const ['item-answer'],
+  check: (repo, m, doc) => _require(
+    m['confirmed'] == true &&
+        _itemTarget(m) &&
+        m['question_id'] is String &&
+        questionIdPattern.hasMatch(m['question_id']) &&
+        switch (m['action']) {
+          'dismiss' => doc.body.trim().isEmpty,
+          'answer' =>
+            parseQuestionAnswer(doc.body, maxChars: 10000, maxLines: 1000) !=
+                null,
+          _ => false,
+        },
+  ),
+  title: (repo, read) {
+    final m = read.m;
+    final what = m['action'] == 'dismiss'
+        ? 'AIからの質問の取り下げ'
+        : 'AIからの質問への答え「${clip(read.doc.body.trim().replaceAll(RegExp(r'\s+'), ' '), 40)}」';
+    return '$what: ${repo._itemTitle(m['project_id'], m['item_key'])}';
+  },
+  accept: (repo, read, r, ack, input) {
+    _ackSameItem(r, read.m);
+    _require(
+      r['questionId'] == read.m['question_id'] &&
+          r['state'] ==
+              (read.m['action'] == 'dismiss' ? 'dismissed' : 'answered') &&
+          r['deduped'] is bool,
+    );
+    read.received = timestamp(ack['received_at']);
+  },
+  apply: (repo, read, scan) => repo._answerRequest(read.item, read),
+);
+
 /// 期日の依頼の繰り返し（定例）。日にちの指定（day）は本体が期日から決めるので、依頼には含めない。
 bool _validRepeatRequest(Object? value) {
   try {

@@ -39,7 +39,7 @@ extension HubItemOptions on HubViewState {
     }
     return [
       ItemAction(
-          ItemOp.options,
+        ItemOp.options,
         key: Key('options-$tag'),
         run: () => editItemOptions(context, c, scope, item),
         label: item.choosing ? '選択肢を直す' : '選択肢を並べる',

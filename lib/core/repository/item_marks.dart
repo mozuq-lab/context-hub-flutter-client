@@ -259,6 +259,28 @@ extension HubRepositoryItemMarks on HubRepository {
   String? latestDelegationIdFor(String itemKey) =>
       _latestMarkOf(_delegationRecords, itemKey);
 
+  /// 本人の答えを待っている、任されたAIからの質問（聞いた日の古い順。本体のHOMEの「AIからの質問」と同じ範囲）。
+  /// 答え・取り下げを依頼済みのものは含めない。
+  List<({String scope, NowItemRef item})> get waitingQuestions =>
+      [
+        for (final r in delegatedItems)
+          if (questionWaiting(r.item) &&
+              answerRequestIdFor(r.item.key) == null)
+            r,
+      ]..sort((a, b) {
+        final day = a.item.question!.askedOn.compareTo(b.item.question!.askedOn);
+        return day != 0
+            ? day
+            : a.item.question!.askId.compareTo(b.item.question!.askId);
+      });
+
+  /// 反映を待っている、この項目のAIからの質問への答え・取り下げの依頼。
+  String? answerRequestIdFor(String itemKey) => _outstandingAnswers[itemKey];
+
+  /// この項目の最新の質問・答えの記録のID。記録がなければnull。
+  String? latestQuestionIdFor(String itemKey) =>
+      _latestMarkOf(_questionRecords, itemKey);
+
   /// 反映を待っている、この項目への選択肢の依頼（並べる・直す・外す）。
   String? optionsRequestIdFor(String itemKey) => _outstandingOptions[itemKey];
 

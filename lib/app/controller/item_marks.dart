@@ -696,6 +696,59 @@ extension HubControllerItemMarks on HubController {
     );
   }
 
+  /// 任されたAIからの質問に答える（[answer]がnullなら質問を取り下げる）。[askId]は画面に出していた質問のID。
+  /// 答えは任されたAIが次に一覧（MCPのcontexthub_delegated）を読んだときに受け取る。NOW.mdと整理用のモデルには載らない。
+  Future<CaptureResult> requestItemAnswer(
+    String projectId,
+    String itemKey,
+    String askId,
+    String? answer,
+  ) {
+    late ({int answerMaxChars, int answerMaxLines}) limits;
+    String? text;
+    return _requestItemMark(
+      _markAnswer,
+      projectId,
+      itemKey,
+      before: (parsed) {
+        limits = parsed.intakeFeatures.questionLimits!;
+        if (answer == null) return;
+        text = parseQuestionAnswer(
+          answer,
+          maxChars: limits.answerMaxChars,
+          maxLines: limits.answerMaxLines,
+        );
+        if (text == null) {
+          throw StateError(
+            '答えは${limits.answerMaxChars}文字・${limits.answerMaxLines}行までで入力してください。',
+          );
+        }
+      },
+      check: (parsed, found) {
+        final question = found.question;
+        if (question == null || question.askId != askId) {
+          throw StateError('この質問は、別の質問に変わっています。今の質問を確かめてください。');
+        }
+        if (answer == null && !question.open) {
+          throw StateError('取り下げられるのは、答えていない質問だけです。');
+        }
+        if (answer != null && question.answer == text) {
+          throw StateError('答えは変わっていません。');
+        }
+      },
+      key: (parsed, found) =>
+          '$askId/${text == null ? 'dismiss' : digest(text!).substring(0, 16)}',
+      save: (service, operation, item) => service.saveItemAnswer(
+        operation,
+        projectId,
+        item,
+        text,
+        maxChars: limits.answerMaxChars,
+        maxLines: limits.answerMaxLines,
+      ),
+    );
+  }
+
   /// 未解決に選択肢を並べる（[options]は変更後の並びの全体）よう依頼する。nullなら選択肢を外す。
   /// 選択肢はNOW.mdと整理用のモデルへ渡す資料に載らない（NOWには件数だけ）。決めるときは[requestItemResolution]の`chosen`で送る。
   Future<CaptureResult> requestItemOptions(

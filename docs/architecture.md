@@ -205,6 +205,8 @@ OSフォルダー選択と再起動後の権限保持、実端末・実同期な
 
 ## 項目についてのメモと再開を考える日
 
+任せたAIからの質問は、項目一覧の`question`（質問のID`ask_id`・状態・質問・候補・答え）を読みます。形の合わない値は質問だけを出しません。答えと取り下げは、項目キーと`ask_id`に結び付けた`operation: item-answer`（`action`は`answer`・`dismiss`、答えは本文）で送り、`intake-features.json`の`operations`に`item-answer`があり`item_questions`（上限）がある本体にだけ出します。受領結果は質問のIDを返すので、記録の時刻ではなく、項目一覧の質問が頼んだ状態になったか、受け付けた後に項目一覧が作り直されたかで反映済みと判断します（`lib/core/repository/now_items.dart`の`_answerRequest`）。答えの整え方（`parseQuestionAnswer`）と、任せてから動きがない日数の数え方（`delegationMoved`・`delegationStale`）は、本体と同じ例で突き合わせています。
+
 項目についてのメモは、`capture`の依頼に選んだ項目のキー（`about_item`）を添えて送ります（`intake-features.json`の`capture_fields`に`about_item`がある本体にだけ）。どのメモがどの項目のものかは本体が決め、項目一覧の`notes`（件数・最後の日・新しい順に20件までの入力ID）に書くので、アプリはその入力IDから原文と最新の訂正を引いて並べます（`lib/core/repository/item_detail.dart`の`notesOf`・`itemOfNote`）。形の合わない`notes`は、メモだけを出しません。作業要約が届くと項目のキーが変わるため、書きかけは置き場・欄・本文から作ったキーで残し、保存するときに同じ欄・同じ本文の今の項目のキーにします。見つからなければ開いたときのキーを送り、本体に任せます（本体は、項目が見当たらなければふつうのメモとして保存します）。原文が届くまでは、項目の詳細に「反映待ち」として件数を出します。
 
 再開を考える日は、休止の依頼（`project-status`）か休止中の見直し（`someday-review`の`keep`）の`resume_on`で送ります（`intake-features.json`の`project_resume`がある本体にだけ）。今効いている日は本体が決めて`90_system/someday.json`の行に書くので、アプリは記録から計算し直しません。日の範囲と、日を決めた行を「見直していない」に数えない規則は、本体の規則の例で突き合わせます。

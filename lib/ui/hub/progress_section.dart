@@ -60,13 +60,13 @@ extension HubProgress on HubViewState {
     }
     return [
       ItemAction(
-          ItemOp.progressNote,
+        ItemOp.progressNote,
         key: Key('progress-note-$tag'),
         run: () => editProgress(scope, item),
         label: 'どこまで進んだか書く',
       ),
       ItemAction(
-          ItemOp.progressStop,
+        ItemOp.progressStop,
         key: Key('progress-stop-$tag'),
         run: () => stopProgress(scope, item),
         label: '取りかかり中をやめる',

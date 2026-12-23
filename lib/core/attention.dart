@@ -3,7 +3,7 @@ import 'models.dart' show digest;
 import 'repository.dart';
 import 'review_candidates.dart';
 
-/// 本人の判断を待っているもの。確認待ちの候補、作業記録の下書き、手で書き換えて止まったNOW。
+/// 本人の判断を待っているもの。任せたAIからの質問、確認待ちの候補、作業記録の下書き、手で書き換えて止まったNOW。
 ///
 /// 似ているアイデアの組と「片付いたかも」は数が増えやすく急がないため、数えない。
 class AttentionItem {
@@ -17,10 +17,10 @@ class AttentionItem {
   static String _keyOf(String kind, String id) =>
       digest('$kind:$id').substring(0, 12);
 
-  /// candidate（候補）・draft（下書き）・conflict（止まったNOW）。
+  /// question（AIからの質問）・candidate（候補）・draft（下書き）・conflict（止まったNOW）。
   final String kind;
 
-  /// 判断できる画面。`review` または `project:<id>`。
+  /// 判断できる画面。`home`・`review` または `project:<id>`。
   final String page;
 
   /// 端末に残す既読の鍵。IDそのものではなく短いhashにして、設定ファイルの容量を抑える。
@@ -34,6 +34,7 @@ class AttentionItem {
 
 /// 通知と件数の表示に使う種類の順と呼び名。
 const attentionKindLabels = {
+  'question': 'AIからの質問',
   'candidate': '候補',
   'draft': '作業記録の下書き',
   'conflict': '更新が止まった現状',
@@ -44,6 +45,12 @@ const attentionKindLabels = {
 /// この端末から依頼済みで反映を待っているものは、もう判断が済んでいるので数えない。
 List<AttentionItem> attentionItems(HubRepository repo) {
   final items = <AttentionItem>[];
+  // 任せたAIからの質問は、答えるまでAIが進めないので先頭に置く。答えられる本体のときだけ数える。
+  if (repo.intakeFeatures.questionAnswers) {
+    for (final r in repo.waitingQuestions) {
+      items.add(AttentionItem('question', r.item.question!.askId, 'home'));
+    }
+  }
   // 同じ対象を指すプロジェクト案は、代表の案の1件として数える（一覧と同じ数え方）。
   for (final c in repo.review.pendingRows) {
     if (repo.review.requestIdFor(c.id) != null) continue;

@@ -63,6 +63,7 @@ class IntakeFeatures {
     this.revisitLimits,
     this.promiseLimits,
     this.delegationLimits,
+    this.questionLimits,
     this.optionsLimits,
     this.decisionCheckLimits,
     this.excerptLimits,
@@ -343,6 +344,13 @@ class IntakeFeatures {
   /// 次の一手・未解決に「AIに任せる」の印（任せた日・相手のAI・ひとこと）を付け外しできる（item-delegation）。
   bool get delegation =>
       operations.contains('item-delegation') && delegationLimits != null;
+
+  /// AIからの質問への答えの文字数と行数の上限（`item_questions`）。対応前の本体はnull。
+  final ({int answerMaxChars, int answerMaxLines})? questionLimits;
+
+  /// 任されたAIからの質問に答える・取り下げることができる（item-answer）。
+  bool get questionAnswers =>
+      operations.contains('item-answer') && questionLimits != null;
 
   /// 未解決に並べる選択肢の上限（`item_options`: 数の下限・上限と、名前・良い点と気になる点・決めた理由の文字数、決めかねているとみなす日数）。対応前の本体はnull。
   final ({
@@ -683,6 +691,15 @@ class IntakeFeatures {
           }
               when to >= 1 && note >= 1 && stale >= 1 =>
             (toMaxChars: to, noteMaxChars: note, staleDays: stale),
+          _ => null,
+        },
+        questionLimits: switch (m['item_questions']) {
+          {
+            'answer_max_chars': final int chars,
+            'answer_max_lines': final int lines,
+          }
+              when chars >= 1 && lines >= 1 =>
+            (answerMaxChars: chars, answerMaxLines: lines),
           _ => null,
         },
         optionsLimits: switch (m['item_options']) {

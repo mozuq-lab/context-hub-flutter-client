@@ -14,12 +14,6 @@ import 'hub_view.dart';
 import 'item_action_list.dart';
 import 'item_detail_page.dart';
 
-/// 「AIに任せる」の最後に動いた日（任せた日と、作業したAIが作業要約で名指しした日の新しいほう）。本体のdelegationMovedと同じ。
-String delegationMoved(NowItemRef item) {
-  final since = item.delegationSince!, worked = item.worked?.on;
-  return worked != null && worked.compareTo(since) > 0 ? worked : since;
-}
-
 /// 項目に付ける「頼まれたこと」（人から頼まれて自分が返すもの）と「AIに任せる」（AIエージェントに頼める作業）の印。
 /// 行の操作・表示、ホームの欄、人の画面の欄。相手とひとことは端末と人の画面にだけ示し、NOW.mdには載らない。
 extension HubPromiseDelegation on HubViewState {
@@ -72,7 +66,8 @@ extension HubPromiseDelegation on HubViewState {
       'AIに任せた ${item.delegationSince}から',
       if (item.delegationTo case final to?) '相手 $to',
       if (moved != item.delegationSince) '最後に動いた日 $moved',
-      if (quiet >= delegationStaleDays) '$quiet日動きなし',
+      if (questionWaiting(item)) 'あなたの答え待ち',
+      if (delegationStale(item, today, delegationStaleDays)) '$quiet日動きなし',
       if (item.delegationNote case final note?) 'ひとこと: $note',
     ].join('・');
   }
@@ -90,7 +85,7 @@ extension HubPromiseDelegation on HubViewState {
     }
     return [
       ItemAction(
-          ItemOp.promise,
+        ItemOp.promise,
         key: Key('${prefix}promise-$tag'),
         run: () => promiseItem(scope, item),
         label: item.promised ? '頼まれたことを変える' : '頼まれたことにする',
@@ -118,7 +113,7 @@ extension HubPromiseDelegation on HubViewState {
     }
     return [
       ItemAction(
-          ItemOp.delegate,
+        ItemOp.delegate,
         key: Key('${prefix}delegate-$tag'),
         run: () => delegateItem(scope, item),
         label: item.delegated ? 'AIへの任せ方を変える' : 'AIに任せる',
@@ -181,8 +176,7 @@ extension HubPromiseDelegation on HubViewState {
     if (!item.delegated) return const SizedBox.shrink();
     final style = Theme.of(context).textTheme.bodySmall,
         today = hubToday(),
-        stale =
-            waitingDays(delegationMoved(item), today) >= delegationStaleDays;
+        stale = delegationStale(item, today, delegationStaleDays);
     return Padding(
       key: Key('delegation-label-$tag'),
       padding: const EdgeInsets.symmetric(vertical: 2),

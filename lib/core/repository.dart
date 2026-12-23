@@ -174,6 +174,9 @@ class HubRepository {
   final Map<String, String> _outstandingPromises = {};
   final Map<String, String> _outstandingDelegations = {};
 
+  /// 反映を待っている、AIからの質問への答え・取り下げ（項目キーごと）。
+  final Map<String, String> _outstandingAnswers = {};
+
   /// 反映を待っている、未解決に並べる選択肢の依頼（項目キーごと）。
   final Map<String, String> _outstandingOptions = {};
 

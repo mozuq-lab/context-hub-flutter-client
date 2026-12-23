@@ -336,10 +336,8 @@ extension _HubShellNavigation on _HubShellState {
                         label,
                         icon,
                         selectedIcon: selectedIcon,
-                        // 確認待ちは、採用・却下を待つ候補の件数。
-                        trailing: target == 'review'
-                            ? attentionBadge('review')
-                            : null,
+                        // 確認待ちは採用・却下を待つ候補、ホームは答えを待っているAIからの質問の件数。
+                        trailing: attentionBadge(target),
                       ),
                   if (drawer && repo != null)
                     ListTile(
@@ -599,8 +597,6 @@ extension _HubShellNavigation on _HubShellState {
   /// 狭い画面の下のタブ。毎日使う4つの画面と、それ以外を開く「その他」。
   Widget bottomBar() {
     final index = _HubShellState.primaryPages.indexWhere((p) => selectedPage(p.$1));
-    final reviewCount = c.attentionCount('review'),
-        reviewFresh = c.attentionFresh('review');
     return NavigationBar(
       key: const Key('bottom-bar'),
       selectedIndex: index < 0 ? _HubShellState.primaryPages.length : index,
@@ -618,15 +614,15 @@ extension _HubShellNavigation on _HubShellState {
         for (final (target, label, icon, selectedIcon) in _HubShellState.primaryPages)
           NavigationDestination(
             key: Key('nav-$target'),
-            icon: target == 'review' && reviewCount > 0
+            icon: c.attentionCount(target) > 0
                 ? Badge(
-                    key: const Key('badge-review'),
-                    label: Text('$reviewCount'),
+                    key: Key('badge-$target'),
+                    label: Text('${c.attentionCount(target)}'),
                     // 新着がなければ、目立たない色にする（メニューの件数と同じ）。
-                    backgroundColor: reviewFresh > 0
+                    backgroundColor: c.attentionFresh(target) > 0
                         ? null
                         : Theme.of(context).colorScheme.surfaceContainerHighest,
-                    textColor: reviewFresh > 0
+                    textColor: c.attentionFresh(target) > 0
                         ? null
                         : Theme.of(context).colorScheme.onSurface,
                     child: Icon(icon),

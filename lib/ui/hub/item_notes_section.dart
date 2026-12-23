@@ -36,7 +36,7 @@ extension HubItemNotes on HubViewState {
   ) => [
     if (itemNoteAvailable(scope, item))
       ItemAction(
-          ItemOp.note,
+        ItemOp.note,
         key: Key('note-$tag'),
         enabled: !c.composing,
         run: () => writeItemNote(scope, item),

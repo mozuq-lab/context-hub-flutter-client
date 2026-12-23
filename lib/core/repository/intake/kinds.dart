@@ -164,6 +164,8 @@ final List<_IntakeKind> _intakeKinds = [
   _itemUnfoldKind,
   _itemWaitReplyKind,
   _itemDecisionCheckKind,
+  _itemQuestionKind,
+  _itemAnswerKind,
 ];
 
 /// 操作名 → 定義。

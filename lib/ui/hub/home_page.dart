@@ -27,6 +27,7 @@ import 'item_actions.dart';
 import 'resume_section.dart';
 import 'progress_section.dart';
 import 'promise_delegation_section.dart';
+import 'question_section.dart';
 import 'revisit_section.dart';
 import 'today_section.dart';
 import 'weekly_page.dart';
@@ -294,6 +295,10 @@ extension HubHome on HubViewState {
     children.addAll(todaySection(compact: true));
     // 取りかかり中の項目は、今日の3つの次に置く（手を付けているものを先に思い出す）。
     // AIに任せた項目は取りかかり中の前に置く（本体のHOMEの「次の一手」の先頭と同じ）。
+    // 任せたAIからの質問は、答えるまでAIが進めないので、その前に置く。
+    children.addAll(
+      questionSection('home', limit: HubViewState.homeUnassigned),
+    );
     children.addAll(delegatedHome());
     children.addAll(progressHome());
     // 頼まれたこと（人に返すもの）は、取りかかり中の次に置く。

@@ -698,6 +698,16 @@ extension HubRepositoryIntake on HubRepository {
         _ => '選んだ選択肢を添えられるのは、解決にするときだけです。',
       };
     }
+    if (reason is Map && reason['code'] == 'question-refused') {
+      // 本体のquestionMessageと同じ文。
+      return switch (reason['cause']) {
+        'not-delegated' => '質問を残せるのは、本人が「AIに任せる」の印を付けた項目だけです。',
+        'open' => 'この項目には、まだ答えていない質問があります。答えが付くまで次の質問は残せません。',
+        'missing' => 'この項目にAIからの質問はありません。同期して今の項目を確かめてください。',
+        'changed' => 'この質問は、別の質問に変わっています。同期して今の質問を確かめてください。',
+        _ => 'この質問にはもう答えています（取り下げられるのは、答えていない質問だけです）。',
+      };
+    }
     if (reason is Map && reason['code'] == 'unfold-refused') {
       // 本体のunfoldMessageと同じ文。
       return switch (reason['cause']) {

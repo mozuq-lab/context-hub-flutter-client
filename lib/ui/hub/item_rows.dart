@@ -11,6 +11,7 @@ import 'hub_common.dart';
 import 'agenda_section.dart';
 import 'options_section.dart';
 import 'promise_delegation_section.dart';
+import 'question_section.dart';
 import 'milestone_section.dart';
 import 'hub_view.dart';
 import 'item_action_list.dart';
@@ -184,14 +185,14 @@ extension HubItemRows on HubViewState {
   ) => [
     if (enabled)
       ItemAction(
-          ItemOp.steps,
+        ItemOp.steps,
         key: Key('steps-$tag'),
         run: () => stepsItem(projectId, item),
         label: item.steps == null ? '手順に分ける' : '手順を直す・外す',
       ),
     if (enabled && (item.steps?.done ?? 0) > 0)
       ItemAction(
-          ItemOp.stepsBack,
+        ItemOp.stepsBack,
         key: Key('steps-back-$tag'),
         run: () => moveStep(projectId, item, -1),
         label: '手順を1つ戻す',
@@ -363,6 +364,7 @@ extension HubItemRows on HubViewState {
             repo.agendaRequestIdFor(item.key) == null &&
             repo.promiseRequestIdFor(item.key) == null &&
             repo.delegationRequestIdFor(item.key) == null &&
+            repo.answerRequestIdFor(item.key) == null &&
             repo.intakeFeatures.actionMoves &&
             !scheduling &&
             !effortPending &&
@@ -447,6 +449,12 @@ extension HubItemRows on HubViewState {
         tag,
         enabled: promiseAvailable(item, merged: project.merged),
       ),
+      ...questionMenu(
+        project.id,
+        item,
+        tag,
+        enabled: questionAvailable(item, merged: project.merged),
+      ),
       ...delegationMenu(
         project.id,
         item,
@@ -493,7 +501,7 @@ extension HubItemRows on HubViewState {
           label: '別の置き場へ移す',
         ),
       ItemAction(
-          ItemOp.exclude,
+        ItemOp.exclude,
         key: Key('exclude-$tag'),
         run: () => excludeItem(project, item),
         label: '誤りとして外す',
@@ -558,6 +566,7 @@ extension HubItemRows on HubViewState {
         if (project.itemOf(entry) case final item? when !item.resolved) ...[
           promiseLine(item),
           delegationLine(item),
+          questionLine(project.id, item),
           // 並べた選択肢の名前（NOWの本文には個数だけを書くため、ここで示す）。
           optionsLine(item),
         ],

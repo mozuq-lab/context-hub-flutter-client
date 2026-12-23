@@ -135,6 +135,16 @@ final _delegationRecords = _ItemMarkRecords(
   },
 );
 
+/// 任されたAIからの質問と本人の答え（1件の記録は質問の今の状態の全体）。
+final _questionRecords = _ItemMarkRecords(
+  'item-questions',
+  'QST',
+  valid: (j) {
+    final q = j['question'];
+    return q is Map && ItemQuestion.tryParse({...q, 'id': j['id']}) != null;
+  },
+);
+
 /// 未解決に並べた選択肢（nullは外した記録。decisionは選んで解決にしたときの記録）。
 final _optionsRecords = _ItemMarkRecords(
   'item-options',
@@ -205,6 +215,7 @@ final List<_ItemMarkRecords> _itemMarkRecordKinds = [
   _itemMilestoneRecords,
   _promiseRecords,
   _delegationRecords,
+  _questionRecords,
   _optionsRecords,
 ];
 

@@ -14,6 +14,7 @@ import 'agenda_section.dart';
 import 'decision_check_section.dart';
 import 'options_section.dart';
 import 'promise_delegation_section.dart';
+import 'question_section.dart';
 import 'hub_view.dart';
 import 'item_action_list.dart';
 import 'item_actions.dart';
@@ -375,6 +376,13 @@ extension HubItemDetail on HubViewState {
                 'AIに任せる',
                 item.delegated ? delegationDetail(item, today) : null,
                 ops: const [ItemOp.delegate, ItemOp.delegateClear],
+              ),
+              // 任せたAIからの最後の質問と、本人の答え（前の質問と答えは経緯に残る）。
+              mark(
+                'question',
+                'AIからの質問',
+                questionDetail(item),
+                ops: const [ItemOp.answer],
               ),
               // 並べた選択肢（未解決だけ。決めた後は経緯に「◯◯にした」として残る）。
               if (project != null && item.section == 'open')

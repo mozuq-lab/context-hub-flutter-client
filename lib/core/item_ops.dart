@@ -34,6 +34,7 @@ enum ItemOp {
   agendaDone('agenda-done', '話した', ItemOpGroup.people),
   promise('promise', '頼まれたこと', ItemOpGroup.people),
   promiseClear('promise-clear', '頼まれたことから外す', ItemOpGroup.people),
+  answer('answer', 'AIからの質問に答える', ItemOpGroup.people),
   delegate('delegate', 'AIに任せる', ItemOpGroup.people),
   delegateClear('delegate-clear', 'AIに任せるのをやめる', ItemOpGroup.people),
 

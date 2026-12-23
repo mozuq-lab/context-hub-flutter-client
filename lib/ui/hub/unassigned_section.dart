@@ -14,6 +14,7 @@ import 'hub_common.dart';
 import 'wait_reply_section.dart';
 import 'agenda_section.dart';
 import 'promise_delegation_section.dart';
+import 'question_section.dart';
 import 'hub_view.dart';
 import 'item_action_list.dart';
 import 'item_actions.dart';
@@ -399,6 +400,7 @@ extension HubUnassigned on HubViewState {
             repo.agendaRequestIdFor(item.key) == null &&
             repo.promiseRequestIdFor(item.key) == null &&
             repo.delegationRequestIdFor(item.key) == null &&
+            repo.answerRequestIdFor(item.key) == null &&
             !scheduling &&
             !effortPending &&
             !contextsPending &&
@@ -508,6 +510,13 @@ extension HubUnassigned on HubViewState {
         enabled: o.records && item.action && promiseAvailable(item),
         prefix: 'unassigned-',
       ),
+      ...questionMenu(
+        unassignedScope,
+        item,
+        tag,
+        enabled: o.records && item.action && questionAvailable(item),
+        prefix: 'unassigned-',
+      ),
       ...delegationMenu(
         unassignedScope,
         item,
@@ -552,6 +561,7 @@ extension HubUnassigned on HubViewState {
         if (!item.resolved) agendaLine(item),
         if (!item.resolved) promiseLine(item),
         if (!item.resolved) delegationLine(item),
+        if (!item.resolved) questionLine(unassignedScope, item),
         if (item.waiting) waitReplyBox(null, item),
         unassignedItemActions(item),
       ],
