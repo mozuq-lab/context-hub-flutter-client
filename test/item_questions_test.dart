@@ -362,6 +362,69 @@ void main() {
     expect(status.state, 'rejected');
     expect(status.detail, 'この質問は、別の質問に変わっています。同期して今の質問を確かめてください。');
     expect(refused.answerRequestIdFor(key), isNull);
+
+    // 受け付けた後に作り直された項目一覧に別の質問が載っていたら（別の端末で答え直した・次の質問が来た）、反映済みとする。
+    final next = accepted(
+      withQuestion(
+        fixtureFiles(),
+        0,
+        question: questionOf(ask: 'QST-01KB0000000000000000000009'),
+      ),
+    );
+    final ackPath = '90_system/intake/$id.json',
+        generated = HubRepository(fixture(next))
+            .projects[projectId]!
+            .nowItemsGeneratedAt!;
+    Map<String, String> receivedAt(Duration offset) => {
+      ...next,
+      ackPath: jsonEncode({
+        ...jsonDecode(next[ackPath]!) as Map<String, dynamic>,
+        'received_at': generated.add(offset).toUtc().toIso8601String(),
+      }),
+    };
+    final before = HubRepository(
+      fixture(receivedAt(const Duration(seconds: 1))),
+    );
+    expect(before.answerRequestIdFor(key), id);
+    final after = HubRepository(
+      fixture(receivedAt(const Duration(seconds: -1))),
+    );
+    expect(after.answerRequestIdFor(key), isNull);
+    expect(after.waitingQuestions, hasLength(1));
+  });
+
+  test('休止中のプロジェクトの質問も集め、完了の報告が反映待ちの項目の質問は出さない', () async {
+    final files = withQuestion(fixtureFiles(), 0);
+    final path = '10_projects/$projectId/project.md',
+        paused = {
+          ...files,
+          path: files[path]!.replaceFirst('status: active', 'status: paused'),
+        };
+    expect(paused[path], isNot(files[path]));
+    final repo = HubRepository(fixture(paused));
+    expect(repo.projects[projectId]!.lifecycle, 'paused');
+    expect(repo.delegatedItems, isEmpty);
+    expect(repo.waitingQuestions, hasLength(1));
+
+    final a = MemoryUIAccess()..current = fixture(files);
+    final c = HubController(a, sampleLoader: () async => files);
+    addTearDown(c.dispose);
+    await c.useSample();
+    await c.requestItemResolution(
+      projectId,
+      _first(c.repository!).key,
+      'resolve',
+    );
+    a.current = fixture({
+      ...files,
+      for (final e in a.requests.entries) 'Input/${e.key}.md': e.value,
+    });
+    await c.reload();
+    expect(c.repository!.waitingQuestions, isEmpty);
+    expect(
+      attentionItems(c.repository!).where((i) => i.kind == 'question'),
+      isEmpty,
+    );
   });
 
   test('別の質問に変わった・答えた質問の取り下げ・変わらない答え・長すぎる答えは依頼しない', () async {
@@ -464,6 +527,9 @@ void main() {
     await tester.tap(find.byKey(const Key('project-$projectId')).first);
     await tester.pumpAndSettle();
     expect(find.byKey(Key('question-pending-$tag')), findsOneWidget);
+    // 答えを依頼した後は、任せた項目の行にも「あなたの答え待ち」と出さない。
+    expect(find.textContaining('あなたの答え待ち'), findsNothing);
+    expect(find.textContaining('答えを依頼済み（反映待ち）'), findsWidgets);
     await openMore(tester, tag);
     expect(find.byKey(Key('answer-$tag')), findsNothing);
     expect(tester.takeException(), isNull);
@@ -510,6 +576,50 @@ void main() {
     request = parseMarkdown(access.requests.values.single);
     expect(request.body.trim(), '税抜きで');
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('任せるのをやめた項目の詳細は「あなたの答え待ち」とせず、行からも答えさせない', (tester) async {
+    final (c, access) = await _open(
+      tester,
+      withQuestion(fixtureFiles(), 0, delegated: false),
+    );
+    final item = _first(c.repository!), tag = item.key.substring(0, 12);
+    c.openPage('project:$projectId');
+    await tester.pumpAndSettle();
+    expect(find.byKey(Key('question-label-$tag')), findsNothing);
+    await tester.ensureVisible(find.byKey(Key('item-detail-$tag')).first);
+    await tester.tap(find.byKey(Key('item-detail-$tag')).first);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('答えないまま、任せるのをやめた'), findsOneWidget);
+    expect(find.textContaining('あなたの答え待ち'), findsNothing);
+    expect(access.requests, isEmpty);
+  });
+
+  testWidgets('答えを送れなかったら、理由を示して書いた内容のまま開き直す', (tester) async {
+    final files = withQuestion(fixtureFiles(), 0);
+    final (c, access) = await _open(tester, files);
+    final tag = _first(c.repository!).key.substring(0, 12);
+    await tester.tap(find.byKey(Key('home-answer-$tag')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('question-answer')), '税込みで');
+    // 書いている間に、別の質問に変わったVaultが同期された。
+    access.current = fixture(
+      withQuestion(
+        fixtureFiles(),
+        0,
+        question: questionOf(ask: 'QST-01KB0000000000000000000009'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('question-submit')));
+    await tester.pumpAndSettle();
+    expect(access.requests, isEmpty);
+    expect(find.text('この質問は、別の質問に変わっています。今の質問を確かめてください。'), findsOneWidget);
+    expect(find.byKey(const Key('question-dialog')), findsOneWidget);
+    expect(find.text('税込みで'), findsWidgets);
+    await tester.tap(find.text('やめる'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('question-dialog')), findsNothing);
   });
 
   testWidgets('秘密情報らしい答えは確かめ、書き直すを選ぶと書いた内容に戻る', (tester) async {

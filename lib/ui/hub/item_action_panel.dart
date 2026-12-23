@@ -39,7 +39,8 @@ Future<ItemAction?> showItemActionPanel(
           constraints: BoxConstraints(
             maxHeight: MediaQuery.sizeOf(context).height * .8,
           ),
-          child: builder(context),
+          // 下のナビゲーションバー（Androidの3ボタン式など）に、最後の行を隠さない。
+          child: SafeArea(top: false, child: builder(context)),
         ),
       )
     : showGeneralDialog<ItemAction>(
@@ -130,8 +131,11 @@ class _ItemActionPanelState extends State<ItemActionPanel> {
   final _rowKeys = <Key, GlobalKey>{};
   List<Key> _order = const [];
 
-  /// 矢印で選んでいる行（-1は選んでいない）。
-  int _selected = -1;
+  /// 矢印で選んでいる行。開いている間に一覧が変わっても、別の操作に移らないよう鍵で覚える（なくなったら選んでいない状態に戻す）。
+  Key? _selectedKey;
+
+  /// 絞り込みの文字を変えた直後か（先頭の行を選ぶ）。
+  bool _pickFirst = false;
 
   /// よく使う操作を選んでいるか。
   bool _choosing = false;
@@ -183,7 +187,7 @@ class _ItemActionPanelState extends State<ItemActionPanel> {
       if (mounted) {
         setState(() {
           _running = false;
-          _selected = -1;
+          _selectedKey = null;
           _filter.clear();
         });
         if (widget.filterable) _filterFocus.requestFocus();
@@ -219,12 +223,14 @@ class _ItemActionPanelState extends State<ItemActionPanel> {
       _ => 0,
     };
     if (step == 0) return KeyEventResult.ignored;
+    final from = _order.indexWhere((k) => k == _selectedKey);
     setState(
-      () => _selected = _selected < 0
-          ? (step > 0 ? 0 : rows.length - 1)
-          : (_selected + step) % rows.length,
+      () => _selectedKey =
+          _order[from < 0
+              ? (step > 0 ? 0 : rows.length - 1)
+              : (from + step) % rows.length],
     );
-    final row = _rowKeys[_order.elementAtOrNull(_selected)]?.currentContext;
+    final row = _rowKeys[_selectedKey]?.currentContext;
     if (row != null) {
       unawaited(
         Scrollable.ensureVisible(
@@ -261,15 +267,21 @@ class _ItemActionPanelState extends State<ItemActionPanel> {
           ];
     // 画面に並ぶ順の行（矢印で動く順）。
     final rows = [...frequent, ...actions];
-    if (_selected >= rows.length) _selected = rows.length - 1;
-    final order = _order = <Key>[];
+    final keys = _order = [
+      for (final a in frequent) Key('frequent-${a.op.id}'),
+      for (final a in actions) a.key,
+    ];
+    if (_pickFirst) {
+      _selectedKey = keys.firstOrNull;
+      _pickFirst = false;
+    }
+    if (!keys.contains(_selectedKey)) _selectedKey = null;
     final blocked = _running || widget.busy();
 
-    Widget row(ItemAction action, int index, {bool often = false}) {
+    Widget row(ItemAction action, int index) {
       final value = view!.valueOf(action.op),
-          key = often ? Key('frequent-${action.op.id}') : action.key,
+          key = keys[index],
           enabled = action.enabled && !blocked;
-      order.add(key);
       return KeyedSubtree(
         key: _rowKeys.putIfAbsent(key, GlobalKey.new),
         child: ListTile(
@@ -281,7 +293,7 @@ class _ItemActionPanelState extends State<ItemActionPanel> {
               : const VisualDensity(vertical: -2),
           contentPadding: const EdgeInsets.symmetric(horizontal: 20),
           enabled: enabled,
-          selected: index == _selected,
+          selected: key == _selectedKey,
           selectedTileColor: theme.colorScheme.secondaryContainer,
           title: Text(action.label),
           subtitle: value == null
@@ -296,7 +308,7 @@ class _ItemActionPanelState extends State<ItemActionPanel> {
     final list = <Widget>[
       if (frequent.isNotEmpty) ...[
         _heading(theme, 'よく使う操作', const Key('item-ops-frequent')),
-        for (final a in frequent) row(a, index++, often: true),
+        for (final a in frequent) row(a, index++),
       ],
       for (final group in ItemOpGroup.values)
         if (actions.any((a) => a.op.group == group)) ...[
@@ -365,15 +377,15 @@ class _ItemActionPanelState extends State<ItemActionPanel> {
                 hintText: '操作を絞り込む',
                 prefixIcon: Icon(Icons.search, size: 18),
               ),
-              onChanged: (_) => setState(
-                () => _selected = _filter.text.trim().isEmpty ? -1 : 0,
-              ),
+              onChanged: (_) => setState(() {
+                _selectedKey = null;
+                _pickFirst = _filter.text.trim().isNotEmpty;
+              }),
               // 既定では確定で入力欄から外れるので、続けて選べるように残す。
               onEditingComplete: () {},
               onSubmitted: (_) {
-                if (_selected >= 0 && _selected < rows.length) {
-                  _choose(rows[_selected]);
-                }
+                final at = keys.indexWhere((k) => k == _selectedKey);
+                if (at >= 0) _choose(rows[at]);
               },
             ),
           ),

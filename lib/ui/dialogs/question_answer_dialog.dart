@@ -165,7 +165,7 @@ Future<void> answerItemQuestion(
   final repo = c.repository, question = item.question;
   final limits = repo?.intakeFeatures.questionLimits;
   if (repo == null || question == null || limits == null) return;
-  String? initial, answer;
+  String? initial;
   while (true) {
     final reply = await showDialog<QuestionReply>(
       context: context,
@@ -181,43 +181,48 @@ Future<void> answerItemQuestion(
     );
     if (reply == null || !context.mounted) return;
     final written = reply.answer;
-    if (written == null) break;
-    final checked = await checkSecretsBeforeSave(
-      context,
-      written,
-      secrets: repo.secretPolicy,
-    );
-    if (!context.mounted) return;
-    answer = checked == null
-        ? null
-        : parseQuestionAnswer(
-            checked,
-            maxChars: limits.answerMaxChars,
-            maxLines: limits.answerMaxLines,
-          );
-    if (answer != null) break;
-    if (checked != null) {
-      notice(context, '伏せ字にすると${limits.answerMaxChars}文字を超えます。答えを短くしてください。');
+    String? answer;
+    if (written != null) {
+      initial = written;
+      final checked = await checkSecretsBeforeSave(
+        context,
+        written,
+        secrets: repo.secretPolicy,
+      );
+      if (!context.mounted) return;
+      if (checked == null) continue;
+      answer = parseQuestionAnswer(
+        checked,
+        maxChars: limits.answerMaxChars,
+        maxLines: limits.answerMaxLines,
+      );
+      if (answer == null) {
+        notice(context, '伏せ字にすると${limits.answerMaxChars}文字を超えます。答えを短くしてください。');
+        continue;
+      }
     }
-    initial = written;
-  }
-  try {
-    final result = await c.requestItemAnswer(
-      scope,
-      item.key,
-      question.askId,
-      answer,
-    );
-    if (!context.mounted) return;
-    notice(
-      context,
-      !result.saved
-          ? '保存結果を確認できません。保存と反映から同じ操作を確認してください。'
-          : answer == null
-          ? '質問の取り下げを保存しました。Mac miniで処理されると反映されます。'
-          : '答えを保存しました。Mac miniで処理されると、任せたAIが次に一覧を読んだときに受け取ります。',
-    );
-  } catch (e) {
-    if (context.mounted) notice(context, HubController.message(e));
+    try {
+      final result = await c.requestItemAnswer(
+        scope,
+        item.key,
+        question.askId,
+        answer,
+      );
+      if (!context.mounted) return;
+      notice(
+        context,
+        !result.saved
+            ? '保存結果を確認できません。保存と反映から同じ操作を確認してください。'
+            : answer == null
+            ? '質問の取り下げを保存しました。Mac miniで処理されると反映されます。'
+            : '答えを保存しました。Mac miniで処理されると、任せたAIが次に一覧を読んだときに受け取ります。',
+      );
+      return;
+    } catch (e) {
+      if (!context.mounted) return;
+      notice(context, HubController.message(e));
+      // 書いた答えを失わないよう、理由を示してから同じ内容で開き直す（取り下げは書いたものがないので閉じる）。
+      if (written == null) return;
+    }
   }
 }

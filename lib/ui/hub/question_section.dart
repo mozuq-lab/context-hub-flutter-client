@@ -46,15 +46,22 @@ extension HubQuestions on HubViewState {
       '${q.text}（${questionAskedLabel(item)}）',
       if (q.open && q.choices.isNotEmpty) '候補: ${q.choices.join(' / ')}',
       switch (q.state) {
-        'open' => 'あなたの答え待ち',
+        'open' => questionState(item) ?? '答えないまま、任せるのをやめた',
         'dismissed' => '${q.answeredOn}に取り下げた',
         _ => '答え（${q.answeredOn}）: ${q.answer}',
       },
     ].join('\n');
   }
 
+  /// 答えを待っている質問の今の状態。待っていなければnull。
+  String? questionState(NowItemRef item) => !questionWaiting(item)
+      ? null
+      : repo.answerRequestIdFor(item.key) != null
+      ? '答えを依頼済み（反映待ち）'
+      : 'あなたの答え待ち';
+
   /// 行の下に添える、答えを待っている質問。押すと答えるダイアログを開く。依頼が反映待ちならそのことを示す。
-  Widget questionLine(String scope, NowItemRef item) {
+  Widget questionLine(String scope, NowItemRef item, {bool merged = false}) {
     final tag = item.key.substring(0, 12);
     if (repo.answerRequestIdFor(item.key) != null) {
       return Padding(
@@ -63,7 +70,9 @@ extension HubQuestions on HubViewState {
         child: Text('AIからの質問への答えを依頼済み（反映待ち）', style: noteStyle(context)),
       );
     }
-    if (!repo.intakeFeatures.questionAnswers || !questionWaiting(item)) {
+    if (!questionAvailable(item, merged: merged) ||
+        !questionWaiting(item) ||
+        !repo.questionAnswerable(item)) {
       return const SizedBox.shrink();
     }
     final scheme = Theme.of(context).colorScheme;

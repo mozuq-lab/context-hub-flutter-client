@@ -8,6 +8,7 @@ import '../../core/repository.dart';
 import '../dialogs/promise_delegation_dialogs.dart';
 import '../notice.dart';
 import '../parts.dart';
+import 'question_section.dart';
 import '../save_checks.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
@@ -66,7 +67,7 @@ extension HubPromiseDelegation on HubViewState {
       'AIに任せた ${item.delegationSince}から',
       if (item.delegationTo case final to?) '相手 $to',
       if (moved != item.delegationSince) '最後に動いた日 $moved',
-      if (questionWaiting(item)) 'あなたの答え待ち',
+      ?questionState(item),
       if (delegationStale(item, today, delegationStaleDays)) '$quiet日動きなし',
       if (item.delegationNote case final note?) 'ひとこと: $note',
     ].join('・');

@@ -222,6 +222,21 @@ extension HubItemActionList on HubViewState {
     String scope,
     String key,
   ) async {
+    // よく使う操作を読んでいる間の2回目の押下で、一覧を重ねて開かない。
+    if (openingItemActions) return;
+    openingItemActions = true;
+    try {
+      await _openItemActions(button, scope, key);
+    } finally {
+      openingItemActions = false;
+    }
+  }
+
+  Future<void> _openItemActions(
+    BuildContext button,
+    String scope,
+    String key,
+  ) async {
     final box = button.findRenderObject()! as RenderBox,
         overlay =
             Navigator.of(
@@ -254,6 +269,8 @@ extension HubItemActionList on HubViewState {
         filterable: usesCommandKey,
       ),
     );
+    // 選んだ操作のダイアログを開いている間に、別の項目の一覧を開けるようにする。
+    openingItemActions = false;
     if (chosen != null && mounted) await runItemAction(chosen);
   }
 }

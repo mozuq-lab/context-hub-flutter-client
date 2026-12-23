@@ -18,6 +18,17 @@ import 'blocks_day_close_withdraw_test.dart' show nextKey;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show projectId;
 
+/// 状態ファイルの読み込みに時間のかかる端末。
+class _Slow extends MemoryUIAccess {
+  @override
+  Future<String?> readState(String name) async {
+    if (name == ItemOpStore.fileName) {
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+    }
+    return super.readState(name);
+  }
+}
+
 class _Unreadable extends MemoryUIAccess {
   bool failing = true;
   @override
@@ -35,11 +46,12 @@ Future<(HubController, MemoryUIAccess)> _open(
   Size size = const Size(1280, 1000),
   double textScale = 1,
   ItemOpHabits? habits,
+  MemoryUIAccess? device,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
-  final access = MemoryUIAccess();
+  final access = device ?? MemoryUIAccess();
   await access.init();
   final files = fixtureFiles();
   access.current = fixture(files);
@@ -380,6 +392,77 @@ void main() {
       expect(find.byKey(const Key('effort-choice-quick')), findsOneWidget);
       expect(find.byKey(const Key('item-actions-popover')), findsNothing);
       expect(tester.takeException(), isNull);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  testWidgets('下のナビゲーションバーに最後の行を隠さず、続けて2回押しても1つだけ開く', (tester) async {
+    tester.view.padding = const FakeViewPadding(bottom: 48);
+    tester.view.viewPadding = const FakeViewPadding(bottom: 48);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewPadding);
+    await _open(tester, size: const Size(400, 800), device: _Slow());
+    final more = find.byKey(Key('item-more-$_tag'));
+    await tester.scrollUntilVisible(
+      more,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(more);
+    await tester.pump(const Duration(milliseconds: 30));
+    await tester.tap(more);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+    expect(find.byType(ItemActionPanel), findsOneWidget);
+    final last = find.byKey(const Key('item-actions-choose'));
+    await tester.ensureVisible(last);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(last).bottom, lessThanOrEqualTo(800 - 48));
+    await tester.tap(find.byKey(const Key('item-actions-close')));
+    await tester.pumpAndSettle();
+    // 閉じた後は、また開ける。
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(find.byType(ItemActionPanel), findsOneWidget);
+  });
+
+  testWidgets('矢印で選んでいる間に一覧が変わっても、選んだ操作は別の操作に移らない', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    try {
+      final (c, access) = await _open(tester);
+      await _more(tester);
+      ListTile tile(String key) => tester.widget(find.byKey(Key(key)));
+      final rows = _rows(tester), last = rows.last;
+      expect(rows, contains('effort-$_tag'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+      expect(tile(last).selected, isTrue);
+      // 手間の目安が反映待ちになって、上の行が一覧から消える。
+      final key = c.repository!.projects[projectId]!.nowItems
+          .firstWhere((i) => i.key == nextKey)
+          .key;
+      await c.requestItemEffort(projectId, key, 'quick');
+      access.current = fixture({
+        ...fixtureFiles(),
+        for (final e in access.requests.entries) 'Input/${e.key}.md': e.value,
+      });
+      await c.reload();
+      await tester.pumpAndSettle();
+      expect(_rows(tester), isNot(contains('effort-$_tag')));
+      expect(tile(last).selected, isTrue);
+      expect(
+        tester
+            .widgetList<ListTile>(find.byType(ListTile))
+            .where(
+              (t) =>
+                  t.selected &&
+                  t.key != Key(last) &&
+                  t.key.toString().contains(_tag),
+            ),
+        isEmpty,
+      );
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }

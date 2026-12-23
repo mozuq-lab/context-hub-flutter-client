@@ -566,7 +566,7 @@ extension HubItemRows on HubViewState {
         if (project.itemOf(entry) case final item? when !item.resolved) ...[
           promiseLine(item),
           delegationLine(item),
-          questionLine(project.id, item),
+          questionLine(project.id, item, merged: project.merged),
           // 並べた選択肢の名前（NOWの本文には個数だけを書くため、ここで示す）。
           optionsLine(item),
         ],
