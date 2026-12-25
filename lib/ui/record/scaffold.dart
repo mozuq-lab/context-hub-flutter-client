@@ -15,6 +15,8 @@ extension _RecordScaffold on RecordView {
               labeled: true,
             ),
           ),
+        GuideButton(controller: controller, page: 'record'),
+        const SizedBox(width: 8),
       ],
     ),
     body: Center(

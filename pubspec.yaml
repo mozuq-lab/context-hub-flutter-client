@@ -34,3 +34,5 @@ flutter:
     - assets/sample.json
     - assets/review.json
     - assets/scoped-policy.json
+    # 「使い方を探す」で出す説明。画面用の写しは持たず、同じ文書を同梱する。
+    - docs/guide/

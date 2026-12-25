@@ -66,6 +66,7 @@ enum HubCommand {
   reload('再読込'),
   copyContext('表示中のプロジェクトの文脈をコピー'),
   settings('設定'),
+  guide('使い方を探す'),
   keyboardHelp('キーボード操作');
 
   const HubCommand(this.label);
@@ -79,6 +80,7 @@ enum HubCommand {
     HubCommand.reload => primaryKey(LogicalKeyboardKey.keyR),
     HubCommand.copyContext => primaryKey(LogicalKeyboardKey.keyC, shift: true),
     HubCommand.settings => primaryKey(LogicalKeyboardKey.comma),
+    HubCommand.guide => primaryKey(LogicalKeyboardKey.slash, shift: true),
     HubCommand.keyboardHelp => primaryKey(LogicalKeyboardKey.slash),
   };
 }

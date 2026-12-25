@@ -11,6 +11,7 @@ import '../core/tags.dart';
 import 'dialogs/capture_dialog.dart';
 import 'dialogs/correction_dialog.dart';
 import 'dialogs/excerpt_dialog.dart';
+import 'dialogs/guide_dialog.dart';
 import 'dialogs/revisit_dialog.dart';
 import 'labels.dart';
 import 'markdown_view.dart';

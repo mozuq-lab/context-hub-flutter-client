@@ -138,6 +138,14 @@ extension _HubShellSettings on _HubShellState {
             if (device.isNotEmpty) ...[heading('この端末'), group(device)],
             heading('ヘルプ'),
             group([
+              ListTile(
+                key: const Key('guide'),
+                leading: const Icon(Icons.help_outline),
+                title: const Text('使い方を探す'),
+                subtitle: const Text('できることの説明を、言葉で絞り込みます'),
+                trailing: chevron,
+                onTap: () => showGuide(context, c),
+              ),
               if (wide)
                 ListTile(
                   key: const Key('keyboard-help-button'),

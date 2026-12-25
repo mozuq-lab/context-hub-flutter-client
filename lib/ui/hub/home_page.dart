@@ -6,6 +6,7 @@ import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../../core/review_candidates.dart';
+import '../dialogs/guide_dialog.dart';
 import '../dialogs/pin_order_dialog.dart';
 import 'goal_section.dart';
 import '../labels.dart';
@@ -52,7 +53,18 @@ extension HubHome on HubViewState {
             ),
           ),
           const SizedBox(height: 6),
-          Text('今日、どこから始める？', style: theme.textTheme.headlineSmall),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  '今日、どこから始める？',
+                  style: theme.textTheme.headlineSmall,
+                ),
+              ),
+              GuideButton(controller: c, page: widget.page),
+            ],
+          ),
           const SizedBox(height: 6),
           Text(
             '${repo.projects.length}プロジェクト · ${repo.recent.length}件のメモ · 読み込み: ${timeLabel(repo.snapshot.loadedAt)}',

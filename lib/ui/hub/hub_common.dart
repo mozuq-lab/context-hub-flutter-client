@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/repository.dart';
+import '../dialogs/guide_dialog.dart';
 import '../labels.dart';
 import '../parts.dart';
 import '../record_view.dart';
@@ -42,8 +43,14 @@ extension HubCommon on HubViewState {
   }
 
   /// 画面の見出し。labelは状態など、見出しの上に添える短い語（任意）。
-  Widget title(String text, String subtitle, {String? label}) =>
-      pageTitle(context, text, subtitle: subtitle, label: label);
+  /// 右の「?」は、その画面の説明だけを開く。
+  Widget title(String text, String subtitle, {String? label}) => pageTitle(
+    context,
+    text,
+    subtitle: subtitle,
+    label: label,
+    trailing: [GuideButton(controller: c, page: widget.page)],
+  );
 
   /// 欄の見出し。[trailing]は見出しの右に置く小さな操作。
   Widget sectionHeading(
