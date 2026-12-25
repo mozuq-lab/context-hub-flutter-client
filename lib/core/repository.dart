@@ -25,6 +25,7 @@ import 'looking_back.dart';
 import 'keyword_hints.dart';
 import 'wait_replies.dart';
 import 'decision_checks.dart';
+import 'decisions.dart';
 import 'record_links.dart';
 
 export 'milestones.dart';
@@ -65,6 +66,7 @@ part 'repository/goals.dart';
 part 'repository/folds.dart';
 part 'repository/wait_replies.dart';
 part 'repository/decision_checks.dart';
+part 'repository/decisions.dart';
 part 'repository/record_links.dart';
 
 /// 元の入力と訂正のチェーン、有効な処理記録、関連するプロジェクト。
@@ -272,6 +274,14 @@ class HubRepository {
 
   /// 反映を待っている答え合わせの答えの依頼（解決の記録IDごと）。
   final Map<String, String> _outstandingDecisionChecks = {};
+
+  /// 決めたことの一覧（90_system/decisions.json）。対応前の本体・一覧がまだないときはnull。
+  Decisions? decisions;
+
+  /// 反映待ちの、似た未解決への返事（項目キーごと）と、一覧へ入れる・外す依頼（解決の記録IDごと）。
+  final Map<String, ({String id, String action})> _outstandingDecisionReplies =
+      {};
+  final Map<String, String> _outstandingDecisionLists = {};
 
   /// 本体が書く、メモの [[ ]] リンクの一覧（90_system/record-links.json）。対応前の本体・読めないときはnull。
   RecordLinks? recordLinks;
@@ -695,6 +705,7 @@ class HubRepository {
     _readKeywordHints();
     _readWaitReplies();
     _readDecisionChecks();
+    _readDecisions();
     _readRecordLinks();
     _readReferences();
     _readMilestones();

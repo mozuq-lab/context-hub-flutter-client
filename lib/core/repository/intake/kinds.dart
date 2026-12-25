@@ -164,6 +164,7 @@ final List<_IntakeKind> _intakeKinds = [
   _itemUnfoldKind,
   _itemWaitReplyKind,
   _itemDecisionCheckKind,
+  _itemDecisionMarkKind,
   _itemQuestionKind,
   _itemAnswerKind,
 ];

@@ -196,6 +196,91 @@ extension HubControllerItemRequests on HubController {
     );
   }
 
+  /// 決めたことの一覧へ入れる・外す（[action]は`include`・`exclude`）。
+  Future<CaptureResult> requestDecisionList(
+    String projectId,
+    String resolutionId,
+    String action,
+  ) {
+    if (action != 'include' && action != 'exclude') {
+      throw StateError('決めたことの操作を確認してください。');
+    }
+    return _confirmedRequest((parsed) {
+      final list = _decisionListOf(parsed, projectId);
+      final found = action == 'include'
+          ? list.plain.any((d) => d.resolution == resolutionId)
+          : list.decisions.any(
+              (d) => d.resolution == resolutionId && d.redecidedOn == null,
+            );
+      if (!found) {
+        throw StateError('現状が更新されています。表示を確認してから操作してください。');
+      }
+      if (parsed.decisionListRequestIdFor(resolutionId) != null) {
+        throw StateError('この決めたことは依頼済みです。保存と反映を確認してください。');
+      }
+      // 入れて外すを繰り返しても過去の操作と混ざらないよう、見ていた一覧に結び付ける。
+      return 'decision-mark/$projectId/$resolutionId/$action/${parsed.decisions!.generatedAt}';
+    }, (service, parsed, operation) => service.saveDecisionMark(
+      operation,
+      projectId,
+      resolutionId,
+      action,
+    ));
+  }
+
+  /// 前に決めた問いと似ている未解決への返事（[action]は`revisit`・`different`・`keep`）。
+  /// 「前の結論のまま」で解決にするのは、続けて[requestItemResolution]の`resolve`で依頼する（本体と同じく別の依頼）。
+  Future<CaptureResult> requestDecisionReply(
+    String projectId,
+    String itemKey,
+    String resolutionId,
+    String action,
+  ) {
+    if (!decisionReplyActions.contains(action)) {
+      throw StateError('決めたことの操作を確認してください。');
+    }
+    return _confirmedRequest((parsed) {
+      _decisionListOf(parsed, projectId);
+      final item = parsed.projects[projectId]?.nowItems
+          .where((i) => i.key == itemKey)
+          .firstOrNull;
+      final repeat = item == null
+          ? null
+          : parsed.decisionRepeatFor(projectId, item);
+      // 返事をした・片付けた・別の結論に変わった（別の端末で操作した）なら、表示が古い。
+      if (repeat == null ||
+          repeat.decision.resolution != resolutionId ||
+          repeat.revisiting != (action == 'keep') && action != 'different') {
+        throw StateError('現状が更新されています。表示を確認してから操作してください。');
+      }
+      if (parsed.decisionReplyRequestFor(itemKey) != null) {
+        throw StateError('この未解決への返事は依頼済みです。保存と反映を確認してください。');
+      }
+      if (parsed.itemRequestIdFor(itemKey) != null) {
+        throw StateError('この項目への報告が反映されるまで待ってから答えてください。');
+      }
+      return 'decision-mark/$projectId/$resolutionId/$action/$itemKey/${parsed.decisions!.generatedAt}';
+    }, (service, parsed, operation) => service.saveDecisionMark(
+      operation,
+      projectId,
+      resolutionId,
+      action,
+      itemKey: itemKey,
+    ));
+  }
+
+  /// 今の決めたことの一覧。本体が対応していない・統合済み・一覧がないときは断る。
+  ProjectDecisions _decisionListOf(HubRepository parsed, String projectId) {
+    if (!parsed.intakeFeatures.decisions) {
+      throw StateError('Mac miniの本体が決めたことの一覧に対応していません。本体を更新してください。');
+    }
+    if (parsed.projects[projectId] case final owner?) {
+      HubController._refuseMerged(parsed, owner);
+    }
+    return parsed.decisionsFor(projectId) ??
+        (throw StateError('現状が更新されています。表示を確認してから操作してください。'));
+  }
+
   /// 本人が決めた行動を、プロジェクトの「次の一手」へ直接載せる依頼を保存する（モデルを通さない）。
   /// [projectId]が[unassignedScope]なら、プロジェクトを決めずにプロジェクト未定の次の一手へ載せる。
   /// [from]はAIが読み取った行（提案・作業要約の次の一手）を行動にするときの元の行。文面は本人が直したもの。

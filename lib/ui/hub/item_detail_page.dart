@@ -6,12 +6,14 @@ import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
 import '../../storage/recent_store.dart' show RecentEntry;
+import '../dialogs/guide_dialog.dart';
 import '../labels.dart';
 import '../parts.dart';
 import '../save_checks.dart' show NoticeBox;
 import 'hub_common.dart';
 import 'agenda_section.dart';
 import 'decision_check_section.dart';
+import 'decisions_section.dart';
 import 'options_section.dart';
 import 'promise_delegation_section.dart';
 import 'question_section.dart';
@@ -43,7 +45,13 @@ extension HubItemDetail on HubViewState {
         builder: (context, _) => mounted
             ? _itemDetail(context, scope, item.key, item)
             : Scaffold(
-                appBar: AppBar(title: const Text('項目の詳細')),
+                appBar: AppBar(
+        title: const Text('項目の詳細'),
+        actions: [
+          GuideButton(controller: c, page: 'item'),
+          const SizedBox(width: 8),
+        ],
+      ),
                 body: const Center(child: Text('元の画面が閉じられました。戻ってから開き直してください。')),
               ),
       ),
@@ -209,6 +217,8 @@ extension HubItemDetail on HubViewState {
               ?operations,
               // 解決にしたときに付けた答え合わせの日（答えを待つもの）と「答える」。
               ...pendingDecisionCheckLines(scope, item),
+              // 前に決めた問いと似ている未解決なら、前の結論と返事。
+              if (project != null) decisionRepeatBox(project, item),
               sectionTitle(context, '元のメモ', top: 20),
               Text(
                 item.action

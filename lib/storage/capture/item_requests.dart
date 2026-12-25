@@ -97,6 +97,33 @@ extension CaptureServiceItemRequests on CaptureService {
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
   });
 
+  /// 決めたことの一覧へ入れる・外す依頼か、前に決めた問いと似ている未解決[itemKey]への返事（[decisionReplyActions]のときだけ付ける）。
+  Future<CaptureResult> saveDecisionMark(
+    String operationId,
+    String projectId,
+    String resolutionId,
+    String action, {
+    String? itemKey,
+  }) => _serial(() async {
+    if (!_uuid.hasMatch(operationId) ||
+        !projectIdPattern.hasMatch(projectId) ||
+        !resolutionIdPattern.hasMatch(resolutionId) ||
+        !decisionMarkActions.contains(action) ||
+        decisionReplyActions.contains(action) != (itemKey != null) ||
+        (itemKey != null && !RegExp(r'^[a-f0-9]{64}$').hasMatch(itemKey))) {
+      throw const FormatException('決めたことの操作を確認してください。');
+    }
+    final fields = <String, dynamic>{
+      'operation': 'item-decision-mark',
+      'project_id': projectId,
+      'resolution_id': resolutionId,
+      'action': action,
+      'item_key': ?itemKey,
+      'confirmed': true,
+    };
+    return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
+  });
+
   /// 「片付いたかも」が違うとき、そのメモからの候補を見送る依頼。項目は未解決のまま。
   Future<CaptureResult> saveHintDismiss(
     String operationId,

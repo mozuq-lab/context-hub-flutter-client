@@ -9,6 +9,7 @@ import '../markdown_view.dart';
 import '../parts.dart';
 import 'hub_common.dart';
 import 'agenda_section.dart';
+import 'decisions_section.dart';
 import 'options_section.dart';
 import 'promise_delegation_section.dart';
 import 'question_section.dart';
@@ -591,6 +592,9 @@ extension HubItemRows on HubViewState {
               project.id,
               repo.foldsIntoProposal(project.id, from.inputId, from.text),
             ),
+        // 前に決めた問いと似ている未解決（本体がモデルなしで見つけたもの。NOWの本文には書かないため、ここで示す）。
+        if (project.itemOf(entry) case final item?)
+          decisionRepeatBox(project, item),
         // 連絡待ちの「返事が来たかも」（本体がモデルなしで拾った候補。NOWの本文には書かないため、ここで示す）。
         if (project.itemOf(entry) case final item? when item.waiting)
           waitReplyBox(project, item),

@@ -50,6 +50,8 @@ const snapshotSkippedPaths = [
   '90_system/unfolds',
   // 連絡待ちの「返事が来たかも」を「違う」とした記録。アプリは、本体がまとめた一覧（90_system/wait-replies.json）だけを読む。
   '90_system/wait-reply-dismissals',
+  // 決めたことの一覧へ入れる・外すと、似た未解決への返事の記録。アプリは、本体がまとめた一覧（90_system/decisions.json）だけを読む。
+  '90_system/decision-marks',
 ];
 
 /// 本体が知らない上位の版（schema_version 2以降）で書いた記録があるときの注意。ファイルごとには出さず1件だけ出す。

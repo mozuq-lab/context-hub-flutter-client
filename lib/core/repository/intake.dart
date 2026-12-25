@@ -683,6 +683,13 @@ extension HubRepositoryIntake on HubRepository {
         _ => '「まだ分からない」には次に確かめる日を付け、ほかの答えには日を付けないでください。',
       };
     }
+    if (reason is Map && reason['code'] == 'decision-mark-refused') {
+      // 本体のdecisionMarkMessageと同じ文。
+      return switch (reason['cause']) {
+        'reopened' => 'この項目は未解決に戻しています。もう一度解決にしてから、決めたことに入れてください。',
+        _ => 'この未解決を解決にした記録が見つかりません。同期して決めたことの一覧を確かめてください。',
+      };
+    }
     if (reason is Map && reason['code'] == 'resume-date-refused') {
       // 本体のprojectResumeMessageと同じ文。
       final days = reason['max_days'];

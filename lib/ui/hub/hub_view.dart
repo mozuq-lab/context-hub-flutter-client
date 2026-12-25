@@ -96,6 +96,9 @@ class HubViewState extends State<HubView> {
   /// ホームの「答え合わせ」をすべて表示しているか。
   bool decisionChecksExpanded = false;
 
+  /// プロジェクトの「決めたこと」をすべて並べているかと、ふつうに解決にした未解決を開いているか。
+  bool decisionsExpanded = false, plainDecisionsShown = false;
+
   /// 項目の「…」の一覧を開いている途中か（重ねて開かない）。
   bool openingItemActions = false;
 
@@ -118,6 +121,8 @@ class HubViewState extends State<HubView> {
       unassignedShown = unassignedPageSize;
       insightsExpanded = false;
       closedIdeasShown = false;
+      decisionsExpanded = false;
+      plainDecisionsShown = false;
       _visit();
     }
   }
