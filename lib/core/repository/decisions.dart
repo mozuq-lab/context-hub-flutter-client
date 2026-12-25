@@ -43,7 +43,12 @@ extension HubRepositoryDecisions on HubRepository {
       _outstandingDecisionLists[resolutionId];
 
   /// 依頼の反映状況。本体が書き直した一覧に結果が出ていれば反映済みとする。
-  void _decisionMarkRequest(IntakeStatus item, Map<String, dynamic> m) {
+  /// 受け付けた後に作り直した一覧があるのに結果と違うなら、その後の別の操作で変わったもの（外してから入れ直したなど）なので、待たない。
+  void _decisionMarkRequest(
+    IntakeStatus item,
+    Map<String, dynamic> m,
+    DateTime? received,
+  ) {
     final project = m['project_id'] as String,
         resolution = m['resolution_id'] as String,
         action = m['action'] as String,
@@ -59,7 +64,11 @@ extension HubRepositoryDecisions on HubRepository {
       'keep' => repeat != null && repeat.revisiting,
       _ => repeat != null && repeat.decision.resolution == resolution,
     };
-    if (item.state == 'waiting' || (item.state == 'accepted' && shown)) {
+    final listedAt = timestamp(decisions?.generatedAt),
+        newer =
+            listedAt != null && received != null && listedAt.isAfter(received);
+    if (item.state == 'waiting' ||
+        (item.state == 'accepted' && shown && !newer)) {
       if (key == null) {
         _outstandingDecisionLists[resolution] = item.id;
       } else {

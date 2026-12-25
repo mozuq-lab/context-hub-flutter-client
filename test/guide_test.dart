@@ -165,7 +165,7 @@ void main() {
 
   testWidgets('キーからも引ける', (tester) async {
     await openSample(tester, const Size(1200, 800));
-    await press(tester, LogicalKeyboardKey.slash, shift: true);
+    await press(tester, LogicalKeyboardKey.keyF, shift: true);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('guide-dialog')), findsOneWidget);
   });

@@ -80,7 +80,7 @@ enum HubCommand {
     HubCommand.reload => primaryKey(LogicalKeyboardKey.keyR),
     HubCommand.copyContext => primaryKey(LogicalKeyboardKey.keyC, shift: true),
     HubCommand.settings => primaryKey(LogicalKeyboardKey.comma),
-    HubCommand.guide => primaryKey(LogicalKeyboardKey.slash, shift: true),
+    HubCommand.guide => primaryKey(LogicalKeyboardKey.keyF, shift: true),
     HubCommand.keyboardHelp => primaryKey(LogicalKeyboardKey.slash),
   };
 }

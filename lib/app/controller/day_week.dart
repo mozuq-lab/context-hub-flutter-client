@@ -27,7 +27,12 @@ extension HubControllerDayWeek on HubController {
   }
 
   /// 月・年（[period]）のひとことを残す依頼。空なら、前に書いたひとことを消す。整理用のAIには渡さない。
-  Future<CaptureResult> requestPeriodNote(String period, String? note) {
+  /// [seen]は、書く前に見ていたひとことの記録ID（なければnull）。別の端末で書き直した後なら、上書きしないよう断る。
+  Future<CaptureResult> requestPeriodNote(
+    String period,
+    String? note, {
+    required String? seen,
+  }) {
     final text = note == null ? null : normalizeDayNote(note);
     return _confirmedRequest((parsed) {
       final limits = parsed.intakeFeatures.periodReview;
@@ -44,6 +49,9 @@ extension HubControllerDayWeek on HubController {
       }
       if (parsed.periodNoteRequestIdFor(period) != null) {
         throw StateError('この期間のひとことは依頼済みです。保存と反映を確認してください。');
+      }
+      if (parsed.lastPeriodNoteIds[period] != seen) {
+        throw StateError('別の端末でひとことが書き直されています。今のひとことを確かめてください。');
       }
       final current = parsed.periodNotes[period];
       if (current == text) throw StateError('ひとことは今のままです。');

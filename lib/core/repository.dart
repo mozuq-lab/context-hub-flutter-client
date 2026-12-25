@@ -710,6 +710,7 @@ class HubRepository {
     _readResolutions();
     _readMemoSplits();
     _corrections();
+    _checkSplitInputs();
     _readStatusChanges();
     _readAreaChanges();
     _readOrganizeRetries();

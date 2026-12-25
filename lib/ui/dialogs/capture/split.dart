@@ -38,6 +38,8 @@ extension _CaptureSplit on _CaptureDialogState {
     if (body == null || !mounted) return;
     if (body != text.text) text.text = body;
     final repo = widget.controller.repository;
+    // 書いている間に統合されたプロジェクトは、統合先を選んでおく。
+    final target = project == null ? null : repo?.resolveProject(project!);
     final parts = await showDialog<List<MemoSplitPart>>(
       context: context,
       barrierDismissible: false,
@@ -48,7 +50,7 @@ extension _CaptureSplit on _CaptureDialogState {
           for (final p in repo?.projects.values ?? const <HubProject>[])
             if (!p.merged) p,
         ],
-        project: project,
+        project: repo?.projects.containsKey(target) ?? false ? target : null,
         max: repo?.intakeFeatures.memoSplitPartsMax ?? _composePartsMax,
         secrets: repo?.secretPolicy,
       ),
@@ -104,7 +106,9 @@ extension _CaptureSplit on _CaptureDialogState {
       if (!mounted) return;
       _update(() {
         error = HubController.message(e);
-        if (_splitSaved > 0) _info = '$_splitSaved件のメモは保存しました。残りの話は入力欄にあります。';
+        if (_splitSaved > 0) {
+          _info = '$_splitSaved件のメモは保存しました。残りの話は入力欄にあります。行き先は選び直してください。';
+        }
       });
     } finally {
       if (mounted) _update(() => busy = false);
@@ -113,12 +117,15 @@ extension _CaptureSplit on _CaptureDialogState {
 
   static const _composePartsMax = 6;
 
-  /// 保存を確かめられた話を離れて、まだ保存していない残りの話を書ける状態へ戻す。
-  Future<void> _resumeRest() async {
+  static const _chooseAgain = 'まだ保存していない話を、入力欄に戻しました。プロジェクトは選び直してください。';
+
+  /// 保存を試みた話を離れて、まだ保存していない残りの話を書ける状態へ戻す。
+  /// [saved]は、試みた話の保存を確かめられたか（確かめられなかった話は「保存と反映」に残る）。
+  Future<void> _resumeRest({bool saved = true}) async {
     final rest = _rest;
     if (rest == null || !mounted) return;
     _update(() {
-      _splitSaved++;
+      if (saved) _splitSaved++;
       _rest = null;
       text.text = rest;
       project = null;
@@ -126,6 +133,11 @@ extension _CaptureSplit on _CaptureDialogState {
     });
     await _unlock();
     if (!mounted) return;
-    _update(() => _info = '保存を確かめました。まだ保存していない残りの話を、入力欄に戻しました。');
+    _update(() {
+      _restoredAt = null;
+      _info = saved
+          ? '保存を確かめました。$_chooseAgain'
+          : '保存を確かめられなかった話は「保存と反映」で確かめられます。$_chooseAgain';
+    });
   }
 }

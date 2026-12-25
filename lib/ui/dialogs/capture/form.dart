@@ -14,7 +14,8 @@ extension _CaptureForm on _CaptureDialogState {
       ),
       // 保存結果が不明なまま閉じた書きかけは、同じ操作を確かめてからでないと閉じられない。
       // 先に閉じると新しい操作IDで同じ内容を送り直しやすくなるため。
-      if (!locked || _confirmedOnce)
+      // 話ごとに分けて送る途中の残りの話があるときは、捨てずに入力欄へ戻す（下の「残りの話を入力欄に戻す」）。
+      if (!locked || _confirmedOnce && _rest == null)
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton(
@@ -242,10 +243,19 @@ extension _CaptureForm on _CaptureDialogState {
         padding: const EdgeInsets.only(top: 12),
         child: NoticeBox(
           !result!.saved
-              ? '${uncertainSaveText(result!)}${_rest == null ? '' : ' まだ保存していない残りの話は、確認した後に入力欄へ戻します。'}'
+              ? '${uncertainSaveText(result!)}${_rest == null ? '' : ' まだ保存していない残りの話は、確認した後に入力欄へ戻します。${_keepDrafts ? '' : '書きかけを残さない設定なので、フォームを閉じると残りの話は失われます。'}'}'
               : _splitSaved > 1
               ? '$_splitSaved件のメモに分けて、この端末に保存しました'
               : 'この端末に保存しました',
+        ),
+      ),
+    if (result?.saved != true && locked && !busy && _rest != null)
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton(
+          key: const Key('memo-split-resume'),
+          onPressed: () => _resumeRest(saved: false),
+          child: const Text('残りの話を入力欄に戻す'),
         ),
       ),
     if (result != null && !result!.saved && result!.missing)

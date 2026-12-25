@@ -33,8 +33,7 @@ extension HubDecisions on HubViewState {
       sectionHeading(
         '決めたこと（${list.total}件）',
         key: const Key('project-decisions'),
-        note:
-            '選択肢から決めた未解決と、答え合わせの日を付けて解決にした未解決です。これからAIが守ることは「方針」に分けています。',
+        note: '選択肢から決めた未解決と、答え合わせの日を付けて解決にした未解決です。これからAIが守ることは「方針」に分けています。',
         trailing: [
           TextButton(
             key: const Key('decisions-policies'),
@@ -134,16 +133,21 @@ extension HubDecisions on HubViewState {
       key: Key('plain-decision-${d.resolution}'),
       dense: true,
       title: Text(clip(d.question, 200)),
-      subtitle: Text('${d.decidedOn}に解決${requested ? '・依頼済み（反映待ち）' : ''}'),
-      trailing: requested
-          ? null
-          : TextButton(
+      // ボタンは題の下に置く（横に置くと、狭い画面と大きな文字で題が読めなくなる）。
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('${d.decidedOn}に解決${requested ? '・依頼済み（反映待ち）' : ''}'),
+          if (!requested)
+            TextButton(
               key: Key('decision-include-${d.resolution}'),
               onPressed: busy
                   ? null
                   : () => _listDecision(project, d.resolution, 'include'),
               child: const Text('決めたことに入れる'),
             ),
+        ],
+      ),
     );
   }
 
@@ -300,7 +304,13 @@ extension HubDecisions on HubViewState {
         // 取り消しの保存を確かめられないまま解決にすると、決め直したことになりうるので、続けない。
         if (!kept.saved) return kept;
       }
-      return c.requestItemResolution(project.id, item.key, 'resolve');
+      // 本体は2つの依頼をどちらの順で処理しても、前の結論のままにする。
+      return c.requestItemResolution(
+        project.id,
+        item.key,
+        'resolve',
+        keeping: repeat,
+      );
     }, '前の結論のまま、解決にする報告を保存しました。Mac miniで処理されると現状に反映されます。');
   }
 }

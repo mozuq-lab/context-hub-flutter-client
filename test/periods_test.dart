@@ -275,23 +275,37 @@ void main() {
     });
     expect(old.repository!.periodMonths, isEmpty);
     await refused(
-      () => old.requestPeriodNote('2026-09', 'x'),
+      () => old.requestPeriodNote('2026-09', 'x', seen: null),
       oldAccess,
       'Mac miniの本体が月と年のふりかえりに対応していません。本体を更新してください。',
     );
     final (c, access) = await open(files);
     await refused(
-      () => c.requestPeriodNote(shiftPeriod(hubToday().substring(0, 4), 1), 'x'),
+      () => c.requestPeriodNote(
+        shiftPeriod(hubToday().substring(0, 4), 1),
+        'x',
+        seen: null,
+      ),
       access,
       'まだ始まっていない月・年には、ひとことを残せません。',
     );
+    final seen = c.repository!.lastPeriodNoteIds['2026-09'];
+    expect(seen, isNotNull);
+    // 見ていたひとことが別の端末で書き直された後は、上書きも消すこともしない。
+    for (final note in ['書き直す', null]) {
+      await refused(
+        () => c.requestPeriodNote('2026-09', note, seen: null),
+        access,
+        '別の端末でひとことが書き直されています。今のひとことを確かめてください。',
+      );
+    }
     await refused(
-      () => c.requestPeriodNote('2026-09', '前のまま\n'),
+      () => c.requestPeriodNote('2026-09', '前のまま\n', seen: seen),
       access,
       'ひとことは今のままです。',
     );
     await refused(
-      () => c.requestPeriodNote('2026-09', 'a\nb\nc\nd'),
+      () => c.requestPeriodNote('2026-09', 'a\nb\nc\nd', seen: seen),
       access,
       'ひとことは3行・300文字以内で入力してください。',
     );

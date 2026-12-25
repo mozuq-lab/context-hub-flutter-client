@@ -14,6 +14,7 @@ extension HubControllerItemRequests on HubController {
     String? chosen,
     String? decisionReason,
     String? checkOn,
+    DecisionRepeat? keeping,
   }) {
     final exclude = action == 'exclude';
     if (checkOn != null &&
@@ -64,6 +65,20 @@ extension HubControllerItemRequests on HubController {
         HubController._refuseTaken(parsed, found);
         if (parsed.itemRequestIdFor(itemKey) != null) {
           throw StateError('この項目は報告済みです。保存と反映を確認してください。');
+        }
+        // 「考え直す」が届く前に解決にすると、決め直したことが残らない。
+        if (action == 'resolve' &&
+            parsed.decisionReplyRequestFor(itemKey)?.action == 'revisit') {
+          throw StateError('「考え直す」の返事が反映されるまで待ってから、解決にしてください。');
+        }
+        if (keeping != null) {
+          // 別の端末で返事をした・似た相手の結論が変わったなら、表示が古い（続けると決め直したことになりうる）。
+          final now = parsed.decisionRepeatFor(projectId, found);
+          if (now == null ||
+              now.decision.resolution != keeping.decision.resolution ||
+              now.revisiting && !keeping.revisiting) {
+            throw StateError('現状が更新されています。表示を確認してから操作してください。');
+          }
         }
         if (reason == outOfScopeReason) {
           if (!parsed.intakeFeatures.outOfScopeExclusion) {

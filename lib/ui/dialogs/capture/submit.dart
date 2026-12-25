@@ -114,6 +114,7 @@ extension _CaptureSubmit on _CaptureDialogState {
       busy = true;
       locked = true;
       error = null;
+      _info = null;
     });
     // 保存中に終了されても同じ操作の確認へ戻れるよう、先に操作IDを書きかけへ残す。
     _debounce?.cancel();
@@ -148,6 +149,7 @@ extension _CaptureSubmit on _CaptureDialogState {
       if (mounted) {
         _update(() {
           result = r;
+          if (r.saved && _splitSaved > 0) _splitSaved++;
           _agendaPeople = r.saved
               ? widget.controller.repository?.agendaPeopleIn(text.text) ??
                     const []
@@ -187,6 +189,7 @@ extension _CaptureSubmit on _CaptureDialogState {
       if (mounted) {
         _update(() {
           result = r;
+          if (r.saved && _splitSaved > 0) _splitSaved++;
           _confirmedOnce = true;
           _agendaPeople = r.saved
               ? widget.controller.repository?.agendaPeopleIn(text.text) ??
@@ -232,6 +235,9 @@ extension _CaptureSubmit on _CaptureDialogState {
       // 分けて保存している途中だった話は、まだ保存していない残りと一緒に入力欄へ戻す。
       if (_rest != null) {
         text.text = _CaptureSplit._joinRest(text.text, _rest);
+        project = null;
+        _formGeneration++;
+        _info = _CaptureSplit._chooseAgain;
       }
       _rest = null;
       operation = const Uuid().v4();

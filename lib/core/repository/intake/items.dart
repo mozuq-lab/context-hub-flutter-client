@@ -699,7 +699,9 @@ final _itemDecisionMarkKind = _IntakeKind(
           r['action'] == read.m['action'],
     );
     _ackRecordId(r, 'decisionMarkId', 'DMK');
+    read.received = timestamp(ack['received_at']);
   },
   resultInput: false,
-  apply: (repo, read, scan) => repo._decisionMarkRequest(read.item, read.m),
+  apply: (repo, read, scan) => 
+      repo._decisionMarkRequest(read.item, read.m, read.received),
 );

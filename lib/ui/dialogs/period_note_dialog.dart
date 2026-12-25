@@ -101,9 +101,12 @@ Future<void> editPeriodNote(
 ) async {
   final repo = c.repository, limits = repo?.intakeFeatures.periodReview;
   if (repo == null || limits == null) return;
-  final current = repo.periodNotes[period];
-  var initial = current;
+  var initial = repo.periodNotes[period];
   while (true) {
+    // 断られて開き直すときは、別の端末で書き直された今のひとことを示す。
+    final latest = c.repository ?? repo,
+        current = latest.periodNotes[period],
+        seen = latest.lastPeriodNoteIds[period];
     final value = await showDialog<String>(
       context: context,
       // 書きかけのひとことを、枠の外のタップで失わない（閉じるのは「やめる」と×）。
@@ -132,7 +135,7 @@ Future<void> editPeriodNote(
       }
     }
     try {
-      final result = await c.requestPeriodNote(period, note);
+      final result = await c.requestPeriodNote(period, note, seen: seen);
       if (!context.mounted) return;
       notice(
         context,

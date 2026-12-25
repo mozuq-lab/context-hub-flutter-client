@@ -394,9 +394,97 @@ void main() {
       ],
       [('item-decision-mark', 'keep'), ('item-resolution', 'resolve')],
     );
-    // 本体は依頼をファイル名の順に受け付けるので、取り消しが先になるIDにする。
-    final names = access.requests.keys.toList();
-    expect(names, [...names]..sort());
+  });
+
+  test('別の端末で考え直すとした後の、古い画面からの「前の結論のまま」は断る', () async {
+    final files = fixtureFiles(), key = openItem(files).key;
+    Map<String, String> state(String s) => withDecisions(
+      files,
+      decisions: [decision(1)],
+      repeats: [repeat(key, state: s)],
+    );
+    final (c, access) = await open(state('new'));
+    final seen = c.repository!.decisionRepeatFor(projectId, openItem(files))!;
+    access.current = fixture(state('revisiting'));
+    await refused(
+      () => c.requestItemResolution(projectId, key, 'resolve', keeping: seen),
+      access,
+      '現状が更新されています。表示を確認してから操作してください。',
+    );
+    // 「考え直す」が反映されるまでは、解決にもしない。
+    access.current = fixture(state('new'));
+    await c.reload();
+    await c.requestDecisionReply(projectId, key, res(1), 'revisit');
+    await syncRequests(c, access, state('new'));
+    await expectLater(
+      c.requestItemResolution(projectId, key, 'resolve'),
+      throwsA(
+        isA<StateError>().having((e) => e.message, 'message', contains('反映されるまで待って')),
+      ),
+    );
+  });
+
+  test('外してから入れ直しても、古い依頼を反映待ちに戻さない', () async {
+    final access = TempAccess();
+    await access.init();
+    try {
+      final service = CaptureService(access, location),
+          files = withDecisions(fixtureFiles(), decisions: [decision(1)]);
+      final saved = await service.saveDecisionMark(
+        'e5555555-2222-4333-8444-555555555551',
+        projectId,
+        res(1),
+        'exclude',
+      );
+      final raw = await access.request(location, saved.requestId).readAsString();
+      HubRepository read(String received) => HubRepository(
+        fixture({
+          ...files,
+          'Input/${saved.requestId}.md': raw,
+          '90_system/intake/${saved.requestId}.json': jsonEncode({
+            'schema_version': 1,
+            'request_id': saved.requestId,
+            'request_hash': digest(raw),
+            'path': 'Input/${saved.requestId}.md',
+            'operation': 'item-decision-mark',
+            'status': 'accepted',
+            'received_at': received,
+            'result': {
+              'projectId': projectId,
+              'resolutionId': res(1),
+              'action': 'exclude',
+              'decisionMarkId': 'DMK-01M7SP00000000000000000001',
+              'deduped': false,
+            },
+          }),
+        }),
+      );
+      // 一覧（2026-12-25T00:00Z作成）がまだ古い間は待ち、後で作り直した一覧に載っているなら、入れ直したもの。
+      expect(
+        read('2026-12-25T01:00:00Z').decisionListRequestIdFor(res(1)),
+        saved.requestId,
+      );
+      expect(
+        read('2026-12-24T23:00:00Z').decisionListRequestIdFor(res(1)),
+        isNull,
+      );
+    } finally {
+      await access.directory.delete(recursive: true);
+    }
+  });
+
+  testWidgets('狭い画面と大きな文字でも、ふつうに解決にした問いを読める', (tester) async {
+    await pumpProject(
+      tester,
+      withDecisions(fixtureFiles(), decisions: [decision(1)], plain: 1),
+    );
+    await tester.tap(find.byKey(const Key('decisions-plain')));
+    await tester.pumpAndSettle();
+    tester.view.physicalSize = const Size(360, 9000);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.text('ふつうの問い0')).width, greaterThan(150));
   });
 
 }

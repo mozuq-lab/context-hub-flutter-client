@@ -60,6 +60,11 @@ extension _CaptureDrafts on _CaptureDialogState {
       _lostAttachment = reference && (op == null || state == null)
           ? stored.attachmentName
           : null;
+      // 残りの話には、保存を試みた話とは別の行き先を選んでいたかもしれないので、選び直してもらう。
+      if (rest != null || (state == null && stored.rest != null)) {
+        project = null;
+        _info = _CaptureSplit._chooseAgain;
+      }
       _restoredAt = stored.updatedAt;
       if (op != null && state != null && rest == null) {
         _rest = stored.rest;

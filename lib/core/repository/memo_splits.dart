@@ -23,6 +23,22 @@ extension HubRepositoryMemoSplits on HubRepository {
     memoSplits = MemoSplitState(records);
   }
 
+  /// 分けた記録があるのに、分けたメモの原文がない（まだ届いていない・競合した）ことを示す。元のメモは数えないので、
+  /// 示さないとその話がどこにも出ない（本体の`splitsMissingInputs`と同じ）。
+  void _checkSplitInputs() {
+    for (final split in memoSplits.splits.values) {
+      final missing = split.parts
+          .where((p) => !_inputs.containsKey(p.inputId))
+          .length;
+      if (missing == 0) continue;
+      final original = _inputs[split.inputId];
+      warnings.add(
+        '話ごとに分けたメモのうち$missing件の原文がまだ届いていません。その話はどの一覧にも出ません。同期後に再読込してください。'
+        '${original == null ? '' : '（元のメモ: ${original.path}）'}',
+      );
+    }
+  }
+
   void _readMixedMemos() {
     if (!intakeFeatures.memoSplits) return;
     final raw = _files[mixedMemosPath];
