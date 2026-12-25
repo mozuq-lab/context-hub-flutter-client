@@ -9,6 +9,7 @@ import 'attachments.dart';
 export 'attachments.dart';
 
 part 'models/items.dart';
+part 'models/questions.dart';
 part 'models/schedules.dart';
 part 'models/projects.dart';
 part 'models/reviews.dart';

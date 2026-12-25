@@ -162,6 +162,7 @@ class CaptureService {
     'templates.json',
     'withdrawn.json',
     'recent.json',
+    'item-ops.json',
   };
   Future<List<String>> _journalNames() async => [
     for (final name in await access.listJournals())

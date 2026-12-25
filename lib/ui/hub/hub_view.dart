@@ -96,6 +96,9 @@ class HubViewState extends State<HubView> {
   /// ホームの「答え合わせ」をすべて表示しているか。
   bool decisionChecksExpanded = false;
 
+  /// 項目の「…」の一覧を開いている途中か（重ねて開かない）。
+  bool openingItemActions = false;
+
   /// アイデアの画面で、しまったアイデアの一覧を開いているか。
   bool closedIdeasShown = false;
   HubController get c => widget.controller;

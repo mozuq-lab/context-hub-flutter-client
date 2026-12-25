@@ -155,6 +155,28 @@ final List<MarkCase> markCases = [
     latest: (repo, key) => repo.latestDelegationIdFor(key),
   ),
   (
+    dir: 'item-questions',
+    prefix: 'QST',
+    field: 'question',
+    valid: {
+      'question': {
+        'ask_id': 'QST-01KB0000000000000000000001',
+        'state': 'open',
+        'text': '税込みで書きますか',
+        'asked_on': '2026-11-20',
+      },
+    },
+    invalid: {
+      'question': {
+        'ask_id': 'QST-01KB0000000000000000000001',
+        'state': 'answered',
+        'text': '税込みで書きますか',
+        'asked_on': '2026-11-20',
+      },
+    },
+    latest: (repo, key) => repo.latestQuestionIdFor(key),
+  ),
+  (
     dir: 'item-options',
     prefix: 'OPT',
     field: 'options',

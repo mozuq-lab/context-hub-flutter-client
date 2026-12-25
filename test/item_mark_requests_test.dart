@@ -5,6 +5,7 @@ import 'package:context_hub_client/storage/capture_service.dart';
 
 import 'agenda_test.dart' show withPerson;
 import 'fixtures.dart';
+import 'item_questions_test.dart' show askId, withQuestion;
 import 'milestones_revisits_test.dart'
     show ms2, threeMilestones, withoutOperations;
 import 'recurring_ask_preferences_test.dart' show withRepeat;
@@ -197,6 +198,15 @@ final markCases = <MarkCase>[
     ),
     unsupported: 'Mac miniの本体が「AIに任せる」に対応していません。本体を更新してください。',
     requested: 'この項目の「AIに任せる」は依頼済みです。保存と反映を確認してください。',
+    waiting: resolution,
+  ),
+  (
+    name: 'AIからの質問への答え',
+    operation: 'item-answer',
+    files: () => withQuestion(fixtureFiles(), 0),
+    call: (c, k) => c.requestItemAnswer(projectId, k, askId, '税込みで'),
+    unsupported: 'Mac miniの本体がAIからの質問に対応していません。本体を更新してください。',
+    requested: 'この質問への答えは依頼済みです。保存と反映を確認してください。',
     waiting: resolution,
   ),
 ];

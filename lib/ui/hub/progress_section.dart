@@ -9,6 +9,7 @@ import '../parts.dart';
 import '../save_checks.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
+import 'item_action_list.dart';
 import 'item_actions.dart';
 
 /// 次の一手の「取りかかり中」の印（始めた日と、どこまで進んだかのひとこと）。行の操作・表示と、ホームの欄。
@@ -32,7 +33,7 @@ extension HubProgress on HubViewState {
 
   /// 「…」の操作に並べる、取りかかり中の操作。[enabled]がfalse（ほかの依頼が反映待ち）なら出さない。
   /// 連絡待ち・「いつかやる」・先待ちの項目には新しく付けない（付いている印のひとことの書き直しと、外すのは出す）。
-  List<PopupMenuEntry<VoidCallback>> progressMenu(
+  List<ItemAction> progressMenu(
     String scope,
     NowItemRef item,
     String tag, {
@@ -49,23 +50,26 @@ extension HubProgress on HubViewState {
         return const [];
       }
       return [
-        PopupMenuItem(
+        ItemAction(
+          ItemOp.progressStart,
           key: Key('progress-start-$tag'),
-          value: () => startProgress(scope, item),
-          child: const Text('取りかかる'),
+          run: () => startProgress(scope, item),
+          label: '取りかかる',
         ),
       ];
     }
     return [
-      PopupMenuItem(
+      ItemAction(
+        ItemOp.progressNote,
         key: Key('progress-note-$tag'),
-        value: () => editProgress(scope, item),
-        child: const Text('どこまで進んだか書く'),
+        run: () => editProgress(scope, item),
+        label: 'どこまで進んだか書く',
       ),
-      PopupMenuItem(
+      ItemAction(
+        ItemOp.progressStop,
         key: Key('progress-stop-$tag'),
-        value: () => stopProgress(scope, item),
-        child: const Text('取りかかり中をやめる'),
+        run: () => stopProgress(scope, item),
+        label: '取りかかり中をやめる',
       ),
     ];
   }

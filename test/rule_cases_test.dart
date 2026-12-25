@@ -160,6 +160,36 @@ final Map<String, Object? Function(Map<String, dynamic>)> ruleFunctions = {
   'not-doing-line': (i) => validNotDoingLine(i['text']),
   'add-months-clamped': (i) => addMonthsClamped(i['date'], i['months']),
   'elapsed-label': (i) => elapsedLabel(i['from'], i['to']),
+  'delegation-stale': (i) {
+    final q = i['question'] as Map?;
+    const id = 'QST-01KB0000000000000000000001';
+    final item = NowItemRef(
+      key: 'x',
+      section: 'next',
+      label: '',
+      text: 'x',
+      inputId: 'IN-x',
+      delegationSince: i['since'],
+      worked: i['worked'] == null
+          ? null
+          : ItemWorked(on: i['worked'], state: 'progressed', inputId: 'IN-x'),
+      question: q == null
+          ? null
+          : ItemQuestion(
+              id: id,
+              askId: id,
+              state: q['state'],
+              text: 'x',
+              askedOn: q['asked_on'],
+              answeredOn: q['answered_on'],
+            ),
+    );
+    return {
+      'moved': delegationMoved(item),
+      'stale': delegationStale(item, i['today'], 14),
+    };
+  },
+  'question-answer': (i) => parseQuestionAnswer(i['text']),
   'decision-check-date': (i) =>
       decisionCheckDateAllowed(i['date'], i['today'], 731),
   'record-link-parse': (i) => [

@@ -52,6 +52,7 @@ extension HubRepositoryItemDetail on HubRepository {
     'milestone': ('item-milestones', 'IMS'),
     'promise': ('item-promises', 'PROM'),
     'delegation': ('item-delegations', 'DELEG'),
+    'question': ('item-questions', 'QST'),
     'options': ('item-options', 'OPT'),
     // 決めたことの答え合わせ（答え合わせの日を付けた・答えた）。置き場は項目の印と別（90_system/decision-checks/）。
     'decision-check': ('decision-checks', 'DCK'),
@@ -60,7 +61,7 @@ extension HubRepositoryItemDetail on HubRepository {
   /// 項目の印・報告の記録をすべて読む（記録IDの順）。読めない記録は飛ばす（注意は各読み取りが出す）。
   List<_ItemRecord> _readItemRecords() {
     final pattern = RegExp(
-      r'^90_system/(item-[a-z-]+|decision-checks)/((?:SCH|EFF|CTX|STP|BLK|WAIT|PROG|SMD|RKP|RES|AGD|IMS|PROM|DELEG|OPT|DCK)-[0-9A-HJKMNP-TV-Z]{26})\.json$',
+      r'^90_system/(item-[a-z-]+|decision-checks)/((?:SCH|EFF|CTX|STP|BLK|WAIT|PROG|SMD|RKP|RES|AGD|IMS|PROM|DELEG|QST|OPT|DCK)-[0-9A-HJKMNP-TV-Z]{26})\.json$',
     );
     final kinds = {
       for (final e in _eventDirs.entries) e.value.$1: (e.key, e.value.$2),
@@ -253,6 +254,23 @@ extension HubRepositoryItemDetail on HubRepository {
         return previous?['delegation'] is Map
             ? 'AIへの任せ方を変えた（${l['since']}$to）'
             : 'AIに任せた（${l['since']}$to）';
+      case 'question':
+        // 本体のhistoryLabelと同じ文。
+        final raw = j['question'], prior = previous?['question'];
+        final q = raw is Map
+            ? ItemQuestion.tryParse({...raw, 'id': j['id']})
+            : null;
+        if (q == null) return null;
+        final again =
+            prior is Map &&
+            prior['ask_id'] == q.askId &&
+            prior['state'] == 'answered';
+        return switch (q.state) {
+          'open' => 'AIからの質問: ${q.text}${q.by == null ? '' : '（${q.by}）'}',
+          'dismissed' => '質問を取り下げた',
+          _ =>
+            '${again ? '質問への答えを直した' : '質問に答えた'}: ${q.answer!.replaceAll(RegExp(r'\n+'), ' ')}',
+        };
       case 'milestone':
         // 本体のhistoryLabelと同じ文（節目は名前を変えられるので、付けた・移した・外したことだけを書く）。
         final m = j['milestone'];
@@ -341,6 +359,7 @@ extension HubRepositoryItemDetail on HubRepository {
       item.agendaId,
       item.promiseId,
       item.delegationId,
+      item.question?.id,
       item.optionsId,
       item.milestoneMarkId,
       item.progressId,
@@ -552,6 +571,7 @@ extension HubRepositoryItemDetail on HubRepository {
       if (_outstandingAgendas.containsKey(key)) '次に話すこと',
       if (_outstandingPromises.containsKey(key)) '頼まれたこと',
       if (_outstandingDelegations.containsKey(key)) 'AIに任せる',
+      if (_outstandingAnswers.containsKey(key)) 'AIからの質問への答え',
       if (_outstandingOptions.containsKey(key)) '選択肢',
       if (_outstandingRoundKeeps.containsKey(key)) '定例の「そのまま」',
       if (_outstandingProgress.containsKey(key)) '取りかかり中',

@@ -571,6 +571,15 @@
 - Linux上のFlutter 3.47.9で静的解析の指摘なし。`flutter test`の全件が成功。
 - 未検証: Mac・Androidの実機での表示と操作（ネイティブ側の変更はありません）。
 
+## 項目の操作の一覧とAIからの質問（2026-12-23）
+
+- 本体の固定参照を、AIからの質問（`item-question`・`item-answer`）と、前の版のVaultを新しい版で動かす確かめを加えた本体のマージコミット（mozuq-lab/context-hub#96、`8c099ad`）へ付け替え、fixtureを作り直した。
+- `test/item_action_panel_test.dart`で確認: まとまりごとの並び、よく使う操作と先頭に固定した操作、絞り込みとキーボードでの選択、続けて選ぶ、狭い画面と大きな文字、記録（`item-ops.json`）を読めないときに上書きしないこと。
+- `test/item_questions_test.dart`で確認: 質問の読み方（形の合わない質問・対応前の本体）、答えと取り下げの依頼を固定参照の本体が受理して項目一覧と経緯に反映すること（`scripts/check_request_protocol.mjs`）、別の質問に変わった・変わらない・長すぎる答えを送らないこと、断られた理由、ホーム・次の一手・「…」・ダイアログの操作、秘密情報らしい答えの確認、判断待ちの件数。
+- 規則の突き合わせ（`test/rule_cases_test.dart`）に、`delegation-stale`と`question-answer`を足した。
+- Linux上のFlutter 3.47.9で静的解析の指摘なし。`flutter test`の全件が成功。
+- 未検証: Mac・Androidのビルドと実機での表示・操作（ネイティブ側は、操作journalから除く状態ファイルの一覧に`item-ops.json`を1行ずつ足した）。`item-ops.json`ができた後に以前の版へ戻すと、以前の版はこのファイルを操作の記録として読もうとするので、戻すときは先に消す。
+
 ## 再検証
 
 基本検証は `scripts/verify.sh`、release生成は `scripts/build.sh macos` と `scripts/build.sh android` です。上流protocol検査はDartテストから本体を呼び出します。GitHub Actions（`.github/workflows/ci.yml`）も、push・pull requestごとにLinux上で `scripts/verify.sh` を実行します（submoduleを含めて取得し、Node 24とFlutter 3.47.9を用意します。actionsはcommitのSHAで固定し、権限は`contents: read`だけです）。MacのSwift検査とビルド、Androidのビルドは含みません。Release用のビルドと公開は別のワークフロー（`.github/workflows/release.yml`。READMEの「リリースの自動公開」）で、pull requestで `android/`・`macos/`・`scripts/build.sh` などを変えたときも、両OSのビルドだけを確かめます。

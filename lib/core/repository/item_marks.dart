@@ -259,6 +259,39 @@ extension HubRepositoryItemMarks on HubRepository {
   String? latestDelegationIdFor(String itemKey) =>
       _latestMarkOf(_delegationRecords, itemKey);
 
+  /// 質問に答える依頼を今送れるか。完了・解決の報告や、新しいプロジェクトの次の一手にする依頼の反映を待つ間は、
+  /// 送っても断るので、答えを書かせない。
+  bool questionAnswerable(NowItemRef item) =>
+      answerRequestIdFor(item.key) == null &&
+      itemRequestIdFor(item.key) == null &&
+      projectCreationTaking(item) == null;
+
+  /// 本人の答えを待っている、任されたAIからの質問（聞いた日の古い順。本体のHOMEの「AIからの質問」と同じ範囲）。
+  /// AIは休止中のプロジェクトの任された項目も受け取れるので、[delegatedItems]と違って休止中のプロジェクトも含める。
+  /// 答え・取り下げを依頼済みのものと、今は答えられないもの（[questionAnswerable]）は含めない。
+  List<({String scope, NowItemRef item})> get waitingQuestions =>
+      [
+        for (final r in [
+          for (final p in orderedProjects)
+            if (!p.merged && p.lifecycle == 'paused')
+              for (final i in p.nowItems) (scope: p.id, item: i),
+          ...delegatedItems,
+        ])
+          if (questionWaiting(r.item) && questionAnswerable(r.item)) r,
+      ]..sort((a, b) {
+        final day = a.item.question!.askedOn.compareTo(b.item.question!.askedOn);
+        return day != 0
+            ? day
+            : a.item.question!.askId.compareTo(b.item.question!.askId);
+      });
+
+  /// 反映を待っている、この項目のAIからの質問への答え・取り下げの依頼。
+  String? answerRequestIdFor(String itemKey) => _outstandingAnswers[itemKey];
+
+  /// この項目の最新の質問・答えの記録のID。記録がなければnull。
+  String? latestQuestionIdFor(String itemKey) =>
+      _latestMarkOf(_questionRecords, itemKey);
+
   /// 反映を待っている、この項目への選択肢の依頼（並べる・直す・外す）。
   String? optionsRequestIdFor(String itemKey) => _outstandingOptions[itemKey];
 

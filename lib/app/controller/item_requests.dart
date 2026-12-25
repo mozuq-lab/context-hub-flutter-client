@@ -473,6 +473,7 @@ extension HubControllerItemRequests on HubController {
             parsed.agendaRequestIdFor(itemKey) != null ||
             parsed.promiseRequestIdFor(itemKey) != null ||
             parsed.delegationRequestIdFor(itemKey) != null ||
+            parsed.answerRequestIdFor(itemKey) != null ||
             parsed.progressRequestIdFor(itemKey) != null ||
             parsed.somedayRequestIdFor(itemKey) != null ||
             parsed.blocksRequestIdFor(itemKey) != null ||

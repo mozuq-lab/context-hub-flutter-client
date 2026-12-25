@@ -10,8 +10,7 @@ import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
-import 'package:context_hub_client/ui/views.dart'
-    show withoutPromiseSection, delegationMoved;
+import 'package:context_hub_client/ui/views.dart' show withoutPromiseSection;
 
 import 'agenda_test.dart' show withAgenda, withPerson;
 import 'capture_test.dart' show TempAccess, location;

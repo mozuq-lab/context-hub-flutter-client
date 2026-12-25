@@ -413,6 +413,7 @@ extension HubControllerProjectRequests on HubController {
         parsed.agendaRequestIdFor(found.key) != null ||
         parsed.promiseRequestIdFor(found.key) != null ||
         parsed.delegationRequestIdFor(found.key) != null ||
+        parsed.answerRequestIdFor(found.key) != null ||
         parsed.progressRequestIdFor(found.key) != null ||
         parsed.somedayRequestIdFor(found.key) != null ||
         (found.action &&

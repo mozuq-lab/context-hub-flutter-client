@@ -180,6 +180,12 @@ class HubProject {
       ? null
       : nowItems.where((i) => i.key == entry.itemKey).firstOrNull;
 
+  /// 項目が載っている次の一手・未解決の行（欄から外れた項目ではnull）。
+  NowEntry? entryOf(NowItemRef item) => [
+    ...sections['next']!,
+    ...sections['open']!,
+  ].where((e) => e.itemKey == item.key).firstOrNull;
+
   /// 本人が連絡待ちの印を付けた行か。
   bool waitingEntry(NowEntry entry) => itemOf(entry)?.waiting ?? false;
 

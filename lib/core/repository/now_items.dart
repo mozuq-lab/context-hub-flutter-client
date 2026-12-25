@@ -374,6 +374,8 @@ extension HubRepositoryNowItems on HubRepository {
       delegationSince: delegation is Map ? delegation['since'] as String : null,
       delegationTo: delegation is Map ? delegation['to'] as String? : null,
       delegationNote: delegation is Map ? delegation['note'] as String? : null,
+      // 任されたAIからの質問。形が合わないときは質問だけを出さない。
+      question: ItemQuestion.tryParse(i['question']),
       optionsId: rawOptions is Map ? rawOptions['id'] as String : null,
       optionsSince: rawOptions is Map ? rawOptions['since'] as String : null,
       options: options,
@@ -814,6 +816,50 @@ extension HubRepositoryNowItems on HubRepository {
       waiting = true;
     }
     if (waiting) (outstanding ?? _outstandingItems)[key] = item.id;
+  }
+
+  /// AIからの質問への答え・取り下げの反映状況。受領結果の`questionId`は質問そのもののIDなので、記録の時刻では確かめず、
+  /// 項目一覧の質問が頼んだ状態になっているか、受け付けた後に項目一覧が作り直されていれば反映済みとする。
+  void _answerRequest(IntakeStatus item, _IntakeRead read) {
+    final m = read.m,
+        key = m['item_key'] as String,
+        unassigned = m['project_id'] == unassignedScope,
+        project = projects[m['project_id']];
+    if (item.state == 'waiting') {
+      _outstandingAnswers[key] = item.id;
+    } else if (item.state == 'accepted') {
+      final question =
+          (unassigned ? unassignedItems : project?.nowItems ?? const [])
+              .where((i) => i.key == key)
+              .firstOrNull
+              ?.question;
+      final generated = unassigned
+          ? unassignedItemsGeneratedAt
+          : project?.nowItemsGeneratedAt;
+      final shown =
+          question != null &&
+          question.askId == m['question_id'] &&
+          (m['action'] == 'dismiss'
+              ? question.state == 'dismissed'
+              : question.answer ==
+                    parseQuestionAnswer(
+                      read.doc.body,
+                      maxChars: 10000,
+                      maxLines: 1000,
+                    ));
+      final received = read.received;
+      if (shown ||
+          (generated != null &&
+              received != null &&
+              !generated.isBefore(received))) {
+        item.detail = m['action'] == 'dismiss'
+            ? '質問の取り下げをMac miniが反映しました。'
+            : '質問への答えをMac miniが反映しました。';
+      } else {
+        _outstandingAnswers[key] = item.id;
+        item.detail = 'Mac miniが受け取り済み。現状の同期を待っています。';
+      }
+    }
   }
 
   /// 「片付いたかも」の見送りの反映状況。NOWの項目一覧からその候補が消えていれば反映済みとする。

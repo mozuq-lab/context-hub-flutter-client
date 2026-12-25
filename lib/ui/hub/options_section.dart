@@ -9,6 +9,7 @@ import '../notice.dart';
 import '../parts.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
+import 'item_action_list.dart';
 
 /// 未解決に並べる選択肢（本体のitem-options）。行の「…」の「選択肢を並べる」・行の下の選択肢の名前と、
 /// 項目の詳細の選択肢の欄（良い点・気になる点と「これにする」）。選択肢はNOW.mdには個数だけが載る。
@@ -27,7 +28,7 @@ extension HubItemOptions on HubViewState {
       optionsUndecidedDaysDefault;
 
   /// 「…」の操作に並べる、選択肢の操作。依頼が反映待ちの間は出さない。
-  List<PopupMenuEntry<VoidCallback>> optionsMenu(
+  List<ItemAction> optionsMenu(
     String scope,
     NowItemRef item,
     String tag, {
@@ -37,16 +38,18 @@ extension HubItemOptions on HubViewState {
       return const [];
     }
     return [
-      PopupMenuItem(
+      ItemAction(
+        ItemOp.options,
         key: Key('options-$tag'),
-        value: () => editItemOptions(context, c, scope, item),
-        child: Text(item.choosing ? '選択肢を直す' : '選択肢を並べる'),
+        run: () => editItemOptions(context, c, scope, item),
+        label: item.choosing ? '選択肢を直す' : '選択肢を並べる',
       ),
       if (item.choosing)
-        PopupMenuItem(
+        ItemAction(
+          ItemOp.optionsClear,
           key: Key('options-clear-$tag'),
-          value: () => optionsClear(scope, item),
-          child: const Text('選択肢を外す'),
+          run: () => optionsClear(scope, item),
+          label: '選択肢を外す',
         ),
     ];
   }

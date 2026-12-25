@@ -380,6 +380,49 @@ extension CaptureServiceItemMarks on CaptureService {
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
   });
 
+  /// 任されたAIからの質問に答える依頼。[answer]は整えた答え（[parseQuestionAnswer]）で本文に入れ、nullなら質問を取り下げる。
+  Future<CaptureResult> saveItemAnswer(
+    String operationId,
+    String projectId,
+    NowItemRef item,
+    String? answer, {
+    int maxChars = questionAnswerChars,
+    int maxLines = questionAnswerLines,
+  }) => _serial(() async {
+    final question = item.question;
+    if (!_uuid.hasMatch(operationId) ||
+        (projectId != unassignedScope &&
+            !projectIdPattern.hasMatch(projectId)) ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(item.key) ||
+        item.resolved ||
+        question == null ||
+        (answer == null
+            ? !question.open
+            : answer !=
+                      parseQuestionAnswer(
+                        answer,
+                        maxChars: maxChars,
+                        maxLines: maxLines,
+                      ) ||
+                  answer == question.answer)) {
+      throw const FormatException('質問と答えを確認してください。');
+    }
+    final fields = <String, dynamic>{
+      'operation': 'item-answer',
+      'project_id': projectId,
+      'item_key': item.key,
+      'question_id': question.askId,
+      'action': answer == null ? 'dismiss' : 'answer',
+      'confirmed': true,
+    };
+    return _saveRequest(
+      operationId,
+      digest(jsonEncode([fields, answer])),
+      fields,
+      answer ?? '',
+    );
+  });
+
   /// 未解決に選択肢を並べる依頼。[options]は変更後の並びの全体（2〜4個）で、nullで外す。決めるときは[saveItemResolution]の`chosen`で送る。
   Future<CaptureResult> saveItemOptions(
     String operationId,

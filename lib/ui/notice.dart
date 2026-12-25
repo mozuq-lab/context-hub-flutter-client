@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../app/controller.dart';
 
+/// 案内を出したときに、同じ文を受け取る面（下から出る操作の一覧など、画面下の案内を隠す面が、開いている間だけ登録する）。
+final noticeMirrors = <void Function(String text)>{};
+
 /// 画面下に案内を出す。
 ///
 /// 前の案内が表示中・順番待ちでも待たせず、新しい案内に置き換える。
@@ -12,6 +15,9 @@ void notice(
   String text, {
   ({String label, VoidCallback onPressed})? action,
 }) {
+  for (final mirror in noticeMirrors.toList()) {
+    mirror(text);
+  }
   final messenger = ScaffoldMessenger.of(context);
   final wide = MediaQuery.sizeOf(context).width >= 820;
   messenger

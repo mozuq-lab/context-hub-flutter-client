@@ -11,14 +11,15 @@ import 'hub_common.dart';
 import 'agenda_section.dart';
 import 'options_section.dart';
 import 'promise_delegation_section.dart';
+import 'question_section.dart';
 import 'milestone_section.dart';
 import 'hub_view.dart';
+import 'item_action_list.dart';
 import 'fold_section.dart';
 import 'item_actions.dart';
 import 'item_notes_section.dart';
 import 'item_detail_page.dart';
 import 'progress_section.dart';
-import 'someday_page.dart';
 import 'today_section.dart';
 import 'wait_reply_section.dart';
 
@@ -176,23 +177,25 @@ extension HubItemRows on HubViewState {
   }
 
   /// 手順の「…」の操作（分ける・直す・1つ戻す・外す）。[enabled]でなければ出さない。
-  List<PopupMenuEntry<VoidCallback>> stepsMenu(
+  List<ItemAction> stepsMenu(
     String projectId,
     NowItemRef item,
     String tag,
     bool enabled,
   ) => [
     if (enabled)
-      PopupMenuItem(
+      ItemAction(
+        ItemOp.steps,
         key: Key('steps-$tag'),
-        value: () => stepsItem(projectId, item),
-        child: Text(item.steps == null ? '手順に分ける' : '手順を直す・外す'),
+        run: () => stepsItem(projectId, item),
+        label: item.steps == null ? '手順に分ける' : '手順を直す・外す',
       ),
     if (enabled && (item.steps?.done ?? 0) > 0)
-      PopupMenuItem(
+      ItemAction(
+        ItemOp.stepsBack,
         key: Key('steps-back-$tag'),
-        value: () => moveStep(projectId, item, -1),
-        child: const Text('手順を1つ戻す'),
+        run: () => moveStep(projectId, item, -1),
+        label: '手順を1つ戻す',
       ),
   ];
 
@@ -226,8 +229,7 @@ extension HubItemRows on HubViewState {
         ),
       ];
     }
-    final o = _itemOps(project, section, entry, item),
-        more = itemMenu(project, section, entry, item);
+    final o = _itemOps(project, section, entry, item);
     return [
       if (o.rounds)
         TextButton.icon(
@@ -289,14 +291,7 @@ extension HubItemRows on HubViewState {
         ),
       // 今日の3つ（この端末だけ）。
       todayToggle(project.id, key),
-      PopupMenuButton<VoidCallback>(
-        key: Key('item-more-$tag'),
-        enabled: !busy,
-        tooltip: 'ほかの操作',
-        icon: const Icon(Icons.more_horiz, size: 18),
-        onSelected: (action) => action(),
-        itemBuilder: (_) => more,
-      ),
+      itemMoreButton(Key('item-more-$tag'), project.id, item),
       // 印と経緯をまとめて見る（詳細画面の中では出さない）。
       if (detail) itemDetailButton(project.id, item, tag),
     ];
@@ -369,6 +364,7 @@ extension HubItemRows on HubViewState {
             repo.agendaRequestIdFor(item.key) == null &&
             repo.promiseRequestIdFor(item.key) == null &&
             repo.delegationRequestIdFor(item.key) == null &&
+            repo.answerRequestIdFor(item.key) == null &&
             repo.intakeFeatures.actionMoves &&
             !scheduling &&
             !effortPending &&
@@ -406,7 +402,7 @@ extension HubItemRows on HubViewState {
   }
 
   /// プロジェクトの項目の「…」に出す操作。行の「…」と詳細画面で共通に使う。
-  List<PopupMenuEntry<VoidCallback>> itemMenu(
+  List<ItemAction> itemMenu(
     HubProject project,
     String section,
     NowEntry? entry,
@@ -423,42 +419,24 @@ extension HubItemRows on HubViewState {
       ),
       ...stepsMenu(project.id, item, tag, o.steps && !o.stepsPending),
       ...itemNoteMenu(project.id, item, tag),
-      if (!o.scheduling)
-        PopupMenuItem(
-          key: Key('schedule-$tag'),
-          value: () => scheduleItem(project.id, item),
-          child: Text(item.scheduled ? '期日を変える' : '期日を付ける'),
-        ),
-      if (o.effort && !o.effortPending)
-        PopupMenuItem(
-          key: Key('effort-$tag'),
-          value: () => effortItem(project.id, item),
-          child: Text(item.effort == null ? '手間の目安を付ける' : '手間の目安を変える'),
-        ),
-      if (o.contexts && !o.contextsPending)
-        PopupMenuItem(
-          key: Key('contexts-$tag'),
-          value: () => contextsItem(project.id, item),
-          child: Text(item.contexts.isEmpty ? '場所・道具の札を付ける' : '場所・道具の札を変える'),
-        ),
-      if (o.references && !o.referencesPending)
-        PopupMenuItem(
-          key: Key('references-$tag'),
-          value: () => referencesItem(project.id, item),
-          child: Text(item.references.isEmpty ? '資料を添える' : '資料を変える'),
-        ),
-      if (o.wait && !o.waitPending && !o.somedayPending && !item.someday)
-        PopupMenuItem(
-          key: Key('wait-$tag'),
-          value: () => waitItem(project.id, item),
-          child: Text(item.waiting ? '連絡待ちを変える' : '連絡待ちにする'),
-        ),
-      if (o.wait && !o.waitPending && item.waiting)
-        PopupMenuItem(
-          key: Key('unwait-$tag'),
-          value: () => unwaitItem(project.id, item),
-          child: const Text('連絡待ちを外す'),
-        ),
+      ...sharedItemActions(project.id, project.title, item, (
+        schedule: !o.scheduling,
+        effort: o.effort && !o.effortPending,
+        contexts: o.contexts && !o.contextsPending,
+        references: o.references && !o.referencesPending,
+        wait: o.wait && !o.waitPending && !o.somedayPending && !item.someday,
+        unwait: o.wait && !o.waitPending && item.waiting,
+        // 頼まれたこと・AIに任せた項目は、黙って一覧から消えないよう「いつかやる」へ移さない（本体も断る）。
+        someday:
+            o.someday &&
+            !o.somedayPending &&
+            !o.waitPending &&
+            !item.waiting &&
+            !item.promised &&
+            !item.delegated,
+        rounds: o.rounds,
+        calendar: o.calendar,
+      )),
       ...agendaMenu(
         project.id,
         item,
@@ -470,6 +448,12 @@ extension HubItemRows on HubViewState {
         item,
         tag,
         enabled: promiseAvailable(item, merged: project.merged),
+      ),
+      ...questionMenu(
+        project.id,
+        item,
+        tag,
+        enabled: questionAvailable(item, merged: project.merged),
       ),
       ...delegationMenu(
         project.id,
@@ -485,71 +469,42 @@ extension HubItemRows on HubViewState {
       ),
       ...milestoneMenu(project, item, tag),
       if (o.blocks && !o.blocksPending)
-        PopupMenuItem(
+        ItemAction(
+          ItemOp.blocks,
           key: Key('blocks-$tag'),
-          value: () => blocksItem(project.id, item),
-          child: Text(item.after == null ? '先に済ませることを選ぶ' : '先に済ませることを変える・外す'),
-        ),
-      // 頼まれたこと・AIに任せた項目は、黙って一覧から消えないよう「いつかやる」へ移さない（本体も断る）。
-      if (o.someday &&
-          !o.somedayPending &&
-          !o.waitPending &&
-          !item.waiting &&
-          !item.promised &&
-          !item.delegated)
-        PopupMenuItem(
-          key: Key('someday-$tag'),
-          value: () => somedayItem(project.id, item),
-          child: Text(item.someday ? '「いつかやる」から戻す' : '「いつかやる」へ移す'),
-        ),
-      if (o.rounds)
-        PopupMenuItem(
-          key: Key('round-skip-$tag'),
-          value: () => completeRound(project.id, item, 'skip'),
-          child: Text(occurrenceActionLabels['skip']!),
-        ),
-      if (o.rounds &&
-          item.lagging &&
-          repo.intakeFeatures.roundKeep &&
-          repo.roundKeepRequestIdFor(item.key) == null)
-        PopupMenuItem(
-          key: Key('round-keep-$tag'),
-          value: () => keepRound(project.id, item),
-          child: const Text('続いていない定例をそのままにする'),
+          run: () => blocksItem(project.id, item),
+          label: item.after == null ? '先に済ませることを選ぶ' : '先に済ませることを変える・外す',
         ),
       if (item.repeating)
-        PopupMenuItem(
+        ItemAction(
+          ItemOp.stopRepeating,
           key: Key('resolve-$tag'),
-          value: () => reportItem(project, item, 'resolve'),
-          child: const Text('定例をやめる'),
+          run: () => reportItem(project, item, 'resolve'),
+          label: '定例をやめる',
         ),
       if (o.from case final from?)
-        PopupMenuItem(
+        ItemAction(
+          ItemOp.take,
           key: Key(
             'take-action-${digest('${from.inputId}\n${from.text}').substring(0, 12)}',
           ),
           enabled: !c.composing,
-          value: () => addAction(project: project, from: from),
-          child: const Text('やることに確定'),
+          run: () => addAction(project: project, from: from),
+          label: 'やることに確定',
         ),
       if (o.movable)
-        PopupMenuItem(
+        ItemAction(
+          ItemOp.move,
           key: Key('move-action-$tag'),
           enabled: !c.composing,
-          value: () => moveAction(project.id, item),
-          child: const Text('別の置き場へ移す'),
+          run: () => moveAction(project.id, item),
+          label: '別の置き場へ移す',
         ),
-      // 本人が付けた期日だけを、端末のカレンダーの予定作成画面へ渡す。保存するかはカレンダーで本人が決める。
-      if (o.calendar)
-        PopupMenuItem(
-          key: Key('calendar-$tag'),
-          value: () => addToCalendar(project.id, project.title, item),
-          child: const Text('カレンダーに入れる'),
-        ),
-      PopupMenuItem(
+      ItemAction(
+        ItemOp.exclude,
         key: Key('exclude-$tag'),
-        value: () => excludeItem(project, item),
-        child: const Text('誤りとして外す'),
+        run: () => excludeItem(project, item),
+        label: '誤りとして外す',
       ),
     ];
   }
@@ -611,6 +566,7 @@ extension HubItemRows on HubViewState {
         if (project.itemOf(entry) case final item? when !item.resolved) ...[
           promiseLine(item),
           delegationLine(item),
+          questionLine(project.id, item, merged: project.merged),
           // 並べた選択肢の名前（NOWの本文には個数だけを書くため、ここで示す）。
           optionsLine(item),
         ],

@@ -125,6 +125,7 @@ class NowItemRef {
     this.delegationSince,
     this.delegationTo,
     this.delegationNote,
+    this.question,
     this.optionsId,
     this.optionsSince,
     this.options = const [],
@@ -196,6 +197,9 @@ class NowItemRef {
 
   /// 「AIに任せる」の印が付いている（片付いた項目には付かない）。「いつかやる」の項目には付かない。
   bool get delegated => delegationSince != null && !resolved && !someday;
+
+  /// 任されたAIからの最後の質問と、本人の答え（本体のitem-questions）。質問のない項目・質問を知らない本体ではnull。
+  final ItemQuestion? question;
 
   /// 本人が未解決に並べた選択肢（本体のitem-options）。効いている記録のID・最初に並べた日（YYYY-MM-DD）と、選択肢の並び。
   /// 選択肢のない項目や、選択肢を知らない本体ではnullと空。

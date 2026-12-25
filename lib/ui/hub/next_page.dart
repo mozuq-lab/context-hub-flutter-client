@@ -14,6 +14,7 @@ import 'hub_view.dart';
 import 'item_actions.dart';
 import 'item_rows.dart';
 import 'promise_delegation_section.dart';
+import 'question_section.dart';
 import 'today_section.dart';
 import 'unassigned_section.dart';
 
@@ -470,6 +471,7 @@ extension HubNext on HubViewState {
           ),
         ),
       const SizedBox(height: 4),
+      ...questionSection('next'),
       if (delegated.isNotEmpty) ...[
         sectionHeading(
           'AIに任せた（${delegated.length}件）',

@@ -182,6 +182,16 @@ final _markDelegation = _ItemMarkRequest(
   latest: (p, k) => p.latestDelegationIdFor(k),
 );
 
+/// 任されたAIからの質問への答え・取り下げ。
+final _markAnswer = _ItemMarkRequest(
+  kind: 'answer',
+  supported: (p) => p.intakeFeatures.questionAnswers,
+  unsupportedMessage: 'Mac miniの本体がAIからの質問に対応していません。本体を更新してください。',
+  requested: (p, k) => p.answerRequestIdFor(k),
+  requestedMessage: 'この質問への答えは依頼済みです。保存と反映を確認してください。',
+  latest: (p, k) => p.latestQuestionIdFor(k),
+);
+
 /// 未解決に並べる選択肢。
 final _markOptions = _ItemMarkRequest(
   kind: 'options',

@@ -96,7 +96,7 @@ extension HubWeeklyRows on HubViewState {
     repo.weeklyReview?.delegatedStale ?? const [],
     (i, _) =>
         i.delegated &&
-        waitingDays(delegationMoved(i), hubToday()) >= delegationStaleDays,
+        delegationStale(i, hubToday(), delegationStaleDays),
   );
 
   /// 期日のない「頼まれたこと」（印を外した・期日を付けた・片付けた項目は除く）。
