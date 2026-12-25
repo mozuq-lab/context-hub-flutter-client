@@ -573,7 +573,7 @@
 
 ## 項目の操作の一覧とAIからの質問（2026-12-23）
 
-- 本体の固定参照を、AIからの質問（`item-question`・`item-answer`）と、前の版のVaultを新しい版で動かす確かめを加えた本体のブランチ（mozuq-lab/context-hub の `claude/project-thread-5z7oqr`）のコミットへ付け替え、fixtureを作り直した。
+- 本体の固定参照を、AIからの質問（`item-question`・`item-answer`）と、前の版のVaultを新しい版で動かす確かめを加えた本体のマージコミット（mozuq-lab/context-hub#96、`8c099ad`）へ付け替え、fixtureを作り直した。
 - `test/item_action_panel_test.dart`で確認: まとまりごとの並び、よく使う操作と先頭に固定した操作、絞り込みとキーボードでの選択、続けて選ぶ、狭い画面と大きな文字、記録（`item-ops.json`）を読めないときに上書きしないこと。
 - `test/item_questions_test.dart`で確認: 質問の読み方（形の合わない質問・対応前の本体）、答えと取り下げの依頼を固定参照の本体が受理して項目一覧と経緯に反映すること（`scripts/check_request_protocol.mjs`）、別の質問に変わった・変わらない・長すぎる答えを送らないこと、断られた理由、ホーム・次の一手・「…」・ダイアログの操作、秘密情報らしい答えの確認、判断待ちの件数。
 - 規則の突き合わせ（`test/rule_cases_test.dart`）に、`delegation-stale`と`question-answer`を足した。
