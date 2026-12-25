@@ -24,12 +24,17 @@ extension _CaptureDrafts on _CaptureDialogState {
       final state = op == null
           ? null
           : await widget.controller.operationState(op);
-      if (state == 'saved') {
+      // 話ごとに分けて保存している途中で閉じたときは、保存できた話を除いた残りを戻す。
+      final rest = state == 'saved' ? stored.rest : null;
+      if (state == 'saved' && rest == null) {
         await _drafts.remove(key);
         return;
       }
       if (!mounted || text.text != _seedText) return;
-      text.text = stored.text;
+      text.text =
+          rest ??
+          (state == null
+              ? _CaptureSplit._joinRest(stored.text, stored.rest) : stored.text);
       kind =
           widget.answer != null ||
               widget.research != null ||
@@ -56,7 +61,8 @@ extension _CaptureDrafts on _CaptureDialogState {
           ? stored.attachmentName
           : null;
       _restoredAt = stored.updatedAt;
-      if (op != null && state != null) {
+      if (op != null && state != null && rest == null) {
+        _rest = stored.rest;
         // 保存を試みた操作は、同じ操作IDで確認だけを行う（再送しない）。
         operation = op;
         locked = true;
@@ -77,13 +83,12 @@ extension _CaptureDrafts on _CaptureDialogState {
     await _drafts.write(
       key,
       WritingDraft(
-        text: text.text.length > DraftStore.maxChars
-            ? text.text.substring(0, DraftStore.maxChars)
-            : text.text,
+        text: _storable(text.text)!,
         kind: kind,
         project: project,
         gitDraftHash: widget.draft?.hash,
         operationId: locked ? operation : null,
+        rest: locked ? _storable(_rest) : null,
         happenedOn: happenedOn,
         reference: reference,
         referenceTitle: reference ? _referenceTitleValue : null,
@@ -92,6 +97,12 @@ extension _CaptureDrafts on _CaptureDialogState {
       ),
     );
   }
+
+  /// 端末に残せる長さまで（超えた分は残さない）。
+  static String? _storable(String? value) =>
+      value != null && value.length > DraftStore.maxChars
+      ? value.substring(0, DraftStore.maxChars)
+      : value;
 
   Future<void> _finish() async {
     _finished = true;
@@ -109,6 +120,9 @@ extension _CaptureDrafts on _CaptureDialogState {
     _update(() {
       _initial();
       operation = const Uuid().v4();
+      _rest = null;
+      _splitSaved = 0;
+      _info = null;
       locked = false;
       result = null;
       error = null;

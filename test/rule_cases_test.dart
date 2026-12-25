@@ -7,6 +7,7 @@ import 'package:context_hub_client/core/decision_checks.dart';
 import 'package:context_hub_client/core/record_links.dart';
 import 'package:context_hub_client/core/due_load.dart';
 import 'package:context_hub_client/core/goals.dart';
+import 'package:context_hub_client/core/memo_splits.dart';
 import 'package:context_hub_client/core/models.dart';
 
 /// 本体とアプリで二重に持つ規則を、本体が書き出した同じ例（`packages/core/test/fixtures/rule-cases.json`。
@@ -47,6 +48,10 @@ const _placementNames = {
 
 /// 規則の名前 → 例の入力からDartの答え（JSONにした形）を返す関数。
 final Map<String, Object? Function(Map<String, dynamic>)> ruleFunctions = {
+  'memo-blocks': (i) => [
+    for (final b in memoBlocks(i['text']))
+      {'start': b.start, 'end': b.end, 'joined': b.joined},
+  ],
   'advance-due': (i) => advanceDue(i['due'], _repeat(i['repeat'])!),
   'next-occurrence-due': (i) =>
       nextOccurrenceDue(i['due'], _repeat(i['repeat'])!, i['today']),

@@ -91,6 +91,7 @@ final guideNeeds = <String, bool Function(IntakeFeatures)>{
   'ideaClose': (f) => f.ideaClose,
   'itemReferences': (f) => f.itemReferences,
   'keywordHints': (f) => f.keywordHints,
+  'memoSplits': (f) => f.memoSplits,
   'metrics': (f) => f.metrics,
   'milestones': (f) => f.milestones,
   'notDoing': (f) => f.notDoing,

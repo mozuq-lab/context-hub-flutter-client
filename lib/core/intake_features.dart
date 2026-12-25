@@ -10,6 +10,7 @@ import 'models.dart'
         somedayReviewDaysDefault;
 import 'decision_checks.dart' show DecisionCheckLimits, decisionCheckOutcomes;
 import 'decisions.dart' show decisionMarkActions, decisionsPath;
+import 'memo_splits.dart' show mixedMemosPath;
 import 'periods.dart' show PeriodReviewLimits, readPeriodReviewLimits;
 import 'due_load.dart' show DueLoadSettings;
 
@@ -70,6 +71,7 @@ class IntakeFeatures {
     this.decisionCheckLimits,
     this.decisionsListed,
     this.periodReview,
+    this.memoSplitPartsMax,
     this.excerptLimits,
     this.metricLimits,
     this.concernLimits,
@@ -379,6 +381,11 @@ class IntakeFeatures {
   final int? decisionsListed;
   bool get decisions =>
       operations.contains('item-decision-mark') && decisionsListed != null;
+
+  /// 1つのメモを話ごとに分けられるか（memo-split）。値は1つのメモから分けられる数の上限（`memo_split`）。
+  final int? memoSplitPartsMax;
+  bool get memoSplits =>
+      operations.contains('memo-split') && memoSplitPartsMax != null;
 
   /// 本体が月ごとのまとめ（`90_system/periods/`）を書き、月・年のひとこと（period-note）を受け付けるか。値は上限と入口を出す時期（`period_review`）。
   final PeriodReviewLimits? periodReview;
@@ -777,6 +784,12 @@ class IntakeFeatures {
           _ => null,
         },
         periodReview: readPeriodReviewLimits(m['period_review']),
+        memoSplitPartsMax: switch (m['memo_split']) {
+          {'mixed_path': mixedMemosPath, 'parts_max': final int max}
+              when max >= 2 =>
+            max,
+          _ => null,
+        },
         excerptLimits: switch (m['record_excerpts']) {
           {
             'quote_max_chars': final int quote,

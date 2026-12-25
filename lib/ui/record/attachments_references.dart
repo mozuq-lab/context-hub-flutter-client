@@ -42,8 +42,12 @@ extension _RecordAttachmentsReferences on RecordView {
       return const SizedBox.shrink();
     }
     final inputId = root.sourceId;
-    final entry = repo.referenceEntryOf(inputId),
-        removed = entry == null ? repo.removedReferenceOf(inputId) : null,
+    final entry = repo.referenceEntryOf(inputId);
+    // 話ごとに分けたメモは資料に足せない（載ったままなら、外せるように残す）。
+    if (entry == null && repo.hiddenBySplit(inputId)) {
+      return const SizedBox.shrink();
+    }
+    final removed = entry == null ? repo.removedReferenceOf(inputId) : null,
         pending = repo.referenceRequestIdFor(inputId) != null,
         editable = repo.intakeFeatures.references && !controller.saving;
     final status = entry != null

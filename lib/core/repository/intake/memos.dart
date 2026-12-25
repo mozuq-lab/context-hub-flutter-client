@@ -85,6 +85,61 @@ final _captureKind = _IntakeKind(
   },
 );
 
+/// 1つのメモを話ごとに分ける・分けるのをやめる・「このままでいい」の依頼（本文は空。分ける範囲で本体が写す）。
+final _memoSplitKind = _IntakeKind(
+  const ['memo-split'],
+  check: (repo, m, doc) {
+    final split = m['action'] == 'split', parts = m['parts'];
+    _require(
+      _confirmedEmpty(m, doc) &&
+          memoSplitActions.contains(m['action']) &&
+          m['input_id'] is String &&
+          inputIdPattern.hasMatch(m['input_id']) &&
+          (split
+              ? m['text_input_id'] is String &&
+                    inputIdPattern.hasMatch(m['text_input_id']) &&
+                    _isSha256(m['text_hash']) &&
+                    parts is List &&
+                    parts.isNotEmpty &&
+                    parts.every(
+                      (p) =>
+                          p is Map &&
+                          p['start'] is int &&
+                          p['end'] is int &&
+                          p['start'] >= 0 &&
+                          p['end'] > p['start'] &&
+                          (p['project'] == null ||
+                              p['project'] is String &&
+                                  projectIdPattern.hasMatch(p['project'])),
+                    )
+              : !m.containsKey('text_input_id') &&
+                    !m.containsKey('text_hash') &&
+                    !m.containsKey('parts')) &&
+          (m['action'] == 'undo'
+              ? m['split_id'] is String &&
+                    memoSplitIdPattern.hasMatch(m['split_id'])
+              : !m.containsKey('split_id')),
+    );
+  },
+  title: (repo, read) {
+    final m = read.m,
+        memo = repo._inputs[m['input_id']]?.title ?? m['input_id'] as String,
+        text = clip(memo.replaceAll(RegExp(r'\s+'), ' '), 60);
+    return switch (m['action']) {
+      'split' => 'メモを${(m['parts'] as List).length}つに分ける: $text',
+      'undo' => '分けるのをやめる: $text',
+      _ => '混ざっていてもこのままでいい: $text',
+    };
+  },
+  accept: (repo, read, r, ack, input) {
+    _require(r['action'] == read.m['action']);
+    read.recordId = _ackRecordId(r, 'splitId', 'MSP');
+  },
+  resultInput: false,
+  apply: (repo, read, scan) =>
+      repo._memoSplitRequest(read.item, read.m, read.recordId),
+);
+
 /// 元のメモの訂正（全文の置き換え）。
 final _correctKind = _IntakeKind(
   const ['correct'],

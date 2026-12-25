@@ -6,7 +6,10 @@ extension _RecordRetryContinuation on RecordView {
   /// 本人が頼んだ1件だけを、次の整理でもう一度試す（本体が1回だけ試し、原文は変えない）。
   Widget retryPanel(BuildContext context) {
     final repo = controller.repository;
-    if (repo == null) return const SizedBox.shrink();
+    // 話ごとに分けたメモは整理しないので、やり直しも出さない。
+    if (repo == null || repo.hiddenBySplit(record.sourceId)) {
+      return const SizedBox.shrink();
+    }
     final attempts = repo.failedAttemptsFor(record.sourceId);
     if (attempts == null) return const SizedBox.shrink();
     final retryable = repo.organizeRetryable(record.sourceId);

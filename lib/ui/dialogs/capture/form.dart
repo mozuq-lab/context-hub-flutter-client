@@ -131,6 +131,7 @@ extension _CaptureForm on _CaptureDialogState {
       ),
     ),
     _tagSuggestions(),
+    _splitButton(),
     if (_related.isNotEmpty && _showRelated && !locked) _relatedBox(),
     fieldGap,
     DropdownButtonFormField<String>(
@@ -226,6 +227,11 @@ extension _CaptureForm on _CaptureDialogState {
 
   /// 保存の結果・誤り・次に話すことがある人・操作ID。
   List<Widget> _resultFields(BuildContext context) => [
+    if (_info != null)
+      Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: NoticeBox(_info!, key: const Key('memo-split-info')),
+      ),
     if (error != null)
       Padding(
         padding: const EdgeInsets.only(top: 12),
@@ -235,7 +241,11 @@ extension _CaptureForm on _CaptureDialogState {
       Padding(
         padding: const EdgeInsets.only(top: 12),
         child: NoticeBox(
-          result!.saved ? 'この端末に保存しました' : uncertainSaveText(result!),
+          !result!.saved
+              ? '${uncertainSaveText(result!)}${_rest == null ? '' : ' まだ保存していない残りの話は、確認した後に入力欄へ戻します。'}'
+              : _splitSaved > 1
+              ? '$_splitSaved件のメモに分けて、この端末に保存しました'
+              : 'この端末に保存しました',
         ),
       ),
     if (result != null && !result!.saved && result!.missing)

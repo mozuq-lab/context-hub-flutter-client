@@ -33,7 +33,12 @@ extension _RecordTagsCorrections on RecordView {
   Widget correctionPanel(BuildContext context) {
     final repo = controller.repository;
     final chain = repo?.correctionChainOf(record.id);
-    if (repo == null || chain == null) return const SizedBox.shrink();
+    // 話ごとに分けている元のメモと、分けるのをやめたメモは直せない（本体が断る。数えている方のメモを直す）。
+    if (repo == null ||
+        chain == null ||
+        repo.hiddenBySplit(chain.first.sourceId)) {
+      return const SizedBox.shrink();
+    }
     final latest = chain.last,
         requestId = repo.correctionRequestIdFor(record.id);
     return Padding(
