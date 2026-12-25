@@ -10,6 +10,7 @@ import 'models.dart'
         somedayReviewDaysDefault;
 import 'decision_checks.dart' show DecisionCheckLimits, decisionCheckOutcomes;
 import 'decisions.dart' show decisionMarkActions, decisionsPath;
+import 'periods.dart' show PeriodReviewLimits, readPeriodReviewLimits;
 import 'due_load.dart' show DueLoadSettings;
 
 /// 本体の「プロジェクト未定」の行を指す、項目の置き場（記録と依頼の`project_id`に入る）。
@@ -68,6 +69,7 @@ class IntakeFeatures {
     this.optionsLimits,
     this.decisionCheckLimits,
     this.decisionsListed,
+    this.periodReview,
     this.excerptLimits,
     this.metricLimits,
     this.concernLimits,
@@ -377,6 +379,11 @@ class IntakeFeatures {
   final int? decisionsListed;
   bool get decisions =>
       operations.contains('item-decision-mark') && decisionsListed != null;
+
+  /// 本体が月ごとのまとめ（`90_system/periods/`）を書き、月・年のひとこと（period-note）を受け付けるか。値は上限と入口を出す時期（`period_review`）。
+  final PeriodReviewLimits? periodReview;
+  bool get periods =>
+      operations.contains('period-note') && periodReview != null;
 
   /// 未解決を解決にするときに答え合わせの日を付け（item-resolutionの`check_on`）、その日に答えられる（item-decision-check）。
   bool get decisionChecks =>
@@ -769,6 +776,7 @@ class IntakeFeatures {
             listed,
           _ => null,
         },
+        periodReview: readPeriodReviewLimits(m['period_review']),
         excerptLimits: switch (m['record_excerpts']) {
           {
             'quote_max_chars': final int quote,

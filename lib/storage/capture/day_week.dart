@@ -2,6 +2,8 @@ part of '../capture_service.dart';
 
 /// 「いつかやる」の見直し、週次レビュー、1日の締め。
 extension CaptureServiceDayWeek on CaptureService {
+  static const _maxPeriodNote = 4000;
+
   /// アイデアを「いつかやる」に置く（add）・見直した（keep）・始めた（start）・やめた（drop）、
   /// 休止中のプロジェクトを見直した（keep）ことを記録する依頼。[on]は判断した日（YYYY-MM-DD）。
   /// [resume]は休止中のプロジェクトの次に再開を考える日（`on`がnullなら日を外す）。省くと日を決めない見直し。
@@ -82,6 +84,32 @@ extension CaptureServiceDayWeek on CaptureService {
     return _saveRequest(
       operationId,
       digest(jsonEncode(['day-close', on, text])),
+      fields,
+      text ?? '',
+    );
+  });
+
+  /// 月・年（[period]）のひとことを残す依頼。[note]がなければ、前に書いたひとことを消す。
+  Future<CaptureResult> savePeriodNote(
+    String operationId,
+    String period,
+    String? note,
+  ) => _serial(() async {
+    final text = note == null ? null : normalizeDayNote(note);
+    if (!_uuid.hasMatch(operationId) ||
+        !validPeriod(period) ||
+        // 上限（文字数・行数）は、本体が知らせる値で呼び出し側が確かめる。
+        (text != null && !validShortNote(text, _maxPeriodNote, 100))) {
+      throw const FormatException('ひとことに使えない文字が含まれているか、長すぎます。');
+    }
+    final fields = <String, dynamic>{
+      'operation': 'period-note',
+      'period': period,
+      'confirmed': true,
+    };
+    return _saveRequest(
+      operationId,
+      digest(jsonEncode(['period-note', period, text])),
       fields,
       text ?? '',
     );

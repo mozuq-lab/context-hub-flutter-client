@@ -690,6 +690,10 @@ extension HubRepositoryIntake on HubRepository {
         _ => 'この未解決を解決にした記録が見つかりません。同期して決めたことの一覧を確かめてください。',
       };
     }
+    if (reason is Map && reason['code'] == 'period-note-refused') {
+      // 本体のperiodNoteMessageと同じ文。
+      return 'まだ始まっていない月・年には、ひとことを残せません。';
+    }
     if (reason is Map && reason['code'] == 'resume-date-refused') {
       // 本体のprojectResumeMessageと同じ文。
       final days = reason['max_days'];

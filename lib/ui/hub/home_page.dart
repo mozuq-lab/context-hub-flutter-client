@@ -26,6 +26,7 @@ import 'hub_view.dart';
 import 'insights_section.dart';
 import 'item_actions.dart';
 import 'resume_section.dart';
+import 'period_section.dart';
 import 'progress_section.dart';
 import 'promise_delegation_section.dart';
 import 'question_section.dart';
@@ -327,6 +328,8 @@ extension HubHome on HubViewState {
     children.addAll(decisionCheckHome());
     // 再開を考える日が来た休止中のプロジェクト（本体のHOMEと同じく、答え合わせの次に置く）。
     children.addAll(resumeHome());
+    // 月替わりの最初の数日と年末年始だけ、前の月・その年のふりかえりへの入口を1行で出す。
+    children.addAll(periodHome());
     // 期間のある目標（複数のプロジェクトをまたぐ上位の意図）。
     children.addAll(goalHome());
     // 今週の気づきは、行動につながる欄（次の一手）より前に置く。

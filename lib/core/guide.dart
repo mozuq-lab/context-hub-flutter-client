@@ -96,6 +96,7 @@ final guideNeeds = <String, bool Function(IntakeFeatures)>{
   'notDoing': (f) => f.notDoing,
   'options': (f) => f.options,
   'organizeRetry': (f) => f.organizeRetry,
+  'periods': (f) => f.periods,
   'people': (f) => f.people,
   'policyKeep': (f) => f.policyKeep,
   'preferences': (f) => f.preferences,

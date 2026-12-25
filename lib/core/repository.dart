@@ -26,6 +26,7 @@ import 'keyword_hints.dart';
 import 'wait_replies.dart';
 import 'decision_checks.dart';
 import 'decisions.dart';
+import 'periods.dart';
 import 'record_links.dart';
 
 export 'milestones.dart';
@@ -67,6 +68,7 @@ part 'repository/folds.dart';
 part 'repository/wait_replies.dart';
 part 'repository/decision_checks.dart';
 part 'repository/decisions.dart';
+part 'repository/periods.dart';
 part 'repository/record_links.dart';
 
 /// 元の入力と訂正のチェーン、有効な処理記録、関連するプロジェクト。
@@ -282,6 +284,19 @@ class HubRepository {
   final Map<String, ({String id, String action})> _outstandingDecisionReplies =
       {};
   final Map<String, String> _outstandingDecisionLists = {};
+
+  /// 月（YYYY-MM）ごとのまとめ（90_system/periods/）と、求めた年のまとめ（年と今日ごと）。対応前の本体では空。
+  final Map<String, PeriodSummary> _periodMonths = {}, _periodYears = {};
+
+  /// 月（YYYY-MM）・年（YYYY）ごとの、本人の今のひとこと。
+  final Map<String, String> periodNotes = {};
+
+  /// 期間ごとの、最後のひとことの記録ID（消した記録も含む）と、読んだひとことの記録ID。
+  final Map<String, String> lastPeriodNoteIds = {};
+  final Set<String> _periodNoteIds = {};
+
+  /// 反映を待っている、月・年のひとことの依頼（期間ごと）。
+  final Map<String, String> _outstandingPeriodNotes = {};
 
   /// 本体が書く、メモの [[ ]] リンクの一覧（90_system/record-links.json）。対応前の本体・読めないときはnull。
   RecordLinks? recordLinks;
@@ -706,6 +721,7 @@ class HubRepository {
     _readWaitReplies();
     _readDecisionChecks();
     _readDecisions();
+    _readPeriods();
     _readRecordLinks();
     _readReferences();
     _readMilestones();

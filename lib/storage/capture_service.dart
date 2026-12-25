@@ -11,6 +11,7 @@ import '../core/goals.dart';
 import '../core/keyword_hints.dart';
 import '../core/decision_checks.dart';
 import '../core/decisions.dart';
+import '../core/periods.dart';
 import '../core/people.dart';
 import '../core/models.dart';
 import '../core/intake_features.dart' show unassignedScope;

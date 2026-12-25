@@ -22,6 +22,9 @@ import 'search_page.dart';
 import 'someday_page.dart';
 import 'weekly_page.dart';
 
+/// 日付から振り返る画面で読む長さ。
+enum DaySpan { day, month, year }
+
 class HubView extends StatefulWidget {
   const HubView({
     super.key,
@@ -67,6 +70,12 @@ class HubViewState extends State<HubView> {
 
   /// 「日付から振り返る」で選んでいる日（YYYY-MM-DD）と、カレンダーに出している月（YYYY-MM）。nullなら今日と今月。
   String? dayDate, dayMonth;
+
+  /// 日付から振り返る画面で読む長さ。月・年は、[dayMonth]の月・その年を読む。
+  DaySpan daySpan = DaySpan.day;
+
+  /// 月・年のふりかえりで、片付けた項目を残りも含めて並べているか。
+  bool periodItemsShown = false;
 
   /// 「次の一手」画面で表示する欄（next または open）。
   String nextSection = 'next';

@@ -91,8 +91,9 @@ void main() {
     // 全件はメモ1件あたり約6.6件（本体は受付の後に停止回復の記録 intake/pending を片付ける）。
     // 読み除く記録の分だけ、1件あたりの読取が3割以上減ることを確かめる。
     expect(perMemoAfter, lessThanOrEqualTo(perMemoBefore * 0.7));
-    // 上限はメモの件数によらない一覧（受付の対応表・返事が来たかもの一覧など）の分を見込む。
-    expect(perMemoAfter, lessThanOrEqualTo(4.55));
+    // 上限はメモの件数によらない一覧（受付の対応表・返事が来たかもの一覧・決めたことの一覧・月ごとのまとめなど）の分を見込む
+    // （40件のVaultでは、一覧が1つ増えると1件あたり0.025件増える）。
+    expect(perMemoAfter, lessThanOrEqualTo(4.65));
     // 以前の上限（フォルダーを含む5000件）と、今の上限（読むファイル20000件）で読み切れるメモの件数。
     expect(5000 / perMemoBefore, lessThan(1000));
     expect(20000 / perMemoAfter, greaterThan(4000));
