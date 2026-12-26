@@ -5,6 +5,7 @@ import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../dialogs/progress_dialog.dart';
 import '../notice.dart';
+import '../undo.dart';
 import '../parts.dart';
 import '../save_checks.dart';
 import 'hub_common.dart';
@@ -170,10 +171,7 @@ extension HubProgress on HubViewState {
         expected: progressOf(item),
       );
       if (mounted) {
-        notice(
-          context,
-          result.saved ? saved : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
-        );
+        requestNotice(context, c, result, saved);
       }
     } catch (e) {
       if (mounted) notice(context, HubController.message(e));

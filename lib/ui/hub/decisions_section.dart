@@ -7,6 +7,7 @@ import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
 import '../../storage/capture_service.dart' show CaptureResult;
 import '../notice.dart';
+import '../undo.dart';
 import '../parts.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
@@ -162,14 +163,20 @@ extension HubDecisions on HubViewState {
 
   Future<void> _send(
     Future<CaptureResult> Function() request,
-    String saved,
-  ) async {
+    String saved, {
+    ReportedItem? reported,
+    List<CaptureResult> also = const [],
+  }) async {
     try {
       final result = await request();
       if (mounted) {
-        notice(
+        requestNotice(
           context,
-          result.saved ? saved : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+          c,
+          result,
+          saved,
+          reported: reported,
+          also: also,
         );
       }
     } catch (e) {
@@ -293,24 +300,32 @@ extension HubDecisions on HubViewState {
         !mounted) {
       return;
     }
-    await _send(() async {
-      if (repeat.revisiting) {
-        final kept = await c.requestDecisionReply(
+    // 続けて送った「考え直す」の取り消しも、案内の「取り消す」で一緒に取り下げる。
+    final also = <CaptureResult>[];
+    await _send(
+      () async {
+        if (repeat.revisiting) {
+          final kept = await c.requestDecisionReply(
+            project.id,
+            item.key,
+            repeat.decision.resolution,
+            'keep',
+          );
+          // 取り消しの保存を確かめられないまま解決にすると、決め直したことになりうるので、続けない。
+          if (!kept.saved) return kept;
+          also.add(kept);
+        }
+        // 本体は2つの依頼をどちらの順で処理しても、前の結論のままにする。
+        return c.requestItemResolution(
           project.id,
           item.key,
-          repeat.decision.resolution,
-          'keep',
+          'resolve',
+          keeping: repeat,
         );
-        // 取り消しの保存を確かめられないまま解決にすると、決め直したことになりうるので、続けない。
-        if (!kept.saved) return kept;
-      }
-      // 本体は2つの依頼をどちらの順で処理しても、前の結論のままにする。
-      return c.requestItemResolution(
-        project.id,
-        item.key,
-        'resolve',
-        keeping: repeat,
-      );
-    }, '前の結論のまま、解決にする報告を保存しました。Mac miniで処理されると現状に反映されます。');
+      },
+      '前の結論のまま、解決にする報告を保存しました。Mac miniで処理されると現状に反映されます。',
+      reported: reportedItem(project.id, item),
+      also: also,
+    );
   }
 }

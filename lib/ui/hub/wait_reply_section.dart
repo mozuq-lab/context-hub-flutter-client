@@ -5,6 +5,7 @@ import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../notice.dart';
+import '../undo.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
@@ -135,11 +136,11 @@ extension HubWaitReplies on HubViewState {
         reply.inputId,
       );
       if (mounted) {
-        notice(
+        requestNotice(
           context,
-          result.saved
-              ? '「違う」を保存しました。Mac miniで処理されると候補から外れます。'
-              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+          c,
+          result,
+          '「違う」を保存しました。Mac miniで処理されると候補から外れます。',
         );
       }
     } catch (e) {

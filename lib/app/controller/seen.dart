@@ -41,6 +41,7 @@ extension HubControllerSeen on HubController {
       }
       if (value is Map) autoReload = value['autoReload'] != false;
       if (value is Map) keepSnapshot = value['keepSnapshot'] != false;
+      if (value is Map) confirmComplete = value['confirmComplete'] == true;
       if (value is Map && value['navCollapsed'] is List) {
         navCollapsed = {
           for (final v in value['navCollapsed'] as List)
@@ -93,6 +94,7 @@ extension HubControllerSeen on HubController {
     if (_weekly.isNotEmpty) 'weeklyReview': _weekly,
     if (!autoReload) 'autoReload': false,
     if (!keepSnapshot) 'keepSnapshot': false,
+    if (confirmComplete) 'confirmComplete': true,
     if (navCollapsed.isNotEmpty) 'navCollapsed': navCollapsed.toList()..sort(),
     if (_attention.identity != null || attentionNotify || dueNotify)
       'attention': AttentionSettings(
