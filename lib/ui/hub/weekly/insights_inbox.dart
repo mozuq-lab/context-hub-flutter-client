@@ -32,7 +32,8 @@ extension HubWeeklyInbox on HubViewState {
       ),
     );
     body.add(const SizedBox(height: 12));
-    if (rows.isEmpty && drafts.isEmpty) {
+    final mixed = _weeklyMixed();
+    if (rows.isEmpty && drafts.isEmpty && mixed.isEmpty) {
       body.add(const Text('確認待ちはありません。', key: Key('weekly-inbox-empty')));
     }
     if (rows.isNotEmpty) {
@@ -75,8 +76,62 @@ extension HubWeeklyInbox on HubViewState {
         ], gap: 0),
       );
     }
-    return body;
+    return body..addAll(mixed);
   }
+
+  /// 複数の話が混ざっているかもしれないメモ（本体が選ぶ。2つ以上のプロジェクトに結び付いたもの）。
+  List<Widget> _weeklyMixed() {
+    final mixed = repo.mixedMemos;
+    if (mixed.memos.isEmpty) return const [];
+    final busy = c.saving || c.loading;
+    return [
+      sectionHeading(
+        '複数の話が混ざっているかもしれないメモ（${mixed.total}件）',
+        key: const Key('weekly-mixed'),
+        note: '2つ以上のプロジェクトに結び付いたメモです。分けると、話ごとに整理されます。',
+      ),
+      weeklyCard([
+        for (final m in mixed.memos.take(_mixedShown))
+          ListTile(
+            key: Key('weekly-mixed-${m.inputId}'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(m.text, maxLines: 2, overflow: TextOverflow.ellipsis),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(m.projects.map(repo.dayPlaceTitle).join('・')),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    TextButton(
+                      key: Key('weekly-mixed-split-${m.inputId}'),
+                      onPressed:
+                          busy || repo.splittableMemo(_mixedRecord(m)) == null
+                          ? null
+                          : () => splitMemo(context, c, _mixedRecord(m)),
+                      child: const Text('分ける'),
+                    ),
+                    TextButton(
+                      key: Key('weekly-mixed-keep-${m.inputId}'),
+                      onPressed: busy
+                          ? null
+                          : () => keepMixedMemo(context, c, m.inputId),
+                      child: const Text('このままでいい'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            onTap: () => open(_mixedRecord(m)),
+          ),
+      ], gap: 0),
+      if (mixed.total > _mixedShown)
+        fieldNote(context, '新しい$_mixedShown件を並べています。答えると次のメモが出ます。'),
+    ];
+  }
+
+  static const _mixedShown = 5;
+  String _mixedRecord(MixedMemo m) => repo.inputRecord(m.inputId)!.id;
 
   /// 「プロジェクト未定」の段: どのプロジェクトにも結び付いていない行動と、メモから出たタスク・提案。
   List<Widget> weeklyUnassignedStep(WeeklyFrame f) {

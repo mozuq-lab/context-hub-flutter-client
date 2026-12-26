@@ -25,6 +25,9 @@ import 'looking_back.dart';
 import 'keyword_hints.dart';
 import 'wait_replies.dart';
 import 'decision_checks.dart';
+import 'decisions.dart';
+import 'memo_splits.dart';
+import 'periods.dart';
 import 'record_links.dart';
 
 export 'milestones.dart';
@@ -65,6 +68,9 @@ part 'repository/goals.dart';
 part 'repository/folds.dart';
 part 'repository/wait_replies.dart';
 part 'repository/decision_checks.dart';
+part 'repository/decisions.dart';
+part 'repository/memo_splits.dart';
+part 'repository/periods.dart';
 part 'repository/record_links.dart';
 
 /// 元の入力と訂正のチェーン、有効な処理記録、関連するプロジェクト。
@@ -272,6 +278,40 @@ class HubRepository {
 
   /// 反映を待っている答え合わせの答えの依頼（解決の記録IDごと）。
   final Map<String, String> _outstandingDecisionChecks = {};
+
+  /// 決めたことの一覧（90_system/decisions.json）。対応前の本体・一覧がまだないときはnull。
+  Decisions? decisions;
+
+  /// 反映待ちの、似た未解決への返事（項目キーごと）と、一覧へ入れる・外す依頼（解決の記録IDごと）。
+  final Map<String, ({String id, String action})> _outstandingDecisionReplies =
+      {};
+  final Map<String, String> _outstandingDecisionLists = {};
+
+  /// メモを話ごとに分けた、今の分け方。
+  MemoSplitState memoSplits = MemoSplitState();
+
+  /// 本体が選んだ「混ざっているかも」の一覧（今出すものは`mixedMemos`）。
+  ({int total, List<MixedMemo> memos}) _mixed = (total: 0, memos: const []);
+
+  /// 件数・一覧で数えない原文の入力ID（分けている元のメモ・分けるのをやめたメモと、その訂正）と、その訂正チェーン。
+  final Set<String> _splitHidden = {};
+  final List<_Unit> _hiddenUnits = [];
+
+  /// 反映を待っている、分ける・やめる・「このままでいい」の依頼（元のメモの入力IDごと）。
+  final Map<String, ({String id, String action})> _outstandingMemoSplits = {};
+
+  /// 月（YYYY-MM）ごとのまとめ（90_system/periods/）と、求めた年のまとめ（年と今日ごと）。対応前の本体では空。
+  final Map<String, PeriodSummary> _periodMonths = {}, _periodYears = {};
+
+  /// 月（YYYY-MM）・年（YYYY）ごとの、本人の今のひとこと。
+  final Map<String, String> periodNotes = {};
+
+  /// 期間ごとの、最後のひとことの記録ID（消した記録も含む）と、読んだひとことの記録ID。
+  final Map<String, String> lastPeriodNoteIds = {};
+  final Set<String> _periodNoteIds = {};
+
+  /// 反映を待っている、月・年のひとことの依頼（期間ごと）。
+  final Map<String, String> _outstandingPeriodNotes = {};
 
   /// 本体が書く、メモの [[ ]] リンクの一覧（90_system/record-links.json）。対応前の本体・読めないときはnull。
   RecordLinks? recordLinks;
@@ -668,7 +708,9 @@ class HubRepository {
     }
     _resolveMerges();
     _readResolutions();
+    _readMemoSplits();
     _corrections();
+    _checkSplitInputs();
     _readStatusChanges();
     _readAreaChanges();
     _readOrganizeRetries();
@@ -695,6 +737,9 @@ class HubRepository {
     _readKeywordHints();
     _readWaitReplies();
     _readDecisionChecks();
+    _readDecisions();
+    _readMixedMemos();
+    _readPeriods();
     _readRecordLinks();
     _readReferences();
     _readMilestones();
@@ -873,7 +918,7 @@ class HubRepository {
 
   /// 原文の入力ID → その入力を含む訂正チェーン。検索の帰属判定と訂正で引く。
   late final Map<String, _Unit> _unitBySource = {
-    for (final unit in _units)
+    for (final unit in [..._units, ..._hiddenUnits])
       for (final r in unit.chain) r.sourceId: unit,
   };
 

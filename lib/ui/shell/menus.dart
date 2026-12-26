@@ -28,6 +28,8 @@ extension _HubShellMenus on _HubShellState {
         if (c.repository != null) show('settings');
       case HubCommand.keyboardHelp:
         await showKeyboardHelp(context);
+      case HubCommand.guide:
+        await showGuide(context, c);
     }
   }
 
@@ -199,7 +201,13 @@ extension _HubShellMenus on _HubShellState {
             if (hasMenu(type)) provided(type),
         ],
       ),
-      PlatformMenu(label: 'ヘルプ', menus: [item(HubCommand.keyboardHelp, true)]),
+      PlatformMenu(
+        label: 'ヘルプ',
+        menus: [
+          item(HubCommand.guide, true),
+          item(HubCommand.keyboardHelp, true),
+        ],
+      ),
     ];
   }
 

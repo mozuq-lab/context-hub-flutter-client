@@ -120,6 +120,7 @@ extension HubRecents on HubViewState {
           note: null,
           open: () {
             refresh(() {
+              daySpan = DaySpan.day;
               dayDate = e.id;
               dayMonth = e.id.substring(0, 7);
             });

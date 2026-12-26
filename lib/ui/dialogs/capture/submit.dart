@@ -31,16 +31,60 @@ extension _CaptureSubmit on _CaptureDialogState {
     }
   }
 
-  Future<void> submit() async {
-    // 中身を書かなかったひな形の見出しは保存しない。文字数は取り除いた後の本文で数える。
-    var body = stripEmptyTemplateHeadings(
+  /// 中身を書かなかったひな形の見出しを除いた本文（文字数は取り除いた後の本文で数える）。見出しだけなら理由を示してnull。
+  String? _strippedBody() {
+    final body = stripEmptyTemplateHeadings(
       text.text,
       templateHeadings(_templates),
     );
     if (body.trim().isEmpty && text.text.trim().isNotEmpty) {
       _update(() => error = 'ひな形の見出しだけで、中身がありません。見出しの下に書いてから保存してください。');
-      return;
+      return null;
     }
+    return body;
+  }
+
+  bool _bodyAndDateValid(String body) {
+    if (body.trim().isEmpty || body.length > 8000) {
+      _update(() => error = '本文は1〜8000文字で入力してください。');
+      return false;
+    }
+    // 日をまたいで開いていたなどで選べない日付になったときは、保存の前に選び直してもらう。
+    if (_canBackdate &&
+        happenedOn != null &&
+        !validHappenedOn(happenedOn, maxDays: _maxBackdateDays)) {
+      _update(() => error = '「いつのこと」の日付は、昨日から$_maxBackdateDays日前までで選び直してください。');
+      return false;
+    }
+    return true;
+  }
+
+  /// 秘密情報らしい文字列を確かめた本文（伏せ字にしたもの、またはそのまま）。戻って直すならnull。
+  Future<String?> _withoutSecrets(String body) async {
+    final checked = await checkSecretsBeforeSave(
+      context,
+      body,
+      secrets: widget.controller.repository?.secretPolicy,
+    );
+    if (checked == null || !mounted) return null;
+    if (checked != body && checked.length > 8000) {
+      _update(() => error = '伏せ字にすると8000文字を超えます。本文を短くしてください。');
+      return null;
+    }
+    return checked;
+  }
+
+  /// 分けて送る前の本文の確かめ（ふつうのメモの保存と同じ）。
+  Future<String?> _checkedMemoBody() async {
+    final body = _strippedBody();
+    return body == null || !_bodyAndDateValid(body)
+        ? null
+        : await _withoutSecrets(body);
+  }
+
+  Future<void> submit() async {
+    var body = _strippedBody();
+    if (body == null) return;
     final file = attachment;
     if (file != null && (!_canAttach || kind != 'memo' || !reference)) {
       _update(
@@ -50,17 +94,7 @@ extension _CaptureSubmit on _CaptureDialogState {
     }
     // ファイルだけを添えたときは、ファイル名を本文にする。
     if (body.trim().isEmpty && file != null) body = file.name;
-    if (body.trim().isEmpty || body.length > 8000) {
-      _update(() => error = '本文は1〜8000文字で入力してください。');
-      return;
-    }
-    // 日をまたいで開いていたなどで選べない日付になったときは、保存の前に選び直してもらう。
-    if (_canBackdate &&
-        happenedOn != null &&
-        !validHappenedOn(happenedOn, maxDays: _maxBackdateDays)) {
-      _update(() => error = '「いつのこと」の日付は、昨日から$_maxBackdateDays日前までで選び直してください。');
-      return;
-    }
+    if (!_bodyAndDateValid(body)) return;
     final title = _canReference && reference ? _referenceTitleValue : null;
     if (title != null && !validReferenceTitle(title, max: _referenceTitleMax)) {
       _update(() => error = '資料の名前は1行・$_referenceTitleMax文字以内で書いてください。');
@@ -72,22 +106,15 @@ extension _CaptureSubmit on _CaptureDialogState {
       _update(() => error = referenceTitleSecretMessage);
       return;
     }
-    final checked = await checkSecretsBeforeSave(
-      context,
-      body,
-      secrets: widget.controller.repository?.secretPolicy,
-    );
-    if (checked == null || !mounted) return;
-    if (checked != body && checked.length > 8000) {
-      _update(() => error = '伏せ字にすると8000文字を超えます。本文を短くしてください。');
-      return;
-    }
+    final checked = await _withoutSecrets(body);
+    if (checked == null) return;
     // 保存する本文（空の見出しを除き、選んだ場合は伏せ字にしたもの）を画面にも示す。
     if (checked != text.text) text.text = checked;
     _update(() {
       busy = true;
       locked = true;
       error = null;
+      _info = null;
     });
     // 保存中に終了されても同じ操作の確認へ戻れるよう、先に操作IDを書きかけへ残す。
     _debounce?.cancel();
@@ -122,6 +149,7 @@ extension _CaptureSubmit on _CaptureDialogState {
       if (mounted) {
         _update(() {
           result = r;
+          if (r.saved && _splitSaved > 0) _splitSaved++;
           _agendaPeople = r.saved
               ? widget.controller.repository?.agendaPeopleIn(text.text) ??
                     const []
@@ -153,10 +181,15 @@ extension _CaptureSubmit on _CaptureDialogState {
     _update(() => busy = true);
     try {
       final r = await widget.controller.confirm(operation);
+      if (r.saved && _rest != null) {
+        await _resumeRest();
+        return;
+      }
       await _settled(r);
       if (mounted) {
         _update(() {
           result = r;
+          if (r.saved && _splitSaved > 0) _splitSaved++;
           _confirmedOnce = true;
           _agendaPeople = r.saved
               ? widget.controller.repository?.agendaPeopleIn(text.text) ??
@@ -199,6 +232,14 @@ extension _CaptureSubmit on _CaptureDialogState {
   Future<void> _unlock() async {
     if (!mounted) return;
     _update(() {
+      // 分けて保存している途中だった話は、まだ保存していない残りと一緒に入力欄へ戻す。
+      if (_rest != null) {
+        text.text = _CaptureSplit._joinRest(text.text, _rest);
+        project = null;
+        _formGeneration++;
+        _info = _CaptureSplit._chooseAgain;
+      }
+      _rest = null;
       operation = const Uuid().v4();
       locked = false;
       result = null;

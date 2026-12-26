@@ -662,3 +662,46 @@ final _itemDecisionCheckKind = _IntakeKind(
   apply: (repo, read, scan) =>
       repo._decisionCheckRequest(read.item, read.m, read.recordId),
 );
+
+/// 決めたことの一覧へ入れる・外す依頼と、前に決めた問いと似ている未解決への返事（考え直す・別の問い・前の結論のまま）。
+final _itemDecisionMarkKind = _IntakeKind(
+  const ['item-decision-mark'],
+  check: (repo, m, doc) => _require(
+    _confirmedEmpty(m, doc) &&
+        m['project_id'] is String &&
+        projectIdPattern.hasMatch(m['project_id']) &&
+        m['resolution_id'] is String &&
+        resolutionIdPattern.hasMatch(m['resolution_id']) &&
+        decisionMarkActions.contains(m['action']) &&
+        (decisionReplyActions.contains(m['action'])
+            ? _isSha256(m['item_key'])
+            : !m.containsKey('item_key')),
+  ),
+  title: (repo, read) {
+    final m = read.m, label = decisionMarkActionLabels[m['action']];
+    if (m['item_key'] case final String key) {
+      return '前に決めた問いへの返事（$label）: ${repo._itemTitle(m['project_id'], key)}';
+    }
+    final list = repo.decisionsFor(repo.resolveProject(m['project_id'])),
+        id = m['resolution_id'];
+    final question =
+        list?.decisions
+            .where((d) => d.resolution == id)
+            .firstOrNull
+            ?.question ??
+        list?.plain.where((d) => d.resolution == id).firstOrNull?.question;
+    return question == null ? '$label' : '$label: ${clip(question, 80)}';
+  },
+  accept: (repo, read, r, ack, input) {
+    _require(
+      r['projectId'] == read.m['project_id'] &&
+          r['resolutionId'] == read.m['resolution_id'] &&
+          r['action'] == read.m['action'],
+    );
+    _ackRecordId(r, 'decisionMarkId', 'DMK');
+    read.received = timestamp(ack['received_at']);
+  },
+  resultInput: false,
+  apply: (repo, read, scan) => 
+      repo._decisionMarkRequest(read.item, read.m, read.received),
+);

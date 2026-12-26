@@ -279,7 +279,13 @@ extension HubRepositoryIntake on HubRepository {
           }
         }
       }
-      _units.add((
+      // 話ごとに分けている元のメモと、分けるのをやめたメモは、開けるように訂正のつながりだけを残し、数えない。
+      final hidden = memoSplits.hides(
+        root.sourceId,
+        fromSplit: root.metadata['split_from'] != null,
+      );
+      if (hidden) _splitHidden.addAll(chain.map((r) => r.sourceId));
+      (hidden ? _hiddenUnits : _units).add((
         root: root,
         chain: chain,
         receipt: receipt,
@@ -287,6 +293,7 @@ extension HubRepositoryIntake on HubRepository {
         owner: owner,
         summary: summary,
       ));
+      if (hidden) continue;
       // 本人が追加した行動はモデルで整理しないため処理記録がない。訂正を含めて「本人が追加した行動」の状態にする。
       final action = root.kind == 'action';
       if (action) {
@@ -683,6 +690,26 @@ extension HubRepositoryIntake on HubRepository {
         _ => '「まだ分からない」には次に確かめる日を付け、ほかの答えには日を付けないでください。',
       };
     }
+    if (reason is Map && reason['code'] == 'decision-mark-refused') {
+      // 本体のdecisionMarkMessageと同じ文。
+      return switch (reason['cause']) {
+        'reopened' => 'この項目は未解決に戻しています。もう一度解決にしてから、決めたことに入れてください。',
+        _ => 'この未解決を解決にした記録が見つかりません。同期して決めたことの一覧を確かめてください。',
+      };
+    }
+    if (reason is Map && reason['code'] == 'memo-split-refused') {
+      return memoSplitMessages[reason['cause']] ??
+          memoSplitMessages['missing']!;
+    }
+    if (reason is Map &&
+        reason['code'] == 'correction-refused' &&
+        reason['cause'] == 'memo-split') {
+      return 'このメモは話ごとに分けています。分けたメモの方を直すか、分けるのをやめてから直してください。';
+    }
+    if (reason is Map && reason['code'] == 'period-note-refused') {
+      // 本体のperiodNoteMessageと同じ文。
+      return 'まだ始まっていない月・年には、ひとことを残せません。';
+    }
     if (reason is Map && reason['code'] == 'resume-date-refused') {
       // 本体のprojectResumeMessageと同じ文。
       final days = reason['max_days'];
@@ -720,6 +747,8 @@ extension HubRepositoryIntake on HubRepository {
     if (reason is Map && reason['code'] == 'reference-refused') {
       return switch (reason['cause']) {
         'secret' => referenceTitleSecretMessage,
+        'split' =>
+          'このメモは話ごとに分けている（または、分けるのをやめた）ので、資料にできません。今数えている方のメモを資料にするか、元のメモなら先に分けるのをやめてください。',
         'kind' => '資料にできるのはメモと作業要約だけです（本人が追加した行動と訂正は資料にできません）。',
         _ => '資料にするメモが見つかりませんでした。同期してから、メモを確かめ直してください。',
       };

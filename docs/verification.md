@@ -580,6 +580,16 @@
 - Linux上のFlutter 3.47.9で静的解析の指摘なし。`flutter test`の全件が成功。
 - 未検証: Mac・Androidのビルドと実機での表示・操作（ネイティブ側は、操作journalから除く状態ファイルの一覧に`item-ops.json`を1行ずつ足した）。`item-ops.json`ができた後に以前の版へ戻すと、以前の版はこのファイルを操作の記録として読もうとするので、戻すときは先に消す。
 
+## 決めたこと・月と年のふりかえり・話ごとに分ける・使い方を探す（2026-12-25）
+
+- 本体の固定参照を、決めたことの一覧（`item-decision-mark`）・月と年のふりかえり（`period-note`）・メモの分割（`memo-split`）を加えた本体のマージコミット（mozuq-lab/context-hub#98、`fba1f1b`）へ付け替え、fixtureを作り直した。
+- `test/decisions_test.dart`で確認: 一覧の読み方、入れる・外す・返事の依頼を固定参照の本体が受理すること、対応前の本体・古い項目に送らないこと、プロジェクトの画面と「前に決めています」の操作。
+- `test/periods_test.dart`で確認: 月のまとめの読み方と年の足し合わせ、ひとことの依頼を固定参照の本体が受理すること、日・月・年の切り替えとホームの入口。
+- `test/memo_splits_test.dart`で確認: 分けている間・やめた後・記録や分けたメモが届く前の数え方と検索、分け方の確かめ、分ける・やめる・「このままでいい」の依頼を固定参照の本体が受理すること、記録の画面・週次レビュー・入力画面の操作、分けて送る途中で確かめられない・書けないときに残りの話を戻すこと。
+- `test/guide_test.dart`で確認: 説明の文書の形、検索、本体が対応していない機能の示し方、画面ごとの「?」。
+- 規則の突き合わせ（`test/rule_cases_test.dart`）に、本文を話のまとまりに切る`memo-blocks`を足した。
+- 未検証: Mac・Androidの実機での表示と操作（ネイティブ側の変更はありません）。
+
 ## 再検証
 
 基本検証は `scripts/verify.sh`、release生成は `scripts/build.sh macos` と `scripts/build.sh android` です。上流protocol検査はDartテストから本体を呼び出します。GitHub Actions（`.github/workflows/ci.yml`）も、push・pull requestごとにLinux上で `scripts/verify.sh` を実行します（submoduleを含めて取得し、Node 24とFlutter 3.47.9を用意します。actionsはcommitのSHAで固定し、権限は`contents: read`だけです）。MacのSwift検査とビルド、Androidのビルドは含みません。Release用のビルドと公開は別のワークフロー（`.github/workflows/release.yml`。READMEの「リリースの自動公開」）で、pull requestで `android/`・`macos/`・`scripts/build.sh` などを変えたときも、両OSのビルドだけを確かめます。

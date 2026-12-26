@@ -26,6 +26,40 @@ extension HubControllerDayWeek on HubController {
     }, (service, parsed, operation) => service.saveDayClose(operation, on, text));
   }
 
+  /// 月・年（[period]）のひとことを残す依頼。空なら、前に書いたひとことを消す。整理用のAIには渡さない。
+  /// [seen]は、書く前に見ていたひとことの記録ID（なければnull）。別の端末で書き直した後なら、上書きしないよう断る。
+  Future<CaptureResult> requestPeriodNote(
+    String period,
+    String? note, {
+    required String? seen,
+  }) {
+    final text = note == null ? null : normalizeDayNote(note);
+    return _confirmedRequest((parsed) {
+      final limits = parsed.intakeFeatures.periodReview;
+      if (!parsed.intakeFeatures.periods || limits == null) {
+        throw StateError('Mac miniの本体が月と年のふりかえりに対応していません。本体を更新してください。');
+      }
+      if (text != null && !validPeriodNote(text, limits)) {
+        throw StateError(
+          'ひとことは${limits.noteMaxLines}行・${limits.noteMaxChars}文字以内で入力してください。',
+        );
+      }
+      if (period.compareTo(hubToday().substring(0, period.length)) > 0) {
+        throw StateError('まだ始まっていない月・年には、ひとことを残せません。');
+      }
+      if (parsed.periodNoteRequestIdFor(period) != null) {
+        throw StateError('この期間のひとことは依頼済みです。保存と反映を確認してください。');
+      }
+      if (parsed.lastPeriodNoteIds[period] != seen) {
+        throw StateError('別の端末でひとことが書き直されています。今のひとことを確かめてください。');
+      }
+      final current = parsed.periodNotes[period];
+      if (current == text) throw StateError('ひとことは今のままです。');
+      // 書き直しは、最後の記録IDを含めて別の操作にする（同じ内容の再試行だけを同じ操作にする）。
+      return 'period-note/$period/${parsed.lastPeriodNoteIds[period] ?? '-'}/${digest(text ?? '')}';
+    }, (service, parsed, operation) => service.savePeriodNote(operation, period, text));
+  }
+
   /// 表示中の明日へのひとことを消す依頼。締めの記録は残る。
   Future<CaptureResult> requestDayDismiss(String closeId) => _confirmedRequest(
     (parsed) {

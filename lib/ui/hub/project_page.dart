@@ -15,6 +15,7 @@ import '../parts.dart';
 import '../policy_views.dart';
 import '../save_checks.dart';
 import 'concern_section.dart';
+import 'decisions_section.dart';
 import 'flow_section.dart';
 import 'goal_section.dart';
 import 'home_page.dart';
@@ -592,6 +593,8 @@ extension HubProjectPage on HubViewState {
             nowEntry(project, section.$1, entry, added),
         ]),
       ],
+      // このプロジェクトで決めたこと（選んだ案・理由・答え合わせ）。
+      ...decisionsSection(project),
       // このプロジェクトで採用した方針（AIへ渡している内容）。
       ...projectPolicySection(context, c, project.id),
       // このプロジェクトの増えた・片付けたの週ごとの推移。

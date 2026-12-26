@@ -15,6 +15,12 @@ extension _RecordScaffold on RecordView {
               labeled: true,
             ),
           ),
+        GuideButton(controller: controller, page: 'record'),
+        ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => memoMenu(context),
+        ),
+        const SizedBox(width: 8),
       ],
     ),
     body: Center(
@@ -75,6 +81,11 @@ extension _RecordScaffold on RecordView {
   /// 本文の下に並べる欄。記録の種類ごとに出す欄を選び、本人の操作で変わる欄は描き直す。
   List<Widget> _panels(BuildContext context) => [
     tagPanel(context),
+    if (const ['memo', 'correction'].contains(record.kind))
+      ListenableBuilder(
+        listenable: controller,
+        builder: (context, _) => memoSplitPanel(context),
+      ),
     if (record.kind == 'idea')
       ListenableBuilder(
         listenable: controller,

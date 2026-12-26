@@ -76,7 +76,7 @@ extension HubRepositoryTags on HubRepository {
     final local = <String, ({String tag, int count, DateTime at})>{};
     for (final r in records.values) {
       // 訂正は元のメモと同じタグなので、元のメモの1件として数える（本体の一覧と同じ）。
-      if (r.kind == 'correction') continue;
+      if (r.kind == 'correction' || hiddenBySplit(r.sourceId)) continue;
       for (final tag in tagsOf(r)) {
         final key = tagKey(tag), at = r.at ?? DateTime(0), old = local[key];
         local[key] = (

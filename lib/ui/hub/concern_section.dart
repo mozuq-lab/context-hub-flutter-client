@@ -196,6 +196,7 @@ extension HubConcerns on HubViewState {
                   key: Key('home-looking-back-day-${d.date}'),
                   onPressed: () {
                     refresh(() {
+                      daySpan = DaySpan.day;
                       dayDate = d.date;
                       dayMonth = d.date.substring(0, 7);
                     });

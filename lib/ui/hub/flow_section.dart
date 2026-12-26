@@ -50,16 +50,60 @@ class ItemFlowChart extends StatelessWidget {
   final double height;
 
   @override
+  Widget build(BuildContext context) => PairBarChart(
+    first: '増えた',
+    second: '片付けた',
+    height: height,
+    bars: [
+      for (final w in weeks)
+        (
+          key: Key('flow-week-${w.week}'),
+          label: flowWeekLabel(w.week),
+          line: flowWeekLine(w),
+          first: w.added,
+          second: w.closed,
+          onTap: null,
+        ),
+    ],
+  );
+}
+
+/// 棒グラフの1組。[line]は読み上げとツールチップの文、[onTap]があれば押せる。
+typedef PairBar = ({
+  Key key,
+  String label,
+  String line,
+  int? first,
+  int? second,
+  VoidCallback? onTap,
+});
+
+/// 2つの数を組にして並べた棒グラフ（週ごとの増えた・片付けた、月ごとのメモ・片付けた項目）。棒の高さは全体で共通の目盛り。
+class PairBarChart extends StatelessWidget {
+  const PairBarChart({
+    super.key,
+    required this.first,
+    required this.second,
+    required this.bars,
+    this.height = 88,
+  });
+
+  /// 2つの数の名前（凡例）。
+  final String first, second;
+  final List<PairBar> bars;
+  final double height;
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context),
         dark = theme.brightness == Brightness.dark,
-        added = dark ? _addedDark : _addedLight,
-        closed = dark ? _closedDark : _closedLight,
+        firstColor = dark ? _addedDark : _addedLight,
+        secondColor = dark ? _closedDark : _closedLight,
         top = math.max(
           1,
-          weeks.fold<int>(
+          bars.fold<int>(
             0,
-            (m, w) => math.max(m, math.max(w.added ?? 0, w.closed)),
+            (m, b) => math.max(m, math.max(b.first ?? 0, b.second ?? 0)),
           ),
         ),
         small = theme.textTheme.bodySmall;
@@ -88,55 +132,57 @@ class ItemFlowChart extends StatelessWidget {
         Text(label, style: small),
       ],
     );
+    Widget pair(PairBar b) {
+      final column = Column(
+        children: [
+          SizedBox(
+            height: height,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                bar(b.first, firstColor),
+                const SizedBox(width: 2),
+                bar(b.second, secondColor),
+              ],
+            ),
+          ),
+          Container(height: 1, color: theme.dividerColor),
+          const SizedBox(height: 2),
+          Text(b.label, style: small?.copyWith(fontSize: 10), maxLines: 1),
+        ],
+      );
+      return Tooltip(
+        message: b.line,
+        // 読み上げは下のSemanticsの1回だけにする。
+        excludeFromSemantics: true,
+        triggerMode: b.onTap == null
+            ? TooltipTriggerMode.tap
+            : TooltipTriggerMode.longPress,
+        child: Semantics(
+          key: b.key,
+          label: b.line,
+          button: b.onTap != null,
+          onTap: b.onTap,
+          excludeSemantics: true,
+          child: b.onTap == null
+              ? column
+              : InkWell(onTap: b.onTap, child: column),
+        ),
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Wrap(
           spacing: 12,
-          children: [legend(added, '増えた'), legend(closed, '片付けた')],
+          children: [legend(firstColor, first), legend(secondColor, second)],
         ),
         const SizedBox(height: 8),
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            for (final w in weeks)
-              Expanded(
-                child: Tooltip(
-                  message: flowWeekLine(w),
-                  // 読み上げは下のSemanticsの1回だけにする。
-                  excludeFromSemantics: true,
-                  triggerMode: TooltipTriggerMode.tap,
-                  child: Semantics(
-                    label: flowWeekLine(w),
-                    excludeSemantics: true,
-                    child: Column(
-                      key: Key('flow-week-${w.week}'),
-                      children: [
-                        SizedBox(
-                          height: height,
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              bar(w.added, added),
-                              const SizedBox(width: 2),
-                              bar(w.closed, closed),
-                            ],
-                          ),
-                        ),
-                        Container(height: 1, color: theme.dividerColor),
-                        const SizedBox(height: 2),
-                        Text(
-                          flowWeekLabel(w.week),
-                          style: small?.copyWith(fontSize: 10),
-                          maxLines: 1,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-          ],
+          children: [for (final b in bars) Expanded(child: pair(b))],
         ),
       ],
     );

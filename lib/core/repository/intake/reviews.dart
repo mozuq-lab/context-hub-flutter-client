@@ -109,6 +109,27 @@ final _dayCloseKind = _IntakeKind(
   },
 );
 
+/// 月・年のひとことを残す依頼（本文がひとこと。空なら、前に書いたひとことを消す）。
+final _periodNoteKind = _IntakeKind(
+  const ['period-note'],
+  check: (repo, m, doc) => _require(
+    m['confirmed'] == true && validPeriod(m['period']),
+  ),
+  title: (repo, read) {
+    final label = periodLabel(read.m['period']),
+        note = normalizeDayNote(read.doc.body);
+    return note == null
+        ? '$labelのひとことを消す依頼'
+        : '$labelのひとこと: ${clip(note.replaceAll('\n', ' / '), 60)}';
+  },
+  accept: (repo, read, r, ack, input) {
+    _require(r['period'] == read.m['period']);
+    read.recordId = _ackRecordId(r, 'periodNoteId', 'PN');
+  },
+  apply: (repo, read, scan) =>
+      repo._periodNoteRequest(read.item, read.m['period'], read.recordId),
+);
+
 /// 2つのアイデアを束ねる・別の話とする依頼。同じ組への判断は最後の依頼だけが有効なので、反映待ちは読み終えてから決める。
 final _ideaLinkKind = _IntakeKind(
   const ['idea-link'],

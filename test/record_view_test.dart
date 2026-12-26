@@ -120,7 +120,8 @@ void main() {
       'SizedBox',
       'ListenableBuilder',
       'ListenableBuilder',
-      // 訂正・項目についてのメモの項目（ないので空）・続き・やり直し。
+      // 話ごとに分ける欄・訂正・項目についてのメモの項目（ないので空）・続き・やり直し。
+      'ListenableBuilder',
       'ListenableBuilder',
       'ListenableBuilder',
       // 添えたファイル（ないので空）。本人の操作では変わらないので描き直しの包みはない。その後に資料・また読む日・抜き書き、

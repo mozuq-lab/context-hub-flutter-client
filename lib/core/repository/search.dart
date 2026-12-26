@@ -32,13 +32,17 @@ extension HubRepositorySearch on HubRepository {
   List<HubRecord> get recent => _ordered
       .where(
         (r) =>
-            ['memo', 'work-summary', 'action', 'correction'].contains(r.kind),
+            ['memo', 'work-summary', 'action', 'correction'].contains(r.kind) &&
+            !hiddenBySplit(r.sourceId),
       )
       .toList();
 
   /// アイデアの一覧（新しい順）。本人がしまったアイデアは除く。
   List<HubRecord> get ideas => _ordered
-      .where((r) => r.kind == 'idea' && !closedIdea(r.sourceId))
+      .where(
+        (r) =>
+            r.kind == 'idea' && !closedIdea(r.sourceId) && !_hiddenIdea(r),
+      )
       .toList();
 
   /// 本人がしまったアイデア。しまった日の新しい順（同じ日は記録の新しい順）。
@@ -105,7 +109,21 @@ extension HubRepositorySearch on HubRepository {
           searchTimeOf(a) ?? DateTime(0),
         ),
       );
+    // 話ごとに分けた元のメモは、分けなかった部分だけが語に当たるときに出す（分けたメモに当たれば、そちらだけを出す）。
+    // 語のない絞り込み・プロジェクトとタグの絞り込みでは出さない。分けるのをやめたメモは出さない（どれも本体と同じ）。
+    final wholes = <String>{};
     for (final r in ordered) {
+      if (_hiddenIdea(r)) continue;
+      if (hiddenBySplit(r.sourceId)) {
+        final root = _unitBySource[r.sourceId]?.root.sourceId;
+        if (tokens.isEmpty ||
+            project != null ||
+            filter.tag != null ||
+            !memoSplits.splits.containsKey(root)) {
+          continue;
+        }
+        wholes.add(r.id);
+      }
       if (filter.kinds.isNotEmpty &&
           (!filter.kinds.contains(HubRepository.searchKindOf(r)) ||
               r.metadata['retracted'] == true) &&
@@ -135,6 +153,19 @@ extension HubRepositorySearch on HubRepository {
             : 0;
       }
       if (score > 0) hits.add((record: r, score: score, order: hits.length));
+    }
+    if (wholes.isNotEmpty) {
+      final found = {
+        for (final h in hits)
+          ?memoSplits
+              .parts[_unitBySource[h.record.sourceId]?.root.sourceId]
+              ?.inputId,
+      };
+      hits.removeWhere(
+        (h) =>
+            wholes.contains(h.record.id) &&
+            found.contains(_unitBySource[h.record.sourceId]?.root.sourceId),
+      );
     }
     // orderedは新しい順。同じ一致数の中は新しい順のまま残す。
     if (tokens.isNotEmpty && filter.sort == 'relevance') {

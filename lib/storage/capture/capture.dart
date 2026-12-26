@@ -278,6 +278,56 @@ extension CaptureServiceCapture on CaptureService {
     );
   });
 
+  /// メモ（[inputId]は元のメモ）を話ごとに分ける依頼。[textInputId]は分ける最新の本文の入力、[text]はその本文。
+  Future<CaptureResult> saveMemoSplit(
+    String operationId,
+    String inputId,
+    String textInputId,
+    String text,
+    List<MemoSplitPart> parts,
+  ) => _memoSplit(operationId, 'split', inputId, {
+    'text_input_id': textInputId,
+    'text_hash': digest(text),
+    'parts': [
+      for (final p in parts)
+        {'start': p.start, 'end': p.end, 'project': ?p.project},
+    ],
+  });
+
+  /// 今の分け方（[splitId]）をやめる依頼。
+  Future<CaptureResult> saveMemoSplitUndo(
+    String operationId,
+    String inputId,
+    String splitId,
+  ) => _memoSplit(operationId, 'undo', inputId, {'split_id': splitId});
+
+  /// 「混ざっているかも」に「このままでいい」と答える依頼。
+  Future<CaptureResult> saveMemoKeep(String operationId, String inputId) =>
+      _memoSplit(operationId, 'keep', inputId, const {});
+
+  Future<CaptureResult> _memoSplit(
+    String operationId,
+    String action,
+    String inputId,
+    Map<String, dynamic> extra,
+  ) => _serial(() async {
+    final text = extra['text_input_id'], split = extra['split_id'];
+    if (!_uuid.hasMatch(operationId) ||
+        !inputIdPattern.hasMatch(inputId) ||
+        (text is String && !inputIdPattern.hasMatch(text)) ||
+        (split is String && !memoSplitIdPattern.hasMatch(split))) {
+      throw const FormatException('分けるメモと分け方を確認してください。');
+    }
+    final fields = <String, dynamic>{
+      'operation': 'memo-split',
+      'action': action,
+      'input_id': inputId,
+      ...extra,
+      'confirmed': true,
+    };
+    return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
+  });
+
   /// 原文を残したまま、訂正チェーンの最新の入力（targetId）を訂正する依頼。本文は訂正後の全文。
   Future<CaptureResult> saveCorrection(
     String operationId,

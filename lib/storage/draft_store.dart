@@ -13,6 +13,7 @@ class WritingDraft {
     this.project,
     this.gitDraftHash,
     this.operationId,
+    this.rest,
     this.happenedOn,
     this.reference = false,
     this.referenceTitle,
@@ -38,6 +39,9 @@ class WritingDraft {
 
   /// 保存を試みた操作ID。保存結果が不明なまま閉じた場合に、同じ操作の確認へ戻すために使う。
   final String? operationId;
+
+  /// 話ごとに分けて保存している途中の、まだ保存していない残りの話（[text]は保存を試みた話）。
+  final String? rest;
   final DateTime updatedAt;
 
   Map<String, dynamic> toJson() => {
@@ -46,6 +50,7 @@ class WritingDraft {
     if (project != null) 'p': project,
     if (gitDraftHash != null) 'g': gitDraftHash,
     if (operationId != null) 'o': operationId,
+    if (rest != null) 'w': rest,
     if (happenedOn != null) 'h': happenedOn,
     if (reference) 'r': true,
     if (referenceTitle != null) 'rt': referenceTitle,
@@ -58,7 +63,7 @@ class WritingDraft {
     final text = value['t'], kind = value['k'], at = value['at'];
     final project = value['p'], hash = value['g'], op = value['o'];
     final happened = value['h'], reference = value['r'], title = value['rt'];
-    final attachment = value['an'];
+    final attachment = value['an'], rest = value['w'];
     if (text is! String ||
         text.length > DraftStore.maxChars ||
         !['memo', 'work-summary'].contains(kind) ||
@@ -67,6 +72,10 @@ class WritingDraft {
         (project != null && project is! String) ||
         (hash != null && hash is! String) ||
         (op != null && op is! String) ||
+        (rest != null &&
+            (rest is! String ||
+                op == null ||
+                rest.length > DraftStore.maxChars)) ||
         (happened != null &&
             (happened is! String || !happenedOnPattern.hasMatch(happened))) ||
         (reference != null && reference != true) ||
@@ -81,6 +90,7 @@ class WritingDraft {
       project: project as String?,
       gitDraftHash: hash as String?,
       operationId: op as String?,
+      rest: rest as String?,
       happenedOn: happened as String?,
       reference: reference == true,
       referenceTitle: reference == true ? title as String? : null,

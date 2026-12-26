@@ -60,6 +60,78 @@ extension HubControllerCapture on HubController {
     }
   }
 
+  /// メモを話ごとに分ける依頼。[textId]・[text]は、分け方を選んだときの最新の本文の入力と本文。
+  Future<CaptureResult> requestMemoSplit(
+    String inputId,
+    String textId,
+    String text,
+    List<MemoSplitPart> parts,
+  ) => _confirmedRequest(
+    (parsed) {
+      _requireMemoSplits(parsed, inputId);
+      final record = parsed.inputRecord(inputId),
+          latest = record == null ? null : parsed.splittableMemo(record.id);
+      if (latest == null || latest.sourceId != textId || latest.body != text) {
+        throw StateError(memoSplitMessages['changed']!);
+      }
+      final problem = memoSplitProblem(
+        text,
+        parts,
+        max: parsed.intakeFeatures.memoSplitPartsMax!,
+        secrets: parsed.secretPolicy,
+      );
+      if (problem != null) throw StateError(problem);
+      for (final p in parts) {
+        final project = parsed.projects[p.project];
+        if (p.project != null && (project == null || project.merged)) {
+          throw StateError('行き先のプロジェクトが変わりました。選び直してください。');
+        }
+      }
+      return 'memo-split/$inputId/$textId/${parsed.memoSplits.ids.length}/${digest([for (final p in parts) '${p.start}-${p.end}-${p.project ?? ''}'].join(','))}';
+    },
+    (service, parsed, operation) =>
+        service.saveMemoSplit(operation, inputId, textId, text, parts),
+  );
+
+  /// 分けるのをやめて、元のメモに戻す依頼。
+  Future<CaptureResult> requestMemoSplitUndo(String inputId) =>
+      _confirmedRequest(
+        (parsed) {
+          _requireMemoSplits(parsed, inputId);
+          final split = parsed.memoSplits.splits[inputId];
+          if (split == null) {
+            throw StateError(memoSplitMessages['not-split']!);
+          }
+          return 'memo-split-undo/${split.id}';
+        },
+        (service, parsed, operation) => service.saveMemoSplitUndo(
+          operation,
+          inputId,
+          parsed.memoSplits.splits[inputId]!.id,
+        ),
+      );
+
+  /// 「混ざっているかも」に「このままでいい」と答える依頼。
+  Future<CaptureResult> requestMemoKeep(String inputId) => _confirmedRequest(
+    (parsed) {
+      _requireMemoSplits(parsed, inputId);
+      if (!parsed.mixedMemos.memos.any((m) => m.inputId == inputId)) {
+        throw StateError('このメモには、もう答えています。表示を確かめてください。');
+      }
+      return 'memo-keep/$inputId';
+    },
+    (service, parsed, operation) => service.saveMemoKeep(operation, inputId),
+  );
+
+  static void _requireMemoSplits(HubRepository parsed, String inputId) {
+    if (!parsed.intakeFeatures.memoSplits) {
+      throw StateError('Mac miniの本体が「話ごとに分ける」に対応していません。本体を更新してください。');
+    }
+    if (parsed.memoSplitRequestFor(inputId) != null) {
+      throw StateError('このメモへの依頼は反映待ちです。保存と反映を確認してください。');
+    }
+  }
+
   /// 現在のVaultでの書きかけのキー。Vaultが未選択ならnull。
   String? draftKey({
     String? gitDraftId,

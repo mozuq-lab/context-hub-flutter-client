@@ -13,6 +13,7 @@ import '../core/capture_progress.dart';
 import '../app_version.dart';
 import 'shortcuts.dart';
 import 'theme.dart';
+import 'dialogs/guide_dialog.dart';
 import 'dialogs/settings_dialogs.dart';
 
 part 'shell/lifecycle.dart';
@@ -128,7 +129,19 @@ class _HubShellState extends State<HubShell> {
     c.pageRequest = null;
     if (target == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) show(target);
+      if (!mounted) return;
+      // 「使い方を探す」からは、入力の画面も開ける。
+      final form = switch (target) {
+        'capture' => HubCommand.newMemo,
+        'action' => HubCommand.newAction,
+        'guided' => HubCommand.guided,
+        _ => null,
+      };
+      if (form == null) {
+        show(target);
+      } else {
+        command(form);
+      }
     });
   }
 

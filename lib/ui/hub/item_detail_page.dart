@@ -6,12 +6,14 @@ import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
 import '../../storage/recent_store.dart' show RecentEntry;
+import '../dialogs/guide_dialog.dart';
 import '../labels.dart';
 import '../parts.dart';
 import '../save_checks.dart' show NoticeBox;
 import 'hub_common.dart';
 import 'agenda_section.dart';
 import 'decision_check_section.dart';
+import 'decisions_section.dart';
 import 'options_section.dart';
 import 'promise_delegation_section.dart';
 import 'question_section.dart';
@@ -178,7 +180,13 @@ extension HubItemDetail on HubViewState {
             ),
           );
     return Scaffold(
-      appBar: AppBar(title: const Text('項目の詳細')),
+      appBar: AppBar(
+        title: const Text('項目の詳細'),
+        actions: [
+          GuideButton(controller: c, page: 'item'),
+          const SizedBox(width: 8),
+        ],
+      ),
       body: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
@@ -209,6 +217,8 @@ extension HubItemDetail on HubViewState {
               ?operations,
               // 解決にしたときに付けた答え合わせの日（答えを待つもの）と「答える」。
               ...pendingDecisionCheckLines(scope, item),
+              // 前に決めた問いと似ている未解決なら、前の結論と返事。
+              if (project != null) decisionRepeatBox(project, item),
               sectionTitle(context, '元のメモ', top: 20),
               Text(
                 item.action
@@ -246,7 +256,8 @@ extension HubItemDetail on HubViewState {
                 ),
               // 本人がこの項目について書いたメモと「メモを書く」。片付いた項目にも書ける。
               ...itemNotesSection(context, scope, item),
-              if (item.references.isNotEmpty || referenceActions.isNotEmpty) ...[
+              if (item.references.isNotEmpty ||
+                  referenceActions.isNotEmpty) ...[
                 sectionTitle(
                   context,
                   '取りかかるときに見る資料',
@@ -293,7 +304,11 @@ extension HubItemDetail on HubViewState {
                           '見直す日 ${item.reviewAfter}',
                       ].join('・')
                     : null,
-                ops: const [ItemOp.schedule, ItemOp.roundSkip, ItemOp.roundKeep],
+                ops: const [
+                  ItemOp.schedule,
+                  ItemOp.roundSkip,
+                  ItemOp.roundKeep,
+                ],
                 extra: [
                   // 定例の直近の回の続き具合（古い回から。○は完了、－は見送り）。本体が数えたときだけ出す。
                   if (item.rounds case final rounds?
@@ -349,7 +364,11 @@ extension HubItemDetail on HubViewState {
                 item.progressing
                     ? progressDetail(item, today, progressStaleDays)
                     : null,
-                ops: const [ItemOp.progressStart, ItemOp.progressNote, ItemOp.progressStop],
+                ops: const [
+                  ItemOp.progressStart,
+                  ItemOp.progressNote,
+                  ItemOp.progressStop,
+                ],
               ),
               mark(
                 'wait',
@@ -412,7 +431,11 @@ extension HubItemDetail on HubViewState {
                   '節目',
                   switch (repo.milestoneOfItem(project.id, item)) {
                     final m? =>
-                      '${m.title}${repo.milestonesOf(project.id)?.current?.id == m.id ? '（今の節目）' : m.passed ? '（越えた節目）' : ''}',
+                      '${m.title}${repo.milestonesOf(project.id)?.current?.id == m.id
+                          ? '（今の節目）'
+                          : m.passed
+                          ? '（越えた節目）'
+                          : ''}',
                     null => null,
                   },
                   ops: const [ItemOp.milestone, ItemOp.milestoneClear],

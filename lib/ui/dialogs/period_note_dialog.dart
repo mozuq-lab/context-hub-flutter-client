@@ -1,0 +1,156 @@
+import 'package:flutter/material.dart';
+
+import '../../app/controller.dart';
+import '../../core/models.dart';
+import '../../core/periods.dart';
+import '../notice.dart';
+import '../parts.dart';
+import '../save_checks.dart';
+
+/// 月・年のひとことを書く（書き直す・消す）。結果は整えたひとこと（空文字は消す）。
+class PeriodNoteDialog extends StatefulWidget {
+  const PeriodNoteDialog({
+    super.key,
+    required this.period,
+    required this.limits,
+    required this.current,
+    required this.initial,
+  });
+  final String period;
+  final PeriodReviewLimits limits;
+
+  /// 今のひとこと（あれば「消す」を出す）と、入力欄の初めの文。
+  final String? current, initial;
+  @override
+  State<PeriodNoteDialog> createState() => _PeriodNoteDialogState();
+}
+
+class _PeriodNoteDialogState extends State<PeriodNoteDialog> {
+  late final note = TextEditingController(text: widget.initial ?? '');
+
+  @override
+  void dispose() {
+    note.dispose();
+    super.dispose();
+  }
+
+  String? get _text => normalizeDayNote(note.text);
+  String? get _problem {
+    final text = _text, limits = widget.limits;
+    if (text == null || validPeriodNote(text, limits)) return null;
+    if (text.split('\n').length > limits.noteMaxLines) {
+      return '${limits.noteMaxLines}行以内にしてください。';
+    }
+    if (text.length > limits.noteMaxChars) {
+      return '${limits.noteMaxChars}文字以内にしてください。';
+    }
+    return '使えない文字が含まれています。';
+  }
+
+  @override
+  Widget build(BuildContext context) => HubAlertDialog(
+    key: const Key('period-note-dialog'),
+    title: Text('${periodLabel(widget.period)}のひとこと'),
+    onClose: () => Navigator.pop(context),
+    content: SizedBox(
+      width: 520,
+      child: DialogScroll(
+        child: TextField(
+          key: const Key('period-note-input'),
+          controller: note,
+          autofocus: true,
+          minLines: 2,
+          maxLines: null,
+          decoration: InputDecoration(
+            labelText: 'どんな${isYearPeriod(widget.period) ? '年' : '月'}だった？',
+            counterText: '${_text?.length ?? 0}/${widget.limits.noteMaxChars}',
+            errorText: _problem,
+            errorMaxLines: 2,
+          ),
+          onChanged: (_) => setState(() {}),
+        ),
+      ),
+    ),
+    actions: [
+      if (widget.current != null)
+        TextButton(
+          key: const Key('period-note-clear'),
+          onPressed: () => Navigator.pop(context, ''),
+          child: const Text('消す'),
+        ),
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('やめる'),
+      ),
+      FilledButton(
+        key: const Key('period-note-submit'),
+        onPressed: _text == null || _problem != null || _text == widget.current
+            ? null
+            : () => Navigator.pop(context, _text),
+        child: const Text('残す'),
+      ),
+    ],
+  );
+}
+
+/// 月・年のひとことを書いて依頼する。保存の前に秘密情報らしい文字列を確かめる。
+Future<void> editPeriodNote(
+  BuildContext context,
+  HubController c,
+  String period,
+) async {
+  final repo = c.repository, limits = repo?.intakeFeatures.periodReview;
+  if (repo == null || limits == null) return;
+  var initial = repo.periodNotes[period];
+  while (true) {
+    // 断られて開き直すときは、別の端末で書き直された今のひとことを示す。
+    final latest = c.repository ?? repo,
+        current = latest.periodNotes[period],
+        seen = latest.lastPeriodNoteIds[period];
+    final value = await showDialog<String>(
+      context: context,
+      // 書きかけのひとことを、枠の外のタップで失わない（閉じるのは「やめる」と×）。
+      barrierDismissible: false,
+      builder: (_) => PeriodNoteDialog(
+        period: period,
+        limits: limits,
+        current: current,
+        initial: initial,
+      ),
+    );
+    if (value == null || !context.mounted) return;
+    initial = value;
+    String? note;
+    if (value.isNotEmpty) {
+      note = await checkSecretsBeforeSave(
+        context,
+        value,
+        secrets: repo.secretPolicy,
+      );
+      if (!context.mounted) return;
+      if (note == null) continue;
+      if (!validPeriodNote(note, limits)) {
+        notice(context, '伏せ字にすると${limits.noteMaxChars}文字を超えます。ひとことを短くしてください。');
+        continue;
+      }
+    }
+    try {
+      final result = await c.requestPeriodNote(period, note, seen: seen);
+      if (!context.mounted) return;
+      notice(
+        context,
+        !result.saved
+            ? '保存結果を確認できません。保存と反映から同じ操作を確認してください。'
+            : note == null
+            ? 'ひとことを消す依頼を保存しました。Mac miniで処理されると反映されます。'
+            : 'ひとことを保存しました。Mac miniで処理されると反映されます。',
+      );
+      return;
+    } catch (e) {
+      if (!context.mounted) return;
+      notice(context, HubController.message(e));
+      // 書いたひとことを失わないよう、理由を示してから同じ内容で開き直す（消すときは書いたものがないので閉じる）。
+      if (value.isEmpty) return;
+    }
+  }
+}

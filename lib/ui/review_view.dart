@@ -3,6 +3,7 @@ import '../app/controller.dart';
 import '../core/review_candidates.dart';
 import '../core/parser.dart';
 import '../core/repository.dart';
+import 'dialogs/guide_dialog.dart';
 import 'markdown_view.dart';
 import 'parts.dart';
 import 'policy_views.dart';
@@ -71,6 +72,7 @@ class ReviewView extends StatelessWidget {
               '候補を確認する',
               subtitle:
                   'AIが見つけた方針の候補とプロジェクト案です。採用した方針は、下の「いま有効な方針」に並び、AIが以後の作業で使います。内容と元のメモを見て決めてください。',
+              trailing: [GuideButton(controller: controller, page: 'review')],
             ),
             for (final w in r.warnings)
               Padding(

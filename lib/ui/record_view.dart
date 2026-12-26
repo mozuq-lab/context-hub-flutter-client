@@ -11,6 +11,8 @@ import '../core/tags.dart';
 import 'dialogs/capture_dialog.dart';
 import 'dialogs/correction_dialog.dart';
 import 'dialogs/excerpt_dialog.dart';
+import 'dialogs/guide_dialog.dart';
+import 'dialogs/memo_split_dialog.dart';
 import 'dialogs/revisit_dialog.dart';
 import 'labels.dart';
 import 'markdown_view.dart';
@@ -21,6 +23,7 @@ import 'save_checks.dart';
 
 part 'record/basket_toggle.dart';
 part 'record/scaffold.dart';
+part 'record/memo_split.dart';
 part 'record/tags_corrections.dart';
 part 'record/attachments_references.dart';
 part 'record/retry_continuation.dart';

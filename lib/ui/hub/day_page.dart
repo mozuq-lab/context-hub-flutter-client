@@ -9,6 +9,7 @@ import '../parts.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_detail_page.dart';
+import 'period_section.dart';
 
 /// 曜日の表記（DateTimeのweekdayの1=月〜7=日）。
 const _weekdays = ['月', '火', '水', '木', '金', '土', '日'];
@@ -19,12 +20,17 @@ extension HubDays on HubViewState {
   List<Widget> daysView() {
     final today = hubToday();
     final date = dayDate ?? today, month = dayMonth ?? date.substring(0, 7);
+    // 対応前の本体では、これまでどおり日だけを読む。
+    final span = repo.intakeFeatures.periods ? daySpan : DaySpan.day;
+    if (span == DaySpan.year) {
+      return [
+        ..._daysTitle(),
+        ...periodView(month.substring(0, 4), today),
+      ];
+    }
     final view = repo.dayView(date);
     return [
-      title(
-        '日付から振り返る',
-        'その日に書いたメモ・完了した項目・片付けた定例の回・締めのひとことを、記録から集めて示します。出来事の日付で記録したメモは、その日に数えます。\n読み込み: ${timeLabel(repo.snapshot.loadedAt)}',
-      ),
+      ..._daysTitle(),
       Card(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
@@ -32,15 +38,58 @@ extension HubDays on HubViewState {
         ),
       ),
       const SizedBox(height: 16),
-      _dayHeader(view, today),
-      const SizedBox(height: 8),
-      ..._dayBody(view),
+      if (span == DaySpan.month)
+        ...periodView(month, today)
+      else ...[
+        _dayHeader(view, today),
+        const SizedBox(height: 8),
+        ..._dayBody(view),
+      ],
     ];
   }
 
+  /// 見出しと、読む長さ（日・月・年）の切替。
+  List<Widget> _daysTitle() => [
+    title(
+      '日付から振り返る',
+      '${daySpan == DaySpan.day || !repo.intakeFeatures.periods ? 'その日に書いたメモ・完了した項目・片付けた定例の回・締めのひとことを、記録から集めて示します。' : '終えたプロジェクト・越えた節目・決めたこと・片付けた項目などを、プロジェクトをまたいで記録から集めて示します。'}出来事の日付で記録したメモは、その日に数えます。\n読み込み: ${timeLabel(repo.snapshot.loadedAt)}',
+    ),
+    if (repo.intakeFeatures.periods)
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: SegmentedButton<DaySpan>(
+          key: const Key('day-span'),
+          segments: const [
+            ButtonSegment(
+              value: DaySpan.day,
+              label: Text('日', key: Key('day-span-day')),
+            ),
+            ButtonSegment(
+              value: DaySpan.month,
+              label: Text('月', key: Key('day-span-month')),
+            ),
+            ButtonSegment(
+              value: DaySpan.year,
+              label: Text('年', key: Key('day-span-year')),
+            ),
+          ],
+          selected: {daySpan},
+          onSelectionChanged: (v) => showDaySpan(v.first),
+        ),
+      ),
+  ];
+
+  /// 読む長さを変える。[month]があれば、その月（年を読むなら、その月の年）へ移る。
+  void showDaySpan(DaySpan span, {String? month}) => refresh(() {
+    daySpan = span;
+    if (month != null) dayMonth = month;
+    periodItemsShown = false;
+  });
+
   /// 日を選ぶ。カレンダーの月も、その日の月に合わせる。選んだ日は、この端末の「最近開いたもの」に残す。
-  void _pickDay(String date) {
+  void pickDay(String date) {
     refresh(() {
+      daySpan = DaySpan.day;
       dayDate = date;
       dayMonth = date.substring(0, 7);
     });
@@ -54,6 +103,7 @@ extension HubDays on HubViewState {
 
   /// 表示する月を前後に移す（選んでいる日は変えない）。
   void _shiftMonth(String month, int delta) => refresh(() {
+    periodItemsShown = false;
     final y = int.parse(month.substring(0, 4)),
         m = int.parse(month.substring(5, 7)) + delta;
     final d = DateTime.utc(y, m);
@@ -74,7 +124,8 @@ extension HubDays on HubViewState {
         Builder(
           builder: (context) {
             final date = key(d), count = counts[date] ?? 0;
-            final isSelected = date == selected, isToday = date == today;
+            final isSelected = daySpan == DaySpan.day && date == selected,
+                isToday = date == today;
             // 件数が多い日ほど濃くする（記録のない日は色を付けない）。
             final tint = count == 0
                 ? null
@@ -99,7 +150,7 @@ extension HubDays on HubViewState {
                   child: InkWell(
                     key: Key('day-cell-$date'),
                     borderRadius: BorderRadius.circular(8),
-                    onTap: () => _pickDay(date),
+                    onTap: () => pickDay(date),
                     child: Center(
                       child: ExcludeSemantics(
                         child: Text(
@@ -163,7 +214,7 @@ extension HubDays on HubViewState {
             alignment: Alignment.centerRight,
             child: TextButton(
               key: const Key('day-today'),
-              onPressed: () => _pickDay(today),
+              onPressed: () => pickDay(today),
               child: const Text('今日へ'),
             ),
           ),
@@ -197,13 +248,13 @@ extension HubDays on HubViewState {
           key: const Key('day-previous'),
           onPressed: view.previous == null
               ? null
-              : () => _pickDay(view.previous!),
+              : () => pickDay(view.previous!),
           icon: const Icon(Icons.arrow_back, size: 18),
           label: const Text('前の記録のある日'),
         ),
         OutlinedButton.icon(
           key: const Key('day-next'),
-          onPressed: view.next == null ? null : () => _pickDay(view.next!),
+          onPressed: view.next == null ? null : () => pickDay(view.next!),
           icon: const Icon(Icons.arrow_forward, size: 18),
           label: const Text('次の記録のある日'),
         ),

@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../../app/controller.dart';
 import '../../core/happened.dart';
 import '../../core/intake_features.dart' show unassignedScope;
+import '../../core/memo_splits.dart';
 import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
 import '../../core/people.dart' show HubPerson;
@@ -25,12 +26,14 @@ import '../save_checks.dart';
 import '../shortcuts.dart';
 import '../template_view.dart';
 import '../theme.dart';
+import 'memo_split_dialog.dart';
 
 part 'capture/attachments.dart';
 part 'capture/drafts.dart';
 part 'capture/form.dart';
 part 'capture/happened.dart';
 part 'capture/related.dart';
+part 'capture/split.dart';
 part 'capture/submit.dart';
 part 'capture/tags.dart';
 part 'capture/templates.dart';
@@ -147,6 +150,13 @@ class _CaptureDialogState extends State<CaptureDialog> {
 
   /// 戻した書きかけで選んでいたファイルの名前（ファイルは戻せないため、選び直してもらう）。
   String? _lostAttachment;
+
+  /// 話ごとに分けて保存している途中の、まだ保存していない残りの話と、保存した件数。
+  String? _rest;
+  int _splitSaved = 0;
+
+  /// 分けて保存している途中で止まったときの、残りの話の案内。
+  String? _info;
 
   CaptureResult? result;
   bool busy = false, locked = false;
