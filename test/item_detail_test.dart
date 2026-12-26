@@ -509,8 +509,6 @@ void main() {
     // 詳細から完了を報告すると、反映を待つ間は印を変える操作を出さない（本体が断るため）。
     await tester.tap(find.byKey(Key('resolve-$tag')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('confirm-action')));
-    await tester.pumpAndSettle();
     access.current = fixture({
       ...files,
       for (final e in access.requests.entries) 'Input/${e.key}.md': e.value,

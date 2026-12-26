@@ -6,6 +6,7 @@ import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../dialogs/options_dialog.dart';
 import '../notice.dart';
+import '../undo.dart';
 import '../parts.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
@@ -163,11 +164,11 @@ extension HubItemOptions on HubViewState {
     try {
       final result = await c.requestItemOptions(scope, item.key, null);
       if (mounted) {
-        notice(
+        requestNotice(
           context,
-          result.saved
-              ? '選択肢を外す依頼を保存しました。Mac miniで処理されると反映されます。'
-              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+          c,
+          result,
+          '選択肢を外す依頼を保存しました。Mac miniで処理されると反映されます。',
         );
       }
     } catch (e) {

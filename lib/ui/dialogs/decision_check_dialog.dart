@@ -7,6 +7,7 @@ import '../../core/repository.dart';
 import '../notice.dart';
 import '../parts.dart';
 import '../save_checks.dart';
+import '../undo.dart';
 import 'capture_dialog.dart' show showCapture;
 import 'preset_date_field.dart';
 
@@ -366,11 +367,11 @@ Future<void> _afterBad(
       'reopen',
     );
     if (context.mounted) {
-      notice(
+      requestNotice(
         context,
-        result.saved
-            ? '元の問いを未解決に戻す報告を保存しました。Mac miniで処理されると現状に反映されます。'
-            : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+        c,
+        result,
+        '元の問いを未解決に戻す報告を保存しました。Mac miniで処理されると現状に反映されます。',
       );
     }
   } catch (e) {

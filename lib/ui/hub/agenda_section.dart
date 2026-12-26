@@ -7,6 +7,7 @@ import '../../core/parser.dart' show clip;
 import '../../core/people.dart';
 import '../../core/repository.dart';
 import '../notice.dart';
+import '../undo.dart';
 import '../parts.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
@@ -158,10 +159,7 @@ extension HubAgenda on HubViewState {
     try {
       final result = await c.requestItemAgenda(scope, item.key, person);
       if (mounted) {
-        notice(
-          context,
-          result.saved ? saved : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
-        );
+        requestNotice(context, c, result, saved);
       }
     } catch (e) {
       if (mounted) notice(context, HubController.message(e));

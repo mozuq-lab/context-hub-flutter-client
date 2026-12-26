@@ -135,8 +135,6 @@ void main() {
     ).projects['side-app']!.nowItems.firstWhere((i) => i.section == 'next');
     await tester.tap(find.byKey(Key('resolve-${item.key.substring(0, 12)}')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('confirm-action')));
-    await tester.pumpAndSettle();
     final request = parseMarkdown(access.requests.values.single).meta;
     expect(request['operation'], 'item-resolution');
     expect(request['project_id'], 'side-app');

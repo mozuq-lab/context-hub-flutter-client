@@ -4,6 +4,7 @@ import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../notice.dart';
+import '../undo.dart';
 import '../parts.dart';
 import 'hub_view.dart';
 
@@ -94,11 +95,11 @@ extension HubFolds on HubViewState {
     try {
       final result = await c.requestUnfold(scope, key);
       if (mounted) {
-        notice(
+        requestNotice(
           context,
-          result.saved
-              ? '「$text」を分ける依頼を保存しました。Mac miniで処理されると元の欄へ戻ります。'
-              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+          c,
+          result,
+          '「$text」を分ける依頼を保存しました。Mac miniで処理されると元の欄へ戻ります。',
         );
       }
     } catch (e) {

@@ -9,6 +9,7 @@ import '../../core/repository.dart';
 import '../../storage/capture_service.dart';
 import '../labels.dart';
 import '../notice.dart';
+import '../undo.dart';
 import '../parts.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
@@ -41,16 +42,18 @@ extension HubSomeday on HubViewState {
   /// 保存できたかを返す。
   Future<bool> somedayRequest(
     Future<CaptureResult> Function() send,
-    String done,
-  ) async {
+    String done, {
+    ReportedItem? reported,
+  }) async {
     try {
       final result = await send();
       if (mounted) {
-        notice(
+        requestNotice(
           context,
-          result.saved
-              ? '${done}Mac miniで処理されると反映されます。'
-              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+          c,
+          result,
+          '${done}Mac miniで処理されると反映されます。',
+          reported: reported,
         );
       }
       return result.saved;
@@ -358,6 +361,9 @@ extension HubSomeday on HubViewState {
         _ => c.requestSomedayReview('idea', e.id, 'drop'),
       },
       'やめる依頼を保存しました。',
+      reported: e.kind == 'item'
+          ? (scope: e.scope!, itemKey: e.id, display: e.title)
+          : null,
     );
   }
 }

@@ -1,0 +1,219 @@
+import 'package:flutter/material.dart';
+
+import '../app/controller.dart';
+import '../core/intake_features.dart' show unassignedScope;
+import '../core/models.dart';
+import '../core/parser.dart' show clip;
+import '../core/repository.dart';
+import '../storage/capture_service.dart';
+import 'notice.dart';
+import 'parts.dart';
+
+/// 保存の結果を確かめられなかった依頼の案内。「取り消す」は出さず、「保存と反映」で確かめてもらう。
+const unsavedNotice = '保存結果を確認できません。保存と反映から同じ操作を確認してください。';
+
+/// 「取り消す」の付いた案内を出しておく時間。読んでから押せるよう、ふつうの案内（4〜10秒）より長くする。
+const undoNoticeDuration = Duration(seconds: 12);
+
+/// 項目を欄から外す報告（完了・解決・外す）の相手。Mac miniが受け取った後でも、「未解決に戻す」で戻せる。
+typedef ReportedItem = ({String scope, String itemKey, String display});
+
+ReportedItem reportedItem(String scope, NowItemRef item) =>
+    (scope: scope, itemKey: item.key, display: item.display);
+
+/// 項目への依頼を保存した結果を案内し、保存できていれば「取り消す」を付ける。
+///
+/// 取り消せるのは最後に出した案内の1件だけ（案内は次の案内に置き換わる）。それより前の依頼は「保存と反映」から取り下げる。
+/// [reported]は、項目を欄から外す報告のときに渡す（受け取られた後は「未解決に戻す」を聞く）。
+/// [also]は、同じ操作で先に保存した依頼。「取り消す」で一緒に取り下げる。
+void requestNotice(
+  BuildContext context,
+  HubController c,
+  CaptureResult result,
+  String saved, {
+  ReportedItem? reported,
+  List<CaptureResult> also = const [],
+}) {
+  if (!result.saved) {
+    notice(context, unsavedNotice);
+    return;
+  }
+  if (!c.access.withdrawSupported) {
+    notice(context, saved);
+    return;
+  }
+  // 押すまでに画面が移っていることがあるため、画面の部品ではなく、アプリの土台の文脈で続ける。
+  final root = Navigator.of(context, rootNavigator: true).context;
+  final vault = c.location?.identity;
+  final requests = [result.requestId, for (final r in also) r.requestId];
+  var used = false;
+  final shown = notice(
+    context,
+    saved,
+    duration: undoNoticeDuration,
+    action: (
+      label: '取り消す',
+      onPressed: () {
+        // 同じ文は「…」の一覧にも出るため、2回押せないようにする。
+        if (used || !root.mounted) return;
+        used = true;
+        guarded(root, () => _undo(root, c, vault, requests, reported));
+      },
+    ),
+  );
+  // 次の操作を始めたら、この「取り消す」は下げる（保存を待つ間に、次の操作のつもりで前の操作を取り消さないように）。
+  void next() {
+    if (used || !c.saving) return;
+    used = true;
+    shown.close();
+  }
+
+  c.addListener(next);
+  shown.closed.whenComplete(() => c.removeListener(next));
+}
+
+Future<void> _undo(
+  BuildContext context,
+  HubController c,
+  String? vault,
+  List<String> requests,
+  ReportedItem? reported,
+) async {
+  // 自動の読み込みなどと重なったら、終わるのを待ってから取り下げる。
+  await c.whenIdle();
+  if (!context.mounted || _switched(context, c, vault)) return;
+  var withdrawn = 0, reportTaken = false;
+  Object? failure;
+  for (final (i, id) in requests.indexed) {
+    try {
+      await c.withdrawRequest(id);
+      withdrawn++;
+    } catch (e) {
+      failure ??= e;
+      // 項目を外す報告を取り下げられなければ、一緒に送った依頼だけを取り下げない。
+      if (reported != null && i == 0) {
+        reportTaken = e is RequestTakenError;
+        break;
+      }
+    }
+    if (!context.mounted || _switched(context, c, vault)) return;
+  }
+  if (!context.mounted || _switched(context, c, vault)) return;
+  if (reported != null && reportTaken) {
+    await _afterTaken(context, c, reported, vault);
+    return;
+  }
+  if (failure == null) {
+    notice(
+      context,
+      reported == null
+          ? '依頼を取り消しました。'
+          : '取り消しました。「${clip(reported.display, 40)}」は元の欄に戻りました。',
+    );
+    return;
+  }
+  final reason = failure is RequestTakenError
+      ? 'Mac miniが既に受け取っているため、取り消せません。反映されてから、もう一度操作して直してください。'
+      : '${HubController.message(failure)}「保存と反映」からも取り下げられます。';
+  notice(
+    context,
+    withdrawn == 0
+        ? reason
+        : reported == null
+        ? '一緒に送った依頼の一部だけを取り消しました。残りの依頼: $reason'
+        : '「${clip(reported.display, 40)}」は元の欄に戻りましたが、一緒に送った依頼が残っています: $reason',
+  );
+}
+
+/// 案内を出した後にVaultが切り替わっていたら、別のVaultへ依頼を書かずに知らせる。
+bool _switched(BuildContext context, HubController c, String? vault) {
+  if (c.location?.identity == vault) return false;
+  notice(
+    context,
+    'Vaultが切り替わったため、ここで止めました。元のVaultを開いて、「保存と反映」かプロジェクトの画面から直してください。',
+  );
+  return true;
+}
+
+/// 項目を外す報告が受け取られた後。反映されていれば戻すかを聞き、まだなら反映を待って案内する。
+Future<void> _afterTaken(
+  BuildContext context,
+  HubController c,
+  ReportedItem reported,
+  String? vault,
+) async {
+  final item = c.settledItem(reported.scope, reported.itemKey);
+  if (item == null) {
+    c.offerReopenWhenReflected(reported);
+    notice(
+      context,
+      'Mac miniが既に受け取っているため、反映を待っています。反映されたら、ここに「未解決に戻す」を出します。',
+      duration: undoNoticeDuration,
+      // 反映が先に届いたら、この案内が消えるのを待たずに置き換える。
+      automatic: true,
+    );
+    return;
+  }
+  if (!item.resolved) {
+    notice(context, 'この項目は、もう元の欄に戻っています。');
+    return;
+  }
+  final note = reopenNote(c.repository!, reported.scope, item);
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (dialog) => HubAlertDialog(
+      title: const Text('未解決に戻す'),
+      onClose: () => Navigator.pop(dialog, false),
+      content: SizedBox(
+        width: 520,
+        child: Text(
+          '${item.display}\n\nMac miniが既に受け取っているため、依頼は取り下げられません。代わりに、この項目を元の欄へ戻すよう依頼しますか。$note',
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialog, false),
+          child: const Text('やめる'),
+        ),
+        FilledButton(
+          key: const Key('undo-reopen'),
+          onPressed: () => Navigator.pop(dialog, true),
+          child: const Text('戻す'),
+        ),
+      ],
+    ),
+  );
+  if (ok == true && context.mounted) {
+    await reopenReported(context, c, reported, vault: vault);
+  }
+}
+
+/// 反映された項目を、元の欄へ戻すよう依頼する。[vault]は案内を出したときのVault。
+Future<void> reopenReported(
+  BuildContext context,
+  HubController c,
+  ReportedItem reported, {
+  required String? vault,
+}) => guarded(context, () async {
+  await c.whenIdle();
+  if (!context.mounted || _switched(context, c, vault)) return;
+  final result = await c.requestItemResolution(
+    reported.scope,
+    reported.itemKey,
+    'reopen',
+  );
+  if (context.mounted) {
+    requestNotice(context, c, result, '未解決に戻す報告を保存しました。Mac miniで処理されると反映されます。');
+  }
+});
+
+/// 誤りとして外した項目を戻すときに、一緒に元へ戻ること（読み直し・関連の変更）。ほかの項目では空。
+String reopenNote(HubRepository repo, String scope, NowItemRef item) =>
+    switch (item.exclusionReason) {
+      'misread' => '誤りとして外したときのメモの読み直しも元に戻ります。',
+      'wrong-project'
+          when scope != unassignedScope &&
+              !repo.itemOwnedByProject(scope, item) =>
+        '誤りとして外したときのメモの読み直しと、このプロジェクトとの関連の変更も元に戻ります。',
+      _ => '',
+    };

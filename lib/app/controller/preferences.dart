@@ -562,6 +562,22 @@ extension HubControllerPreferences on HubController {
     _changed();
   }
 
+  /// 完了の前に確認の画面を出すかを変える。設定は端末に保存する。
+  Future<void> setConfirmComplete(bool enabled) async {
+    if (location == null) throw StateError('先にVaultを選んでください。');
+    await _loadSeen();
+    final before = confirmComplete;
+    confirmComplete = enabled;
+    try {
+      await _writeSettings();
+    } catch (_) {
+      confirmComplete = before;
+      _changed();
+      throw StateError('設定を保存できませんでした。もう一度お試しください。');
+    }
+    _changed();
+  }
+
   /// メニューの欄を畳む・開く。表示の好みなので、端末に保存できなくても切り替えは続ける。
   Future<void> setNavCollapsed(String section, bool collapsed) async {
     await _loadSeen();

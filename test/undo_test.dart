@@ -1,0 +1,483 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:context_hub_client/app/controller.dart';
+import 'package:context_hub_client/core/models.dart';
+import 'package:context_hub_client/core/parser.dart';
+import 'package:context_hub_client/storage/capture_service.dart';
+import 'package:context_hub_client/storage/vault_access.dart';
+import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/undo.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'blocks_day_close_withdraw_test.dart' show nextKey, openKey;
+import 'fixtures.dart';
+import 'recurring_ask_preferences_test.dart' show openMore;
+import 'widget_test.dart' show MemoryUIAccess;
+import 'work_records_test.dart' show projectId;
+
+const _resolution = 'RES-01KAXQZ0000000000000000001';
+const _itemsPath = '90_system/now-items/$projectId.json';
+final _next = nextKey.substring(0, 12), _open = openKey.substring(0, 12);
+
+/// 保存した依頼が、実際のVaultと同じくInputのファイルとして読める保存先。
+class _InputAccess extends MemoryUIAccess {
+  Map<String, String> files = fixtureFiles();
+
+  /// 保存した依頼を読み直しても見つからない（保存できたか確かめられない）。
+  bool unsure = false;
+
+  /// 読み取りを待たせる（保存に時間がかかっている間）。
+  Completer<void>? hold;
+
+  /// Mac miniが受付を始めている依頼。
+  final startedIds = <String>{};
+
+  @override
+  Future<String> withdrawRequest(
+    VaultLocation l,
+    String id,
+    String expectedSha256,
+  ) async => startedIds.contains(id)
+      ? 'started'
+      : super.withdrawRequest(l, id, expectedSha256);
+
+  @override
+  Future<VaultSnapshot> readSnapshot(VaultLocation location) async {
+    await hold?.future;
+    return fixture({
+      ...files,
+      for (final MapEntry(:key, :value) in requests.entries)
+        'Input/$key.md': value,
+    });
+  }
+
+  @override
+  Future<String?> readRequest(VaultLocation l, String id) async =>
+      unsure ? throw StateError('読取不可') : requests[id];
+
+  Map<String, dynamic> get lastMeta => parseMarkdown(requests.values.last).meta;
+
+  /// Mac miniが[id]の報告を受け取った。[reflected]なら、項目一覧も作り直されている。
+  void acceptResolution(String id, {required bool reflected}) {
+    const at = '2099-01-02T03:00:00Z';
+    final raw = requests[id]!, m = parseMarkdown(raw).meta;
+    files = {
+      ...files,
+      '90_system/intake/$id.json': jsonEncode({
+        'schema_version': 1,
+        'request_id': id,
+        'path': 'Input/$id.md',
+        'operation': 'item-resolution',
+        'request_hash': digest(raw),
+        'status': 'accepted',
+        'accepted_at': at,
+        'result': {
+          'projectId': m['project_id'],
+          'itemKey': m['item_key'],
+          'action': m['action'],
+          'resolutionId': _resolution,
+          'deduped': false,
+        },
+      }),
+      '90_system/item-resolutions/$_resolution.json': jsonEncode({
+        'schema_version': 1,
+        'id': _resolution,
+        'project_id': m['project_id'],
+        'item_key': m['item_key'],
+        'action': m['action'],
+        'created_at': at,
+      }),
+    };
+    if (reflected) reflect(m['item_key'] as String);
+  }
+
+  void reflect(String key) {
+    final items = jsonDecode(files[_itemsPath]!) as Map<String, dynamic>;
+    items['generated_at'] = '2099-01-02T03:00:05Z';
+    for (final i in items['items'] as List) {
+      if ((i as Map)['key'] == key) {
+        i['resolution'] = {'id': _resolution, 'at': '2099-01-02T03:00:00Z'};
+      }
+    }
+    files = {...files, _itemsPath: jsonEncode(items)};
+  }
+}
+
+void main() {
+  late _InputAccess access;
+  late HubController c;
+
+  Future<void> start(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1280, 1600);
+    tester.view.devicePixelRatio = 1;
+    access = _InputAccess();
+    c = HubController(access, sampleLoader: () async => access.files);
+    addTearDown(() {
+      c.dispose();
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    await tester.pumpWidget(ContextHubApp(controller: c));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('サンプルで試す'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('nav-next')).last);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tap(WidgetTester tester, Finder finder) async {
+    await tester.ensureVisible(finder);
+    await tester.tap(finder);
+    await tester.pumpAndSettle();
+  }
+
+  final undo = find.widgetWithText(SnackBarAction, '取り消す');
+
+  testWidgets('次の一手は1回で完了し、受け付け前なら取り消せて、もう一度の完了は新しい依頼になる', (tester) async {
+    await start(tester);
+    await tap(tester, find.byKey(Key('resolve-$_next')));
+    // 確認の画面は出さず、すぐ保存する。
+    expect(find.byKey(const Key('confirm-action')), findsNothing);
+    final first = access.requests.keys.single;
+    expect(access.lastMeta['item_key'], nextKey);
+    expect(access.lastMeta['action'], 'resolve');
+    expect(find.textContaining('」を完了にする報告を保存しました。'), findsOneWidget);
+    expect(find.text('報告済み（反映待ち）'), findsOneWidget);
+    await tap(tester, undo);
+    expect(access.requests, isEmpty);
+    expect(find.textContaining('」は元の欄に戻りました。'), findsOneWidget);
+    expect(find.text('報告済み（反映待ち）'), findsNothing);
+    expect(undo, findsNothing);
+    expect(c.withdrawnRequests.single.requestId, first);
+    await tap(tester, find.byKey(Key('resolve-$_next')));
+    expect(access.requests.keys.single, isNot(first));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('受け付けられて反映済みなら、未解決に戻すかをその場で聞く', (tester) async {
+    await start(tester);
+    await tap(tester, find.byKey(Key('resolve-$_next')));
+    final id = access.requests.keys.single;
+    // 押す前にMac miniが処理し、同期で届いた（画面はまだ読み直していない）。
+    access.acceptResolution(id, reflected: true);
+    await tap(tester, undo);
+    expect(access.requests.keys, [id]);
+    expect(find.byKey(const Key('undo-reopen')), findsOneWidget);
+    await tap(tester, find.byKey(const Key('undo-reopen')));
+    expect(access.requests, hasLength(2));
+    expect(access.lastMeta['item_key'], nextKey);
+    expect(access.lastMeta['action'], 'reopen');
+    // 戻す報告も、受け付け前なら取り消せる。
+    expect(undo, findsOneWidget);
+    await tap(tester, undo);
+    expect(access.requests.keys, [id]);
+    expect(find.text('依頼を取り消しました。'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('受け付けられて反映待ちなら、反映されてから未解決に戻すを出す', (tester) async {
+    await start(tester);
+    await tap(tester, find.byKey(Key('resolve-$_next')));
+    final id = access.requests.keys.single;
+    access.acceptResolution(id, reflected: false);
+    await tap(tester, undo);
+    expect(find.byKey(const Key('undo-reopen')), findsNothing);
+    expect(find.textContaining('反映を待っています'), findsOneWidget);
+    expect(access.requests.keys, [id]);
+    // まだ反映されていなければ、読み直しても出さない。
+    await c.reload();
+    await tester.pumpAndSettle();
+    final reopen = find.widgetWithText(SnackBarAction, '未解決に戻す');
+    expect(reopen, findsNothing);
+    access.reflect(nextKey);
+    await c.reload();
+    await tester.pumpAndSettle();
+    expect(reopen, findsOneWidget);
+    // 頼まれて待っていた案内なので、時間では消さない。
+    await tester.pump(const Duration(minutes: 5));
+    await tester.pumpAndSettle();
+    await tap(tester, reopen);
+    expect(access.requests, hasLength(2));
+    expect(access.lastMeta['action'], 'reopen');
+    // 案内するのは1回だけ。
+    await c.reload();
+    expect(c.takeReopenOffer(), isNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('受け取られた後に、もう元の欄に戻っていたら、そう伝える', (tester) async {
+    await start(tester);
+    await tap(tester, find.byKey(Key('resolve-$_next')));
+    final id = access.requests.keys.single;
+    access.acceptResolution(id, reflected: false);
+    // 別の端末から戻した後の一覧が届いた。
+    final items = jsonDecode(access.files[_itemsPath]!) as Map;
+    items['generated_at'] = '2099-01-03T00:00:00Z';
+    access.files = {...access.files, _itemsPath: jsonEncode(items)};
+    await tap(tester, undo);
+    expect(find.text('この項目は、もう元の欄に戻っています。'), findsOneWidget);
+    expect(access.requests.keys, [id]);
+    expect(c.takeReopenOffer(), isNull);
+  });
+
+  testWidgets('印の依頼が受け取られていたら、取り消せないことと直し方を伝える', (tester) async {
+    await start(tester);
+    await openMore(tester, _next);
+    await tap(tester, find.byKey(Key('effort-$_next')));
+    await tap(tester, find.byKey(const Key('effort-choice-quick')));
+    await tap(tester, find.byKey(const Key('effort-submit')));
+    final MapEntry(key: id, value: raw) = access.requests.entries.single;
+    access.files = {
+      ...access.files,
+      '90_system/intake/$id.json': jsonEncode({
+        'schema_version': 1,
+        'request_id': id,
+        'path': 'Input/$id.md',
+        'operation': 'item-effort',
+        'request_hash': digest(raw),
+        'status': 'accepted',
+        'accepted_at': '2099-01-02T03:00:00Z',
+        'result': {
+          'projectId': projectId,
+          'itemKey': nextKey,
+          'effort': 'quick',
+          'effortId': 'EFF-01KAXQZ0000000000000000001',
+          'deduped': false,
+        },
+      }),
+    };
+    await tap(tester, undo);
+    expect(
+      find.text('Mac miniが既に受け取っているため、取り消せません。反映されてから、もう一度操作して直してください。'),
+      findsOneWidget,
+    );
+    expect(access.requests.keys, [id]);
+  });
+
+  testWidgets('設定で、完了の前の確認を元に戻せる', (tester) async {
+    await start(tester);
+    expect(c.confirmComplete, isFalse);
+    await c.setConfirmComplete(true);
+    expect(
+      (jsonDecode(access.states['settings.json']!) as Map)['confirmComplete'],
+      isTrue,
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(Key('resolve-$_next')));
+    expect(access.requests, isEmpty);
+    await tap(tester, find.byKey(const Key('confirm-action')));
+    expect(access.requests, hasLength(1));
+    expect(undo, findsOneWidget);
+    // 端末に残した設定を、次に開いたときにも使う。
+    final again = HubController(access, sampleLoader: () async => access.files);
+    addTearDown(again.dispose);
+    await again.useSample();
+    expect(again.confirmComplete, isTrue);
+  });
+
+  testWidgets('設定の画面に、完了の前に確認するスイッチがある', (tester) async {
+    await start(tester);
+    await tap(tester, find.byKey(const Key('nav-settings')).last);
+    await tap(tester, find.byKey(const Key('confirm-complete')));
+    expect(c.confirmComplete, isTrue);
+  });
+
+  testWidgets('未解決の解決は今の画面で確かめてから送り、送った後に取り消せる', (tester) async {
+    await start(tester);
+    await tap(tester, find.textContaining('未解決 '));
+    await tap(tester, find.byKey(Key('resolve-$_open')));
+    expect(access.requests, isEmpty);
+    await tap(tester, find.widgetWithText(FilledButton, '解決にする'));
+    expect(access.lastMeta['item_key'], openKey);
+    await tap(tester, undo);
+    expect(access.requests, isEmpty);
+  });
+
+  testWidgets('連絡待ちと見直す日を続けて送ったら、2つとも取り消す', (tester) async {
+    await start(tester);
+    await openMore(tester, _next);
+    await tap(tester, find.byKey(Key('wait-$_next')));
+    await tap(tester, find.byKey(const Key('wait-review-7')));
+    await tap(tester, find.byKey(const Key('wait-submit')));
+    expect([
+      for (final r in access.requests.values)
+        parseMarkdown(r).meta['operation'],
+    ], unorderedEquals(['item-wait', 'item-schedule']));
+    await tap(tester, undo);
+    expect(access.requests, isEmpty);
+    expect(find.text('依頼を取り消しました。'), findsOneWidget);
+  });
+
+  testWidgets('保存できたか確かめられない依頼には「取り消す」を出さない', (tester) async {
+    await start(tester);
+    access.unsure = true;
+    await tap(tester, find.byKey(Key('resolve-$_next')));
+    expect(undo, findsNothing);
+    expect(find.text(unsavedNotice), findsOneWidget);
+  });
+
+  testWidgets('「取り消す」の案内は長めに出し、時間が来たら消える', (tester) async {
+    await start(tester);
+    await tap(tester, find.byKey(Key('resolve-$_next')));
+    await tester.pump(const Duration(seconds: 11));
+    expect(undo, findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(undo, findsNothing);
+    expect(access.requests, hasLength(1));
+  });
+
+  testWidgets('続けて選ぶ操作の一覧からも、直前の依頼を取り消せる', (tester) async {
+    await start(tester);
+    await c.keepItemOpsOpen(true);
+    await openMore(tester, _next);
+    await tap(tester, find.byKey(Key('effort-$_next')));
+    await tap(tester, find.byKey(const Key('effort-choice-quick')));
+    await tap(tester, find.byKey(const Key('effort-submit')));
+    expect(access.lastMeta['operation'], 'item-effort');
+    await tap(tester, find.byKey(const Key('item-actions-result-action')));
+    expect(access.requests, isEmpty);
+    expect(find.byKey(const Key('item-actions-result-action')), findsNothing);
+    expect(find.text('依頼を取り消しました。'), findsWidgets);
+  });
+
+  testWidgets('次の操作を始めたら、前の操作の「取り消す」は下げる', (tester) async {
+    await start(tester);
+    await tap(tester, find.byKey(Key('resolve-$_next')));
+    final first = access.requests.keys.single;
+    final old = tester.widget<SnackBarAction>(undo);
+    // 次の操作の保存に時間がかかっている間。
+    final hold = access.hold = Completer<void>();
+    final item = c.repository!.projects[projectId]!.nowItems.firstWhere(
+      (i) => i.key == openKey,
+    );
+    final second = c.requestItemEffort(projectId, item.key, 'quick');
+    await tester.pumpAndSettle();
+    expect(undo, findsNothing);
+    old.onPressed();
+    hold.complete();
+    access.hold = null;
+    await second;
+    await tester.pumpAndSettle();
+    expect(access.requests, hasLength(2));
+    expect(access.requests, contains(first));
+  });
+
+  testWidgets('保存と同時に届いた知らせは、「取り消す」が閉じてから出す', (tester) async {
+    await start(tester);
+    final memo = await c.save(
+      const CaptureDraft(
+        operationId: 'f1111111-2222-4333-8444-555555555555',
+        text: 'メモ',
+      ),
+    );
+    await tester.pumpAndSettle();
+    final raw = access.requests[memo.requestId]!;
+    access.files = {
+      ...access.files,
+      '90_system/intake/${memo.requestId}.json': jsonEncode({
+        'schema_version': 1,
+        'request_id': memo.requestId,
+        'path': 'Input/${memo.requestId}.md',
+        'operation': 'capture',
+        'request_hash': digest(raw),
+        'status': 'accepted',
+        'accepted_at': '2026-11-24T00:00:00Z',
+        'result': {
+          'inputId': 'IN-01KAXQZ0000000000000000000',
+          'deduped': false,
+        },
+      }),
+    };
+    await tap(tester, find.byKey(Key('resolve-$_next')));
+    expect(undo, findsOneWidget);
+    expect(c.hasCaptureNotices, isTrue);
+    await tester.pump(const Duration(seconds: 13));
+    await tester.pumpAndSettle();
+    expect(undo, findsNothing);
+    expect(c.hasCaptureNotices, isFalse);
+    expect(find.widgetWithText(SnackBarAction, '保存と反映'), findsOneWidget);
+  });
+
+  testWidgets('「未解決に戻す」の案内は、Vaultを切り替えた後に押しても別のVaultへ書かない', (tester) async {
+    await start(tester);
+    await tap(tester, find.byKey(Key('resolve-$_next')));
+    access.acceptResolution(access.requests.keys.single, reflected: false);
+    await tap(tester, undo);
+    access.reflect(nextKey);
+    await c.reload();
+    await tester.pumpAndSettle();
+    final reopen = find.widgetWithText(SnackBarAction, '未解決に戻す');
+    expect(reopen, findsOneWidget);
+    final action = tester.widget<SnackBarAction>(reopen);
+    await c.activate(const VaultLocation('two', '写し'));
+    await tester.pumpAndSettle();
+    action.onPressed();
+    await tester.pumpAndSettle();
+    expect(access.requests, hasLength(1));
+    expect(find.textContaining('Vaultが切り替わったため'), findsOneWidget);
+  });
+
+  testWidgets('一緒に送った依頼の一部だけを取り下げたときは、残ったことを伝える', (tester) async {
+    await start(tester);
+    final context = tester.element(find.byKey(Key('resolve-$_next')));
+    final item = c.repository!.projects[projectId]!.nowItems.first;
+    final other = await c.requestItemEffort(projectId, item.key, 'quick');
+    final report = await c.requestItemResolution(
+      projectId,
+      item.key,
+      'resolve',
+    );
+    // 先に送ったほうだけ、Mac miniが受付を始めている。
+    access.startedIds.add(other.requestId);
+    if (!context.mounted) return;
+    requestNotice(
+      context,
+      c,
+      report,
+      '保存しました。',
+      reported: reportedItem(projectId, item),
+      also: [other],
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, undo);
+    expect(access.requests.keys, [other.requestId]);
+    expect(find.textContaining('は元の欄に戻りましたが、一緒に送った依頼が残っています'), findsOneWidget);
+  });
+
+  testWidgets('Mac miniが受付を始めている報告は、反映を待って「未解決に戻す」を出す', (tester) async {
+    await start(tester);
+    await tap(tester, find.byKey(Key('resolve-$_next')));
+    access.startedIds.addAll(access.requests.keys);
+    await tap(tester, undo);
+    expect(find.textContaining('反映を待っています'), findsOneWidget);
+    expect(c.hasReopenOffer, isTrue);
+  });
+
+  testWidgets('受け取られた報告が、一覧に反映されないまま断られていたら、待つのをやめる', (tester) async {
+    await start(tester);
+    await tap(tester, find.byKey(Key('resolve-$_next')));
+    final id = access.requests.keys.single, raw = access.requests[id]!;
+    access.startedIds.add(id);
+    await tap(tester, undo);
+    expect(c.hasReopenOffer, isTrue);
+    access.files = {
+      ...access.files,
+      '90_system/intake-errors/${digest('Input/$id.md')}.json': jsonEncode({
+        'schema_version': 1,
+        'path': 'Input/$id.md',
+        'file_hash': digest(raw),
+        'status': 'error',
+        'error': '項目が見つかりません',
+      }),
+    };
+    await c.reload();
+    // 出ている案内が閉じてから確かめ、戻すものがないので何も出さない。
+    await tester.pump(const Duration(seconds: 13));
+    await tester.pumpAndSettle();
+    expect(c.hasReopenOffer, isFalse);
+    expect(find.widgetWithText(SnackBarAction, '未解決に戻す'), findsNothing);
+  });
+}

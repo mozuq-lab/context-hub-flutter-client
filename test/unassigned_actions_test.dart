@@ -32,6 +32,24 @@ Future<HubRepository> withRequest(TempAccess access, String requestId) async =>
       }),
     );
 
+/// プロジェクト未定の行動を1件、固定参照の本体が受け付けて反映したVault。
+Future<Map<String, String>> syncedOwnAction(WidgetTester t) async {
+  return (await t.runAsync(() async {
+    final access = TempAccess();
+    await access.init();
+    try {
+      final saved = await CaptureService(access, location).saveAction(
+        '41111111-2222-4333-8444-666666666666',
+        unassignedScope,
+        '電池を買う',
+      );
+      return await protocol(access, saved.requestId, fixturePath, 'widget');
+    } finally {
+      await access.directory.delete(recursive: true);
+    }
+  }))!;
+}
+
 void main() {
   test('対応した本体は、プロジェクトを決めない行動を受け付けると示す', () {
     expect(
@@ -214,20 +232,7 @@ void main() {
   });
 
   testWidgets('反映したプロジェクト未定の行動を、ホームと「次の一手」に数えて示し、完了を報告できる', (t) async {
-    final synced = (await t.runAsync(() async {
-      final access = TempAccess();
-      await access.init();
-      try {
-        final saved = await CaptureService(access, location).saveAction(
-          '41111111-2222-4333-8444-666666666666',
-          unassignedScope,
-          '電池を買う',
-        );
-        return await protocol(access, saved.requestId, fixturePath, 'widget');
-      } finally {
-        await access.directory.delete(recursive: true);
-      }
-    }))!;
+    final synced = await syncedOwnAction(t);
     final a = MemoryUIAccess(), c = await sample(t, a, synced);
     final item = c.repository!.unassignedOwnActions.single,
         tag = item.key.substring(0, 12);
@@ -242,13 +247,54 @@ void main() {
     await t.ensureVisible(find.byKey(Key('unassigned-resolve-$tag')));
     await t.tap(find.byKey(Key('unassigned-resolve-$tag')));
     await t.pumpAndSettle();
-    await t.tap(find.byKey(const Key('confirm-action')));
-    await t.pumpAndSettle();
+    // 次の一手と同じく、確認の画面を出さずに1回で送る。
+    expect(find.byKey(const Key('confirm-action')), findsNothing);
     final meta = parseMarkdown(a.requests.values.single).meta;
     expect(meta['operation'], 'item-resolution');
     expect(meta['project_id'], unassignedScope);
     expect(meta['item_key'], item.key);
     expect(meta['action'], 'resolve');
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('プロジェクト未定の定例は、今回を完了は1回で送り、定例をやめるのはいつも確かめる', (t) async {
+    final files = await syncedOwnAction(t);
+    const path = '90_system/now-items/$unassignedScope.json';
+    final items = jsonDecode(files[path]!) as Map<String, dynamic>;
+    final own = (items['items'] as List).cast<Map>().firstWhere(
+      (i) => i['text'] == '電池を買う',
+    );
+    own['schedule'] = {
+      'id': 'SCH-01M7AAAAAAAAAAAAAAAAAAAA00',
+      'due': '2026-11-20',
+      'review_after': null,
+      'repeat': {'unit': 'week', 'every': 1},
+    };
+    final a = MemoryUIAccess(),
+        c = await sample(t, a, {...files, path: jsonEncode(items)});
+    final item = c.repository!.unassignedOwnActions.single,
+        tag = item.key.substring(0, 12);
+    expect(item.repeating, isTrue);
+    await t.tap(find.byKey(const Key('home-unassigned')));
+    await t.pumpAndSettle();
+    final stop = find.byKey(Key('unassigned-resolve-$tag'));
+    await t.ensureVisible(stop);
+    expect(
+      find.descendant(of: stop, matching: find.text('定例をやめる')),
+      findsOneWidget,
+    );
+    await t.tap(stop);
+    await t.pumpAndSettle();
+    expect(a.requests, isEmpty);
+    expect(find.byKey(const Key('confirm-action')), findsOneWidget);
+    await t.tap(find.text('やめる'));
+    await t.pumpAndSettle();
+    expect(a.requests, isEmpty);
+    await t.tap(find.byKey(Key('unassigned-round-done-$tag')));
+    await t.pumpAndSettle();
+    final meta = parseMarkdown(a.requests.values.single).meta;
+    expect(meta['operation'], 'item-occurrence');
+    expect(find.widgetWithText(SnackBarAction, '取り消す'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
