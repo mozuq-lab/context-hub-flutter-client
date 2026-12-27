@@ -256,6 +256,13 @@ class HubController extends ChangeNotifier {
   /// 同期で届いた変更を自動で読み込むか。settings.jsonの`autoReload`（既定は有効）。
   bool autoReload = true;
 
+  /// 次の一手の完了と、定例の今回の完了・見送りの前に確認の画面を出すか。settings.jsonの`confirmComplete`（既定は出さない）。
+  bool confirmComplete = false;
+
+  /// 完了・解決・外す報告を取り消そうとしたが、Mac miniが既に受け取っていて、反映を待っている項目（最後の1件だけ）。
+  /// 反映されたら「未解決に戻す」を案内する。アプリを開いている間だけ覚える。
+  ({String scope, String itemKey, String display})? _reopenOffer;
+
   /// 自動の読込を実行中か。前の読込が終わるまで次を始めない（大きなVaultで読み続けないように）。
   bool _quietRunning = false;
 
@@ -527,6 +534,7 @@ class HubController extends ChangeNotifier {
     // 前のVaultで保存したメモの知らせは、別のVaultで出さない。
     _tracked.clear();
     _notices.clear();
+    _reopenOffer = null;
     // 読込にかかった時間も、開いているVaultのものだけを残す。
     startupLoad = null;
     lastLoad = null;

@@ -10,9 +10,11 @@ import 'preference_sync_view.dart';
 import 'guided_view.dart';
 import '../core/models.dart';
 import '../core/capture_progress.dart';
+import '../core/parser.dart' show clip;
 import '../app_version.dart';
 import 'shortcuts.dart';
 import 'theme.dart';
+import 'undo.dart';
 import 'dialogs/guide_dialog.dart';
 import 'dialogs/settings_dialogs.dart';
 
@@ -79,7 +81,9 @@ class _HubShellState extends State<HubShell> {
     c.restore().whenComplete(_launch);
     c.access.listenLaunchActions(_launch);
     FocusManager.instance.addListener(keepFocus);
+    resetNotices();
     c.addListener(_announce);
+    noticeHeld.addListener(_announce);
     c.addListener(_followTagSearch);
     c.addListener(_followPageRequest);
     _lifecycle = AppLifecycleListener(
@@ -145,27 +149,61 @@ class _HubShellState extends State<HubShell> {
     });
   }
 
-  /// この端末から保存したメモが、Miniで受け付けられた・整理された・受け付けられなかったことを知らせる。
+  /// 自動の知らせを出す予約をしたか。
+  bool _announcing = false;
+
+  /// 自動の知らせを今出せるか。読み込み・保存・入力・確認の途中と、本人の操作の結果の案内が出ている間は待ち、
+  /// 終わった後の次の変化で知らせる。
+  bool get _canAnnounce =>
+      mounted && !c.loading && !c.saving && !c.composing && !noticeHeld.value;
+
+  /// 自動の知らせ（反映を待っていた「未解決に戻す」と、この端末から保存したメモの進み具合）を1つ出す。
+  /// 操作の結果の案内より先に取り出して消してしまわないよう、描いた後にもう一度確かめてから取り出す。
   void _announce() {
-    if (!mounted || !c.hasCaptureNotices) return;
-    // 入力・確認の途中は待ち、閉じた後の次の変化で知らせる。
-    if (c.saving || c.composing) return;
-    final notices = c.takeCaptureNotices();
-    final message = captureNoticeText(notices);
-    if (message.text.isEmpty) return;
+    if (_announcing || !_canAnnounce) return;
+    if (!c.hasReopenOffer && !c.hasCaptureNotices) return;
+    _announcing = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      notice(
-        context,
-        message.text,
-        action: (
-          label: message.page == 'intake' ? '保存と反映' : '最近のメモ',
-          onPressed: () {
-            if (idle && c.repository != null) show(message.page);
-          },
-        ),
-      );
+      _announcing = false;
+      if (!_canAnnounce) return;
+      if (!_offerReopen()) _announceCaptures();
     });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  /// 「取り消す」を押したときに反映待ちだった項目が反映されていたら、「未解決に戻す」を案内する。出したらtrue。
+  bool _offerReopen() {
+    final offer = c.takeReopenOffer();
+    if (offer == null) return false;
+    final vault = c.location?.identity;
+    notice(
+      context,
+      '「${clip(offer.display, 40)}」が反映されました。元の欄へ戻せます。',
+      action: (
+        label: '未解決に戻す',
+        onPressed: () {
+          if (mounted) reopenReported(context, c, offer, vault: vault);
+        },
+      ),
+    );
+    return true;
+  }
+
+  /// この端末から保存したメモが、Miniで受け付けられた・整理された・受け付けられなかったことを知らせる。
+  void _announceCaptures() {
+    final message = captureNoticeText(c.takeCaptureNotices());
+    if (message.text.isEmpty) return;
+    notice(
+      context,
+      message.text,
+      automatic: true,
+      action: (
+        label: message.page == 'intake' ? '保存と反映' : '最近のメモ',
+        onPressed: () {
+          if (idle && c.repository != null) show(message.page);
+        },
+      ),
+    );
   }
 
   @override
@@ -173,6 +211,7 @@ class _HubShellState extends State<HubShell> {
     _autoReloadTimer?.cancel();
     _lifecycle.dispose();
     c.removeListener(_announce);
+    noticeHeld.removeListener(_announce);
     c.removeListener(_followTagSearch);
     c.removeListener(_followPageRequest);
     FocusManager.instance.removeListener(keepFocus);

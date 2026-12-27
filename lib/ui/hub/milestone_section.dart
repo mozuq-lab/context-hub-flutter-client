@@ -6,6 +6,7 @@ import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
 import '../dialogs/milestones_dialog.dart';
 import '../notice.dart';
+import '../undo.dart';
 import '../parts.dart';
 import 'hub_view.dart';
 import 'item_action_list.dart';
@@ -214,11 +215,11 @@ extension HubMilestones on HubViewState {
         next,
       );
       if (mounted) {
-        notice(
+        requestNotice(
           context,
-          result.saved
-              ? '節目の依頼を保存しました。Mac miniで処理されると反映されます。'
-              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+          c,
+          result,
+          '節目の依頼を保存しました。Mac miniで処理されると反映されます。',
         );
       }
     } catch (e) {
@@ -289,10 +290,7 @@ extension HubMilestones on HubViewState {
         milestone,
       );
       if (mounted) {
-        notice(
-          context,
-          result.saved ? saved : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
-        );
+        requestNotice(context, c, result, saved);
       }
     } catch (e) {
       if (mounted) notice(context, HubController.message(e));

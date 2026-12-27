@@ -657,8 +657,6 @@ void main() {
     await tester.ensureVisible(find.byKey(Key('round-done-$short')));
     await tester.tap(find.byKey(Key('round-done-$short')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('round-done-confirm')));
-    await tester.pumpAndSettle();
     final request = parseMarkdown(access.requests.values.single).meta;
     expect(request['operation'], 'item-occurrence');
     expect(request['due'], '2026-11-16');

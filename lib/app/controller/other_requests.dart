@@ -174,9 +174,10 @@ extension HubControllerOtherRequests on HubController {
         throw StateError('依頼が見つかりません。既に取り下げたか、同期で消えた可能性があります。');
       }
       if (!const ['waiting', 'rejected'].contains(status.state)) {
-        throw StateError(
-          'Mac miniが既に受け取っているため、取り下げられません。逆の操作（訂正・未解決に戻すなど）をしてください。',
-        );
+        // 食い違い・新しい形式の受付は、反映を確かめられないので、受け取られた依頼とは分ける。
+        throw status.state == 'accepted'
+            ? RequestTakenError()
+            : StateError(RequestTakenError.text);
       }
       await CaptureService(access, target).withdraw(operationId, status.title);
       _tracked.remove(requestId);
@@ -187,6 +188,48 @@ extension HubControllerOtherRequests on HubController {
       if (!_disposed) await reload();
       _changed();
     }
+  }
+
+  /// 読み込み・保存が終わるまで待つ（案内の「取り消す」を、自動の読み込みと重なって断らないため）。長くても30秒で待つのをやめる。
+  Future<void> whenIdle() async {
+    if (!loading && !saving) return;
+    final done = Completer<void>();
+    void check() {
+      if (!loading && !saving && !done.isCompleted) done.complete();
+    }
+
+    addListener(check);
+    try {
+      await done.future.timeout(const Duration(seconds: 30), onTimeout: () {});
+    } finally {
+      removeListener(check);
+    }
+  }
+
+  /// 完了・解決・外す報告が片付いた後の、今の項目。反映を待っている・一覧に見当たらない間はnull。
+  /// 断られた・本人が先に戻したなどで、項目が欄に残っていることもある（`resolved`で見分ける）。
+  NowItemRef? settledItem(String scope, String itemKey) {
+    final repo = repository;
+    if (repo == null || repo.itemRequestIdFor(itemKey) != null) return null;
+    return repo.itemsOf(scope)?.where((i) => i.key == itemKey).firstOrNull;
+  }
+
+  /// 項目を外す報告が反映されたら、「未解決に戻す」を案内する。
+  void offerReopenWhenReflected(
+    ({String scope, String itemKey, String display}) item,
+  ) => _reopenOffer = item;
+
+  /// 「未解決に戻す」の案内のために、反映を待っている項目があるか。
+  bool get hasReopenOffer => _reopenOffer != null;
+
+  /// 反映を待っていた項目が片付いていれば待つのをやめ、戻せるなら返す。
+  ({String scope, String itemKey, String display})? takeReopenOffer() {
+    final offer = _reopenOffer;
+    if (offer == null) return null;
+    final item = settledItem(offer.scope, offer.itemKey);
+    if (item == null) return null;
+    _reopenOffer = null;
+    return item.resolved ? offer : null;
   }
 
   /// 「記録に聞く」の問いを保存する。答えは本体の次の整理のときに作られ、同期で届く。

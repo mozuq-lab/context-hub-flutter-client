@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
+import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
 import '../notice.dart';
+import '../undo.dart';
 import '../parts.dart';
 import '../reference_shelf.dart';
 import 'fold_section.dart';
@@ -54,6 +56,11 @@ extension HubUnassigned on HubViewState {
   /// プロジェクト未定の行を完了にする（resolve）・却下する（exclude。理由は「もう古い」）・未解決へ戻す（reopen）。
   Future<void> reportUnassigned(NowItemRef item, String action) async {
     final (title, body, ok) = switch (action) {
+      'resolve' when item.repeating => (
+        '定例をやめる',
+        'この定例を終わらせて、一覧から外します。今回の分だけを片付けるときは「今回を完了」を使ってください。',
+        '定例をやめる',
+      ),
       'resolve' => ('完了にする', 'この行を完了にして、一覧から外します。', '完了にする'),
       'exclude' when item.action => (
         '却下する',
@@ -63,10 +70,12 @@ extension HubUnassigned on HubViewState {
       'exclude' => ('却下する', 'この行はやらないものとして、一覧から外します。メモは残ります。', '却下する'),
       _ => ('元に戻す', 'この行を一覧へ戻します。', '戻す'),
     };
-    if (!await confirmAction(title, '${item.display}\n\n$body', ok) ||
-        !mounted) {
+    // 完了は、プロジェクトの次の一手と同じく1回で送る（設定で確認を戻せる）。定例をやめるときは、いつも確かめる。
+    if ((action != 'resolve' || item.repeating || c.confirmComplete) &&
+        !await confirmAction(title, '${item.display}\n\n$body', ok)) {
       return;
     }
+    if (!mounted) return;
     try {
       final result = await c.requestItemResolution(
         unassignedScope,
@@ -75,11 +84,16 @@ extension HubUnassigned on HubViewState {
         reason: action == 'exclude' ? 'outdated' : null,
       );
       if (mounted) {
-        notice(
+        requestNotice(
           context,
-          result.saved
-              ? '保存しました。Mac miniで処理されると一覧に反映されます。'
-              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+          c,
+          result,
+          action == 'resolve'
+              ? '「${clip(item.display, 40)}」${item.repeating ? 'の' : 'を'}$ok報告を保存しました。Mac miniで処理されると一覧に反映されます。'
+              : '保存しました。Mac miniで処理されると一覧に反映されます。',
+          reported: action == 'reopen'
+              ? null
+              : reportedItem(unassignedScope, item),
         );
       }
     } catch (e) {
@@ -293,7 +307,7 @@ extension HubUnassigned on HubViewState {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           todayToggle(unassignedScope, item.key),
-          // 定例の行動は、今の回を完了にする（行動は残る）。定例をやめるときは「完了」。
+          // 定例の行動は、今の回を完了にする（行動は残る）。定例をやめるときは「定例をやめる」。
           if (o.rounds)
             TextButton.icon(
               key: Key('unassigned-round-done-$tag'),
@@ -307,7 +321,7 @@ extension HubUnassigned on HubViewState {
             key: Key('unassigned-resolve-$tag'),
             onPressed: busy ? null : () => reportUnassigned(item, 'resolve'),
             icon: const Icon(Icons.check_circle_outline, size: 15),
-            label: Text(o.rounds ? '定例をやめる' : '完了'),
+            label: Text(item.repeating ? '定例をやめる' : '完了'),
           ),
           TextButton.icon(
             key: Key('unassigned-reject-$tag'),

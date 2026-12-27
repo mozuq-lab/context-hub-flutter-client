@@ -144,6 +144,9 @@ class _ItemActionPanelState extends State<ItemActionPanel> {
   /// 続けて選んでいる間の、直前の操作の結果（画面下の案内はこの面に隠れるため、ここにも出す）。
   String? _result;
 
+  /// その結果に付いていた操作（「取り消す」など）。
+  NoticeAction? _resultAction;
+
   HubController get c => widget.controller;
 
   @override
@@ -166,8 +169,12 @@ class _ItemActionPanelState extends State<ItemActionPanel> {
     if (mounted) setState(() {});
   }
 
-  void _noticed(String text) {
-    if (mounted) setState(() => _result = text);
+  void _noticed(String text, NoticeAction? action) {
+    if (!mounted) return;
+    setState(() {
+      _result = text;
+      _resultAction = action;
+    });
   }
 
   Future<void> _choose(ItemAction action) async {
@@ -180,6 +187,7 @@ class _ItemActionPanelState extends State<ItemActionPanel> {
     setState(() {
       _running = true;
       _result = null;
+      _resultAction = null;
     });
     try {
       await widget.run(action);
@@ -363,6 +371,23 @@ class _ItemActionPanelState extends State<ItemActionPanel> {
           Semantics(
             liveRegion: true,
             child: _line(result, const Key('item-actions-result')),
+          ),
+        if (_resultAction case final action?)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: TextButton(
+                key: const Key('item-actions-result-action'),
+                onPressed: _running || widget.busy()
+                    ? null
+                    : () {
+                        setState(() => _resultAction = null);
+                        action.onPressed();
+                      },
+                child: Text(action.label),
+              ),
+            ),
           ),
         if (widget.filterable)
           Padding(

@@ -483,8 +483,6 @@ void main() {
       await t.ensureVisible(find.byKey(Key('wait-reply-resolve-$short')));
       await t.tap(find.byKey(Key('wait-reply-resolve-$short')));
       await t.pumpAndSettle();
-      await t.tap(find.byKey(const Key('round-done-confirm')));
-      await t.pumpAndSettle();
       final meta = parseMarkdown(a.requests.values.single).meta;
       expect(
         (meta['operation'], meta['item_key']),

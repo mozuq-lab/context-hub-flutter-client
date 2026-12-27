@@ -428,8 +428,6 @@ void main() {
     await tester.ensureVisible(find.byKey(Key('today-round-done-$short')));
     await tester.tap(find.byKey(Key('today-round-done-$short')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('round-done-confirm')));
-    await tester.pumpAndSettle();
     final request = parseMarkdown(access.requests.values.single).meta;
     expect(
       (request['operation'], request['action'], request['due']),

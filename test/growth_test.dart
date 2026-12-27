@@ -33,6 +33,66 @@ Future<Map<String, dynamic>> growthVault(int count) async {
 bool skipped(String path) =>
     snapshotSkippedPaths.any((p) => path == p || path.startsWith('$p/'));
 
+/// [growthVault]の全件（フォルダーを含む）と、ネイティブが件数の上限に数えるファイル（除外したパスを除く.md/.json）。
+({List<String> all, List<String> read}) growthEntries(
+  Map<String, dynamic> vault,
+) {
+  final all = List<String>.from(vault['entries'] as List);
+  return (
+    all: all,
+    read: [
+      for (final p in all)
+        if (!p.endsWith('/') &&
+            !skipped(p) &&
+            RegExp(r'\.(md|json)$').hasMatch(p))
+          p,
+    ],
+  );
+}
+
+/// メモの件数の違う2つのVaultで、ファイルの数が変わらないフォルダーにあり、どちらにもあるファイル。
+Set<String> fixedFiles(List<String> less, List<String> more) {
+  String folder(String path) =>
+      path.contains('/') ? path.substring(0, path.lastIndexOf('/')) : '';
+  int count(List<String> paths, String dir) =>
+      paths.where((p) => folder(p) == dir).length;
+  final both = less.toSet().intersection(more.toSet());
+  final same = {
+    for (final dir in both.map(folder).toSet())
+      if (count(less, dir) == count(more, dir)) dir,
+  };
+  return both.where((p) => same.contains(folder(p))).toSet();
+}
+
+/// 今の本体で、メモの件数によらず読むファイル。
+const knownFixedFiles = {
+  '10_projects/garden/HISTORY.md',
+  '10_projects/garden/NOW.md',
+  '10_projects/garden/POLICY.md',
+  '10_projects/garden/project.md',
+  '90_system/decisions.json',
+  '90_system/idea-index.json',
+  '90_system/intake-features.json',
+  '90_system/item-flow.json',
+  '90_system/mixed-memos.json',
+  '90_system/now-generated/garden.json',
+  '90_system/now-items/_unassigned.json',
+  '90_system/now-items/garden.json',
+  '90_system/periods/2026-10.json',
+  '90_system/policies/index.json',
+  '90_system/privacy/patterns.json',
+  '90_system/project-keyword-hints.json',
+  '90_system/record-links.json',
+  '90_system/references.json',
+  '90_system/review/index.json',
+  '90_system/someday.json',
+  '90_system/unassigned-actions.json',
+  '90_system/wait-replies.json',
+  '90_system/weekly-review.json',
+  'POLICY.md',
+  'REVIEW.md',
+};
+
 /// 読取結果の比較に使う、画面に出る内容の要約。
 Map<String, Object?> summary(HubRepository repo) => {
   'warnings': repo.warnings,
@@ -57,8 +117,10 @@ Map<String, Object?> summary(HubRepository repo) => {
 
 void main() {
   controllerTests();
-  late Map<String, dynamic> vault;
-  setUpAll(() async => vault = await growthVault(40));
+  late Map<String, dynamic> vault, small;
+  setUpAll(() async {
+    [vault, small] = await Future.wait([growthVault(40), growthVault(20)]);
+  });
 
   test('アプリが読まない記録を除いても、画面に出る内容は変わらない', () {
     final files = Map<String, String>.from(vault['files'] as Map);
@@ -78,25 +140,37 @@ void main() {
     expect(filtered.context('garden'), full.context('garden'));
   });
 
-  test('読み除く記録の分だけ、メモ1件あたりの読取件数が減る', () {
-    final entries = List<String>.from(vault['entries'] as List);
-    final count = vault['count'] as int;
-    final perMemoBefore = entries.length / count;
-    // ネイティブは除外したパスを数えず、.md/.jsonのファイルだけを件数の上限に数える。
-    final read = entries
-        .where((p) => !skipped(p.replaceFirst(RegExp(r'/$'), '')))
-        .where((p) => !p.endsWith('/') && RegExp(r'\.(md|json)$').hasMatch(p))
-        .length;
-    final perMemoAfter = read / count;
-    // 全件はメモ1件あたり約6.6件（本体は受付の後に停止回復の記録 intake/pending を片付ける）。
+  test('読み除く記録の分だけ、メモが1件増えるごとの読取件数が減る', () {
+    final less = growthEntries(small), more = growthEntries(vault);
+    final added = (vault['count'] as int) - (small['count'] as int);
+    // メモの件数によらない一覧（受付の対応表・決めたことの一覧など）は両方に同じだけあるので、差を取ると消える。
+    // 本体が一覧を1つ増やしてもこの数は変わらず、メモごとのファイルが増えたときだけ増える。
+    final perMemoBefore = (more.all.length - less.all.length) / added;
+    final perMemoAfter = (more.read.length - less.read.length) / added;
+    // 全件はメモ1件あたり6件。読むのは原文・依頼・受領記録・処理記録の4件。
+    // メモごとに読むファイルが増えたら、アプリが使うものかを確かめ、使わなければ snapshotSkippedPaths に足す。
+    expect(perMemoAfter, lessThanOrEqualTo(4));
     // 読み除く記録の分だけ、1件あたりの読取が3割以上減ることを確かめる。
     expect(perMemoAfter, lessThanOrEqualTo(perMemoBefore * 0.7));
-    // 上限はメモの件数によらない一覧（受付の対応表・返事が来たかもの一覧・決めたことの一覧・月ごとのまとめなど）の分を見込む
-    // （40件のVaultでは、一覧が1つ増えると1件あたり0.025件増える）。
-    expect(perMemoAfter, lessThanOrEqualTo(4.65));
     // 以前の上限（フォルダーを含む5000件）と、今の上限（読むファイル20000件）で読み切れるメモの件数。
     expect(5000 / perMemoBefore, lessThan(1000));
     expect(20000 / perMemoAfter, greaterThan(4000));
+  });
+
+  test('メモの件数によらず読むファイルは、増えたら名前を知らせる', () {
+    final less = growthEntries(small).read, more = growthEntries(vault).read;
+    final fixed = fixedFiles(less, more);
+    expect(fixed, containsAll(['90_system/intake-features.json', 'POLICY.md']));
+    expect(fixed.where((p) => p.contains('REQ-')), isEmpty);
+    // 一覧が増えるのは本体の機能が増えただけなので、落とさない。本体のCIは「知らせ: 」で始まる行を実行サマリーに出す。
+    final added = fixed.difference(knownFixedFiles).toList()..sort();
+    if (added.isNotEmpty) {
+      // ignore: avoid_print
+      print(
+        '知らせ: メモの件数によらず読むファイルが増えています: ${added.join('、')}'
+        '（アプリが使わないものは snapshotSkippedPaths に、使うものは test/growth_test.dart の knownFixedFiles に足してください）',
+      );
+    }
   });
 
   test('変わっていないファイルは前回の本文を引き継ぎ、全体を読んだときと同じになる', () {

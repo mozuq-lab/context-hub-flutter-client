@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
+import '../../storage/capture_service.dart' show CaptureResult;
 import '../notice.dart';
 import '../parts.dart';
 import '../save_checks.dart';
+import '../undo.dart';
 import '../../core/decision_checks.dart' show DecisionCheckLimits;
 import 'decision_check_dialog.dart' show DecisionCheckDateField;
 
@@ -375,18 +377,17 @@ class _DecisionDialogState extends State<DecisionDialog> {
 
 Future<bool> _send(
   BuildContext context,
-  Future<dynamic> Function() send,
-  String saved,
-) async {
+  HubController c,
+  Future<CaptureResult> Function() send,
+  String saved, {
+  ReportedItem? reported,
+}) async {
   try {
     final result = await send();
     if (context.mounted) {
-      notice(
-        context,
-        result.saved ? saved : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
-      );
+      requestNotice(context, c, result, saved, reported: reported);
     }
-    return result.saved as bool;
+    return result.saved;
   } catch (e) {
     if (context.mounted) notice(context, HubController.message(e));
     return false;
@@ -432,6 +433,7 @@ Future<void> editItemOptions(
   }
   await _send(
     context,
+    c,
     () => c.requestItemOptions(projectId, item.key, next),
     '選択肢の依頼を保存しました。Mac miniで処理されると反映されます。',
   );
@@ -531,6 +533,7 @@ Future<void> decideItemOption(
   }
   await _send(
     context,
+    c,
     () => c.requestItemResolution(
       projectId,
       item.key,
@@ -540,5 +543,6 @@ Future<void> decideItemOption(
       checkOn: checkOn,
     ),
     '「${chosen.label}」にして解決にする報告を保存しました。Mac miniで処理されると現状と経緯に反映されます。',
+    reported: reportedItem(projectId, item),
   );
 }

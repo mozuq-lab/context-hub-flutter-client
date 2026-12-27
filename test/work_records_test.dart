@@ -367,9 +367,7 @@ void main() {
     final key = project.nowItems.first.key;
     await tester.tap(find.byKey(Key('resolve-${key.substring(0, 12)}')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('confirm-action')));
-    await tester.pumpAndSettle();
-    expect(find.text('報告を保存しました。Mac miniで処理されると現状に反映されます。'), findsOneWidget);
+    expect(find.textContaining('」を完了にする報告を保存しました。'), findsOneWidget);
     final request = access.requests.values.single;
     expect(parseMarkdown(request).meta['item_key'], key);
     access.current = VaultSnapshot({
