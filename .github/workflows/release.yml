@@ -241,7 +241,9 @@ jobs:
   macos:
     needs: prepare
     if: needs.prepare.outputs.build == 'true'
-    runs-on: macos-latest
+    # Apple Siliconの環境（macos-latest など）は混雑していて、空きがないまま15分で取り消されることが多い。
+    # 混雑の対象になっていないIntelの環境でビルドする。作るのはどちらでもApple Silicon用（ARCHS = arm64）。
+    runs-on: macos-26-intel
     timeout-minutes: 60
     outputs:
       signed: ${{ steps.signing.outputs.signed }}
@@ -318,6 +320,24 @@ jobs:
           else
             scripts/build.sh macos
           fi
+      # Intelの環境で作るため、Apple Silicon用のコードが入っているかを公開の前に確かめる。
+      - name: Apple Silicon用かの確認
+        run: |
+          set -euo pipefail
+          contents='artifacts/ContextHub Client.app/Contents'
+          executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$contents/Info.plist")
+          binaries=("$contents/MacOS/$executable")
+          for framework in "$contents/Frameworks/"*.framework; do
+            binaries+=("$framework/$(basename "$framework" .framework)")
+          done
+          for binary in "${binaries[@]}"; do
+            archs=$(lipo -archs "$binary")
+            echo "$(basename "$binary"): $archs"
+            if [[ " $archs " != *' arm64 '* ]]; then
+              echo "::error::$(basename "$binary") にApple Silicon用のコードがありません（${archs}）。"
+              exit 1
+            fi
+          done
       - name: Appleの公証
         if: steps.signing.outputs.signed == 'true'
         env:
