@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
 import '../parts.dart';
@@ -42,6 +43,7 @@ class ProjectStatusDialog extends StatefulWidget {
     this.initial,
     this.leftovers = const [],
     this.moveTargets = const [],
+    this.moveQuestions = false,
     this.waitingItems = 0,
   });
   final HubProject project;
@@ -63,6 +65,9 @@ class ProjectStatusDialog extends StatefulWidget {
 
   /// 本人が追加した行動を移せる先（進行中のプロジェクト・プロジェクト未定）。移す操作に対応していなければ空。
   final List<({String id, String title})> moveTargets;
+
+  /// 本人が追加した問い（未解決）も、ほかのプロジェクトへ移せる。
+  final bool moveQuestions;
 
   /// ほかの依頼が反映待ちで、ここでは行き先を選べない項目の数。
   final int waitingItems;
@@ -109,8 +114,10 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
       value: 'resolve',
       child: Text(item.section == 'next' ? '完了にする' : '解決にする'),
     ),
-    if (item.action && item.section == 'next')
+    if (item.action && (item.section == 'next' || widget.moveQuestions))
       for (final t in widget.moveTargets)
+        // プロジェクト未定に未解決の欄はないので、問いは移せない。
+        if (item.section == 'next' || t.id != unassignedScope)
         DropdownMenuItem(
           value: 'move:${t.id}',
           child: Text('移す: ${clip(t.title, 24)}', overflow: TextOverflow.ellipsis),

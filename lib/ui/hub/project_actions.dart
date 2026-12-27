@@ -75,6 +75,7 @@ extension HubProjectActions on HubViewState {
         repo.promiseRequestIdFor(i.key) != null ||
         repo.delegationRequestIdFor(i.key) != null ||
         repo.answerRequestIdFor(i.key) != null ||
+        repo.optionsRequestIdFor(i.key) != null ||
         repo.progressRequestIdFor(i.key) != null ||
         repo.somedayRequestIdFor(i.key) != null ||
         repo.blocksRequestIdFor(i.key) != null ||
@@ -106,6 +107,7 @@ extension HubProjectActions on HubViewState {
         initial: initial,
         leftovers: leftovers,
         moveTargets: moveTargets,
+        moveQuestions: features.actionQuestions,
         waitingItems: open.length - leftovers.length,
       ),
     );

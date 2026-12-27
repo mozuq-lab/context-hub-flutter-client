@@ -175,6 +175,12 @@ class HubProject {
   /// 本人が追加を依頼し、まだNOWの項目一覧に載っていない行動。
   final List<PendingAction> pendingActions = [];
 
+  /// 本人が未解決への追加を依頼し、まだNOWの項目一覧に載っていない問い。
+  final List<PendingAction> pendingQuestions = [];
+
+  /// 本人が自分の言葉で書いた現在地。書いていない・対応前の本体ではnull。
+  ProjectCurrent? ownCurrent;
+
   /// 行に結び付いた項目（項目一覧にない行・古い本体ではnull）。
   NowItemRef? itemOf(NowEntry entry) => entry.itemKey == null
       ? null
@@ -206,6 +212,9 @@ class HubProject {
 
   /// 次の一手の件数（出典の付いた行と、反映待ちの行動）。連絡待ちと「いつかやる」の行は数えない。
   int get nextCount => activeEntries('next').length + pendingActions.length;
+
+  /// 未解決の件数（出典の付いた行と、本人が足して反映待ちの問い）。数え方は[nextCount]と同じ。
+  int get openCount => activeEntries('open').length + pendingQuestions.length;
 
   /// 確認待ちの作業記録の下書き。
   final List<GitDraft> drafts = [];

@@ -5,8 +5,10 @@ import 'package:crypto/crypto.dart';
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
 import 'attachments.dart';
+import 'project_current.dart';
 
 export 'attachments.dart';
+export 'project_current.dart';
 
 part 'models/items.dart';
 part 'models/questions.dart';
@@ -26,6 +28,16 @@ String clipUnits(String text, int max) {
       ? max - 1
       : max;
   return text.substring(0, end);
+}
+
+/// ULID（26文字）に入っている、記録を作った時刻。
+DateTime ulidTime(String ulid) {
+  const digits = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+  var ms = 0;
+  for (final c in ulid.substring(0, 10).split('')) {
+    ms = ms * 32 + digits.indexOf(c);
+  }
+  return DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
 }
 String recordId(String path) => 'record-${digest(path).substring(0, 24)}';
 
@@ -52,6 +64,8 @@ const snapshotSkippedPaths = [
   '90_system/wait-reply-dismissals',
   // 決めたことの一覧へ入れる・外すと、似た未解決への返事の記録。アプリは、本体がまとめた一覧（90_system/decisions.json）だけを読む。
   '90_system/decision-marks',
+  // 本人が書いた現在地の記録。アプリは、本体が項目一覧の`current`に載せた今の現在地だけを読む（前の現在地は経緯にある）。
+  '90_system/project-currents',
 ];
 
 /// 本体が知らない上位の版（schema_version 2以降）で書いた記録があるときの注意。ファイルごとには出さず1件だけ出す。
@@ -148,6 +162,14 @@ class HubRecord {
   final List<String> warnings, references;
   final Map<String, Object?> metadata;
 
+  /// 本人が未解決に足した問い（`kind: action`で`action_section: open`）。
+  bool get isQuestion =>
+      kind == 'action' &&
+      switch (metadata['meta']) {
+        {'action_section': 'open'} => true,
+        _ => false,
+      };
+
   /// メモに添えたファイル（原文のfrontmatterの`attachment`）。メモ以外と、形が違うものはnull。
   HubFile? get attachment =>
       kind == 'memo' ? HubFile.fromJson(metadata['attachment']) : null;
@@ -180,5 +202,8 @@ class NowEntry {
 
   /// 出典を外す前の行（先頭の「- 」だけを除く）。項目一覧との照合に使う。
   final String raw;
-  NowEntry(this.text, {this.raw = ''});
+  NowEntry(this.text, {this.raw = '', this.own = false});
+
+  /// 本人が書いた現在地の行（AIの読み取りではない）。
+  final bool own;
 }

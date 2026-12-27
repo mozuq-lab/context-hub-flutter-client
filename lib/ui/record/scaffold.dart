@@ -44,7 +44,7 @@ extension _RecordScaffold on RecordView {
     Text(record.title, style: Theme.of(context).textTheme.headlineSmall),
     const SizedBox(height: 8),
     Text(
-      '${originLabel(record.origin)} · ${stateLabel(record.status)}',
+      '${originLabel(record.origin)} · ${recordStateLabel(record)}',
       style: Theme.of(context).textTheme.bodySmall,
     ),
     if (happenedOf(record) case final h?)

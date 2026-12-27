@@ -856,6 +856,12 @@ class HubRepository {
   /// 行動の追加の依頼が指す元の行の入力ID（送った・受け付けた依頼。断られた依頼は含めない）。
   final Set<String> _actionFromInputs = {};
 
+  /// 未解決に問いを足した依頼（リクエストID）と、Mac miniが受け付けた入力ID。
+  final Map<String, String> questionInputs = {};
+
+  /// 反映を待っている現在地の依頼（プロジェクトごとに最後の1件）。
+  final Map<String, PendingProjectCurrent> _pendingCurrents = {};
+
   /// 反映待ちとして示した行動の追加の依頼（依頼ID→依頼の状況）。
   final Map<String, IntakeStatus> _pendingActionStatus = {};
 
@@ -963,6 +969,10 @@ class HubRepository {
     'project': 'NOW',
   };
 }
+
+/// 本人が足した行動・問いの呼び方（本体のactionNameと同じ）。
+String _actionName(HubRecord root) =>
+    root.isQuestion ? '本人が追加した問い' : '本人が追加した行動';
 
 String displayTime(DateTime? date) {
   if (date == null) return '不明';

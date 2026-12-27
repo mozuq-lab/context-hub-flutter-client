@@ -35,24 +35,22 @@ extension HubNext on HubViewState {
         today = hubToday(now),
         projects = repo.actionableProjects,
         section = nextSection,
-        // 次の一手には、本人が追加して反映待ちの行動も数える。
+        // 次の一手・未解決には、本人が追加して反映待ちの行動・問いも数える。
         // プロジェクトを決めずに本人が追加した行動も数える（AIの読み取りの行は数えない）。
         count = {
           'next':
               projects.fold<int>(0, (n, p) => n + p.nextCount) +
               repo.unassignedActionCount,
-          'open': projects.fold<int>(
-            0,
-            (n, p) => n + p.activeEntries('open').length,
-          ),
+          'open': projects.fold<int>(0, (n, p) => n + p.openCount),
         },
         empty = projects
             .where(
-              (p) => section == 'next'
-                  ? p.nextCount == 0
-                  : p.activeEntries(section).isEmpty,
+              (p) => (section == 'next' ? p.nextCount : p.openCount) == 0,
             )
             .toList();
+    // この欄に載る、本人が足して反映待ちの行動・問い。
+    List<PendingAction> pendingOf(HubProject p) =>
+        section == 'next' ? p.pendingActions : p.pendingQuestions;
     // 前回見てから増えた行。この画面では既読にしない。
     final added = {
       for (final p in projects)
@@ -604,9 +602,7 @@ extension HubNext on HubViewState {
       for (final project in projects)
         if (listed[project.id]! case final entries
             when entries.isNotEmpty ||
-                (section == 'next' &&
-                    !filtering &&
-                    project.pendingActions.isNotEmpty)) ...[
+                (!filtering && pendingOf(project).isNotEmpty)) ...[
           Padding(
             padding: const EdgeInsets.only(top: 20, bottom: 4),
             child: InkWell(
@@ -644,8 +640,8 @@ extension HubNext on HubViewState {
             ),
           ),
           entryCard([
-            if (section == 'next' && !filtering)
-              for (final action in project.pendingActions)
+            if (!filtering)
+              for (final action in pendingOf(project))
                 pendingActionRow(action),
             for (final entry in entries)
               nowEntry(project, section, entry, added[project.id]!),

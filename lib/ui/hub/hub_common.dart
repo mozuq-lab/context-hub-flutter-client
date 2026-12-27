@@ -241,7 +241,7 @@ extension HubCommon on HubViewState {
                         searchKindLabels[HubRepository.searchKindOf(r)] ??
                             r.kind,
                       originLabel(r.origin),
-                      stateLabel(r.status),
+                      recordStateLabel(r),
                       compactWhen(r),
                     ].join(' · '),
                     style: theme.textTheme.bodySmall,

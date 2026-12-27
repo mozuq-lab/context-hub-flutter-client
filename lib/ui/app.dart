@@ -15,6 +15,7 @@ import '../app_version.dart';
 import 'shortcuts.dart';
 import 'theme.dart';
 import 'undo.dart';
+import 'page_titles.dart';
 import 'dialogs/guide_dialog.dart';
 import 'dialogs/settings_dialogs.dart';
 
@@ -157,16 +158,18 @@ class _HubShellState extends State<HubShell> {
   bool get _canAnnounce =>
       mounted && !c.loading && !c.saving && !c.composing && !noticeHeld.value;
 
-  /// 自動の知らせ（反映を待っていた「未解決に戻す」と、この端末から保存したメモの進み具合）を1つ出す。
+  /// 自動の知らせ（反映を待っていた「未解決に戻す」と、足した問いの「選択肢を並べる」と、この端末から保存したメモの進み具合）を1つ出す。
   /// 操作の結果の案内より先に取り出して消してしまわないよう、描いた後にもう一度確かめてから取り出す。
   void _announce() {
     if (_announcing || !_canAnnounce) return;
-    if (!c.hasReopenOffer && !c.hasCaptureNotices) return;
+    if (!c.hasReopenOffer && !c.hasOptionsOffer && !c.hasCaptureNotices) {
+      return;
+    }
     _announcing = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _announcing = false;
       if (!_canAnnounce) return;
-      if (!_offerReopen()) _announceCaptures();
+      if (!_offerReopen() && !_offerOptions()) _announceCaptures();
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
@@ -183,6 +186,43 @@ class _HubShellState extends State<HubShell> {
         label: '未解決に戻す',
         onPressed: () {
           if (mounted) reopenReported(context, c, offer, vault: vault);
+        },
+      ),
+    );
+    return true;
+  }
+
+  /// この端末から足した問いが未解決に載ったら、「選択肢を並べる」を案内する。出したらtrue。
+  bool _offerOptions() {
+    final offer = c.takeOptionsOffer();
+    if (offer == null) return false;
+    final vault = c.location?.identity;
+    notice(
+      context,
+      '「${clip(offer.item.text, 40)}」が未解決に載りました。',
+      action: (
+        label: '選択肢を並べる',
+        onPressed: () {
+          if (!mounted) return;
+          // 案内を出した後にVaultが切り替わっていたら、別のVaultへ依頼を書かない。
+          if (c.location?.identity != vault) {
+            notice(context, 'Vaultが切り替わったため、ここで止めました。');
+            return;
+          }
+          // 案内を出してから、別の端末で選択肢を並べた・片付けた・移した問いには、空の画面から上書きしない。
+          final now = c.repository
+              ?.itemsOf(offer.projectId)
+              ?.where((i) => i.key == offer.item.key)
+              .firstOrNull;
+          if (now == null ||
+              now.resolved ||
+              now.options.isNotEmpty ||
+              c.repository!.itemRequestIdFor(now.key) != null ||
+              c.repository!.optionsRequestIdFor(now.key) != null) {
+            notice(context, 'この問いは、案内を出した後に変わりました。プロジェクトの画面で確かめてください。');
+            return;
+          }
+          editItemOptions(context, c, offer.projectId, now);
         },
       ),
     );
@@ -429,28 +469,12 @@ class _HubShellState extends State<HubShell> {
       automaticallyImplyLeading: false,
       title: Text(
         has
-            ? switch (page) {
-                'next' => '次の一手',
-                'someday' => 'いつかやる',
-                'digest' => 'ふりかえり',
-                'days' => '日付から振り返る',
-                'weekly' => '週次レビュー',
-                'recent' => '最近のメモ',
-                'ideas' => 'アイデア',
-                'review' => '確認待ち',
-                'search' => '検索',
-                'ask' => '記録に聞く',
-                'research' => '調べてまとめる',
-                'basket' => '文脈かご',
-                'recents' => '最近開いたもの',
-                'people' => '人',
-                'projects' => 'プロジェクト一覧',
-                _ when page.startsWith('person:') => '人',
-                'intake' => '保存と反映',
-                'settings' => '設定',
-                _ when openProject != null => 'プロジェクト',
-                _ => 'ホーム',
-              }
+            ? hubPageTitles[page] ??
+                  hubDetailPageTitles.entries
+                      .where((e) => page.startsWith(e.key))
+                      .firstOrNull
+                      ?.value ??
+                  hubPageTitles['home']!
             : 'ContextHub',
       ),
       actions: [

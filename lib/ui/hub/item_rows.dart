@@ -94,7 +94,7 @@ extension HubItemRows on HubViewState {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '$actionLabel${action.text}',
+          action.display,
           style: const TextStyle(fontSize: 15),
         ),
         Text(
@@ -357,7 +357,7 @@ extension HubItemRows on HubViewState {
             // 本人が追加した行動は、別のプロジェクト・プロジェクト未定へ移せる。ほかの依頼が反映待ちの間は出さない。
             movable =
             item.action &&
-            section == 'next' &&
+            (section == 'next' || repo.intakeFeatures.actionQuestions) &&
             !item.resolved &&
             !project.merged &&
             repo.projectMergeRequestIdFor(project.id) == null &&
@@ -366,6 +366,7 @@ extension HubItemRows on HubViewState {
             repo.promiseRequestIdFor(item.key) == null &&
             repo.delegationRequestIdFor(item.key) == null &&
             repo.answerRequestIdFor(item.key) == null &&
+            repo.optionsRequestIdFor(item.key) == null &&
             repo.intakeFeatures.actionMoves &&
             !scheduling &&
             !effortPending &&

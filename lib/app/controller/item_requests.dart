@@ -362,11 +362,13 @@ extension HubControllerItemRequests on HubController {
       due: kept.draft.due,
       repeat: kept.draft.repeat,
       firmness: kept.draft.firmness,
+      question: kept.draft.question,
     );
   }
 
   /// 本人が決めた行動を、まとめて「次の一手」へ載せる（買い物のように、1行に1件で書いたもの）。
   /// 現状を1回だけ確かめ、1件ずつ別の依頼として保存する。手間の目安・札・期日・繰り返しは、どの行動にも同じものを付ける。
+  /// [question]なら、次の一手でなく未解決（決めたい問い）に載せる。
   /// 保存を確認できない依頼が出たら、そこで止める（残りは保存しない）。[from]は1件のときだけ指定できる。
   Future<ActionBatch> requestActions(
     String projectId,
@@ -377,7 +379,11 @@ extension HubControllerItemRequests on HubController {
     String? due,
     RepeatRule? repeat,
     String? firmness,
+    bool question = false,
   }) async {
+    if (question && (from != null || projectId == unassignedScope)) {
+      throw StateError('未解決に足す問いは、プロジェクトを選んで書いてください。');
+    }
     if (texts.isEmpty ||
         texts.length > actionBatchMax ||
         texts.toSet().length != texts.length ||
@@ -401,13 +407,16 @@ extension HubControllerItemRequests on HubController {
     }
     // 同じ内容の再試行だけを同じ操作として扱う。保存できたら操作IDを外すので、同じ文面を改めて足すこともできる。
     String keyOf(String text) =>
-        'action/$projectId/${digest(jsonEncode([text, from?.inputId, from?.text, from?.key, effort, contexts, due, repeat?.toJson(), ?firmness]))}';
+        'action/$projectId/${digest(jsonEncode([text, from?.inputId, from?.text, from?.key, effort, contexts, due, repeat?.toJson(), ?firmness, if (question) 'open']))}';
     var saved = 0;
     Object? error;
     final last = await _confirmedRequest(
       (parsed) {
         if (!parsed.intakeFeatures.actions) {
           throw StateError('Mac miniの本体が次の一手の直接追加に対応していません。本体を更新してください。');
+        }
+        if (question && !parsed.intakeFeatures.actionQuestions) {
+          throw StateError('Mac miniの本体が未解決への直接追加に対応していません。本体を更新してください。');
         }
         if ((effort != null && !parsed.intakeFeatures.actionEffort) ||
             (contexts != null && !parsed.intakeFeatures.actionContexts)) {
@@ -501,6 +510,7 @@ extension HubControllerItemRequests on HubController {
               due: due,
               repeat: repeat,
               firmness: firmness,
+              question: question,
             );
           } catch (e) {
             // 1件も保存していなければ、失敗をそのまま伝える。途中の失敗は、保存できた件数と理由を一緒に伝える。
@@ -556,7 +566,10 @@ extension HubControllerItemRequests on HubController {
         final found = (source?.nowItems ?? parsed.unassignedItems)
             .where((i) => i.key == itemKey)
             .firstOrNull;
-        if (found == null || !found.action || found.section != 'next') {
+        if (found == null ||
+            !found.action ||
+            (found.section != 'next' &&
+                (toScope == unassignedScope || !features.actionQuestions))) {
           throw StateError('現状が更新されています。表示を確認してから操作してください。');
         }
         if (found.resolved) {
@@ -574,6 +587,7 @@ extension HubControllerItemRequests on HubController {
             parsed.promiseRequestIdFor(itemKey) != null ||
             parsed.delegationRequestIdFor(itemKey) != null ||
             parsed.answerRequestIdFor(itemKey) != null ||
+            parsed.optionsRequestIdFor(itemKey) != null ||
             parsed.progressRequestIdFor(itemKey) != null ||
             parsed.somedayRequestIdFor(itemKey) != null ||
             parsed.blocksRequestIdFor(itemKey) != null ||
@@ -597,6 +611,8 @@ extension HubControllerItemRequests on HubController {
           text: item.text,
           key: item.key,
         ),
+        // 問いは、移した先でも未解決に載せる。
+        question: item.section == 'open',
       ),
     );
   }

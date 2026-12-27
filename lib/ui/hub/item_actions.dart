@@ -50,17 +50,23 @@ extension HubItemActions on HubViewState {
         ? repo.intakeFeatures.decisionCheckLimits
         : null;
     String? checkOn;
+    var followUp = false;
     if (resolve &&
         item.section == 'open' &&
         !item.repeating &&
         project.id != unassignedScope &&
         checkLimits != null) {
-      final choice = await showDialog<({String? checkOn})>(
+      final choice = await showDialog<({String? checkOn, bool followUp})>(
         context: context,
-        builder: (_) => ResolveDialog(item: item, limits: checkLimits),
+        builder: (_) => ResolveDialog(
+          item: item,
+          limits: checkLimits,
+          followUp: project.active && repo.intakeFeatures.actions,
+        ),
       );
       if (choice == null || !mounted) return;
       checkOn = choice.checkOn;
+      followUp = choice.followUp;
     } else if (_confirms(item, action) &&
         !await confirmAction(
           resolve ? resolveLabel : '未解決に戻す',
@@ -87,6 +93,10 @@ extension HubItemActions on HubViewState {
               : '報告を保存しました。Mac miniで処理されると現状に反映されます。',
           reported: resolve ? reportedItem(project.id, item) : null,
         );
+        // 決めたことを、続けて次の一手に足す（書かずにやめても、解決の報告はそのまま）。
+        if (followUp && result.saved) {
+          await addAction(project: project, initialTexts: const []);
+        }
       }
     } catch (e) {
       if (mounted) notice(context, HubController.message(e));
@@ -412,7 +422,10 @@ extension HubItemActions on HubViewState {
             p.id != fromScope &&
             repo.projectMergeRequestIdFor(p.id) == null)
           (id: p.id, title: p.title),
-      if (fromScope != unassignedScope && unassigned)
+      // プロジェクト未定に未解決の欄はないので、問いは移せない。
+      if (fromScope != unassignedScope &&
+          unassigned &&
+          item.section == 'next')
         (id: unassignedScope, title: 'プロジェクト未定'),
     ];
     if (targets.isEmpty) {
@@ -432,7 +445,7 @@ extension HubItemActions on HubViewState {
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
             child: Text(
-              '${item.display}\n\n移す先を選んでください。期日・見直す日・繰り返し・手間の目安・連絡待ち・「いつかやる」は、移した先の行動に引き継ぎます。元に戻すときは、移した先でもう一度移します。「今日の3つ」に選んでいたときは外すので、移した後に選び直してください。',
+              '${item.display}\n\n移す先を選んでください。${item.section == 'open' ? '移した先でも未解決に載ります。期日・見直す日・並べた選択肢・連絡待ち・「いつかやる」は、移した先の問いに引き継ぎます。' : '期日・見直す日・繰り返し・手間の目安・連絡待ち・「いつかやる」は、移した先の行動に引き継ぎます。'}元に戻すときは、移した先でもう一度移します。「今日の3つ」に選んでいたときは外すので、移した後に選び直してください。',
               style: const TextStyle(fontSize: 13, height: 1.6),
             ),
           ),
@@ -640,12 +653,16 @@ extension HubItemActions on HubViewState {
     HubProject? project,
     ActionSource? from,
     bool unassigned = false,
+    bool question = false,
+    List<String>? initialTexts,
   }) => showActionAdd(
     context,
     c,
     project: project,
     from: from,
     unassigned: unassigned,
+    question: question,
+    initialTexts: initialTexts,
   );
 
   /// 期日・見直す日（と繰り返し）を依頼する。依頼を保存できたらtrue。[projectId]は項目の置き場（プロジェクト未定もある）。

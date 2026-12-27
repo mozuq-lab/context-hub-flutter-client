@@ -488,7 +488,9 @@ extension HubRepositoryItemDetail on HubRepository {
         ItemEvent(
           originAt,
           'origin',
-          item.action ? '次の一手として足した' : 'メモ「${clip(origin.title, 40)}」から読み取った',
+          item.action
+              ? '${item.section == 'open' ? '未解決' : '次の一手'}として足した'
+              : 'メモ「${clip(origin.title, 40)}」から読み取った',
           id: item.inputId,
         ),
       ...events,

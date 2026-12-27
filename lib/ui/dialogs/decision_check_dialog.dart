@@ -49,11 +49,19 @@ class DecisionCheckDateField extends StatelessWidget {
 }
 
 /// 未解決を解決にする確認。本体が答え合わせに対応していれば、答え合わせの日を選べる。
-/// 「解決にする」で`(checkOn: 選んだ日かnull)`を返し、やめたらnull。
+/// 「解決にする」で、選んだ日（なければnull）と、続けて次の一手を足すか（[followUp]のときだけ選べる）を返し、やめたらnull。
 class ResolveDialog extends StatefulWidget {
-  const ResolveDialog({super.key, required this.item, required this.limits});
+  const ResolveDialog({
+    super.key,
+    required this.item,
+    required this.limits,
+    this.followUp = false,
+  });
   final NowItemRef item;
   final DecisionCheckLimits limits;
+
+  /// 「決めたことを次の一手に足す」を選べる。
+  final bool followUp;
 
   @override
   State<ResolveDialog> createState() => _ResolveDialogState();
@@ -61,6 +69,7 @@ class ResolveDialog extends StatefulWidget {
 
 class _ResolveDialogState extends State<ResolveDialog> {
   String? checkOn;
+  bool followUp = false;
 
   @override
   Widget build(BuildContext context) => HubAlertDialog(
@@ -85,6 +94,11 @@ class _ResolveDialogState extends State<ResolveDialog> {
               limits: widget.limits,
               onChanged: (v) => setState(() => checkOn = v),
             ),
+            if (widget.followUp)
+              FollowUpCheck(
+                value: followUp,
+                onChanged: (v) => setState(() => followUp = v),
+              ),
           ],
         ),
       ),
@@ -96,10 +110,34 @@ class _ResolveDialogState extends State<ResolveDialog> {
       ),
       FilledButton(
         key: const Key('confirm-action'),
-        onPressed: () => Navigator.pop(context, (checkOn: checkOn)),
+        onPressed: () => Navigator.pop(context, (
+          checkOn: checkOn,
+          followUp: followUp,
+        )),
         child: const Text('解決にする'),
       ),
     ],
+  );
+}
+
+/// 解決にした後、続けて「次の一手を追加」を開くかの選択。
+class FollowUpCheck extends StatelessWidget {
+  const FollowUpCheck({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => CheckboxListTile(
+    key: const Key('resolve-follow-up'),
+    contentPadding: EdgeInsets.zero,
+    controlAffinity: ListTileControlAffinity.leading,
+    title: const Text('続けて、決めたことを次の一手に足す'),
+    value: value,
+    onChanged: (v) => onChanged(v ?? false),
   );
 }
 

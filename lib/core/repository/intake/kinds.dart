@@ -169,6 +169,7 @@ final List<_IntakeKind> _intakeKinds = [
   _itemDecisionMarkKind,
   _periodNoteKind,
   _memoSplitKind,
+  _projectCurrentKind,
 ];
 
 /// 操作名 → 定義。

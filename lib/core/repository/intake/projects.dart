@@ -244,6 +244,47 @@ final _projectAreaKind = _IntakeKind(
   ),
 );
 
+/// 本人が書く現在地（本文が文。空なら下げる）。
+final _projectCurrentKind = _IntakeKind(
+  const ['project-current'],
+  check: (repo, m, doc) => _require(
+    m['confirmed'] == true &&
+        m['project_id'] is String &&
+        projectIdPattern.hasMatch(m['project_id']) &&
+        m.containsKey('base') &&
+        (m['base'] == null ||
+            m['base'] is String &&
+                projectCurrentIdPattern.hasMatch(m['base'])) &&
+        // 上限は本体の版で変わりうるので、ここでは使えない文字だけを確かめる。
+        validProjectCurrentLines(
+          splitProjectCurrent(doc.body),
+          maxLines: 100,
+          maxChars: 1000,
+        ),
+  ),
+  title: (repo, read) {
+    final lines = splitProjectCurrent(read.doc.body),
+        project =
+            repo.projects[read.m['project_id']]?.title ?? read.m['project_id'];
+    return lines.isEmpty
+        ? '書いた現在地を下げる依頼: $project'
+        : '現在地の依頼: ${clip(lines.join(' / '), 60)}（$project）';
+  },
+  accept: (repo, read, r, ack, input) {
+    _require(
+      r['projectId'] == read.m['project_id'] &&
+          r['cleared'] == splitProjectCurrent(read.doc.body).isEmpty,
+    );
+    read.recordId = _ackRecordId(r, 'currentId', 'PCU');
+  },
+  apply: (repo, read, scan) => repo._currentRequest(
+    read.item,
+    read.m,
+    splitProjectCurrent(read.doc.body),
+    read.recordId,
+  ),
+);
+
 /// 節目の依頼の1件（本体のproject-milestonesの`milestones`の1件。新しく足す節目はIDなし）。
 bool _milestoneRequestEntry(Object? raw) =>
     raw is Map &&

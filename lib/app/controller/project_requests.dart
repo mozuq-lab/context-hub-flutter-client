@@ -426,6 +426,64 @@ extension HubControllerProjectRequests on HubController {
     }
   }
 
+  /// 本人の言葉で現在地を書く・書き直すよう依頼する。[lines]は分けた行（空なら書いた現在地を下げる）、
+  /// [expectedBase]は本人が見た今の現在地の記録ID（書いていなければnull）。
+  Future<CaptureResult> requestProjectCurrent(
+    String projectId,
+    String? expectedBase,
+    List<String> lines,
+  ) {
+    late ({int maxLines, int lineMaxChars, int staleDays}) limits;
+    return _confirmedRequest(
+      (parsed) {
+        final features = parsed.intakeFeatures;
+        if (!features.projectCurrent) {
+          throw StateError('Mac miniの本体が現在地を書くことに対応していません。本体を更新してください。');
+        }
+        limits = features.projectCurrentLimits!;
+        final found = parsed.projects[projectId];
+        if (found == null) {
+          throw StateError('プロジェクトが見つかりません。表示を確認してから操作してください。');
+        }
+        HubController._refuseMerged(parsed, found);
+        final current = found.ownCurrent;
+        if (current?.id != expectedBase) {
+          throw StateError('現在地が別の端末などで書き直されています。表示を確認してから操作してください。');
+        }
+        if (parsed.pendingCurrentOf(projectId) != null) {
+          throw StateError('このプロジェクトの現在地の依頼が反映待ちです。保存と反映を確認してください。');
+        }
+        if (!validProjectCurrentLines(
+          lines,
+          maxLines: limits.maxLines,
+          maxChars: limits.lineMaxChars,
+        )) {
+          throw StateError(
+            '現在地は${limits.maxLines}行まで・1行${limits.lineMaxChars}文字以内で書いてください。',
+          );
+        }
+        if (lines.isEmpty && current == null) {
+          throw StateError('下げる現在地はありません。');
+        }
+        // 日を改めた同じ文は「今もこのとおり」として書き直せる（本体と同じ）。
+        if (lines.isNotEmpty &&
+            listEquals(lines, current?.lines) &&
+            current!.writtenOn == hubToday()) {
+          throw StateError('現在地は、今日書いたものと同じです。');
+        }
+        return 'project-current/$projectId/${expectedBase ?? '-'}/${digest(jsonEncode(lines))}';
+      },
+      (service, parsed, operation) => service.saveProjectCurrent(
+        operation,
+        projectId,
+        expectedBase,
+        lines,
+        maxLines: limits.maxLines,
+        maxChars: limits.lineMaxChars,
+      ),
+    );
+  }
+
   /// プロジェクトの節目の並びを依頼する。[next]は変更後の並び全体（新しく足す節目はIDなし）、
   /// [expectedBase]は本人が見た今の並びの記録ID（節目がまだなければnull）。
   Future<CaptureResult> requestProjectMilestones(

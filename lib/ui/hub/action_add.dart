@@ -24,6 +24,8 @@ bool canAddAction(HubController c) {
 /// [initialProject]は、選べるプロジェクトのうち最初から選んでおくもの（表示中のプロジェクトなど。[unassigned]より優先する）。
 /// [initialTexts]は、[project]を渡したときに最初から入れておく行（起きた懸念の備えなど）。
 ///
+/// 対応した本体なら、次の一手の代わりに未解決（決めたい問い）へも足せる。[question]なら最初からそちらを選んでおく。
+///
 /// 新しく足す行動（[from]がない）は、1行に1件でまとめて追加でき、対応した本体なら期日と繰り返し・手間の目安・札を一緒に付けられる。
 /// 書いた行は失わない。秘密情報の確認から戻ったときは同じ内容で画面を開き直し、保存できなかった行は
 /// 端末のメモリに残して（[HubController.actionDraft]）、次に追加の画面を開いたときに戻す。
@@ -35,6 +37,7 @@ Future<void> showActionAdd(
   bool unassigned = false,
   String? initialProject,
   List<String>? initialTexts,
+  bool question = false,
 }) async {
   final repo = c.repository;
   if (repo == null) return;
@@ -73,6 +76,7 @@ Future<void> showActionAdd(
           due: null,
           repeat: null,
           firmness: null,
+          question: false,
         )
       : from == null
       ? c.actionDraft
@@ -103,6 +107,12 @@ Future<void> showActionAdd(
             from == null && features.actionRepeat && features.repeatWeekdays,
         firmnessChoice: from == null && features.actionFirmness,
         multiple: from == null,
+        questionChoice:
+            from == null &&
+            initialTexts == null &&
+            features.actionQuestions &&
+            choices.isNotEmpty,
+        question: question,
       ),
     );
     if (!context.mounted) return;
@@ -142,9 +152,13 @@ Future<void> showActionAdd(
       due: value.due,
       repeat: value.repeat,
       firmness: value.firmness,
+      question: value.question,
     );
+    final section = value.question ? '未解決' : '次の一手';
     final where = value.projectId == unassignedScope
         ? 'Mac miniで処理されるとプロジェクト未定の一覧に反映されます。'
+        : value.question
+        ? 'Mac miniで処理されると未解決に載ります。${texts.length == 1 && features.options ? '載ったら、選択肢を並べる案内を出します。' : ''}'
         : 'Mac miniで処理されると現状に反映されます。';
     try {
       final result = await c.requestActions(
@@ -156,7 +170,12 @@ Future<void> showActionAdd(
         due: value.due,
         repeat: value.repeat,
         firmness: value.firmness,
+        question: value.question,
       );
+      // 問いを1つ足したら、未解決に載ったときに「選択肢を並べる」を案内する（載るまでは選択肢の依頼を送れない）。
+      if (value.question && result.total == 1 && result.last.saved) {
+        c.offerOptionsWhenReflected(value.projectId, result.last.requestId);
+      }
       final total = result.total, saved = result.saved, missing = total - saved;
       // 保存を確認できなかった1件は、保存と反映で確かめる。それより後の、保存していない行を残す。
       final unconfirmed = result.error == null && missing > 0 ? 1 : 0,
@@ -172,8 +191,8 @@ Future<void> showActionAdd(
         context,
         missing == 0
             ? total == 1
-                  ? '次の一手への追加を保存しました。$where'
-                  : '次の一手$total件の追加を保存しました。$where'
+                  ? '$sectionへの追加を保存しました。$where'
+                  : '$section$total件の追加を保存しました。$where'
             : total == 1
             ? '保存結果を確認できません。保存と反映から同じ操作を確認してください。${keepDraft && result.last.missing ? '保存できていなければ、そこで破棄すると、$reopen' : ''}'
             : result.error != null

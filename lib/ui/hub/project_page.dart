@@ -7,6 +7,7 @@ import '../../core/repository.dart';
 import '../dialogs/capture_dialog.dart';
 import '../dialogs/concern_dialog.dart';
 import '../dialogs/goal_dialog.dart';
+import '../dialogs/project_current_dialog.dart';
 import '../guided_view.dart';
 import '../labels.dart';
 import '../markdown_view.dart';
@@ -27,6 +28,7 @@ import 'resume_section.dart';
 import 'item_rows.dart';
 import 'metric_excerpt_section.dart';
 import 'milestone_section.dart';
+import 'own_current_rows.dart';
 import 'project_actions.dart';
 
 /// プロジェクトの画面と、状態・定義・統合・領域・経緯・資料の操作。
@@ -577,20 +579,67 @@ extension HubProjectPage on HubViewState {
                 icon: const Icon(Icons.add, size: 18),
                 label: const Text('次の一手を追加'),
               ),
+            // 作業要約を待たずに、今どうなっているかを自分の言葉で書く。
+            if (section.$1 == 'current' &&
+                !project.merged &&
+                c.repository?.intakeFeatures.projectCurrent == true)
+              TextButton.icon(
+                key: const Key('project-current-edit'),
+                onPressed:
+                    busy ||
+                        c.composing ||
+                        repo.pendingCurrentOf(project.id) != null
+                    ? null
+                    : () => editProjectCurrent(context, c, project),
+                icon: const Icon(Icons.edit_outlined, size: 18),
+                label: Text(
+                  project.ownCurrent == null ? '現在地を書く' : '現在地を書き直す',
+                ),
+              ),
+            // 決めたい問いを、AIの整理を待たずに未解決へ載せる。
+            if (section.$1 == 'open' &&
+                !project.merged &&
+                c.repository?.intakeFeatures.actionQuestions == true)
+              TextButton.icon(
+                key: const Key('project-add-question'),
+                onPressed: busy || c.composing
+                    ? null
+                    : () => addAction(project: project, question: true),
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('決めたいことを追加'),
+              ),
           ],
         ),
         entryCard([
+          if (section.$1 == 'current' &&
+              (project.ownCurrent == null ||
+                  !project.sections['current']!.any((e) => e.own)))
+            ...ownCurrentRows(project),
           if (section.$1 == 'next')
             for (final action in project.pendingActions)
               pendingActionRow(action),
+          if (section.$1 == 'open')
+            for (final question in project.pendingQuestions)
+              pendingActionRow(question),
           if (project.sections[section.$1]!.isEmpty &&
-              (section.$1 != 'next' || project.pendingActions.isEmpty))
+              (section.$1 != 'current' ||
+                  project.ownCurrent == null &&
+                      repo.pendingCurrentOf(project.id) == null) &&
+              (section.$1 != 'next' || project.pendingActions.isEmpty) &&
+              (section.$1 != 'open' || project.pendingQuestions.isEmpty))
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 14),
               child: Text('まだAIが読み取っていません。', style: theme.textTheme.bodySmall),
             ),
-          for (final entry in project.sections[section.$1]!)
-            nowEntry(project, section.$1, entry, added),
+          // 本人が書いた現在地は、NOWと同じ位置（書いた日と作業要約の日の新しいほうが上）に1つにまとめて示す。
+          for (final (i, entry) in project.sections[section.$1]!.indexed)
+            // 項目一覧だけが届いていない間は、NOWの行のまま示す。
+            if (!entry.own || project.ownCurrent == null)
+              nowEntry(project, section.$1, entry, added)
+            else if (!project.sections[section.$1]!
+                .take(i)
+                .any((e) => e.own))
+              ...ownCurrentRows(project),
         ]),
       ],
       // このプロジェクトで決めたこと（選んだ案・理由・答え合わせ）。

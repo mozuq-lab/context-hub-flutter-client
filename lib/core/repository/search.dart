@@ -396,11 +396,11 @@ extension HubRepositorySearch on HubRepository {
         final state = switch (latest.status) {
           'organized' => '整理済み',
           'failed' => '整理失敗',
-          'action' => '本人が追加した行動（整理しません）',
+          'action' => '${_actionName(root)}（整理しません）',
           _ => '未整理',
         };
         out.writeln(
-          '種類: ${HubRepository._bundleKindLabels[root.kind]} / 状態: $state',
+          '種類: ${root.kind == 'action' ? _actionName(root) : HubRepository._bundleKindLabels[root.kind]} / 状態: $state',
         );
         if (owned != null) out.writeln('プロジェクト: ${projectLabel(owned)}、本人指定');
         final estimated = unit.related.where((p) => p != owned).toList()
