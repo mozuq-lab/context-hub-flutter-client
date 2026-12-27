@@ -232,6 +232,8 @@ GitHub Actionsの「リリース」（`.github/workflows/release.yml`）が、An
 
 GitHubの「Actions」→「リリース」→「Run workflow」からも実行できます。「Releaseとして公開する」を外すと、公開せずにビルドだけを行い、成果物はその実行の画面から7日間ダウンロードできます（Secretsの確認に使えます）。`android/`・`macos/`・`scripts/build.sh` などを変えるpull requestでも、両OSのビルドが通るかだけを確かめます（Secretsは使いません）。
 
+Mac版は、GitHubのIntelのMacの環境でApple Silicon用にビルドし、Apple Silicon用のコードが入っていることを公開の前に確かめます。Apple Siliconの環境は混雑していて、ビルドが始まらずに取り消されることが多いためです。
+
 署名には、リポジトリの「Settings」→「Secrets and variables」→「Actions」に登録したSecretsを使います。登録がなくても公開はできますが、次の制限があります。
 
 - **Android**: Secretsがなければ、実行のたびに一時的な鍵で署名します。前の版に上書きインストールできないため、更新のたびにアンインストールが必要です。
