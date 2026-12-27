@@ -100,6 +100,12 @@ String stateLabel(String state) => switch (state) {
   _ => state,
 };
 
+/// 記録の状態の文言。本人が足した問いは、行動と分けて示す。
+String recordStateLabel(HubRecord record) =>
+    record.status == 'action' && record.isQuestion
+    ? '本人が追加した問い（AIは書き換えません）'
+    : stateLabel(record.status);
+
 /// 「保存と反映」の段階。保存済み → Mac miniが受け取り済み → 反映済み／失敗。
 String intakeStateLabel(String state) => switch (state) {
   'waiting' => '保存済み · Mac miniの受け取り待ち',

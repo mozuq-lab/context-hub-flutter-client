@@ -353,24 +353,29 @@ class _ResearchPanelState extends State<ResearchPanel> {
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              DropdownButton<String?>(
-                key: const Key('research-project'),
-                value: project,
-                items: [
-                  const DropdownMenuItem(value: null, child: Text('すべての記録から')),
-                  for (final p in projects)
-                    DropdownMenuItem(
-                      value: p.id,
-                      child: Text(
-                        p.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+              // 長い名前のプロジェクトでも、画面の幅に収める（選んだ名前は途中で省く）。
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 360),
+                child: DropdownButton<String?>(
+                  key: const Key('research-project'),
+                  isExpanded: true,
+                  value: project,
+                  items: [
+                    const DropdownMenuItem(value: null, child: Text('すべての記録から')),
+                    for (final p in projects)
+                      DropdownMenuItem(
+                        value: p.id,
+                        child: Text(
+                          p.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
-                    ),
-                ],
-                onChanged: busy || !useRecords
-                    ? null
-                    : (v) => setState(() => project = v),
+                  ],
+                  onChanged: busy || !useRecords
+                      ? null
+                      : (v) => setState(() => project = v),
+                ),
               ),
               FilterChip(
                 key: const Key('research-use-records'),

@@ -263,6 +263,9 @@ class HubController extends ChangeNotifier {
   /// 反映されたら「未解決に戻す」を案内する。アプリを開いている間だけ覚える。
   ({String scope, String itemKey, String display})? _reopenOffer;
 
+  /// 未解決に足して、反映を待っている問い（最後の1件だけ）。載ったら「選択肢を並べる」を案内する。アプリを開いている間だけ覚える。
+  ({String projectId, String requestId})? _optionsOffer;
+
   /// 自動の読込を実行中か。前の読込が終わるまで次を始めない（大きなVaultで読み続けないように）。
   bool _quietRunning = false;
 
@@ -535,6 +538,7 @@ class HubController extends ChangeNotifier {
     _tracked.clear();
     _notices.clear();
     _reopenOffer = null;
+    _optionsOffer = null;
     // 読込にかかった時間も、開いているVaultのものだけを残す。
     startupLoad = null;
     lastLoad = null;
@@ -823,7 +827,8 @@ class HubController extends ChangeNotifier {
   static List<SeenItem> seenItemsOf(HubProject project) => [
     for (final section in ['current', 'next', 'open'])
       for (final entry in project.sections[section]!)
-        ?SeenItem.of(section, entry),
+        // 本人が書いた現在地は、読んで確かめる変化に数えない。
+        if (!entry.own) ?SeenItem.of(section, entry),
   ];
 }
 

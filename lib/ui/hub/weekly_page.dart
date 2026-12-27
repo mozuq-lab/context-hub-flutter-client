@@ -199,7 +199,11 @@ extension HubWeekly on HubViewState {
       const SizedBox(height: 8),
       ...body,
       const SizedBox(height: 24),
-      Row(
+      // 2つのボタンが1行に入らない幅・文字の大きさでは、次の段を下の行に置く。
+      Wrap(
+        alignment: index > 0 ? WrapAlignment.spaceBetween : WrapAlignment.end,
+        spacing: 12,
+        runSpacing: 8,
         children: [
           if (index > 0)
             OutlinedButton.icon(
@@ -208,7 +212,6 @@ extension HubWeekly on HubViewState {
               icon: const Icon(Icons.arrow_back, size: 18),
               label: const Text('前の段'),
             ),
-          const Spacer(),
           if (index < steps.length - 1)
             FilledButton.icon(
               key: const Key('weekly-next'),

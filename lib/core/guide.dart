@@ -70,6 +70,7 @@ const guidePages = <String, ({String label, String target})>{
 /// 説明の`needs`に書ける、必要な本体の対応と、今の本体で使えるかの判定。
 final guideNeeds = <String, bool Function(IntakeFeatures)>{
   'aboutItem': (f) => f.aboutItem,
+  'actionQuestions': (f) => f.actionQuestions,
   'actions': (f) => f.actions,
   'agenda': (f) => f.agenda,
   'areas': (f) => f.areas,
@@ -102,6 +103,7 @@ final guideNeeds = <String, bool Function(IntakeFeatures)>{
   'policyKeep': (f) => f.policyKeep,
   'preferences': (f) => f.preferences,
   'progress': (f) => f.progress,
+  'projectCurrent': (f) => f.projectCurrent,
   'projectOutcome': (f) => f.projectOutcome != null,
   'projectResume': (f) => f.projectResume,
   'promise': (f) => f.promise,

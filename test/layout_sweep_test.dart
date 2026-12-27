@@ -1,0 +1,103 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:context_hub_client/core/guide.dart';
+import 'package:context_hub_client/core/models.dart' show weeklyStepLabels;
+import 'package:context_hub_client/ui/page_titles.dart';
+
+import 'layout_sweep.dart';
+
+/// 見本の項目の「…」から画面が開く操作（`ItemOp`のID）。見本にない印の操作（カレンダーに足すなど）は含まない。
+const _dialogOps = {
+  'steps', 'blocks', 'schedule', 'someday', 'wait', 'agenda', 'promise', //
+  'delegate', 'note', 'effort', 'contexts', 'references', 'move', 'exclude',
+  'options', 'milestone-item', 'progress-note', 'progress-stop',
+  'take-action', 'stop-repeating', 'unwait', 'answer', 'delegate-clear',
+  'agenda-done', 'options-clear', 'new-project',
+};
+
+/// 全部の画面を、幅と文字の大きさを変えて開き、下まで送って、はみ出しがないことを確かめる。
+/// 落ちたときは「画面・幅・文字の大きさ: 誤り（ファイル:行）」を1行ずつ示す。
+void main() {
+  test('画面の名前は、すべて題名の一覧（hubPageTitles）にある', () {
+    // 画面を足して一覧に入れ忘れると、下のテストで開かれないため、ここで落とす。
+    final used = <String>{
+      for (final file in Directory('lib').listSync(recursive: true))
+        if (file is File && file.path.endsWith('.dart'))
+          for (final m in RegExp(
+            r"""(?:\bpage == |\b(?:openPage|goTo|show)\()'([a-z]+)'""",
+          ).allMatches(file.readAsStringSync()))
+            m[1]!,
+    };
+    expect(used, containsAll(['home', 'next', 'weekly', 'settings']));
+    expect(used.difference(hubPageTitles.keys.toSet()), isEmpty);
+    // 使い方の文書が開く画面（入力の画面を除く）も、一覧にある。
+    expect(
+      {for (final p in guidePages.values) p.target}
+          .difference({...hubPageTitles.keys, 'capture', 'action', 'guided'}),
+      isEmpty,
+    );
+  });
+
+  for (final at in layoutCases) {
+    testWidgets('幅${at.width.round()}・文字${at.scale}倍で、どの画面もはみ出さない', (
+      tester,
+    ) async {
+      final sweep = LayoutSweep(tester, at);
+      await sweep.run(() async {
+        final repo = sweep.c.repository!;
+        for (final MapEntry(key: page, value: title) in hubPageTitles.entries) {
+          await sweep.page(page, title);
+          if (page != 'weekly') continue;
+          // 週次レビューは、最後の段まで進める。
+          final next = find.byKey(const Key('weekly-next'));
+          for (
+            var step = 2;
+            await sweep.press(next, '$title（$stepつ目の段）');
+            step++
+          ) {}
+          final last = find.byWidgetPredicate(
+            (w) =>
+                w.key == Key('weekly-step-${weeklyStepLabels.keys.last}') &&
+                w is ChoiceChip &&
+                w.selected,
+          );
+          expect(await sweep.shows(last), isTrue, reason: '最後の段まで進めていません');
+        }
+        for (final id in repo.projects.keys) {
+          await sweep.page('project:$id', hubDetailPageTitles['project:']!);
+        }
+        expect(repo.people, isNotEmpty);
+        for (final id in repo.people.keys) {
+          await sweep.page('person:$id', hubDetailPageTitles['person:']!);
+        }
+      });
+    });
+  }
+
+  // ダイアログは数が多いので、狭い画面の2つの組み合わせだけで開く。
+  for (final at in const <LayoutCase>[
+    (width: 320, scale: 1.3),
+    (width: 360, scale: 2.0),
+  ]) {
+    testWidgets(
+      '幅${at.width.round()}・文字${at.scale}倍で、書く画面と項目の「…」のダイアログがはみ出さない',
+      (tester) async {
+        final sweep = LayoutSweep(tester, at);
+        await sweep.run(() async {
+          await sweep.page('project:long-names', 'プロジェクト');
+          for (final key in [
+            'project-current-edit',
+            'project-add-action',
+            'project-add-question',
+          ]) {
+            await sweep.dialog(find.byKey(Key(key)), '「$key」の画面');
+          }
+          // 見本の項目で画面が開くはずの操作。開かなくなったら、操作か見本か道具のどれかが変わっている。
+          expect(await sweep.itemDialogs(), containsAll(_dialogOps));
+        });
+      },
+    );
+  }
+}

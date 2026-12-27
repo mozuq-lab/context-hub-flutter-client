@@ -48,6 +48,12 @@ const _placementNames = {
 
 /// 規則の名前 → 例の入力からDartの答え（JSONにした形）を返す関数。
 final Map<String, Object? Function(Map<String, dynamic>)> ruleFunctions = {
+  'project-current-lines': (i) {
+    final lines = splitProjectCurrent(i['text']);
+    return validProjectCurrentLines(lines) ? lines : null;
+  },
+  'project-current-stale': (i) =>
+      projectCurrentStale(i['written_on'], i['today'], i['records_since']),
   'memo-blocks': (i) => [
     for (final b in memoBlocks(i['text']))
       {'start': b.start, 'end': b.end, 'joined': b.joined},

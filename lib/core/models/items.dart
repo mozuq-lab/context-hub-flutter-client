@@ -718,6 +718,9 @@ bool validActionText(Object? value) =>
 /// 本体のNOWで、本人が追加した行動に付くラベル。
 const actionLabel = '本人が追加: ';
 
+/// 本体のNOWで、本人が追加した未解決（決めたい問い）に付くラベル。
+const questionLabel = '本人が追加した問い: ';
+
 /// AIが読み取った行（NOWの提案・作業要約の次の一手）を行動にするときの、元の行。
 class ActionSource {
   const ActionSource({required this.inputId, required this.text, this.key});
@@ -742,6 +745,9 @@ typedef ActionDraft = ({
 
   /// 期日の「必ず」「目安」（期日があるときだけ。なければnull）。
   String? firmness,
+
+  /// 次の一手でなく、未解決（決めたい問い）として足す。
+  bool question,
 });
 
 /// 本人が追加を依頼し、まだNOWの項目一覧に載っていない行動（端末に保存した依頼・Miniが受け付けた依頼）。
@@ -756,8 +762,15 @@ class PendingAction {
     this.due,
     this.repeat,
     this.firmness,
+    this.question = false,
   });
   final String requestId, projectId, text, state;
+
+  /// 未解決（決めたい問い）として足した。falseなら次の一手。
+  final bool question;
+
+  /// 本体が載せた後の行と同じ表示。
+  String get display => '${question ? questionLabel : actionLabel}$text';
   final ActionSource? from;
 
   /// 追加と一緒に頼んだ期日（YYYY-MM-DD）と定例の繰り返し。添えていなければnull。

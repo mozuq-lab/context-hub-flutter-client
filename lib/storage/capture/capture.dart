@@ -213,6 +213,7 @@ extension CaptureServiceCapture on CaptureService {
   /// 本人が決めた行動を、モデルを通さずにプロジェクトの「次の一手」へ載せる依頼（capture・kind: action）。
   /// [projectId]が[unassignedScope]ならプロジェクトを付けず、プロジェクト未定の次の一手に載せる。
   /// [from]はAIが読み取った行を行動にしたときの元の行。本文は本人が確かめた1行の文面。作業ツールは付けない。
+  /// [question]なら、次の一手でなく未解決（決めたい問い）として載せる（プロジェクトの中だけ。対応した本体だけに送る）。
   /// [effort]と[contexts]は、追加と一緒に付ける手間の目安と場所・道具の札（対応した本体だけに送る）。
   Future<CaptureResult> saveAction(
     String operationId,
@@ -224,11 +225,13 @@ extension CaptureServiceCapture on CaptureService {
     String? due,
     RepeatRule? repeat,
     String? firmness,
+    bool question = false,
   }) => _serial(() async {
     final unassigned = projectId == unassignedScope;
     if (!_uuid.hasMatch(operationId) ||
         (!unassigned && !projectIdPattern.hasMatch(projectId)) ||
         !validActionText(text) ||
+        (question && unassigned) ||
         (effort != null && !itemEfforts.contains(effort)) ||
         (contexts != null && !validContextTags(contexts)) ||
         (due != null && !validScheduleDate(due)) ||
@@ -256,6 +259,7 @@ extension CaptureServiceCapture on CaptureService {
           if (from != null) [from.inputId, from.text, from.key],
           if (effort != null || contexts != null) [effort, contexts],
           if (due != null) [due, repeat?.toJson(), ?firmness],
+          if (question) 'open',
         ]),
       ),
       {
@@ -267,11 +271,12 @@ extension CaptureServiceCapture on CaptureService {
         'due': ?due,
         'repeat': ?repeat?.toJson(),
         'firmness': ?firmness,
-        if (from != null)
+        if (from != null || question)
           'meta': {
-            'action_from_input': from.inputId,
-            'action_from_text': from.text,
-            'action_from_key': ?from.key,
+            'action_from_input': ?from?.inputId,
+            'action_from_text': ?from?.text,
+            'action_from_key': ?from?.key,
+            if (question) 'action_section': 'open',
           },
       },
       text,

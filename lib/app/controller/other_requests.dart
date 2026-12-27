@@ -232,6 +232,33 @@ extension HubControllerOtherRequests on HubController {
     return item.resolved ? offer : null;
   }
 
+  /// 未解決に足した問い（依頼[requestId]）が載ったら、「選択肢を並べる」を案内する。
+  void offerOptionsWhenReflected(String projectId, String requestId) =>
+      _optionsOffer = (projectId: projectId, requestId: requestId);
+
+  /// 「選択肢を並べる」の案内のために、反映を待っている問いがあるか。
+  bool get hasOptionsOffer => _optionsOffer != null;
+
+  /// 待っていた問いが未解決に載っていれば待つのをやめ、まだ選択肢を並べられるなら返す。
+  ({String projectId, NowItemRef item})? takeOptionsOffer() {
+    final offer = _optionsOffer, repo = repository;
+    if (offer == null || repo == null) return null;
+    final inputId = repo.questionInputs[offer.requestId];
+    final item = inputId == null
+        ? null
+        : repo.projects[offer.projectId]?.nowItems
+              .where((i) => i.action && i.inputId == inputId)
+              .firstOrNull;
+    if (item == null) return null;
+    _optionsOffer = null;
+    return repo.intakeFeatures.options &&
+            !item.resolved &&
+            item.options.isEmpty &&
+            repo.optionsRequestIdFor(item.key) == null
+        ? (projectId: offer.projectId, item: item)
+        : null;
+  }
+
   /// 「記録に聞く」の問いを保存する。答えは本体の次の整理のときに作られ、同期で届く。
   Future<CaptureResult> requestAsk(String question, String? project) {
     final text = question.trim();

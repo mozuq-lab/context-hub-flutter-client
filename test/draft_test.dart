@@ -852,6 +852,7 @@ void main() {
       due: null,
       repeat: null,
       firmness: null,
+      question: false,
     ));
     expect(c.actionDraft, isNull);
     // 破棄したときだけ戻す（画面からの流れは action_add_test.dart で確かめる）。

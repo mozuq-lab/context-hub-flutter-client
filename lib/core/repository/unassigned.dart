@@ -135,11 +135,24 @@ extension HubRepositoryUnassigned on HubRepository {
     }
   }
 
+  /// 本人が追加する未解決（決めたい問い）の`meta`か。
+  static bool _questionMeta(Object? meta) =>
+      meta is Map && meta['action_section'] == 'open';
+
+  /// 行動の`meta`が本体の検査（assertActionMeta）と同じ形か。元の行の参照と、未解決に足す区分のどちらか・両方だけを許す。
+  static bool _validActionMeta(Object? meta) =>
+      meta == null ||
+      (meta is Map &&
+          (!meta.containsKey('action_section') || _questionMeta(meta)) &&
+          (_actionSourceOf(meta) != null ||
+              (_questionMeta(meta) && meta.length == 1)));
+
   /// 行動の元の行の参照（本体のassertActionMetaと同じ形）。形が合わなければnull。
   static ActionSource? _actionSourceOf(Object? meta) {
     if (meta is! Map ||
         meta.keys.any(
           (k) => !const [
+            'action_section',
             'action_from_input',
             'action_from_text',
             'action_from_key',
@@ -200,6 +213,8 @@ extension HubRepositoryUnassigned on HubRepository {
     String text,
     String? inputId,
   ) {
+    final question = _questionMeta(m['meta']);
+    if (question && inputId != null) questionInputs[item.id] = inputId;
     final unassigned = m['project'] == null,
         project = unassigned ? null : projects[m['project']];
     // NOWの本文（NOW.md）に載った、または完了・誤りとして外した後なら反映済み。項目一覧だけに載った
@@ -213,13 +228,13 @@ extension HubRepositoryUnassigned on HubRepository {
                     i.inputId == inputId &&
                     i.action &&
                     (i.resolved ||
-                        p.sections['next']!.any((e) => e.itemKey == i.key)),
+                        p.sections[i.section]!.any((e) => e.itemKey == i.key)),
               ),
             ) ||
             unassignedItems.any((i) => i.inputId == inputId && i.action));
     if (item.state == 'accepted') {
       item.detail = shown
-          ? '次の一手にMac miniが追加しました。'
+          ? '${question ? '未解決' : '次の一手'}にMac miniが追加しました。'
           : 'Mac miniが受け取り済み。現状の同期を待っています。';
     }
     final from = m['meta'] == null ? null : _actionSourceOf(m['meta']);
@@ -255,8 +270,10 @@ extension HubRepositoryUnassigned on HubRepository {
       firmness: due != null && dueFirmnesses.contains(m['firmness'])
           ? m['firmness'] as String
           : null,
+      question: question,
     );
-    (project?.pendingActions ?? unassignedPendingActions).add(pending);
+    (question ? project!.pendingQuestions : project?.pendingActions ?? unassignedPendingActions)
+        .add(pending);
     _pendingActionStatus[item.id] = item;
   }
 
@@ -310,10 +327,7 @@ extension HubRepositoryUnassigned on HubRepository {
     if (taken.isEmpty) return;
     final keys = _takenKeys,
         pending = {
-          for (final a in [
-            for (final p in projects.values) ...p.pendingActions,
-            ...unassignedPendingActions,
-          ])
+          for (final a in _allPendingActions)
             if (a.from case final from?) '${from.inputId}\n${from.text}',
         };
     bool marked(NowItemRef i) =>
@@ -389,31 +403,43 @@ extension HubRepositoryUnassigned on HubRepository {
           if (gone(i)) i.key,
       };
       if (keys.isNotEmpty) {
-        p.sections['next']!.removeWhere((e) => keys.contains(e.itemKey));
+        for (final section in const ['next', 'open']) {
+          p.sections[section]!.removeWhere((e) => keys.contains(e.itemKey));
+        }
         p.nowItems.removeWhere((i) => keys.contains(i.key));
       }
     }
     unassignedItems.removeWhere(gone);
     for (final list in [
-      for (final p in projects.values) p.pendingActions,
+      for (final p in projects.values) ...[
+        p.pendingActions,
+        p.pendingQuestions,
+      ],
       unassignedPendingActions,
     ]) {
       list.removeWhere((a) {
         if (a.inputId == null || !moved.contains(a.inputId)) return false;
-        _pendingActionStatus[a.requestId]?.detail = '次の一手にMac miniが追加しました。';
+        _pendingActionStatus[a.requestId]?.detail =
+            '${a.question ? '未解決' : '次の一手'}にMac miniが追加しました。';
         return true;
       });
     }
   }
 
+  /// 反映待ちの追加（次の一手・未解決・プロジェクト未定）のすべて。
+  Iterable<PendingAction> get _allPendingActions => [
+    for (final p in projects.values) ...[
+      ...p.pendingActions,
+      ...p.pendingQuestions,
+    ],
+    ...unassignedPendingActions,
+  ];
+
   /// 行動にした行（反映待ちの行動の元と、どの置き場の行動にも記録された元の行）の、根拠の入力IDと本文の組。
   Set<String> get _takenRefs => {
     ..._movedRefs,
     ..._creationActionRefs.keys,
-    for (final a in [
-      for (final p in projects.values) ...p.pendingActions,
-      ...unassignedPendingActions,
-    ])
+    for (final a in _allPendingActions)
       if (a.from case final from?) '${from.inputId}\n${from.text}',
     for (final i in [
       for (final p in projects.values) ...p.nowItems,
@@ -425,10 +451,7 @@ extension HubRepositoryUnassigned on HubRepository {
 
   /// 行動にした行のうち、項目キーで指した行のキー（反映待ちの行動と、どの置き場の行動にも記録された元の行）。
   Set<String> get _takenKeys => {
-    for (final a in [
-      for (final p in projects.values) ...p.pendingActions,
-      ...unassignedPendingActions,
-    ])
+    for (final a in _allPendingActions)
       ?a.from?.key,
     for (final i in [
       for (final p in projects.values) ...p.nowItems,
@@ -440,10 +463,7 @@ extension HubRepositoryUnassigned on HubRepository {
   /// 反映待ちの行動の元にした行か（どのプロジェクトの行動でも、プロジェクト未定の行動でも、
   /// 同じ行は本人が引き取ったものとして扱う。本体と同じ）。
   bool pendingActionFrom(String inputId, String text) =>
-      [
-        for (final p in projects.values) ...p.pendingActions,
-        ...unassignedPendingActions,
-      ].any((a) => a.from?.inputId == inputId && a.from?.text == text);
+      _allPendingActions.any((a) => a.from?.inputId == inputId && a.from?.text == text);
 
   /// 行動にした行か（反映待ちの行動の元か、どの置き場の行動の元の行として記録されているか）。
   bool takenOver(String inputId, String text) =>

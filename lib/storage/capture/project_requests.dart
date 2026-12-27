@@ -272,6 +272,39 @@ extension CaptureServiceProjects on CaptureService {
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
   });
 
+  /// 本人の言葉で現在地を書く・書き直す・下げる依頼。[lines]は分けた行（空なら下げる）。
+  /// [base]は本人が確かめた、今載っている記録のID（書いていなければnull）。本体は今の記録と違えば断る。
+  Future<CaptureResult> saveProjectCurrent(
+    String operationId,
+    String projectId,
+    String? base,
+    List<String> lines, {
+    int maxLines = projectCurrentMaxLines,
+    int maxChars = projectCurrentLineChars,
+  }) => _serial(() async {
+    if (!_uuid.hasMatch(operationId) ||
+        !projectIdPattern.hasMatch(projectId) ||
+        (base != null && !projectCurrentIdPattern.hasMatch(base)) ||
+        !validProjectCurrentLines(
+          lines,
+          maxLines: maxLines,
+          maxChars: maxChars,
+        )) {
+      throw const FormatException('現在地を確認してください。');
+    }
+    return _saveRequest(
+      operationId,
+      digest(jsonEncode(['project-current', projectId, base, lines])),
+      {
+        'operation': 'project-current',
+        'project_id': projectId,
+        'base': base,
+        'confirmed': true,
+      },
+      lines.join('\n'),
+    );
+  });
+
   /// プロジェクトの節目の並びを変える依頼。[milestones]は変更後の並び全体（新しく足す節目はIDなし）。
   /// [base]は本人が確かめた今の並びの記録ID（節目がまだなければnull）。本体は今の並びと違えば断る。
   Future<CaptureResult> saveProjectMilestones(

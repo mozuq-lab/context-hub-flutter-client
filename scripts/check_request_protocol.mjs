@@ -7,9 +7,9 @@ import {copyFile,mkdir,mkdtemp,readFile,rm,stat,utimes,writeFile} from 'node:fs/
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join,basename,dirname} from 'node:path';
-import {readDecisionMarks,readPeriodNotes,readMemoSplits,memoSplitState,readDecisionChecks,readItemUnfolds,readWaitReplyDismissals,readKeywordHintDismissals,readKeywordHints,parseIntake,defaultConfig,Vault,ingest,organize,MockLlm,readItemResolutions,readItemSchedules,activeSchedules,readNowItems,readHintDismissals,readGitDrafts,readRereads,rebuildDashboard,readInputs,readItemOccurrences,readAskRecords,answerPending,readResearchRecords,researchPending,MockResearchAgent,readClientPreferences,readItemEfforts,readItemContexts,readItemReferences,readItemSteps,readOrganizeRetries,readProjectAreaChanges,readProjects,readReceipts,readItemWaits,readItemSomedays,readSomedayReviews,somedayListPath,readWeeklyReviews,weeklyReviewPath,readReferenceMarks,rebuildReferences,readReferenceIndex,readItemBlocks,readDayCloses,currentDayNote,readItemProgress,readItemAgendas,rebuildPeople,readItemRoundKeeps,readProjectMilestones,latestMilestones,readItemMilestones,readRecordRevisits,latestRevisits,readItemPromises,readItemDelegations,readItemQuestions,readItemOptions,buildHistory,readRecordExcerpts,activeExcerpts,readProjectMetrics,latestMetrics,readMetricValues,metricSeries,readProjectConcerns,latestConcerns,readGoals,latestGoals,referencesPath} from '../vendor/context-hub/packages/core/dist/index.js';
+import {readProjectCurrents,splitProjectCurrent,readDecisionMarks,readPeriodNotes,readMemoSplits,memoSplitState,readDecisionChecks,readItemUnfolds,readWaitReplyDismissals,readKeywordHintDismissals,readKeywordHints,parseIntake,defaultConfig,Vault,ingest,organize,MockLlm,readItemResolutions,readItemSchedules,activeSchedules,readNowItems,readHintDismissals,readGitDrafts,readRereads,rebuildDashboard,readInputs,readItemOccurrences,readAskRecords,answerPending,readResearchRecords,researchPending,MockResearchAgent,readClientPreferences,readItemEfforts,readItemContexts,readItemReferences,readItemSteps,readOrganizeRetries,readProjectAreaChanges,readProjects,readReceipts,readItemWaits,readItemSomedays,readSomedayReviews,somedayListPath,readWeeklyReviews,weeklyReviewPath,readReferenceMarks,rebuildReferences,readReferenceIndex,readItemBlocks,readDayCloses,currentDayNote,readItemProgress,readItemAgendas,rebuildPeople,readItemRoundKeeps,readProjectMilestones,latestMilestones,readItemMilestones,readRecordRevisits,latestRevisits,readItemPromises,readItemDelegations,readItemQuestions,readItemOptions,buildHistory,readRecordExcerpts,activeExcerpts,readProjectMetrics,latestMetrics,readMetricValues,metricSeries,readProjectConcerns,latestConcerns,readGoals,latestGoals,referencesPath} from '../vendor/context-hub/packages/core/dist/index.js';
 const [file,fixture,out,mode]=process.argv.slice(2),raw=await readFile(file,'utf8'),path=`Input/${basename(file)}`,packet=parseIntake(path,raw,8000);
-assert.ok(['item-resolution','item-unfold','keyword-hint-dismiss','item-hint-dismiss','item-schedule','item-effort','item-contexts','item-references','item-steps','project-area','organize-retry','item-wait','item-someday','someday-review','weekly-review','item-occurrence','ask','research','client-preferences','git-draft-dismiss','reference-mark','item-blocks','day-close','item-progress','item-agenda','item-promise','item-delegation','item-answer','item-options','item-round-keep','project-milestones','item-milestone','record-revisit','record-excerpt','project-metrics','metric-value','project-concerns','goals','item-wait-reply','item-decision-check','item-decision-mark','period-note','memo-split','capture','correct'].includes(packet.operation));
+assert.ok(['item-resolution','item-unfold','keyword-hint-dismiss','item-hint-dismiss','item-schedule','item-effort','item-contexts','item-references','item-steps','project-area','organize-retry','item-wait','item-someday','someday-review','weekly-review','item-occurrence','ask','research','client-preferences','git-draft-dismiss','reference-mark','item-blocks','day-close','item-progress','item-agenda','item-promise','item-delegation','item-answer','item-options','item-round-keep','project-milestones','item-milestone','record-revisit','record-excerpt','project-metrics','metric-value','project-concerns','goals','item-wait-reply','item-decision-check','item-decision-mark','period-note','memo-split','project-current','capture','correct'].includes(packet.operation));
 const root=await mkdtemp(join(tmpdir(),'ctx-request-protocol-'));
 try{
  const config=defaultConfig(join(root,'vault'),join(root,'state')),vault=new Vault(config);await vault.init();
@@ -241,6 +241,15 @@ try{
   assert.deepEqual(latest.milestones.map(m=>m.id),ack.result.milestoneIds);
   assert.deepEqual(latest.milestones.map(m=>({title:m.title,target:m.target??null,passed_on:m.passed_on??null,note:m.note??null})),packet.milestones.map(m=>({title:m.title,target:m.target??null,passed_on:m.passed_on??null,note:m.note??null})));
   packet.milestones.forEach((m,i)=>{if(m.id)assert.equal(latest.milestones[i].id,m.id);});
+ }else if(packet.operation==='project-current'){
+  // 本人が書いた現在地は、1行ずつそのまま記録に残り、NOWの現在地の先頭と項目一覧に載る。空の本文は下げる依頼。
+  const lines=splitProjectCurrent(packet.text);
+  assert.deepEqual({projectId:ack.result.projectId,cleared:ack.result.cleared,deduped:ack.result.deduped},{projectId:packet.project_id,cleared:lines.length===0,deduped:false});
+  const latest=(await readProjectCurrents(vault)).records.filter(r=>r.project_id===packet.project_id).at(-1);
+  assert.deepEqual({id:latest.id,lines:latest.lines,base:latest.base,event:latest.source_event_id},{id:ack.result.currentId,lines,base:packet.base,event:packet.request_id});
+  assert.deepEqual((await readNowItems(vault,packet.project_id)).current?.lines??[],lines);
+  const now=await vault.read(`10_projects/${packet.project_id}/NOW.md`);
+  assert.equal(now.split('\n').filter(l=>l.startsWith('- 本人が書いた（')).length,lines.length);
  }else if(packet.operation==='item-milestone'){
   // 振り分けがそのまま記録され、項目一覧に反映される。nullなら外す。NOW.mdには節目を載せない。
   assert.deepEqual({projectId:ack.result.projectId,itemKey:ack.result.itemKey,deduped:ack.result.deduped},{projectId:packet.project_id,itemKey:packet.item_key,deduped:false});
@@ -452,12 +461,13 @@ try{
   assert.equal((await readGitDrafts(config)).find(d=>d.id===packet.draft_id).status,'dismissed');
  }else if(packet.kind==='action'){
   // 本人が追加した行動は、モデルで整理せずに本人の言葉のままNOWの次の一手へ載る。元の行（AIの読み取り）は欄から外れる。
-  const saved=(await readInputs(config)).find(i=>i.id===ack.result.inputId);
+  // 未解決に足した問い（meta.action_section: open）は、次の一手でなく未解決へ載る。
+  const saved=(await readInputs(config)).find(i=>i.id===ack.result.inputId),question=packet.meta?.action_section==='open';
   assert.deepEqual({kind:saved.kind,text:saved.text,project:saved.project,tool:saved.tool,meta:saved.meta},{kind:'action',text:packet.text,project:packet.project,tool:undefined,meta:packet.meta});
   // プロジェクトを指定しない行動は、プロジェクト未定の項目一覧（_unassigned）に載る。
   const scope=packet.project??'_unassigned',items=(await readNowItems(vault,scope)).items,item=items.find(i=>i.input_id===saved.id);
-  assert.deepEqual({section:item.section,label:item.label,text:item.text,resolution:item.resolution},{section:'next',label:'本人が追加: ',text:packet.text,resolution:null});
-  assert.deepEqual(item.action,packet.meta?{from:{input_id:packet.meta.action_from_input,text:packet.meta.action_from_text,...(packet.meta.action_from_key?{key:packet.meta.action_from_key}:{})}}:{});
+  assert.deepEqual({section:item.section,label:item.label,text:item.text,resolution:item.resolution},question?{section:'open',label:'本人が追加した問い: ',text:packet.text,resolution:null}:{section:'next',label:'本人が追加: ',text:packet.text,resolution:null});
+  assert.deepEqual(item.action,packet.meta?.action_from_input?{from:{input_id:packet.meta.action_from_input,text:packet.meta.action_from_text,...(packet.meta.action_from_key?{key:packet.meta.action_from_key}:{})}}:{});
   if(packet.meta?.action_from_key)assert.ok(!items.some(i=>i.key===packet.meta.action_from_key));
   // 追加と一緒に付けた手間の目安と札は、行動の記録として項目に載る。
   if(packet.effort!==undefined)assert.equal(item.effort,packet.effort);
@@ -470,7 +480,7 @@ try{
    assert.equal(item.schedule.firmness??null,packet.firmness??null);
   }
   // 本人が追加した行動を移した（元の行が行動の）ときは、元の行動はどの置き場の一覧からも外れる。
-  if(packet.meta)for(const p of ['_unassigned',...(await vault.files('90_system/now-items')).map(f=>basename(f,'.json')).filter(x=>x!=='_unassigned')])assert.ok(!((await readNowItems(vault,p))?.items??[]).some(i=>i.action&&i.input_id===packet.meta.action_from_input));
+  if(packet.meta?.action_from_input)for(const p of ['_unassigned',...(await vault.files('90_system/now-items')).map(f=>basename(f,'.json')).filter(x=>x!=='_unassigned')])assert.ok(!((await readNowItems(vault,p))?.items??[]).some(i=>i.action&&i.input_id===packet.meta.action_from_input));
   const llm=new MockLlm();let calls=0;const complete=llm.complete.bind(llm);llm.complete=(...a)=>{calls++;return complete(...a);};
   await organize(config,llm);assert.equal(calls,0);
   if(packet.meta&&packet.project)assert.ok(!(await vault.read(`10_projects/${packet.project}/NOW.md`)).includes(`${packet.meta.action_from_text} [${packet.meta.action_from_input}](`));

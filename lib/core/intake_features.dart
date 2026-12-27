@@ -45,10 +45,12 @@ class IntakeFeatures {
     this.actionMoveSupport = false,
     this.projectCreateFields = const {},
     this.actionFromSections = const {},
+    this.actionSections = const {},
     this.projectOutcome,
     this.notDoingLimits,
     this.waitRepliesMax,
     this.statusNoteLimits,
+    this.projectCurrentLimits,
     this.resumeLimits,
     this.actionFields = const {},
     this.contextLimits,
@@ -131,6 +133,12 @@ class IntakeFeatures {
   /// `open`があれば未解決の項目も行動にできる。対応前の本体は未解決の元の行を欄から外さず二重に並ぶため、出さない。
   final Set<String> actionFromSections;
 
+  /// 本人が直接足せる欄（`action_sections`。`open`があれば、決めたい問いを未解決に足せる）。書かれていない本体は次の一手だけ。
+  final Set<String> actionSections;
+
+  /// 本人が決めたい問いを、プロジェクトの未解決に足せる。対応前の本体は区分を知らず、次の一手として載せるか断るため、出さない。
+  bool get actionQuestions => actions && actionSections.contains('open');
+
   /// 未解決の項目を「やることに確定」で行動にできる（本体が同じメモの同じ文面の提案と未解決を未解決の1行にまとめる版）。
   bool get openActions => actions && actionFromSections.contains('open');
 
@@ -171,6 +179,13 @@ class IntakeFeatures {
   /// 休止・完了にするときに締めのひとことを添えられる。
   bool get statusNote =>
       operations.contains('project-status') && statusNoteLimits != null;
+
+  /// 本人が書く現在地（project-current）の上限と、書き直しを促す日数（`project_current`）。対応前の本体はnull（書く入口を出さない）。
+  final ({int maxLines, int lineMaxChars, int staleDays})? projectCurrentLimits;
+
+  /// プロジェクトの現在地を、自分の言葉で書ける。
+  bool get projectCurrent =>
+      operations.contains('project-current') && projectCurrentLimits != null;
 
   /// 休止にするときと休止中の見直しに添える、再開を考える日の上限と候補（`project_resume`）。対応前の本体はnull。
   /// 対応前の本体は日付のある依頼を断るので、日付の欄を出さない。
@@ -624,6 +639,11 @@ class IntakeFeatures {
             for (final v in sections)
               if (v is String) v,
         },
+        actionSections: {
+          if (m['action_sections'] case final List sections)
+            for (final v in sections)
+              if (v is String) v,
+        },
         projectOutcome: switch (m['project_outcome']) {
           {'max_chars': final int chars, 'max_lines': final int lines}
               when chars >= 1 && lines >= 1 =>
@@ -650,6 +670,16 @@ class IntakeFeatures {
           {'max_chars': final int chars, 'max_lines': final int lines}
               when chars >= 1 && lines >= 1 =>
             (maxChars: chars, maxLines: lines),
+          _ => null,
+        },
+        projectCurrentLimits: switch (m['project_current']) {
+          {
+            'max_lines': final int lines,
+            'line_max_chars': final int chars,
+            'stale_days': final int days,
+          }
+              when lines >= 1 && chars >= 1 && days >= 1 =>
+            (maxLines: lines, lineMaxChars: chars, staleDays: days),
           _ => null,
         },
         resumeLimits: switch (m['project_resume']) {

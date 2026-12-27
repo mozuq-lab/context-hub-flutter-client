@@ -9,7 +9,8 @@ import '../parts.dart';
 import '../save_checks.dart';
 import '../undo.dart';
 import '../../core/decision_checks.dart' show DecisionCheckLimits;
-import 'decision_check_dialog.dart' show DecisionCheckDateField;
+import '../hub/action_add.dart';
+import 'decision_check_dialog.dart' show DecisionCheckDateField, FollowUpCheck;
 
 /// 選択肢の数と各欄の文字数の上限（本体の`item_options`）。
 typedef OptionsLimits = ({
@@ -271,6 +272,8 @@ class DecisionDialog extends StatefulWidget {
     this.initialReason,
     this.checkLimits,
     this.initialCheckOn,
+    this.followUp = false,
+    this.initialFollowUp = false,
   });
   final NowItemRef item;
   final ItemOption chosen;
@@ -282,6 +285,9 @@ class DecisionDialog extends StatefulWidget {
   /// 最初に選んでおく答え合わせの日（秘密情報の確認から戻ったとき）。
   final String? initialCheckOn;
 
+  /// 「決めたことを次の一手に足す」を選べるか・最初から選んでおくか。
+  final bool followUp, initialFollowUp;
+
   /// 最初に入れておく理由（秘密情報の確認から戻ったときの、前に書いた内容）。
   final String? initialReason;
 
@@ -292,6 +298,7 @@ class DecisionDialog extends StatefulWidget {
 class _DecisionDialogState extends State<DecisionDialog> {
   late final reason = TextEditingController(text: widget.initialReason ?? '');
   late String? checkOn = widget.initialCheckOn;
+  late bool followUp = widget.initialFollowUp;
 
   @override
   void dispose() {
@@ -351,6 +358,11 @@ class _DecisionDialogState extends State<DecisionDialog> {
                   onChanged: (v) => setState(() => checkOn = v),
                 ),
               ],
+              if (widget.followUp)
+                FollowUpCheck(
+                  value: followUp,
+                  onChanged: (v) => setState(() => followUp = v),
+                ),
             ],
           ),
         ),
@@ -366,6 +378,7 @@ class _DecisionDialogState extends State<DecisionDialog> {
               ? () => Navigator.pop(context, (
                   reason: _value(reason),
                   checkOn: checkOn,
+                  followUp: followUp,
                 ))
               : null,
           child: const Text('解決にする'),
@@ -492,11 +505,17 @@ Future<void> decideItemOption(
   String? initial;
   String? reason;
   String? checkOn;
+  var followUp = false;
+  final project = repo.projects[projectId],
+      canFollowUp =
+          project != null && project.active && repo.intakeFeatures.actions;
   final checkLimits = repo.intakeFeatures.decisionChecks
       ? repo.intakeFeatures.decisionCheckLimits
       : null;
   while (true) {
-    final value = await showDialog<({String? reason, String? checkOn})>(
+    final value = await showDialog<
+      ({String? reason, String? checkOn, bool followUp})
+    >(
       context: context,
       // 書きかけの理由を、枠の外のタップで失わない（閉じるのは「やめる」と×）。
       barrierDismissible: false,
@@ -507,11 +526,14 @@ Future<void> decideItemOption(
         initialReason: initial,
         checkLimits: checkLimits,
         initialCheckOn: checkOn,
+        followUp: canFollowUp,
+        initialFollowUp: followUp,
       ),
     );
     if (value == null || !context.mounted) return;
     reason = value.reason;
     checkOn = value.checkOn;
+    followUp = value.followUp;
     if (reason == null) break;
     final checked = await checkSecretsBeforeSave(
       context,
@@ -531,7 +553,7 @@ Future<void> decideItemOption(
     reason = checked;
     break;
   }
-  await _send(
+  final saved = await _send(
     context,
     c,
     () => c.requestItemResolution(
@@ -545,4 +567,13 @@ Future<void> decideItemOption(
     '「${chosen.label}」にして解決にする報告を保存しました。Mac miniで処理されると現状と経緯に反映されます。',
     reported: reportedItem(projectId, item),
   );
+  // 決めた案の名前から書き始める（やることの形に、本人が直す）。
+  if (saved && followUp && context.mounted) {
+    await showActionAdd(
+      context,
+      c,
+      project: project,
+      initialTexts: [chosen.label],
+    );
+  }
 }

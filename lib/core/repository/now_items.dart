@@ -457,6 +457,15 @@ extension HubRepositoryNowItems on HubRepository {
         project.nowItems.addAll(items);
         project.nowItemsGeneratedAt = timestamp(j['generated_at']);
         project.folds.addAll(_readFolds(path, j['folds']));
+        try {
+          // 書いていないとき・対応前の本体では欄がない。
+          if (JsonRecord(j).optRecord('current') case final current?) {
+            project.ownCurrent = ProjectCurrent.from(current);
+          }
+        } catch (error) {
+          // 現在地だけを読めないときも、項目の操作は止めない。
+          _problem(path, error);
+        }
         // NOWの行は「ラベル+本文 [入力ID](出典)…」の形。生の行が表示文と入力IDの組で始まる未解決の項目だけに結び付ける。
         for (final section in ['next', 'open']) {
           for (final entry in project.sections[section]!) {
@@ -476,6 +485,53 @@ extension HubRepositoryNowItems on HubRepository {
         _problem(path);
       }
     }
+  }
+
+  /// 反映を待っている、このプロジェクトの現在地の依頼（最後の1件）。
+  PendingProjectCurrent? pendingCurrentOf(String projectId) =>
+      _pendingCurrents[projectId];
+
+  /// 現在地を書いた後に届いた、このプロジェクトの記録（メモと作業要約）の数。
+  int recordsSinceCurrent(String projectId, ProjectCurrent current) => _units
+      .where(
+        (u) =>
+            u.root.kind != 'action' &&
+            u.related.contains(projectId) &&
+            (u.root.at?.isAfter(current.writtenAt) ?? false),
+      )
+      .length;
+
+  /// 現在地の依頼の反映状況。受け付けた記録より後に作り直した項目一覧が届けば反映済みとする
+  /// （その後に別の端末などで書き直されていることもある）。
+  void _currentRequest(
+    IntakeStatus item,
+    Map<String, dynamic> m,
+    List<String> lines,
+    String? recordId,
+  ) {
+    // 受け付けた後に統合されたプロジェクトの現在地は、統合先に載る。
+    final projectId = resolveProject(m['project_id'] as String),
+        project = projects[projectId];
+    void wait() => _pendingCurrents[projectId] = PendingProjectCurrent(
+      requestId: item.id,
+      lines: lines,
+      state: item.state,
+    );
+    if (item.state == 'waiting') return wait();
+    if (item.state != 'accepted') return;
+    final listed = project?.nowItemsGeneratedAt;
+    if (recordId == null ||
+        listed == null ||
+        listed.isBefore(ulidTime(recordId.substring(4)))) {
+      wait();
+      item.detail = 'Mac miniが受け取り済み。現在地の同期を待っています。';
+      return;
+    }
+    item.detail =
+        project!.ownCurrent?.id == recordId ||
+            (lines.isEmpty && project.ownCurrent == null)
+        ? '現在地をMac miniが反映しました。'
+        : '現在地をMac miniが反映しました（その後に書き直されています）。';
   }
 
   /// 反映を待っている、この項目への完了・解決（または再開）の報告。
@@ -653,9 +709,15 @@ extension HubRepositoryNowItems on HubRepository {
             continue;
           }
           if (section == null || line.trim().isEmpty) continue;
+          final row = line.startsWith('- ') ? line.substring(2) : line;
           final item = NowEntry(
             line.replaceFirst(RegExp(r'^[-*]\s+'), '').trim(),
-            raw: line.startsWith('- ') ? line.substring(2) : line,
+            raw: row,
+            // AIが読み取った行には必ず出典が付く。出典のない行だけを本人の行として読む。
+            own:
+                section == 'current' &&
+                projectCurrentRow.hasMatch(row) &&
+                !row.contains(RegExp(r'\[IN-[0-9A-HJKMNP-TV-Z]{26}\]\(')),
           );
           item.text = item.text.replaceAllMapped(
             RegExp(

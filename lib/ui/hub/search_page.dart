@@ -388,6 +388,7 @@ extension HubSearch on HubViewState {
               key: const Key('search-period'),
               style: fieldTextStyle(context),
               initialValue: searchDays ?? 0,
+              isExpanded: true,
               decoration: const InputDecoration(labelText: '期間'),
               items: const [
                 DropdownMenuItem(value: 0, child: Text('すべて')),
