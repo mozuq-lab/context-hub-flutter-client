@@ -169,6 +169,14 @@ extension _HubShellSettings on _HubShellState {
                   onTap: () => showKeyboardHelp(context),
                 ),
               ListTile(
+                key: const Key('error-log'),
+                leading: const Icon(Icons.bug_report_outlined),
+                title: const Text('不具合の記録'),
+                subtitle: const Text('想定外のエラーの記録と、報告の文面'),
+                trailing: chevron,
+                onTap: () => showErrorLog(context, c),
+              ),
+              ListTile(
                 key: const Key('about'),
                 leading: const Icon(Icons.info_outline),
                 title: const Text('このアプリについて'),

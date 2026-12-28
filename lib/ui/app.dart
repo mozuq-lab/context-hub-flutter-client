@@ -18,6 +18,7 @@ import 'undo.dart';
 import 'page_titles.dart';
 import 'dialogs/guide_dialog.dart';
 import 'dialogs/settings_dialogs.dart';
+import 'error_log_view.dart';
 
 part 'shell/lifecycle.dart';
 part 'shell/menus.dart';

@@ -8,23 +8,33 @@ extension _RecordAttachmentsReferences on RecordView {
         controller.repository?.correctionChainOf(record.id)?.first ?? record;
     final file = root.attachment;
     if (file == null) return const SizedBox.shrink();
+    final image = HubImageSource.file(controller, file);
     return Padding(
       key: const Key('record-attachment'),
       padding: const EdgeInsets.only(top: 16),
-      child: Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 8,
-        runSpacing: 8,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.attach_file, size: 18),
-          Text('添えたファイル: ${file.label}'),
-          if (controller.access.attachmentsSupported)
-            OutlinedButton(
-              key: const Key('record-attachment-open'),
-              style: compactOutlinedStyle(context),
-              onPressed: () => openHubFile(context, controller, file),
-              child: const Text('開く'),
-            ),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              const Icon(Icons.attach_file, size: 18),
+              Text('添えたファイル: ${file.label}'),
+              if (controller.access.attachmentsSupported)
+                OutlinedButton(
+                  key: const Key('record-attachment-open'),
+                  style: compactOutlinedStyle(context),
+                  onPressed: () => openHubFile(context, controller, file),
+                  child: const Text('開く'),
+                ),
+            ],
+          ),
+          if (image != null) ...[
+            const SizedBox(height: 8),
+            HubImage(controller: controller, source: image),
+          ],
         ],
       ),
     );

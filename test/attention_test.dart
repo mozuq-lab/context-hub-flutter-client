@@ -1,14 +1,17 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/app/attention_check.dart';
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/attention.dart';
+import 'package:context_hub_client/core/background_check.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/core/review_candidates.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
+
 import 'fixtures.dart';
 import 'review_test.dart' show reviewFiles;
 import 'widget_test.dart' show MemoryUIAccess;
@@ -76,6 +79,9 @@ class AttentionAccess extends MemoryUIAccess {
 
   @override
   bool get dockBadgeSupported => mac;
+
+  /// 端末の設定で止められている通知の種類。
+  final blockedKinds = <String>{};
   @override
   Future<void> setDockBadge(int count) async => badges.add(count);
   @override
@@ -103,12 +109,17 @@ class AttentionAccess extends MemoryUIAccess {
   }
 
   @override
-  Future<void> showAttentionNotification({
+  Future<bool> showAttentionNotification({
     required String key,
     required String title,
     required String text,
     String kind = 'attention',
-  }) async => (kind == 'due' ? dueNotices : notices).add((key, title, text));
+  }) async {
+    if (blockedKinds.contains(kind)) return false;
+    (kind == 'due' ? dueNotices : notices).add((key, title, text));
+    return true;
+  }
+
   @override
   Future<void> clearAttentionNotification({String kind = 'attention'}) async {
     if (kind == 'due') {
@@ -119,7 +130,8 @@ class AttentionAccess extends MemoryUIAccess {
   }
 
   @override
-  Future<void> finishBackgroundCheck() async => finished++;
+  Future<void> finishBackgroundCheck({String? result, String? detail}) async =>
+      finished++;
 }
 
 Map<String, dynamic> settingsOf(AttentionAccess access) =>
@@ -316,7 +328,7 @@ void main() {
     tearDown(() => c.dispose());
 
     test('通知の設定が無効なら、Vaultを読まない', () async {
-      expect(await runAttentionCheck(access), isFalse);
+      expect(await runAttentionCheck(access), AttentionOutcome.off);
       expect(access.snapshots, 0);
       expect(access.notices, isEmpty);
     });
@@ -327,14 +339,14 @@ void main() {
       expect(settingsOf(access)['attention']['notify'], isTrue);
       // 増えていなければ通知せず、出したままの通知があれば消す。
       final none = access.cleared;
-      expect(await runAttentionCheck(access), isFalse);
+      expect(await runAttentionCheck(access), AttentionOutcome.nothing);
       expect(access.snapshots, 1);
       expect(access.notices, isEmpty);
       expect(access.cleared, none + 1);
       // 下書きが同期されてきたら通知する。本文は出さない。
       access.current = fixture(withDraft(baseFiles()));
       final before = access.states['settings.json'];
-      expect(await runAttentionCheck(access), isTrue);
+      expect(await runAttentionCheck(access), AttentionOutcome.shown);
       final (key, title, text) = access.notices.single;
       expect(title, '確認待ちが1件増えています');
       expect(text, '作業記録の下書き 1件（この端末に同期済みの内容）');
@@ -342,14 +354,14 @@ void main() {
       expect('$title$text', isNot(contains(draftId)));
       // 確認は設定ファイルを書き換えない。同じ内容なら同じ鍵で、端末側が出し直さない。
       expect(access.states['settings.json'], before);
-      expect(await runAttentionCheck(access), isTrue);
+      expect(await runAttentionCheck(access), AttentionOutcome.shown);
       expect(access.notices.last.$1, key);
       // アプリで読み込むと通知を消し、次の確認では通知しない。
       final cleared = access.cleared;
       await c.reload();
       expect(access.cleared, greaterThan(cleared));
       access.notices.clear();
-      expect(await runAttentionCheck(access), isFalse);
+      expect(await runAttentionCheck(access), AttentionOutcome.nothing);
       expect(access.notices, isEmpty);
     });
 
@@ -362,7 +374,7 @@ void main() {
       await c.reload();
       expect(c.attentionCount('review'), 0);
       access.current = fixture(baseFiles());
-      expect(await runAttentionCheck(access), isFalse);
+      expect(await runAttentionCheck(access), AttentionOutcome.nothing);
       expect(access.notices, isEmpty);
     });
 
@@ -379,7 +391,7 @@ void main() {
         await c.reload();
         expect(c.attentionCount('review'), lessThan(4));
         access.current = fixture(baseFiles());
-        expect(await runAttentionCheck(access), isFalse);
+        expect(await runAttentionCheck(access), AttentionOutcome.nothing);
         expect(access.notices, isEmpty);
         await c.reload();
         expect(c.attentionCount('review'), 4);
@@ -394,7 +406,7 @@ void main() {
         warnings: const ['読取できないファイル: 90_system/git-drafts/x.json'],
       );
       final cleared = access.cleared;
-      expect(await runAttentionCheck(access), isFalse);
+      expect(await runAttentionCheck(access), AttentionOutcome.unreadable);
       expect(access.notices, isEmpty);
       // 読み切れていないので、出ている通知も消さない。
       expect(access.cleared, cleared);
@@ -408,11 +420,11 @@ void main() {
         ...settings,
         'identity': 'another-vault',
       });
-      expect(await runAttentionCheck(access), isFalse);
+      expect(await runAttentionCheck(access), AttentionOutcome.off);
       access.states['settings.json'] = '[]';
-      expect(await runAttentionCheck(access), isFalse);
+      expect(await runAttentionCheck(access), AttentionOutcome.off);
       access.states.remove('settings.json');
-      expect(await runAttentionCheck(access), isFalse);
+      expect(await runAttentionCheck(access), AttentionOutcome.off);
       expect(access.notices, isEmpty);
     });
 
@@ -525,9 +537,9 @@ void main() {
     test('通知から開く画面は、直近に届いた判断待ちを先にする', () async {
       // まだ開いていない候補が残っている。
       final files = baseFiles();
-      final index =
-          jsonDecode(files['90_system/review/index.json']!)
-              as Map<String, dynamic>;
+      final index = jsonDecode(
+        files['90_system/review/index.json']!,
+      ) as Map<String, dynamic>;
       final items = index['items'] as List;
       final held = items.removeAt(
         items.indexWhere((i) => (i as Map)['status'] == 'pending'),

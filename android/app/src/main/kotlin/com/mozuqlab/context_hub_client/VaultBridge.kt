@@ -43,8 +43,8 @@ class VaultBridge(
     messenger: BinaryMessenger,
     /** 画面のある起動だけ。アプリを閉じている間の確認ではnullで、フォルダー選択・外部リンク・通知の許可は使えない。 */
     private val activity: Activity? = null,
-    /** アプリを閉じている間の確認が終わったことを受け取る。 */
-    private val backgroundDone: (() -> Unit)? = null,
+    /** アプリを閉じている間の確認が終わったことと、その結果・失敗の内容（種類と場所だけ）を受け取る。 */
+    private val backgroundDone: ((String?, String?) -> Unit)? = null,
     /** アプリの画面を作り始めた時刻（端末の起動からのミリ秒）。最初の読取で、起動から読み始めるまでの時間を返すのに使う。 */
     private val launchedAt: Long? = null,
     /** ショートカットやウィジェットで選ばれた起動時の操作を1回だけ取り出す。 */
@@ -66,6 +66,8 @@ class VaultBridge(
         const val READ_BATCH_BYTES = 4L * 1_048_576
         /** 端末に残す前回の内容（Dartが作る写し）の大きさの上限。 */
         const val MAX_SNAPSHOT_CACHE = 48L * 1_048_576
+        /** 画面に出すためにメモリへ読む画像の上限（Dartの`imageMaxBytes`と同じ）。 */
+        const val MAX_IMAGE_BYTES = 30 * 1_048_576
         /** 秘密の暗号化に使うAndroid Keystoreの鍵の名前。鍵は端末の外へ取り出せない。 */
         const val SECRET_ALIAS = "context-hub-secrets"
         /** アプリを閉じている間の確認（画面なし）で使える操作。読むことと通知だけで、書く操作と秘密の読取は受け付けない。 */
@@ -87,7 +89,7 @@ class VaultBridge(
     // Vault直下で読む生成物。共通方針と、本体が生成するふりかえり。
     private val rootFiles = listOf("POLICY.md", "REVIEW.md")
     // 操作journal以外の状態ファイル。保存先の設定、端末に残す書きかけのメモ、選んで深掘りの途中の状態。
-    private val nonJournalStates = setOf("settings.json", "drafts.json", "guided.json", "basket.json", "templates.json", "withdrawn.json", "recent.json", "item-ops.json")
+    private val nonJournalStates = setOf("settings.json", "drafts.json", "guided.json", "basket.json", "templates.json", "withdrawn.json", "recent.json", "item-ops.json", "errors.json")
     // 端末に暗号化して置く秘密の名前。選んで深掘りで使うClaudeのAPIキーだけ。
     private val secretNames = setOf("anthropic-api-key")
     private val data = File(context.filesDir, "context-hub").canonicalFile.apply { mkdirs() }
@@ -220,10 +222,9 @@ class VaultBridge(
                 // 件数と種類だけの短い文を通知に出す。Vaultには触れない。
                 try {
                     // 確認の途中でアプリの画面が開いたら、アプリが件数を出すので通知しない。
-                    if (activity != null || !MainActivity.visible) {
+                    val shown = (activity != null || !MainActivity.visible) &&
                         AttentionCheck.show(context.applicationContext, args["kind"], args["key"] as String, args["title"] as String, args["text"] as String)
-                    }
-                    result.success(null)
+                    result.success(shown)
                 } catch (_: Exception) { fail(result) }
             } else if (call.method == "clearAttention") {
                 try {
@@ -232,7 +233,9 @@ class VaultBridge(
                 } catch (_: Exception) { fail(result) }
             } else if (call.method == "backgroundDone") {
                 result.success(null)
-                backgroundDone?.invoke()
+                backgroundDone?.invoke(args["result"] as? String, args["detail"] as? String)
+            } else if (call.method == "lastBackgroundCheck") {
+                try { result.success(AttentionCheck.lastCheck(context.applicationContext)) } catch (_: Exception) { fail(result) }
             } else executor.execute {
                 try {
                     val value = invoke(call.method, args)
@@ -320,6 +323,32 @@ class VaultBridge(
         }
         require(dir.dir)
         return dir
+    }
+    /**
+     * 画像を画面に出すために、上限までのファイルをメモリへ読む。端末には写しを残さない。
+     * [size]は分かっている大きさで、置き場所を先に確保してメモリの使いすぎを避けるためだけに使う。
+     */
+    private fun readBytes(stream: InputStream, limit: Int, size: Long? = null): ByteArray = stream.use { input ->
+        require(limit in 1..MAX_IMAGE_BYTES)
+        try {
+            var buffer = ByteArray((size ?: 0L).coerceIn(1L shl 16, limit.toLong()).toInt())
+            var total = 0
+            while (true) {
+                if (total == buffer.size) {
+                    // 置き場所がちょうど埋まったら、続きがあるときだけ広げる。
+                    val next = input.read()
+                    if (next < 0) break
+                    if (total >= limit) throw AttachmentFailure("file_too_large")
+                    buffer = buffer.copyOf(minOf(buffer.size.toLong() * 2, limit.toLong()).toInt())
+                    buffer[total++] = next.toByte()
+                    continue
+                }
+                val n = input.read(buffer, total, buffer.size - total)
+                if (n < 0) break
+                total += n
+            }
+            if (total == buffer.size) buffer else buffer.copyOf(total)
+        } catch (_: OutOfMemoryError) { throw AttachmentFailure("file_too_large") }
     }
     /** 読みながら大きさとSHA-256（16進の小文字）を求める。上限を超えれば失敗。 */
     private fun digestOf(stream: InputStream, limit: Long): Pair<Long, String> = stream.use {
@@ -715,6 +744,11 @@ class VaultBridge(
     }
     private fun invoke(method: String, args: Map<*, *>): Any? {
         when (method) {
+            // 添える前に見せるため、本人が選んだファイルを読む。Vaultには触れない。
+            "readPickedAttachment" -> {
+                val source = picked[args["token"] as String] ?: throw AttachmentFailure("attachment_lost")
+                return readBytes(openSource(source), (args["maxBytes"] as Number).toInt())
+            }
             "sampleVault" -> {
                 val files = args["files"] as Map<*, *>
                 require(files.size <= 5000)
@@ -805,6 +839,14 @@ class VaultBridge(
             val limit = (args["maxBytes"] as Number).toLong()
             require(limit > 0)
             return stage(tree(handle), id, source, limit)
+        }
+        if (method == "readVaultFile") {
+            require(handle != "sample")
+            val limit = (args["maxBytes"] as Number).toInt()
+            val file = vaultFile(tree(handle), args["path"] as String)
+            if ((file.size ?: 0L) > limit) throw AttachmentFailure("file_too_large")
+            val stream = resolver.openInputStream(file.uri) ?: throw AttachmentFailure("file_missing")
+            return readBytes(stream, limit, file.size)
         }
         if (method == "withdrawRequest") {
             val id = args["requestId"] as String

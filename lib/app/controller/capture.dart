@@ -551,6 +551,49 @@ extension HubControllerCapture on HubController {
     }
   }
 
+  /// 添えた画像をアプリの中で表示できるか（ファイルを開ける端末で、架空サンプルでない）。
+  bool get imagesAvailable =>
+      access.attachmentsSupported &&
+      location != null &&
+      location!.handle != 'sample';
+
+  /// メモに添えた画像（Vaultの05_files）を、表示のためにメモリへ読む。
+  Future<Uint8List> readVaultImage(HubFile file, {required int maxBytes}) {
+    final location = this.location;
+    if (location == null || !imagesAvailable) {
+      throw StateError('この端末では画像を表示できません。');
+    }
+    if (!attachmentPathPattern.hasMatch(file.path)) {
+      throw StateError('ファイルの場所を確かめられません。');
+    }
+    return _readImage(
+      () => access.readVaultFile(location, file.path, maxBytes: maxBytes),
+      '画像を読めません。Vaultを読めるか（保存先と権限）を確かめてください。',
+    );
+  }
+
+  /// 添える前に選んだ画像を、表示のためにメモリへ読む。
+  Future<Uint8List> readPickedImage(
+    PickedAttachment file, {
+    required int maxBytes,
+  }) => _readImage(
+    () => access.readPickedAttachment(file, maxBytes: maxBytes),
+    '選んだ画像を読めません。',
+  );
+
+  Future<Uint8List> _readImage(
+    Future<Uint8List> Function() read,
+    String failure,
+  ) async {
+    try {
+      return await read();
+    } on StateError {
+      rethrow;
+    } catch (_) {
+      throw StateError(failure);
+    }
+  }
+
   /// 最新のVaultを読み直して確認し、同じ確認内容には同じ操作IDを使って依頼を保存する。
   Future<CaptureResult> _confirmedRequest(
     String Function(HubRepository parsed) keyFor,

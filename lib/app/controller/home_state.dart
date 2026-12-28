@@ -251,6 +251,7 @@ extension HubControllerHomeState on HubController {
   /// 開いている画面を伝える。その画面で判断できるものは見たものとして既読にする。
   Future<void> showPage(String page) async {
     _visiblePage = page;
+    errorLog.page = page;
     final next = _attention.markSeen(page, attention);
     if (next == _attention) return;
     _attention = next;

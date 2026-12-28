@@ -71,6 +71,16 @@ extension _CaptureAttachments on _CaptureDialogState {
             label: const Text('ファイルを添える（PDF・画像など）'),
             onPressed: locked || busy ? null : _pickAttachment,
           ),
+        if (attachment case final file?)
+          if (HubImageSource.picked(widget.controller, file) case final image?)
+            Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 4),
+              child: HubImage(
+                controller: widget.controller,
+                source: image,
+                maxHeight: 160,
+              ),
+            ),
         if (attachment != null)
           fieldNote(
             context,
