@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import '../core/background_check.dart';
 import '../core/calendar.dart';
 import '../core/models.dart';
 
@@ -32,6 +33,7 @@ const attachmentFailureMessages = {
   'attachment_conflict':
       '前に写しかけた別のファイルと重なりました。もう一度保存してください（新しい保存として写し直します）。',
   'file_missing': 'ファイルがまだこの端末に届いていません。同期が終わってから開いてください。',
+  'file_too_large': 'ファイルが大きすぎて、ここには表示できません。',
   'file_no_app': 'このファイルを開けるアプリがありません。',
   'file_launchable': '実行できる種類のファイルは、アプリからは開きません。',
 };
@@ -139,20 +141,38 @@ abstract class VaultAccess {
   }) async => false;
 
   /// 端末に通知する。[key]が[kind]の前回の通知と同じなら出し直さない。
-  Future<void> showAttentionNotification({
+  ///
+  /// 出した（同じものを既に出している）ならtrue、端末の設定で止められているなどで出せなければfalse。
+  Future<bool> showAttentionNotification({
     required String key,
     required String title,
     required String text,
     String kind = 'attention',
-  }) async {}
+  }) async => false;
 
   /// 出ている[kind]の通知を消す（確認待ちは、アプリで件数を出したとき）。
   ///
   /// 期日（`due`）は通知を消すだけで、その日に通知した記録は残す（同じ日に知らせ直さない）。
   Future<void> clearAttentionNotification({String kind = 'attention'}) async {}
 
-  /// アプリを閉じている間の確認が終わったことを端末へ伝える。
-  Future<void> finishBackgroundCheck() async {}
+  /// Vaultのファイル（05_files）を、画面に出すために[maxBytes]までメモリへ読む。端末には写しを残さない。
+  Future<Uint8List> readVaultFile(
+    VaultLocation location,
+    String path, {
+    required int maxBytes,
+  }) async => throw UnsupportedError('この端末ではファイルを読めません。');
+
+  /// 本人が選んだ、添える前のファイルを、画面に出すために[maxBytes]までメモリへ読む。
+  Future<Uint8List> readPickedAttachment(
+    PickedAttachment file, {
+    required int maxBytes,
+  }) async => throw UnsupportedError('この端末ではファイルを読めません。');
+
+  /// アプリを閉じている間の確認が終わったことと、その結果（[BackgroundCheck]）を端末へ伝える。
+  Future<void> finishBackgroundCheck({String? result, String? detail}) async {}
+
+  /// アプリを閉じている間の、最後の確認の結果。まだ確かめていなければnull。
+  Future<BackgroundCheck?> lastBackgroundCheck() async => null;
 
   /// ファイルを選んでメモに添え、Vaultのファイルを開ける端末か（MacとAndroid）。
   bool get attachmentsSupported => false;
@@ -397,20 +417,21 @@ class NativeVaultAccess implements VaultAccess {
   }
 
   @override
-  Future<void> showAttentionNotification({
+  Future<bool> showAttentionNotification({
     required String key,
     required String title,
     required String text,
     String kind = 'attention',
   }) async {
-    if (!attentionNotificationsSupported) return;
+    if (!attentionNotificationsSupported) return false;
     if (!notificationKinds.contains(kind)) throw ArgumentError.value(kind);
-    await channel.invokeMethod('showAttention', {
-      'key': key,
-      'title': title,
-      'text': text,
-      'kind': kind,
-    });
+    return await channel.invokeMethod<bool>('showAttention', {
+          'key': key,
+          'title': title,
+          'text': text,
+          'kind': kind,
+        }) ??
+        false;
   }
 
   @override
@@ -421,9 +442,20 @@ class NativeVaultAccess implements VaultAccess {
   }
 
   @override
-  Future<void> finishBackgroundCheck() async {
+  Future<void> finishBackgroundCheck({String? result, String? detail}) async {
     if (!attentionNotificationsSupported) return;
-    await channel.invokeMethod('backgroundDone');
+    await channel.invokeMethod('backgroundDone', {
+      'result': result,
+      'detail': detail,
+    });
+  }
+
+  @override
+  Future<BackgroundCheck?> lastBackgroundCheck() async {
+    if (!attentionNotificationsSupported) return null;
+    return BackgroundCheck.parse(
+      await channel.invokeMethod<Object?>('lastBackgroundCheck'),
+    );
   }
 
   @override
@@ -495,6 +527,36 @@ class NativeVaultAccess implements VaultAccess {
         'path': path,
       }),
     );
+  }
+
+  @override
+  Future<Uint8List> readVaultFile(
+    VaultLocation location,
+    String path, {
+    required int maxBytes,
+  }) => _readBytes('readVaultFile', {
+    'handle': location.handle,
+    'path': path,
+    'maxBytes': maxBytes,
+  });
+
+  @override
+  Future<Uint8List> readPickedAttachment(
+    PickedAttachment file, {
+    required int maxBytes,
+  }) => _readBytes('readPickedAttachment', {
+    'token': file.token,
+    'maxBytes': maxBytes,
+  });
+
+  Future<Uint8List> _readBytes(String method, Map<String, Object> args) async {
+    if (!attachmentsSupported) {
+      throw UnsupportedError('この端末ではファイルを読めません。');
+    }
+    final bytes = await _attachmentCall(
+      () => channel.invokeMethod<Uint8List>(method, args),
+    );
+    return bytes ?? (throw const FormatException('ファイルを確かめられません。'));
   }
 }
 

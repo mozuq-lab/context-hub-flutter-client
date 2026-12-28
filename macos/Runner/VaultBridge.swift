@@ -13,10 +13,12 @@ final class VaultBridge {
   /// Vault直下で読む生成物。共通方針と、本体が生成するふりかえり。
   private let rootFiles = ["POLICY.md", "REVIEW.md"]
   /// 操作journal以外の状態ファイル。保存先の設定、端末に残す書きかけのメモ、選んで深掘りの途中の状態。
-  private let nonJournalStates: Set<String> = ["settings.json", "drafts.json", "guided.json", "basket.json", "templates.json", "withdrawn.json", "recent.json", "item-ops.json"]
+  private let nonJournalStates: Set<String> = ["settings.json", "drafts.json", "guided.json", "basket.json", "templates.json", "withdrawn.json", "recent.json", "item-ops.json", "errors.json"]
   /// キーチェーンに置く秘密の名前。選んで深掘りで使うClaudeのAPIキーだけ。
   private let secretNames: Set<String> = ["anthropic-api-key"]
   private let maxFile = 1_048_576
+  /// 画面に出すためにメモリへ読む画像の上限（Dartの`imageMaxBytes`と同じ）。
+  private let maxImage = 30 * 1_048_576
   /// 読む.md/.jsonの件数、走査する項目（フォルダー・対象外のファイルを含む）の件数、合計バイト数の上限。
   private let maxFiles = 20_000
   private let maxEntries = 100_000
@@ -192,6 +194,24 @@ final class VaultBridge {
       }
     }
     return (total, hasher.finalize().map { String(format: "%02x", $0) }.joined())
+  }
+  /// 画像を画面に出すために、上限までのファイルをメモリへ読む。端末には写しを残さない。
+  private func readBytes(_ url: URL, limit: Int) throws -> FlutterStandardTypedData {
+    guard limit > 0, limit <= maxImage else { throw Failure.invalid }
+    let fd = open(url.path, O_RDONLY | O_NOFOLLOW)
+    guard fd >= 0 else { throw Failure.io }; defer { close(fd) }
+    var st = stat()
+    guard fstat(fd, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG else { throw Failure.io }
+    guard st.st_size <= limit else { throw Failure.attachment("file_too_large") }
+    var data = Data(), buffer = [UInt8](repeating: 0, count: 1 << 20)
+    while true {
+      let size = Darwin.read(fd, &buffer, buffer.count)
+      guard size >= 0 else { throw Failure.io }
+      if size == 0 { break }
+      guard data.count + size <= limit else { throw Failure.attachment("file_too_large") }
+      data.append(contentsOf: buffer[0..<size])
+    }
+    return FlutterStandardTypedData(bytes: data)
   }
   private func openRegular(_ path: String, limit: Int) throws -> Int32 {
     let fd = open(path, O_RDONLY | O_NOFOLLOW)
@@ -408,6 +428,11 @@ final class VaultBridge {
   }
   private func invoke(_ method: String, _ args: [String: Any]) throws -> Any? {
     switch method {
+    case "readPickedAttachment":
+      // 添える前に見せるため、本人が選んだファイルを読む。Vaultには触れない。
+      guard let token = args["token"] as? String, let limit = args["maxBytes"] as? Int else { throw Failure.invalid }
+      guard let source = picked[token] else { throw Failure.attachment("attachment_lost") }
+      return try readBytes(source, limit: limit)
     case "readSecret":
       guard let name = args["name"] as? String else { throw Failure.invalid }
       var query = try secretQuery(name)
@@ -482,6 +507,10 @@ final class VaultBridge {
                 let limit = args["maxBytes"] as? Int, limit > 0, handle != "sample" else { throw Failure.invalid }
           guard let source = picked[token] else { throw Failure.attachment("attachment_lost") }
           return try stage(root, id: id, source: source, limit: limit)
+        }
+        if method == "readVaultFile" {
+          guard let path = args["path"] as? String, handle != "sample", let limit = args["maxBytes"] as? Int else { throw Failure.invalid }
+          return try readBytes(try vaultFile(root, path), limit: limit)
         }
         if method == "openVaultFile" {
           // 端末の既定のアプリで開く。Vaultを読める間（security scopeの中）に開いて渡す。

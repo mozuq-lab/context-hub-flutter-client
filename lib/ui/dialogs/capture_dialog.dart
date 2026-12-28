@@ -19,6 +19,7 @@ import '../../storage/capture_service.dart';
 import '../../storage/draft_store.dart';
 import '../../storage/vault_access.dart' show PickedAttachment;
 import '../hub/search_page.dart';
+import '../hub_image.dart';
 import '../labels.dart';
 import '../parts.dart';
 import '../record_view.dart';

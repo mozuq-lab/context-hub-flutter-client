@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/app/attention_check.dart';
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/attention.dart';
+import 'package:context_hub_client/core/background_check.dart';
 import 'package:context_hub_client/core/due_notice.dart';
 import 'package:context_hub_client/core/intake_features.dart'
     show unassignedScope;
@@ -13,6 +14,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/ui/app.dart';
 
 import 'package:context_hub_client/storage/capture_service.dart';
+
 import 'attention_test.dart' show AttentionAccess, settingsOf;
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
@@ -241,7 +243,7 @@ void main() {
 
     test('期日の通知が無効なら、期日が来ていても通知しない', () async {
       dueIn(-1);
-      expect(await runAttentionCheck(access, now: noon), isFalse);
+      expect(await runAttentionCheck(access, now: noon), AttentionOutcome.off);
       expect(access.snapshots, 0);
       expect(access.dueNotices, isEmpty);
     });
@@ -255,7 +257,10 @@ void main() {
       // 期日が明日なら通知せず、出したままの期日の通知があれば消す。
       dueIn(1);
       final cleared = access.cleared;
-      expect(await runAttentionCheck(access, now: noon), isFalse);
+      expect(
+        await runAttentionCheck(access, now: noon),
+        AttentionOutcome.nothing,
+      );
       expect(access.dueNotices, isEmpty);
       expect(access.dueCleared, 1);
       // 確認待ちの通知は使っていないので、確認待ちは数えず、通知も消さない。
@@ -263,7 +268,10 @@ void main() {
       expect(access.cleared, cleared);
       dueIn(-1);
       final before = access.states['settings.json'];
-      expect(await runAttentionCheck(access, now: noon), isTrue);
+      expect(
+        await runAttentionCheck(access, now: noon),
+        AttentionOutcome.shown,
+      );
       final (key, title, text) = access.dueNotices.single;
       expect(key, hubToday(noon));
       expect(title, '期日の来た項目が1件あります');
@@ -272,12 +280,18 @@ void main() {
       // 確認は設定ファイルを書き換えない。同じ日のうちは同じ鍵で、端末側が出し直さない。
       expect(access.states['settings.json'], before);
       dueIn(0);
-      expect(await runAttentionCheck(access, now: noon), isTrue);
+      expect(
+        await runAttentionCheck(access, now: noon),
+        AttentionOutcome.shown,
+      );
       expect(access.dueNotices.last.$1, key);
       // 完了などで対象がなくなると、次の確認から通知しない。
       access.dueNotices.clear();
       access.current = fixture(fixtureFiles());
-      expect(await runAttentionCheck(access, now: noon), isFalse);
+      expect(
+        await runAttentionCheck(access, now: noon),
+        AttentionOutcome.nothing,
+      );
       expect(access.dueNotices, isEmpty);
     });
 
@@ -285,7 +299,10 @@ void main() {
       await c.setDueNotify(true);
       dueIn(-1);
       final night = DateTime(2026, 11, 15, 23);
-      expect(await runAttentionCheck(access, now: night), isFalse);
+      expect(
+        await runAttentionCheck(access, now: night),
+        AttentionOutcome.quiet,
+      );
       expect(access.dueNotices, isEmpty);
       access.current = VaultSnapshot(
         withSchedule(
@@ -297,7 +314,10 @@ void main() {
         warnings: const ['読取できないファイル: 00_inbox/x.md'],
       );
       final cleared = access.dueCleared;
-      expect(await runAttentionCheck(access, now: noon), isFalse);
+      expect(
+        await runAttentionCheck(access, now: noon),
+        AttentionOutcome.unreadable,
+      );
       expect(access.dueNotices, isEmpty);
       expect(access.dueCleared, cleared);
       // 記録の形式を確かめられないもの（画面に読取の注意が出るもの）があるときも、通知も消去もしない。
@@ -307,7 +327,10 @@ void main() {
         '90_system/weekly-review.json': '{',
       });
       expect(HubRepository(access.current).warnings, isNotEmpty);
-      expect(await runAttentionCheck(access, now: noon), isFalse);
+      expect(
+        await runAttentionCheck(access, now: noon),
+        AttentionOutcome.unreadable,
+      );
       expect(access.dueNotices, isEmpty);
       expect(access.dueCleared, cleared);
     });
@@ -338,9 +361,18 @@ void main() {
       await c.setAttentionNotify(true);
       await c.setDueNotify(true);
       dueIn(-1);
-      expect(await runAttentionCheck(access, now: noon), isTrue);
+      expect(
+        await runAttentionCheck(access, now: noon),
+        AttentionOutcome.shown,
+      );
       expect(access.dueNotices, hasLength(1));
       expect(access.snapshots, 1);
+      // 端末の設定でこの種類だけ止められていたら、通知したことにしない。
+      access.blockedKinds.add('due');
+      expect(
+        await runAttentionCheck(access, now: noon),
+        AttentionOutcome.blocked,
+      );
     });
 
     test('端末で通知が許可されていなければ有効にせず、次の起動では止まっていることを示す', () async {
@@ -392,7 +424,10 @@ void main() {
       (raw['attention'] as Map)['vault'] = 'other-vault';
       access.states['settings.json'] = jsonEncode(raw);
       dueIn(-1);
-      expect(await runAttentionCheck(access, now: noon), isTrue);
+      expect(
+        await runAttentionCheck(access, now: noon),
+        AttentionOutcome.shown,
+      );
       expect(access.dueNotices, hasLength(1));
       expect(access.notices, isEmpty);
     });
@@ -453,7 +488,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester
-          .widget<SegmentedButton<String>>(find.byKey(const Key('next-section')))
+          .widget<SegmentedButton<String>>(
+            find.byKey(const Key('next-section')),
+          )
           .selected,
       {'open'},
     );
@@ -467,7 +504,9 @@ void main() {
     expect(find.widgetWithText(AppBar, '次の一手'), findsOneWidget);
     expect(
       tester
-          .widget<SegmentedButton<String>>(find.byKey(const Key('next-section')))
+          .widget<SegmentedButton<String>>(
+            find.byKey(const Key('next-section')),
+          )
           .selected,
       {'next'},
     );

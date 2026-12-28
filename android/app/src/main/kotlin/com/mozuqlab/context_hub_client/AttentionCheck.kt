@@ -81,6 +81,34 @@ object AttentionCheck {
         return active.any { allowed(context, it) }
     }
 
+    private const val CHECK_STARTED = "checkStarted"
+    private const val CHECK_RESULT = "checkResult"
+    private const val CHECK_DETAIL = "checkDetail"
+
+    /** 確認を始めたことを残す。前の結果は消す（途中で止まったときに、前の結果を今回のものと見せないため）。 */
+    fun checkStarted(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong(CHECK_STARTED, System.currentTimeMillis()).remove(CHECK_RESULT).remove(CHECK_DETAIL).apply()
+    }
+
+    /** 確認の結果を残す。[detail]はエラーの種類と場所だけ。既に結果があれば変えない（後片付けの都合で上書きしない）。 */
+    fun checkEnded(context: Context, result: String, detail: String? = null) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.contains(CHECK_RESULT)) return
+        val edit = prefs.edit().putString(CHECK_RESULT, result.take(20))
+        if (detail != null) edit.putString(CHECK_DETAIL, detail.take(300))
+        edit.apply()
+    }
+
+    /** 最後の確認の開始時刻と結果。まだ確かめていなければnull。 */
+    fun lastCheck(context: Context): Map<String, Any?>? {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val started = prefs.getLong(CHECK_STARTED, 0L)
+        if (started <= 0L) return null
+        return mapOf("startedAt" to started, "result" to prefs.getString(CHECK_RESULT, null),
+            "detail" to prefs.getString(CHECK_DETAIL, null))
+    }
+
     /** 数時間おきの確認を登録する。登録済みなら間隔を数え直さない。端末を再起動すると消える。登録できたらtrue。 */
     fun schedule(context: Context): Boolean {
         val scheduler = context.getSystemService(JobScheduler::class.java) ?: return false
@@ -97,14 +125,17 @@ object AttentionCheck {
         for (name in kinds.keys) clear(context, name)
     }
 
-    /** [kind]の通知を出す。keyが前回と同じなら出し直さない。 */
-    fun show(context: Context, kind: Any?, key: String, title: String, text: String) {
+    /**
+     * [kind]の通知を出す。keyが前回と同じなら出し直さない。
+     * 出した（同じものを既に出している）ならtrue、端末の設定で止められていて出せなければfalse。
+     */
+    fun show(context: Context, kind: Any?, key: String, title: String, text: String): Boolean {
         require(key.length in 1..64 && title.length in 1..80 && text.length <= 200)
         val k = kindOf(kind)
-        if (!allowed(context, kind ?: "attention")) return
+        if (!allowed(context, kind ?: "attention")) return false
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getString(k.key, null) == key) return
-        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (prefs.getString(k.key, null) == key) return true
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         if (Build.VERSION.SDK_INT >= 26) {
             val channel = NotificationChannel(k.channel, context.getString(k.name), k.importance)
             channel.description = context.getString(k.description)
@@ -124,6 +155,7 @@ object AttentionCheck {
             .setAutoCancel(true)
         manager.notify(k.id, builder.build())
         prefs.edit().putString(k.key, key).apply()
+        return true
     }
 
     /**
@@ -157,22 +189,30 @@ class AttentionJobService : JobService() {
         // アプリの画面が出ている間は、アプリが件数を出すので確認しない。通知が許可されていなければ読まない。
         // お知らせの種類を片方だけ止めているときは、もう片方のために確認する（通知を出すときに種類ごとに確かめる）。
         if (MainActivity.visible || engine != null || !AttentionCheck.allowedAny(this)) return false
+        AttentionCheck.checkStarted(this)
         return try {
             val loader = FlutterInjector.instance().flutterLoader()
             loader.startInitialization(applicationContext)
             loader.ensureInitializationComplete(applicationContext, null)
             val created = FlutterEngine(applicationContext)
             engine = created
-            val done = Runnable { finish(params) }
             // Dart側が終わりを伝えたら、応答を返し終えてから片付ける。
             bridge = VaultBridge(applicationContext, created.dartExecutor.binaryMessenger,
-                backgroundDone = { main.post(done) })
-            timeout = done
-            main.postDelayed(done, TIMEOUT_MS)
+                backgroundDone = { result, detail ->
+                    AttentionCheck.checkEnded(applicationContext, result ?: "failed", detail)
+                    main.post { finish(params) }
+                })
+            val expired = Runnable {
+                AttentionCheck.checkEnded(applicationContext, "timeout")
+                finish(params)
+            }
+            timeout = expired
+            main.postDelayed(expired, TIMEOUT_MS)
             created.dartExecutor.executeDartEntrypoint(
                 DartExecutor.DartEntrypoint(loader.findAppBundlePath(), "attentionCheck"))
             true
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AttentionCheck.checkEnded(this, "failed", e.javaClass.simpleName)
             release()
             false
         }
@@ -194,6 +234,7 @@ class AttentionJobService : JobService() {
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
+        if (engine != null) AttentionCheck.checkEnded(this, "stopped")
         release()
         return false
     }

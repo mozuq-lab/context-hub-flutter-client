@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart' show compute;
 import '../core/attention.dart';
+import '../core/background_check.dart';
 import '../core/due_notice.dart';
+import '../core/error_report.dart';
 import '../core/models.dart';
 import '../core/repository.dart';
 import '../storage/vault_access.dart';
@@ -13,22 +15,27 @@ import '../storage/vault_access.dart';
 /// - 期日の通知: 期限切れか今日が期日の項目があるとき（1日に1回まで）。
 ///
 /// 端末内のフォルダーと設定ファイルを読むだけで、Vaultにも設定ファイルにも書かず、ネットワークにも接続しない。
-/// どちらかの通知を出したらtrue。設定が無効・Vaultを読み切れない・知らせることがないときはfalse。
+/// 通知を出したか、出さなかったならその理由を返す。
 /// [now]はテスト用（期日の「今日」と、通知を控える時間帯に使う）。
-Future<bool> runAttentionCheck(VaultAccess access, {DateTime? now}) async {
+Future<AttentionOutcome> runAttentionCheck(
+  VaultAccess access, {
+  DateTime? now,
+}) async {
   final raw = await access.readState('settings.json');
-  if (raw == null) return false;
+  if (raw == null) return AttentionOutcome.off;
   final value = jsonDecode(raw);
-  if (value is! Map) return false;
+  if (value is! Map) return AttentionOutcome.off;
   final settings = AttentionSettings.fromJson(value['attention']);
   final location = VaultLocation.fromJson(value);
   // アプリでまだ開いていないVaultは、どれが新しいかを判断できない。
   final attention =
       settings.notify && settings.state.identity == location.identity;
-  if (!attention && !settings.due) return false;
+  if (!attention && !settings.due) return AttentionOutcome.off;
   final snapshot = await access.readSnapshot(location);
   // 読取が途中で終わったときは、片付いたものが残って見えることがあるため通知しない。
-  if (!snapshot.recognized || snapshot.warnings.isNotEmpty) return false;
+  if (!snapshot.recognized || snapshot.warnings.isNotEmpty) {
+    return AttentionOutcome.unreadable;
+  }
   final clock = now ?? DateTime.now();
   // 記録の解釈は時間がかかることがあるため、端末の主スレッドを止めないよう別のisolateで行う。
   final notices = await compute(_noticesFor, (
@@ -37,19 +44,19 @@ Future<bool> runAttentionCheck(VaultAccess access, {DateTime? now}) async {
     attention,
     settings.due ? hubToday(clock) : null,
   ));
-  var shown = false;
+  var shown = false, blocked = false, quiet = false;
   if (attention) {
     final notice = notices.attention;
     if (notice == null) {
       // 増えた分がほかの端末で片付いていたら、出したままの通知を消す。
       await access.clearAttentionNotification();
     } else {
-      await access.showAttentionNotification(
+      final done = await access.showAttentionNotification(
         key: notice.key,
         title: notice.title,
         text: notice.text,
       );
-      shown = true;
+      done ? shown = true : blocked = true;
     }
   }
   // 記録の形式・整合性を確かめられないもの（画面に読取の注意が出るもの）があるときは、
@@ -60,16 +67,38 @@ Future<bool> runAttentionCheck(VaultAccess access, {DateTime? now}) async {
       // 期日の来た項目がなくなったら、出したままの通知を消す（その日に通知した記録は端末に残る）。
       await access.clearAttentionNotification(kind: 'due');
     } else if (!dueQuietHour(clock.toLocal())) {
-      await access.showAttentionNotification(
+      final done = await access.showAttentionNotification(
         key: notice.key,
         title: notice.title,
         text: notice.text,
         kind: 'due',
       );
-      shown = true;
+      done ? shown = true : blocked = true;
+    } else {
+      quiet = true;
     }
   }
-  return shown;
+  if (shown) return AttentionOutcome.shown;
+  if (blocked) return AttentionOutcome.blocked;
+  if (settings.due && !notices.dueReadable) return AttentionOutcome.unreadable;
+  return quiet ? AttentionOutcome.quiet : AttentionOutcome.nothing;
+}
+
+/// [runAttentionCheck]を行い、結果を端末へ伝える。失敗しても投げない（次の確認でやり直す）。
+/// 失敗は、エラーの種類と場所だけを残す（「設定」の「不具合の記録」に出す）。
+Future<void> runBackgroundCheck(VaultAccess access) async {
+  var result = 'failed';
+  String? detail;
+  try {
+    result = (await runAttentionCheck(access)).name;
+  } catch (error, stack) {
+    detail = [errorType(error), ...errorPlaces(stack).take(1)].join(' ');
+  }
+  try {
+    await access.finishBackgroundCheck(result: result, detail: detail);
+  } catch (_) {
+    // 終了を伝えられなくても、端末側の時間切れで片付く。
+  }
 }
 
 /// 確認待ちの通知文（アプリを開いている間に出ていない判断待ち）と、期日の通知文。それぞれなければnull。

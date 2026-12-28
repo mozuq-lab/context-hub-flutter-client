@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../app/controller.dart';
+import '../core/image_files.dart' show imageAutoBytes;
 import '../core/models.dart';
 import '../core/repository.dart';
+import 'hub_image.dart';
 import 'notice.dart';
 import 'parts.dart';
 
@@ -194,14 +196,10 @@ class _EntryCard extends StatelessWidget {
               ),
             ),
             if (entry.file case final file?)
-              sourceLink(
-                context,
-                key: Key('reference-file-${entry.inputId}'),
-                icon: Icons.attach_file,
-                label: file.label,
-                onPressed: controller.access.attachmentsSupported
-                    ? () => openHubFile(context, controller, file)
-                    : null,
+              _FileLink(
+                controller: controller,
+                file: file,
+                inputId: entry.inputId,
               ),
             for (final url in entry.urls)
               sourceLink(
@@ -269,6 +267,43 @@ class _EntryCard extends StatelessWidget {
   }
 }
 
+/// 資料に添えたファイル。画像なら、小さく見せる。
+class _FileLink extends StatelessWidget {
+  const _FileLink({
+    required this.controller,
+    required this.file,
+    required this.inputId,
+  });
+  final HubController controller;
+  final HubFile file;
+  final String inputId;
+
+  @override
+  Widget build(BuildContext context) {
+    final image = HubImageSource.file(controller, file);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        sourceLink(
+          context,
+          key: Key('reference-file-$inputId'),
+          icon: Icons.attach_file,
+          label: file.label,
+          onPressed: controller.access.attachmentsSupported
+              ? () => openHubFile(context, controller, file)
+              : null,
+        ),
+        // 大きな画像は一覧では読まない（メモを開いて見る）。
+        if (image != null && image.bytes <= imageAutoBytes)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 6),
+            child: HubImage.thumbnail(controller: controller, source: image),
+          ),
+      ],
+    );
+  }
+}
+
 class _RemovedCard extends StatelessWidget {
   const _RemovedCard({
     super.key,
@@ -296,14 +331,10 @@ class _RemovedCard extends StatelessWidget {
           children: [
             Text(entry.label, style: theme.textTheme.titleSmall),
             if (entry.file case final file?)
-              sourceLink(
-                context,
-                key: Key('reference-file-${entry.inputId}'),
-                icon: Icons.attach_file,
-                label: file.label,
-                onPressed: controller.access.attachmentsSupported
-                    ? () => openHubFile(context, controller, file)
-                    : null,
+              _FileLink(
+                controller: controller,
+                file: file,
+                inputId: entry.inputId,
               ),
             Padding(
               padding: const EdgeInsets.only(top: 4),

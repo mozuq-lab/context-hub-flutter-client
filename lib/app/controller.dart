@@ -10,6 +10,7 @@ import 'package:uuid/uuid.dart';
 import '../storage/vault_access.dart';
 import '../storage/capture_service.dart';
 import '../storage/draft_store.dart';
+import '../storage/error_log.dart';
 import '../storage/template_store.dart';
 import '../storage/basket_store.dart';
 import '../storage/recent_store.dart';
@@ -40,6 +41,7 @@ import 'dart:math' show Random;
 import '../core/parser.dart' show clip, projectIdPattern;
 import '../core/secrets.dart' show SecretPolicy;
 import '../ai/guided_services.dart';
+import '../app_version.dart';
 
 part 'controller/preferences.dart';
 part 'controller/home_state.dart';
@@ -151,12 +153,17 @@ class HubController extends ChangeNotifier {
     GuidedServices? guided,
     this.autoReloadInterval,
     this.snapshotCacheDelay = const Duration(seconds: 2),
-  }) : guidedServices = guided ?? GuidedServices.native();
+    ErrorLog? errorLog,
+  }) : guidedServices = guided ?? GuidedServices.native(),
+       errorLog = errorLog ?? ErrorLog(access, version: appVersion);
   final VaultAccess access;
   final Future<Map<String, String>> Function() sampleLoader;
 
   /// 選んで深掘りが使うClaude APIとAPIキーの保管場所。使うときだけ呼ぶ。
   final GuidedServices guidedServices;
+
+  /// 想定外のエラーの記録（端末内のみ）。残すのは`main`が`captureErrors`をつないだときだけ。
+  final ErrorLog errorLog;
   VaultLocation? location;
   HubRepository? _repository;
   HubRepository? get repository => _repository;
@@ -417,6 +424,7 @@ class HubController extends ChangeNotifier {
     _disposed = true;
     _preferenceTimer?.cancel();
     _snapshotCacheTimer?.cancel();
+    errorLog.dispose();
     _epoch++;
     super.dispose();
   }

@@ -14,6 +14,7 @@ import 'dialogs/excerpt_dialog.dart';
 import 'dialogs/guide_dialog.dart';
 import 'dialogs/memo_split_dialog.dart';
 import 'dialogs/revisit_dialog.dart';
+import 'hub_image.dart';
 import 'labels.dart';
 import 'markdown_view.dart';
 import 'notice.dart';
