@@ -239,7 +239,7 @@ extension HubIntake on HubViewState {
                   if (repo.snapshot.files.containsKey(
                     '90_system/intake/${w.requestId}.json',
                   ))
-                    'Mac miniが先に受け取りました。訂正・未解決に戻す・外すなど、その依頼に合う逆の操作をしてください。',
+                    'Mac miniが先に受け取りました。編集・未解決に戻す・外すなど、その依頼に合う逆の操作をしてください。',
                 ].join('\n'),
                 style: const TextStyle(height: 1.7),
               ),

@@ -282,7 +282,7 @@ void main() {
       expect(
         find.descendant(
           of: button,
-          matching: find.text('${hubToday(corrected.at)}のメモ（訂正あり）'),
+          matching: find.text('${hubToday(corrected.at)}のメモ（編集済み）'),
         ),
         findsOneWidget,
       );

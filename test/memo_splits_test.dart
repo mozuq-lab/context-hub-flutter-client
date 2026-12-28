@@ -452,7 +452,7 @@ void main() {
     final (c, _) = await pump(tester, files);
     await openMemo(tester, c, memoId);
     expect(find.byKey(const Key('write-correction')), findsNothing);
-    await tester.tap(find.text('最新の訂正を開く'));
+    await tester.tap(find.text('最新の文を開く'));
     await tester.pumpAndSettle();
     expect(find.textContaining('あ'), findsWidgets);
     expect(find.byKey(const Key('write-correction')), findsNothing);

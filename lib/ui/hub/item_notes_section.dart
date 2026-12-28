@@ -83,7 +83,7 @@ extension HubItemNotes on HubViewState {
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             subtitle: Text(
-              '${timeLabel(record.at ?? record.receivedAt)}${n.latest!.id == record.id ? '' : '・訂正あり'}',
+              '${timeLabel(record.at ?? record.receivedAt)}${n.latest!.id == record.id ? '' : '・編集済み'}',
             ),
             onTap: () => open(record.id),
           )

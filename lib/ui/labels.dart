@@ -101,10 +101,27 @@ String stateLabel(String state) => switch (state) {
 };
 
 /// 記録の状態の文言。本人が足した問いは、行動と分けて示す。
-String recordStateLabel(HubRecord record) =>
-    record.status == 'action' && record.isQuestion
-    ? '本人が追加した問い（AIは書き換えません）'
-    : stateLabel(record.status);
+/// 原文が届いている記録は、もうMac miniが受け取っている。処理記録がまだなければAIの読み取りを待っている。
+String recordStateLabel(HubRecord record) => switch (record.status) {
+  'action' when record.isQuestion => '本人が追加した問い（AIは書き換えません）',
+  'waiting' when !record.pending => 'AIの読み取り待ち',
+  _ => stateLabel(record.status),
+};
+
+/// 反映待ちのメモ（[HubRecord.pending]）の行に付ける印。
+String pendingMemoLabel(HubRecord record) {
+  final name = record.kind == 'correction' ? '編集の反映待ち' : '反映待ち';
+  return switch (record.status) {
+    'accepted' => '$name · Mac miniが受け取りました。同期を待っています',
+    _ => '$name · Mac miniが受け取る前です',
+  };
+}
+
+/// 反映待ちのメモの種類。ふつうのメモと作業要約は書いた人の表示で、編集は印で分かるのでnull。
+String? pendingKindLabel(HubRecord record) => switch (record.kind) {
+  'action' => record.isQuestion ? '未解決への追加' : '次の一手への追加',
+  _ => null,
+};
 
 /// 「保存と反映」の段階。保存済み → Mac miniが受け取り済み → 反映済み／失敗。
 String intakeStateLabel(String state) => switch (state) {

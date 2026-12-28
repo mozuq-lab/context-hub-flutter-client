@@ -4,7 +4,7 @@ part of '../capture_service.dart';
 class RequestTakenError extends StateError {
   RequestTakenError([super.message = text]);
   static const text =
-      'Mac miniが既に受け取っているため、取り下げられません。逆の操作（訂正・未解決に戻すなど）をしてください。';
+      'Mac miniが既に受け取っているため、取り下げられません。逆の操作（編集・未解決に戻すなど）をしてください。';
 }
 
 /// この端末が取り下げた（Inputから消した）依頼。受付の記録が後から同期されてきたら「間に合わなかった」と示すために、
@@ -179,7 +179,7 @@ extension CaptureServiceWithdraw on CaptureService {
         }
         if (result == 'started') {
           await forget();
-          throw RequestTakenError('Mac miniが既にこの依頼の受付を始めているため、取り下げませんでした。受付の記録が届いたら、逆の操作（訂正・未解決に戻すなど）をしてください。');
+          throw RequestTakenError('Mac miniが既にこの依頼の受付を始めているため、取り下げませんでした。受付の記録が届いたら、逆の操作（編集・未解決に戻すなど）をしてください。');
         }
         return result;
       });

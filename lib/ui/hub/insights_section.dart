@@ -202,7 +202,7 @@ extension HubInsights on HubViewState {
               memoLink(
                 Key('home-insight-source-${item.key}-${source.inputId}'),
                 Icons.article_outlined,
-                '${hubToday(source.at)}のメモ${source.corrected ? '（訂正あり）' : ''}',
+                '${hubToday(source.at)}のメモ${source.corrected ? '（編集済み）' : ''}',
                 source.inputId,
               ),
           ]),

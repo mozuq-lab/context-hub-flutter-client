@@ -682,7 +682,7 @@ void main() {
     expect(find.textContaining('本人が追加した行動（AIは書き換えません）'), findsWidgets);
     await tester.tap(find.byKey(const Key('write-correction')));
     await tester.pumpAndSettle();
-    expect(find.text('行動の文面を直す'), findsWidgets);
+    expect(find.text('編集'), findsWidgets);
     final field = tester.widget<TextField>(
       find.byKey(const Key('correction-text')),
     );

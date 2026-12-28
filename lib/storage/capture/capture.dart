@@ -333,6 +333,59 @@ extension CaptureServiceCapture on CaptureService {
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
   });
 
+  /// まだ受け取られていない依頼（[requestId]）の本文を書き直した、新しい依頼を保存する。前の依頼は、保存を確かめた後に
+  /// 呼び出し側が取り下げる（先に消すと、書き込みに失敗したときに文が失われる）。
+  /// 本文と、[changeProject]のときのプロジェクトのほかは、前の依頼の欄をそのまま引き継ぐ。
+  Future<CaptureResult> saveRewrite(
+    String operationId,
+    String requestId,
+    String text, {
+    bool changeProject = false,
+    String? project,
+  }) => _serial(() async {
+    if (!_uuid.hasMatch(operationId) ||
+        !requestIdPattern.hasMatch(requestId) ||
+        text.trim().isEmpty ||
+        text.length > 8000 ||
+        utf8.encode(text).length > 32000 ||
+        (project != null && !projectIdPattern.hasMatch(project))) {
+      throw const FormatException('本文は1〜8000文字で入力してください。');
+    }
+    final raw = await access.readRequest(location, requestId);
+    if (raw == null) {
+      throw StateError('編集する前のメモが見当たりません。再読込して確かめてください。');
+    }
+    final old = parseMarkdown(raw).meta;
+    if (old['request_id'] != requestId ||
+        !const ['capture', 'correct'].contains(old['operation']) ||
+        old.containsKey('attachment')) {
+      throw StateError('この依頼は編集できません。');
+    }
+    if (old['kind'] == 'action' && !validActionText(text)) {
+      throw const FormatException(
+        '行動の文面は1行・$actionTextChars文字以内で、前後に空白を付けずに入力してください。',
+      );
+    }
+    final fields = <String, dynamic>{
+      for (final e in old.entries)
+        if (!const [
+              'schema_version',
+              'request_id',
+              'source',
+              'occurred_at',
+            ].contains(e.key) &&
+            !(changeProject && e.key == 'project'))
+          e.key: e.value,
+      if (changeProject) 'project': ?project,
+    };
+    return _saveRequest(
+      operationId,
+      digest(jsonEncode(['rewrite', requestId, fields, text])),
+      fields,
+      text,
+    );
+  });
+
   /// 原文を残したまま、訂正チェーンの最新の入力（targetId）を訂正する依頼。本文は訂正後の全文。
   Future<CaptureResult> saveCorrection(
     String operationId,

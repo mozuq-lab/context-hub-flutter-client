@@ -394,6 +394,9 @@ class HubRepository {
   /// 保存したがまだ項目一覧に載っていない、項目についてのメモの依頼（項目キー→受付IDの一覧）。
   final Map<String, List<String>> _pendingItemNotes = {};
 
+  /// 保存したがまだ原文が届いていないメモ・作業要約・行動・訂正。「最近のメモ」に「反映待ち」として並べる。
+  final List<HubRecord> pendingMemos = [];
+
   /// プロジェクトID → 反映待ちの「NOWを生成版に戻す」依頼のREQ ID。
   final Map<String, String> _outstandingConflicts = {};
 

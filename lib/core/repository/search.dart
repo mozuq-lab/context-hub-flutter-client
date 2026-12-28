@@ -37,6 +37,55 @@ extension HubRepositorySearch on HubRepository {
       )
       .toList();
 
+  /// 「最近のメモ」の画面に並べる一覧。1つのメモを1行にし、編集（訂正）したメモは最新の文だけを、元のメモの日時の位置に出す。
+  /// まだ原文が届いていない保存済みのメモと編集（[pendingMemos]）も、「反映待ち」として混ぜる。
+  List<RecentMemo> get recentMemos {
+    final edits = <String, HubRecord>{
+      for (final p in pendingMemos)
+        if (p.kind == 'correction') '${p.metadata['target_id']}': p,
+    };
+    final out = <RecentMemo>[], used = <String>{};
+    for (final r in recent) {
+      final chain = _unitBySource[r.sourceId]?.chain;
+      if (chain == null) {
+        out.add(RecentMemo(r, r));
+        continue;
+      }
+      if (r.id != chain.first.id) continue;
+      final edit = edits[chain.last.sourceId];
+      if (edit != null) used.add(edit.id);
+      out.add(RecentMemo(r, edit ?? chain.last));
+    }
+    for (final p in pendingMemos) {
+      // 話ごとに分けた元のメモへの編集は、本体が断るので出さない（「保存と反映」に理由が出る）。
+      if (used.contains(p.id) || hiddenBySplit('${p.metadata['target_id']}')) {
+        continue;
+      }
+      out.add(RecentMemo(p, p));
+    }
+    // 同じ日時は、今までの並び（届いた記録が先）のまま残す。
+    final order = {for (final (i, m) in out.indexed) m: i};
+    return out..sort((a, b) {
+      final byTime = (b.root.at ?? DateTime(0)).compareTo(
+        a.root.at ?? DateTime(0),
+      );
+      return byTime != 0 ? byTime : order[a]!.compareTo(order[b]!);
+    });
+  }
+
+  /// 依頼（[requestId]）から本体が作った原文。まだ届いていなければnull。
+  HubRecord? inputOfRequest(String requestId) => _inputs.values
+      .where((r) => r.metadata['source_event_id'] == requestId)
+      .firstOrNull;
+
+  /// この記録のメモへの、反映待ちの編集。なければnull。
+  HubRecord? pendingEditOf(String recordId) {
+    final id = correctionRequestIdFor(recordId);
+    return id == null
+        ? null
+        : pendingMemos.where((p) => p.sourceId == id).firstOrNull;
+  }
+
   /// アイデアの一覧（新しい順）。本人がしまったアイデアは除く。
   List<HubRecord> get ideas => _ordered
       .where(

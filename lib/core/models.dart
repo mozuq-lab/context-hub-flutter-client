@@ -162,6 +162,10 @@ class HubRecord {
   final List<String> warnings, references;
   final Map<String, Object?> metadata;
 
+  /// 本体がまだ受け取っていない（または受け取った原文が同期されていない）、保存済みの依頼から作った記録か。
+  /// `HubRepository.pendingMemos`だけに入り、`records`にはない（開く・検索・かごの対象にしない）。
+  bool get pending => path.startsWith('Input/');
+
   /// 本人が未解決に足した問い（`kind: action`で`action_section: open`）。
   bool get isQuestion =>
       kind == 'action' &&

@@ -798,7 +798,7 @@ void main() {
     access.fail = false;
     await tester.tap(find.byKey(const Key('save-correction')));
     await tester.pumpAndSettle();
-    expect(find.text('この端末に訂正を保存しました'), findsOneWidget);
+    expect(find.text('この端末に編集を保存しました'), findsOneWidget);
     expect(access.requests.keys.single, isNot(first.requestId));
     expect(
       parseMarkdown(access.requests.values.single).body.trim(),

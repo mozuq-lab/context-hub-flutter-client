@@ -186,7 +186,7 @@ extension HubControllerCapture on HubController {
     try {
       // 結果不明の依頼が残っていると、同じチェーンへの訂正が届いているかを判断できない。
       if (pending.isNotEmpty) {
-        throw StateError('保存確認待ちの操作があります。保存と反映で確認してから訂正してください。');
+        throw StateError('保存確認待ちの操作があります。保存と反映で確認してから編集してください。');
       }
       final fresh = await _readAll(target);
       if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
@@ -198,10 +198,10 @@ extension HubControllerCapture on HubController {
         throw CorrectionTargetChanged();
       }
       if (parsed.correctionRequestIdFor(recordId) != null) {
-        throw StateError('このメモの訂正は反映待ちです。保存と反映を確認してください。');
+        throw StateError('このメモの編集は反映待ちです。保存と反映を確認してください。');
       }
       if (text.trim() == chain.last.body.trim()) {
-        throw StateError('訂正前と同じ本文です。直したい箇所を書き換えてください。');
+        throw StateError('編集する前と同じ本文です。直したい箇所を書き換えてください。');
       }
       // 行動の文面は、行動と同じく1行・200文字以内にする（本体が断るため）。
       if (chain.first.kind == 'action' && !validActionText(text)) {
@@ -210,7 +210,7 @@ extension HubControllerCapture on HubController {
       // 本体は訂正を32件まで、元のメモと訂正の合計を32000文字までに制限する。
       if (chain.length > 32 ||
           chain.fold<int>(text.length, (n, r) => n + r.body.length) > 32000) {
-        throw StateError('このメモは訂正の上限に達しています。新しいメモとして追加してください。');
+        throw StateError('このメモは編集できる回数か長さの上限に達しています。新しいメモとして追加してください。');
       }
       final result = await CaptureService(
         access,
@@ -222,6 +222,117 @@ extension HubControllerCapture on HubController {
       saving = false;
       if (!_disposed) await reload();
       _changed();
+    }
+  }
+
+  /// 反映待ちのメモ（この端末が保存し、Mac miniがまだ受け取っていない依頼）を書き直せるか。
+  /// 添えたファイルは取り下げると消えるので、ファイル付きのメモは受け取られてから編集する。
+  bool canEditPending(HubRecord memo) {
+    final status = repository?.intake
+        .where((s) => s.id == memo.sourceId)
+        .firstOrNull;
+    return status != null &&
+        status.state == 'waiting' &&
+        canWithdraw(status) &&
+        !memo.metadata.containsKey('attachment');
+  }
+
+  /// 反映待ちのメモを書き直す。新しい依頼を保存してから、前の依頼を取り下げる。
+  /// 先に受け取られていたら書き直した依頼を残さず[RequestTakenError]を投げる（受け取り後の編集に切り替えてもらう）。
+  /// 保存を確かめられなければ前の依頼は残し、同じ操作IDでもう一度呼べば続きから行う。
+  Future<CaptureResult> rewritePending(
+    String operationId,
+    String requestId,
+    String text, {
+    bool changeProject = false,
+    String? project,
+  }) async {
+    final target = location, epoch = _epoch;
+    if (target == null ||
+        repository == null ||
+        loading ||
+        saving ||
+        error != null ||
+        captureWarning != null) {
+      throw StateError('保存先と確認情報を先に確認してください。');
+    }
+    final before = ownRequests[requestId];
+    if (before == null || !access.withdrawSupported) {
+      throw StateError('この端末から保存したメモだけを編集できます。');
+    }
+    saving = true;
+    _changed();
+    try {
+      final fresh = HubRepository(await _readAll(target));
+      if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
+      repository = fresh;
+      _changed();
+      final service = CaptureService(access, target);
+      final status = fresh.intake.where((s) => s.id == requestId).firstOrNull,
+          memo = fresh.pendingMemos
+              .where((r) => r.sourceId == requestId)
+              .firstOrNull;
+      if (status == null) {
+        throw StateError('編集する前のメモが見当たりません。既に取り下げたか、同期で消えた可能性があります。');
+      }
+      if (status.state != 'waiting' || memo == null) {
+        if (const ['rejected', 'conflict', 'unknown'].contains(status.state)) {
+          throw StateError('このメモは受け付けられませんでした。保存と反映で確かめてください。');
+        }
+        await _dropRewrite(service, operationId, text);
+        throw RequestTakenError();
+      }
+      if (text.trim() == memo.body.trim() &&
+          (!changeProject || project == memo.metadata['project'])) {
+        throw StateError('編集する前と同じ内容です。直したい箇所を書き換えてください。');
+      }
+      if (changeProject && project != null) {
+        final p = fresh.projects[project];
+        if (p == null || p.merged) {
+          throw StateError('プロジェクトが変わりました。選び直してください。');
+        }
+      }
+      final result = await service.saveRewrite(
+        operationId,
+        requestId,
+        text,
+        changeProject: changeProject,
+        project: project,
+      );
+      if (!result.saved) return result;
+      try {
+        await service.withdraw(before, '編集する前の文: ${status.title}');
+      } catch (_) {
+        // 前の依頼を消せなかった。両方が受け取られて二重にならないよう、書き直した依頼の方を消す。
+        await _dropRewrite(service, operationId, text);
+        rethrow;
+      }
+      _tracked.remove(requestId);
+      _reviewOperations.removeWhere((_, value) => value == before);
+      _track(result);
+      return result;
+    } finally {
+      saving = false;
+      if (!_disposed) await reload();
+      _changed();
+    }
+  }
+
+  /// 使わないことにした書き直しの依頼を消す。まだ保存していなければ何もしない。
+  Future<void> _dropRewrite(
+    CaptureService service,
+    String operationId,
+    String text,
+  ) async {
+    final state = await service.journalState(operationId);
+    if (state == null) return;
+    try {
+      if (state != 'saved') throw StateError('保存を確かめられていません。');
+      await service.withdraw(operationId, '使わなかった編集: ${readableTitle(text)}');
+    } catch (_) {
+      throw StateError(
+        '編集する前の文が残り、編集した文も別のメモとして残っています。保存と反映で、要らない方を取り下げてください。',
+      );
     }
   }
 

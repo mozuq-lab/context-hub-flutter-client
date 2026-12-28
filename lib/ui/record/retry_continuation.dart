@@ -46,7 +46,7 @@ extension _RecordRetryContinuation on RecordView {
             const Padding(
               padding: EdgeInsets.only(top: 6),
               child: Text(
-                '訂正が届いている（または依頼中の）メモは、訂正した後のメモが整理されます。',
+                '編集した（または編集の反映を待っている）メモは、編集した後の文が整理されます。',
                 key: Key('organize-retry-superseded'),
                 style: TextStyle(fontSize: 12),
               ),

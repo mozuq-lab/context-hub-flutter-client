@@ -117,7 +117,7 @@ extension _CaptureRelated on _CaptureDialogState {
                       ?.copyWith(fontWeight: FontWeight.w500),
                 ),
                 Text(
-                  '${timeLabel(hit.root.at).split(' ').first} · $where${hit.latest.kind == 'correction' ? ' · 訂正あり' : ''}',
+                  '${timeLabel(hit.root.at).split(' ').first} · $where${hit.latest.kind == 'correction' ? ' · 編集済み' : ''}',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 Text(
@@ -147,8 +147,8 @@ extension _CaptureRelated on _CaptureDialogState {
           ),
           IconButton(
             key: Key('related-open-${hit.root.id}'),
-            // 書いている間は開いた画面の「訂正を書く」を押せないため、訂正の案内は出さない。
-            tooltip: '開く（同じ内容なら、この入力を閉じてから記録の画面で訂正を書けます）',
+            // 書いている間は開いた画面の「編集」を押せないため、編集の案内は出さない。
+            tooltip: '開く（同じ内容なら、この入力を閉じてから記録の画面で編集できます）',
             icon: const Icon(Icons.open_in_new, size: 18),
             onPressed: () => Navigator.push(
               context,

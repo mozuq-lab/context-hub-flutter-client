@@ -37,7 +37,7 @@ import '../core/periods.dart';
 
 import 'dart:math' show Random;
 
-import '../core/parser.dart' show clip, projectIdPattern;
+import '../core/parser.dart' show clip, projectIdPattern, readableTitle;
 import '../core/secrets.dart' show SecretPolicy;
 import '../ai/guided_services.dart';
 
@@ -835,5 +835,5 @@ class HubController extends ChangeNotifier {
 /// 訂正を書いている間に、同じメモへ新しい訂正が届いた。フォームを開き直して最新の本文から書き直す。
 class CorrectionTargetChanged extends StateError {
   CorrectionTargetChanged()
-    : super('このメモに新しい訂正が届いています。フォームを閉じ、最新の本文を確認してから訂正し直してください。');
+    : super('このメモには、別の編集が届いています。フォームを閉じ、最新の本文を確認してから編集し直してください。');
 }

@@ -370,7 +370,7 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('save-correction')));
     await tester.pumpAndSettle();
-    expect(find.text('この端末に訂正を保存しました'), findsOneWidget);
+    expect(find.text('この端末に編集を保存しました'), findsOneWidget);
     expect(access.requests.values.single, contains('"operation":"correct"'));
     expect(
       access.requests.values.single,

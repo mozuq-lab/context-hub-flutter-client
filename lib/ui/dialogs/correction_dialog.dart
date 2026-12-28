@@ -33,7 +33,31 @@ Future<void> showCorrection(
   }
 }
 
-/// 元のメモを残したまま、訂正後の全文を新しい入力として送るフォーム。
+/// 反映待ちのメモ（まだ受け取られていない依頼）を書き直す。
+Future<void> showPendingEdit(
+  BuildContext context,
+  HubController c,
+  HubRecord memo,
+) async {
+  if (c.composing) return;
+  c.composing = true;
+  try {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => CorrectionDialog(
+        controller: c,
+        recordId: memo.id,
+        latest: memo,
+      ),
+    );
+  } finally {
+    c.composing = false;
+  }
+}
+
+/// メモの編集のフォーム。受け取られた後のメモは、元のメモを残したまま、直した全文を新しい入力（訂正）として送る。
+/// 受け取られる前のメモ（[HubRecord.pending]）は、依頼を書き直す。その間に受け取られていたら、訂正として送る形に切り替える。
 class CorrectionDialog extends StatefulWidget {
   const CorrectionDialog({
     super.key,
@@ -44,23 +68,51 @@ class CorrectionDialog extends StatefulWidget {
   final HubController controller;
   final String recordId;
 
-  /// 訂正チェーンの最新の記録。本文を下書きにし、この入力IDを訂正対象にする。
+  /// 訂正チェーンの最新の記録か、反映待ちのメモ。本文を下書きにし、この入力ID（か依頼）を編集の対象にする。
   final HubRecord latest;
   @override
   State<CorrectionDialog> createState() => _CorrectionDialogState();
 }
 
 class _CorrectionDialogState extends State<CorrectionDialog> {
+  /// 編集の対象。反映待ちのメモが先に受け取られたら、届いた原文に切り替える。
+  late HubRecord latest = widget.latest;
+  late String recordId = widget.recordId;
   late final text = TextEditingController(text: widget.latest.body.trimRight());
+  late String? project = widget.latest.metadata['project'] as String?;
+
+  /// 反映待ちのメモなら、プロジェクトの指定も選び直せる。行動・編集（訂正）・項目についてのメモ・続き・
+  /// 作業記録の下書きは、保存先が決まっているか引き継がれるので変えない。
+  bool get canMove =>
+      latest.pending &&
+      const ['memo', 'work-summary'].contains(latest.kind) &&
+      !const [
+        'about_item',
+        'continues',
+      ].any(latest.metadata.containsKey) &&
+      !(latest.metadata['meta'] is Map &&
+          (latest.metadata['meta'] as Map).containsKey('git_draft'));
+
+  /// 先に受け取られたため、受け取り後の編集に切り替えたことの案内。
+  String? switched;
   String operation = const Uuid().v4();
 
   /// 本人が追加した行動の文面を直す。行動と同じく1行・200文字以内にする。
   late final bool action =
-      widget.controller.repository
-          ?.correctionChainOf(widget.recordId)
-          ?.first
-          .kind ==
+      (widget.latest.pending && widget.latest.kind != 'correction'
+          ? widget.latest.kind
+          : widget.controller.repository
+                ?.correctionChainOf(_targetRecordId ?? widget.recordId)
+                ?.first
+                .kind) ==
       'action';
+
+  /// 反映待ちの編集が直そうとしているメモの記録ID。
+  String? get _targetRecordId => widget.latest.pending
+      ? widget.controller.repository
+            ?.inputRecord('${widget.latest.metadata['target_id']}')
+            ?.id
+      : null;
   String? error;
   CaptureResult? result;
   bool busy = false;
@@ -73,6 +125,17 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
     super.dispose();
   }
 
+  /// 選べるプロジェクト。統合済みのものは選ばせない（今の指定だけは残す）。開いた後に消えた指定も、欄が壊れないよう残す。
+  List<({String id, String title})> get _projects {
+    final all = widget.controller.repository?.projects;
+    return [
+      for (final p in all?.values ?? const <HubProject>[])
+        if (!p.merged || p.id == project) (id: p.id, title: p.title),
+      if (project case final id? when all?.containsKey(id) != true)
+        (id: id, title: id),
+    ];
+  }
+
   Future<void> submit() async {
     if (action && !validActionText(text.text)) {
       setState(
@@ -81,7 +144,7 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
       return;
     }
     if (text.text.trim().isEmpty || text.text.length > 8000) {
-      setState(() => error = '訂正文は1〜8000文字で入力してください。');
+      setState(() => error = '本文は1〜8000文字で入力してください。');
       return;
     }
     final checked = await checkSecretsBeforeSave(
@@ -92,7 +155,7 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
     if (checked == null || !mounted) return;
     if (checked != text.text) {
       if (checked.length > 8000) {
-        setState(() => error = '伏せ字にすると8000文字を超えます。訂正文を短くしてください。');
+        setState(() => error = '伏せ字にすると8000文字を超えます。本文を短くしてください。');
         return;
       }
       if (action && !validActionText(checked)) {
@@ -106,13 +169,10 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
       error = null;
     });
     try {
-      final r = await widget.controller.requestCorrection(
-        operation,
-        widget.recordId,
-        widget.latest.sourceId,
-        text.text,
-      );
+      final r = await _send();
       if (mounted) setState(() => result = r);
+    } on RequestTakenError {
+      if (mounted) setState(_switchToReceived);
     } catch (e) {
       // 保存前に止まった場合は、本文を直してもう一度保存できる。
       if (mounted) {
@@ -126,11 +186,52 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
     }
   }
 
+  Future<CaptureResult> _send() => latest.pending
+      ? widget.controller.rewritePending(
+          operation,
+          latest.sourceId,
+          text.text,
+          changeProject: canMove,
+          project: project,
+        )
+      : widget.controller.requestCorrection(
+          operation,
+          recordId,
+          latest.sourceId,
+          text.text,
+        );
+
+  /// 書き直す前に受け取られていた。届いた原文を、受け取り後の編集の対象にする。
+  void _switchToReceived() {
+    operation = const Uuid().v4();
+    result = null;
+    final repo = widget.controller.repository,
+        input = repo?.inputOfRequest(latest.sourceId),
+        chain = input == null ? null : repo!.correctionChainOf(input.id);
+    if (chain == null) {
+      error = 'Mac miniが先に受け取り、原文の同期を待っています。書いた文はこのまま残るので、少し待ってからもう一度「保存」を押してください。';
+      return;
+    }
+    // 受け取り後の編集では、プロジェクトの指定は変えられない。
+    final moved = canMove && project != latest.metadata['project'];
+    recordId = input!.id;
+    latest = chain.last;
+    error = null;
+    switched =
+        'Mac miniが先に受け取っていました。もう一度「保存」を押すと、受け取り後のメモの編集として送ります。'
+        '${moved ? 'プロジェクトの指定は、受け取られたときのままです。' : ''}';
+  }
+
   Future<void> confirm() async {
     setState(() => busy = true);
     try {
-      final r = await widget.controller.confirm(operation);
+      // 反映待ちのメモの書き直しは、保存を確かめた後に前の依頼を取り下げるところまで続ける。
+      final r = latest.pending
+          ? await _send()
+          : await widget.controller.confirm(operation);
       if (mounted) setState(() => result = r);
+    } on RequestTakenError {
+      if (mounted) setState(_switchToReceived);
     } catch (e) {
       // 「保存と反映」で破棄した操作は、確かめる相手がない。訂正文を残したまま、保存し直せるようにする。
       final gone = await widget.controller.operationState(operation) == null;
@@ -167,18 +268,19 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
   @override
   Widget build(BuildContext context) {
     final locked = result != null;
-    // ⌘Return（Ctrl+Enter）で「訂正を保存」と同じ操作をする。
+    // ⌘Return（Ctrl+Enter）で「保存」と同じ操作をする。
     return CallbackShortcuts(
       bindings: {
         saveFormActivator: () {
           if (!busy && !locked && !targetChanged) submit();
         },
-        // Escは、訂正文を書き換えていない（変換中でもない）ときだけ「フォームを閉じる」と同じ操作をする。
-        // 書きかけの訂正を誤って捨てないため。
+        // Escは、本文を書き換えていない（変換中でもない）ときだけ「フォームを閉じる」と同じ操作をする。
+        // 書きかけの編集を誤って捨てないため。
         const SingleActivator(LogicalKeyboardKey.escape): () {
           if (!busy &&
               !text.value.composing.isValid &&
-              text.text == widget.latest.body.trimRight()) {
+              text.text == widget.latest.body.trimRight() &&
+              project == widget.latest.metadata['project']) {
             Navigator.pop(context);
           }
         },
@@ -190,7 +292,7 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
         child: PopScope(
           canPop: !busy,
           child: HubAlertDialog(
-            title: Text(action ? '行動の文面を直す' : 'メモを訂正する'),
+            title: Text(action ? '行動の文面を編集' : 'メモを編集'),
             onClose: busy ? null : () => Navigator.pop(context),
             content: SizedBox(
               width: 620,
@@ -199,15 +301,19 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (!latest.pending) ...[
+                      Text(
+                        '編集の対象: ${latest.sourceId}',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     Text(
-                      '訂正対象: ${widget.latest.sourceId}',
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      action
+                      latest.pending
+                          ? 'Mac miniが受け取る前なので、保存すると前の文と入れ替わります。前の文は記録に残りません。'
+                          : action
                           ? '直した後の文面を1行で書いてください。元の文面は原文に残ります。Mac miniで処理されると現状の次の一手が直した文面になります。付けた日付は直した後の行動に引き継がれます。'
-                          : '訂正後の全文を書いてください。元のメモは残り、訂正として追加されます。Mac miniのAIが読み取るまで、要約や現状は訂正前の内容のままです。',
+                          : '直した後の全文を書いてください。一覧には最新の文が出ます。元の文も記録として残ります。Mac miniのAIが読み取るまで、要約や現状は編集する前の内容のままです。',
                       style: noteStyle(context),
                     ),
                     const SizedBox(height: 16),
@@ -231,6 +337,42 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
                       ),
                       onChanged: action ? (_) => setState(() {}) : null,
                     ),
+                    if (canMove) ...[
+                      fieldGap,
+                      DropdownButtonFormField<String>(
+                        key: const Key('correction-project'),
+                        initialValue: project ?? '',
+                        isExpanded: true,
+                        style: fieldTextStyle(context),
+                        decoration: const InputDecoration(
+                          labelText: 'プロジェクト（任意）',
+                        ),
+                        items: [
+                          const DropdownMenuItem(
+                            value: '',
+                            child: Text('指定しない'),
+                          ),
+                          for (final p in _projects)
+                            DropdownMenuItem(
+                              value: p.id,
+                              child: Text(
+                                p.title,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ],
+                        onChanged: locked || busy
+                            ? null
+                            : (v) => setState(
+                                () => project = v == '' ? null : v,
+                              ),
+                      ),
+                    ],
+                    if (switched != null && result == null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: NoticeBox(switched!),
+                      ),
                     if (error != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 12),
@@ -241,7 +383,7 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
                         padding: const EdgeInsets.only(top: 12),
                         child: NoticeBox(
                           result!.saved
-                              ? 'この端末に訂正を保存しました'
+                              ? 'この端末に編集を保存しました'
                               : uncertainSaveText(result!),
                         ),
                       ),
@@ -270,7 +412,7 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
                 FilledButton(
                   key: const Key('save-correction'),
                   onPressed: busy ? null : submit,
-                  child: const Text('訂正を保存'),
+                  child: const Text('保存'),
                 ),
               if (locked && result?.saved != true)
                 FilledButton(

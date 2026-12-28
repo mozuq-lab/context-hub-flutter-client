@@ -5,11 +5,15 @@ import 'package:flutter/material.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/repository.dart';
+import '../dialogs/correction_dialog.dart';
 import '../dialogs/guide_dialog.dart';
+import '../dialogs/pending_memo_dialog.dart';
 import '../labels.dart';
+import '../notice.dart';
 import '../parts.dart';
 import '../record_view.dart';
 import 'hub_view.dart';
+import 'intake_page.dart';
 import 'item_detail_page.dart';
 import 'search_page.dart';
 
@@ -212,11 +216,13 @@ extension HubCommon on HubViewState {
     Key? key,
     List<String>? words,
     String? badge,
+    HubRecord? root,
   }) {
     final theme = Theme.of(context);
+    if (r.pending) badge = pendingMemoLabel(r);
     return InkWell(
       key: key,
-      onTap: () => open(r.id),
+      onTap: () => r.pending ? openPendingMemo(r) : open(r.id),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 6, 12),
         child: Row(
@@ -241,8 +247,11 @@ extension HubCommon on HubViewState {
                         searchKindLabels[HubRepository.searchKindOf(r)] ??
                             r.kind,
                       originLabel(r.origin),
-                      recordStateLabel(r),
-                      compactWhen(r),
+                      if (!r.pending)
+                        recordStateLabel(r)
+                      else
+                        ?pendingKindLabel(r),
+                      compactWhen(root ?? r),
                     ].join(' · '),
                     style: theme.textTheme.bodySmall,
                   ),
@@ -277,8 +286,9 @@ extension HubCommon on HubViewState {
                 ],
               ),
             ),
-            if (HubRepository.bundleKinds.contains(r.kind))
-              BasketToggle(controller: c, record: r),
+            if (!(root ?? r).pending &&
+                HubRepository.bundleKinds.contains(r.kind))
+              BasketToggle(controller: c, record: root ?? r),
             Icon(
               Icons.chevron_right,
               size: 20,
@@ -288,6 +298,38 @@ extension HubCommon on HubViewState {
         ),
       ),
     );
+  }
+
+  /// 「最近のメモ」の行。1つのメモを1行にし、編集したメモは最新の文を元のメモの日時で出す。
+  Widget recentList(Iterable<RecentMemo> memos) => groupCard([
+    for (final m in memos)
+      KeyedSubtree(
+        key: ValueKey('record-row-${m.shown.id}'),
+        child: recordRow(
+          m.shown,
+          root: m.root,
+          badge: m.edited ? '編集済み' : null,
+        ),
+      ),
+  ]);
+
+  /// 反映待ちのメモの本文を開く。この端末から保存した受け取り前のメモは、そこから編集・取り下げができる。
+  Future<void> openPendingMemo(HubRecord memo) async {
+    final choice = await showDialog<PendingMemoChoice>(
+      context: context,
+      builder: (_) => PendingMemoDialog(controller: c, memo: memo),
+    );
+    if (choice == null || !mounted) return;
+    if (choice == PendingMemoChoice.edit) {
+      await showPendingEdit(context, c, memo);
+      return;
+    }
+    final status = repo.intake.where((s) => s.id == memo.sourceId).firstOrNull;
+    if (status == null) {
+      notice(context, 'このメモの依頼が見当たりません。保存と反映で確かめてください。');
+      return;
+    }
+    await withdrawRequest(status);
   }
 
   /// 記録の一覧。1枚の面に行を並べ、行の間に細い線を引く（1件ずつの枠を並べるより軽く、目で追いやすい）。
@@ -366,7 +408,10 @@ extension HubCommon on HubViewState {
   List<Widget> recordsView(String page) {
     final children = <Widget>[];
     final ideas = page == 'ideas';
-    final records = ideas ? repo.ideas : repo.recent;
+    final records = ideas ? repo.ideas : const <HubRecord>[],
+        memos = ideas ? const <RecentMemo>[] : repo.recentMemos,
+        count = records.length + memos.length,
+        waiting = memos.where((m) => m.shown.pending).length;
     children.add(
       title(
         ideas ? 'アイデア' : '最近のメモ',
@@ -374,7 +419,7 @@ extension HubCommon on HubViewState {
       ),
     );
     final closed = ideas ? repo.closedIdeaRecords : const <HubRecord>[];
-    if (records.isEmpty) {
+    if (count == 0) {
       children.add(
         emptyText(
           context,
@@ -386,16 +431,22 @@ extension HubCommon on HubViewState {
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: Text(
-            '${records.length}件（新しい順）',
+            [
+              '$count件（新しい順）',
+              if (waiting > 0) 'うち反映待ち$waiting件',
+            ].join(' · '),
+            key: const Key('records-count'),
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ),
       );
       children.add(
-        recordList(records.take(shown), badgeOf: ideas ? ideaBadge : null),
+        ideas
+            ? recordList(records.take(shown), badgeOf: ideaBadge)
+            : recentList(memos.take(shown)),
       );
     }
-    children.add(moreButton(records.length));
+    children.add(moreButton(count));
     if (closed.isNotEmpty) children.addAll(closedIdeasSection(closed));
     return children;
   }

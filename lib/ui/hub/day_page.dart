@@ -379,7 +379,7 @@ extension HubDays on HubViewState {
                           : i.root.at == null
                           ? null
                           : _time(i.root.at!),
-                      if (i.corrected) '訂正あり',
+                      if (i.corrected) '編集済み',
                       for (final p in i.projects) repo.dayPlaceTitle(p),
                     ].whereType<String>().join(' · '),
                   ),
