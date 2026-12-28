@@ -30,6 +30,19 @@ class LiveAccess extends MemoryUIAccess {
   /// 依頼を消すときの本体の状態（nullなら消せる）。
   String? taken;
 
+  /// この受付IDの依頼を消そうとすると失敗する（回数）。[removes]なら、消えた後に結果だけが届かない。
+  final failing = <String, int>{};
+  bool removes = false;
+
+  /// この受付IDの依頼を読めない。
+  final unreadable = <String>{};
+
+  @override
+  Future<String?> readRequest(VaultLocation l, String id) async =>
+      unreadable.contains(id)
+      ? throw const FileSystemException('読めません')
+      : await super.readRequest(l, id);
+
   @override
   Future<VaultSnapshot> readSnapshot(VaultLocation location) async =>
       VaultSnapshot({
@@ -43,7 +56,14 @@ class LiveAccess extends MemoryUIAccess {
     VaultLocation l,
     String id,
     String expectedSha256,
-  ) async => taken ?? await super.withdrawRequest(l, id, expectedSha256);
+  ) async {
+    if ((failing[id] ?? 0) > 0) {
+      failing[id] = failing[id]! - 1;
+      if (removes) requests.remove(id);
+      throw const FileSystemException('消せません');
+    }
+    return taken ?? await super.withdrawRequest(l, id, expectedSha256);
+  }
 
   /// 本体が依頼を受け取る。[synced]がfalseなら、作られた原文はまだ届いていない。
   void accept(String requestId, {bool synced = true, String id = newInput}) {
@@ -262,7 +282,10 @@ void main() {
       expect(doc.meta['request_id'], req(op2));
       expect(doc.meta['source'], 'context-hub-client/$op2');
       expect(c.repository!.pendingMemos.single.body, '正しいメモ');
-      expect(c.withdrawnRequests.single.title, '編集する前の文: 書き間違えたメモ');
+      // 書いた日時は引き継ぐ。取り下げの記録に前の文は残さない。
+      expect(doc.meta['occurred_at'], old.metadata['occurred_at']);
+      expect(c.withdrawnRequests.single.title, '編集する前のメモ');
+      expect(access.states.values.any((v) => v.contains('replaces')), isFalse);
       // 書き直したメモも、もう一度編集できる。プロジェクトの指定を外すこともできる。
       await c.rewritePending(op3, req(op2), '正しいメモ', changeProject: true);
       expect(
@@ -321,6 +344,131 @@ void main() {
         ),
       );
       expect(access.requests.keys, [req(op1), req(op2)]);
+    });
+
+    /// 書き直しの保存を確かめられないまま止まった状態にする。
+    Future<HubRecord> uncertainRewrite() async {
+      final old = await memo('前の文');
+      access.unreadable.add(req(op2));
+      final result = await c.rewritePending(op2, old.sourceId, '直した文');
+      expect(result.saved, isFalse);
+      expect(access.requests.keys, [req(op1), req(op2)]);
+      return old;
+    }
+
+    test('結果不明の書き直しを後から確かめると、前の依頼も取り下げる', () async {
+      await uncertainRewrite();
+      // 別の書き直しは重ねられない。
+      await expectLater(
+        c.rewritePending(op3, req(op1), '別の文'),
+        throwsStateError,
+      );
+      access.unreadable.clear();
+      expect((await c.confirm(op2)).saved, isTrue);
+      await c.reload();
+      expect(access.requests.keys, [req(op2)]);
+      expect(c.repository!.pendingMemos.single.body, '直した文');
+      expect(access.states.values.any((v) => v.contains('replaces')), isFalse);
+    });
+
+    test('保存の後に止まっても、次に開いたときに前の依頼を取り下げる', () async {
+      final old = await memo('前の文');
+      final service = CaptureService(access, c.location!);
+      expect(
+        (await service.saveRewrite(op2, old.sourceId, '直した文')).saved,
+        isTrue,
+      );
+      expect(access.requests, hasLength(2));
+      final next = HubController(
+        access,
+        sampleLoader: () async => fixtureFiles(),
+      );
+      addTearDown(next.dispose);
+      await next.useSample();
+      expect(access.requests.keys, [req(op2)]);
+      expect(next.repository!.pendingMemos.single.body, '直した文');
+    });
+
+    test('続きを行う前に前の依頼が受け取られたら、書いた文を失わないよう両方を残す', () async {
+      final old = await memo('前の文');
+      final service = CaptureService(access, c.location!);
+      await service.saveRewrite(op2, old.sourceId, '直した文');
+      access.accept(old.sourceId);
+      await c.reload();
+      expect(access.requests.keys, [req(op1), req(op2)]);
+      expect(access.states.values.any((v) => v.contains('replaces')), isFalse);
+    });
+
+    test('前の依頼を一時的に消せなければ書き直しを消し、新しい操作IDで保存し直せる', () async {
+      final old = await memo('前の文');
+      access.failing[req(op1)] = 1;
+      await expectLater(
+        c.rewritePending(op2, old.sourceId, '直した文'),
+        throwsA(isA<RewriteDropped>()),
+      );
+      expect(access.requests.keys, [req(op1)]);
+      expect(
+        (await c.rewritePending(op3, old.sourceId, '直した文')).saved,
+        isTrue,
+      );
+      expect(access.requests.keys, [req(op3)]);
+    });
+
+    test('前の依頼を消せたか分からないときは、書き直した依頼を残す', () async {
+      final old = await memo('前の文');
+      access
+        ..failing[req(op1)] = 1
+        ..removes = true;
+      final service = CaptureService(access, c.location!);
+      await service.saveRewrite(op2, old.sourceId, '直した文');
+      access.unreadable.add(req(op1));
+      await service.retireOriginal(op2, old.sourceId);
+      expect(access.requests.keys, [req(op2)]);
+      expect(await service.unfinishedOriginal(op2), old.sourceId);
+      access.unreadable.clear();
+      await c.reload();
+      expect(access.requests.keys, [req(op2)]);
+      expect(await service.unfinishedOriginal(op2), isNull);
+    });
+
+    test('結果不明の間に前の依頼が受け取られたら、書き直しを片付けて受け取り後の編集に移す', () async {
+      final old = await uncertainRewrite();
+      access
+        ..accept(old.sourceId)
+        ..unreadable.clear();
+      await expectLater(
+        c.rewritePending(op2, old.sourceId, '直した文'),
+        throwsA(isA<RequestTakenError>()),
+      );
+      expect(access.requests.keys, [req(op1)]);
+      expect(c.pending, isEmpty);
+    });
+
+    test('受け取りの記録より先に原文が届いたら、1行にまとめて書き直さない', () async {
+      final old = await memo('先に届くメモ');
+      access.accept(old.sourceId);
+      access.remote.remove('90_system/intake/${old.sourceId}.json');
+      await c.reload();
+      expect(c.repository!.pendingMemos, isEmpty);
+      expect(
+        c.repository!.recentMemos.where((m) => m.shown.body == '先に届くメモ'),
+        hasLength(1),
+      );
+      await expectLater(
+        c.rewritePending(op2, old.sourceId, '直した文'),
+        throwsA(isA<RequestTakenError>()),
+      );
+      expect(access.requests.keys, [req(op1)]);
+    });
+
+    test('反映待ちの編集を、編集する前の文には戻せない', () async {
+      final target = input(c.repository!, questionInput);
+      await c.requestCorrection(op1, target.id, questionInput, '直した文');
+      await expectLater(
+        c.rewritePending(op2, req(op1), target.body.trim()),
+        throwsStateError,
+      );
+      expect(access.requests.keys, [req(op1)]);
     });
 
     test('ほかの端末のメモとファイルを添えたメモは編集できない', () async {
@@ -454,6 +602,11 @@ void main() {
     await tester.tap(find.byKey(const Key('save-correction')));
     await tester.pumpAndSettle();
     expect(find.textContaining('原文の同期を待っています'), findsWidgets);
+    // 待っている間は、押し直しても依頼を書かない。
+    final written = access.writes;
+    await tester.tap(find.byKey(const Key('save-correction')));
+    await tester.pumpAndSettle();
+    expect(access.writes, written);
     access.accept(req(op1));
     await tester.tap(find.byKey(const Key('save-correction')));
     await tester.pumpAndSettle();

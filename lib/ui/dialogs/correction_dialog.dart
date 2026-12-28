@@ -93,6 +93,9 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
       !(latest.metadata['meta'] is Map &&
           (latest.metadata['meta'] as Map).containsKey('git_draft'));
 
+  /// 反映待ちのメモが先に受け取られたと分かり、原文が届くのを待っている。
+  bool _taken = false;
+
   /// 先に受け取られたため、受け取り後の編集に切り替えたことの案内。
   String? switched;
   String operation = const Uuid().v4();
@@ -169,10 +172,23 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
       error = null;
     });
     try {
+      // 先に受け取られたと分かった後は、原文が届くまで書かずに待つ（書いては消す依頼を同期に載せない）。
+      if (_taken) {
+        await widget.controller.reload();
+        if (mounted) setState(_switchToReceived);
+        return;
+      }
       final r = await _send();
       if (mounted) setState(() => result = r);
     } on RequestTakenError {
       if (mounted) setState(_switchToReceived);
+    } on RewriteDropped catch (e) {
+      if (mounted) {
+        setState(() {
+          _unlock();
+          error = e.message;
+        });
+      }
     } catch (e) {
       // 保存前に止まった場合は、本文を直してもう一度保存できる。
       if (mounted) {
@@ -205,15 +221,24 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
   void _switchToReceived() {
     operation = const Uuid().v4();
     result = null;
+    _taken = true;
     final repo = widget.controller.repository,
         input = repo?.inputOfRequest(latest.sourceId),
         chain = input == null ? null : repo!.correctionChainOf(input.id);
     if (chain == null) {
-      error = 'Mac miniが先に受け取り、原文の同期を待っています。書いた文はこのまま残るので、少し待ってからもう一度「保存」を押してください。';
+      final refused = repo?.intake.any(
+        (s) =>
+            s.id == latest.sourceId &&
+            const ['rejected', 'conflict'].contains(s.state),
+      );
+      error = refused == true
+          ? '編集する前のメモは、Mac miniに受け付けられませんでした。理由は「保存と反映」で確かめられます。書いた文をコピーして、新しいメモとして追加してください。'
+          : 'Mac miniが先に受け取り、原文の同期を待っています。書いた文はこのまま残るので、少し待ってからもう一度「保存」を押してください。';
       return;
     }
     // 受け取り後の編集では、プロジェクトの指定は変えられない。
     final moved = canMove && project != latest.metadata['project'];
+    _taken = false;
     recordId = input!.id;
     latest = chain.last;
     error = null;
@@ -232,6 +257,13 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
       if (mounted) setState(() => result = r);
     } on RequestTakenError {
       if (mounted) setState(_switchToReceived);
+    } on RewriteDropped catch (e) {
+      if (mounted) {
+        setState(() {
+          _unlock();
+          error = e.message;
+        });
+      }
     } catch (e) {
       // 「保存と反映」で破棄した操作は、確かめる相手がない。訂正文を残したまま、保存し直せるようにする。
       final gone = await widget.controller.operationState(operation) == null;
@@ -310,7 +342,7 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
                     ],
                     Text(
                       latest.pending
-                          ? 'Mac miniが受け取る前なので、保存すると前の文と入れ替わります。前の文は記録に残りません。'
+                          ? 'Mac miniが受け取る前なので、保存すると前の文と入れ替わります。前の文は、メモの記録には残りません。'
                           : action
                           ? '直した後の文面を1行で書いてください。元の文面は原文に残ります。Mac miniで処理されると現状の次の一手が直した文面になります。付けた日付は直した後の行動に引き継がれます。'
                           : '直した後の全文を書いてください。一覧には最新の文が出ます。元の文も記録として残ります。Mac miniのAIが読み取るまで、要約や現状は編集する前の内容のままです。',

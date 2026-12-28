@@ -37,7 +37,7 @@ import '../core/periods.dart';
 
 import 'dart:math' show Random;
 
-import '../core/parser.dart' show clip, projectIdPattern, readableTitle;
+import '../core/parser.dart' show clip, projectIdPattern;
 import '../core/secrets.dart' show SecretPolicy;
 import '../ai/guided_services.dart';
 
@@ -496,6 +496,7 @@ class HubController extends ChangeNotifier {
         if (still()) {
           ownRequests = own;
           withdrawnRequests = withdrawn;
+          await _resumeRewrites(service, target, still);
         }
       } catch (_) {
         if (still()) {
@@ -830,6 +831,11 @@ class HubController extends ChangeNotifier {
         // 本人が書いた現在地は、読んで確かめる変化に数えない。
         if (!entry.own) ?SeenItem.of(section, entry),
   ];
+}
+
+/// 反映待ちのメモを書き直せず、書き直した依頼を消した。その操作IDはもう使えないので、フォームは新しい操作IDで送り直す。
+class RewriteDropped extends StateError {
+  RewriteDropped(super.message);
 }
 
 /// 訂正を書いている間に、同じメモへ新しい訂正が届いた。フォームを開き直して最新の本文から書き直す。

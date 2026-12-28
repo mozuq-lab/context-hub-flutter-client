@@ -27,6 +27,8 @@ void _pendingMemo(HubRepository repo, _IntakeRead read) {
       since == null ||
       repo.snapshot.loadedAt.difference(since) > _awaitingInputLimit;
   if (item.state != 'waiting' && (item.state != 'accepted' || synced)) return;
+  // 受け取りの記録より先に原文が届いていれば、もう受け取られている（同じメモを2行にしない）。
+  if (repo.inputOfRequest(item.id) != null) return;
   final kind = m['operation'] == 'correct' ? 'correction' : m['kind'];
   if (!const [
     'memo',

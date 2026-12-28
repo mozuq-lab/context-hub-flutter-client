@@ -74,9 +74,7 @@ extension HubRepositorySearch on HubRepository {
   }
 
   /// 依頼（[requestId]）から本体が作った原文。まだ届いていなければnull。
-  HubRecord? inputOfRequest(String requestId) => _inputs.values
-      .where((r) => r.metadata['source_event_id'] == requestId)
-      .firstOrNull;
+  HubRecord? inputOfRequest(String requestId) => _inputByEvent[requestId];
 
   /// この記録のメモへの、反映待ちの編集。なければnull。
   HubRecord? pendingEditOf(String recordId) {

@@ -925,6 +925,12 @@ class HubRepository {
             (b.root.at ?? DateTime(0)).compareTo(a.root.at ?? DateTime(0)),
       );
 
+  /// 受付ID（原文の`source_event_id`）→ その依頼から作られた原文。
+  late final Map<String, HubRecord> _inputByEvent = {
+    for (final r in _inputs.values)
+      if (r.metadata['source_event_id'] case final String id) id: r,
+  };
+
   /// 原文の入力ID → その入力を含む訂正チェーン。検索の帰属判定と訂正で引く。
   late final Map<String, _Unit> _unitBySource = {
     for (final unit in [..._units, ..._hiddenUnits])
