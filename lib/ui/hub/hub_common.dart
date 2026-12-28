@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../app/controller.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/repository.dart';
@@ -315,21 +316,25 @@ extension HubCommon on HubViewState {
 
   /// 反映待ちのメモの本文を開く。この端末から保存した受け取り前のメモは、そこから編集・取り下げができる。
   Future<void> openPendingMemo(HubRecord memo) async {
-    final choice = await showDialog<PendingMemoChoice>(
-      context: context,
-      builder: (_) => PendingMemoDialog(controller: c, memo: memo),
-    );
-    if (choice == null || !mounted) return;
-    if (choice == PendingMemoChoice.edit) {
+    final choice = await c.holdRewrites(() async {
+      final choice = await showDialog<PendingMemoChoice>(
+        context: context,
+        builder: (_) => PendingMemoDialog(controller: c, memo: memo),
+      );
+      if (choice != PendingMemoChoice.withdraw || !mounted) return choice;
+      final status = repo.intake
+          .where((s) => s.id == memo.sourceId)
+          .firstOrNull;
+      if (status == null) {
+        notice(context, 'このメモの依頼が見当たりません。保存と反映で確かめてください。');
+      } else {
+        await withdrawRequest(status);
+      }
+      return choice;
+    });
+    if (choice == PendingMemoChoice.edit && mounted) {
       await showPendingEdit(context, c, memo);
-      return;
     }
-    final status = repo.intake.where((s) => s.id == memo.sourceId).firstOrNull;
-    if (status == null) {
-      notice(context, 'このメモの依頼が見当たりません。保存と反映で確かめてください。');
-      return;
-    }
-    await withdrawRequest(status);
   }
 
   /// 記録の一覧。1枚の面に行を並べ、行の間に細い線を引く（1件ずつの枠を並べるより軽く、目で追いやすい）。

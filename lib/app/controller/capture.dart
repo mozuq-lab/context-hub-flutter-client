@@ -268,7 +268,16 @@ extension HubControllerCapture on HubController {
       if (status == null) {
         // 前回の続きを済ませていた（前の依頼を消した後）なら、書き直した依頼の結果を返す。
         if (await service.journalState(operationId) == 'saved') {
-          return await service.confirm(operationId);
+          final result = await service.confirm(operationId),
+              saved = fresh.pendingMemos
+                  .where((r) => r.sourceId == result.requestId)
+                  .firstOrNull;
+          // その後に書き足した文は、まだ保存していない。保存したことにしない。
+          if (saved?.body.trim() != text.trim() ||
+              (changeProject && saved?.metadata['project'] != project)) {
+            throw RewriteAlreadySaved(result.requestId);
+          }
+          return result;
         }
         throw StateError('編集する前のメモが見当たりません。既に取り下げたか、同期で消えた可能性があります。');
       }
@@ -295,8 +304,12 @@ extension HubControllerCapture on HubController {
           throw StateError('プロジェクトが変わりました。選び直してください。');
         }
       }
-      // このメモ自体が書き直しで、その前の依頼がまだ残っているかもしれない。先にその後始末を済ませる（3つ目を重ねない）。
-      if (await service.unfinishedOriginal(before) != null) {
+      // このメモの書き直しか、このメモが書き直した前の依頼がまだ残っていれば、先にその後始末を済ませる（3つ目を重ねない）。
+      await service.journalRequests();
+      if (service.unfinishedRewrites.entries.any(
+        (e) =>
+            e.key == before || (e.value == requestId && e.key != operationId),
+      )) {
         throw StateError('前の編集の保存がまだ終わっていません。少し待ってから、もう一度「保存」を押してください。');
       }
       final result = await service.saveRewrite(
@@ -348,41 +361,73 @@ extension HubControllerCapture on HubController {
     }
   }
 
+  /// [body]（取り下げるかを尋ねるなど）の間は、書き直しの続きを行わない。
+  /// 残す方を選んでもらっている間に前の依頼が消えると、書き直した依頼の取り下げで両方が消えるため。
+  Future<T> holdRewrites<T>(Future<T> Function() body) async {
+    _rewriteHolds++;
+    try {
+      return await body();
+    } finally {
+      _rewriteHolds--;
+    }
+  }
+
   /// 前の依頼の取り下げまで済んでいない書き直し（保存確認待ちから確かめた・途中でアプリが止まった）の続きを行う。
   /// 前の依頼が先に受け取られていたら、書いた文を失わないよう両方を残す。
+  /// 失敗しても読み込みは止めず、次の読み込みでもう一度試す。
   Future<void> _resumeRewrites(
     CaptureService service,
     VaultLocation target,
     bool Function() still,
   ) async {
     final repo = repository;
-    if (service.unfinishedRewrites.isEmpty || saving || repo == null) return;
-    var changed = false;
-    for (final e in {...service.unfinishedRewrites}.entries) {
-      try {
-        final waiting =
-            repo.intake.any((s) => s.id == e.value && s.state == 'waiting') &&
-            repo.inputOfRequest(e.value) == null;
-        if (!waiting || withdrawnRequests.any((w) => w.operationId == e.key)) {
-          await service.finishRewrite(e.key);
-          continue;
-        }
-        // 書き直した依頼が残っていると確かめてから、前の依頼を消す。
-        if (!(await service.confirm(e.key)).saved || !still()) continue;
-        await service.retireOriginal(e.key, e.value);
-        changed = true;
-      } on RequestTakenError {
-        await service.finishRewrite(e.key);
-      } catch (_) {
-        // 次の読み込みでもう一度試す。
-      }
+    if (service.unfinishedRewrites.isEmpty ||
+        saving ||
+        _rewriteHolds > 0 ||
+        repo == null) {
+      return;
     }
-    if (!changed || !still()) return;
-    final data = await access.refreshSnapshot(target, repo.snapshot),
-        withdrawn = await service.withdrawn();
-    if (!still()) return;
-    repository = HubRepository(data);
-    withdrawnRequests = withdrawn;
+    // 続きを行う間は、ほかの保存や取り下げを始めさせない。
+    saving = true;
+    _changed();
+    var changed = false;
+    try {
+      for (final e in {...service.unfinishedRewrites}.entries) {
+        if (!still() || _rewriteHolds > 0) break;
+        try {
+          final old = repo.intake.where((s) => s.id == e.value).firstOrNull;
+          // 一覧にないだけでは、消えたのか読めなかったのか分からない。ないと確かめられたときだけやめる。
+          final gone = old == null
+              ? await access.readRequest(target, e.value) == null
+              : old.state != 'waiting' || repo.inputOfRequest(e.value) != null;
+          if (gone) {
+            await service.finishRewrite(e.key);
+            continue;
+          }
+          // 書き直した依頼が残っていると確かめてから、前の依頼を消す。
+          if (old == null || !(await service.confirm(e.key)).saved) continue;
+          if (!still() || _rewriteHolds > 0) break;
+          changed = true;
+          await service.retireOriginal(e.key, e.value);
+        } on RequestTakenError {
+          await service.finishRewrite(e.key).catchError((Object _) {});
+        } catch (_) {
+          // 次の読み込みでもう一度試す。
+        }
+      }
+      if (!changed || !still()) return;
+      final data = await access.refreshSnapshot(target, repo.snapshot);
+      _inheritFullRead(data, repo.snapshot);
+      final withdrawn = await service.withdrawn();
+      if (!still()) return;
+      repository = HubRepository(data);
+      withdrawnRequests = withdrawn;
+    } catch (_) {
+      // 表示は次の読み込みで合わせる。
+    } finally {
+      saving = false;
+      _changed();
+    }
   }
 
   Future<CaptureResult> confirm(String operation) async {

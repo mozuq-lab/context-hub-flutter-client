@@ -125,6 +125,10 @@ extension CaptureServiceWithdraw on CaptureService {
         if (j['state'] != 'saved') {
           throw StateError('保存を確かめていない依頼は取り下げられません。先に保存と反映で確かめてください。');
         }
+        // 書き直した依頼を取り下げるなら、前の依頼を消す続きもやめる（両方が消えて、書いた文がどこにも残らなくなるため）。
+        if (j.remove('replaces') != null) {
+          await access.writeState('$operationId.json', jsonEncode(j));
+        }
         final requestId = j['requestId'] as String;
         final items = await _readWithdrawn();
         // 取り下げを残した後に止まった（ファイルが残った）ときは、残した記録のまま消し直す。

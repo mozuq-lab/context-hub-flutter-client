@@ -93,8 +93,8 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
       !(latest.metadata['meta'] is Map &&
           (latest.metadata['meta'] as Map).containsKey('git_draft'));
 
-  /// 反映待ちのメモが先に受け取られたと分かり、原文が届くのを待っている。
-  bool _taken = false;
+  /// 先に受け取られたと分かり、原文が届くのを待っている依頼の受付ID。
+  String? _taken;
 
   /// 先に受け取られたため、受け取り後の編集に切り替えたことの案内。
   String? switched;
@@ -173,15 +173,15 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
     });
     try {
       // 先に受け取られたと分かった後は、原文が届くまで書かずに待つ（書いては消す依頼を同期に載せない）。
-      if (_taken) {
+      if (_taken case final taken?) {
         await widget.controller.reload();
-        if (mounted) setState(_switchToReceived);
+        if (mounted) setState(() => _switchToReceived(taken));
         return;
       }
       final r = await _send();
       if (mounted) setState(() => result = r);
     } on RequestTakenError {
-      if (mounted) setState(_switchToReceived);
+      if (mounted) setState(() => _switchToReceived(latest.sourceId));
     } on RewriteDropped catch (e) {
       if (mounted) {
         setState(() {
@@ -189,6 +189,8 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
           error = e.message;
         });
       }
+    } on RewriteAlreadySaved catch (e) {
+      if (mounted) setState(() => _switchToSaved(e.requestId));
     } catch (e) {
       // 保存前に止まった場合は、本文を直してもう一度保存できる。
       if (mounted) {
@@ -217,18 +219,30 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
           text.text,
         );
 
+  /// 前に保存した書き直しが残っていた。その依頼（受け取られていれば原文）を、続きの編集の対象にする。
+  void _switchToSaved(String requestId) {
+    final memo = widget.controller.repository?.pendingMemos
+        .where((r) => r.sourceId == requestId)
+        .firstOrNull;
+    if (memo == null) return _switchToReceived(requestId);
+    _unlock();
+    latest = memo;
+    recordId = memo.id;
+    switched = '途中まで書いた文が、先に保存されていました。もう一度「保存」を押すと、いまの文と入れ替わります。';
+  }
+
   /// 書き直す前に受け取られていた。届いた原文を、受け取り後の編集の対象にする。
-  void _switchToReceived() {
+  void _switchToReceived(String requestId) {
     operation = const Uuid().v4();
     result = null;
-    _taken = true;
+    _taken = requestId;
     final repo = widget.controller.repository,
-        input = repo?.inputOfRequest(latest.sourceId),
+        input = repo?.inputOfRequest(requestId),
         chain = input == null ? null : repo!.correctionChainOf(input.id);
     if (chain == null) {
       final refused = repo?.intake.any(
         (s) =>
-            s.id == latest.sourceId &&
+            s.id == requestId &&
             const ['rejected', 'conflict'].contains(s.state),
       );
       error = refused == true
@@ -238,7 +252,7 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
     }
     // 受け取り後の編集では、プロジェクトの指定は変えられない。
     final moved = canMove && project != latest.metadata['project'];
-    _taken = false;
+    _taken = null;
     recordId = input!.id;
     latest = chain.last;
     error = null;
@@ -256,7 +270,7 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
           : await widget.controller.confirm(operation);
       if (mounted) setState(() => result = r);
     } on RequestTakenError {
-      if (mounted) setState(_switchToReceived);
+      if (mounted) setState(() => _switchToReceived(latest.sourceId));
     } on RewriteDropped catch (e) {
       if (mounted) {
         setState(() {
@@ -264,6 +278,8 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
           error = e.message;
         });
       }
+    } on RewriteAlreadySaved catch (e) {
+      if (mounted) setState(() => _switchToSaved(e.requestId));
     } catch (e) {
       // 「保存と反映」で破棄した操作は、確かめる相手がない。訂正文を残したまま、保存し直せるようにする。
       final gone = await widget.controller.operationState(operation) == null;

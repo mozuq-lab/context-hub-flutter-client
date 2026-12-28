@@ -37,6 +37,35 @@ class LiveAccess extends MemoryUIAccess {
   /// この受付IDの依頼を読めない。
   final unreadable = <String>{};
 
+  /// この受付IDの依頼が消えた後は、Vaultを読み直せない。
+  String? unreadableWithout;
+
+  /// 書き直しの後始末の印を外せない。
+  bool keepMark = false;
+
+  @override
+  Future<VaultSnapshot> refreshSnapshot(
+    VaultLocation location,
+    VaultSnapshot previous,
+  ) async =>
+      unreadableWithout != null && !requests.containsKey(unreadableWithout)
+      ? throw const FileSystemException('読めません')
+      : await readSnapshot(location);
+
+  @override
+  Future<void> writeState(
+    String name,
+    String raw, {
+    bool exclusive = false,
+  }) async {
+    if (keepMark &&
+        (states[name]?.contains('replaces') ?? false) &&
+        !raw.contains('replaces')) {
+      throw const FileSystemException('書けません');
+    }
+    await super.writeState(name, raw, exclusive: exclusive);
+  }
+
   @override
   Future<String?> readRequest(VaultLocation l, String id) async =>
       unreadable.contains(id)
@@ -48,7 +77,8 @@ class LiveAccess extends MemoryUIAccess {
       VaultSnapshot({
         ...fixtureFiles(),
         ...remote,
-        for (final e in requests.entries) 'Input/${e.key}.md': e.value,
+        for (final e in requests.entries)
+          if (!unreadable.contains(e.key)) 'Input/${e.key}.md': e.value,
       }, loadedAt: DateTime.now());
 
   @override
@@ -346,6 +376,9 @@ void main() {
       expect(access.requests.keys, [req(op1), req(op2)]);
     });
 
+    /// 前の依頼の取り下げが済んでいない印が残っているか。
+    bool marked(String op) => access.states['$op.json']!.contains('replaces');
+
     /// 書き直しの保存を確かめられないまま止まった状態にする。
     Future<HubRecord> uncertainRewrite() async {
       final old = await memo('前の文');
@@ -424,11 +457,111 @@ void main() {
       access.unreadable.add(req(op1));
       await service.retireOriginal(op2, old.sourceId);
       expect(access.requests.keys, [req(op2)]);
-      expect(await service.unfinishedOriginal(op2), old.sourceId);
+      await c.reload();
+      expect(marked(op2), isTrue);
       access.unreadable.clear();
       await c.reload();
       expect(access.requests.keys, [req(op2)]);
-      expect(await service.unfinishedOriginal(op2), isNull);
+      expect(marked(op2), isFalse);
+    });
+
+    test('前の依頼を一時的に読めなくても続きをやめず、読めるようになったら取り下げる', () async {
+      final old = await memo('前の文');
+      await CaptureService(
+        access,
+        c.location!,
+      ).saveRewrite(op2, old.sourceId, '直した文');
+      access.unreadable.add(req(op1));
+      await c.reload();
+      expect(access.requests, hasLength(2));
+      expect(marked(op2), isTrue);
+      access.unreadable.clear();
+      await c.reload();
+      expect(access.requests.keys, [req(op2)]);
+      expect(c.repository!.pendingMemos.single.body, '直した文');
+    });
+
+    /// 書き直しを保存したが、前の依頼をまだ消せていない（両方が一覧に出ている）状態にする。
+    Future<void> unfinished() async {
+      final old = await memo('前の文');
+      await CaptureService(
+        access,
+        c.location!,
+      ).saveRewrite(op2, old.sourceId, '直した文');
+      access.failing[req(op1)] = 1;
+      await c.reload();
+      expect(access.requests, hasLength(2));
+      expect(c.repository!.pendingMemos, hasLength(2));
+      expect(c.saving, isFalse);
+    }
+
+    test('書き直した方を取り下げる間は続きを行わず、前の文を残す', () async {
+      await unfinished();
+      await c.holdRewrites(() async {
+        // 尋ねている間に読み込みが走っても、前の依頼を消さない。
+        await c.reload();
+        expect(access.requests, hasLength(2));
+        await c.withdrawRequest(req(op2));
+      });
+      await c.reload();
+      expect(access.requests.keys, [req(op1)]);
+      expect(c.repository!.pendingMemos.single.body, '前の文');
+    });
+
+    test('続きを行っている間は、取り下げを始めさせない', () async {
+      await unfinished();
+      Object? refused;
+      void onSaving() {
+        if (!c.saving || c.loading || refused != null) return;
+        c.withdrawRequest(req(op2)).catchError((Object e) => refused = e);
+      }
+
+      c.addListener(onSaving);
+      // 自動の読み込みは「読み込み中」にならない。内容が変わったときに続きを行う。
+      access.requests[req(op3)] = capture(op3, 'ほかの端末のメモ');
+      expect(await c.refreshQuietly(), isTrue);
+      c.removeListener(onSaving);
+      expect(refused, isA<StateError>());
+      expect(access.requests.keys, [req(op2), req(op3)]);
+    });
+
+    test('書き直しの後始末が済むまで、前の依頼をもう一度書き直させない', () async {
+      await unfinished();
+      access.failing[req(op1)] = 1;
+      await expectLater(
+        c.rewritePending(op3, req(op1), '別の直し'),
+        throwsStateError,
+      );
+      expect(access.requests.keys, isNot(contains(req(op3))));
+      await c.reload();
+      expect(access.requests.keys, [req(op2)]);
+    });
+
+    test('先に保存していた書き直しと違う文は、保存したことにしない', () async {
+      await unfinished();
+      await c.reload();
+      expect(access.requests.keys, [req(op2)]);
+      await expectLater(
+        c.rewritePending(op2, req(op1), '直した文と書き足した文'),
+        throwsA(
+          isA<RewriteAlreadySaved>().having(
+            (e) => e.requestId,
+            'requestId',
+            req(op2),
+          ),
+        ),
+      );
+      expect((await c.rewritePending(op2, req(op1), '直した文')).saved, isTrue);
+    });
+
+    test('続きの後の読み直しに失敗しても、この端末の依頼の一覧を失わない', () async {
+      await unfinished();
+      access.unreadableWithout = req(op1);
+      await c.reload();
+      expect(access.requests.keys, [req(op2)]);
+      expect(c.ownRequests, contains(req(op2)));
+      expect(c.saving, isFalse);
+      expect(c.error, isNull);
     });
 
     test('結果不明の間に前の依頼が受け取られたら、書き直しを片付けて受け取り後の編集に移す', () async {
@@ -642,6 +775,36 @@ void main() {
       parseMarkdown(access.requests.values.last).meta['target_id'],
       newInput,
     );
+  });
+
+  testWidgets('先に保存されていた書き直しがあれば、書き足した文でその依頼を書き直す', (tester) async {
+    final (access, c) = await open(tester);
+    await tester.tap(find.text('画面から書いたメモ'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pending-memo-edit')));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const Key('correction-text')),
+        save = find.byKey(const Key('save-correction'));
+    await tester.enterText(field, '直した文');
+    // 前の依頼も書き直しの印も片付けられず、直後の読み込みで続きが済む。
+    access
+      ..failing[req(op1)] = 1
+      ..keepMark = true;
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(access.requests, hasLength(1));
+    expect(access.requests.keys, isNot(contains(req(op1))));
+    access.keepMark = false;
+    await tester.enterText(field, '直した文と書き足した文');
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.text('この端末に編集を保存しました'), findsNothing);
+    expect(find.textContaining('先に保存されていました'), findsOneWidget);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.text('この端末に編集を保存しました'), findsOneWidget);
+    expect(access.requests, hasLength(1));
+    expect(c.repository!.pendingMemos.single.body, '直した文と書き足した文');
   });
 
   testWidgets('ホームにも、保存したばかりのメモを反映待ちとして出す', (tester) async {

@@ -14,7 +14,10 @@ import 'hub_view.dart';
 /// 保存と反映（この端末から保存した依頼の状況と取り下げ）。
 extension HubIntake on HubViewState {
   /// この端末が保存した、まだ受け付けられていない依頼を取り下げる。
-  Future<void> withdrawRequest(IntakeStatus status) async {
+  Future<void> withdrawRequest(IntakeStatus status) =>
+      c.holdRewrites(() => _withdrawRequest(status));
+
+  Future<void> _withdrawRequest(IntakeStatus status) async {
     if (!await confirmAction(
           '依頼を取り下げる',
           '${status.title}\n\nこの端末が保存した依頼のファイル（添えたファイルを含む）を消します。同期で削除がMac miniへ伝わる前に受け付けられた場合は取り下げは間に合わず、「取り下げた依頼」にそう示します。',

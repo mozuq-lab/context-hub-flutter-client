@@ -416,12 +416,6 @@ extension CaptureServiceCapture on CaptureService {
     }
   }
 
-  /// 書き直した依頼（[operationId]）の、まだ後始末が済んでいない前の依頼の受付ID。なければnull。
-  Future<String?> unfinishedOriginal(String operationId) => _serial(() async {
-    final j = await _readJournal('$operationId.json');
-    return j?['replaces'] as String?;
-  });
-
   /// 前の依頼の後始末を終えた（またはやめた）。journalの印を外す。
   Future<void> finishRewrite(String operationId) => _serial(() async {
     final name = '$operationId.json', j = await _readJournal(name);
