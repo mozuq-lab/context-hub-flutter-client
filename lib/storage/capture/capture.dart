@@ -333,6 +333,119 @@ extension CaptureServiceCapture on CaptureService {
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
   });
 
+  /// まだ受け取られていない依頼（[requestId]）の本文を書き直した、新しい依頼を保存する。前の依頼は、保存を確かめた後に
+  /// [retireOriginal]で取り下げる（先に消すと、書き込みに失敗したときに文が失われる）。
+  /// 本文と、[changeProject]のときのプロジェクトのほかは、書いた日時を含めて前の依頼の欄をそのまま引き継ぐ。
+  Future<CaptureResult> saveRewrite(
+    String operationId,
+    String requestId,
+    String text, {
+    bool changeProject = false,
+    String? project,
+  }) => _serial(() async {
+    if (!_uuid.hasMatch(operationId) ||
+        !requestIdPattern.hasMatch(requestId) ||
+        text.trim().isEmpty ||
+        text.length > 8000 ||
+        utf8.encode(text).length > 32000 ||
+        (project != null && !projectIdPattern.hasMatch(project))) {
+      throw const FormatException('本文は1〜8000文字で入力してください。');
+    }
+    final raw = await access.readRequest(location, requestId);
+    if (raw == null) {
+      throw StateError('編集する前のメモが見当たりません。再読込して確かめてください。');
+    }
+    final old = parseMarkdown(raw).meta;
+    if (old['request_id'] != requestId ||
+        !const ['capture', 'correct'].contains(old['operation']) ||
+        old.containsKey('attachment')) {
+      throw StateError('この依頼は編集できません。');
+    }
+    if (old['kind'] == 'action' && !validActionText(text)) {
+      throw const FormatException(
+        '行動の文面は1行・$actionTextChars文字以内で、前後に空白を付けずに入力してください。',
+      );
+    }
+    final fields = <String, dynamic>{
+      for (final e in old.entries)
+        if (!const [
+              'schema_version',
+              'request_id',
+              'source',
+            ].contains(e.key) &&
+            !(changeProject && e.key == 'project'))
+          e.key: e.value,
+      if (changeProject) 'project': ?project,
+    };
+    return _saveRequest(
+      operationId,
+      digest(jsonEncode(['rewrite', requestId, fields, text])),
+      fields,
+      text,
+      replaces: requestId,
+    );
+  });
+
+  /// 受付ID（REQ-…）から操作IDを作る。
+  static String operationOf(String requestId) =>
+      requestId.substring(4).replaceFirstMapped(
+        RegExp(r'^(.{8})(.{4})(.{4})(.{4})(.{12})$'),
+        (m) => '${m[1]}-${m[2]}-${m[3]}-${m[4]}-${m[5]}',
+      );
+
+  /// 書き直した依頼（[operationId]）を保存した後に、前の依頼（[requestId]）を取り下げる。
+  /// 前の依頼が残っていると確かめられた失敗だけを投げる。確かめられなければjournalの印を残し、次の読み込みで続ける
+  /// （消えたかもしれないので、書き直した依頼の方は消さない）。
+  Future<void> retireOriginal(String operationId, String requestId) async {
+    try {
+      // 秘密情報を消すための編集もあるので、題名に前の本文を残さない。
+      await withdraw(operationOf(requestId), '編集する前のメモ');
+    } catch (_) {
+      final String? raw;
+      try {
+        raw = await access.readRequest(location, requestId);
+      } catch (_) {
+        return;
+      }
+      if (raw != null) rethrow;
+    }
+    try {
+      await finishRewrite(operationId);
+    } catch (_) {
+      // 前の依頼は消えている。印が残っても、次の読み込みで外す。
+    }
+  }
+
+  /// 前の依頼の後始末を終えた（またはやめた）。journalの印を外す。
+  Future<void> finishRewrite(String operationId) => _serial(() async {
+    final name = '$operationId.json', j = await _readJournal(name);
+    if (j == null || j.remove('replaces') == null) return;
+    await access.writeState(name, jsonEncode(j));
+  });
+
+  /// 使わないことにした書き直しの依頼を消す。保存していなければ何もしない。消せなければ、両方が残ったことを投げる。
+  Future<void> dropRewrite(String operationId) async {
+    final state = await journalState(operationId);
+    if (state == null) return;
+    // 両方が残っても、後から前の依頼だけを消さない（どちらを残すかは本人が選ぶ）。
+    await finishRewrite(operationId);
+    const both =
+        '編集する前の文が残り、編集した文も別のメモとして残っています。保存と反映で、要らない方を取り下げてください。';
+    try {
+      if (state != 'saved') {
+        final result = await confirm(operationId);
+        if (result.missing) {
+          await discard(operationId);
+          return;
+        }
+        if (!result.saved) throw StateError(both);
+      }
+      await withdraw(operationId, '使わなかった編集');
+    } catch (_) {
+      throw StateError(both);
+    }
+  }
+
   /// 原文を残したまま、訂正チェーンの最新の入力（targetId）を訂正する依頼。本文は訂正後の全文。
   Future<CaptureResult> saveCorrection(
     String operationId,

@@ -85,6 +85,9 @@ class _IntakeRead {
   /// 行動・資料として保存したメモの依頼で、本体が作った入力のID。プロジェクトの作成に添えた最初の次の一手の入力ID。
   String? capturedInputId, creationActionId;
 
+  /// 本体が受け取ったが、作られた原文がこの端末にまだ届いていないメモ・訂正の、受け取った時刻。
+  DateTime? awaitingInputSince;
+
   /// 訂正の原文が同期されたか。現状を戻す依頼で、手で変えた行をメモとして残したか。
   bool correctionSynced = false, acceptedMemo = false;
 

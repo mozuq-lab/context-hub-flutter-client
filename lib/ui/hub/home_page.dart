@@ -68,7 +68,7 @@ extension HubHome on HubViewState {
           ),
           const SizedBox(height: 6),
           Text(
-            '${repo.projects.length}プロジェクト · ${repo.recent.length}件のメモ · 読み込み: ${timeLabel(repo.snapshot.loadedAt)}',
+            '${repo.projects.length}プロジェクト · ${repo.recentMemos.length}件のメモ · 読み込み: ${timeLabel(repo.snapshot.loadedAt)}',
             style: theme.textTheme.bodySmall,
           ),
         ],
@@ -743,12 +743,14 @@ extension HubHome on HubViewState {
     }
     // 前の今ごろ（1か月前・3か月前・半年前・1年前の同じ日のメモ）は、最近のメモの前に置く。
     children.addAll(lookingBackHome());
+    // 保存したばかりのメモも、Mac miniが受け取るのを待たずに「反映待ち」として並べる。
+    final memos = repo.recentMemos;
     children.add(
       sectionHeading(
         '最近のメモ',
         key: const Key('home-recent'),
         trailing: [
-          if (repo.recent.length > 5)
+          if (memos.length > 5)
             TextButton(
               key: const Key('home-recent-all'),
               onPressed: () => widget.onNavigate('recent'),
@@ -757,7 +759,7 @@ extension HubHome on HubViewState {
         ],
       ),
     );
-    if (repo.recent.isNotEmpty) children.add(recordList(repo.recent.take(5)));
+    if (memos.isNotEmpty) children.add(recentList(memos.take(5)));
     // 保存と反映の状況は1行にまとめ、詳細は「保存と反映」で見る。
     // 受け取られた依頼は記録として残り続けるので、数えるのはまだ受け取られていないものと問題だけ。
     final waiting = repo.intake.where((s) => s.state == 'waiting').length,

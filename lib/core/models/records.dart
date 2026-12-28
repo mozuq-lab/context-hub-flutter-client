@@ -1,5 +1,15 @@
 part of '../models.dart';
 
+/// 「最近のメモ」の1行。[root]は元のメモ（並べる位置・日時・かごに使う）、[shown]は見せる文
+/// （編集していれば最新の訂正、反映待ちの編集があればその文）。
+class RecentMemo {
+  const RecentMemo(this.root, this.shown);
+  final HubRecord root, shown;
+
+  /// 編集したメモか（反映待ちの編集を含む）。
+  bool get edited => shown.id != root.id;
+}
+
 // 記録を引く・束ねる（記録に聞く・検索の絞り込み・似ているアイデア・資料棚）。
 
 /// 「記録に聞く」の答えの状態（本体のaskStatuses）。

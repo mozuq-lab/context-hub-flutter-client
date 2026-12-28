@@ -170,6 +170,9 @@ class HubController extends ChangeNotifier {
   ReviewRepository? get review => repository?.review;
   final Map<String, String> _reviewOperations = {};
   bool loading = false, saving = false;
+
+  /// 書き直しの続き（前の依頼の取り下げ）を止めている数（[holdRewrites]）。
+  int _rewriteHolds = 0;
   bool _composing = false;
 
   /// 入力フォーム・確認を開いているか。閉じたときに、待たせていた知らせ（保存したメモの受付・整理）を出せるよう通知する。
@@ -502,7 +505,9 @@ class HubController extends ChangeNotifier {
           ownRequests = const {};
           withdrawnRequests = const [];
         }
+        return;
       }
+      if (still()) await _resumeRewrites(service, target, still);
     } catch (e) {
       if (still()) {
         captureWarning = message(e);
@@ -832,8 +837,19 @@ class HubController extends ChangeNotifier {
   ];
 }
 
+/// 反映待ちのメモを書き直せず、書き直した依頼を消した。その操作IDはもう使えないので、フォームは新しい操作IDで送り直す。
+class RewriteDropped extends StateError {
+  RewriteDropped(super.message);
+}
+
+/// 前に保存した書き直し（[requestId]）が残っていて、いま送ろうとした文とは違う。フォームは、その依頼を編集の対象にする。
+class RewriteAlreadySaved extends StateError {
+  RewriteAlreadySaved(this.requestId) : super('途中まで書いた文が、先に保存されています。');
+  final String requestId;
+}
+
 /// 訂正を書いている間に、同じメモへ新しい訂正が届いた。フォームを開き直して最新の本文から書き直す。
 class CorrectionTargetChanged extends StateError {
   CorrectionTargetChanged()
-    : super('このメモに新しい訂正が届いています。フォームを閉じ、最新の本文を確認してから訂正し直してください。');
+    : super('このメモには、別の編集が届いています。フォームを閉じ、最新の本文を確認してから編集し直してください。');
 }

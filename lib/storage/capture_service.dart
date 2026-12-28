@@ -215,17 +215,26 @@ class CaptureService {
 
   static const _discardedMessage = 'この操作は破棄済みです。もう一度操作してください。';
 
+  /// 書き直しの依頼を保存したが、前の依頼の後始末が済んでいない操作（書き直した操作ID→前の依頼の受付ID）。
+  /// [journalRequests]を読むと更新する。
+  final Map<String, String> unfinishedRewrites = {};
+
   /// この端末のjournalがある依頼（受付IDから操作IDへ）。名前だけから作り、journalの中身は読まない
   /// （別のVaultの依頼が混ざることがある。取り下げるときにjournalで確かめる）。
   /// 取り下げられる依頼（このVaultへ保存を確かめた依頼）の受付ID→操作ID。
   Future<Map<String, String>> journalRequests() => _serial(() async {
     final out = <String, String>{}, root = digest(location.identity);
+    unfinishedRewrites.clear();
     for (final name in await _journalNames()) {
       final id = name.replaceFirst(RegExp(r'\.json$'), '');
       if (!name.endsWith('.json') || !_uuid.hasMatch(id)) continue;
       final j = await _readJournal(name);
       if (j != null && j['state'] == 'saved' && j['rootHash'] == root) {
         out[_requestOf(name)] = id;
+        final replaces = j['replaces'];
+        if (replaces is String && requestIdPattern.hasMatch(replaces)) {
+          unfinishedRewrites[id] = replaces;
+        }
       }
     }
     return out;
@@ -237,6 +246,7 @@ class CaptureService {
     Map<String, dynamic> fields,
     String text, {
     Future<Map<String, dynamic>> Function(String requestId)? stage,
+    String? replaces,
   }) async {
     await _checkJournals();
     // 取り下げた依頼の操作IDで保存し直さない（消したファイルを書き直すと、取り下げが取り消される）。
@@ -278,6 +288,8 @@ class CaptureService {
       'fingerprint': fingerprint,
       'rawHash': digest(raw),
       'occurredAt': occurredAt,
+      // 書き直しなら、前の依頼を取り下げるまで残す（途中で止まっても続きを行えるように）。
+      'replaces': ?replaces,
       'state': 'prepared',
     };
     // 排他journal公開に失敗した場合、Inputへの書込へ進まない。

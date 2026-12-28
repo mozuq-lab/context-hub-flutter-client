@@ -394,6 +394,9 @@ class HubRepository {
   /// 保存したがまだ項目一覧に載っていない、項目についてのメモの依頼（項目キー→受付IDの一覧）。
   final Map<String, List<String>> _pendingItemNotes = {};
 
+  /// 保存したがまだ原文が届いていないメモ・作業要約・行動・訂正。「最近のメモ」に「反映待ち」として並べる。
+  final List<HubRecord> pendingMemos = [];
+
   /// プロジェクトID → 反映待ちの「NOWを生成版に戻す」依頼のREQ ID。
   final Map<String, String> _outstandingConflicts = {};
 
@@ -921,6 +924,12 @@ class HubRepository {
         (a, b) =>
             (b.root.at ?? DateTime(0)).compareTo(a.root.at ?? DateTime(0)),
       );
+
+  /// 受付ID（原文の`source_event_id`）→ その依頼から作られた原文。
+  late final Map<String, HubRecord> _inputByEvent = {
+    for (final r in _inputs.values)
+      if (r.metadata['source_event_id'] case final String id) id: r,
+  };
 
   /// 原文の入力ID → その入力を含む訂正チェーン。検索の帰属判定と訂正で引く。
   late final Map<String, _Unit> _unitBySource = {

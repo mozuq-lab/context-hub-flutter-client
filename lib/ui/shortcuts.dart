@@ -121,8 +121,8 @@ Future<void> showKeyboardHelp(BuildContext context) => showDialog<void>(
         '${keyLabel(pageActivator(0))}〜${keyLabel(pageActivator(shortcutPages.length - 1))}',
         shortcutPages.map((p) => p.$2).join('・'),
       ),
-      (keyLabel(saveFormActivator), 'メモ・訂正のフォームで保存'),
-      ('Esc', 'メモ・訂正のフォームを閉じる（書きかけがないとき）'),
+      (keyLabel(saveFormActivator), 'メモの追加・編集のフォームで保存'),
+      ('Esc', 'メモの追加・編集のフォームを閉じる（書きかけがないとき）'),
       (keyLabel(HubCommand.keyboardHelp.activator), 'この一覧'),
     ];
     return HubAlertDialog(

@@ -279,7 +279,7 @@ extension HubSearch on HubViewState {
               ? const Text('同期で消えたか、まだ届いていません。')
               : Text(
                   '${searchKindLabels[HubRepository.searchKindOf(record)] ?? record.kind} · ${originLabel(record.origin)} · ${recordWhen(record)}'
-                  '${(repo.correctionChainOf(id)?.length ?? 1) > 1 ? '\n訂正あり（最新の訂正の本文を渡します）' : ''}',
+                  '${(repo.correctionChainOf(id)?.length ?? 1) > 1 ? '\n編集済み（最新の文を渡します）' : ''}',
                   style: noteStyle(context),
                 ),
           onTap: record == null || missing.contains(id) ? null : () => open(id),

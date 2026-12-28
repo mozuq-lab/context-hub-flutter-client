@@ -39,7 +39,9 @@ extension _RecordTagsCorrections on RecordView {
     final latest = chain.last,
         hidden = repo.hiddenBySplit(chain.first.sourceId);
     if (hidden && latest.id == record.id) return const SizedBox.shrink();
-    final requestId = repo.correctionRequestIdFor(record.id);
+    final requestId = repo.correctionRequestIdFor(record.id),
+        waiting = repo.pendingEditOf(record.id),
+        editable = waiting != null && controller.canEditPending(waiting);
     return Padding(
       padding: const EdgeInsets.only(top: 20),
       child: Column(
@@ -50,8 +52,8 @@ extension _RecordTagsCorrections on RecordView {
               padding: const EdgeInsets.only(bottom: 12),
               child: NoticeBox(
                 hidden
-                    ? 'この記録には新しい訂正があります（${latest.sourceId}）。'
-                    : 'この記録には新しい訂正があります（${latest.sourceId}）。訂正は最新の本文に対して書きます。',
+                    ? 'このメモは編集されています（最新の文: ${latest.sourceId}）。'
+                    : 'このメモは編集されています（最新の文: ${latest.sourceId}）。編集は最新の文に対して行います。',
               ),
             ),
           if (requestId != null)
@@ -59,8 +61,8 @@ extension _RecordTagsCorrections on RecordView {
               padding: const EdgeInsets.only(bottom: 12),
               child: NoticeBox(
                 chain.first.kind == 'action'
-                    ? '行動の文面の訂正を送りました。Mac miniに届くまで、現状の次の一手は直す前の文面のままです（$requestId）。'
-                    : '訂正を送りました。Mac miniに届いてAIが読み取るまで、要約は訂正前の内容のままです（$requestId）。',
+                    ? '行動の文面の編集を送りました。Mac miniに届くまで、現状の次の一手は直す前の文面のままです（$requestId）。'
+                    : '編集を送りました。Mac miniに届いてAIが読み取るまで、要約は編集する前の内容のままです（$requestId）。',
               ),
             ),
           Wrap(
@@ -72,14 +74,15 @@ extension _RecordTagsCorrections on RecordView {
                   key: const Key('write-correction'),
                   style: compactOutlinedStyle(context),
                   icon: const Icon(Icons.edit_note, size: 18),
-                  label: Text(
-                    chain.first.kind == 'action' ? '行動の文面を直す' : '訂正を書く',
-                  ),
+                  label: const Text('編集'),
                   onPressed:
-                      requestId != null ||
-                          controller.saving ||
-                          controller.composing
+                      controller.saving ||
+                          controller.composing ||
+                          (requestId != null && !editable)
                       ? null
+                      // 反映待ちの編集は、受け取られる前なら、その文から書き直せる。
+                      : editable
+                      ? () => showPendingEdit(context, controller, waiting)
                       : () => showCorrection(
                           context,
                           controller,
@@ -108,7 +111,7 @@ extension _RecordTagsCorrections on RecordView {
               if (latest.id != record.id)
                 TextButton(
                   onPressed: () => open(context, latest.id),
-                  child: const Text('最新の訂正を開く'),
+                  child: const Text('最新の文を開く'),
                 ),
             ],
           ),

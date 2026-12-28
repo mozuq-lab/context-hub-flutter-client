@@ -93,7 +93,7 @@ void main() {
     expect(find.text(r.title), findsWidgets);
     expect(find.byKey(const Key('record-basket')), findsOneWidget);
     expect(find.byKey(const Key('write-correction')), findsOneWidget);
-    expect(find.text('訂正を書く'), findsOneWidget);
+    expect(find.text('編集'), findsOneWidget);
     expect(c.repository!.intakeFeatures.continues, isTrue);
     expect(find.byKey(const Key('write-continuation')), findsOneWidget);
     expect(find.text('出典・日時'), findsOneWidget);

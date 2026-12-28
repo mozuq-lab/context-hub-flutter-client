@@ -58,7 +58,7 @@ class ReferenceShelfPage extends StatelessWidget {
               children: [
                 Text(
                   '本人が資料にしたメモと、AIが参考資料と読み取ったメモです。'
-                  '名前を変えたり、資料棚から外したりできます。本文やURLを直すときは、メモを開いて「訂正」してください。',
+                  '名前を変えたり、資料棚から外したりできます。本文やURLを直すときは、メモを開いて「編集」してください。',
                   style: theme.textTheme.bodyMedium?.copyWith(height: 1.65),
                 ),
                 const SizedBox(height: 6),
@@ -157,9 +157,9 @@ class _EntryCard extends StatelessWidget {
       if (entry.unorganized) 'AIの読み取り待ち',
       if (entry.failed) 'AIの読み取りに失敗',
       if (entry.pendingCorrection)
-        '訂正の読み取り待ち'
+        '編集の読み取り待ち'
       else if (entry.corrected)
-        '訂正あり',
+        '編集済み',
       if (projectId != null &&
           (entry.project == null || !ids.contains(entry.project)))
         '関連候補（AI推定）',

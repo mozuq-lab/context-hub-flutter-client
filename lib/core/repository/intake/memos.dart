@@ -16,6 +16,48 @@ String? _aboutItemOf(Map<String, dynamic> m) =>
     ? m['about_item'] as String
     : null;
 
+/// 本体が受け取った後、原文が届くまで「反映待ち」に残す時間。同期の順番の行き違いを待つ間だけにする
+/// （後からVaultで消した・この端末で読めない原文を、いつまでも一覧に出さない）。
+const _awaitingInputLimit = Duration(days: 1);
+
+/// 受け取られると「最近のメモ」に並ぶ依頼（メモ・作業要約・行動・訂正）を、原文が届くまで反映待ちの記録として残す。
+void _pendingMemo(HubRepository repo, _IntakeRead read) {
+  final item = read.item, m = read.m, since = read.awaitingInputSince;
+  final synced =
+      since == null ||
+      repo.snapshot.loadedAt.difference(since) > _awaitingInputLimit;
+  if (item.state != 'waiting' && (item.state != 'accepted' || synced)) return;
+  // 受け取りの記録より先に原文が届いていれば、もう受け取られている（同じメモを2行にしない）。
+  if (repo.inputOfRequest(item.id) != null) return;
+  final kind = m['operation'] == 'correct' ? 'correction' : m['kind'];
+  if (!const [
+    'memo',
+    'work-summary',
+    'action',
+    'correction',
+  ].contains(kind)) {
+    return;
+  }
+  repo.pendingMemos.add(
+    HubRecord(
+      sourceId: item.id,
+      path: item.path,
+      title: readableTitle(read.doc.body),
+      body: read.doc.body,
+      kind: kind as String,
+      origin: kind == 'work-summary' ? 'ai-self-report' : 'user-note',
+      source: '${m['source'] ?? ''}',
+      at: item.at,
+      status: item.state,
+      // 出来事の日付は、原文と同じ形（書いた日時は`recorded_at`）で読めるようにする。
+      metadata: {
+        ...m,
+        if (m['happened_on'] != null) 'recorded_at': m['occurred_at'],
+      },
+    ),
+  );
+}
+
 /// メモ・作業要約・行動・資料として保存するメモ。
 final _captureKind = _IntakeKind(
   const ['capture'],
@@ -49,6 +91,9 @@ final _captureKind = _IntakeKind(
     return readableTitle(doc.body);
   },
   accept: (repo, read, r, ack, input) {
+    if (input == null) {
+      read.awaitingInputSince = timestamp(ack['received_at']);
+    }
     if (_actionCaptureOf(read.m) ||
         _referenceCaptureOf(read.m) ||
         _aboutItemOf(read.m) != null) {
@@ -59,6 +104,7 @@ final _captureKind = _IntakeKind(
   },
   apply: (repo, read, scan) {
     final m = read.m, item = read.item;
+    _pendingMemo(repo, read);
     if (_actionCaptureOf(m)) {
       repo._actionRequest(item, m, read.doc.body, read.capturedInputId);
     }
@@ -152,6 +198,9 @@ final _correctKind = _IntakeKind(
   ),
   title: (repo, read) => '訂正: ${readableTitle(read.doc.body)}',
   accept: (repo, read, r, ack, input) {
+    if (input == null) {
+      read.awaitingInputSince = timestamp(ack['received_at']);
+    }
     // 本体は同じ対象・同じ本文の既存の訂正を重複として返すことがあるため、出典ではなく受領結果の入力で判断する。
     if (input != null &&
         input.kind == 'correction' &&
@@ -161,6 +210,7 @@ final _correctKind = _IntakeKind(
   },
   apply: (repo, read, scan) {
     final item = read.item;
+    _pendingMemo(repo, read);
     // 訂正は、本体が受け付けて訂正原文が同期されるまで反映待ちとする。
     if (item.state == 'waiting' ||
         (item.state == 'accepted' && !read.correctionSynced)) {
