@@ -683,54 +683,48 @@ class _HubShellState extends State<HubShell> {
     ),
   );
 
-  Widget _welcome() => Center(
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.all(28),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 600),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Icon(Icons.auto_stories_outlined, size: 48),
-            const SizedBox(height: 24),
-            const Text(
-              '散らばった考えに、\n戻れる場所を。',
-              style: TextStyle(
-                fontSize: 34,
-                fontWeight: FontWeight.w600,
-                height: 1.35,
-                letterSpacing: -1,
+  /// Vaultを選ぶ前の画面。
+  Widget _welcome() {
+    final look = HubLook.of(context);
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(28),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('散らばった考えに、\n戻れる場所を。', style: look.headingStyle),
+              const SizedBox(height: 16),
+              Text(
+                'プロジェクトの現在地を読み、もとのメモをたどり、思いつきを残す。\nいつものMarkdown Vaultを、この端末でも。',
+                style: look.bodyStyle,
               ),
-            ),
-            const SizedBox(height: 20),
-            const Text(
-              'プロジェクトの現在地を読み、原文をたどり、思いつきを残す。\nいつものMarkdown Vaultを、この端末でも。',
-              style: TextStyle(fontSize: 16, height: 1.8),
-            ),
-            const SizedBox(height: 32),
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                FilledButton.icon(
-                  onPressed: c.loading ? null : () => run(c.chooseVault),
-                  icon: const Icon(Icons.folder_open),
-                  label: const Text('Vaultフォルダーを選ぶ'),
-                ),
-                OutlinedButton(
-                  onPressed: c.loading ? null : () => run(c.useSample),
-                  child: const Text('サンプルで試す'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            Text(
-              'サンプルは架空の内容です。同期はSyncthing等で行い、更新は「再読込」で確認します。',
-              style: noteStyle(context),
-            ),
-          ],
+              const SizedBox(height: 28),
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  FilledButton.icon(
+                    onPressed: c.loading ? null : () => run(c.chooseVault),
+                    icon: const HubIcon(HubIcons.project),
+                    label: const Text('Vaultフォルダーを選ぶ'),
+                  ),
+                  OutlinedButton(
+                    onPressed: c.loading ? null : () => run(c.useSample),
+                    child: const Text('サンプルで試す'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              Text(
+                'Syncthingなどで同期しているフォルダーを選ぶと、届いた変更は自動で読み込みます。\nサンプルは架空の内容です。',
+                style: look.noteStyle,
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
