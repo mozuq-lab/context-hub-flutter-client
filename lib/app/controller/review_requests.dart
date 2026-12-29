@@ -215,7 +215,7 @@ extension HubControllerReviewRequests on HubController {
     _changed();
     var saved = 0, skipped = 0, failed = 0, unknown = false;
     String? problem;
-    final requests = <CaptureResult>[];
+    final sent = <String, CaptureResult>{};
     try {
       final fresh = await _readAll(target);
       if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
@@ -260,7 +260,7 @@ extension HubControllerReviewRequests on HubController {
             return false;
           }
           _reviewOperations.remove(key);
-          requests.add(result);
+          sent[candidate.id] = result;
           return true;
         } catch (e) {
           // 1件を保存できなくても、保存済みの件数を伝えられるように、残りの候補を続ける。
@@ -290,7 +290,7 @@ extension HubControllerReviewRequests on HubController {
         unknown: unknown,
         failed: failed,
         problem: problem,
-        requests: requests,
+        sent: sent,
       );
     } finally {
       saving = false;

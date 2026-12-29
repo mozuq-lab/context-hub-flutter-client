@@ -197,6 +197,52 @@ void main() {
     expect(next.reopen(before), same(next));
   });
 
+  test('足したばかりの文は仮の名前で覚え、一覧に載ったら、その項目の選択に置き換える', () {
+    final request = 'REQ-${'1' * 32}',
+        added = TodayPick.added(request, '  ${'長' * 50}  ');
+    // 文は40文字までにして覚え、端末に保存しても、足した依頼を忘れない。
+    expect(added.text.length, lessThanOrEqualTo(41));
+    expect(added.unassigned, isTrue);
+    final saved = TodayPick.fromJson(added.toJson())!;
+    expect((saved.request, saved.itemKey), (request, added.itemKey));
+
+    final focus = TodayFocus(
+      date: '2026-12-01',
+      picks: [added, pick('a')],
+      carry: [pick('b')],
+    ).keepFor({added.itemKey, key('a')}).rollOver('2026-12-02', (_) => true);
+    expect(focus.picks.first.carried, 1);
+    // まだ載っていなければ、そのまま。
+    expect(focus.settle((_) => null).toJson(), focus.toJson());
+    // 載ったら置き換える。続けた日数と「明日も」は引き継ぎ、ほかの選択はそのまま。
+    final kept = TodayFocus(
+      date: focus.date,
+      picks: focus.picks,
+      carry: focus.carry,
+      keep: {added.itemKey},
+    );
+    final settled = kept.settle(
+      (p) => p.request == request ? pick('c') : fail('ほかの選択を調べている'),
+    );
+    expect([for (final p in settled.picks) p.itemKey], [key('c'), key('a')]);
+    expect(settled.picks.first.carried, 1);
+    expect(settled.picks.first.request, isNull);
+    expect(settled.keep, {key('c')});
+    // 載った項目を、もう選んでいたら1つにする。持ち越しの確認に残っていたものも同じ。
+    expect(
+      [
+        for (final p in kept.settle((_) => pick('a')).picks) p.itemKey,
+      ],
+      [key('a')],
+    );
+    final again = kept.settle((_) => pick('b'));
+    expect([for (final p in again.picks) p.itemKey], [key('b'), key('a')]);
+    expect(again.carry, isEmpty);
+    // 足したばかりのものがなければ、何もしない。
+    final plain = TodayFocus(date: '2026-12-01', picks: [pick('a')]);
+    expect(plain.settle((_) => fail('調べる必要がない')), same(plain));
+  });
+
   test('「明日も」の記録が壊れていても、選んでいる項目の分だけを使う', () {
     final read = TodayFocus.fromJson({
       'date': '2026-11-20',

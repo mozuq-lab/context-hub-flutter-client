@@ -12,8 +12,10 @@ import 'package:context_hub_client/storage/review_service.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/look/buttons.dart';
+import 'package:context_hub_client/ui/look/phrase_text.dart';
 import 'package:context_hub_client/ui/review_view.dart';
 import 'fixtures.dart' show fixtureFiles;
+import 'folds_test.dart' show pendingPolicies;
 import 'nav_helpers.dart';
 import 'next_access.dart';
 import 'widget_test.dart' show MemoryUIAccess;
@@ -396,7 +398,7 @@ void main() {
       final files = reviewFiles(),
           a = SeedAccess(files),
           c = await policies(t, a, files);
-      final items = c.review!.bulkRejectable;
+      final items = c.review!.undecidedPolicies;
       // プロジェクト案は、方針の候補に並べない。
       expect(items.map((i) => i.kind).toSet(), {
         'decision',
@@ -450,7 +452,7 @@ void main() {
       final files = reviewFiles(),
           a = SeedAccess(files),
           c = await policies(t, a, files);
-      final item = c.review!.bulkRejectable.firstWhere(
+      final item = c.review!.undecidedPolicies.firstWhere(
         (i) => i.kind == 'decision',
       );
       final adopt = key('policy-adopt');
@@ -483,7 +485,7 @@ void main() {
     testWidgets('見ている間に変わった候補と、保存できなかった候補は、件数と理由を伝える', (t) async {
       final a = FlakyAccess()..broken = 2, files = reviewFiles();
       final c = await policies(t, a, files);
-      final items = c.review!.bulkRejectable;
+      final items = c.review!.undecidedPolicies;
       expect(items, hasLength(3));
       await tapShown(t, key('policy-drop-rest'));
       await tapShown(t, key('policy-drop-sure'));
@@ -493,9 +495,135 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('端末に書き込めません'), findsOneWidget);
-      // 送れなかった候補は、選び直せるように残す。
+      // 送れなかった候補は、選び直せるように残す。「今回の答え」には、送れた分だけを数える。
       expect(key('confirm-entry-${items[1].id}'), findsOneWidget);
+      a.current = VaultSnapshot({
+        ...files,
+        for (final e in a.requests.entries) 'Input/${e.key}.md': e.value,
+      });
+      await c.reload();
+      await settleRows(t);
+      expect(key('confirm-entry-${items[1].id}'), findsOneWidget);
+      expect(key('confirm-entry-${items[0].id}'), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is PhraseText && w.data == '方針の候補2件を外した',
+        ),
+        findsOneWidget,
+      );
       expect(t.takeException(), isNull);
+    });
+
+    testWidgets('「くわしく」は、根拠と理由を読む画面を開く', (t) async {
+      final files = reviewFiles(),
+          a = SeedAccess(files),
+          c = await policies(t, a, files);
+      final item = c.review!.undecidedPolicies.first;
+      await tapShown(t, key('policy-more-${item.id}'));
+      await settleRows(t);
+      expect(key('review-reject'), findsOneWidget);
+      expect(find.textContaining(item.rationale), findsWidgets);
+      expect(a.requests, isEmpty);
+    });
+  });
+
+  group('まとめて方針にするとき', () {
+    /// ほぼ同じ内容の好み（[member]）を、知識の候補（[lead]）にまとめた見本。
+    (Map<String, String>, String, String) folded() {
+      const indexPath = '90_system/review/index.json';
+      final files = reviewFiles();
+      final (lead, member) = pendingPolicies(files);
+      final index = jsonDecode(files[indexPath]!) as Map<String, dynamic>;
+      for (final item in index['items'] as List) {
+        if (item['id'] == lead) {
+          item['folded'] = [
+            {'id': member, 'source': 'ai'},
+          ];
+        }
+        if (item['id'] == member) item['foldedInto'] = lead;
+      }
+      return ({...files, indexPath: jsonEncode(index)}, lead, member);
+    }
+
+    Future<HubController> sample(
+      MemoryUIAccess a,
+      Map<String, String> files,
+    ) async {
+      a.current = VaultSnapshot(files);
+      final c = HubController(a, sampleLoader: () async => files);
+      addTearDown(c.dispose);
+      await c.useSample();
+      return c;
+    }
+
+    List<(Object?, Object?)> sent(MemoryUIAccess a) => [
+      for (final raw in a.requests.values)
+        if (parseMarkdown(raw).meta case final m)
+          (m['operation'], m['candidate_id']),
+    ];
+
+    test('選んだ使う場所の方針にし、ほぼ同じ内容としてまとめていた候補は、一緒に外す', () async {
+      final (files, lead, member) = folded();
+      final a = MemoryUIAccess();
+      final c = await sample(a, files), review = c.review!;
+      final other = review.undecidedPolicies.firstWhere((i) => i.id != lead);
+      final result = await c.approveReviewCandidates([
+        (review.byId(lead)!, AdoptionTarget.global()),
+        (other, AdoptionTarget.global()),
+      ]);
+      // 件数は、選んだ候補の数。取り消すときは、一緒に外した分も取り消す。
+      expect((result.saved, result.skipped, result.failed), (2, 0, 0));
+      expect(result.requests, hasLength(3));
+      expect(sent(a), [
+        ('knowledge-approve', lead),
+        ('knowledge-reject', member),
+        ('knowledge-approve', other.id),
+      ]);
+      for (final raw in a.requests.values) {
+        final m = parseMarkdown(raw).meta;
+        expect(m['confirmed'], isTrue);
+        expect(m['scope'], m['operation'] == 'knowledge-approve' ? 'global' : null);
+      }
+    });
+
+    test('方針にできなかった候補では、まとめていた候補も外さない', () async {
+      final (files, lead, member) = folded();
+      final a = FlakyAccess()..broken = 1;
+      final c = await sample(a, files);
+      final result = await c.approveReviewCandidates([
+        (c.review!.byId(lead)!, AdoptionTarget.global()),
+      ]);
+      expect((result.saved, result.failed), (0, 1));
+      expect(result.problem, contains('端末に書き込めません'));
+      expect(a.requests, isEmpty);
+      expect(c.review!.requestIdFor(member), isNull);
+    });
+
+    test('保存を確かめられない依頼が出たら、続きを送らない', () async {
+      final (files, lead, member) = folded();
+      final a = FlakyAccess()..lost = 1;
+      final c = await sample(a, files), review = c.review!;
+      final other = review.undecidedPolicies.firstWhere((i) => i.id != lead);
+      final result = await c.approveReviewCandidates([
+        (review.byId(lead)!, AdoptionTarget.global()),
+        (other, AdoptionTarget.global()),
+      ]);
+      expect((result.saved, result.unknown), (0, true));
+      expect(a.requests, isEmpty);
+      expect(c.review!.requestIdFor(member), isNull);
+    });
+
+    test('使う場所のプロジェクトが変わっていたら、その候補だけを送らずに理由を返す', () async {
+      final a = MemoryUIAccess(), files = reviewFiles();
+      final c = await sample(a, files), review = c.review!;
+      final [first, second, ...] = review.undecidedPolicies;
+      final result = await c.approveReviewCandidates([
+        (first, AdoptionTarget.project('context-hub', 'f' * 64)),
+        (second, AdoptionTarget.global()),
+      ]);
+      expect((result.saved, result.failed), (1, 1));
+      expect(result.problem, '使う場所のプロジェクトが変わったか、まだ同期されていません。');
+      expect(sent(a), [('knowledge-approve', second.id)]);
     });
   });
 
@@ -505,7 +633,7 @@ void main() {
     final c = HubController(a, sampleLoader: () async => files);
     addTearDown(c.dispose);
     await c.useSample();
-    final shown = c.review!.bulkRejectable, moved = shown.first;
+    final shown = c.review!.undecidedPolicies, moved = shown.first;
     expect(shown.length, greaterThanOrEqualTo(3));
     // 確認の後に、本体が1件の候補を作り直した（確認待ちのままで、内容が変わった）。
     final next = regenerated(files, moved);
@@ -527,10 +655,10 @@ void main() {
       for (final e in a.requests.entries) 'Input/${e.key}.md': e.value,
     });
     await c.reload();
-    expect(c.review!.bulkRejectable.map((i) => i.id), [moved.id]);
+    expect(c.review!.undecidedPolicies.map((i) => i.id), [moved.id]);
     final second = await c.rejectReviewCandidates(shown);
     expect((second.saved, second.skipped), (0, shown.length));
-    final third = await c.rejectReviewCandidates(c.review!.bulkRejectable);
+    final third = await c.rejectReviewCandidates(c.review!.undecidedPolicies);
     expect((third.saved, third.skipped), (1, 0));
     expect(a.requests, hasLength(shown.length));
   });
@@ -541,7 +669,7 @@ void main() {
     final c = HubController(a, sampleLoader: () async => files);
     addTearDown(c.dispose);
     await c.useSample();
-    final shown = c.review!.bulkRejectable,
+    final shown = c.review!.undecidedPolicies,
         project = c.review!.pending.firstWhere((i) => i.kind == 'project');
     // 候補のファイルが一覧と合わなくなった（同期の途中）候補は、判断できない。
     a.current = VaultSnapshot(changed(files, shown.first.path));
@@ -560,7 +688,7 @@ void main() {
     final c = HubController(a, sampleLoader: () async => files);
     addTearDown(c.dispose);
     await c.useSample();
-    final shown = c.review!.bulkRejectable;
+    final shown = c.review!.undecidedPolicies;
     expect(shown, hasLength(3));
     final result = await c.rejectReviewCandidates(shown);
     expect((result.saved, result.unknown, result.failed), (1, true, 0));
@@ -579,7 +707,7 @@ void main() {
     final c = HubController(a, sampleLoader: () async => files);
     addTearDown(c.dispose);
     await c.useSample();
-    final shown = c.review!.bulkRejectable;
+    final shown = c.review!.undecidedPolicies;
     final result = await c.rejectReviewCandidates(shown);
     expect((result.saved, result.failed, result.unknown), (2, 1, false));
     expect(result.problem, contains('端末に書き込めません'));

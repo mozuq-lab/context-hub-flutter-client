@@ -103,7 +103,7 @@ class BulkReviewResult {
     required this.unknown,
     this.failed = 0,
     this.problem,
-    this.requests = const [],
+    this.sent = const {},
   });
 
   /// 判断の依頼を保存した候補の数。
@@ -121,8 +121,11 @@ class BulkReviewResult {
   /// 保存できなかった最初の理由。
   final String? problem;
 
-  /// 保存した依頼（方針にした候補に添えて外した、ほぼ同じ候補の分も含む。まとめて取り消すときに使う）。
-  final List<CaptureResult> requests;
+  /// 候補のIDと、保存した依頼（送った順）。方針にした候補に添えて外した、ほぼ同じ候補の分も含む。
+  final Map<String, CaptureResult> sent;
+
+  /// 保存した依頼（まとめて取り消すときに使う）。
+  List<CaptureResult> get requests => [...sent.values];
 }
 
 /// 既読判定に使うNOWの1行。hashは欄と本文（出典・訂正の注記を除く）から作る。

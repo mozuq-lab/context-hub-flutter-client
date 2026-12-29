@@ -290,9 +290,9 @@ void main() {
     expect(r.pendingRows, hasLength(before - 1));
     expect(r.policyMembers(r.byId(lead)!).map((i) => i.id), [member]);
     expect(r.policyLead(r.byId(member)!)?.id, lead);
-    // まとめて却下の一覧にも、まとめた候補は並べない（代表と一緒に却下する）。
-    expect(r.bulkRejectable.map((i) => i.id), isNot(contains(member)));
-    expect(r.bulkRejectable.map((i) => i.id), contains(lead));
+    // まとめて決める一覧にも、まとめた候補は並べない（代表と一緒に決める）。
+    expect(r.undecidedPolicies.map((i) => i.id), isNot(contains(member)));
+    expect(r.undecidedPolicies.map((i) => i.id), contains(lead));
     // 代表とまとめた候補が両方を名乗る形の崩れた一覧は読まない。
     for (final item in index['items'] as List) {
       if (item['id'] == member) {

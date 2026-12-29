@@ -171,6 +171,14 @@ void main() {
       matching: find.textContaining('のバックアップ（2日前 / 今日復元できることを確認）'),
     );
     expect(line, findsOneWidget);
+    // Vaultの中身の数と読み込んだ時刻も、設定で確かめられる。
+    final repo = c.repository!;
+    expect(
+      tester.widget<Text>(find.byKey(const Key('vault-counts'))).data,
+      startsWith(
+        '${repo.projects.length}プロジェクト · ${repo.recentMemos.length}件のメモ · 読み込み: ',
+      ),
+    );
     final failed = check(
       'B',
       archivedAt: now.subtract(const Duration(days: 1)).toIso8601String(),

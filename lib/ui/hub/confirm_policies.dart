@@ -381,20 +381,15 @@ extension HubConfirmPolicies on HubViewState {
       };
       final result = await c.approveReviewCandidates(chosen);
       if (!mounted) return;
-      final sent = {for (final r in result.requests) r.requestId};
       for (final (item, _) in chosen.reversed) {
-        final own = repo.review.requestIdFor(item.id);
-        if (own == null || !sent.contains(own)) continue;
+        if (!result.sent.containsKey(item.id)) continue;
         session.ticked.remove(item.id);
         session.places.remove(item.id);
         session.answers.insert(
           0,
           ConfirmAnswer('方針にした', clip(item.claim, 80), [
-            own,
-            for (final id in folded[item.id]!)
-              if (repo.review.requestIdFor(id) case final request?
-                  when sent.contains(request))
-                request,
+            for (final id in [item.id, ...folded[item.id]!])
+              ?result.sent[id]?.requestId,
           ]),
         );
       }
@@ -414,14 +409,19 @@ extension HubConfirmPolicies on HubViewState {
         ]);
     if (!mounted) return;
     policyDropping = false;
-    if (result.requests.isNotEmpty) {
+    // 「今回の答え」には、送れた候補だけを数える（ほぼ同じ内容としてまとめていた候補は数えない）。
+    final dropped = [
+      for (final item in rest)
+        if (result.sent.containsKey(item.id)) item,
+    ];
+    if (dropped.isNotEmpty) {
       session.answers.insert(
         0,
         ConfirmAnswer(
-          '方針の候補${rest.length}件を外した',
-          rest.length == 1
-              ? clip(rest.first.claim, 80)
-              : '「${clip(rest.first.claim, 40)}」など',
+          '方針の候補${dropped.length}件を外した',
+          dropped.length == 1
+              ? clip(dropped.first.claim, 80)
+              : '「${clip(dropped.first.claim, 40)}」など',
           [for (final r in result.requests) r.requestId],
         ),
       );

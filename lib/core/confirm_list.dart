@@ -231,18 +231,11 @@ class ConfirmGroups {
       if (repo.decisionCheckRequestIdFor(v.record.resolution) == null) v,
   ];
 
-  late final List<ReviewCandidate> _review = [
-    for (final c in repo.review.pendingRows)
-      if (repo.review.requestIdFor(c.id) == null) c,
-  ];
   late final List<ReviewCandidate> proposals = [
-    for (final c in _review)
-      if (c.kind == 'project') c,
+    for (final c in repo.review.pendingRows)
+      if (c.kind == 'project' && repo.review.requestIdFor(c.id) == null) c,
   ];
-  late final List<ReviewCandidate> policies = [
-    for (final c in _review)
-      if (c.kind != 'project') c,
-  ];
+  late final List<ReviewCandidate> policies = repo.review.undecidedPolicies;
 
   /// 「次の一手」の並び（絞り込みなし）。
   late final NextList next = nextListOf(repo, now: now, picked: picked);

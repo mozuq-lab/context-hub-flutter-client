@@ -92,6 +92,11 @@ void main() {
         ),
       ]) {
         expect(given.label, label);
+        // 失敗を別の行に出す左の並びでは、失敗を除いた様子を出す。
+        expect(given.flow, switch (label) {
+          '失敗 1件' || '失敗 1件・待ち 2件' => '2日、反映なし',
+          _ => label,
+        });
         expect(given.notable, notable, reason: label);
         expect(given.trouble, trouble, reason: label);
       }

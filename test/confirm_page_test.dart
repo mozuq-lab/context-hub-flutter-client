@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'confirm_vault.dart';
 import 'fixtures.dart' show inputId;
+import 'milestones_revisits_test.dart' show withRevisit;
 import 'nav_helpers.dart';
 import 'next_access.dart';
 import 'next_vault.dart' show seedInput;
@@ -48,12 +49,15 @@ const phone = Size(390, 844);
 
 Finder at(String key) => find.byKey(Key(key));
 
-String text(WidgetTester tester, String key) =>
-    switch (tester.widget(at(key))) {
-      Text(:final data?) => data,
-      PhraseText(:final data?) => data,
-      final other => fail('$key は文ではありません: $other'),
-    };
+/// 鍵[key]の部品の文。印に重ねた件数のように、中に文を持つ部品では、その文。
+String text(WidgetTester tester, String key) {
+  final widget = tester.widget(at(key));
+  if (widget is PhraseText) return widget.data!;
+  if (widget is Text) return widget.data!;
+  return tester
+      .widget<Text>(find.descendant(of: at(key), matching: find.byType(Text)))
+      .data!;
+}
 
 /// 送れたことを見せている間と、並びが変わった直後を過ぎるまで待つ。
 Future<void> settleCard(WidgetTester tester) async {
@@ -133,6 +137,25 @@ void main() {
       expect(text(t, 'confirm-kind'), 'AIが読めなかったメモ');
       expect(text(t, 'confirm-count'), '残り9件');
       expect(c.confirmCount, 9);
+    });
+
+    testWidgets('また読む日が来たのに、もとのメモが届いていないものは、件数だけを伝える', (t) async {
+      final files = confirmVault();
+      await startConfirm(
+        t,
+        files: withRevisit(
+          files,
+          n: 2,
+          input: 'IN-01M2DSFVRRA5MFS95MKFPP2CCZ',
+          on: hubToday(),
+        ),
+      );
+      expect(text(t, 'confirm-count'), '残り9件');
+      await showInNext(t, at('confirm-missing-revisits'));
+      expect(
+        text(t, 'confirm-missing-revisits'),
+        'また読む日が来たメモのうち1件は、もとのメモがまだこの端末に届いていません。同期されると、ここに並びます。',
+      );
     });
 
     testWidgets('「あとで」はうしろへ回し、ひととおり見たら、もう一度見られる', (t) async {
@@ -601,6 +624,46 @@ void main() {
       expect(at('confirm-group-done'), findsOneWidget);
     });
 
+    testWidgets('根拠のメモが2つあるときは、1回の答えで両方を見送り、1回で両方を取り消せる', (t) async {
+      const memos = [ConfirmSeed.doneMemo, ConfirmSeed.replyMemo];
+      final (_, access) = await startConfirm(
+        t,
+        files: withConfirmItem(confirmVault(), ConfirmSeed.settled, {
+          'hints': [
+            for (final memo in memos)
+              {
+                'input_id': seedInput(memo.index),
+                'quote': memo.text,
+                'at': '2026-11-20T00:00:00.000Z',
+              },
+          ],
+        }),
+      );
+      await decide(t, 'done', 'not-yet-$settled');
+      expect(
+        [for (final d in access.sent) d.meta['input_id']],
+        [for (final memo in memos) seedInput(memo.index)],
+      );
+      expect(at('confirm-group-done'), findsOneWidget);
+      final ids = [...access.requests.keys];
+      await press(t, at('answer-cancel-${ids.first}'));
+      await settleRows(t);
+      expect(access.requests, isEmpty);
+      expect(noticeText(t), '取り消しました。');
+      expect(at('not-yet-$settled'), findsOneWidget);
+
+      // 片方だけ先に受け取られていたら、もう片方だけを取り消し、直し方を伝える。
+      await press(t, at('not-yet-$settled'));
+      await settleRows(t);
+      final [first, second] = [...access.requests.keys];
+      access.accept(first);
+      await press(t, at('answer-cancel-$first'));
+      await settleRows(t);
+      expect(access.requests.keys, [first]);
+      expect(noticeText(t), startsWith('2件のうち1件だけを取り消しました。'));
+      expect(access.requests, isNot(contains(second)));
+    });
+
     testWidgets('「次の一手を見る」は、そのプロジェクトの行を見せる', (t) async {
       await startConfirm(t);
       await decide(t, 'stall', 'stall-next-garden');
@@ -612,6 +675,21 @@ void main() {
       );
     });
   });
+
+  for (final width in [390.0, 960.0, 1280.0]) {
+    testWidgets('残りの件数は、画面の幅によらず左の並びか下のタブにも出す（${width.toInt()}幅）', (t) async {
+      final handle = t.ensureSemantics();
+      final (c, _) = await startConfirm(t, size: Size(width, 900));
+      expect(c.confirmCount, 9);
+      expect(text(t, 'badge-review'), '9');
+      // 印だけに縮めた並びでも、読み上げでは名前と件数を伝える。
+      expect(find.bySemanticsLabel('確認、9件'), findsOneWidget);
+      await answer(t, 'retry');
+      expect(text(t, 'badge-review'), '8');
+      expect(find.bySemanticsLabel('確認、8件'), findsOneWidget);
+      handle.dispose();
+    });
+  }
 
   group('狭い画面', () {
     testWidgets('カードを画面いっぱいに出し、まとめて見るものは下の1行から開いて、順に戻れる', (t) async {

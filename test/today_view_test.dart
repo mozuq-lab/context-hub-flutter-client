@@ -9,6 +9,7 @@ import 'package:context_hub_client/core/today.dart';
 import 'package:context_hub_client/core/today_view.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'blocks_day_close_withdraw_test.dart' show withDayClose;
 import 'next_list_test.dart'
     show daily, delegated, doing, promised, someday, texts, waitMark;
 import 'next_vault.dart';
@@ -232,6 +233,80 @@ void main() {
         ('zeta', ContinueKind.own),
       ],
     );
+  });
+
+  group('「昨日の自分から」と、今日の締め', () {
+    const day = 'DAY-01KAXQZ0000000000000000001';
+
+    /// 締めの依頼（[note]は「明日の自分へ」）か、出ている文を消す依頼。
+    MapEntry<String, String> request(
+      int n,
+      Map<String, Object?> meta, [
+      String note = '',
+    ]) {
+      final id = 'REQ-${'$n' * 32}';
+      return MapEntry(
+        'Input/$id.md',
+        encodePacket({
+          'schema_version': 1,
+          'request_id': id,
+          'source': 'context-hub-client/test',
+          'occurred_at': '2026-12-01T0$n:00:00.000Z',
+          'operation': 'day-close',
+          'confirmed': true,
+          ...meta,
+        }, note),
+      );
+    }
+
+    final files = nextVault(const [Seed('自分で足した行動')]);
+
+    test('前の日の文は、今日を締めるまで出す。締めの依頼は、反映を待たずに使う', () {
+      // 反映済みの昨日の文。
+      final yesterday = withDayClose(files, day, '2026-11-30', '図の余白から見る');
+      var view = _view(yesterday);
+      expect(view.closed, isNull);
+      expect(view.note?.note, '図の余白から見る');
+      // 反映を待っている昨日の文も出す。古い文より、新しい文を先にする。
+      view = _view({
+        ...yesterday,
+        ...Map.fromEntries([
+          request(1, {'action': 'close', 'on': '2026-11-30'}, '新しい文'),
+        ]),
+      });
+      expect(view.repo.pendingDayClose?.note, '新しい文');
+      expect(view.note?.note, '新しい文');
+      expect(view.closed, isNull);
+      // 今日を締めたら、前の日の文はしまい、今日の締めを示す。
+      view = _view({
+        ...yesterday,
+        ...Map.fromEntries([
+          request(1, {'action': 'close', 'on': '2026-12-01'}, '明日は表紙から'),
+        ]),
+      });
+      expect(view.note, isNull);
+      expect((view.closed?.on, view.closed?.note), ('2026-12-01', '明日は表紙から'));
+      // 反映された今日の締めも同じ。文を書かずに締めても、締めたことは分かる。
+      view = _view(withDayClose(files, day, '2026-12-01', null));
+      expect(view.note, isNull);
+      expect((view.closed?.on, view.closed?.note), ('2026-12-01', null));
+    });
+
+    test('消すよう頼んだ文は、反映を待たずに隠す。文を書かずに締めた日は、出すものがない', () {
+      final yesterday = withDayClose(files, day, '2026-11-30', '図の余白から見る');
+      final view = _view({
+        ...yesterday,
+        ...Map.fromEntries([
+          request(1, {'action': 'dismiss', 'close_id': day}),
+        ]),
+      });
+      expect(view.repo.dayCloseRequestId, isNotNull);
+      expect(view.repo.pendingDayClose, isNull);
+      expect((view.note, view.closed), (null, null));
+      expect(_view(withDayClose(files, day, '2026-11-30', null)).note, isNull);
+      // 何も締めていなければ、どちらもない。
+      expect((_view(files).note, _view(files).closed), (null, null));
+    });
   });
 
   test('項目1つを行にすると、一覧の行と同じ名前になる', () {

@@ -83,6 +83,27 @@ void main() {
     expect(content['counts'], startsWith('次の一手 5件'));
   });
 
+  test('行には、自分で足したことを示す区分の語を付けない', () {
+    final repo = HubRepository(
+      nextSnapshot(
+        nextVault(const [
+          Seed('表紙を作る'),
+          Seed('牛乳を買う', project: unassignedScope),
+        ]),
+      ),
+    );
+    final content = homeWidgetContent(
+      repo,
+      confirm: 0,
+      settings: const HomeWidgetSettings(showText: true),
+      now: nextNow,
+    );
+    expect((content['lines'] as List).map((l) => '$l'.split('（').first), [
+      '表紙を作る',
+      '牛乳を買う',
+    ]);
+  });
+
   test('本体の設定で追加した伏せ字の規則も当て、確かめられないときは本文を出さない', () {
     String patterns(int version) => jsonEncode({
       'schema_version': version,
