@@ -58,6 +58,7 @@ final _itemResolutionKind = _IntakeKind(
   },
   apply: (repo, read, scan) =>
       repo._itemRequest(read.item, read.m, read.recordId),
+  reverse: (repo, read) => repo._reopenReversal(read),
   // 完了だけの報告は文を持たない。決めた理由・外した理由は、消えると書き直しになる。
   words: (m, _) => _wordsIn(m, const [
     'chosen',
@@ -682,6 +683,57 @@ final _itemUnfoldKind = _IntakeKind(
   apply: (repo, read, scan) => repo._unfoldRequest(read.item, read.m),
   words: _noWords,
 );
+
+/// AIの候補を「やらない」と断る・断った候補を戻す依頼（1件ずつ・まとめて）。
+final _candidateDeclineKind = _IntakeKind(
+  const ['candidate-decline'],
+  check: (repo, m, doc) {
+    _require(
+      _confirmedEmpty(m, doc) &&
+          const ['decline', 'restore'].contains(m['action']),
+    );
+    _candidateTargets(m['candidates']);
+  },
+  title: (repo, read) => repo._candidateDeclineTitle(read.m),
+  accept: (repo, read, r, ack, input) {
+    final asked = _candidateTargets(read.m['candidates']),
+        skipped = _candidateTargets(r['skipped'], empty: true),
+        answered = {..._candidateTargets(r['candidates']), ...skipped};
+    // 当てはまらない候補は飛ばされる。断った候補と飛ばした候補を合わせると、依頼と同じ候補になる。
+    _require(
+      r['action'] == read.m['action'] &&
+          answered.length == asked.length &&
+          answered.containsAll(asked),
+    );
+    read
+      ..recordId = _ackRecordId(r, 'declineId', 'CDC')
+      ..skipped = skipped;
+  },
+  resultInput: false,
+  apply: (repo, read, scan) => scan.candidateDeclines.add(read),
+  reverse: (repo, read) => repo._restoreReversal(read),
+  words: _noWords,
+);
+
+/// 依頼と受領結果の、候補の並び（`{project_id, item_key}`。重なりのないもの）。形が合わなければ[FormatException]を投げる。
+Set<CandidateTarget> _candidateTargets(Object? list, {bool empty = false}) {
+  _require(list is List && (empty || list.isNotEmpty) && list.length <= 1000);
+  final out = <CandidateTarget>{};
+  for (final t in list as List) {
+    _require(
+      t is Map &&
+          _itemTarget({
+            'project_id': t['project_id'],
+            'item_key': t['item_key'],
+          }) &&
+          out.add((
+            scope: t['project_id'] as String,
+            key: t['item_key'] as String,
+          )),
+    );
+  }
+  return out;
+}
 
 /// 決めたことの答え合わせに答える依頼（よかった・まずかった・まだ分からない。まだ分からないは次に確かめる日を付ける）。
 final _itemDecisionCheckKind = _IntakeKind(

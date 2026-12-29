@@ -21,6 +21,7 @@ class NextRow {
     this.pending,
     this.memo,
     this.source,
+    this.proposalKey,
     this.candidate = false,
     this.reading = false,
     this.order = 0,
@@ -48,6 +49,9 @@ class NextRow {
 
   /// 「やることにする」で引き取る元の行。引き取れない行ではnull。
   final ActionSource? source;
+
+  /// 「提案」の行の項目キー（項目に結び付かないので、「やらない」だけがこれで指す）。分からなければnull。
+  final String? proposalKey;
 
   /// AIが拾っただけの行（本人は、まだ自分のやることにしていない）。
   final bool candidate;
@@ -306,10 +310,11 @@ NextList nextListOf(
     if (row.due != null) list.dated.add(row);
   }
 
-  /// 「やることにする」を選んだ行と、完了・外す報告を送った行。反映を待たずに、候補から外す。
-  bool settled(String? inputId, String text, String? key) =>
+  /// 「やることにする」「やらない」を選んだ行と、完了・外す報告を送った行。反映を待たずに、候補から外す。
+  bool settled(String scope, String? inputId, String text, String? key) =>
       taken.contains('$inputId\n$text') ||
-      (key != null && repo.itemRequestIdFor(key) != null);
+      (key != null &&
+          (repo.itemRequestIdFor(key) != null || repo.declining(scope, key)));
 
   /// 完了などの報告を送った行（反映されるまで一覧に残すが、件数には入れない）。
   bool reported(NowItemRef? item) =>
@@ -457,7 +462,7 @@ NextList nextListOf(
       }
       if (split && item != null && !nextMarked(item, picked)) {
         if (next) {
-          if (!settled(item.inputId, item.text, item.key)) {
+          if (!settled(project.id, item.inputId, item.text, item.key)) {
             list.candidates.add(row(entry, item, section, candidate: true));
           }
           continue;
@@ -467,7 +472,7 @@ NextList nextListOf(
           continue;
         }
         if (repo.openReading(item)) {
-          if (!settled(item.inputId, item.text, item.key)) {
+          if (!settled(project.id, item.inputId, item.text, item.key)) {
             list.readings.add(row(entry, item, section, reading: true));
           }
           continue;
@@ -495,15 +500,16 @@ NextList nextListOf(
             repo.intakeFeatures.openActions &&
             !nextMarked(item, picked) &&
             repo.unverifiedNext(item) &&
-            !settled(item.inputId, item.text, item.key)) {
+            !settled(project.id, item.inputId, item.text, item.key)) {
           list.candidates.add(row(entry, item, 'open', candidate: true));
         }
       }
       if (split) {
         for (final entry in project.entriesWithSource('proposals')) {
           order++;
-          final source = repo.proposalSource(entry);
-          if (source != null && settled(source.inputId, source.text, null)) {
+          final source = repo.proposalSource(entry),
+              key = repo.proposalKey(project, entry);
+          if (settled(project.id, source?.inputId, source?.text ?? '', key)) {
             continue;
           }
           list.candidates.add(
@@ -515,6 +521,7 @@ NextList nextListOf(
               project: project,
               entry: entry,
               source: source,
+              proposalKey: key,
               candidate: true,
               order: order,
             ),
@@ -582,7 +589,7 @@ NextList nextListOf(
         final ref = '${memo.inputId}\n$text', item = rows[ref];
         // 引き取った行・片付けた行・新しいプロジェクトへ引き継ぐ行は、候補に出さない。
         if (!seen.add(text) ||
-            settled(memo.inputId, text, item?.key) ||
+            settled(unassignedScope, memo.inputId, text, item?.key) ||
             (item != null &&
                 (item.resolved || repo.projectCreationTaking(item) != null))) {
           continue;

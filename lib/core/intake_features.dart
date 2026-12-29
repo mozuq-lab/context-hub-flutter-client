@@ -71,6 +71,9 @@ class IntakeFeatures {
     this.questionLimits,
     this.optionsLimits,
     this.decidedLimits,
+    this.candidateDeclinesMax,
+    this.answerUndoKinds = const {},
+    this.todayPickLimits,
     this.decisionCheckLimits,
     this.decisionsListed,
     this.periodReview,
@@ -395,6 +398,24 @@ class IntakeFeatures {
   /// プロジェクトの未解決を、決めたことと理由を書いて解決にできる（item-resolutionの`decided`）。
   bool get decided =>
       operations.contains('item-resolution') && decidedLimits != null;
+
+  /// AIの候補（「提案」の行・プロジェクト未定のメモの行・未確認の読み取り）を「やらない」と断る・断った候補を戻す依頼
+  /// （candidate-decline）で、1回に指せる候補の数の上限（`candidate_declines`）。対応前の本体はnull。
+  final int? candidateDeclinesMax;
+  bool get candidateDeclines =>
+      operations.contains('candidate-decline') && candidateDeclinesMax != null;
+
+  /// 反映されたあとの答えを取り消す依頼（answer-undo）で、取り消せる答えの種類（`answer_undo`）。対応前の本体では空。
+  final Set<String> answerUndoKinds;
+
+  /// 種類[kind]の答えを、反映されたあとでも取り消せるか。
+  bool undoes(String kind) =>
+      operations.contains('answer-undo') && answerUndoKinds.contains(kind);
+
+  /// 「今日の3つ」を端末の間でそろえる好み（client-preferencesの`today`）の、選べる件数・持ち越しの件数・文の文字数の上限
+  /// （`today_picks`）。対応前の本体はnull（この端末だけに残す）。
+  final ({int max, int carryMax, int textMaxChars})? todayPickLimits;
+  bool get todayPicks => preferences && todayPickLimits != null;
 
   /// 決めたことの答え合わせの上限（`item_decision_checks`: ひとことの文字数・既定の候補の月数・付けられる日数・並べる件数・詳細に添える件数）。対応前の本体はnull。
   final DecisionCheckLimits? decisionCheckLimits;
@@ -791,6 +812,27 @@ class IntakeFeatures {
           {'max_chars': final int max, 'reason_max_chars': final int reason}
               when max >= 1 && reason >= 1 =>
             (maxChars: max, reasonMaxChars: reason),
+          _ => null,
+        },
+        candidateDeclinesMax: switch (m['candidate_declines']) {
+          {'max': final int max} when max >= 1 => max,
+          _ => null,
+        },
+        answerUndoKinds: switch (m['answer_undo']) {
+          {'kinds': final List kinds} => {
+            for (final kind in kinds)
+              if (kind is String) kind,
+          },
+          _ => const {},
+        },
+        todayPickLimits: switch (m['today_picks']) {
+          {
+            'max': final int max,
+            'carry_max': final int carry,
+            'text_max_chars': final int chars,
+          }
+              when max >= 1 && carry >= 1 && chars >= 1 =>
+            (max: max, carryMax: carry, textMaxChars: chars),
           _ => null,
         },
         decisionCheckLimits: switch (m['item_decision_checks']) {

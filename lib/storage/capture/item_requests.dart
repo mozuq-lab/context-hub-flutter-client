@@ -183,6 +183,37 @@ extension CaptureServiceItemRequests on CaptureService {
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
   });
 
+  /// AIの候補を「やらない」と断る（[restore]なら、断った候補を戻す）依頼。まとめて送るときも、1件の依頼にする。
+  /// [max]は、本体が1回に受け付ける数（`candidate_declines`）。
+  Future<CaptureResult> saveCandidateDecline(
+    String operationId,
+    List<CandidateTarget> candidates, {
+    required int max,
+    bool restore = false,
+  }) => _serial(() async {
+    if (!_uuid.hasMatch(operationId) ||
+        candidates.isEmpty ||
+        candidates.length > max ||
+        candidates.toSet().length != candidates.length ||
+        candidates.any(
+          (t) =>
+              (t.scope != unassignedScope &&
+                  !projectIdPattern.hasMatch(t.scope)) ||
+              !RegExp(r'^[a-f0-9]{64}$').hasMatch(t.key),
+        )) {
+      throw const FormatException('候補を確認してください。');
+    }
+    final fields = <String, dynamic>{
+      'operation': 'candidate-decline',
+      'action': restore ? 'restore' : 'decline',
+      'candidates': [
+        for (final t in candidates) {'project_id': t.scope, 'item_key': t.key},
+      ],
+      'confirmed': true,
+    };
+    return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
+  });
+
   /// 連絡待ちの「返事が来たかも」が違うとき、そのメモからの候補を見送る依頼。項目は連絡待ちのまま。
   /// [scope]はプロジェクトIDか、プロジェクト未定の[unassignedScope]。
   Future<CaptureResult> saveWaitReplyDismiss(

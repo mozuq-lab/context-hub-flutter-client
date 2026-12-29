@@ -152,9 +152,8 @@ extension HubControllerItemRequests on HubController {
           }
         }
         item = found;
-        // 最新の解決・再開記録を含め、解決→再開→解決のように同じ操作を繰り返しても過去の操作と混ざらないようにする。
-        // 外す操作は理由と一言も含め、内容を変えた依頼を同じ操作として扱わない。決めるときは選んだ名前か書いた文と、理由も含める。
-        return 'item/$projectId/$itemKey/$action/${parsed.latestResolutionIdFor(itemKey) ?? '-'}${exclude ? '/${digest('$reason\n${note ?? ''}${notDoingLine == null ? '' : '\n$notDoingLine'}')}' : ''}${chosen != null
+        // 決めるときは選んだ名前か書いた文と、理由も含める。
+        return '${_resolutionKey(parsed, projectId, itemKey, action, reason: reason, note: note, notDoingLine: notDoingLine)}${chosen != null
             ? '/${digest(jsonEncode([chosen, decisionReason])).substring(0, 16)}'
             : decided != null
             ? '/decided:${digest(jsonEncode([decided, decisionReason])).substring(0, 16)}'
@@ -176,6 +175,24 @@ extension HubControllerItemRequests on HubController {
       ),
     );
   }
+
+  /// 項目への報告の、同じ内容を見分けるキー。最新の解決・再開記録を含め、解決→再開→解決のように同じ操作を繰り返しても
+  /// 過去の操作と混ざらないようにする。外す操作は理由と一言も含め、内容を変えた依頼を同じ操作として扱わない。
+  String _resolutionKey(
+    HubRepository parsed,
+    String scope,
+    String itemKey,
+    String action, {
+    String? reason,
+    String? note,
+    String? notDoingLine,
+  }) => [
+    'item/$scope/$itemKey/$action/${parsed.latestResolutionIdFor(itemKey) ?? '-'}',
+    if (action == 'exclude')
+      digest(
+        '$reason\n${note ?? ''}${notDoingLine == null ? '' : '\n$notDoingLine'}',
+      ),
+  ].join('/');
 
   /// 決めたことの答え合わせに答える（よかった・まずかった・まだ分からない）。[checkOn]は「まだ分からない」の次に確かめる日。
   /// [note]は保存の前に秘密情報らしい文字列を確かめたひとこと（任意）。「まずかった」で元の問いを未解決に戻すのは、
@@ -514,6 +531,9 @@ extension HubControllerItemRequests on HubController {
         }
         if (from != null && parsed.takenOver(from.inputId, from.text)) {
           throw StateError('この行は既に「やることにする」を押しています。次の一手を確認してください。');
+        }
+        if (from != null && parsed.decliningSource(from)) {
+          throw StateError('この候補には「やらない」を送ってあります。「反映待ち」から取り消すと、「やることにする」を選べます。');
         }
         return keyOf(texts.first);
       },

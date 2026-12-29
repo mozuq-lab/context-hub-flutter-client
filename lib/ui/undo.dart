@@ -6,6 +6,7 @@ import '../core/models.dart';
 import '../core/parser.dart' show clip;
 import '../core/repository.dart';
 import '../storage/capture_service.dart';
+import 'labels.dart' show intakeParts;
 import 'notice.dart';
 import 'parts.dart';
 
@@ -22,7 +23,7 @@ const keptNotice = '書いたことは、残してあります。もう一度開
 /// 「取り消す」の付いた案内を出しておく時間。読んでから押せるよう、ふつうの案内（4〜10秒）より長くする。
 const undoNoticeDuration = Duration(seconds: 12);
 
-/// 項目を欄から外す報告（完了・解決・外す）の相手。Mac miniが受け取った後でも、「元に戻す」で戻せる。
+/// 項目を欄から外す報告（完了・解決・外す）の相手。取り消せたときに、どの項目が欄に戻ったかを伝えるのに使う。
 typedef ReportedItem = ({String scope, String itemKey, String shown});
 
 ReportedItem reportedItem(String scope, NowItemRef item) =>
@@ -55,8 +56,8 @@ String settledNotice(NowItemRef item, String action, {String? reason}) {
 /// 項目への依頼を保存した結果を案内し、保存できていれば「取り消す」を付ける。
 ///
 /// 取り消せるのは最後に出した案内の1件だけ（案内は次の案内に置き換わる）。それより前の依頼は「反映待ち」から取り消す。
-/// [reported]は、項目を欄から外す報告のときに渡す（受け取られた後は「元に戻す」を聞く）。
-/// [also]は、同じ操作で先に保存した依頼。「取り消す」で一緒に取り消す。
+/// 押したときにMac miniが受け取っていたら、戻す方法のある答えでは「元に戻す」を聞く（[afterTaken]）。
+/// [reported]は、項目を欄から外す報告のときに渡す。[also]は、同じ操作で先に保存した依頼。「取り消す」で一緒に取り消す。
 /// [undone]は、取り消せた後に行うこと（書いた文を欄へ戻すなど）。文を返すと、既定の案内の代わりに出す。
 /// 取り消す間にVaultが切り替わっていても呼ぶので、中では、操作を始めたときのVaultのものだけに触る。
 void requestNotice(
@@ -117,9 +118,10 @@ Future<void> _undo(
   // 自動の読み込みなどと重なったら、終わるのを待ってから取り下げる。
   await c.whenIdle();
   if (!context.mounted || vaultSwitched(context, c, vault)) return;
-  var withdrawn = 0, reportTaken = false;
+  var withdrawn = 0;
   Object? failure;
   String? failed;
+  final taken = <String>[];
   for (final (i, id) in requests.indexed) {
     // 前の依頼を取り消す間にVaultが切り替わっていたら、残りには触らない。
     if (i > 0 && vaultSwitched(context, c, vault)) return;
@@ -128,9 +130,9 @@ Future<void> _undo(
       withdrawn++;
     } catch (e) {
       if (failure == null) (failure, failed) = (e, id);
+      if (e is RequestTakenError) taken.add(id);
       // 項目を外す報告を取り消せなければ、一緒に送った依頼だけを取り消さない。
       if (reported != null && i == 0) {
-        reportTaken = e is RequestTakenError;
         if (!context.mounted) return;
         break;
       }
@@ -149,10 +151,17 @@ Future<void> _undo(
     return;
   }
   if (vaultSwitched(context, c, vault)) return;
-  if (reported != null && reportTaken) {
-    await _afterTaken(context, c, reported, vault);
+  if (await afterTaken(
+    context,
+    c,
+    taken,
+    about: taken.firstOrNull == requests.first ? reported?.shown : null,
+    vault: vault,
+    withdrawn: withdrawn,
+  )) {
     return;
   }
+  if (!context.mounted) return;
   final left = c.repository?.intake.where((s) => s.id == failed).firstOrNull;
   final reason = failure is RequestTakenError
       ? takenNotice
@@ -178,82 +187,192 @@ bool vaultSwitched(BuildContext context, HubController c, String? vault) {
   return true;
 }
 
-/// 項目を外す報告が受け取られた後。反映されていれば戻すかを聞き、まだなら反映を待って案内する。
-Future<void> _afterTaken(
+/// 取り消そうとした依頼[taken]が、もう受け取られていたとき。反映されていれば元に戻すかを聞き、まだなら反映を待って案内する。
+/// 戻す方法のない答えだけなら、何も出さずにfalseを返す。
+///
+/// [about]は何についての答えか（渡さなければ、依頼の見出しから取る）。[withdrawn]は、一緒に送った依頼のうち、取り消せた件数。
+Future<bool> afterTaken(
   BuildContext context,
   HubController c,
-  ReportedItem reported,
-  String? vault,
-) async {
-  final item = c.settledItem(reported.scope, reported.itemKey);
-  if (item == null) {
-    c.offerReopenWhenReflected(reported);
+  List<String> taken, {
+  required String? vault,
+  String? about,
+  int withdrawn = 0,
+}) async {
+  final repo = c.repository,
+      requests = [
+        for (final id in taken)
+          if (repo?.reversalOf(id) != null) id,
+      ],
+      now = [for (final id in requests) repo!.reversalOf(id)!];
+  if (repo == null || requests.isEmpty) return false;
+  final what =
+          about ??
+          intakeParts(repo.intake.firstWhere((s) => s.id == requests.first))
+              .text,
+      rest = withdrawn == 0 ? '' : '$withdrawn件は取り消しました。残りの${taken.length}件は、';
+  if (now.any((r) => r.state == ReversalState.waiting)) {
+    c.offerReversalWhenReflected(requests, what);
     notice(
       context,
-      'Mac miniが既に受け取っているため、反映を待っています。反映されたら、ここに「元に戻す」を出します。',
+      '${rest}Mac miniが既に受け取っているため、反映を待っています。反映されたら、ここに「元に戻す」を出します。',
       duration: undoNoticeDuration,
       // 反映が先に届いたら、この案内が消えるのを待たずに置き換える。
       automatic: true,
     );
-    return;
+    return true;
   }
-  if (!item.resolved) {
-    notice(context, 'この項目は、もう元の欄に戻っています。');
-    return;
+  final ways = [for (final r in now) ?r.way];
+  if (ways.isEmpty) {
+    notice(context, _alreadyBack(now, what));
+    return true;
   }
-  final note = reopenNote(c.repository!, reported.scope, item);
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (dialog) => HubAlertDialog(
-      title: const Text('元に戻す'),
-      onClose: () => Navigator.pop(dialog, false),
-      content: SizedBox(
-        width: 520,
-        child: Text(
-          '${item.shown}\n\nMac miniが既に受け取っているため、依頼は取り消せません。代わりに、この項目を元の欄へ戻すよう依頼しますか。$note',
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialog, false),
-          child: const Text('やめる'),
-        ),
-        FilledButton(
-          key: const Key('undo-reopen'),
-          onPressed: () => Navigator.pop(dialog, true),
-          child: const Text('戻す'),
-        ),
-      ],
-    ),
-  );
-  if (ok == true && context.mounted) {
-    await reopenReported(context, c, reported, vault: vault);
+  if (await _askBack(
+        context,
+        repo,
+        ways,
+        what,
+        before: '${rest}Mac miniが既に受け取っているため、依頼は取り消せません。代わりに、',
+      ) &&
+      context.mounted) {
+    await reverseAnswer(context, c, requests, what, vault: vault, asked: true);
   }
+  return true;
 }
 
-/// 反映された項目を、元の欄へ戻すよう依頼する。[vault]は案内を出したときのVault。
-Future<void> reopenReported(
+/// 受け取られた答え（1つの答えで送った依頼[requests]）を、元に戻すよう依頼する。[about]は、何についての答えか。
+/// [vault]は、操作を始めたときのVault。[asked]は、もう確かめたか。
+Future<void> reverseAnswer(
   BuildContext context,
   HubController c,
-  ReportedItem reported, {
+  List<String> requests,
+  String about, {
   required String? vault,
+  bool asked = false,
 }) => guarded(context, () async {
   await c.whenIdle();
   if (!context.mounted || vaultSwitched(context, c, vault)) return;
-  final result = await c.requestItemResolution(
-    reported.scope,
-    reported.itemKey,
-    'reopen',
-  );
+  final repo = c.repository,
+      now = [for (final id in requests) ?repo?.reversalOf(id)],
+      ways = [for (final r in now) ?r.way];
+  if (repo == null || ways.isEmpty) {
+    notice(context, _alreadyBack(now, about));
+    return;
+  }
+  // 戻すほかにも変わることがあれば、先に知らせる。
+  if (!asked && _besides(repo, ways).isNotEmpty) {
+    if (!await _askBack(context, repo, ways, about) || !context.mounted) return;
+    if (vaultSwitched(context, c, vault)) return;
+  }
+  final result = await c.requestReversals(ways);
   if (context.mounted) {
-    requestNotice(
+    bulkNotice(
       context,
       c,
       result,
-      '「${clip(reported.shown, 40)}」を元の欄に戻すよう依頼しました。反映されると戻ります。',
+      '${reversalWords(ways, about)}よう依頼しました。反映されると戻ります。',
     );
   }
 });
+
+String _alreadyBack(List<AnswerReversal> now, String about) {
+  final what = '「${clip(about, 40)}」';
+  return now.any((r) => r.state == ReversalState.sent)
+      ? '$whatを元に戻す依頼は、もう送ってあります。反映されると戻ります。'
+      : now.any((r) => r.state == ReversalState.back)
+      ? '$whatは、もう元に戻っています。'
+      : '$whatは、その後に変わったため、ここからは戻せません。今の様子を確かめてください。';
+}
+
+/// 何をどう戻すかの言葉（「…よう依頼します」に続ける形）。
+String reversalWords(List<Reversal> ways, String about) {
+  final what = '「${clip(about, 40)}」',
+      candidates = [
+        for (final way in ways)
+          if (way is RestoreCandidates) ...way.candidates,
+      ].length;
+  return switch (ways) {
+    [ReopenItem()] => '$whatを元の欄に戻す',
+    [RestoreCandidates()] when candidates == 1 => '$whatを元の一覧に戻す',
+    _ => '候補${candidates + ways.whereType<ReopenItem>().length}件を、元の一覧に戻す',
+  };
+}
+
+/// 元に戻すほかに、一緒に変わること（メモの読み直しなど）。
+String _besides(HubRepository repo, List<Reversal> ways) => {
+  for (final way in ways)
+    if (way case ReopenItem(:final scope, :final item))
+      reopenNote(repo, scope, item),
+}.join();
+
+/// 元に戻すかを聞く。[before]は、聞く文の前に添える文。
+Future<bool> _askBack(
+  BuildContext context,
+  HubRepository repo,
+  List<Reversal> ways,
+  String about, {
+  String before = '',
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (dialog) => HubAlertDialog(
+        title: const Text('元に戻す'),
+        onClose: () => Navigator.pop(dialog, false),
+        content: SizedBox(
+          width: 520,
+          child: Text(
+            '$about\n\n$before${reversalWords(ways, about)}よう依頼しますか。${_besides(repo, ways)}',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('やめる'),
+          ),
+          FilledButton(
+            key: const Key('undo-reopen'),
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('戻す'),
+          ),
+        ],
+      ),
+    ) ??
+    false;
+
+/// まとめて送った結果を案内する。全部送れたら[done]と「取り消す」、送れなかったものがあれば、その件数と理由を添える。
+/// [undone]は、取り消せた後に行うこと（[requestNotice]と同じ）。
+void bulkNotice(
+  BuildContext context,
+  HubController c,
+  BulkResult<Object?> result,
+  String done, {
+  ReportedItem? reported,
+  String? Function()? undone,
+}) {
+  final problems = [
+    if (result.skipped > 0) '見ている間に変わった${result.skipped}件は、送っていません。',
+    if (result.failed > 0)
+      '${result.failed}件は送れませんでした${result.problem == null ? '' : '（${result.problem}）'}。',
+    if (result.unknown) '次の1件は、保存できたか確かめられません。「反映待ち」から確かめてください。',
+  ].join();
+  final requests = result.requests;
+  if (requests.isEmpty) {
+    notice(
+      context,
+      problems.isEmpty ? result.problem ?? '一覧が変わったため、送っていません。' : problems,
+    );
+    return;
+  }
+  requestNotice(
+    context,
+    c,
+    requests.first,
+    problems.isEmpty ? done : '${result.sent.length}件を送りました。$problems',
+    also: requests.sublist(1),
+    reported: reported,
+    undone: undone,
+  );
+}
 
 /// 読み違いなどとして外した項目を戻すときに、一緒に元へ戻ること（読み直し・関連の変更）。ほかの項目では空。
 String reopenNote(HubRepository repo, String scope, NowItemRef item) =>

@@ -205,30 +205,38 @@ class _HubShellState extends State<HubShell> {
   /// 操作の結果の案内より先に取り出して消してしまわないよう、描いた後にもう一度確かめてから取り出す。
   void _announce() {
     if (_announcing || !_canAnnounce) return;
-    if (!c.hasReopenOffer && !c.hasOptionsOffer && !c.hasCaptureNotices) {
+    if (!c.hasReversalOffer && !c.hasOptionsOffer && !c.hasCaptureNotices) {
       return;
     }
     _announcing = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _announcing = false;
       if (!_canAnnounce) return;
-      if (!_offerReopen() && !_offerOptions()) _announceCaptures();
+      if (!_offerReversal() && !_offerOptions()) _announceCaptures();
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  /// 「取り消す」を押したときに反映待ちだった項目が反映されていたら、「元に戻す」を案内する。出したらtrue。
-  bool _offerReopen() {
-    final offer = c.takeReopenOffer();
+  /// 「取り消す」を押したときに反映待ちだった答えが反映されていたら、「元に戻す」を案内する。出したらtrue。
+  bool _offerReversal() {
+    final offer = c.takeReversalOffer();
     if (offer == null) return false;
     final vault = c.location?.identity;
     notice(
       context,
-      '「${clip(offer.shown, 40)}」が反映されました。元の欄へ戻せます。',
+      '「${clip(offer.about, 40)}」が反映されました。元に戻せます。',
       action: (
         label: '元に戻す',
         onPressed: () {
-          if (mounted) reopenReported(context, c, offer, vault: vault);
+          if (mounted) {
+            reverseAnswer(
+              context,
+              c,
+              offer.requests,
+              offer.about,
+              vault: vault,
+            );
+          }
         },
       ),
     );

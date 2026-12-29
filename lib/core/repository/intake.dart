@@ -480,6 +480,13 @@ extension HubRepositoryIntake on HubRepository {
           }
         }
         kind.apply?.call(this, read, scan);
+        if (kind.reverse case final reverse?) {
+          _reversals[id] = () => switch (item.state) {
+            'waiting' => _reversalWaiting,
+            'accepted' || 'organized' || 'failed' => reverse(this, read),
+            _ => null,
+          };
+        }
         intake.add(item);
       } catch (_) {
         _problem(e.key);
@@ -530,6 +537,7 @@ extension HubRepositoryIntake on HubRepository {
         _ideaLinkRequest(item, m, linkId);
       }
     }
+    _candidateDeclineRequests(scan.candidateDeclines);
     _insightReactionRequests(scan.reactions);
     // CLIなど、この端末の受付ファイルからではない問いの答えも並べる。
     final shown = asks.map((a) => a.answer?.id).whereType<String>().toSet();

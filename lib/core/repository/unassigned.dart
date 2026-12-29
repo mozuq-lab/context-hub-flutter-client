@@ -119,11 +119,13 @@ extension HubRepositoryUnassigned on HubRepository {
         unassignedItems.add(item);
       }
       unassignedFolds.addAll(_readFolds(path, j['folds']));
+      unassignedDeclined.addAll(DeclinedCandidate.parseAll(j['declined']));
       // 一覧全体を読めたときだけ作成日時を使う（壊れた一覧で依頼を「反映した」と扱わない）。
       unassignedItemsGeneratedAt = timestamp(j['generated_at']);
     } catch (_) {
       unassignedItems.clear();
       unassignedFolds.clear();
+      unassignedDeclined.clear();
       unassignedItemsGeneratedAt = null;
       _problem(path);
     }
@@ -278,8 +280,6 @@ extension HubRepositoryUnassigned on HubRepository {
     final m = HubRepository._proposalRow.firstMatch(entry.raw);
     if (m == null) return null;
     final shown = m[1]!, id = m[2]!;
-    String nowText(String s) =>
-        s.replaceAll(RegExp(r'[\r\n]+'), ' ').replaceAll('<!--', '&lt;!--');
     final candidates = <String>{};
     for (final r in _receiptsByRoot[id] ?? const <Map<String, dynamic>>[]) {
       final result = r['result'];
@@ -298,7 +298,7 @@ extension HubRepositoryUnassigned on HubRepository {
         }
       }
     }
-    final found = candidates.where((t) => nowText(t) == shown).toList();
+    final found = candidates.where((t) => _nowText(t) == shown).toList();
     final text = found.length == 1
         ? found.single
         : found.isEmpty && !shown.contains('&lt;!--')

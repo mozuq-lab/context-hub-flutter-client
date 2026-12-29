@@ -219,32 +219,6 @@ extension HubControllerOtherRequests on HubController {
     }
   }
 
-  /// 完了・解決・外す報告が片付いた後の、今の項目。反映を待っている・一覧に見当たらない間はnull。
-  /// 断られた・本人が先に戻したなどで、項目が欄に残っていることもある（`resolved`で見分ける）。
-  NowItemRef? settledItem(String scope, String itemKey) {
-    final repo = repository;
-    if (repo == null || repo.itemRequestIdFor(itemKey) != null) return null;
-    return repo.itemsOf(scope)?.where((i) => i.key == itemKey).firstOrNull;
-  }
-
-  /// 項目を外す報告が反映されたら、「未解決に戻す」を案内する。
-  void offerReopenWhenReflected(
-    ({String scope, String itemKey, String shown}) item,
-  ) => _reopenOffer = item;
-
-  /// 「未解決に戻す」の案内のために、反映を待っている項目があるか。
-  bool get hasReopenOffer => _reopenOffer != null;
-
-  /// 反映を待っていた項目が片付いていれば待つのをやめ、戻せるなら返す。
-  ({String scope, String itemKey, String shown})? takeReopenOffer() {
-    final offer = _reopenOffer;
-    if (offer == null) return null;
-    final item = settledItem(offer.scope, offer.itemKey);
-    if (item == null) return null;
-    _reopenOffer = null;
-    return item.resolved ? offer : null;
-  }
-
   /// 未解決に足した問い（依頼[requestId]）が載ったら、「選択肢を並べる」を案内する。
   void offerOptionsWhenReflected(String projectId, String requestId) =>
       _optionsOffer = (projectId: projectId, requestId: requestId);

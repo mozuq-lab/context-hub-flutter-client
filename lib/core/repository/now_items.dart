@@ -457,6 +457,8 @@ extension HubRepositoryNowItems on HubRepository {
         project.nowItems.addAll(items);
         project.nowItemsGeneratedAt = timestamp(j['generated_at']);
         project.folds.addAll(_readFolds(path, j['folds']));
+        project.proposals.addAll(ListedProposal.parseAll(j['proposals']));
+        project.declined.addAll(DeclinedCandidate.parseAll(j['declined']));
         try {
           // 書いていないとき・対応前の本体では欄がない。
           if (JsonRecord(j).optRecord('current') case final current?) {
@@ -483,6 +485,8 @@ extension HubRepositoryNowItems on HubRepository {
       } catch (_) {
         project.nowItems.clear();
         project.folds.clear();
+        project.proposals.clear();
+        project.declined.clear();
         _problem(path);
       }
     }

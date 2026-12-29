@@ -290,7 +290,7 @@ void main() {
     expect(access.lastMeta['action'], 'reopen');
     // 案内するのは1回だけ。
     await c.reload();
-    expect(c.takeReopenOffer(), isNull);
+    expect(c.takeReversalOffer(), isNull);
     expect(tester.takeException(), isNull);
   });
 
@@ -304,9 +304,9 @@ void main() {
     items['generated_at'] = '2099-01-03T00:00:00Z';
     access.files = {...access.files, _itemsPath: jsonEncode(items)};
     await tap(tester, undo);
-    expect(find.text('この項目は、もう元の欄に戻っています。'), findsOneWidget);
+    expect(find.textContaining('は、もう元に戻っています。'), findsOneWidget);
     expect(access.requests.keys, [id]);
-    expect(c.takeReopenOffer(), isNull);
+    expect(c.takeReversalOffer(), isNull);
   });
 
   testWidgets('印の依頼が受け取られていたら、取り消せないことと直し方を伝える', (tester) async {
@@ -602,7 +602,7 @@ void main() {
     access.startedIds.addAll(access.requests.keys);
     await tap(tester, undo);
     expect(find.textContaining('反映を待っています'), findsOneWidget);
-    expect(c.hasReopenOffer, isTrue);
+    expect(c.hasReversalOffer, isTrue);
   });
 
   testWidgets('受け取られた報告が、一覧に反映されないまま断られていたら、待つのをやめる', (tester) async {
@@ -611,7 +611,7 @@ void main() {
     final id = access.requests.keys.single, raw = access.requests[id]!;
     access.startedIds.add(id);
     await tap(tester, undo);
-    expect(c.hasReopenOffer, isTrue);
+    expect(c.hasReversalOffer, isTrue);
     access.files = {
       ...access.files,
       '90_system/intake-errors/${digest('Input/$id.md')}.json': jsonEncode({
@@ -628,7 +628,7 @@ void main() {
     // 出ている案内が閉じてから確かめ、戻すものがないので何も出さない。
     await tester.pump(const Duration(seconds: 13));
     await tester.pumpAndSettle();
-    expect(c.hasReopenOffer, isFalse);
+    expect(c.hasReversalOffer, isFalse);
     expect(find.widgetWithText(SnackBarAction, '元に戻す'), findsNothing);
   });
 }

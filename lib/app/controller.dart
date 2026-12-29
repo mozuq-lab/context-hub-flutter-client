@@ -39,7 +39,7 @@ import '../core/memo_splits.dart';
 import '../core/periods.dart';
 import '../core/reflection.dart';
 
-import 'dart:math' show Random;
+import 'dart:math' show Random, min;
 
 import '../core/parser.dart' show clip, projectIdPattern;
 import '../core/secrets.dart' show SecretPolicy;
@@ -53,6 +53,7 @@ part 'controller/capture.dart';
 part 'controller/review_requests.dart';
 part 'controller/project_requests.dart';
 part 'controller/item_requests.dart';
+part 'controller/answers.dart';
 part 'controller/item_marks.dart';
 part 'controller/item_ops.dart';
 part 'controller/item_mark_requests.dart';
@@ -98,38 +99,44 @@ class ReviewConfirmation {
   final List<ReviewCandidate> covers;
 }
 
-/// 候補をまとめて判断した（方針にした・外した）結果。
-class BulkReviewResult {
-  const BulkReviewResult({
-    required this.saved,
-    required this.skipped,
-    required this.unknown,
+/// まとめて判断した（方針にした・外した・「やらない」にした・元に戻した）結果。[K]は、1件を指すもの（候補のIDなど）。
+class BulkResult<K> {
+  const BulkResult({
+    this.saved = 0,
+    this.skipped = 0,
+    this.unknown = false,
     this.failed = 0,
     this.problem,
     this.sent = const {},
   });
 
-  /// 判断の依頼を保存した候補の数。
+  /// 依頼を保存した件数。
   final int saved;
 
-  /// 確認の後に内容や状況が変わっていたため、依頼しなかった候補の数。
+  /// 確認の後に内容や状況が変わっていたため、依頼しなかった件数。
   final int skipped;
 
   /// 保存を確かめられない依頼があり、そこで止めた（残りは依頼していない）。
   final bool unknown;
 
-  /// 保存できなかった候補の数（ほかの候補の依頼は続けている）。
+  /// 保存できなかった件数（ほかの依頼は続けている）。
   final int failed;
 
-  /// 保存できなかった最初の理由。
+  /// 依頼しなかった・保存できなかった最初の理由。
   final String? problem;
 
-  /// 候補のIDと、保存した依頼（送った順）。方針にした候補に添えて外した、ほぼ同じ候補の分も含む。
-  final Map<String, CaptureResult> sent;
+  /// 1件ごとの、保存した依頼（送った順。1つの依頼にまとめたものは、同じ依頼を指す）。方針にした候補に添えて外した、
+  /// ほぼ同じ候補の分も含む。
+  final Map<K, CaptureResult> sent;
 
   /// 保存した依頼（まとめて取り消すときに使う）。
-  List<CaptureResult> get requests => [...sent.values];
+  List<CaptureResult> get requests => [
+    ...{...sent.values},
+  ];
 }
+
+/// 確認待ちの候補を、まとめて判断した結果。
+typedef BulkReviewResult = BulkResult<String>;
 
 /// 既読判定に使うNOWの1行。hashは欄と本文（出典・訂正の注記を除く）から作る。
 /// textは外れた項目の表示用で、記録の容量を抑えるため短く切り、容量を超えると空にする。
@@ -298,9 +305,9 @@ class HubController extends ChangeNotifier {
   /// アプリの土台（MaterialApp）だけが組み立て直すよう、ほかの変化とは分けて知らせる。
   final appearance = ValueNotifier(const HubAppearance());
 
-  /// 完了・解決・外す報告を取り消そうとしたが、Mac miniが既に受け取っていて、反映を待っている項目（最後の1件だけ）。
-  /// 反映されたら「未解決に戻す」を案内する。アプリを開いている間だけ覚える。
-  ({String scope, String itemKey, String shown})? _reopenOffer;
+  /// 取り消そうとしたが、Mac miniが既に受け取っていて、反映を待っている答え（送った依頼のIDと、何についての答えか。最後の1つだけ）。
+  /// 反映されたら「元に戻す」を案内する。アプリを開いている間だけ覚える。
+  ({List<String> requests, String about})? _reversalOffer;
 
   /// 未解決に足して、反映を待っている問い（最後の1件だけ）。載ったら「選択肢を並べる」を案内する。アプリを開いている間だけ覚える。
   ({String projectId, String requestId})? _optionsOffer;
@@ -574,7 +581,7 @@ class HubController extends ChangeNotifier {
     // 前のVaultで保存したメモの知らせは、別のVaultで出さない。
     _tracked.clear();
     _notices.clear();
-    _reopenOffer = null;
+    _reversalOffer = null;
     _optionsOffer = null;
     // 読込にかかった時間も、開いているVaultのものだけを残す。
     startupLoad = null;

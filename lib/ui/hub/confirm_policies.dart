@@ -483,32 +483,8 @@ extension HubConfirmPolicies on HubViewState {
   /// 案内が浮いたままにならないように）。
   void _tell(BulkReviewResult result, String done) =>
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _say(result, done);
+        if (mounted) bulkNotice(context, c, result, done);
       });
-
-  /// 全部送れたら[done]と「取り消す」、送れなかったものがあれば、その件数と理由。
-  void _say(BulkReviewResult result, String done) {
-    final problems = [
-      if (result.skipped > 0) '見ている間に変わった${result.skipped}件は、送っていません。',
-      if (result.failed > 0)
-        '${result.failed}件は送れませんでした${result.problem == null ? '' : '（${result.problem}）'}。',
-      if (result.unknown) '次の1件は、保存できたか確かめられません。「反映待ち」から確かめてください。',
-    ].join();
-    if (result.requests.isEmpty) {
-      notice(
-        context,
-        problems.isEmpty ? result.problem ?? '候補が変わったため、送っていません。' : problems,
-      );
-      return;
-    }
-    requestNotice(
-      context,
-      c,
-      result.requests.first,
-      problems.isEmpty ? done : '${result.requests.length}件を送りました。$problems',
-      also: result.requests.sublist(1),
-    );
-  }
 
   /// いま有効な方針。押すと、見直す・使うのをやめる画面を開く。
   Widget activePolicyList({double? size}) {

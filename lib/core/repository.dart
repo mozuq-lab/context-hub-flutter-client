@@ -67,6 +67,8 @@ part 'repository/excerpts_metrics.dart';
 part 'repository/concerns_looking_back.dart';
 part 'repository/goals.dart';
 part 'repository/folds.dart';
+part 'repository/candidate_declines.dart';
+part 'repository/reversals.dart';
 part 'repository/wait_replies.dart';
 part 'repository/decision_checks.dart';
 part 'repository/decisions.dart';
@@ -386,6 +388,13 @@ class HubRepository {
   /// 置き場/キー → 反映待ちの「分ける」依頼のREQ ID（folds.dart）。
   final Map<String, String> _outstandingUnfolds = {};
 
+  /// 反映待ちの、候補を断る・戻す依頼（candidate_declines.dart）。
+  final Map<CandidateTarget, ({String requestId, bool restore})>
+  _candidateRequests = {};
+
+  /// 受け取られた後に戻せる種類の答え（受付ID → いまの戻し方を求める関数。reversals.dart）。
+  final Map<String, AnswerReversal? Function()> _reversals = {};
+
   /// 「記録に聞く」の問いと答え（新しい順）。この端末から送った問いと、CLIなどほかから聞いた問いの答え。
   final List<AskThread> asks = [];
   final Map<String, AskAnswer> _answers = {};
@@ -449,6 +458,9 @@ class HubRepository {
 
   /// 「プロジェクト未定」の行のうち、本体がほぼ同じ行として代表の行へまとめた行（項目一覧の`folds`）。
   final List<FoldedRow> unassignedFolds = [];
+
+  /// 「プロジェクト未定」の行のうち、「やらない」と断った候補（項目一覧の`declined`）。
+  final List<DeclinedCandidate> unassignedDeclined = [];
 
   /// 「プロジェクト未定」の項目一覧を本体が書いた日時。完了・却下の反映を確かめるのに使う。
   DateTime? unassignedItemsGeneratedAt;

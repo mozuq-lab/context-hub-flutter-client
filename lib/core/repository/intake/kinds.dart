@@ -17,6 +17,7 @@ class _IntakeKind {
     this.resultInput = true,
     this.refused,
     this.apply,
+    this.reverse,
     this.words,
   });
 
@@ -58,6 +59,10 @@ class _IntakeKind {
   /// 状態が決まった後に、反映待ちなどを記録する。複数の依頼をまとめて判断するものは[_IntakeScan]に集める。
   final void Function(HubRepository repo, _IntakeRead read, _IntakeScan scan)?
   apply;
+
+  /// 受け取られた答えを、元に戻す方法（[HubRepositoryReversals.reversalOf]）。すべての記録を読み終えてから呼ぶ。
+  /// 受け取られた後に戻す操作のない種類では、指定しない。
+  final AnswerReversal? Function(HubRepository repo, _IntakeRead read)? reverse;
 
   /// 依頼に入っている、本人の書いた文。あれば、取り消す前に確かめ（[IntakeStatus.written]）、断られたときにも全部を読めるように
   /// 出す（[HubRepositoryRefused.sentWords]）。
@@ -106,6 +111,9 @@ class _IntakeRead {
   /// 受領結果から読んだ記録のID（項目の印・プロジェクトの変更など、依頼の種類ごとに1つ）。
   String? recordId;
 
+  /// 候補を断る・戻す依頼のうち、本体が飛ばした候補。
+  Set<CandidateTarget> skipped = const {};
+
   /// 受領記録の受け付けた時刻（定例の回・記録に聞くで使う。好みの依頼は[preferenceAck]に持つ）。
   DateTime? received;
 
@@ -141,6 +149,9 @@ class _IntakeScan {
     for (final g in vaultPreferenceGroups)
       g: <(IntakeStatus, ({DateTime at, Map<String, dynamic> value}))>[],
   };
+
+  /// AIの候補を断る・戻す依頼（同じ候補への依頼は最後のものだけが有効）。
+  final candidateDeclines = <_IntakeRead>[];
 
   /// 今週の気づきへの反応。
   final reactions = <(IntakeStatus, Map, String?)>[];
@@ -206,6 +217,7 @@ final List<_IntakeKind> _intakeKinds = [
   _periodNoteKind,
   _memoSplitKind,
   _projectCurrentKind,
+  _candidateDeclineKind,
 ];
 
 /// 操作名 → 定義。
