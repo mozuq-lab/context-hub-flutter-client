@@ -5,7 +5,6 @@ import '../../core/models.dart';
 import '../../core/next_list.dart';
 import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
-import '../labels.dart';
 import '../look/icons.dart';
 import '../look/look.dart';
 import '../look/marks.dart';
@@ -364,13 +363,21 @@ extension HubNextRow on HubViewState {
   bool _summary(NextRow row) =>
       row.memo != null && !row.memo!.ownWords && row.text == row.memo!.text;
 
-  /// 未解決の行の、区分の語（本体の行頭の「提案・判断待ち: 」など）。NOWの見出しと同じ「未解決」は繰り返さない。
+  /// 「まだ決めていないこと」の行に添える、種類の語。本体が行の頭に付ける区分の語（「未確認: 」など）を、画面の言い方に直す。
+  /// 欄の名前にあたる「未解決」は繰り返さない。
   String? nextKind(NextRow row) {
     if (row.item?.action ?? row.pending != null) return '自分で足した';
     final label = (row.item?.label ?? '')
         .replaceFirst(RegExp(r'[:：]\s*$'), '')
         .trim();
-    return label == 'まだ決めていないこと' ? null : label.nullIfEmpty;
+    return switch (label) {
+      '' || '未解決' => null,
+      '未確認' => 'AIの推測',
+      '提案・判断待ち' => 'AIの提案',
+      // 前の作業の記録の「現在地」にあって、いちばん新しい記録にはないこと。
+      '過去の報告との差異（矛盾・時点差は未確認）' => '前の作業の記録にだけある',
+      _ => label,
+    };
   }
 
   /// 行の読み上げ。文に続けて、見えているものと同じ中身（種類・送った依頼・状態・プロジェクト・日付・添えた語・もとのメモ）を並べる。

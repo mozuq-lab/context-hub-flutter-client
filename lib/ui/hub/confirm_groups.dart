@@ -983,7 +983,7 @@ extension HubConfirmGroups on HubViewState {
     final look = HubLook.of(context),
         id = 'someday:${e.ref}',
         tag = digest(e.ref).substring(0, 12),
-        about = clip(e.title, 60),
+        about = clip(e.shown, 60),
         project = e.kind == 'project' ? repo.projects[e.id] : null,
         item = e.kind == 'item' ? currentItem(e.scope!, e.id) : null,
         age = e.days(today),
@@ -1004,7 +1004,7 @@ extension HubConfirmGroups on HubViewState {
       id,
       first: first,
       name: tag,
-      title: e.kind == 'item' ? '${e.label}${e.title}' : e.title,
+      title: e.shown,
       note: [
         switch (e.kind) {
           'item' =>
@@ -1014,6 +1014,7 @@ extension HubConfirmGroups on HubViewState {
           'project' => '休んでいるプロジェクト',
           _ => 'アイデア',
         },
+        if (e.section == 'open') 'まだ決めていないこと',
         if (age != null) e.reviewed == e.since ? '置いてから$age日' : '見直してから$age日',
       ].where((s) => s.isNotEmpty).join('・'),
       more: [
@@ -1030,7 +1031,7 @@ extension HubConfirmGroups on HubViewState {
         if (e.kind == 'idea')
           if (repo.ideaRecord(e.id) case final record?)
             if (nextSource(record.sourceId) case final source?
-                when source.text != e.title)
+                when source.text != e.shown)
               sourceView(source, key: const Key('confirm-source')),
       ],
       answers: [

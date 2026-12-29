@@ -12,7 +12,7 @@ import 'fixtures.dart' show inputId;
 import 'milestones_revisits_test.dart' show withRevisit;
 import 'nav_helpers.dart';
 import 'next_access.dart';
-import 'next_vault.dart' show seedInput;
+import 'next_vault.dart' show Seed, SeedKind, seedInput;
 
 /// 「確認」の画面。1件ずつ答えるカードと、種類ごとにまとめて決める画面の、答えと依頼・送った後の動きを確かめる。
 ///
@@ -551,6 +551,43 @@ void main() {
         expect(at('confirm-group-$group'), findsNothing);
       });
     }
+
+    testWidgets('「まだ決めていないこと」に添える種類は、本体が書く区分の語ではなく、画面の言い方で出す', (t) async {
+      const seeds = [
+        Seed('自分で足した問い', kind: SeedKind.question),
+        Seed('AIが読み取った問い', kind: SeedKind.open, day: 2),
+        Seed('AIが出した問い', kind: SeedKind.open, label: '提案・判断待ち: ', day: 3),
+        Seed(
+          '前の版で動いた',
+          kind: SeedKind.open,
+          label: '過去の報告との差異（矛盾・時点差は未確認）: ',
+          day: 4,
+        ),
+      ];
+      await startNext(t, seeds);
+      await openPage(t, 'review');
+      await press(t, at('confirm-group-open'));
+      await settleRows(t);
+      for (final (i, kind) in [
+        '・自分で足した',
+        '',
+        '・AIの提案',
+        '・前の作業の記録にだけある',
+      ].indexed) {
+        expect(
+          find.descendant(
+            of: at('confirm-entry-${seedTag(seeds, i)}'),
+            matching: find.text('AI Context Hub$kind'),
+          ),
+          findsOneWidget,
+          reason: seeds[i].text,
+        );
+      }
+      // 「次の一手」の画面の、まだ決めていないことの欄でも同じ。
+      await openPage(t, 'next');
+      expect(find.textContaining('未解決'), findsNothing);
+      expect(find.textContaining('過去の報告'), findsNothing);
+    });
 
     testWidgets('「まだ決めていないこと」の「決めなくてよい」は1回で外し、取り消すと戻る', (t) async {
       final (_, access) = await startConfirm(t);

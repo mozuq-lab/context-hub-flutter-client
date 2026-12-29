@@ -63,7 +63,7 @@ class ReviewView extends StatelessWidget {
           children: [
             pageTitle(
               context,
-              '候補を確認する',
+              '候補の一覧',
               subtitle:
                   'AIがメモから拾った方針の候補とプロジェクト案の、すべての一覧です。方針にしたものは、下の「いま有効な方針」に並びます。元のメモを見て決めてください。',
               trailing: [GuideButton(controller: controller, page: 'review')],

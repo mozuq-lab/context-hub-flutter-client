@@ -247,6 +247,11 @@ class SomedayEntry {
   final String title;
   final String? since, reviewed;
 
+  /// 画面に出す文。項目では、区分の語（「本人が追加: 」など）を付けず、強調やリンクの印と改行を除く（[NowItemRef.shown]と同じ）。
+  String get shown => kind == 'item'
+      ? plainInline(title.replaceAll(RegExp(r'[\r\n]+'), ' '))
+      : title;
+
   /// 項目の置き場（プロジェクトIDか、プロジェクト未定の`_unassigned`）と欄（next・open）、行頭の区分。
   final String? scope, section;
   final String label;

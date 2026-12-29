@@ -27,8 +27,12 @@ class Seed {
     this.kind = SeedKind.own,
     this.marks = const {},
     this.day = 1,
+    this.label,
   });
   final String text;
+
+  /// 本体が行の頭に付ける区分の語（「提案・判断待ち: 」など）。渡さなければ、[kind]に合う語。
+  final String? label;
 
   /// プロジェクトID。プロジェクト未定なら[unassignedScope]。
   final String project;
@@ -119,14 +123,16 @@ ${s.project == unassignedScope ? '' : 'project: ${s.project}\n'}origin: ${ai ? '
 ---
 ${action ? s.text : 'もとのメモ$index。${s.text}'}
 ''';
-    final label = switch (s.kind) {
-      SeedKind.own => actionLabel,
-      SeedKind.question => questionLabel,
-      SeedKind.proposal => 'AI提案: ',
-      SeedKind.unverified => '未確認: ',
-      SeedKind.open => '未解決: ',
-      SeedKind.summary => '',
-    };
+    final label =
+        s.label ??
+        switch (s.kind) {
+          SeedKind.own => actionLabel,
+          SeedKind.question => questionLabel,
+          SeedKind.proposal => 'AI提案: ',
+          SeedKind.unverified => '未確認: ',
+          SeedKind.open => '未解決: ',
+          SeedKind.summary => '',
+        };
     final section = seedSection(s);
     if (!action) {
       files['90_system/receipts/$id.json'] = jsonEncode({

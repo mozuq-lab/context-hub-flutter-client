@@ -152,7 +152,7 @@ extension HubSomeday on HubViewState {
               _ => repo.ideaRecord(e.id) != null,
             },
         kind = switch (e.kind) {
-          'item' => e.place ?? '',
+          'item' => [?e.place, if (e.section == 'open') 'まだ決めていないこと'].join('・'),
           'project' => '休んでいるプロジェクト',
           _ => 'アイデア',
         },
@@ -169,10 +169,7 @@ extension HubSomeday on HubViewState {
         children: [
           InkWell(
             onTap: () => openSomeday(e),
-            child: Text(
-              e.kind == 'item' ? '${e.label}${e.title}' : e.title,
-              style: const TextStyle(fontSize: 15),
-            ),
+            child: Text(e.shown, style: const TextStyle(fontSize: 15)),
           ),
           const SizedBox(height: 2),
           Text(
@@ -287,25 +284,25 @@ extension HubSomeday on HubViewState {
       ),
     };
     if (c.confirmComplete &&
-        (!await confirmAction('始める', '${e.title}\n\n$body', ok) || !mounted)) {
+        (!await confirmAction('始める', '${e.shown}\n\n$body', ok) || !mounted)) {
       return;
     }
     switch (e.kind) {
       case 'item':
         await somedayRequest(
           () => c.requestItemSomeday(e.scope!, e.id, 'back'),
-          '「${clip(e.title, 40)}」を元の欄へ戻します。',
+          '「${clip(e.shown, 40)}」を元の欄へ戻します。',
         );
       case 'project':
         await somedayRequest(
           () =>
               c.requestProjectStatus(e.id, project!.definitionHash!, 'active'),
-          '「${clip(e.title, 40)}」を進行中に戻します。',
+          '「${clip(e.shown, 40)}」を進行中に戻します。',
         );
       default:
         final saved = await somedayRequest(
           () => c.requestSomedayReview('idea', e.id, 'start'),
-          '「${clip(e.title, 40)}」を始めました。',
+          '「${clip(e.shown, 40)}」を始めました。',
         );
         if (saved && mounted && repo.intakeFeatures.actions) await addAction();
     }
@@ -343,7 +340,7 @@ extension HubSomeday on HubViewState {
     };
     // プロジェクトを完了にするときは、「どうなったら終わりか」を読んでから決めてもらうため、いつも確かめる。
     if ((c.confirmComplete || e.kind == 'project') &&
-        (!await confirmAction('やめる', '${e.title}\n\n$body', ok) || !mounted)) {
+        (!await confirmAction('やめる', '${e.shown}\n\n$body', ok) || !mounted)) {
       return;
     }
     await somedayRequest(
@@ -361,9 +358,9 @@ extension HubSomeday on HubViewState {
         ),
         _ => c.requestSomedayReview('idea', e.id, 'drop'),
       },
-      '「${clip(e.title, 40)}」をやめました。',
+      '「${clip(e.shown, 40)}」をやめました。',
       reported: e.kind == 'item'
-          ? (scope: e.scope!, itemKey: e.id, shown: e.title)
+          ? (scope: e.scope!, itemKey: e.id, shown: e.shown)
           : null,
     );
   }

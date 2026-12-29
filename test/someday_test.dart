@@ -64,7 +64,7 @@ Map<String, String> withSomeday(
         'title': 'AI Context Hub',
         'item_key': item['key'],
         'section': item['section'],
-        'label': item['section'] == 'next' ? '' : '未解決: ',
+        'label': item['label'],
         'text': item['text'],
         'since': since,
         'reviewed': reviewed ?? since,
@@ -641,6 +641,10 @@ void main() {
     final entry = c.repository!.somedayEntries.single,
         tag = digest(entry.ref).substring(0, 12);
     expect(entry.scope, unassignedScope);
+    // 自分で足した行の頭に本体が付ける「本人が追加: 」は、画面には出さない。
+    expect(entry.label, actionLabel);
+    expect(find.text('物置の棚を作る'), findsOneWidget);
+    expect(find.textContaining(actionLabel), findsNothing);
     // 今日移したので「そのまま」は押せない。始める・やめるは出る。
     expect(tester.widget<TextButton>(find.byKey(Key('someday-keep-$tag'))).onPressed, isNull);
     expect(find.byKey(Key('someday-drop-$tag')), findsOneWidget);
