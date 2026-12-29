@@ -25,14 +25,14 @@ part of '../review_view.dart';
 String reviewState(ReviewCandidate i) {
   final words = reviewWords(i.kind);
   return switch (i.status) {
-    'pending' => 'まだ決めていません',
+    'pending' => i.broughtBack ? '元に戻しました・まだ決めていません' : 'まだ決めていません',
     'approved' =>
       i.retired
           ? '${words.taken}・いまは使っていません'
           : i.reflected
           ? '${words.taken}・反映済み'
           : '${words.taken}・反映待ち',
-    'rejected' => words.dropped,
+    'rejected' => i.undone ? '${words.dropped}・元に戻しました' : words.dropped,
     'stale' => '古くなった候補',
     _ => '同期か形式を確かめてください',
   };

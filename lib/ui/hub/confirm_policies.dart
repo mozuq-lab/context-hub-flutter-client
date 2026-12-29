@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
 import '../../core/confirm_list.dart';
+import '../../core/models.dart' show AnswerKind;
 import '../../core/parser.dart' show clip;
 import '../../core/policies.dart';
 import '../../core/repository.dart';
@@ -324,7 +325,9 @@ extension HubConfirmPolicies on HubViewState {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 PhraseText(
-                  '反映されたあとは、候補に戻せません。メモは残ります。',
+                  repo.intakeFeatures.undoes(AnswerKind.policy.code)
+                      ? '反映されたあとも、「候補の一覧」から元に戻せます。メモは残ります。'
+                      : '反映されたあとは、候補に戻せません。メモは残ります。',
                   key: const Key('policy-drop-note'),
                   style: look.bodyStyle.copyWith(color: look.sub),
                 ),

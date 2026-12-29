@@ -8,6 +8,7 @@ class ItemEvent {
     this.label, {
     this.id,
     this.former = false,
+    this.answerId,
   });
   final DateTime at;
 
@@ -22,6 +23,10 @@ class ItemEvent {
 
   /// 統合する前のプロジェクトや、行動にする前の行のキーに付いていた記録。
   final bool former;
+
+  /// 答えの記録なら、そのID（答え合わせの答えと、依頼が残っている繰り返しの回）。元に戻せるかは
+  /// [HubRepositoryReversals.answerReversal]で確かめる。
+  final String? answerId;
 }
 
 /// 項目の印・報告の記録1件（種類・作成日時・本文）。
@@ -33,6 +38,9 @@ typedef ResolvedDecision = ({
   String? reason,
   List<String> others,
 });
+
+/// 繰り返しの回を片付けて、次の回の期日が付いた記録の文の始まり。
+const _nextRound = '繰り返しの次の回へ進んだ';
 
 /// 項目の詳細画面の読み取り（項目の経緯と、この項目が済むのを待っている項目）。
 extension HubRepositoryItemDetail on HubRepository {
@@ -197,7 +205,7 @@ extension HubRepositoryItemDetail on HubRepository {
             previous!['due'] is String &&
             due is String &&
             due.compareTo(previous['due'] as String) > 0) {
-          return '繰り返しの次の回へ進んだ（期日 $due）';
+          return '$_nextRound（期日 $due）';
         }
         return '${hadDates ? '期日・見直す日を変えた' : '期日・見直す日を付けた'}（$parts）';
       case 'effort':
@@ -457,6 +465,14 @@ extension HubRepositoryItemDetail on HubRepository {
           label,
           id: r.j['id'] as String,
           former: r.j['item_key'] != item.key,
+          answerId: switch (r.kind) {
+            'decision-check' when r.j['outcome'] != null => r.j['id'] as String,
+            'schedule' when label.startsWith(_nextRound) => _roundAnswer(
+              item,
+              r.j['due'],
+            ),
+            _ => null,
+          },
         ),
       );
     }

@@ -5,6 +5,7 @@ import '../core/intake_features.dart' show unassignedScope;
 import '../core/models.dart';
 import '../core/parser.dart' show clip;
 import '../core/repository.dart';
+import '../core/review_candidates.dart';
 import '../storage/capture_service.dart';
 import 'labels.dart' show intakeParts;
 import 'notice.dart';
@@ -309,22 +310,53 @@ String _alreadyBack(List<AnswerReversal> now, String about) {
 /// 何をどう戻すかの言葉（「…よう依頼します」に続ける形）。
 String reversalWords(List<Reversal> ways, String about) {
   final what = '「${clip(about, 40)}」',
-      candidates = [
+      answers = {
         for (final way in ways)
-          if (way is RestoreCandidates) ...way.candidates,
-      ].length;
-  return switch (ways) {
-    [ReopenItem()] => '$whatを元の欄に戻す',
-    [RestoreCandidates()] when candidates == 1 => '$whatを元の一覧に戻す',
-    _ => '候補${candidates + ways.whereType<ReopenItem>().length}件を、元の一覧に戻す',
+          if (way is UndoAnswer) way.kind,
+      };
+  if (answers.isEmpty || ways.any((w) => w is! UndoAnswer)) {
+    return switch (ways) {
+      [ReopenItem()] => '$whatを元の欄に戻す',
+      [RestoreCandidates(candidates: [_])] => '$whatを元の一覧に戻す',
+      _ when ways.every(_candidates) =>
+        '候補${[for (final way in ways)
+          if (way is RestoreCandidates) ...way.candidates else way].length}件を、元の一覧に戻す',
+      _ => '片付けた${ways.length}件を、元に戻す',
+    };
+  }
+  // 1つの答えで送ったものなので、種類は1つにそろう（候補をまとめて外した答えなど）。
+  return switch (answers.first) {
+    AnswerKind.policy ||
+    AnswerKind.project => '${ways.length == 1 ? what : '外した候補'}を、もう一度「確認」に並べる',
+    AnswerKind.hint => '$whatの「片付いたかも」を、もう一度出す',
+    AnswerKind.waitReply => '$whatの「返事が来たかも」を、もう一度出す',
+    AnswerKind.round => '$whatの今回の分を、片付ける前に戻す',
+    AnswerKind.check => '$whatの答え合わせを、答える前に戻す',
   };
 }
+
+/// 「やらない」にした候補を戻すものか（本体が断れない候補は、「もう古い」として外してある）。
+bool _candidates(Reversal way) => switch (way) {
+  RestoreCandidates() => true,
+  ReopenItem(:final item) => item.excluded && !item.action,
+  UndoAnswer() => false,
+};
 
 /// 元に戻すほかに、一緒に変わること（メモの読み直しなど）。
 String _besides(HubRepository repo, List<Reversal> ways) => {
   for (final way in ways)
-    if (way case ReopenItem(:final scope, :final item))
-      reopenNote(repo, scope, item),
+    switch (way) {
+      ReopenItem(:final scope, :final item) => reopenNote(repo, scope, item),
+      UndoAnswer(kind: AnswerKind.project, :final answerId) => switch (repo
+          .review
+          .byId(answeredCandidateId(answerId))
+          ?.duplicates
+          .length) {
+        final n? when n > 0 => 'まとめて決めた案$n件も、一緒に戻ります。',
+        _ => '',
+      },
+      _ => '',
+    },
 }.join();
 
 /// 元に戻すかを聞く。[before]は、聞く文の前に添える文。

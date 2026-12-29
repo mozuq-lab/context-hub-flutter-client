@@ -94,6 +94,18 @@ extension HubRepositoryReversals on HubRepository {
         ].where((i) => i.fromKey == place.key).firstOrNull;
   }
 
+  /// 項目[item]の繰り返しの回を片付けて、次の期日が[due]になった答えの記録のID。依頼がもう残っていなければnull。
+  String? _roundAnswer(NowItemRef item, Object? due) {
+    final found = [
+      for (final MapEntry(key: id, value: read) in _answerReads.entries)
+        if (AnswerKind.of(id) == AnswerKind.round &&
+            read.nextDue == due &&
+            _answered(read)?.key == item.key)
+          id,
+    ]..sort();
+    return found.lastOrNull;
+  }
+
   /// 答えを取り消す依頼の、元の依頼（なければ、取り消す依頼そのもの）。何についての答えかを引く。
   _IntakeRead _answerOf(_IntakeRead undo) =>
       _answerReads[undo.m['answer_id']] ?? undo;

@@ -31,6 +31,16 @@ class ReviewCandidate {
     _ => null,
   };
 
+  /// 外した答えを取り消したか。同じ中身の候補が、新しいID（[undoneAs]）で、もう一度並ぶ。
+  bool get undone => data['undoneAt'] is String;
+  String? get undoneAs => switch (data['undoneAs']) {
+    final String id => id,
+    _ => null,
+  };
+
+  /// 前に外して、元に戻した候補か。
+  bool get broughtBack => data['undoOf'] is String;
+
   /// 採用した方針（判断・好み）の見直しの状態。本体が付けた値で、古い本体・参考知識・形式が読めないときはnull。
   PolicyReviewState? get policyReview =>
       PolicyReviewState.parse(data['policyReview']);

@@ -176,6 +176,62 @@ extension _ReviewDetailRequests on _ReviewDetailState {
     }
   }
 
+  /// 外した候補[item]を、もう一度「確認」に並べる操作と、いまの様子。対応前の本体では空。
+  List<Widget> droppedAnswer(ReviewCandidate item) {
+    final id = item.decisionId;
+    if (id == null || !answerIdPattern.hasMatch(id)) return const [];
+    return switch (c.repository?.answerReversal(id)?.state) {
+      ReversalState.ready => [
+        OutlinedButton(
+          key: const Key('review-undo'),
+          onPressed: busy || c.saving || c.loading || c.captureWarning != null
+              ? null
+              : () => sendReversals(
+                  context,
+                  c,
+                  [UndoAnswer(id)],
+                  item.title,
+                  vault: widget.identity,
+                ),
+          child: const Text('元に戻す'),
+        ),
+        const SizedBox(height: 8),
+        Text('もう一度「確認」に並べて、選び直せます。', style: noteStyle(context)),
+      ],
+      ReversalState.sent => const [
+        NoticeBox(
+          '元に戻す依頼を送りました（反映待ち）。反映されると、もう一度「確認」に並びます。',
+          key: Key('review-undo-sent'),
+        ),
+      ],
+      ReversalState.back => [
+        const NoticeBox(
+          '元に戻しました。同じ中身の候補が、もう一度「確認」に並びます。',
+          key: Key('review-undone'),
+        ),
+        if (c.review?.byId(item.undoneAs ?? '') case final now?)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: const Key('review-undone-open'),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ReviewDetail(
+                    controller: c,
+                    id: now.id,
+                    identity: widget.identity,
+                  ),
+                ),
+              ),
+              child: const Text('並び直した候補を開く'),
+            ),
+          ),
+      ],
+      _ => const [],
+    };
+  }
+
   /// ほぼ同じ内容として本体がまとめた方針の候補を分けて、「確認」へ戻す依頼を送る。
   Future<void> unfoldPolicy(ReviewCandidate member) async {
     if (busy || c.composing) return;
