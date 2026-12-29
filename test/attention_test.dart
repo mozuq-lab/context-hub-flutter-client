@@ -532,11 +532,9 @@ void main() {
 
     test('確認のための読み直しで記録が入れ替わっても、件数を数え直す', () async {
       access.current = fixture(withConflict(baseFiles()));
-      // 採用の確認は読み直して変更に気づき、表示を更新して止まる。
-      await expectLater(
-        c.prepareReview(c.review!.pending.first.id),
-        throwsStateError,
-      );
+      // 候補に答える前に読み直すと、届いていた別の記録も画面に出る（見せていた候補は同じなので、答えは止めない）。
+      final id = c.review!.pending.first.id;
+      expect((await c.prepareReview(id)).candidate.id, id);
       expect(c.repository!.projects['context-hub']!.nowConflict, isNotNull);
       expect(access.badges.last, 1);
       await pumpEventQueue();

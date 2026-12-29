@@ -87,23 +87,13 @@ class TodayPick {
     request: request,
   );
 
-  /// [item]を今日選ぶときの記録。
-  factory TodayPick.of(HubProject project, NowItemRef item) =>
-      TodayPick(
-        project.id,
-        item.key,
-        clip(item.text.trim(), _maxText),
-        due: item.due,
-      );
-
-  /// プロジェクト未定の行[item]を今日選ぶときの記録。
-  factory TodayPick.unassigned(NowItemRef item) =>
-      TodayPick(
-        unassignedScope,
-        item.key,
-        clip(item.text.trim(), _maxText),
-        due: item.due,
-      );
+  /// 置き場[scope]（プロジェクトのIDか[unassignedScope]）の[item]を今日選ぶときの記録。
+  factory TodayPick.of(String scope, NowItemRef item) => TodayPick(
+    scope,
+    item.key,
+    clip(item.text.trim(), _maxText),
+    due: item.due,
+  );
 
   /// プロジェクト未定の行か。
   bool get unassigned => projectId == unassignedScope;
@@ -120,15 +110,18 @@ class TodayFocus {
     this.picks = const [],
     this.carry = const [],
     this.keep = const {},
+    this.from,
   });
   final String? date;
+
+  /// 前の日から残ったものを、選んでいた日。何日か開かなかった後は、昨日とは限らない。
+  final String? from;
   final List<TodayPick> picks, carry;
 
   /// 1日を締めたときに「明日も」と残した項目のキー（[picks]にあるものだけ）。
   final Set<String> keep;
 
   bool get isEmpty => picks.isEmpty && carry.isEmpty;
-  bool get full => picks.length >= todayMax;
   bool picked(String itemKey) => picks.any((p) => p.itemKey == itemKey);
 
   /// 選んでいる項目と、持ち越しの確認に残る項目のキー。「次の一手」では、どちらも本人が選んだものとして並べる
@@ -143,12 +136,14 @@ class TodayFocus {
     'picks': [for (final p in picks) p.toJson()],
     if (carry.isNotEmpty) 'carry': [for (final p in carry) p.toJson()],
     if (keep.isNotEmpty) 'keep': [...keep],
+    'from': ?from,
   };
 
   /// 読めない値は空として扱う。同じ項目は1回だけ、件数は上限までにする。
   static TodayFocus fromJson(Object? value) {
     if (value is! Map) return const TodayFocus();
-    final date = value['date'];
+    String? day(Object? v) =>
+        v is String && scheduleDatePattern.hasMatch(v) ? v : null;
     final seen = <String>{};
     List<TodayPick> list(Object? raw, int max) {
       final out = <TodayPick>[];
@@ -165,7 +160,8 @@ class TodayFocus {
     // 持ち越しは前の日の3件と、まだ決めていない持ち越しだけ。壊れた記録で増え続けないよう抑える。
     final carry = list(value['carry'], todayCarryMax), keep = value['keep'];
     return TodayFocus(
-      date: date is String && scheduleDatePattern.hasMatch(date) ? date : null,
+      date: day(value['date']),
+      from: day(value['from']),
       picks: picks,
       carry: carry,
       keep: {
@@ -189,6 +185,7 @@ class TodayFocus {
         ];
     return TodayFocus(
       date: today,
+      from: date,
       picks: [
         for (final p in left)
           if (keep.contains(p.itemKey)) p,
@@ -200,18 +197,17 @@ class TodayFocus {
     );
   }
 
-  /// 足したばかりだった選択のうち、一覧に載ったもの（[find]が、載った項目の選択を返す）を置き換える。
+  /// 選んだ項目が別の行に替わっていれば（[find]が、いまの行の選択を返す。[settledPick]）、その行の選択に置き換える。
   TodayFocus settle(TodayPick? Function(TodayPick) find) {
-    if (![...this.picks, ...this.carry].any((p) => p.request != null)) {
-      return this;
-    }
+    final found = {
+      for (final p in [...this.picks, ...this.carry]) p.itemKey: ?find(p),
+    };
+    if (found.isEmpty) return this;
     final names = <String, String>{}, seen = <String>{};
     List<TodayPick> settled(List<TodayPick> list) {
       final out = <TodayPick>[];
       for (final p in list) {
-        final now = p.request == null
-            ? p
-            : find(p)?._carried(p.carried) ?? p;
+        final now = found[p.itemKey]?._carried(p.carried) ?? p;
         names[p.itemKey] = now.itemKey;
         // 同じ項目を別に選んでいたら、1つにする。
         if (seen.add(now.itemKey)) out.add(now);
@@ -222,6 +218,7 @@ class TodayFocus {
     final picks = settled(this.picks), carry = settled(this.carry);
     return TodayFocus(
       date: date,
+      from: from,
       picks: picks,
       carry: carry,
       keep: {for (final key in keep) names[key] ?? key},
@@ -236,6 +233,7 @@ class TodayFocus {
     final chosen = picks ?? this.picks;
     return TodayFocus(
       date: date,
+      from: from,
       picks: chosen,
       carry: carry ?? this.carry,
       keep: {
@@ -245,12 +243,37 @@ class TodayFocus {
     );
   }
 
-  /// 1日を締めて、[itemKeys]の項目を「明日も」と残す（今日の3つに選んでいるものだけ）。
-  TodayFocus keepFor(Set<String> itemKeys) => _with(keep: itemKeys);
+  /// [day]を締めて、今日の3つのうち[keep]の項目を「明日も」と残し、[drop]の項目を外す。
+  /// 締めている間に日付が変わっていたら、「明日も」と残したものは、確かめずに今日の3つへ入れる。
+  TodayFocus close(
+    String day, {
+    required Set<String> keep,
+    Set<String> drop = const {},
+  }) {
+    List<TodayPick> left(List<TodayPick> list) => [
+      for (final p in list)
+        if (!drop.contains(p.itemKey)) p,
+    ];
+    final picks = left(this.picks), carry = left(this.carry);
+    if (date == day) return _with(picks: picks, carry: carry, keep: keep);
+    final again = carry
+        .where((p) => keep.contains(p.itemKey))
+        .take(todayMax - picks.length)
+        .toList();
+    return _with(
+      picks: [...picks, ...again],
+      carry: [
+        for (final p in carry)
+          if (!again.contains(p)) p,
+      ],
+    );
+  }
 
   /// 締めを取り消したときに、締める前（[before]）に選んでいたものへ戻す。締めた後に選んだものは、入るだけうしろに残す。
-  /// 日付が変わっていたら、何もしない（前の日の残りとして、もう聞いている）。
-  TodayFocus reopen(TodayFocus before) {
+  /// 日付が変わっていたら、何もしない（前の日の残りとして、もう聞いている）。締める前が分からない（null。アプリを開き直した後など）
+  /// ときは、「明日も」と残したことだけを消す。
+  TodayFocus reopen(TodayFocus? before) {
+    if (before == null) return _with(keep: const {});
     if (before.date != date) return this;
     final seen = {for (final p in before.picks) p.itemKey},
         picks = [
@@ -260,6 +283,7 @@ class TodayFocus {
         ].take(todayMax).toList();
     return TodayFocus(
       date: date,
+      from: from,
       picks: picks,
       carry: [
         for (final p in carry)
@@ -269,14 +293,25 @@ class TodayFocus {
     );
   }
 
+  /// もう1つ選べないか。片付いたもの（[open]でないもの）は、次に選んだものと入れ替わるので、数えない。
+  bool full(bool Function(TodayPick) open) =>
+      picks.where(open).length >= todayMax;
+
   /// 今日の3つに加える。持ち越しの確認にあれば、そこから移す（続けた日数を残す）。
-  TodayFocus add(TodayPick pick) {
+  /// 3つ選んであるときは、片付いたもの（[open]でないもの）のうち、先に選んだものと入れ替える。
+  TodayFocus add(TodayPick pick, {bool Function(TodayPick) open = _all}) {
     if (picked(pick.itemKey)) return this;
-    if (full) throw StateError('今日の3つは$todayMax件までです。先にどれかを外してください。');
-    final kept = carry.where((p) => p.itemKey == pick.itemKey).firstOrNull;
+    if (full(open)) {
+      throw StateError('今日の3つは$todayMax件までです。先にどれかを外してください。');
+    }
+    final kept = carry.where((p) => p.itemKey == pick.itemKey).firstOrNull,
+        out = picks.length < todayMax
+            ? null
+            : picks.firstWhere((p) => !open(p));
     return _with(
       picks: [
-        ...picks,
+        for (final p in picks)
+          if (p != out) p,
         // 持ち越しから移すときも、期日は今選んだ時点のものにする（持ち越した後に回を片付けた定例を、
         // 選び直した直後に片付いたものと見なさないため）。
         kept == null
@@ -309,6 +344,8 @@ class TodayFocus {
     ],
   );
 
+  static bool _all(TodayPick _) => true;
+
   /// 持ち越しの確認をすべて外す。
   TodayFocus clearCarry() => _with(carry: const []);
 }
@@ -340,34 +377,67 @@ class TodayEntry {
   String get text => item?.text.trim() ?? pick.text;
 }
 
-/// [pick]をNOWの項目へ結び付ける。
-/// 選んだ行が、後からほぼ同じ行として代表の行へまとめられていたら、代表の行に結び付ける（完了などの報告は代表の行に付けるため）。
-TodayEntry todayEntry(HubRepository repo, TodayPick pick) {
-  final scope = pick.unassigned ? unassignedScope : pick.projectId;
+/// [pick]の項目の、いまの置き場と行。見つからなければnull。
+///
+/// 選んだ後に、ほぼ同じ行として代表の行へまとめられたものは代表の行（完了などの報告は代表の行に付けるため）、「やることにする」や
+/// ほかのプロジェクトへの移動で新しい行になったものは新しい行、足したばかりだったものは一覧に載った行に当てる。
+({String scope, NowItemRef item})? locatePick(
+  HubRepository repo,
+  TodayPick pick,
+) {
+  final own = pick.projectId;
+  ({String scope, NowItemRef item})? find(
+    Iterable<String> scopes,
+    bool Function(NowItemRef) test,
+  ) {
+    for (final scope in scopes) {
+      final items = scope == unassignedScope
+          ? repo.unassignedItems
+          : repo.projects[scope]?.nowItems ?? const <NowItemRef>[];
+      final item = items.where(test).firstOrNull;
+      if (item != null) return (scope: scope, item: item);
+    }
+    return null;
+  }
+
+  final everywhere = [own, unassignedScope, ...repo.projects.keys],
+      request = pick.request;
+  if (request != null) {
+    final input = repo.inputOfRequest(request)?.sourceId;
+    return input == null
+        ? null
+        : find(everywhere, (i) => i.action && i.inputId == input) ??
+              find(everywhere, (i) => i.action && i.fromInputId == input);
+  }
   final lead = repo
-      .foldsIn(scope)
+      .foldsIn(own)
       .where((f) => f.key == pick.itemKey)
       .firstOrNull
       ?.intoKey;
-  NowItemRef? find(Iterable<NowItemRef> items) =>
-      items.where((i) => i.key == pick.itemKey).firstOrNull ??
-      (lead == null ? null : items.where((i) => i.key == lead).firstOrNull);
-  if (pick.unassigned) {
-    return TodayEntry(pick, null, find(repo.unassignedItems));
-  }
-  final project = repo.projects[pick.projectId];
-  return TodayEntry(pick, project, find(project?.nowItems ?? const []));
+  return find([own], (i) => i.key == pick.itemKey) ??
+      (lead == null ? null : find([own], (i) => i.key == lead)) ??
+      find(everywhere, (i) => i.fromKey == pick.itemKey);
 }
 
-/// 足したばかりだった選択[pick]の文が一覧に載っていれば、その項目の選択。まだならnull。
+/// [pick]をNOWの項目へ結び付ける。
+TodayEntry todayEntry(HubRepository repo, TodayPick pick) {
+  final found = locatePick(repo, pick);
+  return TodayEntry(
+    pick,
+    repo.projects[found?.scope ?? pick.projectId],
+    found?.item,
+  );
+}
+
+/// 選んだ項目[pick]が別の行に替わっていれば（[locatePick]）、その行の選択。替わっていない・見つからないときはnull。
 TodayPick? settledPick(HubRepository repo, TodayPick pick) {
-  final request = pick.request,
-      input = request == null ? null : repo.inputOfRequest(request)?.sourceId;
-  if (input == null) return null;
-  final item = repo.unassignedItems
-      .where((i) => i.action && i.inputId == input)
-      .firstOrNull;
-  return item == null ? null : TodayPick.unassigned(item);
+  final found = locatePick(repo, pick);
+  if (found == null || found.item.key == pick.itemKey) return null;
+  final now = TodayPick.of(found.scope, found.item);
+  // 期日は、選んだときのまま（選んだ後に回を片付けたかを見分ける）。足したばかりだったものは、載ったときの期日。
+  return pick.request != null
+      ? now
+      : TodayPick(now.projectId, now.itemKey, now.text, due: pick.due);
 }
 
 /// [since]（今日の3つを選んだ日）から後に、選んだ定例の回を片付けたか（完了・見送り）。
@@ -385,10 +455,7 @@ bool todayRoundCleared(HubRepository repo, TodayPick pick, String? since) {
   }
   for (final date in repo.dayDates.reversed) {
     if (date.compareTo(since) < 0) break;
-    if (repo
-        .dayView(date)
-        .routines
-        .any((r) => r.item?.key == pick.itemKey)) {
+    if (repo.dayView(date).routines.any((r) => r.item?.key == pick.itemKey)) {
       return true;
     }
   }

@@ -266,7 +266,7 @@ void main() {
     final content = homeWidgetContent(
       repo, confirm: 0,
       settings: const HomeWidgetSettings(showText: true),
-      focus: const TodayFocus().add(TodayPick.unassigned(item)),
+      focus: const TodayFocus().add(TodayPick.of('_unassigned', item)),
     );
     expect(content['counts'], startsWith('次の一手 1件'));
     expect(

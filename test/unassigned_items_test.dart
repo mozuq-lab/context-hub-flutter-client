@@ -52,7 +52,7 @@ void main() {
   test('今日の3つの行は、プロジェクト未定の項目に結び付く', () {
     final repo = HubRepository(VaultSnapshot(inboxFiles())),
         item = repo.unassignedItems.first,
-        pick = TodayPick.unassigned(item),
+        pick = TodayPick.of('_unassigned', item),
         entry = todayEntry(repo, pick);
     expect(pick.projectId, unassignedScope);
     expect(entry.unassigned, isTrue);

@@ -45,9 +45,13 @@ class PendingProjectCurrent {
     required this.requestId,
     required this.lines,
     required this.state,
+    this.at,
   });
   final String requestId, state;
   final List<String> lines;
+
+  /// 書いた日時。
+  final DateTime? at;
 }
 
 /// 本人が書いた文を行に分ける（本体のsplitProjectCurrentと同じ）。改行をそろえ、タブは空白にし、

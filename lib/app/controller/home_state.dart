@@ -122,32 +122,46 @@ extension HubControllerHomeState on HubController {
     _changed();
   }
 
+  /// 今日の3つに、もう1つ選べないか。片付けたもの（片付ける依頼を送ったものを含む）は、次に選んだものと入れ替わるので数えない。
+  bool get todayFull {
+    final focus = today;
+    return focus.full(_openIn(focus));
+  }
+
+  bool Function(TodayPick) _openIn(TodayFocus focus) {
+    final repo = repository;
+    return (p) => repo == null || todayOpen(repo, p, since: focus.date);
+  }
+
+  Future<void> _addPick(TodayPick pick) =>
+      _saveToday((t) => t.add(pick, open: _openIn(t)));
+
   /// 次の一手・未解決の項目を、今日の3つに加える（[on]がfalseなら外す）。
   /// 持ち越しの確認にある項目を加えると、「今日も続ける」として持ち越しから移す。
   Future<void> setToday(String projectId, String itemKey, bool on) async {
     if (!on) return _saveToday((t) => t.remove(itemKey));
+    // 足したばかりで、まだ一覧に載っていない残りは、そのまま移す。
+    final adding = today.carry
+        .where((p) => p.itemKey == itemKey && p.request != null)
+        .firstOrNull;
+    if (adding != null) return _addPick(adding);
     final repo = repository;
     // プロジェクト未定の行は、本体の項目一覧（_unassigned）から選ぶ。
-    if (projectId == unassignedScope) {
-      final item = repo?.unassignedItems
-          .where((i) => i.key == itemKey)
-          .firstOrNull;
-      if (item == null || item.resolved) {
-        throw StateError('この行は片付いたか、一覧から見つかりません。再読込して確かめてください。');
-      }
-      return _saveToday((t) => t.add(TodayPick.unassigned(item)));
+    final item =
+        (projectId == unassignedScope
+                ? repo?.unassignedItems
+                : repo?.projects[projectId]?.nowItems)
+            ?.where((i) => i.key == itemKey)
+            .firstOrNull;
+    if (item == null || item.resolved) {
+      throw StateError('この項目は、片付いたか、一覧から見つかりません。読み直して確かめてください。');
     }
-    final project = repo?.projects[projectId];
-    final item = project?.nowItems.where((i) => i.key == itemKey).firstOrNull;
-    if (project == null || item == null || item.resolved) {
-      throw StateError('この項目は片付いたか、現状から見つかりません。再読込して確かめてください。');
-    }
-    await _saveToday((t) => t.add(TodayPick.of(project, item)));
+    await _addPick(TodayPick.of(projectId, item));
   }
 
   /// 「今日」の画面で足した文（足した依頼が[requestId]）を、今日の3つに加える。一覧に載ったら、その項目の選択に置き換わる。
   Future<void> addToday(String requestId, String text) =>
-      _saveToday((t) => t.add(TodayPick.added(requestId, text)));
+      _addPick(TodayPick.added(requestId, text));
 
   /// 足した依頼を取り消したら、今日の3つからも外す。端末の設定に書けなくても、取り消しそのものは済んでいるので続ける。
   Future<void> _dropAdded(String requestId) async {
@@ -162,12 +176,27 @@ extension HubControllerHomeState on HubController {
     }
   }
 
-  /// 1日を締めたときに、[itemKeys]の項目を「明日も」と残す（次の日も、確かめずに今日の3つに入る）。
-  Future<void> keepToday(Set<String> itemKeys) =>
-      _saveToday((t) => t.keepFor(itemKeys));
+  /// [day]を締めて、今日の3つのうち[keep]を「明日も」と残し（次の日も、確かめずに今日の3つに入る）、[drop]を外す。
+  Future<void> closeToday(
+    String day, {
+    required Iterable<TodayPick> keep,
+    required Iterable<TodayPick> drop,
+  }) {
+    final repo = repository;
+    // 締める画面を開いている間に、足したばかりのものが一覧に載ることがあるので、いまの名前でも探す。
+    Set<String> names(Iterable<TodayPick> picks) => {
+      for (final p in picks) ...{
+        p.itemKey,
+        if (repo != null) ?settledPick(repo, p)?.itemKey,
+      },
+    };
+    return _saveToday(
+      (t) => t.close(day, keep: names(keep), drop: names(drop)),
+    );
+  }
 
-  /// 締めを取り消したときに、締める前（[before]）に選んでいた3つへ戻す。
-  Future<void> reopenToday(TodayFocus before) =>
+  /// 締めを取り消したときに、締める前（[before]。分からなければnull）に選んでいた3つへ戻す。
+  Future<void> reopenToday(TodayFocus? before) =>
       _saveToday((t) => t.reopen(before));
 
   /// 持ち越しの確認から外す（今日はやらない）。

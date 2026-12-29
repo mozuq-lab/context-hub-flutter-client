@@ -448,6 +448,18 @@ extension HubRepositoryUnassigned on HubRepository {
     }
   }
 
+  /// 同じ文[text]のやることを、もう自分で足してあるか（反映を待っているものと、片付けたものを含む）。
+  bool ownActionAdded(String text) {
+    final same = text.trim();
+    return _allPendingActions.any(
+          (a) => !a.question && a.text.trim() == same,
+        ) ||
+        [
+          for (final p in projects.values) ...p.nowItems,
+          ...unassignedItems,
+        ].any((i) => i.action && i.text.trim() == same);
+  }
+
   /// 反映待ちの追加（次の一手・未解決・プロジェクト未定）のすべて。
   Iterable<PendingAction> get _allPendingActions => [
     for (final p in projects.values) ...[

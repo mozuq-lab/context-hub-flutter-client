@@ -4,12 +4,14 @@ import 'package:context_hub_client/core/intake_features.dart'
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/hub/confirm_card.dart';
+import 'package:context_hub_client/ui/hub/screen_head.dart' show monthDay;
 import 'package:context_hub_client/ui/look/phrase_text.dart';
 import 'package:context_hub_client/ui/look/row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'blocks_day_close_withdraw_test.dart' show withDayClose;
 import 'confirm_vault.dart';
 import 'nav_helpers.dart';
 import 'next_access.dart';
@@ -43,12 +45,14 @@ Future<(HubController, SeedAccess)> startToday(
   List<Seed>? seeds,
   Size size = const Size(1280, 1600),
   Map<String, String> Function(Map<String, String> files)? change,
+  void Function(SeedAccess access)? before,
 }) async {
   final opened = await startNext(
     tester,
     seeds ?? _seeds,
     size: size,
     change: change,
+    before: before,
   );
   await openPage(tester, 'home');
   await settleRows(tester);
@@ -97,10 +101,21 @@ void main() {
       await press(t, at('today-offer-${_tag(1)}'));
       await settleRows(t);
       expect(at('today-none'), findsNothing);
-      expect(at('today-offer-${_tag(0)}'), findsNothing);
       expect(at('today-row-${_tag(1)}'), findsOneWidget);
       expect(count(t), '1 / 3');
-      expect(picks(c), ['案内の文を直す']);
+      // 3つ埋まるまでは、残りから続けて選べる。
+      expect(at('today-offer-${_tag(1)}'), findsNothing);
+      await press(t, at('today-offer-${_tag(0)}'));
+      await settleRows(t);
+      expect(count(t), '2 / 3');
+      expect(at('today-offer-${_tag(2)}'), findsOneWidget);
+      expect(picks(c), ['案内の文を直す', '会場の見積もりを頼む']);
+
+      // ほかの画面へ行って戻ったら、選んだものだけを出す（もう、すすめない）。
+      await openPage(t, 'next');
+      await openPage(t, 'home');
+      expect(at('today-row-${_tag(0)}'), findsOneWidget);
+      expect(at('today-offer-${_tag(2)}'), findsNothing);
       expect(access.requests, isEmpty);
     });
 
@@ -319,7 +334,102 @@ void main() {
       );
     });
 
-    testWidgets('締める画面を外側を押して閉じると書きかけを残し、「やめる」で消す', (t) async {
+    testWidgets('締めた後も、足す・選ぶ・今日の3つから外すことができる', (t) async {
+      final (c, access) = await startToday(t);
+      await c.setToday('context-hub', seedKey(_seeds, 0), true);
+      await settleRows(t);
+      await press(t, at('today-close'));
+      await press(t, at('day-close-submit'));
+      await settleRows(t);
+      expect(at('today-closed'), findsOneWidget);
+      ScaffoldMessenger.of(t.element(at('today-closed'))).clearSnackBars();
+      await t.enterText(at('next-quick-add'), '花を買う');
+      await t.pump();
+      await press(t, at('next-quick-submit'));
+      await settleRows(t);
+      expect(picks(c), ['会場の見積もりを頼む', '花を買う']);
+      expect(at('today-closed'), findsOneWidget);
+      ScaffoldMessenger.of(t.element(at('today-closed'))).clearSnackBars();
+      await press(t, at('today-pick'));
+      await settleRows(t);
+      await press(t, at('pick-row-${_tag(1)}'));
+      await press(t, at('pick-done'));
+      await settleRows(t);
+      expect(at('today-row-${_tag(1)}'), findsOneWidget);
+      expect(at('today-pick'), findsNothing);
+
+      // 締めを取り消すと、締める前のものに、締めた後に選んだものを足して残す。
+      await press(t, at('today-close-cancel'));
+      await settleRows(t);
+      expect(picks(c), ['会場の見積もりを頼む', '花を買う', '案内の文を直す']);
+      expect(access.sent.map((d) => d.meta['kind']), ['action']);
+    });
+
+    testWidgets('前の締めの反映を待っている間は、締められない理由を伝える', (t) async {
+      final (_, access) = await startToday(
+        t,
+        change: (files) => withDayClose(
+          files,
+          'DAY-01KAXQZ0000000000000000001',
+          _on(-1),
+          '電話から始める',
+        ),
+      );
+      expect(t.widget<SelectableText>(at('day-note-text')).data, '電話から始める');
+      await press(t, at('day-note-dismiss'));
+      ScaffoldMessenger.of(t.element(at('today-close'))).clearSnackBars();
+      await press(t, at('today-close'));
+      expect(at('day-close-dialog'), findsNothing);
+      expect(noticeText(t), 'ひとことを消す依頼の反映を待っています。反映されると、締められます。');
+      expect(access.requests, hasLength(1));
+    });
+
+    testWidgets('締める画面には、どの日を締めるかを出し、できたことは書いたメモだけを数える', (t) async {
+      final (_, access) = await startToday(t);
+      await t.enterText(at('next-quick-add'), '花を買う');
+      await t.pump();
+      await press(t, at('next-quick-submit'));
+      await settleRows(t);
+      await press(t, at('today-close'));
+      expect(
+        find.descendant(
+          of: at('day-close-dialog'),
+          matching: find.text('今日（${monthDay(hubToday())}）を締める'),
+        ),
+        findsOneWidget,
+      );
+      // 足したやることは、書いたメモには数えない。
+      expect(at('day-close-memos'), findsNothing);
+      expect(access.requests, hasLength(1));
+    });
+
+    testWidgets('保存している間に画面を移っても、締め終わったことと残したひとことを失わない', (t) async {
+      final (c, access) = await startToday(t);
+      await c.setToday('context-hub', seedKey(_seeds, 0), true);
+      await settleRows(t);
+      await press(t, at('today-close'));
+      await press(t, at('day-close-pick-${_tag(0)}-1'));
+      await t.enterText(at('day-close-note'), '見積もりから');
+      await t.pump();
+      access.delay = const Duration(seconds: 2);
+      await t.tap(at('day-close-submit'));
+      await passTime(t, const Duration(milliseconds: 500));
+      // 保存を待つ間は、もう一度は始められない。
+      if (at('today-close').evaluate().isNotEmpty) {
+        await t.tap(at('today-close'));
+        await passTime(t, const Duration(milliseconds: 300));
+        expect(at('day-close-dialog'), findsNothing);
+        expect(noticeText(t), '締めを保存しています。終わってから、もう一度押してください。');
+      }
+      await passTime(t, const Duration(seconds: 8));
+      access.delay = Duration.zero;
+      await settleRows(t);
+      expect(access.sent.single.body.trim(), '見積もりから');
+      expect(c.today.isEmpty, isTrue);
+      expect(at('today-closed'), findsOneWidget);
+    });
+
+    testWidgets('締める画面を外側や×で閉じると書きかけを残してそう伝え、「やめる」で消す', (t) async {
       final (_, access) = await startToday(t);
       await press(t, at('today-close'));
       expect(
@@ -334,6 +444,19 @@ void main() {
       await t.tapAt(const Offset(5, 5));
       await settleRows(t);
       expect(at('day-close-dialog'), findsNothing);
+      const kept = '書いたひとことは、残してあります。「今日を締める」から続けて書けます。';
+      expect(noticeText(t), kept);
+      ScaffoldMessenger.of(t.element(at('today-close'))).clearSnackBars();
+      await press(t, at('today-close'));
+      await press(
+        t,
+        find.descendant(
+          of: at('day-close-dialog'),
+          matching: find.byType(IconButton),
+        ),
+      );
+      expect(noticeText(t), kept);
+      ScaffoldMessenger.of(t.element(at('today-close'))).clearSnackBars();
       // 設定を開いて戻っても残る。
       await openPage(t, 'settings');
       await openPage(t, 'home');
@@ -423,14 +546,35 @@ void main() {
           of: at('today-confirm-open'),
           matching: find.byType(PhraseText),
         );
-        expect(t.widget<PhraseText>(line.first).data, '今日のぶんは答えました。ほかに8件あります。');
+        // 「あとで」に回したものも、まだ答えていないので数える（左の並びと同じ件数）。
+        final left = name == 'retry' ? 8 : 9;
+        expect(
+          t.widget<PhraseText>(line.first).data,
+          '今日のぶんは答えました。ほかに$left件あります。',
+        );
         expect(access.requests.length, name == 'retry' ? 1 : 0);
-        expect(c.confirmCount, name == 'retry' ? 8 : 9);
+        expect(c.confirmCount, left);
         await press(t, at('today-confirm-open'));
         expect(topTitle(t), '確認');
         expect(at('confirm-card'), findsOneWidget);
         await t.pumpWidget(const SizedBox());
       }
+    });
+
+    testWidgets('「今日」で答えた確認を取り消すと、また同じことを聞く', (t) async {
+      final (c, access) = await startToday(
+        t,
+        change: (_) => confirmVault(),
+        size: const Size(1280, 2400),
+      );
+      await press(t, at('confirm-retry'));
+      await t.pump(HubConfirmCard.sentShown);
+      await settleRows(t);
+      expect(at('confirm-card'), findsNothing);
+      await undo(t);
+      expect(access.requests, isEmpty);
+      expect(c.confirmCount, 9);
+      expect(at('confirm-retry'), findsOneWidget);
     });
 
     testWidgets('キーで確認に答えると、替わって出た行に止まる', (t) async {

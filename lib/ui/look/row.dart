@@ -246,11 +246,41 @@ class _HubRowState extends State<HubRow> {
           ),
       ],
     );
-    Widget when() => Opacity(
-      // 重ねて「今日やる」を出している間は、同じ場所の日付を隠す。
-      opacity: quick ? 0 : 1,
-      child: Text(w.when!, textAlign: TextAlign.end, style: number),
-    );
+    // 反映待ちの印は、日付の左に添える（行の右に足すと、右の列の位置がほかの行とずれる）。
+    Widget? when({bool date = true}) {
+      final day = date ? w.when : null;
+      if (day == null && !w.sent) return null;
+      return Opacity(
+        // 重ねて「今日やる」を出している間は、同じ場所の日付を隠す。
+        opacity: quick ? 0 : 1,
+        child: !w.sent
+            ? Text(day!, textAlign: TextAlign.end, style: number)
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.end,
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  // 文字の行に載せて、日付のない行でも、文の1行目と高さをそろえる。
+                  Text.rich(
+                    const WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: PendingMark(),
+                    ),
+                    style: number,
+                  ),
+                  if (day != null) ...[
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(day, textAlign: TextAlign.end, style: number),
+                    ),
+                  ],
+                ],
+              ),
+      );
+    }
+
+    final side = columns ? null : when(date: !under);
     final line = Row(
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
@@ -270,16 +300,13 @@ class _HubRowState extends State<HubRow> {
         ],
         if (columns) ...[
           const SizedBox(width: 12),
-          SizedBox(
-            width: (w.wideWhen ? 124 : 88) * scale,
-            child: w.when == null ? null : when(),
-          ),
+          SizedBox(width: (w.wideWhen ? 124 : 88) * scale, child: when()),
         ],
-        if (!columns && !under && w.when != null) ...[
+        if (side != null) ...[
           const SizedBox(width: 12),
           ConstrainedBox(
             constraints: BoxConstraints(maxWidth: 132 * scale),
-            child: when(),
+            child: side,
           ),
         ],
       ],
@@ -318,15 +345,7 @@ class _HubRowState extends State<HubRow> {
                         padding: look.touch
                             ? const EdgeInsets.fromLTRB(0, 11, 14, 11)
                             : EdgeInsets.fromLTRB(4, 5, reserve ? 38 : 10, 6),
-                        child: w.sent
-                            ? Row(
-                                children: [
-                                  Expanded(child: line),
-                                  const SizedBox(width: 6),
-                                  const PendingMark(),
-                                ],
-                              )
-                            : line,
+                        child: line,
                       ),
                     ),
                   ),

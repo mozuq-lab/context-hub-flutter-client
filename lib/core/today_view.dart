@@ -88,9 +88,26 @@ class TodayView {
         e,
   ];
 
+  /// 足したばかりで、まだ一覧に載っていないもの[entry]の、反映待ちの行。
+  NextRow? addingRow(TodayEntry entry) => entry.adding
+      ? list.find('$nextPendingPrefix${entry.pick.request}')
+      : null;
+
   /// 前の日の残り[entry]に、今日もやるかを聞くか。見つからないものと、片付ける依頼を送ったものには聞かない。
-  bool asks(TodayEntry entry) =>
-      !entry.missing && todayOpen(repo, entry.pick, since: focus.date);
+  bool asks(TodayEntry entry) => entry.missing
+      ? addingRow(entry) != null
+      : todayOpen(repo, entry.pick, since: focus.date);
+
+  /// 今日の3つに、もう1つ選べないか。
+  late final bool full = focus.full(
+    (p) => todayOpen(repo, p, since: focus.date),
+  );
+
+  /// 取りかかり中のもの。「続きから」の先頭に出す。今日の3つと持ち越し・期日が近いものに出ているものは除く。
+  late final List<NextRow> doing = [
+    for (final r in list.progress)
+      if (!_picked(r) && !near.any((n) => n.id == r.id)) r,
+  ];
 
   bool _picked(NextRow row) =>
       row.item != null &&
@@ -147,7 +164,12 @@ class TodayView {
     ContinueRow row(HubProject p) {
       final pending = repo.pendingCurrentOf(p.id);
       if (pending != null && pending.lines.isNotEmpty) {
-        return ContinueRow(p, ContinueKind.own, pending.lines.first, today);
+        return ContinueRow(
+          p,
+          ContinueKind.own,
+          pending.lines.first,
+          hubToday(pending.at ?? now),
+        );
       }
       if (p.ownCurrent case final own? when pending == null) {
         return ContinueRow(p, ContinueKind.own, own.lines.first, own.writtenOn);

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
 import '../../core/today.dart';
+import '../hub/screen_head.dart' show monthDay;
 import '../hub/session.dart';
 import '../look/buttons.dart';
 import '../look/look.dart';
@@ -14,15 +15,19 @@ import '../parts.dart';
 /// 明日の自分へのひとこと（なくてもよい。[dayNoteLines]行・[dayNoteChars]文字まで）を書く。モデルは使わない。
 ///
 /// 書いたものは[draft]に残す。結果は、「締める」ならtrue、「やめる」（書きかけを捨てる）ならfalse、
-/// ほかの閉じ方（外側を押した・Escなど）ならnull。
+/// ほかの閉じ方（×・外側を押した・Escなど）ならnull。
 class DayCloseDialog extends StatefulWidget {
   const DayCloseDialog({
     super.key,
+    required this.day,
     required this.done,
     required this.memos,
     required this.remaining,
     required this.draft,
   });
+
+  /// 締める日（YYYY-MM-DD）。0時を過ぎてから締めるときに、どの日を締めるかが分かるよう、題に出す。
+  final String day;
   final List<(String, NowItemRef)> done;
   final int memos;
   final List<TodayEntry> remaining;
@@ -84,8 +89,8 @@ class _DayCloseDialogState extends State<DayCloseDialog> {
 
     return HubAlertDialog(
       key: const Key('day-close-dialog'),
-      title: const Text('今日を締める'),
-      onClose: () => Navigator.pop(context, false),
+      title: Text('今日（${monthDay(widget.day)}）を締める'),
+      onClose: () => Navigator.pop(context),
       content: SizedBox(
         width: 640,
         child: DialogScroll(

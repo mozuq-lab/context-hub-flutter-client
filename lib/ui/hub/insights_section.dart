@@ -79,7 +79,16 @@ extension HubInsights on HubViewState {
         ),
         const SizedBox(height: 4),
         for (final note in notes) nextInset(note),
-        if (items.isNotEmpty) nextInset(insightEntry(items[at])),
+        if (items.isNotEmpty) ...[
+          if (insights.mode == 'quiet')
+            nextInset(
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: _insightQuiet(),
+              ),
+            ),
+          nextInset(insightEntry(items[at])),
+        ],
       ],
     );
   }
@@ -98,8 +107,7 @@ extension HubInsights on HubViewState {
           count: items.length,
           note: _insightOrigin(insights),
         ),
-        if (insights.mode == 'quiet')
-          PhraseText('新しいメモが少なかったので、以前のメモの見直しが中心です。', style: look.noteStyle),
+        if (insights.mode == 'quiet') _insightQuiet(),
         for (final item in items)
           Container(
             decoration: BoxDecoration(
@@ -112,6 +120,12 @@ extension HubInsights on HubViewState {
       ],
     ];
   }
+
+  Widget _insightQuiet() => PhraseText(
+    '新しいメモが少なかったので、以前のメモの見直しが中心です。',
+    key: const Key('insights-quiet'),
+    style: HubLook.of(context).noteStyle,
+  );
 
   /// 気づきの出どころ（「AIの推測・12/27」）。間隔を過ぎても新しいものが届いていなければ、何日前かも添える。
   String _insightOrigin(Insights insights) {
@@ -214,6 +228,7 @@ extension HubInsights on HubViewState {
                 sourceView(
                   memo,
                   key: Key('insight-source-${item.key}-${source.inputId}'),
+                  edited: source.corrected,
                 ),
           ],
         ),
@@ -226,7 +241,13 @@ extension HubInsights on HubViewState {
                 const SizedBox(height: 14),
                 Text('最初の一歩', style: look.noteStyle),
                 PhraseText(step, style: look.bodyStyle),
-                if (canAddAction(c) &&
+                if (repo.ownActionAdded(step))
+                  Text(
+                    'やることに足してあります。',
+                    key: Key('insight-step-added-${item.key}'),
+                    style: look.noteStyle,
+                  )
+                else if (canAddAction(c) &&
                     repo.intakeFeatures.unassignedActions &&
                     validActionText(step))
                   HubLink(
@@ -292,6 +313,9 @@ extension HubInsights on HubViewState {
 
   /// 気づきに付いた最初の一歩を、プロジェクト未定の次の一手として足す。
   Future<void> _takeStep(String step) async {
+    // 確かめている間にもう一度押しても、2つは足さない。
+    final sending = 'insight-step:$step';
+    if (!nextSending.add(sending)) return;
     try {
       final texts = await checkSecretLinesBeforeSave(context, [
         step,
@@ -307,6 +331,8 @@ extension HubInsights on HubViewState {
       );
     } catch (e) {
       if (mounted) notice(context, HubController.message(e));
+    } finally {
+      nextSending.remove(sending);
     }
   }
 

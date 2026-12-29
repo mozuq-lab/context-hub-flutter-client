@@ -554,6 +554,7 @@ extension HubRepositoryNowItems on HubRepository {
       requestId: item.id,
       lines: lines,
       state: item.state,
+      at: item.at,
     );
     if (item.state == 'waiting') return wait();
     if (item.state != 'accepted') return;

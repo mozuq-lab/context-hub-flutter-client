@@ -50,6 +50,7 @@ void main() {
       String? when = '12/31(木)',
       String? note,
       bool selected = false,
+      bool sent = false,
       HubRowQuick? quick,
       VoidCallback? onTap,
       Widget? end,
@@ -66,6 +67,7 @@ void main() {
       when: when,
       note: note,
       selected: selected,
+      sent: sent,
       quick: quick,
       end: end,
     );
@@ -131,6 +133,40 @@ void main() {
       expect(tester.takeException(), isNull);
     }, variant: _mac);
 
+    testWidgets('反映待ちの印は日付の左に添え、右の列の位置をほかの行とそろえる', (tester) async {
+      await tester.pumpWidget(
+        _host(
+          Column(
+            children: [
+              row(),
+              row(sent: true, note: '必ず'),
+              row(sent: true, when: null),
+            ],
+          ),
+        ),
+      );
+      Rect of(Finder all, int i) => tester.getRect(all.at(i));
+      final project = find.text('町内会'),
+          date = find.text('12/31(木)'),
+          mark = find.byType(PendingMark);
+      expect(mark, findsNWidgets(2));
+      expect({
+        for (final i in [0, 1, 2]) of(project, i).left,
+      }, hasLength(1));
+      expect(of(date, 1).right, of(date, 0).right);
+      expect(of(mark, 0).right, lessThan(of(date, 1).left));
+      // 日付のない行では、日付の列の右端に置く。どちらも、文の1行目の高さにそろえる。
+      expect(of(mark, 1).right, closeTo(of(date, 0).right, 1));
+      for (final i in [0, 1]) {
+        expect(
+          of(mark, i).center.dy,
+          closeTo(of(project, i + 1).center.dy, 2),
+          reason: '$i',
+        );
+      }
+      expect(tester.takeException(), isNull);
+    }, variant: _mac);
+
     testWidgets('キーボードで選んだ行にも、重ねたときの操作を出す', (tester) async {
       var opened = 0, picked = 0;
       const quick = Key('quick');
@@ -177,6 +213,19 @@ void main() {
       );
       expect(tester.takeException(), isNull);
     }, variant: _android);
+  });
+
+  testWidgets('見出しの補足は、隣に入りきらなければ、途中で折り返さずに下の行へ送る', (tester) async {
+    for (final (width, below) in [(280.0, false), (200.0, true)]) {
+      await tester.pumpWidget(
+        _host(const HubSection('明日の自分へ', note: '書かなくてもかまいません'), width: width),
+      );
+      final title = tester.getRect(find.byType(PhraseText)),
+          note = tester.getRect(find.text('書かなくてもかまいません'));
+      expect(note.height, lessThan(24), reason: '$width');
+      expect(note.top >= title.bottom - 1, below, reason: '$width');
+      expect(note.left, below ? title.left : title.right + 10);
+    }
   });
 
   testWidgets('写せる文は、折り返しのために入れた幅のない文字を写さず、Tabでは止まらない', (tester) async {

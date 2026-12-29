@@ -17,8 +17,8 @@ import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
 
-/// 1行で足せた後に行うこと（足した依頼のIDと、足した文を渡す）。
-typedef QuickAdded = Future<void> Function(String requestId, String text);
+/// 1行で足せた後に行うこと（足した依頼のIDと、足した文を渡す）。できなかったことがあれば、案内に続けて出す文を返す。
+typedef QuickAdded = Future<String?> Function(String requestId, String text);
 
 /// 1行で書いて足す欄。「次の一手」の先頭と、「今日の3つ」の下に置く。
 ///
@@ -233,8 +233,9 @@ extension HubNextAdd on HubViewState {
       final result = await controller.requestActions(unassignedScope, texts);
       if (!root.mounted) return;
       if (field.text.trim() == text) field.clear();
+      String? left;
       if (result.last.saved && !switched()) {
-        await added?.call(result.last.requestId, texts.single);
+        left = await added?.call(result.last.requestId, texts.single);
         if (!root.mounted) return;
       }
       if (result.last.saved && switched()) {
@@ -248,7 +249,7 @@ extension HubNextAdd on HubViewState {
           root,
           controller,
           result.last,
-          '「${clip(texts.single, 40)}」を足しました。Mac miniが受け取るまで、「反映待ち」と出ます。',
+          '「${clip(texts.single, 40)}」を足しました。${left ?? 'Mac miniが受け取るまで、「反映待ち」と出ます。'}',
           // 書いた文ごと消えるので、書き直せるよう欄に戻す。次の文を書き始めていたらそのままにし、消えた文を案内に出す。
           undone: () {
             if (field.text.trim().isNotEmpty) {

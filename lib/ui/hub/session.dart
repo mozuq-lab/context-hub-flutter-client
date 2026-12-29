@@ -98,8 +98,9 @@ class HubPlace {
 class DayCloseDraft {
   final note = TextEditingController();
 
-  /// 書き始めた日（YYYY-MM-DD）。書いていなければnull。
-  String? day;
+  /// 締める日（YYYY-MM-DD）と、画面を開いたときに入れておいた文。
+  String? _day;
+  String _opened = '';
 
   /// 今日の3つから外すと選んだ項目のキー。ほかは「明日も」。
   final Set<String> drop = {};
@@ -107,20 +108,33 @@ class DayCloseDraft {
   /// 締める前に選んでいた今日の3つ。締めを取り消したときに、ここへ戻す。
   TodayFocus? before;
 
-  /// [today]の締めを書き始める。書きかけがあればそのまま使い、なければ[saved]（今日もう締めていれば、そのひとこと）から始める。
+  /// 締めを保存している間か（終わるまでは、もう一度開かせない）。
+  bool saving = false;
+
+  /// 開いたときの文から書き換えて、まだ保存していないか。
+  bool get written => note.text != _opened;
+
+  /// [today]の締めを書き始める。書き換えた文があればそのまま使い、なければ[saved]（今日もう締めていれば、そのひとこと）から
+  /// 始める。どれを外すかは、日が変わったら選び直す。
   void start(String today, {String? saved}) {
-    if (day != null) {
-      day = today;
-      return;
-    }
-    day = today;
-    note.text = saved ?? '';
-    drop.clear();
+    if (_day != today) drop.clear();
+    _day = today;
+    if (!written) note.text = _opened = saved ?? '';
+  }
+
+  /// 締め（[day]。ひとことは[text]、外したものは[dropped]）を取り消したので、書きかけに戻す。次の文を書き始めていたら、そのままにする。
+  void restore(String day, String? text, [Set<String> dropped = const {}]) {
+    if (written) return;
+    clear();
+    _day = day;
+    note.text = text ?? '';
+    drop.addAll(dropped);
   }
 
   /// 書きかけを捨てる（保存した後と、「やめる」を押したとき）。
   void clear() {
-    day = null;
+    _day = null;
+    _opened = '';
     note.clear();
     drop.clear();
   }
@@ -134,8 +148,14 @@ class ConfirmSession {
   /// この端末から答えたもの（新しい順）。
   final List<ConfirmAnswer> answers = [];
 
-  /// 「今日」の「ひとつだけ確認」で、1件答えた（か、あとに回した）日。
+  /// 「今日」の「ひとつだけ確認」で、1件答えた（か、あとに回した）日と、その答えで送った依頼のID。
   String? askedOn;
+  List<String> askedSent = const [];
+
+  /// [today]のぶんは答えたか。送った答えを全部取り消したら（[withdrawn]は、取り消した依頼のID）、また聞く。
+  bool asked(String today, Set<String> withdrawn) =>
+      askedOn == today &&
+      (askedSent.isEmpty || !askedSent.every(withdrawn.contains));
 
   /// 方針にすると選んだ候補のID。
   final Set<String> ticked = {};

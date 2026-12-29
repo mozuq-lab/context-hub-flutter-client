@@ -119,12 +119,14 @@ Future<(HubController, SeedAccess)> startNext(
   Size size = const Size(1280, 1600),
   Map<String, ({String title, String moved})> projects = const {},
   Map<String, String> Function(Map<String, String> files)? change,
+  void Function(SeedAccess access)? before,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   final files = nextVault(seeds, projects: projects),
       access = SeedAccess(change?.call(files) ?? files),
       c = HubController(access, sampleLoader: () async => access.files);
+  before?.call(access);
   addTearDown(() {
     c.dispose();
     tester.view.resetPhysicalSize();

@@ -9,6 +9,7 @@ import 'package:context_hub_client/ui/look/buttons.dart';
 import 'package:context_hub_client/ui/look/phrase_text.dart';
 import 'package:context_hub_client/ui/look/tap.dart';
 import 'nav_helpers.dart';
+import 'next_access.dart' show SeedAccess, noticeText, passTime;
 import 'unassigned_proposals_test.dart' show sample;
 import 'widget_test.dart' show MemoryUIAccess;
 
@@ -284,6 +285,18 @@ void main() {
         t.widget<HubTap>(source).label,
         contains(clip(chain.last.body.trim().split('\n').first, 20)),
       );
+      // 気づきの後に書き直したメモだと分かるよう、そう添える。
+      expect(t.widget<HubTap>(source).label, endsWith('・編集済み'));
+      for (final item in items) {
+        await turnTo(t, item.key);
+        for (final other in item.sources.where((s) => !s.corrected)) {
+          final memo = find.byKey(
+            Key('insight-source-${item.key}-${other.inputId}'),
+          );
+          expect(t.widget<HubTap>(memo).label, isNot(contains('編集済み')));
+        }
+      }
+      await turnTo(t, stalled.key);
       await tapShown(t, source);
       expect(find.text('出典・日時'), findsOneWidget);
       await t.pageBack();
@@ -291,6 +304,42 @@ void main() {
       // 戻ると、開いていた気づきのまま。
       expect(find.byKey(Key('insight-${stalled.key}')), findsOneWidget);
       expect(t.takeException(), isNull);
+    });
+
+    testWidgets('最初の一歩は1回だけ、やることに足せる。取り消すと、また足せる', (t) async {
+      final a = SeedAccess(insightsFiles());
+      final c = await sample(t, a, a.files, size: const Size(1280, 1600));
+      final item = c.repository!.insights!.items.singleWhere(
+            (i) => i.firstStep != null,
+          ),
+          add = find.byKey(Key('insight-step-${item.key}')),
+          added = find.byKey(Key('insight-step-added-${item.key}'));
+      await turnTo(t, item.key);
+      a.delay = const Duration(milliseconds: 500);
+      await t.ensureVisible(add);
+      await t.tap(add);
+      await t.pump();
+      // 保存を待つ間に、もう一度押しても、2つは足さない。
+      await t.tap(add, warnIfMissed: false);
+      await passTime(t, const Duration(seconds: 5));
+      a.delay = Duration.zero;
+      await t.pumpAndSettle();
+      expect(a.sent.single.meta['kind'], 'action');
+      expect(a.sent.single.body.trim(), item.firstStep);
+      expect(noticeText(t), '「${item.firstStep}」を、やることにしました。');
+      expect(add, findsNothing);
+      expect(added, findsOneWidget);
+
+      await t.tap(
+        find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.text('取り消す'),
+        ),
+      );
+      await settleRows(t);
+      expect(a.requests, isEmpty);
+      expect(add, findsOneWidget);
+      expect(added, findsNothing);
     });
 
     testWidgets('前回の実行が失敗したときと、間隔を過ぎた古い結果のときに、それと分かるようにする', (t) async {
@@ -333,7 +382,9 @@ void main() {
       );
     });
 
-    testWidgets('週次レビューでは、欄の名前を添えて全部を並べ、メモが少なかった回はそう書く', (t) async {
+    testWidgets('「今日」でも週次レビューでも、メモが少なかった回はそう書く。週次レビューでは、欄の名前を添えて全部を並べる', (
+      t,
+    ) async {
       final a = MemoryUIAccess();
       final c = await sample(
         t,
@@ -341,8 +392,10 @@ void main() {
         changed((j) => latestOf(j)['mode'] = 'quiet'),
         size: const Size(1280, 3200),
       );
+      final quiet = find.text('新しいメモが少なかったので、以前のメモの見直しが中心です。');
+      expect(quiet, findsOneWidget);
       await openPage(t, 'weekly');
-      expect(find.text('新しいメモが少なかったので、以前のメモの見直しが中心です。'), findsOneWidget);
+      expect(quiet, findsOneWidget);
       for (final item in c.repository!.insights!.items) {
         final entry = find.byKey(Key('insight-${item.key}'));
         expect(entry, findsOneWidget);

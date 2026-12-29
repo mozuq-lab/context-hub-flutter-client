@@ -117,6 +117,9 @@ class HubViewState extends State<HubView> {
   /// 「今日」の画面で、今日の3つを選んでいるか。
   bool picking = false;
 
+  /// 「今日」の候補から選んでいる途中か。1つ選んでも、3つ埋まるか画面を移るまでは、残りの候補を出しておく。
+  bool offering = false;
+
   /// 「今日」の「今週の気づき」で見ている1件の番号。
   int insightAt = 0;
 
@@ -384,6 +387,7 @@ class HubViewState extends State<HubView> {
     nextVisit = at.visit ?? widget.session.visit();
     direct = at.direct;
     picking = page == 'home' && at.picking;
+    offering = false;
     confirmGroup = page == 'review' ? at.group : null;
     confirmListing = page == 'review' && at.listing;
     nextReveal = page == 'next' || page == 'home' ? at.fold : null;

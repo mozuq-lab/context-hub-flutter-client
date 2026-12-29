@@ -546,7 +546,7 @@ extension HubNextRow on HubViewState {
                 // 見出しの下に「今日の3つ」の行が入ってずれた所を、続けて押しても、隣の行まで選ばない。
                 if (nextShifting) return;
                 holdNext();
-                focus.full ? todayFull() : setToday(row.scope, item.key, true);
+                c.todayFull ? todayFull() : setToday(row.scope, item.key, true);
               },
             ),
       below: below,

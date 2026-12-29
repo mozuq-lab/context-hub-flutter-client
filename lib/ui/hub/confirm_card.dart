@@ -158,7 +158,11 @@ extension HubConfirmCard on HubViewState {
     final sent = await sendAnswer(said, about, send, undone: undone);
     if (sent) {
       session.later.remove(card.id);
-      if (today) session.askedOn = hubToday();
+      if (today) {
+        session
+          ..askedOn = hubToday()
+          ..askedSent = session.answers.first.requests;
+      }
     }
     if (!mounted) return;
     if (sent) {
@@ -180,7 +184,11 @@ extension HubConfirmCard on HubViewState {
     session.later
       ..remove(card.id)
       ..add(card.id);
-    if (today) session.askedOn = hubToday();
+    if (today) {
+      session
+        ..askedOn = hubToday()
+        ..askedSent = const [];
+    }
     releaseConfirm(Duration.zero, focus: keyboard);
     // 続けてうしろへ回す間は出し直さない（狭い画面では、案内が一覧への入口に重なる）。
     if (today || first) notice(context, 'あとで、もう一度出します。');

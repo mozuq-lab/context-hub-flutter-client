@@ -142,21 +142,27 @@ extension HubNextPane on HubViewState {
 
   /// もとのメモの1件。押すと記録を開く。AIの作業の記録は、自分の文と読み違えないよう、頭にそう書く。
   /// [name]は、自分のメモの読み上げでの呼び方。[above]は、すぐ上に出している文（題など）で、メモの文がそれと同じなら、
-  /// 文は繰り返さず、[name]と日付だけにする。
+  /// 文は繰り返さず、[name]と日付だけにする。[edited]は、AIが読んだ後にメモを書き直したとき（文は、いまのメモのもの）。
   Widget sourceView(
     NextSource source, {
     Key? key,
     String name = 'もとのメモ',
     List<String> above = const [],
+    bool edited = false,
   }) {
-    final look = HubLook.of(context), size = look.touch ? 16.0 : 15.0;
+    final look = HubLook.of(context),
+        size = look.touch ? 16.0 : 15.0,
+        when = [
+          if (source.when.isNotEmpty) source.when,
+          if (edited) '編集済み',
+        ].join('・');
     String bare(String text) =>
         text.replaceAll(RegExp(r'\s+|[。．.]+$', multiLine: true), '');
     final same = above.any((text) => bare(text) == bare(source.text));
     return HubTap(
       key: key,
       radius: 6,
-      label: '${source.own ? name : 'AIの作業の記録'}: ${source.text}、${source.when}',
+      label: '${source.own ? name : 'AIの作業の記録'}: ${source.text}、$when',
       onTap: () => leaveNext(() => open(source.recordId)),
       child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: look.touch ? 48 : 28),
@@ -176,8 +182,8 @@ extension HubNextPane on HubViewState {
                       ? look.ownStyle(size).copyWith(height: 1.9)
                       : look.bodyStyle.copyWith(color: look.sub),
                 ),
-              if (source.when.isNotEmpty)
-                TextSpan(text: '\u3000${source.when}', style: look.numberStyle),
+              if (when.isNotEmpty)
+                TextSpan(text: '\u3000$when', style: look.numberStyle),
             ],
           ),
         ),
@@ -591,8 +597,7 @@ extension HubNextPane on HubViewState {
     final look = HubLook.of(context),
         item = row.item,
         tag = nextTag(row),
-        source = row.source,
-        focus = c.today;
+        source = row.source;
     // 保存や読み直しの間も押せる（終わるのを待って送る）。
     final blocked = c.captureWarning != null || nextSending.contains(row.id);
     return Column(
@@ -619,7 +624,7 @@ extension HubNextPane on HubViewState {
                     OutlinedButton(
                       key: Key('today-$tag'),
                       onPressed: () =>
-                          focus.full ? todayFull() : _keepToday(row, item),
+                          c.todayFull ? todayFull() : _keepToday(row, item),
                       child: const Text('今日やる'),
                     ),
                 ],
@@ -701,8 +706,7 @@ extension HubNextPane on HubViewState {
 
   /// 候補を「今日の3つ」に選ぶ。選んだ行は、まん中の一覧に移る。
   Future<void> _keepToday(NextRow row, NowItemRef item) async {
-    await setToday(row.scope, item.key, true);
-    if (mounted && c.today.picked(item.key)) closeNextPane();
+    if (await setToday(row.scope, item.key, true) && mounted) closeNextPane();
   }
 
   // ---- 操作 ----
@@ -713,8 +717,8 @@ extension HubNextPane on HubViewState {
     if (item == null || row.candidate || nextLeaving(row)) return null;
     final now = itemActionsOf(row.scope, item.key);
     if (now == null || now.closed) return null;
-    final focus = c.today,
-        picked = focus.picked(item.key),
+    final picked = c.today.picked(item.key),
+        full = !picked && c.todayFull,
         tick = nextTick(row),
         dated = now.actions.any((a) => a.op == ItemOp.schedule),
         others = now.actions.any((a) => a.op != ItemOp.schedule);
@@ -742,15 +746,13 @@ extension HubNextPane on HubViewState {
         label: '今日の3つ',
         semanticLabel: picked
             ? '今日の3つから外す'
-            : focus.full
+            : full
             ? '今日の3つは、もう埋まっています'
             : '今日やる（今日の3つに入れる）',
         selected: picked,
         onPressed: !free
             ? null
-            : () => !picked && focus.full
-                  ? todayFull()
-                  : setToday(row.scope, item.key, !picked),
+            : () => full ? todayFull() : setToday(row.scope, item.key, !picked),
       ),
       HubOperation(
         key: const Key('pane-due'),
@@ -1081,6 +1083,15 @@ extension HubNextPane on HubViewState {
             semanticLabel: 'くわしく見る（印と、これまでの動き）',
             onPressed: () => leaveNext(() => openItemDetail(row.scope, item)),
           ),
+          // 片付いたものと、片付ける依頼を送ったものには、上の4つの操作が出ない。
+          if (c.today.picked(item.key) && nextOperations(row) == null)
+            HubLink(
+              '今日の3つから外す',
+              key: const Key('pane-today-remove'),
+              color: look.sub,
+              onPressed: () =>
+                  leaveNext(() => setToday(row.scope, item.key, false)),
+            ),
         ],
       ),
     ];

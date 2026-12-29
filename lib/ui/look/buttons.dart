@@ -98,7 +98,7 @@ class HubSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = HubLook.of(context);
-    final text = Row(
+    final name = Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
@@ -108,12 +108,23 @@ class HubSection extends StatelessWidget {
           const SizedBox(width: 10),
           Text('$count', style: look.numberStyle),
         ],
-        if (note != null) ...[
-          const SizedBox(width: 10),
-          Flexible(child: Text(note!, style: look.noteStyle)),
-        ],
       ],
     );
+    // 補足は、見出しの隣に入りきらなければ、途中で折り返さずに下の行へ送る。
+    final text = note == null
+        ? name
+        : Wrap(
+            spacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.end,
+            children: [
+              name,
+              Padding(
+                // 大きさの違う文字の、下の線をそろえる。
+                padding: const EdgeInsets.only(bottom: 1),
+                child: Text(note!, style: look.noteStyle),
+              ),
+            ],
+          );
     final head = ConstrainedBox(
       constraints: BoxConstraints(minHeight: look.touch ? 32 : 28),
       child: Align(
