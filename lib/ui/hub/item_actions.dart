@@ -392,8 +392,9 @@ extension HubItemActions on HubViewState {
 
   /// 一覧の行（本人が追加した行動・AIが読み取った行）から、新しいプロジェクトの作成を依頼する。
   /// 行は、作ったプロジェクトの最初の次の一手として引き継ぐ（付けていた期日などは本体が写し、元の行は元の一覧から外れる）。
-  Future<void> newProjectFrom(String fromScope, NowItemRef item) async {
-    final saved = await showProjectCreate(
+  Future<void> newProjectFrom(NowItemRef item) async {
+    // 今日の3つに選んでいたら、選んだままにする（引き継いだ先の行に当たる。[locatePick]）。
+    await showProjectCreate(
       context,
       c,
       actionFrom: ActionSource(
@@ -402,17 +403,6 @@ extension HubItemActions on HubViewState {
         key: item.key,
       ),
     );
-    if (!saved || !mounted) return;
-    // 引き継ぐと項目キーが変わり、元の選択は見つからなくなるため、今日の3つ・持ち越しから外す。
-    final today = c.today;
-    if (today.picked(item.key) ||
-        today.carry.any((p) => p.itemKey == item.key)) {
-      try {
-        await c.setToday(fromScope, item.key, false);
-      } catch (_) {
-        // 外せなくても、作成の依頼は保存済み。
-      }
-    }
   }
 
   /// 本人が追加した行動を、別の置き場（進行中のプロジェクト・プロジェクト未定）へ移すよう依頼する。
@@ -446,7 +436,7 @@ extension HubItemActions on HubViewState {
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
             child: Text(
-              '${item.shown}\n\n移す先を選んでください。${item.section == 'open' ? '移した先でも「まだ決めていないこと」に載ります。期日・見直す日・並べた選択肢・返事待ち・「いつかやる」は、移した先に引き継ぎます。' : '期日・見直す日・繰り返し・手間の目安・返事待ち・「いつかやる」は、移した先に引き継ぎます。'}元に戻すときは、移した先でもう一度移します。「今日の3つ」に選んでいたときは外すので、移した後に選び直してください。',
+              '${item.shown}\n\n移す先を選んでください。${item.section == 'open' ? '移した先でも「まだ決めていないこと」に載ります。期日・見直す日・並べた選択肢・返事待ち・「いつかやる」は、移した先に引き継ぎます。' : '期日・見直す日・繰り返し・手間の目安・返事待ち・「いつかやる」は、移した先に引き継ぎます。'}「今日の3つ」に選んでいれば、選んだままです。元に戻すときは、移した先でもう一度移します。',
               style: const TextStyle(fontSize: 13, height: 1.6),
             ),
           ),
@@ -473,17 +463,6 @@ extension HubItemActions on HubViewState {
     if (to == null || !mounted) return;
     try {
       final result = await c.requestMoveAction(fromScope, item.key, to);
-      // 移すと項目キーが変わり、元の選択は見つからなくなるため、今日の3つ・持ち越しから外す。
-      final today = c.today;
-      if (result.saved &&
-          (today.picked(item.key) ||
-              today.carry.any((p) => p.itemKey == item.key))) {
-        try {
-          await c.setToday(fromScope, item.key, false);
-        } catch (_) {
-          // 外せなくても、移す依頼は保存済み。
-        }
-      }
       if (mounted) {
         notice(
           context,

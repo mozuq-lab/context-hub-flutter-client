@@ -175,6 +175,8 @@ extension HubRecords on HubViewState {
       if (features.research || repo.researches.isNotEmpty)
         to('research', '調べてまとめる'),
       if (basket > 0) to('basket', '文脈かご', basket),
+      // 左の並びの下に反映の様子がいつも出ている広い画面と違い、狭い画面では、示すことがないと入口がなくなる。
+      if (!wideWindow) to('intake', '送ったものの一覧'),
     ];
   }
 

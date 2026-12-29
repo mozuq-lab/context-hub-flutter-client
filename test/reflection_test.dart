@@ -62,6 +62,7 @@ void main() {
     Reflection state({
       int waiting = 0,
       int refused = 0,
+      int missed = 0,
       Duration? since,
       DateTime? last,
     }) => Reflection(
@@ -69,6 +70,7 @@ void main() {
       refused: [
         for (var i = 0; i < refused; i++) _status('R$i', state: 'rejected'),
       ],
+      missed: missed,
       since: since,
       last: last,
     );
@@ -84,6 +86,10 @@ void main() {
         (state(waiting: 2, since: hour * 12 + minute), '12時間、反映なし', true, true),
         (state(since: hour * 47), '47時間、反映なし', true, true),
         (state(since: hour * 48), '2日、反映なし', true, true),
+        // 間に合わなかった取り消しは、手当ての要る失敗や遅れ、反映待ちの後に示す。
+        (state(missed: 1), '取り消せなかった 1件', true, false),
+        (state(missed: 1, since: hour * 5), '取り消せなかった 1件', true, false),
+        (state(missed: 1, waiting: 2), '反映待ち 2件', true, false),
         (state(refused: 1, since: hour * 48), '失敗 1件', true, true),
         (
           state(waiting: 2, refused: 1, since: hour * 48),
@@ -186,6 +192,7 @@ void main() {
         expect(find.byKey(Key('sync-item-$id')), findsOne);
       }
       await press(tester, find.byKey(Key('sync-withdraw-$first')));
+      await settleRows(tester);
       // 印や報告は同じ操作をやり直せるので、確かめずに取り消す。
       expect(find.byKey(const Key('confirm-action')), findsNothing);
       expect(access.requests.keys, [second]);
@@ -244,7 +251,7 @@ void main() {
       expect(topTitle(tester), '確認');
       expect(
         tester.widget<Text>(find.byKey(const Key('confirm-kind'))).data,
-        startsWith('受け付けられませんでした'),
+        startsWith('失敗'),
       );
       // 左下の行を押しても、同じところへ移る。
       await openPage(tester, 'next');
@@ -389,9 +396,10 @@ void main() {
         await tester.tap(find.byKey(const Key('nav-sync')));
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('sync-failures')), findsNothing);
+        expect(tester.widget<PhraseText>(note).data, '反映を待っているものはありません。');
         expect(
-          tester.widget<PhraseText>(note).data,
-          '反映を待っているものはありません。ほかの端末の分など、片付いていないものが1件、送ったものの一覧にあります。',
+          tester.widget<PhraseText>(find.byKey(const Key('sync-others'))).data,
+          'ほかの端末の分など、片付いていないものが1件、送ったものの一覧にあります。',
         );
         await tester.tapAt(const Offset(900, 60));
         await tester.pumpAndSettle();
@@ -488,11 +496,10 @@ void main() {
       expect(c.repository!.intake, isEmpty);
       await tester.tap(find.byKey(const Key('nav-sync')));
       await tester.pumpAndSettle();
-      final note = tester
-          .widget<PhraseText>(find.byKey(const Key('sync-note')))
-          .data;
-      expect(note, contains('この版のアプリでは読めない依頼が1件あります。'));
-      expect(note, isNot(contains('ぜんぶMac miniが受け取っています')));
+      String text(String name) =>
+          tester.widget<PhraseText>(find.byKey(Key(name))).data!;
+      expect(text('sync-unreadable'), contains('この版のアプリでは読めない依頼が1件あります。'));
+      expect(text('sync-note'), isNot(contains('ぜんぶMac miniが受け取っています')));
       expect(tester.takeException(), isNull);
     });
 
@@ -608,9 +615,68 @@ void main() {
       // 画面下の案内は面に隠れるので、面の中にも同じ文を出す。
       expect(
         tester.widget<Text>(find.byKey(const Key('panel-result'))).data,
-        '取り消しました。',
+        '「${_seeds[0].text}」を取り消しました。',
       );
       expect(access.requests, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('間に合わなかった取り消しは、狭い画面でも3日の間は知らせ、そのあとも「記録」から確かめられる', (
+      tester,
+    ) async {
+      final (c, access) = await startNext(
+        tester,
+        _seeds,
+        size: const Size(390, 844),
+      );
+      final button = find.byKey(const Key('bar-sync')),
+          id = await send(tester, access, 0),
+          raw = access.requests[id]!;
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      await press(tester, find.byKey(Key('sync-withdraw-$id')));
+      expect(find.byKey(const Key('sync-missed')), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(button, findsNothing);
+
+      // 取り消す前の依頼を、Mac miniが受け取っていた。
+      access.requests[id] = raw;
+      access.accept(id);
+      access.requests.remove(id);
+      await c.reload();
+      await tester.pumpAndSettle();
+      expect(c.reflection.label, '取り消せなかった 1件');
+      expect(button, findsOne);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('sync-missed')), findsOne);
+      await press(tester, find.byKey(const Key('sync-missed-open')));
+      expect(topTitle(tester), '送ったものの一覧');
+      final row = find.byKey(Key('withdrawn-$id'));
+      expect(
+        find.descendant(of: row, matching: find.text('取り消しが間に合いませんでした')),
+        findsOne,
+      );
+
+      // 3日を過ぎたら、右上では知らせない。
+      const file = 'withdrawn.json';
+      final rows = access.states[file]!,
+          at = c.withdrawnRequests.single.at,
+          before = at.subtract(const Duration(days: 3, minutes: 1));
+      access.states[file] = rows.replaceAll(
+        at.toUtc().toIso8601String(),
+        before.toUtc().toIso8601String(),
+      );
+      expect(access.states[file], isNot(rows));
+      await c.reload();
+      await tester.pumpAndSettle();
+      await openPage(tester, 'recent');
+      expect(button, findsNothing);
+      await press(tester, find.byKey(const Key('records-intake')));
+      expect(topTitle(tester), '送ったものの一覧');
+      await tapShown(tester, row);
+      expect(row, findsOne);
       expect(tester.takeException(), isNull);
     });
 

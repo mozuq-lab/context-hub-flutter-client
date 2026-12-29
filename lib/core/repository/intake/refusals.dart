@@ -2,9 +2,21 @@ part of '../../repository.dart';
 
 // 受け付けられなかった依頼の理由。
 
-/// 理由のない失敗（途中で止まった・読めなかった）のとき、本体が記録に書く文の始まり。Mac miniで確かめる人に向けた文なので、
-/// 画面の言葉に替える。
-const _unfinishedFailure = '受付操作が未完了です';
+/// 理由のない失敗のとき、本体が記録に書く文の始まり。Mac miniで確かめる人に向けた文なので、画面の言葉に替える。
+///
+/// 途中で止まったものは、受付の写しが残り、Mac miniが動くたびに続きから試す。形を読めなかったもの（大きすぎる・途中で壊れたなど）は、
+/// 送り直すまで変わらない。
+const _unfinishedFailure = '受付操作が未完了です', _unreadableFailure = '受付形式・容量';
+
+/// 断られたのではなく、途中で止まった依頼か（[IntakeStatus.retrying]）。
+bool _unfinished(Map error) {
+  final said = error['code'];
+  return error['status'] == 'error' &&
+      error['reason'] == null &&
+      // 記号だけの古い記録（`capture-error`など）も、同じ扱いにする。
+      said is String &&
+      (said.startsWith(_unfinishedFailure) || _symbols(said));
+}
 
 /// 受け付けられなかった依頼の理由を、画面の言葉で示す（本体の`intakeErrorMessage`と同じ内容。呼び名と、次にすることだけをアプリに合わせる）。
 ///
@@ -16,13 +28,32 @@ String _refusalDetail(HubRepository repo, Map error, {Object? scope}) {
   if (error['status'] == 'conflict') {
     return '同じ依頼が、別の内容で先に届いていました。';
   }
+  if (_unfinished(error)) {
+    return 'Mac miniが、この依頼を最後まで処理できませんでした。動くたびに、もう一度試します。何度も続くときは、Mac miniで確かめてください。';
+  }
   final said = error['code'];
-  // 記号だけの古い記録（`capture-error`など）も、読めない言葉として出さない。
-  return said is String &&
-          !said.startsWith(_unfinishedFailure) &&
-          RegExp(r'[^\x00-\x7f]').hasMatch(said)
+  if (said is String && said.startsWith(_unreadableFailure)) {
+    return 'Mac miniが、この依頼を読めませんでした。長すぎるか、同期の途中で壊れたのかもしれません。もう一度操作してください。';
+  }
+  return said is String && !_symbols(said)
       ? said
-      : 'Mac miniが、この依頼を最後まで処理できませんでした。次に動いたときに、もう一度試します。続くときは、片付けてから操作し直してください。';
+      : 'Mac miniが、この依頼を受け付けませんでした。';
+}
+
+/// 記号だけの文（`capture-error`など。人に見せる文ではない）か。
+bool _symbols(String said) => !RegExp(r'[^\x00-\x7f]').hasMatch(said);
+
+/// 依頼[m]が指す項目の置き場。行を移す・引き継ぐ依頼では、元の行のあるところ。
+Object? _refusedScope(HubRepository repo, Map<String, dynamic> m) {
+  final from = switch (m) {
+    {'operation': 'capture', 'meta': {'action_from_key': final String key}} ||
+    {'action_from_key': final String key} => key,
+    _ => null,
+  };
+  if (from == null) return m['project_id'];
+  return repo.itemsOf(unassignedScope)?.any((i) => i.key == from) ?? false
+      ? unassignedScope
+      : null;
 }
 
 /// 理由の記号（`reason.code`と`reason.cause`）に合う文。知らない記号ではnull。
@@ -251,7 +282,7 @@ String? _refusalReason(HubRepository repo, Map reason, Object? scope) {
     'day-close-refused' =>
       cause == 'missing'
           ? '消す「明日の自分へ」が見当たりませんでした。別の端末で締め直したか、もう消してあります。'
-          : '締める日は、今日から$dayCloseBackDays日前までの日を選んでください。',
+          : '締めた日から$dayCloseBackDays日を過ぎて届いたため、受け付けられませんでした。',
     'period-note-refused' => 'まだ始まっていない月・年には、ひとことを残せません。',
     'insight-missing' =>
       '今週の気づきが見つかりませんでした（次の週の気づきに入れ替わったのかもしれません）。読み直して確かめてください。',

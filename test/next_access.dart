@@ -90,8 +90,9 @@ class SeedAccess extends MemoryUIAccess {
     };
   }
 
-  /// 保存した依頼[id]を、Mac miniが受け付けられなかったことにする。[conflict]なら、同期の競合として。
-  void refuse(String id, {bool conflict = false}) {
+  /// 保存した依頼[id]を、Mac miniが受け付けられなかったことにする。[conflict]なら、同期の競合として。[code]を渡すと、理由の記号の
+  /// ない失敗として、本体がその文を書いたことにする（[stuckCode]・[unreadableCode]）。
+  void refuse(String id, {bool conflict = false, String? code}) {
     final path = 'Input/$id.md';
     files = {
       ...files,
@@ -101,9 +102,9 @@ class SeedAccess extends MemoryUIAccess {
         'file_hash': digest(requests[id]!),
         'status': conflict ? 'conflict' : 'error',
         // 本体は、断った理由があるとき（同じ内容なら受け付けない）だけ`reason`を書く。
-        'code': conflict ? '同じ依頼が別の内容で届きました。' : '項目が見つかりません。',
+        'code': code ?? (conflict ? '同じ依頼が別の内容で届きました。' : '項目が見つかりません。'),
         'updated_at': '2026-12-01T00:00:00Z',
-        if (!conflict) 'reason': {'code': 'item-missing'},
+        if (!conflict && code == null) 'reason': {'code': 'item-missing'},
       }),
     };
   }
@@ -113,6 +114,11 @@ class SeedAccess extends MemoryUIAccess {
     for (final raw in requests.values) parseMarkdown(raw),
   ];
 }
+
+/// 理由の記号のない失敗で、本体が記録に書く文。途中で止まったもの（受付の写しが残り、動くたびに続きから試す）と、依頼の形を
+/// 読めなかったもの（同じ内容では変わらない）。
+const stuckCode = '受付操作が未完了です。`ctx doctor`で確認してください。',
+    unreadableCode = '受付形式・容量・UTF-8・パスを確認してください';
 
 /// 見本の行[seeds]を開いたアプリを、[size]の画面で「次の一手」から始める。
 Future<(HubController, SeedAccess)> startNext(
@@ -145,6 +151,23 @@ Future<(HubController, SeedAccess)> startNext(
 /// [index]番目の見本の行の鍵に付く、項目キーの頭。
 String seedTag(List<Seed> seeds, int index) =>
     seedKey(seeds, index).substring(0, 12);
+
+/// 見本の行[seeds]のうち[indexes]を、昨日の「今日の3つ」に選んだままにした、端末の設定（[SeedAccess.states]の`settings.json`）。
+/// 開くと、前の日の残りになる。
+String leftFromYesterday(List<Seed> seeds, List<int> indexes) => jsonEncode({
+  'handle': 'sample',
+  'name': 'サンプル',
+  'identity': 'sample',
+  'today': {
+    'sample': {
+      'date': addScheduleDays(hubToday(), -1),
+      'picks': [
+        for (final i in indexes)
+          {'p': seeds[i].project, 'k': seedKey(seeds, i), 't': seeds[i].text},
+      ],
+    },
+  },
+});
 
 /// 見えるところまで送ってから押す。
 Future<void> press(WidgetTester tester, Finder finder) async {

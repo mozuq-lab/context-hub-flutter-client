@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import 'focus_block.dart';
 import 'icons.dart';
@@ -152,18 +151,6 @@ class RingButton extends StatefulWidget {
 class _RingButtonState extends State<RingButton> {
   bool hovered = false, focused = false;
 
-  /// 押し続けたキーの繰り返しでは押さない（続けて別の行まで片付けないように）。
-  static final _once = <ShortcutActivator, Intent>{
-    for (final key in [
-      LogicalKeyboardKey.enter,
-      LogicalKeyboardKey.numpadEnter,
-      LogicalKeyboardKey.space,
-    ]) ...{
-      SingleActivator(key, includeRepeats: false): const ActivateIntent(),
-      SingleActivator(key): const DoNothingIntent(),
-    },
-  };
-
   void _press() {
     // 片付けると押せなくなるので、同じ行の文へ移してから行う。
     if (focused) RowLine.of(context)?.requestFocus();
@@ -181,8 +168,7 @@ class _RingButtonState extends State<RingButton> {
         button: true,
         enabled: widget.onPressed != null,
         label: widget.label,
-        child: Shortcuts(
-          shortcuts: _once,
+        child: PressOnce(
           child: InkResponse(
             onTap: widget.onPressed == null ? null : _press,
             onHover: (value) => setState(() => hovered = value),

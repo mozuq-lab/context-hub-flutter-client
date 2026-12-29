@@ -285,7 +285,7 @@ extension HubControllerCapture on HubController {
       }
       if (status.state != 'waiting' || memo == null) {
         if (const ['rejected', 'conflict', 'unknown'].contains(status.state)) {
-          throw StateError('このメモは受け付けられませんでした。「反映待ち」で確かめてください。');
+          throw StateError('このメモは受け付けられませんでした。「送ったものの一覧」で確かめてください。');
         }
         await service.dropRewrite(operationId);
         throw RequestTakenError();
@@ -447,7 +447,7 @@ extension HubControllerCapture on HubController {
           _unconfirmedAction = null;
         }
       }
-      return result;
+      return _collect(result);
     } finally {
       saving = false;
       await reload();

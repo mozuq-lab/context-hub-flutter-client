@@ -151,7 +151,7 @@ class _QuestionAnswerDialogState extends State<QuestionAnswerDialog> {
 
 /// 質問したAIと日付（「codex・2026-12-22に質問」）。AIの名前が分からなければ、任せた相手の名前を使う。
 String questionAskedLabel(NowItemRef item) => [
-  ?item.question!.by ?? item.delegationTo,
+  ?item.question!.asker ?? item.delegationTo,
   '${item.question!.askedOn}に質問',
 ].join('・');
 

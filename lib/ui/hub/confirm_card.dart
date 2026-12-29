@@ -20,6 +20,7 @@ import '../look/focus_block.dart';
 import '../look/look.dart';
 import '../look/marks.dart';
 import '../look/phrase_text.dart';
+import '../look/tap.dart';
 import '../notice.dart';
 import '../save_checks.dart';
 import '../undo.dart';
@@ -149,7 +150,7 @@ extension HubConfirmCard on HubViewState {
   }) async {
     if (confirmHeld != null || nextShifting) return;
     final session = confirming,
-        keyboard = confirmFocus.parent?.hasFocus ?? false,
+        keyboard = confirmBox.hasFocus,
         still = MediaQuery.disableAnimationsOf(context);
     refresh(() {
       confirmHeld = card;
@@ -161,6 +162,7 @@ extension HubConfirmCard on HubViewState {
       if (today) {
         session
           ..askedOn = hubToday()
+          ..askedLater = false
           ..askedSent = session.answers.first.requests;
       }
     }
@@ -169,6 +171,8 @@ extension HubConfirmCard on HubViewState {
       refresh(() {
         confirmChoosing = null;
         confirmSent = true;
+        // 欄ごとカードが消えるので、止まったことを忘れる（同じ質問が戻ってきたときに、先頭へ出し続けない）。
+        confirmWriting = null;
       });
     }
     releaseConfirm(sent && !still ? sentShown : Duration.zero, focus: keyboard);
@@ -179,19 +183,29 @@ extension HubConfirmCard on HubViewState {
     if (confirmHeld != null || nextShifting) return;
     final session = confirming,
         first = session.later.isEmpty,
-        keyboard = confirmFocus.parent?.hasFocus ?? false;
-    confirmChoosing = null;
+        keyboard = confirmBox.hasFocus;
+    confirmChoosing = confirmWriting = null;
     session.later
       ..remove(card.id)
       ..add(card.id);
     if (today) {
       session
         ..askedOn = hubToday()
+        ..askedLater = true
         ..askedSent = const [];
     }
     releaseConfirm(Duration.zero, focus: keyboard);
     // 続けてうしろへ回す間は出し直さない（狭い画面では、案内が一覧への入口に重なる）。
     if (today || first) notice(context, 'あとで、もう一度出します。');
+  }
+
+  /// 同じカードの中で、答えを入れ替える（[id]のカードで、いつもう一度聞くかを選ばせる。nullなら元の答えへ戻す）。
+  /// 続けて押した2回目が、替わって出た別の答えに当たらないよう、少しの間は受けない。
+  void _choose(String? id) {
+    if (confirmHeld != null || !takePress()) return;
+    final keyboard = confirmBox.hasFocus;
+    refresh(() => confirmChoosing = id);
+    if (keyboard) focusAnswer();
   }
 
   // ---- 見た目 ----
@@ -232,8 +246,8 @@ extension HubConfirmCard on HubViewState {
                 : today
                 ? const EdgeInsets.fromLTRB(20, 16, 24, 20)
                 : const EdgeInsets.fromLTRB(22, 18, 26, 22),
-            child: FocusBlock(
-              child: Column(
+            child: _box(
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _question(card, ask, look),
@@ -254,6 +268,12 @@ extension HubConfirmCard on HubViewState {
     );
   }
 
+  /// カードの中身の入れ物。Tabでは1回だけ止まり、中のどこかに止まっているかを[confirmBox]で見る。
+  Widget _box(Widget child, {Key? key}) => FocusBlock(
+    key: key,
+    child: Focus(focusNode: confirmBox, includeSemantics: false, child: child),
+  );
+
   /// 狭い画面の「確認」で、画面いっぱいに出す1件。問いをまん中に、答えを親指の届く下に置く。[notices]は、いちばん上に出す知らせ。
   /// 縦に長い画面では、問いと答えが離れすぎないよう、上から760までに収める。
   Widget confirmPage(ConfirmCard card, List<Widget> notices) {
@@ -263,9 +283,9 @@ extension HubConfirmCard on HubViewState {
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: math.min(box.minHeight, 760)),
-          child: FocusBlock(
+          child: _box(
             key: const Key('confirm-card'),
-            child: Column(
+            Column(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -412,21 +432,23 @@ extension HubConfirmCard on HubViewState {
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final (i, a) in ask.answers.indexed)
-                      _button(a, look, first: i == 0),
-                  ],
+          PressOnce(
+            child: Row(
+              children: [
+                Expanded(
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final (i, a) in ask.answers.indexed)
+                        _button(a, look, first: i == 0),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 16),
-              links,
-            ],
+                const SizedBox(width: 16),
+                links,
+              ],
+            ),
           ),
           if (ask.field case final field?) ...[
             const SizedBox(height: 10),
@@ -499,17 +521,19 @@ extension HubConfirmCard on HubViewState {
           for (final (i, row) in rows.indexed)
             Padding(
               padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
-              child: row,
+              child: PressOnce(child: row),
             ),
           if (field != null && inline) ...[const SizedBox(height: 8), field],
           if (!placed || ask.links.isNotEmpty)
             Padding(
               padding: EdgeInsets.only(top: inline ? 0 : 8),
-              child: Center(
-                child: Wrap(
-                  spacing: 24,
-                  alignment: WrapAlignment.center,
-                  children: [...ask.links, if (!placed) later],
+              child: PressOnce(
+                child: Center(
+                  child: Wrap(
+                    spacing: 24,
+                    alignment: WrapAlignment.center,
+                    children: [...ask.links, if (!placed) later],
+                  ),
                 ),
               ),
             ),
@@ -543,31 +567,41 @@ extension HubConfirmCard on HubViewState {
     required bool today,
     bool main = false,
     String? said,
+    String? Function()? undone,
   }) => (
     name: name,
     label: label,
     main: main,
     onPressed: c.captureWarning != null
         ? null
-        : () => _answer(card, said ?? label, about, send, today: today),
+        : () => _answer(
+            card,
+            said ?? label,
+            about,
+            send,
+            today: today,
+            undone: undone,
+          ),
   );
 
   _Ask _refused(RefusedCard card, bool today) {
     final look = HubLook.of(context), status = card.status;
     final (:text, :kind) = intakeParts(status);
     final memo = repo.refusedMemo(status),
-        words = memo?.text ?? '',
+        words = repo.sentWords(status),
         about = clip(text, 60);
     return _Ask(
-      kind: ['受け付けられませんでした', ?kind].join('・'),
+      kind: [status.retrying ? '途中で止まっています' : '失敗', ?kind].join('・'),
       mark: DiamondState.late,
-      title: '「$about」は、受け付けられませんでした。',
+      title: status.retrying
+          ? '「$about」は、まだ受け付けられていません。'
+          : '「$about」は、受け付けられませんでした。',
       detail: status.detail.isEmpty
           ? 'Mac miniが、この依頼を読めませんでした。必要なら、もう一度操作してください。'
           : status.detail,
       body: [
         // 題に入り切らない文は、全部を読んで写せるように出す（片付けると消える）。
-        if (memo != null && words != about)
+        if (words.isNotEmpty && words != about)
           Padding(
             padding: const EdgeInsets.only(top: 10),
             child: SelectableText(
@@ -577,8 +611,9 @@ extension HubConfirmCard on HubViewState {
             ),
           ),
       ],
+      // 途中で止まっている依頼は、Mac miniがもう一度試す。ここで書き直すと、同じ依頼が2件になる。
       answers: [
-        if (memo != null && memo.plain)
+        if (memo != null && !status.retrying)
           _to(
             card,
             'rewrite',
@@ -589,15 +624,16 @@ extension HubConfirmCard on HubViewState {
             main: true,
             said: '書き直して送った',
           ),
-        _to(
-          card,
-          'clear',
-          '片付ける',
-          about,
-          () => _clear(status),
-          today: today,
-          main: memo == null || !memo.plain,
-        ),
+        if (!status.retrying)
+          _to(
+            card,
+            'clear',
+            '片付ける',
+            about,
+            () => _clear(status),
+            today: today,
+            main: memo == null,
+          ),
       ],
     );
   }
@@ -737,13 +773,24 @@ extension HubConfirmCard on HubViewState {
   _Ask _asked(QuestionCard card, bool today) {
     final item = card.item,
         question = item.question!,
-        by = question.by ?? item.delegationTo,
+        by = question.asker ?? item.delegationTo,
         about = clip(question.text, 60);
     Future<bool> send(String? answer, {String? Function()? undone}) => _request(
       () => c.requestItemAnswer(card.scope, item.key, question.askId, answer),
       answer == null ? '質問を取り消しました。' : '「${clip(answer, 40)}」と答えました。',
       undone: undone,
     );
+    // 選んで答えたら、欄の書きかけは下げる（同じ項目の次の質問に、前の質問への文を出さない）。答えを取り消したら、欄に戻す。
+    final field = confirmWords(card);
+    var kept = '';
+    String? back() => _wordsBack(field, kept);
+    Future<bool> pick(String? answer) async {
+      kept = field.text;
+      if (!await send(answer, undone: back)) return false;
+      if (field.text == kept) field.clear();
+      return true;
+    }
+
     return _Ask(
       kind: '${by ?? 'AI'}からの質問',
       mark: DiamondState.candidate,
@@ -757,16 +804,17 @@ extension HubConfirmCard on HubViewState {
             'choice-$i',
             choice,
             about,
-            () => send(choice),
+            () => pick(choice),
             today: today,
             said: '「${clip(choice, 40)}」と答えた',
+            undone: back,
           ),
       ],
       field: _heldWhileWriting(
         card,
         _WordsField(
           key: confirming.field(card.id),
-          controller: confirmWords(card),
+          controller: field,
           // 選ぶ答えがないときは、欄に最初に止まる。
           focusNode: question.choices.isEmpty ? confirmFocus : null,
           maxChars:
@@ -776,12 +824,12 @@ extension HubConfirmCard on HubViewState {
               repo.intakeFeatures.questionLimits?.answerMaxLines ??
               questionAnswerLines,
           enabled: c.captureWarning == null,
+          sending: confirmHeld != null,
           onSend: (text) {
-            final field = confirmWords(card);
             String? back() => _wordsBack(field, text);
             _answer(
               card,
-              '「${clip(text.replaceAll(RegExp(r'\s+'), ' '), 40)}」と答えた',
+              _saidWords(text),
               about,
               () => _sendWords(
                 field,
@@ -805,8 +853,9 @@ extension HubConfirmCard on HubViewState {
                   card,
                   '答えなくてよいことにした',
                   about,
-                  () => send(null),
+                  () => pick(null),
                   today: today,
+                  undone: back,
                 ),
         ),
       ],
@@ -832,15 +881,20 @@ extension HubConfirmCard on HubViewState {
   TextEditingController confirmWords(QuestionCard card) =>
       confirming.words(nextItemId(card.scope, card.item.key));
 
+  /// 自分の言葉で答えたときに、「今回の答え」に残す言葉。
+  String _saidWords(String answer) =>
+      '「${clip(answer.replaceAll(RegExp(r'\s+'), ' '), 40)}」と答えた';
+
   /// 答えを取り消したので、書いた文を欄に戻す。その間に別の文を書き始めていたら、そちらを残す。
   String? _wordsBack(TextEditingController field, String text) {
-    if (field.text.trim().isNotEmpty) return null;
+    if (text.trim().isEmpty || field.text.trim().isNotEmpty) return null;
     field.text = text;
     return '取り消しました。書いた文は、欄に戻しました。';
   }
 
-  /// 自分の言葉の答えを、秘密情報らしい文字列を確かめてから送る。送れたら[field]を空にする。
-  Future<bool> _sendWords(
+  /// 自分の言葉の答えを、秘密情報らしい文字列を確かめてから送る。送れたら[field]を空にし、実際に送った文を「今回の答え」に残す
+  /// （伏せ字にして送ったのに、元の文を出さない）。
+  Future<Object> _sendWords(
     TextEditingController field,
     String text,
     Future<bool> Function(String answer) send,
@@ -864,7 +918,7 @@ extension HubConfirmCard on HubViewState {
     }
     if (!await send(answer)) return false;
     field.clear();
-    return true;
+    return _saidWords(answer);
   }
 
   // ---- 返事待ち ----
@@ -978,7 +1032,7 @@ extension HubConfirmCard on HubViewState {
           HubLink(
             '戻る',
             key: const Key('confirm-back'),
-            onPressed: () => refresh(() => confirmChoosing = null),
+            onPressed: () => _choose(null),
           ),
         ],
       );
@@ -1004,9 +1058,7 @@ extension HubConfirmCard on HubViewState {
           name: 'wait',
           label: 'もう少し待つ',
           main: false,
-          onPressed: c.captureWarning != null || confirmHeld != null
-              ? null
-              : () => refresh(() => confirmChoosing = card.id),
+          onPressed: c.captureWarning != null ? null : () => _choose(card.id),
         ),
       ],
     );
@@ -1192,12 +1244,16 @@ class _WordsField extends StatelessWidget {
     required this.maxChars,
     required this.maxLines,
     required this.enabled,
+    required this.sending,
     required this.onSend,
   });
   final TextEditingController controller;
   final FocusNode? focusNode;
   final int maxChars, maxLines;
   final bool enabled;
+
+  /// 答えを送っている間か。送れたら欄を空にするので、その間は書き足せないようにする（書き足した文が、送られずに消えないように）。
+  final bool sending;
   final ValueChanged<String> onSend;
 
   @override
@@ -1220,12 +1276,13 @@ class _WordsField extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: ArrowsLeaveEmpty(
+              child: ArrowsLeaveField(
                 controller: controller,
                 child: TextField(
                   key: const Key('confirm-words'),
                   controller: controller,
                   focusNode: focusNode,
+                  readOnly: sending,
                   minLines: 1,
                   maxLines: 5,
                   // 折り返して書けるようにしながら、確定で送る。

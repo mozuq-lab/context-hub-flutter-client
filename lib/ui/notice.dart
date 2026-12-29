@@ -4,8 +4,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../app/controller.dart';
+import 'look/icons.dart';
 import 'look/look.dart';
 import 'look/phrase_text.dart';
+import 'look/text_width.dart';
 
 /// 案内に付ける操作。
 typedef NoticeAction = ({String label, VoidCallback onPressed});
@@ -75,6 +77,95 @@ double _heightOf(Element? shown) => switch (shown?.renderObject) {
   _ => 0,
 };
 
+/// 案内の中身。文の右に操作と閉じる印を置く。文字が大きくて文の幅が足りないときは、操作を下の段に置く
+/// （1行に数文字ずつ折り返して、案内が画面の半分を隠さないように）。
+class _NoticeBody extends StatelessWidget {
+  const _NoticeBody(this.text, this.action);
+  final String text;
+  final NoticeAction? action;
+
+  /// 文の1行に、少なくともこの文字数が入る幅がなければ、操作を下の段に置く。
+  static const _fewest = 8;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final style = DefaultTextStyle.of(context).style,
+          label = Theme.of(context).textTheme.labelLarge,
+          close = IconButton(
+            tooltip: '案内を閉じる',
+            color: SnackBarTheme.of(context).closeIconColor,
+            onPressed: () =>
+                ScaffoldMessenger.of(context)
+                    .hideCurrentSnackBar(reason: SnackBarClosedReason.dismiss),
+            icon: const HubIcon(HubIcons.close, size: 18),
+          ),
+          words = Padding(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            child: _Shown(_texts, child: PhraseText(text)),
+          );
+      final action = this.action;
+      if (action == null) {
+        return Padding(
+          padding: const EdgeInsets.only(left: 16),
+          child: Row(
+            children: [
+              Expanded(child: words),
+              close,
+            ],
+          ),
+        );
+      }
+      final button = TextButtonTheme(
+            data: TextButtonThemeData(
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+              ),
+            ),
+            child: SnackBarAction(
+              label: action.label,
+              // 押した直後にFlutterが今の案内を閉じるので、操作の中で出した案内（断る理由など）まで閉じないよう、後で行う。
+              onPressed: () => scheduleMicrotask(action.onPressed),
+            ),
+          ),
+              // 左の余白（16）、操作の左右の余白（32と16）、閉じる印（48）を引いた、文に使える幅。
+              room =
+              box.maxWidth - 112 - textWidth(context, action.label, label);
+      return room < textWidth(context, '文' * _fewest, style)
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: words,
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Flexible(child: button),
+                    close,
+                  ],
+                ),
+              ],
+            )
+          : Padding(
+              padding: const EdgeInsets.only(left: 16),
+              child: Row(
+                children: [
+                  Expanded(child: words),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: button,
+                  ),
+                  close,
+                ],
+              ),
+            );
+    },
+  );
+}
+
 /// 画面下の案内が、いま下の端から隠している高さ（出ていなければ0）。
 double noticeCover() {
   Element? face;
@@ -126,7 +217,8 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> notice(
     ..removeCurrentSnackBar();
   final shown = messenger.showSnackBar(
     SnackBar(
-      content: _Shown(_texts, child: PhraseText(text)),
+      padding: EdgeInsets.zero,
+      content: _NoticeBody(text, action),
       duration: shownFor,
       persist: persist,
       behavior: SnackBarBehavior.floating,
@@ -135,14 +227,6 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> notice(
       margin: floor == 0
           ? null
           : EdgeInsets.fromLTRB(side, 5, side, floor + 10),
-      showCloseIcon: true,
-      action: action == null
-          ? null
-          : SnackBarAction(
-              label: action.label,
-              // 押した直後にFlutterが今の案内を閉じるので、操作の中で出した案内（断る理由など）まで閉じないよう、後で行う。
-              onPressed: () => scheduleMicrotask(action.onPressed),
-            ),
     ),
   );
   var open = true;

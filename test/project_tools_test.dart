@@ -240,7 +240,7 @@ void main() {
         contains('サンプルの検索を確認する。'),
       );
       final item = synced.intake.firstWhere((i) => i.id == saved.requestId);
-      expect(item.title, '現状をAIの版に戻す依頼: AI Context Hub');
+      expect(item.title, 'まとめをAIの版に戻す依頼: AI Context Hub');
       expect(item.detail, contains('AIの版に戻しました'));
       final memo = synced.records.values.where(
         (r) => r.kind == 'memo' && r.body.contains('サンプルの検索は手で確認済み。'),
@@ -298,7 +298,7 @@ void main() {
     expect(repo.pendingProjectCreations, isEmpty);
   });
 
-  testWidgets('プロジェクトの一覧から新しく作る依頼をし、更新が止まった現状には戻す操作を出す', (tester) async {
+  testWidgets('プロジェクトの一覧から新しく作る依頼をし、更新が止まったまとめには戻す操作を出す', (tester) async {
     final files = fixtureFiles();
     files['90_system/conflicts/NOW.context-hub.01M2DSFVRRA5MFS95MKFPP2CCZ.md'] =
         files[nowPath]!;
@@ -323,7 +323,7 @@ void main() {
     await tester.tap(find.byKey(const Key('project-context-hub')).first);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('now-conflict')), findsOneWidget);
-    expect(find.text('現状の更新が止まっています'), findsOneWidget);
+    expect(find.text('まとめの更新が止まっています'), findsOneWidget);
     expect(find.textContaining('手で直した次の一手'), findsWidgets);
     await tester.tap(find.byKey(const Key('conflict-resolve')));
     await tester.pumpAndSettle();

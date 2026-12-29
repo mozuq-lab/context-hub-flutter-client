@@ -7,27 +7,47 @@ import 'package:context_hub_client/core/review_candidates.dart';
 import 'package:context_hub_client/ui/page_titles.dart';
 import 'package:context_hub_client/ui/review_view.dart';
 import 'package:context_hub_client/ui/views.dart'
-    show intakeNextStep, intakeStateLabel;
+    show intakeNextStep, intakeStateLabel, intakeStatusLabel;
 
 void main() {
   test('送ったものは、保存済み → Mac miniが受け取り済み → 反映済み／失敗 の段階で示す', () {
+    IntakeStatus sent(String state) =>
+        IntakeStatus(id: 'R', path: 'Input/R.md', title: '依頼', state: state);
     expect(intakeStateLabel('waiting'), startsWith('保存済み'));
     expect(intakeStateLabel('accepted'), startsWith('Mac miniが受け取り済み'));
     expect(intakeStateLabel('organized'), '反映済み');
     for (final state in ['failed', 'rejected', 'conflict']) {
       expect(intakeStateLabel(state), startsWith('失敗'));
       // 失敗には次にすることを添える。
-      expect(intakeNextStep(state, removable: true), startsWith('次に: '));
+      expect(intakeNextStep(sent(state), removable: true), startsWith('次に: '));
     }
-    expect(intakeNextStep('waiting', removable: true), isNull);
-    expect(intakeNextStep('organized', removable: true), isNull);
+    // 次にすることが説明に入っているもの（途中で止まった依頼・新しい形式の受け取り）には、違うことを重ねて言わない。
+    final stuck = sent('rejected')..retrying = true;
+    expect(intakeStatusLabel(stuck), '失敗 · 途中で止まっています');
+    for (final status in [
+      stuck,
+      sent('unknown'),
+      sent('waiting'),
+      sent('organized'),
+    ]) {
+      expect(intakeNextStep(status, removable: true), isNull);
+    }
+    // 読めなかったメモは、もう一度読んでもらえるなら、そこを案内する。
+    expect(
+      intakeNextStep(sent('failed'), removable: false),
+      contains('「確認」で「もう一度読んでもらう」'),
+    );
+    expect(
+      intakeNextStep(sent('failed'), removable: false, reread: false),
+      isNot(contains('もう一度読んでもらう')),
+    );
     // 「片付ける」が出ない依頼（ほかの端末の分）では、この画面の「片付ける」を案内しない。
     expect(
-      intakeNextStep('rejected', removable: true),
+      intakeNextStep(sent('rejected'), removable: true),
       contains('この依頼は「片付ける」で'),
     );
     expect(
-      intakeNextStep('rejected', removable: false),
+      intakeNextStep(sent('rejected'), removable: false),
       contains('保存した端末の「片付ける」で'),
     );
   });

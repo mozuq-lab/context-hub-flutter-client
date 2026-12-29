@@ -228,6 +228,28 @@ void main() {
     }
   });
 
+  testWidgets('押すと開く行の補足は、幅の半分に入らなければ、題の下に回す', (tester) async {
+    for (final (width, scale, below) in [
+      (360.0, 1.0, false),
+      (360.0, 2.0, true),
+      (240.0, 1.0, true),
+    ]) {
+      await tester.pumpWidget(
+        _host(
+          HubLine('方針・知識', note: '確かめが要るもの 2件', onPressed: () {}),
+          width: width,
+          scale: scale,
+        ),
+      );
+      final title = tester.getRect(find.byType(PhraseText)),
+          note = tester.getRect(find.text('確かめが要るもの 2件'));
+      expect(note.top >= title.bottom - 1, below, reason: '$width×$scale');
+      expect(note.left > title.right, !below, reason: '$width×$scale');
+      expect(note.right, lessThanOrEqualTo(width - 14 - 25));
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('写せる文は、折り返しのために入れた幅のない文字を写さず、Tabでは止まらない', (tester) async {
     const words = '町内会の集まりの会場を予約してから、案内を配る';
     await tester.runAsync(Phrases.load);

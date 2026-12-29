@@ -5,11 +5,17 @@ const _changedCandidate = '見ている間に、候補か根拠のメモが変�
 
 /// 候補（プロジェクト案・知識・方針）の採用・却下・まとめて却下と、採用した方針の「まだ有効」。
 extension HubControllerReviewRequests on HubController {
+  /// 候補[id]への答えを用意する。読み直して、見せた中身のままでなければ断る。
+  ///
+  /// [seen]は、答えを押した行に見せていた中身（[ReviewRepositoryGroups.shownAs]）。押したときに読み直しの途中だと、終わるのを待つ間に
+  /// 開いている一覧が新しくなるので、行を描いたときのものを渡す。渡さなければ、いま開いている一覧の中身と比べる
+  /// （用意した後に、確かめる画面で中身を見せるとき）。
   Future<ReviewConfirmation> prepareReview(
     String id, {
     AdoptionTarget? target,
     bool retiring = false,
     Set<String> exclude = const {},
+    String? seen,
   }) async {
     final vaultTarget = location, old = repository, epoch = _epoch;
     if (vaultTarget == null ||
@@ -27,7 +33,7 @@ extension HubControllerReviewRequests on HubController {
     final candidate = review?.byId(id), shown = review?.shownAs(id);
     if (candidate == null ||
         shown == null ||
-        old.review.shownAs(id) != shown ||
+        (seen ?? old.review.shownAs(id)) != shown ||
         !(retiring ? candidate.retirable : candidate.rejectable)) {
       throw StateError(_changedCandidate);
     }
@@ -181,14 +187,17 @@ extension HubControllerReviewRequests on HubController {
 
   /// 確認待ちの候補を、まとめて方針にする（採用）。候補ごとに、本人の選んだ使う場所を渡す。
   /// ほぼ同じ内容として候補にまとめられていたものは、1件ずつの判断と同じく、方針にした後に外す。
+  /// [seen]は、選んだときに見せていた一覧。見せた後に加わった候補を外さないよう、外すものはこの一覧から引く。
   Future<BulkReviewResult> approveReviewCandidates(
-    List<(ReviewCandidate, AdoptionTarget)> chosen,
-  ) => _decideCandidates([
+    List<(ReviewCandidate, AdoptionTarget)> chosen, {
+    ReviewRepository? seen,
+  }) => _decideCandidates([
     for (final (item, target) in chosen)
       (
         item: item,
         target: target,
-        folded: review?.policyMembers(item) ?? const <ReviewCandidate>[],
+        folded:
+            (seen ?? review)?.policyMembers(item) ?? const <ReviewCandidate>[],
       ),
   ]);
 

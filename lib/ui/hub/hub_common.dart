@@ -284,7 +284,8 @@ extension HubCommon on HubViewState {
       ),
   ]);
 
-  /// 送る前に確かめる。[action]は送るボタンの言葉（題かボタンが「…をやめる」のときは、閉じるほうを「戻る」にして紛れないようにする）。
+  /// 送る前に確かめる。[action]は送るボタンの言葉（題かボタンが「…をやめる」「もうやらない」のときは、閉じるほうを「戻る」にして
+  /// 紛れないようにする）。
   Future<bool> confirmAction(String title, String body, String action) async =>
       await showDialog<bool>(
         context: context,
@@ -295,7 +296,9 @@ extension HubCommon on HubViewState {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: Text('$title$action'.contains('やめ') ? '戻る' : 'やめる'),
+              child: Text(
+                RegExp('やめ|やらない').hasMatch('$title$action') ? '戻る' : 'やめる',
+              ),
             ),
             FilledButton(
               key: const Key('confirm-action'),

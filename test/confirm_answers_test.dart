@@ -27,7 +27,7 @@ String words(WidgetTester tester) =>
 void main() {
   testWidgets('自分の言葉の答えを取り消すと、確かめずに消して、書いた文を欄に戻す', (t) async {
     final (_, access) = await startConfirm(t);
-    await openCard(t, 'claude-codeからの質問');
+    await openCard(t, 'Claude Codeからの質問');
     Future<void> write(String text) async {
       await t.enterText(at('confirm-words'), text);
       await t.pumpAndSettle();
@@ -37,12 +37,12 @@ void main() {
     }
 
     await write('表紙は藍色で、題は白く');
-    expect(text(t, 'confirm-kind'), isNot('claude-codeからの質問'));
+    expect(text(t, 'confirm-kind'), isNot('Claude Codeからの質問'));
     // 画面下の案内から。
     await undo(t);
     expect(access.requests, isEmpty);
     expect(noticeText(t), '取り消しました。書いた文は、欄に戻しました。');
-    await openCard(t, 'claude-codeからの質問');
+    await openCard(t, 'Claude Codeからの質問');
     expect(words(t), '表紙は藍色で、題は白く');
 
     // 「今回の答え」から。書いた文が戻るので、消してよいかは聞かない。
@@ -51,13 +51,13 @@ void main() {
     await settleCard(t);
     expect(find.byType(AlertDialog), findsNothing);
     expect(access.requests, isEmpty);
-    await openCard(t, 'claude-codeからの質問');
+    await openCard(t, 'Claude Codeからの質問');
     expect(words(t), '題は手書きにする');
   });
 
   testWidgets('確定と同時に届いた最後の文字まで送る', (t) async {
     final (_, access) = await startConfirm(t);
-    await openCard(t, 'claude-codeからの質問');
+    await openCard(t, 'Claude Codeからの質問');
     await t.enterText(at('confirm-words'), '題は手書き');
     await t.pumpAndSettle();
     // 変換の確定で、最後の文字と「送る」が続けて届く（間に描き直しがない）。
@@ -71,7 +71,7 @@ void main() {
 
   testWidgets('答えを書いている途中で窓の幅が変わっても、欄に止まったまま続けて書ける', (t) async {
     await startConfirm(t, size: const Size(900, 900));
-    await openCard(t, 'claude-codeからの質問');
+    await openCard(t, 'Claude Codeからの質問');
     await t.enterText(at('confirm-words'), '題は');
     await t.pumpAndSettle();
     for (final width in [800.0, 1200.0]) {
@@ -120,7 +120,7 @@ void main() {
     final (c, access) = await startConfirm(t);
     await answer(t, 'retry');
     final refused = access.requests.keys.single;
-    await openCard(t, 'claude-codeからの質問');
+    await openCard(t, 'Claude Codeからの質問');
     final title = cardTitle(t);
     // 欄に止まっただけでも、書き始めた後でも、替えない。
     await t.tap(at('confirm-words'));
@@ -140,7 +140,7 @@ void main() {
     await press(t, at('confirm-send'));
     await settleCard(t);
     // 書き終えたら、先に並ぶカードを出す。
-    expect(text(t, 'confirm-kind'), startsWith('受け付けられませんでした'));
+    expect(text(t, 'confirm-kind'), startsWith('失敗'));
   });
 
   testWidgets('受け付けられなかった長いメモは、全文を読めて、書き直して送ると、前の依頼を片付ける', (t) async {
@@ -157,7 +157,7 @@ void main() {
     access.refuse(sent.requestId);
     await c.reload();
     await settleCard(t);
-    expect(text(t, 'confirm-kind'), startsWith('受け付けられませんでした'));
+    expect(text(t, 'confirm-kind'), startsWith('失敗'));
     expect(
       t.widget<SelectableText>(at('confirm-refused-text')).data,
       long,
@@ -224,7 +224,8 @@ void main() {
     await press(t, at('confirm-action'));
     await settleCard(t);
     expect(access.requests, isEmpty);
-    expect(noticeText(t), '片付けました。');
+    // どれを片付けたのかを、名前で言う。
+    expect(noticeText(t), '「会場の下見に行く。」を片付けました。');
 
     // 文を書いていない依頼は、失うものがないので、すぐに片付ける。
     ScaffoldMessenger.of(t.element(at('confirm-card'))).clearSnackBars();
@@ -236,7 +237,7 @@ void main() {
     await settleCard(t);
     expect(find.text('片付けますか'), findsNothing);
     expect(access.requests, isEmpty);
-    expect(noticeText(t), '片付けました。');
+    expect(noticeText(t), '「もとのメモ11。AIが読めなかった覚え書き」を片付けました。');
   });
 
   testWidgets('3つ送った答えの1つが断られても、残りは取り消せて、取り消した件数を示す', (t) async {

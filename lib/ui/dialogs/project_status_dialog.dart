@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
+import '../hub/session.dart';
 import '../parts.dart';
 import '../save_checks.dart';
 import 'project_resume_dialog.dart';
@@ -37,6 +38,7 @@ class ProjectStatusDialog extends StatefulWidget {
   const ProjectStatusDialog({
     super.key,
     required this.project,
+    required this.draft,
     this.outcomeSupported = true,
     this.noteLimits,
     this.resumeLimits,
@@ -48,6 +50,9 @@ class ProjectStatusDialog extends StatefulWidget {
     this.waitingItems = 0,
   });
   final HubProject project;
+
+  /// 書きかけ（前に保存できなかったときの続きから始める）。「やめる」を押したときだけ捨てる。
+  final ProjectStatusDraft draft;
 
   /// 本体が望む結果に対応しているか。対応前の本体では書けないため、未記入の案内を出さない。
   final bool outcomeSupported;
@@ -81,15 +86,28 @@ class ProjectStatusDialog extends StatefulWidget {
 }
 
 class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
-  late String? selected = widget.initial;
-  String? resumeOn;
-  final note = TextEditingController();
-  final choices = <String, String>{};
+  late final ProjectStatusDraft draft = widget.draft;
+  late final TextEditingController note = draft.note;
+  late final Map<String, String> choices = draft.items;
+  String? get selected => widget.initial ?? draft.status;
 
   @override
-  void dispose() {
-    note.dispose();
-    super.dispose();
+  void initState() {
+    super.initState();
+    // 前に開いたときから、片付いた項目・選べなくなった行き先・過ぎた日付は、残さない。
+    final open = {
+      for (final i in widget.leftovers)
+        i.key: {for (final o in optionsFor(i)) o.value},
+    };
+    choices.removeWhere((key, to) => !(open[key]?.contains(to) ?? false));
+    final on = draft.resumeOn;
+    if (on != null && on.compareTo(hubToday()) <= 0) draft.resumeOn = null;
+    if (draft.status == widget.project.lifecycle) draft.status = null;
+  }
+
+  void _cancel() {
+    draft.clear();
+    Navigator.pop(context);
   }
 
   bool get closing => selected != null && selected != 'active';
@@ -143,7 +161,7 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
             ? '「${widget.project.title}」を$verb'
             : '${widget.project.title}の状態',
       ),
-      onClose: () => Navigator.pop(context),
+      onClose: _cancel,
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560),
         child: DialogScroll(
@@ -166,7 +184,7 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
                           : Icons.radio_button_unchecked,
                     ),
                     title: Text(projectLifecycleLabels[status]!),
-                    onTap: () => setState(() => selected = status),
+                    onTap: () => setState(() => draft.status = status),
                   ),
               // 完了・休止の判断の基準として、本人が書いた望む結果を添える。
               if (closing &&
@@ -177,7 +195,7 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
                   child: NoticeBox(
                     widget.project.outcomeLines.isEmpty
                         ? '「どうなったら終わりか」は書かれていません。'
-                        : 'どうなったら終わりか:\n${widget.project.outcomeLines.join('\n')}${selected == 'done' ? '\nこれを満たしたかを確かめてから完了にしてください。' : ''}',
+                        : 'どうなったら終わりか:\n${widget.project.outcomeLines.join('\n')}${selected == 'done' ? '\nこれを満たしたかを確かめてから終わりにしてください。' : ''}',
                     key: const Key('project-status-outcome'),
                   ),
                 ),
@@ -204,9 +222,9 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
                 if (widget.resumeLimits case final limits?) ...[
                   const SizedBox(height: 16),
                   ProjectResumeDateField(
-                    value: resumeOn,
+                    value: draft.resumeOn,
                     limits: limits,
-                    onChanged: (v) => setState(() => resumeOn = v),
+                    onChanged: (v) => setState(() => draft.resumeOn = v),
                   ),
                 ],
               if (closing &&
@@ -269,7 +287,7 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: _cancel,
           child: const Text('やめる'),
         ),
         FilledButton(
@@ -281,7 +299,7 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
                   ProjectStatusChoice(
                     selected!,
                     note: noteShown ? normalizeDayNote(note.text) : null,
-                    resumeOn: selected == 'paused' ? resumeOn : null,
+                    resumeOn: selected == 'paused' ? draft.resumeOn : null,
                     items: closing ? Map.of(choices) : const {},
                   ),
                 ),

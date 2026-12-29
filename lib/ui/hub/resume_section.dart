@@ -106,7 +106,7 @@ extension HubProjectResume on HubViewState {
                     key: Key('resume-rest-${e.id}'),
                     onPressed: busy ? null : () => restProject(e),
                     icon: const Icon(Icons.schedule, size: 15),
-                    label: const Text('まだ休む…'),
+                    label: const Text('まだ休む'),
                   ),
                 TextButton.icon(
                   key: Key('resume-done-${e.id}'),
@@ -115,7 +115,7 @@ extension HubProjectResume on HubViewState {
                       ? null
                       : () => changeStatus(project, initial: 'done'),
                   icon: const Icon(Icons.check, size: 15),
-                  label: const Text('終わりにする…'),
+                  label: const Text('終わりにする'),
                 ),
               ],
             ),

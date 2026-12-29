@@ -180,14 +180,23 @@ int _kindEnd(String title) {
   return -1;
 }
 
-/// 失敗したときに次にすること。[removable]は、この端末から片付けられる依頼か（ほかの端末の依頼には「片付ける」が出ない）。
-String? intakeNextStep(String state, {required bool removable}) =>
-    switch (state) {
-      'rejected' =>
-        '次に: 理由を読み、必要なら元の画面から操作し直してください。'
-            '${removable ? 'この依頼は「片付ける」で消せます。' : 'この依頼は、保存した端末の「片付ける」で消せます。'}',
-      'conflict' ||
-      'unknown' => '次に: 同期が終わるのを待って、読み直してください。続くときはMac miniの同期を確認してください。',
-      'failed' => '次に: Mac miniの本体が動いているか確認してください。元のメモは残っています。',
-      _ => null,
-    };
+/// 送ったもの1件の段階。途中で止まった依頼は、断られた依頼と分ける。
+String intakeStatusLabel(IntakeStatus status) =>
+    status.retrying ? '失敗 · 途中で止まっています' : intakeStateLabel(status.state);
+
+/// 失敗したときに次にすること。[removable]は、この端末から片付けられる依頼か（ほかの端末の依頼には「片付ける」が出ない）。[reread]は、
+/// 読めなかったメモを、もう一度読んでもらえるか。
+/// 途中で止まった依頼と、新しい形式の受け取りは、次にすることが説明（[IntakeStatus.detail]）に入っているので、出さない。
+String? intakeNextStep(
+  IntakeStatus status, {
+  required bool removable,
+  bool reread = true,
+}) => switch (status.state) {
+  'rejected' when !status.retrying =>
+    '次に: 理由を読み、必要なら元の画面から操作し直してください。'
+        '${removable ? 'この依頼は「片付ける」で消せます。' : 'この依頼は、保存した端末の「片付ける」で消せます。'}',
+  'conflict' => '次に: 同期が終わるのを待って、読み直してください。続くときはMac miniの同期を確認してください。',
+  'failed' when reread => '次に: 「確認」で「もう一度読んでもらう」を押してください。元のメモは残っています。',
+  'failed' => '次に: Mac miniの本体が動いているか確認してください。元のメモは残っています。',
+  _ => null,
+};

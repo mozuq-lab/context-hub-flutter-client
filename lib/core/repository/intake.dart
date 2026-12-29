@@ -427,7 +427,7 @@ extension HubRepositoryIntake on HubRepository {
           title: kind.title(this, read),
           at: timestamp(m['occurred_at']),
           operation: m['operation'] as String,
-          written: kind.words?.call(m, doc) ?? true,
+          written: kind.words?.call(m, doc).isNotEmpty ?? true,
         );
         final ackPath = '90_system/intake/$id.json',
             ackRaw = snapshot.files[ackPath];
@@ -471,8 +471,9 @@ extension HubRepositoryIntake on HubRepository {
                 item.state == 'conflict' || error['status'] == 'conflict'
                 ? 'conflict'
                 : 'rejected';
+            item.retrying = item.state == 'rejected' && _unfinished(error);
             item.detail = clip(
-              _refusalDetail(this, error, scope: m['project_id']),
+              _refusalDetail(this, error, scope: _refusedScope(this, m)),
               300,
             );
             kind.refused?.call(read, error);

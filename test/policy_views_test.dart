@@ -63,6 +63,23 @@ class FlakyAccess extends MemoryUIAccess {
   }
 }
 
+/// ほぼ同じ内容の好み（[member]）を、知識の候補（[lead]）にまとめた見本。
+(Map<String, String>, String, String) folded() {
+  const indexPath = '90_system/review/index.json';
+  final files = reviewFiles();
+  final (lead, member) = pendingPolicies(files);
+  final index = jsonDecode(files[indexPath]!) as Map<String, dynamic>;
+  for (final item in index['items'] as List) {
+    if (item['id'] == lead) {
+      item['folded'] = [
+        {'id': member, 'source': 'ai'},
+      ];
+    }
+    if (item['id'] == member) item['foldedInto'] = lead;
+  }
+  return ({...files, indexPath: jsonEncode(index)}, lead, member);
+}
+
 void main() {
   Future<HubController> open(
     WidgetTester t,
@@ -417,11 +434,14 @@ void main() {
       await tapShown(t, drop);
       expect(key('policy-drop-note'), findsOneWidget);
       expect(a.requests, isEmpty);
+      await settleRows(t);
       await tapShown(t, key('policy-drop-cancel'));
       expect(key('policy-drop-note'), findsNothing);
       expect(a.requests, isEmpty);
 
+      await settleRows(t);
       await tapShown(t, drop);
+      await settleRows(t);
       await tapShown(t, key('policy-drop-sure'));
       final requests = [
         for (final raw in a.requests.values) parseMarkdown(raw).meta,
@@ -528,6 +548,7 @@ void main() {
       final items = c.review!.undecidedPolicies;
       expect(items, hasLength(3));
       await tapShown(t, key('policy-drop-rest'));
+      await settleRows(t);
       await tapShown(t, key('policy-drop-sure'));
       expect(a.requests, hasLength(2));
       expect(
@@ -560,6 +581,7 @@ void main() {
 
       // 読み直した後は、残った候補だけを、もう一度外せる。
       await tapShown(t, key('policy-drop-rest'));
+      await settleRows(t);
       await tapShown(t, key('policy-drop-sure'));
       expect(a.requests, hasLength(3));
       expect(
@@ -567,6 +589,58 @@ void main() {
         items[1].id,
       );
     });
+
+    for (final (name, press) in [
+      ('方針にする', ['policy-adopt']),
+      ('残りを外す', ['policy-drop-rest', 'policy-drop-sure']),
+    ]) {
+      testWidgets('「$name」を押したときに読み直しの途中でも、見せていない候補は一緒に外さない', (t) async {
+        final (files, lead, late) = folded();
+        // ほぼ同じ内容の候補が、まだ届いていない一覧。
+        final before = {
+          ...files,
+          for (final MapEntry(:key, :value) in files.entries)
+            if (key == '90_system/review/index.json')
+              key: jsonEncode({
+                ...jsonDecode(value) as Map,
+                'items': [
+                  for (final item in (jsonDecode(value) as Map)['items'] as List)
+                    if (item['id'] == lead)
+                      {...item as Map}..remove('folded')
+                    else if (item['id'] != late)
+                      item,
+                ],
+              }),
+        };
+        final a = SeedAccess(before), c = await policies(t, a, before);
+        expect(c.review!.byId(late), isNull);
+        if (press.length == 1) {
+          await tapShown(t, key('policy-tick-$lead'));
+          await tapShown(t, key('policy-place-$lead'));
+          await t.tap(find.text('すべてのメモ').last);
+          await settleRows(t);
+        }
+        for (final name in press.take(press.length - 1)) {
+          await tapShown(t, key(name));
+          await settleRows(t);
+        }
+        a
+          ..files = files
+          ..delay = const Duration(milliseconds: 300);
+        final reading = c.reload();
+        await t.pump(const Duration(milliseconds: 50));
+        await t.tap(key(press.last));
+        await passTime(t, const Duration(seconds: 6));
+        await reading;
+        a.delay = Duration.zero;
+        await settleRows(t);
+        expect(
+          [for (final d in a.sent) d.meta['candidate_id']],
+          allOf(contains(lead), isNot(contains(late))),
+        );
+        expect(c.review!.byId(late)!.status, 'pending');
+      });
+    }
 
     testWidgets('「くわしく」は、根拠と理由を読む画面を開く', (t) async {
       final files = reviewFiles(),
@@ -582,23 +656,6 @@ void main() {
   });
 
   group('まとめて方針にするとき', () {
-    /// ほぼ同じ内容の好み（[member]）を、知識の候補（[lead]）にまとめた見本。
-    (Map<String, String>, String, String) folded() {
-      const indexPath = '90_system/review/index.json';
-      final files = reviewFiles();
-      final (lead, member) = pendingPolicies(files);
-      final index = jsonDecode(files[indexPath]!) as Map<String, dynamic>;
-      for (final item in index['items'] as List) {
-        if (item['id'] == lead) {
-          item['folded'] = [
-            {'id': member, 'source': 'ai'},
-          ];
-        }
-        if (item['id'] == member) item['foldedInto'] = lead;
-      }
-      return ({...files, indexPath: jsonEncode(index)}, lead, member);
-    }
-
     Future<HubController> sample(
       MemoryUIAccess a,
       Map<String, String> files,

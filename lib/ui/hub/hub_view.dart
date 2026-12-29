@@ -10,9 +10,11 @@ import '../../core/confirm_list.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../../core/review_candidates.dart' show ReviewRepository;
+import '../../storage/capture_service.dart' show CaptureResult;
 import '../ask_view.dart';
 import '../look/focus_block.dart';
 import '../look/look.dart';
+import '../look/tap.dart';
 import '../research_view.dart';
 import '../labels.dart';
 import '../notice.dart';
@@ -21,6 +23,7 @@ import '../parts.dart';
 import '../review_view.dart';
 import '../save_checks.dart';
 import '../shell/back_to.dart';
+import 'columns.dart';
 import 'confirm_page.dart';
 import 'day_page.dart';
 import 'digest_page.dart';
@@ -139,6 +142,9 @@ class HubViewState extends State<HubView> {
   /// 自分の言葉で答える欄に止まっている質問のカードの名前。
   String? confirmWriting;
 
+  /// 「失敗 N件」から来たときに見せる、失敗のカードの名前。答え終えるまで、書きかけの質問より先に出す。
+  Set<String> confirmFirst = const {};
+
   /// 「もう少し待つ」を押して、いつもう一度聞くかを選んでいるカードの名前。
   String? confirmChoosing;
 
@@ -157,15 +163,34 @@ class HubViewState extends State<HubView> {
     if (lift != confirmLift) refresh(() => confirmLift = lift);
   }
 
-  /// カードの最初の答えに止まるためのフォーカス（キーボードで答えた後に、次のカードの答えへ移すのに使う）。
-  final confirmFocus = FocusNode(debugLabel: 'confirm-answer');
+  /// カードの最初の答えに止まるためのフォーカス（キーボードで答えた後に、次のカードの答えへ移すのに使う）と、カードの入れ物
+  /// （カードの中のどこかに止まっているかを見る）。
+  final confirmFocus = FocusNode(debugLabel: 'confirm-answer'),
+      confirmBox = FocusNode(
+        debugLabel: 'confirm-card',
+        canRequestFocus: false,
+        skipTraversal: true,
+      );
   Timer? _confirmTimer;
+
+  /// 欄に止まっているか。
+  bool get fieldFocused => _field != null;
+  EditableTextState? get _field => FocusManager.instance.primaryFocus?.context
+      ?.findAncestorStateOfType<EditableTextState>();
+
+  /// この画面の上に、ほかの画面や面（メモを書く・確認など）を重ねていないか。
+  bool get onTop =>
+      (ModalRoute.of(context)?.isCurrent ?? true) &&
+      !Navigator.of(context, rootNavigator: true).canPop();
 
   /// 答えたカードを、[after]の後に次のカードへ替える。替えた直後は、続けて押した分を受けない（[holdNext]）。
   void releaseConfirm(Duration after, {bool focus = false}) {
     _confirmTimer?.cancel();
     void release() {
       if (!mounted) return;
+      // 送っている間に、メモを書く画面を開いた・ほかの欄に書き始めたときは、そこから奪わない（見えていない次のカードに、続けて打った
+      // Enterやスペースで答えてしまう）。
+      final here = focus && onTop && confirmBox.hasFocus;
       refresh(() {
         confirmHeld = null;
         confirmSent = false;
@@ -177,12 +202,7 @@ class HubViewState extends State<HubView> {
         // 狭い画面で全部に答えると、カードから一覧へ替わる。前に見た一覧の途中からではなく、先頭から見せる。
         _fromTop();
         liftConfirm();
-        if (!focus) return;
-        if (focusable(confirmFocus)) {
-          stopAt(confirmFocus);
-        } else {
-          nextMiddle.currentState?.enter();
-        }
+        if (here) _toAnswer();
       });
     }
 
@@ -190,6 +210,23 @@ class HubViewState extends State<HubView> {
       release();
     } else {
       _confirmTimer = Timer(after, release);
+    }
+  }
+
+  /// 描き直した後に、カードの最初の答え（カードがなくなっていれば、替わって出るところ）に止まる。
+  void focusAnswer() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _toAnswer();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _toAnswer() {
+    if (!onTop) return;
+    if (focusable(confirmFocus)) {
+      stopAt(confirmFocus);
+    } else {
+      nextMiddle.currentState?.enter();
     }
   }
 
@@ -212,11 +249,8 @@ class HubViewState extends State<HubView> {
     nextMiddle.currentContext?.visitChildElements(visit);
   }
 
-  /// 「次の一手」画面の手間の目安での絞り込み（[effortFilters]のキー）。nullならすべて。
-  String? effortFilter;
-
-  /// 「次の一手」画面の場所・道具の札での絞り込み。nullならすべて、[contextFilterNone]なら札なし、ほかは札そのもの。
-  String? contextFilter;
+  /// 「次の一手」の絞り込み。
+  NextNarrowing get narrowing => widget.session.narrowing(c.location?.identity);
 
   /// 週次レビューの「プロジェクト未定」のメモは[unassignedPageSize]件ずつ並べ、「さらに表示」で残りを出す。
   static const unassignedPageSize = 10;
@@ -271,9 +305,11 @@ class HubViewState extends State<HubView> {
 
   /// 描き直した後に、[id]の行の文へ止まる場所を移す。行が画面にもうなければ[others]のうち画面にある最初の行へ、それもなければ
   /// まん中の列の先頭へ移す（どこにも止まっていないと、Tabが窓の先頭から始まるため）。
+  /// メモを書く画面などを重ねている間と、欄に書いている間は、そちらから奪わない（続けて打ったスペースやEnterで、移った先の行を
+  /// 片付けてしまう）。
   void focusNext(String? id, {Iterable<String> others = const []}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || !onTop || fieldFocused) return;
       for (final name in [?id, ...others]) {
         if (_nextLines[name] case final node? when focusable(node)) {
           stopAt(node);
@@ -288,25 +324,59 @@ class HubViewState extends State<HubView> {
   /// 片付ける・確定する・外す依頼を送っている行の名前（続けて押しても1回だけ送る）。
   final Set<String> nextSending = {};
   Future<void> _turns = Future.value();
+  int _inTurn = 0, _unsent = 0;
 
   /// 行を片付ける依頼を、押した順に1件ずつ送る。保存や読み直しの間に押した分も、終わるのを待って送る。
-  Future<T> nextInTurn<T>(Future<T> Function() send) {
-    final vault = c.location?.identity;
-    final turn = _turns.then((_) async {
-      await c.whenIdle();
-      if (c.location?.identity != vault) {
-        throw StateError('Vaultが切り替わったため、送っていません。');
+  ///
+  /// 順番が来る前に、この画面がなくなっていた（設定を開いた・Vaultを切り替えた）ら、送らずにnullを返す。送っていない件数は、列の終わりに
+  /// まとめて知らせる（押したのに、黙って捨てない）。送る途中の誤りも、ここで知らせてnullを返す。
+  Future<T?> nextInTurn<T>(Future<T> Function() send) {
+    final vault = c.location?.identity,
+        root = Navigator.of(context, rootNavigator: true).context;
+    bool same() => c.location?.identity == vault;
+    Future<T?> run() async {
+      final saved = <CaptureResult>[];
+      try {
+        await c.whenIdle();
+        if (mounted && same()) return await c.collectSaved(saved, send);
+      } catch (e) {
+        if (root.mounted) notice(root, HubController.message(e));
+      } finally {
+        _inTurn--;
+        if (saved.isEmpty && !(mounted && same())) _unsent++;
+        if (_inTurn == 0 && _unsent > 0) {
+          final left = _unsent;
+          _unsent = 0;
+          if (root.mounted) {
+            notice(
+              root,
+              same()
+                  ? '送る前に画面を移ったため、最後に押した$left件は、送っていません。もう一度押してください。'
+                  : '送る前にVaultを切り替えたため、最後に押した$left件は、送っていません。元のVaultを開いて、もう一度押してください。',
+            );
+          }
+        }
       }
-      return send();
-    });
-    _turns = turn.then((_) {}, onError: (_) {});
+      return null;
+    }
+
+    _inTurn++;
+    final turn = _turns.then((_) => run());
+    _turns = turn;
     return turn;
   }
 
   /// 行がずれた直後か。続けて押したつもりの1回や、読み直しで動く前のところを狙った1回で、ずれてきた別の行を片付けないよう、
   /// 少しの間だけ丸などを受けない。
-  bool nextShifting = false;
-  Timer? _shiftTimer;
+  bool get nextShifting => _shift.held;
+  final _shift = PressHold();
+  void holdNext() => _shift.hold();
+
+  /// いま押した分を受けるか。受けたら、続けて押した分は少しの間だけ受けない（押すと、同じところに別のものが来る操作で使う）。
+  bool takePress() => _shift.take();
+
+  /// [holdNext]で受けない時間。
+  static const shiftHold = PressHold.time;
   List<String> _drawn = const [];
 
   /// 描く行の名前（画面の並び順）を、前に描いたときと比べる。並びが変わっていたら（片付けた・反映された・ほかの端末で変わった
@@ -329,15 +399,6 @@ class HubViewState extends State<HubView> {
       ].where(left.contains),
     );
   }
-
-  void holdNext() {
-    nextShifting = true;
-    _shiftTimer?.cancel();
-    _shiftTimer = Timer(shiftHold, () => nextShifting = false);
-  }
-
-  /// [holdNext]で受けない時間。
-  static const shiftHold = Duration(milliseconds: 600);
 
   /// 長い一覧を、まとまりごとに畳んで出すか。画面を開いたときの件数で決め、見ている間は
   /// 変えない。1件片付けて境を下回るたびに残りが一度に開くと、一覧が大きくずれ、続けて押した丸が別の行に当たる。
@@ -399,11 +460,15 @@ class HubViewState extends State<HubView> {
       ..addAll(at.closed);
     nextPicked = at.picked;
     nextDay = at.day;
-    if (at.failures) {
-      confirming.later.removeWhere(
-        (id) => id.startsWith('refused:') || id.startsWith('unread:'),
-      );
-    }
+    // 決まったまとまりを見せに来たときは、絞り込みで隠れないように外す。
+    if (page == 'next' && nextReveal != null) narrowing.clear();
+    confirmWriting = null;
+    confirmFirst = {
+      if (at.failures)
+        for (final card in confirmAll())
+          if (card is RefusedCard || card is UnreadCard) card.id,
+    };
+    confirming.later.removeWhere(confirmFirst.contains);
   }
 
   /// いま開いているところ。ほかの画面から「戻る」で、ここへ戻る。
@@ -429,15 +494,12 @@ class HubViewState extends State<HubView> {
         event.logicalKey != LogicalKeyboardKey.escape ||
         !_layered.contains(widget.page) ||
         c.repository == null ||
-        !(ModalRoute.of(context)?.isCurrent ?? true) ||
-        Navigator.of(context, rootNavigator: true).canPop()) {
+        !onTop) {
       return false;
     }
-    final focus = FocusManager.instance.primaryFocus,
-        field = focus?.context?.findAncestorStateOfType<EditableTextState>();
-    if (field != null) {
+    if (_field case final field?) {
       if (field.textEditingValue.composing.isValid) return false;
-      focus!.unfocus();
+      FocusManager.instance.primaryFocus!.unfocus();
       return true;
     }
     return stepBack();
@@ -474,6 +536,8 @@ class HubViewState extends State<HubView> {
       unassignedShown = unassignedPageSize;
       nextPaneOpen = null;
       _drawn = const [];
+      // 画面を移るボタンを続けて押した2回目が、替わって出た画面の、同じところにあるボタンに当たらないように。
+      if (oldWidget.page != widget.page) holdNext();
       _arrive();
       insightAt = 0;
       confirmChoosing = null;
@@ -501,12 +565,13 @@ class HubViewState extends State<HubView> {
     if (closeNextSheet case final close?) {
       WidgetsBinding.instance.addPostFrameCallback((_) => close());
     }
-    _shiftTimer?.cancel();
+    _shift.dispose();
     _confirmTimer?.cancel();
     queryController.dispose();
     nextAddFocus.dispose();
     nextCloseFocus.dispose();
     confirmFocus.dispose();
+    confirmBox.dispose();
     nextRedraw.dispose();
     for (final node in _nextLines.values) {
       node.dispose();
@@ -536,13 +601,16 @@ class HubViewState extends State<HubView> {
 
   @override
   Widget build(BuildContext context) => BackTo(
-    // 画面の中で開いたところ、下位の画面、主な画面の順に、1つずつ戻る。「今日」では、アプリを閉じる。
-    innerBack ??
-        (widget.page == hubMainPages.first
-            ? null
-            : direct || !hubMainPages.contains(widget.page)
-            ? widget.shell.back
-            : () => widget.onNavigate(hubMainPages.first)),
+    // 右の欄、画面の中で開いたところ、下位の画面、主な画面の順に、1つずつ戻る。「今日」では、アプリを閉じる
+    // （狭い画面で下から出る面は、「戻る」を自分で受けて閉じる）。
+    wideWindow && (nextPicked != null || nextPaneOpen != null)
+        ? closeNextPane
+        : innerBack ??
+              (widget.page == hubMainPages.first
+                  ? null
+                  : direct || !hubMainPages.contains(widget.page)
+                  ? widget.shell.back
+                  : () => widget.onNavigate(hubMainPages.first)),
     child: _screen(context),
   );
 

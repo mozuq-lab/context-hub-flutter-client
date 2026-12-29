@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../core/appearance.dart';
 import '../core/repository.dart';
+import 'look/text_width.dart';
 import 'parts.dart';
 import '../app/controller.dart';
 import 'views.dart';
@@ -65,6 +66,14 @@ class ContextHubApp extends StatelessWidget {
 /// 通ってきた画面と、その中で開いていたところ。
 typedef HubStop = ({String page, HubPlace? place});
 
+/// 主な画面を開く前に見ていた画面[at]と、そこまでの道のり。そこも、ほかの画面から中を直接開いたものなら、その前のところ。
+class _Before {
+  const _Before(this.at, this.trail, this.before);
+  final HubStop at;
+  final List<HubStop> trail;
+  final _Before? before;
+}
+
 class HubShell extends StatefulWidget {
   const HubShell({super.key, required this.controller});
   final HubController controller;
@@ -88,8 +97,8 @@ class _HubShellState extends State<HubShell> {
   /// 主な画面から下位の画面へ、たどってきた道のり（古い順）。戻る印と、Androidの「戻る」で1つずつ戻る。
   final trail = <HubStop>[];
 
-  /// 主な画面を開く前に見ていた画面と、そこまでの道のり。
-  ({HubStop at, List<HubStop> trail})? before;
+  /// 主な画面を開く前に見ていたところ。
+  _Before? before;
 
   /// 詳細を開いたときのVault。Vaultが変わったら、前のVaultの詳細を閉じる。
   String? shownVault;
@@ -374,7 +383,14 @@ class _HubShellState extends State<HubShell> {
     final here = (page: page, place: hub.currentState?.place);
     if (hubMainPages.contains(target)) {
       if (target != page) {
-        before = (at: here, trail: [...trail]);
+        // ほかの画面の中のここを直接開いてきたときは、そこからさらに戻る先も残す。
+        before = _Before(
+          here,
+          [...trail],
+          [...trail, here].any((stop) => stop.place?.direct ?? false)
+              ? before
+              : null,
+        );
         trail.clear();
       }
       _land(target, place ?? const HubPlace());
@@ -397,7 +413,7 @@ class _HubShellState extends State<HubShell> {
       final to = trail.removeLast();
       _land(to.page, to.place);
     } else if (before case final from?) {
-      before = null;
+      before = from.before;
       trail.addAll(from.trail);
       _land(from.at.page, from.at.place);
     } else {
@@ -486,28 +502,32 @@ class _HubShellState extends State<HubShell> {
                   ),
                 ),
               Expanded(
-                child: MediaQuery.removePadding(
-                  context: context,
-                  // 左の端の余白は、左の並びが使っている。
-                  removeLeft: wide && has,
-                  // Androidの「戻る」は、開いている詳細を先に閉じる。
-                  child: NavigatorPopHandler<Object?>(
-                    onPopWithResult: (_) =>
-                        contentNavigator.currentState?.maybePop(),
-                    // 本文の画面の重なりは、それより前に描いたものを読み上げから外す。
-                    // 左の並びまで外れないよう、本文だけを1つの入れ物にする。
-                    child: Semantics(
-                      container: true,
-                      explicitChildNodes: true,
-                      child: Navigator(
-                        key: contentNavigator,
-                        pages: [
-                          MaterialPage<void>(
-                            key: const ValueKey('hub-main'),
-                            child: _main(wide: wide, has: has),
-                          ),
-                        ],
-                        onDidRemovePage: (_) {},
+                // 下のタブと画面のキーボードの分は、外側のScaffoldが引いた後の余白から始める。外の余白のまま渡すと、本文の画面が
+                // もう1度引いて、書いている欄が見えないほど縮む。
+                child: Builder(
+                  builder: (context) => MediaQuery.removePadding(
+                    context: context,
+                    // 左の端の余白は、左の並びが使っている。
+                    removeLeft: wide && has,
+                    // Androidの「戻る」は、開いている詳細を先に閉じる。
+                    child: NavigatorPopHandler<Object?>(
+                      onPopWithResult: (_) =>
+                          contentNavigator.currentState?.maybePop(),
+                      // 本文の画面の重なりは、それより前に描いたものを読み上げから外す。
+                      // 左の並びまで外れないよう、本文だけを1つの入れ物にする。
+                      child: Semantics(
+                        container: true,
+                        explicitChildNodes: true,
+                        child: Navigator(
+                          key: contentNavigator,
+                          pages: [
+                            MaterialPage<void>(
+                              key: const ValueKey('hub-main'),
+                              child: _main(wide: wide, has: has),
+                            ),
+                          ],
+                          onDidRemovePage: (_) {},
+                        ),
                       ),
                     ),
                   ),

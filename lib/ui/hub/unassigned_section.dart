@@ -259,7 +259,7 @@ extension HubUnassigned on HubViewState {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           todayToggle(unassignedScope, item.key),
-          // 定例の行動は、今の回を完了にする（行動は残る）。定例をやめるときは「定例をやめる」。
+          // 定例の行動は、今の回を完了にする（行動は残る）。ぜんぶ終わらせるときは「繰り返しをやめる」。
           if (o.rounds)
             TextButton.icon(
               key: Key('unassigned-round-done-$tag'),
@@ -441,7 +441,7 @@ extension HubUnassigned on HubViewState {
           ItemOp.newProject,
           key: Key('unassigned-new-project-$tag'),
           enabled: !c.composing,
-          run: () => newProjectFrom(unassignedScope, item),
+          run: () => newProjectFrom(item),
           label: '新しいプロジェクトにする',
         ),
       ...sharedItemActions(unassignedScope, 'プロジェクト未定', item, (

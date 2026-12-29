@@ -5,6 +5,7 @@ import 'icons.dart';
 import 'look.dart';
 import 'phrase_text.dart';
 import 'tap.dart';
+import 'text_width.dart';
 
 /// 押せる文字。地も枠も付けず、下線だけで押せることを示す。
 class HubLink extends StatelessWidget {
@@ -383,7 +384,7 @@ class HubLine extends StatelessWidget {
   final VoidCallback? onPressed;
   final FocusNode? focusNode;
 
-  /// 右に小さく出す補足（「3件」など）と、題の下に添える1行。
+  /// 右に小さく出す補足（「3件」など。幅の半分に入らなければ、題の下に回す）と、題の下に添える1行。
   final String? note, below;
 
   /// 上に細い線を引くか。
@@ -406,26 +407,36 @@ class HubLine extends StatelessWidget {
           constraints: BoxConstraints(minHeight: look.touch ? 50 : 40),
           child: Padding(
             padding: EdgeInsets.fromLTRB(over, 7, over, 7),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      PhraseText(title, style: look.rowStyle),
-                      if (below != null)
-                        PhraseText(below!, style: look.noteStyle),
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final aside =
+                    note != null &&
+                    textWidth(context, note!, look.numberStyle) <=
+                        box.maxWidth / 2;
+                return Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          PhraseText(title, style: look.rowStyle),
+                          if (note != null && !aside)
+                            Text(note!, style: look.numberStyle),
+                          if (below != null)
+                            PhraseText(below!, style: look.noteStyle),
+                        ],
+                      ),
+                    ),
+                    if (aside) ...[
+                      const SizedBox(width: 12),
+                      Text(note!, style: look.numberStyle),
                     ],
-                  ),
-                ),
-                if (note != null) ...[
-                  const SizedBox(width: 12),
-                  Text(note!, style: look.numberStyle),
-                ],
-                const SizedBox(width: 10),
-                HubIcon(HubIcons.forward, size: 15, color: look.sub),
-              ],
+                    const SizedBox(width: 10),
+                    HubIcon(HubIcons.forward, size: 15, color: look.sub),
+                  ],
+                );
+              },
             ),
           ),
         ),

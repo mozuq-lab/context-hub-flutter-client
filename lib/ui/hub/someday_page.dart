@@ -12,13 +12,20 @@ import '../labels.dart';
 import '../notice.dart';
 import '../undo.dart';
 import '../parts.dart';
+import 'confirm_card.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
 import 'resume_section.dart';
 
-/// 「いつかやる」の画面と、移す・始める・そのまま・やめる。
+/// 「いつかやる」の画面と、移す・見直す操作（いまやる・まだ休む・このまま置く・もうやらない）。
 extension HubSomeday on HubViewState {
+  /// 始める操作と、一覧から外す操作の名前（「確認」の「「いつかやる」の見直し」とそろえる）。プロジェクトは、休みと対になる言葉にする。
+  ({String start, String drop}) somedayNames(SomedayEntry e) =>
+      e.kind == 'project'
+      ? (start: 'また始める', drop: '終わりにする')
+      : (start: 'いまやる', drop: 'もうやらない');
+
   /// 項目を「いつかやる」へ移す、または元の欄（次の一手・未解決）へ戻すよう依頼する。移すかは本人が決め、AIは移さない。
   /// [projectId]は項目の置き場（プロジェクト未定もある）。
   Future<void> somedayItem(String projectId, NowItemRef item) async {
@@ -27,7 +34,7 @@ extension HubSomeday on HubViewState {
           back ? '「いつかやる」から戻す' : '「いつかやる」へ移す',
           back
               ? '${item.shown}\n\n項目を元の欄（${item.section == 'next' ? '次の一手' : 'まだ決めていないこと'}）へ戻すよう依頼します。'
-              : '${item.shown}\n\n今は取り組まない項目として「いつかやる」へ移します。「次の一手」の件数からは外れ、「いつかやる」の画面でまとめて見直せます。いつでも戻せます。${item.action ? '' : '\n\nAIが書いた行は、次のAIの作業の記録で言い回しが変わると「いつかやる」から外れます（Mac miniのHOMEに示します）。長く置くなら、先に「やることにする」で引き取ってください。'}',
+              : '${item.shown}\n\n今は取り組まない項目として「いつかやる」へ移します。「次の一手」の件数からは外れ、「いつかやる」の画面でまとめて見直せます。いつでも戻せます。${item.action ? '' : '\n\nAIが書いた行は、次のAIの作業の記録で言い回しが変わると「いつかやる」から外れます（Vaultの「HOME.md」に示します）。長く置くなら、先に「やることにする」で引き取ってください。'}',
           back ? '戻す' : '移す',
         ) ||
         !mounted) {
@@ -65,7 +72,8 @@ extension HubSomeday on HubViewState {
   }
 
   /// 「いつかやる」の画面。本人が移した項目・休止中のプロジェクト・置いたアイデアを、見直していない順に並べる。
-  /// 行ごとに「始める・そのまま・やめる」を選ぶ。どれを移すか・始めるかは本人が決め、AIは決めない。
+  /// 行ごとに「いまやる・このまま置く・もうやらない」（プロジェクトは「また始める・まだ休む・終わりにする」）を選ぶ。
+  /// どれを移すか・始めるかは本人が決め、AIは決めない。
   List<Widget> somedayView() {
     final today = hubToday(),
         entries = repo.somedayEntries,
@@ -113,11 +121,12 @@ extension HubSomeday on HubViewState {
         ),
       const SizedBox(height: 12),
       Text(
-        '始める: 項目は元の欄へ戻し、休んでいるプロジェクトは進行中にします。アイデアは始めた記録を残し、続けて次の一手を足せます。\n'
-        'そのまま: 見直した日だけを今日にします（一覧の後ろへ回ります）。\n'
-        '${repo.intakeFeatures.projectResume ? 'まだ休む: 休んでいるプロジェクトを見直した日を今日にし、次にまた始めるかを考える日を決められます。\n' : ''}'
-        'やめる: 項目は「もうやらない」にして外し、プロジェクトは終わりにし、アイデアは一覧から外します。元のメモは残ります。'
-        '${repo.intakeFeatures.ideaClose ? '\n始めた・やめたアイデアは、アイデアの画面の「しまったアイデア」に移ります（そこから一覧へ戻せます）。' : ''}',
+        'いまやる: 項目は、元の欄へ戻します。アイデアは、始めた記録を残し、続けて次の一手を足せます。\n'
+        'また始める: 休んでいるプロジェクトを、進行中にします。\n'
+        'このまま置く: 見直した日だけを今日にします（一覧の後ろへ回ります）。\n'
+        '${repo.intakeFeatures.projectResume ? 'まだ休む: 見直した日を今日にし、次にまた始めるかを考える日を決められます。\n' : ''}'
+        'もうやらない・終わりにする: 一覧から外します。元のメモは残り、また始めたり、元に戻したりできます。'
+        '${repo.intakeFeatures.ideaClose ? '\n「いまやる」「もうやらない」にしたアイデアは、アイデアの画面の「しまったアイデア」に移ります（そこから一覧へ戻せます）。' : ''}',
         style: const TextStyle(fontSize: 12),
       ),
     ];
@@ -214,7 +223,7 @@ extension HubSomeday on HubViewState {
                   key: Key('someday-start-$tag'),
                   onPressed: busy ? null : () => startSomeday(e, item, project),
                   icon: const Icon(Icons.play_arrow_outlined, size: 15),
-                  label: const Text('始める'),
+                  label: Text(somedayNames(e).start),
                 ),
                 // 休止中のプロジェクトは、対応する本体では次に再開を考える日も選べる。
                 if (project != null && repo.intakeFeatures.projectResume)
@@ -222,7 +231,7 @@ extension HubSomeday on HubViewState {
                     key: Key('someday-rest-$tag'),
                     onPressed: busy ? null : () => restProject(e),
                     icon: const Icon(Icons.schedule, size: 15),
-                    label: const Text('まだ休む…'),
+                    label: const Text('まだ休む'),
                   )
                 else
                   TextButton.icon(
@@ -231,13 +240,13 @@ extension HubSomeday on HubViewState {
                         ? null
                         : () => keepSomeday(e),
                     icon: const Icon(Icons.schedule, size: 15),
-                    label: Text(e.reviewed == today ? '今日見直し済み' : 'そのまま'),
+                    label: Text(e.reviewed == today ? '今日見直し済み' : 'このまま置く'),
                   ),
                 TextButton.icon(
                   key: Key('someday-drop-$tag'),
-                  onPressed: busy ? null : () => dropSomeday(e, item, project),
+                  onPressed: busy ? null : () => dropSomeday(e, project),
                   icon: const Icon(Icons.close, size: 15),
-                  label: const Text('やめる'),
+                  label: Text(somedayNames(e).drop),
                 ),
               ],
             ),
@@ -249,9 +258,9 @@ extension HubSomeday on HubViewState {
   /// 「いつかやる」の行の元を開く。項目は置き場、プロジェクトはその画面、アイデアは記録。
   void openSomeday(SomedayEntry e) {
     switch (e.kind) {
-      // プロジェクト未定の行動は、移している間はほかの一覧に出ない。この画面で始める・そのまま・やめるを選ぶ。
+      // プロジェクト未定の行動は、移している間はほかの一覧に出ない。この画面で決める。
       case 'item' when e.scope == unassignedScope:
-        notice(context, 'プロジェクト未定の項目です。この画面の「始める」で次の一手へ戻せます。');
+        notice(context, 'プロジェクト未定の項目です。「いまやる」で、次の一手へ戻せます。');
       case 'item':
         widget.onNavigate('project:${e.scope}');
       case 'project':
@@ -266,7 +275,7 @@ extension HubSomeday on HubViewState {
       ? 'アイデアの一覧からも外れ、アイデアの画面の「しまったアイデア」に移ります（戻せます）。'
       : '';
 
-  /// 始める。項目は元の欄へ戻し、プロジェクトは進行中にし、アイデアは始めた記録を残して次の一手の追加を開く。
+  /// いまやる・また始める。項目は元の欄へ戻し、プロジェクトは進行中にし、アイデアは始めた記録を残して次の一手の追加を開く。
   Future<void> startSomeday(
     SomedayEntry e,
     NowItemRef? item,
@@ -280,11 +289,16 @@ extension HubSomeday on HubViewState {
       'project' => ('このプロジェクトを進行中に戻すよう依頼します。', '進行中にする'),
       _ => (
         '${repo.intakeFeatures.actions ? 'このアイデアを始めたと記録し、「いつかやる」から外すよう依頼します。続けて最初の次の一手を足せます（足さなくても構いません）。' : 'このアイデアを始めたと記録し、「いつかやる」から外すよう依頼します。'}$closedIdeaNote',
-        '始める',
+        'いまやる',
       ),
     };
     if (c.confirmComplete &&
-        (!await confirmAction('始める', '${e.shown}\n\n$body', ok) || !mounted)) {
+        (!await confirmAction(
+              somedayNames(e).start,
+              '${e.shown}\n\n$body',
+              ok,
+            ) ||
+            !mounted)) {
       return;
     }
     switch (e.kind) {
@@ -308,7 +322,7 @@ extension HubSomeday on HubViewState {
     }
   }
 
-  /// そのまま（見直した日だけを今日にする）。
+  /// このまま置く（見直した日だけを今日にする）。
   Future<void> keepSomeday(SomedayEntry e) => somedayRequest(
     () => e.kind == 'item'
         ? c.requestItemSomeday(e.scope!, e.id, 'keep')
@@ -316,52 +330,35 @@ extension HubSomeday on HubViewState {
     '見直した日を依頼しました。',
   );
 
-  /// やめる。項目は「もうやらない」にして外し、プロジェクトは終わりにし、アイデアは一覧から外す。
-  Future<void> dropSomeday(
-    SomedayEntry e,
-    NowItemRef? item,
-    HubProject? project,
-  ) async {
-    final (body, ok) = switch (e.kind) {
-      'item' => ('この項目を「もうやらない」にして外します。元のメモは残り、外した項目は元に戻せます。', '外す'),
-      'project' => (
-        [
-          'このプロジェクトを終わりにするよう依頼します。記録は残り、あとでまた始められます。',
-          // 完了の判断の基準として、本人が書いた望む結果を添える（状態の変更と同じ）。
-          if (project?.outcomeLines case final lines? when lines.isNotEmpty)
-            'どうなったら終わりか:\n${lines.join('\n')}\nこれを満たしたかを確かめてから終わりにしてください。',
-        ].join('\n\n'),
-        '終わりにする',
-      ),
-      _ => (
-        'このアイデアをやめたと記録し、「いつかやる」から外すよう依頼します。アイデアの記録は残ります。$closedIdeaNote',
-        'やめる',
-      ),
-    };
-    // プロジェクトを完了にするときは、「どうなったら終わりか」を読んでから決めてもらうため、いつも確かめる。
-    if ((c.confirmComplete || e.kind == 'project') &&
-        (!await confirmAction('やめる', '${e.shown}\n\n$body', ok) || !mounted)) {
-      return;
+  /// もうやらない・終わりにする。項目は「もうやらない」にして外し、アイデアは一覧から外す。プロジェクトは、残っているものの行き先と
+  /// 締めのひとことを聞いてから、終わりにする（ほかの画面から終わりにするときと同じ）。
+  /// 「確認」の「今回の答え」に残す言葉があれば返す。
+  Future<Object?> dropSomeday(SomedayEntry e, HubProject? project) async {
+    if (e.kind == 'project') return restOrFinish(project!, 'done');
+    final item = e.kind == 'item',
+        body = item
+            ? 'この項目を「もうやらない」にして外します。元のメモは残り、外した項目は元に戻せます。'
+            : 'このアイデアをやめたと記録し、「いつかやる」から外すよう依頼します。アイデアの記録は残ります。$closedIdeaNote';
+    if (c.confirmComplete &&
+        (!await confirmAction(
+              somedayNames(e).drop,
+              '${e.shown}\n\n$body',
+              '外す',
+            ) ||
+            !mounted)) {
+      return null;
     }
-    await somedayRequest(
-      () => switch (e.kind) {
-        'item' => c.requestItemResolution(
-          e.scope!,
-          e.id,
-          'exclude',
-          reason: 'outdated',
-        ),
-        'project' => c.requestProjectStatus(
-          e.id,
-          project!.definitionHash!,
-          'done',
-        ),
-        _ => c.requestSomedayReview('idea', e.id, 'drop'),
-      },
-      '「${clip(e.shown, 40)}」をやめました。',
-      reported: e.kind == 'item'
-          ? (scope: e.scope!, itemKey: e.id, shown: e.shown)
-          : null,
+    return somedayRequest(
+      () => item
+          ? c.requestItemResolution(
+              e.scope!,
+              e.id,
+              'exclude',
+              reason: 'outdated',
+            )
+          : c.requestSomedayReview('idea', e.id, 'drop'),
+      '「${clip(e.shown, 40)}」を外しました。',
+      reported: item ? (scope: e.scope!, itemKey: e.id, shown: e.shown) : null,
     );
   }
 }

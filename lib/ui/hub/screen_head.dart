@@ -10,6 +10,7 @@ import '../look/icons.dart';
 import '../look/look.dart';
 import '../look/phrase_text.dart';
 import '../look/row.dart';
+import '../look/text_width.dart';
 import '../shell/sync_panel.dart';
 import 'columns.dart';
 import 'hub_view.dart';

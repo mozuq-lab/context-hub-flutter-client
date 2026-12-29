@@ -384,7 +384,7 @@ class _ActionDialogState extends State<ActionDialog> {
               if (widget.contextChoices case final choices?
                   when choices.isNotEmpty && !question) ...[
                 const SizedBox(height: 16),
-                fieldLabel(context, '場所・道具の札（任意・いくつでも）'),
+                fieldLabel(context, '場所・道具の札（任意・$contextTagsMax個まで）'),
                 ContextChips(
                   keyPrefix: 'action-context',
                   options: choices,

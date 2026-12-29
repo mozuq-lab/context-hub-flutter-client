@@ -26,7 +26,6 @@ import '../look/marks.dart';
 import '../look/phrase_text.dart';
 import '../look/row.dart';
 import '../look/tap.dart';
-import '../notice.dart';
 import '../review_view.dart';
 import '../undo.dart';
 import 'columns.dart';
@@ -364,38 +363,40 @@ extension HubConfirmGroups on HubViewState {
                         left: 32,
                         top: look.touch ? 8 : 10,
                       ),
-                      child: Wrap(
-                        spacing: look.touch ? 12 : 8,
-                        runSpacing: 8,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          // 文字だけのボタンの前後は、枠のあるボタンどうしより少し空ける。空きは後ろに付け、
-                          // どの行の頭も文の左にそろえる。
-                          for (final (i, a) in answers.indexed)
-                            Padding(
-                              padding: EdgeInsets.only(
-                                right: i == answers.length - 1 ? after : 0,
-                              ),
-                              child: OutlinedButton(
-                                key: Key('${a.name}-$name'),
-                                focusNode: i == 0 && onTap == null
-                                    ? nextLine(id)
-                                    : null,
-                                onPressed: a.onPressed,
-                                child: Text(
-                                  a.label,
-                                  // 同じ答えが並ぶので、どれへの答えかまで読む。
-                                  semanticsLabel:
-                                      '${a.label}: ${clip(title, 40)}',
+                      child: PressOnce(
+                        child: Wrap(
+                          spacing: look.touch ? 12 : 8,
+                          runSpacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            // 文字だけのボタンの前後は、枠のあるボタンどうしより少し空ける。空きは後ろに付け、
+                            // どの行の頭も文の左にそろえる。
+                            for (final (i, a) in answers.indexed)
+                              Padding(
+                                padding: EdgeInsets.only(
+                                  right: i == answers.length - 1 ? after : 0,
+                                ),
+                                child: OutlinedButton(
+                                  key: Key('${a.name}-$name'),
+                                  focusNode: i == 0 && onTap == null
+                                      ? nextLine(id)
+                                      : null,
+                                  onPressed: a.onPressed,
+                                  child: Text(
+                                    a.label,
+                                    // 同じ答えが並ぶので、どれへの答えかまで読む。
+                                    semanticsLabel:
+                                        '${a.label}: ${clip(title, 40)}',
+                                  ),
                                 ),
                               ),
-                            ),
-                          for (final link in links)
-                            Padding(
-                              padding: EdgeInsets.only(right: after),
-                              child: link,
-                            ),
-                        ],
+                            for (final link in links)
+                              Padding(
+                                padding: EdgeInsets.only(right: after),
+                                child: link,
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                 ],
@@ -416,16 +417,9 @@ extension HubConfirmGroups on HubViewState {
   ) async {
     if (nextShifting || !nextSending.add(id)) return;
     refresh(() {});
-    try {
-      await nextInTurn(() async {
-        if (mounted) await sendAnswer(said, about, send);
-      });
-    } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
-    } finally {
-      nextSending.remove(id);
-      if (mounted) refresh(() {});
-    }
+    await nextInTurn(() => sendAnswer(said, about, send));
+    nextSending.remove(id);
+    if (mounted) refresh(() {});
   }
 
   /// 答えのボタン。[can]がfalseの間は押せない。
@@ -752,7 +746,10 @@ extension HubConfirmGroups on HubViewState {
       String said,
     ) async {
       if (!await _sure(title, text, title)) return false;
-      final ticket = await c.prepareReview(item.id);
+      final ticket = await c.prepareReview(
+        item.id,
+        seen: review.shownAs(item.id),
+      );
       final result = await c.submitReview(ticket, action);
       if (mounted) requestNotice(context, c, result, said);
       return result.saved;
@@ -1115,7 +1112,7 @@ extension HubConfirmGroups on HubViewState {
             draft: draft,
             onNavigate: widget.onNavigate,
           ),
-          said: '作業の記録にした',
+          said: 'メモにした',
           can: !c.composing,
         ),
       ],
@@ -1199,7 +1196,7 @@ extension HubConfirmGroups on HubViewState {
         _choice(
           id,
           'someday-start',
-          e.kind == 'project' ? 'また始める' : 'いまやる',
+          somedayNames(e).start,
           about,
           () => startSomeday(e, item, project),
           can: can,
@@ -1228,9 +1225,9 @@ extension HubConfirmGroups on HubViewState {
         _word(
           id,
           'someday-drop',
-          e.kind == 'project' ? '終わりにする' : 'もうやらない',
+          somedayNames(e).drop,
           about,
-          () => dropSomeday(e, item, project),
+          () => dropSomeday(e, project),
           tag: tag,
           can: can,
         ),

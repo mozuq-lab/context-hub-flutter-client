@@ -390,11 +390,18 @@ class ItemNotes {
   String get label => 'メモ$count件（最後は$on）';
 }
 
+/// 作業したAIの名前の見せ方。道具が名乗る名前（`claude-code`など）は、ふだんの書き方に直す。
+String agentLabel(String name) => switch (name.trim().toLowerCase()) {
+  'claude-code' || 'claude code' => 'Claude Code',
+  'codex' => 'Codex',
+  _ => name,
+};
+
 /// 作業したAIの名指しの表示（「作業したAI（Claude Code）が2026-12-10に「進めた」と添えた」）。名指しがなければnull。
 String? workedLabel(NowItemRef item) {
   final w = item.worked;
   if (w == null || item.resolved) return null;
-  return '作業したAI${w.tool == null ? '' : '（${w.tool}）'}が${w.on}に「${w.stateLabel}」と添えた';
+  return '作業したAI${w.tool == null ? '' : '（${agentLabel(w.tool!)}）'}が${w.on}に「${w.stateLabel}」と添えた';
 }
 
 /// 取りかかり中の項目が最後に動いた日（本体のprogressMoved・progressTouchedと同じ）:

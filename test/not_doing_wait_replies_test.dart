@@ -407,7 +407,7 @@ void main() {
       );
       expect(
         waiting.intake.firstWhere((i) => i.id == requestId).title,
-        startsWith('「返事が来たかも」を違うとする: '),
+        startsWith('「返事が来たかも」に「返事ではない」: '),
       );
 
       final broken = HubRepository(

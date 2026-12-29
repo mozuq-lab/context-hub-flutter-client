@@ -979,7 +979,7 @@ extension HubRepositoryNowItems on HubRepository {
               received != null &&
               !generated.isBefore(received))) {
         item.detail = m['action'] == 'dismiss'
-            ? '質問の取り消しをMac miniが反映しました。'
+            ? '「答えなくてよい」を、Mac miniが反映しました。'
             : '質問への答えをMac miniが反映しました。';
       } else {
         _outstandingAnswers[key] = item.id;

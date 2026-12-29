@@ -142,7 +142,8 @@ class _ExcludeDialogState extends State<ExcludeDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('やめる'),
+          // 題の「もうやらない」と紛れないように、「やめる」とは書かない。
+          child: const Text('戻る'),
         ),
         FilledButton(
           key: const Key('exclude-submit'),

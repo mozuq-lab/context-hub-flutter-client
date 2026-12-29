@@ -20,13 +20,24 @@ class HubSession {
 
   final Map<String?, DayCloseDraft> _closing = {};
   final Map<String?, ConfirmSession> _confirm = {};
+  final Map<(String?, String, String?), ProjectStatusDraft> _status = {};
 
   /// Vaultごとの、最後の検索の条件（設定を開いて戻っても、書いた語と絞り込みを残す）。
   final Map<String?, SearchTerms> search = {};
 
+  final Map<String?, NextNarrowing> _narrowing = {};
+
+  /// [vault]の「次の一手」の絞り込み。
+  NextNarrowing narrowing(String? vault) =>
+      _narrowing.putIfAbsent(vault, NextNarrowing.new);
+
   /// [vault]の「今日を締める」の書きかけ。
   DayCloseDraft closing(String? vault) =>
       _closing.putIfAbsent(vault, DayCloseDraft.new);
+
+  /// [vault]の[project]の状態を変える画面の書きかけ。[to]は、はじめから決まっている状態（「しばらく休む」など。なければnull）。
+  ProjectStatusDraft status(String? vault, String project, String? to) =>
+      _status.putIfAbsent((vault, project, to), ProjectStatusDraft.new);
 
   /// [vault]の「確認」で、あとに回したものと、今回の答え。
   ConfirmSession confirm(String? vault) =>
@@ -40,7 +51,55 @@ class HubSession {
     for (final confirm in _confirm.values) {
       confirm.dispose();
     }
+    for (final draft in _status.values) {
+      draft.note.dispose();
+    }
   }
+}
+
+/// プロジェクトの状態を変える画面（「しばらく休む」「終わりにする」など）の書きかけ。
+/// 保存できなかったときと、外側を押すなどして閉じたときに残し、次に開いたときに続きから書ける。
+class ProjectStatusDraft {
+  /// また始めるときの手がかり・締めのひとこと。
+  final note = TextEditingController();
+
+  /// 選んだ状態と、また始めるかを考える日（YYYY-MM-DD）。
+  String? status, resumeOn;
+
+  /// 残っている項目の行き先（項目キー → `resolve`、または`move:<置き場>`）。
+  final Map<String, String> items = {};
+
+  /// 書いたことか、選んだ行き先・日付があるか。
+  bool get written =>
+      note.text.trim().isNotEmpty || items.isNotEmpty || resumeOn != null;
+
+  /// 書きかけを捨てる（保存した後と、「やめる」を押したとき）。
+  void clear() {
+    status = resumeOn = null;
+    items.clear();
+    note.clear();
+  }
+
+  /// 送った依頼を取り消したので、書いたことを戻す。次のものを書き始めていたら、そのままにする。
+  void restore(
+    String status, {
+    String? note,
+    String? resumeOn,
+    Map<String, String> items = const {},
+  }) {
+    if (written) return;
+    this.status = status;
+    this.resumeOn = resumeOn;
+    this.items.addAll(items);
+    this.note.text = note ?? '';
+  }
+}
+
+/// 「次の一手」の絞り込み。
+class NextNarrowing {
+  /// 手間の目安（`effortFilters`のキー）と、場所・道具の札（`contextFilterNone`なら札なし）。nullならすべて。
+  String? effort, context;
+  void clear() => effort = context = null;
 }
 
 /// 検索の語と絞り込み。
@@ -151,6 +210,9 @@ class ConfirmSession {
   /// 「今日」の「ひとつだけ確認」で、1件答えた（か、あとに回した）日と、その答えで送った依頼のID。
   String? askedOn;
   List<String> askedSent = const [];
+
+  /// 答えずに、あとに回したか。
+  bool askedLater = false;
 
   /// [today]のぶんは答えたか。送った答えを全部取り消したら（[withdrawn]は、取り消した依頼のID）、また聞く。
   bool asked(String today, Set<String> withdrawn) =>

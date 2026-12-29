@@ -66,7 +66,7 @@ void main() {
         await t.pumpAndSettle();
       } else {
         expect(
-          find.textContaining(mode == 'explicit' ? '元のメモで指定' : 'AIの推定'),
+          find.textContaining(mode == 'explicit' ? '元のメモで指定' : 'AIの推測'),
           findsWidgets,
         );
       }

@@ -323,9 +323,10 @@ class _OneStopPolicy extends _ColumnPolicy {
   }
 }
 
-/// 入力欄を包み、空の間は、矢印を隣へ移るのに使う（書いている間は、欄の中を動く）。包まないと、矢印で来た欄から矢印で出られない。
-class ArrowsLeaveEmpty extends StatelessWidget {
-  const ArrowsLeaveEmpty({
+/// 入力欄を包み、欄の中で動けるところがないとき（空のとき・先頭での上と左・終わりでの下と右）は、矢印を隣へ移るのに使う。
+/// 包まないと、矢印で来た欄から矢印で出られない。
+class ArrowsLeaveField extends StatelessWidget {
+  const ArrowsLeaveField({
     super.key,
     required this.controller,
     required this.child,
@@ -334,9 +335,16 @@ class ArrowsLeaveEmpty extends StatelessWidget {
   final Widget child;
 
   KeyEventResult _move(KeyEvent event) {
-    final keys = HardwareKeyboard.instance;
+    final keys = HardwareKeyboard.instance,
+        value = controller.value,
+        text = value.text;
     if (event is KeyUpEvent ||
-        controller.text.isNotEmpty ||
+        // 書いた文の端まで押し続けて来たときは、そこで止める。
+        text.isNotEmpty &&
+            (event is KeyRepeatEvent ||
+                value.composing.isValid ||
+                !value.selection.isValid ||
+                !value.selection.isCollapsed) ||
         keys.isShiftPressed ||
         keys.isMetaPressed ||
         keys.isControlPressed ||
@@ -351,6 +359,12 @@ class ArrowsLeaveEmpty extends StatelessWidget {
       _ => null,
     };
     if (to == null) return KeyEventResult.ignored;
+    if (text.isNotEmpty) {
+      final back = to == TraversalDirection.up || to == TraversalDirection.left;
+      if (value.selection.extentOffset != (back ? 0 : text.length)) {
+        return KeyEventResult.ignored;
+      }
+    }
     FocusManager.instance.primaryFocus?.focusInDirection(to);
     return KeyEventResult.handled;
   }

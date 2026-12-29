@@ -12,7 +12,7 @@ final _gitDraftDismissKind = _IntakeKind(
         _isSha256(m['draft_hash']),
   ),
   title: (repo, read) =>
-      '下書きの見送り: ${repo.gitDrafts[read.m['draft_id']]?.repo ?? read.m['draft_id']}',
+      '下書きを送らない: ${repo.gitDrafts[read.m['draft_id']]?.repo ?? read.m['draft_id']}',
   accept: (repo, read, r, ack, input) {
     _require(
       r['draftId'] == read.m['draft_id'] &&
@@ -52,7 +52,7 @@ final _conflictResolveKind = _IntakeKind(
   ),
   prepare: (repo, read) => read.conflictProject = _conflictProjectOf(read.m),
   title: (repo, read) =>
-      '現状をAIの版に戻す依頼: ${repo.projects[read.conflictProject]?.title ?? read.m['target']}',
+      'まとめをAIの版に戻す依頼: ${repo.projects[read.conflictProject]?.title ?? read.m['target']}',
   accept: (repo, read, r, ack, input) {
     final memo = r['memoInputId'];
     _require(
@@ -76,11 +76,11 @@ final _conflictResolveKind = _IntakeKind(
       // 確認したNOWのままなら同期待ち。片付け後に新しく止まったNOWは、別の競合として扱う。
       if (conflict != null && conflict.nowHash == read.m['target_hash']) {
         repo._outstandingConflicts[project] = item.id;
-        item.detail = 'Mac miniが受け取り済み。現状の同期を待っています。';
+        item.detail = 'Mac miniが受け取り済み。まとめの同期を待っています。';
       } else {
         item.detail = read.acceptedMemo
-            ? '現状をAIの版に戻しました。手で変えた行はメモとして残っています。'
-            : '現状をAIの版に戻しました。';
+            ? 'まとめをAIの版に戻しました。手で変えた行はメモとして残っています。'
+            : 'まとめをAIの版に戻しました。';
       }
     }
   },
@@ -222,5 +222,5 @@ final _personDefinitionKind = _IntakeKind(
   },
   apply: (repo, read, scan) =>
       repo._personRequest(read.item, read.m, read.recordId),
-  words: (m, _) => m['action'] != 'remove',
+  words: (m, _) => _wordsIn(m, const ['name', 'aliases']),
 );

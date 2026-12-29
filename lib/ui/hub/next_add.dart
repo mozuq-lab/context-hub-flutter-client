@@ -126,7 +126,7 @@ extension HubNextAdd on HubViewState {
                     ),
                     SizedBox(width: look.touch ? 0 : 4),
                     Expanded(
-                      child: ArrowsLeaveEmpty(
+                      child: ArrowsLeaveField(
                         controller: nextAddText,
                         child: field,
                       ),
@@ -204,7 +204,7 @@ extension HubNextAdd on HubViewState {
       notice(
         context,
         text.length > actionTextChars
-            ? '次の一手は$actionTextChars文字以内で書いてください。長いものは「メモを書く」に書けます。'
+            ? '次の一手は$actionTextChars文字以内で書いてください。長いものは、「書く」からメモに書けます。'
             : '次の一手に使えない文字が入っています。書き直してください。',
       );
       return;

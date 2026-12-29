@@ -12,6 +12,7 @@ import 'package:context_hub_client/storage/capture_service.dart';
 import 'nav_helpers.dart';
 import 'action_moves_test.dart' show projectId, withOwnAction;
 import 'capture_test.dart' show TempAccess, location;
+import 'package:context_hub_client/core/today.dart';
 import 'project_tools_test.dart' show runNode, writeFixture;
 import 'unassigned_actions_test.dart' show fixturePath;
 import 'unassigned_proposals_test.dart' show inboxFiles, sample;
@@ -172,6 +173,9 @@ void main() {
         synced.projects[id]!.sections['next']!.single.itemKey,
         moved.key,
       );
+      // 今日の3つに選んでいたら、新しいプロジェクトの行に当てる。
+      final pick = settledPick(synced, TodayPick.of(unassignedScope, item))!;
+      expect((pick.projectId, pick.itemKey), (id, moved.key));
       final status = synced.intake.firstWhere((i) => i.id == saved.requestId);
       expect(status.state, 'accepted');
       expect(status.detail, 'プロジェクトを作成しました。');
@@ -508,11 +512,11 @@ void main() {
       expect(meta['action_from_input'], item.inputId);
       expect(meta['action_from_text'], item.text);
       expect(meta['action_from_key'], item.key);
-      // 端末の「戻る」で閉じても、保存した依頼として扱う（引き継ぐと項目キーが変わるので、今日の3つから外す）。
+      // 端末の「戻る」で閉じても、保存した依頼として扱う。今日の3つには、選んだままにする（引き継いだ先の行に当たる）。
       await t.binding.handlePopRoute();
       await t.pumpAndSettle();
       expect(find.byKey(const Key('project-create-from')), findsNothing);
-      expect(c.today.picked(item.key), isFalse);
+      expect(c.today.picked(item.key), isTrue);
       // 反映待ちの間は、元の行に操作の代わりに知らせを出す。
       a.current = VaultSnapshot({
         ...files,
@@ -525,8 +529,7 @@ void main() {
       expect(find.textContaining('新しいプロジェクト「引っ越し」の次の一手にします'), findsWidgets);
       expect(find.byKey(Key('unassigned-more-$tag')), findsNothing);
       expect(find.byKey(Key('unassigned-resolve-$tag')), findsNothing);
-      // 今日の3つに選んだままの行（保存結果を確かめられなかったときなど）にも、完了の操作を出さない。
-      await c.setToday(unassignedScope, item.key, true);
+      // 今日の3つに選んだままの行にも、完了の操作を出さない。
       await openPage(t, 'home');
       final today = find.byKey(Key('today-row-$tag'));
       expect(

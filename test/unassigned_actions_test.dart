@@ -276,7 +276,7 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('プロジェクト未定の定例は、今回を完了は1回で送り、定例をやめるのはいつも確かめる', (t) async {
+  testWidgets('プロジェクト未定の定例は、今回を完了は1回で送り、繰り返しをやめるのはいつも確かめる', (t) async {
     final files = await syncedOwnAction(t);
     const path = '90_system/now-items/$unassignedScope.json';
     final items = jsonDecode(files[path]!) as Map<String, dynamic>;
@@ -295,7 +295,7 @@ void main() {
         tag = item.key.substring(0, 12);
     expect(item.repeating, isTrue);
     await openPage(t, 'next');
-    // 「定例をやめる」は、行を押した右の欄の「ほか」にある。
+    // 「繰り返しをやめる」は、行を押した右の欄の「ほか」にある。
     await openNextRow(t, tag);
     await t.tap(find.byKey(Key('unassigned-more-$tag')));
     await t.pumpAndSettle();
@@ -319,7 +319,7 @@ void main() {
     await t.tap(drop);
     await t.pumpAndSettle();
     expect(find.textContaining('「今回を見送る」を使ってください'), findsOneWidget);
-    await t.tap(find.text('やめる'));
+    await t.tap(find.text('戻る'));
     await t.pumpAndSettle();
     expect(a.requests, isEmpty);
     await t.tap(find.byKey(Key('unassigned-round-done-$tag')));

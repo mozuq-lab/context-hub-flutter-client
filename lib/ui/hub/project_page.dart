@@ -48,7 +48,7 @@ extension HubProjectPage on HubViewState {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                '現状の更新が止まっています',
+                'まとめの更新が止まっています',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 6),
@@ -80,7 +80,7 @@ extension HubProjectPage on HubViewState {
                 ),
               const SizedBox(height: 12),
               if (requested)
-                const NoticeBox('AIの版に戻す依頼を送りました。Mac miniで処理されると最新の現状が表示されます。')
+                const NoticeBox('AIの版に戻す依頼を送りました。Mac miniで処理されると、最新のまとめに替わります。')
               else
                 OutlinedButton.icon(
                   key: const Key('conflict-resolve'),

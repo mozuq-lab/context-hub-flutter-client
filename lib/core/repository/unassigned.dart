@@ -497,6 +497,12 @@ extension HubRepositoryUnassigned on HubRepository {
       ?i.fromKey,
   };
 
+  /// 項目[itemKey]を引き取った（ほかのプロジェクトへ移した・やることにした）、反映待ちの追加の依頼ID。なければnull。
+  String? movingRequestIdFor(String itemKey) => _allPendingActions
+      .where((a) => a.from?.key == itemKey)
+      .firstOrNull
+      ?.requestId;
+
   /// 反映待ちの行動の元にした行か（どのプロジェクトの行動でも、プロジェクト未定の行動でも、
   /// 同じ行は本人が引き取ったものとして扱う。本体と同じ）。
   bool pendingActionFrom(String inputId, String text) =>

@@ -139,11 +139,20 @@ extension HubControllerOtherRequests on HubController {
   );
 
   /// この端末が保存し、まだMac miniが受け付けていない依頼か（取り下げられる）。
-  /// 受け付けられなかった依頼（形式の誤り・理由付きで断ったもの）も、ファイルを消して片付けられる。
+  /// 受け付けられなかった依頼（形式の誤り・理由付きで断ったもの）も、ファイルを消して片付けられる。途中で止まった依頼は、
+  /// Mac miniが写しを持って続きから試すので、片付けられない。
   bool canWithdraw(IntakeStatus status) =>
       access.withdrawSupported &&
       ownRequests.containsKey(status.id) &&
-      const ['waiting', 'rejected'].contains(status.state);
+      const ['waiting', 'rejected'].contains(status.state) &&
+      !status.retrying;
+
+  /// 取り消した依頼[request]を、Mac miniが先に受け取っていたか（取り消しが間に合わなかった）。
+  bool withdrawnTooLate(WithdrawnRequest request) =>
+      repository?.snapshot.files.containsKey(
+        '90_system/intake/${request.requestId}.json',
+      ) ??
+      false;
 
   /// この端末が保存した依頼を取り下げる（Inputの依頼と添えたファイルを消す）。消す直前にVaultを読み直し、
   /// 受け付けの記録が同期されていれば消さない。削除がMac miniへ伝わる前に受け付けられることはあり得るので、
@@ -173,9 +182,11 @@ extension HubControllerOtherRequests on HubController {
       if (status == null) {
         throw StateError('依頼が見つかりません。既に取り消したか、同期で消えた可能性があります。');
       }
-      if (!const ['waiting', 'rejected'].contains(status.state)) {
+      if (!const ['waiting', 'rejected'].contains(status.state) ||
+          status.retrying) {
         // 食い違い・新しい形式の受付は、反映を確かめられないので、受け取られた依頼とは分ける。
-        throw const ['accepted', 'organized', 'failed'].contains(status.state)
+        throw status.retrying ||
+                const ['accepted', 'organized', 'failed'].contains(status.state)
             ? RequestTakenError()
             : StateError(RequestTakenError.text);
       }

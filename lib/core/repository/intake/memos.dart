@@ -59,33 +59,38 @@ void _pendingMemo(HubRepository repo, _IntakeRead read) {
 }
 
 extension HubRepositoryRefused on HubRepository {
-  /// 受け付けられなかった依頼[status]に書いてあった、本人の文。文のない依頼と、読めない依頼ではnull。
-  RefusedMemo? refusedMemo(IntakeStatus status) {
+  MarkdownDocument? _requestOf(IntakeStatus status) {
     final raw = snapshot.files[status.path];
-    if (raw == null ||
-        !const ['capture', 'correct'].contains(status.operation)) {
-      return null;
-    }
-    final MarkdownDocument doc;
     try {
-      doc = parseMarkdown(raw);
+      return raw == null ? null : parseMarkdown(raw);
     } catch (_) {
       return null;
     }
+  }
+
+  /// 依頼[status]に書いてあった、本人の文の全部（一覧の題には、初めの40〜60字しか入らない）。文のない依頼では空。
+  String sentWords(IntakeStatus status) {
+    final doc = _requestOf(status);
+    if (doc == null) return '';
+    final words = _intakeKindByOperation[status.operation]?.words ?? _bodyWords;
+    return words(doc.meta, doc).join('\n');
+  }
+
+  /// 受け付けられなかった依頼[status]が、「メモを書く」の画面で書き直せるメモか資料なら、その中身。ほかの依頼ではnull。
+  RefusedMemo? refusedMemo(IntakeStatus status) {
+    final doc = _requestOf(status);
+    if (doc == null) return null;
     final m = doc.meta, text = doc.body.trim();
-    if (text.isEmpty) return null;
+    if (text.isEmpty ||
+        m['operation'] != 'capture' ||
+        m['kind'] != 'memo' ||
+        const ['meta', 'continues', 'about_item'].any((k) => m[k] != null)) {
+      return null;
+    }
     String? read(Object? value) => value is String ? value : null;
     return RefusedMemo(
       requestId: status.id,
       text: text,
-      plain:
-          m['operation'] == 'capture' &&
-          m['kind'] == 'memo' &&
-          const [
-            'meta',
-            'continues',
-            'about_item',
-          ].every((key) => m[key] == null),
       project: read(m['project']),
       happenedOn: read(m['happened_on']),
       reference: _referenceCaptureOf(m),
@@ -171,13 +176,15 @@ final _captureKind = _IntakeKind(
       repo._outstandingDrafts[usedDraft] = item.id;
     }
   },
-  // AIが拾った行を、文を変えずに自分のやることにしただけの依頼は、取り消しても、元の行が候補に戻る。
-  words: (m, doc) =>
-      !_actionCaptureOf(m) ||
-      HubRepositoryUnassigned._actionSourceOf(m['meta'])?.text
-              .replaceAll(RegExp(r'\s+'), ' ')
-              .trim() !=
-          doc.body.trim(),
+  words: (m, doc) {
+    // AIが拾った行を、文を変えずに自分のやることにしただけの依頼は、取り消しても、元の行が候補に戻る。
+    final from = !_actionCaptureOf(m)
+        ? null
+        : HubRepositoryUnassigned._actionSourceOf(m['meta'])?.text;
+    return from?.replaceAll(RegExp(r'\s+'), ' ').trim() == doc.body.trim()
+        ? const []
+        : _bodyWords(m, doc);
+  },
 );
 
 /// 1つのメモを話ごとに分ける・分けるのをやめる・「このままでいい」の依頼（本文は空。分ける範囲で本体が写す）。
@@ -299,7 +306,7 @@ final _referenceMarkKind = _IntakeKind(
   },
   apply: (repo, read, scan) =>
       repo._referenceRequest(read.item, read.m, read.recordId),
-  words: (m, _) => _hasWords(m, const ['title']),
+  words: (m, _) => _wordsIn(m, const ['title']),
 );
 
 /// AIが読めなかったメモを、1件だけもう一度読んでもらう依頼。
@@ -376,7 +383,7 @@ final _recordRevisitKind = _IntakeKind(
   },
   apply: (repo, read, scan) =>
       repo._revisitRequest(read.item, read.m, read.recordId),
-  words: (m, _) => _hasWords(m, const ['note']),
+  words: (m, _) => _wordsIn(m, const ['note']),
 );
 
 /// 記録の本文から数文を抜き書きにする・外す依頼。足すときの本文は抜き書きの文、外すときは空。
@@ -430,5 +437,5 @@ final _recordExcerptKind = _IntakeKind(
         read.recordId,
         read.doc.body.trim(),
       ),
-  words: (m, _) => _hasWords(m, const ['note']),
+  words: (m, _) => _wordsIn(m, const ['note']),
 );

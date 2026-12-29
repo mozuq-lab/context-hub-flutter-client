@@ -291,7 +291,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('project-status-done')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('これを満たしたかを確かめてから完了にしてください'), findsOneWidget);
+    expect(find.textContaining('これを満たしたかを確かめてから終わりにしてください'), findsOneWidget);
     expect(find.textContaining('再開に迷わない'), findsWidgets);
     expect(tester.takeException(), isNull);
   });

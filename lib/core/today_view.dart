@@ -88,10 +88,15 @@ class TodayView {
         e,
   ];
 
-  /// 足したばかりで、まだ一覧に載っていないもの[entry]の、反映待ちの行。
-  NextRow? addingRow(TodayEntry entry) => entry.adding
-      ? list.find('$nextPendingPrefix${entry.pick.request}')
-      : null;
+  /// 足したばかり・ほかのプロジェクトへ移したばかりで、まだ一覧に載っていないもの[entry]の、反映待ちの行。
+  NextRow? addingRow(TodayEntry entry) {
+    if (!entry.missing) return null;
+    final request =
+        entry.pick.request ?? repo.movingRequestIdFor(entry.pick.itemKey);
+    if (request == null) return null;
+    final id = '$nextPendingPrefix$request';
+    return list.find(id) ?? open.find(id);
+  }
 
   /// 前の日の残り[entry]に、今日もやるかを聞くか。見つからないものと、片付ける依頼を送ったものには聞かない。
   bool asks(TodayEntry entry) => entry.missing
@@ -109,9 +114,11 @@ class TodayView {
       if (!_picked(r) && !near.any((n) => n.id == r.id)) r,
   ];
 
+  /// 今日の3つか、前の日の残りに出ているか（締めた後は、前の日の残りの欄はない）。
   bool _picked(NextRow row) =>
       row.item != null &&
-      (focus.picked(row.item!.key) || focus.carried(row.item!.key));
+      (focus.picked(row.item!.key) ||
+          closed == null && focus.carried(row.item!.key));
 
   /// 期日が近いもの（期日の近い順。同じ日の中は、やること、決めることの順）。今日の3つと持ち越しに出ているもの・次の回を待つ定例と、
   /// AIに任せていて期日がまだ先のものは除く。期日の通知で数えるもの（due_notice.dart）は、ここか今日の3つに必ず出る。

@@ -78,6 +78,19 @@ extension HubNextPane on HubViewState {
     }
   }
 
+  /// 右の欄（下から出る面）で押したボタンが押せなくなる前に、止まる所をそこから外しておく（右の欄では「閉じる」へ移す）。
+  ///
+  /// 止まったまま押せなくなると、Flutterと[FocusColumn]が次に止まる所を選び直す。続けて開いた面より後に決まるので、面の後ろに
+  /// 止まったままになり、キーボードでは面の中を押せない。
+  void letGoOfPane() {
+    if (closeNextSheet != null) {
+      final now = FocusManager.instance.primaryFocus;
+      if (now is! FocusScopeNode) now?.unfocus();
+    } else if (nextSide.currentState?.hasFocus ?? false) {
+      stopAt(nextCloseFocus);
+    }
+  }
+
   /// 選んでいる行。[list]を渡すと、その並び（絞り込みに合うもの）だけから探し、渡さなければ、置き場をぜんぶ探す。
   /// 足したばかりの行を開いたまま反映されると、行の名前が変わるので、載った項目の行に選び直す。
   NextRow? nextPickedRow([NextList? list]) {
@@ -623,8 +636,11 @@ extension HubNextPane on HubViewState {
                   if (item != null)
                     OutlinedButton(
                       key: Key('today-$tag'),
-                      onPressed: () =>
-                          c.todayFull ? todayFull() : _keepToday(row, item),
+                      onPressed: nextSending.contains(row.id)
+                          ? null
+                          : () => c.todayFull
+                                ? todayFull()
+                                : _keepToday(row, item),
                       child: const Text('今日やる'),
                     ),
                 ],
@@ -790,7 +806,7 @@ extension HubNextPane on HubViewState {
 
   /// 行が一覧から外れる操作を、下から出る面を閉じてから行う（広い画面では、右の欄に出したまま行う）。
   void _leaving(NextRow row, VoidCallback run) {
-    if (closeNextSheet != null) closeNextPane();
+    closeNextSheet == null ? letGoOfPane() : closeNextPane();
     run();
   }
 

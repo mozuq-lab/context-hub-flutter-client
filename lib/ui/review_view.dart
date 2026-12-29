@@ -253,13 +253,13 @@ class _ReviewDetailState extends State<ReviewDetail> {
                       if (notice != null) NoticeBox(notice),
                       if (item.rejectable && requested)
                         const NoticeBox(
-                          '決めたことを送りました（反映待ち）。結果は「反映待ち」で確かめられます。',
+                          '決めたことを送りました（反映待ち）。反映されると、「前に決めたもの」へ移ります。',
                         ),
                       if (item.rejectable &&
                           notice == null &&
                           failed.isNotEmpty)
                         const NoticeBox(
-                          '前の依頼は、Mac miniが受け付けませんでした。確かめた後に、候補・使う場所・まとめた案の状況が変わった可能性があります（「反映待ち」に理由が出ることがあります）。内容を確かめて、もう一度決められます。',
+                          '前の依頼は、Mac miniが受け付けませんでした。確かめた後に、候補・使う場所・まとめた案の状況が変わった可能性があります（「確認」に理由が出ることがあります）。内容を確かめて、もう一度決められます。',
                           key: Key('review-failed'),
                           error: true,
                         ),

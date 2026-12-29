@@ -167,7 +167,7 @@ void main() {
     expect(repo.latestQuestionIdFor(items[0].key), q.id);
     expect(
       repo.itemTimeline(projectId, items[0]).map((e) => e.label),
-      contains('AIからの質問: $_questionText（claude-code）'),
+      contains('AIからの質問: $_questionText（Claude Code）'),
     );
 
     // 任せるのをやめた項目の質問・答えた質問は、答えを待っていない。
@@ -270,7 +270,9 @@ void main() {
         expect(pending.waitingQuestions, isEmpty);
         expect(
           pending.intake.firstWhere((i) => i.id == saved.requestId).title,
-          startsWith(answer == null ? 'AIからの質問の取り消し' : 'AIからの質問への答え「税込みで。'),
+          startsWith(
+            answer == null ? 'AIからの質問に「答えなくてよい」: ' : 'AIからの質問への答え「税込みで。',
+          ),
         );
         final synced = HubRepository(
           fixture(

@@ -2,12 +2,15 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/intake_features.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 
 import 'fixtures.dart';
+import 'next_access.dart' show SeedAccess;
+import 'next_vault.dart';
 import 'people_test.dart' show personFiles;
 
 const _core = 'vendor/context-hub/packages/core/src';
@@ -95,7 +98,10 @@ List<String> _details(
 }
 
 void main() {
-  final unfinished = _details([{}]).single;
+  final unfinished = _details([{}]).single,
+      refused = _details([
+        {'code': 'something-new'},
+      ]).single;
 
   test('本体が断る理由のどれにも、前の呼び名も記号も使わない文がある', () {
     final reasons = _coreReasons();
@@ -104,7 +110,7 @@ void main() {
     final details = _details(reasons), said = <String, String>{};
     for (final (i, reason) in reasons.indexed) {
       final text = details[i], name = reason.values.join(' / ');
-      expect(text, isNot(unfinished), reason: '$nameの文がない');
+      expect(text, isNot(anyOf(unfinished, refused)), reason: '$nameの文がない');
       expect(text, endsWith('。'), reason: '$name: $text');
       for (final word in const [
         '再読込',
@@ -167,7 +173,45 @@ void main() {
     }
   });
 
-  test('新しい本体の知らない理由では本体の文を、理由のない失敗ではもう一度試すことを示す', () {
+  test('行を移す依頼が断られたときは、移す先ではなく、元の行のあったところを案内する', () async {
+    const seeds = [
+      Seed('棚を直す', project: unassignedScope),
+      Seed('案内の文を直す', project: 'garden', day: 2),
+    ];
+    final access = SeedAccess(
+          nextVault(
+            seeds,
+            projects: {
+              'garden': (title: '庭の手入れ', moved: '2026-11-20T09:00:00+09:00'),
+            },
+          ),
+        ),
+        c = HubController(access, sampleLoader: () async => access.files);
+    addTearDown(c.dispose);
+    await c.useSample();
+    for (final (i, from, to, where) in [
+      (0, unassignedScope, 'context-hub', '「次の一手」のいちばん下の「プロジェクト未定の、片付けた行」'),
+      (1, 'garden', unassignedScope, 'プロジェクトの画面の「片付けたこと」'),
+    ]) {
+      final saved = await c.requestMoveAction(from, seedKey(seeds, i), to);
+      access.refuse(saved.requestId);
+      access.files = {
+        for (final MapEntry(:key, :value) in access.files.entries)
+          key: value.replaceAll(
+            '"code":"item-missing"',
+            '"code":"item-closed","state":"resolved"',
+          ),
+      };
+      await c.reload();
+      final item = c.repository!.intake.firstWhere(
+        (s) => s.id == saved.requestId,
+      );
+      expect(item.state, 'rejected');
+      expect(item.detail, contains(where), reason: from);
+    }
+  });
+
+  test('知らない理由では本体の文を、途中で止まった依頼ではもう一度試すことを、読めない依頼では送り直すことを示す', () {
     const known = '新しい本体が書いた、断った理由の文です。';
     expect(
       _details([
@@ -181,11 +225,11 @@ void main() {
       _details([{}], code: '受付操作が未完了です。`ctx doctor`で確認してください。').single,
       unfinished,
     );
+    expect(refused, 'Mac miniが、この依頼を受け付けませんでした。');
+    // 形を読めなかった依頼は、Mac miniが何度試しても変わらない。
     expect(
-      _details([
-        {'code': 'something-new'},
-      ]).single,
-      unfinished,
+      _details([{}], code: '受付形式・容量・UTF-8・パスを確認してください').single,
+      allOf(contains('読めませんでした'), contains('もう一度操作してください')),
     );
     // 同じIDの依頼が別の内容で届いたときは、断られたのではなく、ぶつかったと示す。
     expect(_details([{}], status: 'conflict').single, '同じ依頼が、別の内容で先に届いていました。');

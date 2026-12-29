@@ -10,7 +10,14 @@ extension HubControllerHomeState on HubController {
       ? const Reflection()
       : Reflection.of(
           repository!,
-          mine: canWithdraw,
+          mine: (s) => ownRequests.containsKey(s.id),
+          missed: withdrawnRequests
+              .where(
+                (w) =>
+                    DateTime.now().difference(w.at) < Reflection.missedFor &&
+                    withdrawnTooLate(w),
+              )
+              .length,
           // 読み直している間も、前に確かめた時刻のまま示す（遅れの知らせが、読み直すたびに消えないように）。
           checkedAt: location?.handle == 'sample' ? null : lastCheckedAt,
         );
@@ -56,7 +63,7 @@ extension HubControllerHomeState on HubController {
       final stage = captureStage(repo, e.key);
       if (stage.index <= e.value.index) continue;
       _notices.add(CaptureNotice(e.key, stage));
-      if (stage == CaptureStage.organized || stage == CaptureStage.failed) {
+      if (stage.index >= CaptureStage.organized.index) {
         _tracked.remove(e.key);
       } else {
         _tracked[e.key] = stage;
@@ -176,7 +183,7 @@ extension HubControllerHomeState on HubController {
     }
   }
 
-  /// [day]を締めて、今日の3つのうち[keep]を「明日も」と残し（次の日も、確かめずに今日の3つに入る）、[drop]を外す。
+  /// [day]を締めて、今日の3つと前の日の残りのうち、[keep]を「明日も」と残し（次の日も、確かめずに今日の3つに入る）、[drop]を外す。
   Future<void> closeToday(
     String day, {
     required Iterable<TodayPick> keep,
@@ -191,13 +198,25 @@ extension HubControllerHomeState on HubController {
       },
     };
     return _saveToday(
-      (t) => t.close(day, keep: names(keep), drop: names(drop)),
+      (t) =>
+          t.close(day, keep: names(keep), drop: names(drop), open: _openIn(t)),
     );
   }
 
-  /// 締めを取り消したときに、締める前（[before]。分からなければnull）に選んでいた3つへ戻す。
-  Future<void> reopenToday(TodayFocus? before) =>
-      _saveToday((t) => t.reopen(before));
+  /// 締めを取り消したときに、締める前（[before]。分からなければnull）に選んでいた3つへ戻す。締めた後に選んだもののうち、
+  /// 入りきらずに外れたものの文を返す。
+  Future<List<String>> reopenToday(TodayFocus? before) async {
+    var left = const <String>[];
+    await _saveToday((t) {
+      final open = _openIn(t), next = t.reopen(before, open: open);
+      left = [
+        for (final p in t.picks)
+          if (open(p) && !next.keys.contains(p.itemKey)) p.text,
+      ];
+      return next;
+    });
+    return left;
+  }
 
   /// 持ち越しの確認から外す（今日はやらない）。
   Future<void> dropCarried(String itemKey) =>

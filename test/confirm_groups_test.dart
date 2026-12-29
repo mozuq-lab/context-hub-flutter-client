@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/confirm_list.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart';
+import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/core/review_candidates.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -87,6 +90,56 @@ void main() {
         (meta['operation'], meta['candidate_id']),
         ('project-reject', other.id),
       );
+    });
+
+    testWidgets('読み直しを待つ間に案が増えたら、見せていない案まで一緒に決めず、見直してもらう', (t) async {
+      final files = inboxFiles();
+      String? late;
+      // まだ1件少ない案しか届いていない一覧。
+      final before = withIndex(files, (items) {
+        final lead = items.singleWhere(
+          (i) =>
+              i['title'] ==
+              leadOf(HubRepository(VaultSnapshot(files)).review).title,
+        );
+        late = (lead['duplicates'] as List).removeLast() as String;
+        items.singleWhere((i) => i['id'] == late).remove('duplicateOf');
+      });
+      final access = SeedAccess(before),
+          c = await sample(t, access, before),
+          lead = leadOf(c.review!),
+          drop = at('proposal-drop-${lead.id}');
+      expect(
+        c.review!.groupMembers(lead).map((m) => m.id),
+        isNot(contains(late)),
+      );
+      await openPage(t, 'review');
+      await tapShown(t, at('confirm-group-proposal'));
+      await settleRows(t);
+      // 読み直しの途中で答えを押す。
+      access
+        ..files = files
+        ..delay = const Duration(milliseconds: 300);
+      final reading = c.reload();
+      await t.pump(const Duration(milliseconds: 50));
+      await t.tap(drop);
+      await passTime(t, const Duration(seconds: 3));
+      await reading;
+      access.delay = Duration.zero;
+      await settleRows(t);
+      expect(access.requests, isEmpty);
+      expect(noticeText(t), startsWith('見ている間に、候補か根拠のメモが変わりました。'));
+      // 増えた案の名前を見せてからなら、一緒に決められる。
+      expect(
+        find.descendant(
+          of: at('confirm-entry-${lead.id}'),
+          matching: find.textContaining(c.review!.byId(late!)!.title),
+        ),
+        findsOneWidget,
+      );
+      await tapShown(t, drop);
+      await settleRows(t);
+      expect(jsonEncode(access.sent.single.meta), contains(late));
     });
 
     testWidgets('関係のないメモが届いた直後でも、1回目の答えを送る', (t) async {

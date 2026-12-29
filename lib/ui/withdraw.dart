@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../app/controller.dart';
 import '../core/models.dart';
+import '../core/parser.dart' show clip;
 import '../storage/capture_service.dart' show RequestTakenError;
+import 'labels.dart' show intakeParts;
 import 'notice.dart';
 import 'parts.dart';
 import 'undo.dart';
@@ -30,6 +32,7 @@ Future<bool> withdrawOne(
   c,
   [status],
   status.title,
+  short: intakeParts(status).text,
   listed: listed,
   undone: undone,
 );
@@ -48,6 +51,7 @@ Future<bool> withdrawAll(
   c,
   requests,
   about,
+  short: about,
   listed: false,
   sent: sent,
   undone: undone,
@@ -58,10 +62,13 @@ Future<bool> _withdraw(
   HubController c,
   List<IntakeStatus> requests,
   String about, {
+  required String short,
   required bool listed,
   int? sent,
   String? Function()? undone,
 }) => c.holdRewrites(() async {
+  // どれを取り消したのかが分かるように、案内に入れる名前。
+  final name = short.startsWith('「') ? clip(short, 40) : '「${clip(short, 40)}」';
   final root = Navigator.of(context, rootNavigator: true).context;
   final vault = c.location?.identity;
   final refused = requests.every(_refused);
@@ -78,7 +85,7 @@ Future<bool> _withdraw(
                 ? '$about\n\nこの依頼は、受け付けられませんでした。片付けると、書いた文や添えたファイルも消えます。'
                 : listed
                 ? '$about\n\nこの端末が保存した依頼のファイル（添えたファイルを含む）を消します。同期で削除がMac miniへ伝わる前に受け付けられた場合は間に合わず、「取り消した依頼」にそう示します。'
-                : '$about\n\n書いた文や添えたファイルも消えます。先にMac miniが受け取っていたときは取り消せず、「反映待ち」にそう示します。',
+                : '$about\n\n書いた文や添えたファイルも消えます。先にMac miniが受け取っていたときは取り消せず、「反映待ち」でお知らせします。',
           ),
         ),
         actions: [
@@ -118,7 +125,7 @@ Future<bool> _withdraw(
       root,
       done < all
           ? '$all件のうち$done件だけを取り消しました。残りは、Mac miniが既に受け取っています。'
-          : said ?? (refused ? '片付けました。' : '取り消しました。'),
+          : said ?? '$nameを${refused ? '片付けました' : '取り消しました'}。',
     );
     return true;
   }

@@ -21,11 +21,51 @@ Future<void> tapShown(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
 }
 
+/// いま止まっているところが、[key]の付いた部品か、その中か。
+bool focusedIn(String key) {
+  final context = FocusManager.instance.primaryFocus?.context;
+  if (context == null) return false;
+  var found = context.widget.key == Key(key);
+  context.visitAncestorElements((e) {
+    found = found || e.widget.key == Key(key);
+    return !found;
+  });
+  return found;
+}
+
+/// [key]の付いた部品の中の、最初の止まれるところへ移る。
+Future<void> focusOn(WidgetTester tester, String key) async {
+  await showInNext(tester, find.byKey(Key(key)));
+  FocusManager.instance.rootScope.descendants.firstWhere((n) {
+    final context = n.context;
+    if (n is FocusScopeNode ||
+        context == null ||
+        !n.canRequestFocus ||
+        n.skipTraversal) {
+      return false;
+    }
+    var inside = context.widget.key == Key(key);
+    context.visitAncestorElements((e) {
+      inside = inside || e.widget.key == Key(key);
+      return !inside;
+    });
+    return inside;
+  }).requestFocus();
+  await tester.pumpAndSettle();
+}
+
 /// 画面を、本人が開くときと同じ入口から開く。
 ///
 /// 主な画面は左の並び（狭い画面では下のタブ。「次の一手」は「今日」の切り替え）、検索やアイデアなどは「記録」に並ぶ入口、
 /// 「いつかやる」は「次の一手」のいちばん下、設定は見た目の面から開く。入口が今は出ていない画面（中身のない「調べてまとめる」など）は直接開く。
+///
+/// 画面が替わった直後は、続けて押した1回が別のものに当たらないよう、丸などを受けない。その間を過ぎるまで待つ。
 Future<void> openPage(WidgetTester tester, String page) async {
+  await _openPage(tester, page);
+  await tester.pump(HubViewState.shiftHold);
+}
+
+Future<void> _openPage(WidgetTester tester, String page) async {
   Finder key(String name) => find.byKey(Key(name));
   if (hubMainPages.contains(page)) {
     if (key('nav-$page').evaluate().isEmpty) {
@@ -52,7 +92,7 @@ Future<void> openPage(WidgetTester tester, String page) async {
 /// 画面を、入口を通らずに開く（画面の中の動きだけを確かめるとき）。
 Future<void> openDirect(WidgetTester tester, String page) async {
   tester.widget<HubView>(find.byType(HubView)).onNavigate(page);
-  await tester.pumpAndSettle();
+  await settleRows(tester);
 }
 
 /// 「AIと考える」を、メモを書く画面の下の入口から開く。

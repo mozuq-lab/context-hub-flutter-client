@@ -336,6 +336,7 @@ void main() {
     // 「まだ待つ」は、次に見直す日を選ぶまで送らない。
     await tapShown(tester, find.byKey(const Key('confirm-wait')));
     expect(access.requests, isEmpty);
+    await settleRows(tester);
     await tapShown(tester, find.byKey(const Key('confirm-days-7')));
     final request = parseMarkdown(access.requests.values.single).meta;
     expect(request['operation'], 'item-schedule');

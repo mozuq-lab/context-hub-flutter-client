@@ -9,7 +9,6 @@ import '../look/icons.dart';
 import '../look/look.dart';
 import '../look/marks.dart';
 import '../look/row.dart';
-import '../notice.dart';
 import '../parts.dart' show softEntryNotes;
 import 'hub_view.dart';
 import 'item_actions.dart';
@@ -202,16 +201,9 @@ extension HubNextRow on HubViewState {
   Future<void> _finish(NextRow row, Future<void> Function() send) async {
     if (!nextSending.add(row.id)) return;
     refresh(() {});
-    try {
-      await nextInTurn(() async {
-        if (mounted) await send();
-      });
-    } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
-    } finally {
-      nextSending.remove(row.id);
-      if (mounted) refresh(() {});
-    }
+    await nextInTurn(send);
+    nextSending.remove(row.id);
+    if (mounted) refresh(() {});
   }
 
   /// 行の左の印。決めること（未解決）はひし形、AIの読み取りは藍の点で、どちらも行を押してから操作する。
@@ -544,8 +536,7 @@ extension HubNextRow on HubViewState {
               label: '今日やる',
               onPressed: () {
                 // 見出しの下に「今日の3つ」の行が入ってずれた所を、続けて押しても、隣の行まで選ばない。
-                if (nextShifting) return;
-                holdNext();
+                if (!takePress()) return;
                 c.todayFull ? todayFull() : setToday(row.scope, item.key, true);
               },
             ),

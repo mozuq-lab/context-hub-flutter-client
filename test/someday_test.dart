@@ -394,14 +394,14 @@ void main() {
     expect(find.byKey(Key('someday-$tag')), findsOneWidget);
     expect(find.textContaining('移した日 2026-09-01'), findsOneWidget);
 
-    // そのまま: 見直した日だけを今日にする。
+    // このまま置く: 見直した日だけを今日にする。
     await tester.tap(find.byKey(Key('someday-keep-$tag')));
     await tester.pumpAndSettle();
     final keep = parseMarkdown(access.requests.values.last).meta;
     expect(keep['operation'], 'item-someday');
     expect(keep['someday'], {'since': '2026-09-01', 'reviewed': hubToday()});
 
-    // 始める: 元の欄へ戻す（見直しが反映待ちの間は操作を出さないため、反映後の状態で試す）。
+    // いまやる: 元の欄へ戻す（見直しが反映待ちの間は操作を出さないため、反映後の状態で試す）。
     access.current = fixture(withSomeday(files, 0, reviewed: '2026-10-01'));
     await c.reload();
     await tester.pumpAndSettle();
@@ -645,9 +645,9 @@ void main() {
     expect(entry.label, actionLabel);
     expect(find.text('物置の棚を作る'), findsOneWidget);
     expect(find.textContaining(actionLabel), findsNothing);
-    // 今日移したので「そのまま」は押せない。始める・やめるは出る。
+    // 今日移したので「このまま置く」は押せない。「いまやる」「もうやらない」は出る。
     expect(tester.widget<TextButton>(find.byKey(Key('someday-keep-$tag'))).onPressed, isNull);
-    // 題が「やめる」の確かめでは、閉じるほうを「戻る」にして紛れないようにする。
+    // 題が「もうやらない」の確かめでは、閉じるほうを「戻る」にして紛れないようにする。
     await c.setConfirmComplete(true);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(Key('someday-drop-$tag')));

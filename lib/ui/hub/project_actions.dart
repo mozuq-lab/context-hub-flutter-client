@@ -26,10 +26,10 @@ import 'hub_view.dart';
 extension HubProjectActions on HubViewState {
   Future<void> resolveConflict(HubProject project, NowConflict conflict) async {
     if (!await confirmAction(
-      '現状をAIの版に戻す',
+      'まとめをAIの版に戻す',
       '${conflict.manualLines.isEmpty ? '' : '手で変えた${conflict.manualLines.length}行を、このプロジェクトのメモとして保存してから、'}'
-          'Mac miniが最新のメモから現状を作り直します。自動で作られる部分の外に書いたメモは残ります。'
-          '置き換える前の現状の全文は本体の記録に残ります。',
+          'Mac miniが最新のメモからまとめを作り直します。自動で作られる部分の外に書いたメモは残ります。'
+          '置き換える前のまとめの全文は、本体の記録に残ります。',
       'AIの版に戻す',
     )) {
       return;
@@ -55,9 +55,19 @@ extension HubProjectActions on HubViewState {
   /// プロジェクトの状態を変える。[initial]を渡すと、その状態にすることだけを聞く（渡さなければ、画面で選ぶ）。
   ///
   /// 送れたら、変えた状態を返す。残っている項目の操作だけを送れて、状態は変えられなかったときは空の文字、何も送らなければnull。
+  ///
+  /// 保存できなかったときは、書いたことと選んだことを残し、もう一度開くと続きから始められる。途中で画面を移っても最後まで送り、
+  /// 結果はアプリの土台の文脈で知らせる。
   Future<String?> changeStatus(HubProject project, {String? initial}) async {
     final hash = project.definitionHash;
     if (hash == null) return null;
+    final draft = widget.session.status(
+      c.location?.identity,
+      project.id,
+      initial,
+    );
+    final root = Navigator.of(context, rootNavigator: true).context,
+        controller = c;
     final features = repo.intakeFeatures;
     // 休止・完了にするときに行き先を選べる、残っている次の一手・未解決。ほかの依頼が反映待ちの項目は数だけ示す。
     final open = [
@@ -106,6 +116,7 @@ extension HubProjectActions on HubViewState {
       context: context,
       builder: (_) => ProjectStatusDialog(
         project: project,
+        draft: draft,
         outcomeSupported: features.projectOutcome != null,
         noteLimits: features.statusNote ? features.statusNoteLimits : null,
         resumeLimits: features.projectResume ? features.resumeLimits : null,
@@ -117,97 +128,112 @@ extension HubProjectActions on HubViewState {
         waitingItems: open.length - leftovers.length,
       ),
     );
-    if (choice == null || !mounted) return null;
+    if (!root.mounted) return null;
+    if (choice == null) {
+      if (draft.written) notice(root, '書いたことは、残してあります。もう一度開くと、続きから書けます。');
+      return null;
+    }
+    // 残っていた項目のうち、送れたもの。
+    final sent = <CaptureResult>[];
+    final title = clip(project.title, 40);
+
+    /// 状態を変えられなかったことを、先に片付けられた件数と一緒に知らせる。
+    void stopped(String why) {
+      if (!root.mounted) return;
+      notice(
+        root,
+        [
+          if (sent.isNotEmpty) '残っていた${sent.length}件は片付けましたが、',
+          why,
+          if (draft.written) '書いたことは、残してあります。',
+        ].join(),
+      );
+    }
+
     // 状態変更が断られる状態（呼び名の変更の反映待ちなど）なら、項目の操作も保存しない。
     try {
-      c.checkProjectStatus(
+      controller.checkProjectStatus(
         project.id,
         hash,
         note: choice.note,
         resumeOn: choice.resumeOn,
       );
     } catch (e) {
-      notice(context, HubController.message(e));
+      stopped(HubController.message(e));
       return null;
     }
     // 残っている項目の操作を先に保存する。1件でも保存できなければ、状態は変えずに止める（選び直せるように）。
-    final sent = <CaptureResult>[];
     for (final MapEntry(key: itemKey, value: action) in choice.items.entries) {
       try {
         final result = action == 'resolve'
-            ? await c.requestItemResolution(project.id, itemKey, 'resolve')
-            : await c.requestMoveAction(
+            ? await controller.requestItemResolution(
+                project.id,
+                itemKey,
+                'resolve',
+              )
+            : await controller.requestMoveAction(
                 project.id,
                 itemKey,
                 action.substring('move:'.length),
               );
         if (!result.saved) {
-          if (mounted) {
-            notice(
-              context,
-              '${sent.isEmpty ? '' : '${sent.length}件の操作を依頼しました。'}保存結果を確認できない操作があるため、状態の変更は依頼していません。「反映待ち」を確認してから、もう一度状態を変えてください。',
-            );
-          }
+          stopped(
+            '保存できたか確かめられない操作があるため、「$title」の状態は変えていません。「反映待ち」で確かめてから、もう一度選んでください。',
+          );
           return sent.isEmpty ? null : '';
         }
         sent.add(result);
-        // 移すと項目キーが変わり、元の選択は見つからなくなるため、今日の3つ・持ち越しから外す（行動を移す操作と同じ）。
-        final today = c.today;
-        if (action != 'resolve' &&
-            (today.picked(itemKey) ||
-                today.carry.any((p) => p.itemKey == itemKey))) {
-          try {
-            await c.setToday(project.id, itemKey, false);
-          } catch (_) {
-            // 外せなくても、移す依頼は保存済み。
-          }
-        }
+        // 送れたものは、もう選び直さない。
+        draft.items.remove(itemKey);
       } catch (e) {
-        if (mounted) {
-          notice(
-            context,
-            '${sent.isEmpty ? '' : '${sent.length}件の操作を依頼しました。'}状態の変更は依頼していません: ${HubController.message(e)}',
-          );
-        }
+        stopped('「$title」の状態は変えていません（${HubController.message(e)}）。');
         return sent.isEmpty ? null : '';
       }
-      // 途中で画面を移っても、状態の変更まで依頼する（案内だけを省く）。
     }
     try {
-      final result = await c.requestProjectStatus(
+      final result = await controller.requestProjectStatus(
         project.id,
         hash,
         choice.status,
         note: choice.note,
         resumeOn: choice.resumeOn,
       );
-      final title = clip(project.title, 40),
-          said = switch (choice.status) {
-            'paused' => '「$title」を休みにしました。',
-            'done' => '「$title」を終わりにしました。',
-            _ => '「$title」を、また始めます。',
-          };
-      if (mounted) {
+      if (!result.saved) {
+        stopped('「$title」の状態を変えられたかは、確かめられません。「反映待ち」で確かめてください。');
+        return sent.isEmpty ? null : '';
+      }
+      draft.clear();
+      final said = switch (choice.status) {
+        'paused' => '「$title」を休みにしました。',
+        'done' => '「$title」を終わりにしました。',
+        _ => '「$title」を、また始めます。',
+      };
+      if (root.mounted) {
         requestNotice(
-          context,
-          c,
+          root,
+          controller,
           result,
           sent.isEmpty ? said : '残っていた${sent.length}件を片付けて、$said',
           also: sent,
+          undone:
+              choice.note == null &&
+                  choice.resumeOn == null &&
+                  choice.items.isEmpty
+              ? null
+              : () {
+                  draft.restore(
+                    choice.status,
+                    note: choice.note,
+                    resumeOn: choice.resumeOn,
+                    items: choice.items,
+                  );
+                  return '取り消しました。書いたことは、もう一度開くと残っています。';
+                },
         );
       }
-      return result.saved
-          ? choice.status
-          : sent.isEmpty
-          ? null
-          : '';
+      return choice.status;
     } catch (e) {
-      if (mounted) {
-        notice(
-          context,
-          '${sent.isEmpty ? '' : '${sent.length}件の操作は依頼しました。'}${HubController.message(e)}',
-        );
-      }
+      stopped('「$title」の状態は変えていません（${HubController.message(e)}）。');
       return sent.isEmpty ? null : '';
     }
   }

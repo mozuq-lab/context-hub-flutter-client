@@ -13,6 +13,7 @@ import '../look/focus_block.dart';
 import '../look/icons.dart';
 import '../look/look.dart';
 import '../look/phrase_text.dart';
+import '../look/row.dart';
 import '../look/tap.dart';
 import '../notice.dart';
 import '../save_checks.dart';
@@ -21,7 +22,6 @@ import 'confirm_card.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
-import 'columns.dart';
 import 'confirm_page.dart';
 import 'next_pane.dart';
 import 'next_row.dart';
@@ -85,16 +85,19 @@ extension HubNextCandidates on HubViewState {
     final look = HubLook.of(context), rows = view.list.candidates;
     // 本体が一覧に載せきれなかったメモ・原文が届いていないメモの分。
     final rest = repo.unassignedTotal - repo.unassignedMemos.length;
+    // 説明は、題と行の文に、左の端をそろえる。
+    final words = EdgeInsets.only(
+      left: HubRow.textInset(look),
+      right: HubRow.overhang(look),
+    );
     return [
       if (rows.isNotEmpty)
-        nextInset(
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: PhraseText(
-              '「やらない」は候補から外すだけです。AIの読み違いは、行を押して理由を伝えると、AIがメモを読み直します。',
-              key: const Key('next-candidates-note'),
-              style: look.noteStyle,
-            ),
+        Padding(
+          padding: words.copyWith(bottom: 10),
+          child: PhraseText(
+            '「やらない」は候補から外すだけです。AIの読み違いは、行を押して理由を伝えると、AIがメモを読み直します。',
+            key: const Key('next-candidates-note'),
+            style: look.noteStyle,
           ),
         ),
       for (final (i, row) in rows.indexed)
@@ -111,14 +114,12 @@ extension HubNextCandidates on HubViewState {
           ),
         ),
       if (rest > 0)
-        nextInset(
-          Padding(
-            padding: const EdgeInsets.only(top: 14),
-            child: Text(
-              'プロジェクトの決まっていないメモのうち、ほか$rest件は、ここに載せていない古いメモか、原文がこの端末に届いていないメモ、訂正の反映を待っているメモです。',
-              key: const Key('unassigned-rest'),
-              style: look.noteStyle,
-            ),
+        Padding(
+          padding: words.copyWith(top: 14),
+          child: Text(
+            'プロジェクトの決まっていないメモのうち、ほか$rest件は、ここに載せていない古いメモか、原文がこの端末に届いていないメモ、訂正の反映を待っているメモです。',
+            key: const Key('unassigned-rest'),
+            style: look.noteStyle,
           ),
         ),
     ];
@@ -172,30 +173,28 @@ extension HubNextCandidates on HubViewState {
       final line = nextLine(next.id);
       if (focusable(line)) line.requestFocus();
     }
+    if (chosen) letGoOfPane();
     refresh(() {});
-    var done = false;
-    try {
-      done = await nextInTurn(
-        () async =>
-            mounted &&
-            await (widget.page == 'review'
-                ? sendAnswer(said, clip(row.shown, 60), send)
-                : send()),
-      );
-    } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
-    } finally {
-      nextSending.remove(row.id);
-    }
+    final done =
+        await nextInTurn(
+          () => widget.page == 'review'
+              ? sendAnswer(said, clip(row.shown, 60), send)
+              : send(),
+        ) ??
+        false;
+    nextSending.remove(row.id);
     if (!mounted) return;
     refresh(() {});
+    // 送っている間に、別の行や別の欄へ自分で移っていたら、そのままにする。
+    final stayed = next == null || nextLine(next.id).hasFocus;
     if (!done) {
-      if (held) focusNext(row.id);
+      if (held && stayed) focusNext(row.id);
       return;
     }
+    final inside = aside && (nextSide.currentState?.hasFocus ?? false);
     // 確定した・外した行を右の欄に出していたら、欄を閉じる。
     if (nextPicked == row.id) closeNextPane();
-    if (held && next == null || aside) focusNext(next?.id);
+    if (held && next == null || inside) focusNext(next?.id);
   }
 
   /// 候補を、自分のやることにする。12秒の間と、Mac miniが受け取るまでは取り消せる。

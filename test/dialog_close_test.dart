@@ -83,6 +83,8 @@ void main() {
   test('閉じるボタンは、どのダイアログでも、そのダイアログのボタンのどれかと同じ処理をする', () {
     // onClose の処理（「busy ? null : 」を除く）が、同じダイアログの中の onPressed のどれかと同じ文であること。
     // 手で書き足すときに、取り消し以外の処理や、ページの context で閉じる処理を渡していないかを見る。
+    // 「今日を締める」だけは、わざと分けている。×は書いたひとことを残して閉じ、「やめる」は書きかけを捨てる。
+    const keeps = {'day_close_dialog.dart': '()=>Navigator.pop(context)'};
     final mismatched = <String>[];
     var checked = 0;
     String norm(String s) => s.replaceAll(RegExp(r'\s+'), '');
@@ -95,7 +97,7 @@ void main() {
           k + 1 < starts.length ? starts[k + 1].start : text.length,
         );
         final close = RegExp(
-          r'onClose:\s*(?:busy\s*\?\s*null\s*:\s*)?(\(\)\s*=>[^\n]*?\)),\n',
+          r'onClose:\s*(?:busy\s*\?\s*null\s*:\s*)?(\(\)\s*=>[^\n]*?\)|_\w+),\n',
         ).firstMatch(body);
         final line = text.substring(0, starts[k].start).split('\n').length;
         if (close == null) {
@@ -104,9 +106,12 @@ void main() {
         }
         final want = norm(close.group(1)!);
         final presses = RegExp(
-          r'onPressed:\s*(?:busy\s*\?\s*null\s*:\s*)?(\(\)\s*=>[\s\S]*?\)),\n',
+          r'onPressed:\s*(?:busy\s*\?\s*null\s*:\s*)?(\(\)\s*=>[\s\S]*?\)|_\w+),\n',
         ).allMatches(body).map((m) => norm(m.group(1)!));
-        if (!presses.contains(want)) mismatched.add('${file.path}:$line');
+        final kept = keeps[file.uri.pathSegments.last];
+        if (kept == null ? !presses.contains(want) : want != kept) {
+          mismatched.add('${file.path}:$line');
+        }
         checked++;
       }
     }

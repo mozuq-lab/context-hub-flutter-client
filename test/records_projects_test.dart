@@ -211,6 +211,50 @@ void main() {
       expect(at('all-project-garden'), findsOneWidget);
     });
 
+    testWidgets('進行中のプロジェクトは、左の並びと同じ順に並べる。名前が左の並びにない幅では、そこに出るとは言わない', (
+      t,
+    ) async {
+      final (c, access) = await _start(t, 'projects');
+      List<String> order(String prefix) {
+        final ids = ['context-hub', 'garden', 'zine'];
+        return ids..sort(
+          (a, b) => t
+              .getTopLeft(at('$prefix$a'))
+              .dy
+              .compareTo(t.getTopLeft(at('$prefix$b')).dy),
+        );
+      }
+
+      // 最近動いた順。
+      expect(order('project-'), ['context-hub', 'garden', 'zine']);
+      expect(order('all-project-'), order('project-'));
+      // 別のプロジェクトにメモが届けば、どちらの順も変わる。
+      access.files = nextVault(
+        _seeds,
+        projects: {
+          ..._projects,
+          'zine': (title: '小冊子', moved: '2026-12-01T08:00:00+09:00'),
+        },
+      );
+      await c.reload();
+      await t.pumpAndSettle();
+      expect(order('project-').first, 'zine');
+      expect(order('all-project-'), order('project-'));
+
+      final note = find.textContaining('ピン留めしたプロジェクトは、');
+      expect(
+        t.widget<Text>(note).data,
+        startsWith('ピン留めしたプロジェクトは、この一覧と左の並びの先頭に並びます'),
+      );
+      t.view.physicalSize = const Size(900, 1600);
+      await t.pumpAndSettle();
+      expect(at('project-garden'), findsNothing);
+      expect(
+        t.widget<Text>(note).data,
+        startsWith('ピン留めしたプロジェクトは、この一覧の先頭に並びます'),
+      );
+    });
+
     testWidgets('行には、先頭の自分のやることを、区分の語を付けずに出す。なければ、AIが拾った候補と分かるように出す', (
       t,
     ) async {

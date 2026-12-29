@@ -193,7 +193,7 @@ void main() {
         'AIが読めなかったメモ',
         'バックアップ',
         'まとめの更新が止まっています',
-        'claude-codeからの質問',
+        'Claude Codeからの質問',
         '返事が来たかも',
         '見直す日が来た返事待ち',
         'また始めるかを考える日',
@@ -446,7 +446,7 @@ void main() {
       final (_, access) = await startConfirm(t);
       final first = t.widget<ButtonStyleButton>(at('confirm-retry')).focusNode!;
       // カードには1回で止まり（もとのメモ）、中は矢印で動く。
-      for (var i = 0; i < 10 && !(first.parent?.hasFocus ?? false); i++) {
+      for (var i = 0; i < 10 && !focusedIn('confirm-card'); i++) {
         await t.sendKeyEvent(LogicalKeyboardKey.tab);
         await t.pump();
       }
@@ -493,7 +493,7 @@ void main() {
       await t.sendKeyEvent(LogicalKeyboardKey.enter);
       await settleCard(t);
       expect(access.requests, hasLength(2));
-      expect(text(t, 'confirm-kind'), 'claude-codeからの質問');
+      expect(text(t, 'confirm-kind'), 'Claude Codeからの質問');
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
     testWidgets('キーで答えて、次が書いて答える質問なら、そのまま書ける', (t) async {
@@ -974,7 +974,7 @@ void main() {
       await press(t, at('answer-cancel-${ids.first}'));
       await settleRows(t);
       expect(access.requests, isEmpty);
-      expect(noticeText(t), '取り消しました。');
+      expect(noticeText(t), '「会場の見積もりを頼む」を取り消しました。');
       expect(at('not-yet-$settled'), findsOneWidget);
 
       // 片方だけ先に受け取られていたら、もう片方だけを取り消し、直し方を伝える。
@@ -1145,6 +1145,57 @@ void main() {
       await settleRows(t);
       expect(access.requests, isEmpty);
       expect(at('stall-rest-garden'), findsOneWidget);
+    });
+
+    testWidgets('休んでいるプロジェクトの「終わりにする」は、「いつかやる」の画面でも、残りと締めのひとことを聞いてから送る', (
+      t,
+    ) async {
+      final (_, access) = await startConfirm(t);
+      // 「確認」と「いつかやる」の画面で、同じ操作は同じ名前にする。
+      List<String> labels(String id) => [
+        for (final b
+            in t
+                .widgetList<Text>(
+                  find.descendant(of: at(id), matching: find.byType(Text)),
+                )
+                .map((w) => w.data!))
+          if (b != '小冊子' && b != 'あとで' && b != '開く' && !b.contains('・')) b,
+      ];
+      await decide(t, 'someday', 'someday-drop-$zine');
+      expect(find.text('「小冊子」を終わりにする'), findsOneWidget);
+      expect(at('project-status-paused'), findsNothing);
+      expect(at('project-status-note-field'), findsOneWidget);
+      await t.tap(find.text('やめる'));
+      await settleRows(t);
+      expect(access.requests, isEmpty);
+      expect(at('someday-drop-$zine'), findsOneWidget);
+      final asked = labels('confirm-entry-$zine');
+
+      await openPage(t, 'someday');
+      final row = at('someday-$zine');
+      for (final name in ['また始める', 'まだ休む', '終わりにする']) {
+        expect(asked, contains(name));
+        expect(
+          find.descendant(of: row, matching: find.text(name)),
+          findsOneWidget,
+          reason: name,
+        );
+      }
+      await tapShown(t, at('someday-drop-$zine'));
+      await settleRows(t);
+      expect(find.text('「小冊子」を終わりにする'), findsOneWidget);
+      await t.enterText(at('project-status-note-field'), '3号まで出せた');
+      await press(t, at('project-status-submit'));
+      await settleRows(t);
+      expect(
+        request(access),
+        allOf(
+          containsPair('operation', 'project-status'),
+          containsPair('project_id', 'zine'),
+          containsPair('status', 'done'),
+        ),
+      );
+      expect(access.sent.single.body, contains('3号まで出せた'));
     });
 
     testWidgets('期日のある行だけのプロジェクトは、「次の一手なし」と言わず、プロジェクトの画面で見せる', (t) async {

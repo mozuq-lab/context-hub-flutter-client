@@ -98,7 +98,14 @@ extension HubConfirm on HubViewState {
   }
 
   /// 自分の言葉で答えを書いている質問。その間に先に並ぶカードが届いても（受け付けられなかった依頼など）、書き終えるまで替えない。
+  /// 失敗を見に来たときは、その失敗（[confirmFirst]）を先に出す。
   ConfirmCard? _written(List<ConfirmCard> cards) {
+    if (cards.any(
+      (card) =>
+          confirmFirst.contains(card.id) && !confirming.later.contains(card.id),
+    )) {
+      return null;
+    }
     final asked = [
       for (final card in cards.whereType<QuestionCard>())
         if (!confirming.later.contains(card.id)) card,
@@ -261,8 +268,10 @@ extension HubConfirm on HubViewState {
                 key: const Key('confirm-again'),
                 focusNode: confirmFocus,
                 onPressed: () {
+                  final keyboard = confirmFocus.hasFocus;
                   confirming.later.clear();
                   _show(null);
+                  if (keyboard) focusAnswer();
                 },
                 child: const Text('もう一度見る'),
               ),
@@ -360,7 +369,7 @@ extension HubConfirm on HubViewState {
       child: HubLine(
         '前に決めた候補と、いま有効な方針',
         key: const Key('confirm-history'),
-        note: old == 0 ? null : '要確認 $old件',
+        note: old == 0 ? null : '確かめが要るもの $old件',
         onPressed: () => widget.onNavigate('candidates'),
       ),
     );
@@ -472,14 +481,21 @@ extension HubConfirm on HubViewState {
           semanticLabel: '取り消す: ${answer.about}',
           onPressed: busy
               ? null
-              : () => withdrawAll(
-                  context,
-                  c,
-                  waiting,
-                  answer.about,
-                  sent: sent.length - refused,
-                  undone: answer.undone,
-                ),
+              : () async {
+                  if (!takePress()) return;
+                  // 取り消すと、下の答えが同じところへ上がってくる。
+                  if (await withdrawAll(
+                        context,
+                        c,
+                        waiting,
+                        answer.about,
+                        sent: sent.length - refused,
+                        undone: answer.undone,
+                      ) &&
+                      mounted) {
+                    holdNext();
+                  }
+                },
         )
       else if (all > 0 && refused == 0)
         Text(

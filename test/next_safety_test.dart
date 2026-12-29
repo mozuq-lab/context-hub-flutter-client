@@ -544,7 +544,7 @@ void main() {
       await openCandidates(tester);
       await press(tester, drop(1));
       expect(confirm, findsOne);
-      await press(tester, find.text('やめる'));
+      await press(tester, find.text('戻る'));
       expect(access.requests, isEmpty);
       expect(row(1), findsOne);
       await press(tester, drop(1));
@@ -650,7 +650,7 @@ void main() {
       await withdraw(tester, access.requests.keys.single);
       expect(confirm, findsNothing);
       expect(access.requests, isEmpty);
-      expect(noticeText(tester), '取り消しました。');
+      expect(noticeText(tester), '「${seeds[0].text}」を取り消しました。');
       expect(tester.takeException(), isNull);
     });
 

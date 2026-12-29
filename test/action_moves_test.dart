@@ -11,6 +11,9 @@ import 'package:context_hub_client/storage/capture_service.dart';
 
 import 'nav_helpers.dart';
 import 'capture_test.dart' show TempAccess, location;
+import 'package:context_hub_client/core/next_list.dart' show nextPendingPrefix;
+import 'package:context_hub_client/core/today.dart';
+import 'package:context_hub_client/core/today_view.dart';
 import 'unassigned_actions_test.dart' show fixturePath;
 import 'unassigned_proposals_test.dart' show inboxFiles, sample;
 import 'unassigned_records_test.dart' show writeFixture;
@@ -78,6 +81,17 @@ void main() {
       expect(pending.unassignedOwnActions, isEmpty);
       expect(pending.unassignedActionCount, 0);
       expect(pending.projects[projectId]!.pendingActions.single.from?.key, item.key);
+      // 今日の3つに選んでいたら、反映待ちの間は移す先の反映待ちの行、反映された後は移した先の行に当てる。
+      final pick = TodayPick.of(unassignedScope, item);
+      expect(todayOpen(pending, pick), isTrue);
+      expect(
+        TodayView(
+          pending,
+          now: DateTime.now(),
+          focus: TodayFocus(date: hubToday(), picks: [pick]),
+        ).addingRow(todayEntry(pending, pick))?.id,
+        '$nextPendingPrefix${moved.requestId}',
+      );
       files = await protocol(
         access,
         moved.requestId,
@@ -104,6 +118,11 @@ void main() {
         project.sections['next']!.any((e) => e.itemKey == target.key),
         isTrue,
       );
+      final followed = settledPick(repo, pick)!;
+      expect(
+        (followed.projectId, followed.itemKey, followed.input),
+        (projectId, target.key, target.inputId),
+      );
       // 戻すときは、移した先の行動をもう一度移す。
       final back = await service.saveAction(
         '64111111-2222-4333-8444-666666666666',
@@ -126,6 +145,26 @@ void main() {
       expect(repo.projects[projectId]!.nowItems.where((i) => i.action), isEmpty);
       expect(repo.unassignedOwnActions.single.fromKey, target.key);
       expect(repo.unassignedPendingActions, isEmpty);
+      final returned = settledPick(repo, followed)!, own = repo.unassignedOwnActions.single;
+      expect((returned.projectId, returned.itemKey), (unassignedScope, own.key));
+      // 文を編集すると項目のキーは変わるが、足した記録は同じなので、選んだままにできる。
+      final edited = await service.saveCorrection(
+        '66111111-2222-4333-8444-666666666666',
+        own.inputId,
+        '見積もりを2社に頼む',
+      );
+      files = await protocol(
+        access,
+        edited.requestId,
+        await writeFixture(access, files),
+        'edit',
+      );
+      final after = HubRepository(VaultSnapshot(files)),
+          rewritten = after.unassignedOwnActions.single;
+      expect(after.warnings, isEmpty);
+      expect((rewritten.text, rewritten.inputId), ('見積もりを2社に頼む', own.inputId));
+      expect(rewritten.key, isNot(own.key));
+      expect(settledPick(after, returned)?.itemKey, rewritten.key);
       expect(repo.projects[projectId]!.pendingActions, isEmpty);
       // 移す依頼がこの端末の受付にない（本体のCLIで移したなど）ときも、同期済みの入力から移したと分かり、
       // 元の行動の追加の依頼を反映待ちに戻さない。

@@ -52,7 +52,8 @@ extension HubColumns on HubViewState {
   bool get wideWindow => MediaQuery.sizeOf(context).width >= hubWideWindow;
 
   /// [at]は、見ているところの名前。変わると、まん中の列を先頭から見せる（戻ったら、前に見ていたところへ戻す）。
-  /// [rows]は、並べている行の名前（画面の並び順）。[top]と[bottom]は、流さずに上と下に付けておくもの。
+  /// [rows]は、並べている行の名前（画面の並び順）。[top]と[bottom]は、流さずに上と下に付けておくもの。列の高さが[topRoom]に
+  /// 足りないとき（横向きの電話・大きな文字など）は、下の一覧が見えなくなるので、[top]も一覧と一緒に流す。
   /// [fill]は、一覧の代わりに、列の高さいっぱいに出す1つの部品（入りきらなければ流す）。知らせも、その中に置く。
   Widget columns({
     required String at,
@@ -61,6 +62,7 @@ extension HubColumns on HubViewState {
     required List<Widget> Function(ColumnFrame frame) middle,
     required Widget Function({required bool roomy}) side,
     Widget Function(ColumnFrame frame)? top,
+    double Function(ColumnFrame frame)? topRoom,
     Widget Function(ColumnFrame frame)? bottom,
     Widget Function(ColumnFrame frame, List<Widget> notices)? fill,
   }) {
@@ -84,6 +86,7 @@ extension HubColumns on HubViewState {
         notices,
         middle,
         top: top,
+        topRoom: topRoom,
         bottom: bottom,
         fill: fill,
         window: window,
@@ -137,6 +140,7 @@ extension HubColumns on HubViewState {
     List<Widget> notices,
     List<Widget> Function(ColumnFrame frame) middle, {
     required Widget Function(ColumnFrame frame)? top,
+    required double Function(ColumnFrame frame)? topRoom,
     required Widget Function(ColumnFrame frame)? bottom,
     required Widget Function(ColumnFrame frame, List<Widget> notices)? fill,
     required double window,
@@ -153,6 +157,11 @@ extension HubColumns on HubViewState {
               : window < 600
               ? const EdgeInsets.fromLTRB(20, 14, 20, 40)
               : const EdgeInsets.fromLTRB(28, 20, 28, 56),
+          // 一覧の終わりには、画面下の案内の分を空けておき、案内が出ている間も、最後の行まで送って押せるようにする
+          // （案内の高さは、文字が大きいほど行も増えるので、倍率の2乗で見積もる）。
+          letters = MediaQuery.textScalerOf(context)
+              .scale(1),
+          end = math.max(base.bottom, 96 * letters * letters),
           side = math.max(base.left, (box.maxWidth - columnWidth) / 2),
           width = box.maxWidth - side * 2,
           frame = ColumnFrame(
@@ -166,7 +175,9 @@ extension HubColumns on HubViewState {
               touch: look.touch,
             ),
           ),
-          head = top?.call(frame),
+          flows = box.maxHeight < (topRoom?.call(frame) ?? 0),
+          above = top?.call(frame),
+          head = flows ? null : above,
           foot = bottom?.call(frame);
       final key = PageStorageKey('$nextVisit:${c.location?.handle}:$at');
       Widget page = fill != null
@@ -186,10 +197,11 @@ extension HubColumns on HubViewState {
               key: key,
               padding: EdgeInsets.only(
                 top: head == null ? base.top : 0,
-                bottom: foot == null ? base.bottom : 28,
+                bottom: end,
               ),
               children: [
                 for (final child in [
+                  if (flows && above != null) nextInset(above),
                   for (final notice in notices) nextInset(notice),
                   ...middle(frame),
                 ])
@@ -224,7 +236,12 @@ extension HubColumns on HubViewState {
           // 下の帯には行を置くことがあるので、余白は一覧の行と同じにする（行でないものは、[nextInset]で包む）。
           if (foot != null)
             Padding(
-              padding: EdgeInsets.symmetric(horizontal: frame.gutter),
+              padding: EdgeInsets.only(
+                left: frame.gutter,
+                right: frame.gutter,
+                // 下のタブがない幅では、端末の操作の帯に重ならないように空ける。
+                bottom: MediaQuery.paddingOf(context).bottom,
+              ),
               child: foot,
             ),
         ],

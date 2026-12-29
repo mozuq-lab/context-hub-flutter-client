@@ -26,39 +26,6 @@ Future<void> _key(WidgetTester tester, LogicalKeyboardKey key) async {
   await tester.pumpAndSettle();
 }
 
-/// いま止まっているところが、[key]の付いた部品か、その中か。
-bool _at(String key) {
-  final context = FocusManager.instance.primaryFocus?.context;
-  if (context == null) return false;
-  var found = context.widget.key == Key(key);
-  context.visitAncestorElements((e) {
-    found = found || e.widget.key == Key(key);
-    return !found;
-  });
-  return found;
-}
-
-/// [key]の付いた部品の中の、最初の止まれるところへ移る。
-Future<void> _focus(WidgetTester tester, String key) async {
-  await showInNext(tester, find.byKey(Key(key)));
-  FocusManager.instance.rootScope.descendants.firstWhere((n) {
-    final context = n.context;
-    if (n is FocusScopeNode ||
-        context == null ||
-        !n.canRequestFocus ||
-        n.skipTraversal) {
-      return false;
-    }
-    var inside = context.widget.key == Key(key);
-    context.visitAncestorElements((e) {
-      inside = inside || e.widget.key == Key(key);
-      return !inside;
-    });
-    return inside;
-  }).requestFocus();
-  await tester.pumpAndSettle();
-}
-
 /// 「次の一手」を、キーボードだけで使えることと、読み上げで分かることを確かめる。
 void main() {
   final mac = TargetPlatformVariant.only(TargetPlatform.macOS);
@@ -86,46 +53,46 @@ void main() {
     testWidgets('Tabはまとまりごとに1回だけ止まり、右の欄まで少ない回数で届く', (tester) async {
       await startNext(tester, seeds, size: size, projects: projects);
       await openNextRow(tester, seedTag(seeds, 0));
-      await _focus(tester, row(0));
+      await focusOn(tester, row(0));
       var presses = 0;
-      while (!_at('next-pane') && presses < 20) {
+      while (!focusedIn('next-pane') && presses < 20) {
         await _key(tester, _tab);
         presses++;
       }
       // 期日・庭の手入れ・プロジェクト未定と、畳んだ残りを通って、右の欄へ移る。
       expect(presses, lessThanOrEqualTo(6));
-      expect(_at('next-pane'), isTrue);
+      expect(focusedIn('next-pane'), isTrue);
       expect(tester.takeException(), isNull);
     }, variant: mac);
 
     testWidgets('上下は同じ縦の並びを、左右は同じ行の隣と右の欄を行き来する', (tester) async {
       await startNext(tester, seeds, size: size, projects: projects);
       await openNextRow(tester, seedTag(seeds, 0));
-      await _focus(tester, ring(0));
+      await focusOn(tester, ring(0));
       await _key(tester, _down);
-      expect(_at(ring(1)), isTrue);
+      expect(focusedIn(ring(1)), isTrue);
       await _key(tester, _down);
-      expect(_at(ring(2)), isTrue);
+      expect(focusedIn(ring(2)), isTrue);
       // まとまりの見出しを通って、次のまとまりの丸へ移る。
-      for (var i = 0; i < 2 && !_at(ring(3)); i++) {
+      for (var i = 0; i < 2 && !focusedIn(ring(3)); i++) {
         await _key(tester, _down);
       }
-      expect(_at(ring(3)), isTrue);
+      expect(focusedIn(ring(3)), isTrue);
       await _key(tester, _right);
-      expect(_at(row(3)) && !_at(ring(3)), isTrue);
+      expect(focusedIn(row(3)) && !focusedIn(ring(3)), isTrue);
       await _key(tester, _down);
-      expect(_at(row(4)) && !_at(ring(4)), isTrue);
+      expect(focusedIn(row(4)) && !focusedIn(ring(4)), isTrue);
       await _key(tester, _up);
-      expect(_at(row(3)) && !_at(ring(3)), isTrue);
+      expect(focusedIn(row(3)) && !focusedIn(ring(3)), isTrue);
       await _key(tester, _right);
-      expect(_at('today-hover-${seedTag(seeds, 3)}'), isTrue);
+      expect(focusedIn('today-hover-${seedTag(seeds, 3)}'), isTrue);
       await _key(tester, _right);
-      expect(_at('next-pane'), isTrue);
+      expect(focusedIn('next-pane'), isTrue);
       // 右の欄からは、開いている行の文へ戻る。
-      for (var i = 0; i < 4 && _at('next-pane'); i++) {
+      for (var i = 0; i < 4 && focusedIn('next-pane'); i++) {
         await _key(tester, _left);
       }
-      expect(_at(row(0)) && !_at(ring(0)), isTrue);
+      expect(focusedIn(row(0)) && !focusedIn(ring(0)), isTrue);
       expect(tester.takeException(), isNull);
     }, variant: mac);
 
@@ -137,20 +104,20 @@ void main() {
         projects: projects,
       );
       await openCandidates(tester);
-      await _focus(tester, take(candidate));
+      await focusOn(tester, take(candidate));
       await _key(tester, _down);
-      expect(_at(take(candidate + 1)), isTrue);
+      expect(focusedIn(take(candidate + 1)), isTrue);
       await _key(tester, _up);
-      expect(_at(take(candidate)), isTrue);
+      expect(focusedIn(take(candidate)), isTrue);
       await _key(tester, _right);
-      expect(_at(row(candidate)) && !_at(take(candidate)), isTrue);
+      expect(focusedIn(row(candidate)) && !focusedIn(take(candidate)), isTrue);
       await _key(tester, _down);
-      expect(_at(drop(candidate)), isTrue);
+      expect(focusedIn(drop(candidate)), isTrue);
       await _key(tester, _down);
       expect(
-        _at(row(candidate + 1)) &&
-            !_at(take(candidate + 1)) &&
-            !_at(drop(candidate + 1)),
+        focusedIn(row(candidate + 1)) &&
+            !focusedIn(take(candidate + 1)) &&
+            !focusedIn(drop(candidate + 1)),
         isTrue,
       );
       expect(access.requests, isEmpty);
@@ -166,7 +133,7 @@ void main() {
       );
       const last = candidate - 1;
       await openNextRow(tester, seedTag(seeds, last));
-      await _focus(tester, 'pane-close');
+      await focusOn(tester, 'pane-close');
       final list = Scrollable.of(tester.element(find.byKey(Key(row(last)))))
           .position;
       list.jumpTo(0);
@@ -182,7 +149,7 @@ void main() {
       list.jumpTo(list.maxScrollExtent);
       await tester.pumpAndSettle();
       expect(find.byKey(Key(row(last))), findsOne);
-      expect(_at('next-quick-add'), isTrue);
+      expect(focusedIn('next-quick-add'), isTrue);
       expect(tester.takeException(), isNull);
     }, variant: mac);
 
@@ -217,16 +184,16 @@ void main() {
       bool inside() => [
         for (final (i, _) in resting.indexed)
           if (i > 0) 'next-row-${seedTag(resting, i)}',
-      ].any(_at);
-      await _focus(tester, 'next-resting');
+      ].any(focusedIn);
+      await focusOn(tester, 'next-resting');
       await _key(tester, _enter);
-      expect(_at('next-resting'), isTrue);
+      expect(focusedIn('next-resting'), isTrue);
       await _key(tester, _down);
-      expect(_at('next-row-${seedTag(resting, 1)}'), isTrue);
+      expect(focusedIn('next-row-${seedTag(resting, 1)}'), isTrue);
       await _key(tester, _down);
-      expect(_at('next-row-${seedTag(resting, 2)}'), isTrue);
+      expect(focusedIn('next-row-${seedTag(resting, 2)}'), isTrue);
       await _key(tester, _tab);
-      expect(inside() || _at('next-resting'), isFalse);
+      expect(inside() || focusedIn('next-resting'), isFalse);
       expect(tester.takeException(), isNull);
     }, variant: mac);
   });
@@ -240,11 +207,11 @@ void main() {
         projects: projects,
       );
       // 前に止まっていた丸へ戻らないことを確かめるため、別の丸を通っておく。
-      await _focus(tester, ring(0));
-      await _focus(tester, ring(4));
+      await focusOn(tester, ring(0));
+      await focusOn(tester, ring(4));
       await _key(tester, _enter);
       expect(access.sent.single.meta['item_key'], seedKey(seeds, 4));
-      expect(_at(row(4)) && !_at(ring(4)), isTrue);
+      expect(focusedIn(row(4)) && !focusedIn(ring(4)), isTrue);
       await _key(tester, _enter);
       expect(access.requests, hasLength(1));
       // 2回目は、同じ行を開く。
@@ -259,8 +226,8 @@ void main() {
         size: size,
         projects: projects,
       );
-      await _focus(tester, ring(1));
-      await _focus(tester, ring(5));
+      await focusOn(tester, ring(1));
+      await focusOn(tester, ring(5));
       await tester.sendKeyDownEvent(_enter);
       for (var i = 0; i < 12; i++) {
         await tester.pump(const Duration(milliseconds: 80));
@@ -276,10 +243,14 @@ void main() {
       await startNext(tester, seeds, size: size, projects: projects);
       for (final close in [LogicalKeyboardKey.escape, _enter]) {
         await openNextRow(tester, seedTag(seeds, 1));
-        await _focus(tester, 'pane-close');
+        await focusOn(tester, 'pane-close');
         await _key(tester, close);
         expect(find.byKey(const Key('pane-done')), findsNothing);
-        expect(_at(row(1)) && !_at(ring(1)), isTrue, reason: close.keyLabel);
+        expect(
+          focusedIn(row(1)) && !focusedIn(ring(1)),
+          isTrue,
+          reason: close.keyLabel,
+        );
       }
       expect(tester.takeException(), isNull);
     }, variant: mac);
@@ -297,18 +268,18 @@ void main() {
         );
         await openNextRow(tester, seedTag(seeds, 1));
         // 前に別の行の丸に止まっていても、そこへは戻らない。
-        await _focus(tester, ring(4));
-        await _focus(tester, step);
+        await focusOn(tester, ring(4));
+        await focusOn(tester, step);
         await _key(tester, _enter);
         if (step == 'pane-due') {
-          await _focus(tester, 'pane-due-${_day(0)}');
+          await focusOn(tester, 'pane-due-${_day(0)}');
           await _key(tester, _enter);
         }
         expect(access.requests, hasLength(1));
-        expect(_at('pane-close'), isTrue);
+        expect(focusedIn('pane-close'), isTrue);
         await _key(tester, _enter);
         expect(find.byKey(const Key('pane-close')), findsNothing);
-        expect(_at(row(1)) && !_at(ring(1)), isTrue);
+        expect(focusedIn(row(1)) && !focusedIn(ring(1)), isTrue);
         expect(access.requests, hasLength(1));
         expect(tester.takeException(), isNull);
       }, variant: mac);
@@ -320,7 +291,7 @@ void main() {
       await openNextRow(tester, seedTag(seeds, candidate));
       final more = 'item-more-${seedTag(seeds, candidate)}',
           choices = find.byKey(const Key('pane-more-choices'));
-      await _focus(tester, more);
+      await focusOn(tester, more);
       for (final (label, shown) in [
         ('ほかの操作を閉じる', findsOne),
         ('ほかの操作', findsNothing),
@@ -328,7 +299,7 @@ void main() {
         await _key(tester, _enter);
         expect(choices, shown);
         expect(find.text(label), findsOne);
-        expect(_at(more), isTrue);
+        expect(focusedIn(more), isTrue);
       }
       expect(tester.takeException(), isNull);
     }, variant: mac);
@@ -341,13 +312,13 @@ void main() {
         projects: projects,
       );
       await openCandidates(tester);
-      await _focus(tester, drop(candidate));
+      await focusOn(tester, drop(candidate));
       await openNextRow(tester, seedTag(seeds, candidate + 1));
-      await _focus(tester, 'pane-drop');
+      await focusOn(tester, 'pane-drop');
       await _key(tester, _enter);
       expect(access.requests, hasLength(1));
       expect(find.byKey(const Key('next-sheet')), findsNothing);
-      expect(_at(row(candidate)) && !_at(drop(candidate)), isTrue);
+      expect(focusedIn(row(candidate)) && !focusedIn(drop(candidate)), isTrue);
       await tester.pump(HubViewState.shiftHold);
       await _key(tester, _enter);
       expect(access.requests, hasLength(1));
@@ -362,14 +333,17 @@ void main() {
           Seed('片付く行', marks: dueMark(_day(0))),
         ];
         final (c, access) = await startNext(tester, before, size: size);
-        await _focus(tester, 'resolve-${seedTag(before, 3)}');
+        await focusOn(tester, 'resolve-${seedTag(before, 3)}');
         if (where == '文') await _key(tester, _right);
         access.files = nextVault(before.sublist(0, 3));
         expect(await c.refreshQuietly(), isTrue);
         await tester.pumpAndSettle();
         expect(find.text('片付く行'), findsNothing);
         final next = seedTag(before, 0);
-        expect(_at('next-row-$next') && !_at('resolve-$next'), isTrue);
+        expect(
+          focusedIn('next-row-$next') && !focusedIn('resolve-$next'),
+          isTrue,
+        );
         await tester.pump(HubViewState.shiftHold);
         await _key(tester, _enter);
         expect(access.requests, isEmpty);
@@ -381,7 +355,7 @@ void main() {
     testWidgets('右の欄からキーで開いた画面では、そのまま文を書ける', (tester) async {
       await startNext(tester, seeds, size: size, projects: projects);
       await openNextRow(tester, seedTag(seeds, 0));
-      await _focus(tester, 'pane-note');
+      await focusOn(tester, 'pane-note');
       await _key(tester, _enter);
       expect(find.byType(Dialog), findsOne);
       expect(
@@ -400,16 +374,16 @@ void main() {
       ];
       final (_, access) = await startNext(tester, few, size: size);
       await openCandidates(tester);
-      await _focus(tester, 'candidate-drop-${seedTag(few, 1)}');
+      await focusOn(tester, 'candidate-drop-${seedTag(few, 1)}');
       await _key(tester, _enter);
       expect(access.requests, hasLength(1));
-      expect(_at('next-row-${seedTag(few, 2)}'), isTrue);
-      expect(_at('candidate-drop-${seedTag(few, 2)}'), isFalse);
+      expect(focusedIn('next-row-${seedTag(few, 2)}'), isTrue);
+      expect(focusedIn('candidate-drop-${seedTag(few, 2)}'), isFalse);
       await tester.pump(const Duration(seconds: 1));
-      await _focus(tester, 'candidate-drop-${seedTag(few, 2)}');
+      await focusOn(tester, 'candidate-drop-${seedTag(few, 2)}');
       await _key(tester, _enter);
       expect(access.requests, hasLength(2));
-      expect(_at('confirm-group-back'), isTrue);
+      expect(focusedIn('confirm-group-back'), isTrue);
       expect(tester.takeException(), isNull);
     }, variant: mac);
   });
@@ -455,7 +429,7 @@ void main() {
     testWidgets('止まっている行を、読み上げでも「止まっている」と伝える', (tester) async {
       final semantics = tester.ensureSemantics();
       await startNext(tester, seeds, size: size, projects: projects);
-      await _focus(tester, ring(0));
+      await focusOn(tester, ring(0));
       final focused = <SemanticsNode>[];
       void walk(SemanticsNode node) {
         if (node.flagsCollection.isFocused.toBoolOrNull() ?? false) {

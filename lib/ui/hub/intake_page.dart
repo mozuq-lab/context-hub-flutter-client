@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
 import '../../core/models.dart';
+import '../../core/repository.dart';
 import '../../storage/capture_service.dart';
 import '../labels.dart';
 import '../notice.dart';
@@ -25,7 +26,7 @@ extension HubIntake on HubViewState {
           '保存できていない操作を破棄する',
           '${pendingLabel(result)}\n\n${unsavedReason(result)}\n\n'
               '破棄すると、ほかの操作をまた保存できるようになります。破棄で変わるのはこの端末の記録だけで、Vaultのファイルは消しません。'
-              '${preference ? '並び順や表示の好みをそろえる依頼なので、破棄すると、アプリが次に読み直したときに送り直します。' : '同じ内容は、もう一度操作して送り直してください（書きかけのメモは「メモを書く」に、保存できていなかった次の一手は「次の一手を足す」に残っています）。'}',
+              '${preference ? '並び順や表示の好みをそろえる依頼なので、破棄すると、アプリが次に読み直したときに送り直します。' : '同じ内容は、もう一度操作して送り直してください（書きかけのメモは「書く」に、保存できていなかった次の一手は「次の一手を足す」に残っています）。'}',
           '破棄する',
         ) ||
         !mounted) {
@@ -85,7 +86,7 @@ extension HubIntake on HubViewState {
                           ? 'この端末に保存されています'
                           : r.missing
                           ? 'Inputに依頼のファイルがありません。この操作を破棄すると、送り直せます。'
-                          : 'まだ保存を確認できません。同じ操作IDを保持しています。',
+                          : 'まだ保存を確かめられません。少し待ってから、もう一度「同じ操作を確認」を押してください。',
                     );
                   }
                 } catch (e) {
@@ -153,15 +154,16 @@ extension HubIntake on HubViewState {
         groupCard([
           for (final status in repo.intake)
             ListTile(
-              title: Text(intakeStateLabel(status.state)),
+              title: Text(intakeStatusLabel(status)),
               subtitle: Text(
                 [
                   status.title,
                   timeLabel(status.at),
                   if (status.detail.isNotEmpty) status.detail,
                   ?intakeNextStep(
-                    status.state,
+                    status,
                     removable: c.canWithdraw(status),
+                    reread: repo.intakeFeatures.organizeRetry,
                   ),
                 ].join('\n'),
                 style: const TextStyle(height: 1.7),
@@ -182,9 +184,21 @@ extension HubIntake on HubViewState {
                   // 閉じるときは、ダイアログ自身のcontextで閉じる。画面のcontextで閉じると、
                   // 本文の領域のNavigatorから一覧の画面を外してしまい、ダイアログは残る。
                   builder: (dialog) => HubAlertDialog(
-                    title: Text(intakeStateLabel(status.state)),
+                    title: Text(intakeStatusLabel(status)),
                     onClose: () => Navigator.pop(dialog),
-                    content: SelectableText('${status.id}\n${status.detail}'),
+                    // 題には初めの40〜60字しか入らないので、書いた文は、ここで全部を読めるようにする。
+                    content: DialogScroll(
+                      child: SelectableText(
+                        [
+                          if (repo.sentWords(status) case final words
+                              when words.isNotEmpty)
+                            '$words\n',
+                          if (status.detail.isNotEmpty) status.detail,
+                          status.id,
+                        ].join('\n'),
+                        key: const Key('intake-detail'),
+                      ),
+                    ),
                     actions: [
                       TextButton(
                         onPressed: () => Navigator.pop(dialog),
@@ -214,9 +228,7 @@ extension HubIntake on HubViewState {
             ListTile(
               key: Key('withdrawn-${w.requestId}'),
               title: Text(
-                repo.snapshot.files.containsKey(
-                      '90_system/intake/${w.requestId}.json',
-                    )
+                c.withdrawnTooLate(w)
                     ? '取り消しが間に合いませんでした'
                     : repo.snapshot.files.containsKey('Input/${w.requestId}.md')
                     ? '取り消し中（依頼のファイルが残っています）'
@@ -226,9 +238,7 @@ extension HubIntake on HubViewState {
                 [
                   w.title,
                   '${timeLabel(w.at)}に取り消し',
-                  if (repo.snapshot.files.containsKey(
-                    '90_system/intake/${w.requestId}.json',
-                  ))
+                  if (c.withdrawnTooLate(w))
                     'Mac miniが先に受け取りました。編集・元に戻す・外すなど、その依頼に合う逆の操作をしてください。',
                 ].join('\n'),
                 style: const TextStyle(height: 1.7),

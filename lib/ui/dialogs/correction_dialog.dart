@@ -246,7 +246,7 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
             const ['rejected', 'conflict'].contains(s.state),
       );
       error = refused == true
-          ? '編集する前のメモは、Mac miniに受け付けられませんでした。理由は「反映待ち」で確かめられます。書いた文をコピーして、新しいメモとして書いてください。'
+          ? '編集する前のメモは、Mac miniに受け付けられませんでした。理由は「送ったものの一覧」で確かめられます。書いた文をコピーして、新しいメモとして書いてください。'
           : 'Mac miniが先に受け取り、原文の同期を待っています。書いた文はこのまま残るので、少し待ってからもう一度「保存」を押してください。';
       return;
     }

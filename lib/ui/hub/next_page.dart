@@ -40,8 +40,8 @@ extension HubNext on HubViewState {
       repo,
       now: now,
       filter: NextFilter(
-        effort: effortFilter,
-        context: contextFilter,
+        effort: narrowing.effort,
+        context: narrowing.context,
         day: nextDay,
       ),
       picked: c.today.keys,
@@ -66,13 +66,13 @@ extension HubNext on HubViewState {
 
   /// 選んでいた札がなくなったときに、隠れる行が出ないよう絞り込みを外す。
   void _settle() {
-    final features = repo.intakeFeatures, tag = contextFilter;
-    if (!features.effort) effortFilter = null;
+    final features = repo.intakeFeatures, tag = narrowing.context;
+    if (!features.effort) narrowing.effort = null;
     if (tag != null &&
         (!features.contexts ||
             (tag != contextFilterNone &&
                 !repo.contextTagsInUse.contains(tag)))) {
-      contextFilter = null;
+      narrowing.context = null;
     }
   }
 
@@ -311,8 +311,8 @@ extension HubNext on HubViewState {
           for (final x in load.items)
             if ((x.round || !listed.contains('${x.scope}:${x.item.key}')) &&
                 // 手間や札でも絞っているときは、それに合わないものを並べない。
-                effortFits(effortFilter, x.item.effort) &&
-                contextFits(contextFilter, x.item.contexts))
+                effortFits(narrowing.effort, x.item.effort) &&
+                contextFits(narrowing.context, x.item.contexts))
               x,
         ];
     if (rest.isEmpty) return null;
@@ -424,8 +424,10 @@ extension HubNext on HubViewState {
     Widget effort(String key, int count) => chip(
       'effort-filter-$key',
       effortFilters[key]!,
-      effortFilter == key,
-      () => refresh(() => effortFilter = effortFilter == key ? null : key),
+      narrowing.effort == key,
+      () => refresh(
+        () => narrowing.effort = narrowing.effort == key ? null : key,
+      ),
       count: count,
     );
     Widget context_(String key, int count) => chip(
@@ -433,15 +435,17 @@ extension HubNext on HubViewState {
           ? 'context-filter-none'
           : 'context-filter-tag-$key',
       key == contextFilterNone ? '札なし' : '@$key',
-      contextFilter == key,
-      () => refresh(() => contextFilter = contextFilter == key ? null : key),
+      narrowing.context == key,
+      () => refresh(
+        () => narrowing.context = narrowing.context == key ? null : key,
+      ),
       count: count,
     );
     // 選んでいる間は、見えないまま絞り込まれていることがないよう、残りも出しておく。
     final more =
             nextOpened.contains('filters') ||
-            effortFilter == effortFilterNone ||
-            contextFilter == contextFilterNone,
+            narrowing.effort == effortFilterNone ||
+            narrowing.context == contextFilterNone,
         editable = repo.intakeFeatures.contexts,
         rest =
             list.efforts.containsKey(effortFilterNone) ||
@@ -455,11 +459,8 @@ extension HubNext on HubViewState {
       chip(
         'effort-filter-all',
         'すべて',
-        effortFilter == null && contextFilter == null,
-        () => refresh(() {
-          effortFilter = null;
-          contextFilter = null;
-        }),
+        narrowing.effort == null && narrowing.context == null,
+        () => refresh(narrowing.clear),
       ),
       for (final e in list.efforts.entries)
         if (more || e.key != effortFilterNone) effort(e.key, e.value),

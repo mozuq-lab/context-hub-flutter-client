@@ -75,6 +75,8 @@ extension HubTodayPick on HubViewState {
       ],
       notices: notices,
       top: (frame) => _pickTop(view, frame),
+      // 枠を上に付けたままでも、下に選ぶ行が何行か見える高さ。
+      topRoom: (frame) => (_pickStacked(frame) ? 560 : 440) * _pickScale,
       middle: (frame) => [
         for (final (i, g) in groups.indexed)
           _pickGroup(g, listView(list, frame), first: i == 0),
@@ -120,12 +122,14 @@ extension HubTodayPick on HubViewState {
         (title: title, rows: free, scoped: scoped),
   ];
 
+  double get _pickScale => MediaQuery.textScalerOf(context).scale(10) / 10;
+
+  /// 幅が狭いときは、枠を1列に積む。
+  bool _pickStacked(ColumnFrame frame) => frame.width < 540 * _pickScale;
+
   Widget _pickTop(TodayView view, ColumnFrame frame) {
     final look = HubLook.of(context),
-        scale = MediaQuery.textScalerOf(context).scale(10) / 10,
-            // 幅が狭いときは、枠を1列に積む。
-            stacked =
-            frame.width < 540 * scale,
+        stacked = _pickStacked(frame),
         // 片付いたものは、次に選んだものと入れ替わるので、枠には出さない。
         picks = [
           for (final p in view.focus.picks)
@@ -309,8 +313,7 @@ extension HubTodayPick on HubViewState {
                     padding: EdgeInsets.zero,
                     onPressed: () {
                       // 外すと、残りの枠が前に詰まる。続けて押しても、隣のものまで外さない。
-                      if (nextShifting) return;
-                      holdNext();
+                      if (!takePress()) return;
                       setToday(entry.pick.projectId, entry.pick.itemKey, false);
                     },
                     icon: const HubIcon(HubIcons.close, size: 15),

@@ -1,10 +1,63 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'look.dart';
 
 /// キーボードで動かしている間か（指で押している間は、いる場所の枠を出さない）。
 bool get keyboardMoves =>
     FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+
+/// 少しの間だけ、続けて押した分を受けないための印。1件を片付けて一覧がずれると、同じところに別の1件のボタンが来るので、
+/// 続けて押した2回目がそれに当たらないようにする。
+class PressHold {
+  Timer? _timer;
+  bool _held = false;
+
+  /// いま押した分を受けるか。受けたら、続けて押した分は受けない。
+  bool take() {
+    if (_held) return false;
+    hold();
+    return true;
+  }
+
+  /// いまから少しの間、受けない。
+  void hold() {
+    _held = true;
+    _timer?.cancel();
+    _timer = Timer(time, () => _held = false);
+  }
+
+  bool get held => _held;
+
+  /// 受けない時間。
+  static const time = Duration(milliseconds: 600);
+
+  void dispose() => _timer?.cancel();
+}
+
+/// 押し続けたキーの繰り返しでは押さない（続けて出てきた別のものまで、答えたり片付けたりしないように）。
+/// 中に入力欄は置かない（欄の中で押し続けたスペースも止まる）。
+class PressOnce extends StatelessWidget {
+  const PressOnce({super.key, required this.child});
+  final Widget child;
+
+  static final _once = <ShortcutActivator, Intent>{
+    for (final key in [
+      LogicalKeyboardKey.enter,
+      LogicalKeyboardKey.numpadEnter,
+      LogicalKeyboardKey.space,
+    ]) ...{
+      SingleActivator(key, includeRepeats: false): const ActivateIntent(),
+      SingleActivator(key): const DoNothingIntent(),
+    },
+  };
+
+  @override
+  Widget build(BuildContext context) =>
+      Shortcuts(shortcuts: _once, includeSemantics: false, child: child);
+}
 
 /// 押せる範囲。
 ///

@@ -28,7 +28,7 @@ extension HubWeeklySomedayFinish on HubViewState {
     }
     body.add(
       Text(
-        '今は取り組まないことを、置いておくところです。$days日以上見直していないものについて、始める・そのまま・やめるを選んでください。',
+        '今は取り組まないことを、置いておくところです。$days日以上見直していないものについて、いまやる・このまま置く・もうやらない（プロジェクトは、また始める・まだ休む・終わりにする）を選んでください。',
         style: const TextStyle(fontSize: 12),
       ),
     );

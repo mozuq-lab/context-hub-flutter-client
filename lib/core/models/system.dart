@@ -106,6 +106,10 @@ class IntakeStatus {
   /// 印や日付だけの依頼は、同じ操作をやり直せる。
   final bool written;
   String state, detail;
+
+  /// 断られたのではなく、途中で止まった依頼か（[state]は`rejected`のまま）。Mac miniが動くたびに続きから試すので、この端末からは
+  /// 片付けられない。
+  bool retrying = false;
   IntakeStatus({
     required this.id,
     required this.path,
@@ -118,12 +122,12 @@ class IntakeStatus {
   });
 }
 
-/// 受け付けられなかった依頼に書いてあった、本人の文（メモ・メモの編集・足したやること）。
+/// 受け付けられなかった、ふつうのメモか資料（「メモを書く」の画面で書き直せるもの）。続き・項目についてのメモ・問いへの答え・編集・足した
+/// やることは、元の画面から書き直してもらう。
 class RefusedMemo {
   const RefusedMemo({
     required this.requestId,
     required this.text,
-    required this.plain,
     this.project,
     this.happenedOn,
     this.reference = false,
@@ -131,10 +135,6 @@ class RefusedMemo {
     this.fileName,
   });
   final String requestId, text;
-
-  /// ふつうのメモか資料か（「メモを書く」の画面で書き直せる）。続き・項目についてのメモ・問いへの答え・編集・足したやることは、元の
-  /// 画面から書き直してもらう。
-  final bool plain;
 
   /// 選んでいたプロジェクト・いつのことか・資料の名前・添えていたファイルの名前（選んでいなければnull）。
   final String? project, happenedOn, referenceTitle, fileName;

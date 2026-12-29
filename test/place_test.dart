@@ -1,13 +1,18 @@
+import 'dart:convert';
+
 import 'package:context_hub_client/core/confirm_list.dart' show ConfirmGroup;
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/hub/hub_view.dart';
+import 'package:context_hub_client/ui/hub/next_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'confirm_page_test.dart' show answer, at, phone, startConfirm, text;
+import 'confirm_vault.dart';
 import 'nav_helpers.dart';
 import 'next_access.dart';
+import 'next_vault.dart';
 import 'shortcuts_test.dart' as keys show press;
 import 'today_page_test.dart' show back, startToday;
 
@@ -33,6 +38,18 @@ double _offset(WidgetTester tester) => tester
     .pixels;
 
 final _mac = TargetPlatformVariant.only(TargetPlatform.macOS);
+
+/// 自分のやることの1つに、手間の目安を付ける。
+Map<String, String> _withEffort(Map<String, String> files) {
+  const path = '90_system/now-items/context-hub.json';
+  final list = jsonDecode(files[path]!) as Map<String, dynamic>,
+      own = [
+        for (final item in list['items'] as List<dynamic>)
+          if (item case {'action': Map()}) item as Map<String, dynamic>,
+      ];
+  own.first['effort'] = 'quick';
+  return {...files, path: jsonEncode(list)};
+}
 
 void main() {
   group('主な画面をもう一度選ぶと、中で開いているところを閉じて先頭から見せる', () {
@@ -155,6 +172,81 @@ void main() {
     expect(at('confirm-groups'), findsOneWidget);
     await back(t);
     expect(at('confirm-card'), findsOneWidget);
+    await back(t);
+    expect(topTitle(t), '今日');
+  });
+
+  testWidgets('直接開いた画面から、さらに別の画面を直接開いても、「戻る」は1つずつ戻る', (t) async {
+    await startConfirm(t, size: phone);
+    await press(t, at('confirm-list-open'));
+    await press(t, at('confirm-group-stall'));
+    await settleRows(t);
+    await press(t, at('stall-next-garden'));
+    await openCandidates(t);
+    expect(_hub(t).confirmGroup, ConfirmGroup.candidate);
+    // 途中で下位の画面を通っても、同じように戻る。
+    await openDirect(t, 'project:garden');
+    await back(t);
+    expect(_hub(t).confirmGroup, ConfirmGroup.candidate);
+    await back(t);
+    expect(topTitle(t), '次の一手');
+    await back(t);
+    expect(topTitle(t), '確認');
+    expect(_hub(t).confirmGroup, ConfirmGroup.stall);
+
+    // 下のタブから開いたときは、直接開いた画面へは戻さず、いつもどおり「今日」へ戻る。
+    await press(t, at('stall-next-garden'));
+    await openPage(t, 'recent');
+    await back(t);
+    expect(topTitle(t), '今日');
+  });
+
+  testWidgets('「次の一手」の絞り込みは、目当てのまとまりを見せに来たときは外し、設定を開いて戻ったときは残す', (t) async {
+    await startConfirm(t, files: _withEffort(confirmVault()));
+    await openPage(t, 'next');
+    await showInNext(t, at('effort-filter-quick'));
+    await t.tap(at('effort-filter-quick'));
+    await settleRows(t);
+    final shown = _hub(t).nextListNow().rows.length;
+    expect(at('next-stale-garden'), findsNothing);
+    await press(t, at('nav-look'));
+    await press(t, at('nav-settings'));
+    expect(find.byType(HubView), findsNothing);
+    await press(t, at('page-back'));
+    expect(topTitle(t), '次の一手');
+    expect(_hub(t).narrowing.effort, 'quick');
+    expect(_hub(t).nextListNow().rows, hasLength(shown));
+
+    // 絞り込んだままだと、止まっているプロジェクトのまとまりが0件になる。
+    await openPage(t, 'review');
+    await press(t, at('confirm-group-stall'));
+    await settleRows(t);
+    await press(t, at('stall-next-garden'));
+    await settleRows(t);
+    expect(topTitle(t), '次の一手');
+    expect(_hub(t).narrowing.effort, isNull);
+    expect(at('next-stale-garden').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('広い画面のAndroidでは、「戻る」で右の欄を閉じてから、画面を1つずつ戻る', (t) async {
+    const seeds = [Seed('会場の見積もりを頼む'), Seed('参加者の名簿を作る')];
+    final tag = seedTag(seeds, 0);
+    await startToday(t, seeds: seeds);
+    await press(t, at('today-offer-$tag'));
+    await settleRows(t);
+    await openRow(t, at('today-row-$tag'));
+    expect(at('pane-close'), findsOneWidget);
+    await back(t);
+    expect(at('pane-close'), findsNothing);
+    expect(at('today'), findsOneWidget);
+
+    // 画面の中で開いたところでも、右の欄が先。
+    await openPage(t, 'next');
+    await openNextRow(t, tag);
+    expect(at('pane-close'), findsOneWidget);
+    await back(t);
+    expect(at('pane-close'), findsNothing);
+    expect(topTitle(t), '次の一手');
     await back(t);
     expect(topTitle(t), '今日');
   });

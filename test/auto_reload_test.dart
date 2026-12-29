@@ -273,6 +273,18 @@ void main() {
       ]),
       (text: 'メモをAIが読み取りました。メモの受け取りかAIの読み取りがうまくいきませんでした', page: 'review'),
     );
+    // 同期が競合したものは「確認」に出ないので、理由を読める一覧へ案内する。失敗もあれば、手当てのできるほうを先に見せる。
+    for (final (stages, page) in [
+      ([CaptureStage.conflict], 'intake'),
+      ([CaptureStage.organized, CaptureStage.conflict], 'intake'),
+      ([CaptureStage.failed, CaptureStage.conflict], 'review'),
+    ]) {
+      final said = captureNoticeText([
+        for (final (i, s) in stages.indexed) CaptureNotice('$i', s),
+      ]);
+      expect(said.page, page, reason: '$stages');
+      expect(said.text, endsWith('メモの同期が競合しています'), reason: '$stages');
+    }
     final repo = HubRepository(fixture());
     expect(captureStage(repo, 'REQ-unknown'), CaptureStage.saved);
   });

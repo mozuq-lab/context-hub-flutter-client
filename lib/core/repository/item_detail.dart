@@ -266,7 +266,8 @@ extension HubRepositoryItemDetail on HubRepository {
             prior['ask_id'] == q.askId &&
             prior['state'] == 'answered';
         return switch (q.state) {
-          'open' => 'AIからの質問: ${q.text}${q.by == null ? '' : '（${q.by}）'}',
+          'open' =>
+            'AIからの質問: ${q.text}${q.asker == null ? '' : '（${q.asker}）'}',
           'dismissed' => '質問に答えなくてよいことにした',
           _ =>
             '${again ? '質問への答えを直した' : '質問に答えた'}: ${q.answer!.replaceAll(RegExp(r'\n+'), ' ')}',
@@ -470,7 +471,7 @@ extension HubRepositoryItemDetail on HubRepository {
         ItemEvent(
           at,
           'work',
-          '作業したAI${tool is String && tool.isNotEmpty ? '（$tool）' : ''}がAIの作業の記録で「${ItemWorked.stateLabels[n['state']]}」と添えた',
+          '作業したAI${tool is String && tool.isNotEmpty ? '（${agentLabel(tool)}）' : ''}がAIの作業の記録で「${ItemWorked.stateLabels[n['state']]}」と添えた',
           id: w.sourceId,
           former: n['key'] != item.key,
         ),

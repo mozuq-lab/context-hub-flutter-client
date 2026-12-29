@@ -57,9 +57,9 @@ extension HubProjects on HubViewState {
           ),
           nextInset(
             Text(
-              c.preferenceSyncEnabled
-                  ? 'ピン留めしたプロジェクトは、この一覧と左の並びの先頭に並びます。好みをそろえている、ほかの端末でも同じです。'
-                  : 'ピン留めしたプロジェクトは、この一覧と左の並びの先頭に並びます（この端末だけの並びです）。',
+              // 窓の幅が狭いときは、左の並びにプロジェクトの名前を出さない。
+              'ピン留めしたプロジェクトは、${roomy ? 'この一覧と左の並び' : 'この一覧'}の先頭に並びます'
+              '${c.preferenceSyncEnabled ? '。好みをそろえている、ほかの端末でも同じです。' : '（この端末だけの並びです）。'}',
               style: look.noteStyle,
             ),
           ),
@@ -71,7 +71,11 @@ extension HubProjects on HubViewState {
   List<Widget> _projectParts() {
     final now = DateTime.now(),
         small = Theme.of(context).textTheme.bodySmall,
-        listed = repo.orderedProjects.where((p) => !p.merged).toList(),
+        // 進行中のものは、左の並びと同じ順（ピン留め、最近動いた順）に並べる。
+        listed = [
+          ...repo.actionableProjects.where((p) => !p.merged),
+          ...repo.orderedProjects.where((p) => !p.active && !p.merged),
+        ],
         merged = repo.projects.values.where((p) => p.merged).toList(),
         pending = repo.pendingProjectCreations,
         // 件数と行の両方に使うので、1回だけ求める。統合済みのプロジェクトは変化の印を出さないので、件数にも数えない。

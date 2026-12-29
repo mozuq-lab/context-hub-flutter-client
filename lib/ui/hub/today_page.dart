@@ -225,7 +225,7 @@ extension HubToday on HubViewState {
             PhraseText('思いついたことを、そのまま書いてください。', style: look.sectionStyle()),
             const SizedBox(height: 4),
             PhraseText(
-              'やることや予定は、AIがあとで拾って、ここに並べます。',
+              'やることや予定は、AIがあとで拾って、「確認」に候補として出します。',
               style: look.bodyStyle.copyWith(color: look.sub),
             ),
             const SizedBox(height: 14),
@@ -314,7 +314,10 @@ extension HubToday on HubViewState {
                 '残りをすべて外す',
                 key: const Key('today-carry-clear'),
                 size: look.small,
-                onPressed: () => guarded(context, c.clearCarried),
+                onPressed: () {
+                  if (!takePress()) return;
+                  guarded(context, c.clearCarried);
+                },
               ),
             ),
           ),
@@ -420,7 +423,10 @@ extension HubToday on HubViewState {
     '外す',
     key: Key('today-remove-$tag'),
     semanticLabel: '外す: ${clip(e.text, 40)}（今日の3つから）',
-    onPressed: () => setToday(e.pick.projectId, e.pick.itemKey, false),
+    onPressed: () {
+      if (!takePress()) return;
+      setToday(e.pick.projectId, e.pick.itemKey, false);
+    },
   );
 
   /// 選んだ項目が一覧に見当たらないときの行。
@@ -438,7 +444,7 @@ extension HubToday on HubViewState {
           null => '見つかりません。言い換えられたか、片付いた可能性があります。',
           'accepted' || 'organized' => 'Mac miniが受け取りました。次の反映で、一覧に載ります。',
           'rejected' => '受け付けられませんでした。「確認」で、理由を読めます。',
-          _ => '反映されたか、確かめられていません。「反映待ち」から確かめてください。',
+          _ => '反映されたか、確かめられていません。「送ったものの一覧」で確かめてください。',
         };
     return HubRow(
       key: Key('today-lost-$tag'),
@@ -468,7 +474,7 @@ extension HubToday on HubViewState {
         again = OutlinedButton(
           key: Key('today-keep-$tag'),
           onPressed: () =>
-              c.todayFull ? todayFull() : setToday(e.pick.projectId, key, true),
+              c.todayFull ? todayFull() : _pickHere(_scope(e), key, row.id),
           child: Text('今日もやる', semanticsLabel: '今日もやる: ${clip(e.text, 40)}'),
         ),
         answers = Row(
@@ -505,11 +511,20 @@ extension HubToday on HubViewState {
     key: Key('today-drop-$tag'),
     semanticLabel: '外す: ${clip(e.text, 40)}（今日の3つには入れない）',
     onPressed: () async {
+      if (!takePress()) return;
       if (await dropCarried(e.pick.itemKey) && mounted && !e.missing) {
         notice(context, '「${clip(e.text, 40)}」を外しました。次の一手に残っています。');
       }
     },
   );
+
+  /// 並んでいる行（[id]）を、その場で今日の3つに選ぶ。ずれて出てくる別の行のボタンに、続けて押した2回目が当たらないよう、
+  /// 少しの間は受けない。キーボードで押したときは、選んで移った先の行に止まる。
+  Future<void> _pickHere(String scope, String key, String id) async {
+    if (!takePress()) return;
+    final keyboard = nextMiddle.currentState?.hasFocus ?? false;
+    if (await setToday(scope, key, true) && mounted && keyboard) focusNext(id);
+  }
 
   /// まだ選んでいないときに出す、今日やることの候補の1行。
   Widget _offerRow(NextRow row, NextView view) => nextRow(
@@ -528,10 +543,8 @@ extension HubToday on HubViewState {
                 minimumSize: WidgetStatePropertyAll(Size(0, 32)),
               ),
         onPressed: () {
-          if (nextShifting) return;
-          holdNext();
           offering = true;
-          setToday(row.scope, row.item!.key, true);
+          _pickHere(row.scope, row.item!.key, row.id);
         },
         child: Text('今日やる', semanticsLabel: '今日やる: ${clip(row.shown, 40)}'),
       ),
@@ -661,7 +674,13 @@ extension HubToday on HubViewState {
     TodayFocus? before,
   ) async {
     try {
-      await c.reopenToday(before);
+      final left = await c.reopenToday(before);
+      if (left.isNotEmpty && root.mounted) {
+        notice(
+          root,
+          '取り消しました。締める前の3つに戻したので、${left.map((t) => '「$t」').join()}は今日の3つから外れました。次の一手には残っています。',
+        );
+      }
     } catch (e) {
       if (root.mounted) notice(root, HubController.message(e));
     }
@@ -702,8 +721,9 @@ extension HubToday on HubViewState {
         draft = widget.session.closing(vault)
           ..start(today, saved: repo.dayCloseOn(today)?.note);
     final before = c.today,
+        // 前の日の残りに答えないまま締めるときも、ここで「明日も」か「外す」に分ける。
         remaining = [
-          for (final p in before.picks)
+          for (final p in [...before.picks, ...before.carry])
             if (todayOpen(repo, p, since: today)) todayEntry(repo, p),
         ];
     final close = await showDialog<bool>(
@@ -880,7 +900,9 @@ extension HubToday on HubViewState {
       nextInset(const HubSection('確認', key: Key('today-confirm'))),
       HubLine(
         waiting > 0
-            ? '今日のぶんは答えました。ほかに${all.length}件あります。'
+            ? confirming.askedLater
+                  ? 'あとに回しました。答えるものは、ぜんぶで${all.length}件あります。'
+                  : '今日のぶんは答えました。ほかに${all.length}件あります。'
             : all.isNotEmpty
             ? 'あとで答えるものが${all.length}件あります。'
             : asked
