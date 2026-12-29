@@ -1,5 +1,8 @@
 part of '../controller.dart';
 
+/// 見せた後で候補が変わっていたときに、送らずに出す案内。
+const _changedCandidate = '見ている間に、候補か根拠のメモが変わりました。確かめてから、もう一度選んでください。';
+
 /// 候補（プロジェクト案・知識・方針）の採用・却下・まとめて却下と、採用した方針の「まだ有効」。
 extension HubControllerReviewRequests on HubController {
   Future<ReviewConfirmation> prepareReview(
@@ -21,11 +24,12 @@ extension HubControllerReviewRequests on HubController {
     if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
     repository = HubRepository(fresh);
     _changed();
-    final candidate = review?.byId(id);
-    if (old.snapshot.fingerprint != fresh.fingerprint ||
-        candidate == null ||
+    final candidate = review?.byId(id), shown = review?.shownAs(id);
+    if (candidate == null ||
+        shown == null ||
+        old.review.shownAs(id) != shown ||
         !(retiring ? candidate.retirable : candidate.rejectable)) {
-      throw StateError('候補または根拠が変更されています。表示を確認してから操作してください。');
+      throw StateError(_changedCandidate);
     }
     if ((retiring
             ? review!.retirementRequestIdFor(id)
@@ -44,7 +48,7 @@ extension HubControllerReviewRequests on HubController {
     _refuseBlockedGroup(candidate, covers);
     return ReviewConfirmation(
       candidate,
-      fresh.fingerprint,
+      shown,
       vaultTarget.identity,
       epoch,
       target: target,
@@ -92,8 +96,8 @@ extension HubControllerReviewRequests on HubController {
       repository = HubRepository(fresh);
       _changed();
       final candidate = review?.byId(ticket.candidate.id);
-      if (fresh.fingerprint != ticket.fingerprint ||
-          candidate == null ||
+      if (candidate == null ||
+          review!.shownAs(candidate.id) != ticket.shown ||
           !(ticket.retiring
               ? candidate.retirable
               : action == 'reject'
@@ -104,7 +108,7 @@ extension HubControllerReviewRequests on HubController {
                   ? review!.retirementRequestIdFor(candidate.id)
                   : review!.requestIdFor(candidate.id)) !=
               null) {
-        throw StateError('確認中に候補・根拠・受け取り状況が変わりました。再読込して確認してください。');
+        throw StateError(_changedCandidate);
       }
       if (ticket.retiring != (action == 'retire')) {
         throw const FormatException('確認と操作が一致しません。');
@@ -122,7 +126,7 @@ extension HubControllerReviewRequests on HubController {
         for (final shown in ticket.covers) {
           final member = members[shown.id];
           if (member == null || member.candidateHash != shown.candidateHash) {
-            throw StateError('確認中に候補・根拠・受け取り状況が変わりました。再読込して確認してください。');
+            throw StateError(_changedCandidate);
           }
           covers.add(member);
         }

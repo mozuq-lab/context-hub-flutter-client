@@ -74,7 +74,8 @@ List<Seed> confirmSeeds({bool long = false}) {
         project: s == ConfirmSeed.stalled ? 'garden' : confirmProject,
         kind: switch (s) {
           ConfirmSeed.choosing || ConfirmSeed.decided => SeedKind.question,
-          ConfirmSeed.undecided || ConfirmSeed.reading => SeedKind.open,
+          ConfirmSeed.undecided => SeedKind.open,
+          ConfirmSeed.reading => SeedKind.reading,
           ConfirmSeed.candidate => SeedKind.unverified,
           ConfirmSeed.offered => SeedKind.proposal,
           ConfirmSeed.doneMemo ||
@@ -82,7 +83,6 @@ List<Seed> confirmSeeds({bool long = false}) {
           ConfirmSeed.unread => SeedKind.summary,
           _ => SeedKind.own,
         },
-        label: s == ConfirmSeed.reading ? '未確認: ' : null,
         marks: switch (s) {
           ConfirmSeed.settled => {
             'hints': [

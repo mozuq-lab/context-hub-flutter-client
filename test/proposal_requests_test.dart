@@ -836,7 +836,7 @@ void main() {
         c.submitReview(
           ReviewConfirmation(
             real.candidate,
-            real.fingerprint,
+            real.shown,
             real.identity,
             real.epoch,
             covers: [c.review!.byId(members.first.id)!],
@@ -1204,7 +1204,7 @@ void main() {
           c.submitReview(
             ReviewConfirmation(
               all.candidate,
-              all.fingerprint,
+              all.shown,
               all.identity,
               all.epoch,
               covers: covers,

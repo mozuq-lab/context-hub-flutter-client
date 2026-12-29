@@ -732,7 +732,7 @@ void main() {
     testWidgets('AIの読み取りは「まだ決めていないこと」のいちばん下に畳み、開くと種類を添えて並べる', (t) async {
       const seeds = [
         Seed('紙の種類', kind: SeedKind.open),
-        Seed('登録の画面ができた', kind: SeedKind.open, label: '未確認: ', day: 2),
+        Seed('登録の画面ができた', kind: SeedKind.reading, day: 2),
         Seed(
           '前の版で動いた',
           kind: SeedKind.open,

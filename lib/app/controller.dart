@@ -78,7 +78,7 @@ typedef ActionBatch = ({
 class ReviewConfirmation {
   ReviewConfirmation(
     this.candidate,
-    this.fingerprint,
+    this.shown,
     this.identity,
     this.epoch, {
     this.target,
@@ -86,7 +86,10 @@ class ReviewConfirmation {
     this.covers = const [],
   });
   final ReviewCandidate candidate;
-  final String fingerprint, identity;
+
+  /// 確認の画面に見せた候補の中身（[ReviewRepository.shownAs]）。
+  final String shown;
+  final String identity;
   final int epoch;
   final AdoptionTarget? target;
   final bool retiring;

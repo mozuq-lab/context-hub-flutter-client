@@ -17,6 +17,9 @@ enum SeedKind {
   proposal,
   unverified,
   open,
+
+  /// 決めることの欄に載る、確かめていない現在地（「未確認」）。
+  reading,
 }
 
 /// 見本の行1つ。[marks]は項目一覧にそのまま足す印（`schedule`・`progress`など）。
@@ -129,7 +132,7 @@ ${action ? s.text : 'もとのメモ$index。${s.text}'}
           SeedKind.own => actionLabel,
           SeedKind.question => questionLabel,
           SeedKind.proposal => 'AI提案: ',
-          SeedKind.unverified => '未確認: ',
+          SeedKind.unverified || SeedKind.reading => '未確認: ',
           SeedKind.open => '未解決: ',
           SeedKind.summary => '',
         };
@@ -148,7 +151,10 @@ ${action ? s.text : 'もとのメモ$index。${s.text}'}
           'project_candidates': [],
           'next_action_suggestions': [if (s.kind == SeedKind.proposal) s.text],
           'extracted': {
-            'current': [],
+            'current': [
+              if (s.kind == SeedKind.reading)
+                {'text': s.text, 'status': 'unverified'},
+            ],
             'next': [
               if (s.kind == SeedKind.summary || s.kind == SeedKind.unverified)
                 {

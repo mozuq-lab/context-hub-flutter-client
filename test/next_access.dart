@@ -168,7 +168,12 @@ Future<void> passTime(WidgetTester tester, Duration time) async {
 }
 
 /// 画面下に出ている案内の文。出ていなければnull。
-String? noticeText(WidgetTester tester) {
-  final shown = tester.widgetList<SnackBar>(find.byType(SnackBar)).firstOrNull;
-  return (shown?.content as PhraseText?)?.data;
-}
+String? noticeText(WidgetTester tester) => tester
+    .widgetList<PhraseText>(
+      find.descendant(
+        of: find.byType(SnackBar),
+        matching: find.byType(PhraseText),
+      ),
+    )
+    .firstOrNull
+    ?.data;

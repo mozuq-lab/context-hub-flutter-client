@@ -231,10 +231,21 @@ class ConfirmGroups {
       if (repo.decisionCheckRequestIdFor(v.record.resolution) == null) v,
   ];
 
-  late final List<ReviewCandidate> proposals = [
-    for (final c in repo.review.pendingRows)
-      if (c.kind == 'project' && repo.review.requestIdFor(c.id) == null) c,
-  ];
+  /// プロジェクト案。まとめた案の分も含めて、もとのメモが多いものから並べる（同じ数なら、本体の一覧の順）。
+  late final List<ReviewCandidate> proposals = () {
+    final rows = [
+      for (final (i, c) in repo.review.pendingRows.indexed)
+        if (c.kind == 'project' && repo.review.requestIdFor(c.id) == null)
+          (at: i, item: c, memos: proposalInputs(c).length),
+    ]..sort((a, b) => a.memos != b.memos ? b.memos - a.memos : a.at - b.at);
+    return [for (final r in rows) r.item];
+  }();
+
+  /// プロジェクト案[item]の、もとのメモの入力ID（まとめた案の分も含む）。
+  Set<String> proposalInputs(ReviewCandidate item) => {
+    for (final c in [item, ...repo.review.groupMembers(item)]) ...c.inputIds,
+  };
+
   late final List<ReviewCandidate> policies = repo.review.undecidedPolicies;
 
   /// 「次の一手」の並び（絞り込みなし）。
@@ -251,18 +262,25 @@ class ConfirmGroups {
 
   /// まだ決めていないこと。待っているもの（返事待ち・任せたこと・頼まれたこと）は「次の一手」の画面に並ぶので除く。
   /// 決まった・決めなくてよいと答えたものは、反映を待たずに外す。
-  late final List<NextRow> open = [
-    for (final r in [
-      ...openList.ready,
-      ...openList.due,
-      ...openList.softLate,
-      for (final p in openList.projects) ...p.rows,
-      for (final r in openList.waiting)
-        if (r.item case final i? when !i.waiting && !i.delegated) r,
-      for (final p in openList.stale) ...p.rows,
-      ...openList.routines,
-      ...openList.resting,
-    ])
+  late final List<NextRow> open = _unanswered([
+    ...openList.ready,
+    ...openList.due,
+    ...openList.softLate,
+    for (final p in openList.projects) ...p.rows,
+    for (final p in openList.stale) ...p.rows,
+  ]);
+
+  /// 「まだ決めていないこと」のうち、いまは決めないもの（順番待ち・見直す日まで休ませたもの・次の回を待つもの）。
+  /// 下に畳んで出し、件数には入れない。
+  late final List<NextRow> shelved = _unanswered([
+    for (final r in openList.waiting)
+      if (r.item case final i? when !i.waiting && !i.delegated) r,
+    ...openList.resting,
+    ...openList.routines,
+  ]);
+
+  List<NextRow> _unanswered(List<NextRow> rows) => [
+    for (final r in rows)
       if (r.item == null || repo.itemRequestIdFor(r.item!.key) == null) r,
   ];
 

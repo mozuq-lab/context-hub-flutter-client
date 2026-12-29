@@ -86,7 +86,22 @@ extension HubConfirmGroups on HubViewState {
             ConfirmGroup.draft => _draftRows(groups),
             ConfirmGroup.someday => _somedayRows(groups),
           },
-        if (group == ConfirmGroup.open) ?_readings(groups, frame),
+        if (group == ConfirmGroup.open) ...[
+          ?_folded(
+            _shelvedName,
+            'いまは決めないもの',
+            '見直す日まで休ませているものと、先に済ませることが残っているものなどです。件数には入れていません。',
+            groups.shelved,
+            listView(groups.openList, frame),
+          ),
+          ?_folded(
+            _readingsName,
+            'AIの読み取り',
+            'AIがメモや作業の記録から読み取った現在地で、まだ確かめていないものです。決めることではないので、件数に入れていません。',
+            groups.readings,
+            listView(groups.openList, frame),
+          ),
+        ],
         if (group == ConfirmGroup.policy && !frame.wide)
           screenPart('policies', [nextInset(activePolicyList())]),
       ],
@@ -123,6 +138,8 @@ extension HubConfirmGroups on HubViewState {
         ],
         ConfirmGroup.open => [
           for (final r in groups.open) r.id,
+          if (nextOpened.contains(_shelvedName))
+            for (final r in groups.shelved) r.id,
           if (nextOpened.contains(_readingsName))
             for (final r in groups.readings) r.id,
         ],
@@ -651,22 +668,30 @@ extension HubConfirmGroups on HubViewState {
 
   List<Widget> _proposalRows(ConfirmGroups groups) => [
     for (final (i, p) in groups.proposals.indexed)
-      _proposalRow(p, first: i == 0),
+      _proposalRow(p, groups.proposalInputs(p), first: i == 0),
   ];
 
-  Widget _proposalRow(ReviewCandidate item, {required bool first}) {
+  /// [inputs]は、もとのメモ（まとめた案の分も含む）。
+  Widget _proposalRow(
+    ReviewCandidate item,
+    Set<String> inputs, {
+    required bool first,
+  }) {
     final look = HubLook.of(context),
         review = repo.review,
         id = 'proposal:${item.id}',
         covers = review.groupMembers(item),
         similar = similarProjectTitles(review, [item, ...covers]),
-        blocker =
-            review.groupBlocker(item, covers) ?? review.approveBlocker(item),
-        refused = review.failedRequestIdFor(item.id) != null,
-        inputs = {
-          ...item.inputIds,
-          for (final cover in covers) ...cover.inputIds,
-        };
+        // 名前の同じ案をプロジェクトにする答えが反映されるまでは、まとめた答えを送れない（外す案を選べば送れる）。
+        held = review.groupBlocker(
+          item,
+          covers,
+        ),
+        // 名前の同じ案をまとめて決めた答えが反映されるまでは、プロジェクトにだけできない。
+        waiting = review.approveBlocker(
+          item,
+        ),
+        refused = review.failedRequestIdFor(item.id) != null;
     final sources = [
       for (final input in inputs) ?nextSource(input, item: item.title),
     ];
@@ -685,42 +710,46 @@ extension HubConfirmGroups on HubViewState {
       return result.saved;
     }
 
-    final many = covers.isEmpty ? '' : '同じ対象の案${covers.length + 1}件をまとめて決めます。';
+    // 一緒に決める案の名前。多いときは、先頭の3つと残りの件数にする。
+    final together = covers.isEmpty
+        ? null
+        : [
+            for (final cover in covers.take(3)) '「${clip(cover.title, 40)}」',
+            if (covers.length > 3) 'ほか${covers.length - 3}件',
+          ].join();
+    final many = together == null ? '' : '同じ対象の案の$togetherも、一緒に決めます。';
+    Widget line(String text, {Key? key, Color? color}) => Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Text(
+        text,
+        key: key,
+        style: look.noteStyle.copyWith(color: color ?? look.ink),
+      ),
+    );
     return _entry(
       id,
       first: first,
       name: item.id,
       title: item.title,
-      note: [
-        clip(item.claim, 160),
-        if (covers.isNotEmpty) '同じ対象の案${covers.length + 1}件をまとめています',
-      ].join('・'),
+      note: clip(item.claim, 160),
       more: [
+        if (together != null)
+          line('同じ対象の案の$togetherも、一緒に決めます。', key: Key('together-${item.id}')),
         if (similar.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              '似たプロジェクトがあります: ${similar.join('、')}',
-              key: Key('similar-${item.id}'),
-              style: look.noteStyle.copyWith(color: look.ink),
-            ),
+          line(
+            '似たプロジェクトがあります: ${similar.join('、')}',
+            key: Key('similar-${item.id}'),
           ),
-        if (refused)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              '前の答えは、受け付けられませんでした。もう一度答えてください。',
-              style: look.noteStyle.copyWith(color: look.shu),
-            ),
-          ),
-        if (blocker != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              '名前の同じ「${blocker.title}」の答えが反映されると、決められます。',
-              key: Key('blocked-${item.id}'),
-              style: look.noteStyle.copyWith(color: look.ink),
-            ),
+        if (refused) line('前の答えは、受け付けられませんでした。もう一度答えてください。', color: look.shu),
+        if (held != null)
+          line(
+            '名前の同じ「${held.title}」の答えが反映されると、決められます。先に決めるなら、「くわしく見る」で、一緒に決める案から外してください。',
+            key: Key('blocked-${item.id}'),
+          )
+        else if (waiting != null)
+          line(
+            '名前の同じ「${waiting.title}」の答えが反映されるまで、プロジェクトにはできません。',
+            key: Key('blocked-${item.id}'),
           ),
       ],
       sources: [
@@ -728,7 +757,7 @@ extension HubConfirmGroups on HubViewState {
           sourceView(source, key: const Key('confirm-source')),
       ],
       answers: [
-        if (blocker == null)
+        if (held == null && waiting == null)
           _choice(
             id,
             'proposal-make',
@@ -743,7 +772,7 @@ extension HubConfirmGroups on HubViewState {
           ),
       ],
       links: [
-        if (blocker == null)
+        if (held == null)
           _word(
             id,
             'proposal-drop',
@@ -869,29 +898,41 @@ extension HubConfirmGroups on HubViewState {
           ),
         ],
       ],
-      more: [if (item == null) Text('次の反映の後に決められます。', style: look.noteStyle)],
+      more: [
+        if (item == null)
+          Text(
+            row.pending != null
+                ? '反映されると、決められます。'
+                : 'Mac miniが一覧を作り直すと、決められます。',
+            style: look.noteStyle,
+          ),
+      ],
     );
   }
 
-  static const _readingsName = 'confirm-readings';
+  static const _shelvedName = 'confirm-shelved',
+      _readingsName = 'confirm-readings';
 
-  /// 決めることではない、AIの読み取り。いちばん下に畳み、行を押すと、ほかの行と同じ操作ができる。
-  Widget? _readings(ConfirmGroups groups, ColumnFrame frame) {
-    final rows = groups.readings;
+  /// いまは決めないものと、決めることではないAIの読み取り。いちばん下に畳み、行を押すと、ほかの行と同じ操作ができる。
+  Widget? _folded(
+    String name,
+    String title,
+    String note,
+    List<NextRow> rows,
+    NextView view,
+  ) {
     if (rows.isEmpty) return null;
-    final look = HubLook.of(context), view = listView(groups.openList, frame);
+    final look = HubLook.of(context);
     return Padding(
-      key: const ValueKey('part-readings'),
+      key: ValueKey('part-$name'),
       padding: EdgeInsets.only(top: look.touch ? 20 : 24),
       child: FocusBlock(
         child: HubFold(
-          'AIの読み取り ${rows.length}件',
-          tapKey: const Key(_readingsName),
-          open: nextOpened.contains(_readingsName),
+          '$title ${rows.length}件',
+          tapKey: Key(name),
+          open: nextOpened.contains(name),
           onChanged: (open) => refresh(() {
-            open
-                ? nextOpened.add(_readingsName)
-                : nextOpened.remove(_readingsName);
+            open ? nextOpened.add(name) : nextOpened.remove(name);
             if (!open && rows.any((r) => r.id == nextPicked)) nextPicked = null;
           }),
           children: [
@@ -902,10 +943,7 @@ extension HubConfirmGroups on HubViewState {
                 HubRow.overhang(look),
                 4,
               ),
-              child: PhraseText(
-                'AIがメモや作業の記録から読み取った現在地で、まだ確かめていないものです。決めることではないので、件数に入れていません。',
-                style: look.noteStyle,
-              ),
+              child: PhraseText(note, style: look.noteStyle),
             ),
             for (final row in rows) nextRow(row, view),
           ],

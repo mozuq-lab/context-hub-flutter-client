@@ -479,10 +479,48 @@ extension HubRepositoryNowItems on HubRepository {
             entry.itemKey = match.length == 1 ? match.single.key : null;
           }
         }
+        _joinTwinRows(project, j['items'] as List);
       } catch (_) {
         project.nowItems.clear();
         project.folds.clear();
         _problem(path);
+      }
+    }
+  }
+
+  /// 本体が「未解決」の欄の行の頭に付ける区分の語のうち、決めることではない読み取りに付くもの。
+  static const _readingLabels = ['未確認: ', '過去の報告との差異（矛盾・時点差は未確認）: '];
+
+  /// 同じメモの同じ文が、確かめていない現在地と決めることの両方に抜き出されると、NOWには区分の語だけが違う2行が載り、
+  /// 項目一覧には先の1件だけが載る（項目キーが同じため）。結び付かない行を残すと何も操作できないので、1行にまとめる。
+  /// 決めることの行を残し、項目もその区分の語で読む。[raws]は項目一覧の`items`（[HubProject.nowItems]と同じ並び）。
+  void _joinTwinRows(HubProject project, List<Object?> raws) {
+    final rows = project.sections['open']!;
+    for (final entry in rows.where((e) => e.itemKey == null).toList()) {
+      for (final (at, item) in project.nowItems.indexed) {
+        if (item.resolved || item.section != 'open' || item.action) continue;
+        final rest =
+                '${item.display.substring(item.label.length)} [${item.inputId}](',
+            label = [..._readingLabels, '未解決: ', '提案・判断待ち: ', '']
+                .where(
+                  (l) => l != item.label && entry.raw.startsWith('$l$rest'),
+                )
+                .firstOrNull;
+        if (label == null) continue;
+        final twin = rows.where((e) => e.itemKey == item.key).firstOrNull;
+        if (twin != null &&
+            (_readingLabels.contains(label) ||
+                !_readingLabels.contains(item.label))) {
+          rows.remove(entry);
+        } else {
+          rows.remove(twin);
+          entry.itemKey = item.key;
+          project.nowItems[at] = _nowItemRef({
+            ...raws[at] as Map<String, dynamic>,
+            'label': label,
+          });
+        }
+        break;
       }
     }
   }

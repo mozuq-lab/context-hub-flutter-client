@@ -25,13 +25,41 @@ final noticeMirrors = <NoticeListener>{};
 final noticeHeld = ValueNotifier(false);
 Object? _held;
 
-/// 最後に出した案内の文。
-GlobalKey? _box;
+/// いま出ている案内の文。画面を重ねて開いている間は、下の画面と上の画面の両方に同じ案内が出る。
+final _texts = <Element>[];
+
+/// 案内の文。どこに出ているかを、出ている間だけ[_texts]に残す。
+class _NoticeText extends StatefulWidget {
+  const _NoticeText(this.text);
+  final String text;
+
+  @override
+  State<_NoticeText> createState() => _NoticeTextState();
+}
+
+class _NoticeTextState extends State<_NoticeText> {
+  late final Element _element = context as Element;
+
+  @override
+  void initState() {
+    super.initState();
+    _texts.add(_element);
+  }
+
+  @override
+  void dispose() {
+    _texts.remove(_element);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PhraseText(widget.text);
+}
 
 /// 画面下の案内が、いま下の端から隠している高さ（出ていなければ0）。
 double noticeCover() {
   Element? face;
-  _box?.currentContext?.visitAncestorElements((e) {
+  _texts.lastOrNull?.visitAncestorElements((e) {
     if (e.widget is Material) face = e;
     return face == null;
   });
@@ -72,10 +100,9 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> notice(
   final messenger = ScaffoldMessenger.of(context)
     ..clearSnackBars()
     ..removeCurrentSnackBar();
-  final box = _box = GlobalKey();
   final shown = messenger.showSnackBar(
     SnackBar(
-      content: PhraseText(text, key: box),
+      content: _NoticeText(text),
       duration: shownFor,
       persist: persist,
       behavior: SnackBarBehavior.floating,

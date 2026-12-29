@@ -318,15 +318,14 @@ void main() {
       const difference = '過去の報告との差異（矛盾・時点差は未確認）: ';
       final seeds = [
         const Seed('紙の種類', kind: SeedKind.open),
-        const Seed('登録の画面ができた', kind: SeedKind.open, label: '未確認: ', day: 2),
+        const Seed('登録の画面ができた', kind: SeedKind.reading, day: 2),
         const Seed('前の版で動いた', kind: SeedKind.open, label: difference, day: 3),
         // 次の一手の読み取りは、今までどおり「やることの候補」に並ぶ。
         const Seed('写真を撮り直す', kind: SeedKind.unverified, day: 4),
         // 本人の印を付けたものは、本人のものとして並べる。
         Seed(
           '期日を付けた読み取り',
-          kind: SeedKind.open,
-          label: '未確認: ',
+          kind: SeedKind.reading,
           marks: dueMark('2026-12-10'),
           day: 5,
         ),
@@ -368,15 +367,104 @@ void main() {
 
     test('AIの読み取りしかなければ、「まだ決めていないこと」は並べない', () {
       final groups = ConfirmGroups(
-        _repo(
-          nextVault([
-            const Seed('登録の画面ができた', kind: SeedKind.open, label: '未確認: '),
-          ]),
-        ),
+        _repo(nextVault([const Seed('登録の画面ができた', kind: SeedKind.reading)])),
         now: nextNow,
       );
       expect(groups.present, isEmpty);
       expect(groups.readings, hasLength(1));
+    });
+
+    test('同じメモの同じ文が、現在地と決めることの両方に抜き出されていたら、決めることの1件にする', () {
+      const seeds = [
+        Seed('支払いは8月末', kind: SeedKind.reading),
+        Seed('紙の種類', kind: SeedKind.open, day: 2),
+      ];
+      final files = nextVault(seeds);
+      // 本体はNOWに2行載せ、項目一覧には先の1件（「未確認」）だけを載せる。
+      final now = '10_projects/$_project/NOW.md',
+          row = files[now]!
+              .split('\n')
+              .singleWhere((l) => l.startsWith('- 未確認: 支払いは8月末'));
+      for (final rows in [
+        [row, row.replaceFirst('未確認: ', '未解決: ')],
+        [row, row.replaceFirst('未確認: ', '提案・判断待ち: ')],
+      ]) {
+        final repo = _repo({
+              ...files,
+              now: files[now]!.replaceFirst(row, rows.join('\n')),
+            }),
+            groups = ConfirmGroups(repo, now: nextNow);
+        expect(
+          [for (final r in groups.open) (r.text, r.item?.key)],
+          [('支払いは8月末', seedKey(seeds, 0)), ('紙の種類', seedKey(seeds, 1))],
+        );
+        expect(groups.readings, isEmpty);
+        expect(groups.count(ConfirmGroup.open), 2);
+        // プロジェクトの画面にも、1行だけ並ぶ。
+        expect(repo.projects[_project]!.sections['open'], hasLength(2));
+      }
+    });
+
+    test('現在地と次の一手の両方に抜き出された文は候補に、処理記録が届くまでの文は決めることに置く', () {
+      const seeds = [
+        Seed('写真を撮り直す', kind: SeedKind.unverified),
+        Seed('登録の画面ができた', kind: SeedKind.reading, day: 2),
+      ];
+      final files = nextVault(seeds),
+          receipt = '90_system/receipts/${seedInput(0)}.json',
+          read = jsonDecode(files[receipt]!) as Map<String, dynamic>;
+      final extracted = (read['result'] as Map)['extracted'] as Map;
+      extracted['current'] = extracted['next'];
+      final both = ConfirmGroups(
+        _repo({...files, receipt: jsonEncode(read)}),
+        now: nextNow,
+      );
+      expect([for (final r in both.candidates) r.text], ['写真を撮り直す']);
+      expect([for (final r in both.readings) r.text], ['登録の画面ができた']);
+      // 処理記録が後から届く間は、何の文か分からないので、隠さずに並べる。
+      final late = ConfirmGroups(
+        _repo({...files}..remove('90_system/receipts/${seedInput(1)}.json')),
+        now: nextNow,
+      );
+      expect([for (final r in late.open) r.text], ['登録の画面ができた']);
+      expect(late.readings, isEmpty);
+    });
+
+    test('見直す日まで休ませた問いと、順番待ちの問いは、数えずに分けて持つ', () {
+      final seeds = [
+        const Seed('紙の種類', kind: SeedKind.open),
+        Seed(
+          '休ませた問い',
+          kind: SeedKind.question,
+          marks: dueMark(null, review: '2026-12-20'),
+          day: 2,
+        ),
+        const Seed('見積もりを取る', day: 3),
+        const Seed('順番待ちの問い', kind: SeedKind.question, day: 4),
+      ];
+      seeds[3] = Seed(
+        '順番待ちの問い',
+        kind: SeedKind.question,
+        marks: {
+          'after': {
+            'id': 'BLK-${'1' * 26}',
+            'items': [
+              {
+                'project_id': _project,
+                'item_key': seedKey(seeds, 2),
+                'section': 'next',
+                'text': seeds[2].text,
+                'input_id': seedInput(2),
+              },
+            ],
+          },
+        },
+        day: 4,
+      );
+      final groups = ConfirmGroups(_repo(nextVault(seeds)), now: nextNow);
+      expect([for (final r in groups.open) r.text], ['紙の種類']);
+      expect(groups.count(ConfirmGroup.open), 1);
+      expect([for (final r in groups.shelved) r.text], ['順番待ちの問い', '休ませた問い']);
     });
 
     test('見直していない「いつかやる」は、休むのをやめる日を決めたものを除いて数える', () {
