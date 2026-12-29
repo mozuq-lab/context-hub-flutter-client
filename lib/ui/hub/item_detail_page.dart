@@ -513,23 +513,28 @@ extension HubItemDetail on HubViewState {
                             style: theme.textTheme.bodyMedium,
                           ),
                         ),
-                        if (e.answerId case final answer?
-                            when repo.answerReversal(answer)?.state ==
-                                ReversalState.ready)
-                          HubLink(
-                            '元に戻す',
-                            key: Key('detail-undo-$answer'),
-                            semanticLabel: '元に戻す: ${e.label}',
-                            onPressed: c.saving || c.loading
-                                ? null
-                                : () => sendReversals(
-                                    context,
-                                    c,
-                                    [UndoAnswer(answer)],
-                                    item.shown,
-                                    vault: c.location?.identity,
-                                  ),
-                          ),
+                        if (e.answerId case final answer?)
+                          ?switch (repo.answerReversal(answer)?.state) {
+                            ReversalState.ready => HubLink(
+                              '元に戻す',
+                              key: Key('detail-undo-$answer'),
+                              semanticLabel: '元に戻す: ${e.label}',
+                              onPressed: c.saving || c.loading
+                                  ? null
+                                  : () => sendReversals(
+                                      context,
+                                      c,
+                                      [UndoAnswer(answer)],
+                                      item.shown,
+                                      vault: c.location?.identity,
+                                    ),
+                            ),
+                            ReversalState.sent => Text(
+                              '元に戻しています',
+                              style: noteStyle(context),
+                            ),
+                            _ => null,
+                          },
                       ],
                     ),
                   ),

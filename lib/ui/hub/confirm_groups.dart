@@ -12,7 +12,7 @@ import '../../core/decision_checks.dart'
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/next_list.dart';
-import '../../core/parser.dart' show clip;
+import '../../core/parser.dart' show clip, plainInline;
 import '../../core/repository.dart';
 import '../../core/review_candidates.dart';
 import '../dialogs/capture_dialog.dart' show showCapture;
@@ -654,7 +654,7 @@ extension HubConfirmGroups on HubViewState {
         record = view.record,
         id = 'answer:${record.resolution}',
         tag = record.resolution,
-        about = view.decided((t) => clip(t, 60)),
+        about = clip(plainInline(record.text), 60),
         limits = repo.intakeFeatures.decisionCheckLimits;
     ConfirmButton answer(String outcome, {String? checkOn}) => _choice(
       id,

@@ -280,6 +280,7 @@ const _chosen = {
   'item-unfold',
   'item-decision-mark',
   'candidate-decline',
+  'answer-undo',
   'memo-split',
   'organize-retry',
   'git-draft-dismiss',
