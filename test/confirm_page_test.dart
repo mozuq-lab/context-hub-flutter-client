@@ -689,6 +689,36 @@ void main() {
       expect(at('next-row-${seedTag(seeds, 2)}'), findsOneWidget);
     });
 
+    testWidgets('続けて押しても、詰まって上がってきた別の行には答えない', (t) async {
+      final seeds = [
+        for (final what in ['紙の色', '紙の厚さ', '表紙の絵', '配る日'])
+          Seed('$whatをどうするか', kind: SeedKind.question),
+      ];
+      final (_, access) = await startNext(t, seeds);
+      await openPage(t, 'review');
+      await press(t, at('confirm-group-open'));
+      await settleRows(t);
+      final first = t.getCenter(at('undecided-${seedTag(seeds, 0)}'));
+      expect(
+        t.getCenter(at('undecided-${seedTag(seeds, 1)}')).dx,
+        first.dx,
+        reason: '同じところに、次の行の同じ操作が上がってくる',
+      );
+      for (var i = 0; i < 5; i++) {
+        await t.tapAt(first);
+        await t.pump(const Duration(milliseconds: 60));
+      }
+      expect(access.requests, hasLength(1));
+      expect(at('undecided-${seedTag(seeds, 0)}'), findsNothing);
+      // 並びが落ち着けば、上がってきた行にも答えられる。
+      await settleRows(t);
+      expect(t.getCenter(at('undecided-${seedTag(seeds, 1)}')), first);
+      await t.tapAt(first);
+      await settleRows(t);
+      expect(access.requests, hasLength(2));
+      expect(at('undecided-${seedTag(seeds, 1)}'), findsNothing);
+    });
+
     testWidgets('「まだ決めていないこと」の「決めなくてよい」は1回で外し、取り消すと戻る', (t) async {
       final (_, access) = await startConfirm(t);
       await decide(t, 'open', 'undecided-$undecided');
