@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:context_hub_client/core/intake_features.dart'
     show unassignedScope;
 import 'package:context_hub_client/core/models.dart';
-import 'package:context_hub_client/core/parser.dart';
 
 import 'fixtures.dart';
 

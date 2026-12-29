@@ -167,7 +167,12 @@ extension HubNextPane on HubViewState {
       child: SingleChildScrollView(
         // 別の行を選んだら、先頭から見せる。
         key: ValueKey('next-pane:${row?.id}'),
-        padding: EdgeInsets.fromLTRB(side, roomy ? 46 : 40, side, 60),
+        padding: EdgeInsets.fromLTRB(
+          side,
+          (roomy ? 46 : 40) - (row == null ? 0 : _headInset),
+          side,
+          60,
+        ),
         child: row == null
             ? _idlePane(list)
             : _spaced([
@@ -179,6 +184,9 @@ extension HubNextPane on HubViewState {
       ),
     );
   }
+
+  /// 「閉じる」のボタンと題の1行目の中心をそろえるために、題の上に空ける幅（欄の上の余白から、同じ分だけ引く）。
+  double get _headInset => (HubLook.of(context).iconBox - 26) / 2;
 
   /// 縦に並べる。間は20。
   Widget _spaced(List<Widget> parts, {double gap = 20}) => Column(
@@ -275,6 +283,7 @@ extension HubNextPane on HubViewState {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SourceThread(
+            markHeight: look.iconBox,
             mark: row.question && !row.candidate
                 ? DiamondMark(
                     nextReported(row)
@@ -293,6 +302,7 @@ extension HubNextPane on HubViewState {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      SizedBox(height: _headInset),
                       Semantics(
                         header: true,
                         // 文の中のリンクは、ここから開けるようにする。
@@ -828,14 +838,6 @@ extension HubNextPane on HubViewState {
                   key: const Key('pane-proposal'),
                   style: look.noteStyle,
                 ),
-              HubLink(
-                '直してから確定',
-                key: const Key('pane-take-edit'),
-                size: look.small,
-                onPressed: blocked
-                    ? null
-                    : () => takeCandidate(row, edit: true),
-              ),
             ],
           ),
       ],
@@ -1157,12 +1159,27 @@ extension HubNextPane on HubViewState {
   /// 右の欄の終わりに置く、メモと詳しい画面への入口。
   List<Widget> _footer(NextRow row) {
     final item = row.item, look = HubLook.of(context);
-    if (item == null) return const [];
+    final edit = row.candidate && row.source != null
+        ? HubLink(
+            '直してから確定',
+            key: const Key('pane-take-edit'),
+            onPressed: busy || c.composing
+                ? null
+                : () => takeCandidate(row, edit: true),
+          )
+        : null;
+    if (item == null) {
+      return [
+        if (edit != null)
+          Align(alignment: AlignmentDirectional.centerStart, child: edit),
+      ];
+    }
     return [
       Wrap(
         spacing: 20,
         runSpacing: 4,
         children: [
+          ?edit,
           if (row.candidate && nextPaneOpen != 'more' && !nextLeaving(row))
             HubLink(
               'ほかの操作',
@@ -1361,7 +1378,12 @@ class NextSheet extends StatelessWidget {
                 ),
                 Flexible(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 26),
+                    padding: EdgeInsets.fromLTRB(
+                      20,
+                      look.touch ? 1 : 7,
+                      20,
+                      26,
+                    ),
                     child: body,
                   ),
                 ),

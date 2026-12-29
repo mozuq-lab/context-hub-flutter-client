@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:context_hub_client/core/intake_features.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/next_list.dart';
-import 'package:context_hub_client/core/parser.dart' show digest;
 import 'package:context_hub_client/core/repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
