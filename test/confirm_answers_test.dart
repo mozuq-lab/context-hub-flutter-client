@@ -299,9 +299,12 @@ void main() {
     final (_, access) = await startConfirm(t);
     await press(t, at('confirm-group-candidate'));
     await settleRows(t);
+    // 項目になっている行（「提案」の行は、行の名前に項目キーを使わない）。
     final rows = [
       for (final s in ConfirmSeed.values)
-        if (at('candidate-drop-${tagOf(s)}').evaluate().isNotEmpty) tagOf(s),
+        if (at('candidate-drop-${tagOf(s)}').evaluate().isNotEmpty &&
+            at('next-row-${tagOf(s)}').evaluate().isNotEmpty)
+          tagOf(s),
     ];
     expect(rows.length, greaterThan(1));
     await press(t, at('candidate-drop-${rows[0]}'));

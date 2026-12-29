@@ -164,10 +164,13 @@ void main() {
     await t.pumpAndSettle();
     expect(a.requests, hasLength(1));
     expect(find.widgetWithText(SnackBarAction, '取り消す'), findsOneWidget);
+    // AIが拾った行なので、候補を断る依頼になる。
     final meta = parseMarkdown(a.requests.values.single).meta;
-    expect(meta['project_id'], unassignedScope);
-    expect(meta['action'], 'exclude');
-    expect(meta['reason'], 'outdated');
+    expect(meta['operation'], 'candidate-decline');
+    expect(meta['action'], 'decline');
+    expect(meta['candidates'], [
+      {'project_id': unassignedScope, 'item_key': row.key},
+    ]);
     expect(t.takeException(), isNull);
   });
 

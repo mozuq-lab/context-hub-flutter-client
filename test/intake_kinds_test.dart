@@ -279,6 +279,7 @@ const _chosen = {
   'item-milestone',
   'item-unfold',
   'item-decision-mark',
+  'candidate-decline',
   'memo-split',
   'organize-retry',
   'git-draft-dismiss',
