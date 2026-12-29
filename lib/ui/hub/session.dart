@@ -21,6 +21,7 @@ class HubSession {
   final Map<String?, DayCloseDraft> _closing = {};
   final Map<String?, ConfirmSession> _confirm = {};
   final Map<(String?, String, String?), ProjectStatusDraft> _status = {};
+  final Map<(String?, String, String, String?), SettleDraft> _settling = {};
 
   /// Vaultごとの、最後の検索の条件（設定を開いて戻っても、書いた語と絞り込みを残す）。
   final Map<String?, SearchTerms> search = {};
@@ -39,6 +40,15 @@ class HubSession {
   ProjectStatusDraft status(String? vault, String project, String? to) =>
       _status.putIfAbsent((vault, project, to), ProjectStatusDraft.new);
 
+  /// [vault]の[project]の問い（項目キーが[item]）を決まったことにする画面の書きかけ。[chosen]は、決める選択肢の名前
+  /// （選択肢から選ばないときはnull）。
+  SettleDraft settling(
+    String? vault,
+    String project,
+    String item,
+    String? chosen,
+  ) => _settling.putIfAbsent((vault, project, item, chosen), SettleDraft.new);
+
   /// [vault]の「確認」で、あとに回したものと、今回の答え。
   ConfirmSession confirm(String? vault) =>
       _confirm.putIfAbsent(vault, ConfirmSession.new);
@@ -54,6 +64,55 @@ class HubSession {
     for (final draft in _status.values) {
       draft.note.dispose();
     }
+    for (final draft in _settling.values) {
+      draft.dispose();
+    }
+  }
+}
+
+/// 問いを決まったことにする画面の書きかけ。保存できなかったとき・外側を押すなどして閉じたとき・送った依頼を取り消したときに
+/// 残し、次に開いたときに続きから書ける。
+class SettleDraft {
+  /// 自分の言葉で書く、決めたことと、決めた理由。
+  final decided = TextEditingController(), reason = TextEditingController();
+
+  /// 答え合わせの日（YYYY-MM-DD）。
+  String? checkOn;
+
+  /// 続けて、決めたことを次の一手に足すか。
+  bool followUp = false;
+
+  /// 書いたことか、選んだ日があるか。
+  bool get written =>
+      decided.text.trim().isNotEmpty ||
+      reason.text.trim().isNotEmpty ||
+      checkOn != null;
+
+  /// 書きかけを捨てる（保存した後と、「やめる」を押したとき）。
+  void clear() {
+    decided.clear();
+    reason.clear();
+    checkOn = null;
+    followUp = false;
+  }
+
+  /// 送った依頼を取り消したので、書いたことを戻す。次のものを書き始めていたら、そのままにする。
+  void restore({
+    String? decided,
+    String? reason,
+    String? checkOn,
+    bool followUp = false,
+  }) {
+    if (written) return;
+    this.decided.text = decided ?? '';
+    this.reason.text = reason ?? '';
+    this.checkOn = checkOn;
+    this.followUp = followUp;
+  }
+
+  void dispose() {
+    decided.dispose();
+    reason.dispose();
   }
 }
 
@@ -240,6 +299,10 @@ class ConfirmSession {
     }
   }
 }
+
+/// 答えを送ったところが返す、「今回の答え」に残すもの。[said]は何と答えたか（nullなら、押したボタンの言葉）、
+/// [undone]は取り消せた後に行うこと（書いた文を戻すなど）。
+typedef AnswerSent = ({String? said, String? Function()? undone});
 
 /// 「今回の答え」の1件。[requests]は送った依頼のID（取り消せるかは、いまの反映の様子から引く）。
 class ConfirmAnswer {

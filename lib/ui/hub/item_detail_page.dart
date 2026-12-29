@@ -416,7 +416,7 @@ extension HubItemDetail on HubViewState {
                   extra: item.choosing
                       ? [
                           ...optionsDetail(
-                            scope,
+                            project,
                             item,
                             // 統合済みのプロジェクトの項目は、統合先で決める（本体が断るため）。
                             decidable: !closed && !project.merged,

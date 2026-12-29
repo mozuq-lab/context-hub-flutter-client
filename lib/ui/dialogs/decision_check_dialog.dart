@@ -11,8 +11,8 @@ import '../undo.dart';
 import 'capture_dialog.dart' show showCapture;
 import 'preset_date_field.dart';
 
-/// 決めたことの答え合わせのダイアログ: 解決にするときの「答え合わせの日」の欄（[DecisionCheckDateField]）、
-/// 未解決を解決にする確認（[ResolveDialog]）、答え合わせに答える（[DecisionCheckAnswerDialog]と[answerDecisionCheck]）。
+/// 決めたことの答え合わせのダイアログ: 決まったことにするとき（`settle_dialog.dart`）の「答え合わせの日」の欄
+/// （[DecisionCheckDateField]）と、答え合わせに答える（[DecisionCheckAnswerDialog]と[answerDecisionCheck]）。
 /// AIは評価しない。答えとひとことは本人が選び・書いたものだけを送る。
 
 /// 答え合わせの日の欄。付けない・既定の候補（解決した日から1か月後・3か月後など）・日付を選ぶ。
@@ -45,99 +45,6 @@ class DecisionCheckDateField extends StatelessWidget {
     note: none
         ? 'この日に「確認」と週次レビューで「どうだった？」と聞きます。よかった・まずかった・まだ分からないを選んで、ひとことを残せます。'
         : null,
-  );
-}
-
-/// 未解決を解決にする確認。本体が答え合わせに対応していれば、答え合わせの日を選べる。
-/// 「解決にする」で、選んだ日（なければnull）と、続けて次の一手を足すか（[followUp]のときだけ選べる）を返し、やめたらnull。
-class ResolveDialog extends StatefulWidget {
-  const ResolveDialog({
-    super.key,
-    required this.item,
-    required this.limits,
-    this.followUp = false,
-  });
-  final NowItemRef item;
-  final DecisionCheckLimits limits;
-
-  /// 「決めたことを次の一手に足す」を選べる。
-  final bool followUp;
-
-  @override
-  State<ResolveDialog> createState() => _ResolveDialogState();
-}
-
-class _ResolveDialogState extends State<ResolveDialog> {
-  String? checkOn;
-  bool followUp = false;
-
-  @override
-  Widget build(BuildContext context) => HubAlertDialog(
-    key: const Key('resolve-dialog'),
-    title: const Text('決まったことにする'),
-    onClose: () => Navigator.pop(context),
-    content: SizedBox(
-      width: 520,
-      child: DialogScroll(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(widget.item.shown),
-            const SizedBox(height: 8),
-            const Text(
-              'この問いを、片付けたことへ移すよう依頼します。元のメモは変わりません。',
-            ),
-            const SizedBox(height: 16),
-            DecisionCheckDateField(
-              value: checkOn,
-              limits: widget.limits,
-              onChanged: (v) => setState(() => checkOn = v),
-            ),
-            if (widget.followUp)
-              FollowUpCheck(
-                value: followUp,
-                onChanged: (v) => setState(() => followUp = v),
-              ),
-          ],
-        ),
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('やめる'),
-      ),
-      FilledButton(
-        key: const Key('confirm-action'),
-        onPressed: () => Navigator.pop(context, (
-          checkOn: checkOn,
-          followUp: followUp,
-        )),
-        child: const Text('決まったことにする'),
-      ),
-    ],
-  );
-}
-
-/// 決まったことにした後、続けて「次の一手を足す」を開くかの選択。
-class FollowUpCheck extends StatelessWidget {
-  const FollowUpCheck({
-    super.key,
-    required this.value,
-    required this.onChanged,
-  });
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) => CheckboxListTile(
-    key: const Key('resolve-follow-up'),
-    contentPadding: EdgeInsets.zero,
-    controlAffinity: ListTileControlAffinity.leading,
-    title: const Text('続けて、決めたことを次の一手に足す'),
-    value: value,
-    onChanged: (v) => onChanged(v ?? false),
   );
 }
 

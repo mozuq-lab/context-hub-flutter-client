@@ -3,14 +3,10 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
-import '../../storage/capture_service.dart' show CaptureResult;
 import '../notice.dart';
 import '../parts.dart';
 import '../save_checks.dart';
 import '../undo.dart';
-import '../../core/decision_checks.dart' show DecisionCheckLimits;
-import '../hub/action_add.dart';
-import 'decision_check_dialog.dart' show DecisionCheckDateField, FollowUpCheck;
 
 /// 選択肢の数と各欄の文字数の上限（本体の`item_options`）。
 typedef OptionsLimits = ({
@@ -262,151 +258,6 @@ class _OptionsDialogState extends State<OptionsDialog> {
   }
 }
 
-/// 選択肢から1つを選んで決める（理由は任意）。結果は理由（なければnull）を包んだ記録。やめたらnull。
-class DecisionDialog extends StatefulWidget {
-  const DecisionDialog({
-    super.key,
-    required this.item,
-    required this.chosen,
-    required this.reasonMaxChars,
-    this.initialReason,
-    this.checkLimits,
-    this.initialCheckOn,
-    this.followUp = false,
-    this.initialFollowUp = false,
-  });
-  final NowItemRef item;
-  final ItemOption chosen;
-  final int reasonMaxChars;
-
-  /// 本体が答え合わせに対応していれば、その上限（答え合わせの日を選べる）。対応前の本体はnull。
-  final DecisionCheckLimits? checkLimits;
-
-  /// 最初に選んでおく答え合わせの日（秘密情報の確認から戻ったとき）。
-  final String? initialCheckOn;
-
-  /// 「決めたことを次の一手に足す」を選べるか・最初から選んでおくか。
-  final bool followUp, initialFollowUp;
-
-  /// 最初に入れておく理由（秘密情報の確認から戻ったときの、前に書いた内容）。
-  final String? initialReason;
-
-  @override
-  State<DecisionDialog> createState() => _DecisionDialogState();
-}
-
-class _DecisionDialogState extends State<DecisionDialog> {
-  late final reason = TextEditingController(text: widget.initialReason ?? '');
-  late String? checkOn = widget.initialCheckOn;
-  late bool followUp = widget.initialFollowUp;
-
-  @override
-  void dispose() {
-    reason.dispose();
-    super.dispose();
-  }
-
-  String? get problem {
-    final v = _value(reason);
-    return v == null || validOptionText(v, widget.reasonMaxChars)
-        ? null
-        : '1行・${widget.reasonMaxChars}文字以内で入力してください。';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final others = [
-      for (final o in widget.item.options)
-        if (o.label != widget.chosen.label) o.label,
-    ];
-    return HubAlertDialog(
-      key: const Key('decision-dialog'),
-      title: Text('「${widget.chosen.label}」にする'),
-      onClose: () => Navigator.pop(context),
-      content: SizedBox(
-        width: 520,
-        child: DialogScroll(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(widget.item.shown, style: noteStyle(context)),
-              const SizedBox(height: 8),
-              Text(
-                'この問いを「${widget.chosen.label}」に決めて、経緯に残します。${others.isEmpty ? '' : '見送った案（${others.join('・')}）も一緒に残ります。'}',
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                key: const Key('decision-reason'),
-                controller: reason,
-                autofocus: true,
-                decoration: InputDecoration(
-                  labelText: '決めた理由（任意）',
-                  hintText: '例: 先方の都合に合わせやすいため',
-                  counterText:
-                      '${reason.text.trim().length}/${widget.reasonMaxChars}',
-                  errorText: problem,
-                  errorMaxLines: 2,
-                ),
-                onChanged: (_) => setState(() {}),
-              ),
-              if (widget.checkLimits case final limits?) ...[
-                const SizedBox(height: 16),
-                DecisionCheckDateField(
-                  value: checkOn,
-                  limits: limits,
-                  onChanged: (v) => setState(() => checkOn = v),
-                ),
-              ],
-              if (widget.followUp)
-                FollowUpCheck(
-                  value: followUp,
-                  onChanged: (v) => setState(() => followUp = v),
-                ),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('やめる'),
-        ),
-        FilledButton(
-          key: const Key('decision-submit'),
-          onPressed: problem == null
-              ? () => Navigator.pop(context, (
-                  reason: _value(reason),
-                  checkOn: checkOn,
-                  followUp: followUp,
-                ))
-              : null,
-          child: const Text('決める'),
-        ),
-      ],
-    );
-  }
-}
-
-Future<bool> _send(
-  BuildContext context,
-  HubController c,
-  Future<CaptureResult> Function() send,
-  String saved, {
-  ReportedItem? reported,
-}) async {
-  try {
-    final result = await send();
-    if (context.mounted) {
-      requestNotice(context, c, result, saved, reported: reported);
-    }
-    return result.saved;
-  } catch (e) {
-    if (context.mounted) notice(context, HubController.message(e));
-    return false;
-  }
-}
-
 /// 未解決に選択肢を並べる・直す依頼をする。名前・良い点・気になる点に秘密情報らしい文字列があれば、保存の前に知らせる。
 Future<void> editItemOptions(
   BuildContext context,
@@ -444,12 +295,18 @@ Future<void> editItemOptions(
     next = checked;
     break;
   }
-  await _send(
-    context,
-    c,
-    () => c.requestItemOptions(projectId, item.key, next),
-    '選択肢の依頼を保存しました。Mac miniで処理されると反映されます。',
-  );
+  try {
+    final result = await c.requestItemOptions(projectId, item.key, next);
+    if (!context.mounted) return;
+    requestNotice(
+      context,
+      c,
+      result,
+      '選択肢の依頼を保存しました。Mac miniで処理されると反映されます。',
+    );
+  } catch (e) {
+    if (context.mounted) notice(context, HubController.message(e));
+  }
 }
 
 /// 名前・良い点・気になる点を確かめ、保存する並び（伏せ字にしたもの、またはそのまま）を返す。
@@ -489,91 +346,4 @@ Future<List<ItemOption>?> _checkOptionSecrets(
     return null;
   }
   return result;
-}
-
-/// 選択肢から1つを選び、理由を添えて未解決を解決にする依頼をする。理由は保存の前に秘密情報らしい文字列を確かめる。
-Future<void> decideItemOption(
-  BuildContext context,
-  HubController c,
-  String projectId,
-  NowItemRef item,
-  ItemOption chosen,
-) async {
-  final repo = c.repository;
-  final limit = repo?.intakeFeatures.optionsLimits?.reasonMaxChars;
-  if (repo == null || limit == null) return;
-  String? initial;
-  String? reason;
-  String? checkOn;
-  var followUp = false;
-  final project = repo.projects[projectId],
-      canFollowUp =
-          project != null && project.active && repo.intakeFeatures.actions;
-  final checkLimits = repo.intakeFeatures.decisionChecks
-      ? repo.intakeFeatures.decisionCheckLimits
-      : null;
-  while (true) {
-    final value = await showDialog<
-      ({String? reason, String? checkOn, bool followUp})
-    >(
-      context: context,
-      // 書きかけの理由を、枠の外のタップで失わない（閉じるのは「やめる」と×）。
-      barrierDismissible: false,
-      builder: (_) => DecisionDialog(
-        item: item,
-        chosen: chosen,
-        reasonMaxChars: limit,
-        initialReason: initial,
-        checkLimits: checkLimits,
-        initialCheckOn: checkOn,
-        followUp: canFollowUp,
-        initialFollowUp: followUp,
-      ),
-    );
-    if (value == null || !context.mounted) return;
-    reason = value.reason;
-    checkOn = value.checkOn;
-    followUp = value.followUp;
-    if (reason == null) break;
-    final checked = await checkSecretsBeforeSave(
-      context,
-      reason,
-      secrets: repo.secretPolicy,
-    );
-    if (!context.mounted) return;
-    if (checked == null) {
-      initial = reason;
-      continue;
-    }
-    if (!validOptionText(checked, limit)) {
-      notice(context, '伏せ字にすると$limit文字を超えます。理由を短くしてください。');
-      initial = reason;
-      continue;
-    }
-    reason = checked;
-    break;
-  }
-  final saved = await _send(
-    context,
-    c,
-    () => c.requestItemResolution(
-      projectId,
-      item.key,
-      'resolve',
-      chosen: chosen.label,
-      decisionReason: reason,
-      checkOn: checkOn,
-    ),
-    '「${chosen.label}」に決めました。反映されると、経緯に残ります。',
-    reported: reportedItem(projectId, item),
-  );
-  // 決めた案の名前から書き始める（やることの形に、本人が直す）。
-  if (saved && followUp && context.mounted) {
-    await showActionAdd(
-      context,
-      c,
-      project: project,
-      initialTexts: [chosen.label],
-    );
-  }
 }

@@ -108,12 +108,13 @@ extension HubConfirmCard on HubViewState {
     } catch (e) {
       if (mounted) notice(context, HubController.message(e));
     }
-    if (done != true && saved.isEmpty) return false;
+    final words = done is AnswerSent ? done : null;
+    if (done != true && words == null && saved.isEmpty) return false;
     session.answers.insert(
       0,
-      ConfirmAnswer(done is String ? done : said, about, [
+      ConfirmAnswer(done is String ? done : words?.said ?? said, about, [
         for (final r in saved) r.requestId,
-      ], undone: undone),
+      ], undone: words?.undone ?? undone),
     );
     return c.location?.identity == vault;
   }

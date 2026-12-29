@@ -11,6 +11,7 @@ import '../parts.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_action_list.dart';
+import 'item_actions.dart';
 
 /// 未解決に並べる選択肢（本体のitem-options）。行の「…」の「選択肢を並べる」・行の下の選択肢の名前と、
 /// 項目の詳細の選択肢の欄（良い点・気になる点と「これにする」）。選択肢はNOW.mdには個数だけが載る。
@@ -102,14 +103,13 @@ extension HubItemOptions on HubViewState {
   /// 項目の詳細の選択肢の欄に並べる、選択肢ごとの良い点・気になる点と「これにする」。
   /// [decidable]は決められる状態か（片付いていない・ほかの報告や選択肢の依頼が反映待ちでない）。
   List<Widget> optionsDetail(
-    String scope,
+    HubProject project,
     NowItemRef item, {
     required bool decidable,
   }) {
     final theme = Theme.of(context);
     final canDecide =
         decidable &&
-        scope != unassignedScope &&
         repo.intakeFeatures.options &&
         repo.optionsRequestIdFor(item.key) == null;
     return [
@@ -142,7 +142,7 @@ extension HubItemOptions on HubViewState {
                   key: Key('detail-option-choose-$i'),
                   onPressed: busy
                       ? null
-                      : () => decideItemOption(context, c, scope, item, o),
+                      : () => settleItem(project, item, chosen: o),
                   child: const Text('これにする'),
                 ),
             ],

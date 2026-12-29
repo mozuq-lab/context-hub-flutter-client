@@ -130,7 +130,7 @@ extension HubProjectActions on HubViewState {
     );
     if (!root.mounted) return null;
     if (choice == null) {
-      if (draft.written) notice(root, '書いたことは、残してあります。もう一度開くと、続きから書けます。');
+      if (draft.written) notice(root, keptNotice);
       return null;
     }
     // 残っていた項目のうち、送れたもの。
@@ -227,7 +227,7 @@ extension HubProjectActions on HubViewState {
                     resumeOn: choice.resumeOn,
                     items: choice.items,
                   );
-                  return '取り消しました。書いたことは、もう一度開くと残っています。';
+                  return restoredNotice;
                 },
         );
       }

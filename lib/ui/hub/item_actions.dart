@@ -12,12 +12,12 @@ import '../../core/repository.dart';
 import '../../storage/capture_service.dart' show CaptureResult;
 import '../dialogs/blocks_dialog.dart';
 import '../dialogs/contexts_dialog.dart';
-import '../dialogs/decision_check_dialog.dart';
 import '../dialogs/effort_dialog.dart';
 import '../dialogs/exclude_dialog.dart';
 import '../dialogs/item_references_dialog.dart';
 import '../dialogs/project_create_dialog.dart';
 import '../dialogs/schedule_dialog.dart';
+import '../dialogs/settle_dialog.dart';
 import '../dialogs/steps_dialog.dart';
 import '../dialogs/wait_dialog.dart';
 import '../notice.dart';
@@ -27,6 +27,7 @@ import 'action_add.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'next_row.dart' show nextDate;
+import 'session.dart' show AnswerSent;
 
 /// 次の一手・まだ決めていないことの項目への操作（完了・外す・期日・手間・札・手順・返事待ち・先に済ませること・
 /// 足すと移す）。
@@ -39,54 +40,41 @@ extension HubItemActions on HubViewState {
       item.repeating ||
       c.confirmComplete;
 
-  Future<void> reportItem(
+  /// 項目を片付ける・元に戻す報告をする。プロジェクトの「まだ決めていないこと」を決まったことにするときは、本体が対応していれば、
+  /// 決めたこと・理由・答え合わせの日を聞く（送れたら、「今回の答え」に残すものを返す）。
+  Future<Object?> reportItem(
     HubProject project,
     NowItemRef item,
     String action,
   ) async {
+    final features = repo.intakeFeatures;
+    if (action == 'resolve' &&
+        item.section == 'open' &&
+        !item.repeating &&
+        project.id != unassignedScope &&
+        (features.decided || features.decisionChecks)) {
+      return settleItem(project, item);
+    }
     final resolve = action == 'resolve',
         resolveLabel = item.repeating
             ? '繰り返しをやめる'
             : item.section == 'next'
             ? '完了にする'
             : '決まったことにする';
-    // プロジェクトの「まだ決めていないこと」を決まったことにするときは、本体が対応していれば答え合わせの日を選べる。
-    final checkLimits = repo.intakeFeatures.decisionChecks
-        ? repo.intakeFeatures.decisionCheckLimits
-        : null;
-    String? checkOn;
-    var followUp = false;
-    if (resolve &&
-        item.section == 'open' &&
-        !item.repeating &&
-        project.id != unassignedScope &&
-        checkLimits != null) {
-      final choice = await showDialog<({String? checkOn, bool followUp})>(
-        context: context,
-        builder: (_) => ResolveDialog(
-          item: item,
-          limits: checkLimits,
-          followUp: project.active && repo.intakeFeatures.actions,
-        ),
-      );
-      if (choice == null || !mounted) return;
-      checkOn = choice.checkOn;
-      followUp = choice.followUp;
-    } else if (_confirms(item, action) &&
+    if (_confirms(item, action) &&
         !await confirmAction(
           resolve ? resolveLabel : '元に戻す',
           '${item.shown}\n\n${resolve ? 'この項目を、片付けたことへ移すよう依頼します。元のメモは変わりません。' : 'この項目を元の欄へ戻すよう依頼します。${reopenNote(repo, project.id, item)}'}',
           resolve ? resolveLabel : '戻す',
         )) {
-      return;
+      return null;
     }
-    if (!mounted) return;
+    if (!mounted) return null;
     try {
       final result = await c.requestItemResolution(
         project.id,
         item.key,
         action,
-        checkOn: checkOn,
       );
       if (mounted) {
         requestNotice(
@@ -96,15 +84,31 @@ extension HubItemActions on HubViewState {
           settledNotice(item, action),
           reported: resolve ? reportedItem(project.id, item) : null,
         );
-        // 決めたことを、続けて次の一手に足す（書かずにやめても、決まった報告はそのまま）。
-        if (followUp && result.saved) {
-          await addAction(project: project, initialTexts: const []);
-        }
       }
     } catch (e) {
       if (mounted) notice(context, HubController.message(e));
     }
+    return null;
   }
+
+  /// プロジェクトの問いを、決まったことにする（[chosen]は、並べた選択肢から選んだもの）。送れたら、「今回の答え」に残すものを返す。
+  Future<AnswerSent?> settleItem(
+    HubProject project,
+    NowItemRef item, {
+    ItemOption? chosen,
+  }) => settleQuestion(
+    context,
+    c,
+    project,
+    item,
+    chosen: chosen,
+    draft: widget.session.settling(
+      c.location?.identity,
+      project.id,
+      item.key,
+      chosen?.label,
+    ),
+  );
 
   /// 手間の目安を選んで依頼する。目安は本人が選び、AIは推測しない。[projectId]は項目の置き場（プロジェクト未定もある）。
   Future<void> effortItem(String projectId, NowItemRef item) async {

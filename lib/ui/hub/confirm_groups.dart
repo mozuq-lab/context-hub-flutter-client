@@ -875,7 +875,10 @@ extension HubConfirmGroups on HubViewState {
     final asked = item != null && repo.optionsRequestIdFor(item.key) != null,
         options = item != null && item.choosing && !asked
             ? item.options
-            : const <ItemOption>[];
+            : const <ItemOption>[],
+            // 決めたことを、自分の言葉で書いて残せるか（プロジェクトの問いだけ）。
+            writes =
+            row.project != null && repo.intakeFeatures.decided;
     return _entry(
       row.id,
       first: first,
@@ -912,11 +915,12 @@ extension HubConfirmGroups on HubViewState {
           _choice(
             row.id,
             'decided',
-            '決まった',
+            writes ? '決めたことを書く' : '決まった',
             about,
             () => row.project == null
                 ? reportUnassigned(item, 'resolve')
                 : reportItem(row.project!, item, 'resolve'),
+            said: '決まったことにした',
           ),
       ],
       links: [
@@ -936,6 +940,16 @@ extension HubConfirmGroups on HubViewState {
               () => editItemOptions(context, c, row.scope, item),
               tag: tag,
               said: '選択肢を並べた',
+            ),
+          if (options.isNotEmpty && writes)
+            _word(
+              row.id,
+              'decided-other',
+              '別のことに決めた',
+              about,
+              () => settleItem(row.project!, item),
+              tag: tag,
+              said: '決まったことにした',
             ),
           _word(
             row.id,
@@ -1046,7 +1060,7 @@ extension HubConfirmGroups on HubViewState {
         row.id,
         '「${clip(option.label, 40)}」に決めた',
         clip(row.shown, 60),
-        () => decideItemOption(context, c, row.scope, item, option),
+        () => settleItem(row.project!, item, chosen: option),
       );
 
   /// 決めなくてよいとして外す（AIには読み直させない）。
