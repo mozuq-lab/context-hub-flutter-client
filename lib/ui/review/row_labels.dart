@@ -71,7 +71,7 @@ String policyNote(ReviewRepository r, ReviewCandidate i) {
   final review = i.policyReview;
   if (!i.keepable || review == null) return '';
   if (r.policyKeepRequestIdFor(i.id) != null) {
-    return '\n「まだ有効」を依頼済み・Mac miniの記録待ち';
+    return '\n「まだ有効」と記録（反映待ち）';
   }
   return review.due
       ? '\n見直す時期（${review.confirmedAt == null ? '決めて' : '前回確かめて'}から${review.days}日）'
@@ -82,7 +82,7 @@ String policyNote(ReviewRepository r, ReviewCandidate i) {
 String requestNote(ReviewRepository r, ReviewCandidate i) => !i.rejectable
     ? ''
     : r.requestIdFor(i.id) != null
-    ? '\n依頼保存済み・Mac miniの判断待ち'
+    ? '\n決めたことは反映待ち'
     : r.failedRequestIdFor(i.id) != null
     ? '\n前の依頼は受け付けられませんでした'
     : r.groupMembers(i).any((m) => r.failedRequestIdFor(m.id) != null)

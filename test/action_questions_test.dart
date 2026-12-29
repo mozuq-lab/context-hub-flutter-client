@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/intake_features.dart';
@@ -13,6 +14,7 @@ import 'package:context_hub_client/ui/app.dart';
 import 'actions_test.dart' show withRequest;
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
 
@@ -81,7 +83,7 @@ void main() {
     );
     expect(
       pending.intake.firstWhere((i) => i.id == saved.requestId).title,
-      startsWith('「まだ決めていないこと」への追加: 会場をどこにするか'),
+      startsWith('まだ決めていないことに足す: 会場をどこにするか'),
     );
 
     final synced = HubRepository(
@@ -108,7 +110,7 @@ void main() {
     );
     expect(
       synced.intake.firstWhere((i) => i.id == saved.requestId).detail,
-      '「まだ決めていないこと」にMac miniが追加しました。',
+      'Mac miniが、「まだ決めていないこと」に足しました。',
     );
   });
 
@@ -137,7 +139,9 @@ void main() {
     }
   });
 
-  testWidgets('「次の一手を追加」で未解決に切り替えて足し、載ったら「選択肢を並べる」を案内する', (tester) async {
+  testWidgets('「次の一手を足す」で「まだ決めていないこと」に切り替えて足し、載ったら「選択肢を並べる」を案内する', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1280, 1600);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -165,7 +169,13 @@ void main() {
     expect(find.byKey(const Key('action-effort-quick')), findsOneWidget);
     await tester.tap(find.byKey(const Key('action-section-open')));
     await tester.pumpAndSettle();
-    expect(find.text('「まだ決めていないこと」に追加'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('action-dialog')),
+        matching: find.text('決めたいことを足す'),
+      ),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('action-effort-quick')), findsNothing);
     await tester.enterText(find.byKey(const Key('action-text')), '会場をどこにするか');
     await tester.pumpAndSettle();
@@ -175,7 +185,7 @@ void main() {
     expect(parseMarkdown(request.value).meta['meta'], {
       'action_section': 'open',
     });
-    expect(find.textContaining('「まだ決めていないこと」への追加を保存しました。'), findsOneWidget);
+    expect(find.textContaining('「まだ決めていないこと」に足しました。'), findsOneWidget);
 
     // 反映待ちの間も、未解決の欄に示す。
     access.current = fixture({
@@ -186,17 +196,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(Key('pending-action-${request.key}')), findsOneWidget);
     expect(c.hasOptionsOffer, isTrue);
-    // 「次の一手」の画面の「未解決」にも、反映待ちの問いを出して数える。
-    c.openPage('next');
+    // 「反映待ち」と、「確認」の「まだ決めていないこと」にも並ぶ。
+    await tapShown(tester, find.byKey(const Key('nav-sync')));
+    expect(find.byKey(Key('sync-item-${request.key}')), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('next-section')),
-        matching: find.textContaining('まだ決めていないこと'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byKey(Key('pending-action-${request.key}')), findsOneWidget);
+    expect(find.byKey(const Key('sync-panel')), findsNothing);
+    await openPage(tester, 'review');
+    final undecided = find.byKey(const Key('confirm-group-open'));
+    await showInNext(tester, undecided);
+    await tapShown(tester, undecided);
+    await settleRows(tester);
+    expect(find.text('会場をどこにするか'), findsOneWidget);
     c.openPage('project:$projectId');
     await tester.pumpAndSettle();
 

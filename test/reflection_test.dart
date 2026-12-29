@@ -156,6 +156,9 @@ void main() {
   String label(WidgetTester tester) =>
       tester.widget<Text>(find.byKey(const Key('sync-label'))).data!;
 
+  /// 左下の、朱の「失敗 N件」。失敗がなければ行ごと出ない。
+  final failures = find.byKey(const Key('nav-failures'));
+
   /// 取り消せる依頼を1件送る（1行目の行の完了）。
   Future<String> send(WidgetTester tester, SeedAccess access, int index) async {
     await press(tester, find.byKey(Key('resolve-${seedTag(_seeds, index)}')));
@@ -216,18 +219,29 @@ void main() {
       access.files = _unread(access.files, 2);
       await c.reload();
       await tester.pumpAndSettle();
-      expect(label(tester), '失敗 2件');
+      // 失敗は、反映の様子とは別の行に、朱で出す。
+      expect(
+        find.descendant(of: failures, matching: find.text('失敗 2件')),
+        findsOne,
+      );
+      expect(label(tester), '反映待ちなし');
       await tester.tap(find.byKey(const Key('nav-sync')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('受け付けられなかったものが1件あります。'), findsOne);
-      await press(tester, find.byKey(Key('sync-unread-${seedInput(2)}')));
-      // メモを開くと、読み直しを頼める。
+      expect(
+        find.text('受け付けられなかったものが1件あります。AIが読めなかったメモが1件あります。「確認」で、理由を読んでやり直せます。'),
+        findsOne,
+      );
+      await press(tester, find.byKey(const Key('sync-review')));
       expect(panel, findsNothing);
-      expect(topTitle(tester), isNot('次の一手'));
-      await tester.tap(find.byKey(const Key('nav-sync')));
-      await tester.pumpAndSettle();
-      await press(tester, find.byKey(const Key('sync-refused')));
-      expect(topTitle(tester), '反映待ち');
+      expect(topTitle(tester), '確認');
+      expect(
+        tester.widget<Text>(find.byKey(const Key('confirm-kind'))).data,
+        startsWith('受け付けられませんでした'),
+      );
+      // 左下の行を押しても、同じところへ移る。
+      await openPage(tester, 'next');
+      await press(tester, failures);
+      expect(topTitle(tester), '確認');
       expect(tester.takeException(), isNull);
     });
 
@@ -274,7 +288,7 @@ void main() {
         expect(find.byKey(const Key('sync-failures')), findsNothing);
         expect(
           tester.widget<PhraseText>(note).data,
-          '反映を待っているものはありません。ほかの端末の分など、片付いていないものが1件、「反映待ち」にあります。',
+          '反映を待っているものはありません。ほかの端末の分など、片付いていないものが1件、送ったものの一覧にあります。',
         );
         await tester.tapAt(const Offset(900, 60));
         await tester.pumpAndSettle();
@@ -299,7 +313,7 @@ void main() {
       access.refuse(id);
       await c.reload();
       await tester.pumpAndSettle();
-      expect(label(tester), '失敗 1件');
+      expect(failures, findsOne);
       // 同じ依頼を、ほかの端末が保存していたことにする。
       final other = id.replaceRange(
         id.length - 1,
@@ -313,6 +327,7 @@ void main() {
       await c.reload();
       await tester.pumpAndSettle();
       expect(c.repository!.intake.single.state, 'rejected');
+      expect(failures, findsNothing);
       expect(label(tester), '反映待ちなし');
       await tester.tap(find.byKey(const Key('nav-sync')));
       await tester.pumpAndSettle();
@@ -331,7 +346,7 @@ void main() {
       expect(find.byKey(const Key('sync-unconfirmed')), findsOne);
       final line = find.byKey(Key('sync-item-$id'));
       expect(
-        find.descendant(of: line, matching: find.text('保存の確認待ち')),
+        find.descendant(of: line, matching: find.text('保存を確かめていません')),
         findsOne,
       );
       expect(find.byKey(Key('sync-withdraw-$id')), findsNothing);
@@ -422,14 +437,18 @@ void main() {
       expect(label(tester), '34時間、反映なし');
       await tester.tap(find.byKey(const Key('nav-sync')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('34時間返事がありません'), findsOne);
+      final late = find.descendant(
+        of: panel,
+        matching: find.textContaining('34時間返事がありません'),
+      );
+      expect(late, findsOne);
       expect(find.byKey(const Key('sync-last')), findsOne);
       // 読み直している間も、遅れていることの知らせは消えない。
       access.delay = const Duration(milliseconds: 400);
       await tester.tap(find.byKey(const Key('sync-reload')));
       await passTime(tester, const Duration(milliseconds: 200));
       expect(find.text('読み込んでいます…'), findsOne);
-      expect(find.textContaining('34時間返事がありません'), findsOne);
+      expect(late, findsOne);
       expect(label(tester), '34時間、反映なし');
       access.delay = Duration.zero;
       await tester.pumpAndSettle();
@@ -441,7 +460,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('件数が多ければ12件まで並べ、残りは「保存と反映」で見る', (tester) async {
+    testWidgets('件数が多ければ12件まで並べ、残りは送ったものの一覧で見る', (tester) async {
       final (c, access) = await startNext(tester, _seeds);
       final id = await send(tester, access, 0), raw = access.requests[id]!;
       const letters = 'ABCDEFGHJKMNPQ';
@@ -501,7 +520,10 @@ void main() {
       );
       expect(find.byKey(const Key('sync-label')), findsNothing);
       // 本文の画面の重なりが、左の並びを読み上げから外さない。
-      expect(find.semantics.byPredicate((n) => n.tooltip == '設定'), findsOne);
+      expect(
+        find.semantics.byPredicate((n) => n.tooltip == '見た目と設定'),
+        findsOne,
+      );
       expect(find.semantics.byLabel('反映の様子: 反映待ちなし'), findsOne);
       final id = await send(tester, access, 0);
       expect(find.semantics.byLabel('反映の様子: 反映待ち 1件'), findsOne);

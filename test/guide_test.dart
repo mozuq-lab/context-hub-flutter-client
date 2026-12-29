@@ -112,7 +112,14 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('guide')));
     await tester.pumpAndSettle();
-    expect(find.text('書く'), findsOneWidget);
+    // 場面ごとの見出しが並ぶ。
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('guide-dialog')),
+        matching: find.text('書く'),
+      ),
+      findsOneWidget,
+    );
     await tester.enterText(find.byKey(const Key('guide-query')), '手順に分ける');
     await tester.pumpAndSettle();
     await tester.tap(find.text('大きな次の一手を手順に分ける'));
@@ -131,10 +138,7 @@ void main() {
     await tester.tap(open);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('guide-dialog')), findsNothing);
-    expect(
-      tester.widget<ListTile>(find.byKey(const Key('nav-next'))).selected,
-      isTrue,
-    );
+    expect(topTitle(tester), '次の一手');
   });
 
   testWidgets('画面の「?」はその画面の説明だけを出し、そこから全体を探せる', (tester) async {
@@ -142,20 +146,21 @@ void main() {
     await openPage(tester, 'review');
     await tester.tap(find.byKey(const Key('page-guide')));
     await tester.pumpAndSettle();
-    expect(find.text('候補を確認して採用・却下する'), findsOneWidget);
-    expect(find.text('メモを追加する'), findsNothing);
+    const here = '「確認」で、1件ずつ答える', other = 'メモを書く';
+    expect(find.text(here), findsOneWidget);
+    expect(find.text(other), findsNothing);
     expect(find.byKey(const Key('guide-query')), findsNothing);
     // 開いている画面へ移るボタンは出さない。
-    await tester.tap(find.text('候補を確認して採用・却下する'));
+    await tester.tap(find.text(here));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('guide-open-候補を確認して採用・却下する')), findsNothing);
+    expect(find.byKey(const Key('guide-open-$here')), findsNothing);
     await tester.tap(find.byKey(const Key('guide-all')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('guide-query')), 'メモを追加する');
+    await tester.enterText(find.byKey(const Key('guide-query')), other);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ListTile, 'メモを追加する'));
+    await tester.tap(find.widgetWithText(ListTile, other));
     await tester.pumpAndSettle();
-    final open = find.byKey(const Key('guide-open-メモを追加する'));
+    final open = find.byKey(const Key('guide-open-$other'));
     await tester.ensureVisible(open);
     await tester.tap(open);
     await tester.pumpAndSettle();

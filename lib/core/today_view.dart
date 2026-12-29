@@ -74,6 +74,18 @@ class TodayView {
         : latest;
   }();
 
+  /// 前の日の残り。反映されて片付いたものは、もう残りではないので出さない。片付ける依頼を送ったものは、反映されるまで残す。
+  late final List<TodayEntry> carry = [
+    for (final p in focus.carry)
+      if (todayEntry(repo, p) case final e
+          when !todaySettled(repo, e, since: focus.date))
+        e,
+  ];
+
+  /// 前の日の残り[entry]に、今日もやるかを聞くか。見つからないものと、片付ける依頼を送ったものには聞かない。
+  bool asks(TodayEntry entry) =>
+      !entry.missing && todayOpen(repo, entry.pick, since: focus.date);
+
   bool _picked(NextRow row) =>
       row.item != null &&
       (focus.picked(row.item!.key) || focus.carried(row.item!.key));

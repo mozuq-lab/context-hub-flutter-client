@@ -103,7 +103,7 @@ extension HubAgenda on HubViewState {
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
             child: Text(
-              '${clip(item.shown, 80)}\n\n選んだ人の画面の先頭に「次に話すこと」としてまとまります。相手はNOW（別のAIへ渡す文脈）には載りません。',
+              '${clip(item.shown, 80)}\n\n選んだ人の画面の先頭に「次に話すこと」としてまとまります。相手はNOW（別のAIに渡す文章）には載りません。',
               style: noteStyle(dialog),
             ),
           ),

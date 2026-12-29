@@ -380,12 +380,18 @@ bool todayRoundCleared(HubRepository repo, TodayPick pick, String? since) {
 bool todayOpen(HubRepository repo, TodayPick pick, {String? since}) {
   final entry = todayEntry(repo, pick);
   if (entry.missing) return true;
-  // 完了・解決や誤りとして外す報告を送って反映を待っている項目も、片付いたものとして扱う。
-  // 「いつかやる」へ移した項目は、今はやらないと決めたものなので持ち越さない。
-  // 定例は、選んだ日から後に回を片付けた（依頼して反映を待っている回も含む）なら持ち越さない。
-  return !entry.done &&
-      !entry.someday &&
+  // 片付ける依頼（完了・解決・外す・今回の分）を送って反映を待っている項目も、片付いたものとして扱う。
+  return !todaySettled(repo, entry, since: since) &&
       repo.itemRequestIdFor(pick.itemKey) == null &&
-      !repo.roundRequested(pick.itemKey) &&
-      !todayRoundCleared(repo, pick, since);
+      !repo.roundRequested(pick.itemKey);
 }
+
+/// 選んだもの[entry]が、反映まで済んで片付いているか。依頼を送って反映を待っているものは含めない。[since]は今日の3つを選んだ日。
+///
+/// 「いつかやる」へ移した項目は、今はやらないと決めたものなので片付いたものとする。定例は、選んだ日から後に回を片付けていれば
+/// 片付いたものとする。
+bool todaySettled(HubRepository repo, TodayEntry entry, {String? since}) =>
+    entry.done ||
+    entry.someday ||
+    (!repo.roundRequested(entry.pick.itemKey) &&
+        todayRoundCleared(repo, entry.pick, since));

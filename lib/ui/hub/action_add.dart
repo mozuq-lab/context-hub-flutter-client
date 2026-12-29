@@ -175,7 +175,7 @@ Future<bool> showActionAdd(
       firmness: value.firmness,
       question: value.question,
     );
-    final section = value.question ? 'まだ決めていないこと' : '次の一手';
+    final section = value.question ? '「まだ決めていないこと」' : '次の一手';
     final where = value.projectId == unassignedScope
         ? 'Mac miniで処理されるとプロジェクト未定の一覧に反映されます。'
         : value.question

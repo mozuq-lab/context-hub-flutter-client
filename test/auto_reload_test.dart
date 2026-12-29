@@ -9,6 +9,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 
@@ -220,7 +221,7 @@ void main() {
     expect(c.hasCaptureNotices, isFalse);
   });
 
-  test('知らせの文は件数と段階をまとめ、受け付けられなかったものがあれば保存と反映へ案内する', () {
+  test('知らせの文は件数と段階をまとめ、受け付けられなかったものがあれば「確認」へ案内する', () {
     expect(
       captureNoticeText(const [
         CaptureNotice('a', CaptureStage.organized),
@@ -233,7 +234,7 @@ void main() {
         CaptureNotice('a', CaptureStage.organized),
         CaptureNotice('b', CaptureStage.failed),
       ]),
-      (text: 'メモをAIが読み取りました。メモの受け取りかAIの読み取りがうまくいきませんでした', page: 'intake'),
+      (text: 'メモをAIが読み取りました。メモの受け取りかAIの読み取りがうまくいきませんでした', page: 'review'),
     );
     final repo = HubRepository(fixture());
     expect(captureStage(repo, 'REQ-unknown'), CaptureStage.saved);
@@ -287,9 +288,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(c.repository!.inputRecord(newInput) != null, isTrue);
     expect(find.text('メモをAIが読み取りました'), findsOneWidget);
-    await tester.tap(find.text('最近のメモ').last);
+    await tester.tap(find.widgetWithText(SnackBarAction, '記録'));
     await tester.pumpAndSettle();
-    expect(find.text('雑な思いつきも、作業の記録も、そのまま残せます。'), findsOneWidget);
+    expect(topTitle(tester), '記録');
+    expect(find.byKey(const Key('records-memos')), findsOneWidget);
   });
 
   /// サンプルを開いた画面を出し、ウインドウを閉じた（隠れた）状態にして、読込の回数を返す。

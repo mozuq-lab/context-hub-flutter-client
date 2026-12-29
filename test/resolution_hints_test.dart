@@ -8,6 +8,7 @@ import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'nav_helpers.dart';
 import 'recurring_ask_preferences_test.dart' show openMore;
 import 'capture_test.dart' show TempAccess, location;
 import 'widget_test.dart' show MemoryUIAccess;
@@ -165,7 +166,7 @@ void main() {
     }
   });
 
-  testWidgets('次の一手の画面で「片付いたかも」を示し、「違う」で見送りを依頼する', (tester) async {
+  testWidgets('次の一手の画面で「片付いたかも」を示し、「違う」を1回押すと見送りを依頼する', (tester) async {
     tester.view.physicalSize = const Size(1280, 2400);
     tester.view.devicePixelRatio = 1;
     final files = await tester.runAsync(hintFiles);
@@ -182,8 +183,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('home-next')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     final item = c.repository!.projects[projectId]!.nowItems.firstWhere(
       (i) => i.hints.isNotEmpty,
     );
@@ -195,8 +195,7 @@ void main() {
     expect(find.byKey(Key('resolve-$prefix')), findsOneWidget);
     await tester.tap(find.byKey(Key('dismiss-hint-$prefix')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('confirm-action')));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('confirm-action')), findsNothing);
     final request = parseMarkdown(access.requests.values.single).meta;
     expect(request['operation'], 'item-hint-dismiss');
     expect(request['project_id'], projectId);

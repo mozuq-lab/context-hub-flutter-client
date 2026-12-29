@@ -46,8 +46,8 @@ extension HubToday on HubViewState {
     final view = TodayView(repo, now: DateTime.now(), focus: c.today);
     if (picking) return todayPickScreen(view, notices);
     final entries = [
-      for (final p in [...view.focus.carry, ...view.focus.picks])
-        todayEntry(repo, p),
+      ...view.carry,
+      for (final p in view.focus.picks) todayEntry(repo, p),
     ];
     return columns(
       at: 'home',
@@ -242,7 +242,9 @@ extension HubToday on HubViewState {
     final look = HubLook.of(context),
         focus = view.focus,
         picks = [for (final p in focus.picks) todayEntry(repo, p)],
-        carry = [for (final p in focus.carry) todayEntry(repo, p)],
+        carry = view.carry,
+        asking = carry.where(view.asks).length,
+        late = carry.any((e) => e.pick.carried > 1) ? '前の日' : '昨日',
         done =
             picks.isNotEmpty &&
             !focus.picks.any((p) => todayOpen(repo, p, since: focus.date)),
@@ -274,15 +276,15 @@ extension HubToday on HubViewState {
       ),
       if (carry.isNotEmpty) ...[
         say(
-          focus.full
-              ? '前の日の残りです。3つ選んであるので、続けるときは、先にどれかを外してください。'
-              : carry.every((e) => e.pick.carried <= 1)
-              ? '昨日の残りです。今日もやりますか？'
-              : '前の日の残りです。今日もやりますか？',
+          asking == 0
+              ? '$lateの残りです。'
+              : focus.full
+              ? '$lateの残りです。3つ選んであるので、続けるときは、先にどれかを外してください。'
+              : '$lateの残りです。今日もやりますか？',
           key: const Key('today-carry'),
         ),
-        for (final e in carry) _carryRow(e, rows),
-        if (carry.length > 1)
+        for (final e in carry) _carryRow(e, rows, ask: view.asks(e)),
+        if (asking > 1)
           nextInset(
             Align(
               alignment: AlignmentDirectional.centerEnd,
@@ -350,21 +352,20 @@ extension HubToday on HubViewState {
           ? nextRow(added, view, today3: true)
           : _lostRow(e, tag);
     }
-    final row = nextRowOf(repo, _scope(e), item),
-        cleared =
-            item.repeating &&
-            !repo.roundRequested(item.key) &&
-            todayRoundCleared(repo, e.pick, since),
-        carried = e.pick.carried;
-    final closed = e.done
+    final row = nextRowOf(repo, _scope(e), item), carried = e.pick.carried;
+    final closed = !todaySettled(repo, e, since: since)
+        ? null
+        : e.done
         ? item.excluded
               ? '外しました'
               : '片付きました'
         : e.someday
         ? '「いつかやる」へ移しました'
-        : cleared
-        ? '今回の分は片付きました（次は${nextDate(item.due!, view.today, weekday: true)}）'
-        : null;
+        : [
+            '今回の分は片付きました',
+            if (item.due case final due?)
+              '（次は${nextDate(due, view.today, weekday: true)}）',
+          ].join();
     return KeyedSubtree(
       key: Key('today-row-$tag'),
       child: nextRow(
@@ -407,8 +408,8 @@ extension HubToday on HubViewState {
     );
   }
 
-  /// 前の日から残っている1行と、今日もやるかの答え。
-  Widget _carryRow(TodayEntry e, NextView view) {
+  /// 前の日から残っている1行と、今日もやるかの答え。片付ける依頼を送ったものには聞かない（[ask]がfalse）。
+  Widget _carryRow(TodayEntry e, NextView view, {required bool ask}) {
     final item = e.item, key = e.pick.itemKey, tag = key.substring(0, 12);
     if (item == null) {
       final look = HubLook.of(context);
@@ -443,13 +444,13 @@ extension HubToday on HubViewState {
         nextRowOf(repo, _scope(e), item),
         view,
         lead: [
-          if (e.pick.carried >= todayCarryNudge)
+          if (ask && e.pick.carried >= todayCarryNudge)
             '${e.pick.carried}日続けて残っています。小さく分けると進めやすいかもしれません'
-          else if (e.pick.carried > 1)
+          else if (ask && e.pick.carried > 1)
             '${e.pick.carried}日続けて残っています',
         ],
-        end: wide ? answers : null,
-        below: wide
+        end: ask && wide ? answers : null,
+        below: !ask || wide
             ? null
             : Padding(
                 padding: EdgeInsets.only(

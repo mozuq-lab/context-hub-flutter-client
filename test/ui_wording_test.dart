@@ -26,11 +26,13 @@ void main() {
     );
   });
 
-  test('採用したときに起きることを、種類ごとに示す', () {
-    expect(adoptMeaning('project'), contains('プロジェクトを作ります'));
-    expect(adoptMeaning('knowledge'), contains('参照'));
+  test('方針・知識・プロジェクトにすると起きることを、種類ごとに示す', () {
+    expect(adoptMeaning('project'), contains('この名前で新しく作ります'));
+    expect(adoptMeaning('knowledge'), contains('AIが参考にします'));
     // 方針は、どこに並び、どこで使われるかまで伝える（test/policy_views_test.dartでも確かめる）。
-    expect(adoptMeaning('decision'), contains('「方針」になり'));
-    expect(adoptMeaning('preference'), contains('「方針」になり'));
+    for (final kind in ['decision', 'preference']) {
+      expect(adoptMeaning(kind), contains('「いま有効な方針」に並びます'));
+      expect(adoptMeaning(kind), contains('いつでも使うのをやめられます'));
+    }
   });
 }

@@ -85,7 +85,7 @@ class _DayCloseDialogState extends State<DayCloseDialog> {
     return HubAlertDialog(
       key: const Key('day-close-dialog'),
       title: const Text('今日を締める'),
-      onClose: () => Navigator.pop(context),
+      onClose: () => Navigator.pop(context, false),
       content: SizedBox(
         width: 640,
         child: DialogScroll(

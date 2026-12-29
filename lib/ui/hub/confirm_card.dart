@@ -4,6 +4,7 @@ import '../../app/controller.dart';
 import '../../core/confirm_list.dart';
 import '../../core/decision_checks.dart' show addMonthsClamped;
 import '../../core/models.dart';
+import '../../core/next_list.dart' show nextItemId;
 import '../../core/parser.dart' show clip, sourceExcerpt;
 import '../../core/repository.dart';
 import '../../storage/capture_service.dart' show CaptureResult;
@@ -666,7 +667,7 @@ extension HubConfirmCard on HubViewState {
       ],
       field: _WordsField(
         key: ValueKey('confirm-words-${card.id}'),
-        controller: confirming.words(card.id),
+        controller: _words(card),
         // 選ぶ答えがないときは、欄に最初に止まる。
         focusNode: question.choices.isEmpty ? confirmFocus : null,
         maxChars:
@@ -703,6 +704,10 @@ extension HubConfirmCard on HubViewState {
     );
   }
 
+  /// 自分の言葉の答えの書きかけ。書いている間に質問が替わっても失わないよう、項目ごとに残す。
+  TextEditingController _words(QuestionCard card) =>
+      confirming.words(nextItemId(card.scope, card.item.key));
+
   /// 自分の言葉の答えを、秘密情報らしい文字列を確かめてから送る。送れたら欄を空にする。
   Future<bool> _sendWords(
     QuestionCard card,
@@ -711,7 +716,7 @@ extension HubConfirmCard on HubViewState {
   ) async {
     final limits = repo.intakeFeatures.questionLimits,
         maxChars = limits?.answerMaxChars ?? questionAnswerChars,
-        field = confirming.words(card.id);
+        field = _words(card);
     final checked = await checkSecretsBeforeSave(
       context,
       text,

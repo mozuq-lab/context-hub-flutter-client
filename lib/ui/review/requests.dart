@@ -123,7 +123,8 @@ extension _ReviewDetailRequests on _ReviewDetailState {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消'),
+              // 「使うのをやめる」と並ぶときは、「やめる」では紛れる。
+              child: Text(action == 'retire' ? '戻る' : 'やめる'),
             ),
             FilledButton(
               key: const Key('confirm-review'),
@@ -244,7 +245,7 @@ extension _ReviewDetailRequests on _ReviewDetailState {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消'),
+              child: const Text('やめる'),
             ),
             FilledButton(
               key: const Key('confirm-policy-keep'),

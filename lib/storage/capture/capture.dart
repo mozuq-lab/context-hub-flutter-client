@@ -363,7 +363,7 @@ extension CaptureServiceCapture on CaptureService {
     }
     if (old['kind'] == 'action' && !validActionText(text)) {
       throw const FormatException(
-        '行動の文面は1行・$actionTextChars文字以内で、前後に空白を付けずに入力してください。',
+        '次の一手の文面は1行・$actionTextChars文字以内で、前後に空白を付けずに入力してください。',
       );
     }
     final fields = <String, dynamic>{

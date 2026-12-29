@@ -132,15 +132,15 @@ void main() {
     }
   });
 
-  testWidgets('プロジェクト未定の候補を「今日やる」にすると自分のやることへ移り、そこから却下できる', (t) async {
+  testWidgets('プロジェクト未定の候補を「今日やる」にすると自分のやることへ移り、そこからやらないとも決められる', (t) async {
     final a = MemoryUIAccess(), c = await sample(t, a, inboxFiles());
-    await t.tap(find.byKey(const Key('home-unassigned')));
-    await t.pumpAndSettle();
+    await openPage(t, 'next');
     final repo = c.repository!,
         memo = repo.unassignedMemos.first,
         row = repo.unassignedRow(memo.inputId, memo.suggestions.first)!,
         tag = row.key.substring(0, 12);
-    // 今日やると、候補から外れ、ホームの今日の3つに「プロジェクト未定」として出る。
+    // 今日やると、候補から外れ、「今日」の今日の3つに「プロジェクト未定」として出る。
+    await openCandidates(t);
     await openNextRow(t, tag);
     await t.tap(find.byKey(Key('today-$tag')));
     await t.pumpAndSettle();
@@ -149,12 +149,12 @@ void main() {
     await openPage(t, 'home');
     expect(
       find.descendant(
-        of: find.byKey(Key('today-pick-$tag')),
-        matching: find.text('プロジェクト未定'),
+        of: find.byKey(Key('today-row-$tag')),
+        matching: find.textContaining('プロジェクト未定'),
       ),
       findsOneWidget,
     );
-    // 却下すると依頼を保存する。
+    // やらないと決めると、1回で依頼を保存する。
     await openPage(t, 'next');
     expect(find.byKey(const Key('next-unassigned')), findsOneWidget);
     await openNextRow(t, tag);
@@ -162,10 +162,8 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byKey(Key('unassigned-reject-$tag')));
     await t.pumpAndSettle();
-    expect(find.text('却下する'), findsWidgets);
-    await t.tap(find.byKey(const Key('confirm-action')));
-    await t.pumpAndSettle();
     expect(a.requests, hasLength(1));
+    expect(find.widgetWithText(SnackBarAction, '取り消す'), findsOneWidget);
     final meta = parseMarkdown(a.requests.values.single).meta;
     expect(meta['project_id'], unassignedScope);
     expect(meta['action'], 'exclude');
@@ -177,8 +175,7 @@ void main() {
     final a = MemoryUIAccess();
     final c = await sample(t, a, withoutScopes());
     expect(c.repository!.intakeFeatures.unassignedItems, isFalse);
-    await t.tap(find.byKey(const Key('home-unassigned')));
-    await t.pumpAndSettle();
+    await openPage(t, 'next');
     final row = c.repository!.unassignedItems.first;
     expect(find.text('やらない'), findsNothing);
     await t.tap(find.text(row.text).first);

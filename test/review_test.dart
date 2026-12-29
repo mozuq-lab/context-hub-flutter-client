@@ -197,7 +197,7 @@ void main() {
         expect(repo.intake.single.state, 'accepted');
         expect(
           repo.intake.single.detail,
-          contains(action == 'approve' ? '承認済み' : '却下済み'),
+          action == 'approve' ? '反映されました。' : '候補から外しました。',
         );
         if (kind == 'project' && action == 'approve') {
           final candidate = repo.review.byId(c.id)!;

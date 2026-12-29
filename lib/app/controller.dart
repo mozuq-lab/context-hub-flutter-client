@@ -134,6 +134,14 @@ class SeenItem {
 
   static final _link = RegExp(r' ?\[IN-[0-9A-HJKMNP-TV-Z]{26}\]\(');
 
+  /// 本体が行の頭に付ける、区分の語。
+  static final _label = RegExp(
+    r'^(?:分類候補task・要確認|AI提案|提案・判断待ち|提案|未確認|未解決|過去の報告との差異（矛盾・時点差は未確認）|本人が追加した問い|本人が追加): ',
+  );
+
+  /// 画面に出す文。欄の名前と一緒に出すので、区分の語は重ねない。
+  String get shown => text.replaceFirst(_label, '');
+
   /// 出典のない行（「不明」「残っている次の一手はありません」などの定型文）はnull。
   static SeenItem? of(String section, NowEntry entry) {
     final match = _link.firstMatch(entry.raw);

@@ -413,10 +413,10 @@ extension HubControllerItemRequests on HubController {
     final last = await _confirmedRequest(
       (parsed) {
         if (!parsed.intakeFeatures.actions) {
-          throw StateError('Mac miniの本体が次の一手の直接足すことに対応していません。本体を更新してください。');
+          throw StateError('Mac miniの本体が、次の一手を直接足すことに対応していません。本体を更新してください。');
         }
         if (question && !parsed.intakeFeatures.actionQuestions) {
-          throw StateError('Mac miniの本体が「まだ決めていないこと」への直接足すことに対応していません。本体を更新してください。');
+          throw StateError('Mac miniの本体が、「まだ決めていないこと」に直接足すことに対応していません。本体を更新してください。');
         }
         if ((effort != null && !parsed.intakeFeatures.actionEffort) ||
             (contexts != null && !parsed.intakeFeatures.actionContexts)) {

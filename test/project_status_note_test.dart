@@ -140,7 +140,7 @@ void main() {
       );
       expect(
         pending.intake.firstWhere((i) => i.id == saved.requestId).title,
-        '状態変更依頼: AI Context Hub → 休止（見積もりの返事待ち / 再開は比較表から）',
+        '状態変更依頼: AI Context Hub → 休み（見積もりの返事待ち / 再開は比較表から）',
       );
       final out = File('${access.directory.path}/snapshot.json');
       final result = await Process.run('node', [
@@ -198,7 +198,7 @@ void main() {
     }
   });
 
-  testWidgets('休止にする画面でひとことを書き、残っている項目を完了にしてから状態の変更を依頼する', (
+  testWidgets('休みにする画面でひとことを書き、残っている項目を完了にしてから状態の変更を依頼する', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1280, 1000);
@@ -218,15 +218,14 @@ void main() {
     final leftover = c.repository!.projects['context-hub']!.nowItems
         .where((i) => !i.resolved && i.section == 'next')
         .first;
-    await tester.tap(find.byKey(const Key('home-stale-context-hub')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('project-context-hub')).first);
     await openProjectMore(tester);
     await tester.tap(find.byKey(const Key('project-status')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('project-status-note-field')), findsNothing);
     await tester.tap(find.byKey(const Key('project-status-paused')));
     await tester.pumpAndSettle();
-    expect(find.text('再開するときの手がかり（任意）'), findsOneWidget);
+    expect(find.text('また始めるときの手がかり（任意）'), findsOneWidget);
     final submit = find.byKey(const Key('project-status-submit'));
     // 上限を超えるひとことは送れない。
     await tester.enterText(
@@ -272,7 +271,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('休止中のプロジェクトの画面に、再開するときの手がかりを出す', (tester) async {
+  testWidgets('休んでいるプロジェクトの画面に、また始めるときの手がかりを出す', (tester) async {
     tester.view.physicalSize = const Size(1280, 1000);
     tester.view.devicePixelRatio = 1;
     const pst = 'PST-01KB0000000000000000000001';
@@ -298,14 +297,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await openPage(tester, 'digest');
-    await tester.tap(find.byKey(const Key('project-context-hub')).first);
-    await tester.pumpAndSettle();
-    expect(find.text('プロジェクト · 休止'), findsOneWidget);
+    // 左の並びには、進行中のプロジェクトだけを出す。休んでいるものは、プロジェクトの一覧から開く。
+    expect(find.byKey(const Key('project-context-hub')), findsNothing);
+    await openPage(tester, 'projects');
+    await tapShown(tester, find.byKey(const Key('all-project-context-hub')));
+    expect(find.text('プロジェクト · 休み'), findsOneWidget);
     expect(
       find.descendant(
         of: find.byKey(const Key('project-status-note')),
-        matching: find.textContaining('再開するときの手がかり（休止にしたとき・'),
+        matching: find.textContaining('また始めるときの手がかり（休みにしたとき・'),
       ),
       findsOneWidget,
     );

@@ -316,7 +316,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('集約の設計資料'), findsOneWidget);
-      expect(find.textContaining('本人が追加'), findsOneWidget);
+      expect(find.textContaining('自分で足した'), findsOneWidget);
 
       // 同じ名前は送らない。
       await tester.tap(find.byKey(Key('reference-rename-$inputId')));

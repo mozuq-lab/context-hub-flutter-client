@@ -13,6 +13,7 @@ import 'package:context_hub_client/ui/app.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
 import 'milestones_revisits_test.dart' show ulidId, withoutOperations;
+import 'nav_helpers.dart';
 import 'unassigned_records_test.dart' show writeFixture;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
@@ -453,7 +454,7 @@ void main() {
     expect(broken.problemPaths, contains('90_system/weekly-review.json'));
   });
 
-  testWidgets('ホームの見直す懸念で「起きた」を選び、備えを次の一手に足す。プロジェクトの画面で懸念を置く', (tester) async {
+  testWidgets('「確認」の見直す懸念で「起きた」を選び、備えを次の一手に足す。プロジェクトの画面で懸念を置く', (tester) async {
     tester.view.physicalSize = const Size(1280, 2400);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -471,11 +472,9 @@ void main() {
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('home-concerns')), findsOneWidget);
+    await openCard(tester, '見直す日が来た懸念');
     expect(find.textContaining('3日過ぎています'), findsOneWidget);
-    await tester.ensureVisible(find.byKey(Key('concern-review-$cn1')));
-    await tester.tap(find.byKey(Key('concern-review-$cn1')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('confirm-review')));
     await tester.tap(find.byKey(const Key('concern-review-occurred')));
     await tester.pumpAndSettle();
     final closed = parseMarkdown(access.requests.values.single).meta;

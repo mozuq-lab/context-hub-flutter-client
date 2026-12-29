@@ -318,8 +318,7 @@ void main() {
       repeat: {'unit': 'month', 'every': 1, 'day': int.parse(soon.substring(8))},
     );
     await openSample(tester, MemoryUIAccess(), files);
-    await tester.tap(find.byKey(const Key('home-next')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     expect(find.byKey(const Key('next-due')), findsOneWidget);
     expect(find.textContaining('設定画面を作る。'), findsOneWidget);
     expect(find.byKey(const Key('next-routines')), findsNothing);
@@ -337,8 +336,7 @@ void main() {
       'quick',
     );
     await openSample(tester, MemoryUIAccess(), files);
-    await tester.tap(find.byKey(const Key('home-next')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     // 選んでも何も並ばない札は出さない。定例は、下にたたんだまま残る。
     expect(find.byKey(const Key('next-filters')), findsNothing);
     expect(find.text('次の回を待っている繰り返し 1件'), findsOneWidget);
@@ -371,8 +369,7 @@ void main() {
     final a = MemoryUIAccess(), c = await sample(t, a, synced);
     final item = c.repository!.unassignedOwnActions.single;
     expect(awaitingRound(item, hubToday()), isTrue);
-    await t.tap(find.byKey(const Key('home-unassigned')));
-    await t.pumpAndSettle();
+    await openPage(t, 'next');
     expect(find.text('次の回を待っている繰り返し 1件'), findsOneWidget);
     expect(find.byKey(const Key('next-unassigned')), findsNothing);
     final row = find.byKey(Key('next-row-${item.key.substring(0, 12)}'));

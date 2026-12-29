@@ -216,7 +216,7 @@ extension HubProjectActions on HubViewState {
         notice(
           context,
           result.saved
-              ? '${['呼び名・キーワード', if (next.outcome != null) 'どうなったら終わりか', if (next.notDoing != null) 'やらないこと'].join('・').replaceFirst(RegExp(r'^呼び名・キーワード$'), '呼び名とキーワード')}の変更を依頼しました。Mac miniで処理されると反映されます。'
+              ? '${['呼び名・キーワード', if (next.outcome != null) '「どうなったら終わりか」', if (next.notDoing != null) 'やらないこと'].join('・').replaceFirst(RegExp(r'^呼び名・キーワード$'), '呼び名とキーワード')}の変更を依頼しました。Mac miniで処理されると反映されます。'
               : '保存できたか確かめられません。「反映待ち」で確かめてください。',
         );
       }

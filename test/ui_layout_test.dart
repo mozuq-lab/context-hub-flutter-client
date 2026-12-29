@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/ui/views.dart' show compactWhen;
 import 'fixtures.dart';
-import 'insights_test.dart' show insightsFiles, expected;
+import 'insights_test.dart' show insightsFiles, expected, turnTo;
 import 'nav_helpers.dart';
 import 'unassigned_proposals_test.dart' show sample;
 import 'widget_test.dart' show MemoryUIAccess;
@@ -13,18 +13,19 @@ void main() {
   testWidgets('Androidでは、行の操作と今週の気づきの反応を指で押せる大きさにする', (t) async {
     final c = await sample(t, MemoryUIAccess(), insightsFiles());
     final items = c.repository!.insights!.items;
-    // 反応の札は、隣の札と押し間違えない高さ（40以上）にする。
+    // 文字だけの操作は、見た目を小さくしても、押せる高さを48にする。
     final reacted = (expected['reaction'] as Map)['key'] as String;
+    await turnTo(t, reacted);
     expect(
-      t.getSize(find.byKey(Key('home-insight-useful-$reacted'))).height,
-      greaterThanOrEqualTo(40),
+      t.getSize(find.byKey(Key('insight-useful-$reacted'))).height,
+      greaterThanOrEqualTo(48),
     );
-    // 文字だけのボタン（行の操作）は、見た目を小さくしても押せる範囲を48にする。
     final question = items.firstWhere(
       (i) => insightAnswerSections.contains(i.section),
     );
+    await turnTo(t, question.key);
     expect(
-      t.getSize(find.byKey(Key('home-insight-answer-${question.key}'))).height,
+      t.getSize(find.byKey(Key('insight-answer-${question.key}'))).height,
       greaterThanOrEqualTo(48),
     );
   });

@@ -421,7 +421,7 @@ extension HubProjectPage on HubViewState {
             [
               '前回見てから: 新しい項目${changes.added.length}件・外れた項目${changes.removed.length}件',
               for (final item in changes.removed.take(5))
-                '外れた（${sectionLabels[item.section] ?? item.section}）: ${item.text.isEmpty ? '（本文は記録していません）' : item.text}',
+                '外れた（${sectionLabels[item.section] ?? item.section}）: ${item.text.isEmpty ? '（本文は記録していません）' : item.shown}',
               if (changes.removed.length > 5)
                 'ほか${changes.removed.length - 5}件',
             ].join('\n'),
@@ -485,7 +485,7 @@ extension HubProjectPage on HubViewState {
                       final text = await c.context(project.id);
                       await Clipboard.setData(ClipboardData(text: text));
                       if (mounted) {
-                        notice(context, '別のAIに渡す文章をコピーしました');
+                        notice(context, 'AIに渡す文章をコピーしました');
                       }
                     } catch (e) {
                       if (mounted) {
@@ -727,7 +727,7 @@ extension HubProjectPage on HubViewState {
       ],
       if (project.drafts.isNotEmpty) ...[
         sectionHeading(
-          '作業記録の下書き',
+          'コミット履歴の下書き',
           note: '設定したリポジトリのコミット件名から作った下書きです。本文を確かめて直し、メモとして保存するか、見送ってください。',
         ),
         for (final draft in project.drafts)

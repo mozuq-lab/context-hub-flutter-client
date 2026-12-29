@@ -421,7 +421,7 @@ Widget closableTitle(Widget title, VoidCallback? onClose) => Builder(
 /// （SimpleDialog は題名に[closableTitle]を使う。全画面のダイアログは AppBar の右端に CloseButton を置く）。
 /// [onClose]には、[actions]の中の「やめる」「閉じる」などと同じ処理を渡す（[DialogCloseButton]を参照）。
 /// Flutter 標準の日付選択（showDatePicker）とライセンスの画面（showLicensePage）は作りを変えられないので、
-/// それぞれの「キャンセル」・戻るボタンのままにしている。
+/// それぞれの「やめる」・戻るボタンのままにしている。
 class HubAlertDialog extends StatelessWidget {
   const HubAlertDialog({
     super.key,

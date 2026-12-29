@@ -361,7 +361,7 @@ void main() {
     expect(parseMarkdown(a.requests.values.single).meta['delegation'], isNull);
   });
 
-  testWidgets('項目の「…」から頼まれたこと・AIに任せるを依頼し、ホーム・人の画面・次の一手にまとまる', (tester) async {
+  testWidgets('項目の「…」から頼まれたこと・AIに任せるを依頼し、「次の一手」と人の画面にまとまる', (tester) async {
     tester.view.physicalSize = const Size(1280, 1600);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -378,7 +378,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('home-promised')), findsNothing);
     await tester.tap(find.byKey(const Key('project-$projectId')).first);
     await tester.pumpAndSettle();
     final items = c.repository!.projects[projectId]!.nowItems,
@@ -439,7 +438,7 @@ void main() {
       'note': 'READMEの手順を確かめる',
     });
 
-    // 反映後: ホームに「AIに任せた」「頼まれたこと」、人の画面の先頭に「この人に頼まれていること」。
+    // 反映後: 「次の一手」に「頼まれたこと」と待っているもの、人の画面の先頭に「この人に頼まれていること」。
     final marked = withDelegation(
       withPromise(files, 0, since: hubToday()),
       1,
@@ -456,11 +455,6 @@ void main() {
     expect(find.byKey(Key('promise-clear-$short')), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-
-    await openPage(tester, 'home');
-    expect(find.byKey(const Key('home-delegated')), findsOneWidget);
-    expect(find.byKey(const Key('home-promised')), findsOneWidget);
-    expect(find.byKey(Key('home-promised-$short')), findsOneWidget);
 
     await openPage(tester, 'next');
     // AIに任せた項目は「待っているもの」に入る。

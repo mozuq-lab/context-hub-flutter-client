@@ -10,6 +10,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'capture_test.dart' show TempAccess, location;
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'draft_test.dart' show LosingAccess;
 import 'work_records_test.dart' show protocol, projectId;
@@ -274,8 +275,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('home-next')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     // 期限切れの項目は、先頭の「期日のあるもの」に、何日過ぎたかを添えて並べる。
     final due = find.byKey(const Key('next-due'));
     expect(
@@ -352,8 +352,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('home-next')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     final repo = HubRepository(fixture(files)),
         item = repo.projects['side-app']!.nowItems.firstWhere(
           (i) => i.section == 'next',

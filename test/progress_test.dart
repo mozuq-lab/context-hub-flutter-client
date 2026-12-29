@@ -303,7 +303,7 @@ void main() {
     expect(access.requests, isEmpty);
   });
 
-  testWidgets('次の一手から取りかかり、ホームと次の一手の先頭に出て、どこまで進んだかを書ける', (tester) async {
+  testWidgets('次の一手から取りかかり、「今日」の候補と次の一手の先頭に出て、どこまで進んだかを書ける', (tester) async {
     tester.view.physicalSize = const Size(1280, 1400);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -359,7 +359,7 @@ void main() {
     access.current = fixture(marked);
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.text('次の一手 1件'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('next-count'))).data, '1件');
     expect(find.byKey(const Key('next-progress')), findsOneWidget);
     expect(find.textContaining('日更新なし・表は半分まで'), findsOneWidget);
 
@@ -410,10 +410,9 @@ void main() {
     expect(edit['progress'], {'since': '2026-10-01', 'note': '表は終わった。次は単価'});
     expect(edit['expected'], {'since': '2026-10-01', 'note': '表は半分まで'});
 
-    // ホームでは今日の3つの次に出る。
+    // 「今日」では、今日やることの候補の先頭に出る。
     await openPage(tester, 'home');
-    expect(find.byKey(const Key('home-progress')), findsOneWidget);
-    expect(find.byKey(Key('home-progress-$tag')), findsOneWidget);
+    expect(find.byKey(Key('today-offer-$tag')), findsOneWidget);
 
     // 取りかかり中をやめる。
     access.requests.clear();
@@ -456,8 +455,7 @@ void main() {
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
     final tag = nextKey.substring(0, 12);
-    expect(find.byKey(Key('home-progress-$tag')), findsOneWidget);
-    expect(find.byKey(Key('home-ready-$tag')), findsNothing);
+    expect(find.byKey(Key('today-offer-$tag')), findsOneWidget);
     await openPage(tester, 'next');
     expect(find.byKey(const Key('next-progress')), findsOneWidget);
     expect(find.byKey(const Key('next-ready')), findsNothing);
@@ -470,6 +468,6 @@ void main() {
     expect(find.byKey(const Key('next-waiting')), findsOneWidget);
     expect(find.text('順番待ち'), findsOneWidget);
     await openPage(tester, 'home');
-    expect(find.byKey(const Key('home-progress')), findsNothing);
+    expect(find.byKey(Key('today-offer-$tag')), findsNothing);
   });
 }

@@ -262,7 +262,7 @@ extension HubProjects on HubViewState {
             [
               projectStatusLine(project, now),
               if (project.drafts.isNotEmpty)
-                '作業の記録の下書き ${project.drafts.length}件',
+                'コミット履歴の下書き ${project.drafts.length}件',
             ].join(' · '),
             key: Key('project-status-${project.id}'),
             style: theme.textTheme.bodySmall,

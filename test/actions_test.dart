@@ -87,7 +87,7 @@ void main() {
       expect(before.nextCount, 2);
       expect(
         pending.intake.firstWhere((i) => i.id == saved.requestId).title,
-        contains('次の一手への追加: 検索の結果を本人が確かめる'),
+        startsWith('次の一手に足す: 検索の結果を本人が確かめる'),
       );
       // ホーム画面のウィジェットには、本人が足した1件だけを数える（もう1件は、AIが読み取った行なので候補）。
       expect(
@@ -120,7 +120,7 @@ void main() {
       expect(p.nextCount, 2);
       expect(
         synced.intake.firstWhere((i) => i.id == saved.requestId).detail,
-        '次の一手にMac miniが追加しました。',
+        'Mac miniが、次の一手に足しました。',
       );
       // 行動の原文は、整理しない行動として読み、検索の種類で絞れる。
       final record = synced.records.values.firstWhere(
@@ -149,7 +149,7 @@ void main() {
           isA<StateError>().having(
             (e) => e.message,
             'message',
-            contains('行動の文面'),
+            contains('次の一手の文面'),
           ),
         ),
       );
@@ -469,9 +469,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    // 作業要約の次の一手は、本人が確定するまで候補として数える。
-    expect(find.text('次の一手 0件'), findsOneWidget);
-    expect(find.text('ほかに、AIが拾った候補2件'), findsOneWidget);
+    // 作業要約の次の一手は、本人がやることにするまで候補として数える。
+    await openPage(tester, 'next');
+    expect(find.text('0件'), findsOneWidget);
+    await openPage(tester, 'review');
+    expect(find.text('2件'), findsWidgets);
     await tester.tap(find.byKey(const Key('project-context-hub')).last);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('project-add-action')));
@@ -488,7 +490,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const Key('action-submit')),
-        matching: find.text('追加する'),
+        matching: find.text('足す'),
       ),
       findsOneWidget,
     );
@@ -508,7 +510,9 @@ void main() {
       find.byKey(Key('pending-action-${request.meta['request_id']}')),
       findsOneWidget,
     );
-    expect(find.text('本人が追加: 発表資料を作る'), findsOneWidget);
+    // 自分で足したことを示す区分の語は、画面に出さない。
+    expect(find.text('発表資料を作る'), findsOneWidget);
+    expect(find.textContaining('本人が追加'), findsNothing);
     // 作業要約の次の一手を行動にする。元の行を初期値にし、本人が直してから保存する。
     final next = c.repository!.projects[projectId]!.nowItems.first;
     final short = digest('${next.inputId}\n${next.text}').substring(0, 12);
@@ -516,18 +520,11 @@ void main() {
     await tester.tap(find.byKey(Key('take-action-$short')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('action-from')), findsOneWidget);
-    // 引き取るときは「やることに確定」の見出しと「確定する」で保存する。
+    // 引き取るときは、見出しもボタンも「やることにする」になる。
     final takeDialog = find.byKey(const Key('action-dialog'));
     expect(
       find.descendant(of: takeDialog, matching: find.text('やることにする')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('action-submit')),
-        matching: find.text('確定する'),
-      ),
-      findsOneWidget,
+      findsNWidgets(2),
     );
     expect(
       tester
@@ -550,14 +547,14 @@ void main() {
     await tester.pumpAndSettle();
     // 反映待ちの間は、引き取った元の行を次の一手に並べず、数えない（本体も反映すると外す）。
     expect(find.byKey(Key('take-action-$short')), findsNothing);
-    expect(find.text('本人が追加: 検索を自分で試す'), findsOneWidget);
+    expect(find.text('検索を自分で試す'), findsOneWidget);
     expect(
       c.repository!.projects[projectId]!.sections['next']!.map((e) => e.text),
       isNot(contains(contains(next.text))),
     );
     // 「次の一手」画面でも、反映待ちの行動を数えて示し、プロジェクトを選んで追加できる。
     await openPage(tester, 'next');
-    expect(find.text('次の一手 2件'), findsOneWidget);
+    expect(find.text('2件'), findsOneWidget);
     expect(find.text('発表資料を作る'), findsOneWidget);
     expect(find.text('検索を自分で試す'), findsOneWidget);
     // 引き取った元の行は、候補からも外す。
@@ -570,7 +567,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('対応した本体では、未解決の項目も「やることに確定」でき、元の行をキーで指す', (tester) async {
+  testWidgets('対応した本体では、未解決の項目も「やることにする」でき、元の行をキーで指す', (tester) async {
     tester.view.physicalSize = const Size(1280, 2400);
     tester.view.devicePixelRatio = 1;
     Map<String, String> filesWith({required bool open}) {
@@ -624,7 +621,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('行動の原文から文面を1行で直せる。誤りとして外す理由は「もう古い」だけ', (tester) async {
+  testWidgets('自分で足した項目の原文から文面を1行で直せる。「もうやらない」は理由を聞かずに送り、取り消せる', (tester) async {
     tester.view.physicalSize = const Size(1280, 2400);
     tester.view.devicePixelRatio = 1;
     final files = (await tester.runAsync(() async {
@@ -667,10 +664,22 @@ void main() {
     await openMore(tester, item.key.substring(0, 12));
     await tester.tap(find.byKey(Key('exclude-${item.key.substring(0, 12)}')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('exclude-reason-outdated')), findsOneWidget);
-    expect(find.byKey(const Key('exclude-reason-misread')), findsNothing);
-    expect(find.byKey(const Key('exclude-reason-wrong-project')), findsNothing);
-    await tester.tap(find.text('やめる'));
+    // 自分で足したことは、読み違いや別のプロジェクトの話ではないので、理由は「もう古い」に決まる。
+    final dropped = parseMarkdown(access.requests.values.single).meta;
+    expect(
+      (dropped['action'], dropped['reason'], dropped['item_key']),
+      ('exclude', 'outdated', item.key),
+    );
+    // 取り消すときは、Inputにある依頼を読んで、まだ受け取られていないことを確かめる。
+    access.current = VaultSnapshot({
+      ...files,
+      for (final e in access.requests.entries) 'Input/${e.key}.md': e.value,
+    });
+    await tester.tap(find.widgetWithText(SnackBarAction, '取り消す'));
+    await tester.pumpAndSettle();
+    expect(access.requests, isEmpty);
+    access.current = VaultSnapshot(files);
+    await c.reload();
     await tester.pumpAndSettle();
     await tester.tap(
       find.ancestor(

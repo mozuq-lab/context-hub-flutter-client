@@ -14,6 +14,7 @@ import 'package:context_hub_client/ui/views.dart' show RecordView;
 import 'bundle_test.dart' show withCorrection;
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 import 'unassigned_records_test.dart' show writeFixture;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
@@ -681,7 +682,7 @@ void main() {
     expect(find.textContaining('節目 1/1: β版を配る・残り1件'), findsOneWidget);
   });
 
-  testWidgets('ホームの「今日読み返す」から読んだことを送り、記録の画面で予約を付ける', (tester) async {
+  testWidgets('「確認」の「また読む日」で読んだことを送り、記録の画面で予約を付ける', (tester) async {
     tester.view.physicalSize = const Size(1280, 1600);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -703,36 +704,31 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('home-revisits')), findsOneWidget);
-    expect(find.byKey(const Key('home-revisit-$inputId')), findsOneWidget);
+    await openCard(tester, 'また読む日');
     expect(find.textContaining('2026-12-01に予約「条件を確かめる」'), findsOneWidget);
-    await tester.ensureVisible(
-      find.byKey(const Key('home-revisit-read-$inputId')),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('home-revisit-read-$inputId')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('confirm-read')));
     final read = parseMarkdown(access.requests.values.single).meta;
     expect(
       (read['operation'], read['input_id'], read['on'], read['reason']),
       ('record-revisit', inputId, null, 'read'),
     );
 
-    // 反映待ちの間は「依頼済み」と示す。
+    // 答えたら、反映を待つ間も、同じことをもう一度聞かない。
     access.current = fixture({
       ...files,
       for (final e in access.requests.entries) 'Input/${e.key}.md': e.value,
     });
     access.requests.clear();
     await c.reload();
-    await tester.pumpAndSettle();
-    expect(find.text('依頼済み'), findsOneWidget);
+    await settleRows(tester);
+    expect(find.text('また読む日'), findsNothing);
+    expect(find.byKey(const Key('confirm-answers')), findsOneWidget);
 
     // 予約のない記録の画面から、また読む日を付ける。
     access.current = fixture(fixtureFiles());
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('home-revisits')), findsNothing);
+    expect(find.text('また読む日'), findsNothing);
     final record = c.repository!.records.values.firstWhere(
       (r) => r.sourceId == inputId,
     );
@@ -757,7 +753,7 @@ void main() {
     expect((set['on'], set['note']), ('2099-01-10', '読み直す'));
   });
 
-  testWidgets('「今日読み返す」が上限を超えたら、すべて表示で残りも並べる', (tester) async {
+  testWidgets('また読む日が来たメモが何件あっても、「確認」に1件ずつ全部出す', (tester) async {
     tester.view.physicalSize = const Size(1280, 2400);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -785,17 +781,25 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    expect(find.text('今日読み返す（6件）'), findsOneWidget);
+    final due = c.confirmCount;
+    for (var left = 6; left > 0; left--) {
+      await openCard(tester, 'また読む日');
+      await tapShown(tester, find.byKey(const Key('confirm-read')));
+      access.current = fixture({
+        ...files,
+        for (final e in access.requests.entries) 'Input/${e.key}.md': e.value,
+      });
+      await c.reload();
+      await settleRows(tester);
+      expect(c.confirmCount, due - (7 - left));
+    }
+    expect(find.text('また読む日'), findsNothing);
     expect(
-      find.byKey(const Key('home-revisit-IN-01KB0000000000000000000006')),
-      findsNothing,
-    );
-    await tester.ensureVisible(find.byKey(const Key('home-revisits-more')));
-    await tester.tap(find.byKey(const Key('home-revisits-more')));
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const Key('home-revisit-IN-01KB0000000000000000000006')),
-      findsOneWidget,
+      {
+        for (final text in access.requests.values)
+          parseMarkdown(text).meta['input_id'],
+      },
+      {for (var i = 1; i <= 6; i++) 'IN-01KB${i.toString().padLeft(22, '0')}'},
     );
   });
 }

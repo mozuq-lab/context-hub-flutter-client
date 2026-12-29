@@ -5,6 +5,7 @@ import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 
@@ -140,7 +141,7 @@ void main() {
     expect(broken.warnings, isNotEmpty);
   });
 
-  testWidgets('ホームに最後に確かめた復元点を示し、復元できなかったときは知らせる', (tester) async {
+  testWidgets('最後に確かめた復元点は設定に示し、復元できなかったときは「確認」の先頭で知らせる', (tester) async {
     tester.view.physicalSize = const Size(1280, 2400);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -163,11 +164,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<Text>(find.byKey(const Key('home-backup'))).data,
-      contains('のバックアップ（2日前 / 今日復元できることを確認）'),
+    expect(find.byKey(const Key('badge-review')), findsNothing);
+    await openPage(tester, 'settings');
+    final line = find.descendant(
+      of: find.byKey(const Key('backup-line')),
+      matching: find.textContaining('のバックアップ（2日前 / 今日復元できることを確認）'),
     );
-    expect(find.byKey(const Key('home-backup-warning-0')), findsNothing);
+    expect(line, findsOneWidget);
     final failed = check(
       'B',
       archivedAt: now.subtract(const Duration(days: 1)).toIso8601String(),
@@ -177,8 +180,13 @@ void main() {
     access.current = VaultSnapshot({...files, failed.key: failed.value});
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('home-backup-warning-0')), findsOneWidget);
-    expect(find.byKey(const Key('home-backup')), findsOneWidget);
+    expect(line, findsOneWidget);
+    await openPage(tester, 'review');
+    expect(
+      tester.widget<Text>(find.byKey(const Key('confirm-kind'))).data,
+      'バックアップ',
+    );
+    expect(cardTitle(tester), c.repository!.backup.warnings(now).first);
     expect(tester.takeException(), isNull);
   });
 }

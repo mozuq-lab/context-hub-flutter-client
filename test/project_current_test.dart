@@ -298,7 +298,7 @@ void main() {
     await c.reload();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('own-current')), findsOneWidget);
-    expect(find.text('本人が書いた・${dayLabel('2026-09-01')}'), findsOneWidget);
+    expect(find.text('自分で書いた・${dayLabel('2026-09-01')}'), findsOneWidget);
     expect(find.text('原稿は半分まで'), findsOneWidget);
     expect(find.byKey(const Key('own-current-stale')), findsOneWidget);
     expect(find.text('現在地を書き直す'), findsOneWidget);

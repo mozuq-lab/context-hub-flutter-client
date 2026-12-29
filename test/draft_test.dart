@@ -501,7 +501,10 @@ void main() {
     await tester.enterText(find.byKey(const Key('memo-text')), '結果不明のメモ');
     await tester.tap(find.byKey(const Key('save-memo')));
     await tester.pumpAndSettle();
-    expect(find.text('保存確認待ちです。再送せず同じ操作を確認してください。'), findsOneWidget);
+    expect(
+      find.text('保存できたか確かめられていません。送り直さずに、同じ操作を確認してください。'),
+      findsOneWidget,
+    );
     await closeForm(tester);
 
     access.lose = false;
@@ -537,8 +540,7 @@ void main() {
     final access = BlockingAccess()..gate = Completer<void>();
     await openSample(tester, access);
     await openForm(tester);
-    await tester.tap(find.byKey(const Key('keep-drafts')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('keep-drafts')));
     await tester.enterText(find.byKey(const Key('memo-text')), '残さないメモ');
     await tester.tap(find.byKey(const Key('save-memo')));
     await tester.pump();
@@ -809,7 +811,8 @@ void main() {
 
     // プロジェクトの作成。
     access.fail = true;
-    await tester.tap(find.byKey(const Key('new-project')));
+    await openPage(tester, 'projects');
+    await tapShown(tester, find.byKey(const Key('new-project')));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('project-create-title')),

@@ -90,7 +90,7 @@ void main() {
       // 元の行動の追加の依頼は、元の行動が一覧から外れても反映待ちに戻らない。
       expect(repo.unassignedPendingActions, isEmpty);
       expect(
-        repo.intake.where((i) => i.detail == '次の一手にMac miniが追加しました。'),
+        repo.intake.where((i) => i.detail == 'Mac miniが、次の一手に足しました。'),
         hasLength(2),
       );
       final project = repo.projects[projectId]!;
@@ -262,8 +262,7 @@ void main() {
     final a = MemoryUIAccess(), c = await sample(t, a, files);
     final item = c.repository!.unassignedOwnActions.single,
         tag = item.key.substring(0, 12);
-    await t.tap(find.byKey(const Key('home-unassigned')));
-    await t.pumpAndSettle();
+    await openPage(t, 'next');
     await openNextRow(t, tag);
     await t.tap(find.byKey(Key('unassigned-more-$tag')));
     await t.pumpAndSettle();
@@ -304,8 +303,7 @@ void main() {
     }))!;
     final a = MemoryUIAccess(), c = await sample(t, a, files);
     final tag = c.repository!.unassignedOwnActions.single.key.substring(0, 12);
-    await t.tap(find.byKey(const Key('home-unassigned')));
-    await t.pumpAndSettle();
+    await openPage(t, 'next');
     await openNextRow(t, tag);
     await t.tap(find.byKey(Key('unassigned-more-$tag')));
     await t.pumpAndSettle();

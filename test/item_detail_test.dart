@@ -232,7 +232,7 @@ void main() {
       (i) => i.key == nextKey,
     );
     expect(repo.itemTimeline(projectId, item).skip(1).map((e) => e.label), [
-      '誤りとして外した（読み違い）',
+      '外した（読み違い）',
       '元に戻した',
       '「いつかやる」へ移した',
       '「いつかやる」で見直した（そのまま）',

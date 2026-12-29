@@ -38,14 +38,15 @@ void main() {
   test('長い記録は、関係のない短いメモにまで出てこない', () {
     final files = fixtureFiles(),
         original = parseMarkdown(files[questionPath]!);
-    // 長い作業要約（このアプリのREADME）。よくある漢字・カタカナの組を多く含む。
+    // 長い作業の記録（このアプリの作りの説明）。よくある漢字・カタカナの組を多く含む。
+    // READMEは、機能の説明に「今日」「明日」「残す」を使い、下のメモと実際に重なるので使わない。
     const longId = 'IN-01M2DSFVSNCJSF7XKRPW29TM80';
     files['00_inbox/2026-09-16_$longId.md'] = packet({
       ...original.meta,
       'id': longId,
       'kind': 'work-summary',
       'source_event_id': 'fixture-long',
-    }, File('README.md').readAsStringSync());
+    }, File('docs/architecture.md').readAsStringSync());
     final repo = HubRepository(fixture(files));
     for (final memo in [
       '今日は晩ごはんにカレーを作って、明日の朝の分も残しておいた。',

@@ -7,9 +7,12 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/core/today.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/hub/next_row.dart' show nextDate;
 import 'package:context_hub_client/ui/look/buttons.dart' show HubOperation;
+import 'package:context_hub_client/ui/look/phrase_text.dart';
 import 'package:context_hub_client/core/parser.dart' show parseMarkdown;
 import 'nav_helpers.dart';
+import 'next_access.dart' show noticeText;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'next_actions_test.dart' show multiProjectFiles;
 import 'next_vault.dart' show ownRows;
@@ -312,7 +315,7 @@ void main() {
     );
   });
 
-  testWidgets('次の一手から「今日やる」を選ぶと、ホームの先頭に出て、その場で外せる', (tester) async {
+  testWidgets('次の一手から「今日やる」を選ぶと、「今日」のいちばん上に出て、右の欄から外せる', (tester) async {
     tester.view.physicalSize = const Size(1280, 2400);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -329,10 +332,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    // 何も選んでいなければ、ホームには出さない。
-    expect(find.byKey(const Key('today')), findsNothing);
-    await tester.tap(find.byKey(const Key('home-next')));
-    await tester.pumpAndSettle();
+    // 何も選んでいなければ、選べることだけを出す。
+    expect(find.byKey(const Key('today-blank')), findsOneWidget);
+    await openPage(tester, 'next');
     final item = c.repository!.projects['side-app']!.nowItems.firstWhere(
       (i) => i.section == 'next',
     );
@@ -341,31 +343,32 @@ void main() {
     await openNextRow(tester, short);
     await tester.tap(find.byKey(Key('today-$short')));
     await tester.pumpAndSettle();
-    expect(find.text('次の一手 1件'), findsOneWidget);
+    expect(nextCount(tester), '1件');
     // 右の欄の「今日の3つ」で、選んだことが分かり、外すこともできる。
     await openNextRow(tester, short);
     expect(
       tester.widget<HubOperation>(find.byKey(Key('today-$short'))).selected,
       isTrue,
     );
-    // ホームの先頭に出る。
-    await tester.tap(find.text('ホーム').first);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('today')), findsOneWidget);
-    expect(find.text('今日の3つ（1/3）'), findsOneWidget);
-    expect(find.byKey(Key('today-pick-$short')), findsOneWidget);
+    // 「今日」のいちばん上に出る。
+    await openPage(tester, 'home');
+    final row = find.byKey(Key('today-row-$short'));
+    expect(row, findsOneWidget);
+    expect(find.text('1 / 3'), findsOneWidget);
     expect(
       tester.getTopLeft(find.byKey(const Key('today'))).dy,
-      lessThan(tester.getTopLeft(find.byKey(const Key('home-next'))).dy),
+      lessThan(tester.getTopLeft(find.byKey(const Key('today-continue'))).dy),
     );
-    await tester.tap(find.byKey(Key('today-remove-$short')));
+    // 行を押すと右に中身が出て、そこから外せる。次の一手には残る。
+    await openRow(tester, row);
+    await tester.tap(find.byKey(Key('today-$short')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('today')), findsNothing);
+    expect(row, findsNothing);
     expect(c.today.picks, isEmpty);
     expect(access.requests, isEmpty);
   });
 
-  testWidgets('前の日からの持ち越しを、今日も続ける・外すで片付けられ、3日続くと注意を添える', (tester) async {
+  testWidgets('前の日の残りに、今日もやる・外すで答えられ、3日続くと注意を添える', (tester) async {
     tester.view.physicalSize = const Size(1280, 2400);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -400,18 +403,26 @@ void main() {
       await tester.tap(find.text('サンプルで試す'));
       await tester.pumpAndSettle();
     }
-    expect(find.byKey(const Key('today-carry')), findsOneWidget);
-    expect(find.text('前の日から持ち越した項目（2件）'), findsOneWidget);
+    String asked() => tester
+        .widget<PhraseText>(find.byKey(const Key('today-carry')))
+        .data!;
+    expect(asked(), '前の日の残りです。今日もやりますか？');
+    // 2件以上あるときは、まとめても外せる。
+    expect(find.byKey(const Key('today-carry-clear')), findsOneWidget);
     final first = items[0].$2.key.substring(0, 12),
         second = items[1].$2.key.substring(0, 12);
-    expect(find.textContaining('3日続けて持ち越しています'), findsNWidgets(2));
+    expect(find.textContaining('3日続けて残っています。小さく分けると'), findsNWidgets(2));
     await tester.tap(find.byKey(Key('today-keep-$first')));
     await tester.pumpAndSettle();
-    expect(find.text('今日の3つ（1/3）'), findsOneWidget);
-    expect(find.text('前の日から持ち越した項目（1件）'), findsOneWidget);
+    expect(find.text('1 / 3'), findsOneWidget);
+    expect(find.byKey(Key('today-row-$first')), findsOneWidget);
+    expect(find.byKey(Key('today-carried-$first')), findsNothing);
+    expect(find.byKey(Key('today-carried-$second')), findsOneWidget);
+    expect(find.byKey(const Key('today-carry-clear')), findsNothing);
     await tester.tap(find.byKey(Key('today-drop-$second')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('today-carry')), findsNothing);
+    expect(noticeText(tester), contains('次の一手に残っています'));
     expect(c.today.picks.single.itemKey, items[0].$2.key);
   });
 
@@ -484,13 +495,16 @@ void main() {
     await tester.ensureVisible(find.byKey(Key('today-$short')));
     await tester.tap(find.byKey(Key('today-$short')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('ホーム').first);
-    await tester.pumpAndSettle();
-    // 定例には「完了にする」（定例をやめる報告）を出さず、今回の分だけを片付ける操作を出す。
-    expect(find.byKey(Key('today-pick-$short')), findsOneWidget);
-    expect(find.byKey(Key('today-resolve-$short')), findsNothing);
-    await tester.ensureVisible(find.byKey(Key('today-round-done-$short')));
-    await tester.tap(find.byKey(Key('today-round-done-$short')));
+    await openPage(tester, 'home');
+    // 丸を押すと、今回の分だけを片付ける。「完了にする」（定例をやめる報告）は出さない。
+    Finder inRow(Finder f) => find.descendant(
+      of: find.byKey(Key('today-row-$short')),
+      matching: f,
+    );
+    final done = inRow(find.byKey(Key('round-done-$short')));
+    expect(done, findsOneWidget);
+    expect(find.byKey(Key('resolve-$short')), findsNothing);
+    await tester.tap(done);
     await tester.pumpAndSettle();
     final request = parseMarkdown(access.requests.values.single).meta;
     expect(
@@ -505,9 +519,9 @@ void main() {
     });
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.byKey(Key('today-round-pending-$short')), findsOneWidget);
-    expect(find.byKey(Key('today-round-done-$short')), findsNothing);
-    expect(find.byKey(Key('today-resolve-$short')), findsNothing);
+    expect(inRow(find.text('反映待ち')), findsOneWidget);
+    expect(find.byKey(Key('round-done-$short')), findsNothing);
+    expect(find.byKey(Key('resolve-$short')), findsNothing);
     final pending = c.repository!;
     expect(todayOpen(pending, c.today.picks.single), isFalse);
 
@@ -523,14 +537,21 @@ void main() {
     );
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.byKey(Key('today-round-cleared-$short')), findsOneWidget);
-    expect(find.text('今回の分は片付きました（次の期日 $nextDue）'), findsOneWidget);
-    expect(find.byKey(Key('today-round-done-$short')), findsNothing);
+    expect(
+      inRow(
+        find.textContaining(
+          '今回の分は片付きました（次は${nextDate(nextDue, hubToday(now), weekday: true)}）',
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(Key('round-done-$short')), findsNothing);
+    expect(find.byKey(const Key('today-all-done')), findsOneWidget);
     final item = c.repository!.projects[projectId]!.nowItems.first;
     expect((item.repeating, item.resolved), (true, false));
   });
 
-  testWidgets('持ち越した定例は、今回の分を片付けた後は「今日も続ける」を出さない', (tester) async {
+  testWidgets('前の日の残りの定例は、今回の分を片付けたら、今日もやるかを聞かない', (tester) async {
     tester.view.physicalSize = const Size(1280, 2400);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -563,10 +584,28 @@ void main() {
       await tester.tap(find.text('サンプルで試す'));
       await tester.pumpAndSettle();
     }
-    expect(find.byKey(Key('today-carry-$short')), findsOneWidget);
-    expect(find.byKey(Key('today-keep-$short')), findsOneWidget);
+    final row = find.byKey(Key('today-carried-$short')),
+        keep = find.byKey(Key('today-keep-$short'));
+    expect(row, findsOneWidget);
+    expect(keep, findsOneWidget);
 
-    // 持ち越しの確認が出ている間に今回の分を片付けたら、続けるかは聞かない（片付いたものとして外せる）。
+    // その場で今回の分を片付けると、反映されるまでは送ったことを示し、今日もやるかは聞かない。
+    await tester.tap(find.byKey(Key('round-done-$short')));
+    await tester.pumpAndSettle();
+    access.current = fixture({
+      ...files,
+      for (final e in access.requests.entries) 'Input/${e.key}.md': e.value,
+    });
+    await c.reload();
+    await tester.pumpAndSettle();
+    expect(row, findsOneWidget);
+    expect(keep, findsNothing);
+    expect(
+      tester.widget<PhraseText>(find.byKey(const Key('today-carry'))).data,
+      '昨日の残りです。',
+    );
+
+    // 反映されたら、もう残りではないので並べない。
     final now = DateTime.now().toUtc();
     access.current = fixture(
       withClearedRound(
@@ -577,8 +616,7 @@ void main() {
     );
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.byKey(Key('today-carry-$short')), findsOneWidget);
-    expect(find.byKey(Key('today-keep-$short')), findsNothing);
-    expect(find.text('片付いたか、報告済みです。'), findsOneWidget);
+    expect(row, findsNothing);
+    expect(find.byKey(const Key('today-carry')), findsNothing);
   });
 }

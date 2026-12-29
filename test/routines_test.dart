@@ -13,6 +13,7 @@ import 'package:context_hub_client/ui/hub/next_row.dart' show nextDate;
 import 'action_add_test.dart' show controllerOf, requestsOf;
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 import 'next_actions_test.dart' show multiProjectFiles;
 import 'next_vault.dart' show ownRows;
 import 'recurring_ask_preferences_test.dart' show withFeatures, openMore;
@@ -478,8 +479,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('home-next')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     expect(find.byKey(const Key('next-due')), findsOneWidget);
     expect(find.text('今日'), findsWidgets);
     expect(find.textContaining('設定画面を作る。'), findsOneWidget);
@@ -626,11 +626,10 @@ void main() {
     expect(find.byKey(const Key('schedule-repeat-weekdays')), findsNothing);
   });
 
-  testWidgets('行動の追加でも平日を選ぶと期日を合わせ、曜日の付いた繰り返しを添える', (t) async {
+  testWidgets('次の一手を足すときも、平日を選ぶと期日を合わせ、曜日の付いた繰り返しを添える', (t) async {
     final a = MemoryUIAccess();
     await sample(t, a, inboxFiles());
-    await t.tap(find.byKey(const Key('new-action')));
-    await t.pumpAndSettle();
+    await openAdd(t);
     await t.enterText(find.byKey(const Key('action-text')), '朝のメールを片付ける');
     await t.enterText(find.byKey(const Key('action-due')), '2026-12-05');
     await t.pumpAndSettle();
@@ -657,11 +656,10 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('曜日の指定を知らない本体では、行動の追加にも平日と曜日を出さない', (t) async {
+  testWidgets('曜日の指定を知らない本体では、次の一手を足す画面にも平日と曜日を出さない', (t) async {
     final a = MemoryUIAccess();
     await sample(t, a, withoutWeekdays(inboxFiles()));
-    await t.tap(find.byKey(const Key('new-action')));
-    await t.pumpAndSettle();
+    await openAdd(t);
     await t.enterText(find.byKey(const Key('action-due')), '2026-12-05');
     await t.pumpAndSettle();
     expect(find.byKey(const Key('action-repeat-week-1')), findsOneWidget);

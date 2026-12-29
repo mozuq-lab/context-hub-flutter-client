@@ -21,16 +21,10 @@ class ReviewView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = controller.review!;
-    // [below]は見出しの下に置く操作。見出しの行に並べると、狭い画面や大きな文字で見出しが押しつぶされる。
-    Widget section(
-      String title,
-      List<ReviewCandidate> items, {
-      Widget? below,
-    }) => Column(
+    Widget section(String title, List<ReviewCandidate> items) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         sectionTitle(context, '$title（${items.length}件）'),
-        if (below != null) Align(alignment: Alignment.centerLeft, child: below),
         if (items.isEmpty)
           Text(
             '該当する候補はありません。',
@@ -79,11 +73,7 @@ class ReviewView extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 12),
                 child: NoticeBox(w, error: true),
               ),
-            section(
-              'まだ決めていないもの',
-              r.pendingRows,
-              below: BulkRejectButton(controller: controller),
-            ),
+            section('まだ決めていないもの', r.pendingRows),
             section('確かめが要るもの', r.attention),
             ActivePoliciesSection(controller: controller),
             section('前に決めたもの', r.history),

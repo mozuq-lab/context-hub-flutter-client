@@ -251,7 +251,7 @@ void main() {
     );
     final items = dueItems(repo, hubToday());
     expect(items, hasLength(2));
-    expect(dueNotice(items, hubToday())!.text, contains('期限切れ 2件'));
+    expect(dueNotice(items, hubToday())!.text, contains('過ぎたもの 2件'));
   });
 
   testWidgets('次の一手の画面: 「必ず」の期限切れを先頭に、「目安」の期限切れは1行にたたむ。日付の画面で「必ず」を選べる', (
@@ -578,10 +578,11 @@ void main() {
     expect(restoreGoalProjectIds(const [], [projectId], projects), [projectId]);
   });
 
-  testWidgets('ホームの目標の欄から閉じ、プロジェクトの画面から目標を置く', (t) async {
+  testWidgets('プロジェクトの一覧の目標の欄から閉じ、プロジェクトの画面から目標を置く', (t) async {
     final files = withGoals(fixtureFiles(), [goalJson(gl1, '本を出す')]);
     final a = MemoryUIAccess(), c = await sample(t, a, files);
-    expect(find.byKey(const Key('home-goals')), findsOneWidget);
+    await openPage(t, 'projects');
+    expect(find.byKey(const Key('all-projects-goals')), findsOneWidget);
     expect(find.textContaining('残り60日'), findsOneWidget);
     // 終わった目標は「…」から閉じる。
     await t.ensureVisible(find.byKey(Key('goal-menu-$gl1')));
@@ -607,7 +608,8 @@ void main() {
     a.current = fixture(fixtureFiles());
     await c.reload();
     await t.pumpAndSettle();
-    expect(find.byKey(const Key('home-goals')), findsNothing);
+    expect(find.byKey(Key('goal-menu-$gl1')), findsNothing);
+    expect(find.byKey(const Key('goals-add')), findsOneWidget);
     // プロジェクトの画面の「…」から、そのプロジェクトを結んだ目標を置く。
     await t.tap(find.byKey(const Key('project-$projectId')).first);
     await t.pumpAndSettle();

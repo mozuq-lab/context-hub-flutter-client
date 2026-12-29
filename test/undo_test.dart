@@ -130,7 +130,13 @@ void main() {
       ),
       '「会場に電話する」の繰り返しをやめました。',
     );
-    expect(settledNotice(next, 'exclude'), '「会場に電話する」を外しました。');
+    // やらないと決めたものは、外した理由（AIの読み違いなど）と分けて言う。
+    expect(settledNotice(next, 'exclude'), '「会場に電話する」を、やらないことにしました。');
+    expect(
+      settledNotice(next, 'exclude', reason: 'outdated'),
+      '「会場に電話する」を、やらないことにしました。',
+    );
+    expect(settledNotice(open, 'exclude'), '「会場に電話する」を、決めなくてよいことにしました。');
     expect(
       settledNotice(next, 'exclude', reason: 'misread'),
       '「会場に電話する」を外しました。反映されると、AIがメモを読み直します。',
@@ -315,17 +321,19 @@ void main() {
 
   testWidgets('設定の画面に、完了の前に確認するスイッチがある', (tester) async {
     await start(tester);
-    await tap(tester, find.byKey(const Key('nav-settings')).last);
+    await openPage(tester, 'settings');
     await tap(tester, find.byKey(const Key('confirm-complete')));
     expect(c.confirmComplete, isTrue);
   });
 
-  testWidgets('未解決の解決は今の画面で確かめてから送り、送った後に取り消せる', (tester) async {
+  testWidgets('まだ決めていないことの解決は、右の欄で確かめてから送り、送った後に取り消せる', (tester) async {
     await start(tester);
-    await tap(tester, find.byKey(const Key('next-section-1')));
-    // 未解決は、行を押して中身を見てから解決にする。
+    await openPage(tester, 'review');
+    await tap(tester, find.byKey(const Key('confirm-group-open')));
+    await settleRows(tester);
+    // 行を押して、もとのメモを見てから解決にすることもできる。
     expect(find.byKey(Key('resolve-$_open')), findsNothing);
-    await openNextRow(tester, _open);
+    await openEntry(tester, _open);
     await tap(tester, find.byKey(const Key('pane-done')));
     expect(access.requests, isEmpty);
     await tap(tester, find.widgetWithText(FilledButton, '解決にする'));

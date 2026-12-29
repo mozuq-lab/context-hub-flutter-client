@@ -14,6 +14,7 @@ import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 
 import 'capture_test.dart' show TempAccess, location;
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 
@@ -297,7 +298,7 @@ void main() {
     expect(repo.pendingProjectCreations, isEmpty);
   });
 
-  testWidgets('メニューから新しいプロジェクトを依頼し、更新が止まった現状には戻す操作を出す', (tester) async {
+  testWidgets('プロジェクトの一覧から新しく作る依頼をし、更新が止まった現状には戻す操作を出す', (tester) async {
     final files = fixtureFiles();
     files['90_system/conflicts/NOW.context-hub.01M2DSFVRRA5MFS95MKFPP2CCZ.md'] =
         files[nowPath]!;
@@ -334,7 +335,8 @@ void main() {
     expect(resolve.meta['target'], nowPath);
     expect(find.textContaining('生成版に戻す依頼を送りました'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('new-project')));
+    await openPage(tester, 'projects');
+    await tapShown(tester, find.byKey(const Key('new-project')));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('project-create-title')),
@@ -367,8 +369,13 @@ void main() {
     await tester.tap(find.text('閉じる'));
     await tester.pumpAndSettle();
     final id = create.meta['project_id'] as String;
-    expect(find.byKey(Key('pending-project-$id')), findsOneWidget);
-    expect(find.text('作成依頼中'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(Key('all-pending-project-$id')),
+        matching: find.text('作成依頼中'),
+      ),
+      findsOneWidget,
+    );
 
     // 別の操作の保存確認が残っている間は、新しい作成依頼を保存しない。
     final before = access.requests.length;
@@ -388,7 +395,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       failure,
-      isA<StateError>().having((e) => e.message, 'message', contains('保存確認待ち')),
+      isA<StateError>().having(
+        (e) => e.message,
+        'message',
+        contains('保存できたか確かめていない操作があります'),
+      ),
     );
     expect(access.requests.length, before);
   });

@@ -17,6 +17,7 @@ import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
 import 'idea_links_test.dart' show runNode;
 import 'nav_helpers.dart';
+import 'package:context_hub_client/core/confirm_list.dart';
 import 'unassigned_actions_test.dart' show fixturePath;
 import 'unassigned_records_test.dart' show writeFixture;
 import 'waiting_test.dart' show withWaiting;
@@ -331,7 +332,7 @@ void main() {
     expect(e.requests, isEmpty);
   });
 
-  testWidgets('項目の「…」から「いつかやる」へ移し、ホームと「いつかやる」の画面で見直して戻せる', (tester) async {
+  testWidgets('項目の「…」から「いつかやる」へ移し、「いつかやる」の画面と「確認」で見直して戻せる', (tester) async {
     tester.view.physicalSize = const Size(1280, 1400);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -348,7 +349,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('home-someday')), findsNothing);
     await tester.tap(find.byKey(const Key('project-$projectId')).first);
     await tester.pumpAndSettle();
     final item = c.repository!.projects[projectId]!.nowItems.first,
@@ -377,18 +377,19 @@ void main() {
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
 
-    // 反映後は次の一手から外れ、ホームに件数と見直していない件数が出る。
+    // 反映後は次の一手から外れ、「次の一手」のいちばん下に件数が出る。30日以上見直していなければ、「確認」でも聞く。
     access.current = fixture(withSomeday(files, 0));
     await c.reload();
     await tester.pumpAndSettle();
     await openPage(tester, 'next');
-    expect(find.text('次の一手 0件'), findsOneWidget);
+    expect(nextCount(tester), '0件');
     expect(find.byKey(const Key('next-someday')), findsOneWidget);
-    await openPage(tester, 'home');
-    expect(find.text('いつかやる 1件'), findsOneWidget);
-    expect(find.textContaining('30日以上見直していないもの1件'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('home-someday')));
-    await tester.pumpAndSettle();
+    expect(
+      ConfirmGroups(c.repository!, now: DateTime.now()).someday.single.id,
+      item.key,
+    );
+    await openPage(tester, 'someday');
+    expect(find.textContaining('30日以上見直していないもの: 1件'), findsOneWidget);
     final tag = digest(c.repository!.somedayEntries.single.ref).substring(0, 12);
     expect(find.byKey(Key('someday-$tag')), findsOneWidget);
     expect(find.textContaining('移した日 2026-09-01'), findsOneWidget);
@@ -405,8 +406,6 @@ void main() {
     await c.reload();
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(Key('someday-start-$tag')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('戻す').last);
     await tester.pumpAndSettle();
     final back = parseMarkdown(access.requests.values.last).meta;
     expect((back['operation'], back['someday']), ('item-someday', null));
@@ -646,8 +645,6 @@ void main() {
     expect(tester.widget<TextButton>(find.byKey(Key('someday-keep-$tag'))).onPressed, isNull);
     expect(find.byKey(Key('someday-drop-$tag')), findsOneWidget);
     await tester.tap(find.byKey(Key('someday-start-$tag')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('戻す').last);
     await tester.pumpAndSettle();
     final back = parseMarkdown(access.requests.values.single).meta;
     expect((back['operation'], back['project_id'], back['item_key'], back['someday']), ('item-someday', unassignedScope, entry.id, null));

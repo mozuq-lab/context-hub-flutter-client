@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/attention.dart';
-import 'package:context_hub_client/core/home_widget.dart';
+import 'package:context_hub_client/core/confirm_list.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
@@ -177,20 +177,9 @@ void main() {
       expect(old.warnings, isEmpty);
     });
 
-    testWidgets('ホームに新しい3件を出し、「次の一手」の画面でメモと提案を並べて元のメモを開ける', (t) async {
+    testWidgets('候補は「次の一手」に混ぜず、「確認」にメモと提案を並べて、元のメモを開ける', (t) async {
       final a = MemoryUIAccess(), c = await sample(t, a, inboxFiles());
       final memos = c.repository!.unassignedMemos;
-      expect(find.text('プロジェクト未定の次の一手 メモ5件'), findsOneWidget);
-      for (final (index, memo) in memos.indexed) {
-        expect(
-          find.byKey(Key('home-unassigned-${memo.inputId}')),
-          index < 3 ? findsOneWidget : findsNothing,
-        );
-      }
-      await t.tap(find.byKey(const Key('home-unassigned')));
-      await t.pumpAndSettle();
-      // 自分の行動がまだないので、候補の一覧から始まる。AIがタスクと分類したメモと、AIの提案を1行ずつ並べる。
-      expect(find.byKey(const Key('next-candidates-note')), findsOneWidget);
       final rows = [
         for (final memo in memos) ...[
           if (memo.task) memo.text,
@@ -198,6 +187,15 @@ void main() {
         ],
       ];
       expect(rows, contains('荷造りの日を決める'));
+      // 「次の一手」「まだ決めていないこと」の自分の行には出さない。
+      await openPage(t, 'next');
+      expect(find.byKey(const Key('next-unassigned')), findsNothing);
+      expect(nextCount(t), '0件');
+      expect(find.byKey(const Key('next-empty')), findsOneWidget);
+      // AIがタスクと分類したメモと、AIの提案を1行ずつ並べる。
+      await openCandidates(t);
+      expect(topTitle(t), '確認');
+      expect(find.byKey(const Key('next-candidates-note')), findsOneWidget);
       for (final text in rows) {
         expect(
           find.text(text),
@@ -217,22 +215,17 @@ void main() {
       expect(find.text('出典・日時'), findsOneWidget);
       await t.pageBack();
       await t.pumpAndSettle();
-      // 「次の一手」「未解決」の自分の行には出さない。
-      await t.tap(find.byKey(const Key('next-candidates-back')));
-      await t.pumpAndSettle();
-      expect(find.byKey(const Key('next-unassigned')), findsNothing);
-      await t.tap(find.text('未解決 0件'));
-      await t.pumpAndSettle();
-      expect(find.byKey(const Key('next-unassigned')), findsNothing);
-      expect(find.text('荷造りの日を決める'), findsNothing);
+      // 戻ると、開く前の「次の一手」に戻る。
+      await tapShown(t, find.byKey(const Key('confirm-group-back')));
+      expect(topTitle(t), '次の一手');
       expect(t.takeException(), isNull);
     });
 
     testWidgets('メモが多くても候補をすべて並べ、載せていない件数を示す', (t) async {
       final a = MemoryUIAccess();
       await sample(t, a, manyUnassigned(12), size: const Size(1280, 6000));
-      await t.tap(find.byKey(const Key('home-unassigned')));
-      await t.pumpAndSettle();
+      await openPage(t, 'next');
+      await openCandidates(t);
       expect(find.text('複製したメモ0'), findsOneWidget);
       await showInNext(t, find.text('複製したメモ11'));
       expect(find.text('複製したメモ11'), findsOneWidget);
@@ -240,31 +233,25 @@ void main() {
       expect(find.textContaining('ほか3件'), findsOneWidget);
     });
 
-    testWidgets('狭い画面でもホームと「次の一手」がoverflowしない', (t) async {
+    testWidgets('狭い画面でも「今日」「次の一手」「やることの候補」がはみ出さない', (t) async {
       final a = MemoryUIAccess();
       await sample(t, a, inboxFiles(), size: const Size(390, 844));
-      await t.scrollUntilVisible(
-        find.byKey(const Key('home-digest')),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
+      // 「今日」のいちばん下まで。
+      await showInNext(t, find.byKey(const Key('today-continue')));
+      await t.fling(find.byType(ListView).first, const Offset(0, -3000), 4000);
       await t.pumpAndSettle();
       expect(t.takeException(), isNull);
-      await t.scrollUntilVisible(
-        find.byKey(const Key('home-unassigned')),
-        -300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await t.pumpAndSettle();
-      await t.tap(find.byKey(const Key('home-unassigned')));
-      await t.pumpAndSettle();
+      await openPage(t, 'next');
+      expect(find.byKey(const Key('next-candidates')), findsOneWidget);
+      await openCandidates(t);
       await showInNext(t, find.text('荷造りの日を決める'));
       expect(t.takeException(), isNull);
-      // 候補の一覧から戻ると、自分のやることの一覧になる。候補への入口は、枠付きの1行で残る。
-      final back = find.byKey(const Key('next-candidates-back'));
+      // 戻ると、自分のやることの一覧になる。候補への入口は、枠付きの1行で残る。
+      final back = find.byKey(const Key('confirm-group-back'));
       await showInNext(t, back, up: true);
       await t.tap(back);
       await t.pumpAndSettle();
+      expect(topTitle(t), '次の一手');
       expect(find.byKey(const Key('next-candidates')), findsOneWidget);
       expect(t.takeException(), isNull);
     });
@@ -337,12 +324,18 @@ void main() {
         expect(member.actionable, isTrue);
         expect(member.confirmationToken, isNotNull);
       }
-      // 判断待ちの件数とホーム画面ウィジェットも、1組を1件と数える。
+      // 通知と、「確認」の「まとめて見るもの」も、1組を1件と数える。
       expect(
         attentionItems(repo).where((i) => i.kind == 'candidate'),
         hasLength(expected['rows']),
       );
-      expect(homeWidgetContent(repo, confirm: 0)['counts'], contains('確認待ち 2件'));
+      expect(
+        ConfirmGroups(
+          repo,
+          now: DateTime.now(),
+        ).count(ConfirmGroup.proposal),
+        expected['rows'],
+      );
     });
 
     test('代表の案やまとめた案をこの端末で読めないときは、読めている案だけをまとめる', () {
@@ -465,7 +458,7 @@ void main() {
         attentionItems(after).where((i) => i.kind == 'candidate'),
         hasLength(1),
       );
-      expect(after.intake.single.title, contains('同じ対象の案2件をまとめて判断'));
+      expect(after.intake.single.title, contains('同じ対象の案2件も一緒に'));
       // まとめる案の欄が不正な依頼は、受付状況で形式の不備として扱う。
       final broken = HubRepository(
         VaultSnapshot({
@@ -592,7 +585,7 @@ void main() {
       expect(meta['cover_ids'], members.map((m) => m.id));
     });
 
-    testWidgets('既にあるプロジェクトと似ている案は、一覧・詳細・採用の確認に似たプロジェクトを示す', (t) async {
+    testWidgets('既にあるプロジェクトと似ている案は、一覧・詳細・プロジェクトにする前の確かめに、似たプロジェクトを示す', (t) async {
       // 本体が、確認待ちの案に、似ているプロジェクトの印を付けた。
       final files = inboxFiles(),
           index =
@@ -611,10 +604,9 @@ void main() {
       expect(item.similarProjects, ['garden']);
       // 印のない案には示さない。
       expect(leadOf(c.review!).similarProjects, isEmpty);
-      await t.tap(find.byKey(const Key('home-review')));
-      await t.pumpAndSettle();
+      await openDirect(t, 'candidates');
       expect(
-        find.text('プロジェクト案 · 未承認\n似たプロジェクトがあります: 家庭菜園'),
+        find.text('プロジェクト案 · まだ決めていません\n似たプロジェクトがあります: 家庭菜園'),
         findsOneWidget,
       );
       await t.tap(find.byKey(Key('review-${leadOf(c.review!).id}')));
@@ -630,18 +622,15 @@ void main() {
             .text,
         contains('似たプロジェクトが既にあります: 「家庭菜園」'),
       );
-      // 却下の確認には示さず、採用の確認で、別のプロジェクトになることを示す。
-      await t.ensureVisible(find.text('却下する'));
-      await t.tap(find.text('却下する'));
-      await t.pumpAndSettle();
+      // 「作らない」では示さず、「プロジェクトにする」で、別のものになることを示す。
+      await tapShown(t, find.byKey(const Key('review-reject')));
+      expect(find.byKey(const Key('confirm-review')), findsOneWidget);
       expect(find.byKey(const Key('review-similar-confirm')), findsNothing);
-      await t.tap(find.text('取消'));
+      await t.tap(find.text('やめる'));
       await t.pumpAndSettle();
-      await t.ensureVisible(find.text('採用する'));
-      await t.tap(find.text('採用する'));
-      await t.pumpAndSettle();
+      await tapShown(t, find.byKey(const Key('review-approve')));
       expect(find.byKey(const Key('review-similar-confirm')), findsOneWidget);
-      await t.tap(find.text('取消'));
+      await t.tap(find.text('やめる'));
       await t.pumpAndSettle();
       expect(a.writes, 0);
     });
@@ -680,47 +669,29 @@ void main() {
       expect(read(marked('garden')).warnings, isNotEmpty);
     });
 
-    testWidgets('ホームの並びと、まとめた案の確認から却下の依頼までを操作できる', (t) async {
+    testWidgets('まとめた案を「確認」で1件と数え、一覧から、まとめて作らない依頼まで操作できる', (t) async {
       final files = inboxFiles(),
           a = MemoryUIAccess(),
           c = await sample(t, a, files);
       final lead = leadOf(c.review!), members = c.review!.groupMembers(lead);
-      // ホームは、件数の札（次の一手・確認待ち・ふりかえりを横に並べる）、プロジェクト未定、プロジェクト、
-      // 見直しと判断（プロジェクト案）、最近のメモの順。
-      double top(String key) => t.getTopLeft(find.byKey(Key(key))).dy;
-      expect(top('home-review'), top('home-next'));
-      expect(top('home-digest'), top('home-next'));
-      final order = [
-        'home-next',
-        'home-unassigned',
-        'project-status-garden',
-        'home-proposal-${lead.id}',
-        'home-recent',
-      ].map(top).toList();
-      expect(order, [...order]..sort());
-      // 受付がなければ、状況の行は出さない。
-      expect(find.byKey(const Key('home-status')), findsNothing);
-      // 確認待ちは1組を1件と数え、根拠のメモが多いプロジェクト案を先に出す。
-      expect(find.text('確認待ち 2件'), findsOneWidget);
-      expect(find.text('プロジェクト案: 読書ノート'), findsOneWidget);
-      expect(find.text('採用するとプロジェクトを作ります · 元のメモ3件'), findsOneWidget);
+      // 「確認」の「まとめて見るもの」では、1組を1件と数える。
+      await openPage(t, 'review');
+      final group = find.byKey(const Key('confirm-group-proposal'));
       expect(
-        top('home-proposal-${lead.id}'),
-        lessThan(
-          top(
-            'home-proposal-${c.review!.pendingRows.singleWhere((i) => i.id != lead.id).id}',
-          ),
-        ),
+        find.descendant(of: group, matching: find.text('2件')),
+        findsOneWidget,
       );
+      // 種類の画面でも、まとめた案は代表の1件に含める。
+      await tapShown(t, group);
+      expect(find.byKey(Key('proposal-drop-${lead.id}')), findsOneWidget);
       for (final member in members) {
-        expect(find.byKey(Key('home-proposal-${member.id}')), findsNothing);
+        expect(find.byKey(Key('proposal-drop-${member.id}')), findsNothing);
       }
-      // 一覧でも、まとめた案は代表の行に含める。
-      await t.tap(find.byKey(const Key('home-review')));
-      await t.pumpAndSettle();
-      expect(find.text('確認待ち（2件）'), findsOneWidget);
+      // すべての一覧でも同じ。
+      await openDirect(t, 'candidates');
+      expect(find.text('まだ決めていないもの（2件）'), findsOneWidget);
       expect(
-        find.text('プロジェクト案 · 未承認 · 根拠のメモ3件（同じ対象の案をまとめて表示）'),
+        find.text('プロジェクト案 · まだ決めていません · 根拠のメモ3件（同じ対象の案をまとめて表示）'),
         findsOneWidget,
       );
       for (final member in members) {
@@ -738,21 +709,20 @@ void main() {
       await t.tap(find.byKey(Key('review-member-${members.first.id}')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('review-grouped')), findsOneWidget);
-      expect(find.text('却下する'), findsOneWidget);
+      expect(find.text('作らない'), findsOneWidget);
       await t.pageBack();
       await t.pumpAndSettle();
-      await t.tap(find.text('3件をまとめて却下する'));
-      await t.pumpAndSettle();
-      expect(find.text('まとめた3件の案を却下しますか？'), findsOneWidget);
+      expect(find.text('3件を1つのプロジェクトにする'), findsOneWidget);
+      await tapShown(t, find.text('3件とも作らない'));
+      expect(find.text('まとめた3件の案を、作らないことにしますか？'), findsOneWidget);
       expect(find.byKey(const Key('review-covers-note')), findsOneWidget);
       for (final member in members) {
         expect(find.text('同じ判断にまとめる案: ${member.title}'), findsOneWidget);
       }
-      await t.tap(find.text('取消'));
+      await t.tap(find.text('やめる'));
       await t.pumpAndSettle();
       expect(a.writes, 0);
-      await t.tap(find.text('3件をまとめて却下する'));
-      await t.pumpAndSettle();
+      await tapShown(t, find.text('3件とも作らない'));
       await t.tap(find.byKey(const Key('confirm-review')));
       await t.pumpAndSettle();
       expect(a.writes, 1);
@@ -761,7 +731,7 @@ void main() {
       expect(meta['operation'], 'project-reject');
       expect(meta['candidate_id'], lead.id);
       expect(meta['cover_ids'], [for (final m in members) m.id]);
-      // 依頼が同期されると、代表の行は依頼済みになり、ホームの問いかけから外れる。
+      // 依頼が同期されると、代表の行は反映待ちになり、「確認」の数から外れる。
       a.current = VaultSnapshot({
         ...files,
         'Input/${request.key}.md': request.value,
@@ -770,17 +740,19 @@ void main() {
       await t.pumpAndSettle();
       await t.pageBack();
       await t.pumpAndSettle();
-      expect(find.text('確認待ち（2件）'), findsOneWidget);
+      expect(find.text('まだ決めていないもの（2件）'), findsOneWidget);
       expect(
-        find.textContaining('根拠のメモ3件（同じ対象の案をまとめて表示）\n依頼保存済み・Mac miniの判断待ち'),
+        find.textContaining('根拠のメモ3件（同じ対象の案をまとめて表示）\n決めたことは反映待ち'),
         findsOneWidget,
       );
-      await openPage(t, 'home');
-      expect(find.byKey(Key('home-proposal-${lead.id}')), findsNothing);
-      expect(find.text('反映待ち: Mac miniの受け取り待ち 1件'), findsOneWidget);
-      await t.tap(find.byKey(const Key('home-status')));
-      await t.pumpAndSettle();
-      expect(find.textContaining('同じ対象の案2件をまとめて判断'), findsOneWidget);
+      await openPage(t, 'review');
+      expect(
+        find.descendant(of: group, matching: find.text('1件')),
+        findsOneWidget,
+      );
+      // 左下の「反映待ち」に、まとめた件数を添えて並ぶ。
+      await openIntake(t);
+      expect(find.textContaining('同じ対象の案2件も一緒に'), findsOneWidget);
       expect(t.takeException(), isNull);
     });
 
@@ -815,11 +787,13 @@ void main() {
       });
       final a = MemoryUIAccess();
       await sample(t, a, files);
-      await t.tap(find.byKey(const Key('home-review')));
-      await t.pumpAndSettle();
-      expect(find.text('確認待ち（1件）'), findsOneWidget);
-      expect(find.text('判断履歴（3件）'), findsOneWidget);
-      expect(find.text('プロジェクト案 · 却下済み · 「読書ノート」とまとめて判断'), findsNWidgets(2));
+      await openDirect(t, 'candidates');
+      expect(find.text('まだ決めていないもの（1件）'), findsOneWidget);
+      expect(find.text('前に決めたもの（3件）'), findsOneWidget);
+      expect(
+        find.text('プロジェクト案 · 作らないことにしました · 「読書ノート」とまとめて判断'),
+        findsNWidgets(2),
+      );
       await t.tap(find.byKey(Key('review-${members.first.id}')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('review-covered')), findsOneWidget);

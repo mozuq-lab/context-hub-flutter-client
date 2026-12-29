@@ -84,10 +84,10 @@ class ConfirmSession {
   /// 候補ごとに選んだ、方針を使う場所（プロジェクトのID。すべてのメモは空文字）。
   final Map<String, String> places = {};
 
-  /// 質問に自分の言葉で答える欄の書きかけ（カードの名前ごと）。
+  /// 質問に自分の言葉で答える欄の書きかけ（項目ごと）。
   final Map<String, TextEditingController> _words = {};
-  TextEditingController words(String card) =>
-      _words.putIfAbsent(card, TextEditingController.new);
+  TextEditingController words(String item) =>
+      _words.putIfAbsent(item, TextEditingController.new);
 
   void dispose() {
     for (final words in _words.values) {

@@ -717,8 +717,8 @@ void main() {
     expect(find.textContaining('https://example.com/spec'), findsWidgets);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    // ホームでは統合済みを後ろにまとめる。
-    await openPage(tester, 'home');
+    // プロジェクトの一覧では、統合済みを後ろにまとめる。
+    await openPage(tester, 'projects');
     expect(find.text('統合済み（1件）'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

@@ -254,10 +254,16 @@ void main() {
     final a = MemoryUIAccess(), c = await sample(t, a, files);
     final item = c.repository!.unassignedOwnActions.single,
         tag = item.key.substring(0, 12);
-    // ホームでは、行動の下に日付と手間の目安を示す。
-    expect(find.text('期日 $due・手間 1時間ほど'), findsOneWidget);
-    await t.tap(find.byKey(const Key('home-unassigned')));
-    await t.pumpAndSettle();
+    // 「今日」では、期日が近いものに、期日を添えて並べる。
+    expect(find.byKey(const Key('today-near')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(Key('next-row-$tag')),
+        matching: find.text('今日'),
+      ),
+      findsOneWidget,
+    );
+    await openPage(t, 'next');
     // 「期日のあるもの」に、プロジェクト未定として載り、プロジェクト未定の欄には重ねない。
     final row = find.byKey(Key('next-row-$tag'));
     expect(find.byKey(const Key('next-due')), findsOneWidget);
@@ -311,8 +317,7 @@ void main() {
     final a = MemoryUIAccess(),
         c = await sample(t, a, withoutRecordScopes(synced));
     final tag = c.repository!.unassignedOwnActions.single.key.substring(0, 12);
-    await t.tap(find.byKey(const Key('home-unassigned')));
-    await t.pumpAndSettle();
+    await openPage(t, 'next');
     await openNextRow(t, tag);
     // 「ほか」は場所だけを残し、押せないようにする。完了はできる。
     expect(

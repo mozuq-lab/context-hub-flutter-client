@@ -338,7 +338,7 @@ void main() {
           (i) => i.id == excluded.requestId,
         );
         expect(status.state, 'accepted');
-        expect(status.title, startsWith('誤りとして外す（やらないと決めたこと「iOS版は作らない」）報告'));
+        expect(status.title, startsWith('外す（やらないと決めたこと「iOS版は作らない」）報告'));
         final now = after.projects[projectId]!.nowItems.firstWhere(
           (i) => i.key == item.key,
         );
@@ -432,14 +432,13 @@ void main() {
       expect(old.warnings, isEmpty);
     });
 
-    testWidgets('次の一手の画面の先頭に「返事が来たかも」を出し、「違う」の依頼を保存する', (t) async {
+    testWidgets('次の一手では「待っているもの」に並び、行の中身に「返事が来たかも」と答えを出す', (t) async {
       final files = withReply(withWaiting(fixtureFiles(), 0, who: '山田さん'), 0);
       final a = MemoryUIAccess();
       await a.init();
       await sample(t, a, files);
       await openPage(t, 'next');
-      expect(find.byKey(const Key('next-wait-replies')), findsOneWidget);
-      expect(find.byKey(const Key('next-waiting')), findsNothing);
+      expect(find.byKey(const Key('next-waiting')), findsOneWidget);
       final item = HubRepository(fixture(files))
           .projects[projectId]!
           .nowItems[0];
@@ -454,8 +453,6 @@ void main() {
       expect(find.byKey(Key('wait-reply-unwait-$short')), findsOneWidget);
       expect(find.byKey(Key('wait-reply-resolve-$short')), findsOneWidget);
       await t.tap(find.byKey(Key('wait-reply-dismiss-$short')));
-      await t.pumpAndSettle();
-      await t.tap(find.text('違う').last);
       await t.pumpAndSettle();
       final meta = parseMarkdown(a.requests.values.single).meta;
       expect(

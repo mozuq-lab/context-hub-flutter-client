@@ -255,7 +255,7 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('キャンセル'),
+          child: const Text('やめる'),
         ),
         FilledButton(
           key: const Key('project-status-submit'),

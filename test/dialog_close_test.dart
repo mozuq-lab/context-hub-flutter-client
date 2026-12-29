@@ -180,7 +180,7 @@ void main() {
       await tester.tap(find.byKey(const Key('dialog-close')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('memo-text')), findsNothing);
-      expect(topTitle(tester), 'ホーム');
+      expect(topTitle(tester), '今日');
       expect(tester.takeException(), isNull);
     });
   }
@@ -228,7 +228,7 @@ void main() {
       await tester.tap(find.byKey(const Key('dialog-close')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('about-dialog')), findsNothing);
-      expect(topTitle(tester), 'ホーム');
+      expect(topTitle(tester), '今日');
       expect(tester.takeException(), isNull);
     } finally {
       debugDefaultTargetPlatformOverride = null;

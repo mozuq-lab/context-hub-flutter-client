@@ -299,7 +299,7 @@ void main() {
     await openPage(tester, 'home');
     await tester.tap(find.byKey(const Key('new-memo')).first);
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).first, '田中さんから電話があった');
+    await tester.enterText(find.byKey(const Key('memo-text')), '田中さんから電話があった');
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('save-memo')));
     await tester.pumpAndSettle();

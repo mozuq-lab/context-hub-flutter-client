@@ -15,6 +15,7 @@ import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
 import 'recurring_ask_preferences_test.dart' show openMore;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 
 const plan = ['医療費の領収書を集める', 'ふるさと納税の受領証を探す', '提出する'];
 
@@ -514,7 +515,7 @@ void main() {
     expect(find.byKey(Key('steps-$short')), findsNothing);
   });
 
-  testWidgets('プロジェクトに領域を付け、ホームで領域ごとにまとめて絞り込める', (tester) async {
+  testWidgets('プロジェクトに領域を付け、プロジェクトの一覧で領域ごとにまとめて絞り込める', (tester) async {
     tester.view.physicalSize = const Size(1280, 1000);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -531,7 +532,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    // 領域を付けたプロジェクトがあれば、ホームは領域ごとにまとめ、領域なしは最後にする。
+    // 領域を付けたプロジェクトがあれば、一覧は領域ごとにまとめ、領域なしは最後にする。
+    await openPage(tester, 'projects');
     expect(find.byKey(const Key('area-heading-家')), findsOneWidget);
     expect(find.byKey(const Key('area-heading-$noAreaLabel')), findsOneWidget);
     expect(
@@ -542,11 +544,8 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('area-filter-家')));
     await tester.pumpAndSettle();
-    Finder card(String id) => find.byWidgetPredicate(
-      (w) => w is InkWell && w.key == Key('project-$id'),
-    );
-    expect(card('garden'), findsOneWidget);
-    expect(card(projectId), findsNothing);
+    expect(find.byKey(const Key('all-project-garden')), findsOneWidget);
+    expect(find.byKey(const Key('all-project-$projectId')), findsNothing);
     await tester.tap(find.byKey(const Key('area-filter-all')));
     await tester.pumpAndSettle();
 

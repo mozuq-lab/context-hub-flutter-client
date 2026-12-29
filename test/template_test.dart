@@ -234,7 +234,7 @@ void main() {
       expect(await store.list(), defaultTemplates);
       await expectLater(store.save([meeting]), throwsA(anything));
       access.broken = false;
-      expect((await store.list()).single.name, '繰り返し');
+      expect((await store.list()).single.name, '定例');
     });
 
     test('既定のプロジェクトを覚えるVaultは上限までで、古いものから忘れる', () {

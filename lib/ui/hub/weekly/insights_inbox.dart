@@ -68,7 +68,7 @@ extension HubWeeklyInbox on HubViewState {
             ListTile(
               key: Key('weekly-drafts-${p.id}'),
               contentPadding: EdgeInsets.zero,
-              title: Text('${p.title}: 作業記録の下書き ${p.drafts.length}件'),
+              title: Text('${p.title}: コミット履歴の下書き ${p.drafts.length}件'),
               subtitle: const Text('プロジェクトの画面で、入力にするか見送るかを決めます'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => widget.onNavigate('project:${p.id}'),

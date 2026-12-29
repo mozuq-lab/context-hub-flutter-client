@@ -318,7 +318,7 @@ void main() {
     );
   });
 
-  test('作業要約が名指しした項目の経緯に、作業したAIの作業を並べる', () {
+  test('AIの作業の記録が名指しした項目の経緯に、作業したAIの作業を並べる', () {
     var files = fixtureFiles();
     const summaryId = 'IN-01M7AAAAAAAAAAAAAAAAAAAW01';
     files['00_inbox/2026-11-21_$summaryId.md'] = [
@@ -358,11 +358,11 @@ void main() {
         if (e.kind == 'work') e,
     ];
     expect(work.map((e) => (e.label, e.id, e.former)), [
-      ('作業したAI（Claude Code）が作業要約で「終えたかも」と添えた', summaryId, false),
+      ('作業したAI（Claude Code）がAIの作業の記録で「終えたかも」と添えた', summaryId, false),
     ]);
   });
 
-  testWidgets('期日が重なる日をホーム・次の一手・期日の画面で示し、空いている日を選べる', (tester) async {
+  testWidgets('期日が重なる日を「次の一手」・期日の画面・週次レビューで示し、空いている日を選べる', (tester) async {
     tester.view.physicalSize = const Size(1280, 2400);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -392,11 +392,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('home-due-load')), findsOneWidget);
-    expect(find.byKey(Key('home-due-load-$crowdedDay')), findsOneWidget);
-    expect(find.textContaining('2件・手間 約1時間（目安なし1件）'), findsOneWidget);
-    await tester.tap(find.byKey(Key('home-due-load-$crowdedDay')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     expect(find.byKey(const Key('next-due-load')), findsOneWidget);
     expect(
       tester
@@ -416,16 +412,13 @@ void main() {
       '作業したAIが$todayに「進めた」と添えた',
     );
 
-    // 3つめの項目（未解決）に同じ日を選ぶと、重なることと近くの空いている日を示す。
+    // 3つめの項目（まだ決めていないこと）に同じ日を選ぶと、重なることと近くの空いている日を示す。
     final open = c.repository!.projects[projectId]!.nowItems[2],
         tag = open.key.substring(0, 12);
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const Key('next-section')),
-        matching: find.textContaining('まだ決めていないこと'),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await openPage(tester, 'review');
+    await tapShown(tester, find.byKey(const Key('confirm-group-open')));
+    await settleRows(tester);
+    await openEntry(tester, tag);
     await openSchedule(tester, tag);
     await tester.enterText(find.byKey(const Key('schedule-due')), crowdedDay);
     await tester.pumpAndSettle();

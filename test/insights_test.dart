@@ -3,7 +3,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/core/models.dart';
+import 'package:context_hub_client/core/parser.dart' show clip;
 import 'package:context_hub_client/core/repository.dart';
+import 'package:context_hub_client/ui/look/buttons.dart';
+import 'package:context_hub_client/ui/look/phrase_text.dart';
+import 'package:context_hub_client/ui/look/tap.dart';
+import 'nav_helpers.dart';
 import 'unassigned_proposals_test.dart' show sample;
 import 'widget_test.dart' show MemoryUIAccess;
 
@@ -226,7 +231,7 @@ void main() {
       expect(insights.ageDays(created.subtract(const Duration(days: 1))), 0);
     });
 
-    testWidgets('ホームの先頭に欄ごとの1件を出し、残りを開いて、根拠のメモを確かめられる', (t) async {
+    testWidgets('「今日」に1件ずつ出し、めくって、もとのメモを確かめられる', (t) async {
       final a = MemoryUIAccess(),
           // 実行日を昨日にして、古い結果の注記が出ない状態にする。
           files = changed((j) {
@@ -236,63 +241,55 @@ void main() {
                 .toIso8601String();
           }),
           c = await sample(t, a, files);
-      final insights = c.repository!.insights!, items = insights.items;
-      expect(find.text('今週の気づき ${items.length}件'), findsOneWidget);
-      // 今週の気づきは「次の一手」より前に置く。
-      expect(
-        t.getTopLeft(find.byKey(const Key('home-insights'))).dy,
-        lessThan(t.getTopLeft(find.byKey(const Key('home-next'))).dy),
-      );
-      final header = find.byKey(const Key('home-insights'));
-      expect(
-        find.descendant(of: header, matching: find.textContaining('AIの推定・未検証')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: header, matching: find.textContaining('日前の結果')),
-        findsNothing,
-      );
-      for (final section in insightSectionLabels.entries) {
-        expect(find.byKey(Key('home-insights-${section.key}')), findsOneWidget);
-        expect(find.text(section.value), findsWidgets);
+      final items = c.repository!.insights!.items;
+      expect(find.byKey(const Key('today')), findsOneWidget);
+      final header = find.byKey(const Key('today-insights'));
+      expect(t.widget<HubSection>(header).title, '今週の気づき');
+      // AIの推測であることと、作った日を書く。
+      expect(t.widget<HubSection>(header).note, startsWith('AIの推測・'));
+      expect(t.widget<HubSection>(header).note, isNot(contains('日前')));
+      String at() => t.widget<Text>(find.byKey(const Key('insight-at'))).data!;
+      for (final (i, item) in items.indexed) {
+        expect(at(), '${i + 1} / ${items.length}');
+        for (final other in items) {
+          expect(
+            find.byKey(Key('insight-${other.key}')),
+            other.key == item.key ? findsOneWidget : findsNothing,
+          );
+        }
+        await tapShown(t, find.byKey(const Key('insight-next')));
       }
-      // たたんでいる間は、欄ごとに先頭の1件だけを出す。
-      final questions = items.where((i) => i.section == 'questions').toList();
-      expect(questions, hasLength(2));
-      expect(
-        find.byKey(Key('home-insight-${questions[0].key}')),
-        findsOneWidget,
-      );
-      expect(find.byKey(Key('home-insight-${questions[1].key}')), findsNothing);
-      expect(find.text('ほか1件を表示'), findsOneWidget);
-      await t.tap(find.byKey(const Key('home-insights-more')));
-      await t.pumpAndSettle();
-      for (final item in items) {
-        expect(find.byKey(Key('home-insight-${item.key}')), findsOneWidget);
-      }
-      expect(find.text('たたむ'), findsOneWidget);
-      // 最初の一歩と、訂正が届いた根拠を示す。
-      expect(find.text('最初の一歩: ${expected['first_step']}'), findsOneWidget);
+      // 最後の次は、先頭に戻る。先頭の前は、最後。
+      expect(at(), '1 / ${items.length}');
+      await tapShown(t, find.byKey(const Key('insight-back')));
+      expect(at(), '${items.length} / ${items.length}');
+
+      // 最初の一歩を示す。
+      await turnTo(t, items.singleWhere((i) => i.firstStep != null).key);
+      expect(find.text('最初の一歩'), findsOneWidget);
+      expect(find.text('${expected['first_step']}'), findsOneWidget);
+      // 編集したメモは、最新の文を出す。押すと、もとのメモを開く。
       final stalled = items.singleWhere((i) => i.section == 'stalled');
       final corrected = stalled.sources.single;
       expect(corrected.inputId, expected['corrected']);
-      final button = find.byKey(
-        Key('home-insight-source-${stalled.key}-${corrected.inputId}'),
-      );
+      await turnTo(t, stalled.key);
+      final source = find.byKey(
+            Key('insight-source-${stalled.key}-${corrected.inputId}'),
+          ),
+          chain = c.repository!.correctionChainOf(
+            c.repository!.inputRecord(corrected.inputId)!.id,
+          )!;
+      expect(chain.length, greaterThan(1));
       expect(
-        find.descendant(
-          of: button,
-          matching: find.text('${hubToday(corrected.at)}のメモ（編集済み）'),
-        ),
-        findsOneWidget,
+        t.widget<HubTap>(source).label,
+        contains(clip(chain.last.body.trim().split('\n').first, 20)),
       );
-      // 根拠のメモを開く。
-      await t.tap(button);
-      await t.pumpAndSettle();
+      await tapShown(t, source);
       expect(find.text('出典・日時'), findsOneWidget);
       await t.pageBack();
       await t.pumpAndSettle();
-      expect(find.byKey(const Key('home-insights')), findsOneWidget);
+      // 戻ると、開いていた気づきのまま。
+      expect(find.byKey(Key('insight-${stalled.key}')), findsOneWidget);
       expect(t.takeException(), isNull);
     });
 
@@ -308,21 +305,14 @@ void main() {
       };
       state['record_problems'] = 1;
       await sample(t, a, insightsFiles()..[insightsPath] = jsonEncode(state));
-      final failure = find.byKey(const Key('home-insights-failure'));
       expect(
-        find.descendant(
-          of: failure,
-          matching: find.textContaining('（モデルの呼び出しに失敗）。前回までの気づきを表示しています。'),
-        ),
-        findsOneWidget,
+        noteText(t, 'insights-failure'),
+        contains('失敗しました（モデルの呼び出しに失敗）。前の気づきを出しています。'),
       );
-      expect(find.byKey(const Key('home-insights-records')), findsOneWidget);
+      expect(noteText(t, 'insights-records'), contains('自動のまとめが止まっています'));
       expect(
-        find.descendant(
-          of: find.byKey(const Key('home-insights')),
-          matching: find.textContaining('日前の結果'),
-        ),
-        findsOneWidget,
+        t.widget<HubSection>(find.byKey(const Key('today-insights'))).note,
+        matches(RegExp(r'^AIの推測・.+・\d+日前$')),
       );
       expect(t.takeException(), isNull);
     });
@@ -333,73 +323,93 @@ void main() {
             (expected['states'] as Map<String, dynamic>)['failed'] as Map,
           )..['latest'] = null;
       await sample(t, a, insightsFiles()..[insightsPath] = jsonEncode(state));
-      final text = t
-          .widget<Text>(
-            find.descendant(
-              of: find.byKey(const Key('home-insights-failure')),
-              matching: find.byType(Text),
-            ),
-          )
-          .data!;
+      final text = noteText(t, 'insights-failure');
       expect(text, contains('（モデルの呼び出しに失敗）'));
-      expect(text, isNot(contains('前回までの気づき')));
-      expect(find.byKey(const Key('home-insights')), findsNothing);
-    });
-
-    testWidgets('新しいメモが少なかった回は、以前のメモの見直しが中心と示す', (t) async {
-      final a = MemoryUIAccess();
-      await sample(t, a, changed((j) => latestOf(j)['mode'] = 'quiet'));
+      expect(text, isNot(contains('前の気づき')));
+      expect(find.byKey(const Key('insight-at')), findsNothing);
       expect(
-        find.descendant(
-          of: find.byKey(const Key('home-insights')),
-          matching: find.textContaining('以前のメモの見直しが中心'),
-        ),
-        findsOneWidget,
+        t.widget<HubSection>(find.byKey(const Key('today-insights'))).note,
+        isNull,
       );
     });
 
-    testWidgets('結果がない・本体で無効のときは、ホームに欄を出さない', (t) async {
+    testWidgets('週次レビューでは、欄の名前を添えて全部を並べ、メモが少なかった回はそう書く', (t) async {
       final a = MemoryUIAccess();
-      await sample(t, a, inState('disabled'));
-      expect(find.byKey(const Key('home-insights')), findsNothing);
-      expect(find.byKey(const Key('home-insights-failure')), findsNothing);
-      expect(find.byKey(const Key('home-next')), findsOneWidget);
+      final c = await sample(
+        t,
+        a,
+        changed((j) => latestOf(j)['mode'] = 'quiet'),
+        size: const Size(1280, 3200),
+      );
+      await openPage(t, 'weekly');
+      expect(find.text('新しいメモが少なかったので、以前のメモの見直しが中心です。'), findsOneWidget);
+      for (final item in c.repository!.insights!.items) {
+        final entry = find.byKey(Key('insight-${item.key}'));
+        expect(entry, findsOneWidget);
+        expect(
+          find.descendant(
+            of: entry,
+            matching: find.text(insightSectionLabels[item.section]!),
+          ),
+          findsOneWidget,
+        );
+      }
+      expect(t.takeException(), isNull);
     });
 
-    testWidgets('根拠のメモがまだ届いていないときは、届いてから出すと示す', (t) async {
+    testWidgets('結果がない・本体で無効のときは、「今日」に欄を出さない', (t) async {
+      final a = MemoryUIAccess();
+      await sample(t, a, inState('disabled'));
+      expect(find.byKey(const Key('today')), findsOneWidget);
+      expect(find.byKey(const Key('today-insights')), findsNothing);
+      expect(find.byKey(const Key('insights-failure')), findsNothing);
+    });
+
+    testWidgets('もとのメモがまだ届いていないときは、届いてから出すと示す', (t) async {
       final a = MemoryUIAccess(),
           files = insightsFiles()
             ..removeWhere((path, _) => path.startsWith('00_inbox/'));
       final c = await sample(t, a, files);
       expect(c.repository!.insights!.items, isEmpty);
-      expect(find.byKey(const Key('home-insights')), findsNothing);
+      expect(find.byKey(const Key('insight-at')), findsNothing);
       expect(
-        t.widget<Text>(find.byKey(const Key('home-insights-waiting'))).data,
-        contains('届いていない${expected['total']}件'),
+        t
+            .widget<PhraseText>(find.byKey(const Key('insights-waiting')))
+            .data,
+        '気づき${expected['total']}件は、もとのメモがこの端末に届いてから出します。',
       );
     });
 
-    testWidgets('狭い画面でもoverflowしない', (t) async {
+    testWidgets('狭い画面と大きな文字でも、どの気づきもあふれない', (t) async {
       final a = MemoryUIAccess();
-      final c = await sample(t, a, insightsFiles(), size: const Size(390, 844));
-      Future<void> reach(Finder target) async {
-        await t.scrollUntilVisible(
-          target,
-          200,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await t.pumpAndSettle();
-        await t.ensureVisible(target);
-        await t.pumpAndSettle();
+      t.platformDispatcher.textScaleFactorTestValue = 1.6;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      final c = await sample(t, a, insightsFiles(), size: const Size(360, 780));
+      for (final item in c.repository!.insights!.items) {
+        await turnTo(t, item.key);
+        expect(t.takeException(), isNull);
       }
-
-      expect(find.byKey(const Key('home-insights')), findsOneWidget);
-      await reach(find.byKey(const Key('home-insights-more')));
-      await t.tap(find.byKey(const Key('home-insights-more')));
-      await t.pumpAndSettle();
-      final last = c.repository!.insights!.items.last;
-      await reach(find.byKey(Key('home-insight-${last.key}')));
-      expect(t.takeException(), isNull);
     });
   });
 }
+
+/// 「今日」の「今週の気づき」を、[key]の気づきが出るまで1件ずつめくる。
+Future<void> turnTo(WidgetTester t, String key) async {
+  final target = find.byKey(Key('insight-$key'));
+  for (var i = 0; i < 20 && target.evaluate().isEmpty; i++) {
+    await showInNext(t, find.byKey(const Key('insight-next')));
+    await tapShown(t, find.byKey(const Key('insight-next')));
+  }
+  await t.ensureVisible(target);
+  await t.pumpAndSettle();
+}
+
+/// 知らせ（[name]の鍵の部品）に書いた文。
+String noteText(WidgetTester t, String name) => t
+    .widget<PhraseText>(
+      find.descendant(
+        of: find.byKey(Key(name)),
+        matching: find.byType(PhraseText),
+      ),
+    )
+    .data!;

@@ -95,7 +95,7 @@ class _PersonDialogState extends State<PersonDialog> {
                 NoticeBox(problem, error: true)
               else
                 Text(
-                  '依頼は保存され、Mac miniで処理されると、次のAI読み取りから一覧が作られます。人の名前はこの端末と同期先のVaultにだけ残り、別のAIへ渡す文脈には含めません。',
+                  '依頼は保存され、Mac miniで処理されると、次のAI読み取りから一覧が作られます。人の名前はこの端末と同期先のVaultにだけ残り、別のAIに渡す文章には含めません。',
                   style: noteStyle(context),
                 ),
             ],

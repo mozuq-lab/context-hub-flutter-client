@@ -130,7 +130,7 @@ void main() {
       expect(synced.projectStatusRequestIdFor('context-hub'), isNull);
       final item = synced.intake.firstWhere((i) => i.id == saved.requestId);
       expect(item.state, 'accepted');
-      expect(item.title, '状態変更依頼: AI Context Hub → 休止');
+      expect(item.title, '状態変更依頼: AI Context Hub → 休み');
       expect(item.detail, '状態の変更をMac miniが反映しました。');
       expect(synced.orderedProjects.last.id, 'context-hub');
       // 再開すると定義は元のhashへ戻る。古い休止依頼を未反映と扱わず、再び状態を変えられる。
@@ -206,7 +206,7 @@ void main() {
     }
   });
 
-  testWidgets('ふりかえりを開き、プロジェクトの状態変更を依頼できる', (tester) async {
+  testWidgets('止まっているプロジェクトを「確認」から開き、状態の変更を依頼できる', (tester) async {
     tester.view.physicalSize = const Size(1280, 1000);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -221,21 +221,22 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    expect(find.text('直近60日のふりかえり'), findsOneWidget);
-    expect(find.textContaining('停滞しているプロジェクト 1件'), findsOneWidget);
-    expect(find.textContaining('停滞（14日超）'), findsWidgets);
-    // 停滞しているプロジェクトは、ホームから直接開ける。
-    expect(find.byKey(const Key('home-stale-context-hub')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('home-stale-context-hub')));
-    await tester.pumpAndSettle();
+    // 止まっているプロジェクトは「確認」にまとまる。自分の次の一手がなければ、プロジェクトの画面へ進む。
+    await openPage(tester, 'review');
+    final stall = find.byKey(const Key('confirm-group-stall'));
+    await showInNext(tester, stall);
+    await tapShown(tester, stall);
+    await settleRows(tester);
+    await tapShown(tester, find.byKey(const Key('stall-open-context-hub')));
     expect(find.text('プロジェクト · 進行中'), findsOneWidget);
     await openPage(tester, 'digest');
+    expect(topTitle(tester), 'この7日間');
     expect(find.byKey(const Key('digest-body')), findsOneWidget);
     expect(find.textContaining('動きのあったプロジェクト'), findsWidgets);
     await tester.tap(find.byKey(const Key('project-context-hub')).first);
     await tester.pumpAndSettle();
     expect(find.text('プロジェクト · 進行中'), findsOneWidget);
-    expect(find.textContaining('再開するか、休み・完了にするか'), findsOneWidget);
+    expect(find.textContaining('続けるか、休み・完了にするか'), findsOneWidget);
     await openProjectMore(tester);
     await tester.tap(find.byKey(const Key('project-status')));
     await tester.pumpAndSettle();

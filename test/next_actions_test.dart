@@ -91,7 +91,7 @@ void main() {
     ]);
   });
 
-  testWidgets('ホームから全プロジェクトの次の一手を開き、その場で完了を報告できる', (tester) async {
+  testWidgets('全プロジェクトの次の一手を1つの画面に並べ、その場で完了を報告できる', (tester) async {
     tester.view.physicalSize = const Size(1280, 2400);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -114,12 +114,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    // 休止中のプロジェクトは数えない。
-    expect(find.text('次の一手 2件'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('home-next')));
-    await tester.pumpAndSettle();
-    expect(find.text('次の一手 2件'), findsOneWidget);
-    expect(find.text('未解決 4件'), findsOneWidget);
+    await openPage(tester, 'next');
+    // 休んでいるプロジェクトは数えない。
+    Finder key(String name) => find.byKey(Key(name));
+    String count() => tester.widget<Text>(key('next-count')).data!;
+    expect(count(), '2件');
     expect(find.textContaining('設定画面を作る。'), findsOneWidget);
     expect(find.textContaining('サンプルの検索を確認する。'), findsOneWidget);
     expect(find.textContaining('休止中の作業。'), findsNothing);
@@ -130,12 +129,14 @@ void main() {
         tester.getTopLeft(find.byKey(const Key('next-project-context-hub'))).dy,
       ),
     );
-    // 未解決の欄に切り替える。
-    await tester.tap(find.text('未解決 4件'));
-    await tester.pumpAndSettle();
+    // まだ決めていないことは、ここには並べず、「確認」でまとめて見る。
+    expect(find.textContaining('Discord実機接続は承認後に確認する。'), findsNothing);
+    await openPage(tester, 'review');
+    await tapShown(tester, key('confirm-group-open'));
+    await settleRows(tester);
     expect(find.textContaining('Discord実機接続は承認後に確認する。'), findsNWidgets(2));
     expect(find.textContaining('設定画面を作る。'), findsNothing);
-    await tester.tap(find.text('次の一手 2件'));
+    await openPage(tester, 'next');
     await settleRows(tester);
     // 別のプロジェクトの次の一手を、この画面から完了にする。
     final item = HubRepository(
@@ -154,8 +155,8 @@ void main() {
     await c.reload();
     await tester.pumpAndSettle();
     // 報告した行は、反映されるまで残して示し、件数からは外す。
-    expect(find.text('反映待ち'), findsOneWidget);
-    expect(find.text('次の一手 1件'), findsOneWidget);
+    expect(find.textContaining('反映待ち'), findsWidgets);
+    expect(count(), '1件');
     // プロジェクト名からプロジェクト画面へ移る。
     await tester.tap(
       find.descendant(
@@ -184,10 +185,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    expect(find.text('次の一手 0件'), findsOneWidget);
-    expect(find.text('自分のやることは、まだありません'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('home-next')));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('today-blank')), findsOneWidget);
+    await openPage(tester, 'next');
     expect(find.byKey(const Key('next-empty')), findsOneWidget);
     expect(find.text('自分のやることは、まだありません。'), findsOneWidget);
     // 候補もないので、候補への入口は出さない。
@@ -222,10 +221,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    expect(find.text('次の一手 1件'), findsOneWidget);
-    expect(find.textContaining('ほかに、AIが拾った候補'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('home-next')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
+    expect(
+      tester.widget<Text>(find.byKey(const Key('next-count'))).data,
+      '1件',
+    );
     expect(find.byKey(const Key('next-project-context-hub')), findsOneWidget);
     expect(find.byKey(const Key('next-project-side-app')), findsNothing);
     expect(find.byKey(const Key('next-project-no-now')), findsNothing);
@@ -233,11 +233,6 @@ void main() {
 
     // AIの候補だけがあるプロジェクトは、候補の一覧に出るので、ここには挙げない。
     expect(find.text('次の一手がないプロジェクト: まだ整理前'), findsOneWidget);
-    // 未解決は両方のプロジェクトにある。
-    await tester.tap(find.text('未解決 4件'));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('next-project-side-app')), findsOneWidget);
-    expect(find.text('未解決がないプロジェクト: まだ整理前'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

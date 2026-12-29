@@ -136,7 +136,7 @@ void main() {
     }
   });
 
-  testWidgets('ふりかえりから週次レビューを順に進め、最後の段で見直したと報告する。途中の段は端末に残る', (tester) async {
+  testWidgets('「この7日間」から週次レビューを順に進め、最後の段で見直したと報告する。途中の段は端末に残る', (tester) async {
     tester.view.physicalSize = const Size(1280, 1600);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -154,17 +154,22 @@ void main() {
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
 
-    // ホーム: 記録がないので促す。
-    expect(find.text('週次レビュー: まだ見直した記録がありません'), findsOneWidget);
-    expect(find.textContaining('7日以上空いています'), findsOneWidget);
+    // 記録: 見直した記録がないので促す。
+    Finder nudge(String text) => find.descendant(
+      of: find.byKey(const Key('records-weekly')),
+      matching: find.textContaining(text),
+    );
+    await openPage(tester, 'recent');
+    expect(nudge('週次レビュー'), findsOneWidget);
+    expect(nudge('まだ見直した記録がありません'), findsOneWidget);
     await openPage(tester, 'digest');
     expect(find.text('週次レビューを始める'), findsOneWidget);
     await tester.tap(find.byKey(const Key('digest-weekly')));
     await tester.pumpAndSettle();
 
-    // 1段目は確認待ち。次へで進み、今いる段は端末に残る。
+    // 1段目は候補。次へで進み、今いる段は端末に残る。
     expect(find.byKey(const Key('weekly-step-title')), findsOneWidget);
-    expect(tester.widget<Text>(find.byKey(const Key('weekly-step-title'))).data, '確認待ち');
+    expect(tester.widget<Text>(find.byKey(const Key('weekly-step-title'))).data, '候補');
     await tester.tap(find.byKey(const Key('weekly-next')));
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(find.byKey(const Key('weekly-step-title'))).data, 'プロジェクト未定');
@@ -182,15 +187,13 @@ void main() {
     expect(find.byKey(const Key('weekly-status-$projectId')), findsOneWidget);
 
     // 戻ってきても続きから再開できる。
-    await openPage(tester, 'home');
-    expect(find.text('続きから再開できます'), findsOneWidget);
     await openPage(tester, 'digest');
-    expect(find.text('週次レビューを続きから再開（停滞）'), findsOneWidget);
-    // ホームの行からは、直接いまの段を開く。
-    await openPage(tester, 'home');
-    await tester.tap(find.byKey(const Key('home-weekly')));
-    await tester.pumpAndSettle();
-    expect(tester.widget<Text>(find.byKey(const Key('weekly-step-title'))).data, '停滞');
+    expect(find.text('週次レビューの続きから（止まっている）'), findsOneWidget);
+    // 「記録」の行からは、直接いまの段を開く。
+    await openPage(tester, 'recent');
+    expect(nudge('週次レビューの続き'), findsOneWidget);
+    await tapShown(tester, find.byKey(const Key('records-weekly')));
+    expect(tester.widget<Text>(find.byKey(const Key('weekly-step-title'))).data, '止まっている');
 
     // 最後の段で見直したと報告する。依頼は本人の操作だけで作る。
     await tester.tap(find.byKey(const Key('weekly-step-finish')));
@@ -213,21 +216,22 @@ void main() {
     });
     await c.reload();
     await tester.pumpAndSettle();
-    await openPage(tester, 'home');
-    await tester.tap(find.byKey(const Key('home-weekly')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'recent');
+    await tapShown(tester, find.byKey(const Key('records-weekly')));
     await tester.tap(find.byKey(const Key('weekly-step-finish')));
     await tester.pumpAndSettle();
     expect(find.text('見直したことを報告済み（反映待ち）'), findsOneWidget);
     expect(tester.widget<FilledButton>(find.byKey(const Key('weekly-done'))).onPressed, isNull);
     await expectLater(c.requestWeeklyReview(), throwsStateError);
 
-    // 反映後はホームに今日見直したと出て、促さない。
+    // 反映後は「この7日間」に今日見直したと出て、「記録」では促さない。
     access.current = fixture(withWeeklyReview(files, hubToday()));
     await c.reload();
     await tester.pumpAndSettle();
-    await openPage(tester, 'home');
-    expect(find.text('週次レビュー: 今日見直しました'), findsOneWidget);
+    await openPage(tester, 'recent');
+    expect(find.byKey(const Key('records-weekly')), findsNothing);
+    await openPage(tester, 'digest');
+    expect(find.textContaining('（今日）です。'), findsOneWidget);
     expect(find.textContaining('7日以上空いています'), findsNothing);
     // 反映されると最後の見直しが変わり、途中の進み具合は使わない。
     expect(c.weeklyProgress, isNull);
@@ -278,7 +282,10 @@ void main() {
     await c.reload();
     await tester.pumpAndSettle();
     expect(c.weeklyProgress, isNull);
-    expect(find.text('週次レビュー: 前回から1日'), findsOneWidget);
+    await openPage(tester, 'recent');
+    expect(find.byKey(const Key('records-weekly')), findsNothing);
+    await openPage(tester, 'digest');
+    expect(find.textContaining('（1日前）です。'), findsOneWidget);
   });
 
   testWidgets('段の表はすべての段を持ち、各段の見出しと段の札の残りの件数が表と合う', (tester) async {
@@ -321,7 +328,7 @@ void main() {
     expect(state.weeklyRemaining('finish', now), isNull);
   });
 
-  testWidgets('対応前の本体では、ふりかえりに週次レビューの入口を出さない', (tester) async {
+  testWidgets('対応前の本体では、「この7日間」と「記録」に週次レビューの入口を出さない', (tester) async {
     tester.view.physicalSize = const Size(1280, 1600);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -338,7 +345,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('home-weekly')), findsNothing);
+    await openPage(tester, 'recent');
+    expect(find.byKey(const Key('records-weekly')), findsNothing);
     await openPage(tester, 'digest');
     expect(find.byKey(const Key('digest-weekly')), findsNothing);
     await expectLater(c.requestWeeklyReview(), throwsStateError);

@@ -101,7 +101,7 @@ class _ProjectMergeDialogState extends State<ProjectMergeDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('キャンセル'),
+        child: const Text('やめる'),
       ),
       FilledButton(
         key: const Key('project-merge-submit'),

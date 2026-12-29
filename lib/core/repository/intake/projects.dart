@@ -75,7 +75,7 @@ bool _intakeNotDoing(Map<String, dynamic> m) =>
 /// 定義の変更の依頼で変えるもの（一覧の見出しと反映待ちの文に使う）。
 String _definitionWhat(Map<String, dynamic> m) => [
   '呼び名・キーワード',
-  if (m.containsKey('outcome')) 'どうなったら終わりか',
+  if (m.containsKey('outcome')) '「どうなったら終わりか」',
   if (m.containsKey('not_doing')) 'やらないこと',
 ].join('・').replaceFirst(RegExp(r'^呼び名・キーワード$'), '呼び名とキーワード');
 

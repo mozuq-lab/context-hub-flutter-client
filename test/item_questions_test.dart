@@ -129,6 +129,16 @@ Future<void> _sync(
   await tester.pumpAndSettle();
 }
 
+/// 項目の「…」から、質問に答える画面を開く。
+Future<void> _openAnswer(WidgetTester tester, String tag) async {
+  await tester.tap(find.byKey(const Key('project-$projectId')).first);
+  await tester.pumpAndSettle();
+  await openMore(tester, tag);
+  await tester.tap(find.byKey(Key('answer-$tag')));
+  await tester.pumpAndSettle();
+  expect(find.byKey(const Key('question-dialog')), findsOneWidget);
+}
+
 void main() {
   test('項目一覧のAIからの質問を読み、任せたままで答えていないものだけを古い順に集める', () {
     final files = withQuestion(
@@ -492,30 +502,16 @@ void main() {
     );
   });
 
-  testWidgets('ホームの「AIからの質問」から候補を選んで答え、反映待ちの間は重ねて出さない', (tester) async {
+  Finder key(String name) => find.byKey(Key(name));
+
+  testWidgets('「確認」のカードで候補を1回押すと答えになり、反映待ちの間は重ねて出さない', (tester) async {
     final files = withQuestion(fixtureFiles(), 0);
     final (c, access) = await _open(tester, files);
     final item = _first(c.repository!), tag = item.key.substring(0, 12);
-    expect(find.byKey(const Key('home-questions')), findsOneWidget);
-    expect(find.text('AIからの質問（1件）'), findsOneWidget);
-    expect(find.byKey(const Key('badge-home')), findsOneWidget);
-    await tester.tap(find.byKey(Key('home-answer-$tag')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('question-dialog')), findsOneWidget);
-    FilledButton submit() =>
-        tester.widget(find.byKey(const Key('question-submit')));
-    expect(submit().onPressed, isNull);
-    // 候補を選ぶと入力欄に入り、書き足せる。長すぎれば送れない。
-    await tester.tap(find.byKey(const Key('question-choice-1')));
-    await tester.pumpAndSettle();
-    expect(submit().onPressed, isNotNull);
-    await tester.enterText(find.byKey(const Key('question-answer')), 'あ' * 501);
-    await tester.pumpAndSettle();
-    expect(submit().onPressed, isNull);
-    expect(find.text('500文字・20行までの文章で入力してください。'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('question-choice-0')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('question-submit')));
+    expect(key('badge-review'), findsOneWidget);
+    await openPage(tester, 'review');
+    expect(tester.widget<Text>(key('confirm-kind')).data, endsWith('からの質問'));
+    await tester.tap(key('confirm-choice-0'));
     await tester.pumpAndSettle();
     final request = parseMarkdown(access.requests.values.single);
     expect(request.meta['operation'], 'item-answer');
@@ -523,16 +519,99 @@ void main() {
     expect(request.body.trim(), '税込みで');
 
     await _sync(tester, c, access, files);
-    expect(find.byKey(const Key('home-questions')), findsNothing);
-    expect(find.byKey(const Key('badge-home')), findsNothing);
-    await tester.tap(find.byKey(const Key('project-$projectId')).first);
+    await settleRows(tester);
+    expect(key('confirm-choice-0'), findsNothing);
+    expect(key('badge-review'), findsNothing);
+    await tester.tap(key('project-$projectId'));
     await tester.pumpAndSettle();
-    expect(find.byKey(Key('question-pending-$tag')), findsOneWidget);
+    expect(key('question-pending-$tag'), findsOneWidget);
     // 答えを依頼した後は、任せた項目の行にも「あなたの答え待ち」と出さない。
     expect(find.textContaining('あなたの答え待ち'), findsNothing);
     expect(find.textContaining('答えを依頼済み（反映待ち）'), findsWidgets);
     await openMore(tester, tag);
-    expect(find.byKey(Key('answer-$tag')), findsNothing);
+    expect(key('answer-$tag'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('「確認」のカードでは、自分の言葉でも、答えなくてよいとも答えられる', (tester) async {
+    final files = withQuestion(fixtureFiles(), 0);
+    final (c, access) = await _open(tester, files);
+    await openPage(tester, 'review');
+    OutlinedButton send() => tester.widget(key('confirm-send'));
+    expect(send().onPressed, isNull);
+    // 長すぎれば送れない。
+    await tester.enterText(key('confirm-words'), 'あ' * 501);
+    await tester.pumpAndSettle();
+    expect(send().onPressed, isNull);
+    expect(find.textContaining('500文字・20行までで書いてください'), findsOneWidget);
+    await tester.enterText(key('confirm-words'), ' 税込みで、端数は切り捨て ');
+    await tester.pumpAndSettle();
+    await tester.tap(key('confirm-send'));
+    await tester.pumpAndSettle();
+    var request = parseMarkdown(access.requests.values.single);
+    expect(request.meta['action'], 'answer');
+    expect(request.body.trim(), '税込みで、端数は切り捨て');
+
+    // 答えを取り消すと、同じ質問がもう一度出る。
+    access.requests.clear();
+    await _sync(tester, c, access, files);
+    await settleRows(tester);
+    expect(
+      tester.widget<TextField>(key('confirm-words')).controller!.text,
+      isEmpty,
+    );
+    await tester.tap(key('confirm-dismiss'));
+    await tester.pumpAndSettle();
+    request = parseMarkdown(access.requests.values.single);
+    expect(request.meta['action'], 'dismiss');
+    expect(request.body.trim(), isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('「確認」のカードで送れなかったら、理由を示して、書いた内容を欄に残す', (tester) async {
+    final (c, access) = await _open(tester, withQuestion(fixtureFiles(), 0));
+    await openPage(tester, 'review');
+    await tester.enterText(key('confirm-words'), '税込みで');
+    await tester.pumpAndSettle();
+    // 書いている間に、別の質問に変わったVaultが同期された。
+    access.current = fixture(
+      withQuestion(
+        fixtureFiles(),
+        0,
+        question: questionOf(ask: 'QST-01KB0000000000000000000009'),
+      ),
+    );
+    await tester.tap(key('confirm-send'));
+    await tester.pumpAndSettle();
+    expect(access.requests, isEmpty);
+    expect(find.text('この質問は、別の質問に変わっています。今の質問を確かめてください。'), findsOneWidget);
+    TextField words() => tester.widget(key('confirm-words'));
+    expect(words().controller!.text, '税込みで');
+    // 読み直して、質問が替わった後も残す（送るのは、押したときだけ）。
+    await c.reload();
+    await settleRows(tester);
+    expect(words().controller!.text, '税込みで');
+    expect(access.requests, isEmpty);
+  });
+
+  testWidgets('項目から開く答えの画面では、候補を選ぶと入力欄に入り、書き足して送れる', (tester) async {
+    final (c, access) = await _open(tester, withQuestion(fixtureFiles(), 0));
+    final tag = _first(c.repository!).key.substring(0, 12);
+    await _openAnswer(tester, tag);
+    FilledButton submit() => tester.widget(key('question-submit'));
+    expect(submit().onPressed, isNull);
+    await tester.tap(key('question-choice-1'));
+    await tester.pumpAndSettle();
+    expect(submit().onPressed, isNotNull);
+    await tester.enterText(key('question-answer'), 'あ' * 501);
+    await tester.pumpAndSettle();
+    expect(submit().onPressed, isNull);
+    expect(find.text('500文字・20行までの文章で入力してください。'), findsOneWidget);
+    await tester.tap(key('question-choice-0'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('question-submit'));
+    await tester.pumpAndSettle();
+    expect(parseMarkdown(access.requests.values.single).body.trim(), '税込みで');
     expect(tester.takeException(), isNull);
   });
 
@@ -600,8 +679,7 @@ void main() {
     final files = withQuestion(fixtureFiles(), 0);
     final (c, access) = await _open(tester, files);
     final tag = _first(c.repository!).key.substring(0, 12);
-    await tester.tap(find.byKey(Key('home-answer-$tag')));
-    await tester.pumpAndSettle();
+    await _openAnswer(tester, tag);
     await tester.enterText(find.byKey(const Key('question-answer')), '税込みで');
     // 書いている間に、別の質問に変わったVaultが同期された。
     access.current = fixture(
@@ -627,8 +705,7 @@ void main() {
     final files = withQuestion(fixtureFiles(), 0);
     final (c, access) = await _open(tester, files);
     final tag = _first(c.repository!).key.substring(0, 12);
-    await tester.tap(find.byKey(Key('home-answer-$tag')));
-    await tester.pumpAndSettle();
+    await _openAnswer(tester, tag);
     const secret = 'password: hunter2-example-value';
     await tester.enterText(find.byKey(const Key('question-answer')), secret);
     await tester.pumpAndSettle();
@@ -642,7 +719,7 @@ void main() {
     expect(find.text(secret), findsOneWidget);
   });
 
-  testWidgets('狭い画面と大きな文字でも、次の一手の欄とダイアログがあふれない', (tester) async {
+  testWidgets('狭い画面と大きな文字でも、「確認」のカードと答えるダイアログがあふれない', (tester) async {
     final files = withQuestion(
       fixtureFiles(),
       0,
@@ -655,13 +732,15 @@ void main() {
       textScale: 1.6,
     );
     final tag = _first(c.repository!).key.substring(0, 12);
-    c.openPage('next');
+    await openPage(tester, 'review');
+    expect(key('confirm-choice-3'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    c.openPage('project:$projectId');
     await tester.pumpAndSettle();
-    final button = find.byKey(Key('next-answer-$tag'));
-    await showInNext(tester, button);
-    await tester.tap(button);
+    await showInNext(tester, key('question-label-$tag'));
+    await tester.tap(key('question-label-$tag'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('question-dialog')), findsOneWidget);
+    expect(key('question-dialog'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

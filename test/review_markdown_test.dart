@@ -219,7 +219,7 @@ void main() {
       expect((c.access as LinkAccess).external, isEmpty);
     });
 
-    testWidgets('却下の確認のダイアログの中では、元のメモのリンクを押しても開かない', (t) async {
+    testWidgets('外す前の確認のダイアログの中では、元のメモのリンクを押しても開かない', (t) async {
       final c = await load(
         t,
         markdownReviewFiles('\n[外のページ](https://example.com/x)\n'),
@@ -245,7 +245,11 @@ void main() {
       await t.tap(find.byKey(const Key('review-reject')));
       await t.pumpAndSettle();
       final dialog = find.byType(HubAlertDialog);
-      expect(find.text('この候補を却下しますか？'), findsOneWidget);
+      expect(t.widget<HubAlertDialog>(dialog).title, isA<Text>());
+      expect(
+        find.descendant(of: dialog, matching: find.text('外す')),
+        findsWidgets,
+      );
       // ダイアログの中でも、元のメモは書式を付けて出す。
       expect(
         find.descendant(of: dialog, matching: find.text('背景')),
@@ -256,7 +260,7 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byType(RecordView), findsNothing);
       expect((c.access as LinkAccess).external, isEmpty);
-      await t.tap(find.text('取消'));
+      await t.tap(find.text('やめる'));
       await t.pumpAndSettle();
       expect((c.access as LinkAccess).writes, 0);
     });
@@ -459,7 +463,7 @@ void main() {
         t.widget<Text>(find.byKey(const Key('review-target-id'))).data,
         'プロジェクトのID: example',
       );
-      await t.tap(find.text('取消'));
+      await t.tap(find.text('やめる'));
       await t.pumpAndSettle();
       expect((c.access as MemoryUIAccess).writes, 0);
     });

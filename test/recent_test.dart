@@ -214,7 +214,7 @@ void main() {
     });
   });
 
-  testWidgets('開いたプロジェクトをメニューの「最近開いたもの」と検索から開き直せる', (tester) async {
+  testWidgets('開いたプロジェクトを「最近開いたもの」と検索から開き直せる', (tester) async {
     tester.view.physicalSize = const Size(1400, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -225,10 +225,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('nav-recents')), findsNothing);
 
     final project = c.repository!.orderedProjects.first;
-    await tester.tap(find.widgetWithText(ListTile, project.title).first);
+    await tester.tap(find.byKey(Key('project-${project.id}')));
     await tester.pumpAndSettle();
     expect(c.recents.single.id, project.id);
 

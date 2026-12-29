@@ -3,13 +3,14 @@ import 'dart:convert';
 import 'package:context_hub_client/core/intake_features.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/next_list.dart' show nextRowOf;
+import 'package:context_hub_client/core/parser.dart' show encodePacket;
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/core/today.dart';
 import 'package:context_hub_client/core/today_view.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'next_list_test.dart'
-    show daily, delegated, doing, promised, texts, waitMark;
+    show daily, delegated, doing, promised, someday, texts, waitMark;
 import 'next_vault.dart';
 
 TodayView _view(
@@ -86,6 +87,52 @@ void main() {
         ).near,
       ),
       ['目安の今日', '頼まれた今日', '明日のもの', '必ずの明後日'],
+    );
+  });
+
+  test('前の日の残りは、反映されて片付いたものを出さず、送って待っているものは、聞かずに残す', () {
+    final seeds = [
+      const Seed('まだのもの'),
+      const Seed(
+        '済んだもの',
+        marks: {
+          'resolution': {
+            'id': 'RES-11111111111111111111111111',
+            'at': '2026-12-01T00:00:00.000Z',
+            'source': 'cli',
+          },
+        },
+      ),
+      const Seed('いつかへ移したもの', marks: someday),
+      const Seed('送ったもの'),
+    ];
+    final sent = 'REQ-${'1' * 32}';
+    TodayPick pick(int i) =>
+        TodayPick('context-hub', seedKey(seeds, i), seeds[i].text, carried: 1);
+    final focus = TodayFocus(
+          date: '2026-12-01',
+          carry: [
+            for (var i = 0; i < seeds.length; i++) pick(i),
+            TodayPick('context-hub', 'f' * 64, '言い換えられたもの', carried: 1),
+          ],
+        ),
+        view = _view({
+          ...nextVault(seeds),
+          'Input/$sent.md': encodePacket({
+            'schema_version': 1,
+            'request_id': sent,
+            'source': 'context-hub-client/test',
+            'occurred_at': '2026-12-01T00:00:00.000Z',
+            'operation': 'item-resolution',
+            'action': 'resolve',
+            'project_id': 'context-hub',
+            'item_key': seedKey(seeds, 3),
+            'confirmed': true,
+          }, ''),
+        }, focus: focus);
+    expect(
+      [for (final e in view.carry) (e.text, view.asks(e))],
+      [('まだのもの', true), ('送ったもの', false), ('言い換えられたもの', false)],
     );
   });
 

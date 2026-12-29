@@ -190,7 +190,7 @@ class _ProjectDefinitionDialogState extends State<ProjectDefinitionDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('キャンセル'),
+          child: const Text('やめる'),
         ),
         FilledButton(
           key: const Key('definition-submit'),

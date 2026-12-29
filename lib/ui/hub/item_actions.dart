@@ -460,7 +460,7 @@ extension HubItemActions on HubViewState {
               child: TextButton(
                 key: const Key('move-action-cancel'),
                 onPressed: () => Navigator.of(dialog).pop(),
-                child: const Text('キャンセル'),
+                child: const Text('やめる'),
               ),
             ),
           ),

@@ -442,7 +442,7 @@ class _ActionDialogState extends State<ActionDialog> {
               : null,
           child: Text(
             widget.from != null
-                ? '確定する'
+                ? 'やることにする'
                 : lines.length > 1
                 ? '${lines.length}件を足す'
                 : '足す',
