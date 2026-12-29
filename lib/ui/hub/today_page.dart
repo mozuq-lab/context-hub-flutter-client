@@ -149,7 +149,10 @@ extension HubToday on HubViewState {
         ? screenHead(date, count: weekday)
         : Row(
             children: [
-              Text(date, style: look.sectionStyle(look.row)),
+              Semantics(
+                header: true,
+                child: Text(date, style: look.sectionStyle(look.row)),
+              ),
               const SizedBox(width: 8),
               Text(weekday, style: look.rowStyle.copyWith(color: look.sub)),
               const SizedBox(width: 2),
@@ -404,7 +407,7 @@ extension HubToday on HubViewState {
       end: HubLink(
         '外す',
         key: Key('today-remove-$tag'),
-        semanticLabel: '外す（今日の3つから）',
+        semanticLabel: '外す: ${clip(e.text, 40)}（今日の3つから）',
         onPressed: () => setToday(e.pick.projectId, e.pick.itemKey, false),
       ),
     );
@@ -434,7 +437,7 @@ extension HubToday on HubViewState {
           onPressed: () => c.today.full
               ? todayFull()
               : setToday(e.pick.projectId, key, true),
-          child: const Text('今日もやる'),
+          child: Text('今日もやる', semanticsLabel: '今日もやる: ${clip(e.text, 40)}'),
         ),
         answers = Row(
           mainAxisSize: MainAxisSize.min,
@@ -468,7 +471,7 @@ extension HubToday on HubViewState {
   Widget _dropLink(TodayEntry e, String tag) => HubLink(
     '外す',
     key: Key('today-drop-$tag'),
-    semanticLabel: '外す（今日の3つには入れない）',
+    semanticLabel: '外す: ${clip(e.text, 40)}（今日の3つには入れない）',
     onPressed: () async {
       await dropCarried(e.pick.itemKey);
       if (mounted && e.item != null) {
@@ -498,7 +501,7 @@ extension HubToday on HubViewState {
           holdNext();
           setToday(row.scope, row.item!.key, true);
         },
-        child: const Text('今日やる'),
+        child: Text('今日やる', semanticsLabel: '今日やる: ${clip(row.shown, 40)}'),
       ),
     ),
   );

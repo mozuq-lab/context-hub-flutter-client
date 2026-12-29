@@ -191,7 +191,15 @@ extension HubTodayPick on HubViewState {
   }
 
   /// 選んだものの枠。
-  Widget _slot(int i, TodayEntry? entry, HubLook look) {
+  Widget _slot(int i, TodayEntry? entry, HubLook look) => Semantics(
+    container: true,
+    label: entry == null
+        ? '${i + 1}つめは、まだ'
+        : '${i + 1}つめ: ${clip(entry.text, 60)}',
+    child: _slotBox(i, entry, look),
+  );
+
+  Widget _slotBox(int i, TodayEntry? entry, HubLook look) {
     final on = entry != null;
     return DecoratedBox(
       key: Key('pick-slot-$i'),
@@ -211,19 +219,23 @@ extension HubTodayPick on HubViewState {
               children: [
                 Padding(
                   padding: const EdgeInsets.only(top: 5),
-                  child: Text('${i + 1}', style: look.numberStyle),
+                  child: ExcludeSemantics(
+                    child: Text('${i + 1}', style: look.numberStyle),
+                  ),
                 ),
                 const SizedBox(width: 9),
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.only(top: 4, bottom: 2),
-                    child: PhraseText(
-                      on ? clip(entry.text, 60) : 'まだ',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: look.bodyStyle.copyWith(
-                        height: 1.5,
-                        color: on ? look.ink : look.mute,
+                    child: ExcludeSemantics(
+                      child: PhraseText(
+                        on ? clip(entry.text, 60) : 'まだ',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: look.bodyStyle.copyWith(
+                          height: 1.5,
+                          color: on ? look.ink : look.mute,
+                        ),
                       ),
                     ),
                   ),

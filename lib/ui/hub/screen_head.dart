@@ -156,14 +156,17 @@ extension HubScreenHead on HubViewState {
           child: Row(
             children: [
               Flexible(
-                child: Text.rich(
-                  key: const Key('day-date'),
-                  TextSpan(
-                    text: date,
-                    style: look.sectionStyle(),
-                    children: [
-                      if (named) TextSpan(text: weekday, style: quiet),
-                    ],
+                child: Semantics(
+                  header: true,
+                  child: Text.rich(
+                    key: const Key('day-date'),
+                    TextSpan(
+                      text: date,
+                      style: look.sectionStyle(),
+                      children: [
+                        if (named) TextSpan(text: weekday, style: quiet),
+                      ],
+                    ),
                   ),
                 ),
               ),

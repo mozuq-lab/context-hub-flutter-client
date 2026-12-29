@@ -178,7 +178,7 @@ extension HubColumns on HubViewState {
                 padding: EdgeInsets.symmetric(horizontal: side),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(minHeight: box.maxHeight),
-                  child: fill(frame, notices),
+                  child: _spoken(fill(frame, notices)),
                 ),
               ),
             )
@@ -194,17 +194,15 @@ extension HubColumns on HubViewState {
                   ...middle(frame),
                 ])
                   // 行は本文の左右へ少しはみ出させるので、その分だけ余白を減らす。
-                  child is FullWidth
-                      ? child
-                      : Padding(
-                          key: child.key == null
-                              ? null
-                              : ValueKey(('next-part', child.key)),
-                          padding: EdgeInsets.symmetric(
-                            horizontal: frame.gutter,
-                          ),
-                          child: child,
-                        ),
+                  Padding(
+                    key: child.key == null
+                        ? null
+                        : ValueKey(('next-part', child.key)),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: child is FullWidth ? 0 : frame.gutter,
+                    ),
+                    child: _spoken(child),
+                  ),
               ],
             );
       if (look.touch) {
@@ -233,6 +231,11 @@ extension HubColumns on HubViewState {
       );
     },
   );
+
+  /// 読み上げで、中の見出し・文・欄を1つずつ読ませる。囲まないと、並びの1つ（節）が、中の文を全部つないだ名前の、
+  /// 見出しとも入力欄ともつかない1つの部品になる。
+  Widget _spoken(Widget child) =>
+      Semantics(container: true, explicitChildNodes: true, child: child);
 
   /// 本文の幅の上限。長い行を目で追いやすいところで止める。
   static const columnWidth = 640.0;

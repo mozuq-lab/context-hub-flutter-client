@@ -143,7 +143,7 @@ extension HubConfirmPolicies on HubViewState {
         )
         .firstOrNull
         ?.key;
-    final picker = KeyedSubtree(
+    final choose = KeyedSubtree(
       // 選んだ場所が使えなくなったら、前の名前を残さず、選び直してもらう。
       key: ValueKey('place-$key-${places.length}'),
       child: DropdownButtonFormField<String>(
@@ -180,6 +180,17 @@ extension HubConfirmPolicies on HubViewState {
               }),
       ),
     );
+    final picker = Semantics(
+      container: true,
+      label: '使う場所: ${clip(item.claim, 60)}',
+      child: choose,
+    );
+    final placeName = ExcludeSemantics(
+      child: Text('使う場所', style: look.noteStyle),
+    );
+    // 文字を大きくしているときは、選んだ場所の名前が読めるよう、欄を次の行に全幅で置く。
+    final narrow =
+        look.touch && MediaQuery.textScalerOf(context).scale(10) / 10 > 1.2;
     final more = HubLink(
       'くわしく',
       key: Key('policy-more-${item.id}'),
@@ -241,23 +252,38 @@ extension HubConfirmPolicies on HubViewState {
                 ),
                 Padding(
                   padding: const EdgeInsets.only(left: 32, top: 4),
-                  child: Row(
-                    children: [
-                      Text('使う場所', style: look.noteStyle),
-                      const SizedBox(width: 10),
-                      if (look.touch)
-                        Expanded(child: picker)
-                      else
-                        Flexible(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 260),
-                            child: picker,
-                          ),
+                  child: narrow
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(child: placeName),
+                                more,
+                              ],
+                            ),
+                            picker,
+                          ],
+                        )
+                      : Row(
+                          children: [
+                            placeName,
+                            const SizedBox(width: 10),
+                            if (look.touch)
+                              Expanded(child: picker)
+                            else
+                              Flexible(
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 260,
+                                  ),
+                                  child: picker,
+                                ),
+                              ),
+                            const SizedBox(width: 14),
+                            more,
+                          ],
                         ),
-                      const SizedBox(width: 14),
-                      more,
-                    ],
-                  ),
                 ),
               ],
             ),

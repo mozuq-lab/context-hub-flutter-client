@@ -5,6 +5,7 @@ import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
 import '../look/buttons.dart';
+import '../look/focus_block.dart';
 import '../look/icons.dart';
 import '../look/look.dart';
 import '../look/row.dart';
@@ -124,7 +125,12 @@ extension HubNextAdd on HubViewState {
                       ),
                     ),
                     SizedBox(width: look.touch ? 0 : 4),
-                    Expanded(child: field),
+                    Expanded(
+                      child: ArrowsLeaveEmpty(
+                        controller: nextAddText,
+                        child: field,
+                      ),
+                    ),
                     if (!narrow && detail != null) ...[
                       const SizedBox(width: 12),
                       detail,

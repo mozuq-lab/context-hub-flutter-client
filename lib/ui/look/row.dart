@@ -140,9 +140,19 @@ class HubRow extends StatefulWidget {
 }
 
 class _HubRowState extends State<HubRow> {
-  bool hovered = false, inside = false, focused = false;
+  bool hovered = false, inside = false;
+
+  /// 止まっている[HubRow.focusNode]を付け替えられても（行が別のまとまりへ移るときなど）、Flutterは知らせないので、受け取ったときに
+  /// 確かめる。
+  late bool focused = widget.focusNode?.hasFocus ?? false;
   FocusNode? _own;
   FocusNode get _line => widget.focusNode ?? (_own ??= FocusNode());
+
+  @override
+  void didUpdateWidget(HubRow old) {
+    super.didUpdateWidget(old);
+    if (old.focusNode != widget.focusNode) focused = _line.hasFocus;
+  }
 
   @override
   void dispose() {

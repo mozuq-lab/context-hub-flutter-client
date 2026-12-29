@@ -11,7 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'confirm_vault.dart';
 import 'decisions_test.dart' show decision, repeat, withDecisions;
 import 'fixtures.dart' show inputId;
-import 'milestones_revisits_test.dart' show withRevisit;
+import 'item_questions_test.dart' show withQuestion;
+import 'milestones_revisits_test.dart' show ulidId, withRevisit;
 import 'nav_helpers.dart';
 import 'next_access.dart';
 import 'next_vault.dart' show Seed, SeedKind, seedInput, seedKey;
@@ -440,12 +441,30 @@ void main() {
         await t.pump();
       }
       expect(first.hasPrimaryFocus, isTrue);
+      // 止まっているところには、枠が出ている。
+      double ring(String name) => t
+          .widget<Material>(
+            find.descendant(of: at(name), matching: find.byType(Material)),
+          )
+          .shape!
+          .dimensions
+          .horizontal;
+      expect(ring('confirm-retry'), 4);
       await t.sendKeyEvent(LogicalKeyboardKey.enter);
       await settleCard(t);
       expect(access.requests, hasLength(1));
       expect(text(t, 'confirm-kind'), 'バックアップ');
 
       // 答えのないカードでは、「あとで」に止まる。
+      final later = t.widget<DecoratedBox>(
+        find
+            .descendant(
+              of: at('confirm-later'),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+      );
+      expect((later.decoration as BoxDecoration).border, isNotNull);
       await t.sendKeyEvent(LogicalKeyboardKey.enter);
       await settleCard(t);
       expect(text(t, 'confirm-kind'), 'まとめの更新が止まっています');
@@ -456,10 +475,45 @@ void main() {
             .hasPrimaryFocus,
         isTrue,
       );
+      expect(ring('confirm-restore'), 4);
       await t.sendKeyEvent(LogicalKeyboardKey.enter);
       await settleCard(t);
       expect(access.requests, hasLength(2));
       expect(text(t, 'confirm-kind'), 'claude-codeからの質問');
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+    testWidgets('キーで答えて、次が書いて答える質問なら、そのまま書ける', (t) async {
+      await startConfirm(
+        t,
+        files: withQuestion(
+          confirmVault(),
+          ConfirmSeed.asked.index,
+          question: {
+            'ask_id': ulidId('QST', 1),
+            'state': 'open',
+            'text': '掲示の大きさはどうしますか',
+            'choices': <String>[],
+            'by': 'claude-code',
+            'asked_on': addScheduleDays(hubToday(), -1),
+          },
+        ),
+      );
+      await openCard(t, 'まとめの更新が止まっています');
+      t
+          .widget<ButtonStyleButton>(at('confirm-restore'))
+          .focusNode!
+          .requestFocus();
+      await t.pump();
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settleCard(t);
+      expect(text(t, 'confirm-title'), '掲示の大きさはどうしますか');
+      expect(t.testTextInput.hasAnyClients, isTrue);
+      t.testTextInput.enterText('A3で2枚');
+      await t.pump();
+      expect(
+        t.widget<TextField>(at('confirm-words')).controller!.text,
+        'A3で2枚',
+      );
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
     testWidgets('キーで最後の1件まで送ると、「もう一度見る」に止まる', (t) async {
@@ -911,6 +965,48 @@ void main() {
   }
 
   group('狭い画面', () {
+    testWidgets('文字を大きくしても、「使う場所」は名前が読める幅にする', (t) async {
+      t.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      await startConfirm(t, size: phone);
+      await press(t, at('confirm-list-open'));
+      await settleRows(t);
+      await press(t, at('confirm-group-policy'));
+      await settleRows(t);
+      final place = find.byWidgetPredicate(
+        (w) => switch (w.key) {
+          ValueKey(:final String value) => value.startsWith('policy-place-'),
+          _ => false,
+        },
+      );
+      expect(t.getSize(place.first).width, greaterThan(300));
+    });
+
+    testWidgets('折り返した答えのボタンは、上下に間を空ける', (t) async {
+      t.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      await startConfirm(t, size: const Size(360, 844));
+      await press(t, at('confirm-list-open'));
+      await settleRows(t);
+      await press(t, at('confirm-group-check'));
+      await settleRows(t);
+      final rects = [
+        for (final e in find.byType(OutlinedButton).evaluate())
+          t.getRect(find.byWidget(e.widget)),
+      ];
+      expect(rects.length, greaterThan(1));
+      expect(
+        rects.map((r) => r.top).toSet().length,
+        greaterThan(1),
+        reason: '折り返している',
+      );
+      for (final (i, a) in rects.indexed) {
+        for (final b in rects.skip(i + 1)) {
+          expect(a.inflate(3.9).overlaps(b.inflate(3.9)), isFalse);
+        }
+      }
+    });
+
     testWidgets('カードを画面いっぱいに出し、まとめて見るものは下の1行から開いて、順に戻れる', (t) async {
       final (_, access) = await startConfirm(t, size: phone);
       Future<void> back() async {

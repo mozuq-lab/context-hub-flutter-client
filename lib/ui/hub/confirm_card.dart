@@ -1115,30 +1115,33 @@ class _WordsField extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: TextField(
-                key: const Key('confirm-words'),
+              child: ArrowsLeaveEmpty(
                 controller: controller,
-                focusNode: focusNode,
-                minLines: 1,
-                maxLines: 5,
-                // 折り返して書けるようにしながら、確定で送る。
-                keyboardType: TextInputType.text,
-                textInputAction: TextInputAction.send,
-                style: look.rowStyle,
-                decoration: InputDecoration(
-                  hintText: '自分の言葉で答える',
-                  isDense: true,
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: 13,
-                    vertical: look.touch ? 11 : 6,
+                child: TextField(
+                  key: const Key('confirm-words'),
+                  controller: controller,
+                  focusNode: focusNode,
+                  minLines: 1,
+                  maxLines: 5,
+                  // 折り返して書けるようにしながら、確定で送る。
+                  keyboardType: TextInputType.text,
+                  textInputAction: TextInputAction.send,
+                  style: look.rowStyle,
+                  decoration: InputDecoration(
+                    hintText: '自分の言葉で答える',
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 13,
+                      vertical: look.touch ? 11 : 6,
+                    ),
+                    errorText: long
+                        ? '$maxChars文字・$maxLines行までで書いてください（いま${text.trim().runes.length}文字）。'
+                        : null,
+                    errorMaxLines: 2,
                   ),
-                  errorText: long
-                      ? '$maxChars文字・$maxLines行までで書いてください（いま${text.trim().runes.length}文字）。'
-                      : null,
-                  errorMaxLines: 2,
+                  onEditingComplete: () {},
+                  onSubmitted: (_) => send(),
                 ),
-                onEditingComplete: () {},
-                onSubmitted: (_) => send(),
               ),
             ),
             const SizedBox(width: 8),

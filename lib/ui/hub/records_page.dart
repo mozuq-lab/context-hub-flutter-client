@@ -6,6 +6,7 @@ import '../../core/parser.dart' show clip, plainInline;
 import '../../core/periods.dart';
 import '../../core/repository.dart';
 import '../look/buttons.dart';
+import '../look/focus_block.dart';
 import '../look/icons.dart';
 import '../look/look.dart';
 import '../look/tap.dart';
@@ -87,7 +88,7 @@ extension HubRecords on HubViewState {
         idleLabel: '聞く・振り返る',
         idle: () {
           final nudges = _nudges(), back = _lookingBack(today);
-          Widget part(List<Widget> children) => FocusTraversalGroup(
+          Widget part(List<Widget> children) => FocusBlock(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: children,

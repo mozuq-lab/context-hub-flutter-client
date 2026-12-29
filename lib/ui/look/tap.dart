@@ -46,7 +46,16 @@ class HubTap extends StatefulWidget {
 }
 
 class _HubTapState extends State<HubTap> {
-  bool focused = false;
+  /// 止まっている[HubTap.focusNode]を付け替えられても、Flutterは知らせないので、受け取ったときに確かめる。
+  late bool focused = widget.focusNode?.hasFocus ?? false;
+
+  @override
+  void didUpdateWidget(HubTap old) {
+    super.didUpdateWidget(old);
+    if (old.focusNode != widget.focusNode) {
+      focused = widget.focusNode?.hasFocus ?? false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

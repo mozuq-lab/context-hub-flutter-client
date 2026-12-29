@@ -54,7 +54,8 @@ class ContextHubApp extends StatelessWidget {
         HubBrightness.light => ThemeMode.light,
         HubBrightness.dark => ThemeMode.dark,
       },
-      builder: hubThemeForWidth,
+      builder: (context, child) =>
+          StopsInView(child: hubThemeForWidth(context, child)),
       home: home,
     ),
     child: HubShell(controller: controller),

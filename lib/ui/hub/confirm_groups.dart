@@ -319,7 +319,7 @@ extension HubConfirmGroups on HubViewState {
                       ),
                       child: Wrap(
                         spacing: look.touch ? 12 : 8,
-                        runSpacing: look.touch ? 0 : 8,
+                        runSpacing: 8,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           // 文字だけのボタンの前後は、枠のあるボタンどうしより少し空ける。空きは後ろに付け、
@@ -335,7 +335,12 @@ extension HubConfirmGroups on HubViewState {
                                     ? nextLine(id)
                                     : null,
                                 onPressed: a.onPressed,
-                                child: Text(a.label),
+                                child: Text(
+                                  a.label,
+                                  // 同じ答えが並ぶので、どれへの答えかまで読む。
+                                  semanticsLabel:
+                                      '${a.label}: ${clip(title, 40)}',
+                                ),
                               ),
                             ),
                           for (final link in links)
