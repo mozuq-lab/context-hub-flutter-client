@@ -163,6 +163,10 @@ extension HubControllerHomeState on HubController {
   Future<void> keepToday(Set<String> itemKeys) =>
       _saveToday((t) => t.keepFor(itemKeys));
 
+  /// 締めを取り消したときに、締める前（[before]）に選んでいた3つへ戻す。
+  Future<void> reopenToday(TodayFocus before) =>
+      _saveToday((t) => t.reopen(before));
+
   /// 持ち越しの確認から外す（今日はやらない）。
   Future<void> dropCarried(String itemKey) =>
       _saveToday((t) => t.remove(itemKey));

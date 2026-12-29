@@ -11,6 +11,7 @@ import 'undo.dart';
 ///
 /// 書いた文ごと消える依頼（[IntakeStatus.written]）は、確かめてから消す。印や日付だけの依頼は、同じ操作をやり直せるので、すぐに消す。
 /// [listed]は「反映待ち」の画面から押したとき。いつも確かめる。
+/// [kept]は、書いた文を呼び出し元が書きかけに戻すときの案内（失うものがないので、確かめない）。
 ///
 /// 取り消すと行が消え、押したときの部品もなくなる。確かめる画面と案内は、アプリの土台の文脈で出す。
 Future<void> withdrawOne(
@@ -18,7 +19,8 @@ Future<void> withdrawOne(
   HubController c,
   IntakeStatus status, {
   bool listed = false,
-}) => _withdraw(context, c, [status], status.title, listed: listed);
+  String? kept,
+}) => _withdraw(context, c, [status], status.title, listed: listed, kept: kept);
 
 /// 1つの答えで送った依頼（[requests]）を、まとめて取り消す。[about]は、何についての依頼か。
 Future<void> withdrawAll(
@@ -34,10 +36,11 @@ Future<void> _withdraw(
   List<IntakeStatus> requests,
   String about, {
   required bool listed,
+  String? kept,
 }) => c.holdRewrites(() async {
   final root = Navigator.of(context, rootNavigator: true).context;
   final vault = c.location?.identity;
-  if (listed || requests.any((s) => s.written)) {
+  if (listed || kept == null && requests.any((s) => s.written)) {
     final yes = await showDialog<bool>(
       context: root,
       builder: (dialog) => HubAlertDialog(
@@ -81,7 +84,7 @@ Future<void> _withdraw(
   }
   if (!root.mounted || vaultSwitched(root, c, vault)) return;
   if (failure == null) {
-    notice(root, '取り消しました。');
+    notice(root, '取り消しました。${kept ?? ''}');
     return;
   }
   final reason = failure is RequestTakenError && !listed

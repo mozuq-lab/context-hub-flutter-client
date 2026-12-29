@@ -1,0 +1,488 @@
+import 'package:context_hub_client/app/controller.dart';
+import 'package:context_hub_client/core/intake_features.dart'
+    show unassignedScope;
+import 'package:context_hub_client/core/models.dart';
+import 'package:context_hub_client/storage/vault_access.dart';
+import 'package:context_hub_client/ui/hub/confirm_card.dart';
+import 'package:context_hub_client/ui/look/phrase_text.dart';
+import 'package:context_hub_client/ui/look/row.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'confirm_vault.dart';
+import 'nav_helpers.dart';
+import 'next_access.dart';
+import 'next_list_test.dart' show waitMark;
+import 'next_vault.dart';
+
+/// 「今日」の画面。3つを選ぶ・足す・片付ける・締める、期日が近いもの、確認を1つだけ出すことを確かめる。
+///
+/// 何を並べるかの計算は`today_view_test.dart`、選んだものの記録と前の日の残りは`today_test.dart`、今週の気づきは
+/// `insights_test.dart`、最近のメモの反映待ちは`pending_memos_test.dart`が確かめる。
+
+String _on(int days) => addScheduleDays(hubToday(), days);
+
+final _seeds = [
+  const Seed('会場の見積もりを頼む'),
+  const Seed('案内の文を直す', day: 3),
+  const Seed('冊子の表紙を決める', day: 4),
+  const Seed('参加者の名簿を作る', day: 5),
+  Seed('印刷所の返事を待つ', day: 6, marks: waitMark(_on(-2))),
+  const Seed('AIが拾っただけの行', day: 7, kind: SeedKind.summary),
+];
+
+const _phone = Size(390, 844);
+
+Finder at(String key) => find.byKey(Key(key));
+String _tag(int index) => seedTag(_seeds, index);
+
+/// 見本の行[seeds]を開いたアプリを、「今日」から始める。
+Future<(HubController, SeedAccess)> startToday(
+  WidgetTester tester, {
+  List<Seed>? seeds,
+  Size size = const Size(1280, 1600),
+  Map<String, String> Function(Map<String, String> files)? change,
+}) async {
+  final opened = await startNext(
+    tester,
+    seeds ?? _seeds,
+    size: size,
+    change: change,
+  );
+  await openPage(tester, 'home');
+  await settleRows(tester);
+  return opened;
+}
+
+/// 「今日の3つ」の見出しに添える件数。選んでいなければnull。
+String? count(WidgetTester tester) => tester
+    .widgetList<Text>(
+      find.descendant(of: at('today'), matching: find.byType(Text)),
+    )
+    .map((w) => w.data ?? '')
+    .where((s) => s.contains(' / '))
+    .firstOrNull;
+
+/// 今日の3つに選んだ項目の文。
+List<String> picks(HubController c) => [for (final p in c.today.picks) p.text];
+
+/// 画面下の案内の「取り消す」を押す。
+Future<void> undo(WidgetTester tester) async {
+  await tester.tap(
+    find.descendant(of: find.byType(SnackBar), matching: find.text('取り消す')),
+  );
+  await settleRows(tester);
+}
+
+/// Androidの「戻る」。
+Future<void> back(WidgetTester tester) async {
+  await tester.binding.handlePopRoute();
+  await settleRows(tester);
+}
+
+void main() {
+  group('3つを選ぶ', () {
+    testWidgets('まだ選んでいなければ3件をすすめ、「今日やる」で選ぶ。Vaultには何も書かない', (t) async {
+      final (c, access) = await startToday(t);
+      expect(at('today-none'), findsOneWidget);
+      expect(count(t), isNull);
+      for (final i in [0, 1, 2]) {
+        expect(at('today-offer-${_tag(i)}'), findsOneWidget);
+      }
+      // 待っているもの・AIが拾っただけの行は、すすめない。
+      for (final i in [3, 4, 5]) {
+        expect(at('today-offer-${_tag(i)}'), findsNothing);
+      }
+      await press(t, at('today-offer-${_tag(1)}'));
+      await settleRows(t);
+      expect(at('today-none'), findsNothing);
+      expect(at('today-offer-${_tag(0)}'), findsNothing);
+      expect(at('today-row-${_tag(1)}'), findsOneWidget);
+      expect(count(t), '1 / 3');
+      expect(picks(c), ['案内の文を直す']);
+      expect(access.requests, isEmpty);
+    });
+
+    testWidgets('「次の一手から選ぶ」で3つまで選び、上の枠から外せる', (t) async {
+      final (c, access) = await startToday(t);
+      await press(t, at('today-pick'));
+      await settleRows(t);
+      expect(t.widget<Text>(at('pick-count')).data, '0 / 3');
+      // 待っているもの・AIが拾っただけの行は、選ぶ列に並べない。
+      expect(at('pick-row-${_tag(4)}'), findsNothing);
+      expect(at('pick-row-${_tag(5)}'), findsNothing);
+      for (final i in [0, 1, 2]) {
+        await press(t, at('pick-row-${_tag(i)}'));
+      }
+      expect(t.widget<Text>(at('pick-count')).data, '3 / 3');
+      expect(at('pick-full'), findsOneWidget);
+      await press(t, at('pick-row-${_tag(3)}'));
+      expect(noticeText(t), '3つ選んであります。入れ替えるときは、上の×で外してください。');
+      expect(picks(c), ['会場の見積もりを頼む', '案内の文を直す', '冊子の表紙を決める']);
+
+      await press(t, at('pick-remove-0'));
+      expect(at('pick-full'), findsNothing);
+      await press(t, at('pick-row-${_tag(3)}'));
+      // もう一度押すと外れる。
+      await press(t, at('pick-row-${_tag(1)}'));
+      expect(picks(c), ['冊子の表紙を決める', '参加者の名簿を作る']);
+      await press(t, at('pick-done'));
+      await settleRows(t);
+      expect(at('pick-count'), findsNothing);
+      expect(count(t), '2 / 3');
+      expect(at('today-row-${_tag(2)}'), findsOneWidget);
+      expect(at('today-row-${_tag(3)}'), findsOneWidget);
+      expect(access.requests, isEmpty);
+    });
+
+    testWidgets('選ぶ画面で「戻る」を押すと、選んだまま「今日」に戻る', (t) async {
+      final (c, _) = await startToday(t, size: _phone);
+      await press(t, at('today-pick'));
+      await settleRows(t);
+      await press(t, at('pick-row-${_tag(0)}'));
+      await back(t);
+      expect(at('pick-count'), findsNothing);
+      expect(topTitle(t), '今日');
+      expect(at('today-row-${_tag(0)}'), findsOneWidget);
+      expect(picks(c), ['会場の見積もりを頼む']);
+    });
+
+    testWidgets('選んだ後に見当たらなくなった項目は、そう伝えて外せる', (t) async {
+      final (c, access) = await startToday(t);
+      await press(t, at('today-offer-${_tag(0)}'));
+      access.files = nextVault([const Seed('会場の見積もりを頼み直す'), ..._seeds.skip(1)]);
+      await c.reload();
+      await settleRows(t);
+      final lost = at('today-lost-${_tag(0)}');
+      expect(lost, findsOneWidget);
+      expect(t.widget<HubRow>(lost).note, '見つかりません。言い換えられたか、片付いた可能性があります。');
+      await press(t, at('today-remove-${_tag(0)}'));
+      await settleRows(t);
+      expect(lost, findsNothing);
+      expect(c.today.isEmpty, isTrue);
+    });
+  });
+
+  group('足す', () {
+    testWidgets('足したものは今日の3つに入り、取り消すと外れて、書いた文が欄に戻る', (t) async {
+      final (c, access) = await startToday(t);
+      await t.enterText(at('next-quick-add'), '花を買う');
+      await t.pump();
+      await press(t, at('next-quick-submit'));
+      await settleRows(t);
+      final sent = access.sent.single, id = access.requests.keys.single;
+      expect((sent.meta['kind'], sent.body.trim()), ('action', '花を買う'));
+      expect(picks(c), ['花を買う']);
+      expect(count(t), '1 / 3');
+      expect(at('pending-action-$id'), findsOneWidget);
+
+      await undo(t);
+      expect(access.requests, isEmpty);
+      expect(c.today.isEmpty, isTrue);
+      expect(count(t), isNull);
+      expect(
+        t.widget<TextField>(at('next-quick-add')).controller!.text,
+        '花を買う',
+      );
+    });
+
+    testWidgets('足したものが一覧に載ると、その項目を選んだままになる', (t) async {
+      final (c, access) = await startToday(t);
+      await t.enterText(at('next-quick-add'), '花を買う');
+      await t.pump();
+      await press(t, at('next-quick-submit'));
+      final id = access.requests.keys.single;
+
+      // 受け取られただけで、まだ一覧に載っていない間も、選んだままにする。
+      access.accept(id, input: 'IN-01KB9999999999999999999999');
+      await c.reload();
+      await settleRows(t);
+      expect(count(t), '1 / 3');
+      expect(picks(c), ['花を買う']);
+
+      final seeds = [
+        ..._seeds,
+        const Seed('花を買う', project: unassignedScope, day: 9),
+      ];
+      access.files = nextVault(seeds);
+      access.accept(id, input: seedInput(6));
+      await c.reload();
+      await settleRows(t);
+      expect(c.today.picks.single.itemKey, seedKey(seeds, 6));
+      expect(at('today-row-${seedTag(seeds, 6)}'), findsOneWidget);
+      expect(count(t), '1 / 3');
+    });
+
+    testWidgets('3つ選んであると、足す欄を出さない', (t) async {
+      final (c, _) = await startToday(t);
+      for (final i in [0, 1, 2]) {
+        await c.setToday('context-hub', seedKey(_seeds, i), true);
+      }
+      await settleRows(t);
+      expect(count(t), '3 / 3');
+      expect(at('next-quick-add'), findsNothing);
+      expect(at('today-pick'), findsNothing);
+    });
+  });
+
+  group('片付ける・締める', () {
+    testWidgets('丸を押すと完了を送り、取り消すと戻る。全部片付けると、そう伝える', (t) async {
+      final (c, access) = await startToday(t);
+      await c.setToday('context-hub', seedKey(_seeds, 0), true);
+      await settleRows(t);
+      await press(t, at('resolve-${_tag(0)}'));
+      await settleRows(t);
+      expect(access.sent.single.meta['action'], 'resolve');
+      expect(noticeText(t), '「会場の見積もりを頼む」を完了にしました。');
+      expect(at('today-all-done'), findsOneWidget);
+      // 線を引いた行は、締めるまで残す。
+      expect(at('today-row-${_tag(0)}'), findsOneWidget);
+      expect(count(t), '1 / 3');
+      await undo(t);
+      expect(access.requests, isEmpty);
+      expect(at('today-all-done'), findsNothing);
+      expect(at('today-row-${_tag(0)}'), findsOneWidget);
+    });
+
+    testWidgets('締めると、残りを「明日も」と「外す」に分け、ひとことを残す。取り消すと書き直せる', (t) async {
+      final (c, access) = await startToday(t);
+      for (final i in [0, 1, 2]) {
+        await c.setToday('context-hub', seedKey(_seeds, i), true);
+      }
+      await settleRows(t);
+      await press(t, at('resolve-${_tag(0)}'));
+      await settleRows(t);
+      await press(t, at('today-close'));
+      expect(at('day-close-done-${_tag(0)}'), findsOneWidget);
+      expect(at('day-close-pick-${_tag(0)}'), findsNothing);
+      expect(at('day-close-pick-${_tag(1)}'), findsOneWidget);
+      await press(t, at('day-close-pick-${_tag(2)}-1'));
+      await t.enterText(at('day-close-note'), '見積もりの返事から始める');
+      await t.pump();
+      await press(t, at('day-close-submit'));
+      await settleRows(t);
+      final close = access.sent.last;
+      expect(
+        (close.meta['operation'], close.meta['action']),
+        ('day-close', 'close'),
+      );
+      expect(close.body.trim(), '見積もりの返事から始める');
+      expect(noticeText(t), '今日を締めました。ひとことは、明日の朝、いちばん上に出ます。');
+      expect(picks(c), ['会場の見積もりを頼む', '案内の文を直す']);
+      expect(c.today.keep, {seedKey(_seeds, 1)});
+      expect(at('today-closed'), findsOneWidget);
+      expect(
+        t.widget<SelectableText>(at('today-closed-note')).data,
+        '見積もりの返事から始める',
+      );
+      expect(at('today-close'), findsNothing);
+
+      // 取り消すと、選んでいた3つも、書いたひとことも、締める前に戻る（失うものがないので、確かめない）。
+      ScaffoldMessenger.of(t.element(at('today-closed'))).clearSnackBars();
+      await press(t, at('today-close-cancel'));
+      await settleRows(t);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(noticeText(t), '取り消しました。書いたひとことは、「今日を締める」に戻しました。');
+      expect(
+        access.sent.where((d) => d.meta['operation'] == 'day-close'),
+        isEmpty,
+      );
+      expect(at('today-closed'), findsNothing);
+      expect(picks(c), ['会場の見積もりを頼む', '案内の文を直す', '冊子の表紙を決める']);
+      expect(c.today.keep, isEmpty);
+      await press(t, at('today-close'));
+      expect(
+        t.widget<TextField>(at('day-close-note')).controller!.text,
+        '見積もりの返事から始める',
+      );
+    });
+
+    testWidgets('締めた案内の「取り消す」でも、選んでいた3つとひとことが戻る', (t) async {
+      final (c, access) = await startToday(t);
+      await c.setToday('context-hub', seedKey(_seeds, 0), true);
+      await settleRows(t);
+      await press(t, at('today-close'));
+      await press(t, at('day-close-pick-${_tag(0)}-1'));
+      await t.enterText(at('day-close-note'), '見積もりから');
+      await t.pump();
+      await press(t, at('day-close-submit'));
+      expect(c.today.isEmpty, isTrue);
+      await undo(t);
+      expect(access.requests, isEmpty);
+      expect(picks(c), ['会場の見積もりを頼む']);
+      expect(at('today-row-${_tag(0)}'), findsOneWidget);
+      await press(t, at('today-close'));
+      expect(
+        t.widget<TextField>(at('day-close-note')).controller!.text,
+        '見積もりから',
+      );
+    });
+
+    testWidgets('締める画面を外側を押して閉じると書きかけを残し、「やめる」で消す', (t) async {
+      final (_, access) = await startToday(t);
+      await press(t, at('today-close'));
+      expect(
+        find.descendant(
+          of: at('day-close-dialog'),
+          matching: find.text('片付けたものは、まだありません。'),
+        ),
+        findsOneWidget,
+      );
+      await t.enterText(at('day-close-note'), '書きかけのひとこと');
+      await t.pump();
+      await t.tapAt(const Offset(5, 5));
+      await settleRows(t);
+      expect(at('day-close-dialog'), findsNothing);
+      // 設定を開いて戻っても残る。
+      await openPage(t, 'settings');
+      await openPage(t, 'home');
+      await press(t, at('today-close'));
+      expect(
+        t.widget<TextField>(at('day-close-note')).controller!.text,
+        '書きかけのひとこと',
+      );
+      await press(t, at('day-close-cancel'));
+      await press(t, at('today-close'));
+      expect(
+        t.widget<TextField>(at('day-close-note')).controller!.text,
+        isEmpty,
+      );
+      expect(access.requests, isEmpty);
+    });
+  });
+
+  group('そのほかの欄', () {
+    testWidgets('期日が近いものは5件まで並べ、残りは「次の一手」で見る', (t) async {
+      final seeds = [
+        for (var i = 0; i < 8; i++)
+          Seed('期日の近い項目$i', day: i + 1, marks: dueMark(_on(i ~/ 4))),
+      ];
+      await startToday(t, seeds: seeds);
+      expect(at('today-near'), findsOneWidget);
+      for (var i = 0; i < 8; i++) {
+        expect(
+          at('next-row-${seedTag(seeds, i)}'),
+          i < 5 ? findsWidgets : findsNothing,
+          reason: '$i',
+        );
+      }
+      expect(
+        find.descendant(
+          of: at('today-near-more'),
+          matching: find.text('ほかに3件'),
+        ),
+        findsOneWidget,
+      );
+      await press(t, at('today-near-more'));
+      expect(topTitle(t), '次の一手');
+    });
+
+    testWidgets('確認は1日に1件だけ出し、答えるか「あとで」にすると、残りの件数だけにする', (t) async {
+      for (final name in ['retry', 'later']) {
+        final (c, access) = await startToday(
+          t,
+          change: (_) => confirmVault(),
+          size: const Size(1280, 2400),
+        );
+        expect(at('confirm-card'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: at('today-confirm-more'),
+            matching: find.text('ほかに8件'),
+          ),
+          findsOneWidget,
+        );
+        await press(t, at('confirm-$name'));
+        await t.pump(HubConfirmCard.sentShown);
+        await settleRows(t);
+        expect(at('confirm-card'), findsNothing, reason: name);
+        final line = find.descendant(
+          of: at('today-confirm-open'),
+          matching: find.byType(PhraseText),
+        );
+        expect(t.widget<PhraseText>(line.first).data, '今日のぶんは答えました。ほかに8件あります。');
+        expect(access.requests.length, name == 'retry' ? 1 : 0);
+        expect(c.confirmCount, name == 'retry' ? 8 : 9);
+        await press(t, at('today-confirm-open'));
+        expect(topTitle(t), '確認');
+        expect(at('confirm-card'), findsOneWidget);
+        await t.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('キーで確認に答えると、替わって出た行に止まる', (t) async {
+      await startToday(
+        t,
+        change: (_) => confirmVault(),
+        size: const Size(1280, 2400),
+      );
+      t
+          .widget<ButtonStyleButton>(at('confirm-retry'))
+          .focusNode!
+          .requestFocus();
+      await t.pump();
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await t.pumpAndSettle();
+      await t.pump(HubConfirmCard.sentShown);
+      await settleRows(t);
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await t.pumpAndSettle();
+      expect(topTitle(t), '確認');
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+    testWidgets('12時間より長く反映がないと、いちばん上に出し、反映の様子を開ける', (t) async {
+      final (c, _) = await startToday(t);
+      // サンプルにはMac miniがないので、遅れを数えない。
+      expect(at('today-late'), findsNothing);
+      await c.activate(const VaultLocation('vault', '見本のVault'));
+      await settleRows(t);
+      expect(at('today-late'), findsOneWidget);
+      expect(
+        t.getTopLeft(at('today-late')).dy,
+        lessThan(t.getTopLeft(at('today')).dy),
+      );
+      await press(t, at('today-late-open'));
+      expect(at('sync-panel'), findsOneWidget);
+    });
+
+    testWidgets('まだ何も書いていなければ、書くところへ案内する', (t) async {
+      await startToday(
+        t,
+        change: (files) => {
+          for (final MapEntry(:key, :value) in files.entries)
+            if (!key.startsWith('00_inbox/') &&
+                !key.startsWith('10_projects/') &&
+                !key.startsWith('30_') &&
+                !key.startsWith('90_system/now-items/') &&
+                key != '90_system/unassigned-actions.json')
+              key: value,
+        },
+      );
+      expect(at('today-start'), findsOneWidget);
+      expect(at('today-blank'), findsOneWidget);
+      expect(at('today-continue'), findsNothing);
+      expect(at('today-close'), findsNothing);
+      expect(at('today-memos-empty'), findsOneWidget);
+      await press(t, at('today-write'));
+      expect(at('memo-text'), findsOneWidget);
+    });
+
+    testWidgets('狭い画面では、行を押すと下から中身を出し、切り替えで「次の一手」へ移る', (t) async {
+      final (c, _) = await startToday(t, size: _phone);
+      expect(at('nav-next'), findsNothing);
+      await press(t, at('today-offer-${_tag(0)}'));
+      await settleRows(t);
+      await openNextRow(t, _tag(0));
+      expect(at('next-sheet'), findsOneWidget);
+      await back(t);
+      expect(at('next-sheet'), findsNothing);
+      expect(topTitle(t), '今日');
+      await press(t, at('day-switch-1'));
+      expect(topTitle(t), '次の一手');
+      await back(t);
+      expect(topTitle(t), '今日');
+      expect(picks(c), ['会場の見積もりを頼む']);
+    });
+  });
+}

@@ -592,12 +592,34 @@ extension HubToday on HubViewState {
     ]);
   }
 
-  /// 反映を待っている締めを取り消し、書いたひとことを書きかけに戻す。
+  /// 反映を待っている締めを取り消し、書いたひとことを書きかけに、今日の3つを締める前に戻す。
   Future<void> _reopenDay(IntakeStatus status, DayClose closed) async {
-    final draft = widget.session.closing(c.location?.identity);
-    await withdrawOne(context, c, status);
-    if (!mounted || repo.pendingDayClose?.id == closed.id) return;
-    refresh(() => draft.start(closed.on, saved: closed.note));
+    final vault = c.location?.identity, draft = widget.session.closing(vault);
+    // 書きかけには先に戻しておく（消している間に画面を移っても、書いた文を失わない）。
+    draft.start(closed.on, saved: closed.note);
+    await withdrawOne(
+      context,
+      c,
+      status,
+      kept: closed.note == null ? null : _noteKept,
+    );
+    if (c.location?.identity != vault) return;
+    // Mac miniが先に受け取っていて取り消せなかったときは、締めたまま。
+    if (c.repository?.pendingDayClose?.id == closed.id) return draft.clear();
+    await _returnPicks(draft.before);
+    if (mounted) refresh(() {});
+  }
+
+  static const _noteKept = '書いたひとことは、「今日を締める」に戻しました。';
+
+  /// 締めを取り消したので、今日の3つを、締める前（[before]。分からなければnull）に戻す。
+  Future<void> _returnPicks(TodayFocus? before) async {
+    if (before == null) return;
+    try {
+      await c.reopenToday(before);
+    } catch (e) {
+      if (mounted) notice(context, HubController.message(e));
+    }
   }
 
   /// 今日、完了・解決にした項目（外したものは除く）。置き場の名前と項目。
@@ -623,10 +645,11 @@ extension HubToday on HubViewState {
         vault = c.location?.identity,
         draft = widget.session.closing(vault)
           ..start(today, saved: repo.dayCloseOn(today)?.note);
-    final remaining = [
-      for (final p in c.today.picks)
-        if (todayOpen(repo, p, since: today)) todayEntry(repo, p),
-    ];
+    final before = c.today,
+        remaining = [
+          for (final p in before.picks)
+            if (todayOpen(repo, p, since: today)) todayEntry(repo, p),
+        ];
     final close = await showDialog<bool>(
       context: context,
       builder: (_) => DayCloseDialog(
@@ -661,7 +684,9 @@ extension HubToday on HubViewState {
         if (mounted) notice(context, unsavedNotice);
         return;
       }
-      draft.clear();
+      draft
+        ..clear()
+        ..before = before;
       // 今日の3つを変えるのは、締めを保存できた後（断られたときは選んだままにする）。
       // 変えられなくても締めは保存済みなので、締めたことと、変えられなかったことの両方を伝える。
       Object? failure;
@@ -683,7 +708,8 @@ extension HubToday on HubViewState {
         '今日を締めました。${note == null ? '' : 'ひとことは、明日の朝、いちばん上に出ます。'}${failure == null ? '' : '\n今日の3つを変えられませんでした: ${HubController.message(failure)}'}',
         undone: () {
           draft.start(today, saved: note);
-          return '取り消しました。書いたひとことは、「今日を締める」に戻しました。';
+          if (c.location?.identity == vault) unawaited(_returnPicks(before));
+          return '取り消しました。${note == null ? '' : _noteKept}';
         },
       );
     } catch (e) {
@@ -779,6 +805,8 @@ extension HubToday on HubViewState {
             ? '先に答えるものは、答え終わりました。'
             : '急ぐものはありません。',
         key: const Key('today-confirm-open'),
+        // キーボードでカードに答えた後は、替わって出るこの行に止まる。
+        focusNode: confirmFocus,
         below: most.isEmpty
             ? null
             : most.take(2).map((g) => '${g.$1.title} ${g.$2}件').join('、'),

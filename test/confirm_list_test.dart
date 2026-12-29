@@ -15,6 +15,9 @@ import 'item_questions_test.dart' show withQuestion;
 import 'milestones_revisits_test.dart' show withRevisit;
 import 'next_list_test.dart' show delegated, promised, someday, waitMark;
 import 'next_vault.dart';
+
+import 'package:context_hub_client/core/parser.dart';
+
 import 'review_test.dart' show reviewFiles;
 import 'work_records_test.dart' show draftJson, draftPath;
 
@@ -286,6 +289,29 @@ void main() {
       ], unorderedEquals(['印刷所をどこにするか', '紙の種類']));
       expect((groups.proposals.length, groups.policies.length), (1, 3));
       expect(groups.count(ConfirmGroup.someday), 0);
+    });
+
+    test('決めなくてよい・決まったと答えたものは、反映を待たずに「まだ決めていないこと」から外す', () {
+      final seeds = [
+        const Seed('印刷所をどこにするか', kind: SeedKind.question),
+        const Seed('紙の種類', kind: SeedKind.open, day: 3),
+      ];
+      final id = 'REQ-${'1' * 32}', files = nextVault(seeds);
+      files['Input/$id.md'] = encodePacket({
+        'schema_version': 1,
+        'request_id': id,
+        'source': 'context-hub-client/test',
+        'occurred_at': '2026-12-01T00:00:00Z',
+        'operation': 'item-resolution',
+        'project_id': _project,
+        'item_key': seedKey(seeds, 1),
+        'action': 'exclude',
+        'reason': 'outdated',
+        'confirmed': true,
+      }, '');
+      final groups = ConfirmGroups(_repo(files), now: nextNow);
+      expect([for (final r in groups.open) r.text], ['印刷所をどこにするか']);
+      expect(groups.count(ConfirmGroup.open), 1);
     });
 
     test('見直していない「いつかやる」は、休むのをやめる日を決めたものを除いて数える', () {

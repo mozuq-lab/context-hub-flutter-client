@@ -248,6 +248,27 @@ class TodayFocus {
   /// 1日を締めて、[itemKeys]の項目を「明日も」と残す（今日の3つに選んでいるものだけ）。
   TodayFocus keepFor(Set<String> itemKeys) => _with(keep: itemKeys);
 
+  /// 締めを取り消したときに、締める前（[before]）に選んでいたものへ戻す。締めた後に選んだものは、入るだけうしろに残す。
+  /// 日付が変わっていたら、何もしない（前の日の残りとして、もう聞いている）。
+  TodayFocus reopen(TodayFocus before) {
+    if (before.date != date) return this;
+    final seen = {for (final p in before.picks) p.itemKey},
+        picks = [
+          ...before.picks,
+          for (final p in this.picks)
+            if (seen.add(p.itemKey)) p,
+        ].take(todayMax).toList();
+    return TodayFocus(
+      date: date,
+      picks: picks,
+      carry: [
+        for (final p in carry)
+          if (!picks.any((e) => e.itemKey == p.itemKey)) p,
+      ],
+      keep: before.keep,
+    );
+  }
+
   /// 今日の3つに加える。持ち越しの確認にあれば、そこから移す（続けた日数を残す）。
   TodayFocus add(TodayPick pick) {
     if (picked(pick.itemKey)) return this;

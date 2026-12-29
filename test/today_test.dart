@@ -171,6 +171,32 @@ void main() {
     expect(closed.remove(key('a')).keep, {key('b')});
   });
 
+  test('締めを取り消すと、締める前に選んでいた3つに戻る。締めた後に足したものは、入るだけ残す', () {
+    final before = TodayFocus(
+      date: '2026-12-01',
+      picks: [pick('a', carried: 2), pick('b')],
+      carry: [pick('d')],
+    );
+    final closed = before.remove(key('a')).keepFor({key('b')});
+    expect([for (final p in closed.picks) p.itemKey], [key('b')]);
+    final again = closed.reopen(before);
+    expect([for (final p in again.picks) p.itemKey], [key('a'), key('b')]);
+    expect(again.picks.first.carried, 2);
+    expect(again.keep, isEmpty);
+    expect(again.carry.single.itemKey, key('d'));
+    // 締めた後に選んだもの（前の日の残りから移したものを含む）。
+    final added = closed.add(pick('d')).add(pick('c')).reopen(before);
+    expect([for (final p in added.picks) p.itemKey], [
+      key('a'),
+      key('b'),
+      key('d'),
+    ]);
+    expect(added.carry, isEmpty);
+    // 日付が変わっていたら、変わった後の選び方のままにする。
+    final next = closed.rollOver('2026-12-02', (_) => true);
+    expect(next.reopen(before), same(next));
+  });
+
   test('「明日も」の記録が壊れていても、選んでいる項目の分だけを使う', () {
     final read = TodayFocus.fromJson({
       'date': '2026-11-20',

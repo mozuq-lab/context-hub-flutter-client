@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../core/confirm_list.dart';
+import '../../core/today.dart' show TodayFocus;
 import 'quick_add.dart';
 
 /// 画面を作り直しても残しておくもの（設定を開いた・Vaultを切り替えたとき）。
@@ -47,6 +48,9 @@ class DayCloseDraft {
 
   /// 今日の3つから外すと選んだ項目のキー。ほかは「明日も」。
   final Set<String> drop = {};
+
+  /// 締める前に選んでいた今日の3つ。締めを取り消したときに、ここへ戻す。
+  TodayFocus? before;
 
   /// [today]の締めを書き始める。書きかけがあればそのまま使い、なければ[saved]（今日もう締めていれば、そのひとこと）から始める。
   void start(String today, {String? saved}) {

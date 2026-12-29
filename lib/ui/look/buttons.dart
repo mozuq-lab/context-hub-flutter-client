@@ -15,11 +15,13 @@ class HubLink extends StatelessWidget {
     this.size,
     this.color,
     this.semanticLabel,
+    this.focusNode,
   });
   final String label;
   final VoidCallback? onPressed;
   final double? size;
   final Color? color;
+  final FocusNode? focusNode;
 
   /// 読み上げの名前。見えている文字で始める（声で押すときに、見えている文字を言えば届くように）。
   final String? semanticLabel;
@@ -29,6 +31,7 @@ class HubLink extends StatelessWidget {
     final look = HubLook.of(context);
     return HubTap(
       onTap: onPressed,
+      focusNode: focusNode,
       radius: 4,
       label: semanticLabel,
       child: ConstrainedBox(
@@ -363,9 +366,11 @@ class HubLine extends StatelessWidget {
     this.below,
     this.ruled = false,
     this.semanticLabel,
+    this.focusNode,
   });
   final String title;
   final VoidCallback? onPressed;
+  final FocusNode? focusNode;
 
   /// 右に小さく出す補足（「3件」など）と、題の下に添える1行。
   final String? note, below;
@@ -383,6 +388,7 @@ class HubLine extends StatelessWidget {
       ),
       child: HubTap(
         onTap: onPressed,
+        focusNode: focusNode,
         radius: look.r1,
         label: semanticLabel,
         child: ConstrainedBox(

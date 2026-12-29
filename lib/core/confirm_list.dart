@@ -257,16 +257,20 @@ class ConfirmGroups {
   );
 
   /// まだ決めていないこと。待っているもの（返事待ち・任せたこと・頼まれたこと）は「次の一手」の画面に並ぶので除く。
+  /// 決まった・決めなくてよいと答えたものは、反映を待たずに外す。
   late final List<NextRow> open = [
-    ...openList.ready,
-    ...openList.due,
-    ...openList.softLate,
-    for (final p in openList.projects) ...p.rows,
-    for (final r in openList.waiting)
-      if (r.item case final i? when !i.waiting && !i.delegated) r,
-    for (final p in openList.stale) ...p.rows,
-    ...openList.routines,
-    ...openList.resting,
+    for (final r in [
+      ...openList.ready,
+      ...openList.due,
+      ...openList.softLate,
+      for (final p in openList.projects) ...p.rows,
+      for (final r in openList.waiting)
+        if (r.item case final i? when !i.waiting && !i.delegated) r,
+      for (final p in openList.stale) ...p.rows,
+      ...openList.routines,
+      ...openList.resting,
+    ])
+      if (r.item == null || repo.itemRequestIdFor(r.item!.key) == null) r,
   ];
 
   late final List<({HubProject project, GitDraft draft})> drafts = [

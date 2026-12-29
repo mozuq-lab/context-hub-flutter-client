@@ -328,12 +328,17 @@ extension HubConfirmCard on HubViewState {
           );
   }
 
-  Widget _laterLink(ConfirmCard card, {required bool today}) => HubLink(
-    'あとで',
-    key: const Key('confirm-later'),
-    semanticLabel: 'あとで（この件を、うしろへ回す）',
-    onPressed: () => _later(card, today: today),
-  );
+  /// 「あとで」。答えのないカード（バックアップなど）では、キーボードで答えた後にここへ止まる。
+  Widget _laterLink(ConfirmCard card, _Ask ask, {required bool today}) =>
+      HubLink(
+        'あとで',
+        key: const Key('confirm-later'),
+        semanticLabel: 'あとで（この件を、うしろへ回す）',
+        focusNode: ask.answers.isEmpty && ask.field == null
+            ? confirmFocus
+            : null,
+        onPressed: () => _later(card, today: today),
+      );
 
   /// 答えを送っている間は、押しても受けない（送れるまでは薄くしない。すぐ終わるため）。
   Widget _heldOff(ConfirmCard card, Widget child) => IgnorePointer(
@@ -358,7 +363,7 @@ extension HubConfirmCard on HubViewState {
       alignment: WrapAlignment.end,
       children: [
         ...ask.links,
-        _laterLink(card, today: today),
+        _laterLink(card, ask, today: today),
       ],
     );
     return _heldOff(
@@ -399,7 +404,7 @@ extension HubConfirmCard on HubViewState {
     required bool today,
     required bool inline,
   }) {
-    final later = _laterLink(card, today: today),
+    final later = _laterLink(card, ask, today: today),
         large = MediaQuery.textScalerOf(context).scale(10) / 10 > 1.3,
             // 2つ並べて、文字が折り返さない長さか。
             short =

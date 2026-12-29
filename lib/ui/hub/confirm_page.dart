@@ -141,7 +141,7 @@ extension HubConfirm on HubViewState {
           nextInset(confirmCard(card))
         else
           nextInset(_cardEntry(queue.length)),
-        if (groups.present.isNotEmpty) _groupList(groups),
+        if (groups.present.isNotEmpty) _groupList(groups, next: all.isEmpty),
         ?_missingRevisits(groups.today),
         if (!wide && confirming.answers.isNotEmpty)
           screenPart('answers', [nextInset(confirmAnswers())]),
@@ -190,7 +190,8 @@ extension HubConfirm on HubViewState {
     );
   }
 
-  /// 答えるカードがないときの文。[later]は、「あとで」に回した件数。
+  /// 答えるカードがないときの文。[later]は、「あとで」に回した件数。キーボードで答え終えたときは、次に押すところ
+  /// （「もう一度見る」・「今日に戻る」・まとめて見るものの先頭）に止まる。
   Widget _nothing(int later, ConfirmGroups groups) {
     final look = HubLook.of(context),
         sub = look.bodyStyle.copyWith(color: look.sub);
@@ -223,6 +224,7 @@ extension HubConfirm on HubViewState {
             if (later > 0)
               OutlinedButton(
                 key: const Key('confirm-again'),
+                focusNode: confirmFocus,
                 onPressed: () {
                   confirming.later.clear();
                   _show(null);
@@ -232,6 +234,7 @@ extension HubConfirm on HubViewState {
             HubLink(
               '今日に戻る',
               key: const Key('confirm-home'),
+              focusNode: later > 0 ? null : confirmFocus,
               onPressed: () => widget.onNavigate('home'),
             ),
           ],
@@ -240,19 +243,21 @@ extension HubConfirm on HubViewState {
     );
   }
 
-  /// まとめて見るものの、種類の一覧。
-  Widget _groupList(ConfirmGroups groups) => screenPart('groups', [
-    nextInset(const HubSection('まとめて見るもの', key: Key('confirm-groups'))),
-    const SizedBox(height: 2),
-    for (final (i, group) in groups.present.indexed)
-      HubLine(
-        group.title,
-        key: Key('confirm-group-${group.name}'),
-        note: '${groups.count(group)}件',
-        ruled: i > 0,
-        onPressed: () => _show(group),
-      ),
-  ]);
+  /// まとめて見るものの、種類の一覧。[next]は、先に答えるものがなく、キーボードで次に止まるのがここの先頭か。
+  Widget _groupList(ConfirmGroups groups, {required bool next}) =>
+      screenPart('groups', [
+        nextInset(const HubSection('まとめて見るもの', key: Key('confirm-groups'))),
+        const SizedBox(height: 2),
+        for (final (i, group) in groups.present.indexed)
+          HubLine(
+            group.title,
+            key: Key('confirm-group-${group.name}'),
+            note: '${groups.count(group)}件',
+            ruled: i > 0,
+            focusNode: next && i == 0 ? confirmFocus : null,
+            onPressed: () => _show(group),
+          ),
+      ]);
 
   /// 「また読む日」が来たのに、もとのメモがまだ届いていないものの件数。届けば、カードになる。
   Widget? _missingRevisits(String today) {
