@@ -153,7 +153,7 @@ class HubViewState extends State<HubView> {
   bool policyDropping = false;
 
   /// 狭い画面の「確認」で、答えと下の一覧への入口の間に、余分に空ける高さ。答えた後の案内が「あとで」に重ならないようにする。
-  /// 見ている間に動かすと、押そうとした答えがずれるので、カードを替えたときにだけ決める（[liftConfirm]）。
+  /// 見ている間に動かすと、押そうとした答えがずれるので、画面を開いたときとカードを替えたときにだけ決める（[liftConfirm]）。
   double confirmLift = 0;
   final confirmFoot = GlobalKey();
 
@@ -470,6 +470,12 @@ class HubViewState extends State<HubView> {
           if (card is RefusedCard || card is UnreadCard) card.id,
     };
     confirming.later.removeWhere(confirmFirst.contains);
+    if (page == 'review') {
+      // 前の画面で操作した案内が出たままでも、「あとで」などが隠れないようにする。
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) liftConfirm();
+      });
+    }
   }
 
   /// いま開いているところ。ほかの画面から「戻る」で、ここへ戻る。

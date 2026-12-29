@@ -295,6 +295,28 @@ void main() {
     expect(find.text('今回の答え 1件も、ここにあります'), findsOneWidget);
   });
 
+  testWidgets('ほかの画面で操作した案内が出たまま「確認」を開いても、「あとで」を押せる', (t) async {
+    final (_, access) = await startConfirm(t, size: phone);
+    // まとめて見るものから候補を外して、カードへ戻る（下のタブで開き直す）。
+    await press(t, at('confirm-list-open'));
+    await settleRows(t);
+    await press(t, at('confirm-group-candidate'));
+    await settleRows(t);
+    await press(
+      t,
+      find
+          .byWidgetPredicate((w) => '${w.key}'.contains('candidate-drop-'))
+          .first,
+    );
+    await settleRows(t);
+    expect(access.requests, hasLength(1));
+    await openPage(t, 'home');
+    await openPage(t, 'review');
+    expect(find.byType(SnackBar), findsOneWidget);
+    expect(at('confirm-card'), findsOneWidget);
+    expect(at('confirm-later').hitTestable(), findsOneWidget);
+  });
+
   testWidgets('「やることの候補」の答えも「今回の答え」に残り、そこから取り消せる', (t) async {
     final (_, access) = await startConfirm(t);
     await press(t, at('confirm-group-candidate'));
