@@ -892,6 +892,10 @@ class HubRepository {
     r'^(?:分類候補task・要確認: |AI提案: |提案: )(.+?) \[(IN-[0-9A-HJKMNP-TV-Z]{26})\]\(',
   );
 
+  /// 「提案」の行の本文（先頭の区分の語と、後ろの出典を除く）。形が合わなければ行の表示のまま。
+  static String proposalText(NowEntry entry) =>
+      _proposalRow.firstMatch(entry.raw)?[1] ?? entry.text;
+
   /// この端末でピン留めしたプロジェクトのID（本人が決めた順）。Vaultには書かず、コントローラーが端末の設定から渡す。
   /// Vaultにないプロジェクトは並びに使わない。
   List<String> pinned = const [];

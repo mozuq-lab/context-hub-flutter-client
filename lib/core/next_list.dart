@@ -1,0 +1,629 @@
+import 'intake_features.dart' show unassignedScope;
+import 'models.dart';
+import 'repository.dart';
+
+// 「次の一手」の画面に並べる行と、まとまりの計算。画面の部品は使わない。
+//
+// まん中の一覧には本人のもの（本人が足した行動と、期日・取りかかり中などの印を本人が付けた行）だけを並べ、
+// AIが拾っただけの行は「やることの候補」に分ける。1つの行は、1つのまとまりにだけ入れる。
+
+/// 「次の一手」の画面の1行。項目（[item]）、反映待ちの追加（[pending]）、項目に結び付かないNOWの行（[entry]だけ）のどれか。
+class NextRow {
+  const NextRow({
+    required this.id,
+    required this.scope,
+    required this.section,
+    required this.text,
+    this.project,
+    this.entry,
+    this.item,
+    this.pending,
+    this.memo,
+    this.source,
+    this.candidate = false,
+    this.order = 0,
+  });
+
+  /// 選んでいる行を覚えるための名前。同じ行は、読み直しても同じ名前になる。
+  final String id;
+
+  /// 置き場（プロジェクトIDかプロジェクト未定）と、NOWの欄（next・open・proposals）。
+  final String scope, section;
+
+  /// 画面に出す文。区分の語（「本人が追加: 」など）は含めない。
+  final String text;
+
+  /// 置き場のプロジェクト。プロジェクト未定ではnull。
+  final HubProject? project;
+  final NowEntry? entry;
+  final NowItemRef? item;
+
+  /// 本人が足して、まだNOWに載っていない行動・問い。
+  final PendingAction? pending;
+
+  /// プロジェクト未定の候補の、元のメモ。
+  final UnassignedMemo? memo;
+
+  /// 「やることに確定」で引き取る元の行。引き取れない行ではnull。
+  final ActionSource? source;
+
+  /// AIが拾っただけの行（本人は、まだ自分のやることにしていない）。
+  final bool candidate;
+
+  /// 置き場の中での並び順。
+  final int order;
+
+  bool get unassigned => scope == unassignedScope;
+  bool get question => section == 'open';
+  String? get due => item?.due ?? pending?.due;
+
+  /// 元のメモの入力ID。本人が足した行動では、引き取った元の行のメモ（なければnull）。
+  String? get memoId => pending != null
+      ? pending!.from?.inputId
+      : item != null
+      ? (item!.action ? item!.fromInputId : item!.inputId)
+      : source?.inputId ?? memo?.inputId;
+}
+
+/// 1つのプロジェクトのまとまり。
+typedef NextProject = ({HubProject project, List<NextRow> rows});
+
+/// 行の絞り込み（手間の目安・場所や道具の札・期日の日）。両方を選ぶと、両方に合う行だけにする。
+class NextFilter {
+  const NextFilter({this.effort, this.context, this.day});
+  final String? effort, context;
+
+  /// この日が期日の行（YYYY-MM-DD）。今日を選ぶと、過ぎたものも含める。
+  final String? day;
+  bool get active => effort != null || context != null || day != null;
+
+  bool _fits(NextRow row, String today) {
+    if (effort != null || context != null) {
+      // 反映待ちの追加と、項目に結び付かない行は、目安も札も分からないので合わない。
+      final item = row.item;
+      if (item == null ||
+          !effortFits(effort, item.effort) ||
+          !contextFits(context, item.contexts)) {
+        return false;
+      }
+    }
+    return day == null || nextDueOn(row.due, day!, today);
+  }
+}
+
+/// [due]を日の帯のどの日に出すか。過ぎたものは今日に含める。
+bool nextDueOn(String? due, String day, String today) =>
+    due != null &&
+    (due == day || (day == today && due.compareTo(today) < 0));
+
+/// 「次の一手」（または「未解決」）の画面に並べるもの。
+class NextList {
+  NextList._(this.section, this.today, this.filter);
+  final String section, today;
+  final NextFilter filter;
+
+  /// 「返事が来たかも」の候補がある連絡待ちと、見直す日が来た連絡待ち。絞り込みに関係なく出す。
+  final List<NextRow> replies = [], checks = [];
+
+  /// 取りかかり中・先に済ませることが片付いた項目・期日のあるもの・目安の日を過ぎたもの・頼まれたこと。
+  final List<NextRow> progress = [],
+      ready = [],
+      due = [],
+      softLate = [],
+      promised = [];
+
+  /// 動いているプロジェクトと、しばらく動いていないプロジェクトの、期日のない行。
+  final List<NextProject> projects = [], stale = [];
+  final List<NextRow> unassigned = [];
+
+  /// 待っているもの（連絡待ち・AIに任せた・先に済ませることが残っている）。絞り込んでいる間は出さない。
+  final List<NextRow> waiting = [];
+
+  /// 次の回を待っている定例と、見直す日まで休ませている項目。絞り込んでいる間は出さない。
+  final List<NextRow> routines = [], resting = [];
+
+  /// 期日の付いた行（日の帯に出す）。連絡待ちと休ませている項目は除く。絞り込みはかけない。
+  final List<NextRow> dated = [];
+
+  /// AIが拾った「やることの候補」（新しいメモの順）。
+  final List<NextRow> candidates = [];
+
+  /// 本人のものも候補もないプロジェクト。
+  final List<HubProject> empty = [];
+
+  /// 手間の目安（[effortFilters]のキー）と札（札なしは[contextFilterNone]）の、いまの絞り込みでの件数。
+  /// 当てはまる行が1つもない札は載せない（選んでいる札は残す）。
+  final Map<String, int> efforts = {}, contexts = {};
+
+  /// 見出しの件数。連絡待ち・「いつかやる」・候補は数えない。
+  int count = 0;
+
+  /// 「いつかやる」へ移した行の数。
+  int someday = 0;
+
+  /// 「未解決」の画面から候補へ移した「未確認」の読み取りの数。
+  int movedCandidates = 0;
+
+  /// 絞り込みに合った行の数（上限で畳む前）。
+  int matched = 0;
+
+  /// 画面に並ぶ行（候補を含む）。
+  Iterable<NextRow> get rows => [
+    ...replies,
+    ...checks,
+    ...progress,
+    ...ready,
+    ...due,
+    ...softLate,
+    ...promised,
+    for (final p in projects) ...p.rows,
+    ...unassigned,
+    ...waiting,
+    for (final p in stale) ...p.rows,
+    ...routines,
+    ...resting,
+    ...candidates,
+  ];
+
+  /// 名前で行を探す。見つからなければnull。
+  NextRow? find(String? id) =>
+      id == null ? null : rows.where((r) => r.id == id).firstOrNull;
+
+  /// 期日が[days]日より先の行（期日の近い順）。
+  List<NextRow> datedAfter(int days) {
+    final end = addScheduleDays(today, days - 1);
+    return [
+      for (final r in dated)
+        if (r.due!.compareTo(end) > 0) r,
+    ]..sort((a, b) => a.due!.compareTo(b.due!));
+  }
+
+  /// [day]が期日の行（今日には過ぎたものを含める）。
+  List<NextRow> datedOn(String day) => [
+    for (final r in dated)
+      if (nextDueOn(r.due, day, today)) r,
+  ];
+}
+
+/// 本人の印が付いた行か（AIが拾った行でも、本人が期日などを付けていれば本人のものとして並べる）。
+/// [picked]は「今日の3つ」に選んだ項目のキー。
+bool nextMarked(NowItemRef item, Set<String> picked) =>
+    item.action ||
+    item.scheduled ||
+    item.progressSince != null ||
+    item.waitingSince != null ||
+    item.promiseSince != null ||
+    item.delegationSince != null ||
+    item.somedaySince != null ||
+    item.effort != null ||
+    item.contexts.isNotEmpty ||
+    item.references.isNotEmpty ||
+    item.steps != null ||
+    item.after != null ||
+    item.agendaId != null ||
+    item.options.isNotEmpty ||
+    item.milestoneId != null ||
+    item.notes != null ||
+    picked.contains(item.key);
+
+/// 先に済ませることの、今の状態（先に済ませる順）。付けていなければ空。
+List<PrerequisiteState> prerequisiteStatesOf(
+  HubRepository repo,
+  NowItemRef item,
+) => [
+  for (final a in item.after?.items ?? const <ItemAfterRef>[])
+    repo.prerequisiteState(a),
+];
+
+/// 先に済ませることが残っている（先待ち）か。
+bool blockedItem(HubRepository repo, NowItemRef item) =>
+    item.after != null &&
+    !item.resolved &&
+    !blockSettled(prerequisiteStatesOf(repo, item));
+
+/// 先に済ませることがすべて片付き、取りかかれるようになったか。
+bool readyItem(HubRepository repo, NowItemRef item) =>
+    item.after != null &&
+    !item.resolved &&
+    blockSettled(prerequisiteStatesOf(repo, item));
+
+/// 項目の行の名前。
+String nextItemId(String scope, String key) => '$scope:$key';
+
+/// 「次の一手」（[section]がopenなら「未解決」）に並べる行を、まとまりに分ける。
+/// [picked]は「今日の3つ」に選んだ項目のキー。[now]は止まっているプロジェクトの判定と、今日の日付に使う。
+NextList nextListOf(
+  HubRepository repo, {
+  String section = 'next',
+  required DateTime now,
+  NextFilter filter = const NextFilter(),
+  Set<String> picked = const {},
+}) {
+  final today = hubToday(now), list = NextList._(section, today, filter);
+  final next = section == 'next',
+      // AIの行を「やることに確定」できない古い本体では、候補に分けず、これまでどおり全部を並べる。
+      split = repo.intakeFeatures.actions,
+      taken = repo.takenOverRefs;
+  // 絞り込みを当てる行（いま手を付けられるもの）。札の件数もこれで数える。
+  final doable = <NextRow>[];
+  bool fits(NextRow row) {
+    doable.add(row);
+    final ok = filter._fits(row, today);
+    if (ok) list.matched++;
+    return ok;
+  }
+
+  /// 期日の付いた行を、日の帯に出すために覚える。
+  void date(NextRow row) {
+    if (row.due != null) list.dated.add(row);
+  }
+
+  // 待っているもの・次の回を待つ定例・休ませている項目は、いま手を付けられないので、絞り込んでいる間は出さない。
+  // ただし期日の日を選んだときは、その日が期日のものとして出す。
+  void aside(List<NextRow> group, NextRow row) {
+    if (!filter.active) {
+      group.add(row);
+    } else if (filter.day != null && filter._fits(row, today)) {
+      list.matched++;
+      group.add(row);
+    }
+  }
+
+  /// 本人の行を、まとまりに入れる。どこにも入らなければ[rest]（プロジェクトごと・プロジェクト未定）へ。
+  void place(NextRow row, List<NextRow> rest) {
+    final item = row.item;
+    if (item == null) {
+      // 反映待ちの追加・項目に結び付かない行。
+      if (row.due case final due?) {
+        list.dated.add(row);
+        final b = scheduleBucket(due, null, today).bucket;
+        final late =
+            duePlacement(b, row.pending?.firmness) == DuePlacement.softLate;
+        if (fits(row)) (late ? list.softLate : list.due).add(row);
+        return;
+      }
+      if (fits(row)) rest.add(row);
+      return;
+    }
+    if (item.promised) {
+      date(row);
+      if (fits(row)) list.promised.add(row);
+      return;
+    }
+    if (item.delegated) {
+      date(row);
+      aside(list.waiting, row);
+      return;
+    }
+    if (item.waiting) {
+      if (repo.waitReplyFor(row.scope, item) != null) {
+        list.replies.add(row);
+      } else if (waitingCheckDue(item, today)) {
+        list.checks.add(row);
+      } else if (!filter.active) {
+        list.waiting.add(row);
+      }
+      return;
+    }
+    if (blockedItem(repo, item)) {
+      date(row);
+      aside(list.waiting, row);
+      return;
+    }
+    if (next && item.progressing) {
+      date(row);
+      if (fits(row)) list.progress.add(row);
+      return;
+    }
+    if (readyItem(repo, item)) {
+      date(row);
+      if (fits(row)) list.ready.add(row);
+      return;
+    }
+    if (!item.scheduled) {
+      if (fits(row)) rest.add(row);
+      return;
+    }
+    final b = scheduleBucket(item.due, item.reviewAfter, today);
+    if (b.hidden) {
+      if (!filter.active) list.resting.add(row);
+      return;
+    }
+    if (item.due == null) {
+      if (fits(row)) rest.add(row);
+      return;
+    }
+    list.dated.add(row);
+    if (awaitingRound(item, today)) {
+      aside(list.routines, row);
+      return;
+    }
+    if (!fits(row)) return;
+    (duePlacement(b.bucket, item.firmness) == DuePlacement.softLate
+            ? list.softLate
+            : list.due)
+        .add(row);
+  }
+
+  for (final project in repo.actionableProjects) {
+    final items = {for (final i in project.nowItems) i.key: i},
+        rest = <NextRow>[];
+    var own = 0, order = 0, waiting = 0;
+    final before = list.candidates.length;
+    NextRow row(
+      NowEntry entry,
+      NowItemRef? item,
+      String section, {
+      bool candidate = false,
+    }) => NextRow(
+      id: item == null
+          ? '${project.id}:entry:${digest('$section\n${entry.raw}').substring(0, 16)}'
+          : nextItemId(project.id, item.key),
+      scope: project.id,
+      section: section,
+      text: item?.text.trim() ?? entry.text,
+      project: project,
+      entry: entry,
+      item: item,
+      source: item == null || item.action
+          ? null
+          : ActionSource(inputId: item.inputId, text: item.text, key: item.key),
+      candidate: candidate,
+      order: order,
+    );
+    for (final action in next
+        ? project.pendingActions
+        : project.pendingQuestions) {
+      own++;
+      place(
+        NextRow(
+          id: 'pending:${action.requestId}',
+          scope: project.id,
+          section: section,
+          text: action.text,
+          project: project,
+          pending: action,
+          order: order++,
+        ),
+        rest,
+      );
+    }
+    for (final entry in project.entriesWithSource(section)) {
+      order++;
+      final item = items[entry.itemKey];
+      if (item != null && item.someday) {
+        list.someday++;
+        continue;
+      }
+      if (split && item != null && !nextMarked(item, picked)) {
+        if (next) {
+          list.candidates.add(row(entry, item, section, candidate: true));
+          continue;
+        }
+        if (repo.intakeFeatures.openActions && repo.unverifiedNext(item)) {
+          list.movedCandidates++;
+          continue;
+        }
+      }
+      if (item != null && item.waiting && !item.promised && !item.delegated) {
+        waiting++;
+      } else {
+        own++;
+      }
+      place(row(entry, item, section), rest);
+    }
+    if (next) {
+      // 未解決の欄の連絡待ち・頼まれたこと・AIに任せた項目も、次の一手の画面にまとめる（本体のHOMEと同じ。件数には入れない）。
+      for (final entry in project.entriesWithSource('open')) {
+        order++;
+        final item = items[entry.itemKey];
+        if (item == null || item.someday) continue;
+        if (item.delegated || item.promised || item.waiting) {
+          place(row(entry, item, 'open'), rest);
+        } else if (split &&
+            repo.intakeFeatures.openActions &&
+            !nextMarked(item, picked) &&
+            repo.unverifiedNext(item)) {
+          list.candidates.add(row(entry, item, 'open', candidate: true));
+        }
+      }
+      if (split) {
+        for (final entry in project.entriesWithSource('proposals')) {
+          order++;
+          final source = repo.proposalSource(entry);
+          list.candidates.add(
+            NextRow(
+              id: '${project.id}:proposal:${digest(entry.raw).substring(0, 16)}',
+              scope: project.id,
+              section: 'proposals',
+              text: source?.text.trim() ?? HubRepository.proposalText(entry),
+              project: project,
+              entry: entry,
+              source: source,
+              candidate: true,
+              order: order,
+            ),
+          );
+        }
+      }
+    }
+    list.count += own;
+    if (rest.isNotEmpty) {
+      (project.stale(now) ? list.stale : list.projects).add((
+        project: project,
+        rows: rest,
+      ));
+    }
+    if (own == 0 && waiting == 0 && list.candidates.length == before) {
+      list.empty.add(project);
+    }
+  }
+  if (next) {
+    var order = 0;
+    for (final action in repo.unassignedPendingActions) {
+      list.count++;
+      place(
+        NextRow(
+          id: 'pending:${action.requestId}',
+          scope: unassignedScope,
+          section: 'next',
+          text: action.text,
+          pending: action,
+          order: order++,
+        ),
+        list.unassigned,
+      );
+    }
+    for (final item in repo.unassignedItems) {
+      if (!item.action || item.resolved) continue;
+      order++;
+      if (item.someday) {
+        list.someday++;
+        continue;
+      }
+      if (!item.waiting || item.promised || item.delegated) list.count++;
+      place(
+        NextRow(
+          id: nextItemId(unassignedScope, item.key),
+          scope: unassignedScope,
+          section: 'next',
+          text: item.text.trim(),
+          item: item,
+          order: order,
+        ),
+        list.unassigned,
+      );
+    }
+    final rows = {
+      for (final i in repo.unassignedItems) '${i.inputId}\n${i.text}': i,
+    };
+    for (final memo in repo.unassignedMemos) {
+      final seen = <String>{};
+      for (final text in [if (memo.task) memo.text, ...memo.suggestions]) {
+        final ref = '${memo.inputId}\n$text', item = rows[ref];
+        // 引き取った行・片付けた行・新しいプロジェクトへ引き継ぐ行は、候補に出さない。
+        if (!seen.add(text) ||
+            taken.contains(ref) ||
+            (item != null &&
+                (item.resolved || repo.projectCreationTaking(item) != null))) {
+          continue;
+        }
+        order++;
+        final row = NextRow(
+          id: item == null
+              ? '$unassignedScope:memo:${digest(ref).substring(0, 16)}'
+              : nextItemId(unassignedScope, item.key),
+          scope: unassignedScope,
+          section: item?.section ?? 'next',
+          text: text,
+          item: item,
+          memo: memo,
+          source: repo.intakeFeatures.unassignedActions
+              ? ActionSource(inputId: memo.inputId, text: text, key: item?.key)
+              : null,
+          candidate: item == null || !nextMarked(item, picked),
+          order: order,
+        );
+        // 今日の3つに選んだ行など、本人の印が付いた行は、まん中の一覧に並べる。
+        if (row.candidate) {
+          list.candidates.add(row);
+        } else {
+          list.count++;
+          place(row, list.unassigned);
+        }
+      }
+    }
+  }
+
+  int byScope(NextRow a, NextRow b) {
+    final s = a.scope.compareTo(b.scope);
+    return s != 0 ? s : a.order.compareTo(b.order);
+  }
+
+  int byDue(NextRow a, NextRow b) {
+    final d = a.due!.compareTo(b.due!);
+    return d != 0 ? d : byScope(a, b);
+  }
+
+  // 「必ず」の期限切れ・今日を先頭に、残りは期日の近い順。
+  bool first(NextRow r) =>
+      (r.item?.firmness ?? r.pending?.firmness) == 'firm' &&
+      r.due!.compareTo(today) <= 0;
+  list.due.sort((a, b) {
+    final f = (first(b) ? 1 : 0) - (first(a) ? 1 : 0);
+    return f != 0 ? f : byDue(a, b);
+  });
+  for (final group in [list.softLate, list.routines, list.dated]) {
+    group.sort(byDue);
+  }
+  // 取りかかり中は、印を更新した日の新しい順（同じ日は始めた日の古い順）。
+  list.progress.sort((a, b) {
+    final u = b.item!.progressUpdated!.compareTo(a.item!.progressUpdated!);
+    if (u != 0) return u;
+    final s = a.item!.progressSince!.compareTo(b.item!.progressSince!);
+    return s != 0 ? s : byScope(a, b);
+  });
+  // 頼まれたことは、期日を過ぎたもの・期日の近いもの・頼まれた日の古いものの順（本体のHOMEと同じ）。
+  list.promised.sort((a, b) {
+    final d = (a.due ?? '9999').compareTo(b.due ?? '9999');
+    if (d != 0) return d;
+    final s = a.item!.promiseSince!.compareTo(b.item!.promiseSince!);
+    return s != 0 ? s : byScope(a, b);
+  });
+  // 待っているものは、待ち始めた日の古い順。先に済ませることが残っている項目は、後ろにまとめる。
+  String since(NextRow r) =>
+      r.item!.delegationSince ?? r.item!.waitingSince ?? '9999';
+  for (final group in [list.replies, list.checks, list.waiting]) {
+    group.sort((a, b) {
+      final s = since(a).compareTo(since(b));
+      return s != 0 ? s : byScope(a, b);
+    });
+  }
+  // 候補は新しいメモの順。同じメモの中は、元の並び。
+  final at = <String, DateTime?>{};
+  DateTime? when(NextRow r) {
+    final id = r.item?.inputId ?? r.source?.inputId ?? r.memo?.inputId;
+    return r.memo?.at ??
+        (id == null ? null : at[id] ??= repo.inputRecord(id)?.at);
+  }
+
+  list.candidates.sort((a, b) {
+    final x = when(a), y = when(b);
+    if (x != null && y != null && x != y) return y.compareTo(x);
+    if ((x == null) != (y == null)) return x == null ? 1 : -1;
+    return byScope(a, b);
+  });
+
+  // 札の件数。ほかの絞り込みを当てたまま、その札を選んだときに並ぶ件数にする。
+  // 使っていない札（目安を1つも付けていないときの「目安なし」など）は載せない。
+  int hits(NextFilter f) => doable.where((r) => f._fits(r, today)).length;
+  bool used(bool Function(NowItemRef item) test) =>
+      doable.any((r) => r.item != null && test(r.item!));
+  if (repo.intakeFeatures.effort) {
+    for (final key in effortFilters.keys) {
+      final on = switch (key) {
+        'quick' => used((i) => i.effort == 'quick'),
+        'hour' => used((i) => i.effort == 'hour'),
+        _ =>
+          used((i) => i.effort != null) && used((i) => i.effort == null),
+      };
+      if (filter.effort != key && !on) continue;
+      list.efforts[key] = hits(
+        NextFilter(effort: key, context: filter.context, day: filter.day),
+      );
+    }
+  }
+  if (repo.intakeFeatures.contexts) {
+    for (final tag in [...repo.contextTagsInUse, contextFilterNone]) {
+      final on = tag == contextFilterNone
+          ? used((i) => i.contexts.isNotEmpty) &&
+                used((i) => i.contexts.isEmpty)
+          : used((i) => i.contexts.contains(tag));
+      if (filter.context != tag && !on) continue;
+      list.contexts[tag] = hits(
+        NextFilter(effort: filter.effort, context: tag, day: filter.day),
+      );
+    }
+  }
+  return list;
+}
