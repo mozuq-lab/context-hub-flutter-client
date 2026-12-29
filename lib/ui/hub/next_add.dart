@@ -35,11 +35,8 @@ extension HubNextAdd on HubViewState {
     final look = HubLook.of(context),
         over = HubRow.overhang(look),
         blocked = busy || c.composing;
-    Widget plus({bool writing = false}) => HubIcon(
-      HubIcons.plus,
-      size: 20,
-      color: writing ? look.acc : look.ring,
-    );
+    Widget plus({bool writing = false}) =>
+        HubIcon(HubIcons.plus, size: 20, color: writing ? look.acc : look.ring);
     // 未解決はプロジェクトを選んで足すので、1行の欄は出さない。プロジェクト未定に載せられない古い本体でも同じ。
     if (question || !repo.intakeFeatures.unassignedActions) {
       return Padding(
@@ -144,9 +141,7 @@ extension HubNextAdd on HubViewState {
             ),
             if (narrow)
               Padding(
-                padding: EdgeInsets.only(
-                  left: look.ringBox.width + (look.touch ? 0 : 6),
-                ),
+                padding: EdgeInsets.only(left: HubRow.textInset(look)),
                 child: detail,
               ),
           ],

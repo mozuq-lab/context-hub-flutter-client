@@ -167,7 +167,7 @@ void main() {
 
   testWidgets('「次の一手」画面から、プロジェクトを決めずに行動を追加し、反映待ちとして示す', (t) async {
     final a = MemoryUIAccess(), c = await sample(t, a, inboxFiles());
-    await t.tap(find.byKey(const Key('home-unassigned')));
+    await t.tap(find.byKey(const Key('nav-next')).last);
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('next-add-action')));
     await t.pumpAndSettle();
@@ -214,7 +214,8 @@ void main() {
         memo = repo.unassignedMemos.firstWhere((m) => m.suggestions.isNotEmpty),
         row = repo.unassignedRow(memo.inputId, memo.suggestions.first)!,
         tag = row.key.substring(0, 12);
-    await openCandidates(t);
+    // 自分で足した行がまだなければ、候補の一覧から始まる。
+    expect(find.byKey(const Key('next-candidates-note')), findsOneWidget);
     // 文を直したいときは、行を押して「直してから確定」を選ぶ。
     await openNextRow(t, tag);
     await t.tap(find.byKey(const Key('pane-take-edit')));

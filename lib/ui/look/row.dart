@@ -101,8 +101,11 @@ class HubRow extends StatefulWidget {
   /// 行の下に続ける部品。
   final Widget? below;
 
-  /// 行の地を、本文の左右にはみ出させる幅。
-  static double overhang(HubLook look) => look.touch ? 12 : 10;
+  /// 行の地を、本文の左右にはみ出させる幅。印の左端が、見出しの文字の頭にそろう。
+  static double overhang(HubLook look) => look.touch ? 14 : 10;
+
+  /// 行の地の左端から、文の頭までの幅。行の下に続けるものを、文の頭にそろえるのに使う。
+  static double textInset(HubLook look) => look.touch ? 48 : 42;
 
   @override
   State<HubRow> createState() => _HubRowState();
@@ -117,7 +120,8 @@ class _HubRowState extends State<HubRow> {
         w = widget,
         scale = MediaQuery.textScalerOf(context).scale(10) / 10,
         keyboard =
-            FocusManager.instance.highlightMode == FocusHighlightMode.traditional,
+            FocusManager.instance.highlightMode ==
+            FocusHighlightMode.traditional,
         quick = w.quick != null && (hovered || inside && keyboard);
     final number = look.numberStyle.copyWith(
       color: w.late ? look.shu : look.sub,
@@ -144,11 +148,8 @@ class _HubRowState extends State<HubRow> {
             Flexible(child: Text('今日', style: look.noteStyle)),
           ],
         ),
-      if ([
-            ?w.note,
-            if (!columns) ?w.project,
-          ].join('・')
-          case final line when line.isNotEmpty)
+      if ([?w.note, if (!columns) ?w.project].join('・') case final line
+          when line.isNotEmpty)
         Text(line, style: look.noteStyle),
       if (below && w.when != null) Text(w.when!, style: number),
     ];
@@ -252,7 +253,7 @@ class _HubRowState extends State<HubRow> {
                     ),
                     child: Padding(
                       padding: look.touch
-                          ? const EdgeInsets.fromLTRB(0, 11, 12, 11)
+                          ? const EdgeInsets.fromLTRB(0, 11, 14, 11)
                           : const EdgeInsets.fromLTRB(4, 5, 10, 6),
                       child: w.sent
                           ? Row(

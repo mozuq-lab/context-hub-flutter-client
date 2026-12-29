@@ -61,9 +61,7 @@ class DayStrip extends StatelessWidget {
             scrollDirection: Axis.horizontal,
             clipBehavior: Clip.none,
             padding: EdgeInsets.symmetric(horizontal: edge),
-            child: Row(
-              children: [for (final d in days) day(d, width: least)],
-            ),
+            child: Row(children: [for (final d in days) day(d, width: least)]),
           );
         },
       ),

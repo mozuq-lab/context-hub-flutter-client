@@ -464,7 +464,11 @@ extension HubNext on HubViewState {
         rest =
             list.efforts.containsKey(effortFilterNone) ||
             list.contexts.containsKey(contextFilterNone) ||
-            editable;
+            editable,
+        // 指で押す端末では、押せる範囲を縮めない。
+        dense = look.touch
+            ? VisualDensity.standard
+            : VisualDensity.compact;
     final chips = [
       chip(
         'effort-filter-all',
@@ -483,7 +487,7 @@ extension HubNext on HubViewState {
         IconButton(
           key: const Key('context-vocabulary-edit'),
           tooltip: '札の一覧を編集',
-          visualDensity: VisualDensity.compact,
+          visualDensity: dense,
           onPressed: busy ? null : () => editContextVocabulary(),
           icon: const HubIcon(HubIcons.pen, size: 17),
         )
@@ -491,7 +495,7 @@ extension HubNext on HubViewState {
         IconButton(
           key: const Key('next-filters-more'),
           tooltip: '札をもっと見る',
-          visualDensity: VisualDensity.compact,
+          visualDensity: dense,
           onPressed: () => refresh(() => nextOpened.add('filters')),
           icon: const HubIcon(HubIcons.more, size: 17),
         ),
@@ -665,7 +669,7 @@ extension HubNext on HubViewState {
             if (rest > 0)
               Padding(
                 padding: EdgeInsets.only(
-                  left: HubRow.overhang(look) + 32,
+                  left: HubRow.textInset(look),
                   top: look.touch ? 0 : 6,
                 ),
                 child: Align(
@@ -712,7 +716,7 @@ extension HubNext on HubViewState {
         if (below != null)
           Padding(
             padding: EdgeInsets.fromLTRB(
-              look.touch ? 44 : 42,
+              HubRow.textInset(look),
               0,
               HubRow.overhang(look),
               4,
@@ -942,7 +946,7 @@ extension HubNext on HubViewState {
             for (final item in closed)
               Padding(
                 padding: EdgeInsets.only(
-                  left: look.touch ? 44 : 42,
+                  left: HubRow.textInset(look),
                   right: HubRow.overhang(look),
                 ),
                 child: closedUnassignedRow(item),

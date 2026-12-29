@@ -175,19 +175,16 @@ class HubLook extends ThemeExtension<HubLook> {
 
   // ---- 部品の寸法 ----
   /// 丸の印を押せる範囲と、図形の大きさ。
-  Size get ringBox => touch ? const Size(44, 48) : const Size(36, 36);
+  Size get ringBox => touch ? const Size(48, 48) : const Size(36, 36);
   double get ringSize => touch ? 22 : 20;
 
-  /// ボタン・小さなボタン・札・印だけのボタンの高さ。
+  /// ボタンの高さと、印だけのボタンの大きさ。
   double get buttonHeight => touch ? 48 : 36;
-  double get smallButtonHeight => touch ? 44 : 32;
-  double get chipHeight => touch ? 40 : 32;
   double get iconBox => touch ? 44 : 32;
 
-  /// 角の丸み。小さな部品・カード・大きな面。
+  /// 角の丸み。小さな部品と、カード。
   double get r1 => touch ? 12 : 10;
   double get r2 => touch ? 16 : 14;
-  double get r3 => touch ? 24 : 20;
 
   // ---- 文字の形 ----
   TextStyle get rowStyle => TextStyle(

@@ -42,7 +42,7 @@ class HubLink extends StatelessWidget {
         focusNode: focusNode,
         borderRadius: BorderRadius.circular(4),
         child: ConstrainedBox(
-          // 指で押す端末では、押せる高さを44より小さくしない。
+          // 指で押す端末では、押せる高さを48より小さくしない。
           constraints: BoxConstraints(minHeight: look.touch ? 48 : 28),
           child: Align(
             alignment: AlignmentDirectional.centerStart,
@@ -183,39 +183,41 @@ class HubSegments<T> extends StatelessWidget {
         child: InkWell(
           key: name == null ? null : Key('$name-$i'),
           onTap: onChanged == null ? null : () => onChanged!(value),
-          borderRadius: BorderRadius.circular(8),
-          child: Ink(
-            decoration: BoxDecoration(
-              color: on ? (dark ? const Color(0xff343745) : look.card) : null,
-              borderRadius: BorderRadius.circular(8),
-              boxShadow: on && !dark
-                  ? const [
-                      BoxShadow(
-                        color: Color(0x24141628),
-                        blurRadius: 2,
-                        offset: Offset(0, 1),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: look.smallButtonHeight - 4,
+          borderRadius: BorderRadius.circular(look.r1),
+          // 押せる範囲は、選んだ側の地のまわりの余白まで含める。
+          child: Padding(
+            padding: const EdgeInsets.all(2),
+            child: Ink(
+              decoration: BoxDecoration(
+                color: on ? (dark ? const Color(0xff343745) : look.card) : null,
+                borderRadius: BorderRadius.circular(look.r1 - 2),
+                boxShadow: on && !dark
+                    ? const [
+                        BoxShadow(
+                          color: Color(0x24141628),
+                          blurRadius: 2,
+                          offset: Offset(0, 1),
+                        ),
+                      ]
+                    : null,
               ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 13,
-                  vertical: 2,
-                ),
-                child: Center(
-                  widthFactor: 1,
-                  heightFactor: 1,
-                  child: Text(
-                    text,
-                    maxLines: 1,
-                    style: look.bodyStyle.copyWith(
-                      height: 1.4,
-                      color: on ? look.ink : look.sub,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: look.touch ? 44 : 28),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 13,
+                    vertical: 2,
+                  ),
+                  child: Center(
+                    widthFactor: 1,
+                    heightFactor: 1,
+                    child: Text(
+                      text,
+                      maxLines: 1,
+                      style: look.bodyStyle.copyWith(
+                        height: 1.4,
+                        color: on ? look.ink : look.sub,
+                      ),
                     ),
                   ),
                 ),
@@ -239,17 +241,14 @@ class HubSegments<T> extends StatelessWidget {
           // 選んだ側の地は、この面の上に描く（外の面に描くと、下の地に隠れる）。
           child: Material(
             type: MaterialType.transparency,
-            child: Padding(
-              padding: const EdgeInsets.all(2),
-              child: Row(
-                mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
-                children: [
-                  for (final (i, (value, text)) in values.indexed)
-                    expand
-                        ? Expanded(child: segment(i, value, text))
-                        : Flexible(child: segment(i, value, text)),
-                ],
-              ),
+            child: Row(
+              mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+              children: [
+                for (final (i, (value, text)) in values.indexed)
+                  expand
+                      ? Expanded(child: segment(i, value, text))
+                      : Flexible(child: segment(i, value, text)),
+              ],
             ),
           ),
         ),
@@ -302,7 +301,7 @@ class HubFold extends StatelessWidget {
               // 印の中心と文の頭を、丸の付いた行にそろえる。
               child: Padding(
                 padding: touch
-                    ? const EdgeInsets.fromLTRB(14, 10, 12, 10)
+                    ? const EdgeInsets.fromLTRB(16, 10, 14, 10)
                     : const EdgeInsets.fromLTRB(12, 5, 10, 5),
                 child: Row(
                   children: [
@@ -314,7 +313,7 @@ class HubFold extends StatelessWidget {
                         color: look.sub,
                       ),
                     ),
-                    const SizedBox(width: 14),
+                    SizedBox(width: touch ? 16 : 14),
                     Expanded(child: PhraseText(title, style: look.rowStyle)),
                     if (note != null) ...[
                       const SizedBox(width: 12),

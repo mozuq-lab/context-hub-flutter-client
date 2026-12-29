@@ -458,16 +458,22 @@ class _HubShellState extends State<HubShell> {
                       contentNavigator.currentState?.maybePop();
                     }
                   },
-                  child: Navigator(
-                    key: contentNavigator,
-                    observers: [_contentObserver],
-                    pages: [
-                      MaterialPage<void>(
-                        key: const ValueKey('hub-main'),
-                        child: _main(context, wide: wide, has: has),
-                      ),
-                    ],
-                    onDidRemovePage: (_) {},
+                  // 本文の画面の重なりは、それより前に描いたものを読み上げから外す。
+                  // 左の並びまで外れないよう、本文だけを1つの入れ物にする。
+                  child: Semantics(
+                    container: true,
+                    explicitChildNodes: true,
+                    child: Navigator(
+                      key: contentNavigator,
+                      observers: [_contentObserver],
+                      pages: [
+                        MaterialPage<void>(
+                          key: const ValueKey('hub-main'),
+                          child: _main(context, wide: wide, has: has),
+                        ),
+                      ],
+                      onDidRemovePage: (_) {},
+                    ),
                   ),
                 ),
               ),
