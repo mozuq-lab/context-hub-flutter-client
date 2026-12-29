@@ -275,6 +275,8 @@ OSフォルダー選択と再起動後の権限保持、実端末・実同期な
 
 ## 決めたことの一覧と「前に決めています」
 
+何に決めたかは、未解決を解決にする報告（item-resolution）に添えて送ります。並べた選択肢から決めたときは選んだ名前（`chosen`）、選択肢から選ばないときは本人が書いた1行（`decided`。`intake-features.json`に`item_decided`がある本体だけ）で、どちらか1つに理由（`decision_reason`）と答え合わせの日（`check_on`）を添えられます。選択肢から決めたものは本体の選択肢の記録に、書いたものは解決の記録の`decided`（決めたこと・理由・そのとき並んでいた選択肢の名前）に残り、アプリはどちらも同じ形（`HubRepositoryItemDetail`の`_readResolutionDecisions`）で読んで、経緯・片付けたこと・検索・答え合わせに出します。聞く画面と送る流れは`lib/ui/dialogs/settle_dialog.dart`の1つで、書きかけは`HubSession`がVaultと項目ごとに持ちます。
+
 決めたことは、本体が書く`90_system/decisions.json`（プロジェクトごとの決めたことと、似た未解決の組）を読みます（`lib/core/decisions.dart`・`lib/core/repository/decisions.dart`）。似ているかは本体が判定し、アプリは計算し直しません。一覧はプロジェクトの画面に、「前に決めています」は未解決の行と詳細に出します。入れる・外す・似た未解決への返事（考え直す・別の問い・前の結論のまま）は、解決の記録IDに結び付けた`operation: item-decision-mark`で送り、`intake-features.json`に`item_decisions`がある本体にだけ出します。
 
 ## 月と年を振り返る
@@ -301,4 +303,4 @@ OSフォルダー選択と再起動後の権限保持、実端末・実同期な
 
 キーワードの候補は、本体が書く`90_system/project-keyword-hints.json`（プロジェクトごとの語・手がかりのないメモの件数・ほかのプロジェクトのメモでの件数・根拠のメモID。本文は含まない）を読みます（`lib/core/keyword_hints.dart`の型、`lib/core/repository/projects.dart`の`keywordHintsFor`）。進行中で統合されていないプロジェクトにだけ出し、一覧の後で定義に加わった語（名前・別名・キーワードと大文字小文字・全角半角だけが違うものを含む）と、「候補にしない」を依頼済みの語は出しません。「加える」は「呼び名とキーワード」の欄に足すだけで、送るのは今までどおりの定義の変更（`project-definition`）です。「候補にしない」は`operation: keyword-hint-dismiss`（`project_id`・`term`・`confirmed: true`、本文なし）の依頼で、`operations`に`keyword-hint-dismiss`があるときだけ出します。受け付けた後も、候補の一覧からその語が消えるまでは反映待ちとして扱います。一覧のない本体・形の合わない一覧では候補を出しません（形の合わないときは読取の注意を出します）。
 
-片付けた項目の検索は、読み込んだ完了・解決の記録（`90_system/item-resolutions/`のうち、取り消し・外す記録で打ち消されていないもの）と、選択肢から決めた記録の決めた案・理由を対象にします。本体の`ctx find --kind done`と同じ範囲で、タグの絞り込みでは出しません。
+片付けた項目の検索は、読み込んだ完了・解決の記録（`90_system/item-resolutions/`のうち、取り消し・外す記録で打ち消されていないもの）と、決めたこと（選択肢から決めた案か、本人が書いた文）・理由を対象にします。本体の`ctx find --kind done`と同じ範囲で、タグの絞り込みでは出しません。
