@@ -856,8 +856,14 @@ extension HubRepositoryNowItems on HubRepository {
   }
 
   /// 依頼の見出しに出す、項目の文（画面の行と同じく、「本人が追加: 」などの区分の語を付けない）。
-  String _itemTitle(String projectId, String key) =>
-      clip(_itemOf(projectId, key)?.shown ?? key.substring(0, 12), 80);
+  /// 見つからないのは、置き場を移した・文面を直した・もとのメモが訂正されたなどで、項目の一覧から外れたとき。
+  String _itemTitle(String projectId, String key) => switch (_itemOf(
+    projectId,
+    key,
+  )) {
+    final item? => clip(item.shown, 80),
+    null => 'いまの一覧にない項目',
+  };
 
   NowItemRef? _itemOf(String projectId, String key) =>
       (projectId == unassignedScope

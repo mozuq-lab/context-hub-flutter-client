@@ -266,6 +266,9 @@ class ConfirmGroups {
       if (r.item == null || repo.itemRequestIdFor(r.item!.key) == null) r,
   ];
 
+  /// 「まだ決めていないこと」の下に畳んで出す、AIの読み取り。決めることではないので、件数には入れない。
+  List<NextRow> get readings => openList.readings;
+
   late final List<({HubProject project, GitDraft draft})> drafts = [
     for (final p in repo.orderedProjects)
       if (!p.merged)

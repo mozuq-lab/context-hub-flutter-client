@@ -149,6 +149,10 @@ extension HubNextRow on HubViewState {
       ? DiamondState.own
       : DiamondState.candidate;
 
+  /// 決めることの欄の行の印。
+  Widget questionMark(NextRow row, String today) =>
+      row.reading ? const AiMark() : DiamondMark(nextDiamond(row, today));
+
   /// 丸を押したときの操作（完了・今回を完了・やることにする）。押せない行ではnull。
   /// 保存や読み直しの間も押せて、順に送る（[HubViewState.nextInTurn]）。保存できたか確かめられていない間だけ、押せなくする。
   ({Key key, String label, VoidCallback? run})? nextTick(NextRow row) {
@@ -210,13 +214,13 @@ extension HubNextRow on HubViewState {
     }
   }
 
-  /// 行の左の印。決めること（未解決）はひし形で、行を押してから操作する。
+  /// 行の左の印。決めること（未解決）はひし形、AIの読み取りは藍の点で、どちらも行を押してから操作する。
   Widget nextMark(NextRow row, String today) {
     final look = HubLook.of(context);
     if (row.question && !row.candidate) {
       return SizedBox.fromSize(
         size: look.ringBox,
-        child: Center(child: DiamondMark(nextDiamond(row, today))),
+        child: Center(child: questionMark(row, today)),
       );
     }
     final state = nextRing(row, today), tick = nextTick(row);
@@ -396,7 +400,12 @@ extension HubNextRow on HubViewState {
         leaving = nextLeaving(row) || round;
     return [
       row.shown,
-      if (row.candidate) 'AIが拾った候補' else if (row.question) 'まだ決めていないこと',
+      if (row.candidate)
+        'AIが拾った候補'
+      else if (row.reading)
+        'AIの読み取り'
+      else if (row.question)
+        'まだ決めていないこと',
       if (item != null && nextReported(row))
         '${repo.itemRequestNameFor(item) ?? '完了'}を送りました'
       else if (round)

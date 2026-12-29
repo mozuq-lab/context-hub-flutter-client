@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart';
+import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
@@ -17,7 +18,7 @@ import 'continuation_effort_test.dart' show withEffort;
 import 'fixtures.dart';
 import 'nav_helpers.dart';
 import 'next_access.dart' show press, seedTag, startNext;
-import 'next_vault.dart' show Seed, SeedKind, seedKey;
+import 'next_vault.dart' show Seed, SeedKind, nextSnapshot, nextVault, seedKey;
 import 'recurring_ask_preferences_test.dart' show openMore;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show projectId;
@@ -218,6 +219,26 @@ void main() {
     expect(find.textContaining('決まった報告: 冊子の色を決める'), findsOneWidget);
     expect(find.textContaining(actionLabel), findsNothing);
     expect(find.textContaining(questionLabel), findsNothing);
+  });
+
+  test('項目が一覧からなくなった依頼は、項目の記号ではなく、いまの一覧にないことを見出しに出す', () {
+    final id = 'REQ-${'1' * 32}', files = nextVault(const [Seed('会場の見積もりを頼む')]);
+    files['Input/$id.md'] = encodePacket({
+      'schema_version': 1,
+      'request_id': id,
+      'source': 'context-hub-client/test',
+      'occurred_at': '2026-12-01T00:00:00Z',
+      'operation': 'item-resolution',
+      'project_id': 'context-hub',
+      'item_key': 'f' * 64,
+      'action': 'resolve',
+      'confirmed': true,
+    }, '');
+    final title = HubRepository(nextSnapshot(files)).intake
+        .singleWhere((s) => s.id == id)
+        .title;
+    expect(title, endsWith(': いまの一覧にない項目'));
+    expect(title, isNot(contains('ffff')));
   });
 
   testWidgets('受け付けられて反映済みなら、元に戻すかをその場で聞く', (tester) async {

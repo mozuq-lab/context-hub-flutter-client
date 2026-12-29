@@ -314,6 +314,71 @@ void main() {
       expect(groups.count(ConfirmGroup.open), 1);
     });
 
+    test('AIの読み取り（確かめていない現在地・前の作業の記録にだけある文）は、決めることに数えず分けて持つ', () {
+      const difference = '過去の報告との差異（矛盾・時点差は未確認）: ';
+      final seeds = [
+        const Seed('紙の種類', kind: SeedKind.open),
+        const Seed('登録の画面ができた', kind: SeedKind.open, label: '未確認: ', day: 2),
+        const Seed('前の版で動いた', kind: SeedKind.open, label: difference, day: 3),
+        // 次の一手の読み取りは、今までどおり「やることの候補」に並ぶ。
+        const Seed('写真を撮り直す', kind: SeedKind.unverified, day: 4),
+        // 本人の印を付けたものは、本人のものとして並べる。
+        Seed(
+          '期日を付けた読み取り',
+          kind: SeedKind.open,
+          label: '未確認: ',
+          marks: dueMark('2026-12-10'),
+          day: 5,
+        ),
+      ];
+      final files = nextVault(seeds);
+      final groups = ConfirmGroups(_repo(files), now: nextNow);
+      expect([for (final r in groups.open) r.text], ['期日を付けた読み取り', '紙の種類']);
+      expect(groups.count(ConfirmGroup.open), 2);
+      expect(
+        [for (final r in groups.readings) r.text],
+        ['登録の画面ができた', '前の版で動いた'],
+      );
+      expect([for (final r in groups.candidates) r.text], ['写真を撮り直す']);
+      // 押した行を右の欄に出せるよう、並びからも見つかる。
+      expect(groups.openList.find(groups.readings.first.id), isNotNull);
+
+      // 外した読み取りは、反映を待たずに消える。
+      final id = 'REQ-${'1' * 32}';
+      files['Input/$id.md'] = encodePacket({
+        'schema_version': 1,
+        'request_id': id,
+        'source': 'context-hub-client/test',
+        'occurred_at': '2026-12-01T00:00:00Z',
+        'operation': 'item-resolution',
+        'project_id': _project,
+        'item_key': seedKey(seeds, 1),
+        'action': 'exclude',
+        'reason': 'outdated',
+        'confirmed': true,
+      }, '');
+      expect(
+        [
+          for (final r in ConfirmGroups(_repo(files), now: nextNow).readings)
+            r.text,
+        ],
+        ['前の版で動いた'],
+      );
+    });
+
+    test('AIの読み取りしかなければ、「まだ決めていないこと」は並べない', () {
+      final groups = ConfirmGroups(
+        _repo(
+          nextVault([
+            const Seed('登録の画面ができた', kind: SeedKind.open, label: '未確認: '),
+          ]),
+        ),
+        now: nextNow,
+      );
+      expect(groups.present, isEmpty);
+      expect(groups.readings, hasLength(1));
+    });
+
     test('見直していない「いつかやる」は、休むのをやめる日を決めたものを除いて数える', () {
       final stale = ConfirmGroups(
         HubRepository(nextSnapshot(withPaused())),

@@ -23,6 +23,7 @@ import '../look/icons.dart';
 import '../look/look.dart';
 import '../look/marks.dart';
 import '../look/phrase_text.dart';
+import '../look/row.dart';
 import '../look/tap.dart';
 import '../notice.dart';
 import '../review_view.dart';
@@ -82,6 +83,7 @@ extension HubConfirmGroups on HubViewState {
             ConfirmGroup.draft => _draftRows(groups),
             ConfirmGroup.someday => _somedayRows(groups),
           },
+        if (group == ConfirmGroup.open) ?_readings(groups, frame),
         if (group == ConfirmGroup.policy && !frame.wide)
           screenPart('policies', [nextInset(activePolicyList())]),
       ],
@@ -116,7 +118,11 @@ extension HubConfirmGroups on HubViewState {
         ConfirmGroup.policy => [
           for (final i in groups.policies) policyRowId(i),
         ],
-        ConfirmGroup.open => [for (final r in groups.open) r.id],
+        ConfirmGroup.open => [
+          for (final r in groups.open) r.id,
+          if (nextOpened.contains(_readingsName))
+            for (final r in groups.readings) r.id,
+        ],
         ConfirmGroup.draft => [
           for (final d in groups.drafts) 'draft:${d.draft.id}',
         ],
@@ -842,6 +848,47 @@ extension HubConfirmGroups on HubViewState {
         ],
       ],
       more: [if (item == null) Text('次の反映の後に決められます。', style: look.noteStyle)],
+    );
+  }
+
+  static const _readingsName = 'confirm-readings';
+
+  /// 決めることではない、AIの読み取り。いちばん下に畳み、行を押すと、ほかの行と同じ操作ができる。
+  Widget? _readings(ConfirmGroups groups, ColumnFrame frame) {
+    final rows = groups.readings;
+    if (rows.isEmpty) return null;
+    final look = HubLook.of(context), view = listView(groups.openList, frame);
+    return Padding(
+      key: const ValueKey('part-readings'),
+      padding: EdgeInsets.only(top: look.touch ? 20 : 24),
+      child: FocusBlock(
+        child: HubFold(
+          'AIの読み取り ${rows.length}件',
+          tapKey: const Key(_readingsName),
+          open: nextOpened.contains(_readingsName),
+          onChanged: (open) => refresh(() {
+            open
+                ? nextOpened.add(_readingsName)
+                : nextOpened.remove(_readingsName);
+            if (!open && rows.any((r) => r.id == nextPicked)) nextPicked = null;
+          }),
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                HubRow.textInset(look),
+                0,
+                HubRow.overhang(look),
+                4,
+              ),
+              child: PhraseText(
+                'AIがメモや作業の記録から読み取った現在地で、まだ確かめていないものです。決めることではないので、件数に入れていません。',
+                style: look.noteStyle,
+              ),
+            ),
+            for (final row in rows) nextRow(row, view),
+          ],
+        ),
+      ),
     );
   }
 

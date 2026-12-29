@@ -321,7 +321,7 @@ extension HubNextPane on HubViewState {
           SourceThread(
             markHeight: look.iconBox,
             mark: row.question && !row.candidate
-                ? DiamondMark(nextDiamond(row, today))
+                ? questionMark(row, today)
                 : RingMark(nextRing(row, today)),
             head: Row(
               crossAxisAlignment: CrossAxisAlignment.start,

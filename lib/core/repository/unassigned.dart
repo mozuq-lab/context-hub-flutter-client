@@ -326,6 +326,14 @@ extension HubRepositoryUnassigned on HubRepository {
     return found('next') && !found('current');
   }
 
+  /// 未解決の欄に載っていても、決めることではない、AIの読み取りか。
+  /// 確かめていない現在地（「未確認」のうち、次の一手として抜き出したのではないもの）と、前の作業要約の現在地にだけある文が当たる。
+  bool openReading(NowItemRef item) =>
+      item.section == 'open' &&
+      !item.action &&
+      (item.label == '未確認: ' && !unverifiedNext(item) ||
+          item.label.startsWith('過去の報告との差異'));
+
   /// 反映待ちの行動の元にした行（作業要約の次の一手・未解決・「提案」）を、それぞれの欄から外す。
   /// 未解決は、項目キーで指して引き取った行と、キーのない「提案」の行から引き取るのを待っている間の、同じメモ・同じ文面の写し
   /// （AIが未確認の次の一手としても抜き出した行）のうち、本人が印を付けていない行を外す。反映した後は本体の一覧に従う

@@ -22,6 +22,7 @@ class NextRow {
     this.memo,
     this.source,
     this.candidate = false,
+    this.reading = false,
     this.order = 0,
   });
 
@@ -50,6 +51,9 @@ class NextRow {
 
   /// AIが拾っただけの行（本人は、まだ自分のやることにしていない）。
   final bool candidate;
+
+  /// 決めることの欄に載っていても、決めることではない、AIの読み取り（[HubRepository.openReading]）。
+  final bool reading;
 
   /// 置き場の中での並び順。
   final int order;
@@ -131,6 +135,9 @@ class NextList {
   /// AIが拾った「やることの候補」（新しいメモの順）。
   final List<NextRow> candidates = [];
 
+  /// まだ決めていないことの欄に載っていても、決めることではない、AIの読み取り（[HubRepository.openReading]）。件数には入れない。
+  final List<NextRow> readings = [];
+
   /// 本人のものも候補もないプロジェクト。
   final List<HubProject> empty = [];
 
@@ -166,6 +173,7 @@ class NextList {
     ...routines,
     ...resting,
     ...candidates,
+    ...readings,
   ];
 
   /// 名前で行を探す。見つからなければnull。
@@ -404,6 +412,7 @@ NextList nextListOf(
       NowItemRef? item,
       String section, {
       bool candidate = false,
+      bool reading = false,
     }) => NextRow(
       id: item == null
           ? '${project.id}:entry:${digest('$section\n${entry.raw}').substring(0, 16)}'
@@ -418,6 +427,7 @@ NextList nextListOf(
           ? null
           : ActionSource(inputId: item.inputId, text: item.text, key: item.key),
       candidate: candidate,
+      reading: reading,
       order: order,
     );
     for (final action
@@ -453,6 +463,12 @@ NextList nextListOf(
         }
         // 次の一手のほうにも「未確認」として載る読み取りは、候補として出す（ここには並べない）。
         if (repo.intakeFeatures.openActions && repo.unverifiedNext(item)) {
+          continue;
+        }
+        if (repo.openReading(item)) {
+          if (!settled(item.inputId, item.text, item.key)) {
+            list.readings.add(row(entry, item, section, reading: true));
+          }
           continue;
         }
       }

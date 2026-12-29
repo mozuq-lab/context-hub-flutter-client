@@ -557,23 +557,12 @@ void main() {
         Seed('自分で足した問い', kind: SeedKind.question),
         Seed('AIが読み取った問い', kind: SeedKind.open, day: 2),
         Seed('AIが出した問い', kind: SeedKind.open, label: '提案・判断待ち: ', day: 3),
-        Seed(
-          '前の版で動いた',
-          kind: SeedKind.open,
-          label: '過去の報告との差異（矛盾・時点差は未確認）: ',
-          day: 4,
-        ),
       ];
       await startNext(t, seeds);
       await openPage(t, 'review');
       await press(t, at('confirm-group-open'));
       await settleRows(t);
-      for (final (i, kind) in [
-        '・自分で足した',
-        '',
-        '・AIの提案',
-        '・前の作業の記録にだけある',
-      ].indexed) {
+      for (final (i, kind) in ['・自分で足した', '', '・AIの提案'].indexed) {
         expect(
           find.descendant(
             of: at('confirm-entry-${seedTag(seeds, i)}'),
@@ -583,10 +572,61 @@ void main() {
           reason: seeds[i].text,
         );
       }
-      // 「次の一手」の画面の、まだ決めていないことの欄でも同じ。
-      await openPage(t, 'next');
-      expect(find.textContaining('未解決'), findsNothing);
+      expect(at('confirm-readings'), findsNothing);
+    });
+
+    testWidgets('AIの読み取りは「まだ決めていないこと」のいちばん下に畳み、開くと種類を添えて並べる', (t) async {
+      const seeds = [
+        Seed('紙の種類', kind: SeedKind.open),
+        Seed('登録の画面ができた', kind: SeedKind.open, label: '未確認: ', day: 2),
+        Seed(
+          '前の版で動いた',
+          kind: SeedKind.open,
+          label: '過去の報告との差異（矛盾・時点差は未確認）: ',
+          day: 3,
+        ),
+      ];
+      final (_, access) = await startNext(t, seeds);
+      await openPage(t, 'review');
+      await press(t, at('confirm-group-open'));
+      await settleRows(t);
+      // 見出しの件数は、決めることだけ。
+      expect(find.text('1件'), findsOneWidget);
+      expect(at('confirm-entry-${seedTag(seeds, 0)}'), findsOneWidget);
+      final readings = at('confirm-readings');
+      expect(
+        find.descendant(
+          of: readings,
+          matching: find.byWidgetPredicate(
+            (w) => w is PhraseText && w.data == 'AIの読み取り 2件',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(at('next-row-${seedTag(seeds, 1)}'), findsNothing);
+      await press(t, readings);
+      for (final (i, kind) in [(1, 'AIの推測'), (2, '前の作業の記録にだけある')]) {
+        expect(
+          find.descendant(
+            of: at('next-row-${seedTag(seeds, i)}'),
+            matching: find.textContaining(kind),
+          ),
+          findsOneWidget,
+          reason: seeds[i].text,
+        );
+      }
       expect(find.textContaining('過去の報告'), findsNothing);
+
+      // 行を押すと右の欄に操作が出て、外すと一覧から消える。
+      await press(t, at('next-row-${seedTag(seeds, 1)}'));
+      final tag = seedTag(seeds, 1);
+      await press(t, at('item-more-$tag'));
+      await press(t, at('exclude-$tag'));
+      await press(t, at('exclude-submit'));
+      await settleRows(t);
+      expect(request(access), containsPair('action', 'exclude'));
+      expect(at('next-row-${seedTag(seeds, 1)}'), findsNothing);
+      expect(at('next-row-${seedTag(seeds, 2)}'), findsOneWidget);
     });
 
     testWidgets('「まだ決めていないこと」の「決めなくてよい」は1回で外し、取り消すと戻る', (t) async {
