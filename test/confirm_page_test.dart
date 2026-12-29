@@ -165,6 +165,13 @@ void main() {
       while (at('confirm-kind').evaluate().isNotEmpty && kinds.length < 20) {
         kinds.add(text(t, 'confirm-kind'));
         await answer(t, 'later');
+        // 案内は最初の1回だけ。狭い画面では、続けて送る間、一覧への入口に重なるため。
+        expect(
+          find.text('あとで、もう一度出します。'),
+          kinds.length == 1 ? findsOneWidget : findsNothing,
+        );
+        ScaffoldMessenger.of(t.element(at('confirm-count'))).clearSnackBars();
+        await t.pumpAndSettle();
       }
       expect(kinds, [
         'AIが読めなかったメモ',

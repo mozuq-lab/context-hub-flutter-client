@@ -152,6 +152,7 @@ extension HubConfirmCard on HubViewState {
   void _later(ConfirmCard card, {required bool today}) {
     if (confirmHeld != null || nextShifting) return;
     final session = confirming,
+        first = session.later.isEmpty,
         keyboard = confirmFocus.parent?.hasFocus ?? false;
     confirmChoosing = null;
     session.later
@@ -159,7 +160,8 @@ extension HubConfirmCard on HubViewState {
       ..add(card.id);
     if (today) session.askedOn = hubToday();
     releaseConfirm(Duration.zero, focus: keyboard);
-    notice(context, 'あとで、もう一度出します。');
+    // 続けてうしろへ回す間は出し直さない（狭い画面では、案内が一覧への入口に重なる）。
+    if (today || first) notice(context, 'あとで、もう一度出します。');
   }
 
   // ---- 見た目 ----
