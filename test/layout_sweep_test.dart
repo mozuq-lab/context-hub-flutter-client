@@ -111,7 +111,8 @@ void main() {
           await sweep.sendTwo();
           expect(await sweep.confirmCards(), hasLength(10));
           for (final group in confirmVaultGroups) {
-            await sweep.confirmGroup(group);
+            final folded = await sweep.confirmGroup(group);
+            expect(folded, group == ConfirmGroup.open, reason: group.title);
             if (group != ConfirmGroup.open) continue;
             // 前に似た問いを決めていた問いの、前の結論と3つの返事も見ている。
             expect(await sweep.shows(_repeated), isTrue);

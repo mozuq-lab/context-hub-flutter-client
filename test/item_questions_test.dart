@@ -552,7 +552,7 @@ void main() {
     expect(request.meta['action'], 'answer');
     expect(request.body.trim(), '税込みで、端数は切り捨て');
 
-    // 答えを取り消すと、同じ質問がもう一度出る。
+    // 依頼がなくなると、同じ質問がもう一度出る（取り消したときに文が欄へ戻ることは、confirm_answers_test が確かめる）。
     access.requests.clear();
     await _sync(tester, c, access, files);
     await settleRows(tester);

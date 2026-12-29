@@ -131,6 +131,13 @@ final _captureKind = _IntakeKind(
       repo._outstandingDrafts[usedDraft] = item.id;
     }
   },
+  // AIが拾った行を、文を変えずに自分のやることにしただけの依頼は、取り消しても、元の行が候補に戻る。
+  words: (m, doc) =>
+      !_actionCaptureOf(m) ||
+      HubRepositoryUnassigned._actionSourceOf(m['meta'])?.text
+              .replaceAll(RegExp(r'\s+'), ' ')
+              .trim() !=
+          doc.body.trim(),
 );
 
 /// 1つのメモを話ごとに分ける・分けるのをやめる・「このままでいい」の依頼（本文は空。分ける範囲で本体が写す）。

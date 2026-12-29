@@ -17,6 +17,7 @@ import '../look/tap.dart';
 import '../notice.dart';
 import '../save_checks.dart';
 import '../undo.dart';
+import 'confirm_card.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
@@ -143,13 +144,15 @@ extension HubNextCandidates on HubViewState {
     );
   }
 
-  /// 候補[row]を片付ける操作を1回だけ行う。[send]は、行が片付いたらtrueを返す。
+  /// 候補[row]を片付ける操作を1回だけ行う。[send]は、行が片付いたらtrueを返す。「確認」で答えたものは、[said]と答えたとして
+  /// 「今回の答え」に残す。
   ///
   /// 送っている間の2回目と、一覧がずれた直後に押した分は受けない（ずれてきた別の候補まで片付けてしまうため。
   /// [HubViewState.nextShifting]）。[chosen]は、右の欄に出している行の操作（押す場所はずれない）。
   /// キーボードで行の中に止まっていたら、次の候補の文へ移る。片付かなければ、元の行へ戻す。
   Future<void> _settle(
     NextRow row,
+    String said,
     Future<bool> Function() send, {
     required bool chosen,
   }) async {
@@ -172,7 +175,13 @@ extension HubNextCandidates on HubViewState {
     refresh(() {});
     var done = false;
     try {
-      done = await nextInTurn(() async => mounted && await send());
+      done = await nextInTurn(
+        () async =>
+            mounted &&
+            await (widget.page == 'review'
+                ? sendAnswer(said, clip(row.shown, 60), send)
+                : send()),
+      );
     } catch (e) {
       if (mounted) notice(context, HubController.message(e));
     } finally {
@@ -196,7 +205,7 @@ extension HubNextCandidates on HubViewState {
     NextRow row, {
     bool edit = false,
     bool chosen = false,
-  }) => _settle(row, chosen: chosen, () async {
+  }) => _settle(row, 'やることにした', chosen: chosen, () async {
     final source = row.source;
     if (source == null) return false;
     final text = source.text.replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -232,7 +241,7 @@ extension HubNextCandidates on HubViewState {
 
   /// 候補を「やらない」として外す（理由は「もう古い」）。AIには読み直させない。
   Future<void> dropCandidate(NextRow row, {bool chosen = false}) =>
-      _settle(row, chosen: chosen, () async {
+      _settle(row, 'やらない', chosen: chosen, () async {
         final item = row.item;
         if (item == null) return false;
         // 完了と同じく1回で送るので、確かめてから送る設定も同じに効かせる。
@@ -266,7 +275,7 @@ extension HubNextCandidates on HubViewState {
 
   /// 理由（読み違い・別のプロジェクトの話）を選んだ状態で、外すダイアログを開く。
   Future<void> excludeCandidate(NextRow row, String reason) =>
-      _settle(row, chosen: true, () async {
+      _settle(row, '候補から外した', chosen: true, () async {
         final item = row.item, project = row.project;
         if (item == null || project == null) return false;
         await excludeItem(project, item, reason: reason);

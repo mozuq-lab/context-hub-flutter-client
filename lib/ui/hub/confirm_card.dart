@@ -83,38 +83,44 @@ extension HubConfirmCard on HubViewState {
 
   /// 答えを1件送り、送れたら「今回の答え」に残す。送れたかを返す。
   ///
-  /// [send]は、答えを送る操作（途中でやめることもある）。送れたことは、trueが返るか、この端末の依頼が増えたことで分かる。
+  /// [send]は、答えを送る操作（途中でやめることもある）。送れたことは、trueが返るか、その間に依頼を保存したことで分かる。
+  /// 複数の依頼を送る答えが途中で失敗しても、保存できた分は「今回の答え」から取り消せる。[undone]は、取り消せた後に行うこと。
   Future<bool> sendAnswer(
     String said,
     String about,
-    Future<Object?> Function() send,
-  ) async {
-    final vault = c.location?.identity, session = confirming;
+    Future<Object?> Function() send, {
+    String? Function()? undone,
+  }) async {
+    final vault = c.location?.identity,
+        session = confirming,
+        saved = <CaptureResult>[];
+    Object? done;
     try {
       await c.whenIdle();
       if (!mounted || vaultSwitched(context, c, vault)) return false;
-      final before = {...c.ownRequests.keys}, done = await send();
-      if (c.location?.identity != vault) return false;
-      final added = [
-        for (final id in c.ownRequests.keys)
-          if (!before.contains(id)) id,
-      ];
-      if (done != true && added.isEmpty) return false;
-      session.answers.insert(0, ConfirmAnswer(said, about, added));
-      return true;
+      done = await c.collectSaved(saved, send);
     } catch (e) {
       if (mounted) notice(context, HubController.message(e));
-      return false;
     }
+    if (done != true && saved.isEmpty) return false;
+    session.answers.insert(
+      0,
+      ConfirmAnswer(said, about, [
+        for (final r in saved) r.requestId,
+      ], undone: undone),
+    );
+    return c.location?.identity == vault;
   }
 
-  /// 依頼を1件送り、[said]と案内する（「取り消す」を付ける）。
-  Future<void> _request(
+  /// 依頼を1件送り、[said]と案内する（「取り消す」を付ける）。保存できたかを返す。
+  Future<bool> _request(
     Future<CaptureResult> Function() send,
-    String said,
-  ) async {
+    String said, {
+    String? Function()? undone,
+  }) async {
     final result = await send();
-    if (mounted) requestNotice(context, c, result, said);
+    if (mounted) requestNotice(context, c, result, said, undone: undone);
+    return result.saved;
   }
 
   /// カードに答える。[said]は「今回の答え」に残す言葉、[about]は何についての答えか。
@@ -124,6 +130,7 @@ extension HubConfirmCard on HubViewState {
     String about,
     Future<Object?> Function() send, {
     required bool today,
+    String? Function()? undone,
   }) async {
     if (confirmHeld != null || nextShifting) return;
     final session = confirming,
@@ -133,7 +140,7 @@ extension HubConfirmCard on HubViewState {
       confirmHeld = card;
       confirmSent = false;
     });
-    final sent = await sendAnswer(said, about, send);
+    final sent = await sendAnswer(said, about, send, undone: undone);
     if (sent) {
       session.later.remove(card.id);
       if (today) session.askedOn = hubToday();
@@ -531,10 +538,7 @@ extension HubConfirmCard on HubViewState {
           clip(text, 60),
           today: today,
           main: true,
-          () async {
-            await withdrawOne(context, c, status);
-            return !c.ownRequests.containsKey(status.id);
-          },
+          () => withdrawOne(context, c, status),
         ),
       ],
     );
@@ -650,9 +654,10 @@ extension HubConfirmCard on HubViewState {
         question = item.question!,
         by = question.by ?? item.delegationTo,
         about = clip(question.text, 60);
-    Future<Object?> send(String? answer) => _request(
+    Future<bool> send(String? answer, {String? Function()? undone}) => _request(
       () => c.requestItemAnswer(card.scope, item.key, question.askId, answer),
       answer == null ? '質問を取り消しました。' : '「${clip(answer, 40)}」と答えました。',
+      undone: undone,
     );
     return _Ask(
       kind: '${by ?? 'AI'}からの質問',
@@ -684,13 +689,19 @@ extension HubConfirmCard on HubViewState {
             repo.intakeFeatures.questionLimits?.answerMaxLines ??
             questionAnswerLines,
         enabled: c.captureWarning == null,
-        onSend: (text) => _answer(
-          card,
-          '「${clip(text.replaceAll(RegExp(r'\s+'), ' '), 40)}」と答えた',
-          about,
-          () => _sendWords(card, text, send),
-          today: today,
-        ),
+        onSend: (text) {
+          final field = _words(card);
+          String? back() => _wordsBack(field, text);
+          _answer(
+            card,
+            '「${clip(text.replaceAll(RegExp(r'\s+'), ' '), 40)}」と答えた',
+            about,
+            () =>
+                _sendWords(field, text, (answer) => send(answer, undone: back)),
+            today: today,
+            undone: back,
+          );
+        },
       ),
       links: [
         HubLink(
@@ -715,15 +726,21 @@ extension HubConfirmCard on HubViewState {
   TextEditingController _words(QuestionCard card) =>
       confirming.words(nextItemId(card.scope, card.item.key));
 
-  /// 自分の言葉の答えを、秘密情報らしい文字列を確かめてから送る。送れたら欄を空にする。
+  /// 答えを取り消したので、書いた文を欄に戻す。その間に別の文を書き始めていたら、そちらを残す。
+  String? _wordsBack(TextEditingController field, String text) {
+    if (field.text.trim().isNotEmpty) return null;
+    field.text = text;
+    return '取り消しました。書いた文は、欄に戻しました。';
+  }
+
+  /// 自分の言葉の答えを、秘密情報らしい文字列を確かめてから送る。送れたら[field]を空にする。
   Future<bool> _sendWords(
-    QuestionCard card,
+    TextEditingController field,
     String text,
-    Future<Object?> Function(String answer) send,
+    Future<bool> Function(String answer) send,
   ) async {
     final limits = repo.intakeFeatures.questionLimits,
-        maxChars = limits?.answerMaxChars ?? questionAnswerChars,
-        field = _words(card);
+        maxChars = limits?.answerMaxChars ?? questionAnswerChars;
     final checked = await checkSecretsBeforeSave(
       context,
       text,
@@ -739,9 +756,7 @@ extension HubConfirmCard on HubViewState {
       notice(context, '伏せ字にすると$maxChars文字を超えます。答えを短くしてください。');
       return false;
     }
-    final before = c.ownRequests.length;
-    await send(answer);
-    if (c.ownRequests.length <= before) return false;
+    if (!await send(answer)) return false;
     field.clear();
     return true;
   }

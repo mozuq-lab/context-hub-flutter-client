@@ -1,0 +1,163 @@
+import 'package:context_hub_client/ui/look/phrase_text.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'confirm_page_test.dart';
+import 'confirm_vault.dart';
+import 'nav_helpers.dart';
+import 'next_access.dart';
+import 'next_vault.dart' show seedInput;
+import 'today_page_test.dart' show undo;
+
+/// 「確認」の「今回の答え」。答えごとに送った依頼と、取り消した後に戻るものを確かめる。
+
+/// 「今回の答え」に、[said]と答えた行があるか。
+Finder said(String said) => find.descendant(
+  of: find.ancestor(of: at('confirm-answers'), matching: find.byType(Column)),
+  matching: find.byWidgetPredicate((w) => w is PhraseText && w.data == said),
+);
+
+/// 質問に自分の言葉で答える欄の文。
+String words(WidgetTester tester) =>
+    tester.widget<TextField>(at('confirm-words')).controller!.text;
+
+void main() {
+  testWidgets('自分の言葉の答えを取り消すと、確かめずに消して、書いた文を欄に戻す', (t) async {
+    final (_, access) = await startConfirm(t);
+    await openCard(t, 'claude-codeからの質問');
+    Future<void> write(String text) async {
+      await t.enterText(at('confirm-words'), text);
+      await t.pumpAndSettle();
+      await answer(t, 'send');
+      expect(access.requests, hasLength(1));
+      expect(said('「$text」と答えた'), findsOneWidget);
+    }
+
+    await write('表紙は藍色で、題は白く');
+    expect(text(t, 'confirm-kind'), isNot('claude-codeからの質問'));
+    // 画面下の案内から。
+    await undo(t);
+    expect(access.requests, isEmpty);
+    expect(noticeText(t), '取り消しました。書いた文は、欄に戻しました。');
+    await openCard(t, 'claude-codeからの質問');
+    expect(words(t), '表紙は藍色で、題は白く');
+
+    // 「今回の答え」から。書いた文が戻るので、消してよいかは聞かない。
+    await write('題は手書きにする');
+    await press(t, at('answer-cancel-${access.requests.keys.single}'));
+    await settleCard(t);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(access.requests, isEmpty);
+    await openCard(t, 'claude-codeからの質問');
+    expect(words(t), '題は手書きにする');
+  });
+
+  testWidgets('保存した後の読み直しに失敗しても「今回の答え」に残り、読めたら取り消せる', (t) async {
+    final (c, access) = await startConfirm(t);
+    access.broken = false;
+    access.afterWrite = () => access.broken = true;
+    await answer(t, 'retry');
+    expect(c.error, isNotNull);
+    expect(access.requests, hasLength(1));
+    expect(said('もう一度読んでもらう'), findsOneWidget);
+    final cancel = at('answer-cancel-${access.requests.keys.single}');
+    expect(cancel, findsNothing);
+    access
+      ..afterWrite = null
+      ..broken = false;
+    await c.reload();
+    await settleCard(t);
+    await press(t, cancel);
+    await settleCard(t);
+    expect(access.requests, isEmpty);
+    expect(said('もう一度読んでもらう'), findsNothing);
+  });
+
+  testWidgets('3つ送った答えの1つが断られても、残りは取り消せて、取り消した件数を示す', (t) async {
+    const memos = [
+      ConfirmSeed.doneMemo,
+      ConfirmSeed.replyMemo,
+      ConfirmSeed.unread,
+    ];
+    final (c, access) = await startConfirm(
+      t,
+      files: withConfirmItem(confirmVault(), ConfirmSeed.settled, {
+        'hints': [
+          for (final memo in memos)
+            {
+              'input_id': seedInput(memo.index),
+              'quote': memo.text,
+              'at': '2026-11-20T00:00:00.000Z',
+            },
+        ],
+      }),
+    );
+    await decide(t, 'done', 'not-yet-${tagOf(ConfirmSeed.settled)}');
+    final [first, second, third] = [...access.requests.keys];
+    access.refuse(first);
+    await c.reload();
+    await settleRows(t);
+    expect(find.text('1件が失敗'), findsOneWidget);
+    access.accept(second);
+    await press(t, at('answer-cancel-$second'));
+    await settleRows(t);
+    // 受け取られていないものだけを消し、残ったことを伝える。
+    expect(access.requests.keys, [first, second]);
+    expect(noticeText(t), startsWith('2件のうち1件だけを取り消しました。'));
+    expect(access.requests, isNot(contains(third)));
+    expect(find.textContaining('3件のうち1件は取り消した・'), findsOneWidget);
+  });
+
+  testWidgets('狭い画面では、答えた後の案内が「あとで」に重ならず、「今回の答え」の件数は、取り消した分を数えない', (t) async {
+    final (_, access) = await startConfirm(t, size: phone);
+    await answer(t, 'retry');
+    // 案内（「取り消す」）が出ている間も、次のカードの「あとで」を押せる。
+    expect(find.byType(SnackBar), findsOneWidget);
+    expect(at('confirm-later').hitTestable(), findsOneWidget);
+    final later = t.getCenter(at('confirm-later'));
+    ScaffoldMessenger.of(t.element(at('confirm-later'))).clearSnackBars();
+    await t.pumpAndSettle();
+    // 見ている間に、押すところを動かさない。
+    expect(t.getCenter(at('confirm-later')), later);
+    await answer(t, 'later');
+    await answer(t, 'restore');
+    expect(find.text('今回の答え 2件も、ここにあります'), findsOneWidget);
+    await undo(t);
+    await settleCard(t);
+    expect(access.requests, hasLength(1));
+    expect(find.text('今回の答え 1件も、ここにあります'), findsOneWidget);
+  });
+
+  testWidgets('「やることの候補」の答えも「今回の答え」に残り、そこから取り消せる', (t) async {
+    final (_, access) = await startConfirm(t);
+    await press(t, at('confirm-group-candidate'));
+    await settleRows(t);
+    final rows = [
+      for (final s in ConfirmSeed.values)
+        if (at('candidate-drop-${tagOf(s)}').evaluate().isNotEmpty) tagOf(s),
+    ];
+    expect(rows.length, greaterThan(1));
+    await press(t, at('candidate-drop-${rows[0]}'));
+    await settleRows(t);
+    expect(said('やらない'), findsOneWidget);
+    await press(
+      t,
+      find.descendant(
+        of: at('next-row-${rows[1]}'),
+        matching: find.byWidgetPredicate(
+          (w) => '${w.key}'.contains('take-action-'),
+        ),
+      ),
+    );
+    await settleRows(t);
+    expect(access.requests, hasLength(2));
+    expect(said('やることにした'), findsOneWidget);
+    for (final id in [...access.requests.keys]) {
+      await press(t, at('answer-cancel-$id'));
+      await settleRows(t);
+    }
+    expect(access.requests, isEmpty);
+    expect(at('candidate-drop-${rows[0]}'), findsOneWidget);
+    expect(at('candidate-drop-${rows[1]}'), findsOneWidget);
+  });
+}

@@ -198,6 +198,9 @@ class HubController extends ChangeNotifier {
 
   /// 書き直しの続き（前の依頼の取り下げ）を止めている数（[holdRewrites]）。
   int _rewriteHolds = 0;
+
+  /// 本人の操作で保存した依頼を受け取る先（[collectSaved]）。
+  final List<List<CaptureResult>> _collecting = [];
   bool _composing = false;
 
   /// 入力フォーム・確認を開いているか。閉じたときに、待たせていた知らせ（保存したメモの受付・整理）を出せるよう通知する。

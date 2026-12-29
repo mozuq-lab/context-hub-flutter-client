@@ -271,7 +271,7 @@ class LayoutSweep {
   }
 
   /// 「確認」の、まとめて見るものの[group]を開き、下まで送る。
-  Future<void> confirmGroup(ConfirmGroup group) async {
+  Future<bool> confirmGroup(ConfirmGroup group) async {
     if (tester.widget<HubView>(find.byType(HubView)).page != 'review') {
       await page('review', '確認');
     }
@@ -285,11 +285,10 @@ class LayoutSweep {
     );
     await scrollThrough();
     // いちばん下に畳んだものも開く。
-    final folded = await press(
+    return press(
       find.byKey(const Key('confirm-readings')),
       '「確認」の「${group.title}」の「AIの読み取り」',
     );
-    expect(folded, group == ConfirmGroup.open, reason: _where);
   }
 
   /// 「確認」のカードを、「あとで」で順に送りながら全部出す。狭い画面では、カードごとに一覧も開く。出したカードの種類を返す。

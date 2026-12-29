@@ -136,6 +136,18 @@ class HubViewState extends State<HubView> {
   /// 方針の候補で、「残りを外す」を確かめているか。
   bool policyDropping = false;
 
+  /// 狭い画面の「確認」で、答えと下の一覧への入口の間に、余分に空ける高さ。答えた後の案内が「あとで」に重ならないようにする。
+  /// 見ている間に動かすと、押そうとした答えがずれるので、カードを替えたときにだけ決める（[liftConfirm]）。
+  double confirmLift = 0;
+  final confirmFoot = GlobalKey();
+
+  /// 出ている案内の高さに合わせて、[confirmLift]を決め直す。画面を描き終えてから呼ぶ。
+  void liftConfirm() {
+    final foot = confirmFoot.currentContext?.size?.height,
+        lift = foot == null ? 0.0 : math.max(0.0, noticeCover() - foot);
+    if (lift != confirmLift) refresh(() => confirmLift = lift);
+  }
+
   /// カードの最初の答えに止まるためのフォーカス（キーボードで答えた後に、次のカードの答えへ移すのに使う）。
   final confirmFocus = FocusNode(debugLabel: 'confirm-answer');
   Timer? _confirmTimer;
@@ -155,6 +167,7 @@ class HubViewState extends State<HubView> {
         if (!mounted) return;
         // 狭い画面で全部に答えると、カードから一覧へ替わる。前に見た一覧の途中からではなく、先頭から見せる。
         _fromTop();
+        liftConfirm();
         if (!focus) return;
         if (focusable(confirmFocus)) {
           stopAt(confirmFocus);

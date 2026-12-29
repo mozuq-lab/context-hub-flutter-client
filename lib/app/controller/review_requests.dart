@@ -150,15 +150,17 @@ extension HubControllerReviewRequests on HubController {
         () => const Uuid().v4(),
       );
       final service = ReviewService(access, target);
-      return ticket.retiring
-          ? await service.retire(operation, candidate)
-          : await service.submit(
-              operation,
-              candidate,
-              action,
-              target: ticket.target,
-              covers: covers,
-            );
+      return _collect(
+        ticket.retiring
+            ? await service.retire(operation, candidate)
+            : await service.submit(
+                operation,
+                candidate,
+                action,
+                target: ticket.target,
+                covers: covers,
+              ),
+      );
     } finally {
       saving = false;
       if (!_disposed) await reload();
@@ -260,7 +262,7 @@ extension HubControllerReviewRequests on HubController {
             return false;
           }
           _reviewOperations.remove(key);
-          sent[candidate.id] = result;
+          sent[candidate.id] = _collect(result);
           return true;
         } catch (e) {
           // 1件を保存できなくても、保存済みの件数を伝えられるように、残りの候補を続ける。
@@ -342,7 +344,9 @@ extension HubControllerReviewRequests on HubController {
         key,
         () => const Uuid().v4(),
       );
-      return await ReviewService(access, target).keep(operation, candidate);
+      return _collect(
+        await ReviewService(access, target).keep(operation, candidate),
+      );
     } finally {
       saving = false;
       if (!_disposed) await reload();

@@ -64,7 +64,7 @@ extension HubControllerProjectRequests on HubController {
         resumeOn: resumeOn,
       );
       if (result.saved) _reviewOperations.remove(key);
-      return result;
+      return _collect(result);
     } finally {
       saving = false;
       if (!_disposed) await reload();
@@ -376,7 +376,9 @@ extension HubControllerProjectRequests on HubController {
           _checkCreationSource(parsed, from);
         }
       }
-      return await CaptureService(access, target).saveProjectCreate(request);
+      return _collect(
+        await CaptureService(access, target).saveProjectCreate(request),
+      );
     } finally {
       saving = false;
       if (!_disposed) await reload();

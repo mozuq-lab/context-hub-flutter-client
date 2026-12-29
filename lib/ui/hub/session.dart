@@ -102,9 +102,12 @@ class ConfirmSession {
 
 /// 「今回の答え」の1件。[requests]は送った依頼のID（取り消せるかは、いまの反映の様子から引く）。
 class ConfirmAnswer {
-  const ConfirmAnswer(this.said, this.about, this.requests);
+  const ConfirmAnswer(this.said, this.about, this.requests, {this.undone});
 
   /// 何と答えたか（「返事が来た」など）と、何についての答えか（項目やメモの文）。
   final String said, about;
   final List<String> requests;
+
+  /// 取り消せた後に行うこと（書いた文を欄へ戻すなど。`requestNotice`の`undone`と同じ）。
+  final String? Function()? undone;
 }

@@ -31,6 +31,9 @@ class SeedAccess extends MemoryUIAccess {
   /// Vaultを読むのにかかる時間。保存は先にVaultを読むので、保存を待つ間のことを確かめるのに使う。
   Duration delay = Duration.zero;
 
+  /// 依頼を書き込んだ直後に行うこと（保存した後の読み直しだけを失敗させるなど）。
+  void Function()? afterWrite;
+
   @override
   Future<VaultSnapshot> readSnapshot(VaultLocation location) async {
     if (delay > Duration.zero) await Future<void>.delayed(delay);
@@ -49,7 +52,8 @@ class SeedAccess extends MemoryUIAccess {
   @override
   Future<void> writeRequest(VaultLocation l, String id, String raw) async {
     if (full) throw StateError('空き容量がありません。');
-    return super.writeRequest(l, id, raw);
+    await super.writeRequest(l, id, raw);
+    afterWrite?.call();
   }
 
   /// 保存した依頼[id]を、Mac miniが受け取ったことにする。[input]は、足した行動などが載った入力ID、

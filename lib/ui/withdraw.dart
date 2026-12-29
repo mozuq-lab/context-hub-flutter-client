@@ -7,40 +7,60 @@ import 'notice.dart';
 import 'parts.dart';
 import 'undo.dart';
 
-/// この端末が保存した、まだ受け取られていない依頼を1件取り消す。
+/// この端末が保存した、まだ受け取られていない依頼を1件取り消す。取り消せたらtrue。
 ///
 /// 書いた文ごと消える依頼（[IntakeStatus.written]）は、確かめてから消す。印や日付だけの依頼は、同じ操作をやり直せるので、すぐに消す。
 /// [listed]は「反映待ち」の画面から押したとき。いつも確かめる。
-/// [kept]は、書いた文を呼び出し元が書きかけに戻すときの案内（失うものがないので、確かめない）。
+/// [undone]は、取り消せた後に行うこと（書いた文を欄へ戻すなど）。渡したときは、失うものがないので、確かめない。文を返すと、
+/// 既定の案内の代わりに出す。取り消す間にVaultが切り替わっていても呼ぶ（`requestNotice`の`undone`と同じ）。
 ///
 /// 取り消すと行が消え、押したときの部品もなくなる。確かめる画面と案内は、アプリの土台の文脈で出す。
-Future<void> withdrawOne(
+Future<bool> withdrawOne(
   BuildContext context,
   HubController c,
   IntakeStatus status, {
   bool listed = false,
-  String? kept,
-}) => _withdraw(context, c, [status], status.title, listed: listed, kept: kept);
+  String? Function()? undone,
+}) => _withdraw(
+  context,
+  c,
+  [status],
+  status.title,
+  listed: listed,
+  undone: undone,
+);
 
-/// 1つの答えで送った依頼（[requests]）を、まとめて取り消す。[about]は、何についての依頼か。
-Future<void> withdrawAll(
+/// 1つの答えで送った依頼のうち、まだ受け取られていないもの（[requests]）を、まとめて取り消す。全部取り消せたらtrue。
+/// [about]は、何についての答えか。[sent]は、その答えで送った件数（先に受け取られた分があれば、残ることを伝える）。
+Future<bool> withdrawAll(
   BuildContext context,
   HubController c,
   List<IntakeStatus> requests,
-  String about,
-) => _withdraw(context, c, requests, about, listed: false);
+  String about, {
+  required int sent,
+  String? Function()? undone,
+}) => _withdraw(
+  context,
+  c,
+  requests,
+  about,
+  listed: false,
+  sent: sent,
+  undone: undone,
+);
 
-Future<void> _withdraw(
+Future<bool> _withdraw(
   BuildContext context,
   HubController c,
   List<IntakeStatus> requests,
   String about, {
   required bool listed,
-  String? kept,
+  int? sent,
+  String? Function()? undone,
 }) => c.holdRewrites(() async {
   final root = Navigator.of(context, rootNavigator: true).context;
   final vault = c.location?.identity;
-  if (listed || kept == null && requests.any((s) => s.written)) {
+  if (listed || undone == null && requests.any((s) => s.written)) {
     final yes = await showDialog<bool>(
       context: root,
       builder: (dialog) => HubAlertDialog(
@@ -67,14 +87,14 @@ Future<void> _withdraw(
         ],
       ),
     );
-    if (yes != true || !root.mounted) return;
+    if (yes != true || !root.mounted) return false;
   }
   // 自動の読み込みなどと重なったら、終わるのを待ってから取り消す。
   await c.whenIdle();
   var done = 0;
   Object? failure;
   for (final status in requests) {
-    if (!root.mounted || vaultSwitched(root, c, vault)) return;
+    if (!root.mounted || vaultSwitched(root, c, vault)) return false;
     try {
       await c.withdrawRequest(status.id);
       done++;
@@ -82,16 +102,23 @@ Future<void> _withdraw(
       failure ??= e;
     }
   }
-  if (!root.mounted || vaultSwitched(root, c, vault)) return;
+  if (!root.mounted) return failure == null;
+  final all = sent ?? requests.length;
   if (failure == null) {
-    notice(root, '取り消しました。${kept ?? ''}');
-    return;
+    // 取り消せていれば、読み直しの間にVaultが切り替わっていても、書いた文を戻して知らせる。
+    final said = undone?.call();
+    notice(
+      root,
+      done < all
+          ? '$all件のうち$done件だけを取り消しました。残りは、Mac miniが既に受け取っています。'
+          : said ?? '取り消しました。',
+    );
+    return true;
   }
+  if (vaultSwitched(root, c, vault)) return false;
   final reason = failure is RequestTakenError && !listed
       ? takenNotice
       : HubController.message(failure);
-  notice(
-    root,
-    done == 0 ? reason : '${requests.length}件のうち$done件だけを取り消しました。$reason',
-  );
+  notice(root, done == 0 ? reason : '$all件のうち$done件だけを取り消しました。$reason');
+  return false;
 });

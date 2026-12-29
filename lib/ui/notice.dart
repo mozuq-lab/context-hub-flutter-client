@@ -25,6 +25,21 @@ final noticeMirrors = <NoticeListener>{};
 final noticeHeld = ValueNotifier(false);
 Object? _held;
 
+/// 最後に出した案内の文。
+GlobalKey? _box;
+
+/// 画面下の案内が、いま下の端から隠している高さ（出ていなければ0）。
+double noticeCover() {
+  Element? face;
+  _box?.currentContext?.visitAncestorElements((e) {
+    if (e.widget is Material) face = e;
+    return face == null;
+  });
+  final box = face?.renderObject;
+  // 案内と下の端の間（10）も、押すところには使えない。
+  return box is RenderBox && box.hasSize ? box.size.height + 10 : 0;
+}
+
 /// 案内を出す画面を作り直したときに、前の画面の案内を待たない。
 void resetNotices() {
   _held = null;
@@ -57,9 +72,10 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> notice(
   final messenger = ScaffoldMessenger.of(context)
     ..clearSnackBars()
     ..removeCurrentSnackBar();
+  final box = _box = GlobalKey();
   final shown = messenger.showSnackBar(
     SnackBar(
-      content: PhraseText(text),
+      content: PhraseText(text, key: box),
       duration: shownFor,
       persist: persist,
       behavior: SnackBarBehavior.floating,

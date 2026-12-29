@@ -609,6 +609,40 @@ void main() {
     expect(access.journalLists, reads);
   });
 
+  test('本人の操作の間に自動で送った好みの依頼は、その操作で保存した依頼に数えない', () async {
+    final access = LosingAccess();
+    await access.init();
+    final files = multiProjectFiles();
+    access.current = fixture(files);
+    final c = HubController(access, sampleLoader: () async => files);
+    addTearDown(c.dispose);
+    await c.useSample();
+    await c.enablePreferenceSync(useVault: false);
+    final sent = access.requests.length, saved = <CaptureResult>[];
+    await c.collectSaved(saved, () async {
+      await c.setBasketLimit(30000);
+      await c.sendPreferences();
+      await c.save(
+        const CaptureDraft(
+          operationId: '0b9d4c3a-1111-4222-8333-444455556668',
+          text: '帰りに牛乳を買う',
+        ),
+      );
+    });
+    expect(access.requests, hasLength(sent + 2));
+    expect(saved.map((r) => r.operationId), [
+      '0b9d4c3a-1111-4222-8333-444455556668',
+    ]);
+    // 終わった後に保存したものは入れない。
+    await c.save(
+      const CaptureDraft(
+        operationId: '0b9d4c3a-1111-4222-8333-444455556669',
+        text: '卵も買う',
+      ),
+    );
+    expect(saved, hasLength(1));
+  });
+
   test('届かなかった好みの依頼を破棄すると、新しい操作として送り直す', () async {
     final access = FailingWriteAccess();
     await access.init();

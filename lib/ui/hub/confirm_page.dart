@@ -50,15 +50,20 @@ extension HubConfirm on HubViewState {
     _show(null, listing: inside && !wideWindow);
   }
 
-  void _show(ConfirmGroup? group, {bool listing = false}) => refresh(() {
-    confirmGroup = group;
-    confirmListing = listing;
-    confirmDirect = false;
-    confirmChoosing = null;
-    policyDropping = false;
-    nextPicked = null;
-    nextPaneOpen = null;
-  });
+  void _show(ConfirmGroup? group, {bool listing = false}) {
+    refresh(() {
+      confirmGroup = group;
+      confirmListing = listing;
+      confirmDirect = false;
+      confirmChoosing = null;
+      policyDropping = false;
+      nextPicked = null;
+      nextPaneOpen = null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) liftConfirm();
+    });
+  }
 
   /// 「戻る」で閉じるところがあるか（[HubViewState.innerBack]）。狭い画面の一覧は、答えるカードがあるときだけ閉じられる。
   bool get confirmInside =>
@@ -143,7 +148,7 @@ extension HubConfirm on HubViewState {
           nextInset(_cardEntry(queue.length)),
         if (groups.present.isNotEmpty) _groupList(groups, next: all.isEmpty),
         ?_missingRevisits(groups.today),
-        if (!wide && confirming.answers.isNotEmpty)
+        if (!wide && _answerLines().isNotEmpty)
           screenPart('answers', [nextInset(confirmAnswers())]),
         _historyPart(groups),
       ],
@@ -277,20 +282,24 @@ extension HubConfirm on HubViewState {
 
   /// 狭い画面のカードの下に置く、一覧への入口。
   Widget _listEntry(ConfirmGroups groups) {
-    final kinds = groups.present.length, answers = confirming.answers.length;
+    final kinds = groups.present.length, answers = _answerLines().length;
     return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 6),
-      child: HubLine(
-        kinds == 0 && answers > 0 ? '今回の答え' : 'まとめて見るもの',
-        key: const Key('confirm-list-open'),
-        ruled: true,
-        note: kinds > 0
-            ? '$kinds種類'
-            : answers > 0
-            ? '$answers件'
-            : 'ありません',
-        below: kinds > 0 && answers > 0 ? '今回の答え $answers件も、ここにあります' : null,
-        onPressed: () => _show(null, listing: true),
+      padding: EdgeInsets.only(top: confirmLift),
+      child: Padding(
+        key: confirmFoot,
+        padding: const EdgeInsets.only(top: 8, bottom: 6),
+        child: HubLine(
+          kinds == 0 && answers > 0 ? '今回の答え' : 'まとめて見るもの',
+          key: const Key('confirm-list-open'),
+          ruled: true,
+          note: kinds > 0
+              ? '$kinds種類'
+              : answers > 0
+              ? '$answers件'
+              : 'ありません',
+          below: kinds > 0 && answers > 0 ? '今回の答え $answers件も、ここにあります' : null,
+          onPressed: () => _show(null, listing: true),
+        ),
       ),
     );
   }
@@ -341,10 +350,9 @@ extension HubConfirm on HubViewState {
 
   // ---- 今回の答え ----
 
-  /// この端末から答えたもの。反映されるまでは、1件ずつ取り消せる。
+  /// この端末から答えたもの。Mac miniが受け取るまでは、1件ずつ取り消せる。
   Widget confirmAnswers({double? size}) {
-    final look = HubLook.of(context),
-        lines = [for (final answer in confirming.answers) ?_answerLine(answer)];
+    final look = HubLook.of(context), lines = _answerLines();
     return FocusBlock(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -356,7 +364,10 @@ extension HubConfirm on HubViewState {
             count: lines.isEmpty ? null : lines.length,
           ),
           if (lines.isEmpty)
-            PhraseText('答えると、ここに並びます。反映されるまでは、取り消せます。', style: look.noteStyle)
+            PhraseText(
+              '答えると、ここに並びます。Mac miniが受け取るまでは、取り消せます。',
+              style: look.noteStyle,
+            )
           else
             for (final (i, line) in lines.indexed)
               Container(
@@ -373,39 +384,65 @@ extension HubConfirm on HubViewState {
     );
   }
 
-  /// 答えの1行。取り消したものは出さない。
+  /// 並べる答えの行。
+  List<Widget> _answerLines() => [
+    for (final answer in confirming.answers) ?_answerLine(answer),
+  ];
+
+  /// 答えの1行。取り消したものは出さない。複数の依頼を送った答えは、まだ受け取られていない分だけを取り消せる。
   Widget? _answerLine(ConfirmAnswer answer) {
+    final all = answer.requests.length,
+        gone = {for (final w in c.withdrawnRequests) w.requestId},
+        cancelled = answer.requests.where(gone.contains).length;
+    if (all > 0 && cancelled == all) return null;
     final look = HubLook.of(context),
         sent = [
           for (final id in answer.requests)
-            ?repo.intake.where((s) => s.id == id).firstOrNull,
-        ];
-    if (answer.requests.isNotEmpty && sent.isEmpty) return null;
-    final refused = sent.any(
-          (s) => const {'rejected', 'conflict', 'failed'}.contains(s.state),
-        ),
+            if (!gone.contains(id))
+              ?repo.intake.where((s) => s.id == id).firstOrNull,
+        ],
+        refused = sent
+            .where(
+              (s) => const {'rejected', 'conflict', 'failed'}.contains(s.state),
+            )
+            .length,
         waiting = [
           for (final s in sent)
-            if (c.canWithdraw(s)) s,
+            if (s.state == 'waiting' && c.canWithdraw(s)) s,
         ];
-    final Widget? end = sent.isEmpty
-        ? null
-        : refused
-        ? Text('失敗', style: look.noteStyle.copyWith(color: look.shu))
-        : waiting.isNotEmpty
-        ? HubLink(
-            '取り消す',
-            key: Key('answer-cancel-${waiting.first.id}'),
-            size: look.small,
-            semanticLabel: '取り消す: ${answer.about}',
-            onPressed: busy
-                ? null
-                : () => withdrawAll(context, c, waiting, answer.about),
-          )
-        : Text(
-            sent.every((s) => s.state == 'organized') ? '反映済み' : '受け取り済み',
-            style: look.noteStyle,
-          );
+    final ends = [
+      if (refused > 0)
+        Text(
+          all > 1 ? '$refused件が失敗' : '失敗',
+          style: look.noteStyle.copyWith(color: look.shu),
+        ),
+      if (waiting.isNotEmpty)
+        HubLink(
+          '取り消す',
+          key: Key('answer-cancel-${waiting.first.id}'),
+          size: look.small,
+          semanticLabel: '取り消す: ${answer.about}',
+          onPressed: busy
+              ? null
+              : () => withdrawAll(
+                  context,
+                  c,
+                  waiting,
+                  answer.about,
+                  sent: sent.length - refused,
+                  undone: answer.undone,
+                ),
+        )
+      else if (all > 0 && refused == 0)
+        Text(
+          sent.isEmpty
+              ? '送りました'
+              : sent.every((s) => s.state == 'organized')
+              ? '反映済み'
+              : '受け取り済み',
+          style: look.noteStyle,
+        ),
+    ];
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -415,7 +452,9 @@ extension HubConfirm on HubViewState {
             children: [
               PhraseText(answer.said, style: look.bodyStyle),
               Text(
-                answer.about,
+                cancelled == 0
+                    ? answer.about
+                    : '$all件のうち$cancelled件は取り消した・${answer.about}',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: look.noteStyle,
@@ -423,7 +462,10 @@ extension HubConfirm on HubViewState {
             ],
           ),
         ),
-        if (end != null) ...[const SizedBox(width: 14), end],
+        if (ends.isNotEmpty) ...[
+          const SizedBox(width: 14),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: ends),
+        ],
       ],
     );
   }

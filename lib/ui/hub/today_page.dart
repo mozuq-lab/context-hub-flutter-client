@@ -595,17 +595,17 @@ extension HubToday on HubViewState {
   /// 反映を待っている締めを取り消し、書いたひとことを書きかけに、今日の3つを締める前に戻す。
   Future<void> _reopenDay(IntakeStatus status, DayClose closed) async {
     final vault = c.location?.identity, draft = widget.session.closing(vault);
-    // 書きかけには先に戻しておく（消している間に画面を移っても、書いた文を失わない）。
-    draft.start(closed.on, saved: closed.note);
-    await withdrawOne(
+    // Mac miniが先に受け取っていて取り消せなかったときは、締めたまま（今日の3つも戻さない）。
+    final done = await withdrawOne(
       context,
       c,
       status,
-      kept: closed.note == null ? null : _noteKept,
+      undone: () {
+        draft.start(closed.on, saved: closed.note);
+        return closed.note == null ? null : '取り消しました。$_noteKept';
+      },
     );
-    if (c.location?.identity != vault) return;
-    // Mac miniが先に受け取っていて取り消せなかったときは、締めたまま。
-    if (c.repository?.pendingDayClose?.id == closed.id) return draft.clear();
+    if (!done || c.location?.identity != vault) return;
     await _returnPicks(draft.before);
     if (mounted) refresh(() {});
   }

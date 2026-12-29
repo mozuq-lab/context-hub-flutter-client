@@ -52,7 +52,7 @@ extension HubControllerCapture on HubController {
     try {
       final result = await CaptureService(access, location!).save(draft);
       _track(result);
-      return result;
+      return _collect(result);
     } finally {
       saving = false;
       await reload();
@@ -206,7 +206,7 @@ extension HubControllerCapture on HubController {
         target,
       ).saveCorrection(operationId, expectedLatestId, text);
       _track(result);
-      return result;
+      return _collect(result);
     } finally {
       saving = false;
       if (!_disposed) await reload();
@@ -331,7 +331,7 @@ extension HubControllerCapture on HubController {
       _tracked.remove(requestId);
       _reviewOperations.removeWhere((_, value) => value == before);
       _track(result);
-      return result;
+      return _collect(result);
     } finally {
       saving = false;
       if (!_disposed) await reload();
@@ -594,6 +594,29 @@ extension HubControllerCapture on HubController {
     }
   }
 
+  /// [body]の間に本人の操作で保存した依頼を、保存した順に[into]へ入れる。途中で失敗しても、保存できた分は入る。
+  /// 保存を確かめられていない依頼と、好みをそろえるために自動で送る依頼は入れない。
+  Future<T> collectSaved<T>(
+    List<CaptureResult> into,
+    Future<T> Function() body,
+  ) async {
+    _collecting.add(into);
+    try {
+      return await body();
+    } finally {
+      _collecting.removeWhere((list) => identical(list, into));
+    }
+  }
+
+  /// 本人の操作で保存した[result]を、[collectSaved]で待っているところへ1回だけ渡す。
+  CaptureResult _collect(CaptureResult result) {
+    if (!result.saved) return result;
+    for (final into in _collecting) {
+      if (into.every((r) => r.requestId != result.requestId)) into.add(result);
+    }
+    return result;
+  }
+
   /// 最新のVaultを読み直して確認し、同じ確認内容には同じ操作IDを使って依頼を保存する。
   Future<CaptureResult> _confirmedRequest(
     String Function(HubRepository parsed) keyFor,
@@ -635,7 +658,7 @@ extension HubControllerCapture on HubController {
         operation,
       );
       if (result.saved) _reviewOperations.remove(key);
-      return result;
+      return _collect(result);
     } finally {
       saving = false;
       if (!_disposed) await reload();

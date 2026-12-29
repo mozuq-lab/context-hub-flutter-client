@@ -519,7 +519,7 @@ extension HubControllerItemRequests on HubController {
             return result;
           }
           // 保存を確認できない依頼の後は、「反映待ち」で確かめるまで次を保存しない。
-          if (!result.saved) return result;
+          if (!_collect(result).saved) return result;
           _reviewOperations.remove(key);
           saved++;
         }
