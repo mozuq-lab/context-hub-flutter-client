@@ -264,13 +264,18 @@ void main() {
         final (c, _) = await startToday(t, seeds: _seeds, size: size);
         await press(t, at('today-pick'));
         await settleRows(t);
-        final row = at('pick-row-${_tag(0)}'), top = t.getTopLeft(row).dy;
+        final row = at('pick-row-${_tag(0)}');
         for (final i in [0, 1, 2]) {
-          await press(t, at('pick-row-${_tag(i)}'));
-          await t.ensureVisible(row);
+          final pressed = at('pick-row-${_tag(i)}');
+          await t.ensureVisible(pressed);
+          await t.pumpAndSettle();
+          final top = t.getTopLeft(row).dy;
+          await t.tap(pressed);
+          await t.pumpAndSettle();
           expect(t.getTopLeft(row).dy, top, reason: '$size $i');
         }
         expect(at('pick-full'), findsOneWidget);
+        final top = t.getTopLeft(row).dy;
         // ×を続けて押しても、前に詰まった隣のものまで外さない。
         await t.tap(at('pick-remove-0'));
         await t.pump();

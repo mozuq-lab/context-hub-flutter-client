@@ -69,7 +69,7 @@ void main() {
     expect(repo.warnings, isNotEmpty);
   });
 
-  test('「違う」の見送りを本体が受理し、項目は未解決のまま候補だけ消える', () async {
+  test('「まだ」の見送りを本体が受理し、項目は未解決のまま候補だけ消える', () async {
     final access = TempAccess();
     await access.init();
     try {
@@ -109,7 +109,7 @@ void main() {
       );
       expect(
         pending.intake.firstWhere((i) => i.id == saved.requestId).title,
-        startsWith('「片付いたかも」の見送り: '),
+        startsWith('「片付いたかも」に「まだ」: '),
       );
       // Miniが受け付けても、NOWの同期が届くまでは反映待ちとして扱う。
       final accepted = HubRepository(
@@ -166,7 +166,7 @@ void main() {
     }
   });
 
-  testWidgets('次の一手の画面で「片付いたかも」を示し、「違う」を1回押すと見送りを依頼する', (tester) async {
+  testWidgets('次の一手の画面で「片付いたかも」を示し、「まだ」を1回押すと見送りを依頼する', (tester) async {
     tester.view.physicalSize = const Size(1280, 2400);
     tester.view.devicePixelRatio = 1;
     final files = await tester.runAsync(hintFiles);
