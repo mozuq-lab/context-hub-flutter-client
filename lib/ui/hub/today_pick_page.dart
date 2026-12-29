@@ -17,6 +17,8 @@ import 'hub_view.dart';
 import 'next_page.dart';
 import 'next_pane.dart';
 import 'next_row.dart';
+import 'screen_head.dart';
+import 'session.dart';
 import 'today_page.dart';
 
 /// 今日の3つを、「次の一手」の並びから選ぶ画面（「今日」の中で開く）。
@@ -26,8 +28,7 @@ extension HubTodayPick on HubViewState {
   /// 今日の3つを選ぶ画面を開く（ほかの画面からも。知らせの「選び直す」は、設定を開いた後にも押せる）。
   void openTodayPick() {
     if (!mounted || widget.page != 'home') {
-      widget.session.pickFrom = true;
-      widget.onNavigate('home');
+      widget.shell.open('home', const HubPlace(picking: true, direct: true));
       return;
     }
     refresh(() {
@@ -37,11 +38,24 @@ extension HubTodayPick on HubViewState {
     });
   }
 
-  void leaveTodayPick() => refresh(() {
-    picking = false;
-    nextPicked = null;
-    nextPaneOpen = null;
-  });
+  /// 選ぶ画面を閉じる。ほかの画面から直接開いていたときは、その画面へ戻る。
+  void leaveTodayPick() {
+    if (direct) {
+      widget.shell.back();
+      return;
+    }
+    final held = nextMiddle.currentState?.hasFocus ?? false;
+    refresh(() {
+      picking = false;
+      nextPicked = null;
+      nextPaneOpen = null;
+    });
+    // キーボードで動かしていたときは、開いた行へ止まる場所を移す。
+    if (held) focusNext(pickOpener);
+  }
+
+  /// 選ぶ画面を開く「次の一手から選ぶ」の、フォーカスの名前。
+  static const pickOpener = 'open-pick';
 
   Widget todayPickScreen(TodayView view, List<Widget> notices) {
     final groups = _pickGroups(view.list);
@@ -132,6 +146,7 @@ extension HubTodayPick on HubViewState {
                 ],
               ),
             ),
+            if (!wideWindow) ?syncMark(iconOnly: true),
             const SizedBox(width: 12),
             FilledButton(
               key: const Key('pick-done'),

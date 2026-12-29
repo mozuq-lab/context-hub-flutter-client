@@ -212,7 +212,7 @@ extension _HubShellNavigation on _HubShellState {
         target = 'project:${project.id}',
         selected = page == target,
         idle = project.stale(now)
-            ? '${now.difference(project.lastActivityAt!).inDays}日前'
+            ? '${daysAgo(project.lastActivityAt!, now)}日前'
             : null;
     return _menuFace(
       selected,
@@ -268,45 +268,45 @@ extension _HubShellNavigation on _HubShellState {
     final look = HubLook.of(context), count = c.reflection.failures;
     if (count == 0) return null;
     const mark = AlertMark();
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: Tooltip(
-        message: icon ? '失敗 $count件' : '',
-        excludeFromSemantics: true,
-        child: HubTap(
-          key: const Key('nav-failures'),
-          radius: look.r1,
-          label: '失敗 $count件。確認を開く',
-          onTap: () => show('review'),
-          child: icon
-              ? SizedBox.fromSize(
-                  size: _iconBox(look).smallest,
-                  child: const Center(child: mark),
-                )
-              : ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: look.touch ? 48 : 32),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        mark,
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            '失敗 $count件',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: look.numberStyle.copyWith(color: look.shu),
-                          ),
-                        ),
-                      ],
+    final face = HubTap(
+      key: const Key('nav-failures'),
+      radius: look.r1,
+      label: '失敗 $count件。確認を開く',
+      onTap: showFailures,
+      child: icon
+          ? SizedBox.fromSize(
+              size: _iconBox(look).smallest,
+              child: const Center(child: mark),
+            )
+          : ConstrainedBox(
+              constraints: BoxConstraints(minHeight: look.touch ? 48 : 32),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    mark,
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        '失敗 $count件',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: look.numberStyle.copyWith(color: look.shu),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
-        ),
-      ),
+              ),
+            ),
     );
+    return icon
+        ? Tooltip(
+            message: '失敗 $count件',
+            excludeFromSemantics: true,
+            child: face,
+          )
+        : Align(alignment: AlignmentDirectional.centerStart, child: face);
   }
 
   /// 反映の様子。失敗は、上の行に分けて出す。
@@ -343,7 +343,7 @@ extension _HubShellNavigation on _HubShellState {
       BoxConstraints.tight(Size.square(look.touch ? 48 : 44));
 
   /// 印だけに縮めた左の並び（[railWidth]の幅）。プロジェクトの名前は出さない。
-  /// 全部は入らない低い画面（横向きのスマートフォン）では、反映の様子だけを下に残してほかを流し、
+  /// 全部は入らない低い画面（横向きのスマートフォン）では、失敗と反映の様子を下に残してほかを流し、
   /// 選んでいる画面の印が見えるところまで送る。
   Widget rail() {
     final look = HubLook.of(context),
@@ -420,7 +420,7 @@ extension _HubShellNavigation on _HubShellState {
       right: false,
       child: LayoutBuilder(
         builder: (context, space) {
-          final low = space.maxHeight < whole;
+          final low = space.maxHeight < whole, state = [?failures, sync];
           final list = LayoutBuilder(
             builder: (context, space) => SingleChildScrollView(
               child: ConstrainedBox(
@@ -433,7 +433,7 @@ extension _HubShellNavigation on _HubShellState {
                       top,
                       FocusBlock(
                         child: Column(
-                          children: [?failures, if (!low) sync, _lookButton()],
+                          children: [if (!low) ...state, _lookButton()],
                         ),
                       ),
                     ],
@@ -449,7 +449,7 @@ extension _HubShellNavigation on _HubShellState {
               Divider(height: 1, color: look.line),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
-                child: sync,
+                child: FocusBlock(child: Column(children: state)),
               ),
             ],
           );
@@ -628,8 +628,13 @@ extension _HubShellNavigation on _HubShellState {
   }
 
   /// 反映の様子と、待っているものの一覧を開く。
-  void openSync(BuildContext at) =>
-      showSyncPanel(context, c, anchor: _panelAnchor(at), onNavigate: show);
+  void openSync(BuildContext at) => showSyncPanel(
+    context,
+    c,
+    anchor: _panelAnchor(at),
+    onNavigate: show,
+    onFailures: showFailures,
+  );
 
   /// 見た目の設定と、ほかの設定への入口を開く。どのVaultを開いているかも、ここで確かめられる。
   void openLook(BuildContext at) => showHubPanel(

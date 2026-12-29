@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
+import '../../core/attention.dart' show attentionComplete;
 import '../../core/confirm_list.dart';
 import '../../core/next_list.dart';
 import '../../core/repository.dart';
@@ -33,28 +34,35 @@ extension HubConfirm on HubViewState {
   /// まとめて見るものの[group]を開く（ほかの画面からも）。
   void openConfirm(ConfirmGroup group) {
     if (!mounted || widget.page != 'review') {
-      widget.session.confirmFrom = group;
-      leaveNext(() => widget.onNavigate('review'));
+      leaveNext(
+        () => widget.shell.open('review', HubPlace(group: group, direct: true)),
+      );
       return;
     }
     _show(group);
   }
 
   /// 開いているところから1つ前へ戻る。ほかの画面から種類の画面を直接開いていたときは、その画面へ戻る。
+  /// キーボードで中に止まっていたときは、開いた行へ止まる場所を移す。
   void closeConfirmGroup() {
-    if (confirmDirect) {
+    if (direct) {
       widget.shell.back();
       return;
     }
-    final inside = confirmGroup != null;
-    _show(null, listing: inside && !wideWindow);
+    final inside = confirmGroup,
+        held = nextMiddle.currentState?.hasFocus ?? false;
+    _show(null, listing: inside != null && !wideWindow);
+    if (held) focusNext(_opener(inside));
   }
+
+  /// 種類の画面（nullなら、狭い画面の一覧）を開く行の、フォーカスの名前。
+  String _opener(ConfirmGroup? group) => 'open-${group?.name ?? 'list'}';
 
   void _show(ConfirmGroup? group, {bool listing = false}) {
     refresh(() {
       confirmGroup = group;
       confirmListing = listing;
-      confirmDirect = false;
+      direct = false;
       confirmChoosing = null;
       policyDropping = false;
       nextPicked = null;
@@ -196,13 +204,14 @@ extension HubConfirm on HubViewState {
   }
 
   /// 答えるカードがないときの文。[later]は、「あとで」に回した件数。キーボードで答え終えたときは、次に押すところ
-  /// （「もう一度見る」・「今日に戻る」・まとめて見るものの先頭）に止まる。
+  /// （「もう一度見る」・「今日に戻る」・まとめて見るものの先頭）に止まる。読めていないものがある間は、ないとは言い切らない。
   Widget _nothing(int later, ConfirmGroups groups) {
     final look = HubLook.of(context),
-        sub = look.bodyStyle.copyWith(color: look.sub);
+        sub = look.bodyStyle.copyWith(color: look.sub),
+        whole = attentionComplete(repo);
     if (later == 0 && groups.present.isNotEmpty) {
       return PhraseText(
-        '先に答えるものは、ありません。',
+        whole ? '先に答えるものは、ありません。' : '読めている分には、先に答えるものはありません。',
         key: const Key('confirm-none'),
         style: sub,
       );
@@ -211,13 +220,21 @@ extension HubConfirm on HubViewState {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         PhraseText(
-          later > 0 ? 'ひととおり見ました。' : '確認するものは、ありません。',
+          later > 0
+              ? 'ひととおり見ました。'
+              : whole
+              ? '確認するものは、ありません。'
+              : '読めている分には、確認するものはありません。',
           key: Key(later > 0 ? 'confirm-seen' : 'confirm-empty'),
           style: look.sectionStyle(),
         ),
         const SizedBox(height: 4),
         PhraseText(
-          later > 0 ? 'あとで答えるものが$later件あります。' : '新しく見つかったら、ここに並びます。',
+          later > 0
+              ? 'あとで答えるものが$later件あります。'
+              : whole
+              ? '新しく見つかったら、ここに並びます。'
+              : '読めていない分が届くと、ここに並びます。',
           style: sub,
         ),
         const SizedBox(height: 14),
@@ -259,7 +276,7 @@ extension HubConfirm on HubViewState {
             key: Key('confirm-group-${group.name}'),
             note: '${groups.count(group)}件',
             ruled: i > 0,
-            focusNode: next && i == 0 ? confirmFocus : null,
+            focusNode: next && i == 0 ? confirmFocus : nextLine(_opener(group)),
             onPressed: () => _show(group),
           ),
       ]);
@@ -291,6 +308,7 @@ extension HubConfirm on HubViewState {
         child: HubLine(
           kinds == 0 && answers > 0 ? '今回の答え' : 'まとめて見るもの',
           key: const Key('confirm-list-open'),
+          focusNode: nextLine(_opener(null)),
           ruled: true,
           note: kinds > 0
               ? '$kinds種類'

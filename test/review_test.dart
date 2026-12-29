@@ -112,7 +112,7 @@ void main() {
       ],
     });
     expect(review(broken).pending, isEmpty);
-    expect(review(broken).warnings.single, contains('読み取れません'));
+    expect(review(broken).warnings.single, contains('読めません'));
   });
   test('pageのhash不一致や破損行を他の閲覧へ波及させない', () {
     final files = reviewFiles(),

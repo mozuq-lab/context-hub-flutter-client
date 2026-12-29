@@ -52,8 +52,19 @@ void main() {
     expect(project.lastEvidenceAt, isNotNull);
     expect(project.stale(DateTime.utc(2026, 11, 2)), isTrue);
     expect(project.stale(DateTime.utc(2026, 9, 20)), isFalse);
-    expect(project.daysSinceEvidence(DateTime.utc(2026, 9, 20)), 5);
+    expect(project.daysSinceEvidence(DateTime.utc(2026, 9, 20)), 6);
     expect(repo.warnings, isEmpty);
+  });
+
+  test('何日前かは、24時間ごとではなく、日本時間の日付で数える', () {
+    // 日本時間の12/1 23:30。
+    final at = DateTime.utc(2026, 12, 1, 14, 30);
+    expect(daysAgo(at, DateTime.utc(2026, 12, 1, 14, 59)), 0);
+    // 30分たっただけでも、日付が変われば1日前（端末の時刻帯にはよらない）。
+    expect(daysAgo(at, DateTime.utc(2026, 12, 1, 15)), 1);
+    expect(daysAgo(at, DateTime.utc(2026, 12, 2, 14, 59).toLocal()), 1);
+    expect(daysAgo(at, DateTime.utc(2026, 12, 31, 0)), 30);
+    expect(daysAgo(at, DateTime.utc(2026, 11, 30)), 0, reason: '先の日時');
   });
 
   test('手で変えたREVIEW.mdは整合性の注意を付け、旧版の自由記述の状態は進行中として扱う', () {

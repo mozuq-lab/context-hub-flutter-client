@@ -64,17 +64,8 @@ extension HubNext on HubViewState {
   List<DueLoadDay> get _crowdedDays =>
       dueLoadToday?.crowded ?? const <DueLoadDay>[];
 
-  /// 期日の通知から開いたときと、選んでいた札がなくなったときに、隠れる行が出ないよう絞り込みを外す。
+  /// 選んでいた札がなくなったときに、隠れる行が出ないよう絞り込みを外す。
   void _settle() {
-    if (c.dueOpened != dueOpenedShown) {
-      dueOpenedShown = c.dueOpened;
-      effortFilter = null;
-      contextFilter = null;
-      nextDay = null;
-      const groups = ['next-due', 'next-soft-late'];
-      nextOpened.addAll(groups);
-      nextClosed.removeAll(groups);
-    }
     final features = repo.intakeFeatures, tag = contextFilter;
     if (!features.effort) effortFilter = null;
     if (tag != null &&
@@ -588,29 +579,35 @@ extension HubNext on HubViewState {
                   left: HubRow.textInset(look),
                   top: look.touch ? 0 : 6,
                 ),
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: HubLink(
-                    'ほか$rest件',
-                    key: Key('$name-more'),
-                    semanticLabel: '$titleの、ほか$rest件を出す',
-                    onPressed: () {
-                      // キーボードで押したら、押した文字は消えるので、出てきた先頭の行へ移る。
-                      final at = FocusManager.instance.primaryFocus?.context
-                          ?.findAncestorWidgetOfExactType<HubLink>();
-                      refresh(() => nextOpened.add(name));
-                      if (at?.key == Key('$name-more')) {
-                        focusNext(rows[list.length].id);
-                      }
-                    },
-                  ),
-                ),
+                child: moreRows(name, title, rows, shown: list.length),
               ),
           ],
         ),
       ),
     );
   }
+
+  /// まとまり[name]の、出していない残りを開く「ほかN件」。[shown]は、いま出している件数。
+  Widget moreRows(
+    String name,
+    String title,
+    List<NextRow> rows, {
+    required int shown,
+  }) => Align(
+    alignment: AlignmentDirectional.centerStart,
+    child: HubLink(
+      'ほか${rows.length - shown}件',
+      key: Key('$name-more'),
+      semanticLabel: '$titleの、ほか${rows.length - shown}件を出す',
+      onPressed: () {
+        // キーボードで押したら、押した文字は消えるので、出てきた先頭の行へ移る。
+        final at = FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<HubLink>();
+        refresh(() => nextOpened.add(name));
+        if (at?.key == Key('$name-more')) focusNext(rows[shown].id);
+      },
+    ),
+  );
 
   /// 押すと開くまとまり（ふだんは手を付けないもの）。[inside]は、ほかのまとまりの中に並べるとき
   /// （Tabで止まる区画を、入れ子にしない）。

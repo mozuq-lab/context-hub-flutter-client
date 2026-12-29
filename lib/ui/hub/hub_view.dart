@@ -9,6 +9,7 @@ import '../../app/controller.dart';
 import '../../core/confirm_list.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
+import '../../core/review_candidates.dart' show ReviewRepository;
 import '../ask_view.dart';
 import '../look/focus_block.dart';
 import '../look/look.dart';
@@ -43,11 +44,13 @@ import 'weekly_page.dart';
 enum DaySpan { day, month, year }
 
 /// アプリの枠が持つ操作。[sync]は反映待ちの一覧、[look]は見た目と設定（どちらも、押したボタンの位置を渡す）、
-/// [write]はメモを書く画面を開く（いま書けなければnull）。[back]は、前に見ていた画面へ戻る。
+/// [write]はメモを書く画面を開く（いま書けなければnull）。[open]は、画面の中の決まったところを開く。
+/// [back]は、前に見ていた画面の、開いていたところへ戻る。
 typedef ShellLinks = ({
   ValueChanged<BuildContext> sync,
   ValueChanged<BuildContext> look,
   VoidCallback? write,
+  void Function(String page, HubPlace place) open,
   VoidCallback back,
 });
 
@@ -120,8 +123,8 @@ class HubViewState extends State<HubView> {
   /// 「確認」で開いている、まとめて見るものの種類。nullなら1件ずつ答えるもの。
   ConfirmGroup? confirmGroup;
 
-  /// ほかの画面から種類の画面を直接開いているか（「戻る」で、その画面へ戻る）。
-  bool confirmDirect = false;
+  /// ほかの画面から、画面の中のところを直接開いているか（「戻る」で、その画面へ戻る。[HubPlace.direct]）。
+  bool direct = false;
 
   /// 狭い画面の「確認」で、1件ずつ答えるところから離れて、まとめて見るものの一覧を開いているか。
   bool confirmListing = false;
@@ -203,9 +206,6 @@ class HubViewState extends State<HubView> {
     nextMiddle.currentContext?.visitChildElements(visit);
   }
 
-  /// 期日の通知から開いた回数（[HubController.dueOpened]）のうち、画面に反映した分。
-  int dueOpenedShown = 0;
-
   /// 「次の一手」画面の手間の目安での絞り込み（[effortFilters]のキー）。nullならすべて。
   String? effortFilter;
 
@@ -228,7 +228,7 @@ class HubViewState extends State<HubView> {
   /// 「次の一手」画面で、残りまで開いたまとまりの名前。[nextClosed]は、絞り込んでいる間（ふだんは畳むものも開く）に畳んだもの。
   final Set<String> nextOpened = {}, nextClosed = {};
 
-  /// 「次の一手」で、開いて見えるところまで送るまとまりの名前（[HubSession.nextFrom]）。
+  /// 開いて、見えるところまで送るまとまりの名前（[HubPlace.fold]）。
   String? nextReveal;
 
   /// 1行で足す欄（文は、画面の外で持つ[HubSession.quickAdd]。「今日」と「次の一手」で同じ書きかけを使う）。
@@ -239,7 +239,7 @@ class HubViewState extends State<HubView> {
   /// 「確認」の、あとに回したものと今回の答え。「今日」の「ひとつだけ確認」でも同じものを使う。
   ConfirmSession get confirming => widget.session.confirm(c.location?.identity);
 
-  /// 画面を開いた回数（開き直したら、一覧の先頭から始める）。
+  /// 画面を開いた番号（開き直したら、一覧の先頭から始める。「戻る」では、前の番号に戻す）。
   int nextVisit = 0;
 
   /// 下から出る面は別の画面として描かれるので、[refresh]のたびに番号を変えて描き直させる。
@@ -362,23 +362,55 @@ class HubViewState extends State<HubView> {
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_escape);
+    if (widget.session.search[c.location?.identity] case final last?) {
+      query = queryController.text = last.query;
+      searchProject = last.project;
+      selectedKinds.addAll(last.kinds);
+      searchDays = last.days;
+      searchSort = last.sort;
+      searchTag = last.tag;
+    }
     _arrive();
     _visit();
   }
 
-  /// 画面を開いたときに、移る前の画面から頼まれたところ（[HubSession]）を開いておく。
+  /// 画面を開いたときに、頼まれたところ（[HubSession.opening]。なければ画面の先頭）を開いておく。
   void _arrive() {
-    final from = widget.session, page = widget.page;
-    nextReveal = page == 'next' ? from.nextFrom : null;
-    if (nextReveal case final group?) nextOpened.add(group);
-    picking = page == 'home' && from.pickFrom;
-    confirmGroup = page == 'review' ? from.confirmFrom : null;
-    confirmDirect = confirmGroup != null;
-    from
-      ..nextFrom = null
-      ..pickFrom = false
-      ..confirmFrom = null;
+    final at = widget.session.opening ?? const HubPlace(), page = widget.page;
+    widget.session.opening = null;
+    nextVisit = at.visit ?? widget.session.visit();
+    direct = at.direct;
+    picking = page == 'home' && at.picking;
+    confirmGroup = page == 'review' ? at.group : null;
+    confirmListing = page == 'review' && at.listing;
+    nextReveal = page == 'next' || page == 'home' ? at.fold : null;
+    nextOpened
+      ..clear()
+      ..addAll([...at.opened, ?nextReveal]);
+    nextClosed
+      ..clear()
+      ..addAll(at.closed);
+    nextPicked = at.picked;
+    nextDay = at.day;
+    if (at.failures) {
+      confirming.later.removeWhere(
+        (id) => id.startsWith('refused:') || id.startsWith('unread:'),
+      );
+    }
   }
+
+  /// いま開いているところ。ほかの画面から「戻る」で、ここへ戻る。
+  HubPlace get place => HubPlace(
+    visit: nextVisit,
+    direct: direct,
+    picking: picking,
+    group: confirmGroup,
+    listing: confirmListing,
+    opened: {...nextOpened},
+    closed: {...nextClosed},
+    picked: nextPicked,
+    day: nextDay,
+  );
 
   /// 右の欄と、画面の中で開くところを持つ画面。
   static const _layered = {'home', 'review', 'next'};
@@ -425,25 +457,20 @@ class HubViewState extends State<HubView> {
   @override
   void didUpdateWidget(HubView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.page != widget.page) {
+    // 開いている画面をもう一度選んだときも、中で開いているところを閉じて、先頭から見せる。
+    if (oldWidget.page != widget.page || widget.session.opening != null) {
       // 前の画面の行を出している面は、描き終えてから閉じる。
       if (closeNextSheet case final close?) {
         WidgetsBinding.instance.addPostFrameCallback((_) => close());
       }
       shown = pageSize;
       unassignedShown = unassignedPageSize;
-      nextDay = null;
-      nextPicked = null;
       nextPaneOpen = null;
-      nextOpened.clear();
-      nextClosed.clear();
       _drawn = const [];
       _arrive();
       insightAt = 0;
-      confirmListing = false;
       confirmChoosing = null;
       policyDropping = false;
-      nextVisit++;
       closedIdeasShown = false;
       decisionsExpanded = false;
       plainDecisionsShown = false;
@@ -454,6 +481,15 @@ class HubViewState extends State<HubView> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_escape);
+    // 設定を開いたときなど。戻ってきたら、同じ条件から続ける。
+    widget.session.search[c.location?.identity] = (
+      query: query,
+      project: searchProject,
+      kinds: {...selectedKinds},
+      days: searchDays,
+      sort: searchSort,
+      tag: searchTag,
+    );
     // 面はアプリの上に重なっているので、この画面と一緒には消えない（設定を開いたときなど）。
     if (closeNextSheet case final close?) {
       WidgetsBinding.instance.addPostFrameCallback((_) => close());
@@ -495,10 +531,10 @@ class HubViewState extends State<HubView> {
   Widget build(BuildContext context) => BackTo(
     // 画面の中で開いたところ、下位の画面、主な画面の順に、1つずつ戻る。「今日」では、アプリを閉じる。
     innerBack ??
-        (!hubMainPages.contains(widget.page)
-            ? widget.shell.back
-            : widget.page == hubMainPages.first
+        (widget.page == hubMainPages.first
             ? null
+            : direct || !hubMainPages.contains(widget.page)
+            ? widget.shell.back
             : () => widget.onNavigate(hubMainPages.first)),
     child: _screen(context),
   );
@@ -518,7 +554,15 @@ class HubViewState extends State<HubView> {
         ),
       );
     }
-    for (final warning in repo.warnings) {
+    for (final warning in [
+      ...repo.warnings,
+      // 候補の一覧を読み切れていないと、「確認」の候補が少なく見える。「使う場所」の注意は、方針の候補を決めるときにだけ要る。
+      if (widget.page == 'review')
+        for (final warning in repo.review.warnings)
+          if (warning != ReviewRepository.projectsStaleWarning ||
+              confirmGroup == ConfirmGroup.policy)
+            warning,
+    ]) {
       children.add(
         Padding(
           padding: const EdgeInsets.only(bottom: 12),

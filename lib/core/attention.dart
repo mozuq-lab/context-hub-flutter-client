@@ -76,11 +76,7 @@ List<AttentionItem> attentionItems(HubRepository repo) {
 bool attentionComplete(HubRepository repo) =>
     repo.snapshot.recognized &&
     repo.warnings.isEmpty &&
-    repo.review.warnings.isEmpty &&
-    // 一覧では判断できる候補が、この端末では根拠の未同期などで操作できなくなっていないか。
-    !repo.review.items.any(
-      (c) => c.status == 'unavailable' && c.data['status'] != 'unavailable',
-    );
+    repo.review.complete;
 
 /// 端末に残す鍵の上限。超える分は覚えず、増えたものとして扱わない。
 const attentionMaxKeys = 400;

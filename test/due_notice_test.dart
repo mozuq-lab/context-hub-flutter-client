@@ -481,7 +481,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    // 期日の通知を押すと、同期済みの内容を読み込み直してから、「次の一手」を開く。
+    // 期日の通知を押すと、同期済みの内容を読み込み直してから、「今日」を開く（並ぶものは`today_page_test.dart`）。
     await openPage(tester, 'recent');
     access.loadedAt = DateTime.now().subtract(const Duration(minutes: 5));
     await c.reload();
@@ -490,7 +490,7 @@ void main() {
     access.onAction!();
     await tester.pumpAndSettle();
     expect(access.snapshots, reads + 1);
-    expect(topTitle(tester), '次の一手');
+    expect(topTitle(tester), '今日');
     expect(tester.takeException(), isNull);
   });
 }

@@ -182,6 +182,25 @@ void main() {
     expect(complete({...baseFiles(), candidate.path: '変更'}), isFalse);
     // 読めない記録がある。
     expect(complete({...baseFiles(), '00_inbox/broken.md': '壊れた記録'}), isFalse);
+    // 一覧を作った後にプロジェクトの定義が変わっただけで、それに依る候補がなければ、候補は欠けていない。
+    const index = '90_system/review/index.json';
+    final stale = {...baseFiles()};
+    stale[index] = jsonEncode({
+      ...jsonDecode(stale[index]!) as Map<String, dynamic>,
+      'projects': [
+        {
+          'id': 'context-hub',
+          'title': 'AI Context Hub',
+          'path': '10_projects/context-hub/project.md',
+          'hash': '0' * 64,
+        },
+      ],
+      'items': <Object>[],
+    });
+    expect(HubRepository(fixture(stale)).review.warnings, [
+      ReviewRepository.projectsStaleWarning,
+    ]);
+    expect(complete(stale), isTrue);
   });
 
   test('見つからない鍵を残すときは上限に収め、古いものから捨てる', () {

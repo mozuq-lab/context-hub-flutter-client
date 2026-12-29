@@ -9,7 +9,7 @@ extension ReviewRepositoryIndex on ReviewRepository {
     ).staleReject;
     final raw = snapshot.files['90_system/review/index.json'];
     if (raw == null) {
-      warnings.add('「確認」の一覧が未同期です。同期後、Mac miniでHOMEを更新して再読込してください。');
+      warnings.add('候補の一覧が、まだこの端末に届いていません。Mac miniが一覧を作り、同期されると、「確認」に並びます。');
       return;
     }
     try {
@@ -67,7 +67,7 @@ extension ReviewRepositoryIndex on ReviewRepository {
             }
             rows.addAll(parsed['items'] as List);
           } catch (_) {
-            warnings.add('一覧の一部が未同期です。同期後に再読込してください。');
+            warnings.add('候補の一覧の一部が、まだこの端末に届いていません。同期されると、「確認」に並びます。');
           }
         }
       }
@@ -95,7 +95,7 @@ extension ReviewRepositoryIndex on ReviewRepository {
           final c = ReviewCandidate(data, staleReject: staleRejects);
           if (!ids.add(c.id)) {
             items.removeWhere((i) => i.id == c.id);
-            warnings.add('一覧に重複した候補があります。Mac miniで再生成してください。');
+            warnings.add('候補の一覧に同じ候補が重なっているため、その候補は出していません。Mac miniが一覧を作り直すのを待ってください。');
             continue;
           }
           var valid = snapshot.recognized && snapshot.warnings.isEmpty;
@@ -138,14 +138,14 @@ extension ReviewRepositoryIndex on ReviewRepository {
                   ),
           );
         } catch (_) {
-          warnings.add('形式が不正な候補を操作対象から除外しました。Mac miniで一覧を再生成してください。');
+          warnings.add('形の正しくない候補があるため、その候補は出していません。Mac miniが一覧を作り直すのを待ってください。');
         }
       }
     } catch (_) {
       warnings.add(
         _newer(raw)
-            ? '「確認」の一覧を本体が新しい形式で書いています。アプリを更新してください。'
-            : '「確認」の一覧を読み取れません。同期後、Mac miniでHOMEを更新してください。',
+            ? '候補の一覧を、本体が新しい形式で書いています。アプリを更新してください。'
+            : '候補の一覧を読めません。同期の途中かもしれません。同期が済んでも続くときは、Mac miniが一覧を作り直すのを待ってください。',
       );
     }
   }

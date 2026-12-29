@@ -61,6 +61,9 @@ class ContextHubApp extends StatelessWidget {
   );
 }
 
+/// 通ってきた画面と、その中で開いていたところ。
+typedef HubStop = ({String page, HubPlace? place});
+
 class HubShell extends StatefulWidget {
   const HubShell({super.key, required this.controller});
   final HubController controller;
@@ -78,11 +81,14 @@ class _HubShellState extends State<HubShell> {
   /// 本文の領域の画面の重なり。記録や候補の詳細はここへ開き、左の並びと下のタブを残す。
   final contentNavigator = GlobalKey<NavigatorState>();
 
+  /// 本文の画面。移る前に、中で開いているところを聞く。
+  final hub = GlobalKey<HubViewState>();
+
   /// 主な画面から下位の画面へ、たどってきた道のり（古い順）。戻る印と、Androidの「戻る」で1つずつ戻る。
-  final trail = <String>[];
+  final trail = <HubStop>[];
 
   /// 主な画面を開く前に見ていた画面と、そこまでの道のり。
-  ({String page, List<String> trail})? before;
+  ({HubStop at, List<HubStop> trail})? before;
 
   /// 詳細を開いたときのVault。Vaultが変わったら、前のVaultの詳細を閉じる。
   String? shownVault;
@@ -267,7 +273,9 @@ class _HubShellState extends State<HubShell> {
       action: (
         label: hubPageTitles[message.page]!,
         onPressed: () {
-          if (idle && c.repository != null) show(message.page);
+          if (!idle || c.repository == null) return;
+          // 「確認」を案内するのは、受け付けられなかったときだけ。
+          message.page == 'review' ? showFailures() : show(message.page);
         },
       ),
     );
@@ -354,48 +362,62 @@ class _HubShellState extends State<HubShell> {
   String get section => hubSectionOf(page);
 
   /// 画面を切り替える。本文の領域に開いている詳細（記録・候補など）は閉じて、選んだ画面を出す。
-  void show(String target) => _go(target);
+  /// 主な画面は、いつも先頭から見せる。開いている画面をもう一度選んだときも、中で開いているところを閉じて先頭へ戻す。
+  void show(String target) => openAt(target);
 
-  /// 前に見ていた画面へ戻る。
-  void goBack() {
-    if (trail.isNotEmpty) {
-      _go(trail.last);
-    } else if (before case final at?) {
-      _go(at.page, trail: at.trail);
-    } else {
-      _go('home');
+  /// 「失敗」の印から「確認」を開く。「あとで」に回した失敗も、先頭に出し直す。
+  void showFailures() => openAt('review', const HubPlace(failures: true));
+
+  /// [target]の画面の、[place]を開く。
+  void openAt(String target, [HubPlace? place]) => _move(() {
+    final here = (page: page, place: hub.currentState?.place);
+    if (hubMainPages.contains(target)) {
+      if (target != page) {
+        before = (at: here, trail: [...trail]);
+        trail.clear();
+      }
+      _land(target, place ?? const HubPlace());
+    } else if (target != page) {
+      // 前に通った画面へは、進むのではなく戻る（行き来しても、道のりが長くならないように）。
+      final at = trail.lastIndexWhere((stop) => stop.page == target);
+      if (at < 0) {
+        trail.add(here);
+      } else {
+        place ??= trail[at].place;
+        trail.removeRange(at, trail.length);
+      }
+      _land(target, place);
     }
+  });
+
+  /// 前に見ていた画面の、開いていたところへ戻る。
+  void goBack() => _move(() {
+    if (trail.isNotEmpty) {
+      final to = trail.removeLast();
+      _land(to.page, to.place);
+    } else if (before case final from?) {
+      before = null;
+      trail.addAll(from.trail);
+      _land(from.at.page, from.at.place);
+    } else {
+      _land('home', const HubPlace());
+    }
+  });
+
+  void _land(String target, HubPlace? place) {
+    page = target;
+    session.opening = place;
+    c.errorLog.page = target;
   }
 
-  /// [trail]は、戻るときに元へ戻す道のり（渡さなければ、いまの画面からの続きにする）。
-  void _go(String target, {List<String>? trail}) {
+  void _move(VoidCallback change) {
     // 保存の途中で詳細を閉じると、結果の案内を出せなくなるため、終わるまで待ってもらう。
     if (c.saving && (contentNavigator.currentState?.canPop() ?? false)) {
       notice(context, '保存が終わってから、ほかの画面へ移ってください。');
       return;
     }
     closeDetails();
-    setState(() {
-      final way = this.trail;
-      if (target == page) {
-        // 同じ画面では、道のりを変えない。
-      } else if (trail != null) {
-        before = null;
-        way
-          ..clear()
-          ..addAll(trail);
-      } else if (hubMainPages.contains(target)) {
-        before = (page: page, trail: [...way]);
-        way.clear();
-      } else if (way.lastIndexOf(target) case final at when at >= 0) {
-        // 前に通った画面へは、進むのではなく戻る（行き来しても、道のりが長くならないように）。
-        way.removeRange(at, way.length);
-      } else {
-        way.add(page);
-      }
-      page = target;
-    });
-    c.errorLog.page = target;
+    setState(change);
   }
 
   /// 本文の領域に重ねて開いた詳細をすべて閉じる。
@@ -435,6 +457,9 @@ class _HubShellState extends State<HubShell> {
           vault = c.location?.identity;
       if (vault != shownVault) {
         shownVault = vault;
+        // 前のVaultのプロジェクトや、開いていたところへは戻さない。
+        trail.clear();
+        before = null;
         // 前のVaultの記録を開いたまま、別のVaultへ依頼を書かないよう閉じる。
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) closeDetails();
@@ -627,6 +652,7 @@ class _HubShellState extends State<HubShell> {
                     : page == 'settings'
                     ? BackTo(goBack, child: settingsView(wide: wide))
                     : HubView(
+                        key: hub,
                         controller: c,
                         page: page,
                         onNavigate: show,
@@ -635,6 +661,7 @@ class _HubShellState extends State<HubShell> {
                           sync: openSync,
                           look: openLook,
                           write: canCompose ? () => unawaited(write()) : null,
+                          open: openAt,
                           back: goBack,
                         ),
                         searchFocus: searchFocus,

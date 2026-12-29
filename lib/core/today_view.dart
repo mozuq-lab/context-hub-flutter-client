@@ -54,8 +54,14 @@ class TodayView {
   final TodayFocus focus;
   late final String today = hubToday(now);
 
-  /// 「次の一手」の並び（絞り込みなし）。
+  /// 「次の一手」の並び（絞り込みなし）と、「まだ決めていないこと」の並び（期日の付いたものだけを使う）。
   late final NextList list = nextListOf(repo, now: now, picked: focus.keys);
+  late final NextList open = nextListOf(
+    repo,
+    section: 'open',
+    now: now,
+    picked: focus.keys,
+  );
 
   /// 今日の締め（反映を待っているものを含む）。まだ締めていなければnull。
   late final DayClose? closed = switch (repo.pendingDayClose) {
@@ -90,15 +96,23 @@ class TodayView {
       row.item != null &&
       (focus.picked(row.item!.key) || focus.carried(row.item!.key));
 
-  /// 期日が近いもの（期日の近い順）。今日の3つと持ち越しに出ているもの・AIに任せたもの・次の回を待つ定例は除く。
-  late final List<NextRow> near = [
-    for (final r in list.dated)
-      if (todayNear(r, today) &&
-          !_picked(r) &&
-          !(r.item?.delegated ?? false) &&
-          !(r.item != null && awaitingRound(r.item!, today)))
-        r,
-  ];
+  /// 期日が近いもの（期日の近い順。同じ日の中は、やること、決めることの順）。今日の3つと持ち越しに出ているもの・次の回を待つ定例と、
+  /// AIに任せていて期日がまだ先のものは除く。期日の通知で数えるもの（due_notice.dart）は、ここか今日の3つに必ず出る。
+  late final List<NextRow> near = () {
+    final rows = <String, NextRow>{
+      for (final r in [...list.dated, ...open.dated])
+        if (todayNear(r, today) &&
+            !_picked(r) &&
+            !((r.item?.delegated ?? false) && r.due!.compareTo(today) > 0) &&
+            !(r.item != null && awaitingRound(r.item!, today)))
+          r.id: r,
+    }.values.indexed.toList();
+    rows.sort((a, b) {
+      final day = a.$2.due!.compareTo(b.$2.due!);
+      return day != 0 ? day : a.$1.compareTo(b.$1);
+    });
+    return [for (final (_, r) in rows) r];
+  }();
 
   /// 今日やることの候補。取りかかり中、7日以内の期日、期日のないもの（自分で足したものを先に、動いているプロジェクトを先に）の順。
   late final List<NextRow> offers = () {

@@ -220,6 +220,13 @@ void main() {
         Seed('**会場**の見積もりを頼む', day: 2, marks: dueMark(due)),
         const Seed('苗の数を見直す', project: 'garden', kind: SeedKind.summary),
         const Seed('決めたいこと', project: 'zine', kind: SeedKind.question),
+        const Seed('展示の台の候補を見る', project: 'zine', kind: SeedKind.summary),
+        Seed(
+          '展示の台を探す',
+          project: 'zine',
+          kind: SeedKind.summary,
+          marks: dueMark(due),
+        ),
       ], projects: _projects);
       await openPage(t, 'projects');
       Finder line(String project, String text) => find.descendant(
@@ -231,6 +238,16 @@ void main() {
         findsOneWidget,
       );
       expect(line('garden', '候補: 苗の数を見直す'), findsOneWidget);
+      // AIが拾った行でも、自分で期日を付けていれば、「次の一手」と同じく自分のやることとして出す。
+      expect(
+        line('zine', '展示の台を探す · 期日 ${nextDate(due, hubToday())}'),
+        findsOneWidget,
+      );
+      // 並んだピンの印は、どのプロジェクトのものかを読み上げる。
+      expect(
+        (t.widget<IconButton>(at('pin-garden')).icon as Icon).semanticLabel,
+        '庭の手入れ',
+      );
       // 決めたいことは次の一手ではないので、状態の1行だけになる。
       expect(
         find.descendant(

@@ -1,5 +1,6 @@
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/models.dart';
+import 'package:context_hub_client/core/review_candidates.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/hub/confirm_card.dart';
 import 'package:context_hub_client/ui/look/phrase_text.dart';
@@ -195,22 +196,66 @@ void main() {
       expect(text(t, 'confirm-kind'), kinds.first);
     });
 
+    /// 答えるものも決めるものもない見本。候補の一覧は[index]（nullなら、届いていない）。
+    Map<String, String> nothing(String? index) => {
+      for (final MapEntry(:key, :value) in confirmVault().entries)
+        if (!key.startsWith('90_system/') && !key.startsWith('10_projects/'))
+          key: value,
+      '90_system/review/index.json': ?index,
+    };
+    const emptyIndex =
+        '{"schema_version":1,"generated_at":"2026-12-01T00:00:00Z","projects":[],"items":[]}';
+
     testWidgets('答えるものも決めるものもなければ、そう伝えて「今日」へ戻れる', (t) async {
-      final files = confirmVault();
-      await startConfirm(
-        t,
-        files: {
-          for (final MapEntry(:key, :value) in files.entries)
-            if (!key.startsWith('90_system/') &&
-                !key.startsWith('10_projects/'))
-              key: value,
-        },
-      );
+      await startConfirm(t, files: nothing(emptyIndex));
       expect(at('confirm-count'), findsNothing);
       expect(at('badge-review'), findsNothing);
       expect(text(t, 'confirm-empty'), '確認するものは、ありません。');
       await press(t, at('confirm-home'));
       expect(topTitle(t), '今日');
+    });
+
+    for (final (state, index, reason) in [
+      ('届いていない', null, '候補の一覧が、まだこの端末に届いていません。'),
+      ('読めない', '{', '候補の一覧を読めません。'),
+      (
+        '欠けている',
+        emptyIndex.replaceFirst(
+          '"items":[]',
+          '"items":[],"pages":[{"path":"90_system/review/page-00001.json","hash":"${'0' * 64}"}]',
+        ),
+        '候補の一覧の一部が、まだこの端末に届いていません。',
+      ),
+    ]) {
+      testWidgets('候補の一覧が$stateときは、訳を先頭に出し、確認するものがないとは言い切らない', (t) async {
+        await startConfirm(t, files: nothing(index));
+        expect(find.textContaining(reason), findsOneWidget);
+        expect(text(t, 'confirm-empty'), '読めている分には、確認するものはありません。');
+      });
+    }
+
+    testWidgets('「使う場所」に選べないプロジェクトがあることは、方針の候補を決めるときにだけ知らせる', (t) async {
+      const project = '10_projects/garden/project.md';
+      final files = confirmVault();
+      await startConfirm(
+        t,
+        files: {...files, project: '${files[project]}\n追記'},
+      );
+      final note = find.text(ReviewRepository.projectsStaleWarning);
+      expect(note, findsNothing);
+      await press(t, at('confirm-group-policy'));
+      await settleRows(t);
+      expect(note, findsOneWidget);
+    });
+
+    testWidgets('候補の一覧を読めないときは、残りを全部決めても、ぜんぶ見たとは言わない', (t) async {
+      await startConfirm(
+        t,
+        files: confirmVault()..remove('90_system/review/index.json'),
+      );
+      await decide(t, 'draft', 'draft-dismiss-GDR-01M7AAAAAAAAAAAAAAAAAAAAAA');
+      expect(text(t, 'confirm-group-done'), '読めている分は、ぜんぶ見ました。');
+      expect(find.textContaining('候補の一覧が、まだこの端末に届いていません。'), findsOneWidget);
     });
 
     for (final (kind, name, sent, said, notice) in [

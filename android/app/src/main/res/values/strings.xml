@@ -13,7 +13,7 @@
     <string name="shortcut_next_short">次の一手</string>
     <string name="shortcut_next_long">次の一手を見る</string>
     <string name="attention_channel">確認することのお知らせ</string>
-    <string name="attention_channel_description">アプリを閉じている間に、AIからの質問・受け付けられなかったメモや依頼・方針の候補などの、確認することが増えたのを知らせます。</string>
+    <string name="attention_channel_description">アプリを閉じている間に、任せたAIからの質問・方針とプロジェクトの候補・コミット履歴の下書き・更新が止まったまとめが増えたのを知らせます。</string>
     <string name="due_channel">期日のお知らせ</string>
     <string name="due_channel_description">アプリを閉じている間に、次の一手とまだ決めていないことに、期日が今日か過ぎたものがあるのを、1日に1回まで件数だけで知らせます。</string>
 </resources>

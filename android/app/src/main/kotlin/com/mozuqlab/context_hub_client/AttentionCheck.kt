@@ -70,6 +70,19 @@ object AttentionCheck {
     fun setActive(context: Context, active: Any?) {
         val names = (active as? List<*>)?.filterIsInstance<String>()?.filter { it in kinds }?.toSet() ?: emptySet()
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putStringSet(ACTIVE, names).apply()
+        // 前の版が作ったお知らせの種類の名前を、画面の案内と同じ、いまの名前にそろえる（端末の設定で止めている間は通知しないので、ここで直す）。
+        if (Build.VERSION.SDK_INT >= 26) {
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            for (k in kinds.values) if (manager.getNotificationChannel(k.channel) != null) createChannel(context, manager, k)
+        }
+    }
+
+    /** お知らせの種類を作る。もうあるときは、名前と説明だけがいまの版のものになる（端末の設定で止めていれば、止めたまま）。 */
+    private fun createChannel(context: Context, manager: NotificationManager, k: Kind) {
+        if (Build.VERSION.SDK_INT < 26) return
+        val channel = NotificationChannel(k.channel, context.getString(k.name), k.importance)
+        channel.description = context.getString(k.description)
+        manager.createNotificationChannel(channel)
     }
 
     /**
@@ -136,11 +149,7 @@ object AttentionCheck {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getString(k.key, null) == key) return true
         val manager = context.getSystemService(NotificationManager::class.java) ?: return false
-        if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(k.channel, context.getString(k.name), k.importance)
-            channel.description = context.getString(k.description)
-            manager.createNotificationChannel(channel)
-        }
+        createChannel(context, manager, k)
         val open = PendingIntent.getActivity(
             context, k.request,
             Intent(context, MainActivity::class.java).setAction(k.action)

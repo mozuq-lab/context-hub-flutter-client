@@ -251,6 +251,7 @@ class HubController extends ChangeNotifier {
       }
       _syncHomeWidget();
       _syncDockBadge();
+      _shownClock = _clock;
       notifyListeners();
     }
   }
@@ -374,10 +375,6 @@ class HubController extends ChangeNotifier {
   /// 期日の通知の設定は有効だが、端末で通知が許可されていない（起動時に確かめた結果）。
   bool dueNotifyBlocked = false;
 
-  /// 期日の通知から「次の一手」を開いた回数。画面は、増えたら「次の一手」の欄に戻し、絞り込みを外す
-  /// （通知で数えた項目が、前に開いていた欄や絞り込みで隠れないように）。
-  int dueOpened = 0;
-
   /// 記録の画面でタグを押して検索を開いた回数と、まだ検索の画面に渡していないタグ（比べる形）。外枠は回数が増えたら
   /// 検索の画面を開き、検索の画面はタグを受け取ったら（nullに戻して）ほかの条件を外してそのタグで絞り込む。
   int tagSearches = 0;
@@ -388,6 +385,9 @@ class HubController extends ChangeNotifier {
   int pageRequests = 0;
   String? pageRequest;
   int? _dockBadgeSent;
+
+  /// 最後に知らせたときの[_clock]。
+  Object? _shownClock;
   bool _attentionScheduleChecked = false;
 
   /// [_attention]に反映した記録。記録が入れ替わったら反映し直す。

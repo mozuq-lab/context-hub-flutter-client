@@ -149,11 +149,13 @@ Future<void> showSyncPanel(
   HubController c, {
   Rect? anchor,
   required void Function(String page) onNavigate,
+  required VoidCallback onFailures,
 }) => showHubPanel(
   context,
   anchor: anchor,
   label: '反映の様子を閉じる',
-  builder: (_) => SyncPanel(controller: c, onNavigate: onNavigate),
+  builder: (_) =>
+      SyncPanel(controller: c, onNavigate: onNavigate, onFailures: onFailures),
 );
 
 /// 小さな面を開く。[anchor]を渡すとその上に重ね（Mac）、渡さなければ下から出す（Android）。
@@ -264,9 +266,13 @@ class SyncPanel extends StatelessWidget {
     super.key,
     required this.controller,
     required this.onNavigate,
+    required this.onFailures,
   });
   final HubController controller;
   final void Function(String page) onNavigate;
+
+  /// 「確認」を、失敗を先頭にして開く。
+  final VoidCallback onFailures;
 
   /// 並べる件数。残りは、送ったものの一覧で見る。
   static const shown = 12;
@@ -325,7 +331,7 @@ class SyncPanel extends StatelessWidget {
                 '「確認」を開く',
                 key: const Key('sync-review'),
                 size: look.small,
-                onPressed: () => leave(() => onNavigate('review')),
+                onPressed: () => leave(onFailures),
               ),
             ],
           ),

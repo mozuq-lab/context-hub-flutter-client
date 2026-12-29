@@ -9,6 +9,7 @@ import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/labels.dart' show compactTime;
 import 'package:context_hub_client/ui/look/phrase_text.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'nav_helpers.dart';
@@ -247,6 +248,101 @@ void main() {
       await openPage(tester, 'next');
       await press(tester, failures);
       expect(topTitle(tester), '確認');
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final size in [const Size(960, 900), const Size(844, 390)]) {
+      testWidgets(
+        '印だけに縮めた並びでも、失敗の印は流さずに見え、縦にそろう（${size.width.toInt()}×${size.height.toInt()}）',
+        (tester) async {
+          await startNext(
+            tester,
+            _seeds,
+            size: size,
+            change: (files) => _unread(files, 2),
+          );
+          final sync = find.byKey(const Key('nav-sync')),
+              write = find.byKey(const Key('new-memo'));
+          expect(failures.hitTestable(), findsOne);
+          expect(tester.getBottomLeft(failures).dy, lessThan(size.height));
+          for (final other in [sync, write]) {
+            expect(
+              tester.getCenter(failures).dx,
+              moreOrLessEquals(tester.getCenter(other).dx, epsilon: .5),
+            );
+          }
+          // Tabは、書く → 画面の一覧 → 失敗と反映の様子の順。
+          final order = <String>[];
+          for (var i = 0; i < 12; i++) {
+            await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+            await tester.pump();
+            final at = FocusManager.instance.primaryFocus!.context!;
+            for (final name in [
+              'new-memo',
+              'nav-next',
+              'nav-home',
+              'nav-failures',
+            ]) {
+              bool inside(Element e) {
+                var found = false;
+                at.visitAncestorElements((a) {
+                  found = a == e;
+                  return !found;
+                });
+                return found;
+              }
+
+              if (find
+                      .byKey(Key(name))
+                      .evaluate()
+                      .any((e) => e == at || inside(e)) &&
+                  !order.contains(name)) {
+                order.add(name);
+              }
+            }
+          }
+          expect(order, hasLength(3), reason: '$order');
+          expect(order.first, 'new-memo');
+          expect(order.last, 'nav-failures');
+          expect(tester.takeException(), isNull);
+        },
+        variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+      );
+    }
+
+    testWidgets('狭い画面では、画面の中で開いたところ（種類の画面・今日の3つを選ぶ画面）でも、反映の様子を右上に出す', (
+      tester,
+    ) async {
+      await startNext(
+        tester,
+        const [..._seeds, Seed('冊子の判型をどうするか', kind: SeedKind.open, day: 2)],
+        size: const Size(390, 844),
+        change: (files) => _unread(files, 2),
+      );
+      final mark = find.byKey(const Key('bar-sync'));
+      Future<void> opens() async {
+        await tester.tap(mark.hitTestable());
+        await tester.pumpAndSettle();
+        expect(panel, findsOne);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(panel, findsNothing);
+      }
+
+      await openPage(tester, 'review');
+      if (find.byKey(const Key('confirm-list-open')).evaluate().isNotEmpty) {
+        await press(tester, find.byKey(const Key('confirm-list-open')));
+      }
+      await press(tester, find.byKey(const Key('confirm-group-open')));
+      await settleRows(tester);
+      expect(find.byKey(const Key('confirm-group-back')), findsOne);
+      await opens();
+      await openPage(tester, 'home');
+      await press(tester, find.byKey(const Key('today-pick')));
+      await settleRows(tester);
+      expect(find.byKey(const Key('pick-count')), findsOne);
+      await opens();
+      expect(find.byKey(const Key('pick-count')), findsOne);
       expect(tester.takeException(), isNull);
     });
 

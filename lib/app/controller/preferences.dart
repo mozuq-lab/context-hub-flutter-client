@@ -666,11 +666,10 @@ extension HubControllerPreferences on HubController {
       if (!current()) return false;
       lastCheckedAt = DateTime.now();
       if (_sameSnapshot(previous, data)) {
-        // ファイルは変わっていなくても、日付が変われば今日の3つの持ち越しを反映する。
-        if (_syncToday()) {
-          await _writeSettings().catchError((Object _) {});
-          _changed();
-        }
+        // ファイルは変わっていなくても、日付が変われば今日の3つの持ち越しを反映し、反映の遅れなど、時刻で変わる表示を描き直す。
+        final rolled = _syncToday();
+        if (rolled) await _writeSettings().catchError((Object _) {});
+        if (rolled || _clock != _shownClock) _changed();
         return false;
       }
       repository = HubRepository(data);

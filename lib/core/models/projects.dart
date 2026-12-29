@@ -249,20 +249,13 @@ class HubProject {
   /// 進行中として扱うか。統合済みのプロジェクトは、状態が進行中のままでも統合先に含めて扱うので数えない（本体と同じ）。
   bool get active => lifecycle == 'active' && mergeTarget == null;
 
-  /// 最終根拠からの経過日数。NOWが未生成なら不明。
-  int? daysSinceEvidence(DateTime now) {
-    final at = lastEvidenceAt;
-    if (at == null) return null;
-    final days = now.difference(at).inDays;
-    return days < 0 ? 0 : days;
-  }
+  /// 最終根拠からの経過日数（[daysAgo]）。NOWが未生成なら不明。
+  int? daysSinceEvidence(DateTime now) =>
+      lastEvidenceAt == null ? null : daysAgo(lastEvidenceAt!, now);
 
-  /// 定例の回を最後に完了してからの経過日数。完了が最終根拠より新しいときだけ（そうでなければnull）。
-  int? daysSinceRoutine(DateTime now) {
-    if (!routineActive) return null;
-    final days = now.difference(lastOccurrenceAt!).inDays;
-    return days < 0 ? 0 : days;
-  }
+  /// 定例の回を最後に完了してからの経過日数（[daysAgo]）。完了が最終根拠より新しいときだけ（そうでなければnull）。
+  int? daysSinceRoutine(DateTime now) =>
+      routineActive ? daysAgo(lastOccurrenceAt!, now) : null;
 
   /// 最後に動いてから[projectStaleDays]日を超えた進行中のプロジェクト。定例の回を完了していれば、新しいメモがなくても停滞としない。
   bool stale(DateTime now) =>

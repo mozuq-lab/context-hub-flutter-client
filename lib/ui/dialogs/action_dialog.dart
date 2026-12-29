@@ -297,7 +297,7 @@ class _ActionDialogState extends State<ActionDialog> {
                   keyPrefix: 'action-due',
                   label: '期日（任意）',
                   help: question
-                      ? 'いつまでに決めるか。過ぎた・今日・7日以内になると「今日」と「次の一手」で知らせます。'
+                      ? 'いつまでに決めるか。近くなると、「今日」の「期日が近いもの」に並びます。'
                       : repeatChoice
                       ? '「次の一手」の「期日のあるもの」に、近い順で並びます。毎日・毎週などの繰り返しは、期日が来た回だけを出します。'
                       : '「次の一手」の「期日のあるもの」に、近い順で並びます。',

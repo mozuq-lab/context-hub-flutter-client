@@ -79,10 +79,14 @@ extension _HubShellLifecycle on _HubShellState {
       }
     }
     if (action == 'next' || action == 'attention' || action == 'due') {
-      // 記録の詳細などを開いていたら閉じて、「次の一手」（確認することの通知からは「確認」）へ移る。
+      // 記録の詳細などを開いていたら閉じて、「次の一手」（確認することの通知からは「確認」、期日の通知からは「今日」の
+      // 「期日が近いもの」）へ移る。
       navigator.popUntil((route) => route.isFirst);
-      if (action == 'due') c.dueOpened++;
-      show(action == 'attention' ? 'review' : 'next');
+      if (action == 'due') {
+        openAt('home', const HubPlace(fold: HubToday.nearPart));
+      } else {
+        show(action == 'attention' ? 'review' : 'next');
+      }
       return;
     }
     if (c.captureWarning != null) {

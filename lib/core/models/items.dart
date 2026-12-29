@@ -678,6 +678,10 @@ int waitingDays(String since, String today) {
   return days < 0 ? 0 : days;
 }
 
+/// [at]が何日前か。画面に出す日数は、日本時間の暦日で数える（きのうの夜のことは、けさでも1日前）。先の日時なら0。
+int daysAgo(DateTime at, DateTime now) =>
+    waitingDays(hubToday(at), hubToday(now));
+
 /// 連絡待ちの行の下に示す表示（相手と、頼んでからの日数）。相手の名前を含むので、アプリの画面の中だけで使う
 /// （ホーム画面のウィジェットと通知には出さない）。印のない項目では空文字。
 String waitingLabel(NowItemRef item, String today) => !item.waiting

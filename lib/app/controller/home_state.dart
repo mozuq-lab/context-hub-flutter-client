@@ -15,6 +15,9 @@ extension HubControllerHomeState on HubController {
           checkedAt: location?.handle == 'sample' ? null : lastCheckedAt,
         );
 
+  /// 記録が変わらなくても、時刻だけで変わる表示（今日の日付で決まるものと、反映の様子）。
+  Object get _clock => (hubToday(), reflection.flow);
+
   /// 「確認」の画面で1件ずつ答えるものの数。左の並び・下のタブ・Macのドック・ウィジェットに、同じ数を出す。
   int get confirmCount => repository == null
       ? 0

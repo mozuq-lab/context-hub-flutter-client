@@ -157,7 +157,9 @@ class _TemplateManagerDialogState extends State<TemplateManagerDialog> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      'メモの本文欄へ差し込む見出しです。この端末だけに保存し、Vaultには書きません。中身を書かなかった見出しは、メモの保存前に取り除きます。',
+                      'メモの本文欄へ差し込む見出しです。'
+                      '${widget.controller.preferenceSyncEnabled ? '好みをそろえている、ほかの端末でも同じひな形を使えます。' : 'この端末だけに保存し、Vaultには書きません。'}'
+                      '中身を書かなかった見出しは、メモの保存前に取り除きます。',
                       style: noteStyle(context),
                     ),
                     const SizedBox(height: 8),

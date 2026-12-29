@@ -201,6 +201,21 @@ Map<String, String> confirmVault({bool long = false}) {
         },
     ],
   });
+  // 候補の一覧は、いまのプロジェクトの定義に合わせる（ずれていると、「使う場所」に選べない）。
+  const index = '90_system/review/index.json';
+  files[index] = jsonEncode({
+    ...jsonDecode(files[index]!) as Map<String, dynamic>,
+    'projects': [
+      for (final id in [confirmProject, 'garden', 'novel', 'zine'])
+        {
+          'id': id,
+          'title': parseMarkdown(files['10_projects/$id/project.md']!)
+              .meta['title'],
+          'path': '10_projects/$id/project.md',
+          'hash': digest(files['10_projects/$id/project.md']!),
+        },
+    ],
+  });
   final backup = check(
     'A',
     archivedAt: '${day(-40)}T00:00:00.000Z',

@@ -10,6 +10,7 @@ import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'nav_helpers.dart';
+import 'package:context_hub_client/core/reflection.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 
@@ -115,6 +116,42 @@ void main() {
     expect(c.repository!.inputRecord(newInput) != null, isTrue);
     expect(sawLoading, isFalse);
     expect(c.error, isNull);
+  });
+
+  test('記録が変わらなくても、日付や反映の遅れで表示が変わるときだけ、描き直すように知らせる', () async {
+    const review = '90_system/review/index.json';
+    final access = CountingAccess(), files = fixtureFiles();
+    // Mac miniの最後の反映から3時間を超えると、「最後の反映」を出す。その少し手前から始める。
+    final last = DateTime.now().toUtc().subtract(
+      Reflection.quietAfter - const Duration(seconds: 1),
+    );
+    access.current = fixture({
+      ...files,
+      review: jsonEncode({
+        'schema_version': 1,
+        'policies': const <Object>[],
+        'projects': const <Object>[],
+        ...?(files[review] == null
+            ? null
+            : jsonDecode(files[review]!) as Map<String, dynamic>),
+        'generated_at': last.toIso8601String(),
+      }),
+    });
+    final c = HubController(access, sampleLoader: () async => files);
+    addTearDown(c.dispose);
+    await c.activate(const VaultLocation('vault', '見本のVault'));
+    expect(c.reflection.last, isNotNull);
+    expect(c.reflection.quiet, isFalse);
+    var told = 0;
+    c.addListener(() => told++);
+    expect(await c.refreshQuietly(), isFalse);
+    expect(told, 0);
+    await Future<void>.delayed(const Duration(milliseconds: 1100));
+    expect(await c.refreshQuietly(), isFalse);
+    expect(c.reflection.quiet, isTrue);
+    expect(told, 1);
+    expect(await c.refreshQuietly(), isFalse);
+    expect(told, 1);
   });
 
   test('自動の読込は重ねて始めず、読んでいる間に確認の読み直しで新しくなった表示を古い内容で戻さない', () async {

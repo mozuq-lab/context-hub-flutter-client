@@ -15,6 +15,7 @@ import '../../core/today_view.dart';
 import '../dialogs/day_close_dialog.dart';
 import '../look/buttons.dart';
 import '../look/icons.dart';
+import '../look/keep_in_view.dart';
 import '../look/look.dart';
 import '../look/marks.dart';
 import '../look/phrase_text.dart';
@@ -328,6 +329,7 @@ extension HubToday on HubViewState {
   Widget _pickLink() => HubLink(
     '次の一手から選ぶ',
     key: const Key('today-pick'),
+    focusNode: nextLine(HubTodayPick.pickOpener),
     onPressed: openTodayPick,
   );
 
@@ -730,30 +732,30 @@ extension HubToday on HubViewState {
 
   // ---- 期日・確認・続き ----
 
+  /// 「期日が近いもの」のまとまりの名前。期日の通知からは、ここを残りまで開いて見せる。
+  static const nearPart = 'today-near';
+
   Widget _nearPart(TodayView view, NextView rows) {
-    const limit = 5;
+    const title = '期日が近いもの', limit = 5;
     // 残りが1件だけなら、畳んでも場所は変わらないので出す。
     final near = view.near,
-        shown = near.length > limit + 1 ? near.take(limit).toList() : near,
-        rest = near.length - shown.length,
-        look = HubLook.of(context);
-    return screenPart('near', [
-      nextInset(const HubSection('期日が近いもの', key: Key('today-near'))),
-      for (final row in shown) nextRow(row, rows),
-      if (rest > 0)
-        Padding(
-          padding: EdgeInsets.only(left: HubRow.textInset(look)),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: HubLink(
-              'ほかに$rest件',
-              key: const Key('today-near-more'),
-              semanticLabel: 'ほかに$rest件（次の一手を開く）',
-              onPressed: () => leaveNext(() => widget.onNavigate('next')),
+        cut = near.length > limit + 1 && !nextOpened.contains(nearPart),
+        shown = cut ? near.take(limit).toList() : near;
+    return KeepInView(
+      key: const ValueKey('part-near'),
+      active: nextReveal == nearPart,
+      child: screenPart('near', [
+        nextInset(const HubSection(title, key: Key(nearPart))),
+        for (final row in shown) nextRow(row, rows),
+        if (cut)
+          Padding(
+            padding: EdgeInsets.only(
+              left: HubRow.textInset(HubLook.of(context)),
             ),
+            child: moreRows(nearPart, title, near, shown: shown.length),
           ),
-        ),
-    ]);
+      ]),
+    );
   }
 
   /// 確認することを、1日に1件だけ出す。残りは「確認」で答える。
@@ -802,7 +804,7 @@ extension HubToday on HubViewState {
             ? 'あとで答えるものが$later件あります。'
             : asked
             ? '先に答えるものは、答え終わりました。'
-            : '急ぐものはありません。',
+            : '先に答えるものは、ありません。',
         key: const Key('today-confirm-open'),
         // キーボードでカードに答えた後は、替わって出るこの行に止まる。
         focusNode: confirmFocus,

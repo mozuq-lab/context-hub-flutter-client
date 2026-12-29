@@ -353,7 +353,7 @@ void main() {
   });
 
   group('そのほかの欄', () {
-    testWidgets('期日が近いものは5件まで並べ、残りは「次の一手」で見る', (t) async {
+    testWidgets('期日が近いものは5件まで並べ、「ほかN件」で残りを開く', (t) async {
       final seeds = [
         for (var i = 0; i < 8; i++)
           Seed('期日の近い項目$i', day: i + 1, marks: dueMark(_on(i ~/ 4))),
@@ -368,14 +368,36 @@ void main() {
         );
       }
       expect(
-        find.descendant(
-          of: at('today-near-more'),
-          matching: find.text('ほかに3件'),
-        ),
+        find.descendant(of: at('today-near-more'), matching: find.text('ほか3件')),
         findsOneWidget,
       );
       await press(t, at('today-near-more'));
-      expect(topTitle(t), '次の一手');
+      expect(topTitle(t), '今日');
+      expect(at('today-near-more'), findsNothing);
+      expect(at('next-row-${seedTag(seeds, 7)}'), findsWidgets);
+    });
+
+    testWidgets('期日の近い「まだ決めていないこと」も並べ、押すと右の欄で決められる', (t) async {
+      final seeds = [
+        const Seed('会場の見積もりを頼む'),
+        Seed(
+          '会場はどちらにするか',
+          day: 2,
+          kind: SeedKind.question,
+          marks: dueMark(_on(-1)),
+        ),
+      ];
+      await startToday(t, seeds: seeds);
+      await openNextRow(t, seedTag(seeds, 1));
+      expect(
+        find.descendant(
+          of: at('next-pane'),
+          matching: find.textContaining('決まった'),
+        ),
+        findsWidgets,
+      );
+      // 期日の過ぎたものがあるのに、「急ぐものはない」とは言わない。
+      expect(find.textContaining('急ぐものはありません'), findsNothing);
     });
 
     testWidgets('確認は1日に1件だけ出し、答えるか「あとで」にすると、残りの件数だけにする', (t) async {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
 import '../../core/models.dart';
+import '../../core/next_list.dart' show nextMarked;
 import '../../core/repository.dart';
 import '../dialogs/pin_order_dialog.dart';
 import '../dialogs/project_create_dialog.dart';
@@ -56,7 +57,9 @@ extension HubProjects on HubViewState {
           ),
           nextInset(
             Text(
-              'ピン留めしたプロジェクトは、この一覧と左の並びの先頭に並びます（この端末だけの並びです）。',
+              c.preferenceSyncEnabled
+                  ? 'ピン留めしたプロジェクトは、この一覧と左の並びの先頭に並びます。好みをそろえている、ほかの端末でも同じです。'
+                  : 'ピン留めしたプロジェクトは、この一覧と左の並びの先頭に並びます（この端末だけの並びです）。',
               style: look.noteStyle,
             ),
           ),
@@ -71,10 +74,11 @@ extension HubProjects on HubViewState {
         listed = repo.orderedProjects.where((p) => !p.merged).toList(),
         merged = repo.projects.values.where((p) => p.merged).toList(),
         pending = repo.pendingProjectCreations,
-        // 統合済みのプロジェクトは変化の印を出さないので、件数にも数えない。
-        changed = listed
-            .where((p) => c.changesSince(p)?.isEmpty == false)
-            .length,
+        // 件数と行の両方に使うので、1回だけ求める。統合済みのプロジェクトは変化の印を出さないので、件数にも数えない。
+        changes = {
+          for (final p in listed) p.id: c.changesSince(p),
+        },
+        changed = changes.values.where((v) => v?.isEmpty == false).length,
         pinned = listed.where((p) => repo.isPinned(p.id)).length;
     Iterable<Widget> group(
       String key,
@@ -94,7 +98,7 @@ extension HubProjects on HubViewState {
               trailing: trailing,
             ),
             groupCard([
-              for (final p in projects) _projectRow(p, now),
+              for (final p in projects) _projectRow(p, now, changes[p.id]),
               ...extra,
             ]),
           ];
@@ -239,10 +243,14 @@ extension HubProjects on HubViewState {
   }
 
   /// プロジェクトの1行。先頭の次の一手、状態、前回見てからの変化を添える。
-  Widget _projectRow(HubProject project, DateTime now) {
+  Widget _projectRow(
+    HubProject project,
+    DateTime now,
+    ProjectChanges? changes,
+  ) {
     final theme = Theme.of(context),
         pinned = repo.isPinned(project.id),
-        change = project.merged ? null : changeLabel(c.changesSince(project));
+        change = changeLabel(changes);
     final next = project.merged ? null : _leadingAction(project, hubToday(now));
     return ListTile(
       key: Key('all-project-${project.id}'),
@@ -280,28 +288,38 @@ extension HubProjects on HubViewState {
               tooltip: pinned ? 'ピン留めを外す' : 'ピン留めして先頭に並べる',
               isSelected: pinned,
               onPressed: () => togglePin(project),
-              icon: const Icon(Icons.push_pin_outlined, size: 18),
-              selectedIcon: const Icon(Icons.push_pin, size: 18),
+              icon: Icon(
+                Icons.push_pin_outlined,
+                size: 18,
+                semanticLabel: project.title,
+              ),
+              selectedIcon: Icon(
+                Icons.push_pin,
+                size: 18,
+                semanticLabel: project.title,
+              ),
             ),
       onTap: () => widget.onNavigate('project:${project.id}'),
     );
   }
 
   /// プロジェクトの行に添える、先頭の次の一手。自分のやること（足したばかりのものが先）がなければ、AIが拾った候補を、
-  /// 候補と分かるように出す。返事待ちの行は、自分では進められないので出さない。
+  /// 候補と分かるように出す（見分け方は「次の一手」と同じ[nextMarked]）。返事待ちの行は、自分では進められないので出さない。
   String? _leadingAction(HubProject project, String today) {
     if (project.pendingActions.firstOrNull case final added?) {
       return '${added.text}（反映待ち）';
     }
+    final picked = c.today.keys;
+    bool own(NowItemRef? item) => item != null && nextMarked(item, picked);
     final rows = project.activeEntries('next'),
         entry =
-            rows.where((e) => project.itemOf(e)?.action ?? false).firstOrNull ??
+            rows.where((e) => own(project.itemOf(e))).firstOrNull ??
             rows.firstOrNull,
         item = entry == null ? null : project.itemOf(entry);
     // 項目の一覧を書かない前の本体では、NOWの行をそのまま出す。
     if (item == null) return entry?.text;
     return [
-      item.action ? item.shown : '候補: ${item.shown}',
+      own(item) ? item.shown : '候補: ${item.shown}',
       if (item.due case final due?) '期日 ${nextDate(due, today)}',
     ].join(' · ');
   }

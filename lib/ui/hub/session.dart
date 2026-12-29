@@ -11,14 +11,18 @@ class HubSession {
   /// 1行で足す欄の書きかけ。
   final quickAdd = QuickAddDrafts();
 
-  /// 次に開く画面で、はじめから開いておくところ。移る前の画面が書き、移った先が受け取って消す。
-  /// 「今日」の3つを選ぶ画面・「確認」の種類の画面・「次の一手」の折り畳みの名前。
-  bool pickFrom = false;
-  ConfirmGroup? confirmFrom;
-  String? nextFrom;
+  /// 次に描く画面で、はじめから開いておくところ。アプリの枠が画面を替えるときに書き、画面が受け取って消す。
+  HubPlace? opening;
+
+  /// 画面を開いた回数。開くたびに新しい番号を付け、一覧をどこまで送ったかは、番号ごとに覚える。
+  int _visits = 0;
+  int visit() => ++_visits;
 
   final Map<String?, DayCloseDraft> _closing = {};
   final Map<String?, ConfirmSession> _confirm = {};
+
+  /// Vaultごとの、最後の検索の条件（設定を開いて戻っても、書いた語と絞り込みを残す）。
+  final Map<String?, SearchTerms> search = {};
 
   /// [vault]の「今日を締める」の書きかけ。
   DayCloseDraft closing(String? vault) =>
@@ -37,6 +41,57 @@ class HubSession {
       confirm.dispose();
     }
   }
+}
+
+/// 検索の語と絞り込み。
+typedef SearchTerms = ({
+  String query,
+  String? project,
+  Set<String> kinds,
+  int? days,
+  String sort,
+  String? tag,
+});
+
+/// 「今日」「確認」「次の一手」の中で、開いているところ。ほかの画面へ移る前に覚えておき、「戻る」でここへ戻る。
+/// ほかの画面の中の決まったところを、直接開くのにも使う。
+class HubPlace {
+  const HubPlace({
+    this.visit,
+    this.direct = false,
+    this.picking = false,
+    this.group,
+    this.listing = false,
+    this.failures = false,
+    this.fold,
+    this.opened = const {},
+    this.closed = const {},
+    this.picked,
+    this.day,
+  });
+
+  /// 画面を開いた番号（[HubSession.visit]）。戻ったときに、前に送っていたところから見せる。新しく開くときはnull。
+  final int? visit;
+
+  /// ほかの画面から、中のここを直接開いたか。「戻る」では、画面の先頭ではなく、その画面へ戻る。
+  final bool direct;
+
+  /// 「今日」で、今日の3つを選んでいるか。
+  final bool picking;
+
+  /// 「確認」で開いている種類と、狭い画面で一覧を開いているか。
+  final ConfirmGroup? group;
+  final bool listing;
+
+  /// 「失敗」の印から来たか。「あとで」に回した失敗も、先頭に出し直す。
+  final bool failures;
+
+  /// 「次の一手」と「今日」で、開いて見えるところまで送るまとまりの名前。
+  final String? fold;
+
+  /// 残りまで開いたまとまり・畳んだまとまり・右の欄に出している行・選んでいる日。
+  final Set<String> opened, closed;
+  final String? picked, day;
 }
 
 /// 「今日を締める」の書きかけ（明日へのひとことと、外す項目）。

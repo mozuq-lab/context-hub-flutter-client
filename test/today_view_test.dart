@@ -14,6 +14,8 @@ import 'next_list_test.dart'
     show daily, delegated, doing, promised, someday, texts, waitMark;
 import 'next_vault.dart';
 
+import 'package:context_hub_client/core/due_notice.dart';
+
 TodayView _view(
   Map<String, String> files, {
   TodayFocus focus = const TodayFocus(),
@@ -58,6 +60,10 @@ void main() {
       Seed('目安を過ぎた', marks: dueMark('2026-11-20', firmness: 'soft')),
       Seed('目安の今日', marks: dueMark('2026-12-01', firmness: 'soft')),
       Seed('任せた今日', marks: {...dueMark('2026-12-01'), ...delegated}),
+      Seed('任せた明日', marks: {...dueMark('2026-12-02'), ...delegated}),
+      Seed('今日までに決めること', kind: SeedKind.question, marks: dueMark('2026-12-01')),
+      Seed('AIが拾った、過ぎた問い', kind: SeedKind.open, marks: dueMark('2026-11-28')),
+      Seed('来週決めること', kind: SeedKind.question, marks: dueMark('2026-12-08')),
       Seed('頼まれた今日', marks: {...dueMark('2026-12-01'), ...promised}),
       Seed('返事待ち', marks: waitMark('2026-11-20', review: '2026-12-01')),
       // 短い間隔の定例は、次の回の日が来るまで出さない。
@@ -66,12 +72,23 @@ void main() {
     final files = nextVault(seeds);
     expect(texts(_view(files).near), [
       '過ぎたもの',
+      'AIが拾った、過ぎた問い',
       '今日のもの',
       '目安の今日',
+      '任せた今日',
       '頼まれた今日',
+      '今日までに決めること',
       '明日のもの',
       '必ずの明後日',
     ]);
+    // 期日の通知で数えるものは、どれもここに出る（通知を押した先で、当の項目が見つからないことがないように）。
+    final repo = HubRepository(nextSnapshot(files)),
+        shown = {for (final r in _view(files).near) r.item!.key};
+    expect(dueItems(repo, '2026-12-01'), hasLength(7));
+    expect(
+      dueItems(repo, '2026-12-01').map((i) => i.key),
+      everyElement(isIn(shown)),
+    );
 
     // 今日の3つに選んだもの・持ち越しに出ているものは、上に出ているので並べない。
     TodayPick pick(int i) =>
@@ -87,7 +104,15 @@ void main() {
           ),
         ).near,
       ),
-      ['目安の今日', '頼まれた今日', '明日のもの', '必ずの明後日'],
+      [
+        'AIが拾った、過ぎた問い',
+        '目安の今日',
+        '任せた今日',
+        '頼まれた今日',
+        '今日までに決めること',
+        '明日のもの',
+        '必ずの明後日',
+      ],
     );
   });
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
+import '../../core/attention.dart' show attentionComplete;
 import '../../core/confirm_list.dart';
 import '../../core/decision_checks.dart'
     show
@@ -44,6 +45,7 @@ import 'options_section.dart';
 import 'project_actions.dart';
 import 'resume_section.dart';
 import 'screen_head.dart';
+import 'session.dart';
 import 'someday_page.dart';
 import 'unassigned_section.dart';
 
@@ -145,7 +147,7 @@ extension HubConfirmGroups on HubViewState {
               SizedBox(width: look.touch ? 0 : 14 + 10 - box / 2),
               IconButton(
                 key: const Key('confirm-group-back'),
-                tooltip: '確認に戻る',
+                tooltip: direct ? '戻る' : '確認に戻る',
                 constraints: BoxConstraints.tightFor(
                   width: look.touch ? 48 : box,
                   height: look.touch ? 48 : box,
@@ -155,26 +157,33 @@ extension HubConfirmGroups on HubViewState {
                 icon: const HubIcon(HubIcons.back, size: 20),
               ),
               SizedBox(width: look.touch ? 0 : 32 - 10 - box / 2),
-              Flexible(
-                child: Semantics(
-                  header: true,
-                  child: PhraseText(
-                    group.title,
-                    key: const Key('confirm-group-title'),
-                    style: wide
-                        ? look.headingStyle
-                        : look.sectionStyle(look.title + 2),
-                  ),
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Semantics(
+                        header: true,
+                        child: PhraseText(
+                          group.title,
+                          key: const Key('confirm-group-title'),
+                          style: wide
+                              ? look.headingStyle
+                              : look.sectionStyle(look.title + 2),
+                        ),
+                      ),
+                    ),
+                    if (count > 0) ...[
+                      const SizedBox(width: 12),
+                      Padding(
+                        padding: EdgeInsets.only(top: look.touch ? 4 : 10),
+                        child: Text('$count件', style: look.numberStyle),
+                      ),
+                    ],
+                    guideMark,
+                  ],
                 ),
               ),
-              if (count > 0) ...[
-                const SizedBox(width: 12),
-                Padding(
-                  padding: EdgeInsets.only(top: look.touch ? 4 : 10),
-                  child: Text('$count件', style: look.numberStyle),
-                ),
-              ],
-              guideMark,
+              if (!wide) ?syncMark(iconOnly: true),
             ],
           ),
         ),
@@ -192,14 +201,14 @@ extension HubConfirmGroups on HubViewState {
     );
   }
 
-  /// 全部決め終えたとき。
+  /// 全部決め終えたとき。読めていないものがある間は、全部とは言わない。
   Widget _allSeen() {
     final look = HubLook.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         PhraseText(
-          'ぜんぶ見ました。',
+          attentionComplete(repo) ? 'ぜんぶ見ました。' : '読めている分は、ぜんぶ見ました。',
           key: const Key('confirm-group-done'),
           style: look.sectionStyle(),
         ),
@@ -207,7 +216,7 @@ extension HubConfirmGroups on HubViewState {
         OutlinedButton(
           key: const Key('confirm-group-leave'),
           onPressed: closeConfirmGroup,
-          child: const Text('確認に戻る'),
+          child: Text(direct ? '戻る' : '確認に戻る'),
         ),
       ],
     );
@@ -484,7 +493,7 @@ extension HubConfirmGroups on HubViewState {
             .where((p) => p.project.id == project.id)
             .expand((p) => p.rows)
             .length,
-        days = waitingDays(hubToday(project.lastActivityAt!), groups.today);
+        days = daysAgo(project.lastActivityAt!, groups.now);
     // 動きが止まる前の、最後のメモ。
     final last = repo.recentMemos
         .where(
@@ -518,10 +527,10 @@ extension HubConfirmGroups on HubViewState {
                 name: 'stall-next',
                 label: '次の一手を見る',
                 main: false,
-                onPressed: () {
-                  widget.session.nextFrom = 'next-stale-${project.id}';
-                  widget.onNavigate('next');
-                },
+                onPressed: () => widget.shell.open(
+                  'next',
+                  HubPlace(fold: 'next-stale-${project.id}', direct: true),
+                ),
               ),
       ],
       links: [

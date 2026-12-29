@@ -85,7 +85,7 @@ extension HubScreenHead on HubViewState {
                 ),
               ),
               ...trailing,
-              if (!wideWindow) ?_syncMark(iconOnly: !roomy),
+              if (!wideWindow) ?syncMark(iconOnly: !roomy),
             ],
           );
         },
@@ -171,7 +171,7 @@ extension HubScreenHead on HubViewState {
             ],
           ),
         ),
-        ?_syncMark(iconOnly: !labelled),
+        ?syncMark(iconOnly: !labelled),
         Builder(
           builder: (context) => IconButton(
             key: const Key('nav-look'),
@@ -188,8 +188,8 @@ extension HubScreenHead on HubViewState {
     );
   }
 
-  /// 狭い画面の右上に出す、反映の様子（示すことがあるときだけ）。
-  Widget? _syncMark({bool iconOnly = false}) {
+  /// 狭い画面の右上に出す、反映の様子（示すことがあるときだけ）。画面の中で開いたところ（種類の画面・選ぶ画面）にも置く。
+  Widget? syncMark({bool iconOnly = false}) {
     final now = c.reflection;
     return now.notable
         ? SyncButton(

@@ -119,7 +119,7 @@ extension HubInsights on HubViewState {
     return [
       'AIの推測',
       if (at != null) nextDate(hubToday(at), hubToday(now), weekday: false),
-      if (insights.stale(now)) '${insights.ageDays(now)}日前',
+      if (at != null && insights.stale(now)) '${daysAgo(at, now)}日前',
     ].join('・');
   }
 
