@@ -478,14 +478,25 @@ extension HubToday on HubViewState {
   Widget _offerRow(NextRow row, NextView view) => nextRow(
     row,
     view,
-    end: OutlinedButton(
-      key: Key('today-offer-${nextTag(row)}'),
-      onPressed: () {
-        if (nextShifting) return;
-        holdNext();
-        setToday(row.scope, row.item!.key, true);
-      },
-      child: const Text('今日やる'),
+    // 行ごとに並ぶので、上下のボタンがくっつかないように間を空ける。
+    end: Padding(
+      padding: EdgeInsets.symmetric(
+        vertical: HubLook.of(context).touch ? 4 : 3,
+      ),
+      child: OutlinedButton(
+        key: Key('today-offer-${nextTag(row)}'),
+        style: HubLook.of(context).touch
+            ? null
+            : const ButtonStyle(
+                minimumSize: WidgetStatePropertyAll(Size(0, 32)),
+              ),
+        onPressed: () {
+          if (nextShifting) return;
+          holdNext();
+          setToday(row.scope, row.item!.key, true);
+        },
+        child: const Text('今日やる'),
+      ),
     ),
   );
 
@@ -957,7 +968,11 @@ extension HubToday on HubViewState {
                         ? look.ownStyle(look.row)
                         : look.bodyStyle.copyWith(color: look.sub),
                   ),
-                  TextSpan(text: '\u3000$when', style: look.numberStyle),
+                  // 「昨日」が2行に割れないように、文字の間をつないでおく。
+                  TextSpan(
+                    text: '\u3000${when.split('').join('\u2060')}',
+                    style: look.numberStyle,
+                  ),
                 ],
               ),
               maxLines: 3,

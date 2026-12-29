@@ -512,31 +512,31 @@ void main() {
   test('まとめて却下の案内は、保存した件数と依頼しなかった件数を伝える', () {
     expect(
       bulkRejectMessage(
-        const BulkRejectResult(saved: 3, skipped: 0, unknown: false),
+        const BulkReviewResult(saved: 3, skipped: 0, unknown: false),
       ),
       '3件の却下を依頼しました。同期・Mac miniの判断待ちです。',
     );
     expect(
       bulkRejectMessage(
-        const BulkRejectResult(saved: 2, skipped: 1, unknown: false),
+        const BulkReviewResult(saved: 2, skipped: 1, unknown: false),
       ),
       contains('確認の後に変わった1件は依頼していません'),
     );
     expect(
       bulkRejectMessage(
-        const BulkRejectResult(saved: 0, skipped: 2, unknown: false),
+        const BulkReviewResult(saved: 0, skipped: 2, unknown: false),
       ),
       contains('依頼しませんでした'),
     );
     expect(
       bulkRejectMessage(
-        const BulkRejectResult(saved: 1, skipped: 0, unknown: true),
+        const BulkReviewResult(saved: 1, skipped: 0, unknown: true),
       ),
       allOf(contains('1件の却下を保存しました'), contains('保存結果が不明')),
     );
     expect(
       bulkRejectMessage(
-        const BulkRejectResult(
+        const BulkReviewResult(
           saved: 0,
           skipped: 0,
           unknown: false,

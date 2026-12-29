@@ -45,7 +45,7 @@ extension HubRecords on HubViewState {
             nextInset(
               Wrap(
                 spacing: 8,
-                runSpacing: 0,
+                runSpacing: 8,
                 children: [
                   for (final p in _places())
                     OutlinedButton(

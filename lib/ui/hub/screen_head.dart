@@ -82,27 +82,32 @@ extension HubScreenHead on HubViewState {
           constraints: BoxConstraints(minHeight: look.touch ? 48 : 40),
           child: Row(
             children: [
-              Flexible(
-                child: Text.rich(
-                  key: const Key('day-date'),
-                  TextSpan(
-                    text: monthDay(today),
-                    style: look.sectionStyle(),
-                    children: [
-                      if (!tight)
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text.rich(
+                        key: const Key('day-date'),
                         TextSpan(
-                          text: '\u2002${weekdayName(today)}',
-                          style: look.bodyStyle.copyWith(
-                            fontSize: look.row,
-                            color: look.sub,
-                          ),
+                          text: monthDay(today),
+                          style: look.sectionStyle(),
+                          children: [
+                            if (!tight)
+                              TextSpan(
+                                text: '\u2002${weekdayName(today)}',
+                                style: look.bodyStyle.copyWith(
+                                  fontSize: look.row,
+                                  color: look.sub,
+                                ),
+                              ),
+                          ],
                         ),
-                    ],
-                  ),
+                      ),
+                    ),
+                    guideMark,
+                  ],
                 ),
               ),
-              guideMark,
-              const Spacer(),
               ?_syncMark(iconOnly: tight),
               Transform.translate(
                 // 印の右端を、本文の右端にそろえる。
