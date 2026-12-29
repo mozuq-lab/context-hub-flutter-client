@@ -9,6 +9,7 @@ import '../../core/repository.dart';
 import '../../core/tags.dart';
 import '../../storage/basket_store.dart';
 import '../labels.dart';
+import '../look/look.dart';
 import '../notice.dart';
 import '../parts.dart';
 import '../save_checks.dart';
@@ -519,7 +520,7 @@ extension HubSearch on HubViewState {
     const preview = 5;
     final only = selectedKinds.length == 1 && selectedKinds.contains('done');
     final rows = only ? done.take(shown) : done.take(preview);
-    final mark = Theme.of(context).colorScheme.tertiaryContainer;
+    final mark = HubLook.of(context).hit;
     return [
       sectionHeading(
         '片付けた項目（${done.length}件）',

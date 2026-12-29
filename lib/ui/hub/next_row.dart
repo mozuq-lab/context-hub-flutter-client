@@ -6,6 +6,7 @@ import '../../core/next_list.dart';
 import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
 import '../labels.dart';
+import '../look/icons.dart';
 import '../look/look.dart';
 import '../look/marks.dart';
 import '../look/row.dart';
@@ -74,6 +75,20 @@ extension HubNextRow on HubViewState {
     return key != null && repo.itemRequestIdFor(key) != null;
   }
 
+  /// 今回の分を片付ける依頼を送って、反映を待っている定例か。
+  bool nextRoundSent(NextRow row) =>
+      row.item != null && repo.roundRequested(row.item!.key);
+
+  /// 送った依頼（片付ける・引き取る・今回の分）の、今の様子。Mac miniが受け取った後は取り消せないので、待っている間と分ける。
+  String nextSentLabel(NextRow row) {
+    final item = row.item, key = item?.key ?? row.entry?.itemKey;
+    final request = key == null
+        ? null
+        : repo.itemRequestIdFor(key) ??
+              (nextRoundSent(row) ? repo.scheduleRequestIdFor(key) : null);
+    return repo.requestReceived(request) ? '受け取り済み' : '反映待ち';
+  }
+
   /// 引き取った・新しいプロジェクトへ引き継ぐなど、反映されると今の一覧から外れる行か。
   bool nextLeaving(NextRow row) {
     final item = row.item;
@@ -95,9 +110,7 @@ extension HubNextRow on HubViewState {
   RingState nextRing(NextRow row, String today) {
     if (row.candidate) return RingState.candidate;
     final item = row.item;
-    if (nextLeaving(row) || (item != null && repo.roundRequested(item.key))) {
-      return RingState.sent;
-    }
+    if (nextLeaving(row) || nextRoundSent(row)) return RingState.sent;
     if (item != null) {
       if (item.delegated || item.waiting || blockedItem(repo, item)) {
         return RingState.waiting;
@@ -112,6 +125,15 @@ extension HubNextRow on HubViewState {
     }
     return RingState.own;
   }
+
+  /// 未解決の行の、ひし形の印の状態。
+  DiamondState nextDiamond(NextRow row, String today) => nextReported(row)
+      ? DiamondState.sent
+      : nextLate(row, today)
+      ? DiamondState.late
+      : row.item?.action ?? row.pending != null
+      ? DiamondState.own
+      : DiamondState.candidate;
 
   /// 丸を押したときの操作（完了・今回を完了・やることに確定）。押せない行ではnull。
   ({Key key, String label, VoidCallback? run})? nextTick(NextRow row) {
@@ -156,17 +178,7 @@ extension HubNextRow on HubViewState {
     if (row.question && !row.candidate) {
       return SizedBox.fromSize(
         size: look.ringBox,
-        child: Center(
-          child: DiamondMark(
-            nextReported(row)
-                ? DiamondState.done
-                : nextLate(row, today)
-                ? DiamondState.late
-                : row.item?.action ?? row.pending != null
-                ? DiamondState.own
-                : DiamondState.candidate,
-          ),
-        ),
+        child: Center(child: DiamondMark(nextDiamond(row, today))),
       );
     }
     final state = nextRing(row, today), tick = nextTick(row);
@@ -184,49 +196,47 @@ extension HubNextRow on HubViewState {
     );
   }
 
-  /// 右の列に出す短い語（期日・いつから待っているか・手間や場所）。[wide]は列を広く取るとき。
-  ({String text, bool late, bool wide})? nextWhen(NextRow row, String today) {
-    ({String text, bool late, bool wide}) plain(String text) =>
-        (text: text, late: false, wide: false);
+  /// 右の列に出す短い語（期日・いつから待っているか・手間や場所）。[wide]は列を広く取るとき、[due]は期日を出しているとき。
+  ({String text, bool late, bool wide, bool due})? nextWhen(
+    NextRow row,
+    String today,
+  ) {
+    ({String text, bool late, bool wide, bool due}) say(
+      String text, {
+      bool late = false,
+      bool wide = false,
+      bool due = false,
+    }) => (text: text, late: late, wide: wide, due: due);
     final item = row.item;
-    if (nextLeaving(row) || (item != null && repo.roundRequested(item.key))) {
-      return plain('反映待ち');
-    }
+    if (nextLeaving(row) || nextRoundSent(row)) return say(nextSentLabel(row));
     if (item != null && item.delegated) {
-      return (
-        text:
-            '${item.delegationTo ?? 'AI'}・${nextSince(item.delegationSince!, today)}',
-        late: false,
+      return say(
+        '${item.delegationTo ?? 'AI'}・${nextSince(item.delegationSince!, today)}',
         wide: true,
       );
     }
     if (item != null && item.waiting && !item.promised) {
       final since = nextSince(item.waitingSince!, today);
-      return (
-        text: item.waitingWho == null ? since : '${item.waitingWho}・$since',
-        late: false,
+      return say(
+        item.waitingWho == null ? since : '${item.waitingWho}・$since',
         wide: true,
       );
     }
-    if (item != null && blockedItem(repo, item)) return plain('先待ち');
+    if (item != null && blockedItem(repo, item)) return say('先待ち');
     if (item != null &&
         scheduleBucket(item.due, item.reviewAfter, today).hidden) {
-      return (
-        text: '${nextDate(item.reviewAfter!, today)}に見直す',
-        late: false,
-        wide: true,
-      );
+      return say('${nextDate(item.reviewAfter!, today)}に見直す', wide: true);
     }
     if (row.due case final due?) {
-      return (
-        text: nextDueLabel(due, today),
+      return say(
+        nextDueLabel(due, today),
         late: nextLate(row, today),
-        wide: false,
+        due: true,
       );
     }
     if (item == null) return null;
-    if (itemEffortLabels[item.effort] case final effort?) return plain(effort);
-    if (item.contexts.isNotEmpty) return plain('@${item.contexts.first}');
+    if (itemEffortLabels[item.effort] case final effort?) return say(effort);
+    if (item.contexts.isNotEmpty) return say('@${item.contexts.first}');
     return null;
   }
 
@@ -265,31 +275,72 @@ extension HubNextRow on HubViewState {
     ];
   }
 
-  /// 未解決の行の、区分の語（本体の行頭の「提案・判断待ち: 」など）。本人が足した問いと、区分のない行ではnull。
-  String? nextKind(NextRow row) {
-    if (row.item?.action ?? row.pending != null) return '自分で足した';
-    final label = row.item?.label ?? '';
-    return label.replaceFirst(RegExp(r'[:：]\s*$'), '').trim().nullIfEmpty;
+  /// 行の文が、誰のどんな文かを示す語（右の欄に出す）。AIが書いた文には、必ずAIのものと書く。
+  String nextOrigin(NextRow row) {
+    final item = row.item;
+    if (item?.delegated ?? false) return 'AIに任せたこと';
+    if (item?.action ?? row.pending != null) {
+      return row.question ? '自分で足した未解決' : '自分のやること';
+    }
+    if (_summary(row)) return 'AIの要約（未確認）';
+    if (item != null && item.label.startsWith('未確認')) return 'AIの推測（未確認）';
+    if (row.question) return 'AIが拾った未解決';
+    final record = row.memoId == null ? null : repo.inputRecord(row.memoId!),
+        name = row.candidate ? '候補' : '行';
+    return record == null
+        ? 'AIが拾った$name'
+        : record.origin == 'user-note'
+        ? 'AIがメモから拾った$name'
+        : 'AIの作業の記録から拾った$name';
   }
 
-  /// 行の読み上げ。文に続けて、状態・プロジェクト・日付を並べる。
-  String nextSpoken(NextRow row, String today, {bool project = true}) {
-    final item = row.item, when = nextWhen(row, today);
+  /// 長いメモの、AIの要約をそのまま出している行か。
+  bool _summary(NextRow row) =>
+      row.memo != null && !row.memo!.ownWords && row.text == row.memo!.text;
+
+  /// 未解決の行の、区分の語（本体の行頭の「提案・判断待ち: 」など）。画面の名前と同じ「未解決」は繰り返さない。
+  String? nextKind(NextRow row) {
+    if (row.item?.action ?? row.pending != null) return '自分で足した';
+    final label = (row.item?.label ?? '')
+        .replaceFirst(RegExp(r'[:：]\s*$'), '')
+        .trim();
+    return label == '未解決' ? null : label.nullIfEmpty;
+  }
+
+  /// 行の読み上げ。文に続けて、見えているものと同じ中身（種類・送った依頼・状態・プロジェクト・日付・添えた語・もとのメモ）を並べる。
+  /// [notes]は文の下に添えた語、[fresh]は前に見てから増えた行か、[source]は文の下に出したもとのメモ。
+  String nextSpoken(
+    NextRow row,
+    String today, {
+    bool project = true,
+    List<String> notes = const [],
+    bool fresh = false,
+    NextSource? source,
+  }) {
+    final item = row.item,
+        when = nextWhen(row, today),
+        round = nextRoundSent(row),
+        leaving = nextLeaving(row) || round;
     return [
       row.shown,
-      if (row.candidate) 'AIが拾った候補',
-      if (row.question && !row.candidate) '未解決',
-      if (item?.progressing ?? false) '取りかかり中',
-      if (item != null && item.waiting) '連絡待ち',
-      if (item != null && item.delegated) 'AIに任せた',
+      if (row.candidate) 'AIが拾った候補' else if (row.question) '未解決',
+      if (item != null && nextReported(row))
+        '${repo.itemRequestNameFor(item) ?? '完了'}を送りました'
+      else if (round)
+        '今回の分を送りました',
+      if (fresh) '前に見てから増えた行',
+      if (!leaving) ...[
+        if (item?.progressing ?? false) '取りかかり中',
+        if (item?.waiting ?? false) '連絡待ち',
+        if (item?.delegated ?? false) 'AIに任せた',
+      ],
       if (item != null && c.today.picked(item.key)) '今日の3つ',
       if (project) row.project?.title ?? 'プロジェクト未定',
-      if (row.due != null && when != null && !nextLeaving(row))
-        '期日 ${when.text}'
-      else
-        ?when?.text,
-      ...nextNotes(row, today),
-      if (nextPendingMark(row)) '反映待ち',
+      if (when != null) when.due ? '期日 ${when.text}' : when.text,
+      ...notes,
+      if (nextPendingMark(row) && !leaving) '反映待ち',
+      if (source != null)
+        '${source.own ? 'もとのメモ' : 'AIの作業の記録'}: ${source.text}',
     ].join('、');
   }
 
@@ -313,7 +364,7 @@ extension HubNextRow on HubViewState {
         when = nextWhen(row, today),
         focus = c.today,
         reported = nextLeaving(row),
-        picked = item != null && focus.picked(item.key),
+        picked = item != null && focus.picked(item.key) && !reported,
         source = row.candidate ? nextSource(row.memoId, item: row.text) : null,
         same =
             source != null &&
@@ -326,7 +377,22 @@ extension HubNextRow on HubViewState {
                 view.list.section == 'open'
             ? nextKind(row)
             : null,
-        notes = [?kind, if (same) '上と同じメモから', ...nextNotes(row, today)];
+        notes = [
+          ?kind,
+          if (row.candidate && _summary(row)) 'AIの要約',
+          if (same) '上と同じメモから',
+          ...nextNotes(row, today),
+        ],
+        fresh =
+            row.entry != null &&
+            (view.added[row.scope]?.contains(
+                  SeenItem.of(row.section, row.entry!)?.id,
+                ) ??
+                false),
+        // メモの文がそのまま候補になっているときは、同じ文を2回並べない。
+        memo = same || source?.text == row.shown
+            ? null
+            : source;
     return HubRow(
       key: row.pending != null
           ? Key('pending-action-${row.pending!.requestId}')
@@ -334,24 +400,31 @@ extension HubNextRow on HubViewState {
       mark: nextMark(row, today),
       text: row.shown,
       lines: 4,
+      focusNode: nextLine(row.id),
       onTap: () => pickNext(row, view),
-      semanticLabel: nextSpoken(row, today, project: project),
+      semanticLabel: nextSpoken(
+        row,
+        today,
+        project: project,
+        notes: notes,
+        fresh: fresh,
+        source: memo,
+      ),
       shape: view.shape,
       project: !project ? null : row.project?.title ?? 'プロジェクト未定',
       when: when?.text,
       wideWhen: when?.wide ?? false,
       late: when?.late ?? false,
       note: notes.isEmpty ? null : notes.join('・'),
-      fresh:
-          row.entry != null &&
-          (view.added[row.scope]?.contains(
-                SeenItem.of(row.section, row.entry!)?.id,
-              ) ??
-              false),
-      picked: picked && !reported,
-      // メモの文がそのまま候補になっているときは、同じ文を2回並べない。
-      memo: same || source?.text == row.shown ? null : source?.text,
-      memoOwn: source?.own ?? true,
+      fresh: fresh,
+      picked: picked,
+      // AIが書いた作業の記録の文は、自分の文と読み違えないよう、頭に書く。
+      memo: memo == null
+          ? null
+          : memo.own
+          ? memo.text
+          : 'AIの作業の記録: ${memo.text}',
+      memoOwn: memo?.own ?? true,
       sent: nextPendingMark(row),
       struck: reported && !row.candidate,
       selected: view.wide && row.id == nextPicked,
@@ -359,6 +432,7 @@ extension HubNextRow on HubViewState {
           ? null
           : (
               key: Key('today-hover-${nextTag(row)}'),
+              icon: HubIcons.sun,
               label: '今日やる',
               onPressed: focus.full
                   ? null

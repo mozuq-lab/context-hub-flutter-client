@@ -5,6 +5,9 @@ import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
 import '../dialogs/question_answer_dialog.dart';
+import '../look/buttons.dart';
+import '../look/look.dart';
+import '../look/phrase_text.dart';
 import '../parts.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
@@ -60,7 +63,7 @@ extension HubQuestions on HubViewState {
       ? '答えを依頼済み（反映待ち）'
       : 'あなたの答え待ち';
 
-  /// 行の下に添える、答えを待っている質問。押すと答えるダイアログを開く。依頼が反映待ちならそのことを示す。
+  /// 行の下に添える、答えを待っている質問と「答える」。依頼が反映待ちならそのことを示す。
   Widget questionLine(String scope, NowItemRef item, {bool merged = false}) {
     final tag = item.key.substring(0, 12);
     if (repo.answerRequestIdFor(item.key) != null) {
@@ -75,28 +78,22 @@ extension HubQuestions on HubViewState {
         !repo.questionAnswerable(item)) {
       return const SizedBox.shrink();
     }
-    final scheme = Theme.of(context).colorScheme;
-    return InkWell(
-      key: Key('question-label-$tag'),
-      onTap: busy ? null : () => answerItemQuestion(context, c, scope, item),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(Icons.help_outline, size: 14, color: scheme.primary),
-            const SizedBox(width: 4),
-            Expanded(
-              child: Text(
-                'AIからの質問: ${item.question!.text}',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: scheme.primary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
+    final text = item.question!.text;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          PhraseText('AIからの質問: $text', style: HubLook.of(context).bodyStyle),
+          HubLink(
+            '答える',
+            key: Key('question-label-$tag'),
+            semanticLabel: '答える: $text',
+            onPressed: busy
+                ? null
+                : () => answerItemQuestion(context, c, scope, item),
+          ),
+        ],
       ),
     );
   }

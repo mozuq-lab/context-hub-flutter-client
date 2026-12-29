@@ -76,7 +76,6 @@ class PhraseText extends Text {
     super.maxLines,
     super.overflow,
     super.textAlign,
-    super.semanticsLabel,
   });
 
   @override
@@ -87,7 +86,7 @@ class PhraseText extends Text {
       effective = effective.merge(const TextStyle(fontWeight: FontWeight.bold));
     }
     return Semantics(
-      label: semanticsLabel ?? data,
+      label: data,
       textDirection: Directionality.of(context),
       child: ExcludeSemantics(
         child: RichText(

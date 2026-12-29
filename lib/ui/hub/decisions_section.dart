@@ -6,6 +6,9 @@ import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
 import '../../storage/capture_service.dart' show CaptureResult;
+import '../look/buttons.dart';
+import '../look/look.dart';
+import '../look/phrase_text.dart';
 import '../notice.dart';
 import '../undo.dart';
 import '../parts.dart';
@@ -191,78 +194,72 @@ extension HubDecisions on HubViewState {
     }
     final repeat = repo.decisionRepeatFor(project.id, item);
     if (repeat == null) return const SizedBox.shrink();
-    final scheme = Theme.of(context).colorScheme,
+    final look = HubLook.of(context),
         d = repeat.decision,
         tag = item.key.substring(0, 12),
         replied = repo.decisionReplyRequestFor(item.key),
         reported = repo.itemRequestIdFor(item.key) != null;
     if (replied?.action == 'different') return const SizedBox.shrink();
-    return Container(
+    final before = [
+      if (d.chosen != null) '前の問い: ${clip(d.question, 120)}',
+      if (d.reason != null) '理由: ${d.reason}',
+      if (d.passed.isNotEmpty) '見送った案: ${d.passed.join('・')}',
+      ?d.checkText,
+    ];
+    return Padding(
       key: Key('decision-repeat-$tag'),
-      margin: const EdgeInsets.only(top: 6),
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
-      decoration: BoxDecoration(
-        color: scheme.secondaryContainer.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.only(top: 6),
+      child: HubNote(
         children: [
-          Text(
+          PhraseText(
             repeat.text(hubToday()),
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-              color: scheme.onSecondaryContainer,
+            style: look.noteStyle.copyWith(
+              color: look.ink,
+              fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 2),
-          SelectableText(
-            [
-              if (d.chosen != null) '前の問い: ${clip(d.question, 120)}',
-              if (d.reason != null) '理由: ${d.reason}',
-              if (d.passed.isNotEmpty) '見送った案: ${d.passed.join('・')}',
-              ?d.checkText,
-            ].join('\n'),
-            style: const TextStyle(fontSize: 13),
-          ),
-          if (reported)
-            const SizedBox(height: 4)
-          else if (replied != null)
+          if (before.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            SelectableText(before.join('\n'), style: look.bodyStyle),
+          ],
+          if (!reported)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text(
-                '「${decisionMarkActionLabels[replied.action]}」を依頼済み（反映待ち）',
-                style: noteStyle(context),
-              ),
-            )
-          else
-            Wrap(
-              spacing: 4,
-              children: [
-                TextButton(
-                  key: Key('decision-keep-$tag'),
-                  onPressed: busy
-                      ? null
-                      : () => _keepDecision(project, item, repeat),
-                  child: const Text('前の結論のまま（解決にする）'),
-                ),
-                if (!repeat.revisiting)
-                  TextButton(
-                    key: Key('decision-revisit-$tag'),
-                    onPressed: busy
-                        ? null
-                        : () => _reply(project, item, repeat, 'revisit'),
-                    child: const Text('考え直す'),
-                  ),
-                TextButton(
-                  key: Key('decision-different-$tag'),
-                  onPressed: busy
-                      ? null
-                      : () => _reply(project, item, repeat, 'different'),
-                  child: const Text('別の問い'),
-                ),
-              ],
+              padding: EdgeInsets.only(top: look.touch ? 0 : 4),
+              child: replied != null
+                  ? Text(
+                      '「${decisionMarkActionLabels[replied.action]}」を依頼済み（反映待ち）',
+                      style: look.noteStyle,
+                    )
+                  : Wrap(
+                      spacing: 18,
+                      runSpacing: 2,
+                      children: [
+                        HubLink(
+                          '前の結論のまま（解決にする）',
+                          key: Key('decision-keep-$tag'),
+                          onPressed: busy
+                              ? null
+                              : () => _keepDecision(project, item, repeat),
+                        ),
+                        if (!repeat.revisiting)
+                          HubLink(
+                            '考え直す',
+                            key: Key('decision-revisit-$tag'),
+                            onPressed: busy
+                                ? null
+                                : () =>
+                                      _reply(project, item, repeat, 'revisit'),
+                          ),
+                        HubLink(
+                          '別の問い',
+                          key: Key('decision-different-$tag'),
+                          onPressed: busy
+                              ? null
+                              : () =>
+                                    _reply(project, item, repeat, 'different'),
+                        ),
+                      ],
+                    ),
             ),
         ],
       ),
@@ -323,7 +320,7 @@ extension HubDecisions on HubViewState {
           keeping: repeat,
         );
       },
-      '前の結論のまま、解決にする報告を保存しました。Mac miniで処理されると現状に反映されます。',
+      '前の結論のまま、「${clip(item.display, 40)}」を解決にしました。',
       reported: reportedItem(project.id, item),
       also: also,
     );

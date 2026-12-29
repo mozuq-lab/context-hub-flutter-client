@@ -4,6 +4,7 @@ import 'focus_block.dart';
 import 'icons.dart';
 import 'look.dart';
 import 'phrase_text.dart';
+import 'tap.dart';
 
 /// 押せる文字。地も枠も付けず、下線だけで押せることを示す。
 class HubLink extends StatelessWidget {
@@ -14,50 +15,47 @@ class HubLink extends StatelessWidget {
     this.size,
     this.color,
     this.semanticLabel,
-    this.focusNode,
   });
   final String label;
   final VoidCallback? onPressed;
   final double? size;
   final Color? color;
+
+  /// 読み上げの名前。見えている文字で始める（声で押すときに、見えている文字を言えば届くように）。
   final String? semanticLabel;
-  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) {
     final look = HubLook.of(context);
-    final style = look.bodyStyle.copyWith(
-      fontSize: size ?? look.body,
-      height: 1.5,
-      color: onPressed == null ? look.mute : color ?? look.ink,
-    );
-    return Semantics(
-      button: true,
-      enabled: onPressed != null,
+    return HubTap(
+      onTap: onPressed,
+      radius: 4,
       label: semanticLabel,
-      excludeSemantics: semanticLabel != null,
-      onTap: semanticLabel == null ? null : onPressed,
-      child: InkWell(
-        onTap: onPressed,
-        focusNode: focusNode,
-        borderRadius: BorderRadius.circular(4),
-        child: ConstrainedBox(
-          // 指で押す端末では、押せる高さを48より小さくしない。
-          constraints: BoxConstraints(minHeight: look.touch ? 48 : 28),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            widthFactor: 1,
-            heightFactor: 1,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(
-                    color: onPressed == null ? look.line2 : look.thread,
-                    width: 1.5,
-                  ),
+      child: ConstrainedBox(
+        // 指で押す端末では、押せる高さを48より小さくしない。短い語（「答える」など）でも、幅を48より小さくしない。
+        constraints: look.touch
+            ? const BoxConstraints(minWidth: 48, minHeight: 48)
+            : const BoxConstraints(minHeight: 28),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          widthFactor: 1,
+          heightFactor: 1,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: onPressed == null ? look.line2 : look.thread,
+                  width: 1.5,
                 ),
               ),
-              child: Text(label, style: style),
+            ),
+            child: Text(
+              label,
+              style: look.bodyStyle.copyWith(
+                fontSize: size ?? look.body,
+                height: 1.5,
+                color: onPressed == null ? look.mute : color ?? look.ink,
+              ),
             ),
           ),
         ),
@@ -66,15 +64,13 @@ class HubLink extends StatelessWidget {
   }
 }
 
-/// 節の見出し。右に件数や操作を置ける。
+/// 節の見出し。
 class HubSection extends StatelessWidget {
   const HubSection(
     this.title, {
     super.key,
     this.count,
     this.note,
-    this.trailing,
-    this.size,
     this.onPressed,
   });
   final String title;
@@ -84,8 +80,6 @@ class HubSection extends StatelessWidget {
 
   /// 見出しの隣に小さく出す補足。
   final String? note;
-  final Widget? trailing;
-  final double? size;
 
   /// 押せる見出し（プロジェクトの画面を開くなど）。
   final VoidCallback? onPressed;
@@ -98,7 +92,7 @@ class HubSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
       children: [
-        Flexible(child: PhraseText(title, style: look.sectionStyle(size))),
+        Flexible(child: PhraseText(title, style: look.sectionStyle())),
         if (count != null) ...[
           const SizedBox(width: 10),
           Text('$count', style: look.numberStyle),
@@ -111,36 +105,25 @@ class HubSection extends StatelessWidget {
     );
     return ConstrainedBox(
       constraints: BoxConstraints(minHeight: look.touch ? 32 : 28),
-      child: Row(
-        children: [
-          Expanded(
-            child: Semantics(
-              header: true,
-              button: onPressed != null,
-              child: onPressed == null
-                  ? text
-                  : Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: InkWell(
-                        onTap: onPressed,
-                        borderRadius: BorderRadius.circular(6),
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            minHeight: look.touch ? 48 : 28,
-                          ),
-                          child: Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            widthFactor: 1,
-                            heightFactor: 1,
-                            child: text,
-                          ),
-                        ),
-                      ),
-                    ),
-            ),
-          ),
-          ?trailing,
-        ],
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        heightFactor: 1,
+        child: onPressed == null
+            ? Semantics(header: true, child: text)
+            : HubTap(
+                onTap: onPressed,
+                radius: 6,
+                header: true,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: look.touch ? 48 : 28),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    widthFactor: 1,
+                    heightFactor: 1,
+                    child: text,
+                  ),
+                ),
+              ),
       ),
     );
   }
@@ -176,41 +159,42 @@ class HubSegments<T> extends StatelessWidget {
         dark = Theme.of(context).brightness == Brightness.dark;
     Widget segment(int i, T value, String text) {
       final on = value == selected;
-      return Semantics(
-        inMutuallyExclusiveGroup: true,
+      return HubTap(
+        key: name == null ? null : Key('$name-$i'),
+        onTap: onChanged == null ? null : () => onChanged!(value),
+        radius: look.r1,
+        oneOf: true,
         selected: on,
-        button: true,
-        child: InkWell(
-          key: name == null ? null : Key('$name-$i'),
-          onTap: onChanged == null ? null : () => onChanged!(value),
-          borderRadius: BorderRadius.circular(look.r1),
-          // 押せる範囲は、選んだ側の地のまわりの余白まで含める。
-          child: Padding(
-            padding: const EdgeInsets.all(2),
-            child: Ink(
-              decoration: BoxDecoration(
-                color: on ? (dark ? const Color(0xff343745) : look.card) : null,
-                borderRadius: BorderRadius.circular(look.r1 - 2),
-                boxShadow: on && !dark
-                    ? const [
-                        BoxShadow(
-                          color: Color(0x24141628),
-                          blurRadius: 2,
-                          offset: Offset(0, 1),
-                        ),
-                      ]
-                    : null,
-              ),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: look.touch ? 44 : 28),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 13,
-                    vertical: 2,
-                  ),
-                  child: Center(
-                    widthFactor: 1,
-                    heightFactor: 1,
+        // 押せる範囲は、選んだ側の地のまわりの余白まで含める。
+        child: Padding(
+          padding: const EdgeInsets.all(2),
+          child: Ink(
+            decoration: BoxDecoration(
+              color: on ? look.raised : null,
+              borderRadius: BorderRadius.circular(look.r1 - 2),
+              boxShadow: on && !dark
+                  ? [
+                      BoxShadow(
+                        color: HubLook.shade.withValues(alpha: .14),
+                        blurRadius: 2,
+                        offset: const Offset(0, 1),
+                      ),
+                    ]
+                  : null,
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: look.touch ? 44 : 28),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 13,
+                  vertical: 2,
+                ),
+                child: Center(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  // 入りきらないときは、切らずに小さくする（件数が途中で切れると、別の数に見えるため）。
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
                     child: Text(
                       text,
                       maxLines: 1,
@@ -284,52 +268,62 @@ class HubFold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final look = HubLook.of(context), touch = look.touch;
+    final look = HubLook.of(context),
+        touch = look.touch,
+        scale = MediaQuery.textScalerOf(context).scale(10) / 10;
+    final text = PhraseText(title, style: look.rowStyle),
+        small = note == null
+            ? null
+            : Text(
+                note!,
+                style: look.numberStyle.copyWith(color: late ? look.shu : null),
+              );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Semantics(
-          button: true,
+        HubTap(
+          key: tapKey,
+          onTap: () => onChanged(!open),
+          radius: look.r1,
           expanded: open,
-          child: InkWell(
-            key: tapKey,
-            onTap: () => onChanged(!open),
-            borderRadius: BorderRadius.circular(look.r1),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: touch ? 48 : 36),
-              // 印の中心と文の頭を、丸の付いた行にそろえる。
-              child: Padding(
-                padding: touch
-                    ? const EdgeInsets.fromLTRB(16, 10, 14, 10)
-                    : const EdgeInsets.fromLTRB(12, 5, 10, 5),
-                child: Row(
-                  children: [
-                    RotatedBox(
-                      quarterTurns: open ? 1 : 0,
-                      child: HubIcon(
-                        HubIcons.forward,
-                        size: 16,
-                        color: look.sub,
-                      ),
-                    ),
-                    SizedBox(width: touch ? 16 : 14),
-                    Expanded(child: PhraseText(title, style: look.rowStyle)),
-                    if (note != null) ...[
-                      const SizedBox(width: 12),
-                      Flexible(
-                        flex: 0,
-                        child: Text(
-                          note!,
-                          textAlign: TextAlign.end,
-                          style: look.numberStyle.copyWith(
-                            color: late ? look.shu : null,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: touch ? 48 : 36),
+            // 印の中心と文の頭を、丸の付いた行にそろえる。
+            child: Padding(
+              padding: touch
+                  ? const EdgeInsets.fromLTRB(16, 10, 14, 10)
+                  : const EdgeInsets.fromLTRB(12, 5, 10, 5),
+              child: Row(
+                children: [
+                  RotatedBox(
+                    quarterTurns: open ? 1 : 0,
+                    child: HubIcon(HubIcons.forward, size: 16, color: look.sub),
+                  ),
+                  SizedBox(width: touch ? 16 : 14),
+                  Expanded(
+                    child: small == null
+                        ? text
+                        : LayoutBuilder(
+                            // 幅が狭いときと文字を大きくしたときは、補足が見出しの場所を取らないよう、下に置く。
+                            builder: (context, box) =>
+                                box.maxWidth < 260 * scale
+                                ? Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [text, small],
+                                  )
+                                : Row(
+                                    children: [
+                                      Expanded(child: text),
+                                      const SizedBox(width: 12),
+                                      small,
+                                    ],
+                                  ),
                           ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -369,51 +363,46 @@ class HubOperation extends StatelessWidget {
             : selected
             ? look.acc
             : look.ink;
-    return Semantics(
-      button: true,
-      enabled: onPressed != null,
-      selected: selected,
-      label: semanticLabel ?? label,
-      excludeSemantics: true,
-      onTap: onPressed,
-      child: Material(
-        color: selected ? look.sel : look.card,
-        shape: RoundedRectangleBorder(
-          borderRadius: radius,
-          side: BorderSide(color: selected ? look.acc : look.line2),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onPressed,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: look.touch ? 62 : 58),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconTheme(
-                    data: IconThemeData(
-                      color: onPressed == null
-                          ? look.mute
-                          : selected
-                          ? look.acc
-                          : look.sub,
-                      size: 20,
-                    ),
-                    child: icon,
+    return Material(
+      color: selected ? look.sel : look.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: BorderSide(color: selected ? look.acc : look.line2),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: HubTap(
+        onTap: onPressed,
+        radius: look.r1,
+        selected: selected,
+        label: semanticLabel ?? label,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: look.touch ? 62 : 58),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconTheme(
+                  data: IconThemeData(
+                    color: onPressed == null
+                        ? look.mute
+                        : selected
+                        ? look.acc
+                        : look.sub,
+                    size: 20,
                   ),
-                  const SizedBox(height: 4),
-                  PhraseText(
-                    label,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: look.noteStyle.copyWith(color: color, height: 1.3),
-                  ),
-                ],
-              ),
+                  child: icon,
+                ),
+                const SizedBox(height: 4),
+                PhraseText(
+                  label,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: look.noteStyle.copyWith(color: color, height: 1.3),
+                ),
+              ],
             ),
           ),
         ),

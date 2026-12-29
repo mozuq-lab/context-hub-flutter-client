@@ -39,6 +39,12 @@ Widget host(Widget child, {Brightness brightness = Brightness.light}) =>
       home: Scaffold(body: child),
     );
 
+/// 折り返しのモデルが入っていないアプリ。
+class _NoModel extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) async => throw FlutterError('ありません');
+}
+
 void main() {
   group('色', () {
     for (final brightness in Brightness.values) {
@@ -165,6 +171,17 @@ void main() {
       expect(tester.getSize(find.byType(PhraseText)).width, wide);
     });
 
+    testWidgets('区切りのモデルを読めなくても、文はそのまま出し、後から読み直せる', (tester) async {
+      await tester.runAsync(() => Phrases.load(_NoModel()));
+      const text = '今日は良い天気ですね。';
+      expect(Phrases.split(text), [text]);
+      await tester.pumpWidget(host(const PhraseText(text)));
+      expect(find.text(text), findsOneWidget);
+      expect(drawn(tester), text);
+      await tester.runAsync(Phrases.load);
+      expect(Phrases.split(text), hasLength(3));
+    });
+
     testWidgets('狭い幅では、文節の切れ目で折り返す', (tester) async {
       await tester.runAsync(Phrases.load);
       const text = '今日は良い天気ですね。';
@@ -280,6 +297,27 @@ void main() {
         ),
         isFalse,
       );
+    });
+
+    testWidgets('左下の印からも、画面を移らずに変えられる', (tester) async {
+      final (c, access) = await open(tester);
+      await c.useSample();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('nav-look')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('look-panel')), findsOne);
+      await tester.tap(find.byKey(const Key('panel-look-brightness-2')));
+      await tester.pumpAndSettle();
+      expect(app(tester).themeMode, ThemeMode.dark);
+      expect(
+        (jsonDecode(access.states['settings.json']!) as Map)['look'],
+        containsPair('brightness', 'dark'),
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('look-panel')), findsNothing);
+      expect(find.byKey(const Key('settings-brightness-2')), findsNothing);
+      expect(tester.takeException(), isNull);
     });
 
     test('知らない値は、はじめの設定として扱う', () {

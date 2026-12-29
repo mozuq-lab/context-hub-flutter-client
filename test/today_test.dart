@@ -12,6 +12,7 @@ import 'package:context_hub_client/core/parser.dart' show parseMarkdown;
 import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'next_actions_test.dart' show multiProjectFiles;
+import 'next_vault.dart' show ownRows;
 import 'project_pins_test.dart' show FailingStateAccess;
 import 'blocks_day_close_withdraw_test.dart' show nextKey;
 import 'item_detail_test.dart' show itemRecord;
@@ -238,7 +239,7 @@ void main() {
   });
 
   test('ホーム画面ウィジェットは、今日の3つに選んだ次の一手を先に出す', () {
-    final repo = HubRepository(fixture(multiProjectFiles()));
+    final repo = HubRepository(fixture(ownRows(multiProjectFiles())));
     const settings = HomeWidgetSettings(showText: true);
     expect(homeWidgetContent(repo, settings: settings)['lines'], [
       '設定画面を作る。（別のアプリ）',
@@ -251,7 +252,9 @@ void main() {
       homeWidgetContent(
         repo,
         settings: settings,
-        focus: [TodayPick('context-hub', chosen.key, chosen.text)],
+        focus: TodayFocus(
+          picks: [TodayPick('context-hub', chosen.key, chosen.text)],
+        ),
       )['lines'],
       ['サンプルの検索を確認する。（AI Context Hub）', '設定画面を作る。（別のアプリ）'],
     );

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'look/look.dart';
+
 /// 画面の共通の部品。どの画面も同じ見出し・余白・面の作法で並べるために使う。
 
 /// 本文の一覧の余白。狭い画面では、右下の「メモを追加」に最後の行が隠れないよう下を空ける。
@@ -8,7 +10,7 @@ EdgeInsets pagePadding(BuildContext context) {
   final width = MediaQuery.sizeOf(context).width;
   return width < 600
       ? const EdgeInsets.fromLTRB(16, 20, 16, 96)
-      : width < 820
+      : width < hubWideWindow
       ? const EdgeInsets.fromLTRB(28, 28, 28, 96)
       : const EdgeInsets.fromLTRB(40, 32, 40, 48);
 }

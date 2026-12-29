@@ -1,13 +1,19 @@
+import 'dart:convert';
+
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/intake_features.dart'
     show unassignedScope;
 import 'package:context_hub_client/core/models.dart';
+import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/hub/next_row.dart' show nextDate;
+import 'package:context_hub_client/ui/look/buttons.dart';
 import 'package:context_hub_client/ui/look/row.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'due_load_worked_test.dart' show withDueLoad;
 import 'nav_helpers.dart';
 import 'next_access.dart';
 import 'next_vault.dart';
@@ -82,7 +88,8 @@ void main() {
     testWidgets('AIが拾った行には、もとのメモを添え、押すと記録を開く', (tester) async {
       await startNext(tester, seeds);
       await openRow(tester, find.byKey(Key('next-row-${seedTag(seeds, 2)}')));
-      expect(find.text('AIがメモから拾った候補'), findsOne);
+      // 作業の記録から拾った行を、自分のメモから拾ったものと読み違えない。
+      expect(find.text('AIの作業の記録から拾った候補'), findsOne);
       final source = find.byKey(const Key('source-record'));
       expect(source, findsOne);
       await press(tester, source);
@@ -399,7 +406,7 @@ void main() {
       access.broken = true;
       await submit('電池を買う');
       expect(access.requests, isEmpty);
-      expect(find.textContaining('書いた文は、欄に残してあります。'), findsOne);
+      expect(find.textContaining('書いた文は、「次の一手」の欄に残してあります。'), findsOne);
       expect(written(), '電池を買う');
       expect(tester.takeException(), isNull);
     });
@@ -501,6 +508,137 @@ void main() {
       await press(tester, find.byKey(const Key('effort-filter-none')));
       expect(find.text('15分のもの'), findsNothing);
       expect(find.text('何も付けていないもの'), findsOne);
+      await press(tester, find.byKey(const Key('effort-filter-all')));
+      await press(tester, find.byKey(const Key('context-filter-none')));
+      expect(find.text('電話のもの'), findsNothing);
+      expect(find.text('何も付けていないもの'), findsOne);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('期日が重なる日を押すと、その日の行と、一覧には並ばないものを分けて出す', (tester) async {
+      final busy = _day(2),
+          many = [
+            Seed('会場に電話する', marks: {...dueMark(busy), 'effort': 'hour'}),
+            Seed('掲示の文面を決める', marks: dueMark(busy)),
+            Seed('席の並べ方を決める', kind: SeedKind.question, marks: dueMark(busy)),
+            Seed('次の会の議題', marks: dueMark(_day(3))),
+          ];
+      await startNext(
+        tester,
+        many,
+        change: (files) => withDueLoad(files, maxItems: 2),
+      );
+      final link = find.byKey(Key('next-due-load-$busy'));
+      expect(
+        tester.widget<HubLink>(link).label,
+        '${nextDate(busy, hubToday(), weekday: true)} 3件・手間 約1時間（目安なし2件）',
+      );
+      expect(find.byKey(Key('next-due-load-${_day(3)}')), findsNothing);
+      expect(find.byKey(const Key('next-due-load-rule')), findsNothing);
+      await press(tester, link);
+      expect(find.text('会場に電話する'), findsOne);
+      expect(find.text('掲示の文面を決める'), findsOne);
+      expect(find.text('次の会の議題'), findsNothing);
+      expect(find.byKey(const Key('next-due-load-rule')), findsOne);
+      // 件数に入っている未解決の問いは、まとめて下に出す（3件のうち2件しか見えない、とならないように）。
+      expect(find.byKey(const Key('next-due-rest')), findsOne);
+      final rest = find.byKey(Key('next-due-rest-${seedTag(many, 2)}'));
+      expect(
+        find.descendant(of: rest, matching: find.text('席の並べ方を決める')),
+        findsOne,
+      );
+      expect(
+        find.descendant(of: rest, matching: find.textContaining('未解決')),
+        findsOne,
+      );
+      await press(tester, find.byKey(const Key('next-day-clear')));
+      expect(find.byKey(const Key('next-due-rest')), findsNothing);
+      expect(find.text('次の会の議題'), findsOne);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('並べ方', () {
+    final moved = '${_day(-30)}T09:00:00+09:00',
+        projects = {
+          'garden': (title: '庭の手入れ', moved: moved),
+          'trip': (title: '旅の計画', moved: moved),
+          'quiet': (title: 'まだ何もないもの', moved: '${_day(-1)}T09:00:00+09:00'),
+        };
+    final seeds = [
+      const Seed('会場に電話する'),
+      const Seed('柵を直す', project: 'garden'),
+      const Seed('苗を選ぶ', project: 'garden'),
+      const Seed('宿を探す', project: 'trip'),
+      const Seed('駐車場は足りるか', kind: SeedKind.unverified),
+    ];
+    Map<String, String> fresh(Map<String, String> files) => {
+      ...files,
+      '10_projects/context-hub/NOW.md': files['10_projects/context-hub/NOW.md']!
+          .replaceFirst(
+            RegExp(r'last_evidence_at: .*'),
+            'last_evidence_at: ${_day(-1)}T09:00:00+09:00',
+          ),
+    };
+
+    testWidgets('止まっているプロジェクトは1つを1行に畳み、開くと行が並ぶ', (tester) async {
+      await startNext(tester, seeds, projects: projects, change: fresh);
+      expect(find.byKey(const Key('next-stale')), findsOne);
+      expect(find.text('会場に電話する'), findsOne);
+      final garden = find.byKey(const Key('next-stale-garden'));
+      expect(garden, findsOne);
+      expect(find.byKey(const Key('next-stale-trip')), findsOne);
+      expect(find.byKey(const Key('next-stale-context-hub')), findsNothing);
+      expect(find.text('30日前・2件'), findsOne);
+      expect(find.text('柵を直す'), findsNothing);
+      await press(tester, garden);
+      expect(find.text('柵を直す'), findsOne);
+      expect(find.text('苗を選ぶ'), findsOne);
+      expect(find.text('宿を探す'), findsNothing);
+      await press(tester, garden);
+      expect(find.text('柵を直す'), findsNothing);
+      // 次の一手が1つもないプロジェクトは、名前だけを終わりに添える。
+      expect(
+        tester.widget<Text>(find.byKey(const Key('next-empty-projects'))).data,
+        '次の一手がないプロジェクト: まだ何もないもの',
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('未解決から、候補へ移したAIの読み取りを開ける', (tester) async {
+      await startNext(tester, seeds, projects: projects, change: fresh);
+      await press(tester, find.byKey(const Key('next-section-1')));
+      expect(find.text('駐車場は足りるか'), findsNothing);
+      final moved = find.byKey(const Key('next-moved-candidates'));
+      expect(tester.widget<HubLink>(moved).label, contains('AIの読み取り1件'));
+      await press(tester, moved);
+      expect(find.byKey(const Key('next-candidates-note')), findsOne);
+      expect(find.text('駐車場は足りるか'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('候補を分けたことの知らせは、閉じたら次からは出さない', (tester) async {
+      final (c, access) = await startNext(tester, seeds, projects: projects);
+      final intro = find.byKey(const Key('next-intro'));
+      expect(intro, findsOne);
+      await press(tester, find.byKey(const Key('next-intro-close')));
+      expect(intro, findsNothing);
+      // 端末に覚えるので、開き直しても出ない。
+      final again = HubController(
+        access,
+        sampleLoader: () async => access.files,
+      );
+      addTearDown(again.dispose);
+      await tester.pumpWidget(
+        ContextHubApp(key: UniqueKey(), controller: again),
+      );
+      await tester.pumpAndSettle();
+      await again.useSample();
+      again.openPage('next');
+      await tester.pumpAndSettle();
+      expect(find.text('会場に電話する'), findsOne);
+      expect(intro, findsNothing);
+      expect(c.readNotes, contains(HubController.nextIntro));
       expect(tester.takeException(), isNull);
     });
   });
@@ -543,6 +681,60 @@ void main() {
       expect(find.semantics.byLabel('完了にする: 申請書を出す'), findsOne);
       expect(find.semantics.byLabel('やることに確定: 庭の柵を直す'), findsOne);
       semantics.dispose();
+    });
+  });
+
+  group('今日の3つ', () {
+    const seeds = [
+      Seed('掲示の文面を決める'),
+      Seed('会場に電話する'),
+      Seed('庭の柵を直す', kind: SeedKind.summary),
+    ];
+    final picks = find.byKey(const Key('next-today')),
+        carry = find.byKey(const Key('next-today-carry'));
+
+    testWidgets('見出しの下に選んだ数を出し、押すとホームを開く', (tester) async {
+      await startNext(tester, seeds);
+      expect(picks, findsNothing);
+      await openNextRow(tester, seedTag(seeds, 0));
+      await press(tester, find.byKey(Key('today-${seedTag(seeds, 0)}')));
+      expect(tester.widget<HubLink>(picks).label, '今日の3つ 1/3');
+      expect(carry, findsNothing);
+      await press(tester, picks);
+      expect(topTitle(tester), 'ホーム');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('日付が変わると持ち越しの数を出し、選んでいたAIの行も候補へ戻さない', (tester) async {
+      final (c, access) = await startNext(tester, seeds);
+      expect(_count(tester), 2);
+      await c.setToday('context-hub', seedKey(seeds, 2), true);
+      await tester.pumpAndSettle();
+      expect(_count(tester), 3);
+      // 前の日に選んだことにして、アプリを開き直す。
+      final saved = jsonDecode(access.states['settings.json']!) as Map;
+      ((saved['today'] as Map).values.single as Map)['date'] = '2000-01-01';
+      access.states['settings.json'] = jsonEncode(saved);
+      final next = HubController(
+        access,
+        sampleLoader: () async => access.files,
+      );
+      addTearDown(next.dispose);
+      await tester.pumpWidget(
+        ContextHubApp(key: UniqueKey(), controller: next),
+      );
+      await tester.pumpAndSettle();
+      await next.useSample();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('nav-next')));
+      await tester.pumpAndSettle();
+      expect(picks, findsNothing);
+      expect(tester.widget<HubLink>(carry).label, '前の日からの持ち越し 1件');
+      expect(_count(tester), 3);
+      expect(find.byKey(const Key('next-pane-candidates')), findsNothing);
+      await press(tester, carry);
+      expect(find.byKey(const Key('today-carry')), findsOne);
+      expect(tester.takeException(), isNull);
     });
   });
 
@@ -604,6 +796,17 @@ void main() {
       await openCandidates(tester);
       await check();
       semantics.dispose();
+    });
+
+    testWidgets('上の帯に再読込の印がない「次の一手」では、下へ引いて読み直す', (tester) async {
+      final (_, access) = await startNext(tester, seeds, size: _phone);
+      expect(find.byTooltip('再読込'), findsNothing);
+      access.files = nextVault(const [Seed('掲示の文面を決める'), Seed('椅子を借りる')]);
+      await tester.fling(find.text('掲示の文面を決める'), const Offset(0, 400), 1000);
+      await tester.pumpAndSettle();
+      expect(find.text('椅子を借りる'), findsOne);
+      expect(find.text('会場に電話する'), findsNothing);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('候補の一覧は、戻る操作で「次の一手」へ戻る', (tester) async {

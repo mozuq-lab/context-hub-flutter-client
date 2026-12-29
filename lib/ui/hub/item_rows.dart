@@ -5,6 +5,7 @@ import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
 import '../labels.dart';
+import '../look/buttons.dart';
 import '../markdown_view.dart';
 import '../parts.dart';
 import 'hub_common.dart';
@@ -93,10 +94,7 @@ extension HubItemRows on HubViewState {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          action.display,
-          style: const TextStyle(fontSize: 15),
-        ),
+        Text(action.display, style: const TextStyle(fontSize: 15)),
         Text(
           [
             '反映待ち（${intakeStateLabel(action.state)}）',
@@ -110,70 +108,28 @@ extension HubItemRows on HubViewState {
 
   /// AIが「片付いたかも」と示した根拠。完了にするかは本人が決める。
   Widget hintBox(HubProject project, NowItemRef item, NowItemHint hint) {
-    final scheme = Theme.of(context).colorScheme,
-        memo = repo.inputRecord(hint.inputId),
-        pending = repo.hintDismissRequestIdFor(item.key, hint.inputId) != null,
-            // 完了・解決を報告済みなら、見送りは不要。
-            reported =
-            repo.itemRequestIdFor(item.key) != null;
-    return Container(
-      key: Key('hint-${item.key.substring(0, 12)}-${hint.inputId}'),
-      margin: const EdgeInsets.only(top: 6),
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
-      decoration: BoxDecoration(
-        color: scheme.secondaryContainer.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '片付いたかも（AIの推定・未確認）',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-              color: scheme.onSecondaryContainer,
+    final tag = item.key.substring(0, 12);
+    return askBox(
+      key: Key('hint-$tag-${hint.inputId}'),
+      title: '片付いたかも（AIの推測）',
+      quote: hint.quote,
+      memo: repo.inputRecord(hint.inputId),
+      memoKey: const Key('hint-memo'),
+      answers: [
+        // 完了・解決を報告済みなら、見送りは要らない。
+        if (repo.itemRequestIdFor(item.key) == null)
+          if (repo.hintDismissRequestIdFor(item.key, hint.inputId) != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Text('見送り済み（反映待ち）', style: noteStyle(context)),
+            )
+          else
+            HubLink(
+              'まだ終わっていない',
+              key: Key('dismiss-hint-$tag'),
+              onPressed: busy ? null : () => dismissHint(project, item, hint),
             ),
-          ),
-          const SizedBox(height: 2),
-          SelectableText(
-            '「${hint.quote}」',
-            style: const TextStyle(fontSize: 13),
-          ),
-          Wrap(
-            spacing: 8,
-            children: [
-              if (memo != null)
-                TextButton.icon(
-                  key: const Key('hint-memo'),
-                  onPressed: () => open(memo.id),
-                  icon: const Icon(Icons.article_outlined, size: 15),
-                  label: Text(
-                    memo.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              if (reported)
-                const SizedBox.shrink()
-              else if (pending)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Text('見送り済み（反映待ち）', style: noteStyle(context)),
-                )
-              else
-                TextButton.icon(
-                  key: Key('dismiss-hint-${item.key.substring(0, 12)}'),
-                  onPressed: busy
-                      ? null
-                      : () => dismissHint(project, item, hint),
-                  icon: const Icon(Icons.close, size: 15),
-                  label: const Text('まだ終わっていない'),
-                ),
-            ],
-          ),
-        ],
-      ),
+      ],
     );
   }
 
@@ -308,76 +264,50 @@ extension HubItemRows on HubViewState {
   ) {
     final key = item.key;
     final scheduling = repo.scheduleRequestIdFor(key) != null,
-            // 手間の目安。依頼が反映待ちの間は出さない。
-            effortPending =
-            repo.effortRequestIdFor(key) != null,
-        effort = repo.intakeFeatures.effort && !project.merged,
-            // 場所・道具の札。依頼が反映待ちの間は出さない。
-            contextsPending =
-            repo.contextsRequestIdFor(key) != null,
-        contexts = repo.intakeFeatures.contexts && !project.merged,
-            // 取りかかるときに見る資料。依頼が反映待ちの間は出さない。
-            referencesPending =
-            repo.itemReferencesRequestIdFor(key) != null,
-        references = repo.intakeFeatures.itemReferences && !project.merged,
-            // 手順（次の一手だけ）。依頼が反映待ちの間は出さない。
-            stepsPending =
-            repo.stepsRequestIdFor(key) != null,
-        steps =
-            repo.intakeFeatures.steps &&
-            !project.merged &&
-            section == 'next' &&
-            !item.resolved,
-            // 連絡待ちの印。依頼が反映待ちの間は出さない。
-            waitPending =
-            repo.waitRequestIdFor(key) != null,
-        wait = repo.intakeFeatures.wait && !project.merged,
-            // 先に済ませること（プロジェクトの項目だけ）。依頼が反映待ちの間は出さない。
-            blocksPending =
-            repo.blocksRequestIdFor(key) != null,
-        blocks = repo.intakeFeatures.blocks && !project.merged,
-            // 取りかかり中（次の一手だけ）。依頼が反映待ちの間は出さない。
-            progressPending =
-            repo.progressRequestIdFor(key) != null,
-        progress = progressAvailable(item, merged: project.merged),
-            // 「いつかやる」へ移す・戻す。依頼が反映待ちの間は出さない。連絡待ちの項目には出さない。
-            somedayPending =
-            repo.somedayRequestIdFor(key) != null,
-            // 休止中・完了のプロジェクトはプロジェクトごと「いつかやる」に並ぶので、項目を移すのは進行中だけ（戻すのは出す）。
-            someday =
-            repo.intakeFeatures.someday &&
-            !project.merged &&
-            (project.active || item.someday),
-            // 定例の今の回を片付ける。日付の依頼が反映待ちの間は出さない。
-            rounds =
-            canCompleteRound(item),
-        from = !project.merged && repo.intakeFeatures.actions && entry != null
-            ? actionSourceOf(project, section, entry)
-            : null,
-            // 本人が追加した行動は、別のプロジェクト・プロジェクト未定へ移せる。ほかの依頼が反映待ちの間は出さない。
-            movable =
-            item.action &&
-            (section == 'next' || repo.intakeFeatures.actionQuestions) &&
-            !item.resolved &&
-            !project.merged &&
-            repo.projectMergeRequestIdFor(project.id) == null &&
-            repo.correctionRequestIdForInput(item.inputId) == null &&
-            repo.agendaRequestIdFor(item.key) == null &&
-            repo.promiseRequestIdFor(item.key) == null &&
-            repo.delegationRequestIdFor(item.key) == null &&
-            repo.answerRequestIdFor(item.key) == null &&
-            repo.optionsRequestIdFor(item.key) == null &&
-            repo.intakeFeatures.actionMoves &&
-            !scheduling &&
-            !effortPending &&
-            !contextsPending &&
-            !referencesPending &&
-            !stepsPending &&
-            !waitPending &&
-            !progressPending &&
-            !somedayPending &&
-            !blocksPending,
-        calendar = c.access.calendarSupported && validScheduleDate(item.due) && !item.resolved;
+    // 手間の目安。依頼が反映待ちの間は出さない。
+    effortPending = repo.effortRequestIdFor(key) != null, effort = repo.intakeFeatures.effort && !project.merged,
+    // 場所・道具の札。依頼が反映待ちの間は出さない。
+    contextsPending = repo.contextsRequestIdFor(key) != null, contexts = repo.intakeFeatures.contexts && !project.merged,
+    // 取りかかるときに見る資料。依頼が反映待ちの間は出さない。
+    referencesPending = repo.itemReferencesRequestIdFor(key) != null, references = repo.intakeFeatures.itemReferences && !project.merged,
+    // 手順（次の一手だけ）。依頼が反映待ちの間は出さない。
+    stepsPending = repo.stepsRequestIdFor(key) != null, steps = repo.intakeFeatures.steps && !project.merged && section == 'next' && !item.resolved,
+    // 連絡待ちの印。依頼が反映待ちの間は出さない。
+    waitPending = repo.waitRequestIdFor(key) != null, wait = repo.intakeFeatures.wait && !project.merged,
+    // 先に済ませること（プロジェクトの項目だけ）。依頼が反映待ちの間は出さない。
+    blocksPending = repo.blocksRequestIdFor(key) != null, blocks = repo.intakeFeatures.blocks && !project.merged,
+    // 取りかかり中（次の一手だけ）。依頼が反映待ちの間は出さない。
+    progressPending = repo.progressRequestIdFor(key) != null, progress = progressAvailable(item, merged: project.merged),
+    // 「いつかやる」へ移す・戻す。依頼が反映待ちの間は出さない。連絡待ちの項目には出さない。
+    somedayPending = repo.somedayRequestIdFor(key) != null,
+    // 休止中・完了のプロジェクトはプロジェクトごと「いつかやる」に並ぶので、項目を移すのは進行中だけ（戻すのは出す）。
+    someday = repo.intakeFeatures.someday && !project.merged && (project.active || item.someday),
+    // 定例の今の回を片付ける。日付の依頼が反映待ちの間は出さない。
+    rounds = canCompleteRound(item), from = !project.merged && repo.intakeFeatures.actions && entry != null
+        ? actionSourceOf(project, section, entry)
+        : null,
+    // 本人が追加した行動は、別のプロジェクト・プロジェクト未定へ移せる。ほかの依頼が反映待ちの間は出さない。
+    movable = item.action &&
+        (section == 'next' || repo.intakeFeatures.actionQuestions) &&
+        !item.resolved &&
+        !project.merged &&
+        repo.projectMergeRequestIdFor(project.id) == null &&
+        repo.correctionRequestIdForInput(item.inputId) == null &&
+        repo.agendaRequestIdFor(item.key) == null &&
+        repo.promiseRequestIdFor(item.key) == null &&
+        repo.delegationRequestIdFor(item.key) == null &&
+        repo.answerRequestIdFor(item.key) == null &&
+        repo.optionsRequestIdFor(item.key) == null &&
+        repo.intakeFeatures.actionMoves &&
+        !scheduling &&
+        !effortPending &&
+        !contextsPending &&
+        !referencesPending &&
+        !stepsPending &&
+        !waitPending &&
+        !progressPending &&
+        !somedayPending &&
+        !blocksPending, calendar = c.access.calendarSupported && validScheduleDate(item.due) && !item.resolved;
     return (
       scheduling: scheduling,
       effortPending: effortPending,

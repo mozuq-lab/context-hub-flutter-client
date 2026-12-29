@@ -10,12 +10,16 @@ import '../dialogs/correction_dialog.dart';
 import '../dialogs/guide_dialog.dart';
 import '../dialogs/pending_memo_dialog.dart';
 import '../labels.dart';
+import '../look/buttons.dart';
+import '../look/look.dart';
+import '../look/phrase_text.dart';
 import '../notice.dart';
 import '../parts.dart';
 import '../record_view.dart';
 import 'hub_view.dart';
 import 'intake_page.dart';
 import 'item_detail_page.dart';
+import 'next_row.dart' show nextDate;
 import 'search_page.dart';
 
 /// ホームの各画面で共通に使う見出し・タイル・記録の行と、確認の操作。
@@ -47,6 +51,65 @@ extension HubCommon on HubViewState {
         ),
       );
     }
+  }
+
+  /// 確かめてほしいことの箱（返事が来たかも・片付いたかも）。[quote]は根拠の文、[memo]はその記録（この端末に届いていなければnull）、
+  /// [on]は根拠の日、[answers]は答え方の操作。根拠が自分のメモなら、文は自分の書いた文の書体にする。
+  Widget askBox({
+    required Key key,
+    required String title,
+    required String quote,
+    Key? quoteKey,
+    HubRecord? memo,
+    Key? memoKey,
+    String? on,
+    required List<Widget> answers,
+  }) {
+    final look = HubLook.of(context),
+        own = memo?.origin == 'user-note',
+        at = memo?.at ?? memo?.receivedAt,
+        day = on ?? (at == null ? null : hubToday(at)),
+        when = day == null ? '' : nextDate(day, hubToday(), weekday: false);
+    return Padding(
+      key: key,
+      padding: const EdgeInsets.only(top: 6),
+      child: HubNote(
+        children: [
+          PhraseText(
+            title,
+            style: look.noteStyle.copyWith(
+              color: look.ink,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 4),
+          SelectableText(
+            '「$quote」',
+            key: quoteKey,
+            style: own ? look.ownStyle(look.body) : look.bodyStyle,
+          ),
+          if (memo != null)
+            HubLink(
+              own ? '$whenのメモを開く' : 'AIの作業の記録を開く',
+              key: memoKey,
+              size: look.small,
+              onPressed: () => open(memo.id),
+            )
+          else if (when.isNotEmpty)
+            Text('$whenのメモ', style: look.numberStyle),
+          if (answers.isNotEmpty)
+            Padding(
+              padding: EdgeInsets.only(top: look.touch ? 0 : 4),
+              child: Wrap(
+                spacing: 18,
+                runSpacing: 2,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: answers,
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   /// 画面の見出し。labelは状態など、見出しの上に添える短い語（任意）。
@@ -259,12 +322,7 @@ extension HubCommon on HubViewState {
                     style: theme.textTheme.bodySmall,
                   ),
                   if (badge != null)
-                    Text(
-                      badge,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.tertiary,
-                      ),
-                    ),
+                    Text(badge, style: theme.textTheme.bodySmall),
                   if (words != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
@@ -274,7 +332,7 @@ extension HubCommon on HubViewState {
                           children: highlightSpans(
                             searchSnippet(r.body, words),
                             words,
-                            theme.colorScheme.primaryContainer,
+                            HubLook.of(context).hit,
                           ),
                         ),
                         style: theme.textTheme.bodyMedium?.copyWith(
@@ -428,20 +486,14 @@ extension HubCommon on HubViewState {
     final closed = ideas ? repo.closedIdeaRecords : const <HubRecord>[];
     if (count == 0) {
       children.add(
-        emptyText(
-          context,
-          closed.isEmpty ? 'まだ記録がありません。' : '一覧に出すアイデアはありません。',
-        ),
+        emptyText(context, closed.isEmpty ? 'まだ記録がありません。' : '一覧に出すアイデアはありません。'),
       );
     } else {
       children.add(
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: Text(
-            [
-              '$count件（新しい順）',
-              if (waiting > 0) 'うち反映待ち$waiting件',
-            ].join(' · '),
+            ['$count件（新しい順）', if (waiting > 0) 'うち反映待ち$waiting件'].join(' · '),
             key: const Key('records-count'),
             style: Theme.of(context).textTheme.bodySmall,
           ),

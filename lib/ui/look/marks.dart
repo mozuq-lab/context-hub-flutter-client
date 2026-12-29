@@ -1,9 +1,12 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import 'focus_block.dart';
 import 'icons.dart';
 import 'look.dart';
+import 'tap.dart';
 
 /// 丸の印（やること）の状態。
 enum RingState {
@@ -25,15 +28,24 @@ enum RingState {
   /// 完了を送った直後（塗らずに✓だけ。反映されるまで）。
   sent,
 
-  /// 完了したもの（塗り）。
-  done,
-
-  /// いつかやる・休ませているもの（薄い線）。
+  /// 次の回を待つ定例・見直す日まで休ませているもの（細い線）。
   resting,
 }
 
 /// ひし形の印（決めること）の状態。
-enum DiamondState { own, candidate, late, done }
+enum DiamondState {
+  /// 自分で足した問い（実線）。
+  own,
+
+  /// AIがメモから拾った問い（点線）。
+  candidate,
+
+  /// 期日が過ぎたもの（朱の線と「！」）。
+  late,
+
+  /// 解決を送った直後（塗らずに✓だけ。反映されるまで）。
+  sent,
+}
 
 final _half = svgPath('M10 4.4a5.6 5.6 0 0 0 0 11.2z');
 final _bars = svgPath('M8 7.2v5.6M12 7.2v5.6');
@@ -41,7 +53,6 @@ final _ringCheck = svgPath('M6.4 10.3l2.5 2.5 4.8-5');
 final _diamond = svgPath('M10 1.2L18.8 10 10 18.8 1.2 10z');
 final _diamondCheck = svgPath('M6.8 10.2l2.3 2.3 4.2-4.6');
 final _bang = svgPath('M10 6.2v4.6M10 13.6v.1');
-final _squareCheck = svgPath('M6.2 10.3l2.6 2.6 5-5.4');
 
 Paint _line(Color color, double width) => Paint()
   ..color = color
@@ -52,9 +63,8 @@ Paint _line(Color color, double width) => Paint()
 
 /// 丸の印だけを描く。押せる丸は[RingButton]。
 class RingMark extends StatelessWidget {
-  const RingMark(this.state, {super.key, this.size, this.hovered = false});
+  const RingMark(this.state, {super.key, this.hovered = false});
   final RingState state;
-  final double? size;
 
   /// 重ねている間は、押すと完了になることを✓で示す。
   final bool hovered;
@@ -63,7 +73,7 @@ class RingMark extends StatelessWidget {
   Widget build(BuildContext context) {
     final look = HubLook.of(context);
     return SizedBox.square(
-      dimension: size ?? look.ringSize,
+      dimension: look.ringSize,
       child: CustomPaint(painter: _RingPainter(state, look, hovered)),
     );
   }
@@ -79,18 +89,15 @@ class _RingPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 20);
     const center = Offset(10, 10), radius = 8.0;
-    final filled = state == RingState.done;
-    final color = hovered && !filled
+    final color = hovered
         ? look.acc
         : switch (state) {
             RingState.doing || RingState.sent => look.acc,
             RingState.late => look.shu,
-            RingState.done => look.btn,
-            RingState.resting => look.line2,
             _ => look.ring,
           };
-    if (filled) canvas.drawCircle(center, radius, Paint()..color = color);
-    final stroke = _line(color, state == RingState.resting ? 2 : 1.6);
+    // 休ませているものは、色を薄くすると見えなくなるので、線を細くするだけにする。
+    final stroke = _line(color, state == RingState.resting ? 1.1 : 1.6);
     if (state == RingState.candidate && !hovered) {
       // 点線は、円周を8つの短い線に分ける（3.3の線と2.984の空き）。
       stroke.strokeCap = StrokeCap.butt;
@@ -107,18 +114,15 @@ class _RingPainter extends CustomPainter {
     if (state == RingState.waiting && !hovered) {
       canvas.drawPath(_bars, _line(look.ring, 1.8));
     }
-    final check =
-        filled ||
-        state == RingState.sent ||
+    if (state == RingState.sent ||
         hovered &&
             const [
               RingState.own,
               RingState.late,
               RingState.waiting,
               RingState.resting,
-            ].contains(state);
-    if (check) {
-      canvas.drawPath(_ringCheck, _line(filled ? look.onBtn : look.acc, 2));
+            ].contains(state)) {
+      canvas.drawPath(_ringCheck, _line(look.acc, 2));
     }
   }
 
@@ -134,21 +138,37 @@ class RingButton extends StatefulWidget {
     required this.state,
     required this.label,
     required this.onPressed,
-    this.focusNode,
   });
   final RingState state;
 
   /// 押すと何が起きるか（読み上げと、重ねたときの案内に使う）。
   final String label;
   final VoidCallback? onPressed;
-  final FocusNode? focusNode;
 
   @override
   State<RingButton> createState() => _RingButtonState();
 }
 
 class _RingButtonState extends State<RingButton> {
-  bool hovered = false;
+  bool hovered = false, focused = false;
+
+  /// 押し続けたキーの繰り返しでは押さない（続けて別の行まで片付けないように）。
+  static final _once = <ShortcutActivator, Intent>{
+    for (final key in [
+      LogicalKeyboardKey.enter,
+      LogicalKeyboardKey.numpadEnter,
+      LogicalKeyboardKey.space,
+    ]) ...{
+      SingleActivator(key, includeRepeats: false): const ActivateIntent(),
+      SingleActivator(key): const DoNothingIntent(),
+    },
+  };
+
+  void _press() {
+    // 片付けると押せなくなるので、同じ行の文へ移してから行う。
+    if (focused) FocusAfterPress.of(context)?.requestFocus();
+    widget.onPressed!();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -157,22 +177,30 @@ class _RingButtonState extends State<RingButton> {
       message: widget.label,
       excludeFromSemantics: true,
       child: Semantics(
+        container: true,
         button: true,
         enabled: widget.onPressed != null,
         label: widget.label,
-        excludeSemantics: true,
-        onTap: widget.onPressed,
-        child: InkResponse(
-          onTap: widget.onPressed,
-          focusNode: widget.focusNode,
-          onHover: (value) => setState(() => hovered = value),
-          radius: box.shortestSide / 2,
-          containedInkWell: false,
-          highlightShape: BoxShape.circle,
-          hoverColor: Colors.transparent,
-          child: SizedBox.fromSize(
-            size: box,
-            child: Center(
+        child: Shortcuts(
+          shortcuts: _once,
+          child: InkResponse(
+            onTap: widget.onPressed == null ? null : _press,
+            onHover: (value) => setState(() => hovered = value),
+            onFocusChange: (value) => setState(() => focused = value),
+            radius: box.shortestSide / 2,
+            containedInkWell: false,
+            highlightShape: BoxShape.circle,
+            hoverColor: Colors.transparent,
+            child: Container(
+              width: box.width,
+              height: box.height,
+              alignment: Alignment.center,
+              foregroundDecoration: focused && keyboardMoves
+                  ? BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: look.acc, width: 2),
+                    )
+                  : null,
               child: RingMark(
                 widget.state,
                 hovered: hovered && widget.onPressed != null,
@@ -187,15 +215,14 @@ class _RingButtonState extends State<RingButton> {
 
 /// ひし形の印（決めること）。押せない印で、行を押すと中身が開く。
 class DiamondMark extends StatelessWidget {
-  const DiamondMark(this.state, {super.key, this.size});
+  const DiamondMark(this.state, {super.key});
   final DiamondState state;
-  final double? size;
 
   @override
   Widget build(BuildContext context) {
     final look = HubLook.of(context);
     return SizedBox.square(
-      dimension: size ?? look.ringSize,
+      dimension: look.ringSize,
       child: CustomPaint(painter: _DiamondPainter(state, look)),
     );
   }
@@ -209,14 +236,11 @@ class _DiamondPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 20);
-    final done = state == DiamondState.done;
-    final color = switch (state) {
+    final stroke = _line(switch (state) {
       DiamondState.late => look.shu,
-      DiamondState.done => look.btn,
+      DiamondState.sent => look.acc,
       _ => look.ring,
-    };
-    if (done) canvas.drawPath(_diamond, Paint()..color = color);
-    final stroke = _line(color, 1.6);
+    }, 1.6);
     if (state == DiamondState.candidate) {
       stroke.strokeCap = StrokeCap.butt;
       // 角が線の途中に来るよう、最初の線の半分から始める（1辺12.445を 5.2・2・3.245・2 に分ける）。
@@ -241,7 +265,9 @@ class _DiamondPainter extends CustomPainter {
     if (state == DiamondState.late) {
       canvas.drawPath(_bang, _line(look.shu, 2));
     }
-    if (done) canvas.drawPath(_diamondCheck, _line(look.onBtn, 2));
+    if (state == DiamondState.sent) {
+      canvas.drawPath(_diamondCheck, _line(look.acc, 2));
+    }
   }
 
   @override
@@ -249,57 +275,13 @@ class _DiamondPainter extends CustomPainter {
       old.state != state || old.look != look;
 }
 
-/// 四角の印（まとめて選ぶもの）。
-class SquareMark extends StatelessWidget {
-  const SquareMark(this.selected, {super.key, this.size});
-  final bool selected;
-  final double? size;
-
-  @override
-  Widget build(BuildContext context) {
-    final look = HubLook.of(context);
-    return SizedBox.square(
-      dimension: size ?? look.ringSize,
-      child: CustomPaint(painter: _SquarePainter(selected, look)),
-    );
-  }
-}
-
-class _SquarePainter extends CustomPainter {
-  const _SquarePainter(this.selected, this.look);
-  final bool selected;
-  final HubLook look;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 20);
-    final box = RRect.fromRectAndRadius(
-      const Rect.fromLTWH(2, 2, 16, 16),
-      const Radius.circular(4.5),
-    );
-    if (selected) canvas.drawRRect(box, Paint()..color = look.btn);
-    canvas.drawRRect(box, _line(selected ? look.btn : look.ring, 1.6));
-    if (selected) canvas.drawPath(_squareCheck, _line(look.onBtn, 2));
-  }
-
-  @override
-  bool shouldRepaint(_SquarePainter old) =>
-      old.selected != selected || old.look != look;
-}
-
-/// 反映待ちの小さな矢印。行の右端に置く。
+/// 反映待ちの小さな矢印。行の右端に置く（読み上げは、行の名前に入れる）。
 class PendingMark extends StatelessWidget {
-  const PendingMark({super.key, this.label = '反映待ち'});
-  final String label;
+  const PendingMark({super.key});
 
   @override
-  Widget build(BuildContext context) => HubIcon(
-    HubIcons.up,
-    size: 14,
-    stroke: 2,
-    color: HubLook.of(context).sub,
-    label: label,
-  );
+  Widget build(BuildContext context) =>
+      HubIcon(HubIcons.up, size: 14, stroke: 2, color: HubLook.of(context).sub);
 }
 
 /// もとのメモとのつながり。[head]（やることの文など）の印から、[sources]のメモへ線を引く。

@@ -563,7 +563,7 @@ extension HubRepositoryItemDetail on HubRepository {
     final key = item.key;
     return [
       for (final (name, ids) in [
-        ('完了・解決・外す報告', _outstandingItems),
+        (itemRequestNameFor(item) ?? '完了', _outstandingItems),
         ('期日・見直す日', _outstandingSchedules),
         ('手間の目安', _outstandingEfforts),
         ('場所・道具の札', _outstandingContexts),

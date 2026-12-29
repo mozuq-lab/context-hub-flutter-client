@@ -314,9 +314,7 @@ void main() {
     await openNextRow(t, tag);
     // 「ほか」は場所だけを残し、押せないようにする。完了はできる。
     expect(
-      t
-          .widget<HubOperation>(find.byKey(Key('unassigned-more-$tag')))
-          .onPressed,
+      t.widget<HubOperation>(find.byKey(Key('unassigned-more-$tag'))).onPressed,
       isNull,
     );
     expect(

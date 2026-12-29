@@ -616,8 +616,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('next-promised')), findsOneWidget);
     expect(find.byKey(const Key('next-waiting')), findsNothing);
-    final tag = c.repository!.projects[projectId]!.nowItems.first.key
-        .substring(0, 12);
+    final tag = c.repository!.projects[projectId]!.nowItems.first.key.substring(
+      0,
+      12,
+    );
     expect(find.byKey(Key('next-row-$tag')), findsOneWidget);
     expect(find.textContaining('から頼まれた'), findsOneWidget);
     // 右の欄には、頼まれた相手と任せた相手の両方が出る。

@@ -32,7 +32,9 @@ extension _HubShellSettings on _HubShellState {
           key: const Key('confirm-complete'),
           secondary: const Icon(Icons.check_circle_outline),
           title: const Text('完了の前に確認する'),
-          subtitle: const Text('オフなら、次の一手と定例の回は1回で完了します。間違えたら、画面下の「取り消す」で戻せます'),
+          subtitle: const Text(
+            'オフなら、次の一手と定例の回の完了、候補の「やらない」は1回で送ります。間違えたら、画面下の「取り消す」で戻せます',
+          ),
           value: c.confirmComplete,
           onChanged: c.loading
               ? null

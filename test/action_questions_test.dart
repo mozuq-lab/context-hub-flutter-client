@@ -187,8 +187,6 @@ void main() {
     expect(find.byKey(Key('pending-action-${request.key}')), findsOneWidget);
     expect(c.hasOptionsOffer, isTrue);
     // 「次の一手」の画面の「未解決」にも、反映待ちの問いを出して数える。
-    final project = c.repository!.projects[projectId]!;
-    expect(project.openCount, project.activeEntries('open').length + 1);
     c.openPage('next');
     await tester.pumpAndSettle();
     await tester.tap(

@@ -20,12 +20,6 @@ extension HubRepositoryUnassigned on HubRepository {
       if (i.action && i.waiting) i,
   ];
 
-  /// プロジェクトを決めずに本人が追加した行動のうち、「いつかやる」へ移したものの数。
-  int get unassignedSomedayCount => [
-    for (final i in unassignedItems)
-      if (i.action && i.someday) i,
-  ].length;
-
   /// プロジェクト未定の次の一手として数える件数（本人が追加した行動と、その反映待ち）。AIの読み取りの行と、連絡待ちの行動は数えない。
   int get unassignedActionCount =>
       unassignedOwnActions.length + unassignedPendingActions.length;

@@ -101,6 +101,10 @@ class IntakeStatus {
 
   /// 依頼の種類（受付ファイルの`operation`）。
   final String operation;
+
+  /// 取り消すと、本人の書いた文ごと消える依頼か（メモ・足した行動・質問への答え・手順・ひとこと・理由など）。
+  /// 印や日付だけの依頼は、同じ操作をやり直せる。
+  final bool written;
   String state, detail;
   IntakeStatus({
     required this.id,
@@ -108,13 +112,10 @@ class IntakeStatus {
     required this.title,
     this.at,
     this.operation = '',
+    this.written = true,
     this.state = 'waiting',
     this.detail = '',
   });
-
-  /// 取り下げると、書いた文ごと消える依頼か（メモ・足した行動・質問への答えなど）。
-  /// 項目の印や期日の依頼は、同じ操作をやり直せる。
-  bool get written => !operation.startsWith('item-') || operation == 'item-answer';
 }
 
 /// 手で書き換えたため更新が止まったNOW。本体の`conflict-resolve`で生成版に戻せる。

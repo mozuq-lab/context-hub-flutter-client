@@ -320,6 +320,12 @@ class HubController extends ChangeNotifier {
   /// メニューで畳んでいる欄（`projects`・`browse`）。settings.jsonの`navCollapsed`。
   Set<String> navCollapsed = {};
 
+  /// 一度だけ出す知らせのうち、もう閉じたもの（[nextIntro]など）。settings.jsonの`readNotes`。
+  Set<String> readNotes = {};
+
+  /// 「AIが拾っただけの行は、やることの候補に分けた」という知らせ。
+  static const nextIntro = 'next-candidates';
+
   // ---- この端末から保存したメモの進み具合（アプリを開いている間だけ。どこにも保存しない） ----
   final Map<String, CaptureStage> _tracked = {};
 

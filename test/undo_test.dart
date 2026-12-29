@@ -109,6 +109,38 @@ class _InputAccess extends MemoryUIAccess {
 }
 
 void main() {
+  test('送った後の案内は、項目の種類と理由に合わせて、起きたことだけを言う', () {
+    NowItemRef item(String section, {RepeatRule? repeat}) => NowItemRef(
+      key: 'key',
+      section: section,
+      label: '',
+      text: '会場に電話する',
+      inputId: 'IN-01KB0000000000000000000000',
+      due: repeat == null ? null : '2026-12-01',
+      repeat: repeat,
+    );
+    final next = item('next'), open = item('open');
+    expect(settledNotice(next, 'resolve'), '「会場に電話する」を完了にしました。');
+    expect(settledNotice(open, 'resolve'), '「会場に電話する」を解決にしました。');
+    expect(
+      settledNotice(
+        item('next', repeat: const RepeatRule('week', 1)),
+        'resolve',
+      ),
+      '「会場に電話する」の定例をやめました。',
+    );
+    expect(settledNotice(next, 'exclude'), '「会場に電話する」を外しました。');
+    expect(
+      settledNotice(next, 'exclude', reason: 'misread'),
+      '「会場に電話する」を外しました。反映されると、AIがメモを読み直します。',
+    );
+    expect(
+      settledNotice(next, 'exclude', reason: 'wrong-project'),
+      '「会場に電話する」を外しました。反映されると、AIがメモの行き先を見直します。',
+    );
+    expect(settledNotice(next, 'reopen'), contains('元の欄に戻すよう依頼しました。'));
+  });
+
   late _InputAccess access;
   late HubController c;
 
@@ -146,7 +178,7 @@ void main() {
     final first = access.requests.keys.single;
     expect(access.lastMeta['item_key'], nextKey);
     expect(access.lastMeta['action'], 'resolve');
-    expect(find.textContaining('」を完了にする報告を保存しました。'), findsOneWidget);
+    expect(find.textContaining('」を完了にしました。'), findsOneWidget);
     // 行は残し、反映されるまで待っていることを示す。
     expect(find.text('反映待ち'), findsOneWidget);
     await tap(tester, undo);

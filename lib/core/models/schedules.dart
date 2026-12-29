@@ -170,15 +170,6 @@ const softLateReviewDays = 7;
 /// 期日の欄での置き場（本体のDuePlacementと同じ）。「必ず」の期限切れ・今日は先頭の「必ず」へ、「目安」の期限切れは1行の「目安を過ぎた」へまとめる。
 enum DuePlacement { firm, overdue, today, week, softLate }
 
-/// 期日の欄の見出し（本体のHOMEの「必ず」「期限切れ」「今日」「7日以内」「目安を過ぎた項目」と同じ）。
-const duePlacementLabels = {
-  DuePlacement.firm: '必ず',
-  DuePlacement.overdue: '期限切れ',
-  DuePlacement.today: '今日',
-  DuePlacement.week: '7日以内',
-  DuePlacement.softLate: '目安を過ぎた項目',
-};
-
 /// 本体のduePlacementと同じ。[bucket]は期限切れ・今日・7日以内のどれか。
 DuePlacement duePlacement(ScheduleBucket bucket, String? firmness) {
   if (firmness == 'firm' &&

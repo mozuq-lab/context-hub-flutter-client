@@ -148,7 +148,7 @@ void main() {
     }
   });
 
-  test('期日が近い次の一手を先に出し、見直す日が先の項目は数えず出さない', () {
+  test('期日が近い次の一手を先に出し、見直す日が先の項目は、画面と同じく件数に入れて行には出さない', () {
     final now = DateTime.utc(2026, 11, 15, 3);
     const shown = HomeWidgetSettings(showText: true);
     final own = ownRows(multiProjectFiles()),
@@ -175,7 +175,7 @@ void main() {
     );
     expect(due['counts'], startsWith('次の一手 2件'));
     expect((due['lines'] as List).last, startsWith('設定画面を作る。'));
-    // 見直す日が先の項目は、その日まで数えず出さない。
+    // 見直す日が先の項目は、その日まで行に出さない。件数は、「次の一手」の画面の見出しと同じに数える。
     final resting = HubRepository(
       fixture(
         withSchedule(
@@ -187,7 +187,8 @@ void main() {
       ),
     );
     final later = homeWidgetContent(resting, settings: shown, now: now);
-    expect(later['counts'], startsWith('次の一手 1件'));
+    expect(later['counts'], startsWith('次の一手 2件'));
+    expect(nextListOf(resting, now: now).count, 2);
     expect(later['lines'], ['設定画面を作る。（別のアプリ）']);
     final back = homeWidgetContent(
       resting,
@@ -222,7 +223,9 @@ void main() {
     final focused = homeWidgetContent(
       repo,
       settings: const HomeWidgetSettings(showText: true),
-      focus: [TodayPick('context-hub', seedKey(seeds, 1), '要約に出た作業を進める')],
+      focus: TodayFocus(
+        picks: [TodayPick('context-hub', seedKey(seeds, 1), '要約に出た作業を進める')],
+      ),
     );
     expect(focused['counts'], startsWith('次の一手 3件'));
     expect((focused['lines'] as List).first, contains('要約に出た作業を進める'));

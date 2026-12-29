@@ -140,9 +140,24 @@ String intakeStateLabel(String state) => switch (state) {
   _ => stateLabel(state),
 };
 
+/// 依頼の見出し（「何の依頼: 中身」）を、中身と、何の依頼かに分ける。中身だけの見出し（メモなど）では、[kind]をnullにする。
+({String text, String? kind}) intakeParts(IntakeStatus status) {
+  final title = status.title, at = title.indexOf(': ');
+  if (at <= 0 ||
+      (status.operation == 'capture' &&
+          !title.startsWith('次の一手への追加') &&
+          !title.startsWith('未解決への追加'))) {
+    return (text: title, kind: null);
+  }
+  return (
+    text: title.substring(at + 2),
+    kind: title.substring(0, at).replaceFirst(RegExp(r'(の?依頼|報告)$'), ''),
+  );
+}
+
 /// 失敗したときに次にすること。
 String? intakeNextStep(String state) => switch (state) {
-  'rejected' => '次に: 理由を読み、必要なら元の画面から操作し直してください。',
+  'rejected' => '次に: 理由を読み、必要なら元の画面から操作し直してください。この依頼は「取り下げる」で片付けられます。',
   'conflict' ||
   'unknown' => '次に: 同期が終わるのを待って再読込してください。続くときはMac miniの同期を確認してください。',
   'failed' => '次に: Mac miniの本体が動いているか確認してください。元のメモは残っています。',

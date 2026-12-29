@@ -21,6 +21,7 @@ import '../../storage/vault_access.dart' show PickedAttachment;
 import '../hub/search_page.dart';
 import '../hub_image.dart';
 import '../labels.dart';
+import '../look/look.dart';
 import '../parts.dart';
 import '../record_view.dart';
 import '../save_checks.dart';

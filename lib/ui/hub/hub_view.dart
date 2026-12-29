@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -5,6 +7,7 @@ import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../ask_view.dart';
+import '../look/focus_block.dart';
 import '../research_view.dart';
 import '../labels.dart';
 import '../parts.dart';
@@ -18,6 +21,7 @@ import 'next_page.dart';
 import 'people_page.dart';
 import 'project_page.dart';
 import 'projects_page.dart';
+import 'quick_add.dart';
 import 'recent_page.dart';
 import 'search_page.dart';
 import 'someday_page.dart';
@@ -32,11 +36,15 @@ class HubView extends StatefulWidget {
     required this.controller,
     required this.page,
     required this.onNavigate,
+    required this.quickAdd,
     this.searchFocus,
   });
   final HubController controller;
   final String page;
   final void Function(String) onNavigate;
+
+  /// 「次の一手」の、1行で足す欄の書きかけ。
+  final QuickAddDrafts quickAdd;
 
   /// 検索欄のフォーカス。キーボード操作（⌘F）で検索を開いたときに入力欄へ移る。
   final FocusNode? searchFocus;
@@ -112,11 +120,10 @@ class HubViewState extends State<HubView> {
   /// 次に「次の一手」画面を開いたとき、「やることの候補」の全件から始めるか。
   bool nextFromCandidates = false;
 
-  /// 「次の一手」画面の、1行で足す欄。
-  final nextAddText = TextEditingController(), nextAddFocus = FocusNode();
-
-  /// 1行で足す欄の文を保存している途中か（2回押しても1件だけ足す）。
-  bool nextAdding = false;
+  /// 「次の一手」画面の、1行で足す欄（文は、画面の外で持つ[HubView.quickAdd]）。
+  final nextAddFocus = FocusNode();
+  TextEditingController get nextAddText =>
+      widget.quickAdd.of(c.location?.identity);
 
   /// 「次の一手」画面を開いた回数（開き直したら、一覧の先頭から始める）。
   int nextVisit = 0;
@@ -126,6 +133,53 @@ class HubViewState extends State<HubView> {
 
   /// 開いている下から出る面を閉じる。開いていなければnull。
   VoidCallback? closeNextSheet;
+
+  /// 「次の一手」の、まん中の一覧と右の欄。矢印は列の中を動き、列の端で隣へ移る。
+  final nextMiddle = GlobalKey<FocusColumnState>(),
+      nextSide = GlobalKey<FocusColumnState>();
+
+  /// 「次の一手」の行の文に止まるためのフォーカス（行の名前ごと）。右の欄を閉じた後や、候補を片付けた後に、行の文へ移すのに使う。
+  final Map<String, FocusNode> _nextLines = {};
+  FocusNode nextLine(String id) =>
+      _nextLines.putIfAbsent(id, () => FocusNode(debugLabel: 'next-line'));
+
+  /// 描き直した後に、[id]の行の文へ止まる場所を移す。行が画面にもうなければ、まん中の列の先頭へ移す
+  /// （どこにも止まっていないと、Tabが窓の先頭から始まるため）。
+  void focusNext(String? id) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final node = _nextLines[id];
+      if (node?.context != null) {
+        node!.requestFocus();
+      } else {
+        nextMiddle.currentState?.enter();
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  /// 確定する・外す依頼を送っている候補の行の名前（続けて押しても1回だけ送る）。
+  final Set<String> nextSending = {};
+
+  /// 候補が片付いて行が詰まった直後か。続けて押したつもりの1回で、上がってきた別の候補を片付けないよう、少しの間だけ受けない。
+  bool nextShifting = false;
+  Timer? _shiftTimer;
+  Set<String> _candidateIds = const {};
+
+  /// 画面に出した候補の行の名前を覚え、前にあった行がなくなっていたら（片付けた・ほかの端末で変わった）[holdNext]にする。
+  void candidatesDrawn(Set<String> ids) {
+    if (_candidateIds.any((id) => !ids.contains(id))) holdNext();
+    _candidateIds = ids;
+  }
+
+  void holdNext() {
+    nextShifting = true;
+    _shiftTimer?.cancel();
+    _shiftTimer = Timer(shiftHold, () => nextShifting = false);
+  }
+
+  /// [holdNext]で受けない時間。
+  static const shiftHold = Duration(milliseconds: 600);
 
   /// ホームに並べる、プロジェクト未定のメモと確認待ちのプロジェクト案の数。
   static const homeUnassigned = 3, homeProposals = 3;
@@ -200,10 +254,17 @@ class HubViewState extends State<HubView> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_escape);
+    // 面はアプリの上に重なっているので、この画面と一緒には消えない（設定を開いたときなど）。
+    if (closeNextSheet case final close?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => close());
+    }
+    _shiftTimer?.cancel();
     queryController.dispose();
-    nextAddText.dispose();
     nextAddFocus.dispose();
     nextRedraw.dispose();
+    for (final node in _nextLines.values) {
+      node.dispose();
+    }
     super.dispose();
   }
 

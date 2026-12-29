@@ -15,13 +15,12 @@ import '../look/look.dart';
 import '../look/marks.dart';
 import '../look/phrase_text.dart';
 import '../look/row.dart';
+import '../look/tap.dart';
 import '../markdown_view.dart';
 import '../notice.dart';
-import '../notice_mirror.dart';
 import '../parts.dart' show entryNote, softEntryNotes;
 import '../undo.dart';
 import '../withdraw.dart';
-import 'agenda_section.dart';
 import 'decisions_section.dart';
 import 'fold_section.dart';
 import 'hub_common.dart';
@@ -32,10 +31,11 @@ import 'item_detail_page.dart';
 import 'item_notes_section.dart';
 import 'item_rows.dart';
 import 'next_candidates.dart';
+import 'next_facts.dart';
 import 'next_page.dart';
 import 'next_row.dart';
+import 'next_sheet.dart';
 import 'progress_section.dart';
-import 'promise_delegation_section.dart';
 import 'question_section.dart';
 import 'today_section.dart';
 import 'unassigned_section.dart';
@@ -43,16 +43,6 @@ import 'wait_reply_section.dart';
 
 /// もとのメモ。[own]は自分が書いたメモか（falseならAIの作業の記録）。
 typedef NextSource = ({String text, bool own, String when, String recordId});
-
-/// 右の欄に並べる、項目に付いている値の1行。
-typedef NextFact = ({
-  String label,
-  String value,
-  String? note,
-  bool late,
-  Key? key,
-  VoidCallback? onTap,
-});
 
 /// 右の欄（狭い画面では下から出る面）。選んだ行の、もとのメモ・付いている値・操作を出す。
 /// 何も選んでいないときは、「やることの候補」の先頭を出す。
@@ -65,14 +55,18 @@ extension HubNextPane on HubViewState {
         nextPaneOpen = null;
       });
     } else {
-      unawaited(_openSheet(row));
+      unawaited(openNextSheet(row));
     }
   }
 
-  /// 右の欄（下から出る面）を閉じる。
+  /// 右の欄（下から出る面）を閉じる。右の欄に止まっていたときは、開いていた行の文へ戻る。
   void closeNextPane() {
     final close = closeNextSheet;
     if (close != null) close();
+    if (nextPicked case final id?
+        when nextSide.currentState?.hasFocus ?? false) {
+      focusNext(id);
+    }
     if (mounted && (nextPicked != null || nextPaneOpen != null)) {
       refresh(() {
         nextPicked = null;
@@ -81,20 +75,37 @@ extension HubNextPane on HubViewState {
     }
   }
 
+  /// 選んでいる行。足したばかりの行を開いたまま反映されると、行の名前が変わるので、載った項目の行に選び直す。
+  NextRow? nextPickedRow(NextList list) {
+    final id = nextPicked, row = list.find(id);
+    if (row != null || id == null || !id.startsWith(nextPendingPrefix)) {
+      return row;
+    }
+    final input = repo
+        .inputOfRequest(id.substring(nextPendingPrefix.length))
+        ?.sourceId;
+    if (input == null) return null;
+    final now = list.rows
+        .where((r) => (r.item?.action ?? false) && r.item!.inputId == input)
+        .firstOrNull;
+    if (now != null) nextPicked = now.id;
+    return now;
+  }
+
   // ---- もとのメモ ----
 
   /// 入力ID（[inputId]）のもとのメモ。原文がこの端末に届いていなければnull。
-  /// [item]を渡すと、その文の元になっていそうなところから[size]文字まで抜き出す。
-  NextSource? nextSource(String? inputId, {String item = '', int size = 72}) {
+  /// [item]を渡すと、その文の元になっていそうなところから抜き出す。
+  NextSource? nextSource(String? inputId, {String item = ''}) {
     final record = inputId == null ? null : repo.inputRecord(inputId);
-    return record == null ? null : _source(record, item: item, size: size);
+    return record == null ? null : _source(record, item: item);
   }
 
-  NextSource? _source(HubRecord record, {String item = '', int size = 72}) {
+  NextSource? _source(HubRecord record, {String item = ''}) {
     if (record.kind == 'action') return null;
     final own = record.origin == 'user-note',
         latest = repo.correctionChainOf(record.id)?.last ?? record,
-        text = own ? sourceExcerpt(latest.body, item, size: size) : '',
+        text = own ? sourceExcerpt(latest.body, item, size: 72) : '',
         at = record.at ?? record.receivedAt;
     return (
       text: text.isEmpty ? record.title : text,
@@ -111,37 +122,31 @@ extension HubNextPane on HubViewState {
       ? '昨日'
       : nextDate(date, today, weekday: false);
 
-  /// もとのメモの1件。押すと記録を開く。
+  /// もとのメモの1件。押すと記録を開く。AIの作業の記録は、自分の文と読み違えないよう、頭にそう書く。
   Widget _sourceView(NextSource source, {Key? key}) {
     final look = HubLook.of(context), size = look.touch ? 16.0 : 15.0;
-    return Semantics(
-      button: true,
+    return HubTap(
+      key: key,
+      radius: 6,
       label:
-          '${source.own ? 'もとのメモ' : 'もとの作業の記録'}: ${source.text}、${source.when}',
-      excludeSemantics: true,
-      onTap: () => _leave(() => open(source.recordId)),
-      child: InkWell(
-        key: key,
-        borderRadius: BorderRadius.circular(6),
-        onTap: () => _leave(() => open(source.recordId)),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: look.touch ? 44 : 28),
-          child: Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: source.text,
-                  style: source.own
-                      ? look.ownStyle(size).copyWith(height: 1.9)
-                      : look.bodyStyle.copyWith(color: look.sub),
-                ),
-                if (source.when.isNotEmpty)
-                  TextSpan(
-                    text: '\u3000${source.when}',
-                    style: look.numberStyle,
-                  ),
-              ],
-            ),
+          '${source.own ? 'もとのメモ' : 'AIの作業の記録'}: ${source.text}、${source.when}',
+      onTap: () => leaveNext(() => open(source.recordId)),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: look.touch ? 48 : 28),
+        child: Text.rich(
+          TextSpan(
+            children: [
+              if (!source.own)
+                TextSpan(text: 'AIの作業の記録\u3000', style: look.noteStyle),
+              TextSpan(
+                text: source.text,
+                style: source.own
+                    ? look.ownStyle(size).copyWith(height: 1.9)
+                    : look.bodyStyle.copyWith(color: look.sub),
+              ),
+              if (source.when.isNotEmpty)
+                TextSpan(text: '\u3000${source.when}', style: look.numberStyle),
+            ],
           ),
         ),
       ),
@@ -149,7 +154,7 @@ extension HubNextPane on HubViewState {
   }
 
   /// 画面を移る操作の前に、下から出る面を閉じる（面は画面の上に重なっているため）。
-  void _leave(VoidCallback go) {
+  void leaveNext(VoidCallback go) {
     closeNextSheet?.call();
     go();
   }
@@ -157,30 +162,41 @@ extension HubNextPane on HubViewState {
   // ---- 右の欄の全体 ----
 
   Widget nextPane(NextList list, {required bool roomy}) {
-    final row = list.find(nextPicked),
+    final row = nextPickedRow(list),
         // 何も選んでいないときは候補の行を並べる。行は左右へ少しはみ出させるので、その分だけ余白を減らす。
         over = row == null
             ? HubRow.overhang(HubLook.of(context))
             : 0.0,
         side = (roomy ? 24.0 : 20.0) - over;
-    return FocusBlock(
-      child: SingleChildScrollView(
-        // 別の行を選んだら、先頭から見せる。
-        key: ValueKey('next-pane:${row?.id}'),
-        padding: EdgeInsets.fromLTRB(
-          side,
-          (roomy ? 46 : 40) - (row == null ? 0 : _headInset),
-          side,
-          60,
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: row == null ? 'やることの候補' : '選んだ行の中身と操作',
+      child: FocusColumn(
+        key: nextSide,
+        // 左の端からは、開いている行の文へ戻る。
+        toLeft: () =>
+            row == null ? nextMiddle.currentState?.enter() : focusNext(row.id),
+        child: FocusBlock(
+          child: SingleChildScrollView(
+            // 別の行を選んだら、先頭から見せる。
+            key: ValueKey('next-pane:${row?.id}'),
+            padding: EdgeInsets.fromLTRB(
+              side,
+              (roomy ? 46 : 40) - (row == null ? 0 : _headInset),
+              side,
+              60,
+            ),
+            child: row == null
+                ? _idlePane(list)
+                : nextStack([
+                    ...nextDetail(row, list.today),
+                    ?nextOperations(row),
+                    ?nextOpenedChoices(row, list.today),
+                    ...nextFooter(row),
+                  ]),
+          ),
         ),
-        child: row == null
-            ? _idlePane(list)
-            : _spaced([
-                ..._detail(row, list.today),
-                ?_operations(row),
-                ?_opened(row, list.today),
-                ..._footer(row),
-              ]),
       ),
     );
   }
@@ -189,7 +205,7 @@ extension HubNextPane on HubViewState {
   double get _headInset => (HubLook.of(context).iconBox - 26) / 2;
 
   /// 縦に並べる。間は20。
-  Widget _spaced(List<Widget> parts, {double gap = 20}) => Column(
+  Widget nextStack(List<Widget> parts, {double gap = 20}) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       for (final (i, part) in parts.indexed) ...[
@@ -258,25 +274,14 @@ extension HubNextPane on HubViewState {
 
   // ---- 選んだ行の中身 ----
 
-  /// 種類の言葉。
-  String _kind(NextRow row) {
-    final item = row.item;
-    if (row.candidate) return 'AIがメモから拾った候補';
-    if (item?.delegated ?? false) return 'AIに任せたこと';
-    if (row.question) {
-      return item?.action ?? row.pending != null ? '自分で足した未解決' : '未解決';
-    }
-    return item?.action ?? row.pending != null ? '自分のやること' : 'AIがメモから拾った行';
-  }
-
   /// 題・種類・もとのメモと、反映待ちの依頼・注意・付いている値。
-  List<Widget> _detail(NextRow row, String today) {
+  List<Widget> nextDetail(NextRow row, String today) {
     final look = HubLook.of(context),
         item = row.item,
         project = row.project,
         sources = _sources(row),
         near = sources.isEmpty ? _near(row) : const <NextSource>[],
-        facts = _facts(row, today);
+        facts = nextFacts(row, today);
     final title = look.sectionStyle();
     return [
       Column(
@@ -285,15 +290,7 @@ extension HubNextPane on HubViewState {
           SourceThread(
             markHeight: look.iconBox,
             mark: row.question && !row.candidate
-                ? DiamondMark(
-                    nextReported(row)
-                        ? DiamondState.done
-                        : nextLate(row, today)
-                        ? DiamondState.late
-                        : item?.action ?? row.pending != null
-                        ? DiamondState.own
-                        : DiamondState.candidate,
-                  )
+                ? DiamondMark(nextDiamond(row, today))
                 : RingMark(nextRing(row, today)),
             head: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -305,6 +302,8 @@ extension HubNextPane on HubViewState {
                       SizedBox(height: _headInset),
                       Semantics(
                         header: true,
+                        // 右の欄は、行を押すと離れたところで変わるので、何を開いたかを読み上げる。
+                        liveRegion: closeNextSheet == null,
                         // 文の中のリンクは、ここから開けるようにする。
                         child: _linked(row.text)
                             ? DefaultTextStyle.merge(
@@ -317,7 +316,7 @@ extension HubNextPane on HubViewState {
                                           ?.path ??
                                       '',
                                   controller: c,
-                                  onRecord: (id) => _leave(() => open(id)),
+                                  onRecord: (id) => leaveNext(() => open(id)),
                                 ),
                               )
                             : PhraseText(row.shown, style: title),
@@ -326,13 +325,13 @@ extension HubNextPane on HubViewState {
                         spacing: 12,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Text(_kind(row), style: look.noteStyle),
+                          Text(nextOrigin(row), style: look.noteStyle),
                           if (project != null)
                             HubLink(
                               project.title,
                               key: const Key('pane-project'),
                               size: look.small,
-                              onPressed: () => _leave(
+                              onPressed: () => leaveNext(
                                 () =>
                                     widget.onNavigate('project:${project.id}'),
                               ),
@@ -378,7 +377,7 @@ extension HubNextPane on HubViewState {
       ?_waiting(row),
       if (row.candidate) _candidateActions(row),
       ..._attention(row),
-      if (facts.isNotEmpty) _factList(facts),
+      if (facts.isNotEmpty) nextFactList(facts),
       if (item != null &&
           !nextLeaving(row) &&
           item.steps != null &&
@@ -428,7 +427,7 @@ extension HubNextPane on HubViewState {
                     repo.projectRelation(m.root, project.id) == 'owned',
               )
               .take(2))
-        ?_source(m.root, size: 60),
+        ?_source(m.root),
     ];
   }
 
@@ -480,7 +479,9 @@ extension HubNextPane on HubViewState {
       if (item != null) ...[
         for (final r in repo.pendingRequestsFor(item))
           line(
-            '${r.name}は、まだ反映されていません。',
+            repo.requestReceived(r.requestId)
+                ? '${r.name}は、Mac miniが受け取りました。次の反映で、一覧に載ります。'
+                : '${r.name}は、まだ反映されていません。',
             key: Key('pane-pending-${r.requestId}'),
             requestId: r.requestId,
           ),
@@ -495,7 +496,7 @@ extension HubNextPane on HubViewState {
             line('やることに確定しました（反映待ち）'),
       ],
     ];
-    return lines.isEmpty ? null : _spaced(lines, gap: 4);
+    return lines.isEmpty ? null : nextStack(lines, gap: 4);
   }
 
   // ---- 注意 ----
@@ -534,225 +535,6 @@ extension HubNextPane on HubViewState {
     ];
   }
 
-  // ---- 付いている値 ----
-
-  List<NextFact> _facts(NextRow row, String today) {
-    final item = row.item, tag = nextTag(row);
-    NextFact fact(
-      String label,
-      String value, {
-      String? note,
-      bool late = false,
-      String? name,
-      VoidCallback? onTap,
-    }) => (
-      label: label,
-      value: value,
-      note: note,
-      late: late,
-      key: name == null || tag == null ? null : Key('$name-label-$tag'),
-      onTap: onTap,
-    );
-    String dueNote(String due, String? firmness) => [
-      due.compareTo(today) < 0
-          ? '${waitingDays(due, today)}日過ぎ'
-          : due == today
-          ? '今日'
-          : 'あと${waitingDays(today, due)}日',
-      ?dueFirmnessLabels[firmness],
-    ].join('・');
-    if (item == null) {
-      final pending = row.pending;
-      return [
-        if (pending?.due case final due?)
-          fact(
-            '期日',
-            nextDate(due, today, weekday: true),
-            note: dueNote(due, pending!.firmness),
-          ),
-        if (pending?.repeat case final repeat?) fact('繰り返し', repeat.label),
-      ];
-    }
-    VoidCallback? person(String? id) =>
-        id != null && repo.people.containsKey(id)
-        ? () => _leave(() => widget.onNavigate('person:$id'))
-        : null;
-    void detail() => _leave(() => openItemDetail(row.scope, item));
-    return [
-      if (item.progressing)
-        fact(
-          '取りかかり中',
-          '${waitingDays(item.progressSince!, today) + 1}日目',
-          note: [
-            if (progressStale(item, today, progressStaleDays))
-              '${waitingDays(progressMoved(item), today)}日更新なし',
-            ?item.progressNote,
-          ].join('・'),
-          name: 'progress',
-        ),
-      if (item.waiting)
-        fact(
-          '連絡待ち',
-          item.waitingWho ?? '相手は書いていません',
-          note: nextSince(item.waitingSince!, today),
-          name: 'waiting',
-        ),
-      if (item.promised)
-        fact(
-          '頼まれたこと',
-          promiseFrom(item),
-          note: [
-            nextSince(item.promiseSince!, today),
-            if (item.due == null &&
-                waitingDays(item.promiseSince!, today) >= promiseUndatedDays)
-              '期日なし',
-          ].join('・'),
-          name: 'promise',
-          onTap: person(item.promisePerson),
-        ),
-      if (item.delegated) ...[
-        fact(
-          '任せた相手',
-          item.delegationTo ?? 'AI（決めていません）',
-          note: [
-            nextSince(item.delegationSince!, today),
-            if (delegationStale(item, today, delegationStaleDays))
-              '${waitingDays(delegationMoved(item), today)}日動きなし',
-          ].join('・'),
-          late: delegationStale(item, today, delegationStaleDays),
-          name: 'delegation',
-        ),
-        if (item.delegationNote case final note?) fact('ひとこと', note),
-        fact('始め方', '任せたAIに「任せた項目をやって」と頼みます'),
-      ],
-      if (item.reviewAfter case final day?)
-        fact(
-          '見直す日',
-          nextDate(day, today, weekday: true),
-          note: day.compareTo(today) <= 0 ? '来ています' : null,
-          name: 'review',
-        ),
-      if (item.due case final due?)
-        fact(
-          awaitingRound(item, today) ? '次の回' : '期日',
-          nextDate(due, today, weekday: true),
-          note: dueNote(due, item.firmness),
-          late: nextLate(row, today),
-          name: 'due',
-        ),
-      if (item.repeat case final repeat?)
-        fact(
-          '繰り返し',
-          repeat.label,
-          note: item.rounds?.label,
-          late: item.lagging,
-          name: 'repeat',
-        ),
-      if (itemEffortLabels[item.effort] case final effort?)
-        fact('手間', effort, name: 'effort'),
-      if (item.contexts.isNotEmpty)
-        fact('場所・道具', contextsLabel(item.contexts), name: 'contexts'),
-      if (item.steps case final steps?)
-        fact(
-          '手順',
-          steps.finished ? '全部済み' : steps.items[steps.done],
-          note: steps.finished
-              ? '項目の完了を確かめる'
-              : '${steps.done + 1}/${steps.items.length}',
-          name: 'steps',
-        ),
-      if (item.references.isNotEmpty)
-        fact(
-          '資料',
-          '${item.references.length}件',
-          name: 'references',
-          onTap: detail,
-        ),
-      if (item.agendaPerson case final id?)
-        fact('次に話すこと', agendaName(id), name: 'agenda', onTap: person(id)),
-      if (row.project case final project?)
-        if (repo.milestoneOfItem(project.id, item) case final milestone?)
-          fact(
-            '節目',
-            milestone.title,
-            note: repo.milestonesOf(project.id)?.current?.id == milestone.id
-                ? '今の節目'
-                : null,
-            name: 'milestone',
-          ),
-      if (item.choosing)
-        fact(
-          '選択肢',
-          item.options.map((o) => o.label).join('・'),
-          note: item.optionsSince == null
-              ? null
-              : nextSince(item.optionsSince!, today),
-          name: 'options',
-          onTap: detail,
-        ),
-      if (item.notes case final notes?)
-        fact('この件のメモ', '${notes.count}件', name: 'notes', onTap: detail),
-    ];
-  }
-
-  Widget _factList(List<NextFact> facts) {
-    final look = HubLook.of(context),
-        scale = MediaQuery.textScalerOf(context).scale(10) / 10,
-        value = look.bodyStyle.copyWith(
-          fontSize: look.touch ? 16 : look.body,
-          height: 1.7,
-        );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (i, f) in facts.indexed)
-          Padding(
-            key: f.key,
-            padding: EdgeInsets.only(top: i == 0 ? 0 : 4),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                SizedBox(
-                  width: (look.touch ? 82 : 78) * scale.clamp(1, 1.4),
-                  child: Text(f.label, style: look.noteStyle),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Wrap(
-                    spacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      if (f.onTap != null)
-                        HubLink(
-                          f.value,
-                          size: value.fontSize,
-                          onPressed: f.onTap,
-                        )
-                      else
-                        Text(
-                          f.value,
-                          style: f.late
-                              ? value.copyWith(color: look.shu)
-                              : value,
-                        ),
-                      if (f.note case final note? when note.isNotEmpty)
-                        Text(
-                          note,
-                          style: look.noteStyle.copyWith(
-                            color: f.late ? look.shu : null,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-
   // ---- 候補の操作 ----
 
   Widget _candidateActions(NextRow row) {
@@ -766,6 +548,8 @@ extension HubNextPane on HubViewState {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
+          // 狭い欄でボタンが2段になったら、「やらない」は下の段にそろえる。
+          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Expanded(
               child: Wrap(
@@ -777,15 +561,14 @@ extension HubNextPane on HubViewState {
                     key: const Key('pane-take'),
                     onPressed: blocked || source == null
                         ? null
-                        : () => takeCandidate(row),
+                        : () => takeCandidate(row, chosen: true),
                     child: const Text('やることに確定'),
                   ),
                   if (item != null)
                     OutlinedButton(
                       key: Key('today-$tag'),
-                      onPressed: focus.full
-                          ? null
-                          : () => _keepToday(row, item),
+                      onPressed: () =>
+                          focus.full ? _todayFull() : _keepToday(row, item),
                       child: const Text('今日やる'),
                     ),
                 ],
@@ -793,10 +576,19 @@ extension HubNextPane on HubViewState {
             ),
             if (item != null) ...[
               const SizedBox(width: 12),
-              HubLink(
-                'やらない',
-                key: const Key('pane-drop'),
-                onPressed: busy ? null : () => dropCandidate(row),
+              ConstrainedBox(
+                constraints: BoxConstraints(minHeight: look.touch ? 48 : 40),
+                child: Align(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: HubLink(
+                    'やらない',
+                    key: const Key('pane-drop'),
+                    onPressed: busy
+                        ? null
+                        : () => dropCandidate(row, chosen: true),
+                  ),
+                ),
               ),
             ],
           ],
@@ -810,42 +602,50 @@ extension HubNextPane on HubViewState {
             key: const Key('pane-not-ready'),
             style: look.noteStyle,
           )
-        else
+        else if (item == null)
+          Text(
+            'AIの提案の行です。本体に外す操作がないので、いまは「やることに確定」だけができます。',
+            key: const Key('pane-proposal'),
+            style: look.noteStyle,
+          )
+        else if (row.project != null) ...[
+          Text(
+            '「やらない」は候補から外すだけです。AIの読み違いなら、理由を伝えて外すと、AIがメモを読み直します。',
+            style: look.noteStyle,
+          ),
           Wrap(
             spacing: 16,
             runSpacing: 2,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              if (item != null && row.project != null) ...[
-                Text('理由を伝えて外す', style: look.noteStyle),
+              for (final (reason, label, key) in const [
+                ('misread', '読み違い', Key('pane-misread')),
+                ('wrong-project', '別のプロジェクトの話', Key('pane-wrong-project')),
+              ])
                 HubLink(
-                  '読み違い',
-                  key: const Key('pane-misread'),
+                  label,
+                  key: key,
                   size: look.small,
-                  onPressed: busy
-                      ? null
-                      : () => excludeCandidate(row, 'misread'),
-                ),
-                HubLink(
-                  '別のプロジェクトの話',
-                  key: const Key('pane-wrong-project'),
-                  size: look.small,
-                  onPressed: busy
-                      ? null
-                      : () => excludeCandidate(row, 'wrong-project'),
-                ),
-              ],
-              if (item == null)
-                Text(
-                  'AIの提案の行です。外す操作は、まだありません。',
-                  key: const Key('pane-proposal'),
-                  style: look.noteStyle,
+                  semanticLabel: '$labelとして外す',
+                  onPressed: busy ? null : () => excludeCandidate(row, reason),
                 ),
             ],
           ),
+        ] else
+          Text('「やらない」は候補から外すだけです。', style: look.noteStyle),
       ],
     );
   }
+
+  /// 「今日の3つ」が埋まっているときに押したら、理由と、空ける場所を示す。
+  void _todayFull() => notice(
+    context,
+    '今日の3つは、もう埋まっています。入れるには、先にどれかを外してください。',
+    action: (
+      label: 'ホームで見る',
+      onPressed: () => leaveNext(() => widget.onNavigate('home')),
+    ),
+  );
 
   /// 候補を「今日の3つ」に選ぶ。選んだ行は、まん中の一覧に移る。
   Future<void> _keepToday(NextRow row, NowItemRef item) async {
@@ -856,7 +656,7 @@ extension HubNextPane on HubViewState {
   // ---- 操作 ----
 
   /// 4つの操作（完了・今日の3つ・期日・ほか）。片付ける報告を送った行と、項目に結び付かない行では出さない。
-  Widget? _operations(NextRow row) {
+  Widget? nextOperations(NextRow row) {
     final item = row.item, tag = nextTag(row);
     if (item == null || row.candidate || nextLeaving(row)) return null;
     final now = itemActionsOf(row.scope, item.key);
@@ -896,9 +696,9 @@ extension HubNextPane on HubViewState {
             ? '今日の3つは、もう埋まっています'
             : '今日やる（今日の3つに入れる）',
         selected: picked,
-        onPressed: !picked && focus.full
-            ? null
-            : () => setToday(row.scope, item.key, !picked),
+        onPressed: () => !picked && focus.full
+            ? _todayFull()
+            : setToday(row.scope, item.key, !picked),
       ),
       HubOperation(
         key: const Key('pane-due'),
@@ -931,7 +731,7 @@ extension HubNextPane on HubViewState {
     );
     return scale <= 1.3
         ? line(all)
-        : _spaced([line(all.sublist(0, 2)), line(all.sublist(2))], gap: 6);
+        : nextStack([line(all.sublist(0, 2)), line(all.sublist(2))], gap: 6);
   }
 
   /// 行が一覧から外れる操作を、下から出る面を閉じてから行う（広い画面では、右の欄に出したまま行う）。
@@ -946,7 +746,7 @@ extension HubNextPane on HubViewState {
   }
 
   /// 開いている操作の中身（「期日」か「ほか」）。
-  Widget? _opened(NextRow row, String today) {
+  Widget? nextOpenedChoices(NextRow row, String today) {
     final item = row.item;
     if (item == null || nextPaneOpen == null || nextLeaving(row)) return null;
     final now = itemActionsOf(row.scope, item.key);
@@ -1015,26 +815,36 @@ extension HubNextPane on HubViewState {
 
   /// 期日だけを変える。見直す日は残すが、新しい期日より後なら外す（期日を過ぎるまで隠れてしまうため）。
   Future<void> _setDue(NextRow row, NowItemRef item, String? due) async {
-    final review = due != null && (item.reviewAfter?.compareTo(due) ?? -1) > 0
-        ? null
-        : item.reviewAfter;
+    final before = item.reviewAfter,
+        drops = due != null && (before?.compareTo(due) ?? -1) > 0,
+        review = drops ? null : before;
     unawaited(c.rememberItemOp(ItemOp.schedule));
     try {
+      await c.whenIdle();
+      if (!mounted) return;
       final result = await c.requestItemSchedule(
         row.scope,
         item.key,
         due,
         review,
+        // 見ている間に別の端末で日付が変わっていたら、見直す日を知らずに書き戻さないよう、止めて知らせる。
+        seen: (due: item.due, reviewAfter: before),
       );
       if (!mounted) return;
       if (result.saved) refresh(() => nextPaneOpen = null);
+      final today = hubToday();
       requestNotice(
         context,
         c,
         result,
-        due == null
-            ? '期日を外す依頼をしました。Mac miniで処理されると一覧に反映されます。'
-            : '期日を${nextDate(due, hubToday(), weekday: true)}にする依頼をしました。Mac miniで処理されると一覧に反映されます。',
+        [
+          due == null
+              ? '期日を外しました。'
+              : '期日を${nextDate(due, today, weekday: true)}にしました。',
+          if (drops)
+            '見直す日（${nextDate(before!, today, weekday: false)}）は、期日より後なので外しました。',
+          'Mac miniが受け取るまで、「反映待ち」と出ます。',
+        ].join(),
       );
     } catch (e) {
       if (mounted) notice(context, HubController.message(e));
@@ -1160,7 +970,7 @@ extension HubNextPane on HubViewState {
   }
 
   /// 右の欄の終わりに置く、メモと詳しい画面への入口。
-  List<Widget> _footer(NextRow row) {
+  List<Widget> nextFooter(NextRow row) {
     final item = row.item, look = HubLook.of(context);
     final edit = row.candidate && row.source != null
         ? HubLink(
@@ -1207,208 +1017,10 @@ extension HubNextPane on HubViewState {
             key: Key('item-detail-${nextTag(row)}'),
             color: look.sub,
             semanticLabel: 'くわしく見る（印と、これまでの動き）',
-            onPressed: () => _leave(() => openItemDetail(row.scope, item)),
+            onPressed: () => leaveNext(() => openItemDetail(row.scope, item)),
           ),
         ],
       ),
     ];
   }
-
-  // ---- 下から出る面（狭い画面） ----
-
-  Future<void> _openSheet(NextRow row) async {
-    if (closeNextSheet != null) return;
-    refresh(() {
-      nextPicked = row.id;
-      nextPaneOpen = null;
-    });
-    ModalRoute<Object?>? route;
-    void close() {
-      closeNextSheet = null;
-      final r = route, navigator = r?.navigator;
-      if (r == null || navigator == null || !r.isActive) return;
-      // 上に確認の画面などが重なっていれば、この面だけを外す。
-      r.isCurrent ? navigator.pop() : navigator.removeRoute(r);
-    }
-
-    closeNextSheet = close;
-    await showModalBottomSheet<void>(
-      context: context,
-      // 下のタブも覆う（ほかのダイアログと同じ）。
-      useRootNavigator: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      constraints: const BoxConstraints(maxWidth: 640),
-      builder: (context) {
-        route = ModalRoute.of(context);
-        return NextSheet(
-          redraw: Listenable.merge([c, nextRedraw]),
-          parts: () => _sheetParts(row),
-        );
-      },
-    );
-    if (closeNextSheet == close) closeNextSheet = null;
-    // 画面が広がって閉じたときは、同じ行を右の欄に出したままにする。
-    if (mounted &&
-        nextPicked == row.id &&
-        MediaQuery.sizeOf(context).width < nextWideWindow) {
-      refresh(() {
-        nextPicked = null;
-        nextPaneOpen = null;
-      });
-    }
-  }
-
-  /// 下から出る面の中身（流れる部分と、下に固定する操作）。
-  ({Widget body, Widget? operations}) _sheetParts(NextRow opened) {
-    final look = HubLook.of(context);
-    if (!mounted || c.repository == null) {
-      return (body: const SizedBox.shrink(), operations: null);
-    }
-    final list = nextListOf(
-          repo,
-          section: nextSection,
-          now: DateTime.now(),
-          picked: {for (final p in c.today.picks) p.itemKey},
-        ),
-        row = list.find(opened.id);
-    if (row == null) {
-      return (
-        body: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Text(
-                'この項目は、一覧から外れました。',
-                key: const Key('next-sheet-gone'),
-                style: look.bodyStyle,
-              ),
-            ),
-            IconButton(
-              key: const Key('pane-close'),
-              tooltip: '閉じる',
-              onPressed: closeNextPane,
-              icon: const HubIcon(HubIcons.close, size: 18),
-            ),
-          ],
-        ),
-        operations: null,
-      );
-    }
-    return (
-      body: _spaced([
-        ..._detail(row, list.today),
-        if (_opened(row, list.today) case final opened?)
-          ShowOnce(key: ValueKey('sheet:$nextPaneOpen'), child: opened),
-        ..._footer(row),
-      ]),
-      operations: _operations(row),
-    );
-  }
-}
-
-/// 組み立てられたときに、見えるところまで送る部品（開いた操作が、面の下に隠れたままにならないように）。
-class ShowOnce extends StatefulWidget {
-  const ShowOnce({super.key, required this.child});
-  final Widget child;
-
-  @override
-  State<ShowOnce> createState() => _ShowOnceState();
-}
-
-class _ShowOnceState extends State<ShowOnce> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      unawaited(
-        Scrollable.ensureVisible(
-          context,
-          duration: const Duration(milliseconds: 200),
-          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-        ),
-      );
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
-}
-
-/// 下から出る面の枠。操作の結果（「取り消す」も）は、画面下の案内が面に隠れるので、面の中にも出す。
-class NextSheet extends StatelessWidget {
-  const NextSheet({super.key, required this.redraw, required this.parts});
-
-  /// 描き直すきっかけ（面は別の画面として重なっているので、元の画面を描き直しても変わらない）。
-  final Listenable redraw;
-
-  /// 流れる部分と、下に固定する操作。
-  final ({Widget body, Widget? operations}) Function() parts;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: redraw,
-    builder: (context, _) {
-      final look = HubLook.of(context);
-      final (:body, :operations) = parts();
-      return Semantics(
-        scopesRoute: true,
-        namesRoute: true,
-        explicitChildNodes: true,
-        label: '選んだ行の中身と操作',
-        child: ConstrainedBox(
-          key: const Key('next-sheet'),
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * .86,
-          ),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    margin: const EdgeInsets.only(top: 10, bottom: 6),
-                    decoration: BoxDecoration(
-                      color: look.line2,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                Flexible(
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(
-                      20,
-                      look.touch ? 1 : 7,
-                      20,
-                      26,
-                    ),
-                    child: body,
-                  ),
-                ),
-                const NoticeMirror(
-                  name: 'next-sheet',
-                  padding: EdgeInsets.fromLTRB(20, 0, 20, 12),
-                ),
-                if (operations != null)
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      border: Border(top: BorderSide(color: look.line)),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 18),
-                      child: operations,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      );
-    },
-  );
 }

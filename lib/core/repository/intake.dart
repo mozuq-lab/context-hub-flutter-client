@@ -6,6 +6,11 @@ final _hash64 = RegExp(r'^[0-9a-f]{64}$');
 final _epoch = DateTime.utc(1970);
 
 extension HubRepositoryIntake on HubRepository {
+  /// この依頼を、Mac miniがもう受け取ったか（取り消せるのは受け取る前まで。画面には、次の反映で載る）。
+  bool requestReceived(String? requestId) =>
+      requestId != null &&
+      intake.any((s) => s.id == requestId && s.state != 'waiting');
+
   /// 整理（AIの読み取り）に失敗したメモの、本体のreceiptの試行回数。失敗していない・receiptがなければnull。
   int? failedAttemptsFor(String inputId) {
     final receipt = _receipts[inputId];
@@ -422,6 +427,7 @@ extension HubRepositoryIntake on HubRepository {
           title: kind.title(this, read),
           at: timestamp(m['occurred_at']),
           operation: m['operation'] as String,
+          written: kind.words?.call(m) ?? true,
         );
         final ackPath = '90_system/intake/$id.json',
             ackRaw = snapshot.files[ackPath];

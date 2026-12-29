@@ -1,12 +1,14 @@
 import 'models.dart';
 import 'repository.dart';
 
-/// この端末から保存したものが、Mac miniに反映される様子。左下（狭い画面では右上）の短い表示と、押したときの一覧に使う。
+/// 保存したもの（この端末とほかの端末の分）が、Mac miniに反映される様子。左下（狭い画面では右上）の短い表示と、
+/// 押したときの一覧に使う。
 class Reflection {
   const Reflection({
     this.waiting = const [],
     this.refused = const [],
     this.unread = const [],
+    this.others = 0,
     this.last,
     this.since,
   });
@@ -20,8 +22,8 @@ class Reflection {
   }) {
     final last = repo.review.generatedAt,
         since = last == null || checkedAt == null
-        ? null
-        : checkedAt.difference(last);
+            ? null
+            : checkedAt.difference(last);
     return Reflection(
       waiting: [
         for (final s in repo.intake)
@@ -33,6 +35,14 @@ class Reflection {
           if (s.state == 'rejected' && mine(s)) s,
       ],
       unread: repo.organizeFailures,
+      others: repo.intake
+          .where(
+            (s) =>
+                s.state == 'conflict' ||
+                s.state == 'unknown' ||
+                s.state == 'rejected' && !mine(s),
+          )
+          .length,
       last: last,
       since: since == null || since.isNegative ? null : since,
     );
@@ -46,6 +56,10 @@ class Reflection {
 
   /// AIの読み取りに失敗していて、やり直しを頼めるメモ。
   final List<HubRecord> unread;
+
+  /// 待っているのでも、この端末で手当てできるのでもない、片付いていない依頼の数
+  /// （同期の競合・状態を確かめられないもの・ほかの端末の断られた依頼）。
+  final int others;
 
   /// Mac miniが最後に反映した時刻と、それから最後に確かめるまでの時間。分からなければnull。
   final DateTime? last;
@@ -61,12 +75,18 @@ class Reflection {
   /// 失敗や遅れのように、手当てが要るか（朱で示す）。
   bool get trouble => failures > 0 || late;
 
+  /// 書いたものを、Mac miniがぜんぶ受け取ったと言えるか。
+  bool get clear =>
+      waiting.isEmpty && refused.isEmpty && unread.isEmpty && others == 0;
+
   /// 示すことがあるか（狭い画面では、あるときだけ出す）。
   bool get notable => trouble || waiting.isNotEmpty || quiet;
 
-  /// 短い表示。手当てが要るもの、反映待ち、最後の反映の順に、1つだけ出す。
+  /// 短い表示。手当てが要るもの、反映待ち、最後の反映の順に、1つだけ出す。失敗があるときは、反映待ちの件数も隠さない。
   String get label => failures > 0
-      ? '失敗 $failures件'
+      ? waiting.isEmpty
+            ? '失敗 $failures件'
+            : '失敗 $failures件・待ち ${waiting.length}件'
       : late
       ? '${span(since!)}、反映なし'
       : waiting.isNotEmpty

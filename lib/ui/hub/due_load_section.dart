@@ -3,25 +3,29 @@ import 'package:flutter/material.dart';
 import '../../core/due_load.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
+import '../look/look.dart';
 import '../parts.dart';
 import '../theme.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_detail_page.dart';
 
-/// 期日が重なる日（本体の`due_load`と同じ数え方）。ホーム・「次の一手」・週次レビューの欄。
+/// 期日が重なる日（本体の`due_load`と同じ数え方）。ホームと週次レビューの欄（「次の一手」では`next_page.dart`の`_crowded`）。
 /// 期日を付ける画面の見通しは`schedule_dialog.dart`（[dueLoadPlacement]）。
 extension HubDueLoad on HubViewState {
   /// 今日からの日ごとの重なり。本体が数え方を書いていなければnull（欄を出さない）。
   DueLoad? get dueLoadToday => dueLoadOf(repo, hubToday());
 
-  /// 重なりの判定の目安と、手間の数え方の説明（本体のcrowdedSectionと同じ）。
-  String dueLoadNote(DueLoad load) {
+  /// 重なりの判定の目安と、手間の数え方の説明（本体のcrowdedSectionと同じ）。[fix]は、期日を付け直す場所の案内。
+  String dueLoadNote(
+    DueLoad load, {
+    String fix = 'ずらせる項目は「…」の「期日・見直す日」で付け直してください。',
+  }) {
     final hours = [
       for (final e in itemEfforts)
         '${itemEffortLabels[e]}=${hoursLabel(load.settings.effortHours[e]!)}',
     ].join('・');
-    return '${load.rule}です（手間は$hoursとして足し、毎日・平日の定例は数えません）。ずらせる項目は「…」の「期日・見直す日」で付け直してください。';
+    return '${load.rule}です（手間は$hoursとして足し、毎日・平日の定例は数えません）。$fix';
   }
 
   /// 1日に数えた項目の行の文（置き場・本文・手間・定例の次の回）。
@@ -82,7 +86,7 @@ extension HubDueLoad on HubViewState {
                 color: d.crowded
                     ? scheme.errorContainer
                     : d.count > 0
-                    ? scheme.secondaryContainer
+                    ? HubLook.of(context).hit
                     : scheme.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(hubRadiusSmall),
               ),
@@ -135,23 +139,6 @@ extension HubDueLoad on HubViewState {
           ),
       ]),
       const SizedBox(height: 12),
-    ];
-  }
-
-  /// 「次の一手」の欄: 重なる日があるときだけ、日ごとの件数の帯と、重なる日の項目を並べる。
-  List<Widget> dueLoadNext() {
-    final load = dueLoadToday;
-    final crowded = load?.crowded ?? const <DueLoadDay>[];
-    if (crowded.isEmpty) return const [];
-    return [
-      sectionHeading(
-        '期日が重なる日（${crowded.length}日）',
-        key: const Key('next-due-load'),
-        note: dueLoadNote(load!),
-      ),
-      dueLoadStrip(load),
-      const SizedBox(height: 8),
-      for (final d in crowded) dueLoadDayCard(d, keyPrefix: 'next-due-load'),
     ];
   }
 }

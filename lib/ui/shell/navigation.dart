@@ -49,7 +49,7 @@ extension _HubShellNavigation on _HubShellState {
     return Padding(
       padding: const EdgeInsets.fromLTRB(6, 16, 4, 2),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 32),
+        constraints: BoxConstraints(minHeight: look.touch ? 48 : 32),
         child: Row(
           children: [
             Expanded(
@@ -65,7 +65,10 @@ extension _HubShellNavigation on _HubShellState {
                         key: Key('nav-toggle-$section'),
                         borderRadius: BorderRadius.circular(hubRadiusSmall),
                         onTap: () => c.setNavCollapsed(section, !collapsed),
-                        child: Padding(
+                        child: Container(
+                          constraints: BoxConstraints(
+                            minHeight: look.touch ? 48 : 0,
+                          ),
                           padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
                           child: Row(
                             children: [
@@ -114,11 +117,11 @@ extension _HubShellNavigation on _HubShellState {
               borderRadius: BorderRadius.circular(look.r1),
               boxShadow: Theme.of(context).brightness == Brightness.dark
                   ? null
-                  : const [
+                  : [
                       BoxShadow(
-                        color: Color(0x1f141628),
+                        color: HubLook.shade.withValues(alpha: .12),
                         blurRadius: 2,
-                        offset: Offset(0, 1),
+                        offset: const Offset(0, 1),
                       ),
                     ],
             ),
@@ -199,6 +202,7 @@ extension _HubShellNavigation on _HubShellState {
         );
     final side = look.touch ? 12.0 : 10.0;
     return SafeArea(
+      right: false,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -248,6 +252,59 @@ extension _HubShellNavigation on _HubShellState {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // 検索は入力欄の形にして、いつでも探せることを示す。
+                  Material(
+                    color: look.bg,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(look.r1),
+                      side: BorderSide(
+                        color: page == 'search' ? look.acc : look.line2,
+                      ),
+                    ),
+                    child: HubTap(
+                      key: const Key('nav-search'),
+                      radius: look.r1,
+                      label: '検索',
+                      selected: page == 'search',
+                      onTap: () => goTo('search'),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: look.touch ? 48 : 36,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Row(
+                            children: [
+                              HubIcon(HubIcons.find, size: 18, color: look.sub),
+                              const SizedBox(width: 9),
+                              Expanded(
+                                child: Text(
+                                  '検索',
+                                  style: look.bodyStyle.copyWith(
+                                    color: look.sub,
+                                  ),
+                                ),
+                              ),
+                              // 文字を大きくして入りきらないときは、切らずに縮める。
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    keyLabel(HubCommand.search.activator),
+                                    maxLines: 1,
+                                    style: look.numberStyle.copyWith(
+                                      color: look.mute,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   FilledButton.icon(
                     key: const Key('new-memo'),
                     style: FilledButton.styleFrom(
@@ -258,51 +315,6 @@ extension _HubShellNavigation on _HubShellState {
                         : null,
                     icon: const HubIcon(HubIcons.pen, size: 18),
                     label: const Text('メモを追加'),
-                  ),
-                  const SizedBox(height: 8),
-                  // 検索は入力欄の形にして、いつでも探せることを示す。
-                  Material(
-                    color: look.bg,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(look.r1),
-                      side: BorderSide(
-                        color: page == 'search' ? look.acc : look.line2,
-                      ),
-                    ),
-                    child: InkWell(
-                      key: const Key('nav-search'),
-                      borderRadius: BorderRadius.circular(look.r1),
-                      onTap: () => goTo('search'),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        child: Row(
-                          children: [
-                            HubIcon(HubIcons.find, size: 18, color: look.sub),
-                            const SizedBox(width: 9),
-                            Expanded(
-                              child: Text(
-                                '検索',
-                                style: look.bodyStyle.copyWith(color: look.sub),
-                              ),
-                            ),
-                            // 文字を大きくして入りきらないときは、鍵の名前のほうを縮める。
-                            Flexible(
-                              child: Text(
-                                keyLabel(HubCommand.search.activator),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: look.numberStyle.copyWith(
-                                  color: look.mute,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
                   ),
                   const SizedBox(height: 4),
                   if (canAddAction(c))
@@ -364,7 +376,9 @@ extension _HubShellNavigation on _HubShellState {
                           : IconButton(
                               key: const Key('new-project'),
                               tooltip: '新しいプロジェクト',
-                              visualDensity: VisualDensity.compact,
+                              visualDensity: look.touch
+                                  ? VisualDensity.standard
+                                  : VisualDensity.compact,
                               onPressed:
                                   !c.loading &&
                                       !c.saving &&
@@ -397,11 +411,18 @@ extension _HubShellNavigation on _HubShellState {
                               project.title,
                               page == 'project:${project.id}',
                             ),
-                            subtitle: project.lifecycle != 'active'
-                                ? Text(project.lifecycleLabel)
+                            // 状態は、題より薄い色で添える（行の文字の色に上書きされないよう、文字のほうに付ける）。
+                            subtitle: switch (project.lifecycle != 'active'
+                                ? project.lifecycleLabel
                                 : project.stale(DateTime.now())
-                                ? const Text('停滞')
-                                : null,
+                                ? '停滞'
+                                : null) {
+                              final state? => Text(
+                                state,
+                                style: TextStyle(color: look.sub),
+                              ),
+                              null => null,
+                            },
                             // 作業記録の下書きと、手で書き換えて止まったNOW。
                             trailing: attentionBadge('project:${project.id}'),
                             selected: page == 'project:${project.id}',
@@ -503,7 +524,9 @@ extension _HubShellNavigation on _HubShellState {
               ),
             ),
           ),
-          if (repo != null || c.location != null)
+          if (repo != null || c.location != null) ...[
+            // 上の一覧は流れるので、設定と反映の様子との境に線を引く。
+            Divider(height: 1, color: look.line),
             Padding(
               padding: EdgeInsets.fromLTRB(side, 6, side, 12),
               child: _navTiles(
@@ -525,6 +548,7 @@ extension _HubShellNavigation on _HubShellState {
                               child: SyncButton(
                                 key: const Key('nav-sync'),
                                 state: reflectionNow(c),
+                                selected: page == 'intake',
                                 onPressed: (at) => openSync(at, drawer: drawer),
                               ),
                             ),
@@ -536,6 +560,7 @@ extension _HubShellNavigation on _HubShellState {
                 ),
               ),
             ),
+          ],
         ],
       ),
     );
@@ -575,7 +600,7 @@ extension _HubShellNavigation on _HubShellState {
     return TextButton.icon(
       key: key,
       style: TextButton.styleFrom(
-        minimumSize: Size(0, look.touch ? 44 : 34),
+        minimumSize: Size(0, look.touch ? 48 : 34),
         padding: const EdgeInsets.symmetric(horizontal: 10),
         alignment: AlignmentDirectional.centerStart,
         foregroundColor: look.sub,
@@ -593,15 +618,22 @@ extension _HubShellNavigation on _HubShellState {
     builder: (context) => IconButton(
       key: const Key('nav-look'),
       tooltip: '見た目',
+      constraints: HubLook.of(context).touch
+          ? const BoxConstraints.tightFor(width: 48, height: 48)
+          : null,
       onPressed: () => openLook(context, drawer: drawer),
       icon: const HubIcon(HubIcons.look, size: 18),
     ),
   );
 
   /// 印だけに縮めた左の並び（[railWidth]の幅）。プロジェクトなど、ここにない画面はメニューから開く。
+  /// 全部は入らない低い画面（横向きのスマートフォン）では、反映の様子だけを下に残してほかを流し、
+  /// 選んでいる画面の印が見えるところまで送る。
   Widget rail() {
     final look = HubLook.of(context),
-        composing = c.captureWarning == null && !c.loading;
+        composing = c.captureWarning == null && !c.loading,
+        size = look.touch ? 48.0 : 44.0,
+        box = BoxConstraints.tightFor(width: size, height: size);
     Widget button(
       Key key,
       String tooltip,
@@ -611,32 +643,32 @@ extension _HubShellNavigation on _HubShellState {
       Widget? badge,
     }) => Padding(
       padding: const EdgeInsets.only(bottom: 4),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: selected ? look.navOn : null,
-              borderRadius: BorderRadius.circular(look.r1),
-            ),
-            child: Material(
-              type: MaterialType.transparency,
-              child: IconButton(
-                key: key,
-                tooltip: tooltip,
-                isSelected: selected,
-                constraints: const BoxConstraints.tightFor(
-                  width: 44,
-                  height: 44,
+      child: KeepInView(
+        active: selected,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: selected ? look.navOn : null,
+                borderRadius: BorderRadius.circular(look.r1),
+              ),
+              child: Material(
+                type: MaterialType.transparency,
+                child: IconButton(
+                  key: key,
+                  tooltip: tooltip,
+                  isSelected: selected,
+                  constraints: box,
+                  onPressed: onPressed,
+                  icon: icon,
                 ),
-                onPressed: onPressed,
-                icon: icon,
               ),
             ),
-          ),
-          if (badge != null)
-            Positioned(right: 0, top: 2, child: IgnorePointer(child: badge)),
-        ],
+            if (badge != null)
+              Positioned(right: 0, top: 2, child: IgnorePointer(child: badge)),
+          ],
+        ),
       ),
     );
     Widget? count(String target) {
@@ -651,92 +683,130 @@ extension _HubShellNavigation on _HubShellState {
       );
     }
 
+    final settings = selectedPage('settings'),
+            // ここに印のない画面（プロジェクト・ふりかえりなど）を開いている間は、メニューを選んでいる印にする。
+            elsewhere =
+            !settings &&
+            page != 'search' &&
+            page != 'intake' &&
+            !_HubShellState.primaryPages.any((p) => selectedPage(p.$1));
+    final top = Column(
+      children: [
+        button(
+          const Key('nav-more'),
+          'メニューを開く',
+          const Icon(Icons.menu, size: 20),
+          () => shellScaffold.currentState?.openDrawer(),
+          selected: elsewhere,
+        ),
+        button(
+          const Key('nav-search'),
+          '検索',
+          const HubIcon(HubIcons.find, size: 20),
+          () => goTo('search'),
+          selected: page == 'search',
+        ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: IconButton.filled(
+            key: const Key('new-memo'),
+            tooltip: 'メモを追加',
+            constraints: box,
+            style: IconButton.styleFrom(
+              backgroundColor: look.btn,
+              foregroundColor: look.onBtn,
+              disabledBackgroundColor: look.line,
+            ),
+            onPressed: composing
+                ? () => showCapture(context, c, onNavigate: show)
+                : null,
+            icon: const HubIcon(HubIcons.pen, size: 20),
+          ),
+        ),
+        if (canAddAction(c))
+          button(
+            const Key('new-action'),
+            '次の一手を追加',
+            const Icon(Icons.add_task, size: 20),
+            canAct ? addAction : null,
+          ),
+        for (final (target, label, icon, selectedIcon)
+            in _HubShellState.primaryPages)
+          button(
+            Key('nav-$target'),
+            label,
+            Icon(selectedPage(target) ? selectedIcon : icon, size: 20),
+            () => show(target),
+            selected: selectedPage(target),
+            badge: count(target),
+          ),
+      ],
+    );
+    final sync = SyncButton(
+      key: const Key('nav-sync'),
+      state: reflectionNow(c),
+      iconOnly: true,
+      selected: page == 'intake',
+      onPressed: openSync,
+    );
+    // 上に並べる印と下の3つを、流さずに置ける高さ。
+    final icons =
+            3 +
+            (canAddAction(c) ? 1 : 0) +
+            _HubShellState.primaryPages.length +
+            3,
+        whole = icons * (size + 4) + 28;
     return SafeArea(
-      child: Column(
-        children: [
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(10, 14, 10, 8),
-              child: Column(
-                children: [
-                  button(
-                    const Key('nav-more'),
-                    'メニューを開く',
-                    const Icon(Icons.menu, size: 20),
-                    () => shellScaffold.currentState?.openDrawer(),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: IconButton.filled(
-                      key: const Key('new-memo'),
-                      tooltip: 'メモを追加',
-                      constraints: const BoxConstraints.tightFor(
-                        width: 44,
-                        height: 44,
+      right: false,
+      child: LayoutBuilder(
+        builder: (context, space) {
+          final low = space.maxHeight < whole;
+          final list = LayoutBuilder(
+            builder: (context, space) => SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: space.maxHeight),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      top,
+                      Column(
+                        children: [
+                          button(
+                            const Key('nav-settings'),
+                            '設定',
+                            Icon(
+                              settings
+                                  ? Icons.settings
+                                  : Icons.settings_outlined,
+                              size: 20,
+                            ),
+                            () => show('settings'),
+                            selected: settings,
+                          ),
+                          if (!low) sync,
+                          _lookButton(drawer: false),
+                        ],
                       ),
-                      style: IconButton.styleFrom(
-                        backgroundColor: look.btn,
-                        foregroundColor: look.onBtn,
-                        disabledBackgroundColor: look.line,
-                      ),
-                      onPressed: composing
-                          ? () => showCapture(context, c, onNavigate: show)
-                          : null,
-                      icon: const HubIcon(HubIcons.pen, size: 20),
-                    ),
+                    ],
                   ),
-                  if (canAddAction(c))
-                    button(
-                      const Key('new-action'),
-                      '次の一手を追加',
-                      const Icon(Icons.add_task, size: 20),
-                      canAct ? addAction : null,
-                    ),
-                  button(
-                    const Key('nav-search'),
-                    '検索',
-                    const HubIcon(HubIcons.find),
-                    () => goTo('search'),
-                    selected: page == 'search',
-                  ),
-                  for (final (target, label, icon, selectedIcon)
-                      in _HubShellState.primaryPages)
-                    button(
-                      Key('nav-$target'),
-                      label,
-                      Icon(
-                        selectedPage(target) ? selectedIcon : icon,
-                        size: 20,
-                      ),
-                      () => show(target),
-                      selected: selectedPage(target),
-                      badge: count(target),
-                    ),
-                ],
+                ),
               ),
             ),
-          ),
-          button(
-            const Key('nav-settings'),
-            '設定',
-            Icon(
-              selectedPage('settings')
-                  ? Icons.settings
-                  : Icons.settings_outlined,
-              size: 20,
-            ),
-            () => show('settings'),
-            selected: selectedPage('settings'),
-          ),
-          SyncButton(
-            key: const Key('nav-sync'),
-            state: reflectionNow(c),
-            iconOnly: true,
-            onPressed: openSync,
-          ),
-          _lookButton(drawer: false),
-          const SizedBox(height: 10),
-        ],
+          );
+          if (!low) return list;
+          return Column(
+            children: [
+              Expanded(child: list),
+              Divider(height: 1, color: look.line),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: sync,
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -828,6 +898,11 @@ extension _HubShellNavigation on _HubShellState {
           onPressed: canAct ? addAction : null,
           backgroundColor: canAct ? look.card : look.line,
           foregroundColor: canAct ? look.acc : look.mute,
+          // 暗い表示では影が見えないので、枠で本文と分ける。
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(hubRadius),
+            side: BorderSide(color: look.line2),
+          ),
           child: const Icon(Icons.add_task),
         ),
         const SizedBox(width: 12),

@@ -10,6 +10,7 @@ import '../look/buttons.dart';
 import '../look/icons.dart';
 import '../look/look.dart';
 import '../look/phrase_text.dart';
+import '../look/tap.dart';
 import '../notice.dart';
 import '../notice_mirror.dart';
 import '../withdraw.dart';
@@ -20,10 +21,17 @@ Reflection reflectionNow(HubController c) => c.repository == null
     : Reflection.of(
         c.repository!,
         mine: c.canWithdraw,
-        checkedAt: c.location?.handle == 'sample' || c.loading
-            ? null
-            : c.lastCheckedAt,
+        // 読み直している間も、前に確かめた時刻のまま示す（遅れの知らせが、読み直すたびに消えないように）。
+        checkedAt: c.location?.handle == 'sample' ? null : c.lastCheckedAt,
       );
+
+/// この端末から保存した依頼か（保存を確かめられていないものも含む）。
+bool _own(HubController c, IntakeStatus status) =>
+    c.ownRequests.containsKey(status.id) || _unconfirmed(c, status);
+
+/// 保存を確かめられていない依頼か。
+bool _unconfirmed(HubController c, IntakeStatus status) =>
+    c.pending.any((p) => p.requestId == status.id);
 
 /// 反映の様子の短い表示（「反映待ち 2件」など）。押すと、待っているものの一覧を開く。
 class SyncButton extends StatelessWidget {
@@ -32,14 +40,15 @@ class SyncButton extends StatelessWidget {
     required this.state,
     required this.onPressed,
     this.iconOnly = false,
+    this.selected = false,
   });
   final Reflection state;
 
   /// 押したときの処理。押したボタンの位置を渡す（一覧をその近くに出すため）。
   final ValueChanged<BuildContext> onPressed;
 
-  /// 印だけを出すか（左の並びを縮めているとき）。
-  final bool iconOnly;
+  /// 印だけを出すか（左の並びを縮めているときと、上の帯が狭いとき）。「保存と反映」の画面を開いているか。
+  final bool iconOnly, selected;
 
   @override
   Widget build(BuildContext context) {
@@ -75,20 +84,20 @@ class SyncButton extends StatelessWidget {
                     : 14,
                 color: color,
               );
-    return Semantics(
-      button: true,
-      label: '反映の様子: ${state.label}',
-      excludeSemantics: true,
-      onTap: () => onPressed(context),
-      child: Tooltip(
-        message: iconOnly ? state.label : '',
-        excludeFromSemantics: true,
-        child: InkWell(
+    return Tooltip(
+      message: iconOnly ? state.label : '',
+      excludeFromSemantics: true,
+      child: Material(
+        color: selected ? look.navOn : Colors.transparent,
+        borderRadius: BorderRadius.circular(look.r1),
+        child: HubTap(
           onTap: () => onPressed(context),
-          borderRadius: BorderRadius.circular(look.r1),
+          radius: look.r1,
+          label: '反映の様子: ${state.label}',
+          selected: selected ? true : null,
           child: iconOnly
               ? SizedBox.square(
-                  dimension: 44,
+                  dimension: look.touch ? 48 : 44,
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
@@ -107,7 +116,7 @@ class SyncButton extends StatelessWidget {
                   ),
                 )
               : ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: look.touch ? 44 : 32),
+                  constraints: BoxConstraints(minHeight: look.touch ? 48 : 32),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                     child: Row(
@@ -132,6 +141,25 @@ class SyncButton extends StatelessWidget {
       ),
     );
   }
+
+  /// 印と文字を並べて出すときの幅（上の帯に、題名と一緒に入るかを決める）。
+  static double widthOf(BuildContext context, Reflection state) {
+    final look = HubLook.of(context);
+    return 44 + textWidth(context, state.label, look.numberStyle);
+  }
+}
+
+/// [text]を1行で書いたときの幅（端末の文字の大きさを当てる）。
+double textWidth(BuildContext context, String text, TextStyle? style) {
+  final painter = TextPainter(
+    text: TextSpan(text: text, style: style),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: 1,
+  )..layout();
+  final width = painter.width;
+  painter.dispose();
+  return width;
 }
 
 /// 待っているものの一覧を開く。[anchor]（押したボタンの位置）を渡すとその上に重ね、渡さなければ下から出る面に出す。
@@ -171,21 +199,10 @@ Future<void> showHubPanel(
         ),
         child: SafeArea(
           top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Flexible(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                  child: builder(context),
-                ),
-              ),
-              const NoticeMirror(
-                name: 'panel',
-                padding: EdgeInsets.fromLTRB(20, 0, 20, 16),
-              ),
-            ],
+          child: NoticeMirror(
+            name: 'panel',
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+            child: builder(context),
           ),
         ),
       ),
@@ -204,7 +221,7 @@ Future<void> showHubPanel(
           key: const Key('hub-panel'),
           color: look.card,
           elevation: 10,
-          shadowColor: const Color(0x59141628),
+          shadowColor: HubLook.shade.withValues(alpha: .35),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(look.r2),
             side: BorderSide(color: look.line2),
@@ -294,9 +311,16 @@ class SyncPanel extends StatelessWidget {
       );
       final waiting = now.waiting.length;
       final parts = <Widget>[
+        // 前の版で「保存と反映」と呼んでいた画面への入口でもあるので、その名前も添える。
         Semantics(
           header: true,
-          child: Text('反映待ち', style: look.sectionStyle(15)),
+          child: Text.rich(
+            TextSpan(
+              text: '反映待ち',
+              style: look.sectionStyle(15),
+              children: [TextSpan(text: '（保存と反映）', style: look.noteStyle)],
+            ),
+          ),
         ),
         if (c.pending.isNotEmpty)
           HubNote(
@@ -319,7 +343,7 @@ class SyncPanel extends StatelessWidget {
             children: [
               if (now.refused.isNotEmpty) ...[
                 say(
-                  '受け付けられなかったものが${now.refused.length}件あります。',
+                  '受け付けられなかったものが${now.refused.length}件あります。理由を確かめて、「取り下げる」で片付けられます。',
                   color: look.ink,
                 ),
                 HubLink(
@@ -347,11 +371,15 @@ class SyncPanel extends StatelessWidget {
         say(
           now.late
               ? 'Mac miniから、${Reflection.span(now.since!)}返事がありません。書いたものは、この端末に残っています。Mac miniと同期が動いているか確かめてください。'
-              : now.waiting.any((w) => c.ownRequests.containsKey(w.id))
+              : now.waiting.any((w) => _own(c, w))
               ? 'この端末には保存してあります。Mac miniが次に動いたときに受け取って、反映します。'
               : waiting > 0
               ? 'ほかの端末で保存したものが、Mac miniの反映を待っています。'
-              : '書いたものは、ぜんぶMac miniが受け取っています。',
+              : now.others > 0
+              ? '反映を待っているものはありません。ほかの端末の分など、片付いていないものが${now.others}件、「保存と反映」にあります。'
+              : now.clear && c.pending.isEmpty
+              ? '書いたものは、ぜんぶMac miniが受け取っています。'
+              : '反映を待っているものはありません。',
           key: const Key('sync-note'),
           color: now.late ? look.shu : null,
         ),
@@ -427,6 +455,7 @@ class _WaitingLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = HubLook.of(context), c = controller;
+    final (:text, :kind) = intakeParts(status);
     return Padding(
       key: Key('sync-item-${status.id}'),
       padding: const EdgeInsets.symmetric(vertical: 3),
@@ -438,17 +467,22 @@ class _WaitingLine extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  status.title,
+                  text,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: look.bodyStyle.copyWith(height: 1.5),
                 ),
-                Text(compactTime(status.at), style: look.numberStyle),
+                Text(
+                  [?kind, compactTime(status.at)].join('・'),
+                  style: look.noteStyle,
+                ),
               ],
             ),
           ),
           const SizedBox(width: 12),
-          if (c.canWithdraw(status))
+          if (_unconfirmed(c, status))
+            Text('保存の確認待ち', style: look.noteStyle)
+          else if (c.canWithdraw(status))
             HubLink(
               '取り消す',
               key: Key('sync-withdraw-${status.id}'),
@@ -458,7 +492,7 @@ class _WaitingLine extends StatelessWidget {
                   ? null
                   : () => withdrawOne(context, c, status),
             )
-          else if (!c.ownRequests.containsKey(status.id))
+          else if (!_own(c, status))
             Text('ほかの端末から', style: look.noteStyle),
         ],
       ),

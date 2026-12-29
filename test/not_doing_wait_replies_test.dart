@@ -7,6 +7,7 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
+import 'package:context_hub_client/ui/look/buttons.dart' show HubLink;
 
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
@@ -446,7 +447,11 @@ void main() {
       final short = item.key.substring(0, 12);
       // 行を押すと、右の欄に、もとになったメモと答え方が出る。
       await openNextRow(t, short);
-      expect(find.text('2026-10-28のメモ「山田さんから検索の件で返事があった」'), findsOneWidget);
+      expect(find.text('「山田さんから検索の件で返事があった」'), findsOneWidget);
+      expect(
+        t.widget<HubLink>(find.byKey(Key('wait-reply-memo-$short'))).label,
+        '10/28のメモを開く',
+      );
       expect(find.byKey(Key('wait-reply-unwait-$short')), findsOneWidget);
       expect(find.byKey(Key('wait-reply-resolve-$short')), findsOneWidget);
       await t.tap(find.byKey(Key('wait-reply-dismiss-$short')));
@@ -464,6 +469,37 @@ void main() {
         ),
         ('item-wait-reply', 'dismiss', projectId, item.key, replyInput),
       );
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('根拠がAIの作業の記録なら、メモとは呼ばず、手元にない記録には開くリンクを出さない', (t) async {
+      const memo = '00_inbox/2026-09-14_$replyInput.md';
+      final files = withReply(withWaiting(fixtureFiles(), 0, who: '山田さん'), 0);
+      final a = MemoryUIAccess();
+      await a.init();
+      final c = await sample(t, a, {
+        ...files,
+        memo: files[memo]!.replaceFirst(
+          'origin: user-note',
+          'origin: ai-self-report',
+        ),
+      });
+      await t.tap(find.byKey(const Key('nav-next')).last);
+      await t.pumpAndSettle();
+      final short = HubRepository(fixture(files))
+          .projects[projectId]!
+          .nowItems[0]
+          .key
+          .substring(0, 12);
+      final link = find.byKey(Key('wait-reply-memo-$short'));
+      await openNextRow(t, short);
+      expect(t.widget<HubLink>(link).label, 'AIの作業の記録を開く');
+      a.current = fixture({...files}..remove(memo));
+      await c.reload();
+      await t.pumpAndSettle();
+      expect(find.text('「山田さんから検索の件で返事があった」'), findsOneWidget);
+      expect(link, findsNothing);
+      expect(find.text('10/28のメモ'), findsOneWidget);
       expect(t.takeException(), isNull);
     });
 

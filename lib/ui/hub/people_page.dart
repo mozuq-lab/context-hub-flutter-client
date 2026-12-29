@@ -29,7 +29,7 @@ extension HubPeople on HubViewState {
       title('人', '登録した人の名前が出てくる記録と、関わる次の一手・未解決を集めます。名前の一致はAIを使わずに判定します。'),
       Align(
         alignment: Alignment.centerLeft,
-        child: FilledButton.tonalIcon(
+        child: OutlinedButton.icon(
           key: const Key('person-add'),
           onPressed:
               !supported || c.captureWarning != null || c.loading || c.saving

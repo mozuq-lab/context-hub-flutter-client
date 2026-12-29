@@ -22,9 +22,12 @@ import 'page_titles.dart';
 import 'dialogs/guide_dialog.dart';
 import 'dialogs/settings_dialogs.dart';
 import 'error_log_view.dart';
+import 'hub/quick_add.dart';
 import 'look/appearance_controls.dart';
 import 'look/icons.dart';
+import 'look/keep_in_view.dart';
 import 'look/look.dart';
+import 'look/tap.dart';
 import 'shell/sync_panel.dart';
 
 part 'shell/lifecycle.dart';
@@ -65,6 +68,9 @@ class HubShell extends StatefulWidget {
 class _HubShellState extends State<HubShell> {
   String page = 'home';
   final searchFocus = FocusNode(debugLabel: 'search-query');
+
+  /// 「次の一手」の1行で足す欄の書きかけ。設定を開いてもVaultを切り替えても失わないよう、画面の外で持つ。
+  final quickAdd = QuickAddDrafts();
 
   /// 本文の領域の画面の重なり。記録や候補の詳細はここへ開き、サイドバーを残す。
   final contentNavigator = GlobalKey<NavigatorState>();
@@ -273,6 +279,7 @@ class _HubShellState extends State<HubShell> {
     c.removeListener(_followPageRequest);
     FocusManager.instance.removeListener(keepFocus);
     searchFocus.dispose();
+    quickAdd.dispose();
     shellFocus.dispose();
     super.dispose();
   }
@@ -400,10 +407,10 @@ class _HubShellState extends State<HubShell> {
     listenable: c,
     builder: (context, _) {
       final width = MediaQuery.sizeOf(context).width,
-          wide = width >= 820,
+          wide = width >= hubWideWindow,
               // 窓の幅がないときは、左の並びを印だけに縮め、ほかの画面はメニューから開く。
               narrowNav =
-              wide && width < 1080;
+              wide && width < hubRoomyWindow;
       final has = c.repository != null;
       final vault = c.location?.identity;
       if (vault != shownVault) {
@@ -426,7 +433,14 @@ class _HubShellState extends State<HubShell> {
           // 詳細や一覧を本文の領域に重ねている間と設定の画面では出さない。
           floatingActionButton:
               has && !wide && page != 'settings' && !detailOpen
-              ? memoButton()
+              ? Builder(
+                  // 文字を打っている間は、狭くなった画面で書いている欄や一覧を覆わないよう隠す。
+                  // 画面全体をキーボードの動きのたびに組み立て直さないよう、ここだけで見る。
+                  builder: (context) =>
+                      MediaQuery.viewInsetsOf(context).bottom > 0
+                      ? const SizedBox.shrink()
+                      : memoButton(),
+                )
               : null,
           // 2つ並べたボタンは、Scaffoldが1つの丸いボタンと同じ出し方（拡大と回転）で出すので、出し入れの動きを付けない。
           floatingActionButtonAnimator: has && canAddAction(c)
@@ -436,9 +450,12 @@ class _HubShellState extends State<HubShell> {
             children: [
               if (wide && has)
                 SizedBox(
-                  width: narrowNav
-                      ? _HubShellNavigation.railWidth
-                      : _HubShellNavigation.navWidth,
+                  // 横向きのスマートフォンでは、切り欠きの分だけ広げる（中の印が縮まないように）。
+                  width:
+                      MediaQuery.paddingOf(context).left +
+                      (narrowNav
+                          ? _HubShellNavigation.railWidth
+                          : _HubShellNavigation.navWidth),
                   // 選んでいる項目の背景はMaterialの上に描かれるため、色はMaterialで付ける。
                   child: Material(
                     color: HubLook.of(context).side,
@@ -448,31 +465,36 @@ class _HubShellState extends State<HubShell> {
               Expanded(
                 // Androidの「戻る」は、開いている詳細を先に閉じる。
                 // メニューが開いている間はメニューを先に閉じる（詳細は閉じない）。
-                child: NavigatorPopHandler<Object?>(
-                  enabled: !drawerOpen,
-                  onPopWithResult: (_) {
-                    final scaffold = shellScaffold.currentState;
-                    if (scaffold?.isDrawerOpen ?? false) {
-                      scaffold!.closeDrawer();
-                    } else {
-                      contentNavigator.currentState?.maybePop();
-                    }
-                  },
-                  // 本文の画面の重なりは、それより前に描いたものを読み上げから外す。
-                  // 左の並びまで外れないよう、本文だけを1つの入れ物にする。
-                  child: Semantics(
-                    container: true,
-                    explicitChildNodes: true,
-                    child: Navigator(
-                      key: contentNavigator,
-                      observers: [_contentObserver],
-                      pages: [
-                        MaterialPage<void>(
-                          key: const ValueKey('hub-main'),
-                          child: _main(context, wide: wide, has: has),
-                        ),
-                      ],
-                      onDidRemovePage: (_) {},
+                child: MediaQuery.removePadding(
+                  context: context,
+                  // 左の端の余白は、左の並びが使っている。
+                  removeLeft: wide && has,
+                  child: NavigatorPopHandler<Object?>(
+                    enabled: !drawerOpen,
+                    onPopWithResult: (_) {
+                      final scaffold = shellScaffold.currentState;
+                      if (scaffold?.isDrawerOpen ?? false) {
+                        scaffold!.closeDrawer();
+                      } else {
+                        contentNavigator.currentState?.maybePop();
+                      }
+                    },
+                    // 本文の画面の重なりは、それより前に描いたものを読み上げから外す。
+                    // 左の並びまで外れないよう、本文だけを1つの入れ物にする。
+                    child: Semantics(
+                      container: true,
+                      explicitChildNodes: true,
+                      child: Navigator(
+                        key: contentNavigator,
+                        observers: [_contentObserver],
+                        pages: [
+                          MaterialPage<void>(
+                            key: const ValueKey('hub-main'),
+                            child: _main(context, wide: wide, has: has),
+                          ),
+                        ],
+                        onDidRemovePage: (_) {},
+                      ),
                     ),
                   ),
                 ),
@@ -492,8 +514,8 @@ class _HubShellState extends State<HubShell> {
             ? null
             : _bar(wide: wide, has: has),
         body: SafeArea(
-          left: false,
-          right: false,
+          // 「次の一手」の右の欄は、地を画面の端まで伸ばし、中身だけを内側へ寄せる。
+          right: !(wide && has && page == 'next'),
           bottom: false,
           child: _body(wide: wide, has: has),
         ),
@@ -502,14 +524,7 @@ class _HubShellState extends State<HubShell> {
   /// 上の帯。
   AppBar _bar({required bool wide, required bool has}) {
     final now = has && !wide ? reflectionNow(c) : null,
-            // 帯に題名が入りきるよう、狭い画面では反映の様子を印だけにする。
-            small =
-            MediaQuery.sizeOf(context).width <
-            380 * MediaQuery.textScalerOf(context).scale(10) / 10;
-    return AppBar(
-      automaticallyImplyLeading: false,
-      title: Text(
-        has
+        title = has
             ? hubPageTitles[page] ??
                   hubDetailPageTitles.entries
                       .where((e) => page.startsWith(e.key))
@@ -517,7 +532,21 @@ class _HubShellState extends State<HubShell> {
                       ?.value ??
                   hubPageTitles['home']!
             : 'ContextHub',
-      ),
+            // 帯に題名が入りきらないときは、反映の様子を印だけにする。題の左右の余白と、検索・再読込の印の分を引く。
+            small =
+            now != null &&
+            MediaQuery.sizeOf(context).width -
+                    MediaQuery.paddingOf(context).horizontal -
+                    textWidth(
+                      context,
+                      title,
+                      Theme.of(context).appBarTheme.titleTextStyle,
+                    ) -
+                    SyncButton.widthOf(context, now) <
+                2 * 20 + 2 * 48 + 8;
+    return AppBar(
+      automaticallyImplyLeading: false,
+      title: Text(title),
       actions: [
         // 狭い画面では、待っているものや失敗があるときだけ、反映の様子を右上に出す（広い画面では左の並びの下）。
         if (now != null && now.notable)
@@ -559,7 +588,19 @@ class _HubShellState extends State<HubShell> {
     children: [
       if (c.loading) const LinearProgressIndicator(minHeight: 2),
       for (final notice in [
-        if (c.error != null) NoticeBox(c.error!, error: true),
+        if (c.error != null)
+          NoticeBox(
+            c.error!,
+            error: true,
+            // 広い画面の「次の一手」には再読込の印がないので、読み直す操作はここにも置く。
+            action: canReload
+                ? (
+                    key: const Key('notice-reload'),
+                    label: 'もう一度読む',
+                    onPressed: () => run(c.reload),
+                  )
+                : null,
+          ),
         if (c.captureWarning != null) NoticeBox(c.captureWarning!, error: true),
         if (c.pending.isNotEmpty)
           // 保存できていないと確かめられた操作は、確認を繰り返しても進まないので、破棄できることを伝える。
@@ -594,6 +635,7 @@ class _HubShellState extends State<HubShell> {
                 controller: c,
                 page: page,
                 onNavigate: show,
+                quickAdd: quickAdd,
                 searchFocus: searchFocus,
               ),
       ),

@@ -115,7 +115,7 @@ class NextList {
       softLate = [],
       promised = [];
 
-  /// 動いているプロジェクトと、しばらく動いていないプロジェクトの、期日のない行。
+  /// 動いている（かピン留めした）プロジェクトと、しばらく動いていないプロジェクトの、期日のない行。
   final List<NextProject> projects = [], stale = [];
   final List<NextRow> unassigned = [];
 
@@ -138,8 +138,11 @@ class NextList {
   /// 当てはまる行が1つもない札は載せない（選んでいる札は残す）。
   final Map<String, int> efforts = {}, contexts = {};
 
-  /// 見出しの件数。連絡待ち・「いつかやる」・候補は数えない。
-  int count = 0;
+  /// 置き場（プロジェクトIDかプロジェクト未定）ごとの件数。連絡待ち・「いつかやる」・候補と、片付ける報告を送った行は数えない。
+  final Map<String, int> counts = {};
+
+  /// 見出しの件数。
+  int get count => counts.values.fold(0, (sum, n) => sum + n);
 
   /// 「いつかやる」へ移した行の数。
   int someday = 0;
@@ -189,7 +192,7 @@ class NextList {
 }
 
 /// 本人の印が付いた行か（AIが拾った行でも、本人が期日などを付けていれば本人のものとして並べる）。
-/// [picked]は「今日の3つ」に選んだ項目のキー。
+/// [picked]は「今日の3つ」に選んだ項目と、持ち越しの確認に残る項目のキー（`TodayFocus.keys`）。
 bool nextMarked(NowItemRef item, Set<String> picked) =>
     item.action ||
     item.scheduled ||
@@ -197,6 +200,7 @@ bool nextMarked(NowItemRef item, Set<String> picked) =>
     item.waitingSince != null ||
     item.promiseSince != null ||
     item.delegationSince != null ||
+    item.question != null ||
     item.somedaySince != null ||
     item.effort != null ||
     item.contexts.isNotEmpty ||
@@ -230,11 +234,14 @@ bool readyItem(HubRepository repo, NowItemRef item) =>
     !item.resolved &&
     blockSettled(prerequisiteStatesOf(repo, item));
 
+/// 反映待ちの追加の行の名前の頭（続けて、依頼のID）。
+const nextPendingPrefix = 'pending:';
+
 /// 項目の行の名前。
 String nextItemId(String scope, String key) => '$scope:$key';
 
 /// 「次の一手」（[section]がopenなら「未解決」）に並べる行を、まとまりに分ける。
-/// [picked]は「今日の3つ」に選んだ項目のキー。[now]は止まっているプロジェクトの判定と、今日の日付に使う。
+/// [picked]は[nextMarked]と同じ。[now]は止まっているプロジェクトの判定と、今日の日付に使う。
 NextList nextListOf(
   HubRepository repo, {
   String section = 'next',
@@ -361,7 +368,7 @@ NextList nextListOf(
   for (final project in repo.actionableProjects) {
     final items = {for (final i in project.nowItems) i.key: i},
         rest = <NextRow>[];
-    var own = 0, order = 0, waiting = 0;
+    var own = 0, order = 0, listed = false;
     final before = list.candidates.length;
     NextRow row(
       NowEntry entry,
@@ -387,9 +394,10 @@ NextList nextListOf(
     for (final action
         in next ? project.pendingActions : project.pendingQuestions) {
       own++;
+      listed = true;
       place(
         NextRow(
-          id: 'pending:${action.requestId}',
+          id: '$nextPendingPrefix${action.requestId}',
           scope: project.id,
           section: section,
           text: action.text,
@@ -415,15 +423,20 @@ NextList nextListOf(
           continue;
         }
         if (repo.intakeFeatures.openActions && repo.unverifiedNext(item)) {
-          list.movedCandidates++;
+          if (!settled(item.inputId, item.text, item.key)) {
+            list.movedCandidates++;
+          }
           continue;
         }
       }
-      if (item != null && item.waiting && !item.promised && !item.delegated) {
-        waiting++;
-      } else if (!reported(item)) {
+      if (!(item != null &&
+              item.waiting &&
+              !item.promised &&
+              !item.delegated) &&
+          !reported(item)) {
         own++;
       }
+      listed = true;
       place(row(entry, item, section), rest);
     }
     if (next) {
@@ -465,24 +478,23 @@ NextList nextListOf(
         }
       }
     }
-    list.count += own;
+    list.counts[project.id] = own;
     if (rest.isNotEmpty) {
-      (project.stale(now) ? list.stale : list.projects).add((
-        project: project,
-        rows: rest,
-      ));
+      // ピン留めしたプロジェクトは、しばらく動いていなくても、本人が決めた順で先頭に並べる。
+      (project.stale(now) && !repo.isPinned(project.id)
+              ? list.stale
+              : list.projects)
+          .add((project: project, rows: rest));
     }
-    if (own == 0 && waiting == 0 && list.candidates.length == before) {
-      list.empty.add(project);
-    }
+    if (!listed && list.candidates.length == before) list.empty.add(project);
   }
   if (next) {
-    var order = 0;
+    var order = 0, own = 0;
     for (final action in repo.unassignedPendingActions) {
-      list.count++;
+      own++;
       place(
         NextRow(
-          id: 'pending:${action.requestId}',
+          id: '$nextPendingPrefix${action.requestId}',
           scope: unassignedScope,
           section: 'next',
           text: action.text,
@@ -501,7 +513,7 @@ NextList nextListOf(
       }
       if ((!item.waiting || item.promised || item.delegated) &&
           !reported(item)) {
-        list.count++;
+        own++;
       }
       place(
         NextRow(
@@ -545,18 +557,19 @@ NextList nextListOf(
           source: item != null && repo.intakeFeatures.unassignedActions
               ? ActionSource(inputId: memo.inputId, text: text, key: item.key)
               : null,
-          candidate: item == null || !nextMarked(item, picked),
+          candidate: split && (item == null || !nextMarked(item, picked)),
           order: order,
         );
         // 今日の3つに選んだ行など、本人の印が付いた行は、まん中の一覧に並べる。
         if (row.candidate) {
           list.candidates.add(row);
         } else {
-          list.count++;
+          if (split) own++;
           place(row, list.unassigned);
         }
       }
     }
+    list.counts[unassignedScope] = own;
   }
 
   int byScope(NextRow a, NextRow b) {

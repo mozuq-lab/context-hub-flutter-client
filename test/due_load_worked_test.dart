@@ -8,6 +8,8 @@ import 'package:context_hub_client/core/intake_features.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/hub/next_row.dart' show nextDate;
+import 'package:context_hub_client/ui/look/buttons.dart' show HubLink;
 
 import 'blocks_day_close_withdraw_test.dart' show nextKey;
 import 'fixtures.dart';
@@ -396,7 +398,12 @@ void main() {
     await tester.tap(find.byKey(Key('home-due-load-$crowdedDay')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('next-due-load')), findsOneWidget);
-    expect(find.byKey(Key('next-due-load-$crowdedDay')), findsOneWidget);
+    expect(
+      tester
+          .widget<HubLink>(find.byKey(Key('next-due-load-$crowdedDay')))
+          .label,
+      '${nextDate(crowdedDay, today, weekday: true)} 2件・手間 約1時間（目安なし1件）',
+    );
     // 作業したAIが進めたことは、行を押した右の欄に出す。
     final first = c.repository!.projects[projectId]!.nowItems.first;
     await openNextRow(tester, first.key.substring(0, 12));

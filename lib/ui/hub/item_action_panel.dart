@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../app/controller.dart';
 import '../../core/item_ops.dart';
 import '../../core/people.dart' show foldName;
+import '../look/look.dart';
 import '../notice.dart';
 import '../parts.dart';
 import '../theme.dart';
@@ -169,7 +170,7 @@ class _ItemActionPanelState extends State<ItemActionPanel> {
     if (mounted) setState(() {});
   }
 
-  void _noticed(String text, NoticeAction? action) {
+  void _noticed(String text, NoticeAction? action, Duration? _) {
     if (!mounted) return;
     setState(() {
       _result = text;
@@ -302,7 +303,7 @@ class _ItemActionPanelState extends State<ItemActionPanel> {
           contentPadding: const EdgeInsets.symmetric(horizontal: 20),
           enabled: enabled,
           selected: key == _selectedKey,
-          selectedTileColor: theme.colorScheme.secondaryContainer,
+          selectedTileColor: HubLook.of(context).hit,
           title: Text(action.label),
           subtitle: value == null
               ? null

@@ -52,6 +52,12 @@ extension HubControllerSeen on HubController {
             if (v is String) v,
         };
       }
+      if (value is Map && value['readNotes'] is List) {
+        readNotes = {
+          for (final v in value['readNotes'] as List)
+            if (v is String) v,
+        };
+      }
       if (value is Map && value['today'] is Map) {
         _today = Map<String, dynamic>.from(value['today'] as Map);
       }
@@ -101,6 +107,7 @@ extension HubControllerSeen on HubController {
     if (confirmComplete) 'confirmComplete': true,
     if (!appearance.value.isDefault) 'look': appearance.value.toJson(),
     if (navCollapsed.isNotEmpty) 'navCollapsed': navCollapsed.toList()..sort(),
+    if (readNotes.isNotEmpty) 'readNotes': readNotes.toList()..sort(),
     if (_attention.identity != null || attentionNotify || dueNotify)
       'attention': AttentionSettings(
         _attention,

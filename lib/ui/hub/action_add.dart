@@ -207,7 +207,7 @@ Future<bool> showActionAdd(
         c.keepUnconfirmedAction(result.last.operationId, rest([texts[saved]]));
       }
       if (!context.mounted) return true;
-      const reopen = 'もう一度「次の一手を追加」を開くと、入力欄に戻ります。';
+      const reopen = 'もう一度「次の一手を追加」（「次の一手」の画面では「くわしく足す」）を開くと、入力欄に戻ります。';
       notice(
         context,
         missing == 0
@@ -227,7 +227,7 @@ Future<bool> showActionAdd(
         notice(
           context,
           keepDraft
-              ? '${HubController.message(e)} 書いた内容は、もう一度「次の一手を追加」を開くと戻ります。'
+              ? '${HubController.message(e)} 書いた内容は、もう一度「次の一手を追加」（「次の一手」の画面では「くわしく足す」）を開くと戻ります。'
               : HubController.message(e),
         );
       }

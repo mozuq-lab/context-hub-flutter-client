@@ -173,8 +173,8 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
                 'due',
                 '期日（任意）',
                 widget.repeatSupported
-                    ? '過ぎた・今日・7日以内になると「次の一手」の先頭に出ます。毎日・毎週などの定例は、期日が来た回だけを出します。'
-                    : '過ぎた・今日・7日以内になると「次の一手」の先頭に出ます。',
+                    ? '「次の一手」の「期日のあるもの」に、近い順で並びます。毎日・毎週などの定例は、期日が来た回だけを出します。'
+                    : '「次の一手」の「期日のあるもの」に、近い順で並びます。',
                 due,
                 onChanged: dueChanged,
               ),

@@ -146,6 +146,8 @@ void main() {
     await openSample(tester, const Size(1280, 900));
     await openRecordWide(tester);
     // サイドバーは詳細の横に残り、メニューを開くボタンは出さない。
+    await tester.ensureVisible(find.byKey(const Key('nav-ideas')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('nav-ideas')).hitTestable(), findsOneWidget);
     expect(find.byKey(const Key('detail-menu')), findsNothing);
     await tester.tap(find.byKey(const Key('nav-ideas')));

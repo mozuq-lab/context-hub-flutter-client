@@ -17,6 +17,12 @@ const hubMinchoFallback = [
   hubGothic,
 ];
 
+/// この幅から、左の並びと「次の一手」の右の欄を並べて出す（未満は、下のタブと下から出る面）。
+const hubWideWindow = 820.0;
+
+/// この幅から、左の並びに言葉も出す（未満は印だけ）。
+const hubRoomyWindow = 1080.0;
+
 /// 見出しとボタンの字間を詰める（かなのあいだの空きをそろえる）。
 const hubPalt = [FontFeature.enable('palt')];
 
@@ -26,7 +32,8 @@ const hubTabular = [FontFeature.tabularFigures()];
 /// 見た目の値。色（明るい・暗い）、文字の段、部品の寸法を、ここだけで決める。
 ///
 /// 色の役割は決めてある。藍は、主なボタン・選んでいるところ・印・押せる文字の下線。朱は、期日が過ぎたものと、
-/// 失敗や遅れのように手当てが要るもの。書体は、明朝が自分の書いた文、ゴシックがやること・アプリの言葉・AIの文。
+/// 失敗や遅れのように手当てが要るもの。書体は、明朝が自分の書いた文（いまは、もとのメモの抜き出しと、確かめる箱の根拠の文）、
+/// ゴシックがやること・アプリの言葉・AIの文。
 @immutable
 class HubLook extends ThemeExtension<HubLook> {
   const HubLook({
@@ -53,6 +60,8 @@ class HubLook extends ThemeExtension<HubLook> {
     required this.toast,
     required this.toastAction,
     required this.navOn,
+    required this.raised,
+    required this.hit,
     this.touch = false,
     this.mincho = true,
   });
@@ -80,8 +89,14 @@ class HubLook extends ThemeExtension<HubLook> {
 
   final Color scrim, toast, toastAction;
 
-  /// 左の並びで、開いている画面の行の地。
-  final Color navOn;
+  /// 左の並びで、開いている画面の行の地。切り替えで、選んでいる側の地。
+  final Color navOn, raised;
+
+  /// 本文の中で、探した語や抜き書きを目立たせる地。
+  final Color hit;
+
+  /// 影の色。濃さは使う側で決める。
+  static const shade = Color(0xff141628);
 
   /// 指で押す端末の寸法にするか。
   final bool touch;
@@ -113,6 +128,8 @@ class HubLook extends ThemeExtension<HubLook> {
     toast: Color(0xff20222c),
     toastAction: Color(0xffc3c9ff),
     navOn: Color(0xffffffff),
+    raised: Color(0xffffffff),
+    hit: Color(0xffd9ddfb),
   );
 
   static const _dark = HubLook(
@@ -139,6 +156,8 @@ class HubLook extends ThemeExtension<HubLook> {
     toast: Color(0xff343745),
     toastAction: Color(0xffc3c9ff),
     navOn: Color(0xff23252f),
+    raised: Color(0xff343745),
+    hit: Color(0xff3b4170),
   );
 
   /// [brightness]の色と、この端末の寸法。
@@ -258,6 +277,8 @@ class HubLook extends ThemeExtension<HubLook> {
     toast: toast,
     toastAction: toastAction,
     navOn: navOn,
+    raised: raised,
+    hit: hit,
     touch: touch ?? this.touch,
     mincho: mincho ?? this.mincho,
   );
@@ -290,6 +311,8 @@ class HubLook extends ThemeExtension<HubLook> {
       toast: c(toast, other.toast),
       toastAction: c(toastAction, other.toastAction),
       navOn: c(navOn, other.navOn),
+      raised: c(raised, other.raised),
+      hit: c(hit, other.hit),
       touch: t < .5 ? touch : other.touch,
       mincho: t < .5 ? mincho : other.mincho,
     );

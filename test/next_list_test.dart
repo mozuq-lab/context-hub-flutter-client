@@ -72,7 +72,12 @@ void main() {
         Seed('まだ決めていないこと', kind: SeedKind.open),
         Seed('未定の行動', project: unassignedScope),
         Seed('未定のメモ', project: unassignedScope, kind: SeedKind.summary, day: 6),
-        Seed('未定の提案', project: unassignedScope, kind: SeedKind.proposal, day: 2),
+        Seed(
+          '未定の提案',
+          project: unassignedScope,
+          kind: SeedKind.proposal,
+          day: 2,
+        ),
       ]),
     );
     expect(texts(list.projects.single.rows), ['本人が足した行動']);
@@ -86,7 +91,10 @@ void main() {
       '作業要約の次の一手',
       '未定の提案',
     ]);
-    expect(list.candidates.every((r) => r.candidate && r.source != null), isTrue);
+    expect(
+      list.candidates.every((r) => r.candidate && r.source != null),
+      isTrue,
+    );
     expect(list.candidates.map((r) => r.memoId), [
       seedInput(6),
       seedInput(2),
@@ -243,30 +251,45 @@ void main() {
 
   test('手間・札・日で絞り込み、札の件数は、選んだときに並ぶ件数と同じにする', () {
     final seeds = [
-      const Seed('短くて家で', marks: {
-        'effort': 'quick',
-        'contexts': ['家'],
-      }),
-      const Seed('短くて外で', marks: {
-        'effort': 'quick',
-        'contexts': ['外出先'],
-      }),
-      Seed('1時間で家で', marks: {
-        'effort': 'hour',
-        'contexts': ['家'],
-        ...dueMark('2026-12-03'),
-      }),
+      const Seed(
+        '短くて家で',
+        marks: {
+          'effort': 'quick',
+          'contexts': ['家'],
+        },
+      ),
+      const Seed(
+        '短くて外で',
+        marks: {
+          'effort': 'quick',
+          'contexts': ['外出先'],
+        },
+      ),
+      Seed(
+        '1時間で家で',
+        marks: {
+          'effort': 'hour',
+          'contexts': ['家'],
+          ...dueMark('2026-12-03'),
+        },
+      ),
       const Seed('目安も札もない'),
       // いま手を付けられないものは、数えず、出さない。
-      Seed('待っている', marks: {
-        'effort': 'quick',
-        'contexts': ['家'],
-        ...waitMark('2026-11-25'),
-      }),
-      Seed('休ませている', marks: {
-        'effort': 'quick',
-        ...dueMark(null, review: '2026-12-20'),
-      }),
+      Seed(
+        '待っている',
+        marks: {
+          'effort': 'quick',
+          'contexts': ['家'],
+          ...waitMark('2026-11-25'),
+        },
+      ),
+      Seed(
+        '休ませている',
+        marks: {
+          'effort': 'quick',
+          ...dueMark(null, review: '2026-12-20'),
+        },
+      ),
     ];
     final files = nextVault(seeds), all = listOf(files);
     expect(all.efforts, {'quick': 2, 'hour': 3, 'none': 1});
@@ -364,7 +387,10 @@ void main() {
     expect(ids(files), ids(nextVault(seeds)));
     expect(
       ids(files).first,
-      nextItemId('context-hub', digest('context-hub\nnext\n${seedInput(0)}\n行動')),
+      nextItemId(
+        'context-hub',
+        digest('context-hub\nnext\n${seedInput(0)}\n行動'),
+      ),
     );
   });
 }

@@ -537,6 +537,16 @@ extension HubRepositoryNowItems on HubRepository {
   /// 反映を待っている、この項目への完了・解決（または再開）の報告。
   String? itemRequestIdFor(String itemKey) => _outstandingItems[itemKey];
 
+  /// [itemRequestIdFor]の依頼を、画面に出す名前（「完了」「解決」など）。依頼していなければnull。
+  String? itemRequestNameFor(NowItemRef item) =>
+      switch (_outstandingItemActions[item.key]) {
+        null => null,
+        'reopen' => '「元の欄に戻す」',
+        'exclude' => '「外す」',
+        _ when item.repeating => '「定例をやめる」',
+        _ => item.section == 'open' ? '解決' : '完了',
+      };
+
   /// 置き場（プロジェクトIDかプロジェクト未定）の項目一覧。読めない・ない置き場はnull。
   List<NowItemRef>? itemsOf(String scope) => scope == unassignedScope
       ? (unassignedItemsGeneratedAt == null ? null : unassignedItems)
@@ -841,15 +851,15 @@ extension HubRepositoryNowItems on HubRepository {
     }
   }
 
-  String _itemTitle(String projectId, String key) {
-    final item =
-        (projectId == unassignedScope
-                ? unassignedItems
-                : projects[projectId]?.nowItems ?? const <NowItemRef>[])
-            .where((i) => i.key == key)
-            .firstOrNull;
-    return clip(item?.display ?? key.substring(0, 12), 80);
-  }
+  String _itemTitle(String projectId, String key) =>
+      clip(_itemOf(projectId, key)?.display ?? key.substring(0, 12), 80);
+
+  NowItemRef? _itemOf(String projectId, String key) =>
+      (projectId == unassignedScope
+              ? unassignedItems
+              : projects[projectId]?.nowItems ?? const <NowItemRef>[])
+          .where((i) => i.key == key)
+          .firstOrNull;
 
   /// 完了・解決の報告の反映状況。記録の作成後にNOWが再生成され、同期されていれば反映済みとする。
   /// 期日・見直す日の依頼にも使う（記録の時刻と反映待ちの置き場所だけが異なる）。
@@ -877,7 +887,11 @@ extension HubRepositoryNowItems on HubRepository {
     } else if (item.state == 'waiting') {
       waiting = true;
     }
-    if (waiting) (outstanding ?? _outstandingItems)[key] = item.id;
+    if (!waiting) return;
+    (outstanding ?? _outstandingItems)[key] = item.id;
+    if (outstanding == null && m['action'] is String) {
+      _outstandingItemActions[key] = m['action'] as String;
+    }
   }
 
   /// AIからの質問への答え・取り下げの反映状況。受領結果の`questionId`は質問そのもののIDなので、記録の時刻では確かめず、

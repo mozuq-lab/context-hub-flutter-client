@@ -29,9 +29,7 @@ final _itemResolutionKind = _IntakeKind(
   ),
   title: (repo, read) {
     final m = read.m;
-    final check = m['check_on'] is String
-        ? '（答え合わせ ${m['check_on']}）'
-        : '';
+    final check = m['check_on'] is String ? '（答え合わせ ${m['check_on']}）' : '';
     if (m['chosen'] is String) {
       return '「${m['chosen']}」にして解決する報告$check: ${repo._itemTitle(m['project_id'], m['item_key'])}';
     }
@@ -39,7 +37,11 @@ final _itemResolutionKind = _IntakeKind(
       return '解決にする報告$check: ${repo._itemTitle(m['project_id'], m['item_key'])}';
     }
     return '${m['action'] == 'resolve'
-        ? '完了・解決'
+        ? switch (repo._itemOf(m['project_id'], m['item_key'])) {
+            null => '完了・解決',
+            final item when item.repeating => '定例をやめる',
+            final item => item.section == 'open' ? '解決' : '完了',
+          }
         : m['action'] == 'exclude' && m['project_id'] == unassignedScope
         ? '却下'
         : m['action'] == 'exclude'
@@ -53,6 +55,13 @@ final _itemResolutionKind = _IntakeKind(
   },
   apply: (repo, read, scan) =>
       repo._itemRequest(read.item, read.m, read.recordId),
+  // 完了だけの報告は文を持たない。決めた理由・外した理由は、消えると書き直しになる。
+  words: (m) => _hasWords(m, const [
+    'note',
+    'not_doing_line',
+    'chosen',
+    'decision_reason',
+  ]),
 );
 
 /// 「片付いたかも」の候補を見送る依頼。
@@ -72,6 +81,7 @@ final _itemHintDismissKind = _IntakeKind(
     _ackRecordId(r, 'dismissalId', 'HDM');
   },
   apply: (repo, read, scan) => repo._hintDismissRequest(read.item, read.m),
+  words: _noWords,
 );
 
 /// 連絡待ちの「返事が来たかも」を「違う」とする依頼（そのメモについてだけ見送る。項目は連絡待ちのまま）。
@@ -94,6 +104,7 @@ final _itemWaitReplyKind = _IntakeKind(
     _ackRecordId(r, 'dismissalId', 'WREP');
   },
   apply: (repo, read, scan) => repo._waitReplyDismissRequest(read.item, read.m),
+  words: _noWords,
 );
 
 /// 定例の今回を完了・見送りにする依頼。
@@ -120,14 +131,17 @@ final _itemOccurrenceKind = _IntakeKind(
   },
   apply: (repo, read, scan) =>
       repo._occurrenceRequest(read.item, read.m, read.nextDue, read.received),
+  words: _noWords,
 );
 
 /// 項目の印（期日・手間の目安・札など）の依頼の定義。どれも変更後の全体を送り、本体の記録が反映されたNOWの
 /// 項目一覧が同期されるまで反映待ちにする（`_itemRequest`）。[records]は本体が書く記録の種類（受領の記録IDの接頭辞と、
 /// 反映を確かめる作成時刻に使う）。[unassigned]ならプロジェクト未定の置き場も指せる。
+/// [words]は、依頼に本人の書いた文が入っているか（文を持たない印は[_noWords]）。
 _IntakeKind _itemMarkKind(
   String operation, {
   required bool Function(Map<String, dynamic> m) valid,
+  required bool Function(Map<String, dynamic> m) words,
   required String Function(HubRepository repo, Map<String, dynamic> m) label,
   required String idField,
   required _ItemMarkRecords records,
@@ -155,11 +169,13 @@ _IntakeKind _itemMarkKind(
     outstanding: outstanding(repo),
     what: what,
   ),
+  words: words,
 );
 
 /// 期日・次に見直す日・定例の繰り返し。
 final _itemScheduleKind = _itemMarkKind(
   'item-schedule',
+  words: _noWords,
   valid: (m) =>
       m.containsKey('due') &&
       m.containsKey('review_after') &&
@@ -181,6 +197,7 @@ final _itemScheduleKind = _itemMarkKind(
 /// 手間の目安。
 final _itemEffortKind = _itemMarkKind(
   'item-effort',
+  words: _noWords,
   valid: (m) =>
       m.containsKey('effort') &&
       (m['effort'] == null || itemEfforts.contains(m['effort'])),
@@ -196,6 +213,7 @@ final _itemEffortKind = _itemMarkKind(
 /// 場所・道具の札（変更後の全体。nullは外す）。
 final _itemContextsKind = _itemMarkKind(
   'item-contexts',
+  words: _noWords,
   valid: (m) {
     final value = m['contexts'];
     return m.containsKey('contexts') &&
@@ -218,6 +236,7 @@ final _itemContextsKind = _itemMarkKind(
 /// 次の一手・未解決に添える資料（変更後の全体。nullは外す）。
 final _itemReferencesKind = _itemMarkKind(
   'item-references',
+  words: (m) => m['references'] != null,
   valid: (m) {
     final value = m['references'];
     if (!m.containsKey('references')) return false;
@@ -239,6 +258,7 @@ final _itemReferencesKind = _itemMarkKind(
 /// 連絡待ち（相手・頼んだ日。nullは外す）。
 final _itemWaitKind = _itemMarkKind(
   'item-wait',
+  words: (m) => _hasWords(m['waiting'], const ['who']),
   valid: (m) {
     final value = m['waiting'];
     return m.containsKey('waiting') &&
@@ -263,6 +283,7 @@ final _itemWaitKind = _itemMarkKind(
 /// 「いつかやる」へ移す・見直した・戻す（nullは戻す）。
 final _itemSomedayKind = _itemMarkKind(
   'item-someday',
+  words: _noWords,
   valid: (m) {
     final value = m['someday'];
     return m.containsKey('someday') &&
@@ -288,9 +309,17 @@ final _itemSomedayKind = _itemMarkKind(
   what: '「いつかやる」',
 );
 
+/// 手順の依頼に、今までになかった手順の文があるか。「ここまで済み」を進めただけなら、文は前の記録に残っている。
+bool _newSteps(Map<String, dynamic> m) {
+  final known = {...?ItemSteps.tryParse(m['expected'])?.items};
+  return ItemSteps.tryParse(m['steps'])?.items.any((s) => !known.contains(s)) ??
+      false;
+}
+
 /// 大きな次の一手の手順（変更後の全体と、本人が見ていた手順。nullは外す）。
 final _itemStepsKind = _itemMarkKind(
   'item-steps',
+  words: _newSteps,
   valid: (m) =>
       m.containsKey('steps') &&
       (m['steps'] == null || ItemSteps.tryParse(m['steps']) != null) &&
@@ -310,6 +339,7 @@ final _itemStepsKind = _itemMarkKind(
 final _itemBlocksKind = _itemMarkKind(
   'item-blocks',
   unassigned: false,
+  words: _noWords,
   valid: (m) {
     final value = m['after'];
     return m.containsKey('after') &&
@@ -348,6 +378,10 @@ bool _progressShape(Object? v) =>
 /// 取りかかり中（変更後の全体と、本人が見ていた今の印）。
 final _itemProgressKind = _itemMarkKind(
   'item-progress',
+  words: (m) =>
+      _hasWords(m['progress'], const ['note']) &&
+      (m['progress'] as Map)['note'] !=
+          (m['expected'] is Map ? (m['expected'] as Map)['note'] : null),
   valid: (m) =>
       m.containsKey('progress') &&
       m.containsKey('expected') &&
@@ -370,6 +404,7 @@ final _itemProgressKind = _itemMarkKind(
 /// 次に話すこと（登録した人。nullは外す）。
 final _itemAgendaKind = _itemMarkKind(
   'item-agenda',
+  words: _noWords,
   valid: (m) {
     final value = m['person'];
     return m.containsKey('person') &&
@@ -401,6 +436,7 @@ bool _promiseShape(Object? v) =>
 /// 頼まれたこと（相手と頼まれた日。nullは外す）。相手の名前は依頼の一覧に出す（端末の中だけ）。
 final _itemPromiseKind = _itemMarkKind(
   'item-promise',
+  words: (m) => _hasWords(m['promise'], const ['who']),
   valid: (m) => m.containsKey('promise') && _promiseShape(m['promise']),
   label: (repo, m) {
     final value = m['promise'];
@@ -429,6 +465,7 @@ bool _delegationShape(Object? v) =>
 /// AIに任せる（nullは外す）。
 final _itemDelegationKind = _itemMarkKind(
   'item-delegation',
+  words: (m) => _hasWords(m['delegation'], const ['to', 'note']),
   valid: (m) =>
       m.containsKey('delegation') && _delegationShape(m['delegation']),
   label: (repo, m) {
@@ -510,6 +547,7 @@ final _itemAnswerKind = _IntakeKind(
     read.received = timestamp(ack['received_at']);
   },
   apply: (repo, read, scan) => repo._answerRequest(read.item, read),
+  words: (m) => m['action'] != 'dismiss',
 );
 
 /// 期日の依頼の繰り返し（定例）。日にちの指定（day）は本体が期日から決めるので、依頼には含めない。
@@ -533,6 +571,7 @@ String _repeatLabelOf(Object? value) {
 /// 続いていない定例を「そのまま」にする依頼（間隔も繰り返しも変えない。本文は空）。
 final _itemRoundKeepKind = _itemMarkKind(
   'item-round-keep',
+  words: _noWords,
   valid: (m) => true,
   label: (repo, m) => '続いていない定例を「そのまま」にする依頼',
   idField: 'keepId',
@@ -545,6 +584,7 @@ final _itemRoundKeepKind = _itemMarkKind(
 final _itemMilestoneKind = _itemMarkKind(
   'item-milestone',
   unassigned: false,
+  words: _noWords,
   valid: (m) {
     final value = m['milestone'];
     return m.containsKey('milestone') &&
@@ -569,6 +609,7 @@ final _itemMilestoneKind = _itemMarkKind(
 /// 未解決に並べる選択肢（変更後の並びの全体。nullは外す）。文字数の上限は対応表で変わりうるので、ここでは数と形を確かめる。
 final _itemOptionsKind = _itemMarkKind(
   'item-options',
+  words: (m) => m['options'] != null,
   valid: (m) {
     final v = m['options'];
     if (!m.containsKey('options')) return false;
@@ -612,7 +653,8 @@ final _itemUnfoldKind = _IntakeKind(
         m['project_id'] is String &&
         (m['project_id'] == policyFoldScope
             ? m['item_key'] is String &&
-                  RegExp(r'^CAN-[0-9A-HJKMNP-TV-Z]{26}$').hasMatch(m['item_key'])
+                  RegExp(r'^CAN-[0-9A-HJKMNP-TV-Z]{26}$')
+                      .hasMatch(m['item_key'])
             : _itemTarget(m)),
   ),
   title: (repo, read) {
@@ -623,11 +665,14 @@ final _itemUnfoldKind = _IntakeKind(
     return text.isEmpty ? '似た行を分ける' : '似た行を分ける: $text';
   },
   accept: (repo, read, r, ack, input) {
-    _require(r['scope'] == read.m['project_id'] && r['key'] == read.m['item_key']);
+    _require(
+      r['scope'] == read.m['project_id'] && r['key'] == read.m['item_key'],
+    );
     _ackRecordId(r, 'unfoldId', 'UNF');
   },
   resultInput: false,
   apply: (repo, read, scan) => repo._unfoldRequest(read.item, read.m),
+  words: _noWords,
 );
 
 /// 決めたことの答え合わせに答える依頼（よかった・まずかった・まだ分からない。まだ分からないは次に確かめる日を付ける）。
@@ -661,6 +706,7 @@ final _itemDecisionCheckKind = _IntakeKind(
   resultInput: false,
   apply: (repo, read, scan) =>
       repo._decisionCheckRequest(read.item, read.m, read.recordId),
+  words: (m) => _hasWords(m, const ['note']),
 );
 
 /// 決めたことの一覧へ入れる・外す依頼と、前に決めた問いと似ている未解決への返事（考え直す・別の問い・前の結論のまま）。
@@ -702,6 +748,7 @@ final _itemDecisionMarkKind = _IntakeKind(
     read.received = timestamp(ack['received_at']);
   },
   resultInput: false,
-  apply: (repo, read, scan) => 
+  apply: (repo, read, scan) =>
       repo._decisionMarkRequest(read.item, read.m, read.received),
+  words: _noWords,
 );

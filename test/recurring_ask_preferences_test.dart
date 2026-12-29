@@ -748,6 +748,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('nav-ask')).first);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('nav-ask')).first);
     await tester.pumpAndSettle();
     expect(find.text('週1回まとめて取ります。'), findsOneWidget);

@@ -139,7 +139,7 @@ extension _GuidedSetup on _GuidedPageState {
                 Wrap(
                   spacing: 8,
                   children: [
-                    FilledButton.tonal(
+                    OutlinedButton(
                       key: const Key('guided-resume-continue'),
                       onPressed: g.busy ? null : g.resume,
                       child: const Text('続ける'),

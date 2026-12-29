@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
-import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
 import '../notice.dart';
 import '../undo.dart';
@@ -88,9 +87,7 @@ extension HubUnassigned on HubViewState {
           context,
           c,
           result,
-          action == 'resolve'
-              ? '「${clip(item.display, 40)}」${item.repeating ? 'の' : 'を'}$ok報告を保存しました。Mac miniで処理されると一覧に反映されます。'
-              : '保存しました。Mac miniで処理されると一覧に反映されます。',
+          settledNotice(item, action),
           reported: action == 'reopen'
               ? null
               : reportedItem(unassignedScope, item),

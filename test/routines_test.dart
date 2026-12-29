@@ -9,10 +9,12 @@ import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/hub/next_row.dart' show nextDate;
 import 'action_add_test.dart' show controllerOf, requestsOf;
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
 import 'next_actions_test.dart' show multiProjectFiles;
+import 'next_vault.dart' show ownRows;
 import 'recurring_ask_preferences_test.dart' show withFeatures, openMore;
 import 'unassigned_proposals_test.dart' show inboxFiles, sample;
 import 'widget_test.dart' show MemoryUIAccess;
@@ -422,7 +424,8 @@ void main() {
   test('ホーム画面の部品は、次の回を待っている定例を出さず、期日が来た回だけを出す', () {
     final now = DateTime.utc(2026, 11, 16, 3);
     const shown = HomeWidgetSettings(showText: true);
-    final files = multiProjectFiles(), index = nextIndex(files, projectId);
+    final files = ownRows(multiProjectFiles()),
+        index = nextIndex(files, projectId);
     final waiting = homeWidgetContent(
       HubRepository(
         fixture(withRoutine(files, projectId, index, due: '2026-11-17')),
@@ -430,7 +433,8 @@ void main() {
       settings: shown,
       now: now,
     );
-    expect(waiting['counts'], startsWith('次の一手 1件'));
+    // 件数は、「次の一手」の画面の見出しと同じに数える（次の回を待っている定例も入る）。
+    expect(waiting['counts'], startsWith('次の一手 2件'));
     expect(waiting['lines'], ['設定画面を作る。（別のアプリ）']);
     final due = homeWidgetContent(
       HubRepository(
@@ -480,7 +484,7 @@ void main() {
     expect(find.text('今日'), findsWidgets);
     expect(find.textContaining('設定画面を作る。'), findsOneWidget);
     expect(find.text('次の回を待っている定例 1件'), findsOneWidget);
-    expect(find.textContaining('最も近い回 '), findsOneWidget);
+    expect(find.text('最も近い回 ${nextDate(tomorrow, today)}'), findsOneWidget);
     // 待っている回は、プロジェクトの欄にも出さず、開くまでたたんでおく。
     expect(find.byKey(const Key('next-project-context-hub')), findsNothing);
     expect(find.textContaining('サンプルの検索を確認する。'), findsNothing);

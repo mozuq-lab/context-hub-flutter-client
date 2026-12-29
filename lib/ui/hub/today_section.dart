@@ -49,8 +49,8 @@ extension HubToday on HubViewState {
     await dropCarried(entry.pick.itemKey);
   }
 
-  /// ホームと「次の一手」の先頭に置く「今日の3つ」と、前の日からの持ち越しの確認。
-  List<Widget> todaySection({bool compact = false}) {
+  /// ホームの先頭に置く「今日の3つ」と、前の日からの持ち越しの確認（「次の一手」からは、1行の入口で開く）。
+  List<Widget> todaySection() {
     final focus = c.today,
         picks = [for (final p in focus.picks) todayEntry(repo, p)],
         carry = [for (final p in focus.carry) todayEntry(repo, p)];
@@ -327,15 +327,6 @@ extension HubToday on HubViewState {
                 ],
               ),
             ),
-          ),
-        )
-      else if (!compact)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 16),
-          child: Text(
-            '次の一手・未解決の「今日やる」から、今日手を付けるものを$todayMax つまで選べます（この端末だけに残ります）。',
-            key: const Key('today-empty'),
-            style: Theme.of(context).textTheme.bodySmall,
           ),
         ),
     ];

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import 'parts.dart';
 
 /// キーボード操作の対応表。画面のショートカット、Macのメニューバー、「キーボード操作」の一覧で共用する。
@@ -121,8 +122,10 @@ Future<void> showKeyboardHelp(BuildContext context) => showDialog<void>(
         '${keyLabel(pageActivator(0))}〜${keyLabel(pageActivator(shortcutPages.length - 1))}',
         shortcutPages.map((p) => p.$2).join('・'),
       ),
+      ('Tab', '次の部品へ移る。「次の一手」では、まとまりごとに1回止まる'),
+      ('↑↓←→', '「次の一手」で、まとまりの中の行と丸・右の欄を動く'),
       (keyLabel(saveFormActivator), 'メモの追加・編集のフォームで保存'),
-      ('Esc', 'メモの追加・編集のフォームを閉じる（書きかけがないとき）'),
+      ('Esc', '「次の一手」で開いているところを閉じる。メモの追加・編集のフォームを閉じる（書きかけがないとき）'),
       (keyLabel(HubCommand.keyboardHelp.activator), 'この一覧'),
     ];
     return HubAlertDialog(

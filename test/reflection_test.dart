@@ -7,6 +7,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/labels.dart' show compactTime;
+import 'package:context_hub_client/ui/look/phrase_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -55,19 +56,6 @@ Map<String, String> _unread(Map<String, String> files, int index) {
   };
 }
 
-/// 保存した依頼[id]を、本体が断ったことにする。
-Map<String, String> _refused(SeedAccess access, String id) => {
-  ...access.files,
-  '90_system/intake-errors/${digest('Input/$id.md')}.json': jsonEncode({
-    'schema_version': 1,
-    'path': 'Input/$id.md',
-    'file_hash': digest(access.requests[id]!),
-    'status': 'error',
-    'error': '項目が見つかりません',
-    'recorded_at': '2026-12-01T00:00:00Z',
-  }),
-};
-
 void main() {
   group('反映の様子', () {
     Reflection state({
@@ -84,7 +72,7 @@ void main() {
       last: last,
     );
 
-    test('失敗・遅れ・反映待ち・最後の反映の順に、1つだけ示す', () {
+    test('失敗（あれば待っている数も）・遅れ・反映待ち・最後の反映の順に示す', () {
       const hour = Duration(hours: 1), minute = Duration(minutes: 1);
       for (final (given, label, notable, trouble) in [
         (state(), '反映待ちなし', false, false),
@@ -95,7 +83,13 @@ void main() {
         (state(waiting: 2, since: hour * 12 + minute), '12時間、反映なし', true, true),
         (state(since: hour * 47), '47時間、反映なし', true, true),
         (state(since: hour * 48), '2日、反映なし', true, true),
-        (state(waiting: 2, refused: 1, since: hour * 48), '失敗 1件', true, true),
+        (state(refused: 1, since: hour * 48), '失敗 1件', true, true),
+        (
+          state(waiting: 2, refused: 1, since: hour * 48),
+          '失敗 1件・待ち 2件',
+          true,
+          true,
+        ),
       ]) {
         expect(given.label, label);
         expect(given.notable, notable, reason: label);
@@ -218,7 +212,8 @@ void main() {
     testWidgets('断られた依頼と、AIが読めなかったメモを、失敗として示す', (tester) async {
       final (c, access) = await startNext(tester, _seeds);
       final id = await send(tester, access, 0);
-      access.files = _unread(_refused(access, id), 2);
+      access.refuse(id);
+      access.files = _unread(access.files, 2);
       await c.reload();
       await tester.pumpAndSettle();
       expect(label(tester), '失敗 2件');
@@ -264,6 +259,103 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('食い違った依頼や、新しい形式の記録があるときは、ぜんぶ受け取ったとは言わない', (tester) async {
+      final (c, access) = await startNext(tester, _seeds);
+      final id = await send(tester, access, 0), before = access.files;
+      final note = find.byKey(const Key('sync-note'));
+      Future<void> shows(String state) async {
+        await c.reload();
+        await tester.pumpAndSettle();
+        expect(c.repository!.intake.single.state, state);
+        // この端末では手当てできないので、失敗には数えず、どこで見られるかを伝える。
+        expect(label(tester), '反映待ちなし');
+        await tester.tap(find.byKey(const Key('nav-sync')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('sync-failures')), findsNothing);
+        expect(
+          tester.widget<PhraseText>(note).data,
+          '反映を待っているものはありません。ほかの端末の分など、片付いていないものが1件、「保存と反映」にあります。',
+        );
+        await tester.tapAt(const Offset(900, 60));
+        await tester.pumpAndSettle();
+      }
+
+      access.refuse(id, conflict: true);
+      await shows('conflict');
+      access.files = {
+        ...before,
+        '90_system/intake/$id.json': jsonEncode({
+          'schema_version': 99,
+          'request_id': id,
+        }),
+      };
+      await shows('unknown');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('断られた依頼は、確かめる画面へ案内し、ほかの端末のものは手当てを求めない', (tester) async {
+      final (c, access) = await startNext(tester, _seeds);
+      final id = await send(tester, access, 0), raw = access.requests[id]!;
+      access.refuse(id);
+      await c.reload();
+      await tester.pumpAndSettle();
+      expect(label(tester), '失敗 1件');
+      // 同じ依頼を、ほかの端末が保存していたことにする。
+      final other = id.replaceRange(
+        id.length - 1,
+        null,
+        id.endsWith('0') ? '1' : '0',
+      );
+      access.requests
+        ..clear()
+        ..[other] = raw.replaceAll(id, other);
+      access.refuse(other);
+      await c.reload();
+      await tester.pumpAndSettle();
+      expect(c.repository!.intake.single.state, 'rejected');
+      expect(label(tester), '反映待ちなし');
+      await tester.tap(find.byKey(const Key('nav-sync')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('sync-failures')), findsNothing);
+      expect(find.textContaining('片付いていないものが1件'), findsOne);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('保存を確かめられていない依頼は、取り消す代わりに、確かめることを求める', (tester) async {
+      final (c, access) = await startNext(tester, _seeds);
+      access.unsure = true;
+      final id = await send(tester, access, 0);
+      expect(c.pending, hasLength(1));
+      await tester.tap(find.byKey(const Key('nav-sync')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('sync-unconfirmed')), findsOne);
+      final line = find.byKey(Key('sync-item-$id'));
+      expect(
+        find.descendant(of: line, matching: find.text('保存の確認待ち')),
+        findsOne,
+      );
+      expect(find.byKey(Key('sync-withdraw-$id')), findsNothing);
+      expect(find.textContaining('この端末には保存してあります。'), findsOne);
+      await press(tester, find.byKey(const Key('sync-pending')));
+      expect(panel, findsNothing);
+      expect(topTitle(tester), '保存と反映');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('書き込めなかった依頼があるときは、ぜんぶ受け取ったとは言わない', (tester) async {
+      final (c, access) = await startNext(tester, _seeds);
+      access.full = true;
+      await press(tester, find.byKey(Key('resolve-${seedTag(_seeds, 0)}')));
+      expect(access.requests, isEmpty);
+      expect(c.pending.single.missing, isTrue);
+      await tester.tap(find.byKey(const Key('nav-sync')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('sync-unconfirmed')), findsOne);
+      expect(find.text('反映を待っているものはありません。'), findsOne);
+      expect(find.textContaining('ぜんぶMac miniが受け取っています'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('長く反映がなければ、遅れていることと確かめることを示す', (tester) async {
       tester.view.physicalSize = const Size(1280, 1600);
       tester.view.devicePixelRatio = 1;
@@ -289,6 +381,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('34時間返事がありません'), findsOne);
       expect(find.byKey(const Key('sync-last')), findsOne);
+      // 読み直している間も、遅れていることの知らせは消えない。
+      access.delay = const Duration(milliseconds: 400);
+      await tester.tap(find.byKey(const Key('sync-reload')));
+      await passTime(tester, const Duration(milliseconds: 200));
+      expect(find.text('読み込んでいます…'), findsOne);
+      expect(find.textContaining('34時間返事がありません'), findsOne);
+      expect(label(tester), '34時間、反映なし');
+      access.delay = Duration.zero;
+      await tester.pumpAndSettle();
       // 反映が届いたら、読み直すだけで元に戻る。
       access.files = _reflectedAt(access.files, now);
       await press(tester, find.byKey(const Key('sync-reload')));
@@ -342,7 +443,7 @@ void main() {
       // 画面下の案内は面に隠れるので、面の中にも同じ文を出す。
       expect(
         tester.widget<Text>(find.byKey(const Key('panel-result'))).data,
-        '依頼を取り下げました。',
+        '取り消しました。',
       );
       expect(access.requests, isEmpty);
       expect(tester.takeException(), isNull);

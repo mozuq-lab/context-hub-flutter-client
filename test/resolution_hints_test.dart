@@ -190,7 +190,7 @@ void main() {
     final prefix = item.key.substring(0, 12);
     // 行を押すと、右の欄に、もとになった言葉が出る。完了にする操作は「ほか」にある。
     await openMore(tester, prefix);
-    expect(find.text('片付いたかも（AIの推定・未確認）'), findsOneWidget);
+    expect(find.text('片付いたかも（AIの推測）'), findsWidgets);
     expect(find.text('「${item.hints.single.quote}」'), findsOneWidget);
     expect(find.byKey(Key('resolve-$prefix')), findsOneWidget);
     await tester.tap(find.byKey(Key('dismiss-hint-$prefix')));

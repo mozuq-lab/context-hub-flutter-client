@@ -6,6 +6,8 @@ part of '../controller.dart';
 extension HubControllerItemMarks on HubController {
   /// NOWの項目に期日・次に見直す日を付ける（両方nullで外す）依頼を保存する。
   /// [projectId]が[unassignedScope]なら、プロジェクト未定の本人が追加した行動に付ける。
+  /// [seen]は本人が画面で見ていた日付。期日だけを選ぶ操作のように、選んでいない見直す日も一緒に送るときに渡す。
+  /// 読み直した今の日付と違えば依頼しない（別の端末で付けた日付を、知らずに消さない）。
   Future<CaptureResult> requestItemSchedule(
     String projectId,
     String itemKey,
@@ -15,6 +17,7 @@ extension HubControllerItemMarks on HubController {
     RepeatRule? repeat,
     bool withFirmness = false,
     String? firmness,
+    ({String? due, String? reviewAfter})? seen,
   }) {
     if (repeat != null && (!withRepeat || due == null)) {
       throw StateError('繰り返しには期日が必要です。');
@@ -30,6 +33,10 @@ extension HubControllerItemMarks on HubController {
       projectId,
       itemKey,
       check: (parsed, found) {
+        if (seen != null &&
+            (found.due != seen.due || found.reviewAfter != seen.reviewAfter)) {
+          throw StateError('この項目の日付が変わっていました。新しい日付を確かめてから、もう一度選んでください。');
+        }
         // 繰り返しを送らない依頼では、本体は今の繰り返しを保つ（期日を外すと繰り返しも外れる）。
         final nextRepeat = withRepeat
             ? repeat

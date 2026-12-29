@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
+import 'focus_block.dart';
 import 'icons.dart';
 import 'look.dart';
 import 'marks.dart';
 import 'phrase_text.dart';
+import 'tap.dart';
 
 /// 行の、プロジェクトと日付の置き方。
 enum HubRowShape {
@@ -29,7 +31,12 @@ enum HubRowShape {
 }
 
 /// 重ねたとき（キーボードでは行を選んだとき）だけ、行の右に出す操作。
-typedef HubRowQuick = ({Key? key, String label, VoidCallback? onPressed});
+typedef HubRowQuick = ({
+  Key? key,
+  HubIcons icon,
+  String label,
+  VoidCallback? onPressed,
+});
 
 /// やること・決めることの1行。左に印、中ほどに文と添える小さな1行、右にプロジェクトと日付を置く。
 ///
@@ -57,6 +64,7 @@ class HubRow extends StatefulWidget {
     this.selected = false,
     this.quick,
     this.below,
+    this.focusNode,
   });
 
   /// 左の印（[RingButton]など。大きさは[HubLook.ringBox]）。
@@ -101,6 +109,9 @@ class HubRow extends StatefulWidget {
   /// 行の下に続ける部品。
   final Widget? below;
 
+  /// 行の文に止まるためのフォーカス。渡さなければ、行の中で持つ。
+  final FocusNode? focusNode;
+
   /// 行の地を、本文の左右にはみ出させる幅。印の左端が、見出しの文字の頭にそろう。
   static double overhang(HubLook look) => look.touch ? 14 : 10;
 
@@ -113,21 +124,29 @@ class HubRow extends StatefulWidget {
 
 class _HubRowState extends State<HubRow> {
   bool hovered = false, inside = false, focused = false;
+  FocusNode? _own;
+  FocusNode get _line => widget.focusNode ?? (_own ??= FocusNode());
+
+  @override
+  void dispose() {
+    _own?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final look = HubLook.of(context),
         w = widget,
         scale = MediaQuery.textScalerOf(context).scale(10) / 10,
-        keyboard =
-            FocusManager.instance.highlightMode ==
-            FocusHighlightMode.traditional,
-        quick = w.quick != null && (hovered || inside && keyboard);
+        quick = w.quick != null && (hovered || inside && keyboardMoves);
     final number = look.numberStyle.copyWith(
       color: w.late ? look.shu : look.sub,
     );
     final columns = w.shape == HubRowShape.columns,
-        below = w.shape == HubRowShape.below;
+        below = w.shape == HubRowShape.below,
+            // 日付の列がない置き方では、重ねて出す操作を印だけにして、文の右に場所を空けておく（文の終わりを隠さないように）。
+            reserve =
+            below && w.quick != null && !look.touch;
     // 文の下に、小さく添えるもの。
     final small = [
       if (w.fresh)
@@ -228,7 +247,7 @@ class _HubRowState extends State<HubRow> {
       children: [
         Padding(
           padding: EdgeInsets.only(left: look.touch ? 0 : 2),
-          child: w.mark,
+          child: FocusAfterPress(node: _line, child: w.mark),
         ),
         Expanded(
           child: Column(
@@ -236,34 +255,36 @@ class _HubRowState extends State<HubRow> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Semantics(
+                container: true,
                 button: w.onTap != null,
                 selected: w.selected,
                 label: w.semanticLabel,
-                excludeSemantics: true,
-                onTap: w.onTap,
                 child: InkWell(
                   onTap: w.onTap,
+                  focusNode: _line,
                   onFocusChange: (value) => setState(() => focused = value),
                   borderRadius: BorderRadius.circular(look.r1),
                   hoverColor: Colors.transparent,
                   focusColor: Colors.transparent,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: look.touch ? 48 : 36,
-                    ),
-                    child: Padding(
-                      padding: look.touch
-                          ? const EdgeInsets.fromLTRB(0, 11, 14, 11)
-                          : const EdgeInsets.fromLTRB(4, 5, 10, 6),
-                      child: w.sent
-                          ? Row(
-                              children: [
-                                Expanded(child: line),
-                                const SizedBox(width: 6),
-                                const PendingMark(),
-                              ],
-                            )
-                          : line,
+                  child: ExcludeSemantics(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: look.touch ? 48 : 36,
+                      ),
+                      child: Padding(
+                        padding: look.touch
+                            ? const EdgeInsets.fromLTRB(0, 11, 14, 11)
+                            : EdgeInsets.fromLTRB(4, 5, reserve ? 38 : 10, 6),
+                        child: w.sent
+                            ? Row(
+                                children: [
+                                  Expanded(child: line),
+                                  const SizedBox(width: 6),
+                                  const PendingMark(),
+                                ],
+                              )
+                            : line,
+                      ),
                     ),
                   ),
                 ),
@@ -293,7 +314,7 @@ class _HubRowState extends State<HubRow> {
             position: DecorationPosition.foreground,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.all(radius),
-              border: focused && keyboard
+              border: focused && keyboardMoves
                   ? Border.all(color: look.acc, width: 2)
                   : null,
             ),
@@ -316,20 +337,34 @@ class _HubRowState extends State<HubRow> {
                     ),
                   if (quick)
                     Positioned(
-                      right: 10,
+                      right: reserve ? 5 : 10,
                       top: 3,
-                      child: OutlinedButton(
-                        key: w.quick!.key,
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(0, 30),
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          backgroundColor: look.bg,
-                          textStyle: look.noteStyle,
-                          foregroundColor: look.ink,
-                        ),
-                        onPressed: w.quick!.onPressed,
-                        child: Text(w.quick!.label),
-                      ),
+                      child: reserve
+                          ? IconButton(
+                              key: w.quick!.key,
+                              tooltip: w.quick!.label,
+                              constraints: const BoxConstraints.tightFor(
+                                width: 30,
+                                height: 30,
+                              ),
+                              padding: EdgeInsets.zero,
+                              onPressed: w.quick!.onPressed,
+                              icon: HubIcon(w.quick!.icon, size: 17),
+                            )
+                          : OutlinedButton(
+                              key: w.quick!.key,
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 30),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                backgroundColor: look.bg,
+                                textStyle: look.noteStyle,
+                                foregroundColor: look.ink,
+                              ),
+                              onPressed: w.quick!.onPressed,
+                              child: Text(w.quick!.label),
+                            ),
                     ),
                 ],
               ),

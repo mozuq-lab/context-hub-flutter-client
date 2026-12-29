@@ -1,8 +1,11 @@
 import 'package:context_hub_client/ui/look/buttons.dart';
 import 'package:context_hub_client/ui/look/day_strip.dart';
+import 'package:context_hub_client/ui/look/icons.dart';
+import 'package:context_hub_client/ui/look/keep_in_view.dart';
 import 'package:context_hub_client/ui/look/look.dart';
 import 'package:context_hub_client/ui/look/marks.dart';
 import 'package:context_hub_client/ui/look/row.dart';
+import 'package:context_hub_client/ui/look/tap.dart';
 import 'package:context_hub_client/ui/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -99,7 +102,12 @@ void main() {
         _host(
           row(
             onTap: () => opened++,
-            quick: (key: quick, label: '今日やる', onPressed: () => picked++),
+            quick: (
+              key: quick,
+              icon: HubIcons.sun,
+              label: '今日やる',
+              onPressed: () => picked++,
+            ),
           ),
         ),
       );
@@ -228,6 +236,135 @@ void main() {
       isSemantics(isButton: true, hasExpandedState: true, isExpanded: true),
     );
     semantics.dispose();
+  });
+
+  group('キーボードで止まっているところ', () {
+    final look = HubLook.resolve(Brightness.light);
+
+    /// [button]に描いている枠。
+    BorderSide side(WidgetTester tester, Finder button) =>
+        (tester
+                    .widget<Material>(
+                      find
+                          .descendant(
+                            of: button,
+                            matching: find.byType(Material),
+                          )
+                          .first,
+                    )
+                    .shape!
+                as OutlinedBorder)
+            .side;
+
+    testWidgets('ボタンと札は、2pxの枠で示す（塗りのボタンは、地と見分けがつく墨の枠）', (tester) async {
+      final buttons = <String, (Widget, Color)>{
+        '塗り': (
+          FilledButton(onPressed: () {}, child: const Text('塗り')),
+          look.ink,
+        ),
+        '枠': (
+          OutlinedButton(onPressed: () {}, child: const Text('枠')),
+          look.acc,
+        ),
+        '文字': (TextButton(onPressed: () {}, child: const Text('文字')), look.acc),
+        '印': (IconButton(onPressed: () {}, icon: const Text('印')), look.acc),
+        '札': (
+          ChoiceChip(
+            label: const Text('札'),
+            selected: false,
+            onSelected: (_) {},
+          ),
+          look.acc,
+        ),
+      };
+      await tester.pumpWidget(
+        _host(
+          Wrap(children: [for (final (button, _) in buttons.values) button]),
+        ),
+      );
+      for (final MapEntry(key: name, value: (button, color))
+          in buttons.entries) {
+        final at = find.byWidget(button);
+        expect(side(tester, at).width, lessThan(2), reason: name);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+        expect(
+          (side(tester, at).width, side(tester, at).color),
+          (2, color),
+          reason: name,
+        );
+      }
+      // 指で押している間は、止まっていても枠を出さない（画面を閉じて戻ったボタンに、枠だけが残って見えないように）。
+      final outlined = find.byWidget(buttons['枠']!.$1);
+      await tester.tap(outlined);
+      Focus.of(tester.element(find.text('枠'))).requestFocus();
+      await tester.pumpAndSettle();
+      expect(side(tester, outlined).width, lessThan(2));
+    }, variant: _android);
+
+    testWidgets('自前の押せる部品も、同じ太さの枠で示す', (tester) async {
+      await tester.pumpWidget(
+        _host(HubTap(onTap: () {}, radius: 8, child: const Text('部品'))),
+      );
+      BoxBorder? ring() =>
+          (tester
+                      .widget<DecoratedBox>(
+                        find.descendant(
+                          of: find.byType(HubTap),
+                          matching: find.byType(DecoratedBox),
+                        ),
+                      )
+                      .decoration
+                  as BoxDecoration)
+              .border;
+      expect(ring(), isNull);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      expect(ring(), Border.all(color: look.acc, width: 2));
+    }, variant: _mac);
+  });
+
+  testWidgets('選ばれた印は、隠れていれば見えるところまで送り、選ばれていないものは動かさない', (tester) async {
+    late StateSetter set;
+    var chosen = -1;
+    await tester.pumpWidget(
+      _host(
+        SizedBox(
+          height: 200,
+          child: SingleChildScrollView(
+            child: StatefulBuilder(
+              builder: (context, setState) {
+                set = setState;
+                return Column(
+                  children: [
+                    for (var i = 0; i < 10; i++)
+                      KeepInView(
+                        active: i == chosen,
+                        child: SizedBox(height: 60, child: Text('印$i')),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final place = Scrollable.of(tester.element(find.text('印0'))).position;
+    expect(place.pixels, 0);
+    Future<void> choose(int index) async {
+      set(() => chosen = index);
+      await tester.pumpAndSettle();
+    }
+
+    // 見えているものを選んでも、動かさない。
+    await choose(1);
+    expect(place.pixels, 0);
+    await choose(8);
+    expect(place.pixels, 9 * 60 - 200);
+    await choose(2);
+    expect(place.pixels, 2 * 60);
   });
 
   testWidgets(

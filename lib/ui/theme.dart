@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/appearance.dart';
 import 'look/look.dart';
+import 'look/tap.dart' show keyboardMoves;
 
 /// 角丸の大きさ。小さな部品・カード・ダイアログの3段にそろえる。
 const hubRadiusSmall = 10.0, hubRadius = 14.0, hubRadiusLarge = 20.0;
@@ -14,11 +15,11 @@ ThemeData hubTheme(Brightness brightness, {OwnFont font = OwnFont.mincho}) {
   final look = HubLook.resolve(brightness, font: font);
   final scheme =
       ColorScheme.fromSeed(
-        seedColor: const Color(0xff3a43b8),
+        seedColor: HubLook.resolve(Brightness.light).btn,
         brightness: brightness,
       ).copyWith(
         primary: look.acc,
-        onPrimary: dark ? const Color(0xff15161b) : Colors.white,
+        onPrimary: dark ? look.bg : look.onBtn,
         primaryContainer: look.sel,
         onPrimaryContainer: look.acc,
         secondary: look.sub,
@@ -28,7 +29,7 @@ ThemeData hubTheme(Brightness brightness, {OwnFont font = OwnFont.mincho}) {
         tertiaryContainer: look.sel,
         onTertiaryContainer: look.acc,
         error: look.shu,
-        onError: dark ? const Color(0xff1a1b22) : Colors.white,
+        onError: dark ? look.card : look.onBtn,
         errorContainer: look.shuBg,
         onErrorContainer: look.ink,
         surface: look.card,
@@ -126,6 +127,13 @@ ThemeData hubTheme(Brightness brightness, {OwnFont font = OwnFont.mincho}) {
   );
   final buttonSize = WidgetStatePropertyAll<Size>(Size(0, look.buttonHeight));
   final buttonText = WidgetStatePropertyAll<TextStyle?>(text.labelLarge);
+  // キーボードで止まっているボタンは、一覧の行と同じ太さの枠で示す。[rest]は、ふだんの枠。
+  WidgetStateProperty<BorderSide?> edge({BorderSide? rest, Color? ring}) =>
+      WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.focused) && keyboardMoves
+            ? BorderSide(color: ring ?? look.acc, width: 2)
+            : rest,
+      );
   // 指で押すAndroidでは押せる範囲を48に広げ、マウスで押すMacでは見た目の大きさにそろえる。
   final tapTarget = look.touch
       ? MaterialTapTargetSize.padded
@@ -186,6 +194,8 @@ ThemeData hubTheme(Brightness brightness, {OwnFont font = OwnFont.mincho}) {
         tapTargetSize: tapTarget,
         textStyle: buttonText,
         elevation: const WidgetStatePropertyAll(0),
+        // 藍の地の上では藍の枠が見えないので、墨にする。
+        side: edge(ring: look.ink),
         backgroundColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.disabled)
               ? look.line
@@ -218,7 +228,7 @@ ThemeData hubTheme(Brightness brightness, {OwnFont font = OwnFont.mincho}) {
           (states) =>
               states.contains(WidgetState.disabled) ? disabledText : look.sub,
         ),
-        side: WidgetStatePropertyAll(BorderSide(color: look.line2)),
+        side: edge(rest: BorderSide(color: look.line2)),
       ),
     ),
     // 文字だけのボタンは、藍の文字の控えめな操作。項目の行に並べる操作は、rowActions（parts.dart）で文字を本文の色にする。
@@ -233,6 +243,7 @@ ThemeData hubTheme(Brightness brightness, {OwnFont font = OwnFont.mincho}) {
         ),
         minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
         tapTargetSize: tapTarget,
+        side: edge(),
         foregroundColor: WidgetStateProperty.resolveWith(
           (states) =>
               states.contains(WidgetState.disabled) ? disabledText : look.acc,
@@ -254,6 +265,7 @@ ThemeData hubTheme(Brightness brightness, {OwnFont font = OwnFont.mincho}) {
     iconButtonTheme: IconButtonThemeData(
       style: ButtonStyle(
         shape: buttonShape,
+        side: edge(),
         foregroundColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.disabled)
               ? disabledText.withValues(alpha: .5)
@@ -273,21 +285,32 @@ ThemeData hubTheme(Brightness brightness, {OwnFont font = OwnFont.mincho}) {
       style: ButtonStyle(
         shape: buttonShape,
         textStyle: WidgetStatePropertyAll(text.labelLarge),
-        side: WidgetStatePropertyAll(BorderSide(color: look.line2)),
+        // 押せない間は、枠・地・文字を薄くする（選んだ側も、藍にしない）。
+        side: WidgetStateProperty.resolveWith(
+          (states) => BorderSide(
+            color: states.contains(WidgetState.disabled)
+                ? look.line
+                : look.line2,
+          ),
+        ),
         // 選んだ側は、札と同じく淡い藍の地と藍の文字にする。
         backgroundColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected) ? look.sel : null,
+          (states) => !states.contains(WidgetState.selected)
+              ? null
+              : states.contains(WidgetState.disabled)
+              ? look.hover
+              : look.sel,
         ),
         foregroundColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.disabled)
-              ? disabledText
+              ? disabledText.withValues(alpha: .6)
               : states.contains(WidgetState.selected)
               ? look.acc
               : look.sub,
         ),
         iconColor: WidgetStateProperty.resolveWith(
           (states) => states.contains(WidgetState.disabled)
-              ? disabledText
+              ? disabledText.withValues(alpha: .6)
               : states.contains(WidgetState.selected)
               ? look.acc
               : look.sub,
@@ -297,9 +320,13 @@ ThemeData hubTheme(Brightness brightness, {OwnFont font = OwnFont.mincho}) {
     chipTheme: ChipThemeData(
       shape: const StadiumBorder(),
       side: WidgetStateBorderSide.resolveWith(
-        (states) => BorderSide(
-          color: states.contains(WidgetState.selected) ? look.acc : look.line2,
-        ),
+        (states) => states.contains(WidgetState.focused) && keyboardMoves
+            ? BorderSide(color: look.acc, width: 2)
+            : BorderSide(
+                color: states.contains(WidgetState.selected)
+                    ? look.acc
+                    : look.line2,
+              ),
       ),
       // 選んだ札は、地の色に加えて文字と枠も藍にする（印を付けない分、選んだことが分かるように）。
       labelStyle: text.bodyMedium?.copyWith(
@@ -327,7 +354,7 @@ ThemeData hubTheme(Brightness brightness, {OwnFont font = OwnFont.mincho}) {
       indicatorShape: RoundedRectangleBorder(borderRadius: small),
       labelTextStyle: WidgetStateProperty.resolveWith(
         (states) => text.labelMedium?.copyWith(
-          fontSize: 12,
+          fontSize: 11.5,
           fontWeight: states.contains(WidgetState.selected)
               ? FontWeight.w600
               : FontWeight.w400,

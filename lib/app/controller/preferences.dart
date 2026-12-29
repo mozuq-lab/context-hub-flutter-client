@@ -606,6 +606,19 @@ extension HubControllerPreferences on HubController {
     }
   }
 
+  /// 一度だけ出す知らせを閉じる。端末に残し、次からは出さない。
+  Future<void> closeNote(String name) async {
+    await _loadSeen();
+    if (readNotes.contains(name)) return;
+    readNotes = {...readNotes, name};
+    _changed();
+    try {
+      await _writeSettings();
+    } catch (_) {
+      // 保存できなくても、この起動の間は閉じたままにする。
+    }
+  }
+
   /// 前回の読込から変わっていないか。ファイルの更新時刻と大きさが分かる端末ではそれで、分からなければ本文で比べる。
   static bool _sameSnapshot(VaultSnapshot a, VaultSnapshot b) {
     if (!listEquals(a.warnings, b.warnings) || a.recognized != b.recognized) {

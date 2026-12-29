@@ -76,6 +76,26 @@ void main() {
     });
   }
 
+  // 行の中身と、反映待ち・見た目の面。どの幅でも形が変わるので、並べ方の境ごとに開く。
+  for (final at in const <LayoutCase>[
+    (width: 320, scale: 1.3),
+    (width: 360, scale: 2.0),
+    (width: 900, scale: 2.0),
+    (width: 1280, scale: 1.3),
+  ]) {
+    testWidgets(
+      '幅${at.width.round()}・文字${at.scale}倍で、「次の一手」の行の中身と候補・反映待ちの一覧がはみ出さない',
+      (tester) async {
+        final sweep = LayoutSweep(tester, at);
+        await sweep.run(() async {
+          expect(await sweep.nextRows(), greaterThan(10));
+          await sweep.candidates();
+          await sweep.panels();
+        });
+      },
+    );
+  }
+
   // ダイアログは数が多いので、狭い画面の2つの組み合わせだけで開く。
   for (final at in const <LayoutCase>[
     (width: 320, scale: 1.3),

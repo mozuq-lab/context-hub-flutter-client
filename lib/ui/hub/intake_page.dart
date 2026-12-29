@@ -16,7 +16,7 @@ import 'hub_view.dart';
 extension HubIntake on HubViewState {
   /// この端末が保存した、まだ受け付けられていない依頼を、確かめてから取り下げる。
   Future<void> withdrawRequest(IntakeStatus status) =>
-      withdrawOne(context, c, status, ask: true);
+      withdrawOne(context, c, status, listed: true);
 
   /// 保存できていない操作（Inputに依頼のファイルがないと確かめられたもの）を破棄する。
   Future<void> discardPending(CaptureResult result) async {
