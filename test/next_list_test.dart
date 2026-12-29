@@ -290,14 +290,24 @@ void main() {
           ...dueMark(null, review: '2026-12-20'),
         },
       ),
+      Seed(
+        '見直す日が来た返事待ち',
+        marks: {
+          'effort': 'quick',
+          ...waitMark('2026-11-20'),
+          ...dueMark(null, review: '2026-12-01'),
+        },
+      ),
     ];
     final files = nextVault(seeds), all = listOf(files);
+    expect(texts(all.checks), ['見直す日が来た返事待ち']);
     expect(all.efforts, {'quick': 2, 'hour': 3, 'none': 1});
     expect(all.contexts, {'家': 2, '外出先': 1, contextFilterNone: 1});
     for (final MapEntry(key: effort, value: count) in all.efforts.entries) {
       final list = listOf(files, filter: NextFilter(effort: effort));
       expect(list.matched, count, reason: effort);
       expect(list.waiting, isEmpty);
+      expect(list.checks, isEmpty);
       expect(list.resting, isEmpty);
       // 見出しの件数は絞り込みで変えない。
       expect(list.count, all.count);

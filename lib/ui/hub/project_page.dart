@@ -473,7 +473,7 @@ extension HubProjectPage on HubViewState {
                 ? null
                 : () => showGuided(context, c, project: project.id),
             icon: const Icon(Icons.checklist, size: 18),
-            label: const Text('質問に答える'),
+            label: const Text('AIと考える'),
           ),
           OutlinedButton.icon(
             key: const Key('copy-context'),

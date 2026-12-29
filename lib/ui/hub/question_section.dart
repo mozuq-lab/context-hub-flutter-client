@@ -48,7 +48,7 @@ extension HubQuestions on HubViewState {
       if (q.open && q.choices.isNotEmpty) '候補: ${q.choices.join(' / ')}',
       switch (q.state) {
         'open' => questionState(item) ?? '答えないまま、任せるのをやめた',
-        'dismissed' => '${q.answeredOn}に取り消した',
+        'dismissed' => '${q.answeredOn}に、答えなくてよいことにした',
         _ => '答え（${q.answeredOn}）: ${q.answer}',
       },
     ].join('\n');

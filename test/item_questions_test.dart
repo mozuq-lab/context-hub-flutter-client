@@ -295,7 +295,7 @@ void main() {
         expect(
           synced.itemTimeline(projectId, now).map((e) => e.label),
           contains(
-            answer == null ? '質問を取り消した' : startsWith('質問に答えた: 税込みで。 送料'),
+            answer == null ? '質問に答えなくてよいことにした' : startsWith('質問に答えた: 税込みで。 送料'),
           ),
         );
       } finally {

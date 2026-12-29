@@ -255,7 +255,7 @@ extension HubRepositoryItemDetail on HubRepository {
             ? 'AIへの任せ方を変えた（${l['since']}$to）'
             : 'AIに任せた（${l['since']}$to）';
       case 'question':
-        // 本体のhistoryLabelと同じ文。
+        // 本体のhistoryLabelと同じことを、画面の言葉で書く。
         final raw = j['question'], prior = previous?['question'];
         final q = raw is Map
             ? ItemQuestion.tryParse({...raw, 'id': j['id']})
@@ -267,7 +267,7 @@ extension HubRepositoryItemDetail on HubRepository {
             prior['state'] == 'answered';
         return switch (q.state) {
           'open' => 'AIからの質問: ${q.text}${q.by == null ? '' : '（${q.by}）'}',
-          'dismissed' => '質問を取り消した',
+          'dismissed' => '質問に答えなくてよいことにした',
           _ =>
             '${again ? '質問への答えを直した' : '質問に答えた'}: ${q.answer!.replaceAll(RegExp(r'\n+'), ' ')}',
         };

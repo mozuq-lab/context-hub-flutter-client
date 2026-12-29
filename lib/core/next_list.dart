@@ -109,7 +109,7 @@ class NextList {
   final String section, today;
   final NextFilter filter;
 
-  /// 「返事が来たかも」の候補がある連絡待ちと、見直す日が来た連絡待ち。絞り込みに関係なく出す。
+  /// 「返事が来たかも」の候補がある連絡待ちと、見直す日が来た連絡待ち（「確認」で1件ずつ答える）。絞り込んでいる間は出さない。
   final List<NextRow> replies = [], checks = [];
 
   /// 取りかかり中・先に済ませることが片付いた項目・期日のあるもの・目安の日を過ぎたもの・頼まれたこと。
@@ -353,11 +353,12 @@ NextList nextListOf(
       return;
     }
     if (item.waiting) {
+      if (filter.active) return;
       if (repo.waitReplyFor(row.scope, item) != null) {
         list.replies.add(row);
       } else if (waitingCheckDue(item, today)) {
         list.checks.add(row);
-      } else if (!filter.active) {
+      } else {
         list.waiting.add(row);
       }
       return;

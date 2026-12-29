@@ -602,10 +602,15 @@ extension HubItemActions on HubViewState {
     return (names.toList()..sort()).take(8).toList();
   }
 
+  /// 繰り返しの項目を「もうやらない」とする前に、確かめる文。
+  static const dropRepeating =
+      'この繰り返しを終わらせて、一覧から外します。完了には数えません。今回の分だけを見送るときは「今回を見送る」を使ってください。';
+
   /// 項目を「もうやらない」「決めなくてよい」として外すよう依頼する。完了・解決には数えない。
   ///
-  /// 自分で足した項目は、完了と同じく1回で送る（設定で、先に確かめるようにもできる）。AIが読み取った項目は、
-  /// 読み違いなら読み直させられるよう、理由を選んでから送る。[reason]は、最初から選んでおく理由。
+  /// 自分で足した項目は、完了と同じく1回で送る（設定で、先に確かめるようにもできる。繰り返しの項目は、今回の分だけのつもりで
+  /// 繰り返しごと終わらせないよう、いつも確かめる）。AIが読み取った項目は、読み違いなら読み直させられるよう、理由を選んでから送る。
+  /// [reason]は、最初から選んでおく理由。
   Future<void> excludeItem(
     HubProject project,
     NowItemRef item, {
@@ -613,10 +618,10 @@ extension HubItemActions on HubViewState {
   }) async {
     if (item.action) {
       final word = item.section == 'open' ? '決めなくてよい' : 'もうやらない';
-      if (c.confirmComplete &&
+      if ((c.confirmComplete || item.repeating) &&
           !await confirmAction(
             word,
-            '${item.shown}\n\nこの項目を一覧から外すよう依頼します。完了には数えません。',
+            '${item.shown}\n\n${item.repeating ? dropRepeating : 'この項目を一覧から外すよう依頼します。完了には数えません。'}',
             word,
           )) {
         return;

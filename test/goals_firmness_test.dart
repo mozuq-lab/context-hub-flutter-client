@@ -590,6 +590,9 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byKey(Key('goal-close-$gl1')));
     await t.pumpAndSettle();
+    // 選ぶものに「やめる」があるので、閉じるほうは「戻る」。
+    expect(find.text('やめる'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, '戻る'), findsOneWidget);
     await t.tap(find.byKey(const Key('goal-close-dropped')));
     await t.pumpAndSettle();
     await t.enterText(find.byKey(const Key('goal-close-note')), ' 優先を変えた ');

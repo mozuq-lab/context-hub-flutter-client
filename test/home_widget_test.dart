@@ -5,12 +5,14 @@ import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/home_widget.dart';
 import 'package:context_hub_client/core/intake_features.dart'
     show unassignedScope;
+import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/next_list.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/core/secrets.dart';
 import 'package:context_hub_client/core/today.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'confirm_vault.dart';
 import 'fixtures.dart';
 import 'nav_helpers.dart';
 import 'next_actions_test.dart' show multiProjectFiles, withProject;
@@ -342,6 +344,19 @@ void main() {
     await restored.setHomeWidget(const HomeWidgetSettings());
     expect(restored.error, isNull);
     restored.dispose();
+  });
+
+  test('「確認」の件数は、アプリの左の並びと同じ（1件ずつ答えるカードの数）を渡す', () async {
+    final files = confirmVault(),
+        access = HomeScreenAccess()..current = VaultSnapshot(files);
+    final c = HubController(access, sampleLoader: () async => files);
+    addTearDown(c.dispose);
+    await c.useSample();
+    expect(c.confirmCount, 9);
+    expect(
+      jsonDecode(access.sent.last!)['counts'],
+      endsWith('確認 ${c.confirmCount}件'),
+    );
   });
 
   test('ホーム画面の機能がない端末（Mac）では何も渡さない', () async {

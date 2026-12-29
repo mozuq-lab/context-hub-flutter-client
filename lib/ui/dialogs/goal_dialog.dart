@@ -384,9 +384,10 @@ class _GoalCloseDialogState extends State<GoalCloseDialog> {
         ),
       ),
       actions: [
+        // 選ぶものに「やめる」があるので、閉じるほうは「戻る」にする。
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('やめる'),
+          child: const Text('戻る'),
         ),
         FilledButton(
           key: const Key('goal-close-save'),

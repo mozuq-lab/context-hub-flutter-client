@@ -63,17 +63,17 @@ extension HubUnassigned on HubViewState {
       'resolve' => ('完了にする', 'この行を完了にして、一覧から外します。', '完了にする'),
       'exclude' when item.action => (
         'もうやらない',
-        'この行を、やらないものとして一覧から外します。完了には数えません。',
+        item.repeating
+            ? HubItemActions.dropRepeating
+            : 'この行を、やらないものとして一覧から外します。完了には数えません。',
         'もうやらない',
       ),
       'exclude' => ('やらない', 'この行を、やらないものとして一覧から外します。メモは残ります。', 'やらない'),
       _ => ('元に戻す', 'この行を一覧へ戻します。', '戻す'),
     };
     // 完了と「もうやらない」は、プロジェクトの次の一手と同じく1回で送る（設定で、先に確かめるようにもできる）。
-    // 繰り返しをやめるときと元に戻すときは、いつも確かめる。
-    if ((action == 'reopen' ||
-            action == 'resolve' && item.repeating ||
-            c.confirmComplete) &&
+    // 繰り返しを終わらせるときと元に戻すときは、いつも確かめる。
+    if ((action == 'reopen' || item.repeating || c.confirmComplete) &&
         !await confirmAction(title, '${item.shown}\n\n$body', ok)) {
       return;
     }

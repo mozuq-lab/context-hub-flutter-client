@@ -106,7 +106,7 @@ void main() {
     final record = synced.records.values.singleWhere((r) => r.isQuestion);
     expect(
       synced.bundleContext([record.id]).text,
-      contains('種類: 自分で足した問い / 状態: 自分で足した問い（整理しません）'),
+      contains('種類: 本人が追加した問い / 状態: 本人が追加した問い（整理しません）'),
     );
     expect(
       synced.intake.firstWhere((i) => i.id == saved.requestId).detail,

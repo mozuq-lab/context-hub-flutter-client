@@ -242,5 +242,13 @@ void main() {
     await openPage(tester, 'search');
     expect(find.byKey(const Key('search-recents')), findsOneWidget);
     expect(row, findsOneWidget);
+    // 1件だけでも、履歴から外す・消す画面へ行ける。
+    await tester.tap(find.byKey(const Key('search-recents-all')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('recents-clear')), findsOneWidget);
+    await tester.tap(find.byKey(Key('recent-forget-project-${project.id}')));
+    await tester.pumpAndSettle();
+    expect(c.recents, isEmpty);
+    expect(find.byKey(const Key('recents-empty')), findsOneWidget);
   });
 }

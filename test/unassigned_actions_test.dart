@@ -313,6 +313,15 @@ void main() {
     await t.tap(find.text('戻る'));
     await t.pumpAndSettle();
     expect(a.requests, isEmpty);
+    // 「もうやらない」も、今回の分だけのつもりで繰り返しごと終わらせないよう、確かめる。
+    final drop = find.byKey(Key('unassigned-reject-$tag'));
+    await t.ensureVisible(drop);
+    await t.tap(drop);
+    await t.pumpAndSettle();
+    expect(find.textContaining('「今回を見送る」を使ってください'), findsOneWidget);
+    await t.tap(find.text('やめる'));
+    await t.pumpAndSettle();
+    expect(a.requests, isEmpty);
     await t.tap(find.byKey(Key('unassigned-round-done-$tag')));
     await t.pumpAndSettle();
     final meta = parseMarkdown(a.requests.values.single).meta;

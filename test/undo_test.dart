@@ -18,7 +18,9 @@ import 'continuation_effort_test.dart' show withEffort;
 import 'fixtures.dart';
 import 'nav_helpers.dart';
 import 'next_access.dart' show press, seedTag, startNext;
-import 'next_vault.dart' show Seed, SeedKind, nextSnapshot, nextVault, seedKey;
+import 'next_list_test.dart' show daily;
+import 'next_vault.dart'
+    show Seed, SeedKind, dueMark, nextSnapshot, nextVault, seedKey;
 import 'recurring_ask_preferences_test.dart' show openMore;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show projectId;
@@ -360,6 +362,32 @@ void main() {
     addTearDown(again.dispose);
     await again.useSample();
     expect(again.confirmComplete, isTrue);
+  });
+
+  testWidgets('繰り返しの項目の「もうやらない」は、今回の分だけでないことを確かめてから送る', (tester) async {
+    final seeds = [
+      Seed('鉢に水をやる', marks: dueMark('2026-12-01', repeat: daily)),
+      const Seed('鉢を植え替える'),
+    ];
+    final (_, access) = await startNext(tester, seeds);
+    for (final (i, asked) in [(0, true), (1, false)]) {
+      final tag = seedTag(seeds, i);
+      await press(tester, find.byKey(Key('next-row-$tag')));
+      await press(tester, find.byKey(Key('item-more-$tag')));
+      await press(tester, find.byKey(Key('exclude-$tag')));
+      await settleRows(tester);
+      expect(
+        find.textContaining('「今回を見送る」を使ってください'),
+        asked ? findsOneWidget : findsNothing,
+      );
+      if (asked) {
+        expect(access.sent, isEmpty);
+        await press(tester, find.byKey(const Key('confirm-action')));
+        await settleRows(tester);
+      }
+      expect(access.sent, hasLength(i + 1));
+      expect(access.sent.last.meta['action'], 'exclude');
+    }
   });
 
   testWidgets('設定の画面に、完了の前に確認するスイッチがある', (tester) async {

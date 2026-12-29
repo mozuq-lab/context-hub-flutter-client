@@ -647,7 +647,17 @@ void main() {
     expect(find.textContaining(actionLabel), findsNothing);
     // 今日移したので「そのまま」は押せない。始める・やめるは出る。
     expect(tester.widget<TextButton>(find.byKey(Key('someday-keep-$tag'))).onPressed, isNull);
-    expect(find.byKey(Key('someday-drop-$tag')), findsOneWidget);
+    // 題が「やめる」の確かめでは、閉じるほうを「戻る」にして紛れないようにする。
+    await c.setConfirmComplete(true);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key('someday-drop-$tag')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('confirm-action')), findsOneWidget);
+    await tester.tap(find.text('戻る'));
+    await tester.pumpAndSettle();
+    expect(access.requests, isEmpty);
+    await c.setConfirmComplete(false);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(Key('someday-start-$tag')));
     await tester.pumpAndSettle();
     final back = parseMarkdown(access.requests.values.single).meta;
