@@ -9,6 +9,7 @@ class Reflection {
     this.refused = const [],
     this.unread = const [],
     this.others = 0,
+    this.unreadable = 0,
     this.last,
     this.since,
   });
@@ -43,6 +44,7 @@ class Reflection {
                 s.state == 'rejected' && !mine(s),
           )
           .length,
+      unreadable: repo.problemPaths.where((p) => p.startsWith('Input/')).length,
       last: last,
       since: since == null || since.isNegative ? null : since,
     );
@@ -61,6 +63,9 @@ class Reflection {
   /// （同期の競合・状態を確かめられないもの・ほかの端末の断られた依頼）。
   final int others;
 
+  /// この版で読めない依頼のファイルの数（新しい版のアプリが書いたもの・同期の途中のもの）。「保存と反映」にも並ばない。
+  final int unreadable;
+
   /// Mac miniが最後に反映した時刻と、それから最後に確かめるまでの時間。分からなければnull。
   final DateTime? last;
   final Duration? since;
@@ -77,7 +82,11 @@ class Reflection {
 
   /// 書いたものを、Mac miniがぜんぶ受け取ったと言えるか。
   bool get clear =>
-      waiting.isEmpty && refused.isEmpty && unread.isEmpty && others == 0;
+      waiting.isEmpty &&
+      refused.isEmpty &&
+      unread.isEmpty &&
+      others == 0 &&
+      unreadable == 0;
 
   /// 示すことがあるか（狭い画面では、あるときだけ出す）。
   bool get notable => trouble || waiting.isNotEmpty || quiet;

@@ -186,6 +186,7 @@ final _memoSplitKind = _IntakeKind(
   resultInput: false,
   apply: (repo, read, scan) =>
       repo._memoSplitRequest(read.item, read.m, read.recordId),
+  words: _noWords,
 );
 
 /// 元のメモの訂正（全文の置き換え）。
@@ -251,6 +252,7 @@ final _referenceMarkKind = _IntakeKind(
   },
   apply: (repo, read, scan) =>
       repo._referenceRequest(read.item, read.m, read.recordId),
+  words: (m, _) => _hasWords(m, const ['title']),
 );
 
 /// 整理に失敗したメモを1件だけやり直す依頼。
@@ -289,6 +291,7 @@ final _organizeRetryKind = _IntakeKind(
       }
     }
   },
+  words: _noWords,
 );
 
 /// 記録の「また読む日」を付ける・外す依頼。
@@ -326,6 +329,7 @@ final _recordRevisitKind = _IntakeKind(
   },
   apply: (repo, read, scan) =>
       repo._revisitRequest(read.item, read.m, read.recordId),
+  words: (m, _) => _hasWords(m, const ['note']),
 );
 
 /// 記録の本文から数文を抜き書きにする・外す依頼。足すときの本文は抜き書きの文、外すときは空。
@@ -379,4 +383,5 @@ final _recordExcerptKind = _IntakeKind(
         read.recordId,
         read.doc.body.trim(),
       ),
+  words: (m, _) => _hasWords(m, const ['note']),
 );

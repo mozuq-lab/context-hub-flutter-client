@@ -1,9 +1,11 @@
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/models.dart';
+import 'package:context_hub_client/ui/hub/hub_view.dart';
 import 'package:context_hub_client/ui/look/row.dart';
 import 'package:context_hub_client/ui/page_titles.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'nav_helpers.dart';
@@ -11,6 +13,7 @@ import 'next_access.dart';
 import 'next_vault.dart';
 
 String _day(int days) => addScheduleDays(hubToday(), days);
+final _mac = TargetPlatformVariant.only(TargetPlatform.macOS);
 
 final _seeds = [
   Seed('会場の見積もりを頼む', marks: dueMark(_day(1))),
@@ -130,6 +133,189 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final (name, size, keyboard, scale, mac) in const [
+    ('Androidの広い画面のキーボードの上', Size(1280, 800), 380.0, 1.0, false),
+    ('文字を1.3倍にしたAndroidの広い画面のキーボードの上', Size(1280, 800), 380.0, 1.3, false),
+    ('Macの低い窓', Size(1100, 420), 0.0, 1.0, true),
+  ]) {
+    testWidgets('$nameでも、左の並びの設定と反映の様子は見えて押せ、ほかの画面へは送れば届く', (tester) async {
+      await _open(tester, size, scale: scale);
+      if (keyboard > 0) {
+        await tester.tap(find.byKey(const Key('next-quick-add')));
+        tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+        addTearDown(tester.view.resetViewInsets);
+        await tester.pumpAndSettle();
+      }
+      for (final key in ['nav-settings', 'nav-sync', 'nav-look']) {
+        final at = find.byKey(Key(key));
+        expect(at.hitTestable(), findsOne, reason: key);
+        expect(
+          tester.getRect(at).bottom,
+          lessThanOrEqualTo(size.height - keyboard),
+          reason: key,
+        );
+      }
+      for (final key in ['nav-recent', 'nav-search', 'new-memo']) {
+        final at = find.byKey(Key(key));
+        await tester.ensureVisible(at);
+        await tester.pumpAndSettle();
+        expect(at.hitTestable(), findsOne, reason: key);
+      }
+      expect(tester.takeException(), isNull);
+    }, variant: mac ? _mac : const DefaultTestVariant());
+  }
+
+  group('右の欄や面の中で開いたものは、見えるところまで送る', () {
+    final seeds = [
+      Seed(
+        '見積もりを出す',
+        marks: {
+          ...dueMark(_day(3), firmness: 'firm'),
+          'effort': 'hour',
+          'contexts': ['家', '電話'],
+        },
+      ),
+      const Seed('ふつうの行動'),
+      const Seed('会場の候補を比べる', kind: SeedKind.unverified),
+    ];
+    for (final (name, size, mac) in const [
+      ('Macの低い窓', Size(1000, 500), true),
+      ('横向きのスマートフォン', Size(915, 412), false),
+    ]) {
+      testWidgets('$nameの右の欄の「期日」と「ほか」', (tester) async {
+        await startNext(tester, seeds, size: size);
+        final tag = seedTag(seeds, 0);
+        await openNextRow(tester, tag);
+        for (final (button, choices) in [
+          ('pane-due', 'pane-due-choices'),
+          ('item-more-$tag', 'pane-more-choices'),
+        ]) {
+          await press(tester, find.byKey(Key(button)));
+          final rect = tester.getRect(find.byKey(Key(choices)));
+          expect(rect.top, greaterThanOrEqualTo(0), reason: choices);
+          // 入りきらない高さなら、先頭から見せる。
+          expect(
+            rect.bottom <= size.height || rect.top == 0,
+            isTrue,
+            reason: '$choices $rect',
+          );
+        }
+        expect(tester.takeException(), isNull);
+      }, variant: mac ? _mac : const DefaultTestVariant());
+    }
+
+    for (final (name, size) in const [
+      ('小さいスマートフォン', Size(360, 640)),
+      ('横向きのスマートフォン', Size(800, 360)),
+    ]) {
+      for (final (kind, index) in [('自分のやること', 0), ('候補', 2)]) {
+        testWidgets('$nameの、下から出る面の「ほか」（$kind）', (tester) async {
+          await startNext(tester, seeds, size: size);
+          if (index == 2) {
+            // 低い画面では、候補への行はまだ組み立てられていない。
+            await showInNext(tester, find.byKey(const Key('next-candidates')));
+            await openCandidates(tester);
+          }
+          final tag = seedTag(seeds, index);
+          await openNextRow(tester, tag);
+          await press(tester, find.byKey(Key('item-more-$tag')));
+          final choices = find.byKey(const Key('pane-more-choices')),
+              first = find
+                  .descendant(of: choices, matching: find.byType(TextButton))
+                  .first;
+          expect(first.hitTestable(), findsOne);
+          expect(
+            tester.getRect(first).top,
+            greaterThanOrEqualTo(
+              tester
+                  .getRect(
+                    find
+                        .ancestor(
+                          of: choices,
+                          matching: find.byType(Scrollable),
+                        )
+                        .first,
+                  )
+                  .top,
+            ),
+          );
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+  });
+
+  for (final (name, size) in const [
+    ('タブレットの縦', Size(800, 1280)),
+    ('スマートフォン', Size(411, 915)),
+    ('横向きのスマートフォン', Size(915, 412)),
+  ]) {
+    testWidgets('$name: 日の帯と札は、端に見えているところまで押せて流せる', (tester) async {
+      await startNext(tester, [
+        Seed('期日の行', marks: dueMark(_day(1))),
+        for (final (i, tag) in [
+          '家',
+          '電話',
+          'パソコン',
+          '外出',
+          '会社',
+          '駅前',
+          '図書館',
+          '買い物',
+        ].indexed)
+          Seed(
+            '札の行$i',
+            marks: {
+              'effort': i.isEven ? 'quick' : 'hour',
+              'contexts': [tag],
+            },
+          ),
+      ], size: size);
+      final list = tester.getRect(find.byType(ListView).first);
+      for (final (what, finder) in [
+        ('帯', find.byKey(Key('next-day-${_day(1)}'))),
+        ('札', find.byKey(const Key('effort-filter-all'))),
+      ]) {
+        final view = tester.getRect(
+          find
+              .ancestor(
+                of: finder,
+                matching: find.byWidgetPredicate(
+                  (w) =>
+                      w is SingleChildScrollView &&
+                      w.scrollDirection == Axis.horizontal,
+                ),
+              )
+              .first,
+        );
+        expect(view.left, list.left, reason: what);
+        expect(view.right, list.right, reason: what);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('右の欄を開いたまま窓を狭めたら、選んだ印も外し、Escは候補の一覧をすぐに閉じる', (tester) async {
+    final seeds = [
+      ..._seeds,
+      const Seed('会場の候補を比べる', kind: SeedKind.unverified, day: 4),
+    ];
+    await startNext(tester, seeds, size: const Size(1280, 800));
+    await openCandidates(tester);
+    await openNextRow(tester, seedTag(seeds, 3));
+    HubViewState hub() => tester.state<HubViewState>(find.byType(HubView));
+    expect(hub().nextPicked, isNotNull);
+    tester.view.physicalSize = const Size(700, 800);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('next-pane')), findsNothing);
+    expect(hub().nextPicked, isNull);
+    expect(hub().nextCandidatesShown, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(hub().nextCandidatesShown, isFalse);
+    expect(tester.takeException(), isNull);
+  }, variant: _mac);
+
   testWidgets('札が次の行へ折り返しても、「…」だけを次の行に残さない', (tester) async {
     await startNext(tester, [
       const Seed('席の札を書く', marks: {'effort': 'quick'}),
@@ -161,7 +347,7 @@ void main() {
     expect(wrapped, isNotEmpty);
     expect(wrapped, isNot(contains(1280)));
     expect(tester.takeException(), isNull);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }, variant: _mac);
 
   testWidgets('狭い画面で文字を打っている間は、右下の「メモを追加」が欄を覆わないよう隠す', (tester) async {
     await _open(tester, const Size(390, 844));

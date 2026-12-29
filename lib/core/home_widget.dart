@@ -121,8 +121,14 @@ Map<String, Object?> homeWidgetContent(
       ));
     }
     // 本人が付けた期日が近い行動はプロジェクトの項目と一緒に先頭へ、見直す日まで休ませている行動は出さない。
+    // 「今日の3つ」に選んだAIの行は、件数と同じく本人のものとして出す。
     var order = 0;
-    for (final i in repo.unassignedOwnActions) {
+    for (final i in [
+      ...repo.unassignedOwnActions,
+      for (final row in list.rows)
+        if (row.unassigned && !row.candidate)
+          if (row.item case final item? when !item.action) item,
+    ]) {
       order++;
       if (reported(i)) continue;
       final row = (

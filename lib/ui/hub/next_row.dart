@@ -10,8 +10,8 @@ import '../look/icons.dart';
 import '../look/look.dart';
 import '../look/marks.dart';
 import '../look/row.dart';
+import '../notice.dart';
 import '../parts.dart' show softEntryNotes;
-import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
 import 'next_candidates.dart';
@@ -28,6 +28,7 @@ class NextView {
     required this.shape,
     required this.added,
     required this.wide,
+    this.gutter = 0,
   });
   final NextList list;
   final HubRowShape shape;
@@ -37,6 +38,9 @@ class NextView {
 
   /// 右の欄を並べて出しているか（狭い画面では、下から出る面に出す）。
   final bool wide;
+
+  /// 行の地の外側に空ける、左右の余白。
+  final double gutter;
   String get today => list.today;
 }
 
@@ -108,6 +112,8 @@ extension HubNextRow on HubViewState {
   }
 
   RingState nextRing(NextRow row, String today) {
+    // 押したことがすぐ分かるように、順番を待っている間と送っている間も、送った印にする。
+    if (nextSending.contains(row.id)) return RingState.sent;
     if (row.candidate) return RingState.candidate;
     final item = row.item;
     if (nextLeaving(row) || nextRoundSent(row)) return RingState.sent;
@@ -136,8 +142,11 @@ extension HubNextRow on HubViewState {
       : DiamondState.candidate;
 
   /// 丸を押したときの操作（完了・今回を完了・やることに確定）。押せない行ではnull。
+  /// 保存や読み直しの間も押せて、順に送る（[HubViewState.nextInTurn]）。保存できたか確かめられていない間だけ、押せなくする。
   ({Key key, String label, VoidCallback? run})? nextTick(NextRow row) {
-    final item = row.item, tag = nextTag(row);
+    final item = row.item,
+        tag = nextTag(row),
+        unsure = c.captureWarning != null;
     if (row.candidate) {
       final source = row.source;
       if (source == null) return null;
@@ -148,7 +157,7 @@ extension HubNextRow on HubViewState {
                 'take-action-${digest('${source.inputId}\n${source.text}').substring(0, 12)}',
               ),
         label: 'やることに確定',
-        run: busy || c.composing ? null : () => takeCandidate(row),
+        run: unsure || c.composing ? null : () => takeCandidate(row),
       );
     }
     if (item == null || tag == null || nextLeaving(row)) return null;
@@ -157,19 +166,40 @@ extension HubNextRow on HubViewState {
       return (
         key: Key('${row.unassigned ? 'unassigned-' : ''}round-done-$tag'),
         label: occurrenceActionLabels['done']!,
-        run: busy ? null : () => completeRound(row.scope, item, 'done'),
+        run: unsure
+            ? null
+            : () => _finish(row, () => completeRound(row.scope, item, 'done')),
       );
     }
     final project = row.project;
     return (
       key: Key('${row.unassigned ? 'unassigned-' : ''}resolve-$tag'),
       label: item.section == 'open' ? '解決にする' : '完了にする',
-      run: busy
+      run: unsure
           ? null
-          : project == null
-          ? () => reportUnassigned(item, 'resolve')
-          : () => reportItem(project, item, 'resolve'),
+          : () => _finish(
+              row,
+              () => project == null
+                  ? reportUnassigned(item, 'resolve')
+                  : reportItem(project, item, 'resolve'),
+            ),
     );
+  }
+
+  /// 自分の行を片付ける依頼を送る。同じ行を続けて押しても、1回だけ送る。
+  Future<void> _finish(NextRow row, Future<void> Function() send) async {
+    if (!nextSending.add(row.id)) return;
+    refresh(() {});
+    try {
+      await nextInTurn(() async {
+        if (mounted) await send();
+      });
+    } catch (e) {
+      if (mounted) notice(context, HubController.message(e));
+    } finally {
+      nextSending.remove(row.id);
+      if (mounted) refresh(() {});
+    }
   }
 
   /// 行の左の印。決めること（未解決）はひし形で、行を押してから操作する。
@@ -188,11 +218,16 @@ extension HubNextRow on HubViewState {
         child: Center(child: RingMark(state)),
       );
     }
+    final run = tick.run;
     return RingButton(
       key: tick.key,
       state: state,
       label: '${tick.label}: ${clip(row.shown, 60)}',
-      onPressed: tick.run,
+      onPressed: run == null
+          ? null
+          : () {
+              if (!nextShifting) run();
+            },
     );
   }
 
@@ -240,6 +275,23 @@ extension HubNextRow on HubViewState {
     return null;
   }
 
+  /// 右の列をほかの語（いつから待っているか・見直す日など）に使っている行の期日。文の下に添える（過ぎていれば朱）。
+  ({String text, bool late})? nextDueNote(NextRow row, String today) {
+    final due = row.due;
+    if (due == null ||
+        nextLeaving(row) ||
+        nextRoundSent(row) ||
+        (nextWhen(row, today)?.due ?? false)) {
+      return null;
+    }
+    final firmness = dueFirmnessLabels[row.item?.firmness];
+    return (
+      text:
+          '期日 ${nextDueLabel(due, today)}${firmness == null ? '' : '（$firmness）'}',
+      late: nextLate(row, today),
+    );
+  }
+
   /// 文の下に小さく添える語。短いものだけを「・」でつなぐ。
   List<String> nextNotes(NextRow row, String today) {
     final item = row.item;
@@ -263,7 +315,7 @@ extension HubNextRow on HubViewState {
             ? '手順は全部済み'
             : '手順${steps.done + 1}/${steps.items.length}',
       if (item.due != null) ...[
-        ?dueFirmnessLabels[item.firmness],
+        if (nextDueNote(row, today) == null) ?dueFirmnessLabels[item.firmness],
         ?item.repeat?.label,
       ],
       if (item.lagging) '続いていません',
@@ -337,6 +389,7 @@ extension HubNextRow on HubViewState {
       if (item != null && c.today.picked(item.key)) '今日の3つ',
       if (project) row.project?.title ?? 'プロジェクト未定',
       if (when != null) when.due ? '期日 ${when.text}' : when.text,
+      ?nextDueNote(row, today)?.text,
       ...notes,
       if (nextPendingMark(row) && !leaving) '反映待ち',
       if (source != null)
@@ -415,6 +468,7 @@ extension HubNextRow on HubViewState {
       when: when?.text,
       wideWhen: when?.wide ?? false,
       late: when?.late ?? false,
+      due: nextDueNote(row, today),
       note: notes.isEmpty ? null : notes.join('・'),
       fresh: fresh,
       picked: picked,
@@ -434,9 +488,12 @@ extension HubNextRow on HubViewState {
               key: Key('today-hover-${nextTag(row)}'),
               icon: HubIcons.sun,
               label: '今日やる',
-              onPressed: focus.full
-                  ? null
-                  : () => setToday(row.scope, item.key, true),
+              onPressed: () {
+                // 見出しの下に「今日の3つ」の行が入ってずれた所を、続けて押しても、隣の行まで選ばない。
+                if (nextShifting) return;
+                holdNext();
+                focus.full ? todayFull() : setToday(row.scope, item.key, true);
+              },
             ),
       below: below,
     );

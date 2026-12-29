@@ -52,7 +52,12 @@ class _NoticeMirrorState extends State<NoticeMirror> {
     super.dispose();
   }
 
-  void _noticed(String text, NoticeAction? action, Duration? duration) {
+  void _noticed(
+    String text,
+    NoticeAction? action,
+    Duration? duration,
+    Future<void> closed,
+  ) {
     if (!mounted) return;
     _timer?.cancel();
     _timer = duration == null ? null : Timer(duration, _clear);
@@ -61,6 +66,13 @@ class _NoticeMirrorState extends State<NoticeMirror> {
       _text = text;
       _action = action;
     });
+    // 次の操作を始めて画面下の案内が下がったら、ここの「取り消す」も下げる（押しても効かないまま残さない）。
+    final count = _count;
+    unawaited(
+      closed.then((_) {
+        if (_count == count) _clear();
+      }),
+    );
   }
 
   void _clear() {

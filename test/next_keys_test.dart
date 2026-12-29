@@ -1,6 +1,8 @@
+import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/intake_features.dart'
     show unassignedScope;
 import 'package:context_hub_client/core/models.dart';
+import 'package:context_hub_client/ui/hub/hub_view.dart' show HubViewState;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -74,7 +76,11 @@ void main() {
   };
   String row(int index) => 'next-row-${seedTag(seeds, index)}';
   String ring(int index) => 'resolve-${seedTag(seeds, index)}';
-  const size = Size(1280, 1400);
+  // 候補（読み取り0〜3）は[candidate]番目から。丸と「やらない」。
+  const candidate = 18, size = Size(1280, 1400);
+  String take(int index) =>
+      'take-action-${digest('${seedInput(index)}\n${seeds[index].text}').substring(0, 12)}';
+  String drop(int index) => 'candidate-drop-${seedTag(seeds, index)}';
 
   group('Tabと矢印', () {
     testWidgets('Tabはまとまりごとに1回だけ止まり、右の欄まで少ない回数で届く', (tester) async {
@@ -122,6 +128,84 @@ void main() {
       expect(_at(row(0)) && !_at(ring(0)), isTrue);
       expect(tester.takeException(), isNull);
     }, variant: mac);
+
+    testWidgets('候補の一覧では、丸からは次の丸へ、文からは「やらない」を通って次の文へ動く', (tester) async {
+      final (_, access) = await startNext(
+        tester,
+        seeds,
+        size: size,
+        projects: projects,
+      );
+      await openCandidates(tester);
+      await _focus(tester, take(candidate));
+      await _key(tester, _down);
+      expect(_at(take(candidate + 1)), isTrue);
+      await _key(tester, _up);
+      expect(_at(take(candidate)), isTrue);
+      await _key(tester, _right);
+      expect(_at(row(candidate)) && !_at(take(candidate)), isTrue);
+      await _key(tester, _down);
+      expect(_at(drop(candidate)), isTrue);
+      await _key(tester, _down);
+      expect(
+        _at(row(candidate + 1)) &&
+            !_at(take(candidate + 1)) &&
+            !_at(drop(candidate + 1)),
+        isTrue,
+      );
+      expect(access.requests, isEmpty);
+      expect(tester.takeException(), isNull);
+    }, variant: mac);
+
+    testWidgets('書いている間に、前に開いていた行が画面に出てきても、入力を奪わない', (tester) async {
+      await startNext(
+        tester,
+        seeds,
+        size: const Size(1280, 400),
+        projects: projects,
+      );
+      const last = candidate - 1;
+      await openNextRow(tester, seedTag(seeds, last));
+      await _focus(tester, 'pane-close');
+      final list = Scrollable.of(tester.element(find.byKey(Key(row(last)))))
+          .position;
+      list.jumpTo(0);
+      await tester.pumpAndSettle();
+      // 開いていた行は、画面から離れて組み立てられていない。
+      expect(find.byKey(Key(row(last))), findsNothing);
+      await _key(tester, LogicalKeyboardKey.escape);
+      expect(find.byKey(const Key('pane-close')), findsNothing);
+      final field = find.byKey(const Key('next-quick-add'));
+      await tester.tap(field);
+      await tester.enterText(field, '書いている途中');
+      await tester.pumpAndSettle();
+      list.jumpTo(list.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(find.byKey(Key(row(last))), findsOne);
+      expect(_at('next-quick-add'), isTrue);
+      expect(tester.takeException(), isNull);
+    }, variant: mac);
+
+    testWidgets('Androidの広い画面で、右の欄を開いていても、PageDown・PageUpでまん中の一覧を送る', (
+      tester,
+    ) async {
+      await startNext(
+        tester,
+        seeds,
+        size: const Size(1280, 500),
+        projects: projects,
+      );
+      await openNextRow(tester, seedTag(seeds, 0));
+      final list = Scrollable.of(tester.element(find.byKey(Key(row(0)))))
+          .position;
+      list.jumpTo(0);
+      await _key(tester, LogicalKeyboardKey.pageDown);
+      expect(tester.takeException(), isNull);
+      expect(list.pixels, greaterThan(100));
+      await _key(tester, LogicalKeyboardKey.pageUp);
+      expect(tester.takeException(), isNull);
+      expect(list.pixels, 0);
+    });
 
     testWidgets('畳んだまとまりを開いたら、↓で中へ入り、Tabでは1回でまとまりを出る', (tester) async {
       final resting = [
@@ -197,6 +281,114 @@ void main() {
         expect(find.byKey(const Key('pane-done')), findsNothing);
         expect(_at(row(1)) && !_at(ring(1)), isTrue, reason: close.keyLabel);
       }
+      expect(tester.takeException(), isNull);
+    }, variant: mac);
+
+    for (final (name, step) in [
+      ('期日を選んだ', 'pane-due'),
+      ('完了にした', 'pane-done'),
+    ]) {
+      testWidgets('右の欄で$name後は「閉じる」に止まり、Enterで開いていた行へ戻る', (tester) async {
+        final (_, access) = await startNext(
+          tester,
+          seeds,
+          size: size,
+          projects: projects,
+        );
+        await openNextRow(tester, seedTag(seeds, 1));
+        // 前に別の行の丸に止まっていても、そこへは戻らない。
+        await _focus(tester, ring(4));
+        await _focus(tester, step);
+        await _key(tester, _enter);
+        if (step == 'pane-due') {
+          await _focus(tester, 'pane-due-${_day(0)}');
+          await _key(tester, _enter);
+        }
+        expect(access.requests, hasLength(1));
+        expect(_at('pane-close'), isTrue);
+        await _key(tester, _enter);
+        expect(find.byKey(const Key('pane-close')), findsNothing);
+        expect(_at(row(1)) && !_at(ring(1)), isTrue);
+        expect(access.requests, hasLength(1));
+        expect(tester.takeException(), isNull);
+      }, variant: mac);
+    }
+
+    testWidgets('候補の「ほかの操作」は、押すと開き、もう一度押すと畳む。止まるところは変わらない', (tester) async {
+      await startNext(tester, seeds, size: size, projects: projects);
+      await openCandidates(tester);
+      await openNextRow(tester, seedTag(seeds, candidate));
+      final more = 'item-more-${seedTag(seeds, candidate)}',
+          choices = find.byKey(const Key('pane-more-choices'));
+      await _focus(tester, more);
+      for (final (label, shown) in [
+        ('ほかの操作を閉じる', findsOne),
+        ('ほかの操作', findsNothing),
+      ]) {
+        await _key(tester, _enter);
+        expect(choices, shown);
+        expect(find.text(label), findsOne);
+        expect(_at(more), isTrue);
+      }
+      expect(tester.takeException(), isNull);
+    }, variant: mac);
+
+    testWidgets('下から出る面で片付けた後は、前に止まっていた別の候補の「やらない」へ戻らない', (tester) async {
+      final (_, access) = await startNext(
+        tester,
+        seeds,
+        size: const Size(700, 1000),
+        projects: projects,
+      );
+      await openCandidates(tester);
+      await _focus(tester, drop(candidate));
+      await openNextRow(tester, seedTag(seeds, candidate + 1));
+      await _focus(tester, 'pane-drop');
+      await _key(tester, _enter);
+      expect(access.requests, hasLength(1));
+      expect(find.byKey(const Key('next-sheet')), findsNothing);
+      expect(_at(row(candidate)) && !_at(drop(candidate)), isTrue);
+      await tester.pump(HubViewState.shiftHold);
+      await _key(tester, _enter);
+      expect(access.requests, hasLength(1));
+      expect(tester.takeException(), isNull);
+    }, variant: mac);
+
+    for (final where in ['丸', '文']) {
+      testWidgets('$whereに止まっている行が、ほかの端末で片付いて消えたら、次の行の文に止まる', (tester) async {
+        // 項目の名前は並べた順で決まるので、消す行は見本の最後に置き、期日で先頭に並べる。
+        final before = [
+          for (var i = 1; i < 4; i++) Seed('残る行$i', marks: dueMark(_day(i))),
+          Seed('片付く行', marks: dueMark(_day(0))),
+        ];
+        final (c, access) = await startNext(tester, before, size: size);
+        await _focus(tester, 'resolve-${seedTag(before, 3)}');
+        if (where == '文') await _key(tester, _right);
+        access.files = nextVault(before.sublist(0, 3));
+        expect(await c.refreshQuietly(), isTrue);
+        await tester.pumpAndSettle();
+        expect(find.text('片付く行'), findsNothing);
+        final next = seedTag(before, 0);
+        expect(_at('next-row-$next') && !_at('resolve-$next'), isTrue);
+        await tester.pump(HubViewState.shiftHold);
+        await _key(tester, _enter);
+        expect(access.requests, isEmpty);
+        expect(find.byKey(const Key('pane-close')), findsOne);
+        expect(tester.takeException(), isNull);
+      }, variant: mac);
+    }
+
+    testWidgets('右の欄からキーで開いた画面では、そのまま文を書ける', (tester) async {
+      await startNext(tester, seeds, size: size, projects: projects);
+      await openNextRow(tester, seedTag(seeds, 0));
+      await _focus(tester, 'pane-note');
+      await _key(tester, _enter);
+      expect(find.byType(Dialog), findsOne);
+      expect(
+        FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<EditableText>(),
+        isNotNull,
+      );
       expect(tester.takeException(), isNull);
     }, variant: mac);
 

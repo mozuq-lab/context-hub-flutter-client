@@ -92,11 +92,9 @@ extension HubNextCandidates on HubViewState {
 
   /// 候補の一覧の画面。
   List<Widget> nextCandidatesPage(NextView view) {
-    final look = HubLook.of(context),
-        rows = view.list.candidates,
-            // 本体が一覧に載せきれなかったメモ・原文が届いていないメモの分。
-            rest =
-            repo.unassignedTotal - repo.unassignedMemos.length;
+    final look = HubLook.of(context), rows = view.list.candidates;
+    // 本体が一覧に載せきれなかったメモ・原文が届いていないメモの分。
+    final rest = repo.unassignedTotal - repo.unassignedMemos.length;
     return [
       // 「戻る」を行の丸に、見出しを行の文の頭にそろえる。
       Row(
@@ -180,7 +178,7 @@ extension HubNextCandidates on HubViewState {
           size: look.small,
           color: look.sub,
           semanticLabel: 'やらない: ${clip(row.shown, 60)}',
-          onPressed: busy ? null : () => dropCandidate(row),
+          onPressed: c.captureWarning != null ? null : () => dropCandidate(row),
         ),
       ),
     );
@@ -188,8 +186,8 @@ extension HubNextCandidates on HubViewState {
 
   /// 候補[row]を片付ける操作を1回だけ行う。[send]は、行が片付いたらtrueを返す。
   ///
-  /// 送っている間の2回目と、片付いて一覧が詰まった直後に同じところを押した分は受けない（上がってきた別の候補まで
-  /// 片付けてしまうため。[holdNext]）。[chosen]は、右の欄に出している行の操作（押す場所は詰まらない）。
+  /// 送っている間の2回目と、一覧がずれた直後に押した分は受けない（ずれてきた別の候補まで片付けてしまうため。
+  /// [HubViewState.nextShifting]）。[chosen]は、右の欄に出している行の操作（押す場所はずれない）。
   /// キーボードで行の中に止まっていたら、次の候補の文へ移る。片付かなければ、元の行へ戻す。
   Future<void> _settle(
     NextRow row,
@@ -204,16 +202,21 @@ extension HubNextCandidates on HubViewState {
             : rows.elementAtOrNull(at + 1) ?? (at > 0 ? rows[at - 1] : null),
         held = nextLine(row.id).parent?.hasFocus ?? false,
         aside = chosen && (nextSide.currentState?.hasFocus ?? false);
-    if (held && next != null) nextLine(next.id).requestFocus();
+    if (held && next != null) {
+      final line = nextLine(next.id);
+      if (focusable(line)) line.requestFocus();
+    }
+    refresh(() {});
     var done = false;
     try {
-      done = await send();
+      done = await nextInTurn(() async => mounted && await send());
     } catch (e) {
       if (mounted) notice(context, HubController.message(e));
     } finally {
       nextSending.remove(row.id);
     }
     if (!mounted) return;
+    refresh(() {});
     if (!done) {
       if (held) focusNext(row.id);
       return;

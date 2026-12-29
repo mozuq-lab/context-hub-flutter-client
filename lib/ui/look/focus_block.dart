@@ -6,14 +6,21 @@ import 'package:flutter/widgets.dart';
 ///
 /// 矢印は、この中だけを動く。上下は同じ縦の並び（丸は丸、文は文）へ、左右は同じ行の隣へ移る。
 /// 左右の端でさらに押したときは、[toLeft]・[toRight]で隣の列へ移る。
+///
+/// 止まっていた部品が消えた（押せなくなった）とき、Flutterは前に止まっていたところへ戻す。それが別の行の丸だと、続けて押した
+/// Enterでその行まで片付けてしまうので、丸ではなく同じ行の文に止める。列の外へ出てしまうときは、[home]（なければ列の先頭）へ戻す。
 class FocusColumn extends StatefulWidget {
   const FocusColumn({
     super.key,
     this.toLeft,
     this.toRight,
+    this.home,
     required this.child,
   });
   final VoidCallback? toLeft, toRight;
+
+  /// 止まっていた部品が消えたときの戻り先。
+  final FocusNode? home;
   final Widget child;
 
   @override
@@ -28,17 +35,88 @@ class FocusColumnState extends State<FocusColumn> {
   );
   final _policy = _ColumnPolicy();
 
+  /// 画面にある列と、直前に止まっていたところ、それがあった列。
+  static final _columns = <FocusColumnState>[];
+  static FocusNode? _last;
+  static FocusColumnState? _from;
+
+  /// [stopAt]・[enter]で決めた行き先。
+  static FocusNode? _aimed;
+
+  /// 上下に動いている間の、元の縦の並びの左端（[_goalAt]に止まっている間だけ使う）。
+  double _goal = 0;
+  FocusNode? _goalAt;
+
   /// この列のどこかに止まっているか。
   bool get hasFocus => _node.hasFocus;
 
-  /// この列の先頭へ移る。止まれるところがなければ何もしない。
-  void enter() {
-    final first = _policy.first(_node.traversalDescendants);
-    if (first != null) _policy.requestFocusCallback(first);
+  /// この列の、見えている先頭へ移る。丸には止まらない（続けて押したEnterで片付けないように）。止まれるところがなければfalse。
+  bool enter() {
+    final stops = _policy.inOrder(_node.traversalDescendants);
+    if (stops.isEmpty) return false;
+    final area = _node.rect,
+        first = stops.firstWhere(
+          (n) => area.contains(n.rect.center),
+          orElse: () => stops.first,
+        );
+    _policy.requestFocusCallback(
+      _aimed = RowLine.of(first.context!) ?? first,
+      alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    );
+    return true;
+  }
+
+  /// 止まっていた部品が消えた列に残る。残れるところがなければfalse。
+  bool _stay() {
+    final home = widget.home;
+    if (home == null || !focusable(home)) return enter();
+    home.requestFocus();
+    return true;
+  }
+
+  /// 止まるところが変わるたびに、前のところが消えて（押せなくなって）移ったのかを見る。
+  static void _moved() {
+    final last = _last,
+        from = _from,
+        now = FocusManager.instance.primaryFocus,
+        at = _columns.where((c) => c._node.hasFocus).firstOrNull;
+    _last = now;
+    _from = at;
+    final aimed = _aimed;
+    _aimed = null;
+    if (last == null ||
+        now == aimed ||
+        last == FocusManager.instance.rootScope ||
+        last.parent != null && last.canRequestFocus) {
+      return;
+    }
+    if (from != null && from != at) {
+      // ダイアログなどが開いて移ったときは、そちらに任せる。
+      final scope = from._node.enclosingScope;
+      if (now != scope && now?.enclosingScope != scope) return;
+      if (from._stay() || at == null && _columns.any((c) => c._stay())) return;
+    }
+    if (at != null) leaveMark();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (_columns.isEmpty) {
+      _last = FocusManager.instance.primaryFocus;
+      FocusManager.instance.addListener(_moved);
+    }
+    _columns.add(this);
   }
 
   @override
   void dispose() {
+    _columns.remove(this);
+    if (_from == this) _from = null;
+    if (_columns.isEmpty) {
+      _last = _aimed = null;
+      FocusManager.instance.removeListener(_moved);
+    }
     _node.dispose();
     super.dispose();
   }
@@ -58,36 +136,57 @@ class FocusColumnState extends State<FocusColumn> {
   ) {
     // 同じ行の丸と文は、上の端がほぼそろっている。
     const slop = 8.0;
+    // 見出しや札を通っている間は、その前にいた縦の並びを覚えておく。
+    final kept = _goalAt == from ? _goal : null;
     final here = from.rect,
+        goal = kept ?? here.left,
         others = [
           for (final n in _node.traversalDescendants)
             if (n != from && n.context != null) (n, n.rect),
         ];
-    FocusNode? nearest(Iterable<(FocusNode, Rect)> found) => found.isEmpty
+    (FocusNode, Rect)? nearest(double x, Iterable<(FocusNode, Rect)> found) =>
+        found.isEmpty
         ? null
-        : found
-              .reduce(
-                (a, b) =>
-                    (a.$2.left - here.left).abs() <=
-                        (b.$2.left - here.left).abs()
-                    ? a
-                    : b,
-              )
-              .$1;
-    final FocusNode? next;
+        : found.reduce(
+            (a, b) => (a.$2.left - x).abs() <= (b.$2.left - x).abs() ? a : b,
+          );
+
+    /// 行の中のものは、同じ縦の並びだけを相手にする（丸から下へ進んで「やらない」に、文から進んで丸に止まらないように）。
+    /// 見出しや札から行へ移るときは、丸ではなく文に止まる。
+    bool inLine(FocusNode node, Rect rect) {
+      final line = RowLine.of(node.context!);
+      return line == null ||
+          (kept == null && RowLine.of(from.context!) == null
+              ? node == line
+              : rect.left - slop <= goal && goal < rect.right - slop);
+    }
+
+    final (FocusNode, Rect)? next;
     switch (direction) {
       case TraversalDirection.up || TraversalDirection.down:
         final down = direction == TraversalDirection.down;
         final ahead = others.where(
-          (n) => down ? n.$2.top > here.top + slop : n.$2.top < here.top - slop,
+          (n) =>
+              (down
+                  ? n.$2.top > here.top + slop
+                  : n.$2.top < here.top - slop) &&
+              inLine(n.$1, n.$2),
         );
         final line = ahead.isEmpty
             ? 0.0
             : ahead.map((n) => n.$2.top).reduce(down ? math.min : math.max);
-        next = nearest(ahead.where((n) => (n.$2.top - line).abs() <= slop));
+        next = nearest(
+          goal,
+          ahead.where((n) => (n.$2.top - line).abs() <= slop),
+        );
+        if (next != null) {
+          _goalAt = next.$1;
+          _goal = RowLine.of(next.$1.context!) == null ? goal : next.$2.left;
+        }
       case TraversalDirection.left || TraversalDirection.right:
         final right = direction == TraversalDirection.right;
         next = nearest(
+          here.left,
           others.where(
             (n) =>
                 n.$2.top < here.bottom &&
@@ -101,7 +200,7 @@ class FocusColumnState extends State<FocusColumn> {
     }
     if (next == null) return false;
     request(
-      next,
+      next.$1,
       alignmentPolicy:
           direction == TraversalDirection.up ||
               direction == TraversalDirection.left
@@ -113,10 +212,10 @@ class FocusColumnState extends State<FocusColumn> {
 }
 
 class _ColumnPolicy extends ReadingOrderTraversalPolicy {
-  /// 読む順の先頭。
-  FocusNode? first(Iterable<FocusNode> nodes) {
+  /// 読む順に並べる。
+  Iterable<FocusNode> inOrder(Iterable<FocusNode> nodes) {
     final stops = nodes.toList();
-    return stops.isEmpty ? null : sortDescendants(stops, stops.first).first;
+    return stops.isEmpty ? stops : sortDescendants(stops, stops.first);
   }
 
   @override
@@ -171,16 +270,39 @@ class _OneStopPolicy extends _ColumnPolicy {
   }
 }
 
-/// この中の丸を押した後に、止まる場所を移す先（同じ行の文）。
+/// 一覧の1行。[node]は、行の文（押すと中身が開く）に止まるためのフォーカス。
 ///
-/// 片付けて押せなくなった丸に残すと、前に止まっていた別の行の丸へ戻り、次のEnterでその行まで片付けてしまう。
-class FocusAfterPress extends InheritedWidget {
-  const FocusAfterPress({super.key, required this.node, required super.child});
+/// 丸を押した後と、止まっていた部品が消えた後（[FocusColumn]）は、ここへ移す。押せなくなった丸に残すと、前に止まっていた別の行の
+/// 丸へ戻り、次のEnterでその行まで片付けてしまう。
+class RowLine extends InheritedWidget {
+  const RowLine({super.key, required this.node, required super.child});
   final FocusNode node;
 
+  /// [context]がある行の文。行の外ならnull。
   static FocusNode? of(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<FocusAfterPress>()?.node;
+      context.getInheritedWidgetOfExactType<RowLine>()?.node;
 
   @override
-  bool updateShouldNotify(FocusAfterPress old) => old.node != node;
+  bool updateShouldNotify(RowLine old) => old.node != node;
+}
+
+/// いま画面にあって、止まれるところか。画面から外れたものへ移そうとすると、次に出てきたときに止まってしまい、書いている途中の欄から
+/// 入力を奪う（Flutterは、外れている間の指示を覚えておく）。
+bool focusable(FocusNode node) =>
+    node.parent != null &&
+    (node.context?.mounted ?? false) &&
+    node.canRequestFocus;
+
+/// [node]に止める。止まっていた部品が同時に消えても、[FocusColumn]は行き先を選び直さない。
+void stopAt(FocusNode node) {
+  FocusColumnState._aimed = node;
+  node.requestFocus();
+}
+
+/// 行の丸や「やらない」に止まっていたら、同じ行の文へ移す（自分で移ったのではなく、前にいた別の行へ戻されたとき）。
+void leaveMark() {
+  final now = FocusManager.instance.primaryFocus,
+      context = now?.context,
+      line = context == null ? null : RowLine.of(context);
+  if (line != null && line != now) line.requestFocus();
 }

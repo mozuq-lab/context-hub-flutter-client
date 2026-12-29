@@ -60,6 +60,9 @@ class Phrases {
     return _joined[text] = '$out';
   }
 
+  /// [join]で足した文字を除いた、元の文。
+  static String plain(String joined) => joined.replaceAll(_joiner, '');
+
   static bool _wide(String char) => char.runes.first > 0x7f;
   static bool _space(String char) => char.trim().isEmpty;
 }
@@ -68,6 +71,7 @@ class Phrases {
 ///
 /// 長い文（右の欄の説明・メモの本文）には使わない。文節で折ると行の長さがそろわず、かえって読みにくい。
 /// [data]は元の文のままなので、文字を手がかりにするテストと読み上げは[Text]と同じに扱える。
+/// 選んで写せるようにするときは`SelectablePhrase`を使う（描いている文には、折り返しを禁じる文字が入っている）。
 class PhraseText extends Text {
   const PhraseText(
     super.data, {
@@ -85,19 +89,30 @@ class PhraseText extends Text {
     if (MediaQuery.boldTextOf(context)) {
       effective = effective.merge(const TextStyle(fontWeight: FontWeight.bold));
     }
+    final registrar = SelectionContainer.maybeOf(context),
+        selection = DefaultSelectionStyle.of(context);
+    final text = RichText(
+      text: TextSpan(style: effective, text: Phrases.join(data!)),
+      maxLines: maxLines ?? defaults.maxLines,
+      overflow: overflow ?? defaults.overflow,
+      textAlign: textAlign ?? defaults.textAlign ?? TextAlign.start,
+      textScaler: MediaQuery.textScalerOf(context),
+      textWidthBasis: defaults.textWidthBasis,
+      textHeightBehavior: textHeightBehavior ?? defaults.textHeightBehavior,
+      selectionRegistrar: registrar,
+      selectionColor:
+          selection.selectionColor ?? DefaultSelectionStyle.defaultColor,
+    );
     return Semantics(
       label: data,
       textDirection: Directionality.of(context),
       child: ExcludeSemantics(
-        child: RichText(
-          text: TextSpan(style: effective, text: Phrases.join(data!)),
-          maxLines: maxLines ?? defaults.maxLines,
-          overflow: overflow ?? defaults.overflow,
-          textAlign: textAlign ?? defaults.textAlign ?? TextAlign.start,
-          textScaler: MediaQuery.textScalerOf(context),
-          textWidthBasis: defaults.textWidthBasis,
-          textHeightBehavior: textHeightBehavior ?? defaults.textHeightBehavior,
-        ),
+        child: registrar == null
+            ? text
+            : MouseRegion(
+                cursor: selection.mouseCursor ?? SystemMouseCursors.text,
+                child: text,
+              ),
       ),
     );
   }

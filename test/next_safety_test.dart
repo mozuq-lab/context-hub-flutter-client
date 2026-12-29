@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/intake_features.dart'
     show unassignedScope;
 import 'package:context_hub_client/core/models.dart';
+import 'package:context_hub_client/core/today.dart' show todayMax;
 import 'package:context_hub_client/storage/vault_access.dart';
+import 'package:context_hub_client/ui/hub/hub_view.dart' show HubViewState;
 import 'package:context_hub_client/ui/undo.dart'
     show takenNotice, unsavedNotice;
 import 'package:flutter/material.dart';
@@ -14,6 +18,15 @@ import 'next_vault.dart';
 
 const _wide = Size(1280, 1600), _phone = Size(390, 844);
 String _day(int days) => addScheduleDays(hubToday(), days);
+final _mac = TargetPlatformVariant.only(TargetPlatform.macOS);
+
+/// [done]になるまで、画面を少しずつ進める。
+Future<void> _until(WidgetTester tester, bool Function() done) async {
+  for (var i = 0; i < 100 && !done(); i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  expect(done(), isTrue);
+}
 
 /// 書いた文が黙って消えないこと、1つの操作を2回送らないこと、取り消せたか・取り消せなかったかを正しく伝えることを確かめる。
 void main() {
@@ -194,6 +207,126 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets('取り消したときに欄に次の文があれば、それを残し、消えた文を知らせる', (tester) async {
+      final (_, access) = await startNext(tester, seeds);
+      await submit(tester, words);
+      await tester.enterText(field, '次に書いた文');
+      await tester.pumpAndSettle();
+      await tester.tap(undo);
+      await tester.pumpAndSettle();
+      expect(access.requests, isEmpty);
+      expect(written(tester), '次に書いた文');
+      expect(noticeText(tester), '取り消しました。欄に次の文があるので、「$words」は戻していません。');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('読み込みを待つ間にVaultを切り替えたら、足さずに元のVaultの欄に残す', (tester) async {
+      final (c, access) = await startNext(tester, seeds);
+      await tester.enterText(field, words);
+      await tester.pumpAndSettle();
+      access.delay = const Duration(milliseconds: 400);
+      unawaited(c.reload());
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump(const Duration(milliseconds: 50));
+      unawaited(c.activate(const VaultLocation('other', '別のVault')));
+      await passTime(tester, const Duration(seconds: 3));
+      access.delay = Duration.zero;
+      await tester.pumpAndSettle();
+      expect(access.requests, isEmpty);
+      expect(noticeText(tester), contains('まだ足していません'));
+      expect(written(tester), isEmpty);
+      await c.useSample();
+      await tester.pumpAndSettle();
+      expect(written(tester), words);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('足した直後にVaultを切り替えたら、足した先と取り消し方だけを知らせる', (tester) async {
+      final (c, access) = await startNext(tester, seeds);
+      await tester.enterText(field, words);
+      await tester.pumpAndSettle();
+      access.delay = const Duration(milliseconds: 500);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await _until(tester, () => access.requests.isNotEmpty && !c.saving);
+      unawaited(c.activate(const VaultLocation('other', '別のVault')));
+      await passTime(tester, const Duration(seconds: 3));
+      access.delay = Duration.zero;
+      await tester.pumpAndSettle();
+      expect(noticeText(tester), startsWith('「$words」は、切り替える前のVaultに足しました。'));
+      // いまのVaultの上では、別のVaultの依頼を取り消す操作を出さない。
+      expect(undo, findsNothing);
+      await c.useSample();
+      await tester.pumpAndSettle();
+      expect(access.requests, hasLength(1));
+      expect(written(tester), isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('取り消した直後にVaultを切り替えても、文を元のVaultの欄に戻して知らせる', (tester) async {
+      final (c, access) = await startNext(tester, seeds);
+      await submit(tester, words);
+      access.delay = const Duration(milliseconds: 500);
+      await tester.tap(undo);
+      await _until(tester, () => access.requests.isEmpty && !c.saving);
+      unawaited(c.activate(const VaultLocation('other', '別のVault')));
+      await passTime(tester, const Duration(seconds: 3));
+      access.delay = Duration.zero;
+      await tester.pumpAndSettle();
+      expect(noticeText(tester), '取り消しました。書いた文は、元のVaultの「次の一手」の欄に戻しました。');
+      expect(written(tester), isEmpty);
+      await c.useSample();
+      await tester.pumpAndSettle();
+      expect(written(tester), words);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('「くわしく足す」の保存を待つ間に設定を開いても、足した文を欄に残さない', (tester) async {
+      final (_, access) = await startNext(tester, seeds);
+      await tester.enterText(field, words);
+      await tester.pumpAndSettle();
+      await press(tester, find.byKey(const Key('next-add-action')));
+      access.delay = const Duration(milliseconds: 400);
+      await tester.tap(find.byKey(const Key('action-submit')));
+      await passTime(tester, const Duration(milliseconds: 200));
+      await tester.tap(find.byKey(const Key('nav-settings')).last);
+      await passTime(tester, const Duration(seconds: 3));
+      access.delay = Duration.zero;
+      await tester.pumpAndSettle();
+      expect(access.sent.single.body.trim(), words);
+      expect(noticeText(tester), startsWith('次の一手への追加を保存しました。'));
+      await goTo(tester, 'next');
+      expect(written(tester), isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final (name, press) in [('「＋」を押しても', true), ('欄で確定しても', false)]) {
+      testWidgets('「くわしく足す」の保存を待つ間に、$name、同じ文を足さない', (tester) async {
+        final (_, access) = await startNext(tester, seeds);
+        await tester.enterText(field, words);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('next-add-action')));
+        await tester.pumpAndSettle();
+        access.delay = const Duration(milliseconds: 500);
+        await tester.tap(find.byKey(const Key('action-submit')));
+        await passTime(tester, const Duration(milliseconds: 400));
+        expect(written(tester), words);
+        if (press) {
+          await tester.tap(find.byKey(const Key('next-quick-submit')));
+        } else {
+          await tester.tap(field);
+          await tester.pump();
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+        }
+        await passTime(tester, const Duration(seconds: 4));
+        access.delay = Duration.zero;
+        await tester.pumpAndSettle();
+        expect(access.sent.single.body.trim(), words);
+        expect(written(tester), isEmpty);
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 
   group('続けて押しても、1件だけ送る', () {
@@ -270,6 +403,144 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     });
+
+    for (final (name, size, mac) in [
+      ('Mac', const Size(1280, 800), true),
+      ('Android', _phone, false),
+    ]) {
+      testWidgets('$name: 25件から1件片付けて24件になっても、まとまりを組み替えず、次の行も同じところで押せる', (
+        tester,
+      ) async {
+        final many = [
+          for (var i = 0; i < 12; i++) Seed('庭$i', project: 'garden'),
+          for (var i = 0; i < 8; i++) Seed('旅$i', project: 'trip'),
+          for (var i = 0; i < 5; i++) Seed('未定$i', project: unassignedScope),
+        ];
+        final (_, access) = await startNext(
+          tester,
+          many,
+          size: size,
+          projects: {
+            'garden': (title: '庭の手入れ', moved: '${_day(-1)}T09:00:00+09:00'),
+            'trip': (title: '旅の計画', moved: '${_day(-2)}T09:00:00+09:00'),
+          },
+        );
+        Finder done(int index) =>
+            find.byKey(Key('unassigned-resolve-${seedTag(many, index)}'));
+        await showInNext(
+          tester,
+          find.byKey(Key('next-row-${seedTag(many, 23)}')),
+        );
+        final first = tester.getCenter(done(20)),
+            second = tester.getCenter(done(21));
+        await tester.tapAt(first);
+        await passTime(tester, const Duration(milliseconds: 400));
+        expect(tester.getCenter(done(21)), second);
+        await tester.tapAt(second);
+        await tester.pumpAndSettle();
+        expect(
+          [for (final d in access.sent) d.meta['item_key']],
+          [seedKey(many, 20), seedKey(many, 21)],
+        );
+        expect(tester.takeException(), isNull);
+      }, variant: mac ? _mac : const DefaultTestVariant());
+    }
+
+    testWidgets('保存を待つ間に押した別の行の丸も、保存が終わってから送る', (tester) async {
+      const rows = [Seed('一つ目'), Seed('二つ目', day: 2), Seed('三つ目', day: 3)];
+      final (c, access) = await startNext(tester, rows, size: _phone);
+      Offset at(int index) =>
+          tester.getCenter(find.byKey(Key('resolve-${seedTag(rows, index)}')));
+      final first = at(0), second = at(1);
+      access.delay = const Duration(milliseconds: 700);
+      await tester.tapAt(first);
+      await passTime(tester, const Duration(milliseconds: 200));
+      expect(c.saving, isTrue);
+      await tester.tapAt(second);
+      await passTime(tester, const Duration(seconds: 5));
+      access.delay = Duration.zero;
+      await tester.pumpAndSettle();
+      expect(
+        [for (final d in access.sent) d.meta['item_key']],
+        [seedKey(rows, 0), seedKey(rows, 1)],
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('ほかの端末で片付いて行が上がった直後の同じところは、上がってきた行に効かせない', (tester) async {
+      // 項目の名前は並べた順で決まるので、消す行は見本の最後に置き、期日で先頭に並べる。
+      final rows = [
+        for (var i = 1; i < 5; i++) Seed('残る行$i', marks: dueMark(_day(i))),
+        Seed('片付く行', marks: dueMark(_day(0))),
+      ];
+      final (c, access) = await startNext(tester, rows, size: _phone);
+      Finder done(int index) =>
+          find.byKey(Key('resolve-${seedTag(rows, index)}'));
+      final at = tester.getCenter(done(4));
+      access.files = nextVault(rows.sublist(0, 4));
+      await c.reload();
+      await tester.pump();
+      expect(tester.getRect(done(0)).contains(at), isTrue);
+      await tester.tapAt(at);
+      await tester.pumpAndSettle();
+      expect(access.requests, isEmpty);
+      await tester.pump(HubViewState.shiftHold);
+      await tester.tapAt(at);
+      await tester.pumpAndSettle();
+      expect(access.sent.single.meta['item_key'], seedKey(rows, 0));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('新しい候補が上に増えた直後の同じところは、下がった候補に効かせない', (tester) async {
+      final rows = [
+        for (var i = 0; i < 4; i++)
+          Seed('候補$i', kind: SeedKind.unverified, day: 1 + i),
+        const Seed('自分のやること'),
+      ];
+      final (c, access) = await startNext(tester, rows, size: _phone);
+      await openCandidates(tester);
+      final rings = find.byWidgetPredicate(
+        (w) => w.key.toString().contains('take-action-'),
+      );
+      final at = tester.getCenter(rings.at(1));
+      access.files = nextVault([
+        ...rows,
+        const Seed('届いたばかりの候補', kind: SeedKind.unverified, day: 20),
+      ]);
+      await c.reload();
+      await tester.pump();
+      expect(find.text('届いたばかりの候補'), findsOne);
+      await tester.tapAt(at);
+      await tester.pumpAndSettle();
+      expect(access.requests, isEmpty);
+      await tester.pump(HubViewState.shiftHold);
+      await tester.tapAt(at);
+      await tester.pumpAndSettle();
+      expect(access.requests, hasLength(1));
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final (name, size) in [
+      ('スマートフォン', _phone),
+      ('タブレットの縦', const Size(800, 1280)),
+      ('低い窓', const Size(700, 500)),
+    ]) {
+      testWidgets('$name: 下から出る面の「完了」を続けて押しても、閉じた後の画面には届かない', (tester) async {
+        final (_, access) = await startNext(tester, seeds, size: size);
+        await openNextRow(tester, seedTag(seeds, 0));
+        final at = tester.getCenter(find.byKey(const Key('pane-done')));
+        await tester.tapAt(at);
+        await tester.pump(const Duration(milliseconds: 100));
+        // 閉じていく間も、面の中身は変えない。
+        expect(find.byKey(const Key('next-sheet-gone')), findsNothing);
+        await tester.tapAt(at);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('next-sheet')), findsNothing);
+        expect(topTitle(tester), '次の一手');
+        expect(access.sent.single.meta['item_key'], seedKey(seeds, 0));
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets('「完了の前に確認する」をオンにすると、「やらない」も確かめてから送る', (tester) async {
       final (c, access) = await startNext(tester, seeds);
@@ -387,6 +658,20 @@ void main() {
       expect(noticeText(tester), '取り消しました。');
       expect(tester.takeException(), isNull);
     });
+
+    for (final (name, note) in [('書かなければすぐに', null), ('書けば確かめてから', '机を片付ける')]) {
+      testWidgets('1日の締めは、ひとことを$name取り消す', (tester) async {
+        final (c, access) = await startNext(tester, seeds);
+        await c.requestDayClose(hubToday(), note);
+        await tester.pumpAndSettle();
+        expect(c.repository!.intake.single.written, note != null);
+        await withdraw(tester, access.requests.keys.single);
+        expect(confirm, note == null ? findsNothing : findsOne);
+        if (note != null) await press(tester, confirm);
+        expect(access.requests, isEmpty);
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets('右の欄からの取り消しも、書いた文があれば確かめる', (tester) async {
       final (c, access) = await startNext(tester, seeds);
@@ -511,6 +796,96 @@ void main() {
       });
     }
 
+    testWidgets('見ていた定例の期日が、ほかの端末で次の回へ進んでいたら、送らずに止める', (tester) async {
+      const weekly = {'every': 1, 'unit': 'week'};
+      List<Seed> on(String day) => [
+        Seed('週の片付けをする', marks: dueMark(day, repeat: weekly)),
+        const Seed('ふつうの行動'),
+      ];
+      final before = on(_day(0));
+      final (_, access) = await startNext(tester, before);
+      // まだ読み直していない間に、ほかの端末で今回を片付けて、期日が次の回へ進んだ。
+      access.files = nextVault(on(_day(7)));
+      await openNextRow(tester, seedTag(before, 0));
+      await press(tester, find.byKey(const Key('pane-done')));
+      expect(access.requests, isEmpty);
+      expect(noticeText(tester), startsWith('この定例の期日が変わっていました'));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('次の操作を始めたら、前の操作の「取り消す」は面の中からも下げる', (tester) async {
+      const rows = [Seed('契約を見直す'), Seed('ふつうの行動')];
+      final (c, access) = await startNext(tester, rows, size: _phone);
+      await openNextRow(tester, seedTag(rows, 0));
+      await press(tester, find.byKey(const Key('pane-due')));
+      await press(tester, find.byKey(Key('pane-due-${_day(1)}')));
+      final again = find.byKey(const Key('next-sheet-undo'));
+      expect(again, findsOne);
+      access.delay = const Duration(milliseconds: 900);
+      final effort = c.requestItemEffort(
+        'context-hub',
+        seedKey(rows, 0),
+        'quick',
+      );
+      // 画面下の案内と同じく、消える動きの分だけ待つ。
+      await passTime(tester, const Duration(milliseconds: 500));
+      expect(c.saving, isTrue);
+      expect(again, findsNothing);
+      expect(find.byKey(const Key('next-sheet-result')), findsNothing);
+      await passTime(tester, const Duration(seconds: 3));
+      await effort;
+      access.delay = Duration.zero;
+      await tester.pumpAndSettle();
+      expect(access.requests, hasLength(2));
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final (name, size, from) in [
+      ('右の欄を開いたまま', _wide, null),
+      ('設定に移ってから', _wide, 'settings'),
+      ('下から出る面の中で', _phone, null),
+    ]) {
+      testWidgets('今日の3つが埋まっているときの案内は、$name「ホームで見る」を押せて、押さなければ時間で消える', (
+        tester,
+      ) async {
+        const rows = [
+          Seed('一つ目'),
+          Seed('二つ目', day: 2),
+          Seed('三つ目', day: 3),
+          Seed('四つ目', day: 4),
+        ];
+        final (c, _) = await startNext(tester, rows, size: size);
+        for (var i = 0; i < todayMax; i++) {
+          await c.setToday('context-hub', seedKey(rows, i), true);
+        }
+        await tester.pumpAndSettle();
+        final tag = seedTag(rows, 3), phone = size == _phone;
+        await openNextRow(tester, tag);
+        Future<void> pick() async {
+          await press(tester, find.byKey(Key('today-$tag')));
+          expect(noticeText(tester), startsWith('今日の3つは、もう埋まっています。'));
+        }
+
+        await pick();
+        await tester.pump(const Duration(seconds: 30));
+        await tester.pumpAndSettle();
+        expect(noticeText(tester), isNull);
+        expect(find.byKey(const Key('next-sheet-result')), findsNothing);
+        await pick();
+        if (from != null) await goTo(tester, from);
+        await tester.tap(
+          phone
+              ? find.byKey(const Key('next-sheet-undo'))
+              : find.text('ホームで見る'),
+        );
+        await tester.pumpAndSettle();
+        expect(topTitle(tester), 'ホーム');
+        expect(find.byKey(const Key('next-sheet')), findsNothing);
+        expect(c.today.picks, hasLength(todayMax));
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     testWidgets('開いていた行がなくなっても、同じところに別の行の操作を出さない', (tester) async {
       const before = [
         Seed('片付く行動'),
@@ -528,6 +903,34 @@ void main() {
       await tester.tapAt(at);
       await tester.pumpAndSettle();
       expect(access.requests, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('開いていた行がなくなって候補に替わった直後は、候補の丸を受けない', (tester) async {
+      const before = [
+        Seed('残る行動'),
+        Seed('読み取り一', kind: SeedKind.summary, day: 9),
+        Seed('読み取り二', kind: SeedKind.summary, day: 8),
+        Seed('片付く行動', day: 2),
+      ];
+      final (c, access) = await startNext(tester, before);
+      await openNextRow(tester, seedTag(before, 3));
+      access.files = nextVault(before.sublist(0, 3));
+      await c.reload();
+      await tester.pump();
+      final ring = find.descendant(
+        of: find.byKey(const Key('next-pane')),
+        matching: find.byWidgetPredicate(
+          (w) => w.key.toString().contains('take-action-'),
+        ),
+      );
+      await tester.tap(ring.first);
+      await tester.pumpAndSettle();
+      expect(access.requests, isEmpty);
+      await tester.pump(HubViewState.shiftHold);
+      await tester.tap(ring.first);
+      await tester.pumpAndSettle();
+      expect(access.requests, hasLength(1));
       expect(tester.takeException(), isNull);
     });
   });

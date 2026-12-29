@@ -7,6 +7,7 @@ import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/notice.dart';
 import 'package:context_hub_client/ui/undo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -366,6 +367,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(undo, findsNothing);
     expect(access.requests, hasLength(1));
+  });
+
+  testWidgets('案内の操作の中で出した案内（断る理由など）は、すぐに閉じずに残す', (tester) async {
+    final messenger = GlobalKey<ScaffoldMessengerState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        scaffoldMessengerKey: messenger,
+        home: const Scaffold(body: SizedBox()),
+      ),
+    );
+    final context = tester.element(find.byType(SizedBox).last);
+    notice(
+      context,
+      '選択肢を並べられます。',
+      action: (
+        label: '並べる',
+        onPressed: () => notice(context, 'この項目は、もう欄にありません。'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('並べる'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('選択肢を並べられます。'), findsNothing);
+    expect(find.text('この項目は、もう欄にありません。'), findsOne);
+    await tester.pump(const Duration(seconds: 12));
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsNothing);
+    expect(noticeHeld.value, isFalse);
   });
 
   testWidgets('続けて選ぶ操作の一覧からも、直前の依頼を取り消せる', (tester) async {

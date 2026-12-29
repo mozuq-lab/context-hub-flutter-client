@@ -198,21 +198,34 @@ extension HubNextAdd on HubViewState {
       }
       // 自動の読み込みなどと重なったら、終わるのを待ってから足す。
       await controller.whenIdle();
-      if (!root.mounted || vaultSwitched(root, controller, vault)) return;
+      if (!root.mounted) return;
+      bool switched() => controller.location?.identity != vault;
+      if (switched()) {
+        notice(root, 'Vaultが切り替わったため、まだ足していません。書いた文は、元のVaultの「次の一手」の欄に残っています。');
+        return;
+      }
       final result = await controller.requestActions(unassignedScope, texts);
       if (!root.mounted) return;
       if (field.text.trim() == text) field.clear();
-      if (result.last.saved) {
+      if (result.last.saved && switched()) {
+        // 足したのは切り替える前のVaultなので、いまのVaultの上に「取り消す」は出さない。
+        notice(
+          root,
+          '「${clip(texts.single, 40)}」は、切り替える前のVaultに足しました。取り消すときは、元のVaultを開いて「保存と反映」から取り下げてください。',
+        );
+      } else if (result.last.saved) {
         requestNotice(
           root,
           controller,
           result.last,
           '「${clip(texts.single, 40)}」を足しました。Mac miniが受け取るまで、「反映待ち」と出ます。',
-          // 書いた文ごと消えるので、書き直せるよう欄に戻す（次の文を書き始めていたら、そのままにする）。
+          // 書いた文ごと消えるので、書き直せるよう欄に戻す。次の文を書き始めていたらそのままにし、消えた文を案内に出す。
           undone: () {
-            if (field.text.trim().isNotEmpty) return null;
+            if (field.text.trim().isNotEmpty) {
+              return '取り消しました。欄に次の文があるので、「${clip(text, 100)}」は戻していません。';
+            }
             field.text = text;
-            return '取り消しました。書いた文は、「次の一手」の欄に戻しました。';
+            return '取り消しました。書いた文は、${switched() ? '元のVaultの' : ''}「次の一手」の欄に戻しました。';
           },
         );
       } else {
@@ -239,14 +252,24 @@ extension HubNextAdd on HubViewState {
   }
 
   /// 書いた文を、期日やプロジェクトも選べるダイアログへ持っていく。やめたときは、文を欄に残す。
+  ///
+  /// 保存が終わるまでは、欄からも同じ文を足せないようにする。その間に設定を開いても、足した文を欄に残さず、結果も知らせられるよう、
+  /// [addQuickly]と同じくアプリの土台の文脈で続ける。
   Future<void> _addInDetail() async {
-    final text = nextAddText.text.trim();
-    final taken = await addAction(
-      unassigned: true,
-      typed: text.isEmpty ? null : text,
-    );
-    if (mounted && taken && nextAddText.text.trim() == text) {
-      nextAddText.clear();
+    final vault = c.location?.identity, drafts = widget.quickAdd;
+    final field = drafts.of(vault), text = field.text.trim();
+    final root = Navigator.of(context, rootNavigator: true).context;
+    drafts.setSaving(vault, true);
+    try {
+      final taken = await showActionAdd(
+        root,
+        c,
+        unassigned: true,
+        typed: text.isEmpty ? null : text,
+      );
+      if (root.mounted && taken && field.text.trim() == text) field.clear();
+    } finally {
+      if (root.mounted) drafts.setSaving(vault, false);
     }
   }
 }

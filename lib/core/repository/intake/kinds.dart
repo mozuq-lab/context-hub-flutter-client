@@ -61,11 +61,15 @@ class _IntakeKind {
 
   /// 依頼に、本人の書いた文が入っているか。入っていれば、取り消す前に確かめる（[IntakeStatus.written]）。
   /// 指定しなければ、入っているものとして扱う（新しい種類の文を、黙って消さないため）。
-  final bool Function(Map<String, dynamic> m)? words;
+  final bool Function(Map<String, dynamic> m, MarkdownDocument doc)? words;
 }
 
 /// 文を持たない依頼（日付・印・選ぶだけのもの）の[_IntakeKind.words]。
-bool _noWords(Map<String, dynamic> m) => false;
+bool _noWords(Map<String, dynamic> m, MarkdownDocument doc) => false;
+
+/// 文を本文に書く依頼（ひとこと・現在地など）の[_IntakeKind.words]。書かずに送ったときは、確かめない。
+bool _bodyWords(Map<String, dynamic> m, MarkdownDocument doc) =>
+    doc.body.trim().isNotEmpty;
 
 /// 依頼の欄[value]の[keys]のどれかに、文が入っているか。
 bool _hasWords(Object? value, List<String> keys) =>

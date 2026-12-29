@@ -200,368 +200,370 @@ extension _HubShellNavigation on _HubShellState {
               id != openProject &&
               (menuIds.contains(id) || !allProjectsSelected),
         );
-    final side = look.touch ? 12.0 : 10.0;
-    return SafeArea(
-      right: false,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 18, 16, 12),
-            child: Row(
-              children: [
-                Container(
-                  width: 28,
-                  height: 28,
-                  decoration: BoxDecoration(
-                    color: look.btn,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(
-                    Icons.auto_stories_outlined,
-                    size: 16,
-                    color: look.onBtn,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'ContextHub',
-                        style: look.sectionStyle(15).copyWith(height: 1.3),
-                      ),
-                      if (c.location != null)
-                        Text(
-                          c.location!.name,
-                          key: const Key('nav-vault'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: look.noteStyle.copyWith(height: 1.3),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
+    final side = look.touch ? 12.0 : 10.0,
+        scale = MediaQuery.textScalerOf(context).scale(10) / 10;
+    final top = <Widget>[
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 16, 12),
+        child: Row(
+          children: [
+            Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                color: look.btn,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(
+                Icons.auto_stories_outlined,
+                size: 16,
+                color: look.onBtn,
+              ),
             ),
-          ),
-          if (!drawer && repo != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+            const SizedBox(width: 10),
+            Expanded(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // 検索は入力欄の形にして、いつでも探せることを示す。
-                  Material(
-                    color: look.bg,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(look.r1),
-                      side: BorderSide(
-                        color: page == 'search' ? look.acc : look.line2,
-                      ),
-                    ),
-                    child: HubTap(
-                      key: const Key('nav-search'),
-                      radius: look.r1,
-                      label: '検索',
-                      selected: page == 'search',
-                      onTap: () => goTo('search'),
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: look.touch ? 48 : 36,
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          child: Row(
-                            children: [
-                              HubIcon(HubIcons.find, size: 18, color: look.sub),
-                              const SizedBox(width: 9),
-                              Expanded(
-                                child: Text(
-                                  '検索',
-                                  style: look.bodyStyle.copyWith(
-                                    color: look.sub,
-                                  ),
-                                ),
-                              ),
-                              // 文字を大きくして入りきらないときは、切らずに縮める。
-                              Flexible(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    keyLabel(HubCommand.search.activator),
-                                    maxLines: 1,
-                                    style: look.numberStyle.copyWith(
-                                      color: look.mute,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
+                  Text(
+                    'ContextHub',
+                    style: look.sectionStyle(15).copyWith(height: 1.3),
                   ),
-                  const SizedBox(height: 8),
-                  FilledButton.icon(
-                    key: const Key('new-memo'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 40),
+                  if (c.location != null)
+                    Text(
+                      c.location!.name,
+                      key: const Key('nav-vault'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: look.noteStyle.copyWith(height: 1.3),
                     ),
-                    onPressed: composing
-                        ? () => showCapture(context, c, onNavigate: show)
-                        : null,
-                    icon: const HubIcon(HubIcons.pen, size: 18),
-                    label: const Text('メモを追加'),
-                  ),
-                  const SizedBox(height: 4),
-                  if (canAddAction(c))
-                    _navAction(
-                      const Key('new-action'),
-                      Icons.add_task,
-                      '次の一手を追加',
-                      canAct ? addAction : null,
-                    ),
-                  _navAction(
-                    const Key('open-guided'),
-                    Icons.forum_outlined,
-                    '質問に答えてまとめる',
-                    composing ? () => showGuided(context, c) : null,
-                  ),
                 ],
               ),
             ),
-          Expanded(
-            child: _navTiles(
-              // 数は限られているので、画面の外の行も組み立てておく（キー操作や読み上げで、続けてたどれる）。
-              SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(side, 4, side, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (!drawer)
-                      for (final (target, label, icon, selectedIcon)
-                          in _HubShellState.primaryPages)
-                        item(
-                          target,
-                          label,
-                          icon,
-                          selectedIcon: selectedIcon,
-                          // 確認待ちは採用・却下を待つ候補、ホームは答えを待っているAIからの質問の件数。
-                          trailing: attentionBadge(target),
-                        ),
-                    if (drawer && repo != null)
-                      ListTile(
-                        key: const Key('nav-guided'),
-                        leading: mark(Icons.forum_outlined, false),
-                        title: name('質問に答えてまとめる', false),
-                        enabled: c.captureWarning == null && !c.loading,
-                        onTap: () async {
-                          Navigator.pop(context);
-                          await showGuided(context, c);
-                        },
-                      ),
-                    navHeading(
-                      'プロジェクト',
-                      section: 'projects',
-                      badge: countBadge(
-                        'projects-collapsed',
-                        collapsedAttention.$1,
-                        fresh: collapsedAttention.$2,
-                      ),
-                      trailing: repo == null
-                          ? null
-                          : IconButton(
-                              key: const Key('new-project'),
-                              tooltip: '新しいプロジェクト',
-                              visualDensity: look.touch
-                                  ? VisualDensity.standard
-                                  : VisualDensity.compact,
-                              onPressed:
-                                  !c.loading &&
-                                      !c.saving &&
-                                      c.error == null &&
-                                      c.captureWarning == null
-                                  ? () async {
-                                      if (drawer) Navigator.pop(context);
-                                      await showProjectCreate(context, c);
-                                    }
-                                  : null,
-                              icon: const HubIcon(HubIcons.plus, size: 17),
-                            ),
-                    ),
-                    for (final project in menuProjects)
-                      if (!projectsCollapsed || page == 'project:${project.id}')
-                        row(
-                          page == 'project:${project.id}',
-                          ListTile(
-                            key: Key('project-${project.id}'),
-                            leading: mark(
-                              repo!.isPinned(project.id)
-                                  ? Icons.push_pin_outlined
-                                  : project.active
-                                  ? Icons.folder_outlined
-                                  : Icons.folder_off_outlined,
-                              page == 'project:${project.id}',
-                              label: repo.isPinned(project.id) ? 'ピン留め' : null,
-                            ),
-                            title: name(
-                              project.title,
-                              page == 'project:${project.id}',
-                            ),
-                            // 状態は、題より薄い色で添える（行の文字の色に上書きされないよう、文字のほうに付ける）。
-                            subtitle: switch (project.lifecycle != 'active'
-                                ? project.lifecycleLabel
-                                : project.stale(DateTime.now())
-                                ? '停滞'
-                                : null) {
-                              final state? => Text(
-                                state,
-                                style: TextStyle(color: look.sub),
-                              ),
-                              null => null,
-                            },
-                            // 作業記録の下書きと、手で書き換えて止まったNOW。
-                            trailing: attentionBadge('project:${project.id}'),
-                            selected: page == 'project:${project.id}',
-                            onTap: () => go('project:${project.id}'),
-                          ),
-                        ),
-                    // 作成を依頼したプロジェクトは、畳んでいても出す（＋で作った結果をその場で示すため）。
-                    for (final pending
-                        in repo?.pendingProjectCreations ??
-                            const <PendingProjectCreation>[])
-                      ListTile(
-                        key: Key('pending-project-${pending.projectId}'),
-                        enabled: false,
-                        leading: mark(Icons.create_new_folder_outlined, false),
-                        title: name(pending.title, false),
-                        subtitle: Text(
-                          pending.state == 'accepted' ? '作成済み・同期待ち' : '作成依頼中',
-                        ),
-                      ),
-                    // 先頭の数件に入らないプロジェクトと統合済みのプロジェクトは、一覧の画面から開く。
-                    if (repo != null &&
-                        (((hiddenProjects > 0 || mergedProjects > 0) &&
-                                (!projectsCollapsed || allProjectsSelected)) ||
-                            page == 'projects'))
-                      row(
-                        allProjectsSelected,
-                        ListTile(
-                          key: const Key('nav-projects'),
-                          leading: mark(Icons.more_horiz, allProjectsSelected),
-                          title: name(
-                            hiddenProjects > 0
-                                ? 'すべて表示（ほか$hiddenProjects件）'
-                                : mergedProjects > 0
-                                ? 'すべて表示（統合済み$mergedProjects件）'
-                                : 'すべて表示',
-                            allProjectsSelected,
-                          ),
-                          // メニューに出していないプロジェクトの判断待ちは、ここにまとめて数える。
-                          trailing: countBadge(
-                            'projects',
-                            hiddenAttention.$1,
-                            fresh: hiddenAttention.$2,
-                          ),
-                          selected: allProjectsSelected,
-                          onTap: () => go('projects'),
-                        ),
-                      ),
-                    if (repo != null &&
-                        listedProjects.isEmpty &&
-                        !projectsCollapsed)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                        child: Text('まだありません', style: look.noteStyle),
-                      ),
-                    navHeading('見直す・調べる', section: 'browse'),
-                    // 畳んでいる間も、開いている画面の行だけは残す。
-                    if (shownInBrowse('digest'))
-                      item('digest', 'ふりかえり', Icons.event_note_outlined),
-                    if (shownInBrowse('days'))
-                      item('days', '日付から振り返る', Icons.calendar_month_outlined),
-                    // いつかやるは、一覧に行があるとき（または開いている間）だけメニューに出す。
-                    // 空のうちは、項目の「…」やアイデアの画面から置くと現れる。
-                    if (((repo?.somedayEntries.isNotEmpty ?? false) ||
-                            page == 'someday') &&
-                        shownInBrowse('someday'))
-                      item('someday', 'いつかやる', Icons.inventory_2_outlined),
-                    if (shownInBrowse('ideas'))
-                      item('ideas', 'アイデア', Icons.lightbulb_outline),
-                    if (shownInBrowse('people'))
-                      item('people', '人', Icons.people_outline),
-                    // 最近開いたものは、履歴があるとき（または開いている間）だけメニューに出す。
-                    if ((c.recents.isNotEmpty || page == 'recents') &&
-                        shownInBrowse('recents'))
-                      item('recents', '最近開いたもの', Icons.history),
-                    // 記録に聞くは、本体が対応しているとき（または問いがあるとき）だけメニューに出す。
-                    if ((repo?.intakeFeatures.ask == true ||
-                            (repo?.asks.isNotEmpty ?? false) ||
-                            page == 'ask') &&
-                        shownInBrowse('ask'))
-                      item('ask', '記録に聞く', Icons.question_answer_outlined),
-                    // 調べてまとめるは、本体で有効にしているとき（または依頼があるとき）だけメニューに出す。
-                    if ((repo?.intakeFeatures.research == true ||
-                            (repo?.researches.isNotEmpty ?? false) ||
-                            page == 'research') &&
-                        shownInBrowse('research'))
-                      item('research', '調べてまとめる', Icons.travel_explore),
-                    // 文脈かごは、記録を入れたとき（または開いている間）だけメニューに出す。
-                    if ((c.basket.ids.isNotEmpty || page == 'basket') &&
-                        shownInBrowse('basket'))
-                      item(
-                        'basket',
-                        c.basket.ids.isNotEmpty
-                            ? '文脈かご（${c.basket.ids.length}）'
-                            : '文脈かご',
-                        Icons.shopping_basket_outlined,
-                      ),
-                  ],
+          ],
+        ),
+      ),
+      if (!drawer && repo != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // 検索は入力欄の形にして、いつでも探せることを示す。
+              Material(
+                color: look.bg,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(look.r1),
+                  side: BorderSide(
+                    color: page == 'search' ? look.acc : look.line2,
+                  ),
                 ),
-              ),
-            ),
-          ),
-          if (repo != null || c.location != null) ...[
-            // 上の一覧は流れるので、設定と反映の様子との境に線を引く。
-            Divider(height: 1, color: look.line),
-            Padding(
-              padding: EdgeInsets.fromLTRB(side, 6, side, 12),
-              child: _navTiles(
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    item(
-                      'settings',
-                      '設定',
-                      Icons.settings_outlined,
-                      selectedIcon: Icons.settings,
+                child: HubTap(
+                  key: const Key('nav-search'),
+                  radius: look.r1,
+                  label: '検索',
+                  selected: page == 'search',
+                  onTap: () => goTo('search'),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: look.touch ? 48 : 36,
                     ),
-                    if (repo != null)
-                      Row(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Row(
                         children: [
+                          HubIcon(HubIcons.find, size: 18, color: look.sub),
+                          const SizedBox(width: 9),
                           Expanded(
-                            child: Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: SyncButton(
-                                key: const Key('nav-sync'),
-                                state: reflectionNow(c),
-                                selected: page == 'intake',
-                                onPressed: (at) => openSync(at, drawer: drawer),
+                            child: Text(
+                              '検索',
+                              style: look.bodyStyle.copyWith(color: look.sub),
+                            ),
+                          ),
+                          // 文字を大きくして入りきらないときは、切らずに縮める。
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                keyLabel(HubCommand.search.activator),
+                                maxLines: 1,
+                                style: look.numberStyle.copyWith(
+                                  color: look.mute,
+                                ),
                               ),
                             ),
                           ),
-                          _lookButton(drawer: drawer),
                         ],
                       ),
-                  ],
+                    ),
+                  ),
                 ),
               ),
+              const SizedBox(height: 8),
+              FilledButton.icon(
+                key: const Key('new-memo'),
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 40)),
+                onPressed: composing
+                    ? () => showCapture(context, c, onNavigate: show)
+                    : null,
+                icon: const HubIcon(HubIcons.pen, size: 18),
+                label: const Text('メモを追加'),
+              ),
+              const SizedBox(height: 4),
+              if (canAddAction(c))
+                _navAction(
+                  const Key('new-action'),
+                  Icons.add_task,
+                  '次の一手を追加',
+                  canAct ? addAction : null,
+                ),
+              _navAction(
+                const Key('open-guided'),
+                Icons.forum_outlined,
+                '質問に答えてまとめる',
+                composing ? () => showGuided(context, c) : null,
+              ),
+            ],
+          ),
+        ),
+    ];
+    final rows = <Widget>[
+      if (!drawer)
+        for (final (target, label, icon, selectedIcon)
+            in _HubShellState.primaryPages)
+          item(
+            target,
+            label,
+            icon,
+            selectedIcon: selectedIcon,
+            // 確認待ちは採用・却下を待つ候補、ホームは答えを待っているAIからの質問の件数。
+            trailing: attentionBadge(target),
+          ),
+      if (drawer && repo != null)
+        ListTile(
+          key: const Key('nav-guided'),
+          leading: mark(Icons.forum_outlined, false),
+          title: name('質問に答えてまとめる', false),
+          enabled: c.captureWarning == null && !c.loading,
+          onTap: () async {
+            Navigator.pop(context);
+            await showGuided(context, c);
+          },
+        ),
+      navHeading(
+        'プロジェクト',
+        section: 'projects',
+        badge: countBadge(
+          'projects-collapsed',
+          collapsedAttention.$1,
+          fresh: collapsedAttention.$2,
+        ),
+        trailing: repo == null
+            ? null
+            : IconButton(
+                key: const Key('new-project'),
+                tooltip: '新しいプロジェクト',
+                visualDensity: look.touch
+                    ? VisualDensity.standard
+                    : VisualDensity.compact,
+                onPressed:
+                    !c.loading &&
+                        !c.saving &&
+                        c.error == null &&
+                        c.captureWarning == null
+                    ? () async {
+                        if (drawer) Navigator.pop(context);
+                        await showProjectCreate(context, c);
+                      }
+                    : null,
+                icon: const HubIcon(HubIcons.plus, size: 17),
+              ),
+      ),
+      for (final project in menuProjects)
+        if (!projectsCollapsed || page == 'project:${project.id}')
+          row(
+            page == 'project:${project.id}',
+            ListTile(
+              key: Key('project-${project.id}'),
+              leading: mark(
+                repo!.isPinned(project.id)
+                    ? Icons.push_pin_outlined
+                    : project.active
+                    ? Icons.folder_outlined
+                    : Icons.folder_off_outlined,
+                page == 'project:${project.id}',
+                label: repo.isPinned(project.id) ? 'ピン留め' : null,
+              ),
+              title: name(project.title, page == 'project:${project.id}'),
+              // 状態は、題より薄い色で添える（行の文字の色に上書きされないよう、文字のほうに付ける）。
+              subtitle: switch (project.lifecycle != 'active'
+                  ? project.lifecycleLabel
+                  : project.stale(DateTime.now())
+                  ? '停滞'
+                  : null) {
+                final state? => Text(state, style: TextStyle(color: look.sub)),
+                null => null,
+              },
+              // 作業記録の下書きと、手で書き換えて止まったNOW。
+              trailing: attentionBadge('project:${project.id}'),
+              selected: page == 'project:${project.id}',
+              onTap: () => go('project:${project.id}'),
             ),
-          ],
-        ],
+          ),
+      // 作成を依頼したプロジェクトは、畳んでいても出す（＋で作った結果をその場で示すため）。
+      for (final pending
+          in repo?.pendingProjectCreations ?? const <PendingProjectCreation>[])
+        ListTile(
+          key: Key('pending-project-${pending.projectId}'),
+          enabled: false,
+          leading: mark(Icons.create_new_folder_outlined, false),
+          title: name(pending.title, false),
+          subtitle: Text(pending.state == 'accepted' ? '作成済み・同期待ち' : '作成依頼中'),
+        ),
+      // 先頭の数件に入らないプロジェクトと統合済みのプロジェクトは、一覧の画面から開く。
+      if (repo != null &&
+          (((hiddenProjects > 0 || mergedProjects > 0) &&
+                  (!projectsCollapsed || allProjectsSelected)) ||
+              page == 'projects'))
+        row(
+          allProjectsSelected,
+          ListTile(
+            key: const Key('nav-projects'),
+            leading: mark(Icons.more_horiz, allProjectsSelected),
+            title: name(
+              hiddenProjects > 0
+                  ? 'すべて表示（ほか$hiddenProjects件）'
+                  : mergedProjects > 0
+                  ? 'すべて表示（統合済み$mergedProjects件）'
+                  : 'すべて表示',
+              allProjectsSelected,
+            ),
+            // メニューに出していないプロジェクトの判断待ちは、ここにまとめて数える。
+            trailing: countBadge(
+              'projects',
+              hiddenAttention.$1,
+              fresh: hiddenAttention.$2,
+            ),
+            selected: allProjectsSelected,
+            onTap: () => go('projects'),
+          ),
+        ),
+      if (repo != null && listedProjects.isEmpty && !projectsCollapsed)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: Text('まだありません', style: look.noteStyle),
+        ),
+      navHeading('見直す・調べる', section: 'browse'),
+      // 畳んでいる間も、開いている画面の行だけは残す。
+      if (shownInBrowse('digest'))
+        item('digest', 'ふりかえり', Icons.event_note_outlined),
+      if (shownInBrowse('days'))
+        item('days', '日付から振り返る', Icons.calendar_month_outlined),
+      // いつかやるは、一覧に行があるとき（または開いている間）だけメニューに出す。
+      // 空のうちは、項目の「…」やアイデアの画面から置くと現れる。
+      if (((repo?.somedayEntries.isNotEmpty ?? false) || page == 'someday') &&
+          shownInBrowse('someday'))
+        item('someday', 'いつかやる', Icons.inventory_2_outlined),
+      if (shownInBrowse('ideas'))
+        item('ideas', 'アイデア', Icons.lightbulb_outline),
+      if (shownInBrowse('people')) item('people', '人', Icons.people_outline),
+      // 最近開いたものは、履歴があるとき（または開いている間）だけメニューに出す。
+      if ((c.recents.isNotEmpty || page == 'recents') &&
+          shownInBrowse('recents'))
+        item('recents', '最近開いたもの', Icons.history),
+      // 記録に聞くは、本体が対応しているとき（または問いがあるとき）だけメニューに出す。
+      if ((repo?.intakeFeatures.ask == true ||
+              (repo?.asks.isNotEmpty ?? false) ||
+              page == 'ask') &&
+          shownInBrowse('ask'))
+        item('ask', '記録に聞く', Icons.question_answer_outlined),
+      // 調べてまとめるは、本体で有効にしているとき（または依頼があるとき）だけメニューに出す。
+      if ((repo?.intakeFeatures.research == true ||
+              (repo?.researches.isNotEmpty ?? false) ||
+              page == 'research') &&
+          shownInBrowse('research'))
+        item('research', '調べてまとめる', Icons.travel_explore),
+      // 文脈かごは、記録を入れたとき（または開いている間）だけメニューに出す。
+      if ((c.basket.ids.isNotEmpty || page == 'basket') &&
+          shownInBrowse('basket'))
+        item(
+          'basket',
+          c.basket.ids.isNotEmpty ? '文脈かご（${c.basket.ids.length}）' : '文脈かご',
+          Icons.shopping_basket_outlined,
+        ),
+    ];
+    return SafeArea(
+      right: false,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          // 低いウインドウ（横向きのスマートフォンなど）では、アプリの名前とボタンも一覧と一緒に流し、下の設定と反映の様子を
+          // いつも見えるようにする。
+          final low = box.maxHeight < (look.touch ? 520 : 440) * scale;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!low) ...top,
+              Expanded(
+                child: _navTiles(
+                  // 数は限られているので、画面の外の行も組み立てておく（キー操作や読み上げで、続けてたどれる）。
+                  SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (low) ...top,
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(side, 4, side, 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: rows,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              if (repo != null || c.location != null) ...[
+                // 上の一覧は流れるので、設定と反映の様子との境に線を引く。
+                Divider(height: 1, color: look.line),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(side, 6, side, 12),
+                  child: _navTiles(
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        item(
+                          'settings',
+                          '設定',
+                          Icons.settings_outlined,
+                          selectedIcon: Icons.settings,
+                        ),
+                        if (repo != null)
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: SyncButton(
+                                    key: const Key('nav-sync'),
+                                    state: reflectionNow(c),
+                                    selected: page == 'intake',
+                                    onPressed: (at) =>
+                                        openSync(at, drawer: drawer),
+                                  ),
+                                ),
+                              ),
+                              _lookButton(drawer: drawer),
+                            ],
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
       ),
     );
   }

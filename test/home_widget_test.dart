@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/home_widget.dart';
+import 'package:context_hub_client/core/intake_features.dart'
+    show unassignedScope;
 import 'package:context_hub_client/core/next_list.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/core/review_candidates.dart';
@@ -229,6 +231,27 @@ void main() {
     );
     expect(focused['counts'], startsWith('次の一手 3件'));
     expect((focused['lines'] as List).first, contains('要約に出た作業を進める'));
+  });
+
+  test('「今日の3つ」に選んだ、プロジェクト未定のAIの行も、件数に入れて行にも出す', () {
+    const seeds = [
+      Seed('写真を整理する', project: unassignedScope, kind: SeedKind.summary),
+      Seed('看板を借りる', project: unassignedScope, kind: SeedKind.summary, day: 2),
+    ];
+    final repo = HubRepository(nextSnapshot(nextVault(seeds))),
+        item = repo.unassignedItems.firstWhere(
+          (i) => i.key == seedKey(seeds, 0),
+        );
+    final content = homeWidgetContent(
+      repo,
+      settings: const HomeWidgetSettings(showText: true),
+      focus: const TodayFocus().add(TodayPick.unassigned(item)),
+    );
+    expect(content['counts'], startsWith('次の一手 1件'));
+    expect(
+      (content['lines'] as List).join(),
+      allOf(contains('写真を整理する'), isNot(contains('看板を借りる'))),
+    );
   });
 
   test('長い本文は切り、上限を超える内容は件数だけにする', () {

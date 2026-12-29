@@ -377,7 +377,14 @@ class SyncPanel extends StatelessWidget {
               ? 'ほかの端末で保存したものが、Mac miniの反映を待っています。'
               : now.others > 0
               ? '反映を待っているものはありません。ほかの端末の分など、片付いていないものが${now.others}件、「保存と反映」にあります。'
-              : now.clear && c.pending.isEmpty
+              : now.unreadable > 0
+              ? 'この版のアプリでは読めない依頼が${now.unreadable}件あります。同期が終わるのを待っても変わらなければ、アプリを更新してください。'
+              // 読み直しに失敗しているときや、読み切れていないときは、受け取ったと言い切らない。
+              : now.clear &&
+                    c.pending.isEmpty &&
+                    c.error == null &&
+                    c.captureWarning == null &&
+                    !(c.repository?.snapshot.limitReached ?? true)
               ? '書いたものは、ぜんぶMac miniが受け取っています。'
               : '反映を待っているものはありません。',
           key: const Key('sync-note'),

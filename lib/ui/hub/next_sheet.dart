@@ -1,11 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
 import '../../core/next_list.dart';
+import '../look/focus_block.dart';
 import '../look/icons.dart';
-import '../look/keep_in_view.dart';
 import '../look/look.dart';
 import '../notice_mirror.dart';
 import 'hub_view.dart';
@@ -30,6 +31,9 @@ extension HubNextSheet on HubViewState {
     }
 
     closeNextSheet = close;
+    final overlay = Overlay.of(context, rootOverlay: true);
+    // 閉じていく間は、最後に出していた中身のままにする（選んだ印を外した後の、空の中身を見せない）。
+    var shown = _sheetParts();
     await showModalBottomSheet<void>(
       context: context,
       // 下のタブも覆う（ほかのダイアログと同じ）。
@@ -41,11 +45,14 @@ extension HubNextSheet on HubViewState {
         route = ModalRoute.of(context);
         return NextSheet(
           redraw: Listenable.merge([c, nextRedraw]),
-          parts: _sheetParts,
+          parts: () => closeNextSheet == close ? shown = _sheetParts() : shown,
         );
       },
     );
     if (closeNextSheet == close) closeNextSheet = null;
+    if (overlay.mounted) _TapShield.over(overlay);
+    // キーボードでは、面を開く前に止まっていたところへ戻る。それが別の行の丸なら、続けて押したEnterで片付けないようにする。
+    WidgetsBinding.instance.addPostFrameCallback((_) => leaveMark());
     // 画面が広がって閉じたときは、同じ行を右の欄に出したままにする。
     if (mounted &&
         nextPicked != null &&
@@ -96,8 +103,7 @@ extension HubNextSheet on HubViewState {
     return (
       body: nextStack([
         ...nextDetail(row, list.today),
-        if (nextOpenedChoices(row, list.today) case final opened?)
-          KeepInView(key: ValueKey('sheet:$nextPaneOpen'), child: opened),
+        ?nextShownChoices(row, list.today),
         ...nextFooter(row),
       ]),
       operations: nextOperations(row),
@@ -176,5 +182,57 @@ class NextSheet extends StatelessWidget {
         ),
       );
     },
+  );
+}
+
+/// 面を閉じた直後の画面を、少しの間だけ覆って、押されたことを受け止める。「完了」や面の外を2回続けて押したときに、
+/// 2回目が下のタブや一覧の丸に届かないようにする（閉じ始めた面は、もう押されたことを受け止めない）。
+class _TapShield extends StatefulWidget {
+  const _TapShield({required this.done});
+  final VoidCallback done;
+
+  static void over(OverlayState overlay) {
+    late final OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (_) => _TapShield(
+        done: () => entry
+          ..remove()
+          ..dispose(),
+      ),
+    );
+    overlay.insert(entry);
+  }
+
+  @override
+  State<_TapShield> createState() => _TapShieldState();
+}
+
+class _TapShieldState extends State<_TapShield>
+    with SingleTickerProviderStateMixin {
+  late final _time = AnimationController(
+    vsync: this,
+    duration: kDoubleTapTimeout,
+    // 動きを減らす設定でも、覆う時間は変えない。
+    animationBehavior: AnimationBehavior.preserve,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _time.forward().whenComplete(() {
+      if (mounted) widget.done();
+    });
+  }
+
+  @override
+  void dispose() {
+    _time.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const Listener(
+    behavior: HitTestBehavior.opaque,
+    child: SizedBox.expand(),
   );
 }

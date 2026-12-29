@@ -356,6 +356,49 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('この版で読めない依頼があるときは、件数と確かめることを示す', (tester) async {
+      final (c, access) = await startNext(tester, _seeds);
+      final id = await send(tester, access, 0), raw = access.requests[id]!;
+      // 新しい版のアプリが、別の端末から書いた依頼。
+      access.requests[id] = raw.replaceFirst(
+        'item-resolution',
+        'item-brandnew',
+      );
+      expect(access.requests[id], isNot(raw));
+      await c.reload();
+      await tester.pumpAndSettle();
+      expect(c.repository!.intake, isEmpty);
+      await tester.tap(find.byKey(const Key('nav-sync')));
+      await tester.pumpAndSettle();
+      final note = tester
+          .widget<PhraseText>(find.byKey(const Key('sync-note')))
+          .data;
+      expect(note, contains('この版のアプリでは読めない依頼が1件あります。'));
+      expect(note, isNot(contains('ぜんぶMac miniが受け取っています')));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('読み直しに失敗した後は、ぜんぶ受け取ったとは言わない', (tester) async {
+      final (c, access) = await startNext(tester, _seeds);
+      final note = find.byKey(const Key('sync-note'));
+      Future<String> open() async {
+        await tester.tap(find.byKey(const Key('nav-sync')));
+        await tester.pumpAndSettle();
+        final text = tester.widget<PhraseText>(note).data!;
+        await tester.tapAt(const Offset(900, 60));
+        await tester.pumpAndSettle();
+        return text;
+      }
+
+      expect(await open(), contains('ぜんぶMac miniが受け取っています'));
+      access.broken = true;
+      await c.reload();
+      await tester.pumpAndSettle();
+      expect(c.error, isNotNull);
+      expect(await open(), isNot(contains('ぜんぶMac miniが受け取っています')));
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('長く反映がなければ、遅れていることと確かめることを示す', (tester) async {
       tester.view.physicalSize = const Size(1280, 1600);
       tester.view.devicePixelRatio = 1;

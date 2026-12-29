@@ -11,10 +11,12 @@ import '../../core/repository.dart';
 import '../look/buttons.dart';
 import '../look/focus_block.dart';
 import '../look/icons.dart';
+import '../look/keep_in_view.dart';
 import '../look/look.dart';
 import '../look/marks.dart';
 import '../look/phrase_text.dart';
 import '../look/row.dart';
+import '../look/selectable_phrase.dart';
 import '../look/tap.dart';
 import '../markdown_view.dart';
 import '../notice.dart';
@@ -123,13 +125,13 @@ extension HubNextPane on HubViewState {
       : nextDate(date, today, weekday: false);
 
   /// もとのメモの1件。押すと記録を開く。AIの作業の記録は、自分の文と読み違えないよう、頭にそう書く。
-  Widget _sourceView(NextSource source, {Key? key}) {
+  /// [name]は、自分のメモの読み上げでの呼び方。
+  Widget _sourceView(NextSource source, {Key? key, String name = 'もとのメモ'}) {
     final look = HubLook.of(context), size = look.touch ? 16.0 : 15.0;
     return HubTap(
       key: key,
       radius: 6,
-      label:
-          '${source.own ? 'もとのメモ' : 'AIの作業の記録'}: ${source.text}、${source.when}',
+      label: '${source.own ? name : 'AIの作業の記録'}: ${source.text}、${source.when}',
       onTap: () => leaveNext(() => open(source.recordId)),
       child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: look.touch ? 48 : 28),
@@ -162,12 +164,13 @@ extension HubNextPane on HubViewState {
   // ---- 右の欄の全体 ----
 
   Widget nextPane(NextList list, {required bool roomy}) {
-    final row = nextPickedRow(list),
-        // 何も選んでいないときは候補の行を並べる。行は左右へ少しはみ出させるので、その分だけ余白を減らす。
-        over = row == null
-            ? HubRow.overhang(HubLook.of(context))
-            : 0.0,
+    final row = nextPickedRow(list);
+    // 何も選んでいないときは候補の行を並べる。行は左右へ少しはみ出させるので、その分だけ余白を減らす。
+    final over = row == null ? HubRow.overhang(HubLook.of(context)) : 0.0,
         side = (roomy ? 24.0 : 20.0) - over;
+    // 出していた行が一覧から消えると、同じところに候補の丸が並ぶ。「完了」などを狙った1回で、候補を確定しないようにする。
+    if (row == null && nextPaneFilled) holdNext();
+    nextPaneFilled = row != null;
     return Semantics(
       container: true,
       explicitChildNodes: true,
@@ -177,10 +180,13 @@ extension HubNextPane on HubViewState {
         // 左の端からは、開いている行の文へ戻る。
         toLeft: () =>
             row == null ? nextMiddle.currentState?.enter() : focusNext(row.id),
+        home: nextCloseFocus,
         child: FocusBlock(
           child: SingleChildScrollView(
             // 別の行を選んだら、先頭から見せる。
             key: ValueKey('next-pane:${row?.id}'),
+            // 送るキー（PageDownなど）を受けるのは、まん中の一覧だけにする（Androidでは、両方が受けると例外になる）。
+            primary: false,
             padding: EdgeInsets.fromLTRB(
               side,
               (roomy ? 46 : 40) - (row == null ? 0 : _headInset),
@@ -190,9 +196,9 @@ extension HubNextPane on HubViewState {
             child: row == null
                 ? _idlePane(list)
                 : nextStack([
-                    ...nextDetail(row, list.today),
+                    ...nextDetail(row, list.today, close: nextCloseFocus),
                     ?nextOperations(row),
-                    ?nextOpenedChoices(row, list.today),
+                    ?nextShownChoices(row, list.today),
                     ...nextFooter(row),
                   ]),
           ),
@@ -274,8 +280,8 @@ extension HubNextPane on HubViewState {
 
   // ---- 選んだ行の中身 ----
 
-  /// 題・種類・もとのメモと、反映待ちの依頼・注意・付いている値。
-  List<Widget> nextDetail(NextRow row, String today) {
+  /// 題・種類・もとのメモと、反映待ちの依頼・注意・付いている値。[close]は、「閉じる」に止まるためのフォーカス。
+  List<Widget> nextDetail(NextRow row, String today, {FocusNode? close}) {
     final look = HubLook.of(context),
         item = row.item,
         project = row.project,
@@ -319,7 +325,7 @@ extension HubNextPane on HubViewState {
                                   onRecord: (id) => leaveNext(() => open(id)),
                                 ),
                               )
-                            : PhraseText(row.shown, style: title),
+                            : SelectablePhrase(row.shown, style: title),
                       ),
                       Wrap(
                         spacing: 12,
@@ -346,6 +352,7 @@ extension HubNextPane on HubViewState {
                 const SizedBox(width: 8),
                 IconButton(
                   key: const Key('pane-close'),
+                  focusNode: close,
                   tooltip: '閉じる',
                   constraints: BoxConstraints.tightFor(
                     width: look.iconBox,
@@ -369,7 +376,11 @@ extension HubNextPane on HubViewState {
             for (final s in near)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
-                child: _sourceView(s, key: const Key('near-record')),
+                child: _sourceView(
+                  s,
+                  key: const Key('near-record'),
+                  name: '最近のメモ',
+                ),
               ),
           ],
         ],
@@ -542,8 +553,9 @@ extension HubNextPane on HubViewState {
         item = row.item,
         tag = nextTag(row),
         source = row.source,
-        focus = c.today,
-        blocked = busy || c.composing;
+        focus = c.today;
+    // 保存や読み直しの間も押せる（終わるのを待って送る）。
+    final blocked = c.captureWarning != null || nextSending.contains(row.id);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -559,7 +571,7 @@ extension HubNextPane on HubViewState {
                 children: [
                   FilledButton(
                     key: const Key('pane-take'),
-                    onPressed: blocked || source == null
+                    onPressed: blocked || c.composing || source == null
                         ? null
                         : () => takeCandidate(row, chosen: true),
                     child: const Text('やることに確定'),
@@ -568,7 +580,7 @@ extension HubNextPane on HubViewState {
                     OutlinedButton(
                       key: Key('today-$tag'),
                       onPressed: () =>
-                          focus.full ? _todayFull() : _keepToday(row, item),
+                          focus.full ? todayFull() : _keepToday(row, item),
                       child: const Text('今日やる'),
                     ),
                 ],
@@ -584,7 +596,7 @@ extension HubNextPane on HubViewState {
                   child: HubLink(
                     'やらない',
                     key: const Key('pane-drop'),
-                    onPressed: busy
+                    onPressed: blocked
                         ? null
                         : () => dropCandidate(row, chosen: true),
                   ),
@@ -627,7 +639,9 @@ extension HubNextPane on HubViewState {
                   key: key,
                   size: look.small,
                   semanticLabel: '$labelとして外す',
-                  onPressed: busy ? null : () => excludeCandidate(row, reason),
+                  onPressed: blocked
+                      ? null
+                      : () => excludeCandidate(row, reason),
                 ),
             ],
           ),
@@ -638,13 +652,15 @@ extension HubNextPane on HubViewState {
   }
 
   /// 「今日の3つ」が埋まっているときに押したら、理由と、空ける場所を示す。
-  void _todayFull() => notice(
+  void todayFull() => notice(
     context,
     '今日の3つは、もう埋まっています。入れるには、先にどれかを外してください。',
     action: (
       label: 'ホームで見る',
       onPressed: () => leaveNext(() => widget.onNavigate('home')),
     ),
+    // 押した理由を読めればよいので、「取り消す」と同じ時間で消す（1つ外した後まで残さない）。
+    duration: undoNoticeDuration,
   );
 
   /// 候補を「今日の3つ」に選ぶ。選んだ行は、まん中の一覧に移る。
@@ -666,11 +682,9 @@ extension HubNextPane on HubViewState {
         tick = nextTick(row),
         dated = now.actions.any((a) => a.op == ItemOp.schedule),
         others = now.actions.any((a) => a.op != ItemOp.schedule);
+    // 片付ける依頼を送っている間は、続けて押したキーがほかの操作に届かないよう、どれも止める。
+    final free = !nextSending.contains(row.id);
     Widget icon(HubIcons data) => HubIcon(data, size: 20);
-    void toggle(String name) {
-      refresh(() => nextPaneOpen = nextPaneOpen == name ? null : name);
-      if (nextPaneOpen == 'more') unawaited(_loadPinned());
-    }
 
     final all = [
       HubOperation(
@@ -682,7 +696,7 @@ extension HubNextPane on HubViewState {
             ? '解決'
             : '完了',
         semanticLabel: tick?.label,
-        onPressed: tick?.run == null
+        onPressed: !free || tick?.run == null
             ? null
             : () => _leaving(row, () => tick!.run!()),
       ),
@@ -696,16 +710,18 @@ extension HubNextPane on HubViewState {
             ? '今日の3つは、もう埋まっています'
             : '今日やる（今日の3つに入れる）',
         selected: picked,
-        onPressed: () => !picked && focus.full
-            ? _todayFull()
-            : setToday(row.scope, item.key, !picked),
+        onPressed: !free
+            ? null
+            : () => !picked && focus.full
+                  ? todayFull()
+                  : setToday(row.scope, item.key, !picked),
       ),
       HubOperation(
         key: const Key('pane-due'),
         icon: icon(HubIcons.calendar),
         label: '期日',
         selected: nextPaneOpen == 'due',
-        onPressed: dated ? () => toggle('due') : null,
+        onPressed: free && dated ? () => _toggleChoices('due') : null,
       ),
       HubOperation(
         key: Key('${row.unassigned ? 'unassigned' : 'item'}-more-$tag'),
@@ -713,7 +729,7 @@ extension HubNextPane on HubViewState {
         label: 'ほか',
         semanticLabel: 'ほかの操作',
         selected: nextPaneOpen == 'more',
-        onPressed: others ? () => toggle('more') : null,
+        onPressed: free && others ? () => _toggleChoices('more') : null,
       ),
     ];
     // 文字を大きくしているときは、2つずつ2段に並べる。
@@ -740,13 +756,26 @@ extension HubNextPane on HubViewState {
     run();
   }
 
-  Future<void> _loadPinned() async {
+  /// 操作の中身（[name]は`due`か`more`）を開く。開いていれば畳む。
+  Future<void> _toggleChoices(String name) async {
+    refresh(() => nextPaneOpen = nextPaneOpen == name ? null : name);
+    if (nextPaneOpen != 'more') return;
     await c.loadItemOps();
     if (mounted) refresh(() {});
   }
 
+  /// 開いている操作の中身を、見えるところまで送って出す。
+  Widget? nextShownChoices(NextRow row, String today) =>
+      switch (_openedChoices(row, today)) {
+        final opened? => KeepInView(
+          key: ValueKey('choices:${row.id}:$nextPaneOpen'),
+          child: opened,
+        ),
+        null => null,
+      };
+
   /// 開いている操作の中身（「期日」か「ほか」）。
-  Widget? nextOpenedChoices(NextRow row, String today) {
+  Widget? _openedChoices(NextRow row, String today) {
     final item = row.item;
     if (item == null || nextPaneOpen == null || nextLeaving(row)) return null;
     final now = itemActionsOf(row.scope, item.key);
@@ -993,16 +1022,13 @@ extension HubNextPane on HubViewState {
         runSpacing: 4,
         children: [
           ?edit,
-          if (row.candidate && nextPaneOpen != 'more' && !nextLeaving(row))
+          if (row.candidate && !nextLeaving(row))
             HubLink(
-              'ほかの操作',
+              nextPaneOpen == 'more' ? 'ほかの操作を閉じる' : 'ほかの操作',
               key: Key(
                 '${row.unassigned ? 'unassigned' : 'item'}-more-${nextTag(row)}',
               ),
-              onPressed: () {
-                refresh(() => nextPaneOpen = 'more');
-                unawaited(_loadPinned());
-              },
+              onPressed: () => _toggleChoices('more'),
             ),
           if (itemNoteAvailable(row.scope, item))
             HubLink(

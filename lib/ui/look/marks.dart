@@ -166,7 +166,7 @@ class _RingButtonState extends State<RingButton> {
 
   void _press() {
     // 片付けると押せなくなるので、同じ行の文へ移してから行う。
-    if (focused) FocusAfterPress.of(context)?.requestFocus();
+    if (focused) RowLine.of(context)?.requestFocus();
     widget.onPressed!();
   }
 

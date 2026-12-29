@@ -148,7 +148,15 @@ final markCases = <MarkCase>[
     name: '定例の回',
     operation: 'item-occurrence',
     files: () => withRepeat(fixtureFiles(), 0),
-    call: (c, k) => c.requestItemOccurrence(projectId, k, 'done'),
+    call: (c, k) => c.requestItemOccurrence(
+      projectId,
+      k,
+      'done',
+      seenDue: c.repository!.projects[projectId]!.nowItems
+          .where((i) => i.key == k)
+          .firstOrNull
+          ?.due,
+    ),
     unsupported: 'Mac miniの本体が定例の回の完了に対応していません。本体を更新してください。',
     requested: scheduleRequested,
     waiting: resolution,

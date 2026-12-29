@@ -56,7 +56,7 @@ final _itemResolutionKind = _IntakeKind(
   apply: (repo, read, scan) =>
       repo._itemRequest(read.item, read.m, read.recordId),
   // 完了だけの報告は文を持たない。決めた理由・外した理由は、消えると書き直しになる。
-  words: (m) => _hasWords(m, const [
+  words: (m, _) => _hasWords(m, const [
     'note',
     'not_doing_line',
     'chosen',
@@ -141,7 +141,7 @@ final _itemOccurrenceKind = _IntakeKind(
 _IntakeKind _itemMarkKind(
   String operation, {
   required bool Function(Map<String, dynamic> m) valid,
-  required bool Function(Map<String, dynamic> m) words,
+  required bool Function(Map<String, dynamic> m, MarkdownDocument doc) words,
   required String Function(HubRepository repo, Map<String, dynamic> m) label,
   required String idField,
   required _ItemMarkRecords records,
@@ -236,7 +236,7 @@ final _itemContextsKind = _itemMarkKind(
 /// 次の一手・未解決に添える資料（変更後の全体。nullは外す）。
 final _itemReferencesKind = _itemMarkKind(
   'item-references',
-  words: (m) => m['references'] != null,
+  words: (m, _) => m['references'] != null,
   valid: (m) {
     final value = m['references'];
     if (!m.containsKey('references')) return false;
@@ -258,7 +258,7 @@ final _itemReferencesKind = _itemMarkKind(
 /// 連絡待ち（相手・頼んだ日。nullは外す）。
 final _itemWaitKind = _itemMarkKind(
   'item-wait',
-  words: (m) => _hasWords(m['waiting'], const ['who']),
+  words: (m, _) => _hasWords(m['waiting'], const ['who']),
   valid: (m) {
     final value = m['waiting'];
     return m.containsKey('waiting') &&
@@ -310,7 +310,7 @@ final _itemSomedayKind = _itemMarkKind(
 );
 
 /// 手順の依頼に、今までになかった手順の文があるか。「ここまで済み」を進めただけなら、文は前の記録に残っている。
-bool _newSteps(Map<String, dynamic> m) {
+bool _newSteps(Map<String, dynamic> m, MarkdownDocument _) {
   final known = {...?ItemSteps.tryParse(m['expected'])?.items};
   return ItemSteps.tryParse(m['steps'])?.items.any((s) => !known.contains(s)) ??
       false;
@@ -378,7 +378,7 @@ bool _progressShape(Object? v) =>
 /// 取りかかり中（変更後の全体と、本人が見ていた今の印）。
 final _itemProgressKind = _itemMarkKind(
   'item-progress',
-  words: (m) =>
+  words: (m, _) =>
       _hasWords(m['progress'], const ['note']) &&
       (m['progress'] as Map)['note'] !=
           (m['expected'] is Map ? (m['expected'] as Map)['note'] : null),
@@ -436,7 +436,7 @@ bool _promiseShape(Object? v) =>
 /// 頼まれたこと（相手と頼まれた日。nullは外す）。相手の名前は依頼の一覧に出す（端末の中だけ）。
 final _itemPromiseKind = _itemMarkKind(
   'item-promise',
-  words: (m) => _hasWords(m['promise'], const ['who']),
+  words: (m, _) => _hasWords(m['promise'], const ['who']),
   valid: (m) => m.containsKey('promise') && _promiseShape(m['promise']),
   label: (repo, m) {
     final value = m['promise'];
@@ -465,7 +465,7 @@ bool _delegationShape(Object? v) =>
 /// AIに任せる（nullは外す）。
 final _itemDelegationKind = _itemMarkKind(
   'item-delegation',
-  words: (m) => _hasWords(m['delegation'], const ['to', 'note']),
+  words: (m, _) => _hasWords(m['delegation'], const ['to', 'note']),
   valid: (m) =>
       m.containsKey('delegation') && _delegationShape(m['delegation']),
   label: (repo, m) {
@@ -547,7 +547,7 @@ final _itemAnswerKind = _IntakeKind(
     read.received = timestamp(ack['received_at']);
   },
   apply: (repo, read, scan) => repo._answerRequest(read.item, read),
-  words: (m) => m['action'] != 'dismiss',
+  words: (m, _) => m['action'] != 'dismiss',
 );
 
 /// 期日の依頼の繰り返し（定例）。日にちの指定（day）は本体が期日から決めるので、依頼には含めない。
@@ -609,7 +609,7 @@ final _itemMilestoneKind = _itemMarkKind(
 /// 未解決に並べる選択肢（変更後の並びの全体。nullは外す）。文字数の上限は対応表で変わりうるので、ここでは数と形を確かめる。
 final _itemOptionsKind = _itemMarkKind(
   'item-options',
-  words: (m) => m['options'] != null,
+  words: (m, _) => m['options'] != null,
   valid: (m) {
     final v = m['options'];
     if (!m.containsKey('options')) return false;
@@ -706,7 +706,7 @@ final _itemDecisionCheckKind = _IntakeKind(
   resultInput: false,
   apply: (repo, read, scan) =>
       repo._decisionCheckRequest(read.item, read.m, read.recordId),
-  words: (m) => _hasWords(m, const ['note']),
+  words: (m, _) => _hasWords(m, const ['note']),
 );
 
 /// 決めたことの一覧へ入れる・外す依頼と、前に決めた問いと似ている未解決への返事（考え直す・別の問い・前の結論のまま）。

@@ -141,23 +141,53 @@ String intakeStateLabel(String state) => switch (state) {
 };
 
 /// 依頼の見出し（「何の依頼: 中身」）を、中身と、何の依頼かに分ける。中身だけの見出し（メモなど）では、[kind]をnullにする。
+/// 中身の頭の区分の語（「本人が追加: 」など）は、画面の行と同じく外す。
 ({String text, String? kind}) intakeParts(IntakeStatus status) {
-  final title = status.title, at = title.indexOf(': ');
+  final title = status.title, at = _kindEnd(title);
   if (at <= 0 ||
       (status.operation == 'capture' &&
           !title.startsWith('次の一手への追加') &&
-          !title.startsWith('未解決への追加'))) {
+          !title.startsWith('未解決への追加') &&
+          !title.startsWith('資料として保存'))) {
     return (text: title, kind: null);
   }
+  var text = title.substring(at + 2);
+  for (final label in const [actionLabel, questionLabel]) {
+    if (text.startsWith(label)) text = text.substring(label.length);
+  }
   return (
-    text: title.substring(at + 2),
-    kind: title.substring(0, at).replaceFirst(RegExp(r'(の?依頼|報告)$'), ''),
+    text: text,
+    kind: title
+        .substring(0, at)
+        .replaceFirst(RegExp(r'(の?依頼|報告)(?=（[^（）]*）$|$)'), ''),
   );
 }
 
-/// 失敗したときに次にすること。
-String? intakeNextStep(String state) => switch (state) {
-  'rejected' => '次に: 理由を読み、必要なら元の画面から操作し直してください。この依頼は「取り下げる」で片付けられます。',
+/// 見出しの、何の依頼かと中身の区切り（「: 」）の位置。「連絡待ちの依頼（相手: 佐藤）」や「「A: 案」にして解決する報告」のように、
+/// かっこの中にあるものは数えない。なければ-1。
+int _kindEnd(String title) {
+  var depth = 0;
+  for (var i = 0; i < title.length; i++) {
+    switch (title[i]) {
+      case '（' || '「':
+        depth++;
+      case '）' || '」':
+        if (depth > 0) depth--;
+      case ':' when depth == 0 && title.startsWith(': ', i):
+        return i;
+    }
+  }
+  return -1;
+}
+
+/// 失敗したときに次にすること。[removable]は、この端末から取り下げられる依頼か（ほかの端末の依頼には「取り下げる」が出ない）。
+String? intakeNextStep(
+  String state, {
+  required bool removable,
+}) => switch (state) {
+  'rejected' =>
+    '次に: 理由を読み、必要なら元の画面から操作し直してください。'
+        '${removable ? 'この依頼は「取り下げる」で片付けられます。' : 'この依頼は、保存した端末の「取り下げる」で片付けられます。'}',
   'conflict' ||
   'unknown' => '次に: 同期が終わるのを待って再読込してください。続くときはMac miniの同期を確認してください。',
   'failed' => '次に: Mac miniの本体が動いているか確認してください。元のメモは残っています。',

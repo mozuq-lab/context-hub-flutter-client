@@ -568,7 +568,9 @@ void main() {
     await t.pumpAndSettle();
     expect(c.repository!.intakeFeatures.projectFirstAction, isFalse);
     expect(find.byKey(Key('unassigned-take-$tag')), findsOneWidget);
-    expect(find.byKey(Key('unassigned-more-$tag')), findsNothing);
+    // 開いたままの「ほかの操作」の中からも、なくなる。
+    expect(find.byKey(const Key('pane-more-choices')), findsOneWidget);
+    expect(find.byKey(Key('unassigned-new-project-$tag')), findsNothing);
     expect(t.takeException(), isNull);
   });
 

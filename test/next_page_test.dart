@@ -7,8 +7,8 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/hub/next_row.dart' show nextDate;
 import 'package:context_hub_client/ui/look/buttons.dart';
+import 'package:context_hub_client/ui/look/look.dart';
 import 'package:context_hub_client/ui/look/row.dart';
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -49,7 +49,8 @@ Future<void> _escape(WidgetTester tester) async {
 }
 
 void main() {
-  final undo = find.widgetWithText(SnackBarAction, '取り消す');
+  final undo = find.widgetWithText(SnackBarAction, '取り消す'),
+      mac = TargetPlatformVariant.only(TargetPlatform.macOS);
 
   group('右の欄', () {
     const seeds = [
@@ -556,6 +557,83 @@ void main() {
       expect(find.text('次の会の議題'), findsOne);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('重なる日が未解決だけでも、押すとその日の中身を出し、「ありません」とは言わない', (tester) async {
+      final busy = _day(2),
+          asked = [
+            const Seed('期日のない行'),
+            for (var i = 0; i < 3; i++)
+              Seed('決めること$i', kind: SeedKind.question, marks: dueMark(busy)),
+          ];
+      await startNext(
+        tester,
+        asked,
+        size: _phone,
+        change: (files) => withDueLoad(files, maxItems: 2),
+      );
+      await press(tester, find.byKey(Key('next-due-load-$busy')));
+      expect(find.byKey(const Key('next-due-rest')), findsOne);
+      expect(find.byKey(const Key('effort-filter-empty')), findsNothing);
+      for (var i = 0; i < 3; i++) {
+        expect(find.text('決めること$i'), findsOne);
+      }
+      expect(find.text('期日のない行'), findsNothing);
+      await press(tester, find.byKey(const Key('next-day-clear')));
+      expect(find.text('期日のない行'), findsOne);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('重なる日を手間でも絞ると、ほかに数えているものも手間の合うものだけにする', (tester) async {
+      final busy = _day(2),
+          mixed = [
+            Seed('電話する', marks: {...dueMark(busy), 'effort': 'quick'}),
+            Seed('半日かかる', marks: {...dueMark(busy), 'effort': 'half-day'}),
+            Seed(
+              'すぐ決めること',
+              kind: SeedKind.question,
+              marks: {...dueMark(busy), 'effort': 'quick'},
+            ),
+            Seed(
+              'じっくり決めること',
+              kind: SeedKind.question,
+              marks: {...dueMark(busy), 'effort': 'half-day'},
+            ),
+          ];
+      await startNext(
+        tester,
+        mixed,
+        change: (files) => withDueLoad(files, maxItems: 2),
+      );
+      await press(tester, find.byKey(Key('next-due-load-$busy')));
+      expect(find.text('じっくり決めること'), findsOne);
+      await press(tester, find.byKey(const Key('effort-filter-quick')));
+      expect(find.text('電話する'), findsOne);
+      expect(find.text('半日かかる'), findsNothing);
+      expect(find.text('すぐ決めること'), findsOne);
+      expect(find.text('じっくり決めること'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('絞っている間に開いて見せている折り畳みも、押せば畳める', (tester) async {
+      final day = _day(2),
+          rows = [
+            Seed(
+              '毎週の片付け',
+              marks: dueMark(day, repeat: {'unit': 'week', 'every': 1}),
+            ),
+            Seed('その日の用事', marks: dueMark(day)),
+          ];
+      await startNext(tester, rows, size: _phone);
+      final fold = find.byKey(const Key('next-routines')),
+          routine = find.text('毎週の片付け');
+      await press(tester, find.byKey(Key('next-day-$day')));
+      expect(routine, findsOne);
+      await press(tester, fold);
+      expect(routine, findsNothing);
+      await press(tester, fold);
+      expect(routine, findsOne);
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('並べ方', () {
@@ -646,24 +724,109 @@ void main() {
   group('行', () {
     const seeds = [Seed('掲示の文面を決める'), Seed('庭の柵を直す', kind: SeedKind.summary)];
 
-    testWidgets('重ねたときだけ「今日やる」を出し、埋まっていれば押せない', (tester) async {
+    testWidgets('重ねたときだけ「今日やる」を出し、続けて押しても、選んだばかりの行は外さない', (tester) async {
       final (c, access) = await startNext(tester, seeds);
       final quick = find.byKey(Key('today-hover-${seedTag(seeds, 0)}')),
           row = find.byKey(Key('next-row-${seedTag(seeds, 0)}'));
       expect(quick, findsNothing);
-      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
-      await mouse.addPointer(location: Offset.zero);
-      addTearDown(mouse.removePointer);
-      await mouse.moveTo(tester.getCenter(row));
-      await tester.pumpAndSettle();
+      await hover(tester, row);
       expect(quick, findsOne);
-      await tester.tap(quick);
+      final at = tester.getCenter(quick);
+      await tester.tapAt(at);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tapAt(at);
       await tester.pumpAndSettle();
       expect(c.today.picked(seedKey(seeds, 0)), isTrue);
       expect(access.requests, isEmpty);
       // 選んだ行には出さず、選んだことを行に示す。
       expect(quick, findsNothing);
       expect(find.descendant(of: row, matching: find.text('今日')), findsOne);
+      expect(tester.takeException(), isNull);
+    }, variant: mac);
+
+    testWidgets('埋まっているときに「今日やる」を押すと、理由と空ける場所を示す', (tester) async {
+      const four = [Seed('一つ目'), Seed('二つ目'), Seed('三つ目'), Seed('四つ目')];
+      final (c, _) = await startNext(tester, four);
+      for (var i = 0; i < 3; i++) {
+        await c.setToday('context-hub', seedKey(four, i), true);
+      }
+      await settleRows(tester);
+      await hover(tester, find.byKey(Key('next-row-${seedTag(four, 3)}')));
+      await tester.tap(find.byKey(Key('today-hover-${seedTag(four, 3)}')));
+      await tester.pumpAndSettle();
+      expect(c.today.picks, hasLength(3));
+      expect(noticeText(tester), startsWith('今日の3つは、もう埋まっています。'));
+      // 押しても、行の中身は開かない。
+      expect(find.byKey(const Key('pane-close')), findsNothing);
+      await tester.tap(find.text('ホームで見る'));
+      await tester.pumpAndSettle();
+      expect(topTitle(tester), 'ホーム');
+      expect(tester.takeException(), isNull);
+    }, variant: mac);
+
+    testWidgets('指で押す端末では、マウスをつないでも、行の文を隠す「今日やる」は出さない', (tester) async {
+      await startNext(tester, seeds);
+      await hover(tester, find.byKey(Key('next-row-${seedTag(seeds, 0)}')));
+      expect(find.byKey(Key('today-hover-${seedTag(seeds, 0)}')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('相手や先待ちを右に出す行でも、期日は文の下に添え、過ぎていれば朱で示す', (tester) async {
+      Map<String, Object?> mark(String name, String key, String who) => {
+        name: {'id': '$key-${'1' * 26}', 'since': _day(-3), who: '相手の人'},
+      };
+      const before = [Seed('先のもの'), Seed('先を待つもの')];
+      final rows = [
+        before[0],
+        Seed(
+          before[1].text,
+          marks: {
+            ...dueMark(_day(-2), firmness: 'firm'),
+            'after': {
+              'id': 'BLK-${'1' * 26}',
+              'items': [
+                {
+                  'project_id': 'context-hub',
+                  'item_key': seedKey(before, 0),
+                  'section': 'next',
+                  'text': '先のもの',
+                  'input_id': seedInput(0),
+                },
+              ],
+            },
+          },
+        ),
+        Seed(
+          '返事を待つもの',
+          marks: {
+            ...mark('waiting', 'WAIT', 'who'),
+            ...dueMark(_day(-2), firmness: 'firm'),
+          },
+        ),
+        Seed(
+          '任せたもの',
+          marks: {...mark('delegation', 'DELEG', 'to'), ...dueMark(_day(9))},
+        ),
+      ];
+      final (c, _) = await startNext(tester, rows, size: _wide);
+      expect(c.repository!.warnings, isEmpty);
+      final look = HubLook.of(tester.element(find.byType(HubRow).first));
+      for (final (index, right, due, late) in [
+        (1, '先待ち', '期日 2日過ぎ（必ず）', true),
+        (2, '相手の人・3日前から', '期日 2日過ぎ（必ず）', true),
+        (3, '相手の人・3日前から', '期日 ${nextDate(_day(9), hubToday())}', false),
+      ]) {
+        final row = find.byKey(Key('next-row-${seedTag(rows, index)}'));
+        expect(
+          find.descendant(of: row, matching: find.text(right)),
+          findsOne,
+          reason: rows[index].text,
+        );
+        final shown = tester.widget<Text>(
+          find.descendant(of: row, matching: find.text(due)),
+        );
+        expect(shown.style?.color == look.shu, late, reason: rows[index].text);
+      }
       expect(tester.takeException(), isNull);
     });
 

@@ -900,11 +900,13 @@ extension HubControllerItemMarks on HubController {
   }
 
   /// 定例の項目の今の回を完了する（done）・見送る（skip）依頼を保存する。確認した回の期日を添え、本体が次の回へ進める。
+  /// [seenDue]は本人が見ていた回の期日。読み直した今の回と違えば依頼しない（ほかの端末で片付けた後に、次の回まで片付けない）。
   Future<CaptureResult> requestItemOccurrence(
     String projectId,
     String itemKey,
-    String action,
-  ) {
+    String action, {
+    required String? seenDue,
+  }) {
     if (!occurrenceActions.contains(action)) {
       throw StateError('項目と操作を確認してください。');
     }
@@ -912,6 +914,13 @@ extension HubControllerItemMarks on HubController {
       _markOccurrence,
       projectId,
       itemKey,
+      check: (parsed, found) {
+        if (found.due != seenDue) {
+          throw StateError(
+            'この定例の期日が変わっていました（ほかの端末で片付けたときなど）。新しい期日を確かめてから、もう一度押してください。',
+          );
+        }
+      },
       current: (found) => found.repeating,
       // 確認した回（期日）と日付の記録を含め、同じ回への同じ操作の再試行だけを同じ操作として扱う。
       key: (parsed, found) => '${found.due}/$action/${found.scheduleId ?? '-'}',

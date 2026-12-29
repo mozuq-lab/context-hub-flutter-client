@@ -43,6 +43,7 @@ final _somedayReviewKind = _IntakeKind(
   },
   apply: (repo, read, scan) =>
       repo._somedayReviewRequest(read.item, read.m, read.recordId),
+  words: _noWords,
 );
 
 /// 週次レビューを見直した報告。本文は空で、見直した日だけを送る。
@@ -57,6 +58,7 @@ final _weeklyReviewKind = _IntakeKind(
   },
   apply: (repo, read, scan) =>
       repo._weeklyReviewRequest(read.item, read.recordId),
+  words: _noWords,
 );
 
 /// 1日の締め（本文は明日へのひとこと。なければ空）と、表示中のひとことを消す依頼（本文は空）。
@@ -107,6 +109,7 @@ final _dayCloseKind = _IntakeKind(
           : '締めをMac miniが記録しました。';
     }
   },
+  words: _bodyWords,
 );
 
 /// 月・年のひとことを残す依頼（本文がひとこと。空なら、前に書いたひとことを消す）。
@@ -128,6 +131,7 @@ final _periodNoteKind = _IntakeKind(
   },
   apply: (repo, read, scan) =>
       repo._periodNoteRequest(read.item, read.m['period'], read.recordId),
+  words: _bodyWords,
 );
 
 /// 2つのアイデアを束ねる・別の話とする依頼。同じ組への判断は最後の依頼だけが有効なので、反映待ちは読み終えてから決める。
@@ -160,6 +164,7 @@ final _ideaLinkKind = _IntakeKind(
   },
   apply: (repo, read, scan) =>
       scan.ideaLinks.add((read.item, read.m, read.recordId)),
+  words: _noWords,
 );
 
 /// 今週の気づきへの反応（反応を外す依頼も含む）。反映待ちは読み終えてからまとめて決める。
@@ -189,4 +194,5 @@ final _insightReactionKind = _IntakeKind(
   },
   apply: (repo, read, scan) =>
       scan.reactions.add((read.item, read.m, read.recordId)),
+  words: _noWords,
 );

@@ -159,7 +159,10 @@ extension HubIntake on HubViewState {
                   status.title,
                   timeLabel(status.at),
                   if (status.detail.isNotEmpty) status.detail,
-                  ?intakeNextStep(status.state),
+                  ?intakeNextStep(
+                    status.state,
+                    removable: c.canWithdraw(status),
+                  ),
                 ].join('\n'),
                 style: const TextStyle(height: 1.7),
               ),

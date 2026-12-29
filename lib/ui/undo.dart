@@ -49,6 +49,7 @@ String settledNotice(NowItemRef item, String action, {String? reason}) {
 /// [reported]は、項目を欄から外す報告のときに渡す（受け取られた後は「未解決に戻す」を聞く）。
 /// [also]は、同じ操作で先に保存した依頼。「取り消す」で一緒に取り下げる。
 /// [undone]は、取り消せた後に行うこと（書いた文を欄へ戻すなど）。文を返すと、既定の案内の代わりに出す。
+/// 取り消す間にVaultが切り替わっていても呼ぶので、中では、操作を始めたときのVaultのものだけに触る。
 void requestNotice(
   BuildContext context,
   HubController c,
@@ -109,25 +110,25 @@ Future<void> _undo(
   if (!context.mounted || vaultSwitched(context, c, vault)) return;
   var withdrawn = 0, reportTaken = false;
   Object? failure;
+  String? failed;
   for (final (i, id) in requests.indexed) {
+    // 前の依頼を取り消す間にVaultが切り替わっていたら、残りには触らない。
+    if (i > 0 && vaultSwitched(context, c, vault)) return;
     try {
       await c.withdrawRequest(id);
       withdrawn++;
     } catch (e) {
-      failure ??= e;
+      if (failure == null) (failure, failed) = (e, id);
       // 項目を外す報告を取り下げられなければ、一緒に送った依頼だけを取り下げない。
       if (reported != null && i == 0) {
         reportTaken = e is RequestTakenError;
+        if (!context.mounted) return;
         break;
       }
     }
-    if (!context.mounted || vaultSwitched(context, c, vault)) return;
+    if (!context.mounted) return;
   }
-  if (!context.mounted || vaultSwitched(context, c, vault)) return;
-  if (reported != null && reportTaken) {
-    await _afterTaken(context, c, reported, vault);
-    return;
-  }
+  // 取り消せていれば、読み直しの間にVaultが切り替わっていても、書いた文を戻して知らせる（消したのに「止めました」と言わない）。
   if (failure == null) {
     notice(
       context,
@@ -138,9 +139,16 @@ Future<void> _undo(
     );
     return;
   }
+  if (vaultSwitched(context, c, vault)) return;
+  if (reported != null && reportTaken) {
+    await _afterTaken(context, c, reported, vault);
+    return;
+  }
+  final left = c.repository?.intake.where((s) => s.id == failed).firstOrNull;
   final reason = failure is RequestTakenError
       ? takenNotice
-      : '${HubController.message(failure)}「保存と反映」からも取り下げられます。';
+      : '${HubController.message(failure)}'
+            '${left != null && c.canWithdraw(left) ? '「保存と反映」からも取り下げられます。' : ''}';
   notice(
     context,
     withdrawn == 0

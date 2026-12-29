@@ -771,7 +771,12 @@ extension HubItemActions on HubViewState {
       if (ok != true || !mounted) return;
     }
     try {
-      final result = await c.requestItemOccurrence(projectId, item.key, action);
+      final result = await c.requestItemOccurrence(
+        projectId,
+        item.key,
+        action,
+        seenDue: item.due,
+      );
       if (mounted) {
         final today = hubToday(),
             next = nextOccurrenceDue(item.due!, item.repeat!, today);

@@ -30,7 +30,8 @@ enum HubRowShape {
   }
 }
 
-/// 重ねたとき（キーボードでは行を選んだとき）だけ、行の右に出す操作。
+/// 重ねたとき（キーボードでは行を選んだとき）だけ、行の右に出す操作。指で押す端末では、マウスをつないでいても出さない
+/// （日付のない行に空けておく場所がなく、文の終わりを隠すため。同じ操作は、行を押した先にある）。
 typedef HubRowQuick = ({
   Key? key,
   HubIcons icon,
@@ -54,6 +55,7 @@ class HubRow extends StatefulWidget {
     this.when,
     this.wideWhen = false,
     this.late = false,
+    this.due,
     this.note,
     this.fresh = false,
     this.picked = false,
@@ -85,6 +87,9 @@ class HubRow extends StatefulWidget {
 
   /// 期日が過ぎたもの（日付を朱で示す）。
   final bool late;
+
+  /// 日付の列をほかの語（「田中・3日前から」など）に使っている行の期日。文の下に添える。
+  final ({String text, bool late})? due;
 
   /// 文の下に添える小さな1行。
   final String? note;
@@ -138,15 +143,17 @@ class _HubRowState extends State<HubRow> {
     final look = HubLook.of(context),
         w = widget,
         scale = MediaQuery.textScalerOf(context).scale(10) / 10,
-        quick = w.quick != null && (hovered || inside && keyboardMoves);
+        quick =
+            w.quick != null &&
+            !look.touch &&
+            (hovered || inside && keyboardMoves);
     final number = look.numberStyle.copyWith(
       color: w.late ? look.shu : look.sub,
     );
     final columns = w.shape == HubRowShape.columns,
-        below = w.shape == HubRowShape.below,
-            // 日付の列がない置き方では、重ねて出す操作を印だけにして、文の右に場所を空けておく（文の終わりを隠さないように）。
-            reserve =
-            below && w.quick != null && !look.touch;
+        below = w.shape == HubRowShape.below;
+    // 日付の列がない置き方では、重ねて出す操作を印だけにして、文の右に場所を空けておく（文の終わりを隠さないように）。
+    final reserve = below && w.quick != null && !look.touch;
     // 文の下に、小さく添えるもの。
     final small = [
       if (w.fresh)
@@ -166,6 +173,13 @@ class _HubRowState extends State<HubRow> {
             const SizedBox(width: 4),
             Flexible(child: Text('今日', style: look.noteStyle)),
           ],
+        ),
+      if (w.due case final due?)
+        Text(
+          due.text,
+          style: look.numberStyle.copyWith(
+            color: due.late ? look.shu : look.sub,
+          ),
         ),
       if ([?w.note, if (!columns) ?w.project].join('・') case final line
           when line.isNotEmpty)
@@ -247,7 +261,7 @@ class _HubRowState extends State<HubRow> {
       children: [
         Padding(
           padding: EdgeInsets.only(left: look.touch ? 0 : 2),
-          child: FocusAfterPress(node: _line, child: w.mark),
+          child: w.mark,
         ),
         Expanded(
           child: Column(
@@ -296,7 +310,7 @@ class _HubRowState extends State<HubRow> {
       ],
     );
     final radius = Radius.circular(look.r1);
-    return MouseRegion(
+    final whole = MouseRegion(
       onEnter: (_) => setState(() => hovered = true),
       onExit: (_) => setState(() => hovered = false),
       child: Focus(
@@ -373,5 +387,6 @@ class _HubRowState extends State<HubRow> {
         ),
       ),
     );
+    return RowLine(node: _line, child: whole);
   }
 }

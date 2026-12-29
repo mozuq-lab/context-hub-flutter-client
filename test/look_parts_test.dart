@@ -4,9 +4,12 @@ import 'package:context_hub_client/ui/look/icons.dart';
 import 'package:context_hub_client/ui/look/keep_in_view.dart';
 import 'package:context_hub_client/ui/look/look.dart';
 import 'package:context_hub_client/ui/look/marks.dart';
+import 'package:context_hub_client/ui/look/phrase_text.dart';
 import 'package:context_hub_client/ui/look/row.dart';
+import 'package:context_hub_client/ui/look/selectable_phrase.dart';
 import 'package:context_hub_client/ui/look/tap.dart';
 import 'package:context_hub_client/ui/theme.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -142,6 +145,75 @@ void main() {
       expect(tester.takeException(), isNull);
     }, variant: _android);
   });
+
+  testWidgets('写せる文は、折り返しのために入れた幅のない文字を写さず、Tabでは止まらない', (tester) async {
+    const words = '町内会の集まりの会場を予約してから、案内を配る';
+    await tester.runAsync(Phrases.load);
+    addTearDown(Phrases.unload);
+    final copied = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied.add((call.arguments as Map)['text'] as String);
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await tester.pumpWidget(
+      _host(
+        Column(
+          children: [
+            TextButton(onPressed: () {}, child: const Text('前')),
+            const SelectablePhrase(words, style: TextStyle(fontSize: 20)),
+            TextButton(onPressed: () {}, child: const Text('後')),
+          ],
+        ),
+      ),
+    );
+    // 画面に出している文には、文節で折り返すための文字が入っている。
+    final shown = tester.widget<RichText>(
+      find.descendant(
+        of: find.byType(PhraseText),
+        matching: find.byType(RichText),
+      ),
+    );
+    expect(shown.text.toPlainText(), isNot(words));
+    final rect = tester.getRect(find.byType(PhraseText)),
+        mouse = await tester.startGesture(
+          rect.topLeft + const Offset(1, 8),
+          kind: PointerDeviceKind.mouse,
+        );
+    await tester.pump(const Duration(milliseconds: 100));
+    await mouse.moveTo(rect.bottomRight - const Offset(1, 8));
+    await tester.pump();
+    await mouse.up();
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+    await tester.pumpAndSettle();
+    expect(copied, [words]);
+
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    final visited = <String>[];
+    for (var i = 0; i < 2; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      final button = FocusManager.instance.primaryFocus!.context!
+          .findAncestorWidgetOfExactType<TextButton>();
+      visited.add((button?.child as Text?)?.data ?? '文');
+    }
+    expect(visited, ['前', '後']);
+    expect(tester.takeException(), isNull);
+  }, variant: _mac);
 
   group('14日の帯', () {
     final days = <HubStripDay>[

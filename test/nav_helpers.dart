@@ -67,5 +67,11 @@ Future<void> openCandidates(WidgetTester tester) async {
   await tester.ensureVisible(entry);
   await tester.pumpAndSettle();
   await tester.tap(entry);
+  await settleRows(tester);
+}
+
+/// 行の並びが変わった直後は、続けて押した1回が別の行に当たらないよう、丸などを受けない。その間を過ぎるまで待つ。
+Future<void> settleRows(WidgetTester tester) async {
   await tester.pumpAndSettle();
+  await tester.pump(HubViewState.shiftHold);
 }

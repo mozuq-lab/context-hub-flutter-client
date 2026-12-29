@@ -15,6 +15,7 @@ class DayStrip extends StatelessWidget {
     required this.days,
     required this.selected,
     required this.onChanged,
+    this.gutter = 0,
     this.edge = 0,
   });
   final List<HubStripDay> days;
@@ -25,7 +26,10 @@ class DayStrip extends StatelessWidget {
   /// 押した日。選んでいる日をもう一度押すとnull。
   final ValueChanged<String?> onChanged;
 
-  /// 横に流して並べるときに、画面の端まで続けて見せるための左右の余白。
+  /// 左右に空ける余白。横に流して並べるときは、ここまで使って流す（余白に見えている日も押せるように）。
+  final double gutter;
+
+  /// 横に流して並べるときに、余白に足して空ける、先頭と末尾の幅。
   final double edge;
 
   @override
@@ -36,11 +40,12 @@ class DayStrip extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, box) {
           // 14日が1列に収まれば等分に、収まらなければ横に流す。
-          final least = (look.touch ? 48.0 : 32.0) * scale,
-              fits = !look.touch && box.maxWidth >= least * days.length,
+          final room = box.maxWidth - gutter * 2,
+              least = (look.touch ? 48.0 : 32.0) * scale,
+              fits = !look.touch && room >= least * days.length,
               circle = (look.touch
                   ? 34.0
-                  : box.maxWidth >= 36 * days.length
+                  : room >= 36 * days.length
                   ? 30.0
                   : 26.0);
           Widget day(HubStripDay d, {double? width}) => SizedBox(
@@ -54,14 +59,16 @@ class DayStrip extends StatelessWidget {
             ),
           );
           if (fits) {
-            return Row(
-              children: [for (final d in days) Expanded(child: day(d))],
+            return Padding(
+              padding: EdgeInsets.symmetric(horizontal: gutter),
+              child: Row(
+                children: [for (final d in days) Expanded(child: day(d))],
+              ),
             );
           }
           return SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.none,
-            padding: EdgeInsets.symmetric(horizontal: edge),
+            padding: EdgeInsets.symmetric(horizontal: gutter + edge),
             child: Row(children: [for (final d in days) day(d, width: least)]),
           );
         },

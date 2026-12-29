@@ -175,7 +175,7 @@ extension HubControllerOtherRequests on HubController {
       }
       if (!const ['waiting', 'rejected'].contains(status.state)) {
         // 食い違い・新しい形式の受付は、反映を確かめられないので、受け取られた依頼とは分ける。
-        throw status.state == 'accepted'
+        throw const ['accepted', 'organized', 'failed'].contains(status.state)
             ? RequestTakenError()
             : StateError(RequestTakenError.text);
       }

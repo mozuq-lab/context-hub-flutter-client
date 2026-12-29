@@ -427,7 +427,7 @@ extension HubRepositoryIntake on HubRepository {
           title: kind.title(this, read),
           at: timestamp(m['occurred_at']),
           operation: m['operation'] as String,
-          written: kind.words?.call(m) ?? true,
+          written: kind.words?.call(m, doc) ?? true,
         );
         final ackPath = '90_system/intake/$id.json',
             ackRaw = snapshot.files[ackPath];

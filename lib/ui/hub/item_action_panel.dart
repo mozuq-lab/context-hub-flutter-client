@@ -170,7 +170,12 @@ class _ItemActionPanelState extends State<ItemActionPanel> {
     if (mounted) setState(() {});
   }
 
-  void _noticed(String text, NoticeAction? action, Duration? _) {
+  void _noticed(
+    String text,
+    NoticeAction? action,
+    Duration? duration,
+    Future<void> closed,
+  ) {
     if (!mounted) return;
     setState(() {
       _result = text;

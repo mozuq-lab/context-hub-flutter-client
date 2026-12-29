@@ -9,6 +9,7 @@ import 'package:context_hub_client/ui/app.dart';
 import 'continuation_effort_test.dart' show withEffort;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 
 /// サンプルのプロジェクトを複製して、別のプロジェクトを足す。
 /// [lastEvidence]はNOWの最終根拠、[status]はproject.mdの状態。
@@ -135,7 +136,7 @@ void main() {
     expect(find.textContaining('Discord実機接続は承認後に確認する。'), findsNWidgets(2));
     expect(find.textContaining('設定画面を作る。'), findsNothing);
     await tester.tap(find.text('次の一手 2件'));
-    await tester.pumpAndSettle();
+    await settleRows(tester);
     // 別のプロジェクトの次の一手を、この画面から完了にする。
     final item = HubRepository(
       fixture(files),

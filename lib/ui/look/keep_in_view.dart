@@ -27,9 +27,21 @@ class _KeepInViewState extends State<KeepInView> {
 
   void _show() => WidgetsBinding.instance.addPostFrameCallback((_) {
     if (!mounted) return;
+    final position = Scrollable.maybeOf(context)?.position,
+        box = context.findRenderObject();
+    // 入りきらない大きさなら、先頭をそろえて、続きは流して見てもらう。
+    final tall =
+        position != null &&
+        position.hasViewportDimension &&
+        box is RenderBox &&
+        box.size.height > position.viewportDimension;
     for (final policy in [
-      ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-      ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      if (tall)
+        ScrollPositionAlignmentPolicy.explicit
+      else ...[
+        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      ],
     ]) {
       unawaited(
         Scrollable.ensureVisible(

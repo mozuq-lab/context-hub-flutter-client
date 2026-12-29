@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -111,8 +113,8 @@ class HubViewState extends State<HubView> {
   /// 右の欄で開いている操作（`due`か`more`）。
   String? nextPaneOpen;
 
-  /// 「次の一手」画面で、残りまで開いたまとまりの名前。
-  final Set<String> nextOpened = {};
+  /// 「次の一手」画面で、残りまで開いたまとまりの名前。[nextClosed]は、絞り込んでいる間（ふだんは畳むものも開く）に畳んだもの。
+  final Set<String> nextOpened = {}, nextClosed = {};
 
   /// 「次の一手」画面で、「やることの候補」の全件を並べているか。
   bool nextCandidatesShown = false;
@@ -143,33 +145,71 @@ class HubViewState extends State<HubView> {
   FocusNode nextLine(String id) =>
       _nextLines.putIfAbsent(id, () => FocusNode(debugLabel: 'next-line'));
 
-  /// 描き直した後に、[id]の行の文へ止まる場所を移す。行が画面にもうなければ、まん中の列の先頭へ移す
-  /// （どこにも止まっていないと、Tabが窓の先頭から始まるため）。
-  void focusNext(String? id) {
+  /// 右の欄の「閉じる」。欄の中で止まっていた部品が消えたとき（片付けた・保存を始めたなど）は、ここへ戻る。
+  final nextCloseFocus = FocusNode(debugLabel: 'next-pane-close');
+
+  /// 前に描いたとき、右の欄に行の中身を出していたか。
+  bool nextPaneFilled = false;
+
+  /// 描き直した後に、[id]の行の文へ止まる場所を移す。行が画面にもうなければ[others]のうち画面にある最初の行へ、それもなければ
+  /// まん中の列の先頭へ移す（どこにも止まっていないと、Tabが窓の先頭から始まるため）。
+  void focusNext(String? id, {Iterable<String> others = const []}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final node = _nextLines[id];
-      if (node?.context != null) {
-        node!.requestFocus();
-      } else {
-        nextMiddle.currentState?.enter();
+      for (final name in [?id, ...others]) {
+        if (_nextLines[name] case final node? when focusable(node)) {
+          stopAt(node);
+          return;
+        }
       }
+      nextMiddle.currentState?.enter();
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  /// 確定する・外す依頼を送っている候補の行の名前（続けて押しても1回だけ送る）。
+  /// 片付ける・確定する・外す依頼を送っている行の名前（続けて押しても1回だけ送る）。
   final Set<String> nextSending = {};
+  Future<void> _turns = Future.value();
 
-  /// 候補が片付いて行が詰まった直後か。続けて押したつもりの1回で、上がってきた別の候補を片付けないよう、少しの間だけ受けない。
+  /// 行を片付ける依頼を、押した順に1件ずつ送る。保存や読み直しの間に押した分も、終わるのを待って送る。
+  Future<T> nextInTurn<T>(Future<T> Function() send) {
+    final vault = c.location?.identity;
+    final turn = _turns.then((_) async {
+      await c.whenIdle();
+      if (c.location?.identity != vault) {
+        throw StateError('Vaultが切り替わったため、送っていません。');
+      }
+      return send();
+    });
+    _turns = turn.then((_) {}, onError: (_) {});
+    return turn;
+  }
+
+  /// 行がずれた直後か。続けて押したつもりの1回や、読み直しで動く前のところを狙った1回で、ずれてきた別の行を片付けないよう、
+  /// 少しの間だけ丸などを受けない。
   bool nextShifting = false;
   Timer? _shiftTimer;
-  Set<String> _candidateIds = const {};
+  List<String> _drawn = const [];
 
-  /// 画面に出した候補の行の名前を覚え、前にあった行がなくなっていたら（片付けた・ほかの端末で変わった）[holdNext]にする。
-  void candidatesDrawn(Set<String> ids) {
-    if (_candidateIds.any((id) => !ids.contains(id))) holdNext();
-    _candidateIds = ids;
+  /// 描く行の名前（画面の並び順）を、前に描いたときと比べる。並びが変わっていたら（片付けた・反映された・ほかの端末で変わった
+  /// など）[holdNext]にする。止まっていた行がなくなっていたら、その次（なければ前）の行へ移す。
+  void nextDrawn(List<String> ids) {
+    final was = _drawn, both = math.min(was.length, ids.length);
+    _drawn = ids;
+    if (!listEquals(was.sublist(0, both), ids.sublist(0, both))) holdNext();
+    final left = ids.toSet(),
+        at = was.indexWhere(
+          (id) =>
+              !left.contains(id) && (_nextLines[id]?.parent?.hasFocus ?? false),
+        );
+    if (at < 0) return;
+    focusNext(
+      null,
+      others: [
+        ...was.skip(at + 1),
+        ...was.take(at).toList().reversed,
+      ].where(left.contains),
+    );
   }
 
   void holdNext() {
@@ -180,6 +220,20 @@ class HubViewState extends State<HubView> {
 
   /// [holdNext]で受けない時間。
   static const shiftHold = Duration(milliseconds: 600);
+
+  /// 長い一覧を、まとまりごとに畳んで出すか。画面を開いたとき（「次の一手」と「未解決」を切り替えたとき）の件数で決め、見ている間は
+  /// 変えない。1件片付けて境を下回るたびに残りが一度に開くと、一覧が大きくずれ、続けて押した丸が別の行に当たる。
+  bool nextFolds(String section, int count) {
+    final now = (nextVisit, c.location?.identity, section);
+    if (_foldsAt != now) {
+      _foldsAt = now;
+      _folds = count > 24;
+    }
+    return _folds;
+  }
+
+  (int, String?, String)? _foldsAt;
+  bool _folds = false;
 
   /// ホームに並べる、プロジェクト未定のメモと確認待ちのプロジェクト案の数。
   static const homeUnassigned = 3, homeProposals = 3;
@@ -240,6 +294,8 @@ class HubViewState extends State<HubView> {
       nextPicked = null;
       nextPaneOpen = null;
       nextOpened.clear();
+      nextClosed.clear();
+      _drawn = const [];
       nextCandidatesShown = nextFromCandidates && widget.page == 'next';
       nextFromCandidates = false;
       nextVisit++;
@@ -261,6 +317,7 @@ class HubViewState extends State<HubView> {
     _shiftTimer?.cancel();
     queryController.dispose();
     nextAddFocus.dispose();
+    nextCloseFocus.dispose();
     nextRedraw.dispose();
     for (final node in _nextLines.values) {
       node.dispose();
