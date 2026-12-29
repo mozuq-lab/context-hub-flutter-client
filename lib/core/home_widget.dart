@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'intake_features.dart' show unassignedScope;
 import 'models.dart';
+import 'next_list.dart' show nextMarked;
 import 'parser.dart' show clip;
 import 'repository.dart';
 import 'today.dart';
@@ -69,6 +70,10 @@ Map<String, Object?> homeWidgetContent(
   // 選んだプロジェクトが進行中でなくなったら、ほかのプロジェクトへ広げずに何も出さない。
   final projects = scoped ? [?chosen] : active;
   final today = hubToday(now);
+  // AIが拾っただけの行は、「次の一手」の画面と同じく候補として分け、数えず出さない。
+  final picked = {for (final t in focus) t.itemKey};
+  bool candidate(NowItemRef? item) =>
+      repo.intakeFeatures.actions && item != null && !nextMarked(item, picked);
   // 行は（置き場のID・題・行）。置き場はプロジェクトか、プロジェクト未定（unassignedScope）。
   final soon = <(String, String, NowEntry, String, int)>[],
       rest = <(String, String, NowEntry)>[];
@@ -84,6 +89,7 @@ Map<String, Object?> homeWidgetContent(
       final item = e.itemKey == null
           ? null
           : p.nowItems.where((i) => i.key == e.itemKey).firstOrNull;
+      if (candidate(item)) continue;
       if (item == null || !item.scheduled) {
         rest.add((p.id, p.title, e));
         continue;

@@ -127,7 +127,7 @@ class _RingPainter extends CustomPainter {
       old.state != state || old.hovered != hovered || old.look != look;
 }
 
-/// 押せる丸の印。Macでは36×36、Androidでは44×48の範囲を押せる。
+/// 押せる丸の印。Macでは36×36、Androidでは48×48の範囲を押せる。
 class RingButton extends StatefulWidget {
   const RingButton({
     super.key,

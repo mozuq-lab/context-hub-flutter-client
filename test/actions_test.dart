@@ -88,9 +88,10 @@ void main() {
         pending.intake.firstWhere((i) => i.id == saved.requestId).title,
         contains('次の一手への追加: 検索の結果を本人が確かめる'),
       );
+      // ホーム画面のウィジェットには、本人が足した1件だけを数える（もう1件は、AIが読み取った行なので候補）。
       expect(
         homeWidgetContent(pending, now: DateTime.utc(2026, 11, 1))['counts'],
-        startsWith('次の一手 2件'),
+        startsWith('次の一手 1件'),
       );
       final synced = HubRepository(
         fixture(

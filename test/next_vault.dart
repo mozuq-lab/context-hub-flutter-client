@@ -268,5 +268,24 @@ $body''';
 /// 見本のVaultを読んだ時刻（2026-12-01 09:00 日本時間）。
 final nextNow = DateTime.utc(2026, 12, 1);
 
+/// 項目一覧のすべての項目に、本人の印（手間の目安）を付ける。AIが拾っただけの行を、本人のやることとして並べるため。
+Map<String, String> ownRows(Map<String, String> files) => {
+  for (final MapEntry(key: path, value: body) in files.entries)
+    path: !path.startsWith('90_system/now-items/')
+        ? body
+        : jsonEncode(switch (jsonDecode(body)) {
+            {'items': final List<dynamic> items} &&
+                final Map<String, dynamic> list =>
+              {
+                ...list,
+                'items': [
+                  for (final item in items)
+                    {...item as Map<String, dynamic>, 'effort': 'quick'},
+                ],
+              },
+            final other => other,
+          }),
+};
+
 VaultSnapshot nextSnapshot(Map<String, String> files) =>
     VaultSnapshot(files, loadedAt: nextNow);

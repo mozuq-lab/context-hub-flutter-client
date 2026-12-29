@@ -10,6 +10,7 @@ import '../look/focus_block.dart';
 import '../look/icons.dart';
 import '../look/look.dart';
 import '../look/phrase_text.dart';
+import '../look/row.dart';
 import '../notice.dart';
 import '../save_checks.dart';
 import '../undo.dart';
@@ -85,27 +86,38 @@ extension HubNextCandidates on HubViewState {
             rest =
             repo.unassignedTotal - repo.unassignedMemos.length;
     return [
-      nextInset(
-        Wrap(
-          spacing: 10,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Transform.translate(
-              offset: Offset(look.touch ? -12 : -8, 0),
-              child: IconButton(
-                key: const Key('next-candidates-back'),
-                tooltip: '次の一手へ戻る',
-                onPressed: hideCandidates,
-                icon: const HubIcon(HubIcons.back, size: 20),
+      // 「戻る」を行の丸に、見出しを行の文の頭にそろえる。
+      Row(
+        children: [
+          SizedBox(
+            width: HubRow.textInset(look),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Padding(
+                padding: EdgeInsets.only(left: look.touch ? 0 : 4),
+                child: IconButton(
+                  key: const Key('next-candidates-back'),
+                  tooltip: '次の一手へ戻る',
+                  onPressed: hideCandidates,
+                  icon: const HubIcon(HubIcons.back, size: 20),
+                ),
               ),
             ),
-            Semantics(
-              header: true,
-              child: Text('やることの候補', style: look.sectionStyle(look.title)),
+          ),
+          Expanded(
+            child: Wrap(
+              spacing: 10,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text('やることの候補', style: look.sectionStyle(look.title)),
+                ),
+                Text('${rows.length}件', style: look.numberStyle),
+              ],
             ),
-            Text('${rows.length}件', style: look.numberStyle),
-          ],
-        ),
+          ),
+        ],
       ),
       const SizedBox(height: 6),
       nextInset(

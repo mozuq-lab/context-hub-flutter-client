@@ -53,6 +53,25 @@ class _BadAccess extends MemoryUIAccess {
 }
 
 void main() {
+  testWidgets('広い画面では、左の並びと本文の両方が読み上げに載る', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await openSample(tester, const Size(1280, 900));
+    for (final label in ['ホーム', '次の一手', '設定', '最近のメモ']) {
+      expect(
+        find.semantics.byPredicate(
+          (n) => n.label.split('\n').first == label && n.flagsCollection.isButton,
+        ),
+        findsWidgets,
+        reason: label,
+      );
+    }
+    // 詳細を本文に重ねても、左の並びは残る。
+    await openRecordWide(tester);
+    expect(find.semantics.byLabel(RegExp('^メモを追加')), findsOne);
+    expect(find.semantics.byLabel(RegExp('出典・日時')), findsWidgets);
+    semantics.dispose();
+  });
+
   testWidgets('狭い画面では、操作付きの案内が出ていても右下の「メモを追加」を押せ、詳細を開いている間は隠す', (
     tester,
   ) async {

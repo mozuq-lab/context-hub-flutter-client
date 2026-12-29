@@ -3,13 +3,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/home_widget.dart';
+import 'package:context_hub_client/core/next_list.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/core/review_candidates.dart';
 import 'package:context_hub_client/core/secrets.dart';
+import 'package:context_hub_client/core/today.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'fixtures.dart';
 import 'next_actions_test.dart' show multiProjectFiles, withProject;
+import 'next_vault.dart';
 import 'schedule_history_test.dart' show withSchedule;
 import 'widget_test.dart' show MemoryUIAccess;
 
@@ -43,7 +46,7 @@ void main() {
   const key = 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123';
 
   test('既定では件数と読込時刻だけを出し、本文とプロジェクト名は出さない', () {
-    final repo = HubRepository(fixture(multiProjectFiles()));
+    final repo = HubRepository(fixture(ownRows(multiProjectFiles())));
     final content = homeWidgetContent(repo);
     expect(content['title'], 'ContextHub');
     expect(content['counts'], '次の一手 2件 · 確認待ち ${repo.review.pending.length}件');
@@ -66,7 +69,7 @@ void main() {
       );
     }
     final content = homeWidgetContent(
-      HubRepository(fixture(files)),
+      HubRepository(fixture(ownRows(files))),
       settings: const HomeWidgetSettings(showText: true),
     );
     final lines = content['lines'] as List;
@@ -87,12 +90,14 @@ void main() {
       ],
     });
     Map<String, String> files(int version) => {
-      ...withProject(
-        multiProjectFiles(),
-        'p-one',
-        '追加',
-        lastEvidence: '2026-10-29T09:00:00+09:00',
-        next: '案件 PRJ-1234 を進める。',
+      ...ownRows(
+        withProject(
+          multiProjectFiles(),
+          'p-one',
+          '追加',
+          lastEvidence: '2026-10-29T09:00:00+09:00',
+          next: '案件 PRJ-1234 を進める。',
+        ),
       ),
       privacyPatternsPath: patterns(version),
     };
@@ -111,7 +116,7 @@ void main() {
   });
 
   test('プロジェクトを選ぶとその件数に絞り、進行中でなくなってもほかのプロジェクトは出さない', () {
-    final repo = HubRepository(fixture(multiProjectFiles()));
+    final repo = HubRepository(fixture(ownRows(multiProjectFiles())));
     final scoped = homeWidgetContent(
       repo,
       settings: const HomeWidgetSettings(showText: true, projectId: 'side-app'),
@@ -146,7 +151,8 @@ void main() {
   test('期日が近い次の一手を先に出し、見直す日が先の項目は数えず出さない', () {
     final now = DateTime.utc(2026, 11, 15, 3);
     const shown = HomeWidgetSettings(showText: true);
-    final base = HubRepository(fixture(multiProjectFiles()));
+    final own = ownRows(multiProjectFiles()),
+        base = HubRepository(fixture(own));
     final plain = homeWidgetContent(base, settings: shown, now: now);
     expect((plain['lines'] as List).first, startsWith('設定画面を作る。'));
     final index = base.projects['context-hub']!.nowItems.indexWhere(
@@ -157,7 +163,7 @@ void main() {
       HubRepository(
         fixture(
           withSchedule(
-            multiProjectFiles(),
+            own,
             'context-hub',
             index,
             due: '2026-11-16',
@@ -173,7 +179,7 @@ void main() {
     final resting = HubRepository(
       fixture(
         withSchedule(
-          multiProjectFiles(),
+          own,
           'context-hub',
           index,
           reviewAfter: '2026-11-20',
@@ -191,6 +197,37 @@ void main() {
     expect(back['counts'], startsWith('次の一手 2件'));
   });
 
+  test('AIが拾っただけの行は、「次の一手」の画面と同じく数えず出さない', () {
+    const seeds = [
+      Seed('見積もりを送る'),
+      Seed('要約に出た作業を進める', kind: SeedKind.summary),
+      Seed('期日を付けた要約の作業', kind: SeedKind.summary, marks: {'effort': 'quick'}),
+    ];
+    final repo = HubRepository(nextSnapshot(nextVault(seeds)));
+    final content = homeWidgetContent(
+      repo,
+      settings: const HomeWidgetSettings(showText: true),
+    );
+    expect(
+      nextListOf(repo, now: DateTime.utc(2026, 11, 15, 3)).count,
+      2,
+      reason: '画面の件数と同じにする',
+    );
+    expect(content['counts'], startsWith('次の一手 2件'));
+    expect(
+      (content['lines'] as List).join(),
+      allOf(contains('見積もりを送る'), isNot(contains('要約に出た作業を進める'))),
+    );
+    // 「今日の3つ」に選んだ行は、本人のものとして数える。
+    final focused = homeWidgetContent(
+      repo,
+      settings: const HomeWidgetSettings(showText: true),
+      focus: [TodayPick('context-hub', seedKey(seeds, 1), '要約に出た作業を進める')],
+    );
+    expect(focused['counts'], startsWith('次の一手 3件'));
+    expect((focused['lines'] as List).first, contains('要約に出た作業を進める'));
+  });
+
   test('長い本文は切り、上限を超える内容は件数だけにする', () {
     final files = withProject(
       fixtureFiles(),
@@ -200,7 +237,7 @@ void main() {
       next: '${'あ' * 200}。',
     );
     final content = homeWidgetContent(
-      HubRepository(fixture(files)),
+      HubRepository(fixture(ownRows(files))),
       settings: const HomeWidgetSettings(showText: true),
     );
     final first = (content['lines'] as List).first as String;
@@ -221,12 +258,9 @@ void main() {
   });
 
   test('読込のたびにウィジェットへ内容を渡し、設定は端末に保存して次の起動で使う', () async {
-    final access = HomeScreenAccess();
-    final c = HubController(
-      access,
-      sampleLoader: () async => multiProjectFiles(),
-    );
-    access.current = fixture(multiProjectFiles());
+    final access = HomeScreenAccess(), files = ownRows(multiProjectFiles());
+    final c = HubController(access, sampleLoader: () async => files);
+    access.current = fixture(files);
     await c.useSample();
     expect(access.sent, hasLength(1));
     expect(jsonDecode(access.sent.single!)['lines'], isEmpty);
@@ -251,11 +285,8 @@ void main() {
     c.dispose();
     // 次の起動では保存した設定で渡す。
     final next = HomeScreenAccess()..states.addAll(access.states);
-    final restored = HubController(
-      next,
-      sampleLoader: () async => multiProjectFiles(),
-    );
-    next.current = fixture(multiProjectFiles());
+    final restored = HubController(next, sampleLoader: () async => files);
+    next.current = fixture(files);
     await restored.restore();
     expect(restored.homeWidget.projectId, 'side-app');
     expect(jsonDecode(next.sent.single!)['title'], '別のアプリ');
@@ -279,7 +310,7 @@ void main() {
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1;
     final access = HomeScreenAccess();
-    access.current = fixture(multiProjectFiles());
+    access.current = fixture(ownRows(multiProjectFiles()));
     access.states['settings.json'] = jsonEncode({
       'handle': 'sample',
       'name': '架空サンプル',
