@@ -238,7 +238,7 @@ Future<bool> _confirmClear(BuildContext context) async =>
         content: const SizedBox(
           width: 520,
           child: Text(
-            '本人が書いた現在地を、プロジェクトの「現在地」から外します。AIの作業の記録から読み取った現在地はそのまま残り、書いた文は経緯に残ります。',
+            '自分で書いた現在地を、プロジェクトの「現在地」から外します。AIの作業の記録から読み取った現在地はそのまま残り、書いた文は経緯に残ります。',
           ),
         ),
         actions: [

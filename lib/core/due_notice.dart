@@ -1,7 +1,7 @@
 import 'models.dart';
 import 'repository.dart';
 
-/// 期日の通知の対象になる1件。期限切れか今日が期日の項目。
+/// 期日の通知の対象になる1件。期日が今日か過ぎた項目。
 class DueItem {
   const DueItem(this.key, this.bucket, {this.open = false});
 
@@ -74,7 +74,7 @@ DueNotice? dueNotice(List<DueItem> items, String today) {
   final overdue = items.where((i) => i.bucket == ScheduleBucket.overdue).length,
       due = items.length - overdue,
       open = items.where((i) => i.open).length;
-  final parts = [if (overdue > 0) '期限切れ $overdue件', if (due > 0) '今日 $due件'];
+  final parts = [if (overdue > 0) '過ぎたもの $overdue件', if (due > 0) '今日 $due件'];
   return DueNotice(
     today,
     '期日の来た項目が${items.length}件あります',

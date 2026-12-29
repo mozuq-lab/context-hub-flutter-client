@@ -65,7 +65,7 @@ extension _RecordBacklinks on RecordView {
               style: Theme.of(context).textTheme.bodySmall,
             ),
           Text(
-            '本人がメモに書いたつながりです。AIの推定した関連ではありません。',
+            '自分でメモに書いたつながりです。AIの推測ではありません。',
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],

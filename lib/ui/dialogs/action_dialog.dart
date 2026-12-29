@@ -7,7 +7,7 @@ import '../save_checks.dart' show NoticeBox;
 import 'contexts_dialog.dart';
 import 'schedule_fields.dart';
 
-/// 本人が決めた行動を「次の一手」に、本人が決めたい問いを「未解決」に追加する画面。AIの読み取り（提案など）を行動にするときは、元の行を初期値にする。
+/// 本人が決めた行動を「次の一手」に、本人が決めたい問いを「まだ決めていないこと」に足す画面。AIの読み取り（提案など）を行動にするときは、元の行を初期値にする。
 class ActionDialog extends StatefulWidget {
   const ActionDialog({
     super.key,

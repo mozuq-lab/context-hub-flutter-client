@@ -388,10 +388,10 @@ extension HubControllerItemRequests on HubController {
         texts.length > actionBatchMax ||
         texts.toSet().length != texts.length ||
         (from != null && texts.length != 1)) {
-      throw StateError('まとめて足せるのは、文面の違う行動$actionBatchMax件までです。');
+      throw StateError('まとめて足せるのは、文面の違うもの$actionBatchMax件までです。');
     }
     if (!texts.every(validActionText)) {
-      throw StateError('行動は1行・$actionTextChars文字以内で、前後に空白を付けずに入力してください。');
+      throw StateError('次の一手は1行・$actionTextChars文字以内で、前後に空白を付けずに入力してください。');
     }
     if ((effort != null && !itemEfforts.contains(effort)) ||
         (contexts != null && !validContextTags(contexts))) {
@@ -441,7 +441,7 @@ extension HubControllerItemRequests on HubController {
         // プロジェクト未定の置き場を指定したときは、プロジェクトを付けずに追加する（対応した本体だけが受け付ける）。
         final unassigned = projectId == unassignedScope;
         if (unassigned && !parsed.intakeFeatures.unassignedActions) {
-          throw StateError('Mac miniの本体がプロジェクト未定の行動に対応していません。本体を更新してください。');
+          throw StateError('Mac miniの本体がプロジェクト未定の次の一手に対応していません。本体を更新してください。');
         }
         final owner = unassigned ? null : parsed.projects[projectId];
         if (!unassigned && owner == null) {
@@ -518,7 +518,7 @@ extension HubControllerItemRequests on HubController {
             error = e;
             return result;
           }
-          // 保存を確認できない依頼の後は、保存と反映で確かめるまで次を保存しない。
+          // 保存を確認できない依頼の後は、「反映待ち」で確かめるまで次を保存しない。
           if (!result.saved) return result;
           _reviewOperations.remove(key);
           saved++;
@@ -542,13 +542,13 @@ extension HubControllerItemRequests on HubController {
       (parsed) {
         final features = parsed.intakeFeatures;
         if (!features.actionMoves) {
-          throw StateError('Mac miniの本体が行動を移す操作に対応していません。本体を更新してください。');
+          throw StateError('Mac miniの本体が項目を移す操作に対応していません。本体を更新してください。');
         }
         if ((fromScope == unassignedScope || toScope == unassignedScope) &&
             !features.unassignedActions) {
-          throw StateError('Mac miniの本体がプロジェクト未定の行動に対応していません。本体を更新してください。');
+          throw StateError('Mac miniの本体がプロジェクト未定の次の一手に対応していません。本体を更新してください。');
         }
-        if (fromScope == toScope) throw StateError('移す先が今の置き場と同じです。');
+        if (fromScope == toScope) throw StateError('移す先が、いまの場所と同じです。');
         final source = fromScope == unassignedScope
             ? null
             : parsed.projects[fromScope];
@@ -573,7 +573,7 @@ extension HubControllerItemRequests on HubController {
           throw StateError('現状が更新されています。表示を確認してから操作してください。');
         }
         if (found.resolved) {
-          throw StateError('片付けた行動は移せません。元に戻してから移してください。');
+          throw StateError('片付けた項目は移せません。元に戻してから移してください。');
         }
         // ほかの依頼が反映待ちの行動は、反映を待ってから移す（移した後の元の行動には、本体が依頼を断るため）。
         if (parsed.itemRequestIdFor(itemKey) != null ||
@@ -593,11 +593,11 @@ extension HubControllerItemRequests on HubController {
             parsed.blocksRequestIdFor(itemKey) != null ||
             parsed.roundKeepRequestIdFor(itemKey) != null ||
             parsed.correctionRequestIdForInput(found.inputId) != null) {
-          throw StateError('この行動への依頼が反映待ちです。「反映待ち」で確かめてください。');
+          throw StateError('この項目への依頼が反映待ちです。「反映待ち」で確かめてください。');
         }
         if (parsed.takenOver(found.inputId, found.text) ||
             parsed.projectCreationTaking(found) != null) {
-          throw StateError('この行動は既に移す依頼をしています。「反映待ち」で確かめてください。');
+          throw StateError('この項目は既に移す依頼をしています。「反映待ち」で確かめてください。');
         }
         item = found;
         return 'move-action/$fromScope/$itemKey/$toScope';

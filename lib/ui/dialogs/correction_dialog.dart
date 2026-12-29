@@ -142,7 +142,7 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
   Future<void> submit() async {
     if (action && !validActionText(text.text)) {
       setState(
-        () => error = '行動の文面は1行・$actionTextChars文字以内で、前後に空白を付けずに入力してください。',
+        () => error = '次の一手の文面は1行・$actionTextChars文字以内で、前後に空白を付けずに入力してください。',
       );
       return;
     }
@@ -281,7 +281,7 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
     } on RewriteAlreadySaved catch (e) {
       if (mounted) setState(() => _switchToSaved(e.requestId));
     } catch (e) {
-      // 「保存と反映」で破棄した操作は、確かめる相手がない。訂正文を残したまま、保存し直せるようにする。
+      // 「反映待ち」で破棄した操作は、確かめる相手がない。訂正文を残したまま、保存し直せるようにする。
       final gone = await widget.controller.operationState(operation) == null;
       if (mounted) {
         setState(() {
@@ -340,7 +340,7 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
         child: PopScope(
           canPop: !busy,
           child: HubAlertDialog(
-            title: Text(action ? '行動の文面を編集' : 'メモを編集'),
+            title: Text(action ? '次の一手の文面を編集' : 'メモを編集'),
             onClose: busy ? null : () => Navigator.pop(context),
             content: SizedBox(
               width: 620,
@@ -360,7 +360,7 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
                       latest.pending
                           ? 'Mac miniが受け取る前なので、保存すると前の文と入れ替わります。前の文は、メモの記録には残りません。'
                           : action
-                          ? '直した後の文面を1行で書いてください。元の文面は原文に残ります。Mac miniで処理されると現状の次の一手が直した文面になります。付けた日付は直した後の行動に引き継がれます。'
+                          ? '直した後の文面を1行で書いてください。元の文面は原文に残ります。Mac miniで処理されると現状の次の一手が直した文面になります。付けた日付は、直した後の項目に引き継がれます。'
                           : '直した後の全文を書いてください。一覧には最新の文が出ます。元の文も記録として残ります。Mac miniのAIが読み取るまで、要約や現状は編集する前の内容のままです。',
                       style: noteStyle(context),
                     ),

@@ -112,7 +112,7 @@ extension HubProjectPage on HubViewState {
             style: Theme.of(context).textTheme.labelLarge,
           ),
           subtitle: Text(
-            '本人が決めた範囲の外です。AIはこれに当たる次の一手を出しません。',
+            '自分で決めた、範囲の外です。AIはこれに当たる次の一手を出しません。',
             style: noteStyle(context),
           ),
           childrenPadding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
@@ -293,7 +293,7 @@ extension HubProjectPage on HubViewState {
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: NoticeBox(
-            '最終根拠から$projectStaleDays日を超えて新しい入力がなく、その間に繰り返しの完了もありません。再開するか、休み・完了にするかを判断してください。${project.outcomeLines.isEmpty ? '' : '\nどうなったら終わりか: ${project.outcomeLines.join(' / ')}'}',
+            '$projectStaleDays日を超えて新しいメモがなく、その間に繰り返しの完了もありません。続けるか、休み・完了にするかを決めてください。${project.outcomeLines.isEmpty ? '' : '\nどうなったら終わりか: ${project.outcomeLines.join(' / ')}'}',
             key: const Key('project-stale'),
           ),
         ),
@@ -528,7 +528,7 @@ extension HubProjectPage on HubViewState {
                   value: () => mergeProject(project),
                   child: const Text('ほかのプロジェクトへ統合'),
                 ),
-              // 期間のある目標を置き、このプロジェクトを結ぶ（ほかの目標に結ぶのはホームの目標の「…」から）。
+              // 期間のある目標を置き、このプロジェクトを結ぶ（ほかの目標に結ぶのは、「プロジェクト」の目標の「…」から）。
               if (repo.intakeFeatures.goals &&
                   !project.merged &&
                   project.lifecycle == 'active')
@@ -559,7 +559,7 @@ extension HubProjectPage on HubViewState {
         ('current', '現在地'),
         ('next', '次の一手'),
         ('open', 'まだ決めていないこと'),
-        ('proposals', '提案'),
+        ('proposals', 'やることの候補'),
       ]) ...[
         sectionHeading(
           section.$2,
@@ -606,7 +606,7 @@ extension HubProjectPage on HubViewState {
                     ? null
                     : () => addAction(project: project, question: true),
                 icon: const Icon(Icons.add, size: 18),
-                label: const Text('決めたいことを追加'),
+                label: const Text('決めたいことを足す'),
               ),
           ],
         ),
@@ -651,7 +651,7 @@ extension HubProjectPage on HubViewState {
       // 本人が記録から残した抜き書き。
       ...excerptsSection(project),
       if (project.resolvedItems.isNotEmpty) ...[
-        sectionHeading('解決済み・完了（本人報告）'),
+        sectionHeading('片付けたこと'),
         Card(
           key: const Key('resolved-items'),
           child: Padding(
@@ -688,8 +688,8 @@ extension HubProjectPage on HubViewState {
       ],
       if (project.excludedItems.isNotEmpty) ...[
         sectionHeading(
-          '誤りとして外した項目（本人報告）',
-          note: '完了・解決には数えません。理由と一言は、次からのAI読み取りでAIへ渡します。',
+          '外したこと',
+          note: '「もうやらない」「決めなくてよい」や、AIの読み違いで外したものです。完了・解決には数えません。理由と一言は、次からの読み取りでAIへ渡します。',
         ),
         Card(
           key: const Key('excluded-items'),

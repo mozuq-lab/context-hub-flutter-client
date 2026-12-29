@@ -4,7 +4,6 @@ import '../../app/controller.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
-import '../../core/repository.dart';
 import '../look/buttons.dart';
 import '../look/icons.dart';
 import '../look/look.dart';
@@ -25,14 +24,6 @@ typedef QuickAdded = Future<void> Function(String requestId, String text);
 /// ここで足したものは、プロジェクトを決めない「プロジェクト未定」に載る。期日・手間・プロジェクトを一緒に付けるときと、
 /// 何件かをまとめて足すときは、「くわしく足す」でダイアログ（[showActionAdd]）に文を持っていく。
 extension HubNextAdd on HubViewState {
-  /// 決めたいこと（まだ決めていないこと）を足せるか。
-  bool get canAddQuestion {
-    final features = repo.intakeFeatures;
-    return features.actions &&
-        features.actionQuestions &&
-        repo.actionableProjects.any((p) => !p.merged);
-  }
-
   /// [hint]は、書いていないときの案内。[link]は、欄の右に置く入口（渡さなければ「くわしく足す」。[bare]なら何も置かない）。
   /// [added]は、足せたときに行うこと。
   Widget quickAddField({
@@ -200,7 +191,7 @@ extension HubNextAdd on HubViewState {
     final field = drafts.of(vault), text = field.text.trim();
     if (text.isEmpty || drafts.saving(vault)) return;
     if (c.pending.isNotEmpty) {
-      notice(context, '保存できたか確かめていない操作があります。「反映待ち」で確かめてから追加してください。');
+      notice(context, '保存できたか確かめていない操作があります。「反映待ち」で確かめてから足してください。');
       return;
     }
     if (!validActionText(text)) {
@@ -262,7 +253,7 @@ extension HubNextAdd on HubViewState {
           },
         );
       } else {
-        // 保存と反映でその操作を破棄したときに、「くわしく足す」の欄へ戻す。
+        // 「反映待ち」でその操作を破棄したときに、「くわしく足す」の欄へ戻す。
         controller.keepUnconfirmedAction(result.last.operationId, (
           projectId: unassignedScope,
           texts: texts,

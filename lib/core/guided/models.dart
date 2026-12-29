@@ -1,8 +1,8 @@
 part of '../guided.dart';
 
-// 選んで深掘りで呼ぶモデルとEffortの選択肢、Effortに応じた1回の呼び出しの上限（出力トークンと時間）。
+// 「AIと考える」で呼ぶモデルとEffortの選択肢、Effortに応じた1回の呼び出しの上限（出力トークンと時間）。
 
-/// 選んで深掘りで問いとまとめを作るモデルの既定。「AIの設定」で[guidedModels]から選び直せる。
+/// 「AIと考える」で問いとまとめを作るモデルの既定。「AIの設定」で[guidedModels]から選び直せる。
 const guidedModel = 'claude-opus-5-5';
 
 /// 「AIの設定」で選べるモデル。[fallback]は、安全上の理由で断られたときにAnthropic側で

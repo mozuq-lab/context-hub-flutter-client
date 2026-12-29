@@ -82,7 +82,7 @@ extension HubGoalSection on HubViewState {
         done = rows.where((s) => !s.ended && s.allDone).length,
         quiet = rows.where((s) => s.quiet).length;
     return [
-      '本人が置いた期間のある目標です。「動いた」は結んだ進行中のプロジェクトのメモ・AIの作業の記録・繰り返しの完了で数えます。',
+      '自分で置いた、期間のある目標です。「動いた」は結んだ進行中のプロジェクトのメモ・AIの作業の記録・繰り返しの完了で数えます。',
       if (ended > 0) '期間が終わった目標が$ended件あります。「…」から達成・持ち越す・やめるを選んでください。',
       if (done > 0) '結んだプロジェクトがすべて完了した目標が$done件あります。達成にするなら「…」から閉じてください。',
       if (quiet > 0) '結んだプロジェクトがどれも$quietDays日動いていない目標が$quiet件あります。',

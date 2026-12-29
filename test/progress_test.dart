@@ -91,7 +91,6 @@ void main() {
       (progressId, '2026-11-01', '2026-11-03', '見積もりの表は半分まで'),
     );
     expect(item.progressing, isTrue);
-    expect(r.progressingItems.single.item.key, item.key);
     expect(progressLabel(item), '取りかかり中 2026-11-01から');
     expect(
       progressDetail(item, '2026-11-20', 14),
@@ -103,16 +102,6 @@ void main() {
     );
     expect(progressStale(item, '2026-11-17', 14), isTrue);
     expect(progressStale(item, '2026-11-16', 14), isFalse);
-    // 連絡待ちの項目も、印は付いたまま一覧に含める（ホームと次の一手では連絡待ちとして分ける）。
-    expect(
-      HubRepository(fixture(withWaiting(files, 0)))
-          .progressingItems
-          .single
-          .item
-          .waiting,
-      isTrue,
-    );
-
     // 形の合わない印を持つ一覧は読まない（ほかの項目一覧と同じく、問題として示す）。
     for (final bad in [
       {'id': 'PROG-x', 'since': '2026-11-01', 'updated': '2026-11-01'},

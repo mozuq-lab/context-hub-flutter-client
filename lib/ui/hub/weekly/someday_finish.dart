@@ -12,13 +12,13 @@ extension HubWeeklySomedayFinish on HubViewState {
     if (resumes.isNotEmpty) {
       body.addAll([
         Text(
-          '再開を考えるプロジェクト（${resumes.length}件）',
+          'また始めるかを考えるプロジェクト（${resumes.length}件）',
           key: const Key('weekly-resumes'),
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 4),
         const Text(
-          '休止にしたときや見直したときに決めた日が来ました。再開する・まだ休む・完了にするを選んでください。',
+          '休みにしたときや見直したときに決めた日が来ました。また始める・まだ休む・完了にするを選んでください。',
           style: TextStyle(fontSize: 12),
         ),
         const SizedBox(height: 8),
@@ -28,7 +28,7 @@ extension HubWeeklySomedayFinish on HubViewState {
     }
     body.add(
       Text(
-        '今は取り組まないことの置き場です。$days日以上見直していないものについて、始める・そのまま・やめるを選んでください。',
+        '今は取り組まないことを、置いておくところです。$days日以上見直していないものについて、始める・そのまま・やめるを選んでください。',
         style: const TextStyle(fontSize: 12),
       ),
     );
@@ -104,7 +104,7 @@ extension HubWeeklySomedayFinish on HubViewState {
                     notice(
                       context,
                       result.saved
-                          ? '見直したことを報告しました。Mac miniで処理されると、HOMEとふりかえりに日付が出ます。'
+                          ? '見直したことを報告しました。Mac miniで処理されると、「この7日間」に日付が出ます。'
                           : '保存できたか確かめられません。「反映待ち」で確かめてください。',
                     );
                   } catch (e) {
@@ -125,7 +125,7 @@ extension HubWeeklySomedayFinish on HubViewState {
     body.add(const SizedBox(height: 8));
     body.add(
       const Text(
-        '見直した日はVaultに記録され、HOMEとふりかえりに最後の見直しからの日数が出ます。報告するのは本人だけで、AIは報告しません。',
+        '見直した日はVaultに記録され、「この7日間」に最後の見直しからの日数が出ます。報告するのは自分だけで、AIは報告しません。',
         style: TextStyle(fontSize: 12),
       ),
     );

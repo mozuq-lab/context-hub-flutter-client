@@ -126,7 +126,7 @@ extension HubUnassigned on HubViewState {
         pending = repo.unassignedPendingActions,
         total = repo.unassignedActionCount,
         counts = [
-          if (total > 0) '行動$total件',
+          if (total > 0) 'やること$total件',
           if (repo.unassignedTotal > 0) 'メモ${repo.unassignedTotal}件',
         ];
     return [
@@ -235,7 +235,7 @@ extension HubUnassigned on HubViewState {
     );
   }
 
-  /// プロジェクト未定の項目の操作（今日やる・完了・却下）。[takeOver]ならAIの行を「やることに確定」する操作も出す。
+  /// プロジェクト未定の項目の操作（今日やる・完了・却下）。[takeOver]ならAIの行の「やることにする」も出す。
   /// 本人が追加した行動には、対応した本体のとき、期日・手間の目安・定例の回の操作も「…」に出す。
   Widget unassignedItemActions(
     NowItemRef item, {
@@ -376,7 +376,7 @@ extension HubUnassigned on HubViewState {
             !progressPending &&
             !somedayPending,
             // 行を、新しいプロジェクトの最初の次の一手にする（プロジェクトの作成と一緒に引き継ぐ）。対応した本体にだけ出す。
-            // 本人の行動は移せるとき、AIの行は「やることに確定」できるときに出す。
+            // 本人の行動は移せるとき、AIの行は「やることにする」を選べるときに出す。
             creatable =
             !item.resolved &&
             item.section == 'next' &&
@@ -568,7 +568,7 @@ extension HubUnassigned on HubViewState {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '${hubToday(memo.at)} · ${memo.ownWords ? '本人のメモ' : 'AIの要約・未検証'}${memo.task ? ' · AIがタスクと分類' : ''}',
+            '${hubToday(memo.at)} · ${memo.ownWords ? '自分のメモ' : 'AIのまとめ'}${memo.task ? ' · AIがやることと分類' : ''}',
             style: theme.textTheme.bodySmall,
           ),
           const SizedBox(height: 2),
@@ -600,7 +600,7 @@ extension HubUnassigned on HubViewState {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'AI提案: $suggestion',
+                    'AIの候補: $suggestion',
                     style: const TextStyle(height: 1.6),
                   ),
                   if (actionable &&

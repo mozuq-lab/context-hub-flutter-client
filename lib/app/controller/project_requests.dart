@@ -385,7 +385,7 @@ extension HubControllerProjectRequests on HubController {
   }
 
   /// 新しいプロジェクトの最初の次の一手として引き継ぐ行を確かめる。引き継げないときは理由を投げる。
-  /// 本人が追加した行動は「プロジェクトへ移す」、AIの行は「やることに確定」と同じ条件にする。
+  /// 本人が追加した行動は「プロジェクトへ移す」、AIの行は「やることにする」と同じ条件にする。
   static void _checkCreationSource(HubRepository parsed, ActionSource from) {
     final key = from.key;
     final found = key == null

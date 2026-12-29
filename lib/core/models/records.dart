@@ -114,7 +114,7 @@ const searchKinds = [
 const searchKindLabels = {
   'memo': 'メモ',
   'work-summary': 'AIの作業',
-  'action': '行動',
+  'action': '足したやること',
   'correction': '訂正',
   'idea': 'アイデア',
   'knowledge': '知識',

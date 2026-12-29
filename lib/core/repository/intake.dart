@@ -151,7 +151,7 @@ extension HubRepositoryIntake on HubRepository {
     const unconfirmedNotice = '訂正を読み取り済みですが、表示への反映未確認です。訂正原文も確認してください。';
     const reflectedNotice = '訂正原文と対応する要約です。未検証の内容を確認してください。';
     // 行動の文面の訂正は整理しない。NOWに直した文面が載るまで、表示への反映を確かめていない。
-    const actionNotice = '行動の文面を直しました。現状への反映未確認です。元の文面も原文に残っています。';
+    const actionNotice = '次の一手の文面を直しました。現状への反映未確認です。元の文面も原文に残っています。';
     final projectStates = <String, List<String>>{};
     final children = <String, HubRecord>{}, visited = <String>{};
     for (final r in _inputs.values.where((r) => r.kind == 'correction')) {
@@ -331,7 +331,7 @@ extension HubRepositoryIntake on HubRepository {
             r.references.any((id) => ids.contains(records[id]?.sourceId))) {
           // 行動の文面を直した注意は、その行動の原文にだけ付ける（NOWはプロジェクトと注意を共有し、反映の注意が別に付く）。
           // 同じ注意は重ねない（訂正が何本あっても1本）。
-          final text = action ? '行動の文面を直しています。元の文面も原文に残っています。' : notice;
+          final text = action ? '次の一手の文面を直しています。元の文面も原文に残っています。' : notice;
           if ((!action || ids.contains(r.sourceId)) &&
               !r.warnings.contains(text)) {
             r.warnings.add(text);
@@ -746,7 +746,7 @@ extension HubRepositoryIntake on HubRepository {
     if (reason is Map && reason['code'] == 'question-refused') {
       // 本体のquestionMessageと同じ文。
       return switch (reason['cause']) {
-        'not-delegated' => '質問を残せるのは、本人が「AIに任せる」の印を付けた項目だけです。',
+        'not-delegated' => '質問を残せるのは、自分で「AIに任せる」の印を付けた項目だけです。',
         'open' => 'この項目には、まだ答えていない質問があります。答えが付くまで次の質問は残せません。',
         'missing' => 'この項目にAIからの質問はありません。同期して今の項目を確かめてください。',
         'changed' => 'この質問は、別の質問に変わっています。同期して今の質問を確かめてください。',

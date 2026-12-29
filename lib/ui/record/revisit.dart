@@ -74,8 +74,7 @@ extension _RecordRevisit on RecordView {
                               inputId,
                               on: null,
                               reason: 'read',
-                              saved:
-                                  '読んだことを保存しました。Mac miniで処理されると「今日読み返す」から外れます。',
+                              saved: '読んだことを保存しました。反映されると、「確認」から外れます。',
                             ),
                     ),
                   if (current != null)
@@ -89,8 +88,7 @@ extension _RecordRevisit on RecordView {
                               inputId,
                               on: null,
                               reason: 'cancelled',
-                              saved:
-                                  '読み返しの予約を外す依頼を保存しました。Mac miniで処理されると反映されます。',
+                              saved: '「また読む日」を外しました。',
                             ),
                       child: const Text('予約を外す'),
                     ),

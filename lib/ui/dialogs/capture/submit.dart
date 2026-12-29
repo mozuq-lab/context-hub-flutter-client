@@ -198,7 +198,7 @@ extension _CaptureSubmit on _CaptureDialogState {
         });
       }
     } catch (e) {
-      // 「保存と反映」で破棄した操作は、確かめる相手がない。書いた内容を残したまま、保存し直せるようにする。
+      // 「反映待ち」で破棄した操作は、確かめる相手がない。書いた内容を残したまま、保存し直せるようにする。
       final state = await widget.controller.operationState(operation);
       if (state == null) await _unlock();
       if (mounted) {

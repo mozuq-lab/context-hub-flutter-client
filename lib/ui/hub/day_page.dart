@@ -351,7 +351,7 @@ extension HubDays on HubViewState {
         const SizedBox(height: 12),
       ],
       if (view.inputs.isNotEmpty) ...[
-        sectionHeading('書いたメモ・AIの作業の記録・行動（${view.inputs.length}件）'),
+        sectionHeading('書いたメモ・AIの作業の記録・足したやること（${view.inputs.length}件）'),
         Card(
           child: Column(
             children: [

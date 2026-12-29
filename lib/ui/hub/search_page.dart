@@ -394,9 +394,9 @@ extension HubSearch on HubViewState {
               items: const [
                 DropdownMenuItem(value: 0, child: Text('すべて')),
                 DropdownMenuItem(value: 7, child: Text('この7日間')),
-                DropdownMenuItem(value: 30, child: Text('直近30日')),
-                DropdownMenuItem(value: 90, child: Text('直近90日')),
-                DropdownMenuItem(value: 365, child: Text('直近1年')),
+                DropdownMenuItem(value: 30, child: Text('この30日')),
+                DropdownMenuItem(value: 90, child: Text('この90日')),
+                DropdownMenuItem(value: 365, child: Text('この1年')),
               ],
               onChanged: (v) =>
                   updateSearch(() => searchDays = v == 0 ? null : v),
@@ -524,7 +524,7 @@ extension HubSearch on HubViewState {
     return [
       sectionHeading(
         '片付けたこと（${done.length}件）',
-        note: '完了・解決にした次の一手・まだ決めていないことと、完了にした行動です。片付けた日で並べ、押すと項目の詳細を開きます。',
+        note: '完了・解決にした、次の一手と「まだ決めていないこと」です。片付けた日で並べ、押すと項目の詳細を開きます。',
       ),
       groupCard([
         for (final (i, d) in rows.indexed)
@@ -537,7 +537,7 @@ extension HubSearch on HubViewState {
               ),
             ),
             subtitle: Text(
-              '${displayTime(d.at)} · ${d.heading} · ${d.place}'
+              '${displayTime(d.at)} · ${d.how} · ${d.place}'
               '${d.decision == null ? '' : '\n${decisionLabel(d.decision!.chosen, d.decision!.reason, d.decision!.others)}'}',
               style: noteStyle(context),
             ),

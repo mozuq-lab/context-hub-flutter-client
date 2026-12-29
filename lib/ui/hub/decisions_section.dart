@@ -37,12 +37,12 @@ extension HubDecisions on HubViewState {
       sectionHeading(
         '決めたこと（${list.total}件）',
         key: const Key('project-decisions'),
-        note: '選択肢から決めた未解決と、答え合わせの日を付けて解決にした未解決です。これからAIが守ることは「方針」に分けています。',
+        note: '選択肢から決めた問いと、答え合わせの日を付けて解決にした問いです。これからAIに守ってほしいことは「方針」に分けています。',
         trailing: [
           TextButton(
             key: const Key('decisions-policies'),
             onPressed: () => widget.onNavigate('review'),
-            child: const Text('採用した方針を見る'),
+            child: const Text('いま有効な方針を見る'),
           ),
         ],
       ),
@@ -73,8 +73,8 @@ extension HubDecisions on HubViewState {
                 refresh(() => plainDecisionsShown = !plainDecisionsShown),
             child: Text(
               plainDecisionsShown
-                  ? 'ふつうに解決にした「まだ決めていないこと」を閉じる'
-                  : 'ふつうに解決にした未解決 ${list.plainTotal}件',
+                  ? 'ふつうに解決にした問いを閉じる'
+                  : 'ふつうに解決にした問い ${list.plainTotal}件',
             ),
           ),
         ),

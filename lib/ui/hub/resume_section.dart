@@ -41,7 +41,7 @@ extension HubProjectResume on HubViewState {
     );
   }
 
-  /// 再開を考える日が来たプロジェクトの1行。休止したときの手がかりと望む結果を添える（週次レビュー）。
+  /// また始めるかを考える日が来たプロジェクトの1行。休みにしたときの手がかりと「どうなったら終わりか」を添える（週次レビュー）。
   Widget resumeRow(SomedayEntry e, String today) {
     final project = repo.projects[e.id]!,
         late = waitingDays(e.resumeOn!, today),
@@ -63,7 +63,7 @@ extension HubProjectResume on HubViewState {
           Text(
             [
               'また始めるかを考える日 ${e.resumeOn}${late > 0 ? '（$late日過ぎています）' : ''}',
-              if (e.since != null) '${e.since}から休止',
+              if (e.since != null) '${e.since}から休み',
             ].join(' · '),
             style: const TextStyle(fontSize: 12),
           ),
@@ -99,7 +99,7 @@ extension HubProjectResume on HubViewState {
                   key: Key('resume-start-${e.id}'),
                   onPressed: busy ? null : () => startSomeday(e, null, project),
                   icon: const Icon(Icons.play_arrow_outlined, size: 15),
-                  label: const Text('再開する'),
+                  label: const Text('また始める'),
                 ),
                 if (repo.intakeFeatures.projectResume)
                   TextButton.icon(

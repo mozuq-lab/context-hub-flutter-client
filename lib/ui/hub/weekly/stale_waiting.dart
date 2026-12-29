@@ -1,28 +1,28 @@
 part of '../weekly_page.dart';
 
-/// 週次レビューの「停滞」「連絡待ち」の段。
+/// 週次レビューの「止まっている」「返事待ち」の段。
 extension HubWeeklyStaleWaiting on HubViewState {
-  /// 「停滞」の段: 長く新しい入力のない進行中のプロジェクト。
+  /// 「止まっている」の段: 長く新しい入力のない進行中のプロジェクト。
   List<Widget> weeklyStaleStep(WeeklyFrame f) {
     final now = f.now, review = f.review;
     final body = <Widget>[];
     final stale = weeklyStaleProjects;
     body.add(
       Text(
-        '最終根拠から${review.projectStaleDays}日を超えて新しい入力がなく、その間に繰り返しの完了もない進行中のプロジェクトです。次の一手を足して再開するか、休み・完了にしてください。',
+        '${review.projectStaleDays}日を超えて新しいメモがなく、その間に繰り返しの完了もない進行中のプロジェクトです。次の一手を足して続けるか、休み・完了にしてください。',
         style: const TextStyle(fontSize: 12),
       ),
     );
     body.add(const SizedBox(height: 12));
     body.add(
       stale.isEmpty
-          ? const Text('停滞しているプロジェクトはありません。', key: Key('weekly-stale-empty'))
+          ? const Text('止まっているプロジェクトは、ありません。', key: Key('weekly-stale-empty'))
           : weeklyCard([for (final p in stale) weeklyProjectRow(p, now)]),
     );
     return body;
   }
 
-  /// 「連絡待ち」の段: 人に頼んだこと・返事を待っていること。
+  /// 「返事待ち」の段: 人に頼んだこと・返事を待っていること。
   List<Widget> weeklyWaitingStep(WeeklyFrame f) {
     final today = f.today;
     final body = <Widget>[];

@@ -86,7 +86,7 @@ Future<String?> _askAboutSecrets(
 );
 
 /// 保存できていない操作（Inputに依頼のファイルがないと確かめられたもの）を、フォームの中で破棄するボタン。
-/// 破棄しても書いた内容は残り、新しい操作として送り直せる（フォームを閉じて「保存と反映」で破棄すると、書いた内容を失うことがある）。
+/// 破棄しても書いた内容は残り、新しい操作として送り直せる（フォームを閉じて「反映待ち」で破棄すると、書いた内容を失うことがある）。
 class DiscardUnsavedButton extends StatelessWidget {
   const DiscardUnsavedButton({super.key, required this.onPressed});
   final VoidCallback? onPressed;

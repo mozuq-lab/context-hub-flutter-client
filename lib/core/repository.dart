@@ -981,7 +981,7 @@ class HubRepository {
   static const _bundleKindLabels = {
     'memo': 'メモ',
     'work-summary': '作業要約',
-    'action': '本人が追加した行動',
+    'action': '自分で足したやること',
     'correction': '訂正',
     'idea': 'アイデア',
     'knowledge': '知識',
@@ -991,7 +991,7 @@ class HubRepository {
 
 /// 本人が足した行動・問いの呼び方（本体のactionNameと同じ）。
 String _actionName(HubRecord root) =>
-    root.isQuestion ? '本人が追加した問い' : '本人が追加した行動';
+    root.isQuestion ? '自分で足した問い' : '自分で足したやること';
 
 String displayTime(DateTime? date) {
   if (date == null) return '不明';

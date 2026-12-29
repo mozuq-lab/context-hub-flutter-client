@@ -225,8 +225,8 @@ extension HubItemDetail on HubViewState {
               Text(
                 item.action
                     ? item.fromText == null
-                          ? '本人が次の一手として足した行動です。'
-                          : '「${clip(item.fromText!, 80)}」を引き継いだ行動です（AIが読み取った行をやることにしたか、別の置き場から移したもの）。'
+                          ? '自分で次の一手に足した項目です。'
+                          : '「${clip(item.fromText!, 80)}」を引き継いだ項目です（AIの候補をやることにしたか、ほかの場所から移したもの）。'
                     : 'AIがメモから読み取った項目です。',
                 key: const Key('detail-origin-kind'),
                 style: noteStyle(context),
@@ -264,7 +264,7 @@ extension HubItemDetail on HubViewState {
                   context,
                   '取りかかるときに見る資料',
                   key: const Key('detail-references'),
-                  note: '本人が添えた記録とURLです。URLは押したときだけ外部のブラウザーで開きます。',
+                  note: '自分で添えた記録とURLです。URLは押したときだけ外部のブラウザーで開きます。',
                 ),
                 if (item.references.isEmpty)
                   Text('まだ添えていません。', style: noteStyle(context)),
@@ -293,7 +293,7 @@ extension HubItemDetail on HubViewState {
               sectionTitle(
                 context,
                 '付いている印',
-                note: '本人が付けた印です。変えると、Mac miniで処理されてから反映されます。',
+                note: '自分で付けた印です。変えると、Mac miniで処理されてから反映されます。',
               ),
               mark(
                 'schedule',
@@ -482,7 +482,7 @@ extension HubItemDetail on HubViewState {
               sectionTitle(
                 context,
                 'これまでの動き',
-                note: '本人が付けた印と報告の記録を古い順に並べています。「引き継いだ記録」は、統合する前のプロジェクトや、行動にする前・移す前・文面を直す前の行に付けた記録です。',
+                note: '自分で付けた印と報告の記録を、古い順に並べています。「引き継いだ記録」は、統合する前のプロジェクトや、やることにする前・移す前・文面を直す前の行に付けた記録です。',
               ),
               if (timeline.isEmpty)
                 Text('まだ記録はありません。', style: noteStyle(context))

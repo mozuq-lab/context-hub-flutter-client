@@ -17,6 +17,7 @@ import '../notice.dart';
 import '../parts.dart';
 import '../reference_shelf.dart';
 import '../save_checks.dart';
+import '../undo.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 
@@ -454,20 +455,23 @@ extension HubProjectActions on HubViewState {
   }
 
   Future<void> dismissDraft(GitDraft draft) async {
-    if (!await confirmAction(
-          '下書きを見送る',
-          '${draft.repo}のコミット${draft.commitCount}件から作った下書きを見送ります。見送ったコミットは、以後の下書きに含まれません。',
-          '見送る',
-        ) ||
-        !mounted) {
+    if (c.confirmComplete &&
+        (!await confirmAction(
+              '下書きを見送る',
+              '${draft.repo}のコミット${draft.commitCount}件から作った下書きを見送ります。見送ったコミットは、次からの下書きに入りません。',
+              '見送る',
+            ) ||
+            !mounted)) {
       return;
     }
     try {
       final result = await c.requestGitDraftDismiss(draft.id, draft.hash);
       if (mounted) {
-        notice(
+        requestNotice(
           context,
-          result.saved ? '見送りを依頼しました。' : '保存できたか確かめられません。「反映待ち」で確かめてください。',
+          c,
+          result,
+          '下書きを見送りました。見送ったコミットは、次からの下書きに入りません。',
         );
       }
     } catch (e) {

@@ -56,7 +56,7 @@ class BackupStatus {
   int? ageDays(DateTime now) =>
       restorePoint == null ? null : _days(restorePoint!.archiveCreatedAt, now);
 
-  /// ホームに出す1行。復元できた確認がなければnull。
+  /// 設定に出す1行。復元できた確認がなければnull。
   String? line(DateTime now) {
     final point = restorePoint;
     if (point == null) return null;

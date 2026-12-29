@@ -352,7 +352,7 @@ extension HubControllerCapture on HubController {
     }
     // 行動の文面は、行動と同じく1行・200文字以内にする（本体が断るため）。
     if (chain.first.kind == 'action' && !validActionText(text)) {
-      throw StateError('行動の文面は1行・$actionTextChars文字以内で、前後に空白を付けずに入力してください。');
+      throw StateError('次の一手の文面は1行・$actionTextChars文字以内で、前後に空白を付けずに入力してください。');
     }
     // 本体は訂正を32件まで、元のメモと訂正の合計を32000文字までに制限する。
     if (chain.length > 32 ||

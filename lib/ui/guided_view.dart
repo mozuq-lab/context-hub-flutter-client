@@ -22,7 +22,7 @@ part 'guided/setup.dart';
 part 'guided/question.dart';
 part 'guided/summary.dart';
 
-/// 選んで深掘りを開く。入力フォームと同じく、開いている間はVaultを切り替えない。
+/// 「AIと考える」を開く。入力フォームと同じく、開いている間はVaultを切り替えない。
 Future<void> showGuided(
   BuildContext context,
   HubController c, {
@@ -53,7 +53,7 @@ class GuidedPage extends StatefulWidget {
   State<GuidedPage> createState() => _GuidedPageState();
 }
 
-/// 選んで深掘りの画面の状態。段ごとの組み立てと操作は`guided/`の`part`ファイルの拡張に置く（setStateは拡張から呼べないので[_update]を通す）。
+/// 「AIと考える」の画面の状態。段ごとの組み立てと操作は`guided/`の`part`ファイルの拡張に置く（setStateは拡張から呼べないので[_update]を通す）。
 /// 監視に渡すメソッド（`_sync`・`_hubChanged`）は、拡張のメソッドを切り取ると毎回別の関数になり外せないため、このクラスに置く。
 class _GuidedPageState extends State<GuidedPage> {
   /// 拡張から描き直す（setStateは拡張から呼べない）。

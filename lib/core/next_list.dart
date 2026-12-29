@@ -45,7 +45,7 @@ class NextRow {
   /// プロジェクト未定の候補の、元のメモ。
   final UnassignedMemo? memo;
 
-  /// 「やることに確定」で引き取る元の行。引き取れない行ではnull。
+  /// 「やることにする」で引き取る元の行。引き取れない行ではnull。
   final ActionSource? source;
 
   /// AIが拾っただけの行（本人は、まだ自分のやることにしていない）。
@@ -99,7 +99,7 @@ class NextFilter {
 bool nextDueOn(String? due, String day, String today) =>
     due != null && (due == day || (day == today && due.compareTo(today) < 0));
 
-/// 「次の一手」（または「未解決」）の画面に並べるもの。
+/// 「次の一手」（または「まだ決めていないこと」）に並べるもの。
 class NextList {
   NextList._(this.section, this.today, this.filter);
   final String section, today;
@@ -147,7 +147,7 @@ class NextList {
   /// 「いつかやる」へ移した行の数。
   int someday = 0;
 
-  /// 「未解決」の画面から候補へ移した「未確認」の読み取りの数。
+  /// 「まだ決めていないこと」から候補へ移した「未確認」の読み取りの数。
   int movedCandidates = 0;
 
   /// 絞り込みに合った行の数（上限で畳む前）。
@@ -283,7 +283,7 @@ NextList nextListOf(
 }) {
   final today = hubToday(now), list = NextList._(section, today, filter);
   final next = section == 'next',
-          // AIの行を「やることに確定」できない古い本体では、候補に分けず、これまでどおり全部を並べる。
+          // AIの行で「やることにする」を選べない古い本体では、候補に分けず、これまでどおり全部を並べる。
           split =
           repo.intakeFeatures.actions,
       taken = repo.takenOverRefs;
@@ -301,7 +301,7 @@ NextList nextListOf(
     if (row.due != null) list.dated.add(row);
   }
 
-  /// 「やることに確定」した行と、完了・外す報告を送った行。反映を待たずに、候補から外す。
+  /// 「やることにする」を選んだ行と、完了・外す報告を送った行。反映を待たずに、候補から外す。
   bool settled(String? inputId, String text, String? key) =>
       taken.contains('$inputId\n$text') ||
       (key != null && repo.itemRequestIdFor(key) != null);

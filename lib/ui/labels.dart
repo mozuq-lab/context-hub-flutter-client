@@ -23,7 +23,7 @@ extension BlankToNull on String {
   String? get nullIfEmpty => isEmpty ? null : this;
 }
 
-/// ホームに出す「前回見てからの変化」。記録がない・変化がなければnull。
+/// 「前回見てからの変化」の文。記録がない・変化がなければnull。
 const sectionLabels = {'current': '現在地', 'next': '次の一手', 'open': 'まだ決めていないこと'};
 
 String? changeLabel(ProjectChanges? changes) {
@@ -82,11 +82,11 @@ String recordTimeLines(HubRecord record) {
   final h = happenedOf(record);
   return h == null
       ? '発生: ${timeLabel(record.at)}'
-      : '出来事の日付: ${h.date}（本人が指定）\n記録: ${displayTime(h.recordedAt)}';
+      : '出来事の日付: ${h.date}（自分で指定）\n記録: ${displayTime(h.recordedAt)}';
 }
 
 String originLabel(String origin) => switch (origin) {
-  'user-note' => '本人のメモ',
+  'user-note' => '自分のメモ',
   'ai-self-report' => 'AIの作業自己報告・未検証',
   'ai-generated' => 'AI生成・未検証',
   _ => origin,
@@ -127,7 +127,7 @@ String? pendingKindLabel(HubRecord record) => switch (record.kind) {
   _ => null,
 };
 
-/// 「保存と反映」の段階。保存済み → Mac miniが受け取り済み → 反映済み／失敗。
+/// 「反映待ち」の段階。保存済み → Mac miniが受け取り済み → 反映済み／失敗。
 String intakeStateLabel(String state) => switch (state) {
   'waiting' => '保存済み · Mac miniの受け取り待ち',
   'accepted' => 'Mac miniが受け取り済み',

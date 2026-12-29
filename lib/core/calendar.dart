@@ -108,7 +108,7 @@ CalendarEvent? dueEvent(
     ),
     description: hide(
       [
-        'ContextHubの$sectionに本人が付けた$labelです。',
+        'ContextHubの$sectionに自分で付けた$labelです。',
         if (withText) _clip(body, _descriptionChars),
         if (item.reviewAfter != null) '見直す日: ${item.reviewAfter}',
         projectId == unassignedScope ? 'プロジェクト: 未定' : 'プロジェクト: $projectId',

@@ -8,7 +8,7 @@ import '../guided/shared.dart';
 import '../parts.dart';
 import '../views.dart' show NoticeBox;
 
-/// 選んで深掘りの設定（APIキー・月の上限・モデル・Effort）を開く。
+/// 「AIと考える」の設定（APIキー・月の上限・モデル・Effort）を開く。
 Future<void> showGuidedSettings(BuildContext context, GuidedController g) =>
     showDialog<void>(
       context: context,

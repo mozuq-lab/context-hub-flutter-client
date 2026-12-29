@@ -248,7 +248,7 @@ class ConfirmGroups {
   late final NextList next = nextListOf(repo, now: now, picked: picked);
   List<NextRow> get candidates => next.candidates;
 
-  /// 「未解決」の欄の行の並び（絞り込みなし）。
+  /// 「まだ決めていないこと」の行の並び（絞り込みなし）。
   late final NextList openList = nextListOf(
     repo,
     section: 'open',

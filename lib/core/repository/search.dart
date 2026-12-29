@@ -57,7 +57,7 @@ extension HubRepositorySearch on HubRepository {
       out.add(RecentMemo(r, edit ?? chain.last));
     }
     for (final p in pendingMemos) {
-      // 話ごとに分けた元のメモへの編集は、本体が断るので出さない（「保存と反映」に理由が出る）。
+      // 話ごとに分けた元のメモへの編集は、本体が断るので出さない（「反映待ち」に理由が出る）。
       if (used.contains(p.id) || hiddenBySplit('${p.metadata['target_id']}')) {
         continue;
       }
@@ -598,7 +598,7 @@ extension HubRepositorySearch on HubRepository {
     return (text: text, included: included, omitted: omitted);
   }
 
-  /// プロジェクトを決めずに選んで深掘りを始めるときの資料。共通方針、進行中のプロジェクトの名前、最近のメモ。
+  /// プロジェクトを決めずに「AIと考える」を始めるときの資料。共通方針、進行中のプロジェクトの名前、最近のメモ。
   /// [context]と同じく、欠損・整合性の警告があれば使わない。
   String vaultContext({int maxChars = 6000}) {
     if (maxChars < 200) throw const FormatException('文字数上限を確認してください。');

@@ -30,11 +30,11 @@ extension HubDigest on HubViewState {
           ),
           title: Text(
             progress != null
-                ? '週次レビューを続きから再開（${weeklyStepLabels[progress.step]}）'
+                ? '週次レビューの続きから（${weeklyStepLabels[progress.step]}）'
                 : '週次レビューを始める',
           ),
           subtitle: Text(
-            '${weeklyLastLine(review, today)}確認する候補・プロジェクト未定の行動・進行中のプロジェクト・止まっているもの・返事待ち・期日・いつかやるを、順に点検します。',
+            '${weeklyLastLine(review, today)}候補・プロジェクト未定・進行中のプロジェクト・止まっているもの・返事待ち・期日・いつかやるを、順に見直します。',
           ),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => widget.onNavigate('weekly'),
@@ -47,9 +47,9 @@ extension HubDigest on HubViewState {
     final digest = repo.digestDocument, weekly = weeklyEntry();
     if (digest == null) {
       return [
-        title('この7日間', 'Mac miniがふりかえりを作ると、ここに表示されます。'),
+        title('この7日間', '書いたものから、Mac miniがこの7日間をまとめると、ここに出ます。'),
         ?weekly,
-        const Text('ふりかえりはまだ生成されていません。'),
+        const Text('まとめは、まだありません。'),
       ];
     }
     return [

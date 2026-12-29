@@ -129,7 +129,7 @@ class IntakeFeatures {
   /// プロジェクトの作成（project-create）に添えられる欄（`project_create_fields`。`first_action`は最初の次の一手）。
   final Set<String> projectCreateFields;
 
-  /// AIの行を「やることに確定」で行動にするとき、項目キーで指せる元の行の欄（`action_from_sections`）。
+  /// AIの行を「やることにする」で行動にするとき、項目キーで指せる元の行の欄（`action_from_sections`）。
   /// `open`があれば未解決の項目も行動にできる。対応前の本体は未解決の元の行を欄から外さず二重に並ぶため、出さない。
   final Set<String> actionFromSections;
 
@@ -139,7 +139,7 @@ class IntakeFeatures {
   /// 本人が決めたい問いを、プロジェクトの未解決に足せる。対応前の本体は区分を知らず、次の一手として載せるか断るため、出さない。
   bool get actionQuestions => actions && actionSections.contains('open');
 
-  /// 未解決の項目を「やることに確定」で行動にできる（本体が同じメモの同じ文面の提案と未解決を未解決の1行にまとめる版）。
+  /// 未解決の項目を「やることにする」で行動にできる（本体が同じメモの同じ文面の提案と未解決を未解決の1行にまとめる版）。
   bool get openActions => actions && actionFromSections.contains('open');
 
   /// プロジェクトの作成と一緒に、最初の次の一手（本人の行動）を足せる。元の行（プロジェクト未定の行など）を引き継ぐこともできる。
@@ -257,14 +257,14 @@ class IntakeFeatures {
   bool get itemMilestones =>
       milestones && operations.contains('item-milestone');
 
-  /// 記録の「また読む日」の上限（`record_revisits`: ひとことの文字数・ホームに並べる件数・読み返し待ちとする日数）。対応前の本体はnull。
+  /// 記録の「また読む日」の上限（`record_revisits`: ひとことの文字数・並べる件数・読み返し待ちとする日数）。対応前の本体はnull。
   final ({int noteMaxChars, int homeLimit, int overdueDays})? revisitLimits;
 
   /// メモ・作業要約に「また読む日」を付け外しできる（record-revisit）。
   bool get revisits =>
       operations.contains('record-revisit') && revisitLimits != null;
 
-  /// 本体が受け付けてからこの日数を過ぎた依頼を自動でまとめる（`intake_archive.after_days`）。まとめた依頼は「保存と反映」から消える。
+  /// 本体が受け付けてからこの日数を過ぎた依頼を自動でまとめる（`intake_archive.after_days`）。まとめた依頼は「反映待ち」から消える。
   /// 本人が設定していない・対応前の本体はnull（`ctx intake archive`で手でまとめることはある）。
   final int? archiveAfterDays;
 
@@ -388,7 +388,7 @@ class IntakeFeatures {
   bool get options =>
       operations.contains('item-options') && optionsLimits != null;
 
-  /// 決めたことの答え合わせの上限（`item_decision_checks`: ひとことの文字数・既定の候補の月数・付けられる日数・ホームの件数・詳細に添える件数）。対応前の本体はnull。
+  /// 決めたことの答え合わせの上限（`item_decision_checks`: ひとことの文字数・既定の候補の月数・付けられる日数・並べる件数・詳細に添える件数）。対応前の本体はnull。
   final DecisionCheckLimits? decisionCheckLimits;
 
   /// 本体が決めたことの一覧（`90_system/decisions.json`）を書き、一覧へ入れる・外す・似た未解決への返事（item-decision-mark）を受け付けるか。

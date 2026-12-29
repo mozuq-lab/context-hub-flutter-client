@@ -37,7 +37,7 @@ extension OwnCurrentRows on HubViewState {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '本人が書いた・${dayLabel(current.writtenOn)}',
+                '自分で書いた・${dayLabel(current.writtenOn)}',
                 key: const Key('own-current-date'),
                 style: theme.textTheme.bodySmall,
               ),

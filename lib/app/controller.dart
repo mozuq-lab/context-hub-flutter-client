@@ -166,7 +166,7 @@ class HubController extends ChangeNotifier {
   final VaultAccess access;
   final Future<Map<String, String>> Function() sampleLoader;
 
-  /// 選んで深掘りが使うClaude APIとAPIキーの保管場所。使うときだけ呼ぶ。
+  /// 「AIと考える」が使うClaude APIとAPIキーの保管場所。使うときだけ呼ぶ。
   final GuidedServices guidedServices;
 
   /// 想定外のエラーの記録（端末内のみ）。残すのは`main`が`captureErrors`をつないだときだけ。

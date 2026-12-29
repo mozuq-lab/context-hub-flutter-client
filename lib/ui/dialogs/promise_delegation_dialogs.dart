@@ -303,7 +303,7 @@ class _DelegationDialogState extends State<DelegationDialog> {
               ),
               const SizedBox(height: 12),
               Text(
-                '印を付けても、AIが自動で作業を始めることはありません。AIエージェントに「任せた項目をやって」と頼むと、エージェントは任された項目だけを読みます。済んだら本人が完了にしてください。',
+                '印を付けても、AIが自動で作業を始めることはありません。AIエージェントに「任せた項目をやって」と頼むと、エージェントは任された項目だけを読みます。済んだら、自分で完了にしてください。',
                 style: noteStyle(context),
               ),
             ],

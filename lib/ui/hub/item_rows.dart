@@ -50,7 +50,7 @@ typedef _ItemOps = ({
   bool calendar,
 });
 
-/// 次の一手・未解決の行と、行ごとの操作のボタン・メニュー（「次の一手」画面・プロジェクト・ホームで共通）。
+/// 次の一手・まだ決めていないことの行と、行ごとの操作のボタン・メニュー（プロジェクトの画面・週次レビュー・人の画面で共通）。
 extension HubItemRows on HubViewState {
   /// 項目の下に添える、先に済ませることの説明（先の項目と今の状態）。
   Widget afterNote(NowItemRef item) {
@@ -257,7 +257,7 @@ extension HubItemRows on HubViewState {
   }
 
   /// プロジェクトの項目に出せる操作と、反映待ちの依頼（行のボタン・「…」・詳細画面で共通）。
-  /// [entry]はNOWの行。見つからない（欄から外れた項目など）ときはnullで、「やることに確定」を出さない。
+  /// [entry]はNOWの行。見つからない（欄から外れた項目など）ときはnullで、「やることにする」を出さない。
   _ItemOps _itemOps(
     HubProject project,
     String section,
@@ -432,7 +432,7 @@ extension HubItemRows on HubViewState {
           key: Key('move-action-$tag'),
           enabled: !c.composing,
           run: () => moveAction(project.id, item),
-          label: '別の置き場へ移す',
+          label: 'ほかのプロジェクトへ移す',
         ),
       ItemAction(
         ItemOp.exclude,
@@ -546,7 +546,7 @@ extension HubItemRows on HubViewState {
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     child: Text('報告済み（反映待ち）', style: noteStyle(context)),
                   ),
-              // 「提案」の行は、「やることに確定」が主な操作なので、そのまま出す。
+              // 「提案」の行は、「やることにする」が主な操作なので、そのまま出す。
               if (entry.itemKey == null &&
                   !project.merged &&
                   repo.intakeFeatures.actions)

@@ -25,7 +25,7 @@ object LaunchActions {
     const val ACTION = PREFIX + "ACTION"
     const val GUIDED = PREFIX + "GUIDED"
     const val NEXT = PREFIX + "NEXT"
-    /** 確認待ちの通知から、増えた判断待ちを判断できる画面を開く。 */
+    /** 「確認すること」の通知から、「確認」の画面を開く。 */
     const val ATTENTION = PREFIX + "ATTENTION"
     /** 期日の通知から、同期済みの内容を読み込んで次の一手の画面を開く。 */
     const val DUE = PREFIX + "DUE"

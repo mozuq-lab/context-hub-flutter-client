@@ -1,9 +1,9 @@
 /// 記録の「また読む日」（本体のrecord-revisits）。本人がメモ・作業要約に、もう一度読みたい日を付ける。
-/// その日が来た予約はホームの「今日読み返す」に出し、本人が「読んだ」か日を進めるまで残る。
+/// その日が来た予約は「確認」のカードに出し、本人が「読んだ」か日を進めるまで残る。
 /// 同じ記録の予約は、本人が判断した日時の順で最後の記録が効く（本体のlatestRevisitsと同じ）。
 library;
 
-/// ひとことの文字数・ホームに並べる件数・読み返し待ちとする日数（本体と同じ。本体の`intake-features.json`の`record_revisits`で上書きする）。
+/// ひとことの文字数・並べる件数・読み返し待ちとする日数（本体と同じ。本体の`intake-features.json`の`record_revisits`で上書きする）。
 const revisitNoteChars = 80;
 const revisitHomeLimit = 5;
 const revisitOverdueDays = 7;

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/confirm_list.dart';
 import '../../core/next_list.dart';
+import '../../core/repository.dart';
 import '../../core/review_candidates.dart';
 import '../look/buttons.dart';
 import '../look/focus_block.dart';
@@ -141,6 +142,7 @@ extension HubConfirm on HubViewState {
         else
           nextInset(_cardEntry(queue.length)),
         if (groups.present.isNotEmpty) _groupList(groups),
+        ?_missingRevisits(groups.today),
         if (!wide && confirming.answers.isNotEmpty)
           screenPart('answers', [nextInset(confirmAnswers())]),
         _historyPart(groups),
@@ -251,6 +253,22 @@ extension HubConfirm on HubViewState {
         onPressed: () => _show(group),
       ),
   ]);
+
+  /// 「また読む日」が来たのに、もとのメモがまだ届いていないものの件数。届けば、カードになる。
+  Widget? _missingRevisits(String today) {
+    final missing = repo.dueRevisits(today).missing;
+    if (missing == 0) return null;
+    return nextInset(
+      Padding(
+        padding: const EdgeInsets.only(top: 18),
+        child: PhraseText(
+          'また読む日が来たメモのうち$missing件は、もとのメモがまだこの端末に届いていません。同期されると、ここに並びます。',
+          key: const Key('confirm-missing-revisits'),
+          style: HubLook.of(context).noteStyle,
+        ),
+      ),
+    );
+  }
 
   /// 狭い画面のカードの下に置く、一覧への入口。
   Widget _listEntry(ConfirmGroups groups) {

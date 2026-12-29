@@ -112,7 +112,7 @@ class _AreaDialogState extends State<AreaDialog> {
   }
 }
 
-/// 領域の一覧（語彙）と並びを編集する。並びはホームと週次レビューの領域の順になる。
+/// 領域の一覧（語彙）と並びを編集する。並びは「プロジェクト」と週次レビューの領域の順になる。
 class AreaVocabularyDialog extends StatefulWidget {
   const AreaVocabularyDialog({
     super.key,

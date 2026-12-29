@@ -21,7 +21,7 @@ import io.flutter.embedding.engine.dart.DartExecutor
 
 /**
  * アプリを閉じている間の通知（任意の設定）。数時間おきの確認の登録と、通知の表示・消去を行う。
- * 通知は確認待ち（attention）と期日（due）の2種類で、数時間おきの確認は両方で共有する。
+ * 通知は確認すること（attention）と期日（due）の2種類で、数時間おきの確認は両方で共有する。
  * 何を知らせるかはFlutter側が決め、ここは渡された短い文を出すだけにする。
  */
 object AttentionCheck {
@@ -74,7 +74,7 @@ object AttentionCheck {
 
     /**
      * 有効にしている種類のどれかが通知できればtrue。まだ覚えていなければ（期日の通知を足す前の版から更新して
-     * アプリを開く前）、確認待ちだけを有効にしているものとして扱う。
+     * アプリを開く前）、確認することだけを有効にしているものとして扱う。
      */
     fun allowedAny(context: Context): Boolean {
         val active = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(ACTIVE, null) ?: setOf("attention")
@@ -159,7 +159,7 @@ object AttentionCheck {
     }
 
     /**
-     * 出ている[kind]の通知を消す。確認待ちは、次に増えたときにまた通知できるよう前回の鍵も消す。
+     * 出ている[kind]の通知を消す。確認することは、次に増えたときにまた通知できるよう前回の鍵も消す。
      * 期日は1日に1回までにするため、その日に通知した記録（鍵）は残す。
      */
     fun clear(context: Context, kind: Any? = null) {
@@ -172,7 +172,7 @@ object AttentionCheck {
 }
 
 /**
- * 数時間おきに呼ばれ、画面のないFlutterエンジンで確認待ちと期日の確認（Dartのattention_check）を動かす。
+ * 数時間おきに呼ばれ、画面のないFlutterエンジンで確認することと期日の確認（Dartのattention_check）を動かす。
  * 端末内の同期済みVaultと設定を読むだけで、Vaultには書かず、ネットワークにも接続しない。
  */
 class AttentionJobService : JobService() {

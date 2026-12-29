@@ -162,7 +162,7 @@ extension _RecordIdeaPanels on RecordView {
               context,
               '束ねたアイデア（${group.ideas.length}件）',
               top: 0,
-              note: '本人が同じ話と判断したアイデアです。検索では1件にまとめて表示します（本体の検索）。',
+              note: '自分で同じ話と決めたアイデアです。検索では1件にまとめて表示します（本体の検索）。',
             ),
             for (final id in group.ideas.where((id) => id != me))
               ideaCard(

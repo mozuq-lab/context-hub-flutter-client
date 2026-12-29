@@ -219,7 +219,7 @@ String addScheduleDays(String date, int days) {
 enum ScheduleBucket { overdue, today, week, later, none }
 
 const scheduleBucketLabels = {
-  ScheduleBucket.overdue: '期限切れ',
+  ScheduleBucket.overdue: '過ぎたもの',
   ScheduleBucket.today: '今日',
   ScheduleBucket.week: '7日以内',
 };

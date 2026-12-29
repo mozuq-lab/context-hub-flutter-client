@@ -150,7 +150,7 @@ extension HubNextRow on HubViewState {
       ? DiamondState.own
       : DiamondState.candidate;
 
-  /// 丸を押したときの操作（完了・今回を完了・やることに確定）。押せない行ではnull。
+  /// 丸を押したときの操作（完了・今回を完了・やることにする）。押せない行ではnull。
   /// 保存や読み直しの間も押せて、順に送る（[HubViewState.nextInTurn]）。保存できたか確かめられていない間だけ、押せなくする。
   ({Key key, String label, VoidCallback? run})? nextTick(NextRow row) {
     final item = row.item,
@@ -348,7 +348,7 @@ extension HubNextRow on HubViewState {
     if (item?.action ?? row.pending != null) {
       return row.question ? '自分で足した、決めたいこと' : '自分のやること';
     }
-    if (_summary(row)) return 'AIの要約（未確認）';
+    if (_summary(row)) return 'AIのまとめ（未確認）';
     if (item != null && item.label.startsWith('未確認')) return 'AIの推測（未確認）';
     if (row.question) return 'AIが拾った、決めたいこと';
     final record = row.memoId == null ? null : repo.inputRecord(row.memoId!),
@@ -364,7 +364,7 @@ extension HubNextRow on HubViewState {
   bool _summary(NextRow row) =>
       row.memo != null && !row.memo!.ownWords && row.text == row.memo!.text;
 
-  /// 未解決の行の、区分の語（本体の行頭の「提案・判断待ち: 」など）。画面の名前と同じ「未解決」は繰り返さない。
+  /// 未解決の行の、区分の語（本体の行頭の「提案・判断待ち: 」など）。NOWの見出しと同じ「未解決」は繰り返さない。
   String? nextKind(NextRow row) {
     if (row.item?.action ?? row.pending != null) return '自分で足した';
     final label = (row.item?.label ?? '')
@@ -453,7 +453,7 @@ extension HubNextRow on HubViewState {
         notes = [
           ...lead,
           ?kind,
-          if (row.candidate && _summary(row)) 'AIの要約',
+          if (row.candidate && _summary(row)) 'AIのまとめ',
           if (same) '上と同じメモから',
           if (!closed) ...nextNotes(row, today),
         ],

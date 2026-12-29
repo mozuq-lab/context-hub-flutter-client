@@ -296,7 +296,7 @@ class _ConcernsDialogState extends State<ConcernsDialog> {
               ),
               const SizedBox(height: 6),
               Text(
-                'まだ起きていないが、起きたら困ることを${widget.max}件まで置けます。見直す日が来ると「確認」と週次レビューに出ます。懸念は本人だけが置き、AIは作りません。',
+                'まだ起きていないが、起きたら困ることを${widget.max}件まで置けます。見直す日が来ると「確認」と週次レビューに出ます。懸念は自分だけが置き、AIは作りません。',
                 style: noteStyle(context),
               ),
               const SizedBox(height: 10),

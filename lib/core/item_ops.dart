@@ -48,7 +48,7 @@ enum ItemOp {
   optionsClear('options-clear', '選択肢を外す', ItemOpGroup.clues),
 
   take('take-action', 'やることにする', ItemOpGroup.tidy),
-  move('move', '別の置き場へ移す', ItemOpGroup.tidy),
+  move('move', 'ほかのプロジェクトへ移す', ItemOpGroup.tidy),
   newProject('new-project', '新しいプロジェクトにする', ItemOpGroup.tidy),
   stopRepeating('stop-repeating', '繰り返しをやめる', ItemOpGroup.tidy),
   exclude('exclude', 'もうやらない', ItemOpGroup.tidy);

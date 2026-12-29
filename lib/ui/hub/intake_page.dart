@@ -12,7 +12,7 @@ import '../withdraw.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 
-/// 保存と反映（この端末から保存した依頼の状況と取り下げ）。
+/// 「反映待ち」の画面（この端末から保存した依頼の状況と、取り消し）。
 extension HubIntake on HubViewState {
   /// この端末が保存した、まだ受け付けられていない依頼を、確かめてから取り下げる。
   Future<void> withdrawRequest(IntakeStatus status) =>
@@ -24,7 +24,7 @@ extension HubIntake on HubViewState {
     if (!await confirmAction(
           '保存できていない操作を破棄する',
           '${pendingLabel(result)}\n\n${unsavedReason(result)}\n\n'
-              '破棄すると保存確認待ちから外れ、ほかの保存を再開できます。破棄で変わるのはこの端末の記録だけで、Vaultのファイルは消しません。'
+              '破棄すると、ほかの操作をまた保存できるようになります。破棄で変わるのはこの端末の記録だけで、Vaultのファイルは消しません。'
               '${preference ? '並び順や表示の好みをそろえる依頼なので、破棄すると、アプリが次の再読込で送り直します。' : '同じ内容は、もう一度操作して送り直してください（書きかけのメモは「メモを書く」に、保存できていなかった次の一手は「次の一手を足す」に残っています）。'}',
           '破棄する',
         ) ||
@@ -46,13 +46,13 @@ extension HubIntake on HubViewState {
     }
   }
 
-  /// 保存確認待ちの操作の見出し（操作した日時と受付ID）。
+  /// 保存を確かめていない操作の見出し（操作した日時と受付ID）。
   String pendingLabel(CaptureResult result) => [
     if (result.occurredAt case final at?) '${timeLabel(at.toLocal())}の操作',
     result.requestId,
   ].join(' · ');
 
-  /// 保存と反映。この端末から保存した依頼と、本体での受付・整理の状況。
+  /// 「反映待ち」。この端末から保存した依頼と、本体での受付・整理の状況。
   List<Widget> intakeView() {
     final children = <Widget>[];
     children.add(
@@ -113,7 +113,7 @@ extension HubIntake on HubViewState {
                       Text(
                         '${pendingLabel(result)}\n'
                         '${unsavedReason(result)}'
-                        '${c.preferenceOperation(result.operationId) ? '並び順や表示の好みをそろえる依頼です。破棄すると、ほかの保存を再開でき、好みはアプリが次の再読込で送り直します。' : '破棄すると、ほかの保存を再開でき、同じ内容を送り直せます。'}',
+                        '${c.preferenceOperation(result.operationId) ? '並び順や表示の好みをそろえる依頼です。破棄すると、ほかの操作をまた保存できるようになり、好みはアプリが次の再読込で送り直します。' : '破棄すると、ほかの操作をまた保存できるようになり、同じ内容を送り直せます。'}',
                         key: Key('pending-missing-${result.requestId}'),
                       ),
                       Align(
@@ -136,7 +136,7 @@ extension HubIntake on HubViewState {
                   ),
                 )
               : ListTile(
-                  title: const Text('保存確認待ち'),
+                  title: const Text('保存を確かめていない操作'),
                   subtitle: Text(pendingLabel(result)),
                   trailing: confirm,
                 ),

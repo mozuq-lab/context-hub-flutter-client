@@ -129,7 +129,7 @@ class _TemplateManagerDialogState extends State<TemplateManagerDialog> {
   Future<void> _reset() async {
     if (!await _confirm(
       '最初のひな形に戻す',
-      'この端末で追加・編集したひな形と並び順を捨て、最初の${defaultTemplates.length}件に戻します。',
+      'この端末で足した・直したひな形と並び順を捨て、最初の${defaultTemplates.length}件に戻します。',
       '戻す',
     )) {
       return;
@@ -255,7 +255,7 @@ class _TemplateManagerDialogState extends State<TemplateManagerDialog> {
                               ? null
                               : () => _edit(null),
                           icon: const Icon(Icons.add, size: 18),
-                          label: const Text('ひな形を追加'),
+                          label: const Text('ひな形を足す'),
                         ),
                         TextButton(
                           key: const Key('template-reset'),
@@ -348,7 +348,7 @@ class _TemplateEditDialogState extends State<TemplateEditDialog> {
 
   @override
   Widget build(BuildContext context) => HubAlertDialog(
-    title: Text(widget.template == null ? 'ひな形を追加' : 'ひな形を編集'),
+    title: Text(widget.template == null ? 'ひな形を足す' : 'ひな形を編集'),
     onClose: () => Navigator.pop(context),
     content: SizedBox(
       width: 520,

@@ -4,7 +4,7 @@ import 'parser.dart' show inputIdPattern, projectIdPattern;
 
 /// 決めたことの答え合わせ（本体の`packages/core/src/item-decision-checks.ts`）。
 /// 未解決を解決にするとき、本人が任意で「答え合わせの日」を付ける（item-resolutionの`check_on`）。その日が来たら、
-/// ホームと週次レビューに「「直接渡す」にした（3か月前）どうだった？」と出し、本人が「よかった」「まずかった」
+/// 「確認」と週次レビューに「「直接渡す」にした（3か月前）どうだった？」と出し、本人が「よかった」「まずかった」
 /// 「まだ分からない（日を延ばす）」とひとことを残す（item-decision-check）。AIは評価しない。NOW・整理用のモデルには載せない。
 /// 記録は`90_system/decision-checks/DCK-*.json`（答え合わせの日を付けた記録と、答えた記録）。
 
@@ -88,7 +88,7 @@ class DecisionCheck {
   }
 }
 
-/// ホーム・週次レビュー・詳細に出す答え合わせ（本体の`DecisionCheckView`）。
+/// 「確認」・週次レビュー・詳細に出す答え合わせ（本体の`DecisionCheckView`）。
 class DecisionCheckView {
   const DecisionCheckView({
     required this.record,

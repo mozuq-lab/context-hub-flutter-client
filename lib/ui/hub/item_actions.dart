@@ -436,14 +436,14 @@ extension HubItemActions on HubViewState {
         key: const Key('move-action-dialog'),
         titlePadding: closableTitlePadding,
         title: closableTitle(
-          Text(fromScope == unassignedScope ? 'プロジェクトへ移す' : '別の置き場へ移す'),
+          Text(fromScope == unassignedScope ? 'プロジェクトへ移す' : 'ほかのプロジェクトへ移す'),
           () => Navigator.of(dialog).pop(),
         ),
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
             child: Text(
-              '${item.shown}\n\n移す先を選んでください。${item.section == 'open' ? '移した先でも「まだ決めていないこと」に載ります。期日・見直す日・並べた選択肢・返事待ち・「いつかやる」は、移した先の問いに引き継ぎます。' : '期日・見直す日・繰り返し・手間の目安・返事待ち・「いつかやる」は、移した先の行動に引き継ぎます。'}元に戻すときは、移した先でもう一度移します。「今日の3つ」に選んでいたときは外すので、移した後に選び直してください。',
+              '${item.shown}\n\n移す先を選んでください。${item.section == 'open' ? '移した先でも「まだ決めていないこと」に載ります。期日・見直す日・並べた選択肢・返事待ち・「いつかやる」は、移した先に引き継ぎます。' : '期日・見直す日・繰り返し・手間の目安・返事待ち・「いつかやる」は、移した先に引き継ぎます。'}元に戻すときは、移した先でもう一度移します。「今日の3つ」に選んでいたときは外すので、移した後に選び直してください。',
               style: const TextStyle(fontSize: 13, height: 1.6),
             ),
           ),
@@ -485,7 +485,7 @@ extension HubItemActions on HubViewState {
         notice(
           context,
           result.saved
-              ? '行動を移す依頼を保存しました。Mac miniで処理されると移した先に反映されます。'
+              ? '移す依頼を保存しました。Mac miniで処理されると、移した先に反映されます。'
               : unsavedNotice,
         );
       }
@@ -505,12 +505,6 @@ extension HubItemActions on HubViewState {
       item.after != null &&
       !item.resolved &&
       !blockSettled(prerequisiteStates(item));
-
-  /// 先の項目がすべて片付き、取りかかれるようになった。
-  bool readyNow(NowItemRef item) =>
-      item.after != null &&
-      !item.resolved &&
-      blockSettled(prerequisiteStates(item));
 
   /// 先に済ませることを選んで依頼する（1〜3件、プロジェクトをまたいでよい）。[projectId]はプロジェクトの項目の置き場。
   Future<void> blocksItem(String projectId, NowItemRef item) async {
@@ -828,7 +822,7 @@ extension HubItemActions on HubViewState {
     if (!await confirmAction(
           '繰り返しをそのままにする',
           '${item.shown}\n\n${item.rounds?.label ?? ''}\n\n間隔も繰り返しも変えずに続けます。これから後の回で、また続いていなければ見直す一覧に戻ります。'
-              '間隔を変えるときは「…」の「期日・見直す日」から、やめるときは「繰り返しをやめる」を使ってください。',
+              '間隔は、期日を変える画面で変えられます。やめるときは「繰り返しをやめる」を使ってください。',
           'そのままにする',
         ) ||
         !mounted) {

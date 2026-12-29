@@ -17,7 +17,7 @@ import 'item_action_list.dart';
 import 'item_detail_page.dart';
 
 /// 項目に付ける「頼まれたこと」（人から頼まれて自分が返すもの）と「AIに任せる」（AIエージェントに頼める作業）の印。
-/// 行の操作・表示、ホームの欄、人の画面の欄。相手とひとことは端末と人の画面にだけ示し、NOW.mdには載らない。
+/// 行の操作・表示と、人の画面の欄。相手とひとことは端末と人の画面にだけ示し、NOW.mdには載らない。
 extension HubPromiseDelegation on HubViewState {
   /// 頼まれたことの印を付けられる（または付いている）項目か。統合済みのプロジェクト・片付いた項目・「いつかやる」の項目には出さない。
   bool promiseAvailable(NowItemRef item, {bool merged = false}) =>

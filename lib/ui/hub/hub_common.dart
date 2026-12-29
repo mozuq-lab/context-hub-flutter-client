@@ -22,7 +22,7 @@ import 'item_detail_page.dart';
 import 'next_row.dart' show nextDate;
 import 'search_page.dart';
 
-/// ホームの各画面で共通に使う見出し・タイル・記録の行と、確認の操作。
+/// 主な画面と下位の画面で共通に使う見出し・タイル・記録の行と、確かめる操作。
 extension HubCommon on HubViewState {
   /// 「さらに読み込む」ボタン。表示しきれていなければ残りの件数を示す。
   Widget moreButton(int total) => total <= shown

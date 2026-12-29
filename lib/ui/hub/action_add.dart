@@ -9,7 +9,7 @@ import '../notice.dart';
 import '../save_checks.dart';
 
 /// 次の一手を追加できるか（読み込んだ本体が行動の追加に対応し、追加先が1つはある）。
-/// 右下のボタン・サイドバー・キーボード操作など、画面の外の入口を出すかどうかに使う。
+/// メモを書く画面のリンクやキーボード操作など、画面の外の入口を出すかどうかに使う。
 bool canAddAction(HubController c) {
   final repo = c.repository;
   if (repo == null || !repo.intakeFeatures.actions) return false;
@@ -52,12 +52,12 @@ Future<bool> showActionAdd(
       repo.intakeFeatures.unassignedActions &&
       (project == null || from != null);
   if (choices.isEmpty && !allowUnassigned) {
-    notice(context, '追加できる進行中のプロジェクトがありません。');
+    notice(context, '足せる進行中のプロジェクトがありません。');
     return false;
   }
   // 保存を確かめられていない操作があると、依頼は保存できない。書いてから断られないよう、画面を開く前に知らせる。
   if (c.pending.isNotEmpty) {
-    notice(context, '保存できたか確かめていない操作があります。「反映待ち」で確かめてから追加してください。');
+    notice(context, '保存できたか確かめていない操作があります。「反映待ち」で確かめてから足してください。');
     return false;
   }
   // AIの行を引き取るときは、元の行に付いていた期日・手間の目安・札を本体が写すので、ここでは選ばせない。
@@ -198,11 +198,11 @@ Future<bool> showActionAdd(
         c.offerOptionsWhenReflected(value.projectId, result.last.requestId);
       }
       final total = result.total, saved = result.saved, missing = total - saved;
-      // 保存を確認できなかった1件は、保存と反映で確かめる。それより後の、保存していない行を残す。
+      // 保存を確認できなかった1件は、「反映待ち」で確かめる。それより後の、保存していない行を残す。
       final unconfirmed = result.error == null && missing > 0 ? 1 : 0,
           left = texts.sublist(saved + unconfirmed);
       if (keepDraft) c.actionDraft = left.isEmpty ? null : rest(left);
-      // 保存を確認できなかった1件は、保存と反映でその操作を破棄したときに、入力欄へ戻せるよう覚えておく。
+      // 保存を確認できなかった1件は、「反映待ち」でその操作を破棄したときに、入力欄へ戻せるよう覚えておく。
       if (keepDraft && unconfirmed == 1) {
         c.keepUnconfirmedAction(result.last.operationId, rest([texts[saved]]));
       }
@@ -212,8 +212,8 @@ Future<bool> showActionAdd(
         context,
         missing == 0
             ? total == 1
-                  ? '$sectionへの追加を保存しました。$where'
-                  : '$section$total件の追加を保存しました。$where'
+                  ? '$sectionに足しました。$where'
+                  : '$sectionに$total件を足しました。$where'
             : total == 1
             ? '保存できたか確かめられません。「反映待ち」で確かめてください。${keepDraft && result.last.missing ? '保存できていなければ、そこで破棄すると、$reopen' : ''}'
             : result.error != null

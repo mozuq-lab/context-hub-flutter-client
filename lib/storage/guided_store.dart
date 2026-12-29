@@ -122,7 +122,7 @@ class GuidedUsage {
   }
 }
 
-/// 選んで深掘りの端末内の状態。途中の深掘り（1件）と、今月の利用・月の上限。
+/// 「AIと考える」の端末内の状態。途中の深掘り（1件）と、今月の利用・月の上限。
 class GuidedState {
   GuidedState({
     this.session,

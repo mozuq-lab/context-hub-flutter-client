@@ -2,21 +2,24 @@ part of '../weekly_page.dart';
 
 /// 週次レビューの「期日」の段（期日と続いていない定例）。
 extension HubWeeklyDates on HubViewState {
-  /// 「期日」の段: 期限切れと今日・7日以内の期日、続いていない定例。
+  /// 「期日」の段: 期日を過ぎたものと今日・7日以内のもの、続いていない定例。
   List<Widget> weeklyDatesStep(WeeklyFrame f) {
     final today = f.today, review = f.review;
     final body = <Widget>[];
     final rows = weeklyDated;
     body.add(
       const Text(
-        '期限切れと、今日・7日以内の期日です。期限切れは日付を付け直すか片付け、来週の期日を確かめてください。',
+        '期日を過ぎたものと、今日・7日以内のものです。過ぎたものは日を付け直すか片付け、来週の期日を確かめてください。',
         style: TextStyle(fontSize: 12),
       ),
     );
     body.add(const SizedBox(height: 12));
     body.add(
       rows.isEmpty
-          ? const Text('期限切れと7日以内の期日はありません。', key: Key('weekly-dates-empty'))
+          ? const Text(
+              '期日を過ぎたものと、7日以内のものはありません。',
+              key: Key('weekly-dates-empty'),
+            )
           : weeklyCard([
               for (final r in rows)
                 weeklyRow(
@@ -24,7 +27,7 @@ extension HubWeeklyDates on HubViewState {
                   // 一覧を作った日より後に開いても合うよう、区分は今日の日付から決め直す。
                   head:
                       '${r.$1.date.compareTo(today) < 0
-                          ? '期限切れ'
+                          ? '過ぎた'
                           : r.$1.date == today
                           ? '今日'
                           : '7日以内'} ${r.$1.date}${dueNotes(null, r.$4.firmness)}',
@@ -53,7 +56,7 @@ extension HubWeeklyDates on HubViewState {
       );
       body.add(
         Text(
-          '自分で決めた目安の日を${review.softLateDays}日以上過ぎています。付け直す・期日を外す（「…」の「期日・見直す日」）か、「いつかやる」へ移すかを選んでください。',
+          '自分で決めた目安の日を${review.softLateDays}日以上過ぎています。付け直す・期日を外す（「…」の「期日を変える」）か、「いつかやる」へ移すかを選んでください。',
           style: const TextStyle(fontSize: 12),
         ),
       );
@@ -98,7 +101,7 @@ extension HubWeeklyDates on HubViewState {
       body.add(weeklyHeading('続いていない繰り返し', key: const Key('weekly-lagging')));
       body.add(
         const Text(
-          '直近の回で見送りが続いている・完了が少ない繰り返しです。間隔を変えるか（「…」の「期日・見直す日」）、やめるか（「繰り返しをやめる」）、このまま続けるかを決めてください。',
+          '直近の回で見送りが続いている・完了が少ない繰り返しです。間隔を変えるか（「…」の「期日を変える」）、やめるか（「繰り返しをやめる」）、このまま続けるかを決めてください。',
           style: TextStyle(fontSize: 12),
         ),
       );

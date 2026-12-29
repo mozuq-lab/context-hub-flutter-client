@@ -21,7 +21,7 @@ class GuidedContext {
 
 enum GuidedPhase { setup, question, summary }
 
-/// 選んで深掘りの進行。問いとまとめはClaude APIで作り、保存は本人の確認後にInputへ行う。
+/// 「AIと考える」の進行。問いとまとめはClaude APIで作り、保存は本人の確認後にInputへ行う。
 ///
 /// 途中の状態は端末の`guided.json`に残し、閉じても続きから再開できる。
 /// 画面ごとに作り、閉じたら[dispose]で実行中の依頼を打ち切る。
@@ -628,7 +628,7 @@ class GuidedController extends ChangeNotifier {
       confirmedOnce = true;
       if (r.saved) await _finish();
     } catch (e) {
-      // 「保存と反映」で破棄した操作は、確かめる相手がない。まとめを残したまま、保存し直せるようにする。
+      // 「反映待ち」で破棄した操作は、確かめる相手がない。まとめを残したまま、保存し直せるようにする。
       if (await hub.operationState(op) == null) await _unlock();
       error = HubController.message(e);
     } finally {

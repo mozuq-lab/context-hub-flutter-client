@@ -187,7 +187,7 @@ class VaultBridge(
                     result.success(null)
                 } catch (_: Exception) { fail(result) }
             } else if (call.method == "attentionNotifications") {
-                // 数時間おきの確認の有効・無効（確認待ちと期日で共有）。有効にできた（kindの通知が許可されている）ときだけtrueを返す。
+                // 数時間おきの確認の有効・無効（確認することと期日で共有）。有効にできた（kindの通知が許可されている）ときだけtrueを返す。
                 try {
                     val app = context.applicationContext
                     val kind = args["kind"] ?: "attention"

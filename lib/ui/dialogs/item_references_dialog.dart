@@ -173,7 +173,7 @@ class _ItemReferencesDialogState extends State<ItemReferencesDialog> {
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Text(
                     widget.shelf.isEmpty
-                        ? 'この置き場の資料棚は空です。記録の画面から資料にできます。'
+                        ? 'ここの資料棚は空です。記録の画面から資料にできます。'
                         : '資料棚の資料はすべて添えています。',
                     style: noteStyle(context),
                   ),

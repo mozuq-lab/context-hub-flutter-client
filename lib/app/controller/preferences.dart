@@ -354,7 +354,7 @@ extension HubControllerPreferences on HubController {
         final result = await service.savePreferences(operation, payload);
         if (!still()) return;
         if (!result.saved) {
-          // 結果が不明なら、残りのまとまりも送らない。保存と反映に保存確認待ちとして出す。
+          // 結果が不明なら、残りのまとまりも送らない。「反映待ち」に、保存を確かめていないものとして出す。
           pending = [
             for (final p in pending)
               if (p.operationId != result.operationId) p,

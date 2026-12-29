@@ -214,7 +214,7 @@ extension HubControllerItemMarkRequests on HubController {
     if (projectId == unassignedScope) {
       if (!parsed.intakeFeatures.unassignedRecords) {
         throw StateError(
-          'Mac miniの本体がプロジェクト未定の行動の期日・手間の目安に対応していません。本体を更新してください。',
+          'Mac miniの本体がプロジェクト未定の次の一手の期日・手間の目安に対応していません。本体を更新してください。',
         );
       }
       return HubController._refuseTaken(

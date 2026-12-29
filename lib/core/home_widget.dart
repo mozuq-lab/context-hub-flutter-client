@@ -174,7 +174,12 @@ Map<String, Object?> homeWidgetContent(
   // ロック画面にも出るため、本体の設定で足した規則も当てる。規則を確かめられないときは本文を出さない。
   final policy = repo.secretPolicy;
   String line(String title, String text) {
-    final flat = policy.redact(text).replaceAll(RegExp(r'\s+'), ' ').trim();
+    // 自分で足したことを示す「本人が追加: 」は、画面と同じく付けない。
+    final own = [actionLabel, questionLabel].where(text.startsWith).firstOrNull,
+        flat = policy
+            .redact(text.substring(own?.length ?? 0))
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
     final body = flat.length > homeWidgetLineChars
         ? '${clip(flat, homeWidgetLineChars)}…'
         : flat;

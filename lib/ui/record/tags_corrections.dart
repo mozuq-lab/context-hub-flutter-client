@@ -61,7 +61,7 @@ extension _RecordTagsCorrections on RecordView {
               padding: const EdgeInsets.only(bottom: 12),
               child: NoticeBox(
                 chain.first.kind == 'action'
-                    ? '行動の文面の編集を送りました。Mac miniに届くまで、現状の次の一手は直す前の文面のままです（$requestId）。'
+                    ? '次の一手の文面の直しを送りました。Mac miniに届くまで、現状の次の一手は直す前の文面のままです（$requestId）。'
                     : '編集を送りました。Mac miniに届いてAIが読み取るまで、要約は編集する前の内容のままです（$requestId）。',
               ),
             ),

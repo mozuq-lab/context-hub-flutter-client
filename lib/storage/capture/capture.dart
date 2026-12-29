@@ -53,7 +53,7 @@ class CaptureDraft {
   final String kind;
   final String? project;
 
-  /// 入力に付ける補足（選んで深掘りの目的・問数など）。作業記録の下書きの入力とは同時に使わない。
+  /// 入力に付ける補足（「AIと考える」の目的・問数など）。作業記録の下書きの入力とは同時に使わない。
   final Map<String, String>? meta;
 
   /// 作業記録の下書きから作った入力なら、その下書きID。本体は使用済みとして扱う。

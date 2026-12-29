@@ -241,7 +241,7 @@ class _GoalDialogState extends State<GoalDialog> {
 /// 目標を閉じるときの選び方。achieved・droppedは記録に残して閉じる、extendは終了日を延ばす（持ち越す）、removeは誤りとして外す。
 typedef GoalClose = ({String choice, String? note, String? end});
 
-/// 目標を閉じる・持ち越す画面（期間が終わった目標を週次レビュー・ホームから選ぶ）。
+/// 目標を閉じる・持ち越す画面（期間が終わった目標を、週次レビューか「プロジェクト」から選ぶ）。
 class GoalCloseDialog extends StatefulWidget {
   const GoalCloseDialog({
     super.key,

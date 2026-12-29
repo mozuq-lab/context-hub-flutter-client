@@ -23,7 +23,7 @@ class CaptureNotice {
   final CaptureStage stage;
 }
 
-/// 画面下に出す1行と、押したときに開く画面（受付状況・最近のメモ）。
+/// 画面下に出す1行と、押したときに開く画面。うまくいかなかったものは「確認」の先頭で、読み取ったものは「記録」で見られる。
 ({String text, String page}) captureNoticeText(List<CaptureNotice> notices) {
   int count(CaptureStage s) => notices.where((n) => n.stage == s).length;
   final organized = count(CaptureStage.organized),
@@ -37,6 +37,10 @@ class CaptureNotice {
   ];
   return (
     text: parts.join('。'),
-    page: failed > 0 || organized == 0 ? 'intake' : 'recent',
+    page: failed > 0
+        ? 'review'
+        : organized == 0
+        ? 'intake'
+        : 'recent',
   );
 }

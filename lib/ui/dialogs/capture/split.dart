@@ -120,7 +120,7 @@ extension _CaptureSplit on _CaptureDialogState {
   static const _chooseAgain = 'まだ保存していない話を、入力欄に戻しました。プロジェクトは選び直してください。';
 
   /// 保存を試みた話を離れて、まだ保存していない残りの話を書ける状態へ戻す。
-  /// [saved]は、試みた話の保存を確かめられたか（確かめられなかった話は「保存と反映」に残る）。
+  /// [saved]は、試みた話の保存を確かめられたか（確かめられなかった話は「反映待ち」に残る）。
   Future<void> _resumeRest({bool saved = true}) async {
     final rest = _rest;
     if (rest == null || !mounted) return;
