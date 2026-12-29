@@ -227,7 +227,7 @@ extension HubNextAdd on HubViewState {
       if (!root.mounted) return;
       bool switched() => controller.location?.identity != vault;
       if (switched()) {
-        notice(root, 'Vaultが切り替わったため、まだ足していません。書いた文は、元のVaultの「次の一手」の欄に残っています。');
+        notice(root, 'Vaultが切り替わったため、まだ足していません。書いた文は、元のVaultの足す欄に残っています。');
         return;
       }
       final result = await controller.requestActions(unassignedScope, texts);
@@ -256,7 +256,7 @@ extension HubNextAdd on HubViewState {
               return '取り消しました。欄に次の文があるので、「${clip(text, 100)}」は戻していません。';
             }
             field.text = text;
-            return '取り消しました。書いた文は、${switched() ? '元のVaultの' : ''}「次の一手」の欄に戻しました。';
+            return '取り消しました。書いた文は、${switched() ? '元のVaultの' : ''}足す欄に戻しました。';
           },
         );
       } else {
@@ -275,7 +275,7 @@ extension HubNextAdd on HubViewState {
       }
     } catch (e) {
       if (root.mounted) {
-        notice(root, '${HubController.message(e)} 書いた文は、「次の一手」の欄に残してあります。');
+        notice(root, '${HubController.message(e)} 書いた文は、足す欄に残してあります。');
       }
     } finally {
       if (root.mounted) drafts.setSaving(vault, false);

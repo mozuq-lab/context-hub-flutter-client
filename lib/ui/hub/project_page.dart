@@ -149,7 +149,7 @@ extension HubProjectPage on HubViewState {
             key: const Key('project-outcome-edit'),
             onPressed: editable ? () => changeDefinition(project) : null,
             icon: const Icon(Icons.edit_outlined, size: 16),
-            label: Text(lines.isEmpty ? 'どうなったら終わりかを書く' : 'どうなったら終わりかを直す'),
+            label: Text(lines.isEmpty ? '「どうなったら終わりか」を書く' : '「どうなったら終わりか」を直す'),
           )
         : null;
     // 書いていないときは1行だけにし、画面の先頭を大きく押し下げない。

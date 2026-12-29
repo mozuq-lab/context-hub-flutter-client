@@ -614,13 +614,13 @@ class _HubShellState extends State<HubShell> {
       // 保存できていないと確かめられた操作は、確認を繰り返しても進まないので、破棄できることを伝える。
       NoticeBox(
         c.pending.any((p) => p.missing)
-            ? '保存を確かめられていない操作が${c.pending.length}件あります（うち${c.pending.where((p) => p.missing).length}件は保存できていません）。「反映待ち」で、確認するか破棄してください。それまで、一部の操作は保存できません。'
-            : '保存を確かめられていない操作が${c.pending.length}件あります。「反映待ち」で、同じ操作をもう一度確かめられます。',
+            ? '保存を確かめられていない操作が${c.pending.length}件あります（うち${c.pending.where((p) => p.missing).length}件は保存できていません）。「送ったものの一覧」で、確認するか破棄してください。それまで、一部の操作は保存できません。'
+            : '保存を確かめられていない操作が${c.pending.length}件あります。「送ったものの一覧」で、同じ操作をもう一度確かめられます。',
         action: page == 'intake'
             ? null
             : (
                 key: const Key('notice-intake'),
-                label: '「反映待ち」を開く',
+                label: '「送ったものの一覧」を開く',
                 onPressed: () => show('intake'),
               ),
       ),

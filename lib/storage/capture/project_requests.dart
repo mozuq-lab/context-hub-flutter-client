@@ -255,7 +255,7 @@ extension CaptureServiceProjects on CaptureService {
         problem != null ||
         next.sameAs(project)) {
       throw FormatException(
-        problem ?? '名前・別名・キーワード・どうなったら終わりか・やらないことの変更を確認してください。',
+        problem ?? '名前・別名・キーワード・「どうなったら終わりか」・「やらないこと」の変更を確認してください。',
       );
     }
     final fields = <String, dynamic>{

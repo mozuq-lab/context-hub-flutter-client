@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/app/controller.dart' show SeenItem;
 import 'package:context_hub_client/core/models.dart';
@@ -124,5 +126,65 @@ void main() {
     expect(hubPageTitle('person:佐藤さん'), '人');
     expect(hubPageTitle('project:garden'), 'プロジェクト');
     expect(hubPageTitle('知らない画面'), isNull);
+  });
+
+  test('前の呼び名を、画面の文字列と使い方の説明に残さない', () {
+    const old = [
+      '再読込',
+      '保存と反映',
+      '確認待ち',
+      '取り下げ',
+      '生成版',
+      '連絡待ち',
+      '先待ち',
+      '停滞',
+      '定例',
+      '直近7日',
+      '望む結果',
+      '作業要約',
+      'AI推定',
+      '記録に聞く',
+      '選んで深掘り',
+      'やることに確定',
+      '誤りとして外',
+    ];
+    // 画面には出さず、本体と同じ書式で書く文（AIに渡す文章と、保存するメモの問答の記録）。
+    const kept = {
+      'lib/core/repository.dart': ['作業要約'],
+      'lib/core/repository/search.dart': ['AI推定', '望む結果'],
+      'lib/core/guided/output.dart': ['選んで深掘り'],
+    };
+    final comment = RegExp(r'(^|\s)//.*$'),
+        literals = [
+          RegExp(r"'((?:\\.|[^'\\])*)'"),
+          RegExp(r'"((?:\\.|[^"\\])*)"'),
+        ];
+    final left = <String>[];
+    void check(String path, int line, String text) {
+      for (final word in old) {
+        if (text.contains(word) && !(kept[path] ?? const []).contains(word)) {
+          left.add('$path:$line $word');
+        }
+      }
+    }
+
+    for (final file in Directory('lib').listSync(recursive: true)) {
+      if (file is! File || !file.path.endsWith('.dart')) continue;
+      for (final (i, line) in file.readAsLinesSync().indexed) {
+        final code = line.replaceFirst(comment, '');
+        for (final literal in literals) {
+          for (final m in literal.allMatches(code)) {
+            check(file.path, i + 1, m[1]!);
+          }
+        }
+      }
+    }
+    for (final file in Directory('docs/guide').listSync()) {
+      if (file is! File) continue;
+      for (final (i, line) in file.readAsLinesSync().indexed) {
+        check(file.path, i + 1, line);
+      }
+    }
+    expect(left, isEmpty);
   });
 }

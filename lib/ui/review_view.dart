@@ -160,7 +160,7 @@ class _ReviewDetailState extends State<ReviewDetail> {
           title: const Text('候補の詳細'),
         ),
         body: item == null
-            ? const Center(child: Text('候補を再取得してください。一覧へ戻ってください。'))
+            ? const Center(child: Text('この候補は見つかりません。一覧へ戻って、選び直してください。'))
             : Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 900),

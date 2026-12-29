@@ -180,7 +180,7 @@ class _ProjectDefinitionDialogState extends State<ProjectDefinitionDialog> {
                 NoticeBox(problem, error: true)
               else
                 Text(
-                  '依頼は保存され、Mac miniで処理されると反映されます。プロジェクトを指定せずに保存したメモのうち、まだどのプロジェクトにも結び付いていないものは、次のAI読み取りで新しい定義に合わせて見直されます（AIを使います）。${limits == null ? '' : 'どうなったら終わりかもAIへ渡し、メモの結び付けと次の一手を読む手がかりにします。'}',
+                  '依頼は保存され、Mac miniで処理されると反映されます。プロジェクトを指定せずに保存したメモのうち、まだどのプロジェクトにも結び付いていないものは、次にAIが読み取るときに、新しい名前とキーワードに合わせて見直されます（AIを使います）。${limits == null ? '' : '「どうなったら終わりか」もAIへ渡し、メモの結び付けと次の一手を読む手がかりにします。'}',
                   style: noteStyle(context),
                 ),
             ],

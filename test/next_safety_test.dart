@@ -146,7 +146,7 @@ void main() {
         ..broken = false;
       await tester.pumpAndSettle();
       expect(access.requests, isEmpty);
-      expect(noticeText(tester), contains('書いた文は、「次の一手」の欄に残してあります。'));
+      expect(noticeText(tester), contains('書いた文は、足す欄に残してあります。'));
       await c.reload();
       await tester.pumpAndSettle();
       await openPage(tester, 'next');
@@ -269,7 +269,7 @@ void main() {
       await passTime(tester, const Duration(seconds: 3));
       access.delay = Duration.zero;
       await tester.pumpAndSettle();
-      expect(noticeText(tester), '取り消しました。書いた文は、元のVaultの「次の一手」の欄に戻しました。');
+      expect(noticeText(tester), '取り消しました。書いた文は、元のVaultの足す欄に戻しました。');
       expect(written(tester), isEmpty);
       await c.useSample();
       await tester.pumpAndSettle();

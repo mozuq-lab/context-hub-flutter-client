@@ -400,7 +400,7 @@ void main() {
       access.broken = true;
       await submit('電池を買う');
       expect(access.requests, isEmpty);
-      expect(find.textContaining('書いた文は、「次の一手」の欄に残してあります。'), findsOne);
+      expect(find.textContaining('書いた文は、足す欄に残してあります。'), findsOne);
       expect(written(), '電池を買う');
       expect(tester.takeException(), isNull);
     });
