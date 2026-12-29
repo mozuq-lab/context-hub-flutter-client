@@ -16,6 +16,7 @@ import 'package:context_hub_client/ui/app.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
 import 'idea_links_test.dart' show runNode;
+import 'nav_helpers.dart';
 import 'unassigned_actions_test.dart' show fixturePath;
 import 'unassigned_records_test.dart' show writeFixture;
 import 'waiting_test.dart' show withWaiting;
@@ -146,7 +147,7 @@ void main() {
     expect(entry.days('2026-10-01'), 30);
     expect(repo.staleSomedayEntries('2026-09-30'), isEmpty);
     expect(repo.staleSomedayEntries('2026-10-01'), hasLength(1));
-    final content = homeWidgetContent(repo, settings: const HomeWidgetSettings(showText: true));
+    final content = homeWidgetContent(repo, confirm: 0, settings: const HomeWidgetSettings(showText: true));
     expect(content['counts'], startsWith('次の一手 0件'));
     expect(content['lines'], isEmpty);
     // 今日の3つに選んでいた項目も、移した後は持ち越さない。
@@ -380,12 +381,10 @@ void main() {
     access.current = fixture(withSomeday(files, 0));
     await c.reload();
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-next')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     expect(find.text('次の一手 0件'), findsOneWidget);
     expect(find.byKey(const Key('next-someday')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('nav-home')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'home');
     expect(find.text('いつかやる 1件'), findsOneWidget);
     expect(find.textContaining('30日以上見直していないもの1件'), findsOneWidget);
     await tester.tap(find.byKey(const Key('home-someday')));
@@ -430,8 +429,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-ideas')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'ideas');
     await tester.tap(find.text(c.repository!.ideaRecord(ideaId)!.title).first);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('idea-someday')));
@@ -568,8 +566,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-ideas')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'ideas');
     final title = c.repository!.ideaRecord(ideaId)!.title;
     expect(find.byKey(const Key('closed-ideas-toggle')), findsNothing);
     await tester.tap(find.text(title).first);
@@ -641,8 +638,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-someday')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'someday');
     final entry = c.repository!.somedayEntries.single,
         tag = digest(entry.ref).substring(0, 12);
     expect(entry.scope, unassignedScope);

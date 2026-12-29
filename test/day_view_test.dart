@@ -10,6 +10,7 @@ import 'blocks_day_close_withdraw_test.dart'
     show nextKey, openKey, withDayClose, withResolved;
 import 'fixtures.dart';
 import 'item_detail_test.dart' show itemRecord;
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show projectId;
 
@@ -253,8 +254,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-days')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'days');
     expect(find.byKey(const Key('day-title')), findsOneWidget);
 
     // 記録のある前の日へ戻り、11/24の締めと完了を読む（今日より前の記録はこのサンプルでは11/24が最後）。
@@ -264,7 +264,7 @@ void main() {
       tester.widget<Text>(find.byKey(const Key('day-title'))).data,
       startsWith('2026年11月24日（火）'),
     );
-    expect(find.text('明日へのひとこと: 見積もりの返事を確かめる'), findsOneWidget);
+    expect(find.text('「明日の自分へ」: 見積もりの返事を確かめる'), findsOneWidget);
     expect(find.byKey(const Key('day-done-0')), findsOneWidget);
     expect(find.text('今は一覧にない項目'), findsOneWidget);
     expect(find.text('2026年11月'), findsOneWidget);

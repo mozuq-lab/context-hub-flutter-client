@@ -224,7 +224,7 @@ void main() {
       expect(waiting.scheduleRequestIdFor(item.key), done.requestId);
       expect(
         waiting.intake.firstWhere((i) => i.id == done.requestId).title,
-        startsWith('定例の「今回を完了」（期日 2026-11-16）'),
+        startsWith('繰り返しの「今回を完了」（期日 2026-11-16）'),
       );
       final synced = HubRepository(
         fixture(
@@ -246,7 +246,7 @@ void main() {
       expect(synced.scheduleRequestIdFor(item.key), isNull);
       expect(
         synced.intake.firstWhere((i) => i.id == done.requestId).detail,
-        '定例の回をMac miniが反映しました。次の期日は ${next.due} です。',
+        '繰り返しの回をMac miniが反映しました。次の期日は ${next.due} です。',
       );
     } finally {
       await access.directory.delete(recursive: true);
@@ -283,7 +283,7 @@ void main() {
       expect(waiting.asks.single.question, 'Discordの通知はどう決めた？');
       expect(waiting.asks.single.request?.state, 'waiting');
       expect(waiting.asks.single.answer, isNull);
-      expect(waiting.intake.single.title, '記録に聞く: Discordの通知はどう決めた？');
+      expect(waiting.intake.single.title, 'AIに聞く: Discordの通知はどう決めた？');
       final synced = HubRepository(
         fixture(
           await protocol(access, saved.requestId, 'assets/sample.json', 'ask'),
@@ -667,7 +667,7 @@ void main() {
     // 定例は「今回を完了」を出し、やめる操作は「…」にまとめる。
     expect(find.byKey(Key('round-done-$short')), findsOneWidget);
     await openMore(tester, short);
-    expect(find.text('定例をやめる'), findsOneWidget);
+    expect(find.text('繰り返しをやめる'), findsOneWidget);
     // 日付の画面では、今の繰り返しが選ばれ、期日を外すと繰り返しは選べない。
     await tester.tap(find.byKey(Key('schedule-$short')));
     await tester.pumpAndSettle();
@@ -748,10 +748,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const Key('nav-ask')).first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-ask')).first);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'ask');
     expect(find.text('週1回まとめて取ります。'), findsOneWidget);
     expect(find.text('「引用した一節」'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('ask-question')), '通知はどう決めた？');

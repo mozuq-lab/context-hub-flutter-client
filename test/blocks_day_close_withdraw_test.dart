@@ -12,6 +12,7 @@ import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'controller_test.dart' show UIAccess;
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
 import 'recurring_ask_preferences_test.dart' show openMore;
@@ -582,8 +583,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-next')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     final tag = nextKey.substring(0, 12);
     await openMore(tester, tag);
     await tester.tap(find.byKey(Key('blocks-$tag')));
@@ -611,7 +611,7 @@ void main() {
     await tester.pumpAndSettle();
     // 先待ちは「待っているもの」に入り、何を待っているかは右の欄に出る。
     expect(find.byKey(const Key('next-waiting')), findsOneWidget);
-    expect(find.text('先待ち'), findsOneWidget);
+    expect(find.text('順番待ち'), findsOneWidget);
     expect(find.byKey(Key('after-note-$tag')), findsOneWidget);
     expect(find.textContaining('（AI Context Hub・残っている）'), findsOneWidget);
     access.current = fixture(withResolved(blocked, openKey));
@@ -620,15 +620,13 @@ void main() {
     expect(find.byKey(const Key('next-waiting')), findsNothing);
     expect(find.byKey(const Key('next-ready')), findsOneWidget);
     expect(find.text('先に済ませることが片付きました。取りかかれます。'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('nav-home')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'home');
     expect(find.byKey(Key('home-ready-$tag')), findsOneWidget);
 
     // 対応前の本体では、先に済ませることの操作を出さない。
     access.current = fixture(withoutNewFeatures(fixtureFiles()));
     await c.reload();
-    await tester.tap(find.byKey(const Key('nav-next')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     await openMore(tester, tag);
     expect(find.byKey(Key('blocks-$tag')), findsNothing);
   });

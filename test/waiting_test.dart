@@ -72,13 +72,13 @@ void main() {
     expect(project.nextCount, 0);
     expect(project.waitingEntries('next'), hasLength(1));
     expect(project.activeEntries('next'), isEmpty);
-    expect(waitingLabel(item, '2026-10-30'), '連絡待ち・相手: 山田さん・頼んでから10日');
+    expect(waitingLabel(item, '2026-10-30'), '返事待ち・相手: 山田さん・頼んでから10日');
     // 未解決の項目も連絡待ちにでき、未解決の件数から外れる。
     final open = HubRepository(fixture(withWaiting(fixtureFiles(), 1))).projects[projectId]!;
     expect(open.activeEntries('open'), hasLength(1));
     expect(open.waitingEntries('open'), hasLength(1));
     // ウィジェットには連絡待ちの行も相手の名前も出さない。
-    final content = homeWidgetContent(repo, settings: const HomeWidgetSettings(showText: true));
+    final content = homeWidgetContent(repo, confirm: 0, settings: const HomeWidgetSettings(showText: true));
     expect(content['counts'], startsWith('次の一手 0件'));
     expect(jsonEncode(content), isNot(contains('山田')));
     expect(content['lines'], isEmpty);
@@ -131,7 +131,7 @@ void main() {
       expect(waiting.waitRequestIdFor(item.key), saved.requestId);
       expect(
         waiting.intake.firstWhere((i) => i.id == saved.requestId).title,
-        startsWith('連絡待ちの依頼（相手: 山田さん・頼んだ日 2026-10-20）'),
+        startsWith('返事待ちの依頼（相手: 山田さん・頼んだ日 2026-10-20）'),
       );
       final synced = HubRepository(
         fixture(await protocol(access, saved.requestId, 'assets/sample.json', 'wait')),
@@ -144,7 +144,7 @@ void main() {
       expect(synced.latestWaitIdFor(item.key), startsWith('WAIT-'));
       // NOWの行末には印と頼んだ日だけが付き、相手の名前は載らない。行は項目に結び付いたまま。
       final line = project.sections['next']!.single;
-      expect(line.text, contains('連絡待ち 2026-10-20から'));
+      expect(line.text, contains('返事待ち 2026-10-20から'));
       expect(line.text, isNot(contains('山田')));
       expect(line.itemKey, item.key);
       expect(project.nextCount, 0);
@@ -172,7 +172,7 @@ void main() {
       expect(repo.unassignedActionCount, 0);
       expect(repo.unassignedWaitingActions.single.waitingSince, hubToday());
       expect(repo.unassignedWaitingActions.single.waitingWho, isNull);
-      expect(homeWidgetContent(repo, settings: const HomeWidgetSettings(showText: true))['lines'], isNot(contains(startsWith('本人が追加: 見積もり'))));
+      expect(homeWidgetContent(repo, confirm: 0, settings: const HomeWidgetSettings(showText: true))['lines'], isNot(contains(startsWith('本人が追加: 見積もり'))));
     } finally {
       await access.directory.delete(recursive: true);
     }
@@ -245,7 +245,7 @@ void main() {
     });
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.text('連絡待ちを依頼済み（反映待ち）'), findsOneWidget);
+    expect(find.text('返事待ちを依頼済み（反映待ち）'), findsOneWidget);
     await openMore(tester, short);
     expect(find.byKey(Key('wait-$short')), findsNothing);
     await tester.tapAt(const Offset(5, 5));
@@ -255,8 +255,7 @@ void main() {
     access.current = fixture(withWaiting(files, 0, who: '山田さん'));
     await c.reload();
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-next')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     expect(find.text('次の一手 0件'), findsOneWidget);
     expect(find.byKey(const Key('next-waiting')), findsOneWidget);
     expect(find.byKey(const Key('next-waiting-checks')), findsNothing);
@@ -301,8 +300,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-next')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     // 次の一手の件数は変わらず、未解決の件数から外れる。未解決の連絡待ちも次の一手の画面の「待っているもの」に出る。
     expect(find.text('次の一手 1件'), findsOneWidget);
     expect(find.text('未解決 1件'), findsOneWidget);

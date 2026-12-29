@@ -111,17 +111,14 @@ class HubViewState extends State<HubView> {
   /// 月・年のふりかえりで、片付けた項目を残りも含めて並べているか。
   bool periodItemsShown = false;
 
-  /// 「今日」の画面で、今日の3つを選んでいるか。[pickFrom]は、次に「今日」を開いたときに、選ぶところから始めるか。
-  bool picking = false, pickFrom = false;
+  /// 「今日」の画面で、今日の3つを選んでいるか。
+  bool picking = false;
 
   /// 「今日」の「今週の気づき」で見ている1件の番号。
   int insightAt = 0;
 
   /// 「確認」で開いている、まとめて見るものの種類。nullなら1件ずつ答えるもの。
   ConfirmGroup? confirmGroup;
-
-  /// 次に「確認」を開いたときに、開いておく種類。
-  ConfirmGroup? confirmFrom;
 
   /// ほかの画面から種類の画面を直接開いているか（「戻る」で、その画面へ戻る）。
   bool confirmDirect = false;
@@ -153,9 +150,12 @@ class HubViewState extends State<HubView> {
         confirmSent = false;
       });
       holdNext();
-      if (!focus) return;
+      _fromTop();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
+        // 狭い画面で全部に答えると、カードから一覧へ替わる。前に見た一覧の途中からではなく、先頭から見せる。
+        _fromTop();
+        if (!focus) return;
         if (focusable(confirmFocus)) {
           stopAt(confirmFocus);
         } else {
@@ -169,6 +169,25 @@ class HubViewState extends State<HubView> {
     } else {
       _confirmTimer = Timer(after, release);
     }
+  }
+
+  /// 「確認」を先頭から見せる。長いカードの下まで送って答えたとき、次のカードが上に隠れたままにならないように。
+  /// 「今日」のカードは、答えるとなくなるので、見ているところを動かさない。
+  void _fromTop() {
+    if (widget.page != 'review') return;
+    // 列に送る道具（ScrollController）を渡すと、Androidの広い画面のPageDownが列に届かなくなるので、列の中から探す。
+    void visit(Element e) {
+      if (e case StatefulElement(state: ScrollableState(:final position))
+          when position.axis == Axis.vertical) {
+        if (position.hasPixels && position.pixels > position.minScrollExtent) {
+          position.jumpTo(position.minScrollExtent);
+        }
+        return;
+      }
+      e.visitChildren(visit);
+    }
+
+    nextMiddle.currentContext?.visitChildElements(visit);
   }
 
   /// 期日の通知から開いた回数（[HubController.dueOpened]）のうち、画面に反映した分。
@@ -196,8 +215,8 @@ class HubViewState extends State<HubView> {
   /// 「次の一手」画面で、残りまで開いたまとまりの名前。[nextClosed]は、絞り込んでいる間（ふだんは畳むものも開く）に畳んだもの。
   final Set<String> nextOpened = {}, nextClosed = {};
 
-  /// 次に「次の一手」を開いたときに、開いて見えるところまで送るまとまりの名前と、いま送っているもの。
-  String? nextFrom, nextReveal;
+  /// 「次の一手」で、開いて見えるところまで送るまとまりの名前（[HubSession.nextFrom]）。
+  String? nextReveal;
 
   /// 1行で足す欄（文は、画面の外で持つ[HubSession.quickAdd]。「今日」と「次の一手」で同じ書きかけを使う）。
   final nextAddFocus = FocusNode();
@@ -330,7 +349,22 @@ class HubViewState extends State<HubView> {
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_escape);
+    _arrive();
     _visit();
+  }
+
+  /// 画面を開いたときに、移る前の画面から頼まれたところ（[HubSession]）を開いておく。
+  void _arrive() {
+    final from = widget.session, page = widget.page;
+    nextReveal = page == 'next' ? from.nextFrom : null;
+    if (nextReveal case final group?) nextOpened.add(group);
+    picking = page == 'home' && from.pickFrom;
+    confirmGroup = page == 'review' ? from.confirmFrom : null;
+    confirmDirect = confirmGroup != null;
+    from
+      ..nextFrom = null
+      ..pickFrom = false
+      ..confirmFrom = null;
   }
 
   /// 右の欄と、画面の中で開くところを持つ画面。
@@ -391,15 +425,8 @@ class HubViewState extends State<HubView> {
       nextOpened.clear();
       nextClosed.clear();
       _drawn = const [];
-      nextReveal = widget.page == 'next' ? nextFrom : null;
-      nextFrom = null;
-      if (nextReveal case final group?) nextOpened.add(group);
-      picking = widget.page == 'home' && pickFrom;
-      pickFrom = false;
+      _arrive();
       insightAt = 0;
-      confirmGroup = widget.page == 'review' ? confirmFrom : null;
-      confirmDirect = confirmGroup != null;
-      confirmFrom = null;
       confirmListing = false;
       confirmChoosing = null;
       policyDropping = false;

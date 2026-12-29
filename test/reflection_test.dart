@@ -227,7 +227,7 @@ void main() {
       await tester.tap(find.byKey(const Key('nav-sync')));
       await tester.pumpAndSettle();
       await press(tester, find.byKey(const Key('sync-refused')));
-      expect(topTitle(tester), '保存と反映');
+      expect(topTitle(tester), '反映待ち');
       expect(tester.takeException(), isNull);
     });
 
@@ -274,7 +274,7 @@ void main() {
         expect(find.byKey(const Key('sync-failures')), findsNothing);
         expect(
           tester.widget<PhraseText>(note).data,
-          '反映を待っているものはありません。ほかの端末の分など、片付いていないものが1件、「保存と反映」にあります。',
+          '反映を待っているものはありません。ほかの端末の分など、片付いていないものが1件、「反映待ち」にあります。',
         );
         await tester.tapAt(const Offset(900, 60));
         await tester.pumpAndSettle();
@@ -338,7 +338,7 @@ void main() {
       expect(find.textContaining('この端末には保存してあります。'), findsOne);
       await press(tester, find.byKey(const Key('sync-pending')));
       expect(panel, findsNothing);
-      expect(topTitle(tester), '保存と反映');
+      expect(topTitle(tester), '反映待ち');
       expect(tester.takeException(), isNull);
     });
 
@@ -462,7 +462,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('ほか${all - 12}件'), findsOne);
       await press(tester, find.byKey(const Key('sync-more')));
-      expect(topTitle(tester), '保存と反映');
+      expect(topTitle(tester), '反映待ち');
       expect(tester.takeException(), isNull);
     });
   });

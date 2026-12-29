@@ -6,6 +6,7 @@ import 'package:context_hub_client/core/guide.dart';
 import 'package:context_hub_client/core/models.dart' show weeklyStepLabels;
 import 'package:context_hub_client/ui/page_titles.dart';
 
+import 'confirm_vault.dart';
 import 'layout_sweep.dart';
 
 /// 見本の項目の「…」から画面が開く操作（`ItemOp`のID）。見本にない印の操作（カレンダーに足すなど）は含まない。
@@ -13,7 +14,7 @@ const _dialogOps = {
   'steps', 'blocks', 'schedule', 'someday', 'wait', 'agenda', 'promise', //
   'delegate', 'note', 'effort', 'contexts', 'references', 'move', 'exclude',
   'options', 'milestone-item', 'progress-note', 'progress-stop',
-  'take-action', 'stop-repeating', 'unwait', 'answer', 'delegate-clear',
+  'take-action', 'stop-repeating', 'answer', 'delegate-clear',
   'agenda-done', 'options-clear', 'new-project',
 };
 
@@ -84,12 +85,27 @@ void main() {
     (width: 1280, scale: 1.3),
   ]) {
     testWidgets(
-      '幅${at.width.round()}・文字${at.scale}倍で、「次の一手」の行の中身と候補・反映待ちの一覧がはみ出さない',
+      '幅${at.width.round()}・文字${at.scale}倍で、「次の一手」の行の中身と、3つを選ぶ画面・締める画面がはみ出さない',
       (tester) async {
         final sweep = LayoutSweep(tester, at);
         await sweep.run(() async {
-          expect(await sweep.nextRows(), greaterThan(10));
-          await sweep.candidates();
+          expect(await sweep.rowPanes(), greaterThan(10));
+          await sweep.dayScreens();
+        });
+      },
+    );
+    testWidgets(
+      '幅${at.width.round()}・文字${at.scale}倍で、「確認」のカードと種類ごとの画面・反映待ちの一覧がはみ出さない',
+      (tester) async {
+        final sweep = LayoutSweep(tester, at, vault: confirmVault(long: true));
+        await sweep.run(() async {
+          await sweep.sendTwo();
+          expect(await sweep.confirmCards(), hasLength(10));
+          for (final group in confirmVaultGroups) {
+            await sweep.confirmGroup(group);
+          }
+          await sweep.rowPanes();
+          await sweep.page('home', '今日');
           await sweep.panels();
         });
       },
@@ -115,7 +131,7 @@ void main() {
             await sweep.dialog(find.byKey(Key(key)), '「$key」の画面');
           }
           // 見本の項目で画面が開くはずの操作。開かなくなったら、操作か見本か道具のどれかが変わっている。
-          expect(await sweep.itemDialogs(), containsAll(_dialogOps));
+          expect(_dialogOps.difference(await sweep.itemDialogs()), isEmpty);
         });
       },
     );

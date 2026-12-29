@@ -11,6 +11,7 @@ import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/views.dart' show stateLabel;
 import 'capture_test.dart' show TempAccess, location;
+import 'nav_helpers.dart';
 import 'recurring_ask_preferences_test.dart' show openMore;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
@@ -90,7 +91,7 @@ void main() {
       );
       // ホーム画面のウィジェットには、本人が足した1件だけを数える（もう1件は、AIが読み取った行なので候補）。
       expect(
-        homeWidgetContent(pending, now: DateTime.utc(2026, 11, 1))['counts'],
+        homeWidgetContent(pending, confirm: 0, now: DateTime.utc(2026, 11, 1))['counts'],
         startsWith('次の一手 1件'),
       );
       final synced = HubRepository(
@@ -126,7 +127,7 @@ void main() {
         (r) => r.sourceId == item.inputId,
       );
       expect(record.kind, 'action');
-      expect(stateLabel(record.status), '本人が追加した行動（AIは書き換えません）');
+      expect(stateLabel(record.status), '自分で足したやること（AIは書き換えません）');
       // 行動の文面の訂正は、行動と同じく1行・200文字以内に限る（本体が断るため）。
       final ui = MemoryUIAccess();
       await ui.init();
@@ -518,7 +519,7 @@ void main() {
     // 引き取るときは「やることに確定」の見出しと「確定する」で保存する。
     final takeDialog = find.byKey(const Key('action-dialog'));
     expect(
-      find.descendant(of: takeDialog, matching: find.text('やることに確定')),
+      find.descendant(of: takeDialog, matching: find.text('やることにする')),
       findsOneWidget,
     );
     expect(
@@ -555,8 +556,7 @@ void main() {
       isNot(contains(contains(next.text))),
     );
     // 「次の一手」画面でも、反映待ちの行動を数えて示し、プロジェクトを選んで追加できる。
-    await tester.tap(find.byKey(const Key('nav-next')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     expect(find.text('次の一手 2件'), findsOneWidget);
     expect(find.text('発表資料を作る'), findsOneWidget);
     expect(find.text('検索を自分で試す'), findsOneWidget);
@@ -679,7 +679,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('本人が追加した行動（AIは書き換えません）'), findsWidgets);
+    expect(find.textContaining('自分で足したやること（AIは書き換えません）'), findsWidgets);
     await tester.tap(find.byKey(const Key('write-correction')));
     await tester.pumpAndSettle();
     expect(find.text('編集'), findsWidgets);
@@ -726,7 +726,7 @@ void main() {
     await tester.tap(find.byKey(const Key('project-context-hub')).last);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('project-add-action')), findsNothing);
-    expect(find.text('やることに確定'), findsNothing);
+    expect(find.text('やることにする'), findsNothing);
     await expectLater(
       c.requestAction(projectId, '発表資料を作る'),
       throwsA(

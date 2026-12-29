@@ -543,7 +543,7 @@ void main() {
     await t.tap(find.byKey(const Key('action-submit')));
     await t.pumpAndSettle();
     expect(a.requests, isEmpty);
-    expect(find.textContaining('書いた内容は、もう一度「次の一手を追加」'), findsOneWidget);
+    expect(find.textContaining('書いた内容は、もう一度「次の一手を足す」'), findsOneWidget);
     expect(c.actionDraft?.texts, ['牛乳を買う', '卵を買う']);
     // 対応した本体の内容に戻ると、書いた行と選んだ期日・繰り返しを戻して開く。
     a.current = VaultSnapshot(inboxFiles());

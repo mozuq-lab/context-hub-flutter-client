@@ -75,7 +75,7 @@ class SyncButton extends StatelessWidget {
           selected: selected ? true : null,
           child: iconOnly
               ? SizedBox.square(
-                  dimension: look.touch ? 48 : 44,
+                  dimension: iconWidth(look),
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
@@ -119,6 +119,9 @@ class SyncButton extends StatelessWidget {
       ),
     );
   }
+
+  /// 印だけを出すときの幅。
+  static double iconWidth(HubLook look) => look.touch ? 48 : 44;
 
   /// 印と文字を並べて出すときの幅（上の帯に、題名と一緒に入るかを決める）。
   static double widthOf(BuildContext context, Reflection state) {

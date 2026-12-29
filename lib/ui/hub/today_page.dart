@@ -80,7 +80,7 @@ extension HubToday on HubViewState {
         nextInset(late),
         SizedBox(height: frame.wide ? 28 : 24),
       ],
-      if (!frame.wide) nextInset(dayHead()),
+      if (!frame.wide) dayHead(),
       nextInset(_dayTitle(view, frame)),
       if (blank) _start(),
       if (view.closed case final closed?)

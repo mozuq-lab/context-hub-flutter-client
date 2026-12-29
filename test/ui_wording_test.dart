@@ -18,11 +18,11 @@ void main() {
     // 「取り下げる」が出ない依頼（ほかの端末の分）では、この画面の「取り下げる」を案内しない。
     expect(
       intakeNextStep('rejected', removable: true),
-      contains('この依頼は「取り下げる」で'),
+      contains('この依頼は「取り消す」で'),
     );
     expect(
       intakeNextStep('rejected', removable: false),
-      contains('保存した端末の「取り下げる」で'),
+      contains('保存した端末の「取り消す」で'),
     );
   });
 

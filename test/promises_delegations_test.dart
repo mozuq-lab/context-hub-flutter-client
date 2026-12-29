@@ -457,14 +457,12 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('nav-home')).first);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'home');
     expect(find.byKey(const Key('home-delegated')), findsOneWidget);
     expect(find.byKey(const Key('home-promised')), findsOneWidget);
     expect(find.byKey(Key('home-promised-$short')), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('nav-next')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     // AIに任せた項目は「待っているもの」に入る。
     expect(find.byKey(const Key('next-waiting')), findsOneWidget);
     expect(find.byKey(const Key('next-promised')), findsOneWidget);
@@ -549,8 +547,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-digest')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'digest');
     await tester.tap(find.byKey(const Key('digest-weekly')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('weekly-step-projects')));
@@ -612,8 +609,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-next')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     expect(find.byKey(const Key('next-promised')), findsOneWidget);
     expect(find.byKey(const Key('next-waiting')), findsNothing);
     final tag = c.repository!.projects[projectId]!.nowItems.first.key.substring(

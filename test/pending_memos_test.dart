@@ -15,6 +15,7 @@ import 'capture_test.dart' show TempAccess, location;
 import 'correction_search_test.dart'
     show ideaInput, input, op1, op2, protocol, questionInput;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 
 const op3 = '33333333-3333-4333-8333-333333333333';
@@ -369,7 +370,7 @@ void main() {
           isA<StateError>().having(
             (e) => e.message,
             'message',
-            contains('要らない方を取り下げてください'),
+            contains('要らない方を取り消してください'),
           ),
         ),
       );
@@ -673,8 +674,7 @@ void main() {
     await tester.pumpAndSettle();
     await c.save(const CaptureDraft(operationId: op1, text: '画面から書いたメモ'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-recent')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'recent');
     return (access, c);
   }
 
@@ -809,8 +809,7 @@ void main() {
 
   testWidgets('ホームにも、保存したばかりのメモを反映待ちとして出す', (tester) async {
     await open(tester);
-    await tester.tap(find.byKey(const Key('nav-home')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'home');
     await tester.scrollUntilVisible(
       find.text(waitingLabel),
       400,

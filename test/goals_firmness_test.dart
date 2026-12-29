@@ -12,6 +12,7 @@ import 'package:context_hub_client/storage/capture_service.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
 import 'milestones_revisits_test.dart' show ulidId, withoutOperations;
+import 'nav_helpers.dart';
 import 'unassigned_proposals_test.dart' show sample;
 import 'unassigned_records_test.dart' show dateAfter, writeFixture;
 import 'widget_test.dart' show MemoryUIAccess;
@@ -258,8 +259,7 @@ void main() {
   ) async {
     final files = withDue(fixtureFiles(), [(dateAfter(-2), 'firm')]);
     final a = MemoryUIAccess(), c = await sample(t, a, files);
-    await t.tap(find.byKey(const Key('nav-next')).last);
-    await t.pumpAndSettle();
+    await openPage(t, 'next');
     expect(find.byKey(const Key('next-due')), findsOneWidget);
     expect(find.byKey(const Key('next-soft-late')), findsNothing);
     expect(find.text('2日過ぎ'), findsOneWidget);

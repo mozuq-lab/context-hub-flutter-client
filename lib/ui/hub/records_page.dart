@@ -127,7 +127,13 @@ extension HubRecords on HubViewState {
         key: const Key('records-search'),
         radius: look.r1,
         label: '記録を探す',
-        onTap: () => widget.onNavigate('search'),
+        // 押したら、そのまま書き始められるようにする。
+        onTap: () {
+          widget.onNavigate('search');
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) widget.searchFocus?.requestFocus();
+          });
+        },
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: look.touch ? 48 : 44),
           child: Padding(

@@ -5,6 +5,7 @@ import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'controller_test.dart' show UIAccess;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/core/models.dart' show digest;
 
@@ -100,8 +101,7 @@ void main() {
     expect(find.text('出典・日時'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-search')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'search');
     await tester.enterText(find.byKey(const Key('search-query')), '同期');
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('search-result')), findsWidgets);
@@ -129,8 +129,7 @@ void main() {
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
     // 狭い画面では、最近のメモは下のタブにある。
-    await tester.tap(find.byKey(const Key('nav-recent')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'recent');
     expect(find.text('最近のメモ'), findsWidgets);
     expect(tester.takeException(), isNull);
   });

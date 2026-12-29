@@ -10,6 +10,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'capture_test.dart' show TempAccess, location;
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 
@@ -228,14 +229,13 @@ void main() {
     await tester.tap(find.byKey(const Key('home-stale-context-hub')));
     await tester.pumpAndSettle();
     expect(find.text('プロジェクト · 進行中'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('nav-digest')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'digest');
     expect(find.byKey(const Key('digest-body')), findsOneWidget);
     expect(find.textContaining('動きのあったプロジェクト'), findsWidgets);
     await tester.tap(find.byKey(const Key('project-context-hub')).first);
     await tester.pumpAndSettle();
     expect(find.text('プロジェクト · 進行中'), findsOneWidget);
-    expect(find.textContaining('再開するか、休止・完了にするか'), findsOneWidget);
+    expect(find.textContaining('再開するか、休み・完了にするか'), findsOneWidget);
     await openProjectMore(tester);
     await tester.tap(find.byKey(const Key('project-status')));
     await tester.pumpAndSettle();

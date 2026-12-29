@@ -32,8 +32,8 @@ extension HubConfirm on HubViewState {
 
   /// まとめて見るものの[group]を開く（ほかの画面からも）。
   void openConfirm(ConfirmGroup group) {
-    if (widget.page != 'review') {
-      confirmFrom = group;
+    if (!mounted || widget.page != 'review') {
+      widget.session.confirmFrom = group;
       leaveNext(() => widget.onNavigate('review'));
       return;
     }

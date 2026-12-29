@@ -129,15 +129,16 @@ extension HubNext on HubViewState {
         gap = look.touch ? 18.0 : 22.0;
     // 上に行が増えたり減ったりしても、書いている途中の欄と、行に重ねている印・止まっている所を作り直さないよう、まとまりに名前を付ける。
     return [
-      nextInset(
-        view.wide
-            ? screenHead(
-                '次の一手',
-                count: '${list.count}件',
-                countKey: const Key('next-count'),
-              )
-            : dayHead(),
-      ),
+      if (view.wide)
+        nextInset(
+          screenHead(
+            '次の一手',
+            count: '${list.count}件',
+            countKey: const Key('next-count'),
+          ),
+        )
+      else
+        dayHead(),
       if (!filtering)
         if (_intro(list) case final intro?) ...[
           SizedBox(height: gap),

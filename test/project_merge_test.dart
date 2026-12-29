@@ -10,6 +10,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'capture_test.dart' show TempAccess, location;
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'recurring_ask_preferences_test.dart' show openMore;
 import 'fixtures.dart';
@@ -227,8 +228,7 @@ void main() {
         ),
         moved = c.repository!.findPrerequisite(item.after!.items.single)!;
     expect(moved.key, isNot(old.key));
-    await tester.tap(find.byKey(const Key('nav-next')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     final tag = item.key.substring(0, 12);
     await openMore(tester, tag);
     await tester.tap(find.byKey(Key('blocks-$tag')));
@@ -718,8 +718,7 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     // ホームでは統合済みを後ろにまとめる。
-    await tester.tap(find.byKey(const Key('nav-home')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'home');
     expect(find.text('統合済み（1件）'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

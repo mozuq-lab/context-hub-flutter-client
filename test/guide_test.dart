@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'nav_helpers.dart';
 import 'shell_navigation_test.dart' show openSample;
 import 'shortcuts_test.dart' show press;
 
@@ -98,8 +99,7 @@ void main() {
 
   testWidgets('設定の「使い方を探す」で絞り込み、説明から画面を開く', (tester) async {
     final c = await openSample(tester, const Size(1200, 800));
-    await tester.tap(find.byKey(const Key('nav-settings')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'settings');
     await tester.scrollUntilVisible(
       find.byKey(const Key('guide')),
       200,
@@ -139,8 +139,7 @@ void main() {
 
   testWidgets('画面の「?」はその画面の説明だけを出し、そこから全体を探せる', (tester) async {
     await openSample(tester, const Size(390, 800));
-    await tester.tap(find.byKey(const Key('nav-review')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'review');
     await tester.tap(find.byKey(const Key('page-guide')));
     await tester.pumpAndSettle();
     expect(find.text('候補を確認して採用・却下する'), findsOneWidget);

@@ -7,12 +7,12 @@ import 'package:context_hub_client/core/intake_features.dart'
     show unassignedScope;
 import 'package:context_hub_client/core/next_list.dart';
 import 'package:context_hub_client/core/repository.dart';
-import 'package:context_hub_client/core/review_candidates.dart';
 import 'package:context_hub_client/core/secrets.dart';
 import 'package:context_hub_client/core/today.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 import 'next_actions_test.dart' show multiProjectFiles, withProject;
 import 'next_vault.dart';
 import 'schedule_history_test.dart' show withSchedule;
@@ -49,9 +49,9 @@ void main() {
 
   test('既定では件数と読込時刻だけを出し、本文とプロジェクト名は出さない', () {
     final repo = HubRepository(fixture(ownRows(multiProjectFiles())));
-    final content = homeWidgetContent(repo);
+    final content = homeWidgetContent(repo, confirm: 3);
     expect(content['title'], 'ContextHub');
-    expect(content['counts'], '次の一手 2件 · 確認待ち ${repo.review.pending.length}件');
+    expect(content['counts'], '次の一手 2件 · 確認 3件');
     expect(content['lines'], isEmpty);
     expect(content['footer'], '読込 2026-10-30 09:00 JST');
     final raw = encodeHomeWidget(content);
@@ -71,7 +71,7 @@ void main() {
       );
     }
     final content = homeWidgetContent(
-      HubRepository(fixture(ownRows(files))),
+      HubRepository(fixture(ownRows(files))), confirm: 0,
       settings: const HomeWidgetSettings(showText: true),
     );
     final lines = content['lines'] as List;
@@ -104,12 +104,12 @@ void main() {
       privacyPatternsPath: patterns(version),
     };
     final content = homeWidgetContent(
-      HubRepository(fixture(files(1))),
+      HubRepository(fixture(files(1))), confirm: 0,
       settings: const HomeWidgetSettings(showText: true),
     );
     expect(content['lines'], contains('案件 [伏せ字:案件番号] を進める。（追加）'));
     final unknown = homeWidgetContent(
-      HubRepository(fixture(files(2))),
+      HubRepository(fixture(files(2))), confirm: 0,
       settings: const HomeWidgetSettings(showText: true),
     );
     expect(unknown['lines'], isEmpty);
@@ -120,7 +120,7 @@ void main() {
   test('プロジェクトを選ぶとその件数に絞り、進行中でなくなってもほかのプロジェクトは出さない', () {
     final repo = HubRepository(fixture(ownRows(multiProjectFiles())));
     final scoped = homeWidgetContent(
-      repo,
+      repo, confirm: 0,
       settings: const HomeWidgetSettings(showText: true, projectId: 'side-app'),
     );
     expect(scoped['title'], '別のアプリ');
@@ -128,7 +128,7 @@ void main() {
     expect(scoped['lines'], ['設定画面を作る。']);
     // 本文を出さない設定では、プロジェクト名も出さない。
     final hidden = homeWidgetContent(
-      repo,
+      repo, confirm: 0,
       settings: const HomeWidgetSettings(projectId: 'side-app'),
     );
     expect(hidden['title'], '選んだプロジェクト');
@@ -139,7 +139,7 @@ void main() {
       ('missing', '選んだプロジェクト'),
     ]) {
       final none = homeWidgetContent(
-        repo,
+        repo, confirm: 0,
         settings: HomeWidgetSettings(showText: true, projectId: id),
       );
       expect(none['title'], title);
@@ -155,7 +155,7 @@ void main() {
     const shown = HomeWidgetSettings(showText: true);
     final own = ownRows(multiProjectFiles()),
         base = HubRepository(fixture(own));
-    final plain = homeWidgetContent(base, settings: shown, now: now);
+    final plain = homeWidgetContent(base, confirm: 0, settings: shown, now: now);
     expect((plain['lines'] as List).first, startsWith('設定画面を作る。'));
     final index = base.projects['context-hub']!.nowItems.indexWhere(
       (i) => i.section == 'next',
@@ -171,7 +171,7 @@ void main() {
             due: '2026-11-16',
           ),
         ),
-      ),
+      ), confirm: 0,
       settings: shown,
       now: now,
     );
@@ -188,12 +188,12 @@ void main() {
         ),
       ),
     );
-    final later = homeWidgetContent(resting, settings: shown, now: now);
+    final later = homeWidgetContent(resting, confirm: 0, settings: shown, now: now);
     expect(later['counts'], startsWith('次の一手 2件'));
     expect(nextListOf(resting, now: now).count, 2);
     expect(later['lines'], ['設定画面を作る。（別のアプリ）']);
     final back = homeWidgetContent(
-      resting,
+      resting, confirm: 0,
       settings: shown,
       now: DateTime.utc(2026, 11, 20, 3),
     );
@@ -208,7 +208,7 @@ void main() {
     ];
     final repo = HubRepository(nextSnapshot(nextVault(seeds)));
     final content = homeWidgetContent(
-      repo,
+      repo, confirm: 0,
       settings: const HomeWidgetSettings(showText: true),
     );
     expect(
@@ -223,7 +223,7 @@ void main() {
     );
     // 「今日の3つ」に選んだ行は、本人のものとして数える。
     final focused = homeWidgetContent(
-      repo,
+      repo, confirm: 0,
       settings: const HomeWidgetSettings(showText: true),
       focus: TodayFocus(
         picks: [TodayPick('context-hub', seedKey(seeds, 1), '要約に出た作業を進める')],
@@ -243,7 +243,7 @@ void main() {
           (i) => i.key == seedKey(seeds, 0),
         );
     final content = homeWidgetContent(
-      repo,
+      repo, confirm: 0,
       settings: const HomeWidgetSettings(showText: true),
       focus: const TodayFocus().add(TodayPick.unassigned(item)),
     );
@@ -263,7 +263,7 @@ void main() {
       next: '${'あ' * 200}。',
     );
     final content = homeWidgetContent(
-      HubRepository(fixture(ownRows(files))),
+      HubRepository(fixture(ownRows(files))), confirm: 0,
       settings: const HomeWidgetSettings(showText: true),
     );
     final first = (content['lines'] as List).first as String;
@@ -383,11 +383,10 @@ void main() {
     access.action = 'next';
     access.onAction!();
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('next-section')), findsOneWidget);
+    expect(topTitle(tester), '次の一手');
     expect(find.text('出典・日時'), findsNothing);
     // 確認の画面（ここではアプリの情報）を開いている間は割り込まない。
-    await tester.tap(find.byKey(const Key('nav-settings')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'settings');
     await tester.scrollUntilVisible(
       find.byKey(const Key('about')),
       200,
@@ -406,8 +405,7 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
     // 表示設定は「設定」から開いて保存できる。
-    await tester.tap(find.byKey(const Key('nav-settings')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'settings');
     await tester.tap(find.byKey(const Key('home-widget-settings')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('home-widget-text')));

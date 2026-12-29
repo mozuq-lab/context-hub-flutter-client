@@ -11,6 +11,7 @@ import 'package:context_hub_client/core/review_candidates.dart';
 import 'package:context_hub_client/storage/review_service.dart';
 import 'package:context_hub_client/ui/review_view.dart';
 import 'capture_test.dart' show TempAccess, location;
+import 'nav_helpers.dart';
 import 'policy_test.dart' show scopedFiles;
 import 'review_test.dart' show nativeReviewFiles, reviewFiles;
 import 'unassigned_proposals_test.dart'
@@ -460,7 +461,7 @@ void main() {
         expect(review.pendingRows.map((i) => i.id), contains(rest.id));
         expect(
           attentionItems(repo).map((i) => i.key),
-          contains(AttentionItem('candidate', rest.id, 'review').key),
+          contains(AttentionItem('candidate', rest.id).key),
         );
         expect(
           {for (final i in repo.intake) i.id: i.state},
@@ -1673,12 +1674,11 @@ void main() {
     });
   });
 
-  group('判断待ちの既読', () {
-    test('代表の案を見た後で、まとめた案が1件ずつ見えても新着にしない', () {
+  group('通知で知らせたものの記録', () {
+    test('代表の案が出た後で、まとめた案が1件ずつ見えても知らせ直さない', () {
       final files = inboxFiles(),
           repo = HubRepository(VaultSnapshot(files)),
-          lead = leadOf(repo.review),
-          members = repo.review.groupMembers(lead);
+          lead = leadOf(repo.review);
       // 代表の案だけが未同期になると、まとめた案が1件ずつ並ぶ。
       final partial = HubRepository(
         VaultSnapshot(
@@ -1688,80 +1688,61 @@ void main() {
       expect(attentionComplete(partial), isFalse);
       final rows = attentionItems(partial);
       expect(rows.where((i) => i.kind == 'candidate'), hasLength(3));
-      // はじめてのVaultでは、いまあるものを既読にする。まとめた案も同じ。
-      var state = const AttentionState().sync('vault', attentionItems(repo));
-      expect(state.unknown(rows), isEmpty);
-      expect(state.fresh(rows), isEmpty);
-      // 後から届いた組は、件数として出ただけなら未読で、通知は要らない。まとめた案も同じ。
-      final single = attentionItems(repo).where(
-        (i) => i.key != AttentionItem('candidate', lead.id, 'review').key,
-      );
-      state = const AttentionState()
-          .sync('vault', single.toList())
-          .sync('vault', attentionItems(repo));
-      expect(state.unknown(rows), isEmpty);
+      final all = attentionItems(repo),
+          single = [
+            for (final i in all)
+              if (i.key != AttentionItem('candidate', lead.id).key) i,
+          ];
+      // はじめてのVaultでは、いまあるものを出たものとする。まとめた案も同じ。
       expect(
-        state.fresh(rows).map((i) => i.key),
-        unorderedEquals([
-          for (final m in members)
-            AttentionItem('candidate', m.id, 'review').key,
-        ]),
-      );
-      // 一覧を開いて代表の案を見たら、まとめた案も見たものとして扱う。
-      final seen = state.markSeen('review', attentionItems(repo));
-      expect(seen.fresh(rows), isEmpty);
-      expect(
-        const AttentionState()
-            .sync('vault', single.toList())
-            .sync('vault', attentionItems(repo), visible: 'review')
-            .fresh(rows),
+        const AttentionState().sync('vault', all).unknown(rows),
         isEmpty,
       );
+      // 後から届いた組も、代表の案が出たなら、まとめた案ごと出たものにする。
+      final state = const AttentionState()
+          .sync('vault', single)
+          .sync('vault', all);
+      expect(state.unknown(rows), isEmpty);
       // 判断待ちが欠けて見える間に並んだ行を覚えても、同期が済めば代表の1件に戻る。
-      final restored = seen.sync('vault', rows, prune: false);
-      expect(restored.fresh(attentionItems(repo)), isEmpty);
-      expect(restored.unknown(attentionItems(repo)), isEmpty);
-      // 先に1件ずつ見ていた案は、後から届いた代表の案にまとめられても既読のまま。
-      final grouped = const AttentionState()
-          .sync('vault', rows)
-          .sync('vault', attentionItems(repo));
-      expect(grouped.fresh(attentionItems(repo)).map((i) => i.key), [
-        AttentionItem('candidate', lead.id, 'review').key,
+      final restored = state.sync('vault', rows, prune: false);
+      expect(restored.unknown(all), isEmpty);
+      // 先に1件ずつ出ていた案がまとめられたら、代表の案だけを知らせる。
+      final grouped = const AttentionState().sync('vault', rows);
+      expect(grouped.unknown(all).map((i) => i.key), [
+        AttentionItem('candidate', lead.id).key,
       ]);
-      expect(grouped.fresh(rows), isEmpty);
-      // 上限を超えて覚えきれなかった間に届いた組は、代表の案もまとめた案も既読として扱う。
+      // 上限を超えて覚えきれなかった間に届いた組は、代表の案もまとめた案も出たものとして扱う。
       final over = const AttentionState(
         identity: 'vault',
         full: true,
-      ).sync('vault', attentionItems(repo));
-      expect(over.fresh(attentionItems(repo)), isEmpty);
-      expect(over.fresh(rows), isEmpty);
-      // 端末に残す形は変えない（鍵と既読だけ）。
+      ).sync('vault', all);
+      expect(over.unknown(all), isEmpty);
+      expect(over.unknown(rows), isEmpty);
       expect(
-        AttentionState.fromJson(jsonDecode(jsonEncode(seen.toJson()))),
-        seen,
+        AttentionState.fromJson(jsonDecode(jsonEncode(state.toJson()))),
+        state,
       );
     });
-  });
 
-  group('判断待ちの既読（組に加わった案）', () {
-    test('代表の案を見た後で組に加わった案は、見るまで既読にしない', () {
+    test('代表の案が出た後で組に加わった案は、組の1件として出ているので知らせない', () {
       final files = inboxFiles(),
           repo = HubRepository(VaultSnapshot(files)),
           lead = leadOf(repo.review),
           members = repo.review.groupMembers(lead),
-          // 一覧を閉じた後で、新しい案が同じ組に加わる。
+          // アプリを閉じた後で、新しい案が同じ組に加わる。
           more = clones(
             1,
             of: members.first.title,
           ),
           grown = HubRepository(VaultSnapshot(more)),
-          added = AttentionItem('candidate', 'PCAN-${'0' * 26}', 'review');
+          added = AttentionItem('candidate', 'PCAN-${'0' * 26}');
       expect(
         grown.review.groupMembers(leadOf(grown.review)).map((m) => m.id),
         contains('PCAN-${'0' * 26}'),
       );
-      // 代表の案だけが未同期になると、まとめた案が1件ずつ並ぶ。
+      final seen = const AttentionState().sync('vault', attentionItems(repo));
+      expect(seen.unknown(attentionItems(grown)), isEmpty);
+      // 次に読み込んだ後は、加わった案が1件ずつ見えても知らせない。
       final rows = attentionItems(
         HubRepository(
           VaultSnapshot(
@@ -1771,22 +1752,8 @@ void main() {
         ),
       );
       expect(rows.map((i) => i.key), contains(added.key));
-      final seen = const AttentionState().sync('vault', attentionItems(repo)),
-          joined = seen.sync('vault', attentionItems(grown));
-      // 加わった案だけを新着として示す。組の件数としては出ていたので、通知はしない。
-      expect(joined.fresh(rows).map((i) => i.key), [added.key]);
+      final joined = seen.sync('vault', attentionItems(grown));
       expect(joined.unknown(rows), isEmpty);
-      // 一覧で代表の案を見ると、加わった案も見たものとして扱う。
-      expect(
-        joined.markSeen('review', attentionItems(grown)).fresh(rows),
-        isEmpty,
-      );
-      expect(
-        seen
-            .sync('vault', attentionItems(grown), visible: 'review')
-            .fresh(rows),
-        isEmpty,
-      );
     });
   });
 
@@ -2194,17 +2161,14 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('複製したメモ0'), findsNothing);
       // ホームから開き直すと、次の一手の候補から始まる。
-      await t.tap(find.byKey(const Key('nav-home')));
-      await t.pumpAndSettle();
+      await openPage(t, 'home');
       await t.tap(find.byKey(const Key('home-unassigned')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('next-candidates-note')), findsOneWidget);
       expect(find.text('複製したメモ0'), findsOneWidget);
       // メニューから開くと、いつもの「次の一手」から始まる。
-      await t.tap(find.byKey(const Key('nav-home')));
-      await t.pumpAndSettle();
-      await t.tap(find.byKey(const Key('nav-next')));
-      await t.pumpAndSettle();
+      await openPage(t, 'home');
+      await openPage(t, 'next');
       expect(find.byKey(const Key('next-candidates-note')), findsNothing);
       expect(find.byKey(const Key('next-section')), findsOneWidget);
       expect(t.takeException(), isNull);

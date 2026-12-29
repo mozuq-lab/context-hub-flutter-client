@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/ui/parts.dart';
 import 'nav_helpers.dart';
-import 'shell_navigation_test.dart' show openRecordWide, openSample;
+import 'shell_navigation_test.dart' show openRecord, openSample;
 
 /// ダイアログを開くボタンだけの画面。押すと[dialog]を開き、閉じたときの戻り値を[result]に残す。
 class _Opener extends StatefulWidget {
@@ -187,7 +187,7 @@ void main() {
 
   testWidgets('記録の詳細の上で開いたフォームを閉じるボタンで閉じても、詳細は残る', (tester) async {
     await openSample(tester, const Size(1280, 900));
-    await openRecordWide(tester);
+    await openRecord(tester);
     final title = topTitle(tester);
     await tester.tap(find.byKey(const Key('new-memo')).first);
     await tester.pumpAndSettle();

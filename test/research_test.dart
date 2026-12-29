@@ -9,6 +9,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'capture_test.dart' show TempAccess, location;
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
 import 'fixtures.dart';
@@ -318,10 +319,7 @@ void main() {
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
     // メニューの下のほうにあるので、見えるところまで送る。
-    await tester.ensureVisible(find.byKey(const Key('nav-research')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-research')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'research');
     expect(find.byKey(const Key('research-title-0')), findsOneWidget);
     expect(find.textContaining('世代管理が要る'), findsOneWidget);
     expect(find.byKey(const Key('research-source-0-W1')), findsOneWidget);
@@ -451,10 +449,7 @@ void main() {
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
     // メニューの下のほうにあるので、見えるところまで送る。
-    await tester.ensureVisible(find.byKey(const Key('nav-research')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-research')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'research');
     await tester.ensureVisible(find.byKey(const Key('research-save-0')));
     await tester.tap(find.byKey(const Key('research-save-0')));
     await tester.pumpAndSettle();

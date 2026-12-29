@@ -8,6 +8,7 @@ import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/review_view.dart';
 import 'package:context_hub_client/core/review_candidates.dart';
 import 'package:context_hub_client/core/parser.dart';
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'review_test.dart' show reviewFiles;
 
@@ -64,8 +65,7 @@ void main() {
     await t.pumpAndSettle();
     await c.useSample();
     await t.pumpAndSettle();
-    await t.tap(find.byKey(const Key('nav-review')));
-    await t.pumpAndSettle();
+    await openPage(t, 'review');
     expect(find.text('確認待ち（4件）'), findsOneWidget);
     expect(find.text('要確認（2件）'), findsOneWidget);
     final item = c.review!.pending.firstWhere((i) => i.kind == 'decision');
@@ -147,8 +147,7 @@ void main() {
     await t.pumpAndSettle();
     await c.useSample();
     await t.pumpAndSettle();
-    await t.tap(find.byKey(const Key('nav-review')));
-    await t.pumpAndSettle();
+    await openPage(t, 'review');
     bool canApprove() =>
         t
             .widget<FilledButton>(find.byKey(const Key('review-approve')))
@@ -222,8 +221,7 @@ void main() {
     await c.useSample();
     await t.pumpAndSettle();
     // 狭い画面では、確認待ちは下のタブにある。
-    await t.tap(find.byKey(const Key('nav-review')));
-    await t.pumpAndSettle();
+    await openPage(t, 'review');
     await t.scrollUntilVisible(find.text('判断履歴（2件）'), 400);
     expect(t.takeException(), isNull);
   });
@@ -255,8 +253,7 @@ void main() {
       await t.pumpAndSettle();
       final stale = c.review!.attention.firstWhere((i) => i.status == 'stale');
       expect(stale.rejectable, supported);
-      await t.tap(find.byKey(const Key('nav-review')));
-      await t.pumpAndSettle();
+      await openPage(t, 'review');
       await t.ensureVisible(find.byKey(Key('review-${stale.id}')));
       await t.tap(find.byKey(Key('review-${stale.id}')));
       await t.pumpAndSettle();

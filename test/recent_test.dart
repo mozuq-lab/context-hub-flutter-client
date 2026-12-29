@@ -9,6 +9,7 @@ import 'package:context_hub_client/storage/recent_store.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 
@@ -231,9 +232,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(c.recents.single.id, project.id);
 
-    await tester.ensureVisible(find.byKey(const Key('nav-recents')));
-    await tester.tap(find.byKey(const Key('nav-recents')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'recents');
     final row = find.byKey(Key('recent-project-${project.id}'));
     expect(row, findsOneWidget);
     await tester.tap(row);
@@ -241,8 +240,7 @@ void main() {
     expect(c.recents.single.id, project.id);
 
     // 検索欄が空のときは、検索の前に最近開いたものを出す。
-    await tester.tap(find.byKey(const Key('nav-search')).first);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'search');
     expect(find.byKey(const Key('search-recents')), findsOneWidget);
     expect(row, findsOneWidget);
   });

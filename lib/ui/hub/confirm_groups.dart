@@ -505,7 +505,7 @@ extension HubConfirmGroups on HubViewState {
                 label: '次の一手を見る',
                 main: false,
                 onPressed: () {
-                  nextFrom = 'next-stale-${project.id}';
+                  widget.session.nextFrom = 'next-stale-${project.id}';
                   widget.onNavigate('next');
                 },
               ),

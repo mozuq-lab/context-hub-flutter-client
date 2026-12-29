@@ -221,7 +221,7 @@ void main() {
     await refused(
       () => c.requestDecisionReply(projectId, key, res(1), 'different'),
       access,
-      'この未解決への返事は依頼済みです。保存と反映を確認してください。',
+      'この問いへの返事は依頼済みです。「反映待ち」で確かめてください。',
     );
   });
 

@@ -14,6 +14,7 @@ import 'package:context_hub_client/ui/hub/weekly_page.dart';
 
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
 
@@ -156,8 +157,7 @@ void main() {
     // ホーム: 記録がないので促す。
     expect(find.text('週次レビュー: まだ見直した記録がありません'), findsOneWidget);
     expect(find.textContaining('7日以上空いています'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('nav-digest')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'digest');
     expect(find.text('週次レビューを始める'), findsOneWidget);
     await tester.tap(find.byKey(const Key('digest-weekly')));
     await tester.pumpAndSettle();
@@ -182,15 +182,12 @@ void main() {
     expect(find.byKey(const Key('weekly-status-$projectId')), findsOneWidget);
 
     // 戻ってきても続きから再開できる。
-    await tester.tap(find.byKey(const Key('nav-home')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'home');
     expect(find.text('続きから再開できます'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('nav-digest')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'digest');
     expect(find.text('週次レビューを続きから再開（停滞）'), findsOneWidget);
     // ホームの行からは、直接いまの段を開く。
-    await tester.tap(find.byKey(const Key('nav-home')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'home');
     await tester.tap(find.byKey(const Key('home-weekly')));
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(find.byKey(const Key('weekly-step-title'))).data, '停滞');
@@ -216,8 +213,7 @@ void main() {
     });
     await c.reload();
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-home')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'home');
     await tester.tap(find.byKey(const Key('home-weekly')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('weekly-step-finish')));
@@ -230,8 +226,7 @@ void main() {
     access.current = fixture(withWeeklyReview(files, hubToday()));
     await c.reload();
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-home')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'home');
     expect(find.text('週次レビュー: 今日見直しました'), findsOneWidget);
     expect(find.textContaining('7日以上空いています'), findsNothing);
     // 反映されると最後の見直しが変わり、途中の進み具合は使わない。
@@ -303,8 +298,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-digest')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'digest');
     await tester.tap(find.byKey(const Key('digest-weekly')));
     await tester.pumpAndSettle();
     final state = tester.state<HubViewState>(find.byType(HubView));
@@ -345,8 +339,7 @@ void main() {
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('home-weekly')), findsNothing);
-    await tester.tap(find.byKey(const Key('nav-digest')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'digest');
     expect(find.byKey(const Key('digest-weekly')), findsNothing);
     await expectLater(c.requestWeeklyReview(), throwsStateError);
   });

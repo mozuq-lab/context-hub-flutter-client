@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
@@ -7,6 +9,7 @@ import '../look/buttons.dart';
 import '../look/icons.dart';
 import '../look/look.dart';
 import '../look/phrase_text.dart';
+import '../look/row.dart';
 import '../shell/sync_panel.dart';
 import 'columns.dart';
 import 'hub_view.dart';
@@ -26,116 +29,160 @@ extension HubScreenHead on HubViewState {
     Key? countKey,
     List<Widget> trailing = const [],
   }) {
-    final look = HubLook.of(context);
-    final title = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Flexible(
-          child: Semantics(
-            header: true,
-            child: PhraseText(text, style: look.headingStyle),
-          ),
-        ),
-        if (count != null) ...[
-          const SizedBox(width: 14),
-          Padding(
-            // 大きな見出しの文字の下端に、小さな件数の下端をそろえる。
-            padding: EdgeInsets.only(top: look.touch ? 6 : 10),
-            child: Text(count, key: countKey, style: look.numberStyle),
-          ),
-        ],
-        const SizedBox(width: 2),
-        guideMark,
-      ],
-    );
-    final end = [...trailing, if (!wideWindow) ?_syncMark()];
+    final look = HubLook.of(context),
+        title = Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              // 文字を大きくしていて幅が足りなければ、件数は見出しの下へ送る。
+              child: Wrap(
+                spacing: 14,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Semantics(
+                    header: true,
+                    child: PhraseText(text, style: look.headingStyle),
+                  ),
+                  if (count != null)
+                    Padding(
+                      // 大きな見出しの文字の下端に、小さな件数の下端をそろえる。
+                      padding: EdgeInsets.only(top: look.touch ? 6 : 10),
+                      child: Text(
+                        count,
+                        key: countKey,
+                        style: look.numberStyle,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 2),
+            guideMark,
+          ],
+        );
     return ConstrainedBox(
       constraints: BoxConstraints(minHeight: look.touch ? 48 : 40),
-      child: Row(
-        children: [
-          Expanded(
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              heightFactor: 1,
-              child: title,
-            ),
-          ),
-          ...end,
-        ],
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final now = c.reflection,
+                  // 見出しと件数を1行に出したうえで、反映の様子を文字で出す幅が残るか。残らなければ、印だけにする。
+                  roomy =
+                  textWidth(context, text, look.headingStyle) +
+                      (count == null
+                          ? 0
+                          : 14 + textWidth(context, count, look.numberStyle)) +
+                      2 +
+                      GuideButton.widthOf(context) +
+                      SyncButton.widthOf(context, now) <=
+                  box.maxWidth;
+          return Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  heightFactor: 1,
+                  child: title,
+                ),
+              ),
+              ...trailing,
+              if (!wideWindow) ?_syncMark(iconOnly: !roomy),
+            ],
+          );
+        },
       ),
     );
   }
 
   /// 狭い画面の「今日」と「次の一手」の頭。日付・反映の様子・見た目の印と、2つの画面の切り替え。
   Widget dayHead() {
-    final look = HubLook.of(context),
-        today = hubToday(),
-            // 幅が狭いときや文字を大きくしたときは、曜日と反映の様子の文字を省く。
-            tight =
-            MediaQuery.sizeOf(context).width /
-                (MediaQuery.textScalerOf(context).scale(10) / 10) <
-            370;
+    final look = HubLook.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ConstrainedBox(
-          constraints: BoxConstraints(minHeight: look.touch ? 48 : 40),
-          child: Row(
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    Flexible(
-                      child: Text.rich(
-                        key: const Key('day-date'),
-                        TextSpan(
-                          text: monthDay(today),
-                          style: look.sectionStyle(),
-                          children: [
-                            if (!tight)
-                              TextSpan(
-                                text: '\u2002${weekdayName(today)}',
-                                style: look.bodyStyle.copyWith(
-                                  fontSize: look.row,
-                                  color: look.sub,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    guideMark,
-                  ],
-                ),
-              ),
-              ?_syncMark(iconOnly: tight),
-              Transform.translate(
-                // 印の右端を、本文の右端にそろえる。
-                offset: Offset(look.touch ? 14 : 8, 0),
-                child: Builder(
-                  builder: (context) => IconButton(
-                    key: const Key('nav-look'),
-                    tooltip: '見た目と設定',
-                    constraints: look.touch
-                        ? const BoxConstraints.tightFor(width: 48, height: 48)
-                        : null,
-                    onPressed: () => widget.shell.look(context),
-                    icon: const HubIcon(HubIcons.look, size: 20),
-                  ),
-                ),
-              ),
-            ],
+        Padding(
+          // 見た目の印は、右端を本文の右端にそろえる。押せる範囲が欠けないよう、行の地の端までを使う。
+          padding: EdgeInsetsDirectional.only(
+            start: HubRow.overhang(look),
+            end: math.max(0, HubRow.overhang(look) - (_lookWidth - 20) / 2),
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: look.touch ? 48 : 40),
+            child: LayoutBuilder(
+              builder: (context, box) => _dayBar(context, box.maxWidth),
+            ),
           ),
         ),
         SizedBox(height: look.touch ? 4 : 8),
-        HubSegments<String>(
-          key: const Key('day-switch'),
-          name: 'day-switch',
-          label: '今日と次の一手',
-          expand: true,
-          values: const [('home', '今日'), ('next', '次の一手')],
-          selected: widget.page,
-          onChanged: widget.onNavigate,
+        nextInset(
+          HubSegments<String>(
+            key: const Key('day-switch'),
+            name: 'day-switch',
+            label: '今日と次の一手',
+            expand: true,
+            values: const [('home', '今日'), ('next', '次の一手')],
+            selected: widget.page,
+            onChanged: widget.onNavigate,
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 見た目の印の、押せる範囲の幅。
+  double get _lookWidth {
+    final look = HubLook.of(context);
+    return look.touch ? 48 : look.iconBox;
+  }
+
+  /// [dayHead]の1行目。日付が折り返さないよう、入る幅を測り、入らなければ反映の様子を印だけにし、まだ入らなければ曜日を省く。
+  Widget _dayBar(BuildContext context, double width) {
+    final look = HubLook.of(context),
+        now = c.reflection,
+        today = hubToday(),
+        date = monthDay(today),
+        weekday = '\u2002${weekdayName(today)}',
+        quiet = look.bodyStyle.copyWith(fontSize: look.row, color: look.sub),
+        week = textWidth(context, weekday, quiet),
+        rest =
+            width -
+            textWidth(context, date, look.sectionStyle()) -
+            GuideButton.widthOf(context) -
+            _lookWidth,
+        labelled = week + SyncButton.widthOf(context, now) <= rest,
+        named = week + (now.notable ? SyncButton.iconWidth(look) : 0) <= rest;
+    return Row(
+      children: [
+        Expanded(
+          child: Row(
+            children: [
+              Flexible(
+                child: Text.rich(
+                  key: const Key('day-date'),
+                  TextSpan(
+                    text: date,
+                    style: look.sectionStyle(),
+                    children: [
+                      if (named) TextSpan(text: weekday, style: quiet),
+                    ],
+                  ),
+                ),
+              ),
+              guideMark,
+            ],
+          ),
+        ),
+        ?_syncMark(iconOnly: !labelled),
+        Builder(
+          builder: (context) => IconButton(
+            key: const Key('nav-look'),
+            tooltip: '見た目と設定',
+            constraints: BoxConstraints.tightFor(
+              width: _lookWidth,
+              height: _lookWidth,
+            ),
+            onPressed: () => widget.shell.look(context),
+            icon: const HubIcon(HubIcons.look, size: 20),
+          ),
         ),
       ],
     );

@@ -186,7 +186,7 @@ void main() {
     // ホーム画面ウィジェットも、ピン留めしたプロジェクトの次の一手を先に出す。
     expect(
       homeWidgetContent(
-        repo,
+        repo, confirm: 0,
         settings: const HomeWidgetSettings(showText: true),
       )['lines'],
       ['サンプルの検索を確認する。（AI Context Hub）', '設定画面を作る。（別のアプリ）'],

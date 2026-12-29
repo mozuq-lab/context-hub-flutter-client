@@ -286,7 +286,7 @@ void main() {
       await refused(
         () => c.requestItemOptions(projectId, items[0].key, twoOptions),
         access,
-        '選択肢を並べられるのは「未解決」の項目だけです。',
+        '選択肢を並べられるのは「まだ決めていないこと」の項目だけです。',
       );
       await refused(
         () => c.requestItemOptions(projectId, items[1].key, twoOptions),
@@ -319,7 +319,7 @@ void main() {
       await refused(
         () => c.requestItemOptions(projectId, items[1].key, null),
         access,
-        'この項目の選択肢は依頼済みです。保存と反映を確認してください。',
+        'この項目の選択肢は依頼済みです。「反映待ち」で確かめてください。',
       );
       // 選択肢の依頼が反映されるまでは、選んで決めない。
       await refused(

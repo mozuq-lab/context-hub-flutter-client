@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../../core/confirm_list.dart';
 import 'quick_add.dart';
 
 /// 画面を作り直しても残しておくもの（設定を開いた・Vaultを切り替えたとき）。
@@ -8,6 +9,12 @@ import 'quick_add.dart';
 class HubSession {
   /// 1行で足す欄の書きかけ。
   final quickAdd = QuickAddDrafts();
+
+  /// 次に開く画面で、はじめから開いておくところ。移る前の画面が書き、移った先が受け取って消す。
+  /// 「今日」の3つを選ぶ画面・「確認」の種類の画面・「次の一手」の折り畳みの名前。
+  bool pickFrom = false;
+  ConfirmGroup? confirmFrom;
+  String? nextFrom;
 
   final Map<String?, DayCloseDraft> _closing = {};
   final Map<String?, ConfirmSession> _confirm = {};

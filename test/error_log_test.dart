@@ -16,6 +16,7 @@ import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/error_log_view.dart';
 
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 
 /// 読み書きの失敗と回数を調べる端末。
@@ -291,8 +292,7 @@ void main() {
       );
       c.errorLog.record(StateError(secret), trace(77));
       c.errorLog.record(StateError(secret), trace(77));
-      await tester.tap(find.byKey(const Key('nav-settings')));
-      await tester.pumpAndSettle();
+      await openPage(tester, 'settings');
       await tester.scrollUntilVisible(
         find.byKey(const Key('error-log')),
         200,

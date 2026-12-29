@@ -23,10 +23,10 @@ import 'today_page.dart';
 ///
 /// 上に3つの枠を付けたまま、下の行を押して選ぶ・外す。押したらすぐに入るので、「決める」は戻るだけ。
 extension HubTodayPick on HubViewState {
-  /// 今日の3つを選ぶ画面を開く（ほかの画面からも）。
+  /// 今日の3つを選ぶ画面を開く（ほかの画面からも。知らせの「選び直す」は、設定を開いた後にも押せる）。
   void openTodayPick() {
-    if (widget.page != 'home') {
-      pickFrom = true;
+    if (!mounted || widget.page != 'home') {
+      widget.session.pickFrom = true;
       widget.onNavigate('home');
       return;
     }

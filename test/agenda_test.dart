@@ -14,6 +14,7 @@ import 'package:context_hub_client/ui/views.dart' show withoutAgendaSection;
 
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 import 'people_test.dart' show personFiles;
 import 'unassigned_records_test.dart' show writeFixture;
 import 'widget_test.dart' show MemoryUIAccess;
@@ -295,8 +296,7 @@ void main() {
     access.requests.clear();
 
     // メモに田中さんの名前が出ると、保存後に次に話すことがあると知らせ、人の画面を開ける。
-    await tester.tap(find.byKey(const Key('nav-home')).first);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'home');
     await tester.tap(find.byKey(const Key('new-memo')).first);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, '田中さんから電話があった');

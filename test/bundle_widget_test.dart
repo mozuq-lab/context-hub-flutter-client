@@ -8,6 +8,7 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/storage/basket_store.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 
@@ -126,8 +127,7 @@ void main() {
     await access.init();
     final c = await open(tester, access);
     final recent = c.repository!.recent;
-    await tester.tap(find.byKey(const Key('nav-recent')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'recent');
     await tester.tap(find.byKey(Key('basket-toggle-${recent[0].id}')));
     await tester.pumpAndSettle();
     expect(find.textContaining('文脈かごに入れました（1件）'), findsOneWidget);
@@ -149,8 +149,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('文脈かご（2）'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('nav-basket')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'basket');
     expect(find.byKey(const Key('basket-item-1')), findsOneWidget);
     await tester.tap(find.byKey(const Key('basket-down-0')));
     await tester.pumpAndSettle();
@@ -208,10 +207,7 @@ void main() {
     });
     final c = await open(tester, access);
     // メニューが長いときは、かごの行まで送ってから押す。
-    await tester.ensureVisible(find.byKey(const Key('nav-basket')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-basket')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'basket');
     expect(find.text('見つからない記録'), findsOneWidget);
     expect(
       tester
@@ -245,8 +241,7 @@ void main() {
     await c.toggleBasket(c.repository!.recent.first.id);
     await tester.tap(find.byKey(const Key('nav-more')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-basket')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'basket');
     expect(find.byKey(const Key('basket-item-0')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

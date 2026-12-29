@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/app/controller.dart';
@@ -7,7 +5,7 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/ui/app.dart';
-import 'package:context_hub_client/ui/views.dart' show menuProjectLimit;
+import 'package:context_hub_client/ui/look/tap.dart' show HubTap;
 
 import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
@@ -50,14 +48,29 @@ Future<HubController> open(
   return c;
 }
 
-/// メニューに並んだプロジェクトの行のID。最近のメモの画面で数える（ホームの札と同じキーのため）。
-Set<String> menuProjectIds(WidgetTester tester, HubController c) => {
-  for (final id in c.repository!.projects.keys)
-    if (find.byKey(Key('project-$id')).evaluate().isNotEmpty) id,
+/// 左の並びに名前を出しているプロジェクトのID（並んでいる順）。
+List<String> menuProjectIds(WidgetTester tester, HubController c) {
+  final shown = [
+    for (final id in c.repository!.projects.keys)
+      if (find.byKey(Key('project-$id')).evaluate().isNotEmpty) id,
+  ];
+  double top(String id) => tester.getTopLeft(find.byKey(Key('project-$id'))).dy;
+  return shown..sort((a, b) => top(a).compareTo(top(b)));
+}
+
+/// 選んでいる印の付いた、左の並び（狭い画面では下のタブ）の行。
+Set<String> selectedMenus(WidgetTester tester) => {
+  for (final tap in tester.widgetList<HubTap>(find.byType(HubTap)))
+    if (tap.selected ?? false)
+      if (tap.key case ValueKey<String>(:final value)
+          when value.startsWith('nav-') || value.startsWith('project-'))
+        value,
 };
 
 void main() {
-  testWidgets('メニューには統合済みを除いた先頭7件を並べ、残りと統合済みは「すべて表示」の一覧から開ける', (tester) async {
+  testWidgets('左の並びに名前を出すのは進めているプロジェクトの先頭5つまでで、ほかは「プロジェクト」から開く', (
+    tester,
+  ) async {
     final access = MemoryUIAccess();
     await access.init();
     final files = manyProjectFiles();
@@ -66,155 +79,102 @@ void main() {
     final repo = c.repository!;
     expect(repo.projects, hasLength(11));
     expect(repo.projects['merged-one']!.merged, isTrue);
-    await tester.tap(find.byKey(const Key('nav-recent')));
-    await tester.pumpAndSettle();
-    final listed = repo.orderedProjects.where((p) => !p.merged).toList();
-    expect(menuProjectIds(tester, c), {
-      for (final p in listed.take(menuProjectLimit)) p.id,
-    });
+    await openPage(tester, 'recent');
+    // 休んでいるもの・統合したものは、名前を並べない。
+    expect(menuProjectIds(tester, c), [
+      for (final p in repo.actionableProjects.take(5)) p.id,
+    ]);
     expect(menuProjectIds(tester, c), isNot(contains('merged-one')));
-    expect(find.text('すべて表示（ほか3件）'), findsOneWidget);
+    expect(menuProjectIds(tester, c), isNot(contains('old-plan')));
+    expect(selectedMenus(tester), {'nav-recent'});
 
-    await tester.tap(find.byKey(const Key('nav-projects')));
-    await tester.pumpAndSettle();
-    expect(topTitle(tester), 'プロジェクト一覧');
+    // 名前を並べているプロジェクトを開くと、その行だけが選んでいる印になる。
+    final first = menuProjectIds(tester, c).first;
+    await tapShown(tester, find.byKey(Key('project-$first')));
+    expect(topTitle(tester), 'プロジェクト');
+    expect(selectedMenus(tester), {'project-$first'});
+
+    // 一覧には、休んでいるもの・統合したものも並ぶ。
+    await openPage(tester, 'projects');
+    expect(topTitle(tester), 'プロジェクト');
     for (final id in repo.projects.keys) {
-      expect(find.byKey(Key('all-project-$id')), findsOneWidget);
+      expect(find.byKey(Key('all-project-$id')), findsOneWidget, reason: id);
     }
-    expect(find.text('統合済み（1件）'), findsOneWidget);
-    expect(find.text('休止・完了（1件）'), findsOneWidget);
-    // 統合済みのプロジェクトを開くと、取り消しの操作がある。メニューでは「すべて表示」を選んでいる印にする。
-    await tester.ensureVisible(find.byKey(const Key('all-project-merged-one')));
-    await tester.tap(find.byKey(const Key('all-project-merged-one')));
-    await tester.pumpAndSettle();
+    // 統合したプロジェクトを開くと、取り消しの操作がある。左の並びでは「プロジェクト」を選んでいる印にする。
+    await tapShown(tester, find.byKey(const Key('all-project-merged-one')));
     expect(find.byKey(const Key('project-unmerge')), findsOneWidget);
-    expect(
-      tester.widget<ListTile>(find.byKey(const Key('nav-projects'))).selected,
-      isTrue,
+    expect(selectedMenus(tester), {'nav-projects'});
+    // 統合先の画面からも、統合元を開ける。
+    await tapShown(tester, find.byKey(const Key('project-merge-target')));
+    await tapShown(
+      tester,
+      find.byKey(const Key('project-merge-source-merged-one')),
     );
-    // 統合先の画面からも統合元を開ける。
-    await tester.tap(find.byKey(const Key('project-merge-target')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('project-merge-source-merged-one')));
-    await tester.pumpAndSettle();
     expect(find.byKey(const Key('project-unmerge')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('メニューの欄は見出しで畳め、開いている画面の行だけを残し、次の起動でも畳んだまま', (tester) async {
+  testWidgets('ピン留めしたものを先頭に並べ、5つを超えたらピン留めの順で先頭5つまでにする', (tester) async {
     final access = MemoryUIAccess();
     await access.init();
     final files = manyProjectFiles();
     access.current = VaultSnapshot(files);
-    final first = await open(tester, const Size(1280, 1400), access, files);
-    var c = first;
-    await tester.tap(find.byKey(const Key('nav-recent')));
+    final c = await open(tester, const Size(1280, 1400), access, files);
+    await openPage(tester, 'recent');
+    await c.setPinned('p6', true);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-toggle-projects')));
-    await tester.pumpAndSettle();
-    expect(menuProjectIds(tester, c), isEmpty);
-    expect(find.byKey(const Key('nav-projects')), findsNothing);
-    expect(find.byKey(const Key('new-project')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('nav-toggle-browse')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('nav-ideas')), findsNothing);
-    expect(find.byKey(const Key('nav-digest')), findsNothing);
-    final saved = jsonDecode(access.states['settings.json']!) as Map;
-    expect(saved['navCollapsed'], ['browse', 'projects']);
+    expect(menuProjectIds(tester, c).first, 'p6');
+    expect(menuProjectIds(tester, c), hasLength(5));
 
-    // 畳んでいても、ホームから開いたプロジェクトの行は残す。
-    await tester.tap(find.byKey(const Key('nav-home')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('project-side-app')).last);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('project-side-app')), findsOneWidget);
-    expect(
-      tester
-          .widget<ListTile>(find.byKey(const Key('project-side-app')))
-          .selected,
-      isTrue,
-    );
-
-    // 設定を読み直した次の起動でも畳んだまま。開き直せる。
-    // 最初のコントローラーは後片付けで閉じる。
-    await tester.pumpWidget(const SizedBox());
-    c = HubController(access, sampleLoader: () async => files);
-    addTearDown(c.dispose);
-    await tester.pumpWidget(ContextHubApp(controller: c));
-    await tester.pumpAndSettle();
-    if (find.text('サンプルで試す').evaluate().isNotEmpty) {
-      await tester.tap(find.text('サンプルで試す'));
-      await tester.pumpAndSettle();
+    // 休んでいるものは、ピン留めしても並べない。
+    final pins = ['old-plan', for (var i = 5; i >= 0; i--) 'p$i', 'side-app'];
+    for (final id in pins) {
+      await c.setPinned(id, true);
     }
-    await tester.tap(find.byKey(const Key('nav-recent')));
     await tester.pumpAndSettle();
-    expect(c.navCollapsed, {'projects', 'browse'});
-    expect(menuProjectIds(tester, c), isEmpty);
-    await tester.tap(find.byKey(const Key('nav-toggle-projects')));
-    await tester.pumpAndSettle();
-    expect(menuProjectIds(tester, c), hasLength(menuProjectLimit));
+    expect(menuProjectIds(tester, c), ['p6', 'p5', 'p4', 'p3', 'p2']);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('狭い画面の「その他」のメニューでも7件までで、「すべて表示」から一覧を開ける', (tester) async {
+  testWidgets('幅の狭い窓では印だけに縮め、プロジェクトの名前は「プロジェクト」から開く', (tester) async {
+    final access = MemoryUIAccess();
+    await access.init();
+    final files = manyProjectFiles();
+    access.current = VaultSnapshot(files);
+    final c = await open(tester, const Size(960, 900), access, files);
+    await openPage(tester, 'recent');
+    expect(menuProjectIds(tester, c), isEmpty);
+    expect(tester.getSize(find.byKey(const Key('nav-recent'))).width, 48);
+    await openPage(tester, 'projects');
+    await tapShown(tester, find.byKey(const Key('all-project-p6')));
+    expect(topTitle(tester), 'プロジェクト');
+    // 名前を並べていないので、「プロジェクト」が選んでいる印になる。
+    expect(selectedMenus(tester), {'nav-projects'});
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('狭い画面では、下のタブの「プロジェクト」から全部の一覧を開ける', (tester) async {
     final access = MemoryUIAccess();
     await access.init();
     final files = manyProjectFiles();
     access.current = VaultSnapshot(files);
     final c = await open(tester, const Size(390, 844), access, files);
-    await tester.tap(find.byKey(const Key('nav-recent')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-more')));
-    await tester.pumpAndSettle();
-    expect(find.byType(Drawer), findsOneWidget);
-    expect(menuProjectIds(tester, c), hasLength(menuProjectLimit));
+    await openPage(tester, 'recent');
+    expect(menuProjectIds(tester, c), isEmpty);
+    await openPage(tester, 'projects');
+    expect(selectedMenus(tester), {'nav-projects'});
+    final last = find.byKey(const Key('all-project-merged-one'));
     await tester.scrollUntilVisible(
-      find.byKey(const Key('nav-projects')),
-      100,
+      last,
+      240,
       scrollable: find
-          .descendant(
-            of: find.byType(Drawer),
-            matching: find.byType(Scrollable),
+          .byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
           )
           .first,
     );
-    await tester.tap(find.byKey(const Key('nav-projects')));
-    await tester.pumpAndSettle();
-    expect(find.byType(Drawer), findsNothing);
-    expect(topTitle(tester), 'プロジェクト一覧');
-    expect(find.byKey(const Key('all-project-p6')), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('統合済みだけが外れたときは件数を添えて示し、8件以上のピン留めは先頭7件だけを並べる', (tester) async {
-    final access = MemoryUIAccess();
-    await access.init();
-    var files = withProject(multiProjectFiles(), 'merged-one', '統合した計画');
-    const path = '10_projects/merged-one/project.md';
-    final doc = parseMarkdown(files[path]!);
-    files = {
-      ...files,
-      path: encodePacket({...doc.meta, 'merged_into': 'context-hub'}, doc.body),
-    };
-    access.current = VaultSnapshot(files);
-    final c = await open(tester, const Size(1280, 1400), access, files);
-    await tester.tap(find.byKey(const Key('nav-recent')));
-    await tester.pumpAndSettle();
-    expect(menuProjectIds(tester, c), {'context-hub', 'side-app', 'old-plan'});
-    expect(find.text('すべて表示（統合済み1件）'), findsOneWidget);
-
-    // ピン留めが7件を超えても、メニューはピン留めの順で先頭7件まで。
-    final many = manyProjectFiles();
-    access.current = VaultSnapshot(many);
-    await c.reload();
-    await tester.pumpAndSettle();
-    final pins = ['old-plan', for (var i = 6; i >= 0; i--) 'p$i', 'side-app'];
-    for (final id in pins) {
-      await c.setPinned(id, true);
-    }
-    await tester.pumpAndSettle();
-    expect(menuProjectIds(tester, c), pins.take(menuProjectLimit).toSet());
-    expect(find.text('すべて表示（ほか3件）'), findsOneWidget);
+    await tapShown(tester, last);
+    expect(find.byKey(const Key('project-unmerge')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

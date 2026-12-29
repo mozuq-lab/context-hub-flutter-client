@@ -1,6 +1,8 @@
 import 'package:context_hub_client/app/controller.dart';
+import 'package:context_hub_client/core/confirm_list.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/ui/hub/hub_view.dart';
+import 'package:context_hub_client/ui/look/phrase_text.dart';
 import 'package:context_hub_client/ui/look/row.dart';
 import 'package:context_hub_client/ui/page_titles.dart';
 import 'package:flutter/material.dart';
@@ -53,12 +55,12 @@ void main() {
         size,
         pad: const FakeViewPadding(left: 48, top: 24, bottom: 24),
       );
-      final list = tester.getRect(find.byKey(const Key('next-section')));
-      for (final key in ['nav-more', 'nav-search', 'new-memo', 'nav-next']) {
+      final body = tester.getRect(find.byType(HubView));
+      for (final key in ['new-memo', 'nav-home', 'nav-next', 'nav-look']) {
         final rect = tester.getRect(find.byKey(Key(key)));
         expect(rect.size, const Size(48, 48), reason: key);
         expect(rect.left, greaterThanOrEqualTo(48), reason: key);
-        expect(rect.right, lessThanOrEqualTo(list.left), reason: key);
+        expect(rect.right, lessThanOrEqualTo(body.left), reason: key);
       }
       expect(tester.takeException(), isNull);
     });
@@ -93,32 +95,36 @@ void main() {
           .maxScrollExtent,
       greaterThan(0),
     );
-    for (final page in ['recent', 'home', 'review', 'settings', 'next']) {
+    for (final (page, mark) in const [
+      ('projects', 'projects'),
+      ('home', 'home'),
+      ('review', 'review'),
+      // 下位の画面を開いている間は、もとの主な画面の印を選んだことにする。
+      ('ideas', 'recent'),
+      ('someday', 'next'),
+      ('project:context-hub', 'projects'),
+    ]) {
       c.openPage(page);
       await tester.pumpAndSettle();
-      final rect = shown('nav-$page');
+      final rect = shown('nav-$mark');
       expect(rect.top, greaterThanOrEqualTo(0), reason: page);
       expect(rect.bottom, lessThanOrEqualTo(360), reason: page);
     }
-    // メニューの中の画面を開いている間は、メニューの印を選んだことにする。
-    c.openPage('ideas');
-    await tester.pumpAndSettle();
-    expect(shown('nav-more').top, greaterThanOrEqualTo(0));
     // 反映の様子は流さずに下へ残すので、どの画面を開いていても、送らずに見えて押せる。
     final sync = find.byKey(const Key('nav-sync'));
-    for (final page in ['home', 'next', 'settings', 'ideas']) {
+    for (final page in ['home', 'projects', 'settings', 'ideas']) {
       c.openPage(page);
       await tester.pumpAndSettle();
       expect(sync.hitTestable(), findsOne, reason: page);
       expect(shown('nav-sync').bottom, lessThanOrEqualTo(360), reason: page);
     }
     await openIntake(tester);
-    expect(topTitle(tester), '保存と反映');
+    expect(topTitle(tester), '反映待ち');
     expect(sync.hitTestable(), findsOne);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('全部が入る高さの印だけの並びは、設定・反映の様子・見た目の順に下へ並べ、流さない', (tester) async {
+  testWidgets('全部が入る高さの印だけの並びは、反映の様子・見た目の順に下へ並べ、流さない', (tester) async {
     await _open(tester, const Size(915, 700));
     double at(String key) => tester.getCenter(find.byKey(Key(key))).dy;
     expect(
@@ -127,8 +133,8 @@ void main() {
           .maxScrollExtent,
       0,
     );
-    expect(at('nav-recent'), lessThan(at('nav-settings')));
-    expect(at('nav-settings'), lessThan(at('nav-sync')));
+    expect(at('nav-recent'), lessThan(at('nav-projects')));
+    expect(at('nav-projects'), lessThan(at('nav-sync')));
     expect(at('nav-sync'), lessThan(at('nav-look')));
     expect(tester.takeException(), isNull);
   });
@@ -138,7 +144,7 @@ void main() {
     ('文字を1.3倍にしたAndroidの広い画面のキーボードの上', Size(1280, 800), 380.0, 1.3, false),
     ('Macの低い窓', Size(1100, 420), 0.0, 1.0, true),
   ]) {
-    testWidgets('$nameでも、左の並びの設定と反映の様子は見えて押せ、ほかの画面へは送れば届く', (tester) async {
+    testWidgets('$nameでも、左の並びの反映の様子と見た目の印は見えて押せ、ほかの画面へは送れば届く', (tester) async {
       await _open(tester, size, scale: scale);
       if (keyboard > 0) {
         await tester.tap(find.byKey(const Key('next-quick-add')));
@@ -146,7 +152,7 @@ void main() {
         addTearDown(tester.view.resetViewInsets);
         await tester.pumpAndSettle();
       }
-      for (final key in ['nav-settings', 'nav-sync', 'nav-look']) {
+      for (final key in ['nav-sync', 'nav-look']) {
         final at = find.byKey(Key(key));
         expect(at.hitTestable(), findsOne, reason: key);
         expect(
@@ -155,7 +161,7 @@ void main() {
           reason: key,
         );
       }
-      for (final key in ['nav-recent', 'nav-search', 'new-memo']) {
+      for (final key in ['nav-recent', 'nav-projects', 'new-memo']) {
         final at = find.byKey(Key(key));
         await tester.ensureVisible(at);
         await tester.pumpAndSettle();
@@ -295,7 +301,7 @@ void main() {
     });
   }
 
-  testWidgets('右の欄を開いたまま窓を狭めたら、選んだ印も外し、Escは候補の一覧をすぐに閉じる', (tester) async {
+  testWidgets('右の欄を開いたまま窓を狭めたら、選んだ印も外し、Escは候補の画面をすぐに閉じる', (tester) async {
     final seeds = [
       ..._seeds,
       const Seed('会場の候補を比べる', kind: SeedKind.unverified, day: 4),
@@ -309,10 +315,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('next-pane')), findsNothing);
     expect(hub().nextPicked, isNull);
-    expect(hub().nextCandidatesShown, isTrue);
+    expect(hub().confirmGroup, ConfirmGroup.candidate);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(hub().nextCandidatesShown, isFalse);
+    expect(hub().confirmGroup, isNull);
     expect(tester.takeException(), isNull);
   }, variant: _mac);
 
@@ -349,43 +355,46 @@ void main() {
     expect(tester.takeException(), isNull);
   }, variant: _mac);
 
-  testWidgets('狭い画面で文字を打っている間は、右下の「メモを追加」が欄を覆わないよう隠す', (tester) async {
+  testWidgets('狭い画面で文字を打っている間は、下のタブが欄を覆わない', (tester) async {
     await _open(tester, const Size(390, 844));
-    final memo = find.byKey(const Key('new-memo')),
+    final tabs = find.byKey(const Key('tab-bar')),
         field = find.byKey(const Key('next-quick-add'));
-    expect(memo.hitTestable(), findsOne);
+    expect(tabs.hitTestable(), findsOne);
     await tester.tap(field);
     tester.view.viewInsets = const FakeViewPadding(bottom: 336);
     addTearDown(tester.view.resetViewInsets);
     await tester.pumpAndSettle();
     await tester.enterText(field, '取引先に電話して、見積もりの期限を確かめる');
     await tester.pumpAndSettle();
-    expect(memo, findsNothing);
+    // 下のタブは画面のいちばん下（キーボードの後ろ）に残り、欄はキーボードの上に出る。
+    expect(tester.getRect(tabs).top, greaterThan(844 - 336));
     expect(field.hitTestable(), findsOne);
     expect(tester.getRect(field).bottom, lessThanOrEqualTo(844 - 336));
     // 打ち終わってキーボードを閉じると戻り、書きかけも残る。
     tester.view.resetViewInsets();
     await tester.pumpAndSettle();
-    expect(memo.hitTestable(), findsOne);
+    expect(tabs.hitTestable(), findsOne);
     expect(tester.widget<TextField>(field).controller!.text, isNotEmpty);
     expect(tester.takeException(), isNull);
   });
 
-  group('狭い画面の上の帯', () {
-    /// 帯の題名が、切れずに出ているか。
+  group('狭い画面の見出しと上の帯', () {
+    /// 見出し（主な画面）や帯の題名（下位の画面）が、切れも折り返しもせずに出ているか。「今日」と「次の一手」は、切り替えの日付を見る。
     bool whole(WidgetTester tester) {
-      final bar = find.byType(AppBar).last,
-          text = tester.renderObject<RenderParagraph>(
-            find
-                .descendant(
-                  of: find.descendant(
-                    of: bar,
-                    matching: find.text(topTitle(tester)),
+      final title = topTitle(tester),
+          bar = find.byType(AppBar),
+          head = bar.evaluate().isNotEmpty
+              ? find.descendant(of: bar.last, matching: find.text(title))
+              : switch (tester.widget<HubView>(find.byType(HubView)).page) {
+                  'home' || 'next' => find.byKey(const Key('day-date')),
+                  _ => find.byWidgetPredicate(
+                    (w) => w is PhraseText && w.data == title,
                   ),
-                  matching: find.byType(RichText),
-                )
-                .first,
-          );
+                };
+      if (head.evaluate().isEmpty) return false;
+      final text = tester.renderObject<RenderParagraph>(
+        find.descendant(of: head.first, matching: find.byType(RichText)).first,
+      );
       return text.getMaxIntrinsicWidth(double.infinity) <= text.size.width + .5;
     }
 
@@ -419,8 +428,20 @@ void main() {
           expect(sync.hitTestable(), findsOne, reason: page);
           (label.evaluate().isEmpty ? icons : labelled).add(page);
         }
-        expect(labelled, contains('home'));
+        expect(labelled, contains('review'));
         expect(icons, isNotEmpty);
+        // 見た目の印は、右端に寄せてあっても、48の幅のどこでも押せる。
+        c.openPage('home');
+        await tester.pumpAndSettle();
+        final look = tester.getRect(find.byKey(const Key('nav-look')));
+        expect(look.width, 48);
+        for (final x in [look.left + 2, look.right - 2]) {
+          await tester.tapAt(Offset(x, look.center.dy));
+          await tester.pumpAndSettle();
+          expect(find.byKey(const Key('look-panel')), findsOne, reason: '$x');
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+        }
         expect(tester.takeException(), isNull);
       });
     }

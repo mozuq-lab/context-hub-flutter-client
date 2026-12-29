@@ -429,7 +429,7 @@ void main() {
     final waiting = homeWidgetContent(
       HubRepository(
         fixture(withRoutine(files, projectId, index, due: '2026-11-17')),
-      ),
+      ), confirm: 0,
       settings: shown,
       now: now,
     );
@@ -439,7 +439,7 @@ void main() {
     final due = homeWidgetContent(
       HubRepository(
         fixture(withRoutine(files, projectId, index, due: '2026-11-16')),
-      ),
+      ), confirm: 0,
       settings: shown,
       now: now,
     );
@@ -483,7 +483,7 @@ void main() {
     expect(find.byKey(const Key('next-due')), findsOneWidget);
     expect(find.text('今日'), findsWidgets);
     expect(find.textContaining('設定画面を作る。'), findsOneWidget);
-    expect(find.text('次の回を待っている定例 1件'), findsOneWidget);
+    expect(find.text('次の回を待っている繰り返し 1件'), findsOneWidget);
     expect(find.text('最も近い回 ${nextDate(tomorrow, today)}'), findsOneWidget);
     // 待っている回は、プロジェクトの欄にも出さず、開くまでたたんでおく。
     expect(find.byKey(const Key('next-project-context-hub')), findsNothing);

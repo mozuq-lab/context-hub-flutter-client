@@ -128,7 +128,7 @@ void main() {
         item('next', repeat: const RepeatRule('week', 1)),
         'resolve',
       ),
-      '「会場に電話する」の定例をやめました。',
+      '「会場に電話する」の繰り返しをやめました。',
     );
     expect(settledNotice(next, 'exclude'), '「会場に電話する」を外しました。');
     expect(
@@ -159,8 +159,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-next')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
   }
 
   Future<void> tap(WidgetTester tester, Finder finder) async {
@@ -226,7 +225,7 @@ void main() {
     // まだ反映されていなければ、読み直しても出さない。
     await c.reload();
     await tester.pumpAndSettle();
-    final reopen = find.widgetWithText(SnackBarAction, '未解決に戻す');
+    final reopen = find.widgetWithText(SnackBarAction, '元に戻す');
     expect(reopen, findsNothing);
     access.reflect(nextKey);
     await c.reload();
@@ -469,7 +468,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(undo, findsNothing);
     expect(c.hasCaptureNotices, isFalse);
-    expect(find.widgetWithText(SnackBarAction, '保存と反映'), findsOneWidget);
+    expect(find.widgetWithText(SnackBarAction, '反映待ち'), findsOneWidget);
   });
 
   testWidgets('「未解決に戻す」の案内は、Vaultを切り替えた後に押しても別のVaultへ書かない', (tester) async {
@@ -480,7 +479,7 @@ void main() {
     access.reflect(nextKey);
     await c.reload();
     await tester.pumpAndSettle();
-    final reopen = find.widgetWithText(SnackBarAction, '未解決に戻す');
+    final reopen = find.widgetWithText(SnackBarAction, '元に戻す');
     expect(reopen, findsOneWidget);
     final action = tester.widget<SnackBarAction>(reopen);
     await c.activate(const VaultLocation('two', '写し'));
@@ -549,6 +548,6 @@ void main() {
     await tester.pump(const Duration(seconds: 13));
     await tester.pumpAndSettle();
     expect(c.hasReopenOffer, isFalse);
-    expect(find.widgetWithText(SnackBarAction, '未解決に戻す'), findsNothing);
+    expect(find.widgetWithText(SnackBarAction, '元に戻す'), findsNothing);
   });
 }

@@ -146,8 +146,7 @@ void main() {
     await t.pumpAndSettle();
     expect(c.today.picks.single.projectId, unassignedScope);
     expect(find.byKey(Key('next-row-$tag')), findsNothing);
-    await t.tap(find.byKey(const Key('nav-home')));
-    await t.pumpAndSettle();
+    await openPage(t, 'home');
     expect(
       find.descendant(
         of: find.byKey(Key('today-pick-$tag')),
@@ -156,8 +155,7 @@ void main() {
       findsOneWidget,
     );
     // 却下すると依頼を保存する。
-    await t.tap(find.byKey(const Key('nav-next')));
-    await t.pumpAndSettle();
+    await openPage(t, 'next');
     expect(find.byKey(const Key('next-unassigned')), findsOneWidget);
     await openNextRow(t, tag);
     await t.tap(find.byKey(Key('unassigned-more-$tag')));

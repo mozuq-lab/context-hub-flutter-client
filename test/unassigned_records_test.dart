@@ -217,13 +217,15 @@ void main() {
         VaultSnapshot(withRecords(files, due: dateAfter(0))),
       );
       final lines =
-          homeWidgetContent(soon, settings: shown)['lines'] as List<String>;
+          homeWidgetContent(soon, confirm: 0, settings: shown)['lines']
+              as List<String>;
       expect(lines.first, contains('書類を出す'));
       final resting = HubRepository(
         VaultSnapshot(withRecords(files, reviewAfter: dateAfter(10))),
       );
       expect(
-        (homeWidgetContent(resting, settings: shown)['lines'] as List<String>)
+        (homeWidgetContent(resting, confirm: 0, settings: shown)['lines']
+                as List<String>)
             .join('\n'),
         isNot(contains('書類を出す')),
       );

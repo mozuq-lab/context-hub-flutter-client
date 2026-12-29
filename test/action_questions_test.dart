@@ -81,7 +81,7 @@ void main() {
     );
     expect(
       pending.intake.firstWhere((i) => i.id == saved.requestId).title,
-      startsWith('未解決への追加: 会場をどこにするか'),
+      startsWith('「まだ決めていないこと」への追加: 会場をどこにするか'),
     );
 
     final synced = HubRepository(
@@ -104,11 +104,11 @@ void main() {
     final record = synced.records.values.singleWhere((r) => r.isQuestion);
     expect(
       synced.bundleContext([record.id]).text,
-      contains('種類: 本人が追加した問い / 状態: 本人が追加した問い（整理しません）'),
+      contains('種類: 自分で足した問い / 状態: 自分で足した問い（整理しません）'),
     );
     expect(
       synced.intake.firstWhere((i) => i.id == saved.requestId).detail,
-      '未解決にMac miniが追加しました。',
+      '「まだ決めていないこと」にMac miniが追加しました。',
     );
   });
 
@@ -161,11 +161,11 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('project-add-action')));
     await tester.tap(find.byKey(const Key('project-add-action')));
     await tester.pumpAndSettle();
-    expect(find.text('次の一手を追加'), findsWidgets);
+    expect(find.text('次の一手を足す'), findsWidgets);
     expect(find.byKey(const Key('action-effort-quick')), findsOneWidget);
     await tester.tap(find.byKey(const Key('action-section-open')));
     await tester.pumpAndSettle();
-    expect(find.text('未解決に追加'), findsOneWidget);
+    expect(find.text('「まだ決めていないこと」に追加'), findsOneWidget);
     expect(find.byKey(const Key('action-effort-quick')), findsNothing);
     await tester.enterText(find.byKey(const Key('action-text')), '会場をどこにするか');
     await tester.pumpAndSettle();
@@ -175,7 +175,7 @@ void main() {
     expect(parseMarkdown(request.value).meta['meta'], {
       'action_section': 'open',
     });
-    expect(find.textContaining('未解決への追加を保存しました。'), findsOneWidget);
+    expect(find.textContaining('「まだ決めていないこと」への追加を保存しました。'), findsOneWidget);
 
     // 反映待ちの間も、未解決の欄に示す。
     access.current = fixture({
@@ -192,7 +192,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byKey(const Key('next-section')),
-        matching: find.textContaining('未解決'),
+        matching: find.textContaining('まだ決めていないこと'),
       ),
     );
     await tester.pumpAndSettle();
@@ -213,7 +213,7 @@ void main() {
     await c.reload();
     await tester.pump(const Duration(seconds: 20));
     await tester.pumpAndSettle();
-    expect(find.textContaining('が未解決に載りました。'), findsOneWidget);
+    expect(find.textContaining('が「まだ決めていないこと」に載りました。'), findsOneWidget);
     await tester.tap(find.text('選択肢を並べる'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('options-dialog')), findsOneWidget);

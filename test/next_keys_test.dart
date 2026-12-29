@@ -409,7 +409,7 @@ void main() {
       await _focus(tester, 'candidate-drop-${seedTag(few, 2)}');
       await _key(tester, _enter);
       expect(access.requests, hasLength(2));
-      expect(_at('next-candidates-back'), isTrue);
+      expect(_at('confirm-group-back'), isTrue);
       expect(tester.takeException(), isNull);
     }, variant: mac);
   });
@@ -440,14 +440,14 @@ void main() {
     testWidgets('「＋」は、書いてあるかどうかで名前が変わり、くわしく足す入口とは分けて読む', (tester) async {
       final semantics = tester.ensureSemantics();
       await startNext(tester, seeds, size: size, projects: projects);
-      final write = named(tester, '次の一手を書く');
+      final write = named(tester, '文を書く（次の一手を足す）');
       expect(write, isNotNull);
       expect(write!.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
       expect(named(tester, 'くわしく足す（期日やプロジェクトを付ける）'), isNotNull);
       await tester.enterText(find.byKey(const Key('next-quick-add')), '電池を買う');
       await tester.pumpAndSettle();
-      expect(named(tester, '次の一手を書く'), isNull);
-      expect(named(tester, '書いた文を次の一手に足す'), isNotNull);
+      expect(named(tester, '文を書く（次の一手を足す）'), isNull);
+      expect(named(tester, '書いた文を足す'), isNotNull);
       semantics.dispose();
       expect(tester.takeException(), isNull);
     });

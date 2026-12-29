@@ -437,8 +437,7 @@ void main() {
       final a = MemoryUIAccess();
       await a.init();
       await sample(t, a, files);
-      await t.tap(find.byKey(const Key('nav-next')).last);
-      await t.pumpAndSettle();
+      await openPage(t, 'next');
       expect(find.byKey(const Key('next-wait-replies')), findsOneWidget);
       expect(find.byKey(const Key('next-waiting')), findsNothing);
       final item = HubRepository(fixture(files))
@@ -484,8 +483,7 @@ void main() {
           'origin: ai-self-report',
         ),
       });
-      await t.tap(find.byKey(const Key('nav-next')).last);
-      await t.pumpAndSettle();
+      await openPage(t, 'next');
       final short = HubRepository(fixture(files))
           .projects[projectId]!
           .nowItems[0]
@@ -511,8 +509,7 @@ void main() {
       final a = MemoryUIAccess();
       await a.init();
       await sample(t, a, files);
-      await t.tap(find.byKey(const Key('nav-next')).last);
-      await t.pumpAndSettle();
+      await openPage(t, 'next');
       final item = HubRepository(fixture(files))
           .projects[projectId]!
           .nowItems[0];

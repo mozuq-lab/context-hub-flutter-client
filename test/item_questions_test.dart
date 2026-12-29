@@ -260,7 +260,7 @@ void main() {
         expect(pending.waitingQuestions, isEmpty);
         expect(
           pending.intake.firstWhere((i) => i.id == saved.requestId).title,
-          startsWith(answer == null ? 'AIからの質問の取り下げ' : 'AIからの質問への答え「税込みで。'),
+          startsWith(answer == null ? 'AIからの質問の取り消し' : 'AIからの質問への答え「税込みで。'),
         );
         final synced = HubRepository(
           fixture(
@@ -285,7 +285,7 @@ void main() {
         expect(
           synced.itemTimeline(projectId, now).map((e) => e.label),
           contains(
-            answer == null ? '質問を取り下げた' : startsWith('質問に答えた: 税込みで。 送料'),
+            answer == null ? '質問を取り消した' : startsWith('質問に答えた: 税込みで。 送料'),
           ),
         );
       } finally {
@@ -451,7 +451,7 @@ void main() {
       () => c.requestItemAnswer(projectId, items[index].key, ask, answer),
       throwsA(isA<StateError>().having((e) => e.message, 'message', message)),
     );
-    await refused(0, null, '取り下げられるのは、答えていない質問だけです。');
+    await refused(0, null, '取り消せるのは、答えていない質問だけです。');
     await refused(0, ' \n税込みで \n', '答えは変わっていません。');
     await refused(1, 'あ' * 501, '答えは500文字・20行までで入力してください。');
     const changed = 'この質問は、別の質問に変わっています。今の質問を確かめてください。';
@@ -474,7 +474,7 @@ void main() {
     addTearDown(c.dispose);
     await c.useSample();
     final items = attentionItems(c.repository!);
-    expect((items.first.kind, items.first.page), ('question', 'home'));
+    expect(items.first.kind, 'question');
     await c.requestItemAnswer(
       projectId,
       _first(c.repository!).key,

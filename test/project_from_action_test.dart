@@ -528,8 +528,7 @@ void main() {
       expect(find.byKey(Key('unassigned-resolve-$tag')), findsNothing);
       // 今日の3つに選んだままの行（保存結果を確かめられなかったときなど）にも、完了の操作を出さない。
       await c.setToday(unassignedScope, item.key, true);
-      await t.tap(find.byKey(const Key('nav-home')));
-      await t.pumpAndSettle();
+      await openPage(t, 'home');
       expect(find.byKey(Key('today-creating-$tag')), findsWidgets);
       expect(find.byKey(Key('today-resolve-$tag')), findsNothing);
       expect(t.takeException(), isNull);

@@ -34,13 +34,18 @@ Future<HubController> openSample(WidgetTester tester, Size size) async {
   return c;
 }
 
-/// 広い画面で、最近のメモから記録の詳細を開く。
-Future<void> openRecordWide(WidgetTester tester) async {
-  await tester.tap(find.byKey(const Key('nav-recent')));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text(memoTitle).first);
-  await tester.pumpAndSettle();
+/// 「記録」の最近のメモから、記録の詳細を開く。
+Future<void> openRecord(WidgetTester tester) async {
+  await openPage(tester, 'recent');
+  await tapShown(tester, find.text(memoTitle).first);
   expect(find.text('出典・日時'), findsOneWidget);
+}
+
+/// 端末の「戻る」を1回押す。アプリが受けたか（受けなければ、端末がアプリを閉じる）を返す。
+Future<bool> systemBack(WidgetTester tester) async {
+  final handled = await tester.binding.handlePopRoute();
+  await tester.pumpAndSettle();
+  return handled;
 }
 
 /// 指定した場所だけ読めないVault。
@@ -56,54 +61,53 @@ void main() {
   testWidgets('広い画面では、左の並びと本文の両方が読み上げに載る', (tester) async {
     final semantics = tester.ensureSemantics();
     await openSample(tester, const Size(1280, 900));
-    for (final label in ['ホーム', '次の一手', '設定', '最近のメモ']) {
+    for (final label in ['今日', '次の一手', '記録', 'プロジェクト', '見た目と設定']) {
       expect(
         find.semantics.byPredicate(
-          (n) => n.label.split('\n').first == label && n.flagsCollection.isButton,
+          (n) =>
+              (n.label.split('\n').first == label || n.tooltip == label) &&
+              n.flagsCollection.isButton,
         ),
         findsWidgets,
         reason: label,
       );
     }
     // 詳細を本文に重ねても、左の並びは残る。
-    await openRecordWide(tester);
-    expect(find.semantics.byLabel(RegExp('^メモを追加')), findsOne);
+    await openRecord(tester);
+    expect(find.semantics.byLabel(RegExp('^書く')), findsOne);
     expect(find.semantics.byLabel(RegExp('出典・日時')), findsWidgets);
     semantics.dispose();
   });
 
-  testWidgets('狭い画面では、操作付きの案内が出ていても右下の「メモを追加」を押せ、詳細を開いている間は隠す', (
-    tester,
-  ) async {
+  testWidgets('狭い画面では、操作付きの案内や記録の詳細が出ていても、まん中の「書く」を押せる', (tester) async {
     await openSample(tester, const Size(390, 800));
-    final fab = find.byKey(const Key('new-memo'));
+    final write = find.byKey(const Key('new-memo'));
     // 操作付きの案内は閉じるまで残るので、ボタンと重ならないことを確かめる。
     notice(
-      tester.element(fab),
+      tester.element(write),
       '受け付けられました',
-      action: (label: '最近のメモ', onPressed: () {}),
+      action: (label: '記録', onPressed: () {}),
     );
     await tester.pumpAndSettle();
     expect(
       tester
           .getRect(find.byType(SnackBar))
-          .overlaps(tester.getRect(fab)),
+          .overlaps(tester.getRect(write)),
       isFalse,
     );
-    await tester.tap(fab);
+    await tester.tap(write);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('memo-text')), findsOneWidget);
     await tester.tap(find.text('フォームを閉じる'));
     await tester.pumpAndSettle();
-    // 詳細を開いている間は出さず、閉じると戻る。
-    await tester.tap(find.byKey(const Key('nav-recent')));
+    // 詳細を開いている間も、下のタブと一緒に残る。閉じると、開いていた詳細に戻る。
+    await openRecord(tester);
+    await tester.tap(write);
     await tester.pumpAndSettle();
-    await tester.tap(find.text(memoTitle).first);
+    expect(find.byKey(const Key('memo-text')), findsOneWidget);
+    await tester.tap(find.text('フォームを閉じる'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('new-memo')), findsNothing);
-    expect(await tester.binding.handlePopRoute(), isTrue);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('new-memo')), findsOneWidget);
+    expect(find.text('出典・日時'), findsOneWidget);
   });
 
   for (final size in [const Size(390, 800), const Size(1200, 800)]) {
@@ -127,12 +131,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('サンプルで試す'));
       await tester.pumpAndSettle();
-      if (size.width < 820) {
-        await tester.tap(find.byKey(const Key('nav-more')));
-        await tester.pumpAndSettle();
-      }
-      await tester.tap(find.byKey(const Key('nav-settings')));
-      await tester.pumpAndSettle();
+      await openPage(tester, 'settings');
       expect(find.byKey(const Key('choose-vault')), findsOneWidget);
       await c.activate(const VaultLocation('bad', 'Bad'));
       await tester.pumpAndSettle();
@@ -142,26 +141,25 @@ void main() {
     });
   }
 
-  testWidgets('広い画面では、記録の詳細を開いたままサイドバーからほかの画面へ移れる', (tester) async {
+  testWidgets('広い画面では、記録の詳細を開いたまま左の並びからほかの画面へ移れる', (tester) async {
     await openSample(tester, const Size(1280, 900));
-    await openRecordWide(tester);
-    // サイドバーは詳細の横に残り、メニューを開くボタンは出さない。
-    await tester.ensureVisible(find.byKey(const Key('nav-ideas')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('nav-ideas')).hitTestable(), findsOneWidget);
-    expect(find.byKey(const Key('detail-menu')), findsNothing);
-    await tester.tap(find.byKey(const Key('nav-ideas')));
+    await openRecord(tester);
+    // 左の並びは詳細の横に残る。
+    expect(find.byKey(const Key('nav-next')).hitTestable(), findsOneWidget);
+    await tester.tap(find.byKey(const Key('nav-next')));
     await tester.pumpAndSettle();
     expect(find.text('出典・日時'), findsNothing);
-    expect(topTitle(tester), 'アイデア');
+    expect(topTitle(tester), '次の一手');
     // 詳細を閉じた後も、元の画面へ戻る操作は要らない（戻る先の詳細は残らない）。
     expect(find.byType(BackButton), findsNothing);
+    await openPage(tester, 'recent');
+    expect(find.text('出典・日時'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('広い画面では、記録の詳細を開いたままプロジェクトを開ける', (tester) async {
     await openSample(tester, const Size(1280, 900));
-    await openRecordWide(tester);
+    await openRecord(tester);
     await tester.tap(find.byKey(const Key('project-context-hub')));
     await tester.pumpAndSettle();
     expect(find.text('出典・日時'), findsNothing);
@@ -171,77 +169,101 @@ void main() {
 
   testWidgets('記録の詳細を開いたまま、キーボードで画面を移れる', (tester) async {
     await openSample(tester, const Size(1280, 900));
-    await openRecordWide(tester);
-    await press(tester, LogicalKeyboardKey.digit2);
+    await openRecord(tester);
+    await press(tester, LogicalKeyboardKey.digit3);
     expect(find.text('出典・日時'), findsNothing);
     expect(topTitle(tester), '次の一手');
     // 詳細から戻った後も、続けてキーが届く。
-    await press(tester, LogicalKeyboardKey.digit6);
-    expect(topTitle(tester), 'アイデア');
+    await press(tester, LogicalKeyboardKey.digit1);
+    expect(topTitle(tester), '今日');
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('詳細の「戻る」とAndroidの戻る操作は、開いている詳細だけを閉じる', (tester) async {
     await openSample(tester, const Size(1280, 900));
-    await openRecordWide(tester);
+    await openRecord(tester);
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('出典・日時'), findsNothing);
-    expect(topTitle(tester), '最近のメモ');
-    await tester.tap(find.text(memoTitle).first);
-    await tester.pumpAndSettle();
+    expect(topTitle(tester), '記録');
+    await tapShown(tester, find.text(memoTitle).first);
     expect(find.text('出典・日時'), findsOneWidget);
     // 端末の「戻る」はアプリを閉じず、詳細を閉じる。
-    final handled = await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(handled, isTrue);
+    expect(await systemBack(tester), isTrue);
     expect(find.text('出典・日時'), findsNothing);
-    expect(topTitle(tester), '最近のメモ');
+    expect(topTitle(tester), '記録');
   });
 
-  testWidgets('狭い画面では、詳細を開いたまま下のタブと「その他」からほかの画面へ移れる', (tester) async {
+  testWidgets('狭い画面では、詳細を開いたまま下のタブからほかの画面へ移れる', (tester) async {
     await openSample(tester, const Size(390, 844));
-    await tester.tap(find.byKey(const Key('nav-recent')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(memoTitle).first);
-    await tester.pumpAndSettle();
-    expect(find.text('出典・日時'), findsOneWidget);
-    // 下のタブは詳細の下にも残る。毎日使う画面へはそのまま移れる。
-    await tester.tap(find.byKey(const Key('nav-next')));
+    await openRecord(tester);
+    // 下のタブは詳細の下にも残る。
+    await tester.tap(find.byKey(const Key('nav-home')));
     await tester.pumpAndSettle();
     expect(find.text('出典・日時'), findsNothing);
-    expect(topTitle(tester), '次の一手');
+    expect(topTitle(tester), '今日');
+    // 開いていた詳細は、戻っても残っていない。
+    await openPage(tester, 'recent');
+    expect(find.text('出典・日時'), findsNothing);
+    // 同じタブをもう一度押すと、詳細だけを閉じる。
+    await openRecord(tester);
     await tester.tap(find.byKey(const Key('nav-recent')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(memoTitle).first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-more')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-ideas')));
-    await tester.pumpAndSettle();
     expect(find.text('出典・日時'), findsNothing);
-    expect(topTitle(tester), 'アイデア');
+    expect(topTitle(tester), '記録');
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('狭い画面で詳細の上にメニューを開いたとき、Androidの戻る操作はメニューだけを閉じる', (tester) async {
+  testWidgets('狭い画面で詳細の上に下から出る面を開いたとき、Androidの戻る操作は面だけを閉じる', (tester) async {
     await openSample(tester, const Size(390, 844));
-    await tester.tap(find.byKey(const Key('nav-recent')));
+    await openRecord(tester);
+    await tester.tap(find.byKey(const Key('new-memo')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(memoTitle).first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-more')));
-    await tester.pumpAndSettle();
-    expect(find.byType(Drawer), findsOneWidget);
-    expect(await tester.binding.handlePopRoute(), isTrue);
-    await tester.pumpAndSettle();
-    expect(find.byType(Drawer), findsNothing);
+    expect(find.byKey(const Key('memo-text')), findsOneWidget);
+    expect(await systemBack(tester), isTrue);
+    expect(find.byKey(const Key('memo-text')), findsNothing);
     expect(find.text('出典・日時'), findsOneWidget);
     // もう一度の「戻る」で詳細を閉じる。
-    expect(await tester.binding.handlePopRoute(), isTrue);
-    await tester.pumpAndSettle();
+    expect(await systemBack(tester), isTrue);
     expect(find.text('出典・日時'), findsNothing);
-    expect(topTitle(tester), '最近のメモ');
+    expect(topTitle(tester), '記録');
+  });
+
+  for (final size in const [Size(390, 844), Size(1280, 900)]) {
+    testWidgets('下位の画面は、来た道を1つずつ戻る（${size.width.toInt()}幅）', (tester) async {
+      await openSample(tester, size);
+      // 記録、検索、アイデアの順に開く。
+      await openPage(tester, 'recent');
+      await tapShown(tester, find.byKey(const Key('records-ideas')));
+      expect(topTitle(tester), 'アイデア');
+      await openDirect(tester, 'people');
+      expect(topTitle(tester), '人');
+      await tester.tap(find.byKey(const Key('page-back')));
+      await tester.pumpAndSettle();
+      expect(topTitle(tester), 'アイデア');
+      // 行き来しても、道のりは長くならない（前に通った画面へは、戻る）。
+      await openDirect(tester, 'people');
+      await openDirect(tester, 'ideas');
+      await tester.tap(find.byKey(const Key('page-back')));
+      await tester.pumpAndSettle();
+      expect(topTitle(tester), '記録');
+      expect(find.byKey(const Key('page-back')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('Androidの「戻る」は、下位の画面から主な画面、「今日」の順に戻り、「今日」ではアプリを閉じる', (
+    tester,
+  ) async {
+    await openSample(tester, const Size(390, 844));
+    await openPage(tester, 'recent');
+    await tapShown(tester, find.byKey(const Key('records-ideas')));
+    expect(await systemBack(tester), isTrue);
+    expect(topTitle(tester), '記録');
+    expect(await systemBack(tester), isTrue);
+    expect(topTitle(tester), '今日');
+    expect(await systemBack(tester), isFalse);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('本文の領域で選択肢の一覧を開いている間は、ショートカットで入力フォームを開かない', (tester) async {
@@ -258,7 +280,7 @@ void main() {
   });
 
   for (final size in [const Size(1280, 900), const Size(400, 800)]) {
-    testWidgets('「保存と反映」の項目を開いた画面は、「閉じる」でその画面だけを閉じる（${size.width.toInt()}幅）', (
+    testWidgets('「反映待ち」の画面で項目を開いた画面は、「閉じる」でその画面だけを閉じる（${size.width.toInt()}幅）', (
       tester,
     ) async {
       tester.view.physicalSize = size;
@@ -292,8 +314,8 @@ void main() {
       }, loadedAt: DateTime(2000));
       await tester.runAsync(c.refreshQuietly);
       await tester.pumpAndSettle();
-      await openIntake(tester, menu: size.width < 800);
-      expect(topTitle(tester), '保存と反映');
+      await openIntake(tester);
+      expect(topTitle(tester), '反映待ち');
       final intakeItem = find.ancestor(
         of: find.textContaining('保存済み'),
         matching: find.byType(ListTile),
@@ -304,9 +326,9 @@ void main() {
       expect(find.byType(AlertDialog), findsOneWidget);
       await tester.tap(find.text('閉じる'));
       await tester.pumpAndSettle();
-      // 開いた画面だけが閉じ、「保存と反映」の一覧はそのまま残る。
+      // 開いた画面だけが閉じ、「反映待ち」の一覧はそのまま残る。
       expect(find.byType(AlertDialog), findsNothing);
-      expect(topTitle(tester), '保存と反映');
+      expect(topTitle(tester), '反映待ち');
       expect(intakeItem, findsOneWidget);
       // 右上の閉じる（×）ボタンも、同じくその画面だけを閉じる。
       await tester.tap(intakeItem);
@@ -314,7 +336,7 @@ void main() {
       await tester.tap(find.byKey(const Key('dialog-close')));
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
-      expect(topTitle(tester), '保存と反映');
+      expect(topTitle(tester), '反映待ち');
       expect(intakeItem, findsOneWidget);
       expect(tester.takeException(), isNull);
     });

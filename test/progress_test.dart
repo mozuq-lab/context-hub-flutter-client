@@ -15,6 +15,7 @@ import 'package:context_hub_client/ui/app.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'continuation_effort_test.dart' show withEffort;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 import 'recurring_ask_preferences_test.dart' show openMore;
 import 'blocks_day_close_withdraw_test.dart'
     show withAfter, withResolved, nextKey, openKey;
@@ -283,7 +284,7 @@ void main() {
         expected: null,
       ),
       throwsA(
-        isA<StateError>().having((e) => e.message, 'message', contains('連絡待ち')),
+        isA<StateError>().having((e) => e.message, 'message', contains('返事待ち')),
       ),
     );
     expect(access.requests, isEmpty);
@@ -319,8 +320,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-next')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     final item = c.repository!.projects[projectId]!.nowItems.first,
         tag = item.key.substring(0, 12);
     await openMore(tester, tag);
@@ -411,15 +411,13 @@ void main() {
     expect(edit['expected'], {'since': '2026-10-01', 'note': '表は半分まで'});
 
     // ホームでは今日の3つの次に出る。
-    await tester.tap(find.byKey(const Key('nav-home')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'home');
     expect(find.byKey(const Key('home-progress')), findsOneWidget);
     expect(find.byKey(Key('home-progress-$tag')), findsOneWidget);
 
     // 取りかかり中をやめる。
     access.requests.clear();
-    await tester.tap(find.byKey(const Key('nav-next')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     await openMore(tester, tag);
     await tester.tap(find.byKey(Key('progress-stop-$tag')));
     await tester.pumpAndSettle();
@@ -460,8 +458,7 @@ void main() {
     final tag = nextKey.substring(0, 12);
     expect(find.byKey(Key('home-progress-$tag')), findsOneWidget);
     expect(find.byKey(Key('home-ready-$tag')), findsNothing);
-    await tester.tap(find.byKey(const Key('nav-next')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     expect(find.byKey(const Key('next-progress')), findsOneWidget);
     expect(find.byKey(const Key('next-ready')), findsNothing);
 
@@ -471,9 +468,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('next-progress')), findsNothing);
     expect(find.byKey(const Key('next-waiting')), findsOneWidget);
-    expect(find.text('先待ち'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('nav-home')).last);
-    await tester.pumpAndSettle();
+    expect(find.text('順番待ち'), findsOneWidget);
+    await openPage(tester, 'home');
     expect(find.byKey(const Key('home-progress')), findsNothing);
   });
 }

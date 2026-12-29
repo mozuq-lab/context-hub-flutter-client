@@ -10,6 +10,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'nav_helpers.dart';
 import 'next_vault.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 
@@ -129,8 +130,7 @@ Future<(HubController, SeedAccess)> startNext(
   await tester.pumpAndSettle();
   await c.useSample();
   await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const Key('nav-next')).last);
-  await tester.pumpAndSettle();
+  await openPage(tester, 'next');
   return (c, access);
 }
 

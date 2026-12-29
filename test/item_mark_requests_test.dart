@@ -28,7 +28,7 @@ typedef MarkCase = ({
 const stale = '現状が更新されています。表示を確認してから操作してください。';
 const resolution = 'この項目の完了・解決の報告が反映されるまで待ってから依頼してください。';
 const other = 'この項目への別の依頼が反映されるまで待ってから依頼してください。';
-const scheduleRequested = 'この項目の日付は依頼済みです。保存と反映を確認してください。';
+const scheduleRequested = 'この項目の日付は依頼済みです。「反映待ち」で確かめてください。';
 const missingKey =
     '0000000000000000000000000000000000000000000000000000000000000000';
 
@@ -49,7 +49,7 @@ final markCases = <MarkCase>[
     files: fixtureFiles,
     call: (c, k) => c.requestItemEffort(projectId, k, 'quick'),
     unsupported: 'Mac miniの本体が手間の目安に対応していません。本体を更新してください。',
-    requested: 'この項目の手間の目安は依頼済みです。保存と反映を確認してください。',
+    requested: 'この項目の手間の目安は依頼済みです。「反映待ち」で確かめてください。',
     waiting: resolution,
   ),
   (
@@ -63,7 +63,7 @@ final markCases = <MarkCase>[
       seen: null,
     ),
     unsupported: 'Mac miniの本体が手順に対応していません。本体を更新してください。',
-    requested: 'この項目の手順は依頼済みです。保存と反映を確認してください。',
+    requested: 'この項目の手順は依頼済みです。「反映待ち」で確かめてください。',
     waiting: resolution,
   ),
   (
@@ -79,7 +79,7 @@ final markCases = <MarkCase>[
       ),
     ], seen: null),
     unsupported: 'Mac miniの本体が先に済ませることに対応していません。本体を更新してください。',
-    requested: 'この項目の先に済ませることは依頼済みです。保存と反映を確認してください。',
+    requested: 'この項目の先に済ませることは依頼済みです。「反映待ち」で確かめてください。',
     waiting: resolution,
   ),
   (
@@ -88,7 +88,7 @@ final markCases = <MarkCase>[
     files: fixtureFiles,
     call: (c, k) => c.requestItemContexts(projectId, k, ['自宅']),
     unsupported: 'Mac miniの本体が場所・道具の札に対応していません。本体を更新してください。',
-    requested: 'この項目の札は依頼済みです。保存と反映を確認してください。',
+    requested: 'この項目の札は依頼済みです。「反映待ち」で確かめてください。',
     waiting: resolution,
   ),
   (
@@ -99,7 +99,7 @@ final markCases = <MarkCase>[
       ItemReference.url('https://example.com/guide', title: '手引き'),
     ]),
     unsupported: 'Mac miniの本体が次の一手に資料を添えることに対応していません。本体を更新してください。',
-    requested: 'この項目の資料は依頼済みです。保存と反映を確認してください。',
+    requested: 'この項目の資料は依頼済みです。「反映待ち」で確かめてください。',
     waiting: resolution,
   ),
   (
@@ -108,7 +108,7 @@ final markCases = <MarkCase>[
     files: fixtureFiles,
     call: (c, k) => c.requestItemSomeday(projectId, k, 'move'),
     unsupported: 'Mac miniの本体が「いつかやる」に対応していません。本体を更新してください。',
-    requested: 'この項目の「いつかやる」は依頼済みです。保存と反映を確認してください。',
+    requested: 'この項目の「いつかやる」は依頼済みです。「反映待ち」で確かめてください。',
     waiting: other,
   ),
   (
@@ -117,8 +117,8 @@ final markCases = <MarkCase>[
     files: fixtureFiles,
     call: (c, k) =>
         c.requestItemWait(projectId, k, who: '山田さん', since: '2026-11-10'),
-    unsupported: 'Mac miniの本体が連絡待ちに対応していません。本体を更新してください。',
-    requested: 'この項目の連絡待ちは依頼済みです。保存と反映を確認してください。',
+    unsupported: 'Mac miniの本体が返事待ちに対応していません。本体を更新してください。',
+    requested: 'この項目の返事待ちは依頼済みです。「反映待ち」で確かめてください。',
     waiting: resolution,
   ),
   (
@@ -127,7 +127,7 @@ final markCases = <MarkCase>[
     files: () => withPerson(),
     call: (c, k) => c.requestItemAgenda(projectId, k, 'tanaka'),
     unsupported: 'Mac miniの本体が「次に話すこと」に対応していません。本体を更新してください。',
-    requested: 'この項目の「次に話すこと」は依頼済みです。保存と反映を確認してください。',
+    requested: 'この項目の「次に話すこと」は依頼済みです。「反映待ち」で確かめてください。',
     waiting: resolution,
   ),
   (
@@ -141,7 +141,7 @@ final markCases = <MarkCase>[
       expected: null,
     ),
     unsupported: 'Mac miniの本体が取りかかり中に対応していません。本体を更新してください。',
-    requested: 'この項目の取りかかり中は依頼済みです。保存と反映を確認してください。',
+    requested: 'この項目の取りかかり中は依頼済みです。「反映待ち」で確かめてください。',
     waiting: other,
   ),
   (
@@ -157,7 +157,7 @@ final markCases = <MarkCase>[
           .firstOrNull
           ?.due,
     ),
-    unsupported: 'Mac miniの本体が定例の回の完了に対応していません。本体を更新してください。',
+    unsupported: 'Mac miniの本体が繰り返しの回の完了に対応していません。本体を更新してください。',
     requested: scheduleRequested,
     waiting: resolution,
   ),
@@ -166,8 +166,8 @@ final markCases = <MarkCase>[
     operation: 'item-round-keep',
     files: () => withRepeat(fixtureFiles(), 0),
     call: (c, k) => c.requestItemRoundKeep(projectId, k),
-    unsupported: 'Mac miniの本体が定例の「そのまま」に対応していません。本体を更新してください。',
-    requested: 'この定例の「そのまま」は依頼済みです。保存と反映を確認してください。',
+    unsupported: 'Mac miniの本体が繰り返しの「そのまま」に対応していません。本体を更新してください。',
+    requested: 'この繰り返しの「そのまま」は依頼済みです。「反映待ち」で確かめてください。',
     waiting: resolution,
   ),
   (
@@ -176,7 +176,7 @@ final markCases = <MarkCase>[
     files: () => threeMilestones(),
     call: (c, k) => c.requestItemMilestone(projectId, k, ms2),
     unsupported: 'Mac miniの本体が節目に対応していません。本体を更新してください。',
-    requested: 'この項目の節目は依頼済みです。保存と反映を確認してください。',
+    requested: 'この項目の節目は依頼済みです。「反映待ち」で確かめてください。',
     waiting: resolution,
   ),
   (
@@ -190,7 +190,7 @@ final markCases = <MarkCase>[
       person: 'tanaka',
     ),
     unsupported: 'Mac miniの本体が「頼まれたこと」に対応していません。本体を更新してください。',
-    requested: 'この項目の「頼まれたこと」は依頼済みです。保存と反映を確認してください。',
+    requested: 'この項目の「頼まれたこと」は依頼済みです。「反映待ち」で確かめてください。',
     waiting: resolution,
   ),
   (
@@ -205,7 +205,7 @@ final markCases = <MarkCase>[
       note: 'READMEの手順を確かめる',
     ),
     unsupported: 'Mac miniの本体が「AIに任せる」に対応していません。本体を更新してください。',
-    requested: 'この項目の「AIに任せる」は依頼済みです。保存と反映を確認してください。',
+    requested: 'この項目の「AIに任せる」は依頼済みです。「反映待ち」で確かめてください。',
     waiting: resolution,
   ),
   (
@@ -214,7 +214,7 @@ final markCases = <MarkCase>[
     files: () => withQuestion(fixtureFiles(), 0),
     call: (c, k) => c.requestItemAnswer(projectId, k, askId, '税込みで'),
     unsupported: 'Mac miniの本体がAIからの質問に対応していません。本体を更新してください。',
-    requested: 'この質問への答えは依頼済みです。保存と反映を確認してください。',
+    requested: 'この質問への答えは依頼済みです。「反映待ち」で確かめてください。',
     waiting: resolution,
   ),
 ];
@@ -306,7 +306,7 @@ void main() {
     await refused(
       () => markCases[7].call(c, key),
       access,
-      '「いつかやる」の項目には連絡待ちの印を付けられません。先に元の欄へ戻してください。',
+      '「いつかやる」の項目には返事待ちの印を付けられません。先に元の欄へ戻してください。',
     );
   });
 
@@ -316,7 +316,7 @@ void main() {
     final key = c.repository!.projects[projectId]!.nowItems.first.key;
     expect((await markCases[9].call(c, key)).saved, isTrue);
     await synced(c, access, withWaiting(files, 0));
-    const waiting = '連絡待ちの項目は取りかかり中にできません。返事が来たら連絡待ちを外してください。';
+    const waiting = '返事待ちの項目は取りかかり中にできません。返事が来たら返事待ちを外してください。';
     await refused(() => markCases[9].call(c, key), access, waiting);
     // 完了の報告の反映待ちがあっても、連絡待ちだと示す。
     final (d, second) = await open(withWaiting(files, 0));

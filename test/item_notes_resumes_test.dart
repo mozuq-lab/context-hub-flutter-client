@@ -362,7 +362,7 @@ void main() {
         HubRepository(
           fixture({...fixtureFiles(), 'Input/${paused.requestId}.md': raw}),
         ).intake.firstWhere((i) => i.id == paused.requestId).title,
-        contains('（再開を考える日 $first）'),
+        contains('（また始めるかを考える日 $first）'),
       );
       final out = File('${access.directory.path}/paused.json');
       final result = await Process.run('node', [

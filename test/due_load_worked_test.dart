@@ -422,7 +422,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byKey(const Key('next-section')),
-        matching: find.textContaining('未解決'),
+        matching: find.textContaining('まだ決めていないこと'),
       ),
     );
     await tester.pumpAndSettle();
@@ -451,8 +451,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 週次レビューの「期日」の段にも、重なる日と項目を並べる。
-    await tester.tap(find.byKey(const Key('nav-digest')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'digest');
     await tester.tap(find.byKey(const Key('digest-weekly')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('weekly-step-dates')));

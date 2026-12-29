@@ -10,6 +10,7 @@ import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/views.dart' show RecordView;
 import 'capture_test.dart' show TempAccess, location;
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
 import 'recurring_ask_preferences_test.dart' show openMore;
@@ -266,8 +267,7 @@ void main() {
     access.current = fixture(reflected);
     await c.reload();
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-next')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     final line = c.repository!.projects[projectId]!.sections['next']!.single;
     expect(find.byKey(const Key('effort-filter-quick')), findsOneWidget);
     expect(find.byKey(const Key('effort-filter-hour')), findsNothing);

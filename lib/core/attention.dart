@@ -31,7 +31,7 @@ const attentionKindLabels = {
   'question': 'AIからの質問',
   'candidate': '候補',
   'draft': 'コミット履歴の下書き',
-  'conflict': '更新が止まった現状',
+  'conflict': '更新が止まったまとめ',
 };
 
 /// 読込済みの記録から、判断待ちの一覧を作る。

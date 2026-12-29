@@ -4,6 +4,7 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/ui/views.dart' show compactWhen;
 import 'fixtures.dart';
 import 'insights_test.dart' show insightsFiles, expected;
+import 'nav_helpers.dart';
 import 'unassigned_proposals_test.dart' show sample;
 import 'widget_test.dart' show MemoryUIAccess;
 
@@ -38,8 +39,7 @@ void main() {
 
   testWidgets('複数を選べる検索の札は、色だけでなく印でも選んだことを示す', (t) async {
     await sample(t, MemoryUIAccess(), fixture().files);
-    await t.tap(find.byKey(const Key('nav-search')).first);
-    await t.pumpAndSettle();
+    await openPage(t, 'search');
     final chip = find.byKey(const Key('search-kind-memo'));
     expect(t.widget<FilterChip>(chip).showCheckmark, isTrue);
   });

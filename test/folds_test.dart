@@ -215,7 +215,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('まとめた似た行'), findsOneWidget);
     expect(find.text('サンプルで検索できるか試す'), findsOneWidget);
-    expect(find.text('AIが同じことと判定・未解決'), findsOneWidget);
+    expect(find.text('AIが同じことと判定・まだ決めていないこと'), findsOneWidget);
     expect(find.text('同じ文面'), findsOneWidget);
     await t.tap(find.byKey(Key('unfold-${aiKey.substring(0, 12)}')));
     await t.pumpAndSettle();

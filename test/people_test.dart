@@ -10,6 +10,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'capture_test.dart' show TempAccess, location;
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 
@@ -310,8 +311,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-people')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'people');
     expect(find.byKey(const Key('people-unsupported')), findsOneWidget);
     expect(
       tester
@@ -355,8 +355,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-people')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'people');
     expect(find.textContaining('最後に出てきた日: 2026-11-15'), findsOneWidget);
     await tester.tap(find.byKey(const Key('person-add')));
     await tester.pumpAndSettle();

@@ -293,7 +293,7 @@ void main() {
   test('ホーム画面ウィジェットは、今日の3つに選んだ次の一手を先に出す', () {
     final repo = HubRepository(fixture(ownRows(multiProjectFiles())));
     const settings = HomeWidgetSettings(showText: true);
-    expect(homeWidgetContent(repo, settings: settings)['lines'], [
+    expect(homeWidgetContent(repo, confirm: 0, settings: settings)['lines'], [
       '設定画面を作る。（別のアプリ）',
       'サンプルの検索を確認する。（AI Context Hub）',
     ]);
@@ -302,7 +302,7 @@ void main() {
     );
     expect(
       homeWidgetContent(
-        repo,
+        repo, confirm: 0,
         settings: settings,
         focus: TodayFocus(
           picks: [TodayPick('context-hub', chosen.key, chosen.text)],

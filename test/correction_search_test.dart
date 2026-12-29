@@ -11,6 +11,7 @@ import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/views.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'controller_test.dart' show UIAccess;
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 
@@ -311,8 +312,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-search')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'search');
     expect(find.text('語を入力するか、条件で絞り込んでください。'), findsOneWidget);
     await tester.tap(find.byKey(const Key('search-kind-memo')));
     await tester.pumpAndSettle();

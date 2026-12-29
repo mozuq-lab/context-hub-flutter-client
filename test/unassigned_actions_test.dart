@@ -90,10 +90,10 @@ void main() {
         pending.intake.firstWhere((i) => i.id == saved.requestId).title,
         contains('（プロジェクト未定）'),
       );
-      final before = homeWidgetContent(pending)['counts'] as String;
+      final before = homeWidgetContent(pending, confirm: 0)['counts'] as String;
       final base =
           homeWidgetContent(
-                HubRepository(VaultSnapshot(inboxFiles())),
+                HubRepository(VaultSnapshot(inboxFiles())), confirm: 0,
               )['counts']
               as String;
       int count(String s) =>
@@ -167,8 +167,7 @@ void main() {
 
   testWidgets('「次の一手」画面から、プロジェクトを決めずに行動を追加し、反映待ちとして示す', (t) async {
     final a = MemoryUIAccess(), c = await sample(t, a, inboxFiles());
-    await t.tap(find.byKey(const Key('nav-next')).last);
-    await t.pumpAndSettle();
+    await openPage(t, 'next');
     await t.tap(find.byKey(const Key('next-add-action')));
     await t.pumpAndSettle();
     // 追加先に「プロジェクト未定」を選べる。
@@ -304,7 +303,7 @@ void main() {
     final stop = find.byKey(Key('unassigned-resolve-$tag'));
     await t.ensureVisible(stop);
     expect(
-      find.descendant(of: stop, matching: find.text('定例をやめる')),
+      find.descendant(of: stop, matching: find.text('繰り返しをやめる')),
       findsOneWidget,
     );
     await t.tap(stop);

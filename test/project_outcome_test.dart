@@ -159,7 +159,7 @@ void main() {
       );
       expect(
         waiting.intake.firstWhere((i) => i.id == saved.requestId).title,
-        '呼び名・キーワード・望む結果の変更依頼: AI Context Hub',
+        '呼び名・キーワード・「どうなったら終わりか」の変更依頼: AI Context Hub',
       );
       final (synced, registry) = await accept(access, saved.requestId, files);
       expect(synced.warnings, isEmpty);
@@ -262,7 +262,7 @@ void main() {
     await tester.tap(submit);
     await tester.pumpAndSettle();
     expect(
-      find.text('呼び名・キーワード・望む結果の変更を依頼しました。Mac miniで処理されると反映されます。'),
+      find.text('呼び名・キーワード・「どうなったら終わりか」の変更を依頼しました。Mac miniで処理されると反映されます。'),
       findsOneWidget,
     );
     final meta = parseMarkdown(access.requests.values.single).meta;

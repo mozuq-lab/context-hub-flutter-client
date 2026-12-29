@@ -10,6 +10,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'capture_test.dart' show TempAccess, location;
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
 import 'recurring_ask_preferences_test.dart' show openMore;
@@ -398,8 +399,7 @@ void main() {
     access.current = fixture(reflected);
     await c.reload();
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-next')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     final line = c.repository!.projects[projectId]!.sections['next']!.single;
     expect(find.byKey(const Key('context-filter-tag-図書館')), findsOneWidget);
     // 「札なし」と札の一覧の編集は、ふだんは「…」の中にしまう。札のない項目がなければ「札なし」は出さない。
@@ -462,8 +462,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-next')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     await tester.tap(find.byKey(const Key('next-add-action')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('action-text')), '見積もりを頼む');

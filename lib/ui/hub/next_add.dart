@@ -109,7 +109,7 @@ extension HubNextAdd on HubViewState {
                       container: true,
                       button: true,
                       enabled: !adding,
-                      label: filled ? '書いた文を足す' : '$hintときの文を書く',
+                      label: filled ? '書いた文を足す' : '文を書く（$hint）',
                       child: InkResponse(
                         key: const Key('next-quick-submit'),
                         canRequestFocus: false,

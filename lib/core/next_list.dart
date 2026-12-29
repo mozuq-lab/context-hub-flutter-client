@@ -147,9 +147,6 @@ class NextList {
   /// 「いつかやる」へ移した行の数。
   int someday = 0;
 
-  /// 「まだ決めていないこと」から候補へ移した「未確認」の読み取りの数。
-  int movedCandidates = 0;
-
   /// 絞り込みに合った行の数（上限で畳む前）。
   int matched = 0;
 
@@ -454,10 +451,8 @@ NextList nextListOf(
           }
           continue;
         }
+        // 次の一手のほうにも「未確認」として載る読み取りは、候補として出す（ここには並べない）。
         if (repo.intakeFeatures.openActions && repo.unverifiedNext(item)) {
-          if (!settled(item.inputId, item.text, item.key)) {
-            list.movedCandidates++;
-          }
           continue;
         }
       }

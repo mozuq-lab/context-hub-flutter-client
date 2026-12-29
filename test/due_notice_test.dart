@@ -183,7 +183,7 @@ void main() {
     final notice = dueNotice(dueItems(repo, today), today)!;
     expect(notice.key, today);
     expect(notice.title, '期日の来た項目が2件あります');
-    expect(notice.text, '期限切れ 1件 · 今日 1件（うち未解決の欄に1件）。この端末に同期済みの内容です');
+    expect(notice.text, '期限切れ 1件 · 今日 1件（うち「まだ決めていないこと」の欄に1件）。この端末に同期済みの内容です');
     final all = '${notice.title}${notice.text}';
     expect(all, isNot(contains('サンプルの検索')));
     expect(all, isNot(contains('Discord')));
@@ -449,8 +449,7 @@ void main() {
     await c.useSample();
     await tester.pumpWidget(ContextHubApp(controller: c));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-settings')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'settings');
     expect(
       find.descendant(
         of: find.byKey(const Key('due-settings')),
@@ -484,8 +483,7 @@ void main() {
       findsOneWidget,
     );
     // 期日の通知を押すと、同期済みの内容を読み込み直してから次の一手を、次の一手の欄で開く。
-    await tester.tap(find.byKey(const Key('nav-next')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     await tester.tap(find.byKey(const Key('next-section-1')));
     await tester.pumpAndSettle();
     String section() => tester

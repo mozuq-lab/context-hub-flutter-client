@@ -14,6 +14,7 @@ import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/policy_views.dart';
 import 'package:context_hub_client/ui/review_view.dart';
 import 'fixtures.dart' show fixtureFiles;
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'policy_test.dart' show scopedFiles;
 import 'review_test.dart' show reviewFiles;
@@ -177,8 +178,7 @@ void main() {
 
   testWidgets('確認待ちの画面に、いま有効な方針が使う場所つきで並び、詳細から止められる', (t) async {
     final c = await open(t, MemoryUIAccess(), scopedFiles());
-    await t.tap(find.byKey(const Key('nav-review')));
-    await t.pumpAndSettle();
+    await openPage(t, 'review');
     expect(find.text('いま有効な方針（2件）'), findsOneWidget);
     final policies = c.repository!.activePolicies!,
         shared = policies.global.single,
@@ -209,8 +209,7 @@ void main() {
   testWidgets('方針の一覧を読めないときは、方針がないとは示さない', (t) async {
     final files = scopedFiles()..remove('90_system/policies/index.json');
     await open(t, MemoryUIAccess(), files);
-    await t.tap(find.byKey(const Key('nav-review')));
-    await t.pumpAndSettle();
+    await openPage(t, 'review');
     expect(find.text('いま有効な方針'), findsOneWidget);
     expect(find.byKey(const Key('active-policies-unread')), findsOneWidget);
     expect(find.byKey(const Key('active-policies-empty')), findsNothing);
@@ -337,8 +336,7 @@ void main() {
       findsNothing,
     );
     // 確認待ちの画面では、まだ方針がないことを示す。
-    await t.tap(find.byKey(const Key('nav-review')));
-    await t.pumpAndSettle();
+    await openPage(t, 'review');
     expect(find.text('いま有効な方針（0件）'), findsOneWidget);
     expect(find.byKey(const Key('active-policies-empty')), findsOneWidget);
   });
@@ -346,8 +344,7 @@ void main() {
   testWidgets('確認待ちの方針の候補を、残したいものを外してまとめて却下できる', (t) async {
     final a = MemoryUIAccess();
     final c = await open(t, a, reviewFiles());
-    await t.tap(find.byKey(const Key('nav-review')));
-    await t.pumpAndSettle();
+    await openPage(t, 'review');
     final items = c.review!.bulkRejectable;
     // プロジェクト案は、まとめて却下の対象にしない。
     expect(items.map((i) => i.kind).toSet(), {
@@ -394,8 +391,7 @@ void main() {
   testWidgets('まとめて却下は、取り消すと何も保存しない', (t) async {
     final a = MemoryUIAccess();
     final c = await open(t, a, reviewFiles());
-    await t.tap(find.byKey(const Key('nav-review')));
-    await t.pumpAndSettle();
+    await openPage(t, 'review');
     await t.tap(find.byKey(const Key('review-bulk-reject')));
     await t.pumpAndSettle();
     await t.tap(find.text('取消'));
@@ -406,8 +402,7 @@ void main() {
 
   testWidgets('方針の候補が1件だけなら、まとめて却下のボタンを出さない', (t) async {
     final c = await open(t, MemoryUIAccess(), scopedFiles());
-    await t.tap(find.byKey(const Key('nav-review')));
-    await t.pumpAndSettle();
+    await openPage(t, 'review');
     expect(c.review!.bulkRejectable, hasLength(1));
     expect(find.byKey(const Key('review-bulk-reject')), findsNothing);
   });

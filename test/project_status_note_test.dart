@@ -11,6 +11,7 @@ import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/hub/hub_view.dart';
 import 'package:context_hub_client/ui/hub/project_actions.dart';
 import 'capture_test.dart' show TempAccess, location;
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 import 'project_status_test.dart' show openProjectMore;
@@ -297,8 +298,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-digest')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'digest');
     await tester.tap(find.byKey(const Key('project-context-hub')).first);
     await tester.pumpAndSettle();
     expect(find.text('プロジェクト · 休止'), findsOneWidget);

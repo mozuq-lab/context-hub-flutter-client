@@ -11,6 +11,7 @@ import 'package:context_hub_client/storage/state_read_failures.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 
 /// Inputへの書き込みを止めておけるアクセス。
@@ -774,8 +775,7 @@ void main() {
     final access = FailingWriteAccess()..fail = true;
     final c = await openSample(tester, access);
     // 訂正: 書きかけを残す仕組みがないので、閉じると訂正文が消える。フォームの中で破棄できるようにする。
-    await tester.tap(find.byKey(const Key('nav-search')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'search');
     await tester.enterText(find.byKey(const Key('search-query')), 'バックアップ');
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('search-result')).first);

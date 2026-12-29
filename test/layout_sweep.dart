@@ -5,22 +5,23 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/app/controller.dart';
+import 'package:context_hub_client/core/confirm_list.dart';
 import 'package:context_hub_client/core/intake_features.dart'
     show unassignedScope;
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/next_list.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/hub/confirm_page.dart';
 import 'package:context_hub_client/ui/hub/hub_view.dart';
 import 'package:context_hub_client/ui/hub/item_action_list.dart';
-import 'package:context_hub_client/ui/hub/next_candidates.dart';
 import 'package:context_hub_client/ui/hub/next_pane.dart';
 import 'package:context_hub_client/ui/hub/next_row.dart';
 import 'package:context_hub_client/ui/look/look.dart';
 import 'package:context_hub_client/ui/look/row.dart';
 
 import 'nav_helpers.dart';
-import 'widget_test.dart' show MemoryUIAccess;
+import 'next_access.dart' show SeedAccess;
 
 /// 画面のはみ出しを探す道具。決めた幅と文字の大きさで画面を開き、下まで送りながら、描いたときの誤り（はみ出しなど）を集める。
 /// 見本は`scripts/prepare_layout_fixture.mjs`が本体から作った架空のVault（長い名前・長い項目・件数の多い一覧を含む）。
@@ -42,9 +43,12 @@ final Map<String, String> layoutVault = Map<String, String>.from(
 );
 
 class LayoutSweep {
-  LayoutSweep(this.tester, this.at);
+  /// [vault]は開く見本（渡さなければ[layoutVault]）。
+  LayoutSweep(this.tester, this.at, {Map<String, String>? vault})
+    : access = SeedAccess(vault ?? layoutVault);
   final WidgetTester tester;
   final LayoutCase at;
+  final SeedAccess access;
   late final HubController c;
 
   /// 見つけた誤り（1件1行。同じ画面の同じ場所は1回だけ）。
@@ -55,10 +59,7 @@ class LayoutSweep {
     tester.view.physicalSize = Size(at.width, at.width < 600 ? 800 : 900);
     tester.view.devicePixelRatio = 1;
     tester.platformDispatcher.textScaleFactorTestValue = at.scale;
-    final access = MemoryUIAccess();
-    await access.init();
-    access.current = VaultSnapshot(layoutVault);
-    c = HubController(access, sampleLoader: () async => layoutVault);
+    c = HubController(access, sampleLoader: () async => access.files);
     addTearDown(() {
       c.dispose();
       tester.view.resetPhysicalSize();
@@ -147,6 +148,9 @@ class LayoutSweep {
     await closeAll();
   }
 
+  HubViewState get _hub => tester.state<HubViewState>(find.byType(HubView));
+  bool get _wide => at.width >= hubWideWindow;
+
   NavigatorState get _navigator =>
       Navigator.of(tester.element(find.byType(HubShell)), rootNavigator: true);
 
@@ -159,7 +163,9 @@ class LayoutSweep {
   /// 項目の「…」から開くダイアログを、操作の種類ごとに1回ずつ開いて下まで送る。
   /// 長い名前のプロジェクトの項目で開き、そこにない操作は、出せるほかの項目で開く。画面が開いた操作の名前を返す。
   Future<Set<String>> itemDialogs() async {
-    final repo = c.repository!, tried = <ItemOp>{}, opened = <String>{};
+    final repo = c.repository!, opened = <String>{};
+    // 本人が足した項目とAIが拾った項目では、同じ操作でも開く画面が違う。
+    final tried = <(ItemOp, bool)>{};
     final scopes = [
       'long-names',
       ...repo.projects.keys.where((id) => id != 'long-names'),
@@ -170,7 +176,7 @@ class LayoutSweep {
         scope == unassignedScope ? 'next' : 'project:$scope',
         scope == unassignedScope ? '次の一手' : 'プロジェクト',
       );
-      final hub = tester.state<HubViewState>(find.byType(HubView));
+      final hub = _hub;
       for (final item in repo.itemsOf(scope) ?? const <NowItemRef>[]) {
         for (final op in ItemOp.values) {
           final action = hub
@@ -178,7 +184,7 @@ class LayoutSweep {
               ?.actions
               .where((a) => a.op == op && a.enabled)
               .firstOrNull;
-          if (action == null || !tried.add(op)) continue;
+          if (action == null || !tried.add((op, item.action))) continue;
           _where = '項目の「${action.label}」（${op.id}）';
           unawaited(hub.runItemAction(action));
           await _settle();
@@ -192,36 +198,39 @@ class LayoutSweep {
     return opened;
   }
 
-  /// 「次の一手」の行を、出せる操作と付いている印の違うものから1つずつ選び、右の欄（狭い画面では下から出る面）と、
-  /// その中で開く「期日」「ほか」を出す（中身は一度に並ぶので、送らなくても誤りが出る）。選んだ行の数を返す。
-  Future<int> nextRows() async {
-    await page('next', '次の一手');
-    final hub = tester.state<HubViewState>(find.byType(HubView)),
-        seen = <String>{};
-    for (final section in ['next', 'open']) {
-      hub.refresh(() => hub.nextSection = section);
-      await _settle();
-      final wide = at.width >= hubWideWindow,
-          view = NextView(
-            list: nextListOf(
-              c.repository!,
-              section: section,
-              now: DateTime.now(),
-            ),
-            wide: wide,
-            shape: HubRowShape.columns,
-            added: const {},
-          );
-      for (final row in view.list.rows) {
+  /// 「次の一手」と、「確認」の「やることの候補」「まだ決めていないこと」の行を、出せる操作と付いている印の違うものから1つずつ選び、
+  /// 右の欄（狭い画面では下から出る面）と、その中で開く「期日」「ほか」を出す（中身は一度に並ぶので、送らなくても誤りが出る）。
+  /// 選んだ行の数を返す。
+  Future<int> rowPanes() async {
+    final repo = c.repository!, now = DateTime.now(), seen = <String>{};
+    final next = nextListOf(repo, now: now),
+        groups = ConfirmGroups(repo, now: now);
+    for (final (section, list, rows) in [
+      ('next', next, next.rows.where((r) => !r.candidate)),
+      (ConfirmGroup.candidate.name, next, groups.candidates),
+      (ConfirmGroup.open.name, groups.openList, groups.open),
+    ]) {
+      if (rows.isEmpty) continue;
+      if (section == 'next') {
+        await page('next', '次の一手');
+      } else {
+        await confirmGroup(ConfirmGroup.values.byName(section));
+      }
+      final view = NextView(
+        list: list,
+        wide: _wide,
+        shape: HubRowShape.columns,
+        added: const {},
+      );
+      for (final row in rows) {
         final item = row.item;
         final kind = [
           section,
           row.scope == unassignedScope,
-          row.candidate,
           row.text.length > 60,
           if (item != null) ...[
             for (final a
-                in hub.itemActionsOf(row.scope, item.key)?.actions ??
+                in _hub.itemActionsOf(row.scope, item.key)?.actions ??
                     const <ItemAction>[])
               if (a.enabled) a.op.id,
             item.due != null,
@@ -233,14 +242,10 @@ class LayoutSweep {
           ],
         ].join('|');
         if (!seen.add(kind)) continue;
-        _where = '「次の一手」の行の中身（${row.shown}）';
-        if (row.candidate) {
-          hub.showCandidates();
-          await _settle();
-        }
-        hub.pickNext(row, view);
+        _where = '行の中身（$section・${row.shown}）';
+        _hub.pickNext(row, view);
         await _settle();
-        final pane = find.byKey(Key(wide ? 'next-pane' : 'next-sheet'));
+        final pane = find.byKey(Key(_wide ? 'next-pane' : 'next-sheet'));
         expect(pane, findsOne);
         for (final open in ['pane-due', 'item-more-', 'unassigned-more-']) {
           final button = find.descendant(
@@ -258,46 +263,118 @@ class LayoutSweep {
           await tester.tap(button.first);
           await _settle();
         }
-        hub.closeNextPane();
-        if (row.candidate) hub.hideCandidates();
+        _hub.closeNextPane();
         await _settle();
       }
     }
     return seen.length;
   }
 
-  /// 「やることの候補」の全件を並べ、下まで送る。
-  Future<void> candidates() async {
-    await page('next', '次の一手');
-    final hub = tester.state<HubViewState>(find.byType(HubView));
-    _where = '「やることの候補」の一覧';
-    hub.showCandidates();
+  /// 「確認」の、まとめて見るものの[group]を開き、下まで送る。
+  Future<void> confirmGroup(ConfirmGroup group) async {
+    if (tester.widget<HubView>(find.byType(HubView)).page != 'review') {
+      await page('review', '確認');
+    }
+    _where = '「確認」の「${group.title}」';
+    _hub.openConfirm(group);
     await _settle();
-    expect(find.byKey(const Key('next-candidates-note')), findsOne);
+    expect(
+      find.byKey(const Key('confirm-group-title')),
+      findsOne,
+      reason: '$_whereを開けませんでした',
+    );
     await scrollThrough();
-    hub.hideCandidates();
-    await _settle();
   }
 
-  /// 反映待ちの一覧と、見た目の設定を開く。
+  /// 「確認」のカードを、「あとで」で順に送りながら全部出す。狭い画面では、カードごとに一覧も開く。出したカードの種類を返す。
+  Future<Set<String>> confirmCards() async {
+    await page('review', '確認');
+    final kinds = <String>{},
+        kind = find.byKey(const Key('confirm-kind')),
+        later = find.byKey(const Key('confirm-later')),
+        list = find.byKey(const Key('confirm-list-open'));
+    for (var i = 0; i < 20 && kind.evaluate().isNotEmpty; i++) {
+      final name = tester.widget<Text>(kind).data!;
+      _where = '「確認」のカード（$name）';
+      kinds.add(name);
+      // 前のカードの案内が下に残っていると、一覧への入口や、送った先のボタンに重なる。
+      ScaffoldMessenger.of(tester.element(kind)).clearSnackBars();
+      await scrollThrough();
+      final wait = find.byKey(const Key('confirm-wait'));
+      if (wait.evaluate().isNotEmpty) {
+        await tester.ensureVisible(wait);
+        await tester.tap(wait);
+        await _settle();
+        expect(find.byKey(const Key('confirm-days-7')), findsOne);
+        await scrollThrough();
+      }
+      if (!_wide) {
+        await tapShown(tester, list);
+        await scrollThrough();
+        await tapShown(tester, find.byKey(const Key('confirm-back-to-card')));
+      }
+      // カードが替わった直後と、一覧から戻った直後は、続けて押した1回を受けない。
+      await settleRows(tester);
+      await tapShown(tester, later);
+      await settleRows(tester);
+    }
+    _where = '「確認」のカードを見終えたところ';
+    expect(find.byKey(const Key('confirm-seen')), findsOne);
+    await scrollThrough();
+    return kinds;
+  }
+
+  /// 「今日」の、3つを選ぶ画面と、今日を締める画面。
+  Future<void> dayScreens() async {
+    await page('home', '今日');
+    for (final (button, inside, name) in const [
+      ('today-pick', 'pick-done', '今日の3つを選ぶ画面'),
+      ('today-close', 'day-close-submit', '今日を締める画面'),
+    ]) {
+      final open = find.byKey(Key(button));
+      expect(await shows(open), isTrue, reason: '$nameへの入口がありません');
+      _where = name;
+      await tapShown(tester, open);
+      expect(find.byKey(Key(inside)), findsOne, reason: '$nameが開きません');
+      await scrollThrough();
+      if (_navigator.canPop()) {
+        await closeAll();
+      } else {
+        await tapShown(tester, find.byKey(Key(inside)));
+      }
+    }
+  }
+
+  /// 反映待ちの一覧と、見た目の設定を開く。狭い画面の反映待ちの印は、待っているものか失敗があるときだけ出る。
   Future<void> panels() async {
-    for (final (button, panel, name) in const [
-      ('nav-sync', 'sync-panel', '反映待ちの一覧'),
+    await page('home', '今日');
+    for (final (button, panel, name) in [
+      (_wide ? 'nav-sync' : 'bar-sync', 'sync-panel', '反映待ちの一覧'),
       ('nav-look', 'look-panel', '見た目の設定'),
     ]) {
-      if (at.width < hubWideWindow) {
-        await tester.tap(find.byKey(const Key('nav-more')));
-        await _settle();
-      }
       _where = name;
-      final open = find.byKey(Key(button));
-      await tester.ensureVisible(open);
-      await _settle();
-      await tester.tap(open);
-      await _settle();
+      await tapShown(tester, find.byKey(Key(button)));
       expect(find.byKey(Key(panel)), findsOne, reason: '$nameが開きません');
+      await scrollThrough();
       await closeAll();
     }
+  }
+
+  /// この端末から依頼を2件送り、1件を受け付けられなかったことにする（「反映待ち」と「確認」の失敗を出すため）。
+  Future<void> sendTwo() async {
+    final repo = c.repository!,
+        project = repo.actionableProjects.firstWhere(
+          (p) => p.nowItems.any((i) => i.action),
+        ),
+        items = project.nowItems.where((i) => i.action).toList();
+    for (final item in items.take(2)) {
+      await c.requestItemEffort(project.id, item.key, 'quick');
+    }
+    access.refuse(access.requests.keys.first);
+    await c.reload();
+    await _settle();
+    expect(c.reflection.refused, hasLength(1));
+    expect(c.reflection.waiting, isNotEmpty);
   }
 
   /// 今いちばん手前に出ている縦のスクロールを、画面の高さずつ下まで送る。

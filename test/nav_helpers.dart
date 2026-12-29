@@ -1,28 +1,66 @@
 import 'package:context_hub_client/ui/hub/hub_view.dart';
+import 'package:context_hub_client/ui/page_titles.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// いま開いている画面の題名（詳細を開いているときは、詳細の題名）。
-/// 広い画面の「次の一手」は、上の帯を付けず、題名を自分の見出しに出す。
+/// 主な画面には上の帯がないので、開いている画面の名前から引く。
 String topTitle(WidgetTester tester) {
   final bars = tester.widgetList<AppBar>(find.byType(AppBar));
   if (bars.isNotEmpty) return (bars.last.title as Text).data!;
-  expect(find.byKey(const Key('next-section')), findsOneWidget);
-  return '次の一手';
+  return hubPageTitle(tester.widget<HubView>(find.byType(HubView)).page)!;
 }
 
-/// 「保存と反映」の画面を、左の並びの下にある反映の表示から開く。[menu]なら、先に「その他」のメニューを開く。
-Future<void> openIntake(WidgetTester tester, {bool menu = false}) async {
-  if (menu) {
-    await tester.tap(find.byKey(const Key('nav-more')));
-    await tester.pumpAndSettle();
+/// 見えるところまで送って押し、落ち着くまで待つ。
+Future<void> tapShown(WidgetTester tester, Finder target) async {
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+/// 画面を、本人が開くときと同じ入口から開く。
+///
+/// 主な画面は左の並び（狭い画面では下のタブ。「次の一手」は「今日」の切り替え）、検索やアイデアなどは「記録」に並ぶ入口、
+/// 「いつかやる」は「次の一手」のいちばん下、設定は見た目の面から開く。入口が今は出ていない画面（中身のない「調べてまとめる」など）は直接開く。
+Future<void> openPage(WidgetTester tester, String page) async {
+  Finder key(String name) => find.byKey(Key(name));
+  if (hubMainPages.contains(page)) {
+    if (key('nav-$page').evaluate().isEmpty) {
+      await tapShown(tester, key('nav-home'));
+      // 切り替えの2つ目（1つ目は「今日」）。
+      return tapShown(tester, key('day-switch-1'));
+    }
+    return tapShown(tester, key('nav-$page'));
   }
-  await tester.tap(find.byKey(const Key('nav-sync')));
+  if (page == 'settings') {
+    if (key('nav-look').evaluate().isEmpty) await openPage(tester, 'home');
+    await tapShown(tester, key('nav-look'));
+    return tapShown(tester, key('nav-settings'));
+  }
+  if (page == 'intake') return openIntake(tester);
+  final (from, entry) = page == 'someday'
+      ? ('next', 'next-someday')
+      : ('recent', 'records-$page');
+  await openPage(tester, from);
+  if (key(entry).evaluate().isEmpty) return openDirect(tester, page);
+  await tapShown(tester, key(entry));
+}
+
+/// 画面を、入口を通らずに開く（画面の中の動きだけを確かめるとき）。
+Future<void> openDirect(WidgetTester tester, String page) async {
+  tester.widget<HubView>(find.byType(HubView)).onNavigate(page);
   await tester.pumpAndSettle();
-  await tester.ensureVisible(find.byKey(const Key('sync-intake')));
-  await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const Key('sync-intake')));
-  await tester.pumpAndSettle();
+}
+
+/// 「反映待ち」の画面を、反映の様子の表示から開く。表示は、広い画面では左の並びの下にいつも、狭い画面では示すことがあるときだけ右上に出る。
+/// 狭い画面で示すことがないときは、直接開く。
+Future<void> openIntake(WidgetTester tester) async {
+  final side = find.byKey(const Key('nav-sync')),
+      mark = side.evaluate().isEmpty ? find.byKey(const Key('bar-sync')) : side;
+  if (mark.evaluate().isEmpty) return openDirect(tester, 'intake');
+  await tapShown(tester, mark);
+  await tapShown(tester, find.byKey(const Key('sync-intake')));
 }
 
 /// 「次の一手」のまん中の一覧で、[target]が見えるところまで送る（一覧は、見える分だけを組み立てる）。

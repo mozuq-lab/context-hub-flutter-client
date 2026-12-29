@@ -53,7 +53,7 @@ void main() {
     await press(tester, LogicalKeyboardKey.digit2);
     expect(topTitle(tester), '次の一手');
     await press(tester, LogicalKeyboardKey.digit8);
-    expect(topTitle(tester), '保存と反映');
+    expect(topTitle(tester), '反映待ち');
     // 検索を開くと入力欄へ移り、文字はそのまま入る。
     await press(tester, LogicalKeyboardKey.keyF);
     expect(topTitle(tester), '検索');
