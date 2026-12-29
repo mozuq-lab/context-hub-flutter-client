@@ -715,7 +715,7 @@ extension HubNextPane on HubViewState {
         label: item.repeating
             ? '今回を完了'
             : row.question
-            ? '解決'
+            ? '決まった'
             : '完了',
         semanticLabel: tick?.label,
         onPressed: !free || tick?.run == null
@@ -1005,7 +1005,7 @@ extension HubNextPane on HubViewState {
                 if (g == ItemOpGroup.tidy && row.candidate)
                   word(
                     Key('${row.unassigned ? 'unassigned-' : ''}resolve-$tag'),
-                    row.question ? '解決にする' : '完了にする',
+                    row.question ? '決まったことにする' : '完了にする',
                     () => _leaving(
                       row,
                       () => row.project == null

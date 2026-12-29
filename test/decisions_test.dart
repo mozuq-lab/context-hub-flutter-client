@@ -158,7 +158,7 @@ void main() {
     expect((d.outcome, d.reason), ('「直接渡す」', '審査を待たずに試せる'));
     expect(d.passed, ['Google Play']);
     expect(d.checkText, '答え合わせ: よかった（早く試せた）');
-    expect(list.decisions.last.outcome, '解決にした');
+    expect(list.decisions.last.outcome, '決まった');
     expect(list.decisions.last.redecidedOn, '2026-11-01');
     final item = repo.projects[projectId]!.nowItems[1];
     expect(
@@ -318,7 +318,7 @@ void main() {
     }
   });
 
-  testWidgets('プロジェクトの画面に決めたことを並べ、ふつうに解決にしたものを一覧へ入れる', (tester) async {
+  testWidgets('プロジェクトの画面に決めたことを並べ、ほかの決まった問いを一覧へ入れる', (tester) async {
     final files = withDecisions(
       fixtureFiles(),
       decisions: [
@@ -370,7 +370,7 @@ void main() {
     expect(find.byKey(Key('decision-repeat-$tag')), findsNothing);
   });
 
-  testWidgets('考え直すとした後の「前の結論のまま」は、先に取り消してから解決にする', (tester) async {
+  testWidgets('考え直すとした後の「前の結論のまま」は、先に取り消してから決まったことにする', (tester) async {
     final files = fixtureFiles(), key = openItem(files).key;
     final tag = key.substring(0, 12);
     final (_, access) = await pumpProject(
@@ -411,7 +411,7 @@ void main() {
       access,
       '現状が更新されています。表示を確認してから操作してください。',
     );
-    // 「考え直す」が反映されるまでは、解決にもしない。
+    // 「考え直す」が反映されるまでは、決まったことにもしない。
     access.current = fixture(state('new'));
     await c.reload();
     await c.requestDecisionReply(projectId, key, res(1), 'revisit');
@@ -473,7 +473,7 @@ void main() {
     }
   });
 
-  testWidgets('狭い画面と大きな文字でも、ふつうに解決にした問いを読める', (tester) async {
+  testWidgets('狭い画面と大きな文字でも、ほかの決まった問いを読める', (tester) async {
     await pumpProject(
       tester,
       withDecisions(fixtureFiles(), decisions: [decision(1)], plain: 1),

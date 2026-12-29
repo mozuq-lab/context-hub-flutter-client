@@ -16,6 +16,8 @@ import 'blocks_day_close_withdraw_test.dart' show nextKey, openKey;
 import 'continuation_effort_test.dart' show withEffort;
 import 'fixtures.dart';
 import 'nav_helpers.dart';
+import 'next_access.dart' show press, seedTag, startNext;
+import 'next_vault.dart' show Seed, SeedKind, seedKey;
 import 'recurring_ask_preferences_test.dart' show openMore;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show projectId;
@@ -122,7 +124,7 @@ void main() {
     );
     final next = item('next'), open = item('open');
     expect(settledNotice(next, 'resolve'), '「会場に電話する」を完了にしました。');
-    expect(settledNotice(open, 'resolve'), '「会場に電話する」を解決にしました。');
+    expect(settledNotice(open, 'resolve'), '「会場に電話する」を、決まったことにしました。');
     expect(
       settledNotice(
         item('next', repeat: const RepeatRule('week', 1)),
@@ -198,7 +200,27 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('受け付けられて反映済みなら、未解決に戻すかをその場で聞く', (tester) async {
+  testWidgets('「送ったものの一覧」にも、画面の行と同じ文で出す（本体の区分の語を付けない）', (tester) async {
+    final seeds = [
+      const Seed('会場の見積もりを頼む'),
+      const Seed('冊子の色を決める', kind: SeedKind.question, day: 2),
+    ];
+    final (c, _) = await startNext(tester, seeds);
+    await press(tester, find.byKey(Key('resolve-${seedTag(seeds, 0)}')));
+    await c.requestItemResolution(
+      seeds[1].project,
+      seedKey(seeds, 1),
+      'resolve',
+    );
+    await tester.pumpAndSettle();
+    await openIntake(tester);
+    expect(find.textContaining('完了報告: 会場の見積もりを頼む'), findsOneWidget);
+    expect(find.textContaining('決まった報告: 冊子の色を決める'), findsOneWidget);
+    expect(find.textContaining(actionLabel), findsNothing);
+    expect(find.textContaining(questionLabel), findsNothing);
+  });
+
+  testWidgets('受け付けられて反映済みなら、元に戻すかをその場で聞く', (tester) async {
     await start(tester);
     await tap(tester, find.byKey(Key('resolve-$_next')));
     final id = access.requests.keys.single;
@@ -219,7 +241,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('受け付けられて反映待ちなら、反映されてから未解決に戻すを出す', (tester) async {
+  testWidgets('受け付けられて反映待ちなら、反映されてから「元に戻す」を出す', (tester) async {
     await start(tester);
     await tap(tester, find.byKey(Key('resolve-$_next')));
     final id = access.requests.keys.single;
@@ -326,17 +348,17 @@ void main() {
     expect(c.confirmComplete, isTrue);
   });
 
-  testWidgets('まだ決めていないことの解決は、右の欄で確かめてから送り、送った後に取り消せる', (tester) async {
+  testWidgets('「決まったことにする」は、右の欄で確かめてから送り、送った後に取り消せる', (tester) async {
     await start(tester);
     await openPage(tester, 'review');
     await tap(tester, find.byKey(const Key('confirm-group-open')));
     await settleRows(tester);
-    // 行を押して、もとのメモを見てから解決にすることもできる。
+    // 行を押して、もとのメモを見てから決まったことにもできる。
     expect(find.byKey(Key('resolve-$_open')), findsNothing);
     await openEntry(tester, _open);
     await tap(tester, find.byKey(const Key('pane-done')));
     expect(access.requests, isEmpty);
-    await tap(tester, find.widgetWithText(FilledButton, '解決にする'));
+    await tap(tester, find.widgetWithText(FilledButton, '決まったことにする'));
     expect(access.lastMeta['item_key'], openKey);
     await tap(tester, undo);
     expect(access.requests, isEmpty);
@@ -479,7 +501,7 @@ void main() {
     expect(find.widgetWithText(SnackBarAction, '反映待ち'), findsOneWidget);
   });
 
-  testWidgets('「未解決に戻す」の案内は、Vaultを切り替えた後に押しても別のVaultへ書かない', (tester) async {
+  testWidgets('「元に戻す」の案内は、Vaultを切り替えた後に押しても別のVaultへ書かない', (tester) async {
     await start(tester);
     await tap(tester, find.byKey(Key('resolve-$_next')));
     access.acceptResolution(access.requests.keys.single, reflected: false);
@@ -525,7 +547,7 @@ void main() {
     expect(find.textContaining('は元の欄に戻りましたが、一緒に送った依頼が残っています'), findsOneWidget);
   });
 
-  testWidgets('Mac miniが受付を始めている報告は、反映を待って「未解決に戻す」を出す', (tester) async {
+  testWidgets('Mac miniが受付を始めている報告は、反映を待って「元に戻す」を出す', (tester) async {
     await start(tester);
     await tap(tester, find.byKey(Key('resolve-$_next')));
     access.startedIds.addAll(access.requests.keys);

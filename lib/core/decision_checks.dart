@@ -109,19 +109,19 @@ class DecisionCheckView {
   final String resolvedOn;
   final String? chosen, answeredOn;
 
-  /// 何を決めたか（「「X」にした」か「「本文」を解決にした」）。
+  /// 何を決めたか（「「X」にした」か「「本文」を決めた」）。
   String decided([String Function(String text)? clip]) =>
       decidedText(chosen, record.text, clip);
 }
 
-/// 何を決めたかの表示（本体の`decidedText`と同じ）。
+/// 何を決めたかの表示（本体の`decidedText`にあたる。言い方はアプリの呼び名に合わせる）。
 String decidedText(
   String? chosen,
   String text, [
   String Function(String text)? clip,
 ]) => chosen != null
     ? '「$chosen」にした'
-    : '「${clip == null ? text : clip(text)}」を解決にした';
+    : '「${clip == null ? text : clip(text)}」を決めた';
 
 /// 答えた答え合わせの経緯の行（「→ 3か月後: よかった（ひとこと）」）。本体の`decisionCheckAnswerText`と同じ。
 String decisionCheckAnswerText(DecisionCheckView v) {

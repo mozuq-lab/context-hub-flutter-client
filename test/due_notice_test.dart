@@ -65,7 +65,7 @@ Map<String, String> withUnassignedAction(
 final noon = DateTime(2026, 11, 15, 12);
 
 void main() {
-  test('期限切れと今日が期日の項目を、次の一手・未解決から数える', () {
+  test('期日を過ぎた項目と今日が期日の項目を、次の一手と「まだ決めていないこと」から数える', () {
     final repo = HubRepository(fixture(datedFiles()));
     final items = dueItems(repo, today);
     expect(items.map((i) => (i.bucket, i.open)), [

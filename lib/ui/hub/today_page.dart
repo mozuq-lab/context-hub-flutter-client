@@ -622,7 +622,7 @@ extension HubToday on HubViewState {
     }
   }
 
-  /// 今日、完了・解決にした項目（外したものは除く）。置き場の名前と項目。
+  /// 今日、片付けた項目（外したものは除く）。置き場の名前と項目。
   List<(String, NowItemRef)> doneToday(String today) => [
     for (final p in repo.orderedProjects)
       if (!p.merged)
@@ -635,8 +635,7 @@ extension HubToday on HubViewState {
   /// [today]に片付けたか（完了を送って、反映を待っているものを含む）。
   bool _doneOn(NowItemRef i, String today) => i.resolved
       ? !i.excluded && i.resolvedAt != null && hubToday(i.resolvedAt) == today
-      : repo.itemRequestIdFor(i.key) != null &&
-            const {'完了', '解決'}.contains(repo.itemRequestNameFor(i));
+      : repo.itemSettling(i);
 
   /// 今日を締める。今日できたことと今日の3つの残りを確かめ、明日の自分へのひとことを残す。
   Future<void> closeDay() async {

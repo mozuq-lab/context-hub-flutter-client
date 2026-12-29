@@ -183,7 +183,7 @@ void main() {
     expect(repo.dayCounts('2026-09'), {'2026-09-14': 4});
   });
 
-  test('誤りとして外した項目は、完了・解決として数えない', () {
+  test('外した項目は、片付けたこととして数えない', () {
     final repo = HubRepository(
       fixture({
         ...withResolved(fixtureFiles(), nextKey, exclude: true),

@@ -596,7 +596,7 @@ extension HubRepositoryIntake on HubRepository {
       return switch (reason['cause']) {
         'self' => '項目そのものは、先に済ませることにできません。',
         'missing' => '先に済ませる項目が見つかりませんでした。同期して現状を確かめ、選び直してください。',
-        'closed' => '先に済ませる項目は、既に完了・解決しているか外しています。残っている項目を選んでください。',
+        'closed' => '先に済ませる項目は、もう片付いているか外しています。残っている項目を選んでください。',
         'cycle' =>
           '先に済ませる項目が、この項目を先に済ませることとして待っています（互いに待つと、どちらも動けなくなります）。別の項目を選んでください。',
         _ => '先に済ませることを受け付けられませんでした。再読込して確かめてください。',
@@ -700,9 +700,9 @@ extension HubRepositoryIntake on HubRepository {
     if (reason is Map && reason['code'] == 'decision-check-refused') {
       // 本体のdecisionCheckMessageと同じ文。
       return switch (reason['cause']) {
-        'target' => '答え合わせの日を付けられるのは、プロジェクトの「まだ決めていないこと」を解決にするときだけです。',
+        'target' => '答え合わせの日を付けられるのは、プロジェクトの「まだ決めていないこと」を決まったことにするときだけです。',
         'date' => '答え合わせの日は、明日から$decisionCheckMaxDays日以内の日にしてください。',
-        'missing' => 'この解決には答え合わせの日が付いていません。同期して今の記録を確かめてください。',
+        'missing' => 'この決めごとには、答え合わせの日が付いていません。同期して今の記録を確かめてください。',
         'answered' => 'この答え合わせはもう答えています。別の端末で答えた可能性があります。',
         'reopened' => 'この項目は元に戻したため、次に確かめる日へは延ばせません（よかった・まずかった は残せます）。',
         _ => '「まだ分からない」には次に確かめる日を付け、ほかの答えには日を付けないでください。',
@@ -711,8 +711,8 @@ extension HubRepositoryIntake on HubRepository {
     if (reason is Map && reason['code'] == 'decision-mark-refused') {
       // 本体のdecisionMarkMessageと同じ文。
       return switch (reason['cause']) {
-        'reopened' => 'この項目は元に戻しています。もう一度解決にしてから、決めたことに入れてください。',
-        _ => 'この問いを解決にした記録が見つかりません。同期して決めたことの一覧を確かめてください。',
+        'reopened' => 'この項目は元に戻しています。もう一度決まったことにしてから、「決めたこと」に入れてください。',
+        _ => 'この問いが決まった記録が見つかりません。同期して決めたことの一覧を確かめてください。',
       };
     }
     if (reason is Map && reason['code'] == 'memo-split-refused') {
@@ -740,7 +740,7 @@ extension HubRepositoryIntake on HubRepository {
         'unassigned' => 'プロジェクト未定の行には選択肢を並べられません。プロジェクトに移してから、その「まだ決めていないこと」に並べてください。',
         'no-options' => 'この項目には選択肢が並んでいません。同期して今の項目を確かめてください。',
         'choice-missing' => '選んだ選択肢が、今の並びにありません。別の端末などで選択肢が直された可能性があります。同期して今の選択肢から選び直してください。',
-        _ => '選んだ選択肢を添えられるのは、解決にするときだけです。',
+        _ => '選んだ選択肢を添えられるのは、決まったことにするときだけです。',
       };
     }
     if (reason is Map && reason['code'] == 'question-refused') {

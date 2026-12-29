@@ -91,7 +91,7 @@ class DoneItem {
       : '解決にした未解決';
 
   /// 画面に出す、片付け方。
-  String get how => section == 'next' ? '次の一手を完了' : '問いを解決';
+  String get how => section == 'next' ? '次の一手を完了' : '問いが決まった';
 
   /// 検索の対象にする本文（本体のdoneItemTextと同じく、見出し・項目の本文と、選択肢から決めたなら選んだ案・理由・見送った案）。
   String get searchText => decision == null

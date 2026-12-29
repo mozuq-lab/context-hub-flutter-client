@@ -524,7 +524,7 @@ extension HubSearch on HubViewState {
     return [
       sectionHeading(
         '片付けたこと（${done.length}件）',
-        note: '完了・解決にした、次の一手と「まだ決めていないこと」です。片付けた日で並べ、押すと項目の詳細を開きます。',
+        note: '完了にした次の一手と、決まった問いです。片付けた日で並べ、押すと項目の詳細を開きます。',
       ),
       groupCard([
         for (final (i, d) in rows.indexed)

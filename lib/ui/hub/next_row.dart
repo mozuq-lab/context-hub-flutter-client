@@ -183,7 +183,7 @@ extension HubNextRow on HubViewState {
     final project = row.project;
     return (
       key: Key('${row.unassigned ? 'unassigned-' : ''}resolve-$tag'),
-      label: item.section == 'open' ? '解決にする' : '完了にする',
+      label: item.section == 'open' ? '決まったことにする' : '完了にする',
       run: unsure
           ? null
           : () => _finish(

@@ -35,7 +35,7 @@ String settledNotice(NowItemRef item, String action, {String? reason}) {
   return switch (action) {
     'resolve' when item.repeating => '$shownの繰り返しをやめました。',
     'resolve' when item.section == 'next' => '$shownを完了にしました。',
-    'resolve' => '$shownを解決にしました。',
+    'resolve' => '$shownを、決まったことにしました。',
     'exclude' when item.section == 'open' && plain => '$shownを、決めなくてよいことにしました。',
     'exclude' when plain => '$shownを、やらないことにしました。',
     'exclude' =>

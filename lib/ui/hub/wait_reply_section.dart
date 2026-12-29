@@ -27,7 +27,7 @@ extension HubWaitReplies on HubViewState {
             reported =
             repo.itemRequestIdFor(item.key) != null ||
             repo.waitRequestIdFor(item.key) != null,
-        verb = item.section == 'next' ? '完了にする' : '解決にする',
+        verb = item.section == 'next' ? '完了にする' : '決まったことにする',
         merged = project?.merged ?? false,
             // 定例は「片付いた」で今の回を完了にする（完了・解決にすると定例そのものが終わるため）。回を片付けられないときは出さない。
             rounds =

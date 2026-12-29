@@ -305,7 +305,7 @@ extension HubDays on HubViewState {
         const SizedBox(height: 12),
       ],
       if (view.done.isNotEmpty) ...[
-        sectionHeading('完了・解決にした項目（${view.done.length}件）'),
+        sectionHeading('片付けたこと（${view.done.length}件）'),
         Card(
           child: Column(
             children: [
@@ -315,7 +315,7 @@ extension HubDays on HubViewState {
                   leading: const Icon(Icons.check_circle_outline),
                   title: Text(clip(d.text, 200)),
                   subtitle: Text(
-                    '${d.place} · ${d.section == 'next' ? '完了' : '解決'} · ${_time(d.at)}',
+                    '${d.place} · ${d.section == 'next' ? '完了' : '決まった'} · ${_time(d.at)}',
                   ),
                   // 項目一覧から外れた項目（完了の後でメモを訂正したなど）は、詳細を開けない。
                   onTap: d.item == null

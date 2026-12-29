@@ -163,7 +163,10 @@ class _HubRowState extends State<HubRow> {
       color: w.late ? look.shu : look.sub,
     );
     final columns = w.shape == HubRowShape.columns,
-        below = w.shape == HubRowShape.below;
+        below = w.shape == HubRowShape.below,
+            // 右端にボタンを出している狭い行では、日付を右に置くと文の幅が足りなくなるので、文の下に添える。
+            under =
+            below || w.shape == HubRowShape.side && w.end != null;
     // 日付の列がない置き方では、重ねて出す操作を印だけにして、文の右に場所を空けておく（文の終わりを隠さないように）。
     final reserve = below && w.quick != null && !look.touch;
     // 文の下に、小さく添えるもの。
@@ -196,7 +199,7 @@ class _HubRowState extends State<HubRow> {
       if ([?w.note, if (!columns) ?w.project].join('・') case final line
           when line.isNotEmpty)
         Text(line, style: look.noteStyle),
-      if (below && w.when != null) Text(w.when!, style: number),
+      if (under && w.when != null) Text(w.when!, style: number),
     ];
     final style = w.large
         ? look.rowStyle.copyWith(fontSize: look.large, height: 27 / 17)
@@ -262,7 +265,7 @@ class _HubRowState extends State<HubRow> {
             child: w.when == null ? null : when(),
           ),
         ],
-        if (w.shape == HubRowShape.side && w.when != null) ...[
+        if (!columns && !under && w.when != null) ...[
           const SizedBox(width: 12),
           ConstrainedBox(
             constraints: BoxConstraints(maxWidth: 132 * scale),

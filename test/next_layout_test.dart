@@ -5,6 +5,7 @@ import 'package:context_hub_client/ui/hub/hub_view.dart';
 import 'package:context_hub_client/ui/look/phrase_text.dart';
 import 'package:context_hub_client/ui/look/row.dart';
 import 'package:context_hub_client/ui/page_titles.dart';
+import 'package:context_hub_client/ui/save_checks.dart' show NoticeBox;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -83,6 +84,76 @@ void main() {
       }
       expect(tester.takeException(), isNull);
     });
+  });
+
+  testWidgets('上に時計などの帯があれば、右の欄の地は上の端まで伸ばし、中身だけを下げる。知らせがあれば、その下から始める', (
+    tester,
+  ) async {
+    const inset = 24.0;
+    final (c, access) = await _open(
+      tester,
+      const Size(1280, 800),
+      pad: const FakeViewPadding(top: inset),
+    );
+    Rect at(String key) => tester.getRect(find.byKey(Key(key)));
+    for (final page in hubMainPages) {
+      c.openPage(page);
+      await tester.pumpAndSettle();
+      expect(at('next-pane').top, 0, reason: page);
+      expect(at('next-pane').bottom, 800, reason: page);
+      // 見出しと右の欄の中身は、帯の下から始まる。
+      final title = find.byKey(const Key('screen-title'));
+      if (title.evaluate().isNotEmpty) {
+        expect(tester.getRect(title).top, greaterThan(inset), reason: page);
+      }
+      for (final text
+          in find
+              .descendant(
+                of: find.byKey(const Key('next-pane')),
+                matching: find.byType(RichText),
+              )
+              .evaluate()) {
+        final box = text.renderObject! as RenderBox;
+        expect(
+          box.localToGlobal(Offset.zero).dy,
+          greaterThan(inset),
+          reason: page,
+        );
+      }
+      expect(tester.takeException(), isNull, reason: page);
+    }
+
+    // 読めないときの知らせは、帯の下・右の欄の上に、画面の幅いっぱいに出す。
+    access.broken = true;
+    await c.reload().catchError((_) {});
+    await tester.pumpAndSettle();
+    final notice = find.byType(NoticeBox);
+    expect(notice, findsOneWidget);
+    expect(tester.getRect(notice).top, greaterThanOrEqualTo(inset));
+    expect(
+      at('next-pane').top,
+      greaterThanOrEqualTo(tester.getRect(notice).bottom),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('読み直している間も、画面の中身は動かない', (tester) async {
+    final (c, access) = await _open(tester, const Size(1280, 800));
+    final row = find.byKey(ValueKey('next-row-${seedTag(_seeds, 0)}'));
+    final target = row.evaluate().isEmpty
+        ? find.byKey(const Key('next-quick-add'))
+        : row;
+    final before = tester.getRect(target);
+    access.delay = const Duration(milliseconds: 300);
+    final reading = c.reload();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(tester.getRect(target), before);
+    await passTime(tester, const Duration(milliseconds: 600));
+    await reading;
+    await tester.pumpAndSettle();
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(tester.getRect(target), before);
   });
 
   testWidgets('低い画面の印だけの並びは、選んだ画面の印が見えるところまで送り、反映の様子にも届く', (tester) async {

@@ -404,7 +404,7 @@ class _ActionDialogState extends State<ActionDialog> {
               const SizedBox(height: 8),
               Text(
                 question
-                    ? 'そのまま「まだ決めていないこと」に載ります。AIは書き換えず、解決か「決めなくてよい」にするまで残ります。載った後は、選択肢を並べて決めたり、見直す日・話す相手・資料を付けたりできます。'
+                    ? 'そのまま「まだ決めていないこと」に載ります。AIは書き換えず、決まるか「決めなくてよい」にするまで残ります。載った後は、選択肢を並べて決めたり、見直す日・話す相手・資料を付けたりできます。'
                     : project == unassignedScope
                     ? '${widget.from == null ? '自分のやることとして、プロジェクト未定の次の一手に載ります。AIは書き換えず、完了か「もうやらない」にするまで残ります' : '自分のやることとしてプロジェクト未定の次の一手に載り、元の行はAIの候補から外れます。完了か「もうやらない」にするまで残ります'}${widget.unassignedLimits.isEmpty ? '' : '（${widget.unassignedLimits.join('。')}）'}。'
                     : widget.from == null

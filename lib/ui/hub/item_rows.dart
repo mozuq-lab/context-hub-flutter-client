@@ -204,7 +204,7 @@ extension HubItemRows on HubViewState {
           key: Key('resolve-$tag'),
           onPressed: busy ? null : () => reportItem(project, item, 'resolve'),
           icon: const Icon(Icons.check_circle_outline, size: 15),
-          label: Text(section == 'next' ? '完了にする' : '解決にする'),
+          label: Text(section == 'next' ? '完了にする' : '決まったことにする'),
         ),
       if (o.scheduling)
         Padding(

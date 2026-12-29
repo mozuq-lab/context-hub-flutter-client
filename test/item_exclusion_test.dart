@@ -69,7 +69,7 @@ Map<String, String> withExcluded(
 }
 
 void main() {
-  test('誤りとして外した項目を、完了・解決とは別に読む', () {
+  test('外した項目を、片付けたこととは別に読む', () {
     final files = fixtureFiles(),
         item = HubRepository(fixture(files)).projects[projectId]!.nowItems[1];
     final excluded = withExcluded(files, item.key, note: 'まだ決めていない')

@@ -19,7 +19,7 @@ extension HubControllerItemRequests on HubController {
     final exclude = action == 'exclude';
     if (checkOn != null &&
         (action != 'resolve' || projectId == unassignedScope)) {
-      throw StateError('答え合わせの日は、プロジェクトの「まだ決めていないこと」を解決にするときだけ付けられます。');
+      throw StateError('答え合わせの日は、プロジェクトの「まだ決めていないこと」を決まったことにするときだけ付けられます。');
     }
     // 「やらないと決めたこと」として外すときだけ、当たったやらないことの行を添える（本体と同じ）。
     if (!validExclusionLine(exclude ? reason : null, notDoingLine)) {
@@ -69,7 +69,7 @@ extension HubControllerItemRequests on HubController {
         // 「考え直す」が届く前に解決にすると、決め直したことが残らない。
         if (action == 'resolve' &&
             parsed.decisionReplyRequestFor(itemKey)?.action == 'revisit') {
-          throw StateError('「考え直す」の返事が反映されるまで待ってから、解決にしてください。');
+          throw StateError('「考え直す」の返事が反映されるまで待ってから、決まったことにしてください。');
         }
         if (keeping != null) {
           // 別の端末で返事をした・似た相手の結論が変わったなら、表示が古い（続けると決め直したことになりうる）。
@@ -123,7 +123,7 @@ extension HubControllerItemRequests on HubController {
             throw StateError('Mac miniの本体が答え合わせに対応していません。本体を更新してください。');
           }
           if (found.section != 'open') {
-            throw StateError('答え合わせの日は、プロジェクトの「まだ決めていないこと」を解決にするときだけ付けられます。');
+            throw StateError('答え合わせの日は、プロジェクトの「まだ決めていないこと」を決まったことにするときだけ付けられます。');
           }
           if (!decisionCheckDateAllowed(checkOn, hubToday(), limits.maxDays)) {
             throw StateError('答え合わせの日は、明日から${limits.maxDays}日以内の日にしてください。');

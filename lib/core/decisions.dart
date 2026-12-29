@@ -80,8 +80,8 @@ class Decision {
     );
   }
 
-  /// 結論（「「直接渡す」」か「解決にした」）。
-  String get outcome => chosen == null ? '解決にした' : '「$chosen」';
+  /// 結論（「「直接渡す」」か「決まった」）。
+  String get outcome => chosen == null ? '決まった' : '「$chosen」';
 
   /// 答え合わせの状態（「答え合わせ: よかった（ひとこと）」）。
   String? get checkText => switch (check) {
@@ -122,11 +122,11 @@ class DecisionRepeat {
   final bool revisiting;
   final Decision decision;
 
-  /// 行に添える文（「前に決めています: 「直接渡す」（2026-09-21・3か月前）」）。本体の`repeatText`と同じ言い方。
+  /// 行に添える文（「前に決めています: 「直接渡す」（2026-09-21・3か月前）」）。本体の`repeatText`にあたる。
   String text(String today) {
     final d = decision,
         what = d.chosen == null
-            ? '「${clip(d.question, 60)}」を解決'
+            ? '「${clip(d.question, 60)}」を決めた'
             : '「${d.chosen}」';
     return '${revisiting ? '考え直し中。前の結論' : '前に決めています'}: $what（${d.decidedOn}・${elapsedLabel(d.decidedOn, today)}前）';
   }

@@ -91,12 +91,19 @@ extension HubColumns on HubViewState {
       ),
     );
     if (!wide) return column;
-    // 右の端に切り欠きなどがあるときは、右の欄の地をそこまで伸ばし、中身だけを内側へ寄せる。
+    // 上の端に時計など、右の端に切り欠きがあるときは、右の欄の地をそこまで伸ばし、中身だけを内側へ寄せる。
     final edge = MediaQuery.paddingOf(context).right;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(child: column),
+        Expanded(
+          child: SafeArea(
+            left: false,
+            right: false,
+            bottom: false,
+            child: column,
+          ),
+        ),
         DecoratedBox(
           decoration: BoxDecoration(
             color: look.pane,
@@ -113,8 +120,9 @@ extension HubColumns on HubViewState {
                       : window >= 980
                       ? 328
                       : 316),
-              child: Padding(
-                padding: EdgeInsets.only(right: edge),
+              child: SafeArea(
+                left: false,
+                bottom: false,
                 child: side(roomy: window >= hubRoomyWindow),
               ),
             ),

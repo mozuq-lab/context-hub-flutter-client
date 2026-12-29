@@ -31,16 +31,16 @@ final _itemResolutionKind = _IntakeKind(
     final m = read.m;
     final check = m['check_on'] is String ? '（答え合わせ ${m['check_on']}）' : '';
     if (m['chosen'] is String) {
-      return '「${m['chosen']}」にして解決する報告$check: ${repo._itemTitle(m['project_id'], m['item_key'])}';
+      return '「${m['chosen']}」に決めた報告$check: ${repo._itemTitle(m['project_id'], m['item_key'])}';
     }
     if (check.isNotEmpty) {
-      return '解決にする報告$check: ${repo._itemTitle(m['project_id'], m['item_key'])}';
+      return '決まった報告$check: ${repo._itemTitle(m['project_id'], m['item_key'])}';
     }
     return '${m['action'] == 'resolve'
         ? switch (repo._itemOf(m['project_id'], m['item_key'])) {
-            null => '完了・解決',
+            null => '片付けた',
             final item when item.repeating => '繰り返しをやめる',
-            final item => item.section == 'open' ? '解決' : '完了',
+            final item => item.section == 'open' ? '決まった' : '完了',
           }
         : m['action'] == 'exclude' && m['project_id'] == unassignedScope
         ? 'もうやらない'

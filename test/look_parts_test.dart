@@ -52,6 +52,7 @@ void main() {
       bool selected = false,
       HubRowQuick? quick,
       VoidCallback? onTap,
+      Widget? end,
     }) => HubRow(
       mark: const SizedBox.square(
         dimension: 32,
@@ -66,7 +67,39 @@ void main() {
       note: note,
       selected: selected,
       quick: quick,
+      end: end,
     );
+
+    testWidgets('指で押す端末では日付を文の右に置き、右端にボタンがあれば文の下に置く', (tester) async {
+      final text = find.byType(PhraseText), date = find.text('12/31(木)');
+      await tester.pumpWidget(_host(row(shape: HubRowShape.side), width: 360));
+      expect(
+        tester.getTopLeft(date).dx,
+        greaterThan(tester.getTopRight(text).dx),
+      );
+      final wide = tester.getSize(find.byType(HubRow));
+
+      await tester.pumpWidget(
+        _host(
+          row(
+            shape: HubRowShape.side,
+            end: const SizedBox(width: 72, height: 44, child: Text('外す')),
+          ),
+          width: 360,
+        ),
+      );
+      // 文と日付とボタンを横に3つ並べると、短い文でも折り返してしまう。
+      expect(
+        tester.getTopLeft(date).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(text).dy),
+      );
+      expect(
+        tester.getTopLeft(date).dx,
+        lessThan(tester.getTopLeft(find.text('外す')).dx),
+      );
+      expect(tester.getSize(find.byType(HubRow)).width, wide.width);
+      expect(tester.takeException(), isNull);
+    }, variant: _android);
 
     testWidgets('広い画面ではプロジェクトと日付を右の列にそろえ、狭ければ文の下に置く', (tester) async {
       double x(String text) => tester.getTopLeft(find.text(text)).dx;

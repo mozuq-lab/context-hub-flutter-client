@@ -324,13 +324,13 @@ extension HubRepositoryItemDetail on HubRepository {
           _ => '答え合わせ：${decisionCheckOutcomeLabels[outcome]}$said',
         };
       case 'resolution':
-        final done = j['section'] == 'open' ? '解決にした' : '完了にした';
+        final done = j['section'] == 'open' ? '決まった' : '完了にした';
         final decided = j['decision'];
         return switch (j['action']) {
           'resolve'
               when decided
                   is ({String chosen, String? reason, List<String> others}) =>
-            '解決にした：${decisionLabel(decided.chosen, decided.reason, decided.others)}',
+            '決まった：${decisionLabel(decided.chosen, decided.reason, decided.others)}',
           'resolve' => done,
           'reopen' => '元に戻した',
           'exclude' when j['project_id'] == unassignedScope => '「もうやらない」にした',

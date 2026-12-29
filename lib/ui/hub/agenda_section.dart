@@ -136,7 +136,7 @@ extension HubAgenda on HubViewState {
     if (person == null) return;
     if (!await confirmAction(
           '次に話すことから外す',
-          '${item.shown}\n\n${agendaName(person)}と次に話すことから外すよう依頼します。項目は残ります。済んだ場合は、別に「${item.section == 'next' ? '完了にする' : '解決にする'}」も使えます。',
+          '${item.shown}\n\n${agendaName(person)}と次に話すことから外すよう依頼します。項目は残ります。済んだ場合は、別に「${item.section == 'next' ? '完了にする' : '決まったことにする'}」も使えます。',
           '外す',
         ) ||
         !mounted) {

@@ -197,7 +197,7 @@ extension HubControllerItemMarks on HubController {
           }
           if (target.resolved || parsed.itemRequestIdFor(a.key) != null) {
             throw StateError(
-              '先に済ませる項目は、既に完了・解決しているか外しています（反映待ちを含む）。残っている項目を選んでください。',
+              '先に済ませる項目は、もう片付いているか外しています（反映待ちを含む）。残っている項目を選んでください。',
             );
           }
           if (waiting.contains(a.key)) {

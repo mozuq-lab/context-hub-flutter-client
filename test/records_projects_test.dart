@@ -1,6 +1,8 @@
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/models.dart';
+import 'package:context_hub_client/core/parser.dart' show encodePacket;
 import 'package:context_hub_client/core/repository.dart';
+import 'package:context_hub_client/ui/hub/next_row.dart' show nextDate;
 import 'package:context_hub_client/ui/page_titles.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -207,6 +209,63 @@ void main() {
       expect(find.text('庭の手入れ'), findsWidgets);
       await _back(t);
       expect(at('all-project-garden'), findsOneWidget);
+    });
+
+    testWidgets('行には、先頭の自分のやることを、区分の語を付けずに出す。なければ、AIが拾った候補と分かるように出す', (
+      t,
+    ) async {
+      final due = addScheduleDays(hubToday(), 40);
+      final (_, access) = await startNext(t, [
+        const Seed('AIが拾った下調べ', kind: SeedKind.summary),
+        Seed('**会場**の見積もりを頼む', day: 2, marks: dueMark(due)),
+        const Seed('苗の数を見直す', project: 'garden', kind: SeedKind.summary),
+        const Seed('決めたいこと', project: 'zine', kind: SeedKind.question),
+      ], projects: _projects);
+      await openPage(t, 'projects');
+      Finder line(String project, String text) => find.descendant(
+        of: at('all-project-$project'),
+        matching: find.text(text),
+      );
+      expect(
+        line('context-hub', '会場の見積もりを頼む · 期日 ${nextDate(due, hubToday())}'),
+        findsOneWidget,
+      );
+      expect(line('garden', '候補: 苗の数を見直す'), findsOneWidget);
+      // 決めたいことは次の一手ではないので、状態の1行だけになる。
+      expect(
+        find.descendant(
+          of: at('all-project-zine'),
+          matching: find.textContaining('決めたいこと'),
+        ),
+        findsNothing,
+      );
+      expect(access.requests, isEmpty);
+    });
+
+    testWidgets('足したばかりのやることは、反映を待っていると分かるように、先に出す', (t) async {
+      final id = 'REQ-${'1' * 32}';
+      await _start(
+        t,
+        'projects',
+        change: (files) => {
+          ...files,
+          'Input/$id.md': encodePacket({
+            'schema_version': 1,
+            'request_id': id,
+            'source': 'context-hub-client/test',
+            'occurred_at': '${hubToday()}T09:00:00+09:00',
+            'operation': 'capture',
+            'kind': 'action',
+            'project': 'garden',
+          }, '椅子を借りる'),
+        },
+      );
+      Finder line(String text) => find.descendant(
+        of: at('all-project-garden'),
+        matching: find.text(text),
+      );
+      expect(line('椅子を借りる（反映待ち）'), findsOneWidget);
+      expect(line('苗を注文する'), findsNothing);
     });
 
     testWidgets('前回見てから変わったプロジェクトを数え、まとめて見たことにできる', (t) async {

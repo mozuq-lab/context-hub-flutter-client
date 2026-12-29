@@ -147,7 +147,7 @@ void main() {
     final open = repo.projects[projectId]!.nowItems.firstWhere(
       (i) => i.key == openKey,
     );
-    expect(repo.itemTimeline(projectId, open).last.label, '解決にした');
+    expect(repo.itemTimeline(projectId, open).last.label, '決まった');
   });
 
   test('外した・戻した記録と、「いつかやる」の見直しを経緯の文にする', () {

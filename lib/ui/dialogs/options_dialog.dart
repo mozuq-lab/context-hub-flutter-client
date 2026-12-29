@@ -229,7 +229,7 @@ class _OptionsDialogState extends State<OptionsDialog> {
               ),
               const SizedBox(height: 6),
               Text(
-                '比べたい案を${widget.limits.min}〜${widget.limits.max}個並べます。決めるときは項目の詳細で「これにする」を押すと、選んだ理由ごと解決にでき、見送った案も経緯に残ります。選択肢はNOW.mdとAIの整理には渡しません（NOWには個数だけ）。',
+                '比べたい案を${widget.limits.min}〜${widget.limits.max}個並べます。決めるときは項目の詳細で「これにする」を押すと、選んだ理由と見送った案が、経緯に残ります。選択肢はNOW.mdとAIの整理には渡しません（NOWには個数だけ）。',
                 style: noteStyle(context),
               ),
               const SizedBox(height: 10),
@@ -333,7 +333,7 @@ class _DecisionDialogState extends State<DecisionDialog> {
               Text(widget.item.shown, style: noteStyle(context)),
               const SizedBox(height: 8),
               Text(
-                'この問いを解決にし、「${widget.chosen.label}」にしたことを経緯に残します。${others.isEmpty ? '' : '見送った案（${others.join('・')}）も一緒に残ります。'}',
+                'この問いを「${widget.chosen.label}」に決めて、経緯に残します。${others.isEmpty ? '' : '見送った案（${others.join('・')}）も一緒に残ります。'}',
               ),
               const SizedBox(height: 8),
               TextField(
@@ -381,7 +381,7 @@ class _DecisionDialogState extends State<DecisionDialog> {
                   followUp: followUp,
                 ))
               : null,
-          child: const Text('解決にする'),
+          child: const Text('決める'),
         ),
       ],
     );

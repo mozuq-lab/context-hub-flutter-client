@@ -112,7 +112,7 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
     const DropdownMenuItem(value: 'keep', child: Text('そのまま残す')),
     DropdownMenuItem(
       value: 'resolve',
-      child: Text(item.section == 'next' ? '完了にする' : '解決にする'),
+      child: Text(item.section == 'next' ? '完了にする' : '決まったことにする'),
     ),
     if (item.action && (item.section == 'next' || widget.moveQuestions))
       for (final t in widget.moveTargets)
@@ -236,7 +236,7 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
                   ),
                 Text(
                   [
-                    '${projectLifecycleLabels[selected]}にしたプロジェクトの項目は、「次の一手」と「今日」に出しません。片付いたものは完了・解決に、続けるものはほかの場所へ移せます（移せるのは自分で足したやることだけです）。',
+                    '${projectLifecycleLabels[selected]}にしたプロジェクトの項目は、「次の一手」と「今日」に出しません。片付いたものは完了や決まったことに、続けるものはほかの場所へ移せます（移せるのは自分で足したやることだけです）。',
                     if (widget.waitingItems > 0)
                       'ほかの依頼が反映待ちの${widget.waitingItems}件は、ここでは選べません。',
                   ].join(''),

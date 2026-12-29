@@ -163,7 +163,7 @@ void main() {
     expect(validOptionText('x' * 40, 40), isTrue);
   });
 
-  test('Dartの選択肢の依頼と、選んで解決にする報告を本体が受理し、NOWには個数だけ・経緯に選んだ理由が残る', () async {
+  test('Dartの選択肢の依頼と、選んで決めた報告を本体が受理し、NOWには個数だけ・経緯に選んだ理由が残る', () async {
     final access = TempAccess();
     await access.init();
     try {
@@ -263,7 +263,7 @@ void main() {
       expect(done.resolved, isTrue);
       expect(
         resolved.itemTimeline(projectId, done).map((e) => e.label),
-        contains('解決にした：「直接渡す」にした（理由: 先方の都合に合わせやすい）。見送った案: 郵送する'),
+        contains('決まった：「直接渡す」にした（理由: 先方の都合に合わせやすい）。見送った案: 郵送する'),
       );
     } finally {
       await access.directory.delete(recursive: true);
@@ -334,7 +334,7 @@ void main() {
       );
     });
 
-    test('選んだ名前が今の並びにない・理由が長い・解決以外の報告には添えない', () async {
+    test('選んだ名前が今の並びにない・理由が長い・決まった以外の報告には添えない', () async {
       final (c, access) = await open(withOptions(fixtureFiles(), 1));
       final key = c.repository!.projects[projectId]!.nowItems[1].key;
       await refused(
@@ -374,7 +374,9 @@ void main() {
     });
   });
 
-  testWidgets('未解決の「…」から選択肢を並べ、行に名前を示し、詳細の「これにする」から理由ごと解決にする', (tester) async {
+  testWidgets('「まだ決めていないこと」の「…」から選択肢を並べ、行に名前を示し、詳細の「これにする」から理由ごと決める', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1280, 1600);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -449,7 +451,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
 
-    // 詳細の選択肢の欄から「これにする」で、理由を添えて解決にする。
+    // 詳細の選択肢の欄から「これにする」で、理由を添えて決める。
     await tester.ensureVisible(find.byKey(Key('item-detail-$short')));
     await tester.tap(find.byKey(Key('item-detail-$short')));
     await tester.pumpAndSettle();

@@ -29,7 +29,7 @@ class _ItemMarkRequest {
 }
 
 const _staleMessage = '現状が更新されています。表示を確認してから操作してください。';
-const _resolutionPendingMessage = 'この項目の完了・解決の報告が反映されるまで待ってから依頼してください。';
+const _resolutionPendingMessage = 'この項目を片付けた報告が反映されるまで待ってから依頼してください。';
 const _otherPendingMessage = 'この項目への別の依頼が反映されるまで待ってから依頼してください。';
 const _scheduleRequestedMessage = 'この項目の日付は依頼済みです。「反映待ち」で確かめてください。';
 

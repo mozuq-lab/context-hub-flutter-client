@@ -37,7 +37,7 @@ extension HubDecisions on HubViewState {
       sectionHeading(
         '決めたこと（${list.total}件）',
         key: const Key('project-decisions'),
-        note: '選択肢から決めた問いと、答え合わせの日を付けて解決にした問いです。これからAIに守ってほしいことは「方針」に分けています。',
+        note: '選択肢から決めた問いと、答え合わせの日を付けて決めた問いです。これからAIに守ってほしいことは「方針」に分けています。',
         trailing: [
           TextButton(
             key: const Key('decisions-policies'),
@@ -73,8 +73,8 @@ extension HubDecisions on HubViewState {
                 refresh(() => plainDecisionsShown = !plainDecisionsShown),
             child: Text(
               plainDecisionsShown
-                  ? 'ふつうに解決にした問いを閉じる'
-                  : 'ふつうに解決にした問い ${list.plainTotal}件',
+                  ? 'ほかの決まった問いを閉じる'
+                  : 'ほかの決まった問い ${list.plainTotal}件',
             ),
           ),
         ),
@@ -141,7 +141,7 @@ extension HubDecisions on HubViewState {
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('${d.decidedOn}に解決${requested ? '・依頼済み（反映待ち）' : ''}'),
+          Text('${d.decidedOn}に決まった${requested ? '・依頼済み（反映待ち）' : ''}'),
           if (!requested)
             TextButton(
               key: Key('decision-include-${d.resolution}'),
@@ -235,7 +235,7 @@ extension HubDecisions on HubViewState {
                       runSpacing: 2,
                       children: [
                         HubLink(
-                          '前の結論のまま（解決にする）',
+                          '前の結論のまま',
                           key: Key('decision-keep-$tag'),
                           onPressed: busy
                               ? null
@@ -279,7 +279,7 @@ extension HubDecisions on HubViewState {
       action,
     ),
     action == 'revisit'
-        ? '「考え直す」を依頼しました。この問いを解決にすると、前の結論を決め直したものとして残ります。'
+        ? '「考え直す」を依頼しました。この問いが決まると、前の結論を決め直したものとして残ります。'
         : '「別の問い」を依頼しました。Mac miniで処理されると、この問いには出なくなります。',
   );
 
@@ -290,9 +290,9 @@ extension HubDecisions on HubViewState {
     DecisionRepeat repeat,
   ) async {
     if (!await confirmAction(
-          '前の結論のまま解決にする',
-          '${item.shown}\n\n${repeat.text(hubToday())}\n\n前の結論を変えずに、この問いを解決にするよう依頼します。原文とAIの読み取り結果は変わりません。',
-          '解決にする',
+          '前の結論のままにする',
+          '${item.shown}\n\n${repeat.text(hubToday())}\n\n前の結論を変えずに、この問いを決まったことにするよう依頼します。元のメモは変わりません。',
+          '決まったことにする',
         ) ||
         !mounted) {
       return;
@@ -320,7 +320,7 @@ extension HubDecisions on HubViewState {
           keeping: repeat,
         );
       },
-      '前の結論のまま、「${clip(item.shown, 40)}」を解決にしました。',
+      '前の結論のまま、「${clip(item.shown, 40)}」を決まったことにしました。',
       reported: reportedItem(project.id, item),
       also: also,
     );

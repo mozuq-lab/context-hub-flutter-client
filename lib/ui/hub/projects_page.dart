@@ -14,6 +14,7 @@ import 'goal_section.dart';
 import 'hub_view.dart';
 import 'next_add.dart';
 import 'next_pane.dart';
+import 'next_row.dart';
 import 'screen_head.dart';
 
 /// 「プロジェクト」の画面。すべてのプロジェクトの一覧と、期間のある目標。
@@ -242,13 +243,7 @@ extension HubProjects on HubViewState {
     final theme = Theme.of(context),
         pinned = repo.isPinned(project.id),
         change = project.merged ? null : changeLabel(c.changesSince(project));
-    // 本人が追加して反映待ちの行動は、AIのまとめの次の一手より前に示す。返事待ちの行は、自分では進められないので出さない。
-    final waiting = project.pendingActions.firstOrNull,
-        next = project.merged
-            ? null
-            : waiting != null
-            ? '${waiting.text}（反映待ち）'
-            : project.activeEntries('next').firstOrNull?.text;
+    final next = project.merged ? null : _leadingAction(project, hubToday(now));
     return ListTile(
       key: Key('all-project-${project.id}'),
       contentPadding: const EdgeInsets.fromLTRB(16, 2, 6, 2),
@@ -290,6 +285,25 @@ extension HubProjects on HubViewState {
             ),
       onTap: () => widget.onNavigate('project:${project.id}'),
     );
+  }
+
+  /// プロジェクトの行に添える、先頭の次の一手。自分のやること（足したばかりのものが先）がなければ、AIが拾った候補を、
+  /// 候補と分かるように出す。返事待ちの行は、自分では進められないので出さない。
+  String? _leadingAction(HubProject project, String today) {
+    if (project.pendingActions.firstOrNull case final added?) {
+      return '${added.text}（反映待ち）';
+    }
+    final rows = project.activeEntries('next'),
+        entry =
+            rows.where((e) => project.itemOf(e)?.action ?? false).firstOrNull ??
+            rows.firstOrNull,
+        item = entry == null ? null : project.itemOf(entry);
+    // 項目の一覧を書かない前の本体では、NOWの行をそのまま出す。
+    if (item == null) return entry?.text;
+    return [
+      item.action ? item.shown : '候補: ${item.shown}',
+      if (item.due case final due?) '期日 ${nextDate(due, today)}',
+    ].join(' · ');
   }
 
   /// 状態と、最後に動いてからの日数を1行で示す。

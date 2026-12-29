@@ -74,7 +74,7 @@ class _ResolveDialogState extends State<ResolveDialog> {
   @override
   Widget build(BuildContext context) => HubAlertDialog(
     key: const Key('resolve-dialog'),
-    title: const Text('解決にする'),
+    title: const Text('決まったことにする'),
     onClose: () => Navigator.pop(context),
     content: SizedBox(
       width: 520,
@@ -86,7 +86,7 @@ class _ResolveDialogState extends State<ResolveDialog> {
             Text(widget.item.shown),
             const SizedBox(height: 8),
             const Text(
-              'この項目を現状の「解決済み・完了」へ移すよう依頼します。原文とAIの読み取り結果は変わりません。',
+              'この問いを、片付けたことへ移すよう依頼します。元のメモは変わりません。',
             ),
             const SizedBox(height: 16),
             DecisionCheckDateField(
@@ -114,13 +114,13 @@ class _ResolveDialogState extends State<ResolveDialog> {
           checkOn: checkOn,
           followUp: followUp,
         )),
-        child: const Text('解決にする'),
+        child: const Text('決まったことにする'),
       ),
     ],
   );
 }
 
-/// 解決にした後、続けて「次の一手を追加」を開くかの選択。
+/// 決まったことにした後、続けて「次の一手を足す」を開くかの選択。
 class FollowUpCheck extends StatelessWidget {
   const FollowUpCheck({
     super.key,

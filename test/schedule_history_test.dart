@@ -474,7 +474,7 @@ void main() {
     expect(access.requests, hasLength(2));
   });
 
-  test('完了・解決の報告が反映待ちの項目には、日付を依頼しない', () async {
+  test('片付けた報告が反映待ちの項目には、日付を依頼しない', () async {
     final access = MemoryUIAccess();
     await access.init();
     final files = fixtureFiles();
@@ -500,7 +500,7 @@ void main() {
         isA<StateError>().having(
           (e) => e.message,
           'message',
-          contains('完了・解決の報告'),
+          contains('片付けた報告'),
         ),
       ),
     );

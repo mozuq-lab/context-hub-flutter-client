@@ -26,7 +26,7 @@ Map<String, String> withoutQuestions(Map<String, String> files) {
 }
 
 void main() {
-  test('対応した本体（action_sectionsにopen）だけが、未解決への直接追加を受け付けると示す', () {
+  test('対応した本体（action_sectionsにopen）だけが、「まだ決めていないこと」へ直接足せると示す', () {
     final files = fixtureFiles();
     expect(
       HubRepository(fixture(files)).intakeFeatures.actionQuestions,
@@ -40,7 +40,7 @@ void main() {
     );
   });
 
-  test('決めたい問いの依頼を本体が受理し、未解決の先頭に本人の言葉のまま載る。次の一手には数えない', () async {
+  test('決めたい問いの依頼を本体が受理し、「まだ決めていないこと」の先頭に自分の言葉のまま載る。次の一手には数えない', () async {
     final access = TempAccess();
     await access.init();
     addTearDown(() => access.directory.delete(recursive: true));
@@ -259,7 +259,7 @@ void main() {
     await c.reload();
     await tester.pumpAndSettle();
 
-    // 解決にするとき、続けて次の一手を足せる。
+    // 決まったことにするとき、続けて次の一手を足せる。
     access.requests.clear();
     await tester.pump(const Duration(seconds: 20));
     final resolve = find.byKey(Key('resolve-${item.key.substring(0, 12)}'));

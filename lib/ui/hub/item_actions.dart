@@ -32,7 +32,7 @@ import 'next_row.dart' show nextDate;
 /// 足すと移す）。
 extension HubItemActions on HubViewState {
   /// 報告の前に確認の画面を出すか。次の一手の完了は1回で送り、間違えたら案内の「取り消す」で戻す（設定で確認を戻せる）。
-  /// 繰り返しをやめる・元に戻す・決めたいことを解決にする操作は、いつも確かめる。
+  /// 繰り返しをやめる・元に戻す・問いを決まったことにする操作は、いつも確かめる。
   bool _confirms(NowItemRef item, String action) =>
       action != 'resolve' ||
       item.section != 'next' ||
@@ -45,9 +45,12 @@ extension HubItemActions on HubViewState {
     String action,
   ) async {
     final resolve = action == 'resolve',
-        verb = item.section == 'next' ? '完了' : '解決',
-        resolveLabel = item.repeating ? '繰り返しをやめる' : '$verbにする';
-    // プロジェクトの「まだ決めていないこと」を解決にするときは、本体が対応していれば答え合わせの日を選べる。
+        resolveLabel = item.repeating
+            ? '繰り返しをやめる'
+            : item.section == 'next'
+            ? '完了にする'
+            : '決まったことにする';
+    // プロジェクトの「まだ決めていないこと」を決まったことにするときは、本体が対応していれば答え合わせの日を選べる。
     final checkLimits = repo.intakeFeatures.decisionChecks
         ? repo.intakeFeatures.decisionCheckLimits
         : null;
@@ -93,7 +96,7 @@ extension HubItemActions on HubViewState {
           settledNotice(item, action),
           reported: resolve ? reportedItem(project.id, item) : null,
         );
-        // 決めたことを、続けて次の一手に足す（書かずにやめても、解決の報告はそのまま）。
+        // 決めたことを、続けて次の一手に足す（書かずにやめても、決まった報告はそのまま）。
         if (followUp && result.saved) {
           await addAction(project: project, initialTexts: const []);
         }

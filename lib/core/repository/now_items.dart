@@ -534,17 +534,21 @@ extension HubRepositoryNowItems on HubRepository {
         : '現在地をMac miniが反映しました（その後に書き直されています）。';
   }
 
-  /// 反映を待っている、この項目への完了・解決（または再開）の報告。
+  /// 反映を待っている、この項目への片付けた（または元に戻す・外す）報告。
   String? itemRequestIdFor(String itemKey) => _outstandingItems[itemKey];
 
-  /// [itemRequestIdFor]の依頼を、画面に出す名前（「完了」「解決」など）。依頼していなければnull。
+  /// 完了にした・決まったことにした報告を送って、反映を待っているか（外す・元に戻す・繰り返しをやめるは含まない）。
+  bool itemSettling(NowItemRef item) =>
+      _outstandingItemActions[item.key] == 'resolve' && !item.repeating;
+
+  /// [itemRequestIdFor]の依頼を、画面に出す名前（「完了」「決まった」など）。依頼していなければnull。
   String? itemRequestNameFor(NowItemRef item) =>
       switch (_outstandingItemActions[item.key]) {
         null => null,
         'reopen' => '「元の欄に戻す」',
         'exclude' => '「外す」',
         _ when item.repeating => '「繰り返しをやめる」',
-        _ => item.section == 'open' ? '解決' : '完了',
+        _ => item.section == 'open' ? '「決まった」' : '完了',
       };
 
   /// 置き場（プロジェクトIDかプロジェクト未定）の項目一覧。読めない・ない置き場はnull。
@@ -851,8 +855,9 @@ extension HubRepositoryNowItems on HubRepository {
     }
   }
 
+  /// 依頼の見出しに出す、項目の文（画面の行と同じく、「本人が追加: 」などの区分の語を付けない）。
   String _itemTitle(String projectId, String key) =>
-      clip(_itemOf(projectId, key)?.display ?? key.substring(0, 12), 80);
+      clip(_itemOf(projectId, key)?.shown ?? key.substring(0, 12), 80);
 
   NowItemRef? _itemOf(String projectId, String key) =>
       (projectId == unassignedScope

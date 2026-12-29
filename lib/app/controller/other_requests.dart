@@ -330,7 +330,7 @@ extension HubControllerOtherRequests on HubController {
           throw StateError('現状が更新されています。表示を確認してから操作してください。');
         }
         if (parsed.itemRequestIdFor(itemKey) != null) {
-          throw StateError('この項目は完了・解決を報告済みです。「反映待ち」で確かめてください。');
+          throw StateError('この項目は、もう片付けたことにしています。「反映待ち」で確かめてください。');
         }
         if (parsed.hintDismissRequestIdFor(itemKey, inputId) != null) {
           throw StateError('この候補は見送り済みです。「反映待ち」で確かめてください。');

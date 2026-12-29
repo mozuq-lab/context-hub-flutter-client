@@ -232,7 +232,7 @@ extension HubWeeklyProjects on HubViewState {
         Padding(
           padding: const EdgeInsets.only(bottom: 4),
           child: Text(
-            '選択肢を並べて${review.undecidedDays}日以上、まだ決めていない問いです。項目を開いて選択肢から選んで解決にするか、選択肢を直す・外すを選んでください。',
+            '選択肢を並べて${review.undecidedDays}日以上、まだ決めていない問いです。項目を開いて、選択肢から決めるか、選択肢を直す・外すを選んでください。',
             style: const TextStyle(fontSize: 12),
           ),
         ),
@@ -271,7 +271,7 @@ extension HubWeeklyProjects on HubViewState {
         const Padding(
           padding: EdgeInsets.only(bottom: 4),
           child: Text(
-            '解決にしたときに答え合わせの日を付けた決めごとです。よかった・まずかった・まだ分からないを選んで、ひとことを残してください。',
+            '決めたときに、答え合わせの日を付けたものです。よかった・まずかった・まだ分からないを選んで、ひとことを残してください。',
             style: TextStyle(fontSize: 12),
           ),
         ),
@@ -358,7 +358,7 @@ extension HubWeeklyProjects on HubViewState {
               key: Key('weekly-hints-${project.id}'),
               contentPadding: EdgeInsets.zero,
               title: Text('${project.title}: 片付いたかも $n件'),
-              subtitle: const Text('AIが完了・解決の可能性を見つけた項目です。プロジェクトの画面で確かめます'),
+              subtitle: const Text('片付いたと読めるメモがある項目です。プロジェクトの画面で確かめます'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => widget.onNavigate('project:${project.id}'),
             ),

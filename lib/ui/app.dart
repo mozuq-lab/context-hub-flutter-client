@@ -496,14 +496,16 @@ class _HubShellState extends State<HubShell> {
 
   /// 本文の領域のいちばん下の画面。主な画面は、題名と操作を自分の見出しに出すので、上の帯を付けない。
   Widget _main({required bool wide, required bool has}) {
-    final main = has && hubMainPages.contains(page);
+    final main = has && hubMainPages.contains(page), notices = _notices();
     return Scaffold(
       appBar: main ? null : _bar(wide: wide, has: has),
       body: SafeArea(
-        // 主な画面の右の欄は、地を画面の端まで伸ばし、中身だけを内側へ寄せる。
+        // 主な画面の右の欄は、地を画面の上と右の端まで伸ばし、中身だけを内側へ寄せる（[HubColumns.columns]）。
+        // 知らせを上に出している間は、上の余白は知らせの前に空ける。
+        top: !(main && wide) || notices.isNotEmpty,
         right: !(main && wide),
         bottom: false,
-        child: _body(wide: wide, has: has),
+        child: _body(notices, wide: wide, has: has),
       ),
     );
   }
@@ -567,68 +569,90 @@ class _HubShellState extends State<HubShell> {
     );
   }
 
-  Widget _body({required bool wide, required bool has}) => Column(
-    children: [
-      if (c.loading) const LinearProgressIndicator(minHeight: 2),
-      for (final notice in [
-        if (c.error != null)
-          NoticeBox(
-            c.error!,
-            error: true,
-            action: canReload
-                ? (
-                    key: const Key('notice-reload'),
-                    label: 'もう一度読む',
-                    onPressed: () => run(c.reload),
-                  )
-                : null,
-          ),
-        if (c.captureWarning != null) NoticeBox(c.captureWarning!, error: true),
-        if (c.pending.isNotEmpty)
-          // 保存できていないと確かめられた操作は、確認を繰り返しても進まないので、破棄できることを伝える。
-          NoticeBox(
-            c.pending.any((p) => p.missing)
-                ? '保存を確かめられていない操作が${c.pending.length}件あります（うち${c.pending.where((p) => p.missing).length}件は保存できていません）。「反映待ち」で、確認するか破棄してください。それまで、一部の操作は保存できません。'
-                : '保存を確かめられていない操作が${c.pending.length}件あります。「反映待ち」で、同じ操作をもう一度確かめられます。',
-            action: page == 'intake'
-                ? null
-                : (
-                    key: const Key('notice-intake'),
-                    label: '「反映待ち」を開く',
-                    onPressed: () => show('intake'),
-                  ),
-          ),
-      ])
-        Padding(
-          padding: EdgeInsets.fromLTRB(wide ? 24 : 12, 10, wide ? 24 : 12, 0),
-          child: notice,
-        ),
-      Expanded(
-        // Vaultを読めていないときは、設定を開いていても、ようこそ画面（Vaultを選ぶ・サンプル）を出す。
-        // 保存先を確かめている間と、選んであるVaultを読んでいる間は、ようこそ画面の代わりに読み込み中と示す
-        // （Vaultを選び直す画面に見えると、設定が消えたように見えるため）。
-        child: !has
-            ? (c.restoring || (c.loading && c.location != null)
-                  ? _loadingView()
-                  : _welcome())
-            : page == 'settings'
-            ? BackTo(goBack, child: settingsView(wide: wide))
-            : HubView(
-                controller: c,
-                page: page,
-                onNavigate: show,
-                session: session,
-                shell: (
-                  sync: openSync,
-                  look: openLook,
-                  write: canCompose ? () => unawaited(write()) : null,
-                  back: goBack,
-                ),
-                searchFocus: searchFocus,
+  /// どの画面でも、本文のいちばん上に出す知らせ（読めない・保存を確かめられない）。
+  List<Widget> _notices() => [
+    if (c.error != null)
+      NoticeBox(
+        c.error!,
+        error: true,
+        action: canReload
+            ? (
+                key: const Key('notice-reload'),
+                label: 'もう一度読む',
+                onPressed: () => run(c.reload),
+              )
+            : null,
+      ),
+    if (c.captureWarning != null) NoticeBox(c.captureWarning!, error: true),
+    if (c.pending.isNotEmpty)
+      // 保存できていないと確かめられた操作は、確認を繰り返しても進まないので、破棄できることを伝える。
+      NoticeBox(
+        c.pending.any((p) => p.missing)
+            ? '保存を確かめられていない操作が${c.pending.length}件あります（うち${c.pending.where((p) => p.missing).length}件は保存できていません）。「反映待ち」で、確認するか破棄してください。それまで、一部の操作は保存できません。'
+            : '保存を確かめられていない操作が${c.pending.length}件あります。「反映待ち」で、同じ操作をもう一度確かめられます。',
+        action: page == 'intake'
+            ? null
+            : (
+                key: const Key('notice-intake'),
+                label: '「反映待ち」を開く',
+                onPressed: () => show('intake'),
               ),
       ),
-    ],
-  );
+  ];
+
+  Widget _body(List<Widget> notices, {required bool wide, required bool has}) =>
+      Stack(
+        fit: StackFit.expand,
+        children: [
+          Column(
+            children: [
+              for (final notice in notices)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    wide ? 24 : 12,
+                    10,
+                    wide ? 24 : 12,
+                    0,
+                  ),
+                  child: notice,
+                ),
+              Expanded(
+                // Vaultを読めていないときは、設定を開いていても、ようこそ画面（Vaultを選ぶ・サンプル）を出す。
+                // 保存先を確かめている間と、選んであるVaultを読んでいる間は、ようこそ画面の代わりに読み込み中と示す
+                // （Vaultを選び直す画面に見えると、設定が消えたように見えるため）。
+                child: !has
+                    ? (c.restoring || (c.loading && c.location != null)
+                          ? _loadingView()
+                          : _welcome())
+                    : page == 'settings'
+                    ? BackTo(goBack, child: settingsView(wide: wide))
+                    : HubView(
+                        controller: c,
+                        page: page,
+                        onNavigate: show,
+                        session: session,
+                        shell: (
+                          sync: openSync,
+                          look: openLook,
+                          write: canCompose ? () => unawaited(write()) : null,
+                          back: goBack,
+                        ),
+                        searchFocus: searchFocus,
+                      ),
+              ),
+            ],
+          ),
+          // 読み直している間の線は、中身に重ねて出す（出るたび・消えるたびに、画面が上下に動かないように）。
+          if (c.loading)
+            const SafeArea(
+              bottom: false,
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: LinearProgressIndicator(minHeight: 2),
+              ),
+            ),
+        ],
+      );
 
   /// 保存先を確かめている間と、選んであるVaultを読んでいる間（起動時・Vaultの切り替え・失敗後の再読込）の表示。
   Widget _loadingView() => Center(

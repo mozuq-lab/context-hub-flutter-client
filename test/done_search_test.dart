@@ -162,6 +162,6 @@ void main() {
     await tester.tap(find.byKey(const Key('search-done-0')));
     await tester.pumpAndSettle();
     expect(find.textContaining('Discord実機接続は承認後に確認する。'), findsWidgets);
-    expect(find.textContaining('解決にした：「PDFで出す」にした'), findsOneWidget);
+    expect(find.textContaining('決まった：「PDFで出す」にした'), findsOneWidget);
   });
 }

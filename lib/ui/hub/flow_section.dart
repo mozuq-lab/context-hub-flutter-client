@@ -29,9 +29,9 @@ String flowWeekOf(String day) {
   return '${monday.year}-${two(monday.month)}-${two(monday.day)}';
 }
 
-/// 片付けた数の内訳（解決・外す・定例の回・いつかやる）。0の区分は書かない。
+/// 片付けた数の内訳（完了・決定、外す、繰り返しの回、いつかやる）。0の区分は書かない。
 String flowClosedDetail(FlowWeek w) => [
-  if (w.resolved > 0) '完了・解決${w.resolved}',
+  if (w.resolved > 0) '完了・決定${w.resolved}',
   if (w.excluded > 0) '外す${w.excluded}',
   if (w.rounds > 0) '繰り返しの回${w.rounds}',
   if (w.someday > 0) 'いつかやる${w.someday}',

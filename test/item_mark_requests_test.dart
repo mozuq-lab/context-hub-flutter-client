@@ -26,7 +26,7 @@ typedef MarkCase = ({
 });
 
 const stale = '現状が更新されています。表示を確認してから操作してください。';
-const resolution = 'この項目の完了・解決の報告が反映されるまで待ってから依頼してください。';
+const resolution = 'この項目を片付けた報告が反映されるまで待ってから依頼してください。';
 const other = 'この項目への別の依頼が反映されるまで待ってから依頼してください。';
 const scheduleRequested = 'この項目の日付は依頼済みです。「反映待ち」で確かめてください。';
 const missingKey =
@@ -282,7 +282,7 @@ void main() {
         await refused(() => m.call(c, key), access, m.requested);
       });
 
-      test('完了・解決の報告の反映を待つ', () async {
+      test('片付けた報告の反映を待つ', () async {
         final files = m.files();
         final (c, access) = await open(files);
         final key = c.repository!.projects[projectId]!.nowItems.first.key;

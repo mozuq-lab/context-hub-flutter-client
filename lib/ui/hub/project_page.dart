@@ -664,7 +664,7 @@ extension HubProjectPage on HubViewState {
                     children: [
                       Expanded(
                         child: Text(
-                          '${item.section == 'next' ? '完了' : '解決'}: ${item.shown}（${timeLabel(item.resolvedAt)}）',
+                          '${item.section == 'next' ? '完了' : '決まった'}: ${item.shown}（${timeLabel(item.resolvedAt)}）',
                         ),
                       ),
                       repo.itemRequestIdFor(item.key) != null
@@ -689,7 +689,7 @@ extension HubProjectPage on HubViewState {
       if (project.excludedItems.isNotEmpty) ...[
         sectionHeading(
           '外したこと',
-          note: '「もうやらない」「決めなくてよい」や、AIの読み違いで外したものです。完了・解決には数えません。理由と一言は、次からの読み取りでAIへ渡します。',
+          note: '「もうやらない」「決めなくてよい」や、AIの読み違いで外したものです。「片付けたこと」には数えません。理由と一言は、次からの読み取りでAIへ渡します。',
         ),
         Card(
           key: const Key('excluded-items'),
