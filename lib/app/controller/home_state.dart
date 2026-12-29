@@ -71,23 +71,34 @@ extension HubControllerHomeState on HubController {
     }
   }
 
-  // ---- 今日の3つ（端末ごと・Vaultごと。Vaultには書かない） ----
+  // ---- 今日の3つ（端末の設定に、Vaultごとに持つ） ----
   // settings.jsonの`today`に、Vaultのidentityごとの今日選んだ項目と、持ち越しの確認を保存する。
+  // 好みを端末間でそろえているときは、本人が変えるたびに送り、ほかの端末で後から決めたものを取り込む（preferences.dart）。
   static const _maxTodayVaults = 6;
 
   /// 今日の3つ。日付が変わっていれば、片付いていない項目を持ち越しの確認へ回した状態を返す
   /// （保存は次に設定を書くとき。読むたびに持ち越しの日数は増えない）。
   TodayFocus get today {
-    final stored = TodayFocus.fromJson(_today[location?.identity ?? '']);
-    final repo = repository;
+    final stored = TodayFocus.fromJson(_today[location?.identity ?? '']),
+        repo = repository,
+        date = stored.date;
     if (repo == null) return stored;
     // 足したばかりだったものは、一覧に載っていれば、その項目の選択にしてから日付を確かめる。
-    return stored
-        .settle((p) => settledPick(repo, p))
-        .rollOver(hubToday(), (p) => todayOpen(repo, p, since: stored.date));
+    final settled = stored.settle((p) => settledPick(repo, p)),
+            // ほかの端末で決めたもので、その日を締めてあれば、残っているものは「明日も」と答えたもの。
+            closed =
+            settled.elsewhere && date != null && repo.dayClosed(date);
+    return (closed ? settled.keepAll() : settled).rollOver(
+      hubToday(),
+      (p) => todayOpen(repo, p, since: date),
+    );
   }
 
   /// 日付が変わった後の状態を記録へ反映する。記録が変わったらtrue（設定の保存が要る）。
+  ///
+  /// 日付が変わって残りになっただけでは、ほかの端末へ送らない（どの端末でも同じように決まり、送ると、ほかの端末で選んだものに
+  /// 後から勝ってしまう）。選んだやることの文を編集して行の名前が変わったときだけは、編集の前の行を見ていない端末では引き直せないので、
+  /// いまの名前を送り直す。選び直したのではないので、ほかの端末で後から決めたものには負けるよう、持っている版のすぐ後の日時を付ける。
   bool _syncToday() {
     final target = location;
     if (target == null || repository == null) return false;
@@ -96,6 +107,15 @@ extension HubControllerHomeState on HubController {
     final next = today;
     if (jsonEncode(next.toJson()) == jsonEncode(stored)) return false;
     _putToday(target.identity, next);
+    if (_preferenceTime(todayGroup) case final known?
+        when TodayFocus.fromJson(stored).renamedIn(next)) {
+      _setPreferenceState(
+        target.identity,
+        todayGroup,
+        known.add(const Duration(milliseconds: 1)),
+        dirty: true,
+      );
+    }
     return true;
   }
 
@@ -108,25 +128,37 @@ extension HubControllerHomeState on HubController {
     }
   }
 
+  /// 今日の3つを変えて、端末に保存する。好みを端末間でそろえているときは、選んだものが変わったら（1日を締めた・締めを取り消した
+  /// [closing]ときは、変わらなくても。ほかの端末にも「明日も」と答えたことが伝わるように）、少し待ってほかの端末へも送る。
   Future<void> _saveToday(
-    TodayFocus Function(TodayFocus current) change,
-  ) async {
+    TodayFocus Function(TodayFocus current) change, {
+    bool closing = false,
+  }) async {
     final target = location;
     if (target == null || repository == null) {
       throw StateError('先にVaultを選んでください。');
     }
     await _loadSeen();
-    final before = Map<String, dynamic>.from(_today);
-    _putToday(target.identity, change(today));
+    final identity = target.identity,
+        before = Map<String, dynamic>.from(_today),
+        version = _preferenceTime(todayGroup, identity),
+        unsent = _dirtyOf(identity).contains(todayGroup),
+        now = today,
+        next = change(now);
+    _putToday(identity, next);
+    final sharing =
+        (closing || !next.sameChoice(now)) && _markPreference(todayGroup);
     try {
       await _writeSettings();
     } catch (_) {
       // 保存できなかった選択を、保存できたように見せない。
       _today = before;
+      _setPreferenceState(identity, todayGroup, version, dirty: unsent);
       _changed();
       throw StateError('今日の3つを保存できませんでした。もう一度お試しください。');
     }
     _changed();
+    if (sharing) _schedulePreferenceSend();
   }
 
   /// 今日の3つに、もう1つ選べないか。片付けたもの（片付ける依頼を送ったものを含む）は、次に選んだものと入れ替わるので数えない。
@@ -200,6 +232,7 @@ extension HubControllerHomeState on HubController {
     return _saveToday(
       (t) =>
           t.close(day, keep: names(keep), drop: names(drop), open: _openIn(t)),
+      closing: true,
     );
   }
 
@@ -214,7 +247,7 @@ extension HubControllerHomeState on HubController {
           if (open(p) && !next.keys.contains(p.itemKey)) p.text,
       ];
       return next;
-    });
+    }, closing: true);
     return left;
   }
 

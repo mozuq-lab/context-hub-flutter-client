@@ -113,6 +113,10 @@ class IntakeStatus {
   /// 断られたのではなく、途中で止まった依頼か（[state]は`rejected`のまま）。Mac miniが動くたびに続きから試すので、この端末からは
   /// 片付けられない。
   bool retrying = false;
+
+  /// 端末ごとの好み（今日の3つを含む）をほかの端末とそろえる依頼の、送った端末とまとまり。ほかの依頼ではnull。
+  /// 同じ端末が続けて送ったものは、最後の1件だけを並べて数える（`sentRequests`）。
+  String? sharing;
   IntakeStatus({
     required this.id,
     required this.path,

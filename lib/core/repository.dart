@@ -966,6 +966,15 @@ class HubRepository {
       if (r.metadata['source_event_id'] case final String id) id: r,
   };
 
+  /// 足したやることの、仮の項目キー → 足した依頼のID（[addedRequest]）。反映待ちのものも含む。
+  late final Map<String, String> _addedRequests = {
+    for (final r in _inputs.values)
+      if (r.kind == 'action')
+        if (r.metadata['source_event_id'] case final String id) digest(id): id,
+    for (final p in pendingMemos)
+      if (p.kind == 'action') digest(p.sourceId): p.sourceId,
+  };
+
   /// 原文の入力ID → その入力を含む訂正チェーン。検索の帰属判定と訂正で引く。
   late final Map<String, _Unit> _unitBySource = {
     for (final unit in [..._units, ..._hiddenUnits])

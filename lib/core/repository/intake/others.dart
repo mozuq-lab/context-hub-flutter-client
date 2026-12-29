@@ -144,10 +144,13 @@ final _clientPreferencesKind = _IntakeKind(
   check: (repo, m, doc) =>
       _require(m['confirmed'] == true && preferenceGroupsOf(doc.body) != null),
   title: (repo, read) {
-    final groups = preferenceGroupsOf(read.doc.body)!;
+    final groups = preferenceGroupsOf(read.doc.body)!,
+        names = groups.map((g) => preferenceGroupLabels[g]).join('・');
     return groups.every(vaultPreferenceGroups.contains)
-        ? '${groups.map((g) => preferenceGroupLabels[g]).join('・')}を変える'
-        : '好みをほかの端末とそろえる（${groups.map((g) => preferenceGroupLabels[g]).join('・')}）';
+        ? '$namesを変える'
+        : groups.every((g) => g == todayGroup)
+        ? '「$names」をほかの端末とそろえる'
+        : '好みをほかの端末とそろえる（$names）';
   },
   accept: (repo, read, r, ack, input) {
     final applied = r['applied'];
@@ -166,6 +169,7 @@ final _clientPreferencesKind = _IntakeKind(
   },
   apply: (repo, read, scan) {
     final item = read.item, ack = read.preferenceAck, received = ack?.received;
+    item.sharing = preferenceSharingOf(read.doc.body);
     for (final group in vaultPreferenceGroups) {
       final entry = preferenceEntryOf(read.doc.body, group);
       if (entry == null) continue;

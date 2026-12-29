@@ -501,7 +501,7 @@ extension HubControllerCapture on HubController {
     }
   }
 
-  /// [operation]が、並び順や表示の好みをほかの端末とそろえる依頼か（破棄しても、アプリが次に送り直す）。
+  /// [operation]が、好みや今日の3つをほかの端末とそろえる依頼か（破棄しても、アプリが次に送り直す）。
   bool preferenceOperation(String operation) {
     final identity = location?.identity;
     if (identity == null) return false;

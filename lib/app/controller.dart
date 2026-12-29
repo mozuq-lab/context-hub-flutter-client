@@ -274,7 +274,7 @@ class HubController extends ChangeNotifier {
   static const maxPins = 30;
   Map<String, dynamic> _pins = {};
 
-  // ---- 好みを端末間でそろえる（ピン留めと並び順・ひな形・かごの上限） ----
+  // ---- 好みを端末間でそろえる（ピン留めと並び順・ひな形・かごの上限・今日の3つ） ----
   // settings.jsonの`preferenceSync`に、この端末の名前（device）と、Vaultのidentityごとに
   // まとまりごとの「この端末が持っている版の日時」（times）、まだ送れていないまとまり（dirty）、
   // 最後に送った受付ID（sent）を残す。Vaultごとに本人が有効にする。
@@ -285,7 +285,7 @@ class HubController extends ChangeNotifier {
   // - まとまりごとに別の受付ファイルで送る（1つが断られても、ほかのまとまりは届く）。
   Map<String, dynamic> _preferenceSync = {};
   Timer? _preferenceTimer;
-  bool _sendingPreferences = false;
+  bool _sendingPreferences = false, _todayReplaced = false;
 
   /// 送らなかった・送れなかったときの知らせ（ひな形の秘密情報らしい文字列など）。なければnull。
   String? preferenceNotice;
@@ -352,6 +352,9 @@ class HubController extends ChangeNotifier {
 
   /// 「AIが拾っただけの行は、やることの候補に分けた」という知らせ。
   static const nextIntro = 'next-candidates';
+
+  /// 「今日の3つを、ほかの端末とそろえられる」という知らせ。
+  static const todaySyncIntro = 'today-sync';
 
   // ---- この端末から保存したメモの進み具合（アプリを開いている間だけ。どこにも保存しない） ----
   final Map<String, CaptureStage> _tracked = {};

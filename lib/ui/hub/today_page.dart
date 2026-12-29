@@ -22,6 +22,7 @@ import '../look/phrase_text.dart';
 import '../look/row.dart';
 import '../look/tap.dart';
 import '../notice.dart';
+import '../preference_sync_view.dart';
 import '../undo.dart';
 import '../withdraw.dart';
 import 'action_add.dart' show canAddAction;
@@ -41,7 +42,7 @@ import 'today_pick_page.dart';
 /// 「今日」の画面。昨日の自分のひとことを読み、今日やる3つを選んで片付ける。その下に、期日が近いもの・確認を1つだけ・
 /// 書き続けているところを並べる。
 ///
-/// 何を並べるかは[TodayView]が決める。今日の3つはこの端末だけに残し、Vaultには書かない。
+/// 何を並べるかは[TodayView]が決める。今日の3つは端末に残し、好みを端末間でそろえているときだけ、ほかの端末と同じにする。
 extension HubToday on HubViewState {
   Widget todayScreen(List<Widget> notices) {
     final view = TodayView(repo, now: DateTime.now(), focus: c.today);
@@ -334,7 +335,42 @@ extension HubToday on HubViewState {
             : say('まだ選んでいません。', key: const Key('today-none')),
       for (final r in offers) _offerRow(r, rows),
       ?_chooseMore(view),
+      if (picks.isNotEmpty && c.offersTodaySync) ...[
+        const SizedBox(height: 12),
+        nextInset(_syncOffer()),
+      ],
     ]);
+  }
+
+  /// 今日の3つを、ほかの端末とそろえられることの知らせ（1回だけ。端末に覚える）。
+  Widget _syncOffer() {
+    final look = HubLook.of(context);
+    return HubNote(
+      key: const Key('today-sync'),
+      children: [
+        PhraseText(
+          '選んだ3つを、MacとAndroidで同じにできます。ピン留めやひな形などの好みも、一緒にそろいます。',
+          style: look.noteStyle.copyWith(color: look.ink),
+        ),
+        Wrap(
+          spacing: 18,
+          children: [
+            HubLink(
+              '端末間でそろえる',
+              key: const Key('today-sync-open'),
+              size: look.small,
+              onPressed: () => showPreferenceSync(context, c),
+            ),
+            HubLink(
+              '閉じる',
+              key: const Key('today-sync-close'),
+              size: look.small,
+              onPressed: () => c.closeNote(HubController.todaySyncIntro),
+            ),
+          ],
+        ),
+      ],
+    );
   }
 
   /// 今日の3つに、足す・選ぶところ。3つとも残っている間は出さない（書きかけの1行があれば、欄は残す）。
@@ -565,7 +601,7 @@ extension HubToday on HubViewState {
     );
   }
 
-  /// 今日の3つに入れる・外す。選んだ項目はこの端末だけに残し、Vaultには書かない。変えられたらtrue。
+  /// 今日の3つに入れる・外す。変えられたらtrue。
   Future<bool> setToday(String projectId, String key, bool on) =>
       _changeToday(() => c.setToday(projectId, key, on));
 

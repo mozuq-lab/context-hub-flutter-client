@@ -76,6 +76,10 @@ extension HubRepositorySearch on HubRepository {
   /// 依頼（[requestId]）から本体が作った原文。まだ届いていなければnull。
   HubRecord? inputOfRequest(String requestId) => _inputByEvent[requestId];
 
+  /// 「今日」の画面で足したやることを、ほかの端末で今日の3つに選んでいたときの、足した依頼のID。[key]は、足した依頼のIDから作った
+  /// 仮の項目キー（`TodayPick.added`）。その依頼が見つからなければnull。
+  String? addedRequest(String key) => _addedRequests[key];
+
   /// この記録のメモへの、反映待ちの編集。なければnull。
   HubRecord? pendingEditOf(String recordId) {
     final id = correctionRequestIdFor(recordId);

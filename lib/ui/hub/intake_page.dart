@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
 import '../../core/models.dart';
+import '../../core/reflection.dart';
 import '../../core/repository.dart';
 import '../../storage/capture_service.dart';
 import '../labels.dart';
@@ -27,7 +28,7 @@ extension HubIntake on HubViewState {
           '保存できていない操作を破棄する',
           '${pendingLabel(result)}\n\n${unsavedReason(result)}\n\n'
               '破棄すると、ほかの操作をまた保存できるようになります。破棄で変わるのはこの端末の記録だけで、Vaultのファイルは消しません。'
-              '${preference ? '並び順や表示の好みをそろえる依頼なので、破棄すると、アプリが次に読み直したときに送り直します。' : '同じ内容は、もう一度操作して送り直してください（書きかけのメモは「書く」に、保存できていなかった次の一手は「次の一手を足す」に残っています）。'}',
+              '${preference ? '好みや今日の3つをほかの端末とそろえる依頼なので、破棄すると、アプリが次に読み直したときに送り直します。' : '同じ内容は、もう一度操作して送り直してください（書きかけのメモは「書く」に、保存できていなかった次の一手は「次の一手を足す」に残っています）。'}',
           '破棄する',
         ) ||
         !mounted) {
@@ -39,7 +40,7 @@ extension HubIntake on HubViewState {
         notice(
           context,
           preference
-              ? '操作を破棄しました。好みは、アプリが次に読み直したときに送り直します。'
+              ? '操作を破棄しました。アプリが次に読み直したときに送り直します。'
               : '操作を破棄しました。必要なら、もう一度操作してください。',
         );
       }
@@ -115,7 +116,7 @@ extension HubIntake on HubViewState {
                       Text(
                         '${pendingLabel(result)}\n'
                         '${unsavedReason(result)}'
-                        '${c.preferenceOperation(result.operationId) ? '並び順や表示の好みをそろえる依頼です。破棄すると、ほかの操作をまた保存できるようになり、好みはアプリが次に読み直したときに送り直します。' : '破棄すると、ほかの操作をまた保存できるようになり、同じ内容を送り直せます。'}',
+                        '${c.preferenceOperation(result.operationId) ? '好みや今日の3つをほかの端末とそろえる依頼です。破棄すると、ほかの操作をまた保存できるようになり、アプリが次に読み直したときに送り直します。' : '破棄すると、ほかの操作をまた保存できるようになり、同じ内容を送り直せます。'}',
                         key: Key('pending-missing-${result.requestId}'),
                       ),
                       Align(
@@ -153,7 +154,7 @@ extension HubIntake on HubViewState {
     if (repo.intake.isNotEmpty) {
       children.add(
         groupCard([
-          for (final status in repo.intake)
+          for (final status in sentRequests(repo))
             ListTile(
               title: Text(intakeStatusLabel(status)),
               subtitle: Text(

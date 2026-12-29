@@ -120,7 +120,7 @@ class SeedAccess extends MemoryUIAccess {
 const stuckCode = '受付操作が未完了です。`ctx doctor`で確認してください。',
     unreadableCode = '受付形式・容量・UTF-8・パスを確認してください';
 
-/// 見本の行[seeds]を開いたアプリを、[size]の画面で「次の一手」から始める。
+/// 見本の行[seeds]を開いたアプリを、[size]の画面で「次の一手」から始める。[using]を渡すと、その保存先をそのまま使う。
 Future<(HubController, SeedAccess)> startNext(
   WidgetTester tester,
   List<Seed> seeds, {
@@ -128,11 +128,12 @@ Future<(HubController, SeedAccess)> startNext(
   Map<String, ({String title, String moved})> projects = const {},
   Map<String, String> Function(Map<String, String> files)? change,
   void Function(SeedAccess access)? before,
+  SeedAccess? using,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   final files = nextVault(seeds, projects: projects),
-      access = SeedAccess(change?.call(files) ?? files),
+      access = using ?? SeedAccess(change?.call(files) ?? files),
       c = HubController(access, sampleLoader: () async => access.files);
   before?.call(access);
   addTearDown(() {

@@ -249,7 +249,7 @@ extension HubItemRows on HubViewState {
           padding: const EdgeInsets.symmetric(vertical: 10),
           child: Text('先に済ませることを依頼済み（反映待ち）', style: noteStyle(context)),
         ),
-      // 今日の3つ（この端末だけ）。
+      // 今日の3つ。
       todayToggle(project.id, key),
       itemMoreButton(Key('item-more-$tag'), project.id, item),
       // 印と経緯をまとめて見る（詳細画面の中では出さない）。

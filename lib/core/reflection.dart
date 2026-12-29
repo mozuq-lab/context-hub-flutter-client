@@ -1,6 +1,19 @@
 import 'models.dart';
 import 'repository.dart';
 
+/// 送ったものの一覧に並べる依頼（新しい順）。端末ごとの好みや今日の3つをそろえる依頼は、後から送ったものだけが残るので、同じ端末の
+/// 同じまとまりの、最後の1件だけにする。断られたものなど、手当てが要るものは残す。
+List<IntakeStatus> sentRequests(HubRepository repo) {
+  final seen = <String>{};
+  return [
+    for (final s in repo.intake)
+      if (s.sharing == null ||
+          !const ['waiting', 'accepted'].contains(s.state) ||
+          seen.add(s.sharing!))
+        s,
+  ];
+}
+
 /// 保存したもの（この端末とほかの端末の分）が、Mac miniに反映される様子。左下（狭い画面では右上）の短い表示と、
 /// 押したときの一覧に使う。
 class Reflection {
@@ -29,7 +42,7 @@ class Reflection {
             : checkedAt.difference(last);
     return Reflection(
       waiting: [
-        for (final s in repo.intake)
+        for (final s in sentRequests(repo))
           if (s.state == 'waiting') s,
       ],
       // ほかの端末や、入れ直す前のこの端末が保存した依頼は、ここでは手当てできないので数えない（送ったものの一覧には並ぶ）。

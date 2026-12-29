@@ -107,6 +107,22 @@ extension HubControllerPreferences on HubController {
   bool get preferenceSyncSupported =>
       repository?.intakeFeatures.preferences ?? false;
 
+  /// 端末間でそろえるまとまり。「今日の3つ」は、対応した本体のときだけ。
+  List<String> get preferenceSyncGroups => [
+    for (final g in preferenceGroups)
+      if (g != todayGroup || todaySyncSupported) g,
+  ];
+
+  /// 本体が「今日の3つ」の共有に対応しているか（対応していなければ、この端末だけに残す）。
+  bool get todaySyncSupported => repository?.intakeFeatures.todayPicks ?? false;
+
+  /// 今日の3つをそろえられることを知らせるか（対応した本体で、まだそろえておらず、知らせを閉じていないとき）。
+  bool get offersTodaySync =>
+      todaySyncSupported &&
+      !preferenceSyncEnabled &&
+      location?.handle != 'sample' &&
+      !readNotes.contains(HubController.todaySyncIntro);
+
   String get _deviceName {
     final current = _preferenceSync['device'];
     if (current is String &&
@@ -141,18 +157,26 @@ extension HubControllerPreferences on HubController {
     };
   }
 
-  /// まとまりの状態を変える。[sent]を渡すと、最後に送った受付IDも記録する。
+  /// まだ送っていないまとまりのうち、いまの本体に送れるもの。
+  Set<String> _unsent(String? identity) =>
+      _dirtyOf(identity).intersection(preferenceSyncGroups.toSet());
+
+  /// まとまりの状態を変える。[at]は持っている版の日時（nullなら、まだ版がないことにする）。[sent]を渡すと、最後に送った受付IDも記録する。
   void _setPreferenceState(
     String identity,
     String group,
-    DateTime at, {
+    DateTime? at, {
     required bool dirty,
     String? sent,
   }) {
     final vault = _syncFor(identity);
     if (vault == null) return;
     final times = _mapOf(vault, 'times'), pending = _dirtyOf(identity);
-    times[group] = at.toUtc().toIso8601String();
+    if (at == null) {
+      times.remove(group);
+    } else {
+      times[group] = at.toUtc().toIso8601String();
+    }
     dirty ? pending.add(group) : pending.remove(group);
     vault['times'] = times;
     vault['dirty'] = [
@@ -233,11 +257,22 @@ extension HubControllerPreferences on HubController {
     return marked;
   }
 
+  /// 変えたまとまりを、続けて変えるのを待ってから送る。今日の3つは、何度か続けて選ぶことが多く、送るたびにVaultのファイルが
+  /// 増えるので、長めに待ってまとめる。
   void _schedulePreferenceSend() {
+    final only = _unsent(location?.identity);
     _preferenceTimer?.cancel();
-    _preferenceTimer = Timer(const Duration(seconds: 2), () {
-      sendPreferences().catchError((Object _) {});
-    });
+    _preferenceTimer = Timer(
+      Duration(seconds: only.length == 1 && only.contains(todayGroup) ? 10 : 2),
+      () => sendPreferences().catchError((Object _) {}),
+    );
+  }
+
+  /// 送るのを待っている好みがあれば、待たずに送る（アプリを隠したとき。そのまま閉じられても、ほかの端末に届くように）。
+  void flushPreferences() {
+    if (!(_preferenceTimer?.isActive ?? false)) return;
+    _preferenceTimer!.cancel();
+    sendPreferences().catchError((Object _) {});
   }
 
   /// 保存確認待ちの操作があって、好みを送るのを止めている間の案内。
@@ -258,7 +293,7 @@ extension HubControllerPreferences on HubController {
     final identity = target.identity;
     // 送るものがなければ、操作の記録も読まない（再読込のたびに呼ばれるため）。
     // 止めていた知らせは、送るものがなくなった（ほかの端末の新しい版を取り込んだなど）ら外す。
-    if (_dirtyOf(identity).isEmpty) {
+    if (_unsent(identity).isEmpty) {
       if (preferenceNotice == preferencesPausedNotice) preferenceNotice = null;
       return;
     }
@@ -276,7 +311,7 @@ extension HubControllerPreferences on HubController {
         preferenceNotice = preferencesPausedNotice;
         return;
       }
-      for (final group in _dirtyOf(identity)) {
+      for (final group in _unsent(identity)) {
         final at = _preferenceTime(group, identity) ?? _stamp(identity, group);
         Map<String, Object?>? value;
         switch (group) {
@@ -291,6 +326,10 @@ extension HubControllerPreferences on HubController {
             // 読み込んだかごがこのVaultのものでなければ、次の機会に送る（別のVaultの上限を送らない）。
             if (_basketFor == identity) {
               value = {'max_chars': basket.maxChars};
+            }
+          case todayGroup:
+            if (repo.intakeFeatures.todayPickLimits case final limits?) {
+              value = encodeToday(today.shared, limits);
             }
           case 'templates':
             final list = await templates.list();
@@ -404,11 +443,13 @@ extension HubControllerPreferences on HubController {
       'dirty': <String>[],
     };
     _preferenceSync['vaults'] = vaults;
-    for (final group in preferenceGroups) {
+    for (final group in preferenceSyncGroups) {
       final shared = repo.sharedPreferences[group];
-      if (useVault && shared != null) {
+      // 今日の3つは、この端末で何も選んでいなければ送らない（ほかの端末で選んだものを、空で消さない）。
+      final nothing = group == todayGroup && today.isEmpty;
+      if ((useVault || nothing) && shared != null) {
         await _applySharedPreference(target.identity, group, shared);
-      } else {
+      } else if (!nothing) {
         _setPreferenceState(
           target.identity,
           group,
@@ -417,6 +458,8 @@ extension HubControllerPreferences on HubController {
         );
       }
     }
+    // 本人が選んでそろえたので、入れ替わったことは知らせない。
+    _todayReplaced = false;
     await _writeSettings();
     _changed();
     await sendPreferences();
@@ -480,7 +523,7 @@ extension HubControllerPreferences on HubController {
         await _writeSettings();
       } catch (_) {}
     }
-    if (_dirtyOf(identity).isNotEmpty) _schedulePreferenceSend();
+    if (_unsent(identity).isNotEmpty) _schedulePreferenceSend();
   }
 
   Future<void> _applySharedPreference(
@@ -521,9 +564,29 @@ extension HubControllerPreferences on HubController {
         if (_basketFor != identity || location?.identity != identity) return;
         basket = Basket(ids: basket.ids, maxChars: max);
         await baskets.write(identity, basket);
+      case todayGroup:
+        final value = todayValue(shared.value);
+        if (value == null) return;
+        final before = today;
+        _putToday(identity, TodayFocus.shared(value, before));
+        // この端末で今日選んでいたものが外れたときだけ知らせる（前の日の残りと、片付いたものは数えない）。
+        final now = today.keys, open = _openIn(before);
+        if (before.picks.any((p) => open(p) && !now.contains(p.itemKey))) {
+          _todayReplaced = true;
+        }
     }
     if (location?.identity != identity) return;
     _setPreferenceState(identity, group, shared.updatedAt, dirty: false);
+  }
+
+  /// この端末で今日の3つに選んでいたものが、ほかの端末での変更で外れたことの知らせがあるか。
+  bool get todayReplaced => _todayReplaced;
+
+  /// 知らせを受け取り、空にする。
+  bool takeTodayReplaced() {
+    final replaced = _todayReplaced;
+    _todayReplaced = false;
+    return replaced;
   }
 
   static String? _templateProject(MemoTemplate t, String identity) {

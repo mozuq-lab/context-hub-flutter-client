@@ -49,6 +49,7 @@ Future<(HubController, SeedAccess)> startToday(
   Size size = const Size(1280, 1600),
   Map<String, String> Function(Map<String, String> files)? change,
   void Function(SeedAccess access)? before,
+  SeedAccess? access,
 }) async {
   final opened = await startNext(
     tester,
@@ -56,6 +57,7 @@ Future<(HubController, SeedAccess)> startToday(
     size: size,
     change: change,
     before: before,
+    using: access,
   );
   await openPage(tester, 'home');
   await settleRows(tester);

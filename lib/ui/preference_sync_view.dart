@@ -4,7 +4,7 @@ import '../app/controller.dart';
 import '../core/preferences.dart';
 import 'views.dart' show timeLabel;
 
-/// 好み（ピン留めと並び順・メモのひな形・文脈かごの上限）をほかの端末とそろえるかを選ぶ。Vaultごとに選ぶ。
+/// 好み（ピン留めと並び順・メモのひな形・文脈かごの上限）と今日の3つを、ほかの端末とそろえるかを選ぶ。Vaultごとに選ぶ。
 Future<void> showPreferenceSync(BuildContext context, HubController c) async {
   var busy = false;
   String? problem;
@@ -12,7 +12,8 @@ Future<void> showPreferenceSync(BuildContext context, HubController c) async {
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, setState) {
-        final enabled = c.preferenceSyncEnabled;
+        final enabled = c.preferenceSyncEnabled,
+            groups = c.preferenceSyncGroups;
         final shared = c.repository?.sharedPreferences ?? const {};
         Future<void> run(Future<void> Function() action) async {
           setState(() {
@@ -39,11 +40,19 @@ Future<void> showPreferenceSync(BuildContext context, HubController c) async {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${preferenceGroups.map((g) => preferenceGroupLabels[g]).join('・')}を、同じVaultを使うほかの端末（MacとAndroid）とそろえます。'
+                    '${groups.map((g) => preferenceGroupLabels[g]).join('・')}を、同じVaultを使うほかの端末（MacとAndroid）とそろえます。'
                     '変えたときに保存してMac miniへ送り、Mac miniがまとまりごとに新しい方を残します。ほかの端末は読み込んだときに取り込みます。'
                     '既読・ウインドウ・通知・APIキーのような、この端末だけの設定は送りません。',
                     style: const TextStyle(fontSize: 13, height: 1.6),
                   ),
+                  if (groups.contains(todayGroup)) ...[
+                    const SizedBox(height: 8),
+                    const Text(
+                      '今日の3つは、2台で別々に選ぶと、あとから選んだほうの3つになります（1つずつは混ぜません）。',
+                      key: Key('preference-sync-today'),
+                      style: TextStyle(fontSize: 13, height: 1.6),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   if (!c.preferenceSyncSupported && !enabled)
                     const Text(
@@ -52,7 +61,7 @@ Future<void> showPreferenceSync(BuildContext context, HubController c) async {
                     )
                   else if (enabled) ...[
                     const Text('このVaultでは、ほかの端末とそろえています。'),
-                    for (final g in preferenceGroups)
+                    for (final g in groups)
                       if (shared[g] case final entry?)
                         Text(
                           '${preferenceGroupLabels[g]}: ${timeLabel(entry.updatedAt)}の変更',

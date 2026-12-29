@@ -147,6 +147,7 @@ class _HubShellState extends State<HubShell> {
       onShow: _startAutoReloadTimer,
       // Macはウインドウを閉じても動き続け、ドックに件数を出し続けるため、間隔を空けて確かめ続ける。
       onHide: () {
+        c.flushPreferences();
         if (c.access.dockBadgeSupported) {
           _startAutoReloadTimer(hidden: true);
         } else {
@@ -201,18 +202,24 @@ class _HubShellState extends State<HubShell> {
   bool get _canAnnounce =>
       mounted && !c.loading && !c.saving && !c.composing && !noticeHeld.value;
 
-  /// 自動の知らせ（反映を待っていた「元に戻す」と、足した問いの「選択肢を並べる」と、この端末から保存したメモの進み具合）を1つ出す。
+  /// 自動の知らせ（反映を待っていた「元に戻す」と、足した問いの「選択肢を並べる」と、ほかの端末で替わった今日の3つと、この端末から
+  /// 保存したメモの進み具合）を1つ出す。
   /// 操作の結果の案内より先に取り出して消してしまわないよう、描いた後にもう一度確かめてから取り出す。
   void _announce() {
     if (_announcing || !_canAnnounce) return;
-    if (!c.hasReversalOffer && !c.hasOptionsOffer && !c.hasCaptureNotices) {
+    if (!c.hasReversalOffer &&
+        !c.hasOptionsOffer &&
+        !c.todayReplaced &&
+        !c.hasCaptureNotices) {
       return;
     }
     _announcing = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _announcing = false;
       if (!_canAnnounce) return;
-      if (!_offerReversal() && !_offerOptions()) _announceCaptures();
+      if (!_offerReversal() && !_offerOptions() && !_announceToday()) {
+        _announceCaptures();
+      }
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
@@ -276,6 +283,25 @@ class _HubShellState extends State<HubShell> {
           editItemOptions(context, c, offer.projectId, now);
         },
       ),
+    );
+    return true;
+  }
+
+  /// この端末で今日の3つに選んでいたものが、ほかの端末で後から選んだものに替わったことを知らせる。出したらtrue。
+  bool _announceToday() {
+    if (!c.takeTodayReplaced()) return false;
+    notice(
+      context,
+      '今日の3つが、ほかの端末であとから選んだものに替わりました。',
+      automatic: true,
+      action: page == 'home'
+          ? null
+          : (
+              label: hubPageTitles['home']!,
+              onPressed: () {
+                if (idle && c.repository != null) show('home');
+              },
+            ),
     );
     return true;
   }
