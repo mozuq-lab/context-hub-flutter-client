@@ -255,7 +255,7 @@ extension HubPeriods on HubViewState {
       sectionHeading(
         'ひとこと',
         key: const Key('period-note'),
-        note: '次の${isYearPeriod(period) ? '年' : '月'}のふりかえりを開くと、先頭に出ます。AIの整理には使いません。',
+        note: '次の${isYearPeriod(period) ? '年' : '月'}のふりかえりを開くと、先頭に出ます。AIの読み取りには使いません。',
       ),
       if (note != null)
         Card(

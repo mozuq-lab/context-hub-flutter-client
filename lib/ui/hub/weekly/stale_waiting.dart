@@ -9,7 +9,7 @@ extension HubWeeklyStaleWaiting on HubViewState {
     final stale = weeklyStaleProjects;
     body.add(
       Text(
-        '${review.projectStaleDays}日を超えて新しいメモがなく、その間に繰り返しの完了もない進行中のプロジェクトです。次の一手を足して続けるか、休み・完了にしてください。',
+        '${review.projectStaleDays}日を超えて新しいメモがなく、その間に繰り返しの完了もない進行中のプロジェクトです。次の一手を足して続けるか、休みにするか、終わりにしてください。',
         style: const TextStyle(fontSize: 12),
       ),
     );

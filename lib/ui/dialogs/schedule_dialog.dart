@@ -236,7 +236,7 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
               ),
               const SizedBox(height: 14),
               const Text(
-                '日付はMac miniが処理すると現状とHOMEに反映されます。原文とAIの読み取り結果は変わりません。',
+                'Mac miniで処理されると反映されます。元のメモと、AIの読み取りは変わりません。',
                 style: TextStyle(fontSize: 12),
               ),
             ],

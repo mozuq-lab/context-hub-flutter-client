@@ -193,7 +193,7 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
                     helperText:
                         '${selected == 'paused' ? 'どこまで進めたか・どこからまた始めるかなど。' : 'どうなったか・次に活かすことなど。'}'
                         '${widget.noteLimits!.maxLines}行・${widget.noteLimits!.maxChars}文字まで。'
-                        'プロジェクトの画面と経緯に出し、整理用のモデルへは渡しません。',
+                        'プロジェクトの画面と経緯に出します。メモを読み取るAIには渡しません。',
                     helperMaxLines: 3,
                     errorText: noteError,
                   ),

@@ -53,15 +53,15 @@ extension HubProjectPage on HubViewState {
               ),
               const SizedBox(height: 6),
               Text(
-                '現状の自動で作られる部分が手で書き換えられているため、${timeLabel(project.generatedAt)}の生成から更新されていません。'
-                '下の内容は止まった時点のものです${conflict.count > 1 ? '（新しい版の退避${conflict.count}件）' : ''}。',
+                '自動で作られる部分が手で書き換えられているため、${timeLabel(project.generatedAt)}から更新されていません。'
+                '下の内容は、止まったときのものです${conflict.count > 1 ? '（作り直した版が${conflict.count}件、別に残してあります）' : ''}。',
                 style: const TextStyle(fontSize: 13, height: 1.6),
               ),
               const SizedBox(height: 10),
               Text(
                 lines.isEmpty
                     ? '手で変えた行は見つかりませんでした（行の削除や並べ替えだけの可能性があります）。'
-                    : '手で変えた行${conflict.comparedWithGenerated ? '' : '（最新の生成版との違い。生成側の変化も含みます）'}:',
+                    : '手で変えた行${conflict.comparedWithGenerated ? '' : '（最新のAIの版との違いです。AIの側で変わったところも含みます）'}:',
                 style: Theme.of(context).textTheme.labelLarge
                     ?.copyWith(fontSize: 13),
               ),
@@ -80,7 +80,7 @@ extension HubProjectPage on HubViewState {
                 ),
               const SizedBox(height: 12),
               if (requested)
-                const NoticeBox('生成版に戻す依頼を送りました。Mac miniで処理されると最新の現状が表示されます。')
+                const NoticeBox('AIの版に戻す依頼を送りました。Mac miniで処理されると最新の現状が表示されます。')
               else
                 OutlinedButton.icon(
                   key: const Key('conflict-resolve'),
@@ -88,7 +88,7 @@ extension HubProjectPage on HubViewState {
                       ? null
                       : () => resolveConflict(project, conflict),
                   icon: const Icon(Icons.restore, size: 18),
-                  label: const Text('生成版に戻す'),
+                  label: const Text('AIの版に戻す'),
                 ),
             ],
           ),
@@ -293,7 +293,7 @@ extension HubProjectPage on HubViewState {
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: NoticeBox(
-            '$projectStaleDays日を超えて新しいメモがなく、その間に繰り返しの完了もありません。続けるか、休み・完了にするかを決めてください。${project.outcomeLines.isEmpty ? '' : '\nどうなったら終わりか: ${project.outcomeLines.join(' / ')}'}',
+            '$projectStaleDays日を超えて新しいメモがなく、その間に繰り返しの完了もありません。続けるか、休みにするか、終わりにするかを決めてください。${project.outcomeLines.isEmpty ? '' : '\nどうなったら終わりか: ${project.outcomeLines.join(' / ')}'}',
             key: const Key('project-stale'),
           ),
         ),
@@ -629,7 +629,10 @@ extension HubProjectPage on HubViewState {
               (section.$1 != 'open' || project.pendingQuestions.isEmpty))
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 14),
-              child: Text('まだAIが読み取っていません。', style: theme.textTheme.bodySmall),
+              child: Text(
+                project.generatedAt == null ? 'まだAIが読み取っていません。' : 'いまは、ありません。',
+                style: theme.textTheme.bodySmall,
+              ),
             ),
           // 本人が書いた現在地は、NOWと同じ位置（書いた日と作業要約の日の新しいほうが上）に1つにまとめて示す。
           for (final (i, entry) in project.sections[section.$1]!.indexed)
@@ -689,7 +692,7 @@ extension HubProjectPage on HubViewState {
       if (project.excludedItems.isNotEmpty) ...[
         sectionHeading(
           '外したこと',
-          note: '「もうやらない」「決めなくてよい」や、AIの読み違いで外したものです。「片付けたこと」には数えません。理由と一言は、次からの読み取りでAIへ渡します。',
+          note: '「もうやらない」「決めなくてよい」や、AIの読み違いで外したものです。「片付けたこと」とは分けて並べます。理由と一言は、次からの読み取りでAIへ渡します。',
         ),
         Card(
           key: const Key('excluded-items'),
@@ -728,7 +731,7 @@ extension HubProjectPage on HubViewState {
       if (project.drafts.isNotEmpty) ...[
         sectionHeading(
           'コミット履歴の下書き',
-          note: '設定したリポジトリのコミット件名から作った下書きです。本文を確かめて直し、メモとして保存するか、見送ってください。',
+          note: '設定したリポジトリのコミット件名から作った下書きです。文を直してメモとして保存するか、「送らない」で片付けてください。',
         ),
         for (final draft in project.drafts)
           Card(
@@ -766,7 +769,7 @@ extension HubProjectPage on HubViewState {
                         TextButton(
                           key: Key('draft-dismiss-${draft.id}'),
                           onPressed: busy ? null : () => dismissDraft(draft),
-                          child: const Text('見送る'),
+                          child: const Text('送らない'),
                         ),
                       ],
                     ),

@@ -488,7 +488,7 @@ void main() {
           (i) => i.id == stale.requestId,
         );
         expect(refused.state, 'rejected');
-        expect(refused.detail, contains('確認した後にプロジェクト定義が変わっていました'));
+        expect(refused.detail, startsWith('確かめた後に、別の端末などで内容が変わっていました。'));
         expect(changed.projects['hub-tool']!.merged, isFalse);
         expect(changed.projectMergeRequestIdFor('hub-tool'), isNull);
         expect(changed.projectMergeRequestIdFor('context-hub'), isNull);
@@ -525,7 +525,7 @@ void main() {
         expect(stopped.state, 'rejected');
         expect(
           stopped.detail,
-          'このプロジェクトは（context-hub）に統合済みのため、受け付けられませんでした。再読込して、統合先で操作してください。',
+          'このプロジェクトは「AI Context Hub」に統合してあるため、受け付けられませんでした。読み直して、統合先で操作してください。',
         );
         expect(after.projects['hub-tool']!.merged, isTrue);
         expect(after.projectStatusRequestIdFor('hub-tool'), isNull);

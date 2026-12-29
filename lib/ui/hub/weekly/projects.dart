@@ -46,7 +46,7 @@ extension HubWeeklyProjects on HubViewState {
         ];
     body.add(
       Text(
-        '進行中のプロジェクトを1つずつ確かめます。次の一手がなければ足すか、休み・完了にします。もとのメモから、次の一手は${review.nextStaleDays}日、「まだ決めていないこと」は${review.openStaleDays}日以上たった項目は、まだ続けるかを決めてください（期日・見直す日を付けた項目は除いています）。',
+        '進行中のプロジェクトを1つずつ確かめます。次の一手がなければ足すか、休みにするか、終わりにします。もとのメモから、次の一手は${review.nextStaleDays}日、「まだ決めていないこと」は${review.openStaleDays}日以上たった項目は、まだ続けるかを決めてください（期日・見直す日を付けた項目は除いています）。',
         style: const TextStyle(fontSize: 12),
       ),
     );

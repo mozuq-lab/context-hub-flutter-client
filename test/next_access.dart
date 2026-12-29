@@ -100,8 +100,10 @@ class SeedAccess extends MemoryUIAccess {
         'path': path,
         'file_hash': digest(requests[id]!),
         'status': conflict ? 'conflict' : 'error',
-        'error': '項目が見つかりません',
-        'recorded_at': '2026-12-01T00:00:00Z',
+        // 本体は、断った理由があるとき（同じ内容なら受け付けない）だけ`reason`を書く。
+        'code': conflict ? '同じ依頼が別の内容で届きました。' : '項目が見つかりません。',
+        'updated_at': '2026-12-01T00:00:00Z',
+        if (!conflict) 'reason': {'code': 'item-missing'},
       }),
     };
   }

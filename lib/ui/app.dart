@@ -545,7 +545,7 @@ class _HubShellState extends State<HubShell> {
         actions: [
           if (c.location != null)
             IconButton(
-              tooltip: '再読込',
+              tooltip: '読み直す',
               onPressed: c.loading ? null : () => run(c.reload),
               icon: const Icon(Icons.refresh, size: 21),
             ),

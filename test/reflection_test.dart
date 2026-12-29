@@ -234,7 +234,9 @@ void main() {
       await tester.tap(find.byKey(const Key('nav-sync')));
       await tester.pumpAndSettle();
       expect(
-        find.text('受け付けられなかったものが1件あります。AIが読めなかったメモが1件あります。「確認」で、理由を読んでやり直せます。'),
+        find.text(
+          '受け付けられなかったものが1件あります。AIが読めなかったメモが1件あります。「確認」の先頭で、理由と、次にできることを確かめられます。',
+        ),
         findsOne,
       );
       await press(tester, find.byKey(const Key('sync-review')));
@@ -454,7 +456,7 @@ void main() {
       expect(find.textContaining('この端末には保存してあります。'), findsOne);
       await press(tester, find.byKey(const Key('sync-pending')));
       expect(panel, findsNothing);
-      expect(topTitle(tester), '反映待ち');
+      expect(topTitle(tester), '送ったものの一覧');
       expect(tester.takeException(), isNull);
     });
 
@@ -582,7 +584,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('ほか${all - 12}件'), findsOne);
       await press(tester, find.byKey(const Key('sync-more')));
-      expect(topTitle(tester), '反映待ち');
+      expect(topTitle(tester), '送ったものの一覧');
       expect(tester.takeException(), isNull);
     });
   });

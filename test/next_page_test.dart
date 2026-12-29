@@ -422,7 +422,7 @@ void main() {
       expect(tester.widget<TextField>(field).controller!.text, '次に足したいこと');
       expect(access.requests, hasLength(1));
       await press(tester, find.byKey(const Key('notice-intake')));
-      expect(topTitle(tester), '反映待ち');
+      expect(topTitle(tester), '送ったものの一覧');
       expect(tester.takeException(), isNull);
     });
 
@@ -951,9 +951,9 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('上の帯に再読込の印がない「次の一手」では、下へ引いて読み直す', (tester) async {
+    testWidgets('上の帯に読み直す印がない「次の一手」では、下へ引いて読み直す', (tester) async {
       final (_, access) = await startNext(tester, seeds, size: _phone);
-      expect(find.byTooltip('再読込'), findsNothing);
+      expect(find.byTooltip('読み直す'), findsNothing);
       access.files = nextVault(const [Seed('掲示の文面を決める'), Seed('椅子を借りる')]);
       await tester.fling(find.text('掲示の文面を決める'), const Offset(0, 400), 1000);
       await tester.pumpAndSettle();

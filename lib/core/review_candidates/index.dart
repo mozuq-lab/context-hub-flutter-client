@@ -133,7 +133,7 @@ extension ReviewRepositoryIndex on ReviewRepository {
                     reflected: false,
                     warnings: [
                       ...c.warnings,
-                      '候補・根拠・判断・反映先が未同期か変更されています。同期して再読込してください。',
+                      'この候補の記録がそろっていません（同期の途中か、後から変わったのかもしれません）。同期の後に読み直してください。',
                     ],
                   ),
           );

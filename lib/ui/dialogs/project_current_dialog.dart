@@ -111,7 +111,7 @@ class _ProjectCurrentDialogState extends State<ProjectCurrentDialog> {
               ),
               const SizedBox(height: 10),
               Text(
-                '日付を付けて「現在地」に載せます。次の一手と「まだ決めていないこと」は変えません。AIは書き換えず、整理のモデルにも渡しません。前に書いた現在地は経緯に残ります。',
+                '日付を付けて「現在地」に載せます。次の一手と「まだ決めていないこと」は変えません。AIは書き換えず、メモを読み取るAIにも渡しません。前に書いた現在地は経緯に残ります。',
                 style: noteStyle(context),
               ),
             ],

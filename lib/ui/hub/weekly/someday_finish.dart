@@ -18,7 +18,7 @@ extension HubWeeklySomedayFinish on HubViewState {
         ),
         const SizedBox(height: 4),
         const Text(
-          '休みにしたときや見直したときに決めた日が来ました。また始める・まだ休む・完了にするを選んでください。',
+          '休みにしたときや見直したときに決めた日が来ました。また始める・まだ休む・終わりにするのどれかを選んでください。',
           style: TextStyle(fontSize: 12),
         ),
         const SizedBox(height: 8),

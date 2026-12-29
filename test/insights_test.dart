@@ -129,8 +129,8 @@ void main() {
       expect(timeout.failure, '応答待ちの時間切れ');
       expect(timeout.items, hasLength(expected['total']));
       expect(read('interrupted').failure, '実行が途中で止まった');
-      // このアプリの知らない理由は、本体のHOMEへ案内する。
-      expect(read('quota-exceeded').failure, '理由は本体のHOMEで確認');
+      // このアプリの知らない理由は、本体が書くHOME.mdへ案内する。
+      expect(read('quota-exceeded').failure, 'くわしい理由は「HOME.md」に');
       // 本体がモデルの障害の後に書いた一覧。
       final failed = HubRepository(VaultSnapshot(inState('failed')));
       expect(failed.warnings, isEmpty);

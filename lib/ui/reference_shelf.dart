@@ -164,7 +164,7 @@ class _EntryCard extends StatelessWidget {
         '編集済み',
       if (projectId != null &&
           (entry.project == null || !ids.contains(entry.project)))
-        '関連候補（AI推定）',
+        'AIの推測で関連',
     ];
     return Card(
       child: Padding(

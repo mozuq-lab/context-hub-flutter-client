@@ -559,7 +559,7 @@ void main() {
         final repo = HubRepository(fixture(out));
         final status = repo.intake.firstWhere((i) => i.id == saved.requestId);
         expect(status.state, 'accepted');
-        expect(status.detail, '「違う」をMac miniが反映しました。');
+        expect(status.detail, '「返事ではない」をMac miniが反映しました。');
         // 受け付けた後も、同期した一覧にまだ候補が残っていれば反映待ちとして示し、候補は出さない。
         final stale = HubRepository(
           fixture({

@@ -84,13 +84,13 @@ extension _CaptureRelated on _CaptureDialogState {
   Widget _relatedRow(HubRepository repo, RelatedRecord hit) {
     final owner = hit.owner == null ? null : repo.projects[hit.owner];
     final inferred = hit.related.where((id) => id != hit.owner);
-    // 本人が指定したプロジェクトは、まだ同期されていなくてもAI推定とは書かない。
+    // 本人が指定したプロジェクトは、まだ同期されていなくても、AIの推測とは書かない。
     final where = owner != null
         ? owner.title
         : hit.owner != null
         ? hit.owner!
         : inferred.isNotEmpty
-        ? '${repo.projects[inferred.first]?.title ?? inferred.first}（AI推定）'
+        ? '${repo.projects[inferred.first]?.title ?? inferred.first}（AIの推測）'
         : 'プロジェクト未定';
     final canUseProject =
         owner != null &&

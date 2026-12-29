@@ -233,7 +233,7 @@ extension HubMetricsExcerpts on HubViewState {
     return [
       sectionHeading(
         '抜き書き（${entries.length}件）',
-        note: '自分で記録から残した文です。AIの整理とNOWには使いません。',
+        note: '自分で記録から残した文です。AIの読み取りにも、AIに渡す文章にも使いません。',
       ),
       Card(
         key: const Key('project-excerpts'),

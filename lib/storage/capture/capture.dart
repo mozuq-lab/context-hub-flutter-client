@@ -246,7 +246,7 @@ extension CaptureServiceCapture on CaptureService {
                 (from.key != null &&
                     !RegExp(r'^[a-f0-9]{64}$').hasMatch(from.key!))))) {
       throw const FormatException(
-        '行動は1行・$actionTextChars文字以内で入力し、プロジェクトを選んでください。',
+        'やることは1行・$actionTextChars文字以内で入力し、プロジェクトを選んでください。',
       );
     }
     return _saveRequest(
@@ -353,7 +353,7 @@ extension CaptureServiceCapture on CaptureService {
     }
     final raw = await access.readRequest(location, requestId);
     if (raw == null) {
-      throw StateError('編集する前のメモが見当たりません。再読込して確かめてください。');
+      throw StateError('編集する前のメモが見当たりません。読み直して確かめてください。');
     }
     final old = parseMarkdown(raw).meta;
     if (old['request_id'] != requestId ||

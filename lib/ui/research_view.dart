@@ -82,7 +82,7 @@ class _ResearchPanelState extends State<ResearchPanel> {
   void openInput(String inputId) {
     final record = c.repository?.inputRecord(inputId);
     if (record == null) {
-      notice(context, 'この記録はまだこの端末に届いていません。同期後に再読込してください。');
+      notice(context, 'この記録はまだこの端末に届いていません。同期の後に読み直してください。');
       return;
     }
     widget.onRecord(record.id);

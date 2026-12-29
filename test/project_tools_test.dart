@@ -240,8 +240,8 @@ void main() {
         contains('サンプルの検索を確認する。'),
       );
       final item = synced.intake.firstWhere((i) => i.id == saved.requestId);
-      expect(item.title, '現状を生成版に戻す依頼: AI Context Hub');
-      expect(item.detail, contains('生成版に戻しました'));
+      expect(item.title, '現状をAIの版に戻す依頼: AI Context Hub');
+      expect(item.detail, contains('AIの版に戻しました'));
       final memo = synced.records.values.where(
         (r) => r.kind == 'memo' && r.body.contains('サンプルの検索は手で確認済み。'),
       );
@@ -266,7 +266,7 @@ void main() {
     }
   });
 
-  test('受付失敗の理由を、作成と生成版に戻す依頼に合わせた文で示す', () {
+  test('受け付けられなかった作成の理由を、重なったプロジェクトの名前で示す', () {
     final files = fixtureFiles();
     const id = 'REQ-0123456789abcdef0123456789abcdef', path = 'Input/$id.md';
     final raw = encodePacket({
@@ -294,7 +294,7 @@ void main() {
     final repo = HubRepository(fixture(files));
     final item = repo.intake.firstWhere((i) => i.id == id);
     expect(item.state, 'rejected');
-    expect(item.detail, contains('（context-hub）と重なる'));
+    expect(item.detail, contains('プロジェクト「AI Context Hub」と重なる'));
     expect(repo.pendingProjectCreations, isEmpty);
   });
 
@@ -333,7 +333,7 @@ void main() {
         .map(parseMarkdown)
         .firstWhere((d) => d.meta['operation'] == 'conflict-resolve');
     expect(resolve.meta['target'], nowPath);
-    expect(find.textContaining('生成版に戻す依頼を送りました'), findsOneWidget);
+    expect(find.textContaining('AIの版に戻す依頼を送りました'), findsOneWidget);
 
     await openPage(tester, 'projects');
     await tapShown(tester, find.byKey(const Key('new-project')));

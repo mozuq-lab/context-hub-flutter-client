@@ -323,7 +323,7 @@ class SyncPanel extends StatelessWidget {
                     '受け付けられなかったものが${now.refused.length}件あります。',
                   if (now.unread.isNotEmpty)
                     'AIが読めなかったメモが${now.unread.length}件あります。',
-                  '「確認」で、理由を読んでやり直せます。',
+                  '「確認」の先頭で、理由と、次にできることを確かめられます。',
                 ].join(),
                 color: look.ink,
               ),

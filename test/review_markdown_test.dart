@@ -416,7 +416,7 @@ void main() {
         (i) => i.adoptedTarget?.scope == 'global',
       );
       await show(t, ReviewContent(controller: c, item: item));
-      expect(find.text('使う場所: すべての作業（共通）'), findsOneWidget);
+      expect(find.text('使う場所: すべてのメモ'), findsOneWidget);
       expect(find.textContaining('使う場所のID'), findsNothing);
     });
 

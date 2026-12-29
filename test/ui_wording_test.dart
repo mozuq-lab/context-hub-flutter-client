@@ -8,7 +8,7 @@ import 'package:context_hub_client/ui/views.dart'
     show intakeNextStep, intakeStateLabel;
 
 void main() {
-  test('保存と反映は、保存済み → Mac miniが受け取り済み → 反映済み／失敗 の段階で示す', () {
+  test('送ったものは、保存済み → Mac miniが受け取り済み → 反映済み／失敗 の段階で示す', () {
     expect(intakeStateLabel('waiting'), startsWith('保存済み'));
     expect(intakeStateLabel('accepted'), startsWith('Mac miniが受け取り済み'));
     expect(intakeStateLabel('organized'), '反映済み');
@@ -19,14 +19,14 @@ void main() {
     }
     expect(intakeNextStep('waiting', removable: true), isNull);
     expect(intakeNextStep('organized', removable: true), isNull);
-    // 「取り下げる」が出ない依頼（ほかの端末の分）では、この画面の「取り下げる」を案内しない。
+    // 「片付ける」が出ない依頼（ほかの端末の分）では、この画面の「片付ける」を案内しない。
     expect(
       intakeNextStep('rejected', removable: true),
-      contains('この依頼は「取り消す」で'),
+      contains('この依頼は「片付ける」で'),
     );
     expect(
       intakeNextStep('rejected', removable: false),
-      contains('保存した端末の「取り消す」で'),
+      contains('保存した端末の「片付ける」で'),
     );
   });
 

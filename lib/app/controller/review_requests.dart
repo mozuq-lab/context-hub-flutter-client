@@ -18,7 +18,7 @@ extension HubControllerReviewRequests on HubController {
         saving ||
         error != null ||
         captureWarning != null) {
-      throw StateError('保存先と候補を先に再読込してください。');
+      throw StateError('先にVaultを読み直してください。');
     }
     final fresh = await _readAll(vaultTarget);
     if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
@@ -215,7 +215,7 @@ extension HubControllerReviewRequests on HubController {
         saving ||
         captureWarning != null ||
         error != null) {
-      throw StateError('保存先と候補を先に再読込してください。');
+      throw StateError('先にVaultを読み直してください。');
     }
     saving = true;
     _changed();

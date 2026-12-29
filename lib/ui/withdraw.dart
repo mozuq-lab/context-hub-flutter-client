@@ -7,10 +7,14 @@ import 'notice.dart';
 import 'parts.dart';
 import 'undo.dart';
 
-/// この端末が保存した、まだ受け取られていない依頼を1件取り消す。取り消せたらtrue。
+/// 依頼を消す操作の名前。受け付けられなかった依頼は、もう効いていないので、取り消すのではなく「片付ける」。
+String withdrawVerb(IntakeStatus status) => _refused(status) ? '片付ける' : '取り消す';
+bool _refused(IntakeStatus status) => status.state == 'rejected';
+
+/// この端末が保存した、まだ受け取られていない（または、受け付けられなかった）依頼を1件取り消す。取り消せたらtrue。
 ///
 /// 書いた文ごと消える依頼（[IntakeStatus.written]）は、確かめてから消す。印や日付だけの依頼は、同じ操作をやり直せるので、すぐに消す。
-/// [listed]は「反映待ち」の画面から押したとき。いつも確かめる。
+/// [listed]は「送ったものの一覧」から押したとき。いつも確かめる。
 /// [undone]は、取り消せた後に行うこと（書いた文を欄へ戻すなど）。渡したときは、失うものがないので、確かめない。文を返すと、
 /// 既定の案内の代わりに出す。取り消す間にVaultが切り替わっていても呼ぶ（`requestNotice`の`undone`と同じ）。
 ///
@@ -60,16 +64,19 @@ Future<bool> _withdraw(
 }) => c.holdRewrites(() async {
   final root = Navigator.of(context, rootNavigator: true).context;
   final vault = c.location?.identity;
+  final refused = requests.every(_refused);
   if (listed || undone == null && requests.any((s) => s.written)) {
     final yes = await showDialog<bool>(
       context: root,
       builder: (dialog) => HubAlertDialog(
-        title: const Text('取り消しますか'),
+        title: Text(refused ? '片付けますか' : '取り消しますか'),
         onClose: () => Navigator.pop(dialog, false),
         content: SizedBox(
           width: 520,
           child: Text(
-            listed
+            refused
+                ? '$about\n\nこの依頼は、受け付けられませんでした。片付けると、書いた文や添えたファイルも消えます。'
+                : listed
                 ? '$about\n\nこの端末が保存した依頼のファイル（添えたファイルを含む）を消します。同期で削除がMac miniへ伝わる前に受け付けられた場合は間に合わず、「取り消した依頼」にそう示します。'
                 : '$about\n\n書いた文や添えたファイルも消えます。先にMac miniが受け取っていたときは取り消せず、「反映待ち」にそう示します。',
           ),
@@ -82,7 +89,7 @@ Future<bool> _withdraw(
           FilledButton(
             key: const Key('confirm-action'),
             onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('取り消す'),
+            child: Text(refused ? '片付ける' : '取り消す'),
           ),
         ],
       ),
@@ -111,7 +118,7 @@ Future<bool> _withdraw(
       root,
       done < all
           ? '$all件のうち$done件だけを取り消しました。残りは、Mac miniが既に受け取っています。'
-          : said ?? '取り消しました。',
+          : said ?? (refused ? '片付けました。' : '取り消しました。'),
     );
     return true;
   }

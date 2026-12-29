@@ -32,7 +32,7 @@ extension HubRepositoryFolds on HubRepository {
   List<FoldedRow> _readFolds(String path, Object? raw) {
     final rows = FoldedRow.parseAll(raw);
     if (raw is List && rows.length < raw.take(2000).length) {
-      warnings.add('$path: まとめた似た行の記録のうち${raw.take(2000).length - rows.length}件を読めませんでした。同期後に再読込してください。');
+      warnings.add('$path: まとめた似た行の記録のうち${raw.take(2000).length - rows.length}件を読めませんでした。同期の後に読み直してください。');
     }
     return rows;
   }

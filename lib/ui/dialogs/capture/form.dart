@@ -108,7 +108,7 @@ extension _CaptureForm on _CaptureDialogState {
         padding: const EdgeInsets.only(bottom: 12),
         child: fieldNote(
           context,
-          'AIが書いた作業の報告を貼るときの種類です。AIの自己報告（未検証）として読み取り、プロジェクトの現在地・次の一手の材料にします。',
+          'AIが書いた作業の報告を貼るときの種類です。AIの報告（未検証）として読み取り、プロジェクトの現在地・次の一手の材料にします。',
           key: const Key('memo-kind-note'),
           top: 0,
         ),

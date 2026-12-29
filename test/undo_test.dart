@@ -547,7 +547,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(undo, findsNothing);
     expect(c.hasCaptureNotices, isFalse);
-    expect(find.widgetWithText(SnackBarAction, '反映待ち'), findsOneWidget);
+    expect(find.widgetWithText(SnackBarAction, '送ったものの一覧'), findsOneWidget);
   });
 
   testWidgets('「元に戻す」の案内は、Vaultを切り替えた後に押しても別のVaultへ書かない', (tester) async {
@@ -619,7 +619,9 @@ void main() {
         'path': 'Input/$id.md',
         'file_hash': digest(raw),
         'status': 'error',
-        'error': '項目が見つかりません',
+        'code': '項目が見つかりません。',
+        'updated_at': '2026-12-01T00:00:00Z',
+        'reason': {'code': 'item-missing'},
       }),
     };
     await c.reload();

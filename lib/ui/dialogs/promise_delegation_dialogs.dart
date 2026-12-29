@@ -155,7 +155,7 @@ class _PromiseDialogState extends State<PromiseDialog> {
               ),
               const SizedBox(height: 12),
               Text(
-                '人から頼まれて、自分が返すものです。「次の一手」の「頼まれたこと」にまとまり、登録した人ならその人の画面の先頭にも載ります。返すと言った日は「期日を付ける」で付けてください。相手はNOW（別のAIに渡す文章）には載りません。',
+                '人から頼まれて、自分が返すものです。「次の一手」の「頼まれたこと」にまとまり、登録した人ならその人の画面の先頭にも載ります。返すと言った日は「期日を付ける」で付けてください。相手の名前は、AIに渡す文章には載りません。',
                 style: noteStyle(context),
               ),
             ],
@@ -279,7 +279,7 @@ class _DelegationDialogState extends State<DelegationDialog> {
                   labelText: '頼むときのひとこと（任意）',
                   hintText: '例: 候補を3つ挙げて比べる',
                   helperText:
-                      '任されたAIがMCPで読みます。NOWの本文と整理用のモデルへ渡す資料には載りません。パスワードなどは書かないでください。',
+                      '任されたAIだけが読みます。AIに渡す文章にも、メモを読み取るAIに渡す資料にも載りません。パスワードなどは書かないでください。',
                   helperMaxLines: 3,
                   errorText: noteProblem,
                 ),

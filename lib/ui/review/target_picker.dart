@@ -18,7 +18,7 @@ extension _ReviewDetailTargets on _ReviewDetailState {
           NoticeBox(
             review.due
                 ? '見直す時期です（$since）。今も同じ考えか確かめてください。続けるなら「まだ有効」、やめるなら「使うのをやめる」を押してください。'
-                : '$since。${review.reviewDays}日を過ぎるとHOMEの「見直す方針」に出ます。',
+                : '$since。${review.reviewDays}日を過ぎると、一覧に「見直す時期」と出ます。',
             key: const Key('policy-review-state'),
           ),
           const SizedBox(height: 8),
@@ -111,12 +111,12 @@ extension _ReviewDetailTargets on _ReviewDetailState {
             return DropdownMenuEntry(
               value: e.key,
               label: t.scope == 'global'
-                  ? 'すべての作業（共通）'
+                  ? 'すべてのメモ'
                   : '${p?['title'] ?? t.projectId}${s == null
                         ? ''
                         : s['source'] == 'explicit'
                         ? ' · 元のメモで指定'
-                        : ' · AIの推定'}',
+                        : ' · AIの推測'}',
             );
           }).toList(),
         ),

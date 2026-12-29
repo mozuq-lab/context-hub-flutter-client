@@ -172,7 +172,7 @@ void main() {
     );
     expect(
       repo.intake.firstWhere((i) => i.id == rejected).detail,
-      contains('（tanaka）と重なる'),
+      contains('「田中さん」と重なる'),
     );
     expect(
       repo.intake.firstWhere((i) => i.id == same).detail,

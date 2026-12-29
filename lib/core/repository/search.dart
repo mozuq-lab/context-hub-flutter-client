@@ -287,7 +287,7 @@ extension HubRepositorySearch on HubRepository {
       throw const FormatException('対象と文字数上限を確認してください。');
     }
     if (copyBlocked({id}) || _blocksContext(project)) {
-      throw const FormatException('欠損・整合性・訂正の反映を確認して再読込してください。');
+      throw const FormatException('読めない記録か、まだ届いていない記録があるため、AIに渡す文章を作れません。同期の後に読み直してください。');
     }
     _requireSecretPolicy();
     // 別AIへ渡す資料なので、秘密情報らしい文字列は伏せる（本体のcontextと同じ）。抜粋で値が途切れないよう、切る前に伏せる。
@@ -418,7 +418,7 @@ extension HubRepositorySearch on HubRepository {
     if (recordIds.isEmpty) throw const FormatException('かごに記録がありません。');
     // 資料に入るプロジェクトが決まる前でも、どれにも関係しうる問題があれば止める。
     if (copyBlocked(const {})) {
-      throw const FormatException('欠損・整合性・訂正の反映を確認して再読込してください。');
+      throw const FormatException('読めない記録か、まだ届いていない記録があるため、AIに渡す文章を作れません。同期の後に読み直してください。');
     }
     _requireSecretPolicy();
     String projectLabel(String id) => '${projects[id]?.title ?? id}（$id）';
@@ -503,7 +503,7 @@ extension HubRepositorySearch on HubRepository {
       }
       if (record.warnings.any((w) => w.contains('整合性'))) {
         throw FormatException(
-          '「${record.title}」の整合性を確認できません。かごから外すか、同期後に再読込してください。',
+          '「${record.title}」を確かめられません（同期の途中か、壊れているかもしれません）。かごから外すか、同期の後に読み直してください。',
         );
       }
       final owner = RegExp(r'^10_projects/([^/]+)/knowledge/')
@@ -556,7 +556,7 @@ extension HubRepositorySearch on HubRepository {
     }
     // 資料に入るプロジェクト（方針・帰属・関連候補）のフォルダーの問題も止める。
     if (copyBlocked({...policyProjects, ...scope})) {
-      throw const FormatException('欠損・整合性・訂正の反映を確認して再読込してください。');
+      throw const FormatException('読めない記録か、まだ届いていない記録があるため、AIに渡す文章を作れません。同期の後に読み直してください。');
     }
     // 別AIへ渡す資料なので、contextと同じく秘密情報らしい文字列は伏せる。本文は記録ごとに伏せる。
     final policy = secretPolicy.redact(
@@ -603,7 +603,7 @@ extension HubRepositorySearch on HubRepository {
   String vaultContext({int maxChars = 6000}) {
     if (maxChars < 200) throw const FormatException('文字数上限を確認してください。');
     if (copyBlocked()) {
-      throw const FormatException('欠損・整合性・訂正の反映を確認して再読込してください。');
+      throw const FormatException('読めない記録か、まだ届いていない記録があるため、AIに渡す文章を作れません。同期の後に読み直してください。');
     }
     _requireSecretPolicy();
     final policy =

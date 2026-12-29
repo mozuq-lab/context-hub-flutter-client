@@ -61,7 +61,7 @@ extension HubRepositoryWaitReplies on HubRepository {
         item.detail = 'Mac miniが受け取り済み。「返事が来たかも」の一覧の同期を待っています。';
       }
     } else if (item.state == 'accepted') {
-      item.detail = '「違う」をMac miniが反映しました。';
+      item.detail = '「返事ではない」をMac miniが反映しました。';
     }
   }
 }

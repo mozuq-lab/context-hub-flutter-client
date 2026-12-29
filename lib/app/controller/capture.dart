@@ -474,7 +474,7 @@ extension HubControllerCapture on HubController {
         fresh = await _readAll(target);
       } catch (_) {
         throw StateError(
-          'Mac miniがこの依頼を受け付けていないかを確かめられないため、破棄できません。再読込してから、もう一度試してください。',
+          'Mac miniがこの依頼を受け付けていないかを確かめられないため、破棄できません。読み直してから、もう一度試してください。',
         );
       }
       if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
@@ -488,7 +488,7 @@ extension HubControllerCapture on HubController {
           fresh.files.containsKey(
             '90_system/intake-errors/${digest('Input/$requestId.md')}.json',
           )) {
-        throw StateError('Mac miniにこの依頼が届いています。破棄せずに、再読込して「反映待ち」を確かめてください。');
+        throw StateError('Mac miniにこの依頼が届いています。破棄せずに、読み直して「反映待ち」を確かめてください。');
       }
       await CaptureService(access, target).discard(operation);
       // 破棄した操作IDは使い回さない（同じ内容の次の依頼は、新しい操作IDで送る）。

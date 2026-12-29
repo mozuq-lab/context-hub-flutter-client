@@ -189,6 +189,56 @@ void main() {
     expect(said('書き直して送った'), findsOneWidget);
   });
 
+  testWidgets('受け付けられなかった依頼の「片付ける」は、書いた文が消えるときだけ確かめ、片付けたと知らせる', (t) async {
+    final (c, access) = await startConfirm(t);
+    final sent = await c.save(
+      const CaptureDraft(
+        operationId: '0b9f5c1e-6c0a-4a52-9a35-3b1d2a7f0c12',
+        text: '会場の下見に行く。',
+        kind: 'memo',
+        project: 'context-hub',
+      ),
+    );
+    access.refuse(sent.requestId);
+    await c.reload();
+    await settleCard(t);
+    // 送ったものの一覧でも、同じ名前で出す。
+    await openPage(t, 'intake');
+    expect(
+      find.descendant(
+        of: at('withdraw-${sent.requestId}'),
+        matching: find.text('片付ける'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('この依頼は「片付ける」で消せます。'), findsOneWidget);
+    await openPage(t, 'review');
+    await settleCard(t);
+    await press(t, at('confirm-clear'));
+    expect(find.text('片付けますか'), findsOneWidget);
+    expect(find.textContaining('書いた文や添えたファイルも消えます'), findsOneWidget);
+    await t.tap(find.text('やめる'));
+    await settleCard(t);
+    expect(access.requests.keys, [sent.requestId]);
+    await press(t, at('confirm-clear'));
+    await press(t, at('confirm-action'));
+    await settleCard(t);
+    expect(access.requests, isEmpty);
+    expect(noticeText(t), '片付けました。');
+
+    // 文を書いていない依頼は、失うものがないので、すぐに片付ける。
+    ScaffoldMessenger.of(t.element(at('confirm-card'))).clearSnackBars();
+    await answer(t, 'retry');
+    access.refuse(access.requests.keys.single);
+    await c.reload();
+    await settleCard(t);
+    await press(t, at('confirm-clear'));
+    await settleCard(t);
+    expect(find.text('片付けますか'), findsNothing);
+    expect(access.requests, isEmpty);
+    expect(noticeText(t), '片付けました。');
+  });
+
   testWidgets('3つ送った答えの1つが断られても、残りは取り消せて、取り消した件数を示す', (t) async {
     const memos = [
       ConfirmSeed.doneMemo,

@@ -93,7 +93,7 @@ void main() {
           .first,
     );
     await t.pumpAndSettle();
-    await t.tap(find.text('すべての作業（共通）').last);
+    await t.tap(find.text('すべてのメモ').last);
     await t.pumpAndSettle();
     await t.ensureVisible(find.byKey(const Key('review-approve')));
     await t.tap(find.byKey(const Key('review-approve')));
@@ -169,7 +169,7 @@ void main() {
           .first,
     );
     await t.pumpAndSettle();
-    await t.tap(find.text('すべての作業（共通）').last);
+    await t.tap(find.text('すべてのメモ').last);
     await t.pumpAndSettle();
     expect(canApprove(), isTrue);
     await t.pageBack();

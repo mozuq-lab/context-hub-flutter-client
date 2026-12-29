@@ -304,7 +304,7 @@ Map<String, String> _changed(
 }
 
 String _warning(String path, String field) =>
-    '$path: 形式・参照・整合性を確認できません（欄: $field）。同期後に再読込してください。';
+    '$path: 形式・参照・整合性を確認できません（欄: $field）。同期の後に読み直してください。';
 
 const _weekly = '90_system/weekly-review.json',
     _flow = '90_system/item-flow.json',

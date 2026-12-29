@@ -302,7 +302,7 @@ final _referenceMarkKind = _IntakeKind(
   words: (m, _) => _hasWords(m, const ['title']),
 );
 
-/// 整理に失敗したメモを1件だけやり直す依頼。
+/// AIが読めなかったメモを、1件だけもう一度読んでもらう依頼。
 final _organizeRetryKind = _IntakeKind(
   const ['organize-retry'],
   check: (repo, m, doc) => _require(
@@ -313,7 +313,7 @@ final _organizeRetryKind = _IntakeKind(
         (m['attempts'] as int) >= 1,
   ),
   title: (repo, read) =>
-      '整理のやり直しの依頼: ${repo._inputs[read.m['input_id']]?.title ?? read.m['input_id']}',
+      'もう一度読んでもらう依頼: ${repo._inputs[read.m['input_id']]?.title ?? read.m['input_id']}',
   resultInput: false,
   accept: (repo, read, r, ack, input) {
     _require(r['inputId'] == read.m['input_id']);
@@ -328,13 +328,13 @@ final _organizeRetryKind = _IntakeKind(
       final status = repo._inputs[inputId]?.status;
       if (!recorded) {
         repo._outstandingRetries[inputId] = item.id;
-        item.detail = 'Mac miniが受け取り済み。やり直しの記録の同期を待っています。';
+        item.detail = 'Mac miniが受け取り済み。受け取った記録の同期を待っています。';
       } else if (status == 'organized') {
-        item.detail = 'やり直した整理が終わりました。';
+        item.detail = 'AIが、もう一度読み終えました。';
       } else if (repo.organizeRetryQueued(inputId)) {
-        item.detail = 'Mac miniがやり直しを記録しました。次の整理でもう一度試します。';
+        item.detail = 'Mac miniが受け取りました。次に動いたときに、もう一度読みます。';
       } else {
-        item.detail = 'やり直した整理も失敗しました。理由を確かめてください。';
+        item.detail = 'もう一度読みましたが、今度も読めませんでした。メモを開くと、理由を確かめられます。';
       }
     }
   },

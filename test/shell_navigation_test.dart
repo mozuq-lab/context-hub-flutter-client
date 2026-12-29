@@ -315,7 +315,7 @@ void main() {
       await tester.runAsync(c.refreshQuietly);
       await tester.pumpAndSettle();
       await openIntake(tester);
-      expect(topTitle(tester), '反映待ち');
+      expect(topTitle(tester), '送ったものの一覧');
       final intakeItem = find.ancestor(
         of: find.textContaining('保存済み'),
         matching: find.byType(ListTile),
@@ -328,7 +328,7 @@ void main() {
       await tester.pumpAndSettle();
       // 開いた画面だけが閉じ、「反映待ち」の一覧はそのまま残る。
       expect(find.byType(AlertDialog), findsNothing);
-      expect(topTitle(tester), '反映待ち');
+      expect(topTitle(tester), '送ったものの一覧');
       expect(intakeItem, findsOneWidget);
       // 右上の閉じる（×）ボタンも、同じくその画面だけを閉じる。
       await tester.tap(intakeItem);
@@ -336,7 +336,7 @@ void main() {
       await tester.tap(find.byKey(const Key('dialog-close')));
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
-      expect(topTitle(tester), '反映待ち');
+      expect(topTitle(tester), '送ったものの一覧');
       expect(intakeItem, findsOneWidget);
       expect(tester.takeException(), isNull);
     });

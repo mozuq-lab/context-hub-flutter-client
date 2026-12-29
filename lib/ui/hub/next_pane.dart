@@ -1041,7 +1041,7 @@ extension HubNextPane on HubViewState {
     final item = row.item, look = HubLook.of(context);
     final edit = row.candidate && row.source != null
         ? HubLink(
-            '直してから確定',
+            '直してやることにする',
             key: const Key('pane-take-edit'),
             onPressed: busy || c.composing
                 ? null

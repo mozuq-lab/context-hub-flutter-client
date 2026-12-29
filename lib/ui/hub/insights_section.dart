@@ -154,12 +154,12 @@ extension HubInsights on HubViewState {
       if (insights.failure != null)
         failed(
           const Key('insights-failure'),
-          'AIが今週のメモをまとめるのに失敗しました（${insights.failure}）。${insights.items.isEmpty ? '' : '前の気づきを出しています。'}やり直し方は、VaultのHOME.mdの「失敗と競合」にあります。',
+          'AIが今週のメモをまとめるのに失敗しました（${insights.failure}）。${insights.items.isEmpty ? '' : '前の気づきを出しています。'}もう一度まとめる方法は、Vaultのフォルダーにある「HOME.md」の「失敗と競合」に書いてあります。',
         ),
       if (insights.recordProblems > 0)
         failed(
           const Key('insights-records'),
-          '気づきの記録に読めないものがあり、自動のまとめが止まっています。VaultのHOME.mdの「失敗と競合」で場所を確認してください。',
+          '気づきの記録に読めないものがあり、自動のまとめが止まっています。どの記録かは、Vaultのフォルダーにある「HOME.md」の「失敗と競合」に書いてあります。',
         ),
       if (insights.waiting > 0)
         Padding(

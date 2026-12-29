@@ -729,7 +729,7 @@ class HubController extends ChangeNotifier {
     final target = location, old = repository;
     final epoch = _epoch;
     if (target == null || old == null || loading || error != null) {
-      throw StateError('先にVaultを再読込してください。');
+      throw StateError('先にVaultを読み直してください。');
     }
     final fresh = await _readAll(target);
     if (epoch != _epoch || _disposed) {
@@ -751,7 +751,7 @@ class HubController extends ChangeNotifier {
         fresh.fingerprint != confirmed.fingerprint) {
       repository = HubRepository(confirmed);
       _changed();
-      throw StateError('コピーの確認中に同期された記録が変わりました。再読込して確認してください。');
+      throw StateError('コピーを確かめている間に、同期された記録が変わりました。内容を確かめてから、もう一度コピーしてください。');
     }
     return parsed;
   }

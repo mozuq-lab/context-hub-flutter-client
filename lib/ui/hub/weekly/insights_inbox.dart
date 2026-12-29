@@ -8,7 +8,7 @@ extension HubWeeklyInbox on HubViewState {
     body
       ..add(
         const Text(
-          'AIが今週のメモをまとめて読み直した気づきです。AIの推測なので、もとのメモを開いて確かめ、気になったことは「次の一手に足す」で残してください。',
+          'AIが今週のメモをまとめて読み直した気づきです。AIの推測なので、もとのメモを開いて確かめ、気になったことは「やることにする」か「答える」で残してください。',
           style: TextStyle(fontSize: 12),
         ),
       )
@@ -69,7 +69,7 @@ extension HubWeeklyInbox on HubViewState {
               key: Key('weekly-drafts-${p.id}'),
               contentPadding: EdgeInsets.zero,
               title: Text('${p.title}: コミット履歴の下書き ${p.drafts.length}件'),
-              subtitle: const Text('プロジェクトの画面で、入力にするか見送るかを決めます'),
+              subtitle: const Text('プロジェクトの画面で、メモとして保存するか、送らないかを決めます'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => widget.onNavigate('project:${p.id}'),
             ),
@@ -88,7 +88,7 @@ extension HubWeeklyInbox on HubViewState {
       sectionHeading(
         '複数の話が混ざっているかもしれないメモ（${mixed.total}件）',
         key: const Key('weekly-mixed'),
-        note: '2つ以上のプロジェクトに結び付いたメモです。分けると、話ごとに整理されます。',
+        note: '2つ以上のプロジェクトに結び付いたメモです。分けると、AIが話ごとに読み取ります。',
       ),
       weeklyCard([
         for (final m in mixed.memos.take(_mixedShown))

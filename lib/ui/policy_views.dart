@@ -78,7 +78,7 @@ class ActivePoliciesSection extends StatelessWidget {
         else
           groupCard([
             for (final policy in policies.global)
-              policyRow(context, controller, policy, place: 'すべての作業（共通）'),
+              policyRow(context, controller, policy, place: 'すべてのメモ'),
             for (final id in projects)
               for (final policy in policies.of(id))
                 policyRow(context, controller, policy, place: titleOf(id)),
@@ -116,7 +116,7 @@ List<Widget> projectPolicySection(
       '方針（${own.length}件）',
       key: const Key('project-policies'),
       note:
-          'このプロジェクトの方針です。$policyUseNote${shared == 0 ? '' : 'すべての作業に共通の方針（$shared件）も合わせて添えます。'}',
+          'このプロジェクトの方針です。$policyUseNote${shared == 0 ? '' : 'すべてのメモに使う方針（$shared件）も合わせて添えます。'}',
     ),
     groupCard([for (final policy in own) policyRow(context, c, policy)]),
   ];

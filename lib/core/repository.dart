@@ -48,6 +48,7 @@ part 'repository/intake/projects.dart';
 part 'repository/intake/items.dart';
 part 'repository/intake/reviews.dart';
 part 'repository/intake/others.dart';
+part 'repository/intake/refusals.dart';
 part 'repository/now_items.dart';
 part 'repository/item_mark_records.dart';
 part 'repository/item_marks.dart';
@@ -788,7 +789,7 @@ class HubRepository {
     final field = error is RecordFormatException && error.field.isNotEmpty
         ? '（欄: ${error.field}）'
         : '';
-    warnings.add('$path: 形式・参照・整合性を確認できません$field。同期後に再読込してください。');
+    warnings.add('$path: 形式・参照・整合性を確認できません$field。同期の後に読み直してください。');
   }
 
   /// 同期の競合コピー（本体と同じく通常の記録から外し、注意を1件だけ出す）。

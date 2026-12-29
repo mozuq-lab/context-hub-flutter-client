@@ -22,7 +22,7 @@ const hubPageTitles = {
   'basket': '文脈かご',
   'recents': '最近開いたもの',
   'people': '人',
-  'intake': '反映待ち',
+  'intake': '送ったものの一覧',
   'settings': '設定',
 };
 
@@ -37,7 +37,7 @@ String? hubPageTitle(String page) =>
         .firstOrNull
         ?.value;
 
-/// [page]を開いている間に、左の並びと下のタブで選んでいる印を付ける主な画面。設定と「反映待ち」では、その名前のまま返す。
+/// [page]を開いている間に、左の並びと下のタブで選んでいる印を付ける主な画面。設定と「送ったものの一覧」では、その名前のまま返す。
 String hubSectionOf(String page) => switch (page) {
   'candidates' => 'review',
   'someday' => 'next',

@@ -284,7 +284,7 @@ extension HubWeeklyRows on HubViewState {
                     child: Text(
                       repo.projectStatusRequestIdFor(project.id) != null
                           ? '状態の変更を依頼済み'
-                          : '休み・完了にする',
+                          : '休む・終わりにする',
                     ),
                   ),
               ],

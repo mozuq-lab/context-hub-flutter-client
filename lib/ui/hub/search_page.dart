@@ -505,7 +505,7 @@ extension HubSearch on HubViewState {
           badgeOf: (r) =>
               searchProject != null &&
                   repo.projectRelation(r, searchProject!) == 'estimated'
-              ? 'AI推定の関連（帰属未確定）'
+              ? 'AIの推測で関連'
               : null,
         ),
       );

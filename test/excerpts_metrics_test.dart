@@ -700,7 +700,7 @@ void main() {
     );
   });
 
-  test('本体が断った抜き書き・数字の依頼は、本体と同じ文で理由を示す', () async {
+  test('断られた抜き書き・数字の依頼の理由を、画面の言葉で示す', () async {
     final access = TempAccess();
     await access.init();
     try {
@@ -742,8 +742,8 @@ void main() {
       expect(refused.metricValueRequestIdFor(mt1), isNull);
       String detail(int i) =>
           refused.intake.firstWhere((x) => x.id == saved[i].requestId).detail;
-      expect(detail(0), contains('選んだ文が記録の本文に見つかりません'));
-      expect(detail(1), contains('選んだ数字がありません'));
+      expect(detail(0), contains('選んだ文が、記録の本文に見つかりませんでした'));
+      expect(detail(1), contains('選んだ数字がありませんでした'));
     } finally {
       await access.directory.delete(recursive: true);
     }

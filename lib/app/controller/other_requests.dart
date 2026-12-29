@@ -10,18 +10,18 @@ extension HubControllerOtherRequests on HubController {
     return _confirmedRequest(
       (parsed) {
         if (!parsed.intakeFeatures.organizeRetry) {
-          throw StateError('Mac miniの本体が整理のやり直しに対応していません。本体を更新してください。');
+          throw StateError('Mac miniの本体が、メモをもう一度読むことに対応していません。本体を更新してください。');
         }
         final found = parsed.failedAttemptsFor(inputId);
         if (found == null) {
-          throw StateError('このメモは整理に失敗していません。表示を確認してください。');
+          throw StateError('このメモは、AIの読み取りに失敗していません。表示を確認してください。');
         }
         if (!parsed.organizeRetryable(inputId)) {
-          throw StateError('このメモには訂正が届いているか、訂正を依頼中です。訂正した後のメモが整理されるので、やり直しは要りません。');
+          throw StateError('このメモは、後から編集してあります（または、編集の反映を待っています）。編集した後の文をAIが読むので、もう一度頼む必要はありません。');
         }
         if (parsed.organizeRetryRequestIdFor(inputId) != null ||
             parsed.organizeRetryQueued(inputId)) {
-          throw StateError('このメモのやり直しは依頼済みです。次の整理を待ってください。');
+          throw StateError('このメモは、もう一度読んでもらうよう頼んであります。Mac miniが次に動くのを待ってください。');
         }
         attempts = found;
         return 'organize-retry/$inputId/$attempts';
@@ -394,7 +394,7 @@ extension HubControllerOtherRequests on HubController {
                 .firstOrNull;
         if (parsed.waitReplyDismissRequestIdFor(scope, itemKey, inputId) !=
             null) {
-          throw StateError('この候補は「違う」を依頼済みです。「反映待ち」で確かめてください。');
+          throw StateError('この候補は「返事ではない」を送信済みです。「反映待ち」で確かめてください。');
         }
         if (found == null ||
             parsed.waitReplyFor(scope, found)?.inputId != inputId) {
@@ -421,7 +421,7 @@ extension HubControllerOtherRequests on HubController {
           throw StateError('現状が更新されています。表示を確認してから操作してください。');
         }
         if (parsed.conflictRequestIdFor(projectId) != null) {
-          throw StateError('生成版に戻す依頼は送信済みです。「反映待ち」で確かめてください。');
+          throw StateError('AIの版に戻す依頼は送信済みです。「反映待ち」で確かめてください。');
         }
         project = found!;
         return 'conflict-resolve/$projectId/$expectedHash';
@@ -469,7 +469,7 @@ extension HubControllerOtherRequests on HubController {
         }
         final ra = parsed.ideaRecord(a), rb = parsed.ideaRecord(b);
         if (ra == null || rb == null) {
-          throw StateError('アイデアが見つかりません。再読込してください。');
+          throw StateError('アイデアが見つかりません。読み直して確かめてください。');
         }
         // 依頼には、本人が見ていた内容のhashを付ける。読み直した内容が変わっていれば止める。
         hashA = digest(parsed.snapshot.files[ra.path]!);
@@ -483,7 +483,7 @@ extension HubControllerOtherRequests on HubController {
             ((candidate.a == a ? candidate.hashA : candidate.hashB) != hashA ||
                 (candidate.a == b ? candidate.hashA : candidate.hashB) !=
                     hashB)) {
-          throw StateError('似ているアイデアの一覧とアイデアの同期が揃っていません。再読込してから操作してください。');
+          throw StateError('似ているアイデアの一覧が、まだ最後まで届いていません。同期の後に読み直してから、もう一度操作してください。');
         }
         return 'idea-link/$key/$action/$hashA/$hashB';
       },

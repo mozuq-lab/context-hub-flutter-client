@@ -40,7 +40,7 @@ class AdoptionTarget {
 
   /// 使う場所の表示。プロジェクトは名前（[projectTitle]）で示し、名前が分からないときだけIDで示す。
   String label([String? projectTitle]) => scope == 'global'
-      ? 'すべての作業（共通）'
+      ? 'すべてのメモ'
       : 'プロジェクト: ${projectTitle ?? projectId}';
 }
 

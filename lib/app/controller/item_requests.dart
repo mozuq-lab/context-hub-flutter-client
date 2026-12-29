@@ -445,7 +445,7 @@ extension HubControllerItemRequests on HubController {
         }
         final owner = unassigned ? null : parsed.projects[projectId];
         if (!unassigned && owner == null) {
-          throw StateError('プロジェクトが見つかりません。再読込してください。');
+          throw StateError('プロジェクトが見つかりません。読み直して確かめてください。');
         }
         // 統合済みのプロジェクトには追加しない（本体が断る）。統合先へ追加してもらう。
         if (owner != null) HubController._refuseMerged(parsed, owner);

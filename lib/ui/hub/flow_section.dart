@@ -212,7 +212,7 @@ extension HubFlow on HubViewState {
     return [
       sectionHeading(
         '増えた・片付けた（週ごと）',
-        note: '「増えた」は、その週に最後にHOMEを作ったときの残りから求めた数です（繰り返しの回を除く）。',
+        note: '「増えた」は、週ごとの残りの数から求めたものです（繰り返しの回は除きます）。',
       ),
       Card(
         key: Key('flow-$keyPart'),

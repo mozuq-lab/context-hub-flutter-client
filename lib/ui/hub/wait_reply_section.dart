@@ -66,9 +66,9 @@ extension HubWaitReplies on HubViewState {
             ),
           if (repo.intakeFeatures.waitReplies)
             HubLink(
-              '違う',
+              '返事ではない',
               key: Key('wait-reply-dismiss-$tag'),
-              semanticLabel: '違う（返事ではない）',
+              semanticLabel: 'このメモは、返事ではない',
               onPressed: busy
                   ? null
                   : () => dismissWaitReply(scope, item, reply),
@@ -86,7 +86,7 @@ extension HubWaitReplies on HubViewState {
   ) async {
     if (c.confirmComplete &&
         (!await confirmAction(
-              '「返事が来たかも」を見送る',
+              '「返事が来たかも」の候補から外す',
               '${item.shown}\n\n${reply.on}のメモ: 「${reply.excerpt}」\n\nこのメモは返事ではないとして、候補から外すよう依頼します。返事待ちの印はそのままです。',
               '返事ではない',
             ) ||

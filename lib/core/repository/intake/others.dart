@@ -1,6 +1,6 @@
 part of '../../repository.dart';
 
-// そのほかの依頼: 作業記録の下書きの見送り、現状を生成版に戻す、記録に聞く、端末どうしの好み、人の登録。
+// そのほかの依頼: 作業記録の下書きの見送り、現状をAIの版に戻す、AIに聞く、端末どうしの好み、人の登録。
 
 /// 作業記録の下書きを見送る依頼。
 final _gitDraftDismissKind = _IntakeKind(
@@ -41,7 +41,7 @@ String? _conflictProjectOf(Map<String, dynamic> m) {
       : null;
 }
 
-/// 手で変えて止まった現状（NOW.md・HOME.md・REVIEW.md）を生成版に戻す依頼。
+/// 手で変えて止まった現状（NOW.md・HOME.md・REVIEW.md）をAIの版に戻す依頼。
 final _conflictResolveKind = _IntakeKind(
   const ['conflict-resolve'],
   check: (repo, m, doc) => _require(
@@ -52,7 +52,7 @@ final _conflictResolveKind = _IntakeKind(
   ),
   prepare: (repo, read) => read.conflictProject = _conflictProjectOf(read.m),
   title: (repo, read) =>
-      '現状を生成版に戻す依頼: ${repo.projects[read.conflictProject]?.title ?? read.m['target']}',
+      '現状をAIの版に戻す依頼: ${repo.projects[read.conflictProject]?.title ?? read.m['target']}',
   accept: (repo, read, r, ack, input) {
     final memo = r['memoInputId'];
     _require(
@@ -79,8 +79,8 @@ final _conflictResolveKind = _IntakeKind(
         item.detail = 'Mac miniが受け取り済み。現状の同期を待っています。';
       } else {
         item.detail = read.acceptedMemo
-            ? '現状を生成版に戻しました。手で変えた行はメモとして残っています。'
-            : '現状を生成版に戻しました。';
+            ? '現状をAIの版に戻しました。手で変えた行はメモとして残っています。'
+            : '現状をAIの版に戻しました。';
       }
     }
   },

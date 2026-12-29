@@ -26,11 +26,11 @@ import 'hub_view.dart';
 extension HubProjectActions on HubViewState {
   Future<void> resolveConflict(HubProject project, NowConflict conflict) async {
     if (!await confirmAction(
-      '現状を生成版に戻す',
+      '現状をAIの版に戻す',
       '${conflict.manualLines.isEmpty ? '' : '手で変えた${conflict.manualLines.length}行を、このプロジェクトのメモとして保存してから、'}'
-          'Mac miniが最新の入力から現状を作り直します。現状の自動で作られる部分の外に書いたメモは残ります。'
+          'Mac miniが最新のメモから現状を作り直します。自動で作られる部分の外に書いたメモは残ります。'
           '置き換える前の現状の全文は本体の記録に残ります。',
-      '生成版に戻す',
+      'AIの版に戻す',
     )) {
       return;
     }
@@ -43,7 +43,7 @@ extension HubProjectActions on HubViewState {
         notice(
           context,
           result.saved
-              ? '生成版に戻す依頼を保存しました。Mac miniで処理されると反映されます。'
+              ? 'AIの版に戻す依頼を保存しました。Mac miniで処理されると反映されます。'
               : '保存できたか確かめられません。「反映待ち」で確かめてください。',
         );
       }
@@ -475,9 +475,9 @@ extension HubProjectActions on HubViewState {
   Future<void> dismissDraft(GitDraft draft) async {
     if (c.confirmComplete &&
         (!await confirmAction(
-              '下書きを見送る',
-              '${draft.repo}のコミット${draft.commitCount}件から作った下書きを見送ります。見送ったコミットは、次からの下書きに入りません。',
-              '見送る',
+              'この下書きは送らない',
+              '${draft.repo}のコミット${draft.commitCount}件から作った下書きを、メモにせずに片付けます。このコミットは、次からの下書きに入りません。',
+              '送らない',
             ) ||
             !mounted)) {
       return;
@@ -485,12 +485,7 @@ extension HubProjectActions on HubViewState {
     try {
       final result = await c.requestGitDraftDismiss(draft.id, draft.hash);
       if (mounted) {
-        requestNotice(
-          context,
-          c,
-          result,
-          '下書きを見送りました。見送ったコミットは、次からの下書きに入りません。',
-        );
+        requestNotice(context, c, result, '下書きを片付けました。このコミットは、次からの下書きに入りません。');
       }
     } catch (e) {
       if (mounted) notice(context, HubController.message(e));

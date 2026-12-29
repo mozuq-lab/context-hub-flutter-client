@@ -28,7 +28,7 @@ class ProjectResumeDateField extends StatelessWidget {
     label: label,
     help: 'また始めるかを考える日',
     noneLabel: '日を決めない',
-    note: 'この日に「確認」と週次レビューで、また始めるか・まだ休むか・完了にするかを聞きます。自動では始めません。',
+    note: 'この日に「確認」と週次レビューで、また始めるか・まだ休むか・終わりにするかを聞きます。自動では始めません。',
   );
 }
 

@@ -245,7 +245,7 @@ class _ItemReferencesDialogState extends State<ItemReferencesDialog> {
                 ),
               const SizedBox(height: 8),
               Text(
-                '取りかかるときに見る記録やURLを${widget.max}件まで添えられます。URLの中身は取得しません。現状（NOW）には件数だけが載り、名前とURLは載りません。Mac miniで処理されると反映されます。',
+                '取りかかるときに見る記録やURLを${widget.max}件まで添えられます。URLの中身は取得しません。AIに渡す文章には件数だけが載り、名前とURLは載りません。Mac miniで処理されると反映されます。',
                 style: noteStyle(context),
               ),
             ],

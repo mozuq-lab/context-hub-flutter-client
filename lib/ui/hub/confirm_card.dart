@@ -976,7 +976,7 @@ extension HubConfirmCard on HubViewState {
         ],
         links: [
           HubLink(
-            'もどる',
+            '戻る',
             key: const Key('confirm-back'),
             onPressed: () => refresh(() => confirmChoosing = null),
           ),

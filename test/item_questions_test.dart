@@ -371,7 +371,7 @@ void main() {
     );
     final status = refused.intake.firstWhere((i) => i.id == id);
     expect(status.state, 'rejected');
-    expect(status.detail, 'この質問は、別の質問に変わっています。同期して今の質問を確かめてください。');
+    expect(status.detail, 'この質問は、別の質問に変わっていました。読み直して、今の質問を確かめてください。');
     expect(refused.answerRequestIdFor(key), isNull);
 
     // 受け付けた後に作り直された項目一覧に別の質問が載っていたら（別の端末で答え直した・次の質問が来た）、反映済みとする。

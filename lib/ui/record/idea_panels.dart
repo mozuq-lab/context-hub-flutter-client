@@ -301,7 +301,7 @@ Future<void> sendIdeaLink(
   // 確認の画面に出す時点の内容を覚えておき、確認の間に変わっていれば依頼しない。
   final seenMe = c.ideaSeenHash(me), seenOther = c.ideaSeenHash(other);
   if (seenMe == null || seenOther == null) {
-    notice(context, 'アイデアが見つかりません。再読込してください。');
+    notice(context, 'アイデアが見つかりません。読み直して確かめてください。');
     return;
   }
   final title = repo?.ideaRecord(other)?.title ?? other;

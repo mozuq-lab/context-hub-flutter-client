@@ -224,7 +224,7 @@ void main() {
     expect(
       find.descendant(
         of: shared,
-        matching: find.textContaining('すべての作業（共通） · 方針'),
+        matching: find.textContaining('すべてのメモ · 方針'),
       ),
       findsOneWidget,
     );
@@ -348,7 +348,7 @@ void main() {
     await t.pumpAndSettle();
     expect(t.widget<Text>(heading).data, '方針（1件）');
     expect(
-      find.textContaining('すべての作業に共通の方針（1件）', skipOffstage: false),
+      find.textContaining('すべてのメモに使う方針（1件）', skipOffstage: false),
       findsOneWidget,
     );
     expect(

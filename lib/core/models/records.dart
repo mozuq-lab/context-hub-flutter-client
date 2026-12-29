@@ -186,7 +186,7 @@ const referenceTitleChars = 100;
 
 /// 資料の名前に秘密情報らしい文字列があるときの案内。
 const referenceTitleSecretMessage =
-    '資料の名前に秘密情報らしい文字列があります。名前は資料棚とHOMEにそのまま載るので、別の名前にしてください。';
+    '資料の名前に秘密情報らしい文字列があります。名前はほかの端末やバックアップにも入るので、別の名前にしてください。';
 
 /// 資料の名前として送れるか（1行・前後に空白なし・上限以内）。本体の検証と同じ規則。
 bool validReferenceTitle(Object? value, {int max = referenceTitleChars}) =>

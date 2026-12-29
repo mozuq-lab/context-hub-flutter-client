@@ -114,7 +114,7 @@ class _GoalDialogState extends State<GoalDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'この3か月ほどで何を進めたいかを置き、進行中のプロジェクトを結びます。目標は3件まで。HOMEと「プロジェクト」の画面に、残りの日数と、結んだプロジェクトの動きが出ます。',
+                'この3か月ほどで何を進めたいかを置き、進行中のプロジェクトを結びます。目標は3件まで。「プロジェクト」の画面に、残りの日数と、結んだプロジェクトの動きが出ます。',
                 style: noteStyle(context),
               ),
               const SizedBox(height: 12),

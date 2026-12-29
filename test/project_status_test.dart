@@ -247,7 +247,7 @@ void main() {
     await tester.tap(find.byKey(const Key('project-context-hub')).first);
     await tester.pumpAndSettle();
     expect(find.text('プロジェクト · 進行中'), findsOneWidget);
-    expect(find.textContaining('続けるか、休み・完了にするか'), findsOneWidget);
+    expect(find.textContaining('続けるか、休みにするか、終わりにするか'), findsOneWidget);
     await openProjectMore(tester);
     await tester.tap(find.byKey(const Key('project-status')));
     await tester.pumpAndSettle();

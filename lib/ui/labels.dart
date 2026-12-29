@@ -87,7 +87,7 @@ String recordTimeLines(HubRecord record) {
 
 String originLabel(String origin) => switch (origin) {
   'user-note' => '自分のメモ',
-  'ai-self-report' => 'AIの作業自己報告・未検証',
+  'ai-self-report' => 'AIの作業の記録・未検証',
   'ai-generated' => 'AI生成・未検証',
   _ => origin,
 };
@@ -180,16 +180,14 @@ int _kindEnd(String title) {
   return -1;
 }
 
-/// 失敗したときに次にすること。[removable]は、この端末から取り下げられる依頼か（ほかの端末の依頼には「取り下げる」が出ない）。
-String? intakeNextStep(
-  String state, {
-  required bool removable,
-}) => switch (state) {
-  'rejected' =>
-    '次に: 理由を読み、必要なら元の画面から操作し直してください。'
-        '${removable ? 'この依頼は「取り消す」で片付けられます。' : 'この依頼は、保存した端末の「取り消す」で片付けられます。'}',
-  'conflict' ||
-  'unknown' => '次に: 同期が終わるのを待って再読込してください。続くときはMac miniの同期を確認してください。',
-  'failed' => '次に: Mac miniの本体が動いているか確認してください。元のメモは残っています。',
-  _ => null,
-};
+/// 失敗したときに次にすること。[removable]は、この端末から片付けられる依頼か（ほかの端末の依頼には「片付ける」が出ない）。
+String? intakeNextStep(String state, {required bool removable}) =>
+    switch (state) {
+      'rejected' =>
+        '次に: 理由を読み、必要なら元の画面から操作し直してください。'
+            '${removable ? 'この依頼は「片付ける」で消せます。' : 'この依頼は、保存した端末の「片付ける」で消せます。'}',
+      'conflict' ||
+      'unknown' => '次に: 同期が終わるのを待って、読み直してください。続くときはMac miniの同期を確認してください。',
+      'failed' => '次に: Mac miniの本体が動いているか確認してください。元のメモは残っています。',
+      _ => null,
+    };

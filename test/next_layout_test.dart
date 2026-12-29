@@ -190,7 +190,7 @@ void main() {
       expect(shown('nav-sync').bottom, lessThanOrEqualTo(360), reason: page);
     }
     await openIntake(tester);
-    expect(topTitle(tester), '反映待ち');
+    expect(topTitle(tester), '送ったものの一覧');
     expect(sync.hitTestable(), findsOne);
     expect(tester.takeException(), isNull);
   });

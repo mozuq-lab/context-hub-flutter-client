@@ -205,7 +205,7 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('プロジェクト未定の候補は、丸を押すと確定し、「直してから確定」ではプロジェクト未定を選んでおく', (t) async {
+  testWidgets('プロジェクト未定の候補は、丸を押すとやることになり、「直してやることにする」ではプロジェクト未定を選んでおく', (t) async {
     final a = MemoryUIAccess(), c = await sample(t, a, inboxFiles());
     await openPage(t, 'next');
     final repo = c.repository!,
@@ -217,7 +217,7 @@ void main() {
     await tapShown(t, find.byKey(const Key('next-empty-candidates')));
     await settleRows(t);
     expect(find.byKey(const Key('next-candidates-note')), findsOneWidget);
-    // 文を直したいときは、行を押して「直してから確定」を選ぶ。
+    // 文を直したいときは、行を押して「直してやることにする」を選ぶ。
     await openNextRow(t, tag);
     await t.tap(find.byKey(const Key('pane-take-edit')));
     await t.pumpAndSettle();
