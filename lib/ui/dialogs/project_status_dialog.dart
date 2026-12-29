@@ -41,6 +41,7 @@ class ProjectStatusDialog extends StatefulWidget {
     this.noteLimits,
     this.resumeLimits,
     this.initial,
+    this.fixed = false,
     this.leftovers = const [],
     this.moveTargets = const [],
     this.moveQuestions = false,
@@ -59,6 +60,9 @@ class ProjectStatusDialog extends StatefulWidget {
 
   /// 開いたときに選んでおく状態。
   final String? initial;
+
+  /// [initial]にすることだけを聞くか（「しばらく休む」「終わりにする」を押して開いたとき）。ほかの状態は選ばせない。
+  final bool fixed;
 
   /// 残っている次の一手・未解決（行き先を選べるもの）。
   final List<NowItemRef> leftovers;
@@ -89,6 +93,9 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
   }
 
   bool get closing => selected != null && selected != 'active';
+
+  /// [ProjectStatusDialog.fixed]のときの、操作の名前。
+  String get verb => widget.initial == 'done' ? '終わりにする' : '休みにする';
   bool get noteShown => closing && widget.noteLimits != null;
 
   String? get noteError {
@@ -131,7 +138,11 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
     ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700);
     final label = statusNoteLabels[selected];
     return HubAlertDialog(
-      title: Text('${widget.project.title}の状態'),
+      title: Text(
+        widget.fixed
+            ? '「${widget.project.title}」を$verb'
+            : '${widget.project.title}の状態',
+      ),
       onClose: () => Navigator.pop(context),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560),
@@ -140,10 +151,12 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('現在: ${widget.project.lifecycleLabel}'),
-              const SizedBox(height: 12),
+              if (!widget.fixed) ...[
+                Text('現在: ${widget.project.lifecycleLabel}'),
+                const SizedBox(height: 12),
+              ],
               for (final status in projectLifecycles)
-                if (status != widget.project.lifecycle)
+                if (!widget.fixed && status != widget.project.lifecycle)
                   ListTile(
                     key: Key('project-status-$status'),
                     contentPadding: EdgeInsets.zero,
@@ -245,7 +258,9 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
               ],
               const SizedBox(height: 8),
               Text(
-                '休み・完了にすると、プロジェクトの一覧の後ろにまとめて並べ、AIがメモの行き先に選ばなくなります。メモで自分が指定したプロジェクトは引き続き使えます。依頼は保存され、Mac miniで処理されると反映されます。',
+                widget.fixed
+                    ? '${widget.initial == 'done' ? '終わりにすると' : '休みにすると'}、プロジェクトの一覧の後ろに並び、AIがメモの行き先に選ばなくなります。いつでも、また始められます。'
+                    : '休み・完了にすると、プロジェクトの一覧の後ろにまとめて並べ、AIがメモの行き先に選ばなくなります。メモで自分が指定したプロジェクトは引き続き使えます。依頼は保存され、Mac miniで処理されると反映されます。',
                 style: noteStyle(context),
               ),
             ],
@@ -271,9 +286,12 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
                   ),
                 ),
           child: Text(
-            closing && choices.isNotEmpty
-                ? '${choices.length}件の操作と変更を依頼'
-                : '変更を依頼',
+            switch ((widget.fixed, closing && choices.isNotEmpty)) {
+              (true, true) => '${choices.length}件を片付けて、$verb',
+              (true, false) => verb,
+              (false, true) => '${choices.length}件の操作と変更を依頼',
+              (false, false) => '変更を依頼',
+            },
           ),
         ),
       ],

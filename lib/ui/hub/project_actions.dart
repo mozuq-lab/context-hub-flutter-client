@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
+import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
 import '../../storage/capture_service.dart';
 import '../dialogs/area_dialog.dart';
@@ -51,9 +52,12 @@ extension HubProjectActions on HubViewState {
     }
   }
 
-  Future<void> changeStatus(HubProject project, {String? initial}) async {
+  /// プロジェクトの状態を変える。[initial]を渡すと、その状態にすることだけを聞く（渡さなければ、画面で選ぶ）。
+  ///
+  /// 送れたら、変えた状態を返す。残っている項目の操作だけを送れて、状態は変えられなかったときは空の文字、何も送らなければnull。
+  Future<String?> changeStatus(HubProject project, {String? initial}) async {
     final hash = project.definitionHash;
-    if (hash == null) return;
+    if (hash == null) return null;
     final features = repo.intakeFeatures;
     // 休止・完了にするときに行き先を選べる、残っている次の一手・未解決。ほかの依頼が反映待ちの項目は数だけ示す。
     final open = [
@@ -106,13 +110,14 @@ extension HubProjectActions on HubViewState {
         noteLimits: features.statusNote ? features.statusNoteLimits : null,
         resumeLimits: features.projectResume ? features.resumeLimits : null,
         initial: initial,
+        fixed: initial != null,
         leftovers: leftovers,
         moveTargets: moveTargets,
         moveQuestions: features.actionQuestions,
         waitingItems: open.length - leftovers.length,
       ),
     );
-    if (choice == null || !mounted) return;
+    if (choice == null || !mounted) return null;
     // 状態変更が断られる状態（呼び名の変更の反映待ちなど）なら、項目の操作も保存しない。
     try {
       c.checkProjectStatus(
@@ -123,10 +128,10 @@ extension HubProjectActions on HubViewState {
       );
     } catch (e) {
       notice(context, HubController.message(e));
-      return;
+      return null;
     }
     // 残っている項目の操作を先に保存する。1件でも保存できなければ、状態は変えずに止める（選び直せるように）。
-    var done = 0;
+    final sent = <CaptureResult>[];
     for (final MapEntry(key: itemKey, value: action) in choice.items.entries) {
       try {
         final result = action == 'resolve'
@@ -140,12 +145,12 @@ extension HubProjectActions on HubViewState {
           if (mounted) {
             notice(
               context,
-              '${done > 0 ? '$done件の操作を依頼しました。' : ''}保存結果を確認できない操作があるため、状態の変更は依頼していません。「反映待ち」を確認してから、もう一度状態を変えてください。',
+              '${sent.isEmpty ? '' : '${sent.length}件の操作を依頼しました。'}保存結果を確認できない操作があるため、状態の変更は依頼していません。「反映待ち」を確認してから、もう一度状態を変えてください。',
             );
           }
-          return;
+          return sent.isEmpty ? null : '';
         }
-        done++;
+        sent.add(result);
         // 移すと項目キーが変わり、元の選択は見つからなくなるため、今日の3つ・持ち越しから外す（行動を移す操作と同じ）。
         final today = c.today;
         if (action != 'resolve' &&
@@ -161,10 +166,10 @@ extension HubProjectActions on HubViewState {
         if (mounted) {
           notice(
             context,
-            '${done > 0 ? '$done件の操作を依頼しました。' : ''}状態の変更は依頼していません: ${HubController.message(e)}',
+            '${sent.isEmpty ? '' : '${sent.length}件の操作を依頼しました。'}状態の変更は依頼していません: ${HubController.message(e)}',
           );
         }
-        return;
+        return sent.isEmpty ? null : '';
       }
       // 途中で画面を移っても、状態の変更まで依頼する（案内だけを省く）。
     }
@@ -176,21 +181,34 @@ extension HubProjectActions on HubViewState {
         note: choice.note,
         resumeOn: choice.resumeOn,
       );
+      final title = clip(project.title, 40),
+          said = switch (choice.status) {
+            'paused' => '「$title」を休みにしました。',
+            'done' => '「$title」を終わりにしました。',
+            _ => '「$title」を、また始めます。',
+          };
       if (mounted) {
-        notice(
+        requestNotice(
           context,
-          result.saved
-              ? '${done > 0 ? '残っていた$done件の操作と、' : ''}状態の変更を依頼しました。Mac miniで処理されると反映されます。'
-              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
+          c,
+          result,
+          sent.isEmpty ? said : '残っていた${sent.length}件を片付けて、$said',
+          also: sent,
         );
       }
+      return result.saved
+          ? choice.status
+          : sent.isEmpty
+          ? null
+          : '';
     } catch (e) {
       if (mounted) {
         notice(
           context,
-          '${done > 0 ? '$done件の操作は依頼しました。' : ''}${HubController.message(e)}',
+          '${sent.isEmpty ? '' : '${sent.length}件の操作は依頼しました。'}${HubController.message(e)}',
         );
       }
+      return sent.isEmpty ? null : '';
     }
   }
 

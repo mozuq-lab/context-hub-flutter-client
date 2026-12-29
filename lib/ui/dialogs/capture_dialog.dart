@@ -51,6 +51,7 @@ Future<void> showCapture(
   HubRecord? continues,
   ResearchResult? research,
   AboutItemTarget? about,
+  RefusedMemo? refused,
   void Function(String page)? onNavigate,
   VoidCallback? onGuided,
   VoidCallback? onAction,
@@ -71,6 +72,7 @@ Future<void> showCapture(
         continues: continues,
         research: research,
         about: about,
+        refused: refused,
         onNavigate: onNavigate,
         onGuided: onGuided,
         onAction: onAction,
@@ -109,6 +111,7 @@ class CaptureDialog extends StatefulWidget {
     this.continues,
     this.research,
     this.about,
+    this.refused,
     this.onNavigate,
     this.onGuided,
     this.onAction,
@@ -135,6 +138,9 @@ class CaptureDialog extends StatefulWidget {
 
   /// 項目についてのメモを書くときの、選んだ項目。種類はメモ、保存先のプロジェクトは項目の置き場に固定する。
   final AboutItemTarget? about;
+
+  /// 書き直す、受け付けられなかったメモ。本文・プロジェクト・日付・資料の名前を初期値にする（前の依頼は、呼び出し側が片付ける）。
+  final RefusedMemo? refused;
   @override
   State<CaptureDialog> createState() => _CaptureDialogState();
 }
@@ -219,6 +225,7 @@ class _CaptureDialogState extends State<CaptureDialog> {
       continues: widget.continues?.sourceId,
       research: widget.research?.id,
       aboutItem: widget.about?.draftId,
+      refused: widget.refused?.requestId,
     );
     text.addListener(_schedulePersist);
     text.addListener(_scheduleRelated);
@@ -235,7 +242,7 @@ class _CaptureDialogState extends State<CaptureDialog> {
   String get _seedText {
     final research = widget.research;
     if (research != null) return researchMemo(research).text;
-    return widget.draft?.text ?? '';
+    return widget.draft?.text ?? widget.refused?.text ?? '';
   }
 
   void _initial() {
@@ -246,7 +253,7 @@ class _CaptureDialogState extends State<CaptureDialog> {
     project = widget.about?.project ?? draft?.projectId;
     final repo = widget.controller.repository;
     // 統合済みのプロジェクトは統合先にする（統合済みのプロジェクトは選ばせない）。
-    if (research?.project case final id?
+    if (research?.project ?? widget.refused?.project case final id?
         when repo != null && repo.projects.containsKey(id)) {
       final resolved = repo.resolveProject(id);
       if (repo.projects[resolved]?.merged == false) project = resolved;
@@ -261,6 +268,16 @@ class _CaptureDialogState extends State<CaptureDialog> {
         : '';
     attachment = null;
     _lostAttachment = null;
+    if (widget.refused case final refused?) {
+      if (_canBackdate &&
+          validHappenedOn(refused.happenedOn, maxDays: _maxBackdateDays)) {
+        happenedOn = refused.happenedOn;
+      }
+      reference = _canReference && refused.reference;
+      referenceTitle.text = reference ? refused.referenceTitle ?? '' : '';
+      // 添えていたファイルは戻せないので、選び直してもらう。
+      _lostAttachment = reference ? refused.fileName : null;
+    }
   }
 
   /// 続きでプロジェクトを指定しないときに引き継ぐ、前のメモのプロジェクトの名前（統合済みなら統合先）。続きでない・指定がなければnull。
@@ -363,6 +380,8 @@ class _CaptureDialogState extends State<CaptureDialog> {
                 ? '続きを書く'
                 : widget.about != null
                 ? 'この項目についてメモを書く'
+                : widget.refused != null
+                ? '書き直す'
                 : widget.draft == null
                 ? '思いつきを、そのまま。'
                 : '下書きから入力を作る',

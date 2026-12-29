@@ -87,7 +87,7 @@ extension HubConfirm on HubViewState {
           reflection: c.reflection,
           now: DateTime.now(),
         ),
-        held = confirmHeld;
+        held = confirmHeld ?? _written(cards);
     return held == null
         ? cards
         : [
@@ -95,6 +95,18 @@ extension HubConfirm on HubViewState {
             for (final card in cards)
               if (card.id != held.id) card,
           ];
+  }
+
+  /// 自分の言葉で答えを書いている質問。その間に先に並ぶカードが届いても（受け付けられなかった依頼など）、書き終えるまで替えない。
+  ConfirmCard? _written(List<ConfirmCard> cards) {
+    final asked = [
+      for (final card in cards.whereType<QuestionCard>())
+        if (!confirming.later.contains(card.id)) card,
+    ];
+    return asked.where((card) => card.id == confirmWriting).firstOrNull ??
+        asked
+            .where((card) => confirmWords(card).text.trim().isNotEmpty)
+            .firstOrNull;
   }
 
   /// [all]のうち、「あとで」に回していないもの。先頭の1件を、カードに出す。

@@ -492,12 +492,13 @@ extension HubConfirmGroups on HubViewState {
     required bool first,
   }) {
     final id = 'stall:${project.id}',
+        look = HubLook.of(context),
         title = project.title,
         hash = project.definitionHash,
-        rows = groups.next.stale
-            .where((p) => p.project.id == project.id)
-            .expand((p) => p.rows)
-            .length,
+            // 期日のある行は「期日のあるもの」に並ぶので、まとまりの行ではなく、プロジェクトごとの件数を引く。
+            rows =
+            groups.next.counts[project.id] ?? 0,
+        folded = groups.next.stale.any((p) => p.project.id == project.id),
         days = daysAgo(project.lastActivityAt!, groups.now);
     // 動きが止まる前の、最後のメモ。
     final last = repo.recentMemos
@@ -515,13 +516,25 @@ extension HubConfirmGroups on HubViewState {
       name: project.id,
       title: title,
       note: ['$days日前から動きなし', rows == 0 ? '次の一手なし' : '次の一手 $rows件'].join('・'),
+      more: [
+        if (project.outcomeLines.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              'どうなったら終わりか: ${project.outcomeLines.join(' / ')}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: look.bodyStyle.copyWith(color: look.sub),
+            ),
+          ),
+      ],
       sources: [
         if (last != null)
           if (nextSource(last.root.sourceId) case final source?)
             sourceView(source, key: const Key('confirm-source'), name: '最後のメモ'),
       ],
       answers: [
-        rows == 0
+        !folded
             ? (
                 name: 'stall-open',
                 label: 'プロジェクトを開く',
@@ -545,29 +558,7 @@ extension HubConfirmGroups on HubViewState {
             'stall-rest',
             'しばらく休む',
             title,
-            () async {
-              if (!await _sure(
-                'しばらく休む',
-                '「$title」を休みにします。次の一手からは外れ、「いつかやる」の画面に並びます。いつでも、また始められます。',
-                'しばらく休む',
-              )) {
-                return false;
-              }
-              final result = await c.requestProjectStatus(
-                project.id,
-                hash,
-                'paused',
-              );
-              if (mounted) {
-                requestNotice(
-                  context,
-                  c,
-                  result,
-                  '「${clip(title, 40)}」を休みにしました。',
-                );
-              }
-              return result.saved;
-            },
+            () => restOrFinish(project, 'paused'),
             tag: project.id,
             said: '休みにした',
           ),

@@ -258,7 +258,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(submit);
     await tester.pumpAndSettle();
-    expect(find.text('状態の変更を依頼しました。Mac miniで処理されると反映されます。'), findsOneWidget);
+    expect(find.text('「AI Context Hub」を休みにしました。'), findsOneWidget);
     expect(access.writes, 1);
     final meta = parseMarkdown(access.requests.values.single).meta;
     expect(meta['operation'], 'project-status');

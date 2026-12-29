@@ -115,7 +115,7 @@ extension HubProjectResume on HubViewState {
                       ? null
                       : () => changeStatus(project, initial: 'done'),
                   icon: const Icon(Icons.check, size: 15),
-                  label: const Text('完了にする…'),
+                  label: const Text('終わりにする…'),
                 ),
               ],
             ),

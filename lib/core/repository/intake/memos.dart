@@ -58,6 +58,46 @@ void _pendingMemo(HubRepository repo, _IntakeRead read) {
   );
 }
 
+extension HubRepositoryRefused on HubRepository {
+  /// 受け付けられなかった依頼[status]に書いてあった、本人の文。文のない依頼と、読めない依頼ではnull。
+  RefusedMemo? refusedMemo(IntakeStatus status) {
+    final raw = snapshot.files[status.path];
+    if (raw == null ||
+        !const ['capture', 'correct'].contains(status.operation)) {
+      return null;
+    }
+    final MarkdownDocument doc;
+    try {
+      doc = parseMarkdown(raw);
+    } catch (_) {
+      return null;
+    }
+    final m = doc.meta, text = doc.body.trim();
+    if (text.isEmpty) return null;
+    String? read(Object? value) => value is String ? value : null;
+    return RefusedMemo(
+      requestId: status.id,
+      text: text,
+      plain:
+          m['operation'] == 'capture' &&
+          m['kind'] == 'memo' &&
+          const [
+            'meta',
+            'continues',
+            'about_item',
+          ].every((key) => m[key] == null),
+      project: read(m['project']),
+      happenedOn: read(m['happened_on']),
+      reference: _referenceCaptureOf(m),
+      referenceTitle: read(m['reference_title']),
+      fileName: switch (m['attachment']) {
+        {'name': final String name} => name,
+        _ => null,
+      },
+    );
+  }
+}
+
 /// メモ・作業要約・行動・資料として保存するメモ。
 final _captureKind = _IntakeKind(
   const ['capture'],

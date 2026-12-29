@@ -118,6 +118,29 @@ class IntakeStatus {
   });
 }
 
+/// 受け付けられなかった依頼に書いてあった、本人の文（メモ・メモの編集・足したやること）。
+class RefusedMemo {
+  const RefusedMemo({
+    required this.requestId,
+    required this.text,
+    required this.plain,
+    this.project,
+    this.happenedOn,
+    this.reference = false,
+    this.referenceTitle,
+    this.fileName,
+  });
+  final String requestId, text;
+
+  /// ふつうのメモか資料か（「メモを書く」の画面で書き直せる）。続き・項目についてのメモ・問いへの答え・編集・足したやることは、元の
+  /// 画面から書き直してもらう。
+  final bool plain;
+
+  /// 選んでいたプロジェクト・いつのことか・資料の名前・添えていたファイルの名前（選んでいなければnull）。
+  final String? project, happenedOn, referenceTitle, fileName;
+  final bool reference;
+}
+
 /// 手で書き換えたため更新が止まったNOW。本体の`conflict-resolve`で生成版に戻せる。
 class NowConflict {
   /// 本体が退避した最新の生成版（`90_system/conflicts/NOW.<id>.<ULID>.md`）。

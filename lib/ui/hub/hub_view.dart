@@ -133,6 +133,9 @@ class HubViewState extends State<HubView> {
   ConfirmCard? confirmHeld;
   bool confirmSent = false;
 
+  /// 自分の言葉で答える欄に止まっている質問のカードの名前。
+  String? confirmWriting;
+
   /// 「もう少し待つ」を押して、いつもう一度聞くかを選んでいるカードの名前。
   String? confirmChoosing;
 

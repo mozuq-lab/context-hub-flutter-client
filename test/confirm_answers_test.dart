@@ -1,3 +1,6 @@
+import 'package:context_hub_client/app/controller.dart';
+import 'package:context_hub_client/storage/capture_service.dart'
+    show CaptureDraft;
 import 'package:context_hub_client/ui/look/phrase_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -71,6 +74,79 @@ void main() {
     await settleCard(t);
     expect(access.requests, isEmpty);
     expect(said('もう一度読んでもらう'), findsNothing);
+  });
+
+  testWidgets('質問に答えを書いている間は、先に並ぶカードが届いても、書き終えるまで替えない', (t) async {
+    final (c, access) = await startConfirm(t);
+    await answer(t, 'retry');
+    final refused = access.requests.keys.single;
+    await openCard(t, 'claude-codeからの質問');
+    final title = cardTitle(t);
+    // 欄に止まっただけでも、書き始めた後でも、替えない。
+    await t.tap(at('confirm-words'));
+    await t.pumpAndSettle();
+    access.refuse(refused);
+    await c.reload();
+    await settleCard(t);
+    expect(c.reflection.failures, greaterThan(1));
+    expect(cardTitle(t), title);
+    await t.enterText(at('confirm-words'), '来週までに決める');
+    await t.pumpAndSettle();
+    FocusManager.instance.primaryFocus!.unfocus();
+    await c.reload();
+    await settleCard(t);
+    expect(cardTitle(t), title);
+    expect(words(t), '来週までに決める');
+    await press(t, at('confirm-send'));
+    await settleCard(t);
+    // 書き終えたら、先に並ぶカードを出す。
+    expect(text(t, 'confirm-kind'), startsWith('受け付けられませんでした'));
+  });
+
+  testWidgets('受け付けられなかった長いメモは、全文を読めて、書き直して送ると、前の依頼を片付ける', (t) async {
+    final (c, access) = await startConfirm(t);
+    final long = '${'展示の案内を、来月の頭までに配りたい。' * 5}\n\n会場の地図も付ける。';
+    final sent = await c.save(
+      CaptureDraft(
+        operationId: '0b9f5c1e-6c0a-4a52-9a35-3b1d2a7f0c11',
+        text: long,
+        kind: 'memo',
+        project: 'context-hub',
+      ),
+    );
+    access.refuse(sent.requestId);
+    await c.reload();
+    await settleCard(t);
+    expect(text(t, 'confirm-kind'), startsWith('受け付けられませんでした'));
+    expect(
+      t.widget<SelectableText>(at('confirm-refused-text')).data,
+      long,
+      reason: '題は60字までなので、全文を出す',
+    );
+
+    // やめると、依頼は残る。
+    await press(t, at('confirm-rewrite'));
+    await settleRows(t);
+    expect(t.widget<TextField>(at('memo-text')).controller!.text, long);
+    await t.tap(find.text('フォームを閉じる'));
+    await settleCard(t);
+    expect(access.requests.keys, [sent.requestId]);
+    expect(at('confirm-rewrite'), findsOneWidget);
+
+    await press(t, at('confirm-rewrite'));
+    await settleRows(t);
+    await t.enterText(at('memo-text'), '展示の案内を、来月の頭までに配る。');
+    await t.pumpAndSettle();
+    await press(t, at('save-memo'));
+    await settleRows(t);
+    await t.tap(find.text('閉じる'));
+    await settleCard(t);
+    expect(access.requests.keys, isNot(contains(sent.requestId)));
+    final memo = access.sent.single;
+    expect(memo.body.trim(), '展示の案内を、来月の頭までに配る。');
+    expect(memo.meta, containsPair('project', 'context-hub'));
+    expect(at('confirm-refused-text'), findsNothing);
+    expect(said('書き直して送った'), findsOneWidget);
   });
 
   testWidgets('3つ送った答えの1つが断られても、残りは取り消せて、取り消した件数を示す', (t) async {

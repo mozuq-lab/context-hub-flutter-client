@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
@@ -8,6 +10,7 @@ import '../../core/next_list.dart' show nextItemId;
 import '../../core/parser.dart' show clip, sourceExcerpt;
 import '../../core/repository.dart';
 import '../../storage/capture_service.dart' show CaptureResult;
+import '../dialogs/capture_dialog.dart' show showCapture;
 import '../dialogs/concern_dialog.dart';
 import '../dialogs/revisit_dialog.dart';
 import '../labels.dart';
@@ -83,7 +86,8 @@ extension HubConfirmCard on HubViewState {
 
   /// 答えを1件送り、送れたら「今回の答え」に残す。送れたかを返す。
   ///
-  /// [send]は、答えを送る操作（途中でやめることもある）。送れたことは、trueが返るか、その間に依頼を保存したことで分かる。
+  /// [send]は、答えを送る操作（途中でやめることもある）。送れたことは、trueが返るか、その間に依頼を保存したことで分かる。文字を返すと、
+  /// [said]の代わりに残す（聞いた画面で選んだことで、答えの言葉が変わるとき）。
   /// 複数の依頼を送る答えが途中で失敗しても、保存できた分は「今回の答え」から取り消せる。[undone]は、取り消せた後に行うこと。
   Future<bool> sendAnswer(
     String said,
@@ -105,12 +109,22 @@ extension HubConfirmCard on HubViewState {
     if (done != true && saved.isEmpty) return false;
     session.answers.insert(
       0,
-      ConfirmAnswer(said, about, [
+      ConfirmAnswer(done is String ? done : said, about, [
         for (final r in saved) r.requestId,
       ], undone: undone),
     );
     return c.location?.identity == vault;
   }
+
+  /// 残っているやることの行き先と、また始めるかを考える日（終わりにするときは、締めのひとこと）を聞いてから、[status]にする。
+  /// 「今回の答え」に残す言葉を返す。
+  Future<String?> restOrFinish(HubProject project, String status) async =>
+      switch (await changeStatus(project, initial: status)) {
+        null => null,
+        '' => '残っているものの一部を片付けた',
+        'done' => '終わりにした',
+        _ => '休みにした',
+      };
 
   /// 依頼を1件送り、[said]と案内する（「取り消す」を付ける）。保存できたかを返す。
   Future<bool> _request(
@@ -521,27 +535,80 @@ extension HubConfirmCard on HubViewState {
   );
 
   _Ask _refused(RefusedCard card, bool today) {
-    final status = card.status;
+    final look = HubLook.of(context), status = card.status;
     final (:text, :kind) = intakeParts(status);
+    final memo = repo.refusedMemo(status),
+        words = memo?.text ?? '',
+        about = clip(text, 60);
     return _Ask(
       kind: ['受け付けられませんでした', ?kind].join('・'),
       mark: DiamondState.late,
-      title: '「${clip(text, 60)}」は、受け付けられませんでした。',
+      title: '「$about」は、受け付けられませんでした。',
       detail: status.detail.isEmpty
           ? 'Mac miniが、この依頼を読めませんでした。必要なら、もう一度操作してください。'
           : status.detail,
+      body: [
+        // 題に入り切らない文は、全部を読んで写せるように出す（片付けると消える）。
+        if (memo != null && words != about)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: SelectableText(
+              words,
+              key: const Key('confirm-refused-text'),
+              style: look.ownStyle(look.row),
+            ),
+          ),
+      ],
       answers: [
+        if (memo != null && memo.plain)
+          _to(
+            card,
+            'rewrite',
+            '書き直す',
+            about,
+            () => _rewrite(memo),
+            today: today,
+            main: true,
+            said: '書き直して送った',
+          ),
         _to(
           card,
           'clear',
           '片付ける',
-          clip(text, 60),
+          about,
+          () => _clear(status),
           today: today,
-          main: true,
-          () => withdrawOne(context, c, status),
+          main: memo == null || !memo.plain,
         ),
       ],
     );
+  }
+
+  /// 受け付けられなかったメモを書き直す。書き直した方を保存できたら、前の依頼を片付ける。
+  Future<bool> _rewrite(RefusedMemo memo) async {
+    final saved = <CaptureResult>[];
+    await c.collectSaved(
+      saved,
+      () =>
+          showCapture(context, c, refused: memo, onNavigate: widget.onNavigate),
+    );
+    if (saved.isEmpty) return false;
+    try {
+      await c.whenIdle();
+      await c.withdrawRequest(memo.requestId);
+    } catch (e) {
+      if (mounted) notice(context, HubController.message(e));
+    }
+    return true;
+  }
+
+  /// 受け付けられなかった依頼を片付ける。書き直しかけの文も消す。
+  Future<bool> _clear(IntakeStatus status) async {
+    if (!await withdrawOne(context, c, status)) return false;
+    if (c.draftKey(refused: status.id) case final key?) {
+      unawaited(c.drafts.remove(key));
+    }
+    return true;
   }
 
   _Ask _unread(UnreadCard card, bool today) {
@@ -677,31 +744,37 @@ extension HubConfirmCard on HubViewState {
             said: '「${clip(choice, 40)}」と答えた',
           ),
       ],
-      field: _WordsField(
-        key: ValueKey('confirm-words-${card.id}'),
-        controller: _words(card),
-        // 選ぶ答えがないときは、欄に最初に止まる。
-        focusNode: question.choices.isEmpty ? confirmFocus : null,
-        maxChars:
-            repo.intakeFeatures.questionLimits?.answerMaxChars ??
-            questionAnswerChars,
-        maxLines:
-            repo.intakeFeatures.questionLimits?.answerMaxLines ??
-            questionAnswerLines,
-        enabled: c.captureWarning == null,
-        onSend: (text) {
-          final field = _words(card);
-          String? back() => _wordsBack(field, text);
-          _answer(
-            card,
-            '「${clip(text.replaceAll(RegExp(r'\s+'), ' '), 40)}」と答えた',
-            about,
-            () =>
-                _sendWords(field, text, (answer) => send(answer, undone: back)),
-            today: today,
-            undone: back,
-          );
-        },
+      field: _heldWhileWriting(
+        card,
+        _WordsField(
+          key: ValueKey('confirm-words-${card.id}'),
+          controller: confirmWords(card),
+          // 選ぶ答えがないときは、欄に最初に止まる。
+          focusNode: question.choices.isEmpty ? confirmFocus : null,
+          maxChars:
+              repo.intakeFeatures.questionLimits?.answerMaxChars ??
+              questionAnswerChars,
+          maxLines:
+              repo.intakeFeatures.questionLimits?.answerMaxLines ??
+              questionAnswerLines,
+          enabled: c.captureWarning == null,
+          onSend: (text) {
+            final field = confirmWords(card);
+            String? back() => _wordsBack(field, text);
+            _answer(
+              card,
+              '「${clip(text.replaceAll(RegExp(r'\s+'), ' '), 40)}」と答えた',
+              about,
+              () => _sendWords(
+                field,
+                text,
+                (answer) => send(answer, undone: back),
+              ),
+              today: today,
+              undone: back,
+            );
+          },
+        ),
       ),
       links: [
         HubLink(
@@ -722,8 +795,23 @@ extension HubConfirmCard on HubViewState {
     );
   }
 
+  /// 欄に止まっている間は、[card]を先頭に出し続ける（[HubConfirm.confirmAll]）。
+  Widget _heldWhileWriting(QuestionCard card, Widget field) => Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    includeSemantics: false,
+    onFocusChange: (on) {
+      if (on) {
+        confirmWriting = card.id;
+      } else if (confirmWriting == card.id) {
+        confirmWriting = null;
+      }
+    },
+    child: field,
+  );
+
   /// 自分の言葉の答えの書きかけ。書いている間に質問が替わっても失わないよう、項目ごとに残す。
-  TextEditingController _words(QuestionCard card) =>
+  TextEditingController confirmWords(QuestionCard card) =>
       confirming.words(nextItemId(card.scope, card.item.key));
 
   /// 答えを取り消したので、書いた文を欄に戻す。その間に別の文を書き始めていたら、そちらを残す。
@@ -973,7 +1061,7 @@ extension HubConfirmCard on HubViewState {
             'finish',
             '終わりにする',
             about,
-            () => changeStatus(project, initial: 'done'),
+            () => restOrFinish(project, 'done'),
             today: today,
           ),
         ],

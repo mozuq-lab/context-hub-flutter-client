@@ -139,6 +139,7 @@ extension HubControllerCapture on HubController {
     String? continues,
     String? research,
     String? aboutItem,
+    String? refused,
   }) {
     final target = location;
     return target == null
@@ -150,6 +151,7 @@ extension HubControllerCapture on HubController {
             continues: continues,
             research: research,
             aboutItem: aboutItem,
+            refused: refused,
           );
   }
 

@@ -252,7 +252,7 @@ void main() {
     await tester.tap(submit);
     await tester.pumpAndSettle();
     expect(
-      find.text('残っていた1件の操作と、状態の変更を依頼しました。Mac miniで処理されると反映されます。'),
+      find.text('残っていた1件を片付けて、「AI Context Hub」を休みにしました。'),
       findsOneWidget,
     );
     expect(access.writes, 2);

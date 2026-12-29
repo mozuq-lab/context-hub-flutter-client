@@ -121,6 +121,7 @@ class DraftStore {
 
   /// [answerTo]は、今週の気づきの項目へ答えるときの「実行ID/項目キー」。
   /// [aboutItem]は、項目についてのメモの項目（作業要約が届いてもキーが変わらないよう、置き場・欄・本文から作った値）。
+  /// [refused]は、書き直している、受け付けられなかった依頼のID。
   static String keyFor(
     String identity, {
     String? gitDraftId,
@@ -128,6 +129,7 @@ class DraftStore {
     String? continues,
     String? research,
     String? aboutItem,
+    String? refused,
   }) =>
       '$identity\u001f${gitDraftId != null
           ? 'git:$gitDraftId'
@@ -139,6 +141,8 @@ class DraftStore {
           ? 'research:$research'
           : aboutItem != null
           ? 'item:$aboutItem'
+          : refused != null
+          ? 'refused:$refused'
           : 'memo'}';
 
   /// 状態ファイルを読めなかった（壊れた内容ではなく、読み出しそのものの失敗）。

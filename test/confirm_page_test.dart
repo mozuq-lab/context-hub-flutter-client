@@ -15,7 +15,7 @@ import 'item_questions_test.dart' show withQuestion;
 import 'milestones_revisits_test.dart' show ulidId, withRevisit;
 import 'nav_helpers.dart';
 import 'next_access.dart';
-import 'next_vault.dart' show Seed, SeedKind, seedInput, seedKey;
+import 'next_vault.dart' show Seed, SeedKind, dueMark, seedInput, seedKey;
 
 /// 「確認」の画面。1件ずつ答えるカードと、種類ごとにまとめて決める画面の、答えと依頼・送った後の動きを確かめる。
 ///
@@ -583,18 +583,6 @@ void main() {
         '「会場の見積もりを頼む」は、まだ片付いていないことにしました。',
       ),
       (
-        'stall',
-        'stall-rest-garden',
-        {
-          'operation': 'project-status',
-          'project_id': 'garden',
-          'project_hash': '…',
-          'status': 'paused',
-        },
-        '休みにした',
-        '「庭の手入れ」を休みにしました。',
-      ),
-      (
         'check',
         'check-good-$confirmDecision',
         {
@@ -874,7 +862,6 @@ void main() {
       final (_, access) = await startConfirm(t, sure: true);
       for (final (group, name) in [
         ('done', 'settled-$settled'),
-        ('stall', 'stall-rest-garden'),
         ('open', 'undecided-$undecided'),
         ('proposal', 'proposal-drop-PCAN-01MATSH0WWGQ5NVC9085GNDYZT'),
         ('proposal', 'proposal-make-PCAN-01MATSH0WWGQ5NVC9085GNDYZT'),
@@ -890,7 +877,7 @@ void main() {
         await press(t, at('confirm-group-back'));
         await settleRows(t);
       }
-      await decide(t, 'stall', 'stall-rest-garden');
+      await decide(t, 'done', 'settled-$settled');
       await press(t, at('confirm-action'));
       await settleRows(t);
       expect(access.requests, hasLength(1));
@@ -935,6 +922,68 @@ void main() {
       expect(access.requests.keys, [first]);
       expect(noticeText(t), startsWith('2件のうち1件だけを取り消しました。'));
       expect(access.requests, isNot(contains(second)));
+    });
+
+    testWidgets('「しばらく休む」は、残っているやることと、また始めるかを考える日を聞いてから、休みにする', (t) async {
+      final (_, access) = await startConfirm(t);
+      await decide(t, 'stall', 'stall-rest-garden');
+      expect(find.text('「庭の手入れ」を休みにする'), findsOneWidget);
+      // 聞くのは休むことだけで、ほかの状態は選ばせない。
+      expect(at('project-status-done'), findsNothing);
+      expect(find.text('残っている次の一手・まだ決めていないこと（1件）'), findsOneWidget);
+      await t.tap(find.text('やめる'));
+      await settleRows(t);
+      expect(access.requests, isEmpty);
+      expect(at('stall-rest-garden'), findsOneWidget);
+
+      // 残っている1件を完了にして休む。
+      await press(t, at('stall-rest-garden'));
+      await settleRows(t);
+      final tag = tagOf(ConfirmSeed.stalled);
+      await press(t, at('project-status-choice-$tag'));
+      await t.tap(find.text('完了にする').last);
+      await settleRows(t);
+      await press(t, at('project-status-submit'));
+      await settleRows(t);
+      expect(
+        [for (final d in access.sent) d.meta['operation']],
+        ['item-resolution', 'project-status'],
+      );
+      expect(request(access), containsPair('status', 'paused'));
+      expect(noticeText(t), '残っていた1件を片付けて、「庭の手入れ」を休みにしました。');
+      expect(text(t, 'confirm-group-done'), 'ぜんぶ見ました。');
+      expect(
+        find.byWidgetPredicate((w) => w is PhraseText && w.data == '休みにした'),
+        findsOneWidget,
+      );
+      // 1回で、2つとも取り消せる。
+      await press(t, at('answer-cancel-${access.requests.keys.first}'));
+      await settleRows(t);
+      expect(access.requests, isEmpty);
+      expect(at('stall-rest-garden'), findsOneWidget);
+    });
+
+    testWidgets('期日のある行だけのプロジェクトは、「次の一手なし」と言わず、プロジェクトの画面で見せる', (t) async {
+      await startNext(
+        t,
+        [Seed('苗を注文する', project: 'garden', marks: dueMark('2026-11-05'))],
+        projects: {
+          'garden': (title: '庭の手入れ', moved: '2026-11-01T09:00:00+09:00'),
+        },
+      );
+      await openPage(t, 'review');
+      await press(t, at('confirm-group-stall'));
+      await settleRows(t);
+      final entry = at('confirm-entry-garden');
+      expect(
+        find.descendant(of: entry, matching: find.textContaining('次の一手 1件')),
+        findsOneWidget,
+      );
+      expect(at('stall-next-garden'), findsNothing);
+      await press(t, at('stall-open-garden'));
+      await settleRows(t);
+      expect(find.text('プロジェクト · 進行中'), findsOneWidget);
+      expect(find.text('庭の手入れ'), findsWidgets);
     });
 
     testWidgets('「次の一手を見る」は、そのプロジェクトの行を見せる', (t) async {
