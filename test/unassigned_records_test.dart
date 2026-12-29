@@ -10,8 +10,10 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
+import 'package:context_hub_client/ui/look/buttons.dart';
 
 import 'capture_test.dart' show TempAccess, location;
+import 'nav_helpers.dart';
 import 'unassigned_actions_test.dart' show fixturePath;
 import 'unassigned_proposals_test.dart' show inboxFiles, sample;
 import 'widget_test.dart' show MemoryUIAccess;
@@ -254,24 +256,27 @@ void main() {
     expect(find.text('期日 $due・手間 1時間ほど'), findsOneWidget);
     await t.tap(find.byKey(const Key('home-unassigned')));
     await t.pumpAndSettle();
-    // 期日の欄（今日）に、プロジェクト未定として載り、プロジェクト未定の欄では件数だけを示す。
-    expect(find.byKey(const Key('next-bucket-today')), findsOneWidget);
-    expect(find.byKey(Key('unassigned-action-$tag')), findsOneWidget);
-    expect(find.byKey(const Key('unassigned-moved')), findsOneWidget);
-    expect(find.byKey(Key('unassigned-label-$tag')), findsOneWidget);
+    // 「期日のあるもの」に、プロジェクト未定として載り、プロジェクト未定の欄には重ねない。
+    final row = find.byKey(Key('next-row-$tag'));
+    expect(find.byKey(const Key('next-due')), findsOneWidget);
+    expect(find.byKey(const Key('next-unassigned')), findsNothing);
+    expect(
+      find.descendant(of: row, matching: find.text('プロジェクト未定')),
+      findsOneWidget,
+    );
     // 手間の目安で絞り込んでも、合う行動は残る。
-    await t.tap(find.byKey(const Key('effort-filter-quick')));
-    await t.pumpAndSettle();
-    expect(find.byKey(Key('unassigned-action-$tag')), findsNothing);
     await t.tap(find.byKey(const Key('effort-filter-hour')));
     await t.pumpAndSettle();
-    expect(find.byKey(Key('unassigned-action-$tag')), findsOneWidget);
+    expect(row, findsOneWidget);
     await t.tap(find.byKey(const Key('effort-filter-all')));
     await t.pumpAndSettle();
-    await t.ensureVisible(find.byKey(Key('unassigned-more-$tag')));
-    await t.tap(find.byKey(Key('unassigned-more-$tag')));
+    await openRow(t, row);
+    // 期日と見直す日は「期日」の中に、手間の目安は「ほか」の中にある。
+    await t.tap(find.byKey(const Key('pane-due')));
     await t.pumpAndSettle();
     expect(find.byKey(Key('unassigned-schedule-$tag')), findsOneWidget);
+    await t.tap(find.byKey(Key('unassigned-more-$tag')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(Key('unassigned-effort-$tag')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('effort-choice-quick')));
@@ -306,8 +311,22 @@ void main() {
     final tag = c.repository!.unassignedOwnActions.single.key.substring(0, 12);
     await t.tap(find.byKey(const Key('home-unassigned')));
     await t.pumpAndSettle();
-    expect(find.byKey(Key('unassigned-action-$tag')), findsOneWidget);
-    expect(find.byKey(Key('unassigned-more-$tag')), findsNothing);
+    await openNextRow(t, tag);
+    // 「ほか」は場所だけを残し、押せないようにする。完了はできる。
+    expect(
+      t
+          .widget<HubOperation>(find.byKey(Key('unassigned-more-$tag')))
+          .onPressed,
+      isNull,
+    );
+    expect(
+      t.widget<HubOperation>(find.byKey(const Key('pane-due'))).onPressed,
+      isNull,
+    );
+    expect(
+      t.widget<HubOperation>(find.byKey(const Key('pane-done'))).onPressed,
+      isNotNull,
+    );
     expect(t.takeException(), isNull);
   });
 }

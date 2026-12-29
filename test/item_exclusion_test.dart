@@ -8,6 +8,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'capture_test.dart' show TempAccess, location;
+import 'recurring_ask_preferences_test.dart' show openMore;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
 import 'fixtures.dart';
@@ -65,13 +66,6 @@ Map<String, String> withExcluded(
     };
   }
   return {...files, path: jsonEncode(items)};
-}
-
-/// 項目の「…」を開く。
-Future<void> openMore(WidgetTester tester, String tag) async {
-  await tester.ensureVisible(find.byKey(Key('item-more-$tag')));
-  await tester.tap(find.byKey(Key('item-more-$tag')));
-  await tester.pumpAndSettle();
 }
 
 void main() {

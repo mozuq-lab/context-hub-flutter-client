@@ -12,6 +12,7 @@ import 'package:context_hub_client/core/review_candidates.dart';
 import 'package:context_hub_client/storage/review_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/save_checks.dart' show NoticeBox;
+import 'nav_helpers.dart';
 import 'capture_test.dart' show TempAccess, location, op;
 import 'controller_test.dart' show UIAccess;
 import 'review_test.dart' show nativeReviewFiles;
@@ -188,53 +189,54 @@ void main() {
       }
       await t.tap(find.byKey(const Key('home-unassigned')));
       await t.pumpAndSettle();
-      expect(find.text('プロジェクト未定（メモ5件）'), findsOneWidget);
-      for (final memo in memos) {
-        final entry = find.byKey(Key('unassigned-${memo.inputId}'));
+      // 自分の行動がまだないので、候補の一覧から始まる。AIがタスクと分類したメモと、AIの提案を1行ずつ並べる。
+      expect(find.byKey(const Key('next-candidates-note')), findsOneWidget);
+      final rows = [
+        for (final memo in memos) ...[
+          if (memo.task) memo.text,
+          ...memo.suggestions,
+        ],
+      ];
+      expect(rows, contains('荷造りの日を決める'));
+      for (final text in rows) {
         expect(
-          find.descendant(of: entry, matching: find.text(memo.text)),
-          findsOneWidget,
-        );
-        // 完了の報告や期日の対象ではない。
-        expect(
-          find.descendant(of: entry, matching: find.textContaining('完了にする')),
-          findsNothing,
-        );
-        expect(
-          find.descendant(of: entry, matching: find.textContaining('日付')),
-          findsNothing,
+          find.text(text),
+          findsNWidgets(rows.where((t) => t == text).length),
         );
       }
-      // 長いメモはAIの要約として、短いメモは本人のメモとして示す。提案はすべて並べる。
-      expect(find.text('2026-11-07 · AIの要約・未検証 · AIがタスクと分類'), findsOneWidget);
-      expect(find.text('2026-11-04 · 本人のメモ'), findsOneWidget);
-      expect(find.text('AI提案: 荷造りの日を決める'), findsOneWidget);
-      await t.tap(find.byKey(Key('unassigned-open-${memos.last.inputId}')));
+      // 行を押すと、右の欄に、もとになった自分のメモが出る。押すと記録を開く。
+      final memo = memos.lastWhere((m) => m.suggestions.isNotEmpty),
+          row = c.repository!.unassignedRow(
+            memo.inputId,
+            memo.suggestions.first,
+          )!;
+      await openNextRow(t, row.key.substring(0, 12));
+      expect(find.text('AIがメモから拾った候補'), findsOneWidget);
+      await t.tap(find.byKey(const Key('source-record')));
       await t.pumpAndSettle();
       expect(find.text('出典・日時'), findsOneWidget);
       await t.pageBack();
       await t.pumpAndSettle();
-      // 「未解決」の欄には出さない。
+      // 「次の一手」「未解決」の自分の行には出さない。
+      await t.tap(find.byKey(const Key('next-candidates-back')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('next-unassigned')), findsNothing);
       await t.tap(find.text('未解決 0件'));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('next-unassigned')), findsNothing);
+      expect(find.text('荷造りの日を決める'), findsNothing);
       expect(t.takeException(), isNull);
     });
 
-    testWidgets('メモが多いときは10件ずつ出し、載せていない件数を示す', (t) async {
+    testWidgets('メモが多くても候補をすべて並べ、載せていない件数を示す', (t) async {
       final a = MemoryUIAccess();
       await sample(t, a, manyUnassigned(12), size: const Size(1280, 6000));
       await t.tap(find.byKey(const Key('home-unassigned')));
       await t.pumpAndSettle();
-      expect(find.text('プロジェクト未定（メモ15件）'), findsOneWidget);
-      expect(find.text('複製したメモ9'), findsOneWidget);
-      expect(find.text('複製したメモ10'), findsNothing);
-      expect(find.text('さらに表示（残り2件）'), findsOneWidget);
-      await t.tap(find.byKey(const Key('unassigned-more')));
-      await t.pumpAndSettle();
+      expect(find.text('複製したメモ0'), findsOneWidget);
+      await showInNext(t, find.text('複製したメモ11'));
       expect(find.text('複製したメモ11'), findsOneWidget);
-      expect(find.byKey(const Key('unassigned-more')), findsNothing);
-      expect(find.byKey(const Key('unassigned-rest')), findsOneWidget);
+      await showInNext(t, find.byKey(const Key('unassigned-rest')));
       expect(find.textContaining('ほか3件'), findsOneWidget);
     });
 
@@ -256,12 +258,14 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('home-unassigned')));
       await t.pumpAndSettle();
-      await t.scrollUntilVisible(
-        find.text('AI提案: 荷造りの日を決める'),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await showInNext(t, find.text('荷造りの日を決める'));
+      expect(t.takeException(), isNull);
+      // 候補の一覧から戻ると、自分のやることの一覧になる。候補への入口は、枠付きの1行で残る。
+      final back = find.byKey(const Key('next-candidates-back'));
+      await showInNext(t, back, up: true);
+      await t.tap(back);
       await t.pumpAndSettle();
+      expect(find.byKey(const Key('next-candidates')), findsOneWidget);
       expect(t.takeException(), isNull);
     });
   });

@@ -7,7 +7,9 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/core/today.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/look/buttons.dart' show HubOperation;
 import 'package:context_hub_client/core/parser.dart' show parseMarkdown;
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'next_actions_test.dart' show multiProjectFiles;
 import 'project_pins_test.dart' show FailingStateAccess;
@@ -255,7 +257,7 @@ void main() {
     );
   });
 
-  testWidgets('次の一手から「今日やる」を選ぶと、ホームと次の一手の先頭に出て、その場で外せる', (tester) async {
+  testWidgets('次の一手から「今日やる」を選ぶと、ホームの先頭に出て、その場で外せる', (tester) async {
     tester.view.physicalSize = const Size(1280, 2400);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -276,19 +278,26 @@ void main() {
     expect(find.byKey(const Key('today')), findsNothing);
     await tester.tap(find.byKey(const Key('home-next')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('today-empty')), findsOneWidget);
     final item = c.repository!.projects['side-app']!.nowItems.firstWhere(
       (i) => i.section == 'next',
     );
     final short = item.key.substring(0, 12);
+    // AIが拾った候補を選ぶと、自分のやることとして、まん中の一覧に移る。
+    await openNextRow(tester, short);
     await tester.tap(find.byKey(Key('today-$short')));
+    await tester.pumpAndSettle();
+    expect(find.text('次の一手 1件'), findsOneWidget);
+    // 右の欄の「今日の3つ」で、選んだことが分かり、外すこともできる。
+    await openNextRow(tester, short);
+    expect(
+      tester.widget<HubOperation>(find.byKey(Key('today-$short'))).selected,
+      isTrue,
+    );
+    // ホームの先頭に出る。
+    await tester.tap(find.text('ホーム').first);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('today')), findsOneWidget);
     expect(find.text('今日の3つ（1/3）'), findsOneWidget);
-    expect(find.text('今日の3つから外す'), findsNWidgets(2));
-    // ホームにも出る。
-    await tester.tap(find.text('ホーム').first);
-    await tester.pumpAndSettle();
     expect(find.byKey(Key('today-pick-$short')), findsOneWidget);
     expect(
       tester.getTopLeft(find.byKey(const Key('today'))).dy,

@@ -530,8 +530,9 @@ class _HubShellState extends State<HubShell> {
             icon: const HubIcon(HubIcons.find),
             onPressed: () => goTo('search'),
           ),
-        // 「次の一手」は、下へ引いて読み直す。
-        if (c.location != null && !(has && page == 'next'))
+        // 指で押す端末の「次の一手」では、下へ引いて読み直す。
+        if (c.location != null &&
+            !(has && page == 'next' && HubLook.of(context).touch))
           IconButton(
             tooltip: '再読込',
             onPressed: c.loading ? null : () => run(c.reload),
@@ -560,6 +561,13 @@ class _HubShellState extends State<HubShell> {
             c.pending.any((p) => p.missing)
                 ? '保存を確かめられていない操作が${c.pending.length}件あります（うち${c.pending.where((p) => p.missing).length}件は保存できていません）。保存と反映で、確認するか破棄してください。それまで、一部の操作は保存できません。'
                 : '保存確認待ちが${c.pending.length}件あります。保存と反映から同じ操作を確認できます。',
+            action: page == 'intake'
+                ? null
+                : (
+                    key: const Key('notice-intake'),
+                    label: '保存と反映を開く',
+                    onPressed: () => show('intake'),
+                  ),
           ),
       ])
         Padding(

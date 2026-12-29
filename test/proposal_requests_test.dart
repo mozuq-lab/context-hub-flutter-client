@@ -2163,7 +2163,7 @@ void main() {
       );
     });
 
-    testWidgets('ホームのプロジェクト案は3件まで出し、ホームから開くと次の一手の欄と最初の10件に戻る', (t) async {
+    testWidgets('ホームのプロジェクト案は3件まで出し、ホームから開き直すと次の一手の候補から始まる', (t) async {
       final files = clones(3, of: '家計の見直し', grouped: false),
           unassigned = manyUnassigned(12);
       final a = MemoryUIAccess(),
@@ -2184,23 +2184,29 @@ void main() {
         ),
         findsNWidgets(3),
       );
-      // 「次の一手」で未解決の欄へ切り替え、プロジェクト未定のメモを追加で表示しておく。
+      // 候補の一覧から戻り、未解決の欄へ切り替えておく。
       await t.tap(find.byKey(const Key('home-unassigned')));
       await t.pumpAndSettle();
-      await t.tap(find.byKey(const Key('unassigned-more')));
+      expect(find.text('複製したメモ0'), findsOneWidget);
+      await t.tap(find.byKey(const Key('next-candidates-back')));
       await t.pumpAndSettle();
-      expect(find.text('複製したメモ11'), findsOneWidget);
       await t.tap(find.text('未解決 0件'));
       await t.pumpAndSettle();
-      expect(find.byKey(const Key('next-unassigned')), findsNothing);
-      // ホームから開き直すと、次の一手の欄と最初の10件に戻る。
+      expect(find.text('複製したメモ0'), findsNothing);
+      // ホームから開き直すと、次の一手の候補から始まる。
       await t.tap(find.byKey(const Key('nav-home')));
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('home-unassigned')));
       await t.pumpAndSettle();
-      expect(find.byKey(const Key('next-unassigned')), findsOneWidget);
-      expect(find.text('複製したメモ9'), findsOneWidget);
-      expect(find.text('複製したメモ11'), findsNothing);
+      expect(find.byKey(const Key('next-candidates-note')), findsOneWidget);
+      expect(find.text('複製したメモ0'), findsOneWidget);
+      // メニューから開くと、いつもの「次の一手」から始まる。
+      await t.tap(find.byKey(const Key('nav-home')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('nav-next')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('next-candidates-note')), findsNothing);
+      expect(find.byKey(const Key('next-section')), findsOneWidget);
       expect(t.takeException(), isNull);
     });
   });

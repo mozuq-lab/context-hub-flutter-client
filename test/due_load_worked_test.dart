@@ -11,8 +11,9 @@ import 'package:context_hub_client/ui/app.dart';
 
 import 'blocks_day_close_withdraw_test.dart' show nextKey;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 import 'progress_test.dart' show withProgress;
-import 'recurring_ask_preferences_test.dart' show openMore;
+import 'recurring_ask_preferences_test.dart' show openSchedule;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show projectId;
 
@@ -396,8 +397,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('next-due-load')), findsOneWidget);
     expect(find.byKey(Key('next-due-load-$crowdedDay')), findsOneWidget);
-    expect(find.byKey(Key('due-load-day-$crowdedDay')), findsOneWidget);
+    // 作業したAIが進めたことは、行を押した右の欄に出す。
     final first = c.repository!.projects[projectId]!.nowItems.first;
+    await openNextRow(tester, first.key.substring(0, 12));
     expect(
       tester
           .widget<Text>(
@@ -417,9 +419,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await openMore(tester, tag);
-    await tester.tap(find.byKey(Key('schedule-$tag')));
-    await tester.pumpAndSettle();
+    await openSchedule(tester, tag);
     await tester.enterText(find.byKey(const Key('schedule-due')), crowdedDay);
     await tester.pumpAndSettle();
     expect(

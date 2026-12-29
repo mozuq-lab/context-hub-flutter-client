@@ -236,10 +236,10 @@ extension HubNextPane on HubViewState {
           PhraseText('AIがメモから拾いました。丸を押すと、自分のやることになります。', style: look.noteStyle),
         ),
         const SizedBox(height: 10),
-        for (final row in all.take(3))
+        for (final (i, row) in all.take(3).indexed)
           Padding(
             padding: const EdgeInsets.only(bottom: 6),
-            child: nextRow(row, view),
+            child: nextRow(row, view, above: i == 0 ? null : all[i - 1]),
           ),
         const SizedBox(height: 6),
         nextInset(
@@ -804,7 +804,10 @@ extension HubNextPane on HubViewState {
         const SizedBox(height: 12),
         if (source == null)
           Text(
-            'この行は、まだ操作できません。Mac miniの次の反映の後に、もう一度開いてください。',
+            row.unassigned && !repo.intakeFeatures.unassignedActions
+                ? 'Mac miniの本体が、プロジェクト未定の行の操作に対応していません。本体を更新すると使えます。'
+                : 'この行は、まだ操作できません。Mac miniの次の反映の後に、もう一度開いてください。',
+            key: const Key('pane-not-ready'),
             style: look.noteStyle,
           )
         else

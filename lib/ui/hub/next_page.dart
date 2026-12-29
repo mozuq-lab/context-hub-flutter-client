@@ -18,6 +18,7 @@ import '../look/look.dart';
 import '../look/marks.dart';
 import '../look/phrase_text.dart';
 import '../look/row.dart';
+import '../notice.dart';
 import 'due_load_section.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
@@ -185,7 +186,10 @@ extension HubNext on HubViewState {
         ],
       );
       if (!look.touch) return page;
-      return RefreshIndicator(onRefresh: c.reload, child: page);
+      return RefreshIndicator(
+        onRefresh: () => guarded(context, c.reload),
+        child: page,
+      );
     },
   );
 

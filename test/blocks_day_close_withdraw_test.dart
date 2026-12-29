@@ -609,13 +609,15 @@ void main() {
     access.current = fixture(blocked);
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('next-blocked')), findsOneWidget);
+    // 先待ちは「待っているもの」に入り、何を待っているかは右の欄に出る。
+    expect(find.byKey(const Key('next-waiting')), findsOneWidget);
+    expect(find.text('先待ち'), findsOneWidget);
     expect(find.byKey(Key('after-note-$tag')), findsOneWidget);
     expect(find.textContaining('（AI Context Hub・残っている）'), findsOneWidget);
     access.current = fixture(withResolved(blocked, openKey));
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('next-blocked')), findsNothing);
+    expect(find.byKey(const Key('next-waiting')), findsNothing);
     expect(find.byKey(const Key('next-ready')), findsOneWidget);
     expect(find.text('先に済ませることが片付きました。取りかかれます。'), findsOneWidget);
     await tester.tap(find.byKey(const Key('nav-home')).last);

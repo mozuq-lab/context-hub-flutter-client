@@ -9,6 +9,7 @@ import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/core/today.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
+import 'nav_helpers.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'unassigned_proposals_test.dart' show inboxFiles, sample;
 import 'widget_test.dart' show MemoryUIAccess;
@@ -131,7 +132,7 @@ void main() {
     }
   });
 
-  testWidgets('次の一手の「プロジェクト未定」で、今日やる・却下を操作できる', (t) async {
+  testWidgets('プロジェクト未定の候補を「今日やる」にすると自分のやることへ移り、そこから却下できる', (t) async {
     final a = MemoryUIAccess(), c = await sample(t, a, inboxFiles());
     await t.tap(find.byKey(const Key('home-unassigned')));
     await t.pumpAndSettle();
@@ -139,11 +140,14 @@ void main() {
         memo = repo.unassignedMemos.first,
         row = repo.unassignedRow(memo.inputId, memo.suggestions.first)!,
         tag = row.key.substring(0, 12);
-    // 今日やると、今日の3つに「プロジェクト未定」として出る。
+    // 今日やると、候補から外れ、ホームの今日の3つに「プロジェクト未定」として出る。
+    await openNextRow(t, tag);
     await t.tap(find.byKey(Key('today-$tag')));
     await t.pumpAndSettle();
     expect(c.today.picks.single.projectId, unassignedScope);
-    expect(find.byKey(Key('today-pick-$tag')), findsOneWidget);
+    expect(find.byKey(Key('next-row-$tag')), findsNothing);
+    await t.tap(find.byKey(const Key('nav-home')));
+    await t.pumpAndSettle();
     expect(
       find.descendant(
         of: find.byKey(Key('today-pick-$tag')),
@@ -151,7 +155,13 @@ void main() {
       ),
       findsOneWidget,
     );
-    // 却下すると依頼を保存し、反映待ちを示す。
+    // 却下すると依頼を保存する。
+    await t.tap(find.byKey(const Key('nav-next')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('next-unassigned')), findsOneWidget);
+    await openNextRow(t, tag);
+    await t.tap(find.byKey(Key('unassigned-more-$tag')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(Key('unassigned-reject-$tag')));
     await t.pumpAndSettle();
     expect(find.text('却下する'), findsWidgets);
@@ -172,7 +182,15 @@ void main() {
     await t.tap(find.byKey(const Key('home-unassigned')));
     await t.pumpAndSettle();
     final row = c.repository!.unassignedItems.first;
-    expect(find.byKey(Key('today-${row.key.substring(0, 12)}')), findsNothing);
-    expect(find.text('却下'), findsNothing);
+    expect(find.text('やらない'), findsNothing);
+    await t.tap(find.text(row.text).first);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('pane-not-ready')), findsOneWidget);
+    expect(
+      t.widget<FilledButton>(find.byKey(const Key('pane-take'))).onPressed,
+      isNull,
+    );
+    expect(find.text('今日やる'), findsNothing);
+    expect(find.text('やらない'), findsNothing);
   });
 }

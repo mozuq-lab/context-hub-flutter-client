@@ -9,6 +9,7 @@ import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 
+import 'nav_helpers.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'unassigned_actions_test.dart' show fixturePath;
 import 'unassigned_proposals_test.dart' show inboxFiles, sample;
@@ -263,7 +264,7 @@ void main() {
         tag = item.key.substring(0, 12);
     await t.tap(find.byKey(const Key('home-unassigned')));
     await t.pumpAndSettle();
-    await t.ensureVisible(find.byKey(Key('unassigned-more-$tag')));
+    await openNextRow(t, tag);
     await t.tap(find.byKey(Key('unassigned-more-$tag')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(Key('unassigned-move-$tag')));
@@ -283,7 +284,7 @@ void main() {
     });
     await c.reload();
     await t.pumpAndSettle();
-    expect(find.byKey(Key('unassigned-action-$tag')), findsNothing);
+    expect(find.byKey(Key('next-row-$tag')), findsNothing);
     expect(
       find.byKey(Key('pending-action-${meta['request_id']}')),
       findsWidgets,
@@ -305,9 +306,10 @@ void main() {
     final tag = c.repository!.unassignedOwnActions.single.key.substring(0, 12);
     await t.tap(find.byKey(const Key('home-unassigned')));
     await t.pumpAndSettle();
-    await t.ensureVisible(find.byKey(Key('unassigned-more-$tag')));
+    await openNextRow(t, tag);
     await t.tap(find.byKey(Key('unassigned-more-$tag')));
     await t.pumpAndSettle();
+    expect(find.byKey(const Key('pane-more-choices')), findsOneWidget);
     expect(find.byKey(Key('unassigned-move-$tag')), findsNothing);
     expect(t.takeException(), isNull);
   });

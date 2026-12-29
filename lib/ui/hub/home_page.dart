@@ -419,8 +419,9 @@ extension HubHome on HubViewState {
             if (ownUnassigned > 0) '行動$ownUnassigned件',
             if (repo.unassignedTotal > 0) 'メモ${repo.unassignedTotal}件',
           ].join('・');
-      void openNext() {
+      void openNext({bool candidates = false}) {
         nextSection = 'next';
+        nextFromCandidates = candidates;
         widget.onNavigate('next');
       }
 
@@ -439,7 +440,8 @@ extension HubHome on HubViewState {
                   : 'プロジェクトに結び付いていないメモの、タスク候補とAIの提案（未検証） · 完了の報告はできません',
             ),
             trailing: const Icon(Icons.chevron_right, size: 20),
-            onTap: openNext,
+            // 自分の行動がまだなければ、メモから拾った候補の一覧を開く。
+            onTap: () => openNext(candidates: ownUnassigned == 0),
           ),
           for (final action in repo.unassignedPendingActions.take(
             HubViewState.homeUnassigned,

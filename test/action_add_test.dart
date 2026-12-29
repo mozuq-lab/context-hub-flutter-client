@@ -10,6 +10,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'nav_helpers.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'home_widget_test.dart' show HomeScreenAccess;
 import 'shortcuts_test.dart' show press;
@@ -421,14 +422,20 @@ void main() {
     expect((waiting.due, waiting.repeat), ('2026-12-01', weekly));
     await t.tap(find.byKey(const Key('home-unassigned')));
     await t.pumpAndSettle();
+    // 期日は行に、曜日の付いた期日と繰り返しは、行を押した右の欄に出る。
     final row = find.byKey(Key('pending-action-${waiting.requestId}'));
+    expect(find.byKey(const Key('next-due')), findsOneWidget);
+    await openRow(t, row);
+    final pane = find.byKey(const Key('next-pane'));
     expect(
-      find.descendant(
-        of: row,
-        matching: find.textContaining('・期日 2026-12-01（毎週）'),
-      ),
+      find.descendant(of: pane, matching: find.text('12/1(火)')),
       findsOneWidget,
     );
+    expect(
+      find.descendant(of: pane, matching: find.text('毎週')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('pane-pending')), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
@@ -464,8 +471,8 @@ void main() {
         memo = repo.unassignedMemos.firstWhere((m) => m.suggestions.isNotEmpty),
         row = repo.unassignedRow(memo.inputId, memo.suggestions.first)!,
         tag = row.key.substring(0, 12);
-    await t.ensureVisible(find.byKey(Key('unassigned-take-$tag')));
-    await t.tap(find.byKey(Key('unassigned-take-$tag')));
+    await openNextRow(t, tag);
+    await t.tap(find.byKey(const Key('pane-take-edit')));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('action-from')), findsOneWidget);
     expect(

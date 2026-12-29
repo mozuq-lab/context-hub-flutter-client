@@ -16,12 +16,14 @@ import 'recurring_ask_preferences_test.dart' show openMore;
 import 'fixtures.dart';
 
 /// 本体が書く形で、項目一覧の項目に手間の目安を付ける。
+/// 目安の付いた行は本人の印が付いた行なので、「次の一手」の候補ではなく、自分のやることとして並ぶ。
 Map<String, String> withEffort(
   Map<String, String> files,
   int index,
-  String? effort,
-) {
-  final path = '90_system/now-items/$projectId.json',
+  String? effort, {
+  String project = projectId,
+}) {
+  final path = '90_system/now-items/$project.json',
       items = jsonDecode(files[path]!) as Map<String, dynamic>,
       item = (items['items'] as List)[index] as Map<String, dynamic>;
   if (effort == null) {
@@ -268,9 +270,7 @@ void main() {
     await tester.pumpAndSettle();
     final line = c.repository!.projects[projectId]!.sections['next']!.single;
     expect(find.byKey(const Key('effort-filter-quick')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('effort-filter-none')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('effort-filter-empty')), findsOneWidget);
+    expect(find.byKey(const Key('effort-filter-hour')), findsNothing);
     await tester.tap(find.byKey(const Key('effort-filter-quick')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('effort-filter-empty')), findsNothing);

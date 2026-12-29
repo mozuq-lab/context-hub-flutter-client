@@ -10,6 +10,7 @@ import 'package:context_hub_client/ui/notice.dart';
 import 'package:context_hub_client/ui/look/look.dart';
 import 'package:context_hub_client/ui/theme.dart';
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 import 'shortcuts_test.dart' show press;
 import 'widget_test.dart' show MemoryUIAccess;
 
@@ -32,10 +33,6 @@ Future<HubController> openSample(WidgetTester tester, Size size) async {
   await tester.pumpAndSettle();
   return c;
 }
-
-/// 本文の領域の題名（詳細を開いているときは、詳細の題名）。
-String topTitle(WidgetTester tester) =>
-    (tester.widgetList<AppBar>(find.byType(AppBar)).last.title as Text).data!;
 
 /// 広い画面で、最近のメモから記録の詳細を開く。
 Future<void> openRecordWide(WidgetTester tester) async {
@@ -274,12 +271,7 @@ void main() {
       }, loadedAt: DateTime(2000));
       await tester.runAsync(c.refreshQuietly);
       await tester.pumpAndSettle();
-      if (size.width < 800) {
-        await tester.tap(find.byKey(const Key('nav-more')));
-        await tester.pumpAndSettle();
-      }
-      await tester.tap(find.byKey(const Key('nav-intake')));
-      await tester.pumpAndSettle();
+      await openIntake(tester, menu: size.width < 800);
       expect(topTitle(tester), '保存と反映');
       final intakeItem = find.ancestor(
         of: find.textContaining('保存済み'),

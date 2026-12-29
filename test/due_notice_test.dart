@@ -12,6 +12,7 @@ import 'package:context_hub_client/core/intake_features.dart'
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/look/buttons.dart';
 
 import 'package:context_hub_client/storage/capture_service.dart';
 
@@ -19,6 +20,7 @@ import 'attention_test.dart' show AttentionAccess, settingsOf;
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
 import 'item_exclusion_test.dart' show withExcluded;
+import 'nav_helpers.dart';
 import 'next_actions_test.dart' show multiProjectFiles;
 import 'schedule_history_test.dart' show withSchedule;
 import 'someday_test.dart' show withSomeday;
@@ -484,16 +486,12 @@ void main() {
     // 期日の通知を押すと、同期済みの内容を読み込み直してから次の一手を、次の一手の欄で開く。
     await tester.tap(find.byKey(const Key('nav-next')));
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('未解決 '));
+    await tester.tap(find.byKey(const Key('next-section-1')));
     await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<SegmentedButton<String>>(
-            find.byKey(const Key('next-section')),
-          )
-          .selected,
-      {'open'},
-    );
+    String section() => tester
+        .widget<HubSegments<String>>(find.byKey(const Key('next-section')))
+        .selected;
+    expect(section(), 'open');
     access.loadedAt = DateTime.now().subtract(const Duration(minutes: 5));
     await c.reload();
     final reads = access.snapshots;
@@ -501,15 +499,8 @@ void main() {
     access.onAction!();
     await tester.pumpAndSettle();
     expect(access.snapshots, reads + 1);
-    expect(find.widgetWithText(AppBar, '次の一手'), findsOneWidget);
-    expect(
-      tester
-          .widget<SegmentedButton<String>>(
-            find.byKey(const Key('next-section')),
-          )
-          .selected,
-      {'next'},
-    );
+    expect(topTitle(tester), '次の一手');
+    expect(section(), 'next');
     expect(tester.takeException(), isNull);
   });
 }

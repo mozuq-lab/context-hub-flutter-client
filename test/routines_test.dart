@@ -443,7 +443,7 @@ void main() {
     expect((due['lines'] as List).first, startsWith('サンプルの検索を確認する。'));
   });
 
-  testWidgets('次の一手では、次の回を待っている定例を「定例」の欄にたたみ、期日が来た回は今日に出す', (tester) async {
+  testWidgets('次の一手では、次の回を待っている定例を下にたたみ、期日が来た回は「期日のあるもの」に出す', (tester) async {
     tester.view.physicalSize = const Size(1280, 2600);
     tester.view.devicePixelRatio = 1;
     final today = hubToday(), tomorrow = addScheduleDays(today, 1);
@@ -476,14 +476,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('home-next')));
     await tester.pumpAndSettle();
-    expect(find.text('今日（1件）'), findsOneWidget);
-    expect(find.textContaining('7日以内'), findsNothing);
+    expect(find.byKey(const Key('next-due')), findsOneWidget);
+    expect(find.text('今日'), findsWidgets);
     expect(find.textContaining('設定画面を作る。'), findsOneWidget);
-    expect(find.text('定例（次の回を待っているもの 1件）'), findsOneWidget);
-    expect(
-      find.textContaining('最も近い回は ${dateWithWeekday(tomorrow)} です。'),
-      findsOneWidget,
-    );
+    expect(find.text('次の回を待っている定例 1件'), findsOneWidget);
+    expect(find.textContaining('最も近い回 '), findsOneWidget);
     // 待っている回は、プロジェクトの欄にも出さず、開くまでたたんでおく。
     expect(find.byKey(const Key('next-project-context-hub')), findsNothing);
     expect(find.textContaining('サンプルの検索を確認する。'), findsNothing);

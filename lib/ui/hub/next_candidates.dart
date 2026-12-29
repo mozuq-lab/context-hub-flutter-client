@@ -63,9 +63,7 @@ extension HubNextCandidates on HubViewState {
               padding: const EdgeInsets.fromLTRB(16, 10, 14, 10),
               child: Row(
                 children: [
-                  Expanded(
-                    child: PhraseText('やることの候補', style: look.rowStyle),
-                  ),
+                  Expanded(child: PhraseText('やることの候補', style: look.rowStyle)),
                   const SizedBox(width: 12),
                   Text('${list.candidates.length}件', style: look.numberStyle),
                   const SizedBox(width: 6),
@@ -83,8 +81,9 @@ extension HubNextCandidates on HubViewState {
   List<Widget> nextCandidatesPage(NextView view) {
     final look = HubLook.of(context),
         rows = view.list.candidates,
-        // 本体が一覧に載せきれなかったメモ・原文が届いていないメモの分。
-        rest = repo.unassignedTotal - repo.unassignedMemos.length;
+            // 本体が一覧に載せきれなかったメモ・原文が届いていないメモの分。
+            rest =
+            repo.unassignedTotal - repo.unassignedMemos.length;
     return [
       nextInset(
         Wrap(
@@ -119,11 +118,16 @@ extension HubNextCandidates on HubViewState {
         ),
       ),
       const SizedBox(height: 10),
-      for (final row in rows)
+      for (final (i, row) in rows.indexed)
         FocusBlock(
           child: Padding(
             padding: const EdgeInsets.only(bottom: 10),
-            child: nextRow(row, view, below: _dropLink(row)),
+            child: nextRow(
+              row,
+              view,
+              below: _dropLink(row),
+              above: i == 0 ? null : rows[i - 1],
+            ),
           ),
         ),
       if (rest > 0)

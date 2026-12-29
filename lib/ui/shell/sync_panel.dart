@@ -298,6 +298,20 @@ class SyncPanel extends StatelessWidget {
           header: true,
           child: Text('反映待ち', style: look.sectionStyle(15)),
         ),
+        if (c.pending.isNotEmpty)
+          HubNote(
+            key: const Key('sync-unconfirmed'),
+            late: true,
+            children: [
+              say('保存を確かめられていない操作が${c.pending.length}件あります。', color: look.ink),
+              HubLink(
+                '確認する',
+                key: const Key('sync-pending'),
+                size: look.small,
+                onPressed: () => leave(() => onNavigate('intake')),
+              ),
+            ],
+          ),
         if (now.failures > 0)
           HubNote(
             key: const Key('sync-failures'),

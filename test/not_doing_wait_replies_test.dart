@@ -11,6 +11,7 @@ import 'package:context_hub_client/storage/capture_service.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
 import 'milestones_revisits_test.dart' show ulidId, withoutOperations;
+import 'nav_helpers.dart';
 import 'project_outcome_test.dart' show accept;
 import 'recurring_ask_preferences_test.dart' show openMore, withRepeat;
 import 'unassigned_proposals_test.dart' show sample;
@@ -443,6 +444,8 @@ void main() {
           .projects[projectId]!
           .nowItems[0];
       final short = item.key.substring(0, 12);
+      // 行を押すと、右の欄に、もとになったメモと答え方が出る。
+      await openNextRow(t, short);
       expect(find.text('2026-10-28のメモ「山田さんから検索の件で返事があった」'), findsOneWidget);
       expect(find.byKey(Key('wait-reply-unwait-$short')), findsOneWidget);
       expect(find.byKey(Key('wait-reply-resolve-$short')), findsOneWidget);
@@ -479,6 +482,7 @@ void main() {
           .nowItems[0];
       expect(item.repeating, isTrue);
       final short = item.key.substring(0, 12);
+      await openNextRow(t, short);
       expect(find.text('片付いた（今回を完了）'), findsOneWidget);
       await t.ensureVisible(find.byKey(Key('wait-reply-resolve-$short')));
       await t.tap(find.byKey(Key('wait-reply-resolve-$short')));

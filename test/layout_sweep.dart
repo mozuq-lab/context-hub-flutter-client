@@ -13,6 +13,7 @@ import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/hub/hub_view.dart';
 import 'package:context_hub_client/ui/hub/item_action_list.dart';
 
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 
 /// 画面のはみ出しを探す道具。決めた幅と文字の大きさで画面を開き、下まで送りながら、描いたときの誤り（はみ出しなど）を集める。
@@ -109,16 +110,12 @@ class LayoutSweep {
     problems.add('$_where・$_size: $message（${file ?? '場所は不明'}）');
   }
 
-  /// 画面を開き、いちばん下まで送る。[title]は上の帯に出るはずの題名（別の画面を開いたまま通ったことにしない）。
+  /// 画面を開き、いちばん下まで送る。[title]は画面の題名（別の画面を開いたまま通ったことにしない）。
   Future<void> page(String page, String title) async {
     _where = '$title（$page）';
     c.openPage(page);
     await _settle();
-    expect(
-      find.descendant(of: find.byType(AppBar), matching: find.text(title)),
-      findsOneWidget,
-      reason: '$_whereを開けませんでした',
-    );
+    expect(topTitle(tester), title, reason: '$_whereを開けませんでした');
     await scrollThrough();
   }
 

@@ -8,6 +8,7 @@ import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'recurring_ask_preferences_test.dart' show openMore;
 import 'capture_test.dart' show TempAccess, location;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol;
@@ -187,9 +188,10 @@ void main() {
       (i) => i.hints.isNotEmpty,
     );
     final prefix = item.key.substring(0, 12);
+    // 行を押すと、右の欄に、もとになった言葉が出る。完了にする操作は「ほか」にある。
+    await openMore(tester, prefix);
     expect(find.text('片付いたかも（AIの推定・未確認）'), findsOneWidget);
     expect(find.text('「${item.hints.single.quote}」'), findsOneWidget);
-    // 完了にする操作は、これまでどおり項目の行にある。
     expect(find.byKey(Key('resolve-$prefix')), findsOneWidget);
     await tester.tap(find.byKey(Key('dismiss-hint-$prefix')));
     await tester.pumpAndSettle();

@@ -57,13 +57,11 @@ String nextDueLabel(String due, String today) => due.compareTo(today) < 0
     : nextDate(due, today);
 
 /// 待ち始めてからの日数の言い方（「3日前から」「今日から」）。
-String nextSince(String since, String today) => switch (waitingDays(
-  since,
-  today,
-)) {
-  0 => '今日から',
-  final days => '$days日前から',
-};
+String nextSince(String since, String today) =>
+    switch (waitingDays(since, today)) {
+      0 => '今日から',
+      final days => '$days日前から',
+    };
 
 /// 「次の一手」の画面の行。印・文・添える1行・右の列・読み上げと、丸を押したときの操作。
 extension HubNextRow on HubViewState {
@@ -302,11 +300,13 @@ extension HubNextRow on HubViewState {
           (nextLeaving(row) || repo.pendingFor(row.item!).isNotEmpty));
 
   /// 一覧の1行。[project]なら、置き場の名前を右の列（狭い画面では文の下）に出す。[below]は、行の下に続ける部品。
+  /// [above]は、すぐ上に並べた候補。同じメモの同じところから拾った候補が続くときは、メモの文を繰り返さない。
   Widget nextRow(
     NextRow row,
     NextView view, {
     bool project = true,
     Widget? below,
+    NextRow? above,
   }) {
     final today = view.today,
         item = row.item,
@@ -315,10 +315,18 @@ extension HubNextRow on HubViewState {
         reported = nextLeaving(row),
         picked = item != null && focus.picked(item.key),
         source = row.candidate ? nextSource(row.memoId, item: row.text) : null,
-        kind = !row.candidate && row.section == 'open' && view.list.section == 'open'
+        same =
+            source != null &&
+            above != null &&
+            above.memoId == row.memoId &&
+            nextSource(above.memoId, item: above.text) == source,
+        kind =
+            !row.candidate &&
+                row.section == 'open' &&
+                view.list.section == 'open'
             ? nextKind(row)
             : null,
-        notes = [?kind, ...nextNotes(row, today)];
+        notes = [?kind, if (same) '上と同じメモから', ...nextNotes(row, today)];
     return HubRow(
       key: row.pending != null
           ? Key('pending-action-${row.pending!.requestId}')
@@ -342,13 +350,12 @@ extension HubNextRow on HubViewState {
               false),
       picked: picked && !reported,
       // メモの文がそのまま候補になっているときは、同じ文を2回並べない。
-      memo: source?.text == row.shown ? null : source?.text,
+      memo: same || source?.text == row.shown ? null : source?.text,
       memoOwn: source?.own ?? true,
       sent: nextPendingMark(row),
       struck: reported && !row.candidate,
       selected: view.wide && row.id == nextPicked,
-      quick:
-          item == null || reported || row.candidate || row.question || picked
+      quick: item == null || reported || row.candidate || row.question || picked
           ? null
           : (
               key: Key('today-hover-${nextTag(row)}'),

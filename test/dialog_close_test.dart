@@ -5,7 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/ui/parts.dart';
-import 'shell_navigation_test.dart' show openRecordWide, openSample, topTitle;
+import 'nav_helpers.dart';
+import 'shell_navigation_test.dart' show openRecordWide, openSample;
 
 /// ダイアログを開くボタンだけの画面。押すと[dialog]を開き、閉じたときの戻り値を[result]に残す。
 class _Opener extends StatefulWidget {

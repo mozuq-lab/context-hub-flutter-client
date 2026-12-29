@@ -9,6 +9,7 @@ import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 
+import 'nav_helpers.dart';
 import 'action_moves_test.dart' show projectId, withOwnAction;
 import 'capture_test.dart' show TempAccess, location;
 import 'project_tools_test.dart' show runNode, writeFixture;
@@ -475,13 +476,12 @@ void main() {
       expect(c.today.picked(item.key), isTrue);
       await t.tap(find.byKey(const Key('home-unassigned')));
       await t.pumpAndSettle();
-      await t.ensureVisible(find.byKey(Key('unassigned-more-$tag')));
+      await openNextRow(t, tag);
       await t.tap(find.byKey(Key('unassigned-more-$tag')));
       await t.pumpAndSettle();
       await t.tap(find.byKey(Key('unassigned-new-project-$tag')));
       await t.pumpAndSettle();
       // 名前と最初の次の一手に、行の文面を入れておく。
-      expect(find.text('新しいプロジェクトにする'), findsOneWidget);
       expect(find.byKey(const Key('project-create-from')), findsOneWidget);
       TextField field(String key) => t.widget<TextField>(find.byKey(Key(key)));
       expect(field('project-create-title').controller!.text, item.text);
@@ -512,7 +512,7 @@ void main() {
       // 端末の「戻る」で閉じても、保存した依頼として扱う（引き継ぐと項目キーが変わるので、今日の3つから外す）。
       await t.binding.handlePopRoute();
       await t.pumpAndSettle();
-      expect(find.text('新しいプロジェクトにする'), findsNothing);
+      expect(find.byKey(const Key('project-create-from')), findsNothing);
       expect(c.today.picked(item.key), isFalse);
       // 反映待ちの間は、元の行に操作の代わりに知らせを出す。
       a.current = VaultSnapshot({
@@ -521,13 +521,14 @@ void main() {
       });
       await c.reload();
       await t.pumpAndSettle();
-      expect(find.byKey(Key('unassigned-action-$tag')), findsOneWidget);
+      expect(find.byKey(Key('next-row-$tag')), findsOneWidget);
       expect(find.byKey(Key('unassigned-creating-$tag')), findsOneWidget);
-      expect(find.textContaining('新しいプロジェクト「引っ越し」の次の一手にします'), findsOneWidget);
+      expect(find.textContaining('新しいプロジェクト「引っ越し」の次の一手にします'), findsWidgets);
       expect(find.byKey(Key('unassigned-more-$tag')), findsNothing);
       expect(find.byKey(Key('unassigned-resolve-$tag')), findsNothing);
       // 今日の3つに選んだままの行（保存結果を確かめられなかったときなど）にも、完了の操作を出さない。
       await c.setToday(unassignedScope, item.key, true);
+      await t.tap(find.byKey(const Key('nav-home')));
       await t.pumpAndSettle();
       expect(find.byKey(Key('today-creating-$tag')), findsWidgets);
       expect(find.byKey(Key('today-resolve-$tag')), findsNothing);
@@ -543,7 +544,7 @@ void main() {
         memo = repo.unassignedMemos.firstWhere((m) => m.suggestions.isNotEmpty),
         row = repo.unassignedRow(memo.inputId, memo.suggestions.first)!,
         tag = row.key.substring(0, 12);
-    await t.ensureVisible(find.byKey(Key('unassigned-more-$tag')));
+    await openNextRow(t, tag);
     await t.tap(find.byKey(Key('unassigned-more-$tag')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(Key('unassigned-new-project-$tag')));

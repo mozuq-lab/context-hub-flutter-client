@@ -83,7 +83,10 @@ Map<String, String> nextVault(
 }) {
   final files = fixtureFiles(),
       ids = {
-        'context-hub': (title: 'AI Context Hub', moved: '2026-11-28T09:00:00+09:00'),
+        'context-hub': (
+          title: 'AI Context Hub',
+          moved: '2026-11-28T09:00:00+09:00',
+        ),
         ...projects,
       };
   // 項目の流れ（本体が書く集計）は、入れ替えた行と合わないので外す。
@@ -137,9 +140,7 @@ ${action ? s.text : 'もとのメモ$index。${s.text}'}
           'category': 'project-update',
           'summary': 'もとのメモ$index',
           'project_candidates': [],
-          'next_action_suggestions': [
-            if (s.kind == SeedKind.proposal) s.text,
-          ],
+          'next_action_suggestions': [if (s.kind == SeedKind.proposal) s.text],
           'extracted': {
             'current': [],
             'next': [
@@ -218,7 +219,8 @@ generated_by:
 generated_at: 2026-11-30T00:00:00.000Z
 last_evidence_at: ${info.moved}
 input_ids:
-${[for (final (i, s) in seeds.indexed) if (s.project == id) '  - ${seedInput(i)}'].join('\n')}
+${[for (final (i, s) in seeds.indexed)
+          if (s.project == id) '  - ${seedInput(i)}'].join('\n')}
 verified: false
 $hash---
 $body''';

@@ -288,10 +288,15 @@ extension _HubShellNavigation on _HubShellState {
                                 style: look.bodyStyle.copyWith(color: look.sub),
                               ),
                             ),
-                            Text(
-                              keyLabel(HubCommand.search.activator),
-                              style: look.numberStyle.copyWith(
-                                color: look.mute,
+                            // 文字を大きくして入りきらないときは、鍵の名前のほうを縮める。
+                            Flexible(
+                              child: Text(
+                                keyLabel(HubCommand.search.activator),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: look.numberStyle.copyWith(
+                                  color: look.mute,
+                                ),
                               ),
                             ),
                           ],
@@ -318,179 +323,183 @@ extension _HubShellNavigation on _HubShellState {
             ),
           Expanded(
             child: _navTiles(
-              ListView(
+              // 数は限られているので、画面の外の行も組み立てておく（キー操作や読み上げで、続けてたどれる）。
+              SingleChildScrollView(
                 padding: EdgeInsets.fromLTRB(side, 4, side, 12),
-                children: [
-                  if (!drawer)
-                    for (final (target, label, icon, selectedIcon)
-                        in _HubShellState.primaryPages)
-                      item(
-                        target,
-                        label,
-                        icon,
-                        selectedIcon: selectedIcon,
-                        // 確認待ちは採用・却下を待つ候補、ホームは答えを待っているAIからの質問の件数。
-                        trailing: attentionBadge(target),
-                      ),
-                  if (drawer && repo != null)
-                    ListTile(
-                      key: const Key('nav-guided'),
-                      leading: mark(Icons.forum_outlined, false),
-                      title: name('質問に答えてまとめる', false),
-                      enabled: c.captureWarning == null && !c.loading,
-                      onTap: () async {
-                        Navigator.pop(context);
-                        await showGuided(context, c);
-                      },
-                    ),
-                  navHeading(
-                    'プロジェクト',
-                    section: 'projects',
-                    badge: countBadge(
-                      'projects-collapsed',
-                      collapsedAttention.$1,
-                      fresh: collapsedAttention.$2,
-                    ),
-                    trailing: repo == null
-                        ? null
-                        : IconButton(
-                            key: const Key('new-project'),
-                            tooltip: '新しいプロジェクト',
-                            visualDensity: VisualDensity.compact,
-                            onPressed:
-                                !c.loading &&
-                                    !c.saving &&
-                                    c.error == null &&
-                                    c.captureWarning == null
-                                ? () async {
-                                    if (drawer) Navigator.pop(context);
-                                    await showProjectCreate(context, c);
-                                  }
-                                : null,
-                            icon: const HubIcon(HubIcons.plus, size: 17),
-                          ),
-                  ),
-                  for (final project in menuProjects)
-                    if (!projectsCollapsed || page == 'project:${project.id}')
-                      row(
-                        page == 'project:${project.id}',
-                        ListTile(
-                          key: Key('project-${project.id}'),
-                          leading: mark(
-                            repo!.isPinned(project.id)
-                                ? Icons.push_pin_outlined
-                                : project.active
-                                ? Icons.folder_outlined
-                                : Icons.folder_off_outlined,
-                            page == 'project:${project.id}',
-                            label: repo.isPinned(project.id) ? 'ピン留め' : null,
-                          ),
-                          title: name(
-                            project.title,
-                            page == 'project:${project.id}',
-                          ),
-                          subtitle: project.lifecycle != 'active'
-                              ? Text(project.lifecycleLabel)
-                              : project.stale(DateTime.now())
-                              ? const Text('停滞')
-                              : null,
-                          // 作業記録の下書きと、手で書き換えて止まったNOW。
-                          trailing: attentionBadge('project:${project.id}'),
-                          selected: page == 'project:${project.id}',
-                          onTap: () => go('project:${project.id}'),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!drawer)
+                      for (final (target, label, icon, selectedIcon)
+                          in _HubShellState.primaryPages)
+                        item(
+                          target,
+                          label,
+                          icon,
+                          selectedIcon: selectedIcon,
+                          // 確認待ちは採用・却下を待つ候補、ホームは答えを待っているAIからの質問の件数。
+                          trailing: attentionBadge(target),
                         ),
-                      ),
-                  // 作成を依頼したプロジェクトは、畳んでいても出す（＋で作った結果をその場で示すため）。
-                  for (final pending
-                      in repo?.pendingProjectCreations ??
-                          const <PendingProjectCreation>[])
-                    ListTile(
-                      key: Key('pending-project-${pending.projectId}'),
-                      enabled: false,
-                      leading: mark(Icons.create_new_folder_outlined, false),
-                      title: name(pending.title, false),
-                      subtitle: Text(
-                        pending.state == 'accepted' ? '作成済み・同期待ち' : '作成依頼中',
-                      ),
-                    ),
-                  // 先頭の数件に入らないプロジェクトと統合済みのプロジェクトは、一覧の画面から開く。
-                  if (repo != null &&
-                      (((hiddenProjects > 0 || mergedProjects > 0) &&
-                              (!projectsCollapsed || allProjectsSelected)) ||
-                          page == 'projects'))
-                    row(
-                      allProjectsSelected,
+                    if (drawer && repo != null)
                       ListTile(
-                        key: const Key('nav-projects'),
-                        leading: mark(Icons.more_horiz, allProjectsSelected),
-                        title: name(
-                          hiddenProjects > 0
-                              ? 'すべて表示（ほか$hiddenProjects件）'
-                              : mergedProjects > 0
-                              ? 'すべて表示（統合済み$mergedProjects件）'
-                              : 'すべて表示',
-                          allProjectsSelected,
-                        ),
-                        // メニューに出していないプロジェクトの判断待ちは、ここにまとめて数える。
-                        trailing: countBadge(
-                          'projects',
-                          hiddenAttention.$1,
-                          fresh: hiddenAttention.$2,
-                        ),
-                        selected: allProjectsSelected,
-                        onTap: () => go('projects'),
+                        key: const Key('nav-guided'),
+                        leading: mark(Icons.forum_outlined, false),
+                        title: name('質問に答えてまとめる', false),
+                        enabled: c.captureWarning == null && !c.loading,
+                        onTap: () async {
+                          Navigator.pop(context);
+                          await showGuided(context, c);
+                        },
                       ),
+                    navHeading(
+                      'プロジェクト',
+                      section: 'projects',
+                      badge: countBadge(
+                        'projects-collapsed',
+                        collapsedAttention.$1,
+                        fresh: collapsedAttention.$2,
+                      ),
+                      trailing: repo == null
+                          ? null
+                          : IconButton(
+                              key: const Key('new-project'),
+                              tooltip: '新しいプロジェクト',
+                              visualDensity: VisualDensity.compact,
+                              onPressed:
+                                  !c.loading &&
+                                      !c.saving &&
+                                      c.error == null &&
+                                      c.captureWarning == null
+                                  ? () async {
+                                      if (drawer) Navigator.pop(context);
+                                      await showProjectCreate(context, c);
+                                    }
+                                  : null,
+                              icon: const HubIcon(HubIcons.plus, size: 17),
+                            ),
                     ),
-                  if (repo != null &&
-                      listedProjects.isEmpty &&
-                      !projectsCollapsed)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                      child: Text('まだありません', style: look.noteStyle),
-                    ),
-                  navHeading('見直す・調べる', section: 'browse'),
-                  // 畳んでいる間も、開いている画面の行だけは残す。
-                  if (shownInBrowse('digest'))
-                    item('digest', 'ふりかえり', Icons.event_note_outlined),
-                  if (shownInBrowse('days'))
-                    item('days', '日付から振り返る', Icons.calendar_month_outlined),
-                  // いつかやるは、一覧に行があるとき（または開いている間）だけメニューに出す。
-                  // 空のうちは、項目の「…」やアイデアの画面から置くと現れる。
-                  if (((repo?.somedayEntries.isNotEmpty ?? false) ||
-                          page == 'someday') &&
-                      shownInBrowse('someday'))
-                    item('someday', 'いつかやる', Icons.inventory_2_outlined),
-                  if (shownInBrowse('ideas'))
-                    item('ideas', 'アイデア', Icons.lightbulb_outline),
-                  if (shownInBrowse('people'))
-                    item('people', '人', Icons.people_outline),
-                  // 最近開いたものは、履歴があるとき（または開いている間）だけメニューに出す。
-                  if ((c.recents.isNotEmpty || page == 'recents') &&
-                      shownInBrowse('recents'))
-                    item('recents', '最近開いたもの', Icons.history),
-                  // 記録に聞くは、本体が対応しているとき（または問いがあるとき）だけメニューに出す。
-                  if ((repo?.intakeFeatures.ask == true ||
-                          (repo?.asks.isNotEmpty ?? false) ||
-                          page == 'ask') &&
-                      shownInBrowse('ask'))
-                    item('ask', '記録に聞く', Icons.question_answer_outlined),
-                  // 調べてまとめるは、本体で有効にしているとき（または依頼があるとき）だけメニューに出す。
-                  if ((repo?.intakeFeatures.research == true ||
-                          (repo?.researches.isNotEmpty ?? false) ||
-                          page == 'research') &&
-                      shownInBrowse('research'))
-                    item('research', '調べてまとめる', Icons.travel_explore),
-                  // 文脈かごは、記録を入れたとき（または開いている間）だけメニューに出す。
-                  if ((c.basket.ids.isNotEmpty || page == 'basket') &&
-                      shownInBrowse('basket'))
-                    item(
-                      'basket',
-                      c.basket.ids.isNotEmpty
-                          ? '文脈かご（${c.basket.ids.length}）'
-                          : '文脈かご',
-                      Icons.shopping_basket_outlined,
-                    ),
-                ],
+                    for (final project in menuProjects)
+                      if (!projectsCollapsed || page == 'project:${project.id}')
+                        row(
+                          page == 'project:${project.id}',
+                          ListTile(
+                            key: Key('project-${project.id}'),
+                            leading: mark(
+                              repo!.isPinned(project.id)
+                                  ? Icons.push_pin_outlined
+                                  : project.active
+                                  ? Icons.folder_outlined
+                                  : Icons.folder_off_outlined,
+                              page == 'project:${project.id}',
+                              label: repo.isPinned(project.id) ? 'ピン留め' : null,
+                            ),
+                            title: name(
+                              project.title,
+                              page == 'project:${project.id}',
+                            ),
+                            subtitle: project.lifecycle != 'active'
+                                ? Text(project.lifecycleLabel)
+                                : project.stale(DateTime.now())
+                                ? const Text('停滞')
+                                : null,
+                            // 作業記録の下書きと、手で書き換えて止まったNOW。
+                            trailing: attentionBadge('project:${project.id}'),
+                            selected: page == 'project:${project.id}',
+                            onTap: () => go('project:${project.id}'),
+                          ),
+                        ),
+                    // 作成を依頼したプロジェクトは、畳んでいても出す（＋で作った結果をその場で示すため）。
+                    for (final pending
+                        in repo?.pendingProjectCreations ??
+                            const <PendingProjectCreation>[])
+                      ListTile(
+                        key: Key('pending-project-${pending.projectId}'),
+                        enabled: false,
+                        leading: mark(Icons.create_new_folder_outlined, false),
+                        title: name(pending.title, false),
+                        subtitle: Text(
+                          pending.state == 'accepted' ? '作成済み・同期待ち' : '作成依頼中',
+                        ),
+                      ),
+                    // 先頭の数件に入らないプロジェクトと統合済みのプロジェクトは、一覧の画面から開く。
+                    if (repo != null &&
+                        (((hiddenProjects > 0 || mergedProjects > 0) &&
+                                (!projectsCollapsed || allProjectsSelected)) ||
+                            page == 'projects'))
+                      row(
+                        allProjectsSelected,
+                        ListTile(
+                          key: const Key('nav-projects'),
+                          leading: mark(Icons.more_horiz, allProjectsSelected),
+                          title: name(
+                            hiddenProjects > 0
+                                ? 'すべて表示（ほか$hiddenProjects件）'
+                                : mergedProjects > 0
+                                ? 'すべて表示（統合済み$mergedProjects件）'
+                                : 'すべて表示',
+                            allProjectsSelected,
+                          ),
+                          // メニューに出していないプロジェクトの判断待ちは、ここにまとめて数える。
+                          trailing: countBadge(
+                            'projects',
+                            hiddenAttention.$1,
+                            fresh: hiddenAttention.$2,
+                          ),
+                          selected: allProjectsSelected,
+                          onTap: () => go('projects'),
+                        ),
+                      ),
+                    if (repo != null &&
+                        listedProjects.isEmpty &&
+                        !projectsCollapsed)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                        child: Text('まだありません', style: look.noteStyle),
+                      ),
+                    navHeading('見直す・調べる', section: 'browse'),
+                    // 畳んでいる間も、開いている画面の行だけは残す。
+                    if (shownInBrowse('digest'))
+                      item('digest', 'ふりかえり', Icons.event_note_outlined),
+                    if (shownInBrowse('days'))
+                      item('days', '日付から振り返る', Icons.calendar_month_outlined),
+                    // いつかやるは、一覧に行があるとき（または開いている間）だけメニューに出す。
+                    // 空のうちは、項目の「…」やアイデアの画面から置くと現れる。
+                    if (((repo?.somedayEntries.isNotEmpty ?? false) ||
+                            page == 'someday') &&
+                        shownInBrowse('someday'))
+                      item('someday', 'いつかやる', Icons.inventory_2_outlined),
+                    if (shownInBrowse('ideas'))
+                      item('ideas', 'アイデア', Icons.lightbulb_outline),
+                    if (shownInBrowse('people'))
+                      item('people', '人', Icons.people_outline),
+                    // 最近開いたものは、履歴があるとき（または開いている間）だけメニューに出す。
+                    if ((c.recents.isNotEmpty || page == 'recents') &&
+                        shownInBrowse('recents'))
+                      item('recents', '最近開いたもの', Icons.history),
+                    // 記録に聞くは、本体が対応しているとき（または問いがあるとき）だけメニューに出す。
+                    if ((repo?.intakeFeatures.ask == true ||
+                            (repo?.asks.isNotEmpty ?? false) ||
+                            page == 'ask') &&
+                        shownInBrowse('ask'))
+                      item('ask', '記録に聞く', Icons.question_answer_outlined),
+                    // 調べてまとめるは、本体で有効にしているとき（または依頼があるとき）だけメニューに出す。
+                    if ((repo?.intakeFeatures.research == true ||
+                            (repo?.researches.isNotEmpty ?? false) ||
+                            page == 'research') &&
+                        shownInBrowse('research'))
+                      item('research', '調べてまとめる', Icons.travel_explore),
+                    // 文脈かごは、記録を入れたとき（または開いている間）だけメニューに出す。
+                    if ((c.basket.ids.isNotEmpty || page == 'basket') &&
+                        shownInBrowse('basket'))
+                      item(
+                        'basket',
+                        c.basket.ids.isNotEmpty
+                            ? '文脈かご（${c.basket.ids.length}）'
+                            : '文脈かご',
+                        Icons.shopping_basket_outlined,
+                      ),
+                  ],
+                ),
               ),
             ),
           ),

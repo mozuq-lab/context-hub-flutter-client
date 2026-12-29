@@ -9,6 +9,7 @@ import 'package:context_hub_client/storage/state_read_failures.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/views.dart';
+import 'continuation_effort_test.dart' show withEffort;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'next_actions_test.dart' show multiProjectFiles, withProject;
 import 'fixtures.dart';
@@ -302,7 +303,12 @@ void main() {
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
     await access.init();
-    final files = multiProjectFiles();
+    final files = withEffort(
+      withEffort(multiProjectFiles(), 0, 'hour'),
+      0,
+      'hour',
+      project: 'side-app',
+    );
     access.current = VaultSnapshot(files);
     final c = HubController(access, sampleLoader: () async => files);
     addTearDown(() async {

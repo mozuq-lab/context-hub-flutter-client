@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../core/secrets.dart';
 import 'parts.dart';
+import 'look/buttons.dart';
 import 'theme.dart';
 
 /// 秘密情報らしい文字列があれば、保存の前に知らせる。
@@ -101,9 +102,12 @@ class DiscardUnsavedButton extends StatelessWidget {
 }
 
 class NoticeBox extends StatelessWidget {
-  const NoticeBox(this.text, {super.key, this.error = false});
+  const NoticeBox(this.text, {super.key, this.error = false, this.action});
   final String text;
   final bool error;
+
+  /// 知らせの下に置く、手当てをする画面への入口。
+  final ({Key key, String label, VoidCallback onPressed})? action;
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -130,13 +134,25 @@ class NoticeBox extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(
-              text,
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.55,
-                color: error ? scheme.error : scheme.onSurface,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  text,
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.55,
+                    color: error ? scheme.error : scheme.onSurface,
+                  ),
+                ),
+                if (action case final action?)
+                  HubLink(
+                    action.label,
+                    key: action.key,
+                    size: 13,
+                    onPressed: action.onPressed,
+                  ),
+              ],
             ),
           ),
         ],

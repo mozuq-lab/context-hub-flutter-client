@@ -306,7 +306,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('2週ごと・毎月の定例は、ふつうの期日と同じく「7日以内」に出す', (tester) async {
+  testWidgets('2週ごと・毎月の定例は、ふつうの期日と同じく「期日のあるもの」に出す', (tester) async {
     final today = hubToday(), soon = addScheduleDays(today, 3);
     var files = multiProjectFiles();
     files = withRoutine(
@@ -319,12 +319,13 @@ void main() {
     await openSample(tester, MemoryUIAccess(), files);
     await tester.tap(find.byKey(const Key('home-next')));
     await tester.pumpAndSettle();
-    expect(find.text('7日以内（1件）'), findsOneWidget);
+    expect(find.byKey(const Key('next-due')), findsOneWidget);
+    expect(find.textContaining('設定画面を作る。'), findsOneWidget);
     expect(find.byKey(const Key('next-routines')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('絞り込みに合うのがたたんだ定例だけなら、「該当なし」にその件数を添える', (tester) async {
+  testWidgets('次の回を待っている定例だけに付いた目安は、絞り込みの札に出さない', (tester) async {
     final tomorrow = addScheduleDays(hubToday(), 1);
     var files = multiProjectFiles();
     final index = nextIndex(files, projectId);
@@ -337,18 +338,13 @@ void main() {
     await openSample(tester, MemoryUIAccess(), files);
     await tester.tap(find.byKey(const Key('home-next')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('effort-filter-quick')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('effort-filter-empty')), findsOneWidget);
-    expect(
-      find.textContaining('次の回を待っている定例・見直す日まで休ませている項目1件は下にたたんでいます'),
-      findsOneWidget,
-    );
-    expect(find.text('定例（次の回を待っているもの 1件）'), findsOneWidget);
+    // 選んでも何も並ばない札は出さない。定例は、下にたたんだまま残る。
+    expect(find.byKey(const Key('next-filters')), findsNothing);
+    expect(find.text('次の回を待っている定例 1件'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('プロジェクト未定の定例も「定例」の欄にたたみ、ほかの欄に出したことを示す', (t) async {
+  testWidgets('プロジェクト未定の定例も「次の回を待っている定例」にたたみ、開くとプロジェクト未定と示す', (t) async {
     final tomorrow = addScheduleDays(hubToday(), 1);
     final synced = (await t.runAsync(() async {
       final access = TempAccess();
@@ -376,10 +372,15 @@ void main() {
     expect(awaitingRound(item, hubToday()), isTrue);
     await t.tap(find.byKey(const Key('home-unassigned')));
     await t.pumpAndSettle();
-    expect(find.text('定例（次の回を待っているもの 1件）'), findsOneWidget);
+    expect(find.text('次の回を待っている定例 1件'), findsOneWidget);
+    expect(find.byKey(const Key('next-unassigned')), findsNothing);
+    final row = find.byKey(Key('next-row-${item.key.substring(0, 12)}'));
+    expect(row, findsNothing);
+    await t.tap(find.byKey(const Key('next-routines')));
+    await t.pumpAndSettle();
     expect(
-      t.widget<Text>(find.byKey(const Key('unassigned-moved'))).data,
-      'ほかの欄に出している行動が1件あります（定例）。',
+      find.descendant(of: row, matching: find.textContaining('プロジェクト未定')),
+      findsOneWidget,
     );
     expect(t.takeException(), isNull);
   });

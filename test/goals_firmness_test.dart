@@ -260,15 +260,16 @@ void main() {
     final a = MemoryUIAccess(), c = await sample(t, a, files);
     await t.tap(find.byKey(const Key('nav-next')).last);
     await t.pumpAndSettle();
-    expect(find.byKey(const Key('next-bucket-firm')), findsOneWidget);
-    expect(find.byKey(const Key('next-bucket-overdue')), findsNothing);
+    expect(find.byKey(const Key('next-due')), findsOneWidget);
+    expect(find.byKey(const Key('next-soft-late')), findsNothing);
+    expect(find.text('2日過ぎ'), findsOneWidget);
+    expect(find.textContaining('必ず'), findsOneWidget);
 
-    // 同じ項目を「目安」の期限切れにすると、期限切れの欄には並べず1行にたたむ。
+    // 同じ項目を「目安」の期限切れにすると、期日のあるものには並べず1行にたたむ。
     a.current = fixture(withDue(fixtureFiles(), [(dateAfter(-2), 'soft')]));
     await c.reload();
     await t.pumpAndSettle();
-    expect(find.byKey(const Key('next-bucket-firm')), findsNothing);
-    expect(find.byKey(const Key('next-bucket-overdue')), findsNothing);
+    expect(find.byKey(const Key('next-due')), findsNothing);
     expect(find.byKey(const Key('next-soft-late')), findsOneWidget);
     expect(find.text('目安を過ぎた 1件'), findsOneWidget);
   });

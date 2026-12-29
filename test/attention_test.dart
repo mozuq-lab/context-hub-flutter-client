@@ -622,7 +622,8 @@ void main() {
     );
     expect(tester.widget<Text>(badge('review')).data, '4');
     expect(find.byKey(const Key('badge-$project')), findsNothing);
-    expect(find.byKey(const Key('badge-intake')), findsNothing);
+    // 送った依頼がないので、左下は「反映待ちなし」のまま。
+    expect(find.text('反映待ちなし'), findsOneWidget);
     // 下書きと止まったNOWが同期されてきたら、プロジェクトに新着として出す。
     access.current = fixture(withConflict(withDraft(baseFiles())));
     await tester.tap(find.byTooltip('再読込'));

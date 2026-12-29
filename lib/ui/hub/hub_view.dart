@@ -109,6 +109,9 @@ class HubViewState extends State<HubView> {
   /// 「次の一手」画面で、「やることの候補」の全件を並べているか。
   bool nextCandidatesShown = false;
 
+  /// 次に「次の一手」画面を開いたとき、「やることの候補」の全件から始めるか。
+  bool nextFromCandidates = false;
+
   /// 「次の一手」画面の、1行で足す欄。
   final nextAddText = TextEditingController(), nextAddFocus = FocusNode();
 
@@ -183,7 +186,8 @@ class HubViewState extends State<HubView> {
       nextPicked = null;
       nextPaneOpen = null;
       nextOpened.clear();
-      nextCandidatesShown = false;
+      nextCandidatesShown = nextFromCandidates && widget.page == 'next';
+      nextFromCandidates = false;
       nextVisit++;
       insightsExpanded = false;
       closedIdeasShown = false;

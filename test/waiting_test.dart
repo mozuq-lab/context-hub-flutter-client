@@ -12,7 +12,9 @@ import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 
 import 'capture_test.dart' show TempAccess, location;
+import 'continuation_effort_test.dart' show withEffort;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 import 'unassigned_actions_test.dart' show fixturePath;
 import 'unassigned_records_test.dart' show writeFixture;
 import 'widget_test.dart' show MemoryUIAccess;
@@ -258,7 +260,7 @@ void main() {
     expect(find.text('次の一手 0件'), findsOneWidget);
     expect(find.byKey(const Key('next-waiting')), findsOneWidget);
     expect(find.byKey(const Key('next-waiting-checks')), findsNothing);
-    expect(find.textContaining('相手: 山田さん'), findsOneWidget);
+    expect(find.textContaining('山田さん・'), findsOneWidget);
     await openMore(tester, short);
     expect(find.byKey(Key('unwait-$short')), findsOneWidget);
     await tester.tap(find.byKey(Key('unwait-$short')));
@@ -283,7 +285,11 @@ void main() {
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
     await access.init();
-    final files = withWaiting(fixtureFiles(), 1, who: '佐藤さん');
+    final files = withEffort(
+      withWaiting(fixtureFiles(), 1, who: '佐藤さん'),
+      0,
+      'quick',
+    );
     access.current = fixture(files);
     final c = HubController(access, sampleLoader: () async => files);
     addTearDown(() {
@@ -297,16 +303,30 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('nav-next')).last);
     await tester.pumpAndSettle();
-    // 次の一手の件数は変わらず、未解決の件数から外れる。未解決の連絡待ちも次の一手の画面の「連絡待ち」に出る。
+    // 次の一手の件数は変わらず、未解決の件数から外れる。未解決の連絡待ちも次の一手の画面の「待っているもの」に出る。
     expect(find.text('次の一手 1件'), findsOneWidget);
     expect(find.text('未解決 1件'), findsOneWidget);
     expect(find.byKey(const Key('next-waiting')), findsOneWidget);
-    expect(find.text('AI Context Hub・未解決'), findsOneWidget);
-    expect(find.textContaining('相手: 佐藤さん'), findsOneWidget);
+    expect(find.textContaining('佐藤さん・'), findsOneWidget);
+    final open = c.repository!.projects[projectId]!.nowItems[1].key.substring(
+      0,
+      12,
+    );
+    await openNextRow(tester, open);
+    expect(find.byKey(Key('waiting-label-$open')), findsOneWidget);
 
     // 見直す日が来ると先頭の確認に出て、手間の目安で絞り込んでも消えない。
     access.current = fixture(
-      withWaiting(fixtureFiles(), 1, who: '佐藤さん', reviewAfter: '2026-10-01'),
+      withEffort(
+        withWaiting(
+          fixtureFiles(),
+          1,
+          who: '佐藤さん',
+          reviewAfter: '2026-10-01',
+        ),
+        0,
+        'quick',
+      ),
     );
     await c.reload();
     await tester.pumpAndSettle();

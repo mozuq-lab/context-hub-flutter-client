@@ -331,7 +331,11 @@ void main() {
     // 確認の画面（ここではアプリの情報）を開いている間は割り込まない。
     await tester.tap(find.byKey(const Key('nav-settings')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const Key('about')));
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('about')),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('about')));
     await tester.pumpAndSettle();

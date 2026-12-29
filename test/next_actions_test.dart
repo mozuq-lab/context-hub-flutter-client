@@ -6,6 +6,7 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'continuation_effort_test.dart' show withEffort;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 
@@ -94,7 +95,13 @@ void main() {
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
     await access.init();
-    final files = multiProjectFiles();
+    // どちらの次の一手にも本人の印（手間の目安）を付けて、自分のやることとして並べる。
+    final files = withEffort(
+      withEffort(multiProjectFiles(), 0, 'hour'),
+      0,
+      'quick',
+      project: 'side-app',
+    );
     access.current = VaultSnapshot(files);
     final c = HubController(access, sampleLoader: () async => files);
     addTearDown(() async {
@@ -145,9 +152,16 @@ void main() {
     });
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.text('報告済み（反映待ち）'), findsOneWidget);
+    // 報告した行は、反映されるまで残して示し、件数からは外す。
+    expect(find.text('反映待ち'), findsOneWidget);
+    expect(find.text('次の一手 1件'), findsOneWidget);
     // プロジェクト名からプロジェクト画面へ移る。
-    await tester.tap(find.byKey(const Key('next-project-side-app')));
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('next-project-side-app')),
+        matching: find.text('別のアプリ'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('プロジェクト · 進行中'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -169,10 +183,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    expect(find.text('進行中のプロジェクトに次の一手はありません'), findsOneWidget);
+    expect(find.text('次の一手 0件'), findsOneWidget);
+    expect(find.text('自分のやることは、まだありません'), findsOneWidget);
     await tester.tap(find.byKey(const Key('home-next')));
     await tester.pumpAndSettle();
-    expect(find.text('進行中のプロジェクトはありません。'), findsOneWidget);
+    expect(find.byKey(const Key('next-empty')), findsOneWidget);
+    expect(find.text('自分のやることは、まだありません。'), findsOneWidget);
+    // 候補もないので、候補への入口は出さない。
+    expect(find.byKey(const Key('next-empty-candidates')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -181,7 +199,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
     await access.init();
-    final files = multiProjectFiles();
+    final files = withEffort(multiProjectFiles(), 0, 'hour');
     final sideNow = '10_projects/side-app/NOW.md';
     files[sideNow] = files[sideNow]!.replaceFirst(
       RegExp(r'- 設定画面を作る。[^\n]*'),
@@ -204,14 +222,16 @@ void main() {
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
     expect(find.text('次の一手 1件'), findsOneWidget);
-    expect(find.text('進行中の1プロジェクトから'), findsOneWidget);
+    expect(find.textContaining('ほかに、AIが拾った候補'), findsOneWidget);
     await tester.tap(find.byKey(const Key('home-next')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('next-project-context-hub')), findsOneWidget);
     expect(find.byKey(const Key('next-project-side-app')), findsNothing);
     expect(find.byKey(const Key('next-project-no-now')), findsNothing);
     expect(find.textContaining('残っている次の一手はありません'), findsNothing);
-    expect(find.text('次の一手がないプロジェクト: 別のアプリ、まだ整理前'), findsOneWidget);
+
+    // AIの候補だけがあるプロジェクトは、候補の一覧に出るので、ここには挙げない。
+    expect(find.text('次の一手がないプロジェクト: まだ整理前'), findsOneWidget);
     // 未解決は両方のプロジェクトにある。
     await tester.tap(find.text('未解決 4件'));
     await tester.pumpAndSettle();

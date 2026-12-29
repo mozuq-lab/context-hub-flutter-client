@@ -13,6 +13,7 @@ import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 
 import 'capture_test.dart' show TempAccess, location;
+import 'continuation_effort_test.dart' show withEffort;
 import 'fixtures.dart';
 import 'recurring_ask_preferences_test.dart' show openMore;
 import 'blocks_day_close_withdraw_test.dart'
@@ -350,7 +351,7 @@ void main() {
     });
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.text('取りかかり中を依頼済み（反映待ち）'), findsOneWidget);
+    expect(find.text('取りかかり中は、まだ反映されていません。'), findsOneWidget);
     await openMore(tester, tag);
     expect(find.byKey(Key('progress-start-$tag')), findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -371,11 +372,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('次の一手 1件'), findsOneWidget);
     expect(find.byKey(const Key('next-progress')), findsOneWidget);
-    expect(find.byKey(Key('progress-label-$tag')), findsOneWidget);
-    expect(find.textContaining('日更新なし・どこまで: 表は半分まで'), findsOneWidget);
+    expect(find.textContaining('日更新なし・表は半分まで'), findsOneWidget);
 
     // ひとことの書き直しは、見た印を添えて送る。
     await openMore(tester, tag);
+    expect(find.byKey(Key('progress-label-$tag')), findsOneWidget);
     expect(find.byKey(Key('progress-start-$tag')), findsNothing);
     await tester.tap(find.byKey(Key('progress-note-$tag')));
     await tester.pumpAndSettle();
@@ -440,7 +441,7 @@ void main() {
     expect(stop['expected'], {'since': '2026-10-01', 'note': '表は半分まで'});
 
     // 対応前の本体では、取りかかり中の操作を出さない。
-    access.current = fixture(withoutProgress(files));
+    access.current = fixture(withEffort(withoutProgress(files), 0, 'hour'));
     await c.reload();
     await tester.pumpAndSettle();
     await openMore(tester, tag);
@@ -480,7 +481,8 @@ void main() {
     await c.reload();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('next-progress')), findsNothing);
-    expect(find.byKey(const Key('next-blocked')), findsOneWidget);
+    expect(find.byKey(const Key('next-waiting')), findsOneWidget);
+    expect(find.text('先待ち'), findsOneWidget);
     await tester.tap(find.byKey(const Key('nav-home')).last);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('home-progress')), findsNothing);

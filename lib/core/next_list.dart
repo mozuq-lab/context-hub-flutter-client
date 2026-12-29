@@ -97,8 +97,7 @@ class NextFilter {
 
 /// [due]を日の帯のどの日に出すか。過ぎたものは今日に含める。
 bool nextDueOn(String? due, String day, String today) =>
-    due != null &&
-    (due == day || (day == today && due.compareTo(today) < 0));
+    due != null && (due == day || (day == today && due.compareTo(today) < 0));
 
 /// 「次の一手」（または「未解決」）の画面に並べるもの。
 class NextList {
@@ -245,8 +244,9 @@ NextList nextListOf(
 }) {
   final today = hubToday(now), list = NextList._(section, today, filter);
   final next = section == 'next',
-      // AIの行を「やることに確定」できない古い本体では、候補に分けず、これまでどおり全部を並べる。
-      split = repo.intakeFeatures.actions,
+          // AIの行を「やることに確定」できない古い本体では、候補に分けず、これまでどおり全部を並べる。
+          split =
+          repo.intakeFeatures.actions,
       taken = repo.takenOverRefs;
   // 絞り込みを当てる行（いま手を付けられるもの）。札の件数もこれで数える。
   final doable = <NextRow>[];
@@ -384,9 +384,8 @@ NextList nextListOf(
       candidate: candidate,
       order: order,
     );
-    for (final action in next
-        ? project.pendingActions
-        : project.pendingQuestions) {
+    for (final action
+        in next ? project.pendingActions : project.pendingQuestions) {
       own++;
       place(
         NextRow(
@@ -516,8 +515,10 @@ NextList nextListOf(
         list.unassigned,
       );
     }
+    // プロジェクト未定の行の操作を知らない古い本体では、項目として扱わない（どの操作も断られるため）。
     final rows = {
-      for (final i in repo.unassignedItems) '${i.inputId}\n${i.text}': i,
+      if (repo.intakeFeatures.unassignedItems)
+        for (final i in repo.unassignedItems) '${i.inputId}\n${i.text}': i,
     };
     for (final memo in repo.unassignedMemos) {
       final seen = <String>{};
@@ -627,8 +628,7 @@ NextList nextListOf(
       final on = switch (key) {
         'quick' => used((i) => i.effort == 'quick'),
         'hour' => used((i) => i.effort == 'hour'),
-        _ =>
-          used((i) => i.effort != null) && used((i) => i.effort == null),
+        _ => used((i) => i.effort != null) && used((i) => i.effort == null),
       };
       if (filter.effort != key && !on) continue;
       list.efforts[key] = hits(
