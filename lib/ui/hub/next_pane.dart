@@ -17,14 +17,15 @@ import '../look/phrase_text.dart';
 import '../look/row.dart';
 import '../markdown_view.dart';
 import '../notice.dart';
+import '../notice_mirror.dart';
 import '../parts.dart' show entryNote, softEntryNotes;
 import '../undo.dart';
+import '../withdraw.dart';
 import 'agenda_section.dart';
 import 'decisions_section.dart';
 import 'fold_section.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
-import 'intake_page.dart';
 import 'item_action_list.dart';
 import 'item_actions.dart';
 import 'item_detail_page.dart';
@@ -112,11 +113,11 @@ extension HubNextPane on HubViewState {
 
   /// もとのメモの1件。押すと記録を開く。
   Widget _sourceView(NextSource source, {Key? key}) {
-    final look = HubLook.of(context),
-        size = look.touch ? 16.0 : 15.0;
+    final look = HubLook.of(context), size = look.touch ? 16.0 : 15.0;
     return Semantics(
       button: true,
-      label: '${source.own ? 'もとのメモ' : 'もとの作業の記録'}: ${source.text}、${source.when}',
+      label:
+          '${source.own ? 'もとのメモ' : 'もとの作業の記録'}: ${source.text}、${source.when}',
       excludeSemantics: true,
       onTap: () => _leave(() => open(source.recordId)),
       child: InkWell(
@@ -158,7 +159,9 @@ extension HubNextPane on HubViewState {
   Widget nextPane(NextList list, {required bool roomy}) {
     final row = list.find(nextPicked),
         // 何も選んでいないときは候補の行を並べる。行は左右へ少しはみ出させるので、その分だけ余白を減らす。
-        over = row == null ? HubRow.overhang(HubLook.of(context)) : 0.0,
+        over = row == null
+            ? HubRow.overhang(HubLook.of(context))
+            : 0.0,
         side = (roomy ? 24.0 : 20.0) - over;
     return FocusBlock(
       child: SingleChildScrollView(
@@ -222,10 +225,7 @@ extension HubNextPane on HubViewState {
         ),
         const SizedBox(height: 2),
         nextInset(
-          PhraseText(
-            'AIがメモから拾いました。丸を押すと、自分のやることになります。',
-            style: look.noteStyle,
-          ),
+          PhraseText('AIがメモから拾いました。丸を押すと、自分のやることになります。', style: look.noteStyle),
         ),
         const SizedBox(height: 10),
         for (final row in all.take(3))
@@ -258,9 +258,7 @@ extension HubNextPane on HubViewState {
     if (row.question) {
       return item?.action ?? row.pending != null ? '自分で足した未解決' : '未解決';
     }
-    return item?.action ?? row.pending != null
-        ? '自分のやること'
-        : 'AIがメモから拾った行';
+    return item?.action ?? row.pending != null ? '自分のやること' : 'AIがメモから拾った行';
   }
 
   /// 題・種類・もとのメモと、反映待ちの依頼・注意・付いている値。
@@ -304,7 +302,9 @@ extension HubNextPane on HubViewState {
                                 child: SafeMarkdown(
                                   text: row.text,
                                   sourcePath:
-                                      repo.records[project?.nowRecordId]?.path ??
+                                      repo
+                                          .records[project?.nowRecordId]
+                                          ?.path ??
                                       '',
                                   controller: c,
                                   onRecord: (id) => _leave(() => open(id)),
@@ -323,9 +323,8 @@ extension HubNextPane on HubViewState {
                               key: const Key('pane-project'),
                               size: look.small,
                               onPressed: () => _leave(
-                                () => widget.onNavigate(
-                                  'project:${project.id}',
-                                ),
+                                () =>
+                                    widget.onNavigate('project:${project.id}'),
                               ),
                             )
                           else
@@ -453,12 +452,7 @@ extension HubNextPane on HubViewState {
               key: Key('pane-withdraw-$requestId'),
               size: look.small,
               semanticLabel: '$text取り消す',
-              onPressed: busy
-                  ? null
-                  // 足したばかりの行は、書いた文ごと消えるので、確かめてから取り消す。
-                  : row.pending != null
-                  ? () => withdrawRequest(status)
-                  : () => withdrawQuietly(status),
+              onPressed: busy ? null : () => withdrawOne(context, c, status),
             ),
         ],
       );
@@ -493,17 +487,6 @@ extension HubNextPane on HubViewState {
     ];
     return lines.isEmpty ? null : _spaced(lines, gap: 4);
   }
-
-  /// 反映待ちの依頼を、確認なしで取り消す（同じ操作をやり直せるものだけに使う）。
-  Future<void> withdrawQuietly(IntakeStatus status) => c.holdRewrites(() async {
-    try {
-      await c.whenIdle();
-      await c.withdrawRequest(status.id);
-      if (mounted) notice(context, '取り消しました。');
-    } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
-    }
-  });
 
   // ---- 注意 ----
 
@@ -580,7 +563,8 @@ extension HubNextPane on HubViewState {
         if (pending?.repeat case final repeat?) fact('繰り返し', repeat.label),
       ];
     }
-    VoidCallback? person(String? id) => id != null && repo.people.containsKey(id)
+    VoidCallback? person(String? id) =>
+        id != null && repo.people.containsKey(id)
         ? () => _leave(() => widget.onNavigate('person:$id'))
         : null;
     void detail() => _leave(() => openItemDetail(row.scope, item));
@@ -987,10 +971,7 @@ extension HubNextPane on HubViewState {
         if (item.repeating)
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
-            child: Text(
-              '定例の期日と繰り返しは、日を選ぶ画面で変えます。',
-              style: look.noteStyle,
-            ),
+            child: Text('定例の期日と繰り返しは、日を選ぶ画面で変えます。', style: look.noteStyle),
           )
         else
           Wrap(
@@ -1021,9 +1002,7 @@ extension HubNextPane on HubViewState {
           key: Key(
             '${row.unassigned ? 'unassigned-' : ''}schedule-${nextTag(row)}',
           ),
-          onPressed: busy
-              ? null
-              : () => _run(row, ItemOp.schedule),
+          onPressed: busy ? null : () => _run(row, ItemOp.schedule),
         ),
       ],
     );
@@ -1031,8 +1010,7 @@ extension HubNextPane on HubViewState {
 
   /// 期日だけを変える。見直す日は残すが、新しい期日より後なら外す（期日を過ぎるまで隠れてしまうため）。
   Future<void> _setDue(NextRow row, NowItemRef item, String? due) async {
-    final review =
-        due != null && (item.reviewAfter?.compareTo(due) ?? -1) > 0
+    final review = due != null && (item.reviewAfter?.compareTo(due) ?? -1) > 0
         ? null
         : item.reviewAfter;
     unawaited(c.rememberItemOp(ItemOp.schedule));
@@ -1084,7 +1062,8 @@ extension HubNextPane on HubViewState {
         listed = [
           for (final a in actions)
             // 期日は4つの操作に、確定は候補の主なボタンにある。
-            if (row.candidate ? a.op != ItemOp.take : a.op != ItemOp.schedule) a,
+            if (row.candidate ? a.op != ItemOp.take : a.op != ItemOp.schedule)
+              a,
           // プロジェクト未定の行では、行に付けていた操作もここに入れる。
           if (row.unassigned && !row.candidate) ...[
             if (item.repeating)
@@ -1244,12 +1223,15 @@ extension HubNextPane on HubViewState {
         route = ModalRoute.of(context);
         return NextSheet(
           redraw: Listenable.merge([c, nextRedraw]),
-          build: () => _sheetParts(row),
+          parts: () => _sheetParts(row),
         );
       },
     );
     if (closeNextSheet == close) closeNextSheet = null;
-    if (mounted && nextPicked == row.id) {
+    // 画面が広がって閉じたときは、同じ行を右の欄に出したままにする。
+    if (mounted &&
+        nextPicked == row.id &&
+        MediaQuery.sizeOf(context).width < nextWideWindow) {
       refresh(() {
         nextPicked = null;
         nextPaneOpen = null;
@@ -1335,46 +1317,21 @@ class _ShowOnceState extends State<ShowOnce> {
 }
 
 /// 下から出る面の枠。操作の結果（「取り消す」も）は、画面下の案内が面に隠れるので、面の中にも出す。
-class NextSheet extends StatefulWidget {
-  const NextSheet({super.key, required this.redraw, required this.build});
+class NextSheet extends StatelessWidget {
+  const NextSheet({super.key, required this.redraw, required this.parts});
 
   /// 描き直すきっかけ（面は別の画面として重なっているので、元の画面を描き直しても変わらない）。
   final Listenable redraw;
-  final ({Widget body, Widget? operations}) Function() build;
 
-  @override
-  State<NextSheet> createState() => _NextSheetState();
-}
-
-class _NextSheetState extends State<NextSheet> {
-  String? _result;
-  NoticeAction? _action;
-
-  @override
-  void initState() {
-    super.initState();
-    noticeMirrors.add(_noticed);
-  }
-
-  @override
-  void dispose() {
-    noticeMirrors.remove(_noticed);
-    super.dispose();
-  }
-
-  void _noticed(String text, NoticeAction? action) {
-    if (!mounted) return;
-    setState(() {
-      _result = text;
-      _action = action;
-    });
-  }
+  /// 流れる部分と、下に固定する操作。
+  final ({Widget body, Widget? operations}) Function() parts;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.redraw,
+    listenable: redraw,
     builder: (context, _) {
-      final look = HubLook.of(context), parts = widget.build();
+      final look = HubLook.of(context);
+      final (:body, :operations) = parts();
       return Semantics(
         scopesRoute: true,
         namesRoute: true,
@@ -1405,35 +1362,14 @@ class _NextSheetState extends State<NextSheet> {
                 Flexible(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.fromLTRB(20, 10, 20, 26),
-                    child: parts.body,
+                    child: body,
                   ),
                 ),
-                if (_result case final result?)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                    child: Semantics(
-                      liveRegion: true,
-                      child: HubNote(
-                        children: [
-                          Text(
-                            result,
-                            key: const Key('next-sheet-result'),
-                            style: look.noteStyle.copyWith(color: look.ink),
-                          ),
-                          if (_action case final action?)
-                            HubLink(
-                              action.label,
-                              key: const Key('next-sheet-undo'),
-                              onPressed: () {
-                                setState(() => _action = null);
-                                action.onPressed();
-                              },
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                if (parts.operations case final operations?)
+                const NoticeMirror(
+                  name: 'next-sheet',
+                  padding: EdgeInsets.fromLTRB(20, 0, 20, 12),
+                ),
+                if (operations != null)
                   DecoratedBox(
                     decoration: BoxDecoration(
                       border: Border(top: BorderSide(color: look.line)),

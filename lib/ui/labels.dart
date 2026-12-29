@@ -44,33 +44,37 @@ String recordWhen(HubRecord record) {
       : '${h.date}のこと（${displayTime(h.recordedAt)}に記録）';
 }
 
-/// 一覧の1行に収める短い日時。今日・昨日はそう書き、今年の日付は年と時間帯（JST）を省く。
+/// 短い日時。今日・昨日はそう書き、今年の日付は年と時間帯（JST）を省く（「今日 08:53」「12月26日 21:04」）。
+String compactTime(DateTime? at, [String? today]) {
+  final label = timeLabel(at), now = today ?? hubToday();
+  final m = RegExp(r'^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})').firstMatch(label);
+  if (m == null) return label;
+  final date = m[1]!, time = m[2]!;
+  if (date == now) return '今日 $time';
+  if (date == addScheduleDays(now, -1)) return '昨日 $time';
+  return '${_compactDay(date, now)} $time';
+}
+
+/// 「12月26日」（今年でなければ「2025年12月26日」）。
+String _compactDay(String date, String today) {
+  final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(date);
+  if (m == null) return date;
+  final md = '${int.parse(m[2]!)}月${int.parse(m[3]!)}日';
+  return m[1] != today.substring(0, 4) ? '${m[1]}年$md' : md;
+}
+
+/// 一覧の1行に収める、記録の短い日時（[compactTime]）。
 /// 出来事の日付があれば「M月D日のこと」とする（正午に置いた時刻は出さない）。
 String compactWhen(HubRecord record, [String? today]) {
-  final h = happenedOf(record);
-  final now = today ?? hubToday();
-  String day(String date) {
-    final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(date);
-    if (m == null) return date;
-    final md = '${int.parse(m[2]!)}月${int.parse(m[3]!)}日';
-    return m[1] != now.substring(0, 4) ? '${m[1]}年$md' : md;
-  }
-
-  String stamp(String label) {
-    final m = RegExp(r'^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})').firstMatch(label);
-    if (m == null) return label;
-    final date = m[1]!, time = m[2]!;
-    if (date == now) return '今日 $time';
-    if (date == addScheduleDays(now, -1)) return '昨日 $time';
-    return '${day(date)} $time';
-  }
-
+  final h = happenedOf(record), now = today ?? hubToday();
   // 出来事の日付は今日より前しか指定できない。一覧は書いた順に並ぶので、書いた日時も添える。
   if (h != null) {
-    final when = h.date == addScheduleDays(now, -1) ? '昨日' : day(h.date);
-    return '$whenのこと · ${stamp(displayTime(h.recordedAt))}に記録';
+    final when = h.date == addScheduleDays(now, -1)
+        ? '昨日'
+        : _compactDay(h.date, now);
+    return '$whenのこと · ${compactTime(h.recordedAt, now)}に記録';
   }
-  return stamp(timeLabel(record.at ?? record.generatedAt));
+  return compactTime(record.at ?? record.generatedAt, now);
 }
 
 /// 記録の詳細の日時。出来事の日付があれば、その日と実際に書いた日時を示す（発生日時はその日の正午に置いた値なので出さない）。

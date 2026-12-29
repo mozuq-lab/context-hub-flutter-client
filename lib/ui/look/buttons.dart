@@ -389,7 +389,7 @@ class HubOperation extends StatelessWidget {
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: look.touch ? 62 : 58),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 mainAxisSize: MainAxisSize.min,
@@ -406,7 +406,7 @@ class HubOperation extends StatelessWidget {
                     child: icon,
                   ),
                   const SizedBox(height: 4),
-                  Text(
+                  PhraseText(
                     label,
                     textAlign: TextAlign.center,
                     maxLines: 2,

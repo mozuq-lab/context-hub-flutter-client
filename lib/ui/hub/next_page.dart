@@ -6,24 +6,27 @@ import '../../app/controller.dart';
 import '../../core/due_load.dart';
 import '../../core/models.dart';
 import '../../core/next_list.dart';
+import '../../core/parser.dart' show clip, plainInline;
 import '../../core/repository.dart';
 import '../dialogs/guide_dialog.dart';
+import '../dialogs/question_answer_dialog.dart';
 import '../look/buttons.dart';
 import '../look/day_strip.dart';
 import '../look/focus_block.dart';
 import '../look/icons.dart';
 import '../look/look.dart';
+import '../look/marks.dart';
 import '../look/phrase_text.dart';
 import '../look/row.dart';
 import 'due_load_section.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
+import 'item_detail_page.dart';
 import 'next_add.dart';
 import 'next_candidates.dart';
 import 'next_pane.dart';
 import 'next_row.dart';
-import 'question_section.dart';
 import 'unassigned_section.dart';
 
 /// 右の欄を並べて出す窓の幅と、列の幅をゆるめる窓の幅。これより狭い画面では、右の欄は下から出る面にする。
@@ -88,7 +91,20 @@ extension HubNext on HubViewState {
         wide = window >= nextWideWindow,
         list = nextListNow(),
         look = HubLook.of(context);
-    final middle = _middle(list, notices, window: window, wide: wide);
+    // 画面が広がったら、下から出る面を閉じて、同じ行を右の欄に出す。
+    if (wide) {
+      if (closeNextSheet case final close?) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => close());
+      }
+    }
+    final middle = PopScope(
+      // Androidの「戻る」では、候補の一覧から先に戻る。
+      canPop: !nextCandidatesShown,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && nextCandidatesShown) hideCandidates();
+      },
+      child: _middle(list, notices, window: window, wide: wide),
+    );
     if (!wide) return middle;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -145,7 +161,8 @@ extension HubNext on HubViewState {
             added: {
               for (final p in repo.actionableProjects)
                 p.id: {
-                  for (final i in c.changesSince(p)?.added ?? const <SeenItem>[])
+                  for (final i
+                      in c.changesSince(p)?.added ?? const <SeenItem>[])
                     i.id,
                 },
             },
@@ -164,15 +181,27 @@ extension HubNext on HubViewState {
         ),
         children: [
           for (final notice in notices) nextInset(notice),
-          ...(nextCandidatesShown
-              ? nextCandidatesPage(view)
-              : _listPage(view)),
+          ...(nextCandidatesShown ? nextCandidatesPage(view) : _listPage(view)),
         ],
       );
       if (!look.touch) return page;
       return RefreshIndicator(onRefresh: c.reload, child: page);
     },
   );
+
+  /// 開いているところを1つ閉じる（足す欄の入力・右の欄・候補の一覧の順）。閉じるものがなければfalse。
+  bool backInNext() {
+    if (nextAddFocus.hasFocus) {
+      nextAddFocus.unfocus();
+    } else if (nextPicked != null || nextPaneOpen != null) {
+      closeNextPane();
+    } else if (nextCandidatesShown) {
+      hideCandidates();
+    } else {
+      return false;
+    }
+    return true;
+  }
 
   /// 行ではないもの（見出し・札など）を、本文の幅に収める。
   Widget nextInset(Widget child) => Padding(
@@ -187,17 +216,15 @@ extension HubNext on HubViewState {
         next = list.section == 'next',
         look = HubLook.of(context),
         filtering = list.filter.active,
-        days = _stripDays(list);
+        days = _stripDays(list),
+        gap = look.touch ? 18.0 : 22.0;
     return [
       nextInset(_head(list, wide: view.wide)),
       if (canAddNext(question: !next)) ...[
-        const SizedBox(height: 14),
+        SizedBox(height: gap),
         nextAddField(question: !next),
       ],
-      if (days.isNotEmpty) ...[
-        const SizedBox(height: 14),
-        _strip(list, days),
-      ],
+      if (days.isNotEmpty) ...[SizedBox(height: gap), _strip(list, days)],
       ..._crowded(),
       if (nextDay case final day?) nextInset(_dayLine(list, day)),
       if (!filtering)
@@ -212,12 +239,15 @@ extension HubNext on HubViewState {
               ),
             ),
           ),
-      ?_filters(list),
+      if (_filters(list) case final filters?) ...[
+        SizedBox(height: gap),
+        filters,
+      ],
       if (next && !view.wide && list.candidates.isNotEmpty) ...[
-        const SizedBox(height: 16),
+        SizedBox(height: gap),
         nextInset(nextCandidatesEntry(list)),
       ],
-      if (next && !filtering) ...questionSection('next').map(nextInset),
+      if (next && !filtering) ?_questions(view),
       ..._groups(view),
       ?_empty(view),
       ..._tail(view),
@@ -375,6 +405,7 @@ extension HubNext on HubViewState {
   }
 
   /// 手間と、場所・道具の札での絞り込み。使っている札が1つもなければ出さない。
+  /// 札の付いていないものを選ぶ札と、札の一覧の編集は、「…」を押したときに出す（ふだんは使わないため）。
   Widget? _filters(NextList list) {
     if (list.efforts.isEmpty && list.contexts.isEmpty) return null;
     final look = HubLook.of(context), over = HubRow.overhang(look);
@@ -404,6 +435,32 @@ extension HubNext on HubViewState {
       selected: selected,
       onSelected: (_) => onPressed(),
     );
+    Widget effort(String key, int count) => chip(
+      'effort-filter-$key',
+      effortFilters[key]!,
+      effortFilter == key,
+      () => refresh(() => effortFilter = effortFilter == key ? null : key),
+      count: count,
+    );
+    Widget context_(String key, int count) => chip(
+      key == contextFilterNone
+          ? 'context-filter-none'
+          : 'context-filter-tag-$key',
+      key == contextFilterNone ? '札なし' : '@$key',
+      contextFilter == key,
+      () => refresh(() => contextFilter = contextFilter == key ? null : key),
+      count: count,
+    );
+    // 選んでいる間は、見えないまま絞り込まれていることがないよう、残りも出しておく。
+    final more =
+            nextOpened.contains('filters') ||
+            effortFilter == effortFilterNone ||
+            contextFilter == contextFilterNone,
+        editable = repo.intakeFeatures.contexts,
+        rest =
+            list.efforts.containsKey(effortFilterNone) ||
+            list.contexts.containsKey(contextFilterNone) ||
+            editable;
     final chips = [
       chip(
         'effort-filter-all',
@@ -415,65 +472,134 @@ extension HubNext on HubViewState {
         }),
       ),
       for (final e in list.efforts.entries)
-        chip(
-          'effort-filter-${e.key}',
-          effortFilters[e.key]!,
-          effortFilter == e.key,
-          () => refresh(
-            () => effortFilter = effortFilter == e.key ? null : e.key,
-          ),
-          count: e.value,
-        ),
+        if (more || e.key != effortFilterNone) effort(e.key, e.value),
       for (final e in list.contexts.entries)
-        chip(
-          e.key == contextFilterNone
-              ? 'context-filter-none'
-              : 'context-filter-tag-${e.key}',
-          e.key == contextFilterNone ? '札なし' : '@${e.key}',
-          contextFilter == e.key,
-          () => refresh(
-            () => contextFilter = contextFilter == e.key ? null : e.key,
-          ),
-          count: e.value,
-        ),
-      if (repo.intakeFeatures.contexts)
+        if (more || e.key != contextFilterNone) context_(e.key, e.value),
+      if (more && editable)
         IconButton(
           key: const Key('context-vocabulary-edit'),
           tooltip: '札の一覧を編集',
           visualDensity: VisualDensity.compact,
           onPressed: busy ? null : () => editContextVocabulary(),
           icon: const HubIcon(HubIcons.pen, size: 17),
+        )
+      else if (!more && rest)
+        IconButton(
+          key: const Key('next-filters-more'),
+          tooltip: '札をもっと見る',
+          visualDensity: VisualDensity.compact,
+          onPressed: () => refresh(() => nextOpened.add('filters')),
+          icon: const HubIcon(HubIcons.more, size: 17),
         ),
     ];
-    return Padding(
-      padding: const EdgeInsets.only(top: 14),
-      child: FocusBlock(
-        child: look.touch
-            // 指で押す端末では1列に並べ、横に流す。
-            ? SingleChildScrollView(
-                key: const Key('next-filters'),
-                scrollDirection: Axis.horizontal,
-                clipBehavior: Clip.none,
-                padding: EdgeInsets.symmetric(horizontal: over),
-                child: Row(
-                  children: [
-                    for (final (i, chip) in chips.indexed) ...[
-                      if (i > 0) const SizedBox(width: 7),
-                      chip,
-                    ],
+    return FocusBlock(
+      child: look.touch
+          // 指で押す端末では1列に並べ、横に流す。
+          ? SingleChildScrollView(
+              key: const Key('next-filters'),
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              padding: EdgeInsets.symmetric(horizontal: over),
+              child: Row(
+                children: [
+                  for (final (i, chip) in chips.indexed) ...[
+                    if (i > 0) const SizedBox(width: 7),
+                    chip,
                   ],
-                ),
-              )
-            : Padding(
-                key: const Key('next-filters'),
-                padding: EdgeInsets.symmetric(horizontal: over),
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: chips,
+                ],
+              ),
+            )
+          : Padding(
+              key: const Key('next-filters'),
+              padding: EdgeInsets.symmetric(horizontal: over),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: chips,
+              ),
+            ),
+    );
+  }
+
+  /// 任せた項目に、任せたAIが残した質問。答えるまでAIが進めないので、先頭のほうに出す。
+  Widget? _questions(NextView view) {
+    final rows = repo.intakeFeatures.questionAnswers
+        ? repo.waitingQuestions
+        : const <({String scope, NowItemRef item})>[];
+    if (rows.isEmpty) return null;
+    final look = HubLook.of(context);
+    return Padding(
+      padding: EdgeInsets.only(top: look.touch ? 28 : 32),
+      child: FocusBlock(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            nextInset(
+              HubSection(
+                'AIからの質問',
+                key: const Key('next-questions'),
+                count: rows.length,
+              ),
+            ),
+            nextInset(
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  '答えると、任せたAIが次に一覧を読んだときに受け取ります。答えなくてよければ、取り下げてください。',
+                  style: look.noteStyle,
                 ),
               ),
+            ),
+            for (final r in rows) _question(r.scope, r.item, view),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _question(String scope, NowItemRef item, NextView view) {
+    final look = HubLook.of(context),
+        q = item.question!,
+        tag = item.key.substring(0, 12),
+        project = repo.projects[scope]?.title ?? 'プロジェクト未定',
+        note = [
+          ?q.by ?? item.delegationTo,
+          '「${clip(plainInline(item.text), 40)}」',
+          if (q.choices.isNotEmpty) '候補: ${q.choices.join(' / ')}',
+        ].join('・'),
+        // 任せた項目の行が一覧にあれば、その中身を右の欄に出す。
+        row = view.list.rows
+            .where((r) => r.scope == scope && r.item?.key == item.key)
+            .firstOrNull;
+    return HubRow(
+      key: Key('next-question-$tag'),
+      mark: SizedBox.fromSize(
+        size: look.ringBox,
+        child: const Center(child: DiamondMark(DiamondState.own)),
+      ),
+      text: q.text,
+      note: note,
+      project: project,
+      when: nextDate(q.askedOn, view.today, weekday: false),
+      shape: view.shape,
+      semanticLabel: 'AIからの質問: ${q.text}、$note、$project',
+      onTap: () =>
+          row == null ? openItemDetail(scope, item) : pickNext(row, view),
+      below: Padding(
+        padding: EdgeInsets.only(left: look.touch ? 0 : 4),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: HubLink(
+            '答える',
+            key: Key('next-answer-$tag'),
+            size: look.small,
+            semanticLabel: '答える: ${clip(q.text, 60)}',
+            onPressed: busy
+                ? null
+                : () => answerItemQuestion(context, c, scope, item),
+          ),
+        ),
       ),
     );
   }
@@ -493,15 +619,17 @@ extension HubNext on HubViewState {
   }) {
     if (rows.isEmpty) return null;
     final look = HubLook.of(context),
-        // 残りが1件だけなら、畳んでも場所は変わらないので出す。
-        cut =
+            // 残りが1件だけなら、畳んでも場所は変わらないので出す。
+            cut =
             limit != null &&
             !view.list.filter.active &&
             !nextOpened.contains(name) &&
             rows.length > limit + 1,
         shown = cut ? rows.take(limit).toList() : rows,
         // 選んでいる行が畳んだ中にあるときは、その行まで出す。
-        picked = cut ? rows.indexWhere((r) => r.id == nextPicked) : -1,
+        picked = cut
+            ? rows.indexWhere((r) => r.id == nextPicked)
+            : -1,
         list = picked >= shown.length ? rows.take(picked + 1).toList() : shown,
         rest = rows.length - list.length;
     return Padding(
@@ -597,7 +725,9 @@ extension HubNext on HubViewState {
         next = list.section == 'next',
         limit = repo.intakeFeatures.progressLimits?.limit,
         // 動いているプロジェクトが1つもなければ、止まっているプロジェクトも畳まずに並べる。
-        moving = list.projects.isEmpty ? list.stale : list.projects,
+        moving = list.projects.isEmpty
+            ? list.stale
+            : list.projects,
         still = list.projects.isEmpty ? const <NextProject>[] : list.stale,
         open = next ? '次の一手' : '未解決';
     return [
@@ -640,8 +770,7 @@ extension HubNext on HubViewState {
           'next-soft-late',
           '目安を過ぎた ${list.softLate.length}件',
           list.softLate,
-          note:
-              '最も古い目安 ${nextDate(list.softLate.first.due!, list.today)}',
+          note: '最も古い目安 ${nextDate(list.softLate.first.due!, list.today)}',
           below: '自分で決めた目安の日を過ぎたものです。日を付け直すか、外すか、「いつかやる」へ移せます。',
         ),
       ],
@@ -698,6 +827,7 @@ extension HubNext on HubViewState {
   /// しばらく動いていないプロジェクト。1つを1行に畳む。
   Widget? _still(NextView view, List<NextProject> projects) {
     if (projects.isEmpty) return null;
+    const note = '$projectStaleDays日以上、動きのないものです';
     final look = HubLook.of(context), now = DateTime.now();
     return Padding(
       padding: EdgeInsets.only(top: look.touch ? 28 : 32),
@@ -706,12 +836,14 @@ extension HubNext on HubViewState {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             nextInset(
-              const HubSection(
+              HubSection(
                 '止まっているプロジェクト',
-                key: Key('next-stale'),
-                note: '$projectStaleDays日以上、動きのないものです',
+                key: const Key('next-stale'),
+                note: look.touch ? null : note,
               ),
             ),
+            // 幅の狭い端末では、見出しの隣に入りきらないので下に置く。
+            if (look.touch) nextInset(Text(note, style: look.noteStyle)),
             for (final p in projects)
               ?_fold(
                 view,

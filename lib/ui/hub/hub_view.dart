@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../app/controller.dart';
 import '../../core/models.dart';
@@ -149,13 +150,33 @@ class HubViewState extends State<HubView> {
   @override
   void initState() {
     super.initState();
+    HardwareKeyboard.instance.addHandler(_escape);
     _visit();
+  }
+
+  /// Escで、「次の一手」の開いているところを1つずつ閉じる。行を押してもフォーカスは移らないので、画面全体で受ける。
+  /// 確認の画面や記録を重ねている間は、そちらに任せる。文字の変換の途中では、変換の取り消しに使う。
+  bool _escape(KeyEvent event) {
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.escape ||
+        widget.page != 'next' ||
+        c.repository == null ||
+        nextAddText.value.composing.isValid ||
+        !(ModalRoute.of(context)?.isCurrent ?? true) ||
+        Navigator.of(context, rootNavigator: true).canPop()) {
+      return false;
+    }
+    return backInNext();
   }
 
   @override
   void didUpdateWidget(HubView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.page != widget.page) {
+      // 前の画面の行を出している面は、描き終えてから閉じる。
+      if (closeNextSheet case final close?) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => close());
+      }
       shown = pageSize;
       unassignedShown = unassignedPageSize;
       nextDay = null;
@@ -174,6 +195,7 @@ class HubViewState extends State<HubView> {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_escape);
     queryController.dispose();
     nextAddText.dispose();
     nextAddFocus.dispose();

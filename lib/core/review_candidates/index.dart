@@ -19,6 +19,7 @@ extension ReviewRepositoryIndex on ReviewRepository {
           root['items'] is! List) {
         throw const FormatException();
       }
+      generatedAt = timestamp(root['generated_at']);
       for (final value in root['projects'] as List? ?? []) {
         final p = Map<String, dynamic>.from(value as Map), id = p['id'];
         if (id is! String ||

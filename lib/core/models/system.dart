@@ -98,15 +98,23 @@ class GitDraft {
 class IntakeStatus {
   final String id, path, title;
   final DateTime? at;
+
+  /// 依頼の種類（受付ファイルの`operation`）。
+  final String operation;
   String state, detail;
   IntakeStatus({
     required this.id,
     required this.path,
     required this.title,
     this.at,
+    this.operation = '',
     this.state = 'waiting',
     this.detail = '',
   });
+
+  /// 取り下げると、書いた文ごと消える依頼か（メモ・足した行動・質問への答えなど）。
+  /// 項目の印や期日の依頼は、同じ操作をやり直せる。
+  bool get written => !operation.startsWith('item-') || operation == 'item-answer';
 }
 
 /// 手で書き換えたため更新が止まったNOW。本体の`conflict-resolve`で生成版に戻せる。

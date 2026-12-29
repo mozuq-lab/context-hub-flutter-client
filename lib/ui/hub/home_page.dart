@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
 import '../../core/models.dart';
+import '../../core/next_list.dart';
 import '../../core/repository.dart';
 import '../../core/review_candidates.dart';
 import '../dialogs/guide_dialog.dart';
@@ -335,12 +336,18 @@ extension HubHome on HubViewState {
     // 今週の気づきは、行動につながる欄（次の一手）より前に置く。
     children.addAll(insightsHome());
     // 件数の札。毎日開く画面への入口を横に並べ、件数と要点だけを示す。
-    // プロジェクトを決めずに本人が追加した行動も、次の一手として数える。
-    final actionable = repo.actionableProjects,
+    // 次の一手は、開いた画面と同じ数え方にする（AIが拾っただけの行は「候補」として分ける）。
+    final next = nextListOf(
+          repo,
+          now: now,
+          picked: {for (final p in c.today.picks) p.itemKey},
+        ),
         ownUnassigned = repo.unassignedActionCount,
-        nextCount =
-            actionable.fold<int>(0, (n, p) => n + p.nextCount) + ownUnassigned,
-        nextProjects = actionable.where((p) => p.nextCount > 0).length;
+        nextCaption = switch ((next.count, next.candidates.length)) {
+          (0, 0) => '自分のやることは、まだありません',
+          (_, 0) => '自分のやると決めたことです',
+          (_, final n) => 'ほかに、AIが拾った候補$n件',
+        };
     // 確認待ちは、同じ対象を指すプロジェクト案を1件と数える。
     final review = c.review!;
     final stale = repo.orderedProjects
@@ -357,14 +364,8 @@ extension HubHome on HubViewState {
             homeTile(
               key: const Key('home-next'),
               icon: Icons.checklist_outlined,
-              title: '次の一手 $nextCount件',
-              caption: nextCount == 0
-                  ? '進行中のプロジェクトに次の一手はありません'
-                  : nextProjects == 0
-                  ? 'プロジェクト未定から'
-                  : ownUnassigned > 0
-                  ? '進行中の$nextProjectsプロジェクトとプロジェクト未定から'
-                  : '進行中の$nextProjectsプロジェクトから',
+              title: '次の一手 ${next.count}件',
+              caption: nextCaption,
               compact: compact,
               onTap: () => widget.onNavigate('next'),
             ),
@@ -434,7 +435,7 @@ extension HubHome on HubViewState {
               repo.unassignedMemos.isEmpty
                   ? 'プロジェクトを決めずに追加した行動'
                   : repo.intakeFeatures.unassignedItems
-                  ? 'プロジェクトに結び付いていないメモの、タスク候補とAIの提案（未検証）など · 次の一手で完了・却下'
+                  ? 'プロジェクトに結び付いていないメモの、タスク候補とAIの提案（未検証）など · 次の一手の「やることの候補」に並びます'
                   : 'プロジェクトに結び付いていないメモの、タスク候補とAIの提案（未検証） · 完了の報告はできません',
             ),
             trailing: const Icon(Icons.chevron_right, size: 20),

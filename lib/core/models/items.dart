@@ -691,7 +691,14 @@ bool waitingCheckDue(NowItemRef item, String today) =>
     item.reviewAfter!.compareTo(today) <= 0;
 
 /// 「次の一手」画面の手間の目安での絞り込み。1時間でできるものには15分でできるものも含める。
-const effortFilters = {'quick': '15分でできる', 'hour': '1時間でできる', 'none': '目安なし'};
+const effortFilters = {
+  'quick': '15分でできる',
+  'hour': '1時間でできる',
+  effortFilterNone: '目安なし',
+};
+
+/// 手間の目安が付いていないものだけを並べる絞り込み。
+const effortFilterNone = 'none';
 
 /// 目安が絞り込み（[effortFilters]のキー。nullはすべて）に合うか。
 bool effortFits(String? filter, String? effort) => switch (filter) {

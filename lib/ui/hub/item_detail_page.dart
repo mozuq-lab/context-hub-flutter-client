@@ -30,6 +30,8 @@ import 'unassigned_section.dart';
 extension HubItemDetail on HubViewState {
   /// 項目の詳細を本文の領域に重ねて開く。[scope]は項目の置き場（プロジェクトIDかプロジェクト未定）。
   void openItemDetail(String scope, NowItemRef item) {
+    // 詳細は本文の領域に開くので、その上に重なっている面を先に閉じる。
+    closeNextSheet?.call();
     // この端末の「最近開いたもの」に残す。
     c.rememberRecent('item', RecentEntry.itemId(scope, item.key), item.text);
     _pushItemDetail(scope, item);

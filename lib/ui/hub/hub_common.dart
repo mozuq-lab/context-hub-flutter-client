@@ -37,6 +37,8 @@ extension HubCommon on HubViewState {
   void open(String id) {
     final record = repo.records[id];
     if (record != null) {
+      // 記録は本文の領域に開くので、その上に重なっている面を先に閉じる。
+      closeNextSheet?.call();
       Navigator.push(
         context,
         MaterialPageRoute(
