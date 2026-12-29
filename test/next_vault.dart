@@ -61,7 +61,9 @@ const _prefix = 'IN-01KB000000000000000000';
 /// [index]番目の見本の行の、もとの入力ID。
 String seedInput(int index) => '$_prefix${index.toString().padLeft(4, '0')}';
 
-String seedSection(SeedKind kind) => switch (kind) {
+/// 行が載る欄。プロジェクト未定の行は、本体がどれも次の一手として項目一覧に載せる。
+String seedSection(Seed seed) => switch (seed.kind) {
+  _ when seed.project == unassignedScope => 'next',
   SeedKind.own || SeedKind.summary => 'next',
   SeedKind.proposal => 'proposals',
   _ => 'open',
@@ -71,7 +73,7 @@ String seedSection(SeedKind kind) => switch (kind) {
 String seedKey(List<Seed> seeds, int index) {
   final s = seeds[index];
   return digest(
-    '${s.project}\n${seedSection(s.kind)}\n${seedInput(index)}\n${s.text}',
+    '${s.project}\n${seedSection(s)}\n${seedInput(index)}\n${s.text}',
   );
 }
 
@@ -123,7 +125,7 @@ ${action ? s.text : 'もとのメモ$index。${s.text}'}
       SeedKind.open => '未解決: ',
       SeedKind.summary => '',
     };
-    final section = seedSection(s.kind);
+    final section = seedSection(s);
     if (!action) {
       files['90_system/receipts/$id.json'] = jsonEncode({
         'schema_version': 1,
@@ -172,7 +174,9 @@ ${action ? s.text : 'もとのメモ$index。${s.text}'}
     (items[s.project] ??= []).add({
       'key': seedKey(seeds, index),
       'section': section,
-      'label': s.project == unassignedScope && action ? '' : label,
+      'label': s.project == unassignedScope && s.kind != SeedKind.proposal
+          ? ''
+          : label,
       'text': s.text,
       'input_id': id,
       'resolution': null,

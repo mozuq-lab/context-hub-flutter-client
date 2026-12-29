@@ -1,0 +1,341 @@
+import 'package:flutter/material.dart';
+
+import 'icons.dart';
+import 'look.dart';
+import 'marks.dart';
+import 'phrase_text.dart';
+
+/// 行の、プロジェクトと日付の置き方。
+enum HubRowShape {
+  /// 右に2列（プロジェクト・日付）を並べる。広い画面。
+  columns,
+
+  /// 文の下に、小さく並べる。幅が狭いときと、文字を大きくしたとき。
+  below,
+
+  /// プロジェクトは文の下に小さく、日付は右に置く。指で押す端末。
+  side;
+
+  /// 行の幅[width]と、文字の大きさ[scaler]に合う置き方。
+  static HubRowShape fit(
+    double width,
+    TextScaler scaler, {
+    required bool touch,
+  }) {
+    final scale = scaler.scale(10) / 10;
+    if (touch) return width >= 290 * scale ? side : below;
+    return width >= 540 * scale ? columns : below;
+  }
+}
+
+/// 重ねたとき（キーボードでは行を選んだとき）だけ、行の右に出す操作。
+typedef HubRowQuick = ({Key? key, String label, VoidCallback? onPressed});
+
+/// やること・決めることの1行。左に印、中ほどに文と添える小さな1行、右にプロジェクトと日付を置く。
+///
+/// 行の地は、本文の左右に少しはみ出して描く（[overhang]。文字の頭を見出しにそろえるため）。
+class HubRow extends StatefulWidget {
+  const HubRow({
+    super.key,
+    required this.mark,
+    required this.text,
+    required this.onTap,
+    required this.semanticLabel,
+    this.shape = HubRowShape.side,
+    this.lines,
+    this.project,
+    this.when,
+    this.wideWhen = false,
+    this.late = false,
+    this.note,
+    this.fresh = false,
+    this.picked = false,
+    this.memo,
+    this.memoOwn = true,
+    this.sent = false,
+    this.struck = false,
+    this.selected = false,
+    this.quick,
+    this.below,
+  });
+
+  /// 左の印（[RingButton]など。大きさは[HubLook.ringBox]）。
+  final Widget mark;
+  final String text;
+  final VoidCallback? onTap;
+
+  /// 行を押す部分の読み上げ（文に続けて、状態・プロジェクト・日付を並べる）。
+  final String semanticLabel;
+  final HubRowShape shape;
+
+  /// 文を何行まで出すか。渡さなければ全部出す。
+  final int? lines;
+  final String? project, when;
+
+  /// 日付の列を広く取るか（「田中・3日前から」のように長いとき）。
+  final bool wideWhen;
+
+  /// 期日が過ぎたもの（日付を朱で示す）。
+  final bool late;
+
+  /// 文の下に添える小さな1行。
+  final String? note;
+
+  /// 前に見てから増えた行と、今日の3つに選んでいる行。
+  final bool fresh, picked;
+
+  /// もとのメモの頭。[memoOwn]なら自分の書いた文として示す。
+  final String? memo;
+  final bool memoOwn;
+
+  /// 送った依頼が、まだ反映されていないか。
+  final bool sent;
+
+  /// 片付ける報告を送ったか（文に線を引く）。
+  final bool struck;
+
+  /// 右の欄（下から出る面）に中身を出している行か。
+  final bool selected;
+  final HubRowQuick? quick;
+
+  /// 行の下に続ける部品。
+  final Widget? below;
+
+  /// 行の地を、本文の左右にはみ出させる幅。
+  static double overhang(HubLook look) => look.touch ? 12 : 10;
+
+  @override
+  State<HubRow> createState() => _HubRowState();
+}
+
+class _HubRowState extends State<HubRow> {
+  bool hovered = false, inside = false, focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = HubLook.of(context),
+        w = widget,
+        scale = MediaQuery.textScalerOf(context).scale(10) / 10,
+        keyboard =
+            FocusManager.instance.highlightMode == FocusHighlightMode.traditional,
+        quick = w.quick != null && (hovered || inside && keyboard);
+    final number = look.numberStyle.copyWith(
+      color: w.late ? look.shu : look.sub,
+    );
+    final columns = w.shape == HubRowShape.columns,
+        below = w.shape == HubRowShape.below;
+    // 文の下に、小さく添えるもの。
+    final small = [
+      if (w.fresh)
+        Text(
+          'NEW',
+          key: const Key('new-entry'),
+          style: look.noteStyle.copyWith(
+            color: look.acc,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      if (w.picked)
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            HubIcon(HubIcons.sun, size: 14, color: look.acc),
+            const SizedBox(width: 4),
+            Flexible(child: Text('今日', style: look.noteStyle)),
+          ],
+        ),
+      if ([
+            ?w.note,
+            if (!columns) ?w.project,
+          ].join('・')
+          case final line when line.isNotEmpty)
+        Text(line, style: look.noteStyle),
+      if (below && w.when != null) Text(w.when!, style: number),
+    ];
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        PhraseText(
+          w.text,
+          maxLines: w.lines,
+          overflow: w.lines == null ? null : TextOverflow.ellipsis,
+          style: w.struck
+              ? look.rowStyle.copyWith(
+                  color: look.mute,
+                  decoration: TextDecoration.lineThrough,
+                  decorationColor: look.ring,
+                )
+              : look.rowStyle,
+        ),
+        if (small.isNotEmpty)
+          Wrap(
+            spacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: small,
+          ),
+        if (w.memo != null)
+          Text(
+            w.memo!,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: (w.memoOwn ? look.ownStyle(look.body) : look.bodyStyle)
+                .copyWith(color: look.sub, height: 1.6),
+          ),
+      ],
+    );
+    Widget when() => Opacity(
+      // 重ねて「今日やる」を出している間は、同じ場所の日付を隠す。
+      opacity: quick ? 0 : 1,
+      child: Text(w.when!, textAlign: TextAlign.end, style: number),
+    );
+    final line = Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Expanded(child: body),
+        if (columns && w.project != null) ...[
+          const SizedBox(width: 12),
+          SizedBox(
+            width: 104 * scale,
+            child: Text(
+              w.project!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: look.noteStyle,
+            ),
+          ),
+        ],
+        if (columns) ...[
+          const SizedBox(width: 12),
+          SizedBox(
+            width: (w.wideWhen ? 124 : 88) * scale,
+            child: w.when == null ? null : when(),
+          ),
+        ],
+        if (w.shape == HubRowShape.side && w.when != null) ...[
+          const SizedBox(width: 12),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: 132 * scale),
+            child: when(),
+          ),
+        ],
+      ],
+    );
+    final row = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(left: look.touch ? 0 : 2),
+          child: w.mark,
+        ),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Semantics(
+                button: w.onTap != null,
+                selected: w.selected,
+                label: w.semanticLabel,
+                excludeSemantics: true,
+                onTap: w.onTap,
+                child: InkWell(
+                  onTap: w.onTap,
+                  onFocusChange: (value) => setState(() => focused = value),
+                  borderRadius: BorderRadius.circular(look.r1),
+                  hoverColor: Colors.transparent,
+                  focusColor: Colors.transparent,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: look.touch ? 48 : 36,
+                    ),
+                    child: Padding(
+                      padding: look.touch
+                          ? const EdgeInsets.fromLTRB(0, 11, 12, 11)
+                          : const EdgeInsets.fromLTRB(4, 5, 10, 6),
+                      child: w.sent
+                          ? Row(
+                              children: [
+                                Expanded(child: line),
+                                const SizedBox(width: 6),
+                                const PendingMark(),
+                              ],
+                            )
+                          : line,
+                    ),
+                  ),
+                ),
+              ),
+              ?w.below,
+            ],
+          ),
+        ),
+      ],
+    );
+    final radius = Radius.circular(look.r1);
+    return MouseRegion(
+      onEnter: (_) => setState(() => hovered = true),
+      onExit: (_) => setState(() => hovered = false),
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onFocusChange: (value) => setState(() => inside = value),
+        child: ClipRRect(
+          borderRadius: w.selected
+              ? BorderRadius.horizontal(
+                  left: const Radius.circular(3),
+                  right: radius,
+                )
+              : BorderRadius.all(radius),
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.all(radius),
+              border: focused && keyboard
+                  ? Border.all(color: look.acc, width: 2)
+                  : null,
+            ),
+            child: Material(
+              color: w.selected
+                  ? look.sel
+                  : hovered
+                  ? look.hover
+                  : Colors.transparent,
+              child: Stack(
+                children: [
+                  row,
+                  if (w.selected)
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      bottom: 0,
+                      width: 3,
+                      child: ColoredBox(color: look.acc),
+                    ),
+                  if (quick)
+                    Positioned(
+                      right: 10,
+                      top: 3,
+                      child: OutlinedButton(
+                        key: w.quick!.key,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 30),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          backgroundColor: look.bg,
+                          textStyle: look.noteStyle,
+                          foregroundColor: look.ink,
+                        ),
+                        onPressed: w.quick!.onPressed,
+                        child: Text(w.quick!.label),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

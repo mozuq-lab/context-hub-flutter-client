@@ -10,6 +10,7 @@ class ExcludeDialog extends StatefulWidget {
     required this.item,
     required this.owned,
     this.notDoing = const [],
+    this.initialReason,
   });
   final NowItemRef item;
 
@@ -18,12 +19,15 @@ class ExcludeDialog extends StatefulWidget {
 
   /// 元のメモが、本人がこのプロジェクトを指定して保存したものか。
   final bool owned;
+
+  /// 最初から選んでおく理由（[exclusionReasons]のどれか）。
+  final String? initialReason;
   @override
   State<ExcludeDialog> createState() => _ExcludeDialogState();
 }
 
 class _ExcludeDialogState extends State<ExcludeDialog> {
-  String? reason;
+  late String? reason = widget.initialReason;
 
   /// 「やらないと決めたこと」で選んだ、当たるやらないことの行。
   String? line;

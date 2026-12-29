@@ -89,9 +89,39 @@ class HubViewState extends State<HubView> {
   /// 「次の一手」画面の場所・道具の札での絞り込み。nullならすべて、[contextFilterNone]なら札なし、ほかは札そのもの。
   String? contextFilter;
 
-  /// 「次の一手」画面のプロジェクト未定のメモは[unassignedPageSize]件ずつ並べ、「さらに表示」で残りを出す。
+  /// 週次レビューの「プロジェクト未定」のメモは[unassignedPageSize]件ずつ並べ、「さらに表示」で残りを出す。
   static const unassignedPageSize = 10;
   int unassignedShown = unassignedPageSize;
+
+  /// 「次の一手」画面の14日の帯で選んでいる日（YYYY-MM-DD）。nullならすべて。
+  String? nextDay;
+
+  /// 「次の一手」画面で、右の欄（狭い画面では下から出る面）に中身を出している行の名前（`NextRow.id`）。
+  String? nextPicked;
+
+  /// 右の欄で開いている操作（`due`か`more`）。
+  String? nextPaneOpen;
+
+  /// 「次の一手」画面で、残りまで開いたまとまりの名前。
+  final Set<String> nextOpened = {};
+
+  /// 「次の一手」画面で、「やることの候補」の全件を並べているか。
+  bool nextCandidatesShown = false;
+
+  /// 「次の一手」画面の、1行で足す欄。
+  final nextAddText = TextEditingController(), nextAddFocus = FocusNode();
+
+  /// 1行で足す欄の文を保存している途中か（2回押しても1件だけ足す）。
+  bool nextAdding = false;
+
+  /// 「次の一手」画面を開いた回数（開き直したら、一覧の先頭から始める）。
+  int nextVisit = 0;
+
+  /// 下から出る面は別の画面として描かれるので、[refresh]のたびに番号を変えて描き直させる。
+  final nextRedraw = ValueNotifier(0);
+
+  /// 開いている下から出る面を閉じる。開いていなければnull。
+  VoidCallback? closeNextSheet;
 
   /// ホームに並べる、プロジェクト未定のメモと確認待ちのプロジェクト案の数。
   static const homeUnassigned = 3, homeProposals = 3;
@@ -128,6 +158,12 @@ class HubViewState extends State<HubView> {
     if (oldWidget.page != widget.page) {
       shown = pageSize;
       unassignedShown = unassignedPageSize;
+      nextDay = null;
+      nextPicked = null;
+      nextPaneOpen = null;
+      nextOpened.clear();
+      nextCandidatesShown = false;
+      nextVisit++;
       insightsExpanded = false;
       closedIdeasShown = false;
       decisionsExpanded = false;
@@ -139,6 +175,9 @@ class HubViewState extends State<HubView> {
   @override
   void dispose() {
     queryController.dispose();
+    nextAddText.dispose();
+    nextAddFocus.dispose();
+    nextRedraw.dispose();
     super.dispose();
   }
 
@@ -187,6 +226,7 @@ class HubViewState extends State<HubView> {
       );
     }
     final page = widget.page;
+    if (page == 'next') return nextScreen(children);
     if (page.startsWith('project:')) {
       final project = repo.projects[page.substring(8)];
       if (project == null) {
@@ -211,8 +251,6 @@ class HubViewState extends State<HubView> {
       children.addAll(digestView());
     } else if (page == 'days') {
       children.addAll(daysView());
-    } else if (page == 'next') {
-      children.addAll(nextView());
     } else if (page == 'someday') {
       children.addAll(somedayView());
     } else if (page == 'weekly') {
@@ -265,5 +303,8 @@ class HubViewState extends State<HubView> {
   bool calendarOpening = false;
 
   /// 拡張から画面を描き直す（`setState`は`State`のサブクラスの中でしか呼べないため）。
-  void refresh(VoidCallback change) => setState(change);
+  void refresh(VoidCallback change) {
+    setState(change);
+    nextRedraw.value++;
+  }
 }

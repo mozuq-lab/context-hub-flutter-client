@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'focus_block.dart';
+import 'icons.dart';
 import 'look.dart';
 import 'phrase_text.dart';
 
@@ -250,6 +251,202 @@ class HubSegments<T> extends StatelessWidget {
                 ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 押すと中身を開く1行。右向きの印が、開くと下を向く。
+class HubFold extends StatelessWidget {
+  const HubFold(
+    this.title, {
+    super.key,
+    this.tapKey,
+    this.note,
+    this.late = false,
+    required this.open,
+    required this.onChanged,
+    this.children = const [],
+  });
+  final String title;
+
+  /// 見出しの行（押すところ）の鍵。
+  final Key? tapKey;
+
+  /// 右に小さく出す補足（「20日前・3件」など）。
+  final String? note;
+
+  /// 手当てが要るもの（補足を朱で示す）。
+  final bool late, open;
+  final ValueChanged<bool> onChanged;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = HubLook.of(context), touch = look.touch;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          button: true,
+          expanded: open,
+          child: InkWell(
+            key: tapKey,
+            onTap: () => onChanged(!open),
+            borderRadius: BorderRadius.circular(look.r1),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: touch ? 48 : 36),
+              // 印の中心と文の頭を、丸の付いた行にそろえる。
+              child: Padding(
+                padding: touch
+                    ? const EdgeInsets.fromLTRB(14, 10, 12, 10)
+                    : const EdgeInsets.fromLTRB(12, 5, 10, 5),
+                child: Row(
+                  children: [
+                    RotatedBox(
+                      quarterTurns: open ? 1 : 0,
+                      child: HubIcon(
+                        HubIcons.forward,
+                        size: 16,
+                        color: look.sub,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(child: PhraseText(title, style: look.rowStyle)),
+                    if (note != null) ...[
+                      const SizedBox(width: 12),
+                      Flexible(
+                        flex: 0,
+                        child: Text(
+                          note!,
+                          textAlign: TextAlign.end,
+                          style: look.numberStyle.copyWith(
+                            color: late ? look.shu : null,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (open) ...children,
+      ],
+    );
+  }
+}
+
+/// 右の欄の操作。印の下に小さな文字を添える。
+class HubOperation extends StatelessWidget {
+  const HubOperation({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.selected = false,
+    this.semanticLabel,
+  });
+
+  /// 上に置く印。
+  final Widget icon;
+  final String label;
+  final VoidCallback? onPressed;
+
+  /// 開いている操作、または選んでいる状態か。
+  final bool selected;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = HubLook.of(context),
+        radius = BorderRadius.circular(look.r1),
+        color = onPressed == null
+            ? look.mute
+            : selected
+            ? look.acc
+            : look.ink;
+    return Semantics(
+      button: true,
+      enabled: onPressed != null,
+      selected: selected,
+      label: semanticLabel ?? label,
+      excludeSemantics: true,
+      onTap: onPressed,
+      child: Material(
+        color: selected ? look.sel : look.card,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(color: selected ? look.acc : look.line2),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onPressed,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: look.touch ? 62 : 58),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconTheme(
+                    data: IconThemeData(
+                      color: onPressed == null
+                          ? look.mute
+                          : selected
+                          ? look.acc
+                          : look.sub,
+                      size: 20,
+                    ),
+                    child: icon,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: look.noteStyle.copyWith(color: color, height: 1.3),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 淡い地の注意書き。中に押せる文字を並べられる。
+class HubNote extends StatelessWidget {
+  const HubNote({super.key, required this.children, this.late = false});
+  final List<Widget> children;
+
+  /// 失敗や遅れのように、手当てが要るものか。
+  final bool late;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = HubLook.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: late ? look.shuBg : look.sel,
+        borderRadius: BorderRadius.circular(look.r2),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: children,
           ),
         ),
       ),

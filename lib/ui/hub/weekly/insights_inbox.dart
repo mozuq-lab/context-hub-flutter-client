@@ -144,7 +144,7 @@ extension HubWeeklyInbox on HubViewState {
     );
     body.add(const SizedBox(height: 12));
     if (repo.unassignedMemos.isNotEmpty || repo.unassignedActionCount > 0) {
-      body.addAll(unassignedGroup(repo.unassignedOwnActions));
+      body.addAll(unassignedGroup());
     } else {
       body.add(
         const Text('プロジェクト未定の行動はありません。', key: Key('weekly-unassigned-empty')),

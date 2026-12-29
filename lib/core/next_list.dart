@@ -1,5 +1,6 @@
 import 'intake_features.dart' show unassignedScope;
 import 'models.dart';
+import 'parser.dart' show plainInline;
 import 'repository.dart';
 
 // 「次の一手」の画面に並べる行と、まとまりの計算。画面の部品は使わない。
@@ -30,7 +31,7 @@ class NextRow {
   /// 置き場（プロジェクトIDかプロジェクト未定）と、NOWの欄（next・open・proposals）。
   final String scope, section;
 
-  /// 画面に出す文。区分の語（「本人が追加: 」など）は含めない。
+  /// 行の文そのもの。区分の語（「本人が追加: 」など）は含めない。
   final String text;
 
   /// 置き場のプロジェクト。プロジェクト未定ではnull。
@@ -52,6 +53,9 @@ class NextRow {
 
   /// 置き場の中での並び順。
   final int order;
+
+  /// 一覧と見出しに出す文（強調やコードの印を除いたもの）。
+  String get shown => plainInline(text);
 
   bool get unassigned => scope == unassignedScope;
   bool get question => section == 'open';
@@ -258,6 +262,15 @@ NextList nextListOf(
     if (row.due != null) list.dated.add(row);
   }
 
+  /// 「やることに確定」した行と、完了・外す報告を送った行。反映を待たずに、候補から外す。
+  bool settled(String? inputId, String text, String? key) =>
+      taken.contains('$inputId\n$text') ||
+      (key != null && repo.itemRequestIdFor(key) != null);
+
+  /// 完了などの報告を送った行（反映されるまで一覧に残すが、件数には入れない）。
+  bool reported(NowItemRef? item) =>
+      item != null && repo.itemRequestIdFor(item.key) != null;
+
   // 待っているもの・次の回を待つ定例・休ませている項目は、いま手を付けられないので、絞り込んでいる間は出さない。
   // ただし期日の日を選んだときは、その日が期日のものとして出す。
   void aside(List<NextRow> group, NextRow row) {
@@ -397,7 +410,9 @@ NextList nextListOf(
       }
       if (split && item != null && !nextMarked(item, picked)) {
         if (next) {
-          list.candidates.add(row(entry, item, section, candidate: true));
+          if (!settled(item.inputId, item.text, item.key)) {
+            list.candidates.add(row(entry, item, section, candidate: true));
+          }
           continue;
         }
         if (repo.intakeFeatures.openActions && repo.unverifiedNext(item)) {
@@ -407,7 +422,7 @@ NextList nextListOf(
       }
       if (item != null && item.waiting && !item.promised && !item.delegated) {
         waiting++;
-      } else {
+      } else if (!reported(item)) {
         own++;
       }
       place(row(entry, item, section), rest);
@@ -423,7 +438,8 @@ NextList nextListOf(
         } else if (split &&
             repo.intakeFeatures.openActions &&
             !nextMarked(item, picked) &&
-            repo.unverifiedNext(item)) {
+            repo.unverifiedNext(item) &&
+            !settled(item.inputId, item.text, item.key)) {
           list.candidates.add(row(entry, item, 'open', candidate: true));
         }
       }
@@ -431,6 +447,9 @@ NextList nextListOf(
         for (final entry in project.entriesWithSource('proposals')) {
           order++;
           final source = repo.proposalSource(entry);
+          if (source != null && settled(source.inputId, source.text, null)) {
+            continue;
+          }
           list.candidates.add(
             NextRow(
               id: '${project.id}:proposal:${digest(entry.raw).substring(0, 16)}',
@@ -481,7 +500,10 @@ NextList nextListOf(
         list.someday++;
         continue;
       }
-      if (!item.waiting || item.promised || item.delegated) list.count++;
+      if ((!item.waiting || item.promised || item.delegated) &&
+          !reported(item)) {
+        list.count++;
+      }
       place(
         NextRow(
           id: nextItemId(unassignedScope, item.key),
@@ -503,7 +525,7 @@ NextList nextListOf(
         final ref = '${memo.inputId}\n$text', item = rows[ref];
         // 引き取った行・片付けた行・新しいプロジェクトへ引き継ぐ行は、候補に出さない。
         if (!seen.add(text) ||
-            taken.contains(ref) ||
+            settled(memo.inputId, text, item?.key) ||
             (item != null &&
                 (item.resolved || repo.projectCreationTaking(item) != null))) {
           continue;
@@ -518,8 +540,9 @@ NextList nextListOf(
           text: text,
           item: item,
           memo: memo,
-          source: repo.intakeFeatures.unassignedActions
-              ? ActionSource(inputId: memo.inputId, text: text, key: item?.key)
+          // 本体の項目一覧に載っていない行は、操作できない（本体が見つけられず断るため）。
+          source: item != null && repo.intakeFeatures.unassignedActions
+              ? ActionSource(inputId: memo.inputId, text: text, key: item.key)
               : null,
           candidate: item == null || !nextMarked(item, picked),
           order: order,

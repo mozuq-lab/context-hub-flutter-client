@@ -558,30 +558,38 @@ extension HubRepositoryItemDetail on HubRepository {
     return item == null ? null : (scope: scope, item: item);
   }
 
-  /// この項目への、反映を待っている依頼の種類（画面に出す名前）。
-  List<String> pendingFor(NowItemRef item) {
+  /// この項目への、反映を待っている依頼（画面に出す名前と、依頼のID）。
+  List<({String name, String requestId})> pendingRequestsFor(NowItemRef item) {
     final key = item.key;
     return [
-      if (_outstandingItems.containsKey(key)) '完了・解決・外す報告',
-      if (_outstandingSchedules.containsKey(key)) '期日・見直す日',
-      if (_outstandingEfforts.containsKey(key)) '手間の目安',
-      if (_outstandingContexts.containsKey(key)) '場所・道具の札',
-      if (_outstandingItemReferences.containsKey(key)) '資料',
-      if (_outstandingSteps.containsKey(key)) '手順',
-      if (_outstandingBlocks.containsKey(key)) '先に済ませること',
-      if (_outstandingWaits.containsKey(key)) '連絡待ち',
-      if (_outstandingAgendas.containsKey(key)) '次に話すこと',
-      if (_outstandingPromises.containsKey(key)) '頼まれたこと',
-      if (_outstandingDelegations.containsKey(key)) 'AIに任せる',
-      if (_outstandingAnswers.containsKey(key)) 'AIからの質問への答え',
-      if (_outstandingOptions.containsKey(key)) '選択肢',
-      if (_outstandingRoundKeeps.containsKey(key)) '定例の「そのまま」',
-      if (_outstandingProgress.containsKey(key)) '取りかかり中',
-      if (_outstandingSomedays.containsKey(key)) '「いつかやる」',
-      if (_outstandingItemMilestones.containsKey(key)) '節目',
-      if (pendingNotesFor(key) case final n when n > 0) 'メモ$n件',
+      for (final (name, ids) in [
+        ('完了・解決・外す報告', _outstandingItems),
+        ('期日・見直す日', _outstandingSchedules),
+        ('手間の目安', _outstandingEfforts),
+        ('場所・道具の札', _outstandingContexts),
+        ('資料', _outstandingItemReferences),
+        ('手順', _outstandingSteps),
+        ('先に済ませること', _outstandingBlocks),
+        ('連絡待ち', _outstandingWaits),
+        ('次に話すこと', _outstandingAgendas),
+        ('頼まれたこと', _outstandingPromises),
+        ('AIに任せる', _outstandingDelegations),
+        ('AIからの質問への答え', _outstandingAnswers),
+        ('選択肢', _outstandingOptions),
+        ('定例の「そのまま」', _outstandingRoundKeeps),
+        ('取りかかり中', _outstandingProgress),
+        ('「いつかやる」', _outstandingSomedays),
+        ('節目', _outstandingItemMilestones),
+      ])
+        if (ids[key] case final id?) (name: name, requestId: id),
     ];
   }
+
+  /// この項目への、反映を待っている依頼の種類（画面に出す名前）。
+  List<String> pendingFor(NowItemRef item) => [
+    for (final r in pendingRequestsFor(item)) r.name,
+    if (pendingNotesFor(item.key) case final n when n > 0) 'メモ$n件',
+  ];
 
   /// この項目を「先に済ませること」に選んでいる、残っている項目と置き場（先に済ませることの逆向き）。
   /// 先の項目は本体と同じ探し方（[findPrerequisite]）で決めるので、統合・移動した項目も追える。

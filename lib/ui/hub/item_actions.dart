@@ -606,13 +606,19 @@ extension HubItemActions on HubViewState {
   }
 
   /// AIの読み違いなどを、理由を選んで「誤り」として外すよう依頼する。完了・解決には数えない。
-  Future<void> excludeItem(HubProject project, NowItemRef item) async {
+  /// [reason]は、最初から選んでおく理由。
+  Future<void> excludeItem(
+    HubProject project,
+    NowItemRef item, {
+    String? reason,
+  }) async {
     final choice =
         await showDialog<({String reason, String? note, String? line})>(
           context: context,
           builder: (_) => ExcludeDialog(
             item: item,
             owned: repo.itemOwnedByProject(project.id, item),
+            initialReason: reason,
             // 本体が対応していて、プロジェクトにやらないことがあるときだけ「やらないと決めたこと」を選べる。
             // 手で書いた上限を超える行は送れない（本体が断る）ので選ばせない。本人が足した行動は「もう古い」としてだけ外せる。
             // 定義の変更を依頼して反映待ちの間は、行が変わるかもしれないので選ばせない。
@@ -649,12 +655,13 @@ extension HubItemActions on HubViewState {
   }
 
   /// 本人が決めた行動を次の一手に追加する（[showActionAdd]）。
-  Future<void> addAction({
+  Future<bool> addAction({
     HubProject? project,
     ActionSource? from,
     bool unassigned = false,
     bool question = false,
     List<String>? initialTexts,
+    String? typed,
   }) => showActionAdd(
     context,
     c,
@@ -663,6 +670,7 @@ extension HubItemActions on HubViewState {
     unassigned: unassigned,
     question: question,
     initialTexts: initialTexts,
+    typed: typed,
   );
 
   /// 期日・見直す日（と繰り返し）を依頼する。依頼を保存できたらtrue。[projectId]は項目の置き場（プロジェクト未定もある）。
