@@ -8,11 +8,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'confirm_vault.dart';
+import 'decisions_test.dart' show decision, repeat, withDecisions;
 import 'fixtures.dart' show inputId;
 import 'milestones_revisits_test.dart' show withRevisit;
 import 'nav_helpers.dart';
 import 'next_access.dart';
-import 'next_vault.dart' show Seed, SeedKind, seedInput;
+import 'next_vault.dart' show Seed, SeedKind, seedInput, seedKey;
 
 /// 「確認」の画面。1件ずつ答えるカードと、種類ごとにまとめて決める画面の、答えと依頼・送った後の動きを確かめる。
 ///
@@ -573,6 +574,65 @@ void main() {
         );
       }
       expect(at('confirm-readings'), findsNothing);
+    });
+
+    testWidgets('前に似た問いを決めていれば、問いの下に前の結論を出し、返事を「今回の答え」に残す', (t) async {
+      const seeds = [
+        Seed('アプリの配り方をどうするか', kind: SeedKind.open),
+        Seed('紙の種類', kind: SeedKind.open, day: 2),
+      ];
+      final tag = seedTag(seeds, 0);
+      final (_, access) = await startNext(
+        t,
+        seeds,
+        change: (files) => withDecisions(
+          files,
+          decisions: [decision(1)],
+          repeats: [repeat(seedKey(seeds, 0))],
+        ),
+      );
+      await openPage(t, 'review');
+      await press(t, at('confirm-group-open'));
+      await settleRows(t);
+      final box = at('decision-repeat-$tag');
+      expect(
+        find.descendant(of: at('confirm-entry-$tag'), matching: box),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: box,
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is PhraseText &&
+                (w.data?.startsWith('前に決めています: 「直接渡す」') ?? false),
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(at('decision-repeat-${seedTag(seeds, 1)}'), findsNothing);
+
+      await press(t, at('decision-keep-$tag'));
+      await press(t, at('confirm-action'));
+      await settleRows(t);
+      expect(request(access), containsPair('action', 'resolve'));
+      expect(at('confirm-entry-$tag'), findsNothing);
+      // ほかの答えと同じく「今回の答え」に残り、そこから取り消せる。
+      expect(
+        find.byWidgetPredicate((w) => w is PhraseText && w.data == '前の結論のまま'),
+        findsOneWidget,
+      );
+      await press(t, at('answer-cancel-${access.requests.keys.single}'));
+      await settleRows(t);
+      expect(access.requests, isEmpty);
+      expect(at('confirm-entry-$tag'), findsOneWidget);
+
+      // 「別の問い」は、問いを残して、前の結論だけを出さなくする。
+      await press(t, at('decision-different-$tag'));
+      await settleRows(t);
+      expect(request(access), containsPair('action', 'different'));
+      expect(box, findsNothing);
+      expect(at('confirm-entry-$tag'), findsOneWidget);
     });
 
     testWidgets('AIの読み取りは「まだ決めていないこと」のいちばん下に畳み、開くと種類を添えて並べる', (t) async {

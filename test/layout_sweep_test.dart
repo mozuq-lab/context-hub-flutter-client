@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:context_hub_client/core/confirm_list.dart';
 import 'package:context_hub_client/core/guide.dart';
 import 'package:context_hub_client/core/models.dart' show weeklyStepLabels;
 import 'package:context_hub_client/ui/page_titles.dart';
@@ -17,6 +18,14 @@ const _dialogOps = {
   'take-action', 'stop-repeating', 'answer', 'delegate-clear',
   'agenda-done', 'options-clear', 'new-project',
 };
+
+/// 前に似た問いを決めていた問いの下に出る、前の結論と返事。
+final _repeated = find.byWidgetPredicate(
+  (w) => switch (w.key) {
+    ValueKey<String>(:final value) => value.startsWith('decision-repeat-'),
+    _ => false,
+  },
+);
 
 /// 全部の画面を、幅と文字の大きさを変えて開き、下まで送って、はみ出しがないことを確かめる。
 /// 落ちたときは「画面・幅・文字の大きさ: 誤り（ファイル:行）」を1行ずつ示す。
@@ -103,6 +112,9 @@ void main() {
           expect(await sweep.confirmCards(), hasLength(10));
           for (final group in confirmVaultGroups) {
             await sweep.confirmGroup(group);
+            if (group != ConfirmGroup.open) continue;
+            // 前に似た問いを決めていた問いの、前の結論と3つの返事も見ている。
+            expect(await sweep.shows(_repeated), isTrue);
           }
           await sweep.rowPanes();
           await sweep.page('home', '今日');

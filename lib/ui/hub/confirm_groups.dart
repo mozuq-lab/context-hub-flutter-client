@@ -32,6 +32,7 @@ import 'columns.dart';
 import 'confirm_card.dart';
 import 'confirm_page.dart';
 import 'confirm_policies.dart';
+import 'decisions_section.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
@@ -232,7 +233,9 @@ extension HubConfirmGroups on HubViewState {
     List<ConfirmButton> answers = const [],
     List<Widget> links = const [],
   }) {
-    final look = HubLook.of(context), sending = nextSending.contains(id);
+    final look = HubLook.of(context),
+        sending = nextSending.contains(id),
+        after = look.touch ? 4.0 : 8.0;
     final text = PhraseText(title, style: look.rowStyle);
     final head = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -310,20 +313,25 @@ extension HubConfirmGroups on HubViewState {
                         runSpacing: look.touch ? 0 : 8,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
+                          // 文字だけのボタンの前後は、枠のあるボタンどうしより少し空ける。空きは後ろに付け、
+                          // どの行の頭も文の左にそろえる。
                           for (final (i, a) in answers.indexed)
-                            OutlinedButton(
-                              key: Key('${a.name}-$name'),
-                              focusNode: i == 0 && onTap == null
-                                  ? nextLine(id)
-                                  : null,
-                              onPressed: a.onPressed,
-                              child: Text(a.label),
+                            Padding(
+                              padding: EdgeInsets.only(
+                                right: i == answers.length - 1 ? after : 0,
+                              ),
+                              child: OutlinedButton(
+                                key: Key('${a.name}-$name'),
+                                focusNode: i == 0 && onTap == null
+                                    ? nextLine(id)
+                                    : null,
+                                onPressed: a.onPressed,
+                                child: Text(a.label),
+                              ),
                             ),
                           for (final link in links)
                             Padding(
-                              padding: EdgeInsets.only(
-                                left: look.touch ? 4 : 8,
-                              ),
+                              padding: EdgeInsets.only(right: after),
                               child: link,
                             ),
                         ],
@@ -803,6 +811,15 @@ extension HubConfirmGroups on HubViewState {
       ].join('・'),
       sources: sources,
       body: [
+        // 同じプロジェクトで前に決めた問いとよく似ていれば、そのときの結論を添える。
+        if (item != null)
+          if (row.project case final project?
+              when repo.decisionRepeatFor(project.id, item) != null)
+            decisionRepeatBox(
+              project,
+              item,
+              answer: (said, send) => decideGroup(row.id, said, about, send),
+            ),
         if (options.isNotEmpty)
           _optionGrid(options, (o) => _pickOption(row, item!, o), tag),
       ],

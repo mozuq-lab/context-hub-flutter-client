@@ -8,6 +8,7 @@ import 'package:context_hub_client/core/wait_replies.dart';
 
 import 'backup_status_test.dart' show check;
 import 'concerns_looking_back_test.dart' show twoConcerns;
+import 'decisions_test.dart' show decision, repeat, withDecisions;
 import 'fixtures.dart' show inputId, nowPath;
 import 'item_questions_test.dart' show withQuestion;
 import 'milestones_revisits_test.dart' show ulidId, withRevisit;
@@ -51,7 +52,10 @@ enum ConfirmSeed {
   unread('AIが読めなかった覚え書き'),
 
   /// 止まっているプロジェクトの行動。
-  stalled('苗を注文する');
+  stalled('苗を注文する'),
+
+  /// 決めることの欄に載る、AIの読み取り（確かめていない現在地）。
+  reading('冊子の下書きができた');
 
   const ConfirmSeed(this.text);
   final String text;
@@ -70,7 +74,7 @@ List<Seed> confirmSeeds({bool long = false}) {
         project: s == ConfirmSeed.stalled ? 'garden' : confirmProject,
         kind: switch (s) {
           ConfirmSeed.choosing || ConfirmSeed.decided => SeedKind.question,
-          ConfirmSeed.undecided => SeedKind.open,
+          ConfirmSeed.undecided || ConfirmSeed.reading => SeedKind.open,
           ConfirmSeed.candidate => SeedKind.unverified,
           ConfirmSeed.offered => SeedKind.proposal,
           ConfirmSeed.doneMemo ||
@@ -78,6 +82,7 @@ List<Seed> confirmSeeds({bool long = false}) {
           ConfirmSeed.unread => SeedKind.summary,
           _ => SeedKind.own,
         },
+        label: s == ConfirmSeed.reading ? '未確認: ' : null,
         marks: switch (s) {
           ConfirmSeed.settled => {
             'hints': [
@@ -151,6 +156,14 @@ Map<String, String> confirmVault({bool long = false}) {
           }
         : null,
   );
+  if (long) {
+    // 前に似た問いを決めている問い（問いの下に、前の結論と3つの返事が出る）。
+    files = withDecisions(
+      files,
+      decisions: [decision(1)],
+      repeats: [repeat(key(ConfirmSeed.undecided))],
+    );
+  }
   files = twoConcerns(files: files, reviewOn: today);
   files = withRevisit(files, n: 1, input: inputId, on: today, note: '続きを考える');
   // AIが読めなかったメモ。

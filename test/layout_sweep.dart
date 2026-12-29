@@ -284,6 +284,12 @@ class LayoutSweep {
       reason: '$_whereを開けませんでした',
     );
     await scrollThrough();
+    // いちばん下に畳んだものも開く。
+    final folded = await press(
+      find.byKey(const Key('confirm-readings')),
+      '「確認」の「${group.title}」の「AIの読み取り」',
+    );
+    expect(folded, group == ConfirmGroup.open, reason: _where);
   }
 
   /// 「確認」のカードを、「あとで」で順に送りながら全部出す。狭い画面では、カードごとに一覧も開く。出したカードの種類を返す。

@@ -188,7 +188,12 @@ extension HubDecisions on HubViewState {
   }
 
   /// 前に決めた問いと似ている未解決の行の下に出す、前の結論と3つの返事。似た問いがなければ何も出さない。
-  Widget decisionRepeatBox(HubProject project, NowItemRef item) {
+  /// [answer]を渡すと、返事を送るところを任せる（「確認」では、ほかの答えと同じ順番で送り、「今回の答え」に残す）。
+  Widget decisionRepeatBox(
+    HubProject project,
+    NowItemRef item, {
+    void Function(String said, Future<void> Function() send)? answer,
+  }) {
     if (!repo.intakeFeatures.decisions || project.merged) {
       return const SizedBox.shrink();
     }
@@ -200,6 +205,16 @@ extension HubDecisions on HubViewState {
         replied = repo.decisionReplyRequestFor(item.key),
         reported = repo.itemRequestIdFor(item.key) != null;
     if (replied?.action == 'different') return const SizedBox.shrink();
+    HubLink choice(String name, String label, Future<void> Function() send) =>
+        HubLink(
+          label,
+          key: Key('decision-$name-$tag'),
+          onPressed: c.captureWarning != null || answer == null && busy
+              ? null
+              : answer == null
+              ? send
+              : () => answer(label, send),
+        );
     final before = [
       if (d.chosen != null) '前の問い: ${clip(d.question, 120)}',
       if (d.reason != null) '理由: ${d.reason}',
@@ -234,29 +249,21 @@ extension HubDecisions on HubViewState {
                       spacing: 18,
                       runSpacing: 2,
                       children: [
-                        HubLink(
+                        choice(
+                          'keep',
                           '前の結論のまま',
-                          key: Key('decision-keep-$tag'),
-                          onPressed: busy
-                              ? null
-                              : () => _keepDecision(project, item, repeat),
+                          () => _keepDecision(project, item, repeat),
                         ),
                         if (!repeat.revisiting)
-                          HubLink(
+                          choice(
+                            'revisit',
                             '考え直す',
-                            key: Key('decision-revisit-$tag'),
-                            onPressed: busy
-                                ? null
-                                : () =>
-                                      _reply(project, item, repeat, 'revisit'),
+                            () => _reply(project, item, repeat, 'revisit'),
                           ),
-                        HubLink(
+                        choice(
+                          'different',
                           '別の問い',
-                          key: Key('decision-different-$tag'),
-                          onPressed: busy
-                              ? null
-                              : () =>
-                                    _reply(project, item, repeat, 'different'),
+                          () => _reply(project, item, repeat, 'different'),
                         ),
                       ],
                     ),
