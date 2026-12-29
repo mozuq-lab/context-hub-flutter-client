@@ -79,6 +79,7 @@ extension HubRepositoryCandidateDeclines on HubRepository {
     ReopenItem() => itemRequestIdFor(d.key) != null,
     RestoreCandidates() =>
       candidateRequestFor(d.scope, d.key)?.restore ?? false,
+    UndoAnswer(:final answerId) => _outstandingUndos.containsKey(answerId),
   };
 
   /// 項目一覧では「やらない」にした候補になっているのに、まだ残っている行か（NOW.mdやメモの一覧が、後から同期されるとき）。

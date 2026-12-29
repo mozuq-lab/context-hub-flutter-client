@@ -75,6 +75,9 @@ final _decisionKind = _IntakeKind(
                   : RegExp(r'^APR-[0-9A-HJKMNP-TV-Z]{26}$'))
               .hasMatch('${r[project ? 'decisionId' : 'approvalId']}'),
     );
+    if ((m['operation'] as String).endsWith('-reject')) {
+      read.recordId = r[project ? 'decisionId' : 'approvalId'] as String;
+    }
     final candidate = repo.review.byId(m['candidate_id'] as String);
     read.item.detail = candidate == null
         ? 'Mac miniが受け取りました。反映の結果の同期を待っています。'
@@ -84,6 +87,7 @@ final _decisionKind = _IntakeKind(
         ? '候補から外しました。'
         : 'Mac miniが受け取りました。反映の結果を、同期して確かめてください。';
   },
+  reverse: (repo, read) => repo._answerReversal(read),
   words: _noWords,
 );
 

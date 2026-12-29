@@ -214,6 +214,26 @@ extension CaptureServiceItemRequests on CaptureService {
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
   });
 
+  /// 反映された答え[answerId]（[answerIdPattern]）を取り消す依頼。
+  Future<CaptureResult> saveAnswerUndo(String operationId, String answerId) =>
+      _serial(() async {
+        if (!_uuid.hasMatch(operationId) ||
+            !answerIdPattern.hasMatch(answerId)) {
+          throw const FormatException('元に戻す答えを確認してください。');
+        }
+        final fields = <String, dynamic>{
+          'operation': 'answer-undo',
+          'answer_id': answerId,
+          'confirmed': true,
+        };
+        return _saveRequest(
+          operationId,
+          digest(jsonEncode(fields)),
+          fields,
+          '',
+        );
+      });
+
   /// 連絡待ちの「返事が来たかも」が違うとき、そのメモからの候補を見送る依頼。項目は連絡待ちのまま。
   /// [scope]はプロジェクトIDか、プロジェクト未定の[unassignedScope]。
   Future<CaptureResult> saveWaitReplyDismiss(

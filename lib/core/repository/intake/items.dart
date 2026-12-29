@@ -83,9 +83,10 @@ final _itemHintDismissKind = _IntakeKind(
   accept: (repo, read, r, ack, input) {
     _ackSameItem(r, read.m);
     _require(r['hintInputId'] == read.m['input_id']);
-    _ackRecordId(r, 'dismissalId', 'HDM');
+    read.recordId = _ackRecordId(r, 'dismissalId', 'HDM');
   },
   apply: (repo, read, scan) => repo._hintDismissRequest(read.item, read.m),
+  reverse: (repo, read) => repo._answerReversal(read),
   words: _noWords,
 );
 
@@ -106,9 +107,10 @@ final _itemWaitReplyKind = _IntakeKind(
   accept: (repo, read, r, ack, input) {
     _ackSameItem(r, read.m);
     _require(r['inputId'] == read.m['input_id']);
-    _ackRecordId(r, 'dismissalId', 'WREP');
+    read.recordId = _ackRecordId(r, 'dismissalId', 'WREP');
   },
   apply: (repo, read, scan) => repo._waitReplyDismissRequest(read.item, read.m),
+  reverse: (repo, read) => repo._answerReversal(read),
   words: _noWords,
 );
 
@@ -130,12 +132,14 @@ final _itemOccurrenceKind = _IntakeKind(
     _require(
       r['action'] == read.m['action'] && validScheduleDate(r['nextDue']),
     );
-    _ackRecordId(r, 'occurrenceId', 'OCC');
-    read.nextDue = r['nextDue'] as String;
-    read.received = timestamp(ack['received_at']);
+    read
+      ..recordId = _ackRecordId(r, 'occurrenceId', 'OCC')
+      ..nextDue = r['nextDue'] as String
+      ..received = timestamp(ack['received_at']);
   },
   apply: (repo, read, scan) =>
       repo._occurrenceRequest(read.item, read.m, read.nextDue, read.received),
+  reverse: (repo, read) => repo._answerReversal(read),
   words: _noWords,
 );
 
@@ -715,6 +719,39 @@ final _candidateDeclineKind = _IntakeKind(
   words: _noWords,
 );
 
+/// 反映された答えを取り消す依頼。取り消せるのは、方針の候補・プロジェクト案を外した答え、「片付いたかも」「返事が来たかも」を見送った答え、
+/// 繰り返しの回、答え合わせの答え。
+final _answerUndoKind = _IntakeKind(
+  const ['answer-undo'],
+  check: (repo, m, doc) => _require(
+    _confirmedEmpty(m, doc) &&
+        m['answer_id'] is String &&
+        answerIdPattern.hasMatch(m['answer_id']),
+  ),
+  // 何についての答えかは、元の依頼を読んでから付ける（_answerUndoRequests）。
+  title: (repo, read) => '答えを元に戻す',
+  accept: (repo, read, r, ack, input) {
+    final id = read.m['answer_id'] as String, due = r['due'];
+    _require(
+      r['answerId'] == id &&
+          r['kind'] == AnswerKind.of(id).code &&
+          r['deduped'] is bool &&
+          (due == null || validScheduleDate(due)),
+    );
+    read.nextDue = due as String?;
+    if (r case {
+      'projectId': final String scope,
+      'itemKey': final String key,
+    }) {
+      read.place = (scope: scope, key: key);
+    }
+  },
+  resultInput: false,
+  refused: (read, error) => read.refusal = error,
+  apply: (repo, read, scan) => scan.answerUndos.add(read),
+  words: _noWords,
+);
+
 /// 依頼と受領結果の、候補の並び（`{project_id, item_key}`。重なりのないもの）。形が合わなければ[FormatException]を投げる。
 Set<CandidateTarget> _candidateTargets(Object? list, {bool empty = false}) {
   _require(list is List && (empty || list.isNotEmpty) && list.length <= 1000);
@@ -766,6 +803,7 @@ final _itemDecisionCheckKind = _IntakeKind(
   resultInput: false,
   apply: (repo, read, scan) =>
       repo._decisionCheckRequest(read.item, read.m, read.recordId),
+  reverse: (repo, read) => repo._answerReversal(read),
   words: (m, _) => _wordsIn(m, const ['note']),
 );
 

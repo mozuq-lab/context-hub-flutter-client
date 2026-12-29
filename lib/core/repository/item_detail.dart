@@ -166,6 +166,9 @@ extension HubRepositoryItemDetail on HubRepository {
           return null;
         }
         if (due == null && review == null) return '期日・見直す日を外した';
+        if (due != null && undoneAnswerOf(j['source_event_id']) != null) {
+          return '繰り返しの回を片付けたのを取り消し、前の期日に戻した（期日 $due）';
+        }
         RepeatRule? repeat;
         try {
           repeat = j['repeat'] == null ? null : RepeatRule.parse(j['repeat']);
@@ -217,6 +220,9 @@ extension HubRepositoryItemDetail on HubRepository {
         if (j['source_event_id'] case final String e
             when e.startsWith('occurrence:')) {
           return '繰り返しの回を終えて、手順を最初に戻した';
+        }
+        if (undoneAnswerOf(j['source_event_id']) != null) {
+          return '繰り返しの回を片付けたのを取り消し、手順を戻した（${steps.done}/${steps.items.length}）';
         }
         final before = ItemSteps.tryParse(previous?['steps']);
         if (before == null) return '手順に分けた（${steps.items.length}個）';
@@ -336,6 +342,9 @@ extension HubRepositoryItemDetail on HubRepository {
           return null;
         }
         final said = note is String ? '「$note」' : '';
+        if (undoneAnswerOf(j['source_event_id']) != null) {
+          return '答え合わせの答えを取り消した（答え合わせの日 $on）';
+        }
         return switch (outcome) {
           null => '答え合わせの日を付けた：$on',
           'unsure' => '答え合わせ：まだ分からない（次は$on）$said',

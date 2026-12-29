@@ -8,6 +8,7 @@ import 'review_candidates.dart';
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
 import 'happened.dart';
+import 'answer_undos.dart';
 import 'models.dart';
 import 'secrets.dart';
 import 'intake_features.dart';
@@ -395,6 +396,13 @@ class HubRepository {
   /// 受け取られた後に戻せる種類の答え（受付ID → いまの戻し方を求める関数。reversals.dart）。
   final Map<String, AnswerReversal? Function()> _reversals = {};
 
+  /// 反映された答えを取り消した記録（答えの記録のIDごと）。
+  final Map<String, AnswerUndo> answerUndos = {};
+
+  /// 取り消せる種類の答えの、受け取られた依頼（答えの記録のIDごと）と、反映を待っている取り消しの依頼。
+  final Map<String, _IntakeRead> _answerReads = {};
+  final Map<String, String> _outstandingUndos = {};
+
   /// 「記録に聞く」の問いと答え（新しい順）。この端末から送った問いと、CLIなどほかから聞いた問いの答え。
   final List<AskThread> asks = [];
   final Map<String, AskAnswer> _answers = {};
@@ -761,6 +769,7 @@ class HubRepository {
     _readTagIndex();
     _readKeywordHints();
     _readWaitReplies();
+    _readAnswerUndos();
     _readDecisionChecks();
     _readDecisions();
     _readMixedMemos();

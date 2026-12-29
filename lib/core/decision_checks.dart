@@ -1,3 +1,4 @@
+import 'answer_undos.dart' show undoneAnswerOf;
 import 'json_record.dart';
 import 'models.dart' show scheduleDatePattern, validScheduleDate, addScheduleDays;
 import 'parser.dart' show inputIdPattern, projectIdPattern;
@@ -49,6 +50,7 @@ class DecisionCheck {
     required this.outcome,
     required this.createdAt,
     this.note,
+    this.undoes,
   });
 
   /// 記録ID（DCK-…）と、記録したときのプロジェクト・項目キー・本文・根拠の入力。
@@ -58,6 +60,9 @@ class DecisionCheck {
   final String resolution, checkOn;
   final String? outcome, note;
   final DateTime createdAt;
+
+  /// 答えを取り消して、答える前に戻した記録なら、取り消した答えの記録のID。
+  final String? undoes;
 
   /// よかった・まずかったで答え終えたか。
   bool get answered => outcome == 'good' || outcome == 'bad';
@@ -84,6 +89,7 @@ class DecisionCheck {
       outcome: outcome,
       note: note,
       createdAt: r.time('created_at'),
+      undoes: undoneAnswerOf(r['source_event_id']),
     );
   }
 }

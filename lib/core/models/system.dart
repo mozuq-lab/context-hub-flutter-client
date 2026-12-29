@@ -96,7 +96,10 @@ class GitDraft {
 }
 
 class IntakeStatus {
-  final String id, path, title;
+  final String id, path;
+
+  /// 受付の一覧に出す見出し。
+  String title;
   final DateTime? at;
 
   /// 依頼の種類（受付ファイルの`operation`）。

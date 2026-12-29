@@ -479,7 +479,15 @@ extension HubRepositoryIntake on HubRepository {
             kind.refused?.call(read, error);
           }
         }
-        kind.apply?.call(this, read, scan);
+        if (read.recordId case final id? when answerIdPattern.hasMatch(id)) {
+          _answerReads[id] = read;
+        }
+        if (answerUndos.containsKey(read.recordId)) {
+          // 取り消した答えは、もう反映を待たない（見送った候補が、また一覧に出る）。
+          item.detail = 'この答えは、その後に元に戻しました。';
+        } else {
+          kind.apply?.call(this, read, scan);
+        }
         if (kind.reverse case final reverse?) {
           _reversals[id] = () => switch (item.state) {
             'waiting' => _reversalWaiting,
@@ -538,6 +546,7 @@ extension HubRepositoryIntake on HubRepository {
       }
     }
     _candidateDeclineRequests(scan.candidateDeclines);
+    _answerUndoRequests(scan.answerUndos);
     _insightReactionRequests(scan.reactions);
     // CLIなど、この端末の受付ファイルからではない問いの答えも並べる。
     final shown = asks.map((a) => a.answer?.id).whereType<String>().toSet();

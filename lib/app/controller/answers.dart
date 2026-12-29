@@ -203,38 +203,117 @@ extension HubControllerAnswers on HubController {
     );
   }
 
+  /// 反映された答え[answers]を、取り消す依頼を保存する。読み直して、もう取り消せない答えは送らない。1件も送れなければ、理由を投げる。
+  Future<BulkResult<UndoAnswer>> requestAnswerUndos(
+    List<UndoAnswer> answers,
+  ) async {
+    final sent = <UndoAnswer, CaptureResult>{};
+    var skipped = 0, failed = 0;
+    String? problem;
+    var ready = const <UndoAnswer>[];
+    String keyOf(UndoAnswer answer) => 'answer-undo/${answer.answerId}';
+    final last = await _confirmedRequest(
+      (parsed) {
+        final left = <UndoAnswer>[];
+        for (final answer in answers) {
+          if (_undoProblem(parsed, answer) case final why?) {
+            problem ??= why;
+            skipped++;
+          } else {
+            left.add(answer);
+          }
+        }
+        if (left.isEmpty) throw StateError(problem ?? '元に戻す答えを選んでください。');
+        ready = left;
+        return keyOf(left.first);
+      },
+      (service, parsed, _) => _saveEach(service, [
+        for (final answer in ready)
+          (
+            key: keyOf(answer),
+            save: (operation) =>
+                service.saveAnswerUndo(operation, answer.answerId),
+            done: (result) => sent[answer] = result,
+            failed: () => failed++,
+          ),
+      ], onProblem: (e) => problem ??= HubController.message(e)),
+    );
+    return BulkResult(
+      saved: sent.length,
+      skipped: skipped,
+      failed: failed,
+      unknown: !last.saved,
+      problem: problem,
+      sent: sent,
+    );
+  }
+
+  /// 読み直した一覧[parsed]で、答え[answer]を取り消せない理由。送ってよければnull。
+  static String? _undoProblem(HubRepository parsed, UndoAnswer answer) {
+    if (!parsed.intakeFeatures.undoes(answer.kind.code)) {
+      return 'Mac miniの本体が、この答えを元に戻すことに対応していません。本体を更新してください。';
+    }
+    return switch (parsed.answerReversal(answer.answerId)?.state) {
+      ReversalState.ready => null,
+      ReversalState.sent => 'この答えを元に戻す依頼は、もう送ってあります。「反映待ち」で確かめてください。',
+      ReversalState.back => 'この答えは、もう元に戻っています。',
+      _ => 'この答えの後に変わったため、ここからは戻せません。今の様子を確かめてください。',
+    };
+  }
+
   /// 受け取られた答えを、元に戻す依頼を保存する（1つの答えで送ったもの全部）。1件も送れなければ、理由を投げる。
   Future<BulkResult<Reversal>> requestReversals(List<Reversal> ways) async {
-    final sent = <Reversal, CaptureResult>{};
+    final sent = <Reversal, CaptureResult>{}, undos = <UndoAnswer>[];
     (Object, StackTrace)? first;
-    var unknown = false, failed = 0;
+    String? problem;
+    var unknown = false, skipped = 0, failed = 0;
+    void refused(Object e, StackTrace trace, int count) {
+      first ??= (e, trace);
+      problem ??= HubController.message(e);
+      failed += count;
+    }
+
     for (final way in ways) {
       if (unknown) break;
       try {
-        final result = switch (way) {
-          ReopenItem(:final scope, :final item) => await requestItemResolution(
-            scope,
-            item.key,
-            'reopen',
-          ),
-          RestoreCandidates(:final candidates) => await requestCandidateRestore(
-            candidates,
-          ),
-        };
+        final CaptureResult result;
+        switch (way) {
+          case ReopenItem(:final scope, :final item):
+            result = await requestItemResolution(scope, item.key, 'reopen');
+          case RestoreCandidates(:final candidates):
+            result = await requestCandidateRestore(candidates);
+          case UndoAnswer():
+            undos.add(way);
+            continue;
+        }
         result.saved ? sent[way] = result : unknown = true;
       } catch (e, trace) {
-        first ??= (e, trace);
-        failed++;
+        refused(e, trace, 1);
       }
     }
-    if (sent.isEmpty && !unknown && first != null) {
-      Error.throwWithStackTrace(first.$1, first.$2);
+    // まとめて外した候補などは件数が多いので、1回の確認で続けて送る。
+    if (undos.isNotEmpty && !unknown) {
+      try {
+        final result = await requestAnswerUndos(undos);
+        sent.addAll(result.sent);
+        unknown = result.unknown;
+        skipped = result.skipped;
+        failed += result.failed;
+        problem ??= result.problem;
+      } catch (e, trace) {
+        refused(e, trace, undos.length);
+      }
+    }
+    if (first case (final error, final trace)?
+        when sent.isEmpty && !unknown) {
+      Error.throwWithStackTrace(error, trace);
     }
     return BulkResult(
       saved: sent.length,
+      skipped: skipped,
       failed: failed,
       unknown: unknown,
-      problem: first == null ? null : HubController.message(first.$1),
+      problem: problem,
       sent: sent,
     );
   }

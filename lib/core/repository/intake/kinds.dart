@@ -111,13 +111,25 @@ class _IntakeRead {
   /// 受領結果から読んだ記録のID（項目の印・プロジェクトの変更など、依頼の種類ごとに1つ）。
   String? recordId;
 
+  /// 依頼が指す項目の置き場とキー。答えを取り消す依頼では、受領結果から読む。
+  late ({String scope, String key})? place = switch (m) {
+    {'project_id': final String scope, 'item_key': final String key} => (
+      scope: scope,
+      key: key,
+    ),
+    _ => null,
+  };
+
+  /// 答えを取り消す依頼が断られた記録（説明は、元の依頼を読んでから書く）。
+  Map? refusal;
+
   /// 候補を断る・戻す依頼のうち、本体が飛ばした候補。
   Set<CandidateTarget> skipped = const {};
 
   /// 受領記録の受け付けた時刻（定例の回・記録に聞くで使う。好みの依頼は[preferenceAck]に持つ）。
   DateTime? received;
 
-  /// 定例の回を片付けた後の次の期日。
+  /// 定例の回を片付けた後の次の期日。回を取り消す依頼では、戻した期日。
   String? nextDue;
 
   /// 好みの依頼の受領結果: 記録した好みのまとまりと、受け付けた時刻。
@@ -152,6 +164,9 @@ class _IntakeScan {
 
   /// AIの候補を断る・戻す依頼（同じ候補への依頼は最後のものだけが有効）。
   final candidateDeclines = <_IntakeRead>[];
+
+  /// 反映された答えを取り消す依頼（何についての答えかは、元の依頼を読んでから引く）。
+  final answerUndos = <_IntakeRead>[];
 
   /// 今週の気づきへの反応。
   final reactions = <(IntakeStatus, Map, String?)>[];
@@ -218,6 +233,7 @@ final List<_IntakeKind> _intakeKinds = [
   _memoSplitKind,
   _projectCurrentKind,
   _candidateDeclineKind,
+  _answerUndoKind,
 ];
 
 /// 操作名 → 定義。

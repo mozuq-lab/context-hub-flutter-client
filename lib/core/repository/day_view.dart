@@ -304,10 +304,11 @@ extension HubRepositoryDayView on HubRepository {
           .add(DayDone(d.scope, d.place, d.section, d.text, d.at, d.item));
     }
 
-    // 定例の回。同じ項目の前の日付の記録と比べる。行動の文面を直した・統合したなどでキーが変わった直後の回は、
+    // 定例の回。片付けたのを取り消した回は数えない。同じ項目の前の日付の記録と比べる。行動の文面を直した・統合したなどでキーが変わった直後の回は、
     // 同じ置き場・同じ根拠の入力・同じ欄の、いちばん新しい記録と比べる（本体は前のキーの日付を引き継ぐ）。
     final byKey = <String, Map<String, dynamic>>{},
-        byInput = <String, Map<String, dynamic>>{};
+        byInput = <String, Map<String, dynamic>>{},
+        rounds = <String, List<({String from, DayRoutine round})>>{};
     for (final record in _itemRecords) {
       if (record.kind != 'schedule') continue;
       final j = record.j, scope = place(j['project_id'] as String);
@@ -317,6 +318,17 @@ extension HubRepositoryDayView on HubRepository {
       byKey[keyId] = j;
       byInput[inputId] = j;
       final due = j['due'], repeat = j['repeat'];
+      if (undoneAnswerOf(j['source_event_id']) != null) {
+        // 取り消しで戻した期日から片付けた回のうち、いちばん新しいもの（新しいほうから順に取り消せる）。
+        final done = rounds[inputId]
+            ?.where((r) => r.from == due)
+            .lastOrNull;
+        if (done != null) {
+          rounds[inputId]!.remove(done);
+          at(hubToday(done.round.at)).routines.remove(done.round);
+        }
+        continue;
+      }
       if (before == null ||
           j['source_event_id'] != null ||
           repeat == null ||
@@ -328,16 +340,19 @@ extension HubRepositoryDayView on HubRepository {
           j['text'] is! String) {
         continue;
       }
-      at(hubToday(record.at)).routines.add(
-        DayRoutine(
-          scope,
-          dayPlaceTitle(scope),
-          j['text'] as String,
-          due,
-          record.at,
-          _dayItem(scope, j['item_key'] as String),
-        ),
+      final round = DayRoutine(
+        scope,
+        dayPlaceTitle(scope),
+        j['text'] as String,
+        due,
+        record.at,
+        _dayItem(scope, j['item_key'] as String),
       );
+      at(hubToday(record.at)).routines.add(round);
+      (rounds[inputId] ??= []).add((
+        from: before['due'] as String,
+        round: round,
+      ));
     }
 
     for (final c in dayCloses) {
