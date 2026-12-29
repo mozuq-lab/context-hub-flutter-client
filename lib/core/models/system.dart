@@ -72,9 +72,9 @@ class BackupStatus {
     if (last == null) return const [];
     return [
       if (!last.ok)
-        '最後の確認でバックアップ（${last.archive}）から復元できませんでした（${last.issueCount}件の問題）。Mac miniで`ctx backup status`の内容を確かめ、バックアップを取り直してください。',
+        '最後の確認でバックアップ（${last.archive}）から復元できませんでした（${last.issueCount}件の問題）。Mac miniで「ctx backup status」の内容を確かめ、バックアップを取り直してください。',
       if (point != null && ageDays(now)! > last.maxAgeDays)
-        '確かめた復元点が${ageDays(now)}日前のバックアップです（目安は${last.maxAgeDays}日以内）。バックアップが続いているかを確認し、Mac miniで`ctx backup verify`を実行してください。',
+        '確かめた復元点が${ageDays(now)}日前のバックアップです（目安は${last.maxAgeDays}日以内）。バックアップが続いているかを確認し、Mac miniで「ctx backup verify」を実行してください。',
     ];
   }
 }

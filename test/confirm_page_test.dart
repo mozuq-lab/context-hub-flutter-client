@@ -3,7 +3,9 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/review_candidates.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/hub/confirm_card.dart';
+import 'package:context_hub_client/ui/look/buttons.dart';
 import 'package:context_hub_client/ui/look/phrase_text.dart';
+import 'package:context_hub_client/ui/look/tap.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -93,12 +95,24 @@ Map<String, Object?> request(SeedAccess access) => {
       'occurred_at',
       'confirmed',
     }.contains(key))
-      key: const {'item_key', 'project_hash', 'target_hash'}.contains(key)
+      key:
+          const {
+            'item_key',
+            'project_hash',
+            'target_hash',
+            'candidate_hash',
+            'draft_hash',
+            'confirmation_token',
+          }.contains(key)
           ? '…'
           : '$value',
 };
 
 String tagOf(ConfirmSeed seed) => seedTag(confirmSeeds(), seed.index);
+
+/// 見本のプロジェクト案と、コミット履歴の下書き。
+const proposal = 'PCAN-01MATSH0WWGQ5NVC9085GNDYZT',
+    draft = 'GDR-01M7AAAAAAAAAAAAAAAAAAAAAA';
 
 /// 「いつかやる」の見直しに並ぶ、休んでいるプロジェクトの鍵。
 final zine = digest('project:zine').substring(0, 12);
@@ -254,7 +268,7 @@ void main() {
         t,
         files: confirmVault()..remove('90_system/review/index.json'),
       );
-      await decide(t, 'draft', 'draft-dismiss-GDR-01M7AAAAAAAAAAAAAAAAAAAAAA');
+      await decide(t, 'draft', 'draft-dismiss-$draft');
       expect(text(t, 'confirm-group-done'), '読めている分は、ぜんぶ見ました。');
       expect(find.textContaining('候補の一覧が、まだこの端末に届いていません。'), findsOneWidget);
     });
@@ -609,15 +623,36 @@ void main() {
       ),
       (
         'proposal',
-        'proposal-drop-PCAN-01MATSH0WWGQ5NVC9085GNDYZT',
-        null,
+        'proposal-drop-$proposal',
+        {
+          'operation': 'project-reject',
+          'candidate_id': proposal,
+          'candidate_hash': '…',
+          'confirmation_token': '…',
+        },
         '作らないことにした',
-        null,
+        '「ノート管理の改善」は、作らないことにしました。メモは残っています。',
+      ),
+      (
+        'proposal',
+        'proposal-make-$proposal',
+        {
+          'operation': 'project-approve',
+          'candidate_id': proposal,
+          'candidate_hash': '…',
+          'confirmation_token': '…',
+        },
+        'プロジェクトにする',
+        '「ノート管理の改善」を、プロジェクトにします。',
       ),
       (
         'draft',
-        'draft-dismiss-GDR-01M7AAAAAAAAAAAAAAAAAAAAAA',
-        null,
+        'draft-dismiss-$draft',
+        {
+          'operation': 'git-draft-dismiss',
+          'draft_id': draft,
+          'draft_hash': '…',
+        },
         '送らないことにした',
         null,
       ),
@@ -627,7 +662,7 @@ void main() {
         await decide(t, group, name);
         expect(find.byType(AlertDialog), findsNothing);
         expect(access.requests, hasLength(1));
-        if (sent != null) expect(request(access), sent);
+        expect(request(access), sent);
         if (notice != null) expect(noticeText(t), notice);
         expect(at(name), findsNothing);
         expect(text(t, 'confirm-group-done'), 'ぜんぶ見ました。');
@@ -783,6 +818,36 @@ void main() {
       expect(at('next-row-${seedTag(seeds, 2)}'), findsOneWidget);
     });
 
+    testWidgets('休ませた問いと順番待ちの問いは、下に畳んで件数に入れず、開くといつ決めるかが分かる', (t) async {
+      final review = addScheduleDays(hubToday(), 9),
+          seeds = [
+            const Seed('紙の種類', kind: SeedKind.open),
+            Seed(
+              '休ませた問い',
+              kind: SeedKind.question,
+              marks: dueMark(null, review: review),
+              day: 2,
+            ),
+          ];
+      await startNext(t, seeds);
+      await openPage(t, 'review');
+      await press(t, at('confirm-group-open'));
+      await settleRows(t);
+      expect(find.text('1件'), findsOneWidget);
+      expect(at('confirm-entry-${seedTag(seeds, 1)}'), findsNothing);
+      await press(t, at('confirm-shelved'));
+      expect(
+        find.descendant(
+          of: at('next-row-${seedTag(seeds, 1)}'),
+          matching: find.textContaining('に見直す'),
+        ),
+        findsOneWidget,
+      );
+      // 行を押すと、右の欄で日を変えたり、決まったことにしたりできる。
+      await press(t, at('next-row-${seedTag(seeds, 1)}'));
+      expect(at('item-more-${seedTag(seeds, 1)}'), findsOneWidget);
+    });
+
     testWidgets('続けて押しても、詰まって上がってきた別の行には答えない', (t) async {
       final seeds = [
         for (final what in ['紙の色', '紙の厚さ', '表紙の絵', '配る日'])
@@ -863,9 +928,9 @@ void main() {
       for (final (group, name) in [
         ('done', 'settled-$settled'),
         ('open', 'undecided-$undecided'),
-        ('proposal', 'proposal-drop-PCAN-01MATSH0WWGQ5NVC9085GNDYZT'),
-        ('proposal', 'proposal-make-PCAN-01MATSH0WWGQ5NVC9085GNDYZT'),
-        ('draft', 'draft-dismiss-GDR-01M7AAAAAAAAAAAAAAAAAAAAAA'),
+        ('proposal', 'proposal-drop-$proposal'),
+        ('proposal', 'proposal-make-$proposal'),
+        ('draft', 'draft-dismiss-$draft'),
         ('someday', 'someday-start-$zine'),
       ]) {
         await decide(t, group, name);
@@ -923,6 +988,125 @@ void main() {
       expect(noticeText(t), startsWith('2件のうち1件だけを取り消しました。'));
       expect(access.requests, isNot(contains(second)));
     });
+
+    testWidgets('もとのメモが多いときは3件だけ並べ、残りがあることと開くところを出す', (t) async {
+      final memos = [
+        ConfirmSeed.doneMemo,
+        ConfirmSeed.replyMemo,
+        ConfirmSeed.unread,
+        ConfirmSeed.candidate,
+        ConfirmSeed.reading,
+      ];
+      await startConfirm(
+        t,
+        files: withConfirmItem(confirmVault(), ConfirmSeed.settled, {
+          'hints': [
+            for (final memo in memos)
+              {
+                'input_id': seedInput(memo.index),
+                'quote': memo.text,
+                'at': '2026-11-20T00:00:00.000Z',
+              },
+          ],
+        }),
+      );
+      await press(t, at('confirm-group-done'));
+      await settleRows(t);
+      final entry = at('confirm-entry-$settled'),
+          sources = find.descendant(of: entry, matching: at('confirm-source')),
+          more = at('more-sources-$settled');
+      expect(sources, findsNWidgets(3));
+      expect(t.widget<HubLink>(more).label, 'もとのメモをほか2件見る');
+      await press(t, more);
+      await settleRows(t);
+      expect(sources, findsNWidgets(5));
+      expect(more, findsNothing);
+    });
+
+    testWidgets('「まだ決めていないこと」の行は、題と補足をまとめて押せて、同じ文のメモは繰り返さない', (t) async {
+      const seeds = [
+        Seed('壁の色をどうするか', kind: SeedKind.question),
+        Seed('床の色をどうするか', kind: SeedKind.open, day: 2),
+      ];
+      await startNext(
+        t,
+        seeds,
+        size: phone,
+        change: (files) => {
+          for (final MapEntry(:key, :value) in files.entries)
+            key: value.replaceAll('もとのメモ1。床の色をどうするか', '床の色をどうするか。'),
+        },
+      );
+      await openPage(t, 'review');
+      if (at('confirm-group-open').evaluate().isEmpty) {
+        await press(t, at('confirm-list-open'));
+      }
+      await press(t, at('confirm-group-open'));
+      await settleRows(t);
+      final entry = at('confirm-entry-${seedTag(seeds, 1)}'),
+          head = find.descendant(
+            of: entry,
+            matching: find.byWidgetPredicate(
+              (w) => w is HubTap && w.label == '床の色をどうするか、AI Context Hub',
+            ),
+          );
+      expect(t.getSize(head).height, greaterThanOrEqualTo(48));
+      // 補足（プロジェクト名）のところを押しても開く。
+      await t.tap(
+        find.descendant(of: head, matching: find.text('AI Context Hub')),
+      );
+      await settleRows(t);
+      expect(at('pane-project'), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await settleRows(t);
+      final source = find.descendant(of: entry, matching: at('confirm-source'));
+      expect(source, findsOneWidget);
+      final shown = t
+          .widgetList<RichText>(
+            find.descendant(of: source, matching: find.byType(RichText)),
+          )
+          .map((w) => w.text.toPlainText())
+          .join();
+      expect(shown, startsWith('もとのメモ'));
+      expect(shown, isNot(contains('床の色')));
+    });
+
+    testWidgets('縦に長い画面でも、問いと答えが離れすぎない', (t) async {
+      await startConfirm(t, size: const Size(390, 1800));
+      final question = t.getRect(at('confirm-detail')).bottom,
+          answer = t.getRect(at('confirm-later')).bottom;
+      expect(answer - question, lessThan(500));
+      expect(answer, lessThan(900));
+    });
+
+    testWidgets('種類の画面の題は、行の文と同じ左の位置にそろう', (t) async {
+      await startConfirm(t);
+      for (final group in ['done', 'open', 'someday']) {
+        await press(t, at('confirm-group-$group'));
+        await settleRows(t);
+        final entry = find.byWidgetPredicate((w) {
+          final key = w.key;
+          return key is ValueKey<String> &&
+              key.value.startsWith('confirm-entry-');
+        });
+        expect(
+          t.getRect(at('confirm-group-title')).left,
+          t
+              .getRect(
+                find
+                    .descendant(
+                      of: entry.first,
+                      matching: find.byType(PhraseText),
+                    )
+                    .first,
+              )
+              .left,
+          reason: group,
+        );
+        await press(t, at('confirm-group-back'));
+        await settleRows(t);
+      }
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
     testWidgets('「しばらく休む」は、残っているやることと、また始めるかを考える日を聞いてから、休みにする', (t) async {
       final (_, access) = await startConfirm(t);

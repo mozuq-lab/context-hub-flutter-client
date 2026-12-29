@@ -153,7 +153,12 @@ extension HubConfirmGroups on HubViewState {
 
   /// 戻る印・種類の名前・件数と、説明。戻る印の中心は、下に並ぶ印の列にそろえる。
   Widget _groupHead(ConfirmGroup group, int count, {required bool wide}) {
-    final look = HubLook.of(context), box = look.iconBox + 0.0;
+    final look = HubLook.of(context),
+        box = look.iconBox + 0.0,
+        // マウスで使うときは、戻るの印を行の印に、題を行の文にそろえる。
+        edge = look.touch
+            ? 0.0
+            : HubRow.overhang(look) + 10 - box / 2;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -161,7 +166,7 @@ extension HubConfirmGroups on HubViewState {
           constraints: BoxConstraints(minHeight: look.touch ? 48 : 40),
           child: Row(
             children: [
-              SizedBox(width: look.touch ? 0 : 14 + 10 - box / 2),
+              SizedBox(width: edge),
               IconButton(
                 key: const Key('confirm-group-back'),
                 tooltip: direct ? '戻る' : '確認に戻る',
@@ -261,13 +266,26 @@ extension HubConfirmGroups on HubViewState {
   }) {
     final look = HubLook.of(context),
         sending = nextSending.contains(id),
-        after = look.touch ? 4.0 : 8.0;
+        after = look.touch ? 4.0 : 8.0,
+        lineHeight =
+            MediaQuery.textScalerOf(context).scale(look.rowStyle.fontSize!) *
+            look.rowStyle.height!;
     final text = PhraseText(title, style: look.rowStyle);
-    final head = Column(
+    final lines = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        onTap == null ? Semantics(header: true, child: text) : text,
+        if (note != null) ...[
+          const SizedBox(height: 2),
+          Text(note, style: look.noteStyle),
+        ],
+      ],
+    );
+    final head = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         if (onTap == null)
-          Semantics(header: true, child: text)
+          lines
         else
           HubTap(
             onTap: onTap,
@@ -276,22 +294,37 @@ extension HubConfirmGroups on HubViewState {
             selected: nextPicked == id,
             label: [title, ?note].join('、'),
             child: Ink(
-              color: nextPicked == id ? look.sel : null,
+              decoration: nextPicked != id
+                  ? null
+                  : BoxDecoration(
+                      color: look.sel,
+                      borderRadius: BorderRadius.circular(6),
+                      boxShadow: [BoxShadow(color: look.sel, spreadRadius: 4)],
+                    ),
               child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: look.touch ? 32 : 26),
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  widthFactor: 1,
-                  heightFactor: 1,
-                  child: text,
+                constraints: BoxConstraints(minHeight: look.touch ? 48 : 26),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: lines),
+                    const SizedBox(width: 10),
+                    // 押すと開くことを示す。
+                    SizedBox(
+                      height: lineHeight,
+                      child: Center(
+                        widthFactor: 1,
+                        child: HubIcon(
+                          HubIcons.forward,
+                          size: 15,
+                          color: look.sub,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
           ),
-        if (note != null) ...[
-          const SizedBox(height: 2),
-          Text(note, style: look.noteStyle),
-        ],
         ...more,
       ],
     );
@@ -316,10 +349,7 @@ extension HubConfirmGroups on HubViewState {
                 children: [
                   SourceThread(
                     mark: DiamondMark(sending ? DiamondState.sent : mark),
-                    markHeight:
-                        MediaQuery.textScalerOf(context)
-                            .scale(look.rowStyle.fontSize!) *
-                        look.rowStyle.height!,
+                    markHeight: lineHeight,
                     head: head,
                     sources: sources,
                   ),
@@ -439,6 +469,23 @@ extension HubConfirmGroups on HubViewState {
   Widget _go(String name, String label, String tag, VoidCallback run) =>
       HubLink(label, key: Key('$name-$tag'), onPressed: run);
 
+  /// もとのメモのうち、初めに見せるもの（3件）。残りは[_moreSources]で開く。
+  Iterable<T> _shownSources<T>(String id, List<T> sources) =>
+      nextOpened.contains('sources:$id') ? sources : sources.take(3);
+
+  /// 答えは見せていないメモにも付くので、残りがあることと、開くところを出す。
+  Widget? _moreSources(String id, int count, {required String tag}) =>
+      count <= 3 || nextOpened.contains('sources:$id')
+      ? null
+      : Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: HubLink(
+            'もとのメモをほか${count - 3}件見る',
+            key: Key('more-sources-$tag'),
+            onPressed: () => refresh(() => nextOpened.add('sources:$id')),
+          ),
+        );
+
   /// 完了の前に確かめる設定のときだけ、先に確かめる（ふだんは1回で送り、間違えたら取り消してもらう）。
   Future<bool> _sure(String title, String text, String yes) async =>
       !c.confirmComplete || await confirmAction(title, text, yes) && mounted;
@@ -461,7 +508,8 @@ extension HubConfirmGroups on HubViewState {
       name: tag,
       title: item.shown,
       note: project.title,
-      sources: [for (final h in hints.take(3)) _hintSource(h)],
+      sources: [for (final h in _shownSources(id, hints)) _hintSource(h)],
+      body: [?_moreSources(id, hints.length, tag: tag)],
       answers: [
         if (settling(project.id, item) case final settle?)
           _choice(id, 'settled', '片付いた', about, settle),
@@ -753,9 +801,14 @@ extension HubConfirmGroups on HubViewState {
           ),
       ],
       sources: [
-        for (final source in sources.take(3))
-          sourceView(source, key: const Key('confirm-source')),
+        for (final source in _shownSources(id, sources))
+          sourceView(
+            source,
+            key: const Key('confirm-source'),
+            above: [item.title, item.claim],
+          ),
       ],
+      body: [?_moreSources(id, sources.length, tag: item.id)],
       answers: [
         if (held == null && waiting == null)
           _choice(
@@ -820,7 +873,7 @@ extension HubConfirmGroups on HubViewState {
         due = row.due;
     final sources = [
       for (final s in rowSources(row))
-        sourceView(s, key: const Key('confirm-source')),
+        sourceView(s, key: const Key('confirm-source'), above: [row.shown]),
     ];
     final asked = item != null && repo.optionsRequestIdFor(item.key) != null,
         options = item != null && item.choosing && !asked
@@ -1045,6 +1098,7 @@ extension HubConfirmGroups on HubViewState {
         SelectableText(
           draft.text,
           key: Key('draft-text-${draft.id}'),
+          minLines: 1,
           maxLines: 12,
           style: look.bodyStyle,
         ),

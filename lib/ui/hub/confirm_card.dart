@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -246,24 +247,33 @@ extension HubConfirmCard on HubViewState {
   }
 
   /// 狭い画面の「確認」で、画面いっぱいに出す1件。問いをまん中に、答えを親指の届く下に置く。[notices]は、いちばん上に出す知らせ。
+  /// 縦に長い画面では、問いと答えが離れすぎないよう、上から760までに収める。
   Widget confirmPage(ConfirmCard card, List<Widget> notices) {
     final look = HubLook.of(context), ask = _askOf(card, today: false);
-    return FocusBlock(
-      key: const Key('confirm-card'),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [const SizedBox(height: 8), ...notices],
+    return LayoutBuilder(
+      builder: (context, box) => Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: math.min(box.minHeight, 760)),
+          child: FocusBlock(
+            key: const Key('confirm-card'),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [const SizedBox(height: 8), ...notices],
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  child: _question(card, ask, look, size: 24),
+                ),
+                _phoneAnswers(card, ask, look, today: false, inline: false),
+              ],
+            ),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 20),
-            child: _question(card, ask, look, size: 24),
-          ),
-          _phoneAnswers(card, ask, look, today: false, inline: false),
-        ],
+        ),
       ),
     );
   }
@@ -747,7 +757,7 @@ extension HubConfirmCard on HubViewState {
       field: _heldWhileWriting(
         card,
         _WordsField(
-          key: ValueKey('confirm-words-${card.id}'),
+          key: confirming.field(card.id),
           controller: confirmWords(card),
           // 選ぶ答えがないときは、欄に最初に止まる。
           focusNode: question.choices.isEmpty ? confirmFocus : null,
@@ -1188,15 +1198,14 @@ class _WordsField extends StatelessWidget {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
+        String? parse(String text) =>
+            parseQuestionAnswer(text, maxChars: maxChars, maxLines: maxLines);
         final text = controller.text,
-            answer = parseQuestionAnswer(
-              text,
-              maxChars: maxChars,
-              maxLines: maxLines,
-            ),
-            long = answer == null && text.trim().isNotEmpty;
-        void send() {
-          if (answer != null && enabled) onSend(answer);
+            can = parse(text) != null,
+            long = !can && text.trim().isNotEmpty;
+        // 送るときの文で確かめる（変換の確定では、描き直す前に、最後の文字と「送る」が続けて届く）。
+        void send(String text) {
+          if (parse(text) case final answer? when enabled) onSend(answer);
         }
 
         return Row(
@@ -1228,14 +1237,14 @@ class _WordsField extends StatelessWidget {
                     errorMaxLines: 2,
                   ),
                   onEditingComplete: () {},
-                  onSubmitted: (_) => send(),
+                  onSubmitted: send,
                 ),
               ),
             ),
             const SizedBox(width: 8),
             OutlinedButton(
               key: const Key('confirm-send'),
-              onPressed: answer == null || !enabled ? null : send,
+              onPressed: can && enabled ? () => send(controller.text) : null,
               child: const Text('送る'),
             ),
           ],

@@ -288,7 +288,7 @@ extension HubMetricsExcerpts on HubViewState {
                 ),
               if (entries.length > shown)
                 Text(
-                  'ほか${entries.length - shown}件（REFERENCES.mdと`ctx excerpt list`で見られます）',
+                  'ほか${entries.length - shown}件（REFERENCES.mdと、Mac miniの「ctx excerpt list」で見られます）',
                   style: noteStyle(context),
                 ),
             ],

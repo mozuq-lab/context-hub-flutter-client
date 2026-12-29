@@ -168,6 +168,7 @@ extension HubConfirm on HubViewState {
           nextInset(_cardEntry(queue.length)),
         if (groups.present.isNotEmpty) _groupList(groups, next: all.isEmpty),
         ?_missingRevisits(groups.today),
+        ?_heldConcerns(groups.today),
         if (!wide && _answerLines().isNotEmpty)
           screenPart('answers', [nextInset(confirmAnswers())]),
         _historyPart(groups),
@@ -303,6 +304,23 @@ extension HubConfirm on HubViewState {
         child: PhraseText(
           'また読む日が来たメモのうち$missing件は、もとのメモがまだこの端末に届いていません。同期されると、ここに並びます。',
           key: const Key('confirm-missing-revisits'),
+          style: HubLook.of(context).noteStyle,
+        ),
+      ),
+    );
+  }
+
+  /// 見直す日が来ていても、同じプロジェクトの前の答えが反映されるまで答えられない懸念。反映されれば、カードになる。
+  Widget? _heldConcerns(String today) {
+    final held = repo.heldConcerns(today);
+    if (held.isEmpty) return null;
+    final titles = {for (final r in held) '「${r.project.title}」'};
+    return nextInset(
+      Padding(
+        padding: const EdgeInsets.only(top: 18),
+        child: PhraseText(
+          '見直す日が来た懸念が、ほかに${held.length}件あります（${titles.join()}）。前の答えが反映されると、ここに並びます。',
+          key: const Key('confirm-held-concerns'),
           style: HubLook.of(context).noteStyle,
         ),
       ),

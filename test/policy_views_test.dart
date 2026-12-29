@@ -462,13 +462,15 @@ void main() {
         find.descendant(of: adopt, matching: find.text('1件を方針にする')),
         findsOneWidget,
       );
+      // 見本の候補のもとのメモには、使う場所が書かれていない。
       final place = key('policy-place-${item.id}');
-      if (t.widget<DropdownButtonFormField<String>>(place).initialValue ==
-          null) {
-        await tapShown(t, adopt);
-        expect(a.requests, isEmpty);
-        expect(find.text('使う場所を選んでいないものが、1件あります。'), findsOneWidget);
-      }
+      expect(
+        t.widget<DropdownButtonFormField<String>>(place).initialValue,
+        isNull,
+      );
+      await tapShown(t, adopt);
+      expect(a.requests, isEmpty);
+      expect(find.text('使う場所を選んでいないものが、1件あります。'), findsOneWidget);
       await tapShown(t, place);
       await t.tap(find.text('すべてのメモ').last);
       await t.pumpAndSettle();
@@ -480,6 +482,44 @@ void main() {
       );
       expect(find.text('1件を、方針にしました。'), findsOneWidget);
       expect(t.takeException(), isNull);
+    });
+
+    testWidgets('参考にする知識は、方針ではなく「知識にする」と言う', (t) async {
+      final files = reviewFiles(),
+          a = SeedAccess(files),
+          c = await policies(t, a, files);
+      final items = c.review!.undecidedPolicies,
+          knowledge = items.firstWhere((i) => i.kind == 'knowledge'),
+          policy = items.firstWhere((i) => i.kind == 'decision'),
+          adopt = key('policy-adopt');
+      Future<void> tick(String id) async {
+        await tapShown(t, key('policy-tick-$id'));
+        await tapShown(t, key('policy-place-$id'));
+        await t.tap(find.text('すべてのメモ').last);
+        await t.pumpAndSettle();
+      }
+
+      await tick(policy.id);
+      await tick(knowledge.id);
+      expect(
+        find.descendant(of: adopt, matching: find.text('2件を方針・知識にする')),
+        findsOneWidget,
+      );
+      await tapShown(t, key('policy-tick-${policy.id}'));
+      expect(
+        find.descendant(of: adopt, matching: find.text('1件を知識にする')),
+        findsOneWidget,
+      );
+      await tapShown(t, adopt);
+      expect(
+        parseMarkdown(a.requests.values.single).meta['candidate_id'],
+        knowledge.id,
+      );
+      expect(find.text('1件を、知識にしました。'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate((w) => w is PhraseText && w.data == '知識にした'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('見ている間に変わった候補と、保存できなかった候補は、件数と理由を伝える', (t) async {
@@ -495,6 +535,11 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('端末に書き込めません'), findsOneWidget);
+      // 案内は、続けて押す下の帯を隠さない。
+      expect(
+        t.getRect(find.byWidgetPredicate((w) => w is PhraseText && w.data!.startsWith('2件を送りました。'))).bottom,
+        lessThan(t.getRect(key('policy-bar')).top),
+      );
       // 送れなかった候補は、選び直せるように残す。「今回の答え」には、送れた分だけを数える。
       expect(key('confirm-entry-${items[1].id}'), findsOneWidget);
       a.current = VaultSnapshot({
@@ -512,6 +557,15 @@ void main() {
         findsOneWidget,
       );
       expect(t.takeException(), isNull);
+
+      // 読み直した後は、残った候補だけを、もう一度外せる。
+      await tapShown(t, key('policy-drop-rest'));
+      await tapShown(t, key('policy-drop-sure'));
+      expect(a.requests, hasLength(3));
+      expect(
+        parseMarkdown(a.requests.values.last).meta['candidate_id'],
+        items[1].id,
+      );
     });
 
     testWidgets('「くわしく」は、根拠と理由を読む画面を開く', (t) async {

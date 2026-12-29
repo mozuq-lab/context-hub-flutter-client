@@ -244,6 +244,9 @@ class HubRepository {
   /// 反映を待っている懸念の依頼（プロジェクトごと）。
   final Map<String, String> _outstandingConcerns = {};
 
+  /// 反映を待っている懸念の依頼に、見直さないまま入っている懸念（プロジェクトごとの、懸念のIDと見直す日）。
+  final Map<String, Map<String, String?>> _keptConcerns = {};
+
   /// 期間のある目標（最後の記録）と、記録のID（反映の確認に使う）。記録がない・対応前の本体ではnull。
   HubGoals? _goals;
   final Set<String> _goalRecordIds = {};

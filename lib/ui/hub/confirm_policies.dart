@@ -85,6 +85,12 @@ extension HubConfirmPolicies on HubViewState {
 
   bool get _policySending => nextSending.contains('policy-bar');
 
+  /// [items]を取り入れると何になるか（「方針」「知識」。混ざっているときは「方針・知識」）。
+  String _become(Iterable<ReviewCandidate> items) => [
+    if (items.any((i) => i.kind != 'knowledge')) '方針',
+    if (items.any((i) => i.kind == 'knowledge')) '知識',
+  ].join('・');
+
   List<Widget> policyRows(ConfirmGroups groups, ColumnFrame frame) => [
     for (final (i, item) in groups.policies.indexed)
       _policyRow(item, first: i == 0),
@@ -305,56 +311,60 @@ extension HubConfirmPolicies on HubViewState {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: children,
     );
-    return FocusBlock(
-      child: Container(
-        key: const Key('policy-bar'),
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: look.line)),
-        ),
-        padding: EdgeInsets.fromLTRB(0, 14, 0, look.touch ? 12 : 26),
-        child: policyDropping && rest > 0
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  PhraseText(
-                    '反映されたあとは、候補に戻せません。メモは残ります。',
-                    key: const Key('policy-drop-note'),
-                    style: look.bodyStyle.copyWith(color: look.sub),
-                  ),
-                  const SizedBox(height: 10),
-                  bar([
-                    OutlinedButton(
-                      key: const Key('policy-drop-sure'),
-                      onPressed: blocked ? null : () => _dropPolicies(groups),
-                      child: Text('$rest件を外す'),
+    return NoticeFloor(
+      child: FocusBlock(
+        child: Container(
+          key: const Key('policy-bar'),
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: look.line)),
+          ),
+          padding: EdgeInsets.fromLTRB(0, 14, 0, look.touch ? 12 : 26),
+          child: policyDropping && rest > 0
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    PhraseText(
+                      '反映されたあとは、候補に戻せません。メモは残ります。',
+                      key: const Key('policy-drop-note'),
+                      style: look.bodyStyle.copyWith(color: look.sub),
                     ),
-                    HubLink(
-                      'やめる',
-                      key: const Key('policy-drop-cancel'),
-                      onPressed: () => refresh(() => policyDropping = false),
-                    ),
-                  ]),
-                ],
-              )
-            : bar([
-                FilledButton(
-                  key: const Key('policy-adopt'),
-                  onPressed: blocked || ticked.isEmpty
-                      ? null
-                      : () => _adoptPolicies(groups, ticked),
-                  child: Text(
-                    ticked.isEmpty ? '方針にするものを選ぶ' : '${ticked.length}件を方針にする',
-                  ),
-                ),
-                if (rest > 0)
-                  HubLink(
-                    ticked.isEmpty ? '$rest件をぜんぶ外す' : '残り$rest件を外す',
-                    key: const Key('policy-drop-rest'),
-                    onPressed: blocked
+                    const SizedBox(height: 10),
+                    bar([
+                      OutlinedButton(
+                        key: const Key('policy-drop-sure'),
+                        onPressed: blocked ? null : () => _dropPolicies(groups),
+                        child: Text('$rest件を外す'),
+                      ),
+                      HubLink(
+                        'やめる',
+                        key: const Key('policy-drop-cancel'),
+                        onPressed: () => refresh(() => policyDropping = false),
+                      ),
+                    ]),
+                  ],
+                )
+              : bar([
+                  FilledButton(
+                    key: const Key('policy-adopt'),
+                    onPressed: blocked || ticked.isEmpty
                         ? null
-                        : () => refresh(() => policyDropping = true),
+                        : () => _adoptPolicies(groups, ticked),
+                    child: Text(
+                      ticked.isEmpty
+                          ? '方針にするものを選ぶ'
+                          : '${ticked.length}件を${_become(ticked)}にする',
+                    ),
                   ),
-              ]),
+                  if (rest > 0)
+                    HubLink(
+                      ticked.isEmpty ? '$rest件をぜんぶ外す' : '残り$rest件を外す',
+                      key: const Key('policy-drop-rest'),
+                      onPressed: blocked
+                          ? null
+                          : () => refresh(() => policyDropping = true),
+                    ),
+                ]),
+        ),
       ),
     );
   }
@@ -391,11 +401,19 @@ extension HubConfirmPolicies on HubViewState {
       notice(context, '使う場所を選んでいないものが、${ticked.length - chosen.length}件あります。');
       return;
     }
+    final what = _become(ticked);
     if (c.confirmComplete &&
         (!await confirmAction(
-              '${chosen.length}件を方針にする',
-              '${chosen.map((e) => '・${clip(e.$1.claim, 80)}').join('\n')}\n\n方針にすると、AIがメモを読むときに守ります。合わなくなったら、いつでも使うのをやめられます。',
-              '方針にする',
+              '${chosen.length}件を$whatにする',
+              [
+                chosen.map((e) => '・${clip(e.$1.claim, 80)}').join('\n'),
+                [
+                  if (what.contains('方針')) '方針にすると、AIがメモを読むときに守ります。',
+                  if (what.contains('知識')) '知識にすると、AIが参考にします。',
+                  '合わなくなったら、いつでも使うのをやめられます。',
+                ].join(),
+              ].join('\n\n'),
+              '$whatにする',
             ) ||
             !mounted)) {
       return;
@@ -413,13 +431,13 @@ extension HubConfirmPolicies on HubViewState {
         session.places.remove(item.id);
         session.answers.insert(
           0,
-          ConfirmAnswer('方針にした', clip(item.claim, 80), [
+          ConfirmAnswer('${_become([item])}にした', clip(item.claim, 80), [
             for (final id in [item.id, ...folded[item.id]!])
               ?result.sent[id]?.requestId,
           ]),
         );
       }
-      _tell(result, '${result.saved}件を、方針にしました。');
+      _tell(result, '${result.saved}件を、$whatにしました。');
     });
   }
 

@@ -148,6 +148,10 @@ class ConfirmSession {
   TextEditingController words(String item) =>
       _words.putIfAbsent(item, TextEditingController.new);
 
+  /// その欄の鍵。窓の幅が変わって、欄の置き場所（カードの中・画面の下）が替わっても、止まっている所と変換中の文字を保つ。
+  final Map<String, GlobalKey> _fields = {};
+  GlobalKey field(String item) => _fields.putIfAbsent(item, GlobalKey.new);
+
   void dispose() {
     for (final words in _words.values) {
       words.dispose();

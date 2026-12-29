@@ -55,6 +55,46 @@ void main() {
     expect(words(t), '題は手書きにする');
   });
 
+  testWidgets('確定と同時に届いた最後の文字まで送る', (t) async {
+    final (_, access) = await startConfirm(t);
+    await openCard(t, 'claude-codeからの質問');
+    await t.enterText(at('confirm-words'), '題は手書き');
+    await t.pumpAndSettle();
+    // 変換の確定で、最後の文字と「送る」が続けて届く（間に描き直しがない）。
+    t.testTextInput.updateEditingValue(
+      const TextEditingValue(text: '題は手書きにする'),
+    );
+    await t.testTextInput.receiveAction(TextInputAction.send);
+    await settleCard(t);
+    expect(access.sent.single.body.trim(), '題は手書きにする');
+  });
+
+  testWidgets('答えを書いている途中で窓の幅が変わっても、欄に止まったまま続けて書ける', (t) async {
+    await startConfirm(t, size: const Size(900, 900));
+    await openCard(t, 'claude-codeからの質問');
+    await t.enterText(at('confirm-words'), '題は');
+    await t.pumpAndSettle();
+    for (final width in [800.0, 1200.0]) {
+      t.view.physicalSize = Size(width, 900);
+      await t.pumpAndSettle();
+      expect(words(t), '題は');
+      expect(
+        t
+            .state<EditableTextState>(
+              find.descendant(
+                of: at('confirm-words'),
+                matching: find.byType(EditableText),
+              ),
+            )
+            .widget
+            .focusNode
+            .hasFocus,
+        isTrue,
+        reason: '幅$width',
+      );
+    }
+  });
+
   testWidgets('保存した後の読み直しに失敗しても「今回の答え」に残り、読めたら取り消せる', (t) async {
     final (c, access) = await startConfirm(t);
     access.broken = false;

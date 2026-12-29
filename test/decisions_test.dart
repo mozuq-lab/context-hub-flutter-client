@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
 import 'item_options_test.dart' show open, refused;
+import 'nav_helpers.dart' show tapShown, topTitle;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show projectId, protocol;
 
@@ -344,6 +345,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('依頼済み（反映待ち）'), findsOneWidget);
     expect(find.byKey(Key('decision-include-${res(50)}')), findsNothing);
+    // 「いま有効な方針を見る」は、方針の並ぶ画面を開く。
+    await tapShown(tester, find.byKey(const Key('decisions-policies')));
+    expect(topTitle(tester), '候補の一覧');
   });
 
   testWidgets('似た未解決の行に前の結論を出し、「別の問い」で出さなくする', (tester) async {

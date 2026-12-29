@@ -141,9 +141,18 @@ extension HubNextPane on HubViewState {
   }
 
   /// もとのメモの1件。押すと記録を開く。AIの作業の記録は、自分の文と読み違えないよう、頭にそう書く。
-  /// [name]は、自分のメモの読み上げでの呼び方。
-  Widget sourceView(NextSource source, {Key? key, String name = 'もとのメモ'}) {
+  /// [name]は、自分のメモの読み上げでの呼び方。[above]は、すぐ上に出している文（題など）で、メモの文がそれと同じなら、
+  /// 文は繰り返さず、[name]と日付だけにする。
+  Widget sourceView(
+    NextSource source, {
+    Key? key,
+    String name = 'もとのメモ',
+    List<String> above = const [],
+  }) {
     final look = HubLook.of(context), size = look.touch ? 16.0 : 15.0;
+    String bare(String text) =>
+        text.replaceAll(RegExp(r'\s+|[。．.]+$', multiLine: true), '');
+    final same = above.any((text) => bare(text) == bare(source.text));
     return HubTap(
       key: key,
       radius: 6,
@@ -154,14 +163,19 @@ extension HubNextPane on HubViewState {
         child: Text.rich(
           TextSpan(
             children: [
-              if (!source.own)
-                TextSpan(text: 'AIの作業の記録\u3000', style: look.noteStyle),
-              TextSpan(
-                text: source.text,
-                style: source.own
-                    ? look.ownStyle(size).copyWith(height: 1.9)
-                    : look.bodyStyle.copyWith(color: look.sub),
-              ),
+              if (!source.own || same)
+                TextSpan(
+                  text: source.own ? name : 'AIの作業の記録',
+                  style: look.noteStyle.copyWith(height: 1.9),
+                ),
+              if (!source.own && !same) const TextSpan(text: '\u3000'),
+              if (!same)
+                TextSpan(
+                  text: source.text,
+                  style: source.own
+                      ? look.ownStyle(size).copyWith(height: 1.9)
+                      : look.bodyStyle.copyWith(color: look.sub),
+                ),
               if (source.when.isNotEmpty)
                 TextSpan(text: '\u3000${source.when}', style: look.numberStyle),
             ],

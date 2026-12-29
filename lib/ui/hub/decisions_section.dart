@@ -41,7 +41,7 @@ extension HubDecisions on HubViewState {
         trailing: [
           TextButton(
             key: const Key('decisions-policies'),
-            onPressed: () => widget.onNavigate('review'),
+            onPressed: () => widget.onNavigate('candidates'),
             child: const Text('いま有効な方針を見る'),
           ),
         ],
@@ -63,7 +63,7 @@ extension HubDecisions on HubViewState {
           ),
         ),
       if (decisionsExpanded && rest > 0)
-        fieldNote(context, 'さらに古い$rest件は、本体の`ctx decisions`で読めます。'),
+        fieldNote(context, 'さらに古い$rest件は、Mac miniで「ctx decisions」を実行すると読めます。'),
       if (list.plain.isNotEmpty)
         Align(
           alignment: Alignment.centerLeft,
