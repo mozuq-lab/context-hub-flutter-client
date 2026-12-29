@@ -73,7 +73,7 @@ extension HubDecisions on HubViewState {
                 refresh(() => plainDecisionsShown = !plainDecisionsShown),
             child: Text(
               plainDecisionsShown
-                  ? 'ふつうに解決にした未解決を閉じる'
+                  ? 'ふつうに解決にした「まだ決めていないこと」を閉じる'
                   : 'ふつうに解決にした未解決 ${list.plainTotal}件',
             ),
           ),
@@ -279,8 +279,8 @@ extension HubDecisions on HubViewState {
       action,
     ),
     action == 'revisit'
-        ? '「考え直す」を依頼しました。この未解決を解決にすると、前の結論を決め直したものとして残ります。'
-        : '「別の問い」を依頼しました。Mac miniで処理されると、この未解決には出なくなります。',
+        ? '「考え直す」を依頼しました。この問いを解決にすると、前の結論を決め直したものとして残ります。'
+        : '「別の問い」を依頼しました。Mac miniで処理されると、この問いには出なくなります。',
   );
 
   /// 前の結論のまま、似た未解決を解決にする。「考え直す」とした後なら、先にそれを取り消す（取り消さずに解決にすると、決め直したことになるため）。
@@ -291,7 +291,7 @@ extension HubDecisions on HubViewState {
   ) async {
     if (!await confirmAction(
           '前の結論のまま解決にする',
-          '${item.display}\n\n${repeat.text(hubToday())}\n\n前の結論を変えずに、この未解決を解決にするよう依頼します。原文とAIの読み取り結果は変わりません。',
+          '${item.shown}\n\n${repeat.text(hubToday())}\n\n前の結論を変えずに、この問いを解決にするよう依頼します。原文とAIの読み取り結果は変わりません。',
           '解決にする',
         ) ||
         !mounted) {
@@ -320,7 +320,7 @@ extension HubDecisions on HubViewState {
           keeping: repeat,
         );
       },
-      '前の結論のまま、「${clip(item.display, 40)}」を解決にしました。',
+      '前の結論のまま、「${clip(item.shown, 40)}」を解決にしました。',
       reported: reportedItem(project.id, item),
       also: also,
     );

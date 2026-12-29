@@ -253,7 +253,7 @@ extension HubCommon on HubViewState {
           .where((s) => s.id == memo.sourceId)
           .firstOrNull;
       if (status == null) {
-        notice(context, 'このメモの依頼が見当たりません。保存と反映で確かめてください。');
+        notice(context, 'このメモの依頼が見当たりません。「反映待ち」で確かめてください。');
       } else {
         await withdrawRequest(status);
       }

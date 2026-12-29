@@ -9,7 +9,7 @@ extension HubWeeklyStaleWaiting on HubViewState {
     final stale = weeklyStaleProjects;
     body.add(
       Text(
-        '最終根拠から${review.projectStaleDays}日を超えて新しい入力がなく、その間に定例の完了もない進行中のプロジェクトです。次の一手を足して再開するか、休止・完了にしてください。',
+        '最終根拠から${review.projectStaleDays}日を超えて新しい入力がなく、その間に繰り返しの完了もない進行中のプロジェクトです。次の一手を足して再開するか、休み・完了にしてください。',
         style: const TextStyle(fontSize: 12),
       ),
     );
@@ -36,7 +36,7 @@ extension HubWeeklyStaleWaiting on HubViewState {
     body.add(const SizedBox(height: 12));
     body.add(
       rows.isEmpty
-          ? const Text('連絡待ちはありません。', key: Key('weekly-waiting-empty'))
+          ? const Text('返事待ちはありません。', key: Key('weekly-waiting-empty'))
           : weeklyCard([
               for (final r in rows)
                 weeklyRow(

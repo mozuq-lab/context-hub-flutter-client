@@ -185,7 +185,7 @@ class _HubShellState extends State<HubShell> {
   bool get _canAnnounce =>
       mounted && !c.loading && !c.saving && !c.composing && !noticeHeld.value;
 
-  /// 自動の知らせ（反映を待っていた「未解決に戻す」と、足した問いの「選択肢を並べる」と、この端末から保存したメモの進み具合）を1つ出す。
+  /// 自動の知らせ（反映を待っていた「元に戻す」と、足した問いの「選択肢を並べる」と、この端末から保存したメモの進み具合）を1つ出す。
   /// 操作の結果の案内より先に取り出して消してしまわないよう、描いた後にもう一度確かめてから取り出す。
   void _announce() {
     if (_announcing || !_canAnnounce) return;
@@ -201,16 +201,16 @@ class _HubShellState extends State<HubShell> {
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  /// 「取り消す」を押したときに反映待ちだった項目が反映されていたら、「未解決に戻す」を案内する。出したらtrue。
+  /// 「取り消す」を押したときに反映待ちだった項目が反映されていたら、「元に戻す」を案内する。出したらtrue。
   bool _offerReopen() {
     final offer = c.takeReopenOffer();
     if (offer == null) return false;
     final vault = c.location?.identity;
     notice(
       context,
-      '「${clip(offer.display, 40)}」が反映されました。元の欄へ戻せます。',
+      '「${clip(offer.shown, 40)}」が反映されました。元の欄へ戻せます。',
       action: (
-        label: '未解決に戻す',
+        label: '元に戻す',
         onPressed: () {
           if (mounted) reopenReported(context, c, offer, vault: vault);
         },
@@ -219,14 +219,14 @@ class _HubShellState extends State<HubShell> {
     return true;
   }
 
-  /// この端末から足した問いが未解決に載ったら、「選択肢を並べる」を案内する。出したらtrue。
+  /// この端末から足した問いが「まだ決めていないこと」に載ったら、「選択肢を並べる」を案内する。出したらtrue。
   bool _offerOptions() {
     final offer = c.takeOptionsOffer();
     if (offer == null) return false;
     final vault = c.location?.identity;
     notice(
       context,
-      '「${clip(offer.item.text, 40)}」が未解決に載りました。',
+      '「${clip(offer.item.shown, 40)}」が「まだ決めていないこと」に載りました。',
       action: (
         label: '選択肢を並べる',
         onPressed: () {

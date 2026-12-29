@@ -446,7 +446,7 @@ class _WaitingLine extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           if (_unconfirmed(c, status))
-            Text('保存の確認待ち', style: look.noteStyle)
+            Text('保存を確かめていません', style: look.noteStyle)
           else if (c.canWithdraw(status))
             HubLink(
               '取り消す',

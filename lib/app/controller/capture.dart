@@ -37,7 +37,7 @@ extension HubControllerCapture on HubController {
     if (draftId != null) {
       // 保存確認待ちの操作がある間は、同じ下書きから二重に入力を作らない。
       if (pending.isNotEmpty) {
-        throw StateError('保存確認待ちの操作があります。保存と反映で確認してから保存してください。');
+        throw StateError('保存できたか確かめていない操作があります。「反映待ち」で確かめてから保存してください。');
       }
       final found = repository!.gitDrafts[draftId];
       if (found == null ||
@@ -128,7 +128,7 @@ extension HubControllerCapture on HubController {
       throw StateError('Mac miniの本体が「話ごとに分ける」に対応していません。本体を更新してください。');
     }
     if (parsed.memoSplitRequestFor(inputId) != null) {
-      throw StateError('このメモへの依頼は反映待ちです。保存と反映を確認してください。');
+      throw StateError('このメモへの依頼は反映待ちです。「反映待ち」で確かめてください。');
     }
   }
 
@@ -186,7 +186,7 @@ extension HubControllerCapture on HubController {
     try {
       // 結果不明の依頼が残っていると、同じチェーンへの訂正が届いているかを判断できない。
       if (pending.isNotEmpty) {
-        throw StateError('保存確認待ちの操作があります。保存と反映で確認してから編集してください。');
+        throw StateError('保存できたか確かめていない操作があります。「反映待ち」で確かめてから編集してください。');
       }
       final fresh = await _readAll(target);
       if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
@@ -198,7 +198,7 @@ extension HubControllerCapture on HubController {
         throw CorrectionTargetChanged();
       }
       if (parsed.correctionRequestIdFor(recordId) != null) {
-        throw StateError('このメモの編集は反映待ちです。保存と反映を確認してください。');
+        throw StateError('このメモの編集は反映待ちです。「反映待ち」で確かめてください。');
       }
       _checkCorrection(chain, text);
       final result = await CaptureService(
@@ -254,7 +254,7 @@ extension HubControllerCapture on HubController {
     try {
       // 結果不明の依頼が残っていると、同じメモの書き直しが重なっていないかを判断できない（続きの同じ操作は通す）。
       if (pending.any((p) => p.operationId != operationId)) {
-        throw StateError('保存確認待ちの操作があります。保存と反映で確認してから編集してください。');
+        throw StateError('保存できたか確かめていない操作があります。「反映待ち」で確かめてから編集してください。');
       }
       final fresh = HubRepository(await _readAll(target));
       if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
@@ -279,11 +279,11 @@ extension HubControllerCapture on HubController {
           }
           return result;
         }
-        throw StateError('編集する前のメモが見当たりません。既に取り下げたか、同期で消えた可能性があります。');
+        throw StateError('編集する前のメモが見当たりません。既に取り消したか、同期で消えた可能性があります。');
       }
       if (status.state != 'waiting' || memo == null) {
         if (const ['rejected', 'conflict', 'unknown'].contains(status.state)) {
-          throw StateError('このメモは受け付けられませんでした。保存と反映で確かめてください。');
+          throw StateError('このメモは受け付けられませんでした。「反映待ち」で確かめてください。');
         }
         await service.dropRewrite(operationId);
         throw RequestTakenError();
@@ -357,7 +357,7 @@ extension HubControllerCapture on HubController {
     // 本体は訂正を32件まで、元のメモと訂正の合計を32000文字までに制限する。
     if (chain.length > 32 ||
         chain.fold<int>(text.length, (n, r) => n + r.body.length) > 32000) {
-      throw StateError('このメモは編集できる回数か長さの上限に達しています。新しいメモとして追加してください。');
+      throw StateError('このメモは編集できる回数か長さの上限に達しています。新しいメモとして書いてください。');
     }
   }
 
@@ -486,7 +486,7 @@ extension HubControllerCapture on HubController {
           fresh.files.containsKey(
             '90_system/intake-errors/${digest('Input/$requestId.md')}.json',
           )) {
-        throw StateError('Mac miniにこの依頼が届いています。破棄せずに、再読込して保存と反映を確かめてください。');
+        throw StateError('Mac miniにこの依頼が届いています。破棄せずに、再読込して「反映待ち」を確かめてください。');
       }
       await CaptureService(access, target).discard(operation);
       // 破棄した操作IDは使い回さない（同じ内容の次の依頼は、新しい操作IDで送る）。
@@ -623,7 +623,7 @@ extension HubControllerCapture on HubController {
       _changed();
       final key = '${target.identity}/${keyFor(parsed)}';
       if (pending.isNotEmpty) {
-        throw StateError('保存確認待ちの操作があります。保存と反映で確認してから依頼してください。');
+        throw StateError('保存できたか確かめていない操作があります。「反映待ち」で確かめてから依頼してください。');
       }
       final operation = _reviewOperations.putIfAbsent(
         key,

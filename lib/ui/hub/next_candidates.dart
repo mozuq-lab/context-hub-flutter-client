@@ -208,7 +208,7 @@ extension HubNextCandidates on HubViewState {
 
     if (edit || !validActionText(text)) return inDialog();
     if (c.pending.isNotEmpty) {
-      notice(context, '保存確認待ちの操作があります。保存と反映で確認してから追加してください。');
+      notice(context, '保存できたか確かめていない操作があります。「反映待ち」で確かめてから追加してください。');
       return false;
     }
     final texts = await checkSecretLinesBeforeSave(context, [

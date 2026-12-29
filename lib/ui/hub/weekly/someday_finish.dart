@@ -105,7 +105,7 @@ extension HubWeeklySomedayFinish on HubViewState {
                       context,
                       result.saved
                           ? '見直したことを報告しました。Mac miniで処理されると、HOMEとふりかえりに日付が出ます。'
-                          : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+                          : '保存できたか確かめられません。「反映待ち」で確かめてください。',
                     );
                   } catch (e) {
                     if (mounted) notice(context, HubController.message(e));

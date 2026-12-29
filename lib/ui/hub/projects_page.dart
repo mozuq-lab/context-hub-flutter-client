@@ -305,7 +305,7 @@ extension HubProjects on HubViewState {
           (project.lifecycle == project.status ? '' : '（${project.status}）'),
       days == null ? '最終根拠なし' : '最終根拠から$days日',
       // 定例の回を完了しているプロジェクトは、止まっている日数をそこから数える。
-      if (routine != null) '定例の完了から$routine日',
+      if (routine != null) '繰り返しの完了から$routine日',
       if (project.stale(now)) '止まっている（$projectStaleDays日超）',
     ].join(' · ');
   }

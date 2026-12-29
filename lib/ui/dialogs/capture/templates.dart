@@ -107,7 +107,7 @@ extension _CaptureTemplates on _CaptureDialogState {
         icon: wideKindChooser(context)
             ? const Icon(Icons.smart_toy_outlined, size: 18)
             : null,
-        label: const Text('AIの作業要約', key: Key('memo-kind-work-summary')),
+        label: const Text('AIの作業の記録', key: Key('memo-kind-work-summary')),
         tooltip: 'AIが書いた作業の報告を貼るとき（未検証として扱う）',
       ),
     ],

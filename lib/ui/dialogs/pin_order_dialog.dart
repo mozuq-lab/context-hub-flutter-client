@@ -42,7 +42,7 @@ class PinOrderDialog extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'ピン留めしたプロジェクトは、メニュー・ホーム・「次の一手」の先頭にこの順で並びます。並びはこの端末にだけ保存し、Vaultやほかの端末には伝わりません。',
+                  'ピン留めしたプロジェクトは、左の並び・「プロジェクト」・「次の一手」の先頭にこの順で並びます。並びはこの端末にだけ保存し、Vaultやほかの端末には伝わりません。',
                   style: noteStyle(context),
                 ),
                 const SizedBox(height: 8),

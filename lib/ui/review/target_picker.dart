@@ -1,14 +1,14 @@
 part of '../review_view.dart';
 
-/// 詳細画面の、方針の見直しの欄と、採用したときの使う場所の選択。
+/// 詳細画面の、方針の見直しの欄と、使う場所の選択。
 extension _ReviewDetailTargets on _ReviewDetailState {
-  /// 採用した方針の見直しの状態と、「まだ有効」のボタン。古い本体は依頼を受け付けないので、対応を書き出している本体のときだけボタンを出す。
+  /// 方針の見直しの状態と、「まだ有効」のボタン。古い本体は依頼を受け付けないので、対応を書き出している本体のときだけボタンを出す。
   Widget _policyReview(ReviewCandidate item) {
     final review = item.policyReview!,
         requested = c.review!.policyKeepRequestIdFor(item.id) != null,
         supported = c.repository?.intakeFeatures.policyKeep == true;
     final since = review.confirmedAt == null
-        ? '採用から${review.days}日'
+        ? '決めてから${review.days}日'
         : '前回「まだ有効」と確かめてから${review.days}日（${displayTime(review.confirmedAt!)}）';
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
@@ -17,13 +17,13 @@ extension _ReviewDetailTargets on _ReviewDetailState {
         children: [
           NoticeBox(
             review.due
-                ? '見直す時期です（$since）。今も同じ考えか確かめてください。続けるなら「まだ有効」、やめるなら適用停止します。'
+                ? '見直す時期です（$since）。今も同じ考えか確かめてください。続けるなら「まだ有効」、やめるなら「使うのをやめる」を押してください。'
                 : '$since。${review.reviewDays}日を過ぎるとHOMEの「見直す方針」に出ます。',
             key: const Key('policy-review-state'),
           ),
           const SizedBox(height: 8),
           if (requested)
-            const NoticeBox('「まだ有効」の依頼保存済み・Mac miniの記録待ちです。')
+            const NoticeBox('「まだ有効」を依頼済みです（反映待ち）。')
           else if (supported)
             OutlinedButton(
               key: const Key('policy-keep'),
@@ -40,14 +40,14 @@ extension _ReviewDetailTargets on _ReviewDetailState {
     );
   }
 
-  /// 「使う場所」の選択肢にある採用先か。統合済みのプロジェクトと、定義が一覧と食い違うプロジェクトは選べない。
+  /// 「使う場所」の選択肢にあるか。統合済みのプロジェクトと、定義が一覧と食い違うプロジェクトは選べない。
   bool _selectable(AdoptionTarget t) =>
       c.review?.targetAvailable(t) == true &&
       (t.scope != 'project' ||
           c.repository?.projects[t.projectId]?.merged != true);
 
   Widget _targetPicker(ReviewCandidate item) {
-    // 統合済みのプロジェクトは採用先にできない（本体が受け付けない）ので、選択肢から外す。
+    // 統合済みのプロジェクトは使う場所にできない（本体が受け付けない）ので、選択肢から外す。
     final projects =
         [
           for (final p in c.review!.projects)
@@ -123,7 +123,7 @@ extension _ReviewDetailTargets on _ReviewDetailState {
         ),
         if (selectedTarget == null)
           const Text(
-            '使う場所は未定です。新しいプロジェクトはここでは作れないので、必要なら先に作ってください。却下は選ばずにできます。',
+            '使う場所を選ぶと、決められます。新しいプロジェクトはここでは作れないので、必要なら先に作ってください。外すだけなら、選ばなくて構いません。',
           ),
       ],
     );

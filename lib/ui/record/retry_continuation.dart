@@ -57,7 +57,7 @@ extension _RecordRetryContinuation on RecordView {
               child: OutlinedButton.icon(
                 key: const Key('organize-retry'),
                 icon: const Icon(Icons.refresh),
-                label: const Text('整理をやり直す'),
+                label: const Text('もう一度読んでもらう'),
                 onPressed: controller.saving
                     ? null
                     : () async {
@@ -70,7 +70,7 @@ extension _RecordRetryContinuation on RecordView {
                               context,
                               result.saved
                                   ? 'やり直しを依頼しました。次の整理でもう一度試します。'
-                                  : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+                                  : '保存できたか確かめられません。「反映待ち」で確かめてください。',
                             );
                           }
                         } catch (e) {
@@ -151,7 +151,7 @@ extension _RecordRetryContinuation on RecordView {
         section = found?.item.section ?? about['section'];
     if (text is! String) return const SizedBox.shrink();
     final label =
-        '${section == 'open' ? '未解決' : '次の一手'}「${clip(text.replaceAll(RegExp(r'\s+'), ' '), 80)}」';
+        '${section == 'open' ? 'まだ決めていないこと' : '次の一手'}「${clip(text.replaceAll(RegExp(r'\s+'), ' '), 80)}」';
     return Padding(
       key: const Key('record-about-item'),
       padding: const EdgeInsets.only(top: 12),

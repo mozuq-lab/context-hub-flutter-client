@@ -206,7 +206,7 @@ const insightSectionLabels = {
   'connections': 'つながり',
   'shifts': '考えの変化',
   'stalled': '止まっている意図',
-  'actions': '次の一手の提案',
+  'actions': 'やることの候補',
   'questions': '問い',
 };
 
@@ -459,11 +459,11 @@ const weeklySteps = [
 /// 週次レビューの段の名前。
 const weeklyStepLabels = {
   'insights': '今週の気づき',
-  'inbox': '確認待ち',
+  'inbox': '候補',
   'unassigned': 'プロジェクト未定',
   'projects': '進行中のプロジェクト',
-  'stale': '停滞',
-  'waiting': '連絡待ち',
+  'stale': '止まっている',
+  'waiting': '返事待ち',
   'dates': '期日',
   'someday': 'いつかやる',
   'finish': '見直した',

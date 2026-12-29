@@ -92,7 +92,7 @@ CalendarEvent? dueEvent(
 }) {
   final due = item.due;
   if (due == null || !validScheduleDate(due) || item.resolved) return null;
-  final section = item.section == 'next' ? '次の一手' : '未解決';
+  final section = item.section == 'next' ? '次の一手' : 'まだ決めていないこと';
   final body = hide('${item.label}${item.text}');
   final label = item.firm
       ? '期日・必ず'

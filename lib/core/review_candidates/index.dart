@@ -9,7 +9,7 @@ extension ReviewRepositoryIndex on ReviewRepository {
     ).staleReject;
     final raw = snapshot.files['90_system/review/index.json'];
     if (raw == null) {
-      warnings.add('確認待ち一覧が未同期です。同期後、Mac miniでHOMEを更新して再読込してください。');
+      warnings.add('「確認」の一覧が未同期です。同期後、Mac miniでHOMEを更新して再読込してください。');
       return;
     }
     try {
@@ -144,8 +144,8 @@ extension ReviewRepositoryIndex on ReviewRepository {
     } catch (_) {
       warnings.add(
         _newer(raw)
-            ? '確認待ち一覧を本体が新しい形式で書いています。アプリを更新してください。'
-            : '確認待ち一覧を読み取れません。同期後、Mac miniでHOMEを更新してください。',
+            ? '「確認」の一覧を本体が新しい形式で書いています。アプリを更新してください。'
+            : '「確認」の一覧を読み取れません。同期後、Mac miniでHOMEを更新してください。',
       );
     }
   }
@@ -333,7 +333,7 @@ extension ReviewRepositoryIndex on ReviewRepository {
 
   void validateTarget(AdoptionTarget target) {
     if (!targetAvailable(target)) {
-      throw const FormatException('採用先が変更・未同期です。');
+      throw const FormatException('使う場所のプロジェクトが変わったか、まだ同期されていません。');
     }
   }
 

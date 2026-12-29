@@ -9,7 +9,7 @@ import '../storage/capture_service.dart'
 /// その操作を破棄して（書いた内容は残して）送り直せることを伝える。
 String uncertainSaveText(CaptureResult result, {DateTime? now}) =>
     !result.missing
-    ? '保存確認待ちです。再送せず同じ操作を確認してください。'
+    ? '保存できたか確かめられていません。送り直さずに、同じ操作を確認してください。'
     : '${unsavedReason(result, now: now)}「この操作を破棄する」を押すと、書いた内容を残したまま、新しい操作として送り直せます。';
 
 /// Inputに依頼のファイルがない操作の説明。受け付けた依頼をMac miniがまとめて片付けるほど古い操作は、届いていないと言い切らない。
@@ -24,7 +24,7 @@ extension BlankToNull on String {
 }
 
 /// ホームに出す「前回見てからの変化」。記録がない・変化がなければnull。
-const sectionLabels = {'current': '現在地', 'next': '次の一手', 'open': '未解決'};
+const sectionLabels = {'current': '現在地', 'next': '次の一手', 'open': 'まだ決めていないこと'};
 
 String? changeLabel(ProjectChanges? changes) {
   if (changes == null || changes.isEmpty) return null;
@@ -98,16 +98,16 @@ String stateLabel(String state) => switch (state) {
   'failed' => '読み取り失敗',
   'rejected' => '受け付けられず',
   'conflict' => '競合',
-  'uncertain' => '保存確認待ち',
+  'uncertain' => '保存を確かめていない',
   'unknown' => '整合性未確認',
-  'action' => '本人が追加した行動（AIは書き換えません）',
+  'action' => '自分で足したやること（AIは書き換えません）',
   _ => state,
 };
 
 /// 記録の状態の文言。本人が足した問いは、行動と分けて示す。
 /// 原文が届いている記録は、もうMac miniが受け取っている。処理記録がまだなければAIの読み取りを待っている。
 String recordStateLabel(HubRecord record) => switch (record.status) {
-  'action' when record.isQuestion => '本人が追加した問い（AIは書き換えません）',
+  'action' when record.isQuestion => '自分で足した問い（AIは書き換えません）',
   'waiting' when !record.pending => 'AIの読み取り待ち',
   _ => stateLabel(record.status),
 };
@@ -123,7 +123,7 @@ String pendingMemoLabel(HubRecord record) {
 
 /// 反映待ちのメモの種類。ふつうのメモと作業要約は書いた人の表示で、編集は印で分かるのでnull。
 String? pendingKindLabel(HubRecord record) => switch (record.kind) {
-  'action' => record.isQuestion ? '未解決への追加' : '次の一手への追加',
+  'action' => record.isQuestion ? 'まだ決めていないことに足す' : '次の一手に足す',
   _ => null,
 };
 
@@ -135,7 +135,7 @@ String intakeStateLabel(String state) => switch (state) {
   'failed' => '失敗 · AIの読み取りがうまくいきませんでした',
   'rejected' => '失敗 · 受け付けられませんでした',
   'conflict' => '失敗 · 同期が競合しています',
-  'uncertain' => '保存確認待ち',
+  'uncertain' => '保存を確かめていない',
   'unknown' => '状態を確認できません',
   _ => stateLabel(state),
 };
@@ -146,8 +146,8 @@ String intakeStateLabel(String state) => switch (state) {
   final title = status.title, at = _kindEnd(title);
   if (at <= 0 ||
       (status.operation == 'capture' &&
-          !title.startsWith('次の一手への追加') &&
-          !title.startsWith('未解決への追加') &&
+          !title.startsWith('次の一手に足す') &&
+          !title.startsWith('まだ決めていないことに足す') &&
           !title.startsWith('資料として保存'))) {
     return (text: title, kind: null);
   }
@@ -187,7 +187,7 @@ String? intakeNextStep(
 }) => switch (state) {
   'rejected' =>
     '次に: 理由を読み、必要なら元の画面から操作し直してください。'
-        '${removable ? 'この依頼は「取り下げる」で片付けられます。' : 'この依頼は、保存した端末の「取り下げる」で片付けられます。'}',
+        '${removable ? 'この依頼は「取り消す」で片付けられます。' : 'この依頼は、保存した端末の「取り消す」で片付けられます。'}',
   'conflict' ||
   'unknown' => '次に: 同期が終わるのを待って再読込してください。続くときはMac miniの同期を確認してください。',
   'failed' => '次に: Mac miniの本体が動いているか確認してください。元のメモは残っています。',

@@ -103,8 +103,8 @@ extension HubItemDetail on HubViewState {
     final dependents = repo.dependentsOf(scope, item);
     final state = item.excluded
         ? (scope == unassignedScope
-              ? '却下'
-              : '誤りとして外した${exclusionReasonLabels[item.exclusionReason] == null ? '' : '（${exclusionReasonText(item.exclusionReason, item.exclusionLine)}）'}')
+              ? 'やらないことにした'
+              : '外した${exclusionReasonLabels[item.exclusionReason] == null ? '' : '（${exclusionReasonText(item.exclusionReason, item.exclusionLine)}）'}')
         : item.resolved
         ? (item.section == 'next' ? '完了' : '解決')
         : item.someday
@@ -114,7 +114,7 @@ extension HubItemDetail on HubViewState {
         : item.promised
         ? '頼まれたこと'
         : item.waiting
-        ? '連絡待ち'
+        ? '返事待ち'
         : item.progressing
         ? '取りかかり中'
         : '残っている';
@@ -199,9 +199,9 @@ extension HubItemDetail on HubViewState {
             children: [
               pageTitle(
                 context,
-                item.display,
+                item.shown,
                 label:
-                    '${scopeTitle(scope)} · ${item.section == 'next' ? '次の一手' : '未解決'} · $state',
+                    '${scopeTitle(scope)} · ${item.section == 'next' ? '次の一手' : 'まだ決めていないこと'} · $state',
               ),
               if (now == null)
                 const Padding(
@@ -226,7 +226,7 @@ extension HubItemDetail on HubViewState {
                 item.action
                     ? item.fromText == null
                           ? '本人が次の一手として足した行動です。'
-                          : '「${clip(item.fromText!, 80)}」を引き継いだ行動です（AIが読み取った行をやることに確定したか、別の置き場から移したもの）。'
+                          : '「${clip(item.fromText!, 80)}」を引き継いだ行動です（AIが読み取った行をやることにしたか、別の置き場から移したもの）。'
                     : 'AIがメモから読み取った項目です。',
                 key: const Key('detail-origin-kind'),
                 style: noteStyle(context),
@@ -374,7 +374,7 @@ extension HubItemDetail on HubViewState {
               ),
               mark(
                 'wait',
-                '連絡待ち',
+                '返事待ち',
                 item.waiting ? waitingLabel(item, today) : null,
                 ops: const [ItemOp.wait, ItemOp.unwait],
               ),
@@ -474,7 +474,7 @@ extension HubItemDetail on HubViewState {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Text(
-                      '${d.item.display}（${scopeTitle(d.scope)}）',
+                      '${d.item.shown}（${scopeTitle(d.scope)}）',
                       style: theme.textTheme.bodyMedium,
                     ),
                   ),

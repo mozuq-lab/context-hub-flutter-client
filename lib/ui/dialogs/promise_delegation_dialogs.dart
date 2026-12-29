@@ -102,7 +102,7 @@ class _PromiseDialogState extends State<PromiseDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                item.display,
+                item.shown,
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 16),
@@ -155,7 +155,7 @@ class _PromiseDialogState extends State<PromiseDialog> {
               ),
               const SizedBox(height: 12),
               Text(
-                '人から頼まれて、自分が返すものです。ホームと「次の一手」の「頼まれたこと」にまとまり、登録した人ならその人の画面の先頭にも載ります。返すと言った日は「期日を付ける」で付けてください。相手はNOW（別のAIへ渡す文脈）には載りません。',
+                '人から頼まれて、自分が返すものです。「次の一手」の「頼まれたこと」にまとまり、登録した人ならその人の画面の先頭にも載ります。返すと言った日は「期日を付ける」で付けてください。相手はNOW（別のAIへ渡す文脈）には載りません。',
                 style: noteStyle(context),
               ),
             ],
@@ -254,7 +254,7 @@ class _DelegationDialogState extends State<DelegationDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                item.display,
+                item.shown,
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 16),

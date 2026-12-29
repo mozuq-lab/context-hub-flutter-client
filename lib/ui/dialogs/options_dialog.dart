@@ -224,7 +224,7 @@ class _OptionsDialogState extends State<OptionsDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                widget.item.display,
+                widget.item.shown,
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 6),
@@ -330,10 +330,10 @@ class _DecisionDialogState extends State<DecisionDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(widget.item.display, style: noteStyle(context)),
+              Text(widget.item.shown, style: noteStyle(context)),
               const SizedBox(height: 8),
               Text(
-                'この未解決を解決にし、「${widget.chosen.label}」にしたことを経緯に残します。${others.isEmpty ? '' : '見送った案（${others.join('・')}）も一緒に残ります。'}',
+                'この問いを解決にし、「${widget.chosen.label}」にしたことを経緯に残します。${others.isEmpty ? '' : '見送った案（${others.join('・')}）も一緒に残ります。'}',
               ),
               const SizedBox(height: 8),
               TextField(

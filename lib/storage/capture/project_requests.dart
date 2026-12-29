@@ -66,11 +66,11 @@ class ProjectDefinitionDraft {
           (maxChars: projectOutcomeChars, maxLines: projectOutcomeMaxLines);
       if (RegExp(r'[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]')
           .hasMatch(rawOutcome ?? '')) {
-        return '望む結果に使えない文字が含まれています。';
+        return '「どうなったら終わりか」に使えない文字が含まれています。';
       }
       if (text.length > limits.maxChars ||
           (text.isEmpty ? 0 : text.split('\n').length) > limits.maxLines) {
-        return '望む結果は${limits.maxChars}文字・${limits.maxLines}行までにしてください。';
+        return '「どうなったら終わりか」は${limits.maxChars}文字・${limits.maxLines}行までにしてください。';
       }
     }
     if (notDoing case final lines?) {
@@ -121,12 +121,12 @@ extension CaptureServiceProjects on CaptureService {
     }
     if (text != null && (status == 'active' || !validStatusNote(text))) {
       throw const FormatException(
-        '締めのひとことは、休止・完了にするときに$statusNoteLines行・$statusNoteChars文字以内で入力してください。',
+        '締めのひとことは、休み・完了にするときに$statusNoteLines行・$statusNoteChars文字以内で入力してください。',
       );
     }
     if (resumeOn != null &&
         (status != 'paused' || !validScheduleDate(resumeOn))) {
-      throw const FormatException('再開を考える日は、休止にするときだけ指定できます。');
+      throw const FormatException('また始めるかを考える日は、休みにするときだけ指定できます。');
     }
     final fields = <String, dynamic>{
       'operation': 'project-status',
@@ -254,7 +254,9 @@ extension CaptureServiceProjects on CaptureService {
         !RegExp(r'^[a-f0-9]{64}$').hasMatch(hash) ||
         problem != null ||
         next.sameAs(project)) {
-      throw FormatException(problem ?? '名前・別名・キーワード・望む結果・やらないことの変更を確認してください。');
+      throw FormatException(
+        problem ?? '名前・別名・キーワード・どうなったら終わりか・やらないことの変更を確認してください。',
+      );
     }
     final fields = <String, dynamic>{
       'operation': 'project-definition',

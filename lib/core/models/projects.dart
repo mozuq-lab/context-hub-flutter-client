@@ -68,14 +68,14 @@ const projectMergeActions = ['merge', 'unmerge'];
 
 /// 本体のproject-statusと同じ状態。旧版の自由記述は進行中として扱う。
 const projectLifecycles = ['active', 'paused', 'done'];
-const projectLifecycleLabels = {'active': '進行中', 'paused': '休止', 'done': '完了'};
+const projectLifecycleLabels = {'active': '進行中', 'paused': '休み', 'done': '完了'};
 
 /// 本体と同じ、休止・完了にするときに添える締めのひとことの上限（STATUS_NOTE_CHARS・STATUS_NOTE_LINES）。
 /// 本体が対応しているか・上限は`intake-features.json`の`project_status_note`で確かめる（[IntakeFeatures.statusNoteLimits]）。
 const statusNoteChars = 300, statusNoteLines = 3;
 
 /// 締めのひとことの見出し。休止では再開するときの手がかり、完了ではどうなったか・次に活かすことを書く。
-const statusNoteLabels = {'paused': '再開するときの手がかり', 'done': '締めのひとこと'};
+const statusNoteLabels = {'paused': 'また始めるときの手がかり', 'done': '締めのひとこと'};
 
 /// 本体と同じ、休止したプロジェクトの再開を考える日を選べる範囲（PROJECT_RESUME_MAX_DAYS。決めた日の翌日から2年）。
 /// 本体が対応しているか・上限・候補の月数は`intake-features.json`の`project_resume`で確かめる（[IntakeFeatures.resumeLimits]）。
@@ -378,11 +378,11 @@ class NewProjectRequest {
           (maxChars: projectOutcomeChars, maxLines: projectOutcomeMaxLines);
       if (RegExp(r'[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]')
           .hasMatch(_rawOutcome)) {
-        return '望む結果に使えない文字が含まれています。';
+        return '「どうなったら終わりか」に使えない文字が含まれています。';
       }
       if (outcome.length > limits.maxChars ||
           outcome.split('\n').length > limits.maxLines) {
-        return '望む結果は${limits.maxChars}文字・${limits.maxLines}行までにしてください。';
+        return '「どうなったら終わりか」は${limits.maxChars}文字・${limits.maxLines}行までにしてください。';
       }
     }
     if (notDoing.isNotEmpty) {
@@ -455,9 +455,9 @@ class NewProjectRequest {
       }
     }
     for (final p in pending) {
-      if (p.projectId == projectId) return 'このプロジェクトは作成を依頼済みです。保存と反映を確認してください。';
+      if (p.projectId == projectId) return 'このプロジェクトは作成を依頼済みです。「反映待ち」で確かめてください。';
       if (wanted.contains(normalizeProjectName(p.title))) {
-        return '「${p.title}」は作成を依頼済みです。保存と反映を確認してください。';
+        return '「${p.title}」は作成を依頼済みです。「反映待ち」で確かめてください。';
       }
     }
     return null;

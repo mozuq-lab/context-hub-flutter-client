@@ -63,7 +63,7 @@ extension _CaptureRelated on _CaptureDialogState {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '前に書いた、関係ありそうな記録',
+            '前に書いた、関係ありそうなメモ',
             style: Theme.of(context).textTheme.labelLarge,
           ),
           fieldNote(

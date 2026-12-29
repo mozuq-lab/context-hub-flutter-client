@@ -103,7 +103,7 @@ extension HubAgenda on HubViewState {
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
             child: Text(
-              '${clip(item.display, 80)}\n\n選んだ人の画面の先頭に「次に話すこと」としてまとまります。相手はNOW（別のAIへ渡す文脈）には載りません。',
+              '${clip(item.shown, 80)}\n\n選んだ人の画面の先頭に「次に話すこと」としてまとまります。相手はNOW（別のAIへ渡す文脈）には載りません。',
               style: noteStyle(dialog),
             ),
           ),
@@ -136,7 +136,7 @@ extension HubAgenda on HubViewState {
     if (person == null) return;
     if (!await confirmAction(
           '次に話すことから外す',
-          '${item.display}\n\n${agendaName(person)}と次に話すことから外すよう依頼します。項目は残ります。済んだ場合は、別に「${item.section == 'next' ? '完了にする' : '解決にする'}」も使えます。',
+          '${item.shown}\n\n${agendaName(person)}と次に話すことから外すよう依頼します。項目は残ります。済んだ場合は、別に「${item.section == 'next' ? '完了にする' : '解決にする'}」も使えます。',
           '外す',
         ) ||
         !mounted) {
@@ -182,7 +182,7 @@ extension HubAgenda on HubViewState {
         for (final (:scope, :item) in items)
           ListTile(
             key: Key('person-agenda-${item.key.substring(0, 12)}'),
-            title: Text(item.display),
+            title: Text(item.shown),
             subtitle: Text(
               scope == unassignedScope
                   ? 'プロジェクト未定'

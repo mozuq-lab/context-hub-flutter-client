@@ -543,7 +543,7 @@ extension HubRepositoryNowItems on HubRepository {
         null => null,
         'reopen' => '「元の欄に戻す」',
         'exclude' => '「外す」',
-        _ when item.repeating => '「定例をやめる」',
+        _ when item.repeating => '「繰り返しをやめる」',
         _ => item.section == 'open' ? '解決' : '完了',
       };
 
@@ -929,7 +929,7 @@ extension HubRepositoryNowItems on HubRepository {
               received != null &&
               !generated.isBefore(received))) {
         item.detail = m['action'] == 'dismiss'
-            ? '質問の取り下げをMac miniが反映しました。'
+            ? '質問の取り消しをMac miniが反映しました。'
             : '質問への答えをMac miniが反映しました。';
       } else {
         _outstandingAnswers[key] = item.id;

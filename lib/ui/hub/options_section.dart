@@ -155,7 +155,7 @@ extension HubItemOptions on HubViewState {
   Future<void> optionsClear(String scope, NowItemRef item) async {
     if (!await confirmAction(
           '選択肢を外す',
-          '${item.display}\n\n並べた選択肢（${item.options.map((o) => o.label).join('・')}）を外すよう依頼します。項目は未解決のまま残ります。選択肢から決めた場合は、外さずに項目の詳細の「これにする」を使ってください。',
+          '${item.shown}\n\n並べた選択肢（${item.options.map((o) => o.label).join('・')}）を外すよう依頼します。項目は「まだ決めていないこと」のまま残ります。選択肢から決めた場合は、外さずに項目の詳細の「これにする」を使ってください。',
           '外す',
         ) ||
         !mounted) {

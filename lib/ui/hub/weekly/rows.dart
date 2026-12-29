@@ -39,7 +39,7 @@ extension HubWeeklyRows on HubViewState {
     final (w, project, entry, item) = row;
     final place = project == null
         ? 'プロジェクト未定'
-        : '${project.title}${w.section == 'open' ? '・未解決' : ''}';
+        : '${project.title}${w.section == 'open' ? '・まだ決めていないこと' : ''}';
     return Column(
       key: Key('weekly-row-${w.key.substring(0, 12)}'),
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -250,7 +250,7 @@ extension HubWeeklyRows on HubViewState {
             // 望む結果を添え、再開するか・休止か・完了かを判断しやすくする。
             if (project.outcomeLines.isNotEmpty)
               Text(
-                '望む結果: ${project.outcomeLines.join(' / ')}',
+                'どうなったら終わりか: ${project.outcomeLines.join(' / ')}',
                 key: Key('weekly-outcome-${project.id}'),
                 style: Theme.of(context).textTheme.bodySmall,
                 maxLines: 3,
@@ -269,7 +269,7 @@ extension HubWeeklyRows on HubViewState {
                         ? null
                         : () => addAction(project: project),
                     icon: const Icon(Icons.add, size: 18),
-                    label: const Text('次の一手を追加'),
+                    label: const Text('次の一手を足す'),
                   ),
                 if (project.definitionHash != null)
                   OutlinedButton(
@@ -284,7 +284,7 @@ extension HubWeeklyRows on HubViewState {
                     child: Text(
                       repo.projectStatusRequestIdFor(project.id) != null
                           ? '状態の変更を依頼済み'
-                          : '休止・完了にする',
+                          : '休み・完了にする',
                     ),
                   ),
               ],

@@ -179,7 +179,7 @@ class _GuidedPageState extends State<GuidedPage> {
       appBar: AppBar(
         // 閉じるボタンは、ほかのダイアログと同じく右上に置く（保存の途中は PopScope が閉じさせない）。
         automaticallyImplyLeading: false,
-        title: const Text('質問に答えてまとめる'),
+        title: const Text('AIと考える'),
         actions: [
           IconButton(
             key: const Key('guided-settings'),
@@ -211,7 +211,7 @@ class _GuidedPageState extends State<GuidedPage> {
                         const Padding(
                           padding: EdgeInsets.only(bottom: 12),
                           child: NoticeBox(
-                            '途中の状態をこの端末に残せませんでした。閉じると続きから再開できない場合があります。',
+                            '途中の状態をこの端末に残せませんでした。閉じると、続きから始められないことがあります。',
                           ),
                         ),
                       ...switch (g.phase) {

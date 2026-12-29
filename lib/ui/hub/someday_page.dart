@@ -25,8 +25,8 @@ extension HubSomeday on HubViewState {
     if (!await confirmAction(
           back ? '「いつかやる」から戻す' : '「いつかやる」へ移す',
           back
-              ? '${item.display}\n\n項目を元の欄（${item.section == 'next' ? '次の一手' : '未解決'}）へ戻すよう依頼します。'
-              : '${item.display}\n\n今は取り組まない項目として「いつかやる」へ移すよう依頼します。次の一手の件数やホーム画面の一覧からは外れ、「いつかやる」の画面でまとめて見直せます。いつでも戻せます。${item.action ? '' : '\n\nAIが書いた行は、次の作業要約で言い回しが変わると「いつかやる」から外れます（Mac miniのHOMEに示します）。長く置くなら、先に「やることに確定」で引き取ってください。'}',
+              ? '${item.shown}\n\n項目を元の欄（${item.section == 'next' ? '次の一手' : 'まだ決めていないこと'}）へ戻すよう依頼します。'
+              : '${item.shown}\n\n今は取り組まない項目として「いつかやる」へ移すよう依頼します。次の一手の件数やホーム画面の一覧からは外れ、「いつかやる」の画面でまとめて見直せます。いつでも戻せます。${item.action ? '' : '\n\nAIが書いた行は、次のAIの作業の記録で言い回しが変わると「いつかやる」から外れます（Mac miniのHOMEに示します）。長く置くなら、先に「やることにする」で引き取ってください。'}',
           back ? '戻す' : '移す',
         ) ||
         !mounted) {
@@ -79,7 +79,7 @@ extension HubSomeday on HubViewState {
     return [
       title(
         'いつかやる',
-        '今は取り組まない次の一手・未解決、休止中のプロジェクト、置いておくアイデアです。最後に見直した日の古い順です。'
+        '今は取り組まない次の一手・まだ決めていないこと、休んでいるプロジェクト、置いておくアイデアです。最後に見直した日の古い順です。'
             '\n$days日以上見直していないもの: $stale件 · 読み込み: ${timeLabel(repo.snapshot.loadedAt)}',
       ),
       if (repo.somedayGeneratedAt == null)
@@ -94,7 +94,7 @@ extension HubSomeday on HubViewState {
         const Padding(
           padding: EdgeInsets.only(bottom: 16),
           child: Text(
-            '「いつかやる」は空です。次の一手・未解決の「…」の「「いつかやる」へ移す」や、アイデアの画面から置けます。',
+            '「いつかやる」は空です。次の一手・まだ決めていないことの「…」の「「いつかやる」へ移す」や、アイデアの画面から置けます。',
             key: Key('someday-empty'),
           ),
         ),
@@ -112,9 +112,9 @@ extension HubSomeday on HubViewState {
         ),
       const SizedBox(height: 12),
       Text(
-        '始める: 項目は元の欄へ戻し、休止中のプロジェクトは進行中にします。アイデアは始めた記録を残し、続けて次の一手を追加できます。\n'
+        '始める: 項目は元の欄へ戻し、休んでいるプロジェクトは進行中にします。アイデアは始めた記録を残し、続けて次の一手を足せます。\n'
         'そのまま: 見直した日だけを今日にします（一覧の後ろへ回ります）。\n'
-        '${repo.intakeFeatures.projectResume ? 'まだ休む: 休止中のプロジェクトを見直した日を今日にし、次に再開を考える日を決められます。\n' : ''}'
+        '${repo.intakeFeatures.projectResume ? 'まだ休む: 休んでいるプロジェクトを見直した日を今日にし、次にまた始めるかを考える日を決められます。\n' : ''}'
         'やめる: 項目は「誤り（古い情報）」として外し、プロジェクトは完了にし、アイデアは一覧から外します。原文のメモは残ります。'
         '${repo.intakeFeatures.ideaClose ? '\n始めた・やめたアイデアは、アイデアの画面の「しまったアイデア」に移ります（そこから一覧へ戻せます）。' : ''}',
         style: const TextStyle(fontSize: 12),
@@ -152,7 +152,7 @@ extension HubSomeday on HubViewState {
             },
         kind = switch (e.kind) {
           'item' => e.place ?? '',
-          'project' => '休止中のプロジェクト',
+          'project' => '休んでいるプロジェクト',
           _ => 'アイデア',
         },
         sinceLabel = switch (e.kind) {
@@ -183,7 +183,7 @@ extension HubSomeday on HubViewState {
                   : e.reviewed == e.since
                   ? '置いてから$age日'
                   : '見直してから$age日',
-              if (e.resumeOn != null) '再開を考える日 ${e.resumeOn}',
+              if (e.resumeOn != null) 'また始めるかを考える日 ${e.resumeOn}',
             ].join(' · '),
             style: TextStyle(
               fontSize: 12,
@@ -276,12 +276,12 @@ extension HubSomeday on HubViewState {
   ) async {
     final (body, ok) = switch (e.kind) {
       'item' => (
-        'この項目を元の欄（${e.section == 'open' ? '未解決' : '次の一手'}）へ戻すよう依頼します。',
+        'この項目を元の欄（${e.section == 'open' ? 'まだ決めていないこと' : '次の一手'}）へ戻すよう依頼します。',
         '戻す',
       ),
       'project' => ('このプロジェクトを進行中に戻すよう依頼します。', '進行中にする'),
       _ => (
-        '${repo.intakeFeatures.actions ? 'このアイデアを始めたと記録し、「いつかやる」から外すよう依頼します。続けて最初の次の一手を追加できます（追加しなくても構いません）。' : 'このアイデアを始めたと記録し、「いつかやる」から外すよう依頼します。'}$closedIdeaNote',
+        '${repo.intakeFeatures.actions ? 'このアイデアを始めたと記録し、「いつかやる」から外すよう依頼します。続けて最初の次の一手を足せます（足さなくても構いません）。' : 'このアイデアを始めたと記録し、「いつかやる」から外すよう依頼します。'}$closedIdeaNote',
         '始める',
       ),
     };
@@ -333,7 +333,7 @@ extension HubSomeday on HubViewState {
           'このプロジェクトを完了にするよう依頼します。記録は残り、あとで進行中に戻せます。',
           // 完了の判断の基準として、本人が書いた望む結果を添える（状態の変更と同じ）。
           if (project?.outcomeLines case final lines? when lines.isNotEmpty)
-            '望む結果:\n${lines.join('\n')}\nこれを満たしたかを確かめてから完了にしてください。',
+            'どうなったら終わりか:\n${lines.join('\n')}\nこれを満たしたかを確かめてから完了にしてください。',
         ].join('\n\n'),
         '完了にする',
       ),
@@ -362,7 +362,7 @@ extension HubSomeday on HubViewState {
       },
       'やめる依頼を保存しました。',
       reported: e.kind == 'item'
-          ? (scope: e.scope!, itemKey: e.id, display: e.title)
+          ? (scope: e.scope!, itemKey: e.id, shown: e.title)
           : null,
     );
   }

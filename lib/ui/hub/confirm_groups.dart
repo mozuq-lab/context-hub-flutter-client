@@ -409,12 +409,12 @@ extension HubConfirmGroups on HubViewState {
     final (:project, :item, :hints) = d;
     final id = nextItemId(project.id, item.key),
         tag = item.key.substring(0, 12),
-        about = clip(item.display, 60);
+        about = clip(item.shown, 60);
     return _entry(
       id,
       first: first,
       name: tag,
-      title: item.display,
+      title: item.shown,
       note: project.title,
       sources: [for (final h in hints.take(3)) _hintSource(h)],
       answers: [

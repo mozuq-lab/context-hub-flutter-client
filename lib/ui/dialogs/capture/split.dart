@@ -137,7 +137,7 @@ extension _CaptureSplit on _CaptureDialogState {
       _restoredAt = null;
       _info = saved
           ? '保存を確かめました。$_chooseAgain'
-          : '保存を確かめられなかった話は「保存と反映」で確かめられます。$_chooseAgain';
+          : '保存を確かめられなかった話は「反映待ち」で確かめられます。$_chooseAgain';
     });
   }
 }

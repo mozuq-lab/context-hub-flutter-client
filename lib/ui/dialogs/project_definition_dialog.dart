@@ -150,7 +150,7 @@ class _ProjectDefinitionDialogState extends State<ProjectDefinitionDialog> {
                   minLines: 2,
                   maxLines: 6,
                   decoration: InputDecoration(
-                    labelText: '望む結果（任意）',
+                    labelText: 'どうなったら終わりか（任意）',
                     hintText: 'どうなればこのプロジェクトを完了にできるか',
                     helperText:
                         '${normalizeProjectOutcome(outcome.text).length}/${limits.maxChars}文字・${limits.maxLines}行まで。空にすると外します',
@@ -180,7 +180,7 @@ class _ProjectDefinitionDialogState extends State<ProjectDefinitionDialog> {
                 NoticeBox(problem, error: true)
               else
                 Text(
-                  '依頼は保存され、Mac miniで処理されると反映されます。プロジェクトを指定せずに保存したメモのうち、まだどのプロジェクトにも結び付いていないものは、次のAI読み取りで新しい定義に合わせて見直されます（AIを使います）。${limits == null ? '' : '望む結果もAIへ渡し、メモの結び付けと次の一手を読む手がかりにします。'}',
+                  '依頼は保存され、Mac miniで処理されると反映されます。プロジェクトを指定せずに保存したメモのうち、まだどのプロジェクトにも結び付いていないものは、次のAI読み取りで新しい定義に合わせて見直されます（AIを使います）。${limits == null ? '' : 'どうなったら終わりかもAIへ渡し、メモの結び付けと次の一手を読む手がかりにします。'}',
                   style: noteStyle(context),
                 ),
             ],

@@ -44,7 +44,7 @@ extension HubWaitReplies on HubViewState {
       answers: [
         if (!reported && !merged) ...[
           HubLink(
-            '返事が来た（連絡待ちを外す）',
+            '返事が来た（返事待ちを外す）',
             key: Key('wait-reply-unwait-$tag'),
             onPressed: busy ? null : () => unwaitItem(scope, item),
           ),
@@ -87,7 +87,7 @@ extension HubWaitReplies on HubViewState {
     if (c.confirmComplete &&
         (!await confirmAction(
               '「返事が来たかも」を見送る',
-              '${item.display}\n\n${reply.on}のメモ: 「${reply.excerpt}」\n\nこのメモは返事ではないとして、候補から外すよう依頼します。返事待ちの印はそのままです。',
+              '${item.shown}\n\n${reply.on}のメモ: 「${reply.excerpt}」\n\nこのメモは返事ではないとして、候補から外すよう依頼します。返事待ちの印はそのままです。',
               '返事ではない',
             ) ||
             !mounted)) {

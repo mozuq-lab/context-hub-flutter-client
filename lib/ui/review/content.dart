@@ -74,7 +74,7 @@ class ReviewContent extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (target != null) Text('使う場所: ${targetLabel(controller, target)}'),
-        if (item.retired) Text('適用停止: ${item.retiredAt ?? "記録あり"}（本文と履歴を保持）'),
+        if (item.retired) Text('使うのをやめた日: ${item.retiredAt ?? "記録あり"}（本文と記録は残っています）'),
         // 使う場所の行が、すぐ下の見出しにくっついて見えないようにする。
         if (target != null || item.retired) const SizedBox(height: 12),
         Text(
@@ -114,7 +114,7 @@ class ReviewContent extends StatelessWidget {
         if (item.inputIds.isEmpty)
           const Padding(
             padding: EdgeInsets.only(top: 8),
-            child: Text('利用者の提案（原文なし）'),
+            child: Text('自分で作った候補です（元のメモはありません）。'),
           ),
         for (final id in item.inputIds) source(id),
         if (item.supersedes != null) ...[
@@ -143,7 +143,7 @@ class ReviewContent extends StatelessWidget {
 ///
 /// 書式を付けて示し、「原文のまま見る」で文字のままの原文に切り替えられる。Markdownの表示では
 /// HTMLだけの行・リンクの宛先・参照の定義が見えなくなるため、判断の前に原文を確かめられるようにする
-/// （採用する文そのものは、[ReviewContent]が初めから文字のまま示す）。
+/// （方針などにする文そのものは、[ReviewContent]が初めから文字のまま示す）。
 class ReviewBody extends StatefulWidget {
   const ReviewBody({
     super.key,

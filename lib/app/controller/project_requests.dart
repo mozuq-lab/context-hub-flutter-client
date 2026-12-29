@@ -14,11 +14,11 @@ extension HubControllerProjectRequests on HubController {
     final text = note == null ? null : normalizeDayNote(note);
     if (text != null && (status == 'active' || !validStatusNote(text))) {
       throw StateError(
-        '締めのひとことは、休止・完了にするときに$statusNoteLines行・$statusNoteChars文字以内で入力してください。',
+        '締めのひとことは、休み・完了にするときに$statusNoteLines行・$statusNoteChars文字以内で入力してください。',
       );
     }
     if (resumeOn != null && status != 'paused') {
-      throw StateError('再開を考える日は、休止にするときだけ指定できます。');
+      throw StateError('また始めるかを考える日は、休みにするときだけ指定できます。');
     }
     final target = location, epoch = _epoch;
     if (target == null ||
@@ -87,7 +87,7 @@ extension HubControllerProjectRequests on HubController {
     final text = note == null ? null : normalizeDayNote(note);
     if (text != null && !validStatusNote(text)) {
       throw StateError(
-        '締めのひとことは、休止・完了にするときに$statusNoteLines行・$statusNoteChars文字以内で入力してください。',
+        '締めのひとことは、休み・完了にするときに$statusNoteLines行・$statusNoteChars文字以内で入力してください。',
       );
     }
     _checkProjectStatus(parsed, projectId, expectedHash, text, resumeOn);
@@ -106,7 +106,7 @@ extension HubControllerProjectRequests on HubController {
       throw StateError('プロジェクト定義が変更されています。表示を確認してから操作してください。');
     }
     if (parsed.projectStatusRequestIdFor(projectId) != null) {
-      throw StateError('このプロジェクトの状態変更は依頼済みです。保存と反映を確認してください。');
+      throw StateError('このプロジェクトの状態変更は依頼済みです。「反映待ち」で確かめてください。');
     }
     if (note != null && !parsed.intakeFeatures.statusNote) {
       throw StateError('Mac miniの本体が締めのひとことに対応していません。本体を更新するか、ひとことを空にしてください。');
@@ -118,7 +118,7 @@ extension HubControllerProjectRequests on HubController {
     }
     HubController._refuseMerged(parsed, project);
     if (pending.isNotEmpty) {
-      throw StateError('保存確認待ちの操作があります。保存と反映で確認してから依頼してください。');
+      throw StateError('保存できたか確かめていない操作があります。「反映待ち」で確かめてから依頼してください。');
     }
     return project;
   }
@@ -148,7 +148,7 @@ extension HubControllerProjectRequests on HubController {
               parsed.projectDefinitionRequestIdFor(p.id) != null ||
               parsed.projectStatusRequestIdFor(p.id) != null ||
               parsed.projectAreaRequestIdFor(p.id) != null) {
-            throw StateError('「${p.title}」への依頼が反映待ちです。保存と反映を確認してください。');
+            throw StateError('「${p.title}」への依頼が反映待ちです。「反映待ち」で確かめてください。');
           }
         }
         if (unmerge) {
@@ -195,13 +195,13 @@ extension HubControllerProjectRequests on HubController {
         if (parsed.projectDefinitionRequestIdFor(projectId) != null ||
             parsed.projectStatusRequestIdFor(projectId) != null ||
             parsed.projectAreaRequestIdFor(projectId) != null) {
-          throw StateError('このプロジェクトへの依頼が反映待ちです。保存と反映を確認してください。');
+          throw StateError('このプロジェクトへの依頼が反映待ちです。「反映待ち」で確かめてください。');
         }
         HubController._refuseMerged(parsed, found);
         // 望む結果に対応していない本体へ送ると、依頼ごと断られる。
         if (next.outcome != null &&
             parsed.intakeFeatures.projectOutcome == null) {
-          throw StateError('Mac miniの本体が望む結果に対応していません。本体を更新してください。');
+          throw StateError('Mac miniの本体が「どうなったら終わりか」に対応していません。本体を更新してください。');
         }
         if (next.notDoing != null && !parsed.intakeFeatures.notDoing) {
           throw StateError('Mac miniの本体がやらないことに対応していません。本体を更新してください。');
@@ -209,7 +209,7 @@ extension HubControllerProjectRequests on HubController {
         final problem = next.problem;
         if (problem != null) throw StateError(problem);
         if (next.sameAs(found)) {
-          throw StateError('名前・別名・キーワード・望む結果・やらないことに変更がありません。');
+          throw StateError('名前・別名・キーワード・どうなったら終わりか・やらないことに変更がありません。');
         }
         project = found;
         // 変更後の内容と最新の変更記録を含め、同じ定義へ戻す依頼が過去の操作と混ざらないようにする。
@@ -235,7 +235,7 @@ extension HubControllerProjectRequests on HubController {
         if (found == null) throw StateError('プロジェクトが見つかりません。');
         HubController._refuseMerged(parsed, found);
         if (parsed.keywordHintDismissRequestIdFor(projectId, term) != null) {
-          throw StateError('この語は「候補にしない」を依頼済みです。保存と反映を確認してください。');
+          throw StateError('この語は「候補にしない」を依頼済みです。「反映待ち」で確かめてください。');
         }
         if (!parsed
             .keywordHintsFor(found)
@@ -274,7 +274,7 @@ extension HubControllerProjectRequests on HubController {
         if (parsed.projectDefinitionRequestIdFor(projectId) != null ||
             parsed.projectStatusRequestIdFor(projectId) != null ||
             parsed.projectAreaRequestIdFor(projectId) != null) {
-          throw StateError('このプロジェクトへの依頼が反映待ちです。保存と反映を確認してください。');
+          throw StateError('このプロジェクトへの依頼が反映待ちです。「反映待ち」で確かめてください。');
         }
         HubController._refuseMerged(parsed, found);
         if (found.area == area) {
@@ -344,12 +344,12 @@ extension HubControllerProjectRequests on HubController {
       repository = parsed;
       _changed();
       if (pending.any((p) => p.operationId != request.operationId)) {
-        throw StateError('保存確認待ちの操作があります。保存と反映で確認してから依頼してください。');
+        throw StateError('保存できたか確かめていない操作があります。「反映待ち」で確かめてから依頼してください。');
       }
       // 望む結果に対応していない本体へ送ると、作成の依頼ごと断られる。
       if (request.outcome.isNotEmpty &&
           parsed.intakeFeatures.projectOutcome == null) {
-        throw StateError('Mac miniの本体が望む結果に対応していません。望む結果を空にするか、本体を更新してください。');
+        throw StateError('Mac miniの本体が「どうなったら終わりか」に対応していません。「どうなったら終わりか」を空にするか、本体を更新してください。');
       }
       if (request.notDoing.isNotEmpty && !parsed.intakeFeatures.notDoing) {
         throw StateError('Mac miniの本体がやらないことに対応していません。やらないことを空にするか、本体を更新してください。');
@@ -401,7 +401,7 @@ extension HubControllerProjectRequests on HubController {
       throw StateError('現状が更新されています。表示を確認してから操作してください。');
     }
     if (found.resolved) {
-      throw StateError('完了・却下した行は、新しいプロジェクトの次の一手にできません。未解決へ戻してから操作してください。');
+      throw StateError('片付けた行は、新しいプロジェクトの次の一手にできません。元に戻してから操作してください。');
     }
     if (parsed.itemRequestIdFor(found.key) != null ||
         parsed.scheduleRequestIdFor(found.key) != null ||
@@ -418,11 +418,11 @@ extension HubControllerProjectRequests on HubController {
         parsed.somedayRequestIdFor(found.key) != null ||
         (found.action &&
             parsed.correctionRequestIdForInput(found.inputId) != null)) {
-      throw StateError('この行への依頼が反映待ちです。保存と反映を確認してください。');
+      throw StateError('この行への依頼が反映待ちです。「反映待ち」で確かめてください。');
     }
     if (parsed.takenOver(found.inputId, found.text) ||
         parsed.projectCreationTaking(found) != null) {
-      throw StateError('この行は既に「やることに確定」したか、移す依頼をしています。保存と反映を確認してください。');
+      throw StateError('この行は既に「やることにする」を押したか、移す依頼をしています。「反映待ち」で確かめてください。');
     }
   }
 
@@ -451,7 +451,7 @@ extension HubControllerProjectRequests on HubController {
           throw StateError('現在地が別の端末などで書き直されています。表示を確認してから操作してください。');
         }
         if (parsed.pendingCurrentOf(projectId) != null) {
-          throw StateError('このプロジェクトの現在地の依頼が反映待ちです。保存と反映を確認してください。');
+          throw StateError('このプロジェクトの現在地の依頼が反映待ちです。「反映待ち」で確かめてください。');
         }
         if (!validProjectCurrentLines(
           lines,
@@ -509,7 +509,7 @@ extension HubControllerProjectRequests on HubController {
           throw StateError('節目が別の端末などで変わっています。表示を確認してから操作してください。');
         }
         if (parsed.milestonesRequestIdFor(projectId) != null) {
-          throw StateError('このプロジェクトの節目の依頼が反映待ちです。保存と反映を確認してください。');
+          throw StateError('このプロジェクトの節目の依頼が反映待ちです。「反映待ち」で確かめてください。');
         }
         // 振り分けの依頼が反映される前に節目を外すと、振り分けが断られることがある。
         if (found.nowItems.any(

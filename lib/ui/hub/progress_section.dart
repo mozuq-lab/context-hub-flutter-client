@@ -143,7 +143,7 @@ extension HubProgress on HubViewState {
   Future<void> stopProgress(String scope, NowItemRef item) async {
     if (!await confirmAction(
           '取りかかり中をやめる',
-          '${item.display}\n\n取りかかり中の印とひとことを外し、ふつうの次の一手に戻すよう依頼します。終えた場合は、外さずに「完了にする」を使ってください。',
+          '${item.shown}\n\n取りかかり中の印とひとことを外し、ふつうの次の一手に戻すよう依頼します。終えた場合は、外さずに「完了にする」を使ってください。',
           '印を外す',
         ) ||
         !mounted) {

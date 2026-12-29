@@ -50,7 +50,7 @@ extension HubQuestions on HubViewState {
       if (q.open && q.choices.isNotEmpty) '候補: ${q.choices.join(' / ')}',
       switch (q.state) {
         'open' => questionState(item) ?? '答えないまま、任せるのをやめた',
-        'dismissed' => '${q.answeredOn}に取り下げた',
+        'dismissed' => '${q.answeredOn}に取り消した',
         _ => '答え（${q.answeredOn}）: ${q.answer}',
       },
     ].join('\n');
@@ -108,7 +108,7 @@ extension HubQuestions on HubViewState {
       sectionHeading(
         'AIからの質問（${rows.length}件）',
         key: Key('$prefix-questions'),
-        note: '任せた項目について、AIがあなたに聞いています。答えると、任せたAIが次に一覧を読んだときに受け取ります。答えなくてよければ取り下げてください。',
+        note: '任せた項目について、AIがあなたに聞いています。答えると、任せたAIが次に一覧を読んだときに受け取ります。答えなくてよければ取り消してください。',
       ),
       groupCard([
         for (final r in shown)
@@ -118,7 +118,7 @@ extension HubQuestions on HubViewState {
             subtitle: Text(
               [
                 questionAskedLabel(r.item),
-                '${r.scope == unassignedScope ? 'プロジェクト未定' : repo.projects[r.scope]?.title ?? r.scope}の「${clip(r.item.display, 60)}」',
+                '${r.scope == unassignedScope ? 'プロジェクト未定' : repo.projects[r.scope]?.title ?? r.scope}の「${clip(r.item.shown, 60)}」',
                 if (r.item.question!.choices.isNotEmpty)
                   '候補: ${r.item.question!.choices.join(' / ')}',
               ].join('\n'),

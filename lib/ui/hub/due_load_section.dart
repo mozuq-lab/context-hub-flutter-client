@@ -24,7 +24,7 @@ extension HubDueLoad on HubViewState {
       for (final e in itemEfforts)
         '${itemEffortLabels[e]}=${hoursLabel(load.settings.effortHours[e]!)}',
     ].join('・');
-    return '${load.rule}です（手間は$hoursとして足し、毎日・平日の定例は数えません）。$fix';
+    return '${load.rule}です（手間は$hoursとして足し、毎日・平日の繰り返しは数えません）。$fix';
   }
 
   /// 1日に数えた項目の行の文（置き場・本文・手間・定例の次の回）。
@@ -32,12 +32,12 @@ extension HubDueLoad on HubViewState {
     x.scope == unassignedScope
         ? 'プロジェクト未定'
         : repo.projects[x.scope]?.title ?? x.scope,
-    x.item.display,
+    x.item.shown,
   ].join('・');
 
   String dueLoadItemNote(DueLoadItem x) => [
     if (itemEffortLabels[x.item.effort] case final effort?) '手間 $effort',
-    if (x.round) '定例の次の回',
+    if (x.round) '繰り返しの次の回',
   ].join('・');
 
   /// 1日の項目を並べた面（項目を押すと詳細を開く）。

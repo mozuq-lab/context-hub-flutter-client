@@ -154,7 +154,7 @@ class _MemoSplitDialogState extends State<MemoSplitDialog> {
   List<Widget> _choices() => [
     fieldNote(
       context,
-      widget.compose ? '話ごとに別々のメモとして保存します。続いている話は「前のまとまりと一緒にする」でまとめてください。' : '分けた話は、それぞれ新しいメモとして整理されます。元のメモは原文のまま残ります。「分けない」にした話は元のメモだけに残り、次の一手や未解決には載りません。',
+      widget.compose ? '話ごとに別々のメモとして保存します。続いている話は「前のまとまりと一緒にする」でまとめてください。' : '分けた話は、それぞれ新しいメモとして整理されます。元のメモは原文のまま残ります。「分けない」にした話は元のメモだけに残り、次の一手や「まだ決めていないこと」には載りません。',
       top: 0,
     ),
     for (final (i, b) in blocks.indexed) ...[
@@ -357,7 +357,7 @@ Future<void> sendMemoSplit(
   try {
     final result = await send();
     if (!context.mounted) return;
-    notice(context, result.saved ? done : '保存結果を確認できません。保存と反映から同じ操作を確認してください。');
+    notice(context, result.saved ? done : '保存できたか確かめられません。「反映待ち」で確かめてください。');
   } catch (e) {
     if (context.mounted) notice(context, HubController.message(e));
   }

@@ -76,7 +76,7 @@ class _GuidedSettingsDialogState extends State<GuidedSettingsDialog> {
     await _run(
       () async => await widget.controller.setModel(id)
           ? null
-          : '端末に設定を残せませんでした。「質問に答えてまとめる」の画面を開いている間は$labelを使いますが、次に開いたときは前の設定に戻ることがあります。',
+          : '端末に設定を残せませんでした。「AIと考える」の画面を開いている間は$labelを使いますが、次に開いたときは前の設定に戻ることがあります。',
       'モデルを$labelにしました。',
     );
   }
@@ -106,7 +106,7 @@ class _GuidedSettingsDialogState extends State<GuidedSettingsDialog> {
             _run(
               () async => await widget.controller.setEffort(v, summary: summary)
                   ? null
-                  : '端末に設定を残せませんでした。「質問に答えてまとめる」の画面を開いている間は$vを使いますが、次に開いたときは前の設定に戻ることがあります。',
+                  : '端末に設定を残せませんでした。「AIと考える」の画面を開いている間は$vを使いますが、次に開いたときは前の設定に戻ることがあります。',
               '${summary ? 'まとめ' : '問い'}のEffortを$vにしました。',
             );
           },
@@ -127,7 +127,7 @@ class _GuidedSettingsDialogState extends State<GuidedSettingsDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
-                '「質問に答えてまとめる」は、あなたのAPIキーでAnthropicのClaude APIを端末から直接呼び出します。料金はAnthropicの契約に応じてかかります。',
+                '「AIと考える」は、あなたのAPIキーでAnthropicのClaude APIを端末から直接呼び出します。料金はAnthropicの契約に応じてかかります。',
                 style: guidedSmall,
               ),
               const SizedBox(height: 12),

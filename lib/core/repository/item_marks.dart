@@ -373,7 +373,7 @@ extension HubRepositoryItemMarks on HubRepository {
         item.detail = 'Mac miniが受け取り済み。現状の同期を待っています。';
       } else {
         item.detail =
-            '定例の回をMac miniが反映しました。${next == null ? '' : '次の期日は $next です。'}';
+            '繰り返しの回をMac miniが反映しました。${next == null ? '' : '次の期日は $next です。'}';
       }
     }
   }

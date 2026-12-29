@@ -82,7 +82,7 @@ extension HubNextFacts on HubViewState {
         ),
       if (item.waiting)
         fact(
-          '連絡待ち',
+          '返事待ち',
           item.waitingWho ?? '相手は書いていません',
           note: nextSince(item.waitingSince!, today),
           name: 'waiting',

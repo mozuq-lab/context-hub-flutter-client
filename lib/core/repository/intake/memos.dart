@@ -80,7 +80,7 @@ final _captureKind = _IntakeKind(
   title: (repo, read) {
     final m = read.m, doc = read.doc;
     if (_actionCaptureOf(m)) {
-      return '${HubRepositoryUnassigned._questionMeta(m['meta']) ? '未解決' : '次の一手'}への追加: ${doc.body}（${m['project'] == null ? 'プロジェクト未定' : repo.projects[m['project']]?.title ?? m['project']}）';
+      return '${HubRepositoryUnassigned._questionMeta(m['meta']) ? 'まだ決めていないこと' : '次の一手'}に足す: ${doc.body}（${m['project'] == null ? 'プロジェクト未定' : repo.projects[m['project']]?.title ?? m['project']}）';
     }
     if (_referenceCaptureOf(m)) {
       return '資料として保存: ${m['reference_title'] is String ? m['reference_title'] : readableTitle(doc.body)}${switch (m['attachment']) {

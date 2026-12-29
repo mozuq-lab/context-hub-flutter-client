@@ -19,7 +19,7 @@ extension HubControllerItemRequests on HubController {
     final exclude = action == 'exclude';
     if (checkOn != null &&
         (action != 'resolve' || projectId == unassignedScope)) {
-      throw StateError('答え合わせの日は、プロジェクトの未解決を解決にするときだけ付けられます。');
+      throw StateError('答え合わせの日は、プロジェクトの「まだ決めていないこと」を解決にするときだけ付けられます。');
     }
     // 「やらないと決めたこと」として外すときだけ、当たったやらないことの行を添える（本体と同じ）。
     if (!validExclusionLine(exclude ? reason : null, notDoingLine)) {
@@ -44,7 +44,7 @@ extension HubControllerItemRequests on HubController {
         final unassigned = projectId == unassignedScope;
         if (unassigned && !parsed.intakeFeatures.unassignedItems) {
           throw StateError(
-            'Mac miniの本体がプロジェクト未定の行の完了・却下に対応していません。本体を更新してください。',
+            'Mac miniの本体が、プロジェクト未定の行を片付けることに対応していません。本体を更新してください。',
           );
         }
         // 定義だけ先に同期された統合済みのプロジェクトには、古いNOWの項目が残っていても依頼しない（本体が断る）。
@@ -64,7 +64,7 @@ extension HubControllerItemRequests on HubController {
         }
         HubController._refuseTaken(parsed, found);
         if (parsed.itemRequestIdFor(itemKey) != null) {
-          throw StateError('この項目は報告済みです。保存と反映を確認してください。');
+          throw StateError('この項目は報告済みです。「反映待ち」で確かめてください。');
         }
         // 「考え直す」が届く前に解決にすると、決め直したことが残らない。
         if (action == 'resolve' &&
@@ -123,7 +123,7 @@ extension HubControllerItemRequests on HubController {
             throw StateError('Mac miniの本体が答え合わせに対応していません。本体を更新してください。');
           }
           if (found.section != 'open') {
-            throw StateError('答え合わせの日は、プロジェクトの未解決を解決にするときだけ付けられます。');
+            throw StateError('答え合わせの日は、プロジェクトの「まだ決めていないこと」を解決にするときだけ付けられます。');
           }
           if (!decisionCheckDateAllowed(checkOn, hubToday(), limits.maxDays)) {
             throw StateError('答え合わせの日は、明日から${limits.maxDays}日以内の日にしてください。');
@@ -188,7 +188,7 @@ extension HubControllerItemRequests on HubController {
           throw StateError('現状が更新されています。表示を確認してから操作してください。');
         }
         if (parsed.decisionCheckRequestIdFor(resolutionId) != null) {
-          throw StateError('この答え合わせは答えを保存済みです。保存と反映を確認してください。');
+          throw StateError('この答え合わせは答えを保存済みです。「反映待ち」で確かめてください。');
         }
         if (parsed.itemRequestIdFor(found.itemKey) != null) {
           throw StateError('この項目への報告が反映されるまで待ってから答えてください。');
@@ -231,7 +231,7 @@ extension HubControllerItemRequests on HubController {
         throw StateError('現状が更新されています。表示を確認してから操作してください。');
       }
       if (parsed.decisionListRequestIdFor(resolutionId) != null) {
-        throw StateError('この決めたことは依頼済みです。保存と反映を確認してください。');
+        throw StateError('この決めたことは依頼済みです。「反映待ち」で確かめてください。');
       }
       // 入れて外すを繰り返しても過去の操作と混ざらないよう、見ていた一覧に結び付ける。
       return 'decision-mark/$projectId/$resolutionId/$action/${parsed.decisions!.generatedAt}';
@@ -269,7 +269,7 @@ extension HubControllerItemRequests on HubController {
         throw StateError('現状が更新されています。表示を確認してから操作してください。');
       }
       if (parsed.decisionReplyRequestFor(itemKey) != null) {
-        throw StateError('この未解決への返事は依頼済みです。保存と反映を確認してください。');
+        throw StateError('この問いへの返事は依頼済みです。「反映待ち」で確かめてください。');
       }
       if (parsed.itemRequestIdFor(itemKey) != null) {
         throw StateError('この項目への報告が反映されるまで待ってから答えてください。');
@@ -382,13 +382,13 @@ extension HubControllerItemRequests on HubController {
     bool question = false,
   }) async {
     if (question && (from != null || projectId == unassignedScope)) {
-      throw StateError('未解決に足す問いは、プロジェクトを選んで書いてください。');
+      throw StateError('「まだ決めていないこと」に足す問いは、プロジェクトを選んで書いてください。');
     }
     if (texts.isEmpty ||
         texts.length > actionBatchMax ||
         texts.toSet().length != texts.length ||
         (from != null && texts.length != 1)) {
-      throw StateError('まとめて追加できるのは、文面の違う行動$actionBatchMax件までです。');
+      throw StateError('まとめて足せるのは、文面の違う行動$actionBatchMax件までです。');
     }
     if (!texts.every(validActionText)) {
       throw StateError('行動は1行・$actionTextChars文字以内で、前後に空白を付けずに入力してください。');
@@ -413,21 +413,21 @@ extension HubControllerItemRequests on HubController {
     final last = await _confirmedRequest(
       (parsed) {
         if (!parsed.intakeFeatures.actions) {
-          throw StateError('Mac miniの本体が次の一手の直接追加に対応していません。本体を更新してください。');
+          throw StateError('Mac miniの本体が次の一手の直接足すことに対応していません。本体を更新してください。');
         }
         if (question && !parsed.intakeFeatures.actionQuestions) {
-          throw StateError('Mac miniの本体が未解決への直接追加に対応していません。本体を更新してください。');
+          throw StateError('Mac miniの本体が「まだ決めていないこと」への直接足すことに対応していません。本体を更新してください。');
         }
         if ((effort != null && !parsed.intakeFeatures.actionEffort) ||
             (contexts != null && !parsed.intakeFeatures.actionContexts)) {
           throw StateError(
-            'Mac miniの本体が、追加と一緒に手間の目安や札を付けることに対応していません。本体を更新してください。',
+            'Mac miniの本体が、足すのと一緒に手間の目安や札を付けることに対応していません。本体を更新してください。',
           );
         }
         if ((due != null && !parsed.intakeFeatures.actionDue) ||
             (repeat != null && !parsed.intakeFeatures.actionRepeat)) {
           throw StateError(
-            'Mac miniの本体が、追加と一緒に期日や繰り返しを付けることに対応していません。本体を更新してください。',
+            'Mac miniの本体が、足すのと一緒に期日や繰り返しを付けることに対応していません。本体を更新してください。',
           );
         }
         if (repeat?.weekdays != null && !parsed.intakeFeatures.repeatWeekdays) {
@@ -435,7 +435,7 @@ extension HubControllerItemRequests on HubController {
         }
         if (firmness != null && !parsed.intakeFeatures.actionFirmness) {
           throw StateError(
-            'Mac miniの本体が、追加と一緒に期日の「必ず」「目安」を付けることに対応していません。本体を更新してください。',
+            'Mac miniの本体が、足すのと一緒に期日の「必ず」「目安」を付けることに対応していません。本体を更新してください。',
           );
         }
         // プロジェクト未定の置き場を指定したときは、プロジェクトを付けずに追加する（対応した本体だけが受け付ける）。
@@ -468,11 +468,11 @@ extension HubControllerItemRequests on HubController {
           }
           // 完了・誤りとして外す報告が反映待ちの項目は、行動にしない（本体の扱いが決まっていないため）。
           if (parsed.itemRequestIdFor(key) != null) {
-            throw StateError('この項目への報告が反映待ちです。保存と反映を確認してください。');
+            throw StateError('この項目への報告が反映待ちです。「反映待ち」で確かめてください。');
           }
           // 日付・定例の回の依頼が反映待ちの項目も、先に行動になると依頼が断られるため、反映を待つ。
           if (parsed.scheduleRequestIdFor(key) != null) {
-            throw StateError('この項目の日付の依頼が反映待ちです。保存と反映を確認してください。');
+            throw StateError('この項目の日付の依頼が反映待ちです。「反映待ち」で確かめてください。');
           }
         } else if (from != null &&
             !parsed.projects.values.any(
@@ -486,7 +486,7 @@ extension HubControllerItemRequests on HubController {
           throw StateError('現状が更新されています。表示を確認してから操作してください。');
         }
         if (from != null && parsed.takenOver(from.inputId, from.text)) {
-          throw StateError('この行は既に「やることに確定」しています。次の一手を確認してください。');
+          throw StateError('この行は既に「やることにする」を押しています。次の一手を確認してください。');
         }
         return keyOf(texts.first);
       },
@@ -573,7 +573,7 @@ extension HubControllerItemRequests on HubController {
           throw StateError('現状が更新されています。表示を確認してから操作してください。');
         }
         if (found.resolved) {
-          throw StateError('完了・却下した行動は移せません。未解決へ戻してから移してください。');
+          throw StateError('片付けた行動は移せません。元に戻してから移してください。');
         }
         // ほかの依頼が反映待ちの行動は、反映を待ってから移す（移した後の元の行動には、本体が依頼を断るため）。
         if (parsed.itemRequestIdFor(itemKey) != null ||
@@ -593,11 +593,11 @@ extension HubControllerItemRequests on HubController {
             parsed.blocksRequestIdFor(itemKey) != null ||
             parsed.roundKeepRequestIdFor(itemKey) != null ||
             parsed.correctionRequestIdForInput(found.inputId) != null) {
-          throw StateError('この行動への依頼が反映待ちです。保存と反映を確認してください。');
+          throw StateError('この行動への依頼が反映待ちです。「反映待ち」で確かめてください。');
         }
         if (parsed.takenOver(found.inputId, found.text) ||
             parsed.projectCreationTaking(found) != null) {
-          throw StateError('この行動は既に移す依頼をしています。保存と反映を確認してください。');
+          throw StateError('この行動は既に移す依頼をしています。「反映待ち」で確かめてください。');
         }
         item = found;
         return 'move-action/$fromScope/$itemKey/$toScope';

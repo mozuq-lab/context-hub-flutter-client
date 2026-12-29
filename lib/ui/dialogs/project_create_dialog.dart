@@ -294,7 +294,7 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
                 field(
                   'project-create-outcome',
                   outcome,
-                  '望む結果（任意）',
+                  'どうなったら終わりか（任意）',
                   // 上限は整えた後の文で数える（本体と同じ）。入力欄では切らず、送るときに確かめる。
                   hint:
                       'どうなればこのプロジェクトを完了にできるか（${limits.maxChars}文字・${limits.maxLines}行まで）',

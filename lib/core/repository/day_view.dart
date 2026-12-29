@@ -88,7 +88,7 @@ class DoneItem {
       ? '完了にした行動'
       : section == 'next'
       ? '完了にした次の一手'
-      : '解決にした未解決';
+      : '解決にしたこと';
 
   /// 検索の対象にする本文（本体のdoneItemTextと同じく、見出し・項目の本文と、選択肢から決めたなら選んだ案・理由・見送った案）。
   String get searchText => decision == null

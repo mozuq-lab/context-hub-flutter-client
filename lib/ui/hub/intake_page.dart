@@ -25,7 +25,7 @@ extension HubIntake on HubViewState {
           '保存できていない操作を破棄する',
           '${pendingLabel(result)}\n\n${unsavedReason(result)}\n\n'
               '破棄すると保存確認待ちから外れ、ほかの保存を再開できます。破棄で変わるのはこの端末の記録だけで、Vaultのファイルは消しません。'
-              '${preference ? '並び順や表示の好みをそろえる依頼なので、破棄すると、アプリが次の再読込で送り直します。' : '同じ内容は、もう一度操作して送り直してください（書きかけのメモは「メモを追加」に、保存できていなかった次の一手は「次の一手を追加」に残っています）。'}',
+              '${preference ? '並び順や表示の好みをそろえる依頼なので、破棄すると、アプリが次の再読込で送り直します。' : '同じ内容は、もう一度操作して送り直してください（書きかけのメモは「メモを書く」に、保存できていなかった次の一手は「次の一手を足す」に残っています）。'}',
           '破棄する',
         ) ||
         !mounted) {
@@ -57,7 +57,7 @@ extension HubIntake on HubViewState {
     final children = <Widget>[];
     children.add(
       title(
-        '保存と反映',
+        '反映待ち',
         'この端末で保存したものが、Mac miniに受け取られ、反映されるまでを示します。同期の後に再読込すると進みます。',
       ),
     );
@@ -173,7 +173,7 @@ extension HubIntake on HubViewState {
                       onPressed: c.saving || c.loading
                           ? null
                           : () => withdrawRequest(status),
-                      child: const Text('取り下げる'),
+                      child: const Text('取り消す'),
                     )
                   : null,
               onTap: () {
@@ -202,10 +202,10 @@ extension HubIntake on HubViewState {
     if (c.withdrawnRequests.isNotEmpty) {
       children.add(
         sectionHeading(
-          '取り下げた依頼',
+          '取り消した依頼',
           key: const Key('intake-withdrawn'),
           note:
-              'この端末で取り下げた依頼です（$withdrawnKeepDays日間示します）。Mac miniへ削除が伝わる前に受け付けられた場合は「間に合いませんでした」と示します。',
+              'この端末で取り消した依頼です（$withdrawnKeepDays日間示します）。Mac miniへ削除が伝わる前に受け付けられた場合は「間に合いませんでした」と示します。',
         ),
       );
       children.add(
@@ -217,19 +217,19 @@ extension HubIntake on HubViewState {
                 repo.snapshot.files.containsKey(
                       '90_system/intake/${w.requestId}.json',
                     )
-                    ? '取り下げが間に合いませんでした'
+                    ? '取り消しが間に合いませんでした'
                     : repo.snapshot.files.containsKey('Input/${w.requestId}.md')
-                    ? '取り下げ中（依頼のファイルが残っています）'
-                    : '取り下げました',
+                    ? '取り消し中（依頼のファイルが残っています）'
+                    : '取り消しました',
               ),
               subtitle: Text(
                 [
                   w.title,
-                  '${timeLabel(w.at)}に取り下げ',
+                  '${timeLabel(w.at)}に取り消し',
                   if (repo.snapshot.files.containsKey(
                     '90_system/intake/${w.requestId}.json',
                   ))
-                    'Mac miniが先に受け取りました。編集・未解決に戻す・外すなど、その依頼に合う逆の操作をしてください。',
+                    'Mac miniが先に受け取りました。編集・元に戻す・外すなど、その依頼に合う逆の操作をしてください。',
                 ].join('\n'),
                 style: const TextStyle(height: 1.7),
               ),

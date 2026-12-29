@@ -124,7 +124,7 @@ class _ItemReferencesDialogState extends State<ItemReferencesDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                widget.item.display,
+                widget.item.shown,
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 12),

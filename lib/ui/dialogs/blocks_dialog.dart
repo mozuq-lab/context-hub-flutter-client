@@ -70,7 +70,7 @@ class _BlocksDialogState extends State<BlocksDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                widget.item.display,
+                widget.item.shown,
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 8),
@@ -122,12 +122,12 @@ class _BlocksDialogState extends State<BlocksDialog> {
                     contentPadding: EdgeInsets.zero,
                     enabled: !full,
                     title: Text(
-                      c.item.display,
+                      c.item.shown,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                     subtitle: Text(
-                      '${c.title}・${c.item.section == 'next' ? '次の一手' : '未解決'}',
+                      '${c.title}・${c.item.section == 'next' ? '次の一手' : 'まだ決めていないこと'}',
                     ),
                     onTap: () => setState(
                       () => selected.add((scope: c.scope, key: c.item.key)),

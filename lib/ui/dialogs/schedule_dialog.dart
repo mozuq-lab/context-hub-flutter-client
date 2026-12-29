@@ -165,7 +165,7 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                widget.item.display,
+                widget.item.shown,
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 16),
@@ -173,7 +173,7 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
                 'due',
                 '期日（任意）',
                 widget.repeatSupported
-                    ? '「次の一手」の「期日のあるもの」に、近い順で並びます。毎日・毎週などの定例は、期日が来た回だけを出します。'
+                    ? '「次の一手」の「期日のあるもの」に、近い順で並びます。毎日・毎週などの繰り返しは、期日が来た回だけを出します。'
                     : '「次の一手」の「期日のあるもの」に、近い順で並びます。',
                 due,
                 onChanged: dueChanged,
@@ -181,7 +181,7 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
               ...loadHint(nextDue, nextRepeat, firm: nextFirmness == 'firm'),
               if (widget.repeatSupported) ...[
                 const SizedBox(height: 14),
-                const Text('繰り返し（定例）', style: TextStyle(fontSize: 13)),
+                const Text('繰り返し', style: TextStyle(fontSize: 13)),
                 const SizedBox(height: 6),
                 RepeatChips(
                   keyPrefix: 'schedule-repeat',

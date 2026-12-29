@@ -114,7 +114,7 @@ extension HubPeriods on HubViewState {
             PairBarChart(
               key: const Key('period-year-chart'),
               first: 'メモ',
-              second: '片付けた項目',
+              second: '片付けたこと',
               bars: [
                 for (final e in s.months.entries)
                   (
@@ -197,7 +197,7 @@ extension HubPeriods on HubViewState {
         missing = total - s.resolved.length;
     return [
       sectionHeading(
-        '片付けた項目（$total件）',
+        '片付けたこと（$total件）',
         key: const Key('period-resolved'),
         note: rest == 0 ? null : '長く取りかかっていたものと、決めた理由のあるものを先に並べています。',
       ),

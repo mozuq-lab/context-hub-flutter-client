@@ -78,7 +78,7 @@ class PeriodCounts {
 
   /// 「メモ3件・片付けた項目2件・定例の回1件」（定例の回は、あるときだけ）。
   String get text =>
-      'メモ$inputs件・片付けた項目$resolved件${occurrences > 0 ? '・定例の回$occurrences件' : ''}';
+      'メモ$inputs件・片付けたこと$resolved件${occurrences > 0 ? '・繰り返しの回$occurrences件' : ''}';
 }
 
 /// 一覧に並べる1行。[projectId]はプロジェクト未定なら`_unassigned`、目標のようにプロジェクトを持たない行ではnull。

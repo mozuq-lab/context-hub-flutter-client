@@ -167,7 +167,7 @@ extension HubMetricsExcerpts on HubViewState {
           context,
           result.saved
               ? '数字の依頼を保存しました。Mac miniで処理されると反映されます。'
-              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
         );
       }
     } catch (e) {
@@ -213,7 +213,7 @@ extension HubMetricsExcerpts on HubViewState {
         notice(
           context,
           !result.saved
-              ? '保存結果を確認できません。保存と反映から同じ操作を確認してください。'
+              ? '保存できたか確かめられません。「反映待ち」で確かめてください。'
               : input.value == null
               ? '${input.on}の値を取り消す依頼を保存しました。Mac miniで処理されると反映されます。'
               : '${s.metric.name}の値（${input.on}）の依頼を保存しました。Mac miniで処理されると反映されます。',

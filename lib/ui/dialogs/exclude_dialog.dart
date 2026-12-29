@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../parts.dart';
 
-/// NOWの項目を「誤り」として外す理由と一言を選ぶ。完了・解決とは別の報告にする。
+/// AIが読み取った項目を外す理由と一言を選ぶ。完了・解決とは別の報告にする。
+/// 自分で足した項目は、理由を選ばずに外す（HubItemActions.excludeItem）。
 class ExcludeDialog extends StatefulWidget {
   const ExcludeDialog({
     super.key,
@@ -40,7 +41,6 @@ class _ExcludeDialogState extends State<ExcludeDialog> {
   }
 
   String effect(String reason) => switch (reason) {
-    'outdated' when widget.item.action => 'もうやらない。項目を外すだけです。完了には数えません。',
     'misread' => 'メモはそう言っていない。Mac miniが次のAI読み取りで、このメモを読み直します。',
     'wrong-project' =>
       widget.owned
@@ -55,17 +55,16 @@ class _ExcludeDialogState extends State<ExcludeDialog> {
   Widget build(BuildContext context) {
     final text = note.text.trim(),
         valid = text.isEmpty || validExclusionNote(text),
-        // 本人が追加した行動はAIの読み取りではないため、「もう古い」だけを選べる（本体も同じ）。
-        reasons = widget.item.action
-            ? const ['outdated']
-            : [
-                for (final r in exclusionReasons)
-                  if (r != outOfScopeReason || widget.notDoing.isNotEmpty) r,
-              ],
+        reasons = [
+          for (final r in exclusionReasons)
+            if (r != outOfScopeReason || widget.notDoing.isNotEmpty) r,
+        ],
         lineMissing = reason == outOfScopeReason && line == null;
     return HubAlertDialog(
       key: const Key('exclude-dialog'),
-      title: const Text('誤りとして外す'),
+      title: Text(
+        widget.item.section == 'open' ? '決めなくてよい' : 'もうやらない',
+      ),
       onClose: () => Navigator.pop(context),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
@@ -75,7 +74,7 @@ class _ExcludeDialogState extends State<ExcludeDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                widget.item.display,
+                widget.item.shown,
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 12),
@@ -133,7 +132,7 @@ class _ExcludeDialogState extends State<ExcludeDialog> {
               ),
               const SizedBox(height: 8),
               Text(
-                '完了・解決には数えません。原文は変わりません。外した項目の本文・理由・一言は、同じ読み違いを減らすために、次からのAI読み取りでAIへ渡します。Mac miniが処理すると現状に反映され、プロジェクトの画面から未解決に戻せます。',
+                '完了・解決には数えません。元のメモは変わりません。外した項目の文・理由・一言は、同じ読み違いを減らすために、次からAIがメモを読むときに渡します。反映された後も、プロジェクトの画面から元に戻せます。',
                 style: noteStyle(context),
               ),
             ],
@@ -154,7 +153,7 @@ class _ExcludeDialogState extends State<ExcludeDialog> {
                   note: text.isEmpty ? null : text,
                   line: reason == outOfScopeReason ? line : null,
                 )),
-          child: const Text('誤りとして外す'),
+          child: const Text('外す'),
         ),
       ],
     );

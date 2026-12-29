@@ -136,7 +136,7 @@ extension _CaptureAttachments on _CaptureDialogState {
         subtitle: Text(
           attachment != null
               ? 'ファイルを添えたメモは資料として保存します。'
-              : 'AIの分類に関係なく、資料棚に載せます。アイデアや提案としては扱いません。',
+              : 'AIの分類に関係なく、資料棚に載せます。アイデアや、やることの候補としては扱いません。',
         ),
       ),
       if (_canAttach) _attachmentChooser(context),

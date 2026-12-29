@@ -244,7 +244,7 @@ extension HubMilestones on HubViewState {
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
             child: Text(
-              '${clip(item.display, 80)}\n\n節目の残りの件数に数えます。節目はNOW（別のAIへ渡す文脈）には載りません。',
+              '${clip(item.shown, 80)}\n\n節目の残りの件数に数えます。節目はNOW（別のAIへ渡す文脈）には載りません。',
               style: noteStyle(dialog),
             ),
           ),

@@ -114,7 +114,7 @@ class _DayCloseDialogState extends State<DayCloseDialog> {
                         Expanded(
                           child: Text.rich(
                             TextSpan(
-                              text: clip(item.display.trim(), 80),
+                              text: clip(item.shown.trim(), 80),
                               style: look.rowStyle,
                               children: [
                                 TextSpan(

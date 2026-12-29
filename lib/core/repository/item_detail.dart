@@ -162,7 +162,7 @@ extension HubRepositoryItemDetail on HubRepository {
           if (due != null) '期日 $due',
           if (due != null && dueFirmnessLabels[j['firmness']] is String)
             dueFirmnessLabels[j['firmness']]!,
-          if (repeat != null) '定例 ${repeat.label}',
+          if (repeat != null) '繰り返し ${repeat.label}',
           if (review != null) '見直す日 $review',
         ].join('・');
         // 定例の回を片付けると、本体は同じ繰り返しの次の期日の記録を書く（見直す日は外れる）。印を付けた記録と分けて示す。
@@ -177,7 +177,7 @@ extension HubRepositoryItemDetail on HubRepository {
             previous!['due'] is String &&
             due is String &&
             due.compareTo(previous['due'] as String) > 0) {
-          return '定例の次の回へ進んだ（期日 $due）';
+          return '繰り返しの次の回へ進んだ（期日 $due）';
         }
         return '${hadDates ? '期日・見直す日を変えた' : '期日・見直す日を付けた'}（$parts）';
       case 'effort':
@@ -199,7 +199,7 @@ extension HubRepositoryItemDetail on HubRepository {
         // 定例の回を片付けたときに、本体が手順を最初に戻した記録。
         if (j['source_event_id'] case final String e
             when e.startsWith('occurrence:')) {
-          return '定例の回を終えて、手順を最初に戻した';
+          return '繰り返しの回を終えて、手順を最初に戻した';
         }
         final before = ItemSteps.tryParse(previous?['steps']);
         if (before == null) return '手順に分けた（${steps.items.length}個）';
@@ -221,10 +221,10 @@ extension HubRepositoryItemDetail on HubRepository {
             : '${previous?['after'] == null ? '先に済ませることを付けた' : '先に済ませることを変えた'}（${(after as List).length}件）';
       case 'wait':
         final w = j['waiting'];
-        if (w == null) return '連絡待ちを外した';
+        if (w == null) return '返事待ちを外した';
         if (w is! Map || !validScheduleDate(w['since'])) return null;
         final who = w['who'] is String ? '・相手 ${w['who']}' : '';
-        return '${previous?['waiting'] == null ? '連絡待ちにした' : '連絡待ちを変えた'}（頼んだ日 ${w['since']}$who）';
+        return '${previous?['waiting'] == null ? '返事待ちにした' : '返事待ちを変えた'}（頼んだ日 ${w['since']}$who）';
       case 'agenda':
         final who = j['person'];
         if (who == null) return '次に話すことから外した';
@@ -267,7 +267,7 @@ extension HubRepositoryItemDetail on HubRepository {
             prior['state'] == 'answered';
         return switch (q.state) {
           'open' => 'AIからの質問: ${q.text}${q.by == null ? '' : '（${q.by}）'}',
-          'dismissed' => '質問を取り下げた',
+          'dismissed' => '質問を取り消した',
           _ =>
             '${again ? '質問への答えを直した' : '質問に答えた'}: ${q.answer!.replaceAll(RegExp(r'\n+'), ' ')}',
         };
@@ -294,7 +294,7 @@ extension HubRepositoryItemDetail on HubRepository {
         return note.isEmpty ? 'どこまで進んだかのひとことを消した' : 'どこまで進んだかを書いた：$note';
       case 'round-keep':
         // 本体のhistoryLabelと同じ文。
-        return '続いていない定例を、そのままにした';
+        return '続いていない繰り返しを、そのままにした';
       case 'someday':
         final d = j['someday'];
         if (d == null) return '「いつかやる」から戻した';
@@ -332,11 +332,11 @@ extension HubRepositoryItemDetail on HubRepository {
                   is ({String chosen, String? reason, List<String> others}) =>
             '解決にした：${decisionLabel(decided.chosen, decided.reason, decided.others)}',
           'resolve' => done,
-          'reopen' => '未解決に戻した',
-          'exclude' when j['project_id'] == unassignedScope => '却下した',
+          'reopen' => '元に戻した',
+          'exclude' when j['project_id'] == unassignedScope => '「もうやらない」にした',
           'exclude' when exclusionReasonLabels.containsKey(j['reason']) =>
-            '誤りとして外した（${exclusionReasonText(j['reason'] as String, j['not_doing_line'] is String ? j['not_doing_line'] as String : null)}）',
-          'exclude' => '誤りとして外した',
+            '外した（${exclusionReasonText(j['reason'] as String, j['not_doing_line'] is String ? j['not_doing_line'] as String : null)}）',
+          'exclude' => '外した',
           _ => null,
         };
     }
@@ -470,7 +470,7 @@ extension HubRepositoryItemDetail on HubRepository {
         ItemEvent(
           at,
           'work',
-          '作業したAI${tool is String && tool.isNotEmpty ? '（$tool）' : ''}が作業要約で「${ItemWorked.stateLabels[n['state']]}」と添えた',
+          '作業したAI${tool is String && tool.isNotEmpty ? '（$tool）' : ''}がAIの作業の記録で「${ItemWorked.stateLabels[n['state']]}」と添えた',
           id: w.sourceId,
           former: n['key'] != item.key,
         ),
@@ -489,7 +489,7 @@ extension HubRepositoryItemDetail on HubRepository {
           originAt,
           'origin',
           item.action
-              ? '${item.section == 'open' ? '未解決' : '次の一手'}として足した'
+              ? '${item.section == 'open' ? 'まだ決めていないこと' : '次の一手'}として足した'
               : 'メモ「${clip(origin.title, 40)}」から読み取った',
           id: item.inputId,
         ),
@@ -570,13 +570,13 @@ extension HubRepositoryItemDetail on HubRepository {
         ('資料', _outstandingItemReferences),
         ('手順', _outstandingSteps),
         ('先に済ませること', _outstandingBlocks),
-        ('連絡待ち', _outstandingWaits),
+        ('返事待ち', _outstandingWaits),
         ('次に話すこと', _outstandingAgendas),
         ('頼まれたこと', _outstandingPromises),
         ('AIに任せる', _outstandingDelegations),
         ('AIからの質問への答え', _outstandingAnswers),
         ('選択肢', _outstandingOptions),
-        ('定例の「そのまま」', _outstandingRoundKeeps),
+        ('繰り返しの「そのまま」', _outstandingRoundKeeps),
         ('取りかかり中', _outstandingProgress),
         ('「いつかやる」', _outstandingSomedays),
         ('節目', _outstandingItemMilestones),

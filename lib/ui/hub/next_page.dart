@@ -353,7 +353,7 @@ extension HubNext on HubViewState {
                     x.item.section == 'open',
                     [
                       if (x.round)
-                        '定例の次の回'
+                        '繰り返しの次の回'
                       else if (scheduleBucket(
                         x.item.due,
                         x.item.reviewAfter,

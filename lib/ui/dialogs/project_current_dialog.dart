@@ -111,7 +111,7 @@ class _ProjectCurrentDialogState extends State<ProjectCurrentDialog> {
               ),
               const SizedBox(height: 10),
               Text(
-                '日付を付けて「現在地」に載せます。次の一手と未解決は変えません。AIは書き換えず、整理のモデルにも渡しません。前に書いた現在地は経緯に残ります。',
+                '日付を付けて「現在地」に載せます。次の一手と「まだ決めていないこと」は変えません。AIは書き換えず、整理のモデルにも渡しません。前に書いた現在地は経緯に残ります。',
                 style: noteStyle(context),
               ),
             ],
@@ -238,7 +238,7 @@ Future<bool> _confirmClear(BuildContext context) async =>
         content: const SizedBox(
           width: 520,
           child: Text(
-            '本人が書いた現在地を、プロジェクトの「現在地」から外します。作業要約から読み取った現在地はそのまま残り、書いた文は経緯に残ります。',
+            '本人が書いた現在地を、プロジェクトの「現在地」から外します。AIの作業の記録から読み取った現在地はそのまま残り、書いた文は経緯に残ります。',
           ),
         ),
         actions: [

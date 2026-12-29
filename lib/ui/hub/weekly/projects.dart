@@ -46,7 +46,7 @@ extension HubWeeklyProjects on HubViewState {
         ];
     body.add(
       Text(
-        '進行中のプロジェクトを1つずつ確かめます。次の一手がなければ足すか、休止・完了にします。根拠のメモから次の一手は${review.nextStaleDays}日、未解決は${review.openStaleDays}日以上たった項目は、まだ続けるかを決めてください（期日・見直す日を付けた項目は除いています）。',
+        '進行中のプロジェクトを1つずつ確かめます。次の一手がなければ足すか、休み・完了にします。根拠のメモから次の一手は${review.nextStaleDays}日、「まだ決めていないこと」は${review.openStaleDays}日以上たった項目は、まだ続けるかを決めてください（期日・見直す日を付けた項目は除いています）。',
         style: const TextStyle(fontSize: 12),
       ),
     );
@@ -195,7 +195,7 @@ extension HubWeeklyProjects on HubViewState {
         Padding(
           padding: const EdgeInsets.only(bottom: 4),
           child: Text(
-            'AIに任せてから$delegationStaleDays日以上、作業要約で進めたと名指しされていない項目です。自分でやるなら「AIに任せるのをやめる」、任せ直すなら「AIへの任せ方を変える」でひとことを書き直し、要らなければ外してください。',
+            'AIに任せてから$delegationStaleDays日以上、AIの作業の記録で進めたと名指しされていない項目です。自分でやるなら「AIに任せるのをやめる」、任せ直すなら「AIへの任せ方を変える」でひとことを書き直し、要らなければ外してください。',
             style: const TextStyle(fontSize: 12),
           ),
         ),

@@ -33,7 +33,7 @@ String flowWeekOf(String day) {
 String flowClosedDetail(FlowWeek w) => [
   if (w.resolved > 0) '完了・解決${w.resolved}',
   if (w.excluded > 0) '外す${w.excluded}',
-  if (w.rounds > 0) '定例の回${w.rounds}',
+  if (w.rounds > 0) '繰り返しの回${w.rounds}',
   if (w.someday > 0) 'いつかやる${w.someday}',
 ].join('・');
 
@@ -212,7 +212,7 @@ extension HubFlow on HubViewState {
     return [
       sectionHeading(
         '増えた・片付けた（週ごと）',
-        note: '「増えた」は、その週に最後にHOMEを作ったときの残りから求めた数です（定例の回を除く）。',
+        note: '「増えた」は、その週に最後にHOMEを作ったときの残りから求めた数です（繰り返しの回を除く）。',
       ),
       Card(
         key: Key('flow-$keyPart'),

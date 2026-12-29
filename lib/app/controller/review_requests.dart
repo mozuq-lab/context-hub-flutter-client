@@ -31,7 +31,7 @@ extension HubControllerReviewRequests on HubController {
             ? review!.retirementRequestIdFor(id)
             : review!.requestIdFor(id)) !=
         null) {
-      throw StateError('この候補の依頼は保存済みです。保存と反映を確認してください。');
+      throw StateError('この候補の依頼は保存済みです。「反映待ち」で確かめてください。');
     }
     if (target != null && !retiring) review!.validateTarget(target);
     // まとめて判断する案。本人が外した案（[exclude]）は含めず、確認待ちに残す。
@@ -62,7 +62,7 @@ extension HubControllerReviewRequests on HubController {
     final blocker = review!.groupBlocker(candidate, covers);
     if (blocker != null) {
       throw StateError(
-        '「${blocker.title}」の採用が反映されるまで、名前か別名が同じ案を含むまとめた判断は依頼できません。同期後に確認するか、その案を外して判断してください。',
+        '「${blocker.title}」をプロジェクトにする依頼が反映されるまで、名前か別名が同じ案は、まとめて決められません。同期後に確かめるか、その案を外して決めてください。',
       );
     }
   }
@@ -134,7 +134,7 @@ extension HubControllerReviewRequests on HubController {
         final waiting = review!.approveBlocker(candidate);
         if (waiting != null) {
           throw StateError(
-            '「${waiting.title}」をまとめた判断が反映されるまで、名前か別名が同じこの案の採用は依頼できません。同期後に確認してください。',
+            '「${waiting.title}」をまとめて決めた依頼が反映されるまで、名前か別名が同じこの案はプロジェクトにできません。同期後に確かめてください。',
           );
         }
       }
@@ -223,7 +223,7 @@ extension HubControllerReviewRequests on HubController {
       _changed();
       // 保存を確かめられていない操作が残っている間は、新しい依頼を重ねない（ほかの依頼と同じ）。
       if (pending.isNotEmpty) {
-        throw StateError('保存確認待ちの操作があります。保存と反映で確認してから依頼してください。');
+        throw StateError('保存できたか確かめていない操作があります。「反映待ち」で確かめてから依頼してください。');
       }
       final service = ReviewService(access, target), seen = <String>{};
 
@@ -333,7 +333,7 @@ extension HubControllerReviewRequests on HubController {
       }
       if (review!.policyKeepRequestIdFor(candidateId) != null ||
           review!.retirementRequestIdFor(candidateId) != null) {
-        throw StateError('この方針の依頼は保存済みです。保存と反映を確認してください。');
+        throw StateError('この方針の依頼は保存済みです。「反映待ち」で確かめてください。');
       }
       // 確かめた内容と、前回確かめた日時を含める。保存結果が不明なまま押し直しても同じ操作として1回だけ保存する。
       final key =

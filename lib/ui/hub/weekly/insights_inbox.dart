@@ -138,7 +138,7 @@ extension HubWeeklyInbox on HubViewState {
     final body = <Widget>[];
     body.add(
       const Text(
-        'どのプロジェクトにも結び付いていない行動と、メモから出たタスク・提案です。「やることに確定」・完了・却下を選んでください。',
+        'どのプロジェクトにも結び付いていない行動と、メモから出たタスク・提案です。「やることにする」・完了・却下を選んでください。',
         style: TextStyle(fontSize: 12),
       ),
     );

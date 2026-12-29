@@ -393,7 +393,7 @@ extension HubSearch on HubViewState {
               decoration: const InputDecoration(labelText: '期間'),
               items: const [
                 DropdownMenuItem(value: 0, child: Text('すべて')),
-                DropdownMenuItem(value: 7, child: Text('直近7日')),
+                DropdownMenuItem(value: 7, child: Text('この7日間')),
                 DropdownMenuItem(value: 30, child: Text('直近30日')),
                 DropdownMenuItem(value: 90, child: Text('直近90日')),
                 DropdownMenuItem(value: 365, child: Text('直近1年')),
@@ -489,7 +489,7 @@ extension HubSearch on HubViewState {
       Text(
         done.isEmpty
             ? '${results.length}件'
-            : '${results.length + done.length}件（片付けた項目 ${done.length}件を含む）',
+            : '${results.length + done.length}件（片付けたこと ${done.length}件を含む）',
         key: const Key('search-count'),
         style: Theme.of(context).textTheme.bodySmall,
       ),
@@ -523,8 +523,8 @@ extension HubSearch on HubViewState {
     final mark = HubLook.of(context).hit;
     return [
       sectionHeading(
-        '片付けた項目（${done.length}件）',
-        note: '完了・解決にした次の一手・未解決と、完了にした行動です。片付けた日で並べ、押すと項目の詳細を開きます。',
+        '片付けたこと（${done.length}件）',
+        note: '完了・解決にした次の一手・まだ決めていないことと、完了にした行動です。片付けた日で並べ、押すと項目の詳細を開きます。',
       ),
       groupCard([
         for (final (i, d) in rows.indexed)
@@ -559,7 +559,7 @@ extension HubSearch on HubViewState {
                 ..clear()
                 ..add('done');
             }),
-            child: Text('片付けた項目だけを見る（${done.length}件）'),
+            child: Text('片付けたことだけを見る（${done.length}件）'),
           ),
         ),
       const SizedBox(height: 16),
@@ -598,8 +598,8 @@ class _TagChooserState extends State<_TagChooser> {
           children: [
             Text(
               widget.indexed
-                  ? 'メモ・作業要約の本文に書いた #タグ です。件数はすべての記録の数で、絞り込みはこの端末に読み込んだ記録から探します。'
-                  : 'この端末に読み込んだメモ・作業要約の本文に書いた #タグ です（件数も読み込んだ記録の数）。',
+                  ? 'メモ・AIの作業の記録の本文に書いた #タグ です。件数はすべての記録の数で、絞り込みはこの端末に読み込んだ記録から探します。'
+                  : 'この端末に読み込んだメモ・AIの作業の記録の本文に書いた #タグ です（件数も読み込んだ記録の数）。',
               style: noteStyle(context),
             ),
             const SizedBox(height: 8),

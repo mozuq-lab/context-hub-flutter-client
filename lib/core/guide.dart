@@ -39,22 +39,22 @@ final _guideBase = Uri.parse(
 
 /// 説明の`open`に書ける画面。[target]は開く画面（開くものを選んでから使う画面は、選ぶ一覧を開く）。
 const guidePages = <String, ({String label, String target})>{
-  'home': (label: 'ホーム', target: 'home'),
+  'home': (label: '今日', target: 'home'),
   'next': (label: '次の一手', target: 'next'),
-  'review': (label: '確認待ち', target: 'review'),
+  'review': (label: '確認', target: 'review'),
   'recent': (label: '最近のメモ', target: 'recent'),
   'digest': (label: 'ふりかえり', target: 'digest'),
   'weekly': (label: '週次レビュー', target: 'weekly'),
   'days': (label: '日付から振り返る', target: 'days'),
   'ideas': (label: 'アイデア', target: 'ideas'),
   'search': (label: '検索', target: 'search'),
-  'intake': (label: '保存と反映', target: 'intake'),
+  'intake': (label: '反映待ち', target: 'intake'),
   'someday': (label: 'いつかやる', target: 'someday'),
   'people': (label: '人', target: 'people'),
   'projects': (label: 'プロジェクト一覧', target: 'projects'),
   'recents': (label: '最近開いたもの', target: 'recents'),
   'basket': (label: '文脈かご', target: 'basket'),
-  'ask': (label: '記録に聞く', target: 'ask'),
+  'ask': (label: 'AIに聞く', target: 'ask'),
   'research': (label: '調べてまとめる', target: 'research'),
   'settings': (label: '設定', target: 'settings'),
   // 開くものを選んでから使う画面。
@@ -63,8 +63,8 @@ const guidePages = <String, ({String label, String target})>{
   'record': (label: '最近のメモ（記録を選ぶ）', target: 'recent'),
   // 入力の画面。
   'capture': (label: 'メモを追加', target: 'capture'),
-  'action': (label: '次の一手を追加', target: 'action'),
-  'guided': (label: '質問に答えてまとめる', target: 'guided'),
+  'action': (label: '次の一手を足す', target: 'action'),
+  'guided': (label: 'AIと考える', target: 'guided'),
 };
 
 /// 説明の`needs`に書ける、必要な本体の対応と、今の本体で使えるかの判定。

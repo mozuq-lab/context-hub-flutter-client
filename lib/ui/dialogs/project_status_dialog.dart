@@ -163,8 +163,8 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
                   padding: const EdgeInsets.only(top: 8),
                   child: NoticeBox(
                     widget.project.outcomeLines.isEmpty
-                        ? '望む結果は書かれていません。'
-                        : '望む結果:\n${widget.project.outcomeLines.join('\n')}${selected == 'done' ? '\nこれを満たしたかを確かめてから完了にしてください。' : ''}',
+                        ? '「どうなったら終わりか」は書かれていません。'
+                        : 'どうなったら終わりか:\n${widget.project.outcomeLines.join('\n')}${selected == 'done' ? '\nこれを満たしたかを確かめてから完了にしてください。' : ''}',
                     key: const Key('project-status-outcome'),
                   ),
                 ),
@@ -178,7 +178,7 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
                   decoration: InputDecoration(
                     labelText: '$label（任意）',
                     helperText:
-                        '${selected == 'paused' ? 'どこまで進めたか・どこから再開するかなど。' : 'どうなったか・次に活かすことなど。'}'
+                        '${selected == 'paused' ? 'どこまで進めたか・どこからまた始めるかなど。' : 'どうなったか・次に活かすことなど。'}'
                         '${widget.noteLimits!.maxLines}行・${widget.noteLimits!.maxChars}文字まで。'
                         'プロジェクトの画面と経緯に出し、整理用のモデルへは渡しません。',
                     helperMaxLines: 3,
@@ -200,7 +200,7 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
                   (widget.leftovers.isNotEmpty || widget.waitingItems > 0)) ...[
                 const SizedBox(height: 16),
                 Text(
-                  '残っている次の一手・未解決（${widget.leftovers.length + widget.waitingItems}件）',
+                  '残っている次の一手・まだ決めていないこと（${widget.leftovers.length + widget.waitingItems}件）',
                   style: heading,
                 ),
                 const SizedBox(height: 4),
@@ -212,7 +212,7 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
                       children: [
                         Expanded(
                           child: Text(
-                            '${item.section == 'next' ? '次の一手' : '未解決'}: ${clip(item.display, 80)}',
+                            '${item.section == 'next' ? '次の一手' : 'まだ決めていないこと'}: ${clip(item.shown, 80)}',
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -236,7 +236,7 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
                   ),
                 Text(
                   [
-                    '${projectLifecycleLabels[selected]}にしたプロジェクトの項目は、ホームの次の一手と期日の欄に出しません。片付いたものは完了・解決に、続けるものは別の置き場へ移せます（移せるのは自分で追加した行動だけです）。',
+                    '${projectLifecycleLabels[selected]}にしたプロジェクトの項目は、「次の一手」と「今日」に出しません。片付いたものは完了・解決に、続けるものはほかの場所へ移せます（移せるのは自分で足したやることだけです）。',
                     if (widget.waitingItems > 0)
                       'ほかの依頼が反映待ちの${widget.waitingItems}件は、ここでは選べません。',
                   ].join(''),
@@ -245,7 +245,7 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
               ],
               const SizedBox(height: 8),
               Text(
-                '休止・完了にすると、ホームの後ろにまとめて表示し、AIの帰属候補から外します。メモで明示したプロジェクトは引き続き使えます。依頼は保存され、Mac miniで処理されると反映されます。',
+                '休み・完了にすると、プロジェクトの一覧の後ろにまとめて並べ、AIがメモの行き先に選ばなくなります。メモで自分が指定したプロジェクトは引き続き使えます。依頼は保存され、Mac miniで処理されると反映されます。',
                 style: noteStyle(context),
               ),
             ],

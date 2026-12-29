@@ -42,7 +42,7 @@ extension HubProjectActions on HubViewState {
           context,
           result.saved
               ? '生成版に戻す依頼を保存しました。Mac miniで処理されると反映されます。'
-              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
         );
       }
     } catch (e) {
@@ -139,7 +139,7 @@ extension HubProjectActions on HubViewState {
           if (mounted) {
             notice(
               context,
-              '${done > 0 ? '$done件の操作を依頼しました。' : ''}保存結果を確認できない操作があるため、状態の変更は依頼していません。保存と反映を確認してから、もう一度状態を変えてください。',
+              '${done > 0 ? '$done件の操作を依頼しました。' : ''}保存結果を確認できない操作があるため、状態の変更は依頼していません。「反映待ち」を確認してから、もう一度状態を変えてください。',
             );
           }
           return;
@@ -180,7 +180,7 @@ extension HubProjectActions on HubViewState {
           context,
           result.saved
               ? '${done > 0 ? '残っていた$done件の操作と、' : ''}状態の変更を依頼しました。Mac miniで処理されると反映されます。'
-              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
         );
       }
     } catch (e) {
@@ -215,8 +215,8 @@ extension HubProjectActions on HubViewState {
         notice(
           context,
           result.saved
-              ? '${['呼び名・キーワード', if (next.outcome != null) '望む結果', if (next.notDoing != null) 'やらないこと'].join('・').replaceFirst(RegExp(r'^呼び名・キーワード$'), '呼び名とキーワード')}の変更を依頼しました。Mac miniで処理されると反映されます。'
-              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+              ? '${['呼び名・キーワード', if (next.outcome != null) 'どうなったら終わりか', if (next.notDoing != null) 'やらないこと'].join('・').replaceFirst(RegExp(r'^呼び名・キーワード$'), '呼び名とキーワード')}の変更を依頼しました。Mac miniで処理されると反映されます。'
+              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
         );
       }
     } catch (e) {
@@ -233,7 +233,7 @@ extension HubProjectActions on HubViewState {
           context,
           result.saved
               ? '「$term」を候補にしないよう依頼しました。Mac miniで処理されると、どの端末でも出なくなります。'
-              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
         );
       }
       return result.saved;
@@ -271,7 +271,7 @@ extension HubProjectActions on HubViewState {
           context,
           result.saved
               ? '統合を依頼しました。Mac miniで処理されると反映されます。'
-              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
         );
       }
     } catch (e) {
@@ -307,7 +307,7 @@ extension HubProjectActions on HubViewState {
           context,
           result.saved
               ? '統合の取り消しを依頼しました。Mac miniで処理されると反映されます。'
-              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
         );
       }
     } catch (e) {
@@ -335,7 +335,7 @@ extension HubProjectActions on HubViewState {
           context,
           result.saved
               ? '領域を依頼しました。Mac miniで処理されるとプロジェクト一覧に反映されます。'
-              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
         );
       }
     } catch (e) {
@@ -360,7 +360,7 @@ extension HubProjectActions on HubViewState {
           context,
           result.saved
               ? '領域の一覧を依頼しました。Mac miniで処理されると、ほかの端末にも同じ一覧と並びが出ます。'
-              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
         );
       }
       return result.saved;
@@ -467,7 +467,7 @@ extension HubProjectActions on HubViewState {
       if (mounted) {
         notice(
           context,
-          result.saved ? '見送りを依頼しました。' : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+          result.saved ? '見送りを依頼しました。' : '保存できたか確かめられません。「反映待ち」で確かめてください。',
         );
       }
     } catch (e) {

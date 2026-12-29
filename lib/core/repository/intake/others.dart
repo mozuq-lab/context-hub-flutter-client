@@ -98,7 +98,7 @@ final _askKind = _IntakeKind(
                 projectIdPattern.hasMatch(m['project']))),
   ),
   title: (repo, read) =>
-      '記録に聞く: ${clip(read.doc.body.trim().replaceAll(RegExp(r'\s+'), ' '), 60)}',
+      'AIに聞く: ${clip(read.doc.body.trim().replaceAll(RegExp(r'\s+'), ' '), 60)}',
   accept: (repo, read, r, ack, input) {
     read.recordId = _ackRecordId(r, 'askId', 'ASK');
     read.received = timestamp(ack['received_at']);

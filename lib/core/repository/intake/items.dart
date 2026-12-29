@@ -39,14 +39,14 @@ final _itemResolutionKind = _IntakeKind(
     return '${m['action'] == 'resolve'
         ? switch (repo._itemOf(m['project_id'], m['item_key'])) {
             null => '完了・解決',
-            final item when item.repeating => '定例をやめる',
+            final item when item.repeating => '繰り返しをやめる',
             final item => item.section == 'open' ? '解決' : '完了',
           }
         : m['action'] == 'exclude' && m['project_id'] == unassignedScope
-        ? '却下'
+        ? 'もうやらない'
         : m['action'] == 'exclude'
-        ? '誤りとして外す（${exclusionReasonText(m['reason'], m['not_doing_line'] as String?)}）'
-        : '未解決に戻す'}報告: ${repo._itemTitle(m['project_id'], m['item_key'])}';
+        ? '外す（${exclusionReasonText(m['reason'], m['not_doing_line'] as String?)}）'
+        : '元に戻す'}報告: ${repo._itemTitle(m['project_id'], m['item_key'])}';
   },
   accept: (repo, read, r, ack, input) {
     _ackSameItem(r, read.m);
@@ -118,7 +118,7 @@ final _itemOccurrenceKind = _IntakeKind(
   ),
   title: (repo, read) {
     final m = read.m;
-    return '定例の「${occurrenceActionLabels[m['action']]}」（期日 ${m['due']}）: ${repo._itemTitle(m['project_id'], m['item_key'])}';
+    return '繰り返しの「${occurrenceActionLabels[m['action']]}」（期日 ${m['due']}）: ${repo._itemTitle(m['project_id'], m['item_key'])}';
   },
   accept: (repo, read, r, ack, input) {
     _ackSameItem(r, read.m);
@@ -271,13 +271,13 @@ final _itemWaitKind = _itemMarkKind(
   label: (repo, m) {
     final value = m['waiting'];
     return value == null
-        ? '連絡待ちを外す依頼'
-        : '連絡待ちの依頼（${(value as Map)['who'] == null ? '' : '相手: ${value['who']}・'}頼んだ日 ${value['since']}）';
+        ? '返事待ちを外す依頼'
+        : '返事待ちの依頼（${(value as Map)['who'] == null ? '' : '相手: ${value['who']}・'}頼んだ日 ${value['since']}）';
   },
   idField: 'waitId',
   records: _waitRecords,
   outstanding: (repo) => repo._outstandingWaits,
-  what: '連絡待ち',
+  what: '返事待ち',
 );
 
 /// 「いつかやる」へ移す・見直した・戻す（nullは戻す）。
@@ -532,7 +532,7 @@ final _itemAnswerKind = _IntakeKind(
   title: (repo, read) {
     final m = read.m;
     final what = m['action'] == 'dismiss'
-        ? 'AIからの質問の取り下げ'
+        ? 'AIからの質問の取り消し'
         : 'AIからの質問への答え「${clip(read.doc.body.trim().replaceAll(RegExp(r'\s+'), ' '), 40)}」';
     return '$what: ${repo._itemTitle(m['project_id'], m['item_key'])}';
   },
@@ -573,11 +573,11 @@ final _itemRoundKeepKind = _itemMarkKind(
   'item-round-keep',
   words: _noWords,
   valid: (m) => true,
-  label: (repo, m) => '続いていない定例を「そのまま」にする依頼',
+  label: (repo, m) => '続いていない繰り返しを「そのまま」にする依頼',
   idField: 'keepId',
   records: _roundKeepRecords,
   outstanding: (repo) => repo._outstandingRoundKeeps,
-  what: '定例の「そのまま」',
+  what: '繰り返しの「そのまま」',
 );
 
 /// プロジェクトの節目への振り分け（nullは外す）。節目はプロジェクトのものなので、プロジェクト未定の行動は指せない。

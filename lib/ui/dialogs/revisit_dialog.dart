@@ -134,7 +134,7 @@ class _RevisitDialogState extends State<RevisitDialog> {
               ),
               const SizedBox(height: 12),
               Text(
-                'その日になると、ホームの「今日読み返す」に出ます。「読んだ」を押すか日を進めるまで残ります。',
+                'その日になると、「確認」に出ます。「読んだ」を押すか日を進めるまで残ります。',
                 style: noteStyle(context),
               ),
             ],
@@ -217,10 +217,7 @@ Future<void> sendRecordRevisit(
       reason: reason,
     );
     if (context.mounted) {
-      notice(
-        context,
-        result.saved ? saved : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
-      );
+      notice(context, result.saved ? saved : '保存できたか確かめられません。「反映待ち」で確かめてください。');
     }
   } catch (e) {
     if (context.mounted) notice(context, HubController.message(e));

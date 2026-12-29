@@ -31,7 +31,7 @@ extension HubControllerGoals on HubController {
           throw StateError('目標が別の端末などで変わっています。表示を確認してから操作してください。');
         }
         if (parsed.goalsRequestId != null) {
-          throw StateError('目標の依頼が反映待ちです。保存と反映を確認してください。');
+          throw StateError('目標の依頼が反映待ちです。「反映待ち」で確かめてください。');
         }
         if (next.length > limits.max) {
           throw StateError('目標は${limits.max}件までです。');

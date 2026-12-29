@@ -604,7 +604,7 @@ extension HubRepositoryIntake on HubRepository {
     }
     if (reason is Map && reason['code'] == 'day-close-refused') {
       return reason['cause'] == 'missing'
-          ? '消す明日へのひとことが見当たりませんでした。別の端末で締め直したか、既に消してあります。'
+          ? '消す「明日の自分へ」が見当たりませんでした。別の端末で締め直したか、既に消してあります。'
           : '締める日は、今日から$dayCloseBackDays日前までの日を選んでください。';
     }
     if (reason is Map && reason['code'] == 'person-overlap') {
@@ -646,8 +646,8 @@ extension HubRepositoryIntake on HubRepository {
     }
     if (reason is Map && reason['code'] == 'policy-review-refused') {
       return switch (reason['cause']) {
-        'changed' => '確かめた後に方針の内容が変わっていました。再読込して、採用履歴で確かめ直してください。',
-        'inactive' => 'この方針はもう有効ではありませんでした（適用停止・置き換えなど）。再読込して確かめてください。',
+        'changed' => '確かめた後に方針の内容が変わっていました。再読込して、「確認」の「いま有効な方針」で確かめ直してください。',
+        'inactive' => 'この方針はもう有効ではありませんでした（使うのをやめた・置き換えたなど）。再読込して確かめてください。',
         _ => '確かめた方針が見つかりませんでした。同期を確認してください。',
       };
     }
@@ -665,7 +665,7 @@ extension HubRepositoryIntake on HubRepository {
     if (reason is Map && reason['code'] == 'revisit-refused') {
       // 本体のrevisitMessageと同じ文。
       return switch (reason['cause']) {
-        'kind' => 'また読む日を付けられるのはメモと作業要約だけです（次の一手には見直す日を使ってください）。',
+        'kind' => 'また読む日を付けられるのはメモと、AIの作業の記録だけです（次の一手には見直す日を使ってください）。',
         'unchanged' => 'この記録に外す読み返しの予約はありません。',
         _ => 'また読む日を付ける記録が見つかりません。同期してから、記録を確かめ直してください。',
       };
@@ -674,7 +674,7 @@ extension HubRepositoryIntake on HubRepository {
       // 本体のexcerptMessageと同じ文。
       return switch (reason['cause']) {
         'missing' => '抜き書きする記録が見つかりません。同期してから、記録を確かめ直してください。',
-        'kind' => '抜き書きにできるのはメモと作業要約だけです。',
+        'kind' => '抜き書きにできるのはメモと、AIの作業の記録だけです。',
         'not-found' => '選んだ文が記録の本文に見つかりません。記録が訂正された可能性があります。再読込して、本文から選び直してください。',
         'duplicate' => 'この記録から同じ文を既に抜き書きしています。',
         'project' => '指定したプロジェクトがありません。同期してから、プロジェクトを選び直してください。',
@@ -700,19 +700,19 @@ extension HubRepositoryIntake on HubRepository {
     if (reason is Map && reason['code'] == 'decision-check-refused') {
       // 本体のdecisionCheckMessageと同じ文。
       return switch (reason['cause']) {
-        'target' => '答え合わせの日を付けられるのは、プロジェクトの未解決を解決にするときだけです。',
+        'target' => '答え合わせの日を付けられるのは、プロジェクトの「まだ決めていないこと」を解決にするときだけです。',
         'date' => '答え合わせの日は、明日から$decisionCheckMaxDays日以内の日にしてください。',
         'missing' => 'この解決には答え合わせの日が付いていません。同期して今の記録を確かめてください。',
         'answered' => 'この答え合わせはもう答えています。別の端末で答えた可能性があります。',
-        'reopened' => 'この項目は未解決に戻したため、次に確かめる日へは延ばせません（よかった・まずかった は残せます）。',
+        'reopened' => 'この項目は元に戻したため、次に確かめる日へは延ばせません（よかった・まずかった は残せます）。',
         _ => '「まだ分からない」には次に確かめる日を付け、ほかの答えには日を付けないでください。',
       };
     }
     if (reason is Map && reason['code'] == 'decision-mark-refused') {
       // 本体のdecisionMarkMessageと同じ文。
       return switch (reason['cause']) {
-        'reopened' => 'この項目は未解決に戻しています。もう一度解決にしてから、決めたことに入れてください。',
-        _ => 'この未解決を解決にした記録が見つかりません。同期して決めたことの一覧を確かめてください。',
+        'reopened' => 'この項目は元に戻しています。もう一度解決にしてから、決めたことに入れてください。',
+        _ => 'この問いを解決にした記録が見つかりません。同期して決めたことの一覧を確かめてください。',
       };
     }
     if (reason is Map && reason['code'] == 'memo-split-refused') {
@@ -731,13 +731,13 @@ extension HubRepositoryIntake on HubRepository {
     if (reason is Map && reason['code'] == 'resume-date-refused') {
       // 本体のprojectResumeMessageと同じ文。
       final days = reason['max_days'];
-      return '再開を考える日は、決めた日の翌日から${days is int ? days : projectResumeMaxDays}日以内の日にしてください。日を選び直して、もう一度操作してください。';
+      return 'また始めるかを考える日は、決めた日の翌日から${days is int ? days : projectResumeMaxDays}日以内の日にしてください。日を選び直して、もう一度操作してください。';
     }
     if (reason is Map && reason['code'] == 'options-refused') {
       // 本体のitemOptionsMessageと同じ文。
       return switch (reason['cause']) {
-        'not-open' => '選択肢を並べられるのは「未解決」の項目だけです。次の一手は、そのまま進めるか完了にしてください。',
-        'unassigned' => 'プロジェクト未定の行には選択肢を並べられません。プロジェクトに移してから、その未解決に並べてください。',
+        'not-open' => '選択肢を並べられるのは「まだ決めていないこと」の項目だけです。次の一手は、そのまま進めるか完了にしてください。',
+        'unassigned' => 'プロジェクト未定の行には選択肢を並べられません。プロジェクトに移してから、その「まだ決めていないこと」に並べてください。',
         'no-options' => 'この項目には選択肢が並んでいません。同期して今の項目を確かめてください。',
         'choice-missing' => '選んだ選択肢が、今の並びにありません。別の端末などで選択肢が直された可能性があります。同期して今の選択肢から選び直してください。',
         _ => '選んだ選択肢を添えられるのは、解決にするときだけです。',
@@ -750,7 +750,7 @@ extension HubRepositoryIntake on HubRepository {
         'open' => 'この項目には、まだ答えていない質問があります。答えが付くまで次の質問は残せません。',
         'missing' => 'この項目にAIからの質問はありません。同期して今の項目を確かめてください。',
         'changed' => 'この質問は、別の質問に変わっています。同期して今の質問を確かめてください。',
-        _ => 'この質問にはもう答えています（取り下げられるのは、答えていない質問だけです）。',
+        _ => 'この質問にはもう答えています（取り消せるのは、答えていない質問だけです）。',
       };
     }
     if (reason is Map && reason['code'] == 'unfold-refused') {
@@ -758,7 +758,7 @@ extension HubRepositoryIntake on HubRepository {
       return switch (reason['cause']) {
         'project-missing' =>
           '分けようとした行のプロジェクトが見つかりません。同期して今のプロジェクトを確かめてから、もう一度操作してください。',
-        'event-conflict' => '同じ受付IDで別の行を分ける記録があります。保存と反映から依頼を確かめてください。',
+        'event-conflict' => '同じ受付IDで別の行を分ける記録があります。「反映待ち」から依頼を確かめてください。',
         _ => '分ける依頼を受け付けられませんでした。同期して今の行を確かめてください。',
       };
     }
@@ -767,7 +767,7 @@ extension HubRepositoryIntake on HubRepository {
         'secret' => referenceTitleSecretMessage,
         'split' =>
           'このメモは話ごとに分けている（または、分けるのをやめた）ので、資料にできません。今数えている方のメモを資料にするか、元のメモなら先に分けるのをやめてください。',
-        'kind' => '資料にできるのはメモと作業要約だけです（本人が追加した行動と訂正は資料にできません）。',
+        'kind' => '資料にできるのはメモと、AIの作業の記録だけです（自分で足したやることと訂正は資料にできません）。',
         _ => '資料にするメモが見つかりませんでした。同期してから、メモを確かめ直してください。',
       };
     }

@@ -50,7 +50,7 @@ extension HubRepositoryFolds on HubRepository {
         _outstandingUnfolds['$scope/$key'] = item.id;
       }
       if (item.state == 'accepted') {
-        item.detail = 'Mac miniが受け取りました。確認待ちの一覧が更新されると、候補が確認待ちへ戻ります。';
+        item.detail = 'Mac miniが受け取りました。「確認」の一覧が更新されると、候補が「確認」へ戻ります。';
       }
       return;
     }

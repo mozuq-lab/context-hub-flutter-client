@@ -70,7 +70,7 @@ class _ResearchPanelState extends State<ResearchPanel> {
         context,
         result.saved
             ? '依頼を送りました。Mac miniの次のAI読み取りのときに調べ、下書きが同期で届きます。'
-            : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
       );
     } catch (e) {
       if (mounted) notice(context, HubController.message(e));
@@ -402,7 +402,7 @@ class _ResearchPanelState extends State<ResearchPanel> {
               '依頼を保存し、Mac miniが次のAI読み取りのときに、AIがWebを調べます（${how.isEmpty ? '' : '${how.join('・')}を使います。'}数分かかり、AIとWeb検索の利用料がかかります）。',
               '依頼の文（秘密情報らしい文字列は伏せ字）はWeb検索にも使われます。人の名前や社外秘の内容は書かないでください。',
               if (useRecords)
-                'Webを調べた後、依頼に近いメモと作業要約を伏せ字にし、道具を持たないAIで下書きと突き合わせます（記録はWebを調べるAIには渡しません）。',
+                'Webを調べた後、依頼に近いメモとAIの作業の記録を伏せ字にし、道具を持たないAIで下書きと突き合わせます（記録はWebを調べるAIには渡しません）。',
               features.references
                   ? '下書きはメモになりません。直して「資料として保存」したときだけ資料棚に載ります。'
                   : '下書きはメモになりません。直して保存したときだけメモになります。',

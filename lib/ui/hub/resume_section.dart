@@ -35,7 +35,9 @@ extension HubProjectResume on HubViewState {
         // 日を決めていないまま見直すときは、日付のない「そのまま」と同じ依頼にする。
         resume: choice.on == null && e.resumeOn == null ? null : choice,
       ),
-      choice.on == null ? '見直した日を依頼しました。' : '次に再開を考える日（${choice.on}）を依頼しました。',
+      choice.on == null
+          ? '見直した日を依頼しました。'
+          : '次にまた始めるかを考える日（${choice.on}）を依頼しました。',
     );
   }
 
@@ -60,7 +62,7 @@ extension HubProjectResume on HubViewState {
           const SizedBox(height: 2),
           Text(
             [
-              '再開を考える日 ${e.resumeOn}${late > 0 ? '（$late日過ぎています）' : ''}',
+              'また始めるかを考える日 ${e.resumeOn}${late > 0 ? '（$late日過ぎています）' : ''}',
               if (e.since != null) '${e.since}から休止',
             ].join(' · '),
             style: const TextStyle(fontSize: 12),
@@ -78,7 +80,7 @@ extension HubProjectResume on HubViewState {
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
-                '望む結果: ${project.outcomeLines.join(' / ')}',
+                'どうなったら終わりか: ${project.outcomeLines.join(' / ')}',
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 13),
@@ -127,7 +129,7 @@ extension HubProjectResume on HubViewState {
     final total = repo.somedayEntries.length,
         dated = repo.somedayEntries.where((e) => e.resumeOn != null).length;
     if (dated == 0) return '「いつかやる」の$total件は、すべて$days日以内に見直しています。';
-    return '「いつかやる」の$total件に、$days日以上見直していないものはありません（再開を考える日を決めたプロジェクト$dated件は数えていません）。';
+    return '「いつかやる」の$total件に、$days日以上見直していないものはありません（また始めるかを考える日を決めたプロジェクト$dated件は数えていません）。';
   }
 
   /// 休止中のプロジェクトの画面に出す、再開を考える日と「決める・変える」。
@@ -146,7 +148,7 @@ extension HubProjectResume on HubViewState {
           spacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text('再開を考える日: ${on ?? '決めていません'}'),
+            Text('また始めるかを考える日: ${on ?? '決めていません'}'),
             if (pending)
               Text('依頼済み（反映待ち）', style: noteStyle(context))
             else if (editable && supported)

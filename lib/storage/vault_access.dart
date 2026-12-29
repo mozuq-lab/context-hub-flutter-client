@@ -93,7 +93,7 @@ abstract class VaultAccess {
     VaultLocation location,
     String requestId,
     String expectedSha256,
-  ) => throw UnsupportedError('この端末では依頼を取り下げられません。');
+  ) => throw UnsupportedError('この端末では依頼を取り消せません。');
   Future<List<String>> listJournals();
   Future<void> openExternal(String url);
 
@@ -302,7 +302,7 @@ class NativeVaultAccess implements VaultAccess {
   ) async {
     if (!RegExp(r'^REQ-[a-f0-9]{32}$').hasMatch(requestId) ||
         !RegExp(r'^[a-f0-9]{64}$').hasMatch(expectedSha256)) {
-      throw const FormatException('取り下げる依頼を確かめられません。');
+      throw const FormatException('取り消す依頼を確かめられません。');
     }
     final result = await channel.invokeMethod<String>('withdrawRequest', {
       'handle': location.handle,
@@ -310,7 +310,7 @@ class NativeVaultAccess implements VaultAccess {
       'sha256': expectedSha256,
     });
     if (!const ['withdrawn', 'missing', 'changed', 'started'].contains(result)) {
-      throw const FormatException('取り下げの結果を確かめられません。');
+      throw const FormatException('取り消しの結果を確かめられません。');
     }
     return result!;
   }

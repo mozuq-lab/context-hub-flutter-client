@@ -271,9 +271,13 @@ class NowItemRef {
   bool get excluded => resolutionId != null && exclusionReason != null;
   bool get scheduled => due != null || reviewAfter != null;
 
-  /// 本体のNOWの行と同じ表示文（views.tsのplainと同じ置換）。
+  /// 本体のNOWの行と同じ表示文（views.tsのplainと同じ置換）。NOWの本文と照らし合わせるときと、ウィジェットに渡すときに使う。
   String get display =>
       '$label${text.replaceAll(RegExp(r'[\r\n]+'), ' ').replaceAll('<!--', '&lt;!--')}';
+
+  /// 画面に出す文。区分の語（「本人が追加: 」など）を付けず、強調やリンクの印と改行を除いた1行。
+  String get shown =>
+      plainInline(text.replaceAll(RegExp(r'[\r\n]+'), ' '));
 }
 
 /// 本体のitem-effortsと同じ、本人が付ける手間の目安。quick: 15分ほど / hour: 1時間ほど / half-day: 半日以上。
@@ -679,7 +683,7 @@ int waitingDays(String since, String today) {
 String waitingLabel(NowItemRef item, String today) => !item.waiting
     ? ''
     : [
-        '連絡待ち',
+        '返事待ち',
         if (item.waitingWho case final who?) '相手: $who',
         '頼んでから${waitingDays(item.waitingSince!, today)}日',
       ].join('・');

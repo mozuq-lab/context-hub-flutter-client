@@ -200,14 +200,14 @@ extension HubNextAdd on HubViewState {
     final field = drafts.of(vault), text = field.text.trim();
     if (text.isEmpty || drafts.saving(vault)) return;
     if (c.pending.isNotEmpty) {
-      notice(context, '保存確認待ちの操作があります。保存と反映で確認してから追加してください。');
+      notice(context, '保存できたか確かめていない操作があります。「反映待ち」で確かめてから追加してください。');
       return;
     }
     if (!validActionText(text)) {
       notice(
         context,
         text.length > actionTextChars
-            ? '次の一手は$actionTextChars文字以内で書いてください。長いものは「メモを追加」に書けます。'
+            ? '次の一手は$actionTextChars文字以内で書いてください。長いものは「メモを書く」に書けます。'
             : '次の一手に使えない文字が入っています。書き直してください。',
       );
       return;
@@ -244,7 +244,7 @@ extension HubNextAdd on HubViewState {
         // 足したのは切り替える前のVaultなので、いまのVaultの上に「取り消す」は出さない。
         notice(
           root,
-          '「${clip(texts.single, 40)}」は、切り替える前のVaultに足しました。取り消すときは、元のVaultを開いて「保存と反映」から取り下げてください。',
+          '「${clip(texts.single, 40)}」は、切り替える前のVaultに足しました。取り消すときは、元のVaultを開いて「反映待ち」から取り消してください。',
         );
       } else if (result.last.saved) {
         requestNotice(

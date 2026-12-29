@@ -224,7 +224,7 @@ extension HubPromiseDelegation on HubViewState {
   Future<void> promiseClear(String scope, NowItemRef item) async {
     if (!await confirmAction(
           '頼まれたことから外す',
-          '${item.display}\n\n「頼まれたこと」の印を外すよう依頼します。項目は残ります。返した場合は、外さずに「${item.section == 'next' ? '完了にする' : '解決にする'}」を使うと、人の画面に「返したこと」として残ります。',
+          '${item.shown}\n\n「頼まれたこと」の印を外すよう依頼します。項目は残ります。返した場合は、外さずに「${item.section == 'next' ? '完了にする' : '解決にする'}」を使うと、人の画面に「返したこと」として残ります。',
           '外す',
         ) ||
         !mounted) {
@@ -298,7 +298,7 @@ extension HubPromiseDelegation on HubViewState {
   Future<void> delegateClear(String scope, NowItemRef item) async {
     if (!await confirmAction(
           'AIに任せるのをやめる',
-          '${item.display}\n\n「AIに任せる」の印を外し、ふつうの${item.section == 'next' ? '次の一手' : '未解決'}に戻すよう依頼します。済んだ場合は、外さずに「${item.section == 'next' ? '完了にする' : '解決にする'}」を使ってください。',
+          '${item.shown}\n\n「AIに任せる」の印を外し、ふつうの${item.section == 'next' ? '次の一手' : 'まだ決めていないこと'}に戻すよう依頼します。済んだ場合は、外さずに「${item.section == 'next' ? '完了にする' : '解決にする'}」を使ってください。',
           '印を外す',
         ) ||
         !mounted) {
@@ -374,7 +374,7 @@ extension HubPromiseDelegation on HubViewState {
         for (final (:scope, :item) in items)
           ListTile(
             key: Key('person-promised-${item.key.substring(0, 12)}'),
-            title: Text(item.display),
+            title: Text(item.shown),
             subtitle: Text('${_placeOf(scope)}・${promiseDetail(item, today)}'),
             onTap: () => openItemDetail(scope, item),
             trailing: TextButton(

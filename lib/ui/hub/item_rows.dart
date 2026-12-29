@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
 import '../../core/models.dart';
-import '../../core/parser.dart' show clip;
+import '../../core/parser.dart' show clip, plainInline;
 import '../../core/repository.dart';
 import '../labels.dart';
 import '../look/buttons.dart';
@@ -94,7 +94,7 @@ extension HubItemRows on HubViewState {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(action.display, style: const TextStyle(fontSize: 15)),
+        Text(plainInline(action.text), style: const TextStyle(fontSize: 15)),
         Text(
           [
             '反映待ち（${intakeStateLabel(action.state)}）',
@@ -235,7 +235,7 @@ extension HubItemRows on HubViewState {
       if (o.waitPending)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Text('連絡待ちを依頼済み（反映待ち）', style: noteStyle(context)),
+          child: Text('返事待ちを依頼済み（反映待ち）', style: noteStyle(context)),
         ),
       if (o.somedayPending)
         Padding(
@@ -414,7 +414,7 @@ extension HubItemRows on HubViewState {
           ItemOp.stopRepeating,
           key: Key('resolve-$tag'),
           run: () => reportItem(project, item, 'resolve'),
-          label: '定例をやめる',
+          label: '繰り返しをやめる',
         ),
       if (o.from case final from?)
         ItemAction(
@@ -424,7 +424,7 @@ extension HubItemRows on HubViewState {
           ),
           enabled: !c.composing,
           run: () => addAction(project: project, from: from),
-          label: 'やることに確定',
+          label: 'やることにする',
         ),
       if (o.movable)
         ItemAction(
@@ -438,7 +438,7 @@ extension HubItemRows on HubViewState {
         ItemOp.exclude,
         key: Key('exclude-$tag'),
         run: () => excludeItem(project, item),
-        label: '誤りとして外す',
+        label: item.section == 'open' ? '決めなくてよい' : 'もうやらない',
       ),
     ];
   }
@@ -559,7 +559,7 @@ extension HubItemRows on HubViewState {
                         ? null
                         : () => addAction(project: project, from: from),
                     icon: const Icon(Icons.person_add_alt, size: 15),
-                    label: const Text('やることに確定'),
+                    label: const Text('やることにする'),
                   ),
               for (final id in entry.references)
                 sourceLink(

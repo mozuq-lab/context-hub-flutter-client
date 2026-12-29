@@ -165,7 +165,7 @@ extension HubNextRow on HubViewState {
             : Key(
                 'take-action-${digest('${source.inputId}\n${source.text}').substring(0, 12)}',
               ),
-        label: 'やることに確定',
+        label: 'やることにする',
         run: unsure || c.composing ? null : () => takeCandidate(row),
       );
     }
@@ -266,7 +266,7 @@ extension HubNextRow on HubViewState {
         wide: true,
       );
     }
-    if (item != null && blockedItem(repo, item)) return say('先待ち');
+    if (item != null && blockedItem(repo, item)) return say('順番待ち');
     if (item != null &&
         scheduleBucket(item.due, item.reviewAfter, today).hidden) {
       return say('${nextDate(item.reviewAfter!, today)}に見直す', wide: true);
@@ -346,11 +346,11 @@ extension HubNextRow on HubViewState {
     final item = row.item;
     if (item?.delegated ?? false) return 'AIに任せたこと';
     if (item?.action ?? row.pending != null) {
-      return row.question ? '自分で足した未解決' : '自分のやること';
+      return row.question ? '自分で足した、決めたいこと' : '自分のやること';
     }
     if (_summary(row)) return 'AIの要約（未確認）';
     if (item != null && item.label.startsWith('未確認')) return 'AIの推測（未確認）';
-    if (row.question) return 'AIが拾った未解決';
+    if (row.question) return 'AIが拾った、決めたいこと';
     final record = row.memoId == null ? null : repo.inputRecord(row.memoId!),
         name = row.candidate ? '候補' : '行';
     return record == null
@@ -370,7 +370,7 @@ extension HubNextRow on HubViewState {
     final label = (row.item?.label ?? '')
         .replaceFirst(RegExp(r'[:：]\s*$'), '')
         .trim();
-    return label == '未解決' ? null : label.nullIfEmpty;
+    return label == 'まだ決めていないこと' ? null : label.nullIfEmpty;
   }
 
   /// 行の読み上げ。文に続けて、見えているものと同じ中身（種類・送った依頼・状態・プロジェクト・日付・添えた語・もとのメモ）を並べる。
@@ -389,7 +389,7 @@ extension HubNextRow on HubViewState {
         leaving = nextLeaving(row) || round;
     return [
       row.shown,
-      if (row.candidate) 'AIが拾った候補' else if (row.question) '未解決',
+      if (row.candidate) 'AIが拾った候補' else if (row.question) 'まだ決めていないこと',
       if (item != null && nextReported(row))
         '${repo.itemRequestNameFor(item) ?? '完了'}を送りました'
       else if (round)
@@ -397,7 +397,7 @@ extension HubNextRow on HubViewState {
       if (fresh) '前に見てから増えた行',
       if (!leaving) ...[
         if (item?.progressing ?? false) '取りかかり中',
-        if (item?.waiting ?? false) '連絡待ち',
+        if (item?.waiting ?? false) '返事待ち',
         if (item?.delegated ?? false) 'AIに任せた',
       ],
       if (item != null && c.today.picked(item.key)) '今日の3つ',

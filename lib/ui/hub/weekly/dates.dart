@@ -95,10 +95,10 @@ extension HubWeeklyDates on HubViewState {
     // 続いていない定例。間隔を変える・やめる・そのままにするを決める。
     final lagging = weeklyLagging;
     if (lagging.isNotEmpty) {
-      body.add(weeklyHeading('続いていない定例', key: const Key('weekly-lagging')));
+      body.add(weeklyHeading('続いていない繰り返し', key: const Key('weekly-lagging')));
       body.add(
         const Text(
-          '直近の回で見送りが続いている・完了が少ない定例です。間隔を変えるか（「…」の「期日・見直す日」）、やめるか（「定例をやめる」）、このまま続けるかを決めてください。',
+          '直近の回で見送りが続いている・完了が少ない繰り返しです。間隔を変えるか（「…」の「期日・見直す日」）、やめるか（「繰り返しをやめる」）、このまま続けるかを決めてください。',
           style: TextStyle(fontSize: 12),
         ),
       );

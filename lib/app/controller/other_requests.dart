@@ -59,7 +59,7 @@ extension HubControllerOtherRequests on HubController {
           throw StateError('資料にするメモが見つかりません。同期してから、表示を確認してください。');
         }
         if (input.kind != 'memo' && input.kind != 'work-summary') {
-          throw StateError('資料にできるのはメモと作業要約だけです。');
+          throw StateError('資料にできるのはメモと、AIの作業の記録だけです。');
         }
         if (parsed.referenceRequestIdFor(inputId) != null) {
           throw StateError('この資料への依頼が反映待ちです。資料棚に反映されてから、もう一度操作してください。');
@@ -113,7 +113,7 @@ extension HubControllerOtherRequests on HubController {
           throw StateError('人の定義が変更されています。表示を確認してから操作してください。');
         }
         if (parsed.personRequestIdFor(personId) != null) {
-          throw StateError('この人への依頼が反映待ちです。保存と反映を確認してください。');
+          throw StateError('この人への依頼が反映待ちです。「反映待ち」で確かめてください。');
         }
       }
       if (draft != null) {
@@ -160,7 +160,7 @@ extension HubControllerOtherRequests on HubController {
     }
     final operationId = ownRequests[requestId];
     if (operationId == null || !access.withdrawSupported) {
-      throw StateError('この端末から保存した依頼だけを取り下げられます。');
+      throw StateError('この端末から保存した依頼だけを取り消せます。');
     }
     saving = true;
     _changed();
@@ -171,7 +171,7 @@ extension HubControllerOtherRequests on HubController {
       _changed();
       final status = fresh.intake.where((s) => s.id == requestId).firstOrNull;
       if (status == null) {
-        throw StateError('依頼が見つかりません。既に取り下げたか、同期で消えた可能性があります。');
+        throw StateError('依頼が見つかりません。既に取り消したか、同期で消えた可能性があります。');
       }
       if (!const ['waiting', 'rejected'].contains(status.state)) {
         // 食い違い・新しい形式の受付は、反映を確かめられないので、受け取られた依頼とは分ける。
@@ -218,14 +218,14 @@ extension HubControllerOtherRequests on HubController {
 
   /// 項目を外す報告が反映されたら、「未解決に戻す」を案内する。
   void offerReopenWhenReflected(
-    ({String scope, String itemKey, String display}) item,
+    ({String scope, String itemKey, String shown}) item,
   ) => _reopenOffer = item;
 
   /// 「未解決に戻す」の案内のために、反映を待っている項目があるか。
   bool get hasReopenOffer => _reopenOffer != null;
 
   /// 反映を待っていた項目が片付いていれば待つのをやめ、戻せるなら返す。
-  ({String scope, String itemKey, String display})? takeReopenOffer() {
+  ({String scope, String itemKey, String shown})? takeReopenOffer() {
     final offer = _reopenOffer;
     if (offer == null) return null;
     final item = settledItem(offer.scope, offer.itemKey);
@@ -270,7 +270,7 @@ extension HubControllerOtherRequests on HubController {
     return _confirmedRequest(
       (parsed) {
         if (!parsed.intakeFeatures.ask) {
-          throw StateError('今は「記録に聞く」を使えません。Mac miniの本体を更新するか、この機能をオンにしてください。');
+          throw StateError('今は「AIに聞く」を使えません。Mac miniの本体を更新するか、この機能をオンにしてください。');
         }
         if (project != null && !parsed.projects.containsKey(project)) {
           throw StateError('プロジェクトが見つかりません。選び直してください。');
@@ -330,10 +330,10 @@ extension HubControllerOtherRequests on HubController {
           throw StateError('現状が更新されています。表示を確認してから操作してください。');
         }
         if (parsed.itemRequestIdFor(itemKey) != null) {
-          throw StateError('この項目は完了・解決を報告済みです。保存と反映を確認してください。');
+          throw StateError('この項目は完了・解決を報告済みです。「反映待ち」で確かめてください。');
         }
         if (parsed.hintDismissRequestIdFor(itemKey, inputId) != null) {
-          throw StateError('この候補は見送り済みです。保存と反映を確認してください。');
+          throw StateError('この候補は見送り済みです。「反映待ち」で確かめてください。');
         }
         item = found;
         return 'hint/$projectId/$itemKey/$inputId';
@@ -362,7 +362,7 @@ extension HubControllerOtherRequests on HubController {
             throw StateError('現状が更新されています。表示を確認してから操作してください。');
           }
           if (parsed.unfoldRequestIdFor(scope, key) != null) {
-            throw StateError('この行は分ける依頼をしています。保存と反映を確認してください。');
+            throw StateError('この行は分ける依頼をしています。「反映待ち」で確かめてください。');
           }
           return 'unfold/$scope/$key';
         },
@@ -394,7 +394,7 @@ extension HubControllerOtherRequests on HubController {
                 .firstOrNull;
         if (parsed.waitReplyDismissRequestIdFor(scope, itemKey, inputId) !=
             null) {
-          throw StateError('この候補は「違う」を依頼済みです。保存と反映を確認してください。');
+          throw StateError('この候補は「違う」を依頼済みです。「反映待ち」で確かめてください。');
         }
         if (found == null ||
             parsed.waitReplyFor(scope, found)?.inputId != inputId) {
@@ -421,7 +421,7 @@ extension HubControllerOtherRequests on HubController {
           throw StateError('現状が更新されています。表示を確認してから操作してください。');
         }
         if (parsed.conflictRequestIdFor(projectId) != null) {
-          throw StateError('生成版に戻す依頼は送信済みです。保存と反映を確認してください。');
+          throw StateError('生成版に戻す依頼は送信済みです。「反映待ち」で確かめてください。');
         }
         project = found!;
         return 'conflict-resolve/$projectId/$expectedHash';
@@ -465,7 +465,7 @@ extension HubControllerOtherRequests on HubController {
           throw StateError('似ているアイデアの一覧が更新されています。表示を確認してから操作してください。');
         }
         if (parsed.ideaLinkRequestIdFor(a, b) != null) {
-          throw StateError('この組は依頼済みです。保存と反映を確認してください。');
+          throw StateError('この組は依頼済みです。「反映待ち」で確かめてください。');
         }
         final ra = parsed.ideaRecord(a), rb = parsed.ideaRecord(b);
         if (ra == null || rb == null) {
@@ -525,7 +525,7 @@ extension HubControllerOtherRequests on HubController {
           throw StateError('下書きが更新されています。表示を確認してから操作してください。');
         }
         if (parsed.draftRequestIdFor(draftId) != null) {
-          throw StateError('この下書きは操作済みです。保存と反映を確認してください。');
+          throw StateError('この下書きは操作済みです。「反映待ち」で確かめてください。');
         }
         draft = found;
         return 'git-draft-dismiss/$draftId/$expectedHash';
@@ -566,10 +566,10 @@ extension HubControllerOtherRequests on HubController {
           throw StateError('記録が見つかりません。同期してから、表示を確認してください。');
         }
         if (input.kind != 'memo' && input.kind != 'work-summary') {
-          throw StateError('読み返す日を付けられるのはメモと作業要約だけです。');
+          throw StateError('読み返す日を付けられるのはメモと、AIの作業の記録だけです。');
         }
         if (parsed.revisitRequestIdFor(root) != null) {
-          throw StateError('この記録の読み返しの依頼が反映待ちです。保存と反映を確認してください。');
+          throw StateError('この記録の読み返しの依頼が反映待ちです。「反映待ち」で確かめてください。');
         }
         final current = parsed.revisitOf(root);
         if (on == null && current == null) {

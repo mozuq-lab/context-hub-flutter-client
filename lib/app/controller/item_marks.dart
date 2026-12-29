@@ -390,7 +390,7 @@ extension HubControllerItemMarks on HubController {
           (action == 'move' ? !found.someday : found.someday),
       check: (parsed, found) {
         if (action == 'move' && found.waiting) {
-          throw StateError('連絡待ちの項目は「いつかやる」へ移せません。先に連絡待ちの印を外してください。');
+          throw StateError('返事待ちの項目は「いつかやる」へ移せません。先に返事待ちの印を外してください。');
         }
         if (action == 'move' && found.promised) {
           throw StateError(
@@ -457,7 +457,7 @@ extension HubControllerItemMarks on HubController {
           }
           HubController._refuseMerged(parsed, project);
           if (parsed.projectStatusRequestIdFor(targetId) != null) {
-            throw StateError('このプロジェクトの状態変更は依頼済みです。保存と反映を確認してください。');
+            throw StateError('このプロジェクトの状態変更は依頼済みです。「反映待ち」で確かめてください。');
           }
           if (resume != null) {
             HubController._checkResume(parsed, resume.on, today);
@@ -495,7 +495,7 @@ extension HubControllerItemMarks on HubController {
           throw StateError('今日すでに見直しています。');
         }
         if (parsed.somedayReviewRequestIdFor(target, targetId) != null) {
-          throw StateError('この「いつかやる」は依頼済みです。保存と反映を確認してください。');
+          throw StateError('この「いつかやる」は依頼済みです。「反映待ち」で確かめてください。');
         }
         return 'someday-review/$target/$targetId/$action/$today/${entry?.reviewed ?? '-'}${closed ? '/closed:${parsed.closedIdeas[targetId]!.on}' : ''}${resume != null ? '/resume:${entry?.resumeOn ?? '-'}' : ''}';
       },
@@ -530,10 +530,10 @@ extension HubControllerItemMarks on HubController {
         if (since == null
             ? !found.waiting
             : found.waitingSince == since && found.waitingWho == who) {
-          throw StateError('連絡待ちは変わっていません。');
+          throw StateError('返事待ちは変わっていません。');
         }
         if (since != null && found.someday) {
-          throw StateError('「いつかやる」の項目には連絡待ちの印を付けられません。先に元の欄へ戻してください。');
+          throw StateError('「いつかやる」の項目には返事待ちの印を付けられません。先に元の欄へ戻してください。');
         }
       },
       waitFor: (parsed) => parsed.somedayRequestIdFor(itemKey) != null
@@ -737,7 +737,7 @@ extension HubControllerItemMarks on HubController {
           throw StateError('この質問は、別の質問に変わっています。今の質問を確かめてください。');
         }
         if (answer == null && !question.open) {
-          throw StateError('取り下げられるのは、答えていない質問だけです。');
+          throw StateError('取り消せるのは、答えていない質問だけです。');
         }
         if (answer != null && question.answer == text) {
           throw StateError('答えは変わっていません。');
@@ -796,7 +796,7 @@ extension HubControllerItemMarks on HubController {
       },
       check: (parsed, found) {
         if (found.section != 'open') {
-          throw StateError('選択肢を並べられるのは「未解決」の項目だけです。');
+          throw StateError('選択肢を並べられるのは「まだ決めていないこと」の項目だけです。');
         }
         if (options == null
             ? !found.choosing
@@ -859,7 +859,7 @@ extension HubControllerItemMarks on HubController {
         }
         if (!adding) return;
         if (found.waiting) {
-          throw StateError('連絡待ちの項目は取りかかり中にできません。返事が来たら連絡待ちを外してください。');
+          throw StateError('返事待ちの項目は取りかかり中にできません。返事が来たら返事待ちを外してください。');
         }
         if (found.someday) {
           throw StateError('「いつかやる」の項目は取りかかり中にできません。先に元の欄へ戻してください。');
@@ -881,7 +881,7 @@ extension HubControllerItemMarks on HubController {
         if (adding &&
             (parsed.waitRequestIdFor(itemKey) != null ||
                 parsed.blocksRequestIdFor(itemKey) != null)) {
-          return 'この項目への連絡待ち・先に済ませることの依頼が反映されるまで待ってから依頼してください。';
+          return 'この項目への返事待ち・先に済ませることの依頼が反映されるまで待ってから依頼してください。';
         }
         return null;
       },
@@ -917,7 +917,7 @@ extension HubControllerItemMarks on HubController {
       check: (parsed, found) {
         if (found.due != seenDue) {
           throw StateError(
-            'この定例の期日が変わっていました（ほかの端末で片付けたときなど）。新しい期日を確かめてから、もう一度押してください。',
+            'この繰り返しの期日が変わっていました（ほかの端末で片付けたときなど）。新しい期日を確かめてから、もう一度押してください。',
           );
         }
       },

@@ -40,7 +40,7 @@ extension HubControllerExcerptsMetrics on HubController {
           throw StateError('記録が見つかりません。同期してから、表示を確認してください。');
         }
         if (input.kind != 'memo' && input.kind != 'work-summary') {
-          throw StateError('抜き書きにできるのはメモと作業要約だけです。');
+          throw StateError('抜き書きにできるのはメモと、AIの作業の記録だけです。');
         }
         final latest = parsed.correctionChainOf(input.id)?.last ?? input;
         if (!quoteIn(latest.body, text) && !quoteIn(input.body, text)) {
@@ -56,7 +56,7 @@ extension HubControllerExcerptsMetrics on HubController {
         if (parsed
             .pendingExcerptQuotesFor(root)
             .contains(collapseSpaces(text))) {
-          throw StateError('この記録から同じ文を抜き書きする依頼が反映待ちです。保存と反映を確認してください。');
+          throw StateError('この記録から同じ文を抜き書きする依頼が反映待ちです。「反映待ち」で確かめてください。');
         }
         if (project != null && !parsed.projects.containsKey(project)) {
           throw StateError('プロジェクトが見つかりません。表示を確認してから操作してください。');
@@ -85,7 +85,7 @@ extension HubControllerExcerptsMetrics on HubController {
             throw StateError('Mac miniの本体が抜き書きに対応していません。本体を更新してください。');
           }
           if (parsed.excerptRemovalRequestIdFor(excerptId) != null) {
-            throw StateError('この抜き書きを外す依頼が反映待ちです。保存と反映を確認してください。');
+            throw StateError('この抜き書きを外す依頼が反映待ちです。「反映待ち」で確かめてください。');
           }
           if (!parsed.excerptEntries().entries.any(
             (e) => e.excerpt.id == excerptId,
@@ -132,7 +132,7 @@ extension HubControllerExcerptsMetrics on HubController {
           throw StateError('数字が別の端末などで変わっています。表示を確認してから操作してください。');
         }
         if (parsed.metricsRequestIdFor(projectId) != null) {
-          throw StateError('このプロジェクトの数字の依頼が反映待ちです。保存と反映を確認してください。');
+          throw StateError('このプロジェクトの数字の依頼が反映待ちです。「反映待ち」で確かめてください。');
         }
         // 値の依頼が反映される前に数字を外すと、値が断られることがある。
         if ((current?.metrics ?? const <Metric>[]).any(
@@ -231,7 +231,7 @@ extension HubControllerExcerptsMetrics on HubController {
         }
         if (parsed.metricsRequestIdFor(projectId) != null ||
             parsed.metricValueRequestIdFor(metricId) != null) {
-          throw StateError('この数字の依頼が反映待ちです。保存と反映を確認してください。');
+          throw StateError('この数字の依頼が反映待ちです。「反映待ち」で確かめてください。');
         }
         final current = parsed.metricValueOn(metricId, on);
         if (value == null && current == null) {

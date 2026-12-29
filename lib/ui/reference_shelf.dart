@@ -434,7 +434,7 @@ Future<void> sendReferenceMark(
         context,
         result.saved
             ? '$done Mac miniが受け取った後の資料棚の作り直しで反映されます。'
-            : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
       );
     }
   } catch (e) {

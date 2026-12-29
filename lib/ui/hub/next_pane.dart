@@ -529,7 +529,7 @@ extension HubNextPane on HubViewState {
               key: Key('unassigned-creating-${nextTag(row)}'),
             )
           else if (!item.action && repo.takenOver(item.inputId, item.text))
-            line('やることに確定しました（反映待ち）'),
+            line('やることにしました（反映待ち）'),
       ],
     ];
     return lines.isEmpty ? null : nextStack(lines, gap: 4);
@@ -599,7 +599,7 @@ extension HubNextPane on HubViewState {
                     onPressed: blocked || c.composing || source == null
                         ? null
                         : () => takeCandidate(row, chosen: true),
-                    child: const Text('やることに確定'),
+                    child: const Text('やることにする'),
                   ),
                   if (item != null)
                     OutlinedButton(
@@ -641,7 +641,7 @@ extension HubNextPane on HubViewState {
           )
         else if (item == null)
           Text(
-            'AIの提案の行です。本体に外す操作がないので、いまは「やることに確定」だけができます。',
+            'この候補には、本体にまだ外す操作がありません。いまは「やることにする」だけができます。',
             key: const Key('pane-proposal'),
             style: look.noteStyle,
           )
@@ -827,7 +827,7 @@ extension HubNextPane on HubViewState {
         if (item.repeating)
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
-            child: Text('定例の期日と繰り返しは、日を選ぶ画面で変えます。', style: look.noteStyle),
+            child: Text('繰り返すものの期日と間隔は、日を選ぶ画面で変えます。', style: look.noteStyle),
           )
         else
           Wrap(
@@ -936,13 +936,13 @@ extension HubNextPane on HubViewState {
               ItemAction(
                 ItemOp.stopRepeating,
                 key: Key('unassigned-resolve-$tag'),
-                label: '定例をやめる',
+                label: '繰り返しをやめる',
                 run: () => reportUnassigned(item, 'resolve'),
               ),
             ItemAction(
               ItemOp.exclude,
               key: Key('unassigned-reject-$tag'),
-              label: '却下',
+              label: row.question ? '決めなくてよい' : 'もうやらない',
               run: () => reportUnassigned(item, 'exclude'),
             ),
           ],

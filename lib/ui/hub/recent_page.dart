@@ -112,7 +112,7 @@ extension HubRecents on HubViewState {
                   .firstOrNull;
         if (item == null) return null;
         return (
-          note: item.resolved ? '片付けた項目' : null,
+          note: item.resolved ? '片付けたこと' : null,
           open: () => openItemDetail(split!.scope, item),
         );
       case 'day':

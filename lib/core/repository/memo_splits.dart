@@ -127,12 +127,12 @@ extension HubRepositoryMemoSplits on HubRepository {
   }
 
   List<String> _markNames(NowItemRef i) => [
-    if (i.resolutionId != null) '完了・却下',
+    if (i.resolutionId != null) '完了・もうやらない',
     if (i.scheduleId != null) '期日・見直す日',
     if (i.effort != null) '手間の目安',
     if (i.contexts.isNotEmpty) '場所・道具の札',
     if (i.references.isNotEmpty) '添えた資料',
-    if (i.waitingId != null) '連絡待ち',
+    if (i.waitingId != null) '返事待ち',
     if (i.agendaId != null) '次に話すこと',
     if (i.promiseId != null) '頼まれたこと',
     if (i.delegationId != null) 'AIに任せる',

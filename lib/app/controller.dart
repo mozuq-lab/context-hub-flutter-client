@@ -282,7 +282,7 @@ class HubController extends ChangeNotifier {
 
   /// 完了・解決・外す報告を取り消そうとしたが、Mac miniが既に受け取っていて、反映を待っている項目（最後の1件だけ）。
   /// 反映されたら「未解決に戻す」を案内する。アプリを開いている間だけ覚える。
-  ({String scope, String itemKey, String display})? _reopenOffer;
+  ({String scope, String itemKey, String shown})? _reopenOffer;
 
   /// 未解決に足して、反映を待っている問い（最後の1件だけ）。載ったら「選択肢を並べる」を案内する。アプリを開いている間だけ覚える。
   ({String projectId, String requestId})? _optionsOffer;
@@ -783,10 +783,10 @@ class HubController extends ChangeNotifier {
   static void _checkResume(HubRepository parsed, String? on, String today) {
     final limits = parsed.intakeFeatures.resumeLimits;
     if (!parsed.intakeFeatures.projectResume || limits == null) {
-      throw StateError('Mac miniの本体が「再開を考える日」に対応していません。本体を更新してください。');
+      throw StateError('Mac miniの本体が「また始めるかを考える日」に対応していません。本体を更新してください。');
     }
     if (on != null && !projectResumeDateAllowed(on, today, limits.maxDays)) {
-      throw StateError('再開を考える日は、明日から${limits.maxDays}日以内の日にしてください。');
+      throw StateError('また始めるかを考える日は、明日から${limits.maxDays}日以内の日にしてください。');
     }
   }
 

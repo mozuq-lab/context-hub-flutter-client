@@ -79,7 +79,7 @@ DueNotice? dueNotice(List<DueItem> items, String today) {
     today,
     '期日の来た項目が${items.length}件あります',
     '${parts.join(' · ')}'
-        '${open > 0 ? '（うち未解決の欄に$open件）' : ''}'
+        '${open > 0 ? '（うち「まだ決めていないこと」の欄に$open件）' : ''}'
         '。この端末に同期済みの内容です',
   );
 }

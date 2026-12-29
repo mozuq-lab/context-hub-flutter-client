@@ -149,7 +149,7 @@ extension HubProjectPage on HubViewState {
             key: const Key('project-outcome-edit'),
             onPressed: editable ? () => changeDefinition(project) : null,
             icon: const Icon(Icons.edit_outlined, size: 16),
-            label: Text(lines.isEmpty ? '望む結果を書く' : '望む結果を直す'),
+            label: Text(lines.isEmpty ? 'どうなったら終わりかを書く' : 'どうなったら終わりかを直す'),
           )
         : null;
     // 書いていないときは1行だけにし、画面の先頭を大きく押し下げない。
@@ -162,7 +162,7 @@ extension HubProjectPage on HubViewState {
           spacing: 4,
           children: [
             Text(
-              '望む結果（何をもって完了か）: 未記入',
+              'どうなったら終わりか: 未記入',
               key: const Key('project-outcome-empty'),
               style: inlineLabelStyle(context),
             ),
@@ -181,7 +181,7 @@ extension HubProjectPage on HubViewState {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '望む結果（何をもって完了か）',
+                'どうなったら終わりか',
                 style: Theme.of(context).textTheme.labelLarge,
               ),
               const SizedBox(height: 4),
@@ -293,7 +293,7 @@ extension HubProjectPage on HubViewState {
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: NoticeBox(
-            '最終根拠から$projectStaleDays日を超えて新しい入力がなく、その間に定例の完了もありません。再開するか、休止・完了にするかを判断してください。${project.outcomeLines.isEmpty ? '' : '\n望む結果: ${project.outcomeLines.join(' / ')}'}',
+            '最終根拠から$projectStaleDays日を超えて新しい入力がなく、その間に繰り返しの完了もありません。再開するか、休み・完了にするかを判断してください。${project.outcomeLines.isEmpty ? '' : '\nどうなったら終わりか: ${project.outcomeLines.join(' / ')}'}',
             key: const Key('project-stale'),
           ),
         ),
@@ -379,7 +379,7 @@ extension HubProjectPage on HubViewState {
         const Padding(
           padding: EdgeInsets.only(bottom: 10),
           child: NoticeBox(
-            '呼び名とキーワード（または望む結果・領域）の変更を依頼済みです。Mac miniで処理されると反映されます。',
+            '呼び名とキーワード（または「どうなったら終わりか」・領域）の変更を依頼済みです。Mac miniで処理されると反映されます。',
             key: Key('project-definition-requested'),
           ),
         ),
@@ -507,7 +507,7 @@ extension HubProjectPage on HubViewState {
                 key: const Key('project-status'),
                 enabled: editable,
                 value: () => changeStatus(project),
-                child: const Text('状態を変える（休止・完了など）'),
+                child: const Text('状態を変える（休み・完了など）'),
               ),
               PopupMenuItem(
                 key: const Key('project-definition'),
@@ -516,7 +516,7 @@ extension HubProjectPage on HubViewState {
                 child: Text(
                   repo.intakeFeatures.projectOutcome == null
                       ? '呼び名とキーワードを変える'
-                      : '呼び名・キーワード・望む結果を変える',
+                      : '呼び名・キーワード・「どうなったら終わりか」を変える',
                 ),
               ),
               // 手で書いた統合先が見つからない・循環している定義は、直すまで統合を依頼できない（本体が断る）。
@@ -558,7 +558,7 @@ extension HubProjectPage on HubViewState {
       for (final section in [
         ('current', '現在地'),
         ('next', '次の一手'),
-        ('open', '未解決'),
+        ('open', 'まだ決めていないこと'),
         ('proposals', '提案'),
       ]) ...[
         sectionHeading(
@@ -577,7 +577,7 @@ extension HubProjectPage on HubViewState {
                     ? null
                     : () => addAction(project: project),
                 icon: const Icon(Icons.add, size: 18),
-                label: const Text('次の一手を追加'),
+                label: const Text('次の一手を足す'),
               ),
             // 作業要約を待たずに、今どうなっているかを自分の言葉で書く。
             if (section.$1 == 'current' &&
@@ -664,7 +664,7 @@ extension HubProjectPage on HubViewState {
                     children: [
                       Expanded(
                         child: Text(
-                          '${item.section == 'next' ? '完了' : '解決'}: ${item.display}（${timeLabel(item.resolvedAt)}）',
+                          '${item.section == 'next' ? '完了' : '解決'}: ${item.shown}（${timeLabel(item.resolvedAt)}）',
                         ),
                       ),
                       repo.itemRequestIdFor(item.key) != null
@@ -677,7 +677,7 @@ extension HubProjectPage on HubViewState {
                               onPressed: busy
                                   ? null
                                   : () => reportItem(project, item, 'reopen'),
-                              child: const Text('未解決に戻す'),
+                              child: const Text('元に戻す'),
                             ),
                     ],
                   ),
@@ -703,7 +703,7 @@ extension HubProjectPage on HubViewState {
                     children: [
                       Expanded(
                         child: Text(
-                          '${item.section == 'next' ? '次の一手' : '未解決'}: ${item.display}\n理由: ${exclusionReasonText(item.exclusionReason, item.exclusionLine)}${item.exclusionNote == null ? '' : '（${item.exclusionNote}）'}（${timeLabel(item.resolvedAt)}）',
+                          '${item.section == 'next' ? '次の一手' : 'まだ決めていないこと'}: ${item.shown}\n理由: ${exclusionReasonText(item.exclusionReason, item.exclusionLine)}${item.exclusionNote == null ? '' : '（${item.exclusionNote}）'}（${timeLabel(item.resolvedAt)}）',
                         ),
                       ),
                       repo.itemRequestIdFor(item.key) != null
@@ -716,7 +716,7 @@ extension HubProjectPage on HubViewState {
                               onPressed: busy
                                   ? null
                                   : () => reportItem(project, item, 'reopen'),
-                              child: const Text('未解決に戻す'),
+                              child: const Text('元に戻す'),
                             ),
                     ],
                   ),

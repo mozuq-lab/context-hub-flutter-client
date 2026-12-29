@@ -9,8 +9,8 @@ import '../storage/capture_service.dart';
 import 'notice.dart';
 import 'parts.dart';
 
-/// 保存の結果を確かめられなかった依頼の案内。「取り消す」は出さず、「保存と反映」で確かめてもらう。
-const unsavedNotice = '保存結果を確認できません。保存と反映から同じ操作を確認してください。';
+/// 保存の結果を確かめられなかった依頼の案内。「取り消す」は出さず、「反映待ち」で確かめてもらう。
+const unsavedNotice = '保存できたか確かめられません。「反映待ち」で確かめてください。';
 
 /// 取り消そうとした依頼を、Mac miniが既に受け取っていたときの案内。
 const takenNotice = 'Mac miniが既に受け取っているため、取り消せません。反映されてから、もう一度操作して直してください。';
@@ -18,21 +18,26 @@ const takenNotice = 'Mac miniが既に受け取っているため、取り消せ
 /// 「取り消す」の付いた案内を出しておく時間。読んでから押せるよう、ふつうの案内（4〜10秒）より長くする。
 const undoNoticeDuration = Duration(seconds: 12);
 
-/// 項目を欄から外す報告（完了・解決・外す）の相手。Mac miniが受け取った後でも、「未解決に戻す」で戻せる。
-typedef ReportedItem = ({String scope, String itemKey, String display});
+/// 項目を欄から外す報告（完了・解決・外す）の相手。Mac miniが受け取った後でも、「元に戻す」で戻せる。
+typedef ReportedItem = ({String scope, String itemKey, String shown});
 
 ReportedItem reportedItem(String scope, NowItemRef item) =>
-    (scope: scope, itemKey: item.key, display: item.display);
+    (scope: scope, itemKey: item.key, shown: item.shown);
 
 /// 完了・解決・外す・元に戻すを送った後の案内（[action]は依頼の種類、[reason]は外した理由）。
 ///
 /// 反映を待っていることは「反映待ち」にいつも出ているので、ここでは操作の結果だけを短く言う。
 String settledNotice(NowItemRef item, String action, {String? reason}) {
-  final shown = '「${clip(item.display, 40)}」';
+  final shown = '「${clip(item.shown, 40)}」',
+          // AIの読み違いなどではなく、本人がやらない（決めなくてよい）と決めたもの。
+          plain =
+          reason == null || reason == 'outdated';
   return switch (action) {
-    'resolve' when item.repeating => '$shownの定例をやめました。',
+    'resolve' when item.repeating => '$shownの繰り返しをやめました。',
     'resolve' when item.section == 'next' => '$shownを完了にしました。',
     'resolve' => '$shownを解決にしました。',
+    'exclude' when item.section == 'open' && plain => '$shownを、決めなくてよいことにしました。',
+    'exclude' when plain => '$shownを、やらないことにしました。',
     'exclude' =>
       '$shownを外しました。${switch (reason) {
         'misread' => '反映されると、AIがメモを読み直します。',
@@ -45,9 +50,9 @@ String settledNotice(NowItemRef item, String action, {String? reason}) {
 
 /// 項目への依頼を保存した結果を案内し、保存できていれば「取り消す」を付ける。
 ///
-/// 取り消せるのは最後に出した案内の1件だけ（案内は次の案内に置き換わる）。それより前の依頼は「保存と反映」から取り下げる。
-/// [reported]は、項目を欄から外す報告のときに渡す（受け取られた後は「未解決に戻す」を聞く）。
-/// [also]は、同じ操作で先に保存した依頼。「取り消す」で一緒に取り下げる。
+/// 取り消せるのは最後に出した案内の1件だけ（案内は次の案内に置き換わる）。それより前の依頼は「反映待ち」から取り消す。
+/// [reported]は、項目を欄から外す報告のときに渡す（受け取られた後は「元に戻す」を聞く）。
+/// [also]は、同じ操作で先に保存した依頼。「取り消す」で一緒に取り消す。
 /// [undone]は、取り消せた後に行うこと（書いた文を欄へ戻すなど）。文を返すと、既定の案内の代わりに出す。
 /// 取り消す間にVaultが切り替わっていても呼ぶので、中では、操作を始めたときのVaultのものだけに触る。
 void requestNotice(
@@ -119,7 +124,7 @@ Future<void> _undo(
       withdrawn++;
     } catch (e) {
       if (failure == null) (failure, failed) = (e, id);
-      // 項目を外す報告を取り下げられなければ、一緒に送った依頼だけを取り下げない。
+      // 項目を外す報告を取り消せなければ、一緒に送った依頼だけを取り消さない。
       if (reported != null && i == 0) {
         reportTaken = e is RequestTakenError;
         if (!context.mounted) return;
@@ -135,7 +140,7 @@ Future<void> _undo(
       undone?.call() ??
           (reported == null
               ? '依頼を取り消しました。'
-              : '取り消しました。「${clip(reported.display, 40)}」は元の欄に戻りました。'),
+              : '取り消しました。「${clip(reported.shown, 40)}」は元の欄に戻りました。'),
     );
     return;
   }
@@ -148,14 +153,14 @@ Future<void> _undo(
   final reason = failure is RequestTakenError
       ? takenNotice
       : '${HubController.message(failure)}'
-            '${left != null && c.canWithdraw(left) ? '「保存と反映」からも取り下げられます。' : ''}';
+            '${left != null && c.canWithdraw(left) ? '「反映待ち」からも取り消せます。' : ''}';
   notice(
     context,
     withdrawn == 0
         ? reason
         : reported == null
         ? '一緒に送った依頼の一部だけを取り消しました。残りの依頼: $reason'
-        : '「${clip(reported.display, 40)}」は元の欄に戻りましたが、一緒に送った依頼が残っています: $reason',
+        : '「${clip(reported.shown, 40)}」は元の欄に戻りましたが、一緒に送った依頼が残っています: $reason',
   );
 }
 
@@ -164,7 +169,7 @@ bool vaultSwitched(BuildContext context, HubController c, String? vault) {
   if (c.location?.identity == vault) return false;
   notice(
     context,
-    'Vaultが切り替わったため、ここで止めました。元のVaultを開いて、「保存と反映」かプロジェクトの画面から直してください。',
+    'Vaultが切り替わったため、ここで止めました。元のVaultを開いて、「反映待ち」かプロジェクトの画面から直してください。',
   );
   return true;
 }
@@ -181,7 +186,7 @@ Future<void> _afterTaken(
     c.offerReopenWhenReflected(reported);
     notice(
       context,
-      'Mac miniが既に受け取っているため、反映を待っています。反映されたら、ここに「未解決に戻す」を出します。',
+      'Mac miniが既に受け取っているため、反映を待っています。反映されたら、ここに「元に戻す」を出します。',
       duration: undoNoticeDuration,
       // 反映が先に届いたら、この案内が消えるのを待たずに置き換える。
       automatic: true,
@@ -196,12 +201,12 @@ Future<void> _afterTaken(
   final ok = await showDialog<bool>(
     context: context,
     builder: (dialog) => HubAlertDialog(
-      title: const Text('未解決に戻す'),
+      title: const Text('元に戻す'),
       onClose: () => Navigator.pop(dialog, false),
       content: SizedBox(
         width: 520,
         child: Text(
-          '${item.display}\n\nMac miniが既に受け取っているため、依頼は取り下げられません。代わりに、この項目を元の欄へ戻すよう依頼しますか。$note',
+          '${item.shown}\n\nMac miniが既に受け取っているため、依頼は取り消せません。代わりに、この項目を元の欄へ戻すよう依頼しますか。$note',
         ),
       ),
       actions: [
@@ -241,18 +246,18 @@ Future<void> reopenReported(
       context,
       c,
       result,
-      '「${clip(reported.display, 40)}」を元の欄に戻すよう依頼しました。反映されると戻ります。',
+      '「${clip(reported.shown, 40)}」を元の欄に戻すよう依頼しました。反映されると戻ります。',
     );
   }
 });
 
-/// 誤りとして外した項目を戻すときに、一緒に元へ戻ること（読み直し・関連の変更）。ほかの項目では空。
+/// 読み違いなどとして外した項目を戻すときに、一緒に元へ戻ること（読み直し・関連の変更）。ほかの項目では空。
 String reopenNote(HubRepository repo, String scope, NowItemRef item) =>
     switch (item.exclusionReason) {
-      'misread' => '誤りとして外したときのメモの読み直しも元に戻ります。',
+      'misread' => '「読み違い」として外したときの、メモの読み直しも元に戻ります。',
       'wrong-project'
           when scope != unassignedScope &&
               !repo.itemOwnedByProject(scope, item) =>
-        '誤りとして外したときのメモの読み直しと、このプロジェクトとの関連の変更も元に戻ります。',
+        '「別のプロジェクトの話」として外したときの、メモの読み直しと、このプロジェクトとの関連の変更も元に戻ります。',
       _ => '',
     };

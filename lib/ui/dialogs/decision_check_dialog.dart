@@ -43,7 +43,7 @@ class DecisionCheckDateField extends StatelessWidget {
     help: '答え合わせの日',
     noneLabel: none ? '付けない' : null,
     note: none
-        ? 'この日にホームと週次レビューで「どうだった？」と聞きます。よかった・まずかった・まだ分からないを選んで、ひとことを残せます。'
+        ? 'この日に「確認」と週次レビューで「どうだった？」と聞きます。よかった・まずかった・まだ分からないを選んで、ひとことを残せます。'
         : null,
   );
 }
@@ -83,7 +83,7 @@ class _ResolveDialogState extends State<ResolveDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(widget.item.display),
+            Text(widget.item.shown),
             const SizedBox(height: 8),
             const Text(
               'この項目を現状の「解決済み・完了」へ移すよう依頼します。原文とAIの読み取り結果は変わりません。',
@@ -374,7 +374,7 @@ Future<void> _afterBad(
       content: SizedBox(
         width: 520,
         child: Text(
-          '${view.decided()}のがまずかったときは、元の問い「${view.record.text}」を未解決に戻すか、'
+          '${view.decided()}のがまずかったときは、元の問い「${view.record.text}」を「まだ決めていないこと」に戻すか、'
           'メモに書いて新しい問いにできます。どちらもしなくてもかまいません。',
         ),
       ),
@@ -391,7 +391,7 @@ Future<void> _afterBad(
         FilledButton(
           key: const Key('decision-check-reopen'),
           onPressed: () => Navigator.pop(context, 'reopen'),
-          child: const Text('未解決に戻す'),
+          child: const Text('問いを元に戻す'),
         ),
       ],
     ),
@@ -417,7 +417,7 @@ Future<void> _afterBad(
         context,
         c,
         result,
-        '元の問いを未解決に戻すよう依頼しました。反映されると戻ります。',
+        '問いを「まだ決めていないこと」に戻すよう依頼しました。反映されると戻ります。',
       );
     }
   } catch (e) {

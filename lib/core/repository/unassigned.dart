@@ -228,7 +228,7 @@ extension HubRepositoryUnassigned on HubRepository {
             unassignedItems.any((i) => i.inputId == inputId && i.action));
     if (item.state == 'accepted') {
       item.detail = shown
-          ? '${question ? '未解決' : '次の一手'}にMac miniが追加しました。'
+          ? '${question ? 'まだ決めていないこと' : '次の一手'}にMac miniが追加しました。'
           : 'Mac miniが受け取り済み。現状の同期を待っています。';
     }
     final from = m['meta'] == null ? null : _actionSourceOf(m['meta']);
@@ -432,7 +432,7 @@ extension HubRepositoryUnassigned on HubRepository {
       list.removeWhere((a) {
         if (a.inputId == null || !moved.contains(a.inputId)) return false;
         _pendingActionStatus[a.requestId]?.detail =
-            '${a.question ? '未解決' : '次の一手'}にMac miniが追加しました。';
+            '${a.question ? 'まだ決めていないこと' : '次の一手'}にMac miniが追加しました。';
         return true;
       });
     }

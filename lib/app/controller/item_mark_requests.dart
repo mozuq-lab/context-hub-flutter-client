@@ -31,7 +31,7 @@ class _ItemMarkRequest {
 const _staleMessage = '現状が更新されています。表示を確認してから操作してください。';
 const _resolutionPendingMessage = 'この項目の完了・解決の報告が反映されるまで待ってから依頼してください。';
 const _otherPendingMessage = 'この項目への別の依頼が反映されるまで待ってから依頼してください。';
-const _scheduleRequestedMessage = 'この項目の日付は依頼済みです。保存と反映を確認してください。';
+const _scheduleRequestedMessage = 'この項目の日付は依頼済みです。「反映待ち」で確かめてください。';
 
 /// 片付いていない項目（多くの印の依頼の対象）。
 bool _openItem(NowItemRef found) => !found.resolved;
@@ -50,7 +50,7 @@ final _markEffort = _ItemMarkRequest(
   supported: (p) => p.intakeFeatures.effort,
   unsupportedMessage: 'Mac miniの本体が手間の目安に対応していません。本体を更新してください。',
   requested: (p, k) => p.effortRequestIdFor(k),
-  requestedMessage: 'この項目の手間の目安は依頼済みです。保存と反映を確認してください。',
+  requestedMessage: 'この項目の手間の目安は依頼済みです。「反映待ち」で確かめてください。',
   latest: (p, k) => p.latestEffortIdFor(k),
 );
 
@@ -60,7 +60,7 @@ final _markSteps = _ItemMarkRequest(
   supported: (p) => p.intakeFeatures.steps,
   unsupportedMessage: 'Mac miniの本体が手順に対応していません。本体を更新してください。',
   requested: (p, k) => p.stepsRequestIdFor(k),
-  requestedMessage: 'この項目の手順は依頼済みです。保存と反映を確認してください。',
+  requestedMessage: 'この項目の手順は依頼済みです。「反映待ち」で確かめてください。',
   latest: (p, k) => p.latestStepsIdFor(k),
 );
 
@@ -70,7 +70,7 @@ final _markBlocks = _ItemMarkRequest(
   supported: (p) => p.intakeFeatures.blocks,
   unsupportedMessage: 'Mac miniの本体が先に済ませることに対応していません。本体を更新してください。',
   requested: (p, k) => p.blocksRequestIdFor(k),
-  requestedMessage: 'この項目の先に済ませることは依頼済みです。保存と反映を確認してください。',
+  requestedMessage: 'この項目の先に済ませることは依頼済みです。「反映待ち」で確かめてください。',
   latest: (p, k) => p.latestBlocksIdFor(k),
 );
 
@@ -80,7 +80,7 @@ final _markContexts = _ItemMarkRequest(
   supported: (p) => p.intakeFeatures.contexts,
   unsupportedMessage: 'Mac miniの本体が場所・道具の札に対応していません。本体を更新してください。',
   requested: (p, k) => p.contextsRequestIdFor(k),
-  requestedMessage: 'この項目の札は依頼済みです。保存と反映を確認してください。',
+  requestedMessage: 'この項目の札は依頼済みです。「反映待ち」で確かめてください。',
   latest: (p, k) => p.latestContextIdFor(k),
 );
 
@@ -90,7 +90,7 @@ final _markReferences = _ItemMarkRequest(
   supported: (p) => p.intakeFeatures.itemReferences,
   unsupportedMessage: 'Mac miniの本体が次の一手に資料を添えることに対応していません。本体を更新してください。',
   requested: (p, k) => p.itemReferencesRequestIdFor(k),
-  requestedMessage: 'この項目の資料は依頼済みです。保存と反映を確認してください。',
+  requestedMessage: 'この項目の資料は依頼済みです。「反映待ち」で確かめてください。',
   latest: (p, k) => p.latestItemReferenceIdFor(k),
 );
 
@@ -100,7 +100,7 @@ final _markSomeday = _ItemMarkRequest(
   supported: (p) => p.intakeFeatures.someday,
   unsupportedMessage: 'Mac miniの本体が「いつかやる」に対応していません。本体を更新してください。',
   requested: (p, k) => p.somedayRequestIdFor(k),
-  requestedMessage: 'この項目の「いつかやる」は依頼済みです。保存と反映を確認してください。',
+  requestedMessage: 'この項目の「いつかやる」は依頼済みです。「反映待ち」で確かめてください。',
   latest: (p, k) => p.latestSomedayIdFor(k),
 );
 
@@ -108,9 +108,9 @@ final _markSomeday = _ItemMarkRequest(
 final _markWait = _ItemMarkRequest(
   kind: 'wait',
   supported: (p) => p.intakeFeatures.wait,
-  unsupportedMessage: 'Mac miniの本体が連絡待ちに対応していません。本体を更新してください。',
+  unsupportedMessage: 'Mac miniの本体が返事待ちに対応していません。本体を更新してください。',
   requested: (p, k) => p.waitRequestIdFor(k),
-  requestedMessage: 'この項目の連絡待ちは依頼済みです。保存と反映を確認してください。',
+  requestedMessage: 'この項目の返事待ちは依頼済みです。「反映待ち」で確かめてください。',
   latest: (p, k) => p.latestWaitIdFor(k),
 );
 
@@ -120,7 +120,7 @@ final _markAgenda = _ItemMarkRequest(
   supported: (p) => p.intakeFeatures.agenda,
   unsupportedMessage: 'Mac miniの本体が「次に話すこと」に対応していません。本体を更新してください。',
   requested: (p, k) => p.agendaRequestIdFor(k),
-  requestedMessage: 'この項目の「次に話すこと」は依頼済みです。保存と反映を確認してください。',
+  requestedMessage: 'この項目の「次に話すこと」は依頼済みです。「反映待ち」で確かめてください。',
   latest: (p, k) => p.latestAgendaIdFor(k),
 );
 
@@ -130,7 +130,7 @@ final _markProgress = _ItemMarkRequest(
   supported: (p) => p.intakeFeatures.progress,
   unsupportedMessage: 'Mac miniの本体が取りかかり中に対応していません。本体を更新してください。',
   requested: (p, k) => p.progressRequestIdFor(k),
-  requestedMessage: 'この項目の取りかかり中は依頼済みです。保存と反映を確認してください。',
+  requestedMessage: 'この項目の取りかかり中は依頼済みです。「反映待ち」で確かめてください。',
   latest: (p, k) => p.latestProgressIdFor(k),
 );
 
@@ -138,7 +138,7 @@ final _markProgress = _ItemMarkRequest(
 final _markOccurrence = _ItemMarkRequest(
   kind: 'occurrence',
   supported: (p) => p.intakeFeatures.occurrence,
-  unsupportedMessage: 'Mac miniの本体が定例の回の完了に対応していません。本体を更新してください。',
+  unsupportedMessage: 'Mac miniの本体が繰り返しの回の完了に対応していません。本体を更新してください。',
   requested: (p, k) => p.scheduleRequestIdFor(k),
   requestedMessage: _scheduleRequestedMessage,
 );
@@ -147,9 +147,9 @@ final _markOccurrence = _ItemMarkRequest(
 final _markRoundKeep = _ItemMarkRequest(
   kind: 'round-keep',
   supported: (p) => p.intakeFeatures.roundKeep,
-  unsupportedMessage: 'Mac miniの本体が定例の「そのまま」に対応していません。本体を更新してください。',
+  unsupportedMessage: 'Mac miniの本体が繰り返しの「そのまま」に対応していません。本体を更新してください。',
   requested: (p, k) => p.roundKeepRequestIdFor(k),
-  requestedMessage: 'この定例の「そのまま」は依頼済みです。保存と反映を確認してください。',
+  requestedMessage: 'この繰り返しの「そのまま」は依頼済みです。「反映待ち」で確かめてください。',
 );
 
 /// 節目への振り分け。
@@ -158,7 +158,7 @@ final _markMilestone = _ItemMarkRequest(
   supported: (p) => p.intakeFeatures.itemMilestones,
   unsupportedMessage: 'Mac miniの本体が節目に対応していません。本体を更新してください。',
   requested: (p, k) => p.itemMilestoneRequestIdFor(k),
-  requestedMessage: 'この項目の節目は依頼済みです。保存と反映を確認してください。',
+  requestedMessage: 'この項目の節目は依頼済みです。「反映待ち」で確かめてください。',
   latest: (p, k) => p.latestItemMilestoneIdFor(k),
 );
 
@@ -168,7 +168,7 @@ final _markPromise = _ItemMarkRequest(
   supported: (p) => p.intakeFeatures.promise,
   unsupportedMessage: 'Mac miniの本体が「頼まれたこと」に対応していません。本体を更新してください。',
   requested: (p, k) => p.promiseRequestIdFor(k),
-  requestedMessage: 'この項目の「頼まれたこと」は依頼済みです。保存と反映を確認してください。',
+  requestedMessage: 'この項目の「頼まれたこと」は依頼済みです。「反映待ち」で確かめてください。',
   latest: (p, k) => p.latestPromiseIdFor(k),
 );
 
@@ -178,7 +178,7 @@ final _markDelegation = _ItemMarkRequest(
   supported: (p) => p.intakeFeatures.delegation,
   unsupportedMessage: 'Mac miniの本体が「AIに任せる」に対応していません。本体を更新してください。',
   requested: (p, k) => p.delegationRequestIdFor(k),
-  requestedMessage: 'この項目の「AIに任せる」は依頼済みです。保存と反映を確認してください。',
+  requestedMessage: 'この項目の「AIに任せる」は依頼済みです。「反映待ち」で確かめてください。',
   latest: (p, k) => p.latestDelegationIdFor(k),
 );
 
@@ -188,7 +188,7 @@ final _markAnswer = _ItemMarkRequest(
   supported: (p) => p.intakeFeatures.questionAnswers,
   unsupportedMessage: 'Mac miniの本体がAIからの質問に対応していません。本体を更新してください。',
   requested: (p, k) => p.answerRequestIdFor(k),
-  requestedMessage: 'この質問への答えは依頼済みです。保存と反映を確認してください。',
+  requestedMessage: 'この質問への答えは依頼済みです。「反映待ち」で確かめてください。',
   latest: (p, k) => p.latestQuestionIdFor(k),
 );
 
@@ -198,7 +198,7 @@ final _markOptions = _ItemMarkRequest(
   supported: (p) => p.intakeFeatures.options,
   unsupportedMessage: 'Mac miniの本体が選択肢に対応していません。本体を更新してください。',
   requested: (p, k) => p.optionsRequestIdFor(k),
-  requestedMessage: 'この項目の選択肢は依頼済みです。保存と反映を確認してください。',
+  requestedMessage: 'この項目の選択肢は依頼済みです。「反映待ち」で確かめてください。',
   latest: (p, k) => p.latestOptionsIdFor(k),
 );
 

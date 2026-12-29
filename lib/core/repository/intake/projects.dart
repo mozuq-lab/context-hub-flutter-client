@@ -18,7 +18,7 @@ final _projectStatusKind = _IntakeKind(
   },
   title: (repo, read) {
     final m = read.m, note = normalizeDayNote(read.doc.body);
-    return '状態変更依頼: ${repo.projects[m['project_id']]?.title ?? m['project_id']} → ${projectLifecycleLabels[m['status']]}${note == null ? '' : '（${clip(note.replaceAll('\n', ' / '), 60)}）'}${m['resume_on'] is String ? '（再開を考える日 ${m['resume_on']}）' : ''}';
+    return '状態変更依頼: ${repo.projects[m['project_id']]?.title ?? m['project_id']} → ${projectLifecycleLabels[m['status']]}${note == null ? '' : '（${clip(note.replaceAll('\n', ' / '), 60)}）'}${m['resume_on'] is String ? '（また始めるかを考える日 ${m['resume_on']}）' : ''}';
   },
   accept: (repo, read, r, ack, input) {
     _require(
@@ -75,7 +75,7 @@ bool _intakeNotDoing(Map<String, dynamic> m) =>
 /// 定義の変更の依頼で変えるもの（一覧の見出しと反映待ちの文に使う）。
 String _definitionWhat(Map<String, dynamic> m) => [
   '呼び名・キーワード',
-  if (m.containsKey('outcome')) '望む結果',
+  if (m.containsKey('outcome')) 'どうなったら終わりか',
   if (m.containsKey('not_doing')) 'やらないこと',
 ].join('・').replaceFirst(RegExp(r'^呼び名・キーワード$'), '呼び名とキーワード');
 
@@ -125,7 +125,7 @@ final _projectCreateKind = _IntakeKind(
         reason is Map &&
         const ['item-closed', 'item-missing'].contains(reason['code'])) {
       read.item.detail =
-          '${reason['code'] == 'item-closed' ? '最初の次の一手にする行が、既に完了・却下されていました。' : '最初の次の一手にする行が、一覧に見当たりませんでした（既に「やることに確定」したか、別の置き場へ移した可能性があります）。'}'
+          '${reason['code'] == 'item-closed' ? '最初の次の一手にする行は、既に完了しているか、外されていました。' : '最初の次の一手にする行が、一覧に見当たりませんでした（既に「やることにする」を押したか、ほかの場所へ移した可能性があります）。'}'
           'プロジェクトは作成していません。行を確かめてから、もう一度依頼してください。';
     }
   },

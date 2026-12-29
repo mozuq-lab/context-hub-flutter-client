@@ -35,7 +35,7 @@ extension _CaptureForm on _CaptureDialogState {
     if (widget.about case final about?) ...[
       const SizedBox(height: 12),
       NoticeBox(
-        '${about.item.section == 'next' ? '次の一手' : '未解決'}「${clip(about.item.text.replaceAll(RegExp(r'\s+'), ' '), 120)}」についてのメモとして保存します。項目の状態は変わりません。'
+        '${about.item.section == 'next' ? '次の一手' : 'まだ決めていないこと'}「${clip(about.item.text.replaceAll(RegExp(r'\s+'), ' '), 120)}」についてのメモとして保存します。項目の状態は変わりません。'
         'Mac miniのAI読み取りでは、この項目の話として読みます。',
         key: const Key('about-item'),
       ),
@@ -180,12 +180,12 @@ extension _CaptureForm on _CaptureDialogState {
       const Padding(
         padding: EdgeInsets.only(top: 12),
         child: NoticeBox(
-          '作業要約として保存すると、プロジェクトの現在地・次の一手はこの本文から作られます。次の一手を書き足してください。',
+          'AIの作業の記録として保存すると、プロジェクトの現在地・次の一手はこの本文から作られます。次の一手を書き足してください。',
         ),
       ),
     fieldNote(
       context,
-      '保存すると、同期の後にMac miniが受け取り、AIが読み取ります。進み具合は「保存と反映」で見られます。',
+      '保存すると、同期の後にMac miniが受け取り、AIが読み取ります。進み具合は「反映待ち」で見られます。',
       top: 16,
     ),
   ];

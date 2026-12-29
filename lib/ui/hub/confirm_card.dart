@@ -644,14 +644,14 @@ extension HubConfirmCard on HubViewState {
         about = clip(question.text, 60);
     Future<Object?> send(String? answer) => _request(
       () => c.requestItemAnswer(card.scope, item.key, question.askId, answer),
-      answer == null ? '質問を取り下げました。' : '「${clip(answer, 40)}」と答えました。',
+      answer == null ? '質問を取り消しました。' : '「${clip(answer, 40)}」と答えました。',
     );
     return _Ask(
       kind: '${by ?? 'AI'}からの質問',
       mark: DiamondState.candidate,
       title: question.text,
       detail:
-          '「${clip(item.display, 60)}」を任せています。答えは、${by ?? 'AI'}が次に一覧を読んだときに伝わります。',
+          '「${clip(item.shown, 60)}」を任せています。答えは、${by ?? 'AI'}が次に一覧を読んだときに伝わります。',
       answers: [
         for (final (i, choice) in question.choices.indexed)
           _to(
@@ -688,7 +688,7 @@ extension HubConfirmCard on HubViewState {
         HubLink(
           '答えなくてよい',
           key: const Key('confirm-dismiss'),
-          semanticLabel: '答えなくてよい（質問を取り下げる）',
+          semanticLabel: '答えなくてよい（質問を取り消す）',
           onPressed: c.captureWarning != null
               ? null
               : () => _answer(
@@ -755,7 +755,7 @@ extension HubConfirmCard on HubViewState {
   _Ask _reply(ReplyCard card, bool today) {
     final item = card.item,
         reply = card.reply,
-        about = clip(item.display, 60),
+        about = clip(item.shown, 60),
         record = repo.inputRecord(reply.inputId),
         look = HubLook.of(context);
     return _Ask(
@@ -763,7 +763,7 @@ extension HubConfirmCard on HubViewState {
       mark: DiamondState.candidate,
       title: '${_from(item)}返事が来ましたか？',
       detail:
-          '「${clip(item.display, 80)}」の返事を、${nextSince(item.waitingSince!, hubToday())}待っています。来ていれば、返事待ちを外します。',
+          '「${clip(item.shown, 80)}」の返事を、${nextSince(item.waitingSince!, hubToday())}待っています。来ていれば、返事待ちを外します。',
       sources: [
         record == null
             ? SelectableText(
@@ -808,13 +808,13 @@ extension HubConfirmCard on HubViewState {
   }
 
   _Ask _waitCheck(WaitCheckCard card, bool today) {
-    final item = card.item, about = clip(item.display, 60), day = hubToday();
+    final item = card.item, about = clip(item.shown, 60), day = hubToday();
     // 「もう少し待つ」を押したら、いつもう一度聞くかを、同じカードの中で選ぶ。
     if (confirmChoosing == card.id) {
       return _Ask(
         kind: '見直す日が来た返事待ち',
         title: 'いつ、もう一度聞きますか？',
-        detail: '「${clip(item.display, 80)}」は、それまで待っているものに並びます。',
+        detail: '「${clip(item.shown, 80)}」は、それまで待っているものに並びます。',
         answers: [
           for (final (name, label, on) in [
             ('days-3', '3日後', addScheduleDays(day, 3)),
@@ -854,7 +854,7 @@ extension HubConfirmCard on HubViewState {
       kind: '見直す日が来た返事待ち',
       title: '${_from(item)}返事は来ましたか？',
       detail:
-          '「${clip(item.display, 80)}」の返事を、${nextSince(item.waitingSince!, day)}待っています。',
+          '「${clip(item.shown, 80)}」の返事を、${nextSince(item.waitingSince!, day)}待っています。',
       answers: [
         _to(
           card,

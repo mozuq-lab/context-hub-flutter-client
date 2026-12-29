@@ -430,7 +430,7 @@ extension CaptureServiceCapture on CaptureService {
     // 両方が残っても、後から前の依頼だけを消さない（どちらを残すかは本人が選ぶ）。
     await finishRewrite(operationId);
     const both =
-        '編集する前の文が残り、編集した文も別のメモとして残っています。保存と反映で、要らない方を取り下げてください。';
+        '編集する前の文が残り、編集した文も別のメモとして残っています。「反映待ち」で、要らない方を取り消してください。';
     try {
       if (state != 'saved') {
         final result = await confirm(operationId);
