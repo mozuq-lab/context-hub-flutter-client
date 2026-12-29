@@ -146,6 +146,16 @@ extension _HubShellSettings on _HubShellState {
                 ),
               ]),
             ],
+            heading('見た目'),
+            group([
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: AppearanceControls(controller: c, name: 'settings'),
+                ),
+              ),
+            ]),
             if (device.isNotEmpty) ...[heading('この端末'), group(device)],
             heading('ヘルプ'),
             group([

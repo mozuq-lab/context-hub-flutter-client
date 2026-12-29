@@ -7,6 +7,7 @@ import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/notice.dart';
+import 'package:context_hub_client/ui/look/look.dart';
 import 'package:context_hub_client/ui/theme.dart';
 import 'fixtures.dart';
 import 'shortcuts_test.dart' show press;
@@ -350,6 +351,9 @@ void main() {
     // 面は色味のない灰色にし、緑がかった背景にしない。
     final bg = light.scaffoldBackgroundColor;
     expect((bg.r - bg.g).abs() < .02 && bg.b >= bg.g, isTrue);
-    expect(light.colorScheme.primary, hubAccent);
+    expect(
+      light.colorScheme.primary,
+      HubLook.resolve(Brightness.light).acc,
+    );
   });
 }

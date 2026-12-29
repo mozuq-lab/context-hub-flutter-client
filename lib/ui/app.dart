@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../core/appearance.dart';
 import '../core/repository.dart';
 import 'parts.dart';
 import '../app/controller.dart';
@@ -19,6 +20,7 @@ import 'page_titles.dart';
 import 'dialogs/guide_dialog.dart';
 import 'dialogs/settings_dialogs.dart';
 import 'error_log_view.dart';
+import 'look/appearance_controls.dart';
 
 part 'shell/lifecycle.dart';
 part 'shell/menus.dart';
@@ -29,13 +31,22 @@ class ContextHubApp extends StatelessWidget {
   const ContextHubApp({super.key, required this.controller});
   final HubController controller;
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'ContextHub Client',
-    debugShowCheckedModeBanner: false,
-    theme: hubTheme(Brightness.light),
-    darkTheme: hubTheme(Brightness.dark),
-    builder: hubThemeForWidth,
-    home: HubShell(controller: controller),
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: controller.appearance,
+    builder: (context, look, home) => MaterialApp(
+      title: 'ContextHub Client',
+      debugShowCheckedModeBanner: false,
+      theme: hubTheme(Brightness.light, font: look.font),
+      darkTheme: hubTheme(Brightness.dark, font: look.font),
+      themeMode: switch (look.brightness) {
+        HubBrightness.auto => ThemeMode.system,
+        HubBrightness.light => ThemeMode.light,
+        HubBrightness.dark => ThemeMode.dark,
+      },
+      builder: hubThemeForWidth,
+      home: home,
+    ),
+    child: HubShell(controller: controller),
   );
 }
 

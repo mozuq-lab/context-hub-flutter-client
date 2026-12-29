@@ -17,6 +17,7 @@ import '../storage/recent_store.dart';
 import '../storage/item_op_store.dart';
 import '../storage/state_read_failures.dart';
 import '../core/repository.dart';
+import '../core/appearance.dart';
 import '../core/attention.dart';
 import '../core/home_widget.dart';
 import '../core/item_ops.dart';
@@ -269,6 +270,10 @@ class HubController extends ChangeNotifier {
   /// 次の一手の完了と、定例の今回の完了・見送りの前に確認の画面を出すか。settings.jsonの`confirmComplete`（既定は出さない）。
   bool confirmComplete = false;
 
+  /// 明るさと、自分の文の書体。settings.jsonの`look`（既定は端末に合わせる・明朝）。
+  /// アプリの土台（MaterialApp）だけが組み立て直すよう、ほかの変化とは分けて知らせる。
+  final appearance = ValueNotifier(const HubAppearance());
+
   /// 完了・解決・外す報告を取り消そうとしたが、Mac miniが既に受け取っていて、反映を待っている項目（最後の1件だけ）。
   /// 反映されたら「未解決に戻す」を案内する。アプリを開いている間だけ覚える。
   ({String scope, String itemKey, String display})? _reopenOffer;
@@ -425,6 +430,7 @@ class HubController extends ChangeNotifier {
     _preferenceTimer?.cancel();
     _snapshotCacheTimer?.cancel();
     errorLog.dispose();
+    appearance.dispose();
     _epoch++;
     super.dispose();
   }
@@ -448,6 +454,8 @@ class HubController extends ChangeNotifier {
       final value = jsonDecode(raw) as Map<String, dynamic>;
       // 残りの設定は読み込んだ後に読む（[_loadSeen]）。端末に残した前回の内容を使うかは、読み始める前に要る。
       keepSnapshot = value['keepSnapshot'] != false;
+      // 見た目も、読み終わるのを待たずに合わせる（開いた直後に明るさが変わって見えないように）。
+      appearance.value = HubAppearance.fromJson(value['look']);
       await activate(VaultLocation.fromJson(value), since: watch);
     } catch (e) {
       error = message(e);

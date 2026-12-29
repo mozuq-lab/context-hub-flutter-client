@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import 'app/attention_check.dart';
 import 'app/controller.dart';
 import 'app/error_capture.dart';
@@ -12,6 +14,7 @@ import 'storage/error_log.dart';
 import 'storage/vault_access.dart';
 import 'ui/app.dart';
 import 'ui/error_log_view.dart';
+import 'ui/look/phrase_text.dart';
 
 Future<Map<String, String>> loadSample() async => {
   ...Map<String, String>.from(
@@ -24,8 +27,21 @@ Future<Map<String, String>> loadSample() async => {
   ),
 };
 
-void main() {
+/// 同梱した書体のライセンスを、「このアプリについて」の「ライセンス」に加える。
+void addFontLicenses() => LicenseRegistry.addLicense(() async* {
+  for (final (name, file) in const [
+    ('IBM Plex Sans JP', 'OFL-IBMPlexSansJP.txt'),
+    ('Zen Old Mincho', 'OFL-ZenOldMincho.txt'),
+  ]) {
+    yield LicenseEntryWithLineBreaks([
+      name,
+    ], await rootBundle.loadString('assets/fonts/$file'));
+  }
+});
+
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  addFontLicenses();
   final access = NativeVaultAccess();
   final errors = ErrorLog(
     access,
@@ -47,6 +63,8 @@ void main() {
   if (!kDebugMode) {
     ErrorWidget.builder = (_) => ErrorPlaceholder(controller: controller);
   }
+  // 文節の区切りのモデル（17KB）を、最初の画面を描く前に読む。
+  await Phrases.load();
   runApp(ContextHubApp(controller: controller));
 }
 
