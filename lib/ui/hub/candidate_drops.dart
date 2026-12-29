@@ -115,22 +115,25 @@ extension HubCandidateDrops on HubViewState {
             picked.isEmpty ? '「やらない」にするものを選ぶ' : '${picked.length}件を「やらない」にする',
           ),
         ),
-        HubLink(
-          all ? '選択を解除' : 'すべて選ぶ',
-          key: const Key('candidate-pick-all'),
-          onPressed: sending
-              ? null
-              : () => refresh(
-                  () => all
-                      ? picks.clear()
-                      : picks.addAll([for (final row in rows) row.id]),
-                ),
-        ),
-        HubLink(
-          'やめる',
-          key: const Key('candidate-pick-cancel'),
-          onPressed: sending ? null : () => pickCandidates(false),
-        ),
+        // 狭い画面で折り返すときも、この2つは同じ行に並べる。
+        barButtons([
+          HubLink(
+            all ? '選択を解除' : 'すべて選ぶ',
+            key: const Key('candidate-pick-all'),
+            onPressed: sending
+                ? null
+                : () => refresh(
+                    () => all
+                        ? picks.clear()
+                        : picks.addAll([for (final row in rows) row.id]),
+                  ),
+          ),
+          HubLink(
+            'やめる',
+            key: const Key('candidate-pick-cancel'),
+            onPressed: sending ? null : () => pickCandidates(false),
+          ),
+        ]),
       ]),
     );
   }
