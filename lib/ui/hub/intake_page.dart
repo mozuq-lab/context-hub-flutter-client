@@ -9,6 +9,7 @@ import '../../storage/capture_service.dart';
 import '../labels.dart';
 import '../notice.dart';
 import '../parts.dart';
+import '../undo.dart';
 import '../withdraw.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
@@ -168,7 +169,8 @@ extension HubIntake on HubViewState {
                 ].join('\n'),
                 style: const TextStyle(height: 1.7),
               ),
-              // この端末が保存し、まだ受け付けられていない依頼は取り下げられる。
+              // この端末が保存し、まだ受け付けられていない依頼は取り下げられる。受け取られた答えは、逆の依頼で元に戻せる
+              // （どの端末から送ったものでも）。
               trailing: c.canWithdraw(status)
                   ? TextButton(
                       key: Key('withdraw-${status.id}'),
@@ -176,6 +178,20 @@ extension HubIntake on HubViewState {
                           ? null
                           : () => withdrawRequest(status),
                       child: Text(withdrawVerb(status)),
+                    )
+                  : repo.reversalOf(status.id)?.state == ReversalState.ready
+                  ? TextButton(
+                      key: Key('reverse-${status.id}'),
+                      onPressed: c.saving || c.loading
+                          ? null
+                          : () => reverseAnswer(
+                              context,
+                              c,
+                              [status.id],
+                              intakeParts(status).text,
+                              vault: c.location?.identity,
+                            ),
+                      child: const Text('元に戻す'),
                     )
                   : null,
               onTap: () {

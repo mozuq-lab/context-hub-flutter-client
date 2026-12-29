@@ -82,4 +82,20 @@ class DeclinedCandidate {
   ];
 }
 
+/// 「やらない」にした候補の1件。[way]は、元の一覧へ戻す方法。
+class DroppedCandidate {
+  const DroppedCandidate({
+    required this.scope,
+    required this.key,
+    required this.shown,
+    required this.at,
+    required this.way,
+  });
+  final String scope, key, shown;
+
+  /// 「やらない」にした日時（記録から分からなければnull）。
+  final DateTime? at;
+  final Reversal way;
+}
+
 final _itemKeyPattern = RegExp(r'^[a-f0-9]{64}$');

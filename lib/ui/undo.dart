@@ -23,12 +23,6 @@ const keptNotice = '書いたことは、残してあります。もう一度開
 /// 「取り消す」の付いた案内を出しておく時間。読んでから押せるよう、ふつうの案内（4〜10秒）より長くする。
 const undoNoticeDuration = Duration(seconds: 12);
 
-/// 項目を欄から外す報告（完了・解決・外す）の相手。取り消せたときに、どの項目が欄に戻ったかを伝えるのに使う。
-typedef ReportedItem = ({String scope, String itemKey, String shown});
-
-ReportedItem reportedItem(String scope, NowItemRef item) =>
-    (scope: scope, itemKey: item.key, shown: item.shown);
-
 /// 完了・解決・外す・元に戻すを送った後の案内（[action]は依頼の種類、[reason]は外した理由）。
 ///
 /// 反映を待っていることは「反映待ち」にいつも出ているので、ここでは操作の結果だけを短く言う。
@@ -57,7 +51,8 @@ String settledNotice(NowItemRef item, String action, {String? reason}) {
 ///
 /// 取り消せるのは最後に出した案内の1件だけ（案内は次の案内に置き換わる）。それより前の依頼は「反映待ち」から取り消す。
 /// 押したときにMac miniが受け取っていたら、戻す方法のある答えでは「元に戻す」を聞く（[afterTaken]）。
-/// [reported]は、項目を欄から外す報告のときに渡す。[also]は、同じ操作で先に保存した依頼。「取り消す」で一緒に取り消す。
+/// [reported]は、項目を欄から外す報告（完了・外すなど）のときに、その項目の文を渡す（取り消せたら、欄に戻ったと伝える）。
+/// [also]は、同じ操作で先に保存した依頼。「取り消す」で一緒に取り消す。
 /// [undone]は、取り消せた後に行うこと（書いた文を欄へ戻すなど）。文を返すと、既定の案内の代わりに出す。
 /// 取り消す間にVaultが切り替わっていても呼ぶので、中では、操作を始めたときのVaultのものだけに触る。
 void requestNotice(
@@ -65,7 +60,7 @@ void requestNotice(
   HubController c,
   CaptureResult result,
   String saved, {
-  ReportedItem? reported,
+  String? reported,
   List<CaptureResult> also = const [],
   String? Function()? undone,
 }) {
@@ -112,7 +107,7 @@ Future<void> _undo(
   HubController c,
   String? vault,
   List<String> requests,
-  ReportedItem? reported,
+  String? reported,
   String? Function()? undone,
 ) async {
   // 自動の読み込みなどと重なったら、終わるのを待ってから取り下げる。
@@ -146,7 +141,7 @@ Future<void> _undo(
       undone?.call() ??
           (reported == null
               ? '依頼を取り消しました。'
-              : '取り消しました。「${clip(reported.shown, 40)}」は元の欄に戻りました。'),
+              : '取り消しました。「${clip(reported, 40)}」は元の欄に戻りました。'),
     );
     return;
   }
@@ -155,7 +150,7 @@ Future<void> _undo(
     context,
     c,
     taken,
-    about: taken.firstOrNull == requests.first ? reported?.shown : null,
+    about: taken.firstOrNull == requests.first ? reported : null,
     vault: vault,
     withdrawn: withdrawn,
   )) {
@@ -173,7 +168,7 @@ Future<void> _undo(
         ? reason
         : reported == null
         ? '一緒に送った依頼の一部だけを取り消しました。残りの依頼: $reason'
-        : '「${clip(reported.shown, 40)}」は元の欄に戻りましたが、一緒に送った依頼が残っています: $reason',
+        : '「${clip(reported, 40)}」は元の欄に戻りましたが、一緒に送った依頼が残っています: $reason',
   );
 }
 
@@ -259,6 +254,33 @@ Future<void> reverseAnswer(
     notice(context, _alreadyBack(now, about));
     return;
   }
+  await _sendReversals(context, c, repo, ways, about, vault, asked: asked);
+});
+
+/// 戻し方[ways]の分かっているものを、元に戻すよう依頼する（一覧の「元に戻す」）。[about]は、何を戻すか。
+Future<void> sendReversals(
+  BuildContext context,
+  HubController c,
+  List<Reversal> ways,
+  String about, {
+  required String? vault,
+}) => guarded(context, () async {
+  await c.whenIdle();
+  if (!context.mounted || vaultSwitched(context, c, vault)) return;
+  if (c.repository case final repo?) {
+    await _sendReversals(context, c, repo, ways, about, vault);
+  }
+});
+
+Future<void> _sendReversals(
+  BuildContext context,
+  HubController c,
+  HubRepository repo,
+  List<Reversal> ways,
+  String about,
+  String? vault, {
+  bool asked = false,
+}) async {
   // 戻すほかにも変わることがあれば、先に知らせる。
   if (!asked && _besides(repo, ways).isNotEmpty) {
     if (!await _askBack(context, repo, ways, about) || !context.mounted) return;
@@ -273,7 +295,7 @@ Future<void> reverseAnswer(
       '${reversalWords(ways, about)}よう依頼しました。反映されると戻ります。',
     );
   }
-});
+}
 
 String _alreadyBack(List<AnswerReversal> now, String about) {
   final what = '「${clip(about, 40)}」';
@@ -346,7 +368,7 @@ void bulkNotice(
   HubController c,
   BulkResult<Object?> result,
   String done, {
-  ReportedItem? reported,
+  String? reported,
   String? Function()? undone,
 }) {
   final problems = [
@@ -359,7 +381,12 @@ void bulkNotice(
   if (requests.isEmpty) {
     notice(
       context,
-      problems.isEmpty ? result.problem ?? '一覧が変わったため、送っていません。' : problems,
+      // 1件だけを送って、保存できたか確かめられなかったとき。
+      result.unknown && result.skipped == 0 && result.failed == 0
+          ? unsavedNotice
+          : problems.isEmpty
+          ? result.problem ?? '一覧が変わったため、送っていません。'
+          : problems,
     );
     return;
   }

@@ -10,6 +10,7 @@ import '../notice.dart';
 import '../undo.dart';
 import '../parts.dart';
 import '../reference_shelf.dart';
+import 'candidate_drops.dart';
 import 'fold_section.dart';
 import 'hub_common.dart';
 import 'wait_reply_section.dart';
@@ -79,6 +80,22 @@ extension HubUnassigned on HubViewState {
     }
     if (!mounted) return;
     try {
+      // AIの候補は、対応した本体では「断った候補」として残す（次に読むときに、AIにも伝わる）。
+      if (action == 'exclude' && !item.action) {
+        final result = await c.requestCandidateDrop([
+          (scope: unassignedScope, key: item.key),
+        ]);
+        if (mounted) {
+          bulkNotice(
+            context,
+            c,
+            result,
+            settledNotice(item, action),
+            reported: item.shown,
+          );
+        }
+        return;
+      }
       final result = await c.requestItemResolution(
         unassignedScope,
         item.key,
@@ -93,7 +110,7 @@ extension HubUnassigned on HubViewState {
           settledNotice(item, action),
           reported: action == 'reopen'
               ? null
-              : reportedItem(unassignedScope, item),
+              : item.shown,
         );
       }
     } catch (e) {
@@ -122,7 +139,7 @@ extension HubUnassigned on HubViewState {
         listed = memos.take(unassignedShown).toList(),
         rest = repo.unassignedTotal - memos.length,
         actionable = repo.intakeFeatures.unassignedItems,
-        closed = actionable ? repo.closedUnassigned : const <NowItemRef>[],
+        closed = closedUnassignedRows(),
         pending = repo.unassignedPendingActions,
         total = repo.unassignedActionCount,
         counts = [
@@ -184,7 +201,7 @@ extension HubUnassigned on HubViewState {
             '片付けた行（${closed.length}件）',
             style: const TextStyle(fontSize: 14),
           ),
-          children: [for (final item in closed) closedUnassignedRow(item)],
+          children: closed,
         ),
     ];
   }
@@ -534,8 +551,31 @@ extension HubUnassigned on HubViewState {
     ),
   );
 
-  /// 完了・却下した行。未解決へ戻せる。
-  Widget closedUnassignedRow(NowItemRef item) => ListTile(
+  /// プロジェクト未定の、片付けた行（完了・もうやらない・「やらない」にした候補）。どれも元に戻せる。
+  List<Widget> closedUnassignedRows() => !repo.intakeFeatures.unassignedItems
+      ? const []
+      : [
+          for (final item in repo.closedUnassigned) _closedRow(item),
+          for (final d in repo.droppedIn(unassignedScope))
+            if (d.way is RestoreCandidates) _declinedRow(d),
+        ];
+
+  Widget _declinedRow(DroppedCandidate d) => ListTile(
+    key: Key('unassigned-closed-${d.key.substring(0, 12)}'),
+    dense: true,
+    contentPadding: EdgeInsets.zero,
+    title: Text(d.shown, maxLines: 2, overflow: TextOverflow.ellipsis),
+    subtitle: const Text('やらない'),
+    trailing: repo.returning(d)
+        ? Text('反映待ち', style: noteStyle(context))
+        : TextButton(
+            key: Key('unassigned-reopen-${d.key.substring(0, 12)}'),
+            onPressed: busy ? null : () => bringBack(d),
+            child: const Text('元に戻す'),
+          ),
+  );
+
+  Widget _closedRow(NowItemRef item) => ListTile(
     key: Key('unassigned-closed-${item.key.substring(0, 12)}'),
     dense: true,
     contentPadding: EdgeInsets.zero,

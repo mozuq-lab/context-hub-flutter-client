@@ -14,8 +14,8 @@ import '../look/phrase_text.dart';
 import '../look/tap.dart';
 import '../notice.dart';
 import '../review_view.dart' show policyNote;
-import '../undo.dart';
 import 'columns.dart';
+import 'confirm_bar.dart';
 import 'confirm_groups.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
@@ -83,7 +83,8 @@ extension HubConfirmPolicies on HubViewState {
       if (confirming.ticked.contains(item.id)) item,
   ];
 
-  bool get _policySending => nextSending.contains('policy-bar');
+  static const _bar = 'policy-bar';
+  bool get _policySending => barSending(_bar);
 
   /// [items]を取り入れると何になるか（「方針」「知識」。混ざっているときは「方針・知識」）。
   String _become(Iterable<ReviewCandidate> items) => [
@@ -307,12 +308,6 @@ extension HubConfirmPolicies on HubViewState {
         ticked = _ticked(groups),
         rest = groups.policies.length - ticked.length,
         blocked = _policySending || c.captureWarning != null;
-    Widget bar(List<Widget> children) => Wrap(
-      spacing: 24,
-      runSpacing: 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: children,
-    );
     // キーボードで押したら、替わって出るほうに止まる。続けて押した2回目が、確かめを飛ばさないよう、少しの間は受けない。
     final drop = nextLine('policy-drop');
     void sure(bool on) {
@@ -322,76 +317,56 @@ extension HubConfirmPolicies on HubViewState {
       if (held) focusNext('policy-drop');
     }
 
-    return NoticeFloor(
-      child: PressOnce(
-        child: FocusBlock(
-          child: Container(
-            key: const Key('policy-bar'),
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: look.line)),
-            ),
-            padding: EdgeInsets.fromLTRB(0, 14, 0, look.touch ? 12 : 26),
-            child: policyDropping && rest > 0
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      PhraseText(
-                        '反映されたあとは、候補に戻せません。メモは残ります。',
-                        key: const Key('policy-drop-note'),
-                        style: look.bodyStyle.copyWith(color: look.sub),
-                      ),
-                      const SizedBox(height: 10),
-                      bar([
-                        OutlinedButton(
-                          key: const Key('policy-drop-sure'),
-                          focusNode: drop,
-                          onPressed: blocked
-                              ? null
-                              : () => _dropPolicies(groups, seen),
-                          child: Text('$rest件を外す'),
-                        ),
-                        HubLink(
-                          'やめる',
-                          key: const Key('policy-drop-cancel'),
-                          onPressed: () => sure(false),
-                        ),
-                      ]),
-                    ],
-                  )
-                : bar([
-                    FilledButton(
-                      key: const Key('policy-adopt'),
-                      onPressed: blocked || ticked.isEmpty
-                          ? null
-                          : () => _adoptPolicies(seen, ticked),
-                      child: Text(
-                        ticked.isEmpty
-                            ? '方針にするものを選ぶ'
-                            : '${ticked.length}件を${_become(ticked)}にする',
-                      ),
-                    ),
-                    if (rest > 0)
-                      HubLink(
-                        ticked.isEmpty ? '$rest件をぜんぶ外す' : '残り$rest件を外す',
-                        key: const Key('policy-drop-rest'),
-                        focusNode: drop,
-                        onPressed: blocked ? null : () => sure(true),
-                      ),
-                  ]),
-          ),
-        ),
-      ),
+    return confirmBar(
+      _bar,
+      policyDropping && rest > 0
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                PhraseText(
+                  '反映されたあとは、候補に戻せません。メモは残ります。',
+                  key: const Key('policy-drop-note'),
+                  style: look.bodyStyle.copyWith(color: look.sub),
+                ),
+                const SizedBox(height: 10),
+                barButtons([
+                  OutlinedButton(
+                    key: const Key('policy-drop-sure'),
+                    focusNode: drop,
+                    onPressed: blocked
+                        ? null
+                        : () => _dropPolicies(groups, seen),
+                    child: Text('$rest件を外す'),
+                  ),
+                  HubLink(
+                    'やめる',
+                    key: const Key('policy-drop-cancel'),
+                    onPressed: () => sure(false),
+                  ),
+                ]),
+              ],
+            )
+          : barButtons([
+              FilledButton(
+                key: const Key('policy-adopt'),
+                onPressed: blocked || ticked.isEmpty
+                    ? null
+                    : () => _adoptPolicies(seen, ticked),
+                child: Text(
+                  ticked.isEmpty
+                      ? '方針にするものを選ぶ'
+                      : '${ticked.length}件を${_become(ticked)}にする',
+                ),
+              ),
+              if (rest > 0)
+                HubLink(
+                  ticked.isEmpty ? '$rest件をぜんぶ外す' : '残り$rest件を外す',
+                  key: const Key('policy-drop-rest'),
+                  focusNode: drop,
+                  onPressed: blocked ? null : () => sure(true),
+                ),
+            ]),
     );
-  }
-
-  /// 帯の操作を1回だけ送る。
-  Future<void> _send(Future<void> Function(ConfirmSession session) run) async {
-    if (nextShifting || !nextSending.add('policy-bar')) return;
-    final session = confirming;
-    refresh(() {});
-    await nextInTurn(() => run(session));
-    nextSending.remove('policy-bar');
-    if (mounted) refresh(() {});
   }
 
   /// 選んだ候補を、それぞれの使う場所の方針にする。[seen]は、選んだときに見せていた一覧。
@@ -426,7 +401,7 @@ extension HubConfirmPolicies on HubViewState {
             !mounted)) {
       return;
     }
-    await _send((session) async {
+    await sendFromBar(_bar, (session) async {
       final folded = {
         for (final (item, _) in chosen)
           item.id: [for (final m in seen.policyMembers(item)) m.id],
@@ -444,13 +419,13 @@ extension HubConfirmPolicies on HubViewState {
           ]),
         );
       }
-      if (mounted) _tell(result, '${result.saved}件を、$whatにしました。');
+      if (mounted) tellFromBar(result, '${result.saved}件を、$whatにしました。');
     });
   }
 
   /// 選んでいない候補を、まとめて外す。ほぼ同じ内容としてまとめていた候補も、一緒に外す。[seen]は、見せていた一覧。
   Future<void> _dropPolicies(ConfirmGroups groups, ReviewRepository seen) =>
-      _send((session) async {
+      sendFromBar(_bar, (session) async {
         final rest = [
               for (final item in groups.policies)
                 if (!session.ticked.contains(item.id)) item,
@@ -476,14 +451,9 @@ extension HubConfirmPolicies on HubViewState {
             ),
           );
         }
-        if (mounted) _tell(result, '${rest.length}件を、候補から外しました。メモは残っています。');
-      });
-
-  /// まとめて送った結果を案内する。残りがなければ帯は次の描き直しでなくなるので、描き直してから出す（なくなった帯の分だけ、
-  /// 案内が浮いたままにならないように）。
-  void _tell(BulkReviewResult result, String done) =>
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) bulkNotice(context, c, result, done);
+        if (mounted) {
+          tellFromBar(result, '${rest.length}件を、候補から外しました。メモは残っています。');
+        }
       });
 
   /// いま有効な方針。押すと、見直す・使うのをやめる画面を開く。

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/attention.dart' show attentionComplete;
 import '../../core/confirm_list.dart';
+import '../../core/models.dart';
 import '../../core/next_list.dart';
 import '../../core/repository.dart';
 import '../../core/review_candidates.dart';
@@ -13,7 +14,9 @@ import '../look/look.dart';
 import '../look/phrase_text.dart';
 import '../look/row.dart';
 import '../look/tap.dart';
+import '../undo.dart';
 import '../withdraw.dart';
+import 'candidate_drops.dart';
 import 'columns.dart';
 import 'confirm_card.dart';
 import 'confirm_groups.dart';
@@ -361,16 +364,35 @@ extension HubConfirm on HubViewState {
     );
   }
 
-  /// 候補の判断の履歴と、いま有効な方針への入口。
+  /// 候補の判断の履歴と、いま有効な方針への入口。やることの候補がないときは、「やらない」にした候補への入口も置く
+  /// （候補があるときは、その一覧の下にある）。
   Widget _historyPart(ConfirmGroups groups) {
-    final old = repo.review.attention.length;
+    final old = repo.review.attention.length,
+        dropped = groups.candidates.isEmpty ? repo.droppedCandidates.length : 0;
     return Padding(
       padding: EdgeInsets.only(top: groups.present.isEmpty ? 28 : 18),
-      child: HubLine(
-        '前に決めた候補と、いま有効な方針',
-        key: const Key('confirm-history'),
-        note: old == 0 ? null : '確かめが要るもの $old件',
-        onPressed: () => widget.onNavigate('candidates'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          HubLine(
+            '前に決めた候補と、いま有効な方針',
+            key: const Key('confirm-history'),
+            note: old == 0 ? null : '確かめが要るもの $old件',
+            onPressed: () => widget.onNavigate('candidates'),
+          ),
+          if (dropped > 0)
+            HubLine(
+              '「やらない」にした候補',
+              key: const Key('confirm-dropped'),
+              note: '$dropped件',
+              ruled: true,
+              focusNode: nextLine(_opener(ConfirmGroup.candidate)),
+              onPressed: () {
+                nextOpened.add(HubCandidateDrops.droppedPart);
+                _show(ConfirmGroup.candidate);
+              },
+            ),
+        ],
       ),
     );
   }
@@ -467,6 +489,17 @@ extension HubConfirm on HubViewState {
           for (final s in sent)
             if (s.state == 'waiting' && c.canWithdraw(s)) s,
         ];
+    // 受け取られた後に戻す方法。1つの答えで送った依頼のどれかを戻せないときは、出さない（一部だけが戻るため）。
+    final back = [for (final s in sent) repo.reversalOf(s.id)?.state],
+        way = back.isEmpty || back.contains(null)
+            ? null
+            : back.contains(ReversalState.waiting)
+            ? ReversalState.waiting
+            : back.contains(ReversalState.ready)
+            ? ReversalState.ready
+            : back.contains(ReversalState.sent)
+            ? ReversalState.sent
+            : ReversalState.back;
     final ends = [
       if (refused > 0)
         Text(
@@ -498,14 +531,38 @@ extension HubConfirm on HubViewState {
                 },
         )
       else if (all > 0 && refused == 0)
-        Text(
-          sent.isEmpty
-              ? '送りました'
-              : sent.every((s) => s.state == 'organized')
-              ? '反映済み'
-              : '受け取り済み',
-          style: look.noteStyle,
-        ),
+        if (way == ReversalState.ready)
+          HubLink(
+            '元に戻す',
+            key: Key('answer-back-${sent.first.id}'),
+            size: look.small,
+            semanticLabel: '元に戻す: ${answer.about}',
+            onPressed: busy
+                ? null
+                : () {
+                    if (!takePress()) return;
+                    reverseAnswer(
+                      context,
+                      c,
+                      [for (final s in sent) s.id],
+                      answer.about,
+                      vault: c.location?.identity,
+                    );
+                  },
+          )
+        else
+          Text(
+            sent.isEmpty
+                ? '送りました'
+                : way == ReversalState.sent
+                ? '元に戻しています'
+                : way == ReversalState.back
+                ? '元に戻した'
+                : sent.every((s) => s.state == 'organized')
+                ? '反映済み'
+                : '受け取り済み',
+            style: look.noteStyle,
+          ),
     ];
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,

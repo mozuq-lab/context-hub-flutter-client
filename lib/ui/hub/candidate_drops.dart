@@ -1,0 +1,329 @@
+import 'package:flutter/material.dart';
+
+import '../../app/controller.dart';
+import '../../core/confirm_list.dart' show ConfirmGroup;
+import '../../core/models.dart';
+import '../../core/next_list.dart';
+import '../../core/parser.dart' show clip;
+import '../../core/repository.dart';
+import '../look/buttons.dart';
+import '../look/focus_block.dart';
+import '../look/look.dart';
+import '../look/phrase_text.dart';
+import '../look/row.dart';
+import '../notice.dart';
+import '../undo.dart';
+import 'confirm_bar.dart';
+import 'hub_common.dart';
+import 'hub_view.dart';
+import 'next_row.dart';
+import 'session.dart';
+
+/// 「やることの候補」を、いくつか選んでまとめて「やらない」にする操作と、「やらない」にした候補を元に戻す一覧。
+///
+/// 1件ずつの操作は、候補の行と右の欄にある（next_candidates.dart）。
+extension HubCandidateDrops on HubViewState {
+  /// 選んだ候補の数と操作を出す、下の帯の名前。
+  static const dropBar = 'candidate-bar';
+
+  /// 選び始める操作に、キーボードで止まるための名前。
+  static const _start = 'candidate-pick';
+
+  /// 「やらない」にした候補の欄の名前と、はじめに並べる件数。
+  static const droppedPart = 'candidate-dropped';
+  static const _droppedShown = 20;
+
+  static const _dropBody = '「やることの候補」から外すよう依頼します。原文とAIの読み取り結果は変わりません。';
+
+  /// 候補[shown]を1件「やらない」にしたときの案内。
+  static String droppedNotice(String shown) =>
+      '「${clip(shown, 40)}」を候補から外しました。Mac miniで処理されると反映されます。';
+
+  // ---- まとめて「やらない」にする ----
+
+  /// まとめて「やらない」にするものを選んでいるか。
+  bool get pickingCandidates =>
+      confirmGroup == ConfirmGroup.candidate && confirming.dropping != null;
+
+  List<NextRow> _droppable(NextList list) => [
+    for (final row in list.candidates)
+      if (row.dropTarget != null) row,
+  ];
+
+  /// 選び始める（[on]）・選ぶのをやめる。キーボードで止まっていた操作はなくなるので、一覧の先頭（やめたら、選び始める操作）へ移る。
+  void pickCandidates(bool on, {String? first}) {
+    if (!takePress()) return;
+    final held = nextMiddle.currentState?.hasFocus ?? false;
+    refresh(() {
+      confirming.dropping = on ? {} : null;
+      nextPicked = null;
+      nextPaneOpen = null;
+    });
+    if (held) focusNext(on ? first : _start);
+  }
+
+  /// 選び始める操作。1件しかなければ、行の「やらない」で足りるので出さない。
+  Widget? pickCandidatesLink(NextList list) {
+    final rows = _droppable(list);
+    if (rows.length < 2) return null;
+    return HubLink(
+      'まとめて「やらない」にする',
+      key: const Key('candidate-pick-start'),
+      focusNode: nextLine(_start),
+      size: HubLook.of(context).small,
+      onPressed: c.captureWarning != null
+          ? null
+          : () => pickCandidates(true, first: rows.first.id),
+    );
+  }
+
+  /// 選んでいる間の、行の四角。選んでいないときはnull。
+  RowPick? candidatePick(NextRow row) {
+    final picks = confirming.dropping;
+    if (picks == null) return null;
+    final on = picks.contains(row.id);
+    return (
+      on: on,
+      onTap: row.dropTarget == null
+          ? null
+          : () {
+              if (nextShifting || barSending(dropBar)) return;
+              refresh(() => on ? picks.remove(row.id) : picks.add(row.id));
+            },
+    );
+  }
+
+  /// 下に付けておく帯。選んだ候補を「やらない」にする。
+  Widget candidateBar(NextList list) {
+    final picks = confirming.dropping!,
+        rows = _droppable(list),
+        picked = [
+          for (final row in rows)
+            if (picks.contains(row.id)) row,
+        ],
+        all = picked.length == rows.length,
+        sending = barSending(dropBar);
+    return confirmBar(
+      dropBar,
+      barButtons([
+        FilledButton(
+          key: const Key('candidate-drop-picked'),
+          onPressed: sending || c.captureWarning != null || picked.isEmpty
+              ? null
+              : () => _dropPicked(picked),
+          child: Text(
+            picked.isEmpty ? '「やらない」にするものを選ぶ' : '${picked.length}件を「やらない」にする',
+          ),
+        ),
+        HubLink(
+          all ? '選択を解除' : 'すべて選ぶ',
+          key: const Key('candidate-pick-all'),
+          onPressed: sending
+              ? null
+              : () => refresh(
+                  () => all
+                      ? picks.clear()
+                      : picks.addAll([for (final row in rows) row.id]),
+                ),
+        ),
+        HubLink(
+          'やめる',
+          key: const Key('candidate-pick-cancel'),
+          onPressed: sending ? null : () => pickCandidates(false),
+        ),
+      ]),
+    );
+  }
+
+  /// 選んだ候補を、まとめて「やらない」にする。全部送れたら、選ぶのを終える。
+  Future<void> _dropPicked(List<NextRow> rows) async {
+    if (c.confirmComplete &&
+        (!await confirmAction(
+              '${rows.length}件を「やらない」にする',
+              '${rows.map((r) => '・${clip(r.shown, 80)}').join('\n')}\n\n$_dropBody',
+              '「やらない」にする',
+            ) ||
+            !mounted)) {
+      return;
+    }
+    await sendFromBar(dropBar, (session) async {
+      final result = await c.requestCandidateDrop([
+            for (final row in rows) row.dropTarget!,
+          ]),
+          dropped = [
+            for (final row in rows)
+              if (result.sent.containsKey(row.dropTarget)) row,
+          ],
+          left = session.dropping
+            ?..removeAll([for (final row in dropped) row.id]);
+      if (left?.isEmpty ?? false) session.dropping = null;
+      if (dropped.isNotEmpty) {
+        final first = dropped.first.shown, one = dropped.length == 1;
+        session.answers.insert(
+          0,
+          ConfirmAnswer(
+            one ? 'やらない' : '候補${dropped.length}件を「やらない」にした',
+            one ? clip(first, 60) : '「${clip(first, 40)}」など',
+            [for (final r in result.requests) r.requestId],
+          ),
+        );
+      }
+      if (mounted) {
+        tellFromBar(
+          result,
+          dropped.length == 1
+              ? droppedNotice(dropped.single.shown)
+              : '${dropped.length}件を候補から外しました。Mac miniで処理されると反映されます。',
+        );
+      }
+    });
+  }
+
+  // ---- 「やらない」にした候補 ----
+
+  /// 「やらない」にした候補。候補の一覧の下に畳み、1件ずつ元に戻せる。
+  Widget? droppedCandidates(String today) {
+    final all = repo.droppedCandidates;
+    if (all.isEmpty) return null;
+    final look = HubLook.of(context),
+        whole = nextOpened.contains('$droppedPart-all'),
+        shown = whole ? all : all.take(_droppedShown).toList(),
+        words = EdgeInsets.only(
+          left: HubRow.textInset(look),
+          right: HubRow.overhang(look),
+        );
+    return Padding(
+      key: const ValueKey('part-$droppedPart'),
+      padding: EdgeInsets.only(top: look.touch ? 20 : 24),
+      child: FocusBlock(
+        child: HubFold(
+          '「やらない」にした候補 ${all.length}件',
+          tapKey: const Key(droppedPart),
+          open: nextOpened.contains(droppedPart),
+          onChanged: (open) => refresh(
+            () => open
+                ? nextOpened.add(droppedPart)
+                : nextOpened.removeAll({droppedPart, '$droppedPart-all'}),
+          ),
+          children: [
+            Padding(
+              padding: words.copyWith(bottom: 4),
+              child: PhraseText(
+                '元に戻すと、また「やることの候補」に並びます。',
+                style: look.noteStyle,
+              ),
+            ),
+            for (final (i, d) in shown.indexed)
+              Padding(
+                padding: words,
+                child: droppedRow(d, today, first: i == 0),
+              ),
+            if (all.length > shown.length)
+              Padding(
+                padding: words.copyWith(top: 6),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: HubLink(
+                    'ほか${all.length - shown.length}件も見る',
+                    key: const Key('candidate-dropped-more'),
+                    size: look.small,
+                    onPressed: () =>
+                        refresh(() => nextOpened.add('$droppedPart-all')),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 「やらない」にした候補の1行。文・置き場・外した日と「元に戻す」。
+  Widget droppedRow(
+    DroppedCandidate d,
+    String today, {
+    required bool first,
+    bool place = true,
+  }) {
+    final look = HubLook.of(context), tag = d.key.substring(0, 12);
+    return Container(
+      key: Key('dropped-$tag'),
+      decoration: first
+          ? null
+          : BoxDecoration(
+              border: Border(top: BorderSide(color: look.line)),
+            ),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                PhraseText(d.shown, style: look.bodyStyle),
+                Text(
+                  [
+                    if (place) repo.projects[d.scope]?.title ?? 'プロジェクト未定',
+                    if (d.at case final at?)
+                      '${nextWritten(hubToday(at), today)}に「やらない」',
+                  ].join('・'),
+                  style: look.noteStyle,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 14),
+          if (repo.returning(d))
+            Text('元に戻しています', style: look.noteStyle)
+          else
+            HubLink(
+              '元に戻す',
+              key: Key('candidate-back-$tag'),
+              size: look.small,
+              semanticLabel: '元に戻す: ${clip(d.shown, 60)}',
+              onPressed:
+                  c.captureWarning != null || nextSending.contains(_backId(d))
+                  ? null
+                  : () => bringBack(d),
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _backId(DroppedCandidate d) => 'back:${d.scope}:${d.key}';
+
+  /// 候補を1件「やらない」にして、結果を案内する。送れたかを返す。
+  Future<bool> dropListed(CandidateTarget target, String shown) async {
+    // 完了と同じく1回で送るので、確かめてから送る設定も同じに効かせる。
+    if (c.confirmComplete &&
+        (!await confirmAction('やらない', '$shown\n\n$_dropBody', 'やらない') ||
+            !mounted)) {
+      return false;
+    }
+    try {
+      final result = await c.requestCandidateDrop([target]);
+      if (mounted) {
+        bulkNotice(context, c, result, droppedNotice(shown), reported: shown);
+      }
+      return result.saved > 0;
+    } catch (e) {
+      if (mounted) notice(context, HubController.message(e));
+      return false;
+    }
+  }
+
+  /// 「やらない」にした候補を、元の一覧へ戻す。
+  Future<void> bringBack(DroppedCandidate d) async {
+    final id = _backId(d);
+    if (nextShifting || !nextSending.add(id)) return;
+    final vault = c.location?.identity;
+    refresh(() {});
+    await nextInTurn(
+      () => sendReversals(context, c, [d.way], d.shown, vault: vault),
+    );
+    nextSending.remove(id);
+    if (mounted) refresh(() {});
+  }
+}

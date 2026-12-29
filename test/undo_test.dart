@@ -587,7 +587,7 @@ void main() {
       c,
       report,
       '保存しました。',
-      reported: reportedItem(projectId, item),
+      reported: item.shown,
       also: [other],
     );
     await tester.pumpAndSettle();

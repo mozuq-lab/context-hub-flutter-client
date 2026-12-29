@@ -23,6 +23,7 @@ import '../parts.dart';
 import '../review_view.dart';
 import '../save_checks.dart';
 import '../shell/back_to.dart';
+import 'candidate_drops.dart';
 import 'columns.dart';
 import 'confirm_page.dart';
 import 'day_page.dart';
@@ -519,6 +520,7 @@ class HubViewState extends State<HubView> {
   /// 画面の中で開いたところから、1つ前へ戻る操作。開いていなければnull。
   VoidCallback? get innerBack => switch (widget.page) {
     'home' when picking => leaveTodayPick,
+    'review' when pickingCandidates => () => pickCandidates(false),
     'review' when confirmInside => closeConfirmGroup,
     _ => null,
   };

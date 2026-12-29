@@ -167,7 +167,7 @@ extension HubDecisions on HubViewState {
   Future<void> _send(
     Future<CaptureResult> Function() request,
     String saved, {
-    ReportedItem? reported,
+    String? reported,
     List<CaptureResult> also = const [],
   }) async {
     try {
@@ -328,7 +328,7 @@ extension HubDecisions on HubViewState {
         );
       },
       '前の結論のまま、「${clip(item.shown, 40)}」を決まったことにしました。',
-      reported: reportedItem(project.id, item),
+      reported: item.shown,
       also: also,
     );
   }

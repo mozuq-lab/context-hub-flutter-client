@@ -646,7 +646,7 @@ extension HubNextPane on HubViewState {
                 ],
               ),
             ),
-            if (item != null) ...[
+            if (row.dropTarget != null) ...[
               const SizedBox(width: 12),
               ConstrainedBox(
                 constraints: BoxConstraints(minHeight: look.touch ? 48 : 40),
@@ -674,15 +674,18 @@ extension HubNextPane on HubViewState {
             key: const Key('pane-not-ready'),
             style: look.noteStyle,
           )
-        else if (item == null)
+        else if (row.dropTarget == null)
           Text(
-            'この候補には、本体にまだ外す操作がありません。いまは「やることにする」だけができます。',
+            repo.intakeFeatures.candidateDeclines
+                ? 'この候補は、まだ「やらない」にできません。Mac miniの次の反映の後に、もう一度開いてください。'
+                : 'この候補には、本体にまだ外す操作がありません。いまは「やることにする」だけができます。',
             key: const Key('pane-proposal'),
             style: look.noteStyle,
           )
-        else if (row.project != null) ...[
+        else if (item != null && row.project != null) ...[
           Text(
-            '「やらない」は候補から外すだけです。AIの読み違いなら、理由を伝えて外すと、AIがメモを読み直します。',
+            '$dropNote\nAIの読み違いなら、理由を伝えて外すと、AIがメモを読み直します。',
+            key: const Key('pane-drop-note'),
             style: look.noteStyle,
           ),
           Wrap(
@@ -706,7 +709,11 @@ extension HubNextPane on HubViewState {
             ],
           ),
         ] else
-          Text('「やらない」は候補から外すだけです。', style: look.noteStyle),
+          Text(
+            dropNote,
+            key: const Key('pane-drop-note'),
+            style: look.noteStyle,
+          ),
       ],
     );
   }

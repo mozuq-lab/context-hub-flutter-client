@@ -577,7 +577,7 @@ extension HubRepositoryNowItems on HubRepository {
         : '現在地をMac miniが反映しました（その後に書き直されています）。';
   }
 
-  /// 反映を待っている、この項目への片付けた（または元に戻す・外す）報告。
+  /// 反映を待っている、この項目への片付けた（または元に戻す・外す・「やらない」にする）報告。「提案」の行のキーでも引ける。
   String? itemRequestIdFor(String itemKey) => _outstandingItems[itemKey];
 
   /// 完了にした・決まったことにした報告を送って、反映を待っているか（外す・元に戻す・繰り返しをやめるは含まない）。
@@ -590,6 +590,7 @@ extension HubRepositoryNowItems on HubRepository {
         null => null,
         'reopen' => '「元の欄に戻す」',
         'exclude' => '「外す」',
+        'decline' => '「やらない」',
         _ when item.repeating => '「繰り返しをやめる」',
         _ => item.section == 'open' ? '「決まった」' : '完了',
       };

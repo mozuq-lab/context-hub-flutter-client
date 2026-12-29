@@ -67,6 +67,15 @@ class NextRow {
 
   bool get unassigned => scope == unassignedScope;
   bool get question => section == 'open';
+
+  /// 「やらない」にするときに指す候補。候補でない行と、まだ外せない行（本体の項目一覧にない行など）ではnull。
+  CandidateTarget? get dropTarget => !candidate
+      ? null
+      : proposalKey != null
+      ? (scope: scope, key: proposalKey!)
+      : item != null && source != null
+      ? (scope: scope, key: item!.key)
+      : null;
   String? get due => item?.due ?? pending?.due;
 
   /// 元のメモの入力ID。本人が足した行動では、引き取った元の行のメモ（なければnull）。
@@ -311,10 +320,12 @@ NextList nextListOf(
   }
 
   /// 「やることにする」「やらない」を選んだ行と、完了・外す報告を送った行。反映を待たずに、候補から外す。
+  /// 「やらない」が反映された後も、行の載ったファイル（NOW.md・メモの一覧）が項目一覧より後に届くことがある。
   bool settled(String scope, String? inputId, String text, String? key) =>
       taken.contains('$inputId\n$text') ||
-      (key != null &&
-          (repo.itemRequestIdFor(key) != null || repo.declining(scope, key)));
+      (key == null
+          ? repo.alreadyDeclined(scope, inputId: inputId, text: text)
+          : repo.itemRequestIdFor(key) != null);
 
   /// 完了などの報告を送った行（反映されるまで一覧に残すが、件数には入れない）。
   bool reported(NowItemRef? item) =>
@@ -453,8 +464,15 @@ NextList nextListOf(
         rest,
       );
     }
+
+    /// 項目一覧では、もう「やらない」にした候補になっている行（NOW.mdが後から届くとき）。
+    bool declined(NowEntry entry) =>
+        entry.itemKey != null &&
+        items[entry.itemKey] == null &&
+        repo.alreadyDeclined(project.id, key: entry.itemKey);
     for (final entry in project.entriesWithSource(section)) {
       order++;
+      if (declined(entry)) continue;
       final item = items[entry.itemKey];
       if (item != null && item.someday) {
         list.someday++;

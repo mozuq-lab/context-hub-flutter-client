@@ -82,7 +82,7 @@ extension HubItemActions on HubViewState {
           c,
           result,
           settledNotice(item, action),
-          reported: resolve ? reportedItem(project.id, item) : null,
+          reported: resolve ? item.shown : null,
         );
       }
     } catch (e) {
@@ -659,7 +659,7 @@ extension HubItemActions on HubViewState {
           c,
           result,
           settledNotice(item, 'exclude', reason: choice.reason),
-          reported: reportedItem(project.id, item),
+          reported: item.shown,
         );
       }
     } catch (e) {

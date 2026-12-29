@@ -284,6 +284,9 @@ class ConfirmSession {
   /// 候補ごとに選んだ、方針を使う場所（プロジェクトのID。すべてのメモは空文字）。
   final Map<String, String> places = {};
 
+  /// 「やることの候補」で、まとめて「やらない」にするものとして選んだ行の名前（`NextRow.id`）。選んでいないときはnull。
+  Set<String>? dropping;
+
   /// 質問に自分の言葉で答える欄の書きかけ（項目ごと）。
   final Map<String, TextEditingController> _words = {};
   TextEditingController words(String item) =>

@@ -12,7 +12,7 @@ extension HubRepositoryCandidateDeclines on HubRepository {
   /// 「提案」の行の項目キー。項目一覧に載っていなければnull（対応前の本体・一覧の同期待ち）。
   String? proposalKey(HubProject project, NowEntry entry) {
     final row = HubRepository._proposalRow.firstMatch(entry.raw);
-    if (row == null) return null;
+    if (row == null || !intakeFeatures.candidateDeclines) return null;
     final found = project.proposals
         .where((p) => p.inputId == row[2] && _nowText(p.text) == row[1])
         .toList();
@@ -31,29 +31,74 @@ extension HubRepositoryCandidateDeclines on HubRepository {
       ? unassignedDeclined
       : projects[scope]?.declined ?? const [];
 
-  /// 「やらない」にした候補のうち、戻すと一覧に現れるもの（新しい順）。進行中のプロジェクトと、プロジェクト未定から集める。
-  List<({String scope, DeclinedCandidate candidate})> get declinedCandidates =>
+  /// 置き場[scope]で「やらない」にした候補のうち、戻すと一覧に現れるもの。
+  ///
+  /// 本体が断れる候補（[declinedIn]）のほかに、断れなかった候補（確認済みの次の一手と、断る依頼に対応する前の本体の候補）を
+  /// 「もう古い」として外したものも含める。
+  List<DroppedCandidate> droppedIn(String scope) => [
+    for (final d in declinedIn(scope))
+      if (!d.gone)
+        DroppedCandidate(
+          scope: scope,
+          key: d.key,
+          shown: d.shown,
+          at: d.at,
+          way: RestoreCandidates([(scope: scope, key: d.key)]),
+        ),
+    for (final i in itemsOf(scope) ?? const <NowItemRef>[])
+      if (i.excluded &&
+          !i.action &&
+          i.exclusionReason == 'outdated' &&
+          (scope == unassignedScope ||
+              i.section == 'next' ||
+              unverifiedNext(i)))
+        DroppedCandidate(
+          scope: scope,
+          key: i.key,
+          shown: i.shown,
+          at: i.resolvedAt,
+          way: ReopenItem(scope, i),
+        ),
+  ];
+
+  /// 進行中のプロジェクトとプロジェクト未定の、「やらない」にした候補（新しい順）。
+  List<DroppedCandidate> get droppedCandidates =>
       [
         for (final scope in [
           unassignedScope,
           for (final p in actionableProjects) p.id,
         ])
-          for (final d in declinedIn(scope))
-            if (!d.gone) (scope: scope, candidate: d),
+          ...droppedIn(scope),
       ]..sort((a, b) {
-        final at = b.candidate.at.compareTo(a.candidate.at);
-        return at != 0 ? at : a.candidate.key.compareTo(b.candidate.key);
+        final at = (b.at ?? _epoch).compareTo(a.at ?? _epoch);
+        return at != 0 ? at : a.key.compareTo(b.key);
       });
+
+  /// 「やらない」にした候補を戻す依頼を送って、反映を待っているか。
+  bool returning(DroppedCandidate d) => switch (d.way) {
+    ReopenItem() => itemRequestIdFor(d.key) != null,
+    RestoreCandidates() =>
+      candidateRequestFor(d.scope, d.key)?.restore ?? false,
+  };
+
+  /// 項目一覧では「やらない」にした候補になっているのに、まだ残っている行か（NOW.mdやメモの一覧が、後から同期されるとき）。
+  /// [key]は項目キー、[inputId]と[text]は、項目に結び付かない行のもとのメモと、NOWに載った文。
+  bool alreadyDeclined(
+    String scope, {
+    String? key,
+    String? inputId,
+    String text = '',
+  }) => declinedIn(scope).any(
+    (d) =>
+        d.key == key ||
+        d.inputId == inputId && _nowText(d.text) == _nowText(text),
+  );
 
   /// 候補を断る・戻す依頼で、まだ反映されていないもの（同じ候補には、最後の1件）。
   ({String requestId, bool restore})? candidateRequestFor(
     String scope,
     String key,
   ) => _candidateRequests[(scope: scope, key: key)];
-
-  /// 「やらない」を送って、反映を待っている候補か。
-  bool declining(String scope, String? key) =>
-      key != null && candidateRequestFor(scope, key)?.restore == false;
 
   /// 「やることにする」で引き取る元の行[from]に、「やらない」を送って、反映を待っているか。
   bool decliningSource(ActionSource from) => _candidateRequests.entries.any(
@@ -127,6 +172,13 @@ extension HubRepositoryCandidateDeclines on HubRepository {
               if (read.skipped.length case final n when n > 0)
                 '$n件は、もう片付いているか、一覧にないため、そのままです。',
             ].join();
+    }
+    // 断った行も、片付ける報告を送った行と同じく、反映されるまでほかの操作を止める。
+    for (final MapEntry(key: target, value: request)
+        in _candidateRequests.entries) {
+      if (request.restore) continue;
+      _outstandingItems[target.key] = request.requestId;
+      _outstandingItemActions[target.key] = 'decline';
     }
   }
 

@@ -51,7 +51,7 @@ extension HubSomeday on HubViewState {
   Future<bool> somedayRequest(
     Future<CaptureResult> Function() send,
     String done, {
-    ReportedItem? reported,
+    String? reported,
   }) async {
     try {
       final result = await send();
@@ -358,7 +358,7 @@ extension HubSomeday on HubViewState {
             )
           : c.requestSomedayReview('idea', e.id, 'drop'),
       '「${clip(e.shown, 40)}」を外しました。',
-      reported: item ? (scope: e.scope!, itemKey: e.id, shown: e.shown) : null,
+      reported: item ? e.shown : null,
     );
   }
 }

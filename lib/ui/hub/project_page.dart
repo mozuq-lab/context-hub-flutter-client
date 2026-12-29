@@ -15,6 +15,7 @@ import '../notice.dart';
 import '../parts.dart';
 import '../policy_views.dart';
 import '../save_checks.dart';
+import 'candidate_drops.dart';
 import 'concern_section.dart';
 import 'decisions_section.dart';
 import 'flow_section.dart';
@@ -260,6 +261,11 @@ extension HubProjectPage on HubViewState {
     // 見出しの下の操作は、行の操作より一回り大きいが、本文より目立たない大きさにそろえる。
     final actionStyle = compactOutlinedStyle(context);
     // 本体がいつも付ける「未検証の要約」の注意は、欄の見出しの下に小さく添える（毎回の大きな注意にしない）。
+    // 「やらない」にした候補のうち、項目一覧の項目（[HubProject.excludedItems]）には載っていないもの。
+    final declined = [
+      for (final d in repo.droppedIn(project.id))
+        if (d.way is RestoreCandidates) d,
+    ];
     final summaryNote = project.warnings.where(
           (w) => w == HubProject.summaryWarning,
         ),
@@ -689,7 +695,7 @@ extension HubProjectPage on HubViewState {
           ),
         ),
       ],
-      if (project.excludedItems.isNotEmpty) ...[
+      if (project.excludedItems.isNotEmpty || declined.isNotEmpty) ...[
         sectionHeading(
           '外したこと',
           note: '「もうやらない」「決めなくてよい」や、AIの読み違いで外したものです。「片付けたこと」とは分けて並べます。理由と一言は、次からの読み取りでAIへ渡します。',
@@ -719,6 +725,27 @@ extension HubProjectPage on HubViewState {
                               onPressed: busy
                                   ? null
                                   : () => reportItem(project, item, 'reopen'),
+                              child: const Text('元に戻す'),
+                            ),
+                    ],
+                  ),
+                // 「やらない」にした候補（項目一覧の項目には、もう載っていない）。
+                for (final d in declined)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'やることの候補: ${d.shown}\n理由: やらない（${timeLabel(d.at)}）',
+                        ),
+                      ),
+                      repo.returning(d)
+                          ? const Text(
+                              '報告済み（反映待ち）',
+                              style: TextStyle(fontSize: 12),
+                            )
+                          : TextButton(
+                              key: Key('reopen-${d.key.substring(0, 12)}'),
+                              onPressed: busy ? null : () => bringBack(d),
                               child: const Text('元に戻す'),
                             ),
                     ],

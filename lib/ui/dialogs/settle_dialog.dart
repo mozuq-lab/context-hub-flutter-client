@@ -316,7 +316,7 @@ Future<AnswerSent?> settleQuestion(
         what == null
             ? settledNotice(item, 'resolve')
             : '「${clip(what, 40)}」に決めました。反映されると、経緯に残ります。',
-        reported: reportedItem(project.id, item),
+        reported: item.shown,
         undone: undone,
       );
       if (!result.saved) return null;

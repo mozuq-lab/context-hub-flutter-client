@@ -851,10 +851,7 @@ extension HubNext on HubViewState {
   List<Widget> _tail(NextView view) {
     final list = view.list, look = HubLook.of(context);
     if (list.filter.active) return const [];
-    final closed = repo.intakeFeatures.unassignedItems
-            ? repo.closedUnassigned
-            : const <NowItemRef>[],
-        someday = repo.somedayEntries.length;
+    final closed = closedUnassignedRows(), someday = repo.somedayEntries.length;
     return [
       const SizedBox(height: 28),
       if (closed.isNotEmpty)
@@ -869,13 +866,13 @@ extension HubNext on HubViewState {
                   : nextOpened.remove('unassigned-closed'),
             ),
             children: [
-              for (final item in closed)
+              for (final line in closed)
                 Padding(
                   padding: EdgeInsets.only(
                     left: HubRow.textInset(look),
                     right: HubRow.overhang(look),
                   ),
-                  child: closedUnassignedRow(item),
+                  child: line,
                 ),
             ],
           ),

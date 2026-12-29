@@ -107,6 +107,7 @@ Future<bool> _withdraw(
   await c.whenIdle();
   var done = 0;
   Object? failure;
+  final taken = <String>[];
   for (final status in requests) {
     if (!root.mounted || vaultSwitched(root, c, vault)) return false;
     try {
@@ -114,6 +115,7 @@ Future<bool> _withdraw(
       done++;
     } catch (e) {
       failure ??= e;
+      if (e is RequestTakenError) taken.add(status.id);
     }
   }
   if (!root.mounted) return failure == null;
@@ -130,6 +132,18 @@ Future<bool> _withdraw(
     return true;
   }
   if (vaultSwitched(root, c, vault)) return false;
+  // Mac miniが先に受け取っていても、戻す方法のある答えなら、元に戻すかを聞く。
+  if (await afterTaken(
+    root,
+    c,
+    taken,
+    about: short,
+    vault: vault,
+    withdrawn: done,
+  )) {
+    return false;
+  }
+  if (!root.mounted) return false;
   final reason = failure is RequestTakenError && !listed
       ? takenNotice
       : HubController.message(failure);

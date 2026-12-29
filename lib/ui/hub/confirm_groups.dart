@@ -28,6 +28,7 @@ import '../look/row.dart';
 import '../look/tap.dart';
 import '../review_view.dart';
 import '../undo.dart';
+import 'candidate_drops.dart';
 import 'columns.dart';
 import 'confirm_card.dart';
 import 'confirm_page.dart';
@@ -59,13 +60,23 @@ extension HubConfirmGroups on HubViewState {
     List<Widget> notices,
   ) {
     final count = groups.count(group);
+    // 選んでいる間に候補がなくなったら、選ぶのを終える。
+    if (group == ConfirmGroup.candidate && count == 0) {
+      confirming.dropping = null;
+    }
     return columns(
       at: 'review-${group.name}',
       rows: _rowIds(group, groups),
       notices: notices,
-      bottom: group == ConfirmGroup.policy && count > 0
-          ? (_) => nextInset(policyBar(groups))
-          : null,
+      bottom: switch (group) {
+        ConfirmGroup.policy when count > 0 => (_) => nextInset(
+          policyBar(groups),
+        ),
+        ConfirmGroup.candidate when pickingCandidates => (_) => nextInset(
+          candidateBar(groups.next),
+        ),
+        _ => null,
+      },
       middle: (frame) => [
         _groupHead(group, count, wide: frame.wide),
         SizedBox(height: frame.wide ? 30 : 20),
@@ -101,6 +112,8 @@ extension HubConfirmGroups on HubViewState {
             listView(groups.openList, frame),
           ),
         ],
+        if (group == ConfirmGroup.candidate && !pickingCandidates)
+          ?droppedCandidates(groups.today),
         if (group == ConfirmGroup.policy && !frame.wide)
           screenPart('policies', [nextInset(activePolicyList())]),
       ],
@@ -1084,7 +1097,7 @@ extension HubConfirmGroups on HubViewState {
         c,
         result,
         '「${clip(row.shown, 40)}」は、決めなくてよいことにしました。',
-        reported: reportedItem(row.scope, item),
+        reported: item.shown,
       );
     }
     return result.saved;
