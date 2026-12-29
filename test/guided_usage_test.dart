@@ -128,8 +128,14 @@ void main() {
     // 送っている途中で画面を閉じる。打ち切った呼び出しは、費用が出たかもしれない1回として数える。
     g.dispose();
     await pending.catchError((_) => null);
-    await Future<void>.delayed(const Duration(milliseconds: 20));
-    expect((await GuidedStore(access).read(now)).usage.uncertain, 1);
+    // 閉じた後の書き込みを待ち合わせる先はないので、端末に残るまで読み直す（決まった時間だけ待つと、
+    // 書き込みの遅い環境では残る前に読んでしまう）。
+    var usage = const GuidedUsage('');
+    for (var i = 0; i < 1000 && usage.uncertain == 0; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 2));
+      usage = (await GuidedStore(access).read(now)).usage;
+    }
+    expect(usage.uncertain, 1);
   });
 
   test('回数を端末に残せないときは、Claude APIへ送らない', () async {

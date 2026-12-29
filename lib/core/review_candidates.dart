@@ -29,6 +29,9 @@ class ReviewRepository {
   final List<String> warnings = [];
   final VaultSnapshot snapshot;
 
+  /// 一覧を本体が書き出した時刻。本体は1回の処理ごとに書き直すので、最後に反映された時刻として使える。読めなければnull。
+  DateTime? generatedAt;
+
   /// 保存済みの適用停止・「まだ有効」の依頼（Input）のmeta。snapshotは変わらないので、1回だけ読む
   /// （方針の行ごとにInputを読み直すと、依頼のファイルが増えるほど画面の作り直しが遅くなる）。
   late final List<({String path, String raw, Map<String, dynamic> meta})>

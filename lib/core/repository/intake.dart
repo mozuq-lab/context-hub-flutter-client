@@ -3,8 +3,14 @@ part of '../repository.dart';
 /// 受付（Input/の依頼と、本体の受け取り・断りの記録）と、訂正のチェーン・整理のやり直しの読み取り。
 final _associationIndexes = Expando<Map<String, List<String>>>();
 final _hash64 = RegExp(r'^[0-9a-f]{64}$');
+final _epoch = DateTime.utc(1970);
 
 extension HubRepositoryIntake on HubRepository {
+  /// この依頼を、Mac miniがもう受け取ったか（取り消せるのは受け取る前まで。画面には、次の反映で載る）。
+  bool requestReceived(String? requestId) =>
+      requestId != null &&
+      intake.any((s) => s.id == requestId && s.state != 'waiting');
+
   /// 整理（AIの読み取り）に失敗したメモの、本体のreceiptの試行回数。失敗していない・receiptがなければnull。
   int? failedAttemptsFor(String inputId) {
     final receipt = _receipts[inputId];
@@ -42,6 +48,16 @@ extension HubRepositoryIntake on HubRepository {
         chain.last.sourceId == inputId &&
         correctionRequestIdFor(record.id) == null;
   }
+
+  /// AIの読み取りに失敗していて、まだやり直しを頼んでいないメモ（新しい順）。
+  List<HubRecord> get organizeFailures => [
+    for (final e in _receipts.entries)
+      if (e.value['status'] == 'failed' &&
+          organizeRetryable(e.key) &&
+          organizeRetryRequestIdFor(e.key) == null &&
+          !organizeRetryQueued(e.key))
+        ?_inputs[e.key],
+  ]..sort((a, b) => (b.at ?? _epoch).compareTo(a.at ?? _epoch));
 
   /// 関連付けの記録（90_system/associations/<メモのID>/<ファイル>）を、メモのIDごとにまとめた索引。
   /// メモごとにVault全体を探さないよう、読み込みごとに1回だけ作る。
@@ -410,6 +426,8 @@ extension HubRepositoryIntake on HubRepository {
           path: e.key,
           title: kind.title(this, read),
           at: timestamp(m['occurred_at']),
+          operation: m['operation'] as String,
+          written: kind.words?.call(m, doc) ?? true,
         );
         final ackPath = '90_system/intake/$id.json',
             ackRaw = snapshot.files[ackPath];

@@ -12,6 +12,7 @@ import 'package:context_hub_client/core/templates.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 
+import 'nav_helpers.dart';
 import 'blocks_day_close_withdraw_test.dart' show nextKey, openKey;
 import 'capture_test.dart' show TempAccess, location;
 import 'done_search_test.dart' show withDone;
@@ -533,6 +534,7 @@ void main() {
         item = repo.unassignedRow(memo.inputId, memo.suggestions.first)!;
     final tag = item.key.substring(0, 12);
     await tapKey(tester, 'home-unassigned');
+    await openNextRow(tester, tag);
     await tapKey(tester, 'unassigned-more-$tag');
     await tapKey(tester, 'note-unassigned-$tag');
     await tapKey(tester, 'template-menu');

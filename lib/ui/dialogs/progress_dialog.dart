@@ -128,7 +128,7 @@ class _ProgressDialogState extends State<ProgressDialog> {
               ),
               const SizedBox(height: 12),
               Text(
-                '取りかかり中の項目は、ホームと「次の一手」の先頭にまとまります。終えたら「完了にする」、手を止めるなら「取りかかり中をやめる」を選んでください。',
+                '取りかかり中の項目は、ホームと「次の一手」の「取りかかり中」に並びます。終えたら「完了にする」、手を止めるなら「取りかかり中をやめる」を選んでください。',
                 style: noteStyle(context),
               ),
             ],

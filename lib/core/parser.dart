@@ -110,6 +110,56 @@ String? shortMemoText(String body) {
   return text.isNotEmpty && text.runes.length <= shortMemoChars ? text : null;
 }
 
+/// 1行の文から、強調・コード・リンクの印を除く（一覧と見出しに、印のない文で出すため）。
+String plainInline(String text) => text
+    .replaceAllMapped(
+      RegExp(r'!?\[\[(?:([^\]|\n]*)\|)?([^\]|\n]*)\]\]'),
+      (m) => m[2]!,
+    )
+    .replaceAllMapped(
+      RegExp(r'!?\[([^\]\n]+)\]\((?:[^()\n]|\([^()\n]*\))*\)'),
+      (m) => m[1]!,
+    )
+    .replaceAllMapped(RegExp(r'(\*\*|`)([^\n]+?)\1'), (m) => m[2]!);
+
+/// メモの本文から、見出し・箇条書き・引用・コードの印を除いた文（行の区切りは残す）。
+String plainText(String text) => plainInline(
+  text
+      .replaceAll(RegExp(r'^[ \t]*(?:```|~~~).*$', multiLine: true), '')
+      .replaceAll(
+        RegExp(
+          r'^[ \t]*(?:(?:#{1,6}|>|[-*+]|\d{1,3}[.)])[ \t]+)+(?:\[[ xX]\][ \t]+)?',
+          multiLine: true,
+        ),
+        '',
+      ),
+).trim();
+
+/// メモのうち、[item]（AIがそのメモから拾った文）の元になっていそうな文から始める抜き出し。
+///
+/// 言葉の重なり（2文字ずつ）がいちばん多い文から[size]文字まで。短いメモは、そのまま1行にして返す。
+String sourceExcerpt(String memo, String item, {int size = 72}) {
+  final text = plainText(memo),
+      whole = text.replaceAll(RegExp(r'\s+'), ' ');
+  if (whole.length <= size) return whole;
+  Set<String> pairs(String s) => {
+    for (var i = 0; i + 2 <= s.length; i++) s.substring(i, i + 2),
+  };
+  final wanted = pairs(plainInline(item).replaceAll(RegExp(r'\s+'), ''));
+  var start = 0, score = 0;
+  for (final m in RegExp(r'[^。！？\n]+[。！？]?').allMatches(text)) {
+    final hits = pairs(
+      m[0]!.replaceAll(RegExp(r'\s+'), ''),
+    ).where(wanted.contains).length;
+    if (hits > score) {
+      score = hits;
+      start = m.start;
+    }
+  }
+  final from = text.substring(start).replaceAll(RegExp(r'\s+'), ' ').trim();
+  return '${start > 0 ? '…' : ''}${from.length > size ? '${clip(from, size)}…' : from}';
+}
+
 String readableTitle(String body) {
   final lines = body
       .split('\n')

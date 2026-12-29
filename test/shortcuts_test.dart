@@ -8,6 +8,7 @@ import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/shortcuts.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 
 Future<HubController> openSample(WidgetTester tester) async {
   tester.view.physicalSize = const Size(1280, 2000);
@@ -46,19 +47,16 @@ Future<void> press(
   await tester.pumpAndSettle();
 }
 
-String appBarTitle(WidgetTester tester) =>
-    (tester.widget<AppBar>(find.byType(AppBar)).title as Text).data!;
-
 void main() {
   testWidgets('数字キーで画面を移り、入力欄が消えた後もショートカットが届く', (tester) async {
     await openSample(tester);
     await press(tester, LogicalKeyboardKey.digit2);
-    expect(appBarTitle(tester), '次の一手');
+    expect(topTitle(tester), '次の一手');
     await press(tester, LogicalKeyboardKey.digit8);
-    expect(appBarTitle(tester), '保存と反映');
+    expect(topTitle(tester), '保存と反映');
     // 検索を開くと入力欄へ移り、文字はそのまま入る。
     await press(tester, LogicalKeyboardKey.keyF);
-    expect(appBarTitle(tester), '検索');
+    expect(topTitle(tester), '検索');
     final field = tester.widget<TextField>(
       find.byKey(const Key('search-query')),
     );
@@ -67,9 +65,9 @@ void main() {
     await tester.pumpAndSettle();
     // 入力中でも移動でき、入力欄が消えた後の画面でも次のキーが届く。
     await press(tester, LogicalKeyboardKey.digit1);
-    expect(appBarTitle(tester), 'ホーム');
+    expect(topTitle(tester), 'ホーム');
     await press(tester, LogicalKeyboardKey.digit4);
-    expect(appBarTitle(tester), '最近のメモ');
+    expect(topTitle(tester), '最近のメモ');
     expect(tester.takeException(), isNull);
   });
 
@@ -79,7 +77,7 @@ void main() {
     expect(find.text('思いつきを、そのまま。'), findsOneWidget);
     // フォームを開いている間は、画面の移動キーで裏の画面を変えない。
     await press(tester, LogicalKeyboardKey.digit2);
-    expect(appBarTitle(tester), 'ホーム');
+    expect(topTitle(tester), 'ホーム');
     // 開いた直後（入力欄を選ぶ前）から保存キーが届く。空の本文は送らない。
     await press(tester, LogicalKeyboardKey.enter);
     expect(find.text('本文は1〜8000文字で入力してください。'), findsOneWidget);
@@ -96,7 +94,7 @@ void main() {
     expect(find.text('思いつきを、そのまま。'), findsNothing);
     // 閉じた後もショートカットが届く。
     await press(tester, LogicalKeyboardKey.digit5);
-    expect(appBarTitle(tester), 'ふりかえり');
+    expect(topTitle(tester), 'ふりかえり');
     expect(tester.takeException(), isNull);
   });
 
@@ -149,7 +147,7 @@ void main() {
     try {
       await openSample(tester);
       await press(tester, LogicalKeyboardKey.digit3);
-      expect(appBarTitle(tester), '確認待ち');
+      expect(topTitle(tester), '確認待ち');
       final bar = tester.widget<PlatformMenuBar>(find.byType(PlatformMenuBar));
       expect(bar.menus.map((m) => (m as PlatformMenu).label), [
         'ContextHub',
@@ -176,7 +174,7 @@ void main() {
       final move = bar.menus[3] as PlatformMenu;
       move.menus.first.onSelected!();
       await tester.pumpAndSettle();
-      expect(appBarTitle(tester), 'ホーム');
+      expect(topTitle(tester), 'ホーム');
       memo.onSelected!();
       await tester.pumpAndSettle();
       expect(find.text('思いつきを、そのまま。'), findsOneWidget);

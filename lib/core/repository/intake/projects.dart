@@ -35,6 +35,7 @@ final _projectStatusKind = _IntakeKind(
     outstanding: repo._outstandingStatus,
     what: '状態の変更',
   ),
+  words: _bodyWords,
 );
 
 /// プロジェクトの呼び名・キーワード・望む結果の変更。
@@ -212,6 +213,7 @@ final _projectMergeKind = _IntakeKind(
       item.detail = 'Mac miniが受け取り済み。統合先のプロジェクト定義の同期を待っています。';
     }
   },
+  words: _noWords,
 );
 
 /// プロジェクトの領域の変更。
@@ -242,6 +244,7 @@ final _projectAreaKind = _IntakeKind(
     outstanding: repo._outstandingArea,
     what: '領域の変更',
   ),
+  words: _noWords,
 );
 
 /// 本人が書く現在地（本文が文。空なら下げる）。
@@ -283,6 +286,7 @@ final _projectCurrentKind = _IntakeKind(
     splitProjectCurrent(read.doc.body),
     read.recordId,
   ),
+  words: _bodyWords,
 );
 
 /// 節目の依頼の1件（本体のproject-milestonesの`milestones`の1件。新しく足す節目はIDなし）。
@@ -333,6 +337,7 @@ final _projectMilestonesKind = _IntakeKind(
   },
   apply: (repo, read, scan) =>
       repo._milestonesRequest(read.item, read.m, read.recordId),
+  words: (m, _) => (m['milestones'] as List).isNotEmpty,
 );
 
 bool _metricRequestEntry(Object? raw) =>
@@ -390,6 +395,7 @@ final _projectMetricsKind = _IntakeKind(
   },
   apply: (repo, read, scan) =>
       repo._metricsRequest(read.item, read.m, read.recordId),
+  words: (m, _) => (m['metrics'] as List).isNotEmpty,
 );
 
 /// 数字の値の記録（valueがnullならその日の値を取り消す）。
@@ -432,6 +438,7 @@ final _metricValueKind = _IntakeKind(
   },
   apply: (repo, read, scan) =>
       repo._metricValueRequest(read.item, read.m, read.recordId),
+  words: (m, _) => _hasWords(m, const ['note']),
 );
 
 bool _concernRequestEntry(Object? raw) =>
@@ -603,4 +610,5 @@ final _keywordHintDismissKind = _IntakeKind(
   },
   apply: (repo, read, scan) =>
       repo._keywordHintDismissRequest(read.item, read.m),
+  words: _noWords,
 );

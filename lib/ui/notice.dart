@@ -1,13 +1,24 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
 import '../app/controller.dart';
+import 'look/look.dart';
+import 'look/phrase_text.dart';
 
 /// 案内に付ける操作。
 typedef NoticeAction = ({String label, VoidCallback onPressed});
 
 /// 案内を出したときに、同じ文と操作を受け取る面（下から出る操作の一覧など、画面下の案内を隠す面が、開いている間だけ登録する）。
-final noticeMirrors = <void Function(String text, NoticeAction? action)>{};
+/// [duration]は出しておく時間（nullなら、閉じるか次の案内が出るまで残す）。[closed]は、画面下の案内が閉じたときに終わる
+/// （次の操作を始めて「取り消す」を下げたときなど）。
+typedef NoticeListener = void Function(
+  String text,
+  NoticeAction? action,
+  Duration? duration,
+  Future<void> closed,
+);
+final noticeMirrors = <NoticeListener>{};
 
 /// 本人の操作の結果の案内が出ているか。出ている間は自動の知らせで置き換えず、閉じてから待たせていた知らせを出す
 /// （「取り消す」が、読む前に別の知らせに変わらないように）。
@@ -36,28 +47,53 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> notice(
   Duration? duration,
   bool automatic = false,
 }) {
-  for (final mirror in noticeMirrors.toList()) {
-    mirror(text, automatic ? null : action);
-  }
-  final messenger = ScaffoldMessenger.of(context);
-  final wide = MediaQuery.sizeOf(context).width >= 820;
-  messenger.clearSnackBars();
+  final shownFor = duration ?? noticeDuration(text),
+      persist =
+          action != null &&
+          (duration == null || MediaQuery.accessibleNavigationOf(context));
+  final wide = MediaQuery.sizeOf(context).width >= hubWideWindow;
+  // 前の案内は、消える動きを待たずに外す。順番待ちにすると、続けて操作したときに、
+  // まだ出ていない案内の「取り消す」を下げられず、押しても何も起きないまま残るため。
+  final messenger = ScaffoldMessenger.of(context)
+    ..clearSnackBars()
+    ..removeCurrentSnackBar();
   final shown = messenger.showSnackBar(
     SnackBar(
-      content: Text(text),
-      duration: duration ?? noticeDuration(text),
-      persist:
-          action != null &&
-          (duration == null || MediaQuery.accessibleNavigationOf(context)),
+      content: PhraseText(text),
+      duration: shownFor,
+      persist: persist,
       behavior: SnackBarBehavior.floating,
       // 広い画面では読みやすい幅にとどめ、狭い画面では左右の余白だけ空ける。
       width: wide ? 560 : null,
       showCloseIcon: true,
       action: action == null
           ? null
-          : SnackBarAction(label: action.label, onPressed: action.onPressed),
+          : SnackBarAction(
+              label: action.label,
+              // 押した直後にFlutterが今の案内を閉じるので、操作の中で出した案内（断る理由など）まで閉じないよう、後で行う。
+              onPressed: () => scheduleMicrotask(action.onPressed),
+            ),
     ),
   );
+  var open = true;
+  final closed = shown.closed.then<void>((_) => open = false);
+  for (final mirror in noticeMirrors.toList()) {
+    mirror(
+      text,
+      automatic || action == null
+          ? null
+          : (
+              label: action.label,
+              onPressed: () {
+                // 画面下の案内の操作を押したときと同じく、案内は閉じる。
+                if (open) shown.close();
+                action.onPressed();
+              },
+            ),
+      persist ? null : shownFor,
+      closed,
+    );
+  }
   // 前の案内が閉じたときの後始末で、後から出した案内の印を外さない。
   final token = automatic ? null : Object();
   _held = token;

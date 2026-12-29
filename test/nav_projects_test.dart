@@ -9,6 +9,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/views.dart' show menuProjectLimit;
 
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'next_actions_test.dart' show multiProjectFiles, withProject;
 
@@ -27,10 +28,6 @@ Map<String, String> manyProjectFiles() {
   }, doc.body);
   return files;
 }
-
-/// 本文の領域の題名。
-String topTitle(WidgetTester tester) =>
-    (tester.widgetList<AppBar>(find.byType(AppBar)).last.title as Text).data!;
 
 Future<HubController> open(
   WidgetTester tester,

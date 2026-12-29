@@ -288,7 +288,6 @@ void main() {
       expect(repo.warnings, isEmpty);
       expect(repo.unassignedOwnActions, isEmpty);
       expect(repo.unassignedActionCount, 0);
-      expect(repo.unassignedSomedayCount, 1);
       final entry = repo.somedayEntries.single;
       expect((entry.kind, entry.scope, entry.id), ('item', unassignedScope, item.key));
     } finally {

@@ -1,0 +1,170 @@
+import 'dart:convert';
+
+import 'package:context_hub_client/app/controller.dart';
+import 'package:context_hub_client/core/models.dart';
+import 'package:context_hub_client/core/parser.dart';
+import 'package:context_hub_client/storage/vault_access.dart';
+import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/look/phrase_text.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'next_vault.dart';
+import 'widget_test.dart' show MemoryUIAccess;
+
+/// 見本のVaultを読む保存先。保存した依頼は、実際のVaultと同じくInputのファイルとして読める。
+class SeedAccess extends MemoryUIAccess {
+  SeedAccess(this.files);
+  Map<String, String> files;
+
+  /// Vaultを読めない（同期の途中など）。
+  bool broken = false;
+
+  /// 保存した依頼を読み直しても見つからない（保存できたか確かめられない）。
+  bool unsure = false;
+
+  /// 依頼を書き込めない（空き容量がないなど）。
+  bool full = false;
+
+  /// Vaultを読むのにかかる時間。保存は先にVaultを読むので、保存を待つ間のことを確かめるのに使う。
+  Duration delay = Duration.zero;
+
+  @override
+  Future<VaultSnapshot> readSnapshot(VaultLocation location) async {
+    if (delay > Duration.zero) await Future<void>.delayed(delay);
+    if (broken) throw StateError('Vaultを読めません。');
+    return VaultSnapshot({
+      ...files,
+      for (final MapEntry(:key, :value) in requests.entries)
+        'Input/$key.md': value,
+    });
+  }
+
+  @override
+  Future<String?> readRequest(VaultLocation l, String id) async =>
+      unsure ? throw StateError('読取不可') : requests[id];
+
+  @override
+  Future<void> writeRequest(VaultLocation l, String id, String raw) async {
+    if (full) throw StateError('空き容量がありません。');
+    return super.writeRequest(l, id, raw);
+  }
+
+  /// 保存した依頼[id]を、Mac miniが受け取ったことにする。[input]は、足した行動などが載った入力ID、
+  /// [result]は、依頼の種類ごとの受領結果。
+  void accept(
+    String id, {
+    String? input,
+    Map<String, Object?> result = const {},
+  }) {
+    final raw = requests[id]!;
+    files = {
+      for (final MapEntry(:key, :value) in files.entries)
+        // 本体は、依頼から作った原文に受付IDを残す。
+        key: input != null && key.endsWith('_$input.md')
+            ? value.replaceFirst(
+                RegExp(r'^source_event_id: .*$', multiLine: true),
+                'source_event_id: $id',
+              )
+            : value,
+      '90_system/intake/$id.json': jsonEncode({
+        'schema_version': 1,
+        'request_id': id,
+        'path': 'Input/$id.md',
+        'operation': parseMarkdown(raw).meta['operation'] ?? 'capture',
+        'request_hash': digest(raw),
+        'status': 'accepted',
+        'accepted_at': '2026-12-01T00:00:00Z',
+        'result': <String, Object?>{
+          'inputId': ?input,
+          'deduped': false,
+          ...result,
+        },
+      }),
+    };
+  }
+
+  /// 保存した依頼[id]を、Mac miniが受け付けられなかったことにする。[conflict]なら、同期の競合として。
+  void refuse(String id, {bool conflict = false}) {
+    final path = 'Input/$id.md';
+    files = {
+      ...files,
+      '90_system/intake-errors/${digest(path)}.json': jsonEncode({
+        'schema_version': 1,
+        'path': path,
+        'file_hash': digest(requests[id]!),
+        'status': conflict ? 'conflict' : 'error',
+        'error': '項目が見つかりません',
+        'recorded_at': '2026-12-01T00:00:00Z',
+      }),
+    };
+  }
+
+  /// 保存した依頼の、先頭の項目と本文（古い順）。
+  List<MarkdownDocument> get sent => [
+    for (final raw in requests.values) parseMarkdown(raw),
+  ];
+}
+
+/// 見本の行[seeds]を開いたアプリを、[size]の画面で「次の一手」から始める。
+Future<(HubController, SeedAccess)> startNext(
+  WidgetTester tester,
+  List<Seed> seeds, {
+  Size size = const Size(1280, 1600),
+  Map<String, ({String title, String moved})> projects = const {},
+  Map<String, String> Function(Map<String, String> files)? change,
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  final files = nextVault(seeds, projects: projects),
+      access = SeedAccess(change?.call(files) ?? files),
+      c = HubController(access, sampleLoader: () async => access.files);
+  addTearDown(() {
+    c.dispose();
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+  });
+  await tester.pumpWidget(ContextHubApp(controller: c));
+  await tester.pumpAndSettle();
+  await c.useSample();
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('nav-next')).last);
+  await tester.pumpAndSettle();
+  return (c, access);
+}
+
+/// [index]番目の見本の行の鍵に付く、項目キーの頭。
+String seedTag(List<Seed> seeds, int index) =>
+    seedKey(seeds, index).substring(0, 12);
+
+/// 見えるところまで送ってから押す。
+Future<void> press(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+/// マウスを[finder]に重ねる。
+Future<void> hover(WidgetTester tester, Finder finder) async {
+  final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+  await mouse.addPointer(location: Offset.zero);
+  addTearDown(mouse.removePointer);
+  await mouse.moveTo(tester.getCenter(finder));
+  await tester.pumpAndSettle();
+}
+
+/// 続きが動いている間（Vaultを読むのに時間がかかるときなど）の画面を、[time]だけ進める。
+Future<void> passTime(WidgetTester tester, Duration time) async {
+  const step = Duration(milliseconds: 100);
+  for (var left = time; left > Duration.zero; left -= step) {
+    await tester.pump(step);
+  }
+}
+
+/// 画面下に出ている案内の文。出ていなければnull。
+String? noticeText(WidgetTester tester) {
+  final shown = tester.widgetList<SnackBar>(find.byType(SnackBar)).firstOrNull;
+  return (shown?.content as PhraseText?)?.data;
+}

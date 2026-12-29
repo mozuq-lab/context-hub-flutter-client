@@ -6,6 +6,8 @@ part of '../controller.dart';
 extension HubControllerItemMarks on HubController {
   /// NOWの項目に期日・次に見直す日を付ける（両方nullで外す）依頼を保存する。
   /// [projectId]が[unassignedScope]なら、プロジェクト未定の本人が追加した行動に付ける。
+  /// [seen]は本人が画面で見ていた日付。期日だけを選ぶ操作のように、選んでいない見直す日も一緒に送るときに渡す。
+  /// 読み直した今の日付と違えば依頼しない（別の端末で付けた日付を、知らずに消さない）。
   Future<CaptureResult> requestItemSchedule(
     String projectId,
     String itemKey,
@@ -15,6 +17,7 @@ extension HubControllerItemMarks on HubController {
     RepeatRule? repeat,
     bool withFirmness = false,
     String? firmness,
+    ({String? due, String? reviewAfter})? seen,
   }) {
     if (repeat != null && (!withRepeat || due == null)) {
       throw StateError('繰り返しには期日が必要です。');
@@ -30,6 +33,10 @@ extension HubControllerItemMarks on HubController {
       projectId,
       itemKey,
       check: (parsed, found) {
+        if (seen != null &&
+            (found.due != seen.due || found.reviewAfter != seen.reviewAfter)) {
+          throw StateError('この項目の日付が変わっていました。新しい日付を確かめてから、もう一度選んでください。');
+        }
         // 繰り返しを送らない依頼では、本体は今の繰り返しを保つ（期日を外すと繰り返しも外れる）。
         final nextRepeat = withRepeat
             ? repeat
@@ -893,11 +900,13 @@ extension HubControllerItemMarks on HubController {
   }
 
   /// 定例の項目の今の回を完了する（done）・見送る（skip）依頼を保存する。確認した回の期日を添え、本体が次の回へ進める。
+  /// [seenDue]は本人が見ていた回の期日。読み直した今の回と違えば依頼しない（ほかの端末で片付けた後に、次の回まで片付けない）。
   Future<CaptureResult> requestItemOccurrence(
     String projectId,
     String itemKey,
-    String action,
-  ) {
+    String action, {
+    required String? seenDue,
+  }) {
     if (!occurrenceActions.contains(action)) {
       throw StateError('項目と操作を確認してください。');
     }
@@ -905,6 +914,13 @@ extension HubControllerItemMarks on HubController {
       _markOccurrence,
       projectId,
       itemKey,
+      check: (parsed, found) {
+        if (found.due != seenDue) {
+          throw StateError(
+            'この定例の期日が変わっていました（ほかの端末で片付けたときなど）。新しい期日を確かめてから、もう一度押してください。',
+          );
+        }
+      },
       current: (found) => found.repeating,
       // 確認した回（期日）と日付の記録を含め、同じ回への同じ操作の再試行だけを同じ操作として扱う。
       key: (parsed, found) => '${found.due}/$action/${found.scheduleId ?? '-'}',

@@ -142,7 +142,7 @@ extension HubControllerHomeState on HubController {
     if (repo != null) {
       try {
         content = encodeHomeWidget(
-          homeWidgetContent(repo, settings: homeWidget, focus: today.picks),
+          homeWidgetContent(repo, settings: homeWidget, focus: today),
         );
       } catch (_) {
         content = null;

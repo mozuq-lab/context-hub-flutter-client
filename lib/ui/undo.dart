@@ -12,6 +12,9 @@ import 'parts.dart';
 /// 保存の結果を確かめられなかった依頼の案内。「取り消す」は出さず、「保存と反映」で確かめてもらう。
 const unsavedNotice = '保存結果を確認できません。保存と反映から同じ操作を確認してください。';
 
+/// 取り消そうとした依頼を、Mac miniが既に受け取っていたときの案内。
+const takenNotice = 'Mac miniが既に受け取っているため、取り消せません。反映されてから、もう一度操作して直してください。';
+
 /// 「取り消す」の付いた案内を出しておく時間。読んでから押せるよう、ふつうの案内（4〜10秒）より長くする。
 const undoNoticeDuration = Duration(seconds: 12);
 
@@ -21,11 +24,32 @@ typedef ReportedItem = ({String scope, String itemKey, String display});
 ReportedItem reportedItem(String scope, NowItemRef item) =>
     (scope: scope, itemKey: item.key, display: item.display);
 
+/// 完了・解決・外す・元に戻すを送った後の案内（[action]は依頼の種類、[reason]は外した理由）。
+///
+/// 反映を待っていることは「反映待ち」にいつも出ているので、ここでは操作の結果だけを短く言う。
+String settledNotice(NowItemRef item, String action, {String? reason}) {
+  final shown = '「${clip(item.display, 40)}」';
+  return switch (action) {
+    'resolve' when item.repeating => '$shownの定例をやめました。',
+    'resolve' when item.section == 'next' => '$shownを完了にしました。',
+    'resolve' => '$shownを解決にしました。',
+    'exclude' =>
+      '$shownを外しました。${switch (reason) {
+        'misread' => '反映されると、AIがメモを読み直します。',
+        'wrong-project' => '反映されると、AIがメモの行き先を見直します。',
+        _ => '',
+      }}',
+    _ => '$shownを元の欄に戻すよう依頼しました。反映されると戻ります。',
+  };
+}
+
 /// 項目への依頼を保存した結果を案内し、保存できていれば「取り消す」を付ける。
 ///
 /// 取り消せるのは最後に出した案内の1件だけ（案内は次の案内に置き換わる）。それより前の依頼は「保存と反映」から取り下げる。
 /// [reported]は、項目を欄から外す報告のときに渡す（受け取られた後は「未解決に戻す」を聞く）。
 /// [also]は、同じ操作で先に保存した依頼。「取り消す」で一緒に取り下げる。
+/// [undone]は、取り消せた後に行うこと（書いた文を欄へ戻すなど）。文を返すと、既定の案内の代わりに出す。
+/// 取り消す間にVaultが切り替わっていても呼ぶので、中では、操作を始めたときのVaultのものだけに触る。
 void requestNotice(
   BuildContext context,
   HubController c,
@@ -33,6 +57,7 @@ void requestNotice(
   String saved, {
   ReportedItem? reported,
   List<CaptureResult> also = const [],
+  String? Function()? undone,
 }) {
   if (!result.saved) {
     notice(context, unsavedNotice);
@@ -57,7 +82,7 @@ void requestNotice(
         // 同じ文は「…」の一覧にも出るため、2回押せないようにする。
         if (used || !root.mounted) return;
         used = true;
-        guarded(root, () => _undo(root, c, vault, requests, reported));
+        guarded(root, () => _undo(root, c, vault, requests, reported, undone));
       },
     ),
   );
@@ -78,43 +103,52 @@ Future<void> _undo(
   String? vault,
   List<String> requests,
   ReportedItem? reported,
+  String? Function()? undone,
 ) async {
   // 自動の読み込みなどと重なったら、終わるのを待ってから取り下げる。
   await c.whenIdle();
-  if (!context.mounted || _switched(context, c, vault)) return;
+  if (!context.mounted || vaultSwitched(context, c, vault)) return;
   var withdrawn = 0, reportTaken = false;
   Object? failure;
+  String? failed;
   for (final (i, id) in requests.indexed) {
+    // 前の依頼を取り消す間にVaultが切り替わっていたら、残りには触らない。
+    if (i > 0 && vaultSwitched(context, c, vault)) return;
     try {
       await c.withdrawRequest(id);
       withdrawn++;
     } catch (e) {
-      failure ??= e;
+      if (failure == null) (failure, failed) = (e, id);
       // 項目を外す報告を取り下げられなければ、一緒に送った依頼だけを取り下げない。
       if (reported != null && i == 0) {
         reportTaken = e is RequestTakenError;
+        if (!context.mounted) return;
         break;
       }
     }
-    if (!context.mounted || _switched(context, c, vault)) return;
+    if (!context.mounted) return;
   }
-  if (!context.mounted || _switched(context, c, vault)) return;
+  // 取り消せていれば、読み直しの間にVaultが切り替わっていても、書いた文を戻して知らせる（消したのに「止めました」と言わない）。
+  if (failure == null) {
+    notice(
+      context,
+      undone?.call() ??
+          (reported == null
+              ? '依頼を取り消しました。'
+              : '取り消しました。「${clip(reported.display, 40)}」は元の欄に戻りました。'),
+    );
+    return;
+  }
+  if (vaultSwitched(context, c, vault)) return;
   if (reported != null && reportTaken) {
     await _afterTaken(context, c, reported, vault);
     return;
   }
-  if (failure == null) {
-    notice(
-      context,
-      reported == null
-          ? '依頼を取り消しました。'
-          : '取り消しました。「${clip(reported.display, 40)}」は元の欄に戻りました。',
-    );
-    return;
-  }
+  final left = c.repository?.intake.where((s) => s.id == failed).firstOrNull;
   final reason = failure is RequestTakenError
-      ? 'Mac miniが既に受け取っているため、取り消せません。反映されてから、もう一度操作して直してください。'
-      : '${HubController.message(failure)}「保存と反映」からも取り下げられます。';
+      ? takenNotice
+      : '${HubController.message(failure)}'
+            '${left != null && c.canWithdraw(left) ? '「保存と反映」からも取り下げられます。' : ''}';
   notice(
     context,
     withdrawn == 0
@@ -125,8 +159,8 @@ Future<void> _undo(
   );
 }
 
-/// 案内を出した後にVaultが切り替わっていたら、別のVaultへ依頼を書かずに知らせる。
-bool _switched(BuildContext context, HubController c, String? vault) {
+/// 操作を始めたとき（[vault]）からVaultが切り替わっていたら、別のVaultへ依頼を書かずに知らせる。
+bool vaultSwitched(BuildContext context, HubController c, String? vault) {
   if (c.location?.identity == vault) return false;
   notice(
     context,
@@ -196,14 +230,19 @@ Future<void> reopenReported(
   required String? vault,
 }) => guarded(context, () async {
   await c.whenIdle();
-  if (!context.mounted || _switched(context, c, vault)) return;
+  if (!context.mounted || vaultSwitched(context, c, vault)) return;
   final result = await c.requestItemResolution(
     reported.scope,
     reported.itemKey,
     'reopen',
   );
   if (context.mounted) {
-    requestNotice(context, c, result, '未解決に戻す報告を保存しました。Mac miniで処理されると反映されます。');
+    requestNotice(
+      context,
+      c,
+      result,
+      '「${clip(reported.display, 40)}」を元の欄に戻すよう依頼しました。反映されると戻ります。',
+    );
   }
 });
 

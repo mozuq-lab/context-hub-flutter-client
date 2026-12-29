@@ -751,7 +751,7 @@ extension HubProjectPage on HubViewState {
                     Wrap(
                       spacing: 8,
                       children: [
-                        FilledButton.tonal(
+                        OutlinedButton(
                           key: Key('draft-use-${draft.id}'),
                           onPressed: busy || c.composing
                               ? null

@@ -317,7 +317,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-research')).first);
+    // メニューの下のほうにあるので、見えるところまで送る。
+    await tester.ensureVisible(find.byKey(const Key('nav-research')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('nav-research')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('research-title-0')), findsOneWidget);
     expect(find.textContaining('世代管理が要る'), findsOneWidget);
@@ -447,7 +450,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-research')).first);
+    // メニューの下のほうにあるので、見えるところまで送る。
+    await tester.ensureVisible(find.byKey(const Key('nav-research')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('nav-research')));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('research-save-0')));
     await tester.tap(find.byKey(const Key('research-save-0')));

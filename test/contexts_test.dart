@@ -337,7 +337,7 @@ void main() {
     }
   });
 
-  testWidgets('項目に札を付ける依頼をし、次の一手で札と札なしで絞り込める', (tester) async {
+  testWidgets('項目に札を付ける依頼をし、次の一手で札で絞り込める', (tester) async {
     tester.view.physicalSize = const Size(1280, 1000);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -393,7 +393,7 @@ void main() {
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
 
-    // 「次の一手」画面で、札の付いた項目だけ・札のない項目だけに絞り込める。語彙にない札も選択肢に出る。
+    // 「次の一手」画面で、札の付いた項目だけに絞り込める。語彙にない札も選択肢に出る。
     final reflected = withContexts(files, 0, ['家', '図書館']);
     access.current = fixture(reflected);
     await c.reload();
@@ -402,18 +402,20 @@ void main() {
     await tester.pumpAndSettle();
     final line = c.repository!.projects[projectId]!.sections['next']!.single;
     expect(find.byKey(const Key('context-filter-tag-図書館')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('context-filter-none')));
+    // 「札なし」と札の一覧の編集は、ふだんは「…」の中にしまう。札のない項目がなければ「札なし」は出さない。
+    expect(find.byKey(const Key('context-vocabulary-edit')), findsNothing);
+    await tester.tap(find.byKey(const Key('next-filters-more')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('effort-filter-empty')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('context-filter-tag-PC')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('effort-filter-empty')), findsOneWidget);
+    expect(find.byKey(const Key('context-filter-none')), findsNothing);
+    expect(find.byKey(const Key('context-vocabulary-edit')), findsOneWidget);
+    // 語彙にあっても、どの項目にも付いていない札は選択肢に出さない。
+    expect(find.byKey(const Key('context-filter-tag-PC')), findsNothing);
     await tester.tap(find.byKey(const Key('context-filter-tag-家')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('effort-filter-empty')), findsNothing);
     expect(find.textContaining(line.text.split(' — ').first), findsWidgets);
     // 絞り込みを外すと、今と同じ並びに戻る。
-    await tester.tap(find.byKey(const Key('context-filter-all')));
+    await tester.tap(find.byKey(const Key('effort-filter-all')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('effort-filter-empty')), findsNothing);
 

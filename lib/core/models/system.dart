@@ -98,12 +98,21 @@ class GitDraft {
 class IntakeStatus {
   final String id, path, title;
   final DateTime? at;
+
+  /// 依頼の種類（受付ファイルの`operation`）。
+  final String operation;
+
+  /// 取り消すと、本人の書いた文ごと消える依頼か（メモ・足した行動・質問への答え・手順・ひとこと・理由など）。
+  /// 印や日付だけの依頼は、同じ操作をやり直せる。
+  final bool written;
   String state, detail;
   IntakeStatus({
     required this.id,
     required this.path,
     required this.title,
     this.at,
+    this.operation = '',
+    this.written = true,
     this.state = 'waiting',
     this.detail = '',
   });

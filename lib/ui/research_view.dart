@@ -266,7 +266,7 @@ class _ResearchPanelState extends State<ResearchPanel> {
                 runSpacing: 8,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  FilledButton.tonalIcon(
+                  OutlinedButton.icon(
                     key: Key('research-save-$index'),
                     onPressed: c.saving || c.loading
                         ? null

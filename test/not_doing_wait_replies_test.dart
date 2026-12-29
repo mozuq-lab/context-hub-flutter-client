@@ -7,10 +7,12 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
+import 'package:context_hub_client/ui/look/buttons.dart' show HubLink;
 
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
 import 'milestones_revisits_test.dart' show ulidId, withoutOperations;
+import 'nav_helpers.dart';
 import 'project_outcome_test.dart' show accept;
 import 'recurring_ask_preferences_test.dart' show openMore, withRepeat;
 import 'unassigned_proposals_test.dart' show sample;
@@ -443,7 +445,13 @@ void main() {
           .projects[projectId]!
           .nowItems[0];
       final short = item.key.substring(0, 12);
-      expect(find.text('2026-10-28のメモ「山田さんから検索の件で返事があった」'), findsOneWidget);
+      // 行を押すと、右の欄に、もとになったメモと答え方が出る。
+      await openNextRow(t, short);
+      expect(find.text('「山田さんから検索の件で返事があった」'), findsOneWidget);
+      expect(
+        t.widget<HubLink>(find.byKey(Key('wait-reply-memo-$short'))).label,
+        '10/28のメモを開く',
+      );
       expect(find.byKey(Key('wait-reply-unwait-$short')), findsOneWidget);
       expect(find.byKey(Key('wait-reply-resolve-$short')), findsOneWidget);
       await t.tap(find.byKey(Key('wait-reply-dismiss-$short')));
@@ -464,6 +472,37 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
+    testWidgets('根拠がAIの作業の記録なら、メモとは呼ばず、手元にない記録には開くリンクを出さない', (t) async {
+      const memo = '00_inbox/2026-09-14_$replyInput.md';
+      final files = withReply(withWaiting(fixtureFiles(), 0, who: '山田さん'), 0);
+      final a = MemoryUIAccess();
+      await a.init();
+      final c = await sample(t, a, {
+        ...files,
+        memo: files[memo]!.replaceFirst(
+          'origin: user-note',
+          'origin: ai-self-report',
+        ),
+      });
+      await t.tap(find.byKey(const Key('nav-next')).last);
+      await t.pumpAndSettle();
+      final short = HubRepository(fixture(files))
+          .projects[projectId]!
+          .nowItems[0]
+          .key
+          .substring(0, 12);
+      final link = find.byKey(Key('wait-reply-memo-$short'));
+      await openNextRow(t, short);
+      expect(t.widget<HubLink>(link).label, 'AIの作業の記録を開く');
+      a.current = fixture({...files}..remove(memo));
+      await c.reload();
+      await t.pumpAndSettle();
+      expect(find.text('「山田さんから検索の件で返事があった」'), findsOneWidget);
+      expect(link, findsNothing);
+      expect(find.text('10/28のメモ'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+
     testWidgets('定例の連絡待ちでは「片付いた」で今の回を完了にする（定例は終わらせない）', (t) async {
       final files = withReply(
         withRepeat(withWaiting(fixtureFiles(), 0, who: '山田さん'), 0),
@@ -479,6 +518,7 @@ void main() {
           .nowItems[0];
       expect(item.repeating, isTrue);
       final short = item.key.substring(0, 12);
+      await openNextRow(t, short);
       expect(find.text('片付いた（今回を完了）'), findsOneWidget);
       await t.ensureVisible(find.byKey(Key('wait-reply-resolve-$short')));
       await t.tap(find.byKey(Key('wait-reply-resolve-$short')));

@@ -75,6 +75,7 @@ final _decisionKind = _IntakeKind(
         ? '却下済み'
         : 'Mac miniが受け取り済み。判断・反映結果を再同期してください。';
   },
+  words: _noWords,
 );
 
 /// 採用した方針の適用停止。
@@ -97,6 +98,7 @@ final _knowledgeRetireKind = _IntakeKind(
     );
     read.item.detail = '適用停止をMac miniが受け取りました。本文と採用履歴は保持されます。';
   },
+  words: _noWords,
 );
 
 /// 採用した方針を「まだ有効」と確かめた記録。
@@ -114,4 +116,5 @@ final _policyKeepKind = _IntakeKind(
     _ackRecordId(r, 'reviewId', 'PREV');
     read.item.detail = '「まだ有効」をMac miniが記録しました。見直しの日数はここから数え直します。';
   },
+  words: _noWords,
 );

@@ -8,11 +8,18 @@ import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/intake_features.dart'
     show unassignedScope;
 import 'package:context_hub_client/core/models.dart';
+import 'package:context_hub_client/core/next_list.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/hub/hub_view.dart';
 import 'package:context_hub_client/ui/hub/item_action_list.dart';
+import 'package:context_hub_client/ui/hub/next_candidates.dart';
+import 'package:context_hub_client/ui/hub/next_pane.dart';
+import 'package:context_hub_client/ui/hub/next_row.dart';
+import 'package:context_hub_client/ui/look/look.dart';
+import 'package:context_hub_client/ui/look/row.dart';
 
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 
 /// 画面のはみ出しを探す道具。決めた幅と文字の大きさで画面を開き、下まで送りながら、描いたときの誤り（はみ出しなど）を集める。
@@ -109,16 +116,12 @@ class LayoutSweep {
     problems.add('$_where・$_size: $message（${file ?? '場所は不明'}）');
   }
 
-  /// 画面を開き、いちばん下まで送る。[title]は上の帯に出るはずの題名（別の画面を開いたまま通ったことにしない）。
+  /// 画面を開き、いちばん下まで送る。[title]は画面の題名（別の画面を開いたまま通ったことにしない）。
   Future<void> page(String page, String title) async {
     _where = '$title（$page）';
     c.openPage(page);
     await _settle();
-    expect(
-      find.descendant(of: find.byType(AppBar), matching: find.text(title)),
-      findsOneWidget,
-      reason: '$_whereを開けませんでした',
-    );
+    expect(topTitle(tester), title, reason: '$_whereを開けませんでした');
     await scrollThrough();
   }
 
@@ -187,6 +190,114 @@ class LayoutSweep {
       }
     }
     return opened;
+  }
+
+  /// 「次の一手」の行を、出せる操作と付いている印の違うものから1つずつ選び、右の欄（狭い画面では下から出る面）と、
+  /// その中で開く「期日」「ほか」を出す（中身は一度に並ぶので、送らなくても誤りが出る）。選んだ行の数を返す。
+  Future<int> nextRows() async {
+    await page('next', '次の一手');
+    final hub = tester.state<HubViewState>(find.byType(HubView)),
+        seen = <String>{};
+    for (final section in ['next', 'open']) {
+      hub.refresh(() => hub.nextSection = section);
+      await _settle();
+      final wide = at.width >= hubWideWindow,
+          view = NextView(
+            list: nextListOf(
+              c.repository!,
+              section: section,
+              now: DateTime.now(),
+            ),
+            wide: wide,
+            shape: HubRowShape.columns,
+            added: const {},
+          );
+      for (final row in view.list.rows) {
+        final item = row.item;
+        final kind = [
+          section,
+          row.scope == unassignedScope,
+          row.candidate,
+          row.text.length > 60,
+          if (item != null) ...[
+            for (final a
+                in hub.itemActionsOf(row.scope, item.key)?.actions ??
+                    const <ItemAction>[])
+              if (a.enabled) a.op.id,
+            item.due != null,
+            item.steps != null,
+            item.notes != null,
+            item.references.isNotEmpty,
+            item.question != null,
+            item.options.isNotEmpty,
+          ],
+        ].join('|');
+        if (!seen.add(kind)) continue;
+        _where = '「次の一手」の行の中身（${row.shown}）';
+        if (row.candidate) {
+          hub.showCandidates();
+          await _settle();
+        }
+        hub.pickNext(row, view);
+        await _settle();
+        final pane = find.byKey(Key(wide ? 'next-pane' : 'next-sheet'));
+        expect(pane, findsOne);
+        for (final open in ['pane-due', 'item-more-', 'unassigned-more-']) {
+          final button = find.descendant(
+            of: pane,
+            matching: find.byWidgetPredicate(
+              (w) => switch (w.key) {
+                ValueKey<String>(:final value) =>
+                  open.endsWith('-') ? value.startsWith(open) : value == open,
+                _ => false,
+              },
+            ),
+          );
+          if (button.evaluate().isEmpty) continue;
+          await tester.ensureVisible(button.first);
+          await tester.tap(button.first);
+          await _settle();
+        }
+        hub.closeNextPane();
+        if (row.candidate) hub.hideCandidates();
+        await _settle();
+      }
+    }
+    return seen.length;
+  }
+
+  /// 「やることの候補」の全件を並べ、下まで送る。
+  Future<void> candidates() async {
+    await page('next', '次の一手');
+    final hub = tester.state<HubViewState>(find.byType(HubView));
+    _where = '「やることの候補」の一覧';
+    hub.showCandidates();
+    await _settle();
+    expect(find.byKey(const Key('next-candidates-note')), findsOne);
+    await scrollThrough();
+    hub.hideCandidates();
+    await _settle();
+  }
+
+  /// 反映待ちの一覧と、見た目の設定を開く。
+  Future<void> panels() async {
+    for (final (button, panel, name) in const [
+      ('nav-sync', 'sync-panel', '反映待ちの一覧'),
+      ('nav-look', 'look-panel', '見た目の設定'),
+    ]) {
+      if (at.width < hubWideWindow) {
+        await tester.tap(find.byKey(const Key('nav-more')));
+        await _settle();
+      }
+      _where = name;
+      final open = find.byKey(Key(button));
+      await tester.ensureVisible(open);
+      await _settle();
+      await tester.tap(open);
+      await _settle();
+      expect(find.byKey(Key(panel)), findsOne, reason: '$nameが開きません');
+      await closeAll();
+    }
   }
 
   /// 今いちばん手前に出ている縦のスクロールを、画面の高さずつ下まで送る。

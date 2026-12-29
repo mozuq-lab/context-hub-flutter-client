@@ -110,7 +110,7 @@ extension _RecordIdeaPanels on RecordView {
         spacing: 8,
         children: [
           if (candidate)
-            FilledButton.tonal(
+            OutlinedButton(
               key: Key('idea-link-$other'),
               onPressed: busy
                   ? null

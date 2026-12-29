@@ -1,7 +1,10 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
+import '../core/appearance.dart';
 import '../core/repository.dart';
 import 'parts.dart';
 import '../app/controller.dart';
@@ -19,6 +22,13 @@ import 'page_titles.dart';
 import 'dialogs/guide_dialog.dart';
 import 'dialogs/settings_dialogs.dart';
 import 'error_log_view.dart';
+import 'hub/quick_add.dart';
+import 'look/appearance_controls.dart';
+import 'look/icons.dart';
+import 'look/keep_in_view.dart';
+import 'look/look.dart';
+import 'look/tap.dart';
+import 'shell/sync_panel.dart';
 
 part 'shell/lifecycle.dart';
 part 'shell/menus.dart';
@@ -29,13 +39,22 @@ class ContextHubApp extends StatelessWidget {
   const ContextHubApp({super.key, required this.controller});
   final HubController controller;
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'ContextHub Client',
-    debugShowCheckedModeBanner: false,
-    theme: hubTheme(Brightness.light),
-    darkTheme: hubTheme(Brightness.dark),
-    builder: hubThemeForWidth,
-    home: HubShell(controller: controller),
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: controller.appearance,
+    builder: (context, look, home) => MaterialApp(
+      title: 'ContextHub Client',
+      debugShowCheckedModeBanner: false,
+      theme: hubTheme(Brightness.light, font: look.font),
+      darkTheme: hubTheme(Brightness.dark, font: look.font),
+      themeMode: switch (look.brightness) {
+        HubBrightness.auto => ThemeMode.system,
+        HubBrightness.light => ThemeMode.light,
+        HubBrightness.dark => ThemeMode.dark,
+      },
+      builder: hubThemeForWidth,
+      home: home,
+    ),
+    child: HubShell(controller: controller),
   );
 }
 
@@ -49,6 +68,9 @@ class HubShell extends StatefulWidget {
 class _HubShellState extends State<HubShell> {
   String page = 'home';
   final searchFocus = FocusNode(debugLabel: 'search-query');
+
+  /// 「次の一手」の1行で足す欄の書きかけ。設定を開いてもVaultを切り替えても失わないよう、画面の外で持つ。
+  final quickAdd = QuickAddDrafts();
 
   /// 本文の領域の画面の重なり。記録や候補の詳細はここへ開き、サイドバーを残す。
   final contentNavigator = GlobalKey<NavigatorState>();
@@ -257,6 +279,7 @@ class _HubShellState extends State<HubShell> {
     c.removeListener(_followPageRequest);
     FocusManager.instance.removeListener(keepFocus);
     searchFocus.dispose();
+    quickAdd.dispose();
     shellFocus.dispose();
     super.dispose();
   }
@@ -383,7 +406,11 @@ class _HubShellState extends State<HubShell> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: c,
     builder: (context, _) {
-      final wide = MediaQuery.sizeOf(context).width >= 820;
+      final width = MediaQuery.sizeOf(context).width,
+          wide = width >= hubWideWindow,
+              // 窓の幅がないときは、左の並びを印だけに縮め、ほかの画面はメニューから開く。
+              narrowNav =
+              wide && width < hubRoomyWindow;
       final has = c.repository != null;
       final vault = c.location?.identity;
       if (vault != shownVault) {
@@ -394,18 +421,26 @@ class _HubShellState extends State<HubShell> {
         });
       }
       // 開いたまま画面が広がると、メニューは閉じた通知なしに消えるため、開いていない扱いに戻す。
-      if (wide || !has) drawerOpen = false;
-      final scheme = Theme.of(context).colorScheme;
+      final menu = has && (!wide || narrowNav);
+      if (!menu) drawerOpen = false;
       return keyboard(
         Scaffold(
           key: shellScaffold,
-          drawer: wide || !has ? null : Drawer(child: navigation(true)),
+          drawer: menu ? Drawer(child: navigation(true)) : null,
           onDrawerChanged: (open) => setState(() => drawerOpen = open),
           bottomNavigationBar: wide || !has ? null : bottomBar(),
           // 狭い画面では、メモの追加を右下のボタンから行う。案内（SnackBar）と位置を調整し合うよう、外側に置く。
           // 詳細や一覧を本文の領域に重ねている間と設定の画面では出さない。
-          floatingActionButton: has && !wide && page != 'settings' && !detailOpen
-              ? memoButton()
+          floatingActionButton:
+              has && !wide && page != 'settings' && !detailOpen
+              ? Builder(
+                  // 文字を打っている間は、狭くなった画面で書いている欄や一覧を覆わないよう隠す。
+                  // 画面全体をキーボードの動きのたびに組み立て直さないよう、ここだけで見る。
+                  builder: (context) =>
+                      MediaQuery.viewInsetsOf(context).bottom > 0
+                      ? const SizedBox.shrink()
+                      : memoButton(),
+                )
               : null,
           // 2つ並べたボタンは、Scaffoldが1つの丸いボタンと同じ出し方（拡大と回転）で出すので、出し入れの動きを付けない。
           floatingActionButtonAnimator: has && canAddAction(c)
@@ -414,42 +449,53 @@ class _HubShellState extends State<HubShell> {
           body: Row(
             children: [
               if (wide && has)
-                Container(
-                  width: 252,
-                  foregroundDecoration: BoxDecoration(
-                    border: Border(
-                      right: BorderSide(color: scheme.outlineVariant),
-                    ),
-                  ),
+                SizedBox(
+                  // 横向きのスマートフォンでは、切り欠きの分だけ広げる（中の印が縮まないように）。
+                  width:
+                      MediaQuery.paddingOf(context).left +
+                      (narrowNav
+                          ? _HubShellNavigation.railWidth
+                          : _HubShellNavigation.navWidth),
                   // 選んでいる項目の背景はMaterialの上に描かれるため、色はMaterialで付ける。
                   child: Material(
-                    color: scheme.surfaceContainerLow,
-                    child: navigation(false),
+                    color: HubLook.of(context).side,
+                    child: narrowNav ? rail() : navigation(false),
                   ),
                 ),
               Expanded(
                 // Androidの「戻る」は、開いている詳細を先に閉じる。
                 // メニューが開いている間はメニューを先に閉じる（詳細は閉じない）。
-                child: NavigatorPopHandler<Object?>(
-                  enabled: !drawerOpen,
-                  onPopWithResult: (_) {
-                    final scaffold = shellScaffold.currentState;
-                    if (scaffold?.isDrawerOpen ?? false) {
-                      scaffold!.closeDrawer();
-                    } else {
-                      contentNavigator.currentState?.maybePop();
-                    }
-                  },
-                  child: Navigator(
-                    key: contentNavigator,
-                    observers: [_contentObserver],
-                    pages: [
-                      MaterialPage<void>(
-                        key: const ValueKey('hub-main'),
-                        child: _main(context, wide: wide, has: has),
+                child: MediaQuery.removePadding(
+                  context: context,
+                  // 左の端の余白は、左の並びが使っている。
+                  removeLeft: wide && has,
+                  child: NavigatorPopHandler<Object?>(
+                    enabled: !drawerOpen,
+                    onPopWithResult: (_) {
+                      final scaffold = shellScaffold.currentState;
+                      if (scaffold?.isDrawerOpen ?? false) {
+                        scaffold!.closeDrawer();
+                      } else {
+                        contentNavigator.currentState?.maybePop();
+                      }
+                    },
+                    // 本文の画面の重なりは、それより前に描いたものを読み上げから外す。
+                    // 左の並びまで外れないよう、本文だけを1つの入れ物にする。
+                    child: Semantics(
+                      container: true,
+                      explicitChildNodes: true,
+                      child: Navigator(
+                        key: contentNavigator,
+                        observers: [_contentObserver],
+                        pages: [
+                          MaterialPage<void>(
+                            key: const ValueKey('hub-main'),
+                            child: _main(context, wide: wide, has: has),
+                          ),
+                        ],
+                        onDidRemovePage: (_) {},
                       ),
-                    ],
-                    onDidRemovePage: (_) {},
+                    ),
                   ),
                 ),
               ),
@@ -461,15 +507,24 @@ class _HubShellState extends State<HubShell> {
   );
 
   /// 本文の領域のいちばん下の画面。選んでいる画面の題名・操作と、その内容。
-  Widget _main(
-    BuildContext context, {
-    required bool wide,
-    required bool has,
-  }) => Scaffold(
-    appBar: AppBar(
-      automaticallyImplyLeading: false,
-      title: Text(
-        has
+  /// 広い画面の「次の一手」は、題名と切り替えを自分の見出しに出すので、上の帯を付けない。
+  Widget _main(BuildContext context, {required bool wide, required bool has}) =>
+      Scaffold(
+        appBar: has && wide && page == 'next'
+            ? null
+            : _bar(wide: wide, has: has),
+        body: SafeArea(
+          // 「次の一手」の右の欄は、地を画面の端まで伸ばし、中身だけを内側へ寄せる。
+          right: !(wide && has && page == 'next'),
+          bottom: false,
+          child: _body(wide: wide, has: has),
+        ),
+      );
+
+  /// 上の帯。
+  AppBar _bar({required bool wide, required bool has}) {
+    final now = has && !wide ? reflectionNow(c) : null,
+        title = has
             ? hubPageTitles[page] ??
                   hubDetailPageTitles.entries
                       .where((e) => page.startsWith(e.key))
@@ -477,22 +532,46 @@ class _HubShellState extends State<HubShell> {
                       ?.value ??
                   hubPageTitles['home']!
             : 'ContextHub',
-      ),
+            // 帯に題名が入りきらないときは、反映の様子を印だけにする。題の左右の余白と、検索・再読込の印の分を引く。
+            small =
+            now != null &&
+            MediaQuery.sizeOf(context).width -
+                    MediaQuery.paddingOf(context).horizontal -
+                    textWidth(
+                      context,
+                      title,
+                      Theme.of(context).appBarTheme.titleTextStyle,
+                    ) -
+                    SyncButton.widthOf(context, now) <
+                2 * 20 + 2 * 48 + 8;
+    return AppBar(
+      automaticallyImplyLeading: false,
+      title: Text(title),
       actions: [
+        // 狭い画面では、待っているものや失敗があるときだけ、反映の様子を右上に出す（広い画面では左の並びの下）。
+        if (now != null && now.notable)
+          SyncButton(
+            key: const Key('bar-sync'),
+            state: now,
+            iconOnly: small,
+            onPressed: openSync,
+          ),
         // 狭い画面では、検索を上の帯から開く（広い画面ではサイドバーの検索欄）。
         if (has && !wide)
           IconButton(
             key: const Key('nav-search'),
             tooltip: '検索',
             isSelected: page == 'search',
-            icon: const Icon(Icons.search),
+            icon: const HubIcon(HubIcons.find),
             onPressed: () => goTo('search'),
           ),
-        if (c.location != null)
+        // 指で押す端末の「次の一手」では、下へ引いて読み直す。
+        if (c.location != null &&
+            !(has && page == 'next' && HubLook.of(context).touch))
           IconButton(
             tooltip: '再読込',
             onPressed: c.loading ? null : () => run(c.reload),
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh, size: 21),
           ),
         if (!has)
           IconButton(
@@ -502,45 +581,65 @@ class _HubShellState extends State<HubShell> {
           ),
         const SizedBox(width: 8),
       ],
-    ),
-    body: Column(
-      children: [
-        if (c.loading) const LinearProgressIndicator(minHeight: 2),
-        for (final notice in [
-          if (c.error != null) NoticeBox(c.error!, error: true),
-          if (c.captureWarning != null)
-            NoticeBox(c.captureWarning!, error: true),
-          if (c.pending.isNotEmpty)
-            // 保存できていないと確かめられた操作は、確認を繰り返しても進まないので、破棄できることを伝える。
-            NoticeBox(
-              c.pending.any((p) => p.missing)
-                  ? '保存を確かめられていない操作が${c.pending.length}件あります（うち${c.pending.where((p) => p.missing).length}件は保存できていません）。保存と反映で、確認するか破棄してください。それまで、一部の操作は保存できません。'
-                  : '保存確認待ちが${c.pending.length}件あります。保存と反映から同じ操作を確認できます。',
-            ),
-        ])
-          Padding(
-            padding: EdgeInsets.fromLTRB(wide ? 24 : 12, 10, wide ? 24 : 12, 0),
-            child: notice,
+    );
+  }
+
+  Widget _body({required bool wide, required bool has}) => Column(
+    children: [
+      if (c.loading) const LinearProgressIndicator(minHeight: 2),
+      for (final notice in [
+        if (c.error != null)
+          NoticeBox(
+            c.error!,
+            error: true,
+            // 広い画面の「次の一手」には再読込の印がないので、読み直す操作はここにも置く。
+            action: canReload
+                ? (
+                    key: const Key('notice-reload'),
+                    label: 'もう一度読む',
+                    onPressed: () => run(c.reload),
+                  )
+                : null,
           ),
-        Expanded(
-          // Vaultを読めていないときは、設定を開いていても、ようこそ画面（Vaultを選ぶ・サンプル）を出す。
-          // 保存先を確かめている間と、選んであるVaultを読んでいる間は、ようこそ画面の代わりに読み込み中と示す
-          // （Vaultを選び直す画面に見えると、設定が消えたように見えるため）。
-          child: !has
-              ? (c.restoring || (c.loading && c.location != null)
-                    ? _loadingView()
-                    : _welcome())
-              : page == 'settings'
-              ? settingsView(wide: wide)
-              : HubView(
-                  controller: c,
-                  page: page,
-                  onNavigate: show,
-                  searchFocus: searchFocus,
-                ),
+        if (c.captureWarning != null) NoticeBox(c.captureWarning!, error: true),
+        if (c.pending.isNotEmpty)
+          // 保存できていないと確かめられた操作は、確認を繰り返しても進まないので、破棄できることを伝える。
+          NoticeBox(
+            c.pending.any((p) => p.missing)
+                ? '保存を確かめられていない操作が${c.pending.length}件あります（うち${c.pending.where((p) => p.missing).length}件は保存できていません）。保存と反映で、確認するか破棄してください。それまで、一部の操作は保存できません。'
+                : '保存確認待ちが${c.pending.length}件あります。保存と反映から同じ操作を確認できます。',
+            action: page == 'intake'
+                ? null
+                : (
+                    key: const Key('notice-intake'),
+                    label: '保存と反映を開く',
+                    onPressed: () => show('intake'),
+                  ),
+          ),
+      ])
+        Padding(
+          padding: EdgeInsets.fromLTRB(wide ? 24 : 12, 10, wide ? 24 : 12, 0),
+          child: notice,
         ),
-      ],
-    ),
+      Expanded(
+        // Vaultを読めていないときは、設定を開いていても、ようこそ画面（Vaultを選ぶ・サンプル）を出す。
+        // 保存先を確かめている間と、選んであるVaultを読んでいる間は、ようこそ画面の代わりに読み込み中と示す
+        // （Vaultを選び直す画面に見えると、設定が消えたように見えるため）。
+        child: !has
+            ? (c.restoring || (c.loading && c.location != null)
+                  ? _loadingView()
+                  : _welcome())
+            : page == 'settings'
+            ? settingsView(wide: wide)
+            : HubView(
+                controller: c,
+                page: page,
+                onNavigate: show,
+                quickAdd: quickAdd,
+                searchFocus: searchFocus,
+              ),
+      ),
+    ],
   );
 
   /// 保存先を確かめている間と、選んであるVaultを読んでいる間（起動時・Vaultの切り替え・失敗後の再読込）の表示。
@@ -586,7 +685,7 @@ class _HubShellState extends State<HubShell> {
               '散らばった考えに、\n戻れる場所を。',
               style: TextStyle(
                 fontSize: 34,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w600,
                 height: 1.35,
                 letterSpacing: -1,
               ),
@@ -632,8 +731,7 @@ class _ContentObserver extends NavigatorObserver {
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) =>
       changed();
   @override
-  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
-      changed();
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => changed();
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) =>
       changed();

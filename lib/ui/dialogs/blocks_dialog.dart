@@ -75,7 +75,7 @@ class _BlocksDialogState extends State<BlocksDialog> {
               ),
               const SizedBox(height: 8),
               Text(
-                'この項目より先に済ませる項目を${widget.max}件まで、済ませる順に選びます。先の項目が残っている間は「先待ち」にまとまり、片付くと「動けるようになった項目」に出ます。',
+                'この項目より先に済ませる項目を${widget.max}件まで、済ませる順に選びます。先の項目が残っている間は「待っているもの」に並び、片付くと「動けるようになった項目」に出ます。',
                 style: noteStyle(context),
               ),
               const SizedBox(height: 12),

@@ -7,8 +7,10 @@ import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/notice.dart';
+import 'package:context_hub_client/ui/look/look.dart';
 import 'package:context_hub_client/ui/theme.dart';
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 import 'shortcuts_test.dart' show press;
 import 'widget_test.dart' show MemoryUIAccess;
 
@@ -32,10 +34,6 @@ Future<HubController> openSample(WidgetTester tester, Size size) async {
   return c;
 }
 
-/// 本文の領域の題名（詳細を開いているときは、詳細の題名）。
-String topTitle(WidgetTester tester) =>
-    (tester.widgetList<AppBar>(find.byType(AppBar)).last.title as Text).data!;
-
 /// 広い画面で、最近のメモから記録の詳細を開く。
 Future<void> openRecordWide(WidgetTester tester) async {
   await tester.tap(find.byKey(const Key('nav-recent')));
@@ -55,6 +53,25 @@ class _BadAccess extends MemoryUIAccess {
 }
 
 void main() {
+  testWidgets('広い画面では、左の並びと本文の両方が読み上げに載る', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await openSample(tester, const Size(1280, 900));
+    for (final label in ['ホーム', '次の一手', '設定', '最近のメモ']) {
+      expect(
+        find.semantics.byPredicate(
+          (n) => n.label.split('\n').first == label && n.flagsCollection.isButton,
+        ),
+        findsWidgets,
+        reason: label,
+      );
+    }
+    // 詳細を本文に重ねても、左の並びは残る。
+    await openRecordWide(tester);
+    expect(find.semantics.byLabel(RegExp('^メモを追加')), findsOne);
+    expect(find.semantics.byLabel(RegExp('出典・日時')), findsWidgets);
+    semantics.dispose();
+  });
+
   testWidgets('狭い画面では、操作付きの案内が出ていても右下の「メモを追加」を押せ、詳細を開いている間は隠す', (
     tester,
   ) async {
@@ -129,6 +146,8 @@ void main() {
     await openSample(tester, const Size(1280, 900));
     await openRecordWide(tester);
     // サイドバーは詳細の横に残り、メニューを開くボタンは出さない。
+    await tester.ensureVisible(find.byKey(const Key('nav-ideas')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('nav-ideas')).hitTestable(), findsOneWidget);
     expect(find.byKey(const Key('detail-menu')), findsNothing);
     await tester.tap(find.byKey(const Key('nav-ideas')));
@@ -273,12 +292,7 @@ void main() {
       }, loadedAt: DateTime(2000));
       await tester.runAsync(c.refreshQuietly);
       await tester.pumpAndSettle();
-      if (size.width < 800) {
-        await tester.tap(find.byKey(const Key('nav-more')));
-        await tester.pumpAndSettle();
-      }
-      await tester.tap(find.byKey(const Key('nav-intake')));
-      await tester.pumpAndSettle();
+      await openIntake(tester, menu: size.width < 800);
       expect(topTitle(tester), '保存と反映');
       final intakeItem = find.ancestor(
         of: find.textContaining('保存済み'),
@@ -350,6 +364,9 @@ void main() {
     // 面は色味のない灰色にし、緑がかった背景にしない。
     final bg = light.scaffoldBackgroundColor;
     expect((bg.r - bg.g).abs() < .02 && bg.b >= bg.g, isTrue);
-    expect(light.colorScheme.primary, hubAccent);
+    expect(
+      light.colorScheme.primary,
+      HubLook.resolve(Brightness.light).acc,
+    );
   });
 }

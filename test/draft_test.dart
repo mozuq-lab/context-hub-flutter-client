@@ -619,7 +619,7 @@ void main() {
     // 全体の案内も、確認だけでなく破棄できることを伝える。
     expect(find.textContaining('うち1件は保存できていません'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('nav-intake')));
+    await tester.tap(find.byKey(const Key('notice-intake')));
     await tester.pumpAndSettle();
     expect(find.text('保存できていない操作'), findsOneWidget);
     expect(
@@ -754,7 +754,7 @@ void main() {
     access.states[name] = jsonEncode(journal);
     await c.reload();
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-intake')));
+    await tester.tap(find.byKey(const Key('notice-intake')));
     await tester.pumpAndSettle();
     final text = tester
         .widget<Text>(find.byKey(Key('pending-missing-${waiting.requestId}')))
@@ -872,7 +872,7 @@ void main() {
     await closeForm(tester);
     final waiting = c.pending.single;
     expect(waiting.missing, isFalse);
-    await tester.tap(find.byKey(const Key('nav-intake')));
+    await tester.tap(find.byKey(const Key('notice-intake')));
     await tester.pumpAndSettle();
     expect(find.text('同じ操作を確認'), findsOneWidget);
     expect(

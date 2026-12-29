@@ -63,8 +63,7 @@ extension _CaptureForm on _CaptureDialogState {
         key: const Key('answer-question'),
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.secondaryContainer
-              .withValues(alpha: 0.5),
+          color: HubLook.of(context).sel,
           borderRadius: BorderRadius.circular(8),
         ),
         child: Column(

@@ -11,6 +11,7 @@ import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/views.dart' show stateLabel;
 import 'capture_test.dart' show TempAccess, location;
+import 'recurring_ask_preferences_test.dart' show openMore;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
 import 'fixtures.dart';
@@ -26,13 +27,6 @@ Future<HubRepository> withRequest(
     'Input/$requestId.md': (await access.readRequest(location, requestId))!,
   }),
 );
-
-/// 項目の「…」を開く。
-Future<void> openMore(WidgetTester tester, String tag) async {
-  await tester.ensureVisible(find.byKey(Key('item-more-$tag')));
-  await tester.tap(find.byKey(Key('item-more-$tag')));
-  await tester.pumpAndSettle();
-}
 
 void main() {
   test('行動の文面は本体と同じ決まり（1行・200文字以内・前後の空白なし）で確かめる', () {
@@ -94,9 +88,10 @@ void main() {
         pending.intake.firstWhere((i) => i.id == saved.requestId).title,
         contains('次の一手への追加: 検索の結果を本人が確かめる'),
       );
+      // ホーム画面のウィジェットには、本人が足した1件だけを数える（もう1件は、AIが読み取った行なので候補）。
       expect(
         homeWidgetContent(pending, now: DateTime.utc(2026, 11, 1))['counts'],
-        startsWith('次の一手 2件'),
+        startsWith('次の一手 1件'),
       );
       final synced = HubRepository(
         fixture(
@@ -473,7 +468,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    expect(find.text('次の一手 1件'), findsOneWidget);
+    // 作業要約の次の一手は、本人が確定するまで候補として数える。
+    expect(find.text('次の一手 0件'), findsOneWidget);
+    expect(find.text('ほかに、AIが拾った候補2件'), findsOneWidget);
     await tester.tap(find.byKey(const Key('project-context-hub')).last);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('project-add-action')));
@@ -561,7 +558,10 @@ void main() {
     await tester.tap(find.byKey(const Key('nav-next')).last);
     await tester.pumpAndSettle();
     expect(find.text('次の一手 2件'), findsOneWidget);
-    expect(find.text('本人が追加: 発表資料を作る'), findsOneWidget);
+    expect(find.text('発表資料を作る'), findsOneWidget);
+    expect(find.text('検索を自分で試す'), findsOneWidget);
+    // 引き取った元の行は、候補からも外す。
+    expect(find.byKey(Key('take-action-$short')), findsNothing);
     await tester.tap(find.byKey(const Key('next-add-action')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('action-dialog')), findsOneWidget);

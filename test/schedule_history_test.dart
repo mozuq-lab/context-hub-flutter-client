@@ -14,6 +14,7 @@ import 'widget_test.dart' show MemoryUIAccess;
 import 'draft_test.dart' show LosingAccess;
 import 'work_records_test.dart' show protocol, projectId;
 import 'next_actions_test.dart' show multiProjectFiles;
+import 'recurring_ask_preferences_test.dart' show openMore, openSchedule;
 import 'fixtures.dart';
 
 const historyPath = '10_projects/context-hub/HISTORY.md';
@@ -35,13 +36,6 @@ Map<String, String> withSchedule(
     'review_after': reviewAfter,
   };
   return {...files, path: jsonEncode(items)};
-}
-
-/// 項目の「…」を開く。
-Future<void> openMore(WidgetTester tester, String tag) async {
-  await tester.ensureVisible(find.byKey(Key('item-more-$tag')));
-  await tester.tap(find.byKey(Key('item-more-$tag')));
-  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -282,10 +276,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('home-next')));
     await tester.pumpAndSettle();
-    expect(find.text('期限切れ（1件）'), findsOneWidget);
+    // 期限切れの項目は、先頭の「期日のあるもの」に、何日過ぎたかを添えて並べる。
+    final due = find.byKey(const Key('next-due'));
+    expect(
+      find.descendant(of: due, matching: find.text('期日のあるもの')),
+      findsOneWidget,
+    );
+    expect(find.descendant(of: due, matching: find.text('1')), findsOneWidget);
+    expect(find.text('2日過ぎ'), findsOneWidget);
     expect(find.byKey(const Key('next-project-side-app')), findsNothing);
     expect(find.byKey(const Key('next-project-context-hub')), findsNothing);
-    expect(find.text('見直す日まで休ませている項目（1件）'), findsOneWidget);
+    expect(find.text('見直す日まで休ませている項目 1件'), findsOneWidget);
     // たたんだ項目は開くまで出さない。
     expect(find.textContaining('サンプルの検索を確認する。'), findsNothing);
     await tester.tap(find.byKey(const Key('next-resting')));
@@ -296,9 +297,7 @@ void main() {
     final item = HubRepository(
       fixture(files),
     ).projects['side-app']!.nowItems.firstWhere((i) => i.section == 'next');
-    await openMore(tester, item.key.substring(0, 12));
-    await tester.tap(find.byKey(Key('schedule-${item.key.substring(0, 12)}')));
-    await tester.pumpAndSettle();
+    await openSchedule(tester, item.key.substring(0, 12));
     expect(find.text('期日と次に見直す日'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('schedule-due')), '2026-02-30');
     await tester.pumpAndSettle();
@@ -324,7 +323,8 @@ void main() {
     });
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.text('期日を依頼済み（反映待ち）'), findsOneWidget);
+
+    expect(find.text('期日・見直す日は、まだ反映されていません。'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

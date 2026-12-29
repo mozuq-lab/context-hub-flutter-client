@@ -434,7 +434,7 @@ extension HubPromiseDelegation on HubViewState {
         Padding(
           padding: const EdgeInsets.only(top: 6),
           child: Text(
-            'ほかに${rows.length - HubViewState.homeUnassigned}件あります（「次の一手」の「AIに任せた」にすべて並びます）。',
+            'ほかに${rows.length - HubViewState.homeUnassigned}件あります（「次の一手」の「待っているもの」にすべて並びます）。',
             style: noteStyle(context),
           ),
         ),

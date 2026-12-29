@@ -129,6 +129,9 @@ class HubRepository {
   BackupStatus backup = const BackupStatus();
   final Map<String, String> _outstandingItems = {};
 
+  /// [_outstandingItems]の依頼の種類（項目キーごと。resolve・reopen・exclude）。
+  final Map<String, String> _outstandingItemActions = {};
+
   /// 項目の印の記録（期日・手間・札など。種類は[_itemMarkRecordKinds]）の作成時刻（種類ごとに記録IDごと）と、
   /// 項目ごとの最新の記録ID（[_ItemMarkRecords.latest]の種類だけ。ほかは空のまま）。
   final Map<_ItemMarkRecords, Map<String, DateTime>> _markTimes = {
@@ -891,6 +894,10 @@ class HubRepository {
   static final _proposalRow = RegExp(
     r'^(?:分類候補task・要確認: |AI提案: |提案: )(.+?) \[(IN-[0-9A-HJKMNP-TV-Z]{26})\]\(',
   );
+
+  /// 「提案」の行の本文（先頭の区分の語と、後ろの出典を除く）。形が合わなければ行の表示のまま。
+  static String proposalText(NowEntry entry) =>
+      _proposalRow.firstMatch(entry.raw)?[1] ?? entry.text;
 
   /// この端末でピン留めしたプロジェクトのID（本人が決めた順）。Vaultには書かず、コントローラーが端末の設定から渡す。
   /// Vaultにないプロジェクトは並びに使わない。

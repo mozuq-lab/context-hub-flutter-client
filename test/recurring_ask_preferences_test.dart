@@ -17,6 +17,7 @@ import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
 import 'next_actions_test.dart' show multiProjectFiles;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 
 /// 本体が書く形で、項目一覧の項目に繰り返しの付いた期日を付ける。
 Map<String, String> withRepeat(
@@ -64,10 +65,39 @@ Map<String, String> withFeatures(
 String preferencesFile(Map<String, Map<String, Object?>> groups) =>
     jsonEncode({'schema_version': 1, 'groups': groups});
 
-/// 項目の「…」を開く。
+/// 項目の「…」を開く。「次の一手」の画面では、行を押して、右の欄（下から出る面）の「ほか」を開く。
 Future<void> openMore(WidgetTester tester, String tag) async {
-  await tester.ensureVisible(find.byKey(Key('item-more-$tag')));
-  await tester.tap(find.byKey(Key('item-more-$tag')));
+  // 右の欄の「ほか」は、もう一度押すと閉じる。この行の分が開いていれば、そのまま使う。
+  if (find.byKey(const Key('pane-more-choices')).evaluate().isNotEmpty &&
+      find.byKey(Key('item-detail-$tag')).evaluate().isNotEmpty) {
+    return;
+  }
+  final more = find.byKey(Key('item-more-$tag'));
+  if (more.evaluate().isEmpty) await openNextRow(tester, tag);
+  await tester.ensureVisible(more);
+  await tester.pumpAndSettle();
+  await tester.tap(more);
+  await tester.pumpAndSettle();
+}
+
+/// 項目の期日と見直す日の画面を開く。「次の一手」の画面では、「ほか」ではなく「期日」の中にある。
+Future<void> openSchedule(WidgetTester tester, String tag) async {
+  final schedule = find.byKey(Key('schedule-$tag'));
+  if (find.byKey(Key('item-more-$tag')).evaluate().isEmpty) {
+    await openNextRow(tester, tag);
+  }
+  final due = find.byKey(const Key('pane-due'));
+  if (due.evaluate().isEmpty) {
+    await openMore(tester, tag);
+  } else if (schedule.evaluate().isEmpty) {
+    await tester.ensureVisible(due);
+    await tester.pumpAndSettle();
+    await tester.tap(due);
+    await tester.pumpAndSettle();
+  }
+  await tester.ensureVisible(schedule);
+  await tester.pumpAndSettle();
+  await tester.tap(schedule);
   await tester.pumpAndSettle();
 }
 
@@ -717,6 +747,8 @@ void main() {
     await tester.pumpWidget(ContextHubApp(controller: c));
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('nav-ask')).first);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('nav-ask')).first);
     await tester.pumpAndSettle();

@@ -9,8 +9,10 @@ import 'package:context_hub_client/storage/state_read_failures.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/views.dart';
+import 'continuation_effort_test.dart' show withEffort;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'next_actions_test.dart' show multiProjectFiles, withProject;
+import 'next_vault.dart' show ownRows;
 import 'fixtures.dart';
 
 /// 設定を書けない端末。
@@ -159,7 +161,7 @@ void main() {
   });
 
   test('ピン留めしたプロジェクトを本人が決めた順で先頭に、残りは今までの順に並べる', () {
-    final repo = HubRepository(fixture(multiProjectFiles()));
+    final repo = HubRepository(fixture(ownRows(multiProjectFiles())));
     // ピン留めがなければ、進行中→休止・完了の順のまま。
     expect(repo.orderedProjects.map((p) => p.id), [
       'context-hub',
@@ -302,7 +304,12 @@ void main() {
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
     await access.init();
-    final files = multiProjectFiles();
+    final files = withEffort(
+      withEffort(multiProjectFiles(), 0, 'hour'),
+      0,
+      'hour',
+      project: 'side-app',
+    );
     access.current = VaultSnapshot(files);
     final c = HubController(access, sampleLoader: () async => files);
     addTearDown(() async {
@@ -350,13 +357,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(c.pinnedProjectIds, ['context-hub']);
     expect(top('pin-context-hub'), lessThan(top('pin-side-app')));
-    // 「次の一手」でも、根拠の新しいプロジェクトより先に出す。
+    // 「次の一手」でも先に出す。しばらく動きがなくても、ピン留めしたものは「止まっているプロジェクト」に畳まない。
     await tester.tap(find.byKey(const Key('home-next')));
     await tester.pumpAndSettle();
     expect(
       top('next-project-context-hub'),
-      lessThan(top('next-project-side-app')),
+      lessThan(top('next-stale-side-app')),
     );
+    expect(find.byKey(const Key('next-stale-context-hub')), findsNothing);
     expect(access.requests, isEmpty);
     expect(tester.takeException(), isNull);
   });

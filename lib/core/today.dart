@@ -99,6 +99,12 @@ class TodayFocus {
   bool get isEmpty => picks.isEmpty && carry.isEmpty;
   bool get full => picks.length >= todayMax;
   bool picked(String itemKey) => picks.any((p) => p.itemKey == itemKey);
+
+  /// 選んでいる項目と、持ち越しの確認に残る項目のキー。「次の一手」では、どちらも本人が選んだものとして並べる
+  /// （AIが拾った行が、日付が変わっただけで候補へ戻らないように）。
+  Set<String> get keys => {
+    for (final p in [...picks, ...carry]) p.itemKey,
+  };
   bool carried(String itemKey) => carry.any((p) => p.itemKey == itemKey);
 
   Map<String, Object?> toJson() => {

@@ -23,13 +23,16 @@ bool canAddAction(HubController c) {
 /// AIの行を行動にするときは、元の行のプロジェクトのほかに「プロジェクト未定」も選べる。
 /// [initialProject]は、選べるプロジェクトのうち最初から選んでおくもの（表示中のプロジェクトなど。[unassigned]より優先する）。
 /// [initialTexts]は、[project]を渡したときに最初から入れておく行（起きた懸念の備えなど）。
+/// [typed]は、1行で足す欄に書いてあった文。前に保存できずに残った内容があれば、その後ろに続けて入れる。
 ///
 /// 対応した本体なら、次の一手の代わりに未解決（決めたい問い）へも足せる。[question]なら最初からそちらを選んでおく。
 ///
 /// 新しく足す行動（[from]がない）は、1行に1件でまとめて追加でき、対応した本体なら期日と繰り返し・手間の目安・札を一緒に付けられる。
 /// 書いた行は失わない。秘密情報の確認から戻ったときは同じ内容で画面を開き直し、保存できなかった行は
 /// 端末のメモリに残して（[HubController.actionDraft]）、次に追加の画面を開いたときに戻す。
-Future<void> showActionAdd(
+///
+/// 書いた内容をここで預かった（保存したか、次に開いたときに戻すよう残した）らtrue、開かなかった・やめたならfalse。
+Future<bool> showActionAdd(
   BuildContext context,
   HubController c, {
   HubProject? project,
@@ -37,10 +40,11 @@ Future<void> showActionAdd(
   bool unassigned = false,
   String? initialProject,
   List<String>? initialTexts,
+  String? typed,
   bool question = false,
 }) async {
   final repo = c.repository;
-  if (repo == null) return;
+  if (repo == null) return false;
   final choices = project != null
       ? [project]
       : repo.actionableProjects.where((p) => !p.merged).toList();
@@ -49,12 +53,12 @@ Future<void> showActionAdd(
       (project == null || from != null);
   if (choices.isEmpty && !allowUnassigned) {
     notice(context, '追加できる進行中のプロジェクトがありません。');
-    return;
+    return false;
   }
   // 保存を確かめられていない操作があると、依頼は保存できない。書いてから断られないよう、画面を開く前に知らせる。
   if (c.pending.isNotEmpty) {
     notice(context, '保存確認待ちの操作があります。保存と反映で確認してから追加してください。');
-    return;
+    return false;
   }
   // AIの行を引き取るときは、元の行に付いていた期日・手間の目安・札を本体が写すので、ここでは選ばせない。
   final features = repo.intakeFeatures;
@@ -82,6 +86,23 @@ Future<void> showActionAdd(
       ? c.actionDraft
       : null;
   var restored = initialTexts == null && draft != null;
+  if (from == null && initialTexts == null && typed != null) {
+    draft = (
+      projectId:
+          draft?.projectId ??
+          (allowUnassigned ? unassignedScope : initialProject ?? ''),
+      texts: [
+        ...?draft?.texts,
+        if (!(draft?.texts.contains(typed) ?? false)) typed,
+      ],
+      effort: draft?.effort,
+      contexts: draft?.contexts,
+      due: draft?.due,
+      repeat: draft?.repeat,
+      firmness: draft?.firmness,
+      question: draft?.question ?? question,
+    );
+  }
   while (true) {
     final initial = draft, wasRestored = restored;
     final value = await showDialog<ActionDraft>(
@@ -115,11 +136,11 @@ Future<void> showActionAdd(
         question: question,
       ),
     );
-    if (!context.mounted) return;
+    if (!context.mounted) return false;
     if (value == null) {
       // やめたときは、残してあった内容も捨てる。
       if (keepDraft) c.actionDraft = null;
-      return;
+      return false;
     }
     // 秘密情報らしい文字列は、1件ずつ追加したときと同じになるよう、行ごとに確かめる。
     final texts = await checkSecretLinesBeforeSave(
@@ -127,7 +148,7 @@ Future<void> showActionAdd(
       value.texts,
       secrets: repo.secretPolicy,
     );
-    if (!context.mounted) return;
+    if (!context.mounted) return false;
     if (texts == null) {
       // 戻って直す。同じ内容で開き直す。
       draft = value;
@@ -185,8 +206,8 @@ Future<void> showActionAdd(
       if (keepDraft && unconfirmed == 1) {
         c.keepUnconfirmedAction(result.last.operationId, rest([texts[saved]]));
       }
-      if (!context.mounted) return;
-      const reopen = 'もう一度「次の一手を追加」を開くと、入力欄に戻ります。';
+      if (!context.mounted) return true;
+      const reopen = 'もう一度「次の一手を追加」（「次の一手」の画面では「くわしく足す」）を開くと、入力欄に戻ります。';
       notice(
         context,
         missing == 0
@@ -206,11 +227,12 @@ Future<void> showActionAdd(
         notice(
           context,
           keepDraft
-              ? '${HubController.message(e)} 書いた内容は、もう一度「次の一手を追加」を開くと戻ります。'
+              ? '${HubController.message(e)} 書いた内容は、もう一度「次の一手を追加」（「次の一手」の画面では「くわしく足す」）を開くと戻ります。'
               : HubController.message(e),
         );
       }
+      return keepDraft;
     }
-    return;
+    return true;
   }
 }

@@ -578,6 +578,19 @@ extension HubControllerPreferences on HubController {
     _changed();
   }
 
+  /// 明るさと、自分の文の書体を変える。表示の好みなので、端末に保存できなくても切り替えは続ける。
+  Future<void> setAppearance(HubAppearance value) async {
+    await _loadSeen();
+    if (_disposed || appearance.value == value) return;
+    appearance.value = value;
+    _changed();
+    try {
+      await _writeSettings();
+    } catch (_) {
+      throw StateError('見た目を変えましたが、端末に保存できませんでした。次に開くと元に戻ります。');
+    }
+  }
+
   /// メニューの欄を畳む・開く。表示の好みなので、端末に保存できなくても切り替えは続ける。
   Future<void> setNavCollapsed(String section, bool collapsed) async {
     await _loadSeen();
@@ -590,6 +603,19 @@ extension HubControllerPreferences on HubController {
       await _writeSettings();
     } catch (_) {
       // 保存できなくても、この起動の間は畳んだままにする。
+    }
+  }
+
+  /// 一度だけ出す知らせを閉じる。端末に残し、次からは出さない。
+  Future<void> closeNote(String name) async {
+    await _loadSeen();
+    if (readNotes.contains(name)) return;
+    readNotes = {...readNotes, name};
+    _changed();
+    try {
+      await _writeSettings();
+    } catch (_) {
+      // 保存できなくても、この起動の間は閉じたままにする。
     }
   }
 

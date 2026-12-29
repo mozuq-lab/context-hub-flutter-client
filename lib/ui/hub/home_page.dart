@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
 import '../../core/models.dart';
+import '../../core/next_list.dart';
 import '../../core/repository.dart';
 import '../../core/review_candidates.dart';
 import '../dialogs/guide_dialog.dart';
@@ -305,7 +306,7 @@ extension HubHome on HubViewState {
     // 前回の締めで残した明日へのひとことは、今日の3つより前に置く（次に締めるか消すまで出す）。
     children.addAll(dayNoteHome());
     // 本人が今日やると決めたものを、いちばん上に置く。
-    children.addAll(todaySection(compact: true));
+    children.addAll(todaySection());
     // 取りかかり中の項目は、今日の3つの次に置く（手を付けているものを先に思い出す）。
     // AIに任せた項目は取りかかり中の前に置く（本体のHOMEの「次の一手」の先頭と同じ）。
     // 任せたAIからの質問は、答えるまでAIが進めないので、その前に置く。
@@ -335,12 +336,14 @@ extension HubHome on HubViewState {
     // 今週の気づきは、行動につながる欄（次の一手）より前に置く。
     children.addAll(insightsHome());
     // 件数の札。毎日開く画面への入口を横に並べ、件数と要点だけを示す。
-    // プロジェクトを決めずに本人が追加した行動も、次の一手として数える。
-    final actionable = repo.actionableProjects,
+    // 次の一手は、開いた画面と同じ数え方にする（AIが拾っただけの行は「候補」として分ける）。
+    final next = nextListOf(repo, now: now, picked: c.today.keys),
         ownUnassigned = repo.unassignedActionCount,
-        nextCount =
-            actionable.fold<int>(0, (n, p) => n + p.nextCount) + ownUnassigned,
-        nextProjects = actionable.where((p) => p.nextCount > 0).length;
+        nextCaption = switch ((next.count, next.candidates.length)) {
+          (0, 0) => '自分のやることは、まだありません',
+          (_, 0) => '自分でやると決めたことです',
+          (_, final n) => 'ほかに、AIが拾った候補$n件',
+        };
     // 確認待ちは、同じ対象を指すプロジェクト案を1件と数える。
     final review = c.review!;
     final stale = repo.orderedProjects
@@ -357,14 +360,8 @@ extension HubHome on HubViewState {
             homeTile(
               key: const Key('home-next'),
               icon: Icons.checklist_outlined,
-              title: '次の一手 $nextCount件',
-              caption: nextCount == 0
-                  ? '進行中のプロジェクトに次の一手はありません'
-                  : nextProjects == 0
-                  ? 'プロジェクト未定から'
-                  : ownUnassigned > 0
-                  ? '進行中の$nextProjectsプロジェクトとプロジェクト未定から'
-                  : '進行中の$nextProjectsプロジェクトから',
+              title: '次の一手 ${next.count}件',
+              caption: nextCaption,
               compact: compact,
               onTap: () => widget.onNavigate('next'),
             ),
@@ -418,8 +415,9 @@ extension HubHome on HubViewState {
             if (ownUnassigned > 0) '行動$ownUnassigned件',
             if (repo.unassignedTotal > 0) 'メモ${repo.unassignedTotal}件',
           ].join('・');
-      void openNext() {
+      void openNext({bool candidates = false}) {
         nextSection = 'next';
+        nextFromCandidates = candidates;
         widget.onNavigate('next');
       }
 
@@ -431,14 +429,17 @@ extension HubHome on HubViewState {
             leading: const Icon(Icons.lightbulb_outline),
             title: Text('プロジェクト未定の次の一手 $counts'),
             subtitle: Text(
-              repo.unassignedMemos.isEmpty
-                  ? 'プロジェクトを決めずに追加した行動'
-                  : repo.intakeFeatures.unassignedItems
-                  ? 'プロジェクトに結び付いていないメモの、タスク候補とAIの提案（未検証）など · 次の一手で完了・却下'
-                  : 'プロジェクトに結び付いていないメモの、タスク候補とAIの提案（未検証） · 完了の報告はできません',
+              [
+                if (ownUnassigned > 0) 'プロジェクトを決めずに追加した行動は、「次の一手」に並びます。',
+                if (repo.unassignedTotal > 0)
+                  repo.intakeFeatures.unassignedItems
+                      ? 'メモから拾ったタスク候補とAIの提案（未検証）は、「やることの候補」に並びます。'
+                      : 'メモから拾ったタスク候補とAIの提案（未検証）は、「やることの候補」に並びます。完了の報告はできません。',
+              ].join(),
             ),
             trailing: const Icon(Icons.chevron_right, size: 20),
-            onTap: openNext,
+            // 自分の行動がまだなければ、メモから拾った候補の一覧を開く。
+            onTap: () => openNext(candidates: ownUnassigned == 0),
           ),
           for (final action in repo.unassignedPendingActions.take(
             HubViewState.homeUnassigned,

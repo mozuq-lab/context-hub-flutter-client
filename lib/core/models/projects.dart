@@ -213,9 +213,6 @@ class HubProject {
   /// 次の一手の件数（出典の付いた行と、反映待ちの行動）。連絡待ちと「いつかやる」の行は数えない。
   int get nextCount => activeEntries('next').length + pendingActions.length;
 
-  /// 未解決の件数（出典の付いた行と、本人が足して反映待ちの問い）。数え方は[nextCount]と同じ。
-  int get openCount => activeEntries('open').length + pendingQuestions.length;
-
   /// 確認待ちの作業記録の下書き。
   final List<GitDraft> drafts = [];
 

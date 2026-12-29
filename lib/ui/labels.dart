@@ -44,33 +44,37 @@ String recordWhen(HubRecord record) {
       : '${h.date}のこと（${displayTime(h.recordedAt)}に記録）';
 }
 
-/// 一覧の1行に収める短い日時。今日・昨日はそう書き、今年の日付は年と時間帯（JST）を省く。
+/// 短い日時。今日・昨日はそう書き、今年の日付は年と時間帯（JST）を省く（「今日 08:53」「12月26日 21:04」）。
+String compactTime(DateTime? at, [String? today]) {
+  final label = timeLabel(at), now = today ?? hubToday();
+  final m = RegExp(r'^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})').firstMatch(label);
+  if (m == null) return label;
+  final date = m[1]!, time = m[2]!;
+  if (date == now) return '今日 $time';
+  if (date == addScheduleDays(now, -1)) return '昨日 $time';
+  return '${_compactDay(date, now)} $time';
+}
+
+/// 「12月26日」（今年でなければ「2025年12月26日」）。
+String _compactDay(String date, String today) {
+  final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(date);
+  if (m == null) return date;
+  final md = '${int.parse(m[2]!)}月${int.parse(m[3]!)}日';
+  return m[1] != today.substring(0, 4) ? '${m[1]}年$md' : md;
+}
+
+/// 一覧の1行に収める、記録の短い日時（[compactTime]）。
 /// 出来事の日付があれば「M月D日のこと」とする（正午に置いた時刻は出さない）。
 String compactWhen(HubRecord record, [String? today]) {
-  final h = happenedOf(record);
-  final now = today ?? hubToday();
-  String day(String date) {
-    final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(date);
-    if (m == null) return date;
-    final md = '${int.parse(m[2]!)}月${int.parse(m[3]!)}日';
-    return m[1] != now.substring(0, 4) ? '${m[1]}年$md' : md;
-  }
-
-  String stamp(String label) {
-    final m = RegExp(r'^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})').firstMatch(label);
-    if (m == null) return label;
-    final date = m[1]!, time = m[2]!;
-    if (date == now) return '今日 $time';
-    if (date == addScheduleDays(now, -1)) return '昨日 $time';
-    return '${day(date)} $time';
-  }
-
+  final h = happenedOf(record), now = today ?? hubToday();
   // 出来事の日付は今日より前しか指定できない。一覧は書いた順に並ぶので、書いた日時も添える。
   if (h != null) {
-    final when = h.date == addScheduleDays(now, -1) ? '昨日' : day(h.date);
-    return '$whenのこと · ${stamp(displayTime(h.recordedAt))}に記録';
+    final when = h.date == addScheduleDays(now, -1)
+        ? '昨日'
+        : _compactDay(h.date, now);
+    return '$whenのこと · ${compactTime(h.recordedAt, now)}に記録';
   }
-  return stamp(timeLabel(record.at ?? record.generatedAt));
+  return compactTime(record.at ?? record.generatedAt, now);
 }
 
 /// 記録の詳細の日時。出来事の日付があれば、その日と実際に書いた日時を示す（発生日時はその日の正午に置いた値なので出さない）。
@@ -136,9 +140,54 @@ String intakeStateLabel(String state) => switch (state) {
   _ => stateLabel(state),
 };
 
-/// 失敗したときに次にすること。
-String? intakeNextStep(String state) => switch (state) {
-  'rejected' => '次に: 理由を読み、必要なら元の画面から操作し直してください。',
+/// 依頼の見出し（「何の依頼: 中身」）を、中身と、何の依頼かに分ける。中身だけの見出し（メモなど）では、[kind]をnullにする。
+/// 中身の頭の区分の語（「本人が追加: 」など）は、画面の行と同じく外す。
+({String text, String? kind}) intakeParts(IntakeStatus status) {
+  final title = status.title, at = _kindEnd(title);
+  if (at <= 0 ||
+      (status.operation == 'capture' &&
+          !title.startsWith('次の一手への追加') &&
+          !title.startsWith('未解決への追加') &&
+          !title.startsWith('資料として保存'))) {
+    return (text: title, kind: null);
+  }
+  var text = title.substring(at + 2);
+  for (final label in const [actionLabel, questionLabel]) {
+    if (text.startsWith(label)) text = text.substring(label.length);
+  }
+  return (
+    text: text,
+    kind: title
+        .substring(0, at)
+        .replaceFirst(RegExp(r'(の?依頼|報告)(?=（[^（）]*）$|$)'), ''),
+  );
+}
+
+/// 見出しの、何の依頼かと中身の区切り（「: 」）の位置。「連絡待ちの依頼（相手: 佐藤）」や「「A: 案」にして解決する報告」のように、
+/// かっこの中にあるものは数えない。なければ-1。
+int _kindEnd(String title) {
+  var depth = 0;
+  for (var i = 0; i < title.length; i++) {
+    switch (title[i]) {
+      case '（' || '「':
+        depth++;
+      case '）' || '」':
+        if (depth > 0) depth--;
+      case ':' when depth == 0 && title.startsWith(': ', i):
+        return i;
+    }
+  }
+  return -1;
+}
+
+/// 失敗したときに次にすること。[removable]は、この端末から取り下げられる依頼か（ほかの端末の依頼には「取り下げる」が出ない）。
+String? intakeNextStep(
+  String state, {
+  required bool removable,
+}) => switch (state) {
+  'rejected' =>
+    '次に: 理由を読み、必要なら元の画面から操作し直してください。'
+        '${removable ? 'この依頼は「取り下げる」で片付けられます。' : 'この依頼は、保存した端末の「取り下げる」で片付けられます。'}',
   'conflict' ||
   'unknown' => '次に: 同期が終わるのを待って再読込してください。続くときはMac miniの同期を確認してください。',
   'failed' => '次に: Mac miniの本体が動いているか確認してください。元のメモは残っています。',

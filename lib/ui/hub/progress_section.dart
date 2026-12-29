@@ -108,7 +108,7 @@ extension HubProgress on HubViewState {
     scope,
     item,
     (since: hubToday(), note: null),
-    saved: '取りかかり中にする依頼を保存しました。Mac miniで処理されるとホームと次の一手の先頭に出ます。',
+    saved: '取りかかり中にする依頼を保存しました。Mac miniで処理されると、ホームと「次の一手」の「取りかかり中」に並びます。',
   );
 
   /// どこまで進んだかのひとこと（と始めた日）を書き直す。ひとことは保存の前に秘密情報らしい文字列を確かめる。
@@ -229,7 +229,7 @@ extension HubProgress on HubViewState {
         Padding(
           padding: const EdgeInsets.only(top: 6),
           child: Text(
-            'ほかに${items.length - HubViewState.homeUnassigned}件あります（「次の一手」の先頭にすべて並びます）。',
+            'ほかに${items.length - HubViewState.homeUnassigned}件あります（「次の一手」の「取りかかり中」にすべて並びます）。',
             style: noteStyle(context),
           ),
         ),

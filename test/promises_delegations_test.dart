@@ -15,6 +15,7 @@ import 'package:context_hub_client/ui/views.dart' show withoutPromiseSection;
 import 'agenda_test.dart' show withAgenda, withPerson;
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 import 'recurring_ask_preferences_test.dart' show openMore;
 import 'unassigned_records_test.dart' show writeFixture;
 import 'widget_test.dart' show MemoryUIAccess;
@@ -464,13 +465,18 @@ void main() {
 
     await tester.tap(find.byKey(const Key('nav-next')).last);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('next-delegated')), findsOneWidget);
+    // AIに任せた項目は「待っているもの」に入る。
+    expect(find.byKey(const Key('next-waiting')), findsOneWidget);
     expect(find.byKey(const Key('next-promised')), findsOneWidget);
 
-    // 行の相手を押すと、人の画面の先頭に「この人に頼まれていること」がまとまる。
-    await tester.ensureVisible(find.byKey(Key('promise-label-$short')).first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(Key('promise-label-$short')).first);
+    // 右の欄の相手を押すと、人の画面の先頭に「この人に頼まれていること」がまとまる。
+    await openNextRow(tester, short);
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(Key('promise-label-$short')),
+        matching: find.byType(InkWell),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('person-promised')), findsOneWidget);
     await tester.ensureVisible(find.byKey(Key('person-promised-clear-$short')));
@@ -587,7 +593,9 @@ void main() {
     expect(a.requests, isEmpty);
   });
 
-  testWidgets('頼まれたことをAIに任せた項目は、「次の一手」の両方の欄に出す', (tester) async {
+  testWidgets('頼まれたことをAIに任せた項目は、「次の一手」では「頼まれたこと」にだけ出し、任せたことを添える', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1280, 1600);
     tester.view.devicePixelRatio = 1;
     final files = withDelegation(withPromise(withPerson(), 0), 0);
@@ -606,8 +614,18 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('nav-next')).last);
     await tester.pumpAndSettle();
-    expect(find.text('AIに任せた（1件）'), findsOneWidget);
-    expect(find.text('頼まれたこと（1件）'), findsOneWidget);
+    expect(find.byKey(const Key('next-promised')), findsOneWidget);
+    expect(find.byKey(const Key('next-waiting')), findsNothing);
+    final tag = c.repository!.projects[projectId]!.nowItems.first.key.substring(
+      0,
+      12,
+    );
+    expect(find.byKey(Key('next-row-$tag')), findsOneWidget);
+    expect(find.textContaining('から頼まれた'), findsOneWidget);
+    // 右の欄には、頼まれた相手と任せた相手の両方が出る。
+    await openNextRow(tester, tag);
+    expect(find.byKey(Key('promise-label-$tag')), findsOneWidget);
+    expect(find.byKey(Key('delegation-label-$tag')), findsOneWidget);
   });
 
   test('NowItemRefの印は、片付いた・「いつかやる」の項目では効かない', () {

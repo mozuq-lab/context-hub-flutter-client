@@ -367,7 +367,7 @@ void main() {
     final key = project.nowItems.first.key;
     await tester.tap(find.byKey(Key('resolve-${key.substring(0, 12)}')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('」を完了にする報告を保存しました。'), findsOneWidget);
+    expect(find.textContaining('」を完了にしました。'), findsOneWidget);
     final request = access.requests.values.single;
     expect(parseMarkdown(request).meta['item_key'], key);
     access.current = VaultSnapshot({

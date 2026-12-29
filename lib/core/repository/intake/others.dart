@@ -28,6 +28,7 @@ final _gitDraftDismissKind = _IntakeKind(
       repo._outstandingDrafts[m['draft_id'] as String] = item.id;
     }
   },
+  words: _noWords,
 );
 
 /// 現状を戻す依頼の対象のプロジェクト（`10_projects/<id>/NOW.md`の`<id>`）。NOW.mdでなければnull。
@@ -83,6 +84,7 @@ final _conflictResolveKind = _IntakeKind(
       }
     }
   },
+  words: _noWords,
 );
 
 /// 記録に聞く（問い）。答えは本体が書き、問いの一覧に並べる。
@@ -185,6 +187,7 @@ final _clientPreferencesKind = _IntakeKind(
       }
     }
   },
+  words: _noWords,
 );
 
 /// 人の登録・名前と呼び名の変更・外す依頼。
@@ -219,4 +222,5 @@ final _personDefinitionKind = _IntakeKind(
   },
   apply: (repo, read, scan) =>
       repo._personRequest(read.item, read.m, read.recordId),
+  words: (m, _) => m['action'] != 'remove',
 );

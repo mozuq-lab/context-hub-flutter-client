@@ -14,6 +14,7 @@ import 'package:context_hub_client/ui/app.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
 import 'milestones_revisits_test.dart' show withoutOperations;
+import 'nav_helpers.dart';
 import 'promises_delegations_test.dart' show withDelegation;
 import 'recurring_ask_preferences_test.dart' show openMore;
 import 'unassigned_records_test.dart' show writeFixture;
@@ -657,8 +658,7 @@ void main() {
     c.openPage('next');
     await tester.pumpAndSettle();
     final button = find.byKey(Key('next-answer-$tag'));
-    await tester.scrollUntilVisible(button, 200);
-    await tester.pumpAndSettle();
+    await showInNext(tester, button);
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('question-dialog')), findsOneWidget);

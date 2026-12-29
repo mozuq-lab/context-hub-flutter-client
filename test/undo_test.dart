@@ -7,12 +7,15 @@ import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/notice.dart';
 import 'package:context_hub_client/ui/undo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'blocks_day_close_withdraw_test.dart' show nextKey, openKey;
+import 'continuation_effort_test.dart' show withEffort;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 import 'recurring_ask_preferences_test.dart' show openMore;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show projectId;
@@ -23,7 +26,8 @@ final _next = nextKey.substring(0, 12), _open = openKey.substring(0, 12);
 
 /// 保存した依頼が、実際のVaultと同じくInputのファイルとして読める保存先。
 class _InputAccess extends MemoryUIAccess {
-  Map<String, String> files = fixtureFiles();
+  /// 作業要約から拾った行は「やることの候補」に並ぶので、手間の目安を付けて、自分のやることとして並べる。
+  Map<String, String> files = withEffort(fixtureFiles(), 0, 'hour');
 
   /// 保存した依頼を読み直しても見つからない（保存できたか確かめられない）。
   bool unsure = false;
@@ -106,6 +110,38 @@ class _InputAccess extends MemoryUIAccess {
 }
 
 void main() {
+  test('送った後の案内は、項目の種類と理由に合わせて、起きたことだけを言う', () {
+    NowItemRef item(String section, {RepeatRule? repeat}) => NowItemRef(
+      key: 'key',
+      section: section,
+      label: '',
+      text: '会場に電話する',
+      inputId: 'IN-01KB0000000000000000000000',
+      due: repeat == null ? null : '2026-12-01',
+      repeat: repeat,
+    );
+    final next = item('next'), open = item('open');
+    expect(settledNotice(next, 'resolve'), '「会場に電話する」を完了にしました。');
+    expect(settledNotice(open, 'resolve'), '「会場に電話する」を解決にしました。');
+    expect(
+      settledNotice(
+        item('next', repeat: const RepeatRule('week', 1)),
+        'resolve',
+      ),
+      '「会場に電話する」の定例をやめました。',
+    );
+    expect(settledNotice(next, 'exclude'), '「会場に電話する」を外しました。');
+    expect(
+      settledNotice(next, 'exclude', reason: 'misread'),
+      '「会場に電話する」を外しました。反映されると、AIがメモを読み直します。',
+    );
+    expect(
+      settledNotice(next, 'exclude', reason: 'wrong-project'),
+      '「会場に電話する」を外しました。反映されると、AIがメモの行き先を見直します。',
+    );
+    expect(settledNotice(next, 'reopen'), contains('元の欄に戻すよう依頼しました。'));
+  });
+
   late _InputAccess access;
   late HubController c;
 
@@ -143,12 +179,13 @@ void main() {
     final first = access.requests.keys.single;
     expect(access.lastMeta['item_key'], nextKey);
     expect(access.lastMeta['action'], 'resolve');
-    expect(find.textContaining('」を完了にする報告を保存しました。'), findsOneWidget);
-    expect(find.text('報告済み（反映待ち）'), findsOneWidget);
+    expect(find.textContaining('」を完了にしました。'), findsOneWidget);
+    // 行は残し、反映されるまで待っていることを示す。
+    expect(find.text('反映待ち'), findsOneWidget);
     await tap(tester, undo);
     expect(access.requests, isEmpty);
     expect(find.textContaining('」は元の欄に戻りました。'), findsOneWidget);
-    expect(find.text('報告済み（反映待ち）'), findsNothing);
+    expect(find.text('反映待ち'), findsNothing);
     expect(undo, findsNothing);
     expect(c.withdrawnRequests.single.requestId, first);
     await tap(tester, find.byKey(Key('resolve-$_next')));
@@ -286,8 +323,11 @@ void main() {
 
   testWidgets('未解決の解決は今の画面で確かめてから送り、送った後に取り消せる', (tester) async {
     await start(tester);
-    await tap(tester, find.textContaining('未解決 '));
-    await tap(tester, find.byKey(Key('resolve-$_open')));
+    await tap(tester, find.byKey(const Key('next-section-1')));
+    // 未解決は、行を押して中身を見てから解決にする。
+    expect(find.byKey(Key('resolve-$_open')), findsNothing);
+    await openNextRow(tester, _open);
+    await tap(tester, find.byKey(const Key('pane-done')));
     expect(access.requests, isEmpty);
     await tap(tester, find.widgetWithText(FilledButton, '解決にする'));
     expect(access.lastMeta['item_key'], openKey);
@@ -329,9 +369,40 @@ void main() {
     expect(access.requests, hasLength(1));
   });
 
+  testWidgets('案内の操作の中で出した案内（断る理由など）は、すぐに閉じずに残す', (tester) async {
+    final messenger = GlobalKey<ScaffoldMessengerState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        scaffoldMessengerKey: messenger,
+        home: const Scaffold(body: SizedBox()),
+      ),
+    );
+    final context = tester.element(find.byType(SizedBox).last);
+    notice(
+      context,
+      '選択肢を並べられます。',
+      action: (
+        label: '並べる',
+        onPressed: () => notice(context, 'この項目は、もう欄にありません。'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('並べる'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('選択肢を並べられます。'), findsNothing);
+    expect(find.text('この項目は、もう欄にありません。'), findsOne);
+    await tester.pump(const Duration(seconds: 12));
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsNothing);
+    expect(noticeHeld.value, isFalse);
+  });
+
   testWidgets('続けて選ぶ操作の一覧からも、直前の依頼を取り消せる', (tester) async {
     await start(tester);
     await c.keepItemOpsOpen(true);
+    // 「次の一手」では右の欄を開いたまま続けて選べるので、操作の一覧はプロジェクトの画面で確かめる。
+    await tap(tester, find.byKey(const Key('project-$projectId')).last);
     await openMore(tester, _next);
     await tap(tester, find.byKey(Key('effort-$_next')));
     await tap(tester, find.byKey(const Key('effort-choice-quick')));

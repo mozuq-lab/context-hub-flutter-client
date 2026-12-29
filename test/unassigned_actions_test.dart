@@ -8,6 +8,7 @@ import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'capture_test.dart' show TempAccess, location;
+import 'nav_helpers.dart';
 import 'unassigned_proposals_test.dart' show inboxFiles, sample;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol;
@@ -166,7 +167,7 @@ void main() {
 
   testWidgets('「次の一手」画面から、プロジェクトを決めずに行動を追加し、反映待ちとして示す', (t) async {
     final a = MemoryUIAccess(), c = await sample(t, a, inboxFiles());
-    await t.tap(find.byKey(const Key('home-unassigned')));
+    await t.tap(find.byKey(const Key('nav-next')).last);
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('next-add-action')));
     await t.pumpAndSettle();
@@ -192,16 +193,20 @@ void main() {
     });
     await c.reload();
     await t.pumpAndSettle();
-    expect(find.byKey(const Key('unassigned-own')), findsOneWidget);
+    final own = find.byKey(const Key('next-unassigned'));
+    expect(
+      find.descendant(of: own, matching: find.text('プロジェクト未定')),
+      findsOneWidget,
+    );
+    expect(find.descendant(of: own, matching: find.text('1')), findsOneWidget);
     expect(
       find.byKey(Key('pending-action-${request.meta['request_id']}')),
       findsOneWidget,
     );
-    expect(find.textContaining('プロジェクト未定（行動1件'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('プロジェクト未定のAIの行から「やることに確定」を開くと、プロジェクト未定を選んでおく', (t) async {
+  testWidgets('プロジェクト未定の候補は、丸を押すと確定し、「直してから確定」ではプロジェクト未定を選んでおく', (t) async {
     final a = MemoryUIAccess(), c = await sample(t, a, inboxFiles());
     await t.tap(find.byKey(const Key('home-unassigned')));
     await t.pumpAndSettle();
@@ -209,14 +214,24 @@ void main() {
         memo = repo.unassignedMemos.firstWhere((m) => m.suggestions.isNotEmpty),
         row = repo.unassignedRow(memo.inputId, memo.suggestions.first)!,
         tag = row.key.substring(0, 12);
-    await t.ensureVisible(find.byKey(Key('unassigned-take-$tag')));
-    await t.tap(find.byKey(Key('unassigned-take-$tag')));
+    // 自分で足した行がまだなければ、候補の一覧から始まる。
+    expect(find.byKey(const Key('next-candidates-note')), findsOneWidget);
+    // 文を直したいときは、行を押して「直してから確定」を選ぶ。
+    await openNextRow(t, tag);
+    await t.tap(find.byKey(const Key('pane-take-edit')));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('action-from')), findsOneWidget);
     expect(find.textContaining('プロジェクト未定の次の一手に載り'), findsOneWidget);
-    await t.tap(find.byKey(const Key('action-submit')));
+    await t.tap(find.text('やめる'));
     await t.pumpAndSettle();
-    final meta = parseMarkdown(a.requests.values.single).meta;
+    expect(a.requests, isEmpty);
+    // 丸を押すと、文を変えずに1回で送る。
+    await t.tap(find.byKey(Key('unassigned-take-$tag')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('action-dialog')), findsNothing);
+    expect(find.widgetWithText(SnackBarAction, '取り消す'), findsOneWidget);
+    final sent = parseMarkdown(a.requests.values.single), meta = sent.meta;
+    expect(sent.body.trim(), row.text);
     expect(meta.containsKey('project'), isFalse);
     expect(meta['meta'], containsPair('action_from_key', row.key));
     a.current = VaultSnapshot({
@@ -225,9 +240,14 @@ void main() {
     });
     await c.reload();
     await t.pumpAndSettle();
-    // 反映待ちの間は、元の行に操作を出さない。
+    // 反映を待たずに候補から外し、自分のやることとして並べる。
     expect(find.byKey(Key('unassigned-take-$tag')), findsNothing);
-    expect(find.text('やることに確定しました（反映待ち）'), findsOneWidget);
+    await t.tap(find.byKey(const Key('next-candidates-back')));
+    await t.pumpAndSettle();
+    expect(
+      find.byKey(Key('pending-action-${meta['request_id']}')),
+      findsOneWidget,
+    );
     expect(t.takeException(), isNull);
   });
 
@@ -240,8 +260,8 @@ void main() {
     expect(find.byKey(Key('home-unassigned-action-$tag')), findsOneWidget);
     await t.tap(find.byKey(const Key('home-unassigned')));
     await t.pumpAndSettle();
-    expect(find.byKey(Key('unassigned-action-$tag')), findsOneWidget);
-    expect(find.text('本人が追加: 電池を買う'), findsOneWidget);
+    expect(find.byKey(Key('next-row-$tag')), findsOneWidget);
+    expect(find.text('電池を買う'), findsOneWidget);
     // 本人が追加した行動には、「やることに確定」は出さない。
     expect(find.byKey(Key('unassigned-take-$tag')), findsNothing);
     await t.ensureVisible(find.byKey(Key('unassigned-resolve-$tag')));
@@ -276,6 +296,10 @@ void main() {
         tag = item.key.substring(0, 12);
     expect(item.repeating, isTrue);
     await t.tap(find.byKey(const Key('home-unassigned')));
+    await t.pumpAndSettle();
+    // 「定例をやめる」は、行を押した右の欄の「ほか」にある。
+    await openNextRow(t, tag);
+    await t.tap(find.byKey(Key('unassigned-more-$tag')));
     await t.pumpAndSettle();
     final stop = find.byKey(Key('unassigned-resolve-$tag'));
     await t.ensureVisible(stop);
@@ -314,7 +338,13 @@ void main() {
       await t.tap(find.byKey(const Key('next-add-action')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('action-project-unassigned')), findsNothing);
-      expect(find.text('プロジェクト未定'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('action-dialog')),
+          matching: find.text('プロジェクト未定'),
+        ),
+        findsNothing,
+      );
       await t.tap(find.text('やめる'));
       await t.pumpAndSettle();
     }

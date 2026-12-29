@@ -564,7 +564,7 @@ Future<void> decideItemOption(
       decisionReason: reason,
       checkOn: checkOn,
     ),
-    '「${chosen.label}」にして解決にする報告を保存しました。Mac miniで処理されると現状と経緯に反映されます。',
+    '「${chosen.label}」に決めました。反映されると、経緯に残ります。',
     reported: reportedItem(projectId, item),
   );
   // 決めた案の名前から書き始める（やることの形に、本人が直す）。

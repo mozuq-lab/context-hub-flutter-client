@@ -17,6 +17,7 @@ class _IntakeKind {
     this.resultInput = true,
     this.refused,
     this.apply,
+    this.words,
   });
 
   /// 操作名（frontmatterの`operation`）。同じ定義で扱う種類（採用と却下、統合と取り消し）はまとめて持つ。
@@ -57,7 +58,23 @@ class _IntakeKind {
   /// 状態が決まった後に、反映待ちなどを記録する。複数の依頼をまとめて判断するものは[_IntakeScan]に集める。
   final void Function(HubRepository repo, _IntakeRead read, _IntakeScan scan)?
   apply;
+
+  /// 依頼に、本人の書いた文が入っているか。入っていれば、取り消す前に確かめる（[IntakeStatus.written]）。
+  /// 指定しなければ、入っているものとして扱う（新しい種類の文を、黙って消さないため）。
+  final bool Function(Map<String, dynamic> m, MarkdownDocument doc)? words;
 }
+
+/// 文を持たない依頼（日付・印・選ぶだけのもの）の[_IntakeKind.words]。
+bool _noWords(Map<String, dynamic> m, MarkdownDocument doc) => false;
+
+/// 文を本文に書く依頼（ひとこと・現在地など）の[_IntakeKind.words]。書かずに送ったときは、確かめない。
+bool _bodyWords(Map<String, dynamic> m, MarkdownDocument doc) =>
+    doc.body.trim().isNotEmpty;
+
+/// 依頼の欄[value]の[keys]のどれかに、文が入っているか。
+bool _hasWords(Object? value, List<String> keys) =>
+    value is Map &&
+    keys.any((k) => value[k] is String && (value[k] as String).isNotEmpty);
 
 /// 受付ファイル1件を読む間に、定義の段階の間で受け渡すもの。
 class _IntakeRead {

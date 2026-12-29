@@ -20,12 +20,6 @@ extension HubRepositoryUnassigned on HubRepository {
       if (i.action && i.waiting) i,
   ];
 
-  /// プロジェクトを決めずに本人が追加した行動のうち、「いつかやる」へ移したものの数。
-  int get unassignedSomedayCount => [
-    for (final i in unassignedItems)
-      if (i.action && i.someday) i,
-  ].length;
-
   /// プロジェクト未定の次の一手として数える件数（本人が追加した行動と、その反映待ち）。AIの読み取りの行と、連絡待ちの行動は数えない。
   int get unassignedActionCount =>
       unassignedOwnActions.length + unassignedPendingActions.length;
@@ -314,6 +308,24 @@ extension HubRepositoryUnassigned on HubRepository {
     return ActionSource(inputId: id, text: text);
   }
 
+  /// 「未確認」の読み取りのうち、AIが次の一手として抜き出したものか。
+  /// 本体は、現在地と次の一手のどちらから抜き出した「未確認」も未解決の欄へ載せ、項目一覧にはどちらかを書かないため、処理記録で見分ける。
+  /// 現在地としても抜き出した行と、処理記録が届いていない行は、未解決として扱う。
+  bool unverifiedNext(NowItemRef item) {
+    if (item.section != 'open' || item.action || item.label != '未確認: ') {
+      return false;
+    }
+    bool found(String section) =>
+        (_receiptsByRoot[item.inputId] ?? const []).any((r) {
+          final result = r['result'];
+          final extracted = result is Map ? result['extracted'] : null;
+          final list = extracted is Map ? extracted[section] : null;
+          return list is List &&
+              list.any((v) => v is Map && v['text'] == item.text);
+        });
+    return found('next') && !found('current');
+  }
+
   /// 反映待ちの行動の元にした行（作業要約の次の一手・未解決・「提案」）を、それぞれの欄から外す。
   /// 未解決は、項目キーで指して引き取った行と、キーのない「提案」の行から引き取るのを待っている間の、同じメモ・同じ文面の写し
   /// （AIが未確認の次の一手としても抜き出した行）のうち、本人が印を付けていない行を外す。反映した後は本体の一覧に従う
@@ -448,6 +460,9 @@ extension HubRepositoryUnassigned on HubRepository {
       if (i.fromInputId != null && i.fromText != null)
         '${i.fromInputId}\n${i.fromText}',
   };
+
+  /// 行動にした行の、根拠の入力IDと本文の組（改行でつなぐ）。まとめて確かめるときに使う（1行だけなら[takenOver]）。
+  Set<String> get takenOverRefs => _takenRefs;
 
   /// 行動にした行のうち、項目キーで指した行のキー（反映待ちの行動と、どの置き場の行動にも記録された元の行）。
   Set<String> get _takenKeys => {

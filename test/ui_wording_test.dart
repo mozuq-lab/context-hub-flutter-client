@@ -11,10 +11,19 @@ void main() {
     for (final state in ['failed', 'rejected', 'conflict']) {
       expect(intakeStateLabel(state), startsWith('失敗'));
       // 失敗には次にすることを添える。
-      expect(intakeNextStep(state), startsWith('次に: '));
+      expect(intakeNextStep(state, removable: true), startsWith('次に: '));
     }
-    expect(intakeNextStep('waiting'), isNull);
-    expect(intakeNextStep('organized'), isNull);
+    expect(intakeNextStep('waiting', removable: true), isNull);
+    expect(intakeNextStep('organized', removable: true), isNull);
+    // 「取り下げる」が出ない依頼（ほかの端末の分）では、この画面の「取り下げる」を案内しない。
+    expect(
+      intakeNextStep('rejected', removable: true),
+      contains('この依頼は「取り下げる」で'),
+    );
+    expect(
+      intakeNextStep('rejected', removable: false),
+      contains('保存した端末の「取り下げる」で'),
+    );
   });
 
   test('採用したときに起きることを、種類ごとに示す', () {

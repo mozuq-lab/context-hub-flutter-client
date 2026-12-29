@@ -26,6 +26,7 @@ import '../parts.dart';
 import 'action_add.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
+import 'next_row.dart' show nextDate;
 
 /// 次の一手・未解決の項目への操作（完了・外す・期日・手間・札・手順・連絡待ち・先に済ませること・行動の追加と移動）。
 extension HubItemActions on HubViewState {
@@ -88,9 +89,7 @@ extension HubItemActions on HubViewState {
           context,
           c,
           result,
-          resolve
-              ? '「${clip(item.display, 40)}」${item.repeating ? 'の' : 'を'}$resolveLabel報告を保存しました。Mac miniで処理されると現状に反映されます。'
-              : '報告を保存しました。Mac miniで処理されると現状に反映されます。',
+          settledNotice(item, action),
           reported: resolve ? reportedItem(project.id, item) : null,
         );
         // 決めたことを、続けて次の一手に足す（書かずにやめても、解決の報告はそのまま）。
@@ -423,9 +422,7 @@ extension HubItemActions on HubViewState {
             repo.projectMergeRequestIdFor(p.id) == null)
           (id: p.id, title: p.title),
       // プロジェクト未定に未解決の欄はないので、問いは移せない。
-      if (fromScope != unassignedScope &&
-          unassigned &&
-          item.section == 'next')
+      if (fromScope != unassignedScope && unassigned && item.section == 'next')
         (id: unassignedScope, title: 'プロジェクト未定'),
     ];
     if (targets.isEmpty) {
@@ -559,7 +556,7 @@ extension HubItemActions on HubViewState {
           result,
           choice.after == null
               ? '先に済ませることを外す依頼を保存しました。Mac miniで処理されると現状に反映されます。'
-              : '先に済ませることを依頼しました。Mac miniで処理されると、先の項目が片付くまで「先待ち」にまとまります。',
+              : '先に済ませることを依頼しました。Mac miniで処理されると、先の項目が片付くまで「待っているもの」に並びます。',
         );
       }
     } catch (e) {
@@ -606,13 +603,19 @@ extension HubItemActions on HubViewState {
   }
 
   /// AIの読み違いなどを、理由を選んで「誤り」として外すよう依頼する。完了・解決には数えない。
-  Future<void> excludeItem(HubProject project, NowItemRef item) async {
+  /// [reason]は、最初から選んでおく理由。
+  Future<void> excludeItem(
+    HubProject project,
+    NowItemRef item, {
+    String? reason,
+  }) async {
     final choice =
         await showDialog<({String reason, String? note, String? line})>(
           context: context,
           builder: (_) => ExcludeDialog(
             item: item,
             owned: repo.itemOwnedByProject(project.id, item),
+            initialReason: reason,
             // 本体が対応していて、プロジェクトにやらないことがあるときだけ「やらないと決めたこと」を選べる。
             // 手で書いた上限を超える行は送れない（本体が断る）ので選ばせない。本人が足した行動は「もう古い」としてだけ外せる。
             // 定義の変更を依頼して反映待ちの間は、行が変わるかもしれないので選ばせない。
@@ -639,7 +642,7 @@ extension HubItemActions on HubViewState {
           context,
           c,
           result,
-          '報告を保存しました。Mac miniで処理されると現状に反映されます。',
+          settledNotice(item, 'exclude', reason: choice.reason),
           reported: reportedItem(project.id, item),
         );
       }
@@ -649,12 +652,13 @@ extension HubItemActions on HubViewState {
   }
 
   /// 本人が決めた行動を次の一手に追加する（[showActionAdd]）。
-  Future<void> addAction({
+  Future<bool> addAction({
     HubProject? project,
     ActionSource? from,
     bool unassigned = false,
     bool question = false,
     List<String>? initialTexts,
+    String? typed,
   }) => showActionAdd(
     context,
     c,
@@ -663,6 +667,7 @@ extension HubItemActions on HubViewState {
     unassigned: unassigned,
     question: question,
     initialTexts: initialTexts,
+    typed: typed,
   );
 
   /// 期日・見直す日（と繰り返し）を依頼する。依頼を保存できたらtrue。[projectId]は項目の置き場（プロジェクト未定もある）。
@@ -747,7 +752,7 @@ extension HubItemActions on HubViewState {
             width: 480,
             child: Text(
               '${item.display}\n\n期日 ${item.due}（${item.repeat!.label}）の回を${action == 'done' ? '完了にします' : '見送ります'}。'
-              '項目は欄に残り、Mac miniで処理されると期日が次の回へ進みます。定例をやめるときは「…」の「定例をやめる」を使ってください。',
+              '項目は欄に残り、Mac miniで処理されると期日が次の回へ進みます。定例をやめるときは「ほか」（プロジェクトの画面では「…」）の「定例をやめる」を使ってください。',
             ),
           ),
           actions: [
@@ -766,13 +771,20 @@ extension HubItemActions on HubViewState {
       if (ok != true || !mounted) return;
     }
     try {
-      final result = await c.requestItemOccurrence(projectId, item.key, action);
+      final result = await c.requestItemOccurrence(
+        projectId,
+        item.key,
+        action,
+        seenDue: item.due,
+      );
       if (mounted) {
+        final today = hubToday(),
+            next = nextOccurrenceDue(item.due!, item.repeat!, today);
         requestNotice(
           context,
           c,
           result,
-          '「${clip(item.display, 40)}」の${occurrenceActionLabels[action]}を依頼しました。Mac miniで処理されると、次の回の期日が現状に反映されます。',
+          '「${clip(item.display, 40)}」の今回を${action == 'done' ? '完了にしました' : '見送りました'}。次は${nextDate(next, today, weekday: true)}です。',
         );
       }
     } catch (e) {
