@@ -537,7 +537,7 @@ void main() {
       });
     }
 
-    testWidgets('「完了の前に確認する」をオンにすると、「やらない」も確かめてから送る', (tester) async {
+    testWidgets('「完了などの前に確かめる」をオンにすると、「やらない」も確かめてから送る', (tester) async {
       final (c, access) = await startNext(tester, seeds);
       await c.setConfirmComplete(true);
       await tester.pumpAndSettle();
