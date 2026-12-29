@@ -133,6 +133,58 @@ void main() {
     );
   });
 
+  test('1日を締めたときに「明日も」と残した項目は、次の日も今日の3つにそのまま残る', () {
+    final closed = TodayFocus(
+      date: '2026-11-20',
+      picks: [pick('a', carried: 1), pick('b'), pick('c')],
+      carry: [pick('d')],
+    ).keepFor({key('a'), key('b'), key('d')});
+    // 残すと決められるのは、今日の3つに選んでいるものだけ。
+    expect(closed.keep, {key('a'), key('b')});
+
+    // 端末に保存しても、決めたことを忘れない。
+    final stored = TodayFocus.fromJson(
+      jsonDecode(jsonEncode(closed.toJson())),
+    );
+    expect(stored.keep, closed.keep);
+
+    // 同じ日のうちは変わらない。
+    expect(stored.rollOver('2026-11-20', (_) => true).keep, closed.keep);
+
+    // 次の日は、残すと決めたものだけが今日の3つに残り、ほかは持ち越しの確認へ回る。
+    final next = stored.rollOver('2026-11-21', (_) => true);
+    expect(next.picks.map((p) => p.itemKey), [key('a'), key('b')]);
+    expect(next.picks.map((p) => p.carried), [2, 1]);
+    expect(next.carry.map((p) => p.itemKey), [key('c'), key('d')]);
+    // 決めたことは1回だけ使う。その日も締めなければ、次の日は確認へ回る。
+    expect(next.keep, isEmpty);
+    expect(next.rollOver('2026-11-22', (_) => true).picks, isEmpty);
+
+    // 締めた後で片付いたものは残さない。
+    final done = stored.rollOver('2026-11-21', (p) => p.itemKey != key('a'));
+    expect(done.picks.map((p) => p.itemKey), [key('b')]);
+
+    // 外したものは、残すと決めたことも消える。
+    expect(closed.remove(key('a')).keep, {key('b')});
+  });
+
+  test('「明日も」の記録が壊れていても、選んでいる項目の分だけを使う', () {
+    final read = TodayFocus.fromJson({
+      'date': '2026-11-20',
+      'picks': [pick('a').toJson()],
+      'keep': [key('a'), key('z'), 3, 'x'],
+    });
+    expect(read.keep, {key('a')});
+    expect(
+      TodayFocus.fromJson({
+        'date': '2026-11-20',
+        'picks': [pick('a').toJson()],
+        'keep': 'x',
+      }).keep,
+      isEmpty,
+    );
+  });
+
   test('壊れた記録は、読める項目だけを上限まで使う', () {
     final t = TodayFocus.fromJson({
       'date': '2026-11-21',

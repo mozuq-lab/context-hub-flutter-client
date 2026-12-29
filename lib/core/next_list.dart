@@ -240,6 +240,23 @@ const nextPendingPrefix = 'pending:';
 /// 項目の行の名前。
 String nextItemId(String scope, String key) => '$scope:$key';
 
+/// 項目1つを、まとまりの外に1行で出すときの行（「今日の3つ」・確認のカードなど）。本人のものとして並べる。
+NextRow nextRowOf(HubRepository repo, String scope, NowItemRef item) {
+  final project = repo.projects[scope];
+  return NextRow(
+    id: nextItemId(scope, item.key),
+    scope: scope,
+    section: item.section,
+    text: item.text.trim(),
+    project: project,
+    entry: project?.entryOf(item),
+    item: item,
+    source: item.action
+        ? null
+        : ActionSource(inputId: item.inputId, text: item.text, key: item.key),
+  );
+}
+
 /// 「次の一手」（[section]がopenなら「未解決」）に並べる行を、まとまりに分ける。
 /// [picked]は[nextMarked]と同じ。[now]は止まっているプロジェクトの判定と、今日の日付に使う。
 NextList nextListOf(

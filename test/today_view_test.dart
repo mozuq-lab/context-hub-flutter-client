@@ -1,0 +1,208 @@
+import 'dart:convert';
+
+import 'package:context_hub_client/core/intake_features.dart';
+import 'package:context_hub_client/core/models.dart';
+import 'package:context_hub_client/core/next_list.dart' show nextRowOf;
+import 'package:context_hub_client/core/repository.dart';
+import 'package:context_hub_client/core/today.dart';
+import 'package:context_hub_client/core/today_view.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'next_list_test.dart'
+    show daily, delegated, doing, promised, texts, waitMark;
+import 'next_vault.dart';
+
+TodayView _view(
+  Map<String, String> files, {
+  TodayFocus focus = const TodayFocus(),
+}) {
+  final repo = HubRepository(nextSnapshot(files));
+  expect(repo.warnings, isEmpty);
+  return TodayView(repo, now: nextNow, focus: focus);
+}
+
+/// 本人が書いた現在地を、プロジェクト[id]の項目一覧に足す。
+Map<String, String> withOwnCurrent(
+  Map<String, String> files,
+  String id,
+  List<String> lines, {
+  String writtenAt = '2026-11-29T00:00:00.000Z',
+}) {
+  final path = '90_system/now-items/$id.json';
+  return {
+    ...files,
+    path: jsonEncode({
+      ...jsonDecode(files[path]!) as Map<String, dynamic>,
+      'current': {
+        'id': 'PCU-${'1' * 26}',
+        'lines': lines,
+        'written_at': writtenAt,
+      },
+    }),
+  };
+}
+
+void main() {
+  test('期日が近いものは、過ぎたもの・今日・明日と、「必ず」の2日先までを、期日の順に並べる', () {
+    // 見本の今日は2026-12-01（火）。
+    final seeds = [
+      Seed('過ぎたもの', marks: dueMark('2026-11-28')),
+      Seed('今日のもの', marks: dueMark('2026-12-01')),
+      Seed('明日のもの', marks: dueMark('2026-12-02')),
+      Seed('明後日のもの', marks: dueMark('2026-12-03')),
+      Seed('必ずの明後日', marks: dueMark('2026-12-03', firmness: 'firm')),
+      Seed('必ずの3日先', marks: dueMark('2026-12-04', firmness: 'firm')),
+      // 目安の日を過ぎただけのものは、毎日せかさない。
+      Seed('目安を過ぎた', marks: dueMark('2026-11-20', firmness: 'soft')),
+      Seed('目安の今日', marks: dueMark('2026-12-01', firmness: 'soft')),
+      Seed('任せた今日', marks: {...dueMark('2026-12-01'), ...delegated}),
+      Seed('頼まれた今日', marks: {...dueMark('2026-12-01'), ...promised}),
+      Seed('返事待ち', marks: waitMark('2026-11-20', review: '2026-12-01')),
+      // 短い間隔の定例は、次の回の日が来るまで出さない。
+      Seed('毎日の定例', marks: dueMark('2026-12-02', repeat: daily)),
+    ];
+    final files = nextVault(seeds);
+    expect(texts(_view(files).near), [
+      '過ぎたもの',
+      '今日のもの',
+      '目安の今日',
+      '頼まれた今日',
+      '明日のもの',
+      '必ずの明後日',
+    ]);
+
+    // 今日の3つに選んだもの・持ち越しに出ているものは、上に出ているので並べない。
+    TodayPick pick(int i) =>
+        TodayPick('context-hub', seedKey(seeds, i), seeds[i].text);
+    expect(
+      texts(
+        _view(
+          files,
+          focus: TodayFocus(
+            date: '2026-12-01',
+            picks: [pick(1)],
+            carry: [pick(0)],
+          ),
+        ).near,
+      ),
+      ['目安の今日', '頼まれた今日', '明日のもの', '必ずの明後日'],
+    );
+  });
+
+  test('今日やることの候補は、取りかかり中・7日以内の期日・期日のないものの順に3件', () {
+    final seeds = [
+      const Seed('自分で足した行動'),
+      const Seed('確定した行動', kind: SeedKind.summary, marks: {'effort': 'quick'}),
+      const Seed('AIが拾っただけ', kind: SeedKind.summary, day: 2),
+      Seed('来週のもの', marks: dueMark('2026-12-07')),
+      Seed('先のもの', marks: dueMark('2026-12-20')),
+      Seed('今日のもの', marks: dueMark('2026-12-01')),
+      const Seed('取りかかり中', marks: doing),
+      const Seed('未定の行動', project: unassignedScope),
+      Seed('返事待ち', marks: waitMark('2026-11-20')),
+      const Seed('止まった所の行動', project: 'garden'),
+    ];
+    final files = nextVault(
+      seeds,
+      projects: {
+        'garden': (title: '庭の手入れ', moved: '2026-10-01T09:00:00+09:00'),
+      },
+    );
+    // 今日のものは「期日が近いもの」に出ているので、候補には出さない。
+    expect(texts(_view(files).offers), ['取りかかり中', '来週のもの', '自分で足した行動']);
+    // 選んだものは候補から外れ、次のものが出る。
+    TodayFocus chosen(List<int> picks) => TodayFocus(
+      date: '2026-12-01',
+      picks: [
+        for (final i in picks)
+          TodayPick(seeds[i].project, seedKey(seeds, i), seeds[i].text),
+      ],
+    );
+    expect(texts(_view(files, focus: chosen([6, 3])).offers), [
+      '自分で足した行動',
+      '未定の行動',
+      '止まった所の行動',
+    ]);
+    expect(texts(_view(files, focus: chosen([6, 3, 0, 7, 9])).offers), [
+      '確定した行動',
+    ]);
+  });
+
+  test('続きからは、現在地のあるもの、ないもの、止まっているものの順に3件', () {
+    final seeds = [
+      const Seed('行動', day: 3),
+      const Seed('行動', project: 'novel', day: 2),
+      const Seed('長い話の始まり', project: 'garden', kind: SeedKind.open, day: 1),
+      const Seed('行動', project: 'zeta', day: 1),
+    ];
+    final files = withOwnCurrent(
+      nextVault(
+        seeds,
+        projects: {
+          'novel': (title: '小説', moved: '2026-11-25T09:00:00+09:00'),
+          'garden': (title: '庭', moved: '2026-11-27T09:00:00+09:00'),
+          'zeta': (title: '古い企画', moved: '2026-10-01T09:00:00+09:00'),
+        },
+      ),
+      'novel',
+      ['第3章の冒頭まで直した', '次は年表'],
+    );
+    final rows = _view(files).continues;
+    expect(
+      [for (final r in rows) (r.project.id, r.kind, r.text, r.day)],
+      [
+        ('novel', ContinueKind.own, '第3章の冒頭まで直した', '2026-11-29'),
+        // 足した行動は、一覧の行として出ているので、最後のメモには数えない。
+        (
+          'context-hub',
+          ContinueKind.memo,
+          '同期とバックアップを分けるにはどうする？',
+          '2026-09-14',
+        ),
+        ('garden', ContinueKind.memo, 'もとのメモ2。長い話の始まり', '2026-11-01'),
+      ],
+    );
+    // 止まっているプロジェクトの現在地は、動いているものより後ろに出す。まだ何も書いていないプロジェクトも、動いていれば出す。
+    final stale = _view(
+      withOwnCurrent(
+        nextVault(
+          seeds.sublist(0, 1),
+          projects: {
+            'blank': (title: '始めたばかり', moved: '2026-11-20T09:00:00+09:00'),
+            'zeta': (title: '古い企画', moved: '2026-10-01T09:00:00+09:00'),
+          },
+        ),
+        'zeta',
+        ['ここまで書いた'],
+        writtenAt: '2026-10-01T00:00:00.000Z',
+      ),
+    ).continues;
+    expect(
+      [for (final r in stale) (r.project.id, r.kind)],
+      [
+        ('context-hub', ContinueKind.memo),
+        ('blank', ContinueKind.none),
+        ('zeta', ContinueKind.own),
+      ],
+    );
+  });
+
+  test('項目1つを行にすると、一覧の行と同じ名前になる', () {
+    final seeds = [
+      const Seed('自分で足した行動'),
+      const Seed('未定の行動', project: unassignedScope),
+      const Seed('決めること', kind: SeedKind.question),
+    ];
+    final view = _view(nextVault(seeds)), repo = view.repo;
+    final own = repo.projects['context-hub']!.nowItems.first,
+        loose = repo.unassignedItems.single;
+    expect(nextRowOf(repo, 'context-hub', own).id, view.list.rows.first.id);
+    expect(
+      view.list.find(nextRowOf(repo, unassignedScope, loose).id),
+      isNotNull,
+    );
+    expect(nextRowOf(repo, unassignedScope, loose).project, isNull);
+  });
+
+  test('日付の数え方', () => expect(hubToday(nextNow), '2026-12-01'));
+}

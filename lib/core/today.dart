@@ -90,11 +90,20 @@ class TodayPick {
 /// 「今日の3つ」の状態。[date]は選んだ日（日本時間の暦日。期日と同じ日付の決め方）。
 ///
 /// 日付が変わると、選んでいた項目のうち片付いていないものを[carry]（持ち越しの確認）へ回し、
-/// 本人が「今日も続ける・外す・期日を付ける」を選ぶまで残す。
+/// 本人が「今日もやる・外す」を選ぶまで残す。1日を締めたときに「明日も」と残したもの（[keep]）は、もう決めてあるので確認せず、
+/// 次の日もそのまま今日の3つに残す。
 class TodayFocus {
-  const TodayFocus({this.date, this.picks = const [], this.carry = const []});
+  const TodayFocus({
+    this.date,
+    this.picks = const [],
+    this.carry = const [],
+    this.keep = const {},
+  });
   final String? date;
   final List<TodayPick> picks, carry;
+
+  /// 1日を締めたときに「明日も」と残した項目のキー（[picks]にあるものだけ）。
+  final Set<String> keep;
 
   bool get isEmpty => picks.isEmpty && carry.isEmpty;
   bool get full => picks.length >= todayMax;
@@ -111,6 +120,7 @@ class TodayFocus {
     if (date != null) 'date': date,
     'picks': [for (final p in picks) p.toJson()],
     if (carry.isNotEmpty) 'carry': [for (final p in carry) p.toJson()],
+    if (keep.isNotEmpty) 'keep': [...keep],
   };
 
   /// 読めない値は空として扱う。同じ項目は1回だけ、件数は上限までにする。
@@ -131,36 +141,62 @@ class TodayFocus {
 
     final picks = list(value['picks'], todayMax);
     // 持ち越しは前の日の3件と、まだ決めていない持ち越しだけ。壊れた記録で増え続けないよう抑える。
-    final carry = list(value['carry'], todayCarryMax);
+    final carry = list(value['carry'], todayCarryMax), keep = value['keep'];
     return TodayFocus(
       date: date is String && scheduleDatePattern.hasMatch(date) ? date : null,
       picks: picks,
       carry: carry,
+      keep: {
+        for (final p in picks)
+          if (keep is List && keep.contains(p.itemKey)) p.itemKey,
+      },
     );
   }
 
   /// [today]になっていたら、前の日に選んだもののうち[open]（まだ片付いていない）を持ち越しの確認へ回す。
+  /// 締めたときに「明日も」と残したものは、確認へ回さず今日の3つに残す。
   /// 片付いたものは消す。同じ日なら何もしない。まだ決めていない持ち越しも、続けた日数を1つ増やして残す。
   /// 上限を超えるときは、古い持ち越しから手放す（前の日に選んだものを残す）。
   TodayFocus rollOver(String today, bool Function(TodayPick) open) {
     if (date == today) return this;
     // 日付を戻した端末などで、前の日付へ戻ったときも同じように扱う（選んだ日と違えば持ち越し）。
-    final seen = <String>{};
+    final seen = <String>{},
+        left = [
+          for (final p in [...picks, ...carry])
+            if (open(p) && seen.add(p.itemKey)) p.carry(),
+        ];
     return TodayFocus(
       date: today,
+      picks: [
+        for (final p in left)
+          if (keep.contains(p.itemKey)) p,
+      ],
       carry: [
-        for (final p in [...picks, ...carry])
-          if (open(p) && seen.add(p.itemKey)) p.carry(),
+        for (final p in left)
+          if (!keep.contains(p.itemKey)) p,
       ].take(todayCarryMax).toList(),
     );
   }
 
-  TodayFocus _with({List<TodayPick>? picks, List<TodayPick>? carry}) =>
-      TodayFocus(
-        date: date,
-        picks: picks ?? this.picks,
-        carry: carry ?? this.carry,
-      );
+  TodayFocus _with({
+    List<TodayPick>? picks,
+    List<TodayPick>? carry,
+    Set<String>? keep,
+  }) {
+    final chosen = picks ?? this.picks;
+    return TodayFocus(
+      date: date,
+      picks: chosen,
+      carry: carry ?? this.carry,
+      keep: {
+        for (final p in chosen)
+          if ((keep ?? this.keep).contains(p.itemKey)) p.itemKey,
+      },
+    );
+  }
+
+  /// 1日を締めて、[itemKeys]の項目を「明日も」と残す（今日の3つに選んでいるものだけ）。
+  TodayFocus keepFor(Set<String> itemKeys) => _with(keep: itemKeys);
 
   /// 今日の3つに加える。持ち越しの確認にあれば、そこから移す（続けた日数を残す）。
   TodayFocus add(TodayPick pick) {
