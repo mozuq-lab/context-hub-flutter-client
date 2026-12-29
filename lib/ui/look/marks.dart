@@ -275,6 +275,104 @@ class _DiamondPainter extends CustomPainter {
       old.state != state || old.look != look;
 }
 
+/// 四角の印（まとめて選ぶもの）。
+class SquareMark extends StatelessWidget {
+  const SquareMark(this.on, {super.key});
+
+  /// 選んでいるか。
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = HubLook.of(context);
+    return SizedBox.square(
+      dimension: look.ringSize,
+      child: CustomPaint(painter: _SquarePainter(on, look)),
+    );
+  }
+}
+
+class _SquarePainter extends CustomPainter {
+  const _SquarePainter(this.on, this.look);
+  final bool on;
+  final HubLook look;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 20);
+    final box = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(2, 2, 16, 16),
+      const Radius.circular(4.5),
+    );
+    if (!on) {
+      canvas.drawRRect(box, _line(look.ring, 1.6));
+      return;
+    }
+    canvas
+      ..drawRRect(box, Paint()..color = look.btn)
+      ..drawPath(
+        Path()
+          ..moveTo(6.2, 10.3)
+          ..relativeLineTo(2.6, 2.6)
+          ..relativeLineTo(5, -5.4),
+        _line(look.onBtn, 1.9),
+      );
+  }
+
+  @override
+  bool shouldRepaint(_SquarePainter old) => old.on != on || old.look != look;
+}
+
+/// AIがまとめた文の印（藍の点）。
+class AiMark extends StatelessWidget {
+  const AiMark({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final look = HubLook.of(context);
+    return SizedBox.square(
+      dimension: look.ringSize,
+      child: Center(
+        child: SizedBox.square(
+          dimension: look.ringSize * .4,
+          child: DecoratedBox(
+            decoration: BoxDecoration(color: look.acc, shape: BoxShape.circle),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 失敗や遅れのように、手当てが要ることを示す印（朱の丸に「!」）。言葉と一緒に置き、印だけでは読み上げない。
+class AlertMark extends StatelessWidget {
+  const AlertMark({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final look = HubLook.of(context);
+    return ExcludeSemantics(
+      child: Container(
+        width: 16,
+        height: 16,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(shape: BoxShape.circle, color: look.shu),
+        child: Text(
+          '!',
+          textScaler: TextScaler.noScaling,
+          style: TextStyle(
+            fontFamily: hubGothic,
+            fontSize: 11,
+            height: 1,
+            fontWeight: FontWeight.w600,
+            color: look.bg,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 反映待ちの小さな矢印。行の右端に置く（読み上げは、行の名前に入れる）。
 class PendingMark extends StatelessWidget {
   const PendingMark({super.key});

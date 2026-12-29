@@ -57,6 +57,23 @@ class TodayView {
   /// 「次の一手」の並び（絞り込みなし）。
   late final NextList list = nextListOf(repo, now: now, picked: focus.keys);
 
+  /// 今日の締め（反映を待っているものを含む）。まだ締めていなければnull。
+  late final DayClose? closed = switch (repo.pendingDayClose) {
+    final pending? when pending.on == today => pending,
+    _ => repo.dayCloseOn(today),
+  };
+
+  /// 前の日までに書いた、いちばん新しい「明日の自分へ」（反映を待っているものを含む）。今日を締めた後と、消すよう頼んだ後はnull。
+  late final DayClose? note = () {
+    if (closed != null) return null;
+    final latest =
+        repo.pendingDayClose ??
+        (repo.dayCloseRequestId == null ? repo.currentDayNote : null);
+    return latest?.note == null || latest!.on.compareTo(today) >= 0
+        ? null
+        : latest;
+  }();
+
   bool _picked(NextRow row) =>
       row.item != null &&
       (focus.picked(row.item!.key) || focus.carried(row.item!.key));

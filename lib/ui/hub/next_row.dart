@@ -18,7 +18,7 @@ import 'next_candidates.dart';
 import 'next_pane.dart';
 import 'progress_section.dart';
 import 'promise_delegation_section.dart';
-import 'today_section.dart';
+import 'today_page.dart';
 import 'unassigned_section.dart';
 
 /// 「次の一手」の画面を1回描く間に使う値。
@@ -54,12 +54,21 @@ String nextDate(String date, String today, {bool? weekday}) {
   return '$far$month/$day${weekday ?? (ahead && days <= 6) ? '(${RepeatRule.weekdayNames[scheduleWeekday(date) - 1]})' : ''}';
 }
 
-/// 期日の短い言い方（「3日過ぎ」「今日」「12/31(木)」）。
+/// 期日の短い言い方（「3日過ぎ」「今日」「明日」「12/31(木)」）。
 String nextDueLabel(String due, String today) => due.compareTo(today) < 0
     ? '${waitingDays(due, today)}日過ぎ'
     : due == today
     ? '今日'
+    : due == addScheduleDays(today, 1)
+    ? '明日'
     : nextDate(due, today);
+
+/// 書いた日の短い言い方（「今日」「昨日」「12/26」）。
+String nextWritten(String date, String today) => date == today
+    ? '今日'
+    : date == addScheduleDays(today, -1)
+    ? '昨日'
+    : nextDate(date, today, weekday: false);
 
 /// 待ち始めてからの日数の言い方（「3日前から」「今日から」）。
 String nextSince(String since, String today) =>
@@ -321,6 +330,11 @@ extension HubNextRow on HubViewState {
       if (item.lagging) '続いていません',
       if (item.choosing) '選択肢${item.options.length}個',
       if (questionWaiting(item)) 'AIからの質問あり',
+      if (item.waiting && !nextReported(row))
+        if (repo.waitReplyFor(row.scope, item) != null)
+          '返事が来たかも（未確認）'
+        else if (waitingCheckDue(item, today))
+          '見直す日が来ました',
       if (item.hints.isNotEmpty && !nextReported(row)) '片付いたかも（AIの推測）',
       for (final w in row.entry?.warnings ?? const <String>[])
         if (!softEntryNotes.contains(w)) w,
@@ -405,18 +419,24 @@ extension HubNextRow on HubViewState {
 
   /// 一覧の1行。[project]なら、置き場の名前を右の列（狭い画面では文の下）に出す。[below]は、行の下に続ける部品。
   /// [above]は、すぐ上に並べた候補。同じメモの同じところから拾った候補が続くときは、メモの文を繰り返さない。
+  /// [lead]は、文の下に添える語の先頭に足すもの。[closed]は、もう片付いている行（線を引き、丸を押せなくする）。
+  /// [today3]は、今日の3つに並べるとき（文を大きくし、「今日」の印は付けない）。[end]は、行の右端に置くボタン。
   Widget nextRow(
     NextRow row,
     NextView view, {
     bool project = true,
     Widget? below,
     NextRow? above,
+    List<String> lead = const [],
+    bool closed = false,
+    bool today3 = false,
+    Widget? end,
   }) {
     final today = view.today,
         item = row.item,
         when = nextWhen(row, today),
         focus = c.today,
-        reported = nextLeaving(row),
+        reported = closed || nextLeaving(row),
         picked = item != null && focus.picked(item.key) && !reported,
         source = row.candidate ? nextSource(row.memoId, item: row.text) : null,
         same =
@@ -431,10 +451,11 @@ extension HubNextRow on HubViewState {
             ? nextKind(row)
             : null,
         notes = [
+          ...lead,
           ?kind,
           if (row.candidate && _summary(row)) 'AIの要約',
           if (same) '上と同じメモから',
-          ...nextNotes(row, today),
+          if (!closed) ...nextNotes(row, today),
         ],
         fresh =
             row.entry != null &&
@@ -450,7 +471,16 @@ extension HubNextRow on HubViewState {
       key: row.pending != null
           ? Key('pending-action-${row.pending!.requestId}')
           : Key('next-row-${nextTag(row) ?? row.id}'),
-      mark: nextMark(row, today),
+      mark: closed
+          ? SizedBox.fromSize(
+              size: HubLook.of(context).ringBox,
+              child: Center(
+                child: row.question
+                    ? const DiamondMark(DiamondState.sent)
+                    : const RingMark(RingState.sent),
+              ),
+            )
+          : nextMark(row, today),
       text: row.shown,
       lines: 4,
       focusNode: nextLine(row.id),
@@ -465,13 +495,15 @@ extension HubNextRow on HubViewState {
       ),
       shape: view.shape,
       project: !project ? null : row.project?.title ?? 'プロジェクト未定',
-      when: when?.text,
+      when: closed ? null : when?.text,
       wideWhen: when?.wide ?? false,
       late: when?.late ?? false,
-      due: nextDueNote(row, today),
+      due: closed ? null : nextDueNote(row, today),
       note: notes.isEmpty ? null : notes.join('・'),
       fresh: fresh,
-      picked: picked,
+      picked: picked && !today3,
+      large: today3,
+      end: end,
       // AIが書いた作業の記録の文は、自分の文と読み違えないよう、頭に書く。
       memo: memo == null
           ? null
@@ -482,7 +514,13 @@ extension HubNextRow on HubViewState {
       sent: nextPendingMark(row),
       struck: reported && !row.candidate,
       selected: view.wide && row.id == nextPicked,
-      quick: item == null || reported || row.candidate || row.question || picked
+      quick:
+          item == null ||
+              reported ||
+              row.candidate ||
+              row.question ||
+              picked ||
+              end != null
           ? null
           : (
               key: Key('today-hover-${nextTag(row)}'),

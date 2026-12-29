@@ -64,7 +64,10 @@ class HubRow extends StatefulWidget {
     this.sent = false,
     this.struck = false,
     this.selected = false,
+    this.checked,
     this.quick,
+    this.end,
+    this.large = false,
     this.below,
     this.focusNode,
   });
@@ -109,7 +112,16 @@ class HubRow extends StatefulWidget {
 
   /// 右の欄（下から出る面）に中身を出している行か。
   final bool selected;
+
+  /// まとめて選ぶ行で、選んでいるか（ほかの行ではnull）。
+  final bool? checked;
   final HubRowQuick? quick;
+
+  /// 右端に、いつも出しておくボタンなど。
+  final Widget? end;
+
+  /// 文を大きく出すか（今日の3つ）。
+  final bool large;
 
   /// 行の下に続ける部品。
   final Widget? below;
@@ -186,6 +198,9 @@ class _HubRowState extends State<HubRow> {
         Text(line, style: look.noteStyle),
       if (below && w.when != null) Text(w.when!, style: number),
     ];
+    final style = w.large
+        ? look.rowStyle.copyWith(fontSize: look.large, height: 27 / 17)
+        : look.rowStyle;
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -195,12 +210,12 @@ class _HubRowState extends State<HubRow> {
           maxLines: w.lines,
           overflow: w.lines == null ? null : TextOverflow.ellipsis,
           style: w.struck
-              ? look.rowStyle.copyWith(
+              ? style.copyWith(
                   color: look.mute,
                   decoration: TextDecoration.lineThrough,
                   decorationColor: look.ring,
                 )
-              : look.rowStyle,
+              : style,
         ),
         if (small.isNotEmpty)
           Wrap(
@@ -272,6 +287,7 @@ class _HubRowState extends State<HubRow> {
                 container: true,
                 button: w.onTap != null,
                 selected: w.selected,
+                checked: w.checked,
                 label: w.semanticLabel,
                 child: InkWell(
                   onTap: w.onTap,
@@ -307,6 +323,11 @@ class _HubRowState extends State<HubRow> {
             ],
           ),
         ),
+        if (w.end != null)
+          Padding(
+            padding: EdgeInsets.only(right: look.touch ? 14 : 10),
+            child: w.end,
+          ),
       ],
     );
     final radius = Radius.circular(look.r1);
@@ -333,7 +354,7 @@ class _HubRowState extends State<HubRow> {
                   : null,
             ),
             child: Material(
-              color: w.selected
+              color: w.selected || (w.checked ?? false)
                   ? look.sel
                   : hovered
                   ? look.hover

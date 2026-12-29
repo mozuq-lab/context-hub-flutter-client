@@ -244,11 +244,9 @@ class ConfirmGroups {
       if (c.kind != 'project') c,
   ];
 
-  late final List<NextRow> candidates = nextListOf(
-    repo,
-    now: now,
-    picked: picked,
-  ).candidates;
+  /// 「次の一手」の並び（絞り込みなし）。
+  late final NextList next = nextListOf(repo, now: now, picked: picked);
+  List<NextRow> get candidates => next.candidates;
 
   /// 「未解決」の欄の行の並び（絞り込みなし）。
   late final NextList openList = nextListOf(

@@ -13,7 +13,7 @@ import 'hub_view.dart';
 import 'item_action_list.dart';
 import 'item_actions.dart';
 
-/// 次の一手の「取りかかり中」の印（始めた日と、どこまで進んだかのひとこと）。行の操作・表示と、ホームの欄。
+/// 次の一手の「取りかかり中」の印（始めた日と、どこまで進んだかのひとこと）。行の操作・表示。
 extension HubProgress on HubViewState {
   /// 項目に今付いている印（本体へ送る形）。付いていなければnull。
   ({String since, String? note})? progressOf(NowItemRef item) =>
@@ -108,7 +108,7 @@ extension HubProgress on HubViewState {
     scope,
     item,
     (since: hubToday(), note: null),
-    saved: '取りかかり中にする依頼を保存しました。Mac miniで処理されると、ホームと「次の一手」の「取りかかり中」に並びます。',
+    saved: '取りかかり中にする依頼を保存しました。Mac miniで処理されると、「次の一手」の「取りかかり中」に並びます。',
   );
 
   /// どこまで進んだかのひとこと（と始めた日）を書き直す。ひとことは保存の前に秘密情報らしい文字列を確かめる。
@@ -176,64 +176,5 @@ extension HubProgress on HubViewState {
     } catch (e) {
       if (mounted) notice(context, HubController.message(e));
     }
-  }
-
-  /// ホームに出す、取りかかり中の項目（印を更新した新しい順）。本体の上限を超えたら、絞るよう添える。
-  /// 連絡待ち・「いつかやる」・先待ちの項目は、それぞれの欄で示すので含めない（本体のHOME・「次の一手」画面と同じ）。
-  List<Widget> progressHome() {
-    if (!repo.intakeFeatures.progress) return const [];
-    final items = [
-      for (final e in repo.progressingItems)
-        if (!e.item.waiting &&
-            !e.item.someday &&
-            !e.item.delegated &&
-            !e.item.promised &&
-            !blockedNow(e.item))
-          e,
-    ];
-    if (items.isEmpty) return const [];
-    final limit = repo.intakeFeatures.progressLimits!.limit;
-    void openNext() {
-      nextSection = 'next';
-      widget.onNavigate('next');
-    }
-
-    return [
-      sectionHeading(
-        '取りかかり中（${items.length}件）',
-        key: const Key('home-progress'),
-        note: items.length > limit
-            ? '取りかかり中が$limit件を超えています。終えたものは完了に、手を止めているものは「取りかかり中をやめる」にすると、今の仕事が見えやすくなります。'
-            : null,
-      ),
-      groupCard([
-        for (final e in items.take(HubViewState.homeUnassigned))
-          ListTile(
-            key: Key('home-progress-${e.item.key.substring(0, 12)}'),
-            dense: true,
-            title: Text(
-              e.item.display,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            subtitle: Text(
-              '${e.project?.title ?? 'プロジェクト未定'}・${progressDetail(e.item, hubToday(), progressStaleDays)}',
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: const Icon(Icons.chevron_right, size: 20),
-            onTap: openNext,
-          ),
-      ]),
-      if (items.length > HubViewState.homeUnassigned)
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text(
-            'ほかに${items.length - HubViewState.homeUnassigned}件あります（「次の一手」の「取りかかり中」にすべて並びます）。',
-            style: noteStyle(context),
-          ),
-        ),
-      const SizedBox(height: 12),
-    ];
   }
 }

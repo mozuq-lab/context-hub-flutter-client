@@ -591,21 +591,6 @@ extension HubControllerPreferences on HubController {
     }
   }
 
-  /// メニューの欄を畳む・開く。表示の好みなので、端末に保存できなくても切り替えは続ける。
-  Future<void> setNavCollapsed(String section, bool collapsed) async {
-    await _loadSeen();
-    navCollapsed = {
-      ...navCollapsed.where((s) => s != section),
-      if (collapsed) section,
-    };
-    _changed();
-    try {
-      await _writeSettings();
-    } catch (_) {
-      // 保存できなくても、この起動の間は畳んだままにする。
-    }
-  }
-
   /// 一度だけ出す知らせを閉じる。端末に残し、次からは出さない。
   Future<void> closeNote(String name) async {
     await _loadSeen();

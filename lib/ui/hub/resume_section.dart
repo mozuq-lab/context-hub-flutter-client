@@ -11,7 +11,7 @@ import 'project_actions.dart';
 import 'someday_page.dart';
 
 /// 休止したプロジェクトの「再開を考える日」（本体のHOMEの「再開を考えるプロジェクト」と同じ）。
-/// 日が来たものをホームと週次レビューに出し、再開する・まだ休む（次の日）・完了にするを本人が選ぶ。自動では再開しない。
+/// 日が来たものを「確認」のカード（confirm_card.dart）と週次レビューに出し、再開する・まだ休む（次の日）・完了にするを本人が選ぶ。自動では再開しない。
 extension HubProjectResume on HubViewState {
   /// 「まだ休む」（見直した日を今日にし、次に再開を考える日を決める・変える・外す）。
   Future<void> restProject(SomedayEntry e) async {
@@ -39,7 +39,7 @@ extension HubProjectResume on HubViewState {
     );
   }
 
-  /// 再開を考える日が来たプロジェクトの1行。休止したときの手がかりと望む結果を添える（ホームと週次レビューで共有する）。
+  /// 再開を考える日が来たプロジェクトの1行。休止したときの手がかりと望む結果を添える（週次レビュー）。
   Widget resumeRow(SomedayEntry e, String today) {
     final project = repo.projects[e.id]!,
         late = waitingDays(e.resumeOn!, today),
@@ -128,29 +128,6 @@ extension HubProjectResume on HubViewState {
         dated = repo.somedayEntries.where((e) => e.resumeOn != null).length;
     if (dated == 0) return '「いつかやる」の$total件は、すべて$days日以内に見直しています。';
     return '「いつかやる」の$total件に、$days日以上見直していないものはありません（再開を考える日を決めたプロジェクト$dated件は数えていません）。';
-  }
-
-  /// ホームの「再開を考えるプロジェクト」。日が来たものがなければ空。
-  List<Widget> resumeHome() {
-    final today = hubToday(), due = repo.dueResumes(today);
-    if (due.isEmpty) return const [];
-    return [
-      sectionHeading(
-        '再開を考えるプロジェクト（${due.length}件）',
-        key: const Key('home-resumes'),
-        note: '休止にしたときや見直したときに決めた日が来ました。自動では再開しません。',
-      ),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 2, 14, 2),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: dividedRows([for (final e in due) resumeRow(e, today)]),
-          ),
-        ),
-      ),
-      const SizedBox(height: 12),
-    ];
   }
 
   /// 休止中のプロジェクトの画面に出す、再開を考える日と「決める・変える」。

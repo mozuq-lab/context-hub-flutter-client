@@ -19,6 +19,7 @@ import '../storage/state_read_failures.dart';
 import '../core/repository.dart';
 import '../core/appearance.dart';
 import '../core/attention.dart';
+import '../core/confirm_list.dart';
 import '../core/home_widget.dart';
 import '../core/item_ops.dart';
 import '../core/load_timing.dart';
@@ -36,6 +37,7 @@ import '../core/decision_checks.dart';
 import '../core/decisions.dart';
 import '../core/memo_splits.dart';
 import '../core/periods.dart';
+import '../core/reflection.dart';
 
 import 'dart:math' show Random;
 
@@ -93,17 +95,18 @@ class ReviewConfirmation {
   final List<ReviewCandidate> covers;
 }
 
-/// 候補をまとめて却下した結果。
-class BulkRejectResult {
-  const BulkRejectResult({
+/// 候補をまとめて判断した（方針にした・外した）結果。
+class BulkReviewResult {
+  const BulkReviewResult({
     required this.saved,
     required this.skipped,
     required this.unknown,
     this.failed = 0,
     this.problem,
+    this.requests = const [],
   });
 
-  /// 却下の依頼を保存した候補の数。
+  /// 判断の依頼を保存した候補の数。
   final int saved;
 
   /// 確認の後に内容や状況が変わっていたため、依頼しなかった候補の数。
@@ -117,6 +120,9 @@ class BulkRejectResult {
 
   /// 保存できなかった最初の理由。
   final String? problem;
+
+  /// 保存した依頼（方針にした候補に添えて外した、ほぼ同じ候補の分も含む。まとめて取り消すときに使う）。
+  final List<CaptureResult> requests;
 }
 
 /// 既読判定に使うNOWの1行。hashは欄と本文（出典・訂正の注記を除く）から作る。
@@ -211,7 +217,7 @@ class HubController extends ChangeNotifier {
   bool _disposed = false;
   void _changed() {
     if (!_disposed) {
-      // 確認のための読み直しなどで記録が入れ替わったら、判断待ちの件数も作り直す。
+      // 確認のための読み直しなどで記録が入れ替わったら、もう出た判断待ちの記録も作り直す。
       if (_seenLoaded &&
           repository != null &&
           !identical(repository, _attentionFor) &&
@@ -316,10 +322,6 @@ class HubController extends ChangeNotifier {
   /// 端末に残す・消す処理の並び（重ねて書かない）。
   Future<void> _snapshotCacheWork = Future.value();
 
-  // ---- メニューの欄の開閉（端末ごと。Vaultには書かない） ----
-  /// メニューで畳んでいる欄（`projects`・`browse`）。settings.jsonの`navCollapsed`。
-  Set<String> navCollapsed = {};
-
   /// 一度だけ出す知らせのうち、もう閉じたもの（[nextIntro]など）。settings.jsonの`readNotes`。
   Set<String> readNotes = {};
 
@@ -342,18 +344,17 @@ class HubController extends ChangeNotifier {
   String? _homeWidgetSent;
   bool _homeWidgetEverSent = false;
 
-  // ---- 判断待ちの件数と既読（端末ごと。Vaultには書かない） ----
-  /// 読込済みの記録にある判断待ち（確認待ちの候補・作業記録の下書き・止まったNOW）。
-  List<AttentionItem> attention = const [];
+  // ---- 端末の通知（端末ごと。Vaultには書かない） ----
+  /// アプリを開いている間に出た判断待ちの記録（もう通知しなくてよいもの）。
   AttentionState _attention = const AttentionState();
 
-  /// アプリを閉じている間の確認待ちの通知を使う設定（Androidだけ）。
+  /// アプリを閉じている間の「確認することが増えた」の通知を使う設定（Androidだけ）。
   bool attentionNotify = false;
 
   /// 設定は有効だが、端末で通知が許可されていない（起動時に確かめた結果）。
   bool attentionNotifyBlocked = false;
 
-  /// アプリを閉じている間の期日の通知を使う設定（Androidだけ）。確認待ちの通知とは別に切り替える。
+  /// アプリを閉じている間の期日の通知を使う設定（Androidだけ）。[attentionNotify]とは別に切り替える。
   bool dueNotify = false;
 
   /// 期日の通知の設定は有効だが、端末で通知が許可されていない（起動時に確かめた結果）。
@@ -372,18 +373,11 @@ class HubController extends ChangeNotifier {
   /// 外枠は回数が増えたら詳細を閉じてその画面を開く。
   int pageRequests = 0;
   String? pageRequest;
-  String _visiblePage = 'home';
   int? _dockBadgeSent;
   bool _attentionScheduleChecked = false;
 
-  /// 判断待ちを数えた記録。記録が入れ替わったら数え直す。
+  /// [_attention]に反映した記録。記録が入れ替わったら反映し直す。
   HubRepository? _attentionFor;
-
-  /// 直近に届いた（それまでアプリで出していなかった）判断待ちの鍵。通知から開く画面を決める。
-  Set<String> _attentionArrived = const {};
-
-  /// ウインドウが見えているか。閉じている（隠れている）間に読み直しても、開いていた画面のものを既読にしない。
-  bool _shown = true;
 
   /// 文脈かご（端末内のみ）。
   late final BasketStore baskets = BasketStore(access);
@@ -549,7 +543,6 @@ class HubController extends ChangeNotifier {
     restoring = false;
     error = null;
     repository = null;
-    attention = const [];
     location = target;
     pending = [];
     ownRequests = const {};

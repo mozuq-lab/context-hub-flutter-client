@@ -257,7 +257,22 @@ NextRow nextRowOf(HubRepository repo, String scope, NowItemRef item) {
   );
 }
 
-/// 「次の一手」（[section]がopenなら「未解決」）に並べる行を、まとまりに分ける。
+/// 名前が[id]の項目の行。どの一覧にも並ばない項目（片付いたもの・「いつかやる」へ移したもの）も探す。
+NextRow? nextRowById(HubRepository repo, String id) {
+  for (final item in repo.unassignedItems) {
+    if (nextItemId(unassignedScope, item.key) == id) {
+      return nextRowOf(repo, unassignedScope, item);
+    }
+  }
+  for (final p in repo.projects.values) {
+    for (final item in p.nowItems) {
+      if (nextItemId(p.id, item.key) == id) return nextRowOf(repo, p.id, item);
+    }
+  }
+  return null;
+}
+
+/// 「次の一手」（[section]がopenなら、まだ決めていないこと）に並べる行を、まとまりに分ける。
 /// [picked]は[nextMarked]と同じ。[now]は止まっているプロジェクトの判定と、今日の日付に使う。
 NextList nextListOf(
   HubRepository repo, {

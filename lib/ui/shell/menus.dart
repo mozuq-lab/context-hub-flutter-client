@@ -7,7 +7,7 @@ extension _HubShellMenus on _HubShellState {
     if (!idle) return;
     switch (command) {
       case HubCommand.newMemo:
-        if (canCompose) await showCapture(context, c, onNavigate: show);
+        if (canCompose) await write();
       case HubCommand.newAction:
         if (canAct) {
           await addAction();
@@ -33,7 +33,7 @@ extension _HubShellMenus on _HubShellState {
     }
   }
 
-  /// プロジェクト画面の「別のAIに渡す文章をコピー」と同じ確認を経てコピーする。
+  /// プロジェクトの画面の「AIに渡す文章をコピー」と同じ確認を経てコピーする。
   Future<void> copyContext() async {
     final id = openProject;
     if (c.repository == null || c.loading) return;
@@ -44,7 +44,7 @@ extension _HubShellMenus on _HubShellState {
     try {
       final text = await c.context(id);
       await Clipboard.setData(ClipboardData(text: text));
-      if (mounted) notice(context, '別のAIに渡す文章をコピーしました');
+      if (mounted) notice(context, 'AIに渡す文章をコピーしました');
     } catch (e) {
       if (mounted) notice(context, HubController.message(e));
     }
@@ -182,11 +182,11 @@ extension _HubShellMenus on _HubShellState {
       PlatformMenu(
         label: '移動',
         menus: [
-          for (var i = 0; i < shortcutPages.length; i++)
+          for (final (i, target) in hubMainPages.indexed)
             PlatformMenuItem(
-              label: shortcutPages[i].$2,
+              label: hubPageTitles[target]!,
               shortcut: pageActivator(i),
-              onSelected: has ? () => goTo(shortcutPages[i].$1) : null,
+              onSelected: has ? () => goTo(target) : null,
             ),
         ],
       ),

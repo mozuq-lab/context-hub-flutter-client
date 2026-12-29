@@ -183,6 +183,8 @@ extension HubControllerOtherRequests on HubController {
       _tracked.remove(requestId);
       // 同じ操作をもう一度したときに、取り下げた操作IDを使い回さない（新しい依頼として保存する）。
       _reviewOperations.removeWhere((_, value) => value == operationId);
+      // 「今日」の画面で足したものを取り消したら、今日の3つからも外す。
+      await _dropAdded(requestId);
     } finally {
       saving = false;
       if (!_disposed) await reload();

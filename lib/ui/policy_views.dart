@@ -124,7 +124,7 @@ List<Widget> projectPolicySection(
 }
 
 /// まとめて却下した結果の案内。保存できた件数を先に、依頼しなかった・保存できなかった件数を後に伝える。
-String bulkRejectMessage(BulkRejectResult r) {
+String bulkRejectMessage(BulkReviewResult r) {
   final saved = r.saved == 0
           ? ''
           : r.unknown

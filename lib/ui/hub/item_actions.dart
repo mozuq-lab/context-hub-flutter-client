@@ -564,13 +564,15 @@ extension HubItemActions on HubViewState {
     }
   }
 
+  /// 返事待ちを外す（返事が来た）。完了と同じく1回で送り、間違えたら案内の「取り消す」で戻す。
   Future<void> unwaitItem(String projectId, NowItemRef item) async {
-    if (!await confirmAction(
-          '連絡待ちを外す',
-          '${item.display}\n\n連絡待ちの印を外し、項目を元の欄へ戻すよう依頼します。返事が来て終わった場合は、外さずに「${item.section == 'next' ? '完了にする' : '解決にする'}」も使えます。',
-          '外す',
-        ) ||
-        !mounted) {
+    if (c.confirmComplete &&
+        (!await confirmAction(
+              '返事待ちを外す',
+              '${item.display}\n\n返事待ちの印を外し、項目を元の欄へ戻すよう依頼します。',
+              '外す',
+            ) ||
+            !mounted)) {
       return;
     }
     try {
@@ -580,7 +582,7 @@ extension HubItemActions on HubViewState {
           context,
           c,
           result,
-          '連絡待ちを外す依頼を保存しました。Mac miniで処理されると現状に反映されます。',
+          '「${clip(item.display, 40)}」の返事待ちを外しました。',
         );
       }
     } catch (e) {
@@ -818,37 +820,52 @@ extension HubItemActions on HubViewState {
     }
   }
 
-  /// 「片付いたかも」が違うときに、そのメモからの候補を見送る。項目は未解決のまま残る。
-  Future<void> dismissHint(
+  /// 「片付いたかも」がまだのときに、そのメモ（[hints]）からの候補を見送る。項目はそのまま残る。
+  Future<void> dismissHints(
     HubProject project,
     NowItemRef item,
-    NowItemHint hint,
+    List<NowItemHint> hints,
   ) async {
-    if (!await confirmAction(
-          '「片付いたかも」を見送る',
-          '${item.display}\n\n根拠のメモ: 「${hint.quote}」\n\nこのメモからの候補を見送るよう依頼します。項目は${item.section == 'next' ? '次の一手' : '未解決'}に残ります。',
-          '見送る',
-        ) ||
-        !mounted) {
+    if (c.confirmComplete &&
+        (!await confirmAction(
+              'まだ片付いていない',
+              '${item.display}\n\n根拠のメモ: ${hints.map((h) => '「${h.quote}」').join()}\n\nこのメモからの「片付いたかも」を見送るよう依頼します。項目は${item.section == 'next' ? '次の一手' : '「まだ決めていないこと」'}に残ります。',
+              'まだ',
+            ) ||
+            !mounted)) {
       return;
     }
-    try {
-      final result = await c.requestHintDismiss(
-        project.id,
-        item.key,
-        hint.inputId,
-      );
-      if (mounted) {
-        requestNotice(
-          context,
-          c,
-          result,
-          '見送りを保存しました。Mac miniで処理されると現状に反映されます。',
+    final sent = <CaptureResult>[];
+    Object? failure;
+    for (final hint in hints) {
+      try {
+        final result = await c.requestHintDismiss(
+          project.id,
+          item.key,
+          hint.inputId,
         );
+        sent.add(result);
+        if (!result.saved) break;
+      } catch (e) {
+        failure = e;
+        break;
       }
-    } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
     }
+    if (!mounted) return;
+    if (sent.isEmpty || failure != null) {
+      notice(
+        context,
+        '${sent.isEmpty ? '' : '一部だけ送りました。'}${HubController.message(failure!)}',
+      );
+      return;
+    }
+    requestNotice(
+      context,
+      c,
+      sent.last,
+      '「${clip(item.display, 40)}」は、まだ片付いていないことにしました。',
+      also: sent.sublist(0, sent.length - 1),
+    );
   }
 
   /// 行動にできるAIの読み取りの行なら、その元の行。作業要約の次の一手・未解決（キー付きの未完了の項目）と「提案」の行が対象。

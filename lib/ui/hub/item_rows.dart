@@ -22,7 +22,7 @@ import 'item_actions.dart';
 import 'item_notes_section.dart';
 import 'item_detail_page.dart';
 import 'progress_section.dart';
-import 'today_section.dart';
+import 'today_page.dart';
 import 'wait_reply_section.dart';
 
 /// プロジェクトの項目に出せる操作（true）と、反映を待っている依頼（〜Pending）。[HubItemRows._itemOps]が求める。
@@ -127,7 +127,9 @@ extension HubItemRows on HubViewState {
             HubLink(
               'まだ終わっていない',
               key: Key('dismiss-hint-$tag'),
-              onPressed: busy ? null : () => dismissHint(project, item, hint),
+              onPressed: busy
+                  ? null
+                  : () => dismissHints(project, item, [hint]),
             ),
       ],
     );

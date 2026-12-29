@@ -19,7 +19,7 @@ import 'concern_section.dart';
 import 'decisions_section.dart';
 import 'flow_section.dart';
 import 'goal_section.dart';
-import 'home_page.dart';
+import 'projects_page.dart';
 import 'backlink_section.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';

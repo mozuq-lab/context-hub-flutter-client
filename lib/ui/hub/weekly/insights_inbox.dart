@@ -13,7 +13,7 @@ extension HubWeeklyInbox on HubViewState {
         ),
       )
       ..add(const SizedBox(height: 12))
-      ..addAll(insightsHome());
+      ..addAll(insightList());
     return body;
   }
 

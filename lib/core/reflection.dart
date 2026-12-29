@@ -30,7 +30,7 @@ class Reflection {
         for (final s in repo.intake)
           if (s.state == 'waiting') s,
       ],
-      // ほかの端末や、入れ直す前のこの端末が保存した依頼は、ここでは手当てできないので数えない（「保存と反映」には並ぶ）。
+      // ほかの端末や、入れ直す前のこの端末が保存した依頼は、ここでは手当てできないので数えない（送ったものの一覧には並ぶ）。
       refused: [
         for (final s in repo.intake)
           if (s.state == 'rejected' && mine(s)) s,
@@ -63,7 +63,7 @@ class Reflection {
   /// （同期の競合・状態を確かめられないもの・ほかの端末の断られた依頼）。
   final int others;
 
-  /// この版で読めない依頼のファイルの数（新しい版のアプリが書いたもの・同期の途中のもの）。「保存と反映」にも並ばない。
+  /// この版で読めない依頼のファイルの数（新しい版のアプリが書いたもの・同期の途中のもの）。送ったものの一覧にも並ばない。
   final int unreadable;
 
   /// Mac miniが最後に反映した時刻と、それから最後に確かめるまでの時間。分からなければnull。
@@ -96,7 +96,10 @@ class Reflection {
       ? waiting.isEmpty
             ? '失敗 $failures件'
             : '失敗 $failures件・待ち ${waiting.length}件'
-      : late
+      : flow;
+
+  /// 失敗を除いた短い表示（失敗を別の行に出すとき）。
+  String get flow => late
       ? '${span(since!)}、反映なし'
       : waiting.isNotEmpty
       ? '反映待ち ${waiting.length}件'

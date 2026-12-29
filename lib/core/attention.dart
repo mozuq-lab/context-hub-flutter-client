@@ -3,40 +3,34 @@ import 'models.dart' show digest;
 import 'repository.dart';
 import 'review_candidates.dart';
 
-/// 本人の判断を待っているもの。任せたAIからの質問、確認待ちの候補、作業記録の下書き、手で書き換えて止まったNOW。
+/// 本人の判断を待っているもののうち、端末の通知で知らせるもの。任せたAIからの質問、方針とプロジェクトの候補、コミット履歴の下書き、
+/// 手で書き換えて止まったNOW。どれも「確認」の画面で片付ける。
 ///
 /// 似ているアイデアの組と「片付いたかも」は数が増えやすく急がないため、数えない。
 class AttentionItem {
-  AttentionItem(
-    this.kind,
-    String id,
-    this.page, {
-    Iterable<String> members = const [],
-  }) : key = _keyOf(kind, id),
-       memberKeys = [for (final member in members) _keyOf(kind, member)];
+  AttentionItem(this.kind, String id, {Iterable<String> members = const []})
+    : key = _keyOf(kind, id),
+      memberKeys = [for (final member in members) _keyOf(kind, member)];
   static String _keyOf(String kind, String id) =>
       digest('$kind:$id').substring(0, 12);
 
   /// question（AIからの質問）・candidate（候補）・draft（下書き）・conflict（止まったNOW）。
   final String kind;
 
-  /// 判断できる画面。`home`・`review` または `project:<id>`。
-  final String page;
-
-  /// 端末に残す既読の鍵。IDそのものではなく短いhashにして、設定ファイルの容量を抑える。
+  /// 端末に残す鍵。IDそのものではなく短いhashにして、設定ファイルの容量を抑える。
   final String key;
 
   /// この1件に含めて示しているもの（代表の案にまとめたプロジェクト案）の鍵。
-  /// 代表の案がこの端末で読めなくなると、まとめた案は1件ずつ並ぶ。そのときに新着として
-  /// 知らせ直さないよう、代表の案を画面で見たときに、まとめた案も見たものとして記録を残す。
+  /// 代表の案がこの端末で読めなくなると、まとめた案は1件ずつ並ぶ。そのときに増えたものとして
+  /// 知らせ直さないよう、まとめた案の鍵も一緒に残す。
   final List<String> memberKeys;
 }
 
-/// 通知と件数の表示に使う種類の順と呼び名。
+/// 通知に出す種類の順と呼び名。
 const attentionKindLabels = {
   'question': 'AIからの質問',
   'candidate': '候補',
-  'draft': '作業記録の下書き',
+  'draft': 'コミット履歴の下書き',
   'conflict': '更新が止まった現状',
 };
 
@@ -48,7 +42,7 @@ List<AttentionItem> attentionItems(HubRepository repo) {
   // 任せたAIからの質問は、答えるまでAIが進めないので先頭に置く。答えられる本体のときだけ数える。
   if (repo.intakeFeatures.questionAnswers) {
     for (final r in repo.waitingQuestions) {
-      items.add(AttentionItem('question', r.item.question!.askId, 'home'));
+      items.add(AttentionItem('question', r.item.question!.askId));
     }
   }
   // 同じ対象を指すプロジェクト案は、代表の案の1件として数える（一覧と同じ数え方）。
@@ -58,7 +52,6 @@ List<AttentionItem> attentionItems(HubRepository repo) {
       AttentionItem(
         'candidate',
         c.id,
-        'review',
         members: [for (final m in repo.review.groupMembers(c)) m.id],
       ),
     );
@@ -66,11 +59,11 @@ List<AttentionItem> attentionItems(HubRepository repo) {
   for (final p in repo.orderedProjects) {
     for (final d in p.drafts) {
       if (repo.draftRequestIdFor(d.id) != null) continue;
-      items.add(AttentionItem('draft', d.id, 'project:${p.id}'));
+      items.add(AttentionItem('draft', d.id));
     }
     if (p.nowConflict != null && repo.conflictRequestIdFor(p.id) == null) {
       // 止まっている間に手で書き換え直しても、同じ判断待ちとして扱う（知らせ直さない）。
-      items.add(AttentionItem('conflict', p.id, 'project:${p.id}'));
+      items.add(AttentionItem('conflict', p.id));
     }
   }
   return items;
@@ -79,7 +72,7 @@ List<AttentionItem> attentionItems(HubRepository repo) {
 /// 判断待ちが欠けずに読めているか。
 ///
 /// 同期の途中や読取の失敗では、候補・下書き・NOWが一時的に見えなくなる。
-/// そのときに「片付いた」と扱うと、同期が済んだ後で同じものを新着として知らせ直してしまう。
+/// そのときに「片付いた」と扱うと、同期が済んだ後で同じものを増えたものとして知らせ直してしまう。
 bool attentionComplete(HubRepository repo) =>
     repo.snapshot.recognized &&
     repo.warnings.isEmpty &&
@@ -89,12 +82,10 @@ bool attentionComplete(HubRepository repo) =>
       (c) => c.status == 'unavailable' && c.data['status'] != 'unavailable',
     );
 
-/// 端末に残す鍵の上限。超える分は覚えず、新着として扱わない。
+/// 端末に残す鍵の上限。超える分は覚えず、増えたものとして扱わない。
 const attentionMaxKeys = 400;
 
-/// 判断待ちの既読の記録。端末ごと・開いているVaultの分だけを持ち、Vaultには書かない。
-///
-/// 鍵ごとに、アプリの画面で見た（true）か、アプリを開いている間に件数として出ただけ（false）かを持つ。
+/// アプリを開いている間に出た（もう知らせなくてよい）判断待ちの記録。端末ごと・開いているVaultの分だけを持ち、Vaultには書かない。
 class AttentionState {
   const AttentionState({
     this.identity,
@@ -104,94 +95,51 @@ class AttentionState {
 
   /// 記録の対象のVault。別のVaultを開いたら記録を作り直す。
   final String? identity;
-  final Map<String, bool> keys;
+  final Set<String> keys;
 
-  /// 上限を超えて覚えきれなかった。覚えていない鍵は既読として扱う。
+  /// 上限を超えて覚えきれなかった。覚えていない鍵も、もう出たものとして扱う。
   final bool full;
-
-  /// 判断できる画面を開いて見たか。
-  bool seen(AttentionItem item) => keys[item.key] ?? full;
-
-  /// アプリを開いている間に件数として出たか（通知が要らないか）。
-  bool known(AttentionItem item) => full || keys.containsKey(item.key);
-
-  /// まだ画面で見ていないもの。
-  List<AttentionItem> fresh(Iterable<AttentionItem> items) =>
-      items.where((i) => !seen(i)).toList();
 
   /// アプリを開いている間に一度も出ていないもの。通知の対象。
   List<AttentionItem> unknown(Iterable<AttentionItem> items) =>
-      items.where((i) => !known(i)).toList();
+      full ? const [] : items.where((i) => !keys.contains(i.key)).toList();
 
   /// 読み込んだ判断待ちを記録へ反映する。
-  ///
-  /// 初めてのVaultでは、いまあるものをすべて既読にする（初回にすべてを新着にしない）。
-  /// [visible]の画面にあるものは見たものとして既読にする。
   /// [prune]がfalse（判断待ちが欠けて見えているかもしれない）のときは、見つからない鍵を消さない。
   AttentionState sync(
     String identity,
     List<AttentionItem> items, {
-    String? visible,
     bool prune = true,
   }) {
-    final first = this.identity != identity;
-    final current = <String, bool>{};
-    for (final item in items) {
-      final before = first ? true : seen(item);
-      current[item.key] = before || item.page == visible;
-    }
-    // 1件に含めて示しているものは、その1件と一緒に件数として出たものとして覚える。
-    // 既読にするのは、含めて示している1件を画面で見たときだけ（先に1件ずつ見ていたものは既読のまま）。
-    // 代表の案を見た後で組に加わった案は、まだ見ていないので、1件ずつ並んだときに新着として示す。
-    for (final item in items) {
-      final shown = first || item.page == visible;
-      for (final key in item.memberKeys) {
-        // 上限を超えて覚えきれなかった間に届いた案は、行として並ぶ案と同じく、既読として扱う。
-        current[key] = shown || (current[key] ?? keys[key] ?? full);
-      }
-    }
+    // 1件に含めて示しているものは、その1件と一緒に出たものとして覚える。
+    final current = {
+      for (final item in items) ...[item.key, ...item.memberKeys],
+    };
     if (current.length > attentionMaxKeys) {
-      final kept = current.keys.toList()..sort();
       return AttentionState(
         identity: identity,
-        keys: {for (final k in kept.take(attentionMaxKeys)) k: current[k]!},
+        keys: (current.toList()..sort()).take(attentionMaxKeys).toSet(),
         full: true,
       );
     }
     // いま見つからない鍵は、古い順に、上限に収まる分だけ残す。
-    final stale = first || prune
-        ? const <String>[]
-        : keys.keys.where((k) => !current.containsKey(k)).toList();
-    final room = attentionMaxKeys - current.length;
+    final stale = this.identity != identity || prune
+            ? const <String>[]
+            : keys.where((k) => !current.contains(k)).toList(),
+        room = attentionMaxKeys - current.length;
     return AttentionState(
       identity: identity,
       keys: {
-        for (final k in stale.skip(
-          stale.length > room ? stale.length - room : 0,
-        ))
-          k: keys[k]!,
+        ...stale.skip(stale.length > room ? stale.length - room : 0),
         ...current,
       },
     );
   }
 
-  /// [page]にある判断待ちを既読にする。
-  AttentionState markSeen(String page, Iterable<AttentionItem> items) =>
-      AttentionState(
-        identity: identity,
-        keys: {
-          ...keys,
-          for (final i in items)
-            if (i.page == page)
-              for (final key in [i.key, ...i.memberKeys])
-                if (keys.containsKey(key)) key: true,
-        },
-        full: full,
-      );
-
   Map<String, Object?> toJson() => {
     if (identity != null) 'vault': identity,
-    'keys': {for (final e in keys.entries) e.key: e.value ? 1 : 0},
+    // 前の版は、鍵ごとに画面で見たか（1）を残していた。前の版へ戻しても読めるよう、同じ形で書く。
+    'keys': {for (final k in keys) k: 1},
     if (full) 'full': true,
   };
 
@@ -200,16 +148,13 @@ class AttentionState {
     if (value is! Map || value['vault'] is! String || value['keys'] is! Map) {
       return const AttentionState();
     }
-    final keys = <String, bool>{};
-    for (final e in (value['keys'] as Map).entries) {
-      final k = e.key;
-      if (k is! String || !RegExp(r'^[a-f0-9]{12}$').hasMatch(k)) continue;
-      if (keys.length >= attentionMaxKeys) break;
-      keys[k] = e.value == 1;
-    }
     return AttentionState(
       identity: value['vault'] as String,
-      keys: keys,
+      keys: (value['keys'] as Map).keys
+          .whereType<String>()
+          .where(RegExp(r'^[a-f0-9]{12}$').hasMatch)
+          .take(attentionMaxKeys)
+          .toSet(),
       full: value['full'] == true,
     );
   }
@@ -220,20 +165,20 @@ class AttentionState {
       other.identity == identity &&
       other.full == full &&
       other.keys.length == keys.length &&
-      keys.entries.every((e) => other.keys[e.key] == e.value);
+      other.keys.containsAll(keys);
   @override
   int get hashCode => Object.hash(identity, full, keys.length);
 }
 
-/// 端末の設定ファイル（settings.json）の`attention`に残す内容。既読の記録と、通知を使うかどうか。
+/// 端末の設定ファイル（settings.json）の`attention`に残す内容。もう出た判断待ちの記録と、通知を使うかどうか。
 class AttentionSettings {
   const AttentionSettings(this.state, this.notify, {this.due = false});
   final AttentionState state;
 
-  /// アプリを閉じている間の確認待ちの通知を使う（Androidだけ）。
+  /// アプリを閉じている間の「確認することが増えた」の通知を使う（Androidだけ）。
   final bool notify;
 
-  /// アプリを閉じている間の期日の通知を使う（Androidだけ）。確認待ちの通知とは別に切り替える。
+  /// アプリを閉じている間の期日の通知を使う（Androidだけ）。[notify]とは別に切り替える。
   final bool due;
 
   Map<String, Object?> toJson() => {
@@ -270,7 +215,7 @@ AttentionNotice? attentionNotice(List<AttentionItem> items) {
   ];
   return AttentionNotice(
     digest(jsonEncode(keys)).substring(0, 16),
-    '確認待ちが${items.length}件増えています',
+    '確認することが${items.length}件増えています',
     '${parts.join(' · ')}（この端末に同期済みの内容）',
   );
 }

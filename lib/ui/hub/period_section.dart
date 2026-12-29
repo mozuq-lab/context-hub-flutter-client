@@ -10,7 +10,7 @@ import 'flow_section.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 
-/// 月と年のふりかえり（「日付から振り返る」の「月」「年」）と、ホームの入口。
+/// 月と年のふりかえり（「日付から振り返る」の「月」「年」）。
 /// 月ごとのまとめは本体が記録からモデルを使わずに作る。アプリは並べるだけで、書くのは本人のひとことだけ。
 extension HubPeriods on HubViewState {
   /// 片付けた項目がこの件数以下なら、残りを隠さずに全部並べる。
@@ -277,33 +277,6 @@ extension HubPeriods on HubViewState {
             label: Text(note == null ? 'ひとことを書く' : 'ひとことを書き直す'),
           ),
         ),
-    ];
-  }
-
-  /// ホームの入口。月替わりの最初の数日（前の月）と年末年始（その年）だけ、記録のある期間を1行ずつ出す。
-  List<Widget> periodHome() {
-    final entries = repo.periodEntrySummaries();
-    if (entries.isEmpty) return const [];
-    return [
-      groupCard([
-        for (final s in entries)
-          ListTile(
-            key: Key('home-period-${s.period}'),
-            leading: const Icon(Icons.calendar_month_outlined),
-            title: Text('${periodLabel(s.period)}をふりかえる'),
-            subtitle: Text(s.counts.text),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () {
-              final year = isYearPeriod(s.period);
-              showDaySpan(
-                year ? DaySpan.year : DaySpan.month,
-                month: year ? '${s.period}-12' : s.period,
-              );
-              widget.onNavigate('days');
-            },
-          ),
-      ]),
-      const SizedBox(height: 12),
     ];
   }
 }

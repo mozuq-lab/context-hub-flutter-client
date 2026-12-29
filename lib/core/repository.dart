@@ -170,6 +170,9 @@ class HubRepository {
   /// 反映を待っている1日の締め・ひとことを消す依頼（受付ID）。なければnull。
   String? dayCloseRequestId;
 
+  /// 反映を待っている締めの依頼の中身（[dayCloseRequestId]の依頼が、ひとことを消す依頼のときはnull）。
+  DayClose? pendingDayClose;
+
   /// 反映を待っている札の語彙の変更（受付ファイルの値）。なければnull。
   /// 反映を待っている語彙の変更（好みのまとまりごと: 札のcontexts・領域のareas）。
   final Map<String, ({List<String> items, DateTime at})> _pendingVocabularies =

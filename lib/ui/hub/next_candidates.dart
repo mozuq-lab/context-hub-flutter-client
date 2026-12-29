@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
+import '../../core/confirm_list.dart' show ConfirmGroup;
 import '../../core/models.dart';
 import '../../core/next_list.dart';
 import '../../core/parser.dart' show clip;
@@ -12,7 +13,6 @@ import '../look/focus_block.dart';
 import '../look/icons.dart';
 import '../look/look.dart';
 import '../look/phrase_text.dart';
-import '../look/row.dart';
 import '../look/tap.dart';
 import '../notice.dart';
 import '../save_checks.dart';
@@ -20,7 +20,8 @@ import '../undo.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
-import 'next_page.dart';
+import 'columns.dart';
+import 'confirm_page.dart';
 import 'next_pane.dart';
 import 'next_row.dart';
 
@@ -28,24 +29,12 @@ import 'next_row.dart';
 ///
 /// 本人のやることと混ぜず、1か所にまとめて出す。丸を押すと、自分のやることになる。
 extension HubNextCandidates on HubViewState {
-  /// 候補の一覧を、まん中に開く。
+  /// 候補の一覧を、「確認」で開く。
   void showCandidates() {
     // 候補に分けたという知らせは、ここまで来たら役目を終える。
     unawaited(c.closeNote(HubController.nextIntro));
-    refresh(() {
-      nextSection = 'next';
-      nextCandidatesShown = true;
-      nextPicked = null;
-      nextPaneOpen = null;
-    });
+    openConfirm(ConfirmGroup.candidate);
   }
-
-  /// 候補の一覧から、「次の一手」へ戻る。
-  void hideCandidates() => refresh(() {
-    nextCandidatesShown = false;
-    nextPicked = null;
-    nextPaneOpen = null;
-  });
 
   /// 狭い画面で、候補の一覧への入口にする枠付きの1行。
   Widget nextCandidatesEntry(NextList list) {
@@ -90,56 +79,26 @@ extension HubNextCandidates on HubViewState {
     );
   }
 
-  /// 候補の一覧の画面。
-  List<Widget> nextCandidatesPage(NextView view) {
+  /// 候補の一覧（「確認」の「やることの候補」の中身）。
+  List<Widget> candidateList(NextView view) {
     final look = HubLook.of(context), rows = view.list.candidates;
     // 本体が一覧に載せきれなかったメモ・原文が届いていないメモの分。
     final rest = repo.unassignedTotal - repo.unassignedMemos.length;
     return [
-      // 「戻る」を行の丸に、見出しを行の文の頭にそろえる。
-      Row(
-        children: [
-          SizedBox(
-            width: HubRow.textInset(look),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Padding(
-                padding: EdgeInsets.only(left: look.touch ? 0 : 4),
-                child: IconButton(
-                  key: const Key('next-candidates-back'),
-                  tooltip: '次の一手へ戻る',
-                  onPressed: hideCandidates,
-                  icon: const HubIcon(HubIcons.back, size: 20),
-                ),
-              ),
+      if (rows.isNotEmpty)
+        nextInset(
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: PhraseText(
+              '「やらない」は候補から外すだけです。AIの読み違いは、行を押して理由を伝えると、AIがメモを読み直します。',
+              key: const Key('next-candidates-note'),
+              style: look.noteStyle,
             ),
           ),
-          Expanded(
-            child: Wrap(
-              spacing: 10,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text('やることの候補', style: look.sectionStyle(look.title)),
-                ),
-                Text('${rows.length}件', style: look.numberStyle),
-              ],
-            ),
-          ),
-        ],
-      ),
-      const SizedBox(height: 6),
-      nextInset(
-        PhraseText(
-          rows.isEmpty ? 'メモを書くと、AIがやることの候補を拾って、ここに並べます。' : 'AIがメモから拾いました。丸を押すと、自分のやることになります。「やらない」は候補から外すだけです。AIの読み違いは、行を押して理由を伝えると、AIがメモを読み直します。',
-          key: const Key('next-candidates-note'),
-          style: look.bodyStyle.copyWith(color: look.sub),
         ),
-      ),
-      const SizedBox(height: 10),
       for (final (i, row) in rows.indexed)
         FocusBlock(
+          key: ValueKey('candidate-${row.id}'),
           child: Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: nextRow(
@@ -195,7 +154,11 @@ extension HubNextCandidates on HubViewState {
     required bool chosen,
   }) async {
     if (nextShifting && !chosen || !nextSending.add(row.id)) return;
-    final rows = nextListNow().candidates,
+    final rows = nextListOf(
+          repo,
+          now: DateTime.now(),
+          picked: c.today.keys,
+        ).candidates,
         at = rows.indexWhere((r) => r.id == row.id),
         next = at < 0
             ? null

@@ -21,6 +21,7 @@ import '../../storage/vault_access.dart' show PickedAttachment;
 import '../hub/search_page.dart';
 import '../hub_image.dart';
 import '../labels.dart';
+import '../look/buttons.dart';
 import '../look/look.dart';
 import '../parts.dart';
 import '../record_view.dart';
@@ -40,6 +41,8 @@ part 'capture/submit.dart';
 part 'capture/tags.dart';
 part 'capture/templates.dart';
 
+/// メモを書く画面を開く。[onGuided]（AIと考える）と[onAction]（次の一手を足す）を渡すと、そちらへ移る入口も出す。
+/// 移ったときは、この画面を閉じてから開く（書きかけは、いつもの閉じ方と同じく端末に残る）。
 Future<void> showCapture(
   BuildContext context,
   HubController c, {
@@ -49,13 +52,16 @@ Future<void> showCapture(
   ResearchResult? research,
   AboutItemTarget? about,
   void Function(String page)? onNavigate,
+  VoidCallback? onGuided,
+  VoidCallback? onAction,
 }) async {
   if (c.composing) {
     return;
   }
   c.composing = true;
+  VoidCallback? next;
   try {
-    await showDialog<void>(
+    next = await showDialog<VoidCallback>(
       context: context,
       barrierDismissible: false,
       builder: (_) => CaptureDialog(
@@ -66,11 +72,14 @@ Future<void> showCapture(
         research: research,
         about: about,
         onNavigate: onNavigate,
+        onGuided: onGuided,
+        onAction: onAction,
       ),
     );
   } finally {
     c.composing = false;
   }
+  next?.call();
 }
 
 /// 項目についてのメモを書く対象の項目。[scope]は置き場（プロジェクトIDかプロジェクト未定）。
@@ -101,8 +110,13 @@ class CaptureDialog extends StatefulWidget {
     this.research,
     this.about,
     this.onNavigate,
+    this.onGuided,
+    this.onAction,
   });
   final HubController controller;
+
+  /// ほかの書き方へ移る操作。nullなら入口を出さない。
+  final VoidCallback? onGuided, onAction;
 
   /// 保存後の案内から画面を開く（人の画面など）。nullなら開くボタンを出さない。
   final void Function(String page)? onNavigate;
@@ -257,6 +271,38 @@ class _CaptureDialogState extends State<CaptureDialog> {
     return repo.projects[repo.resolveProject(id)]?.title;
   }
 
+  /// ほかの書き方（AIと考える・次の一手を足す）への入口。書きかけを端末に残せないときは、書いた後は押せない。
+  Widget? _otherWays() {
+    final ways = [
+      if (widget.onGuided case final open?)
+        (key: const Key('open-guided'), label: 'AIと考える', open: open),
+      if (widget.onAction case final open?)
+        (key: const Key('new-action'), label: '次の一手を足す', open: open),
+    ];
+    if (ways.isEmpty) return null;
+    return ListenableBuilder(
+      listenable: text,
+      builder: (context, _) {
+        final blocked =
+            busy || locked || !_keepDrafts && text.text.trim().isNotEmpty;
+        return Wrap(
+          spacing: 18,
+          children: [
+            for (final way in ways)
+              HubLink(
+                way.label,
+                key: way.key,
+                size: HubLook.of(context).small,
+                onPressed: blocked
+                    ? null
+                    : () => Navigator.pop(context, way.open),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
   void _schedulePersist() {
     if (!_ready) return;
     _debounce?.cancel();
@@ -339,6 +385,7 @@ class _CaptureDialogState extends State<CaptureDialog> {
                           '保存先: ${widget.controller.location?.name ?? ''}',
                           top: 0,
                         ),
+                        ?_otherWays(),
                         ..._noticeFields(context),
                         ..._bodyFields(context),
                         ..._deviceFields(context),

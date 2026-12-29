@@ -21,9 +21,14 @@ class HubTap extends StatefulWidget {
     this.header = false,
     this.oneOf = false,
     this.selected,
+    this.checked,
     this.expanded,
+    this.focusNode,
   });
   final VoidCallback? onTap;
+
+  /// 止まる場所を外から決めるためのフォーカス。
+  final FocusNode? focusNode;
 
   /// 角の丸み。
   final double radius;
@@ -34,7 +39,7 @@ class HubTap extends StatefulWidget {
 
   /// 見出しか。いくつかから1つを選ぶものか。
   final bool header, oneOf;
-  final bool? selected, expanded;
+  final bool? selected, checked, expanded;
 
   @override
   State<HubTap> createState() => _HubTapState();
@@ -52,11 +57,13 @@ class _HubTapState extends State<HubTap> {
       header: widget.header ? true : null,
       enabled: widget.onTap != null,
       selected: widget.selected,
+      checked: widget.checked,
       expanded: widget.expanded,
       inMutuallyExclusiveGroup: widget.oneOf ? true : null,
       label: widget.label,
       child: InkWell(
         onTap: widget.onTap,
+        focusNode: widget.focusNode,
         onFocusChange: (value) => setState(() => focused = value),
         borderRadius: radius,
         child: ExcludeSemantics(

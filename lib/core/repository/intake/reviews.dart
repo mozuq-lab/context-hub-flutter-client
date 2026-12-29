@@ -99,6 +99,15 @@ final _dayCloseKind = _IntakeKind(
       final previous = repo.dayCloseRequestId;
       if (previous == null || previous.compareTo(item.id) < 0) {
         repo.dayCloseRequestId = item.id;
+        final at = item.at;
+        repo.pendingDayClose = read.m['action'] == 'dismiss' || at == null
+            ? null
+            : DayClose(
+                item.id,
+                read.m['on'] as String,
+                normalizeDayNote(read.doc.body),
+                at,
+              );
       }
       if (item.state == 'accepted') {
         item.detail = 'Mac miniが受け取り済み。締めの記録の同期を待っています。';

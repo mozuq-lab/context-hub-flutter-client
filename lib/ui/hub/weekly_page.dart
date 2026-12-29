@@ -11,7 +11,7 @@ import '../dialogs/memo_split_dialog.dart';
 import '../notice.dart';
 import '../parts.dart';
 import '../review_view.dart';
-import 'home_page.dart';
+import 'projects_page.dart';
 import 'concern_section.dart';
 import 'decision_check_section.dart';
 import 'due_load_section.dart';

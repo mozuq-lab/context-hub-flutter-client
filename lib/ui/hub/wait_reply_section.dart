@@ -78,18 +78,19 @@ extension HubWaitReplies on HubViewState {
     );
   }
 
-  /// 「返事が来たかも」が違うときに、そのメモからの候補を見送る。連絡待ちの印はそのまま。
+  /// 「返事が来たかも」が違うときに、そのメモからの候補を見送る。返事待ちの印はそのままで、別のメモが来れば、また候補に出る。
   Future<void> dismissWaitReply(
     String scope,
     NowItemRef item,
     WaitReply reply,
   ) async {
-    if (!await confirmAction(
-          '「返事が来たかも」を見送る',
-          '${item.display}\n\n${reply.on}のメモ: 「${reply.excerpt}」\n\nこのメモは返事ではないとして、候補から外すよう依頼します。連絡待ちの印はそのままで、別のメモが来れば、また候補に出ます。',
-          '違う',
-        ) ||
-        !mounted) {
+    if (c.confirmComplete &&
+        (!await confirmAction(
+              '「返事が来たかも」を見送る',
+              '${item.display}\n\n${reply.on}のメモ: 「${reply.excerpt}」\n\nこのメモは返事ではないとして、候補から外すよう依頼します。返事待ちの印はそのままです。',
+              '返事ではない',
+            ) ||
+            !mounted)) {
       return;
     }
     try {
@@ -99,12 +100,7 @@ extension HubWaitReplies on HubViewState {
         reply.inputId,
       );
       if (mounted) {
-        requestNotice(
-          context,
-          c,
-          result,
-          '「違う」を保存しました。Mac miniで処理されると候補から外れます。',
-        );
+        requestNotice(context, c, result, 'このメモを、返事の候補から外しました。返事待ちは続きます。');
       }
     } catch (e) {
       if (mounted) notice(context, HubController.message(e));

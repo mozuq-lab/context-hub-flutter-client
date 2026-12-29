@@ -3,127 +3,332 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
+import '../dialogs/pin_order_dialog.dart';
+import '../dialogs/project_create_dialog.dart';
+import '../labels.dart';
+import '../look/look.dart';
+import '../notice.dart';
 import '../parts.dart';
+import 'columns.dart';
 import 'goal_section.dart';
-import 'home_page.dart';
-import 'hub_common.dart';
 import 'hub_view.dart';
+import 'next_add.dart';
+import 'next_pane.dart';
+import 'screen_head.dart';
 
-/// メニューに並べるプロジェクトの数。残りは「すべて表示」から一覧の画面で開く。
-const menuProjectLimit = 7;
-
-/// メニューの「すべて表示」から開く、すべてのプロジェクトの一覧。
-/// メニューには統合済みを除いた先頭の数件だけを並べるので、残りと統合済み（統合の取り消しはその画面から）をここで開く。
+/// 「プロジェクト」の画面。すべてのプロジェクトの一覧と、期間のある目標。
+///
+/// 並びは、領域を付けていれば本人の語彙の順に領域ごと（本体のHOMEと同じ）、付けていなければ、ピン留め・進行中・休んでいるもの。
+/// 統合済みは最後にまとめる（統合の取り消しは、それぞれの画面から）。
 extension HubProjects on HubViewState {
-  List<Widget> projectsView() {
-    final now = DateTime.now();
-    final listed = repo.orderedProjects.where((p) => !p.merged).toList();
-    final pinned = [
-          for (final p in listed)
-            if (repo.isPinned(p.id)) p,
-        ],
-        active = [
-          for (final p in listed)
-            if (!repo.isPinned(p.id) && p.active) p,
-        ],
-        rest = [
-          for (final p in listed)
-            if (!repo.isPinned(p.id) && !p.active) p,
-        ],
-        merged = repo.projects.values.where((p) => p.merged).toList();
-    Widget row(HubProject project) {
-      final count = c.attentionCount('project:${project.id}');
-      return ListTile(
-        key: Key('all-project-${project.id}'),
-        leading: Icon(
-          project.merged
-              ? Icons.call_merge
-              : repo.isPinned(project.id)
-              ? Icons.push_pin_outlined
-              : project.active
-              ? Icons.folder_outlined
-              : Icons.folder_off_outlined,
-          size: 20,
-        ),
-        title: Text(
-          project.title,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        subtitle: Text(projectStatusLine(project, now)),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // 作業記録の下書きなど、そのプロジェクトの画面で判断できるもの。
-            if (count > 0)
+  Widget projectsScreen(List<Widget> notices) {
+    final look = HubLook.of(context), today = hubToday();
+    List<Widget> goals({required bool pane}) => [
+      for (final part in goalList(pane: pane)) nextInset(part),
+    ];
+    return columns(
+      at: 'projects',
+      rows: const [],
+      notices: notices,
+      middle: (frame) {
+        final aims = frame.wide ? const <Widget>[] : goals(pane: false);
+        return [
+          nextInset(
+            screenHead(
+              'プロジェクト',
+              count: '${repo.projects.values.where((p) => !p.merged).length}件',
+            ),
+          ),
+          if (aims.isNotEmpty) screenPart('goals', aims, gap: 20),
+          for (final part in _projectParts()) nextInset(part),
+        ];
+      },
+      side: ({required roomy}) => sidePane(
+        null,
+        today: today,
+        roomy: roomy,
+        idleLabel: '目標',
+        idle: () => nextStack([
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: goals(pane: true),
+          ),
+          nextInset(
+            Text(
+              'ピン留めしたプロジェクトは、この一覧と左の並びの先頭に並びます（この端末だけの並びです）。',
+              style: look.noteStyle,
+            ),
+          ),
+        ], gap: 28),
+      ),
+    );
+  }
+
+  List<Widget> _projectParts() {
+    final now = DateTime.now(),
+        small = Theme.of(context).textTheme.bodySmall,
+        listed = repo.orderedProjects.where((p) => !p.merged).toList(),
+        merged = repo.projects.values.where((p) => p.merged).toList(),
+        pending = repo.pendingProjectCreations,
+        // 統合済みのプロジェクトは変化の印を出さないので、件数にも数えない。
+        changed = listed
+            .where((p) => c.changesSince(p)?.isEmpty == false)
+            .length,
+        pinned = listed.where((p) => repo.isPinned(p.id)).length;
+    Iterable<Widget> group(
+      String key,
+      String heading,
+      Iterable<HubProject> projects, {
+      String? note,
+      List<Widget> extra = const [],
+      List<Widget> trailing = const [],
+    }) => projects.isEmpty && extra.isEmpty
+        ? const []
+        : [
+            sectionTitle(
+              context,
+              '$heading（${projects.length + extra.length}件）',
+              key: Key(key),
+              note: note,
+              trailing: trailing,
+            ),
+            groupCard([
+              for (final p in projects) _projectRow(p, now),
+              ...extra,
+            ]),
+          ];
+    final reorder = TextButton(
+      key: const Key('reorder-pins'),
+      onPressed: _reorderPins,
+      child: const Text('並び替え'),
+    );
+    final areas = !repo.usesAreas
+        ? const <String?>[]
+        : orderAreas(listed.map((p) => p.area), repo.areaVocabulary);
+    final filter =
+        areas.contains(areaFilter) ||
+            (areaFilter == noAreaLabel && areas.contains(null))
+        ? areaFilter
+        : null;
+    return [
+      if (changed > 0)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Wrap(
+            spacing: 12,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
               Text(
-                '判断待ち$count件',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                '前回見てから変化のあったプロジェクト $changed件',
+                key: const Key('projects-changes'),
+                style: small?.copyWith(
                   color: Theme.of(context).colorScheme.primary,
                   fontWeight: FontWeight.w600,
                 ),
               ),
-            const SizedBox(width: 6),
-            const Icon(Icons.chevron_right, size: 20),
-          ],
+              TextButton(
+                key: const Key('mark-all-seen'),
+                onPressed: _markAllSeen,
+                child: const Text('すべて見たことにする'),
+              ),
+            ],
+          ),
         ),
-        onTap: () => widget.onNavigate('project:${project.id}'),
-      );
-    }
-
-    Iterable<Widget> group(
-      String heading,
-      String key,
-      List<HubProject> projects, {
-      String? note,
-      List<Widget> extra = const [],
-    }) => [
-      if (projects.isNotEmpty || extra.isNotEmpty) ...[
-        sectionHeading(
-          '$heading（${projects.length + extra.length}件）',
-          key: Key('all-projects-$key'),
-          note: note,
-        ),
-        groupCard([for (final p in projects) row(p), ...extra]),
-      ],
-    ];
-
-    return [
-      title(
-        'プロジェクト一覧',
-        'メニューには、統合済みを除いた先頭の$menuProjectLimit件（ピン留め→進行中→休止・完了の順）を並べています。${pinned.isEmpty ? 'よく開くプロジェクトは、ピン留めするとメニューの先頭に出ます。' : 'ピン留めの順はホームの「並び替え」で変えられます。'}',
-      ),
       // 作成を依頼して、定義がまだ届いていないプロジェクト。
       ...group(
+        'all-projects-pending',
         '作成を依頼中',
-        'pending',
         const [],
         extra: [
-          for (final pending in repo.pendingProjectCreations)
+          for (final p in pending)
             ListTile(
-              key: Key('all-pending-project-${pending.projectId}'),
+              key: Key('all-pending-project-${p.projectId}'),
               enabled: false,
               leading: const Icon(Icons.create_new_folder_outlined, size: 20),
-              title: Text(pending.title),
-              subtitle: Text(
-                pending.state == 'accepted' ? '作成済み・同期待ち' : '作成依頼中',
-              ),
+              title: Text(p.title),
+              subtitle: Text(p.state == 'accepted' ? '作成済み・同期待ち' : '作成依頼中'),
             ),
         ],
       ),
-      if (repo.projects.isEmpty && repo.pendingProjectCreations.isEmpty)
-        Text('プロジェクトはまだありません。', style: Theme.of(context).textTheme.bodySmall),
-      // 期間のある目標（複数のプロジェクトを束ねる）。目標を置く入口もここに置く。
-      ...goalProjectsList(),
-      ...group('ピン留め', 'pinned', pinned),
-      ...group('進行中', 'active', active),
-      ...group('休止・完了', 'rest', rest),
+      if (repo.projects.isEmpty && pending.isEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 16),
+          child: Text(
+            'プロジェクトはまだありません。メモは、プロジェクトを決めずに書けます。',
+            key: const Key('projects-empty'),
+            style: small,
+          ),
+        ),
+      if (areas.isNotEmpty) ...[
+        Padding(
+          padding: const EdgeInsets.only(top: 16),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    ChoiceChip(
+                      key: const Key('area-filter-all'),
+                      label: const Text('すべての領域'),
+                      selected: filter == null,
+                      onSelected: (_) => refresh(() => areaFilter = null),
+                    ),
+                    for (final a in areas)
+                      ChoiceChip(
+                        key: Key('area-filter-${a ?? noAreaLabel}'),
+                        label: Text(a ?? noAreaLabel),
+                        selected: filter == (a ?? noAreaLabel),
+                        onSelected: (_) =>
+                            refresh(() => areaFilter = a ?? noAreaLabel),
+                      ),
+                  ],
+                ),
+              ),
+              if (pinned > 1) reorder,
+            ],
+          ),
+        ),
+        for (final a in areas)
+          if (filter == null || filter == (a ?? noAreaLabel))
+            ...group(
+              'area-heading-${a ?? noAreaLabel}',
+              a ?? noAreaLabel,
+              listed.where((p) => p.area == a),
+            ),
+      ] else ...[
+        ...group(
+          'all-projects-pinned',
+          'ピン留め',
+          listed.where((p) => repo.isPinned(p.id)),
+          trailing: [if (pinned > 1) reorder],
+        ),
+        ...group(
+          'all-projects-active',
+          '進行中',
+          listed.where((p) => !repo.isPinned(p.id) && p.active),
+        ),
+        ...group(
+          'all-projects-rest',
+          '休んでいるもの・終わったもの',
+          listed.where((p) => !repo.isPinned(p.id) && !p.active),
+        ),
+      ],
+      const SizedBox(height: 8),
+      plusLine(
+        '新しいプロジェクトを作る',
+        key: const Key('new-project'),
+        onPressed:
+            !c.loading &&
+                !c.saving &&
+                c.error == null &&
+                c.captureWarning == null
+            ? () => showProjectCreate(context, c)
+            : null,
+      ),
       ...group(
+        'all-projects-merged',
         '統合済み',
-        'merged',
         merged,
         note: '入力は統合先のものとして読みます。統合の取り消しは、それぞれの画面から依頼できます。',
       ),
     ];
+  }
+
+  /// プロジェクトの1行。先頭の次の一手、状態、前回見てからの変化を添える。
+  Widget _projectRow(HubProject project, DateTime now) {
+    final theme = Theme.of(context),
+        pinned = repo.isPinned(project.id),
+        change = project.merged ? null : changeLabel(c.changesSince(project));
+    // 本人が追加して反映待ちの行動は、AIのまとめの次の一手より前に示す。返事待ちの行は、自分では進められないので出さない。
+    final waiting = project.pendingActions.firstOrNull,
+        next = project.merged
+            ? null
+            : waiting != null
+            ? '${waiting.text}（反映待ち）'
+            : project.activeEntries('next').firstOrNull?.text;
+    return ListTile(
+      key: Key('all-project-${project.id}'),
+      contentPadding: const EdgeInsets.fromLTRB(16, 2, 6, 2),
+      title: Text(project.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (next != null)
+            Text(next, maxLines: 2, overflow: TextOverflow.ellipsis),
+          Text(
+            [
+              projectStatusLine(project, now),
+              if (project.drafts.isNotEmpty)
+                '作業の記録の下書き ${project.drafts.length}件',
+            ].join(' · '),
+            key: Key('project-status-${project.id}'),
+            style: theme.textTheme.bodySmall,
+          ),
+          if (change != null)
+            Text(
+              change,
+              key: Key('project-changes-${project.id}'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: theme.colorScheme.primary,
+              ),
+            ),
+        ],
+      ),
+      trailing: project.merged
+          ? const Icon(Icons.call_merge, size: 20)
+          : IconButton(
+              key: Key('pin-${project.id}'),
+              tooltip: pinned ? 'ピン留めを外す' : 'ピン留めして先頭に並べる',
+              isSelected: pinned,
+              onPressed: () => togglePin(project),
+              icon: const Icon(Icons.push_pin_outlined, size: 18),
+              selectedIcon: const Icon(Icons.push_pin, size: 18),
+            ),
+      onTap: () => widget.onNavigate('project:${project.id}'),
+    );
+  }
+
+  /// 状態と、最後に動いてからの日数を1行で示す。
+  String projectStatusLine(HubProject project, DateTime now) {
+    final target = project.mergeTarget;
+    if (target != null) {
+      return '統合済み（統合先: ${repo.projects[target]?.title ?? target}）';
+    }
+    final days = project.daysSinceEvidence(now),
+        routine = project.daysSinceRoutine(now);
+    return [
+      project.lifecycleLabel +
+          (project.lifecycle == project.status ? '' : '（${project.status}）'),
+      days == null ? '最終根拠なし' : '最終根拠から$days日',
+      // 定例の回を完了しているプロジェクトは、止まっている日数をそこから数える。
+      if (routine != null) '定例の完了から$routine日',
+      if (project.stale(now)) '止まっている（$projectStaleDays日超）',
+    ].join(' · ');
+  }
+
+  /// プロジェクトをピン留めする、または外す（この端末の並びだけ。Vaultには書かない）。
+  Future<void> togglePin(HubProject project) async {
+    try {
+      await c.setPinned(project.id, !repo.isPinned(project.id));
+    } catch (e) {
+      if (mounted) notice(context, HubController.message(e));
+    }
+  }
+
+  Future<void> _reorderPins() => showDialog<void>(
+    context: context,
+    builder: (_) => PinOrderDialog(controller: c),
+  );
+
+  Future<void> _markAllSeen() async {
+    try {
+      await c.markAllSeen();
+    } catch (e) {
+      if (mounted) notice(context, HubController.message(e));
+    }
   }
 }

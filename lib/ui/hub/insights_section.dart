@@ -3,257 +3,262 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
+import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
+import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
 import '../dialogs/capture_dialog.dart';
+import '../look/buttons.dart';
+import '../look/icons.dart';
+import '../look/look.dart';
+import '../look/marks.dart';
+import '../look/phrase_text.dart';
+import '../look/selectable_phrase.dart';
 import '../notice.dart';
-import '../parts.dart';
 import '../save_checks.dart';
+import '../undo.dart';
+import 'columns.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
+import 'next_pane.dart';
+import 'next_row.dart' show nextDate;
+import 'action_add.dart' show canAddAction;
 
-/// ホームの「今週の気づき」と、気づきへの反応。
+/// 「今週の気づき」（本体が、たまったメモをAIでまとめて読み直した結果。未検証）と、その反応。
+///
+/// AIが書いた文なので、もとのメモを線でつないで出し、「AIの推測」と書く。
 extension HubInsights on HubViewState {
-  /// ホームの「今週の気づき」。本体の週次の統合が、たまったメモをまとめて読み直した結果（AI生成・未検証）。
-  /// 項目ごとに根拠のメモを開いて確かめられる。本体で無効のとき・結果がないときは何も出さない。
-  List<Widget> insightsHome() {
+  /// 「今日」に添える「今週の気づき」。1件ずつ出し、矢印でめくる。出すものがなければnull。[size]は見出しの大きさ。
+  Widget? insightPane({double? size}) {
     final insights = repo.insights;
-    if (insights == null) return const [];
-    final now = DateTime.now(),
-        items = insights.items,
-        age = insights.ageDays(now),
-        widgets = <Widget>[];
-    if (insights.failure != null) {
-      widgets.add(
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: NoticeBox(
-            '週次の統合（今週の気づき）の前回の実行が失敗しました（${insights.failure}）。${items.isEmpty ? '' : '前回までの気づきを表示しています。'}やり直し方は、VaultのHOME.mdの「失敗と競合」にあります。',
-            key: const Key('home-insights-failure'),
-          ),
-        ),
-      );
-    }
-    if (insights.recordProblems > 0) {
-      widgets.add(
-        const Padding(
-          padding: EdgeInsets.only(bottom: 12),
-          child: NoticeBox(
-            '週次の統合の記録に読めないものがあり、自動の実行が止まっています。VaultのHOME.mdの「失敗と競合」で場所を確認してください。',
-            key: Key('home-insights-records'),
-          ),
-        ),
-      );
-    }
-    if (items.isEmpty) {
-      // 項目はあるが、根拠のメモがまだこの端末に届いていない。
-      if (insights.waiting > 0) {
-        widgets.add(
-          Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: Text(
-              '今週の気づき: 根拠のメモがこの端末に届いていない${insights.waiting}件は、同期で届いてから表示します。',
-              key: const Key('home-insights-waiting'),
-              style: const TextStyle(fontSize: 12),
-            ),
-          ),
-        );
-      }
-      return widgets;
-    }
-    // たたんでいる間は、欄ごとに先頭の1件だけを出す。
-    final shownKeys = <String>{};
-    for (final section in insightSectionLabels.keys) {
-      final inSection = items.where((i) => i.section == section);
-      shownKeys.addAll(
-        (insightsExpanded ? inSection : inSection.take(1)).map((i) => i.key),
-      );
-    }
-    final hidden = items.length - shownKeys.length;
-    widgets.add(
-      Padding(
-        padding: const EdgeInsets.only(bottom: 20),
-        child: Card(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ListTile(
-                key: const Key('home-insights'),
-                leading: const Icon(Icons.auto_awesome_outlined),
-                title: Text('今週の気づき ${items.length}件'),
-                subtitle: Text(
-                  [
-                    '${hubToday(insights.createdAt)}に、たまったメモをAIがまとめて読み直した結果（AIの推定・未検証）',
-                    if (insights.mode == 'quiet') '新しいメモが少なかったので、以前のメモの見直しが中心',
-                    if (insights.stale(now)) '$age日前の結果',
-                    if (insights.waiting > 0)
-                      '根拠のメモが届いていない${insights.waiting}件は、届いてから表示',
-                  ].join(' · '),
-                ),
-              ),
-              // 1件ずつ線で区切り、欄の名前・本文・根拠・反応をその中にまとめる。
-              // 線がないと、反応のボタンが次の気づきの上に付いているように見えていた。
-              for (final section in insightSectionLabels.keys)
-                for (final (i, item)
-                    in items
-                        .where(
-                          (i) =>
-                              i.section == section && shownKeys.contains(i.key),
-                        )
-                        .indexed) ...[
-                  const Divider(height: 1, indent: 16, endIndent: 16),
-                  insightEntry(item, firstInSection: i == 0),
-                ],
-              if (hidden > 0 || insightsExpanded) ...[
-                const Divider(height: 1, indent: 16, endIndent: 16),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 4, 16, 4),
-                  child: TextButton(
-                    key: const Key('home-insights-more'),
-                    onPressed: () =>
-                        refresh(() => insightsExpanded = !insightsExpanded),
-                    child: Text(insightsExpanded ? 'たたむ' : 'ほか$hidden件を表示'),
-                  ),
-                ),
-              ] else
-                const SizedBox(height: 8),
-            ],
-          ),
-        ),
+    if (insights == null) return null;
+    final items = insights.items, notes = _insightNotes(insights);
+    if (items.isEmpty && notes.isEmpty) return null;
+    final look = HubLook.of(context),
+        at = items.isEmpty ? 0 : insightAt.clamp(0, items.length - 1);
+    Widget turn(String name, String label, HubIcons icon, int to) => IconButton(
+      key: Key('insight-$name'),
+      tooltip: label,
+      constraints: BoxConstraints.tightFor(
+        width: look.touch ? 48 : 28,
+        height: look.touch ? 48 : 28,
       ),
+      padding: EdgeInsets.zero,
+      onPressed: () => refresh(() => insightAt = to % items.length),
+      icon: HubIcon(icon, size: 16),
     );
-    return widgets;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        nextInset(
+          HubSection(
+            '今週の気づき',
+            key: const Key('today-insights'),
+            size: size,
+            note: items.isEmpty ? null : _insightOrigin(insights),
+            trailing: items.length < 2
+                ? null
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      turn('back', '前の気づき', HubIcons.back, at - 1),
+                      Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: look.touch ? 0 : 6,
+                        ),
+                        child: Text(
+                          '${at + 1} / ${items.length}',
+                          key: const Key('insight-at'),
+                          style: look.numberStyle,
+                        ),
+                      ),
+                      turn('next', '次の気づき', HubIcons.forward, at + 1),
+                    ],
+                  ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        for (final note in notes) nextInset(note),
+        if (items.isNotEmpty) nextInset(insightEntry(items[at])),
+      ],
+    );
   }
 
-  /// 今週の気づきの項目へ反応を付ける（同じ反応をもう一度押すと外す）。
-  Future<void> reactToInsight(
-    String runId,
-    InsightItem item,
-    String reaction,
-  ) async {
-    try {
-      final result = await c.requestInsightReaction(runId, item.key, reaction);
-      if (mounted && !result.saved) {
-        notice(context, '保存結果を確認できません。保存と反映から同じ操作を確認してください。');
-      }
-    } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
-    }
+  /// 週次レビューの「今週の気づき」。全部を並べる。
+  List<Widget> insightList() {
+    final insights = repo.insights;
+    if (insights == null) return const [];
+    final look = HubLook.of(context), items = insights.items;
+    return [
+      ..._insightNotes(insights),
+      if (items.isNotEmpty) ...[
+        HubSection(
+          '今週の気づき',
+          key: const Key('weekly-insights'),
+          count: items.length,
+          note: _insightOrigin(insights),
+        ),
+        if (insights.mode == 'quiet')
+          PhraseText('新しいメモが少なかったので、以前のメモの見直しが中心です。', style: look.noteStyle),
+        for (final item in items)
+          Container(
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: look.line)),
+            ),
+            margin: const EdgeInsets.only(top: 10),
+            padding: const EdgeInsets.only(top: 14),
+            child: insightEntry(item, section: true),
+          ),
+      ],
+    ];
+  }
+
+  /// 気づきの出どころ（「AIの推測・12/27」）。間隔を過ぎても新しいものが届いていなければ、何日前かも添える。
+  String _insightOrigin(Insights insights) {
+    final now = DateTime.now(), at = insights.createdAt;
+    return [
+      'AIの推測',
+      if (at != null) nextDate(hubToday(at), hubToday(now), weekday: false),
+      if (insights.stale(now)) '${insights.ageDays(now)}日前',
+    ].join('・');
+  }
+
+  /// 失敗と、もとのメモが届いていない気づきの知らせ。
+  List<Widget> _insightNotes(Insights insights) {
+    final look = HubLook.of(context);
+    Widget failed(Key key, String text) => Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: HubNote(
+        key: key,
+        late: true,
+        children: [
+          PhraseText(text, style: look.noteStyle.copyWith(color: look.ink)),
+        ],
+      ),
+    );
+    return [
+      if (insights.failure != null)
+        failed(
+          const Key('insights-failure'),
+          'AIが今週のメモをまとめるのに失敗しました（${insights.failure}）。${insights.items.isEmpty ? '' : '前の気づきを出しています。'}やり直し方は、VaultのHOME.mdの「失敗と競合」にあります。',
+        ),
+      if (insights.recordProblems > 0)
+        failed(
+          const Key('insights-records'),
+          '気づきの記録に読めないものがあり、自動のまとめが止まっています。VaultのHOME.mdの「失敗と競合」で場所を確認してください。',
+        ),
+      if (insights.waiting > 0)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: PhraseText(
+            '気づき${insights.waiting}件は、もとのメモがこの端末に届いてから出します。',
+            key: const Key('insights-waiting'),
+            style: look.noteStyle,
+          ),
+        ),
+    ];
   }
 
   /// 今週の気づきの1件。本文はAIが書いたもので、そのまま文字として出す（Markdownとして解釈しない）。
-  /// 反応（役に立った・的外れ）を付けられ、問いと止まっている意図には答えられる。
-  Widget insightEntry(InsightItem item, {bool firstInSection = false}) {
-    // 反応と答えに対応していない本体には、依頼を出さない。
-    final runId = repo.insights?.feedback == true ? repo.insights?.runId : null;
+  /// 反応（役に立った・的外れ）を付けられ、問いと止まっている意図には答えられる。[section]なら、欄の名前も出す。
+  Widget insightEntry(InsightItem item, {bool section = false}) {
+    final look = HubLook.of(context),
+        // 反応と答えに対応していない本体には、依頼を出さない。
+        runId = repo.insights?.feedback == true
+            ? repo.insights?.runId
+            : null;
     final (:reaction, :pending) = repo.insightReactionOf(item);
-    final theme = Theme.of(context);
-    // 根拠・答えのメモへのリンクは、本文の下に小さく並べる。
-    Widget memoLink(Key key, IconData icon, String label, String inputId) =>
-        sourceLink(
-          context,
-          key: key,
-          icon: icon,
-          label: label,
-          onPressed: () {
-            final record = repo.inputRecord(inputId);
-            if (record != null) open(record.id);
-          },
-        );
-    Widget links(String label, List<Widget> children) => Wrap(
-      spacing: 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(right: 2),
-          child: Text(label, style: theme.textTheme.bodySmall),
-        ),
-        ...children,
-      ],
+    Widget answer(String value) => HubLink(
+      insightReactionLabels[value]!,
+      key: Key('insight-$value-${item.key}'),
+      color: reaction == value ? look.acc : null,
+      semanticLabel:
+          '${insightReactionLabels[value]!}${reaction == value ? '（選んでいます。もう一度押すと外します）' : ''}',
+      onPressed: busy
+          ? null
+          : () => reactToInsight(
+              runId!,
+              item,
+              reaction == value ? 'none' : value,
+            ),
     );
-    return Padding(
-      key: Key('home-insight-${item.key}'),
-      padding: const EdgeInsets.fromLTRB(18, 14, 14, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 欄の名前は各件の頭に付ける（たたんだ欄を開いても、どの欄の気づきかが分かる）。
-          Text(
-            insightSectionLabels[item.section] ?? item.section,
-            key: firstInSection ? Key('home-insights-${item.section}') : null,
-            style: theme.textTheme.labelMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: theme.colorScheme.primary,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(item.text, style: const TextStyle(height: 1.6)),
-          if (item.firstStep != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                '最初の一歩: ${item.firstStep}',
-                style: const TextStyle(fontSize: 13, height: 1.6),
-              ),
-            ),
-          const SizedBox(height: 4),
-          links('根拠', [
-            for (final source in item.sources)
-              memoLink(
-                Key('home-insight-source-${item.key}-${source.inputId}'),
-                Icons.article_outlined,
-                '${hubToday(source.at)}のメモ${source.corrected ? '（編集済み）' : ''}',
-                source.inputId,
-              ),
-          ]),
-          if (item.answers.isNotEmpty)
-            links('答え', [
-              for (final answer in item.answers)
-                memoLink(
-                  Key('home-insight-answered-${item.key}-${answer.inputId}'),
-                  Icons.chat_bubble_outline,
-                  '${hubToday(answer.at)}のメモ',
-                  answer.inputId,
+    return Column(
+      key: Key('insight-${item.key}'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SourceThread(
+          mark: const AiMark(),
+          head: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (section)
+                Text(
+                  insightSectionLabels[item.section] ?? item.section,
+                  style: look.noteStyle,
                 ),
-            ]),
-          // 反応と答えるは、根拠の下にこの気づきへの操作としてまとめる。
-          if (runId != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: rowActions(
-                context,
+              Semantics(
+                liveRegion: true,
+                child: SelectablePhrase(
+                  item.text,
+                  style: look.bodyStyle.copyWith(
+                    fontSize: look.row,
+                    height: 1.75,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          sources: [
+            for (final source in item.sources)
+              if (nextSource(source.inputId, item: item.text) case final memo?)
+                sourceView(
+                  memo,
+                  key: Key('insight-source-${item.key}-${source.inputId}'),
+                ),
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.only(left: 32),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (item.firstStep case final step?) ...[
+                const SizedBox(height: 14),
+                Text('最初の一歩', style: look.noteStyle),
+                PhraseText(step, style: look.bodyStyle),
+                if (canAddAction(c) &&
+                    repo.intakeFeatures.unassignedActions &&
+                    validActionText(step))
+                  HubLink(
+                    'やることにする',
+                    key: Key('insight-step-${item.key}'),
+                    onPressed: busy ? null : () => _takeStep(step),
+                  ),
+              ],
+              if (item.answers.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text('自分の答え', style: look.noteStyle),
+                for (final answer in item.answers)
+                  if (nextSource(answer.inputId) case final memo?)
+                    sourceView(
+                      memo,
+                      key: Key(
+                        'insight-answered-${item.key}-${answer.inputId}',
+                      ),
+                      name: '自分の答え',
+                    ),
+              ],
+              if (runId != null) ...[
+                SizedBox(height: look.touch ? 4 : 12),
                 Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+                  spacing: 24,
+                  runSpacing: 4,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    for (final value in const ['useful', 'off-target'])
-                      ChoiceChip(
-                        key: Key('home-insight-$value-${item.key}'),
-                        label: Text(insightReactionLabels[value]!),
-                        avatar: Icon(
-                          value == 'useful'
-                              ? Icons.thumb_up_alt_outlined
-                              : Icons.thumb_down_alt_outlined,
-                          size: 14,
-                        ),
-                        labelStyle: const TextStyle(fontSize: 12.5),
-                        // 印と文字の間を詰める（既定では印の後ろが広く空く）。
-                        labelPadding: const EdgeInsets.only(left: 2, right: 6),
-                        visualDensity: VisualDensity.compact,
-                        selected: reaction == value,
-                        tooltip: reaction == value ? 'もう一度押すと反応を外します' : null,
-                        onSelected: busy
-                            ? null
-                            : (_) => reactToInsight(
-                                runId,
-                                item,
-                                reaction == value ? 'none' : value,
-                              ),
-                      ),
                     if (insightAnswerSections.contains(item.section))
-                      TextButton.icon(
-                        key: Key('home-insight-answer-${item.key}'),
+                      HubLink(
+                        '答える',
+                        key: Key('insight-answer-${item.key}'),
                         onPressed: busy
                             ? null
                             : () => showCapture(
@@ -266,21 +271,56 @@ extension HubInsights on HubViewState {
                                   question: item.text,
                                 ),
                               ),
-                        icon: const Icon(Icons.edit_note, size: 18),
-                        label: const Text('答える'),
                       ),
+                    answer('useful'),
+                    answer('off-target'),
                     if (pending)
                       Text(
                         '反映待ち',
-                        key: Key('home-insight-pending-${item.key}'),
-                        style: theme.textTheme.bodySmall,
+                        key: Key('insight-pending-${item.key}'),
+                        style: look.noteStyle,
                       ),
                   ],
                 ),
-              ),
-            ),
-        ],
-      ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
+  }
+
+  /// 気づきに付いた最初の一歩を、プロジェクト未定の次の一手として足す。
+  Future<void> _takeStep(String step) async {
+    try {
+      final texts = await checkSecretLinesBeforeSave(context, [
+        step,
+      ], secrets: repo.secretPolicy);
+      if (!mounted || texts == null) return;
+      final result = await c.requestActions(unassignedScope, texts);
+      if (!mounted) return;
+      requestNotice(
+        context,
+        c,
+        result.last,
+        '「${clip(texts.single, 40)}」を、やることにしました。',
+      );
+    } catch (e) {
+      if (mounted) notice(context, HubController.message(e));
+    }
+  }
+
+  /// 今週の気づきの項目へ反応を付ける（同じ反応をもう一度押すと外す）。
+  Future<void> reactToInsight(
+    String runId,
+    InsightItem item,
+    String reaction,
+  ) async {
+    try {
+      final result = await c.requestInsightReaction(runId, item.key, reaction);
+      if (mounted && !result.saved) notice(context, unsavedNotice);
+    } catch (e) {
+      if (mounted) notice(context, HubController.message(e));
+    }
   }
 }
