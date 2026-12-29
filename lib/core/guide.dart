@@ -80,6 +80,7 @@ final guideNeeds = <String, bool Function(IntakeFeatures)>{
   'contexts': (f) => f.contexts,
   'continues': (f) => f.continues,
   'dayClose': (f) => f.dayClose,
+  'decided': (f) => f.decided,
   'decisionChecks': (f) => f.decisionChecks,
   'decisions': (f) => f.decisions,
   'delegation': (f) => f.delegation,

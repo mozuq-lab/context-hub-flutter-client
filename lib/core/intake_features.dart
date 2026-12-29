@@ -70,6 +70,7 @@ class IntakeFeatures {
     this.delegationLimits,
     this.questionLimits,
     this.optionsLimits,
+    this.decidedLimits,
     this.decisionCheckLimits,
     this.decisionsListed,
     this.periodReview,
@@ -387,6 +388,13 @@ class IntakeFeatures {
   /// 未解決に選択肢を並べ（item-options）、選んだ選択肢と理由を添えて解決にできる（item-resolutionのchosen）。
   bool get options =>
       operations.contains('item-options') && optionsLimits != null;
+
+  /// 選択肢を使わずに書く、決めたことと理由の文字数の上限（`item_decided`）。対応前の本体はnull。
+  final ({int maxChars, int reasonMaxChars})? decidedLimits;
+
+  /// プロジェクトの未解決を、決めたことと理由を書いて解決にできる（item-resolutionの`decided`）。
+  bool get decided =>
+      operations.contains('item-resolution') && decidedLimits != null;
 
   /// 決めたことの答え合わせの上限（`item_decision_checks`: ひとことの文字数・既定の候補の月数・付けられる日数・並べる件数・詳細に添える件数）。対応前の本体はnull。
   final DecisionCheckLimits? decisionCheckLimits;
@@ -777,6 +785,12 @@ class IntakeFeatures {
               reasonMaxChars: reason,
               undecidedDays: undecided,
             ),
+          _ => null,
+        },
+        decidedLimits: switch (m['item_decided']) {
+          {'max_chars': final int max, 'reason_max_chars': final int reason}
+              when max >= 1 && reason >= 1 =>
+            (maxChars: max, reasonMaxChars: reason),
           _ => null,
         },
         decisionCheckLimits: switch (m['item_decision_checks']) {

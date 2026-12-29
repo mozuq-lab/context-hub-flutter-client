@@ -27,7 +27,7 @@ class ItemEvent {
 /// 項目の印・報告の記録1件（種類・作成日時・本文）。
 typedef _ItemRecord = ({String kind, DateTime at, Map<String, dynamic> j});
 
-/// 選択肢から決めた解決（選んだ案・理由・見送った案）。
+/// 決めたこと（選んだ案か自分で書いた文・理由・見送った案）。
 typedef ResolvedDecision = ({
   String chosen,
   String? reason,
@@ -96,9 +96,26 @@ extension HubRepositoryItemDetail on HubRepository {
     return out;
   }
 
-  /// 選択肢から決めた解決の記録（解決の記録IDで引く。本体のdecisionsByResolutionと同じ）。
+  /// 決めたこと（解決の記録IDで引く。本体のdecisionsByResolutionと同じ）。選択肢から決めた記録と、
+  /// 解決の記録に本人が書いた決めたこと（`decided`。見送った案は、そのとき並んでいた選択肢）を合わせる。
   Map<String, ResolvedDecision> _readResolutionDecisions() {
     final decisions = <String, ResolvedDecision>{};
+    for (final r in _itemRecords) {
+      if (r.kind != 'resolution') continue;
+      final d = r.j['decided'];
+      if (r.j['action'] != 'resolve' || d is! Map || d['text'] is! String) {
+        continue;
+      }
+      decisions[r.j['id'] as String] = (
+        chosen: d['text'] as String,
+        reason: d['reason'] is String ? d['reason'] as String : null,
+        others: [
+          if (d['passed'] is List)
+            for (final x in d['passed'] as List)
+              if (x is String) x,
+        ],
+      );
+    }
     for (final r in _itemRecords) {
       final d = r.j['decision'], o = r.j['options'];
       if (r.kind != 'options' || d is! Map || o is! Map || o['list'] is! List) {

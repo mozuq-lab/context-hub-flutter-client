@@ -105,7 +105,7 @@ class DecisionCheckView {
   /// 今の置き場（統合したプロジェクトは統合先）と、そこでの項目キー。
   final String scope, itemKey;
 
-  /// 解決した日（日本時間）と、選択肢から決めたときの選んだ名前、答えた日（よかった・まずかったのとき）。
+  /// 解決した日（日本時間）と、残した決めたこと（選んだ案の名前か、自分で書いた文）、答えた日（よかった・まずかったのとき）。
   final String resolvedOn;
   final String? chosen, answeredOn;
 

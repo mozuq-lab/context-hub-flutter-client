@@ -16,10 +16,13 @@ final _itemResolutionKind = _IntakeKind(
             : !m.containsKey('reason') &&
                   !m.containsKey('note') &&
                   !m.containsKey('not_doing_line')) &&
-        // 選択肢から決めて解決にするときの、選んだ選択肢の名前と理由（解決のときだけ）。
-        (m.containsKey('chosen')
+        // 決めて解決にするときの、選んだ選択肢の名前か自分で書いた決めたこと（どちらか1つ）と、理由（解決のときだけ）。
+        (m.containsKey('chosen') || m.containsKey('decided')
             ? m['action'] == 'resolve' &&
-                  validOptionText(m['chosen'], 1000) &&
+                  !(m.containsKey('chosen') && m.containsKey('decided')) &&
+                  (m.containsKey('chosen')
+                      ? validOptionText(m['chosen'], 1000)
+                      : validDecidedText(m['decided'], 1000)) &&
                   (!m.containsKey('decision_reason') ||
                       validOptionText(m['decision_reason'], 1000))
             : !m.containsKey('decision_reason')) &&
@@ -30,8 +33,8 @@ final _itemResolutionKind = _IntakeKind(
   title: (repo, read) {
     final m = read.m;
     final check = m['check_on'] is String ? '（答え合わせ ${m['check_on']}）' : '';
-    if (m['chosen'] is String) {
-      return '「${m['chosen']}」に決めた報告$check: ${repo._itemTitle(m['project_id'], m['item_key'])}';
+    if (m['chosen'] ?? m['decided'] case final String what) {
+      return '「$what」に決めた報告$check: ${repo._itemTitle(m['project_id'], m['item_key'])}';
     }
     if (check.isNotEmpty) {
       return '決まった報告$check: ${repo._itemTitle(m['project_id'], m['item_key'])}';
@@ -58,6 +61,7 @@ final _itemResolutionKind = _IntakeKind(
   // 完了だけの報告は文を持たない。決めた理由・外した理由は、消えると書き直しになる。
   words: (m, _) => _wordsIn(m, const [
     'chosen',
+    'decided',
     'decision_reason',
     'note',
     'not_doing_line',

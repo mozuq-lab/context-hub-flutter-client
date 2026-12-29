@@ -646,6 +646,15 @@ bool validOptionText(Object? value, int max) =>
     value.trim() == value &&
     !RegExp(r'[\x00-\x1f\x7f-\x9f\u2028\u2029]').hasMatch(value);
 
+/// 本体と同じ、選択肢を使わずに本人が書く決めたことの文字数の上限（DECIDED_CHARS）。本体の一覧（`item_decided`）が優先する。
+const decidedChars = 100;
+
+/// 本体と同じ、本人が書く決めたこと: 1行・前後に空白なし・1〜[max]文字。文字数はコードポイントで数える（絵文字1つは1文字）。
+bool validDecidedText(Object? value, [int max = decidedChars]) =>
+    value is String &&
+    value.runes.length <= max &&
+    validOptionText(value, value.length);
+
 /// 本体と同じ、送れる選択肢の並びか（数・各欄・名前の重なり）。
 bool validOptionList(
   List<ItemOption> list, {
@@ -667,7 +676,7 @@ bool validOptionList(
 /// 本体のNOWの行末と同じ、選択肢の表示（中身は含めない）。
 String optionsLabel(NowItemRef item) => '選択肢${item.options.length}個';
 
-/// 本体の経緯と同じ、選択肢から決めた解決の文（「「直接渡す」にした（理由: …）。見送った案: …」）。
+/// 本体の経緯と同じ、決めたことの文（「「直接渡す」にした（理由: …）。見送った案: …」）。選択肢から決めたときも、自分で書いたときも同じ。
 String decisionLabel(String chosen, String? reason, List<String> others) =>
     '「$chosen」にした${reason != null ? '（理由: $reason）' : ''}${others.isNotEmpty ? '。見送った案: ${others.join('・')}' : ''}';
 

@@ -4,6 +4,7 @@ part of '../controller.dart';
 extension HubControllerItemRequests on HubController {
   /// NOWの項目を完了・解決（resolve）、誤りとして外す（exclude）、または未解決へ戻す（reopen）報告を保存する。
   /// 誤りとして外すときは理由（[exclusionReasons]）を付け、一言（[note]）は任意。
+  /// 何に決めたかは、並べた選択肢の名前（[chosen]）か、自分で書いた文（[decided]）のどちらか1つで残す。理由（[decisionReason]）は任意。
   Future<CaptureResult> requestItemResolution(
     String projectId,
     String itemKey,
@@ -12,6 +13,7 @@ extension HubControllerItemRequests on HubController {
     String? note,
     String? notDoingLine,
     String? chosen,
+    String? decided,
     String? decisionReason,
     String? checkOn,
     DecisionRepeat? keeping,
@@ -25,7 +27,9 @@ extension HubControllerItemRequests on HubController {
     if (!validExclusionLine(exclude ? reason : null, notDoingLine)) {
       throw StateError('外す理由と、当たるやらないことの行を確認してください。');
     }
-    if (chosen == null ? decisionReason != null : action != 'resolve') {
+    if (chosen == null && decided == null
+        ? decisionReason != null
+        : action != 'resolve' || chosen != null && decided != null) {
       throw StateError('項目と操作を確認してください。');
     }
     if (!['resolve', 'reopen', 'exclude'].contains(action) ||
@@ -117,6 +121,24 @@ extension HubControllerItemRequests on HubController {
           }
           reasonMax = limit;
         }
+        if (decided != null) {
+          final limits = parsed.intakeFeatures.decidedLimits;
+          if (!parsed.intakeFeatures.decided || limits == null) {
+            throw StateError('Mac miniの本体が、決めたことを書いて残すことに対応していません。本体を更新してください。');
+          }
+          // 書けるのは、プロジェクトの「まだ決めていないこと」だけ（本体と同じ）。
+          if (unassigned || found.section != 'open') {
+            throw StateError('決めたことを書けるのは、プロジェクトの「まだ決めていないこと」だけです。');
+          }
+          if (!validDecidedText(decided, limits.maxChars)) {
+            throw StateError('決めたことは${limits.maxChars}文字までの1行で入力してください。');
+          }
+          if (decisionReason != null &&
+              !validOptionText(decisionReason, limits.reasonMaxChars)) {
+            throw StateError('理由は${limits.reasonMaxChars}文字までの1行で入力してください。');
+          }
+          reasonMax = limits.reasonMaxChars;
+        }
         if (checkOn != null) {
           final limits = parsed.intakeFeatures.decisionCheckLimits;
           if (!parsed.intakeFeatures.decisionChecks || limits == null) {
@@ -131,8 +153,12 @@ extension HubControllerItemRequests on HubController {
         }
         item = found;
         // 最新の解決・再開記録を含め、解決→再開→解決のように同じ操作を繰り返しても過去の操作と混ざらないようにする。
-        // 外す操作は理由と一言も含め、内容を変えた依頼を同じ操作として扱わない。選択肢から決めるときは選んだ名前と理由も含める。
-        return 'item/$projectId/$itemKey/$action/${parsed.latestResolutionIdFor(itemKey) ?? '-'}${exclude ? '/${digest('$reason\n${note ?? ''}${notDoingLine == null ? '' : '\n$notDoingLine'}')}' : ''}${chosen != null ? '/${digest(jsonEncode([chosen, decisionReason])).substring(0, 16)}' : ''}${checkOn != null ? '/check:$checkOn' : ''}';
+        // 外す操作は理由と一言も含め、内容を変えた依頼を同じ操作として扱わない。決めるときは選んだ名前か書いた文と、理由も含める。
+        return 'item/$projectId/$itemKey/$action/${parsed.latestResolutionIdFor(itemKey) ?? '-'}${exclude ? '/${digest('$reason\n${note ?? ''}${notDoingLine == null ? '' : '\n$notDoingLine'}')}' : ''}${chosen != null
+            ? '/${digest(jsonEncode([chosen, decisionReason])).substring(0, 16)}'
+            : decided != null
+            ? '/decided:${digest(jsonEncode([decided, decisionReason])).substring(0, 16)}'
+            : ''}${checkOn != null ? '/check:$checkOn' : ''}';
       },
       (service, parsed, operation) => service.saveItemResolution(
         operation,
@@ -143,6 +169,7 @@ extension HubControllerItemRequests on HubController {
         note: note,
         notDoingLine: notDoingLine,
         chosen: chosen,
+        decided: decided,
         decisionReason: decisionReason,
         reasonMaxChars: reasonMax,
         checkOn: checkOn,

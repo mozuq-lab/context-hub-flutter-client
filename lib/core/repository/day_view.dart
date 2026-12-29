@@ -80,7 +80,7 @@ class DoneItem {
   /// 今の項目一覧にある項目（詳細を開ける）。一覧にない・完了ではなくなっていればnull。
   final NowItemRef? item;
 
-  /// 選択肢から決めた未解決なら、選んだ案と理由。
+  /// 何に決めたかを残した未解決なら、決めたこと（選んだ案か自分で書いた文）と理由。
   final ResolvedDecision? decision;
 
   /// 欄と片付け方の見出し（本体の検索と同じ言い方）。
@@ -93,7 +93,7 @@ class DoneItem {
   /// 画面に出す、片付け方。
   String get how => section == 'next' ? '次の一手を完了' : '問いが決まった';
 
-  /// 検索の対象にする本文（本体のdoneItemTextと同じく、見出し・項目の本文と、選択肢から決めたなら選んだ案・理由・見送った案）。
+  /// 検索の対象にする本文（本体のdoneItemTextと同じく、見出し・項目の本文と、残した決めたこと・理由・見送った案）。
   String get searchText => decision == null
       ? '$heading: $text'
       : '$heading: $text\n${decisionLabel(decision!.chosen, decision!.reason, decision!.others)}';
