@@ -6,11 +6,15 @@ import '../storage/capture_service.dart'
     show CaptureResult, intakeArchiveMinDays;
 
 /// 保存を確かめられなかったときの案内。Inputに依頼のファイルがないと確かめられたときは、同じ操作の確認では進まないので、
-/// その操作を破棄して（書いた内容は残して）送り直せることを伝える。
-String uncertainSaveText(CaptureResult result, {DateTime? now}) =>
-    !result.missing
+/// その操作を破棄して（書いた内容は残して）送り直せることを伝える。[kept]は、書いた内容がこの画面に残っているか。
+String uncertainSaveText(
+  CaptureResult result, {
+  DateTime? now,
+  bool kept = true,
+}) => !result.missing
     ? '保存できたか確かめられていません。送り直さずに、同じ操作を確認してください。'
-    : '${unsavedReason(result, now: now)}「この操作を破棄する」を押すと、書いた内容を残したまま、新しい操作として送り直せます。';
+    : '${unsavedReason(result, now: now)}'
+          '${kept ? '「この操作を破棄する」を押すと、書いた内容を残したまま、新しい操作として送り直せます。' : '「この操作を破棄する」を押すと、もう一度書けます（前に書いた内容は、この端末に残っていません）。'}';
 
 /// Inputに依頼のファイルがない操作の説明。受け付けた依頼をMac miniがまとめて片付けるほど古い操作は、届いていないと言い切らない。
 String unsavedReason(CaptureResult result, {DateTime? now}) =>

@@ -92,7 +92,7 @@ extension _CaptureAttachments on _CaptureDialogState {
             padding: const EdgeInsets.only(top: 8),
             child: NoticeBox(
               name == widget.refused?.fileName
-                  ? '前の依頼に添えたファイル（$name）は、引き継げません。添える場合は選び直してください。選び直さずに送ると、前の依頼は、ファイルと一緒に残ります。'
+                  ? '前の依頼に添えたファイル（$name）は、引き継げません。添える場合は、元のファイルを選び直してください。選び直さずに送ると、前の依頼は、片付けずに残します。'
                   : '書きかけで選んでいたファイル（$name）は戻せません。添える場合は選び直してください。',
               key: const Key('capture-attachment-lost'),
             ),

@@ -185,6 +185,12 @@ class _CaptureDialogState extends State<CaptureDialog> {
   /// 書き直すメモか、戻した書きかけで選んでいた、いまは選べない日付。
   String? _lostDate;
 
+  /// 書きかけで選んでいたプロジェクトが、なくなった。
+  bool _lostProject = false;
+
+  /// 書きかけを残さない設定で書いたものを、「反映待ち」で破棄した後に開いたか。
+  bool _lostWords = false;
+
   /// 前に開いたときに、もう保存してあった書き直し。
   bool _sentBefore = false;
 
@@ -273,6 +279,7 @@ class _CaptureDialogState extends State<CaptureDialog> {
       final resolved = repo.resolveProject(id);
       if (repo.projects[resolved]?.merged == false) project = resolved;
     }
+    _lostProject = _lostWords = false;
     happenedOn = _lostDate = null;
     reference = research != null && _canReference;
     referenceTitle.text = research != null && reference

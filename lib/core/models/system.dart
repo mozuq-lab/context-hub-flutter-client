@@ -137,6 +137,7 @@ class RefusedMemo {
   final String requestId, text;
 
   /// 選んでいたプロジェクト・いつのことか・資料の名前・添えていたファイルの名前（選んでいなければnull）。
+  /// 日付を選んでいないメモを、書いた日より後に書き直すときは、書いた日のこととする（送り直した日のことにしない）。
   final String? project, happenedOn, referenceTitle, fileName;
   final bool reference;
 }

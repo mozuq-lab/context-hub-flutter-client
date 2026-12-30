@@ -57,6 +57,18 @@ Future<bool> withdrawAll(
   undone: undone,
 );
 
+/// 受け付けられなかった依頼[requests]に、「書き直す」で書いた、まだ保存できていない文が端末に残っているか。
+Future<bool> _rewriting(HubController c, List<IntakeStatus> requests) async {
+  for (final status in requests) {
+    final key = c.draftKey(refused: status.id),
+        draft = key == null ? null : await c.drafts.read(key);
+    if (draft == null || draft.text.isEmpty) continue;
+    final op = draft.operationId;
+    if (op == null || await c.operationState(op) != 'saved') return true;
+  }
+  return false;
+}
+
 Future<bool> _withdraw(
   BuildContext context,
   HubController c,
@@ -73,6 +85,9 @@ Future<bool> _withdraw(
   final vault = c.location?.identity;
   final refused = requests.every(_refused);
   if (listed || undone == null && requests.any((s) => s.written)) {
+    // 書き直しかけの文は、前の依頼と一緒に消える。
+    final rewriting = refused && await _rewriting(c, requests);
+    if (!root.mounted) return false;
     final yes = await showDialog<bool>(
       context: root,
       builder: (dialog) => HubAlertDialog(
@@ -83,6 +98,7 @@ Future<bool> _withdraw(
           child: Text(
             refused
                 ? '$about\n\nこの依頼は、受け付けられませんでした。片付けると、書いた文や添えたファイルも消えます。'
+                      '${rewriting ? '「書き直す」で書きかけた文も消えます。' : ''}'
                 : listed
                 ? '$about\n\nこの端末が保存した依頼のファイル（添えたファイルを含む）を消します。同期で削除がMac miniへ伝わる前に受け付けられた場合は間に合わず、「取り消した依頼」にそう示します。'
                 : '$about\n\n書いた文や添えたファイルも消えます。先にMac miniが受け取っていたときは取り消せず、「反映待ち」でお知らせします。',

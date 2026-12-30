@@ -56,12 +56,31 @@ Map<String, String> _backdate(Map<String, String> files, int days) => {
   }),
 };
 
-/// 受け付けられなかったメモ[body]のカードを、「確認」に出す。
+/// 本体が、依頼の欄[fields]に対応していないことにする。
+Map<String, String> _without(Map<String, String> files, List<String> fields) {
+  final features =
+      jsonDecode(files[intakeFeaturesPath]!) as Map<String, dynamic>;
+  return {
+    ...files,
+    intakeFeaturesPath: jsonEncode({
+      ...features,
+      'capture_fields': [
+        for (final f in features['capture_fields'] as List)
+          if (!fields.contains(f)) f,
+      ],
+    }),
+  };
+}
+
+/// 受け付けられなかったメモ[body]のカードを、「確認」に出す。[daysAgo]日前に書いたことにできる。
 Future<(HubController, _FileAccess, String)> _start(
   WidgetTester t, {
   String body = '会場の下見に行く。昼からでも間に合う。',
   String? happenedOn,
+  String? title,
   bool file = false,
+  String project = 'context-hub',
+  int daysAgo = 0,
 }) async {
   t.view.physicalSize = const Size(1280, 2000);
   t.view.devicePixelRatio = 1;
@@ -83,17 +102,33 @@ Future<(HubController, _FileAccess, String)> _start(
   await t.pumpAndSettle();
   await openPage(t, 'review');
   await settleRows(t);
+  const op = '0b9f5c1e-6c0a-4a52-9a35-3b1d2a7f0c41';
   final sent = await c.save(
     CaptureDraft(
-      operationId: '0b9f5c1e-6c0a-4a52-9a35-3b1d2a7f0c41',
+      operationId: op,
       text: body,
-      project: 'context-hub',
+      project: project,
       happenedOn: happenedOn,
-      reference: file,
+      reference: file || title != null,
+      referenceTitle: title,
       attachment: file ? const PickedAttachment('t0', '案内.pdf', 1500) : null,
       attachmentMaxBytes: 1 << 20,
     ),
   );
+  if (daysAgo > 0) {
+    final at = DateTime.now()
+            .toUtc()
+            .subtract(Duration(days: daysAgo))
+            .toIso8601String(),
+        doc = parseMarkdown(access.requests[sent.requestId]!),
+        raw = encodePacket({...doc.meta, 'occurred_at': at}, doc.body);
+    access.requests[sent.requestId] = raw;
+    access.states['$op.json'] = jsonEncode({
+      ...jsonDecode(access.states['$op.json']!) as Map<String, dynamic>,
+      'rawHash': digest(raw),
+      'occurredAt': at,
+    });
+  }
   access.refuse(sent.requestId);
   await c.reload();
   await settleCard(t);
@@ -113,6 +148,37 @@ Future<void> _close(WidgetTester t) async {
 
 String _typed(WidgetTester t) =>
     t.widget<TextField>(at('memo-text')).controller!.text;
+
+/// 画面の[key]に出ている知らせ。
+String _notice(WidgetTester t, String key) => t
+    .widgetList<Text>(find.descendant(of: at(key), matching: find.byType(Text)))
+    .map((w) => w.data)
+    .join();
+
+/// 保存できたか確かめられないまま閉じる。
+Future<void> _uncertain(WidgetTester t, _FileAccess access) async {
+  access.full = true;
+  await press(t, at('save-memo'));
+  await settleRows(t);
+  await _close(t);
+  access.full = false;
+}
+
+/// 保存して閉じ、送った依頼の先頭の項目を返す。
+Future<Map<String, dynamic>> _send(
+  WidgetTester t,
+  _FileAccess access,
+  String id,
+) async {
+  await press(t, at('save-memo'));
+  await settleRows(t);
+  await t.tap(find.text('閉じる'));
+  await settleCard(t);
+  final (key: _, :value) = access.requests.entries
+      .map((e) => (key: e.key, value: e.value))
+      .singleWhere((e) => e.key != id);
+  return parseMarkdown(value).meta;
+}
 
 /// 保存できていない操作を破棄する。
 Future<void> _discard(WidgetTester t) async {
@@ -189,7 +255,7 @@ void main() {
     expect(at('draft-use-$draftId'), findsOneWidget);
   });
 
-  testWidgets('ファイルを添えた依頼は、選び直さずに書き直したら、ファイルごと残す', (t) async {
+  testWidgets('ファイルを添えた依頼は、選び直さずに書き直したら、片付けずに残す', (t) async {
     final (_, access, id) = await _start(t, file: true);
     expect(parseMarkdown(access.requests[id]!).meta['attachment'], isNotNull);
     await _open(t);
@@ -208,7 +274,7 @@ void main() {
     await settleCard(t);
     expect(access.requests, hasLength(2));
     expect(access.requests, contains(id));
-    expect(noticeText(t), contains('添えたファイル（案内.pdf）があるので残しています'));
+    expect(noticeText(t), contains('添えていたファイル（案内.pdf）を選び直していないので、前の依頼は残しています'));
     expect(said('書き直して送った'), findsOneWidget);
     // もう一度開くと、前の依頼の文から書ける。
     await _open(t);
@@ -274,6 +340,179 @@ void main() {
     expect(access.requests.keys, [id]);
   });
 
+  for (final (name, elsewhere) in const [('この画面で', false), ('「反映待ち」で', true)]) {
+    testWidgets('書きかけを残さない設定で、開き直して$name破棄したら、前の依頼の内容に戻し、直した内容が残っていないと示す', (
+      t,
+    ) async {
+      final day = addScheduleDays(hubToday(), -3);
+      final (c, access, id) = await _start(t, happenedOn: day, title: '下見の案内');
+      await c.drafts.setEnabled(false);
+      await _open(t);
+      await t.enterText(at('memo-text'), '会場の下見に行く。朝から。');
+      await t.enterText(at('capture-reference-title'), '新しい案内');
+      await press(t, at('memo-happened-today'));
+      await press(t, find.byType(DropdownButtonFormField<String>));
+      await t.tap(find.text('庭の手入れ').last);
+      await settleRows(t);
+      await _uncertain(t, access);
+      if (elsewhere) {
+        await c.discardPending(c.pending.single.operationId);
+        await t.pumpAndSettle();
+      }
+      await _open(t);
+      if (!elsewhere) {
+        // 確かめている間は、残っていないものを、残っているようには見せない。
+        expect(_typed(t), isEmpty);
+        expect(_notice(t, 'draft-restored'), contains('書いた内容は、この端末に残っていません'));
+        await press(t, at('confirm-same'));
+        await settleRows(t);
+        expect(find.textContaining('書いた内容は残ります'), findsNothing);
+        expect(find.textContaining('書いた内容を残したまま'), findsNothing);
+        await _discard(t);
+      }
+      expect(at('draft-restored'), findsNothing);
+      expect(
+        _notice(t, elsewhere ? 'draft-not-kept' : 'memo-split-info'),
+        '直した内容は、この端末に残っていません。前の依頼の内容に戻しました。',
+      );
+      expect(_typed(t), '会場の下見に行く。昼からでも間に合う。');
+      expect(
+        t.widget<TextField>(at('capture-reference-title')).controller!.text,
+        '下見の案内',
+      );
+      final sent = await _send(t, access, id);
+      expect(access.requests, isNot(contains(id)));
+      expect(sent['happened_on'], day);
+      expect(sent['reference'], isTrue);
+      expect(sent['reference_title'], '下見の案内');
+      expect(sent['project'], 'context-hub');
+    });
+  }
+
+  testWidgets('書きかけを残さない設定の、ふつうのメモを破棄したら、書いた内容が残っていないと示す', (t) async {
+    final (c, access, _) = await _start(t);
+    await c.drafts.setEnabled(false);
+    await press(t, at('new-memo'));
+    await settleRows(t);
+    await t.enterText(at('memo-text'), '買い物の帰りに寄る。');
+    await press(t, find.byType(DropdownButtonFormField<String>));
+    await t.tap(find.text('庭の手入れ').last);
+    await settleRows(t);
+    await _uncertain(t, access);
+    await press(t, at('new-memo'));
+    await settleRows(t);
+    await press(t, at('confirm-same'));
+    await settleRows(t);
+    await _discard(t);
+    expect(_typed(t), isEmpty);
+    expect(_notice(t, 'memo-split-info'), '書いた内容は、この端末に残っていません。');
+    // 端末に残っていたプロジェクトは、そのまま。
+    expect(find.text('庭の手入れ'), findsWidgets);
+  });
+
+  testWidgets('本体が対応していない日付や資料の名前は、引き継げないと示す', (t) async {
+    final day = addScheduleDays(hubToday(), -3);
+    final (c, access, _) = await _start(
+      t,
+      happenedOn: day,
+      title: '下見の案内',
+      file: true,
+    );
+    access.files = _without(access.files, [
+      'happened_on',
+      'reference',
+      'reference_title',
+      'attachment',
+    ]);
+    await c.reload();
+    await settleCard(t);
+    await _open(t);
+    expect(
+      _notice(t, 'rewrite-not-carried'),
+      '前の依頼の日付（$day）・資料の印と名前（下見の案内）・ファイル（案内.pdf）は、いまは引き継げません。'
+      'このまま送ると、付けずに送ります。',
+    );
+  });
+
+  testWidgets('なくなったプロジェクトは、引き継げないと示し、選び直すと消える', (t) async {
+    final (c, access, id) = await _start(t, project: 'garden');
+    access.files = {
+      for (final e in access.files.entries)
+        if (!e.key.contains('garden')) e.key: e.value,
+    };
+    await c.reload();
+    await settleCard(t);
+    await _open(t);
+    expect(
+      _notice(t, 'rewrite-not-carried'),
+      startsWith('前の依頼のプロジェクトは、いまは引き継げません。'),
+    );
+    await press(t, find.byType(DropdownButtonFormField<String>));
+    await t.tap(find.text('案内の冊子').last);
+    await settleRows(t);
+    expect(at('rewrite-not-carried'), findsNothing);
+    expect((await _send(t, access, id))['project'], 'context-hub');
+  });
+
+  testWidgets('前の日に書いたメモは、書いた日のこととして書き直す', (t) async {
+    final (_, access, id) = await _start(t, daysAgo: 2);
+    await _open(t);
+    final day = addScheduleDays(hubToday(), -2);
+    expect(t.widget<ChoiceChip>(at('memo-happened-$day')).selected, isTrue);
+    expect((await _send(t, access, id))['happened_on'], day);
+  });
+
+  testWidgets('今日書いたメモは、今日のこととして書き直す', (t) async {
+    final (_, access, id) = await _start(t);
+    await _open(t);
+    expect(t.widget<ChoiceChip>(at('memo-happened-today')).selected, isTrue);
+    expect(await _send(t, access, id), isNot(contains('happened_on')));
+  });
+
+  testWidgets('書き直しかけの文があるまま片付けるときは、その文も消えると聞く', (t) async {
+    final (_, access, id) = await _start(t);
+    const also = '「書き直す」で書きかけた文も消えます';
+    await press(t, at('confirm-clear'));
+    await settleRows(t);
+    expect(find.textContaining('書いた文や添えたファイルも消えます'), findsOneWidget);
+    expect(find.textContaining(also), findsNothing);
+    await t.tap(find.text('やめる'));
+    await settleRows(t);
+    await _open(t);
+    await t.enterText(at('memo-text'), '会場の下見に行く。朝から。');
+    await t.pumpAndSettle();
+    await _uncertain(t, access);
+    await press(t, at('confirm-clear'));
+    await settleRows(t);
+    expect(find.textContaining(also), findsOneWidget);
+    await press(t, at('confirm-action'));
+    await settleRows(t);
+    expect(access.requests, isNot(contains(id)));
+  });
+
+  testWidgets('書きかけを残さない設定で、開き直してから破棄しても、添えていたファイルを選び直してもらう', (t) async {
+    final (c, access, id) = await _start(t, file: true);
+    await c.drafts.setEnabled(false);
+    await _open(t);
+    access.full = true;
+    await press(t, at('save-memo'));
+    await settleRows(t);
+    await _close(t);
+    access.full = false;
+    await _open(t);
+    await press(t, at('confirm-same'));
+    await settleRows(t);
+    await _discard(t);
+    expect(
+      find.descendant(
+        of: at('capture-attachment-lost'),
+        matching: find.textContaining('前の依頼に添えたファイル（案内.pdf）は、引き継げません'),
+      ),
+      findsOneWidget,
+    );
+    expect(access.requests.keys, [id]);
+  });
+
   testWidgets('書き直して保存した後、閉じる前にアプリが終わっても、送ってあると示して、前の依頼を片付ける', (t) async {
     final (_, access, id) = await _start(t);
     await _open(t);
@@ -304,6 +543,45 @@ void main() {
     expect(access.sent.single.body.trim(), '会場の下見に行く。朝から。');
     expect(access.requests, isNot(contains(id)));
     expect(said('書き直して送った'), findsOneWidget);
+  });
+
+  testWidgets('閉じる前にアプリが終わった後に開くと、送ったとおりの日付と資料の名前を見せ、ファイルのある前の依頼は残すと示す', (
+    t,
+  ) async {
+    final (_, access, id) = await _start(
+      t,
+      happenedOn: addScheduleDays(hubToday(), -3),
+      title: '下見の案内',
+      file: true,
+    );
+    await _open(t);
+    final day = addScheduleDays(hubToday(), -1);
+    await press(t, at('memo-happened-$day'));
+    await t.enterText(at('capture-reference-title'), '新しい案内');
+    await t.pumpAndSettle();
+    await press(t, at('save-memo'));
+    await settleRows(t);
+    // 閉じずに、アプリを開き直す。
+    await t.pumpWidget(const SizedBox());
+    final again = HubController(access, sampleLoader: () async => access.files);
+    addTearDown(again.dispose);
+    await t.pumpWidget(ContextHubApp(controller: again));
+    await t.pumpAndSettle();
+    await openPage(t, 'review');
+    await settleCard(t);
+    await _open(t);
+    expect(find.textContaining('もう書き直して、この端末に保存してあります'), findsOneWidget);
+    expect(find.textContaining('前の依頼は残します'), findsOneWidget);
+    expect(find.textContaining('前の依頼を片付けます'), findsNothing);
+    expect(t.widget<ChoiceChip>(at('memo-happened-$day')).selected, isTrue);
+    expect(
+      t.widget<TextField>(at('capture-reference-title')).controller!.text,
+      '新しい案内',
+    );
+    await t.tap(find.text('閉じる'));
+    await settleCard(t);
+    expect(access.requests, contains(id));
+    expect(access.requests, hasLength(2));
   });
 
   testWidgets('書き直した方を取り消した後は、前の依頼の文から書き直せる', (t) async {
@@ -351,7 +629,7 @@ void main() {
     await _open(t);
     expect(
       t.widget<Text>(at('memo-happened-lost')).data,
-      startsWith('選んでいた日付（$day）は、いまは選べません（7日前まで）。'),
+      startsWith('前の依頼の日付（$day）は、いまは選べません（7日前まで）。'),
     );
     await press(t, at('memo-happened-today'));
     expect(at('memo-happened-lost'), findsNothing);
