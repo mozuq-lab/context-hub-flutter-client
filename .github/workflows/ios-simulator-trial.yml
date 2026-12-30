@@ -41,16 +41,27 @@ jobs:
         run: |
           git clone --depth 1 --branch 3.47.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
-      - name: シミュレーターで動かす
+      - name: ビルド
+        timeout-minutes: 25
+        run: |
+          flutter --disable-analytics; xcodebuild -version
+          flutter build ios --simulator --debug -t integration_test/remote_test.dart \
+            --dart-define=HUB_URL=http://127.0.0.1:8787 --dart-define=HUB_TOKEN="$(cat "$RUNNER_TEMP/token")" --dart-define=HOLD_SECONDS=10
+      - name: 起動
+        timeout-minutes: 12
         run: |
           set -uo pipefail
-          flutter --disable-analytics; xcodebuild -version
           xcrun simctl list devices available | grep -i ipad
           udid=$(xcrun simctl list devices available -j | node -e "
             const d=JSON.parse(require('fs').readFileSync(0,'utf8')).devices;
             const all=Object.entries(d).filter(([k])=>k.includes('iOS')).flatMap(([,v])=>v).filter(x=>/iPad/.test(x.name));
             console.log((all.filter(x=>/11-inch/.test(x.name)).pop()??all.pop()).udid)")
           xcrun simctl boot "$udid"; xcrun simctl bootstatus "$udid" -b
+          echo "udid=$udid" >> "$GITHUB_ENV"
+      - name: シミュレーターで動かす
+        timeout-minutes: 25
+        run: |
+          set -uo pipefail
           mkdir -p shots
           (for i in $(seq -w 1 400); do xcrun simctl io "$udid" screenshot "shots/$i.png" >/dev/null 2>&1; sleep 4; done) &
           shooter=$!
