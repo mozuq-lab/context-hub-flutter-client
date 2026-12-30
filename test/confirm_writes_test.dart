@@ -12,6 +12,7 @@ import 'confirm_answers_test.dart' show said, words;
 import 'confirm_page_test.dart'
     show answer, at, decide, phone, settleCard, startConfirm, tagOf, text;
 import 'confirm_vault.dart';
+import 'milestones_revisits_test.dart' show ulidId;
 import 'nav_helpers.dart';
 import 'next_access.dart';
 import 'next_vault.dart';
@@ -199,6 +200,41 @@ void main() {
       await undo(t);
       expect(access.requests, isEmpty);
       expect(noticeText(t), '取り消しました。書いたことは、もう一度開くと残っています。');
+      ScaffoldMessenger.of(t.element(at('confirm-group-title')))
+          .clearSnackBars();
+      await press(t, at('stall-rest-garden'));
+      expect(_typed(t, 'project-status-note-field'), '春まで休む');
+    });
+
+    testWidgets('一緒に片付けた分だけが先に受け取られていても、取り消すと、書いたことは戻る', (t) async {
+      final (_, access) = await startConfirm(t);
+      await _finish(t);
+      await t.enterText(at('project-status-note-field'), '春まで休む');
+      await _choose(t, tag, '完了にする');
+      await press(t, at('project-status-submit'));
+      await settleRows(t);
+      final [item, status] = [...access.requests.keys];
+      access.accept(
+        item,
+        result: {
+          'projectId': 'garden',
+          'itemKey': access.sent.first.meta['item_key'],
+          'action': 'resolve',
+          'resolutionId': ulidId('RES', 7),
+        },
+      );
+      await undo(t);
+      expect(access.requests.keys, [item]);
+      expect(
+        (item == status, access.sent.single.meta['operation']),
+        (false, 'item-resolution'),
+      );
+      expect(
+        noticeText(t),
+        startsWith(
+          '1件は取り消しました。書いたことは、もう一度開くと残っています。残りの1件は、Mac miniが既に受け取っているため、',
+        ),
+      );
       ScaffoldMessenger.of(t.element(at('confirm-group-title')))
           .clearSnackBars();
       await press(t, at('stall-rest-garden'));

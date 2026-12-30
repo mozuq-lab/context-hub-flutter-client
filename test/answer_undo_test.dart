@@ -390,6 +390,11 @@ void main() {
     NowItemRef itemOf(HubRepository repo, String key) =>
         repo.itemsOf(projectId)!.firstWhere((i) => i.key == key);
 
+    /// 「日付から振り返る」の今日に並ぶ、片付けた回の次の期日。
+    List<String?> rounds(HubRepository repo) => [
+      for (final r in repo.dayView(hubToday()).routines) r.due,
+    ];
+
     _core('「片付いたかも」に「まだ」と答えたのを取り消すと、また「片付いたかも」が出る', (core) async {
       core.files = await hintFiles();
       final item = core.read().projects[projectId]!.nowItems.firstWhere(
@@ -466,9 +471,6 @@ void main() {
         return (saved, await core.take(saved));
       }
 
-      List<String?> rounds(HubRepository repo) => [
-        for (final r in repo.dayView(hubToday()).routines) r.due,
-      ];
       List<String> labels(HubRepository repo) => [
         for (final e in repo.itemTimeline(projectId, itemOf(repo, key)))
           e.label,
@@ -571,6 +573,7 @@ void main() {
         ),
       );
       expect(moved.unassignedOwnActions.single.due, '2099-12-11');
+      expect(rounds(moved), ['2099-12-11']);
       final back = await core.undo(
         done,
         AnswerKind.round,
@@ -579,6 +582,8 @@ void main() {
         stale: '90_system/now-items/$unassignedScope.json',
       );
       expect(back.unassignedOwnActions.single.due, '2099-12-04');
+      // 移す前に片付けた回も、「日付から振り返る」に残らない。
+      expect(rounds(back), isEmpty);
     });
 
     _core('自分で足したやることの文を直しても、前に片付けた回は戻せる', (core) async {
@@ -653,6 +658,47 @@ void main() {
         ),
       );
       expect(taken.reversalOf(answer.requestId)!.state, ReversalState.changed);
+    });
+
+    _core('「片付いたかも」に答えてから、片付けて元の欄に戻した項目にも、もう一度は出せない', (core) async {
+      core.files = await hintFiles();
+      final item = core.read().projects[projectId]!.nowItems.firstWhere(
+            (i) => i.hints.isNotEmpty,
+          ),
+          answer = await core.service.saveHintDismiss(
+            _operation(1),
+            projectId,
+            item,
+            item.hints.single.inputId,
+          ),
+          way = (await core.take(answer)).reversalOf(answer.requestId)!.way!;
+      await core.take(
+        await core.service.saveItemResolution(
+          _operation(2),
+          projectId,
+          item,
+          'resolve',
+        ),
+      );
+      final back = await core.take(
+        await core.service.saveItemResolution(
+          _operation(3),
+          projectId,
+          itemOf(core.read(), item.key),
+          'reopen',
+        ),
+      );
+      expect(itemOf(back, item.key).resolved, isFalse);
+      expect(back.reversalOf(answer.requestId)!.state, ReversalState.changed);
+      // 本体は、答えを取り消しても、元の欄へ戻したより前に読み取ったメモからは出さない。
+      final undone = await core.take(
+        await core.service.saveAnswerUndo(
+          _operation(4),
+          (way as UndoAnswer).answerId,
+        ),
+      );
+      expect(undone.answerUndos.keys, [way.answerId]);
+      expect(itemOf(undone, item.key).hints, isEmpty);
     });
 
     _core('答え合わせの答えは、最後のものだけを取り消せて、答える前に戻る', (core) async {

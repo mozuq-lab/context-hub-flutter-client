@@ -308,7 +308,9 @@ extension HubRepositoryDayView on HubRepository {
     // 同じ置き場・同じ根拠の入力・同じ欄の、いちばん新しい記録と比べる（本体は前のキーの日付を引き継ぐ）。
     final byKey = <String, Map<String, dynamic>>{},
         byInput = <String, Map<String, dynamic>>{},
-        rounds = <String, List<({String key, String from, DayRoutine round})>>{};
+        rounds = <String, List<({String key, String from, DayRoutine round})>>{},
+        // 行動にした・別の置き場へ移した項目の、写す前の項目。
+        copied = <String, ({String key, String input})>{};
     for (final record in _itemRecords) {
       if (record.kind != 'schedule') continue;
       final j = record.j, scope = place(j['project_id'] as String);
@@ -321,15 +323,31 @@ extension HubRepositoryDayView on HubRepository {
       if (undoneAnswerOf(j['source_event_id']) != null) {
         // 取り消しで戻した期日から片付けた回のうち、いちばん新しいもの（新しいほうから順に取り消せる）。同じメモに、期日の同じ別の
         // 繰り返しがあることもあるので、同じ項目の回を先に探す。なければ、文面を直す前のキーで片付けた回（いまの一覧にはない）。
-        final from = rounds[inputId]?.where((r) => r.from == due),
-            done =
-                from?.where((r) => r.key == keyId).lastOrNull ??
-                from?.where((r) => r.round.item == null).lastOrNull;
-        if (done != null) {
-          rounds[inputId]!.remove(done);
-          at(hubToday(done.round.at)).routines.remove(done.round);
+        // 別の置き場へ移した後に取り消したときは、移す前の項目で片付けた回まで探す。
+        final seen = <String>{};
+        ({String key, String input})? one = (key: keyId, input: inputId);
+        while (one != null && seen.add(one.key)) {
+          final (:key, :input) = one;
+          final from = rounds[input]?.where((r) => r.from == due),
+              done =
+                  from?.where((r) => r.key == key).lastOrNull ??
+                  from?.where((r) => r.round.item == null).lastOrNull;
+          if (done != null) {
+            rounds[input]!.remove(done);
+            at(hubToday(done.round.at)).routines.remove(done.round);
+            break;
+          }
+          one = copied[key];
         }
         continue;
+      }
+      if (_itemRecordById[HubRepositoryItemDetail._takeOverSource(j)]
+          case final source?) {
+        final was = place(source['project_id'] as String);
+        copied[keyId] ??= (
+          key: '$was\n${source['item_key']}',
+          input: '$was\n${source['input_id']}\n${source['section']}',
+        );
       }
       if (before == null ||
           j['source_event_id'] != null ||

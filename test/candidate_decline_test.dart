@@ -696,6 +696,83 @@ void main() {
         for (final r in nextListOf(late, now: nextNow).rows) r.text,
       ], unorderedEquals([seeds[0].text, seeds[3].text, seeds[8].text]));
     });
+
+    test('文を直した自分のやることは、NOW.mdに直す前の文が残っていても、直した文で出して操作でき、片付けたら並べない', () {
+      const seeds = [
+            Seed('封筒を買う'),
+            Seed('切手を買う'),
+            Seed('のりを買う'),
+            Seed('会場をどこにするか', kind: SeedKind.question),
+          ],
+          edited = {0: '封筒と切手を買う', 1: '記念切手を買う', 3: '会場をいつ決めるか'};
+      final files = nextVault(seeds),
+          path = '90_system/now-items/context-hub.json',
+          list = jsonDecode(files[path]!) as Map<String, dynamic>;
+      String key(int i) => digest(
+        'context-hub\n${i == 3 ? 'open' : 'next'}\n${seedInput(i)}\n${edited[i]}',
+      );
+      // 項目一覧だけを書き直した。1件目と問いは文を直し、2件目は直してから片付けた。
+      HubRepository read(String at) => HubRepository(
+        nextSnapshot({
+          ...files,
+          path: jsonEncode({
+            ...list,
+            'generated_at': at,
+            'items': [
+              for (final item in list['items'] as List)
+                if ([
+                      for (final i in edited.keys)
+                        if (item['key'] == seedKey(seeds, i)) i,
+                    ].firstOrNull
+                    case final i?)
+                  {
+                    ...item as Map<String, dynamic>,
+                    'key': key(i),
+                    'text': edited[i],
+                    if (i == 1)
+                      'resolution': {
+                        'id': 'RES-${'5' * 26}',
+                        'at': '2026-12-01T00:00:00.000Z',
+                        'source': 'app',
+                      },
+                  }
+                else
+                  item,
+            ],
+          }),
+        }),
+      );
+      List<(String, String?)> rows(HubRepository repo, String section) => [
+        for (final e in repo.projects['context-hub']!.entriesWithSource(
+          section,
+        ))
+          (e.text, e.itemKey),
+      ];
+      final late = read('2026-12-01T00:00:00.000Z');
+      expect(late.warnings, isEmpty);
+      expect(rows(late, 'next'), [
+        ('$actionLabel${edited[0]}', key(0)),
+        ('$actionLabel${seeds[2].text}', seedKey(seeds, 2)),
+      ]);
+      expect(rows(late, 'open'), [('$questionLabel${edited[3]}', key(3))]);
+      expect(
+        [
+          for (final r in nextListOf(late, now: nextNow).rows)
+            (r.text, r.item?.key),
+        ],
+        unorderedEquals([
+          (edited[0], key(0)),
+          (seeds[2].text, seedKey(seeds, 2)),
+        ]),
+      );
+
+      // NOW.mdのほうが新しければ、一覧が届くまで、新しい文のまま出す。
+      final early = read('2026-11-29T00:00:00.000Z');
+      expect(rows(early, 'next').take(2), [
+        ('$actionLabel${seeds[0].text}', null),
+        ('$actionLabel${seeds[1].text}', null),
+      ]);
+    });
   });
 
   group('まとめて「やらない」にする', () {

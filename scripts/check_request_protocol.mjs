@@ -379,7 +379,8 @@ try{
    }
   }else{
    const item=(await readNowItems(vault,projectId)).items.find(i=>i.key===itemKey);
-   if(kind==='hint')assert.ok(item.hints.length>0);
+   // 片付けて元の欄に戻した項目には、戻すより前に読み取ったメモの「片付いたかも」は、もう出ない。
+   if(kind==='hint')assert.equal((item.hints??[]).length>0,!Object.entries(was).some(([p,v])=>p.startsWith('90_system/item-resolutions/')&&(({action,item_key})=>action==='reopen'&&item_key===itemKey)(JSON.parse(v))));
    else if(kind==='wait-reply')assert.ok(!(await readWaitReplyDismissals(vault)).records.some(r=>r.id===packet.answer_id));
    else if(kind==='occurrence'){
     const round=JSON.parse(was[answered.find(p=>p.endsWith(`/${packet.answer_id}.json`))]);

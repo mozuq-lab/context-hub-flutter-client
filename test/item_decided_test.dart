@@ -7,6 +7,7 @@ import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/hub/hub_view.dart';
+import 'package:context_hub_client/ui/hub/session.dart' show SettleDraft;
 import 'package:context_hub_client/ui/look/phrase_text.dart';
 import 'package:context_hub_client/ui/undo.dart';
 import 'package:flutter/material.dart';
@@ -514,6 +515,16 @@ void main() {
         expect(access.requests, hasLength(2));
       }
 
+      SettleDraft draft() => t
+          .widget<HubView>(find.byType(HubView))
+          .session
+          .settling(
+            'sample',
+            confirmProject,
+            seedKey(confirmSeeds(), ConfirmSeed.undecided.index),
+            null,
+          );
+
       await settle();
       final [decision, action] = [...access.requests.keys];
       await press(t, at('answer-cancel-$decision'));
@@ -528,6 +539,26 @@ void main() {
       await settleRows(t);
       expect(access.requests, isEmpty);
       expect(noticeText(t), restoredNotice);
+
+      // 取り消す間に次の一手だけが受け取られていたら、次の一手は残るが、決めたことは書く欄に戻る。
+      await settle();
+      final [again, kept] = [...access.requests.keys];
+      final before = access.files;
+      access.accept(kept, input: ulidId('IN', 7));
+      await press(t, at('answer-cancel-$again'));
+      await press(t, at('confirm-action'));
+      await settleRows(t);
+      expect(access.requests.keys, [kept]);
+      expect(
+        noticeText(t),
+        '2件のうち1件だけを取り消しました。書いたことは、もう一度開くと残っています。$takenNotice',
+      );
+      expect(draft().decided.text, _said);
+      access
+        ..files = before
+        ..requests.clear();
+      await c.reload();
+      await settleRows(t);
 
       // 決めた報告だけが先に受け取られていたら、取り消せるのは次の一手だけ。決めたことは、書く欄に戻さない。
       await settle();
@@ -549,18 +580,7 @@ void main() {
       await settleRows(t);
       expect(access.requests.keys, [taken]);
       expect(noticeText(t), '2件のうち1件だけを取り消しました。残りは、Mac miniが既に受け取っています。');
-      final session = t.widget<HubView>(find.byType(HubView)).session;
-      expect(
-        session
-            .settling(
-              'sample',
-              confirmProject,
-              seedKey(confirmSeeds(), ConfirmSeed.undecided.index),
-              null,
-            )
-            .written,
-        isFalse,
-      );
+      expect(draft().written, isFalse);
       expect(t.takeException(), isNull);
     });
 

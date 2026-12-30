@@ -127,7 +127,8 @@ extension HubRepositoryReversals on HubRepository {
         !item.resolved &&
         switch (way.kind) {
           // 「片付いたかも」は、メモから読み取った行に付く。やることにした・移した行には、もう出ない。
-          AnswerKind.hint => item.key == read!.place!.key,
+          AnswerKind.hint =>
+            item.key == read!.place!.key && !_reopenedSince(item, read),
           AnswerKind.waitReply => item.waiting,
           // 片付けた後に期日が動いていなければ戻せる。日付を変える依頼や、次の回を片付ける依頼を送ってあれば、待つ。
           _ => switch (_outstandingSchedules[item.key]) {
@@ -137,6 +138,20 @@ extension HubRepositoryReversals on HubRepository {
                   item.due == read.nextDue && !_rescheduled(item),
           },
         };
+  }
+
+  /// 「片付いたかも」に答えた[read]のメモを読み取った後に、項目[item]を片付けて、元の欄へ戻しているか。
+  /// 本体は、最後に戻したより前に読み取ったメモからは、もう出さない。
+  bool _reopenedSince(NowItemRef item, _IntakeRead read) {
+    final last = _latestResolutions[item.key];
+    if (!_reopenIds.contains(last)) return false;
+    final organized = [
+      for (final r in _receiptsByRoot[read.m['input_id']] ?? const [])
+        ?timestamp(r['organized_at']),
+    ]..sort();
+    // どのメモかが分からない（依頼のファイルがもう残っていない）答えでは、答えた時刻で比べる。読み取りは、その前に済んでいる。
+    return !(organized.lastOrNull ?? ulidTime(read.recordId!.substring(4)))
+        .isAfter(_resolutionTimes[last]!);
   }
 
   /// 外した候補（答え[id]）を、いまも同じ中身で並べ直せるか。もとのメモを直した・同じ名前のプロジェクトができた候補は、もう選べない。

@@ -13,6 +13,8 @@ import 'package:context_hub_client/ui/app.dart';
 import 'nav_helpers.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'home_widget_test.dart' show HomeScreenAccess;
+import 'package:context_hub_client/ui/hub/action_add.dart' show showActionAdd;
+import 'package:context_hub_client/ui/hub/hub_view.dart' show HubView;
 import 'shortcuts_test.dart' show press;
 import 'unassigned_proposals_test.dart' show inboxFiles, sample;
 import 'widget_test.dart' show MemoryUIAccess;
@@ -51,16 +53,17 @@ class _FailingAccess extends MemoryUIAccess {
   }
 }
 
-/// 2件目の操作の記録（journal）を書けない端末（依頼を書く前に失敗して止まる）。[broken]を下ろすと直る。
+/// [saved]件より後の操作の記録（journal）を書けない端末（依頼を書く前に失敗して止まる）。[broken]を下ろすと直る。
 class _BrokenJournalAccess extends MemoryUIAccess {
   bool broken = true;
+  int saved = 1;
   @override
   Future<void> writeState(
     String name,
     String raw, {
     bool exclusive = false,
   }) async {
-    if (broken && exclusive && requests.isNotEmpty) {
+    if (broken && exclusive && requests.length >= saved) {
       throw StateError('端末の空きがありません');
     }
     await super.writeState(name, raw, exclusive: exclusive);
@@ -590,6 +593,63 @@ void main() {
     await t.pumpAndSettle();
     expect(a.requests, hasLength(3));
     expect(c.actionDraft, isNull);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('文を渡して開いた画面で足せずに残った行も、前に残した行とは別に残し、次に開いたときに戻す', (t) async {
+    final a = _BrokenJournalAccess(), c = await sample(t, a, inboxFiles());
+    Finder key(String name) => find.byKey(Key(name));
+    String typed() => t.widget<TextField>(key('action-text')).controller!.text;
+    Future<void> submit(String lines) async {
+      await t.enterText(key('action-text'), lines);
+      await t.pumpAndSettle();
+      await t.tap(key('action-submit'));
+      await t.pumpAndSettle();
+    }
+
+    await openAdd(t);
+    await submit('牛乳を買う\n卵を買う');
+    expect(c.actionDraft?.texts, ['卵を買う']);
+    // 懸念の備えなどから開いた画面には、前に残した行を混ぜない。
+    a.saved = 2;
+    final project = c.repository!.actionableProjects.last;
+    final adding = showActionAdd(
+      t.element(find.byType(HubView)),
+      c,
+      project: project,
+      initialTexts: ['予備日を決める'],
+    );
+    await t.pumpAndSettle();
+    expect(typed(), '予備日を決める');
+    expect(key('action-restored'), findsNothing);
+    await submit('予備日を決める\n会場に電話する\n案内を送る');
+    expect(await adding, isTrue);
+    expect(a.requests, hasLength(2));
+    expect(
+      find.textContaining(
+        '3件のうち1件を保存しました。残りの2件は保存できませんでした（端末の空きがありません）。もう一度「次の一手を足す」',
+      ),
+      findsOneWidget,
+    );
+
+    a.broken = false;
+    for (final lines in ['会場に電話する\n案内を送る', '卵を買う']) {
+      await openAdd(t);
+      expect(key('action-restored'), findsOneWidget);
+      expect(typed(), lines);
+      await t.tap(key('action-submit'));
+      await t.pumpAndSettle();
+    }
+    expect(c.actionDraft, isNull);
+    expect([
+      for (final raw in a.requests.values.skip(1))
+        (parseMarkdown(raw).body.trim(), parseMarkdown(raw).meta['project']),
+    ], [
+      ('予備日を決める', project.id),
+      ('会場に電話する', project.id),
+      ('案内を送る', project.id),
+      ('卵を買う', parseMarkdown(a.requests.values.first).meta['project']),
+    ]);
     expect(t.takeException(), isNull);
   });
 

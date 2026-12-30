@@ -115,12 +115,22 @@ Future<bool> _withdraw(
   // 自動の読み込みなどと重なったら、終わるのを待ってから取り消す。
   await c.whenIdle();
   var done = 0;
+  var restored = false;
+  String? said;
+  void restore() {
+    if (restored) return;
+    restored = true;
+    said = undone!();
+  }
+
   final failures = <String, Object>{};
   for (final status in requests) {
     if (!root.mounted || vaultSwitched(root, c, vault)) return false;
     try {
       await c.withdrawRequest(status.id);
       done += status.count;
+      // 書いた文は、一緒に送ったほかの依頼を取り消せなくても戻す。
+      if (status.written && kept(status)) restore();
     } catch (e) {
       failures[status.id] = e;
     }
@@ -129,7 +139,7 @@ Future<bool> _withdraw(
   final all = sent ?? requests.fold<int>(0, (n, s) => n + s.count);
   if (failures.isEmpty) {
     // 取り消せていれば、読み直しの間にVaultが切り替わっていても、書いた文を戻して知らせる。
-    final said = requests.any(kept) ? undone!() : null;
+    if (requests.any(kept)) restore();
     notice(
       root,
       done < all
@@ -148,6 +158,7 @@ Future<bool> _withdraw(
     about: short,
     vault: vault,
     withdrawn: done,
+    kept: restored,
   )) {
     return false;
   }
@@ -156,6 +167,11 @@ Future<bool> _withdraw(
   final reason = failure is RequestTakenError && !listed
       ? takenNotice
       : HubController.message(failure);
-  notice(root, done == 0 ? reason : '$all件のうち$done件だけを取り消しました。$reason');
+  notice(
+    root,
+    done == 0
+        ? reason
+        : '$all件のうち$done件だけを取り消しました。${restored ? wordsKept : ''}$reason',
+  );
   return false;
 });

@@ -482,6 +482,7 @@ extension HubRepositoryNowItems on HubRepository {
           }
         }
         _joinTwinRows(project, j['items'] as List);
+        _joinEditedRows(project);
       } catch (_) {
         project.nowItems.clear();
         project.folds.clear();
@@ -510,6 +511,52 @@ extension HubRepositoryNowItems on HubRepository {
     r'^(.+?) \[(IN-[0-9A-HJKMNP-TV-Z]{26})\]\(',
   );
 
+  /// 自分で足したやること・決めることの行[raw]の、もとの入力ID。ほかの行ではnull。
+  static String? _ownRowInput(String raw) =>
+      switch (_sourcedRow.firstMatch(raw)) {
+        final row?
+            when row[1]!.startsWith(actionLabel) ||
+                row[1]!.startsWith(questionLabel) =>
+          row[2],
+        _ => null,
+      };
+
+  /// 項目一覧が、NOWと同じ回か、それより後に作られたか（NOWを手で直したプロジェクトでは、本体は項目一覧だけを書き直す）。
+  static bool _listedAfterNow(HubProject project) =>
+      switch ((project.nowItemsGeneratedAt, project.generatedAt)) {
+        (final listed?, final now?) => !listed.isBefore(now),
+        (final listed, _) => listed != null,
+      };
+
+  /// 文を直した、自分で足したやること・決めることの行を、入力IDで項目に結び付けて、項目一覧の文で出す。
+  ///
+  /// NOWに直す前の文が残っている間（NOWを手で直したプロジェクトと、項目一覧が先に届いたとき）も、操作できるようにする。
+  static void _joinEditedRows(HubProject project) {
+    if (!_listedAfterNow(project)) return;
+    for (final section in const ['next', 'open']) {
+      final rows = project.sections[section]!,
+          joined = {for (final e in rows) ?e.itemKey};
+      for (final entry in rows) {
+        if (entry.itemKey != null) continue;
+        final input = _ownRowInput(entry.raw),
+            item = project.nowItems
+                .where(
+                  (i) =>
+                      i.action &&
+                      !i.resolved &&
+                      i.section == section &&
+                      i.inputId == input,
+                )
+                .firstOrNull;
+        if (item != null && joined.add(item.key)) {
+          entry
+            ..itemKey = item.key
+            ..text = item.display;
+        }
+      }
+    }
+  }
+
   /// 項目一覧では、もう「やらない」にした・片付けた・やることにした・移したことになっているのに、NOWに残っている行を外す。
   /// [taken]は、やることにした行（根拠の入力IDと本文の組）、[moved]は、移した行動の入力ID。
   ///
@@ -532,23 +579,27 @@ extension HubRepositoryNowItems on HubRepository {
             for (final d in project.declined) shown(d.inputId, d.text),
           for (final i in project.nowItems)
             if (i.resolved && i.section == section) shown(i.inputId, i.text),
+        },
+            // 自分で足したものは、文を直した後に片付けていても、入力IDで分かる。
+            own = {
+          ...moved,
+          if (_listedAfterNow(project))
+            for (final i in project.nowItems)
+              if (i.resolved && i.action && i.section == section) i.inputId,
         };
-        if (settled.isEmpty && moved.isEmpty) continue;
+        if (settled.isEmpty && own.isEmpty) continue;
         project.sections[section]!.removeWhere((entry) {
           final row = entry.itemKey == null
               ? _sourcedRow.firstMatch(entry.raw)
               : null;
           if (row == null) return false;
           final text = row[1]!, input = row[2]!;
-          for (final label in _rowLabels) {
-            if (!text.startsWith(label)) continue;
-            if (settled.contains('$input\n${text.substring(label.length)}') ||
-                (label == actionLabel || label == questionLabel) &&
-                    moved.contains(input)) {
-              return true;
-            }
-          }
-          return false;
+          return own.contains(_ownRowInput(entry.raw)) ||
+              _rowLabels.any(
+                (label) =>
+                    text.startsWith(label) &&
+                    settled.contains('$input\n${text.substring(label.length)}'),
+              );
         });
       }
     }

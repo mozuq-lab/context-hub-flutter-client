@@ -366,14 +366,21 @@ extension HubControllerItemRequests on HubController {
     return batch.last;
   }
 
+  /// 保存できずに残った、次の一手の追加の内容のうち、いちばん新しいもの。入れると、それと置き換える（nullなら捨てる）。
   ActionDraft? get actionDraft =>
-      _actionDraft != null && _actionDraft!.identity == location?.identity
-      ? _actionDraft!.draft
-      : null;
-  set actionDraft(ActionDraft? value) =>
-      _actionDraft = value == null || location == null
-      ? null
-      : (identity: location!.identity, draft: value);
+      _actionDrafts[location?.identity]?.lastOrNull;
+  set actionDraft(ActionDraft? value) {
+    final kept = _actionDrafts[location?.identity];
+    if (kept != null && kept.isNotEmpty) kept.removeLast();
+    if (value != null) keepActionDraft(value);
+  }
+
+  /// 保存できずに残った[draft]を、前に残したものに触らずに残す。
+  void keepActionDraft(ActionDraft draft) {
+    if (location case final target?) {
+      _actionDrafts.putIfAbsent(target.identity, () => []).add(draft);
+    }
+  }
 
   /// 保存を確かめられなかった追加の1件を覚える（[operationId]を破棄したときに、[draft]を追加の画面へ戻す）。
   void keepUnconfirmedAction(String operationId, ActionDraft draft) {
@@ -386,18 +393,22 @@ extension HubControllerItemRequests on HubController {
     );
   }
 
-  /// 破棄した操作が、覚えてある追加の1件なら、その行を残してある内容の先頭へ戻す。
+  /// 破棄した操作が、覚えてある追加の1件なら、その行を戻す。一緒に書いて残してある行（同じ置き場のもの）があれば、その先頭に入れる。
   void _restoreUnconfirmedAction(String operationId) {
     final kept = _unconfirmedAction;
     if (kept == null || kept.operationId != operationId) return;
     _unconfirmedAction = null;
     if (kept.identity != location?.identity) return;
-    final rest = actionDraft;
-    actionDraft = (
+    final rest = actionDraft,
+        together =
+            rest != null &&
+            rest.projectId == kept.draft.projectId &&
+            rest.question == kept.draft.question;
+    final draft = (
       projectId: kept.draft.projectId,
       texts: [
         ...kept.draft.texts,
-        if (rest != null)
+        if (together)
           for (final t in rest.texts)
             if (!kept.draft.texts.contains(t)) t,
       ],
@@ -408,6 +419,7 @@ extension HubControllerItemRequests on HubController {
       firmness: kept.draft.firmness,
       question: kept.draft.question,
     );
+    together ? actionDraft = draft : keepActionDraft(draft);
   }
 
   /// 本人が決めた行動を、まとめて「次の一手」へ載せる（買い物のように、1行に1件で書いたもの）。

@@ -79,6 +79,54 @@ void main() {
     );
   }
 
+  for (final (where, bar) in [('下の端', false), ('帯の上', true)]) {
+    testWidgets('$whereの案内は、出した後に窓を狭くしても、文と操作が窓に収まる。両わきは、下の画面を押せる', (t) async {
+      await startConfirm(t, size: const Size(1280, 800));
+      await press(t, at('confirm-group-candidate'));
+      await settleRows(t);
+      if (bar) await press(t, at('candidate-pick-start'));
+      await settleRows(t);
+      const words = '4件を候補から外しました。Mac miniで処理されると反映されます。';
+      notice(
+        t.element(at('confirm-group-title')),
+        words,
+        action: (label: '取り消す', onPressed: () {}),
+      );
+      for (final (size, widest) in [
+        (const Size(1280, 800), 560.0),
+        (const Size(900, 800), 560.0),
+        (const Size(700, 800), 560.0),
+        (phone, phone.width - 30),
+      ]) {
+        t.view.physicalSize = size;
+        await t.pumpAndSettle();
+        final why = '$size',
+            text = t.getRect(
+              find.byWidgetPredicate((w) => w is PhraseText && w.data == words),
+            ),
+            close = t.getRect(find.byTooltip('案内を閉じる'));
+        expect(text.left, (size.width - widest) / 2 + 16, reason: why);
+        expect(text.width, greaterThan(widest * .5), reason: why);
+        expect(close.right, closeTo((size.width + widest) / 2, 8), reason: why);
+        expect(
+          find.widgetWithText(SnackBarAction, '取り消す').hitTestable(),
+          findsOneWidget,
+          reason: why,
+        );
+        if (size.width >= 900) {
+          // 案内の両わきの、同じ高さのところ。
+          final beside = Offset(40, close.center.dy);
+          expect(
+            t.hitTestOnBinding(beside).path.map((e) => e.target),
+            isNot(contains(t.renderObject(find.byType(SnackBar)))),
+            reason: why,
+          );
+        }
+      }
+      expect(t.takeException(), isNull);
+    });
+  }
+
   testWidgets('文字が大きいときは、操作を文の下の段に置く。閉じる印は、どちらでも押せる', (t) async {
     addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
     await startConfirm(t, size: phone);

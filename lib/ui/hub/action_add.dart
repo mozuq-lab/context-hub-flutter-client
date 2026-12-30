@@ -67,10 +67,9 @@ Future<bool> showActionAdd(
     if (!features.unassignedRecords) '期日は付けられません',
     if (from == null && !features.actionMoves) '後からプロジェクトへは移せません',
   ];
-  // 前に保存できずに残った内容（新しく足す行動だけ）を、次に開いたときに戻せるよう端末のメモリに残すか。
-  // 文を渡して開いたとき（懸念の備えなど）に残った内容があれば、それを上書きも破棄もしない（この追加の内容は残さない）。
-  final keepDraft =
-      from == null && (initialTexts == null || c.actionDraft == null);
+  // 保存できずに残った内容（新しく足す行動だけ）は、次に開いたときに戻せるよう端末のメモリに残す。文を渡して開いたとき（懸念の備えなど）は、
+  // 前に残した内容を出さないので、それには触らずに、別に残す。
+  final keepDraft = from == null, resumes = keepDraft && initialTexts == null;
   var draft = initialTexts != null && from == null && project != null
       ? (
           projectId: project.id,
@@ -139,7 +138,7 @@ Future<bool> showActionAdd(
     if (!context.mounted) return false;
     if (value == null) {
       // やめたときは、残してあった内容も捨てる。
-      if (keepDraft) c.actionDraft = null;
+      if (resumes) c.actionDraft = null;
       return false;
     }
     // 秘密情報らしい文字列は、1件ずつ追加したときと同じになるよう、行ごとに確かめる。
@@ -175,6 +174,11 @@ Future<bool> showActionAdd(
       firmness: value.firmness,
       question: value.question,
     );
+    void keep(List<String> left) {
+      if (resumes) c.actionDraft = null;
+      if (keepDraft && left.isNotEmpty) c.keepActionDraft(rest(left));
+    }
+
     final section = value.question ? '「まだ決めていないこと」' : '次の一手';
     final where = value.projectId == unassignedScope
         ? 'Mac miniで処理されるとプロジェクト未定の一覧に反映されます。'
@@ -201,7 +205,7 @@ Future<bool> showActionAdd(
       // 保存を確認できなかった1件は、「反映待ち」で確かめる。それより後の、保存していない行を残す。
       final unconfirmed = result.error == null && missing > 0 ? 1 : 0,
           left = texts.sublist(saved + unconfirmed);
-      if (keepDraft) c.actionDraft = left.isEmpty ? null : rest(left);
+      keep(left);
       // 保存を確認できなかった1件は、「反映待ち」でその操作を破棄したときに、入力欄へ戻せるよう覚えておく。
       if (keepDraft && unconfirmed == 1) {
         c.keepUnconfirmedAction(result.last.operationId, rest([texts[saved]]));
@@ -222,7 +226,7 @@ Future<bool> showActionAdd(
       );
     } catch (e) {
       // 1件も保存していない。書いた内容は残し、次に開いたときに戻す。
-      if (keepDraft) c.actionDraft = rest(texts);
+      keep(texts);
       if (context.mounted) {
         notice(
           context,

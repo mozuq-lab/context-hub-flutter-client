@@ -21,11 +21,23 @@ const takenNotice = 'Mac miniが既に受け取っているため、取り消せ
 
 /// 書いたことを残して閉じたとき（送れなかったときも）と、取り消して書いたことを戻したときの案内。
 const keptNotice = '書いたことは、残してあります。もう一度開くと、続きから書けます。',
-    restoredNotice = '取り消しました。書いたことは、もう一度開くと残っています。';
+    wordsKept = '書いたことは、もう一度開くと残っています。',
+    restoredNotice = '取り消しました。$wordsKept';
 
-/// 案内に入れる、何についての操作かの名前（[text]がかぎかっこで始まるときは、重ねない）。
-String quoted(String text) =>
-    text.startsWith('「') ? clip(text, 40) : '「${clip(text, 40)}」';
+/// 案内に入れる、何についての操作かの名前。全部がもうかぎかっこに入っているもの（「「X」など」も）には、重ねない。
+String quoted(String text) {
+  final more = text.endsWith('」など') ? 'など' : '',
+      last = text.length - more.length - 1;
+  var whole = text.startsWith('「') && text.startsWith('」', last), depth = 0;
+  // はじめのかぎかっこが途中で閉じる文（「「秋の会」の案内を刷る」など）は、全部には掛かっていない。
+  for (var i = 0; whole && i < last; i++) {
+    if (text[i] == '「') depth++;
+    if (text[i] == '」' && --depth == 0) whole = false;
+  }
+  return whole
+      ? '「${clip(text.substring(1, last), 40)}」$more'
+      : '「${clip(text, 40)}」';
+}
 
 /// 「取り消す」の付いた案内を出しておく時間。読んでから押せるよう、ふつうの案内（4〜10秒）より長くする。
 const undoNoticeDuration = Duration(seconds: 12);
@@ -64,6 +76,7 @@ String settledNotice(NowItemRef item, String action, {String? reason}) {
 /// [also]は、同じ操作で先に保存した依頼。「取り消す」で一緒に取り消す。
 /// [undone]は、取り消せた後に行うこと（書いた文を欄へ戻すなど）。文を返すと、既定の案内の代わりに出す。
 /// 取り消す間にVaultが切り替わっていても呼ぶので、中では、操作を始めたときのVaultのものだけに触る。
+/// [written]は、[undone]が戻すのが[result]の依頼に書いた文か。[also]を取り消せずに残すときも、文は戻す。
 void requestNotice(
   BuildContext context,
   HubController c,
@@ -72,6 +85,7 @@ void requestNotice(
   String? reported,
   List<CaptureResult> also = const [],
   String? Function()? undone,
+  bool written = false,
 }) {
   if (!result.saved) {
     notice(context, unsavedNotice);
@@ -96,7 +110,10 @@ void requestNotice(
         // 同じ文は「…」の一覧にも出るため、2回押せないようにする。
         if (used || !root.mounted) return;
         used = true;
-        guarded(root, () => _undo(root, c, vault, requests, reported, undone));
+        guarded(
+          root,
+          () => _undo(root, c, vault, requests, reported, undone, written),
+        );
       },
     ),
   );
@@ -124,12 +141,14 @@ Future<void> _undo(
   List<String> requests,
   String? reported,
   String? Function()? undone,
+  bool written,
 ) async {
   // 自動の読み込みなどと重なったら、終わるのを待ってから取り下げる。
   await c.whenIdle();
   if (!context.mounted || vaultSwitched(context, c, vault)) return;
   final counts = requestSizes(c);
   var withdrawn = 0;
+  String? said;
   final failures = <String, Object>{};
   for (final (i, id) in requests.indexed) {
     // 前の依頼を取り消す間にVaultが切り替わっていたら、残りには触らない。
@@ -137,6 +156,7 @@ Future<void> _undo(
     try {
       await c.withdrawRequest(id);
       withdrawn += counts[id] ?? 1;
+      if (written && i == 0) said = undone?.call();
     } catch (e) {
       failures[id] = e;
       // 項目を外す報告を取り消せなければ、一緒に送った依頼だけを取り消さない。
@@ -149,9 +169,10 @@ Future<void> _undo(
   }
   // 取り消せていれば、読み直しの間にVaultが切り替わっていても、書いた文を戻して知らせる（消したのに「止めました」と言わない）。
   if (failures.isEmpty) {
+    if (!written) said = undone?.call();
     notice(
       context,
-      undone?.call() ??
+      said ??
           (reported == null
               ? '依頼を取り消しました。'
               : '取り消しました。「${clip(reported, 40)}」は元の欄に戻りました。'),
@@ -166,6 +187,7 @@ Future<void> _undo(
     about: failures.keys.first == requests.first ? reported : null,
     vault: vault,
     withdrawn: withdrawn,
+    kept: said != null,
     left: reported != null && requests.length > 1,
   )) {
     return;
@@ -182,7 +204,7 @@ Future<void> _undo(
     withdrawn == 0
         ? reason
         : reported == null
-        ? '一緒に送った依頼の一部だけを取り消しました。残りの依頼: $reason'
+        ? '一緒に送った依頼の一部だけを取り消しました。${said == null ? '' : wordsKept}残りの依頼: $reason'
         : '「${clip(reported, 40)}」は元の欄に戻りましたが、一緒に送った依頼が残っています: $reason',
   );
 }
@@ -215,6 +237,7 @@ bool vaultSwitched(BuildContext context, HubController c, String? vault) {
 /// （一部だけが、元に戻ったように見えるため）。
 ///
 /// [about]は何についての答えか（渡さなければ、依頼の見出しから取る）。[withdrawn]は、一緒に送ったもののうち、取り消せた件数。
+/// [kept]は、取り消せた依頼に書いた文を、欄へ戻したか。
 /// [left]は、一緒に送った依頼を、取り消さずに残しているか。
 Future<bool> afterTaken(
   BuildContext context,
@@ -223,6 +246,7 @@ Future<bool> afterTaken(
   required String? vault,
   String? about,
   int withdrawn = 0,
+  bool kept = false,
   bool left = false,
 }) async {
   final repo = c.repository,
@@ -238,7 +262,9 @@ Future<bool> afterTaken(
         for (final id in taken) ...repo.intake.where((s) => s.id == id),
       ],
       what = about ?? intakeParts(requests.first).text,
-      done = withdrawn == 0 ? '' : '$withdrawn件は取り消しました。',
+      done = withdrawn == 0
+          ? ''
+          : '$withdrawn件は取り消しました。${kept ? wordsKept : ''}',
       rest = done.isEmpty
           ? ''
           : '$done残りの${requests.fold<int>(0, (n, s) => n + s.count)}件は、';

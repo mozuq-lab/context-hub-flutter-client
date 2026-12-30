@@ -215,6 +215,7 @@ extension HubProjectActions on HubViewState {
           result,
           sent.isEmpty ? said : '残っていた${sent.length}件を片付けて、$said',
           also: sent,
+          written: true,
           undone:
               choice.note == null &&
                   choice.resumeOn == null &&

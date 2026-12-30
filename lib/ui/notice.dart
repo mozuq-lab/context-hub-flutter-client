@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 
 import '../app/controller.dart';
 import 'look/icons.dart';
-import 'look/look.dart';
 import 'look/phrase_text.dart';
 import 'look/text_width.dart';
 
@@ -104,6 +103,39 @@ class _ShownState extends State<_Shown> {
 
   @override
   Widget build(BuildContext context) => widget.child;
+}
+
+/// 案内の面。置いたところの中央に、読みやすい幅（[widest]）までで描く。両わきは、押した分を下の画面へ通す。
+///
+/// 出したときの窓の幅から決めておくと、後から窓を狭くしたときや、端末を回したときに、文がつぶれたり端が切れたりする。
+class _NoticeShape extends ShapeBorder {
+  const _NoticeShape(this.face);
+  final ShapeBorder face;
+  static const widest = 560.0;
+
+  Rect _middle(Rect room) => Rect.fromCenter(
+    center: room.center,
+    width: math.min(room.width, widest),
+    height: room.height,
+  );
+
+  @override
+  EdgeInsetsGeometry get dimensions => face.dimensions;
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) =>
+      face.getOuterPath(_middle(rect), textDirection: textDirection);
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
+      face.getInnerPath(_middle(rect), textDirection: textDirection);
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) =>
+      face.paint(canvas, _middle(rect), textDirection: textDirection);
+
+  @override
+  ShapeBorder scale(double t) => _NoticeShape(face.scale(t));
 }
 
 double _heightOf(Element? shown) => switch (shown?.renderObject) {
@@ -240,10 +272,7 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> notice(
       persist =
           action != null &&
           (duration == null || MediaQuery.accessibleNavigationOf(context));
-  final width = MediaQuery.sizeOf(context).width,
-      wide = width >= hubWideWindow,
-      floor = _floors.fold(0.0, (h, e) => math.max(h, _heightOf(e))),
-      side = wide ? (width - 560) / 2 : 15.0;
+  final floor = _floors.fold(0.0, (h, e) => math.max(h, _heightOf(e)));
   // 前の案内は、消える動きを待たずに外す。順番待ちにすると、続けて操作したときに、
   // まだ出ていない案内の「取り消す」を下げられず、押しても何も起きないまま残るため。
   final messenger = ScaffoldMessenger.of(context)
@@ -252,15 +281,20 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> notice(
   final shown = messenger.showSnackBar(
     SnackBar(
       padding: EdgeInsets.zero,
-      content: _NoticeBody(text, action),
+      content: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: _NoticeShape.widest),
+          child: _NoticeBody(text, action),
+        ),
+      ),
+      shape: _NoticeShape(
+        SnackBarTheme.of(context).shape ?? const RoundedRectangleBorder(),
+      ),
       duration: shownFor,
       persist: persist,
       behavior: SnackBarBehavior.floating,
-      // 広い画面では読みやすい幅にとどめ、狭い画面では左右の余白だけ空ける。
-      width: wide && floor == 0 ? 560 : null,
-      margin: floor == 0
-          ? null
-          : EdgeInsets.fromLTRB(side, 5, side, floor + 10),
+      margin: EdgeInsets.fromLTRB(15, 5, 15, floor + 10),
     ),
   );
   _current.value = shown;
