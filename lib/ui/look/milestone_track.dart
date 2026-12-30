@@ -63,8 +63,11 @@ class MilestoneTrack extends StatelessWidget {
           at = end
               ? room - _dot / 2
               : math.max(room * .04, room * p.days / last),
-          left = end ? room - width : at - _dot / 2;
-      if (left < from || left + width > room) return null;
+          // 名前は丸の真下に置き、線の端や隣の名前に当たる分だけずらす。
+          left = end ? room - width : math.max(from, at - width / 2);
+      if (left < from || left > at - _dot / 2 || left + width > room) {
+        return null;
+      }
       from = left + width + _gap;
       places.add((at: at, left: left, width: width));
     }
@@ -129,7 +132,7 @@ class MilestoneTrack extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: i == points.length - 1
                               ? CrossAxisAlignment.end
-                              : CrossAxisAlignment.start,
+                              : CrossAxisAlignment.center,
                           children: [
                             Text(
                               p.title,

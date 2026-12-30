@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -167,7 +169,19 @@ extension HubProjectPage on HubViewState {
     final look = HubLook.of(context),
         wide = frame.wide,
         size = look.touch ? 48.0 : look.iconBox + 0.0,
-        back = IconButton(
+        style = wide
+            ? look.headingStyle
+            : look.sectionStyle(look.title + 2),
+        line =
+            MediaQuery.textScalerOf(context).scale(style.fontSize!) *
+            style.height!,
+        height = math.max(line, look.touch ? 48.0 : 40.0);
+    // 長い題が折り返しても、印とボタンは題の1行目にそろえる。
+    Widget level(Widget child) => SizedBox(
+      height: height,
+      child: Center(widthFactor: 1, child: child),
+    );
+    final back = IconButton(
           key: const Key('page-back'),
           tooltip: '戻る',
           constraints: BoxConstraints.tightFor(width: size, height: size),
@@ -188,38 +202,37 @@ extension HubProjectPage on HubViewState {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Flexible(
-              child: Semantics(
-                header: true,
-                child: PhraseText(
-                  project.title,
-                  key: const Key('project-title'),
-                  style: wide
-                      ? look.headingStyle
-                      : look.sectionStyle(look.title + 2),
+              child: Padding(
+                padding: EdgeInsets.only(top: (height - line) / 2),
+                child: Semantics(
+                  header: true,
+                  child: PhraseText(
+                    project.title,
+                    key: const Key('project-title'),
+                    style: style,
+                  ),
                 ),
               ),
             ),
-            guideMark,
+            level(guideMark),
           ],
         );
     if (wide) {
       // マウスで使うときは、戻るの印を行の印に、題を行の文にそろえる。
       final edge = look.touch ? 0.0 : HubRow.overhang(look) + 10 - size / 2;
-      return ConstrainedBox(
-        constraints: BoxConstraints(minHeight: look.touch ? 48 : 40),
-        child: Row(
-          children: [
-            SizedBox(width: edge),
-            back,
-            SizedBox(width: look.touch ? 0 : 32 - 10 - size / 2),
-            Expanded(child: title),
-            const SizedBox(width: 12),
-            _copyButton(project, words: true),
-            const SizedBox(width: 4),
-            more,
-            SizedBox(width: look.touch ? 0 : HubRow.overhang(look)),
-          ],
-        ),
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: edge),
+          level(back),
+          SizedBox(width: look.touch ? 0 : 32 - 10 - size / 2),
+          Expanded(child: title),
+          const SizedBox(width: 12),
+          level(_copyButton(project, words: true)),
+          const SizedBox(width: 4),
+          level(more),
+          SizedBox(width: look.touch ? 0 : HubRow.overhang(look)),
+        ],
       );
     }
     final sync = syncMark(iconOnly: true);
@@ -332,7 +345,7 @@ extension HubProjectPage on HubViewState {
         if (lines.isNotEmpty)
           Padding(
             key: const Key('project-outcome'),
-            padding: const EdgeInsets.only(top: 6),
+            padding: EdgeInsets.only(top: look.touch ? 0 : 6),
             child: Transform.translate(
               offset: const Offset(-6, 0),
               child: HubTap(

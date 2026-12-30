@@ -23,10 +23,14 @@ extension HubProjectCurrent on HubViewState {
   /// 「AIの読み取り」の欄の名前。
   static const readingsPart = 'project-readings';
 
+  /// 本体が、まだまとめるもののない欄に書く文（「不明（根拠となる入力がありません）」など）か。
+  static bool _unknown(NowEntry entry) =>
+      entry.references.isEmpty && entry.text.startsWith('不明（');
+
   /// 「現在地」に並ぶ、AIのまとめの文。
   List<NextRow> currentRows(HubProject project) => [
     for (final (i, entry) in project.sections['current']!.indexed)
-      if (!entry.own)
+      if (!entry.own && !_unknown(entry))
         NextRow(
           id: '${project.id}:entry:${digest('current\n${entry.raw}').substring(0, 16)}',
           scope: project.id,

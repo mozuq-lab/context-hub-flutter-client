@@ -440,7 +440,9 @@ extension HubNextPane on HubViewState {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text(nextOrigin(row), style: look.noteStyle),
-                          if (project != null)
+                          if (project == null)
+                            Text('プロジェクト未定', style: look.noteStyle)
+                          else if (project.id != openProject?.id)
                             HubLink(
                               project.title,
                               key: const Key('pane-project'),
@@ -449,9 +451,7 @@ extension HubNextPane on HubViewState {
                                 () =>
                                     widget.onNavigate('project:${project.id}'),
                               ),
-                            )
-                          else
-                            Text('プロジェクト未定', style: look.noteStyle),
+                            ),
                         ],
                       ),
                     ],

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
@@ -282,7 +284,11 @@ extension HubConfirmGroups on HubViewState {
         after = look.touch ? 4.0 : 8.0,
         lineHeight =
             MediaQuery.textScalerOf(context).scale(look.rowStyle.fontSize!) *
-            look.rowStyle.height!;
+            look.rowStyle.height!,
+        // 文の上下の余白。1行でも指で押せる高さにして、印は1行目にそろえる。
+        pad = EdgeInsets.symmetric(
+          vertical: math.max(0, ((look.touch ? 48 : 34) - lineHeight) / 2),
+        );
     final text = PhraseText(title, style: look.rowStyle);
     final lines = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -298,7 +304,7 @@ extension HubConfirmGroups on HubViewState {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (onTap == null)
-          lines
+          Padding(padding: pad, child: lines)
         else
           HubTap(
             onTap: onTap,
@@ -314,8 +320,8 @@ extension HubConfirmGroups on HubViewState {
                       borderRadius: BorderRadius.circular(6),
                       boxShadow: [BoxShadow(color: look.sel, spreadRadius: 4)],
                     ),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: look.touch ? 48 : 26),
+              child: Padding(
+                padding: pad,
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -362,7 +368,7 @@ extension HubConfirmGroups on HubViewState {
                 children: [
                   SourceThread(
                     mark: DiamondMark(sending ? DiamondState.sent : mark),
-                    markHeight: lineHeight,
+                    markHeight: lineHeight + pad.vertical,
                     head: head,
                     sources: sources,
                   ),
@@ -903,7 +909,17 @@ extension HubConfirmGroups on HubViewState {
             : const <ItemOption>[],
             // 決めたことを、自分の言葉で書いて残せるか（プロジェクトの問いだけ）。
             writes =
-            row.project != null && repo.intakeFeatures.decided;
+            row.project != null && repo.intakeFeatures.decided,
+        notes = [
+          if (project) row.project?.title ?? 'プロジェクト未定',
+          ?nextKind(row),
+          if (due != null) '期日 ${nextDueLabel(due, today)}',
+          if (item != null && item.choosing && item.optionsSince != null)
+            if (optionsAge(item, today) case (:final days, undecided: true))
+              '選択肢を並べて$days日',
+          ...nextNotes(row, today).where((n) => !n.startsWith('選択肢')),
+          if (asked) '選択肢は反映待ち',
+        ];
     return _entry(
       row.id,
       first: first,
@@ -911,16 +927,7 @@ extension HubConfirmGroups on HubViewState {
       mark: nextDiamond(row, today),
       title: row.shown,
       onTap: () => pickNext(row, view),
-      note: [
-        if (project) row.project?.title ?? 'プロジェクト未定',
-        ?nextKind(row),
-        if (due != null) '期日 ${nextDueLabel(due, today)}',
-        if (item != null && item.choosing && item.optionsSince != null)
-          if (optionsAge(item, today) case (:final days, undecided: true))
-            '選択肢を並べて$days日',
-        ...nextNotes(row, today).where((n) => !n.startsWith('選択肢')),
-        if (asked) '選択肢は反映待ち',
-      ].join('・'),
+      note: notes.isEmpty ? null : notes.join('・'),
       sources: sources,
       body: [
         // 同じプロジェクトで前に決めた問いとよく似ていれば、そのときの結論を添える。

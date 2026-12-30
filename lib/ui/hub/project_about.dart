@@ -93,7 +93,7 @@ extension HubProjectAbout on HubViewState {
               'definition',
               features.projectOutcome == null
                   ? '呼び名とキーワード'
-                  : '「どうなったら終わりか」・呼び名・キーワード',
+                  : 'どうなったら終わりか・呼び名・キーワード',
               below: features.notDoing ? 'やらないことも、ここで書きます。' : null,
               editable ? () => changeDefinition(project) : null,
             ),
