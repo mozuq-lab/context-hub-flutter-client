@@ -14,20 +14,7 @@ extension _CaptureForm on _CaptureDialogState {
             : '前回の書きかけを戻しました（${timeLabel(_restoredAt)}）。',
         key: const Key('draft-restored'),
       ),
-      // 保存結果が不明なまま閉じた書きかけは、同じ操作を確かめてからでないと閉じられない。
-      // 先に閉じると新しい操作IDで同じ内容を送り直しやすくなるため。
-      // 話ごとに分けて送る途中の残りの話があるときは、捨てずに入力欄へ戻す（下の「残りの話を入力欄に戻す」）。
-      // 受け付けられなかったメモの書き直しは、離れても前の文から始まり、同じメモをもう1件送れてしまうので、離れさせない（届いていないと
-      // 確かめられたら、下の「破棄」で進める）。
-      if (!locked || _confirmedOnce && _rest == null && widget.refused == null)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton(
-            key: const Key('draft-discard'),
-            onPressed: busy ? null : _discard,
-            child: Text(locked ? '書きかけを閉じて新しく書く' : '書きかけを破棄して新しく書く'),
-          ),
-        ),
+      if (!locked) _newButton('書きかけを破棄して新しく書く'),
     ],
     if (!locked && _lostWords) ...[
       const SizedBox(height: 12),
@@ -105,6 +92,16 @@ extension _CaptureForm on _CaptureDialogState {
       ),
     ],
   ];
+
+  /// 書きかけから離れて、新しいメモを書き始めるボタン。
+  Widget _newButton(String label) => Align(
+    alignment: Alignment.centerLeft,
+    child: TextButton(
+      key: const Key('draft-discard'),
+      onPressed: busy ? null : _discard,
+      child: Text(label),
+    ),
+  );
 
   /// 種類とひな形、本文、関係ありそうな記録、プロジェクト、出来事の日付、資料の欄。
   List<Widget> _bodyFields(BuildContext context) => [
@@ -285,6 +282,18 @@ extension _CaptureForm on _CaptureDialogState {
         onPressed: busy ? null : discardUnsaved,
         kept: text.text.isNotEmpty,
       ),
+    // 保存結果が不明なまま閉じた書きかけは、同じ操作を確かめてからでないと閉じられない。
+    // 先に閉じると新しい操作IDで同じ内容を送り直しやすくなるため。
+    // 話ごとに分けて送る途中の残りの話があるときは、捨てずに入力欄へ戻す（上の「残りの話を入力欄に戻す」）。
+    // 受け付けられなかったメモの書き直しは、離れても前の文から始まり、同じメモをもう1件送れてしまうので、離れさせない（届いていないと
+    // 確かめられたら、上の「破棄」で進める）。
+    if (locked &&
+        result?.saved != true &&
+        _restoredAt != null &&
+        _confirmedOnce &&
+        _rest == null &&
+        widget.refused == null)
+      _newButton('書きかけを閉じて新しく書く'),
     // メモに出てきた人と「次に話すこと」があれば、会う前・会った後に見返せるよう知らせる。
     if (result?.saved == true)
       for (final (:person, :count) in _agendaPeople)

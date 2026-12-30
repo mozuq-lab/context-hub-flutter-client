@@ -543,6 +543,10 @@ class HubController extends ChangeNotifier {
         }
         return;
       }
+      // 付けられなかった印は、次の読み込みでもう一度試す。
+      if (still()) {
+        await _markOldRewrites(service, target).catchError((Object _) {});
+      }
       if (still()) await _resumeRewrites(service, target, still);
     } catch (e) {
       if (still()) {

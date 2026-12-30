@@ -658,7 +658,8 @@ extension HubConfirmCard on HubViewState {
   /// 書き直した方を送ってある、前の依頼[status]を片付ける。片付けられなければ、その理由を返す。
   Future<String?> _retire(IntakeStatus status) async {
     try {
-      await c.withdrawRequest(status.id);
+      // 秘密情報を消すための書き直しもあるので、取り消した依頼の一覧に、前の文を残さない。
+      await c.withdrawRequest(status.id, title: '書き直す前のメモ');
     } catch (e) {
       // 片付いた後の読み直しだけに失敗していたときは、いま読み直して、もうないと分かる。
       if (!_gone(status)) return HubController.message(e);
@@ -689,8 +690,11 @@ extension HubConfirmCard on HubViewState {
     }
     // カードを出したまま日をまたいでも、書いた日を取り違えないよう、押したときに読む。
     final memo = c.repository?.refusedMemo(status);
-    if (memo == null) {
+    // 片付けた直後の読み直しに失敗すると、カードは古い一覧のまま残る。書き直させると、同じメモを2度送る。
+    final cleared = memo != null && await c.requestGone(status.id);
+    if (memo == null || cleared) {
       _say('この依頼は、もう片付いています。');
+      if (cleared) await c.reload();
       return (memo: null);
     }
     if (!mounted) return (memo: null);

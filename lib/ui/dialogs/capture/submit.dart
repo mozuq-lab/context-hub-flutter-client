@@ -38,7 +38,7 @@ extension _CaptureSubmit on _CaptureDialogState {
       templateHeadings(_templates),
     );
     if (body.trim().isEmpty && text.text.trim().isNotEmpty) {
-      _update(() => error = 'ひな形の見出しだけで、中身がありません。見出しの下に書いてから保存してください。');
+      _tell(() => error = 'ひな形の見出しだけで、中身がありません。見出しの下に書いてから保存してください。');
       return null;
     }
     return body;
@@ -46,14 +46,14 @@ extension _CaptureSubmit on _CaptureDialogState {
 
   bool _bodyAndDateValid(String body) {
     if (body.trim().isEmpty || body.length > 8000) {
-      _update(() => error = '本文は1〜8000文字で入力してください。');
+      _tell(() => error = '本文は1〜8000文字で入力してください。');
       return false;
     }
     // 日をまたいで開いていたなどで選べない日付になったときは、保存の前に選び直してもらう。
     if (_canBackdate &&
         happenedOn != null &&
         !validHappenedOn(happenedOn, maxDays: _maxBackdateDays)) {
-      _update(() => error = '「いつのこと」の日付は、昨日から$_maxBackdateDays日前までで選び直してください。');
+      _tell(() => error = '「いつのこと」の日付は、昨日から$_maxBackdateDays日前までで選び直してください。');
       return false;
     }
     return true;
@@ -68,7 +68,7 @@ extension _CaptureSubmit on _CaptureDialogState {
     );
     if (checked == null || !mounted) return null;
     if (checked != body && checked.length > 8000) {
-      _update(() => error = '伏せ字にすると8000文字を超えます。本文を短くしてください。');
+      _tell(() => error = '伏せ字にすると8000文字を超えます。本文を短くしてください。');
       return null;
     }
     return checked;
@@ -87,7 +87,7 @@ extension _CaptureSubmit on _CaptureDialogState {
     if (body == null) return;
     final file = attachment;
     if (file != null && (!_canAttach || kind != 'memo' || !reference)) {
-      _update(
+      _tell(
         () => error = 'ファイルを添えられなくなりました（本体か保存先が変わりました）。ファイルを外してから保存してください。',
       );
       return;
@@ -97,13 +97,13 @@ extension _CaptureSubmit on _CaptureDialogState {
     if (!_bodyAndDateValid(body)) return;
     final title = _canReference && reference ? _referenceTitleValue : null;
     if (title != null && !validReferenceTitle(title, max: _referenceTitleMax)) {
-      _update(() => error = '資料の名前は1行・$_referenceTitleMax文字以内で書いてください。');
+      _tell(() => error = '資料の名前は1行・$_referenceTitleMax文字以内で書いてください。');
       return;
     }
     if (title != null &&
         (widget.controller.repository?.secretInReferenceTitle(title) ??
             false)) {
-      _update(() => error = referenceTitleSecretMessage);
+      _tell(() => error = referenceTitleSecretMessage);
       return;
     }
     final checked = await _withoutSecrets(body);
@@ -150,7 +150,7 @@ extension _CaptureSubmit on _CaptureDialogState {
       );
       await _settled(r);
       if (mounted) {
-        _update(() {
+        _tell(() {
           result = r;
           if (r.saved && _splitSaved > 0) _splitSaved++;
           _agendaPeople = r.saved
@@ -164,7 +164,7 @@ extension _CaptureSubmit on _CaptureDialogState {
       // 写しかけのファイルと重ならないよう、次の保存は別の操作IDにする。記録後に結果が不明になった場合は、同じ操作IDで確認する。
       final state = await widget.controller.operationState(operation);
       if (mounted) {
-        _update(() {
+        _tell(() {
           error = HubController.message(e);
           if (state == null) {
             locked = false;
@@ -190,7 +190,7 @@ extension _CaptureSubmit on _CaptureDialogState {
       }
       await _settled(r);
       if (mounted) {
-        _update(() {
+        _tell(() {
           result = r;
           if (r.saved && _splitSaved > 0) _splitSaved++;
           _confirmedOnce = true;
@@ -205,7 +205,7 @@ extension _CaptureSubmit on _CaptureDialogState {
       final state = await widget.controller.operationState(operation);
       if (state == null) await _unlock();
       if (mounted) {
-        _update(() => error = HubController.message(e));
+        _tell(() => error = HubController.message(e));
       }
     } finally {
       if (mounted) {
@@ -222,7 +222,7 @@ extension _CaptureSubmit on _CaptureDialogState {
       await _unlock();
     } catch (e) {
       if (mounted) {
-        _update(() => error = HubController.message(e));
+        _tell(() => error = HubController.message(e));
       }
     } finally {
       if (mounted) {

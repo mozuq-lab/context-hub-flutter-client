@@ -114,6 +114,14 @@ extension CaptureServiceWithdraw on CaptureService {
   /// 受け付けの記録がないことは呼び出し側が読み直して確かめる。同期の行き違いでMac miniが先に受け付けることはあり得る。
   /// 戻り値は`withdrawn`（消した）か`missing`（既にファイルがなかった）。
   Future<String> withdraw(String operationId, String title) =>
+      _withdraw(operationId, title, false);
+
+  /// 本人が取り消した依頼を取り下げる。書き直した依頼を消せなかったら、「取り消し中」のまま残す（取り消したことを忘れると、次の読み込みで
+  /// 前の依頼が片付き、取り消し直したときに両方が消える）。
+  Future<String> withdrawAsked(String operationId, String title) =>
+      _withdraw(operationId, title, true);
+
+  Future<String> _withdraw(String operationId, String title, bool asked) =>
       _serial(() async {
         if (!_uuid.hasMatch(operationId)) {
           throw const FormatException('操作IDが不正です。');
@@ -156,6 +164,9 @@ extension CaptureServiceWithdraw on CaptureService {
           }
         }
 
+        // 消せなくても、取り下げの記録を残すか。
+        final keep = asked && CaptureService._marked(j, 'replaces').isNotEmpty;
+
         // 消さなかったことにする。
         Future<void> forget() async {
           if (again) return;
@@ -175,7 +186,7 @@ extension CaptureServiceWithdraw on CaptureService {
           );
         } catch (error, stack) {
           // 消せたかどうか分からない（消した後に失敗した・結果が届かなかった）。ファイルが保存したときのまま残っていれば
-          // 取り下げの記録を外し、消えていれば取り下げたものとして扱う。確かめられなければ記録を残す（「取り下げ中」から取り下げ直せる）。
+          // 取り下げの記録を外し、消えていれば取り下げたものとして扱う。確かめられなければ記録を残す（「取り消し中」から取り消し直せる）。
           String? raw;
           var known = false;
           try {
@@ -188,7 +199,7 @@ extension CaptureServiceWithdraw on CaptureService {
             await unmark();
             return 'withdrawn';
           }
-          if (known && digest(raw!) == j['rawHash']) await forget();
+          if (known && !keep && digest(raw!) == j['rawHash']) await forget();
           Error.throwWithStackTrace(error, stack);
         }
         if (result == 'changed') {

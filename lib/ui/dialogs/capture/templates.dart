@@ -6,7 +6,7 @@ extension _CaptureTemplates on _CaptureDialogState {
   void _applyTemplate(MemoTemplate template) {
     final next = insertTemplate(text.text, template.body);
     if (next.text.length > 8000) {
-      _update(() => error = 'ひな形を差し込むと8000文字を超えます。本文を短くしてください。');
+      _tell(() => error = 'ひな形を差し込むと8000文字を超えます。本文を短くしてください。');
       return;
     }
     final preset = template.projects[widget.controller.location?.identity];

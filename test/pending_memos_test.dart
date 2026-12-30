@@ -522,6 +522,89 @@ void main() {
       expect(c.repository!.pendingMemos.single.body, '前の文');
     });
 
+    test('書き直した方の取り下げに1度失敗しても、前の依頼を消さず、取り下げ直したら前の文を残す', () async {
+      await unfinished();
+      access.failing[req(op2)] = 1;
+      await expectLater(
+        c.holdRewrites(() => c.withdrawRequest(req(op2))),
+        throwsA(isA<FileSystemException>()),
+      );
+      await c.reload();
+      expect(access.requests.keys, [req(op1), req(op2)]);
+      await c.withdrawRequest(req(op2));
+      expect(access.requests.keys, [req(op1)]);
+      expect(c.repository!.pendingMemos.single.body, '前の文');
+    });
+
+    for (final listed in [true, false]) {
+      test('取り下げに失敗した書き直しが残っている間は、前のメモを重ねて書き直させない（一覧に出る: $listed）', () async {
+        await unfinished();
+        access.failing[req(op2)] = 1;
+        await expectLater(
+          c.withdrawRequest(req(op2)),
+          throwsA(isA<FileSystemException>()),
+        );
+        if (!listed) access.unreadable.add(req(op2));
+        await c.reload();
+        await expectLater(
+          c.rewritePending(op3, req(op1), 'もう一度直した文'),
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'message',
+              '前の編集の取り消しが、まだ終わっていません。「反映待ち」で、もう一度取り消してください。',
+            ),
+          ),
+        );
+        expect(access.requests.keys, [req(op1), req(op2)]);
+        access.unreadable.clear();
+        await c.reload();
+        await c.withdrawRequest(req(op2));
+        final last = await c.rewritePending(op3, req(op1), 'もう一度直した文');
+        expect(last.saved, isTrue);
+        expect(access.requests.keys, [req(op3)]);
+      });
+    }
+
+    for (final synced in [true, false]) {
+      test('取り下げに失敗した書き直しが受け取られたら、前の依頼を消す（原文が届いた: $synced）', () async {
+        await unfinished();
+        access.failing[req(op2)] = 1;
+        await expectLater(
+          c.withdrawRequest(req(op2)),
+          throwsA(isA<FileSystemException>()),
+        );
+        access.accept(req(op2), synced: synced);
+        await c.reload();
+        expect(access.requests.keys, [req(op2)]);
+        expect(c.pending, isEmpty);
+      });
+    }
+
+    test('書き直しでないメモの取り下げに失敗したら、取り下げていないことに戻す', () async {
+      final old = await memo('前の文');
+      access.failing[old.sourceId] = 1;
+      await expectLater(
+        c.withdrawRequest(old.sourceId),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(access.requests.keys, [old.sourceId]);
+      expect(c.withdrawnRequests, isEmpty);
+    });
+
+    test('書き直した方の受付が始まっていて取り下げられなければ、前の依頼を消す', () async {
+      await unfinished();
+      access.taken = 'started';
+      await expectLater(
+        c.holdRewrites(() => c.withdrawRequest(req(op2))),
+        throwsA(isA<RequestTakenError>()),
+      );
+      access.taken = null;
+      await c.reload();
+      expect(access.requests.keys, [req(op2)]);
+      expect(c.withdrawnRequests.map((w) => w.title), ['編集する前のメモ']);
+    });
+
     test('続きを行っている間は、取り下げを始めさせない', () async {
       await unfinished();
       Object? refused;

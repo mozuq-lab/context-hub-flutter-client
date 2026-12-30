@@ -2,10 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-/// [active]になったときに、見えるところまで送る部品（開いた操作や、選んだ画面の印が、隠れたままにならないように）。
+/// [active]になったときに、見えるところまで送る部品（開いた操作や、選んだ画面の印が、隠れたままにならないように）。[active]のままでも、
+/// [turn]が変われば、もう一度送る（同じ知らせを、押すたびに見せるときなど）。
 class KeepInView extends StatefulWidget {
-  const KeepInView({super.key, this.active = true, required this.child});
+  const KeepInView({
+    super.key,
+    this.active = true,
+    this.turn = 0,
+    required this.child,
+  });
   final bool active;
+  final int turn;
   final Widget child;
 
   @override
@@ -22,7 +29,7 @@ class _KeepInViewState extends State<KeepInView> {
   @override
   void didUpdateWidget(KeepInView old) {
     super.didUpdateWidget(old);
-    if (widget.active && !old.active) _show();
+    if (widget.active && (!old.active || widget.turn != old.turn)) _show();
   }
 
   void _show() => WidgetsBinding.instance.addPostFrameCallback((_) {

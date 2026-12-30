@@ -316,6 +316,33 @@ void main() {
       expect(access.states[DraftStore.fileName], contains('3回目'));
     });
 
+    test('読み込むたびに見る「書き直す」の書きかけでは、読めない回数を数え進めない', () async {
+      final window = StateReadFailures.window;
+      StateReadFailures.window = Duration.zero;
+      addTearDown(() => StateReadFailures.window = window);
+      final access = UnreadableDraftsAccess(),
+          key = DraftStore.keyFor('v', refused: 'REQ-1');
+      final before = DraftStore(access);
+      await before.write(key, draft('残っていた文', op: 'op-1'));
+      await before.write(DraftStore.keyFor('v'), draft('ふつうのメモ', op: 'op-2'));
+      await before.write(
+        DraftStore.keyFor('w', refused: 'REQ-3'),
+        draft('別のVault', op: 'op-3'),
+      );
+      await before.write(
+        DraftStore.keyFor('v', refused: 'REQ-4'),
+        draft('まだ送っていない文'),
+      );
+      access.broken = true;
+      final store = DraftStore(access);
+      for (var i = 0; i < 5; i++) {
+        expect(await store.rewritten('v'), isEmpty);
+      }
+      access.broken = false;
+      expect((await store.read(key))!.text, '残っていた文');
+      expect(await store.rewritten('v'), {'REQ-1': 'op-1'});
+    });
+
     test('壊れた記録は空として扱い、操作journalの検査にも含めない', () async {
       final access = MemoryUIAccess();
       access.states[DraftStore.fileName] = '{壊れた';

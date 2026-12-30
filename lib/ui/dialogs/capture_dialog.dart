@@ -22,6 +22,7 @@ import '../hub/search_page.dart';
 import '../hub_image.dart';
 import '../labels.dart';
 import '../look/buttons.dart';
+import '../look/keep_in_view.dart';
 import '../look/look.dart';
 import '../parts.dart';
 import '../record_view.dart';
@@ -164,6 +165,15 @@ class CaptureDialog extends StatefulWidget {
 class _CaptureDialogState extends State<CaptureDialog> {
   /// 拡張から描き直す。
   void _update(VoidCallback fn) => setState(fn);
+
+  /// 下に出す知らせ（保存の結果や、直してほしいこと）を替えて、そこまで送る。押しても何も変わらないように見えると、同じメモをもう一度送らせる。
+  void _tell(VoidCallback fn) => _update(() {
+    fn();
+    _told++;
+  });
+
+  /// この画面を開いてから、下の知らせを替えた回数。
+  int _told = 0;
 
   final text = TextEditingController();
   String operation = const Uuid().v4();
@@ -432,7 +442,14 @@ class _CaptureDialogState extends State<CaptureDialog> {
                         ..._noticeFields(context),
                         ..._bodyFields(context),
                         ..._deviceFields(context),
-                        ..._resultFields(context),
+                        KeepInView(
+                          active: _told > 0,
+                          turn: _told,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: _resultFields(context),
+                          ),
+                        ),
                       ],
                     ),
                   ),
