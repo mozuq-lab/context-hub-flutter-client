@@ -3,6 +3,8 @@ import 'package:context_hub_client/storage/capture_service.dart'
     show CaptureDraft;
 import 'package:context_hub_client/ui/look/phrase_text.dart';
 import 'package:context_hub_client/ui/look/row.dart';
+import 'package:context_hub_client/ui/save_checks.dart'
+    show DiscardUnsavedButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -400,6 +402,63 @@ void main() {
       await t.tap(find.text('閉じる'));
       await settleCard(t);
       expect(access.sent.single.body.trim(), '会場の下見に行く。昼から。');
+      expect(said('書き直して送った'), findsOneWidget);
+    });
+
+    testWidgets('話が3つあるメモも、書き直すときは1件で送り、保存できるまで、前の依頼と書いた文を残す', (t) async {
+      final (c, access) = await startConfirm(t);
+      const body = '会場の下見に行く。\n\n案内の紙を選ぶ。\n\n名札を作る。';
+      final sent = await c.save(
+        const CaptureDraft(
+          operationId: '0b9f5c1e-6c0a-4a52-9a35-3b1d2a7f0c23',
+          text: body,
+          kind: 'memo',
+          project: 'context-hub',
+        ),
+      );
+      access.refuse(sent.requestId);
+      await c.reload();
+      await settleCard(t);
+      await press(t, at('confirm-rewrite'));
+      await settleRows(t);
+      // 分けて送ると、1件めを保存できたところで前の依頼が消え、残りの話を開けなくなる。
+      expect(at('memo-split-send'), findsNothing);
+      await t.enterText(at('memo-text'), '$body\n\n昼から。');
+      await t.pumpAndSettle();
+      expect(at('memo-split-send'), findsNothing);
+      access.full = true;
+      await press(t, at('save-memo'));
+      await settleRows(t);
+      await t.tap(find.text('フォームを閉じる'));
+      await settleCard(t);
+      expect(access.requests.keys, [sent.requestId]);
+
+      // 開き直すと、書いた文から続けられる。保存できたら、前の依頼を片付ける。
+      access.full = false;
+      await press(t, at('confirm-rewrite'));
+      await settleRows(t);
+      expect(_typed(t, 'memo-text'), '$body\n\n昼から。');
+      await press(t, at('confirm-same'));
+      await settleRows(t);
+      await press(
+        t,
+        find.descendant(
+          of: find.byType(DiscardUnsavedButton),
+          matching: find.byType(TextButton),
+        ),
+      );
+      await settleRows(t);
+      if (at('confirm-action').evaluate().isNotEmpty) {
+        await press(t, at('confirm-action'));
+        await settleRows(t);
+      }
+      expect(_typed(t, 'memo-text'), '$body\n\n昼から。');
+      expect(at('memo-split-send'), findsNothing);
+      await press(t, at('save-memo'));
+      await settleRows(t);
+      await t.tap(find.text('閉じる'));
+      await settleCard(t);
+      expect(access.sent.single.body.trim(), '$body\n\n昼から。');
       expect(said('書き直して送った'), findsOneWidget);
     });
   });
