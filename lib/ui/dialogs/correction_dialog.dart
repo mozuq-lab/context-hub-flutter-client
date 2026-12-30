@@ -335,7 +335,7 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
       },
       // Mac以外では入力欄が自動で選ばれないため、開いた直後からキーが届くよう受け口を置く（ソフトキーボードは開かない）。
       child: Focus(
-        autofocus: !usesCommandKey,
+        autofocus: !onDesktop,
         skipTraversal: true,
         child: PopScope(
           canPop: !busy,
@@ -369,7 +369,7 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
                       key: const Key('correction-text'),
                       controller: text,
                       // Macではキーボードで開いたまま書けるよう、本文へ移る。
-                      autofocus: usesCommandKey,
+                      autofocus: onDesktop,
                       readOnly: locked || busy,
                       minLines: action ? 1 : 5,
                       maxLines: action ? 1 : 12,

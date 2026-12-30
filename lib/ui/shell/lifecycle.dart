@@ -61,7 +61,9 @@ extension _HubShellLifecycle on _HubShellState {
       notice(
         context,
         c.location == null
-            ? '先にVaultフォルダーを選んでください。'
+            ? c.remote == null
+                  ? '先にVaultフォルダーを選んでください。'
+                  : '先にMac miniにつないでください。'
             : 'Vaultを読み込めていません。再読込してから、もう一度お試しください。',
       );
       return;

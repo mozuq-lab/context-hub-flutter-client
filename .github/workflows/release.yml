@@ -23,6 +23,7 @@ on:
       - scripts/build.sh
       - android/**
       - macos/**
+      - ios/**
       - pubspec.yaml
       - pubspec.lock
 
@@ -391,6 +392,28 @@ jobs:
           path: dist/
           if-no-files-found: error
           retention-days: 7
+
+  # iPad版（試作）は公開しない。PRと手動のビルド確認で、署名なしのビルドが通るかだけを確かめる。
+  ios:
+    needs: prepare
+    if: needs.prepare.outputs.build == 'true' && needs.prepare.outputs.publish != 'true'
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Flutterの取得
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Flutterの準備
+        run: |
+          flutter --disable-analytics
+          flutter --version
+          xcodebuild -version
+      - name: iPad版のビルド（署名なし）
+        run: scripts/build.sh ios
 
   publish:
     needs: [prepare, verify, android, macos]

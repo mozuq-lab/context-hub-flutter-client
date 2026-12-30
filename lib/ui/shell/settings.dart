@@ -101,16 +101,32 @@ extension _HubShellSettings on _HubShellState {
               ListTile(
                 leading: const Icon(Icons.folder_outlined),
                 title: Text(c.location?.name ?? '未選択'),
-                subtitle: const Text('手元のMarkdownを表示しています'),
+                subtitle: Text(
+                  c.remote == null || c.location?.handle == 'sample'
+                      ? '手元のMarkdownを表示しています'
+                      : remoteSummary(c.remote!.status.value),
+                  key: const Key('vault-state'),
+                ),
               ),
-              ListTile(
-                key: const Key('choose-vault'),
-                leading: const Icon(Icons.drive_folder_upload_outlined),
-                title: const Text('Vaultを選び直す'),
-                trailing: chevron,
-                enabled: !c.loading,
-                onTap: () => run(c.chooseVault),
-              ),
+              if (c.remote == null)
+                ListTile(
+                  key: const Key('choose-vault'),
+                  leading: const Icon(Icons.drive_folder_upload_outlined),
+                  title: const Text('Vaultを選び直す'),
+                  trailing: chevron,
+                  enabled: !c.loading,
+                  onTap: () => run(c.chooseVault),
+                )
+              else
+                ListTile(
+                  key: const Key('connect-remote'),
+                  leading: const Icon(Icons.link),
+                  title: const Text('Mac miniにつなぐ'),
+                  subtitle: const Text('つなぐ先のURLと合鍵を入れ直します'),
+                  trailing: chevron,
+                  enabled: !c.loading,
+                  onTap: () => showConnectRemote(context, c),
+                ),
             ]),
             if (has) ...[
               heading('読み込み'),
@@ -118,7 +134,9 @@ extension _HubShellSettings on _HubShellState {
                 SwitchListTile(
                   key: const Key('auto-reload'),
                   secondary: const Icon(Icons.sync_outlined),
-                  title: const Text('同期した変更を自動で読み込む'),
+                  title: Text(
+                    c.remote == null ? '同期した変更を自動で読み込む' : 'Mac miniの変更を自動で受け取る',
+                  ),
                   subtitle: const Text('開いている間と、アプリに戻ったときに確かめます'),
                   value: c.autoReload,
                   onChanged: c.loading

@@ -1,0 +1,69 @@
+name: iPadシミュレーターの確認（一時）
+on:
+  push:
+    branches: [claude/project-thread-mvvsxy]
+    paths: [.github/workflows/ios-simulator-trial.yml]
+permissions:
+  contents: read
+concurrency:
+  group: ios-simulator-trial
+  cancel-in-progress: true
+jobs:
+  simulator:
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: mozuq-lab/context-hub
+          ref: claude/project-thread-mvvsxy
+          path: core
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: '24', package-manager-cache: false }
+      - name: 窓口を動かす（架空Vault）
+        working-directory: core
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts >/dev/null
+          npm run build >/dev/null
+          cp -R sample-vault "$RUNNER_TEMP/vault"
+          node -e "
+            const c=JSON.parse(require('fs').readFileSync('examples/config.sample.json','utf8')),t=process.env.RUNNER_TEMP;
+            c.vaultPath=t+'/vault';c.statePath=t+'/state';c.logging.dir=t+'/logs';
+            require('fs').writeFileSync(t+'/hub.json',JSON.stringify(c));"
+          node packages/core/dist/cli.js --config "$RUNNER_TEMP/hub.json" app-server token | tail -n 1 > "$RUNNER_TEMP/token"
+          nohup node packages/core/dist/cli.js --config "$RUNNER_TEMP/hub.json" app-server run > "$RUNNER_TEMP/server.log" 2>&1 &
+          sleep 3; cat "$RUNNER_TEMP/server.log"
+      - name: Flutter
+        run: |
+          git clone --depth 1 --branch 3.47.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: シミュレーターで動かす
+        run: |
+          set -uo pipefail
+          flutter --disable-analytics; xcodebuild -version
+          xcrun simctl list devices available | grep -i ipad
+          udid=$(xcrun simctl list devices available -j | node -e "
+            const d=JSON.parse(require('fs').readFileSync(0,'utf8')).devices;
+            const all=Object.entries(d).filter(([k])=>k.includes('iOS')).flatMap(([,v])=>v).filter(x=>/iPad/.test(x.name));
+            console.log((all.filter(x=>/11-inch/.test(x.name)).pop()??all.pop()).udid)")
+          xcrun simctl boot "$udid"; xcrun simctl bootstatus "$udid" -b
+          mkdir -p shots
+          (for i in $(seq -w 1 400); do xcrun simctl io "$udid" screenshot "shots/$i.png" >/dev/null 2>&1; sleep 4; done) &
+          shooter=$!
+          flutter test integration_test/remote_test.dart -d "$udid" \
+            --dart-define=HUB_URL=http://127.0.0.1:8787 --dart-define=HUB_TOKEN="$(cat "$RUNNER_TEMP/token")" --dart-define=HOLD_SECONDS=10
+          code=$?
+          kill $shooter
+          ls "$RUNNER_TEMP/vault/Input"; cat "$RUNNER_TEMP/server.log"
+          # 同じ画面の写しを省く。
+          node -e "
+            const fs=require('fs'),c=require('crypto');let last;
+            for(const f of fs.readdirSync('shots').sort()){const h=c.createHash('md5').update(fs.readFileSync('shots/'+f)).digest('hex');if(h===last)fs.unlinkSync('shots/'+f);last=h;}"
+          exit $code
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: shots, path: shots/, retention-days: 3 }

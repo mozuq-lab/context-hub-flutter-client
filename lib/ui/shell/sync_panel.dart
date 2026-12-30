@@ -22,7 +22,7 @@ Reflection reflectionNow(HubController c) => c.repository == null
         c.repository!,
         mine: c.canWithdraw,
         // 読み直している間も、前に確かめた時刻のまま示す（遅れの知らせが、読み直すたびに消えないように）。
-        checkedAt: c.location?.handle == 'sample' ? null : c.lastCheckedAt,
+        checkedAt: c.location?.handle == 'sample' ? null : c.confirmedAt,
       );
 
 /// この端末から保存した依頼か（保存を確かめられていないものも含む）。

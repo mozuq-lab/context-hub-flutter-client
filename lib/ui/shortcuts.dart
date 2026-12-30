@@ -5,8 +5,13 @@ import 'package:flutter/services.dart';
 import 'parts.dart';
 
 /// キーボード操作の対応表。画面のショートカット、Macのメニューバー、「キーボード操作」の一覧で共用する。
-/// Macでは⌘、ほかの端末（Androidの物理キーボードなど）ではCtrlを使う。
-bool get usesCommandKey => defaultTargetPlatform == TargetPlatform.macOS;
+/// MacとiPadでは⌘、ほかの端末（Androidの物理キーボードなど）ではCtrlを使う。
+bool get usesCommandKey =>
+    defaultTargetPlatform == TargetPlatform.macOS ||
+    defaultTargetPlatform == TargetPlatform.iOS;
+
+/// マウスとキーボードが主の端末（Mac）か。開いた直後にどこへ止まるかと、一覧を出す位置を決める。
+bool get onDesktop => defaultTargetPlatform == TargetPlatform.macOS;
 
 /// 修飾キー（⌘またはCtrl）付きのキー。
 SingleActivator primaryKey(LogicalKeyboardKey key, {bool shift = false}) =>

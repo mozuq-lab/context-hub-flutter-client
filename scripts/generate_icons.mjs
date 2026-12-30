@@ -1,4 +1,4 @@
-// アプリのアイコンを、1つの形の定義からMac・Androidの両方へ書き出す。
+// アプリのアイコンを、1つの形の定義からMac・iPad・Androidへ書き出す。
 //
 //   node scripts/generate_icons.mjs
 //
@@ -6,6 +6,8 @@
 //   マークをそのまま使う（端末が色を付け替え、透明度だけが残る）。
 //   Android 7.x（API 24・25）向けの画像（mipmap-*/ic_launcher.png）も書き出す。
 // - Mac: AppIcon.appiconsetの各サイズの画像を書き出す。小さいサイズは線を太くした形で描く。
+//
+// - iPad: 1024の画像を1枚だけ書き出す（角の切り抜きとほかのサイズはXcodeとOSが作るので、地を端まで塗る）。
 //
 // 画像（PNG）の描画にはPlaywrightのChromiumを使う。開発時だけの道具なので、
 // package.jsonには入れていない。Playwrightが見つからないときは、何も書き換えずに止まる。
@@ -72,6 +74,11 @@ function macSvg(size) {
     + (small ? '' : `<path d="${body}" fill="#000" filter="url(#shadow)"/>`)
     + `<g clip-path="url(#clip)"><g transform="translate(100,100) scale(0.824)">${svgBackground}${svgMark(variant)}</g></g>`
     + `</svg>`;
+}
+
+// iPadのアイコン: 角を丸めない、地を端まで塗った画像。
+function iosSvg(size) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 1000 1000">${svgBackground}${svgMark('normal')}</svg>`;
 }
 
 // Android 7.x向け: 角丸の四角に収めた、影のない画像。
@@ -174,6 +181,7 @@ try {
   for (const size of [16, 32, 64, 128, 256, 512, 1024]) {
     files.push([`macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_${size}.png`, await png(macSvg(size), size)]);
   }
+  files.push(['ios/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_1024.png', await png(iosSvg(1024), 1024)]);
   for (const [density, size] of [['mdpi', 48], ['hdpi', 72], ['xhdpi', 96], ['xxhdpi', 144], ['xxxhdpi', 192]]) {
     files.push([`${res}/mipmap-${density}/ic_launcher.png`, await png(legacySvg(size), size)]);
   }
