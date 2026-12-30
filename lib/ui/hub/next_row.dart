@@ -212,7 +212,7 @@ extension HubNextRow on HubViewState {
   /// 行の左の印。決めること（未解決）はひし形、AIの読み取りは藍の点で、どちらも行を押してから操作する。
   Widget nextMark(NextRow row, String today) {
     final look = HubLook.of(context);
-    if (row.question && !row.candidate) {
+    if (row.reading || row.question && !row.candidate) {
       return SizedBox.fromSize(
         size: look.ringBox,
         child: Center(child: questionMark(row, today)),
@@ -275,6 +275,11 @@ extension HubNextRow on HubViewState {
         late: nextLate(row, today),
         due: true,
       );
+    }
+    // AIのまとめの文には、もとにした記録の数を添える。
+    if (row.section == 'current') {
+      final count = row.entry!.references.length;
+      return count == 0 ? null : say('記録$count件');
     }
     if (item == null) return null;
     if (itemEffortLabels[item.effort] case final effort?) return say(effort);
@@ -342,6 +347,7 @@ extension HubNextRow on HubViewState {
   /// 行の文が、誰のどんな文かを示す語（右の欄に出す）。AIが書いた文には、必ずAIのものと書く。
   String nextOrigin(NextRow row) {
     final item = row.item;
+    if (row.section == 'current') return 'AIのまとめ（未確認）';
     if (item?.delegated ?? false) return 'AIに任せたこと';
     if (item?.action ?? row.pending != null) {
       return row.question ? '自分で足した、決めたいこと' : '自分のやること';
@@ -398,7 +404,7 @@ extension HubNextRow on HubViewState {
       if (row.candidate)
         'AIが拾った候補'
       else if (row.reading)
-        'AIの読み取り'
+        row.section == 'current' ? 'AIのまとめ' : 'AIの読み取り'
       else if (row.question)
         'まだ決めていないこと',
       if (item != null && nextReported(row))

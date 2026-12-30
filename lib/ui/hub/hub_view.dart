@@ -13,6 +13,7 @@ import '../../core/review_candidates.dart' show ReviewRepository;
 import '../../storage/capture_service.dart' show CaptureResult;
 import '../ask_view.dart';
 import '../look/focus_block.dart';
+import '../look/icons.dart';
 import '../look/look.dart';
 import '../look/tap.dart';
 import '../research_view.dart';
@@ -49,12 +50,13 @@ import 'weekly_page.dart';
 enum DaySpan { day, month, year }
 
 /// アプリの枠が持つ操作。[sync]は反映待ちの一覧、[look]は見た目と設定（どちらも、押したボタンの位置を渡す）、
-/// [write]はメモを書く画面を開く（いま書けなければnull）。[open]は、画面の中の決まったところを開く。
+/// [write]はメモを書く画面を開く（いま書けなければnull。渡せば、そのプロジェクトを選んでおく）。[open]は、画面の中の決まったところを
+/// 開く。
 /// [back]は、前に見ていた画面の、開いていたところへ戻る。
 typedef ShellLinks = ({
   ValueChanged<BuildContext> sync,
   ValueChanged<BuildContext> look,
-  VoidCallback? write,
+  void Function([String? project])? write,
   void Function(String page, HubPlace place) open,
   VoidCallback back,
 });
@@ -301,10 +303,16 @@ class HubViewState extends State<HubView> {
   /// 開いて、見えるところまで送るまとまりの名前（[HubPlace.fold]）。
   String? nextReveal;
 
-  /// 1行で足す欄（文は、画面の外で持つ[HubSession.quickAdd]。「今日」と「次の一手」で同じ書きかけを使う）。
+  /// 1行で足す欄（文は、画面の外で持つ[HubSession.quickAdd]。「今日」と「次の一手」で同じ書きかけを使い、プロジェクトの画面では、
+  /// プロジェクトごとに分ける）。
   final nextAddFocus = FocusNode();
   TextEditingController get nextAddText =>
       widget.session.quickAdd.of(c.location?.identity);
+
+  /// 開いている画面のプロジェクト。プロジェクトの画面でなければ（Vaultになければ）null。
+  HubProject? get openProject => widget.page.startsWith('project:')
+      ? repo.projects[widget.page.substring(8)]
+      : null;
 
   /// 「確認」の、あとに回したものと今回の答え。「今日」の「ひとつだけ確認」でも同じものを使う。
   ConfirmSession get confirming => widget.session.confirm(c.location?.identity);
@@ -549,9 +557,6 @@ class HubViewState extends State<HubView> {
   (int, String?)? _foldsAt;
   bool _folds = false;
 
-  /// プロジェクトの「決めたこと」をすべて並べているかと、ふつうに解決にした未解決を開いているか。
-  bool decisionsExpanded = false, plainDecisionsShown = false;
-
   /// 項目の「…」の一覧を開いている途中か（重ねて開かない）。
   bool openingItemActions = false;
 
@@ -626,15 +631,17 @@ class HubViewState extends State<HubView> {
     day: nextDay,
   );
 
-  /// 右の欄と、画面の中で開くところを持つ画面。
-  static const _layered = {'home', 'review', 'next'};
+  /// 右の欄と、画面の中で開くところを持つ画面か。
+  bool get _layered =>
+      const {'home', 'review', 'next'}.contains(widget.page) ||
+      widget.page.startsWith('project:');
 
   /// Escで、開いているところを1つずつ閉じる。行を押してもフォーカスは移らないので、画面全体で受ける。
   /// 確認の画面や記録を重ねている間は、そちらに任せる。文字の変換の途中では、変換の取り消しに使う。
   bool _escape(KeyEvent event) {
     if (event is! KeyDownEvent ||
         event.logicalKey != LogicalKeyboardKey.escape ||
-        !_layered.contains(widget.page) ||
+        !_layered ||
         c.repository == null ||
         !onTop) {
       return false;
@@ -686,8 +693,6 @@ class HubViewState extends State<HubView> {
       confirmChoosing = null;
       policyDropping = false;
       closedIdeasShown = false;
-      decisionsExpanded = false;
-      plainDecisionsShown = false;
       _visit();
     }
   }
@@ -797,13 +802,21 @@ class HubViewState extends State<HubView> {
     if (page == 'next') return nextScreen(children);
     if (page == 'recent') return recordsScreen(children);
     if (page == 'projects') return projectsScreen(children);
+    if (openProject case final project?) return projectScreen(project, children);
     if (page.startsWith('project:')) {
-      final project = repo.projects[page.substring(8)];
-      if (project == null) {
-        children.add(const Text('このVaultにプロジェクトがありません。'));
-      } else {
-        children.addAll(projectView(project));
-      }
+      children.addAll([
+        // 上の帯がないので、戻る印は画面に置く。
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: IconButton(
+            key: const Key('page-back'),
+            tooltip: '戻る',
+            onPressed: widget.shell.back,
+            icon: const HubIcon(HubIcons.back, size: 20),
+          ),
+        ),
+        const Text('このVaultにプロジェクトがありません。', key: Key('project-missing')),
+      ]);
     } else if (page == 'people') {
       children.addAll(peopleView());
     } else if (page.startsWith('person:')) {

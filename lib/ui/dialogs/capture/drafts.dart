@@ -52,7 +52,9 @@ extension _CaptureDrafts on _CaptureDialogState {
           ? widget.about!.project
           : draft != null
           ? draft.projectId
-          : stored.project != null && projects.containsKey(stored.project)
+          : stored.project == null
+          ? widget.project
+          : projects.containsKey(stored.project)
           ? stored.project
           : null;
       _lostProject = stored.project != null && project == null;

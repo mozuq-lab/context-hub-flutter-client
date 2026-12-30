@@ -371,7 +371,8 @@ class HubFold extends StatelessWidget {
 
 /// 押すとほかのところを開く1行。右端に、件数などの小さな補足と、右向きの印を置く。
 ///
-/// 続けて並べるときは、間に細い線を引く（[ruled]）。左右は、丸の付いた行と同じ幅だけはみ出させる。
+/// 続けて並べるときは、間に細い線を引く（[ruled]）。左右は、丸の付いた行と同じ幅だけはみ出させる。押せない間（[onPressed]が
+/// null）は、文を薄くして、印を出さない。
 class HubLine extends StatelessWidget {
   const HubLine(
     this.title, {
@@ -423,7 +424,12 @@ class HubLine extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          PhraseText(title, style: look.rowStyle),
+                          PhraseText(
+                            title,
+                            style: onPressed == null
+                                ? look.rowStyle.copyWith(color: look.mute)
+                                : look.rowStyle,
+                          ),
                           if (note != null && !aside)
                             Text(note!, style: look.numberStyle),
                           if (below != null)
@@ -435,8 +441,10 @@ class HubLine extends StatelessWidget {
                       const SizedBox(width: 12),
                       Text(note!, style: look.numberStyle),
                     ],
-                    const SizedBox(width: 10),
-                    HubIcon(HubIcons.forward, size: 15, color: look.sub),
+                    if (onPressed != null) ...[
+                      const SizedBox(width: 10),
+                      HubIcon(HubIcons.forward, size: 15, color: look.sub),
+                    ],
                   ],
                 );
               },

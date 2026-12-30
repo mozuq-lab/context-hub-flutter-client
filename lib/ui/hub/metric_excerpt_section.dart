@@ -3,138 +3,175 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
-import '../dialogs/excerpt_dialog.dart';
 import '../dialogs/metric_value_dialog.dart';
 import '../dialogs/metrics_dialog.dart';
-import '../labels.dart';
+import '../look/buttons.dart';
+import '../look/ends_row.dart';
+import '../look/look.dart';
+import '../look/phrase_text.dart';
 import '../notice.dart';
-import '../parts.dart';
 import '../save_checks.dart';
 import '../undo.dart' show unsavedNotice;
+import 'columns.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
+import 'next_pane.dart';
+import 'next_row.dart';
+import 'project_pane.dart';
 
-/// プロジェクトの画面の「数字」の欄（本人が追っている数字の今の値・推移・見込み）と、「抜き書き」の欄。
+/// プロジェクトの画面の「数字」（本人が追っている数字の今の値・推移・見込み）と「抜き書き」。
 extension HubMetricsExcerpts on HubViewState {
-  /// 数字の欄。数字がなく本体も対応していなければ出さない。
-  Widget metricsPanel(HubProject project, bool editable) {
-    final supported = repo.intakeFeatures.metrics;
-    final list = repo.metricsOf(project.id);
-    final metrics = list?.metrics ?? const <Metric>[];
-    if (metrics.isEmpty && !supported) return const SizedBox.shrink();
-    final pending = repo.metricsRequestIdFor(project.id) != null;
-    final edit = supported && !project.merged
-        ? TextButton.icon(
-            key: const Key('project-metrics-edit'),
-            onPressed: editable && !pending ? () => editMetrics(project) : null,
-            icon: const Icon(Icons.show_chart, size: 16),
-            label: Text(metrics.isEmpty ? '数字を置く' : '数字を編集'),
-          )
-        : null;
-    if (metrics.isEmpty) {
-      return Padding(
-        key: const Key('project-metrics'),
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 4,
-          children: [
-            Text(
-              pending ? '数字: 依頼済み（反映待ち）' : '数字: なし',
-              key: const Key('project-metrics-empty'),
-              style: inlineLabelStyle(context),
-            ),
-            ?edit,
-          ],
-        ),
-      );
-    }
-    final summaries = repo.metricSummariesOf(project.id, hubToday());
-    return Padding(
-      key: const Key('project-metrics'),
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 8, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final s in summaries)
-                metricRow(project, s, editable: editable && supported),
-              if (pending)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(
-                    '数字の変更を依頼済み（反映待ち）',
-                    key: const Key('project-metrics-requested'),
-                    style: noteStyle(context),
-                  ),
-                ),
-              if (edit != null)
-                Align(alignment: Alignment.centerRight, child: edit),
-            ],
+  /// 「数字」の欄。数字を置いていなければ出さない（置く・直すのは「このプロジェクトについて」から）。
+  Widget? metricsPart(HubProject project, {required bool editable}) {
+    final summaries = repo.metricSummariesOf(project.id, hubToday()),
+        requested = repo.metricsRequestIdFor(project.id);
+    if (summaries.isEmpty && requested == null) return null;
+    return asidePart('project-metrics', '数字', [
+      for (final (i, s) in summaries.indexed)
+        nextInset(_metricRow(project, s, editable: editable, first: i == 0)),
+      if (requested != null)
+        nextInset(
+          waitingLine(
+            '数字の変更は、まだ反映されていません。',
+            key: const Key('project-metrics-requested'),
+            requestId: requested,
           ),
         ),
-      ),
-    );
+    ]);
   }
 
-  /// 数字1つの行（まとめの1行・推移の小さな線・値を記録）。
-  Widget metricRow(
+  /// 数字を置く・直せるか。
+  bool canEditMetrics(HubProject project, {required bool editable}) =>
+      repo.intakeFeatures.metrics &&
+      !project.merged &&
+      editable &&
+      repo.metricsRequestIdFor(project.id) == null;
+
+  /// 数字1つ。今の値と目標、推移の小さな線、進み具合と見込み。
+  Widget _metricRow(
     HubProject project,
     MetricSummary s, {
     required bool editable,
+    required bool first,
   }) {
-    final id = s.metric.id!;
-    final pending = repo.metricValueRequestIdFor(id) != null;
-    final late = s.onTrack == false;
-    final daysNote = s.daysSince == null
-        ? null
-        : s.stale
-        ? '最後の記録から${s.daysSince}日'
-        : null;
-    return Padding(
+    final look = HubLook.of(context),
+        id = s.metric.id!,
+        unit = s.metric.unit ?? '',
+        value = s.current?.value,
+        target = s.metric.target,
+        on = s.metric.targetOn,
+        requested = repo.metricValueRequestIdFor(id),
+        progress = s.progress,
+        notes = [
+          ?s.changeText,
+          if (s.outlook case final text?)
+            on == null || s.reached
+                ? text
+                : text.replaceFirst('目標日', '目標日（${nextDate(on, hubToday())}）')
+          else if (on != null)
+            '目標日 ${nextDate(on, hubToday())}',
+          if (s.stale && s.daysSince != null) '最後の記録から${s.daysSince}日',
+        ];
+    return Container(
       key: Key('project-metric-$id'),
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
+      decoration: first
+          ? null
+          : BoxDecoration(
+              border: Border(top: BorderSide(color: look.line)),
+            ),
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  s.label,
-                  key: Key('project-metric-label-$id'),
-                  style: Theme.of(context).textTheme.labelLarge,
+          EndsRow(
+            labels: [
+              if (repo.intakeFeatures.metrics && !project.merged) '値を記録',
+            ],
+            ends: [
+              if (repo.intakeFeatures.metrics && !project.merged)
+                HubLink(
+                  '値を記録',
+                  key: Key('project-metric-record-$id'),
+                  size: look.small,
+                  semanticLabel: '「${s.metric.name}」の値を記録',
+                  onPressed: requested != null || busy || !editable
+                      ? null
+                      : () => recordMetricValue(project, s),
                 ),
-                if (late || daysNote != null || pending)
-                  Text(
-                    [
-                      if (late) '目標日 ${s.metric.targetOn}',
-                      ?daysNote,
-                      if (pending) '値の記録を依頼済み（反映待ち）',
-                    ].join('・'),
-                    style: noteStyle(context),
+            ],
+            child: PhraseText(s.metric.name, style: look.noteStyle),
+          ),
+          Semantics(
+            label: s.label,
+            excludeSemantics: true,
+            child: Row(
+              key: Key('project-metric-label-$id'),
+              children: [
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: value == null ? 'まだ記録なし' : metricNumber(value),
+                          style: value == null
+                              ? look.bodyStyle.copyWith(color: look.sub)
+                              : look.sectionStyle(look.title).copyWith(
+                                  fontFeatures: hubTabular,
+                                ),
+                        ),
+                        if (value != null)
+                          TextSpan(
+                            text:
+                                '${target == null ? '' : ' / ${metricNumber(target)}'}$unit',
+                            style: look.numberStyle,
+                          )
+                        else if (target != null)
+                          TextSpan(
+                            text: '　目標 ${metricNumber(target)}$unit',
+                            style: look.numberStyle,
+                          ),
+                      ],
+                    ),
                   ),
+                ),
+                if (s.series.length >= 2) ...[
+                  const SizedBox(width: 12),
+                  MetricSparkline(
+                    points: s.series.reversed
+                        .take(12)
+                        .toList()
+                        .reversed
+                        .toList(),
+                    unit: unit,
+                  ),
+                ],
               ],
             ),
           ),
-          if (s.series.length >= 2)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: MetricSparkline(
-                points: s.series.reversed.take(12).toList().reversed.toList(),
-                unit: s.metric.unit,
+          if (progress != null)
+            ExcludeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(2),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 4,
+                    color: look.acc,
+                    backgroundColor: look.line,
+                  ),
+                ),
               ),
             ),
-          if (editable && !project.merged)
-            TextButton(
-              key: Key('project-metric-record-$id'),
-              onPressed: pending || busy
-                  ? null
-                  : () => recordMetricValue(project, s),
-              child: const Text('値を記録'),
+          if (notes.isNotEmpty)
+            PhraseText(
+              notes.join('・'),
+              style: look.noteStyle.copyWith(
+                color: s.onTrack == false && !s.reached ? look.shu : null,
+              ),
             ),
+          if (requested != null)
+            waitingLine('値の記録は、まだ反映されていません。', requestId: requested),
         ],
       ),
     );
@@ -217,78 +254,33 @@ extension HubMetricsExcerpts on HubViewState {
     }
   }
 
-  /// プロジェクトに載る抜き書きの欄（新しい順）。抜き書きがなければ出さない。
-  List<Widget> excerptsSection(HubProject project) {
-    if (project.merged) return const [];
+  /// 「抜き書き」の欄（新しい順）。押すと、もとの記録を開く（外すのも、開いた記録から）。抜き書きがなければ出さない。
+  Widget? excerptsPart(HubProject project) {
+    if (project.merged) return null;
     final entries = repo.excerptEntries(projectId: project.id).entries;
-    if (entries.isEmpty) return const [];
-    const shown = 10;
-    return [
-      sectionHeading(
-        '抜き書き（${entries.length}件）',
-        note: '自分で記録から残した文です。AIの読み取りにも、AIに渡す文章にも使いません。',
-      ),
-      Card(
-        key: const Key('project-excerpts'),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final e in entries.take(shown))
-                Padding(
-                  key: Key('project-excerpt-${e.excerpt.id}'),
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Padding(
-                        padding: EdgeInsets.only(top: 2, right: 6),
-                        child: Icon(Icons.format_quote, size: 16),
-                      ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SelectableText(excerptLine(e.excerpt.quote!, 300)),
-                            Text(
-                              [
-                                if (e.excerpt.note != null) e.excerpt.note!,
-                                '${e.record.title}（${timeLabel(e.record.at)}）',
-                                if (e.changed) '元の記録が訂正され、この文は最新の本文にありません',
-                              ].join(' · '),
-                              style: noteStyle(context),
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: '元の記録を開く',
-                        icon: const Icon(Icons.open_in_new, size: 18),
-                        onPressed: () => openRecordFrom(context, e.record),
-                      ),
-                      if (repo.excerptRemovalRequestIdFor(e.excerpt.id) == null)
-                        IconButton(
-                          key: Key('project-excerpt-remove-${e.excerpt.id}'),
-                          tooltip: '抜き書きから外す',
-                          icon: const Icon(Icons.close, size: 18),
-                          onPressed: busy
-                              ? null
-                              : () => removeExcerpt(context, c, e.excerpt),
-                        ),
-                    ],
-                  ),
-                ),
-              if (entries.length > shown)
-                Text(
-                  'ほか${entries.length - shown}件（REFERENCES.mdと、Mac miniの「ctx excerpt list」で見られます）',
-                  style: noteStyle(context),
-                ),
-            ],
-          ),
-        ),
-      ),
-    ];
+    if (entries.isEmpty) return null;
+    final look = HubLook.of(context), today = hubToday();
+    return asidePart('project-excerpts', '抜き書き', count: entries.length, [
+      ...cutList('project-excerpts', '抜き書き', entries, limit: 3, (e, i) {
+        final own = e.record.origin == 'user-note',
+            at = e.record.at,
+            quote = excerptLine(e.excerpt.quote!, 300);
+        return asideLine(
+          key: Key('project-excerpt-${e.excerpt.id}'),
+          label: '抜き書き: $quote',
+          onTap: () => openRecordFrom(context, e.record),
+          text: quote,
+          style: own ? look.ownStyle(look.row) : look.bodyStyle,
+          note: [
+            if (e.excerpt.note != null) e.excerpt.note!,
+            if (at != null) nextWritten(hubToday(at), today),
+            if (repo.excerptRemovalRequestIdFor(e.excerpt.id) != null)
+              '外す依頼が反映待ち',
+            if (e.changed) 'もとの記録が編集され、いまの本文にはない文です',
+          ].join('・'),
+        );
+      }),
+    ]);
   }
 }
 
@@ -301,7 +293,7 @@ class MetricSparkline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.primary;
+    final color = HubLook.of(context).acc;
     final first = points.first, last = points.last;
     return Tooltip(
       message:

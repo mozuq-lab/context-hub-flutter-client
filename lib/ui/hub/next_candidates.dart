@@ -188,6 +188,7 @@ extension HubNextCandidates on HubViewState {
           repo,
           now: DateTime.now(),
           picked: c.today.keys,
+          of: openProject,
         ).candidates,
         at = rows.indexWhere((r) => r.id == row.id),
         next = at < 0

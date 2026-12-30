@@ -92,6 +92,7 @@ Future<bool> showActionAdd(
     draft = (
       projectId:
           draft?.projectId ??
+          project?.id ??
           (allowUnassigned ? unassignedScope : initialProject ?? ''),
       texts: [
         ...?draft?.texts,

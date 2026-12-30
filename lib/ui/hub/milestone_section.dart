@@ -5,10 +5,16 @@ import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
 import '../dialogs/milestones_dialog.dart';
-import '../undo.dart';
+import '../look/look.dart';
+import '../look/milestone_track.dart';
+import '../look/phrase_text.dart';
+import '../look/tap.dart';
 import '../parts.dart';
+import '../undo.dart';
 import 'hub_view.dart';
 import 'item_action_list.dart';
+import 'next_pane.dart';
+import 'next_row.dart';
 
 /// プロジェクトの節目（本人が置く区切り）と、次の一手・未解決の振り分け。
 /// プロジェクトの画面の欄と、行の「…」の操作・行の下の表示。
@@ -93,95 +99,133 @@ extension HubMilestones on HubViewState {
     );
   }
 
-  /// プロジェクトの画面の節目の欄（今の節目までの残りと並び、編集の操作）。節目がなく、本体が対応していなければ出さない。
-  Widget milestonesPanel(HubProject project, bool editable) {
-    final supported = repo.intakeFeatures.milestones;
-    final list = repo.milestonesOf(project.id);
-    final milestones = list?.milestones ?? const <Milestone>[];
-    if (milestones.isEmpty && !supported) return const SizedBox.shrink();
-    final pending = repo.milestonesRequestIdFor(project.id) != null;
-    final edit = supported && !project.merged
-        ? TextButton.icon(
-            key: const Key('project-milestones-edit'),
-            onPressed: editable && !pending
-                ? () => editMilestones(project)
-                : null,
-            icon: const Icon(Icons.flag_outlined, size: 16),
-            label: Text(milestones.isEmpty ? '節目を置く' : '節目を編集'),
-          )
-        : null;
-    if (milestones.isEmpty) {
-      return Padding(
-        key: const Key('project-milestones'),
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 4,
-          children: [
-            Text(
-              pending ? '節目: 依頼済み（反映待ち）' : '節目: なし',
-              key: const Key('project-milestones-empty'),
-              style: inlineLabelStyle(context),
-            ),
-            ?edit,
-          ],
-        ),
-      );
-    }
-    final summary = repo.milestoneSummaryOf(project.id, hubToday())!;
-    final current = list!.current;
-    final late = (summary.daysLeft ?? 0) < 0;
-    return Padding(
-      key: const Key('project-milestones'),
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                summary.label,
-                key: const Key('project-milestones-summary'),
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: late ? Theme.of(context).colorScheme.error : null,
-                ),
+  /// プロジェクトの画面の、これから越える節目と、次の節目までの残り。押すと、節目を編集する画面を開く。越えていない節目がなければ
+  /// 出さない（越えた節目は「このプロジェクトについて」に並べる）。
+  Widget? milestonesAhead(HubProject project, {required bool editable}) {
+    final list = repo.milestonesOf(project.id),
+        requested = repo.milestonesRequestIdFor(project.id),
+        today = hubToday(),
+        look = HubLook.of(context),
+        ahead = [
+          for (final m in list?.milestones ?? const <Milestone>[])
+            if (!m.passed) m,
+        ];
+    final waiting = requested == null
+        ? null
+        : waitingLine(
+            '節目の変更は、まだ反映されていません。',
+            key: const Key('project-milestones-requested'),
+            requestId: requested,
+          );
+    if (ahead.isEmpty) return waiting;
+    final summary = repo.milestoneSummaryOf(project.id, today)!,
+        note = _milestoneNote(summary),
+        edit = canEditMilestones(project, editable: editable)
+            ? () => editMilestones(project)
+            : null;
+    String when(Milestone m) => nextDueLabel(m.target!, today);
+    String spoken(Milestone m) => [
+      '節目: ${m.title}',
+      if (m.target != null) '目標日 ${when(m)}',
+      if (m.id == ahead.first.id) '次に越える節目',
+    ].join('、');
+    final rows = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final m in ahead)
+          HubTap(
+            key: Key('project-milestone-${m.id}'),
+            radius: 6,
+            label: spoken(m),
+            onTap: edit,
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: look.touch ? 12 : 4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.only(
+                      top:
+                          MediaQuery.textScalerOf(context).scale(look.body) *
+                              look.bodyStyle.height! /
+                              2 -
+                          5,
+                    ),
+                    child: MilestoneDot(next: m.id == ahead.first.id),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(child: PhraseText(m.title, style: look.bodyStyle)),
+                  if (m.target != null) ...[
+                    const SizedBox(width: 12),
+                    Text(
+                      when(m),
+                      style: look.numberStyle.copyWith(
+                        color: m.target!.compareTo(today) < 0 ? look.shu : null,
+                      ),
+                    ),
+                  ],
+                ],
               ),
-              const SizedBox(height: 6),
-              for (final m in milestones)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 1),
-                  child: Text(
-                    '${m.passed
-                        ? '✓'
-                        : m.id == current?.id
-                        ? '▶'
-                        : '・'} ${m.title}${m.passed
-                        ? '（${m.passedOn}に越えた${m.note == null ? '' : '「${m.note}」'}）'
-                        : m.target == null
-                        ? ''
-                        : '（目標日 ${m.target}）'}',
-                    key: Key('project-milestone-${m.id}'),
-                    style: m.passed ? noteStyle(context) : null,
-                  ),
-                ),
-              if (pending)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(
-                    '節目の変更を依頼済み（反映待ち）',
-                    key: const Key('project-milestones-requested'),
-                    style: noteStyle(context),
-                  ),
-                ),
-              if (edit != null)
-                Align(alignment: Alignment.centerRight, child: edit),
-            ],
+            ),
           ),
-        ),
-      ),
+      ],
+    );
+    return Column(
+      key: const Key('project-milestones'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (ahead.every((m) => m.target != null))
+          MilestoneTrack(
+            onTap: edit,
+            list: rows,
+            points: [
+              for (final m in ahead)
+                (
+                  key: Key('project-milestone-${m.id}'),
+                  title: m.title,
+                  when: when(m),
+                  days: DateTime.parse('${m.target}T00:00:00Z')
+                      .difference(DateTime.parse('${today}T00:00:00Z'))
+                      .inDays,
+                  next: m.id == ahead.first.id,
+                  spoken: spoken(m),
+                ),
+            ],
+          )
+        else
+          rows,
+        if (note != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: PhraseText(
+              note,
+              key: const Key('project-milestones-summary'),
+              style: look.noteStyle.copyWith(
+                color: (summary.daysLeft ?? 0) < 0 ? look.shu : null,
+              ),
+            ),
+          ),
+        if (waiting != null)
+          Padding(padding: const EdgeInsets.only(top: 6), child: waiting),
+      ],
     );
   }
+
+  /// 次の節目までの残り。項目を1つも入れていなければ、日付だけで足りるので出さない（過ぎているときだけ出す）。
+  String? _milestoneNote(MilestoneSummary s) {
+    final title = s.current!.title, days = s.daysLeft;
+    if (s.ready) return '「$title」に入れた項目は、すべて片付きました。越えたら、節目を押して報告してください。';
+    final late = days != null && days < 0 ? '目標日を${-days}日過ぎています' : null;
+    if (s.remaining == 0) return late == null ? null : '「$title」の$late。';
+    return '「$title」まで、残り${s.remaining}件です${late == null ? '' : '（$late）'}。';
+  }
+
+  /// 節目を置く・直せるか。
+  bool canEditMilestones(HubProject project, {required bool editable}) =>
+      repo.intakeFeatures.milestones &&
+      !project.merged &&
+      editable &&
+      repo.milestonesRequestIdFor(project.id) == null;
 
   /// 節目の並びを編集して依頼する。
   Future<void> editMilestones(HubProject project) async {

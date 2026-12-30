@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
+import '../../core/decision_checks.dart' show decisionCheckOutcomeLabels;
 import '../../core/decisions.dart';
 import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
@@ -8,149 +9,278 @@ import '../../core/repository.dart';
 import '../../storage/capture_service.dart' show CaptureResult;
 import '../look/buttons.dart';
 import '../look/look.dart';
+import '../look/marks.dart';
 import '../look/phrase_text.dart';
+import '../look/row.dart';
+import '../look/selectable_phrase.dart';
 import '../undo.dart';
-import '../parts.dart';
+import 'columns.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
+import 'item_actions.dart';
 import 'item_detail_page.dart';
+import 'next_facts.dart';
+import 'next_pane.dart';
+import 'next_row.dart';
+import 'project_closed.dart';
+import 'project_pane.dart';
 
 /// 決めたことの一覧（プロジェクトの画面の欄）と、似た未解決の行に出す「前に決めています」。
 /// 一覧と似ているかの判定は本体が作る。アプリは出すだけで、どうするかは本人が選ぶ（自動では何も変えない）。
 extension HubDecisions on HubViewState {
-  /// 初めに並べる件数。残りは「ほかN件を表示」で出す。
-  static const _first = 5;
+  /// 決めたことの行の名前（右の欄に出しているものを覚えるため）。
+  static const _prefix = 'decision:';
+  static const _name = 'decisions', _plainName = 'decisions-plain';
 
-  /// プロジェクトの画面の「決めたこと」。採用した方針（これからAIが守ること）とは別の欄にし、方針の画面へも移れるようにする。
-  List<Widget> decisionsSection(HubProject project) {
+  /// プロジェクトの画面の「決めたこと」。決めた文を並べ、押すと、問い・理由・もとのメモと操作を出す。
+  Widget? decisionsPart(HubProject project, NextView view) {
     final list = repo.decisionsFor(project.id);
     if (!repo.intakeFeatures.decisions || project.merged || list == null) {
-      return const [];
+      return null;
     }
-    if (list.decisions.isEmpty && list.plain.isEmpty) return const [];
-    final shown = decisionsExpanded
-        ? list.decisions
-        : list.decisions.take(_first).toList();
-    final rest = list.total + list.redecidedTotal - list.decisions.length;
-    return [
-      sectionHeading(
-        '決めたこと（${list.total}件）',
-        key: const Key('project-decisions'),
-        note: '決めたことを残した問い（選択肢から選んだもの・自分の言葉で書いたもの）と、答え合わせの日を付けて決めた問いです。これからAIに守ってほしいことは「方針」に分けています。',
-        trailing: [
-          TextButton(
-            key: const Key('decisions-policies'),
-            onPressed: () => widget.onNavigate('candidates'),
-            child: const Text('いま有効な方針を見る'),
-          ),
-        ],
+    if (list.decisions.isEmpty && list.plain.isEmpty) return null;
+    final look = HubLook.of(context),
+        rest = list.total + list.redecidedTotal - list.decisions.length,
+        whole =
+            nextOpened.contains(_name) || list.decisions.length <= _first + 1;
+    return screenPart('project-decisions', [
+      nextInset(
+        HubSection(
+          '決めたこと',
+          key: const Key('project-decisions'),
+          count: list.total == 0 ? null : list.total,
+        ),
       ),
-      if (list.decisions.isNotEmpty)
-        groupCard([for (final d in shown) _decisionTile(project, d)]),
-      if (list.decisions.length > _first)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton(
-            key: const Key('decisions-more'),
-            onPressed: () =>
-                refresh(() => decisionsExpanded = !decisionsExpanded),
+      ...cutList(
+        _name,
+        '決めたこと',
+        list.decisions,
+        limit: _first,
+        (d, _) => _decisionRow(d, view),
+      ),
+      if (whole && rest > 0)
+        nextInset(
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
             child: Text(
-              decisionsExpanded
-                  ? '先頭の$_first件だけにする'
-                  : 'ほか${list.decisions.length - _first}件を表示',
+              'さらに古い$rest件は、Mac miniで「ctx decisions」を実行すると読めます。',
+              style: look.noteStyle,
             ),
           ),
         ),
-      if (decisionsExpanded && rest > 0)
-        fieldNote(context, 'さらに古い$rest件は、Mac miniで「ctx decisions」を実行すると読めます。'),
       if (list.plain.isNotEmpty)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton(
-            key: const Key('decisions-plain'),
-            onPressed: () =>
-                refresh(() => plainDecisionsShown = !plainDecisionsShown),
-            child: Text(
-              plainDecisionsShown
-                  ? 'ほかの決まった問いを閉じる'
-                  : 'ほかの決まった問い ${list.plainTotal}件',
-            ),
+        HubFold(
+          list.decisions.isEmpty ? '決まった問い' : 'ほかの決まった問い',
+          tapKey: const Key(_plainName),
+          note: '${list.plainTotal}件',
+          open: nextOpened.contains(_plainName),
+          onChanged: (open) => refresh(
+            () => open
+                ? nextOpened.add(_plainName)
+                : nextOpened.remove(_plainName),
           ),
+          children: [
+            foldNote('決めたことを書かずに、決まったことにした問いです。残しておきたいものは、「決めたこと」に入れられます。'),
+            for (final (i, d) in list.plain.indexed)
+              _plainRow(project, d, first: i == 0),
+            if (list.plainTotal > list.plain.length)
+              foldNote('新しい${list.plain.length}件を並べています。'),
+          ],
         ),
-      if (plainDecisionsShown && list.plain.isNotEmpty) ...[
-        groupCard([for (final d in list.plain) _plainTile(project, d)]),
-        if (list.plainTotal > list.plain.length)
-          fieldNote(context, '新しい${list.plain.length}件を並べています。'),
-      ],
-    ];
+    ]);
   }
 
-  Widget _decisionTile(HubProject project, Decision d) {
-    final requested = repo.decisionListRequestIdFor(d.resolution) != null,
-        memo = repo.inputRecord(d.inputId),
-        item = currentItem(d.projectId, d.itemKey),
-        theme = Theme.of(context);
-    final lines = [
-      '${d.decidedOn} → ${d.outcome}${d.redecidedOn == null ? '' : '（${d.redecidedOn}に決め直した）'}',
-      if (d.reason != null) '理由: ${d.reason}',
-      if (d.passed.isNotEmpty) '見送った案: ${d.passed.join('・')}',
-      ?d.checkText,
-      if (requested) '依頼済み（反映待ち）',
-    ];
-    return ListTile(
+  /// 初めに並べる件数。
+  static const _first = 5;
+
+  Widget _decisionRow(Decision d, NextView view) {
+    final look = HubLook.of(context),
+        id = '$_prefix${d.resolution}',
+        when = nextWritten(d.decidedOn, view.today),
+        text = clip(d.chosen ?? d.question, 200),
+        note = [
+          if (d.chosen != null) clip(d.question, 80),
+          if (d.redecidedOn case final on?)
+            '${nextWritten(on, view.today)}に決め直した'
+          else if (d.check case (state: != 'waiting', checkOn: _, note: _))
+            d.checkText!,
+          if (repo.decisionListRequestIdFor(d.resolution) != null) '反映待ち',
+        ].join('・');
+    return HubRow(
       key: Key('decision-${d.resolution}'),
-      dense: true,
-      title: Text(
-        clip(d.question, 200),
-        style: d.redecidedOn == null
-            ? null
-            : TextStyle(color: theme.colorScheme.onSurfaceVariant),
+      mark: SizedBox.fromSize(
+        size: look.ringBox,
+        child: const Center(child: DiamondMark(DiamondState.sent)),
       ),
-      subtitle: Text(lines.join('\n')),
-      onTap: item == null ? null : () => openItemDetail(d.projectId, item),
-      trailing: PopupMenuButton<VoidCallback>(
-        key: Key('decision-menu-${d.resolution}'),
-        tooltip: 'この決めたことの操作',
-        icon: const Icon(Icons.more_horiz),
-        enabled: memo != null || (!requested && !busy && d.redecidedOn == null),
-        onSelected: (action) => action(),
-        itemBuilder: (_) => [
-          if (memo != null)
-            PopupMenuItem(
-              value: () => open(memo.id),
-              child: const Text('元のメモを開く'),
-            ),
-          if (!requested && !busy && d.redecidedOn == null)
-            PopupMenuItem(
-              value: () => _listDecision(project, d.resolution, 'exclude'),
-              child: const Text('決めたことから外す'),
-            ),
-        ],
-      ),
+      text: text,
+      note: note.isEmpty ? null : note,
+      when: when,
+      shape: view.shape,
+      selected: nextPicked == id,
+      focusNode: nextLine(id),
+      semanticLabel: [
+        text,
+        '決めたこと',
+        when,
+        if (note.isNotEmpty) note,
+      ].join('、'),
+      onTap: () => openPane(id, wide: view.wide),
     );
   }
 
-  Widget _plainTile(HubProject project, PlainResolved d) {
-    final requested = repo.decisionListRequestIdFor(d.resolution) != null;
-    return ListTile(
-      key: Key('plain-decision-${d.resolution}'),
-      dense: true,
-      title: Text(clip(d.question, 200)),
-      // ボタンは題の下に置く（横に置くと、狭い画面と大きな文字で題が読めなくなる）。
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('${d.decidedOn}に決まった${requested ? '・依頼済み（反映待ち）' : ''}'),
-          if (!requested)
-            TextButton(
-              key: Key('decision-include-${d.resolution}'),
-              onPressed: busy
-                  ? null
-                  : () => _listDecision(project, d.resolution, 'include'),
-              child: const Text('決めたことに入れる'),
+  /// 右の欄（下から出る面）に出す、決めたことの中身と操作。[id]がこのプロジェクトの決めたことでなければnull。
+  PaneDetail? decisionDetail(HubProject project, String id, {FocusNode? close}) {
+    if (!id.startsWith(_prefix)) return null;
+    final d = repo
+        .decisionsFor(project.id)
+        ?.decisions
+        .where((d) => '$_prefix${d.resolution}' == id)
+        .firstOrNull;
+    if (d == null) return null;
+    final look = HubLook.of(context),
+        today = hubToday(),
+        item = currentItem(d.projectId, d.itemKey),
+        source = nextSource(d.inputId, item: d.question),
+        requested = repo.decisionListRequestIdFor(d.resolution),
+        // 元に戻す（考え直す）依頼などが、反映を待っているか。
+        waiting = item == null ? null : repo.returningItem(item.key),
+        again = item != null && item.resolved && d.redecidedOn == null;
+    return (
+      id: id,
+      label: '決めたことの中身と操作',
+      parts: [
+        nextInset(
+          SourceThread(
+            markHeight: look.iconBox,
+            mark: const DiamondMark(DiamondState.sent),
+            head: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(height: paneHeadInset),
+                      Semantics(
+                        header: true,
+                        liveRegion: closeNextSheet == null,
+                        child: SelectablePhrase(
+                          d.chosen ?? d.question,
+                          style: look.sectionStyle(),
+                        ),
+                      ),
+                      Text(
+                        '${nextWritten(d.decidedOn, today)}に${d.chosen == null ? '決まった' : '決めた'}',
+                        style: look.noteStyle,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                paneCloseButton(focus: close),
+              ],
             ),
-        ],
-      ),
+            sources: [
+              if (source != null)
+                sourceView(source, key: const Key('source-record')),
+            ],
+          ),
+        ),
+        if (requested != null)
+          nextInset(
+            waitingLine('一覧の変更は、まだ反映されていません。', requestId: requested),
+          ),
+        if (waiting != null)
+          nextInset(waitingLine(waitingWords(back: waiting))),
+        nextInset(
+          nextFactList([
+            for (final (label, value) in [
+              if (d.chosen != null) ('問い', d.question),
+              if (d.reason != null) ('理由', d.reason!),
+              if (d.passed.isNotEmpty) ('見送った案', d.passed.join('・')),
+              if (d.check case (:final state, :final checkOn, :final note))
+                (
+                  '答え合わせ',
+                  state == 'waiting'
+                      ? '${nextWritten(checkOn, today)}に聞きます'
+                      : '${decisionCheckOutcomeLabels[state]}${note == null ? '' : '（$note）'}',
+                ),
+              if (d.redecidedOn case final on?)
+                ('決め直した日', nextWritten(on, today)),
+            ])
+              (
+                key: null,
+                label: label,
+                value: value,
+                note: null,
+                late: false,
+                onTap: null,
+              ),
+          ]),
+        ),
+        nextInset(
+          Wrap(
+            spacing: 18,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (again && waiting == null)
+                OutlinedButton(
+                  key: Key('decision-again-${d.resolution}'),
+                  onPressed: busy
+                      ? null
+                      : () => leaveNext(() => reopenItem(project.id, item)),
+                  child: const Text('考え直す'),
+                ),
+              if (requested == null && d.redecidedOn == null)
+                HubLink(
+                  '決めたことから外す',
+                  key: Key('decision-exclude-${d.resolution}'),
+                  onPressed: busy
+                      ? null
+                      : () => leaveNext(
+                          () => _listDecision(project, d.resolution, 'exclude'),
+                        ),
+                ),
+              if (item != null)
+                HubLink(
+                  'これまでの動き',
+                  key: Key('decision-detail-${d.resolution}'),
+                  onPressed: () =>
+                      leaveNext(() => openItemDetail(d.projectId, item)),
+                ),
+            ],
+          ),
+        ),
+        if (again && waiting == null)
+          nextInset(
+            PhraseText(
+              '「考え直す」を押すと、「まだ決めていないこと」に戻します。決めた記録は残ります。',
+              style: look.noteStyle,
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// 決めたことを書かずに、決まったことにした問いの1行。
+  Widget _plainRow(
+    HubProject project,
+    PlainResolved d, {
+    required bool first,
+  }) {
+    final requested = repo.decisionListRequestIdFor(d.resolution) != null;
+    return closedLine(
+      key: Key('plain-decision-${d.resolution}'),
+      first: first,
+      text: clip(d.question, 200),
+      note: '${nextWritten(d.decidedOn, hubToday())}に決まった',
+      waiting: requested ? '反映待ち' : null,
+      label: '決めたことに入れる',
+      tapKey: Key('decision-include-${d.resolution}'),
+      onPressed: busy
+          ? null
+          : () => _listDecision(project, d.resolution, 'include'),
     );
   }
 

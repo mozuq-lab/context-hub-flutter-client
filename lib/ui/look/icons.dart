@@ -31,7 +31,8 @@ enum HubIcons {
     'M10.6 5.6h6M10.6 14.2h6',
   ),
   record('M4.4 3.4h8.2l3 3v10.2H4.4zM7.2 8.4h5.6M7.2 11.6h5.6'),
-  project('M3.4 5.6h4.4l1.6 1.8h7.2v8.4H3.4z');
+  project('M3.4 5.6h4.4l1.6 1.8h7.2v8.4H3.4z'),
+  copy('M7 7.2V3.8h9.2V13h-3.4M3.8 7.2H13v9H3.8z');
 
   const HubIcons(this.data, {this.stroke = 1.6});
   final String data;

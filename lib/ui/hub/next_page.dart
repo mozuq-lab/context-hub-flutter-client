@@ -540,17 +540,6 @@ extension HubNext on HubViewState {
   }) {
     if (rows.isEmpty) return null;
     final look = HubLook.of(context);
-    // 残りが1件だけなら、畳んでも場所は変わらないので出す。
-    final cut =
-            limit != null &&
-            !view.list.filter.active &&
-            !nextOpened.contains(name) &&
-            rows.length > limit + 1,
-        shown = cut ? rows.take(limit).toList() : rows;
-    // 選んでいる行が畳んだ中にあるときは、その行まで出す。
-    final picked = cut ? rows.indexWhere((r) => r.id == nextPicked) : -1,
-        list = picked >= shown.length ? rows.take(picked + 1).toList() : shown,
-        rest = rows.length - list.length;
     return Padding(
       key: ValueKey('part-$name'),
       padding: EdgeInsets.only(top: look.touch ? 28 : 32),
@@ -573,19 +562,51 @@ extension HubNext on HubViewState {
                   child: Text(below, style: look.noteStyle),
                 ),
               ),
-            for (final row in list) nextRow(row, view, project: project),
-            if (rest > 0)
-              Padding(
-                padding: EdgeInsets.only(
-                  left: HubRow.textInset(look),
-                  top: look.touch ? 0 : 6,
-                ),
-                child: moreRows(name, title, rows, shown: list.length),
-              ),
+            ...limitedRows(
+              name,
+              title,
+              rows,
+              limit: view.list.filter.active ? null : limit,
+              line: (row, _) => nextRow(row, view, project: project),
+            ),
           ],
         ),
       ),
     );
+  }
+
+  /// まとまり[name]の行。[limit]を超えた分は「ほかN件」に畳む。[line]は、行と、その番号から部品を作る。
+  List<Widget> limitedRows(
+    String name,
+    String title,
+    List<NextRow> rows, {
+    required int? limit,
+    required Widget Function(NextRow row, int i) line,
+  }) {
+    final look = HubLook.of(context);
+    // 残りが1件だけなら、畳んでも場所は変わらないので出す。
+    final cut =
+            limit != null &&
+            !nextOpened.contains(name) &&
+            rows.length > limit + 1,
+        // 選んでいる行が畳んだ中にあるときは、その行まで出す。
+        picked = cut ? rows.indexWhere((r) => r.id == nextPicked) : -1,
+        shown = !cut
+            ? rows.length
+            : picked >= limit
+            ? picked + 1
+            : limit;
+    return [
+      for (final (i, row) in rows.take(shown).indexed) line(row, i),
+      if (shown < rows.length)
+        Padding(
+          padding: EdgeInsets.only(
+            left: HubRow.textInset(look),
+            top: look.touch ? 0 : 6,
+          ),
+          child: moreRows(name, title, rows, shown: shown),
+        ),
+    ];
   }
 
   /// まとまり[name]の、出していない残りを開く「ほかN件」。[shown]は、いま出している件数。
@@ -612,7 +633,7 @@ extension HubNext on HubViewState {
 
   /// 押すと開くまとまり（ふだんは手を付けないもの）。[inside]は、ほかのまとまりの中に並べるとき
   /// （Tabで止まる区画を、入れ子にしない）。
-  Widget? _fold(
+  Widget? foldRows(
     NextView view,
     String name,
     String title,
@@ -698,7 +719,7 @@ extension HubNext on HubViewState {
       ?_group(view, 'next-due', '期日のあるもの', list.due, limit: 7),
       if (list.softLate.isNotEmpty) ...[
         SizedBox(height: list.due.isEmpty ? 28 : 4),
-        ?_fold(
+        ?foldRows(
           view,
           'next-soft-late',
           '目安を過ぎた ${list.softLate.length}件',
@@ -737,7 +758,7 @@ extension HubNext on HubViewState {
       ?_still(view, still),
       if (list.routines.isNotEmpty || list.resting.isNotEmpty)
         const SizedBox(height: 24),
-      ?_fold(
+      ?foldRows(
         view,
         'next-routines',
         '次の回を待っている繰り返し ${list.routines.length}件',
@@ -746,7 +767,7 @@ extension HubNext on HubViewState {
             ? null
             : '最も近い回 ${nextDate(list.routines.first.due!, list.today)}',
       ),
-      ?_fold(
+      ?foldRows(
         view,
         'next-resting',
         '見直す日まで休ませている項目 ${list.resting.length}件',
@@ -777,7 +798,7 @@ extension HubNext on HubViewState {
             // 幅の狭い端末では、見出しの隣に入りきらないので下に置く。
             if (look.touch) nextInset(Text(note, style: look.noteStyle)),
             for (final p in projects)
-              ?_fold(
+              ?foldRows(
                 view,
                 'next-stale-${p.project.id}',
                 p.project.title,

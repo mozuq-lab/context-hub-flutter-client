@@ -292,12 +292,14 @@ NextRow? nextRowById(HubRepository repo, String id) {
 
 /// 「次の一手」（[section]がopenなら、まだ決めていないこと）に並べる行を、まとまりに分ける。
 /// [picked]は[nextMarked]と同じ。[now]は止まっているプロジェクトの判定と、今日の日付に使う。
+/// [of]を渡すと、そのプロジェクトの行だけにする（休んでいる・終わったプロジェクトの行も並べる。プロジェクトの画面で使う）。
 NextList nextListOf(
   HubRepository repo, {
   String section = 'next',
   required DateTime now,
   NextFilter filter = const NextFilter(),
   Set<String> picked = const {},
+  HubProject? of,
 }) {
   final today = hubToday(now), list = NextList._(section, today, filter);
   final next = section == 'next',
@@ -419,7 +421,7 @@ NextList nextListOf(
         .add(row);
   }
 
-  for (final project in repo.actionableProjects) {
+  for (final project in of == null ? repo.actionableProjects : [of]) {
     final items = {for (final i in project.nowItems) i.key: i},
         rest = <NextRow>[];
     var own = 0, order = 0, listed = false;
@@ -551,7 +553,7 @@ NextList nextListOf(
     }
     if (!listed && list.candidates.length == before) list.empty.add(project);
   }
-  if (next) {
+  if (next && of == null) {
     var order = 0, own = 0;
     for (final action in repo.unassignedPendingActions) {
       own++;

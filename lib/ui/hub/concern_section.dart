@@ -3,9 +3,15 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../dialogs/concern_dialog.dart';
+import '../look/buttons.dart';
+import '../look/ends_row.dart';
+import '../look/look.dart';
+import '../look/phrase_text.dart';
 import '../parts.dart';
+import 'columns.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
+import 'next_pane.dart';
 
 /// プロジェクトの画面の「懸念」の欄と、週次レビューに出す懸念の行。見直す日が来た懸念は「確認」のカードにも出る（confirm_card.dart）。
 extension HubConcerns on HubViewState {
@@ -82,64 +88,105 @@ extension HubConcerns on HubViewState {
       !project.merged &&
       (repo.concernsOf(project.id)?.concerns.isEmpty ?? true);
 
-  /// プロジェクトの画面の懸念の欄。懸念がなければ（反映待ちの依頼があるときのほかは）出さない。
-  Widget concernsPanel(HubProject project, bool editable) {
-    final supported = repo.intakeFeatures.concerns;
-    final concerns = repo.concernsOf(project.id)?.concerns ?? const <Concern>[];
-    if (concerns.isEmpty && !supported) return const SizedBox.shrink();
-    final pending = repo.concernsRequestIdFor(project.id) != null;
-    // 懸念のないプロジェクトでは欄を出さず、「…」の「懸念を置く」から置く（ふだん使わないため）。
-    if (concerns.isEmpty) {
-      if (!pending) return const SizedBox.shrink();
-      return Padding(
-        key: const Key('project-concerns'),
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Text(
-          '懸念: 依頼済み（反映待ち）',
-          key: const Key('project-concerns-empty'),
-          style: inlineLabelStyle(context),
-        ),
-      );
-    }
-    final edit = supported && !project.merged
-        ? TextButton.icon(
-            key: const Key('project-concerns-edit'),
-            onPressed: editable && !pending && !busy
-                ? () => editProjectConcerns(context, c, project)
-                : null,
-            icon: const Icon(Icons.report_outlined, size: 16),
-            label: const Text('懸念を編集'),
-          )
-        : null;
+  /// 「まだ決めていないこと」の下に続ける、懸念の欄。懸念がなければ（反映待ちの依頼があるときのほかは）出さない
+  /// （置くのは「このプロジェクトについて」から）。
+  Widget? concernsPart(HubProject project, {required bool editable}) {
+    final concerns = repo.concernsOf(project.id)?.concerns ?? const <Concern>[],
+        requested = repo.concernsRequestIdFor(project.id);
+    if (concerns.isEmpty && requested == null) return null;
+    final look = HubLook.of(context),
+        edits =
+            repo.intakeFeatures.concerns &&
+            !project.merged &&
+            editable &&
+            requested == null;
     return Padding(
-      key: const Key('project-concerns'),
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 8, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                concernCountLabel(concerns)!,
-                key: const Key('project-concerns-count'),
-                style: Theme.of(context).textTheme.labelLarge,
-              ),
-              for (final concern in concerns)
-                concernTile(project, concern, editable: editable && supported),
-              if (pending)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(
-                    '懸念の変更を依頼済み（反映待ち）',
-                    key: const Key('project-concerns-requested'),
-                    style: noteStyle(context),
-                  ),
-                ),
-              if (edit != null)
-                Align(alignment: Alignment.centerRight, child: edit),
-            ],
+      padding: EdgeInsets.only(top: look.touch ? 18 : 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          nextInset(
+            HubSection(
+              '懸念',
+              key: const Key('project-concerns'),
+              size: look.row,
+              count: concerns.isEmpty ? null : concerns.length,
+              trailing: concerns.isEmpty
+                  ? null
+                  : HubLink(
+                      '懸念を編集',
+                      key: const Key('project-concerns-edit'),
+                      size: look.small,
+                      onPressed: edits && !busy
+                          ? () => editProjectConcerns(context, c, project)
+                          : null,
+                    ),
+            ),
           ),
+          for (final (i, concern) in concerns.indexed)
+            nextInset(
+              _concernRow(project, concern, edits: edits, first: i == 0),
+            ),
+          if (requested != null)
+            nextInset(
+              waitingLine(
+                '懸念の変更は、まだ反映されていません。',
+                key: const Key('project-concerns-requested'),
+                requestId: requested,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _concernRow(
+    HubProject project,
+    Concern concern, {
+    required bool edits,
+    required bool first,
+  }) {
+    final look = HubLook.of(context),
+        today = hubToday(),
+        id = concern.id!,
+        due = concern.due(today);
+    return Container(
+      key: Key('concern-$id'),
+      decoration: first
+          ? null
+          : BoxDecoration(
+              border: Border(top: BorderSide(color: look.line)),
+            ),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: EndsRow(
+        labels: [if (edits) '見直す'],
+        ends: [
+          if (edits)
+            HubLink(
+              '見直す',
+              key: Key('concern-review-$id'),
+              size: look.small,
+              semanticLabel: '見直す: ${concern.text}',
+              onPressed: busy
+                  ? null
+                  : () => reviewProjectConcern(context, c, project, concern),
+            ),
+        ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            PhraseText(concern.text, style: look.bodyStyle),
+            Text(
+              concernLine(concern, today),
+              style: look.noteStyle.copyWith(color: due ? look.shu : null),
+            ),
+            for (final (label, text) in [
+              ('兆し', concern.sign),
+              ('備え', concern.prep),
+            ])
+              if (text != null)
+                PhraseText('$label: $text', style: look.noteStyle),
+          ],
         ),
       ),
     );

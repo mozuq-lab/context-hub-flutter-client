@@ -5,9 +5,11 @@ import '../../core/repository.dart';
 import '../dialogs/goal_dialog.dart';
 import '../look/buttons.dart';
 import '../look/look.dart';
+import '../look/phrase_text.dart';
 import '../parts.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
+import 'next_row.dart';
 
 /// 期間のある目標（本体のgoals）の欄。「プロジェクト」の「目標」と「目標を置く」、
 /// プロジェクトの画面の「結んだ目標」、週次レビューの「見直す目標」。
@@ -143,21 +145,18 @@ extension HubGoalSection on HubViewState {
   }
 
   /// プロジェクトの画面の「結んだ目標」の1行。結んだ目標がなければ出さない。
-  Widget projectGoals(HubProject project) {
+  Widget? projectGoals(HubProject project) {
     final goals = repo.goalsOf(project.id);
-    if (goals.isEmpty) return const SizedBox.shrink();
+    if (goals.isEmpty) return null;
     final today = hubToday();
-    return Padding(
+    return PhraseText(
+      '目標: ${[for (final g in goals) '${g.title}（${switch (goalPhase(g.start, g.end, today)) {
+          GoalPhase.ended => '期間が終わりました',
+          GoalPhase.upcoming => '${nextDate(g.start, today)}から',
+          GoalPhase.active => goalDaysLeft(g.end, today) == 0 ? '今日まで' : '残り${goalDaysLeft(g.end, today)}日',
+        }}）'].join('・')}',
       key: const Key('project-goals'),
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Text(
-        '結んだ目標: ${[for (final g in goals) '${g.title}（${switch (goalPhase(g.start, g.end, today)) {
-            GoalPhase.ended => '期間が終わりました',
-            GoalPhase.upcoming => '${g.start}から',
-            GoalPhase.active => goalDaysLeft(g.end, today) == 0 ? '今日まで' : '残り${goalDaysLeft(g.end, today)}日',
-          }}）'].join('・')}',
-        style: inlineLabelStyle(context),
-      ),
+      style: HubLook.of(context).noteStyle,
     );
   }
 

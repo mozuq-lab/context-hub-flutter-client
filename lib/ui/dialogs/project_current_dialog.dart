@@ -141,28 +141,49 @@ class _ProjectCurrentDialogState extends State<ProjectCurrentDialog> {
   }
 }
 
+/// 送れなかった・取り消した現在地の文。[seen]は、書いたときに載っていた現在地の記録。
+typedef _KeptCurrent = ({List<String> lines, String? seen, bool undone});
+
+/// 書いた現在地の文を残す（次に[editProjectCurrent]で開いたときに戻す）。[undone]は、送った依頼を取り消したか。
+void keepCurrent(
+  HubController c,
+  String projectId,
+  List<String> lines, {
+  required String? seen,
+  required bool undone,
+  String? vault,
+}) => c.keepWritten(
+  vault ?? c.location?.identity,
+  _currentName(projectId),
+  (lines: lines, seen: seen, undone: undone),
+);
+
+String _currentName(String projectId) => 'project-current/$projectId';
+
 /// 現在地を書く・書き直す・下げる依頼をする。秘密情報らしい文字列は保存の前に確かめ、保存できなければ書いた内容のまま開き直す
-/// （保存している間に画面を移っていたら、次に開いたときに戻す）。
+/// （保存している間に画面を移っていたら、次に開いたときに戻す）。[add]は、今の現在地の後ろに足した状態で始める文（AIの読み取り）。
 Future<void> editProjectCurrent(
   BuildContext context,
   HubController c,
-  HubProject project,
-) async {
+  HubProject project, {
+  List<String> add = const [],
+}) async {
   final repo = c.repository, limits = repo?.intakeFeatures.projectCurrentLimits;
   if (repo == null || limits == null) return;
   final vault = c.location?.identity,
-      to = NoticeTarget(context),
-      name = 'project-current/${project.id}';
+      to = NoticeTarget(context);
   // 別の端末で書き直されていたら、その文を読んでから、書いた内容で書き直すかを決めてもらう。
   String changed(ProjectCurrent? now, String? seen) =>
       now == null || now.id == seen ? '' : ' 今の現在地: ${now.lines.join(' / ')}';
   // 画面を開いたときに見ていた現在地を書き直す。書いている間に別の端末で変わっていたら、保存の前に知らせる。
   var current = project.ownCurrent;
-  final left = c.takeWritten<({List<String> lines, String? seen})>(name);
-  var initial = left?.lines;
+  final left = c.takeWritten<_KeptCurrent>(_currentName(project.id));
+  var initial = add.isEmpty
+      ? left?.lines
+      : [...left?.lines ?? current?.lines ?? const <String>[], ...add];
   var problem = left == null
       ? null
-      : '送れなかった文を戻しました。${changed(current, left.seen)}';
+      : '${left.undone ? '取り消した' : '送れなかった'}文を戻しました。${changed(current, left.seen)}';
   while (true) {
     if (!context.mounted) return;
     final shown = current, text = initial, why = problem;
@@ -219,13 +240,34 @@ Future<void> editProjectCurrent(
           lines.isEmpty
               ? '書いた現在地を下げる依頼を保存しました。Mac miniで処理されると反映されます。'
               : '現在地を保存しました。Mac miniで処理されると反映されます。',
+          // 書いた文ごと消えるので、次に開いたときに戻す。
+          undone: lines.isEmpty
+              ? null
+              : () {
+                  keepCurrent(
+                    c,
+                    project.id,
+                    lines,
+                    seen: shown?.id,
+                    undone: true,
+                    vault: vault,
+                  );
+                  return restoredNotice;
+                },
         ),
       );
       return;
     } catch (e) {
       if (lines.isEmpty) return to.failure(e);
       if (!context.mounted) {
-        c.keepWritten(vault, name, (lines: value, seen: shown?.id));
+        keepCurrent(
+          c,
+          project.id,
+          value,
+          seen: shown?.id,
+          undone: false,
+          vault: vault,
+        );
         return to.say('${HubController.message(e)}$keptNotice');
       }
       final now = c.repository?.projects[project.id]?.ownCurrent;

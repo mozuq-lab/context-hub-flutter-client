@@ -3,6 +3,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../look/buttons.dart';
+import '../look/focus_block.dart';
+import '../look/look.dart';
+import '../look/phrase_text.dart';
+import 'columns.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 
@@ -191,48 +196,88 @@ class PairBarChart extends StatelessWidget {
 
 /// 増えた・片付けたの推移（本体の90_system/item-flow.json）を、ふりかえりとプロジェクトの画面に出す。
 extension HubFlow on HubViewState {
-  /// [scope]がnullなら全体、プロジェクトIDなら そのプロジェクトの推移。本体が作っていなければ出さない。
-  List<Widget> flowSection({String? scope}) {
-    final flow = repo.itemFlow;
-    if (flow == null) return const [];
-    final target = scope == null ? null : flow.scopeOf(scope),
-        weeks = scope == null ? flow.weeks : target?.weeks;
-    if (weeks == null || weeks.isEmpty) return const [];
-    // まだ1件も動きがない（すべて0か不明）なら、グラフは出さない。
-    if (weeks.every((w) => (w.added ?? 0) == 0 && w.closed == 0)) {
-      return const [];
-    }
-    // 最後の週が今週でない（本体がしばらくHOMEを作っていない）ときは、「今週」と書かずに週の日付で示す。
-    final last = weeks.last,
-        current = last.week == flowWeekOf(hubToday()),
-        growing = scope == null
-            ? flow.scopes.where((s) => s.growing).toList()
-            : [if (target?.growing ?? false) target!],
-        keyPart = scope ?? 'all';
+  /// プロジェクト[scope]の推移。畳んでおき、残りが増え続けているときだけ、見出しでそう伝える。
+  Widget? flowFold(String scope) {
+    final flow = repo.itemFlow, target = flow?.scopeOf(scope);
+    if (flow == null || target == null || !_moved(target.weeks)) return null;
+    final name = 'flow-$scope', look = HubLook.of(context);
+    return FocusBlock(
+      key: ValueKey('part-$name'),
+      child: HubFold(
+        '増えた数と片付けた数',
+        tapKey: Key(name),
+        late: target.growing,
+        note: target.growing ? '残りが${flow.growingWeeks}週続けて増えています' : null,
+        open: nextOpened.contains(name),
+        onChanged: (open) => refresh(
+          () => open ? nextOpened.add(name) : nextOpened.remove(name),
+        ),
+        children: [
+          nextInset(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                PhraseText(
+                  _latest(target.weeks),
+                  key: Key('$name-summary'),
+                  style: look.bodyStyle,
+                ),
+                if (target.growing)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: PhraseText(
+                      '次の一手を絞るか、「いつかやる」へ移すかを考えてみてください。',
+                      key: Key('$name-growing'),
+                      style: look.noteStyle,
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                ItemFlowChart(key: Key('$name-chart'), weeks: target.weeks),
+                const SizedBox(height: 8),
+                for (final w in target.weeks.reversed)
+                  Text(flowWeekLine(w), style: look.numberStyle),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 1件でも動きがあったか（すべて0か不明なら、グラフは出さない）。
+  static bool _moved(List<FlowWeek> weeks) =>
+      weeks.any((w) => (w.added ?? 0) > 0 || w.closed > 0);
+
+  /// 最後の週の1文。最後の週が今週でない（本体がしばらくHOMEを作っていない）ときは、「今週」と書かずに週の日付で示す。
+  static String _latest(List<FlowWeek> weeks) {
+    final last = weeks.last, current = last.week == flowWeekOf(hubToday());
+    return '${current ? '今週' : '${flowWeekLabel(last.week)}の週（最後の集計）'}: 増えた${last.added == null ? '—' : '${last.added}件'}・片付けた${last.closed}件・残り${last.open == null ? '—' : '${last.open}件'}';
+  }
+
+  /// 全体の推移（ふりかえり）。本体が作っていなければ出さない。
+  List<Widget> flowSection() {
+    final flow = repo.itemFlow, weeks = flow?.weeks;
+    if (flow == null || weeks == null || !_moved(weeks)) return const [];
+    final growing = flow.scopes.where((s) => s.growing).toList();
     return [
       sectionHeading(
         '増えた・片付けた（週ごと）',
         note: '「増えた」は、週ごとの残りの数から求めたものです（繰り返しの回は除きます）。',
       ),
       Card(
-        key: Key('flow-$keyPart'),
+        key: const Key('flow-all'),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(18, 14, 14, 6),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                '${current ? '今週' : '${flowWeekLabel(last.week)}の週（最後の集計）'}: 増えた${last.added == null ? '—' : '${last.added}件'}・片付けた${last.closed}件・残り${last.open == null ? '—' : '${last.open}件'}',
-                key: Key('flow-$keyPart-summary'),
-              ),
+              Text(_latest(weeks), key: const Key('flow-all-summary')),
               if (growing.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
-                    scope == null
-                        ? '残りが${flow.growingWeeks}週続けて増えています: ${growing.map((s) => s.title).join('、')}'
-                        : '残りが${flow.growingWeeks}週続けて増えています。次の一手を絞るか、いつかやるへ移すかを考えてみてください。',
-                    key: Key('flow-$keyPart-growing'),
+                    '残りが${flow.growingWeeks}週続けて増えています: ${growing.map((s) => s.title).join('、')}',
+                    key: const Key('flow-all-growing'),
                     style: TextStyle(
                       fontSize: 12,
                       color: Theme.of(context).colorScheme.error,
@@ -240,9 +285,9 @@ extension HubFlow on HubViewState {
                   ),
                 ),
               const SizedBox(height: 12),
-              ItemFlowChart(key: Key('flow-$keyPart-chart'), weeks: weeks),
+              ItemFlowChart(key: const Key('flow-all-chart'), weeks: weeks),
               ExpansionTile(
-                key: Key('flow-$keyPart-table'),
+                key: const Key('flow-all-table'),
                 tilePadding: EdgeInsets.zero,
                 childrenPadding: const EdgeInsets.only(bottom: 8),
                 expandedCrossAxisAlignment: CrossAxisAlignment.start,

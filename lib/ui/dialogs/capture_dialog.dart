@@ -55,6 +55,7 @@ Future<CaptureResult?> showCapture(
   AboutItemTarget? about,
   RefusedMemo? refused,
   bool rewritten = false,
+  String? project,
   void Function(String page)? onNavigate,
   VoidCallback? onGuided,
   VoidCallback? onAction,
@@ -78,6 +79,7 @@ Future<CaptureResult?> showCapture(
         about: about,
         refused: refused,
         rewritten: rewritten,
+        project: project,
         onNavigate: onNavigate,
         onGuided: onGuided,
         onAction: onAction,
@@ -120,6 +122,7 @@ class CaptureDialog extends StatefulWidget {
     this.about,
     this.refused,
     this.rewritten = false,
+    this.project,
     this.onNavigate,
     this.onGuided,
     this.onAction,
@@ -155,6 +158,9 @@ class CaptureDialog extends StatefulWidget {
   /// （[CaptureDraft.replaces]）。添えていたファイルを選び直さずに送ったときは残る。[rewritten]は、もうそうして送ってあるもの。
   final RefusedMemo? refused;
   final bool rewritten;
+
+  /// 初めに選んでおくプロジェクト（プロジェクトの画面から書くとき）。書きかけに選んだものがあれば、そちらを使う。
+  final String? project;
   @override
   State<CaptureDialog> createState() => _CaptureDialogState();
 }
@@ -282,7 +288,7 @@ class _CaptureDialogState extends State<CaptureDialog> {
     text.text = _seedText;
     kind = 'memo';
     // 続きは、プロジェクトを指定しなければ本体が前のメモのプロジェクトを引き継ぐ（統合を戻したときも前のメモと一緒に動く）。
-    project = widget.about?.project ?? draft?.projectId;
+    project = widget.about?.project ?? draft?.projectId ?? widget.project;
     final repo = widget.controller.repository;
     // 統合済みのプロジェクトは統合先にする（統合済みのプロジェクトは選ばせない）。
     if (research?.project ?? widget.refused?.project case final id?

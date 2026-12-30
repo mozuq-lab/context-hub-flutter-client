@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../look/focus_block.dart';
 import '../look/look.dart';
+import '../look/phrase_text.dart';
 import '../look/row.dart';
 import '../notice.dart';
 import 'hub_view.dart';
@@ -271,6 +272,20 @@ extension HubColumns on HubViewState {
     ),
     child: child,
   );
+
+  /// 畳んだ欄の中の短い説明。行の文の頭にそろえる。
+  Widget foldNote(String text, {Key? key}) {
+    final look = HubLook.of(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        HubRow.textInset(look),
+        0,
+        HubRow.overhang(look),
+        4,
+      ),
+      child: PhraseText(text, key: key, style: look.noteStyle),
+    );
+  }
 
   /// 画面の中の節。見出しと中身の間は、行の余白だけで空ける。
   Widget screenPart(String name, List<Widget> children, {double? gap}) {

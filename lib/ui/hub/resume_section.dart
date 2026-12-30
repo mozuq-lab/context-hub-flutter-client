@@ -131,35 +131,4 @@ extension HubProjectResume on HubViewState {
     if (dated == 0) return '「いつかやる」の$total件は、すべて$days日以内に見直しています。';
     return '「いつかやる」の$total件に、$days日以上見直していないものはありません（また始めるかを考える日を決めたプロジェクト$dated件は数えていません）。';
   }
-
-  /// 休止中のプロジェクトの画面に出す、再開を考える日と「決める・変える」。
-  List<Widget> resumePanel(HubProject project, bool editable) {
-    final entry = repo.pausedEntryOf(project.id);
-    if (entry == null) return const [];
-    final on = entry.resumeOn,
-        supported = repo.intakeFeatures.projectResume,
-        pending = repo.somedayReviewRequestIdFor('project', project.id) != null;
-    if (on == null && !supported) return const [];
-    return [
-      Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Wrap(
-          key: const Key('project-resume'),
-          spacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text('また始めるかを考える日: ${on ?? '決めていません'}'),
-            if (pending)
-              Text('依頼済み（反映待ち）', style: noteStyle(context))
-            else if (editable && supported)
-              TextButton(
-                key: const Key('project-resume-edit'),
-                onPressed: busy ? null : () => restProject(entry),
-                child: Text(on == null ? '決める' : '変える'),
-              ),
-          ],
-        ),
-      ),
-    ];
-  }
 }

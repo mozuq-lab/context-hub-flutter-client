@@ -95,14 +95,14 @@ extension HubConfirmGroups on HubViewState {
             ConfirmGroup.someday => _somedayRows(groups),
           },
         if (group == ConfirmGroup.open) ...[
-          ?_folded(
+          ?foldedRows(
             _shelvedName,
             'いまは決めないもの',
             '見直す日まで休ませているものと、先に済ませることが残っているものなどです。件数には入れていません。',
             groups.shelved,
             listView(groups.openList, frame),
           ),
-          ?_folded(
+          ?foldedRows(
             _readingsName,
             'AIの読み取り',
             'AIがメモや作業の記録から読み取った現在地で、まだ確かめていないものです。決めることではないので、件数に入れていません。',
@@ -423,6 +423,7 @@ extension HubConfirmGroups on HubViewState {
   }
 
   /// 答えを1回だけ送る。送っている間の2回目と、一覧がずれた直後に押した分は受けない。
+  /// 「確認」では、送った答えを「今回の答え」に残す（プロジェクトの画面では、送った行をその場に残す）。
   Future<void> decideGroup(
     String id,
     String said,
@@ -431,7 +432,10 @@ extension HubConfirmGroups on HubViewState {
   ) async {
     if (nextShifting || !nextSending.add(id)) return;
     refresh(() {});
-    await nextInTurn(() => sendAnswer(said, about, send), about: about);
+    await nextInTurn(
+      () => widget.page == 'review' ? sendAnswer(said, about, send) : send(),
+      about: about,
+    );
     nextSending.remove(id);
     if (mounted) refresh(() {});
   }
@@ -871,11 +875,18 @@ extension HubConfirmGroups on HubViewState {
     final view = listView(groups.openList, frame);
     return [
       for (final (i, row) in groups.open.indexed)
-        _openRow(row, view, first: i == 0),
+        openRow(row, view, first: i == 0),
     ];
   }
 
-  Widget _openRow(NextRow row, NextView view, {required bool first}) {
+  /// 問いの1件。もとのメモ・並べた選択肢・答えのボタンを、行の下に出しておく。
+  /// [project]がfalseなら、プロジェクトの名前を書かない（プロジェクトの画面）。
+  Widget openRow(
+    NextRow row,
+    NextView view, {
+    required bool first,
+    bool project = true,
+  }) {
     final look = HubLook.of(context),
         item = row.item,
         today = view.today,
@@ -901,7 +912,7 @@ extension HubConfirmGroups on HubViewState {
       title: row.shown,
       onTap: () => pickNext(row, view),
       note: [
-        row.project?.title ?? 'プロジェクト未定',
+        if (project) row.project?.title ?? 'プロジェクト未定',
         ?nextKind(row),
         if (due != null) '期日 ${nextDueLabel(due, today)}',
         if (item != null && item.choosing && item.optionsSince != null)
@@ -914,10 +925,10 @@ extension HubConfirmGroups on HubViewState {
       body: [
         // 同じプロジェクトで前に決めた問いとよく似ていれば、そのときの結論を添える。
         if (item != null)
-          if (row.project case final project?
-              when repo.decisionRepeatFor(project.id, item) != null)
+          if (row.project case final place?
+              when repo.decisionRepeatFor(place.id, item) != null)
             decisionRepeatBox(
-              project,
+              place,
               item,
               answer: (said, send) => decideGroup(row.id, said, about, send),
             ),
@@ -992,13 +1003,15 @@ extension HubConfirmGroups on HubViewState {
       _readingsName = 'confirm-readings';
 
   /// いまは決めないものと、決めることではないAIの読み取り。いちばん下に畳み、行を押すと、ほかの行と同じ操作ができる。
-  Widget? _folded(
+  /// [project]がfalseなら、行にプロジェクトの名前を書かない。
+  Widget? foldedRows(
     String name,
     String title,
     String note,
     List<NextRow> rows,
-    NextView view,
-  ) {
+    NextView view, {
+    bool project = true,
+  }) {
     if (rows.isEmpty) return null;
     final look = HubLook.of(context);
     return Padding(
@@ -1014,16 +1027,8 @@ extension HubConfirmGroups on HubViewState {
             if (!open && rows.any((r) => r.id == nextPicked)) nextPicked = null;
           }),
           children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                HubRow.textInset(look),
-                0,
-                HubRow.overhang(look),
-                4,
-              ),
-              child: PhraseText(note, style: look.noteStyle),
-            ),
-            for (final row in rows) nextRow(row, view),
+            foldNote(note),
+            for (final row in rows) nextRow(row, view, project: project),
           ],
         ),
       ),

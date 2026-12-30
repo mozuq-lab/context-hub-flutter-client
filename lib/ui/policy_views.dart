@@ -87,37 +87,3 @@ class ActivePoliciesSection extends StatelessWidget {
     );
   }
 }
-
-/// プロジェクトの画面の「方針」。このプロジェクトの方針があるときだけ出す。
-/// 方針の一覧を読めないときは、方針がないのと見分けられるように、読めないことを示す。
-List<Widget> projectPolicySection(
-  BuildContext context,
-  HubController c,
-  String projectId,
-) {
-  final repo = c.repository, policies = repo?.activePolicies;
-  if (repo == null) return const [];
-  if (policies == null) {
-    return [
-      sectionTitle(
-        context,
-        '方針',
-        key: const Key('project-policies'),
-        note: repo.activePoliciesProblem ?? ActivePolicies.unreadPoliciesMessage,
-      ),
-    ];
-  }
-  final own = policies.of(projectId);
-  if (own.isEmpty) return const [];
-  final shared = policies.global.length;
-  return [
-    sectionTitle(
-      context,
-      '方針（${own.length}件）',
-      key: const Key('project-policies'),
-      note:
-          'このプロジェクトの方針です。$policyUseNote${shared == 0 ? '' : 'すべてのメモに使う方針（$shared件）も合わせて添えます。'}',
-    ),
-    groupCard([for (final policy in own) policyRow(context, c, policy)]),
-  ];
-}

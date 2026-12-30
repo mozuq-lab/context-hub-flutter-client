@@ -238,29 +238,54 @@ class MetricSummary {
   final List<MetricPoint> series;
   final int changeDays;
 
+  /// 最近の変化（「7日で+3」）。比べる値がなければnull。
+  String? get changeText => switch (change) {
+    null => null,
+    final ch =>
+      '$changeDays日で${ch > 0
+          ? '+'
+          : ch < 0
+          ? '−'
+          : '±'}${metricNumber(ch.abs())}',
+  };
+
+  /// 目標に届いたか、目標日に届きそうか。分からなければnull。
+  String? get outlook => reached
+      ? '目標に届きました'
+      : onTrack == true
+      ? '目標日に届く見込み'
+      : onTrack == false
+      ? '今の進み方では目標日に届かない見込み${projectedOn != null ? '（$projectedOnごろ）' : ''}'
+      : null;
+
+  /// 目標までの進み具合（0〜1）。増やしたい数字は目標に対する今の値、減らしたい数字は初めの値から目標までのうち進んだ分。
+  /// 目標がない・割合で表せないときはnull。
+  double? get progress {
+    final c = current?.value, t = metric.target;
+    if (c == null || t == null) return null;
+    if (reached) return 1;
+    final double ratio;
+    if (metric.up) {
+      if (t <= 0) return null;
+      ratio = c / t;
+    } else {
+      final first = series.first.value;
+      if (first <= t) return null;
+      ratio = (first - c) / (first - t);
+    }
+    return ratio.clamp(0, 1).toDouble();
+  }
+
   /// まとめの1行（本体のmetricSummaryLabelと同じ）。
   String get label {
     final c = current, unit = metric.unit ?? '', name = metric.name;
     if (c == null) return '$name: まだ記録なし';
     final t = metric.target;
-    final value =
-        '${metricNumber(c.value)}${t != null ? '/${metricNumber(t)}' : ''}$unit';
-    final ch = change;
-    final changeText = ch == null
-        ? ''
-        : '（$changeDays日で${ch > 0
-              ? '+'
-              : ch < 0
-              ? '−'
-              : '±'}${metricNumber(ch.abs())}）';
-    final outlook = reached
-        ? '・目標に届きました'
-        : onTrack == true
-        ? '・目標日に届く見込み'
-        : onTrack == false
-        ? '・今の進み方では目標日に届かない見込み${projectedOn != null ? '（$projectedOnごろ）' : ''}'
-        : '';
-    return '$name $value$changeText$outlook';
+    return [
+      '$name ${metricNumber(c.value)}${t != null ? '/${metricNumber(t)}' : ''}$unit',
+      if (changeText case final text?) '（$text）',
+      if (outlook case final text?) '・$text',
+    ].join();
   }
 }
 

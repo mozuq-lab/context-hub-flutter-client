@@ -4,21 +4,20 @@ import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart' show hubToday;
-import '../../core/next_list.dart';
 import '../look/focus_block.dart';
-import '../look/icons.dart';
 import '../look/look.dart';
+import '../look/row.dart';
 import '../notice_mirror.dart';
 import 'hub_view.dart';
 import 'next_pane.dart';
 
 /// 狭い画面で、選んだ行の中身と操作を出す、下から出る面。中身は右の欄（next_pane.dart）と同じ部品で組む。
 extension HubNextSheet on HubViewState {
-  /// [row]の中身を、下から出る面に出す。
-  Future<void> openNextSheet(NextRow row) async {
+  /// [id]（行の名前か、[HubNextPane.paneDetail]の名前）の中身を、下から出る面に出す。
+  Future<void> openNextSheet(String id) async {
     if (closeNextSheet != null) return;
     refresh(() {
-      nextPicked = row.id;
+      nextPicked = id;
       nextPaneOpen = null;
     });
     ModalRoute<Object?>? route;
@@ -65,14 +64,29 @@ extension HubNextSheet on HubViewState {
   }
 
   /// 下から出る面の中身（流れる部分と、下に固定する操作）。
-  ({Widget body, Widget? operations}) _sheetParts() {
+  SheetParts _sheetParts() {
     final look = HubLook.of(context);
     if (!mounted || c.repository == null) {
-      return (body: const SizedBox.shrink(), operations: null);
+      return (
+        label: '',
+        body: const SizedBox.shrink(),
+        operations: null,
+        over: 0,
+      );
     }
+    if (paneDetail() case final detail?) {
+      return (
+        label: detail.label,
+        body: nextStack(detail.parts),
+        operations: null,
+        over: HubRow.overhang(look),
+      );
+    }
+    const label = '選んだ行の中身と操作';
     final row = nextPickedRow(), today = hubToday();
     if (row == null) {
       return (
+        label: label,
         body: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -83,27 +97,33 @@ extension HubNextSheet on HubViewState {
                 style: look.bodyStyle,
               ),
             ),
-            IconButton(
-              key: const Key('pane-close'),
-              tooltip: '閉じる',
-              onPressed: closeNextPane,
-              icon: const HubIcon(HubIcons.close, size: 18),
-            ),
+            paneCloseButton(),
           ],
         ),
         operations: null,
+        over: 0,
       );
     }
     return (
+      label: label,
       body: nextStack([
         ...nextDetail(row, today),
         ?nextShownChoices(row, today),
         ...nextFooter(row),
       ]),
       operations: nextOperations(row),
+      over: 0,
     );
   }
 }
+
+/// 下から出る面の、読み上げの名前・流れる部分・下に固定する操作。[over]は、流れる部分に並べる行を、左右へはみ出させる幅。
+typedef SheetParts = ({
+  String label,
+  Widget body,
+  Widget? operations,
+  double over,
+});
 
 /// 下から出る面の枠。操作の結果（「取り消す」も）は、画面下の案内が面に隠れるので、面の中にも出す。
 class NextSheet extends StatelessWidget {
@@ -112,20 +132,19 @@ class NextSheet extends StatelessWidget {
   /// 描き直すきっかけ（面は別の画面として重なっているので、元の画面を描き直しても変わらない）。
   final Listenable redraw;
 
-  /// 流れる部分と、下に固定する操作。
-  final ({Widget body, Widget? operations}) Function() parts;
+  final SheetParts Function() parts;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: redraw,
     builder: (context, _) {
       final look = HubLook.of(context);
-      final (:body, :operations) = parts();
+      final (:label, :body, :operations, :over) = parts();
       return Semantics(
         scopesRoute: true,
         namesRoute: true,
         explicitChildNodes: true,
-        label: '選んだ行の中身と操作',
+        label: label,
         child: ConstrainedBox(
           key: const Key('next-sheet'),
           constraints: BoxConstraints(
@@ -152,9 +171,9 @@ class NextSheet extends StatelessWidget {
                   child: NoticeMirror(
                     name: 'next-sheet',
                     padding: EdgeInsets.fromLTRB(
-                      20,
+                      20 - over,
                       look.touch ? 1 : 7,
-                      20,
+                      20 - over,
                       26,
                     ),
                     child: body,

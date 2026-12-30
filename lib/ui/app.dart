@@ -396,9 +396,11 @@ class _HubShellState extends State<HubShell> {
   static const _noActionAdd = 'Mac miniの本体が次の一手を足す操作に対応していないか、足す先がありません。';
 
   /// メモを書く画面を開く。何も書いていないうちは、AIと考える画面と、次の一手を足す画面へも移れる。
-  Future<void> write() => showCapture(
+  /// [project]を渡すと、そのプロジェクトを選んでおく。
+  Future<void> write([String? project]) => showCapture(
     context,
     c,
+    project: project,
     onNavigate: show,
     onGuided: () => showGuided(context, c),
     onAction: canAddAction(c) ? addAction : null,
@@ -585,14 +587,14 @@ class _HubShellState extends State<HubShell> {
 
   /// 本文の領域のいちばん下の画面。主な画面は、題名と操作を自分の見出しに出すので、上の帯を付けない。
   Widget _main({required bool wide, required bool has}) {
-    final main = has && hubMainPages.contains(page), notices = _notices();
+    final own = has && hubOwnHead(page), notices = _notices();
     return Scaffold(
-      appBar: main ? null : _bar(wide: wide, has: has),
+      appBar: own ? null : _bar(wide: wide, has: has),
       body: SafeArea(
-        // 主な画面の右の欄は、地を画面の上と右の端まで伸ばし、中身だけを内側へ寄せる（[HubColumns.columns]）。
+        // 自分で見出しを書く画面の右の欄は、地を画面の上と右の端まで伸ばし、中身だけを内側へ寄せる（[HubColumns.columns]）。
         // 知らせを上に出している間は、上の余白は知らせの前に空ける。
-        top: !(main && wide) || notices.isNotEmpty,
-        right: !(main && wide),
+        top: !(own && wide) || notices.isNotEmpty,
+        right: !(own && wide),
         bottom: false,
         child: _body(notices, wide: wide, has: has),
       ),
@@ -725,7 +727,9 @@ class _HubShellState extends State<HubShell> {
                         shell: (
                           sync: openSync,
                           look: openLook,
-                          write: canCompose ? () => unawaited(write()) : null,
+                          write: canCompose
+                              ? ([project]) => unawaited(write(project))
+                              : null,
                           open: openAt,
                           back: goBack,
                         ),

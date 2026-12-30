@@ -513,15 +513,16 @@ extension HubConfirmPolicies on HubViewState {
             )
           else
             for (final (i, (:policy, :place)) in all.indexed)
-              _activePolicy(policy, place, first: i == 0),
+              activePolicyRow(policy, place: place, first: i == 0),
         ],
       ),
     );
   }
 
-  Widget _activePolicy(
-    ActivePolicy policy,
-    String place, {
+  /// いま有効な方針の1行。[place]は使う場所（プロジェクトの画面では、分かっているので書かない）。
+  Widget activePolicyRow(
+    ActivePolicy policy, {
+    String? place,
     required bool first,
   }) {
     final look = HubLook.of(context),
@@ -531,7 +532,8 @@ extension HubConfirmPolicies on HubViewState {
             ? ''
             : review.retirementRequestIdFor(item.id) != null
             ? '使うのをやめるよう頼みました（反映待ち）'
-            : policyNote(review, item).trim();
+            : policyNote(review, item).trim(),
+        below = [?place, if (note.isNotEmpty) note].join('・');
     return DecoratedBox(
       decoration: BoxDecoration(
         border: first ? null : Border(top: BorderSide(color: look.line)),
@@ -548,10 +550,7 @@ extension HubConfirmPolicies on HubViewState {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 PhraseText(policy.claim, style: look.bodyStyle),
-                Text(
-                  [place, if (note.isNotEmpty) note].join('・'),
-                  style: look.noteStyle,
-                ),
+                if (below.isNotEmpty) Text(below, style: look.noteStyle),
               ],
             ),
           ),
