@@ -374,6 +374,30 @@ void main() {
     expect(outbox(id1).existsSync(), isFalse);
   });
 
+  test('取り下げの結果が分からない間は、残っているかもしれない依頼として一覧に出す', () async {
+    final at = await connect();
+    await access.readSnapshot(at);
+    // 届いたが、まだ受け取った記録には載っていない依頼。
+    hub.loseReply = true;
+    await access.writeRequest(at, id1, '依頼');
+    await settle();
+    hub
+      ..loseReply = false
+      ..loseRequest = true;
+    await expectLater(
+      access.withdrawRequest(at, id1, digest('依頼')),
+      throwsStateError,
+    );
+    expect(hub.files['Input/$id1.md'], '依頼');
+    final kept = await access.readSnapshot(at);
+    expect(kept.files['Input/$id1.md'], '依頼');
+    // つながって取り下げが済めば、一覧からも消える。
+    hub.loseRequest = false;
+    final next = await access.refreshSnapshot(at, kept);
+    expect(hub.files, isNot(contains('Input/$id1.md')));
+    expect(next.files, isNot(contains('Input/$id1.md')));
+  });
+
   test('取り下げの返事が切れた後、つながらないまま取り下げ直しても、送り直さない', () async {
     final at = await connect();
     await access.readSnapshot(at);

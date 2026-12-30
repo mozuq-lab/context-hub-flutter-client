@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:context_hub_client/app/controller.dart';
@@ -116,6 +117,38 @@ void main() {
     final url = tester.widget<TextField>(find.byKey(const Key('connect-url')));
     expect(url.controller!.text, hubUrl);
     expect(find.text('同じURLなら、空のままで前に入れた合鍵を使います。'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('足した一手の取り消しの返事が切れても、書いた文は欄に戻り、消えた依頼は送り直さない', (tester) async {
+    final c = await start(tester);
+    unawaited(c.connectRemote(hubUrl, hubToken));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('nav-next')));
+    await settle(tester);
+    final field = find.byKey(const Key('next-quick-add'));
+    await tester.enterText(field, '席の並べ方の案を書く');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settle(tester);
+    Iterable<String> sent() => hub.files.keys.where((p) => p.startsWith('Input/'));
+    expect(sent(), hasLength(1));
+
+    hub.loseReply = true;
+    await tester.tap(
+      find.descendant(of: find.byType(SnackBar), matching: find.text('取り消す')),
+    );
+    await settle(tester);
+    expect(sent(), isEmpty);
+    expect(tester.widget<TextField>(field).controller!.text, '席の並べ方の案を書く');
+    expect(find.textContaining('取り消せたか、まだ確かめられません。'), findsOneWidget);
+
+    hub
+      ..loseReply = false
+      ..calls.clear();
+    unawaited(c.reload());
+    await settle(tester);
+    expect(hub.calls.where((call) => call.startsWith('send')), isEmpty);
+    expect(sent(), isEmpty);
     expect(tester.takeException(), isNull);
   });
 

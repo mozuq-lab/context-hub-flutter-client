@@ -806,7 +806,9 @@ class HubController extends ChangeNotifier {
     }
   }
 
-  static String message(Object e) => e is StateError
+  static String message(Object e) => e is WithdrawUnsureError
+      ? message(e.cause)
+      : e is StateError
       ? e.message.toString()
       : e is FormatException
       ? e.message

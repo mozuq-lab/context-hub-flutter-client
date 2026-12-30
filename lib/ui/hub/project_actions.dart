@@ -227,7 +227,7 @@ extension HubProjectActions on HubViewState {
                     resumeOn: choice.resumeOn,
                     items: choice.items,
                   );
-                  return '取り消しました。書いたことは、もう一度開くと残っています。';
+                  return '書いたことは、もう一度開くと残っています。';
                 },
         );
       }

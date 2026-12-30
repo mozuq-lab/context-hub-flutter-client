@@ -408,7 +408,8 @@ class RemoteVaultAccess extends NativeVaultAccess implements RemoteVault {
     final files = {...mirror.files}, stamps = {...mirror.hashes};
     for (final unsent in session.unsent.values) {
       final raw = unsent.raw, path = 'Input/${unsent.id}.md';
-      if (raw == null || unsent.withdrawing || files.containsKey(path)) continue;
+      // 取り下げの結果が分からない間は、まだ残っているかもしれない依頼として出しておく（消えたと取り違えて送り直さないように）。
+      if (raw == null || files.containsKey(path)) continue;
       files[path] = raw;
       stamps[path] = digest(raw);
     }

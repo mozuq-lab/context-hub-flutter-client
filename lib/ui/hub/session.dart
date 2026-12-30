@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../../core/confirm_list.dart';
 import '../../core/today.dart' show TodayFocus;
 import '../../storage/capture_service.dart' show CaptureResult;
+import '../undo.dart' show Undone;
 import 'quick_add.dart';
 
 /// 画面を作り直しても残しておくもの（設定を開いた・Vaultを切り替えたとき）。
@@ -255,6 +256,6 @@ class ConfirmAnswer {
   final String said, about;
   final List<String> requests;
 
-  /// 取り消せた後に行うこと（書いた文を欄へ戻すなど。`requestNotice`の`undone`と同じ）。
-  final String? Function()? undone;
+  /// 取り消せた後に行うこと（`requestNotice`の`undone`と同じ）。
+  final Undone? undone;
 }

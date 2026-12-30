@@ -37,6 +37,9 @@ class FakeHub {
   int wrongDigests = 0;
   final List<String> calls = [];
 
+  /// 頼んだことが、窓口に届く前に切れる（行われないが、端末には行われたかが分からない）。
+  bool loseRequest = false;
+
   /// 受け取り1回ごとの、送った本文の数。
   final List<int> sizes = [];
 
@@ -56,6 +59,7 @@ class _FakeApi implements HubApi {
     if (vaultId != null && vaultId != hub.vaultId) {
       throw HubApiException('別のVaultです', HubFailure.notDone);
     }
+    if (hub.loseRequest) throw HubApiException('途中で切れました', HubFailure.lost);
     final value = action();
     if (hub.loseReply) throw HubApiException('途中で切れました', HubFailure.lost);
     return value;
