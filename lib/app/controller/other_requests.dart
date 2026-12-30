@@ -190,7 +190,15 @@ extension HubControllerOtherRequests on HubController {
             ? RequestTakenError()
             : StateError(RequestTakenError.text);
       }
-      await CaptureService(access, target).withdraw(operationId, status.title);
+      try {
+        await CaptureService(access, target).withdraw(operationId, status.title);
+      } on WithdrawUnsureError {
+        // 消えたかもしれない操作IDでは保存し直せない。同じ操作をやり直せるよう、次は新しい依頼にする。
+        _reviewOperations.removeWhere((_, value) => value == operationId);
+        // 送り直したものと、今日の3つに2つ並ばないように。
+        await _dropAdded(requestId);
+        rethrow;
+      }
       _tracked.remove(requestId);
       // 受け付けられなかったメモの、書き直しかけの文も消す（開くところがなくなる）。
       if (status.state == 'rejected') {

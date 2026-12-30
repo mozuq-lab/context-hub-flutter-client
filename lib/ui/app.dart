@@ -20,6 +20,7 @@ import 'shortcuts.dart';
 import 'theme.dart';
 import 'undo.dart';
 import 'page_titles.dart';
+import 'dialogs/connect_dialog.dart';
 import 'dialogs/guide_dialog.dart';
 import 'dialogs/settings_dialogs.dart';
 import 'error_log_view.dart';
@@ -629,6 +630,20 @@ class _HubShellState extends State<HubShell> {
               )
             : null,
       ),
+    if (c.location?.handle != 'sample')
+      if (c.remote?.status.value case final status? when c.error == null)
+        if (remoteNote(status) case final text?)
+          NoticeBox(
+            text,
+            key: const Key('remote-note'),
+            action: status.problem == null || !canReload
+                ? null
+                : (
+                    key: const Key('remote-retry'),
+                    label: 'つなぎ直す',
+                    onPressed: () => run(c.reload),
+                  ),
+          ),
     if (c.captureWarning != null) NoticeBox(c.captureWarning!, error: true),
     if (c.pending.isNotEmpty)
       // 保存できていないと確かめられた操作は、確認を繰り返しても進まないので、破棄できることを伝える。
@@ -753,11 +768,21 @@ class _HubShellState extends State<HubShell> {
                 spacing: 12,
                 runSpacing: 12,
                 children: [
-                  FilledButton.icon(
-                    onPressed: c.loading ? null : () => run(c.chooseVault),
-                    icon: const HubIcon(HubIcons.project),
-                    label: const Text('Vaultフォルダーを選ぶ'),
-                  ),
+                  if (c.remote == null)
+                    FilledButton.icon(
+                      onPressed: c.loading ? null : () => run(c.chooseVault),
+                      icon: const HubIcon(HubIcons.project),
+                      label: const Text('Vaultフォルダーを選ぶ'),
+                    )
+                  else
+                    FilledButton.icon(
+                      key: const Key('welcome-connect'),
+                      onPressed: c.loading
+                          ? null
+                          : () => showConnectRemote(context, c),
+                      icon: const Icon(Icons.link),
+                      label: const Text('Mac miniにつなぐ'),
+                    ),
                   OutlinedButton(
                     onPressed: c.loading ? null : () => run(c.useSample),
                     child: const Text('サンプルで試す'),
@@ -766,7 +791,9 @@ class _HubShellState extends State<HubShell> {
               ),
               const SizedBox(height: 20),
               Text(
-                'Syncthingなどで同期しているフォルダーを選ぶと、届いた変更は自動で読み込みます。\nサンプルは架空の内容です。',
+                c.remote == null
+                    ? 'Syncthingなどで同期しているフォルダーを選ぶと、届いた変更は自動で読み込みます。\nサンプルは架空の内容です。'
+                    : 'つなぐには、Mac miniで窓口（ctx app-server）を動かしておきます。読んだ記録の写しは、この端末に残ります。\nサンプルは架空の内容です。',
                 style: look.noteStyle,
               ),
             ],

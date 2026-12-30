@@ -7,6 +7,13 @@ class RequestTakenError extends StateError {
       'Mac miniが既に受け取っているため、取り消せません。逆の操作（編集・元に戻すなど）をしてください。';
 }
 
+/// 取り下げを頼んだが、行われたかどうかを確かめられなかった（返事が届かなかったなど）。依頼は、後で消えたと分かることがある。
+/// [cause]は、確かめられなかった理由（元の失敗）。
+class WithdrawUnsureError extends StateError {
+  WithdrawUnsureError(this.cause) : super('取り消せたか確かめられません。');
+  final Object cause;
+}
+
 /// この端末が取り下げた（Inputから消した）依頼。受付の記録が後から同期されてきたら「間に合わなかった」と示すために、
 /// しばらく端末のアプリ専用領域（`withdrawn.json`）に残す。Vaultには書かない。
 class WithdrawnRequest {
@@ -112,6 +119,7 @@ extension CaptureServiceWithdraw on CaptureService {
   /// この端末が保存した、まだ受け付けられていない依頼を取り下げる（Inputの依頼と、添えたファイルを消す）。
   /// 保存を確かめた依頼（journalがsaved）で、ファイルが保存したときのままのときだけ消す。
   /// 受け付けの記録がないことは呼び出し側が読み直して確かめる。同期の行き違いでMac miniが先に受け付けることはあり得る。
+  /// 消えたかどうかを確かめられなければ[WithdrawUnsureError]を投げる。
   /// 戻り値は`withdrawn`（消した）か`missing`（既にファイルがなかった）。
   Future<String> withdraw(String operationId, String title) =>
       _serial(() async {
@@ -175,7 +183,10 @@ extension CaptureServiceWithdraw on CaptureService {
           }
           if (known && raw == null) return 'withdrawn';
           if (known && digest(raw!) == j['rawHash']) await forget();
-          Error.throwWithStackTrace(error, stack);
+          Error.throwWithStackTrace(
+            known ? error : WithdrawUnsureError(error),
+            stack,
+          );
         }
         if (result == 'changed') {
           await forget();

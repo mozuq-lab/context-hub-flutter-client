@@ -25,6 +25,35 @@ String words(WidgetTester tester) =>
     tester.widget<TextField>(at('confirm-words')).controller!.text;
 
 void main() {
+  testWidgets('答えの取り消しの返事が切れても、書いた文を欄に戻し、送り直せる', (t) async {
+    final (c, access) = await startConfirm(t);
+    for (final listed in [false, true]) {
+      await openCard(t, 'Claude Codeからの質問');
+      await t.enterText(at('confirm-words'), '題は手書きにする');
+      await t.pumpAndSettle();
+      await answer(t, 'send');
+      expect(access.requests, hasLength(1));
+      access.loseReply = true;
+      if (listed) {
+        await press(t, at('answer-cancel-${access.requests.keys.single}'));
+        await settleCard(t);
+      } else {
+        await undo(t);
+      }
+      expect(access.requests, isEmpty);
+      expect(
+        noticeText(t),
+        contains('まだ確かめられません。書いた文は、欄に戻しました。送り直すのは、'),
+      );
+      access
+        ..loseReply = false
+        ..unsure = false;
+      await c.reload();
+      await openCard(t, 'Claude Codeからの質問');
+      expect(words(t), '題は手書きにする');
+    }
+  });
+
   testWidgets('自分の言葉の答えを取り消すと、確かめずに消して、書いた文を欄に戻す', (t) async {
     final (_, access) = await startConfirm(t);
     await openCard(t, 'Claude Codeからの質問');
