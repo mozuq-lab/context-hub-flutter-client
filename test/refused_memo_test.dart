@@ -31,6 +31,9 @@ class _FileAccess extends SeedAccess {
   /// 一覧には載るが、1件ずつは読めない依頼。
   final unreadable = <String>{};
 
+  /// 消すように頼むと、返事だけが切れる依頼。消えたかどうかも、つながり直すまで分からない。
+  final lost = <String>{};
+
   /// 消せない依頼を、消そうとした回数。
   int refusals = 0;
 
@@ -111,6 +114,10 @@ class _FileAccess extends SeedAccess {
       throw StateError('消せません。');
     }
     final done = await super.withdrawRequest(l, id, expectedSha256);
+    if (lost.contains(id)) {
+      unreadable.add(id);
+      throw StateError('返事が途中で切れました。');
+    }
     _failNext = failRefresh;
     return done;
   }
@@ -1288,6 +1295,37 @@ void main() {
     await _open(t);
     expect(_typed(t), '会場の下見に行く。昼からでも間に合う。');
     expect(at('rewrite-sent'), findsNothing);
+  });
+
+  testWidgets('書き直した方を取り消した返事だけが切れて、取り消せたか分からなくても、前の依頼を残す', (t) async {
+    final (c, access, id) = await _start(t);
+    access.kept.add(id);
+    final sent = await _save(t, access);
+    access
+      ..kept.clear()
+      ..lost.add(sent);
+    await openPage(t, 'intake');
+    await press(t, at('withdraw-$sent'));
+    await press(t, at('confirm-action'));
+    await settleRows(t);
+    expect(noticeText(t), contains('取り消せたか、まだ確かめられません。'));
+    // 取り消せたか分からない操作は、送ったものに数えない。開き直しても、前の依頼を片付けず、もう1件送らせることもない。
+    expect(access.requests.keys, [id]);
+    final again = await _again(t, access);
+    expect(access.requests.keys, [id]);
+    await _open(t);
+    expect(at('memo-text'), findsNothing);
+    expect(noticeText(t), '書き直して送った依頼の取り消しが、まだ終わっていません。「反映待ち」で、もう一度取り消してください。');
+    // 消えたと分かったら、前の依頼の文から書き直せる。
+    access
+      ..lost.clear()
+      ..unreadable.clear();
+    await again.reload();
+    await settleCard(t);
+    expect(access.requests.keys, [id]);
+    await _open(t);
+    expect(_typed(t), '会場の下見に行く。昼からでも間に合う。');
+    expect(at('save-memo'), findsOneWidget);
   });
 
   testWidgets('取り消しに失敗した書き直しが、一覧に出ないだけなら、もう1件送らせない', (t) async {

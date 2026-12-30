@@ -473,6 +473,77 @@ void main() {
     expect(hub.files['Input/${next.requestId}.md'], contains('書き直した文'));
   });
 
+  // 頼んだことが届いて返事だけが切れたときと、届く前に切れたとき。端末からは見分けられない。
+  for (final reached in [true, false]) {
+    test(
+      '書き直した方を取り消した結果が分からなくても、前の依頼を消さない（${reached ? '届いていた' : '届いていない'}とき）',
+      () async {
+        hub = FakeHub(fixtureFiles());
+        access = open();
+        final c = HubController(
+          access,
+          sampleLoader: () async => fixtureFiles(),
+        );
+        addTearDown(c.dispose);
+        await c.connectRemote(hubUrl, hubToken);
+        final old = await c.save(
+          const CaptureDraft(operationId: op, text: '前の文'),
+        );
+        await settle();
+        final before = 'Input/${old.requestId}.md';
+        late String after;
+        // 書き直した方を送り、前の依頼を取り下げる前に、本人が書き直した方を取り消す。
+        await c.holdRewrites(() async {
+          final next = await CaptureService(access, c.location!).saveRewrite(
+            '21111111-2222-4333-8444-555555555555',
+            old.requestId,
+            '書き直した文',
+          );
+          after = 'Input/${next.requestId}.md';
+          await settle();
+          await c.reload();
+          expect(hub.files.keys, containsAll([before, after]));
+          hub
+            ..loseReply = reached
+            ..loseRequest = !reached;
+          await expectLater(
+            c.withdrawRequest(next.requestId),
+            throwsA(isA<WithdrawUnsureError>()),
+          );
+        });
+        await c.reload();
+        expect(hub.files.keys, contains(before));
+        // つながったら、取り消しの続きだけを行う。開き直しても同じ。
+        hub
+          ..loseReply = false
+          ..loseRequest = false;
+        access = open();
+        final again = HubController(
+          access,
+          sampleLoader: () async => fixtureFiles(),
+        );
+        addTearDown(again.dispose);
+        await again.activate(c.location!);
+        await again.reload();
+        expect(hub.files.keys, isNot(contains(after)));
+        expect(hub.files[before], contains('前の文'));
+        // 前の依頼は、まだ取り消していないメモとして、編集し直せる。
+        final edited = await again.rewritePending(
+          '31111111-2222-4333-8444-555555555555',
+          old.requestId,
+          'もう一度書き直した文',
+        );
+        await settle();
+        await again.reload();
+        expect(hub.files.keys, isNot(contains(before)));
+        expect(
+          hub.files['Input/${edited.requestId}.md'],
+          contains('もう一度書き直した文'),
+        );
+      },
+    );
+  }
+
   test('つながらない間は、写しを確かめ済みとしてコピーさせない', () async {
     hub = FakeHub(fixtureFiles());
     access = open();
