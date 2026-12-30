@@ -76,6 +76,12 @@ extension HubRepositoryRefused on HubRepository {
     return words(doc.meta, doc).join('\n');
   }
 
+  /// 保存した依頼[requestId]に、ファイルを添えたか。
+  bool sentWithFile(String requestId) {
+    final status = intake.where((s) => s.id == requestId).firstOrNull;
+    return status != null && _requestOf(status)?.meta['attachment'] != null;
+  }
+
   /// 受け付けられなかった依頼[status]が、「メモを書く」の画面で書き直せるメモか資料なら、その中身。ほかの依頼ではnull。
   RefusedMemo? refusedMemo(IntakeStatus status) {
     final doc = _requestOf(status);

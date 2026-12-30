@@ -89,7 +89,7 @@ extension HubConfirmCard on HubViewState {
   /// 答えを1件送り、送れたら「今回の答え」に残す。送れたかを返す。
   ///
   /// [send]は、答えを送る操作（途中でやめることもある）。送れたことは、trueが返るか、その間に依頼を保存したことで分かる。文字を返すと、
-  /// [said]の代わりに残す（聞いた画面で選んだことで、答えの言葉が変わるとき）。
+  /// [said]の代わりに残す（聞いた画面で選んだことで、答えの言葉が変わるとき）。メモを書く画面で答えたときは、[MemoSent]を返す。
   /// 複数の依頼を送る答えが途中で失敗しても、保存できた分は「今回の答え」から取り消せる。[undone]は、取り消せた後に行うこと。
   Future<bool> sendAnswer(
     String said,
@@ -107,6 +107,11 @@ extension HubConfirmCard on HubViewState {
       done = await c.collectSaved(saved, send);
     } catch (e) {
       if (mounted) notice(context, HubController.message(e));
+    }
+    if (done is MemoSent) {
+      saved
+        ..clear()
+        ..addAll([?done.memo]);
     }
     final words = done is AnswerSent ? done : null;
     if (done != true && words == null && saved.isEmpty) return false;
@@ -644,31 +649,40 @@ extension HubConfirmCard on HubViewState {
   }
 
   /// 受け付けられなかったメモを書き直す。書き直した方を保存できたら、前の依頼を片付ける。
-  Future<bool> _rewrite(RefusedMemo memo) async {
-    final saved = <CaptureResult>[];
-    await c.collectSaved(
-      saved,
-      () =>
-          showCapture(context, c, refused: memo, onNavigate: widget.onNavigate),
+  ///
+  /// 前の依頼に添えたファイルは、片付けると一緒に消える。選び直さずに送ったときは、前の依頼を残す。
+  Future<MemoSent> _rewrite(RefusedMemo memo) async {
+    final saved = await showCapture(
+      context,
+      c,
+      refused: memo,
+      onNavigate: widget.onNavigate,
     );
-    if (saved.isEmpty) return false;
+    if (saved == null) return (memo: null);
+    final file = memo.fileName;
+    if (file != null && c.repository?.sentWithFile(saved.requestId) != true) {
+      if (c.draftKey(refused: memo.requestId) case final key?) {
+        unawaited(c.drafts.remove(key));
+      }
+      if (mounted) {
+        notice(
+          context,
+          '書き直したメモを保存しました。前の依頼は、添えたファイル（${clip(file, 40)}）があるので残しています。要らなければ「片付ける」で消せます。',
+        );
+      }
+      return (memo: saved);
+    }
     try {
       await c.whenIdle();
       await c.withdrawRequest(memo.requestId);
     } catch (e) {
       if (mounted) notice(context, HubController.message(e));
     }
-    return true;
+    return (memo: saved);
   }
 
-  /// 受け付けられなかった依頼を片付ける。書き直しかけの文も消す。
-  Future<bool> _clear(IntakeStatus status) async {
-    if (!await withdrawOne(context, c, status)) return false;
-    if (c.draftKey(refused: status.id) case final key?) {
-      unawaited(c.drafts.remove(key));
-    }
-    return true;
-  }
+  /// 受け付けられなかった依頼を片付ける。
+  Future<bool> _clear(IntakeStatus status) => withdrawOne(context, c, status);
 
   _Ask _unread(UnreadCard card, bool today) {
     final memo = card.memo,

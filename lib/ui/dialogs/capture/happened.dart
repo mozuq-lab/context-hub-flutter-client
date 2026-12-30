@@ -43,7 +43,10 @@ extension _CaptureHappened on _CaptureDialogState {
         happenedOn != yesterday &&
         happenedOn != dayBefore;
     void choose(String? value) {
-      _update(() => happenedOn = value);
+      _update(() {
+        happenedOn = value;
+        _lostDate = null;
+      });
       _schedulePersist();
     }
 
@@ -79,6 +82,13 @@ extension _CaptureHappened on _CaptureDialogState {
           fieldNote(
             context,
             'この日の出来事として記録します。経緯や現在地はこの日の順に並び、本文の「明日」「来週」もこの日を基準に読まれます。',
+            top: 8,
+          )
+        else if (_lostDate case final day?)
+          fieldNote(
+            context,
+            '選んでいた日付（$day）は、いまは選べません（$_maxBackdateDays日前まで）。このまま送ると、今日のことになります。',
+            key: const Key('memo-happened-lost'),
             top: 8,
           ),
       ],
