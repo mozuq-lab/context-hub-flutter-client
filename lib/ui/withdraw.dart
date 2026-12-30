@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import '../app/controller.dart';
 import '../core/models.dart';
 import '../core/parser.dart' show clip;
-import '../storage/capture_service.dart' show RequestTakenError;
+import '../storage/capture_service.dart'
+    show RequestTakenError, WithdrawUnsureError;
 import 'labels.dart' show intakeParts;
 import 'notice.dart';
 import 'parts.dart';
@@ -17,8 +18,7 @@ bool _refused(IntakeStatus status) => status.state == 'rejected';
 ///
 /// 書いた文ごと消える依頼（[IntakeStatus.written]）は、確かめてから消す。印や日付だけの依頼は、同じ操作をやり直せるので、すぐに消す。
 /// [listed]は「送ったものの一覧」から押したとき。いつも確かめる。
-/// [undone]は、取り消せた後に行うこと（書いた文を欄へ戻すなど）。渡したときは、失うものがないので、確かめない。文を返すと、
-/// 既定の案内の代わりに出す。取り消す間にVaultが切り替わっていても呼ぶ（`requestNotice`の`undone`と同じ）。
+/// [undone]は、取り消せた後に行うこと（[Undone]）。渡したときは、失うものがないので、確かめない。
 ///
 /// 取り消すと行が消え、押したときの部品もなくなる。確かめる画面と案内は、アプリの土台の文脈で出す。
 Future<bool> withdrawOne(
@@ -26,7 +26,7 @@ Future<bool> withdrawOne(
   HubController c,
   IntakeStatus status, {
   bool listed = false,
-  String? Function()? undone,
+  Undone? undone,
 }) => _withdraw(
   context,
   c,
@@ -45,7 +45,7 @@ Future<bool> withdrawAll(
   List<IntakeStatus> requests,
   String about, {
   required int sent,
-  String? Function()? undone,
+  Undone? undone,
 }) => _withdraw(
   context,
   c,
@@ -77,7 +77,7 @@ Future<bool> _withdraw(
   required String short,
   required bool listed,
   int? sent,
-  String? Function()? undone,
+  Undone? undone,
 }) => c.holdRewrites(() async {
   // どれを取り消したのかが分かるように、案内に入れる名前。
   final name = short.startsWith('「') ? clip(short, 40) : '「${clip(short, 40)}」';
@@ -122,33 +122,63 @@ Future<bool> _withdraw(
   // 自動の読み込みなどと重なったら、終わるのを待ってから取り消す。
   await c.whenIdle();
   var done = 0;
+  WithdrawUnsureError? unsure;
+  // 確かに取り消せなかった失敗。
   Object? failure;
   for (final status in requests) {
-    if (!root.mounted || vaultSwitched(root, c, vault)) return false;
+    if (!root.mounted) return false;
+    if (vaultSwitched(root, c, vault)) {
+      if (done > 0 || unsure != null) await undone?.call();
+      return false;
+    }
     try {
       await c.withdrawRequest(status.id);
       done++;
+    } on WithdrawUnsureError catch (e) {
+      unsure ??= e;
     } catch (e) {
       failure ??= e;
     }
   }
-  if (!root.mounted) return failure == null;
+  if (!root.mounted) return failure == null && unsure == null;
   final all = sent ?? requests.length;
-  if (failure == null) {
-    // 取り消せていれば、読み直しの間にVaultが切り替わっていても、書いた文を戻して知らせる。
-    final said = undone?.call();
+  // 取り消せていれば（消えたかもしれないときも）、読み直しの間にVaultが切り替わっていても、書いた文を戻して知らせる。
+  final restored = done > 0 || unsure != null ? await undone?.call() : null;
+  if (!root.mounted) return failure == null && unsure == null;
+  if (failure == null && unsure == null) {
     notice(
       root,
       done < all
-          ? '$all件のうち$done件だけを取り消しました。残りは、Mac miniが既に受け取っています。'
-          : said ?? '$nameを${refused ? '片付けました' : '取り消しました'}。',
+          ? '$all件のうち$done件だけを取り消しました。${restored ?? ''}残りは、Mac miniが既に受け取っています。'
+          : restored != null
+          ? undoneNotice(restored)
+          : '$nameを${refused ? '片付けました' : '取り消しました'}。',
     );
     return true;
   }
-  if (vaultSwitched(root, c, vault)) return false;
-  final reason = failure is RequestTakenError && !listed
+  final reason = failure == null
+      ? null
+      : failure is RequestTakenError && !listed
       ? takenNotice
       : HubController.message(failure);
-  notice(root, done == 0 ? reason : '$all件のうち$done件だけを取り消しました。$reason');
+  if (unsure != null) {
+    notice(
+      root,
+      unsureNotice(
+        unsure,
+        restored,
+        taken: reason,
+        switched: c.location?.identity != vault,
+      ),
+    );
+    return false;
+  }
+  if (vaultSwitched(root, c, vault)) return false;
+  notice(
+    root,
+    done == 0
+        ? reason!
+        : '$all件のうち$done件だけを取り消しました。${restored ?? ''}$reason',
+  );
   return false;
 });

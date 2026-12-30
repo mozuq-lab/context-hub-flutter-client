@@ -165,7 +165,9 @@ class HubLook extends ThemeExtension<HubLook> {
     Brightness brightness, {
     OwnFont font = OwnFont.mincho,
   }) => (brightness == Brightness.dark ? _dark : _light).copyWith(
-    touch: defaultTargetPlatform == TargetPlatform.android,
+    touch:
+        defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS,
     mincho: font == OwnFont.mincho,
   );
 

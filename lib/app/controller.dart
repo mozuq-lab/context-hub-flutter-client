@@ -45,6 +45,7 @@ import '../core/parser.dart' show clip, parseMarkdown, projectIdPattern;
 import '../core/secrets.dart' show SecretPolicy;
 import '../ai/guided_services.dart';
 import '../app_version.dart';
+import '../remote/remote_vault_access.dart' show RemoteVault;
 
 part 'controller/preferences.dart';
 part 'controller/home_state.dart';
@@ -176,8 +177,23 @@ class HubController extends ChangeNotifier {
     this.snapshotCacheDelay = const Duration(seconds: 2),
     ErrorLog? errorLog,
   }) : guidedServices = guided ?? GuidedServices.native(),
-       errorLog = errorLog ?? ErrorLog(access, version: appVersion);
+       errorLog = errorLog ?? ErrorLog(access, version: appVersion) {
+    remote?.status.addListener(_remoteChanged);
+  }
   final VaultAccess access;
+
+  /// Mac miniの窓口につなぐ端末（iPad）なら、その操作。Vaultのフォルダーを開く端末ではnull。
+  RemoteVault? get remote => switch (access) {
+    final RemoteVault remote => remote,
+    _ => null,
+  };
+  void _remoteChanged() {
+    if (!_disposed) _notifyListeners();
+  }
+
+  /// 最後にVaultの記録を確かめられた時刻。窓口につなぐ端末では、つながって受け取れた時刻。
+  DateTime? get confirmedAt =>
+      remote == null ? lastCheckedAt : remote!.status.value.contactAt;
   final Future<Map<String, String>> Function() sampleLoader;
 
   /// 「AIと考える」が使うClaude APIとAPIキーの保管場所。使うときだけ呼ぶ。
@@ -447,6 +463,7 @@ class HubController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    remote?.status.removeListener(_remoteChanged);
     _preferenceTimer?.cancel();
     _snapshotCacheTimer?.cancel();
     errorLog.dispose();
@@ -477,6 +494,8 @@ class HubController extends ChangeNotifier {
       // 見た目も、読み終わるのを待たずに合わせる（開いた直後に明るさが変わって見えないように）。
       appearance.value = HubAppearance.fromJson(value['look']);
       await activate(VaultLocation.fromJson(value), since: watch);
+      // 端末の写しで先に画面を出したときは、続けてMac miniから受け取る。
+      if (remote?.takeOpenedFromCopy() ?? false) unawaited(refreshQuietly());
     } catch (e) {
       error = message(e);
       _changed();
@@ -513,6 +532,12 @@ class HubController extends ChangeNotifier {
     if (target != null) {
       await activate(target);
     }
+  }
+
+  /// Mac miniの窓口につなぎ、記録を受け取って開く。[token]が空なら、前に入れた合鍵を使う。
+  Future<void> connectRemote(String url, String token) async {
+    _maySwitch();
+    await activate(await remote!.connect(url, token));
   }
 
   Future<void> _pending(
@@ -760,6 +785,10 @@ class HubController extends ChangeNotifier {
       _changed();
       throw StateError('コピーを確かめている間に、同期された記録が変わりました。内容を確かめてから、もう一度コピーしてください。');
     }
+    // つながらない間は端末の写しを2回読んだだけなので、確かめたことにしない。
+    if (target.handle != 'sample' && remote?.status.value.problem != null) {
+      throw StateError('Mac miniとやり取りできないため、最新の記録かを確かめられません。つながってから、もう一度コピーしてください。');
+    }
     return parsed;
   }
 
@@ -784,7 +813,9 @@ class HubController extends ChangeNotifier {
     }
   }
 
-  static String message(Object e) => e is StateError
+  static String message(Object e) => e is WithdrawUnsureError
+      ? message(e.cause)
+      : e is StateError
       ? e.message.toString()
       : e is FormatException
       ? e.message

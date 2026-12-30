@@ -19,7 +19,7 @@ extension HubControllerHomeState on HubController {
               )
               .length,
           // 読み直している間も、前に確かめた時刻のまま示す（遅れの知らせが、読み直すたびに消えないように）。
-          checkedAt: location?.handle == 'sample' ? null : lastCheckedAt,
+          checkedAt: location?.handle == 'sample' ? null : confirmedAt,
         );
 
   /// 記録が変わらなくても、時刻だけで変わる表示（今日の日付で決まるものと、反映の様子）。

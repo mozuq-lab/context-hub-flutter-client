@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../app/controller.dart';
@@ -14,6 +16,35 @@ const unsavedNotice = '保存できたか確かめられません。「反映待
 
 /// 取り消そうとした依頼を、Mac miniが既に受け取っていたときの案内。
 const takenNotice = 'Mac miniが既に受け取っているため、取り消せません。反映されてから、もう一度操作して直してください。';
+
+/// 取り消せた後に行うこと（書いた文を欄へ戻すなど）。書いた文をどうしたかを返すと、既定の案内の代わりに、
+/// 「取り消しました。」に続けて出す。
+///
+/// 一部だけ取り消せたとき・取り消せたかを確かめられなかったときも、書いた文を失わないように呼ぶ。
+/// 取り消す間にVaultが切り替わっていても呼ぶので、中では、操作を始めたときのVaultのものだけに触る。
+typedef Undone = FutureOr<String?> Function();
+
+/// 取り消せた後の案内。[restored]は、[Undone]が返した「書いた文をどうしたか」。
+String undoneNotice(String restored) => '取り消しました。$restored';
+
+/// 取り消せたかを確かめられなかった依頼があるときの案内。まだ残っていることも、Mac miniが先に受け取っていることもあるので、
+/// 確かめてから送り直してもらう。[taken]は、一緒に取り消そうとして、確かに取り消せなかった依頼の理由。
+/// [switched]なら、もう別のVaultを開いている。
+String unsureNotice(
+  WithdrawUnsureError error,
+  String? restored, {
+  String? taken,
+  bool switched = false,
+}) {
+  final written = restored != null && restored.isNotEmpty,
+      open = switched ? '元のVaultを開いて、' : '';
+  if (taken != null) {
+    return '取り消せなかった依頼があります: $taken\nほかの依頼は、取り消せたか、まだ確かめられません。'
+        '${restored ?? ''}$open「反映待ち」で確かめてください。';
+  }
+  return '${HubController.message(error)}取り消せたか、まだ確かめられません。${restored ?? ''}'
+      '${written ? '送り直すのは、$open「反映待ち」から消えたのを見てからにしてください。取り消しが間に合わなかったときは、そこでお知らせします。' : '$open「反映待ち」で確かめてください。'}';
+}
 
 /// 「取り消す」の付いた案内を出しておく時間。読んでから押せるよう、ふつうの案内（4〜10秒）より長くする。
 const undoNoticeDuration = Duration(seconds: 12);
@@ -53,8 +84,7 @@ String settledNotice(NowItemRef item, String action, {String? reason}) {
 /// 取り消せるのは最後に出した案内の1件だけ（案内は次の案内に置き換わる）。それより前の依頼は「反映待ち」から取り消す。
 /// [reported]は、項目を欄から外す報告のときに渡す（受け取られた後は「元に戻す」を聞く）。
 /// [also]は、同じ操作で先に保存した依頼。「取り消す」で一緒に取り消す。
-/// [undone]は、取り消せた後に行うこと（書いた文を欄へ戻すなど）。文を返すと、既定の案内の代わりに出す。
-/// 取り消す間にVaultが切り替わっていても呼ぶので、中では、操作を始めたときのVaultのものだけに触る。
+/// [undone]は、取り消せた後に行うこと。
 void requestNotice(
   BuildContext context,
   HubController c,
@@ -62,7 +92,7 @@ void requestNotice(
   String saved, {
   ReportedItem? reported,
   List<CaptureResult> also = const [],
-  String? Function()? undone,
+  Undone? undone,
 }) {
   if (!result.saved) {
     notice(context, unsavedNotice);
@@ -108,22 +138,31 @@ Future<void> _undo(
   String? vault,
   List<String> requests,
   ReportedItem? reported,
-  String? Function()? undone,
+  Undone? undone,
 ) async {
   // 自動の読み込みなどと重なったら、終わるのを待ってから取り下げる。
   await c.whenIdle();
   if (!context.mounted || vaultSwitched(context, c, vault)) return;
   var withdrawn = 0, reportTaken = false;
+  WithdrawUnsureError? unsure;
+  // 確かに取り消せなかった失敗と、その依頼。
   Object? failure;
   String? failed;
   for (final (i, id) in requests.indexed) {
     // 前の依頼を取り消す間にVaultが切り替わっていたら、残りには触らない。
-    if (i > 0 && vaultSwitched(context, c, vault)) return;
+    if (i > 0 && vaultSwitched(context, c, vault)) {
+      if (withdrawn > 0 || unsure != null) await undone?.call();
+      return;
+    }
     try {
       await c.withdrawRequest(id);
       withdrawn++;
     } catch (e) {
-      if (failure == null) (failure, failed) = (e, id);
+      if (e is WithdrawUnsureError) {
+        unsure ??= e;
+      } else if (failure == null) {
+        (failure, failed) = (e, id);
+      }
       // 項目を外す報告を取り消せなければ、一緒に送った依頼だけを取り消さない。
       if (reported != null && i == 0) {
         reportTaken = e is RequestTakenError;
@@ -133,14 +172,32 @@ Future<void> _undo(
     }
     if (!context.mounted) return;
   }
-  // 取り消せていれば、読み直しの間にVaultが切り替わっていても、書いた文を戻して知らせる（消したのに「止めました」と言わない）。
-  if (failure == null) {
+  // 取り消せていれば（消えたかもしれないときも）、読み直しの間にVaultが切り替わっていても、書いた文を戻して知らせる
+  // （消したのに「止めました」と言わない）。
+  final restored = withdrawn > 0 || unsure != null
+      ? await undone?.call()
+      : null;
+  if (!context.mounted) return;
+  if (failure == null && unsure == null) {
     notice(
       context,
-      undone?.call() ??
-          (reported == null
-              ? '依頼を取り消しました。'
-              : '取り消しました。「${clip(reported.shown, 40)}」は元の欄に戻りました。'),
+      restored != null
+          ? undoneNotice(restored)
+          : reported == null
+          ? '依頼を取り消しました。'
+          : '取り消しました。「${clip(reported.shown, 40)}」は元の欄に戻りました。',
+    );
+    return;
+  }
+  if (unsure != null) {
+    notice(
+      context,
+      unsureNotice(
+        unsure,
+        restored,
+        taken: failure == null ? null : _whyLeft(failure),
+        switched: c.location?.identity != vault,
+      ),
     );
     return;
   }
@@ -150,19 +207,22 @@ Future<void> _undo(
     return;
   }
   final left = c.repository?.intake.where((s) => s.id == failed).firstOrNull;
-  final reason = failure is RequestTakenError
-      ? takenNotice
-      : '${HubController.message(failure)}'
-            '${left != null && c.canWithdraw(left) ? '「反映待ち」からも取り消せます。' : ''}';
+  final reason =
+      '${_whyLeft(failure!)}'
+      '${failure is! RequestTakenError && left != null && c.canWithdraw(left) ? '「反映待ち」からも取り消せます。' : ''}';
   notice(
     context,
     withdrawn == 0
         ? reason
         : reported == null
-        ? '一緒に送った依頼の一部だけを取り消しました。残りの依頼: $reason'
+        ? '一緒に送った依頼の一部だけを取り消しました。${restored ?? ''}残りの依頼: $reason'
         : '「${clip(reported.shown, 40)}」は元の欄に戻りましたが、一緒に送った依頼が残っています: $reason',
   );
 }
+
+String _whyLeft(Object failure) => failure is RequestTakenError
+    ? takenNotice
+    : HubController.message(failure);
 
 /// 操作を始めたとき（[vault]）からVaultが切り替わっていたら、別のVaultへ依頼を書かずに知らせる。
 bool vaultSwitched(BuildContext context, HubController c, String? vault) {

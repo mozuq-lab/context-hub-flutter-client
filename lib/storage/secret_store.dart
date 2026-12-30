@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 import 'vault_access.dart';
 
-/// ClaudeのAPIキーを端末の安全な保管場所に置く。Vaultや状態ファイルには書かない。
+/// 秘密（ClaudeのAPIキー、Mac miniの窓口の合鍵）を端末の安全な保管場所に置く。Vaultや状態ファイルには書かない。
 abstract class SecretStore {
   Future<String?> read();
   Future<void> write(String value);
@@ -20,9 +20,13 @@ abstract class SecretStore {
   }
 }
 
-/// Macはキーチェーン、AndroidはAndroid Keystoreの鍵で暗号化したアプリ専用領域のファイル。
+/// MacとiPadはキーチェーン、AndroidはAndroid Keystoreの鍵で暗号化したアプリ専用領域のファイル。
 class NativeSecretStore implements SecretStore {
-  static const name = 'anthropic-api-key';
+  NativeSecretStore([this.name = 'anthropic-api-key']);
+
+  /// Mac miniの窓口の合鍵（iPadだけ）。
+  static const hubToken = 'app-server-token';
+  final String name;
   final MethodChannel channel = NativeVaultAccess.channel;
 
   @override

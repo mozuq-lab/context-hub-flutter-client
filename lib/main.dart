@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Platform;
+import 'dart:io' show Directory, Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -10,7 +10,9 @@ import 'app/attention_check.dart';
 import 'app/controller.dart';
 import 'app/error_capture.dart';
 import 'app_version.dart';
+import 'remote/remote_vault_access.dart';
 import 'storage/error_log.dart';
+import 'storage/secret_store.dart';
 import 'storage/vault_access.dart';
 import 'ui/app.dart';
 import 'ui/error_log_view.dart';
@@ -39,10 +41,22 @@ void addFontLicenses() => LicenseRegistry.addLicense(() async* {
   }
 });
 
+/// この端末でのVaultの開き方。iPadはフォルダーの同期を使えないので、Mac miniの窓口とやり取りする。
+VaultAccess openVaultAccess() => Platform.isIOS
+    ? RemoteVaultAccess(
+        directory: () async => Directory(
+          (await NativeVaultAccess.channel.invokeMethod<String>(
+            'appDataDirectory',
+          ))!,
+        ),
+        token: NativeSecretStore(NativeSecretStore.hubToken),
+      )
+    : NativeVaultAccess();
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   addFontLicenses();
-  final access = NativeVaultAccess();
+  final access = openVaultAccess();
   final errors = ErrorLog(
     access,
     version: appVersion,

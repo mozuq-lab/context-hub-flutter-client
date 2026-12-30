@@ -96,7 +96,7 @@ extension HubConfirmCard on HubViewState {
     String said,
     String about,
     Future<Object?> Function() send, {
-    String? Function()? undone,
+    Undone? undone,
   }) async {
     final vault = c.location?.identity,
         session = confirming,
@@ -138,7 +138,7 @@ extension HubConfirmCard on HubViewState {
   Future<bool> _request(
     Future<CaptureResult> Function() send,
     String said, {
-    String? Function()? undone,
+    Undone? undone,
   }) async {
     final result = await send();
     if (mounted) requestNotice(context, c, result, said, undone: undone);
@@ -152,7 +152,7 @@ extension HubConfirmCard on HubViewState {
     String about,
     Future<Object?> Function() send, {
     required bool today,
-    String? Function()? undone,
+    Undone? undone,
   }) async {
     if (confirmHeld != null || nextShifting) return;
     final session = confirming,
@@ -573,7 +573,7 @@ extension HubConfirmCard on HubViewState {
     required bool today,
     bool main = false,
     String? said,
-    String? Function()? undone,
+    Undone? undone,
   }) => (
     name: name,
     label: label,
@@ -873,7 +873,7 @@ extension HubConfirmCard on HubViewState {
         question = item.question!,
         by = question.asker ?? item.delegationTo,
         about = clip(question.text, 60);
-    Future<bool> send(String? answer, {String? Function()? undone}) => _request(
+    Future<bool> send(String? answer, {Undone? undone}) => _request(
       () => c.requestItemAnswer(card.scope, item.key, question.askId, answer),
       answer == null ? '質問を取り消しました。' : '「${clip(answer, 40)}」と答えました。',
       undone: undone,
@@ -985,9 +985,13 @@ extension HubConfirmCard on HubViewState {
 
   /// 答えを取り消したので、書いた文を欄に戻す。その間に別の文を書き始めていたら、そちらを残す。
   String? _wordsBack(TextEditingController field, String text) {
-    if (text.trim().isEmpty || field.text.trim().isNotEmpty) return null;
+    if (text.trim().isEmpty) return null;
+    final now = field.text.trim();
+    if (now.isNotEmpty && now != text.trim()) {
+      return '欄に次の文があるので、「${clip(text, 100)}」は戻していません。';
+    }
     field.text = text;
-    return '取り消しました。書いた文は、欄に戻しました。';
+    return '書いた文は、欄に戻しました。';
   }
 
   /// 自分の言葉の答えを、秘密情報らしい文字列を確かめてから送る。送れたら[field]を空にし、実際に送った文を「今回の答え」に残す

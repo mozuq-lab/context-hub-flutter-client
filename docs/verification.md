@@ -2,6 +2,14 @@
 
 2026-11-01。架空サンプル・一時Vault・専用エミュレーターを使用した確認結果です。実Vault・実モデル・Gateway・同期サービスへの接続や設定反映は含みません。
 
+## iPad版と本体の窓口（試作、2026-12-30）
+
+- `test/remote_test.dart`で確認（偽の窓口）: 変わった記録だけの受け取り、指紋が合わないときの受け取り直し、つながらないときの写しと時刻、窓口がVaultを読めないときに写しを空にしないこと。依頼を書いた順に送ること、起動し直した後の続き、返事が途切れたときの送り直し、断られた依頼、1件が失敗し続けても記録を受け取ること、別のVaultへ送らないこと。取り下げの返事が届かないときに「ない」と答えず、送り直さずに続きを行うこと、メモの編集で前の依頼の取り下げの返事が届かなくても書き直した方が残ること。前の合鍵を別の宛先へ送らないこと、平文のURLを断ること、つながらない間はコピーを止めること。
+- `test/remote_widget_test.dart`で確認: 「Mac miniにつなぐ」の画面、つながらないときの知らせと未送信の数、iPadで指で押す寸法とコマンドキーを使うこと。
+- `test/remote_core_test.dart`で確認（本体の本物の`app-server`と一時の架空Vault）: つなぐ・読む・メモを送る・取り下げる・本体が受け付けて記録に入る・受け付けた後は取り下げられないこと。固定参照の本体にはまだ`app-server`がないため、本体の作業ブランチを指定して実行した。CIでは飛ばされる。
+- `integration_test/remote_test.dart`で確認（GitHub ActionsのMac、Xcode 26.6、11インチのiPadのシミュレーター、架空のVaultで動かした本物の`app-server`）: ビルドして起動し、URLと合鍵を入れてつなぎ、記録を読み、書いたメモが窓口の`Input/`に1件できること。画面の見え方は目で確かめていない。
+- 未検証: 実機のiPad（署名・インストール・キーチェーン・裏に回ったときと戻ったとき・Split View・外付けキーボード）、実際のTailscaleとTailscale Serve、実際の件数のVaultでの時間、長く使ったときの電池と通信量、iPadでの「AIと考える」、VoiceOver。
+
 ## 「今日」「確認」と左の並び（2026-12-29）
 
 - `test/today_view_test.dart`で確認: 期日が近いものの範囲と順（過ぎたもの・今日・明日と、「必ず」の2日先まで）、今日やることの候補と「続きから」の選び方、前の日の文を今日を締めるまで出すこと、締めの依頼と文を消す依頼を、反映を待たずに使うこと。
@@ -650,7 +658,7 @@
 
 ## 再検証
 
-基本検証は `scripts/verify.sh`、release生成は `scripts/build.sh macos` と `scripts/build.sh android` です。上流protocol検査はDartテストから本体を呼び出します。GitHub Actions（`.github/workflows/ci.yml`）も、push・pull requestごとにLinux上で `scripts/verify.sh` を実行します（submoduleを含めて取得し、Node 24とFlutter 3.47.9を用意します。actionsはcommitのSHAで固定し、権限は`contents: read`だけです）。MacのSwift検査とビルド、Androidのビルドは含みません。Release用のビルドと公開は別のワークフロー（`.github/workflows/release.yml`。READMEの「リリースの自動公開」）で、pull requestで `android/`・`macos/`・`scripts/build.sh` などを変えたときも、両OSのビルドだけを確かめます。
+基本検証は `scripts/verify.sh`、release生成は `scripts/build.sh macos` と `scripts/build.sh android` です。上流protocol検査はDartテストから本体を呼び出します。GitHub Actions（`.github/workflows/ci.yml`）も、push・pull requestごとにLinux上で `scripts/verify.sh` を実行します（submoduleを含めて取得し、Node 24とFlutter 3.47.9を用意します。actionsはcommitのSHAで固定し、権限は`contents: read`だけです）。MacのSwift検査とビルド、Androidのビルドは含みません。iPad版のビルドもここには含みません。Release用のビルドと公開は別のワークフロー（`.github/workflows/release.yml`。READMEの「リリースの自動公開」）で、pull requestで `android/`・`macos/`・`scripts/build.sh` などを変えたときも、両OSのビルドだけを確かめます。
 
 実アプリのサンプル検査は `flutter test integration_test/app_test.dart -d <device>`、候補操作と方針は `integration_test/review_test.dart`・`integration_test/scoped_policy_test.dart` を使います。実Vaultをテストに使わないでください。
 
