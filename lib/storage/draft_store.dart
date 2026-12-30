@@ -287,7 +287,8 @@ class DraftStore {
   /// 読み込むたびに見るので、読めなかったときは、ほかの操作で読めるまで空を返す（読めない回数を数え進めない）。
   Future<Map<String, String>> rewritten(String identity) async {
     if (_unreadable) return const {};
-    await _load();
+    // 読み終えていれば、待たずに見る。
+    if (_drafts == null) await _load();
     final head = keyFor(identity, refused: '');
     return {
       for (final MapEntry(:key, value: draft) in _drafts!.entries)
