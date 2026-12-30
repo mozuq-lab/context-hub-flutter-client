@@ -4,6 +4,8 @@ part of '../capture_dialog.dart';
 /// （保存したメモを後から分ける`memo-split`とは違い、元のメモは作らない。どの本体でも使える）。
 extension _CaptureSplit on _CaptureDialogState {
   /// 分けて送れるのは、ふつうのメモだけ（続き・答え・下書き・項目についてのメモ・資料は、1件であることに意味がある）。
+  /// 受け付けられなかったメモの書き直しも、1件で送る。書き直した方を保存できたら前の依頼を消すので、
+  /// 分けて送る途中で止まると、まだ保存していない話が、前の依頼と一緒に消えてしまう。
   bool get _canSplit =>
       !locked &&
       kind == 'memo' &&
@@ -13,7 +15,8 @@ extension _CaptureSplit on _CaptureDialogState {
       widget.answer == null &&
       widget.continues == null &&
       widget.research == null &&
-      widget.about == null;
+      widget.about == null &&
+      widget.refused == null;
 
   Widget _splitButton() => ListenableBuilder(
     listenable: text,
