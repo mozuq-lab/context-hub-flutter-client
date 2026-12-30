@@ -137,6 +137,33 @@ extension HubRepositorySearch on HubRepository {
     return relation;
   }
 
+  /// 記録の置き場のプロジェクトのID。本人が指定した（か、そのプロジェクトで足した）ものがあればそれだけ、なければAIが関連付けたもの。
+  /// 統合したものは統合先にする。アイデアは元のメモに従う。プロジェクト未定では空。
+  List<String> placesOf(HubRecord record) {
+    if (record.pending) {
+      return [
+        if (record.metadata['project'] case final String id) resolveProject(id),
+      ];
+    }
+    if (record.kind == 'knowledge') {
+      return [
+        if (RegExp(r'^10_projects/([^/]+)/knowledge/').firstMatch(record.path)
+            case final m?)
+          resolveProject(m[1]!),
+      ];
+    }
+    final ids = record.kind == 'idea'
+        ? record.references.map((id) => records[id]?.sourceId)
+        : [record.sourceId];
+    final related = <String>{};
+    for (final id in ids) {
+      final unit = _unitBySource[id];
+      if (unit?.owner case final owner?) return [owner];
+      related.addAll(unit?.related.map(resolveProject) ?? const []);
+    }
+    return [...related];
+  }
+
   /// 検索の期間と新しい順に使う日時。NOWは最終根拠（再生成の時刻ではない）、ほかは発生日時か生成日時。
   DateTime? searchTimeOf(HubRecord r) => r.kind == 'project'
       ? projects[r.sourceId]?.lastEvidenceAt ?? r.at
