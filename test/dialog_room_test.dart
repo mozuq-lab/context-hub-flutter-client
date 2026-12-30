@@ -544,6 +544,20 @@ void main() {
       }
     });
 
+    testWidgets('開いてすぐ、下に隠れた欄が見える前にキーボードが出ても見せる', (t) async {
+      await _open(t, const Size(390, 844), lines: 40);
+      expect(_line(t), isNot(_within(_area(t))));
+      t
+          .state<EditableTextState>(find.byType(EditableText))
+          .widget
+          .focusNode
+          .requestFocus();
+      await t.pump();
+      // 欄は自分でも見えるところまで送るが、面はその後で低くなる。
+      await _keyboard(t, 300);
+      expect(_line(t), _within(_area(t)));
+    });
+
     testWidgets('時計のある電話を、書きながら横に回す', (t) async {
       t.view.padding = const FakeViewPadding(top: 24);
       t.view.viewPadding = const FakeViewPadding(top: 24);

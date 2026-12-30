@@ -502,8 +502,11 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
   /// 本文の、見えている高さ。
   double? _height;
 
-  /// 並べ直す前に、文字を入れている欄の、書いている行が見えていたか。
+  /// 並べ直す前に、文字を入れている欄の、書いている行が見えていたか（次に並べ終わった後も、見せておくか）。
   bool _writing = false;
+
+  /// 文字を入れるところになってから、書いている行が一度は見えた欄。
+  EditableTextState? _seen;
 
   /// ボタンも本文と一緒に送っているか（ボタンを下に残すと、書いている1行も入らないほど低いとき）。
   bool _low = false;
@@ -566,6 +569,14 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
     return text?.context.findAncestorStateOfType<_HubAlertDialogState>() == this
         ? text
         : null;
+  }
+
+  /// 文字を入れている欄を、並べ直した後も見せておくか。入れるところになったばかりの欄は、見えるところまで自分で送っている途中
+  /// なので、まだ見えていなくても見せる（開いてすぐに、キーボードが出たときなど）。
+  bool _follow() {
+    final text = _field, shown = _fieldShown, fresh = text != _seen;
+    if (text == null || shown) _seen = text;
+    return text != null && (shown || fresh);
   }
 
   /// 文字を入れている欄の、書いている行が、いま見えているか。
@@ -649,6 +660,7 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
     // 自分で送って読み始めたら、次に並べ直すまで、書いているのではないものとして扱う（本文が伸び縮みしても、欄まで戻さない）。
     if (n is UserScrollNotification && n.direction != ScrollDirection.idle) {
       _writing = false;
+      _seen = _field;
     }
     return n is ScrollMetricsNotification && _keepField(n);
   }
@@ -688,7 +700,7 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
         inset =
             DialogTheme.of(context).insetPadding ??
             const EdgeInsets.symmetric(horizontal: 40, vertical: 24);
-    _writing = !_stepped && _fieldShown;
+    _writing = _follow() && !_stepped;
     _arrange(
       height <
           HubAlertDialog._room * scale + _titleOver(context, inset) + _stacked,

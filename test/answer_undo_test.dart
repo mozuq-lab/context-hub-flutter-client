@@ -1008,6 +1008,20 @@ void main() {
     expect(refused.state, 'rejected');
     expect(refused.title, '片付けた繰り返しの回を元に戻す: ごみを出す');
     expect(refused.detail, contains('「次の一手」のいちばん下の「プロジェクト未定の、片付けた行」'));
+    // 答えの依頼も受領記録も届いていない端末では、置き場が分からないので、両方を案内する。
+    final elsewhere = {...access.files}..remove('90_system/intake/$done.json');
+    expect(
+      HubRepository(
+        VaultSnapshot({
+          ...elsewhere,
+          'Input/$first.md': access.requests[first]!,
+        }),
+      ).intake.singleWhere((s) => s.id == first).detail,
+      allOf(
+        contains('プロジェクトの画面の「片付けたこと」'),
+        contains('プロジェクト未定の項目は、「次の一手」のいちばん下'),
+      ),
+    );
     expect(c.repository!.scheduleRequestIdFor(key), isNull);
     expect(state(c, done), ReversalState.ready);
 

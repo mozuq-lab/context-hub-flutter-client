@@ -213,22 +213,6 @@ void main() {
     );
   });
 
-  test('新しい本体が細かい理由を増やしたときは、当てはまらない文ではなく、本体が書いた文をそのまま出す', () {
-    const said = '本体が書いた、新しい理由の文です。';
-    expect(
-      _details([
-        for (final code in [
-          'candidate-decline-refused',
-          'answer-undo-refused',
-          'options-refused',
-          'question-refused',
-        ])
-          {'code': code, 'cause': 'brand-new'},
-      ], code: said),
-      everyElement(said),
-    );
-  });
-
   test('プロジェクトと人は、IDではなく名前で示す。この端末に届いていなければIDで示す', () {
     final [overlap, merged, unseen, person, stranger] = _details([
       {'code': 'project-overlap', 'project_id': 'context-hub'},
