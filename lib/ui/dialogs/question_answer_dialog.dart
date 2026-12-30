@@ -5,6 +5,7 @@ import '../../core/models.dart';
 import '../notice.dart';
 import '../parts.dart';
 import '../save_checks.dart';
+import '../undo.dart' show keptNotice, unsavedNotice;
 
 /// ダイアログの答え。[answer]がnullなら質問を取り下げる。
 typedef QuestionReply = ({String? answer});
@@ -155,7 +156,8 @@ String questionAskedLabel(NowItemRef item) => [
   '${item.question!.askedOn}に質問',
 ].join('・');
 
-/// 任せたAIからの質問に答える（答えを直す・取り下げる）。答えは、保存の前に秘密情報らしい文字列を確かめる。
+/// 任せたAIからの質問に答える（答えを直す・取り下げる）。答えは、保存の前に秘密情報らしい文字列を確かめる。保存できなければ、
+/// 書いた答えのまま開き直す（保存している間に画面を移っていたら、次に開いたときに戻す）。
 Future<void> answerItemQuestion(
   BuildContext context,
   HubController c,
@@ -165,8 +167,12 @@ Future<void> answerItemQuestion(
   final repo = c.repository, question = item.question;
   final limits = repo?.intakeFeatures.questionLimits;
   if (repo == null || question == null || limits == null) return;
-  String? initial;
+  final vault = c.location?.identity,
+      to = NoticeTarget(context),
+      name = 'question-answer/${question.askId}';
+  var initial = c.takeWritten<String>(name);
   while (true) {
+    if (!context.mounted) return;
     final reply = await showDialog<QuestionReply>(
       context: context,
       // 書きかけの答えを、枠の外のタップで失わない（閉じるのは「やめる」と×）。
@@ -208,21 +214,22 @@ Future<void> answerItemQuestion(
         question.askId,
         answer,
       );
-      if (!context.mounted) return;
-      notice(
-        context,
+      to.say(
         !result.saved
-            ? '保存できたか確かめられません。「反映待ち」で確かめてください。'
+            ? unsavedNotice
             : answer == null
             ? '答えなくてよいことにしました。Mac miniで処理されると反映されます。'
             : '答えを保存しました。Mac miniで処理されると、任せたAIが次に一覧を読んだときに受け取ります。',
       );
       return;
     } catch (e) {
-      if (!context.mounted) return;
-      notice(context, HubController.message(e));
       // 書いた答えを失わないよう、理由を示してから同じ内容で開き直す（取り下げは書いたものがないので閉じる）。
-      if (written == null) return;
+      if (written == null) return to.failure(e);
+      if (!context.mounted) {
+        c.keepWritten(vault, name, written);
+        return to.say('${HubController.message(e)}$keptNotice');
+      }
+      to.failure(e);
     }
   }
 }

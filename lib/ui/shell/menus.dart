@@ -41,12 +41,13 @@ extension _HubShellMenus on _HubShellState {
       notice(context, 'プロジェクトを開いてからコピーしてください。');
       return;
     }
+    final to = NoticeTarget(context);
     try {
       final text = await c.context(id);
       await Clipboard.setData(ClipboardData(text: text));
-      if (mounted) notice(context, 'AIに渡す文章をコピーしました');
+      to.say('AIに渡す文章をコピーしました');
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      to.failure(e);
     }
   }
 

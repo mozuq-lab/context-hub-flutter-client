@@ -187,14 +187,19 @@ extension HubCandidateDrops on HubViewState {
           if (mounted) confirmFromTop();
         }
         // 取り消したら、選んでいたものを選び直しておく（この画面を開いたままで、ほかのものを選び始めていないとき）。
-        String? again() {
+        void again(String requestId) {
           if (mounted &&
               nextVisit == visit &&
               confirmGroup == ConfirmGroup.candidate &&
               (session.dropping ?? const {}).every(chosen.contains)) {
-            refresh(() => (session.dropping ??= {}).addAll(ids));
+            refresh(
+              () => (session.dropping ??= {}).addAll([
+                for (final row in dropped)
+                  if (result.sent[row.dropTarget]?.requestId == requestId)
+                    row.id,
+              ]),
+            );
           }
-          return null;
         }
 
         if (dropped.isNotEmpty) {
@@ -206,7 +211,7 @@ extension HubCandidateDrops on HubViewState {
               one ? clip(first, 60) : '「${clip(first, 40)}」など',
               [for (final r in result.requests) r.requestId],
               sizes: requestSizes(c),
-              undone: again,
+              undoneEach: again,
             ),
           );
         }
@@ -215,7 +220,7 @@ extension HubCandidateDrops on HubViewState {
           done: dropped.length == 1
               ? droppedNotice(dropped.single.shown)
               : '${dropped.length}件を候補から外しました。Mac miniで処理されると反映されます。',
-          undone: again,
+          undoneEach: again,
         );
       },
     );
@@ -372,9 +377,10 @@ extension HubCandidateDrops on HubViewState {
     }
     try {
       final result = await c.requestCandidateDrop([target]);
-      if (mounted) {
-        bulkNotice(context, c, result, droppedNotice(shown), reported: shown);
-      }
+      told.show(
+        (at) =>
+            bulkNotice(at, c, result, droppedNotice(shown), reported: shown),
+      );
       return result.saved > 0;
     } catch (e) {
       tellFailure(e);
@@ -400,6 +406,7 @@ extension HubCandidateDrops on HubViewState {
         refresh(() {});
         await nextInTurn(
           () => sendReversals(context, c, [d.way], d.shown, vault: vault),
+          about: d.shown,
         );
         nextSending.remove(id);
         if (mounted) refresh(() {});

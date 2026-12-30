@@ -103,12 +103,10 @@ extension HubConfirmCard on HubViewState {
         saved = <CaptureResult>[];
     Object? done;
     try {
-      await c.whenIdle();
-      if (!mounted || vaultSwitched(context, c, vault)) return false;
       done = await c.collectSaved(saved, send);
     } catch (e) {
       if (saved.isEmpty) rethrow;
-      tellFailure(e);
+      tellFailure(e, partly: '一部だけ送りました。');
     }
     if (done is MemoSent) {
       saved
@@ -147,7 +145,7 @@ extension HubConfirmCard on HubViewState {
     String? Function()? undone,
   }) async {
     final result = await send();
-    if (mounted) requestNotice(context, c, result, said, undone: undone);
+    told.show((at) => requestNotice(at, c, result, said, undone: undone));
     return result.saved;
   }
 
@@ -169,7 +167,10 @@ extension HubConfirmCard on HubViewState {
       confirmSent = false;
     });
     final sent =
-        await nextInTurn(() => sendAnswer(said, about, send, undone: undone)) ??
+        await nextInTurn(
+          () => sendAnswer(said, about, send, undone: undone),
+          about: about,
+        ) ??
         false;
     if (sent) {
       session.later.remove(card.id);
@@ -668,12 +669,9 @@ extension HubConfirmCard on HubViewState {
       if (c.draftKey(refused: memo.requestId) case final key?) {
         unawaited(c.drafts.remove(key));
       }
-      if (mounted) {
-        notice(
-          context,
-          '書き直したメモを保存しました。前の依頼は、添えたファイル（${clip(file, 40)}）があるので残しています。要らなければ「片付ける」で消せます。',
-        );
-      }
+      told.say(
+        '書き直したメモを保存しました。前の依頼は、添えたファイル（${clip(file, 40)}）があるので残しています。要らなければ「片付ける」で消せます。',
+      );
       return (memo: saved);
     }
     try {

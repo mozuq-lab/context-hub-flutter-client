@@ -171,16 +171,10 @@ extension HubDecisions on HubViewState {
   }) async {
     try {
       final result = await request();
-      if (mounted) {
-        requestNotice(
-          context,
-          c,
-          result,
-          saved,
-          reported: reported,
-          also: also,
-        );
-      }
+      told.show(
+        (at) =>
+            requestNotice(at, c, result, saved, reported: reported, also: also),
+      );
     } catch (e) {
       tellFailure(e);
     }

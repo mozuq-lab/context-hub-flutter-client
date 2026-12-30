@@ -252,9 +252,7 @@ extension HubPromiseDelegation on HubViewState {
         person: value?.person,
         who: value?.who,
       );
-      if (mounted) {
-        requestNotice(context, c, result, saved);
-      }
+      told.show((at) => requestNotice(at, c, result, saved));
     } catch (e) {
       tellFailure(e);
     }
@@ -326,9 +324,7 @@ extension HubPromiseDelegation on HubViewState {
         to: value?.to,
         note: value?.note,
       );
-      if (mounted) {
-        requestNotice(context, c, result, saved);
-      }
+      told.show((at) => requestNotice(at, c, result, saved));
     } catch (e) {
       tellFailure(e);
     }

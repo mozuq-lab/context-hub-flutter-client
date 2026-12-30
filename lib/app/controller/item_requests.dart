@@ -372,16 +372,17 @@ extension HubControllerItemRequests on HubController {
           ?.where((d) => projectId == null || d.projectId == projectId)
           .lastOrNull;
 
-  /// 保存できずに残った[draft]を、前に残したものに触らずに残す。
-  void keepActionDraft(ActionDraft draft) {
-    if (location case final target?) {
-      _actionDrafts.putIfAbsent(target.identity, () => []).add(draft);
+  /// 保存できずに残った[draft]を、前に残したものに触らずに残す。[vault]は書いたときのVaultで、渡さなければ、いまのVault（送る間に
+  /// 切り替わったとき、ほかのVaultの画面に出さない）。
+  void keepActionDraft(ActionDraft draft, {String? vault}) {
+    if (vault ?? location?.identity case final of?) {
+      _actionDrafts.putIfAbsent(of, () => []).add(draft);
     }
   }
 
   /// 残してある[draft]（[keptActionDraft]で出したもの）を捨てる。
-  void dropActionDraft(ActionDraft draft) =>
-      _actionDrafts[location?.identity]?.remove(draft);
+  void dropActionDraft(ActionDraft draft, {String? vault}) =>
+      _actionDrafts[vault ?? location?.identity]?.remove(draft);
 
   /// 保存を確かめられなかった追加の1件を覚える（[operationId]を破棄したときに、[draft]を追加の画面へ戻す）。[rest]は、一緒に書いて、
   /// 送らずに[keepActionDraft]で残した行。
@@ -389,15 +390,25 @@ extension HubControllerItemRequests on HubController {
     String operationId,
     ActionDraft draft, {
     ActionDraft? rest,
+    String? vault,
   }) {
-    if (location case final target?) {
-      _unconfirmedActions[target.identity] = (
+    if (vault ?? location?.identity case final of?) {
+      _unconfirmedActions[of] = (
         operationId: operationId,
         draft: draft,
         rest: rest,
       );
     }
   }
+
+  /// 書いたこと（[text]）を、送れないまま画面がなくなったので残す。[vault]は書いたときのVault、[what]は何を書いていたか
+  /// （`project-current/<プロジェクトID>`など）。
+  void keepWritten(String? vault, String what, Object text) =>
+      _written[(vault, what)] = text;
+
+  /// [keepWritten]で残したもの。1回だけ出す（続きを書くかやめるかは、開いた画面で決める）。
+  T? takeWritten<T>(String what) =>
+      _written.remove((location?.identity, what)) as T?;
 
   /// 破棄した操作が、覚えてある追加の1件なら、その行を戻す。一緒に書いた残りの行がまだあれば、その先頭に入れる（別に書いた行とは
   /// 混ぜない。期日などが違うことがある）。

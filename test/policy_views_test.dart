@@ -591,6 +591,45 @@ void main() {
       expect(place(first), isNotNull);
     });
 
+    testWidgets('まとめて方針にしたうち、一部だけを取り消せたら、取り消せた候補だけ、選んでいた印に戻す', (t) async {
+      final files = reviewFiles(),
+          a = SeedAccess(files),
+          c = await policies(t, a, files);
+      final [first, second, _] = c.review!.undecidedPolicies;
+      Finder says(String label) =>
+          find.descendant(of: key('policy-adopt'), matching: find.text(label));
+      Future<void> choose(ReviewCandidate item) async {
+        await tapShown(t, key('policy-tick-${item.id}'));
+        await tapShown(t, key('policy-place-${item.id}'));
+        await t.tap(find.text('すべてのメモ').last);
+        await t.pumpAndSettle();
+      }
+
+      await choose(first);
+      await choose(second);
+      await tapShown(t, key('policy-adopt'));
+      await settleRows(t);
+      expect(says('方針にするものを選ぶ'), findsOneWidget);
+      // 1件目は、Mac miniがもう受け取っていた（まだこの端末に届いていない）。
+      final taken = a.requests.entries
+          .firstWhere(
+            (e) => parseMarkdown(e.value).meta['candidate_id'] == first.id,
+          )
+          .key;
+      a.accept(
+        taken,
+        result: {'candidateId': first.id, 'action': 'approve', 'eventId': 'x'},
+      );
+      await t.tap(find.widgetWithText(SnackBarAction, '取り消す'));
+      await settleRows(t);
+      expect(a.requests.keys, [taken]);
+      expect(noticeText(t), startsWith('一緒に送った依頼の一部だけを取り消しました。残りの依頼: '));
+      expect(
+        says('1件を${second.kind == 'knowledge' ? '知識' : '方針'}にする'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('見ている間に変わった候補と、保存できなかった候補は、件数と理由を伝える', (t) async {
       final a = FlakyAccess()..broken = 2, files = reviewFiles();
       final c = await policies(t, a, files);

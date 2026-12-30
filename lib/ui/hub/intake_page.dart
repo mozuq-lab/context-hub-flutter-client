@@ -8,7 +8,6 @@ import '../../core/reflection.dart';
 import '../../core/repository.dart';
 import '../../storage/capture_service.dart';
 import '../labels.dart';
-import '../notice.dart';
 import '../parts.dart';
 import '../undo.dart';
 import '../withdraw.dart';
@@ -41,16 +40,13 @@ extension HubIntake on HubViewState {
     }
     try {
       await c.discardPending(result.operationId);
-      if (mounted) {
-        notice(
-          context,
-          resent
-              ? '操作を破棄しました。アプリがあとで送り直します。'
-              : preference
-              ? '操作を破棄しました。'
-              : '操作を破棄しました。必要なら、もう一度操作してください。',
-        );
-      }
+      told.say(
+        resent
+            ? '操作を破棄しました。アプリがあとで送り直します。'
+            : preference
+            ? '操作を破棄しました。'
+            : '操作を破棄しました。必要なら、もう一度操作してください。',
+      );
     } catch (e) {
       tellFailure(e);
     }
@@ -88,20 +84,15 @@ extension HubIntake on HubViewState {
             : () async {
                 try {
                   final r = await c.confirm(result.operationId);
-                  if (mounted) {
-                    notice(
-                      context,
-                      r.saved
-                          ? 'この端末に保存されています'
-                          : r.missing
-                          ? 'Inputに依頼のファイルがありません。この操作を破棄すると、送り直せます。'
-                          : 'まだ保存を確かめられません。少し待ってから、もう一度「同じ操作を確認」を押してください。',
-                    );
-                  }
+                  told.say(
+                    r.saved
+                        ? 'この端末に保存されています'
+                        : r.missing
+                        ? 'Inputに依頼のファイルがありません。この操作を破棄すると、送り直せます。'
+                        : 'まだ保存を確かめられません。少し待ってから、もう一度「同じ操作を確認」を押してください。',
+                  );
                 } catch (e) {
-                  if (mounted) {
-                    notice(context, HubController.message(e));
-                  }
+                  tellFailure(e);
                 }
               },
         child: const Text('同じ操作を確認'),

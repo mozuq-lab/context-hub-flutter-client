@@ -93,14 +93,14 @@ extension HubFolds on HubViewState {
   Future<void> unfoldRow(String scope, String key, String text) async {
     try {
       final result = await c.requestUnfold(scope, key);
-      if (mounted) {
-        requestNotice(
-          context,
+      told.show(
+        (at) => requestNotice(
+          at,
           c,
           result,
           '「$text」を分ける依頼を保存しました。Mac miniで処理されると元の欄へ戻ります。',
-        );
-      }
+        ),
+      );
     } catch (e) {
       tellFailure(e);
     }

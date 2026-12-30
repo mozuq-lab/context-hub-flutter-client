@@ -63,22 +63,18 @@ extension _RecordRetryContinuation on RecordView {
                 onPressed: controller.saving
                     ? null
                     : () async {
+                        final to = NoticeTarget(context);
                         try {
                           final result = await controller.requestOrganizeRetry(
                             record.sourceId,
                           );
-                          if (context.mounted) {
-                            notice(
-                              context,
-                              result.saved
-                                  ? 'もう一度読んでもらうよう頼みました。Mac miniが次に動いたときに読みます。'
-                                  : '保存できたか確かめられません。「反映待ち」で確かめてください。',
-                            );
-                          }
+                          to.say(
+                            result.saved
+                                ? 'もう一度読んでもらうよう頼みました。Mac miniが次に動いたときに読みます。'
+                                : unsavedNotice,
+                          );
                         } catch (e) {
-                          if (context.mounted) {
-                            notice(context, HubController.message(e));
-                          }
+                          to.failure(e);
                         }
                       },
               ),

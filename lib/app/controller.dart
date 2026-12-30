@@ -471,6 +471,9 @@ class HubController extends ChangeNotifier {
   >
   _unconfirmedActions = {};
 
+  /// 送れないまま画面がなくなった書きかけ（書いたVaultと、何を書いていたかごと。[keepWritten]）。端末のメモリにだけ持つ。
+  final Map<(String?, String), Object> _written = {};
+
   // ---- 週次レビューの途中の進み具合（端末ごと・Vaultごと。Vaultには書かない） ----
   Map<String, dynamic> _weekly = {};
 

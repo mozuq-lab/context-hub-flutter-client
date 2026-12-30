@@ -98,9 +98,9 @@ extension HubWaitReplies on HubViewState {
         item.key,
         reply.inputId,
       );
-      if (mounted) {
-        requestNotice(context, c, result, 'このメモを、返事の候補から外しました。返事待ちは続きます。');
-      }
+      told.show(
+        (at) => requestNotice(at, c, result, 'このメモを、返事の候補から外しました。返事待ちは続きます。'),
+      );
     } catch (e) {
       tellFailure(e);
     }

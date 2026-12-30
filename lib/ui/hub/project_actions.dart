@@ -39,14 +39,11 @@ extension HubProjectActions on HubViewState {
         project.id,
         conflict.nowHash,
       );
-      if (mounted) {
-        notice(
-          context,
-          result.saved
-              ? 'AIの版に戻す依頼を保存しました。Mac miniで処理されると反映されます。'
-              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
-        );
-      }
+      told.say(
+        result.saved
+            ? 'AIの版に戻す依頼を保存しました。Mac miniで処理されると反映されます。'
+            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
+      );
     } catch (e) {
       tellFailure(e);
     }
@@ -257,14 +254,11 @@ extension HubProjectActions on HubViewState {
     if (next == null || !mounted) return;
     try {
       final result = await c.requestProjectDefinition(project.id, hash, next);
-      if (mounted) {
-        notice(
-          context,
-          result.saved
-              ? '${['呼び名・キーワード', if (next.outcome != null) '「どうなったら終わりか」', if (next.notDoing != null) 'やらないこと'].join('・').replaceFirst(RegExp(r'^呼び名・キーワード$'), '呼び名とキーワード')}の変更を依頼しました。Mac miniで処理されると反映されます。'
-              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
-        );
-      }
+      told.say(
+        result.saved
+            ? '${['呼び名・キーワード', if (next.outcome != null) '「どうなったら終わりか」', if (next.notDoing != null) 'やらないこと'].join('・').replaceFirst(RegExp(r'^呼び名・キーワード$'), '呼び名とキーワード')}の変更を依頼しました。Mac miniで処理されると反映されます。'
+            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
+      );
     } catch (e) {
       tellFailure(e);
     }
@@ -274,14 +268,11 @@ extension HubProjectActions on HubViewState {
   Future<bool> dismissKeywordHint(HubProject project, String term) async {
     try {
       final result = await c.requestKeywordHintDismiss(project.id, term);
-      if (mounted) {
-        notice(
-          context,
-          result.saved
-              ? '「$term」を候補にしないよう依頼しました。Mac miniで処理されると、どの端末でも出なくなります。'
-              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
-        );
-      }
+      told.say(
+        result.saved
+            ? '「$term」を候補にしないよう依頼しました。Mac miniで処理されると、どの端末でも出なくなります。'
+            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
+      );
       return result.saved;
     } catch (e) {
       tellFailure(e);
@@ -312,14 +303,11 @@ extension HubProjectActions on HubViewState {
         into.id,
         intoHash,
       );
-      if (mounted) {
-        notice(
-          context,
-          result.saved
-              ? '統合を依頼しました。Mac miniで処理されると反映されます。'
-              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
-        );
-      }
+      told.say(
+        result.saved
+            ? '統合を依頼しました。Mac miniで処理されると反映されます。'
+            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
+      );
     } catch (e) {
       tellFailure(e);
     }
@@ -348,14 +336,11 @@ extension HubProjectActions on HubViewState {
         intoHash,
         unmerge: true,
       );
-      if (mounted) {
-        notice(
-          context,
-          result.saved
-              ? '統合の取り消しを依頼しました。Mac miniで処理されると反映されます。'
-              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
-        );
-      }
+      told.say(
+        result.saved
+            ? '統合の取り消しを依頼しました。Mac miniで処理されると反映されます。'
+            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
+      );
     } catch (e) {
       tellFailure(e);
     }
@@ -376,14 +361,11 @@ extension HubProjectActions on HubViewState {
     if (choice == null || !mounted) return;
     try {
       final result = await c.requestProjectArea(project.id, hash, choice.area);
-      if (mounted) {
-        notice(
-          context,
-          result.saved
-              ? '領域を依頼しました。Mac miniで処理されるとプロジェクト一覧に反映されます。'
-              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
-        );
-      }
+      told.say(
+        result.saved
+            ? '領域を依頼しました。Mac miniで処理されるとプロジェクト一覧に反映されます。'
+            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
+      );
     } catch (e) {
       tellFailure(e);
     }
@@ -401,14 +383,11 @@ extension HubProjectActions on HubViewState {
     if (next == null || !mounted) return false;
     try {
       final result = await c.requestAreaVocabulary(next);
-      if (mounted) {
-        notice(
-          context,
-          result.saved
-              ? '領域の一覧を依頼しました。Mac miniで処理されると、ほかの端末にも同じ一覧と並びが出ます。'
-              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
-        );
-      }
+      told.say(
+        result.saved
+            ? '領域の一覧を依頼しました。Mac miniで処理されると、ほかの端末にも同じ一覧と並びが出ます。'
+            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
+      );
       return result.saved;
     } catch (e) {
       tellFailure(e);
@@ -511,9 +490,10 @@ extension HubProjectActions on HubViewState {
     }
     try {
       final result = await c.requestGitDraftDismiss(draft.id, draft.hash);
-      if (mounted) {
-        requestNotice(context, c, result, '下書きを片付けました。このコミットは、次からの下書きに入りません。');
-      }
+      told.show(
+        (at) =>
+            requestNotice(at, c, result, '下書きを片付けました。このコミットは、次からの下書きに入りません。'),
+      );
     } catch (e) {
       tellFailure(e);
     }

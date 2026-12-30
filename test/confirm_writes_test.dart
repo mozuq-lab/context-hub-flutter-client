@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/storage/capture_service.dart'
     show CaptureDraft;
+import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/look/phrase_text.dart';
 import 'package:context_hub_client/ui/look/row.dart';
 import 'package:context_hub_client/ui/save_checks.dart'
@@ -41,23 +44,6 @@ Future<void> _choose(WidgetTester t, String tag, String to) async {
 /// 選んである行き先（`keep`・`resolve`・`move:<id>`）。
 String? _chosen(WidgetTester t, String tag) =>
     t.widget<DropdownButton<String>>(at('project-status-choice-$tag')).value;
-
-/// 送っている途中で設定を開き、送り終わるまでに出た案内を集める（案内は、しばらくすると消える）。
-Future<Set<String>> _leave(
-  WidgetTester t,
-  HubController c,
-  SeedAccess access,
-) async {
-  c.openPage('settings');
-  final notices = <String>{};
-  for (var i = 0; i < 24; i++) {
-    await passTime(t, const Duration(milliseconds: 500));
-    notices.add(noticeText(t) ?? '');
-  }
-  access.delay = Duration.zero;
-  await t.pumpAndSettle();
-  return notices;
-}
 
 void main() {
   group('質問の答え', () {
@@ -280,7 +266,7 @@ void main() {
         await passTime(t, const Duration(milliseconds: 700));
       }
       // 1件目を書く前に、画面を移る。
-      final notices = await _leave(t, c, access);
+      final notices = await leaveWhileSending(t, c, access);
       expect(c.pending, hasLength(1));
       // 1件目は書けたが、読み返せない。2件目は、送る前に画面を移っている。
       expect(
@@ -302,13 +288,13 @@ void main() {
       }
       // 1件目は、送る前の読み直しで、ほかの端末で片付いていたと分かる。
       access.files = nextVault(seeds.sublist(1));
-      final notices = await _leave(t, c, access);
+      final notices = await leaveWhileSending(t, c, access);
       expect(access.requests, isEmpty);
       // 2件目は、送る前に画面を移っている。
       expect(
         notices,
         contains(
-          '現状が更新されています。表示を確認してから操作してください。'
+          '「一つ目」は送れませんでした（現状が更新されています。表示を確認してから操作してください。）。'
           '送る前に画面を移ったため、最後に押した1件は、送っていません。もう一度押してください。',
         ),
       );
@@ -323,7 +309,7 @@ void main() {
       await t.pump();
       await t.tap(at('confirm-came'));
       await passTime(t, const Duration(milliseconds: 700));
-      final notices = await _leave(t, c, access);
+      final notices = await leaveWhileSending(t, c, access);
       await reading;
       expect(access.requests, isEmpty);
       expect(notices, contains('送る前に画面を移ったため、最後に押した1件は、送っていません。もう一度押してください。'));
@@ -337,11 +323,34 @@ void main() {
         await t.tap(at('resolve-${seedTag(seeds, i)}'));
         await passTime(t, const Duration(milliseconds: 700));
       }
-      final notices = await _leave(t, c, access);
+      final notices = await leaveWhileSending(t, c, access);
       // 送り始めていた1件目は、最後まで送る。
       expect(access.requests, hasLength(1));
       expect(notices, contains('送る前に画面を移ったため、最後に押した2件は、送っていません。もう一度押してください。'));
     });
+  });
+
+  testWidgets('続けて押した丸のうち、送る前にVaultを切り替えた分は、送っていないと伝える', (t) async {
+    const seeds = [Seed('一つ目'), Seed('二つ目', day: 2)];
+    final (c, access) = await startNext(t, seeds);
+    access.delay = const Duration(milliseconds: 500);
+    for (final i in [0, 1]) {
+      await t.tap(at('resolve-${seedTag(seeds, i)}'));
+      await passTime(t, const Duration(milliseconds: 100));
+    }
+    // 1件目を保存し終えて、2件目を送り始める前。
+    for (var i = 0; i < 100 && (access.requests.isEmpty || c.saving); i++) {
+      await t.pump(const Duration(milliseconds: 20));
+    }
+    unawaited(c.activate(const VaultLocation('other', '別のVault')));
+    await passTime(t, const Duration(seconds: 3));
+    access.delay = Duration.zero;
+    await t.pumpAndSettle();
+    expect(access.requests, hasLength(1));
+    expect(
+      noticeText(t),
+      '送る前にVaultを切り替えたため、最後に押した1件は、送っていません。元のVaultを開いて、もう一度押してください。',
+    );
   });
 
   group('失敗を見に来たとき', () {

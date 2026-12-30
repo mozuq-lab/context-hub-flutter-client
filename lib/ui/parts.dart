@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderProxyBox;
+import 'package:flutter/rendering.dart'
+    show RenderAbstractViewport, RenderProxyBox;
 import 'package:flutter/services.dart';
 
 import 'look/look.dart';
@@ -330,7 +333,23 @@ class DialogScroll extends StatefulWidget {
 }
 
 class _DialogScrollState extends State<DialogScroll> {
+  final _scroll = ScrollController();
+  _HubAlertDialogState? _dialog;
   bool _above = false, _below = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _dialog = context.findAncestorStateOfType<_HubAlertDialogState>()
+      ?.._body = this;
+  }
+
+  @override
+  void dispose() {
+    if (_dialog?._body == this) _dialog!._body = null;
+    _scroll.dispose();
+    super.dispose();
+  }
 
   bool _update(ScrollMetrics m, int depth) {
     // 本文の中の複数行の入力欄も自分のスクロールを持つので、本文そのもの（深さ0）だけを見る。
@@ -362,6 +381,7 @@ class _DialogScrollState extends State<DialogScroll> {
             ),
           ),
           child: SingleChildScrollView(
+            controller: _scroll,
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: widget.child,
           ),
@@ -425,7 +445,8 @@ Widget closableTitle(Widget title, VoidCallback? onClose) => Builder(
 /// それぞれの「やめる」・戻るボタンのままにしている。
 ///
 /// 使える高さが足りないとき（横向きの電話でキーボードを出したときなど）は、題とボタンだけで面がいっぱいになり、書く欄が
-/// 見えなくなる。そのときは、題も本文と一緒に送り、外側の余白を詰める。それより少し高いだけのときは、長い題を2行までにする。
+/// 見えなくなる。そのときは、題も本文と一緒に送り、外側の余白を詰める。それより少し高いだけのときも、題が2行に収まらなければ
+/// 同じにする（何をするかは題の終わりに書いてあるので、題は切らない）。
 class HubAlertDialog extends StatefulWidget {
   const HubAlertDialog({
     super.key,
@@ -443,7 +464,7 @@ class HubAlertDialog extends StatefulWidget {
   /// 同じ面の中で次の段へ進むとき（選んでから確かめるなど）の、いまの段。替わったら、題と本文の先頭から見せる。
   final Object? step;
 
-  /// 題を上に残したまま、書く欄も見せられる高さと、題が長くてもそうできる高さ（文字が標準の大きさのとき）。
+  /// 題を上に残したまま、書く欄も見せられる高さ。題が2行までのときと、もっと長いとき（文字が標準の大きさのとき）。
   static const _room = 360.0, _longTitleRoom = 480.0;
 
   @override
@@ -455,20 +476,91 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
   /// （中の送る面は、外に送る面があるかで作りが変わるので、いつも外にないものとして作らせる）
   final _content = GlobalKey();
 
+  /// 題も本文と一緒に送っているか。
+  bool _together = false;
+
+  /// 送る本文。送らない短い本文（1つの文だけなど）ならnull。
+  _DialogScrollState? _body;
+
   /// 本文の、見えている高さ。
   double? _height;
 
   @override
   void didUpdateWidget(HubAlertDialog old) {
     super.didUpdateWidget(old);
-    if (old.step == widget.step) return;
-    // 題と本文を一緒に送る面は、本文を作り替えても、前の段で送ったところに残る。
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final content = _content.currentContext;
-      if (content == null || !content.mounted) return;
-      final position = Scrollable.maybeOf(content)?.position;
-      if (position != null && position.pixels > 0) position.jumpTo(0);
-    });
+    if (old.step != widget.step) _show(null);
+  }
+
+  /// いま本文を送っている面と、その面の中での本文の先頭。
+  (ScrollPosition, double)? get _scroll {
+    final body = _body;
+    if (body == null) return null;
+    if (!_together) {
+      return body._scroll.hasClients ? (body._scroll.position, 0) : null;
+    }
+    final position = Scrollable.maybeOf(body.context)?.position,
+        box = body.context.findRenderObject(),
+        viewport = RenderAbstractViewport.maybeOf(box);
+    return position == null || box == null || viewport == null
+        ? null
+        : (position, viewport.getOffsetToReveal(box, 0).offset);
+  }
+
+  /// 次に並べ終わったら、本文の[place]（先頭からの距離）を、送る面の上の端に見せる。nullなら、題から見せる。
+  void _show(double? place) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (_scroll case (final position, final top)?) {
+          final to = place == null ? 0.0 : top + place;
+          position.jumpTo(
+            to.clamp(position.minScrollExtent, position.maxScrollExtent),
+          );
+        }
+      });
+
+  /// 題も一緒に送る形と、題を上に残す形を替える。見ていたところは、そのままにする。
+  void _arrange(bool together) {
+    if (together == _together) return;
+    final at = _scroll, seen = at == null ? 0.0 : at.$1.pixels - at.$2;
+    _together = together;
+    // 送る面が別のものになるので、見えていた高さとは比べられない。低くなって替わったのなら、文字を入れている欄を見せる。
+    _height = together && at != null ? double.infinity : null;
+    if (seen > 0) _show(seen);
+  }
+
+  /// 題が、2行に収まらないか。（題は、どのダイアログも文字だけ）
+  bool _longTitle(BuildContext context, EdgeInsets inset) {
+    final title = widget.title;
+    if (title is! Text || title.data == null) return false;
+    final theme = Theme.of(context),
+        button = theme.materialTapTargetSize == MaterialTapTargetSize.padded
+            ? 48
+            : 40;
+    final painter =
+        TextPainter(
+          text: TextSpan(
+            text: title.data,
+            style:
+                theme.dialogTheme.titleTextStyle ??
+                theme.textTheme.headlineSmall,
+          ),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          locale: Localizations.maybeLocaleOf(context),
+          maxLines: 2,
+        )..layout(
+          maxWidth: math.max(
+            0,
+            MediaQuery.sizeOf(context).width -
+                inset.horizontal -
+                closableTitlePadding.horizontal -
+                8 -
+                button,
+          ),
+        );
+    final long = painter.didExceedMaxLines;
+    painter.dispose();
+    return long;
   }
 
   /// キーボードが出て本文が低くなったら、文字を入れている欄を、見えるところまで送る。
@@ -500,27 +592,21 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
         height =
             MediaQuery.sizeOf(context).height -
             MediaQuery.viewInsetsOf(context).vertical,
-        low = height < HubAlertDialog._room * scale,
-        short = !low && height < HubAlertDialog._longTitleRoom * scale,
         inset =
             DialogTheme.of(context).insetPadding ??
             const EdgeInsets.symmetric(horizontal: 40, vertical: 24);
+    _arrange(
+      height < HubAlertDialog._room * scale ||
+          height < HubAlertDialog._longTitleRoom * scale &&
+              _longTitle(context, inset),
+    );
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: _keepField,
       child: AlertDialog(
-        scrollable: low,
-        insetPadding: low ? inset.copyWith(top: 8, bottom: 8) : null,
+        scrollable: _together,
+        insetPadding: _together ? inset.copyWith(top: 8, bottom: 8) : null,
         titlePadding: closableTitlePadding,
-        title: closableTitle(
-          short
-              ? DefaultTextStyle.merge(
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  child: widget.title,
-                )
-              : widget.title,
-          widget.onClose,
-        ),
+        title: closableTitle(widget.title, widget.onClose),
         content: widget.content == null
             ? null
             : _UnmeasuredHeight(
@@ -529,7 +615,9 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
                   child: widget.content!,
                 ),
               ),
-        actionsPadding: low ? const EdgeInsets.fromLTRB(24, 0, 24, 8) : null,
+        actionsPadding: _together
+            ? const EdgeInsets.fromLTRB(24, 0, 24, 8)
+            : null,
         actions: widget.actions,
       ),
     );

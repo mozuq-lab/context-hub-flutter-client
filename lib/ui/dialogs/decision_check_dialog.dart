@@ -200,6 +200,7 @@ Future<bool> answerDecisionCheck(
   if (repo == null || limits == null) return false;
   final answer = quick ?? await _askOutcome(context, view, repo, limits);
   if (answer == null || !context.mounted) return false;
+  final to = NoticeTarget(context);
   try {
     final result = await c.requestDecisionCheck(
       view.record.resolution,
@@ -207,18 +208,19 @@ Future<bool> answerDecisionCheck(
       note: answer.note,
       checkOn: answer.checkOn,
     );
-    if (!context.mounted) return result.saved;
-    requestNotice(
-      context,
-      c,
-      result,
-      answer.outcome == 'unsure'
-          ? '「まだ分からない」と答えました。${answer.checkOn}に、もう一度聞きます。'
-          : '「${decisionCheckOutcomeLabels[answer.outcome]}」と答えました。',
+    to.show(
+      (at) => requestNotice(
+        at,
+        c,
+        result,
+        answer.outcome == 'unsure'
+            ? '「まだ分からない」と答えました。${answer.checkOn}に、もう一度聞きます。'
+            : '「${decisionCheckOutcomeLabels[answer.outcome]}」と答えました。',
+      ),
     );
     if (!result.saved) return false;
   } catch (e) {
-    if (context.mounted) notice(context, HubController.message(e));
+    to.failure(e);
     return false;
   }
   if (answer.outcome == 'bad' && context.mounted) {
@@ -313,21 +315,22 @@ Future<void> _afterBad(
     );
     return;
   }
+  final to = NoticeTarget(context);
   try {
     final result = await c.requestItemResolution(
       view.scope,
       view.itemKey,
       'reopen',
     );
-    if (context.mounted) {
-      requestNotice(
-        context,
+    to.show(
+      (at) => requestNotice(
+        at,
         c,
         result,
         '問いを「まだ決めていないこと」に戻すよう依頼しました。反映されると戻ります。',
-      );
-    }
+      ),
+    );
   } catch (e) {
-    if (context.mounted) notice(context, HubController.message(e));
+    to.failure(e);
   }
 }

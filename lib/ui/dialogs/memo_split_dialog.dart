@@ -10,6 +10,7 @@ import '../../storage/capture_service.dart' show CaptureResult;
 import '../notice.dart';
 import '../parts.dart';
 import '../save_checks.dart' show NoticeBox;
+import '../undo.dart' show unsavedNotice;
 
 /// 本文をまとまりで並べ、話ごとの行き先を選ぶ。結果は分ける話（本文に出てくる順。「分けない」話は含まない）。
 ///
@@ -355,11 +356,11 @@ Future<void> sendMemoSplit(
   Future<CaptureResult> Function() send,
   String done,
 ) async {
+  final to = NoticeTarget(context);
   try {
     final result = await send();
-    if (!context.mounted) return;
-    notice(context, result.saved ? done : '保存できたか確かめられません。「反映待ち」で確かめてください。');
+    to.say(result.saved ? done : unsavedNotice);
   } catch (e) {
-    if (context.mounted) notice(context, HubController.message(e));
+    to.failure(e);
   }
 }

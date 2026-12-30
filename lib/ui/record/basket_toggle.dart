@@ -14,21 +14,13 @@ class BasketToggle extends StatelessWidget {
   /// 記録の詳細では文字付きのボタンにする。
   final bool labeled;
 
-  Future<void> _toggle(BuildContext context) async {
-    try {
-      final added = await controller.toggleBasket(record.id);
-      if (context.mounted) {
-        notice(
-          context,
-          added
-              ? '文脈かごに入れました（${controller.basket.ids.length}件）'
-              : '文脈かごから外しました',
-        );
-      }
-    } catch (e) {
-      if (context.mounted) notice(context, HubController.message(e));
-    }
-  }
+  Future<void> _toggle(BuildContext context) => guarded(context, () async {
+    final to = NoticeTarget(context),
+        added = await controller.toggleBasket(record.id);
+    to.say(
+      added ? '文脈かごに入れました（${controller.basket.ids.length}件）' : '文脈かごから外しました',
+    );
+  });
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(

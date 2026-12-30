@@ -162,14 +162,14 @@ extension HubItemOptions on HubViewState {
     }
     try {
       final result = await c.requestItemOptions(scope, item.key, null);
-      if (mounted) {
-        requestNotice(
-          context,
+      told.show(
+        (at) => requestNotice(
+          at,
           c,
           result,
           '選択肢を外す依頼を保存しました。Mac miniで処理されると反映されます。',
-        );
-      }
+        ),
+      );
     } catch (e) {
       tellFailure(e);
     }

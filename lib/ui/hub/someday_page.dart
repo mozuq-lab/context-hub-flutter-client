@@ -55,15 +55,15 @@ extension HubSomeday on HubViewState {
   }) async {
     try {
       final result = await send();
-      if (mounted) {
-        requestNotice(
-          context,
+      told.show(
+        (at) => requestNotice(
+          at,
           c,
           result,
           '${done}Mac miniで処理されると反映されます。',
           reported: reported,
-        );
-      }
+        ),
+      );
       return result.saved;
     } catch (e) {
       tellFailure(e);

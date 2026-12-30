@@ -413,12 +413,13 @@ extension HubConfirmPolicies on HubViewState {
               if (result.sent.containsKey(item.id)) item,
           ];
       // 取り消したら、選んでいた印を付け直しておく（ほかのものを選び始めていないとき）。使う場所は、選んだまま残っている。
-      String? again(Iterable<ReviewCandidate> items) {
-        if (session.ticked.every(folded.containsKey)) {
-          session.ticked.addAll(items.map((i) => i.id));
-          if (mounted) refresh(() {});
-        }
-        return null;
+      void again(String requestId) {
+        if (!session.ticked.every(folded.containsKey)) return;
+        session.ticked.addAll([
+          for (final item in adopted)
+            if (result.sent[item.id]?.requestId == requestId) item.id,
+        ]);
+        if (mounted) refresh(() {});
       }
 
       for (final item in adopted.reversed) {
@@ -428,13 +429,13 @@ extension HubConfirmPolicies on HubViewState {
           ConfirmAnswer('${_become([item])}にした', clip(item.claim, 80), [
             for (final id in [item.id, ...folded[item.id]!])
               ?result.sent[id]?.requestId,
-          ], undone: () => again([item])),
+          ], undoneEach: again),
         );
       }
       return (
         result: result,
         done: '${result.saved}件を、$whatにしました。',
-        undone: () => again(adopted),
+        undoneEach: again,
       );
     });
   }
@@ -470,7 +471,7 @@ extension HubConfirmPolicies on HubViewState {
         return (
           result: result,
           done: '${rest.length}件を、候補から外しました。メモは残っています。',
-          undone: null,
+          undoneEach: null,
         );
       });
 

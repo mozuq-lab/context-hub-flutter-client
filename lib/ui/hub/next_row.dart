@@ -204,7 +204,7 @@ extension HubNextRow on HubViewState {
   Future<void> _finish(NextRow row, Future<void> Function() send) async {
     if (!nextSending.add(row.id)) return;
     refresh(() {});
-    await nextInTurn(send);
+    await nextInTurn(send, about: row.shown);
     nextSending.remove(row.id);
     if (mounted) refresh(() {});
   }

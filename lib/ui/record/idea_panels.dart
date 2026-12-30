@@ -226,18 +226,16 @@ Future<void> sendIdeaSomeday(
     ),
   );
   if (ok != true || !context.mounted) return;
+  final to = NoticeTarget(context);
   try {
     final result = await c.requestSomedayReview('idea', ideaId, 'add');
-    if (context.mounted) {
-      notice(
-        context,
-        result.saved
-            ? '「いつかやる」に置く依頼を保存しました。Mac miniで処理されると反映されます。'
-            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
-      );
-    }
+    to.say(
+      result.saved
+          ? '「いつかやる」に置く依頼を保存しました。Mac miniで処理されると反映されます。'
+          : unsavedNotice,
+    );
   } catch (e) {
-    if (context.mounted) notice(context, HubController.message(e));
+    to.failure(e);
   }
 }
 
@@ -274,18 +272,16 @@ Future<void> sendIdeaClose(
     ),
   );
   if (ok != true || !context.mounted) return;
+  final to = NoticeTarget(context);
   try {
     final result = await c.requestSomedayReview('idea', ideaId, action);
-    if (context.mounted) {
-      notice(
-        context,
-        result.saved
-            ? '${reopening ? '一覧へ戻す' : 'しまう'}依頼を保存しました。Mac miniで処理されると反映されます。'
-            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
-      );
-    }
+    to.say(
+      result.saved
+          ? '${reopening ? '一覧へ戻す' : 'しまう'}依頼を保存しました。Mac miniで処理されると反映されます。'
+          : unsavedNotice,
+    );
   } catch (e) {
-    if (context.mounted) notice(context, HubController.message(e));
+    to.failure(e);
   }
 }
 
@@ -331,6 +327,7 @@ Future<void> sendIdeaLink(
     ),
   );
   if (ok != true || !context.mounted) return;
+  final to = NoticeTarget(context);
   try {
     final result = await c.requestIdeaLink(
       me,
@@ -339,15 +336,8 @@ Future<void> sendIdeaLink(
       seenA: seenMe,
       seenB: seenOther,
     );
-    if (context.mounted) {
-      notice(
-        context,
-        result.saved
-            ? '依頼を保存しました。Mac miniで処理されると反映されます。'
-            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
-      );
-    }
+    to.say(result.saved ? '依頼を保存しました。Mac miniで処理されると反映されます。' : unsavedNotice);
   } catch (e) {
-    if (context.mounted) notice(context, HubController.message(e));
+    to.failure(e);
   }
 }

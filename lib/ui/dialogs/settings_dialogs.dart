@@ -170,11 +170,7 @@ Future<void> showHomeWidgetSettings(
     ),
   );
   if (saved == null || !context.mounted) return;
-  try {
-    await c.setHomeWidget(saved);
-  } catch (e) {
-    if (context.mounted) notice(context, HubController.message(e));
-  }
+  await guarded(context, () => c.setHomeWidget(saved));
 }
 
 /// アプリを閉じている間に確認待ちが増えたとき、端末へ通知するかを選ぶ（Androidだけ）。

@@ -74,16 +74,22 @@ extension HubConfirmBar on HubViewState {
       ..addPostFrameCallback((_) {
         final at = mounted ? context : root;
         if (at.mounted) {
-          bulkNotice(at, c, sent.result, sent.done, undone: sent.undone);
+          bulkNotice(
+            at,
+            c,
+            sent.result,
+            sent.done,
+            undoneEach: sent.undoneEach,
+          );
         }
       })
       ..ensureVisualUpdate();
   }
 }
 
-/// 帯から送った結果。[done]は、全部送れたときの案内。[undone]は、取り消せた後に行うこと（[bulkNotice]と同じ）。
+/// 帯から送った結果。[done]は、全部送れたときの案内。[undoneEach]は、取り消せた依頼ごとに行うこと（[bulkNotice]と同じ）。
 typedef BarSent = ({
   BulkResult<Object?> result,
   String done,
-  String? Function()? undone,
+  void Function(String requestId)? undoneEach,
 });

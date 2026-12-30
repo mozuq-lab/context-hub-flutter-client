@@ -7,6 +7,7 @@ import '../hub/action_add.dart';
 import '../notice.dart';
 import '../parts.dart';
 import '../save_checks.dart';
+import '../undo.dart' show unsavedNotice;
 import '../../storage/capture_service.dart' show CaptureResult;
 
 /// プロジェクトの懸念の並びを編集する（足す・文や重さ・見直す日を変える・並べ替え・外す）。結果は変更後の並び全体。
@@ -487,14 +488,13 @@ Future<bool> _sendConcerns(
   Future<CaptureResult> Function() send,
   String saved,
 ) async {
+  final to = NoticeTarget(context);
   try {
     final result = await send();
-    if (context.mounted) {
-      notice(context, result.saved ? saved : '保存できたか確かめられません。「反映待ち」で確かめてください。');
-    }
+    to.say(result.saved ? saved : unsavedNotice);
     return result.saved;
   } catch (e) {
-    if (context.mounted) notice(context, HubController.message(e));
+    to.failure(e);
     return false;
   }
 }

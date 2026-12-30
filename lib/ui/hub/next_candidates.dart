@@ -206,6 +206,7 @@ extension HubNextCandidates on HubViewState {
           () => widget.page == 'review'
               ? sendAnswer(said, clip(row.shown, 60), send)
               : send(),
+          about: row.shown,
         ) ??
         false;
     nextSending.remove(row.id);

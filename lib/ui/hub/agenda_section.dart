@@ -157,9 +157,7 @@ extension HubAgenda on HubViewState {
   }) async {
     try {
       final result = await c.requestItemAgenda(scope, item.key, person);
-      if (mounted) {
-        requestNotice(context, c, result, saved);
-      }
+      told.show((at) => requestNotice(at, c, result, saved));
     } catch (e) {
       tellFailure(e);
     }

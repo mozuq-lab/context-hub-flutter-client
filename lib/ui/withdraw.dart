@@ -40,6 +40,7 @@ Future<bool> withdrawOne(
 
 /// 1つの答えで送った依頼のうち、まだ受け取られていないもの（[requests]）を、まとめて取り消す。全部取り消せたらtrue。
 /// [about]は、何についての答えか。[sent]は、その答えで送った件数（先に受け取られた分があれば、残ることを伝える）。
+/// [undoneEach]は、取り消せた依頼ごとに行うこと（`requestNotice`の`undoneEach`と同じ）。
 Future<bool> withdrawAll(
   BuildContext context,
   HubController c,
@@ -48,6 +49,7 @@ Future<bool> withdrawAll(
   required int sent,
   String? Function()? undone,
   Set<String>? keeps,
+  void Function(String requestId)? undoneEach,
 }) => _withdraw(
   context,
   c,
@@ -58,6 +60,7 @@ Future<bool> withdrawAll(
   sent: sent,
   undone: undone,
   keeps: keeps,
+  undoneEach: undoneEach,
 );
 
 Future<bool> _withdraw(
@@ -70,6 +73,7 @@ Future<bool> _withdraw(
   int? sent,
   String? Function()? undone,
   Set<String>? keeps,
+  void Function(String requestId)? undoneEach,
 }) => c.holdRewrites(() async {
   final root = Navigator.of(context, rootNavigator: true).context;
   final vault = c.location?.identity;
@@ -131,6 +135,7 @@ Future<bool> _withdraw(
       done += status.count;
       // 書いた文は、一緒に送ったほかの依頼を取り消せなくても戻す。
       if (status.written && kept(status)) restore();
+      undoneEach?.call(status.id);
     } catch (e) {
       failures[status.id] = e;
     }

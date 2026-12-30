@@ -270,7 +270,7 @@ extension HubNextAdd on HubViewState {
           repeat: null,
           firmness: null,
           question: false,
-        ));
+        ), vault: vault);
         notice(root, unsavedNotice);
       }
     } catch (e) {

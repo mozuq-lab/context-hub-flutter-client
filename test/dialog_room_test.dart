@@ -1,10 +1,22 @@
 import 'package:context_hub_client/ui/parts.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// 使える高さが足りないダイアログ（横向きの電話でキーボードを出したときなど）。
 
 const _field = Key('field');
+
+/// 2行には収まらない題。何をするかは、最後に書いてある。
+final _long = '「${'とても長い名前のプロジェクト' * 5}」を休みにする';
+
+/// [title]が、途中で切れているか。
+bool _cut(WidgetTester t, String title) {
+  final box = t.renderObject<RenderParagraph>(
+    find.descendant(of: find.text(title), matching: find.byType(RichText)),
+  );
+  return box.didExceedMaxLines;
+}
 
 /// 説明の下に、欄が1つあるダイアログを開く。[size]は画面、[title]は題、[lines]は説明の行の数、[more]は欄の下に並べるもの。
 Future<void> _open(
@@ -148,28 +160,64 @@ void main() {
     expect(find.text('やめる').hitTestable(), findsOneWidget);
   });
 
-  testWidgets('題を上に残せる、いちばん低い画面でも、長い題のために欄が隠れない', (t) async {
-    final title = '「${'とても長い名前のプロジェクト' * 5}」を休みにする';
-    for (final size in const [Size(844, 362), Size(360, 362)]) {
-      await _open(t, size, title: title, lines: 1);
-      expect(
-        t.getRect(find.text(title)).bottom,
-        lessThanOrEqualTo(_area(t).top),
-      );
-      await t.tap(find.byKey(_field));
-      await t.pumpAndSettle();
-      expect(t.getRect(find.byKey(_field)), _within(_area(t)), reason: '$size');
-      await t.tap(find.text('やめる'));
-      await t.pumpAndSettle();
+  testWidgets('題を上に残せる、いちばん低い画面でも、題のために欄が隠れない', (t) async {
+    const short = '決まったことにする';
+    for (final title in [short, _long]) {
+      for (final size in const [Size(844, 362), Size(360, 362)]) {
+        await _open(t, size, title: title, lines: 1);
+        // 題が2行までなら上に残し、長ければ、切らずに本文と一緒に送る。
+        expect(
+          t.getRect(find.text(title)).bottom <= _area(t).top,
+          title == short,
+          reason: '$size $title',
+        );
+        expect(_cut(t, title), isFalse, reason: '$size $title');
+        await t.ensureVisible(find.byKey(_field));
+        await t.pumpAndSettle();
+        await t.tap(find.byKey(_field));
+        await t.pumpAndSettle();
+        expect(
+          t.getRect(find.byKey(_field)),
+          _within(_area(t)),
+          reason: '$size $title',
+        );
+        await t.tap(find.text('やめる'));
+        await t.pumpAndSettle();
+      }
     }
-    // 余裕があれば、題は切らない。
-    await _open(t, const Size(360, 844), title: title, lines: 1);
-    final shown = t.getSize(find.text(title)).height;
-    expect(shown, greaterThan(28 * 3));
-    // もっと低ければ、題も本文と一緒に送るので、切らない。
-    await _keyboard(t, 520);
-    expect(t.getSize(find.text(title)).height, shown);
+    // 余裕があれば、長い題も上に残す。
+    await _open(t, const Size(360, 844), title: _long, lines: 1);
+    expect(t.getRect(find.text(_long)).bottom, lessThanOrEqualTo(_area(t).top));
   });
+
+  for (final (size, scale) in const [
+    (Size(360, 800), 2.0),
+    (Size(412, 915), 2.0),
+    (Size(360, 640), 1.5),
+    (Size(360, 600), 1.3),
+  ]) {
+    testWidgets(
+      '${size.width.round()}×${size.height.round()}・文字$scale倍: 題を途中で切らない（キーボードを出しても）',
+      (t) async {
+        t.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        for (final title in ['決まったことにする', '「庭の手入れ」を休みにする', _long]) {
+          await _open(t, size, title: title);
+          expect(_cut(t, title), isFalse, reason: title);
+          await t.ensureVisible(find.byKey(_field));
+          await t.pumpAndSettle();
+          await t.tap(find.byKey(_field));
+          await _keyboard(t, 300);
+          expect(_cut(t, title), isFalse, reason: '$title・キーボード');
+          expect(t.getRect(find.byKey(_field)), _within(_area(t)));
+          expect(t.takeException(), isNull);
+          await _keyboard(t, 0);
+          await t.tap(find.text('やめる'));
+          await t.pumpAndSettle();
+        }
+      },
+    );
+  }
 
   testWidgets('縦の画面では題を上に残し、キーボードで隠れるところにあった欄を見せる', (t) async {
     await _open(t, const Size(390, 844), lines: 20);
@@ -183,6 +231,68 @@ void main() {
       lessThanOrEqualTo(_area(t).top),
     );
     expect(t.getRect(find.byKey(_field)), _within(_area(t)));
+  });
+
+  group('並べ方が替わっても、見ていたところを先頭へ戻さない', () {
+    /// 送る面の上の端に、行の頭がいちばん近い行。
+    int top(WidgetTester t) {
+      final edge = _area(t).top;
+      return [for (var i = 0; i < 60; i++) i].reduce(
+        (a, b) =>
+            (t.getRect(find.text('説明の$aつ目の行')).top - edge).abs() <=
+                (t.getRect(find.text('説明の$bつ目の行')).top - edge).abs()
+            ? a
+            : b,
+      );
+    }
+
+    testWidgets('大きな文字の電話で、欄から離れてからキーボードを閉じる', (t) async {
+      t.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      await _open(t, const Size(390, 844), lines: 60);
+      await t.ensureVisible(find.byKey(_field));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(_field));
+      await _keyboard(t, 336);
+      // 低いので、題も一緒に送る形になっている。
+      expect(t.getRect(find.text('決まったことにする')).top, lessThan(_area(t).top));
+      await t.drag(find.byType(AlertDialog), const Offset(0, 700));
+      await t.pumpAndSettle();
+      final seen = top(t);
+      expect(seen, inInclusiveRange(20, 50));
+      await _keyboard(t, 0);
+      expect(
+        t.getRect(find.text('決まったことにする')).bottom,
+        lessThanOrEqualTo(_area(t).top),
+      );
+      expect(top(t), seen);
+    });
+
+    testWidgets('長い題のまま、端末を回す', (t) async {
+      await _open(t, const Size(390, 844), title: _long, lines: 60);
+      await t.drag(find.byType(DialogScroll), const Offset(0, -500));
+      await t.pumpAndSettle();
+      final seen = top(t);
+      expect(seen, greaterThan(10));
+      t.view.physicalSize = const Size(844, 390);
+      await t.pumpAndSettle();
+      expect(top(t), seen);
+      t.view.physicalSize = const Size(390, 844);
+      await t.pumpAndSettle();
+      expect(top(t), seen);
+    });
+
+    testWidgets('題まで見えていれば、題から見せる', (t) async {
+      await _open(t, const Size(844, 390), title: _long, lines: 60);
+      await t.drag(find.byType(AlertDialog), const Offset(0, -20));
+      await t.pumpAndSettle();
+      t.view.physicalSize = const Size(390, 844);
+      await t.pumpAndSettle();
+      expect(top(t), 0);
+      t.view.physicalSize = const Size(844, 390);
+      await t.pumpAndSettle();
+      expect(t.getRect(find.text(_long)), _within(_area(t)));
+    });
   });
 
   testWidgets('文字を入れていなければ、低くなっても、見ているところを動かさない', (t) async {

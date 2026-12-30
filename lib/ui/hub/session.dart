@@ -321,6 +321,7 @@ class ConfirmAnswer {
     this.requests, {
     this.sizes = const {},
     this.undone,
+    this.undoneEach,
   });
 
   /// 何と答えたか（「返事が来た」など）と、何についての答えか（項目やメモの文）。
@@ -336,4 +337,7 @@ class ConfirmAnswer {
 
   /// 取り消せた後に行うこと（書いた文を欄へ戻すなど。`requestNotice`の`undone`と同じ）。戻せるのは、最初の依頼で送った文だけ。
   final String? Function()? undone;
+
+  /// 取り消せた依頼ごとに行うこと（選んでいた印を付け直すなど。`requestNotice`の`undoneEach`と同じ）。
+  final void Function(String requestId)? undoneEach;
 }

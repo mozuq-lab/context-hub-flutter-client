@@ -83,15 +83,15 @@ extension HubUnassigned on HubViewState {
         final result = await c.requestCandidateDrop([
           (scope: unassignedScope, key: item.key),
         ]);
-        if (mounted) {
-          bulkNotice(
-            context,
+        told.show(
+          (at) => bulkNotice(
+            at,
             c,
             result,
             settledNotice(item, action),
             reported: item.shown,
-          );
-        }
+          ),
+        );
         return;
       }
       final result = await c.requestItemResolution(
@@ -100,15 +100,15 @@ extension HubUnassigned on HubViewState {
         action,
         reason: action == 'exclude' ? 'outdated' : null,
       );
-      if (mounted) {
-        requestNotice(
-          context,
+      told.show(
+        (at) => requestNotice(
+          at,
           c,
           result,
           settledNotice(item, action),
           reported: item.shown,
-        );
-      }
+        ),
+      );
     } catch (e) {
       tellFailure(e);
     }

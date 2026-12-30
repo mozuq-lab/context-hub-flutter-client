@@ -11,7 +11,6 @@ import '../dialogs/project_current_dialog.dart';
 import '../guided_view.dart';
 import '../labels.dart';
 import '../markdown_view.dart';
-import '../notice.dart';
 import '../parts.dart';
 import '../policy_views.dart';
 import '../save_checks.dart';
@@ -491,13 +490,9 @@ extension HubProjectPage on HubViewState {
                     try {
                       final text = await c.context(project.id);
                       await Clipboard.setData(ClipboardData(text: text));
-                      if (mounted) {
-                        notice(context, 'AIに渡す文章をコピーしました');
-                      }
+                      told.say('AIに渡す文章をコピーしました');
                     } catch (e) {
-                      if (mounted) {
-                        notice(context, HubController.message(e));
-                      }
+                      tellFailure(e);
                     }
                   },
             icon: const Icon(Icons.copy, size: 18),

@@ -87,6 +87,7 @@ Future<bool> showActionAdd(
         )
       : kept;
   var restored = kept != null;
+  final vault = c.location?.identity, to = NoticeTarget(context);
   if (from == null && initialTexts == null && typed != null) {
     draft = (
       projectId:
@@ -105,6 +106,7 @@ Future<bool> showActionAdd(
     );
   }
   while (true) {
+    if (!context.mounted) return false;
     final initial = draft, wasRestored = restored;
     final value = await showDialog<ActionDraft>(
       context: context,
@@ -178,10 +180,10 @@ Future<bool> showActionAdd(
     );
     // 戻した内容は、足した分を除いた残りに替える。
     ActionDraft? keep(List<String> left) {
-      if (kept != null) c.dropActionDraft(kept);
+      if (kept != null) c.dropActionDraft(kept, vault: vault);
       if (!keepDraft || left.isEmpty) return null;
       final draft = rest(left);
-      c.keepActionDraft(draft);
+      c.keepActionDraft(draft, vault: vault);
       return draft;
     }
 
@@ -218,12 +220,11 @@ Future<bool> showActionAdd(
           result.last.operationId,
           rest([texts[saved]]),
           rest: others,
+          vault: vault,
         );
       }
-      if (!context.mounted) return true;
       const reopen = 'もう一度「次の一手を足す」（「次の一手」の画面では「くわしく足す」）を開くと、入力欄に戻ります。';
-      notice(
-        context,
+      to.say(
         missing == 0
             ? total == 1
                   ? '$sectionに足しました。$where'
@@ -237,14 +238,9 @@ Future<bool> showActionAdd(
     } catch (e) {
       // 1件も保存していない。書いた内容は残し、次に開いたときに戻す。
       keep(texts);
-      if (context.mounted) {
-        notice(
-          context,
-          keepDraft
-              ? '${HubController.message(e)} 書いた内容は、もう一度「次の一手を足す」（「次の一手」の画面では「くわしく足す」）を開くと戻ります。'
-              : HubController.message(e),
-        );
-      }
+      to.say(
+        '${HubController.message(e)}${keepDraft ? ' 書いた内容は、もう一度「次の一手を足す」（「次の一手」の画面では「くわしく足す」）を開くと戻ります。' : ''}',
+      );
       return keepDraft;
     }
     return true;

@@ -77,6 +77,8 @@ String settledNotice(NowItemRef item, String action, {String? reason}) {
 /// [undone]は、取り消せた後に行うこと（書いた文を欄へ戻すなど）。文を返すと、既定の案内の代わりに出す。
 /// 取り消す間にVaultが切り替わっていても呼ぶので、中では、操作を始めたときのVaultのものだけに触る。
 /// [written]は、[undone]が戻すのが[result]の依頼に書いた文か。[also]を取り消せずに残すときも、文は戻す。
+/// [undoneEach]は、依頼ごとに戻せるもの（選んでいた印など）があるときに、[undone]の代わりに渡す。取り消せた依頼の受付IDで、
+/// 1件ずつ呼ぶ（一部しか取り消せなかったときも、その分は戻る）。
 void requestNotice(
   BuildContext context,
   HubController c,
@@ -86,6 +88,7 @@ void requestNotice(
   List<CaptureResult> also = const [],
   String? Function()? undone,
   bool written = false,
+  void Function(String requestId)? undoneEach,
 }) {
   if (!result.saved) {
     notice(context, unsavedNotice);
@@ -112,7 +115,16 @@ void requestNotice(
         used = true;
         guarded(
           root,
-          () => _undo(root, c, vault, requests, reported, undone, written),
+          () => _undo(
+            root,
+            c,
+            vault,
+            requests,
+            reported: reported,
+            undone: undone,
+            written: written,
+            undoneEach: undoneEach,
+          ),
         );
       },
     ),
@@ -138,11 +150,12 @@ Future<void> _undo(
   BuildContext context,
   HubController c,
   String? vault,
-  List<String> requests,
-  String? reported,
-  String? Function()? undone,
-  bool written,
-) async {
+  List<String> requests, {
+  required String? reported,
+  required String? Function()? undone,
+  required bool written,
+  required void Function(String requestId)? undoneEach,
+}) async {
   // 自動の読み込みなどと重なったら、終わるのを待ってから取り下げる。
   await c.whenIdle();
   if (!context.mounted || vaultSwitched(context, c, vault)) return;
@@ -157,6 +170,7 @@ Future<void> _undo(
       await c.withdrawRequest(id);
       withdrawn += counts[id] ?? 1;
       if (written && i == 0) said = undone?.call();
+      undoneEach?.call(id);
     } catch (e) {
       failures[id] = e;
       // 項目を外す報告を取り消せなければ、一緒に送った依頼だけを取り消さない。
@@ -362,15 +376,15 @@ Future<void> _sendReversals(
     if (!await _askBack(context, repo, ways, about) || !context.mounted) return;
     if (vaultSwitched(context, c, vault)) return;
   }
-  final result = await c.requestReversals(ways);
-  if (context.mounted) {
-    bulkNotice(
-      context,
+  final to = NoticeTarget(context), result = await c.requestReversals(ways);
+  to.show(
+    (at) => bulkNotice(
+      at,
       c,
       result,
       '${reversalWords(repo, ways, about)}よう依頼しました。反映されると戻ります。$rest',
-    );
-  }
+    ),
+  );
 }
 
 String _alreadyBack(ReversalState? now, String about) =>
@@ -472,14 +486,14 @@ Future<bool> _askBack(
     false;
 
 /// まとめて送った結果を案内する。全部送れたら[done]と「取り消す」、送れなかったものがあれば、その件数と理由を添える。
-/// [undone]は、取り消せた後に行うこと（[requestNotice]と同じ）。
+/// [undoneEach]は、取り消せた依頼ごとに行うこと（[requestNotice]と同じ）。
 void bulkNotice(
   BuildContext context,
   HubController c,
   BulkResult<Object?> result,
   String done, {
   String? reported,
-  String? Function()? undone,
+  void Function(String requestId)? undoneEach,
 }) {
   final BulkResult(:requests, :changed, :unsure, :left) = result;
   final problems = [
@@ -512,7 +526,7 @@ void bulkNotice(
         : '${max(result.saved, result.sent.length)}件を送りました。$problems',
     also: requests.sublist(1),
     reported: reported,
-    undone: undone,
+    undoneEach: undoneEach,
   );
 }
 

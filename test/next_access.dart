@@ -205,3 +205,20 @@ String? noticeText(WidgetTester tester) => tester
     )
     .firstOrNull
     ?.data;
+
+/// 依頼を保存している間に設定を開き、保存が終わるまでに出た案内を集める（案内は、しばらくすると消える）。
+Future<Set<String>> leaveWhileSending(
+  WidgetTester tester,
+  HubController c,
+  SeedAccess access,
+) async {
+  c.openPage('settings');
+  final notices = <String>{};
+  for (var i = 0; i < 24; i++) {
+    await passTime(tester, const Duration(milliseconds: 500));
+    notices.add(noticeText(tester) ?? '');
+  }
+  access.delay = Duration.zero;
+  await tester.pumpAndSettle();
+  return notices;
+}

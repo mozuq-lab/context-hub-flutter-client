@@ -295,17 +295,15 @@ Future<void> editItemOptions(
     next = checked;
     break;
   }
+  final to = NoticeTarget(context);
   try {
     final result = await c.requestItemOptions(projectId, item.key, next);
-    if (!context.mounted) return;
-    requestNotice(
-      context,
-      c,
-      result,
-      '選択肢の依頼を保存しました。Mac miniで処理されると反映されます。',
+    to.show(
+      (at) =>
+          requestNotice(at, c, result, '選択肢の依頼を保存しました。Mac miniで処理されると反映されます。'),
     );
   } catch (e) {
-    if (context.mounted) notice(context, HubController.message(e));
+    to.failure(e);
   }
 }
 

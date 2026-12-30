@@ -535,6 +535,7 @@ extension HubConfirm on HubViewState {
             answer.about,
             sent: answer.count([for (final s in sent) s.id]) - refused,
             undone: answer.undone,
+            undoneEach: answer.undoneEach,
             // 続けて足した次の一手の文は、戻せない（消えることを、先に確かめる）。
             keeps: {answer.requests.first},
           ) &&

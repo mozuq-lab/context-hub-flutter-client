@@ -210,6 +210,7 @@ Future<void> sendRecordRevisit(
   String? reason,
   required String saved,
 }) async {
+  final to = NoticeTarget(context);
   try {
     final result = await c.requestRecordRevisit(
       inputId,
@@ -217,10 +218,8 @@ Future<void> sendRecordRevisit(
       note: note,
       reason: reason,
     );
-    if (context.mounted) {
-      requestNotice(context, c, result, saved);
-    }
+    to.show((at) => requestNotice(at, c, result, saved));
   } catch (e) {
-    if (context.mounted) notice(context, HubController.message(e));
+    to.failure(e);
   }
 }

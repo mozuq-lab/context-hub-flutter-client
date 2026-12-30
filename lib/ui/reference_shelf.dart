@@ -6,6 +6,7 @@ import '../core/repository.dart';
 import 'hub_image.dart';
 import 'notice.dart';
 import 'parts.dart';
+import 'undo.dart' show unsavedNotice;
 
 /// 資料棚の画面。本体が書いた資料の一覧（90_system/references.json）を並べ、
 /// 名前を変える・資料棚から外す・外した資料を戻す依頼を出す。
@@ -394,10 +395,11 @@ Future<void> _openUrl(
     notice(context, 'このURLは開けません。');
     return;
   }
+  final to = NoticeTarget(context);
   try {
     await controller.access.openExternal(url);
   } catch (_) {
-    if (context.mounted) notice(context, 'リンクを開けませんでした。');
+    to.say('リンクを開けませんでした。');
   }
 }
 
@@ -406,13 +408,7 @@ Future<void> openHubFile(
   BuildContext context,
   HubController controller,
   HubFile file,
-) async {
-  try {
-    await controller.openVaultFile(file);
-  } catch (e) {
-    if (context.mounted) notice(context, HubController.message(e));
-  }
-}
+) => guarded(context, () => controller.openVaultFile(file));
 
 /// 資料の依頼を保存し、結果を案内する。
 Future<void> sendReferenceMark(
@@ -423,22 +419,18 @@ Future<void> sendReferenceMark(
   String? title,
   required String done,
 }) async {
+  final to = NoticeTarget(context);
   try {
     final result = await controller.requestReferenceMark(
       inputId,
       action,
       title: title,
     );
-    if (context.mounted) {
-      notice(
-        context,
-        result.saved
-            ? '$done Mac miniが受け取った後の資料棚の作り直しで反映されます。'
-            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
-      );
-    }
+    to.say(
+      result.saved ? '$done Mac miniが受け取った後の資料棚の作り直しで反映されます。' : unsavedNotice,
+    );
   } catch (e) {
-    if (context.mounted) notice(context, HubController.message(e));
+    to.failure(e);
   }
 }
 

@@ -7,6 +7,7 @@ import '../../core/repository.dart';
 import '../notice.dart';
 import '../parts.dart';
 import '../save_checks.dart';
+import '../undo.dart' show unsavedNotice;
 
 /// 抜き書きの入力（本文から選んだ文・ひとこと・載せるプロジェクト）。
 typedef ExcerptInput = ({String quote, String? note, String? project});
@@ -251,6 +252,7 @@ Future<void> pickRecordExcerpt(
       return;
     }
   }
+  final to = NoticeTarget(context);
   try {
     final result = await c.requestRecordExcerpt(
       record.sourceId,
@@ -258,16 +260,11 @@ Future<void> pickRecordExcerpt(
       note: note,
       project: value.project,
     );
-    if (context.mounted) {
-      notice(
-        context,
-        result.saved
-            ? '抜き書きの依頼を保存しました。Mac miniで処理されると反映されます。'
-            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
-      );
-    }
+    to.say(
+      result.saved ? '抜き書きの依頼を保存しました。Mac miniで処理されると反映されます。' : unsavedNotice,
+    );
   } catch (e) {
-    if (context.mounted) notice(context, HubController.message(e));
+    to.failure(e);
   }
 }
 
@@ -303,17 +300,13 @@ Future<void> removeExcerpt(
     ),
   );
   if (ok != true || !context.mounted) return;
+  final to = NoticeTarget(context);
   try {
     final result = await c.removeRecordExcerpt(excerpt.id);
-    if (context.mounted) {
-      notice(
-        context,
-        result.saved
-            ? '抜き書きを外す依頼を保存しました。Mac miniで処理されると反映されます。'
-            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
-      );
-    }
+    to.say(
+      result.saved ? '抜き書きを外す依頼を保存しました。Mac miniで処理されると反映されます。' : unsavedNotice,
+    );
   } catch (e) {
-    if (context.mounted) notice(context, HubController.message(e));
+    to.failure(e);
   }
 }

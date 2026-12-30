@@ -213,14 +213,10 @@ extension HubMilestones on HubViewState {
         list?.recordId,
         next,
       );
-      if (mounted) {
-        requestNotice(
-          context,
-          c,
-          result,
-          '節目の依頼を保存しました。Mac miniで処理されると反映されます。',
-        );
-      }
+      told.show(
+        (at) =>
+            requestNotice(at, c, result, '節目の依頼を保存しました。Mac miniで処理されると反映されます。'),
+      );
     } catch (e) {
       tellFailure(e);
     }
@@ -288,9 +284,7 @@ extension HubMilestones on HubViewState {
         item.key,
         milestone,
       );
-      if (mounted) {
-        requestNotice(context, c, result, saved);
-      }
+      told.show((at) => requestNotice(at, c, result, saved));
     } catch (e) {
       tellFailure(e);
     }

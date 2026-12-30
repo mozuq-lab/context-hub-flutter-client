@@ -366,80 +366,128 @@ class HubViewState extends State<HubView> {
   /// 片付ける・確定する・外す依頼を送っている行の名前（続けて押しても1回だけ送る）。
   final Set<String> nextSending = {};
   Future<void> _turns = Future.value();
-  int _inTurn = 0, _unsent = 0;
 
-  /// 送っている間に画面を移り、保存できたか確かめられなかったものがあるか。
+  /// 順番に送る列の、まだ終わっていない件数と、列が空でなくなってから入れた件数。
+  int _inTurn = 0, _inRow = 0;
+
+  /// 列の終わりにまとめて知らせること。送れなかったもの、画面を移った後に保存を確かめられなかったものがあるか、送る前に画面を
+  /// 移った件数。
+  final List<({String? about, String partly, String why})> _refused = [];
   bool _unsure = false;
+  int _unsent = 0;
 
-  /// 送っている間に画面を移り、送れなかったものの理由。
-  final List<String> _refused = [];
+  /// 列が空でなくなったときに出ていた案内。
+  Object? _noticed;
 
-  /// アプリの土台。この画面がなくなった後も、移った先の画面で知らせるのに使う。
-  late final NavigatorState _root;
+  /// 操作の結果を知らせる先。
+  late final NoticeTarget told;
 
-  /// 操作の失敗[e]を、理由と一緒に知らせる。送っている間にこの画面がなくなっていたら、移った先の画面で知らせる。
-  void tellFailure(Object e) {
-    final why = HubController.message(e);
-    if (mounted) {
-      notice(context, why);
-    } else if (_inTurn > 0) {
-      _refused.add(why);
-    } else if (_root.mounted) {
-      notice(_root.context, why);
+  /// 操作の失敗[e]を、理由と一緒に知らせる。[partly]は、一部だけを送れたときに、理由の前に添える文。
+  ///
+  /// 順番に送る列の途中では、続けて押した次の操作の案内にすぐ替わってしまうので、列の終わりにまとめて知らせる。
+  void tellFailure(Object e, {String partly = ''}) {
+    final why = HubController.message(e), turn = Zone.current[_turn];
+    if (turn == null || mounted && _inTurn == 1 && _refused.isEmpty) {
+      told.say('$partly$why');
+    } else {
+      _refused.add((about: turn as String, partly: partly, why: why));
     }
   }
 
   /// 行を片付ける依頼を、押した順に1件ずつ送る。保存や読み直しの間に押した分も、終わるのを待って送る。
+  /// [about]は、何についての操作か（続けて押したうちの、どれを送れなかったのかを伝えるのに使う）。
   ///
   /// 送る途中の誤りは、ここで知らせてnullを返す。順番が来る前に、この画面がなくなっていた（設定を開いた・Vaultを切り替えた）ときも、
-  /// 送らずにnullを返す。なくなった後に分かったこと（送れなかった理由・確かめられなかったこと・送っていない件数）は、列の終わりに
-  /// まとめて知らせる（押したのに、黙って捨てない）。
-  Future<T?> nextInTurn<T>(Future<T> Function() send) {
+  /// 送らずにnullを返す。すぐに知らせられなかったことは、列の終わりにまとめて知らせる（押したのに、黙って捨てない）。
+  Future<T?> nextInTurn<T>(Future<T> Function() send, {String about = ''}) {
     final vault = c.location?.identity;
     bool same() => c.location?.identity == vault;
     Future<T?> run() async {
-      final saved = <CaptureResult>[], before = _refused.length;
-      var sending = false;
+      final saved = <CaptureResult>[],
+          waiting = c.unconfirmed.length,
+          before = shownNotice;
       try {
         await c.whenIdle();
-        if (mounted && same()) {
-          sending = true;
-          return await c.collectSaved(saved, send);
-        }
+        if (mounted && same()) return await c.collectSaved(saved, send);
+        _unsent++;
       } catch (e) {
-        tellFailure(e);
+        // 途中でVaultが切り替わって送れなかったものは、理由ではなく、送っていない件数で知らせる。
+        if (same() || saved.isNotEmpty) {
+          tellFailure(e);
+        } else {
+          _unsent++;
+        }
       } finally {
         _inTurn--;
-        // 途中でVaultが切り替わって送れなかったものは、理由ではなく、送っていない件数で知らせる。
-        if (saved.isEmpty &&
-            (!same() || !mounted && _refused.length == before)) {
-          sending && same() && c.unconfirmed.isNotEmpty
-              ? _unsure = true
-              : _unsent++;
+        // 画面を移った後は、送る操作が自分で知らせていなければ、ここで伝える。
+        if (!mounted &&
+            saved.isEmpty &&
+            c.unconfirmed.length > waiting &&
+            shownNotice == before) {
+          _unsure = true;
         }
-        if (_inTurn == 0 && (_refused.isNotEmpty || _unsure || _unsent > 0)) {
-          final left = _unsent,
-              said = [
-                if (same()) ...{..._refused},
-                if (_unsure) unsavedNotice,
-                if (left > 0)
-                  same()
-                      ? '送る前に画面を移ったため、最後に押した$left件は、送っていません。もう一度押してください。'
-                      : '送る前にVaultを切り替えたため、最後に押した$left件は、送っていません。元のVaultを開いて、もう一度押してください。',
-              ].join();
-          _refused.clear();
-          _unsent = 0;
-          _unsure = false;
-          if (_root.mounted && said.isNotEmpty) notice(_root.context, said);
-        }
+        if (_inTurn == 0) _tellRest(same: same());
       }
       return null;
     }
 
+    if (_inTurn == 0) {
+      _inRow = 0;
+      _noticed = shownNotice;
+    }
     _inTurn++;
-    final turn = _turns.then((_) => run());
+    _inRow++;
+    final turn = _turns.then((_) => runZoned(run, zoneValues: {_turn: about}));
     _turns = turn;
     return turn;
+  }
+
+  static const _turn = #HubViewTurn;
+
+  /// 順番に送る列が終わったので、まだ知らせていないことをまとめて知らせる。最後の操作の案内（「取り消す」も）は残し、そこに足す。
+  void _tellRest({required bool same}) {
+    final reasons = <(String, String), List<String?>>{};
+    for (final (:about, :partly, :why) in _refused) {
+      (reasons[(partly, why)] ??= []).add(about);
+    }
+    String line(String partly, String why, List<String?> about) {
+      final name = about.length > 1
+          ? '${about.length}件'
+          : quoted(about.single ?? '');
+      return _inRow == 1 || about.length == 1 && about.single == ''
+          ? '$partly$why'
+          : partly.isEmpty
+          ? '$nameは送れませんでした（$why）。'
+          : '$nameは、$partly$why';
+    }
+
+    final since = _noticed,
+        before = [
+          for (final MapEntry(key: (partly, why), value: about)
+              in reasons.entries)
+            line(partly, why, about),
+        ].join(),
+        after = [
+          if (_unsure) unsavedNotice,
+          if (_unsent > 0)
+            same
+                ? '送る前に画面を移ったため、最後に押した$_unsent件は、送っていません。もう一度押してください。'
+                : '送る前にVaultを切り替えたため、最後に押した$_unsent件は、送っていません。元のVaultを開いて、もう一度押してください。',
+        ].join();
+    _refused.clear();
+    _unsure = false;
+    _unsent = 0;
+    if (before.isEmpty && after.isEmpty) return;
+    // まとめて送った結果の案内は、次の描き直しの後に出る（[HubConfirmBar.sendFromBar]）。その後で足す。
+    WidgetsBinding.instance
+      ..addPostFrameCallback(
+        (_) => scheduleMicrotask(
+          () => told.show(
+            (at) => addToNotice(at, before: before, after: after, since: since),
+          ),
+        ),
+      )
+      ..ensureVisualUpdate();
   }
 
   /// 行がずれた直後か。続けて押したつもりの1回や、読み直しで動く前のところを狙った1回で、ずれてきた別の行を片付けないよう、
@@ -504,7 +552,7 @@ class HubViewState extends State<HubView> {
   @override
   void initState() {
     super.initState();
-    _root = Navigator.of(context, rootNavigator: true);
+    told = NoticeTarget(context);
     HardwareKeyboard.instance.addHandler(_escape);
     if (widget.session.search[c.location?.identity] case final last?) {
       query = queryController.text = last.query;

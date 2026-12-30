@@ -850,6 +850,32 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    for (final (name, fromAnswers) in [('案内', false), ('「今回の答え」', true)]) {
+      testWidgets('まとめて送った依頼の一部だけを取り消せたら、その候補だけ、選んでいたところに戻す（$nameから）', (
+        tester,
+      ) async {
+        final (_, access, mini) = await _start(tester);
+        await press(tester, at('candidate-pick-start'));
+        await settleRows(tester);
+        for (final i in [1, 2, 3, 4]) {
+          await press(tester, find.text(_seeds[i].text));
+        }
+        await press(tester, at('candidate-drop-picked'));
+        await settleRows(tester);
+        final [declined, excluded] = access.requests.keys.toList();
+        // まとめて断った3件は、Mac miniがもう受け取っていた（まだ、この端末に届いていない）。
+        mini.take(request: declined, reflected: false);
+        await (fromAnswers
+            ? press(tester, at('answer-cancel-$declined'))
+            : tester.tap(undo));
+        await settleRows(tester);
+        expect(access.requests.keys, [declined]);
+        expect(access.requests, isNot(contains(excluded)));
+        expect(find.text('1件を「やらない」にする'), findsOne);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     testWidgets('選んでいる途中でなくなった候補は、また並んでも選ばれていない。選べるものがなくなったら終わる', (
       tester,
     ) async {

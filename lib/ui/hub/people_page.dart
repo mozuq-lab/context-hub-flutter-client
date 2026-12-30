@@ -8,7 +8,6 @@ import '../../core/repository.dart';
 import '../../storage/capture_service.dart';
 import '../labels.dart';
 import '../markdown_view.dart';
-import '../notice.dart';
 import '../parts.dart';
 import '../people_view.dart';
 import '../save_checks.dart';
@@ -233,12 +232,7 @@ extension HubPeople on HubViewState {
   ) async {
     try {
       final result = await send();
-      if (mounted) {
-        notice(
-          context,
-          result.saved ? done : '保存できたか確かめられません。「反映待ち」で確かめてください。',
-        );
-      }
+      told.say(result.saved ? done : '保存できたか確かめられません。「反映待ち」で確かめてください。');
     } catch (e) {
       tellFailure(e);
     }

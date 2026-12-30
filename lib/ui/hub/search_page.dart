@@ -184,14 +184,11 @@ extension HubSearch on HubViewState {
                     try {
                       final result = await c.bundleContext();
                       await Clipboard.setData(ClipboardData(text: result.text));
-                      if (mounted) {
-                        notice(
-                          context,
-                          result.omitted.isEmpty
-                              ? '${result.included.length}件をまとめてコピーしました'
-                              : '${result.included.length}件をコピーしました。上限に収まらない${result.omitted.length}件は省き、末尾にIDを示しています',
-                        );
-                      }
+                      told.say(
+                        result.omitted.isEmpty
+                            ? '${result.included.length}件をまとめてコピーしました'
+                            : '${result.included.length}件をコピーしました。上限に収まらない${result.omitted.length}件は省き、末尾にIDを示しています',
+                      );
                     } catch (e) {
                       tellFailure(e);
                     }

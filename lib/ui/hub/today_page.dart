@@ -858,7 +858,7 @@ extension HubToday on HubViewState {
   Future<void> dismissDayNote(DayClose note) async {
     try {
       final result = await c.requestDayDismiss(note.id);
-      if (mounted) requestNotice(context, c, result, 'ひとことを消しました。');
+      told.show((at) => requestNotice(at, c, result, 'ひとことを消しました。'));
     } catch (e) {
       tellFailure(e);
     }

@@ -3,8 +3,9 @@ import '../core/repository.dart';
 import 'parts.dart';
 import '../app/controller.dart';
 import '../core/models.dart';
-import 'views.dart'
-    show checkSecretsBeforeSave, notice, intakeStateLabel, timeLabel;
+import 'notice.dart';
+import 'undo.dart' show unsavedNotice;
+import 'views.dart' show checkSecretsBeforeSave, intakeStateLabel, timeLabel;
 
 /// 「記録に聞く」。問いを受付ファイルで送り、本体が次の整理のときに、Vaultの記録だけを根拠に答える。
 /// 答えの文ごとに、根拠の記録と記録からそのまま写した引用を示し、元の記録を開ける。答えはAI生成・未検証。
@@ -51,19 +52,18 @@ class _AskPanelState extends State<AskPanel> {
       notice(context, '伏せ字にすると$max文字を超えます。問いを短くしてください。');
       return;
     }
+    final to = NoticeTarget(context);
     setState(() => sending = true);
     try {
       final result = await c.requestAsk(checked, project);
-      if (!mounted) return;
-      if (result.saved) question.clear();
-      notice(
-        context,
+      if (mounted && result.saved) question.clear();
+      to.say(
         result.saved
             ? '問いを送りました。Mac miniの次のAI読み取りのときに答えを作り、同期で届きます。'
-            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
+            : unsavedNotice,
       );
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      to.failure(e);
     } finally {
       if (mounted) setState(() => sending = false);
     }

@@ -431,7 +431,7 @@ extension HubConfirmGroups on HubViewState {
   ) async {
     if (nextShifting || !nextSending.add(id)) return;
     refresh(() {});
-    await nextInTurn(() => sendAnswer(said, about, send));
+    await nextInTurn(() => sendAnswer(said, about, send), about: about);
     nextSending.remove(id);
     if (mounted) refresh(() {});
   }
@@ -765,7 +765,7 @@ extension HubConfirmGroups on HubViewState {
         seen: review.shownAs(item.id),
       );
       final result = await c.submitReview(ticket, action);
-      if (mounted) requestNotice(context, c, result, said);
+      told.show((at) => requestNotice(at, c, result, said));
       return result.saved;
     }
 
@@ -1092,15 +1092,15 @@ extension HubConfirmGroups on HubViewState {
       'exclude',
       reason: 'outdated',
     );
-    if (mounted) {
-      requestNotice(
-        context,
+    told.show(
+      (at) => requestNotice(
+        at,
         c,
         result,
         '「${clip(row.shown, 40)}」は、決めなくてよいことにしました。',
         reported: item.shown,
-      );
-    }
+      ),
+    );
     return result.saved;
   }
 
