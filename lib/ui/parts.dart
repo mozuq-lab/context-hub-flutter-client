@@ -425,7 +425,7 @@ Widget closableTitle(Widget title, VoidCallback? onClose) => Builder(
 /// それぞれの「やめる」・戻るボタンのままにしている。
 ///
 /// 使える高さが足りないとき（横向きの電話でキーボードを出したときなど）は、題とボタンだけで面がいっぱいになり、書く欄が
-/// 見えなくなる。そのときは、題も本文と一緒に送り、外側の余白を詰める。
+/// 見えなくなる。そのときは、題も本文と一緒に送り、外側の余白を詰める。それより少し高いだけのときは、長い題を2行までにする。
 class HubAlertDialog extends StatefulWidget {
   const HubAlertDialog({
     super.key,
@@ -433,14 +433,18 @@ class HubAlertDialog extends StatefulWidget {
     required this.onClose,
     this.content,
     this.actions,
+    this.step,
   });
   final Widget title;
   final VoidCallback? onClose;
   final Widget? content;
   final List<Widget>? actions;
 
-  /// 題を上に残したまま、書く欄も見せられる高さ（文字が標準の大きさのとき）。
-  static const _room = 360.0;
+  /// 同じ面の中で次の段へ進むとき（選んでから確かめるなど）の、いまの段。替わったら、題と本文の先頭から見せる。
+  final Object? step;
+
+  /// 題を上に残したまま、書く欄も見せられる高さと、題が長くてもそうできる高さ（文字が標準の大きさのとき）。
+  static const _room = 360.0, _longTitleRoom = 480.0;
 
   @override
   State<HubAlertDialog> createState() => _HubAlertDialogState();
@@ -453,6 +457,19 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
 
   /// 本文の、見えている高さ。
   double? _height;
+
+  @override
+  void didUpdateWidget(HubAlertDialog old) {
+    super.didUpdateWidget(old);
+    if (old.step == widget.step) return;
+    // 題と本文を一緒に送る面は、本文を作り替えても、前の段で送ったところに残る。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final content = _content.currentContext;
+      if (content == null || !content.mounted) return;
+      final position = Scrollable.maybeOf(content)?.position;
+      if (position != null && position.pixels > 0) position.jumpTo(0);
+    });
+  }
 
   /// キーボードが出て本文が低くなったら、文字を入れている欄を、見えるところまで送る。
   /// （欄も自分で送るが、面はその後で少しずつ低くなるので、欄が下に隠れたままになる）
@@ -484,6 +501,7 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
             MediaQuery.sizeOf(context).height -
             MediaQuery.viewInsetsOf(context).vertical,
         low = height < HubAlertDialog._room * scale,
+        short = !low && height < HubAlertDialog._longTitleRoom * scale,
         inset =
             DialogTheme.of(context).insetPadding ??
             const EdgeInsets.symmetric(horizontal: 40, vertical: 24);
@@ -493,7 +511,16 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
         scrollable: low,
         insetPadding: low ? inset.copyWith(top: 8, bottom: 8) : null,
         titlePadding: closableTitlePadding,
-        title: closableTitle(widget.title, widget.onClose),
+        title: closableTitle(
+          short
+              ? DefaultTextStyle.merge(
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  child: widget.title,
+                )
+              : widget.title,
+          widget.onClose,
+        ),
         content: widget.content == null
             ? null
             : _UnmeasuredHeight(

@@ -106,6 +106,16 @@ Future<Map<String, String>> _sentElsewhere(
   return {...files, 'Input/$key.md': value};
 }
 
+/// 見本のプロジェクトを、[into]に統合したVault（ほかの端末で統合し、問いの一覧はまだ書き直されていない）。
+Map<String, String> _merged(Map<String, String> files, String into) {
+  const path = '10_projects/$confirmProject/project.md';
+  final doc = parseMarkdown(files[path]!);
+  return {
+    ...files,
+    path: encodePacket({...doc.meta, 'merged_into': into}, doc.body),
+  };
+}
+
 /// 「今回の答え」に残った言葉。
 Finder _answered(String said) =>
     find.byWidgetPredicate((w) => w is PhraseText && w.data == said);
@@ -654,7 +664,13 @@ void main() {
           withConfirmItem(before, ConfirmSeed.undecided, {'key': 'f' * 64}),
           'decided-$undecided',
           'confirm-action',
-          'この問いは、いまの一覧にありません。片付いたか、文が変わっています。',
+          'この問いは、いまの一覧にありません。片付いたか、ほかのプロジェクトへ移ったか、文が変わっています。',
+        ),
+        (
+          _merged(before, 'garden'),
+          'decided-$undecided',
+          'confirm-action',
+          'このプロジェクトは「庭の手入れ」に統合されました。この問いは、「庭の手入れ」で決めてください。',
         ),
         (
           await _sentElsewhere(before, ConfirmSeed.undecided),

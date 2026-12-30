@@ -393,7 +393,7 @@ Future<AnswerSent?> settleQuestion(
   }
 }
 
-/// 聞いている間に、問いが決められなくなっていたら、その訳（ほかの端末で先に片付けた・文や選択肢が変わったなど）。
+/// 聞いている間に、問いが決められなくなっていたら、その訳（ほかの端末で先に片付けた・統合した・文や選択肢が変わったなど）。
 /// まだ決められるときと、Vaultを読めていないときはnull。
 String? _endedReason(
   HubController c,
@@ -403,10 +403,16 @@ String? _endedReason(
 ) {
   final repo = c.repository;
   if (repo == null || c.error != null) return null;
+  if (repo.projects[project]?.mergeTarget case final target?) {
+    final title = repo.projects[target]?.title ?? target;
+    return 'このプロジェクトは「${clip(title, 40)}」に統合されました。この問いは、「${clip(title, 40)}」で決めてください。';
+  }
   final now = repo.projects[project]?.nowItems
       .where((i) => i.key == item.key)
       .firstOrNull;
-  if (now == null) return 'この問いは、いまの一覧にありません。片付いたか、文が変わっています。';
+  if (now == null) {
+    return 'この問いは、いまの一覧にありません。片付いたか、ほかのプロジェクトへ移ったか、文が変わっています。';
+  }
   if (now.resolved) {
     final decided = repo.decidedAs(now);
     return decided == null

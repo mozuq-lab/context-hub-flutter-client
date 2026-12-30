@@ -37,7 +37,7 @@ extension HubDecisions on HubViewState {
       sectionHeading(
         '決めたこと（${list.total}件）',
         key: const Key('project-decisions'),
-        note: '選択肢から決めた問いと、答え合わせの日を付けて決めた問いです。これからAIに守ってほしいことは「方針」に分けています。',
+        note: '決めたことを残した問い（選択肢から選んだもの・自分の言葉で書いたもの）と、答え合わせの日を付けて決めた問いです。これからAIに守ってほしいことは「方針」に分けています。',
         trailing: [
           TextButton(
             key: const Key('decisions-policies'),

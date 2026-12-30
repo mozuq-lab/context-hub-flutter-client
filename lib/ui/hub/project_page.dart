@@ -684,7 +684,7 @@ extension HubProjectPage on HubViewState {
       if (project.excludedItems.isNotEmpty || declined.isNotEmpty) ...[
         sectionHeading(
           '外したこと',
-          note: '「もうやらない」「決めなくてよい」や、AIの読み違いで外したものです。「片付けたこと」とは分けて並べます。理由と一言は、次からの読み取りでAIへ渡します。',
+          note: '「もうやらない」「決めなくてよい」や、AIの読み違いで外したものです。「片付けたこと」とは分けて並べます。理由と一言は、次からAIがメモを読むときに渡します（「もう古い」は、同じメモを読み直すときだけ）。',
         ),
         Card(
           key: const Key('excluded-items'),

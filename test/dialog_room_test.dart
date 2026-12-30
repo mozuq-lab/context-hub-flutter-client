@@ -6,10 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 const _field = Key('field');
 
-/// 説明の下に、欄が1つあるダイアログを開く。[size]は画面、[lines]は説明の行の数、[more]は欄の下に並べるもの。
+/// 説明の下に、欄が1つあるダイアログを開く。[size]は画面、[title]は題、[lines]は説明の行の数、[more]は欄の下に並べるもの。
 Future<void> _open(
   WidgetTester t,
   Size size, {
+  String title = '決まったことにする',
   int lines = 3,
   List<Widget> more = const [],
 }) async {
@@ -23,7 +24,7 @@ Future<void> _open(
           onPressed: () => showDialog<void>(
             context: context,
             builder: (dialog) => HubAlertDialog(
-              title: const Text('決まったことにする'),
+              title: Text(title),
               onClose: () => Navigator.pop(dialog),
               content: SizedBox(
                 width: 520,
@@ -145,6 +146,29 @@ void main() {
     expect(t.takeException(), isNull);
     expect(t.getRect(find.byKey(_field)), _within(_area(t)));
     expect(find.text('やめる').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('題を上に残せる、いちばん低い画面でも、長い題のために欄が隠れない', (t) async {
+    final title = '「${'とても長い名前のプロジェクト' * 5}」を休みにする';
+    for (final size in const [Size(844, 362), Size(360, 362)]) {
+      await _open(t, size, title: title, lines: 1);
+      expect(
+        t.getRect(find.text(title)).bottom,
+        lessThanOrEqualTo(_area(t).top),
+      );
+      await t.tap(find.byKey(_field));
+      await t.pumpAndSettle();
+      expect(t.getRect(find.byKey(_field)), _within(_area(t)), reason: '$size');
+      await t.tap(find.text('やめる'));
+      await t.pumpAndSettle();
+    }
+    // 余裕があれば、題は切らない。
+    await _open(t, const Size(360, 844), title: title, lines: 1);
+    final shown = t.getSize(find.text(title)).height;
+    expect(shown, greaterThan(28 * 3));
+    // もっと低ければ、題も本文と一緒に送るので、切らない。
+    await _keyboard(t, 520);
+    expect(t.getSize(find.text(title)).height, shown);
   });
 
   testWidgets('縦の画面では題を上に残し、キーボードで隠れるところにあった欄を見せる', (t) async {

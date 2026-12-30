@@ -114,6 +114,7 @@ class _MemoSplitDialogState extends State<MemoSplitDialog> {
           : '話ごとに分ける',
     ),
     onClose: () => Navigator.pop(context),
+    step: confirming,
     content: SizedBox(
       width: 620,
       child: DialogScroll(
