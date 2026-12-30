@@ -399,16 +399,26 @@ class HubViewState extends State<HubView> {
   ///
   /// 送る途中の誤りは、ここで知らせてnullを返す。順番が来る前に、この画面がなくなっていた（設定を開いた・Vaultを切り替えた）ときも、
   /// 送らずにnullを返す。すぐに知らせられなかったことは、列の終わりにまとめて知らせる（押したのに、黙って捨てない）。
-  Future<T?> nextInTurn<T>(Future<T> Function() send, {String about = ''}) {
+  /// [tells]は、保存を確かめられなかったことを、画面を移った後も、呼ぶ側が返った結果から知らせるとき（ここでは重ねて言わない）。
+  Future<T?> nextInTurn<T>(
+    Future<T> Function() send, {
+    String about = '',
+    bool tells = false,
+  }) {
     final vault = c.location?.identity;
     bool same() => c.location?.identity == vault;
     Future<T?> run() async {
       final saved = <CaptureResult>[],
           waiting = c.unconfirmed.length,
           before = shownNotice;
+      var heard = false;
       try {
         await c.whenIdle();
-        if (mounted && same()) return await c.collectSaved(saved, send);
+        if (mounted && same()) {
+          final result = await c.collectSaved(saved, send);
+          heard = tells;
+          return result;
+        }
         _unsent++;
       } catch (e) {
         // 途中でVaultが切り替わって送れなかったものは、理由ではなく、送っていない件数で知らせる。
@@ -421,6 +431,7 @@ class HubViewState extends State<HubView> {
         _inTurn--;
         // 画面を移った後は、送る操作が自分で知らせていなければ、ここで伝える。
         if (!mounted &&
+            !heard &&
             saved.isEmpty &&
             c.unconfirmed.length > waiting &&
             shownNotice == before) {

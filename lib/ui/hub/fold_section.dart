@@ -45,7 +45,7 @@ extension HubFolds on HubViewState {
         ],
         content: SizedBox(
           width: 480,
-          child: SingleChildScrollView(
+          child: DialogScroll(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,

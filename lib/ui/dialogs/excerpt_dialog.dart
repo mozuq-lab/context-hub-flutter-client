@@ -282,8 +282,10 @@ Future<void> removeExcerpt(
       onClose: () => Navigator.pop(context, false),
       content: SizedBox(
         width: 520,
-        child: Text(
-          '「${excerptLine(excerpt.quote ?? '', 80)}」を抜き書きから外します。元の記録は変わりません。',
+        child: DialogScroll(
+          child: Text(
+            '「${excerptLine(excerpt.quote ?? '', 80)}」を抜き書きから外します。元の記録は変わりません。',
+          ),
         ),
       ),
       actions: [

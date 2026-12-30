@@ -1,6 +1,9 @@
 import 'dart:io';
 
 import 'package:context_hub_client/app/controller.dart';
+import 'package:context_hub_client/core/models.dart';
+import 'package:context_hub_client/core/review_candidates.dart';
+import 'package:context_hub_client/ui/undo.dart' show unsavedNotice;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -8,12 +11,16 @@ import 'blocks_day_close_withdraw_test.dart' show withResolved;
 import 'confirm_answers_test.dart' show said;
 import 'confirm_page_test.dart';
 import 'confirm_vault.dart';
+import 'insights_test.dart' show insightsFiles, turnTo;
 import 'item_questions_test.dart' show withQuestion;
 import 'nav_helpers.dart';
 import 'next_access.dart';
 import 'next_vault.dart';
 import 'periods_test.dart' show withPeriods;
+import 'policy_test.dart' show scopedFiles;
+import 'policy_views_test.dart' show folded;
 import 'project_current_test.dart' show withCurrent;
+import 'unassigned_proposals_test.dart' show sample;
 
 /// 依頼を保存している間に画面を移ったときと、続けて次を押したときに、送れなかったことと理由を黙って捨てないことを確かめる。
 /// 送る順番が来る前に画面を移った分の数え方は、`confirm_writes_test.dart`が確かめる。
@@ -43,20 +50,98 @@ Future<Set<String>> _sendAndLeave(
 void main() {
   test('操作の結果を、画面が残っているときだけ知らせる書き方をしない', () {
     // 保存を待つ間に画面を移ると、結果が黙って消える。画面の中では`told`、ほかでは[NoticeTarget]で知らせる。
-    // （アプリの土台は、いつも残っている）
-    final only = RegExp(
-      r'(?:if \((?:context\.)?mounted\) \{?|'
-      r'\);\s*if \(!(?:context\.)?mounted\) return[^;]*;)'
-      r'\s*(?:requestNotice|bulkNotice|notice)\(',
-    );
+    // （アプリの土台と、その文脈を持つ`root`は、いつも残っている）
+    const tell = r'(?:requestNotice|bulkNotice|notice)\(',
+        shown = r'(?<!root\.)\bmounted\b';
+    final only = [
+      RegExp('if \\([^;{]*$shown[^;{]*\\)\\s*$tell'),
+      // 中かっこの中。知らせる前に、ほかの文があっても見つける（整えた書き方では、閉じるかっこの字下げが`if`とそろう）。
+      RegExp(
+        '^( *)if \\([^\\n]*$shown[^\\n]*\\) \\{\\n'
+        '(?:(?!\\1\\}).*\\n)*?\\1 .*\\b$tell',
+        multiLine: true,
+      ),
+      RegExp('\\);\\s*if \\(!(?:context\\.)?mounted\\) return[^;]*;\\s*$tell'),
+    ];
     expect([
       for (final f in Directory('lib/ui').listSync(recursive: true))
         if (f is File &&
             f.path.endsWith('.dart') &&
-            !f.path.endsWith('/ui/app.dart') &&
-            only.hasMatch(f.readAsStringSync()))
-          f.path,
+            !f.path.endsWith('/ui/app.dart'))
+          if (f.readAsStringSync() case final text
+              when only.any((p) => p.hasMatch(text)))
+            f.path,
     ], isEmpty);
+  });
+
+  group('保存している間に設定を開いても、送れたかどうかを、移った先の画面で伝える', () {
+    final routine = [
+      Seed(
+        '毎週の片付け',
+        marks: dueMark(hubToday(), repeat: {'unit': 'week', 'every': 1}),
+      ),
+    ];
+    for (final (name, skips, told) in [
+      ('完了', false, '「毎週の片付け」の今回を完了にしました。次は'),
+      ('見送り', true, '「毎週の片付け」の今回を見送りました。次は'),
+    ]) {
+      testWidgets('繰り返しの、今回の$name', (t) async {
+        final (c, access) = await startNext(t, routine);
+        final tag = seedTag(routine, 0);
+        if (skips) {
+          await openNextRow(t, tag);
+          await press(t, at('item-more-$tag'));
+        }
+        final notices = await _sendAndLeave(
+          t,
+          c,
+          access,
+          skips ? 'round-skip-$tag' : 'round-done-$tag',
+          fails: false,
+        );
+        expect(access.requests, hasLength(1));
+        expect(notices.where((n) => n.startsWith(told)), hasLength(1));
+      });
+    }
+
+    testWidgets('気づきへの反応を、保存できたか確かめられないとき', (t) async {
+      final access = SeedAccess(insightsFiles()),
+          c = await sample(t, access, access.files),
+          item = c.repository!.insights!.items.firstWhere(
+            (i) => i.reaction == null,
+          );
+      await turnTo(t, item.key);
+      access.full = true;
+      final notices = await _sendAndLeave(
+        t,
+        c,
+        access,
+        'insight-useful-${item.key}',
+        fails: false,
+      );
+      expect(notices, contains(unsavedNotice));
+    });
+
+    testWidgets('まとめて選んで送った分を、保存できたか確かめられないとき（同じことを2回は言わない）', (t) async {
+      final (c, access) = await startConfirm(t);
+      await press(t, at('confirm-group-candidate'));
+      await settleRows(t);
+      await press(t, at('candidate-pick-start'));
+      await settleRows(t);
+      await press(t, at('candidate-pick-all'));
+      access.full = true;
+      final notices =
+          await _sendAndLeave(
+              t,
+              c,
+              access,
+              'candidate-drop-picked',
+              fails: false,
+            )
+            ..remove('');
+      expect(notices, hasLength(1));
+      expect('反映待ち'.allMatches(notices.single), hasLength(1));
+    });
   });
 
   group('保存している間に設定を開いても、送れなかった理由を、移った先の画面で伝える', () {
@@ -177,6 +262,75 @@ void main() {
         findsOneWidget,
       );
     });
+  });
+
+  group('候補の詳細で、送っている間に「戻る」を押しても、送れたかどうかを、戻った先の画面で伝える', () {
+    // 詳細を開く候補の選び方と、確かめる画面までの操作、送るボタン、送れたときの文の頭。
+    final asks =
+        <
+          String,
+          (Map<String, String> Function(), String?, String?, String, String)
+        >{
+          '使うのをやめる': (
+            scopedFiles,
+            null,
+            'review-retire',
+            'confirm-review',
+            '使うのをやめます（反映待ち）。',
+          ),
+          'まだ有効': (
+            scopedFiles,
+            null,
+            'policy-keep',
+            'confirm-policy-keep',
+            '「まだ有効」と記録しました（反映待ち）。',
+          ),
+          'まとめた候補を分ける': (
+            () => folded().$1,
+            folded().$2,
+            null,
+            'review-unfold-${folded().$3}',
+            '「',
+          ),
+        };
+    for (final MapEntry(key: name, value: (files, id, ask, send, told))
+        in asks.entries) {
+      for (final (how, prepare, expected) in [
+        ('送れた', (SeedAccess a) {}, told),
+        ('確かめられない', (SeedAccess a) => a.full = true, unsavedNotice),
+        ('送れなかった', (SeedAccess a) => a.broken = true, _why),
+      ]) {
+        testWidgets('$name・$how', (t) async {
+          final access = SeedAccess(files()),
+              c = await sample(t, access, access.files);
+          await openDirect(t, 'candidates');
+          final item = id ?? c.review!.history.firstWhere((i) => i.keepable).id;
+          await tapShown(t, at('review-$item'));
+          if (ask != null) await tapShown(t, at(ask));
+          await t.ensureVisible(at(send));
+          await t.pumpAndSettle();
+          prepare(access);
+          access.delay = const Duration(milliseconds: 600);
+          await t.tap(at(send));
+          await passTime(t, const Duration(milliseconds: 200));
+          await t.pageBack();
+          final notices = <String>{};
+          for (var i = 0; i < 12; i++) {
+            await passTime(t, const Duration(milliseconds: 500));
+            notices.add(noticeText(t) ?? '');
+          }
+          access.delay = Duration.zero;
+          await t.pumpAndSettle();
+          expect(topTitle(t), '候補の一覧');
+          expect(
+            notices.where((n) => n.startsWith(expected)),
+            hasLength(1),
+            reason: '$notices',
+          );
+          expect(c.composing, isFalse);
+        });
+      }
+    }
   });
 
   group('順番に送る列の途中で設定を開いたとき', () {

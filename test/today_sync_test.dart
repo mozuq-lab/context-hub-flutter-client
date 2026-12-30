@@ -60,6 +60,9 @@ class _Access extends SeedAccess {
   _Access(super.files);
   bool stuck = false;
 
+  /// 操作の記録を書けない（残った依頼を、アプリが自分で片付けられない）。
+  bool locked = false;
+
   /// 依頼を書くのを、終わるまで待たせる。[holdTemplates]は、ひな形を端末に書くのを待たせる。
   Completer<void>? hold, holdTemplates;
 
@@ -88,6 +91,7 @@ class _Access extends SeedAccess {
     bool exclusive = false,
   }) async {
     if (stuck && name == 'settings.json') throw StateError('書けません');
+    if (locked && name.length == 41) throw StateError('書けません');
     if (name == 'templates.json') await holdTemplates?.future;
     await super.writeState(name, raw, exclusive: exclusive);
   }
@@ -1631,6 +1635,37 @@ void main() {
       // 設定からは、いつでも変えられる。
       await openPage(t, 'settings');
       expect(find.text('ピン留めと並び順・ひな形・かごの上限・今日の3つ'), findsOneWidget);
+    });
+
+    testWidgets('そろえるのをやめた後に残った依頼を、破棄すると送り直すとは言わない', (t) async {
+      final access = _Access(nextVault(_seeds));
+      final (c, _) = await startToday(t, seeds: _seeds, access: access);
+      await c.setToday(_project, _key(0), true);
+      // 依頼のファイルがないと分かっても、アプリが自分では片付けられない。
+      access.unsure = true;
+      await c.enablePreferenceSync(useVault: false);
+      access
+        ..unsure = false
+        ..locked = true
+        ..requests.clear();
+      await openIntake(t);
+      await c.reload();
+      await t.pumpAndSettle();
+      final id = c.pending.single.requestId;
+      String note() => t.widget<Text>(at('pending-missing-$id')).data!;
+      expect(note(), endsWith('残っていても、ほかの操作は保存できます。破棄すると、アプリがあとで送り直します。'));
+      await c.disablePreferenceSync();
+      await t.pumpAndSettle();
+      expect(
+        note(),
+        endsWith('残っていても、ほかの操作は保存できます。そろえるのはやめているので、破棄しても送り直しません。'),
+      );
+      access.locked = false;
+      await press(t, at('pending-discard-$id'));
+      expect(find.textContaining('破棄しても送り直しません'), findsNWidgets(2));
+      await press(t, at('confirm-action'));
+      expect(noticeText(t), '操作を破棄しました。');
+      expect(c.pending, isEmpty);
     });
 
     testWidgets('そろえ始める前に、何が替わるかを、選べるものごとに示す', (t) async {

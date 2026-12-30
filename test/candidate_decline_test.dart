@@ -1190,6 +1190,39 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('「元に戻す」を続けて押したうち、先に断られた理由を、次に送れた案内と一緒に伝える', (tester) async {
+      final (c, access, mini) = await _start(tester);
+      await press(tester, at('candidate-pick-start'));
+      await settleRows(tester);
+      await press(tester, find.text(_seeds[3].text));
+      await press(tester, find.text(_seeds[4].text));
+      await press(tester, at('candidate-drop-picked'));
+      await settleRows(tester);
+      mini.take();
+      await _reload(tester, c);
+      await showInNext(tester, at('candidate-dropped'));
+      await press(tester, at('candidate-dropped'));
+      await settleRows(tester);
+      ScaffoldMessenger.of(tester.element(_back(3))).clearSnackBars();
+      await tester.pumpAndSettle();
+      final sent = access.requests.length;
+      access.delay = const Duration(milliseconds: 400);
+      await tester.tap(_back(3));
+      await passTime(tester, const Duration(milliseconds: 100));
+      await tester.tap(_back(4));
+      // 1件目は、送る前の読み直しで、ほかの端末がもう元に戻していたと分かる。
+      mini.reflect([_target(3)], restore: true);
+      await passTime(tester, const Duration(seconds: 3));
+      access.delay = Duration.zero;
+      await tester.pumpAndSettle();
+      expect(access.requests, hasLength(sent + 1));
+      expect(
+        noticeText(tester),
+        '「${_seeds[3].text}」は送れませんでした（現状が更新されています。表示を確認してから操作してください。）。'
+        '「${_seeds[4].text}」を元の一覧に戻すよう依頼しました。反映されると戻ります。',
+      );
+    });
+
     testWidgets('一覧の頭の入口から、いちばん下の「やらない」にした候補へ移れる', (tester) async {
       final seeds = [
         for (var i = 0; i < 40; i++)

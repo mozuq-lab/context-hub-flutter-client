@@ -57,7 +57,7 @@ extension HubConfirmBar on HubViewState {
     if (ask != null && (!await ask() || !mounted)) return;
     if (!nextSending.add(name)) return;
     refresh(() {});
-    final sent = await nextInTurn(() => run(session));
+    final sent = await nextInTurn(() => run(session), tells: true);
     nextSending.remove(name);
     if (mounted) {
       refresh(() {});

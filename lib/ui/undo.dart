@@ -347,19 +347,26 @@ Future<void> reverseAnswer(
 });
 
 /// 戻し方[ways]の分かっているものを、元に戻すよう依頼する（一覧の「元に戻す」）。[about]は、何を戻すか。
+///
+/// [inTurn]は、順番に送る列の中で呼ぶとき。送れなかった理由を、続けて押した次の案内に消されないよう、ここでは知らせずに列へ渡す。
 Future<void> sendReversals(
   BuildContext context,
   HubController c,
   List<Reversal> ways,
   String about, {
   required String? vault,
-}) => guarded(context, () async {
-  await c.whenIdle();
-  if (!context.mounted || vaultSwitched(context, c, vault)) return;
-  if (c.repository case final repo?) {
-    await _sendReversals(context, c, repo, ways, about, vault);
+  bool inTurn = false,
+}) {
+  Future<void> send() async {
+    await c.whenIdle();
+    if (!context.mounted || vaultSwitched(context, c, vault)) return;
+    if (c.repository case final repo?) {
+      await _sendReversals(context, c, repo, ways, about, vault);
+    }
   }
-});
+
+  return inTurn ? send() : guarded(context, send);
+}
 
 Future<void> _sendReversals(
   BuildContext context,
@@ -465,9 +472,11 @@ Future<bool> _askBack(
         onClose: () => Navigator.pop(dialog, false),
         content: SizedBox(
           width: 520,
-          child: Text(
-            '${ways.length == 1 ? repo.reversalName(ways.single) ?? about : about}\n\n'
-            '$before${reversalWords(repo, ways, about)}よう依頼しますか。${_besides(repo, ways)}$after',
+          child: DialogScroll(
+            child: Text(
+              '${ways.length == 1 ? repo.reversalName(ways.single) ?? about : about}\n\n'
+              '$before${reversalWords(repo, ways, about)}よう依頼しますか。${_besides(repo, ways)}$after',
+            ),
           ),
         ),
         actions: [

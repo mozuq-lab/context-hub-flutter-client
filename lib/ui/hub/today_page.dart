@@ -548,8 +548,8 @@ extension HubToday on HubViewState {
     semanticLabel: '外す: ${clip(e.text, 40)}（今日の3つには入れない）',
     onPressed: () async {
       if (!takePress()) return;
-      if (await dropCarried(e.pick.itemKey) && mounted && !e.missing) {
-        notice(context, '「${clip(e.text, 40)}」を外しました。次の一手に残っています。');
+      if (await dropCarried(e.pick.itemKey) && !e.missing) {
+        told.say('「${clip(e.text, 40)}」を外しました。次の一手に残っています。');
       }
     },
   );

@@ -316,8 +316,10 @@ Future<void> undoMemoSplit(
     builder: (dialog) => HubAlertDialog(
       title: const Text('分けるのをやめる？'),
       onClose: () => Navigator.pop(dialog),
-      content: const Text(
-        '元のメモが一覧や件数に戻り、分けたメモは数えなくなります。どちらの原文も消えません。分けた後に付けた期日や完了などは、同じ文の項目が元のメモにあれば引き継ぎます。',
+      content: const DialogScroll(
+        child: Text(
+          '元のメモが一覧や件数に戻り、分けたメモは数えなくなります。どちらの原文も消えません。分けた後に付けた期日や完了などは、同じ文の項目が元のメモにあれば引き継ぎます。',
+        ),
       ),
       actions: [
         TextButton(

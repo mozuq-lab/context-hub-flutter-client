@@ -222,14 +222,16 @@ extension _HubShellMenus on _HubShellState {
         key: const Key('about-dialog'),
         title: const Text(name),
         onClose: () => Navigator.pop(dialog),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('バージョン $appVersion'),
-            const SizedBox(height: 12),
-            Text(legalese, style: noteStyle(dialog)),
-          ],
+        content: DialogScroll(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('バージョン $appVersion'),
+              const SizedBox(height: 12),
+              Text(legalese, style: noteStyle(dialog)),
+            ],
+          ),
         ),
         actions: [
           TextButton(

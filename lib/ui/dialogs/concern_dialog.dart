@@ -660,7 +660,9 @@ Future<void> reviewProjectConcern(
       onClose: () => Navigator.pop(dialog),
       content: SizedBox(
         width: 480,
-        child: Text('「$prep」を${project.title}の次の一手に足します。次の画面で文を直せます。'),
+        child: DialogScroll(
+          child: Text('「$prep」を${project.title}の次の一手に足します。次の画面で文を直せます。'),
+        ),
       ),
       actions: [
         TextButton(

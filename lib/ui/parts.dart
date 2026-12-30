@@ -444,9 +444,11 @@ Widget closableTitle(Widget title, VoidCallback? onClose) => Builder(
 /// Flutter 標準の日付選択（showDatePicker）とライセンスの画面（showLicensePage）は作りを変えられないので、
 /// それぞれの「やめる」・戻るボタンのままにしている。
 ///
-/// 使える高さが足りないとき（横向きの電話でキーボードを出したときや、大きな文字で題が長いとき）は、題とボタンだけで面が
-/// いっぱいになり、書く欄が見えなくなる。そのときは、題も本文と一緒に送り、外側の余白を詰める（何をするかは題の終わりに
-/// 書いてあるので、長くても題は切らない）。
+/// 使える高さが足りないとき（横向きの電話でキーボードを出したときや、大きな文字で題が長いとき、狭い幅でボタンが縦に積まれた
+/// とき）は、題とボタンだけで面がいっぱいになり、書く欄が見えなくなる。そのときは、題も本文と一緒に送り、外側の余白を詰める
+/// （何をするかは題の終わりに書いてあるので、長くても題は切らない）。
+///
+/// 本文は、短い文でも[DialogScroll]に入れる（低い画面や大きな文字では、入りきらない文が、送れないまま切れてしまう）。
 class HubAlertDialog extends StatefulWidget {
   const HubAlertDialog({
     super.key,
@@ -464,7 +466,7 @@ class HubAlertDialog extends StatefulWidget {
   /// 同じ面の中で次の段へ進むとき（選んでから確かめるなど）の、いまの段。替わったら、題と本文の先頭から見せる。
   final Object? step;
 
-  /// 2行までの題を上に残したまま、書く欄も見せられる高さ（文字が標準の大きさのとき）。
+  /// 2行までの題と、1段のボタンを残したまま、書く欄も見せられる高さ（文字が標準の大きさのとき）。
   static const _room = 360.0;
 
   @override
@@ -487,6 +489,13 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
 
   /// 本文の、見えている高さ。
   double? _height;
+
+  /// 並べ直す前に、文字を入れている欄の、書いている行が見えていたか。
+  bool _writing = false;
+
+  /// ボタンの並びと、幅が足りずに縦に積まれたときの、2段目からの高さ。並べ終わらないと分からないので、測ってから並べ直す。
+  final _buttons = GlobalKey();
+  double _stacked = 0;
 
   @override
   void didUpdateWidget(HubAlertDialog old) {
@@ -529,9 +538,47 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
     final at = _stepped ? null : _scroll,
         seen = at == null ? 0.0 : at.$1.pixels - at.$2;
     _together = together;
-    // 送る面が別のものになるので、見えていた高さとは比べられない。低くなって替わったのなら、文字を入れている欄を見せる。
-    _height = together && at != null ? double.infinity : null;
+    // 送る面が別のものになるので、見えていた高さとは比べられない。いつも、変わったものとして扱う。
+    _height = double.infinity;
     if (seen > 0) _show(seen);
+  }
+
+  /// この面の中で、文字を入れている欄。
+  EditableTextState? get _field {
+    final text = primaryFocus?.context
+        ?.findAncestorStateOfType<EditableTextState>();
+    return text?.context.findAncestorStateOfType<_HubAlertDialogState>() == this
+        ? text
+        : null;
+  }
+
+  /// 文字を入れている欄の、書いている行が、いま見えているか。
+  bool get _fieldShown {
+    final text = _field, line = text?.renderEditable;
+    if (text == null || line == null) return false;
+    // 題も一緒に送る形では、本文の全部の高さがある中の送る面ではなく、外の送る面で見る。
+    final view = RenderAbstractViewport.maybeOf(
+      _together ? _content.currentContext?.findRenderObject() : line,
+    );
+    if (view is! RenderBox) return false;
+    final box = view as RenderBox,
+        at = MatrixUtils.transformRect(
+          line.getTransformTo(box),
+          line.getLocalRectForCaret(text.textEditingValue.selection.extent),
+        );
+    return at.top > -1 && at.bottom < box.size.height + 1;
+  }
+
+  /// 縦に積まれたボタンの分を測り、変わっていたら並べ直す。
+  void _measure() {
+    final bar = _buttons.currentContext?.findRenderObject();
+    if (!mounted || bar is! RenderBox) return;
+    var row = 0.0;
+    bar.visitChildren(
+      (button) => row = math.max(row, (button as RenderBox).size.height),
+    );
+    final stacked = bar.size.height - row;
+    if ((stacked - _stacked).abs() > .5) setState(() => _stacked = stacked);
   }
 
   /// 題の、3行目からの高さ（題は、どのダイアログも文字だけ）。
@@ -571,16 +618,17 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
     return over;
   }
 
-  /// キーボードが出て本文が低くなったら、文字を入れている欄を、見えるところまで送る。
-  /// （欄も自分で送るが、面はその後で少しずつ低くなるので、欄が下に隠れたままになる）
+  /// 本文の見えている高さが変わったら、文字を入れている欄を、見えるところまで送る。書いている行が見えていなかったら（欄から
+  /// 離れて、ほかを読んでいるなら）、動かさない。
+  ///
+  /// キーボードが出たときは、欄も自分で送るが、面はその後で少しずつ低くなるので、欄が下に隠れたままになる。高くなったときは、
+  /// 低い間は入りきらなかった欄の、残りも見せる。
   bool _keepField(ScrollMetricsNotification n) {
     if (n.depth != 0 || n.metrics.axis != Axis.vertical) return false;
-    final before = _height, now = _height = n.metrics.viewportDimension;
-    if (before == null || now >= before) return false;
-    final text = primaryFocus?.context
-        ?.findAncestorStateOfType<EditableTextState>();
-    if (text == null ||
-        text.context.findAncestorStateOfType<_HubAlertDialogState>() != this) {
+    final before = _height,
+        now = _height = n.metrics.viewportDimension,
+        text = _field;
+    if (!_writing || text == null || before == null || now == before) {
       return false;
     }
     // 欄の全部（枠の上にかかる名前と、下の文字数を含む）を見せる。入りきらなければ、書いている行を見せる。
@@ -588,7 +636,9 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
         text.context.findAncestorStateOfType<State<TextField>>()?.context ??
         text.context;
     if (field.findRenderObject() case final RenderBox box) {
-      box.showOnScreen(rect: (Offset.zero & box.size).inflate(8));
+      final whole = (Offset.zero & box.size).inflate(8);
+      if (now > before && now < whole.height) return false;
+      box.showOnScreen(rect: whole);
     }
     text.bringIntoView(text.textEditingValue.selection.extent);
     return false;
@@ -599,14 +649,19 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
     final scale = MediaQuery.textScalerOf(context).scale(10) / 10,
         height =
             MediaQuery.sizeOf(context).height -
-            MediaQuery.viewInsetsOf(context).vertical,
+            MediaQuery.viewInsetsOf(context).vertical -
+            // ダイアログは、時計や切り欠きを避けて開く（ここより上で避けるので、`MediaQuery`の余白は、もう0になっている）。
+            MediaQueryData.fromView(View.of(context)).padding.vertical,
         inset =
             DialogTheme.of(context).insetPadding ??
             const EdgeInsets.symmetric(horizontal: 40, vertical: 24);
+    _writing = !_stepped && _fieldShown;
     _arrange(
-      height < HubAlertDialog._room * scale + _titleOver(context, inset),
+      height <
+          HubAlertDialog._room * scale + _titleOver(context, inset) + _stacked,
     );
     _stepped = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: _keepField,
       child: AlertDialog(
@@ -625,7 +680,19 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
         actionsPadding: _together
             ? const EdgeInsets.fromLTRB(24, 0, 24, 8)
             : null,
-        actions: widget.actions,
+        // 積まれた高さを測るために、ここで並べる（並べ方は、`AlertDialog`に任せたときと同じ）。
+        actions: switch (widget.actions) {
+          final buttons? => [
+            OverflowBar(
+              key: _buttons,
+              alignment: MainAxisAlignment.end,
+              spacing: 8,
+              overflowAlignment: OverflowBarAlignment.end,
+              children: buttons,
+            ),
+          ],
+          null => null,
+        },
       ),
     );
   }

@@ -60,10 +60,12 @@ Future<String?> _askAboutSecrets(
     onClose: () => Navigator.pop(dialog),
     content: SizedBox(
       width: 480,
-      child: Text(
-        '${describeSecrets(findings)}に見える文字列があります。\n\n'
-        '保存したメモは、同期先のすべての端末とバックアップに残り、後から消せません（編集しても元のメモは残ります）。'
-        '読み取り用のAIへは伏せ字にして渡しますが、本当に秘密の値なら「伏せ字にして保存」を選んでください。',
+      child: DialogScroll(
+        child: Text(
+          '${describeSecrets(findings)}に見える文字列があります。\n\n'
+          '保存したメモは、同期先のすべての端末とバックアップに残り、後から消せません（編集しても元のメモは残ります）。'
+          '読み取り用のAIへは伏せ字にして渡しますが、本当に秘密の値なら「伏せ字にして保存」を選んでください。',
+        ),
       ),
     ),
     actions: [

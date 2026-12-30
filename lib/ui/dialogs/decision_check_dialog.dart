@@ -282,9 +282,11 @@ Future<void> _afterBad(
       onClose: () => Navigator.pop(context),
       content: SizedBox(
         width: 520,
-        child: Text(
-          '${view.decided()}のがまずかったときは、元の問い「${view.record.text}」を「まだ決めていないこと」に戻すか、'
-          'メモに書いて新しい問いにできます。どちらもしなくてもかまいません。',
+        child: DialogScroll(
+          child: Text(
+            '${view.decided()}のがまずかったときは、元の問い「${view.record.text}」を「まだ決めていないこと」に戻すか、'
+            'メモに書いて新しい問いにできます。どちらもしなくてもかまいません。',
+          ),
         ),
       ),
       actions: [

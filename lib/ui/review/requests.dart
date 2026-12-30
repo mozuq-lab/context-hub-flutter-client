@@ -2,8 +2,14 @@ part of '../review_view.dart';
 
 /// 詳細画面からの依頼（方針にする・外すなどの判断と、使うのをやめる、方針の「まだ有効」）。
 extension _ReviewDetailRequests on _ReviewDetailState {
-  Future<void> decide(String action) async {
+  /// 依頼を1つ送る。[send]は、保存した依頼のID（[savedId]に残すとき）と、結果の文を返す。やめたらnull。
+  ///
+  /// 結果と失敗は、この画面の中に出す。送っている間に「戻る」で閉じていたら、開いている画面の案内で伝える。
+  Future<void> _request(
+    Future<({String? id, String said})?> Function() send,
+  ) async {
     if (busy || c.composing) return;
+    final to = NoticeTarget(context);
     _update(() {
       busy = true;
       error = null;
@@ -13,13 +19,37 @@ extension _ReviewDetailRequests on _ReviewDetailState {
       if (c.location?.identity != widget.identity) {
         throw StateError('Vaultが切り替わりました。一覧へ戻ってください。');
       }
+      final sent = await send();
+      if (sent == null) return;
+      if (mounted) {
+        _update(() {
+          savedId = sent.id ?? savedId;
+          result = sent.said;
+        });
+      } else {
+        to.say(sent.said);
+      }
+    } catch (e) {
+      if (mounted) {
+        _update(() => error = HubController.message(e));
+      } else {
+        to.failure(e);
+      }
+    } finally {
+      c.composing = false;
+      if (mounted) _update(() => busy = false);
+    }
+  }
+
+  Future<void> decide(String action) async {
+    await _request(() async {
       final ticket = await c.prepareReview(
         widget.id,
         target: action == 'approve' ? selectedTarget : null,
         retiring: action == 'retire',
         exclude: {...excluded},
       );
-      if (!mounted) return;
+      if (!mounted) return null;
       final words = reviewWords(ticket.candidate.kind);
       // ほぼ同じ内容としてまとめた方針の候補。代表の判断を保存した後、外したものとして記録する。
       // 代表の判断を本体が断っても、代表の候補は「確認」に残る（まとめた候補は代表と同じ内容なので、内容は失われない）。
@@ -140,7 +170,7 @@ extension _ReviewDetailRequests on _ReviewDetailState {
           ],
         ),
       );
-      if (yes != true) return;
+      if (yes != true) return null;
       final saved = await c.submitReview(ticket, action);
       // 代表の判断を保存できたら、まとめた候補を外す依頼も送る（1件ずつ外すときと同じ依頼）。
       var foldNote = '';
@@ -156,24 +186,17 @@ extension _ReviewDetailRequests on _ReviewDetailState {
               'まとめた候補は外せませんでした（${HubController.message(e)}）。「確認」に戻ったら、1件ずつ決めてください。';
         }
       }
-      if (mounted) {
-        _update(() {
-          savedId = saved.requestId;
-          result = saved.saved
-              ? '${action == 'retire'
-                    ? '使うのをやめます'
-                    : action == 'approve'
-                    ? words.taken
-                    : words.dropped}（反映待ち）。Mac miniが受け取るまでは、「反映待ち」から取り消せます。$foldNote'
-              : '保存できたか確かめられません。「反映待ち」で確かめてください。';
-        });
-      }
-    } catch (e) {
-      if (mounted) _update(() => error = HubController.message(e));
-    } finally {
-      c.composing = false;
-      if (mounted) _update(() => busy = false);
-    }
+      return (
+        id: saved.requestId,
+        said: saved.saved
+            ? '${action == 'retire'
+                  ? '使うのをやめます'
+                  : action == 'approve'
+                  ? words.taken
+                  : words.dropped}（反映待ち）。Mac miniが受け取るまでは、「反映待ち」から取り消せます。$foldNote'
+            : unsavedNotice,
+      );
+    });
   }
 
   /// 外した候補[item]を、もう一度「確認」に並べる操作と、いまの様子。対応前の本体では空。
@@ -237,46 +260,22 @@ extension _ReviewDetailRequests on _ReviewDetailState {
 
   /// ほぼ同じ内容として本体がまとめた方針の候補を分けて、「確認」へ戻す依頼を送る。
   Future<void> unfoldPolicy(ReviewCandidate member) async {
-    if (busy || c.composing) return;
-    _update(() {
-      busy = true;
-      error = null;
-    });
-    c.composing = true;
-    try {
-      if (c.location?.identity != widget.identity) {
-        throw StateError('Vaultが切り替わりました。一覧へ戻ってください。');
-      }
+    await _request(() async {
       final saved = await c.requestUnfold(policyFoldScope, member.id);
-      if (mounted) {
-        _update(
-          () => result = saved.saved
-              ? '「${member.title}」を分ける依頼を保存しました。Mac miniで処理されると「確認」に戻ります。'
-              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
-        );
-      }
-    } catch (e) {
-      if (mounted) _update(() => error = HubController.message(e));
-    } finally {
-      c.composing = false;
-      if (mounted) _update(() => busy = false);
-    }
+      return (
+        id: null,
+        said: saved.saved
+            ? '「${member.title}」を分ける依頼を保存しました。Mac miniで処理されると「確認」に戻ります。'
+            : unsavedNotice,
+      );
+    });
   }
 
   /// 方針を「まだ有効」と確かめる。確かめた内容のhashに結び付けて依頼し、内容が変わっていれば本体が断る。
   Future<void> keep(ReviewCandidate item) async {
-    if (busy || c.composing) return;
     final hash = item.dependencies[item.targetPath];
     if (hash is! String) return;
-    _update(() {
-      busy = true;
-      error = null;
-    });
-    c.composing = true;
-    try {
-      if (c.location?.identity != widget.identity) {
-        throw StateError('Vaultが切り替わりました。一覧へ戻ってください。');
-      }
+    await _request(() async {
       final yes = await showDialog<bool>(
         context: context,
         builder: (context) => HubAlertDialog(
@@ -314,21 +313,12 @@ extension _ReviewDetailRequests on _ReviewDetailState {
           ],
         ),
       );
-      if (yes != true) return;
+      if (yes != true) return null;
       final saved = await c.requestPolicyKeep(item.id, hash);
-      if (mounted) {
-        _update(() {
-          savedId = saved.requestId;
-          result = saved.saved
-              ? '「まだ有効」と記録しました（反映待ち）。'
-              : '保存できたか確かめられません。「反映待ち」で確かめてください。';
-        });
-      }
-    } catch (e) {
-      if (mounted) _update(() => error = HubController.message(e));
-    } finally {
-      c.composing = false;
-      if (mounted) _update(() => busy = false);
-    }
+      return (
+        id: saved.requestId,
+        said: saved.saved ? '「まだ有効」と記録しました（反映待ち）。' : unsavedNotice,
+      );
+    });
   }
 }

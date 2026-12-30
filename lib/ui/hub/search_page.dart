@@ -214,7 +214,9 @@ extension HubSearch on HubViewState {
                 builder: (dialog) => HubAlertDialog(
                   title: const Text('かごを空にしますか'),
                   onClose: () => Navigator.pop(dialog, false),
-                  content: Text('${ids.length}件をかごから外します。記録そのものは消えません。'),
+                  content: DialogScroll(
+                    child: Text('${ids.length}件をかごから外します。記録そのものは消えません。'),
+                  ),
                   actions: [
                     TextButton(
                       onPressed: () => Navigator.pop(dialog, false),

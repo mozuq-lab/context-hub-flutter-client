@@ -324,9 +324,12 @@ void main() {
         await passTime(t, const Duration(milliseconds: 700));
       }
       final notices = await leaveWhileSending(t, c, access);
-      // 送り始めていた1件目は、最後まで送る。
+      // 送り始めていた1件目は、最後まで送り、送れたことも伝える。
       expect(access.requests, hasLength(1));
-      expect(notices, contains('送る前に画面を移ったため、最後に押した2件は、送っていません。もう一度押してください。'));
+      expect(
+        notices,
+        contains('「一つ目」を完了にしました。送る前に画面を移ったため、最後に押した2件は、送っていません。もう一度押してください。'),
+      );
     });
   });
 
@@ -349,7 +352,7 @@ void main() {
     expect(access.requests, hasLength(1));
     expect(
       noticeText(t),
-      '送る前にVaultを切り替えたため、最後に押した1件は、送っていません。元のVaultを開いて、もう一度押してください。',
+      '「一つ目」を完了にしました。送る前にVaultを切り替えたため、最後に押した1件は、送っていません。元のVaultを開いて、もう一度押してください。',
     );
   });
 

@@ -448,9 +448,11 @@ Future<void> removeReference(
       onClose: () => Navigator.pop(context, false),
       content: SizedBox(
         width: 520,
-        child: Text(
-          '「$label」を資料棚から外します。メモそのものと、AIが読み取った内容は残ります。'
-          '外した資料は、資料棚の「外した資料」から戻せます。',
+        child: DialogScroll(
+          child: Text(
+            '「$label」を資料棚から外します。メモそのものと、AIが読み取った内容は残ります。'
+            '外した資料は、資料棚の「外した資料」から戻せます。',
+          ),
         ),
       ),
       actions: [
@@ -560,32 +562,38 @@ class _ReferenceTitleDialogState extends State<ReferenceTitleDialog> {
     onClose: () => Navigator.pop(context),
     content: SizedBox(
       width: 520,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          TextField(
-            key: const Key('reference-title-field'),
-            controller: text,
-            autofocus: true,
-            // 上限は本体と同じくUTF-16の長さで数える（絵文字は2と数える）。
-            buildCounter:
-                (context, {required currentLength, required isFocused, maxLength}) =>
-                    Text(
-                      '${text.text.trim().length}/${widget.max}',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-            decoration: InputDecoration(
-              labelText: '資料の名前（任意）',
-              helperText: widget.aiSummary == null
-                  ? '空のままなら、AIが読み取った要約を資料の名前にします。'
-                  : '空のままなら、AIの要約（${widget.aiSummary}）を資料の名前にします。',
-              helperMaxLines: 3,
-              errorText: error,
+      child: DialogScroll(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              key: const Key('reference-title-field'),
+              controller: text,
+              autofocus: true,
+              // 上限は本体と同じくUTF-16の長さで数える（絵文字は2と数える）。
+              buildCounter:
+                  (
+                    context, {
+                    required currentLength,
+                    required isFocused,
+                    maxLength,
+                  }) => Text(
+                    '${text.text.trim().length}/${widget.max}',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+              decoration: InputDecoration(
+                labelText: '資料の名前（任意）',
+                helperText: widget.aiSummary == null
+                    ? '空のままなら、AIが読み取った要約を資料の名前にします。'
+                    : '空のままなら、AIの要約（${widget.aiSummary}）を資料の名前にします。',
+                helperMaxLines: 3,
+                errorText: error,
+              ),
+              onSubmitted: (_) => submit(),
             ),
-            onSubmitted: (_) => submit(),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
     actions: [

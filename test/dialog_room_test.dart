@@ -1,4 +1,5 @@
 import 'package:context_hub_client/ui/parts.dart';
+import 'package:context_hub_client/ui/save_checks.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,13 +19,16 @@ bool _cut(WidgetTester t, String title) {
   return box.didExceedMaxLines;
 }
 
-/// 説明の下に、欄が1つあるダイアログを開く。[size]は画面、[title]は題、[lines]は説明の行の数、[more]は欄の下に並べるもの。
+/// 説明の下に、欄が1つあるダイアログを開く。[size]は画面、[title]は題、[lines]は説明の行の数、[words]は1行ごとに足す文、
+/// [more]は欄の下に並べるもの、[actions]は「やめる」の前に並べるボタンの名前。
 Future<void> _open(
   WidgetTester t,
   Size size, {
   String title = '決まったことにする',
   int lines = 3,
+  String words = '',
   List<Widget> more = const [],
+  List<String> actions = const [],
 }) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
@@ -44,7 +48,7 @@ Future<void> _open(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      for (var i = 0; i < lines; i++) Text('説明の$iつ目の行'),
+                      for (var i = 0; i < lines; i++) Text('説明の$iつ目の行$words'),
                       const TextField(
                         key: _field,
                         decoration: InputDecoration(
@@ -58,6 +62,8 @@ Future<void> _open(
                 ),
               ),
               actions: [
+                for (final name in actions)
+                  TextButton(onPressed: () {}, child: Text(name)),
                 TextButton(
                   onPressed: () => Navigator.pop(dialog),
                   child: const Text('やめる'),
@@ -72,6 +78,15 @@ Future<void> _open(
   );
   await t.tap(find.text('開く'));
   await t.pumpAndSettle();
+}
+
+/// 欄を押して、キーボードを[height]まで出す。
+Future<void> _write(WidgetTester t, double height) async {
+  await t.ensureVisible(find.byKey(_field));
+  await t.pumpAndSettle();
+  await t.tap(find.byKey(_field));
+  await t.pumpAndSettle();
+  await _keyboard(t, height);
 }
 
 Future<void> _keyboard(WidgetTester t, double height) async {
@@ -94,6 +109,15 @@ Matcher _within(Rect outer) => predicate<Rect>(
   (inner) => inner.top >= outer.top - .5 && inner.bottom <= outer.bottom + .5,
   '$outer の中に入っている',
 );
+
+/// 題も、本文と一緒に送る形になっているか。
+bool _together(WidgetTester t, String title) => find
+    .ancestor(
+      of: find.text(title),
+      matching: find.byType(SingleChildScrollView),
+    )
+    .evaluate()
+    .isNotEmpty;
 
 void main() {
   testWidgets('横向きの電話でキーボードを出しても、書きかけのまま、欄の全部が見える', (t) async {
@@ -242,6 +266,197 @@ void main() {
       lessThanOrEqualTo(_area(t).top),
     );
     expect(t.getRect(find.byKey(_field)), _within(_area(t)));
+  });
+
+  group('題を上に残す形に戻っても、書いている欄がボタンの下に隠れない', () {
+    for (final (size, scale, low, high) in const [
+      (Size(390, 844), 1.5, 336.0, 290.0),
+      (Size(390, 844), 1.5, 336.0, 0.0),
+      (Size(360, 740), 1.3, 300.0, 262.0),
+    ]) {
+      testWidgets(
+        '${size.width.round()}×${size.height.round()}・文字$scale倍: キーボードが$lowから$highに低くなる',
+        (t) async {
+          t.platformDispatcher.textScaleFactorTestValue = scale;
+          addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+          for (final lines in [0, 4, 6, 8, 12]) {
+            for (final below in [0, 3, 12]) {
+              await _open(
+                t,
+                size,
+                lines: lines,
+                more: [for (var i = 0; i < below; i++) Text('下の$i')],
+              );
+              await _write(t, low);
+              final why = '説明$lines行・下に$below行';
+              expect(_together(t, '決まったことにする'), isTrue, reason: why);
+              await _keyboard(t, high);
+              expect(_together(t, '決まったことにする'), isFalse, reason: why);
+              expect(
+                t.getRect(find.byKey(_field)),
+                _within(_area(t)),
+                reason: why,
+              );
+              await _keyboard(t, 0);
+              await t.tap(find.text('やめる'));
+              await t.pumpAndSettle();
+            }
+          }
+        },
+      );
+    }
+
+    testWidgets('端末を回して、上の説明が折り返して長くなったり、短くなったりしたとき', (t) async {
+      for (final lines in [0, 1, 4, 12]) {
+        await _open(
+          t,
+          const Size(390, 844),
+          lines: lines,
+          words: 'に、横向きなら1行に収まり、縦向きだと折り返す長さの文を足したもの',
+          more: [for (var i = 0; i < 3; i++) Text('下の$i')],
+        );
+        await _write(t, 336);
+        for (final (size, keyboard) in const [
+          (Size(844, 390), 200.0),
+          (Size(390, 844), 336.0),
+        ]) {
+          t.view.physicalSize = size;
+          t.view.viewInsets = FakeViewPadding(bottom: keyboard);
+          await t.pumpAndSettle();
+          // 回した直後の1コマは、キーボードの分の余白が追いつかず、ボタンが面からはみ出す（標準のダイアログと同じ）。
+          t.takeException();
+          expect(_together(t, '決まったことにする'), size.height < 400);
+          expect(
+            t.getRect(find.byKey(_field)),
+            _within(_area(t)),
+            reason: '$size 説明$lines行',
+          );
+        }
+        await _keyboard(t, 0);
+        await t.tap(find.text('やめる'));
+        await t.pumpAndSettle();
+      }
+    });
+
+    testWidgets('欄の全部が入らないほど低い間は、書いている行を見せ、入るようになったら全部を見せる', (t) async {
+      await _open(
+        t,
+        const Size(844, 390),
+        lines: 6,
+        more: [for (var i = 0; i < 6; i++) Text('下の$i')],
+      );
+      await _write(t, 270);
+      final area = _area(t), field = t.getRect(find.byKey(_field));
+      expect(area.height, lessThan(field.height));
+      expect(
+        t.getRect(find.byType(EditableText)),
+        _within(area),
+        reason: '書いている行',
+      );
+      await _keyboard(t, 200);
+      expect(t.getRect(find.byKey(_field)), _within(_area(t)));
+    });
+
+    testWidgets('欄から離れて読んでいるときは、面が高くなっても、欄まで戻さない', (t) async {
+      await _open(t, const Size(390, 844), lines: 60);
+      await _write(t, 336);
+      await t.drag(find.byType(DialogScroll), const Offset(0, 600));
+      await t.pumpAndSettle();
+      final line = [for (var i = 0; i < 60; i++) '説明の$iつ目の行']
+          .firstWhere((s) => t.getRect(find.text(s)).top >= _area(t).top);
+      final below = t.getRect(find.text(line)).top - _area(t).top;
+      for (final height in [300.0, 200.0, 0.0]) {
+        await _keyboard(t, height);
+        expect(
+          t.getRect(find.text(line)).top - _area(t).top,
+          closeTo(below, .5),
+          reason: 'キーボード$height',
+        );
+      }
+    });
+  });
+
+  testWidgets('短い説明だけの確かめも、低い画面や大きな文字で、終わりまで読めて、どれも押せる', (t) async {
+    t.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    for (final size in const [Size(640, 360), Size(360, 640)]) {
+      t.view.physicalSize = size;
+      await t.pumpWidget(
+        MaterialApp(
+          key: ValueKey(size),
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => checkSecretsBeforeSave(
+                context,
+                'キーは sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123',
+              ),
+              child: const Text('開く'),
+            ),
+          ),
+        ),
+      );
+      await t.tap(find.text('開く'));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull, reason: '$size');
+      for (final name in ['戻って直す', 'そのまま保存', '伏せ字にして保存']) {
+        expect(find.text(name).hitTestable(), findsOneWidget, reason: '$size');
+      }
+      final text = find.textContaining('に見える文字列があります');
+      await t.dragFrom(_area(t).center, const Offset(0, -2000));
+      await t.pumpAndSettle();
+      expect(
+        t.getRect(text).bottom,
+        lessThanOrEqualTo(_area(t).bottom),
+        reason: '$size: 送ると、終わりまで読める',
+      );
+    }
+  });
+
+  group('題とボタンのほかに、場所を取るものがあるとき', () {
+    const three = ['この日の値を取り消す', 'まとめて入力する画面を開く'];
+
+    testWidgets('縦に積まれたボタンの分も数えて、書いている欄を見せる', (t) async {
+      for (final keyboard in [260.0, 280.0, 300.0]) {
+        await _open(t, const Size(360, 640), lines: 4, actions: three);
+        await _write(t, keyboard);
+        expect(
+          t.getRect(find.text(three.first)).bottom,
+          lessThanOrEqualTo(t.getRect(find.text('やめる')).top),
+          reason: 'ボタンが縦に積まれている',
+        );
+        expect(t.takeException(), isNull);
+        expect(
+          t.getRect(find.byKey(_field)),
+          _within(_area(t)),
+          reason: 'キーボード$keyboard',
+        );
+        await _keyboard(t, 0);
+        await t.tap(find.text('やめる'));
+        await t.pumpAndSettle();
+      }
+      // 横に並ぶ広い画面では、題を上に残す。
+      await _open(t, const Size(844, 390), actions: three);
+      expect(_together(t, '決まったことにする'), isFalse);
+    });
+
+    testWidgets('端末の上の余白（時計や切り欠き）の分も数える', (t) async {
+      t.view.padding = const FakeViewPadding(top: 48);
+      t.view.viewPadding = const FakeViewPadding(top: 48);
+      for (final keyboard in [230.0, 260.0, 278.0]) {
+        await _open(t, const Size(360, 640), lines: 4);
+        await _write(t, keyboard);
+        expect(
+          t.getRect(find.byKey(_field)),
+          _within(_area(t)),
+          reason: 'キーボード$keyboard',
+        );
+        await _keyboard(t, 0);
+        await t.tap(find.text('やめる'));
+        await t.pumpAndSettle();
+      }
+    });
   });
 
   group('並べ方が替わっても、見ていたところを先頭へ戻さない', () {

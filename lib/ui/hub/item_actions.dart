@@ -763,9 +763,11 @@ extension HubItemActions on HubViewState {
           onClose: () => Navigator.pop(dialog),
           content: SizedBox(
             width: 480,
-            child: Text(
-              '${item.shown}\n\n期日 ${item.due}（${item.repeat!.label}）の回を${action == 'done' ? '完了にします' : '見送ります'}。'
-              '項目は欄に残り、Mac miniで処理されると期日が次の回へ進みます。繰り返しをやめるときは「ほか」（プロジェクトの画面では「…」）の「繰り返しをやめる」を使ってください。',
+            child: DialogScroll(
+              child: Text(
+                '${item.shown}\n\n期日 ${item.due}（${item.repeat!.label}）の回を${action == 'done' ? '完了にします' : '見送ります'}。'
+                '項目は欄に残り、Mac miniで処理されると期日が次の回へ進みます。繰り返しをやめるときは「ほか」（プロジェクトの画面では「…」）の「繰り返しをやめる」を使ってください。',
+              ),
             ),
           ),
           actions: [
@@ -790,16 +792,16 @@ extension HubItemActions on HubViewState {
         action,
         seenDue: item.due,
       );
-      if (mounted) {
-        final today = hubToday(),
-            next = nextOccurrenceDue(item.due!, item.repeat!, today);
-        requestNotice(
-          context,
+      final today = hubToday(),
+          next = nextOccurrenceDue(item.due!, item.repeat!, today);
+      told.show(
+        (at) => requestNotice(
+          at,
           c,
           result,
           '「${clip(item.shown, 40)}」の今回を${action == 'done' ? '完了にしました' : '見送りました'}。次は${nextDate(next, today, weekday: true)}です。',
-        );
-      }
+        ),
+      );
     } catch (e) {
       tellFailure(e);
     }

@@ -100,7 +100,7 @@ class _TemplateManagerDialogState extends State<TemplateManagerDialog> {
         builder: (context) => HubAlertDialog(
           title: Text(title),
           onClose: () => Navigator.pop(context, false),
-          content: Text(body),
+          content: DialogScroll(child: Text(body)),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),

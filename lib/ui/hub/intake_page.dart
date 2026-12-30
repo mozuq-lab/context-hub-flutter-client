@@ -52,6 +52,12 @@ extension HubIntake on HubViewState {
     }
   }
 
+  /// 保存できていない操作を破棄すると、どうなるか。
+  String _discarding(CaptureResult result) => !c.preferenceRequest(result)
+      ? '破棄すると、ほかの操作をまた保存できるようになり、同じ内容を送り直せます。'
+      : '好みや今日の3つをほかの端末とそろえる依頼です。残っていても、ほかの操作は保存できます。'
+            '${c.preferenceSyncEnabled ? '破棄すると、アプリがあとで送り直します。' : 'そろえるのはやめているので、破棄しても送り直しません。'}';
+
   /// 保存を確かめていない操作の見出し（操作した日時と受付ID）。
   String pendingLabel(CaptureResult result) => [
     if (result.occurredAt case final at?) '${timeLabel(at.toLocal())}の操作',
@@ -114,7 +120,7 @@ extension HubIntake on HubViewState {
                       Text(
                         '${pendingLabel(result)}\n'
                         '${unsavedReason(result)}'
-                        '${c.preferenceRequest(result) ? '好みや今日の3つをほかの端末とそろえる依頼です。残っていても、ほかの操作は保存できます。破棄すると、アプリがあとで送り直します。' : '破棄すると、ほかの操作をまた保存できるようになり、同じ内容を送り直せます。'}',
+                        '${_discarding(result)}',
                         key: Key('pending-missing-${result.requestId}'),
                       ),
                       Align(

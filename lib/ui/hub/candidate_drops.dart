@@ -405,7 +405,14 @@ extension HubCandidateDrops on HubViewState {
       () async {
         refresh(() {});
         await nextInTurn(
-          () => sendReversals(context, c, [d.way], d.shown, vault: vault),
+          () => sendReversals(
+            context,
+            c,
+            [d.way],
+            d.shown,
+            vault: vault,
+            inTurn: true,
+          ),
           about: d.shown,
         );
         nextSending.remove(id);
