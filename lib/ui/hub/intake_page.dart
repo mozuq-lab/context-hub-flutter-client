@@ -22,13 +22,20 @@ extension HubIntake on HubViewState {
   /// 保存できていない操作（Inputに依頼のファイルがないと確かめられたもの）を破棄する。
   Future<void> discardPending(CaptureResult result) async {
     final preference = c.preferenceOperation(result.operationId),
-        kept = await c.drafts.enabled();
+        draft = await c.drafts.ofOperation(result.operationId),
+        left = switch (draft) {
+          null => '',
+          (text: false, kind: _) => '書いた文は、この端末に残っていません。',
+          (text: true, kind: 'memo') => '書いた文は、「書く」に残っています。',
+          (text: true, kind: 'refused') => '書き直した文は、「確認」の「書き直す」に残っています。',
+          _ => '書いた文は残っています。同じところをもう一度開くと、続きから書けます。',
+        };
     if (!mounted ||
         !await confirmAction(
           '保存できていない操作を破棄する',
           '${pendingLabel(result)}\n\n${unsavedReason(result)}\n\n'
               '破棄すると、ほかの操作をまた保存できるようになります。破棄で変わるのはこの端末の記録だけで、Vaultのファイルは消しません。'
-              '${preference ? '並び順や表示の好みをそろえる依頼なので、破棄すると、アプリが次に読み直したときに送り直します。' : '同じ内容は、もう一度操作して送り直してください（${kept ? '書きかけのメモは「書く」に、書き直していたメモは「確認」の「書き直す」に、' : 'メモの文は、書きかけを端末に残さない設定なので、残っていません。'}保存できていなかった次の一手は「次の一手を足す」に残っています）。'}',
+              '${preference ? '並び順や表示の好みをそろえる依頼なので、破棄すると、アプリが次に読み直したときに送り直します。' : '同じ内容は、もう一度操作して送り直してください。$left${c.restoresAction(result.operationId) ? '保存できていなかった次の一手は「次の一手を足す」に残っています。' : ''}'}',
           '破棄する',
         ) ||
         !mounted) {

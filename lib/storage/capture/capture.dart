@@ -19,8 +19,15 @@ class CaptureDraft {
     this.attachment,
     this.attachmentMaxBytes = 0,
     this.fileNameMaxBytes = attachments.fileNameMaxBytes,
+    this.replaces,
+    this.leavesReplaced = false,
   });
   final String operationId;
+
+  /// 受け付けられなかった依頼を書き直したものなら、その受付ID。保存を確かめた後に、前の依頼を片付ける
+  /// （[CaptureServiceCapture.retireOriginal]）。[leavesReplaced]なら、書き直したことだけを残し、片付けない。
+  final String? replaces;
+  final bool leavesReplaced;
 
   /// メモに添えるファイル（名前は本体の規則で整えたもの）。資料として保存するメモにだけ付け、対応した本体にだけ送る。
   /// 保存のときに`Input/files/<受付ID>`へ写してから依頼を書く。
@@ -88,7 +95,9 @@ extension CaptureServiceCapture on CaptureService {
             (!RegExp(r'^[a-f0-9]{64}$').hasMatch(draft.aboutItem!) ||
                 draft.kind != 'memo' ||
                 draft.continues != null ||
-                draft.gitDraftId != null))) {
+                draft.gitDraftId != null)) ||
+        (draft.replaces != null &&
+            !requestIdPattern.hasMatch(draft.replaces!))) {
       throw const FormatException('本文は1〜8000文字、種別とprojectは有効な値を指定してください。');
     }
     if (draft.referenceTitle != null &&
@@ -172,6 +181,8 @@ extension CaptureServiceCapture on CaptureService {
         'reference_title': ?draft.referenceTitle,
       },
       draft.text,
+      replaces: draft.replaces,
+      leave: draft.leavesReplaced,
       // ファイルは依頼より先にInput/filesへ写す（本体はファイルが届くまで依頼を保留する）。
       // 写した後・確認情報を書く前に止まると、依頼のないファイルが残る（本体は依頼のないファイルを使わない）。
       stage: file == null
@@ -393,13 +404,21 @@ extension CaptureServiceCapture on CaptureService {
         (m) => '${m[1]}-${m[2]}-${m[3]}-${m[4]}-${m[5]}',
       );
 
-  /// 書き直した依頼（[operationId]）を保存した後に、前の依頼（[requestId]）を取り下げる。
+  /// 操作IDから受付IDを作る。
+  static String requestOf(String operationId) =>
+      'REQ-${operationId.replaceAll('-', '')}';
+
+  /// 書き直した依頼（[operationId]）を保存した後に、前の依頼（[requestId]）を取り下げる。[title]は、取り下げた依頼の一覧に出す名前。
   /// 前の依頼が残っていると確かめられた失敗だけを投げる。確かめられなければjournalの印を残し、次の読み込みで続ける
   /// （消えたかもしれないので、書き直した依頼の方は消さない）。
-  Future<void> retireOriginal(String operationId, String requestId) async {
+  Future<void> retireOriginal(
+    String operationId,
+    String requestId, {
+    String title = '編集する前のメモ',
+  }) async {
     try {
       // 秘密情報を消すための編集もあるので、題名に前の本文を残さない。
-      await withdraw(operationOf(requestId), '編集する前のメモ');
+      await withdraw(operationOf(requestId), title);
     } catch (_) {
       final String? raw;
       try {
@@ -410,17 +429,45 @@ extension CaptureServiceCapture on CaptureService {
       if (raw != null) rethrow;
     }
     try {
-      await finishRewrite(operationId);
+      await finishRewrite(operationId, requestId);
     } catch (_) {
       // 前の依頼は消えている。印が残っても、次の読み込みで外す。
     }
   }
 
-  /// 前の依頼の後始末を終えた（またはやめた）。journalの印を外す。
-  Future<void> finishRewrite(String operationId) => _serial(() async {
-    final name = '$operationId.json', j = await _readJournal(name);
-    if (j == null || j.remove('replaces') == null) return;
-    await access.writeState(name, jsonEncode(j));
+  /// 前の依頼[requestId]の後始末を終えた。journalの印を外す。省くと、後始末をやめて、残らず外す。
+  Future<void> finishRewrite(String operationId, [String? requestId]) =>
+      _serial(() async {
+        final name = '$operationId.json', j = await _readJournal(name);
+        if (j == null) return;
+        final left = [
+          for (final id in CaptureService._marked(j, 'replaces'))
+            if (requestId != null && id != requestId) id,
+        ];
+        if (j.remove('replaces') == null) return;
+        await access.writeState(
+          name,
+          jsonEncode({...j, if (left.isNotEmpty) 'replaces': left}),
+        );
+      });
+
+  /// 印のない書き直しの依頼に、前の依頼[requestId]の印を付ける（v0.10.0は、印を残さなかった）。[leave]は[CaptureDraft.leavesReplaced]。
+  Future<void> markRewrite(
+    String operationId,
+    String requestId, {
+    required bool leave,
+  }) => _serial(() async {
+    final name = '$operationId.json',
+        mark = leave ? 'leaves' : 'replaces',
+        j = await _readJournal(name);
+    if (j == null) return;
+    await access.writeState(
+      name,
+      jsonEncode({
+        ...j,
+        mark: [...CaptureService._marked(j, mark), requestId],
+      }),
+    );
   });
 
   /// 使わないことにした書き直しの依頼を消す。保存していなければ何もしない。消せなければ、両方が残ったことを投げる。

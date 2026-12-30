@@ -406,23 +406,35 @@ void main() {
       expect(access.states.values.any((v) => v.contains('replaces')), isFalse);
     });
 
-    test('保存の後に止まっても、次に開いたときに前の依頼を取り下げる', () async {
-      final old = await memo('前の文');
-      final service = CaptureService(access, c.location!);
-      expect(
-        (await service.saveRewrite(op2, old.sourceId, '直した文')).saved,
-        isTrue,
-      );
-      expect(access.requests, hasLength(2));
-      final next = HubController(
-        access,
-        sampleLoader: () async => fixtureFiles(),
-      );
-      addTearDown(next.dispose);
-      await next.useSample();
-      expect(access.requests.keys, [req(op2)]);
-      expect(next.repository!.pendingMemos.single.body, '直した文');
-    });
+    for (final before in [false, true]) {
+      test('保存の後に止まっても、次に開いたときに前の依頼を取り下げる'
+          '${before ? '（前の版のアプリが残した印でも）' : ''}', () async {
+        final old = await memo('前の文');
+        final service = CaptureService(access, c.location!);
+        expect(
+          (await service.saveRewrite(op2, old.sourceId, '直した文')).saved,
+          isTrue,
+        );
+        expect(access.requests, hasLength(2));
+        if (before) {
+          // 前の版は、前の依頼を1件だけ、文字で残した。
+          final j = jsonDecode(access.states['$op2.json']!) as Map;
+          expect(j['replaces'], [old.sourceId]);
+          access.states['$op2.json'] = jsonEncode({
+            ...j,
+            'replaces': old.sourceId,
+          });
+        }
+        final next = HubController(
+          access,
+          sampleLoader: () async => fixtureFiles(),
+        );
+        addTearDown(next.dispose);
+        await next.useSample();
+        expect(access.requests.keys, [req(op2)]);
+        expect(next.repository!.pendingMemos.single.body, '直した文');
+      });
+    }
 
     test('続きを行う前に前の依頼が受け取られたら、書いた文を失わないよう両方を残す', () async {
       final old = await memo('前の文');
@@ -537,6 +549,53 @@ void main() {
       expect(access.requests.keys, isNot(contains(req(op3))));
       await c.reload();
       expect(access.requests.keys, [req(op2)]);
+    });
+
+    test('先の書き直しを1度読めなかったときも、同じメモをもう一度書き直させない', () async {
+      final old = await memo('前の文');
+      await CaptureService(
+        access,
+        c.location!,
+      ).saveRewrite(op2, old.sourceId, '直した文');
+      access.unreadable.add(req(op2));
+      await c.reload();
+      access.unreadable.clear();
+      expect(c.pending, isEmpty);
+      await expectLater(
+        c.rewritePending(op3, old.sourceId, '別に直した文'),
+        throwsStateError,
+      );
+      expect(access.requests.keys, [req(op2)]);
+    });
+
+    test('先の書き直しのファイルがなくなったら、破棄するまで、もう一度書き直させない', () async {
+      final old = await memo('前の文');
+      await CaptureService(
+        access,
+        c.location!,
+      ).saveRewrite(op2, old.sourceId, '直した文');
+      access.requests.remove(req(op2));
+      await c.reload();
+      for (var i = 0; i < 2; i++) {
+        await expectLater(
+          c.rewritePending(op3, old.sourceId, '別に直した文'),
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'message',
+              contains('保存できたか確かめていない操作があります'),
+            ),
+          ),
+        );
+      }
+      expect(access.requests.keys, [req(op1)]);
+      expect(c.pending.single.missing, isTrue);
+      await c.discardPending(op2);
+      expect(
+        (await c.rewritePending(op3, old.sourceId, '別に直した文')).saved,
+        isTrue,
+      );
+      expect(access.requests.keys, [req(op3)]);
     });
 
     test('先に保存していた書き直しと違う文は、保存したことにしない', () async {

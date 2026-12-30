@@ -143,6 +143,9 @@ extension _CaptureSubmit on _CaptureDialogState {
           attachment: file,
           attachmentMaxBytes: _attachmentLimits.maxBytes,
           fileNameMaxBytes: _attachmentLimits.nameMaxBytes,
+          replaces: widget.refused?.requestId,
+          // 前の依頼に添えたファイルは、片付けると一緒に消える。選び直していなければ、前の依頼を残す。
+          leavesReplaced: widget.refused?.fileName != null && file == null,
         ),
       );
       await _settled(r);

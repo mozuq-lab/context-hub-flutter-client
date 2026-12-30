@@ -192,12 +192,7 @@ extension HubControllerOtherRequests on HubController {
       }
       await CaptureService(access, target).withdraw(operationId, status.title);
       _tracked.remove(requestId);
-      // 受け付けられなかったメモの、書き直しかけの文も消す（開くところがなくなる）。
-      if (status.state == 'rejected') {
-        if (draftKey(refused: requestId) case final key?) {
-          unawaited(drafts.remove(key));
-        }
-      }
+      if (status.state == 'rejected') unawaited(_dropRefusedDraft(requestId));
       // 同じ操作をもう一度したときに、取り下げた操作IDを使い回さない（新しい依頼として保存する）。
       _reviewOperations.removeWhere((_, value) => value == operationId);
       // 「今日」の画面で足したものを取り消したら、今日の3つからも外す。

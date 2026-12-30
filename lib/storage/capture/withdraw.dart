@@ -125,10 +125,6 @@ extension CaptureServiceWithdraw on CaptureService {
         if (j['state'] != 'saved') {
           throw StateError('保存を確かめていない依頼は取り消せません。先に「反映待ち」で確かめてください。');
         }
-        // 書き直した依頼を取り下げるなら、前の依頼を消す続きもやめる（両方が消えて、書いた文がどこにも残らなくなるため）。
-        if (j.remove('replaces') != null) {
-          await access.writeState('$operationId.json', jsonEncode(j));
-        }
         final requestId = j['requestId'] as String;
         final items = await _readWithdrawn();
         // 取り下げを残した後に止まった（ファイルが残った）ときは、残した記録のまま消し直す。
@@ -146,6 +142,21 @@ extension CaptureServiceWithdraw on CaptureService {
             ),
           ]);
         }
+        // 書き直した依頼を取り下げたら、前の依頼を消す続きもやめる（両方が消えて、書いた文がどこにも残らなくなるため）。消せたと
+        // 分かる前に外すと、消せなかったときに、書き直して送ったことを忘れる。
+        Future<void> unmark() async {
+          final marked = {
+            for (final mark in CaptureService._rewriteMarks) ?j.remove(mark),
+          };
+          if (marked.isEmpty) return;
+          try {
+            await access.writeState('$operationId.json', jsonEncode(j));
+          } catch (_) {
+            /* 残っても、取り下げの記録があるので続きは行わない。 */
+          }
+        }
+
+        // 消さなかったことにする。
         Future<void> forget() async {
           if (again) return;
           try {
@@ -173,7 +184,10 @@ extension CaptureServiceWithdraw on CaptureService {
           } catch (_) {
             /* 確かめられないので記録を残す。 */
           }
-          if (known && raw == null) return 'withdrawn';
+          if (known && raw == null) {
+            await unmark();
+            return 'withdrawn';
+          }
           if (known && digest(raw!) == j['rawHash']) await forget();
           Error.throwWithStackTrace(error, stack);
         }
@@ -185,6 +199,7 @@ extension CaptureServiceWithdraw on CaptureService {
           await forget();
           throw RequestTakenError('Mac miniが既にこの依頼の受付を始めているため、取り消しませんでした。受付の記録が届いたら、逆の操作（編集・元に戻すなど）をしてください。');
         }
+        await unmark();
         return result;
       });
 }

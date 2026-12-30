@@ -269,6 +269,20 @@ class DraftStore {
     return _enabled || draft?.operationId != null ? draft : null;
   }
 
+  /// 操作[operationId]で保存しようとした書きかけの種類（[keyFor]の「:」の前。ふつうのメモは`memo`）と、書いた文が残っているか。
+  /// その操作の書きかけがなければnull。
+  Future<({String kind, bool text})?> ofOperation(String operationId) async {
+    await _load();
+    for (final MapEntry(:key, value: draft) in _drafts!.entries) {
+      if (draft.operationId != operationId) continue;
+      return (
+        kind: key.split('\u001f').last.split(':').first,
+        text: draft.text.isNotEmpty,
+      );
+    }
+    return null;
+  }
+
   /// 残さない設定でも、保存を試みた操作（[WritingDraft.operationId]あり）は、同じ操作の確認へ
   /// 戻れるよう本文を外して操作IDだけを残す（保存中にアプリが終わっても二重に保存しないため）。
   Future<void> write(String key, WritingDraft draft) => _serial(() async {

@@ -41,7 +41,7 @@ import '../core/reflection.dart';
 
 import 'dart:math' show Random;
 
-import '../core/parser.dart' show clip, projectIdPattern;
+import '../core/parser.dart' show clip, parseMarkdown, projectIdPattern;
 import '../core/secrets.dart' show SecretPolicy;
 import '../ai/guided_services.dart';
 import '../app_version.dart';
@@ -201,6 +201,9 @@ class HubController extends ChangeNotifier {
 
   /// 書き直しの続き（前の依頼の取り下げ）を止めている数（[holdRewrites]）。
   int _rewriteHolds = 0;
+
+  /// 書き直した後に端末から消せなかった、受け付けられなかった依頼。読み込みのたびには試さない。
+  final _unretired = <String>{};
 
   /// 本人の操作で保存した依頼を受け取る先（[collectSaved]）。
   final List<List<CaptureResult>> _collecting = [];
