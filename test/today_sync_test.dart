@@ -60,8 +60,8 @@ class _Access extends SeedAccess {
   _Access(super.files);
   bool stuck = false;
 
-  /// 依頼を書くのを、終わるまで待たせる。
-  Completer<void>? hold;
+  /// 依頼を書くのを、終わるまで待たせる。[holdTemplates]は、ひな形を端末に書くのを待たせる。
+  Completer<void>? hold, holdTemplates;
 
   /// 依頼を書く直前と、書いた直後の、端末の記録とInputのファイル（そこでアプリが終わったときに残るもの）。
   ({Map<String, String> states, Map<String, String> requests})? before, after;
@@ -88,6 +88,7 @@ class _Access extends SeedAccess {
     bool exclusive = false,
   }) async {
     if (stuck && name == 'settings.json') throw StateError('書けません');
+    if (name == 'templates.json') await holdTemplates?.future;
     await super.writeState(name, raw, exclusive: exclusive);
   }
 
@@ -460,6 +461,33 @@ void main() {
       expect(phone.$1.today.isEmpty, isTrue);
     });
 
+    test('負けた依頼を受け取ったことの記録だけが先に届いても、古い3つに戻さない', () async {
+      final mini = _Mini(), mac = await _device(), phone = await _device();
+      await mac.$1.enablePreferenceSync(useVault: false);
+      await phone.$1.enablePreferenceSync(useVault: true);
+      await mac.$1.setToday(_project, _key(0), true);
+      await mac.$1.sendPreferences();
+      await mini.exchange([mac, phone]);
+      expect(_picks(phone.$1), [0]);
+
+      // 知らないうちに、別々に選ぶ。後から選んだのはスマホ。
+      await mac.$1.setToday(_project, _key(1), true);
+      await mac.$1.sendPreferences();
+      await phone.$1.setToday(_project, _key(2), true);
+      await phone.$1.sendPreferences();
+      mini
+        ..take(phone.$2)
+        ..take(mac.$2);
+      // 同期では、好みの記録より先に、Macの依頼を受け取ったことの記録が届くことがある。
+      await mac.$1.reload();
+      expect(_picks(mac.$1), [0, 1]);
+      expect(mac.$1.todayReplaced, isFalse);
+      mac.$2.files[clientPreferencesPath] = mini.file;
+      await mac.$1.reload();
+      expect(_picks(mac.$1), [0, 2]);
+      expect(mac.$1.todayReplaced, isTrue);
+    });
+
     test('この端末で選んだものが外れたときだけ、替わったことを知らせる', () async {
       final mini = _Mini(), mac = await _device(), phone = await _device();
       await mac.$1.enablePreferenceSync(useVault: false);
@@ -490,6 +518,35 @@ void main() {
       expect(mac.$1.takeTodayReplaced(), isTrue);
       expect(mac.$1.takeTodayReplaced(), isFalse);
       expect(phone.$1.todayReplaced, isFalse);
+    });
+
+    test('ほかの端末で選んだままなら、締めた後や、次の日に残った後に替わっても、知らせない', () async {
+      for (final days in [0, -1]) {
+        final (c, access) = await _device(
+          withDayClose(
+            {
+              ...nextVault(_seeds),
+              clientPreferencesPath: _file({
+                'date': _day(days),
+                'picks': [_pick(0), _pick(1)],
+              }),
+            },
+            'DAY-01KAXQZ0000000000000000001',
+            _day(days),
+            null,
+          ),
+        );
+        await c.enablePreferenceSync(useVault: true);
+        await c.reload();
+        expect(_both(c), '0・1 / ', reason: '$days');
+        access.files[clientPreferencesPath] = _file({
+          'date': hubToday(),
+          'picks': [_pick(1)],
+        }, ago: const Duration(seconds: -5));
+        await c.reload();
+        expect(_both(c), '1 / ', reason: '$days');
+        expect(c.todayReplaced, isFalse, reason: '$days');
+      }
     });
 
     test('この端末で今日やると決めたものが、前の日の残りに戻ったときも知らせ、別のVaultには持ち越さない', () async {
@@ -584,6 +641,42 @@ void main() {
       expect(_both(again), '0・1 / ');
       await again.sendPreferences();
       expect(closedAccess.shared(), isEmpty);
+    });
+
+    test('締めた後に、ほかの端末で選び直した3つを受け取っていたら、締めを取り消しても、締める前の3つに戻さない', () async {
+      final mini = _Mini(), mac = await _device(), phone = await _device();
+      await mac.$1.enablePreferenceSync(useVault: false);
+      await phone.$1.enablePreferenceSync(useVault: true);
+      await mac.$1.setToday(_project, _key(0), true);
+      await mac.$1.setToday(_project, _key(1), true);
+      await mac.$1.sendPreferences();
+      await mini.exchange([mac, phone]);
+      await phone.$1.setToday(_project, _key(0), false);
+      await phone.$1.setToday(_project, _key(2), true);
+      await phone.$1.sendPreferences();
+      // スマホで選び直したことを知らずに、Macで締める。
+      final before = mac.$1.today;
+      await mac.$1.closeToday(hubToday(), keep: before.picks, drop: const []);
+      await mac.$1.sendPreferences();
+      await mini.exchange([phone, mac]);
+      expect(_picks(mac.$1), [1, 2]);
+
+      expect(await mac.$1.reopenToday(before), isEmpty);
+      expect(_picks(mac.$1), [1, 2]);
+      await mac.$1.sendPreferences();
+      await mini.exchange([mac, phone]);
+      expect(_picks(phone.$1), [1, 2]);
+
+      // 受け取っていなければ、締める前に戻す。
+      final now = mac.$1.today;
+      await mac.$1.closeToday(
+        hubToday(),
+        keep: now.picks.take(1),
+        drop: now.picks.skip(1),
+      );
+      expect(_picks(mac.$1), [1]);
+      await mac.$1.reopenToday(now);
+      expect(_picks(mac.$1), [1, 2]);
     });
 
     test('「今日」で足したばかりのものも、ほかの端末で同じ行になる', () async {
@@ -959,6 +1052,40 @@ void main() {
       expect(access.shared(), isEmpty);
     });
 
+    test('そろえ始める途中に読み直しが重なっても、この端末の好みを、Vaultにあるもので上書きしない', () async {
+      final (c, access) = await _device({
+        ...nextVault(_seeds),
+        clientPreferencesPath: _file(
+          {
+            'date': hubToday(),
+            'picks': [_pick(2), _pick(3)],
+          },
+          others: {
+            'pins': {'ids': <String>[]},
+            'templates': _elsewhere['templates']!,
+          },
+        ),
+      });
+      await c.setPinned(_project, true);
+      await c.setToday(_project, _key(0), true);
+      // 先に始めた読み直しが、ひな形を取り込んでいる間に終わる。
+      access
+        ..delay = const Duration(milliseconds: 10)
+        ..holdTemplates = Completer();
+      final reading = c.reload(),
+          enabling = c.enablePreferenceSync(useVault: false);
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      access.holdTemplates!.complete();
+      await (reading, enabling).wait;
+      expect(c.pinnedProjectIds, [_project]);
+      expect(_picks(c), [0]);
+      await c.sendPreferences();
+      expect(access.shared('pins').single.$2['value'], {
+        'ids': [_project],
+      });
+      expect(access.shared().single.$2['value']['picks'], [_pick(0)]);
+    });
+
     test('前の日の残りだけがある端末でそろえ始めても、空の3つは送らない', () async {
       final (first, access) = await _device();
       await first.setToday(_project, _key(0), true);
@@ -1013,6 +1140,70 @@ void main() {
       await c.sendPreferences();
       expect(access.shared(), isEmpty);
     });
+  });
+
+  test('別のVaultへ移る前に、変えたばかりのものを送る', () async {
+    final (c, access) = await _device();
+    await c.enablePreferenceSync(useVault: false);
+    await c.setToday(_project, _key(0), true);
+    expect(access.shared(), isEmpty);
+    await c.activate(const VaultLocation('vault', 'テスト'));
+    expect(access.shared(), hasLength(1));
+  });
+
+  test('送っている間にそろえるのをやめたら、残りのまとまりは送らない', () async {
+    final (c, access) = await _device();
+    await c.setBasketLimit(30000);
+    await c.setToday(_project, _key(0), true);
+    access.hold = Completer();
+    final enabling = c.enablePreferenceSync(useVault: false);
+    await pumpEventQueue();
+    await c.disablePreferenceSync();
+    access.hold!.complete();
+    await enabling;
+    expect(c.preferenceSyncEnabled, isFalse);
+    // もう書き始めていた1件だけ。
+    expect(access.requests, hasLength(1));
+    expect(access.shared(), isEmpty);
+  });
+
+  test('アプリが自動で送った依頼のために、コピーを断らない', () async {
+    final (c, access) = await _device(fixtureFiles());
+    final rows = [
+      for (final i in c.repository!.projects[_project]!.nowItems)
+        if (!i.resolved) i.key,
+    ];
+    await c.enablePreferenceSync(useVault: false);
+    await c.reload();
+    await c.setToday(_project, rows[0], true);
+    await c.sendPreferences();
+    expect(access.shared(), hasLength(1));
+    expect(await c.context(_project), isNotEmpty);
+    // 確かめている間に送っても同じ。
+    await c.setToday(_project, rows[1], true);
+    access.delay = const Duration(milliseconds: 20);
+    final copied = c.context(_project);
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+    await c.sendPreferences();
+    expect(access.shared(), hasLength(2));
+    expect(await copied, isNotEmpty);
+    // ほかの依頼が増えていれば、これまでどおり、表示を新しくして確かめてもらう。
+    access.delay = Duration.zero;
+    final (other, elsewhere) = await _device();
+    await other.requestActions(unassignedScope, ['client-preferencesを調べる']);
+    final MapEntry(key: id, value: raw) = elsewhere.requests.entries.single;
+    access.files = {...access.files, 'Input/$id.md': raw};
+    await expectLater(
+      c.context(_project),
+      throwsA(
+        isA<StateError>().having(
+          (e) => e.message,
+          'message',
+          contains('Vaultに変更がありました'),
+        ),
+      ),
+    );
+    expect(await c.context(_project), isNotEmpty);
   });
 
   test('続けて送った依頼は、反映待ちでは1件に数える', () async {
@@ -1112,25 +1303,126 @@ void main() {
       expect(c.preferenceNotice, isNull);
     });
 
-    test('確かめられない間だけ、本人の操作も止めて「反映待ち」に出す', () async {
+    test('確かめられない間は「反映待ち」に出すが、本人の操作は止めず、確かめられたら自分で片付ける', () async {
       final first = _Access(nextVault(_seeds));
       await stopping(first);
       final access = first.stopped(first.after!)..unsure = true;
       final (c, _) = await _device(null, access);
       expect(c.pending.single.missing, isFalse);
-      await expectLater(
-        c.requestActions(unassignedScope, [mine]),
-        throwsA(isA<StateError>()),
+      expect(c.unconfirmed, isEmpty);
+      await c.sendPreferences();
+      expect(
+        c.preferenceNotice,
+        HubControllerPreferences.preferencesUnsureNotice,
       );
       access.unsure = false;
-      await c.reload();
-      expect(c.pending, isEmpty);
       await c.requestActions(unassignedScope, [mine]);
+      // 続きを送るときに、確かめ直す。
       await c.sendPreferences();
+      expect(c.pending, isEmpty);
+      expect(c.preferenceNotice, isNull);
       expect(access.shared(), hasLength(1));
+      expect(access.requests, hasLength(2));
     });
 
-    test('空き容量がなくて書けなかったら、本人の操作を止めず、次に読み直したときに送る', () async {
+    test('本人の操作を確かめられない間は、これまでどおり、新しい依頼も好みも送らない', () async {
+      final (c, access) = await _device();
+      await c.enablePreferenceSync(useVault: false);
+      access.unsure = true;
+      await c.requestActions(unassignedScope, [mine]);
+      await c.reload();
+      expect(c.unconfirmed, hasLength(1));
+      access.unsure = false;
+      await expectLater(
+        c.requestActions(unassignedScope, ['卵も買う']),
+        throwsA(isA<StateError>()),
+      );
+      await c.setToday(_project, _key(0), true);
+      await c.sendPreferences();
+      expect(access.shared(), isEmpty);
+      expect(
+        c.preferenceNotice,
+        HubControllerPreferences.preferencesPausedNotice,
+      );
+      await c.confirm(c.unconfirmed.single.operationId);
+      await c.sendPreferences();
+      expect(access.shared(), hasLength(1));
+      expect(c.preferenceNotice, isNull);
+    });
+
+    test('送り終える前に止まった依頼を取り消したら、送り直さない。その後に変えたものは送る', () async {
+      // 取り消したことを、端末の設定に残せたときも、残せずにアプリが終わったときも。
+      for (final kept in [true, false]) {
+        final first = _Access(nextVault(_seeds));
+        await stopping(first);
+        final access = first.stopped(first.after!);
+        var (c, _) = await _device(null, access);
+        access.stuck = !kept;
+        await c.withdrawRequest(c.reflection.waiting.single.id);
+        expect(access.shared(), isEmpty);
+        access.stuck = false;
+        if (!kept) (c, _) = await _device(null, access);
+        await c.sendPreferences();
+        expect(access.shared(), isEmpty, reason: '$kept');
+        expect(c.preferenceNotice, isNull);
+        expect(_picks(c), [0]);
+        // ほかのまとまりも、止まらない。
+        await c.setBasketLimit(30000);
+        await c.setToday(_project, _key(1), true);
+        await c.sendPreferences();
+        expect(access.shared('basket'), hasLength(1), reason: '$kept');
+        expect(
+          [for (final (_, s) in access.shared()) s['value']['picks'].length],
+          [2],
+        );
+      }
+    });
+
+    testWidgets('書けない間は、間をあけて自分で送り直す。読み込むたびには試さず、本人が変えたらすぐ送る', (t) async {
+      final access = _Access(nextVault(_seeds));
+      final (c, _) = await startToday(t, seeds: _seeds, access: access);
+      await c.enablePreferenceSync(useVault: false);
+      int tried() => access.states.entries
+          .where((e) => e.key.length == 41 && e.value.contains('discarded'))
+          .length;
+      access.full = true;
+      await c.setToday(_project, _key(0), true);
+      await t.pump(const Duration(seconds: 11));
+      expect(tried(), 1);
+      expect(
+        c.preferenceNotice,
+        HubControllerPreferences.preferencesUnsavedNotice,
+      );
+      // ほかの端末の変更が届くたびには、試さない。
+      for (var i = 0; i < 3; i++) {
+        access.files = {...access.files, '05_files/$i.txt': '$i'};
+        expect(await c.refreshQuietly(), isTrue);
+        await t.pump(const Duration(seconds: 5));
+      }
+      expect(tried(), 1);
+      // 1分、2分、4分と、間をあける。
+      await t.pump(const Duration(seconds: 50));
+      expect(tried(), 2);
+      await t.pump(const Duration(seconds: 110));
+      expect(tried(), 2);
+      await t.pump(const Duration(seconds: 15));
+      expect(tried(), 3);
+      // 本人が変えたら、待たずに送る。
+      await c.setToday(_project, _key(1), true);
+      await t.pump(const Duration(seconds: 11));
+      expect(tried(), 4);
+      // 書けるようになったら、変えなくても送る。
+      access.full = false;
+      await t.pump(const Duration(minutes: 9));
+      expect(access.shared(), hasLength(1));
+      expect(access.shared().single.$2['value']['picks'], hasLength(2));
+      expect(c.preferenceNotice, isNull);
+      await t.pump(const Duration(hours: 2));
+      expect(access.shared(), hasLength(1));
+      expect(tried(), 4);
+    });
+
+    test('空き容量がなくて書けなかったら、本人の操作を止めず、読み直したら、すぐに送る', () async {
       final (c, access) = await _device();
       await c.enablePreferenceSync(useVault: false);
       access.full = true;

@@ -56,7 +56,7 @@ Future<bool> showActionAdd(
     return false;
   }
   // 保存を確かめられていない操作があると、依頼は保存できない。書いてから断られないよう、画面を開く前に知らせる。
-  if (c.pending.isNotEmpty) {
+  if (c.unconfirmed.isNotEmpty) {
     notice(context, '保存できたか確かめていない操作があります。「反映待ち」で確かめてから足してください。');
     return false;
   }

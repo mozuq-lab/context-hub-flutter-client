@@ -206,6 +206,15 @@ extension HubControllerOtherRequests on HubController {
       }.entries) {
         await CaptureService(access, target).withdraw(operation, s.title);
         _tracked.remove(s.id);
+        if (s.sharing != null &&
+            _dropPreference(
+              target.identity,
+              s.id,
+              operation,
+              _requestBody(fresh.snapshot, s.id),
+            )) {
+          await _writeSettings().catchError((Object _) {});
+        }
         // 同じ操作をもう一度したときに、取り下げた操作IDを使い回さない（新しい依頼として保存する）。
         _reviewOperations.removeWhere((_, value) => value == operation);
       }
@@ -221,6 +230,15 @@ extension HubControllerOtherRequests on HubController {
       saving = false;
       if (!_disposed) await reload();
       _changed();
+    }
+  }
+
+  /// 依頼[requestId]のファイルの本文。ないか、読めなければnull。
+  static String? _requestBody(VaultSnapshot vault, String requestId) {
+    try {
+      return parseMarkdown(vault.files['Input/$requestId.md'] ?? '').body;
+    } catch (_) {
+      return null;
     }
   }
 

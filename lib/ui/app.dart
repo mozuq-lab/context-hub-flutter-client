@@ -673,12 +673,13 @@ class _HubShellState extends State<HubShell> {
             : null,
       ),
     if (c.captureWarning != null) NoticeBox(c.captureWarning!, error: true),
-    if (c.pending.isNotEmpty)
+    // 好みをそろえる依頼はアプリが自分で確かめ直すので、ここでは知らせない（「反映待ち」には出る）。
+    if (c.unconfirmed case final left when left.isNotEmpty)
       // 保存できていないと確かめられた操作は、確認を繰り返しても進まないので、破棄できることを伝える。
       NoticeBox(
-        c.pending.any((p) => p.missing)
-            ? '保存を確かめられていない操作が${c.pending.length}件あります（うち${c.pending.where((p) => p.missing).length}件は保存できていません）。「送ったものの一覧」で、確認するか破棄してください。それまで、一部の操作は保存できません。'
-            : '保存を確かめられていない操作が${c.pending.length}件あります。「送ったものの一覧」で、同じ操作をもう一度確かめられます。',
+        left.any((p) => p.missing)
+            ? '保存を確かめられていない操作が${left.length}件あります（うち${left.where((p) => p.missing).length}件は保存できていません）。「送ったものの一覧」で、確認するか破棄してください。それまで、一部の操作は保存できません。'
+            : '保存を確かめられていない操作が${left.length}件あります。「送ったものの一覧」で、同じ操作をもう一度確かめられます。',
         action: page == 'intake'
             ? null
             : (

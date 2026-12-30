@@ -237,7 +237,7 @@ extension HubControllerReviewRequests on HubController {
       repository = HubRepository(fresh);
       _changed();
       // 保存を確かめられていない操作が残っている間は、新しい依頼を重ねない（ほかの依頼と同じ）。
-      if (pending.isNotEmpty) {
+      if (unconfirmed.isNotEmpty) {
         throw StateError('保存できたか確かめていない操作があります。「反映待ち」で確かめてから依頼してください。');
       }
       final service = ReviewService(access, target), seen = <String>{};

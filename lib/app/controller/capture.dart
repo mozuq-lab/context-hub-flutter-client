@@ -36,7 +36,7 @@ extension HubControllerCapture on HubController {
     final draftId = draft.gitDraftId;
     if (draftId != null) {
       // 保存確認待ちの操作がある間は、同じ下書きから二重に入力を作らない。
-      if (pending.isNotEmpty) {
+      if (unconfirmed.isNotEmpty) {
         throw StateError('保存できたか確かめていない操作があります。「反映待ち」で確かめてから保存してください。');
       }
       final found = repository!.gitDrafts[draftId];
@@ -187,7 +187,7 @@ extension HubControllerCapture on HubController {
     _changed();
     try {
       // 結果不明の依頼が残っていると、同じチェーンへの訂正が届いているかを判断できない。
-      if (pending.isNotEmpty) {
+      if (unconfirmed.isNotEmpty) {
         throw StateError('保存できたか確かめていない操作があります。「反映待ち」で確かめてから編集してください。');
       }
       final fresh = await _readAll(target);
@@ -255,7 +255,7 @@ extension HubControllerCapture on HubController {
     _changed();
     try {
       // 結果不明の依頼が残っていると、同じメモの書き直しが重なっていないかを判断できない（続きの同じ操作は通す）。
-      if (pending.any((p) => p.operationId != operationId)) {
+      if (unconfirmed.any((p) => p.operationId != operationId)) {
         throw StateError('保存できたか確かめていない操作があります。「反映待ち」で確かめてから編集してください。');
       }
       final fresh = HubRepository(await _readAll(target));
@@ -501,7 +501,16 @@ extension HubControllerCapture on HubController {
     }
   }
 
-  /// [operation]が、好みや今日の3つをほかの端末とそろえる依頼か（破棄しても、アプリが次に送り直す）。
+  /// 保存できたか確かめていない操作のうち、本人が送ったもの。残っている間は、新しい依頼を重ねない。
+  ///
+  /// アプリが自動で送る「好みをそろえる」依頼は数えない（本人の操作とは関わらず、アプリが自分で確かめ直す）。「反映待ち」には、
+  /// どちらも出す（[pending]）。
+  List<CaptureResult> get unconfirmed => [
+    for (final p in pending)
+      if (!preferenceOperation(p.operationId)) p,
+  ];
+
+  /// [operation]が、好みや今日の3つをほかの端末とそろえる依頼か（破棄しても、アプリがあとで送り直す）。
   bool preferenceOperation(String operation) {
     final identity = location?.identity;
     if (identity == null) return false;
@@ -647,7 +656,7 @@ extension HubControllerCapture on HubController {
       repository = parsed;
       _changed();
       final key = '${target.identity}/${keyFor(parsed)}';
-      if (pending.isNotEmpty) {
+      if (unconfirmed.isNotEmpty) {
         throw StateError('保存できたか確かめていない操作があります。「反映待ち」で確かめてから依頼してください。');
       }
       final operation = _reviewOperations.putIfAbsent(

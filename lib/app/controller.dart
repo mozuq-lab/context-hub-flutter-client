@@ -41,7 +41,7 @@ import '../core/reflection.dart';
 
 import 'dart:math' show Random, min;
 
-import '../core/parser.dart' show clip, projectIdPattern;
+import '../core/parser.dart' show clip, parseMarkdown, projectIdPattern;
 import '../core/secrets.dart' show SecretPolicy;
 import '../ai/guided_services.dart';
 import '../app_version.dart';
@@ -293,6 +293,9 @@ class HubController extends ChangeNotifier {
 
   /// 送っている途中の好み。終わるとnull。
   Future<void>? _preferenceSending;
+
+  /// 好みを送れなかったときに、次に試すまでの間隔。送れていればnull。
+  Duration? _preferenceRetry;
   bool _todayReplaced = false;
 
   /// 送らなかった・送れなかったときの知らせ（ひな形の秘密情報らしい文字列など）。なければnull。
@@ -570,6 +573,15 @@ class HubController extends ChangeNotifier {
   /// [since]は、起動時の復元で始めた計測（[restore]）。起動して最初の読込の時間として残す。
   Future<void> activate(VaultLocation target, {Stopwatch? since}) async {
     _maySwitch();
+    final left = location?.identity;
+    if (left != null && left != target.identity && _unsent(left).isNotEmpty) {
+      // 変えたばかりの好みは、移る前に、いまのVaultで送る（移ると、次に開くまで、ほかの端末に届かない）。長くは待たせない。
+      await flushPreferences().timeout(
+        const Duration(seconds: 3),
+        onTimeout: () {},
+      );
+      _maySwitch();
+    }
     final epoch = ++_epoch;
     final watch = since ?? (Stopwatch()..start());
     LoadTiming? timing;
@@ -585,6 +597,7 @@ class HubController extends ChangeNotifier {
     captureWarning = null;
     // 好みの知らせは開いていたVaultのもの。切り替えたら持ち越さない。
     preferenceNotice = null;
+    _preferenceRetry = null;
     _todayReplaced = false;
     basket = const Basket();
     _basketFor = null;
@@ -686,6 +699,8 @@ class HubController extends ChangeNotifier {
     LoadTiming? timing;
     loading = true;
     error = null;
+    // 送れなくて間をあけている好みも、読み直したらすぐに送り直す。
+    _preferenceRetry = null;
     _changed();
     try {
       // 表示の更新では、変わっていないファイルを読み直さない。
@@ -742,6 +757,26 @@ class HubController extends ChangeNotifier {
     }
   }
 
+  /// コピーする内容が変わったかを見分ける、Vaultの内容の指紋。アプリが自動で送る、好みをそろえる依頼のファイルは除く（コピーする内容に
+  /// 関わらず、今日の3つを選んだ後のコピーなどを、変更があったとして断らないため）。
+  static String _copyFingerprint(VaultSnapshot vault) => VaultSnapshot({
+    for (final MapEntry(key: path, value: raw) in vault.files.entries)
+      if (!_sharesPreferences(path, raw)) path: raw,
+  }).fingerprint;
+
+  static bool _sharesPreferences(String path, String raw) {
+    if (!path.startsWith('Input/REQ-') || !raw.contains('client-preferences')) {
+      return false;
+    }
+    try {
+      final request = parseMarkdown(raw);
+      return request.meta['operation'] == 'client-preferences' &&
+          preferenceSharingOf(request.body) != null;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// コピーの直前に読み直し、表示中の内容と同じで、確認の間にも変わっていないVaultを返す。
   /// 変わっていれば表示を更新して止める（内容を確かめてからもう一度コピーしてもらう）。
   Future<HubRepository> _verifiedRepository() async {
@@ -757,7 +792,7 @@ class HubController extends ChangeNotifier {
     final parsed = HubRepository(fresh);
     repository = parsed;
     _changed();
-    if (old.snapshot.fingerprint != fresh.fingerprint) {
+    if (_copyFingerprint(old.snapshot) != _copyFingerprint(fresh)) {
       throw StateError('Vaultに変更がありました。表示を更新したので、内容を確認してからコピーしてください。');
     }
     // 列挙後に届いた採用・停止を、別の走査でもう一度照合する。
@@ -767,7 +802,7 @@ class HubController extends ChangeNotifier {
     // 確認の走査で注意が変わったときは、判断の前提が変わったので止める。
     if (!confirmed.recognized ||
         confirmed.warnings.join('\n') != fresh.warnings.join('\n') ||
-        fresh.fingerprint != confirmed.fingerprint) {
+        _copyFingerprint(fresh) != _copyFingerprint(confirmed)) {
       repository = HubRepository(confirmed);
       _changed();
       throw StateError('コピーを確かめている間に、同期された記録が変わりました。内容を確かめてから、もう一度コピーしてください。');

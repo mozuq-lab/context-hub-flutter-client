@@ -231,6 +231,37 @@ extension HubControllerPreferences on HubController {
     ops.isEmpty ? vault.remove('ops') : vault['ops'] = ops;
   }
 
+  /// 本人が取り消した、好みをそろえる依頼（受付ID[requestId]・操作ID[operation]・本文[body]）を、送り終えたものとして残す。この端末の好みは
+  /// 変えず、本人がまた変えるまで送らない。変わったらtrue（設定の保存が要る）。
+  bool _dropPreference(
+    String identity,
+    String requestId,
+    String operation,
+    String? body,
+  ) {
+    var changed = false;
+    for (final group in preferenceGroups) {
+      if (_preferenceOperation(identity, group)?.id != operation) continue;
+      changed = true;
+      // 送っている途中で止まったものは、まだ「送っていない変更」として残っている。同じ操作IDでは、もう送れない。
+      _setPreferenceOperation(identity, group, null);
+      final at = _preferenceTime(group, identity);
+      if (at != null &&
+          body != null &&
+          preferenceEntryOf(body, group)?.at.millisecondsSinceEpoch ==
+              at.millisecondsSinceEpoch) {
+        _setPreferenceState(
+          identity,
+          group,
+          at,
+          dirty: false,
+          sent: requestId,
+        );
+      }
+    }
+    return changed;
+  }
+
   static final _operationIdPattern = RegExp(
     r'^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$',
   );
@@ -287,30 +318,48 @@ extension HubControllerPreferences on HubController {
     );
   }
 
-  /// 送るのを待っている好みがあれば、待たずに送る（アプリを隠したときと、終えるとき。ほかの端末に届くように）。
+  /// 送れなかった好みを、間をあけて送り直す。1分から始めて、送れない間は倍にし、30分までにする（試すたびに、端末に操作の記録が
+  /// 1件増えるため）。本人が変えたとき・読み直したとき・隠したときは、間をあけずに送る。
+  void _retryPreferenceSend() {
+    final wait = _preferenceRetry ?? const Duration(minutes: 1),
+        next = wait * 2;
+    _preferenceRetry = next > _maxPreferenceRetry ? _maxPreferenceRetry : next;
+    _preferenceTimer?.cancel();
+    _preferenceTimer = Timer(
+      wait,
+      () => sendPreferences().catchError((Object _) {}),
+    );
+  }
+
+  static const _maxPreferenceRetry = Duration(minutes: 30);
+
+  /// まだ送っていない好みがあれば、待たずに送る（アプリを隠したときと、終えるとき。ほかの端末に届くように）。
   Future<void> flushPreferences() async {
     try {
       // 送っている間に変えたものは、送り終えたところで、また待っている。
       await _preferenceSending;
-      if (!(_preferenceTimer?.isActive ?? false)) return;
-      _preferenceTimer!.cancel();
+      if (_unsent(location?.identity).isEmpty) return;
+      _preferenceTimer?.cancel();
       await sendPreferences();
     } catch (_) {
-      // 送れなくても、変えたことは端末に残っていて、次に開いたときに送る。
+      // 送れなくても、変えたことは端末に残っていて、間をあけてまた送る。
     }
   }
 
-  /// 保存確認待ちの操作があって、好みを送るのを止めている間の案内と、送った依頼を保存できなかったときの案内。
+  /// 本人の操作が保存確認待ちで、好みを送るのを止めている間の案内と、送った依頼を保存できなかったとき・保存できたか確かめられなかった
+  /// ときの案内（どちらも、アプリが間をあけて続ける。[_retryPreferenceSend]）。
   static const preferencesPausedNotice =
           '保存できたか確かめていない操作があるため、好みをほかの端末とそろえるのを止めています。「反映待ち」で確かめ（保存できていなければ破棄）すると、続きを送ります。',
       preferencesUnsavedNotice =
-          'ほかの端末とそろえる依頼を、Vaultに保存できませんでした。アプリが次に読み直したときに、もう一度送ります。';
+          'ほかの端末とそろえる依頼を、Vaultに保存できませんでした。変えたことはこの端末に残っていて、少し間をあけて、もう一度送ります。',
+      preferencesUnsureNotice =
+          'ほかの端末とそろえる依頼を、Vaultに保存できたか確かめられませんでした。少し間をあけて、もう一度確かめます。';
 
-  /// 途中で止まった、好みや今日の3つをそろえる依頼を片付け、本人に確かめてもらう操作（[waiting]の残り）を返す。
+  /// 途中で止まった、好みや今日の3つをそろえる依頼を片付け、まだ確かめられていない操作（[waiting]の残り）を返す。
   ///
-  /// この依頼はアプリが自動で送る（隠したときなど、本人が見ていないところで止まる）ので、本人のほかの操作を止めない。中身は端末の設定に
-  /// あるので、依頼のファイルがないと確かめられたら、その操作は破棄し、次に送るときに新しい操作として作り直す。保存されていたら、次に
-  /// 送るときに、同じ操作として送り終えたことにする。
+  /// この依頼はアプリが自動で送る（隠したときなど、本人が見ていないところで止まる）ので、本人のほかの操作を止めない（[unconfirmed]）。
+  /// 中身は端末の設定にあるので、依頼のファイルがないと確かめられたら、その操作は破棄し、次に送るときに新しい操作として作り直す。
+  /// 保存されていたら、次に送るときに、同じ操作として送り終えたことにする。
   Future<List<CaptureResult>> _settlePreferences(
     CaptureService service,
     List<CaptureResult> waiting,
@@ -325,7 +374,7 @@ extension HubControllerPreferences on HubController {
           }
           if ((await service.confirm(w.operationId)).saved) continue;
         } catch (_) {
-          // 片付けられなければ、ほかの操作と同じように確かめてもらう。
+          // 片付けられなければ「反映待ち」に出し、次に送るときに、また確かめる。
         }
       }
       left.add(w);
@@ -351,15 +400,21 @@ extension HubControllerPreferences on HubController {
     // 送るものがなければ、操作の記録も読まない（再読込のたびに呼ばれるため）。
     // 止めていた知らせは、送るものがなくなった（ほかの端末の新しい版を取り込んだなど）ら外す。
     if (_unsent(identity).isEmpty) {
+      _preferenceRetry = null;
       if (const [
         preferencesPausedNotice,
         preferencesUnsavedNotice,
+        preferencesUnsureNotice,
       ].contains(preferenceNotice)) {
         preferenceNotice = null;
       }
       return;
     }
-    bool still() => !_disposed && location?.identity == identity;
+    // 送っている間に、別のVaultへ移ったか、そろえるのをやめたら、そこで終える。
+    bool still() =>
+        !_disposed && location?.identity == identity && preferenceSyncEnabled;
+    // 送れなかった（間をあけて送り直す）か。途中で投げられたときも、送れなかったことになる。
+    var failed = true;
     final notices = <String>[],
         tried = {
           for (final g in _unsent(identity)) g: _preferenceTime(g, identity),
@@ -373,11 +428,22 @@ extension HubControllerPreferences on HubController {
         await service.pending(),
       );
       if (!still()) return;
+      // 片付いた依頼は、「反映待ち」からも外す。
+      pending = [
+        for (final p in pending)
+          if (!preferenceOperation(p.operationId) ||
+              waiting.any((w) => w.operationId == p.operationId))
+            p,
+      ];
       if (waiting.isNotEmpty) {
         // 止めている間は、そろえていないことを好みの画面で伝える（黙って止めない）。
-        preferenceNotice = preferencesPausedNotice;
+        preferenceNotice =
+            waiting.every((w) => preferenceOperation(w.operationId))
+            ? preferencesUnsureNotice
+            : preferencesPausedNotice;
         return;
       }
+      var stuck = false;
       for (final group in tried.keys) {
         final at = _preferenceTime(group, identity) ?? _stamp(identity, group);
         Map<String, Object?>? value;
@@ -401,7 +467,10 @@ extension HubControllerPreferences on HubController {
           case 'templates':
             final list = await templates.list();
             if (!still()) return;
-            if (templates.unreadable) continue;
+            if (templates.unreadable) {
+              stuck = true;
+              continue;
+            }
             final policy = repo.secretPolicy.usable
                 ? repo.secretPolicy
                 : SecretPolicy.builtin;
@@ -426,7 +495,10 @@ extension HubControllerPreferences on HubController {
               ],
             };
         }
-        if (value == null) continue;
+        if (value == null) {
+          stuck = true;
+          continue;
+        }
         final payload = encodePreferencesPayload(_deviceName, {
           group: (at: at, value: value),
         });
@@ -446,6 +518,17 @@ extension HubControllerPreferences on HubController {
             kept.hash == hash &&
             await service.journalState(kept.id) != null;
         if (!still()) return;
+        if (reuse) {
+          // 送っている途中で止まり、本人が取り消した依頼は、送り直さない（取り消したことを、設定に残せずに終わったとき）。
+          final dropped = (await service.withdrawn())
+              .where((w) => w.operationId == kept.id)
+              .firstOrNull;
+          if (!still()) return;
+          if (dropped != null) {
+            _dropPreference(identity, dropped.requestId, kept.id, payload);
+            continue;
+          }
+        }
         final operation = reuse ? kept.id : const Uuid().v4();
         if (!reuse) {
           _setPreferenceOperation(identity, group, (id: operation, hash: hash));
@@ -453,6 +536,7 @@ extension HubControllerPreferences on HubController {
             await _writeSettings();
           } catch (_) {
             _setPreferenceOperation(identity, group, kept);
+            stuck = true;
             continue;
           }
           if (!still()) return;
@@ -470,8 +554,9 @@ extension HubControllerPreferences on HubController {
             ...left,
           ];
           notices.add(
-            left.isEmpty ? preferencesUnsavedNotice : preferencesPausedNotice,
+            left.isEmpty ? preferencesUnsavedNotice : preferencesUnsureNotice,
           );
+          stuck = true;
           break;
         }
         _setPreferenceOperation(identity, group, null);
@@ -487,18 +572,23 @@ extension HubControllerPreferences on HubController {
         }
       }
       preferenceNotice = notices.isEmpty ? null : notices.join('\n');
+      failed = stuck;
+      if (!failed) _preferenceRetry = null;
       try {
         await _writeSettings();
       } catch (_) {}
     } finally {
-      // 送っている間に本人がまた変えたものは、続けて送る。
-      if (still() &&
-          _unsent(identity).any(
-            (g) =>
-                !tried.containsKey(g) ||
-                tried[g] != _preferenceTime(g, identity),
-          )) {
-        _schedulePreferenceSend();
+      if (still()) {
+        final left = _unsent(identity);
+        if (left.any(
+          (g) =>
+              !tried.containsKey(g) || tried[g] != _preferenceTime(g, identity),
+        )) {
+          // 送っている間に本人がまた変えたものは、続けて送る。
+          _schedulePreferenceSend();
+        } else if (failed && left.isNotEmpty) {
+          _retryPreferenceSend();
+        }
       }
       _changed();
     }
@@ -560,12 +650,7 @@ extension HubControllerPreferences on HubController {
     final plan = await preferencePlan(useVault: useVault);
     if (location?.identity != target.identity) return;
     _preferenceSync['vaults'] = vaults;
-    for (final group in plan.taken) {
-      final shared = repository?.sharedPreferences[group];
-      if (shared != null) {
-        await _applySharedPreference(target.identity, group, shared);
-      }
-    }
+    // 送るほうに、先に印を付ける（取り込むのを待つ間に自動の読込が割り込んで、Vaultにあるもので上書きしないように）。
     for (final group in plan.sent) {
       _setPreferenceState(
         target.identity,
@@ -573,6 +658,12 @@ extension HubControllerPreferences on HubController {
         _stamp(target.identity, group),
         dirty: true,
       );
+    }
+    for (final group in plan.taken) {
+      final shared = repository?.sharedPreferences[group];
+      if (shared != null) {
+        await _applySharedPreference(target.identity, group, shared);
+      }
     }
     // 本人が選んでそろえたので、入れ替わったことは知らせない。
     _todayReplaced = false;
@@ -594,7 +685,8 @@ extension HubControllerPreferences on HubController {
   /// 読み込んだVaultの好みと、この端末の版を比べる。
   /// - 自分が送った版が記録されていれば、記録の日時を持っている版の日時にする（取り込み直さない）。
   /// - この端末の版より新しい版は取り込む（まだ送っていない変更より新しくても、後の変更が勝つ）。送った版の日時は、本体が受け取った
-  ///   時刻より後にはならない（時計の進んだ端末でも、その後にほかの端末で変えたものを取り込む）。本体が記録しなかった版は、負けている。
+  ///   時刻より後にはならない（時計の進んだ端末でも、その後にほかの端末で変えたものを取り込む）。本体が記録しなかった版は、同じ日時か、
+  ///   それより新しい版に負けている（受け取ったことの記録だけが先に届いている間は、それより古い版に戻さない）。
   /// - 送った依頼が断られていれば、理由を知らせる。
   Future<void> _syncPreferences() async {
     final repo = repository, identity = location?.identity;
@@ -625,11 +717,11 @@ extension HubControllerPreferences on HubController {
         }
         continue;
       }
-      if (request?.received case (:final at, :final groups)? when !dirty) {
+      if (request?.received case (:final at, :final groups)?
+          when !dirty && local != null) {
+        if (at != null && at.isBefore(local)) local = at;
         if (!groups.contains(group)) {
-          local = null;
-        } else if (at != null && local != null && at.isBefore(local)) {
-          local = at;
+          local = local.subtract(const Duration(milliseconds: 1));
         }
       }
       if (local != null && !shared.updatedAt.isAfter(local)) continue;
@@ -649,7 +741,11 @@ extension HubControllerPreferences on HubController {
         await _writeSettings();
       } catch (_) {}
     }
-    if (_unsent(identity).isNotEmpty) _schedulePreferenceSend();
+    // 送れなくて間をあけている間は、読み込むたびには試さない。
+    if (_unsent(identity).isNotEmpty &&
+        !(_preferenceRetry != null && (_preferenceTimer?.isActive ?? false))) {
+      _schedulePreferenceSend();
+    }
   }
 
   Future<void> _applySharedPreference(

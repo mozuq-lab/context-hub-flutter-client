@@ -580,13 +580,19 @@ void main() {
       containsPair('id', waiting.operationId),
     );
     expect(c.preferenceOperation(waiting.operationId), isTrue);
-    // 止めていることを、好みの画面で伝える。
-    expect(c.preferenceNotice, contains('止めています'));
+    // 確かめられていないことを、好みの画面で伝える。
+    expect(
+      c.preferenceNotice,
+      HubControllerPreferences.preferencesUnsureNotice,
+    );
     // 保存確認待ちの間は、同じまとまりもほかのまとまりも送らない（依頼と操作の記録を増やさない）。
     await c.setPinned('context-hub', true);
     await c.sendPreferences();
     await c.sendPreferences();
-    expect(c.preferenceNotice, contains('止めています'));
+    expect(
+      c.preferenceNotice,
+      HubControllerPreferences.preferencesUnsureNotice,
+    );
     expect(access.requests.length, sent + 1);
     final journals = access.states.keys.where((n) => n.length == 41).length;
     expect(journals, sent + 1);

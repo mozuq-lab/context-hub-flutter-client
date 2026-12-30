@@ -176,8 +176,8 @@ class TodayFocus {
   /// 1日を締めたときに「明日も」と残した項目のキー（[picks]にあるものだけ）。
   final Set<String> keep;
 
-  /// ほかの端末で決めた選択を受け取ったままで、この端末ではまだ何も変えていないか。[keep]は端末の間で送らないので、
-  /// その日が締めてあれば、残っているものは「明日も」と答えたものとして扱う（[keepAll]）。
+  /// ほかの端末で決めた選択を受け取ったままで、この端末ではまだ何も変えていないか（日付が変わって残りになっただけなら、そのまま）。
+  /// [keep]は端末の間で送らないので、その日が締めてあれば、残っているものは「明日も」と答えたものとして扱う（[keepAll]）。
   final bool elsewhere;
 
   bool get isEmpty => picks.isEmpty && carry.isEmpty;
@@ -229,7 +229,8 @@ class TodayFocus {
   }
 
   /// 選んでいるものを、どれも「明日も」と残したことにする。
-  TodayFocus keepAll() => _with(keep: {for (final p in picks) p.itemKey});
+  TodayFocus keepAll() =>
+      _with(keep: {for (final p in picks) p.itemKey}, elsewhere: elsewhere);
 
   /// ほかの端末とそろえる形。
   SharedToday get shared => (
@@ -326,6 +327,7 @@ class TodayFocus {
         for (final p in left)
           if (!keep.contains(p.itemKey)) p,
       ].take(todayCarryMax).toList(),
+      elsewhere: elsewhere,
     );
   }
 
@@ -358,10 +360,12 @@ class TodayFocus {
     );
   }
 
+  /// この端末で変えた選択（[elsewhere]は、渡さなければ外れる）。
   TodayFocus _with({
     List<TodayPick>? picks,
     List<TodayPick>? carry,
     Set<String>? keep,
+    bool elsewhere = false,
   }) {
     final chosen = picks ?? this.picks;
     return TodayFocus(
@@ -373,6 +377,7 @@ class TodayFocus {
         for (final p in chosen)
           if ((keep ?? this.keep).contains(p.itemKey)) p.itemKey,
       },
+      elsewhere: elsewhere,
     );
   }
 
@@ -400,13 +405,14 @@ class TodayFocus {
 
   /// 締めを取り消したときに、締める前（[before]）に選んでいたものへ戻す。締めた後に選んだものは、入るだけうしろに残す。
   /// 日付が変わっていたら、何もしない（前の日の残りとして、もう聞いている）。締める前が分からない（null。アプリを開き直した後など）
-  /// ときは、「明日も」と残したことだけを消す。
+  /// ときと、締めた後にほかの端末で選び直したものを受け取っているとき（[elsewhere]）は、「明日も」と残したことだけを消す（後から
+  /// 選んだ3つを、締める前のものに戻さない）。
   TodayFocus reopen(
     TodayFocus? before, {
     bool Function(TodayPick) open = _all,
   }) {
-    if (before == null) return _with(keep: const {});
-    if (before.date != date) return this;
+    if (before != null && before.date != date) return this;
+    if (before == null || elsewhere) return _with(keep: const {});
     return before._fill(
       picks.where(
         // 締めるときに「明日も」と答えて移した前の日の残りは、残りに戻す。

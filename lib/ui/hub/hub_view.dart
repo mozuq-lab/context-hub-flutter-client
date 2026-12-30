@@ -394,7 +394,7 @@ class HubViewState extends State<HubView> {
       } finally {
         _inTurn--;
         if (saved.isEmpty && !(mounted && same())) {
-          sending && same() && c.pending.isNotEmpty
+          sending && same() && c.unconfirmed.isNotEmpty
               ? _unsure = true
               : _unsent++;
         }

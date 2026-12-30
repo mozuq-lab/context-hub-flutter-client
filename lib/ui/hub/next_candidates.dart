@@ -241,7 +241,7 @@ extension HubNextCandidates on HubViewState {
     );
 
     if (edit || !validActionText(text)) return inDialog();
-    if (c.pending.isNotEmpty) {
+    if (c.unconfirmed.isNotEmpty) {
       notice(context, '保存できたか確かめていない操作があります。「反映待ち」で確かめてからやり直してください。');
       return false;
     }
