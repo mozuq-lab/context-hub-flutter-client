@@ -374,6 +374,29 @@ void main() {
     expect(outbox(id1).existsSync(), isFalse);
   });
 
+  test('窓口が消した後に端末へ書けなくても、取り下げた依頼を送り直さない', () async {
+    final at = await connect();
+    await access.readSnapshot(at);
+    await access.writeRequest(at, id1, '依頼');
+    await settle();
+    await access.refreshSnapshot(at, await access.readSnapshot(at));
+    // 写しの置き場をふさいで、窓口が消した後の書き込みだけを失敗させる。
+    final mirror = File('${outbox(id1).parent.parent.path}/mirror.json');
+    final kept = mirror.readAsStringSync();
+    mirror.deleteSync();
+    Directory('${mirror.path}/x').createSync(recursive: true);
+    await expectLater(
+      access.withdrawRequest(at, id1, digest('依頼')),
+      throwsA(anything),
+    );
+    Directory(mirror.path).deleteSync(recursive: true);
+    mirror.writeAsStringSync(kept);
+    access = open();
+    await access.refreshSnapshot(at, await access.readSnapshot(at));
+    expect(hub.files, isNot(contains('Input/$id1.md')));
+    expect(await access.readRequest(at, id1), isNull);
+  });
+
   test('反映待ちのメモの編集で、前の依頼の取り下げの返事が届かなくても、書き直した方は残る', () async {
     hub = FakeHub(fixtureFiles());
     access = open();

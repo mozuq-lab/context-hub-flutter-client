@@ -689,12 +689,19 @@ class RemoteVaultAccess extends NativeVaultAccess implements RemoteVault {
       unsent.withdrawing = true;
       try {
         await files.write(session.outbox(requestId), unsent.encode());
-        session.unsent[requestId] = unsent;
+      } catch (error) {
+        unsent.withdrawing = false;
+        _failed(session, error);
+        rethrow;
+      }
+      session.unsent[requestId] = unsent;
+      try {
         return await _finishWithdraw(session, await _apiFor(session), unsent);
       } catch (error) {
         _failed(session, error);
-        // 窓口が何もしていないと分かっていれば、取り下げる前の状態へ戻す。
-        if (error is! HubApiException || !error.failure.maybeDone) {
+        // 窓口が何もしていないと分かっているときだけ、取り下げる前の状態へ戻す
+        // （窓口が消した後に端末へ書けなかったときに戻すと、消えた依頼を送り直してしまう）。
+        if (error is HubApiException && !error.failure.maybeDone) {
           await _keep(session, unsent);
         }
         rethrow;
