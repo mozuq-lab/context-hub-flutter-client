@@ -10,6 +10,7 @@ import 'package:context_hub_client/storage/capture_service.dart';
 
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 import 'milestones_revisits_test.dart' show ulidId, withoutOperations;
 import 'unassigned_proposals_test.dart' show sample;
 import 'widget_test.dart' show MemoryUIAccess;
@@ -163,9 +164,10 @@ void main() {
     await sample(t, a, files);
     await t.tap(find.byKey(const Key('project-context-hub')).first);
     await t.pumpAndSettle();
-    expect(find.text('キーワードの候補: Syncthing・受付'), findsOneWidget);
-    await t.tap(find.byKey(const Key('project-keyword-hints')));
-    await t.pumpAndSettle();
+    await openProjectMore(t);
+    expect(find.text('キーワードの候補が2件あります'), findsOneWidget);
+    expect(find.text('Syncthing・受付'), findsOneWidget);
+    await tapShown(t, find.byKey(const Key('project-keyword-hints')));
     expect(find.text('キーワードの候補'), findsOneWidget);
     expect(find.text('Syncthing（メモ4件）'), findsOneWidget);
     expect(find.text('受付（メモ3件・ほかのプロジェクト1件）'), findsOneWidget);
@@ -213,8 +215,8 @@ void main() {
     await sample(t, a, files);
     await t.tap(find.byKey(const Key('project-context-hub')).first);
     await t.pumpAndSettle();
-    await t.tap(find.byKey(const Key('project-keyword-hints')));
-    await t.pumpAndSettle();
+    await openProjectMore(t);
+    await tapShown(t, find.byKey(const Key('project-keyword-hints')));
     expect(find.byKey(const Key('keyword-hint-add-syncthing')), findsOneWidget);
     expect(
       find.byKey(const Key('keyword-hint-dismiss-syncthing')),

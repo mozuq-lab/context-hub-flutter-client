@@ -169,9 +169,7 @@ extension HubProjectPage on HubViewState {
     final look = HubLook.of(context),
         wide = frame.wide,
         size = look.touch ? 48.0 : look.iconBox + 0.0,
-        style = wide
-            ? look.headingStyle
-            : look.sectionStyle(look.title + 2),
+        style = wide ? look.headingStyle : look.sectionStyle(look.title + 2),
         line =
             MediaQuery.textScalerOf(context).scale(style.fontSize!) *
             style.height!,
@@ -419,13 +417,16 @@ extension HubProjectPage on HubViewState {
             ? 0
             : now.difference(project.lastActivityAt!).inDays;
     return [
-      if (project.nowConflict case final conflict?) _conflict(project, conflict),
+      if (project.nowConflict case final conflict?)
+        _conflict(project, conflict),
       if (into != null)
         HubNote(
           key: const Key('project-merged'),
           children: [
             say('「${into.title}」に統合済みです。'),
-            small('このプロジェクトを指定したメモ・完了・日付は、統合先のものとして読みます。現在地と次の一手は、統合先で確認してください。'),
+            small(
+              'このプロジェクトを指定したメモ・完了・日付は、統合先のものとして読みます。現在地と次の一手は、統合先で確認してください。',
+            ),
             actions([
               FilledButton(
                 key: const Key('project-merge-target'),
@@ -504,10 +505,7 @@ extension HubProjectPage on HubViewState {
           key: const Key('project-changes'),
           children: [
             say(
-              '前回見てから、${[
-                if (changes.added.isNotEmpty) '新しい項目が${changes.added.length}件',
-                if (changes.removed.isNotEmpty) '外れた項目が${changes.removed.length}件',
-              ].join('、')}あります。',
+              '前回見てから、${[if (changes.added.isNotEmpty) '新しい項目が${changes.added.length}件', if (changes.removed.isNotEmpty) '外れた項目が${changes.removed.length}件'].join('、')}あります。',
             ),
             for (final item in changes.removed.take(5))
               small(
@@ -532,18 +530,14 @@ extension HubProjectPage on HubViewState {
         entry = repo.pausedEntryOf(project.id),
         on = entry?.resumeOn,
         at = DateTime.tryParse(closing?.changedAt ?? ''),
-        waiting =
-            repo.somedayReviewRequestIdFor('project', project.id) != null,
-        // 日を決められるのは、対応した本体で休んでいるときだけ。
-        dated =
+        waiting = repo.somedayReviewRequestIdFor('project', project.id) != null,
+            // 日を決められるのは、対応した本体で休んでいるときだけ。
+            dated =
             entry != null && (on != null || repo.intakeFeatures.projectResume);
     return HubNote(
       key: const Key('project-resting'),
       children: [
-        PhraseText(
-          paused ? '休んでいます。' : '終わったプロジェクトです。',
-          style: look.bodyStyle,
-        ),
+        PhraseText(paused ? '休んでいます。' : '終わったプロジェクトです。', style: look.bodyStyle),
         // 休みや終わりにしたときに、自分で残したひとこと（また始めるときの手がかりなど）。
         if (closing != null)
           Padding(
@@ -552,10 +546,7 @@ extension HubProjectPage on HubViewState {
               key: const Key('project-status-note'),
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SelectablePhrase(
-                  closing.note,
-                  style: look.ownStyle(look.row),
-                ),
+                SelectablePhrase(closing.note, style: look.ownStyle(look.row)),
                 Text(
                   [
                     statusNoteLabels[closing.status]!,
@@ -639,8 +630,7 @@ extension HubProjectPage on HubViewState {
               : '手で変えた行${conflict.comparedWithGenerated ? '' : '（最新のAIの版との違いです。AIの側で変わったところも含みます）'}:',
           style: look.noteStyle.copyWith(color: look.ink),
         ),
-        for (final line in lines.take(shown))
-          Text(line, style: look.noteStyle),
+        for (final line in lines.take(shown)) Text(line, style: look.noteStyle),
         if (lines.length > shown)
           Text('ほか${lines.length - shown}行', style: look.noteStyle),
         const SizedBox(height: 10),
@@ -696,9 +686,7 @@ extension HubProjectPage on HubViewState {
       if (rows.isEmpty)
         nextInset(
           PhraseText(
-            project.generatedAt == null
-                ? 'まだAIが読み取っていません。'
-                : 'いまは、ありません。',
+            project.generatedAt == null ? 'まだAIが読み取っていません。' : 'いまは、ありません。',
             style: look.bodyStyle.copyWith(color: look.sub),
           ),
         ),
@@ -709,8 +697,7 @@ extension HubProjectPage on HubViewState {
         limit: rows.length > 7 ? 5 : null,
         line: (row, _) => nextRow(row, view, project: false),
       ),
-      if (adds)
-        quickAddField(hint: '次の一手を足す', project: project),
+      if (adds) quickAddField(hint: '次の一手を足す', project: project),
       ?foldRows(
         view,
         'project-later',
@@ -756,11 +743,7 @@ extension HubProjectPage on HubViewState {
         adds = !project.merged && repo.intakeFeatures.actionQuestions;
     return screenPart(name, [
       nextInset(
-        HubSection(
-          title,
-          key: const Key(name),
-          count: left == 0 ? null : left,
-        ),
+        HubSection(title, key: const Key(name), count: left == 0 ? null : left),
       ),
       if (rows.isEmpty)
         nextInset(

@@ -256,12 +256,7 @@ class ConfirmGroups {
   late final List<ReviewCandidate> policies = repo.review.undecidedPolicies;
 
   /// 「次の一手」の並び（絞り込みなし）。
-  late final NextList next = nextListOf(
-    repo,
-    now: now,
-    picked: picked,
-    of: of,
-  );
+  late final NextList next = nextListOf(repo, now: now, picked: picked, of: of);
   List<NextRow> get candidates => next.candidates;
 
   /// 「まだ決めていないこと」の行の並び（絞り込みなし）。

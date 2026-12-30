@@ -141,10 +141,7 @@ extension HubProjectClosed on HubViewState {
     return [
       if (resolved.isNotEmpty)
         _fold(_resolved, '片付けたこと', resolved.length, [
-          ...cutList(_resolved, '片付けたこと', resolved, limit: _shown, (
-            item,
-            i,
-          ) {
+          ...cutList(_resolved, '片付けたこと', resolved, limit: _shown, (item, i) {
             return back(
               item.shown,
               [
@@ -186,23 +183,19 @@ extension HubProjectClosed on HubViewState {
     return [for (final (_, item) in all) item];
   }
 
-  Widget _fold(
-    String name,
-    String title,
-    int count,
-    List<Widget> children,
-  ) => HubFold(
-    title,
-    key: ValueKey('part-$name'),
-    tapKey: Key(name),
-    focusNode: nextLine(name),
-    note: '$count件',
-    open: nextOpened.contains('$name-open'),
-    onChanged: (open) => refresh(
-      () => open
-          ? nextOpened.add('$name-open')
-          : nextOpened.removeAll({'$name-open', name}),
-    ),
-    children: children,
-  );
+  Widget _fold(String name, String title, int count, List<Widget> children) =>
+      HubFold(
+        title,
+        key: ValueKey('part-$name'),
+        tapKey: Key(name),
+        focusNode: nextLine(name),
+        note: '$count件',
+        open: nextOpened.contains('$name-open'),
+        onChanged: (open) => refresh(
+          () => open
+              ? nextOpened.add('$name-open')
+              : nextOpened.removeAll({'$name-open', name}),
+        ),
+        children: children,
+      );
 }

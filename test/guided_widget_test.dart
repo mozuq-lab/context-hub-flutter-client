@@ -214,6 +214,7 @@ void main() {
     secrets.value = 'sk-ant-test-key-0000000000';
     await tester.tap(find.byKey(const Key('project-context-hub')).first);
     await tester.pumpAndSettle();
+    await openProjectMore(tester);
     await tapKey(tester, 'project-guided');
     final dropdown = find.byKey(const Key('guided-project'));
     expect(

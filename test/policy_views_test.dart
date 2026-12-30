@@ -275,7 +275,8 @@ void main() {
       const Key('project-policies'),
       skipOffstage: false,
     );
-    expect(t.widget<Text>(heading).data, '方針');
+    expect(t.widget<HubSection>(heading).title, 'いま有効な方針');
+    expect(t.widget<HubSection>(heading).count, isNull);
     expect(
       find.text(ActivePolicies.unreadPoliciesMessage, skipOffstage: false),
       findsOneWidget,
@@ -357,13 +358,14 @@ void main() {
           const Key('project-policies'),
           skipOffstage: false,
         ),
-        row = find.byKey(Key('policy-${own.id}'));
+        row = find.byKey(Key('active-policy-${own.id}'));
     // 画面の下のほうにあるので、見える位置まで送る。
     await t.ensureVisible(
-      find.byKey(Key('policy-${own.id}'), skipOffstage: false),
+      find.byKey(Key('active-policy-${own.id}'), skipOffstage: false),
     );
     await t.pumpAndSettle();
-    expect(t.widget<Text>(heading).data, '方針（1件）');
+    expect(t.widget<HubSection>(heading).title, 'いま有効な方針');
+    expect(t.widget<HubSection>(heading).count, 1);
     expect(
       find.textContaining('すべてのメモに使う方針（1件）', skipOffstage: false),
       findsOneWidget,

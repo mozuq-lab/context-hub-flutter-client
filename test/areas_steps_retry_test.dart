@@ -11,6 +11,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'capture_test.dart' show TempAccess, location;
+import 'package:context_hub_client/ui/look/buttons.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
 import 'recurring_ask_preferences_test.dart' show openMore;
@@ -477,7 +478,7 @@ void main() {
     });
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.text('手順を依頼済み（反映待ち）'), findsOneWidget);
+    expect(find.text('手順は、まだ反映されていません。'), findsOneWidget);
     await openMore(tester, short);
     expect(find.byKey(Key('steps-$short')), findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -494,9 +495,8 @@ void main() {
     );
     await c.reload();
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(Key('steps-next-$short')));
-    await tester.tap(find.byKey(Key('steps-next-$short')));
-    await tester.pumpAndSettle();
+    await openNextRow(tester, short);
+    await tapShown(tester, find.byKey(Key('steps-next-$short')));
     final next = parseMarkdown(access.requests.values.single).meta;
     expect(next['steps'], {'items': plan, 'done': 2});
     expect(next['expected'], {'items': plan, 'done': 1});
@@ -551,9 +551,11 @@ void main() {
 
     await tester.tap(find.byKey(const Key('project-$projectId')).first);
     await tester.pumpAndSettle();
-    expect(find.text('領域: 未設定'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('project-area-edit')));
-    await tester.pumpAndSettle();
+    await openProjectMore(tester);
+    HubLine area() =>
+        tester.widget<HubLine>(find.byKey(const Key('project-area-edit')));
+    expect((area().title, area().note), ('領域', 'なし'));
+    await tapShown(tester, find.byKey(const Key('project-area-edit')));
     expect(find.byKey(const Key('area-dialog')), findsOneWidget);
     // 今のプロジェクトに付いている領域を選べる。
     await tester.tap(find.byKey(const Key('area-choice-家')));
@@ -577,10 +579,7 @@ void main() {
     });
     await c.reload();
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<TextButton>(find.byKey(const Key('project-area-edit'))).onPressed,
-      isNull,
-    );
+    expect(area().onPressed, isNull);
 
     // 領域の一覧を編集すると、Vaultの好みとして依頼する。
     access.requests.clear();

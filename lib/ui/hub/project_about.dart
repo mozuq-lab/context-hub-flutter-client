@@ -229,12 +229,7 @@ extension HubProjectAbout on HubViewState {
                   : () => showGuided(context, c, project: project.id),
             ),
           if (project.nowRecordId case final id?)
-            _line(
-              'now',
-              'まとめの本文と、もとの記録',
-              ruled: true,
-              () => open(id),
-            ),
+            _line('now', 'まとめの本文と、もとの記録', ruled: true, () => open(id)),
           if (project.notes.trim().isNotEmpty) _notes(project),
         ]),
         // 手で書いた統合先が見つからない・循環している定義は、直すまで統合を依頼できない（本体が断る）。

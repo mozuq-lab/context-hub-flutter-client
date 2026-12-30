@@ -139,6 +139,24 @@ class HubRow extends StatefulWidget {
   State<HubRow> createState() => _HubRowState();
 }
 
+/// 前に見てから増えたことを示す印。
+class FreshMark extends StatelessWidget {
+  const FreshMark({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final look = HubLook.of(context);
+    return Text(
+      'NEW',
+      key: const Key('new-entry'),
+      style: look.noteStyle.copyWith(
+        color: look.acc,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+  }
+}
+
 class _HubRowState extends State<HubRow> {
   bool hovered = false, inside = false;
 
@@ -181,15 +199,7 @@ class _HubRowState extends State<HubRow> {
     final reserve = below && w.quick != null && !look.touch;
     // 文の下に、小さく添えるもの。
     final small = [
-      if (w.fresh)
-        Text(
-          'NEW',
-          key: const Key('new-entry'),
-          style: look.noteStyle.copyWith(
-            color: look.acc,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+      if (w.fresh) const FreshMark(),
       if (w.picked)
         Row(
           mainAxisSize: MainAxisSize.min,

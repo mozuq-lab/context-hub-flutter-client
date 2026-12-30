@@ -420,13 +420,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('project-side-app')).last);
     await tester.pumpAndSettle();
-    expect(find.text('ピン留め'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('project-pin')));
-    await tester.pumpAndSettle();
+    await openProjectMore(tester);
+    expect(find.text('ピン留めする'), findsOneWidget);
+    await tapShown(tester, find.byKey(const Key('project-pin')));
     expect(find.text('ピン留めを外す'), findsOneWidget);
     expect(c.pinnedProjectIds, ['side-app']);
-    await tester.tap(find.byKey(const Key('project-pin')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('project-pin')));
     expect(c.pinnedProjectIds, isEmpty);
     expect(tester.takeException(), isNull);
   });

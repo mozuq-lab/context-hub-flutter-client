@@ -8,6 +8,8 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/hub/hub_view.dart';
+import 'package:context_hub_client/ui/hub/item_action_list.dart';
 import 'package:context_hub_client/ui/notice.dart';
 import 'package:context_hub_client/ui/undo.dart';
 import 'package:flutter/material.dart';
@@ -531,9 +533,17 @@ void main() {
   testWidgets('続けて選ぶ操作の一覧からも、直前の依頼を取り消せる', (tester) async {
     await start(tester);
     await c.keepItemOpsOpen(true);
-    // 「次の一手」では右の欄を開いたまま続けて選べるので、操作の一覧はプロジェクトの画面で確かめる。
-    await tap(tester, find.byKey(const Key('project-$projectId')).last);
-    await openMore(tester, _next);
+    // 操作の一覧は、行の「…」（いまは週次レビューの行にある）から開く。ここでは、いまの画面の行の横に開く。
+    unawaited(
+      tester
+          .state<HubViewState>(find.byType(HubView))
+          .openItemActions(
+            tester.element(find.byKey(Key('next-row-$_next'))),
+            projectId,
+            nextKey,
+          ),
+    );
+    await tester.pumpAndSettle();
     await tap(tester, find.byKey(Key('effort-$_next')));
     await tap(tester, find.byKey(const Key('effort-choice-quick')));
     await tap(tester, find.byKey(const Key('effort-submit')));

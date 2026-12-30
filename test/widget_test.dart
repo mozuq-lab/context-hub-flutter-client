@@ -96,8 +96,10 @@ void main() {
     await tester.tap(find.byKey(const Key('copy-context')));
     await tester.pumpAndSettle();
     expect(clipboard, contains('IN-'));
-    await tester.tap(find.byKey(const Key('source-record')).first);
-    await tester.pumpAndSettle();
+    // 行を押すと、右の欄に、もとの記録が出る。
+    final item = c.repository!.projects['context-hub']!.nowItems.first;
+    await openNextRow(tester, item.key.substring(0, 12));
+    await tapShown(tester, find.byKey(const Key('source-record')).first);
     expect(find.text('出典・日時'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();

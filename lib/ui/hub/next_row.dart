@@ -428,6 +428,14 @@ extension HubNextRow on HubViewState {
     ].join('、');
   }
 
+  /// 前に見てから増えた行か（プロジェクトの画面だけで示す）。
+  bool nextFresh(NextRow row, NextView view) {
+    final entry = row.entry, added = view.added[row.scope];
+    return entry != null &&
+        added != null &&
+        added.contains(SeenItem.of(row.section, entry)?.id);
+  }
+
   /// 行の右端に、反映待ちの矢印を出すか（片付ける報告のほかに、期日などの依頼がある行・足したばかりの行）。
   bool nextPendingMark(NextRow row) =>
       row.pending != null ||
@@ -476,12 +484,7 @@ extension HubNextRow on HubViewState {
           if (same) '上と同じメモから',
           if (!closed) ...nextNotes(row, today),
         ],
-        fresh =
-            row.entry != null &&
-            (view.added[row.scope]?.contains(
-                  SeenItem.of(row.section, row.entry!)?.id,
-                ) ??
-                false),
+        fresh = nextFresh(row, view),
         // メモの文がそのまま候補になっているときは、同じ文を2回並べない。
         memo = same || source?.text == row.shown
             ? null

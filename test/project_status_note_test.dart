@@ -14,7 +14,6 @@ import 'capture_test.dart' show TempAccess, location;
 import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
-import 'project_status_test.dart' show openProjectMore;
 
 const noteOp = '41111111-2222-4333-8444-555555555555';
 const projectPath = '10_projects/context-hub/project.md';
@@ -301,11 +300,12 @@ void main() {
     expect(find.byKey(const Key('project-context-hub')), findsNothing);
     await openPage(tester, 'projects');
     await tapShown(tester, find.byKey(const Key('all-project-context-hub')));
-    expect(find.text('プロジェクト · 休み'), findsOneWidget);
+    expect(find.text('休んでいます。'), findsOneWidget);
+    // ひとことの下に、何の文かと、いつ書いたか。
     expect(
       find.descendant(
         of: find.byKey(const Key('project-status-note')),
-        matching: find.textContaining('また始めるときの手がかり（休みにしたとき・'),
+        matching: find.text('また始めるときの手がかり・11/1'),
       ),
       findsOneWidget,
     );

@@ -16,6 +16,7 @@ import 'unassigned_records_test.dart' show writeFixture;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 
 /// 対応表から資料棚の編集を外す（対応前の本体）。
 Map<String, String> withoutReferences(Map<String, String> files) {
@@ -421,9 +422,13 @@ void main() {
       await open(tester, access, shelfFiles);
       await tester.tap(find.text('AI Context Hub').first);
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const Key('project-shelf')));
-      await tester.tap(find.byKey(const Key('project-shelf')));
+      // 右の欄の「資料」の「すべて見る」からも、「このプロジェクトについて」からも開ける。
+      await tapShown(tester, find.byKey(const Key('project-references-all')));
+      expect(find.byKey(const Key('reference-shelf')), findsOneWidget);
+      await tester.pageBack();
       await tester.pumpAndSettle();
+      await openProjectMore(tester);
+      await tapShown(tester, find.byKey(const Key('project-shelf')));
       expect(find.byKey(const Key('reference-shelf')), findsOneWidget);
       expect(find.text('集約の設計資料'), findsOneWidget);
     });

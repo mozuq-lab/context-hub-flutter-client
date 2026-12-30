@@ -224,7 +224,7 @@ Future<bool> showActionAdd(
           vault: vault,
         );
       }
-      const reopen = 'もう一度「次の一手を足す」（「次の一手」の画面では「くわしく足す」）を開くと、入力欄に戻ります。';
+      const reopen = 'もう一度「次の一手を足す」（「次の一手」やプロジェクトの画面では「くわしく足す」）を開くと、入力欄に戻ります。';
       to.say(
         missing == 0
             ? total == 1
@@ -240,7 +240,7 @@ Future<bool> showActionAdd(
       // 1件も保存していない。書いた内容は残し、次に開いたときに戻す。
       keep(texts);
       to.say(
-        '${HubController.message(e)}${keepDraft ? ' 書いた内容は、もう一度「次の一手を足す」（「次の一手」の画面では「くわしく足す」）を開くと戻ります。' : ''}',
+        '${HubController.message(e)}${keepDraft ? ' 書いた内容は、もう一度「次の一手を足す」（「次の一手」やプロジェクトの画面では「くわしく足す」）を開くと戻ります。' : ''}',
       );
       return keepDraft;
     }

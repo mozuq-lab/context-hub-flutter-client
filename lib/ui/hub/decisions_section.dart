@@ -118,18 +118,17 @@ extension HubDecisions on HubViewState {
       shape: view.shape,
       selected: nextPicked == id,
       focusNode: nextLine(id),
-      semanticLabel: [
-        text,
-        '決めたこと',
-        when,
-        if (note.isNotEmpty) note,
-      ].join('、'),
+      semanticLabel: [text, '決めたこと', when, if (note.isNotEmpty) note].join('、'),
       onTap: () => openPane(id, wide: view.wide),
     );
   }
 
   /// 右の欄（下から出る面）に出す、決めたことの中身と操作。[id]がこのプロジェクトの決めたことでなければnull。
-  PaneDetail? decisionDetail(HubProject project, String id, {FocusNode? close}) {
+  PaneDetail? decisionDetail(
+    HubProject project,
+    String id, {
+    FocusNode? close,
+  }) {
     if (!id.startsWith(_prefix)) return null;
     final d = repo
         .decisionsFor(project.id)
@@ -143,7 +142,9 @@ extension HubDecisions on HubViewState {
         source = nextSource(d.inputId, item: d.question),
         requested = repo.decisionListRequestIdFor(d.resolution),
         // 元に戻す（考え直す）依頼などが、反映を待っているか。
-        waiting = item == null ? null : repo.returningItem(item.key),
+        waiting = item == null
+            ? null
+            : repo.returningItem(item.key),
         again = item != null && item.resolved && d.redecidedOn == null;
     return (
       id: id,
@@ -187,9 +188,7 @@ extension HubDecisions on HubViewState {
           ),
         ),
         if (requested != null)
-          nextInset(
-            waitingLine('一覧の変更は、まだ反映されていません。', requestId: requested),
-          ),
+          nextInset(waitingLine('一覧の変更は、まだ反映されていません。', requestId: requested)),
         if (waiting != null)
           nextInset(waitingLine(waitingWords(back: waiting))),
         nextInset(
@@ -264,11 +263,7 @@ extension HubDecisions on HubViewState {
   }
 
   /// 決めたことを書かずに、決まったことにした問いの1行。
-  Widget _plainRow(
-    HubProject project,
-    PlainResolved d, {
-    required bool first,
-  }) {
+  Widget _plainRow(HubProject project, PlainResolved d, {required bool first}) {
     final requested = repo.decisionListRequestIdFor(d.resolution) != null;
     return closedLine(
       key: Key('plain-decision-${d.resolution}'),

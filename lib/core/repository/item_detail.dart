@@ -610,7 +610,7 @@ extension HubRepositoryItemDetail on HubRepository {
     return [
       for (final (name, ids) in [
         (itemRequestNameFor(item) ?? '完了', _outstandingItems),
-        ('期日・見直す日', _outstandingSchedules),
+        (roundRequested(key) ? '今回の完了・見送り' : '期日・見直す日', _outstandingSchedules),
         ('手間の目安', _outstandingEfforts),
         ('場所・道具の札', _outstandingContexts),
         ('資料', _outstandingItemReferences),

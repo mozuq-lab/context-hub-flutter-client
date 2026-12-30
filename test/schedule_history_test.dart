@@ -411,8 +411,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('AI Context Hub').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('project-history')));
-    await tester.pumpAndSettle();
+    await openProjectMore(tester);
+    await tapShown(tester, find.byKey(const Key('project-history')));
     expect(find.byKey(const Key('history-view')), findsOneWidget);
     expect(find.text('AI Context Hubの経緯'), findsWidgets);
     expect(find.textContaining('届いた入力: 3件'), findsOneWidget);

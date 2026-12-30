@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/ui/look/phrase_text.dart';
 import 'package:context_hub_client/ui/look/tap.dart';
+import 'package:context_hub_client/ui/look/buttons.dart';
 
 /// いま開いている画面の題名（詳細を開いているときは、詳細の題名）。
 /// 主な画面には上の帯がないので、開いている画面の名前から引く。
@@ -139,9 +140,22 @@ Future<void> showInNext(
   await tester.pumpAndSettle();
 }
 
-/// 「次の一手」の行（[tag]は項目キーの頭）を押して、右の欄（狭い画面では下から出る面）に中身を出す。
-Future<void> openNextRow(WidgetTester tester, String tag) =>
-    openRow(tester, find.byKey(Key('next-row-$tag')));
+/// 項目（[tag]は項目キーの頭）を押して、右の欄（狭い画面では下から出る面）に中身を出す。
+/// 1行に並ぶ行でも、答えのボタンが付いた「まだ決めていないこと」の1件でもよい。
+Future<void> openNextRow(WidgetTester tester, String tag) async {
+  final row = Key('next-row-$tag'),
+      entry = Key('confirm-entry-$tag'),
+      line = find.byWidgetPredicate((w) => w.key == row || w.key == entry);
+  // 右の欄に並ぶ行（やることの候補）は、ほかのものを出している間は見えない。その行を出しているなら、そのまま使う。
+  if (line.evaluate().isEmpty) {
+    if (find.byKey(Key('item-detail-$tag')).evaluate().isNotEmpty) return;
+    final close = find.byKey(const Key('pane-close'));
+    if (close.evaluate().isNotEmpty) await tapShown(tester, close);
+  }
+  await showInNext(tester, line);
+  if (find.byKey(row).evaluate().isEmpty) return openEntry(tester, tag);
+  await openRow(tester, find.byKey(row));
+}
 
 /// 行の文を押す（行の下に続く部品を押さないよう、1行目を押す）。
 Future<void> openRow(WidgetTester tester, Finder row) async {
@@ -161,6 +175,23 @@ Future<void> openEntry(WidgetTester tester, String name) async {
   await showInNext(tester, text);
   await tester.tapAt(tester.getTopLeft(text) + const Offset(20, 10));
   await tester.pumpAndSettle();
+}
+
+/// プロジェクトの画面の「…」（このプロジェクトについて）を開く。右の欄に出したままなら、そのまま使う。
+Future<void> openProjectMore(WidgetTester tester) async {
+  if (find.byKey(const Key('project-terms')).evaluate().isNotEmpty) return;
+  final more = find.byKey(const Key('project-more'));
+  await showInNext(tester, more, up: true);
+  await tester.tap(more);
+  await tester.pumpAndSettle();
+}
+
+/// 「このプロジェクトについて」の1行（[key]）が押せるか。開いて確かめ、閉じる。
+Future<bool> projectMenuEnabled(WidgetTester tester, String key) async {
+  await openProjectMore(tester);
+  final line = tester.widget<HubLine>(find.byKey(Key(key)));
+  await tapShown(tester, find.byKey(const Key('pane-close')));
+  return line.onPressed != null;
 }
 
 /// 「やることの候補」（AIが拾っただけの行）の全件を並べる。

@@ -181,7 +181,12 @@ extension HubNextFacts on HubViewState {
           onTap: detail,
         ),
       if (item.notes case final notes?)
-        fact('この件のメモ', '${notes.count}件', name: 'notes', onTap: detail),
+        fact(
+          'この件のメモ',
+          '${notes.count}件（最後は${nextWritten(notes.on, today)}）',
+          name: 'notes',
+          onTap: detail,
+        ),
     ];
   }
 

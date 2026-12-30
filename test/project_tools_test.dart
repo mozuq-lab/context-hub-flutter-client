@@ -323,7 +323,7 @@ void main() {
     await tester.tap(find.byKey(const Key('project-context-hub')).first);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('now-conflict')), findsOneWidget);
-    expect(find.text('まとめの更新が止まっています'), findsOneWidget);
+    expect(find.text('まとめの更新が止まっています。'), findsOneWidget);
     expect(find.textContaining('手で直した次の一手'), findsWidgets);
     await tester.tap(find.byKey(const Key('conflict-resolve')));
     await tester.pumpAndSettle();
@@ -333,7 +333,10 @@ void main() {
         .map(parseMarkdown)
         .firstWhere((d) => d.meta['operation'] == 'conflict-resolve');
     expect(resolve.meta['target'], nowPath);
-    expect(find.textContaining('AIの版に戻す依頼を送りました'), findsOneWidget);
+    expect(find.textContaining('AIの版に戻す依頼を保存しました。'), findsOneWidget);
+    // 送った後は、待っていることを示し、同じ操作を重ねて出さない。
+    expect(find.byKey(const Key('conflict-resolve')), findsNothing);
+    expect(find.text('AIの版に戻す依頼は、まだ反映されていません。'), findsOneWidget);
 
     await openPage(tester, 'projects');
     await tapShown(tester, find.byKey(const Key('new-project')));

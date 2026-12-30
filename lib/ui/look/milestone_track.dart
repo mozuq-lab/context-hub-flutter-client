@@ -64,7 +64,9 @@ class MilestoneTrack extends StatelessWidget {
               ? room - _dot / 2
               : math.max(room * .04, room * p.days / last),
           // 名前は丸の真下に置き、線の端や隣の名前に当たる分だけずらす。
-          left = end ? room - width : math.max(from, at - width / 2);
+          left = end
+              ? room - width
+              : math.max(from, at - width / 2);
       if (left < from || left > at - _dot / 2 || left + width > room) {
         return null;
       }
@@ -77,8 +79,8 @@ class MilestoneTrack extends StatelessWidget {
   static TextStyle _todayStyle(HubLook look) =>
       look.noteStyle.copyWith(color: look.acc);
 
-  static TextStyle _titleStyle(HubLook look, TrackPoint p) => look.noteStyle
-      .copyWith(
+  static TextStyle _titleStyle(HubLook look, TrackPoint p) =>
+      look.noteStyle.copyWith(
         color: look.ink,
         fontWeight: p.next ? FontWeight.w600 : FontWeight.w400,
       );
@@ -91,7 +93,9 @@ class MilestoneTrack extends StatelessWidget {
       if (places == null) return list;
       final line = MediaQuery.textScalerOf(context).scale(look.small) * 1.5,
           // 線の高さと、名前を書き始める高さ。
-          y = look.touch ? line + 8 : 10.0,
+          y = look.touch
+              ? line + 8
+              : 10.0,
           below = y + 12,
           height = below + line * 2 + 4;
       return SizedBox(

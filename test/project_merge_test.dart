@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/models.dart';
@@ -62,22 +61,6 @@ mergeStates() async {
     }
   }
   return (before: Map.of(_before!), merged: Map.of(_merged!));
-}
-
-/// プロジェクト画面の「…」を開く。
-Future<void> openProjectMore(WidgetTester tester) async {
-  await tester.ensureVisible(find.byKey(const Key('project-more')));
-  await tester.tap(find.byKey(const Key('project-more')));
-  await tester.pumpAndSettle();
-}
-
-/// 「…」の中の操作が押せるか。開いて確かめ、閉じる。
-Future<bool> projectMenuEnabled(WidgetTester tester, String key) async {
-  await openProjectMore(tester);
-  final enabled = tester.widget<PopupMenuItem>(find.byKey(Key(key))).enabled;
-  await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-  await tester.pumpAndSettle();
-  return enabled;
 }
 
 void main() {
@@ -638,8 +621,8 @@ void main() {
     await tester.tap(find.byKey(const Key('project-hub-tool')).first);
     await tester.pumpAndSettle();
     // 資料棚は本体が書いた資料の一覧から並べ、本体が作ったREFERENCES.mdも開ける。
-    await tester.tap(find.byKey(const Key('project-shelf')));
-    await tester.pumpAndSettle();
+    await openProjectMore(tester);
+    await tapShown(tester, find.byKey(const Key('project-shelf')));
     expect(find.text('まとめツールの資料'), findsWidgets);
     expect(find.byKey(const Key('reference-shelf')), findsOneWidget);
     expect(find.textContaining('https://example.com/spec'), findsWidgets);
@@ -655,8 +638,7 @@ void main() {
 
     // 統合先を選び、同じものだと確認するまで依頼できない。
     await openProjectMore(tester);
-    await tester.tap(find.byKey(const Key('project-merge')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('project-merge')));
     final submit = find.byKey(const Key('project-merge-submit'));
     expect(tester.widget<FilledButton>(submit).onPressed, isNull);
     await tester.tap(find.byKey(const Key('project-merge-into')));
@@ -697,10 +679,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('project-merged')), findsOneWidget);
     expect(find.byKey(const Key('project-merge-requested')), findsNothing);
-    expect(find.byKey(const Key('project-merge')), findsNothing);
-    expect(find.textContaining('統合済み（統合先: AI Context Hub）'), findsWidgets);
+    expect(find.text('「AI Context Hub」に統合済みです。'), findsOneWidget);
     // 統合元の画面からは、統合先にまとまった資料を開く。
+    await openProjectMore(tester);
     expect(find.text('資料（統合先）'), findsOneWidget);
+    expect(find.byKey(const Key('project-merge')), findsNothing);
     // 先の通知が消えてから次の操作をする。
     await tester.pump(const Duration(seconds: 6));
     await tester.pumpAndSettle();
@@ -718,8 +701,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('project-merge-sources')), findsOneWidget);
     expect(await projectMenuEnabled(tester, 'project-merge'), isFalse);
-    await tester.tap(find.byKey(const Key('project-shelf')));
-    await tester.pumpAndSettle();
+    await openProjectMore(tester);
+    await tapShown(tester, find.byKey(const Key('project-shelf')));
     expect(find.textContaining('https://example.com/spec'), findsWidgets);
     await tester.pageBack();
     await tester.pumpAndSettle();

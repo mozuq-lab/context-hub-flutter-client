@@ -34,6 +34,7 @@ void main() {
     await sample(t, MemoryUIAccess(), fixture().files);
     await t.tap(find.byKey(const Key('project-context-hub')).first);
     await t.pumpAndSettle();
+    await openProjectMore(t);
     // 長押しで選べる文字なので、説明を吹き出しに隠さず、文字として出す。
     expect(find.textContaining('メモを見分ける手がかり'), findsOneWidget);
   });

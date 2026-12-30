@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/models.dart';
@@ -11,27 +10,12 @@ import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'nav_helpers.dart';
+import 'package:context_hub_client/ui/look/buttons.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 
 const statusOp = '21111111-2222-4333-8444-555555555555';
 const projectPath = '10_projects/context-hub/project.md';
-
-/// プロジェクト画面の「…」を開く。
-Future<void> openProjectMore(WidgetTester tester) async {
-  await tester.ensureVisible(find.byKey(const Key('project-more')));
-  await tester.tap(find.byKey(const Key('project-more')));
-  await tester.pumpAndSettle();
-}
-
-/// 「…」の中の操作が押せるか。開いて確かめ、閉じる。
-Future<bool> projectMenuEnabled(WidgetTester tester, String key) async {
-  await openProjectMore(tester);
-  final enabled = tester.widget<PopupMenuItem>(find.byKey(Key(key))).enabled;
-  await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-  await tester.pumpAndSettle();
-  return enabled;
-}
 
 /// 画面の先頭へ戻る。
 Future<void> scrollToTop(WidgetTester tester) async {
@@ -239,16 +223,28 @@ void main() {
     await tapShown(tester, stall);
     await settleRows(tester);
     await tapShown(tester, find.byKey(const Key('stall-open-context-hub')));
-    expect(find.text('プロジェクト · 進行中'), findsOneWidget);
+    expect(find.byKey(const Key('project-stale')), findsOneWidget);
     await openPage(tester, 'digest');
     expect(topTitle(tester), 'この7日間');
     expect(find.byKey(const Key('digest-body')), findsOneWidget);
     expect(find.textContaining('動きのあったプロジェクト'), findsWidgets);
     await tester.tap(find.byKey(const Key('project-context-hub')).first);
     await tester.pumpAndSettle();
-    expect(find.text('プロジェクト · 進行中'), findsOneWidget);
-    expect(find.textContaining('続けるか、休みにするか、終わりにするか'), findsOneWidget);
+    // 止まっていることと、続ける・休む・終わりにするの入口を、頭のすぐ下に出す。
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('project-stale')),
+        matching: find.textContaining(RegExp(r'^\d+日、動きがありません。')),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('project-stale-rest')), findsOneWidget);
+    expect(find.byKey(const Key('project-stale-finish')), findsOneWidget);
     await openProjectMore(tester);
+    expect(
+      tester.widget<HubLine>(find.byKey(const Key('project-status'))).note,
+      '進行中',
+    );
     await tester.tap(find.byKey(const Key('project-status')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('project-status-active')), findsNothing);
@@ -272,7 +268,7 @@ void main() {
     await c.reload();
     await tester.pumpAndSettle();
     await scrollToTop(tester);
-    expect(find.textContaining('状態の変更を依頼済みです'), findsOneWidget);
+    expect(find.text('状態の変更は、まだ反映されていません。'), findsOneWidget);
     expect(await projectMenuEnabled(tester, 'project-status'), isFalse);
     expect(tester.takeException(), isNull);
   });

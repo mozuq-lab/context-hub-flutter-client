@@ -9,6 +9,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'capture_test.dart' show TempAccess, location;
+import 'recurring_ask_preferences_test.dart' show openMore;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 import 'nav_helpers.dart';
@@ -365,10 +366,10 @@ void main() {
           as Map)['items'],
       hasLength(4),
     );
-    // 次の一手を完了にする。
+    // やることの候補（AIの作業の記録の次の一手）を、もう済んだこととして完了にする。
     final key = project.nowItems.first.key;
-    await tester.tap(find.byKey(Key('resolve-${key.substring(0, 12)}')));
-    await tester.pumpAndSettle();
+    await openMore(tester, key.substring(0, 12));
+    await tapShown(tester, find.byKey(Key('resolve-${key.substring(0, 12)}')));
     expect(find.textContaining('」を完了にしました。'), findsOneWidget);
     final request = access.requests.values.single;
     expect(parseMarkdown(request).meta['item_key'], key);
@@ -378,11 +379,15 @@ void main() {
       'Input/${parseMarkdown(request).meta['request_id']}.md': request,
     });
     await c.reload();
-    await tester.pumpAndSettle();
-    expect(find.text('報告済み（反映待ち）'), findsOneWidget);
-    // 下書きを入力フォームへ読み込む。
-    await tester.tap(find.byKey(const Key('draft-use-$draftId')));
-    await tester.pumpAndSettle();
+    await settleRows(tester);
+    // 出している中身では、反映を待っていることを伝える。候補からは、反映を待たずに外す（「次の一手」と同じ）。
+    expect(find.text('完了は、まだ反映されていません。'), findsOneWidget);
+    await tapShown(tester, find.byKey(const Key('pane-close')));
+    expect(find.byKey(Key('next-row-${key.substring(0, 12)}')), findsNothing);
+    // 下書きは「確認」にまとまる。プロジェクトの画面からも開け、入力フォームへ読み込める。
+    await tapShown(tester, find.byKey(const Key('project-drafts')));
+    await settleRows(tester);
+    await tapShown(tester, find.byKey(const Key('draft-use-$draftId')));
     expect(find.text('下書きから入力を作る'), findsOneWidget);
     final field = tester.widget<TextField>(find.byKey(const Key('memo-text')));
     expect(field.controller!.text, contains('画面を追加'));

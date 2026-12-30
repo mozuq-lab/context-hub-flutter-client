@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/confirm_list.dart';
 import '../../core/models.dart';
 import '../../core/policies.dart';
 import '../../core/repository.dart';
@@ -20,6 +21,7 @@ import 'next_page.dart';
 import 'next_pane.dart';
 import 'next_row.dart';
 import 'project_actions.dart';
+import 'session.dart';
 import 'today_page.dart';
 
 /// プロジェクトの画面の添えもの（やることの候補・最近のメモ・数字・方針・資料など）。
@@ -193,16 +195,20 @@ extension HubProjectPane on HubViewState {
   bool _memoOf(RecentMemo m, HubProject project) {
     // 足した行動は、一覧の行として出ているので、メモとしては出さない。
     if (m.root.kind == 'action') return false;
-    if (!m.root.pending) return repo.projectRelation(m.root, project.id) != null;
+    if (!m.root.pending)
+      return repo.projectRelation(m.root, project.id) != null;
     final id = m.root.metadata['project'];
     return id is String && repo.resolveProject(id) == project.id;
   }
 
   Widget _recent(HubProject project) {
     final memos = repo.recentMemos
-        .where((m) => _memoOf(m, project))
-        .take(_memos)
-        .toList();
+            .where((m) => _memoOf(m, project))
+            .take(_memos)
+            .toList(),
+        drafts = project.drafts
+            .where((d) => repo.draftRequestIdFor(d.id) == null)
+            .length;
     return asidePart(
       'project-memos',
       '最近のメモ',
@@ -225,6 +231,17 @@ extension HubProjectPane on HubViewState {
             ),
           ),
         ),
+        // コミットの履歴から作った下書きは、「確認」でまとめて決める。
+        if (drafts > 0)
+          HubLine(
+            ConfirmGroup.draft.title,
+            key: const Key('project-drafts'),
+            note: '$drafts件',
+            onPressed: () => widget.shell.open(
+              'review',
+              const HubPlace(group: ConfirmGroup.draft, direct: true),
+            ),
+          ),
       ],
       trailing: memos.isEmpty
           ? null

@@ -590,7 +590,9 @@ extension HubNext on HubViewState {
             !nextOpened.contains(name) &&
             rows.length > limit + 1,
         // 選んでいる行が畳んだ中にあるときは、その行まで出す。
-        picked = cut ? rows.indexWhere((r) => r.id == nextPicked) : -1,
+        picked = cut
+            ? rows.indexWhere((r) => r.id == nextPicked)
+            : -1,
         shown = !cut
             ? rows.length
             : picked >= limit

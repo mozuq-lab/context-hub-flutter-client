@@ -263,14 +263,15 @@ extension HubConfirmGroups on HubViewState {
 
   /// 1件。題と補足、もとのメモ、答えのボタンと文字の操作を縦に並べる。
   ///
-  /// [onTap]を渡すと、題を押せるようにする（右の欄に中身を出す）。[more]は補足の下に添えるもの、[body]は、もとのメモの下に置くもの
-  /// （選択肢など）。答えを送っている間は、薄くして押しても受けない。
+  /// [onTap]を渡すと、題を押せるようにする（右の欄に中身を出す）。[fresh]は、前に見てから増えたもの。[more]は補足の下に添えるもの、
+  /// [body]は、もとのメモの下に置くもの（選択肢など）。答えを送っている間は、薄くして押しても受けない。
   Widget _entry(
     String id, {
     required bool first,
     required String title,
     required String name,
     DiamondState mark = DiamondState.candidate,
+    bool fresh = false,
     String? note,
     VoidCallback? onTap,
     List<Widget> more = const [],
@@ -294,10 +295,17 @@ extension HubConfirmGroups on HubViewState {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         onTap == null ? Semantics(header: true, child: text) : text,
-        if (note != null) ...[
-          const SizedBox(height: 2),
-          Text(note, style: look.noteStyle),
-        ],
+        if (fresh || note != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Wrap(
+              spacing: 10,
+              children: [
+                if (fresh) const FreshMark(),
+                if (note != null) Text(note, style: look.noteStyle),
+              ],
+            ),
+          ),
       ],
     );
     final head = Column(
@@ -311,7 +319,7 @@ extension HubConfirmGroups on HubViewState {
             focusNode: nextLine(id),
             radius: 6,
             selected: nextPicked == id,
-            label: [title, ?note].join('、'),
+            label: [title, if (fresh) '前に見てから増えたもの', ?note].join('、'),
             child: Ink(
               decoration: nextPicked != id
                   ? null
@@ -925,6 +933,7 @@ extension HubConfirmGroups on HubViewState {
       first: first,
       name: tag,
       mark: nextDiamond(row, today),
+      fresh: nextFresh(row, view),
       title: row.shown,
       onTap: () => pickNext(row, view),
       note: notes.isEmpty ? null : notes.join('・'),

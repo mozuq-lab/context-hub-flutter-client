@@ -242,9 +242,17 @@ void main() {
       }),
     );
     await tapKey(tester, 'project-$projectId');
-    // 行には件数と最後の日だけを出す。
-    expect(find.text('メモ1件（最後は2026-12-19）'), findsOneWidget);
+    // 右の欄には、件数と最後の日だけを出す。
     final tag = nextKey.substring(0, 12);
+    await openNextRow(tester, tag);
+    final label = find.byKey(Key('notes-label-$tag'));
+    for (final part in ['この件のメモ', '1件', '最後は12/19']) {
+      expect(
+        find.descendant(of: label, matching: find.textContaining(part)),
+        findsWidgets,
+        reason: part,
+      );
+    }
     await openMore(tester, tag);
     await tapKey(tester, 'note-$tag');
     expect(find.text('この項目についてメモを書く'), findsWidgets);
@@ -255,7 +263,7 @@ void main() {
       find.byType(DropdownButtonFormField<String>),
     );
     expect((field.initialValue, field.onChanged), (projectId, null));
-    await tester.enterText(find.byType(TextField).first, '調べた結果のメモ');
+    await tester.enterText(find.byKey(const Key('memo-text')), '調べた結果のメモ');
     await tester.pumpAndSettle();
     await tapKey(tester, 'save-memo');
     final meta = parseMarkdown(access.requests.values.single).meta;

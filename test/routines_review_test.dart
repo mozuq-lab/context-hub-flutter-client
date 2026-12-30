@@ -12,7 +12,7 @@ import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
 import 'nav_helpers.dart';
 import 'next_actions_test.dart' show multiProjectFiles;
-import 'recurring_ask_preferences_test.dart' show openMore;
+import 'recurring_ask_preferences_test.dart' show openSchedule;
 import 'routines_test.dart' show withRoutine, nextIndex, withoutWeekdays;
 import 'unassigned_proposals_test.dart' show sample;
 import 'widget_test.dart' show MemoryUIAccess;
@@ -242,9 +242,7 @@ void main() {
     await tester.pumpAndSettle();
     final short = c.repository!.projects[projectId]!.nowItems.first.key
         .substring(0, 12);
-    await openMore(tester, short);
-    await tester.tap(find.byKey(Key('schedule-$short')));
-    await tester.pumpAndSettle();
+    await openSchedule(tester, short);
     // 付いている曜日の指定は、選べる札にない繰り返しとしてそのまま示す。
     expect(
       tester
@@ -277,9 +275,7 @@ void main() {
     await tester.pumpAndSettle();
     final short = c.repository!.projects[projectId]!.nowItems.first.key
         .substring(0, 12);
-    await openMore(tester, short);
-    await tester.tap(find.byKey(Key('schedule-$short')));
-    await tester.pumpAndSettle();
+    await openSchedule(tester, short);
     ChoiceChip chip(String key) =>
         tester.widget<ChoiceChip>(find.byKey(Key('schedule-repeat-$key')));
     String due() => tester

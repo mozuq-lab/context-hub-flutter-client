@@ -16,7 +16,7 @@ import 'fixtures.dart';
 import 'nav_helpers.dart';
 import 'next_actions_test.dart' show multiProjectFiles;
 import 'next_vault.dart' show ownRows;
-import 'recurring_ask_preferences_test.dart' show withFeatures, openMore;
+import 'recurring_ask_preferences_test.dart' show withFeatures, openSchedule;
 import 'unassigned_proposals_test.dart' show inboxFiles, sample;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
@@ -516,9 +516,7 @@ void main() {
     await tester.pumpAndSettle();
     final short = c.repository!.projects[projectId]!.nowItems.first.key
         .substring(0, 12);
-    await openMore(tester, short);
-    await tester.tap(find.byKey(Key('schedule-$short')));
-    await tester.pumpAndSettle();
+    await openSchedule(tester, short);
     ChoiceChip chip(String key) =>
         tester.widget<ChoiceChip>(find.byKey(Key('schedule-repeat-$key')));
     String due() => tester
@@ -618,9 +616,7 @@ void main() {
     await tester.pumpAndSettle();
     final short = c.repository!.projects[projectId]!.nowItems.first.key
         .substring(0, 12);
-    await openMore(tester, short);
-    await tester.tap(find.byKey(Key('schedule-$short')));
-    await tester.pumpAndSettle();
+    await openSchedule(tester, short);
     expect(find.byKey(const Key('schedule-repeat-week-1')), findsOneWidget);
     expect(find.byKey(const Key('schedule-repeat-workdays')), findsNothing);
     expect(find.byKey(const Key('schedule-repeat-weekdays')), findsNothing);

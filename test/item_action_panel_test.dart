@@ -11,10 +11,13 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/item_op_store.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/hub/hub_view.dart';
+import 'package:context_hub_client/ui/hub/item_action_list.dart';
 import 'package:context_hub_client/ui/hub/item_action_panel.dart';
 
-import 'fixtures.dart';
 import 'blocks_day_close_withdraw_test.dart' show nextKey;
+import 'fixtures.dart';
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show projectId;
 
@@ -91,10 +94,16 @@ Future<void> _effort(
   await tester.pumpAndSettle();
 }
 
+/// 操作の一覧は、行の「…」（いまは週次レビューの行にある）から開く。ここでは、プロジェクトの画面の行の横に開く。
+final _row = find.byKey(Key('next-row-$_tag'));
+
+void _press(WidgetTester tester) => tester
+    .state<HubViewState>(find.byType(HubView))
+    .openItemActions(tester.element(_row), projectId, nextKey);
+
 Future<void> _more(WidgetTester tester) async {
-  await tester.ensureVisible(find.byKey(Key('item-more-$_tag')));
-  await tester.pumpAndSettle();
-  await tester.tap(find.byKey(Key('item-more-$_tag')));
+  await showInNext(tester, _row);
+  _press(tester);
   await tester.pumpAndSettle();
 }
 
@@ -314,11 +323,6 @@ void main() {
       textScale: 2,
       habits: const ItemOpHabits(pinned: [ItemOp.schedule, ItemOp.note]),
     );
-    await tester.scrollUntilVisible(
-      find.byKey(Key('item-more-$_tag')),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
     await _more(tester);
     expect(tester.takeException(), isNull);
     expect(
@@ -348,7 +352,7 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     try {
       await _open(tester);
-      final button = tester.getRect(find.byKey(Key('item-more-$_tag')));
+      final button = tester.getRect(_row);
       await _more(tester);
       final panel = tester.getRect(
         find.byKey(const Key('item-actions-popover')),
@@ -403,16 +407,10 @@ void main() {
     addTearDown(tester.view.resetPadding);
     addTearDown(tester.view.resetViewPadding);
     await _open(tester, size: const Size(400, 800), device: _Slow());
-    final more = find.byKey(Key('item-more-$_tag'));
-    await tester.scrollUntilVisible(
-      more,
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(more);
+    await showInNext(tester, _row);
+    _press(tester);
     await tester.pump(const Duration(milliseconds: 30));
-    await tester.tap(more);
+    _press(tester);
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pumpAndSettle();
     expect(find.byType(ItemActionPanel), findsOneWidget);
@@ -423,7 +421,7 @@ void main() {
     await tester.tap(find.byKey(const Key('item-actions-close')));
     await tester.pumpAndSettle();
     // 閉じた後は、また開ける。
-    await tester.tap(more);
+    _press(tester);
     await tester.pumpAndSettle();
     expect(find.byType(ItemActionPanel), findsOneWidget);
   });

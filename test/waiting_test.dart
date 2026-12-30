@@ -246,11 +246,9 @@ void main() {
     });
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.text('返事待ちを依頼済み（反映待ち）'), findsOneWidget);
+    expect(find.text('返事待ちは、まだ反映されていません。'), findsOneWidget);
     await openMore(tester, short);
     expect(find.byKey(Key('wait-$short')), findsNothing);
-    await tester.tapAt(const Offset(5, 5));
-    await tester.pumpAndSettle();
 
     // 反映後は、「次の一手」の「待っているもの」にまとまり、件数から外れる。相手と日数は画面にだけ出る。
     access.current = fixture(withWaiting(files, 0, who: '山田さん'));

@@ -52,8 +52,8 @@ extension HubProjectCurrent on HubViewState {
     final look = HubLook.of(context),
         pending = repo.pendingCurrentOf(project.id),
         own = project.ownCurrent,
-        // 項目一覧だけが届いていない間は、NOWに載っている自分の文をそのまま出す。
-        written =
+            // 項目一覧だけが届いていない間は、NOWに載っている自分の文をそのまま出す。
+            written =
             own?.lines ??
             [
               for (final e in project.sections['current']!)

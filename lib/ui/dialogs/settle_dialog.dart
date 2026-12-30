@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../app/controller.dart';
 import '../../core/decision_checks.dart' show DecisionCheckLimits;
@@ -12,8 +13,6 @@ import '../parts.dart';
 import '../save_checks.dart';
 import '../undo.dart';
 import 'decision_check_dialog.dart' show DecisionCheckDateField;
-
-import 'package:flutter/services.dart';
 
 /// 問いを決まったことにするときに、書いたこと・選んだこと。どれもなくてよい。
 /// [decided]は自分の言葉で書いた決めたこと、[reason]は決めた理由、[checkOn]は答え合わせの日、

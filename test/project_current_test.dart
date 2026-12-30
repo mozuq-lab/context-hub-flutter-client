@@ -15,6 +15,9 @@ import 'package:context_hub_client/ui/hub/project_current.dart';
 import 'actions_test.dart' show withRequest;
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
+
+import 'package:context_hub_client/ui/look/buttons.dart';
+
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
 
@@ -286,7 +289,7 @@ void main() {
     expect(find.byKey(const Key('own-current-pending')), findsOneWidget);
     expect(
       tester
-          .widget<TextButton>(find.byKey(const Key('project-current-edit')))
+          .widget<HubLink>(find.byKey(const Key('project-current-edit')))
           .onPressed,
       isNull,
     );
@@ -299,7 +302,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('own-current')), findsOneWidget);
     expect(find.text('自分で書いた・9/1'), findsOneWidget);
-    expect(find.text('原稿は半分まで'), findsOneWidget);
+    expect(find.textContaining('原稿は半分まで'), findsOneWidget);
     expect(find.byKey(const Key('own-current-stale')), findsOneWidget);
     expect(find.text('書き直す'), findsOneWidget);
 

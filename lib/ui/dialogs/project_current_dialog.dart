@@ -152,11 +152,11 @@ void keepCurrent(
   required String? seen,
   required bool undone,
   String? vault,
-}) => c.keepWritten(
-  vault ?? c.location?.identity,
-  _currentName(projectId),
-  (lines: lines, seen: seen, undone: undone),
-);
+}) => c.keepWritten(vault ?? c.location?.identity, _currentName(projectId), (
+  lines: lines,
+  seen: seen,
+  undone: undone,
+));
 
 String _currentName(String projectId) => 'project-current/$projectId';
 
@@ -170,8 +170,7 @@ Future<void> editProjectCurrent(
 }) async {
   final repo = c.repository, limits = repo?.intakeFeatures.projectCurrentLimits;
   if (repo == null || limits == null) return;
-  final vault = c.location?.identity,
-      to = NoticeTarget(context);
+  final vault = c.location?.identity, to = NoticeTarget(context);
   // 別の端末で書き直されていたら、その文を読んでから、書いた内容で書き直すかを決めてもらう。
   String changed(ProjectCurrent? now, String? seen) =>
       now == null || now.id == seen ? '' : ' 今の現在地: ${now.lines.join(' / ')}';

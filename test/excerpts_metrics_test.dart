@@ -14,7 +14,11 @@ import 'package:context_hub_client/ui/views.dart' show RecordView;
 import 'bundle_test.dart' show withCorrection;
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 import 'milestones_revisits_test.dart' show ulidId, withoutOperations;
+
+import 'package:context_hub_client/ui/look/buttons.dart';
+
 import 'unassigned_records_test.dart' show writeFixture;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
@@ -808,9 +812,15 @@ void main() {
     // プロジェクトの画面で数字を置く。
     await tester.tap(find.byKey(const Key('project-$projectId')).first);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('project-metrics-empty')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('project-metrics-edit')));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('project-metrics')), findsNothing);
+    await openProjectMore(tester);
+    expect(
+      tester
+          .widget<HubLine>(find.byKey(const Key('project-metrics-edit')))
+          .note,
+      'なし',
+    );
+    await tapShown(tester, find.byKey(const Key('project-metrics-edit')));
     await tester.tap(find.byKey(const Key('metric-add')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('metric-name-0')), '原稿');
@@ -847,8 +857,18 @@ void main() {
     access.current = fixture(applied);
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.byKey(Key('project-metric-label-$mt1')), findsOneWidget);
-    expect(find.text('原稿 100/300枚'), findsOneWidget);
+    await tapShown(tester, find.byKey(const Key('pane-close')));
+    final metric = find.byKey(Key('project-metric-$mt1'));
+    for (final text in ['原稿', '100 / 300枚']) {
+      expect(
+        find.descendant(
+          of: metric,
+          matching: find.text(text, findRichText: true),
+        ),
+        findsOneWidget,
+        reason: text,
+      );
+    }
     expect(find.byKey(const Key('project-excerpts')), findsOneWidget);
     await tester.tap(find.byKey(Key('project-metric-record-$mt1')));
     await tester.pumpAndSettle();

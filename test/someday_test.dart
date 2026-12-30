@@ -370,12 +370,11 @@ void main() {
     });
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.text('「いつかやる」を依頼済み（反映待ち）'), findsOneWidget);
+    await openNextRow(tester, short);
+    expect(find.textContaining('は、まだ反映されていません。'), findsOneWidget);
     await openMore(tester, short);
     expect(find.byKey(Key('someday-$short')), findsNothing);
     expect(find.byKey(Key('wait-$short')), findsNothing);
-    await tester.tapAt(const Offset(5, 5));
-    await tester.pumpAndSettle();
 
     // 反映後は次の一手から外れ、「次の一手」のいちばん下に件数が出る。30日以上見直していなければ、「確認」でも聞く。
     access.current = fixture(withSomeday(files, 0));

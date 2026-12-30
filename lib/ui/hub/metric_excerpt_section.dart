@@ -115,9 +115,9 @@ extension HubMetricsExcerpts on HubViewState {
                           text: value == null ? 'まだ記録なし' : metricNumber(value),
                           style: value == null
                               ? look.bodyStyle.copyWith(color: look.sub)
-                              : look.sectionStyle(look.title).copyWith(
-                                  fontFeatures: hubTabular,
-                                ),
+                              : look
+                                    .sectionStyle(look.title)
+                                    .copyWith(fontFeatures: hubTabular),
                         ),
                         if (value != null)
                           TextSpan(

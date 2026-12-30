@@ -19,11 +19,7 @@ class QuickAddDrafts extends ChangeNotifier {
   bool saving(String? vault, [String scope = unassignedScope]) =>
       _saving.contains((vault, scope));
 
-  void setSaving(
-    String? vault,
-    bool value, [
-    String scope = unassignedScope,
-  ]) {
+  void setSaving(String? vault, bool value, [String scope = unassignedScope]) {
     final at = (vault, scope);
     if (value ? _saving.add(at) : _saving.remove(at)) notifyListeners();
   }

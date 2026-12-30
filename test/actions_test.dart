@@ -505,7 +505,7 @@ void main() {
       'Input/${request.meta['request_id']}.md': access.requests.values.single,
     });
     await c.reload();
-    await tester.pumpAndSettle();
+    await settleRows(tester);
     expect(
       find.byKey(Key('pending-action-${request.meta['request_id']}')),
       findsOneWidget,
@@ -516,9 +516,8 @@ void main() {
     // 作業要約の次の一手を行動にする。元の行を初期値にし、本人が直してから保存する。
     final next = c.repository!.projects[projectId]!.nowItems.first;
     final short = digest('${next.inputId}\n${next.text}').substring(0, 12);
-    await openMore(tester, next.key.substring(0, 12));
-    await tester.tap(find.byKey(Key('take-action-$short')));
-    await tester.pumpAndSettle();
+    await openNextRow(tester, next.key.substring(0, 12));
+    await tapShown(tester, find.byKey(const Key('pane-take-edit')));
     expect(find.byKey(const Key('action-from')), findsOneWidget);
     // 引き取るときは、見出しもボタンも「やることにする」になる。
     final takeDialog = find.byKey(const Key('action-dialog'));
@@ -681,13 +680,11 @@ void main() {
     access.current = VaultSnapshot(files);
     await c.reload();
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.ancestor(
-        of: find.text('検索の結果を本人が確かめる'),
-        matching: find.byKey(const Key('source-record')),
-      ),
-    );
-    await tester.pumpAndSettle();
+    // 直接足したことには、もとのメモがない。「くわしく見る」から、足したときの記録を開いて直す。
+    final tag = item.key.substring(0, 12);
+    await openNextRow(tester, tag);
+    await tapShown(tester, find.byKey(Key('item-detail-$tag')));
+    await tapShown(tester, find.byKey(const Key('detail-origin')));
     expect(find.textContaining('自分で足したやること（AIは書き換えません）'), findsWidgets);
     await tester.tap(find.byKey(const Key('write-correction')));
     await tester.pumpAndSettle();

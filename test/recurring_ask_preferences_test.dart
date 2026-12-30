@@ -735,8 +735,7 @@ void main() {
     await openMore(tester, short);
     expect(find.text('繰り返しをやめる'), findsOneWidget);
     // 日付の画面では、今の繰り返しが選ばれ、期日を外すと繰り返しは選べない。
-    await tester.tap(find.byKey(Key('schedule-$short')));
-    await tester.pumpAndSettle();
+    await openSchedule(tester, short);
     ChoiceChip chip(String key) =>
         tester.widget<ChoiceChip>(find.byKey(Key('schedule-repeat-$key')));
     expect(chip('week-1').selected, isTrue);
@@ -765,7 +764,9 @@ void main() {
     await c.reload();
     await tester.pumpAndSettle();
     expect(find.byKey(Key('round-done-$short')), findsNothing);
-    expect(find.text('期日を依頼済み（反映待ち）'), findsOneWidget);
+    await openNextRow(tester, short);
+    expect(find.text('今回の完了・見送りは、まだ反映されていません。'), findsOneWidget);
+    expect(find.byKey(Key('schedule-$short')), findsNothing);
   });
 
   testWidgets('記録に聞くで問いを送り、届いた答えの根拠から元の記録を開ける', (tester) async {

@@ -526,6 +526,7 @@ void main() {
     expect(key('badge-review'), findsNothing);
     await tester.tap(key('project-$projectId'));
     await tester.pumpAndSettle();
+    await openNextRow(tester, tag);
     expect(key('question-pending-$tag'), findsOneWidget);
     // 答えを依頼した後は、任せた項目の行にも「あなたの答え待ち」と出さない。
     expect(find.textContaining('あなたの答え待ち'), findsNothing);
@@ -623,6 +624,7 @@ void main() {
     final tag = _first(c.repository!).key.substring(0, 12);
     await tester.tap(find.byKey(const Key('project-$projectId')).first);
     await tester.pumpAndSettle();
+    await openNextRow(tester, tag);
     expect(find.byKey(Key('question-label-$tag')), findsOneWidget);
     await openMore(tester, tag);
     await tester.tap(find.byKey(Key('answer-$tag')));
@@ -668,10 +670,9 @@ void main() {
     final item = _first(c.repository!), tag = item.key.substring(0, 12);
     c.openPage('project:$projectId');
     await tester.pumpAndSettle();
+    await openNextRow(tester, tag);
     expect(find.byKey(Key('question-label-$tag')), findsNothing);
-    await tester.ensureVisible(find.byKey(Key('item-detail-$tag')).first);
-    await tester.tap(find.byKey(Key('item-detail-$tag')).first);
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(Key('item-detail-$tag')));
     expect(find.textContaining('答えないまま、任せるのをやめた'), findsOneWidget);
     expect(find.textContaining('あなたの答え待ち'), findsNothing);
     expect(access.requests, isEmpty);
@@ -739,9 +740,8 @@ void main() {
     expect(tester.takeException(), isNull);
     c.openPage('project:$projectId');
     await tester.pumpAndSettle();
-    await showInNext(tester, key('question-label-$tag'));
-    await tester.tap(key('question-label-$tag'));
-    await tester.pumpAndSettle();
+    await openNextRow(tester, tag);
+    await tapShown(tester, key('question-label-$tag'));
     expect(key('question-dialog'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

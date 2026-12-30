@@ -349,7 +349,9 @@ void main() {
     await tester.ensureVisible(find.byKey(Key('project-$projectId')).first);
     await tester.tap(find.byKey(Key('project-$projectId')).first);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(Key('flow-$projectId')));
+    // プロジェクトの画面では、右の欄のいちばん下に畳んでおく。
+    expect(find.byKey(Key('flow-$projectId-growing')), findsNothing);
+    await tapShown(tester, find.byKey(Key('flow-$projectId')));
     expect(find.byKey(Key('flow-$projectId-growing')), findsOneWidget);
   });
 }

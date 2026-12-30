@@ -407,7 +407,7 @@ void main() {
     });
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.byKey(Key('promise-pending-$short')), findsOneWidget);
+    expect(find.text('頼まれたことは、まだ反映されていません。'), findsOneWidget);
     await openMore(tester, short);
     expect(find.byKey(Key('promise-$short')), findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -448,9 +448,11 @@ void main() {
     access.requests.clear();
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.byKey(Key('promise-label-$short')), findsOneWidget);
+    await openNextRow(tester, short2);
     expect(find.byKey(Key('delegation-label-$short2')), findsOneWidget);
-    expect(find.textContaining('ひとこと: READMEの手順を確かめる'), findsWidgets);
+    expect(find.textContaining('READMEの手順を確かめる'), findsWidgets);
+    await openNextRow(tester, short);
+    expect(find.byKey(Key('promise-label-$short')), findsOneWidget);
     await openMore(tester, short);
     expect(find.byKey(Key('promise-clear-$short')), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);

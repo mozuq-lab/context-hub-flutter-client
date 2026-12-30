@@ -146,12 +146,16 @@ void main() {
       await sample(t, a, files);
       await t.tap(find.byKey(const Key('project-context-hub')).first);
       await t.pumpAndSettle();
-      expect(find.text('やらないこと（1件）'), findsOneWidget);
-      await t.tap(find.text('やらないこと（1件）'));
-      await t.pumpAndSettle();
-      expect(find.text('・iOS版は作らない'), findsOneWidget);
-      await t.tap(find.byKey(const Key('project-not-doing-edit')));
-      await t.pumpAndSettle();
+      await openProjectMore(t);
+      expect(
+        t
+            .widget<SelectableText>(
+              find.byKey(const Key('project-not-doing-text')),
+            )
+            .data,
+        '・iOS版は作らない',
+      );
+      await tapShown(t, find.byKey(const Key('project-definition')));
       final field = find.byKey(const Key('definition-not-doing'));
       expect(t.widget<TextField>(field).controller!.text, 'iOS版は作らない');
       // 上限を超えると送れない。
@@ -222,6 +226,7 @@ void main() {
       await sample(t, a, files);
       await t.tap(find.byKey(const Key('project-context-hub')).last);
       await t.pumpAndSettle();
+      await openProjectMore(t);
       expect(find.byKey(const Key('project-not-doing')), findsNothing);
       final item = HubRepository(fixture(files))
           .projects[projectId]!
