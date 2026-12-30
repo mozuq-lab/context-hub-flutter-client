@@ -20,6 +20,8 @@ class RemoteStatus {
     this.unsent = 0,
     this.refused = 0,
     this.refusal,
+    this.broken = 0,
+    this.elsewhere = 0,
   });
 
   /// 最後に記録を受け取れた時刻。まだ受け取っていなければnull。
@@ -32,6 +34,12 @@ class RemoteStatus {
   final int unsent, refused;
   final String? refusal;
 
+  /// 端末に残したが、壊れていて読めない依頼の数。
+  final int broken;
+
+  /// 前につないでいた別のVaultあてで、まだ届いていない依頼の数。
+  final int elsewhere;
+
   @override
   bool operator ==(Object other) =>
       other is RemoteStatus &&
@@ -39,20 +47,33 @@ class RemoteStatus {
       other.problem == problem &&
       other.unsent == unsent &&
       other.refused == refused &&
-      other.refusal == refusal;
+      other.refusal == refusal &&
+      other.broken == broken &&
+      other.elsewhere == elsewhere;
   @override
-  int get hashCode => Object.hash(contactAt, problem, unsent, refused, refusal);
+  int get hashCode => Object.hash(
+    contactAt,
+    problem,
+    unsent,
+    refused,
+    refusal,
+    broken,
+    elsewhere,
+  );
 }
 
 /// Vaultのフォルダーを開けない端末（iPad）で、Mac miniの窓口につなぐ操作。
 abstract interface class RemoteVault {
   ValueListenable<RemoteStatus> get status;
 
-  /// 窓口を確かめて、つなぐ先を返す。[token]が空なら、前に入れた合鍵を使う。Vaultは変えない。
+  /// 窓口を確かめて、つなぐ先を返す。[token]が空なら、前と同じ先に限って、前に入れた合鍵を使う。Vaultは変えない。
   Future<VaultLocation> connect(String url, String token);
 
   /// 読み込みで、窓口に聞かずに端末の写しをそのまま返したか（起動した直後の1回）。
   bool takeOpenedFromCopy();
+
+  /// 送っていない依頼があれば送ってみる。記録の受け取りはしない（自動の読み込みを切っていても、つながったら送るため）。
+  Future<void> sendWaiting();
 }
 
 /// 端末に置く、前回受け取った記録の写し。
@@ -90,7 +111,14 @@ class _Mirror {
 
 /// 送るのを待っている依頼。
 class _Unsent {
-  _Unsent(this.id, this.raw, this.at, {this.attempted = false, this.refusal});
+  _Unsent(
+    this.id,
+    this.raw,
+    this.at, {
+    this.attempted = false,
+    this.withdrawing = false,
+    this.refusal,
+  });
   final String id;
 
   /// 依頼の本文。端末に残したものを読めなければnull（送らず、消しもしない）。
@@ -99,6 +127,9 @@ class _Unsent {
 
   /// Mac miniへ届いた可能性があるか。届いていないと分かっている間だけ、端末の中だけで取り下げられる。
   bool attempted;
+
+  /// 本人が取り下げ、窓口の返事を待っているか。送らずに、取り下げの続きを行う。
+  bool withdrawing;
 
   /// 送り直しても受け付けられない理由。
   String? refusal;
@@ -115,6 +146,7 @@ class _Unsent {
         j['raw'] as String,
         DateTime.parse(j['at'] as String),
         attempted: j['attempted'] as bool,
+        withdrawing: j['withdrawing'] == true,
         refusal: j['refusal'] as String?,
       );
     } catch (_) {
@@ -123,7 +155,6 @@ class _Unsent {
         null,
         DateTime.fromMillisecondsSinceEpoch(0),
         attempted: true,
-        refusal: '端末に残した依頼を読めません。',
       );
     }
   }
@@ -133,6 +164,7 @@ class _Unsent {
     'raw': raw,
     'at': at.toUtc().toIso8601String(),
     'attempted': attempted,
+    if (withdrawing) 'withdrawing': true,
     'refusal': ?refusal,
   });
 }
@@ -148,6 +180,9 @@ class _Session {
 
   /// 窓口に聞いたか（起動してから。つながらなかったときも含む）。
   bool asked = false;
+
+  /// 前につないでいた別のVaultあてで、まだ届いていない依頼の数。
+  int elsewhere = 0;
   String get folder => 'vaults/${location.identity}';
   String outbox(String id) => '$folder/outbox/$id.json';
 }
@@ -205,7 +240,12 @@ class RemoteVaultAccess extends NativeVaultAccess implements RemoteVault {
   @override
   Future<VaultLocation> connect(String url, String token) async {
     final uri = parseHubUrl(url), typed = token.trim();
-    final key = typed.isEmpty ? await this.token.read() ?? '' : typed;
+    // 前に入れた合鍵を、打ち間違えた別の宛先へ送らない。
+    final before = _session?.location.handle;
+    final same = before != null && Uri.parse(before).origin == uri.origin;
+    final key = typed.isEmpty && same
+        ? await this.token.read() ?? ''
+        : typed;
     if (hubTokenProblem(key) case final problem?) throw StateError(problem);
     final info = await _api(uri, key).info();
     if (typed.isNotEmpty) await this.token.write(typed);
@@ -258,10 +298,16 @@ class RemoteVaultAccess extends NativeVaultAccess implements RemoteVault {
     for (final name in await files.list('${session.folder}/outbox')) {
       final id = name.replaceFirst(RegExp(r'\.json$'), '');
       if (!_requestId.hasMatch(id)) continue;
-      session.unsent[id] = _Unsent.parse(
-        id,
-        await files.read(session.outbox(id)) ?? '',
-      );
+      // 1件が壊れていても、ほかの依頼と写しは使えるようにする。
+      final raw = await files
+          .read(session.outbox(id))
+          .catchError((Object _) => null);
+      session.unsent[id] = _Unsent.parse(id, raw ?? '');
+    }
+    for (final id in await files.list('vaults')) {
+      if (id != location.identity && _vaultId.hasMatch(id)) {
+        session.elsewhere += (await files.list('vaults/$id/outbox')).length;
+      }
     }
     _session = session;
     _publish(session);
@@ -270,7 +316,9 @@ class RemoteVaultAccess extends NativeVaultAccess implements RemoteVault {
 
   void _publish(_Session session) {
     if (!identical(session, _session)) return;
-    final waiting = session.unsent.values.where((u) => !u.sent),
+    final waiting = session.unsent.values.where(
+          (u) => !u.sent && !u.withdrawing && u.raw != null,
+        ),
         refused = waiting.where((u) => u.refusal != null);
     _status.value = RemoteStatus(
       contactAt: session.contactAt,
@@ -278,15 +326,25 @@ class RemoteVaultAccess extends NativeVaultAccess implements RemoteVault {
       unsent: waiting.length,
       refused: refused.length,
       refusal: refused.firstOrNull?.refusal,
+      broken: session.unsent.values.where((u) => u.raw == null).length,
+      elsewhere: session.elsewhere,
     );
   }
 
   Future<HubApi> _apiFor(_Session session) async {
-    final key = await token.read();
+    final String? key;
+    try {
+      key = await token.read();
+    } catch (_) {
+      throw HubApiException(
+        '端末の安全な保管場所から合鍵を読めません。少し待ってから、もう一度試してください。',
+        HubFailure.notDone,
+      );
+    }
     if (key == null) {
       throw HubApiException(
         '合鍵が端末にありません。設定の「Mac miniにつなぐ」で入れ直してください。',
-        sent: false,
+        HubFailure.notDone,
       );
     }
     return _api(Uri.parse(session.location.handle), key);
@@ -350,7 +408,7 @@ class RemoteVaultAccess extends NativeVaultAccess implements RemoteVault {
     final files = {...mirror.files}, stamps = {...mirror.hashes};
     for (final unsent in session.unsent.values) {
       final raw = unsent.raw, path = 'Input/${unsent.id}.md';
-      if (raw == null || files.containsKey(path)) continue;
+      if (raw == null || unsent.withdrawing || files.containsKey(path)) continue;
       files[path] = raw;
       stamps[path] = digest(raw);
     }
@@ -369,10 +427,11 @@ class RemoteVaultAccess extends NativeVaultAccess implements RemoteVault {
     session.asked = true;
     try {
       final api = await _apiFor(session);
-      await _flush(session, api);
+      // 1件が窓口で失敗し続けても、記録の受け取りは止めない。
+      final failure = await _flush(session, api);
       final arrived = [
         for (final u in session.unsent.values)
-          if (u.sent) u,
+          if (u.sent && !u.withdrawing) u,
       ];
       var next = await _receive(session, api, session.mirror);
       // 差分を当てた結果が合わなければ、全部を受け取り直す。
@@ -384,7 +443,7 @@ class RemoteVaultAccess extends NativeVaultAccess implements RemoteVault {
         ..mirror = next
         ..contactAt = _clock()
         ..failedAt = null
-        ..problem = null;
+        ..problem = failure?.message;
       final files = await _files;
       await files.write(
         '${session.folder}/contact.txt',
@@ -408,6 +467,7 @@ class RemoteVaultAccess extends NativeVaultAccess implements RemoteVault {
   /// 差分を受け取り、当てた結果の指紋が合えば端末に残して返す。合わなければnull。
   Future<_Mirror?> _receive(_Session session, HubApi api, _Mirror? base) async {
     final delta = await api.snapshot(
+      session.location.identity,
       base?.hashes ?? const {},
       snapshotSkippedPaths,
     );
@@ -415,6 +475,10 @@ class RemoteVaultAccess extends NativeVaultAccess implements RemoteVault {
       throw HubApiException(
         'つないだ先が、前と別のVaultです。設定の「Mac miniにつなぐ」からつなぎ直してください。',
       );
+    }
+    // 読めないVault（外れたディスクなど）で、端末の写しを空にしない。
+    if (!delta.recognized) {
+      throw HubApiException('Mac miniがVaultのフォルダーを読めません。Mac miniを確かめてください。');
     }
     final files = {...?base?.files}, hashes = {...?base?.hashes};
     for (final path in delta.removed) {
@@ -441,13 +505,27 @@ class RemoteVaultAccess extends NativeVaultAccess implements RemoteVault {
   }
 
   // ---- 送る ----
-  /// 未送信の依頼を、保存した順に送る。通信の失敗は投げ、断られた依頼は理由を残して次へ進む。
-  Future<void> _flush(_Session session, HubApi api) async {
+  /// 取り下げの続きを行い、未送信の依頼を保存した順に送る。つながらない失敗は投げる。
+  /// 断られた依頼は理由を残し、窓口で失敗した依頼は次の機会に回して、どちらも次へ進む（最初の失敗を返す）。
+  Future<HubApiException?> _flush(_Session session, HubApi api) async {
     final files = await _files;
+    HubApiException? failure;
+    for (final u in session.unsent.values.where((u) => u.withdrawing).toList()) {
+      try {
+        await _finishWithdraw(session, api, u);
+      } on HubApiException catch (error) {
+        if (error.failure != HubFailure.failed) rethrow;
+        failure ??= error;
+      }
+    }
     final queue =
         [
           for (final u in session.unsent.values)
-            if (!u.sent && u.refusal == null && u.raw != null) u,
+            if (!u.sent &&
+                !u.withdrawing &&
+                u.refusal == null &&
+                u.raw != null)
+              u,
         ]..sort(
           (a, b) => a.at != b.at ? a.at.compareTo(b.at) : a.id.compareTo(b.id),
         );
@@ -459,22 +537,23 @@ class RemoteVaultAccess extends NativeVaultAccess implements RemoteVault {
         await files.write(session.outbox(u.id), u.encode());
       }
       try {
-        await api.send(u.id, u.raw!);
+        await api.send(session.location.identity, u.id, u.raw!);
         u.sent = true;
-        session.problem = null;
       } on HubApiException catch (error) {
-        if (error.refused) {
+        if (error.failure == HubFailure.refused) {
           u.refusal = error.message;
           await files.write(session.outbox(u.id), u.encode());
           continue;
         }
-        if (!error.sent && !before) {
+        if (!error.failure.maybeDone && !before) {
           u.attempted = false;
           await files.write(session.outbox(u.id), u.encode());
         }
-        rethrow;
+        if (error.failure != HubFailure.failed) rethrow;
+        failure ??= error;
       }
     }
+    return failure;
   }
 
   @override
@@ -511,10 +590,17 @@ class RemoteVaultAccess extends NativeVaultAccess implements RemoteVault {
   }
 
   Future<void> _sendSoon(_Session session) => _serial(() async {
-    if (session.unsent.values.every((u) => u.sent || u.refusal != null)) return;
+    if (!session.unsent.values.any(
+      (u) =>
+          u.withdrawing || (!u.sent && u.refusal == null && u.raw != null),
+    )) {
+      return;
+    }
     try {
-      await _flush(session, await _apiFor(session));
-      session.failedAt = null;
+      final failure = await _flush(session, await _apiFor(session));
+      session
+        ..failedAt = null
+        ..problem = failure?.message;
       _publish(session);
     } catch (error) {
       _failed(session, error);
@@ -530,9 +616,28 @@ class RemoteVaultAccess extends NativeVaultAccess implements RemoteVault {
     if (_isSample(location)) return (await _sample())[path];
     final session = await _open(location);
     if (session.unsent[requestId] case final unsent?) {
+      if (unsent.withdrawing) {
+        throw StateError('取り下げたかを、Mac miniにまだ確かめられていません。');
+      }
       return unsent.raw ?? (throw StateError('端末に残した依頼を読めません。'));
     }
-    return session.mirror?.files[path];
+    final mirror = session.mirror, raw = mirror?.files[path];
+    // 読み切れていない写しにないことを、依頼がないことの証拠にしない。
+    if (raw == null &&
+        (mirror == null ||
+            mirror.warnings.any(
+              (w) =>
+                  w.contains('Input') ||
+                  w.startsWith(snapshotLimitWarningPrefix),
+            ))) {
+      throw StateError('依頼があるかを、Mac miniにまだ確かめられていません。');
+    }
+    return raw;
+  }
+
+  @override
+  Future<void> sendWaiting() async {
+    if (_session case final session?) await _sendSoon(session);
   }
 
   // ---- 取り下げる ----
@@ -556,42 +661,87 @@ class RemoteVaultAccess extends NativeVaultAccess implements RemoteVault {
     }
     final session = await _open(location);
     return _serial(() async {
-      final unsent = session.unsent[requestId];
+      var unsent = session.unsent[requestId];
       if (unsent != null && unsent.raw == null) {
         throw StateError('端末に残した依頼を読めません。');
       }
-      if (unsent != null && digest(unsent.raw!) != expectedSha256) {
-        return 'changed';
-      }
-      var result = 'withdrawn';
-      // まだ届いていない（窓口が受け付けなかったものを含む）依頼は、端末の中だけで取り下げる。
-      if (unsent == null || (unsent.attempted && unsent.refusal == null)) {
+      final raw = unsent?.raw ?? session.mirror?.files[path];
+      if (raw == null) {
+        // 端末に写しがない依頼は、窓口にだけ聞く。
         try {
-          result = await (await _apiFor(
+          return await (await _apiFor(
             session,
-          )).withdraw(requestId, expectedSha256);
+          )).withdraw(location.identity, requestId, expectedSha256);
         } catch (error) {
           _failed(session, error);
           rethrow;
         }
-        if (result != 'withdrawn' && result != 'missing') return result;
       }
-      if (unsent != null) {
-        await files.delete(session.outbox(requestId));
-        session.unsent.remove(requestId);
-        result = 'withdrawn';
+      if (digest(raw) != expectedSha256) return 'changed';
+      // まだ届いていない（窓口が受け付けなかったものを含む）依頼は、端末の中だけで取り下げる。
+      if (unsent != null && (!unsent.attempted || unsent.refusal != null)) {
+        await _forget(session, requestId);
+        return 'withdrawn';
       }
-      final mirror = session.mirror;
-      if (mirror != null && mirror.files.remove(path) != null) {
-        mirror.hashes.remove(path);
-        // 残せなくても、次に受け取った記録で直る。
-        await files
-            .write('${session.folder}/mirror.json', mirror.encode())
-            .catchError((Object _) {});
+      // 取り下げることを先に端末へ残す。返事が届かなくても・途中で止まっても、送り直さずに取り下げの続きを行えるように。
+      unsent ??= _Unsent(requestId, raw, _clock(), attempted: true)
+        ..sent = true;
+      unsent.withdrawing = true;
+      try {
+        await files.write(session.outbox(requestId), unsent.encode());
+        session.unsent[requestId] = unsent;
+        return await _finishWithdraw(session, await _apiFor(session), unsent);
+      } catch (error) {
+        _failed(session, error);
+        // 窓口が何もしていないと分かっていれば、取り下げる前の状態へ戻す。
+        if (error is! HubApiException || !error.failure.maybeDone) {
+          await _keep(session, unsent);
+        }
+        rethrow;
       }
-      _publish(session);
-      return result;
     });
+  }
+
+  /// 取り下げを窓口へ頼み、結果を端末の写しへ反映する。
+  Future<String> _finishWithdraw(
+    _Session session,
+    HubApi api,
+    _Unsent unsent,
+  ) async {
+    final result = await api.withdraw(
+      session.location.identity,
+      unsent.id,
+      digest(unsent.raw!),
+    );
+    if (result == 'withdrawn' || result == 'missing') {
+      await _forget(session, unsent.id);
+      return 'withdrawn';
+    }
+    // 受け付けが始まっていた・内容が変わっていた。届いているので、控えは次に受け取った記録と入れ替える。
+    await _keep(session, unsent..sent = true);
+    return result;
+  }
+
+  /// 取り下げなかった依頼を、送った・送るのを待つ依頼へ戻す。
+  Future<void> _keep(_Session session, _Unsent unsent) async {
+    unsent.withdrawing = false;
+    session.unsent[unsent.id] = unsent;
+    await (await _files).write(session.outbox(unsent.id), unsent.encode());
+    _publish(session);
+  }
+
+  /// 取り下げた依頼を、控えと写しの両方から消す。写しを先に消す（控えだけ消えて、写しから戻って見えないように）。
+  Future<void> _forget(_Session session, String requestId) async {
+    final files = await _files,
+        mirror = session.mirror,
+        path = 'Input/$requestId.md';
+    if (mirror != null && mirror.files.remove(path) != null) {
+      mirror.hashes.remove(path);
+      await files.write('${session.folder}/mirror.json', mirror.encode());
+    }
+    await files.delete(session.outbox(requestId));
+    session.unsent.remove(requestId);
+    _publish(session);
   }
 
   // ---- サンプル ----

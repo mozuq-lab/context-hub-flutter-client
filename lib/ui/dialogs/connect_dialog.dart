@@ -9,9 +9,10 @@ import '../parts.dart';
 String remoteSummary(RemoteStatus s) {
   final at = s.contactAt;
   return [
-    s.problem == null ? 'Mac miniから受け取った記録を表示しています' : 'いまはMac miniにつながっていません',
+    s.problem == null ? 'Mac miniから受け取った記録を表示しています' : 'いまはMac miniとうまくやり取りできていません',
     if (at != null) '最後に受け取ったのは${timeLabel(at)}',
     if (s.unsent > 0) '送っていないもの ${s.unsent}件',
+    if (s.elsewhere > 0) '前につないでいたVaultへ送っていないもの ${s.elsewhere}件（つなぎ直すと送ります）',
   ].join(' · ');
 }
 
@@ -26,6 +27,7 @@ String? remoteNote(RemoteStatus s) {
     ],
     if (s.refused > 0)
       'Mac miniの窓口が受け付けなかったものが${s.refused}件あります（${s.refusal}）。書いた文を控えてから、「保存と反映」で取り下げてください。',
+    if (s.broken > 0) '端末に残した依頼のうち${s.broken}件が壊れていて、送れません。書いた内容が届いているか確かめてください。',
   ];
   return parts.isEmpty ? null : parts.join('');
 }
@@ -98,6 +100,18 @@ class _ConnectDialogState extends State<_ConnectDialog> {
               'つなぐと、記録の写しがこの端末に残り、つながらないときも読めます。書いたものは端末に残してから送ります。',
               style: TextStyle(fontSize: 13, height: 1.6),
             ),
+            if (c.remote!.status.value.unsent case final n when again && n > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(
+                  '送っていないものが$n件あります。別のVaultにつなぐと、元のVaultにつなぎ直すまで送りません。',
+                  key: const Key('connect-unsent'),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                ),
+              ),
             const SizedBox(height: 16),
             TextField(
               key: const Key('connect-url'),
@@ -124,7 +138,7 @@ class _ConnectDialogState extends State<_ConnectDialog> {
               decoration: InputDecoration(
                 labelText: '合鍵',
                 helperText: again
-                    ? '空のままなら、前に入れた合鍵を使います。'
+                    ? '同じURLなら、空のままで前に入れた合鍵を使います。'
                     : 'Mac miniで ctx app-server token を実行すると表示されます。',
                 helperMaxLines: 3,
               ),

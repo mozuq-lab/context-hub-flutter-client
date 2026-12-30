@@ -100,7 +100,7 @@ void main() {
     await settle(tester);
     final url = tester.widget<TextField>(find.byKey(const Key('connect-url')));
     expect(url.controller!.text, hubUrl);
-    expect(find.text('空のままなら、前に入れた合鍵を使います。'), findsOneWidget);
+    expect(find.text('同じURLなら、空のままで前に入れた合鍵を使います。'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

@@ -768,6 +768,10 @@ class HubController extends ChangeNotifier {
       _changed();
       throw StateError('コピーの確認中に同期された記録が変わりました。再読込して確認してください。');
     }
+    // つながらない間は端末の写しを2回読んだだけなので、確かめたことにしない。
+    if (target.handle != 'sample' && remote?.status.value.problem != null) {
+      throw StateError('Mac miniとやり取りできないため、最新の記録かを確かめられません。つながってから、もう一度コピーしてください。');
+    }
     return parsed;
   }
 

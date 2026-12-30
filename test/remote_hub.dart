@@ -31,6 +31,9 @@ class FakeHub {
 
   /// つながらない・要求は届いたが返事が途切れる・依頼を断る・指紋が合わない（回数）。
   bool offline = false, loseReply = false, refuse = false;
+
+  /// 置く・取り下げるが窓口で失敗し続ける・Vaultを読めない。
+  bool failWrites = false, unreadable = false;
   int wrongDigests = 0;
   final List<String> calls = [];
 
@@ -45,13 +48,16 @@ class _FakeApi implements HubApi {
   final FakeHub hub;
   final String token;
 
-  Future<T> _call<T>(String name, T Function() action) async {
+  Future<T> _call<T>(String name, T Function() action, [String? vaultId]) async {
     await Future<void>.delayed(Duration.zero);
-    if (hub.offline) throw HubApiException('つながりません', sent: false);
+    if (hub.offline) throw HubApiException('つながりません', HubFailure.notDone);
     hub.calls.add(name);
-    if (token != hub.token) throw HubApiException('合鍵が違います');
+    if (token != hub.token) throw HubApiException('合鍵が違います', HubFailure.notDone);
+    if (vaultId != null && vaultId != hub.vaultId) {
+      throw HubApiException('別のVaultです', HubFailure.notDone);
+    }
     final value = action();
-    if (hub.loseReply) throw HubApiException('途中で切れました');
+    if (hub.loseReply) throw HubApiException('途中で切れました', HubFailure.lost);
     return value;
   }
 
@@ -59,13 +65,17 @@ class _FakeApi implements HubApi {
   Future<HubInfo> info() => _call('info', () => HubInfo(hub.vaultId, 'vault'));
 
   @override
-  Future<HubDelta> snapshot(Map<String, String> known, List<String> skip) =>
-      _call('snapshot', () {
+  Future<HubDelta> snapshot(
+    String vaultId,
+    Map<String, String> known,
+    List<String> skip,
+  ) => _call('snapshot', () {
+        final files = hub.unreadable ? const <String, String>{} : hub.files;
         final hashes = {
-          for (final e in hub.files.entries) e.key: digest(e.value),
+          for (final e in files.entries) e.key: digest(e.value),
         };
         final changed = {
-          for (final e in hub.files.entries)
+          for (final e in files.entries)
             if (known[e.key] != hashes[e.key]) e.key: e.value,
         };
         hub.sizes.add(changed.length);
@@ -74,25 +84,26 @@ class _FakeApi implements HubApi {
           files: changed,
           removed: [
             for (final path in known.keys)
-              if (!hub.files.containsKey(path)) path,
+              if (!files.containsKey(path)) path,
           ],
           digest: hub.wrongDigests-- > 0 ? 'x' : snapshotDigest(hashes),
           warnings: hub.warnings,
-          recognized: true,
+          recognized: !hub.unreadable,
         );
-      });
+      }, vaultId);
 
   @override
-  Future<void> send(String id, String raw) => _call('send $id', () {
+  Future<void> send(String vaultId, String id, String raw) => _call('send $id', () {
+    if (hub.failWrites) throw HubApiException('処理できません');
     final path = 'Input/$id.md', old = hub.files[path];
     if (hub.refuse || (old != null && old != raw)) {
-      throw HubApiException('受け付けません', refused: true);
+      throw HubApiException('受け付けません', HubFailure.refused);
     }
     hub.files[path] = raw;
-  });
+  }, vaultId);
 
   @override
-  Future<String> withdraw(String id, String sha256) =>
+  Future<String> withdraw(String vaultId, String id, String sha256) =>
       _call('withdraw $id', () {
         final path = 'Input/$id.md', raw = hub.files[path];
         if (hub.started.contains(id)) return 'started';
@@ -100,7 +111,7 @@ class _FakeApi implements HubApi {
         if (digest(raw) != sha256) return 'changed';
         hub.files.remove(path);
         return 'withdrawn';
-      });
+      }, vaultId);
 }
 
 Directory tempDirectory() =>

@@ -143,10 +143,65 @@ void main() {
       expect(File('$old/outbox/$id1.json').existsSync(), isTrue);
       expect(hub.files, isNot(contains('Input/$id1.md')));
       expect(access.status.value.unsent, 0);
+      expect(access.status.value.elsewhere, 1);
+    });
+
+    test('Mac miniがVaultを読めない間は、写しを空にしない', () async {
+      final at = await connect(), first = await access.readSnapshot(at);
+      hub.unreadable = true;
+      final kept = await access.refreshSnapshot(at, first);
+      expect(kept.files, first.files);
+      expect(access.status.value.problem, contains('読めません'));
+      access = open();
+      expect((await access.readSnapshot(at)).files, first.files);
     });
   });
 
   group('送る', () {
+    test('前のVaultあての依頼を、同じ先に作り直された別のVaultへ送らない', () async {
+      final at = await connect();
+      final first = await access.readSnapshot(at);
+      hub.offline = true;
+      await access.writeRequest(at, id1, '前のVaultあて');
+      await settle();
+      hub
+        ..offline = false
+        ..vaultId = 'VLT-${'b' * 32}';
+      await access.refreshSnapshot(at, first);
+      expect(hub.files, isNot(contains('Input/$id1.md')));
+      expect(access.status.value.unsent, 1);
+    });
+
+    test('1件が窓口で失敗し続けても、記録は受け取る', () async {
+      final at = await connect(), first = await access.readSnapshot(at);
+      hub.failWrites = true;
+      await access.writeRequest(at, id1, '依頼');
+      await settle();
+      hub.files['POLICY.md'] = '新しい方針';
+      final next = await access.refreshSnapshot(at, first);
+      expect(next.files['POLICY.md'], '新しい方針');
+      expect(next.files['Input/$id1.md'], '依頼');
+      expect(access.status.value.problem, '処理できません');
+      hub.failWrites = false;
+      await access.refreshSnapshot(at, next);
+      expect(access.status.value.unsent, 0);
+      expect(access.status.value.problem, isNull);
+    });
+
+    test('自動の読み込みを切っていても、つながったら送れる', () async {
+      final at = await connect();
+      await access.readSnapshot(at);
+      hub.offline = true;
+      await access.writeRequest(at, id1, '依頼');
+      await settle();
+      hub.offline = false;
+      await access.sendWaiting();
+      expect(hub.files, contains('Input/$id1.md'));
+      hub.calls.clear();
+      await access.sendWaiting();
+      expect(hub.calls, isEmpty);
+    });
+
     test('端末に残してから送り、次に受け取った記録に取り込まれたら控えを消す', () async {
       final at = await connect(), first = await access.readSnapshot(at);
       await access.writeRequest(at, id1, '依頼');
@@ -236,7 +291,7 @@ void main() {
       access = open();
       final kept = await access.readSnapshot(at);
       await access.refreshSnapshot(at, kept);
-      expect(access.status.value.refused, 1);
+      expect(access.status.value.broken, 1);
       expect(outbox(id1).existsSync(), isTrue);
       await expectLater(access.readRequest(at, id1), throwsStateError);
       await expectLater(
@@ -296,7 +351,76 @@ void main() {
     });
   });
 
+  test('取り下げの返事が届かなければ、確かめられないと答え、起動し直しても送り直さずに続きを行う', () async {
+    final at = await connect();
+    await access.readSnapshot(at);
+    await access.writeRequest(at, id1, '依頼');
+    await settle();
+    hub.loseReply = true;
+    await expectLater(
+      access.withdrawRequest(at, id1, digest('依頼')),
+      throwsStateError,
+    );
+    expect(hub.files, isNot(contains('Input/$id1.md')));
+    await expectLater(access.readRequest(at, id1), throwsStateError);
+    hub.loseReply = false;
+    access = open();
+    final kept = await access.readSnapshot(at);
+    hub.calls.clear();
+    await access.refreshSnapshot(at, kept);
+    expect(hub.calls, ['withdraw $id1', 'snapshot']);
+    expect(hub.files, isNot(contains('Input/$id1.md')));
+    expect(await access.readRequest(at, id1), isNull);
+    expect(outbox(id1).existsSync(), isFalse);
+  });
+
+  test('反映待ちのメモの編集で、前の依頼の取り下げの返事が届かなくても、書き直した方は残る', () async {
+    hub = FakeHub(fixtureFiles());
+    access = open();
+    final c = HubController(access, sampleLoader: () async => fixtureFiles());
+    addTearDown(c.dispose);
+    await c.connectRemote(hubUrl, hubToken);
+    final old = await c.save(
+      const CaptureDraft(operationId: op, text: '前の文'),
+    );
+    await settle();
+    await c.reload();
+    final service = CaptureService(access, c.location!);
+    const again = '21111111-2222-4333-8444-555555555555';
+    final next = await service.saveRewrite(again, old.requestId, '書き直した文');
+    await settle();
+    hub.loseReply = true;
+    await service.retireOriginal(again, old.requestId);
+    hub.loseReply = false;
+    await c.reload();
+    expect(hub.files, isNot(contains('Input/${old.requestId}.md')));
+    expect(hub.files['Input/${next.requestId}.md'], contains('書き直した文'));
+  });
+
+  test('つながらない間は、写しを確かめ済みとしてコピーさせない', () async {
+    hub = FakeHub(fixtureFiles());
+    access = open();
+    final c = HubController(access, sampleLoader: () async => fixtureFiles());
+    addTearDown(c.dispose);
+    await c.connectRemote(hubUrl, hubToken);
+    expect(await c.context('context-hub'), isNotEmpty);
+    hub.offline = true;
+    await expectLater(c.context('context-hub'), throwsStateError);
+  });
+
   group('つなぐ', () {
+    test('前の合鍵を、別の宛先へは送らない', () async {
+      await connect();
+      hub.calls.clear();
+      await expectLater(
+        access.connect('https://other.example.ts.net', ''),
+        throwsA(
+          isA<StateError>().having((e) => e.message, 'message', '合鍵を入れてください。'),
+        ),
+      );
+      expect(hub.calls, isEmpty);
+    });
+
     test('合鍵が違えば、前の合鍵を残したまま失敗する', () async {
       await connect();
       await expectLater(
@@ -413,12 +537,11 @@ void main() {
         ..close();
     }
 
-    Matcher fails(String text, {bool refused = false, bool sent = true}) =>
+    Matcher fails(String text, HubFailure failure) =>
         throwsA(
           isA<HubApiException>()
               .having((e) => e.message, 'message', contains(text))
-              .having((e) => e.refused, 'refused', refused)
-              .having((e) => e.sent, 'sent', sent),
+              .having((e) => e.failure, 'failure', failure),
         );
 
     test('合鍵を付けて送り、転送には従わない', () async {
@@ -430,39 +553,43 @@ void main() {
           ..headers.set('location', 'http://127.0.0.1:${server.port}/other')
           ..close();
       };
-      await expectLater(api.info(), fails('応答 302'));
+      await expectLater(api.info(), fails('応答 302', HubFailure.failed));
       expect(seen, ['GET /v1/info Bearer $hubToken']);
     });
 
     test('失敗を、送り直せるものと送り直せないものに分ける', () async {
-      for (final (status, code, text, refused) in [
-        (401, 'unauthorized', '合鍵が違います', false),
-        (503, 'not_ready', '合鍵がまだありません', false),
-        (503, 'busy', '処理中', false),
-        (409, 'conflict', '別の依頼', true),
-        (400, 'invalid', '依頼の形', true),
-        (413, 'too_large', '大きすぎ', true),
-        (500, 'failed', '処理できません', false),
-        (400, 'proxy', '応答 400', false),
+      for (final (status, code, text, failure) in [
+        (401, 'unauthorized', '合鍵が違います', HubFailure.notDone),
+        (409, 'other_vault', '別のVault', HubFailure.notDone),
+        (503, 'not_ready', '合鍵がまだありません', HubFailure.notDone),
+        (503, 'vault_changed', 'Vaultの場所', HubFailure.notDone),
+        (503, 'vault_unreadable', '読めません', HubFailure.notDone),
+        (503, 'busy', '処理中', HubFailure.notDone),
+        (409, 'conflict', '別の依頼', HubFailure.refused),
+        (400, 'invalid', '依頼の形', HubFailure.refused),
+        (413, 'too_large', '大きすぎ', HubFailure.refused),
+        (500, 'failed', '処理できません', HubFailure.failed),
+        (400, 'proxy', '応答 400', HubFailure.failed),
+        (502, 'failed', '応答 502', HubFailure.failed),
       ]) {
         reply = (r) => json(r, status, {'error': code, 'message': '本文'});
         await expectLater(
-          api.send(id1, '依頼'),
-          fails(text, refused: refused),
+          api.send(hub.vaultId, id1, '依頼'),
+          fails(text, failure),
           reason: code,
         );
       }
       reply = (r) => json(r, 200, {'api': 2, 'result': 'same'});
-      await expectLater(api.send(id1, '依頼'), fails('版'));
+      await expectLater(api.send(hub.vaultId, id1, '依頼'), fails('版', HubFailure.failed));
       reply = (r) => json(r, 200, {'api': 1, 'result': '?'});
-      await expectLater(api.send(id1, '依頼'), fails('返事を読めません'));
+      await expectLater(api.send(hub.vaultId, id1, '依頼'), fails('返事を読めません', HubFailure.failed));
     });
 
     test('返事がなければ途中で切れたとし、つなぐ前の失敗とは分ける', () async {
       reply = (_) {};
-      await expectLater(api.info(), fails('途中で切れました'));
+      await expectLater(api.info(), fails('途中で切れました', HubFailure.lost));
       await server.close(force: true);
-      await expectLater(api.info(), fails('つながりません', sent: false));
+      await expectLater(api.info(), fails('つながりません', HubFailure.notDone));
     });
   });
 }

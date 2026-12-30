@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:context_hub_client/app/controller.dart';
+import 'package:context_hub_client/core/models.dart' show digest;
 import 'package:context_hub_client/remote/remote_vault_access.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -136,7 +137,7 @@ void main() {
         await access.withdrawRequest(
           c.location!,
           saved.requestId,
-          '0' * 64,
+          digest(await file.readAsString()),
         ),
         'started',
       );

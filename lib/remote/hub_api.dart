@@ -7,13 +7,25 @@ import '../core/models.dart' show digest;
 
 /// 窓口とのやり取りの失敗。[message]は本人向けの説明で、合鍵や記録の本文を含めない。
 class HubApiException extends StateError {
-  HubApiException(super.message, {this.refused = false, this.sent = true});
+  HubApiException(super.message, [this.failure = HubFailure.failed]);
+  final HubFailure failure;
+}
 
-  /// 送り直しても同じ理由で断られるか（依頼の形が違う・同じ受付IDの別の依頼があるなど）。
-  final bool refused;
+/// 失敗したときに、頼んだことが窓口で行われた可能性があるかと、続けて試す意味があるか。
+enum HubFailure {
+  /// つなぐ前に失敗した。または、窓口が何もせずに断った（合鍵・Vaultの違い・処理中など）。行われていない。
+  notDone,
 
-  /// 要求が窓口へ届いた可能性があるか。つなぐ前に失敗したときだけfalse。
-  final bool sent;
+  /// 返事が届かなかった。行われたかもしれない。
+  lost,
+
+  /// 窓口が失敗と答えた・読めない返事だった。行われたかもしれない。ほかの要求はできるかもしれない。
+  failed,
+
+  /// 窓口が依頼そのものを断った。送り直しても受け付けられない。
+  refused;
+
+  bool get maybeDone => this == lost || this == failed;
 }
 
 /// 窓口が返す、Vaultの印と名前。
@@ -47,15 +59,20 @@ String snapshotDigest(Map<String, String> hashes) => digest(
 );
 
 /// Mac miniの窓口（本体の`ctx app-server`）との約束。テストでは偽物に差し替える。
+/// [vaultId]は、つないだVaultの印。窓口のVaultが違えば、窓口は何もせずに断る。
 abstract class HubApi {
   Future<HubInfo> info();
-  Future<HubDelta> snapshot(Map<String, String> known, List<String> skip);
+  Future<HubDelta> snapshot(
+    String vaultId,
+    Map<String, String> known,
+    List<String> skip,
+  );
 
   /// 依頼を1件置く。同じ内容がもう届いていれば成功とみなす。
-  Future<void> send(String requestId, String raw);
+  Future<void> send(String vaultId, String requestId, String raw);
 
   /// 取り下げる。結果の語は`VaultAccess.withdrawRequest`と同じ。
-  Future<String> withdraw(String requestId, String sha256);
+  Future<String> withdraw(String vaultId, String requestId, String sha256);
 }
 
 /// 本人が入れた窓口のURLを確かめて整える。使えなければFormatException。
@@ -117,12 +134,14 @@ class HttpHubApi implements HubApi {
 
   @override
   Future<HubDelta> snapshot(
+    String vaultId,
     Map<String, String> known,
     List<String> skip,
   ) async {
     final j = await _call(
       'POST',
       '/v1/snapshot',
+      vaultId: vaultId,
       body: utf8.encode(jsonEncode({'skip': skip, 'known': known})),
       type: 'application/json',
     );
@@ -141,10 +160,11 @@ class HttpHubApi implements HubApi {
   }
 
   @override
-  Future<void> send(String requestId, String raw) async {
+  Future<void> send(String vaultId, String requestId, String raw) async {
     final j = await _call(
       'PUT',
       '/v1/requests/$requestId',
+      vaultId: vaultId,
       body: utf8.encode(raw),
       type: 'text/markdown; charset=utf-8',
     );
@@ -154,10 +174,15 @@ class HttpHubApi implements HubApi {
   }
 
   @override
-  Future<String> withdraw(String requestId, String sha256) async {
+  Future<String> withdraw(
+    String vaultId,
+    String requestId,
+    String sha256,
+  ) async {
     final result = (await _call(
       'DELETE',
       '/v1/requests/$requestId?sha256=$sha256',
+      vaultId: vaultId,
     ))['result'];
     if (!const {
       'withdrawn',
@@ -177,6 +202,7 @@ class HttpHubApi implements HubApi {
   Future<Map<String, dynamic>> _call(
     String method,
     String path, {
+    String? vaultId,
     List<int>? body,
     String? type,
   }) async {
@@ -190,12 +216,12 @@ class HttpHubApi implements HubApi {
       } on HandshakeException {
         throw HubApiException(
           'Mac miniとの暗号化された接続を確かめられません。URLを確かめてください。',
-          sent: false,
+          HubFailure.notDone,
         );
       } catch (_) {
         throw HubApiException(
           'Mac miniにつながりません。この端末とMac miniのTailscaleが動いているか確かめてください。',
-          sent: false,
+          HubFailure.notDone,
         );
       }
       // 合鍵を別の宛先へ渡さないよう、転送には従わない。
@@ -203,26 +229,31 @@ class HttpHubApi implements HubApi {
       request.headers
         ..set(HttpHeaders.authorizationHeader, 'Bearer $token')
         ..set(HttpHeaders.acceptHeader, 'application/json');
+      if (vaultId != null) request.headers.set('x-context-hub-vault', vaultId);
       if (body != null) {
         request.headers.set(HttpHeaders.contentTypeHeader, type!);
         request.contentLength = body.length;
         request.add(body);
       }
-      final (status, bytes) = await _reply(request).timeout(replyTimeout);
+      final (status, bytes) = await _reply(request);
       return _parse(status, bytes);
     } on HubApiException {
       rethrow;
     } catch (_) {
-      throw HubApiException('Mac miniとの通信が途中で切れました。少し待ってから、もう一度試してください。');
+      throw HubApiException(
+        'Mac miniとの通信が途中で切れました。少し待ってから、もう一度試してください。',
+        HubFailure.lost,
+      );
     } finally {
       client.close(force: true);
     }
   }
 
   Future<(int, List<int>)> _reply(HttpClientRequest request) async {
-    final response = await request.close();
+    // 記録が多いと受け取り終えるまで長くかかるので、全体ではなく、届かない間の長さで区切る。
+    final response = await request.close().timeout(replyTimeout);
     final out = BytesBuilder(copy: false);
-    await for (final chunk in response) {
+    await for (final chunk in response.timeout(replyTimeout)) {
       out.add(chunk);
       if (out.length > maxReply) throw _malformed();
     }
@@ -248,20 +279,40 @@ class HttpHubApi implements HubApi {
     throw switch ((status, code)) {
       (401, 'unauthorized') => HubApiException(
         '合鍵が違います。Mac miniで合鍵を作り直したときは、設定の「Mac miniにつなぐ」で入れ直してください。',
+        HubFailure.notDone,
+      ),
+      (409, 'other_vault') => HubApiException(
+        'つないだ先が、前と別のVaultです。設定の「Mac miniにつなぐ」からつなぎ直してください。',
+        HubFailure.notDone,
       ),
       (503, 'not_ready') => HubApiException(
         'Mac miniに合鍵がまだありません。Mac miniで ctx app-server token を実行してください。',
+        HubFailure.notDone,
       ),
-      (503, 'busy') => HubApiException('Mac miniが処理中です。少し待ってから、もう一度試してください。'),
+      (503, 'vault_changed') => HubApiException(
+        'Mac miniのVaultの場所が、合鍵を作ったときと違います。Mac miniで合鍵を作り直して、つなぎ直してください。',
+        HubFailure.notDone,
+      ),
+      (503, 'vault_unreadable') => HubApiException(
+        'Mac miniがVaultのフォルダーを読めません。Mac miniを確かめてください。',
+        HubFailure.notDone,
+      ),
+      (503, 'busy') => HubApiException(
+        'Mac miniが処理中です。少し待ってから、もう一度試してください。',
+        HubFailure.notDone,
+      ),
       (409, 'conflict') => HubApiException(
         '同じ受付IDの別の依頼が、Mac miniにあります。',
-        refused: true,
+        HubFailure.refused,
       ),
       (400, 'invalid') => HubApiException(
         'Mac miniの窓口が、依頼の形を受け付けませんでした。',
-        refused: true,
+        HubFailure.refused,
       ),
-      (413, 'too_large') => HubApiException('依頼が大きすぎます。', refused: true),
+      (413, 'too_large') => HubApiException(
+        '依頼が大きすぎます。',
+        HubFailure.refused,
+      ),
       (500, 'failed') => HubApiException(
         'Mac miniの窓口で処理できませんでした。Mac miniの窓口の記録を確かめてください。',
       ),
