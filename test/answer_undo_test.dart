@@ -557,7 +557,7 @@ void main() {
       return done;
     }
 
-    _core('回を片付けてから、やることにしてほかの置き場へ移しても戻せて、反映済みになる', (core) async {
+    _core('回を片付けてから、やることにしてほかの置き場へ2回移しても戻せて、反映済みになる', (core) async {
       final item = core.read().projects[projectId]!.nowItems[0],
           done = await finishOnce(core, item);
       final moved = await core.take(
@@ -572,16 +572,33 @@ void main() {
           ),
         ),
       );
-      expect(moved.unassignedOwnActions.single.due, '2099-12-11');
+      final first = moved.unassignedOwnActions.single;
+      expect(first.due, '2099-12-11');
       expect(rounds(moved), ['2099-12-11']);
+      final again = await core.take(
+        await core.service.saveAction(
+          _operation(4),
+          projectId,
+          first.text,
+          from: ActionSource(
+            inputId: first.inputId,
+            text: first.text,
+            key: first.key,
+          ),
+        ),
+      );
+      NowItemRef own(HubRepository repo) =>
+          repo.itemsOf(projectId)!.singleWhere((i) => i.action);
+      expect(own(again).due, '2099-12-11');
+      expect(rounds(again), ['2099-12-11']);
       final back = await core.undo(
         done,
         AnswerKind.round,
         title: '片付けた繰り返しの回を元に戻す: 紙を選んで頼む',
         reflected: '繰り返しの回を、片付ける前に戻しました。期日は 2099-12-04 です。',
-        stale: '90_system/now-items/$unassignedScope.json',
+        stale: _nowItems,
       );
-      expect(back.unassignedOwnActions.single.due, '2099-12-04');
+      expect(own(back).due, '2099-12-04');
       // 移す前に片付けた回も、「日付から振り返る」に残らない。
       expect(rounds(back), isEmpty);
     });

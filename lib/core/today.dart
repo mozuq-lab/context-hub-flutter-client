@@ -536,21 +536,19 @@ class TodayEntry {
     final input = repo.inputOfRequest(request)?.sourceId;
     return input == null
         ? null
-        : find(everywhere, (i) => i.action && i.inputId == input) ??
-              find(everywhere, (i) => i.action && i.fromInputId == input);
+        : find(everywhere, (i) => repo.sameAction(i, const {}, action: input));
   }
   final lead = repo
       .foldsIn(own)
       .where((f) => f.key == pick.itemKey)
       .firstOrNull
       ?.intoKey;
-  final input = pick.input;
   return find([own], (i) => i.key == pick.itemKey) ??
       (lead == null ? null : find([own], (i) => i.key == lead)) ??
-      find(everywhere, (i) => i.fromKey == pick.itemKey) ??
-      (input == null
-          ? null
-          : find(everywhere, (i) => i.action && i.inputId == input));
+      find(
+        everywhere,
+        (i) => repo.sameAction(i, {pick.itemKey}, action: pick.input),
+      );
 }
 
 /// [pick]をNOWの項目へ結び付ける。

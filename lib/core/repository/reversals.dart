@@ -220,22 +220,21 @@ extension HubRepositoryReversals on HubRepository {
     return false;
   }
 
-  /// 答えた項目の、いまの行。やることにした・ほかへ移した・文を直した行動もたどる。見当たらなければnull。
+  /// 答えた項目の、いまの行。やることにした・ほかへ移した・文を直した行動もたどる（[sameAction]）。見当たらなければnull。
   NowItemRef? _answered(_IntakeRead read) {
     final place = read.place;
     if (place == null) return null;
     final here = _itemOf(_placeNow(place.scope), place.key);
     if (here != null) return here;
-    // 自分で足したやることは、文を直すと項目キーが変わる。記録に残っている入力IDで引く。
-    final input = _itemInputs[place.key];
-    NowItemRef? edited;
+    // 入力IDは、記録に残っているものを使う。
+    final input = _itemInputs[place.key] as String?,
+        action = _isAction(input) ? input : null;
     for (final scope in [unassignedScope, ...projects.keys]) {
       for (final i in itemsOf(scope) ?? const <NowItemRef>[]) {
-        if (i.fromKey == place.key) return i;
-        if (i.action && i.inputId == input) edited ??= i;
+        if (sameAction(i, {place.key}, action: action)) return i;
       }
     }
-    return edited;
+    return null;
   }
 
   /// 答えの記録[id]が、何についての答えか。いまの一覧に見当たらなければnull。[undo]は、答えを取り消す依頼（元の依頼がもう

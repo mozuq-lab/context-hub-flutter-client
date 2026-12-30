@@ -718,8 +718,50 @@ extension HubRepositoryNowItems on HubRepository {
       ? null
       : projects[scope]!.nowItems;
 
-  /// 先の項目を一覧から探す（本体のlocatePrerequisiteと同じ）。統合したプロジェクトの項目は統合先の項目として、
-  /// キー、行動に引き取った元の行のキー（ほかの置き場へ移した行動も探す）、同じ欄・同じ本文が1件だけ、の順に探す。
+  /// 行動[item]の元の行（移す前の行動・行動にする前のAIの行）を、新しい順にさかのぼる（本体のactionSourcesと同じ）。
+  /// 移すたびに入力が変わり、項目一覧にはすぐ前の行しか載らないので、それより前は、行動の原文から引く。
+  Iterable<ActionSource> actionSources(NowItemRef item) sync* {
+    final seen = <String>{};
+    var from = switch ((item.fromInputId, item.fromText)) {
+      (final input?, final text?) => ActionSource(
+        inputId: input,
+        text: text,
+        key: item.fromKey,
+      ),
+      _ => null,
+    };
+    while (from != null && seen.add(from.inputId)) {
+      yield from;
+      from = _isAction(from.inputId)
+          ? HubRepositoryUnassigned._actionSourceOf(
+              _inputs[from.inputId]!.metadata['meta'],
+            )
+          : null;
+    }
+  }
+
+  /// 入力[inputId]が、本人が足した行動・問いか（入力1件が1項目になる）。原文が届いていなければ、AIの行の入力として扱う（本体と同じ）。
+  bool _isAction(String? inputId) => _inputs[inputId]?.kind == 'action';
+
+  /// 行動[item]が、前に見た行と同じものか。文を直すと項目キーが、移すと入力も変わるので、元の行をさかのぼって比べる
+  /// （本体のlocatePrerequisiteと同じ）。前に見た行は、項目キー[keys]と、行動ならその入力ID[action]、AIの行なら入力IDと文[row]で指す。
+  bool sameAction(
+    NowItemRef item,
+    Set<String> keys, {
+    String? action,
+    (String?, String)? row,
+  }) =>
+      item.action &&
+      (item.inputId == action ||
+          actionSources(item).any(
+            (f) =>
+                keys.contains(f.key) ||
+                f.inputId == action ||
+                (f.inputId, f.text) == row,
+          ));
+
+  /// 先の項目を一覧から探す（本体のlocatePrerequisiteと同じ）。統合したプロジェクトの項目は統合先の項目として、キー、同じ行動
+  /// （ほかの置き場へ移した行動も探す。[sameAction]）、同じ欄・同じ本文が1件だけ（先の項目が本人の行動なら使わない）、の順に探す。
   NowItemRef? findPrerequisite(ItemAfterRef ref) => _locatePrerequisite(ref).item;
 
   ({String scope, String key, NowItemRef? item}) _locatePrerequisite(
@@ -735,6 +777,7 @@ extension HubRepositoryNowItems on HubRepository {
     final own = itemsOf(scope);
     final direct = own?.where((i) => i.key == key).firstOrNull;
     if (direct != null) return (scope: scope, key: direct.key, item: direct);
+    final input = ref.inputId, ofAction = _isAction(input);
     for (final s in [
       scope,
       ...[
@@ -743,13 +786,23 @@ extension HubRepositoryNowItems on HubRepository {
       ].where((s) => s != scope),
     ]) {
       final moved = itemsOf(s)
-          ?.where((i) => i.fromKey == ref.itemKey || i.fromKey == key)
+          ?.where(
+            (i) => sameAction(
+              i,
+              {ref.itemKey, key},
+              action: ofAction ? input : null,
+              row: (input, ref.text),
+            ),
+          )
           .firstOrNull;
       if (moved != null) return (scope: s, key: moved.key, item: moved);
     }
-    final same = (own ?? const <NowItemRef>[])
-        .where((i) => i.section == ref.section && i.text == ref.text)
-        .toList();
+    // AIの行は、根拠が変わっても同じ文の行をたどる。本人の行動は、文が同じでもAIの行とは別の項目なので、見当たらないものとする。
+    final same = [
+      if (!ofAction)
+        for (final i in own ?? const <NowItemRef>[])
+          if (i.section == ref.section && i.text == ref.text) i,
+    ];
     return same.length == 1
         ? (scope: scope, key: same.single.key, item: same.single)
         : (scope: scope, key: key, item: null);
