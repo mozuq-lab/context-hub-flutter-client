@@ -2,6 +2,13 @@
 
 2026-11-01。架空サンプル・一時Vault・専用エミュレーターを使用した確認結果です。実Vault・実モデル・Gateway・同期サービスへの接続や設定反映は含みません。
 
+## iPad版と本体の窓口（試作、2026-12-30）
+
+- `test/remote_test.dart`で確認（偽の窓口）: 変わった記録だけの受け取り、指紋が合わないときの受け取り直し、つながらないときの写しと時刻、窓口がVaultを読めないときに写しを空にしないこと。依頼を書いた順に送ること、起動し直した後の続き、返事が途切れたときの送り直し、断られた依頼、1件が失敗し続けても記録を受け取ること、別のVaultへ送らないこと。取り下げの返事が届かないときに「ない」と答えず、送り直さずに続きを行うこと、メモの編集で前の依頼の取り下げの返事が届かなくても書き直した方が残ること。前の合鍵を別の宛先へ送らないこと、平文のURLを断ること、つながらない間はコピーを止めること。
+- `test/remote_widget_test.dart`で確認: 「Mac miniにつなぐ」の画面、つながらないときの知らせと未送信の数、iPadで指で押す寸法とコマンドキーを使うこと。
+- `test/remote_core_test.dart`で確認（本体の本物の`app-server`と一時の架空Vault）: つなぐ・読む・メモを送る・取り下げる・本体が受け付けて記録に入る・受け付けた後は取り下げられないこと。固定参照の本体にはまだ`app-server`がないため、本体の作業ブランチを指定して実行した。CIでは飛ばされる。
+- 未検証: 実機のiPad（署名・インストール・キーチェーン・裏に回ったときと戻ったとき・Split View・外付けキーボード）、実際のTailscaleとTailscale Serve、実際の件数のVaultでの時間、長く使ったときの電池と通信量、iPadでの選んで深掘り、VoiceOver。
+
 ## 見た目の土台と新しい「次の一手」（2026-12-29）
 
 - `test/next_list_test.dart`で確認: 行の分け方（1つの行が1か所にだけ出ること、本人の印の付いた行と「今日の3つ」に選んだ行を候補に入れないこと、頼まれたこと・AIに任せた・連絡待ち・先待ちの優先、止まっているプロジェクト、次の回を待つ定例、休ませている項目）、件数、手間・札・日での絞り込み、「やることに確定」のない本体では分けないこと。
@@ -623,7 +630,7 @@
 
 ## 再検証
 
-基本検証は `scripts/verify.sh`、release生成は `scripts/build.sh macos` と `scripts/build.sh android` です。上流protocol検査はDartテストから本体を呼び出します。GitHub Actions（`.github/workflows/ci.yml`）も、push・pull requestごとにLinux上で `scripts/verify.sh` を実行します（submoduleを含めて取得し、Node 24とFlutter 3.47.9を用意します。actionsはcommitのSHAで固定し、権限は`contents: read`だけです）。MacのSwift検査とビルド、Androidのビルドは含みません。Release用のビルドと公開は別のワークフロー（`.github/workflows/release.yml`。READMEの「リリースの自動公開」）で、pull requestで `android/`・`macos/`・`scripts/build.sh` などを変えたときも、両OSのビルドだけを確かめます。
+基本検証は `scripts/verify.sh`、release生成は `scripts/build.sh macos` と `scripts/build.sh android` です。上流protocol検査はDartテストから本体を呼び出します。GitHub Actions（`.github/workflows/ci.yml`）も、push・pull requestごとにLinux上で `scripts/verify.sh` を実行します（submoduleを含めて取得し、Node 24とFlutter 3.47.9を用意します。actionsはcommitのSHAで固定し、権限は`contents: read`だけです）。MacのSwift検査とビルド、Androidのビルドは含みません。iPad版のビルドもここには含みません。Release用のビルドと公開は別のワークフロー（`.github/workflows/release.yml`。READMEの「リリースの自動公開」）で、pull requestで `android/`・`macos/`・`scripts/build.sh` などを変えたときも、両OSのビルドだけを確かめます。
 
 実アプリのサンプル検査は `flutter test integration_test/app_test.dart -d <device>`、候補操作と方針は `integration_test/review_test.dart`・`integration_test/scoped_policy_test.dart` を使います。実Vaultをテストに使わないでください。
 
