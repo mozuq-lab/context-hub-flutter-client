@@ -5,7 +5,6 @@ import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
 import '../dialogs/milestones_dialog.dart';
-import '../notice.dart';
 import '../undo.dart';
 import '../parts.dart';
 import 'hub_view.dart';
@@ -223,7 +222,7 @@ extension HubMilestones on HubViewState {
         );
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -293,7 +292,7 @@ extension HubMilestones on HubViewState {
         requestNotice(context, c, result, saved);
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 }

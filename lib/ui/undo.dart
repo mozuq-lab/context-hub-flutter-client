@@ -455,27 +455,24 @@ void bulkNotice(
   String? reported,
   String? Function()? undone,
 }) {
-  final changed = result.held.values.fold(
-    result.skipped,
-    (n, held) => n - held,
-  );
+  final BulkResult(:requests, :changed, :unsure, :left) = result;
   final problems = [
     if (changed > 0) '見ている間に変わった$changed件は、送っていません。',
     for (final MapEntry(key: why, value: n) in result.held.entries)
       '$n件は、送っていません。$why',
-    if (result.failed > 0)
-      '${result.failed}件は送れませんでした${result.problem == null ? '' : '（${result.problem}）'}。',
-    if (result.unknown) '次の1件は、保存できたか確かめられません。「反映待ち」から確かめてください。',
+    for (final MapEntry(key: why, value: n) in result.failures.entries)
+      '$n件は送れませんでした（$why）。',
+    if (unsure > 0) '$unsure件は、保存できたか確かめられません。「反映待ち」で確かめてください。',
+    if (left > 0) '残りの$left件は、まだ送っていません。',
   ].join();
-  final requests = result.requests;
   if (requests.isEmpty) {
     notice(
       context,
-      // 1件だけを送って、保存できたか確かめられなかったとき。
-      result.unknown && result.skipped == 0 && result.failed == 0
+      // 1つの依頼だけを送って、保存できたか確かめられなかったとき。
+      unsure > 0 && result.skipped + result.failed + left == 0
           ? unsavedNotice
           : problems.isEmpty
-          ? result.problem ?? '一覧が変わったため、送っていません。'
+          ? '一覧が変わったため、送っていません。'
           : problems,
     );
     return;

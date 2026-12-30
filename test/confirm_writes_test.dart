@@ -41,6 +41,23 @@ Future<void> _choose(WidgetTester t, String tag, String to) async {
 String? _chosen(WidgetTester t, String tag) =>
     t.widget<DropdownButton<String>>(at('project-status-choice-$tag')).value;
 
+/// 送っている途中で設定を開き、送り終わるまでに出た案内を集める（案内は、しばらくすると消える）。
+Future<Set<String>> _leave(
+  WidgetTester t,
+  HubController c,
+  SeedAccess access,
+) async {
+  c.openPage('settings');
+  final notices = <String>{};
+  for (var i = 0; i < 24; i++) {
+    await passTime(t, const Duration(milliseconds: 500));
+    notices.add(noticeText(t) ?? '');
+  }
+  access.delay = Duration.zero;
+  await t.pumpAndSettle();
+  return notices;
+}
+
 void main() {
   group('質問の答え', () {
     testWidgets('送っている間は欄に書けず、送れたら空に、送れなければ書いた文のままにする', (t) async {
@@ -227,14 +244,7 @@ void main() {
         await passTime(t, const Duration(milliseconds: 700));
       }
       // 1件目を書く前に、画面を移る。
-      c.openPage('settings');
-      final notices = <String>{};
-      for (var i = 0; i < 16; i++) {
-        await passTime(t, const Duration(milliseconds: 500));
-        notices.add(noticeText(t) ?? '');
-      }
-      access.delay = Duration.zero;
-      await t.pumpAndSettle();
+      final notices = await _leave(t, c, access);
       expect(c.pending, hasLength(1));
       // 1件目は書けたが、読み返せない。2件目は、送る前に画面を移っている。
       expect(
@@ -246,6 +256,43 @@ void main() {
       );
     });
 
+    testWidgets('送っている途中で画面を移り、送れなかったら、移った先の画面でその理由を伝える', (t) async {
+      const seeds = [Seed('一つ目'), Seed('二つ目', day: 2), Seed('三つ目', day: 3)];
+      final (c, access) = await startNext(t, seeds);
+      access.delay = const Duration(seconds: 2);
+      for (final i in [0, 1]) {
+        await t.tap(at('resolve-${seedTag(seeds, i)}'));
+        await passTime(t, const Duration(milliseconds: 700));
+      }
+      // 1件目は、送る前の読み直しで、ほかの端末で片付いていたと分かる。
+      access.files = nextVault(seeds.sublist(1));
+      final notices = await _leave(t, c, access);
+      expect(access.requests, isEmpty);
+      // 2件目は、送る前に画面を移っている。
+      expect(
+        notices,
+        contains(
+          '現状が更新されています。表示を確認してから操作してください。'
+          '送る前に画面を移ったため、最後に押した1件は、送っていません。もう一度押してください。',
+        ),
+      );
+    });
+
+    testWidgets('カードの答えも、送る前に画面を移ったら、送っていないと伝える', (t) async {
+      final (c, access) = await startConfirm(t);
+      await openCard(t, '返事が来たかも');
+      access.delay = const Duration(seconds: 2);
+      // 読み直している間に答えた分は、終わるのを待って送る。
+      final reading = c.reload();
+      await t.pump();
+      await t.tap(at('confirm-came'));
+      await passTime(t, const Duration(milliseconds: 700));
+      final notices = await _leave(t, c, access);
+      await reading;
+      expect(access.requests, isEmpty);
+      expect(notices, contains('送る前に画面を移ったため、最後に押した1件は、送っていません。もう一度押してください。'));
+    });
+
     testWidgets('続けて押した丸のうち、送る前に画面を移った分は、送っていないと伝える', (t) async {
       const seeds = [Seed('一つ目'), Seed('二つ目', day: 2), Seed('三つ目', day: 3)];
       final (c, access) = await startNext(t, seeds);
@@ -254,15 +301,7 @@ void main() {
         await t.tap(at('resolve-${seedTag(seeds, i)}'));
         await passTime(t, const Duration(milliseconds: 700));
       }
-      c.openPage('settings');
-      // 案内は、しばらくすると消える。
-      final notices = <String>{};
-      for (var i = 0; i < 24; i++) {
-        await passTime(t, const Duration(milliseconds: 500));
-        notices.add(noticeText(t) ?? '');
-      }
-      access.delay = Duration.zero;
-      await t.pumpAndSettle();
+      final notices = await _leave(t, c, access);
       // 送り始めていた1件目は、最後まで送る。
       expect(access.requests, hasLength(1));
       expect(notices, contains('送る前に画面を移ったため、最後に押した2件は、送っていません。もう一度押してください。'));

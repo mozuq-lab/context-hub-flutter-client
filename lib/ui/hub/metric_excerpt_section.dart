@@ -171,7 +171,7 @@ extension HubMetricsExcerpts on HubViewState {
         );
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -220,7 +220,7 @@ extension HubMetricsExcerpts on HubViewState {
         );
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 

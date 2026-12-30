@@ -256,7 +256,7 @@ extension HubPromiseDelegation on HubViewState {
         requestNotice(context, c, result, saved);
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -330,7 +330,7 @@ extension HubPromiseDelegation on HubViewState {
         requestNotice(context, c, result, saved);
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 

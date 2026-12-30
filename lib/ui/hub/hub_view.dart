@@ -371,17 +371,34 @@ class HubViewState extends State<HubView> {
   /// 送っている間に画面を移り、保存できたか確かめられなかったものがあるか。
   bool _unsure = false;
 
+  /// 送っている間に画面を移り、送れなかったものの理由。
+  final List<String> _refused = [];
+
+  /// アプリの土台。この画面がなくなった後も、移った先の画面で知らせるのに使う。
+  late final NavigatorState _root;
+
+  /// 操作の失敗[e]を、理由と一緒に知らせる。送っている間にこの画面がなくなっていたら、移った先の画面で知らせる。
+  void tellFailure(Object e) {
+    final why = HubController.message(e);
+    if (mounted) {
+      notice(context, why);
+    } else if (_inTurn > 0) {
+      _refused.add(why);
+    } else if (_root.mounted) {
+      notice(_root.context, why);
+    }
+  }
+
   /// 行を片付ける依頼を、押した順に1件ずつ送る。保存や読み直しの間に押した分も、終わるのを待って送る。
   ///
-  /// 順番が来る前に、この画面がなくなっていた（設定を開いた・Vaultを切り替えた）ら、送らずにnullを返す。送っていない件数は、列の終わりに
-  /// まとめて知らせる（押したのに、黙って捨てない）。送っている間になくなったときは、保存できたか確かめられなければ、そう知らせる。
-  /// 送る途中の誤りも、ここで知らせてnullを返す。
+  /// 送る途中の誤りは、ここで知らせてnullを返す。順番が来る前に、この画面がなくなっていた（設定を開いた・Vaultを切り替えた）ときも、
+  /// 送らずにnullを返す。なくなった後に分かったこと（送れなかった理由・確かめられなかったこと・送っていない件数）は、列の終わりに
+  /// まとめて知らせる（押したのに、黙って捨てない）。
   Future<T?> nextInTurn<T>(Future<T> Function() send) {
-    final vault = c.location?.identity,
-        root = Navigator.of(context, rootNavigator: true).context;
+    final vault = c.location?.identity;
     bool same() => c.location?.identity == vault;
     Future<T?> run() async {
-      final saved = <CaptureResult>[];
+      final saved = <CaptureResult>[], before = _refused.length;
       var sending = false;
       try {
         await c.whenIdle();
@@ -390,26 +407,30 @@ class HubViewState extends State<HubView> {
           return await c.collectSaved(saved, send);
         }
       } catch (e) {
-        if (root.mounted) notice(root, HubController.message(e));
+        tellFailure(e);
       } finally {
         _inTurn--;
-        if (saved.isEmpty && !(mounted && same())) {
+        // 途中でVaultが切り替わって送れなかったものは、理由ではなく、送っていない件数で知らせる。
+        if (saved.isEmpty &&
+            (!same() || !mounted && _refused.length == before)) {
           sending && same() && c.unconfirmed.isNotEmpty
               ? _unsure = true
               : _unsent++;
         }
-        if (_inTurn == 0 && (_unsure || _unsent > 0)) {
+        if (_inTurn == 0 && (_refused.isNotEmpty || _unsure || _unsent > 0)) {
           final left = _unsent,
               said = [
+                if (same()) ...{..._refused},
                 if (_unsure) unsavedNotice,
                 if (left > 0)
                   same()
                       ? '送る前に画面を移ったため、最後に押した$left件は、送っていません。もう一度押してください。'
                       : '送る前にVaultを切り替えたため、最後に押した$left件は、送っていません。元のVaultを開いて、もう一度押してください。',
               ].join();
+          _refused.clear();
           _unsent = 0;
           _unsure = false;
-          if (root.mounted) notice(root, said);
+          if (_root.mounted && said.isNotEmpty) notice(_root.context, said);
         }
       }
       return null;
@@ -483,6 +504,7 @@ class HubViewState extends State<HubView> {
   @override
   void initState() {
     super.initState();
+    _root = Navigator.of(context, rootNavigator: true);
     HardwareKeyboard.instance.addHandler(_escape);
     if (widget.session.search[c.location?.identity] case final last?) {
       query = queryController.text = last.query;

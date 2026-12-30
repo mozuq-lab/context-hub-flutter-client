@@ -6,7 +6,6 @@ import '../../app/controller.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/repository.dart';
-import '../notice.dart';
 import '../undo.dart';
 import '../parts.dart';
 import '../reference_shelf.dart';
@@ -111,7 +110,7 @@ extension HubUnassigned on HubViewState {
         );
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 

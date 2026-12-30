@@ -48,7 +48,7 @@ extension HubProjectActions on HubViewState {
         );
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -265,7 +265,7 @@ extension HubProjectActions on HubViewState {
         );
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -283,7 +283,7 @@ extension HubProjectActions on HubViewState {
       }
       return result.saved;
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
       return false;
     }
   }
@@ -320,7 +320,7 @@ extension HubProjectActions on HubViewState {
         );
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -356,7 +356,7 @@ extension HubProjectActions on HubViewState {
         );
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -384,7 +384,7 @@ extension HubProjectActions on HubViewState {
         );
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -410,7 +410,7 @@ extension HubProjectActions on HubViewState {
       }
       return result.saved;
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
       return false;
     }
   }
@@ -514,7 +514,7 @@ extension HubProjectActions on HubViewState {
         requestNotice(context, c, result, '下書きを片付けました。このコミットは、次からの下書きに入りません。');
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 }

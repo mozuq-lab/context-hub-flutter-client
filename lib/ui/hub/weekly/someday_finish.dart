@@ -108,7 +108,7 @@ extension HubWeeklySomedayFinish on HubViewState {
                           : '保存できたか確かめられません。「反映待ち」で確かめてください。',
                     );
                   } catch (e) {
-                    if (mounted) notice(context, HubController.message(e));
+                    tellFailure(e);
                   }
                 },
           icon: const Icon(Icons.check, size: 18),

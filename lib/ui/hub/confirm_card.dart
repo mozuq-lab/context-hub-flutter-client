@@ -86,7 +86,8 @@ extension HubConfirmCard on HubViewState {
   /// 答えて送れたことを見せておく時間。
   static const sentShown = Duration(milliseconds: 460);
 
-  /// 答えを1件送り、送れたら「今回の答え」に残す。送れたかを返す。
+  /// 答えを1件送り、送れたら「今回の答え」に残す。送れたかを返す。順番に送る列（[HubViewState.nextInTurn]）の中で呼ぶ
+  /// （1件も送れなかった理由は、そこで知らせる）。
   ///
   /// [send]は、答えを送る操作（途中でやめることもある）。送れたことは、trueが返るか、その間に依頼を保存したことで分かる。文字を返すと、
   /// [said]の代わりに残す（聞いた画面で選んだことで、答えの言葉が変わるとき）。メモを書く画面で答えたときは、[MemoSent]を返す。
@@ -106,7 +107,8 @@ extension HubConfirmCard on HubViewState {
       if (!mounted || vaultSwitched(context, c, vault)) return false;
       done = await c.collectSaved(saved, send);
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      if (saved.isEmpty) rethrow;
+      tellFailure(e);
     }
     if (done is MemoSent) {
       saved
@@ -166,7 +168,9 @@ extension HubConfirmCard on HubViewState {
       confirmHeld = card;
       confirmSent = false;
     });
-    final sent = await sendAnswer(said, about, send, undone: undone);
+    final sent =
+        await nextInTurn(() => sendAnswer(said, about, send, undone: undone)) ??
+        false;
     if (sent) {
       session.later.remove(card.id);
       if (today) {
@@ -676,7 +680,7 @@ extension HubConfirmCard on HubViewState {
       await c.whenIdle();
       await c.withdrawRequest(memo.requestId);
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
     return (memo: saved);
   }

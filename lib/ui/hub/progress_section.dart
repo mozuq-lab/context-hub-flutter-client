@@ -174,7 +174,7 @@ extension HubProgress on HubViewState {
         requestNotice(context, c, result, saved);
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 }

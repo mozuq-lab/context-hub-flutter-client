@@ -5,7 +5,6 @@ import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../look/buttons.dart';
-import '../notice.dart';
 import '../undo.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
@@ -103,7 +102,7 @@ extension HubWaitReplies on HubViewState {
         requestNotice(context, c, result, 'このメモを、返事の候補から外しました。返事待ちは続きます。');
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 }

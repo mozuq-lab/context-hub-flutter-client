@@ -204,8 +204,8 @@ extension HubControllerReviewRequests on HubController {
   /// 候補をまとめて判断する。[target]（使う場所）があれば方針にし、なければ外す。
   ///
   /// 渡すのは、画面で本人に見せて決めた候補。見せた後に内容が変わった候補・判断できなくなった候補・依頼を保存済みの候補は飛ばす
-  /// （[BulkReviewResult.skipped]）。保存を確かめられない依頼が出たら、そこで止める。1件を保存できなくても、残りの候補の依頼は
-  /// 続ける（[BulkReviewResult.failed]）。保存済みの件数を必ず返す。
+  /// （[BulkResult.changed]）。保存を確かめられない依頼が出たら、そこで止める（[BulkResult.unsure]・[BulkResult.left]）。
+  /// 1件を保存できなくても、残りの候補の依頼は続ける（[BulkResult.failures]）。保存済みの件数を必ず返す。
   Future<BulkReviewResult> _decideCandidates(
     List<
       ({
@@ -228,9 +228,7 @@ extension HubControllerReviewRequests on HubController {
     }
     saving = true;
     _changed();
-    var saved = 0, skipped = 0, failed = 0, unknown = false;
-    String? problem;
-    final sent = <String, CaptureResult>{};
+    final result = BulkReviewResult();
     try {
       final fresh = await _readAll(target);
       if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
@@ -251,7 +249,7 @@ extension HubControllerReviewRequests on HubController {
             !candidate.actionable ||
             candidate.candidateHash != item.candidateHash ||
             review!.requestIdFor(candidate.id) != null) {
-          skipped++;
+          result.changed++;
           return false;
         }
         // 1件ずつの判断と同じ操作のキーにする（同じ内容の依頼を二重に保存しない）。
@@ -264,49 +262,40 @@ extension HubControllerReviewRequests on HubController {
         );
         try {
           if (place != null) review!.validateTarget(place);
-          final result = await service.submit(
+          final one = await service.submit(
             operation,
             candidate,
             place == null ? 'reject' : 'approve',
             target: place,
           );
-          if (!result.saved) {
-            unknown = true;
+          if (!one.saved) {
+            result.unsure++;
             return false;
           }
           _reviewOperations.remove(key);
-          sent[candidate.id] = _collect(result);
+          result.sent[candidate.id] = _collect(one);
           return true;
         } catch (e) {
           // 1件を保存できなくても、保存済みの件数を伝えられるように、残りの候補を続ける。
-          failed++;
-          problem ??= HubController.message(e);
+          result._fail(e);
           return false;
-        } finally {
-          if (epoch != _epoch || _disposed) {
-            problem ??= 'Vaultが切り替わりました。';
-          }
         }
       }
 
-      bool stopped() => unknown || epoch != _epoch || _disposed;
-      for (final (:item, target: place, :folded) in shown) {
-        if (stopped()) break;
+      bool stopped() => result.unsure > 0 || epoch != _epoch || _disposed;
+      for (final (i, (:item, target: place, :folded)) in shown.indexed) {
+        if (stopped()) {
+          result.left = shown.length - i;
+          break;
+        }
         if (!await decide(item, place)) continue;
-        saved++;
+        result.saved++;
         for (final member in folded) {
           if (stopped()) break;
           await decide(member, null);
         }
       }
-      return BulkReviewResult(
-        saved: saved,
-        skipped: skipped,
-        unknown: unknown,
-        failed: failed,
-        problem: problem,
-        sent: sent,
-      );
+      return result;
     } finally {
       saving = false;
       if (!_disposed) await reload();

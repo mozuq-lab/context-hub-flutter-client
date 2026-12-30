@@ -8,7 +8,6 @@ import '../dialogs/pin_order_dialog.dart';
 import '../dialogs/project_create_dialog.dart';
 import '../labels.dart';
 import '../look/look.dart';
-import '../notice.dart';
 import '../parts.dart';
 import 'columns.dart';
 import 'goal_section.dart';
@@ -351,7 +350,7 @@ extension HubProjects on HubViewState {
     try {
       await c.setPinned(project.id, !repo.isPinned(project.id));
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -364,7 +363,7 @@ extension HubProjects on HubViewState {
     try {
       await c.markAllSeen();
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 }

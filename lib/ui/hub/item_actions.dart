@@ -74,7 +74,7 @@ extension HubItemActions on HubViewState {
         );
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
     return null;
   }
@@ -129,7 +129,7 @@ extension HubItemActions on HubViewState {
         );
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -160,7 +160,7 @@ extension HubItemActions on HubViewState {
         );
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -199,7 +199,7 @@ extension HubItemActions on HubViewState {
         );
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -256,7 +256,7 @@ extension HubItemActions on HubViewState {
       }
       return result.saved;
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
       return false;
     }
   }
@@ -307,7 +307,7 @@ extension HubItemActions on HubViewState {
         requestNotice(context, c, result, '$done。Mac miniで処理されると現状と一覧に反映されます。');
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -473,7 +473,7 @@ extension HubItemActions on HubViewState {
         );
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -538,7 +538,7 @@ extension HubItemActions on HubViewState {
         );
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -564,7 +564,7 @@ extension HubItemActions on HubViewState {
         );
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -660,7 +660,7 @@ extension HubItemActions on HubViewState {
         );
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -736,7 +736,7 @@ extension HubItemActions on HubViewState {
       }
       return result.saved;
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
       return false;
     }
   }
@@ -801,7 +801,7 @@ extension HubItemActions on HubViewState {
         );
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -827,7 +827,7 @@ extension HubItemActions on HubViewState {
         );
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 

@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
-import '../notice.dart';
 import '../undo.dart';
 import '../parts.dart';
 import 'hub_view.dart';
@@ -103,7 +102,7 @@ extension HubFolds on HubViewState {
         );
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 }

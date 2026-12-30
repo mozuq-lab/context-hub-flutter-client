@@ -9,7 +9,6 @@ import '../../storage/capture_service.dart' show CaptureResult;
 import '../look/buttons.dart';
 import '../look/look.dart';
 import '../look/phrase_text.dart';
-import '../notice.dart';
 import '../undo.dart';
 import '../parts.dart';
 import 'hub_common.dart';
@@ -183,7 +182,7 @@ extension HubDecisions on HubViewState {
         );
       }
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 

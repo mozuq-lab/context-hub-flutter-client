@@ -407,23 +407,34 @@ extension HubConfirmPolicies on HubViewState {
         for (final (item, _) in chosen)
           item.id: [for (final m in seen.policyMembers(item)) m.id],
       };
-      final result = await c.approveReviewCandidates(chosen, seen: seen);
-      for (final (item, _) in chosen.reversed) {
-        if (!result.sent.containsKey(item.id)) continue;
+      final result = await c.approveReviewCandidates(chosen, seen: seen),
+          adopted = [
+            for (final (item, _) in chosen)
+              if (result.sent.containsKey(item.id)) item,
+          ];
+      // 取り消したら、選んでいた印を付け直しておく（ほかのものを選び始めていないとき）。使う場所は、選んだまま残っている。
+      String? again(Iterable<ReviewCandidate> items) {
+        if (session.ticked.every(folded.containsKey)) {
+          session.ticked.addAll(items.map((i) => i.id));
+          if (mounted) refresh(() {});
+        }
+        return null;
+      }
+
+      for (final item in adopted.reversed) {
         session.ticked.remove(item.id);
-        session.places.remove(item.id);
         session.answers.insert(
           0,
           ConfirmAnswer('${_become([item])}にした', clip(item.claim, 80), [
             for (final id in [item.id, ...folded[item.id]!])
               ?result.sent[id]?.requestId,
-          ]),
+          ], undone: () => again([item])),
         );
       }
       return (
         result: result,
         done: '${result.saved}件を、$whatにしました。',
-        undone: null,
+        undone: () => again(adopted),
       );
     });
   }

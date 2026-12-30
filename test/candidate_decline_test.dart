@@ -8,6 +8,8 @@ import 'package:context_hub_client/core/next_list.dart';
 import 'package:context_hub_client/core/parser.dart' show parseMarkdown;
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
+import 'package:context_hub_client/storage/vault_access.dart'
+    show VaultLocation;
 import 'package:context_hub_client/ui/look/phrase_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -152,18 +154,70 @@ class _Mini {
   }
 }
 
+/// 見本の[index]件目を「先に済ませること」に選んだ印。
+Map<String, Object?> _waitsFor(int index) => {
+  'after': {
+    'id': 'BLK-${'1' * 26}',
+    'items': [
+      {
+        'project_id': _seeds[index].project,
+        'item_key': seedKey(_seeds, index),
+        'section': 'open',
+        'text': _seeds[index].text,
+        'input_id': seedInput(index),
+      },
+    ],
+  },
+};
+
+/// 1回に2件までまとめて断れる本体の、続けて送る途中で失敗する保存先。[failing]件目は依頼を用意できず（端末に書けない）、
+/// [lost]件目は保存できたか確かめられない。
+class _FlakyAccess extends SeedAccess {
+  _FlakyAccess({this.failing, this.lost})
+    : super({
+        ...nextVault(_seeds),
+        intakeFeaturesPath: jsonEncode({
+          ...jsonDecode(nextVault(_seeds)[intakeFeaturesPath]!) as Map,
+          'candidate_declines': {'max': 2},
+        }),
+      });
+  final int? failing, lost;
+  int _prepared = 0, _written = 0;
+
+  @override
+  Future<void> writeState(
+    String name,
+    String raw, {
+    bool exclusive = false,
+  }) async {
+    // 操作の記録を新しく作る書き込み（排他）だけを数える。
+    if (exclusive && name != 'settings.json' && ++_prepared == failing) {
+      throw StateError('端末に書き込めません');
+    }
+    await super.writeState(name, raw, exclusive: exclusive);
+  }
+
+  @override
+  Future<void> writeRequest(VaultLocation l, String id, String raw) async {
+    if (++_written == lost) throw StateError('応答なし');
+    await super.writeRequest(l, id, raw);
+  }
+}
+
 /// 「やることの候補」の画面を開いたアプリ。
 Future<(HubController, SeedAccess, _Mini)> _start(
   WidgetTester tester, {
   List<Seed> seeds = _seeds,
   Size size = const Size(1280, 1600),
   Map<String, String> Function(Map<String, String> files)? change,
+  SeedAccess? using,
 }) async {
   final (c, access) = await startNext(
     tester,
     seeds,
     size: size,
     change: change,
+    using: using,
   );
   await openCandidates(tester);
   return (c, access, _Mini(access));
@@ -356,35 +410,21 @@ void main() {
     }, timeout: const Timeout(Duration(minutes: 2)));
 
     test('自分で足した行動・片付けた項目・一覧にない候補・「先に済ませること」に選んだ候補は、理由を示して送らない', () async {
-      final waiting = {
-            'after': {
-              'id': 'BLK-${'1' * 26}',
-              'items': [
-                {
-                  'project_id': 'context-hub',
-                  'item_key': seedKey(_seeds, 2),
-                  'section': 'open',
-                  'text': _seeds[2].text,
-                  'input_id': seedInput(2),
-                },
-              ],
+      final seeds = [
+        Seed('自分で足したこと', marks: _waitsFor(2)),
+        ..._seeds.skip(1).take(4),
+        Seed(
+          '物置の鍵を探す',
+          kind: SeedKind.unverified,
+          day: 6,
+          marks: {
+            'resolution': {
+              'id': 'RES-${'1' * 26}',
+              'at': '2026-11-20T00:00:00Z',
             },
           },
-          seeds = [
-            Seed('自分で足したこと', marks: waiting),
-            ..._seeds.skip(1).take(4),
-            Seed(
-              '物置の鍵を探す',
-              kind: SeedKind.unverified,
-              day: 6,
-              marks: {
-                'resolution': {
-                  'id': 'RES-${'1' * 26}',
-                  'at': '2026-11-20T00:00:00Z',
-                },
-              },
-            ),
-          ];
+        ),
+      ];
       final (c, access) = await open(nextVault(seeds));
       expect(c.repository!.warnings, isEmpty);
       const changed = '現状が更新されています。表示を確認してから操作してください。',
@@ -407,7 +447,7 @@ void main() {
         _target(2, seeds),
         _target(3, seeds),
       ]);
-      expect((result.saved, result.skipped, result.problem), (1, 2, changed));
+      expect((result.saved, result.changed, result.failed), (1, 1, 0));
       expect(result.held, {needed: 1});
       expect(access.requests, hasLength(1));
       // 同じ候補には、反映を待つ間は、もう送らない。
@@ -781,6 +821,58 @@ void main() {
       expect(at('candidate-pick-start').hitTestable(), findsOne);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('一部しか送れなかった後に取り消すと、残っていたものと一緒に、選んでいたところまで戻る', (tester) async {
+      final (_, access, _) = await _start(
+        tester,
+        using: _FlakyAccess(failing: 1),
+      );
+      await press(tester, at('candidate-pick-start'));
+      await settleRows(tester);
+      await press(tester, at('candidate-pick-all'));
+      await press(tester, at('candidate-drop-picked'));
+      await settleRows(tester);
+      expect(noticeText(tester), startsWith('3件を送りました。2件は送れませんでした'));
+      expect(find.text('2件を「やらない」にする'), findsOne);
+      await tester.tap(undo);
+      await settleRows(tester);
+      expect(access.requests, isEmpty);
+      expect(find.text('5件を「やらない」にする'), findsOne);
+    });
+
+    for (final (name, access, change, notice) in [
+      (
+        '送らなかった理由と、保存できなかった理由を取り違えない',
+        () => _FlakyAccess(failing: 1),
+        // 選んだ後に、ほかの端末で「先に済ませること」に選ばれた。
+        (SeedAccess access) => access.files = {
+          ...nextVault([
+            Seed('自分で足したこと', marks: _waitsFor(2)),
+            ..._seeds.skip(1),
+          ]),
+          intakeFeaturesPath: access.files[intakeFeaturesPath]!,
+        },
+        '2件を送りました。1件は、送っていません。「自分で足したこと」の「先に済ませること」に選んである候補なので、先にその設定を外してください。'
+            '2件は送れませんでした（端末に書き込めません）。',
+      ),
+      (
+        '確かめられない候補と、まだ送っていない候補を、候補の数で伝える',
+        () => _FlakyAccess(lost: 2),
+        (SeedAccess access) {},
+        '2件を送りました。2件は、保存できたか確かめられません。「反映待ち」で確かめてください。残りの1件は、まだ送っていません。',
+      ),
+    ]) {
+      testWidgets('一部しか送れなかったら、$name', (tester) async {
+        final (_, vault, _) = await _start(tester, using: access());
+        await press(tester, at('candidate-pick-start'));
+        await settleRows(tester);
+        await press(tester, at('candidate-pick-all'));
+        change(vault);
+        await press(tester, at('candidate-drop-picked'));
+        await settleRows(tester);
+        expect(noticeText(tester), notice);
+      });
+    }
 
     testWidgets('まだ外せない行には四角を出さず、理由を書く。選ぶ間は、出していない丸の説明を出さない', (tester) async {
       Finder said(String text) => find.byWidgetPredicate(

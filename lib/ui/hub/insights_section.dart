@@ -330,7 +330,7 @@ extension HubInsights on HubViewState {
         '「${clip(texts.single, 40)}」を、やることにしました。',
       );
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     } finally {
       nextSending.remove(sending);
     }
@@ -346,7 +346,7 @@ extension HubInsights on HubViewState {
       final result = await c.requestInsightReaction(runId, item.key, reaction);
       if (mounted && !result.saved) notice(context, unsavedNotice);
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 }

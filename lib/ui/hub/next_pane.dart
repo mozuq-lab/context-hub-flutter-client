@@ -937,7 +937,7 @@ extension HubNextPane on HubViewState {
         ].join(),
       );
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 

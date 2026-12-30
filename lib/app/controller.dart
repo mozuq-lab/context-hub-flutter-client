@@ -99,39 +99,55 @@ class ReviewConfirmation {
   final List<ReviewCandidate> covers;
 }
 
-/// まとめて判断した（方針にした・外した・「やらない」にした・元に戻した）結果。[K]は、1件を指すもの（候補のIDなど）。
+/// まとめて判断した（方針にした・外した・「やらない」にした・元に戻した）結果。送りながら数える。[K]は、1件を指すもの
+/// （候補のIDなど）。
 class BulkResult<K> {
-  const BulkResult({
-    this.saved = 0,
-    this.skipped = 0,
-    this.unknown = false,
-    this.failed = 0,
-    this.problem,
-    this.held = const {},
-    this.sent = const {},
-  });
-
   /// 依頼を保存した件数。
-  final int saved;
+  int saved = 0;
 
-  /// 依頼しなかった件数（確認の後に内容や状況が変わっていたものと、[held]）。
-  final int skipped;
+  /// 確認の後に内容や状況が変わっていて、依頼しなかった件数。
+  int changed = 0;
 
   /// 変わってはいないが、ほかの理由で依頼しなかった件数（理由 → 件数）。
-  final Map<String, int> held;
+  final held = <String, int>{};
 
-  /// 保存を確かめられない依頼があり、そこで止めた（残りは依頼していない）。
-  final bool unknown;
+  /// 保存できなかった件数（理由 → 件数。ほかの依頼は続けている）。
+  final failures = <String, int>{};
 
-  /// 保存できなかった件数（ほかの依頼は続けている）。
-  final int failed;
+  /// 保存できたか確かめられなかった件数。0でなければ、そこで止めている。
+  int unsure = 0;
 
-  /// 依頼しなかった・保存できなかった最初の理由。
-  final String? problem;
+  /// 途中で止めたために、まだ依頼していない件数。
+  int left = 0;
 
   /// 1件ごとの、保存した依頼（送った順。1つの依頼にまとめたものは、同じ依頼を指す）。方針にした候補に添えて外した、
   /// ほぼ同じ候補の分も含む。
-  final Map<K, CaptureResult> sent;
+  final sent = <K, CaptureResult>{};
+
+  /// 依頼しなかった件数。
+  int get skipped => held.values.fold(changed, (n, held) => n + held);
+
+  /// 保存できなかった件数。
+  int get failed => failures.values.fold(0, (n, failed) => n + failed);
+
+  static void _count(Map<String, int> into, String why, int count) =>
+      into.update(why, (n) => n + count, ifAbsent: () => count);
+
+  void _hold(String why) => _count(held, why, 1);
+
+  void _fail(Object error, [int count = 1]) =>
+      _count(failures, HubController.message(error), count);
+
+  /// 続けて送った分の結果[more]を足す。
+  void _add(BulkResult<K> more) {
+    sent.addAll(more.sent);
+    saved += more.saved;
+    changed += more.changed;
+    unsure += more.unsure;
+    left += more.left;
+    more.held.forEach((why, count) => _count(held, why, count));
+    more.failures.forEach((why, count) => _count(failures, why, count));
+  }
 
   /// 保存した依頼（まとめて取り消すときに使う）。
   List<CaptureResult> get requests => [

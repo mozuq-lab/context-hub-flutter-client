@@ -10,33 +10,32 @@ extension HubControllerAnswers on HubController {
   /// AIの候補[candidates]を「やらない」にする。
   ///
   /// 本体が断れる候補は、1件の依頼にまとめる。断れないもの（AIの作業の記録で確認済みの次の一手と、対応前の本体の候補）は、
-  /// 「もう古い」として1件ずつ外す。読み直した一覧に、もう当てはまらない候補は送らない（[BulkResult.skipped]）。
+  /// 「もう古い」として1件ずつ外す。読み直した一覧に、もう当てはまらない候補は送らない（[BulkResult.changed]）。
   /// 1件も送れなければ、理由を示して止める。
   Future<BulkResult<CandidateTarget>> requestCandidateDrop(
     Iterable<CandidateTarget> candidates,
   ) async {
-    final sent = <CandidateTarget, CaptureResult>{}, held = <String, int>{};
-    var skipped = 0, failed = 0, max = 1;
-    String? problem;
+    final result = BulkResult<CandidateTarget>();
+    var max = 1;
     var declines = const <List<CandidateTarget>>[];
     var items = const <(CandidateTarget, NowItemRef)>[];
     String declineKey(List<CandidateTarget> targets) =>
         _candidateKey('decline', targets);
     String itemKey(HubRepository parsed, CandidateTarget t) =>
         _resolutionKey(parsed, t.scope, t.key, 'exclude', reason: 'outdated');
-    final last = await _confirmedRequest(
+    await _confirmedRequest(
       (parsed) {
         final plain = <CandidateTarget>[],
             old = <(CandidateTarget, NowItemRef)>[];
+        String? first;
         for (final t in {...candidates}) {
           final item = parsed
               .itemsOf(t.scope)
               ?.where((i) => i.key == t.key)
               .firstOrNull;
           if (_dropProblem(parsed, t, item) case final why?) {
-            problem ??= why;
-            skipped++;
-            if (why != _changedList) held.update(why, (n) => n + 1, ifAbsent: () => 1);
+            first ??= why;
+            why == _changedList ? result.changed++ : result._hold(why);
           } else if (item != null && !parsed.declinable(t.scope, item)) {
             old.add((t, item));
           } else {
@@ -44,7 +43,7 @@ extension HubControllerAnswers on HubController {
           }
         }
         if (plain.isEmpty && old.isEmpty) {
-          throw StateError(problem ?? '候補を選んでください。');
+          throw StateError(first ?? '候補を選んでください。');
         }
         max = parsed.intakeFeatures.candidateDeclinesMax ?? 1;
         declines = [
@@ -56,22 +55,18 @@ extension HubControllerAnswers on HubController {
             ? itemKey(parsed, old.first.$1)
             : declineKey(declines.first);
       },
-      (service, parsed, _) => _saveEach(service, [
+      (service, parsed, _) => _saveEach(service, result, [
         for (final targets in declines)
           (
             key: declineKey(targets),
+            about: targets,
             save: (operation) =>
                 service.saveCandidateDecline(operation, targets, max: max),
-            done: (result) {
-              for (final t in targets) {
-                sent[t] = result;
-              }
-            },
-            failed: () => failed += targets.length,
           ),
         for (final (t, item) in items)
           (
             key: itemKey(parsed, t),
+            about: [t],
             save: (operation) => service.saveItemResolution(
               operation,
               t.scope,
@@ -79,40 +74,29 @@ extension HubControllerAnswers on HubController {
               'exclude',
               reason: 'outdated',
             ),
-            done: (result) => sent[t] = result,
-            failed: () => failed++,
           ),
-      ], onProblem: (e) => problem ??= HubController.message(e)),
+      ]),
     );
-    return BulkResult(
-      saved: sent.length,
-      skipped: skipped,
-      failed: failed,
-      unknown: !last.saved,
-      problem: problem,
-      held: held,
-      sent: sent,
-    );
+    return result..saved = result.sent.length;
   }
 
-  /// 1回の確認で、依頼を続けて保存する。1件を保存できなくても残りを続け（理由は[onProblem]へ渡す）、保存を確かめられない依頼が
-  /// 出たら、そこで止める。最後に保存した依頼を返す。1件も保存できなければ、最初の失敗を投げる。
-  Future<CaptureResult> _saveEach(
+  /// 1回の確認で、依頼を続けて保存し、[into]へ数える。1件を保存できなくても残りを続け、保存を確かめられない依頼が出たら、そこで
+  /// 止める。最後に保存した依頼を返す。1件も保存できなければ、最初の失敗を投げる。
+  Future<CaptureResult> _saveEach<K>(
     CaptureService service,
+    BulkResult<K> into,
     List<
       ({
         String key,
+        List<K> about,
         Future<CaptureResult> Function(String operation) save,
-        void Function(CaptureResult result) done,
-        void Function() failed,
       })
     >
-    requests, {
-    required void Function(Object error) onProblem,
-  }) async {
+    requests,
+  ) async {
     CaptureResult? last;
     (Object, StackTrace)? first;
-    for (final r in requests) {
+    for (final (i, r) in requests.indexed) {
       final key = '${service.location.identity}/${r.key}',
           operation = _reviewOperations.putIfAbsent(
             key,
@@ -122,13 +106,21 @@ extension HubControllerAnswers on HubController {
         last = _collect(await r.save(operation));
       } catch (e, trace) {
         first ??= (e, trace);
-        onProblem(e);
-        r.failed();
+        into._fail(e, r.about.length);
         continue;
       }
-      if (!last.saved) return last;
+      if (!last.saved) {
+        into
+          ..unsure = r.about.length
+          ..left = requests
+              .skip(i + 1)
+              .fold(0, (n, rest) => n + rest.about.length);
+        return last;
+      }
       _reviewOperations.remove(key);
-      r.done(last);
+      for (final one in r.about) {
+        into.sent[one] = last;
+      }
     }
     if (last != null) return last;
     Error.throwWithStackTrace(first!.$1, first.$2);
@@ -213,47 +205,33 @@ extension HubControllerAnswers on HubController {
   Future<BulkResult<UndoAnswer>> requestAnswerUndos(
     List<UndoAnswer> answers,
   ) async {
-    final sent = <UndoAnswer, CaptureResult>{}, held = <String, int>{};
-    var skipped = 0, failed = 0;
-    String? problem;
-    var ready = const <UndoAnswer>[];
+    final result = BulkResult<UndoAnswer>(), ready = <UndoAnswer>[];
     String keyOf(UndoAnswer answer) => 'answer-undo/${answer.answerId}';
-    final last = await _confirmedRequest(
+    await _confirmedRequest(
       (parsed) {
-        final left = <UndoAnswer>[];
         for (final answer in answers) {
           if (_undoProblem(parsed, answer) case final why?) {
-            problem ??= why;
-            skipped++;
-            held.update(why, (n) => n + 1, ifAbsent: () => 1);
+            result._hold(why);
           } else {
-            left.add(answer);
+            ready.add(answer);
           }
         }
-        if (left.isEmpty) throw StateError(problem ?? '元に戻す答えを選んでください。');
-        ready = left;
-        return keyOf(left.first);
+        if (ready.isEmpty) {
+          throw StateError(result.held.keys.firstOrNull ?? '元に戻す答えを選んでください。');
+        }
+        return keyOf(ready.first);
       },
-      (service, parsed, _) => _saveEach(service, [
+      (service, parsed, _) => _saveEach(service, result, [
         for (final answer in ready)
           (
             key: keyOf(answer),
+            about: [answer],
             save: (operation) =>
                 service.saveAnswerUndo(operation, answer.answerId),
-            done: (result) => sent[answer] = result,
-            failed: () => failed++,
           ),
-      ], onProblem: (e) => problem ??= HubController.message(e)),
+      ]),
     );
-    return BulkResult(
-      saved: sent.length,
-      skipped: skipped,
-      failed: failed,
-      unknown: !last.saved,
-      problem: problem,
-      held: held,
-      sent: sent,
-    );
+    return result..saved = result.sent.length;
   }
 
   /// 読み直した一覧[parsed]で、答え[answer]を取り消せない理由。送ってよければnull。
@@ -271,71 +249,57 @@ extension HubControllerAnswers on HubController {
 
   /// 受け取られた答えを、元に戻す依頼を保存する（1つの答えで送ったもの全部）。1件も送れなければ、理由を投げる。
   Future<BulkResult<Reversal>> requestReversals(List<Reversal> ways) async {
-    final sent = <Reversal, CaptureResult>{}, undos = <UndoAnswer>[];
+    final result = BulkResult<Reversal>(), undos = <UndoAnswer>[];
     (Object, StackTrace)? first;
-    String? problem;
-    var unknown = false, saved = 0, skipped = 0, failed = 0;
-    var held = const <String, int>{};
     void refused(Object e, StackTrace trace, int count) {
       first ??= (e, trace);
-      problem ??= HubController.message(e);
-      failed += count;
+      result._fail(e, count);
     }
 
     for (final way in ways) {
-      if (unknown) break;
       // 候補を戻す依頼は、何件かを1つにまとめてある。
-      var count = 1;
+      final count = way is RestoreCandidates ? way.candidates.length : 1;
+      if (result.unsure > 0) {
+        result.left += count;
+        continue;
+      }
       try {
-        final CaptureResult result;
+        final CaptureResult one;
         switch (way) {
           case ReopenItem(:final scope, :final item):
-            result = await requestItemResolution(scope, item.key, 'reopen');
+            one = await requestItemResolution(scope, item.key, 'reopen');
           case RestoreCandidates(:final candidates):
-            count = candidates.length;
-            result = await requestCandidateRestore(candidates);
+            one = await requestCandidateRestore(candidates);
           case UndoAnswer():
             undos.add(way);
             continue;
         }
-        if (result.saved) {
-          sent[way] = result;
-          saved += count;
+        if (one.saved) {
+          result
+            ..sent[way] = one
+            ..saved += count;
         } else {
-          unknown = true;
+          result.unsure = count;
         }
       } catch (e, trace) {
         refused(e, trace, count);
       }
     }
     // まとめて外した候補などは件数が多いので、1回の確認で続けて送る。
-    if (undos.isNotEmpty && !unknown) {
+    if (result.unsure > 0) {
+      result.left += undos.length;
+    } else if (undos.isNotEmpty) {
       try {
-        final result = await requestAnswerUndos(undos);
-        sent.addAll(result.sent);
-        saved += result.saved;
-        unknown = result.unknown;
-        skipped = result.skipped;
-        held = result.held;
-        failed += result.failed;
-        problem ??= result.problem;
+        result._add(await requestAnswerUndos(undos));
       } catch (e, trace) {
         refused(e, trace, undos.length);
       }
     }
     if (first case (final error, final trace)?
-        when sent.isEmpty && !unknown) {
+        when result.sent.isEmpty && result.unsure == 0) {
       Error.throwWithStackTrace(error, trace);
     }
-    return BulkResult(
-      saved: saved,
-      skipped: skipped,
-      failed: failed,
-      unknown: unknown,
-      problem: problem,
-      held: held,
-      sent: sent,
-    );
+    return result;
   }
 
   /// 受け取られた答え（依頼[requests]）が反映されたら、「元に戻す」を案内する。[about]は、何についての答えか。

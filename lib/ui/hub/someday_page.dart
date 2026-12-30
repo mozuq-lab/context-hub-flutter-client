@@ -66,7 +66,7 @@ extension HubSomeday on HubViewState {
       }
       return result.saved;
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
       return false;
     }
   }

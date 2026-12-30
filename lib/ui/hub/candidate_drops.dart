@@ -12,7 +12,6 @@ import '../look/focus_block.dart';
 import '../look/look.dart';
 import '../look/phrase_text.dart';
 import '../look/row.dart';
-import '../notice.dart';
 import '../undo.dart';
 import 'confirm_bar.dart';
 import 'hub_common.dart';
@@ -168,6 +167,7 @@ extension HubCandidateDrops on HubViewState {
       '${rows.map((r) => '・${clip(r.shown, 80)}').join('\n')}\n\n$_dropBody',
       '「やらない」にする',
     );
+    final chosen = {for (final row in rows) row.id};
     await sendFromBar(
       dropBar,
       ask: c.confirmComplete ? ask : null,
@@ -191,8 +191,8 @@ extension HubCandidateDrops on HubViewState {
           if (mounted &&
               nextVisit == visit &&
               confirmGroup == ConfirmGroup.candidate &&
-              (session.dropping ?? const {}).every(ids.contains)) {
-            refresh(() => session.dropping = {...ids});
+              (session.dropping ?? const {}).every(chosen.contains)) {
+            refresh(() => (session.dropping ??= {}).addAll(ids));
           }
           return null;
         }
@@ -377,7 +377,7 @@ extension HubCandidateDrops on HubViewState {
       }
       return result.saved > 0;
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
       return false;
     }
   }

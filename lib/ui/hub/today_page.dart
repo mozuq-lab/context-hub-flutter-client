@@ -613,7 +613,7 @@ extension HubToday on HubViewState {
       await change();
       return true;
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
       return false;
     }
   }
@@ -860,7 +860,7 @@ extension HubToday on HubViewState {
       final result = await c.requestDayDismiss(note.id);
       if (mounted) requestNotice(context, c, result, 'ひとことを消しました。');
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 

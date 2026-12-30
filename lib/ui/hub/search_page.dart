@@ -193,7 +193,7 @@ extension HubSearch on HubViewState {
                         );
                       }
                     } catch (e) {
-                      if (mounted) notice(context, HubController.message(e));
+                      tellFailure(e);
                     }
                   },
             icon: const Icon(Icons.copy, size: 18),
