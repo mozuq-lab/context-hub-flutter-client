@@ -7,7 +7,9 @@ extension _CaptureForm on _CaptureDialogState {
     if (_restoredAt != null && result?.saved != true) ...[
       const SizedBox(height: 12),
       NoticeBox(
-        locked
+        locked && text.text.isEmpty
+            ? '前回、保存結果を確かめられないまま閉じたメモです（${timeLabel(_restoredAt)}）。書いた内容は、この端末に残っていません。同じ内容を送り直さず、「同じ操作を確認」を押してください。'
+            : locked
             ? '前回、保存結果を確かめられないまま閉じた書きかけです（${timeLabel(_restoredAt)}）。同じ内容を送り直さず、「同じ操作を確認」を押してください。'
             : '前回の書きかけを戻しました（${timeLabel(_restoredAt)}）。',
         key: const Key('draft-restored'),
@@ -24,6 +26,17 @@ extension _CaptureForm on _CaptureDialogState {
             child: Text(locked ? '書きかけを閉じて新しく書く' : '書きかけを破棄して新しく書く'),
           ),
         ),
+    ],
+    if (!locked && _lostWords) ...[
+      const SizedBox(height: 12),
+      NoticeBox(_notKept, key: const Key('draft-not-kept')),
+    ],
+    if (!locked && _notCarried.isNotEmpty) ...[
+      const SizedBox(height: 12),
+      NoticeBox(
+        '前の依頼の${_notCarried.join('・')}は、いまは引き継げません。このまま送ると、付けずに送ります。',
+        key: const Key('rewrite-not-carried'),
+      ),
     ],
     if (widget.continues case final previous?) ...[
       const SizedBox(height: 12),
@@ -242,9 +255,9 @@ extension _CaptureForm on _CaptureDialogState {
         padding: const EdgeInsets.only(top: 12),
         child: NoticeBox(
           !result!.saved
-              ? '${uncertainSaveText(result!)}${_rest == null ? '' : ' まだ保存していない残りの話は、確認した後に入力欄へ戻します。${_keepDrafts ? '' : '書きかけを残さない設定なので、フォームを閉じると残りの話は失われます。'}'}'
+              ? '${uncertainSaveText(result!, kept: text.text.isNotEmpty)}${_rest == null ? '' : ' まだ保存していない残りの話は、確認した後に入力欄へ戻します。${_keepDrafts ? '' : '書きかけを残さない設定なので、フォームを閉じると残りの話は失われます。'}'}'
               : _sentBefore
-              ? 'このメモは、もう書き直して、この端末に保存してあります。閉じると、受け付けられなかった前の依頼を片付けます。'
+              ? 'このメモは、もう書き直して、この端末に保存してあります。${_keepsRefused ? '添えていたファイルを選び直していないので、前の依頼は残します。' : '閉じると、受け付けられなかった前の依頼を片付けます。'}'
               : _splitSaved > 1
               ? '$_splitSaved件のメモに分けて、この端末に保存しました'
               : 'この端末に保存しました',
@@ -260,7 +273,10 @@ extension _CaptureForm on _CaptureDialogState {
         ),
       ),
     if (result != null && !result!.saved && result!.missing)
-      DiscardUnsavedButton(onPressed: busy ? null : discardUnsaved),
+      DiscardUnsavedButton(
+        onPressed: busy ? null : discardUnsaved,
+        kept: text.text.isNotEmpty,
+      ),
     // メモに出てきた人と「次に話すこと」があれば、会う前・会った後に見返せるよう知らせる。
     if (result?.saved == true)
       for (final (:person, :count) in _agendaPeople)

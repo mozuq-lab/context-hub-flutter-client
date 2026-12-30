@@ -240,8 +240,16 @@ extension _CaptureSubmit on _CaptureDialogState {
         _info = _CaptureSplit._chooseAgain;
       }
       _rest = null;
-      // 書きかけを残さない設定で戻した操作には、文がない。初めの文があれば、そこから書く。
-      if (text.text.isEmpty) text.text = _seedText;
+      // 書きかけを残さない設定で戻した操作には、書いた内容がない（残っているのは、種類とプロジェクトだけ）。初めの文が
+      // あれば、本文だけでなく、日付・資料の名前・プロジェクトも初めの値に戻し、そう示す。
+      if (text.text.isEmpty) {
+        if (_seedText.isNotEmpty) {
+          _initial();
+          _formGeneration++;
+        }
+        _restoredAt = null;
+        _info = _notKept;
+      }
       operation = const Uuid().v4();
       locked = false;
       result = null;

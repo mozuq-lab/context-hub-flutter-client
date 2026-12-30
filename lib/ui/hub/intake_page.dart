@@ -23,8 +23,10 @@ extension HubIntake on HubViewState {
   /// 保存できていない操作（Inputに依頼のファイルがないと確かめられたもの）を破棄する。
   Future<void> discardPending(CaptureResult result) async {
     final preference = c.preferenceRequest(result),
-        resent = preference && c.preferenceSyncEnabled;
-    if (!await confirmAction(
+        resent = preference && c.preferenceSyncEnabled,
+        kept = await c.drafts.enabled();
+    if (!mounted ||
+        !await confirmAction(
           '保存できていない操作を破棄する',
           '${pendingLabel(result)}\n\n${unsavedReason(result)}\n\n'
               '${resent
@@ -32,7 +34,7 @@ extension HubIntake on HubViewState {
                   : preference
                   ? '好みや今日の3つをほかの端末とそろえる依頼です。そろえるのはやめているので、破棄しても送り直しません。'
                   : '破棄すると、ほかの操作をまた保存できるようになります。'}破棄で変わるのはこの端末の記録だけで、Vaultのファイルは消しません。'
-              '${preference ? '' : '同じ内容は、もう一度操作して送り直してください（書きかけのメモは「書く」に、書き直していたメモは「確認」の「書き直す」に、保存できていなかった次の一手は「次の一手を足す」に残っています）。'}',
+              '${preference ? '' : '同じ内容は、もう一度操作して送り直してください（${kept ? '書きかけのメモは「書く」に、書き直していたメモは「確認」の「書き直す」に、' : 'メモの文は、書きかけを端末に残さない設定なので、残っていません。'}保存できていなかった次の一手は「次の一手を足す」に残っています）。'}',
           '破棄する',
         ) ||
         !mounted) {

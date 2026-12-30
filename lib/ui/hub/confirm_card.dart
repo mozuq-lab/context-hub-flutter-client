@@ -670,7 +670,7 @@ extension HubConfirmCard on HubViewState {
         unawaited(c.drafts.remove(key));
       }
       told.say(
-        '書き直したメモを保存しました。前の依頼は、添えたファイル（${clip(file, 40)}）があるので残しています。要らなければ「片付ける」で消せます。',
+        '書き直したメモを保存しました。添えていたファイル（${clip(file, 40)}）を選び直していないので、前の依頼は残しています。要らなければ「片付ける」で消せます。',
       );
       return (memo: saved);
     }

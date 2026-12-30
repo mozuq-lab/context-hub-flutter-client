@@ -94,11 +94,16 @@ extension HubRepositoryRefused on HubRepository {
       return null;
     }
     String? read(Object? value) => value is String ? value : null;
+    final written = status.at == null ? null : hubToday(status.at);
     return RefusedMemo(
       requestId: status.id,
       text: text,
       project: read(m['project']),
-      happenedOn: read(m['happened_on']),
+      happenedOn:
+          read(m['happened_on']) ??
+          (written != null && written.compareTo(hubToday()) < 0
+              ? written
+              : null),
       reference: _referenceCaptureOf(m),
       referenceTitle: read(m['reference_title']),
       fileName: switch (m['attachment']) {

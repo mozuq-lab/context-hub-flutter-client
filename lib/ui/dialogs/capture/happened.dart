@@ -87,7 +87,7 @@ extension _CaptureHappened on _CaptureDialogState {
         else if (_lostDate case final day?)
           fieldNote(
             context,
-            '選んでいた日付（$day）は、いまは選べません（$_maxBackdateDays日前まで）。このまま送ると、今日のことになります。',
+            '${day == widget.refused?.happenedOn ? '前の依頼の日付' : '選んでいた日付'}（$day）は、いまは選べません（$_maxBackdateDays日前まで）。このまま送ると、今日のことになります。',
             key: const Key('memo-happened-lost'),
             top: 8,
           ),
