@@ -374,6 +374,35 @@ void main() {
     expect(outbox(id1).existsSync(), isFalse);
   });
 
+  test('取り下げの返事が切れた後、つながらないまま取り下げ直しても、送り直さない', () async {
+    final at = await connect();
+    await access.readSnapshot(at);
+    await access.writeRequest(at, id1, '依頼');
+    await settle();
+    hub.loseReply = true;
+    await expectLater(
+      access.withdrawRequest(at, id1, digest('依頼')),
+      throwsStateError,
+    );
+    hub
+      ..loseReply = false
+      ..offline = true;
+    // もう一度頼んだ取り下げが届かないと分かっても、前の取り下げは行われたかもしれない。
+    await expectLater(
+      access.withdrawRequest(at, id1, digest('依頼')),
+      throwsStateError,
+    );
+    await expectLater(access.readRequest(at, id1), throwsStateError);
+    hub.offline = false;
+    access = open();
+    hub.calls.clear();
+    await access.refreshSnapshot(at, await access.readSnapshot(at));
+    expect(hub.calls, ['withdraw $id1', 'snapshot']);
+    expect(hub.files, isNot(contains('Input/$id1.md')));
+    expect(await access.readRequest(at, id1), isNull);
+    expect(outbox(id1).existsSync(), isFalse);
+  });
+
   test('窓口が消した後に端末へ書けなくても、取り下げた依頼を送り直さない', () async {
     final at = await connect();
     await access.readSnapshot(at);

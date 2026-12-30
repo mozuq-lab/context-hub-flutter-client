@@ -690,11 +690,13 @@ class RemoteVaultAccess extends NativeVaultAccess implements RemoteVault {
       // 取り下げることを先に端末へ残す。返事が届かなくても・途中で止まっても、送り直さずに取り下げの続きを行えるように。
       unsent ??= _Unsent(requestId, raw, _clock(), attempted: true)
         ..sent = true;
+      // 前の取り下げの結果がまだ分からないか。
+      final unresolved = unsent.withdrawing;
       unsent.withdrawing = true;
       try {
         await files.write(session.outbox(requestId), unsent.encode());
       } catch (error) {
-        unsent.withdrawing = false;
+        unsent.withdrawing = unresolved;
         _failed(session, error);
         rethrow;
       }
@@ -705,7 +707,10 @@ class RemoteVaultAccess extends NativeVaultAccess implements RemoteVault {
         _failed(session, error);
         // 窓口が何もしていないと分かっているときだけ、取り下げる前の状態へ戻す
         // （窓口が消した後に端末へ書けなかったときに戻すと、消えた依頼を送り直してしまう）。
-        if (error is HubApiException && !error.failure.maybeDone) {
+        // 今回は届かなくても、前の取り下げが行われたかもしれない間は戻さない。
+        if (!unresolved &&
+            error is HubApiException &&
+            !error.failure.maybeDone) {
           await _keep(session, unsent);
         }
         rethrow;
