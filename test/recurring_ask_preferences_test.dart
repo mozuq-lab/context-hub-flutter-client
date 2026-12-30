@@ -224,7 +224,7 @@ void main() {
       expect(waiting.scheduleRequestIdFor(item.key), done.requestId);
       expect(
         waiting.intake.firstWhere((i) => i.id == done.requestId).title,
-        startsWith('定例の「今回を完了」（期日 2026-11-16）'),
+        startsWith('繰り返しの「今回を完了」（期日 2026-11-16）'),
       );
       final synced = HubRepository(
         fixture(
@@ -246,7 +246,7 @@ void main() {
       expect(synced.scheduleRequestIdFor(item.key), isNull);
       expect(
         synced.intake.firstWhere((i) => i.id == done.requestId).detail,
-        '定例の回をMac miniが反映しました。次の期日は ${next.due} です。',
+        '繰り返しの回をMac miniが反映しました。次の期日は ${next.due} です。',
       );
     } finally {
       await access.directory.delete(recursive: true);
@@ -283,7 +283,7 @@ void main() {
       expect(waiting.asks.single.question, 'Discordの通知はどう決めた？');
       expect(waiting.asks.single.request?.state, 'waiting');
       expect(waiting.asks.single.answer, isNull);
-      expect(waiting.intake.single.title, '記録に聞く: Discordの通知はどう決めた？');
+      expect(waiting.intake.single.title, 'AIに聞く: Discordの通知はどう決めた？');
       final synced = HubRepository(
         fixture(
           await protocol(access, saved.requestId, 'assets/sample.json', 'ask'),
@@ -609,6 +609,40 @@ void main() {
     expect(access.journalLists, reads);
   });
 
+  test('本人の操作の間に自動で送った好みの依頼は、その操作で保存した依頼に数えない', () async {
+    final access = LosingAccess();
+    await access.init();
+    final files = multiProjectFiles();
+    access.current = fixture(files);
+    final c = HubController(access, sampleLoader: () async => files);
+    addTearDown(c.dispose);
+    await c.useSample();
+    await c.enablePreferenceSync(useVault: false);
+    final sent = access.requests.length, saved = <CaptureResult>[];
+    await c.collectSaved(saved, () async {
+      await c.setBasketLimit(30000);
+      await c.sendPreferences();
+      await c.save(
+        const CaptureDraft(
+          operationId: '0b9d4c3a-1111-4222-8333-444455556668',
+          text: '帰りに牛乳を買う',
+        ),
+      );
+    });
+    expect(access.requests, hasLength(sent + 2));
+    expect(saved.map((r) => r.operationId), [
+      '0b9d4c3a-1111-4222-8333-444455556668',
+    ]);
+    // 終わった後に保存したものは入れない。
+    await c.save(
+      const CaptureDraft(
+        operationId: '0b9d4c3a-1111-4222-8333-444455556669',
+        text: '卵も買う',
+      ),
+    );
+    expect(saved, hasLength(1));
+  });
+
   test('届かなかった好みの依頼を破棄すると、新しい操作として送り直す', () async {
     final access = FailingWriteAccess();
     await access.init();
@@ -667,7 +701,7 @@ void main() {
     // 定例は「今回を完了」を出し、やめる操作は「…」にまとめる。
     expect(find.byKey(Key('round-done-$short')), findsOneWidget);
     await openMore(tester, short);
-    expect(find.text('定例をやめる'), findsOneWidget);
+    expect(find.text('繰り返しをやめる'), findsOneWidget);
     // 日付の画面では、今の繰り返しが選ばれ、期日を外すと繰り返しは選べない。
     await tester.tap(find.byKey(Key('schedule-$short')));
     await tester.pumpAndSettle();
@@ -748,10 +782,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const Key('nav-ask')).first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-ask')).first);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'ask');
     expect(find.text('週1回まとめて取ります。'), findsOneWidget);
     expect(find.text('「引用した一節」'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('ask-question')), '通知はどう決めた？');

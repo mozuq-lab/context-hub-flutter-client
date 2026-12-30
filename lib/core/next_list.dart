@@ -22,6 +22,7 @@ class NextRow {
     this.memo,
     this.source,
     this.candidate = false,
+    this.reading = false,
     this.order = 0,
   });
 
@@ -45,11 +46,14 @@ class NextRow {
   /// プロジェクト未定の候補の、元のメモ。
   final UnassignedMemo? memo;
 
-  /// 「やることに確定」で引き取る元の行。引き取れない行ではnull。
+  /// 「やることにする」で引き取る元の行。引き取れない行ではnull。
   final ActionSource? source;
 
   /// AIが拾っただけの行（本人は、まだ自分のやることにしていない）。
   final bool candidate;
+
+  /// 決めることの欄に載っていても、決めることではない、AIの読み取り（[HubRepository.openReading]）。
+  final bool reading;
 
   /// 置き場の中での並び順。
   final int order;
@@ -99,13 +103,13 @@ class NextFilter {
 bool nextDueOn(String? due, String day, String today) =>
     due != null && (due == day || (day == today && due.compareTo(today) < 0));
 
-/// 「次の一手」（または「未解決」）の画面に並べるもの。
+/// 「次の一手」（または「まだ決めていないこと」）に並べるもの。
 class NextList {
   NextList._(this.section, this.today, this.filter);
   final String section, today;
   final NextFilter filter;
 
-  /// 「返事が来たかも」の候補がある連絡待ちと、見直す日が来た連絡待ち。絞り込みに関係なく出す。
+  /// 「返事が来たかも」の候補がある連絡待ちと、見直す日が来た連絡待ち（「確認」で1件ずつ答える）。絞り込んでいる間は出さない。
   final List<NextRow> replies = [], checks = [];
 
   /// 取りかかり中・先に済ませることが片付いた項目・期日のあるもの・目安の日を過ぎたもの・頼まれたこと。
@@ -125,11 +129,14 @@ class NextList {
   /// 次の回を待っている定例と、見直す日まで休ませている項目。絞り込んでいる間は出さない。
   final List<NextRow> routines = [], resting = [];
 
-  /// 期日の付いた行（日の帯に出す）。連絡待ちと休ませている項目は除く。絞り込みはかけない。
+  /// 期日の付いた行（日の帯と、「今日」の「期日が近いもの」に出す）。連絡待ちと休ませている項目は除く。絞り込みはかけない。
   final List<NextRow> dated = [];
 
   /// AIが拾った「やることの候補」（新しいメモの順）。
   final List<NextRow> candidates = [];
+
+  /// まだ決めていないことの欄に載っていても、決めることではない、AIの読み取り（[HubRepository.openReading]）。件数には入れない。
+  final List<NextRow> readings = [];
 
   /// 本人のものも候補もないプロジェクト。
   final List<HubProject> empty = [];
@@ -146,9 +153,6 @@ class NextList {
 
   /// 「いつかやる」へ移した行の数。
   int someday = 0;
-
-  /// 「未解決」の画面から候補へ移した「未確認」の読み取りの数。
-  int movedCandidates = 0;
 
   /// 絞り込みに合った行の数（上限で畳む前）。
   int matched = 0;
@@ -169,6 +173,7 @@ class NextList {
     ...routines,
     ...resting,
     ...candidates,
+    ...readings,
   ];
 
   /// 名前で行を探す。見つからなければnull。
@@ -240,7 +245,39 @@ const nextPendingPrefix = 'pending:';
 /// 項目の行の名前。
 String nextItemId(String scope, String key) => '$scope:$key';
 
-/// 「次の一手」（[section]がopenなら「未解決」）に並べる行を、まとまりに分ける。
+/// 項目1つを、まとまりの外に1行で出すときの行（「今日の3つ」・確認のカードなど）。本人のものとして並べる。
+NextRow nextRowOf(HubRepository repo, String scope, NowItemRef item) {
+  final project = repo.projects[scope];
+  return NextRow(
+    id: nextItemId(scope, item.key),
+    scope: scope,
+    section: item.section,
+    text: item.text.trim(),
+    project: project,
+    entry: project?.entryOf(item),
+    item: item,
+    source: item.action
+        ? null
+        : ActionSource(inputId: item.inputId, text: item.text, key: item.key),
+  );
+}
+
+/// 名前が[id]の項目の行。どの一覧にも並ばない項目（片付いたもの・「いつかやる」へ移したもの）も探す。
+NextRow? nextRowById(HubRepository repo, String id) {
+  for (final item in repo.unassignedItems) {
+    if (nextItemId(unassignedScope, item.key) == id) {
+      return nextRowOf(repo, unassignedScope, item);
+    }
+  }
+  for (final p in repo.projects.values) {
+    for (final item in p.nowItems) {
+      if (nextItemId(p.id, item.key) == id) return nextRowOf(repo, p.id, item);
+    }
+  }
+  return null;
+}
+
+/// 「次の一手」（[section]がopenなら、まだ決めていないこと）に並べる行を、まとまりに分ける。
 /// [picked]は[nextMarked]と同じ。[now]は止まっているプロジェクトの判定と、今日の日付に使う。
 NextList nextListOf(
   HubRepository repo, {
@@ -251,7 +288,7 @@ NextList nextListOf(
 }) {
   final today = hubToday(now), list = NextList._(section, today, filter);
   final next = section == 'next',
-          // AIの行を「やることに確定」できない古い本体では、候補に分けず、これまでどおり全部を並べる。
+          // AIの行で「やることにする」を選べない古い本体では、候補に分けず、これまでどおり全部を並べる。
           split =
           repo.intakeFeatures.actions,
       taken = repo.takenOverRefs;
@@ -269,7 +306,7 @@ NextList nextListOf(
     if (row.due != null) list.dated.add(row);
   }
 
-  /// 「やることに確定」した行と、完了・外す報告を送った行。反映を待たずに、候補から外す。
+  /// 「やることにする」を選んだ行と、完了・外す報告を送った行。反映を待たずに、候補から外す。
   bool settled(String? inputId, String text, String? key) =>
       taken.contains('$inputId\n$text') ||
       (key != null && repo.itemRequestIdFor(key) != null);
@@ -316,11 +353,12 @@ NextList nextListOf(
       return;
     }
     if (item.waiting) {
+      if (filter.active) return;
       if (repo.waitReplyFor(row.scope, item) != null) {
         list.replies.add(row);
       } else if (waitingCheckDue(item, today)) {
         list.checks.add(row);
-      } else if (!filter.active) {
+      } else {
         list.waiting.add(row);
       }
       return;
@@ -375,6 +413,7 @@ NextList nextListOf(
       NowItemRef? item,
       String section, {
       bool candidate = false,
+      bool reading = false,
     }) => NextRow(
       id: item == null
           ? '${project.id}:entry:${digest('$section\n${entry.raw}').substring(0, 16)}'
@@ -389,6 +428,7 @@ NextList nextListOf(
           ? null
           : ActionSource(inputId: item.inputId, text: item.text, key: item.key),
       candidate: candidate,
+      reading: reading,
       order: order,
     );
     for (final action
@@ -422,9 +462,13 @@ NextList nextListOf(
           }
           continue;
         }
+        // 次の一手のほうにも「未確認」として載る読み取りは、候補として出す（ここには並べない）。
         if (repo.intakeFeatures.openActions && repo.unverifiedNext(item)) {
+          continue;
+        }
+        if (repo.openReading(item)) {
           if (!settled(item.inputId, item.text, item.key)) {
-            list.movedCandidates++;
+            list.readings.add(row(entry, item, section, reading: true));
           }
           continue;
         }

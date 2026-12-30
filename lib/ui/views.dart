@@ -1,4 +1,4 @@
-/// ホームの画面・ダイアログ・表示用の関数の入口。
+/// 本文の画面・ダイアログ・表示用の関数の入口。
 ///
 /// 中身は画面（`hub/`）・ダイアログ（`dialogs/`）・記録の画面（`record_view.dart`と`record/`）・表示の文言（`labels.dart`）に分けている。
 /// ほかの画面とテストは、これまでどおりこのファイルを読み込めばよい。
@@ -38,9 +38,13 @@ export 'hub/concern_section.dart';
 export 'hub/goal_section.dart';
 export 'hub/promise_delegation_section.dart';
 export 'hub/question_section.dart';
-export 'hub/day_close_section.dart';
+export 'hub/columns.dart';
+export 'hub/confirm_card.dart';
+export 'hub/confirm_groups.dart';
+export 'hub/confirm_page.dart';
+export 'hub/confirm_policies.dart';
+export 'hub/digest_page.dart';
 export 'hub/flow_section.dart';
-export 'hub/home_page.dart';
 export 'hub/hub_common.dart';
 export 'hub/hub_view.dart';
 export 'hub/insights_section.dart';
@@ -59,10 +63,13 @@ export 'hub/project_actions.dart';
 export 'hub/project_page.dart';
 export 'hub/projects_page.dart';
 export 'hub/recent_page.dart';
-export 'hub/revisit_section.dart';
+export 'hub/records_page.dart';
+export 'hub/screen_head.dart';
 export 'hub/search_page.dart';
 export 'hub/someday_page.dart';
-export 'hub/today_section.dart';
+export 'hub/session.dart';
+export 'hub/today_page.dart';
+export 'hub/today_pick_page.dart';
 export 'hub/unassigned_section.dart';
 export 'hub/weekly_page.dart';
 export 'labels.dart';

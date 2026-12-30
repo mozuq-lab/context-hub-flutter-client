@@ -53,18 +53,20 @@ void main() {
       );
       expect(approve.onPressed == null, mode == 'unknown');
       expect(
-        find.textContaining('使う場所は未定'),
+        find.textContaining('使う場所を選ぶと、決められます。'),
         mode == 'unknown' ? findsOneWidget : findsNothing,
       );
       if (mode == 'unknown') {
         await t.ensureVisible(find.byKey(const Key('review-reject')));
         await t.tap(find.byKey(const Key('review-reject')));
         await t.pumpAndSettle();
-        expect(find.text('この候補を却下しますか？'), findsOneWidget);
-        await t.tap(find.text('取消'));
+        // 外すだけなら、使う場所を選ばなくてよい。
+        expect(find.byKey(const Key('confirm-review')), findsOneWidget);
+        await t.tap(find.text('やめる'));
+        await t.pumpAndSettle();
       } else {
         expect(
-          find.textContaining(mode == 'explicit' ? '元のメモで指定' : 'AIの推定'),
+          find.textContaining(mode == 'explicit' ? '元のメモで指定' : 'AIの推測'),
           findsWidgets,
         );
       }

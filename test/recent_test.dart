@@ -9,6 +9,7 @@ import 'package:context_hub_client/storage/recent_store.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 
@@ -213,7 +214,7 @@ void main() {
     });
   });
 
-  testWidgets('開いたプロジェクトをメニューの「最近開いたもの」と検索から開き直せる', (tester) async {
+  testWidgets('開いたプロジェクトを「最近開いたもの」と検索から開き直せる', (tester) async {
     tester.view.physicalSize = const Size(1400, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -224,16 +225,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('nav-recents')), findsNothing);
 
     final project = c.repository!.orderedProjects.first;
-    await tester.tap(find.widgetWithText(ListTile, project.title).first);
+    await tester.tap(find.byKey(Key('project-${project.id}')));
     await tester.pumpAndSettle();
     expect(c.recents.single.id, project.id);
 
-    await tester.ensureVisible(find.byKey(const Key('nav-recents')));
-    await tester.tap(find.byKey(const Key('nav-recents')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'recents');
     final row = find.byKey(Key('recent-project-${project.id}'));
     expect(row, findsOneWidget);
     await tester.tap(row);
@@ -241,9 +239,16 @@ void main() {
     expect(c.recents.single.id, project.id);
 
     // 検索欄が空のときは、検索の前に最近開いたものを出す。
-    await tester.tap(find.byKey(const Key('nav-search')).first);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'search');
     expect(find.byKey(const Key('search-recents')), findsOneWidget);
     expect(row, findsOneWidget);
+    // 1件だけでも、履歴から外す・消す画面へ行ける。
+    await tester.tap(find.byKey(const Key('search-recents-all')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('recents-clear')), findsOneWidget);
+    await tester.tap(find.byKey(Key('recent-forget-project-${project.id}')));
+    await tester.pumpAndSettle();
+    expect(c.recents, isEmpty);
+    expect(find.byKey(const Key('recents-empty')), findsOneWidget);
   });
 }

@@ -15,6 +15,7 @@ import 'package:context_hub_client/ui/app.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'continuation_effort_test.dart' show withEffort;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 import 'recurring_ask_preferences_test.dart' show openMore;
 import 'blocks_day_close_withdraw_test.dart'
     show withAfter, withResolved, nextKey, openKey;
@@ -91,7 +92,6 @@ void main() {
       (progressId, '2026-11-01', '2026-11-03', '見積もりの表は半分まで'),
     );
     expect(item.progressing, isTrue);
-    expect(r.progressingItems.single.item.key, item.key);
     expect(progressLabel(item), '取りかかり中 2026-11-01から');
     expect(
       progressDetail(item, '2026-11-20', 14),
@@ -103,16 +103,6 @@ void main() {
     );
     expect(progressStale(item, '2026-11-17', 14), isTrue);
     expect(progressStale(item, '2026-11-16', 14), isFalse);
-    // 連絡待ちの項目も、印は付いたまま一覧に含める（ホームと次の一手では連絡待ちとして分ける）。
-    expect(
-      HubRepository(fixture(withWaiting(files, 0)))
-          .progressingItems
-          .single
-          .item
-          .waiting,
-      isTrue,
-    );
-
     // 形の合わない印を持つ一覧は読まない（ほかの項目一覧と同じく、問題として示す）。
     for (final bad in [
       {'id': 'PROG-x', 'since': '2026-11-01', 'updated': '2026-11-01'},
@@ -294,7 +284,7 @@ void main() {
         expected: null,
       ),
       throwsA(
-        isA<StateError>().having((e) => e.message, 'message', contains('連絡待ち')),
+        isA<StateError>().having((e) => e.message, 'message', contains('返事待ち')),
       ),
     );
     expect(access.requests, isEmpty);
@@ -313,7 +303,7 @@ void main() {
     expect(access.requests, isEmpty);
   });
 
-  testWidgets('次の一手から取りかかり、ホームと次の一手の先頭に出て、どこまで進んだかを書ける', (tester) async {
+  testWidgets('次の一手から取りかかり、「今日」の候補と次の一手の先頭に出て、どこまで進んだかを書ける', (tester) async {
     tester.view.physicalSize = const Size(1280, 1400);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -330,8 +320,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-next')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     final item = c.repository!.projects[projectId]!.nowItems.first,
         tag = item.key.substring(0, 12);
     await openMore(tester, tag);
@@ -370,7 +359,7 @@ void main() {
     access.current = fixture(marked);
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.text('次の一手 1件'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('next-count'))).data, '1件');
     expect(find.byKey(const Key('next-progress')), findsOneWidget);
     expect(find.textContaining('日更新なし・表は半分まで'), findsOneWidget);
 
@@ -421,16 +410,13 @@ void main() {
     expect(edit['progress'], {'since': '2026-10-01', 'note': '表は終わった。次は単価'});
     expect(edit['expected'], {'since': '2026-10-01', 'note': '表は半分まで'});
 
-    // ホームでは今日の3つの次に出る。
-    await tester.tap(find.byKey(const Key('nav-home')).last);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('home-progress')), findsOneWidget);
-    expect(find.byKey(Key('home-progress-$tag')), findsOneWidget);
+    // 「今日」では、今日やることの候補の先頭に出る。
+    await openPage(tester, 'home');
+    expect(find.byKey(Key('today-offer-$tag')), findsOneWidget);
 
     // 取りかかり中をやめる。
     access.requests.clear();
-    await tester.tap(find.byKey(const Key('nav-next')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     await openMore(tester, tag);
     await tester.tap(find.byKey(Key('progress-stop-$tag')));
     await tester.pumpAndSettle();
@@ -469,10 +455,8 @@ void main() {
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
     final tag = nextKey.substring(0, 12);
-    expect(find.byKey(Key('home-progress-$tag')), findsOneWidget);
-    expect(find.byKey(Key('home-ready-$tag')), findsNothing);
-    await tester.tap(find.byKey(const Key('nav-next')).last);
-    await tester.pumpAndSettle();
+    expect(find.byKey(Key('today-offer-$tag')), findsOneWidget);
+    await openPage(tester, 'next');
     expect(find.byKey(const Key('next-progress')), findsOneWidget);
     expect(find.byKey(const Key('next-ready')), findsNothing);
 
@@ -482,9 +466,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('next-progress')), findsNothing);
     expect(find.byKey(const Key('next-waiting')), findsOneWidget);
-    expect(find.text('先待ち'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('nav-home')).last);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('home-progress')), findsNothing);
+    expect(find.text('順番待ち'), findsOneWidget);
+    await openPage(tester, 'home');
+    expect(find.byKey(Key('today-offer-$tag')), findsNothing);
   });
 }

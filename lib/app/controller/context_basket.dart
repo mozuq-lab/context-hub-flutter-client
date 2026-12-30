@@ -63,7 +63,7 @@ extension HubControllerContextBasket on HubController {
   /// かごに入れる。入っていれば外す（訂正の前後も同じ1件として外す）。入れたらtrue。
   Future<bool> toggleBasket(String recordId) async {
     final repo = repository;
-    if (repo == null) throw StateError('先にVaultを再読込してください。');
+    if (repo == null) throw StateError('先にVaultを読み直してください。');
     final key = repo.bundleKeyOf(recordId);
     var added = false;
     await _setBasket((current) {

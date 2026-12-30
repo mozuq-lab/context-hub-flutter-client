@@ -192,9 +192,9 @@ String dueNotes(RepeatRule? repeat, String? firmness) {
   return notes.isEmpty ? '' : '（$notes）';
 }
 
-/// 定例の今の回を片付ける操作。done: 今回を完了 / skip: 今回は見送る。
+/// 定例の今の回を片付ける操作。done: 今回を完了 / skip: 今回を見送る。
 const occurrenceActions = ['done', 'skip'];
-const occurrenceActionLabels = {'done': '今回を完了', 'skip': '今回は見送る'};
+const occurrenceActionLabels = {'done': '今回を完了', 'skip': '今回を見送る'};
 
 /// 日時の年月日をそのまま暦日（YYYY-MM-DD）にする。
 String scheduleDate(DateTime t) =>
@@ -219,7 +219,7 @@ String addScheduleDays(String date, int days) {
 enum ScheduleBucket { overdue, today, week, later, none }
 
 const scheduleBucketLabels = {
-  ScheduleBucket.overdue: '期限切れ',
+  ScheduleBucket.overdue: '過ぎたもの',
   ScheduleBucket.today: '今日',
   ScheduleBucket.week: '7日以内',
 };

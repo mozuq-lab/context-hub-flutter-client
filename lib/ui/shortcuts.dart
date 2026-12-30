@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'page_titles.dart';
 import 'parts.dart';
 
 /// キーボード操作の対応表。画面のショートカット、Macのメニューバー、「キーボード操作」の一覧で共用する。
@@ -35,37 +36,22 @@ String keyLabel(SingleActivator a) {
   return '$mods$name';
 }
 
-/// 画面の移動先。毎日使う画面（ナビゲーションの上段）から順に⌘1〜⌘8を割り当てる。
-/// 中身や本体の対応があるときだけナビゲーションに出る画面（いつかやる・記録に聞く・文脈かご）には、番号を割り当てない。
-const shortcutPages = [
-  ('home', 'ホーム'),
-  ('next', '次の一手'),
-  ('review', '確認待ち'),
-  ('recent', '最近のメモ'),
-  ('digest', 'ふりかえり'),
-  ('ideas', 'アイデア'),
-  ('search', '検索'),
-  ('intake', '保存と反映'),
-];
 const _digits = [
   LogicalKeyboardKey.digit1,
   LogicalKeyboardKey.digit2,
   LogicalKeyboardKey.digit3,
   LogicalKeyboardKey.digit4,
   LogicalKeyboardKey.digit5,
-  LogicalKeyboardKey.digit6,
-  LogicalKeyboardKey.digit7,
-  LogicalKeyboardKey.digit8,
 ];
 
 /// アプリ全体の操作。
 enum HubCommand {
-  newMemo('メモを追加'),
-  newAction('次の一手を追加'),
-  guided('質問に答えてまとめる'),
-  search('検索'),
-  reload('再読込'),
-  copyContext('表示中のプロジェクトの文脈をコピー'),
+  newMemo('メモを書く'),
+  newAction('次の一手を足す'),
+  guided('AIと考える'),
+  search('記録を探す'),
+  reload('読み直す'),
+  copyContext('開いているプロジェクトの、AIに渡す文章をコピー'),
   settings('設定'),
   guide('使い方を探す'),
   keyboardHelp('キーボード操作');
@@ -86,7 +72,7 @@ enum HubCommand {
   };
 }
 
-/// 画面の移動（⌘1〜⌘8）。
+/// 主な画面（[hubMainPages]の順）へ移るキー（⌘1〜⌘5）。
 SingleActivator pageActivator(int index) => primaryKey(_digits[index]);
 
 /// 入力フォームで保存するキー（⌘Return / Ctrl+Enter）。
@@ -106,8 +92,8 @@ class GoToPageIntent extends Intent {
 Map<ShortcutActivator, Intent> hubShortcuts() => {
   for (final command in HubCommand.values)
     command.activator: HubCommandIntent(command),
-  for (var i = 0; i < shortcutPages.length; i++)
-    pageActivator(i): GoToPageIntent(shortcutPages[i].$1),
+  for (final (i, page) in hubMainPages.indexed)
+    pageActivator(i): GoToPageIntent(page),
 };
 
 /// 「キーボード操作」の一覧。
@@ -119,13 +105,13 @@ Future<void> showKeyboardHelp(BuildContext context) => showDialog<void>(
         if (command != HubCommand.keyboardHelp)
           (keyLabel(command.activator), command.label),
       (
-        '${keyLabel(pageActivator(0))}〜${keyLabel(pageActivator(shortcutPages.length - 1))}',
-        shortcutPages.map((p) => p.$2).join('・'),
+        '${keyLabel(pageActivator(0))}〜${keyLabel(pageActivator(hubMainPages.length - 1))}',
+        hubMainPages.map((p) => hubPageTitles[p]).join('・'),
       ),
-      ('Tab', '次の部品へ移る。「次の一手」では、まとまりごとに1回止まる'),
-      ('↑↓←→', '「次の一手」で、まとまりの中の行と丸・右の欄を動く'),
-      (keyLabel(saveFormActivator), 'メモの追加・編集のフォームで保存'),
-      ('Esc', '「次の一手」で開いているところを閉じる。メモの追加・編集のフォームを閉じる（書きかけがないとき）'),
+      ('Tab', '次の部品へ移る。左の並びと主な画面では、まとまりごとに1回止まる'),
+      ('↑↓←→', 'まとまりの中の行と丸・右の欄を動く'),
+      (keyLabel(saveFormActivator), 'メモを書く・直すフォームで保存'),
+      ('Esc', '主な画面で、開いているところを閉じる。メモを書く・直すフォームを閉じる（書きかけがないとき）'),
       (keyLabel(HubCommand.keyboardHelp.activator), 'この一覧'),
     ];
     return HubAlertDialog(

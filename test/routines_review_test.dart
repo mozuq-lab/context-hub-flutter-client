@@ -10,6 +10,7 @@ import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 import 'next_actions_test.dart' show multiProjectFiles;
 import 'recurring_ask_preferences_test.dart' show openMore;
 import 'routines_test.dart' show withRoutine, nextIndex, withoutWeekdays;
@@ -317,8 +318,7 @@ void main() {
       repeat: {'unit': 'month', 'every': 1, 'day': int.parse(soon.substring(8))},
     );
     await openSample(tester, MemoryUIAccess(), files);
-    await tester.tap(find.byKey(const Key('home-next')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     expect(find.byKey(const Key('next-due')), findsOneWidget);
     expect(find.textContaining('設定画面を作る。'), findsOneWidget);
     expect(find.byKey(const Key('next-routines')), findsNothing);
@@ -336,11 +336,10 @@ void main() {
       'quick',
     );
     await openSample(tester, MemoryUIAccess(), files);
-    await tester.tap(find.byKey(const Key('home-next')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     // 選んでも何も並ばない札は出さない。定例は、下にたたんだまま残る。
     expect(find.byKey(const Key('next-filters')), findsNothing);
-    expect(find.text('次の回を待っている定例 1件'), findsOneWidget);
+    expect(find.text('次の回を待っている繰り返し 1件'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -370,9 +369,8 @@ void main() {
     final a = MemoryUIAccess(), c = await sample(t, a, synced);
     final item = c.repository!.unassignedOwnActions.single;
     expect(awaitingRound(item, hubToday()), isTrue);
-    await t.tap(find.byKey(const Key('home-unassigned')));
-    await t.pumpAndSettle();
-    expect(find.text('次の回を待っている定例 1件'), findsOneWidget);
+    await openPage(t, 'next');
+    expect(find.text('次の回を待っている繰り返し 1件'), findsOneWidget);
     expect(find.byKey(const Key('next-unassigned')), findsNothing);
     final row = find.byKey(Key('next-row-${item.key.substring(0, 12)}'));
     expect(row, findsNothing);
@@ -408,8 +406,7 @@ void main() {
         files,
         size: const Size(1280, 1600),
       );
-      await tester.tap(find.byKey(const Key('nav-digest')).last);
-      await tester.pumpAndSettle();
+      await openPage(tester, 'digest');
       await tester.tap(find.byKey(const Key('digest-weekly')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('weekly-step-dates')));

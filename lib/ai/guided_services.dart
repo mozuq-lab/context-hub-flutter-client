@@ -1,7 +1,7 @@
 import 'claude_client.dart';
 import '../storage/secret_store.dart';
 
-/// 選んで深掘りが端末の外や保管場所とやり取りするもの。
+/// 「AIと考える」が端末の外や保管場所とやり取りするもの。
 /// テストでは偽物に差し替え、実際の通信やAPIキーの保管をしない。
 class GuidedServices {
   GuidedServices({

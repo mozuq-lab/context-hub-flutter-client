@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/attention.dart';
+import 'package:context_hub_client/core/confirm_list.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
@@ -11,6 +12,7 @@ import 'package:context_hub_client/core/review_candidates.dart';
 import 'package:context_hub_client/storage/review_service.dart';
 import 'package:context_hub_client/ui/review_view.dart';
 import 'capture_test.dart' show TempAccess, location;
+import 'nav_helpers.dart';
 import 'policy_test.dart' show scopedFiles;
 import 'review_test.dart' show nativeReviewFiles, reviewFiles;
 import 'unassigned_proposals_test.dart'
@@ -460,7 +462,7 @@ void main() {
         expect(review.pendingRows.map((i) => i.id), contains(rest.id));
         expect(
           attentionItems(repo).map((i) => i.key),
-          contains(AttentionItem('candidate', rest.id, 'review').key),
+          contains(AttentionItem('candidate', rest.id).key),
         );
         expect(
           {for (final i in repo.intake) i.id: i.state},
@@ -532,19 +534,23 @@ void main() {
       });
       final a = MemoryUIAccess();
       await sample(t, a, {...files, saved.key: saved.value, ...refused(saved)});
-      // ホームの問いかけと確認待ちの件数に戻る。
-      expect(find.byKey(Key('home-proposal-${lead.id}')), findsOneWidget);
-      await t.tap(find.byKey(const Key('home-review')));
-      await t.pumpAndSettle();
+      // 「確認」の「プロジェクトの案」に戻る。
+      await openPage(t, 'review');
+      final group = find.byKey(const Key('confirm-group-proposal'));
+      await showInNext(t, group);
+      await tapShown(t, group);
+      await settleRows(t);
+      expect(find.byKey(Key('confirm-entry-${lead.id}')), findsOneWidget);
+      await openDirect(t, 'candidates');
       expect(
-        find.text('プロジェクト案 · 未承認 · 根拠のメモ3件（同じ対象の案をまとめて表示）\n前の依頼は受け付けられませんでした'),
+        find.text('プロジェクト案 · まだ決めていません · 根拠のメモ3件（同じ対象の案をまとめて表示）\n前の依頼は受け付けられませんでした'),
         findsOneWidget,
       );
-      expect(find.textContaining('依頼保存済み'), findsNothing);
+      expect(find.textContaining('決めたことは反映待ち'), findsNothing);
       await t.tap(find.byKey(Key('review-${lead.id}')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('review-failed')), findsOneWidget);
-      await t.tap(find.text('3件をまとめて採用する'));
+      await t.tap(find.text('3件を1つのプロジェクトにする'));
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('confirm-review')));
       await t.pumpAndSettle();
@@ -552,7 +558,7 @@ void main() {
       expect(a.requests.keys.single, isNot(idOf(saved)));
       // 保存し直した後は、前の依頼の表示をやめる。
       expect(find.byKey(const Key('review-failed')), findsNothing);
-      expect(find.textContaining('依頼をこの端末に保存しました'), findsOneWidget);
+      expect(find.textContaining('Mac miniが受け取るまでは、「反映待ち」から取り消せます。'), findsOneWidget);
       expect(t.takeException(), isNull);
     });
 
@@ -561,16 +567,15 @@ void main() {
           a = MemoryUIAccess(),
           c = await sample(t, a, files);
       final lead = leadOf(c.review!), members = c.review!.groupMembers(lead);
-      await t.tap(find.byKey(const Key('home-review')));
-      await t.pumpAndSettle();
+      await openDirect(t, 'candidates');
       await t.tap(find.byKey(Key('review-${lead.id}')));
       await t.pumpAndSettle();
-      await t.tap(find.text('3件をまとめて却下する'));
+      await t.tap(find.text('3件とも作らない'));
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('confirm-review')));
       await t.pumpAndSettle();
       expect(a.writes, 1);
-      expect(find.textContaining('依頼をこの端末に保存しました'), findsOneWidget);
+      expect(find.textContaining('Mac miniが受け取るまでは、「反映待ち」から取り消せます。'), findsOneWidget);
       final saved = MapEntry(
         'Input/${a.requests.keys.single}.md',
         a.requests.values.single,
@@ -592,7 +597,7 @@ void main() {
       await c.reload();
       await t.pumpAndSettle();
       expect(find.byKey(const Key('review-failed')), findsOneWidget);
-      expect(find.textContaining('依頼をこの端末に保存しました'), findsNothing);
+      expect(find.textContaining('Mac miniが受け取るまでは、「反映待ち」から取り消せます。'), findsNothing);
       expect(reject().onPressed, isNotNull);
       expect(
         t
@@ -602,14 +607,14 @@ void main() {
             .onChanged,
         isNotNull,
       );
-      await t.tap(find.text('3件をまとめて採用する'));
+      await t.tap(find.text('3件を1つのプロジェクトにする'));
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('confirm-review')));
       await t.pumpAndSettle();
       expect(a.writes, 2);
       expect(a.requests.keys, hasLength(2));
       expect(find.byKey(const Key('review-failed')), findsNothing);
-      expect(find.textContaining('依頼をこの端末に保存しました'), findsOneWidget);
+      expect(find.textContaining('Mac miniが受け取るまでは、「反映待ち」から取り消せます。'), findsOneWidget);
       expect(t.takeException(), isNull);
     });
 
@@ -624,11 +629,10 @@ void main() {
       });
       final a = MemoryUIAccess();
       await sample(t, a, {...files, saved.key: saved.value, ...refused(saved)});
-      await t.tap(find.byKey(const Key('home-review')));
-      await t.pumpAndSettle();
+      await openDirect(t, 'candidates');
       expect(
         find.text(
-          'プロジェクト案 · 未承認 · 根拠のメモ3件（同じ対象の案をまとめて表示）\nまとめた案の前の依頼は受け付けられませんでした',
+          'プロジェクト案 · まだ決めていません · 根拠のメモ3件（同じ対象の案をまとめて表示）\nまとめた案の前の依頼は受け付けられませんでした',
         ),
         findsOneWidget,
       );
@@ -832,7 +836,7 @@ void main() {
         c.submitReview(
           ReviewConfirmation(
             real.candidate,
-            real.fingerprint,
+            real.shown,
             real.identity,
             real.epoch,
             covers: [c.review!.byId(members.first.id)!],
@@ -991,7 +995,7 @@ void main() {
           isA<StateError>().having(
             (e) => e.message,
             'message',
-            contains('採用が反映されるまで'),
+            contains('プロジェクトにする依頼が反映されるまで'),
           ),
         ),
       );
@@ -1200,7 +1204,7 @@ void main() {
           c.submitReview(
             ReviewConfirmation(
               all.candidate,
-              all.fingerprint,
+              all.shown,
               all.identity,
               all.epoch,
               covers: covers,
@@ -1259,30 +1263,29 @@ void main() {
           a = MemoryUIAccess(),
           c = await sample(t, a, files);
       final lead = leadOf(c.review!), members = c.review!.groupMembers(lead);
-      await t.tap(find.byKey(const Key('home-review')));
-      await t.pumpAndSettle();
+      await openDirect(t, 'candidates');
       await t.tap(find.byKey(Key('review-${lead.id}')));
       await t.pumpAndSettle();
-      expect(find.text('3件をまとめて却下する'), findsOneWidget);
+      expect(find.text('3件とも作らない'), findsOneWidget);
       // 別の取り組みの案のチェックを外すと、その案は判断から外れる。
       await t.tap(find.byKey(Key('review-include-${members.first.id}')));
       await t.pumpAndSettle();
-      expect(find.text('2件をまとめて却下する'), findsOneWidget);
-      await t.tap(find.text('2件をまとめて却下する'));
+      expect(find.text('2件とも作らない'), findsOneWidget);
+      await t.tap(find.text('2件とも作らない'));
       await t.pumpAndSettle();
-      expect(find.text('まとめた2件の案を却下しますか？'), findsOneWidget);
+      expect(find.text('まとめた2件の案を、作らないことにしますか？'), findsOneWidget);
       expect(find.text('同じ判断にまとめる案: ${members.last.title}'), findsOneWidget);
       expect(find.text('同じ判断にまとめる案: ${members.first.title}'), findsNothing);
-      await t.tap(find.text('取消'));
+      await t.tap(find.text('やめる'));
       await t.pumpAndSettle();
       // すべて外すと、代表の案だけの判断になる。
       await t.tap(find.byKey(Key('review-include-${members.last.id}')));
       await t.pumpAndSettle();
-      expect(find.text('却下する'), findsOneWidget);
+      expect(find.text('作らない'), findsOneWidget);
       // チェックを戻して依頼する。
       await t.tap(find.byKey(Key('review-include-${members.last.id}')));
       await t.pumpAndSettle();
-      await t.tap(find.text('2件をまとめて却下する'));
+      await t.tap(find.text('2件とも作らない'));
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('confirm-review')));
       await t.pumpAndSettle();
@@ -1320,7 +1323,7 @@ void main() {
       );
       await t.pageBack();
       await t.pumpAndSettle();
-      expect(find.text('確認待ち（3件）'), findsOneWidget);
+      expect(find.text('まだ決めていないもの（3件）'), findsOneWidget);
       expect(find.byKey(Key('review-${members.first.id}')), findsOneWidget);
       // 開き直しても、依頼済みの案のまとめ方は変えられない。
       await t.tap(find.byKey(Key('review-${lead.id}')));
@@ -1351,9 +1354,7 @@ void main() {
         await t.pumpAndSettle();
       }
 
-      await reach(find.byKey(const Key('home-review')));
-      await t.tap(find.byKey(const Key('home-review')));
-      await t.pumpAndSettle();
+      await openDirect(t, 'candidates');
       await reach(find.byKey(Key('review-${lead.id}')));
       await t.tap(find.byKey(Key('review-${lead.id}')));
       await t.pumpAndSettle();
@@ -1362,7 +1363,7 @@ void main() {
       await t.tap(find.byKey(Key('review-include-${members.last.id}')));
       await t.pumpAndSettle();
       await reach(find.byKey(const Key('review-reject')));
-      expect(find.text('2件をまとめて却下する'), findsOneWidget);
+      expect(find.text('2件とも作らない'), findsOneWidget);
       expect(t.takeException(), isNull);
     });
 
@@ -1377,8 +1378,7 @@ void main() {
       });
       final a = MemoryUIAccess();
       await sample(t, a, {...files, approve.key: approve.value});
-      await t.tap(find.byKey(const Key('home-review')));
-      await t.pumpAndSettle();
+      await openDirect(t, 'candidates');
       await t.tap(find.byKey(Key('review-${lead.id}')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('review-group-blocked')), findsOneWidget);
@@ -1387,7 +1387,7 @@ void main() {
         find.textContaining('名前か別名が同じ「${lead.title}」は古い案になり'),
         findsOneWidget,
       );
-      expect(find.textContaining('同期して、採用の反映を確かめてから判断してください'), findsOneWidget);
+      expect(find.textContaining('同期して、反映を確かめてから決めてください'), findsOneWidget);
       expect(find.byKey(const Key('review-approve-blocked')), findsNothing);
       expect(
         t
@@ -1438,15 +1438,14 @@ void main() {
       });
       final a = MemoryUIAccess();
       await sample(t, a, {...renamed, approve.key: approve.value});
-      await t.tap(find.byKey(const Key('home-review')));
-      await t.pumpAndSettle();
+      await openDirect(t, 'candidates');
       await t.tap(find.byKey(Key('review-${lead.id}')));
       await t.pumpAndSettle();
       OutlinedButton reject() =>
           t.widget<OutlinedButton>(find.byKey(const Key('review-reject')));
       expect(find.byKey(const Key('review-group-blocked')), findsOneWidget);
       expect(
-        find.textContaining('「${members.first.title}」のチェックを外すと、残りの案を判断できます。'),
+        find.textContaining('「${members.first.title}」のチェックを外すと、残りの案を決められます。'),
         findsOneWidget,
       );
       expect(reject().onPressed, isNull);
@@ -1454,7 +1453,7 @@ void main() {
       await t.tap(find.byKey(Key('review-include-${members.first.id}')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('review-group-blocked')), findsNothing);
-      expect(find.text('2件をまとめて却下する'), findsOneWidget);
+      expect(find.text('2件とも作らない'), findsOneWidget);
       expect(reject().onPressed, isNotNull);
       expect(t.takeException(), isNull);
     });
@@ -1470,8 +1469,7 @@ void main() {
       });
       final a = MemoryUIAccess();
       await sample(t, a, {...files, grouped.key: grouped.value});
-      await t.tap(find.byKey(const Key('home-review')));
-      await t.pumpAndSettle();
+      await openDirect(t, 'candidates');
       // まとめた判断から外した案は、1件で並ぶ。
       await t.tap(find.byKey(Key('review-${members.last.id}')));
       await t.pumpAndSettle();
@@ -1502,8 +1500,7 @@ void main() {
       await t.runAsync(() async {
         other = await request(1, lead, 'reject', covers: members);
       });
-      await t.tap(find.byKey(const Key('home-review')));
-      await t.pumpAndSettle();
+      await openDirect(t, 'candidates');
       await t.tap(find.byKey(Key('review-${lead.id}')));
       await t.pumpAndSettle();
       CheckboxListTile box() => t.widget<CheckboxListTile>(
@@ -1529,11 +1526,10 @@ void main() {
         a,
         files..remove('90_system/project-confirmations/${lead.id}.json'),
       );
-      await t.tap(find.byKey(const Key('home-review')));
-      await t.pumpAndSettle();
+      await openDirect(t, 'candidates');
       await t.tap(find.byKey(Key('review-${lead.id}')));
       await t.pumpAndSettle();
-      expect(find.text('プロジェクト案 · 同期・形式の確認が必要'), findsOneWidget);
+      expect(find.text('プロジェクト案 · 同期か形式を確かめてください'), findsOneWidget);
       // 判断していない案を「同じ判断にまとめた案」として示さない。
       expect(find.byKey(const Key('review-covers')), findsNothing);
       expect(find.byKey(const Key('review-group')), findsNothing);
@@ -1541,8 +1537,8 @@ void main() {
     });
   });
 
-  group('適用停止の依頼', () {
-    testWidgets('適用停止を依頼でき、保存した後は押せなくなる', (t) async {
+  group('使うのをやめる依頼', () {
+    testWidgets('使うのをやめる依頼を送れ、保存した後は押せなくなる', (t) async {
       t.view.physicalSize = const Size(1280, 4000);
       t.view.devicePixelRatio = 1;
       final files = scopedFiles(), a = MemoryUIAccess();
@@ -1578,7 +1574,7 @@ void main() {
       final saved = a.requests.entries.single;
       expect(parseMarkdown(saved.value).meta['operation'], 'knowledge-retire');
       // 保存した後は、依頼が同期される前でも押せない。
-      expect(find.textContaining('依頼をこの端末に保存しました'), findsOneWidget);
+      expect(find.textContaining('Mac miniが受け取るまでは、「反映待ち」から取り消せます。'), findsOneWidget);
       expect(retire().onPressed, isNull);
       // 依頼が同期されたら、依頼済みとして示す。
       a.current = VaultSnapshot({
@@ -1643,7 +1639,7 @@ void main() {
           meta = parseMarkdown(saved.value).meta;
       expect(meta['operation'], 'policy-keep');
       expect(meta['knowledge_hash'], matches(RegExp(r'^[a-f0-9]{64}$')));
-      expect(find.textContaining('「まだ有効」をこの端末に保存しました'), findsOneWidget);
+      expect(find.textContaining('「まだ有効」と記録しました（反映待ち）。'), findsOneWidget);
       a.current = VaultSnapshot({
         ...files,
         'Input/${saved.key}.md': saved.value,
@@ -1651,7 +1647,7 @@ void main() {
       await c.reload();
       await t.pumpAndSettle();
       expect(find.byKey(const Key('policy-keep')), findsNothing);
-      expect(find.textContaining('「まだ有効」の依頼保存済み'), findsOneWidget);
+      expect(find.textContaining('「まだ有効」を依頼済みです（反映待ち）。'), findsOneWidget);
       expect(c.repository!.intake.single.title, contains('まだ有効'));
       expect(t.takeException(), isNull);
     });
@@ -1673,12 +1669,11 @@ void main() {
     });
   });
 
-  group('判断待ちの既読', () {
-    test('代表の案を見た後で、まとめた案が1件ずつ見えても新着にしない', () {
+  group('通知で知らせたものの記録', () {
+    test('代表の案が出た後で、まとめた案が1件ずつ見えても知らせ直さない', () {
       final files = inboxFiles(),
           repo = HubRepository(VaultSnapshot(files)),
-          lead = leadOf(repo.review),
-          members = repo.review.groupMembers(lead);
+          lead = leadOf(repo.review);
       // 代表の案だけが未同期になると、まとめた案が1件ずつ並ぶ。
       final partial = HubRepository(
         VaultSnapshot(
@@ -1688,80 +1683,61 @@ void main() {
       expect(attentionComplete(partial), isFalse);
       final rows = attentionItems(partial);
       expect(rows.where((i) => i.kind == 'candidate'), hasLength(3));
-      // はじめてのVaultでは、いまあるものを既読にする。まとめた案も同じ。
-      var state = const AttentionState().sync('vault', attentionItems(repo));
-      expect(state.unknown(rows), isEmpty);
-      expect(state.fresh(rows), isEmpty);
-      // 後から届いた組は、件数として出ただけなら未読で、通知は要らない。まとめた案も同じ。
-      final single = attentionItems(repo).where(
-        (i) => i.key != AttentionItem('candidate', lead.id, 'review').key,
-      );
-      state = const AttentionState()
-          .sync('vault', single.toList())
-          .sync('vault', attentionItems(repo));
-      expect(state.unknown(rows), isEmpty);
+      final all = attentionItems(repo),
+          single = [
+            for (final i in all)
+              if (i.key != AttentionItem('candidate', lead.id).key) i,
+          ];
+      // はじめてのVaultでは、いまあるものを出たものとする。まとめた案も同じ。
       expect(
-        state.fresh(rows).map((i) => i.key),
-        unorderedEquals([
-          for (final m in members)
-            AttentionItem('candidate', m.id, 'review').key,
-        ]),
-      );
-      // 一覧を開いて代表の案を見たら、まとめた案も見たものとして扱う。
-      final seen = state.markSeen('review', attentionItems(repo));
-      expect(seen.fresh(rows), isEmpty);
-      expect(
-        const AttentionState()
-            .sync('vault', single.toList())
-            .sync('vault', attentionItems(repo), visible: 'review')
-            .fresh(rows),
+        const AttentionState().sync('vault', all).unknown(rows),
         isEmpty,
       );
+      // 後から届いた組も、代表の案が出たなら、まとめた案ごと出たものにする。
+      final state = const AttentionState()
+          .sync('vault', single)
+          .sync('vault', all);
+      expect(state.unknown(rows), isEmpty);
       // 判断待ちが欠けて見える間に並んだ行を覚えても、同期が済めば代表の1件に戻る。
-      final restored = seen.sync('vault', rows, prune: false);
-      expect(restored.fresh(attentionItems(repo)), isEmpty);
-      expect(restored.unknown(attentionItems(repo)), isEmpty);
-      // 先に1件ずつ見ていた案は、後から届いた代表の案にまとめられても既読のまま。
-      final grouped = const AttentionState()
-          .sync('vault', rows)
-          .sync('vault', attentionItems(repo));
-      expect(grouped.fresh(attentionItems(repo)).map((i) => i.key), [
-        AttentionItem('candidate', lead.id, 'review').key,
+      final restored = state.sync('vault', rows, prune: false);
+      expect(restored.unknown(all), isEmpty);
+      // 先に1件ずつ出ていた案がまとめられたら、代表の案だけを知らせる。
+      final grouped = const AttentionState().sync('vault', rows);
+      expect(grouped.unknown(all).map((i) => i.key), [
+        AttentionItem('candidate', lead.id).key,
       ]);
-      expect(grouped.fresh(rows), isEmpty);
-      // 上限を超えて覚えきれなかった間に届いた組は、代表の案もまとめた案も既読として扱う。
+      // 上限を超えて覚えきれなかった間に届いた組は、代表の案もまとめた案も出たものとして扱う。
       final over = const AttentionState(
         identity: 'vault',
         full: true,
-      ).sync('vault', attentionItems(repo));
-      expect(over.fresh(attentionItems(repo)), isEmpty);
-      expect(over.fresh(rows), isEmpty);
-      // 端末に残す形は変えない（鍵と既読だけ）。
+      ).sync('vault', all);
+      expect(over.unknown(all), isEmpty);
+      expect(over.unknown(rows), isEmpty);
       expect(
-        AttentionState.fromJson(jsonDecode(jsonEncode(seen.toJson()))),
-        seen,
+        AttentionState.fromJson(jsonDecode(jsonEncode(state.toJson()))),
+        state,
       );
     });
-  });
 
-  group('判断待ちの既読（組に加わった案）', () {
-    test('代表の案を見た後で組に加わった案は、見るまで既読にしない', () {
+    test('代表の案が出た後で組に加わった案は、組の1件として出ているので知らせない', () {
       final files = inboxFiles(),
           repo = HubRepository(VaultSnapshot(files)),
           lead = leadOf(repo.review),
           members = repo.review.groupMembers(lead),
-          // 一覧を閉じた後で、新しい案が同じ組に加わる。
+          // アプリを閉じた後で、新しい案が同じ組に加わる。
           more = clones(
             1,
             of: members.first.title,
           ),
           grown = HubRepository(VaultSnapshot(more)),
-          added = AttentionItem('candidate', 'PCAN-${'0' * 26}', 'review');
+          added = AttentionItem('candidate', 'PCAN-${'0' * 26}');
       expect(
         grown.review.groupMembers(leadOf(grown.review)).map((m) => m.id),
         contains('PCAN-${'0' * 26}'),
       );
-      // 代表の案だけが未同期になると、まとめた案が1件ずつ並ぶ。
+      final seen = const AttentionState().sync('vault', attentionItems(repo));
+      expect(seen.unknown(attentionItems(grown)), isEmpty);
+      // 次に読み込んだ後は、加わった案が1件ずつ見えても知らせない。
       final rows = attentionItems(
         HubRepository(
           VaultSnapshot(
@@ -1771,22 +1747,8 @@ void main() {
         ),
       );
       expect(rows.map((i) => i.key), contains(added.key));
-      final seen = const AttentionState().sync('vault', attentionItems(repo)),
-          joined = seen.sync('vault', attentionItems(grown));
-      // 加わった案だけを新着として示す。組の件数としては出ていたので、通知はしない。
-      expect(joined.fresh(rows).map((i) => i.key), [added.key]);
+      final joined = seen.sync('vault', attentionItems(grown));
       expect(joined.unknown(rows), isEmpty);
-      // 一覧で代表の案を見ると、加わった案も見たものとして扱う。
-      expect(
-        joined.markSeen('review', attentionItems(grown)).fresh(rows),
-        isEmpty,
-      );
-      expect(
-        seen
-            .sync('vault', attentionItems(grown), visible: 'review')
-            .fresh(rows),
-        isEmpty,
-      );
     });
   });
 
@@ -2163,7 +2125,7 @@ void main() {
       );
     });
 
-    testWidgets('ホームのプロジェクト案は3件まで出し、ホームから開き直すと次の一手の候補から始まる', (t) async {
+    testWidgets('プロジェクトの案は「確認」に全件を並べ、「次の一手」はいつも自分のやることから始まる', (t) async {
       final files = clones(3, of: '家計の見直し', grouped: false),
           unassigned = manyUnassigned(12);
       final a = MemoryUIAccess(),
@@ -2175,38 +2137,30 @@ void main() {
           }, size: const Size(1280, 6000));
       expect(c.repository!.warnings, isEmpty);
       expect(c.review!.pendingRows, hasLength(5));
-      expect(find.text('確認待ち 5件'), findsOneWidget);
+      // 1件ずつ答えるものはないので、左の並びの「確認」には件数を出さず、種類ごとの件数で示す。
+      expect(find.byKey(const Key('badge-review')), findsNothing);
+      await openPage(t, 'review');
+      final groups = ConfirmGroups(c.repository!, now: DateTime.now());
+      expect(groups.count(ConfirmGroup.proposal), 5);
+      await tapShown(t, find.byKey(const Key('confirm-group-proposal')));
+      await settleRows(t);
       expect(
         find.byWidgetPredicate(
           (w) =>
               w.key is ValueKey<String> &&
-              (w.key! as ValueKey<String>).value.startsWith('home-proposal-'),
+              (w.key! as ValueKey<String>).value.startsWith('confirm-entry-'),
         ),
-        findsNWidgets(3),
+        findsNWidgets(5),
       );
-      // 候補の一覧から戻り、未解決の欄へ切り替えておく。
-      await t.tap(find.byKey(const Key('home-unassigned')));
-      await t.pumpAndSettle();
-      expect(find.text('複製したメモ0'), findsOneWidget);
-      await t.tap(find.byKey(const Key('next-candidates-back')));
-      await t.pumpAndSettle();
-      await t.tap(find.text('未解決 0件'));
-      await t.pumpAndSettle();
-      expect(find.text('複製したメモ0'), findsNothing);
-      // ホームから開き直すと、次の一手の候補から始まる。
-      await t.tap(find.byKey(const Key('nav-home')));
-      await t.pumpAndSettle();
-      await t.tap(find.byKey(const Key('home-unassigned')));
-      await t.pumpAndSettle();
+      // 「次の一手」の「やることの候補」を開いて全件を見た後で、ほかの画面から開き直すと、いつもの「次の一手」から始まる。
+      await openPage(t, 'next');
+      await openCandidates(t);
       expect(find.byKey(const Key('next-candidates-note')), findsOneWidget);
       expect(find.text('複製したメモ0'), findsOneWidget);
-      // メニューから開くと、いつもの「次の一手」から始まる。
-      await t.tap(find.byKey(const Key('nav-home')));
-      await t.pumpAndSettle();
-      await t.tap(find.byKey(const Key('nav-next')));
-      await t.pumpAndSettle();
+      await openPage(t, 'home');
+      await openPage(t, 'next');
       expect(find.byKey(const Key('next-candidates-note')), findsNothing);
-      expect(find.byKey(const Key('next-section')), findsOneWidget);
+      expect(find.byKey(const Key('next-candidates-all')), findsOneWidget);
       expect(t.takeException(), isNull);
     });
   });

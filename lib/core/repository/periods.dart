@@ -60,7 +60,7 @@ extension HubRepositoryPeriods on HubRepository {
               );
   }
 
-  /// 今日ホームに入口を出す期間のまとめ（記録のある期間だけ。年を先に並べる）。
+  /// 今日、入口を出す期間のまとめ（記録のある期間だけ。年を先に並べる）。
   List<PeriodSummary> periodEntrySummaries([DateTime? now]) {
     final limits = intakeFeatures.periodReview;
     if (!intakeFeatures.periods || limits == null) return const [];

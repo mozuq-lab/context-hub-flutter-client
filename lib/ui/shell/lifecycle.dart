@@ -62,7 +62,7 @@ extension _HubShellLifecycle on _HubShellState {
         context,
         c.location == null
             ? '先にVaultフォルダーを選んでください。'
-            : 'Vaultを読み込めていません。再読込してから、もう一度お試しください。',
+            : 'Vaultを読み込めていません。読み直してから、もう一度お試しください。',
       );
       return;
     }
@@ -79,19 +79,23 @@ extension _HubShellLifecycle on _HubShellState {
       }
     }
     if (action == 'next' || action == 'attention' || action == 'due') {
-      // 記録の詳細などを開いていたら閉じて、次の一手の一覧（確認待ちの通知からは、増えた判断待ちを判断できる画面）へ戻る。
+      // 記録の詳細などを開いていたら閉じて、「次の一手」（確認することの通知からは「確認」、期日の通知からは「今日」の
+      // 「期日が近いもの」）へ移る。
       navigator.popUntil((route) => route.isFirst);
-      if (action == 'due') c.dueOpened++;
-      show(action == 'attention' ? c.attentionLanding : 'next');
+      if (action == 'due') {
+        openAt('home', const HubPlace(fold: HubToday.nearPart));
+      } else {
+        show(action == 'attention' ? 'review' : 'next');
+      }
       return;
     }
     if (c.captureWarning != null) {
-      notice(context, '保存の確認情報を読めません。保存と反映を確認してください。');
+      notice(context, '保存を確かめるための記録を読めません。「反映待ち」を確かめてください。');
       return;
     }
     // 記録の詳細などを開いていても、その上に開く。
     if (action == 'capture') {
-      await showCapture(context, c, onNavigate: show);
+      await write();
     } else if (action == 'guided') {
       await showGuided(context, c);
     } else if (action == 'action') {

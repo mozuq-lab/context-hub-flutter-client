@@ -14,6 +14,7 @@ import 'package:context_hub_client/ui/app.dart';
 import 'fixtures.dart';
 import 'guided_test.dart'
     show FakeModel, MemorySecrets, UncertainAccess, question;
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 
 /// 本体が書く追加規則のファイル（取り決めの形式）。
@@ -454,7 +455,7 @@ void main() {
 
       testWidgets('確かめられない規則があれば、理由を示して始めさせない', (tester) async {
         await openApp(tester, patternsFile(version: 2));
-        await tapKey(tester, 'open-guided');
+        await openGuided(tester);
         expect(find.byKey(const Key('guided-secret-problem')), findsOneWidget);
         expect(find.textContaining('アプリを更新してください'), findsWidgets);
         final start = tester.widget<FilledButton>(
@@ -466,7 +467,7 @@ void main() {
 
       testWidgets('Vaultを読み込み直したら、送る資料も作り直し、新しい規則で伏せる', (tester) async {
         await openApp(tester, patternsFile());
-        await tapKey(tester, 'open-guided');
+        await openGuided(tester);
         await tapKey(tester, 'guided-include-context');
         // 読み込み直したVaultでは、メモの本文と追加規則が変わっている。
         access.current = fixture(

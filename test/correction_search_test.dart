@@ -11,6 +11,7 @@ import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/views.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'controller_test.dart' show UIAccess;
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 
@@ -63,7 +64,7 @@ Future<Map<String, String>> protocol(
 
 void main() {
   group('検索の絞り込み', () {
-    test('プロジェクトで絞り込み、AI推定の関連を区別する', () {
+    test('プロジェクトで絞り込み、AIが推測しただけの関連を区別する', () {
       final repo = HubRepository(fixture());
       final results = repo.search(
         '',
@@ -211,8 +212,7 @@ void main() {
         repo = HubRepository(VaultSnapshot(second));
         final status = repo.intake.firstWhere((i) => i.id == stale.requestId);
         expect(status.state, 'rejected');
-        expect(status.detail, contains('訂正対象が古くなっています'));
-        expect(status.detail, contains(chain.last.sourceId));
+        expect(status.detail, startsWith('このメモには、先に別の編集が届いていました。'));
         expect(repo.correctionRequestIdFor(record.id), isNull);
       } finally {
         await access.directory.delete(recursive: true);
@@ -311,8 +311,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-search')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'search');
     expect(find.text('語を入力するか、条件で絞り込んでください。'), findsOneWidget);
     await tester.tap(find.byKey(const Key('search-kind-memo')));
     await tester.pumpAndSettle();
@@ -341,14 +340,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('2件'), findsOneWidget);
     expect(find.byKey(const Key('search-snippet')), findsNWidgets(2));
-    // プロジェクトで絞り込むと、AI推定の関連に印を付ける。
+    // プロジェクトで絞り込むと、AIが推測しただけの関連に印を付ける。
     await tester.tap(find.byKey(const Key('search-kind-memo')));
     await tester.enterText(find.byKey(const Key('search-query')), '面白そう');
     await tester.tap(find.byKey(const Key('search-project')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('AI Context Hub').last);
     await tester.pumpAndSettle();
-    expect(find.text('AI推定の関連（帰属未確定）'), findsWidgets);
+    expect(find.text('AIの推測で関連'), findsWidgets);
 
     await tester.tap(find.byKey(const Key('search-clear')));
     await tester.enterText(find.byKey(const Key('search-query')), 'バックアップ');

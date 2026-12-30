@@ -7,7 +7,7 @@ import '../../core/repository.dart';
 import '../notice.dart';
 import '../parts.dart';
 
-// 設定の画面から開く、この端末の表示・通知の設定（Androidのホーム画面ウィジェット・確認待ちの通知・期日の通知）と、
+// 設定の画面から開く、この端末の表示・通知の設定（Androidのホーム画面ウィジェット・確認することの通知・期日の通知）と、
 // 読み込みにかかった時間の内訳。
 
 /// 設定の行に出す、読み込みにかかった時間のひとこと。
@@ -155,7 +155,7 @@ Future<void> showHomeWidgetSettings(
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('キャンセル'),
+            child: const Text('やめる'),
           ),
           FilledButton(
             key: const Key('home-widget-save'),
@@ -182,16 +182,16 @@ Future<void> showAttentionSettings(BuildContext context, HubController c) =>
     _showNotificationSettings(
       context,
       name: 'attention',
-      title: '確認待ちの通知',
+      title: '確認することの通知',
       description:
           'アプリを閉じている間も、数時間おきにこの端末に同期済みのVaultを読み、'
-          '任せたAIからの質問・確認待ちの候補・作業記録の下書き・更新が止まった現状が増えたときだけ通知します。'
+          '任せたAIからの質問・方針とプロジェクトの候補・コミット履歴の下書き・更新が止まったまとめが増えたときだけ、通知します。'
           '通知に出すのは件数と種類だけで、本文は出しません。'
           '読むのは端末内のフォルダーだけで、ネットワークには接続しません。'
           '同期が遅れていると、通知も遅れます。'
           '端末を再起動した後は、アプリを一度開くと確認を再開します。',
-      label: '確認待ちが増えたら通知する',
-      channel: '確認待ちのお知らせ',
+      label: '確認することが増えたら通知する',
+      channel: '確認することのお知らせ',
       enabled: c.attentionNotify,
       blocked: c.attentionNotifyBlocked,
       change: c.setAttentionNotify,
@@ -205,9 +205,9 @@ Future<void> showDueSettings(BuildContext context, HubController c) =>
       title: '期日の通知',
       description:
           'アプリを閉じている間も、数時間おきにこの端末に同期済みのVaultを読み、'
-          '次の一手・未解決に期限切れか今日が期日の項目があれば、1日（日本時間の日付）に1回まで通知します。'
-          '数え方は「次の一手」の画面と同じで、完了・解決にした項目、誤りとして外した項目、'
-          '連絡待ち・「いつかやる」の項目、見直す日まで休ませている項目は数えません。'
+          '次の一手と「まだ決めていないこと」に、期日が今日か過ぎた項目があれば、1日（日本時間の日付）に1回まで通知します。'
+          '通知を押すと、「今日」の「期日が近いもの」を開きます。'
+          '片付けた項目、外した項目、返事待ち・「いつかやる」の項目、見直す日まで休ませている項目は数えません。'
           '見直す日が来ただけの項目と、明日以降の期日は通知しません。'
           '通知に出すのは件数だけで、本文とプロジェクト名は出しません。'
           '夜（22時〜7時）は通知せず、朝以降の確認で知らせます。'

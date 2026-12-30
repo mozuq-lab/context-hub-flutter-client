@@ -48,6 +48,7 @@ part 'repository/intake/projects.dart';
 part 'repository/intake/items.dart';
 part 'repository/intake/reviews.dart';
 part 'repository/intake/others.dart';
+part 'repository/intake/refusals.dart';
 part 'repository/now_items.dart';
 part 'repository/item_mark_records.dart';
 part 'repository/item_marks.dart';
@@ -170,6 +171,9 @@ class HubRepository {
   /// 反映を待っている1日の締め・ひとことを消す依頼（受付ID）。なければnull。
   String? dayCloseRequestId;
 
+  /// 反映を待っている締めの依頼の中身（[dayCloseRequestId]の依頼が、ひとことを消す依頼のときはnull）。
+  DayClose? pendingDayClose;
+
   /// 反映を待っている札の語彙の変更（受付ファイルの値）。なければnull。
   /// 反映を待っている語彙の変更（好みのまとまりごと: 札のcontexts・領域のareas）。
   final Map<String, ({List<String> items, DateTime at})> _pendingVocabularies =
@@ -240,6 +244,9 @@ class HubRepository {
 
   /// 反映を待っている懸念の依頼（プロジェクトごと）。
   final Map<String, String> _outstandingConcerns = {};
+
+  /// 反映を待っている懸念の依頼に、見直さないまま入っている懸念（プロジェクトごとの、懸念のIDと見直す日）。
+  final Map<String, Map<String, String?>> _keptConcerns = {};
 
   /// 期間のある目標（最後の記録）と、記録のID（反映の確認に使う）。記録がない・対応前の本体ではnull。
   HubGoals? _goals;
@@ -782,7 +789,7 @@ class HubRepository {
     final field = error is RecordFormatException && error.field.isNotEmpty
         ? '（欄: ${error.field}）'
         : '';
-    warnings.add('$path: 形式・参照・整合性を確認できません$field。同期後に再読込してください。');
+    warnings.add('$path: 形式・参照・整合性を確認できません$field。同期の後に読み直してください。');
   }
 
   /// 同期の競合コピー（本体と同じく通常の記録から外し、注意を1件だけ出す）。
@@ -986,7 +993,7 @@ class HubRepository {
   };
 }
 
-/// 本人が足した行動・問いの呼び方（本体のactionNameと同じ）。
+/// 本人が足した行動・問いの呼び方。AIへ渡す文章に書くので、画面の呼び名ではなく本体のactionNameと同じにする。
 String _actionName(HubRecord root) =>
     root.isQuestion ? '本人が追加した問い' : '本人が追加した行動';
 

@@ -11,7 +11,7 @@ class ProjectResumeDateField extends StatelessWidget {
     required this.value,
     required this.limits,
     required this.onChanged,
-    this.label = '再開を考える日（任意）',
+    this.label = 'また始めるかを考える日（任意）',
   });
   final String? value;
   final ProjectResumeLimits limits;
@@ -26,9 +26,9 @@ class ProjectResumeDateField extends StatelessWidget {
     maxDays: limits.maxDays,
     onChanged: onChanged,
     label: label,
-    help: '再開を考える日',
+    help: 'また始めるかを考える日',
     noneLabel: '日を決めない',
-    note: 'この日にホームと週次レビューで、再開するか・まだ休むか・完了にするかを聞きます。自動では再開しません。',
+    note: 'この日に「確認」と週次レビューで、また始めるか・まだ休むか・終わりにするかを聞きます。自動では始めません。',
   );
 }
 
@@ -76,12 +76,12 @@ class _ProjectRestDialogState extends State<ProjectRestDialog> {
           children: [
             Text(widget.title),
             const SizedBox(height: 8),
-            const Text('休止のまま、今日見直したと記録するよう依頼します。次に再開を考える日を決めておけます。'),
+            const Text('休んだまま、今日見直したと記録するよう依頼します。次に、また始めるかを考える日を決めておけます。'),
             const SizedBox(height: 16),
             ProjectResumeDateField(
               value: on,
               limits: widget.limits,
-              label: '次に再開を考える日（任意）',
+              label: '次に、また始めるかを考える日（任意）',
               onChanged: (v) => setState(() => on = v),
             ),
           ],
@@ -91,7 +91,7 @@ class _ProjectRestDialogState extends State<ProjectRestDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('キャンセル'),
+        child: const Text('やめる'),
       ),
       FilledButton(
         key: const Key('project-rest-submit'),

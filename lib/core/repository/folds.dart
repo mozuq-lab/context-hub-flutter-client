@@ -32,7 +32,7 @@ extension HubRepositoryFolds on HubRepository {
   List<FoldedRow> _readFolds(String path, Object? raw) {
     final rows = FoldedRow.parseAll(raw);
     if (raw is List && rows.length < raw.take(2000).length) {
-      warnings.add('$path: まとめた似た行の記録のうち${raw.take(2000).length - rows.length}件を読めませんでした。同期後に再読込してください。');
+      warnings.add('$path: まとめた似た行の記録のうち${raw.take(2000).length - rows.length}件を読めませんでした。同期の後に読み直してください。');
     }
     return rows;
   }
@@ -50,7 +50,7 @@ extension HubRepositoryFolds on HubRepository {
         _outstandingUnfolds['$scope/$key'] = item.id;
       }
       if (item.state == 'accepted') {
-        item.detail = 'Mac miniが受け取りました。確認待ちの一覧が更新されると、候補が確認待ちへ戻ります。';
+        item.detail = 'Mac miniが受け取りました。「確認」の一覧が更新されると、候補が「確認」へ戻ります。';
       }
       return;
     }

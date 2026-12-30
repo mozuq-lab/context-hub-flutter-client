@@ -295,7 +295,7 @@ void main() {
     );
     await openApp(tester, files, height: 3200);
     // 片付いた項目は、検索（片付けた項目）から詳細を開く。
-    await tapKey(tester, 'nav-search');
+    await openPage(tester, 'search');
     await tester.enterText(
       find.byKey(const Key('search-query')),
       'Discord実機接続',
@@ -362,7 +362,7 @@ void main() {
         HubRepository(
           fixture({...fixtureFiles(), 'Input/${paused.requestId}.md': raw}),
         ).intake.firstWhere((i) => i.id == paused.requestId).title,
-        contains('（再開を考える日 $first）'),
+        contains('（また始めるかを考える日 $first）'),
       );
       final out = File('${access.directory.path}/paused.json');
       final result = await Process.run('node', [
@@ -467,14 +467,20 @@ void main() {
     expect(meta['resume_on'], isNull);
   });
 
-  testWidgets('ホームに手がかりを添えて出し、まだ休む日を選び直せる', (tester) async {
+  testWidgets('「確認」で、また始めるときの手がかりを添えて聞き、まだ休む日を選び直せる', (tester) async {
     final (_, access) = await openApp(
       tester,
       withPaused(resumeOn: '2026-10-01'),
     );
-    expect(find.byKey(const Key('home-resumes')), findsOneWidget);
-    expect(find.byKey(const Key('resume-note-$projectId')), findsOneWidget);
-    await tapKey(tester, 'resume-rest-$projectId');
+    await openCard(tester, 'また始めるかを考える日');
+    expect(cardTitle(tester), '「AI Context Hub」を、また始めますか？');
+    expect(
+      tester
+          .widget<Text>(find.byKey(const Key('confirm-resume-note')))
+          .data,
+      '比較表の更新から再開する',
+    );
+    await tapKey(tester, 'confirm-rest');
     expect(find.byKey(const Key('project-rest-dialog')), findsOneWidget);
     await tapKey(tester, 'project-resume-3か月後');
     await tapKey(tester, 'project-rest-submit');
@@ -490,12 +496,28 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('ホームの「完了にする…」は、完了を選んだ状態の変更の画面を開く', (tester) async {
+  testWidgets('「確認」の「また始める」は、1回で送る', (tester) async {
     final (_, access) = await openApp(
       tester,
       withPaused(resumeOn: '2026-10-01'),
     );
-    await tapKey(tester, 'resume-done-$projectId');
+    await openCard(tester, 'また始めるかを考える日');
+    await tapKey(tester, 'confirm-resume');
+    final meta = parseMarkdown(access.requests.values.single).meta;
+    expect(
+      (meta['operation'], meta['status']),
+      ('project-status', 'active'),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('「確認」の「終わりにする」は、完了を選んだ状態の変更の画面を開く', (tester) async {
+    final (_, access) = await openApp(
+      tester,
+      withPaused(resumeOn: '2026-10-01'),
+    );
+    await openCard(tester, 'また始めるかを考える日');
+    await tapKey(tester, 'confirm-finish');
     expect(find.byKey(const Key('project-resume-date')), findsNothing);
     await tapKey(tester, 'project-status-submit');
     final meta = parseMarkdown(access.requests.values.single).meta;
@@ -533,7 +555,8 @@ void main() {
         memo = repo.unassignedMemos.firstWhere((m) => m.suggestions.isNotEmpty),
         item = repo.unassignedRow(memo.inputId, memo.suggestions.first)!;
     final tag = item.key.substring(0, 12);
-    await tapKey(tester, 'home-unassigned');
+    await openPage(tester, 'next');
+    await openCandidates(tester);
     await openNextRow(tester, tag);
     await tapKey(tester, 'unassigned-more-$tag');
     await tapKey(tester, 'note-unassigned-$tag');

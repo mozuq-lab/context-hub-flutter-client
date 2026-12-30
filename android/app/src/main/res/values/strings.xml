@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="widget_name">ContextHub Client</string>
-    <string name="widget_description">次の一手と確認待ちの件数を表示し、メモの追加を開きます。</string>
+    <string name="widget_description">次の一手と、確認することの件数を表示し、メモを書く画面を開きます。</string>
     <string name="widget_empty">アプリを開いてVaultを読み込むと表示されます</string>
-    <string name="widget_capture">メモを追加</string>
-    <string name="shortcut_capture_short">メモを追加</string>
-    <string name="shortcut_capture_long">メモを追加する</string>
-    <string name="shortcut_action_short">次の一手を追加</string>
-    <string name="shortcut_action_long">次の一手を追加する</string>
-    <string name="shortcut_guided_short">質問に答える</string>
-    <string name="shortcut_guided_long">質問に答えてまとめる</string>
+    <string name="widget_capture">メモを書く</string>
+    <string name="shortcut_capture_short">メモを書く</string>
+    <string name="shortcut_capture_long">メモを書く</string>
+    <string name="shortcut_action_short">次の一手を足す</string>
+    <string name="shortcut_action_long">次の一手を足す</string>
+    <string name="shortcut_guided_short">AIと考える</string>
+    <string name="shortcut_guided_long">AIの質問に答えて考える</string>
     <string name="shortcut_next_short">次の一手</string>
     <string name="shortcut_next_long">次の一手を見る</string>
-    <string name="attention_channel">確認待ちのお知らせ</string>
-    <string name="attention_channel_description">アプリを閉じている間に、確認待ちの候補・作業記録の下書き・更新が止まった現状が増えたことを知らせます。</string>
+    <string name="attention_channel">確認することのお知らせ</string>
+    <string name="attention_channel_description">アプリを閉じている間に、任せたAIからの質問・方針とプロジェクトの候補・コミット履歴の下書き・更新が止まったまとめが増えたのを知らせます。</string>
     <string name="due_channel">期日のお知らせ</string>
-    <string name="due_channel_description">アプリを閉じている間に、期限切れか今日が期日の次の一手・未解決があることを、1日に1回まで件数だけで知らせます。</string>
+    <string name="due_channel_description">アプリを閉じている間に、次の一手とまだ決めていないことに、期日が今日か過ぎたものがあるのを、1日に1回まで件数だけで知らせます。</string>
 </resources>

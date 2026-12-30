@@ -24,7 +24,7 @@ extension _RecordRetryContinuation on RecordView {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'AIの読み取り（整理）に失敗しています（$attempts回試しました）。原文は残っています。',
+            'AIが、このメモを読めませんでした（$attempts回試しました）。メモはそのまま残っています。',
             style: const TextStyle(fontSize: 12),
           ),
           if (error != null && error.isNotEmpty)
@@ -37,7 +37,9 @@ extension _RecordRetryContinuation on RecordView {
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text(
-                queued ? 'やり直しを頼みました。次の整理でもう一度試します。' : 'やり直しを依頼済みです（反映待ち）。',
+                queued
+                    ? 'Mac miniが受け取りました。次に動いたときに、もう一度読みます。'
+                    : 'もう一度読んでもらうよう頼みました（反映待ち）。',
                 key: const Key('organize-retry-requested'),
                 style: const TextStyle(fontSize: 12),
               ),
@@ -46,7 +48,7 @@ extension _RecordRetryContinuation on RecordView {
             const Padding(
               padding: EdgeInsets.only(top: 6),
               child: Text(
-                '編集した（または編集の反映を待っている）メモは、編集した後の文が整理されます。',
+                '編集した（または編集の反映を待っている）メモは、編集した後の文をAIが読みます。',
                 key: Key('organize-retry-superseded'),
                 style: TextStyle(fontSize: 12),
               ),
@@ -57,7 +59,7 @@ extension _RecordRetryContinuation on RecordView {
               child: OutlinedButton.icon(
                 key: const Key('organize-retry'),
                 icon: const Icon(Icons.refresh),
-                label: const Text('整理をやり直す'),
+                label: const Text('もう一度読んでもらう'),
                 onPressed: controller.saving
                     ? null
                     : () async {
@@ -69,8 +71,8 @@ extension _RecordRetryContinuation on RecordView {
                             notice(
                               context,
                               result.saved
-                                  ? 'やり直しを依頼しました。次の整理でもう一度試します。'
-                                  : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+                                  ? 'もう一度読んでもらうよう頼みました。Mac miniが次に動いたときに読みます。'
+                                  : '保存できたか確かめられません。「反映待ち」で確かめてください。',
                             );
                           }
                         } catch (e) {
@@ -151,7 +153,7 @@ extension _RecordRetryContinuation on RecordView {
         section = found?.item.section ?? about['section'];
     if (text is! String) return const SizedBox.shrink();
     final label =
-        '${section == 'open' ? '未解決' : '次の一手'}「${clip(text.replaceAll(RegExp(r'\s+'), ' '), 80)}」';
+        '${section == 'open' ? 'まだ決めていないこと' : '次の一手'}「${clip(text.replaceAll(RegExp(r'\s+'), ' '), 80)}」';
     return Padding(
       key: const Key('record-about-item'),
       padding: const EdgeInsets.only(top: 12),

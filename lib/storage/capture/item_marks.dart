@@ -254,7 +254,7 @@ extension CaptureServiceItemMarks on CaptureService {
                 (item.waiting &&
                     item.waitingSince == waiting.since &&
                     item.waitingWho == waiting.who)))) {
-      throw const FormatException('項目と連絡待ちを確認してください。');
+      throw const FormatException('項目と返事待ちを確認してください。');
     }
     final fields = <String, dynamic>{
       'operation': 'item-wait',

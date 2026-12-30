@@ -4,6 +4,8 @@ part of '../capture_dialog.dart';
 /// （保存したメモを後から分ける`memo-split`とは違い、元のメモは作らない。どの本体でも使える）。
 extension _CaptureSplit on _CaptureDialogState {
   /// 分けて送れるのは、ふつうのメモだけ（続き・答え・下書き・項目についてのメモ・資料は、1件であることに意味がある）。
+  /// 受け付けられなかったメモの書き直しも、1件で送る。書き直した方を保存できたら前の依頼を消すので、
+  /// 分けて送る途中で止まると、まだ保存していない話が、前の依頼と一緒に消えてしまう。
   bool get _canSplit =>
       !locked &&
       kind == 'memo' &&
@@ -13,7 +15,8 @@ extension _CaptureSplit on _CaptureDialogState {
       widget.answer == null &&
       widget.continues == null &&
       widget.research == null &&
-      widget.about == null;
+      widget.about == null &&
+      widget.refused == null;
 
   Widget _splitButton() => ListenableBuilder(
     listenable: text,
@@ -90,7 +93,7 @@ extension _CaptureSplit on _CaptureDialogState {
         if (!last.saved) break;
         _splitSaved++;
       }
-      if (last!.saved) await _finish();
+      if (last!.saved) await _finish(last);
       if (!mounted) return;
       _update(() {
         result = last;
@@ -120,7 +123,7 @@ extension _CaptureSplit on _CaptureDialogState {
   static const _chooseAgain = 'まだ保存していない話を、入力欄に戻しました。プロジェクトは選び直してください。';
 
   /// 保存を試みた話を離れて、まだ保存していない残りの話を書ける状態へ戻す。
-  /// [saved]は、試みた話の保存を確かめられたか（確かめられなかった話は「保存と反映」に残る）。
+  /// [saved]は、試みた話の保存を確かめられたか（確かめられなかった話は「反映待ち」に残る）。
   Future<void> _resumeRest({bool saved = true}) async {
     final rest = _rest;
     if (rest == null || !mounted) return;
@@ -137,7 +140,7 @@ extension _CaptureSplit on _CaptureDialogState {
       _restoredAt = null;
       _info = saved
           ? '保存を確かめました。$_chooseAgain'
-          : '保存を確かめられなかった話は「保存と反映」で確かめられます。$_chooseAgain';
+          : '保存を確かめられなかった話は「反映待ち」で確かめられます。$_chooseAgain';
     });
   }
 }

@@ -27,14 +27,38 @@ extension _CaptureDrafts on _CaptureDialogState {
       // 話ごとに分けて保存している途中で閉じたときは、保存できた話を除いた残りを戻す。
       final rest = state == 'saved' ? stored.rest : null;
       if (state == 'saved' && rest == null) {
+        if (_rewritten(op!) case final sent? when mounted) {
+          // 送ったものを、そのまま見せる。
+          text.text = stored.text;
+          kind = stored.kind;
+          project = projects.containsKey(stored.project)
+              ? stored.project
+              : null;
+          happenedOn = stored.happenedOn;
+          reference = stored.reference;
+          referenceTitle.text = stored.referenceTitle ?? '';
+          _lostDate = _lostAttachment = null;
+          operation = op;
+          locked = _sentBefore = true;
+          result = sent;
+          await _finish(sent);
+          return;
+        }
         await _drafts.remove(key);
+        return;
+      }
+      // 書きかけを残さない設定では、操作IDだけが残っている。その操作を破棄した後は、戻す文がないので、初めの文から書く。
+      if (state == null && op != null && stored.text.isEmpty) {
+        await _drafts.remove(key);
+        _lostWords = _seedText.isNotEmpty;
         return;
       }
       if (!mounted || text.text != _seedText) return;
       text.text =
           rest ??
           (state == null
-              ? _CaptureSplit._joinRest(stored.text, stored.rest) : stored.text);
+              ? _CaptureSplit._joinRest(stored.text, stored.rest)
+              : stored.text);
       kind =
           widget.answer != null ||
               widget.research != null ||
@@ -48,18 +72,18 @@ extension _CaptureDrafts on _CaptureDialogState {
           : stored.project != null && projects.containsKey(stored.project)
           ? stored.project
           : null;
-      // 日付が古くなって選べなくなった書きかけは、今日のことに戻す。
+      _lostProject = stored.project != null && project == null;
+      // 日付が古くなって選べなくなった書きかけは、今日のことに戻し、そう示す。
       happenedOn =
           _canBackdate &&
               validHappenedOn(stored.happenedOn, maxDays: _maxBackdateDays)
           ? stored.happenedOn
           : null;
+      if (_canBackdate && happenedOn == null) _lostDate ??= stored.happenedOn;
       reference = _canReference && stored.reference;
       referenceTitle.text = reference ? stored.referenceTitle ?? '' : '';
-      // 保存の記録を作る前に止まった書きかけ（ファイルを写している途中など）も、ファイルは戻せないため選び直してもらう。
-      _lostAttachment = reference && (op == null || state == null)
-          ? stored.attachmentName
-          : null;
+      // ファイルは戻せないため、選び直してもらう（保存を試みた操作を確かめている間は、案内を出さない）。
+      _lostAttachment = reference ? stored.attachmentName : null;
       // 残りの話には、保存を試みた話とは別の行き先を選んでいたかもしれないので、選び直してもらう。
       if (rest != null || (state == null && stored.rest != null)) {
         project = null;
@@ -78,6 +102,50 @@ extension _CaptureDrafts on _CaptureDialogState {
     } finally {
       if (mounted) _update(() => _ready = true);
     }
+  }
+
+  /// 書きかけを残さない設定で、書いた内容が端末に残っていないことの知らせ。
+  String get _notKept => widget.refused != null
+      ? '直した内容は、この端末に残っていません。前の依頼の内容に戻しました。'
+      : _seedText.isNotEmpty
+      ? '直した内容は、この端末に残っていません。初めの下書きに戻しました。'
+      : '書いた内容は、この端末に残っていません。';
+
+  /// 書き直すメモの値のうち、いまは引き継げないもの（本体が対応していない・プロジェクトがなくなった）。
+  List<String> get _notCarried {
+    final refused = widget.refused, repo = widget.controller.repository;
+    if (refused == null || repo == null) return const [];
+    final kept = refused.project == null
+        ? null
+        : repo.projects[repo.resolveProject(refused.project!)];
+    return [
+      if (project == null &&
+          (_lostProject ||
+              refused.project != null && (kept == null || kept.merged)))
+        'プロジェクト',
+      if (refused.happenedOn case final day? when !_canBackdate) '日付（$day）',
+      if (refused.reference && !_canReference)
+        refused.referenceTitle == null
+            ? '資料の印'
+            : '資料の印と名前（${refused.referenceTitle}）',
+      if (refused.fileName case final name? when !_canAttach) 'ファイル（$name）',
+    ];
+  }
+
+  /// もう書き直して送ってあるメモに、前の依頼に添えていたファイルを付けていないか（付けていなければ、前の依頼は片付けない）。
+  bool get _keepsRefused =>
+      widget.refused?.fileName != null &&
+      widget.controller.repository?.sentWithFile(result!.requestId) != true;
+
+  /// 受け付けられなかったメモを、[op]の操作で、もう書き直して送ってあれば、その結果（閉じる前にアプリが終わった・別の画面で
+  /// 保存を確かめた）。送った後に取り消していれば、送っていないものとして扱う。
+  CaptureResult? _rewritten(String op) {
+    if (widget.refused == null) return null;
+    final c = widget.controller,
+        id = c.ownRequests.entries.where((e) => e.value == op).firstOrNull?.key;
+    return c.repository?.intake.any((s) => s.id == id) ?? false
+        ? CaptureResult(op, id!, 'saved')
+        : null;
   }
 
   /// 書きかけを残さない設定では、保存を試みた操作IDだけを残す（本文は[DraftStore]が外す）。
@@ -109,11 +177,24 @@ extension _CaptureDrafts on _CaptureDialogState {
       ? value.substring(0, DraftStore.maxChars)
       : value;
 
-  Future<void> _finish() async {
+  /// 残らず保存できた。書き直しの書きかけは、前の依頼を片付けるときに消す。
+  Future<void> _finish(CaptureResult saved) async {
     _finished = true;
     _debounce?.cancel();
+    widget.onSaved?.call(saved);
     final key = _draftKey;
-    if (key != null) await _drafts.remove(key);
+    if (key != null && widget.refused == null) await _drafts.remove(key);
+  }
+
+  /// 操作から離れた書きかけを残し直す（次に開いたときに、離れた操作の確認へ戻さない）。残さない設定では消す。
+  Future<void> _release() async {
+    final key = _draftKey;
+    if (key == null || _finished) return;
+    if (_keepDrafts) {
+      await _persist();
+    } else {
+      await _drafts.remove(key);
+    }
   }
 
   /// 戻した書きかけを捨て、最初の状態から書き直す。

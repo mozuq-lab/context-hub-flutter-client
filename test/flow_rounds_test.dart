@@ -13,6 +13,7 @@ import 'package:context_hub_client/ui/views.dart' show flowWeekOf;
 
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 import 'recurring_ask_preferences_test.dart' show withRepeat, openMore;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
@@ -247,7 +248,7 @@ void main() {
       expect((now.due, now.repeat), (item.due, item.repeat));
       expect(
         repo.itemTimeline(projectId, now).map((e) => e.label),
-        contains('続いていない定例を、そのままにした'),
+        contains('続いていない繰り返しを、そのままにした'),
       );
       // 受理の後、記録がまだ同期されていなければ反映待ちとして扱い、重ねて送らない。
       final stale = HubRepository(
@@ -284,15 +285,13 @@ void main() {
         tag = key.substring(0, 12);
 
     // 行の「…」にも「そのまま」がある。
-    await tester.tap(find.byKey(const Key('nav-next')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     await openMore(tester, tag);
     expect(find.byKey(Key('round-keep-$tag')), findsOneWidget);
     await tester.tapAt(Offset.zero);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('nav-digest')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'digest');
     await tester.tap(find.byKey(const Key('digest-weekly')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('weekly-step-dates')));
@@ -328,8 +327,7 @@ void main() {
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('nav-digest')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'digest');
     expect(find.byKey(const Key('flow-all-chart')), findsOneWidget);
     expect(
       tester.widget<Text>(find.byKey(const Key('flow-all-summary'))).data,
@@ -342,13 +340,12 @@ void main() {
     );
     // 色だけに頼らず、週ごとの数を読み上げと表で確かめられる。
     expect(
-      find.bySemanticsLabel('11/2の週: 増えた3件・片付けた2件（定例の回1・いつかやる1）・残り8件'),
+      find.bySemanticsLabel('11/2の週: 増えた3件・片付けた2件（繰り返しの回1・いつかやる1）・残り8件'),
       findsOneWidget,
     );
     expect(find.bySemanticsLabel(RegExp('^10/5の週: 増えた—')), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('nav-home')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'home');
     await tester.ensureVisible(find.byKey(Key('project-$projectId')).first);
     await tester.tap(find.byKey(Key('project-$projectId')).first);
     await tester.pumpAndSettle();

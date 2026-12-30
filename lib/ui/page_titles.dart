@@ -1,25 +1,57 @@
-/// 本文の領域に出す画面（`HubController.openPage`に渡す名前）と、上の帯に出す題名。
+/// 左の並びと下のタブに置く、主な画面。この順に⌘1〜5を当てる。
+/// 上の帯を付けず、画面が自分で見出しを書く。ほかの画面は、ここから開く（上の帯に題名と、前の画面へ戻る印を出す）。
+const hubMainPages = ['home', 'review', 'next', 'recent', 'projects'];
+
+/// 本文の領域に出す画面（`HubController.openPage`に渡す名前）と、その題名。
 /// 画面を足したら、ここにも足す。`test/layout_sweep_test.dart`が、ここにある画面をすべて幅と文字の大きさを変えて開く。
 const hubPageTitles = {
-  'home': 'ホーム',
+  'home': '今日',
+  'review': '確認',
   'next': '次の一手',
+  'recent': '記録',
+  'projects': 'プロジェクト',
+  'candidates': '候補の一覧',
   'someday': 'いつかやる',
-  'digest': 'ふりかえり',
+  'digest': 'この7日間',
   'days': '日付から振り返る',
   'weekly': '週次レビュー',
-  'recent': '最近のメモ',
   'ideas': 'アイデア',
-  'review': '確認待ち',
   'search': '検索',
-  'ask': '記録に聞く',
+  'ask': 'AIに聞く',
   'research': '調べてまとめる',
   'basket': '文脈かご',
   'recents': '最近開いたもの',
   'people': '人',
-  'projects': 'プロジェクト一覧',
-  'intake': '保存と反映',
+  'intake': '送ったものの一覧',
   'settings': '設定',
 };
 
 /// 1つのものを開く画面（`<頭><ID>`）の題名。
 const hubDetailPageTitles = {'project:': 'プロジェクト', 'person:': '人'};
+
+/// [page]の題名。知らない画面ではnull。
+String? hubPageTitle(String page) =>
+    hubPageTitles[page] ??
+    hubDetailPageTitles.entries
+        .where((e) => page.startsWith(e.key))
+        .firstOrNull
+        ?.value;
+
+/// [page]を開いている間に、左の並びと下のタブで選んでいる印を付ける主な画面。設定と「送ったものの一覧」では、その名前のまま返す。
+String hubSectionOf(String page) => switch (page) {
+  'candidates' => 'review',
+  'someday' => 'next',
+  'digest' ||
+  'days' ||
+  'weekly' ||
+  'ideas' ||
+  'search' ||
+  'ask' ||
+  'research' ||
+  'basket' ||
+  'recents' ||
+  'people' => 'recent',
+  _ when page.startsWith('person:') => 'recent',
+  _ when page.startsWith('project:') => 'projects',
+  _ => page,
+};

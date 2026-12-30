@@ -12,6 +12,7 @@ import 'package:context_hub_client/storage/capture_service.dart';
 import 'nav_helpers.dart';
 import 'action_moves_test.dart' show projectId, withOwnAction;
 import 'capture_test.dart' show TempAccess, location;
+import 'package:context_hub_client/core/today.dart';
 import 'project_tools_test.dart' show runNode, writeFixture;
 import 'unassigned_actions_test.dart' show fixturePath;
 import 'unassigned_proposals_test.dart' show inboxFiles, sample;
@@ -172,6 +173,9 @@ void main() {
         synced.projects[id]!.sections['next']!.single.itemKey,
         moved.key,
       );
+      // 今日の3つに選んでいたら、新しいプロジェクトの行に当てる。
+      final pick = settledPick(synced, TodayPick.of(unassignedScope, item))!;
+      expect((pick.projectId, pick.itemKey), (id, moved.key));
       final status = synced.intake.firstWhere((i) => i.id == saved.requestId);
       expect(status.state, 'accepted');
       expect(status.detail, 'プロジェクトを作成しました。');
@@ -270,7 +274,7 @@ void main() {
         (i) => i.id == saved.requestId,
       );
       expect(status.state, 'rejected');
-      expect(status.detail, contains('既に完了・却下されていました'));
+      expect(status.detail, contains('既に完了しているか、外されていました'));
       expect(status.detail, contains('プロジェクトは作成していません'));
       final missing = HubRepository(
         VaultSnapshot({
@@ -374,7 +378,7 @@ void main() {
     );
     for (final (state, message) in [
       (scheduling, '反映待ち'),
-      (resolved, '完了・却下した行'),
+      (resolved, '片付けた行'),
     ]) {
       final x = MemoryUIAccess()..current = VaultSnapshot(state);
       final y = HubController(x, sampleLoader: () async => state);
@@ -474,8 +478,7 @@ void main() {
       await c.setToday(unassignedScope, item.key, true);
       await t.pumpAndSettle();
       expect(c.today.picked(item.key), isTrue);
-      await t.tap(find.byKey(const Key('home-unassigned')));
-      await t.pumpAndSettle();
+      await openPage(t, 'next');
       await openNextRow(t, tag);
       await t.tap(find.byKey(Key('unassigned-more-$tag')));
       await t.pumpAndSettle();
@@ -509,11 +512,11 @@ void main() {
       expect(meta['action_from_input'], item.inputId);
       expect(meta['action_from_text'], item.text);
       expect(meta['action_from_key'], item.key);
-      // 端末の「戻る」で閉じても、保存した依頼として扱う（引き継ぐと項目キーが変わるので、今日の3つから外す）。
+      // 端末の「戻る」で閉じても、保存した依頼として扱う。今日の3つには、選んだままにする（引き継いだ先の行に当たる）。
       await t.binding.handlePopRoute();
       await t.pumpAndSettle();
       expect(find.byKey(const Key('project-create-from')), findsNothing);
-      expect(c.today.picked(item.key), isFalse);
+      expect(c.today.picked(item.key), isTrue);
       // 反映待ちの間は、元の行に操作の代わりに知らせを出す。
       a.current = VaultSnapshot({
         ...files,
@@ -526,24 +529,29 @@ void main() {
       expect(find.textContaining('新しいプロジェクト「引っ越し」の次の一手にします'), findsWidgets);
       expect(find.byKey(Key('unassigned-more-$tag')), findsNothing);
       expect(find.byKey(Key('unassigned-resolve-$tag')), findsNothing);
-      // 今日の3つに選んだままの行（保存結果を確かめられなかったときなど）にも、完了の操作を出さない。
-      await c.setToday(unassignedScope, item.key, true);
-      await t.tap(find.byKey(const Key('nav-home')));
-      await t.pumpAndSettle();
-      expect(find.byKey(Key('today-creating-$tag')), findsWidgets);
-      expect(find.byKey(Key('today-resolve-$tag')), findsNothing);
+      // 今日の3つに選んだままの行にも、完了の操作を出さない。
+      await openPage(t, 'home');
+      final today = find.byKey(Key('today-row-$tag'));
+      expect(
+        find.descendant(
+          of: today,
+          matching: find.textContaining('新しいプロジェクト「引っ越し」の次の一手にします'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(Key('unassigned-resolve-$tag')), findsNothing);
       expect(t.takeException(), isNull);
     },
   );
 
   testWidgets('AIが読み取った行の「…」にも出し、対応前の本体では出さない', (t) async {
     final a = MemoryUIAccess(), c = await sample(t, a, inboxFiles());
-    await t.tap(find.byKey(const Key('home-unassigned')));
-    await t.pumpAndSettle();
+    await openPage(t, 'next');
     final repo = c.repository!,
         memo = repo.unassignedMemos.firstWhere((m) => m.suggestions.isNotEmpty),
         row = repo.unassignedRow(memo.inputId, memo.suggestions.first)!,
         tag = row.key.substring(0, 12);
+    await openCandidates(t);
     await openNextRow(t, tag);
     await t.tap(find.byKey(Key('unassigned-more-$tag')));
     await t.pumpAndSettle();
@@ -577,7 +585,8 @@ void main() {
   testWidgets('「新しいプロジェクト」でも、対応した本体なら最初の次の一手を書ける', (t) async {
     final a = MemoryUIAccess();
     await sample(t, a, inboxFiles(), size: const Size(1280, 2400));
-    await t.tap(find.byKey(const Key('new-project')));
+    await openPage(t, 'projects');
+    await tapShown(t, find.byKey(const Key('new-project')));
     await t.pumpAndSettle();
     expect(find.text('新しいプロジェクト'), findsWidgets);
     expect(find.byKey(const Key('project-create-from')), findsNothing);

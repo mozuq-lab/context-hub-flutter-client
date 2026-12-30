@@ -6,11 +6,10 @@ import '../../core/models.dart';
 import '../look/look.dart';
 import '../parts.dart';
 import '../theme.dart';
-import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_detail_page.dart';
 
-/// 期日が重なる日（本体の`due_load`と同じ数え方）。ホームと週次レビューの欄（「次の一手」では`next_page.dart`の`_crowded`）。
+/// 期日が重なる日（本体の`due_load`と同じ数え方）。週次レビューの欄（「次の一手」では`next_page.dart`の`_crowded`）。
 /// 期日を付ける画面の見通しは`schedule_dialog.dart`（[dueLoadPlacement]）。
 extension HubDueLoad on HubViewState {
   /// 今日からの日ごとの重なり。本体が数え方を書いていなければnull（欄を出さない）。
@@ -19,13 +18,13 @@ extension HubDueLoad on HubViewState {
   /// 重なりの判定の目安と、手間の数え方の説明（本体のcrowdedSectionと同じ）。[fix]は、期日を付け直す場所の案内。
   String dueLoadNote(
     DueLoad load, {
-    String fix = 'ずらせる項目は「…」の「期日・見直す日」で付け直してください。',
+    String fix = 'ずらせる項目は、行を押して「期日」から付け直してください。',
   }) {
     final hours = [
       for (final e in itemEfforts)
         '${itemEffortLabels[e]}=${hoursLabel(load.settings.effortHours[e]!)}',
     ].join('・');
-    return '${load.rule}です（手間は$hoursとして足し、毎日・平日の定例は数えません）。$fix';
+    return '${load.rule}です（手間は$hoursとして足し、毎日・平日の繰り返しは数えません）。$fix';
   }
 
   /// 1日に数えた項目の行の文（置き場・本文・手間・定例の次の回）。
@@ -33,12 +32,12 @@ extension HubDueLoad on HubViewState {
     x.scope == unassignedScope
         ? 'プロジェクト未定'
         : repo.projects[x.scope]?.title ?? x.scope,
-    x.item.display,
+    x.item.shown,
   ].join('・');
 
   String dueLoadItemNote(DueLoadItem x) => [
     if (itemEffortLabels[x.item.effort] case final effort?) '手間 $effort',
-    if (x.round) '定例の次の回',
+    if (x.round) '繰り返しの次の回',
   ].join('・');
 
   /// 1日の項目を並べた面（項目を押すと詳細を開く）。
@@ -111,34 +110,5 @@ extension HubDueLoad on HubViewState {
           ),
       ],
     );
-  }
-
-  /// ホームの欄: 重なる日があるときだけ、日と件数を並べる（押すと「次の一手」を開く）。
-  List<Widget> dueLoadHome() {
-    final load = dueLoadToday;
-    final crowded = load?.crowded ?? const <DueLoadDay>[];
-    if (crowded.isEmpty) return const [];
-    return [
-      sectionHeading(
-        '期日が重なる日（${crowded.length}日）',
-        key: const Key('home-due-load'),
-        note: '${load!.rule}です。ずらせる項目は「次の一手」で期日を付け直してください。',
-      ),
-      groupCard([
-        for (final d in crowded.take(HubViewState.homeUnassigned))
-          ListTile(
-            key: Key('home-due-load-${d.date}'),
-            dense: true,
-            title: Text(dateWithWeekday(d.date)),
-            subtitle: Text(d.label),
-            trailing: const Icon(Icons.chevron_right, size: 20),
-            onTap: () {
-              nextSection = 'next';
-              widget.onNavigate('next');
-            },
-          ),
-      ]),
-      const SizedBox(height: 12),
-    ];
   }
 }

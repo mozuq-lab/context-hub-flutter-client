@@ -21,7 +21,7 @@ extension _GuidedSummary on _GuidedPageState {
     if (r?.saved == true) {
       return [
         const NoticeBox(
-          'この端末に保存しました。同期後にMac miniが受け取り、AIが読み取ります。保存と反映で確かめられます。',
+          'この端末に保存しました。同期後にMac miniが受け取り、AIが読み取ります。「反映待ち」で確かめられます。',
           key: Key('guided-saved'),
         ),
         const SizedBox(height: 16),
@@ -119,7 +119,7 @@ extension _GuidedSummary on _GuidedPageState {
         NoticeBox(
           r.missing
               ? uncertainSaveText(r)
-              : '保存確認待ちです。同じ内容を送り直さず、「同じ操作を確認」を押してください。',
+              : '保存できたか確かめられていません。同じ内容を送り直さず、「同じ操作を確認」を押してください。',
           key: const Key('guided-uncertain'),
         ),
         if (r.missing)

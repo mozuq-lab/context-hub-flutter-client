@@ -26,7 +26,10 @@ extension HubPeople on HubViewState {
         waiting = repo.pendingPersonAdds,
         supported = repo.intakeFeatures.people;
     return [
-      title('人', '登録した人の名前が出てくる記録と、関わる次の一手・未解決を集めます。名前の一致はAIを使わずに判定します。'),
+      title(
+        '人',
+        '登録した人の名前が出てくる記録と、関わる次の一手・まだ決めていないことを集めます。名前の一致はAIを使わずに判定します。',
+      ),
       Align(
         alignment: Alignment.centerLeft,
         child: OutlinedButton.icon(
@@ -208,7 +211,7 @@ extension HubPeople on HubViewState {
   Future<void> removePerson(HubPerson person) async {
     if (!await confirmAction(
           '${person.name}の登録を外す',
-          '人の登録と、この人の一覧（SUMMARY.md）を消すよう依頼します。メモや作業要約などの記録は消えません。あとでもう一度登録できます。',
+          '人の登録と、この人の一覧（SUMMARY.md）を消すよう依頼します。メモやAIの作業の記録などの記録は消えません。あとでもう一度登録できます。',
           '登録を外す',
         ) ||
         !mounted) {
@@ -233,7 +236,7 @@ extension HubPeople on HubViewState {
       if (mounted) {
         notice(
           context,
-          result.saved ? done : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+          result.saved ? done : '保存できたか確かめられません。「反映待ち」で確かめてください。',
         );
       }
     } catch (e) {

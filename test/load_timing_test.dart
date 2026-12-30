@@ -7,6 +7,7 @@ import 'package:context_hub_client/core/load_timing.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 
@@ -349,8 +350,7 @@ void main() {
     });
     await tester.pumpWidget(ContextHubApp(controller: c));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-settings')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'settings');
     final row = find.byKey(const Key('load-timing'));
     await tester.ensureVisible(row);
     expect(

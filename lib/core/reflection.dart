@@ -10,15 +10,17 @@ class Reflection {
     this.unread = const [],
     this.others = 0,
     this.unreadable = 0,
+    this.missed = 0,
     this.last,
     this.since,
   });
 
-  /// [repo]から求める。[mine]は、この端末から取り下げられる依頼か。
+  /// [repo]から求める。[mine]は、この端末から保存した依頼か。
   /// [checkedAt]は最後にVaultを確かめた時刻（まだ確かめていなければnull）。
   factory Reflection.of(
     HubRepository repo, {
     required bool Function(IntakeStatus status) mine,
+    int missed = 0,
     DateTime? checkedAt,
   }) {
     final last = repo.review.generatedAt,
@@ -30,7 +32,7 @@ class Reflection {
         for (final s in repo.intake)
           if (s.state == 'waiting') s,
       ],
-      // ほかの端末や、入れ直す前のこの端末が保存した依頼は、ここでは手当てできないので数えない（「保存と反映」には並ぶ）。
+      // ほかの端末や、入れ直す前のこの端末が保存した依頼は、ここでは手当てできないので数えない（送ったものの一覧には並ぶ）。
       refused: [
         for (final s in repo.intake)
           if (s.state == 'rejected' && mine(s)) s,
@@ -45,6 +47,7 @@ class Reflection {
           )
           .length,
       unreadable: repo.problemPaths.where((p) => p.startsWith('Input/')).length,
+      missed: missed,
       last: last,
       since: since == null || since.isNegative ? null : since,
     );
@@ -53,7 +56,7 @@ class Reflection {
   /// まだ受け取られていない依頼。
   final List<IntakeStatus> waiting;
 
-  /// この端末から送って、受け付けられなかった依頼。
+  /// この端末から送って、受け付けられなかった依頼（途中で止まっているものも含む）。
   final List<IntakeStatus> refused;
 
   /// AIの読み取りに失敗していて、やり直しを頼めるメモ。
@@ -63,8 +66,13 @@ class Reflection {
   /// （同期の競合・状態を確かめられないもの・ほかの端末の断られた依頼）。
   final int others;
 
-  /// この版で読めない依頼のファイルの数（新しい版のアプリが書いたもの・同期の途中のもの）。「保存と反映」にも並ばない。
+  /// この版で読めない依頼のファイルの数（新しい版のアプリが書いたもの・同期の途中のもの）。送ったものの一覧にも並ばない。
   final int unreadable;
+
+  /// この端末で取り消したのに、Mac miniが先に受け取っていた依頼の数。取り消してから[missedFor]の間だけ知らせる
+  /// （送ったものの一覧には、そのあとも残る）。
+  final int missed;
+  static const missedFor = Duration(days: 3);
 
   /// Mac miniが最後に反映した時刻と、それから最後に確かめるまでの時間。分からなければnull。
   final DateTime? last;
@@ -89,17 +97,23 @@ class Reflection {
       unreadable == 0;
 
   /// 示すことがあるか（狭い画面では、あるときだけ出す）。
-  bool get notable => trouble || waiting.isNotEmpty || quiet;
+  bool get notable => trouble || waiting.isNotEmpty || missed > 0 || quiet;
 
-  /// 短い表示。手当てが要るもの、反映待ち、最後の反映の順に、1つだけ出す。失敗があるときは、反映待ちの件数も隠さない。
+  /// 短い表示。手当てが要るもの、反映待ち、取り消せなかったもの、最後の反映の順に、1つだけ出す。失敗があるときは、反映待ちの件数も
+  /// 隠さない。
   String get label => failures > 0
       ? waiting.isEmpty
             ? '失敗 $failures件'
             : '失敗 $failures件・待ち ${waiting.length}件'
-      : late
+      : flow;
+
+  /// 失敗を除いた短い表示（失敗を別の行に出すとき）。
+  String get flow => late
       ? '${span(since!)}、反映なし'
       : waiting.isNotEmpty
       ? '反映待ち ${waiting.length}件'
+      : missed > 0
+      ? '取り消せなかった $missed件'
       : quiet
       ? '最後の反映 ${span(since!)}前'
       : '反映待ちなし';

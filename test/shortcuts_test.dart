@@ -50,10 +50,19 @@ Future<void> press(
 void main() {
   testWidgets('数字キーで画面を移り、入力欄が消えた後もショートカットが届く', (tester) async {
     await openSample(tester);
-    await press(tester, LogicalKeyboardKey.digit2);
-    expect(topTitle(tester), '次の一手');
-    await press(tester, LogicalKeyboardKey.digit8);
-    expect(topTitle(tester), '保存と反映');
+    // 数字は、左の並びの順。
+    for (final (key, title) in [
+      (LogicalKeyboardKey.digit2, '確認'),
+      (LogicalKeyboardKey.digit3, '次の一手'),
+      (LogicalKeyboardKey.digit4, '記録'),
+      (LogicalKeyboardKey.digit5, 'プロジェクト'),
+    ]) {
+      await press(tester, key);
+      expect(topTitle(tester), title);
+    }
+    // 並びは5つなので、その先の数字では何も起きない。
+    await press(tester, LogicalKeyboardKey.digit6);
+    expect(topTitle(tester), 'プロジェクト');
     // 検索を開くと入力欄へ移り、文字はそのまま入る。
     await press(tester, LogicalKeyboardKey.keyF);
     expect(topTitle(tester), '検索');
@@ -65,9 +74,9 @@ void main() {
     await tester.pumpAndSettle();
     // 入力中でも移動でき、入力欄が消えた後の画面でも次のキーが届く。
     await press(tester, LogicalKeyboardKey.digit1);
-    expect(topTitle(tester), 'ホーム');
+    expect(topTitle(tester), '今日');
     await press(tester, LogicalKeyboardKey.digit4);
-    expect(topTitle(tester), '最近のメモ');
+    expect(topTitle(tester), '記録');
     expect(tester.takeException(), isNull);
   });
 
@@ -77,7 +86,7 @@ void main() {
     expect(find.text('思いつきを、そのまま。'), findsOneWidget);
     // フォームを開いている間は、画面の移動キーで裏の画面を変えない。
     await press(tester, LogicalKeyboardKey.digit2);
-    expect(topTitle(tester), 'ホーム');
+    expect(topTitle(tester), '今日');
     // 開いた直後（入力欄を選ぶ前）から保存キーが届く。空の本文は送らない。
     await press(tester, LogicalKeyboardKey.enter);
     expect(find.text('本文は1〜8000文字で入力してください。'), findsOneWidget);
@@ -94,7 +103,7 @@ void main() {
     expect(find.text('思いつきを、そのまま。'), findsNothing);
     // 閉じた後もショートカットが届く。
     await press(tester, LogicalKeyboardKey.digit5);
-    expect(topTitle(tester), 'ふりかえり');
+    expect(topTitle(tester), 'プロジェクト');
     expect(tester.takeException(), isNull);
   });
 
@@ -103,7 +112,7 @@ void main() {
     await press(tester, LogicalKeyboardKey.slash);
     expect(find.byKey(const Key('keyboard-help')), findsOneWidget);
     expect(find.text('Ctrl+N'), findsOneWidget);
-    expect(find.text('Ctrl+1〜Ctrl+8'), findsOneWidget);
+    expect(find.text('Ctrl+1〜Ctrl+5'), findsOneWidget);
     await tester.tap(find.text('閉じる'));
     await tester.pumpAndSettle();
     await press(tester, LogicalKeyboardKey.keyC, shift: true);
@@ -130,7 +139,7 @@ void main() {
     await tester.pumpAndSettle();
     await press(tester, LogicalKeyboardKey.keyC, shift: true);
     expect(copied, await c.context('context-hub'));
-    expect(find.text('別のAIに渡す文章をコピーしました'), findsOneWidget);
+    expect(find.text('AIに渡す文章をコピーしました'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -146,8 +155,8 @@ void main() {
     );
     try {
       await openSample(tester);
-      await press(tester, LogicalKeyboardKey.digit3);
-      expect(topTitle(tester), '確認待ち');
+      await press(tester, LogicalKeyboardKey.digit2);
+      expect(topTitle(tester), '確認');
       final bar = tester.widget<PlatformMenuBar>(find.byType(PlatformMenuBar));
       expect(bar.menus.map((m) => (m as PlatformMenu).label), [
         'ContextHub',
@@ -161,7 +170,7 @@ void main() {
       final items = file.menus
           .expand((g) => (g as PlatformMenuItemGroup).members)
           .cast<PlatformMenuItem>();
-      final memo = items.firstWhere((i) => i.label == 'メモを追加');
+      final memo = items.firstWhere((i) => i.label == 'メモを書く');
       expect((memo.shortcut! as SingleActivator).meta, isTrue);
       // 文脈のコピーはプロジェクト画面を開いていないと選べない。
       expect(
@@ -174,7 +183,7 @@ void main() {
       final move = bar.menus[3] as PlatformMenu;
       move.menus.first.onSelected!();
       await tester.pumpAndSettle();
-      expect(topTitle(tester), 'ホーム');
+      expect(topTitle(tester), '今日');
       memo.onSelected!();
       await tester.pumpAndSettle();
       expect(find.text('思いつきを、そのまま。'), findsOneWidget);

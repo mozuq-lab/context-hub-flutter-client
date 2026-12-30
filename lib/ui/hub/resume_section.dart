@@ -11,7 +11,7 @@ import 'project_actions.dart';
 import 'someday_page.dart';
 
 /// 休止したプロジェクトの「再開を考える日」（本体のHOMEの「再開を考えるプロジェクト」と同じ）。
-/// 日が来たものをホームと週次レビューに出し、再開する・まだ休む（次の日）・完了にするを本人が選ぶ。自動では再開しない。
+/// 日が来たものを「確認」のカード（confirm_card.dart）と週次レビューに出し、再開する・まだ休む（次の日）・完了にするを本人が選ぶ。自動では再開しない。
 extension HubProjectResume on HubViewState {
   /// 「まだ休む」（見直した日を今日にし、次に再開を考える日を決める・変える・外す）。
   Future<void> restProject(SomedayEntry e) async {
@@ -35,11 +35,13 @@ extension HubProjectResume on HubViewState {
         // 日を決めていないまま見直すときは、日付のない「そのまま」と同じ依頼にする。
         resume: choice.on == null && e.resumeOn == null ? null : choice,
       ),
-      choice.on == null ? '見直した日を依頼しました。' : '次に再開を考える日（${choice.on}）を依頼しました。',
+      choice.on == null
+          ? '見直した日を依頼しました。'
+          : '次にまた始めるかを考える日（${choice.on}）を依頼しました。',
     );
   }
 
-  /// 再開を考える日が来たプロジェクトの1行。休止したときの手がかりと望む結果を添える（ホームと週次レビューで共有する）。
+  /// また始めるかを考える日が来たプロジェクトの1行。休みにしたときの手がかりと「どうなったら終わりか」を添える（週次レビュー）。
   Widget resumeRow(SomedayEntry e, String today) {
     final project = repo.projects[e.id]!,
         late = waitingDays(e.resumeOn!, today),
@@ -60,8 +62,8 @@ extension HubProjectResume on HubViewState {
           const SizedBox(height: 2),
           Text(
             [
-              '再開を考える日 ${e.resumeOn}${late > 0 ? '（$late日過ぎています）' : ''}',
-              if (e.since != null) '${e.since}から休止',
+              'また始めるかを考える日 ${e.resumeOn}${late > 0 ? '（$late日過ぎています）' : ''}',
+              if (e.since != null) '${e.since}から休み',
             ].join(' · '),
             style: const TextStyle(fontSize: 12),
           ),
@@ -78,7 +80,7 @@ extension HubProjectResume on HubViewState {
             Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
-                '望む結果: ${project.outcomeLines.join(' / ')}',
+                'どうなったら終わりか: ${project.outcomeLines.join(' / ')}',
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 13),
@@ -97,14 +99,14 @@ extension HubProjectResume on HubViewState {
                   key: Key('resume-start-${e.id}'),
                   onPressed: busy ? null : () => startSomeday(e, null, project),
                   icon: const Icon(Icons.play_arrow_outlined, size: 15),
-                  label: const Text('再開する'),
+                  label: const Text('また始める'),
                 ),
                 if (repo.intakeFeatures.projectResume)
                   TextButton.icon(
                     key: Key('resume-rest-${e.id}'),
                     onPressed: busy ? null : () => restProject(e),
                     icon: const Icon(Icons.schedule, size: 15),
-                    label: const Text('まだ休む…'),
+                    label: const Text('まだ休む'),
                   ),
                 TextButton.icon(
                   key: Key('resume-done-${e.id}'),
@@ -113,7 +115,7 @@ extension HubProjectResume on HubViewState {
                       ? null
                       : () => changeStatus(project, initial: 'done'),
                   icon: const Icon(Icons.check, size: 15),
-                  label: const Text('完了にする…'),
+                  label: const Text('終わりにする'),
                 ),
               ],
             ),
@@ -127,30 +129,7 @@ extension HubProjectResume on HubViewState {
     final total = repo.somedayEntries.length,
         dated = repo.somedayEntries.where((e) => e.resumeOn != null).length;
     if (dated == 0) return '「いつかやる」の$total件は、すべて$days日以内に見直しています。';
-    return '「いつかやる」の$total件に、$days日以上見直していないものはありません（再開を考える日を決めたプロジェクト$dated件は数えていません）。';
-  }
-
-  /// ホームの「再開を考えるプロジェクト」。日が来たものがなければ空。
-  List<Widget> resumeHome() {
-    final today = hubToday(), due = repo.dueResumes(today);
-    if (due.isEmpty) return const [];
-    return [
-      sectionHeading(
-        '再開を考えるプロジェクト（${due.length}件）',
-        key: const Key('home-resumes'),
-        note: '休止にしたときや見直したときに決めた日が来ました。自動では再開しません。',
-      ),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 2, 14, 2),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: dividedRows([for (final e in due) resumeRow(e, today)]),
-          ),
-        ),
-      ),
-      const SizedBox(height: 12),
-    ];
+    return '「いつかやる」の$total件に、$days日以上見直していないものはありません（また始めるかを考える日を決めたプロジェクト$dated件は数えていません）。';
   }
 
   /// 休止中のプロジェクトの画面に出す、再開を考える日と「決める・変える」。
@@ -169,7 +148,7 @@ extension HubProjectResume on HubViewState {
           spacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text('再開を考える日: ${on ?? '決めていません'}'),
+            Text('また始めるかを考える日: ${on ?? '決めていません'}'),
             if (pending)
               Text('依頼済み（反映待ち）', style: noteStyle(context))
             else if (editable && supported)

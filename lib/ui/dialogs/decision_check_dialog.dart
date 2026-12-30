@@ -43,7 +43,7 @@ class DecisionCheckDateField extends StatelessWidget {
     help: '答え合わせの日',
     noneLabel: none ? '付けない' : null,
     note: none
-        ? 'この日にホームと週次レビューで「どうだった？」と聞きます。よかった・まずかった・まだ分からないを選んで、ひとことを残せます。'
+        ? 'この日に「確認」と週次レビューで「どうだった？」と聞きます。よかった・まずかった・まだ分からないを選んで、ひとことを残せます。'
         : null,
   );
 }
@@ -74,7 +74,7 @@ class _ResolveDialogState extends State<ResolveDialog> {
   @override
   Widget build(BuildContext context) => HubAlertDialog(
     key: const Key('resolve-dialog'),
-    title: const Text('解決にする'),
+    title: const Text('決まったことにする'),
     onClose: () => Navigator.pop(context),
     content: SizedBox(
       width: 520,
@@ -83,10 +83,10 @@ class _ResolveDialogState extends State<ResolveDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(widget.item.display),
+            Text(widget.item.shown),
             const SizedBox(height: 8),
             const Text(
-              'この項目を現状の「解決済み・完了」へ移すよう依頼します。原文とAIの読み取り結果は変わりません。',
+              'この問いを、片付けたことへ移すよう依頼します。元のメモは変わりません。',
             ),
             const SizedBox(height: 16),
             DecisionCheckDateField(
@@ -114,13 +114,13 @@ class _ResolveDialogState extends State<ResolveDialog> {
           checkOn: checkOn,
           followUp: followUp,
         )),
-        child: const Text('解決にする'),
+        child: const Text('決まったことにする'),
       ),
     ],
   );
 }
 
-/// 解決にした後、続けて「次の一手を追加」を開くかの選択。
+/// 決まったことにした後、続けて「次の一手を足す」を開くかの選択。
 class FollowUpCheck extends StatelessWidget {
   const FollowUpCheck({
     super.key,
@@ -279,18 +279,55 @@ class _DecisionCheckAnswerDialogState extends State<DecisionCheckAnswerDialog> {
   }
 }
 
-/// 答え合わせに答える。ひとことは保存の前に秘密情報らしい文字列を確かめる。
+/// 答え合わせに答える。答えを保存できたらtrue。[quick]を渡すと、ダイアログを開かずに、その答えだけを送る（ひとことは付けない）。
+/// ダイアログのひとことは、保存の前に秘密情報らしい文字列を確かめる。
 /// 「まずかった」を保存したら、元の問いを未解決に戻すか、メモに書いて新しい問いにするかを選べる（どちらも任意）。
-Future<void> answerDecisionCheck(
+Future<bool> answerDecisionCheck(
   BuildContext context,
   HubController c,
-  DecisionCheckView view,
-) async {
+  DecisionCheckView view, {
+  DecisionCheckAnswer? quick,
+}) async {
   final repo = c.repository;
   final limits = repo?.intakeFeatures.decisionCheckLimits;
-  if (repo == null || limits == null) return;
+  if (repo == null || limits == null) return false;
+  final answer = quick ?? await _askOutcome(context, view, repo, limits);
+  if (answer == null || !context.mounted) return false;
+  try {
+    final result = await c.requestDecisionCheck(
+      view.record.resolution,
+      answer.outcome,
+      note: answer.note,
+      checkOn: answer.checkOn,
+    );
+    if (!context.mounted) return result.saved;
+    requestNotice(
+      context,
+      c,
+      result,
+      answer.outcome == 'unsure'
+          ? '「まだ分からない」と答えました。${answer.checkOn}に、もう一度聞きます。'
+          : '「${decisionCheckOutcomeLabels[answer.outcome]}」と答えました。',
+    );
+    if (!result.saved) return false;
+  } catch (e) {
+    if (context.mounted) notice(context, HubController.message(e));
+    return false;
+  }
+  if (answer.outcome == 'bad' && context.mounted) {
+    await _afterBad(context, c, view);
+  }
+  return true;
+}
+
+/// 答え合わせのダイアログで、答えとひとことを聞く。やめたらnull。
+Future<DecisionCheckAnswer?> _askOutcome(
+  BuildContext context,
+  DecisionCheckView view,
+  HubRepository repo,
+  DecisionCheckLimits limits,
+) async {
   DecisionCheckAnswer? initial;
-  DecisionCheckAnswer answer;
   while (true) {
     final value = await showDialog<DecisionCheckAnswer>(
       context: context,
@@ -302,53 +339,24 @@ Future<void> answerDecisionCheck(
         initial: initial,
       ),
     );
-    if (value == null || !context.mounted) return;
+    if (value == null || !context.mounted) return null;
     final note = value.note;
-    if (note == null) {
-      answer = value;
-      break;
-    }
+    if (note == null) return value;
     final checked = await checkSecretsBeforeSave(
       context,
       note,
       secrets: repo.secretPolicy,
     );
-    if (!context.mounted) return;
-    if (checked == null ||
-        !validDecisionCheckNote(checked, limits.noteMaxChars)) {
-      if (checked != null) {
-        notice(context, '伏せ字にすると${limits.noteMaxChars}文字を超えます。ひとことを短くしてください。');
-      }
-      initial = value;
-      continue;
+    if (!context.mounted) return null;
+    if (checked != null &&
+        validDecisionCheckNote(checked, limits.noteMaxChars)) {
+      return (outcome: value.outcome, note: checked, checkOn: value.checkOn);
     }
-    answer = (outcome: value.outcome, note: checked, checkOn: value.checkOn);
-    break;
-  }
-  try {
-    final result = await c.requestDecisionCheck(
-      view.record.resolution,
-      answer.outcome,
-      note: answer.note,
-      checkOn: answer.checkOn,
-    );
-    if (!context.mounted) return;
-    if (!result.saved) {
-      notice(context, '保存結果を確認できません。保存と反映から同じ操作を確認してください。');
-      return;
+    if (checked != null) {
+      notice(context, '伏せ字にすると${limits.noteMaxChars}文字を超えます。ひとことを短くしてください。');
     }
-    notice(
-      context,
-      answer.outcome == 'unsure'
-          ? '「まだ分からない」を保存しました。${answer.checkOn}にもう一度聞きます。'
-          : '答え合わせを保存しました。Mac miniで処理されると経緯に残ります。',
-    );
-  } catch (e) {
-    if (context.mounted) notice(context, HubController.message(e));
-    return;
+    initial = value;
   }
-  if (answer.outcome != 'bad' || !context.mounted) return;
-  await _afterBad(context, c, view);
 }
 
 /// 「まずかった」の後に、元の問いを未解決に戻すか、メモに書いて新しい問いにするかを選ぶ。
@@ -366,7 +374,7 @@ Future<void> _afterBad(
       content: SizedBox(
         width: 520,
         child: Text(
-          '${view.decided()}のがまずかったときは、元の問い「${view.record.text}」を未解決に戻すか、'
+          '${view.decided()}のがまずかったときは、元の問い「${view.record.text}」を「まだ決めていないこと」に戻すか、'
           'メモに書いて新しい問いにできます。どちらもしなくてもかまいません。',
         ),
       ),
@@ -383,7 +391,7 @@ Future<void> _afterBad(
         FilledButton(
           key: const Key('decision-check-reopen'),
           onPressed: () => Navigator.pop(context, 'reopen'),
-          child: const Text('未解決に戻す'),
+          child: const Text('問いを元に戻す'),
         ),
       ],
     ),
@@ -409,7 +417,7 @@ Future<void> _afterBad(
         context,
         c,
         result,
-        '元の問いを未解決に戻すよう依頼しました。反映されると戻ります。',
+        '問いを「まだ決めていないこと」に戻すよう依頼しました。反映されると戻ります。',
       );
     }
   } catch (e) {

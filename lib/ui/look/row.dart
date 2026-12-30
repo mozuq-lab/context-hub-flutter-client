@@ -64,7 +64,10 @@ class HubRow extends StatefulWidget {
     this.sent = false,
     this.struck = false,
     this.selected = false,
+    this.checked,
     this.quick,
+    this.end,
+    this.large = false,
     this.below,
     this.focusNode,
   });
@@ -109,7 +112,16 @@ class HubRow extends StatefulWidget {
 
   /// 右の欄（下から出る面）に中身を出している行か。
   final bool selected;
+
+  /// まとめて選ぶ行で、選んでいるか（ほかの行ではnull）。
+  final bool? checked;
   final HubRowQuick? quick;
+
+  /// 右端に、いつも出しておくボタンなど。
+  final Widget? end;
+
+  /// 文を大きく出すか（今日の3つ）。
+  final bool large;
 
   /// 行の下に続ける部品。
   final Widget? below;
@@ -128,9 +140,19 @@ class HubRow extends StatefulWidget {
 }
 
 class _HubRowState extends State<HubRow> {
-  bool hovered = false, inside = false, focused = false;
+  bool hovered = false, inside = false;
+
+  /// 止まっている[HubRow.focusNode]を付け替えられても（行が別のまとまりへ移るときなど）、Flutterは知らせないので、受け取ったときに
+  /// 確かめる。
+  late bool focused = widget.focusNode?.hasFocus ?? false;
   FocusNode? _own;
   FocusNode get _line => widget.focusNode ?? (_own ??= FocusNode());
+
+  @override
+  void didUpdateWidget(HubRow old) {
+    super.didUpdateWidget(old);
+    if (old.focusNode != widget.focusNode) focused = _line.hasFocus;
+  }
 
   @override
   void dispose() {
@@ -151,7 +173,10 @@ class _HubRowState extends State<HubRow> {
       color: w.late ? look.shu : look.sub,
     );
     final columns = w.shape == HubRowShape.columns,
-        below = w.shape == HubRowShape.below;
+        below = w.shape == HubRowShape.below,
+            // 右端にボタンを出している狭い行では、日付を右に置くと文の幅が足りなくなるので、文の下に添える。
+            under =
+            below || w.shape == HubRowShape.side && w.end != null;
     // 日付の列がない置き方では、重ねて出す操作を印だけにして、文の右に場所を空けておく（文の終わりを隠さないように）。
     final reserve = below && w.quick != null && !look.touch;
     // 文の下に、小さく添えるもの。
@@ -184,8 +209,11 @@ class _HubRowState extends State<HubRow> {
       if ([?w.note, if (!columns) ?w.project].join('・') case final line
           when line.isNotEmpty)
         Text(line, style: look.noteStyle),
-      if (below && w.when != null) Text(w.when!, style: number),
+      if (under && w.when != null) Text(w.when!, style: number),
     ];
+    final style = w.large
+        ? look.rowStyle.copyWith(fontSize: look.large, height: 27 / 17)
+        : look.rowStyle;
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -195,12 +223,12 @@ class _HubRowState extends State<HubRow> {
           maxLines: w.lines,
           overflow: w.lines == null ? null : TextOverflow.ellipsis,
           style: w.struck
-              ? look.rowStyle.copyWith(
+              ? style.copyWith(
                   color: look.mute,
                   decoration: TextDecoration.lineThrough,
                   decorationColor: look.ring,
                 )
-              : look.rowStyle,
+              : style,
         ),
         if (small.isNotEmpty)
           Wrap(
@@ -218,11 +246,41 @@ class _HubRowState extends State<HubRow> {
           ),
       ],
     );
-    Widget when() => Opacity(
-      // 重ねて「今日やる」を出している間は、同じ場所の日付を隠す。
-      opacity: quick ? 0 : 1,
-      child: Text(w.when!, textAlign: TextAlign.end, style: number),
-    );
+    // 反映待ちの印は、日付の左に添える（行の右に足すと、右の列の位置がほかの行とずれる）。
+    Widget? when({bool date = true}) {
+      final day = date ? w.when : null;
+      if (day == null && !w.sent) return null;
+      return Opacity(
+        // 重ねて「今日やる」を出している間は、同じ場所の日付を隠す。
+        opacity: quick ? 0 : 1,
+        child: !w.sent
+            ? Text(day!, textAlign: TextAlign.end, style: number)
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.end,
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  // 文字の行に載せて、日付のない行でも、文の1行目と高さをそろえる。
+                  Text.rich(
+                    const WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: PendingMark(),
+                    ),
+                    style: number,
+                  ),
+                  if (day != null) ...[
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(day, textAlign: TextAlign.end, style: number),
+                    ),
+                  ],
+                ],
+              ),
+      );
+    }
+
+    final side = columns ? null : when(date: !under);
     final line = Row(
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
@@ -242,16 +300,13 @@ class _HubRowState extends State<HubRow> {
         ],
         if (columns) ...[
           const SizedBox(width: 12),
-          SizedBox(
-            width: (w.wideWhen ? 124 : 88) * scale,
-            child: w.when == null ? null : when(),
-          ),
+          SizedBox(width: (w.wideWhen ? 124 : 88) * scale, child: when()),
         ],
-        if (w.shape == HubRowShape.side && w.when != null) ...[
+        if (side != null) ...[
           const SizedBox(width: 12),
           ConstrainedBox(
             constraints: BoxConstraints(maxWidth: 132 * scale),
-            child: when(),
+            child: side,
           ),
         ],
       ],
@@ -272,6 +327,7 @@ class _HubRowState extends State<HubRow> {
                 container: true,
                 button: w.onTap != null,
                 selected: w.selected,
+                checked: w.checked,
                 label: w.semanticLabel,
                 child: InkWell(
                   onTap: w.onTap,
@@ -289,15 +345,7 @@ class _HubRowState extends State<HubRow> {
                         padding: look.touch
                             ? const EdgeInsets.fromLTRB(0, 11, 14, 11)
                             : EdgeInsets.fromLTRB(4, 5, reserve ? 38 : 10, 6),
-                        child: w.sent
-                            ? Row(
-                                children: [
-                                  Expanded(child: line),
-                                  const SizedBox(width: 6),
-                                  const PendingMark(),
-                                ],
-                              )
-                            : line,
+                        child: line,
                       ),
                     ),
                   ),
@@ -307,6 +355,11 @@ class _HubRowState extends State<HubRow> {
             ],
           ),
         ),
+        if (w.end != null)
+          Padding(
+            padding: EdgeInsets.only(right: look.touch ? 14 : 10),
+            child: w.end,
+          ),
       ],
     );
     final radius = Radius.circular(look.r1);
@@ -333,7 +386,7 @@ class _HubRowState extends State<HubRow> {
                   : null,
             ),
             child: Material(
-              color: w.selected
+              color: w.selected || (w.checked ?? false)
                   ? look.sel
                   : hovered
                   ? look.hover

@@ -290,14 +290,24 @@ void main() {
           ...dueMark(null, review: '2026-12-20'),
         },
       ),
+      Seed(
+        '見直す日が来た返事待ち',
+        marks: {
+          'effort': 'quick',
+          ...waitMark('2026-11-20'),
+          ...dueMark(null, review: '2026-12-01'),
+        },
+      ),
     ];
     final files = nextVault(seeds), all = listOf(files);
+    expect(texts(all.checks), ['見直す日が来た返事待ち']);
     expect(all.efforts, {'quick': 2, 'hour': 3, 'none': 1});
     expect(all.contexts, {'家': 2, '外出先': 1, contextFilterNone: 1});
     for (final MapEntry(key: effort, value: count) in all.efforts.entries) {
       final list = listOf(files, filter: NextFilter(effort: effort));
       expect(list.matched, count, reason: effort);
       expect(list.waiting, isEmpty);
+      expect(list.checks, isEmpty);
       expect(list.resting, isEmpty);
       // 見出しの件数は絞り込みで変えない。
       expect(list.count, all.count);
@@ -339,7 +349,7 @@ void main() {
     expect(effort.waiting, isEmpty);
   });
 
-  test('未解決には本人の問いとAIの読み取りを並べ、次の一手の「未確認」は候補へ移したと数える', () {
+  test('未解決には本人の問いとAIの読み取りを並べ、次の一手の「未確認」は候補に出す', () {
     final files = nextVault(const [
       Seed('自分で足した問い', kind: SeedKind.question),
       Seed('未解決の読み取り', kind: SeedKind.open),
@@ -349,7 +359,6 @@ void main() {
     final open = listOf(files, section: 'open');
     expect(texts(open.projects.single.rows), ['自分で足した問い', '未解決の読み取り']);
     expect(open.count, 2);
-    expect(open.movedCandidates, 1);
     expect(open.candidates, isEmpty);
     expect(texts(listOf(files).candidates), ['次の一手の読み取り']);
     // 未解決の行を引き取れない本体では、未解決に残す。

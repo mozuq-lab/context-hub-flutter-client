@@ -114,7 +114,7 @@ class _GoalDialogState extends State<GoalDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'この3か月ほどで何を進めたいかを置き、進行中のプロジェクトを結びます。目標は3件まで。HOMEとアプリのホームに残りの日数と、結んだプロジェクトの動きが出ます。',
+                'この3か月ほどで何を進めたいかを置き、進行中のプロジェクトを結びます。目標は3件まで。「プロジェクト」の画面に、残りの日数と、結んだプロジェクトの動きが出ます。',
                 style: noteStyle(context),
               ),
               const SizedBox(height: 12),
@@ -143,7 +143,7 @@ class _GoalDialogState extends State<GoalDialog> {
               ScheduleDateField(
                 keyPrefix: 'goal-start',
                 label: '開始日',
-                help: '始まる前の目標は、ホームに「…から」と出します。',
+                help: '始まる前の目標は、「プロジェクト」の画面に「…から」と出します。',
                 controller: start,
                 onChanged: () => setState(() {}),
                 offsets: const [('今日', 0), ('明日', 1), ('1週間後', 7)],
@@ -195,7 +195,7 @@ class _GoalDialogState extends State<GoalDialog> {
                 ),
               const SizedBox(height: 10),
               Text(
-                '休止・完了したプロジェクトは結んだまま残せますが、新しく結べるのは進行中のものだけです。目標はMac miniが処理すると反映されます。',
+                '休んでいるプロジェクトと終わったプロジェクトは結んだまま残せますが、新しく結べるのは進行中のものだけです。目標はMac miniが処理すると反映されます。',
                 style: noteStyle(context),
               ),
             ],
@@ -241,7 +241,7 @@ class _GoalDialogState extends State<GoalDialog> {
 /// 目標を閉じるときの選び方。achieved・droppedは記録に残して閉じる、extendは終了日を延ばす（持ち越す）、removeは誤りとして外す。
 typedef GoalClose = ({String choice, String? note, String? end});
 
-/// 目標を閉じる・持ち越す画面（期間が終わった目標を週次レビュー・ホームから選ぶ）。
+/// 目標を閉じる・持ち越す画面（期間が終わった目標を、週次レビューか「プロジェクト」から選ぶ）。
 class GoalCloseDialog extends StatefulWidget {
   const GoalCloseDialog({
     super.key,
@@ -384,9 +384,10 @@ class _GoalCloseDialogState extends State<GoalCloseDialog> {
         ),
       ),
       actions: [
+        // 選ぶものに「やめる」があるので、閉じるほうは「戻る」にする。
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('やめる'),
+          child: const Text('戻る'),
         ),
         FilledButton(
           key: const Key('goal-close-save'),
@@ -416,10 +417,7 @@ Future<bool> _sendGoals(
   try {
     final result = await send();
     if (context.mounted) {
-      notice(
-        context,
-        result.saved ? saved : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
-      );
+      notice(context, result.saved ? saved : '保存できたか確かめられません。「反映待ち」で確かめてください。');
     }
     return result.saved;
   } catch (e) {

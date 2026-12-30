@@ -16,6 +16,8 @@ import 'package:context_hub_client/ui/app.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
 import 'idea_links_test.dart' show runNode;
+import 'nav_helpers.dart';
+import 'package:context_hub_client/core/confirm_list.dart';
 import 'unassigned_actions_test.dart' show fixturePath;
 import 'unassigned_records_test.dart' show writeFixture;
 import 'waiting_test.dart' show withWaiting;
@@ -62,7 +64,7 @@ Map<String, String> withSomeday(
         'title': 'AI Context Hub',
         'item_key': item['key'],
         'section': item['section'],
-        'label': item['section'] == 'next' ? '' : '未解決: ',
+        'label': item['label'],
         'text': item['text'],
         'since': since,
         'reviewed': reviewed ?? since,
@@ -146,7 +148,7 @@ void main() {
     expect(entry.days('2026-10-01'), 30);
     expect(repo.staleSomedayEntries('2026-09-30'), isEmpty);
     expect(repo.staleSomedayEntries('2026-10-01'), hasLength(1));
-    final content = homeWidgetContent(repo, settings: const HomeWidgetSettings(showText: true));
+    final content = homeWidgetContent(repo, confirm: 0, settings: const HomeWidgetSettings(showText: true));
     expect(content['counts'], startsWith('次の一手 0件'));
     expect(content['lines'], isEmpty);
     // 今日の3つに選んでいた項目も、移した後は持ち越さない。
@@ -330,7 +332,7 @@ void main() {
     expect(e.requests, isEmpty);
   });
 
-  testWidgets('項目の「…」から「いつかやる」へ移し、ホームと「いつかやる」の画面で見直して戻せる', (tester) async {
+  testWidgets('項目の「…」から「いつかやる」へ移し、「いつかやる」の画面と「確認」で見直して戻せる', (tester) async {
     tester.view.physicalSize = const Size(1280, 1400);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -347,7 +349,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('home-someday')), findsNothing);
     await tester.tap(find.byKey(const Key('project-$projectId')).first);
     await tester.pumpAndSettle();
     final item = c.repository!.projects[projectId]!.nowItems.first,
@@ -376,38 +377,35 @@ void main() {
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
 
-    // 反映後は次の一手から外れ、ホームに件数と見直していない件数が出る。
+    // 反映後は次の一手から外れ、「次の一手」のいちばん下に件数が出る。30日以上見直していなければ、「確認」でも聞く。
     access.current = fixture(withSomeday(files, 0));
     await c.reload();
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-next')).last);
-    await tester.pumpAndSettle();
-    expect(find.text('次の一手 0件'), findsOneWidget);
+    await openPage(tester, 'next');
+    expect(nextCount(tester), '0件');
     expect(find.byKey(const Key('next-someday')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('nav-home')).last);
-    await tester.pumpAndSettle();
-    expect(find.text('いつかやる 1件'), findsOneWidget);
-    expect(find.textContaining('30日以上見直していないもの1件'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('home-someday')));
-    await tester.pumpAndSettle();
+    expect(
+      ConfirmGroups(c.repository!, now: DateTime.now()).someday.single.id,
+      item.key,
+    );
+    await openPage(tester, 'someday');
+    expect(find.textContaining('30日以上見直していないもの: 1件'), findsOneWidget);
     final tag = digest(c.repository!.somedayEntries.single.ref).substring(0, 12);
     expect(find.byKey(Key('someday-$tag')), findsOneWidget);
     expect(find.textContaining('移した日 2026-09-01'), findsOneWidget);
 
-    // そのまま: 見直した日だけを今日にする。
+    // このまま置く: 見直した日だけを今日にする。
     await tester.tap(find.byKey(Key('someday-keep-$tag')));
     await tester.pumpAndSettle();
     final keep = parseMarkdown(access.requests.values.last).meta;
     expect(keep['operation'], 'item-someday');
     expect(keep['someday'], {'since': '2026-09-01', 'reviewed': hubToday()});
 
-    // 始める: 元の欄へ戻す（見直しが反映待ちの間は操作を出さないため、反映後の状態で試す）。
+    // いまやる: 元の欄へ戻す（見直しが反映待ちの間は操作を出さないため、反映後の状態で試す）。
     access.current = fixture(withSomeday(files, 0, reviewed: '2026-10-01'));
     await c.reload();
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(Key('someday-start-$tag')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('戻す').last);
     await tester.pumpAndSettle();
     final back = parseMarkdown(access.requests.values.last).meta;
     expect((back['operation'], back['someday']), ('item-someday', null));
@@ -430,8 +428,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-ideas')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'ideas');
     await tester.tap(find.text(c.repository!.ideaRecord(ideaId)!.title).first);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('idea-someday')));
@@ -568,8 +565,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-ideas')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'ideas');
     final title = c.repository!.ideaRecord(ideaId)!.title;
     expect(find.byKey(const Key('closed-ideas-toggle')), findsNothing);
     await tester.tap(find.text(title).first);
@@ -641,17 +637,28 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-someday')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'someday');
     final entry = c.repository!.somedayEntries.single,
         tag = digest(entry.ref).substring(0, 12);
     expect(entry.scope, unassignedScope);
-    // 今日移したので「そのまま」は押せない。始める・やめるは出る。
+    // 自分で足した行の頭に本体が付ける「本人が追加: 」は、画面には出さない。
+    expect(entry.label, actionLabel);
+    expect(find.text('物置の棚を作る'), findsOneWidget);
+    expect(find.textContaining(actionLabel), findsNothing);
+    // 今日移したので「このまま置く」は押せない。「いまやる」「もうやらない」は出る。
     expect(tester.widget<TextButton>(find.byKey(Key('someday-keep-$tag'))).onPressed, isNull);
-    expect(find.byKey(Key('someday-drop-$tag')), findsOneWidget);
-    await tester.tap(find.byKey(Key('someday-start-$tag')));
+    // 題が「もうやらない」の確かめでは、閉じるほうを「戻る」にして紛れないようにする。
+    await c.setConfirmComplete(true);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('戻す').last);
+    await tester.tap(find.byKey(Key('someday-drop-$tag')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('confirm-action')), findsOneWidget);
+    await tester.tap(find.text('戻る'));
+    await tester.pumpAndSettle();
+    expect(access.requests, isEmpty);
+    await c.setConfirmComplete(false);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key('someday-start-$tag')));
     await tester.pumpAndSettle();
     final back = parseMarkdown(access.requests.values.single).meta;
     expect((back['operation'], back['project_id'], back['item_key'], back['someday']), ('item-someday', unassignedScope, entry.id, null));

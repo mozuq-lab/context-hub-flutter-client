@@ -280,7 +280,7 @@ class _MetricsDialogState extends State<MetricsDialog> {
               ),
               const SizedBox(height: 6),
               Text(
-                '原稿の枚数・残りの件数など、進み具合を表す数字を${widget.max}つまで置けます。値は本人が記録します（AIはメモから拾いません）。',
+                '原稿の枚数・残りの件数など、進み具合を表す数字を${widget.max}つまで置けます。値は自分で記録します（AIはメモから拾いません）。',
                 style: noteStyle(context),
               ),
               const SizedBox(height: 10),

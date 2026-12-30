@@ -11,6 +11,7 @@ import 'package:context_hub_client/ui/app.dart';
 import 'fixtures.dart';
 import 'guided_test.dart'
     show FakeModel, MemorySecrets, question, recordSummary;
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 
 /// 読み戻しを失敗させ、保存結果が不明な保存を作る（Inputには書く）。
@@ -72,8 +73,7 @@ void main() {
 
   testWidgets('狭い画面でもAIの設定のモデルとEffortがはみ出さずに選べる', (tester) async {
     await openApp(tester, size: const Size(360, 740));
-    await tapKey(tester, 'nav-more');
-    await tapKey(tester, 'nav-guided');
+    await openGuided(tester);
     await tapKey(tester, 'guided-settings');
     expect(tester.takeException(), isNull);
     await pickModel(tester, 'claude-sonnet-5-5');
@@ -87,7 +87,7 @@ void main() {
 
   testWidgets('キーを登録し、選んで答え、直したまとめをInputへ保存できる', (tester) async {
     await openApp(tester);
-    await tapKey(tester, 'open-guided');
+    await openGuided(tester);
     expect(find.byKey(const Key('guided-no-key')), findsOneWidget);
     expect(
       tester
@@ -252,14 +252,11 @@ void main() {
     expect(model.prompts, hasLength(2));
   });
 
-  testWidgets('狭い画面ではナビゲーションから開き、Claudeの失敗を案内してやり直せる', (tester) async {
+  testWidgets('狭い画面では「書く」から開き、Claudeの失敗を案内してやり直せる', (tester) async {
     await openApp(tester, size: const Size(360, 800));
     secrets.value = 'sk-ant-test-key-0000000000';
-    // 狭い画面では、下のタブの「その他」から開く。
-    expect(find.byKey(const Key('open-guided')), findsNothing);
-    await tester.tap(find.byKey(const Key('nav-more')));
-    await tester.pumpAndSettle();
-    await tapKey(tester, 'nav-guided');
+    // 下のタブの「書く」から、メモの画面を通って開く。
+    await openGuided(tester);
     model.replies.add(
       const ModelException('Claudeが混み合っているか、一時的に使えません（529）。', retryable: true),
     );
@@ -273,7 +270,7 @@ void main() {
   testWidgets('保存結果が不明なまま破棄するときは、保存済みの可能性を伝える', (tester) async {
     await openApp(tester);
     secrets.value = 'sk-ant-test-key-0000000000';
-    await tapKey(tester, 'open-guided');
+    await openGuided(tester);
     model.replies.addAll([
       question('何をしましたか？', ['読取を直した', '画面を作った']),
       question('次に何をしますか？', ['計測', '後回し']),
@@ -303,7 +300,7 @@ void main() {
     secrets
       ..value = 'sk-ant-test-key-0000000000'
       ..fail = true;
-    await tapKey(tester, 'open-guided');
+    await openGuided(tester);
     expect(find.byKey(const Key('guided-key-problem')), findsOneWidget);
     expect(find.byKey(const Key('guided-no-key')), findsNothing);
     secrets.fail = false;

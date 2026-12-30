@@ -23,7 +23,7 @@ import 'item_notes_section.dart';
 import 'item_detail_page.dart';
 import 'item_rows.dart';
 import 'progress_section.dart';
-import 'today_section.dart';
+import 'today_page.dart';
 
 /// プロジェクト未定の項目に出せる操作（true）と、反映を待っている依頼（〜Pending）。[HubUnassigned._unassignedOps]が求める。
 typedef _UnassignedOps = ({
@@ -52,26 +52,29 @@ typedef _UnassignedOps = ({
 
 /// プロジェクト未定の次の一手（本人の行動とメモから出た行）。
 extension HubUnassigned on HubViewState {
-  /// プロジェクト未定の行を完了にする（resolve）・却下する（exclude。理由は「もう古い」）・未解決へ戻す（reopen）。
+  /// プロジェクト未定の行を完了にする（resolve）・やらないことにする（exclude。理由は「もう古い」）・元に戻す（reopen）。
   Future<void> reportUnassigned(NowItemRef item, String action) async {
     final (title, body, ok) = switch (action) {
       'resolve' when item.repeating => (
-        '定例をやめる',
-        'この定例を終わらせて、一覧から外します。今回の分だけを片付けるときは「今回を完了」を使ってください。',
-        '定例をやめる',
+        '繰り返しをやめる',
+        'この繰り返しを終わらせて、一覧から外します。今回の分だけを片付けるときは「今回を完了」を使ってください。',
+        '繰り返しをやめる',
       ),
       'resolve' => ('完了にする', 'この行を完了にして、一覧から外します。', '完了にする'),
       'exclude' when item.action => (
-        '却下する',
-        'この行動はやらないものとして、一覧から外します。',
-        '却下する',
+        'もうやらない',
+        item.repeating
+            ? HubItemActions.dropRepeating
+            : 'この行を、やらないものとして一覧から外します。完了には数えません。',
+        'もうやらない',
       ),
-      'exclude' => ('却下する', 'この行はやらないものとして、一覧から外します。メモは残ります。', '却下する'),
+      'exclude' => ('やらない', 'この行を、やらないものとして一覧から外します。メモは残ります。', 'やらない'),
       _ => ('元に戻す', 'この行を一覧へ戻します。', '戻す'),
     };
-    // 完了は、プロジェクトの次の一手と同じく1回で送る（設定で確認を戻せる）。定例をやめるときは、いつも確かめる。
-    if ((action != 'resolve' || item.repeating || c.confirmComplete) &&
-        !await confirmAction(title, '${item.display}\n\n$body', ok)) {
+    // 完了と「もうやらない」は、プロジェクトの次の一手と同じく1回で送る（設定で、先に確かめるようにもできる）。
+    // 繰り返しを終わらせるときと元に戻すときは、いつも確かめる。
+    if ((action == 'reopen' || item.repeating || c.confirmComplete) &&
+        !await confirmAction(title, '${item.shown}\n\n$body', ok)) {
       return;
     }
     if (!mounted) return;
@@ -111,9 +114,9 @@ extension HubUnassigned on HubViewState {
     ),
   );
 
-  /// 週次レビューの「プロジェクト未定」。プロジェクトを決めずに本人が追加した行動を先に、
+  /// 週次レビューの「プロジェクト未定」。プロジェクトを決めずに自分で足したやることを先に、
   /// どのプロジェクトにも結び付いていないメモの、AIによるタスクの分類と次の一手の提案を新しい順に並べる。
-  /// 本体が対応していれば、行ごとに今日やる・完了・却下・「やることに確定」ができる。
+  /// 本体が対応していれば、行ごとに今日やる・完了・やらない・「やることにする」ができる。
   List<Widget> unassignedGroup() {
     final own = repo.unassignedOwnActions, memos = repo.unassignedMemos,
         listed = memos.take(unassignedShown).toList(),
@@ -123,7 +126,7 @@ extension HubUnassigned on HubViewState {
         pending = repo.unassignedPendingActions,
         total = repo.unassignedActionCount,
         counts = [
-          if (total > 0) '行動$total件',
+          if (total > 0) 'やること$total件',
           if (repo.unassignedTotal > 0) 'メモ${repo.unassignedTotal}件',
         ];
     return [
@@ -141,8 +144,8 @@ extension HubUnassigned on HubViewState {
       if (listed.isNotEmpty || rest > 0) ...[
         Text(
           actionable
-              ? 'どのプロジェクトにも属さないメモから、AIがタスクと見た行と提案です（未検証）。自分でやると決めたら「やることに確定」、今日手を付けるなら「今日やる」、やらないなら「却下」で一覧から外せます。'
-              : 'どのプロジェクトにも属さないメモから、AIがタスクと見た行と提案です（未検証）。メモがプロジェクトに結び付くと、そのプロジェクトへ移ります。',
+              ? 'どのプロジェクトにも属さないメモから、AIが拾ったやることの候補です。自分でやると決めたら「やることにする」、今日手を付けるなら「今日やる」、やらないなら「やらない」で一覧から外せます。'
+              : 'どのプロジェクトにも属さないメモから、AIが拾ったやることの候補です。メモがプロジェクトに結び付くと、そのプロジェクトへ移ります。',
           style: Theme.of(context).textTheme.bodySmall,
         ),
         const SizedBox(height: 8),
@@ -178,7 +181,7 @@ extension HubUnassigned on HubViewState {
           key: const Key('unassigned-closed'),
           tilePadding: EdgeInsets.zero,
           title: Text(
-            '完了・却下した行（${closed.length}件）',
+            '片付けた行（${closed.length}件）',
             style: const TextStyle(fontSize: 14),
           ),
           children: [for (final item in closed) closedUnassignedRow(item)],
@@ -212,7 +215,7 @@ extension HubUnassigned on HubViewState {
     if (repo.takenOver(item.inputId, item.text)) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Text('やることに確定しました（反映待ち）', style: noteStyle(context)),
+        child: Text('やることにしました（反映待ち）', style: noteStyle(context)),
       );
     }
     return unassignedItemActions(item, takeOver: true);
@@ -232,7 +235,7 @@ extension HubUnassigned on HubViewState {
     );
   }
 
-  /// プロジェクト未定の項目の操作（今日やる・完了・却下）。[takeOver]ならAIの行を「やることに確定」する操作も出す。
+  /// プロジェクト未定の項目の操作（今日やる・完了・却下）。[takeOver]ならAIの行の「やることにする」も出す。
   /// 本人が追加した行動には、対応した本体のとき、期日・手間の目安・定例の回の操作も「…」に出す。
   Widget unassignedItemActions(
     NowItemRef item, {
@@ -256,7 +259,7 @@ extension HubUnassigned on HubViewState {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           todayToggle(unassignedScope, item.key),
-          // 定例の行動は、今の回を完了にする（行動は残る）。定例をやめるときは「定例をやめる」。
+          // 定例の行動は、今の回を完了にする（行動は残る）。ぜんぶ終わらせるときは「繰り返しをやめる」。
           if (o.rounds)
             TextButton.icon(
               key: Key('unassigned-round-done-$tag'),
@@ -270,13 +273,13 @@ extension HubUnassigned on HubViewState {
             key: Key('unassigned-resolve-$tag'),
             onPressed: busy ? null : () => reportUnassigned(item, 'resolve'),
             icon: const Icon(Icons.check_circle_outline, size: 15),
-            label: Text(item.repeating ? '定例をやめる' : '完了'),
+            label: Text(item.repeating ? '繰り返しをやめる' : '完了'),
           ),
           TextButton.icon(
             key: Key('unassigned-reject-$tag'),
             onPressed: busy ? null : () => reportUnassigned(item, 'exclude'),
             icon: const Icon(Icons.close, size: 15),
-            label: const Text('却下'),
+            label: Text(item.action ? 'もうやらない' : 'やらない'),
           ),
           if (o.scheduling && o.records)
             Text('期日を依頼済み（反映待ち）', style: noteStyle(context)),
@@ -291,7 +294,7 @@ extension HubUnassigned on HubViewState {
           if (o.steps && !o.stepsPending)
             ?stepButton(unassignedScope, item, 'unassigned-$tag'),
           if (o.waitPending && o.records)
-            Text('連絡待ちを依頼済み（反映待ち）', style: noteStyle(context)),
+            Text('返事待ちを依頼済み（反映待ち）', style: noteStyle(context)),
           if (o.somedayPending && o.records)
             Text('「いつかやる」を依頼済み（反映待ち）', style: noteStyle(context)),
           if (o.progressPending && o.records)
@@ -312,7 +315,7 @@ extension HubUnassigned on HubViewState {
                       unassigned: true,
                     ),
               icon: const Icon(Icons.person_add_alt, size: 15),
-              label: const Text('やることに確定'),
+              label: const Text('やることにする'),
             ),
           // 印と経緯をまとめて見る（詳細画面の中では出さない）。
           if (detail) itemDetailButton(unassignedScope, item, tag),
@@ -373,7 +376,7 @@ extension HubUnassigned on HubViewState {
             !progressPending &&
             !somedayPending,
             // 行を、新しいプロジェクトの最初の次の一手にする（プロジェクトの作成と一緒に引き継ぐ）。対応した本体にだけ出す。
-            // 本人の行動は移せるとき、AIの行は「やることに確定」できるときに出す。
+            // 本人の行動は移せるとき、AIの行は「やることにする」を選べるときに出す。
             creatable =
             !item.resolved &&
             item.section == 'next' &&
@@ -438,7 +441,7 @@ extension HubUnassigned on HubViewState {
           ItemOp.newProject,
           key: Key('unassigned-new-project-$tag'),
           enabled: !c.composing,
-          run: () => newProjectFrom(unassignedScope, item),
+          run: () => newProjectFrom(item),
           label: '新しいプロジェクトにする',
         ),
       ...sharedItemActions(unassignedScope, 'プロジェクト未定', item, (
@@ -498,7 +501,7 @@ extension HubUnassigned on HubViewState {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          item.display,
+          item.shown,
           style: const TextStyle(
             fontSize: 15,
             fontWeight: FontWeight.w500,
@@ -536,12 +539,12 @@ extension HubUnassigned on HubViewState {
     key: Key('unassigned-closed-${item.key.substring(0, 12)}'),
     dense: true,
     contentPadding: EdgeInsets.zero,
-    title: Text(item.display, maxLines: 2, overflow: TextOverflow.ellipsis),
+    title: Text(item.shown, maxLines: 2, overflow: TextOverflow.ellipsis),
     // 完了にした行へまとめたままの行（完了より前のメモの行）も、ここから分けられる。
     subtitle: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(item.excluded ? '却下' : '完了'),
+        Text(item.excluded ? 'やらない' : '完了'),
         foldLine(unassignedScope, repo.foldsInto(unassignedScope, item.key)),
       ],
     ),
@@ -565,7 +568,7 @@ extension HubUnassigned on HubViewState {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '${hubToday(memo.at)} · ${memo.ownWords ? '本人のメモ' : 'AIの要約・未検証'}${memo.task ? ' · AIがタスクと分類' : ''}',
+            '${hubToday(memo.at)} · ${memo.ownWords ? '自分のメモ' : 'AIのまとめ'}${memo.task ? ' · AIがやることと分類' : ''}',
             style: theme.textTheme.bodySmall,
           ),
           const SizedBox(height: 2),
@@ -597,7 +600,7 @@ extension HubUnassigned on HubViewState {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'AI提案: $suggestion',
+                    'AIの候補: $suggestion',
                     style: const TextStyle(height: 1.6),
                   ),
                   if (actionable &&

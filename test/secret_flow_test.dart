@@ -11,6 +11,7 @@ import 'package:context_hub_client/ui/app.dart';
 import 'fixtures.dart';
 import 'guided_test.dart'
     show FakeModel, MemorySecrets, q, question, recordSummary;
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 
 const key = 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123';
@@ -212,7 +213,7 @@ void main() {
 
     testWidgets('質問に答えてまとめるの保存でも、自分の言葉に紛れた値を知らせて伏せ字にできる', (tester) async {
       await openApp(tester);
-      await tapKey(tester, 'open-guided');
+      await openGuided(tester);
       await tester.enterText(find.byKey(const Key('guided-seed')), '今日の作業');
       model.replies.addAll([
         question('何をしましたか？', ['読取を直した', '画面を作った']),

@@ -1,6 +1,6 @@
 part of '../capture_service.dart';
 
-/// 候補の採用・却下・適用停止、方針の「まだ有効」、今週の気づきへの反応、アイデアを束ねる・別の話にする、作業記録の下書きの見送り。
+/// 候補を決めたこと（方針にする・外すなど）、方針を使うのをやめる・「まだ有効」、今週の気づきへの反応、アイデアを束ねる・別の話にする、作業記録の下書きの見送り。
 extension CaptureServiceReviews on CaptureService {
   /// 候補の採用・却下を依頼する。[covers]は、同じ対象を指す案として同じ判断にまとめるプロジェクト案
   /// （本人が確認の画面で内容を見たもの）。本体が同じ組の確認待ちの案かを検証する。
@@ -36,7 +36,7 @@ extension CaptureServiceReviews on CaptureService {
       throw const FormatException('まとめて判断する案を確認してください。');
     }
     if (!project && action == 'approve' && target == null) {
-      throw const FormatException('採用先を選択してください。');
+      throw const FormatException('使う場所を選んでください。');
     }
     if (!RegExp(
           project
@@ -80,7 +80,7 @@ extension CaptureServiceReviews on CaptureService {
         !RegExp(r'^CAN-[0-9A-HJKMNP-TV-Z]{26}$').hasMatch(candidate.id) ||
         targetHash is! String ||
         !RegExp(r'^[a-f0-9]{64}$').hasMatch(targetHash)) {
-      throw const FormatException('適用停止の対象を再確認してください。');
+      throw const FormatException('使うのをやめる方針を確かめてください。');
     }
     final fields = <String, dynamic>{
       'operation': 'knowledge-retire',

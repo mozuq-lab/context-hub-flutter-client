@@ -113,6 +113,24 @@ extension ReviewRepositoryGroups on ReviewRepository {
     return null;
   }
 
+  /// 画面に見せている[id]の候補の中身（まとめている案・候補を含む）。答える前と送る直前で比べ、違えば送らずに見直してもらう。
+  /// 関係のないメモが届いただけでは変わらない。候補がなければnull。
+  String? shownAs(String id) {
+    final item = byId(id);
+    if (item == null) return null;
+    return jsonEncode([
+      for (final i in [item, ...groupMembers(item), ...policyMembers(item)])
+        [
+          i.id,
+          i.candidateHash,
+          i.status,
+          i.similarProjects,
+          for (final path in i.dependencies.keys.toList()..sort())
+            [path, i.dependencies[path]],
+        ],
+    ]);
+  }
+
   /// [among]のうち、[other]と名前か別名が同じ案。
   List<ReviewCandidate> sameNamed(
     ReviewCandidate other,

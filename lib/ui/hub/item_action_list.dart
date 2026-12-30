@@ -98,11 +98,11 @@ extension HubItemActionList on HubViewState {
       if (can.wait)
         action(
           ItemOp.wait,
-          item.waiting ? '連絡待ちを変える' : '連絡待ちにする',
+          item.waiting ? '返事待ちを変える' : '返事待ちにする',
           () => waitItem(scope, item),
         ),
       if (can.unwait)
-        action(ItemOp.unwait, '連絡待ちを外す', () => unwaitItem(scope, item)),
+        action(ItemOp.unwait, '返事待ちを外す', () => unwaitItem(scope, item)),
       if (can.someday)
         action(
           ItemOp.someday,
@@ -121,7 +121,7 @@ extension HubItemActionList on HubViewState {
           repo.roundKeepRequestIdFor(item.key) == null)
         action(
           ItemOp.roundKeep,
-          '続いていない定例をそのままにする',
+          '続いていない繰り返しをそのままにする',
           () => keepRound(scope, item),
         ),
       // 本人が付けた期日だけを、端末のカレンダーの予定作成画面へ渡す。保存するかはカレンダーで本人が決める。
@@ -257,7 +257,7 @@ extension HubItemActionList on HubViewState {
         controller: c,
         read: () => switch (itemActionsOf(scope, key)) {
           final now? => (
-            title: now.item.display,
+            title: now.item.shown,
             actions: now.actions,
             pending: repo.pendingFor(now.item),
             valueOf: (op) => itemOpValue(scope, now.item, op),

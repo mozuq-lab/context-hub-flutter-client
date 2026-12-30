@@ -56,7 +56,7 @@ class BackupStatus {
   int? ageDays(DateTime now) =>
       restorePoint == null ? null : _days(restorePoint!.archiveCreatedAt, now);
 
-  /// ホームに出す1行。復元できた確認がなければnull。
+  /// 設定に出す1行。復元できた確認がなければnull。
   String? line(DateTime now) {
     final point = restorePoint;
     if (point == null) return null;
@@ -72,9 +72,9 @@ class BackupStatus {
     if (last == null) return const [];
     return [
       if (!last.ok)
-        '最後の確認でバックアップ（${last.archive}）から復元できませんでした（${last.issueCount}件の問題）。Mac miniで`ctx backup status`の内容を確かめ、バックアップを取り直してください。',
+        '最後の確認でバックアップ（${last.archive}）から復元できませんでした（${last.issueCount}件の問題）。Mac miniで「ctx backup status」の内容を確かめ、バックアップを取り直してください。',
       if (point != null && ageDays(now)! > last.maxAgeDays)
-        '確かめた復元点が${ageDays(now)}日前のバックアップです（目安は${last.maxAgeDays}日以内）。バックアップが続いているかを確認し、Mac miniで`ctx backup verify`を実行してください。',
+        '確かめた復元点が${ageDays(now)}日前のバックアップです（目安は${last.maxAgeDays}日以内）。バックアップが続いているかを確認し、Mac miniで「ctx backup verify」を実行してください。',
     ];
   }
 }
@@ -106,6 +106,10 @@ class IntakeStatus {
   /// 印や日付だけの依頼は、同じ操作をやり直せる。
   final bool written;
   String state, detail;
+
+  /// 断られたのではなく、途中で止まった依頼か（[state]は`rejected`のまま）。Mac miniが動くたびに続きから試すので、この端末からは
+  /// 片付けられない。
+  bool retrying = false;
   IntakeStatus({
     required this.id,
     required this.path,
@@ -116,6 +120,26 @@ class IntakeStatus {
     this.state = 'waiting',
     this.detail = '',
   });
+}
+
+/// 受け付けられなかった、ふつうのメモか資料（「メモを書く」の画面で書き直せるもの）。続き・項目についてのメモ・問いへの答え・編集・足した
+/// やることは、元の画面から書き直してもらう。
+class RefusedMemo {
+  const RefusedMemo({
+    required this.requestId,
+    required this.text,
+    this.project,
+    this.happenedOn,
+    this.reference = false,
+    this.referenceTitle,
+    this.fileName,
+  });
+  final String requestId, text;
+
+  /// 選んでいたプロジェクト・いつのことか・資料の名前・添えていたファイルの名前（選んでいなければnull）。
+  /// 日付を選んでいないメモを、書いた日より後に書き直すときは、書いた日のこととする（送り直した日のことにしない）。
+  final String? project, happenedOn, referenceTitle, fileName;
+  final bool reference;
 }
 
 /// 手で書き換えたため更新が止まったNOW。本体の`conflict-resolve`で生成版に戻せる。

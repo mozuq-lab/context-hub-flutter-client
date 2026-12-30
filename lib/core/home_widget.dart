@@ -56,14 +56,15 @@ const homeWidgetMaxBytes = 4096;
 /// 件数は「次の一手」の画面の見出しと同じにする。行は、期日が近い項目を先に並べ、いま手を付けられないもの
 /// （見直す日まで休ませている項目・次の回を待っている定例・片付ける報告を送った項目）は出さない。
 /// 本人が[focus]（今日の3つ）に選んだ項目は、期日の近い項目よりも先に並べる。
+/// [confirm]は、「確認」の画面で1件ずつ答えるものの数。
 Map<String, Object?> homeWidgetContent(
   HubRepository repo, {
+  required int confirm,
   HomeWidgetSettings settings = const HomeWidgetSettings(),
   DateTime? now,
   TodayFocus focus = const TodayFocus(),
 }) {
   final active = repo.actionableProjects;
-  final review = repo.review.pendingRows.length;
   final scoped = settings.projectId != null;
   final chosen = scoped
       ? active.where((p) => p.id == settings.projectId).firstOrNull
@@ -173,7 +174,12 @@ Map<String, Object?> homeWidgetContent(
   // ロック画面にも出るため、本体の設定で足した規則も当てる。規則を確かめられないときは本文を出さない。
   final policy = repo.secretPolicy;
   String line(String title, String text) {
-    final flat = policy.redact(text).replaceAll(RegExp(r'\s+'), ' ').trim();
+    // 自分で足したことを示す「本人が追加: 」は、画面と同じく付けない。
+    final own = [actionLabel, questionLabel].where(text.startsWith).firstOrNull,
+        flat = policy
+            .redact(text.substring(own?.length ?? 0))
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
     final body = flat.length > homeWidgetLineChars
         ? '${clip(flat, homeWidgetLineChars)}…'
         : flat;
@@ -189,8 +195,8 @@ Map<String, Object?> homeWidgetContent(
         ? clip(known.title, 24)
         : '選んだプロジェクト',
     'counts': scoped && chosen == null
-        ? '進行中ではありません · 確認待ち $review件'
-        : '次の一手 $count件 · 確認待ち $review件',
+        ? '進行中ではありません · 確認 $confirm件'
+        : '次の一手 $count件 · 確認 $confirm件',
     'lines': settings.showText && policy.usable
         ? [
             for (final (_, title, e) in listed.take(homeWidgetMaxLines))

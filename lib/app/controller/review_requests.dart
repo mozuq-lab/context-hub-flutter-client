@@ -1,12 +1,21 @@
 part of '../controller.dart';
 
+/// 見せた後で候補が変わっていたときに、送らずに出す案内。
+const _changedCandidate = '見ている間に、候補か根拠のメモが変わりました。確かめてから、もう一度選んでください。';
+
 /// 候補（プロジェクト案・知識・方針）の採用・却下・まとめて却下と、採用した方針の「まだ有効」。
 extension HubControllerReviewRequests on HubController {
+  /// 候補[id]への答えを用意する。読み直して、見せた中身のままでなければ断る。
+  ///
+  /// [seen]は、答えを押した行に見せていた中身（[ReviewRepositoryGroups.shownAs]）。押したときに読み直しの途中だと、終わるのを待つ間に
+  /// 開いている一覧が新しくなるので、行を描いたときのものを渡す。渡さなければ、いま開いている一覧の中身と比べる
+  /// （用意した後に、確かめる画面で中身を見せるとき）。
   Future<ReviewConfirmation> prepareReview(
     String id, {
     AdoptionTarget? target,
     bool retiring = false,
     Set<String> exclude = const {},
+    String? seen,
   }) async {
     final vaultTarget = location, old = repository, epoch = _epoch;
     if (vaultTarget == null ||
@@ -15,23 +24,24 @@ extension HubControllerReviewRequests on HubController {
         saving ||
         error != null ||
         captureWarning != null) {
-      throw StateError('保存先と候補を先に再読込してください。');
+      throw StateError('先にVaultを読み直してください。');
     }
     final fresh = await _readAll(vaultTarget);
     if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
     repository = HubRepository(fresh);
     _changed();
-    final candidate = review?.byId(id);
-    if (old.snapshot.fingerprint != fresh.fingerprint ||
-        candidate == null ||
+    final candidate = review?.byId(id), shown = review?.shownAs(id);
+    if (candidate == null ||
+        shown == null ||
+        (seen ?? old.review.shownAs(id)) != shown ||
         !(retiring ? candidate.retirable : candidate.rejectable)) {
-      throw StateError('候補または根拠が変更されています。表示を確認してから操作してください。');
+      throw StateError(_changedCandidate);
     }
     if ((retiring
             ? review!.retirementRequestIdFor(id)
             : review!.requestIdFor(id)) !=
         null) {
-      throw StateError('この候補の依頼は保存済みです。保存と反映を確認してください。');
+      throw StateError('この候補の依頼は保存済みです。「反映待ち」で確かめてください。');
     }
     if (target != null && !retiring) review!.validateTarget(target);
     // まとめて判断する案。本人が外した案（[exclude]）は含めず、確認待ちに残す。
@@ -44,7 +54,7 @@ extension HubControllerReviewRequests on HubController {
     _refuseBlockedGroup(candidate, covers);
     return ReviewConfirmation(
       candidate,
-      fresh.fingerprint,
+      shown,
       vaultTarget.identity,
       epoch,
       target: target,
@@ -62,7 +72,7 @@ extension HubControllerReviewRequests on HubController {
     final blocker = review!.groupBlocker(candidate, covers);
     if (blocker != null) {
       throw StateError(
-        '「${blocker.title}」の採用が反映されるまで、名前か別名が同じ案を含むまとめた判断は依頼できません。同期後に確認するか、その案を外して判断してください。',
+        '「${blocker.title}」をプロジェクトにする依頼が反映されるまで、名前か別名が同じ案は、まとめて決められません。同期後に確かめるか、その案を外して決めてください。',
       );
     }
   }
@@ -92,8 +102,8 @@ extension HubControllerReviewRequests on HubController {
       repository = HubRepository(fresh);
       _changed();
       final candidate = review?.byId(ticket.candidate.id);
-      if (fresh.fingerprint != ticket.fingerprint ||
-          candidate == null ||
+      if (candidate == null ||
+          review!.shownAs(candidate.id) != ticket.shown ||
           !(ticket.retiring
               ? candidate.retirable
               : action == 'reject'
@@ -104,7 +114,7 @@ extension HubControllerReviewRequests on HubController {
                   ? review!.retirementRequestIdFor(candidate.id)
                   : review!.requestIdFor(candidate.id)) !=
               null) {
-        throw StateError('確認中に候補・根拠・受け取り状況が変わりました。再読込して確認してください。');
+        throw StateError(_changedCandidate);
       }
       if (ticket.retiring != (action == 'retire')) {
         throw const FormatException('確認と操作が一致しません。');
@@ -122,7 +132,7 @@ extension HubControllerReviewRequests on HubController {
         for (final shown in ticket.covers) {
           final member = members[shown.id];
           if (member == null || member.candidateHash != shown.candidateHash) {
-            throw StateError('確認中に候補・根拠・受け取り状況が変わりました。再読込して確認してください。');
+            throw StateError(_changedCandidate);
           }
           covers.add(member);
         }
@@ -134,7 +144,7 @@ extension HubControllerReviewRequests on HubController {
         final waiting = review!.approveBlocker(candidate);
         if (waiting != null) {
           throw StateError(
-            '「${waiting.title}」をまとめた判断が反映されるまで、名前か別名が同じこの案の採用は依頼できません。同期後に確認してください。',
+            '「${waiting.title}」をまとめて決めた依頼が反映されるまで、名前か別名が同じこの案はプロジェクトにできません。同期後に確かめてください。',
           );
         }
       }
@@ -150,15 +160,17 @@ extension HubControllerReviewRequests on HubController {
         () => const Uuid().v4(),
       );
       final service = ReviewService(access, target);
-      return ticket.retiring
-          ? await service.retire(operation, candidate)
-          : await service.submit(
-              operation,
-              candidate,
-              action,
-              target: ticket.target,
-              covers: covers,
-            );
+      return _collect(
+        ticket.retiring
+            ? await service.retire(operation, candidate)
+            : await service.submit(
+                operation,
+                candidate,
+                action,
+                target: ticket.target,
+                covers: covers,
+              ),
+      );
     } finally {
       saving = false;
       if (!_disposed) await reload();
@@ -166,13 +178,43 @@ extension HubControllerReviewRequests on HubController {
     }
   }
 
-  /// 確認待ちの方針・好み・知識の候補を、まとめて却下する。1件ずつの却下と同じ依頼を、候補ごとに保存する。
-  ///
-  /// [shown]は、確認の画面で本人に見せて却下すると決めた候補。見せた後に内容が変わった候補・判断できなくなった候補・
-  /// 依頼を保存済みの候補は飛ばす（[BulkRejectResult.skipped]）。保存を確かめられない依頼が出たら、そこで止める。
-  /// 1件を保存できなくても、残りの候補の依頼は続ける（[BulkRejectResult.failed]）。保存済みの件数を必ず返す。
-  Future<BulkRejectResult> rejectReviewCandidates(
+  /// 確認待ちの方針・好み・知識の候補を、まとめて外す（却下）。1件ずつの判断と同じ依頼を、候補ごとに保存する。
+  Future<BulkReviewResult> rejectReviewCandidates(
     List<ReviewCandidate> shown,
+  ) => _decideCandidates([
+    for (final item in shown) (item: item, target: null, folded: const []),
+  ]);
+
+  /// 確認待ちの候補を、まとめて方針にする（採用）。候補ごとに、本人の選んだ使う場所を渡す。
+  /// ほぼ同じ内容として候補にまとめられていたものは、1件ずつの判断と同じく、方針にした後に外す。
+  /// [seen]は、選んだときに見せていた一覧。見せた後に加わった候補を外さないよう、外すものはこの一覧から引く。
+  Future<BulkReviewResult> approveReviewCandidates(
+    List<(ReviewCandidate, AdoptionTarget)> chosen, {
+    ReviewRepository? seen,
+  }) => _decideCandidates([
+    for (final (item, target) in chosen)
+      (
+        item: item,
+        target: target,
+        folded:
+            (seen ?? review)?.policyMembers(item) ?? const <ReviewCandidate>[],
+      ),
+  ]);
+
+  /// 候補をまとめて判断する。[target]（使う場所）があれば方針にし、なければ外す。
+  ///
+  /// 渡すのは、画面で本人に見せて決めた候補。見せた後に内容が変わった候補・判断できなくなった候補・依頼を保存済みの候補は飛ばす
+  /// （[BulkReviewResult.skipped]）。保存を確かめられない依頼が出たら、そこで止める。1件を保存できなくても、残りの候補の依頼は
+  /// 続ける（[BulkReviewResult.failed]）。保存済みの件数を必ず返す。
+  Future<BulkReviewResult> _decideCandidates(
+    List<
+      ({
+        ReviewCandidate item,
+        AdoptionTarget? target,
+        List<ReviewCandidate> folded,
+      })
+    >
+    shown,
   ) async {
     final target = location, epoch = _epoch;
     if (target == null ||
@@ -182,12 +224,13 @@ extension HubControllerReviewRequests on HubController {
         saving ||
         captureWarning != null ||
         error != null) {
-      throw StateError('保存先と候補を先に再読込してください。');
+      throw StateError('先にVaultを読み直してください。');
     }
     saving = true;
     _changed();
     var saved = 0, skipped = 0, failed = 0, unknown = false;
     String? problem;
+    final sent = <String, CaptureResult>{};
     try {
       final fresh = await _readAll(target);
       if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
@@ -195,11 +238,13 @@ extension HubControllerReviewRequests on HubController {
       _changed();
       // 保存を確かめられていない操作が残っている間は、新しい依頼を重ねない（ほかの依頼と同じ）。
       if (pending.isNotEmpty) {
-        throw StateError('保存確認待ちの操作があります。保存と反映で確認してから依頼してください。');
+        throw StateError('保存できたか確かめていない操作があります。「反映待ち」で確かめてから依頼してください。');
       }
       final service = ReviewService(access, target), seen = <String>{};
-      for (final item in shown) {
-        if (!seen.add(item.id)) continue;
+
+      /// 1件の判断を依頼する。保存できたらtrue。
+      Future<bool> decide(ReviewCandidate item, AdoptionTarget? place) async {
+        if (!seen.add(item.id)) return false;
         final candidate = review?.byId(item.id);
         if (candidate == null ||
             candidate.kind == 'project' ||
@@ -207,9 +252,9 @@ extension HubControllerReviewRequests on HubController {
             candidate.candidateHash != item.candidateHash ||
             review!.requestIdFor(candidate.id) != null) {
           skipped++;
-          continue;
+          return false;
         }
-        // 1件ずつの却下と同じ操作のキーにする（同じ内容の依頼を二重に保存しない）。
+        // 1件ずつの判断と同じ操作のキーにする（同じ内容の依頼を二重に保存しない）。
         final refused = review!.failedRequestIdsFor(candidate.id);
         final key =
             '${target.identity}/${candidate.id}/${candidate.candidateHash}${refused.isEmpty ? '' : '/after/${refused.join('+')}'}';
@@ -218,29 +263,49 @@ extension HubControllerReviewRequests on HubController {
           () => const Uuid().v4(),
         );
         try {
-          final result = await service.submit(operation, candidate, 'reject');
+          if (place != null) review!.validateTarget(place);
+          final result = await service.submit(
+            operation,
+            candidate,
+            place == null ? 'reject' : 'approve',
+            target: place,
+          );
           if (!result.saved) {
             unknown = true;
-            break;
+            return false;
           }
           _reviewOperations.remove(key);
-          saved++;
+          sent[candidate.id] = _collect(result);
+          return true;
         } catch (e) {
           // 1件を保存できなくても、保存済みの件数を伝えられるように、残りの候補を続ける。
           failed++;
           problem ??= HubController.message(e);
-        }
-        if (epoch != _epoch || _disposed) {
-          problem ??= 'Vaultが切り替わりました。';
-          break;
+          return false;
+        } finally {
+          if (epoch != _epoch || _disposed) {
+            problem ??= 'Vaultが切り替わりました。';
+          }
         }
       }
-      return BulkRejectResult(
+
+      bool stopped() => unknown || epoch != _epoch || _disposed;
+      for (final (:item, target: place, :folded) in shown) {
+        if (stopped()) break;
+        if (!await decide(item, place)) continue;
+        saved++;
+        for (final member in folded) {
+          if (stopped()) break;
+          await decide(member, null);
+        }
+      }
+      return BulkReviewResult(
         saved: saved,
         skipped: skipped,
         unknown: unknown,
         failed: failed,
         problem: problem,
+        sent: sent,
       );
     } finally {
       saving = false;
@@ -283,7 +348,7 @@ extension HubControllerReviewRequests on HubController {
       }
       if (review!.policyKeepRequestIdFor(candidateId) != null ||
           review!.retirementRequestIdFor(candidateId) != null) {
-        throw StateError('この方針の依頼は保存済みです。保存と反映を確認してください。');
+        throw StateError('この方針の依頼は保存済みです。「反映待ち」で確かめてください。');
       }
       // 確かめた内容と、前回確かめた日時を含める。保存結果が不明なまま押し直しても同じ操作として1回だけ保存する。
       final key =
@@ -292,7 +357,9 @@ extension HubControllerReviewRequests on HubController {
         key,
         () => const Uuid().v4(),
       );
-      return await ReviewService(access, target).keep(operation, candidate);
+      return _collect(
+        await ReviewService(access, target).keep(operation, candidate),
+      );
     } finally {
       saving = false;
       if (!_disposed) await reload();

@@ -12,6 +12,7 @@ import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 
 import 'capture_test.dart' show TempAccess, location;
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 import 'project_definition_test.dart' show openProjectMore;
@@ -159,7 +160,7 @@ void main() {
       );
       expect(
         waiting.intake.firstWhere((i) => i.id == saved.requestId).title,
-        '呼び名・キーワード・望む結果の変更依頼: AI Context Hub',
+        '呼び名・キーワード・「どうなったら終わりか」の変更依頼: AI Context Hub',
       );
       final (synced, registry) = await accept(access, saved.requestId, files);
       expect(synced.warnings, isEmpty);
@@ -262,7 +263,7 @@ void main() {
     await tester.tap(submit);
     await tester.pumpAndSettle();
     expect(
-      find.text('呼び名・キーワード・望む結果の変更を依頼しました。Mac miniで処理されると反映されます。'),
+      find.text('呼び名・キーワード・「どうなったら終わりか」の変更を依頼しました。Mac miniで処理されると反映されます。'),
       findsOneWidget,
     );
     final meta = parseMarkdown(access.requests.values.single).meta;
@@ -290,7 +291,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('project-status-done')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('これを満たしたかを確かめてから完了にしてください'), findsOneWidget);
+    expect(find.textContaining('これを満たしたかを確かめてから終わりにしてください'), findsOneWidget);
     expect(find.textContaining('再開に迷わない'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
@@ -310,7 +311,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('new-project')));
+    await openPage(tester, 'projects');
+    await tapShown(tester, find.byKey(const Key('new-project')));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('project-create-title')),
@@ -388,7 +390,7 @@ void main() {
     await tester.tap(find.byKey(const Key('project-definition')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('definition-outcome')), findsNothing);
-    await tester.tap(find.text('キャンセル'));
+    await tester.tap(find.text('やめる'));
     await tester.pumpAndSettle();
 
     // 画面を通さない依頼も、望む結果を含めば保存しない。

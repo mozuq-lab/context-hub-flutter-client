@@ -92,7 +92,7 @@ class _ContextsDialogState extends State<ContextsDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              widget.item.display,
+              widget.item.shown,
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 12),
@@ -130,7 +130,7 @@ class _ContextsDialogState extends State<ContextsDialog> {
               ),
             ),
             Text(
-              '今いる場所や手元の道具でできる項目を「次の一手」で絞り込むための札です。いくつでも選べ、何も選ばなければ札を外します。Mac miniで処理されると現状に反映され、同じ本文の項目には新しい報告が届いても引き継がれます。',
+              '今いる場所や手元の道具でできる項目を「次の一手」で絞り込むための札です。$contextTagsMax個まで選べ、何も選ばなければ札を外します。Mac miniで処理されると現状に反映され、同じ本文の項目には新しい報告が届いても引き継がれます。',
               style: noteStyle(context),
             ),
           ],

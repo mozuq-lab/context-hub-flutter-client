@@ -60,7 +60,7 @@ class _AskPanelState extends State<AskPanel> {
         context,
         result.saved
             ? '問いを送りました。Mac miniの次のAI読み取りのときに答えを作り、同期で届きます。'
-            : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
       );
     } catch (e) {
       if (mounted) notice(context, HubController.message(e));
@@ -72,7 +72,7 @@ class _AskPanelState extends State<AskPanel> {
   void openInput(String inputId) {
     final record = c.repository?.inputRecord(inputId);
     if (record == null) {
-      notice(context, 'この記録はまだこの端末に届いていません。同期後に再読込してください。');
+      notice(context, 'この記録はまだこの端末に届いていません。同期の後に読み直してください。');
       return;
     }
     widget.onRecord(record.id);
@@ -234,7 +234,7 @@ class _AskPanelState extends State<AskPanel> {
           const Padding(
             padding: EdgeInsets.only(bottom: 16),
             child: Text(
-              '今は「記録に聞く」を使えません。Mac miniの本体が古いか、この機能がオフになっています。Mac miniで本体を更新するか、オンにしてください。これまでの問いと答えは下にあります。',
+              '今は「AIに聞く」を使えません。Mac miniの本体が古いか、この機能がオフになっています。Mac miniで本体を更新するか、オンにしてください。これまでの問いと答えは下にあります。',
               key: Key('ask-unavailable'),
             ),
           )
@@ -292,7 +292,7 @@ class _AskPanelState extends State<AskPanel> {
           ),
           const SizedBox(height: 8),
           Text(
-            '問いを保存し、Mac miniが次のAI読み取りのときに、メモと作業要約（訂正があれば最新の訂正）だけを根拠に答えます。答えはメモにはなりません。',
+            '問いを保存し、Mac miniが次のAI読み取りのときに、メモとAIの作業の記録（訂正があれば最新の訂正）だけを根拠に答えます。答えはメモにはなりません。',
             style: noteStyle(context),
           ),
           const SizedBox(height: 20),

@@ -31,9 +31,9 @@ extension _HubShellSettings on _HubShellState {
         SwitchListTile(
           key: const Key('confirm-complete'),
           secondary: const Icon(Icons.check_circle_outline),
-          title: const Text('完了の前に確認する'),
+          title: const Text('完了などの前に確かめる'),
           subtitle: const Text(
-            'オフなら、次の一手と定例の回の完了、候補の「やらない」は1回で送ります。間違えたら、画面下の「取り消す」で戻せます',
+            'オンにすると、完了・やらない・返事待ちを外すときなどに、先に確かめます。オフなら1回で送り、間違えたら画面下の「取り消す」で戻せます',
           ),
           value: c.confirmComplete,
           onChanged: c.loading
@@ -45,7 +45,7 @@ extension _HubShellSettings on _HubShellState {
           key: const Key('home-widget-settings'),
           leading: const Icon(Icons.widgets_outlined),
           title: const Text('ウィジェットの表示'),
-          subtitle: const Text('ホーム画面のウィジェットに出す内容'),
+          subtitle: const Text('ホーム画面に置いたウィジェットに出す内容'),
           trailing: chevron,
           enabled: !c.loading,
           onTap: () => showHomeWidgetSettings(context, c),
@@ -54,7 +54,7 @@ extension _HubShellSettings on _HubShellState {
         ListTile(
           key: const Key('attention-settings'),
           leading: const Icon(Icons.notifications_none_outlined),
-          title: const Text('確認待ちの通知'),
+          title: const Text('確認することの通知'),
           subtitle: Text(c.attentionNotify ? 'オン' : 'オフ'),
           trailing: chevron,
           enabled: !c.loading,
@@ -101,8 +101,20 @@ extension _HubShellSettings on _HubShellState {
               ListTile(
                 leading: const Icon(Icons.folder_outlined),
                 title: Text(c.location?.name ?? '未選択'),
-                subtitle: const Text('手元のMarkdownを表示しています'),
+                subtitle: Text(
+                  has
+                      ? '${c.repository!.projects.length}プロジェクト · ${c.repository!.recentMemos.length}件のメモ · 読み込み: ${timeLabel(c.repository!.snapshot.loadedAt)}'
+                      : '手元のMarkdownを表示しています',
+                  key: const Key('vault-counts'),
+                ),
               ),
+              if (c.repository?.backup.line(DateTime.now()) case final line?)
+                ListTile(
+                  key: const Key('backup-line'),
+                  leading: const Icon(Icons.inventory_2_outlined),
+                  title: const Text('バックアップ'),
+                  subtitle: Text(line),
+                ),
               ListTile(
                 key: const Key('choose-vault'),
                 leading: const Icon(Icons.drive_folder_upload_outlined),

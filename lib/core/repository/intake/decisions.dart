@@ -1,8 +1,9 @@
 part of '../../repository.dart';
 
-// 候補（プロジェクト案・知識・方針）の採用・却下と、採用した方針の適用停止・「まだ有効」の確認。
+// 候補（プロジェクト案・知識・方針）の決めたこと（方針にする・外す、プロジェクトにする・作らない）と、
+// 決めた方針を使うのをやめる・「まだ有効」の確認。
 
-/// プロジェクト案・知識の候補の採用・却下。
+/// プロジェクト案・知識・方針の候補を決めたこと。
 final _decisionKind = _IntakeKind(
   const [
     'project-approve',
@@ -52,8 +53,16 @@ final _decisionKind = _IntakeKind(
     }
   },
   title: (repo, read) {
-    final m = read.m;
-    return '${(m['operation'] as String).endsWith('approve') ? '採用' : '却下'}依頼: ${m['candidate_id']}${m['cover_ids'] is List ? '（同じ対象の案${(m['cover_ids'] as List).length}件をまとめて判断）' : ''}';
+    final m = read.m,
+        operation = m['operation'] as String,
+        candidate = repo.review.byId(m['candidate_id'] as String);
+    final said = switch (operation) {
+      'project-approve' => 'プロジェクトにする',
+      'project-reject' => 'プロジェクトを作らない',
+      'knowledge-approve' => candidate?.kind == 'knowledge' ? '知識にする' : '方針にする',
+      _ => candidate?.kind == 'knowledge' ? '知識の候補から外す' : '方針の候補から外す',
+    };
+    return '$said: ${candidate?.title ?? m['candidate_id']}${m['cover_ids'] is List ? '（同じ対象の案${(m['cover_ids'] as List).length}件も一緒に）' : ''}';
   },
   accept: (repo, read, r, ack, input) {
     final m = read.m,
@@ -68,17 +77,23 @@ final _decisionKind = _IntakeKind(
     );
     final candidate = repo.review.byId(m['candidate_id'] as String);
     read.item.detail = candidate == null
-        ? 'Mac miniが受け取り済み。判断・反映結果の同期を待っています。'
+        ? 'Mac miniが受け取りました。反映の結果の同期を待っています。'
         : candidate.status == 'approved'
-        ? (candidate.reflected ? '承認済み・反映済み' : '承認済み・反映待ち')
+        ? (candidate.reflected ? '反映されました。' : 'Mac miniが受け取りました。反映を待っています。')
         : candidate.status == 'rejected'
-        ? '却下済み'
-        : 'Mac miniが受け取り済み。判断・反映結果を再同期してください。';
+        ? '候補から外しました。'
+        : 'Mac miniが受け取りました。反映の結果を、同期して確かめてください。';
   },
   words: _noWords,
 );
 
-/// 採用した方針の適用停止。
+/// 決めた方針の文（一覧の候補から引く。同期していなければ記録のID）。
+String _policyName(HubRepository repo, Object? id) =>
+    id is String && id.startsWith('KNW-')
+    ? repo.review.byId('CAN-${id.substring(4)}')?.title ?? id
+    : '$id';
+
+/// 決めた方針を使うのをやめる。
 final _knowledgeRetireKind = _IntakeKind(
   const ['knowledge-retire'],
   check: (repo, m, doc) => _require(
@@ -87,7 +102,7 @@ final _knowledgeRetireKind = _IntakeKind(
         RegExp(r'^KNW-[0-9A-HJKMNP-TV-Z]{26}$').hasMatch(m['target_id']) &&
         _isSha256(m['target_hash']),
   ),
-  title: (repo, read) => '適用停止依頼: ${read.m['target_id']}',
+  title: (repo, read) => '使うのをやめる: ${_policyName(repo, read.m['target_id'])}',
   accept: (repo, read, r, ack, input) {
     final m = read.m;
     _require(
@@ -96,12 +111,12 @@ final _knowledgeRetireKind = _IntakeKind(
               'KRET-${(m['target_id'] as String).substring(4)}' &&
           r['deduped'] is bool,
     );
-    read.item.detail = '適用停止をMac miniが受け取りました。本文と採用履歴は保持されます。';
+    read.item.detail = '使うのをやめたことを、Mac miniが受け取りました。本文と、決めたときの記録は残ります。';
   },
   words: _noWords,
 );
 
-/// 採用した方針を「まだ有効」と確かめた記録。
+/// 決めた方針を「まだ有効」と確かめた記録。
 final _policyKeepKind = _IntakeKind(
   const ['policy-keep'],
   check: (repo, m, doc) => _require(
@@ -110,7 +125,8 @@ final _policyKeepKind = _IntakeKind(
         RegExp(r'^KNW-[0-9A-HJKMNP-TV-Z]{26}$').hasMatch(m['knowledge_id']) &&
         _isSha256(m['knowledge_hash']),
   ),
-  title: (repo, read) => '方針を「まだ有効」と確かめた: ${read.m['knowledge_id']}',
+  title: (repo, read) =>
+      '方針を「まだ有効」と確かめた: ${_policyName(repo, read.m['knowledge_id'])}',
   accept: (repo, read, r, ack, input) {
     _require(r['knowledgeId'] == read.m['knowledge_id']);
     _ackRecordId(r, 'reviewId', 'PREV');

@@ -25,7 +25,7 @@ extension _CaptureSubmit on _CaptureDialogState {
 
   Future<void> _settled(CaptureResult r) async {
     if (r.saved) {
-      await _finish();
+      await _finish(r);
     } else {
       await _persist();
     }
@@ -168,7 +168,7 @@ extension _CaptureSubmit on _CaptureDialogState {
             operation = const Uuid().v4();
           }
         });
-        if (state == null) await _persist();
+        if (state == null) await _release();
       }
     } finally {
       if (mounted) {
@@ -198,7 +198,7 @@ extension _CaptureSubmit on _CaptureDialogState {
         });
       }
     } catch (e) {
-      // 「保存と反映」で破棄した操作は、確かめる相手がない。書いた内容を残したまま、保存し直せるようにする。
+      // 「反映待ち」で破棄した操作は、確かめる相手がない。書いた内容を残したまま、保存し直せるようにする。
       final state = await widget.controller.operationState(operation);
       if (state == null) await _unlock();
       if (mounted) {
@@ -240,19 +240,22 @@ extension _CaptureSubmit on _CaptureDialogState {
         _info = _CaptureSplit._chooseAgain;
       }
       _rest = null;
+      // 書きかけを残さない設定で戻した操作には、書いた内容がない（残っているのは、種類とプロジェクトだけ）。初めの文が
+      // あれば、本文だけでなく、日付・資料の名前・プロジェクトも初めの値に戻し、そう示す。
+      if (text.text.isEmpty) {
+        if (_seedText.isNotEmpty) {
+          _initial();
+          _formGeneration++;
+        }
+        _restoredAt = null;
+        _info = _notKept;
+      }
       operation = const Uuid().v4();
       locked = false;
       result = null;
       error = null;
       _confirmedOnce = false;
     });
-    // 残してある書きかけから、破棄した操作IDを外す（次に開いたときに、確認へ戻さない）。
-    final key = _draftKey;
-    if (key == null || _finished) return;
-    if (_keepDrafts) {
-      await _persist();
-    } else {
-      await _drafts.remove(key);
-    }
+    await _release();
   }
 }

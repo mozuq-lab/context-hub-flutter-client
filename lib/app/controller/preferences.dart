@@ -242,7 +242,7 @@ extension HubControllerPreferences on HubController {
 
   /// 保存確認待ちの操作があって、好みを送るのを止めている間の案内。
   static const preferencesPausedNotice =
-      '保存確認待ちの操作があるため、好みをほかの端末とそろえるのを止めています。保存と反映で確認（保存できていなければ破棄）すると、続きを送ります。';
+      '保存できたか確かめていない操作があるため、好みをほかの端末とそろえるのを止めています。「反映待ち」で確かめ（保存できていなければ破棄）すると、続きを送ります。';
 
   /// まだ送っていないまとまりを、まとまりごとの受付ファイルで送る。本体が受け付けていないときは何もしない。
   Future<void> sendPreferences() async {
@@ -354,7 +354,7 @@ extension HubControllerPreferences on HubController {
         final result = await service.savePreferences(operation, payload);
         if (!still()) return;
         if (!result.saved) {
-          // 結果が不明なら、残りのまとまりも送らない。保存と反映に保存確認待ちとして出す。
+          // 結果が不明なら、残りのまとまりも送らない。「反映待ち」に、保存を確かめていないものとして出す。
           pending = [
             for (final p in pending)
               if (p.operationId != result.operationId) p,
@@ -591,21 +591,6 @@ extension HubControllerPreferences on HubController {
     }
   }
 
-  /// メニューの欄を畳む・開く。表示の好みなので、端末に保存できなくても切り替えは続ける。
-  Future<void> setNavCollapsed(String section, bool collapsed) async {
-    await _loadSeen();
-    navCollapsed = {
-      ...navCollapsed.where((s) => s != section),
-      if (collapsed) section,
-    };
-    _changed();
-    try {
-      await _writeSettings();
-    } catch (_) {
-      // 保存できなくても、この起動の間は畳んだままにする。
-    }
-  }
-
   /// 一度だけ出す知らせを閉じる。端末に残し、次からは出さない。
   Future<void> closeNote(String name) async {
     await _loadSeen();
@@ -681,11 +666,10 @@ extension HubControllerPreferences on HubController {
       if (!current()) return false;
       lastCheckedAt = DateTime.now();
       if (_sameSnapshot(previous, data)) {
-        // ファイルは変わっていなくても、日付が変われば今日の3つの持ち越しを反映する。
-        if (_syncToday()) {
-          await _writeSettings().catchError((Object _) {});
-          _changed();
-        }
+        // ファイルは変わっていなくても、日付が変われば今日の3つの持ち越しを反映し、反映の遅れなど、時刻で変わる表示を描き直す。
+        final rolled = _syncToday();
+        if (rolled) await _writeSettings().catchError((Object _) {});
+        if (rolled || _clock != _shownClock) _changed();
         return false;
       }
       repository = HubRepository(data);

@@ -49,7 +49,7 @@ class PolicyBundle {
     final projects = data['projects'] as Map;
     if (ids.any((id) => !projects.containsKey(id))) {
       throw const FormatException(
-        '有効方針が未同期・未初期化・不整合です。Mac miniで集約し同期して再読込してください。',
+        'いま有効な方針を読めません（同期の途中かもしれません）。同期の後に読み直してください。',
       );
     }
     return '${_header(ids.isEmpty ? '共通のみ' : '共通＋プロジェクト ${ids.join(', ')}')}\n${policyDocument(data['global'] as List, '共通')}${ids.map((id) => '\n${policyDocument(projects[id] as List, 'プロジェクト $id')}').join()}';
@@ -329,7 +329,7 @@ class PolicyReader {
       throw const FormatException(newerPoliciesMessage);
     } catch (_) {
       throw const FormatException(
-        '有効方針が未同期・未初期化・不整合です。Mac miniで集約し同期して再読込してください。',
+        'いま有効な方針を読めません（同期の途中かもしれません）。同期の後に読み直してください。',
       );
     }
   }
@@ -399,7 +399,7 @@ class ActivePolicies {
 
   /// 方針の一覧が未同期・不整合で読めないときの案内。
   static const unreadPoliciesMessage =
-      '方針の一覧を読めません（同期の途中かもしれません）。同期後に再読込してください。';
+      '方針の一覧を読めません（同期の途中かもしれません）。同期の後に読み直してください。';
 
   static ActivePolicies _read(VaultSnapshot snapshot) {
     final data = PolicyReader(snapshot).read().data;

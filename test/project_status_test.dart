@@ -10,6 +10,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'capture_test.dart' show TempAccess, location;
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 
@@ -51,8 +52,19 @@ void main() {
     expect(project.lastEvidenceAt, isNotNull);
     expect(project.stale(DateTime.utc(2026, 11, 2)), isTrue);
     expect(project.stale(DateTime.utc(2026, 9, 20)), isFalse);
-    expect(project.daysSinceEvidence(DateTime.utc(2026, 9, 20)), 5);
+    expect(project.daysSinceEvidence(DateTime.utc(2026, 9, 20)), 6);
     expect(repo.warnings, isEmpty);
+  });
+
+  test('何日前かは、24時間ごとではなく、日本時間の日付で数える', () {
+    // 日本時間の12/1 23:30。
+    final at = DateTime.utc(2026, 12, 1, 14, 30);
+    expect(daysAgo(at, DateTime.utc(2026, 12, 1, 14, 59)), 0);
+    // 30分たっただけでも、日付が変われば1日前（端末の時刻帯にはよらない）。
+    expect(daysAgo(at, DateTime.utc(2026, 12, 1, 15)), 1);
+    expect(daysAgo(at, DateTime.utc(2026, 12, 2, 14, 59).toLocal()), 1);
+    expect(daysAgo(at, DateTime.utc(2026, 12, 31, 0)), 30);
+    expect(daysAgo(at, DateTime.utc(2026, 11, 30)), 0, reason: '先の日時');
   });
 
   test('手で変えたREVIEW.mdは整合性の注意を付け、旧版の自由記述の状態は進行中として扱う', () {
@@ -129,7 +141,7 @@ void main() {
       expect(synced.projectStatusRequestIdFor('context-hub'), isNull);
       final item = synced.intake.firstWhere((i) => i.id == saved.requestId);
       expect(item.state, 'accepted');
-      expect(item.title, '状態変更依頼: AI Context Hub → 休止');
+      expect(item.title, '状態変更依頼: AI Context Hub → 休み');
       expect(item.detail, '状態の変更をMac miniが反映しました。');
       expect(synced.orderedProjects.last.id, 'context-hub');
       // 再開すると定義は元のhashへ戻る。古い休止依頼を未反映と扱わず、再び状態を変えられる。
@@ -205,7 +217,7 @@ void main() {
     }
   });
 
-  testWidgets('ふりかえりを開き、プロジェクトの状態変更を依頼できる', (tester) async {
+  testWidgets('止まっているプロジェクトを「確認」から開き、状態の変更を依頼できる', (tester) async {
     tester.view.physicalSize = const Size(1280, 1000);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -220,22 +232,22 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    expect(find.text('直近60日のふりかえり'), findsOneWidget);
-    expect(find.textContaining('停滞しているプロジェクト 1件'), findsOneWidget);
-    expect(find.textContaining('停滞（14日超）'), findsWidgets);
-    // 停滞しているプロジェクトは、ホームから直接開ける。
-    expect(find.byKey(const Key('home-stale-context-hub')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('home-stale-context-hub')));
-    await tester.pumpAndSettle();
+    // 止まっているプロジェクトは「確認」にまとまる。自分の次の一手がなければ、プロジェクトの画面へ進む。
+    await openPage(tester, 'review');
+    final stall = find.byKey(const Key('confirm-group-stall'));
+    await showInNext(tester, stall);
+    await tapShown(tester, stall);
+    await settleRows(tester);
+    await tapShown(tester, find.byKey(const Key('stall-open-context-hub')));
     expect(find.text('プロジェクト · 進行中'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('nav-digest')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'digest');
+    expect(topTitle(tester), 'この7日間');
     expect(find.byKey(const Key('digest-body')), findsOneWidget);
     expect(find.textContaining('動きのあったプロジェクト'), findsWidgets);
     await tester.tap(find.byKey(const Key('project-context-hub')).first);
     await tester.pumpAndSettle();
     expect(find.text('プロジェクト · 進行中'), findsOneWidget);
-    expect(find.textContaining('再開するか、休止・完了にするか'), findsOneWidget);
+    expect(find.textContaining('続けるか、休みにするか、終わりにするか'), findsOneWidget);
     await openProjectMore(tester);
     await tester.tap(find.byKey(const Key('project-status')));
     await tester.pumpAndSettle();
@@ -246,7 +258,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(submit);
     await tester.pumpAndSettle();
-    expect(find.text('状態の変更を依頼しました。Mac miniで処理されると反映されます。'), findsOneWidget);
+    expect(find.text('「AI Context Hub」を休みにしました。'), findsOneWidget);
     expect(access.writes, 1);
     final meta = parseMarkdown(access.requests.values.single).meta;
     expect(meta['operation'], 'project-status');

@@ -17,6 +17,9 @@ enum SeedKind {
   proposal,
   unverified,
   open,
+
+  /// 決めることの欄に載る、確かめていない現在地（「未確認」）。
+  reading,
 }
 
 /// 見本の行1つ。[marks]は項目一覧にそのまま足す印（`schedule`・`progress`など）。
@@ -27,8 +30,12 @@ class Seed {
     this.kind = SeedKind.own,
     this.marks = const {},
     this.day = 1,
+    this.label,
   });
   final String text;
+
+  /// 本体が行の頭に付ける区分の語（「提案・判断待ち: 」など）。渡さなければ、[kind]に合う語。
+  final String? label;
 
   /// プロジェクトID。プロジェクト未定なら[unassignedScope]。
   final String project;
@@ -119,14 +126,16 @@ ${s.project == unassignedScope ? '' : 'project: ${s.project}\n'}origin: ${ai ? '
 ---
 ${action ? s.text : 'もとのメモ$index。${s.text}'}
 ''';
-    final label = switch (s.kind) {
-      SeedKind.own => actionLabel,
-      SeedKind.question => questionLabel,
-      SeedKind.proposal => 'AI提案: ',
-      SeedKind.unverified => '未確認: ',
-      SeedKind.open => '未解決: ',
-      SeedKind.summary => '',
-    };
+    final label =
+        s.label ??
+        switch (s.kind) {
+          SeedKind.own => actionLabel,
+          SeedKind.question => questionLabel,
+          SeedKind.proposal => 'AI提案: ',
+          SeedKind.unverified || SeedKind.reading => '未確認: ',
+          SeedKind.open => '未解決: ',
+          SeedKind.summary => '',
+        };
     final section = seedSection(s);
     if (!action) {
       files['90_system/receipts/$id.json'] = jsonEncode({
@@ -142,7 +151,10 @@ ${action ? s.text : 'もとのメモ$index。${s.text}'}
           'project_candidates': [],
           'next_action_suggestions': [if (s.kind == SeedKind.proposal) s.text],
           'extracted': {
-            'current': [],
+            'current': [
+              if (s.kind == SeedKind.reading)
+                {'text': s.text, 'status': 'unverified'},
+            ],
             'next': [
               if (s.kind == SeedKind.summary || s.kind == SeedKind.unverified)
                 {

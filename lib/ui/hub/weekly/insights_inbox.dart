@@ -1,6 +1,6 @@
 part of '../weekly_page.dart';
 
-/// 週次レビューの「今週の気づき」「確認待ち」「プロジェクト未定」の段。
+/// 週次レビューの「今週の気づき」「候補」「プロジェクト未定」の段。
 extension HubWeeklyInbox on HubViewState {
   /// 「今週の気づき」の段: AIが今週のメモを読み直した気づき（未検証）。
   List<Widget> weeklyInsightsStep(WeeklyFrame f) {
@@ -8,16 +8,16 @@ extension HubWeeklyInbox on HubViewState {
     body
       ..add(
         const Text(
-          'AIが今週のメモをまとめて読み直した気づきです（未検証）。根拠のメモを開いて確かめ、気になったことは次の段で行動にしてください。',
+          'AIが今週のメモをまとめて読み直した気づきです。AIの推測なので、もとのメモを開いて確かめ、気になったことは「やることにする」か「答える」で残してください。',
           style: TextStyle(fontSize: 12),
         ),
       )
       ..add(const SizedBox(height: 12))
-      ..addAll(insightsHome());
+      ..addAll(insightList());
     return body;
   }
 
-  /// 「確認待ち」の段: プロジェクト案・方針の候補と、作業記録の下書き。
+  /// 「候補」の段: プロジェクト案・方針の候補と、作業記録の下書き。
   List<Widget> weeklyInboxStep(WeeklyFrame f) {
     final body = <Widget>[];
     final rows = c.review?.pendingRows ?? const [],
@@ -27,14 +27,14 @@ extension HubWeeklyInbox on HubViewState {
         ];
     body.add(
       const Text(
-        'AIが見つけたプロジェクト案・方針の候補と、コミット履歴から作った作業記録の下書きです。開いて内容と元のメモを確かめ、採用・却下・見送りを決めてください。',
+        'AIが見つけたプロジェクトの案・方針の候補と、コミットの履歴から作った下書きです。開いて内容と元のメモを確かめ、1件ずつ決めてください。種類ごとにまとめて決めるなら「確認」が使えます。',
         style: TextStyle(fontSize: 12),
       ),
     );
     body.add(const SizedBox(height: 12));
     final mixed = _weeklyMixed();
     if (rows.isEmpty && drafts.isEmpty && mixed.isEmpty) {
-      body.add(const Text('確認待ちはありません。', key: Key('weekly-inbox-empty')));
+      body.add(const Text('決めるものは、ありません。', key: Key('weekly-inbox-empty')));
     }
     if (rows.isNotEmpty) {
       body.add(
@@ -68,8 +68,8 @@ extension HubWeeklyInbox on HubViewState {
             ListTile(
               key: Key('weekly-drafts-${p.id}'),
               contentPadding: EdgeInsets.zero,
-              title: Text('${p.title}: 作業記録の下書き ${p.drafts.length}件'),
-              subtitle: const Text('プロジェクトの画面で、入力にするか見送るかを決めます'),
+              title: Text('${p.title}: コミット履歴の下書き ${p.drafts.length}件'),
+              subtitle: const Text('プロジェクトの画面で、メモとして保存するか、送らないかを決めます'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => widget.onNavigate('project:${p.id}'),
             ),
@@ -88,7 +88,7 @@ extension HubWeeklyInbox on HubViewState {
       sectionHeading(
         '複数の話が混ざっているかもしれないメモ（${mixed.total}件）',
         key: const Key('weekly-mixed'),
-        note: '2つ以上のプロジェクトに結び付いたメモです。分けると、話ごとに整理されます。',
+        note: '2つ以上のプロジェクトに結び付いたメモです。分けると、AIが話ごとに読み取ります。',
       ),
       weeklyCard([
         for (final m in mixed.memos.take(_mixedShown))
@@ -138,7 +138,7 @@ extension HubWeeklyInbox on HubViewState {
     final body = <Widget>[];
     body.add(
       const Text(
-        'どのプロジェクトにも結び付いていない行動と、メモから出たタスク・提案です。「やることに確定」・完了・却下を選んでください。',
+        'どのプロジェクトにも入っていない次の一手と、メモからAIが拾った候補です。「やることにする」・完了・「もうやらない」を選んでください。',
         style: TextStyle(fontSize: 12),
       ),
     );
@@ -147,7 +147,7 @@ extension HubWeeklyInbox on HubViewState {
       body.addAll(unassignedGroup());
     } else {
       body.add(
-        const Text('プロジェクト未定の行動はありません。', key: Key('weekly-unassigned-empty')),
+        const Text('プロジェクト未定のものは、ありません。', key: Key('weekly-unassigned-empty')),
       );
     }
     return body;

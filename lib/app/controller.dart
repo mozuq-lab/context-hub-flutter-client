@@ -19,6 +19,7 @@ import '../storage/state_read_failures.dart';
 import '../core/repository.dart';
 import '../core/appearance.dart';
 import '../core/attention.dart';
+import '../core/confirm_list.dart';
 import '../core/home_widget.dart';
 import '../core/item_ops.dart';
 import '../core/load_timing.dart';
@@ -36,6 +37,7 @@ import '../core/decision_checks.dart';
 import '../core/decisions.dart';
 import '../core/memo_splits.dart';
 import '../core/periods.dart';
+import '../core/reflection.dart';
 
 import 'dart:math' show Random;
 
@@ -76,7 +78,7 @@ typedef ActionBatch = ({
 class ReviewConfirmation {
   ReviewConfirmation(
     this.candidate,
-    this.fingerprint,
+    this.shown,
     this.identity,
     this.epoch, {
     this.target,
@@ -84,7 +86,10 @@ class ReviewConfirmation {
     this.covers = const [],
   });
   final ReviewCandidate candidate;
-  final String fingerprint, identity;
+
+  /// 確認の画面に見せた候補の中身（[ReviewRepository.shownAs]）。
+  final String shown;
+  final String identity;
   final int epoch;
   final AdoptionTarget? target;
   final bool retiring;
@@ -93,17 +98,18 @@ class ReviewConfirmation {
   final List<ReviewCandidate> covers;
 }
 
-/// 候補をまとめて却下した結果。
-class BulkRejectResult {
-  const BulkRejectResult({
+/// 候補をまとめて判断した（方針にした・外した）結果。
+class BulkReviewResult {
+  const BulkReviewResult({
     required this.saved,
     required this.skipped,
     required this.unknown,
     this.failed = 0,
     this.problem,
+    this.sent = const {},
   });
 
-  /// 却下の依頼を保存した候補の数。
+  /// 判断の依頼を保存した候補の数。
   final int saved;
 
   /// 確認の後に内容や状況が変わっていたため、依頼しなかった候補の数。
@@ -117,6 +123,12 @@ class BulkRejectResult {
 
   /// 保存できなかった最初の理由。
   final String? problem;
+
+  /// 候補のIDと、保存した依頼（送った順）。方針にした候補に添えて外した、ほぼ同じ候補の分も含む。
+  final Map<String, CaptureResult> sent;
+
+  /// 保存した依頼（まとめて取り消すときに使う）。
+  List<CaptureResult> get requests => [...sent.values];
 }
 
 /// 既読判定に使うNOWの1行。hashは欄と本文（出典・訂正の注記を除く）から作る。
@@ -127,6 +139,14 @@ class SeenItem {
   String get id => '$section/$hash';
 
   static final _link = RegExp(r' ?\[IN-[0-9A-HJKMNP-TV-Z]{26}\]\(');
+
+  /// 本体が行の頭に付ける、区分の語。
+  static final _label = RegExp(
+    r'^(?:分類候補task・要確認|AI提案|提案・判断待ち|提案|未確認|未解決|過去の報告との差異（矛盾・時点差は未確認）|本人が追加した問い|本人が追加): ',
+  );
+
+  /// 画面に出す文。欄の名前と一緒に出すので、区分の語は重ねない。
+  String get shown => text.replaceFirst(_label, '');
 
   /// 出典のない行（「不明」「残っている次の一手はありません」などの定型文）はnull。
   static SeenItem? of(String section, NowEntry entry) {
@@ -160,7 +180,7 @@ class HubController extends ChangeNotifier {
   final VaultAccess access;
   final Future<Map<String, String>> Function() sampleLoader;
 
-  /// 選んで深掘りが使うClaude APIとAPIキーの保管場所。使うときだけ呼ぶ。
+  /// 「AIと考える」が使うClaude APIとAPIキーの保管場所。使うときだけ呼ぶ。
   final GuidedServices guidedServices;
 
   /// 想定外のエラーの記録（端末内のみ）。残すのは`main`が`captureErrors`をつないだときだけ。
@@ -181,6 +201,9 @@ class HubController extends ChangeNotifier {
 
   /// 書き直しの続き（前の依頼の取り下げ）を止めている数（[holdRewrites]）。
   int _rewriteHolds = 0;
+
+  /// 本人の操作で保存した依頼を受け取る先（[collectSaved]）。
+  final List<List<CaptureResult>> _collecting = [];
   bool _composing = false;
 
   /// 入力フォーム・確認を開いているか。閉じたときに、待たせていた知らせ（保存したメモの受付・整理）を出せるよう通知する。
@@ -211,7 +234,7 @@ class HubController extends ChangeNotifier {
   bool _disposed = false;
   void _changed() {
     if (!_disposed) {
-      // 確認のための読み直しなどで記録が入れ替わったら、判断待ちの件数も作り直す。
+      // 確認のための読み直しなどで記録が入れ替わったら、もう出た判断待ちの記録も作り直す。
       if (_seenLoaded &&
           repository != null &&
           !identical(repository, _attentionFor) &&
@@ -231,6 +254,7 @@ class HubController extends ChangeNotifier {
       }
       _syncHomeWidget();
       _syncDockBadge();
+      _shownClock = _clock;
       notifyListeners();
     }
   }
@@ -276,7 +300,7 @@ class HubController extends ChangeNotifier {
 
   /// 完了・解決・外す報告を取り消そうとしたが、Mac miniが既に受け取っていて、反映を待っている項目（最後の1件だけ）。
   /// 反映されたら「未解決に戻す」を案内する。アプリを開いている間だけ覚える。
-  ({String scope, String itemKey, String display})? _reopenOffer;
+  ({String scope, String itemKey, String shown})? _reopenOffer;
 
   /// 未解決に足して、反映を待っている問い（最後の1件だけ）。載ったら「選択肢を並べる」を案内する。アプリを開いている間だけ覚える。
   ({String projectId, String requestId})? _optionsOffer;
@@ -316,10 +340,6 @@ class HubController extends ChangeNotifier {
   /// 端末に残す・消す処理の並び（重ねて書かない）。
   Future<void> _snapshotCacheWork = Future.value();
 
-  // ---- メニューの欄の開閉（端末ごと。Vaultには書かない） ----
-  /// メニューで畳んでいる欄（`projects`・`browse`）。settings.jsonの`navCollapsed`。
-  Set<String> navCollapsed = {};
-
   /// 一度だけ出す知らせのうち、もう閉じたもの（[nextIntro]など）。settings.jsonの`readNotes`。
   Set<String> readNotes = {};
 
@@ -342,26 +362,21 @@ class HubController extends ChangeNotifier {
   String? _homeWidgetSent;
   bool _homeWidgetEverSent = false;
 
-  // ---- 判断待ちの件数と既読（端末ごと。Vaultには書かない） ----
-  /// 読込済みの記録にある判断待ち（確認待ちの候補・作業記録の下書き・止まったNOW）。
-  List<AttentionItem> attention = const [];
+  // ---- 端末の通知（端末ごと。Vaultには書かない） ----
+  /// アプリを開いている間に出た判断待ちの記録（もう通知しなくてよいもの）。
   AttentionState _attention = const AttentionState();
 
-  /// アプリを閉じている間の確認待ちの通知を使う設定（Androidだけ）。
+  /// アプリを閉じている間の「確認することが増えた」の通知を使う設定（Androidだけ）。
   bool attentionNotify = false;
 
   /// 設定は有効だが、端末で通知が許可されていない（起動時に確かめた結果）。
   bool attentionNotifyBlocked = false;
 
-  /// アプリを閉じている間の期日の通知を使う設定（Androidだけ）。確認待ちの通知とは別に切り替える。
+  /// アプリを閉じている間の期日の通知を使う設定（Androidだけ）。[attentionNotify]とは別に切り替える。
   bool dueNotify = false;
 
   /// 期日の通知の設定は有効だが、端末で通知が許可されていない（起動時に確かめた結果）。
   bool dueNotifyBlocked = false;
-
-  /// 期日の通知から「次の一手」を開いた回数。画面は、増えたら「次の一手」の欄に戻し、絞り込みを外す
-  /// （通知で数えた項目が、前に開いていた欄や絞り込みで隠れないように）。
-  int dueOpened = 0;
 
   /// 記録の画面でタグを押して検索を開いた回数と、まだ検索の画面に渡していないタグ（比べる形）。外枠は回数が増えたら
   /// 検索の画面を開き、検索の画面はタグを受け取ったら（nullに戻して）ほかの条件を外してそのタグで絞り込む。
@@ -372,18 +387,14 @@ class HubController extends ChangeNotifier {
   /// 外枠は回数が増えたら詳細を閉じてその画面を開く。
   int pageRequests = 0;
   String? pageRequest;
-  String _visiblePage = 'home';
   int? _dockBadgeSent;
+
+  /// 最後に知らせたときの[_clock]。
+  Object? _shownClock;
   bool _attentionScheduleChecked = false;
 
-  /// 判断待ちを数えた記録。記録が入れ替わったら数え直す。
+  /// [_attention]に反映した記録。記録が入れ替わったら反映し直す。
   HubRepository? _attentionFor;
-
-  /// 直近に届いた（それまでアプリで出していなかった）判断待ちの鍵。通知から開く画面を決める。
-  Set<String> _attentionArrived = const {};
-
-  /// ウインドウが見えているか。閉じている（隠れている）間に読み直しても、開いていた画面のものを既読にしない。
-  bool _shown = true;
 
   /// 文脈かご（端末内のみ）。
   late final BasketStore baskets = BasketStore(access);
@@ -549,7 +560,6 @@ class HubController extends ChangeNotifier {
     restoring = false;
     error = null;
     repository = null;
-    attention = const [];
     location = target;
     pending = [];
     ownRequests = const {};
@@ -719,7 +729,7 @@ class HubController extends ChangeNotifier {
     final target = location, old = repository;
     final epoch = _epoch;
     if (target == null || old == null || loading || error != null) {
-      throw StateError('先にVaultを再読込してください。');
+      throw StateError('先にVaultを読み直してください。');
     }
     final fresh = await _readAll(target);
     if (epoch != _epoch || _disposed) {
@@ -741,7 +751,7 @@ class HubController extends ChangeNotifier {
         fresh.fingerprint != confirmed.fingerprint) {
       repository = HubRepository(confirmed);
       _changed();
-      throw StateError('コピーの確認中に同期された記録が変わりました。再読込して確認してください。');
+      throw StateError('コピーを確かめている間に、同期された記録が変わりました。内容を確かめてから、もう一度コピーしてください。');
     }
     return parsed;
   }
@@ -790,10 +800,10 @@ class HubController extends ChangeNotifier {
   static void _checkResume(HubRepository parsed, String? on, String today) {
     final limits = parsed.intakeFeatures.resumeLimits;
     if (!parsed.intakeFeatures.projectResume || limits == null) {
-      throw StateError('Mac miniの本体が「再開を考える日」に対応していません。本体を更新してください。');
+      throw StateError('Mac miniの本体が「また始めるかを考える日」に対応していません。本体を更新してください。');
     }
     if (on != null && !projectResumeDateAllowed(on, today, limits.maxDays)) {
-      throw StateError('再開を考える日は、明日から${limits.maxDays}日以内の日にしてください。');
+      throw StateError('また始めるかを考える日は、明日から${limits.maxDays}日以内の日にしてください。');
     }
   }
 

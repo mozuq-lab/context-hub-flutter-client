@@ -18,7 +18,7 @@ part 'review_candidates/groups.dart';
 class ReviewRepository {
   /// 確認待ち一覧のプロジェクトのうち、定義が未同期か変わっているものを「使う場所」から外したときの注意。
   static const projectsStaleWarning =
-      '一部のプロジェクトの定義が未同期か、一覧を作った後に変更されています。そのプロジェクトは「使う場所」に選べません。同期後、Mac miniでHOMEを更新して再読込してください。';
+      '一部のプロジェクトの定義が、まだ届いていないか、候補の一覧を作った後に変わっています。そのプロジェクトは、まだ「使う場所」に選べません。Mac miniが次に一覧を作り直すと、選べるようになります。';
 
   ReviewRepository(this.snapshot) {
     _readIndex();
@@ -28,6 +28,15 @@ class ReviewRepository {
   final List<ReviewCandidate> items = [];
   final List<String> warnings = [];
   final VaultSnapshot snapshot;
+
+  /// 候補を欠けずに読めているか。一覧や根拠が未同期だと、候補が「確認」から消えて見える。
+  /// 「使う場所」に選べないプロジェクトがあるだけ（[projectsStaleWarning]）なら、候補は欠けていない。
+  late final bool complete =
+      warnings.every((w) => w == projectsStaleWarning) &&
+      // 一覧では判断できる候補が、この端末では根拠の未同期などで操作できなくなっていないか。
+      !items.any(
+        (c) => c.status == 'unavailable' && c.data['status'] != 'unavailable',
+      );
 
   /// 一覧を本体が書き出した時刻。本体は1回の処理ごとに書き直すので、最後に反映された時刻として使える。読めなければnull。
   DateTime? generatedAt;

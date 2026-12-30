@@ -65,7 +65,7 @@ extension HubFolds on HubViewState {
                       children: [
                         SelectableText(f.text),
                         Text(
-                          '${f.ai ? 'AIが同じことと判定' : '同じ文面'}${f.section == 'proposal' ? '・提案' : f.section == 'open' ? '・未解決' : ''}',
+                          '${f.ai ? 'AIが同じことと判定' : '同じ文面'}${f.section == 'proposal' ? '・やることの候補' : f.section == 'open' ? '・まだ決めていないこと' : ''}',
                           style: Theme.of(dialogContext).textTheme.bodySmall,
                         ),
                         if (repo.unfoldRequestIdFor(scope, f.key) != null)

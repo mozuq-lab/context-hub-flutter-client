@@ -36,7 +36,7 @@ extension HubControllerConcerns on HubController {
           throw StateError('懸念が別の端末などで変わっています。表示を確認してから操作してください。');
         }
         if (parsed.concernsRequestIdFor(projectId) != null) {
-          throw StateError('このプロジェクトの懸念の依頼が反映待ちです。保存と反映を確認してください。');
+          throw StateError('このプロジェクトの懸念の依頼が反映待ちです。「反映待ち」で確かめてください。');
         }
         if (next.length > limits.max) {
           throw StateError('懸念は1つのプロジェクトに${limits.max}件までです。');

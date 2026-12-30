@@ -10,6 +10,7 @@ import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/views.dart';
 import 'continuation_effort_test.dart' show withEffort;
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'next_actions_test.dart' show multiProjectFiles, withProject;
 import 'next_vault.dart' show ownRows;
@@ -186,7 +187,7 @@ void main() {
     // ホーム画面ウィジェットも、ピン留めしたプロジェクトの次の一手を先に出す。
     expect(
       homeWidgetContent(
-        repo,
+        repo, confirm: 0,
         settings: const HomeWidgetSettings(showText: true),
       )['lines'],
       ['サンプルの検索を確認する。（AI Context Hub）', '設定画面を作る。（別のアプリ）'],
@@ -299,7 +300,7 @@ void main() {
     c.dispose();
   });
 
-  testWidgets('ホームでピン留めすると、ホームと「次の一手」の先頭に並び、並びを変えられる', (tester) async {
+  testWidgets('一覧でピン留めすると、プロジェクトの一覧と「次の一手」の先頭に並び、並びを変えられる', (tester) async {
     tester.view.physicalSize = const Size(1280, 2400);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -321,18 +322,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    // ホームのプロジェクトは2列に並ぶので、上から、同じ行では左からの順で比べる。
-    double top(String key) {
-      final at = tester.getTopLeft(find.byKey(Key(key)).last);
-      return at.dy * 10000 + at.dx;
-    }
+    await openPage(tester, 'projects');
+    double top(String key) => tester.getTopLeft(find.byKey(Key(key)).last).dy;
 
-    expect(find.byKey(const Key('home-pins')), findsNothing);
+    expect(find.byKey(const Key('all-projects-pinned')), findsNothing);
     expect(top('pin-context-hub'), lessThan(top('pin-old-plan')));
     // 休止中のプロジェクトをピン留めすると、進行中より前に出る。
     await tester.tap(find.byKey(const Key('pin-old-plan')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('ピン留め 1件を先頭に表示'), findsOneWidget);
+    expect(find.byKey(const Key('all-projects-pinned')), findsOneWidget);
     expect(top('pin-old-plan'), lessThan(top('pin-context-hub')));
     await tester.tap(find.byKey(const Key('pin-context-hub')));
     await tester.pumpAndSettle();
@@ -358,8 +356,7 @@ void main() {
     expect(c.pinnedProjectIds, ['context-hub']);
     expect(top('pin-context-hub'), lessThan(top('pin-side-app')));
     // 「次の一手」でも先に出す。しばらく動きがなくても、ピン留めしたものは「止まっているプロジェクト」に畳まない。
-    await tester.tap(find.byKey(const Key('home-next')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     expect(
       top('next-project-context-hub'),
       lessThan(top('next-stale-side-app')),

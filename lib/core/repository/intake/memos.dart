@@ -58,6 +58,62 @@ void _pendingMemo(HubRepository repo, _IntakeRead read) {
   );
 }
 
+extension HubRepositoryRefused on HubRepository {
+  MarkdownDocument? _requestOf(IntakeStatus status) {
+    final raw = snapshot.files[status.path];
+    try {
+      return raw == null ? null : parseMarkdown(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 依頼[status]に書いてあった、本人の文の全部（一覧の題には、初めの40〜60字しか入らない）。文のない依頼では空。
+  String sentWords(IntakeStatus status) {
+    final doc = _requestOf(status);
+    if (doc == null) return '';
+    final words = _intakeKindByOperation[status.operation]?.words ?? _bodyWords;
+    return words(doc.meta, doc).join('\n');
+  }
+
+  /// 保存した依頼[requestId]に、ファイルを添えたか。
+  bool sentWithFile(String requestId) {
+    final status = intake.where((s) => s.id == requestId).firstOrNull;
+    return status != null && _requestOf(status)?.meta['attachment'] != null;
+  }
+
+  /// 受け付けられなかった依頼[status]が、「メモを書く」の画面で書き直せるメモか資料なら、その中身。ほかの依頼ではnull。
+  RefusedMemo? refusedMemo(IntakeStatus status) {
+    final doc = _requestOf(status);
+    if (doc == null) return null;
+    final m = doc.meta, text = doc.body.trim();
+    if (text.isEmpty ||
+        m['operation'] != 'capture' ||
+        m['kind'] != 'memo' ||
+        const ['meta', 'continues', 'about_item'].any((k) => m[k] != null)) {
+      return null;
+    }
+    String? read(Object? value) => value is String ? value : null;
+    final written = status.at == null ? null : hubToday(status.at);
+    return RefusedMemo(
+      requestId: status.id,
+      text: text,
+      project: read(m['project']),
+      happenedOn:
+          read(m['happened_on']) ??
+          (written != null && written.compareTo(hubToday()) < 0
+              ? written
+              : null),
+      reference: _referenceCaptureOf(m),
+      referenceTitle: read(m['reference_title']),
+      fileName: switch (m['attachment']) {
+        {'name': final String name} => name,
+        _ => null,
+      },
+    );
+  }
+}
+
 /// メモ・作業要約・行動・資料として保存するメモ。
 final _captureKind = _IntakeKind(
   const ['capture'],
@@ -80,7 +136,7 @@ final _captureKind = _IntakeKind(
   title: (repo, read) {
     final m = read.m, doc = read.doc;
     if (_actionCaptureOf(m)) {
-      return '${HubRepositoryUnassigned._questionMeta(m['meta']) ? '未解決' : '次の一手'}への追加: ${doc.body}（${m['project'] == null ? 'プロジェクト未定' : repo.projects[m['project']]?.title ?? m['project']}）';
+      return '${HubRepositoryUnassigned._questionMeta(m['meta']) ? 'まだ決めていないこと' : '次の一手'}に足す: ${doc.body}（${m['project'] == null ? 'プロジェクト未定' : repo.projects[m['project']]?.title ?? m['project']}）';
     }
     if (_referenceCaptureOf(m)) {
       return '資料として保存: ${m['reference_title'] is String ? m['reference_title'] : readableTitle(doc.body)}${switch (m['attachment']) {
@@ -130,6 +186,15 @@ final _captureKind = _IntakeKind(
         repo.gitDrafts.containsKey(usedDraft)) {
       repo._outstandingDrafts[usedDraft] = item.id;
     }
+  },
+  words: (m, doc) {
+    // AIが拾った行を、文を変えずに自分のやることにしただけの依頼は、取り消しても、元の行が候補に戻る。
+    final from = !_actionCaptureOf(m)
+        ? null
+        : HubRepositoryUnassigned._actionSourceOf(m['meta'])?.text;
+    return from?.replaceAll(RegExp(r'\s+'), ' ').trim() == doc.body.trim()
+        ? const []
+        : _bodyWords(m, doc);
   },
 );
 
@@ -252,10 +317,10 @@ final _referenceMarkKind = _IntakeKind(
   },
   apply: (repo, read, scan) =>
       repo._referenceRequest(read.item, read.m, read.recordId),
-  words: (m, _) => _hasWords(m, const ['title']),
+  words: (m, _) => _wordsIn(m, const ['title']),
 );
 
-/// 整理に失敗したメモを1件だけやり直す依頼。
+/// AIが読めなかったメモを、1件だけもう一度読んでもらう依頼。
 final _organizeRetryKind = _IntakeKind(
   const ['organize-retry'],
   check: (repo, m, doc) => _require(
@@ -266,7 +331,7 @@ final _organizeRetryKind = _IntakeKind(
         (m['attempts'] as int) >= 1,
   ),
   title: (repo, read) =>
-      '整理のやり直しの依頼: ${repo._inputs[read.m['input_id']]?.title ?? read.m['input_id']}',
+      'もう一度読んでもらう依頼: ${repo._inputs[read.m['input_id']]?.title ?? read.m['input_id']}',
   resultInput: false,
   accept: (repo, read, r, ack, input) {
     _require(r['inputId'] == read.m['input_id']);
@@ -281,13 +346,13 @@ final _organizeRetryKind = _IntakeKind(
       final status = repo._inputs[inputId]?.status;
       if (!recorded) {
         repo._outstandingRetries[inputId] = item.id;
-        item.detail = 'Mac miniが受け取り済み。やり直しの記録の同期を待っています。';
+        item.detail = 'Mac miniが受け取り済み。受け取った記録の同期を待っています。';
       } else if (status == 'organized') {
-        item.detail = 'やり直した整理が終わりました。';
+        item.detail = 'AIが、もう一度読み終えました。';
       } else if (repo.organizeRetryQueued(inputId)) {
-        item.detail = 'Mac miniがやり直しを記録しました。次の整理でもう一度試します。';
+        item.detail = 'Mac miniが受け取りました。次に動いたときに、もう一度読みます。';
       } else {
-        item.detail = 'やり直した整理も失敗しました。理由を確かめてください。';
+        item.detail = 'もう一度読みましたが、今度も読めませんでした。メモを開くと、理由を確かめられます。';
       }
     }
   },
@@ -329,7 +394,7 @@ final _recordRevisitKind = _IntakeKind(
   },
   apply: (repo, read, scan) =>
       repo._revisitRequest(read.item, read.m, read.recordId),
-  words: (m, _) => _hasWords(m, const ['note']),
+  words: (m, _) => _wordsIn(m, const ['note']),
 );
 
 /// 記録の本文から数文を抜き書きにする・外す依頼。足すときの本文は抜き書きの文、外すときは空。
@@ -383,5 +448,5 @@ final _recordExcerptKind = _IntakeKind(
         read.recordId,
         read.doc.body.trim(),
       ),
-  words: (m, _) => _hasWords(m, const ['note']),
+  words: (m, _) => _wordsIn(m, const ['note']),
 );

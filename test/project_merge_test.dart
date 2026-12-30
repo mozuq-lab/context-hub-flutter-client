@@ -10,6 +10,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'capture_test.dart' show TempAccess, location;
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'recurring_ask_preferences_test.dart' show openMore;
 import 'fixtures.dart';
@@ -227,8 +228,7 @@ void main() {
         ),
         moved = c.repository!.findPrerequisite(item.after!.items.single)!;
     expect(moved.key, isNot(old.key));
-    await tester.tap(find.byKey(const Key('nav-next')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
     final tag = item.key.substring(0, 12);
     await openMore(tester, tag);
     await tester.tap(find.byKey(Key('blocks-$tag')));
@@ -488,7 +488,7 @@ void main() {
           (i) => i.id == stale.requestId,
         );
         expect(refused.state, 'rejected');
-        expect(refused.detail, contains('確認した後にプロジェクト定義が変わっていました'));
+        expect(refused.detail, startsWith('確かめた後に、別の端末などで内容が変わっていました。'));
         expect(changed.projects['hub-tool']!.merged, isFalse);
         expect(changed.projectMergeRequestIdFor('hub-tool'), isNull);
         expect(changed.projectMergeRequestIdFor('context-hub'), isNull);
@@ -525,7 +525,7 @@ void main() {
         expect(stopped.state, 'rejected');
         expect(
           stopped.detail,
-          'このプロジェクトは（context-hub）に統合済みのため、受け付けられませんでした。再読込して、統合先で操作してください。',
+          'このプロジェクトは「AI Context Hub」に統合してあるため、受け付けられませんでした。読み直して、統合先で操作してください。',
         );
         expect(after.projects['hub-tool']!.merged, isTrue);
         expect(after.projectStatusRequestIdFor('hub-tool'), isNull);
@@ -717,9 +717,8 @@ void main() {
     expect(find.textContaining('https://example.com/spec'), findsWidgets);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    // ホームでは統合済みを後ろにまとめる。
-    await tester.tap(find.byKey(const Key('nav-home')));
-    await tester.pumpAndSettle();
+    // プロジェクトの一覧では、統合済みを後ろにまとめる。
+    await openPage(tester, 'projects');
     expect(find.text('統合済み（1件）'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

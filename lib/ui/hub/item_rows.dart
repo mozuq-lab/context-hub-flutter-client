@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
 import '../../core/models.dart';
-import '../../core/parser.dart' show clip;
+import '../../core/parser.dart' show clip, plainInline;
 import '../../core/repository.dart';
 import '../labels.dart';
 import '../look/buttons.dart';
@@ -22,7 +22,7 @@ import 'item_actions.dart';
 import 'item_notes_section.dart';
 import 'item_detail_page.dart';
 import 'progress_section.dart';
-import 'today_section.dart';
+import 'today_page.dart';
 import 'wait_reply_section.dart';
 
 /// プロジェクトの項目に出せる操作（true）と、反映を待っている依頼（〜Pending）。[HubItemRows._itemOps]が求める。
@@ -50,7 +50,7 @@ typedef _ItemOps = ({
   bool calendar,
 });
 
-/// 次の一手・未解決の行と、行ごとの操作のボタン・メニュー（「次の一手」画面・プロジェクト・ホームで共通）。
+/// 次の一手・まだ決めていないことの行と、行ごとの操作のボタン・メニュー（プロジェクトの画面・週次レビュー・人の画面で共通）。
 extension HubItemRows on HubViewState {
   /// 項目の下に添える、先に済ませることの説明（先の項目と今の状態）。
   Widget afterNote(NowItemRef item) {
@@ -94,7 +94,7 @@ extension HubItemRows on HubViewState {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(action.display, style: const TextStyle(fontSize: 15)),
+        Text(plainInline(action.text), style: const TextStyle(fontSize: 15)),
         Text(
           [
             '反映待ち（${intakeStateLabel(action.state)}）',
@@ -127,7 +127,9 @@ extension HubItemRows on HubViewState {
             HubLink(
               'まだ終わっていない',
               key: Key('dismiss-hint-$tag'),
-              onPressed: busy ? null : () => dismissHint(project, item, hint),
+              onPressed: busy
+                  ? null
+                  : () => dismissHints(project, item, [hint]),
             ),
       ],
     );
@@ -202,7 +204,7 @@ extension HubItemRows on HubViewState {
           key: Key('resolve-$tag'),
           onPressed: busy ? null : () => reportItem(project, item, 'resolve'),
           icon: const Icon(Icons.check_circle_outline, size: 15),
-          label: Text(section == 'next' ? '完了にする' : '解決にする'),
+          label: Text(section == 'next' ? '完了にする' : '決まったことにする'),
         ),
       if (o.scheduling)
         Padding(
@@ -233,7 +235,7 @@ extension HubItemRows on HubViewState {
       if (o.waitPending)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Text('連絡待ちを依頼済み（反映待ち）', style: noteStyle(context)),
+          child: Text('返事待ちを依頼済み（反映待ち）', style: noteStyle(context)),
         ),
       if (o.somedayPending)
         Padding(
@@ -255,7 +257,7 @@ extension HubItemRows on HubViewState {
   }
 
   /// プロジェクトの項目に出せる操作と、反映待ちの依頼（行のボタン・「…」・詳細画面で共通）。
-  /// [entry]はNOWの行。見つからない（欄から外れた項目など）ときはnullで、「やることに確定」を出さない。
+  /// [entry]はNOWの行。見つからない（欄から外れた項目など）ときはnullで、「やることにする」を出さない。
   _ItemOps _itemOps(
     HubProject project,
     String section,
@@ -412,7 +414,7 @@ extension HubItemRows on HubViewState {
           ItemOp.stopRepeating,
           key: Key('resolve-$tag'),
           run: () => reportItem(project, item, 'resolve'),
-          label: '定例をやめる',
+          label: '繰り返しをやめる',
         ),
       if (o.from case final from?)
         ItemAction(
@@ -422,7 +424,7 @@ extension HubItemRows on HubViewState {
           ),
           enabled: !c.composing,
           run: () => addAction(project: project, from: from),
-          label: 'やることに確定',
+          label: 'やることにする',
         ),
       if (o.movable)
         ItemAction(
@@ -430,13 +432,13 @@ extension HubItemRows on HubViewState {
           key: Key('move-action-$tag'),
           enabled: !c.composing,
           run: () => moveAction(project.id, item),
-          label: '別の置き場へ移す',
+          label: 'ほかのプロジェクトへ移す',
         ),
       ItemAction(
         ItemOp.exclude,
         key: Key('exclude-$tag'),
         run: () => excludeItem(project, item),
-        label: '誤りとして外す',
+        label: item.section == 'open' ? '決めなくてよい' : 'もうやらない',
       ),
     ];
   }
@@ -544,7 +546,7 @@ extension HubItemRows on HubViewState {
                     padding: const EdgeInsets.symmetric(vertical: 10),
                     child: Text('報告済み（反映待ち）', style: noteStyle(context)),
                   ),
-              // 「提案」の行は、「やることに確定」が主な操作なので、そのまま出す。
+              // 「提案」の行は、「やることにする」が主な操作なので、そのまま出す。
               if (entry.itemKey == null &&
                   !project.merged &&
                   repo.intakeFeatures.actions)
@@ -557,7 +559,7 @@ extension HubItemRows on HubViewState {
                         ? null
                         : () => addAction(project: project, from: from),
                     icon: const Icon(Icons.person_add_alt, size: 15),
-                    label: const Text('やることに確定'),
+                    label: const Text('やることにする'),
                   ),
               for (final id in entry.references)
                 sourceLink(

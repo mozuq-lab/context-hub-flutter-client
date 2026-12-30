@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
+import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
 import '../../storage/capture_service.dart';
 import '../dialogs/area_dialog.dart';
@@ -17,6 +18,7 @@ import '../notice.dart';
 import '../parts.dart';
 import '../reference_shelf.dart';
 import '../save_checks.dart';
+import '../undo.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 
@@ -24,11 +26,11 @@ import 'hub_view.dart';
 extension HubProjectActions on HubViewState {
   Future<void> resolveConflict(HubProject project, NowConflict conflict) async {
     if (!await confirmAction(
-      '現状を生成版に戻す',
+      'まとめをAIの版に戻す',
       '${conflict.manualLines.isEmpty ? '' : '手で変えた${conflict.manualLines.length}行を、このプロジェクトのメモとして保存してから、'}'
-          'Mac miniが最新の入力から現状を作り直します。現状の自動で作られる部分の外に書いたメモは残ります。'
-          '置き換える前の現状の全文は本体の記録に残ります。',
-      '生成版に戻す',
+          'Mac miniが最新のメモからまとめを作り直します。自動で作られる部分の外に書いたメモは残ります。'
+          '置き換える前のまとめの全文は、本体の記録に残ります。',
+      'AIの版に戻す',
     )) {
       return;
     }
@@ -41,8 +43,8 @@ extension HubProjectActions on HubViewState {
         notice(
           context,
           result.saved
-              ? '生成版に戻す依頼を保存しました。Mac miniで処理されると反映されます。'
-              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+              ? 'AIの版に戻す依頼を保存しました。Mac miniで処理されると反映されます。'
+              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
         );
       }
     } catch (e) {
@@ -50,9 +52,22 @@ extension HubProjectActions on HubViewState {
     }
   }
 
-  Future<void> changeStatus(HubProject project, {String? initial}) async {
+  /// プロジェクトの状態を変える。[initial]を渡すと、その状態にすることだけを聞く（渡さなければ、画面で選ぶ）。
+  ///
+  /// 送れたら、変えた状態を返す。残っている項目の操作だけを送れて、状態は変えられなかったときは空の文字、何も送らなければnull。
+  ///
+  /// 保存できなかったときは、書いたことと選んだことを残し、もう一度開くと続きから始められる。途中で画面を移っても最後まで送り、
+  /// 結果はアプリの土台の文脈で知らせる。
+  Future<String?> changeStatus(HubProject project, {String? initial}) async {
     final hash = project.definitionHash;
-    if (hash == null) return;
+    if (hash == null) return null;
+    final draft = widget.session.status(
+      c.location?.identity,
+      project.id,
+      initial,
+    );
+    final root = Navigator.of(context, rootNavigator: true).context,
+        controller = c;
     final features = repo.intakeFeatures;
     // 休止・完了にするときに行き先を選べる、残っている次の一手・未解決。ほかの依頼が反映待ちの項目は数だけ示す。
     final open = [
@@ -101,95 +116,125 @@ extension HubProjectActions on HubViewState {
       context: context,
       builder: (_) => ProjectStatusDialog(
         project: project,
+        draft: draft,
         outcomeSupported: features.projectOutcome != null,
         noteLimits: features.statusNote ? features.statusNoteLimits : null,
         resumeLimits: features.projectResume ? features.resumeLimits : null,
         initial: initial,
+        fixed: initial != null,
         leftovers: leftovers,
         moveTargets: moveTargets,
         moveQuestions: features.actionQuestions,
         waitingItems: open.length - leftovers.length,
       ),
     );
-    if (choice == null || !mounted) return;
+    if (!root.mounted) return null;
+    if (choice == null) {
+      if (draft.written) notice(root, '書いたことは、残してあります。もう一度開くと、続きから書けます。');
+      return null;
+    }
+    // 残っていた項目のうち、送れたもの。
+    final sent = <CaptureResult>[];
+    final title = clip(project.title, 40);
+
+    /// 状態を変えられなかったことを、先に片付けられた件数と一緒に知らせる。
+    void stopped(String why) {
+      if (!root.mounted) return;
+      notice(
+        root,
+        [
+          if (sent.isNotEmpty) '残っていた${sent.length}件は片付けましたが、',
+          why,
+          if (draft.written) '書いたことは、残してあります。',
+        ].join(),
+      );
+    }
+
     // 状態変更が断られる状態（呼び名の変更の反映待ちなど）なら、項目の操作も保存しない。
     try {
-      c.checkProjectStatus(
+      controller.checkProjectStatus(
         project.id,
         hash,
         note: choice.note,
         resumeOn: choice.resumeOn,
       );
     } catch (e) {
-      notice(context, HubController.message(e));
-      return;
+      stopped(HubController.message(e));
+      return null;
     }
     // 残っている項目の操作を先に保存する。1件でも保存できなければ、状態は変えずに止める（選び直せるように）。
-    var done = 0;
     for (final MapEntry(key: itemKey, value: action) in choice.items.entries) {
       try {
         final result = action == 'resolve'
-            ? await c.requestItemResolution(project.id, itemKey, 'resolve')
-            : await c.requestMoveAction(
+            ? await controller.requestItemResolution(
+                project.id,
+                itemKey,
+                'resolve',
+              )
+            : await controller.requestMoveAction(
                 project.id,
                 itemKey,
                 action.substring('move:'.length),
               );
         if (!result.saved) {
-          if (mounted) {
-            notice(
-              context,
-              '${done > 0 ? '$done件の操作を依頼しました。' : ''}保存結果を確認できない操作があるため、状態の変更は依頼していません。保存と反映を確認してから、もう一度状態を変えてください。',
-            );
-          }
-          return;
-        }
-        done++;
-        // 移すと項目キーが変わり、元の選択は見つからなくなるため、今日の3つ・持ち越しから外す（行動を移す操作と同じ）。
-        final today = c.today;
-        if (action != 'resolve' &&
-            (today.picked(itemKey) ||
-                today.carry.any((p) => p.itemKey == itemKey))) {
-          try {
-            await c.setToday(project.id, itemKey, false);
-          } catch (_) {
-            // 外せなくても、移す依頼は保存済み。
-          }
-        }
-      } catch (e) {
-        if (mounted) {
-          notice(
-            context,
-            '${done > 0 ? '$done件の操作を依頼しました。' : ''}状態の変更は依頼していません: ${HubController.message(e)}',
+          stopped(
+            '保存できたか確かめられない操作があるため、「$title」の状態は変えていません。「反映待ち」で確かめてから、もう一度選んでください。',
           );
+          return sent.isEmpty ? null : '';
         }
-        return;
+        sent.add(result);
+        // 送れたものは、もう選び直さない。
+        draft.items.remove(itemKey);
+      } catch (e) {
+        stopped('「$title」の状態は変えていません（${HubController.message(e)}）。');
+        return sent.isEmpty ? null : '';
       }
-      // 途中で画面を移っても、状態の変更まで依頼する（案内だけを省く）。
     }
     try {
-      final result = await c.requestProjectStatus(
+      final result = await controller.requestProjectStatus(
         project.id,
         hash,
         choice.status,
         note: choice.note,
         resumeOn: choice.resumeOn,
       );
-      if (mounted) {
-        notice(
-          context,
-          result.saved
-              ? '${done > 0 ? '残っていた$done件の操作と、' : ''}状態の変更を依頼しました。Mac miniで処理されると反映されます。'
-              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+      if (!result.saved) {
+        stopped('「$title」の状態を変えられたかは、確かめられません。「反映待ち」で確かめてください。');
+        return sent.isEmpty ? null : '';
+      }
+      draft.clear();
+      final said = switch (choice.status) {
+        'paused' => '「$title」を休みにしました。',
+        'done' => '「$title」を終わりにしました。',
+        _ => '「$title」を、また始めます。',
+      };
+      if (root.mounted) {
+        requestNotice(
+          root,
+          controller,
+          result,
+          sent.isEmpty ? said : '残っていた${sent.length}件を片付けて、$said',
+          also: sent,
+          undone:
+              choice.note == null &&
+                  choice.resumeOn == null &&
+                  choice.items.isEmpty
+              ? null
+              : () {
+                  draft.restore(
+                    choice.status,
+                    note: choice.note,
+                    resumeOn: choice.resumeOn,
+                    items: choice.items,
+                  );
+                  return '取り消しました。書いたことは、もう一度開くと残っています。';
+                },
         );
       }
+      return choice.status;
     } catch (e) {
-      if (mounted) {
-        notice(
-          context,
-          '${done > 0 ? '$done件の操作は依頼しました。' : ''}${HubController.message(e)}',
-        );
-      }
+      stopped('「$title」の状態は変えていません（${HubController.message(e)}）。');
+      return sent.isEmpty ? null : '';
     }
   }
 
@@ -215,8 +260,8 @@ extension HubProjectActions on HubViewState {
         notice(
           context,
           result.saved
-              ? '${['呼び名・キーワード', if (next.outcome != null) '望む結果', if (next.notDoing != null) 'やらないこと'].join('・').replaceFirst(RegExp(r'^呼び名・キーワード$'), '呼び名とキーワード')}の変更を依頼しました。Mac miniで処理されると反映されます。'
-              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+              ? '${['呼び名・キーワード', if (next.outcome != null) '「どうなったら終わりか」', if (next.notDoing != null) 'やらないこと'].join('・').replaceFirst(RegExp(r'^呼び名・キーワード$'), '呼び名とキーワード')}の変更を依頼しました。Mac miniで処理されると反映されます。'
+              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
         );
       }
     } catch (e) {
@@ -233,7 +278,7 @@ extension HubProjectActions on HubViewState {
           context,
           result.saved
               ? '「$term」を候補にしないよう依頼しました。Mac miniで処理されると、どの端末でも出なくなります。'
-              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
         );
       }
       return result.saved;
@@ -271,7 +316,7 @@ extension HubProjectActions on HubViewState {
           context,
           result.saved
               ? '統合を依頼しました。Mac miniで処理されると反映されます。'
-              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
         );
       }
     } catch (e) {
@@ -307,7 +352,7 @@ extension HubProjectActions on HubViewState {
           context,
           result.saved
               ? '統合の取り消しを依頼しました。Mac miniで処理されると反映されます。'
-              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
         );
       }
     } catch (e) {
@@ -335,7 +380,7 @@ extension HubProjectActions on HubViewState {
           context,
           result.saved
               ? '領域を依頼しました。Mac miniで処理されるとプロジェクト一覧に反映されます。'
-              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
         );
       }
     } catch (e) {
@@ -360,7 +405,7 @@ extension HubProjectActions on HubViewState {
           context,
           result.saved
               ? '領域の一覧を依頼しました。Mac miniで処理されると、ほかの端末にも同じ一覧と並びが出ます。'
-              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
         );
       }
       return result.saved;
@@ -454,21 +499,19 @@ extension HubProjectActions on HubViewState {
   }
 
   Future<void> dismissDraft(GitDraft draft) async {
-    if (!await confirmAction(
-          '下書きを見送る',
-          '${draft.repo}のコミット${draft.commitCount}件から作った下書きを見送ります。見送ったコミットは、以後の下書きに含まれません。',
-          '見送る',
-        ) ||
-        !mounted) {
+    if (c.confirmComplete &&
+        (!await confirmAction(
+              'この下書きは送らない',
+              '${draft.repo}のコミット${draft.commitCount}件から作った下書きを、メモにせずに片付けます。このコミットは、次からの下書きに入りません。',
+              '送らない',
+            ) ||
+            !mounted)) {
       return;
     }
     try {
       final result = await c.requestGitDraftDismiss(draft.id, draft.hash);
       if (mounted) {
-        notice(
-          context,
-          result.saved ? '見送りを依頼しました。' : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
-        );
+        requestNotice(context, c, result, '下書きを片付けました。このコミットは、次からの下書きに入りません。');
       }
     } catch (e) {
       if (mounted) notice(context, HubController.message(e));

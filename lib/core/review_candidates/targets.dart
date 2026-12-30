@@ -10,7 +10,7 @@ class AdoptionTarget {
         !projectIdPattern.hasMatch(projectId!) ||
         projectHash == null ||
         !RegExp(r'^[a-f0-9]{64}$').hasMatch(projectHash!)) {
-      throw const FormatException('採用先が不正です。');
+      throw const FormatException('使う場所を読み取れません。');
     }
   }
   factory AdoptionTarget.fromJson(Map<String, dynamic> value) {
@@ -23,7 +23,7 @@ class AdoptionTarget {
         value['projectHash'] as String?,
       );
     }
-    throw const FormatException('採用先が不正です。');
+    throw const FormatException('使う場所を読み取れません。');
   }
   final String scope;
   final String? projectId, projectHash;
@@ -40,7 +40,7 @@ class AdoptionTarget {
 
   /// 使う場所の表示。プロジェクトは名前（[projectTitle]）で示し、名前が分からないときだけIDで示す。
   String label([String? projectTitle]) => scope == 'global'
-      ? 'すべての作業（共通）'
+      ? 'すべてのメモ'
       : 'プロジェクト: ${projectTitle ?? projectId}';
 }
 

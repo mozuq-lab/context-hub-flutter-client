@@ -243,7 +243,7 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
     action,
     widget.actionFrom == null ? '最初の次の一手（任意）' : '最初の次の一手',
     hint: widget.actionFrom == null
-        ? 'このプロジェクトの次の一手に、自分の行動として載せます（1行・$actionTextChars文字まで）'
+        ? 'このプロジェクトの次の一手に、自分のやることとして載せます（1行・$actionTextChars文字まで）'
         : '元の行を、この文面でプロジェクトの次の一手に引き継ぎます。期日などの記録も移ります',
     max: actionTextChars,
   );
@@ -294,7 +294,7 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
                 field(
                   'project-create-outcome',
                   outcome,
-                  '望む結果（任意）',
+                  'どうなったら終わりか（任意）',
                   // 上限は整えた後の文で数える（本体と同じ）。入力欄では切らず、送るときに確かめる。
                   hint:
                       'どうなればこのプロジェクトを完了にできるか（${limits.maxChars}文字・${limits.maxLines}行まで）',
@@ -399,7 +399,7 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
                       if (r.saved) widget.onSaved?.call();
                       if (mounted) setState(() => result = r);
                     } catch (e) {
-                      // 「保存と反映」で破棄した操作は、確かめる相手がない。書いた内容を残したまま、依頼し直せるようにする。
+                      // 「反映待ち」で破棄した操作は、確かめる相手がない。書いた内容を残したまま、依頼し直せるようにする。
                       final gone =
                           await widget.controller.operationState(operation) ==
                           null;

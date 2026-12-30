@@ -296,7 +296,7 @@ class _ConcernsDialogState extends State<ConcernsDialog> {
               ),
               const SizedBox(height: 6),
               Text(
-                'まだ起きていないが、起きたら困ることを${widget.max}件まで置けます。見直す日が来るとホームと週次レビューに出ます。懸念は本人だけが置き、AIは作りません。',
+                'まだ起きていないが、起きたら困ることを${widget.max}件まで置けます。見直す日が来ると「確認」と週次レビューに出ます。懸念は自分だけが置き、AIは作りません。',
                 style: noteStyle(context),
               ),
               const SizedBox(height: 10),
@@ -490,10 +490,7 @@ Future<bool> _sendConcerns(
   try {
     final result = await send();
     if (context.mounted) {
-      notice(
-        context,
-        result.saved ? saved : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
-      );
+      notice(context, result.saved ? saved : '保存できたか確かめられません。「反映待ち」で確かめてください。');
     }
     return result.saved;
   } catch (e) {
@@ -663,7 +660,7 @@ Future<void> reviewProjectConcern(
       onClose: () => Navigator.pop(dialog),
       content: SizedBox(
         width: 480,
-        child: Text('「$prep」を${project.title}の次の一手に足します。追加の画面で文を直せます。'),
+        child: Text('「$prep」を${project.title}の次の一手に足します。次の画面で文を直せます。'),
       ),
       actions: [
         TextButton(

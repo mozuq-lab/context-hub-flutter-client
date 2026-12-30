@@ -7,8 +7,10 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
+import 'package:context_hub_client/ui/look/buttons.dart' show HubLink;
 import 'capture_test.dart' show TempAccess, location;
-import 'insights_test.dart' show insightsFiles, expected;
+import 'insights_test.dart' show insightsFiles, expected, turnTo;
+import 'nav_helpers.dart';
 import 'unassigned_proposals_test.dart' show sample;
 import 'widget_test.dart' show MemoryUIAccess;
 
@@ -243,7 +245,7 @@ void main() {
       expect(older.insights!.items, hasLength(expected['total']));
     });
 
-    testWidgets('ホームで反応を付け、もう一度押すと外す依頼を保存する', (t) async {
+    testWidgets('「今日」で反応を付け、もう一度押すと外す依頼を保存する', (t) async {
       final a = MemoryUIAccess(), files = insightsFiles();
       final c = await sample(t, a, files);
       final insights = c.repository!.insights!;
@@ -253,26 +255,21 @@ void main() {
       final other = insights.items.firstWhere(
         (i) => i.key != reacted.key && i.reaction == null,
       );
+      // 選んでいることは、色だけでなく読み上げでも分かる。
+      Finder link(String value, InsightItem item) =>
+          find.byKey(Key('insight-$value-${item.key}'));
+      bool chosen(String value, InsightItem item) => t
+          .widget<HubLink>(link(value, item))
+          .semanticLabel!
+          .contains('選んでいます');
       // 本体に記録された反応を選んだ状態で示す。
-      expect(
-        t
-            .widget<ChoiceChip>(
-              find.byKey(Key('home-insight-useful-${reacted.key}')),
-            )
-            .selected,
-        isTrue,
-      );
-      expect(
-        t
-            .widget<ChoiceChip>(
-              find.byKey(Key('home-insight-off-target-${other.key}')),
-            )
-            .selected,
-        isFalse,
-      );
+      await turnTo(t, reacted.key);
+      expect(chosen('useful', reacted), isTrue);
+      expect(chosen('off-target', reacted), isFalse);
+      await turnTo(t, other.key);
+      expect(chosen('off-target', other), isFalse);
 
-      await t.tap(find.byKey(Key('home-insight-off-target-${other.key}')));
-      await t.pumpAndSettle();
+      await tapShown(t, link('off-target', other));
       var request = parseMarkdown(a.requests.values.single);
       expect(request.meta['operation'], 'insight-reaction');
       expect(request.meta['run_id'], insights.runId);
@@ -287,22 +284,12 @@ void main() {
       });
       await c.reload();
       await t.pumpAndSettle();
-      expect(
-        t
-            .widget<ChoiceChip>(
-              find.byKey(Key('home-insight-off-target-${other.key}')),
-            )
-            .selected,
-        isTrue,
-      );
-      expect(
-        find.byKey(Key('home-insight-pending-${other.key}')),
-        findsOneWidget,
-      );
+      expect(chosen('off-target', other), isTrue);
+      expect(find.byKey(Key('insight-pending-${other.key}')), findsOneWidget);
 
       // 選んだ反応をもう一度押すと、反応を外す依頼になる。
-      await t.tap(find.byKey(Key('home-insight-useful-${reacted.key}')));
-      await t.pumpAndSettle();
+      await turnTo(t, reacted.key);
+      await tapShown(t, link('useful', reacted));
       request = parseMarkdown(
         a.requests.values.firstWhere((r) => r.contains(reacted.key)),
       );
@@ -320,11 +307,10 @@ void main() {
       // 答えのメモを開ける。
       final answerId = (expected['answer'] as Map)['input_id'] as String;
       final open = find.byKey(
-        Key('home-insight-answered-${answered.key}-$answerId'),
+        Key('insight-answered-${answered.key}-$answerId'),
       );
-      expect(open, findsOneWidget);
-      await t.tap(open);
-      await t.pumpAndSettle();
+      await turnTo(t, answered.key);
+      await tapShown(t, open);
       expect(find.textContaining('字幕の付け方を試したい'), findsWidgets);
       await t.pageBack();
       await t.pumpAndSettle();
@@ -333,19 +319,15 @@ void main() {
       for (final item in insights.items.where(
         (i) => i.section == 'connections' || i.section == 'actions',
       )) {
-        expect(
-          find.byKey(Key('home-insight-answer-${item.key}')),
-          findsNothing,
-        );
+        await turnTo(t, item.key);
+        expect(find.byKey(Key('insight-answer-${item.key}')), findsNothing);
       }
       final stalled = insights.items.singleWhere((i) => i.section == 'stalled');
-      expect(
-        find.byKey(Key('home-insight-answer-${stalled.key}')),
-        findsOneWidget,
-      );
+      await turnTo(t, stalled.key);
+      expect(find.byKey(Key('insight-answer-${stalled.key}')), findsOneWidget);
 
-      await t.tap(find.byKey(Key('home-insight-answer-${answered.key}')));
-      await t.pumpAndSettle();
+      await turnTo(t, answered.key);
+      await tapShown(t, find.byKey(Key('insight-answer-${answered.key}')));
       expect(find.text('問いに答える'), findsOneWidget);
       expect(
         find.descendant(
@@ -378,8 +360,8 @@ void main() {
       final question = c.repository!.insights!.items.firstWhere(
         (i) => i.section == 'questions',
       );
-      await t.tap(find.byKey(Key('home-insight-answer-${question.key}')));
-      await t.pumpAndSettle();
+      await turnTo(t, question.key);
+      await tapShown(t, find.byKey(Key('insight-answer-${question.key}')));
       await t.enterText(find.byKey(const Key('memo-text')), '書きかけの答え');
       await t.pump(const Duration(seconds: 1));
       await t.pumpAndSettle();
@@ -407,18 +389,10 @@ void main() {
       final items = c.repository!.insights!.items;
       expect(items, hasLength(expected['total']));
       expect(c.repository!.insights!.feedback, isFalse);
-      await t.tap(find.byKey(const Key('home-insights-more')));
-      await t.pumpAndSettle();
       for (final item in items) {
-        expect(find.byKey(Key('home-insight-${item.key}')), findsOneWidget);
-        expect(
-          find.byKey(Key('home-insight-useful-${item.key}')),
-          findsNothing,
-        );
-        expect(
-          find.byKey(Key('home-insight-answer-${item.key}')),
-          findsNothing,
-        );
+        await turnTo(t, item.key);
+        expect(find.byKey(Key('insight-useful-${item.key}')), findsNothing);
+        expect(find.byKey(Key('insight-answer-${item.key}')), findsNothing);
       }
       expect(t.takeException(), isNull);
     });

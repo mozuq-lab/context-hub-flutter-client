@@ -82,7 +82,7 @@ class _AreaDialogState extends State<AreaDialog> {
                 child: const Text('領域の一覧と並びを編集'),
               ),
               Text(
-                '領域は、プロジェクトをまとめる責任の範囲です。ホームと週次レビューで領域ごとにまとまります。AIは領域を付けません。',
+                '領域は、プロジェクトをまとめる責任の範囲です。プロジェクトの一覧と週次レビューで、領域ごとにまとまります。AIは領域を付けません。',
                 style: noteStyle(context),
               ),
             ],
@@ -112,7 +112,7 @@ class _AreaDialogState extends State<AreaDialog> {
   }
 }
 
-/// 領域の一覧（語彙）と並びを編集する。並びはホームと週次レビューの領域の順になる。
+/// 領域の一覧（語彙）と並びを編集する。並びは「プロジェクト」と週次レビューの領域の順になる。
 class AreaVocabularyDialog extends StatefulWidget {
   const AreaVocabularyDialog({
     super.key,
@@ -234,7 +234,7 @@ class _AreaVocabularyDialogState extends State<AreaVocabularyDialog> {
               ],
             ),
             Text(
-              'この一覧と並びは同じVaultを使うすべての端末で共有し、ホームと週次レビューの領域の順になります。一覧から外しても、その領域が付いているプロジェクトからは消えません。',
+              'この一覧と並びは同じVaultを使うすべての端末で共有し、プロジェクトの一覧と週次レビューの、領域の順になります。一覧から外しても、その領域が付いているプロジェクトからは消えません。',
               style: noteStyle(context),
             ),
           ],

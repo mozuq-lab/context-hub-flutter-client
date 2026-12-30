@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/material.dart';
 
-import '../../app/controller.dart';
+import '../../core/models.dart' show hubToday;
 import '../../core/next_list.dart';
 import '../look/focus_block.dart';
 import '../look/icons.dart';
@@ -70,13 +70,7 @@ extension HubNextSheet on HubViewState {
     if (!mounted || c.repository == null) {
       return (body: const SizedBox.shrink(), operations: null);
     }
-    final list = nextListOf(
-          repo,
-          section: nextSection,
-          now: DateTime.now(),
-          picked: c.today.keys,
-        ),
-        row = nextPickedRow(list);
+    final row = nextPickedRow(), today = hubToday();
     if (row == null) {
       return (
         body: Row(
@@ -102,8 +96,8 @@ extension HubNextSheet on HubViewState {
     }
     return (
       body: nextStack([
-        ...nextDetail(row, list.today),
-        ?nextShownChoices(row, list.today),
+        ...nextDetail(row, today),
+        ?nextShownChoices(row, today),
         ...nextFooter(row),
       ]),
       operations: nextOperations(row),

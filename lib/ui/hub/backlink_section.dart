@@ -17,7 +17,7 @@ extension HubBacklinks on HubViewState {
         child: ExpansionTile(
           leading: const Icon(Icons.link),
           title: Text('[[ ]] で指しているメモ（${sources.length}件）'),
-          subtitle: const Text('本人がメモに書いたつながりです。AIの推定した関連ではありません。'),
+          subtitle: const Text('自分でメモに書いたつながりです。AIの推測ではありません。'),
           children: [
             for (final s in sources)
               ListTile(

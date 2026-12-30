@@ -292,7 +292,7 @@ void main() {
     await refused(
       () => c.requestMemoSplitUndo(memoId),
       access,
-      'このメモへの依頼は反映待ちです。保存と反映を確認してください。',
+      'このメモへの依頼は反映待ちです。「反映待ち」で確かめてください。',
     );
   });
 
@@ -518,7 +518,7 @@ void main() {
     await tester.tap(find.byKey(const Key('memo-split-resume')));
     await tester.pumpAndSettle();
     expect(memoText(tester), 'う');
-    expect(find.textContaining('「保存と反映」で確かめられます'), findsOneWidget);
+    expect(find.textContaining('「反映待ち」で確かめられます'), findsOneWidget);
     await tester.tap(find.byKey(const Key('save-memo')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('memo-split-info')), findsNothing);

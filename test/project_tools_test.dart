@@ -14,6 +14,7 @@ import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 
 import 'capture_test.dart' show TempAccess, location;
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 
@@ -239,8 +240,8 @@ void main() {
         contains('サンプルの検索を確認する。'),
       );
       final item = synced.intake.firstWhere((i) => i.id == saved.requestId);
-      expect(item.title, '現状を生成版に戻す依頼: AI Context Hub');
-      expect(item.detail, contains('生成版に戻しました'));
+      expect(item.title, 'まとめをAIの版に戻す依頼: AI Context Hub');
+      expect(item.detail, contains('AIの版に戻しました'));
       final memo = synced.records.values.where(
         (r) => r.kind == 'memo' && r.body.contains('サンプルの検索は手で確認済み。'),
       );
@@ -265,7 +266,7 @@ void main() {
     }
   });
 
-  test('受付失敗の理由を、作成と生成版に戻す依頼に合わせた文で示す', () {
+  test('受け付けられなかった作成の理由を、重なったプロジェクトの名前で示す', () {
     final files = fixtureFiles();
     const id = 'REQ-0123456789abcdef0123456789abcdef', path = 'Input/$id.md';
     final raw = encodePacket({
@@ -293,11 +294,11 @@ void main() {
     final repo = HubRepository(fixture(files));
     final item = repo.intake.firstWhere((i) => i.id == id);
     expect(item.state, 'rejected');
-    expect(item.detail, contains('（context-hub）と重なる'));
+    expect(item.detail, contains('プロジェクト「AI Context Hub」と重なる'));
     expect(repo.pendingProjectCreations, isEmpty);
   });
 
-  testWidgets('メニューから新しいプロジェクトを依頼し、更新が止まった現状には戻す操作を出す', (tester) async {
+  testWidgets('プロジェクトの一覧から新しく作る依頼をし、更新が止まったまとめには戻す操作を出す', (tester) async {
     final files = fixtureFiles();
     files['90_system/conflicts/NOW.context-hub.01M2DSFVRRA5MFS95MKFPP2CCZ.md'] =
         files[nowPath]!;
@@ -322,7 +323,7 @@ void main() {
     await tester.tap(find.byKey(const Key('project-context-hub')).first);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('now-conflict')), findsOneWidget);
-    expect(find.text('現状の更新が止まっています'), findsOneWidget);
+    expect(find.text('まとめの更新が止まっています'), findsOneWidget);
     expect(find.textContaining('手で直した次の一手'), findsWidgets);
     await tester.tap(find.byKey(const Key('conflict-resolve')));
     await tester.pumpAndSettle();
@@ -332,9 +333,10 @@ void main() {
         .map(parseMarkdown)
         .firstWhere((d) => d.meta['operation'] == 'conflict-resolve');
     expect(resolve.meta['target'], nowPath);
-    expect(find.textContaining('生成版に戻す依頼を送りました'), findsOneWidget);
+    expect(find.textContaining('AIの版に戻す依頼を送りました'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('new-project')));
+    await openPage(tester, 'projects');
+    await tapShown(tester, find.byKey(const Key('new-project')));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('project-create-title')),
@@ -367,8 +369,13 @@ void main() {
     await tester.tap(find.text('閉じる'));
     await tester.pumpAndSettle();
     final id = create.meta['project_id'] as String;
-    expect(find.byKey(Key('pending-project-$id')), findsOneWidget);
-    expect(find.text('作成依頼中'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(Key('all-pending-project-$id')),
+        matching: find.text('作成依頼中'),
+      ),
+      findsOneWidget,
+    );
 
     // 別の操作の保存確認が残っている間は、新しい作成依頼を保存しない。
     final before = access.requests.length;
@@ -388,7 +395,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       failure,
-      isA<StateError>().having((e) => e.message, 'message', contains('保存確認待ち')),
+      isA<StateError>().having(
+        (e) => e.message,
+        'message',
+        contains('保存できたか確かめていない操作があります'),
+      ),
     );
     expect(access.requests.length, before);
   });

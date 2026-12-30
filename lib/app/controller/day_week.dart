@@ -6,7 +6,7 @@ extension HubControllerDayWeek on HubController {
   Future<CaptureResult> requestDayClose(String on, String? note) {
     final text = note == null ? null : normalizeDayNote(note);
     if (text != null && !validDayNote(text)) {
-      throw StateError('明日へのひとことは$dayNoteLines行・$dayNoteChars文字以内で入力してください。');
+      throw StateError('「明日の自分へ」は$dayNoteLines行・$dayNoteChars文字以内で入力してください。');
     }
     return _confirmedRequest((parsed) {
       if (!parsed.intakeFeatures.dayClose) {
@@ -19,7 +19,7 @@ extension HubControllerDayWeek on HubController {
         throw StateError('締める日は、今日から$back日前までの日を選んでください。');
       }
       if (parsed.dayCloseRequestId != null) {
-        throw StateError('1日の締めは依頼済みです。保存と反映を確認してください。');
+        throw StateError('1日の締めは依頼済みです。「反映待ち」で確かめてください。');
       }
       // 締め直しは、最後の締めの記録IDを含めて別の操作にする（同じ内容で締め直す再試行だけを同じ操作にする）。
       return 'day-close/$on/${parsed.dayCloseOn(on)?.id ?? '-'}/${digest(text ?? '')}';
@@ -48,7 +48,7 @@ extension HubControllerDayWeek on HubController {
         throw StateError('まだ始まっていない月・年には、ひとことを残せません。');
       }
       if (parsed.periodNoteRequestIdFor(period) != null) {
-        throw StateError('この期間のひとことは依頼済みです。保存と反映を確認してください。');
+        throw StateError('この期間のひとことは依頼済みです。「反映待ち」で確かめてください。');
       }
       if (parsed.lastPeriodNoteIds[period] != seen) {
         throw StateError('別の端末でひとことが書き直されています。今のひとことを確かめてください。');
@@ -67,10 +67,10 @@ extension HubControllerDayWeek on HubController {
         throw StateError('Mac miniの本体が1日の締めに対応していません。本体を更新してください。');
       }
       if (parsed.currentDayNote?.id != closeId) {
-        throw StateError('明日へのひとことは、別の端末などで変わっています。表示を確かめてください。');
+        throw StateError('「明日の自分へ」は、別の端末などで変わっています。表示を確かめてください。');
       }
       if (parsed.dayCloseRequestId != null) {
-        throw StateError('1日の締めは依頼済みです。保存と反映を確認してください。');
+        throw StateError('1日の締めは依頼済みです。「反映待ち」で確かめてください。');
       }
       return 'day-dismiss/$closeId';
     },
@@ -87,7 +87,7 @@ extension HubControllerDayWeek on HubController {
           throw StateError('Mac miniの本体が週次レビューに対応していません。本体を更新してください。');
         }
         if (parsed.weeklyReviewRequestId != null) {
-          throw StateError('見直したことは報告済みです。保存と反映を確認してください。');
+          throw StateError('見直したことは報告済みです。「反映待ち」で確かめてください。');
         }
         if (parsed.weeklyReview?.lastReviewOn == today) {
           throw StateError('今日の見直しは記録済みです。');

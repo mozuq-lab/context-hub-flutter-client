@@ -59,7 +59,7 @@ class ReferenceShelfPage extends StatelessWidget {
               padding: pagePadding(context).copyWith(bottom: 48),
               children: [
                 Text(
-                  '本人が資料にしたメモと、AIが参考資料と読み取ったメモです。'
+                  '自分で資料にしたメモと、AIが参考資料と読み取ったメモです。'
                   '名前を変えたり、資料棚から外したりできます。本文やURLを直すときは、メモを開いて「編集」してください。',
                   style: theme.textTheme.bodyMedium?.copyWith(height: 1.65),
                 ),
@@ -155,7 +155,7 @@ class _EntryCard extends StatelessWidget {
         ? const <String>{}
         : {projectId!, for (final p in repo.mergedSources(projectId!)) p.id};
     final flags = [
-      entry.addedByPerson ? '本人が追加' : 'AIが参考資料と読み取り',
+      entry.addedByPerson ? '自分で足した' : 'AIが参考資料と読み取り',
       if (entry.unorganized) 'AIの読み取り待ち',
       if (entry.failed) 'AIの読み取りに失敗',
       if (entry.pendingCorrection)
@@ -164,7 +164,7 @@ class _EntryCard extends StatelessWidget {
         '編集済み',
       if (projectId != null &&
           (entry.project == null || !ids.contains(entry.project)))
-        '関連候補（AI推定）',
+        'AIの推測で関連',
     ];
     return Card(
       child: Padding(
@@ -434,7 +434,7 @@ Future<void> sendReferenceMark(
         context,
         result.saved
             ? '$done Mac miniが受け取った後の資料棚の作り直しで反映されます。'
-            : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
       );
     }
   } catch (e) {

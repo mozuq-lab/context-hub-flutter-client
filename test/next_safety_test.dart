@@ -38,11 +38,6 @@ void main() {
       );
   String written(WidgetTester tester) =>
       tester.widget<TextField>(field).controller!.text;
-  Future<void> goTo(WidgetTester tester, String page) async {
-    await tester.tap(find.byKey(Key('nav-$page')).last);
-    await tester.pumpAndSettle();
-  }
-
   Future<void> submit(WidgetTester tester, String text) async {
     await tester.enterText(field, text);
     await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -65,8 +60,8 @@ void main() {
       await tester.enterText(field, words);
       await tester.pumpAndSettle();
       for (final page in ['home', 'settings']) {
-        await goTo(tester, page);
-        await goTo(tester, 'next');
+        await openPage(tester, page);
+        await openPage(tester, 'next');
         expect(written(tester), words, reason: page);
       }
       for (final size in const [
@@ -116,13 +111,13 @@ void main() {
     });
 
     testWidgets('保存を待つ間に設定を開いても、保存できたことを知らせ、取り消すと欄に戻る', (tester) async {
-      final (_, access) = await startNext(tester, seeds);
+      final (c, access) = await startNext(tester, seeds);
       await tester.enterText(field, words);
       await tester.pumpAndSettle();
       access.delay = const Duration(milliseconds: 400);
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pump(const Duration(milliseconds: 100));
-      await tester.tap(find.byKey(const Key('nav-settings')).last);
+      c.openPage('settings');
       await passTime(tester, const Duration(seconds: 3));
       expect(access.sent.single.body.trim(), words);
       expect(noticeText(tester), startsWith('「$words」を足しました。'));
@@ -130,7 +125,7 @@ void main() {
       await tester.tap(undo);
       await tester.pumpAndSettle();
       expect(access.requests, isEmpty);
-      await goTo(tester, 'next');
+      await openPage(tester, 'next');
       expect(written(tester), words);
       expect(tester.takeException(), isNull);
     });
@@ -144,17 +139,17 @@ void main() {
         ..broken = true;
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pump(const Duration(milliseconds: 100));
-      await tester.tap(find.byKey(const Key('nav-settings')).last);
+      c.openPage('settings');
       await passTime(tester, const Duration(seconds: 3));
       access
         ..delay = Duration.zero
         ..broken = false;
       await tester.pumpAndSettle();
       expect(access.requests, isEmpty);
-      expect(noticeText(tester), contains('書いた文は、「次の一手」の欄に残してあります。'));
+      expect(noticeText(tester), contains('書いた文は、足す欄に残してあります。'));
       await c.reload();
       await tester.pumpAndSettle();
-      await goTo(tester, 'next');
+      await openPage(tester, 'next');
       expect(written(tester), words);
       expect(tester.takeException(), isNull);
     });
@@ -274,7 +269,7 @@ void main() {
       await passTime(tester, const Duration(seconds: 3));
       access.delay = Duration.zero;
       await tester.pumpAndSettle();
-      expect(noticeText(tester), '取り消しました。書いた文は、元のVaultの「次の一手」の欄に戻しました。');
+      expect(noticeText(tester), '取り消しました。書いた文は、元のVaultの足す欄に戻しました。');
       expect(written(tester), isEmpty);
       await c.useSample();
       await tester.pumpAndSettle();
@@ -283,20 +278,20 @@ void main() {
     });
 
     testWidgets('「くわしく足す」の保存を待つ間に設定を開いても、足した文を欄に残さない', (tester) async {
-      final (_, access) = await startNext(tester, seeds);
+      final (c, access) = await startNext(tester, seeds);
       await tester.enterText(field, words);
       await tester.pumpAndSettle();
       await press(tester, find.byKey(const Key('next-add-action')));
       access.delay = const Duration(milliseconds: 400);
       await tester.tap(find.byKey(const Key('action-submit')));
       await passTime(tester, const Duration(milliseconds: 200));
-      await tester.tap(find.byKey(const Key('nav-settings')).last);
+      c.openPage('settings');
       await passTime(tester, const Duration(seconds: 3));
       access.delay = Duration.zero;
       await tester.pumpAndSettle();
       expect(access.sent.single.body.trim(), words);
-      expect(noticeText(tester), startsWith('次の一手への追加を保存しました。'));
-      await goTo(tester, 'next');
+      expect(noticeText(tester), startsWith('次の一手に足しました。'));
+      await openPage(tester, 'next');
       expect(written(tester), isEmpty);
       expect(tester.takeException(), isNull);
     });
@@ -549,7 +544,7 @@ void main() {
       await openCandidates(tester);
       await press(tester, drop(1));
       expect(confirm, findsOne);
-      await press(tester, find.text('やめる'));
+      await press(tester, find.text('戻る'));
       expect(access.requests, isEmpty);
       expect(row(1), findsOne);
       await press(tester, drop(1));
@@ -655,7 +650,7 @@ void main() {
       await withdraw(tester, access.requests.keys.single);
       expect(confirm, findsNothing);
       expect(access.requests, isEmpty);
-      expect(noticeText(tester), '取り消しました。');
+      expect(noticeText(tester), '「${seeds[0].text}」を取り消しました。');
       expect(tester.takeException(), isNull);
     });
 
@@ -809,7 +804,7 @@ void main() {
       await openNextRow(tester, seedTag(before, 0));
       await press(tester, find.byKey(const Key('pane-done')));
       expect(access.requests, isEmpty);
-      expect(noticeText(tester), startsWith('この定例の期日が変わっていました'));
+      expect(noticeText(tester), startsWith('この繰り返しの期日が変わっていました'));
       expect(tester.takeException(), isNull);
     });
 
@@ -845,7 +840,7 @@ void main() {
       ('設定に移ってから', _wide, 'settings'),
       ('下から出る面の中で', _phone, null),
     ]) {
-      testWidgets('今日の3つが埋まっているときの案内は、$name「ホームで見る」を押せて、押さなければ時間で消える', (
+      testWidgets('今日の3つが埋まっているときの案内は、$name「選び直す」を押せて、押さなければ時間で消える', (
         tester,
       ) async {
         const rows = [
@@ -863,7 +858,7 @@ void main() {
         await openNextRow(tester, tag);
         Future<void> pick() async {
           await press(tester, find.byKey(Key('today-$tag')));
-          expect(noticeText(tester), startsWith('今日の3つは、もう埋まっています。'));
+          expect(noticeText(tester), startsWith('今日選べるのは3つまでです。'));
         }
 
         await pick();
@@ -872,14 +867,13 @@ void main() {
         expect(noticeText(tester), isNull);
         expect(find.byKey(const Key('next-sheet-result')), findsNothing);
         await pick();
-        if (from != null) await goTo(tester, from);
+        if (from != null) await openPage(tester, from);
         await tester.tap(
-          phone
-              ? find.byKey(const Key('next-sheet-undo'))
-              : find.text('ホームで見る'),
+          phone ? find.byKey(const Key('next-sheet-undo')) : find.text('選び直す'),
         );
         await tester.pumpAndSettle();
-        expect(topTitle(tester), 'ホーム');
+        expect(topTitle(tester), '今日');
+        expect(find.byKey(const Key('pick-count')), findsOne);
         expect(find.byKey(const Key('next-sheet')), findsNothing);
         expect(c.today.picks, hasLength(todayMax));
         expect(tester.takeException(), isNull);

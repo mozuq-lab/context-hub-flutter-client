@@ -10,6 +10,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'nav_helpers.dart';
 import 'next_vault.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 
@@ -30,6 +31,9 @@ class SeedAccess extends MemoryUIAccess {
   /// Vaultを読むのにかかる時間。保存は先にVaultを読むので、保存を待つ間のことを確かめるのに使う。
   Duration delay = Duration.zero;
 
+  /// 依頼を書き込んだ直後に行うこと（保存した後の読み直しだけを失敗させるなど）。
+  void Function()? afterWrite;
+
   @override
   Future<VaultSnapshot> readSnapshot(VaultLocation location) async {
     if (delay > Duration.zero) await Future<void>.delayed(delay);
@@ -48,7 +52,8 @@ class SeedAccess extends MemoryUIAccess {
   @override
   Future<void> writeRequest(VaultLocation l, String id, String raw) async {
     if (full) throw StateError('空き容量がありません。');
-    return super.writeRequest(l, id, raw);
+    await super.writeRequest(l, id, raw);
+    afterWrite?.call();
   }
 
   /// 保存した依頼[id]を、Mac miniが受け取ったことにする。[input]は、足した行動などが載った入力ID、
@@ -85,8 +90,9 @@ class SeedAccess extends MemoryUIAccess {
     };
   }
 
-  /// 保存した依頼[id]を、Mac miniが受け付けられなかったことにする。[conflict]なら、同期の競合として。
-  void refuse(String id, {bool conflict = false}) {
+  /// 保存した依頼[id]を、Mac miniが受け付けられなかったことにする。[conflict]なら、同期の競合として。[code]を渡すと、理由の記号の
+  /// ない失敗として、本体がその文を書いたことにする（[stuckCode]・[unreadableCode]）。
+  void refuse(String id, {bool conflict = false, String? code}) {
     final path = 'Input/$id.md';
     files = {
       ...files,
@@ -95,8 +101,10 @@ class SeedAccess extends MemoryUIAccess {
         'path': path,
         'file_hash': digest(requests[id]!),
         'status': conflict ? 'conflict' : 'error',
-        'error': '項目が見つかりません',
-        'recorded_at': '2026-12-01T00:00:00Z',
+        // 本体は、断った理由があるとき（同じ内容なら受け付けない）だけ`reason`を書く。
+        'code': code ?? (conflict ? '同じ依頼が別の内容で届きました。' : '項目が見つかりません。'),
+        'updated_at': '2026-12-01T00:00:00Z',
+        if (!conflict && code == null) 'reason': {'code': 'item-missing'},
       }),
     };
   }
@@ -107,6 +115,11 @@ class SeedAccess extends MemoryUIAccess {
   ];
 }
 
+/// 理由の記号のない失敗で、本体が記録に書く文。途中で止まったもの（受付の写しが残り、動くたびに続きから試す）と、依頼の形を
+/// 読めなかったもの（同じ内容では変わらない）。
+const stuckCode = '受付操作が未完了です。`ctx doctor`で確認してください。',
+    unreadableCode = '受付形式・容量・UTF-8・パスを確認してください';
+
 /// 見本の行[seeds]を開いたアプリを、[size]の画面で「次の一手」から始める。
 Future<(HubController, SeedAccess)> startNext(
   WidgetTester tester,
@@ -114,12 +127,14 @@ Future<(HubController, SeedAccess)> startNext(
   Size size = const Size(1280, 1600),
   Map<String, ({String title, String moved})> projects = const {},
   Map<String, String> Function(Map<String, String> files)? change,
+  void Function(SeedAccess access)? before,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   final files = nextVault(seeds, projects: projects),
       access = SeedAccess(change?.call(files) ?? files),
       c = HubController(access, sampleLoader: () async => access.files);
+  before?.call(access);
   addTearDown(() {
     c.dispose();
     tester.view.resetPhysicalSize();
@@ -129,14 +144,30 @@ Future<(HubController, SeedAccess)> startNext(
   await tester.pumpAndSettle();
   await c.useSample();
   await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const Key('nav-next')).last);
-  await tester.pumpAndSettle();
+  await openPage(tester, 'next');
   return (c, access);
 }
 
 /// [index]番目の見本の行の鍵に付く、項目キーの頭。
 String seedTag(List<Seed> seeds, int index) =>
     seedKey(seeds, index).substring(0, 12);
+
+/// 見本の行[seeds]のうち[indexes]を、昨日の「今日の3つ」に選んだままにした、端末の設定（[SeedAccess.states]の`settings.json`）。
+/// 開くと、前の日の残りになる。
+String leftFromYesterday(List<Seed> seeds, List<int> indexes) => jsonEncode({
+  'handle': 'sample',
+  'name': 'サンプル',
+  'identity': 'sample',
+  'today': {
+    'sample': {
+      'date': addScheduleDays(hubToday(), -1),
+      'picks': [
+        for (final i in indexes)
+          {'p': seeds[i].project, 'k': seedKey(seeds, i), 't': seeds[i].text},
+      ],
+    },
+  },
+});
 
 /// 見えるところまで送ってから押す。
 Future<void> press(WidgetTester tester, Finder finder) async {
@@ -164,7 +195,12 @@ Future<void> passTime(WidgetTester tester, Duration time) async {
 }
 
 /// 画面下に出ている案内の文。出ていなければnull。
-String? noticeText(WidgetTester tester) {
-  final shown = tester.widgetList<SnackBar>(find.byType(SnackBar)).firstOrNull;
-  return (shown?.content as PhraseText?)?.data;
-}
+String? noticeText(WidgetTester tester) => tester
+    .widgetList<PhraseText>(
+      find.descendant(
+        of: find.byType(SnackBar),
+        matching: find.byType(PhraseText),
+      ),
+    )
+    .firstOrNull
+    ?.data;

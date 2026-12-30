@@ -1,7 +1,7 @@
 part of '../review_view.dart';
 
 /// ほぼ同じ内容として本体がまとめた方針の候補の欄（本体のitem-folds.ts）。
-/// 代表の候補には、まとめた候補と「分ける」を並べる（代表を判断すると、まとめた候補は却下として記録する）。
+/// 代表の候補には、まとめた候補と「分ける」を並べる（代表を決めると、まとめた候補は外したものとして記録する）。
 /// まとめた候補には、代表の候補を示す。
 extension _ReviewPolicyFolds on _ReviewDetailState {
   List<Widget> policyFoldPanels(ReviewCandidate item) {
@@ -14,7 +14,7 @@ extension _ReviewPolicyFolds on _ReviewDetailState {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               NoticeBox(
-                'ほぼ同じ内容の候補${similar.length}件をまとめています。この候補を採用・却下すると、まとめた候補は却下として記録します（同じ内容を二重に採用しないため）。違う内容なら「分ける」で確認待ちへ戻せます。',
+                'ほぼ同じ内容の候補${similar.length}件をまとめています。この候補を決めると、まとめた候補は外したものとして記録します（同じ内容を二重に方針にしないため）。違う内容なら「分ける」で「確認」へ戻せます。',
                 key: const Key('review-policy-folds'),
               ),
               for (final m in similar) _policyFoldRow(item, m),
@@ -25,7 +25,7 @@ extension _ReviewPolicyFolds on _ReviewDetailState {
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: NoticeBox(
-            '「${policy.title}」とほぼ同じ内容の候補として、まとめて表示しています。ここでの採用・却下は、この候補だけに記録します。',
+            '「${policy.title}」とほぼ同じ内容の候補として、まとめて表示しています。ここで決めたことは、この候補だけに記録します。',
             key: const Key('review-policy-folded'),
           ),
         ),
