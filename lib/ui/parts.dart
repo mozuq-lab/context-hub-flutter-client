@@ -422,7 +422,10 @@ Widget closableTitle(Widget title, VoidCallback? onClose) => Builder(
 /// [onClose]には、[actions]の中の「やめる」「閉じる」などと同じ処理を渡す（[DialogCloseButton]を参照）。
 /// Flutter 標準の日付選択（showDatePicker）とライセンスの画面（showLicensePage）は作りを変えられないので、
 /// それぞれの「やめる」・戻るボタンのままにしている。
-class HubAlertDialog extends StatelessWidget {
+///
+/// 使える高さが足りないとき（横向きの電話でキーボードを出したときなど）は、題とボタンだけで面がいっぱいになり、書く欄が
+/// 見えなくなる。そのときは、題も本文と一緒に送り、外側の余白を詰める。
+class HubAlertDialog extends StatefulWidget {
   const HubAlertDialog({
     super.key,
     required this.title,
@@ -435,13 +438,72 @@ class HubAlertDialog extends StatelessWidget {
   final Widget? content;
   final List<Widget>? actions;
 
+  /// 題を上に残したまま、書く欄も見せられる高さ（文字が標準の大きさのとき）。
+  static const _room = 360.0;
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    titlePadding: closableTitlePadding,
-    title: closableTitle(title, onClose),
-    content: content,
-    actions: actions,
-  );
+  State<HubAlertDialog> createState() => _HubAlertDialogState();
+}
+
+class _HubAlertDialogState extends State<HubAlertDialog> {
+  /// 使える高さが変わって並べ方を替えても、本文（書きかけや、文字を入れているところ）を作り直さない。
+  /// （中の送る面は、外に送る面があるかで作りが変わるので、いつも外にないものとして作らせる）
+  final _content = GlobalKey();
+
+  /// 本文の、見えている高さ。
+  double? _height;
+
+  /// キーボードが出て本文が低くなったら、文字を入れている欄を、見えるところまで送る。
+  /// （欄も自分で送るが、面はその後で少しずつ低くなるので、欄が下に隠れたままになる）
+  bool _keepField(ScrollMetricsNotification n) {
+    if (n.depth != 0 || n.metrics.axis != Axis.vertical) return false;
+    final before = _height, now = _height = n.metrics.viewportDimension;
+    if (before == null || now >= before) return false;
+    final text = primaryFocus?.context
+        ?.findAncestorStateOfType<EditableTextState>();
+    if (text == null ||
+        text.context.findAncestorStateOfType<_HubAlertDialogState>() != this) {
+      return false;
+    }
+    // 欄の全部（枠の上にかかる名前と、下の文字数を含む）を見せる。入りきらなければ、書いている行を見せる。
+    final field =
+        text.context.findAncestorStateOfType<State<TextField>>()?.context ??
+        text.context;
+    if (field.findRenderObject() case final RenderBox box) {
+      box.showOnScreen(rect: (Offset.zero & box.size).inflate(8));
+    }
+    text.bringIntoView(text.textEditingValue.selection.extent);
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(10) / 10,
+        height =
+            MediaQuery.sizeOf(context).height -
+            MediaQuery.viewInsetsOf(context).vertical,
+        low = height < HubAlertDialog._room * scale,
+        inset =
+            DialogTheme.of(context).insetPadding ??
+            const EdgeInsets.symmetric(horizontal: 40, vertical: 24);
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: _keepField,
+      child: AlertDialog(
+        scrollable: low,
+        insetPadding: low ? inset.copyWith(top: 8, bottom: 8) : null,
+        titlePadding: closableTitlePadding,
+        title: closableTitle(widget.title, widget.onClose),
+        content: widget.content == null
+            ? null
+            : PrimaryScrollController.none(
+                key: _content,
+                child: widget.content!,
+              ),
+        actionsPadding: low ? const EdgeInsets.fromLTRB(24, 0, 24, 8) : null,
+        actions: widget.actions,
+      ),
+    );
+  }
 }
 
 /// 入力欄の長さを本体と同じ数え方（UTF-16の単位、絵文字は2）で[max]までに抑える。

@@ -4,6 +4,7 @@ import '../../app/controller.dart';
 import '../../core/decision_checks.dart' show DecisionCheckLimits;
 import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
+import '../../core/repository.dart';
 import '../hub/action_add.dart';
 import '../hub/session.dart' show AnswerSent, SettleDraft;
 import '../notice.dart';
@@ -11,6 +12,8 @@ import '../parts.dart';
 import '../save_checks.dart';
 import '../undo.dart';
 import 'decision_check_dialog.dart' show DecisionCheckDateField;
+
+import 'package:flutter/services.dart';
 
 /// 問いを決まったことにするときに、書いたこと・選んだこと。どれもなくてよい。
 /// [decided]は自分の言葉で書いた決めたこと、[reason]は決めた理由、[checkOn]は答え合わせの日、
@@ -38,6 +41,7 @@ class SettleDialog extends StatefulWidget {
     this.checkLimits,
     this.followUp = false,
     this.problem,
+    this.closed = false,
   });
   final NowItemRef item;
   final SettleDraft draft;
@@ -57,12 +61,19 @@ class SettleDialog extends StatefulWidget {
   /// 前に送れなかった理由（書いたことを残したまま、開き直したとき）。
   final String? problem;
 
+  /// 問いが、もう決められなくなっているか（ほかの端末で先に片付けたなど。訳は[problem]）。送るボタンの代わりに、書いた文を
+  /// 写すボタンを出す。
+  final bool closed;
+
   @override
   State<SettleDialog> createState() => _SettleDialogState();
 }
 
 class _SettleDialogState extends State<SettleDialog> {
   late final SettleDraft draft = widget.draft;
+
+  /// 書いた文を写したか（写せなければfalse、まだ押していなければnull）。
+  bool? _copied;
 
   @override
   void initState() {
@@ -77,9 +88,26 @@ class _SettleDialogState extends State<SettleDialog> {
     Navigator.pop(context);
   }
 
+  /// 欄に書いた文。貼り付けた文に入るタブや改行は、空白に置き換える（1行の文には使えず、欄では見分けにくい）。
   static String? _value(TextEditingController c) {
-    final v = c.text.trim();
+    final v = c.text.replaceAll(_breaks, ' ').trim();
     return v.isEmpty ? null : v;
+  }
+
+  static final _breaks = RegExp(r'[\t-\r\u2028\u2029]+');
+
+  /// 送れなくなった問いに書いた文（決めたことと理由）。
+  String get _written =>
+      [?_value(draft.decided), ?_value(draft.reason)].join('\n');
+
+  Future<void> _copy() async {
+    var done = true;
+    try {
+      await Clipboard.setData(ClipboardData(text: _written));
+    } catch (_) {
+      done = false;
+    }
+    if (mounted) setState(() => _copied = done);
   }
 
   String? get _decidedError {
@@ -104,6 +132,7 @@ class _SettleDialogState extends State<SettleDialog> {
     final chosen = widget.chosen,
         decidedMax = widget.decidedMaxChars,
         reasonMax = widget.reasonMaxChars,
+        closed = widget.closed,
         others = [
           for (final o in widget.item.options)
             if (o.label != chosen?.label) o.label,
@@ -131,26 +160,30 @@ class _SettleDialogState extends State<SettleDialog> {
                 widget.item.shown,
                 style: chosen == null ? null : noteStyle(context),
               ),
-              const SizedBox(height: 8),
-              Text(
-                chosen != null
-                    ? 'この問いを「${chosen.label}」に決めて、経緯に残します。${others.isEmpty ? '' : '見送った案（$others）も一緒に残ります。'}'
-                    : decidedMax != null
-                    ? '決めたことを書くと、問いと一緒に経緯に残ります。${others.isEmpty ? '' : '並べた選択肢（$others）は、見送った案として残ります。'}書かなくてもかまいません。'
-                    : 'この問いを、片付けたことへ移すよう依頼します。元のメモは変わりません。',
-              ),
-              if (decidedMax != null) ...[
+              if (!closed) ...[
+                const SizedBox(height: 8),
+                Text(
+                  chosen != null
+                      ? 'この問いを「${chosen.label}」に決めて、経緯に残します。${others.isEmpty ? '' : '見送った案（$others）も一緒に残ります。'}'
+                      : decidedMax != null
+                      ? '決めたことを書くと、${others.isEmpty ? '問いと一緒に' : '並べた選択肢（$others）も見送った案として、一緒に'}経緯に残ります。書かなくてもかまいません。'
+                      : 'この問いを、片付けたことへ移すよう依頼します。元のメモは変わりません。',
+                ),
+              ],
+              if (decidedMax != null &&
+                  (!closed || _value(draft.decided) != null)) ...[
                 const SizedBox(height: 12),
                 TextField(
                   key: const Key('decided-text'),
                   controller: draft.decided,
-                  autofocus: true,
+                  readOnly: closed,
+                  autofocus: !closed,
                   textInputAction: TextInputAction.next,
                   decoration: InputDecoration(
                     labelText: '決めたこと（任意）',
                     hintText: '例: 見積もりは2社から取る',
                     counterText:
-                        '${draft.decided.text.trim().runes.length}/$decidedMax',
+                        '${_value(draft.decided)?.runes.length ?? 0}/$decidedMax',
                     errorText: _decidedError,
                     errorMaxLines: 2,
                   ),
@@ -159,26 +192,31 @@ class _SettleDialogState extends State<SettleDialog> {
               ],
               // 理由は、決めたことを書いてから聞く。書いた理由は、決めたことを消しても残す。
               if (reasonMax != null &&
-                  (chosen != null ||
-                      _value(draft.decided) != null ||
+                  (!closed &&
+                          (chosen != null || _value(draft.decided) != null) ||
                       _value(draft.reason) != null)) ...[
                 const SizedBox(height: 8),
                 TextField(
                   key: const Key('decision-reason'),
                   controller: draft.reason,
-                  autofocus: chosen != null,
+                  readOnly: closed,
+                  autofocus: chosen != null && !closed,
                   decoration: InputDecoration(
                     labelText: '決めた理由（任意）',
                     hintText: '例: 先方の都合に合わせやすいため',
                     counterText:
-                        '${draft.reason.text.trim().length}/$reasonMax',
+                        '${_value(draft.reason)?.length ?? 0}/$reasonMax',
                     errorText: _reasonError,
                     errorMaxLines: 2,
                   ),
                   onChanged: (_) => setState(() {}),
                 ),
               ],
-              if (widget.checkLimits case final limits?) ...[
+              if (_copied == false) ...[
+                const SizedBox(height: 8),
+                Text('コピーできませんでした。', style: noteStyle(context)),
+              ],
+              if (widget.checkLimits case final limits? when !closed) ...[
                 const SizedBox(height: 16),
                 DecisionCheckDateField(
                   value: draft.checkOn,
@@ -186,7 +224,7 @@ class _SettleDialogState extends State<SettleDialog> {
                   onChanged: (v) => setState(() => draft.checkOn = v),
                 ),
               ],
-              if (widget.followUp)
+              if (widget.followUp && !closed)
                 CheckboxListTile(
                   key: const Key('resolve-follow-up'),
                   contentPadding: EdgeInsets.zero,
@@ -199,21 +237,37 @@ class _SettleDialogState extends State<SettleDialog> {
           ),
         ),
       ),
-      actions: [
-        TextButton(onPressed: _cancel, child: const Text('やめる')),
-        FilledButton(
-          key: Key(chosen == null ? 'confirm-action' : 'decision-submit'),
-          onPressed: _decidedError != null || _reasonError != null
-              ? null
-              : () => Navigator.pop<SettleChoice>(context, (
-                  decided: decidedMax == null ? null : _value(draft.decided),
-                  reason: reasonMax == null ? null : _value(draft.reason),
-                  checkOn: draft.checkOn,
-                  followUp: draft.followUp,
-                )),
-          child: Text(chosen == null ? '決まったことにする' : '決める'),
-        ),
-      ],
+      actions: closed
+          ? [
+              if (_written.isNotEmpty)
+                TextButton(
+                  key: const Key('settle-copy'),
+                  onPressed: _copied == true ? null : _copy,
+                  child: Text(_copied == true ? 'コピーしました' : '書いた文をコピー'),
+                ),
+              FilledButton(
+                key: const Key('settle-close'),
+                onPressed: () => Navigator.pop(context),
+                child: const Text('閉じる'),
+              ),
+            ]
+          : [
+              TextButton(onPressed: _cancel, child: const Text('やめる')),
+              FilledButton(
+                key: Key(chosen == null ? 'confirm-action' : 'decision-submit'),
+                onPressed: _decidedError != null || _reasonError != null
+                    ? null
+                    : () => Navigator.pop<SettleChoice>(context, (
+                        decided: decidedMax == null
+                            ? null
+                            : _value(draft.decided),
+                        reason: reasonMax == null ? null : _value(draft.reason),
+                        checkOn: draft.checkOn,
+                        followUp: draft.followUp,
+                      )),
+                child: Text(chosen == null ? '決まったことにする' : '決める'),
+              ),
+            ],
     );
   }
 }
@@ -242,9 +296,10 @@ Future<AnswerSent?> settleQuestion(
           ? writes?.reasonMaxChars
           : features.optionsLimits?.reasonMaxChars ?? decisionReasonChars;
   String? problem;
+  var closed = false;
   while (true) {
     if (!root.mounted) return null;
-    final why = problem;
+    final why = problem, over = closed;
     final choice = await showDialog<SettleChoice>(
       context: root,
       builder: (_) => SettleDialog(
@@ -258,11 +313,13 @@ Future<AnswerSent?> settleQuestion(
             : null,
         followUp: project.active && features.actions,
         problem: why,
+        closed: over,
       ),
     );
     if (!root.mounted) return null;
     if (choice == null) {
-      if (draft.written) notice(root, keptNotice);
+      // もう決められない問いは、開き直して続きを書くことができない。
+      if (draft.written && !over) notice(root, keptNotice);
       return null;
     }
     problem = null;
@@ -329,7 +386,37 @@ Future<AnswerSent?> settleQuestion(
         undone: undone,
       );
     } catch (e) {
-      problem = HubController.message(e);
+      final ended = _endedReason(c, project.id, item, chosen);
+      closed = ended != null;
+      problem = ended ?? HubController.message(e);
     }
   }
+}
+
+/// 聞いている間に、問いが決められなくなっていたら、その訳（ほかの端末で先に片付けた・文や選択肢が変わったなど）。
+/// まだ決められるときと、Vaultを読めていないときはnull。
+String? _endedReason(
+  HubController c,
+  String project,
+  NowItemRef item,
+  ItemOption? chosen,
+) {
+  final repo = c.repository;
+  if (repo == null || c.error != null) return null;
+  final now = repo.projects[project]?.nowItems
+      .where((i) => i.key == item.key)
+      .firstOrNull;
+  if (now == null) return 'この問いは、いまの一覧にありません。片付いたか、文が変わっています。';
+  if (now.resolved) {
+    final decided = repo.decidedAs(now);
+    return decided == null
+        ? 'この問いは、もう片付いています。'
+        : 'この問いは、もう「${clip(decided, 40)}」に決まっています。';
+  }
+  if (repo.itemRequestIdFor(item.key) != null) {
+    return 'この問いを片付ける依頼は、もう送ってあります。「反映待ち」で確かめてください。';
+  }
+  return chosen == null || now.options.any((o) => o.label == chosen.label)
+      ? null
+      : '「${chosen.label}」は、いまの選択肢にありません。';
 }

@@ -23,6 +23,8 @@ import 'package:context_hub_client/ui/look/row.dart';
 import 'nav_helpers.dart';
 import 'next_access.dart' show SeedAccess;
 
+import 'package:flutter/rendering.dart';
+
 /// 画面のはみ出しを探す道具。決めた幅と文字の大きさで画面を開き、下まで送りながら、描いたときの誤り（はみ出しなど）を集める。
 /// 見本は`scripts/prepare_layout_fixture.mjs`が本体から作った架空のVault（長い名前・長い項目・件数の多い一覧を含む）。
 typedef LayoutCase = ({double width, double scale});
@@ -43,11 +45,21 @@ final Map<String, String> layoutVault = Map<String, String>.from(
 );
 
 class LayoutSweep {
-  /// [vault]は開く見本（渡さなければ[layoutVault]）。
-  LayoutSweep(this.tester, this.at, {Map<String, String>? vault})
-    : access = SeedAccess(vault ?? layoutVault);
+  /// [vault]は開く見本（渡さなければ[layoutVault]）。[height]は画面の高さ、[keyboard]は、欄に書くときに出るキーボードの高さ
+  /// （渡さなければ出さない）。
+  LayoutSweep(
+    this.tester,
+    this.at, {
+    Map<String, String>? vault,
+    this.height,
+    this.keyboard,
+  }) : access = SeedAccess(vault ?? layoutVault);
   final WidgetTester tester;
   final LayoutCase at;
+  final double? height, keyboard;
+
+  /// [typing]で確かめた欄の数。
+  int fields = 0;
   final SeedAccess access;
   late final HubController c;
 
@@ -56,7 +68,10 @@ class LayoutSweep {
   String _where = '';
 
   Future<void> _start() async {
-    tester.view.physicalSize = Size(at.width, at.width < 600 ? 800 : 900);
+    tester.view.physicalSize = Size(
+      at.width,
+      height ?? (at.width < 600 ? 800 : 900),
+    );
     tester.view.devicePixelRatio = 1;
     tester.platformDispatcher.textScaleFactorTestValue = at.scale;
     c = HubController(access, sampleLoader: () async => access.files);
@@ -145,7 +160,63 @@ class LayoutSweep {
   Future<void> dialog(Finder button, String name) async {
     expect(await press(button, name), isTrue, reason: '$nameを開くボタンがありません');
     expect(_navigator.canPop(), isTrue, reason: '$nameが開きません');
+    await typing();
     await closeAll();
+  }
+
+  /// 開いたダイアログの欄に、順に文字を入れる場所を移し、キーボードを出しても、その欄が見えていることを確かめる
+  /// （[keyboard]を渡したときだけ）。
+  Future<void> typing() async {
+    if (keyboard == null) return;
+    final fields = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(EditableText),
+    );
+    for (var i = 0; i < fields.evaluate().length; i++) {
+      final state = tester.state<EditableTextState>(fields.at(i));
+      if (state.widget.readOnly) continue;
+      this.fields++;
+      state.widget.focusNode.requestFocus();
+      await _settle();
+      tester.view.viewInsets = FakeViewPadding(bottom: keyboard!);
+      await _settle();
+      final caret = _shown(state);
+      if (!state.widget.focusNode.hasFocus || caret.height < 14) {
+        final name = tester
+            .widget<TextField>(
+              find
+                  .ancestor(of: fields.at(i), matching: find.byType(TextField))
+                  .first,
+            )
+            .decoration;
+        problems.add(
+          '$_where・$_size: 欄「${name?.labelText ?? name?.hintText}」が、キーボードを出すと見えません（$caret）',
+        );
+      }
+      tester.view.resetViewInsets();
+      await _settle();
+    }
+  }
+
+  /// 書いている行の、いま見えているところ（送る面とキーボードで隠れたところを除く）。
+  Rect _shown(EditableTextState text) {
+    final editable = text.renderEditable;
+    var rect = MatrixUtils.transformRect(
+      editable.getTransformTo(null),
+      editable.getLocalRectForCaret(text.textEditingValue.selection.extent),
+    );
+    for (RenderObject? at = editable.parent; at != null; at = at.parent) {
+      if (at case final RenderBox box when at is RenderAbstractViewport) {
+        rect = rect.intersect(box.localToGlobal(Offset.zero) & box.size);
+      }
+    }
+    return rect.intersect(
+      Offset.zero &
+          Size(
+            tester.view.physicalSize.width,
+            tester.view.physicalSize.height - tester.view.viewInsets.bottom,
+          ),
+    );
   }
 
   HubViewState get _hub => tester.state<HubViewState>(find.byType(HubView));
@@ -191,6 +262,7 @@ class LayoutSweep {
           // 画面を出さずに、そのまま依頼を保存する操作もある。
           if (_navigator.canPop()) opened.add(op.id);
           await scrollThrough();
+          await typing();
           await closeAll();
         }
       }

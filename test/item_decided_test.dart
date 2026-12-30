@@ -21,7 +21,10 @@ import 'item_options_test.dart' show open, refused, twoOptions, withOptions;
 import 'milestones_revisits_test.dart' show ulidId;
 import 'nav_helpers.dart';
 import 'next_access.dart';
-import 'next_vault.dart' show seedKey;
+import 'next_vault.dart' show seedInput, seedKey;
+
+import 'package:flutter/services.dart';
+
 import 'work_records_test.dart' show projectId, protocol;
 
 /// 選択肢を並べていない問いにも、決めたことと理由を自分の言葉で書いて残す（本体のitem-resolutionの`decided`）。
@@ -50,6 +53,58 @@ Future<String> _write(
 String? _field(WidgetTester t, String key) => at(key).evaluate().isEmpty
     ? null
     : t.widget<TextField>(at(key)).controller!.text;
+
+/// 開き直した画面に出した、送れない訳。
+String? _problem(WidgetTester t) => t
+    .widget<Text>(
+      find.descendant(of: at('settle-problem'), matching: find.byType(Text)),
+    )
+    .data;
+
+/// ほかの端末で、問い[seed]を決まったことにした。[decided]は、書いた決めたこと（なければ、書かずに片付けた）。
+Map<String, String> _settled(
+  Map<String, String> files,
+  ConfirmSeed seed,
+  String? decided,
+) {
+  final id = ulidId('RES', 9), index = seed.index;
+  return {
+    ...withConfirmItem(files, seed, {
+      'resolution': {'id': id, 'at': '2026-12-01T00:00:00Z'},
+    }),
+    '90_system/item-resolutions/$id.json': jsonEncode({
+      'schema_version': 1,
+      'id': id,
+      'project_id': confirmProject,
+      'item_key': seedKey(confirmSeeds(), index),
+      'section': 'open',
+      'text': seed.text,
+      'input_id': seedInput(index),
+      'action': 'resolve',
+      'decided': ?(decided == null ? null : {'text': decided}),
+      'source': 'test',
+      'created_at': '2026-12-01T00:00:00Z',
+    }),
+  };
+}
+
+/// ほかの端末から、問い[seed]を片付ける依頼を送ってある。
+Future<Map<String, String>> _sentElsewhere(
+  Map<String, String> files,
+  ConfirmSeed seed,
+) async {
+  final access = SeedAccess(files),
+      c = HubController(access, sampleLoader: () async => files);
+  addTearDown(c.dispose);
+  await c.useSample();
+  await c.requestItemResolution(
+    confirmProject,
+    seedKey(confirmSeeds(), seed.index),
+    'resolve',
+  );
+  final MapEntry(:key, :value) = access.requests.entries.single;
+  return {...files, 'Input/$key.md': value};
+}
 
 /// 「今回の答え」に残った言葉。
 Finder _answered(String said) =>
@@ -333,8 +388,13 @@ void main() {
     testWidgets('選択肢を並べた問いも「別のことに決めた」から書け、並べた案は見送った案になる', (t) async {
       final (_, access) = await startConfirm(t);
       await decide(t, 'open', 'decided-other-$choosing');
-      expect(find.textContaining('並べた選択肢（'), findsOneWidget);
-      expect(find.textContaining('見送った案として残ります。'), findsOneWidget);
+      // 見送った案が残るのは、決めたことを書いたときだけ。
+      expect(
+        find.text(
+          '決めたことを書くと、並べた選択肢（300部・500部）も見送った案として、一緒に経緯に残ります。書かなくてもかまいません。',
+        ),
+        findsOneWidget,
+      );
       await t.enterText(at('decided-text'), '来年まで待つ');
       await t.pumpAndSettle();
       await press(t, at('confirm-action'));
@@ -515,6 +575,123 @@ void main() {
       await press(t, at('confirm-action'));
       await settleRows(t);
       expect(request(access), isNot(contains('decided')));
+    });
+
+    testWidgets('貼り付けた文に入るタブや改行は、空白にして送る', (t) async {
+      final (_, access) = await startConfirm(t);
+      await decide(t, 'open', 'decided-$undecided');
+      await t.enterText(at('decided-text'), '見積もりは\t2社から\r\n取る\t');
+      await t.pumpAndSettle();
+      expect(find.text('1行・100文字以内で書いてください。'), findsNothing);
+      await t.enterText(at('decision-reason'), '1社だと\t高い');
+      await t.pumpAndSettle();
+      await press(t, at('confirm-action'));
+      await settleRows(t);
+      expect(request(access), containsPair('decided', '見積もりは 2社から 取る'));
+      expect(request(access), containsPair('decision_reason', '1社だと 高い'));
+    });
+
+    testWidgets('書いている間にほかの端末で決まっていたら、その答えを示し、書いた文をコピーできる', (t) async {
+      final copied = <Object?>[];
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied.add((call.arguments as Map)['text']);
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      final (_, access) = await startConfirm(t);
+      await decide(t, 'open', 'decided-$undecided');
+      await t.enterText(at('decided-text'), _said);
+      await t.pumpAndSettle();
+      await t.enterText(at('decision-reason'), _why);
+      await t.pumpAndSettle();
+      final before = access.files;
+      access.files = _settled(before, ConfirmSeed.undecided, '再生紙にする');
+      await press(t, at('confirm-action'));
+      expect(_problem(t), 'この問いは、もう「再生紙にする」に決まっています。');
+      expect(access.requests, isEmpty);
+      // もう送れないので、送るボタンも、答え合わせの日などを選ぶ欄も出さない。書いた文は残す。
+      expect(at('confirm-action'), findsNothing);
+      expect(at('resolve-follow-up'), findsNothing);
+      expect(find.textContaining('書かなくてもかまいません。'), findsNothing);
+      expect(_field(t, 'decided-text'), _said);
+      expect(_field(t, 'decision-reason'), _why);
+      await press(t, at('settle-copy'));
+      expect(copied, ['$_said\n$_why']);
+      expect(find.text('コピーしました'), findsOneWidget);
+      await press(t, at('settle-close'));
+      await settleRows(t);
+      expect(at('resolve-dialog'), findsNothing);
+      expect(noticeText(t), isNull);
+      expect(at('decided-$undecided'), findsNothing);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('決めたことのない片付け・一覧から消えた問い・先に送ってある依頼・なくなった選択肢も、送れない訳を示す', (
+      t,
+    ) async {
+      final (c, access) = await startConfirm(t);
+      await press(t, at('confirm-group-open'));
+      await settleRows(t);
+      final before = access.files;
+      for (final (files, button, submit, problem) in [
+        (
+          _settled(before, ConfirmSeed.undecided, null),
+          'decided-$undecided',
+          'confirm-action',
+          'この問いは、もう片付いています。',
+        ),
+        (
+          withConfirmItem(before, ConfirmSeed.undecided, {'key': 'f' * 64}),
+          'decided-$undecided',
+          'confirm-action',
+          'この問いは、いまの一覧にありません。片付いたか、文が変わっています。',
+        ),
+        (
+          await _sentElsewhere(before, ConfirmSeed.undecided),
+          'decided-$undecided',
+          'confirm-action',
+          'この問いを片付ける依頼は、もう送ってあります。「反映待ち」で確かめてください。',
+        ),
+        (
+          withConfirmItem(before, ConfirmSeed.choosing, {
+            'options': {
+              'id': 'OPT-${'2' * 26}',
+              'since': '2026-11-10',
+              'list': [
+                {'label': '400部'},
+                {'label': '500部'},
+              ],
+            },
+          }),
+          'option-0-$choosing',
+          'decision-submit',
+          '「300部」は、いまの選択肢にありません。',
+        ),
+      ]) {
+        await press(t, at(button));
+        access.files = files;
+        await press(t, at(submit));
+        expect(_problem(t), problem);
+        // 何も書いていなければ、コピーするものはない。
+        expect(at('settle-copy'), findsNothing);
+        await press(t, at('settle-close'));
+        await settleRows(t);
+        expect(access.requests, isEmpty, reason: problem);
+        access.files = before;
+        await c.reload();
+        await settleRows(t);
+      }
+      expect(t.takeException(), isNull);
     });
 
     testWidgets('狭い画面でも、書く欄と「決まったことにする」に届く', (t) async {

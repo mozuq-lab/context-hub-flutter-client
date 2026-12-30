@@ -149,4 +149,30 @@ void main() {
       },
     );
   }
+
+  // 横向きの電話と、低い縦の電話。
+  for (final (at, height, keyboard) in const <(LayoutCase, double, double)>[
+    ((width: 844, scale: 1.0), 390, 200),
+    ((width: 360, scale: 1.0), 640, 290),
+  ]) {
+    testWidgets(
+      '${at.width.round()}×${height.round()}の画面でキーボードを出しても、ダイアログの書いている欄が見える',
+      (tester) async {
+        final sweep = LayoutSweep(
+          tester,
+          at,
+          height: height,
+          keyboard: keyboard,
+        );
+        await sweep.run(() async {
+          await sweep.page('project:long-names', 'プロジェクト');
+          for (final key in ['project-current-edit', 'project-add-action']) {
+            await sweep.dialog(find.byKey(Key(key)), '「$key」の画面');
+          }
+          await sweep.itemDialogs();
+          expect(sweep.fields, greaterThan(10));
+        });
+      },
+    );
+  }
 }
