@@ -170,6 +170,7 @@ final _clientPreferencesKind = _IntakeKind(
   apply: (repo, read, scan) {
     final item = read.item, ack = read.preferenceAck, received = ack?.received;
     item.sharing = preferenceSharingOf(read.doc.body);
+    if (ack != null) item.received = (at: received, groups: ack.applied);
     for (final group in vaultPreferenceGroups) {
       final entry = preferenceEntryOf(read.doc.body, group);
       if (entry == null) continue;

@@ -97,8 +97,8 @@ extension HubControllerHomeState on HubController {
   /// 日付が変わった後の状態を記録へ反映する。記録が変わったらtrue（設定の保存が要る）。
   ///
   /// 日付が変わって残りになっただけでは、ほかの端末へ送らない（どの端末でも同じように決まり、送ると、ほかの端末で選んだものに
-  /// 後から勝ってしまう）。選んだやることの文を編集して行の名前が変わったときだけは、編集の前の行を見ていない端末では引き直せないので、
-  /// いまの名前を送り直す。選び直したのではないので、ほかの端末で後から決めたものには負けるよう、持っている版のすぐ後の日時を付ける。
+  /// 後から勝ってしまう）。選んだものの行の名前が変わったとき（文の編集・引き取り・移動）だけは、途中の行を見ていない端末では
+  /// 引き直せないので、いまの名前を送り直す。選び直したのではないので、ほかの端末で選んだものには負けるようにする。
   bool _syncToday() {
     final target = location;
     if (target == null || repository == null) return false;
@@ -107,14 +107,8 @@ extension HubControllerHomeState on HubController {
     final next = today;
     if (jsonEncode(next.toJson()) == jsonEncode(stored)) return false;
     _putToday(target.identity, next);
-    if (_preferenceTime(todayGroup) case final known?
-        when TodayFocus.fromJson(stored).renamedIn(next)) {
-      _setPreferenceState(
-        target.identity,
-        todayGroup,
-        known.add(const Duration(milliseconds: 1)),
-        dirty: true,
-      );
+    if (TodayFocus.fromJson(stored).renamedIn(next)) {
+      _markPreference(todayGroup, chosen: false);
     }
     return true;
   }
@@ -130,6 +124,9 @@ extension HubControllerHomeState on HubController {
 
   /// 今日の3つを変えて、端末に保存する。好みを端末間でそろえているときは、選んだものが変わったら（1日を締めた・締めを取り消した
   /// [closing]ときは、変わらなくても。ほかの端末にも「明日も」と答えたことが伝わるように）、少し待ってほかの端末へも送る。
+  ///
+  /// 3つそのものを変えていないとき（前の日の残りを外す・締める）は、選び直したのではないので、ほかの端末で選んだものには負けるように
+  /// する（まだ届いていない3つを、空の3つなどで消さない）。
   Future<void> _saveToday(
     TodayFocus Function(TodayFocus current) change, {
     bool closing = false,
@@ -147,7 +144,8 @@ extension HubControllerHomeState on HubController {
         next = change(now);
     _putToday(identity, next);
     final sharing =
-        (closing || !next.sameChoice(now)) && _markPreference(todayGroup);
+        (closing ? !now.isEmpty || !next.isEmpty : !next.sameChoice(now)) &&
+        _markPreference(todayGroup, chosen: !next.samePicks(now));
     try {
       await _writeSettings();
     } catch (_) {
@@ -172,8 +170,11 @@ extension HubControllerHomeState on HubController {
     return (p) => repo == null || todayOpen(repo, p, since: focus.date);
   }
 
-  Future<void> _addPick(TodayPick pick) =>
-      _saveToday((t) => t.add(pick, open: _openIn(t)));
+  Future<void> _addPick(TodayPick pick) => _saveToday((t) {
+    final next = t.add(pick, open: _openIn(t)), date = t.date;
+    // もう締めた日に足したものも、「明日も」と残す（ほかの端末でも、締めた日に残っているものはそう扱う。[today]）。
+    return date != null && repository!.dayClosed(date) ? next.keepAll() : next;
+  });
 
   /// 次の一手・未解決の項目を、今日の3つに加える（[on]がfalseなら外す）。
   /// 持ち越しの確認にある項目を加えると、「今日も続ける」として持ち越しから移す。

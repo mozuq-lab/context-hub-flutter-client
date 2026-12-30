@@ -281,15 +281,19 @@ class HubController extends ChangeNotifier {
   // ---- 好みを端末間でそろえる（ピン留めと並び順・ひな形・かごの上限・今日の3つ） ----
   // settings.jsonの`preferenceSync`に、この端末の名前（device）と、Vaultのidentityごとに
   // まとまりごとの「この端末が持っている版の日時」（times）、まだ送れていないまとまり（dirty）、
-  // 最後に送った受付ID（sent）を残す。Vaultごとに本人が有効にする。
+  // 最後に送った受付ID（sent。ほかの端末の版を取り込んだら消す）、送っている途中の操作（ops）を残す。Vaultごとに本人が有効にする。
   //
   // どちらが新しいかは、本体が記録した日時（受け付けた時刻より先の日時は丸められる）で決める。
   // - 本人の変更には、端末の時計と、知っている版の日時の1ミリ秒後の遅い方を付ける（時計の遅れた端末の変更が負けないように）。
   // - 自分が送った版がVaultに記録されたら、その日時（丸めた後）を持っている版の日時にする（時計の進んだ端末が、ほかの端末の後の変更を取りこぼさないように）。
+  // - 選び直したのではない変更（今日の3つの残りを外す・締める・行の名前が変わった）には、持っている版の1ミリ秒後を付ける（ほかの端末で選んだものに負けるように）。
   // - まとまりごとに別の受付ファイルで送る（1つが断られても、ほかのまとまりは届く）。
   Map<String, dynamic> _preferenceSync = {};
   Timer? _preferenceTimer;
-  bool _sendingPreferences = false, _todayReplaced = false;
+
+  /// 送っている途中の好み。終わるとnull。
+  Future<void>? _preferenceSending;
+  bool _todayReplaced = false;
 
   /// 送らなかった・送れなかったときの知らせ（ひな形の秘密情報らしい文字列など）。なければnull。
   String? preferenceNotice;
@@ -534,7 +538,7 @@ class HubController extends ChangeNotifier {
     bool still() => epoch == _epoch && (current?.call() ?? true);
     try {
       final service = CaptureService(access, target);
-      final list = await service.pending();
+      final list = await _settlePreferences(service, await service.pending());
       if (still()) {
         pending = list;
         captureWarning = null;
@@ -581,6 +585,7 @@ class HubController extends ChangeNotifier {
     captureWarning = null;
     // 好みの知らせは開いていたVaultのもの。切り替えたら持ち越さない。
     preferenceNotice = null;
+    _todayReplaced = false;
     basket = const Basket();
     _basketFor = null;
     recents = const [];

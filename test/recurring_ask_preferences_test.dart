@@ -458,13 +458,17 @@ void main() {
     expect(c.preferenceSyncSupported, isTrue);
     expect(c.preferenceSyncEnabled, isFalse);
     await c.setPinned('context-hub', true);
+    await c.saveTemplates([
+      const MemoTemplate(id: 'week', name: '週のまとめ', body: '今週は'),
+    ]);
+    await c.setBasketLimit(12000);
     // そろえる前の変更は送らない。
     expect(access.requests, isEmpty);
 
     await c.enablePreferenceSync(useVault: true);
     expect(c.preferenceSyncEnabled, isTrue);
     expect(c.pinnedProjectIds, ['side-app']);
-    // Vaultにないまとまり（ひな形・かごの上限）は、この端末のものを、まとまりごとに送る。
+    // Vaultにないまとまり（ひな形・かごの上限）は、この端末で決めたものを、まとまりごとに送る。
     final first = access.requests.values.map(parseMarkdown).toList();
     expect(first.map((d) => d.meta['operation']).toSet(), {
       'client-preferences',
@@ -551,9 +555,12 @@ void main() {
     final c = HubController(access, sampleLoader: () async => files);
     addTearDown(c.dispose);
     await c.useSample();
+    await c.saveTemplates([
+      const MemoTemplate(id: 'week', name: '週のまとめ', body: '今週は'),
+    ]);
     await c.enablePreferenceSync(useVault: false);
     final sent = access.requests.length;
-    expect(sent, 3);
+    expect(sent, 1);
 
     // 書き込みの応答が届かず、読み返しもできない（保存結果が不明）。
     access.lose = true;
@@ -643,7 +650,7 @@ void main() {
     expect(saved, hasLength(1));
   });
 
-  test('届かなかった好みの依頼を破棄すると、新しい操作として送り直す', () async {
+  test('Vaultに書けなかった好みの依頼は、本人の操作を止めずに片付け、新しい操作として送り直す', () async {
     final access = FailingWriteAccess();
     await access.init();
     final files = multiProjectFiles();
@@ -654,27 +661,47 @@ void main() {
     await c.enablePreferenceSync(useVault: false);
     final sent = access.requests.length;
 
+    Set<String> journals() => access.states.keys
+        .where((n) => n.length == 41 && !n.startsWith('0b9d4c3a'))
+        .toSet();
+    final before = journals();
     access.fail = true;
     await c.setBasketLimit(30000);
     await c.sendPreferences();
-    final waiting = c.pending.single;
-    expect(waiting.missing, isTrue);
-    expect(access.requests.length, sent);
-    await c.sendPreferences();
-    expect(c.pending.single.operationId, waiting.operationId);
-
-    // 好みをそろえる依頼だと見分けられる（破棄しても、アプリが送り直すと案内する）。
-    expect(c.preferenceOperation(waiting.operationId), isTrue);
-    expect(c.preferenceNotice, contains('止めています'));
-
-    access.fail = false;
-    await c.discardPending(waiting.operationId);
     expect(c.pending, isEmpty);
+    expect(access.requests.length, sent);
+    // 続きを送れていないことは、好みの画面で伝える。
+    expect(
+      c.preferenceNotice,
+      HubControllerPreferences.preferencesUnsavedNotice,
+    );
+    final failed = journals().difference(before).single;
+    expect(jsonDecode(access.states[failed]!)['state'], 'discarded');
+
+    // 本人の操作は、そのまま保存できる。
+    access.fail = false;
+    final memo = await c.save(
+      const CaptureDraft(
+        operationId: '0b9d4c3a-1111-4222-8333-444455556670',
+        text: '帰りに牛乳を買う',
+      ),
+    );
+    expect(memo.saved, isTrue);
     await c.sendPreferences();
     expect(c.preferenceNotice, isNull);
-    expect(access.requests.length, sent + 1);
-    expect(access.requests.containsKey(waiting.requestId), isFalse);
-    expect(parseMarkdown(access.requests.values.last).body, contains('30000'));
+    final requests = access.requests.keys.toSet()..remove(memo.requestId);
+    expect(requests, hasLength(sent + 1));
+    expect(
+      requests,
+      isNot(contains('REQ-${failed.substring(0, 36).replaceAll('-', '')}')),
+    );
+    expect(
+      [
+        for (final id in requests)
+          if (access.requests[id]!.contains('30000')) id,
+      ],
+      hasLength(1),
+    );
   });
 
   testWidgets('定例の項目で今回を完了でき、日付の画面で繰り返しを選べる', (tester) async {

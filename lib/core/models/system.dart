@@ -120,6 +120,10 @@ class IntakeStatus {
   /// 端末ごとの好み（今日の3つを含む）をほかの端末とそろえる依頼の、送った端末とまとまり。ほかの依頼ではnull。
   /// 同じ端末が続けて送ったものは、最後の1件だけを並べて数える（`sentRequests`）。
   String? sharing;
+
+  /// [sharing]の依頼を、本体が受け取った時刻と、記録したまとまり（ほかの端末の変更のほうが新しければ、記録しない）。まだ受け取られて
+  /// いなければnull。
+  ({DateTime? at, List groups})? received;
   IntakeStatus({
     required this.id,
     required this.path,

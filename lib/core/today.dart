@@ -25,12 +25,18 @@ class TodayPick {
     this.due,
     this.request,
     this.input,
+    this.past = const [],
   });
   final String projectId, itemKey, text;
 
   /// 自分で足したやることの、足した記録のID。文を編集すると[itemKey]は変わるが、これは変わらない。AIが拾った行（1つのメモから
   /// 何行も出る）・前の版の記録ではnull。
   final String? input;
+
+  /// この選択の、前の項目キー（新しい順）。文の編集・引き取り・移動で行が替わるたびに足す。ほかの端末が前のキーのまま送ってきても、
+  /// 同じものだと分かり、[input]を引き継いでいまの行に当てられるようにする（[TodayFocus.shared]）。
+  final List<String> past;
+  static const _maxPast = 4;
 
   /// 「今日」の画面で足したばかりで、まだ一覧に載っていないときの、足した依頼のID。載ったら、その項目の選択に置き換える
   /// （[TodayFocus.settle]）。それまで[itemKey]は依頼から作った仮のもので、どの項目にも当たらない。
@@ -55,6 +61,7 @@ class TodayPick {
     due: due,
     request: request ?? this.request,
     input: input ?? this.input,
+    past: past,
   );
 
   TodayPick carry() => _carried(carried + 1);
@@ -67,6 +74,22 @@ class TodayPick {
     due: due,
     request: request,
     input: input,
+    past: past,
+  );
+
+  /// [old]の行が、この選択の行に替わったことを覚える。
+  TodayPick _after(TodayPick old) => TodayPick(
+    projectId,
+    itemKey,
+    text,
+    carried: carried,
+    due: due,
+    request: request,
+    input: input,
+    past: [
+      for (final key in {old.itemKey, ...old.past})
+        if (key != itemKey) key,
+    ].take(_maxPast).toList(),
   );
 
   Map<String, Object?> toJson() => {
@@ -77,13 +100,14 @@ class TodayPick {
     if (due != null) 'd': due,
     if (request != null) 'r': request,
     if (input != null) 'i': input,
+    if (past.isNotEmpty) 'o': past,
   };
 
   /// 読めない値はnull（その1件だけを捨てる）。
   static TodayPick? fromJson(Object? value) {
     if (value is! Map) return null;
     final p = value['p'], k = value['k'], t = value['t'], n = value['n'];
-    final d = value['d'], r = value['r'], i = value['i'];
+    final d = value['d'], r = value['r'], i = value['i'], o = value['o'];
     if (p is! String || p.isEmpty || p.length > 200) return null;
     if (k is! String || !_key.hasMatch(k)) return null;
     if (t is! String) return null;
@@ -96,6 +120,11 @@ class TodayPick {
       due: d is String && scheduleDatePattern.hasMatch(d) ? d : null,
       request: r is String && r.isNotEmpty && r.length <= 100 ? r : null,
       input: i is String && i.isNotEmpty && i.length <= 100 ? i : null,
+      past: [
+        if (o is List)
+          for (final key in o.take(_maxPast))
+            if (key is String && _key.hasMatch(key)) key,
+      ],
     );
   }
 
@@ -116,7 +145,7 @@ class TodayPick {
     input: item.action ? item.inputId : null,
   );
 
-  /// ほかの端末とそろえる形。端末だけの欄（[request]・[input]）は送らず、受け取った端末が引き直す（[settledPick]）。
+  /// ほかの端末とそろえる形。端末だけの欄（[request]・[input]・[past]）は送らず、受け取った端末が引き直す（[settledPick]）。
   SharedTodayPick get shared =>
       (scope: projectId, key: itemKey, text: text, due: due, carried: carried);
 
@@ -161,22 +190,34 @@ class TodayFocus {
   };
   bool carried(String itemKey) => carry.any((p) => p.itemKey == itemKey);
 
-  /// ほかの端末で決めた選択[value]。[local]は、この端末の今までの選択（端末だけの欄を引き継ぐ）。
+  /// ほかの端末で決めた選択[value]。[local]は、この端末の今までの選択（端末だけの欄を引き継ぐ。ほかの端末が、文を編集する前の行や、
+  /// 移す前の行を選んだままでも、同じものだと分かる）。
   factory TodayFocus.shared(SharedToday value, TodayFocus local) {
-    final mine = {
-      for (final p in [...local.picks, ...local.carry]) p.itemKey: p,
-    };
+    final own = [...local.picks, ...local.carry],
+        mine = {
+          for (final p in own)
+            for (final key in p.past) key: p,
+          for (final p in own) p.itemKey: p,
+        };
+    TodayPick pick(SharedTodayPick p) {
+      final known = mine[p.key];
+      return TodayPick(
+        p.scope,
+        p.key,
+        p.text,
+        carried: p.carried,
+        due: p.due,
+        request: known?.request,
+        input: known?.input,
+        past: [
+          for (final key in known?.past ?? const <String>[])
+            if (key != p.key) key,
+        ],
+      );
+    }
+
     List<TodayPick> list(List<SharedTodayPick> picks) => [
-      for (final p in picks)
-        TodayPick(
-          p.scope,
-          p.key,
-          p.text,
-          carried: p.carried,
-          due: p.due,
-          request: mine[p.key]?.request,
-          input: mine[p.key]?.input,
-        ),
+      for (final p in picks) pick(p),
     ];
     return TodayFocus(
       date: value.date,
@@ -201,18 +242,21 @@ class TodayFocus {
   bool sameChoice(TodayFocus other) =>
       jsonEncode(encodeToday(shared)) == jsonEncode(encodeToday(other.shared));
 
-  /// 選んでいたやることの文を編集して、行の名前（項目キー）だけが変わったものが[next]にあるか。足した記録は同じ。
+  /// 今日の3つそのもの（前の日の残りは除く）が、[other]と同じか。
+  bool samePicks(TodayFocus other) =>
+      picks.length == other.picks.length &&
+      picks.every((p) => other.picked(p.itemKey));
+
+  /// 選んでいたものの行の名前（項目キー）が変わったもの（文の編集・引き取り・移動）が、[next]にあるか。「今日」で足したばかりの
+  /// ものが一覧に載ったのは除く（どの端末でも、足した依頼から引き直せる）。
   bool renamedIn(TodayFocus next) {
-    final keys = {
-      for (final p in [...next.picks, ...next.carry]) ?p.input: p.itemKey,
+    final known = {
+      for (final p in [...picks, ...carry]) p.itemKey,
     };
-    return [...picks, ...carry].any(
-      (p) =>
-          p.request == null &&
-          p.input != null &&
-          keys.containsKey(p.input) &&
-          keys[p.input] != p.itemKey,
-    );
+    return [
+      ...next.picks,
+      ...next.carry,
+    ].any((p) => !known.contains(p.itemKey) && p.past.any(known.contains));
   }
 
   Map<String, Object?> toJson() => {
@@ -533,7 +577,7 @@ TodayPick? settledPick(HubRepository repo, TodayPick pick) {
   }
   final now = TodayPick.of(found.scope, found.item);
   // 期日は、選んだときのまま（選んだ後に回を片付けたかを見分ける）。足したばかりだったものは、載ったときの期日。
-  return pick.request != null ? now : now._copy(0, pick.due);
+  return pick.request != null ? now : now._after(pick)._copy(0, pick.due);
 }
 
 /// [since]（今日の3つを選んだ日）から後に、選んだ定例の回を片付けたか（完了・見送り）。

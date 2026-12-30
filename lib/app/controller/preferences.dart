@@ -1,5 +1,13 @@
 part of '../controller.dart';
 
+/// 好みをそろえ始めたときに行うこと（まとまりの名前）。[sent]はこの端末のものを送るまとまり、[taken]はVaultにあるものを取り込む
+/// まとまり、[replaced]はそのうち、この端末で決めたものが替わるもの。
+typedef PreferencePlan = ({
+  List<String> sent,
+  List<String> taken,
+  List<String> replaced,
+});
+
 /// 端末ごとの好み（プロジェクトのピン留めと並び順・好みを端末間でそろえる・メモのひな形）と、
 /// 同期で届いた変更の自動の読込、メニューの欄の開閉。
 extension HubControllerPreferences on HubController {
@@ -161,7 +169,8 @@ extension HubControllerPreferences on HubController {
   Set<String> _unsent(String? identity) =>
       _dirtyOf(identity).intersection(preferenceSyncGroups.toSet());
 
-  /// まとまりの状態を変える。[at]は持っている版の日時（nullなら、まだ版がないことにする）。[sent]を渡すと、最後に送った受付IDも記録する。
+  /// まとまりの状態を変える。[at]は持っている版の日時（nullなら、まだ版がないことにする）。[sent]を渡すと、最後に送った受付IDも記録する
+  /// （空なら消す）。
   void _setPreferenceState(
     String identity,
     String group,
@@ -183,7 +192,10 @@ extension HubControllerPreferences on HubController {
       for (final g in preferenceGroups)
         if (pending.contains(g)) g,
     ];
-    if (sent != null) vault['sent'] = _mapOf(vault, 'sent')..[group] = sent;
+    if (sent != null) {
+      final requests = _mapOf(vault, 'sent')..remove(group);
+      vault['sent'] = {...requests, if (sent.isNotEmpty) group: sent};
+    }
   }
 
   /// 送っている途中のまとまりの操作IDと、送る内容のhash（端末の設定の`ops`）。なければnull。
@@ -239,7 +251,10 @@ extension HubControllerPreferences on HubController {
 
   /// 本人が変えたまとまりを、待たずに「送っていない変更」として記録する（記録の前に読込が割り込んで、Vaultの版で上書きしないように）。
   /// ひな形は端末で1つなので、そろえているほかのVaultにも、次に開いたときに送る。そろえていなければfalse。
-  bool _markPreference(String group) {
+  ///
+  /// 本人が選び直したのでなければ（[chosen]がfalse）、持っている版のすぐ後の日時を付け、ほかの端末でその後に選んだものには負けるように
+  /// する。持っている版がなければ、ほかの端末に伝えるものもない。
+  bool _markPreference(String group, {bool chosen = true}) {
     final identity = location?.identity;
     final targets = group == 'templates'
         ? [
@@ -251,7 +266,11 @@ extension HubControllerPreferences on HubController {
     var marked = false;
     for (final id in targets) {
       if (_syncFor(id) == null) continue;
-      _setPreferenceState(id, group, _stamp(id, group), dirty: true);
+      final at = chosen
+          ? _stamp(id, group)
+          : _preferenceTime(group, id)?.add(const Duration(milliseconds: 1));
+      if (at == null) continue;
+      _setPreferenceState(id, group, at, dirty: true);
       marked = true;
     }
     return marked;
@@ -268,24 +287,62 @@ extension HubControllerPreferences on HubController {
     );
   }
 
-  /// 送るのを待っている好みがあれば、待たずに送る（アプリを隠したとき。そのまま閉じられても、ほかの端末に届くように）。
-  void flushPreferences() {
-    if (!(_preferenceTimer?.isActive ?? false)) return;
-    _preferenceTimer!.cancel();
-    sendPreferences().catchError((Object _) {});
+  /// 送るのを待っている好みがあれば、待たずに送る（アプリを隠したときと、終えるとき。ほかの端末に届くように）。
+  Future<void> flushPreferences() async {
+    try {
+      // 送っている間に変えたものは、送り終えたところで、また待っている。
+      await _preferenceSending;
+      if (!(_preferenceTimer?.isActive ?? false)) return;
+      _preferenceTimer!.cancel();
+      await sendPreferences();
+    } catch (_) {
+      // 送れなくても、変えたことは端末に残っていて、次に開いたときに送る。
+    }
   }
 
-  /// 保存確認待ちの操作があって、好みを送るのを止めている間の案内。
+  /// 保存確認待ちの操作があって、好みを送るのを止めている間の案内と、送った依頼を保存できなかったときの案内。
   static const preferencesPausedNotice =
-      '保存できたか確かめていない操作があるため、好みをほかの端末とそろえるのを止めています。「反映待ち」で確かめ（保存できていなければ破棄）すると、続きを送ります。';
+          '保存できたか確かめていない操作があるため、好みをほかの端末とそろえるのを止めています。「反映待ち」で確かめ（保存できていなければ破棄）すると、続きを送ります。',
+      preferencesUnsavedNotice =
+          'ほかの端末とそろえる依頼を、Vaultに保存できませんでした。アプリが次に読み直したときに、もう一度送ります。';
 
-  /// まだ送っていないまとまりを、まとまりごとの受付ファイルで送る。本体が受け付けていないときは何もしない。
-  Future<void> sendPreferences() async {
+  /// 途中で止まった、好みや今日の3つをそろえる依頼を片付け、本人に確かめてもらう操作（[waiting]の残り）を返す。
+  ///
+  /// この依頼はアプリが自動で送る（隠したときなど、本人が見ていないところで止まる）ので、本人のほかの操作を止めない。中身は端末の設定に
+  /// あるので、依頼のファイルがないと確かめられたら、その操作は破棄し、次に送るときに新しい操作として作り直す。保存されていたら、次に
+  /// 送るときに、同じ操作として送り終えたことにする。
+  Future<List<CaptureResult>> _settlePreferences(
+    CaptureService service,
+    List<CaptureResult> waiting,
+  ) async {
+    final left = <CaptureResult>[];
+    for (final w in waiting) {
+      if (preferenceOperation(w.operationId)) {
+        try {
+          if (w.missing) {
+            await service.discard(w.operationId);
+            continue;
+          }
+          if ((await service.confirm(w.operationId)).saved) continue;
+        } catch (_) {
+          // 片付けられなければ、ほかの操作と同じように確かめてもらう。
+        }
+      }
+      left.add(w);
+    }
+    return left;
+  }
+
+  /// まだ送っていないまとまりを、まとまりごとの受付ファイルで送る。本体が受け付けていないときは何もしない。送っている途中なら、
+  /// それが終わるのを待つ。
+  Future<void> sendPreferences() => _preferenceSending ??= _sendPreferences()
+      .whenComplete(() => _preferenceSending = null);
+
+  Future<void> _sendPreferences() async {
     final target = location, repo = repository;
     if (target == null ||
         repo == null ||
         _disposed ||
-        _sendingPreferences ||
         !preferenceSyncEnabled ||
         !repo.intakeFeatures.preferences) {
       return;
@@ -294,24 +351,34 @@ extension HubControllerPreferences on HubController {
     // 送るものがなければ、操作の記録も読まない（再読込のたびに呼ばれるため）。
     // 止めていた知らせは、送るものがなくなった（ほかの端末の新しい版を取り込んだなど）ら外す。
     if (_unsent(identity).isEmpty) {
-      if (preferenceNotice == preferencesPausedNotice) preferenceNotice = null;
+      if (const [
+        preferencesPausedNotice,
+        preferencesUnsavedNotice,
+      ].contains(preferenceNotice)) {
+        preferenceNotice = null;
+      }
       return;
     }
     bool still() => !_disposed && location?.identity == identity;
-    _sendingPreferences = true;
-    final notices = <String>[];
+    final notices = <String>[],
+        tried = {
+          for (final g in _unsent(identity)) g: _preferenceTime(g, identity),
+        };
     try {
       final service = CaptureService(access, target);
       // 保存確認待ちの操作がある間は、ほかの依頼と同じく送らない（結果が不明のまま、依頼を重ねて作らない）。
       // 読込の途中でも確かめられるよう、操作の記録を直接読む。
-      final waiting = await service.pending();
+      final waiting = await _settlePreferences(
+        service,
+        await service.pending(),
+      );
       if (!still()) return;
       if (waiting.isNotEmpty) {
         // 止めている間は、そろえていないことを好みの画面で伝える（黙って止めない）。
         preferenceNotice = preferencesPausedNotice;
         return;
       }
-      for (final group in _unsent(identity)) {
+      for (final group in tried.keys) {
         final at = _preferenceTime(group, identity) ?? _stamp(identity, group);
         Map<String, Object?>? value;
         switch (group) {
@@ -393,13 +460,18 @@ extension HubControllerPreferences on HubController {
         final result = await service.savePreferences(operation, payload);
         if (!still()) return;
         if (!result.saved) {
-          // 結果が不明なら、残りのまとまりも送らない。「反映待ち」に、保存を確かめていないものとして出す。
+          // 保存できなかったか、結果が不明なら、残りのまとまりも送らない。片付けられないものは「反映待ち」に、保存を確かめていないものとして
+          // 出す。
+          final left = await _settlePreferences(service, [result]);
+          if (!still()) return;
           pending = [
             for (final p in pending)
               if (p.operationId != result.operationId) p,
-            result,
+            ...left,
           ];
-          notices.add(preferencesPausedNotice);
+          notices.add(
+            left.isEmpty ? preferencesUnsavedNotice : preferencesPausedNotice,
+          );
           break;
         }
         _setPreferenceOperation(identity, group, null);
@@ -419,13 +491,56 @@ extension HubControllerPreferences on HubController {
         await _writeSettings();
       } catch (_) {}
     } finally {
-      _sendingPreferences = false;
+      // 送っている間に本人がまた変えたものは、続けて送る。
+      if (still() &&
+          _unsent(identity).any(
+            (g) =>
+                !tried.containsKey(g) ||
+                tried[g] != _preferenceTime(g, identity),
+          )) {
+        _schedulePreferenceSend();
+      }
       _changed();
     }
   }
 
-  /// このVaultで好みをそろえ始める。[useVault]がtrueなら、Vaultにある好みをこの端末へ取り込み、
-  /// Vaultにないまとまりだけを送る。falseなら、この端末の好みを送ってほかの端末にそろえてもらう。
+  /// この端末で、まだ何も決めていないまとまりか（空のピン留め・はじめのままのひな形と上限・選んでいない今日の3つ）。
+  Future<bool> _undecided(String group) async => switch (group) {
+    'pins' => _storedPins().isEmpty,
+    'templates' =>
+      jsonEncode(await templates.list()) == jsonEncode(defaultTemplates),
+    'basket' => basket.maxChars == Basket.defaultMaxChars,
+    todayGroup => today.picks.isEmpty,
+    _ => false,
+  };
+
+  /// このVaultで好みをそろえ始めたときに行うこと。[useVault]がtrueなら、Vaultにある好みを使い、Vaultにないまとまりだけを送る。
+  /// falseなら、この端末の好みを送って、ほかの端末にそろえてもらう。
+  ///
+  /// どちらでも、この端末でまだ何も決めていないまとまりは送らず、Vaultにあれば取り込む（空や、はじめのままのものを送って、ほかの端末で
+  /// 決めたものを消さない。その依頼がまだ届いていなくても）。この端末で今日選んだ3つは、Vaultにあるものが前の日までのものなら、
+  /// どちらでも送る。
+  Future<PreferencePlan> preferencePlan({required bool useVault}) async {
+    final sent = <String>[], taken = <String>[], replaced = <String>[];
+    for (final group in preferenceSyncGroups) {
+      final undecided = await _undecided(group),
+          shared = repository?.sharedPreferences[group],
+          past =
+              group == todayGroup &&
+              shared != null &&
+              '${todayValue(shared.value)?.date}'.compareTo('${today.date}') <
+                  0;
+      if (shared != null && (undecided || useVault && !past)) {
+        taken.add(group);
+        if (!undecided) replaced.add(group);
+      } else if (!undecided) {
+        sent.add(group);
+      }
+    }
+    return (sent: sent, taken: taken, replaced: replaced);
+  }
+
+  /// このVaultで好みをそろえ始める（[preferencePlan]）。
   Future<void> enablePreferenceSync({required bool useVault}) async {
     final target = location, repo = repository;
     if (target == null || repo == null) throw StateError('先にVaultを選んでください。');
@@ -442,21 +557,22 @@ extension HubControllerPreferences on HubController {
       'times': <String, dynamic>{},
       'dirty': <String>[],
     };
+    final plan = await preferencePlan(useVault: useVault);
+    if (location?.identity != target.identity) return;
     _preferenceSync['vaults'] = vaults;
-    for (final group in preferenceSyncGroups) {
-      final shared = repo.sharedPreferences[group];
-      // 今日の3つは、この端末で何も選んでいなければ送らない（ほかの端末で選んだものを、空で消さない）。
-      final nothing = group == todayGroup && today.isEmpty;
-      if ((useVault || nothing) && shared != null) {
+    for (final group in plan.taken) {
+      final shared = repository?.sharedPreferences[group];
+      if (shared != null) {
         await _applySharedPreference(target.identity, group, shared);
-      } else if (!nothing) {
-        _setPreferenceState(
-          target.identity,
-          group,
-          _stamp(target.identity, group),
-          dirty: true,
-        );
       }
+    }
+    for (final group in plan.sent) {
+      _setPreferenceState(
+        target.identity,
+        group,
+        _stamp(target.identity, group),
+        dirty: true,
+      );
     }
     // 本人が選んでそろえたので、入れ替わったことは知らせない。
     _todayReplaced = false;
@@ -477,7 +593,8 @@ extension HubControllerPreferences on HubController {
 
   /// 読み込んだVaultの好みと、この端末の版を比べる。
   /// - 自分が送った版が記録されていれば、記録の日時を持っている版の日時にする（取り込み直さない）。
-  /// - この端末の版より新しい版は取り込む（まだ送っていない変更より新しくても、後の変更が勝つ）。
+  /// - この端末の版より新しい版は取り込む（まだ送っていない変更より新しくても、後の変更が勝つ）。送った版の日時は、本体が受け取った
+  ///   時刻より後にはならない（時計の進んだ端末でも、その後にほかの端末で変えたものを取り込む）。本体が記録しなかった版は、負けている。
   /// - 送った依頼が断られていれば、理由を知らせる。
   Future<void> _syncPreferences() async {
     final repo = repository, identity = location?.identity;
@@ -488,18 +605,18 @@ extension HubControllerPreferences on HubController {
       final vault = _syncFor(identity);
       if (vault == null) return;
       final sent = _mapOf(vault, 'sent')[group];
-      final dirty = _dirtyOf(identity).contains(group);
-      if (sent is String) {
-        final request = repo.intake.where((i) => i.id == sent).firstOrNull;
-        if (request != null &&
-            const ['rejected', 'conflict'].contains(request.state)) {
-          notices.add(
-            '${preferenceGroupLabels[group]}をそろえられませんでした: ${request.detail}',
-          );
-        }
+      final dirty = _dirtyOf(identity).contains(group),
+          request = sent is String
+              ? repo.intake.where((i) => i.id == sent).firstOrNull
+              : null;
+      if (request != null &&
+          const ['rejected', 'conflict'].contains(request.state)) {
+        notices.add(
+          '${preferenceGroupLabels[group]}をそろえられませんでした: ${request.detail}',
+        );
       }
-      final shared = repo.sharedPreferences[group],
-          local = _preferenceTime(group, identity);
+      final shared = repo.sharedPreferences[group];
+      var local = _preferenceTime(group, identity);
       if (shared == null) continue;
       if (sent is String && shared.requestId == sent) {
         if (!dirty && local != shared.updatedAt) {
@@ -507,6 +624,13 @@ extension HubControllerPreferences on HubController {
           changed = true;
         }
         continue;
+      }
+      if (request?.received case (:final at, :final groups)? when !dirty) {
+        if (!groups.contains(group)) {
+          local = null;
+        } else if (at != null && local != null && at.isBefore(local)) {
+          local = at;
+        }
       }
       if (local != null && !shared.updatedAt.isAfter(local)) continue;
       try {
@@ -517,6 +641,8 @@ extension HubControllerPreferences on HubController {
       }
       if (location?.identity != identity) return;
     }
+    // 受け取った3つの行の名前が、もう変わっていれば、いまの名前を送り直す。
+    if (_syncToday()) changed = true;
     if (notices.isNotEmpty) preferenceNotice = notices.join('\n');
     if (changed) {
       try {
@@ -569,14 +695,27 @@ extension HubControllerPreferences on HubController {
         if (value == null) return;
         final before = today;
         _putToday(identity, TodayFocus.shared(value, before));
-        // この端末で今日選んでいたものが外れたときだけ知らせる（前の日の残りと、片付いたものは数えない）。
-        final now = today.keys, open = _openIn(before);
-        if (before.picks.any((p) => open(p) && !now.contains(p.itemKey))) {
+        // この端末で選んだ今日の3つが外れたときだけ知らせる（前の日の残りと、片付いたもの、もう一覧に見つからないもの、ほかの端末で
+        // 選んだままのものは数えない）。
+        final now = today, open = _openIn(before), repo = repository;
+        bool listed(TodayPick p) =>
+            p.request != null || repo != null && !todayEntry(repo, p).missing;
+        if (!before.elsewhere &&
+            before.picks.any(
+              (p) => listed(p) && open(p) && !now.picked(p.itemKey),
+            )) {
           _todayReplaced = true;
         }
     }
     if (location?.identity != identity) return;
-    _setPreferenceState(identity, group, shared.updatedAt, dirty: false);
+    _setPreferenceState(
+      identity,
+      group,
+      shared.updatedAt,
+      dirty: false,
+      // この端末が前に送ったものは、もう比べない。
+      sent: '',
+    );
   }
 
   /// この端末で今日の3つに選んでいたものが、ほかの端末での変更で外れたことの知らせがあるか。

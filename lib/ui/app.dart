@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -147,12 +148,20 @@ class _HubShellState extends State<HubShell> {
       onShow: _startAutoReloadTimer,
       // Macはウインドウを閉じても動き続け、ドックに件数を出し続けるため、間隔を空けて確かめ続ける。
       onHide: () {
-        c.flushPreferences();
+        unawaited(c.flushPreferences());
         if (c.access.dockBadgeSupported) {
           _startAutoReloadTimer(hidden: true);
         } else {
           _autoReloadTimer?.cancel();
         }
+      },
+      // Macで終えるとき（⌘Q）は、隠れたことを知らせずに終わる。待っている好みを送ってから終える（長くは待たせない）。
+      onExitRequested: () async {
+        await c.flushPreferences().timeout(
+          const Duration(seconds: 3),
+          onTimeout: () {},
+        );
+        return AppExitResponse.exit;
       },
     );
     _startAutoReloadTimer();

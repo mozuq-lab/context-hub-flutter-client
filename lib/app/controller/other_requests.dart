@@ -190,10 +190,25 @@ extension HubControllerOtherRequests on HubController {
             ? RequestTakenError()
             : StateError(RequestTakenError.text);
       }
-      await CaptureService(access, target).withdraw(operationId, status.title);
-      _tracked.remove(requestId);
-      // 同じ操作をもう一度したときに、取り下げた操作IDを使い回さない（新しい依頼として保存する）。
-      _reviewOperations.removeWhere((_, value) => value == operationId);
+      // 好みや今日の3つをそろえる依頼は、続けて送っても最後の1件だけを示している（`sentRequests`）。その前に送ったものだけがほかの端末に
+      // 届かないよう、待っているものを一緒に取り消す（古いものから。途中で止まっても、示している最後の1件が残る）。
+      final earlier = {
+        if (status.sharing != null && status.state == 'waiting')
+          for (final s in fresh.intake.reversed)
+            if (s.id != requestId &&
+                s.sharing == status.sharing &&
+                s.state == 'waiting')
+              s: ?ownRequests[s.id],
+      };
+      for (final MapEntry(key: s, value: operation) in {
+        ...earlier,
+        status: operationId,
+      }.entries) {
+        await CaptureService(access, target).withdraw(operation, s.title);
+        _tracked.remove(s.id);
+        // 同じ操作をもう一度したときに、取り下げた操作IDを使い回さない（新しい依頼として保存する）。
+        _reviewOperations.removeWhere((_, value) => value == operation);
+      }
       // 「今日」の画面で足したものを取り消したら、今日の3つからも外す。
       await _dropAdded(requestId);
     } finally {
