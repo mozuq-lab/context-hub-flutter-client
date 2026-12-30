@@ -495,6 +495,65 @@ extension HubRepositoryNowItems on HubRepository {
   /// 本体が「未解決」の欄の行の頭に付ける区分の語のうち、決めることではない読み取りに付くもの。
   static const _readingLabels = ['未確認: ', '過去の報告との差異（矛盾・時点差は未確認）: '];
 
+  /// 本体が「次の一手」「未解決」の欄の行の頭に付ける区分の語（付かない行もある）。
+  static const _rowLabels = [
+    ..._readingLabels,
+    '未解決: ',
+    '提案・判断待ち: ',
+    actionLabel,
+    questionLabel,
+    '',
+  ];
+
+  /// 「次の一手」「未解決」の行の、文（頭に区分の語が付くことがある）と、もとのメモ。
+  static final _sourcedRow = RegExp(
+    r'^(.+?) \[(IN-[0-9A-HJKMNP-TV-Z]{26})\]\(',
+  );
+
+  /// 項目一覧では、もう「やらない」にした・片付けた・やることにした・移したことになっているのに、NOWに残っている行を外す。
+  /// [taken]は、やることにした行（根拠の入力IDと本文の組）、[moved]は、移した行動の入力ID。
+  ///
+  /// 項目一覧が先に届いたときのほか、NOWを手で直したプロジェクトでは、本体が項目一覧だけを書き直すので、残ったままになる。
+  /// 項目に結び付かないので、出しても何も操作できない。
+  void _hideSettledRows(Set<String> taken, Set<String> moved) {
+    String shown(String inputId, String text) => '$inputId\n${_nowText(text)}';
+    final gone = {
+      for (final ref in taken)
+        if (ref.indexOf('\n') case final at)
+          shown(ref.substring(0, at), ref.substring(at + 1)),
+    };
+    for (final project in projects.values) {
+      if (project.nowItemsGeneratedAt == null) continue;
+      for (final section in const ['next', 'open']) {
+        final settled = {
+          ...gone,
+          // 断った候補と同じメモの同じ文は、本体が「提案」にも「未解決」にも載せない。
+          if (section == 'open')
+            for (final d in project.declined) shown(d.inputId, d.text),
+          for (final i in project.nowItems)
+            if (i.resolved && i.section == section) shown(i.inputId, i.text),
+        };
+        if (settled.isEmpty && moved.isEmpty) continue;
+        project.sections[section]!.removeWhere((entry) {
+          final row = entry.itemKey == null
+              ? _sourcedRow.firstMatch(entry.raw)
+              : null;
+          if (row == null) return false;
+          final text = row[1]!, input = row[2]!;
+          for (final label in _rowLabels) {
+            if (!text.startsWith(label)) continue;
+            if (settled.contains('$input\n${text.substring(label.length)}') ||
+                (label == actionLabel || label == questionLabel) &&
+                    moved.contains(input)) {
+              return true;
+            }
+          }
+          return false;
+        });
+      }
+    }
+  }
+
   /// 同じメモの同じ文が、確かめていない現在地と決めることの両方に抜き出されると、NOWには区分の語だけが違う2行が載り、
   /// 項目一覧には先の1件だけが載る（項目キーが同じため）。結び付かない行を残すと何も操作できないので、1行にまとめる。
   /// 決めることの行を残し、項目もその区分の語で読む。[raws]は項目一覧の`items`（[HubProject.nowItems]と同じ並び）。
@@ -579,6 +638,12 @@ extension HubRepositoryNowItems on HubRepository {
 
   /// 反映を待っている、この項目への片付けた（または元に戻す・外す・「やらない」にする）報告。「提案」の行のキーでも引ける。
   String? itemRequestIdFor(String itemKey) => _outstandingItems[itemKey];
+
+  /// 片付けた・外した項目への依頼で、反映を待っているもの。trueは元に戻す依頼、falseは片付けた・外した依頼（一覧が、受け取りの
+  /// 知らせより先に届いたとき）。なければnull。
+  bool? returningItem(String itemKey) => itemRequestIdFor(itemKey) == null
+      ? null
+      : _outstandingItemActions[itemKey] == 'reopen';
 
   /// 完了にした・決まったことにした報告を送って、反映を待っているか（外す・元に戻す・繰り返しをやめるは含まない）。
   bool itemSettling(NowItemRef item) =>

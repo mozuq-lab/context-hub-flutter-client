@@ -203,7 +203,7 @@ extension HubItemRows on HubViewState {
       else if (!item.repeating)
         TextButton.icon(
           key: Key('resolve-$tag'),
-          onPressed: busy ? null : () => reportItem(project, item, 'resolve'),
+          onPressed: busy ? null : () => reportItem(project, item),
           icon: const Icon(Icons.check_circle_outline, size: 15),
           label: Text(section == 'next' ? '完了にする' : '決まったことにする'),
         ),
@@ -414,7 +414,7 @@ extension HubItemRows on HubViewState {
         ItemAction(
           ItemOp.stopRepeating,
           key: Key('resolve-$tag'),
-          run: () => reportItem(project, item, 'resolve'),
+          run: () => reportItem(project, item),
           label: '繰り返しをやめる',
         ),
       if (o.from case final from?)

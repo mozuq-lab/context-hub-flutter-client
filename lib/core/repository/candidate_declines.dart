@@ -52,11 +52,8 @@ extension HubRepositoryCandidateDeclines on HubRepository {
         ),
     for (final i in itemsOf(scope) ?? const <NowItemRef>[])
       if (i.excluded &&
-          !i.action &&
           i.exclusionReason == 'outdated' &&
-          (scope == unassignedScope ||
-              i.section == 'next' ||
-              unverifiedNext(i)))
+          _candidateItem(scope, i))
         DroppedCandidate(
           scope: scope,
           key: i.key,
@@ -66,39 +63,42 @@ extension HubRepositoryCandidateDeclines on HubRepository {
         ),
   ];
 
+  /// やることの候補として出している項目か（自分で足した行動と、決める問いは含まない）。
+  bool _candidateItem(String scope, NowItemRef i) =>
+      !i.action &&
+      (scope == unassignedScope || i.section == 'next' || unverifiedNext(i));
+
   /// 進行中のプロジェクトとプロジェクト未定の、「やらない」にした候補（新しい順）。
   List<DroppedCandidate> get droppedCandidates =>
-      [
-        for (final scope in [
-          unassignedScope,
-          for (final p in actionableProjects) p.id,
-        ])
-          ...droppedIn(scope),
-      ]..sort((a, b) {
+      [for (final scope in _droppedScopes) ...droppedIn(scope)]..sort((a, b) {
         final at = (b.at ?? _epoch).compareTo(a.at ?? _epoch);
         return at != 0 ? at : a.key.compareTo(b.key);
       });
+  Iterable<String> get _droppedScopes => [
+    unassignedScope,
+    for (final p in actionableProjects) p.id,
+  ];
 
-  /// 「やらない」にした候補を戻す依頼を送って、反映を待っているか。
-  bool returning(DroppedCandidate d) => switch (d.way) {
-    ReopenItem() => itemRequestIdFor(d.key) != null,
-    RestoreCandidates() =>
-      candidateRequestFor(d.scope, d.key)?.restore ?? false,
-    UndoAnswer(:final answerId) => _outstandingUndos.containsKey(answerId),
+  /// [droppedCandidates]に、本体の一覧に載りきらなかったものがあるか。
+  bool get droppedCut => _droppedScopes.any(declinedCut);
+
+  /// 「やらない」にした候補への依頼で、反映を待っているもの。trueは戻す依頼、falseは外した依頼（一覧が、受け取りの知らせより
+  /// 先に届いたとき）。なければnull。
+  bool? returning(DroppedCandidate d) => switch (d.way) {
+    ReopenItem() => returningItem(d.key),
+    RestoreCandidates() => candidateRequestFor(d.scope, d.key)?.restore,
+    UndoAnswer(:final answerId) =>
+      _outstandingUndos.containsKey(answerId) ? true : null,
   };
 
-  /// 項目一覧では「やらない」にした候補になっているのに、まだ残っている行か（NOW.mdやメモの一覧が、後から同期されるとき）。
-  /// [key]は項目キー、[inputId]と[text]は、項目に結び付かない行のもとのメモと、NOWに載った文。
+  /// 項目一覧では「やらない」にした候補になっているのに、まだ残っている「提案」の行か（NOW.mdやメモの一覧が、後から同期されるとき。
+  /// 「次の一手」「未解決」の行は、読み込んだときに外してある）。[inputId]はもとのメモ、[text]はNOWに載った文。
   bool alreadyDeclined(
     String scope, {
-    String? key,
-    String? inputId,
-    String text = '',
-  }) => declinedIn(scope).any(
-    (d) =>
-        d.key == key ||
-        d.inputId == inputId && _nowText(d.text) == _nowText(text),
-  );
+    required String? inputId,
+    required String text,
+  }) => declinedIn(scope)
+      .any((d) => d.inputId == inputId && _nowText(d.text) == _nowText(text));
 
   /// 候補を断る・戻す依頼で、まだ反映されていないもの（同じ候補には、最後の1件）。
   ({String requestId, bool restore})? candidateRequestFor(

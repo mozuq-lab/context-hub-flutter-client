@@ -19,6 +19,7 @@ import '../notice.dart';
 import '../save_checks.dart';
 import '../undo.dart';
 import 'candidate_drops.dart';
+import 'confirm_bar.dart';
 import 'confirm_card.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
@@ -84,7 +85,13 @@ extension HubNextCandidates on HubViewState {
   List<Widget> candidateList(NextView view) {
     final look = HubLook.of(context),
         rows = view.list.candidates,
-        picking = pickingCandidates;
+        picking = pickingCandidates,
+        links = [
+          if (!picking) ...[
+            ?pickCandidatesLink(view.list),
+            ?droppedCandidatesLink(),
+          ],
+        ];
     // 本体が一覧に載せきれなかったメモ・原文が届いていないメモの分。
     final rest = repo.unassignedTotal - repo.unassignedMemos.length;
     // 説明は、題と行の文に、左の端をそろえる。
@@ -100,13 +107,15 @@ extension HubNextCandidates on HubViewState {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               PhraseText(
-                picking
+                !picking
+                    ? '$dropNote\nAIの読み違いは、行を押して理由を伝えると、AIがメモを読み直します。'
+                    : rows.every((row) => row.dropTarget != null)
                     ? '「やらない」にするものを選んで、下のボタンを押してください。'
-                    : '$dropNote\nAIの読み違いは、行を押して理由を伝えると、AIがメモを読み直します。',
+                    : '「やらない」にするものを選んで、下のボタンを押してください。\n${repo.intakeFeatures.candidateDeclines ? '四角のない行は、まだ外せません。Mac miniの次の反映の後に選べます。' : '四角のない行は、本体にまだ外す操作がないため、選べません。'}',
                 key: const Key('next-candidates-note'),
                 style: look.noteStyle,
               ),
-              if (!picking) ?pickCandidatesLink(view.list),
+              if (links.isNotEmpty) barButtons(links),
             ],
           ),
         ),

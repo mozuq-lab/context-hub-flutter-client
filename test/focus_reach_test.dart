@@ -17,7 +17,7 @@ import 'next_access.dart' show press;
 Element _part(FocusNode node) {
   var part = node.context! as Element;
   node.context!.visitAncestorElements((e) {
-    if (e.widget is FocusBlock) part = e;
+    if (e.widget case FocusBlock(whole: true)) part = e;
     return true;
   });
   return part;
@@ -146,6 +146,27 @@ void main() {
     await press(t, at('today-pick'));
     await settleRows(t);
     await check(t, '選ぶ画面');
+  }, variant: mac);
+
+  testWidgets('候補を選んでいる間は、一覧のどの行からも、Tab1回で下の帯へ着き、Shift+Tabで元の行へ戻る', (t) async {
+    await startConfirm(t, size: const Size(1280, 3000));
+    await press(t, at('confirm-group-candidate'));
+    await settleRows(t);
+    await focusOn(t, 'candidate-pick-start');
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settleRows(t);
+    for (var i = 0; i < 3; i++) {
+      final row = FocusManager.instance.primaryFocus!;
+      expect(_at(row), contains('next-row-'));
+      // 何も選んでいない間は、送るボタンは押せないので、その隣に着く。
+      if (i > 0) await t.sendKeyEvent(LogicalKeyboardKey.space);
+      await t.pumpAndSettle();
+      expect(_at(await _tab(t)), contains('candidate-bar'));
+      expect(await _tab(t, back: true), row);
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await t.pumpAndSettle();
+    }
+    await check(t, '候補を選ぶ間');
   }, variant: mac);
 
   testWidgets('低い窓でも、Tabで止まったところは、いつも見えるところにある', (t) async {

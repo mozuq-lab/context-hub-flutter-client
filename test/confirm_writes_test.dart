@@ -202,6 +202,9 @@ void main() {
       access.delay = Duration.zero;
       await settleRows(t);
       expect(access.requests, hasLength(3));
+      // 移った先の画面でも、結果を案内して、取り消せる。
+      expect(noticeText(t), '3件を、候補から外しました。メモは残っています。');
+      expect(find.widgetWithText(SnackBarAction, '取り消す'), findsOneWidget);
       await openPage(t, 'review');
       await settleRows(t);
       expect(said('方針の候補3件を外した'), findsOneWidget);
@@ -209,6 +212,36 @@ void main() {
       await press(t, at('answer-cancel-${access.requests.keys.first}'));
       await settleCard(t);
       expect(access.requests, isEmpty);
+    });
+
+    testWidgets('送っている途中で画面を移り、保存できたか確かめられなかったら、「送っていません」とは言わない', (t) async {
+      const seeds = [Seed('一つ目'), Seed('二つ目', day: 2)];
+      final (c, access) = await startNext(t, seeds);
+      access
+        ..delay = const Duration(seconds: 2)
+        ..unsure = true;
+      for (final i in [0, 1]) {
+        await t.tap(at('resolve-${seedTag(seeds, i)}'));
+        await passTime(t, const Duration(milliseconds: 700));
+      }
+      // 1件目を書く前に、画面を移る。
+      c.openPage('settings');
+      final notices = <String>{};
+      for (var i = 0; i < 16; i++) {
+        await passTime(t, const Duration(milliseconds: 500));
+        notices.add(noticeText(t) ?? '');
+      }
+      access.delay = Duration.zero;
+      await t.pumpAndSettle();
+      expect(c.pending, hasLength(1));
+      // 1件目は書けたが、読み返せない。2件目は、送る前に画面を移っている。
+      expect(
+        notices,
+        contains(
+          '保存できたか確かめられません。「反映待ち」で確かめてください。'
+          '送る前に画面を移ったため、最後に押した1件は、送っていません。もう一度押してください。',
+        ),
+      );
     });
 
     testWidgets('続けて押した丸のうち、送る前に画面を移った分は、送っていないと伝える', (t) async {

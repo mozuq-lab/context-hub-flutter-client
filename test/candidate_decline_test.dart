@@ -14,11 +14,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'capture_test.dart' show TempAccess, location;
+import 'confirm_page_test.dart' show phone;
 import 'fixtures.dart';
 import 'item_options_test.dart' show open, refused;
 import 'nav_helpers.dart';
 import 'next_access.dart';
 import 'next_vault.dart';
+
+import 'package:context_hub_client/ui/hub/hub_view.dart';
+
 import 'unassigned_proposals_test.dart' show inboxFiles;
 import 'work_records_test.dart' show protocol;
 
@@ -44,6 +48,14 @@ Finder at(String key) => find.byKey(Key(key));
 Finder _drop(int index) => at('candidate-drop-${seedTag(_seeds, index)}');
 
 Finder _back(int index) => at('candidate-back-${seedTag(_seeds, index)}');
+
+/// 「やらない」にした候補の欄の見出し（一覧の頭の入口にも、同じ文字が出る）。
+Finder _droppedTitle(String count) => find.descendant(
+  of: at('candidate-dropped'),
+  matching: find.byWidgetPredicate(
+    (w) => w is PhraseText && w.data == '「やらない」にした候補 $count',
+  ),
+);
 
 /// 「今回の答え」に残った言葉。
 Finder _answered(String said) =>
@@ -565,6 +577,85 @@ void main() {
         unorderedEquals([_seeds[2].text, _seeds[3].text, _seeds[4].text]),
       );
     });
+
+    test('断った・片付けた・やることにした・移した行は、NOW.mdに残っていても、操作できない行として並べず、数えない', () {
+      final from = [
+            for (final (i, text) in const [(1, '柵を直す'), (2, 'くぎを買う')])
+              {
+                'action': {
+                  'from': {
+                    'input_id': seedInput(i),
+                    'text': text,
+                    'key': digest('context-hub\nnext\n${seedInput(i)}\n$text'),
+                  },
+                },
+              },
+          ],
+          seeds = [
+            // やることにした行（1）と、別の置き場へ移した行（2）の、移した先。
+            Seed('柵を直す', marks: from[0]),
+            const Seed('柵を直す', kind: SeedKind.summary),
+            const Seed('くぎを買う'),
+            Seed('くぎを買う', project: unassignedScope, marks: from[1]),
+            // 断った読み取り・片付けた問い・片付けたやること。
+            const Seed('壁の色 を選ぶ', kind: SeedKind.unverified),
+            const Seed('棚をどこに置くか', kind: SeedKind.open),
+            const Seed('ペンキを買う'),
+            // 残っている行。
+            const Seed('紙の種類を決める', kind: SeedKind.open),
+            const Seed('ねじを買う'),
+          ],
+          files = nextVault(seeds),
+          path = '90_system/now-items/context-hub.json',
+          list = jsonDecode(files[path]!) as Map<String, dynamic>;
+      const gone = {1, 2, 4}, closed = {5, 6};
+      List<String> rows(HubRepository repo, String section) => [
+        for (final e in repo.projects['context-hub']!.entriesWithSource(
+          section,
+        ))
+          e.text,
+      ];
+      // 項目一覧だけが、先に新しくなっている。
+      final late = HubRepository(
+        nextSnapshot({
+          ...files,
+          path: jsonEncode({
+            ...list,
+            'items': [
+              for (final item in list['items'] as List)
+                if (!gone.any((i) => item['key'] == seedKey(seeds, i)))
+                  {
+                    ...item as Map<String, dynamic>,
+                    if (closed.any((i) => item['key'] == seedKey(seeds, i)))
+                      'resolution': {
+                        'id': 'RES-${'5' * 26}',
+                        'at': '2026-12-01T00:00:00.000Z',
+                        'source': 'app',
+                      },
+                  },
+            ],
+            'declined': [
+              {
+                'key': seedKey(seeds, 4),
+                'section': 'open',
+                // NOWの行では、改行が空白になっている。
+                'text': '壁の色\nを選ぶ',
+                'input_id': seedInput(4),
+                'id': _recordId(1),
+                'at': '2026-12-01T00:00:00.000Z',
+              },
+            ],
+          }),
+        }),
+      );
+      expect(late.warnings, isEmpty);
+      expect(rows(late, 'next'), hasLength(2));
+      expect(rows(late, 'open').single, contains(seeds[7].text));
+      expect(late.projects['context-hub']!.nextCount, 2);
+      expect([
+        for (final r in nextListOf(late, now: nextNow).rows) r.text,
+      ], unorderedEquals([seeds[0].text, seeds[3].text, seeds[8].text]));
+    });
   });
 
   group('まとめて「やらない」にする', () {
@@ -614,12 +705,106 @@ void main() {
       expect(find.text('やらない'), findsOne);
       expect(_answered('候補4件を「やらない」にした'), findsOne);
 
+      // 取り消すと、選んでいたところまで戻る（選び直さずに、直して送れる）。
       await press(tester, at('answer-cancel-${access.requests.keys.first}'));
       await settleRows(tester);
       expect(access.requests, isEmpty);
+      expect(find.text('4件を「やらない」にする'), findsOne);
+      await press(tester, at('candidate-pick-cancel'));
+      await settleRows(tester);
       for (var i = 1; i < 6; i++) {
         expect(_drop(i), findsOne, reason: '$i');
       }
+
+      // ほかのものを選び始めていたら、混ぜない。
+      await press(tester, at('candidate-pick-start'));
+      await settleRows(tester);
+      await press(tester, find.text(_seeds[2].text));
+      await press(tester, find.text(_seeds[3].text));
+      await press(tester, send);
+      await settleRows(tester);
+      await press(tester, at('candidate-pick-start'));
+      await settleRows(tester);
+      await press(tester, find.text(_seeds[5].text));
+      await tester.tap(undo);
+      await settleRows(tester);
+      expect(access.requests, isEmpty);
+      expect(find.text('1件を「やらない」にする'), findsOne);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('選んでいる途中でなくなった候補は、また並んでも選ばれていない。選べるものがなくなったら終わる', (
+      tester,
+    ) async {
+      final (c, _, mini) = await _start(tester);
+      Future<void> elsewhere(List<int> indexes, {bool restore = false}) async {
+        mini.reflect([for (final i in indexes) _target(i)], restore: restore);
+        await _reload(tester, c);
+      }
+
+      await press(tester, at('candidate-pick-start'));
+      await settleRows(tester);
+      await press(tester, find.text(_seeds[2].text));
+      await press(tester, find.text(_seeds[3].text));
+      await elsewhere([3]);
+      expect(find.text('1件を「やらない」にする'), findsOne);
+      await elsewhere([3], restore: true);
+      expect(find.text(_seeds[3].text), findsOne);
+      expect(find.text('1件を「やらない」にする'), findsOne);
+
+      await elsewhere([1, 2, 3, 4, 5]);
+      expect(at('candidate-bar'), findsNothing);
+      await elsewhere([2, 4, 5], restore: true);
+      expect(at('candidate-bar'), findsNothing);
+      expect(at('candidate-pick-start'), findsOne);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('送っている間の「戻る」では選ぶのをやめず、終わったら、残りの候補を先頭から見せる', (tester) async {
+      final (_, access, _) = await _start(tester, size: phone);
+      await press(tester, at('candidate-pick-start'));
+      await settleRows(tester);
+      await press(tester, find.text(_seeds[2].text));
+      await press(tester, find.text(_seeds[1].text));
+      access.delay = const Duration(milliseconds: 300);
+      await tester.tap(at('candidate-drop-picked'));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(at('candidate-bar'), findsOne);
+      await passTime(tester, const Duration(seconds: 4));
+      access.delay = Duration.zero;
+      await settleRows(tester);
+      expect(access.requests, hasLength(2));
+      expect(at('candidate-bar'), findsNothing);
+      expect(at('confirm-group-title').hitTestable(), findsOne);
+      expect(at('candidate-pick-start').hitTestable(), findsOne);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('まだ外せない行には四角を出さず、理由を書く。選ぶ間は、出していない丸の説明を出さない', (tester) async {
+      Finder said(String text) => find.byWidgetPredicate(
+        (w) => w is PhraseText && '${w.data}'.contains(text),
+      );
+      final (_, _, _) = await _start(
+        tester,
+        // 「提案」の行のキーが、項目一覧にまだ載っていない。
+        change: (files) {
+          const path = '90_system/now-items/context-hub.json';
+          final list = jsonDecode(files[path]!) as Map<String, dynamic>;
+          return {
+            ...files,
+            path: jsonEncode({...list, 'proposals': const []}),
+          };
+        },
+      );
+      expect(said('丸を押すと、自分のやることになります。'), findsOne);
+      await press(tester, at('candidate-pick-start'));
+      await settleRows(tester);
+      expect(said('丸を押すと、自分のやることになります。'), findsNothing);
+      expect(said('四角のない行は、まだ外せません。Mac miniの次の反映の後に選べます。'), findsOne);
+      await press(tester, at('candidate-pick-all'));
+      expect(find.text('4件を「やらない」にする'), findsOne);
       expect(tester.takeException(), isNull);
     });
 
@@ -673,6 +858,19 @@ void main() {
       await settleRows(tester);
       expect(focusedIn('candidate-pick-start'), isTrue);
       expect(access.requests, isEmpty);
+
+      // 送った後は、帯がなくなるので、選び始める操作に戻る。
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settleRows(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      expect(focusedIn('candidate-drop-picked'), isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await settleRows(tester);
+      expect(access.requests, hasLength(1));
+      expect(focusedIn('candidate-pick-start'), isTrue);
       expect(tester.takeException(), isNull);
     });
 
@@ -697,10 +895,41 @@ void main() {
       expect(access.requests, isEmpty);
       expect(find.text('2件を「やらない」にする'), findsOne);
       await press(tester, at('candidate-drop-picked'));
-      await press(tester, at('confirm-action'));
+      // 確かめている間に一覧が動いても、「はい」と答えたものは捨てない。
+      tester.state<HubViewState>(find.byType(HubView)).holdNext();
+      await tester.tap(at('confirm-action'));
       await settleRows(tester);
       expect(access.requests, hasLength(1));
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('たくさん選んでも、確かめる画面の中を送って、全部を読める', (tester) async {
+      final seeds = [
+        for (var i = 0; i < 40; i++)
+          Seed('外す候補その$i', kind: SeedKind.unverified, day: i + 1),
+      ];
+      final (c, access, _) = await _start(tester, seeds: seeds, size: phone);
+      c.confirmComplete = true;
+      await press(tester, at('candidate-pick-start'));
+      await settleRows(tester);
+      await press(tester, at('candidate-pick-all'));
+      await press(tester, at('candidate-drop-picked'));
+      expect(tester.takeException(), isNull);
+      final body = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.textContaining('・${seeds.last.text}'),
+      );
+      expect(body, findsOne);
+      expect(tester.getRect(body).height, greaterThan(phone.height));
+      await tester.drag(body, const Offset(0, -3000));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(body).bottom,
+        lessThan(tester.getRect(at('confirm-action')).top),
+      );
+      await tester.tap(at('confirm-action'));
+      await settleRows(tester);
+      expect(access.sent.single.meta['candidates'], hasLength(40));
     });
 
     testWidgets('狭い画面でも、下の帯から選んで送れる', (tester) async {
@@ -732,7 +961,7 @@ void main() {
 
       // 畳んだまま、件数だけを出す。
       await showInNext(tester, at('candidate-dropped'));
-      expect(find.textContaining('「やらない」にした候補 2件'), findsOne);
+      expect(_droppedTitle('2件'), findsOne);
       expect(_back(3), findsNothing);
       await press(tester, at('candidate-dropped'));
       expect(
@@ -761,8 +990,174 @@ void main() {
       mini.take();
       await _reload(tester, c);
       expect(_drop(3), findsOne);
-      expect(find.textContaining('「やらない」にした候補 1件'), findsOne);
+      expect(_droppedTitle('1件'), findsOne);
       expect(at('dropped-${seedTag(_seeds, 3)}'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('一覧の頭の入口から、いちばん下の「やらない」にした候補へ移れる', (tester) async {
+      final seeds = [
+        for (var i = 0; i < 40; i++)
+          Seed('候補その$i', kind: SeedKind.unverified, day: i + 1),
+      ];
+      final (c, _, mini) = await _start(tester, seeds: seeds, size: phone);
+      expect(at('candidate-dropped-open'), findsNothing);
+      mini.reflect([_target(3, seeds), _target(4, seeds)]);
+      await _reload(tester, c);
+      expect(at('candidate-dropped').hitTestable(), findsNothing);
+      await press(tester, at('candidate-dropped-open'));
+      await settleRows(tester);
+      expect(at('candidate-dropped').hitTestable(), findsOne);
+      for (final i in [3, 4]) {
+        expect(
+          at('candidate-back-${seedTag(seeds, i)}').hitTestable(),
+          findsOne,
+        );
+      }
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('一覧が受け取りの知らせより先に届いたら、反映を待ってから「元に戻す」を出す', (tester) async {
+      final (c, access, mini) = await _start(tester);
+      await press(tester, _drop(3));
+      await settleRows(tester);
+      mini.reflect([_target(3)]);
+      await _reload(tester, c);
+      await press(tester, at('candidate-dropped-open'));
+      await settleRows(tester);
+      final row = at('dropped-${seedTag(_seeds, 3)}');
+      expect(find.descendant(of: row, matching: find.text('反映待ち')), findsOne);
+      expect(_back(3), findsNothing);
+      access.accept(
+        access.requests.keys.single,
+        result: {
+          'action': 'decline',
+          'declineId': _recordId(1),
+          'candidates': [
+            {'project_id': 'context-hub', 'item_key': seedKey(_seeds, 3)},
+          ],
+          'skipped': const [],
+        },
+      );
+      await _reload(tester, c);
+      expect(_back(3), findsOne);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('キーボードで「元に戻す」を続けて押すと、次の候補へ進み、なくなったら欄の見出しに止まる', variant: mac, (
+      tester,
+    ) async {
+      final (c, access, mini) = await _start(tester);
+      mini.reflect([_target(2)]);
+      mini.reflect([_target(3)]);
+      mini.reflect([_target(5)]);
+      await _reload(tester, c);
+      Future<void> enter() async {
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await settleRows(tester);
+      }
+
+      await focusOn(tester, 'candidate-dropped-open');
+      await enter();
+      expect(focusedIn('candidate-dropped'), isTrue);
+      // 新しく外した順に並ぶので、いちばん上は最後に外したもの。
+      final order = [
+        for (final d in c.repository!.droppedCandidates)
+          'candidate-back-${d.key.substring(0, 12)}',
+      ];
+      expect(order, hasLength(3));
+      await focusOn(tester, order[1]);
+      await enter();
+      expect(focusedIn(order[2]), isTrue);
+      await enter();
+      expect(focusedIn(order[0]), isTrue);
+      await enter();
+      expect(focusedIn('candidate-dropped'), isTrue);
+      expect(
+        [for (final d in access.sent) d.meta['action']],
+        ['restore', 'restore', 'restore'],
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('「今回の答え」をキーボードで取り消すと、次の答えの操作に止まる', variant: mac, (
+      tester,
+    ) async {
+      final (_, access, _) = await _start(tester);
+      for (final i in [2, 3, 4]) {
+        await press(tester, _drop(i));
+        await settleRows(tester);
+      }
+      final [first, second, third] = [
+        for (final id in access.requests.keys) 'answer-cancel-$id',
+      ];
+      // 新しい順に並ぶ。
+      for (final (now, next) in [(second, first), (first, third)]) {
+        await focusOn(tester, now);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await settleRows(tester);
+        expect(at(now), findsNothing);
+        expect(focusedIn(next), isTrue, reason: now);
+      }
+      expect(access.requests, hasLength(1));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('本体の一覧に載りきらないほど外してあれば、そう書く。文字が大きいときは「元に戻す」を文の下に置く', (
+      tester,
+    ) async {
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      Map<String, String> declined(Map<String, String> files, int count) {
+        const path = '90_system/now-items/context-hub.json';
+        final list = jsonDecode(files[path]!) as Map<String, dynamic>;
+        return {
+          ...files,
+          path: jsonEncode({
+            ...list,
+            'declined': [
+              for (var i = 0; i < count; i++)
+                {
+                  'key': '$i'.padLeft(12, '0').padRight(64, 'a'),
+                  'section': 'open',
+                  'text': '前に外した、少し長い文の候補その$i',
+                  'input_id': seedInput(1),
+                  'id': _recordId(i),
+                  'at': '2026-12-01T00:00:00.000Z',
+                },
+            ],
+          }),
+        };
+      }
+
+      final (c, access, _) = await _start(
+        tester,
+        size: phone,
+        change: (files) => declined(files, 99),
+      );
+      final note = at('candidate-dropped-note');
+      String said() => tester.widget<PhraseText>(note).data!;
+      await press(tester, at('candidate-dropped-open'));
+      await settleRows(tester);
+      expect(said(), '元に戻すと、外す前にあった一覧に、また並びます。');
+      access.files = declined(access.files, 100);
+      await _reload(tester, c);
+      expect(said(), endsWith('ここには、置き場ごとに新しい100件までが並びます。'));
+
+      final back = at('candidate-back-${'0' * 12}'),
+          text = find.descendant(
+            of: at('dropped-${'0' * 12}'),
+            matching: find.byType(PhraseText),
+          );
+      expect(
+        tester.getRect(back).left,
+        greaterThanOrEqualTo(tester.getRect(text).right),
+      );
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(back).top,
+        greaterThanOrEqualTo(tester.getRect(text).bottom),
+      );
       expect(tester.takeException(), isNull);
     });
 
@@ -984,6 +1379,7 @@ void main() {
       await press(tester, at('reopen-${seedTag(_seeds, 3)}'));
       await settleRows(tester);
       expect(access.sent.last.meta['action'], 'restore');
+      expect(find.text('元に戻しています'), findsOne);
       expect(tester.takeException(), isNull);
     });
 
@@ -1007,7 +1403,7 @@ void main() {
       expect(
         find.descendant(
           of: at('unassigned-closed-$tag'),
-          matching: find.text('反映待ち'),
+          matching: find.text('元に戻しています'),
         ),
         findsOne,
       );
@@ -1018,13 +1414,13 @@ void main() {
   group('断る依頼に対応する前の本体', () {
     testWidgets('まとめて選んだ候補は「もう古い」として1件ずつ外し、同じ一覧から元に戻せる', (tester) async {
       final (c, access, _) = await _start(tester, change: withoutDeclines);
-      expect(
-        tester.widget<PhraseText>(at('next-candidates-note')).data,
-        startsWith('「やらない」は候補から外すだけです。'),
-      );
+      String note() =>
+          tester.widget<PhraseText>(at('next-candidates-note')).data!;
+      expect(note(), startsWith('「やらない」は候補から外すだけです。'));
       await press(tester, at('candidate-pick-start'));
       await settleRows(tester);
       // 「提案」の行は、まだ外せないので選べない。
+      expect(note(), endsWith('四角のない行は、本体にまだ外す操作がないため、選べません。'));
       await press(tester, find.text(_seeds[3].text));
       expect(find.text('「やらない」にするものを選ぶ'), findsOne);
       await press(tester, at('candidate-pick-all'));
@@ -1043,6 +1439,10 @@ void main() {
             ('item-resolution', 'exclude', 'outdated'),
         ],
       );
+      // 画面で押したのは「やらない」なので、「送ったものの一覧」でも、断る依頼と同じ見出しにする。
+      expect([
+        for (final s in c.repository!.intake) s.title,
+      ], everyElement(startsWith('候補に「やらない」: ')));
       final id = access.requests.keys.first,
           key = access.sent.first.meta['item_key'] as String;
       _exclude(access, id, key);

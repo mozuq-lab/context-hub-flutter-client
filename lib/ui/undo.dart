@@ -30,7 +30,10 @@ String quoted(String text) =>
 /// 「取り消す」の付いた案内を出しておく時間。読んでから押せるよう、ふつうの案内（4〜10秒）より長くする。
 const undoNoticeDuration = Duration(seconds: 12);
 
-/// 完了・解決・外す・元に戻すを送った後の案内（[action]は依頼の種類、[reason]は外した理由）。
+/// 片付けた・外したものへの依頼が反映を待っている間に、「元に戻す」の代わりに出す様子。[back]は、元に戻す依頼か。
+String waitingWords({required bool back}) => back ? '元に戻しています' : '反映待ち';
+
+/// 完了・解決・外す依頼を送った後の案内（[action]は依頼の種類、[reason]は外した理由）。
 ///
 /// 反映を待っていることは「反映待ち」にいつも出ているので、ここでは操作の結果だけを短く言う。
 String settledNotice(NowItemRef item, String action, {String? reason}) {
@@ -44,13 +47,12 @@ String settledNotice(NowItemRef item, String action, {String? reason}) {
     'resolve' => '$shownを、決まったことにしました。',
     'exclude' when item.section == 'open' && plain => '$shownを、決めなくてよいことにしました。',
     'exclude' when plain => '$shownを、やらないことにしました。',
-    'exclude' =>
+    _ =>
       '$shownを外しました。${switch (reason) {
         'misread' => '反映されると、AIがメモを読み直します。',
         'wrong-project' => '反映されると、AIがメモの行き先を見直します。',
         _ => '',
       }}',
-    _ => '$shownを元の欄に戻すよう依頼しました。反映されると戻ります。',
   };
 }
 

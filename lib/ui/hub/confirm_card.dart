@@ -941,7 +941,7 @@ extension HubConfirmCard on HubViewState {
     }
     return () => project == null
         ? reportUnassigned(item, 'resolve')
-        : reportItem(project, item, 'resolve');
+        : reportItem(project, item);
   }
 
   _Ask _reply(ReplyCard card, bool today) {

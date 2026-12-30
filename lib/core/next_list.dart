@@ -465,14 +465,8 @@ NextList nextListOf(
       );
     }
 
-    /// 項目一覧では、もう「やらない」にした候補になっている行（NOW.mdが後から届くとき）。
-    bool declined(NowEntry entry) =>
-        entry.itemKey != null &&
-        items[entry.itemKey] == null &&
-        repo.alreadyDeclined(project.id, key: entry.itemKey);
     for (final entry in project.entriesWithSource(section)) {
       order++;
-      if (declined(entry)) continue;
       final item = items[entry.itemKey];
       if (item != null && item.someday) {
         list.someday++;

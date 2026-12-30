@@ -60,21 +60,19 @@ extension HubConfirmGroups on HubViewState {
     List<Widget> notices,
   ) {
     final count = groups.count(group);
-    // 選んでいる間に候補がなくなったら、選ぶのを終える。
-    if (group == ConfirmGroup.candidate && count == 0) {
-      confirming.dropping = null;
-    }
     return columns(
       at: 'review-${group.name}',
       rows: _rowIds(group, groups),
       notices: notices,
+      // 選んでいる間は、下の帯へTabで1回で移れるように、一覧をまとめて1つの区画にする（中は矢印で動く）。
+      oneStop: group == ConfirmGroup.candidate ? pickingCandidates : null,
       bottom: switch (group) {
         ConfirmGroup.policy when count > 0 => (_) => nextInset(
           policyBar(groups),
         ),
-        ConfirmGroup.candidate when pickingCandidates => (_) => nextInset(
-          candidateBar(groups.next),
-        ),
+        ConfirmGroup.candidate when count > 0 && pickingCandidates => (
+          _,
+        ) => nextInset(candidateBar(groups.next)),
         _ => null,
       },
       middle: (frame) => [
@@ -226,7 +224,10 @@ extension HubConfirmGroups on HubViewState {
             Padding(
               padding: EdgeInsets.only(top: 4, left: wide ? 32 : 0),
               child: PhraseText(
-                group.note,
+                // 選んでいる間は、丸も、丸の説明も出さない。
+                group == ConfirmGroup.candidate && pickingCandidates
+                    ? 'AIがメモから拾いました。'
+                    : group.note,
                 style: look.bodyStyle.copyWith(color: look.sub),
               ),
             ),
@@ -932,7 +933,7 @@ extension HubConfirmGroups on HubViewState {
             about,
             () => row.project == null
                 ? reportUnassigned(item, 'resolve')
-                : reportItem(row.project!, item, 'resolve'),
+                : reportItem(row.project!, item),
             said: '決まったことにした',
           ),
       ],

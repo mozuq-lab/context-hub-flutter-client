@@ -308,7 +308,7 @@ extension HubRepositoryDayView on HubRepository {
     // 同じ置き場・同じ根拠の入力・同じ欄の、いちばん新しい記録と比べる（本体は前のキーの日付を引き継ぐ）。
     final byKey = <String, Map<String, dynamic>>{},
         byInput = <String, Map<String, dynamic>>{},
-        rounds = <String, List<({String from, DayRoutine round})>>{};
+        rounds = <String, List<({String key, String from, DayRoutine round})>>{};
     for (final record in _itemRecords) {
       if (record.kind != 'schedule') continue;
       final j = record.j, scope = place(j['project_id'] as String);
@@ -319,10 +319,12 @@ extension HubRepositoryDayView on HubRepository {
       byInput[inputId] = j;
       final due = j['due'], repeat = j['repeat'];
       if (undoneAnswerOf(j['source_event_id']) != null) {
-        // 取り消しで戻した期日から片付けた回のうち、いちばん新しいもの（新しいほうから順に取り消せる）。
-        final done = rounds[inputId]
-            ?.where((r) => r.from == due)
-            .lastOrNull;
+        // 取り消しで戻した期日から片付けた回のうち、いちばん新しいもの（新しいほうから順に取り消せる）。同じメモに、期日の同じ別の
+        // 繰り返しがあることもあるので、同じ項目の回を先に探す。なければ、文面を直す前のキーで片付けた回（いまの一覧にはない）。
+        final from = rounds[inputId]?.where((r) => r.from == due),
+            done =
+                from?.where((r) => r.key == keyId).lastOrNull ??
+                from?.where((r) => r.round.item == null).lastOrNull;
         if (done != null) {
           rounds[inputId]!.remove(done);
           at(hubToday(done.round.at)).routines.remove(done.round);
@@ -350,6 +352,7 @@ extension HubRepositoryDayView on HubRepository {
       );
       at(hubToday(record.at)).routines.add(round);
       (rounds[inputId] ??= []).add((
+        key: keyId,
         from: before['due'] as String,
         round: round,
       ));

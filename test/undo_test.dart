@@ -152,7 +152,6 @@ void main() {
       settledNotice(next, 'exclude', reason: 'wrong-project'),
       '「会場に電話する」を外しました。反映されると、AIがメモの行き先を見直します。',
     );
-    expect(settledNotice(next, 'reopen'), contains('元の欄に戻すよう依頼しました。'));
   });
 
   late _InputAccess access;

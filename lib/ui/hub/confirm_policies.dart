@@ -388,23 +388,21 @@ extension HubConfirmPolicies on HubViewState {
       return;
     }
     final what = _become(ticked);
-    if (c.confirmComplete &&
-        (!await confirmAction(
-              '${chosen.length}件を$whatにする',
-              [
-                chosen.map((e) => '・${clip(e.$1.claim, 80)}').join('\n'),
-                [
-                  if (what.contains('方針')) '方針にすると、AIがメモを読むときに守ります。',
-                  if (what.contains('知識')) '知識にすると、AIが参考にします。',
-                  '合わなくなったら、いつでも使うのをやめられます。',
-                ].join(),
-              ].join('\n\n'),
-              '$whatにする',
-            ) ||
-            !mounted)) {
-      return;
-    }
-    await sendFromBar(_bar, (session) async {
+    Future<bool> ask() => confirmAction(
+      '${chosen.length}件を$whatにする',
+      [
+        chosen.map((e) => '・${clip(e.$1.claim, 80)}').join('\n'),
+        [
+          if (what.contains('方針')) '方針にすると、AIがメモを読むときに守ります。',
+          if (what.contains('知識')) '知識にすると、AIが参考にします。',
+          '合わなくなったら、いつでも使うのをやめられます。',
+        ].join(),
+      ].join('\n\n'),
+      '$whatにする',
+    );
+    await sendFromBar(_bar, ask: c.confirmComplete ? ask : null, (
+      session,
+    ) async {
       final folded = {
         for (final (item, _) in chosen)
           item.id: [for (final m in seen.policyMembers(item)) m.id],
@@ -422,7 +420,11 @@ extension HubConfirmPolicies on HubViewState {
           ]),
         );
       }
-      if (mounted) tellFromBar(result, '${result.saved}件を、$whatにしました。');
+      return (
+        result: result,
+        done: '${result.saved}件を、$whatにしました。',
+        undone: null,
+      );
     });
   }
 
@@ -454,9 +456,11 @@ extension HubConfirmPolicies on HubViewState {
             ),
           );
         }
-        if (mounted) {
-          tellFromBar(result, '${rest.length}件を、候補から外しました。メモは残っています。');
-        }
+        return (
+          result: result,
+          done: '${rest.length}件を、候補から外しました。メモは残っています。',
+          undone: null,
+        );
       });
 
   /// いま有効な方針。押すと、見直す・使うのをやめる画面を開く。

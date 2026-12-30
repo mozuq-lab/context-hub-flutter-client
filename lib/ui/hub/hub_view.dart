@@ -23,6 +23,7 @@ import '../parts.dart';
 import '../review_view.dart';
 import '../save_checks.dart';
 import '../shell/back_to.dart';
+import '../undo.dart';
 import 'candidate_drops.dart';
 import 'columns.dart';
 import 'confirm_page.dart';
@@ -174,6 +175,9 @@ class HubViewState extends State<HubView> {
       );
   Timer? _confirmTimer;
 
+  /// 「やることの候補」の、「やらない」にした候補の欄（上の「元に戻す」への入口から、ここまで送る）。
+  final droppedFold = GlobalKey();
+
   /// 欄に止まっているか。
   bool get fieldFocused => _field != null;
   EditableTextState? get _field => FocusManager.instance.primaryFocus?.context
@@ -197,11 +201,11 @@ class HubViewState extends State<HubView> {
         confirmSent = false;
       });
       holdNext();
-      _fromTop();
+      confirmFromTop();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         // 狭い画面で全部に答えると、カードから一覧へ替わる。前に見た一覧の途中からではなく、先頭から見せる。
-        _fromTop();
+        confirmFromTop();
         liftConfirm();
         if (here) _toAnswer();
       });
@@ -233,21 +237,46 @@ class HubViewState extends State<HubView> {
 
   /// 「確認」を先頭から見せる。長いカードの下まで送って答えたとき、次のカードが上に隠れたままにならないように。
   /// 「今日」のカードは、答えるとなくなるので、見ているところを動かさない。
-  void _fromTop() {
-    if (widget.page != 'review') return;
-    // 列に送る道具（ScrollController）を渡すと、Androidの広い画面のPageDownが列に届かなくなるので、列の中から探す。
+  void confirmFromTop() {
+    if (_middleScroll case final position? when widget.page == 'review') {
+      position.jumpTo(position.minScrollExtent);
+    }
+  }
+
+  /// 描き直した後に、まん中の一覧を、[part]が先頭に見えるところまで送り、[then]を行う。長い一覧は、近くまで送ってから先の行を
+  /// 組み立てるので、出てくるまで下へ送る。
+  void revealPart(GlobalKey part, VoidCallback then) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (part.currentContext case final at?) {
+          unawaited(Scrollable.ensureVisible(at));
+          then();
+          return;
+        }
+        final position = _middleScroll;
+        if (position == null || position.pixels >= position.maxScrollExtent) {
+          return;
+        }
+        position.jumpTo(position.maxScrollExtent);
+        revealPart(part, then);
+      });
+
+  /// まん中の列の、上下に送るところ。列に送る道具（ScrollController）を渡すと、Androidの広い画面のPageDownが列に届かなくなる
+  /// ので、列の中から探す。
+  ScrollPosition? get _middleScroll {
+    ScrollPosition? found;
     void visit(Element e) {
+      if (found != null) return;
       if (e case StatefulElement(state: ScrollableState(:final position))
           when position.axis == Axis.vertical) {
-        if (position.hasPixels && position.pixels > position.minScrollExtent) {
-          position.jumpTo(position.minScrollExtent);
-        }
+        if (position.hasPixels) found = position;
         return;
       }
       e.visitChildren(visit);
     }
 
     nextMiddle.currentContext?.visitChildElements(visit);
+    return found;
   }
 
   /// 「次の一手」の絞り込み。
@@ -322,40 +351,65 @@ class HubViewState extends State<HubView> {
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
+  /// 押すとなくなる操作（「元に戻す」「取り消す」など）を行う。[id]は、その操作に付けた名前（[nextLine]）。キーボードで押していたら、
+  /// 終わった後に、画面に残っている操作（[id]、なければ[others]の先頭から）へ止まる場所を移す。
+  Future<void> keepingPlace(
+    String id,
+    Iterable<String> others,
+    Future<void> Function() run,
+  ) async {
+    final held = nextLine(id).hasFocus;
+    await run();
+    if (held && mounted) focusNext(id, others: others);
+  }
+
   /// 片付ける・確定する・外す依頼を送っている行の名前（続けて押しても1回だけ送る）。
   final Set<String> nextSending = {};
   Future<void> _turns = Future.value();
   int _inTurn = 0, _unsent = 0;
 
+  /// 送っている間に画面を移り、保存できたか確かめられなかったものがあるか。
+  bool _unsure = false;
+
   /// 行を片付ける依頼を、押した順に1件ずつ送る。保存や読み直しの間に押した分も、終わるのを待って送る。
   ///
   /// 順番が来る前に、この画面がなくなっていた（設定を開いた・Vaultを切り替えた）ら、送らずにnullを返す。送っていない件数は、列の終わりに
-  /// まとめて知らせる（押したのに、黙って捨てない）。送る途中の誤りも、ここで知らせてnullを返す。
+  /// まとめて知らせる（押したのに、黙って捨てない）。送っている間になくなったときは、保存できたか確かめられなければ、そう知らせる。
+  /// 送る途中の誤りも、ここで知らせてnullを返す。
   Future<T?> nextInTurn<T>(Future<T> Function() send) {
     final vault = c.location?.identity,
         root = Navigator.of(context, rootNavigator: true).context;
     bool same() => c.location?.identity == vault;
     Future<T?> run() async {
       final saved = <CaptureResult>[];
+      var sending = false;
       try {
         await c.whenIdle();
-        if (mounted && same()) return await c.collectSaved(saved, send);
+        if (mounted && same()) {
+          sending = true;
+          return await c.collectSaved(saved, send);
+        }
       } catch (e) {
         if (root.mounted) notice(root, HubController.message(e));
       } finally {
         _inTurn--;
-        if (saved.isEmpty && !(mounted && same())) _unsent++;
-        if (_inTurn == 0 && _unsent > 0) {
-          final left = _unsent;
+        if (saved.isEmpty && !(mounted && same())) {
+          sending && same() && c.pending.isNotEmpty
+              ? _unsure = true
+              : _unsent++;
+        }
+        if (_inTurn == 0 && (_unsure || _unsent > 0)) {
+          final left = _unsent,
+              said = [
+                if (_unsure) unsavedNotice,
+                if (left > 0)
+                  same()
+                      ? '送る前に画面を移ったため、最後に押した$left件は、送っていません。もう一度押してください。'
+                      : '送る前にVaultを切り替えたため、最後に押した$left件は、送っていません。元のVaultを開いて、もう一度押してください。',
+              ].join();
           _unsent = 0;
-          if (root.mounted) {
-            notice(
-              root,
-              same()
-                  ? '送る前に画面を移ったため、最後に押した$left件は、送っていません。もう一度押してください。'
-                  : '送る前にVaultを切り替えたため、最後に押した$left件は、送っていません。元のVaultを開いて、もう一度押してください。',
-            );
-          }
+          _unsure = false;
+          if (root.mounted) notice(root, said);
         }
       }
       return null;
@@ -526,7 +580,7 @@ class HubViewState extends State<HubView> {
   /// 画面の中で開いたところから、1つ前へ戻る操作。開いていなければnull。
   VoidCallback? get innerBack => switch (widget.page) {
     'home' when picking => leaveTodayPick,
-    'review' when pickingCandidates => () => pickCandidates(false),
+    'review' when pickingCandidates => leavePicks,
     'review' when confirmInside => closeConfirmGroup,
     _ => null,
   };
@@ -608,19 +662,22 @@ class HubViewState extends State<HubView> {
   }
 
   @override
-  Widget build(BuildContext context) => BackTo(
-    // 右の欄、画面の中で開いたところ、下位の画面、主な画面の順に、1つずつ戻る。「今日」では、アプリを閉じる
-    // （狭い画面で下から出る面は、「戻る」を自分で受けて閉じる）。
-    wideWindow && (nextPicked != null || nextPaneOpen != null)
-        ? closeNextPane
-        : innerBack ??
-              (widget.page == hubMainPages.first
-                  ? null
-                  : direct || !hubMainPages.contains(widget.page)
-                  ? widget.shell.back
-                  : () => widget.onNavigate(hubMainPages.first)),
-    child: _screen(context),
-  );
+  Widget build(BuildContext context) {
+    settlePicks();
+    return BackTo(
+      // 右の欄、画面の中で開いたところ、下位の画面、主な画面の順に、1つずつ戻る。「今日」では、アプリを閉じる
+      // （狭い画面で下から出る面は、「戻る」を自分で受けて閉じる）。
+      wideWindow && (nextPicked != null || nextPaneOpen != null)
+          ? closeNextPane
+          : innerBack ??
+                (widget.page == hubMainPages.first
+                    ? null
+                    : direct || !hubMainPages.contains(widget.page)
+                    ? widget.shell.back
+                    : () => widget.onNavigate(hubMainPages.first)),
+      child: _screen(context),
+    );
+  }
 
   Widget _screen(BuildContext context) {
     if (widget.page == 'candidates') return ReviewView(controller: c);

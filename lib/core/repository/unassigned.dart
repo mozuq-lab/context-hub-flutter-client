@@ -342,10 +342,11 @@ extension HubRepositoryUnassigned on HubRepository {
   /// （本体のmergeProposalCopiesは、アプリが読まない印も見て残すかを決めるため）。
   /// 本体も反映するとどのプロジェクトのNOWからも外すため、反映待ちの間に二重に並べたり数えたりしない。
   void _hideTakenOver() {
-    _hideMovedActions();
+    final moved = _hideMovedActions();
     // 反映済みの行動の元の行も外す。同期の順で、行動の載った一覧（プロジェクト未定など）だけが先に届き、
     // 元の行のNOWがまだ古いときに、二重に並べたり数えたりしないため。
     final taken = _takenRefs;
+    _hideSettledRows(taken, moved);
     if (taken.isEmpty) return;
     final keys = _takenKeys,
         pending = {
@@ -394,7 +395,8 @@ extension HubRepositoryUnassigned on HubRepository {
   /// 本体は移した元の行動を一覧から外すが、移す依頼の反映待ちの間と、移した先の一覧だけが先に同期されたときに、
   /// 二重に並べたり数えたりしないため。行動は入力1件が1項目なので、入力IDで判定する（本体と同じ）。
   /// 移した後は、元の行動の追加の依頼が「反映待ち」に戻らないようにする（元の行動は一覧から外れるため）。
-  void _hideMovedActions() {
+  /// 元の行の根拠の入力ID（移した行動と、AIの行から引き取った行動）を返す。
+  Set<String> _hideMovedActions() {
     final moved = <String>{
       ..._actionFromInputs,
       // 本体と同じく、同期済みの行動の入力の元の行も含める（本体のCLIで移した行動や、移した後にさらに移した行動）。
@@ -408,7 +410,7 @@ extension HubRepositoryUnassigned on HubRepository {
       ])
         if (i.action && i.fromInputId != null) i.fromInputId!,
     };
-    if (moved.isEmpty) return;
+    if (moved.isEmpty) return moved;
     bool gone(NowItemRef i) => i.action && moved.contains(i.inputId);
     // 外す行動が引き取った元の行（AIの行）は、引き取ったものとして覚えておく（本体も元の行を隠し続ける）。
     for (final i in [
@@ -446,6 +448,7 @@ extension HubRepositoryUnassigned on HubRepository {
         return true;
       });
     }
+    return moved;
   }
 
   /// 同じ文[text]のやることを、もう自分で足してあるか（反映を待っているものと、片付けたものを含む）。

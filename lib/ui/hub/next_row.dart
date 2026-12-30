@@ -195,7 +195,7 @@ extension HubNextRow on HubViewState {
               row,
               () => project == null
                   ? reportUnassigned(item, 'resolve')
-                  : reportItem(project, item, 'resolve'),
+                  : reportItem(project, item),
             ),
     );
   }

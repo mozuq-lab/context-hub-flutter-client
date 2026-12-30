@@ -34,13 +34,47 @@ final _texts = <Element>[];
 /// いま出ている、画面の下に付けておく帯（[NoticeFloor]）。
 final _floors = <Element>[];
 
+/// いま出ている案内（出ていなければnull）。
+final _current = ValueNotifier<Object?>(null);
+
 /// 続けて押すボタンのある、画面の下に付けておく帯。案内は、この帯を隠さないように、上に出す。
-class NoticeFloor extends StatelessWidget {
+///
+/// 案内の場所は、出した後には変えられない。帯より先に出ていた案内があるときは、それが閉じるか替わるまで、帯のほうを案内の上まで
+/// 上げておく。
+class NoticeFloor extends StatefulWidget {
   const NoticeFloor({super.key, required this.child});
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => _Shown(_floors, child: child);
+  State<NoticeFloor> createState() => _NoticeFloorState();
+}
+
+class _NoticeFloorState extends State<NoticeFloor> {
+  /// 先に出ていた案内と、それが下の端から隠している高さ。
+  final Object? _earlier = _current.value;
+  double _lift = noticeCover();
+
+  @override
+  void initState() {
+    super.initState();
+    _current.addListener(_settle);
+  }
+
+  @override
+  void dispose() {
+    _current.removeListener(_settle);
+    super.dispose();
+  }
+
+  void _settle() {
+    if (_lift > 0 && _current.value != _earlier) setState(() => _lift = 0);
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(bottom: _lift),
+    child: _Shown(_floors, child: widget.child),
+  );
 }
 
 /// [child]がどこに出ているかを、出ている間だけ[among]に残す。
@@ -229,8 +263,12 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> notice(
           : EdgeInsets.fromLTRB(side, 5, side, floor + 10),
     ),
   );
+  _current.value = shown;
   var open = true;
-  final closed = shown.closed.then<void>((_) => open = false);
+  final closed = shown.closed.then<void>((_) {
+    open = false;
+    if (_current.value == shown) _current.value = null;
+  });
   for (final mirror in noticeMirrors.toList()) {
     mirror(
       text,

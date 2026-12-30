@@ -292,7 +292,7 @@ extension HubCommon on HubViewState {
         builder: (context) => HubAlertDialog(
           title: Text(title),
           onClose: () => Navigator.pop(context, false),
-          content: SizedBox(width: 520, child: Text(body)),
+          content: SizedBox(width: 520, child: DialogScroll(child: Text(body))),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),

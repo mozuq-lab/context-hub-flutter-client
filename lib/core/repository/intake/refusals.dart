@@ -135,7 +135,8 @@ String? _refusalReason(HubRepository repo, Map reason, Object? scope) {
       'choice-missing' =>
         '選んだ選択肢が、今の並びにありません。別の端末などで直したのかもしれません。読み直して、今の選択肢から選び直してください。',
       'decided-target' => '決めたことを書けるのは、プロジェクトの「まだ決めていないこと」を、決まったことにするときだけです。',
-      _ => '選んだ選択肢を添えられるのは、決まったことにするときだけです。',
+      'not-resolve' => '選んだ選択肢を添えられるのは、決まったことにするときだけです。',
+      _ => null,
     },
     'candidate-decline-refused' => switch (cause) {
       'missing' =>
@@ -144,7 +145,8 @@ String? _refusalReason(HubRepository repo, Map reason, Object? scope) {
       'not-candidate' => '「やらない」にできるのは、AIが拾った候補だけです。自分のやることは「もうやらない」で外してください。',
       'in-use' => 'ほかの項目の「先に済ませること」に選んである候補のため、外せませんでした。先に、その設定を外してください。',
       'not-declined' => 'この候補は「やらない」にしていないか、もう元に戻してありました。読み直して確かめてください。',
-      _ => '同じ依頼が、別の内容で先に届いていました。',
+      'event-conflict' => '同じ依頼が、別の内容で先に届いていました。',
+      _ => null,
     },
     'answer-undo-refused' => switch (cause) {
       'missing' => 'この答えの記録が見当たりませんでした。同期の後に読み直して、今の様子を確かめてください。',
@@ -155,14 +157,16 @@ String? _refusalReason(HubRepository repo, Map reason, Object? scope) {
       'closed' =>
         'この項目は、もう片付いているか、今の一覧にないため、戻せませんでした。先に、${undone('片付けたこと')}から項目を元に戻してください。',
       'unreadable' => 'この答えを取り消した記録がありますが、読めませんでした。Mac miniで確かめてください。',
-      _ => '同じ依頼が、別の内容で先に届いていました。',
+      'event-conflict' => '同じ依頼が、別の内容で先に届いていました。',
+      _ => null,
     },
     'question-refused' => switch (cause) {
       'not-delegated' => '質問を残せるのは、自分で「AIに任せる」の印を付けた項目だけです。',
       'open' => 'この項目には、まだ答えていない質問があります。答えが付くまで次の質問は残せません。',
       'missing' => 'この項目に、AIからの質問はありませんでした。読み直して、今の項目を確かめてください。',
       'changed' => 'この質問は、別の質問に変わっていました。読み直して、今の質問を確かめてください。',
-      _ => 'この質問には、もう答えてあります。',
+      'answered' => 'この質問には、もう答えてあります。',
+      _ => null,
     },
     'decision-check-refused' => switch (cause) {
       'target' => '答え合わせの日を付けられるのは、プロジェクトの「まだ決めていないこと」を決まったことにするときだけです。',

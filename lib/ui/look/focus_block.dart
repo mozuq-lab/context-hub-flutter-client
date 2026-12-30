@@ -278,7 +278,10 @@ class _ColumnPolicy extends ReadingOrderTraversalPolicy {
 ///
 /// 前に止まっていたところを覚えておき、Tabで戻ってきたときは、そこから続ける。
 class FocusBlock extends StatefulWidget {
-  const FocusBlock({super.key, required this.child});
+  const FocusBlock({super.key, this.whole = true, required this.child});
+
+  /// falseの間は、区画にまとめず、中のものにTabで1つずつ（中の区画では、区画ごとに）止まる。
+  final bool whole;
   final Widget child;
 
   @override
@@ -288,11 +291,14 @@ class FocusBlock extends StatefulWidget {
 class _FocusBlockState extends State<FocusBlock> {
   /// 最後に止まっていたところ。
   FocusNode? last;
-  late final _policy = _OneStopPolicy(this);
+  late final FocusTraversalPolicy _one = _OneStopPolicy(this),
+      _each = _ColumnPolicy();
 
   @override
-  Widget build(BuildContext context) =>
-      FocusTraversalGroup(policy: _policy, child: widget.child);
+  Widget build(BuildContext context) => FocusTraversalGroup(
+    policy: widget.whole ? _one : _each,
+    child: widget.child,
+  );
 }
 
 class _OneStopPolicy extends _ColumnPolicy {

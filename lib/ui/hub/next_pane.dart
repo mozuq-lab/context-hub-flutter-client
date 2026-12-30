@@ -1049,7 +1049,7 @@ extension HubNextPane on HubViewState {
                       row,
                       () => row.project == null
                           ? reportUnassigned(item, 'resolve')
-                          : reportItem(row.project!, item, 'resolve'),
+                          : reportItem(row.project!, item),
                     ),
                   ),
               ]

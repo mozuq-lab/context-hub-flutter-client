@@ -32,40 +32,28 @@ import 'session.dart' show AnswerSent;
 /// 次の一手・まだ決めていないことの項目への操作（完了・外す・期日・手間・札・手順・返事待ち・先に済ませること・
 /// 足すと移す）。
 extension HubItemActions on HubViewState {
-  /// 報告の前に確認の画面を出すか。次の一手の完了は1回で送り、間違えたら案内の「取り消す」で戻す（設定で確認を戻せる）。
-  /// 繰り返しをやめる・元に戻す・問いを決まったことにする操作は、いつも確かめる。
-  bool _confirms(NowItemRef item, String action) =>
-      action != 'resolve' ||
-      item.section != 'next' ||
-      item.repeating ||
-      c.confirmComplete;
-
-  /// 項目を片付ける・元に戻す報告をする。プロジェクトの「まだ決めていないこと」を決まったことにするときは、本体が対応していれば、
-  /// 決めたこと・理由・答え合わせの日を聞く（送れたら、「今回の答え」に残すものを返す）。
-  Future<Object?> reportItem(
-    HubProject project,
-    NowItemRef item,
-    String action,
-  ) async {
+  /// 項目を片付ける報告をする。プロジェクトの「まだ決めていないこと」を決まったことにするときは、本体が対応していれば、決めたこと・
+  /// 理由・答え合わせの日を聞く（送れたら、「今回の答え」に残すものを返す）。
+  Future<Object?> reportItem(HubProject project, NowItemRef item) async {
     final features = repo.intakeFeatures;
-    if (action == 'resolve' &&
-        item.section == 'open' &&
+    if (item.section == 'open' &&
         !item.repeating &&
         project.id != unassignedScope &&
         (features.decided || features.decisionChecks)) {
       return settleItem(project, item);
     }
-    final resolve = action == 'resolve',
-        resolveLabel = item.repeating
-            ? '繰り返しをやめる'
-            : item.section == 'next'
-            ? '完了にする'
-            : '決まったことにする';
-    if (_confirms(item, action) &&
+    final label = item.repeating
+        ? '繰り返しをやめる'
+        : item.section == 'next'
+        ? '完了にする'
+        : '決まったことにする';
+    // 次の一手の完了は1回で送り、間違えたら案内の「取り消す」で戻す（設定で、先に確かめるようにもできる）。繰り返しをやめる・問いを
+    // 決まったことにする操作は、いつも確かめる。
+    if ((item.section != 'next' || item.repeating || c.confirmComplete) &&
         !await confirmAction(
-          resolve ? resolveLabel : '元に戻す',
-          '${item.shown}\n\n${resolve ? 'この項目を、片付けたことへ移すよう依頼します。元のメモは変わりません。' : 'この項目を元の欄へ戻すよう依頼します。${reopenNote(repo, project.id, item)}'}',
-          resolve ? resolveLabel : '戻す',
+          label,
+          '${item.shown}\n\nこの項目を、片付けたことへ移すよう依頼します。元のメモは変わりません。',
+          label,
         )) {
       return null;
     }
@@ -74,15 +62,15 @@ extension HubItemActions on HubViewState {
       final result = await c.requestItemResolution(
         project.id,
         item.key,
-        action,
+        'resolve',
       );
       if (mounted) {
         requestNotice(
           context,
           c,
           result,
-          settledNotice(item, action),
-          reported: resolve ? item.shown : null,
+          settledNotice(item, 'resolve'),
+          reported: item.shown,
         );
       }
     } catch (e) {
@@ -90,6 +78,15 @@ extension HubItemActions on HubViewState {
     }
     return null;
   }
+
+  /// 片付けた・外した項目を、元の欄へ戻す。メモの読み直しなど、一緒に戻ることがあるときだけ、先に確かめる。
+  Future<void> reopenItem(String scope, NowItemRef item) => sendReversals(
+    context,
+    c,
+    [ReopenItem(scope, item)],
+    item.shown,
+    vault: c.location?.identity,
+  );
 
   /// プロジェクトの問いを、決まったことにする（[chosen]は、並べた選択肢から選んだもの）。送れたら、「今回の答え」に残すものを返す。
   Future<AnswerSent?> settleItem(

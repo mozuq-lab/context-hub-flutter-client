@@ -8,6 +8,7 @@ import '../../core/next_list.dart';
 import '../../core/repository.dart';
 import '../../core/review_candidates.dart';
 import '../look/buttons.dart';
+import '../look/ends_row.dart';
 import '../look/focus_block.dart';
 import '../look/icons.dart';
 import '../look/look.dart';
@@ -463,6 +464,19 @@ extension HubConfirm on HubViewState {
     );
   }
 
+  /// 答えの行の操作に付ける、キーボードで止まるための名前。
+  String _answerId(ConfirmAnswer answer) =>
+      'answered:${answer.requests.firstOrNull ?? answer.about}';
+
+  /// 答え[answer]の操作を行う。キーボードで押していたら、行がなくなった後に、次（なければ前）の答えの操作へ移る。
+  Future<void> _onAnswer(ConfirmAnswer answer, Future<void> Function() run) {
+    final all = confirming.answers, at = all.indexOf(answer);
+    return keepingPlace(_answerId(answer), [
+      for (final a in all.skip(at + 1)) _answerId(a),
+      for (final a in all.take(at < 0 ? 0 : at).toList().reversed) _answerId(a),
+    ], run);
+  }
+
   /// 並べる答えの行。
   List<Widget> _answerLines() => [
     for (final answer in confirming.answers) ?_answerLine(answer),
@@ -491,98 +505,91 @@ extension HubConfirm on HubViewState {
         ];
     // 受け取られた後に戻す方法。1つの答えで送った依頼のどれかに戻す方法がなければ、出さない（一部だけが戻るため）。
     final way = reversalStateOf([for (final s in sent) repo.reversalOf(s.id)]);
-    final ends = [
-      if (refused > 0)
-        Text(
-          all > 1 ? '$refused件が失敗' : '失敗',
-          style: look.noteStyle.copyWith(color: look.shu),
-        ),
-      if (waiting.isNotEmpty)
-        HubLink(
-          '取り消す',
-          key: Key('answer-cancel-${waiting.first.id}'),
-          size: look.small,
-          semanticLabel: '取り消す: ${answer.about}',
-          onPressed: busy
-              ? null
-              : () async {
-                  if (!takePress()) return;
-                  // 取り消すと、下の答えが同じところへ上がってくる。
-                  if (await withdrawAll(
-                        context,
-                        c,
-                        waiting,
-                        answer.about,
-                        sent:
-                            answer.count([for (final s in sent) s.id]) -
-                            refused,
-                        undone: answer.undone,
-                        // 続けて足した次の一手の文は、戻せない（消えることを、先に確かめる）。
-                        keeps: {answer.requests.first},
-                      ) &&
-                      mounted) {
-                    holdNext();
-                  }
-                },
-        )
-      else if (all > 0 && refused == 0)
-        if (way == ReversalState.ready)
+    final failed = refused == 0
+            ? null
+            : all > 1
+            ? '$refused件が失敗'
+            : '失敗',
+        // 右に置く操作か、いまの様子。
+        end = waiting.isNotEmpty
+            ? '取り消す'
+            : all == 0 || refused > 0
+            ? null
+            : way == ReversalState.ready
+            ? '元に戻す'
+            : sent.isEmpty
+            ? '送りました'
+            : way == ReversalState.sent
+            ? waitingWords(back: true)
+            : way == ReversalState.back
+            ? '元に戻した'
+            : sent.every((s) => s.state == 'organized')
+            ? '反映済み'
+            : '受け取り済み';
+    Future<void> cancel() async {
+      // 取り消すと、下の答えが同じところへ上がってくる。
+      if (await withdrawAll(
+            context,
+            c,
+            waiting,
+            answer.about,
+            sent: answer.count([for (final s in sent) s.id]) - refused,
+            undone: answer.undone,
+            // 続けて足した次の一手の文は、戻せない（消えることを、先に確かめる）。
+            keeps: {answer.requests.first},
+          ) &&
+          mounted) {
+        holdNext();
+      }
+    }
+
+    Future<void> back() => reverseAnswer(
+      context,
+      c,
+      [for (final s in sent) s.id],
+      answer.about,
+      vault: c.location?.identity,
+    );
+    return EndsRow(
+      labels: [?failed, ?end],
+      ends: [
+        if (failed != null)
+          Text(failed, style: look.noteStyle.copyWith(color: look.shu)),
+        if (waiting.isNotEmpty || way == ReversalState.ready && end != null)
           HubLink(
-            '元に戻す',
-            key: Key('answer-back-${sent.first.id}'),
+            end!,
+            key: Key(
+              waiting.isNotEmpty
+                  ? 'answer-cancel-${waiting.first.id}'
+                  : 'answer-back-${sent.first.id}',
+            ),
+            focusNode: nextLine(_answerId(answer)),
             size: look.small,
-            semanticLabel: '元に戻す: ${answer.about}',
+            semanticLabel: '$end: ${answer.about}',
             onPressed: busy
                 ? null
                 : () {
                     if (!takePress()) return;
-                    reverseAnswer(
-                      context,
-                      c,
-                      [for (final s in sent) s.id],
-                      answer.about,
-                      vault: c.location?.identity,
-                    );
+                    _onAnswer(answer, waiting.isNotEmpty ? cancel : back);
                   },
           )
-        else
+        else if (end != null)
+          Text(end, style: look.noteStyle),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          PhraseText(answer.said, style: look.bodyStyle),
           Text(
-            sent.isEmpty
-                ? '送りました'
-                : way == ReversalState.sent
-                ? '元に戻しています'
-                : way == ReversalState.back
-                ? '元に戻した'
-                : sent.every((s) => s.state == 'organized')
-                ? '反映済み'
-                : '受け取り済み',
+            cancelled == 0
+                ? answer.about
+                : '$all件のうち$cancelled件は取り消した・${answer.about}',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: look.noteStyle,
           ),
-    ];
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              PhraseText(answer.said, style: look.bodyStyle),
-              Text(
-                cancelled == 0
-                    ? answer.about
-                    : '$all件のうち$cancelled件は取り消した・${answer.about}',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: look.noteStyle,
-              ),
-            ],
-          ),
-        ),
-        if (ends.isNotEmpty) ...[
-          const SizedBox(width: 14),
-          Column(crossAxisAlignment: CrossAxisAlignment.end, children: ends),
         ],
-      ],
+      ),
     );
   }
 }

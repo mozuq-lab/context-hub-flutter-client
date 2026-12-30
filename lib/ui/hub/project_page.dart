@@ -15,6 +15,7 @@ import '../notice.dart';
 import '../parts.dart';
 import '../policy_views.dart';
 import '../save_checks.dart';
+import '../undo.dart';
 import 'candidate_drops.dart';
 import 'concern_section.dart';
 import 'decisions_section.dart';
@@ -669,26 +670,11 @@ extension HubProjectPage on HubViewState {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (final item in project.resolvedItems)
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '${item.section == 'next' ? '完了' : '決まった'}: ${item.shown}（${timeLabel(item.resolvedAt)}）',
-                        ),
-                      ),
-                      repo.itemRequestIdFor(item.key) != null
-                          ? const Text(
-                              '報告済み（反映待ち）',
-                              style: TextStyle(fontSize: 12),
-                            )
-                          : TextButton(
-                              key: Key('reopen-${item.key.substring(0, 12)}'),
-                              onPressed: busy
-                                  ? null
-                                  : () => reportItem(project, item, 'reopen'),
-                              child: const Text('元に戻す'),
-                            ),
-                    ],
+                  _closedRow(
+                    '${item.section == 'next' ? '完了' : '決まった'}: ${item.shown}（${timeLabel(item.resolvedAt)}）',
+                    item.key,
+                    waiting: repo.returningItem(item.key),
+                    back: () => reopenItem(project.id, item),
                   ),
               ],
             ),
@@ -708,47 +694,19 @@ extension HubProjectPage on HubViewState {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (final item in project.excludedItems)
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '${item.section == 'next' ? '次の一手' : 'まだ決めていないこと'}: ${item.shown}\n理由: ${exclusionReasonText(item.exclusionReason, item.exclusionLine)}${item.exclusionNote == null ? '' : '（${item.exclusionNote}）'}（${timeLabel(item.resolvedAt)}）',
-                        ),
-                      ),
-                      repo.itemRequestIdFor(item.key) != null
-                          ? const Text(
-                              '報告済み（反映待ち）',
-                              style: TextStyle(fontSize: 12),
-                            )
-                          : TextButton(
-                              key: Key('reopen-${item.key.substring(0, 12)}'),
-                              onPressed: busy
-                                  ? null
-                                  : () => reportItem(project, item, 'reopen'),
-                              child: const Text('元に戻す'),
-                            ),
-                    ],
+                  _closedRow(
+                    '${item.section == 'next' ? '次の一手' : 'まだ決めていないこと'}: ${item.shown}\n理由: ${exclusionReasonText(item.exclusionReason, item.exclusionLine)}${item.exclusionNote == null ? '' : '（${item.exclusionNote}）'}（${timeLabel(item.resolvedAt)}）',
+                    item.key,
+                    waiting: repo.returningItem(item.key),
+                    back: () => reopenItem(project.id, item),
                   ),
                 // 「やらない」にした候補（項目一覧の項目には、もう載っていない）。
                 for (final d in declined)
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'やることの候補: ${d.shown}\n理由: やらない（${timeLabel(d.at)}）',
-                        ),
-                      ),
-                      repo.returning(d)
-                          ? const Text(
-                              '報告済み（反映待ち）',
-                              style: TextStyle(fontSize: 12),
-                            )
-                          : TextButton(
-                              key: Key('reopen-${d.key.substring(0, 12)}'),
-                              onPressed: busy ? null : () => bringBack(d),
-                              child: const Text('元に戻す'),
-                            ),
-                    ],
+                  _closedRow(
+                    'やることの候補: ${d.shown}\n理由: やらない（${timeLabel(d.at)}）',
+                    d.key,
+                    waiting: repo.returning(d),
+                    back: () => bringBack(d),
                   ),
               ],
             ),
@@ -824,4 +782,24 @@ extension HubProjectPage on HubViewState {
         ),
     ];
   }
+
+  /// 片付けた・外したものの1行。[waiting]は、反映を待っている依頼が、元に戻す依頼か（待っていなければnull）。
+  Widget _closedRow(
+    String text,
+    String key, {
+    required bool? waiting,
+    required VoidCallback back,
+  }) => Row(
+    children: [
+      Expanded(child: Text(text)),
+      if (waiting != null)
+        Text(waitingWords(back: waiting), style: noteStyle(context))
+      else
+        TextButton(
+          key: Key('reopen-${key.substring(0, 12)}'),
+          onPressed: busy ? null : back,
+          child: const Text('元に戻す'),
+        ),
+    ],
+  );
 }

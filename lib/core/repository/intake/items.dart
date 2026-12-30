@@ -39,11 +39,19 @@ final _itemResolutionKind = _IntakeKind(
     if (check.isNotEmpty) {
       return '決まった報告$check: ${repo._itemTitle(m['project_id'], m['item_key'])}';
     }
+    final item = repo._itemOf(m['project_id'], m['item_key']);
+    // 断る依頼では外せない候補は、「もう古い」として外している。画面で押したのは「やらない」なので、断る依頼と同じ見出しにする。
+    if (m['action'] == 'exclude' &&
+        m['reason'] == 'outdated' &&
+        item != null &&
+        repo._candidateItem(m['project_id'], item)) {
+      return '候補に「やらない」: ${repo._itemTitle(m['project_id'], m['item_key'])}';
+    }
     return '${m['action'] == 'resolve'
-        ? switch (repo._itemOf(m['project_id'], m['item_key'])) {
+        ? switch (item) {
             null => '片付けた',
-            final item when item.repeating => '繰り返しをやめる',
-            final item => item.section == 'open' ? '決まった' : '完了',
+            _ when item.repeating => '繰り返しをやめる',
+            _ => item.section == 'open' ? '決まった' : '完了',
           }
         : m['action'] == 'exclude' && m['project_id'] == unassignedScope
         ? 'もうやらない'

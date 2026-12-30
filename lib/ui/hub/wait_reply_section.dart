@@ -62,7 +62,7 @@ extension HubWaitReplies on HubViewState {
                   ? null
                   : () => project == null
                         ? reportUnassigned(item, 'resolve')
-                        : reportItem(project, item, 'resolve'),
+                        : reportItem(project, item),
             ),
           if (repo.intakeFeatures.waitReplies)
             HubLink(

@@ -53,7 +53,7 @@ typedef _UnassignedOps = ({
 
 /// プロジェクト未定の次の一手（本人の行動とメモから出た行）。
 extension HubUnassigned on HubViewState {
-  /// プロジェクト未定の行を完了にする（resolve）・やらないことにする（exclude。理由は「もう古い」）・元に戻す（reopen）。
+  /// プロジェクト未定の行を完了にする（resolve）・やらないことにする（exclude。理由は「もう古い」）。
   Future<void> reportUnassigned(NowItemRef item, String action) async {
     final (title, body, ok) = switch (action) {
       'resolve' when item.repeating => (
@@ -69,12 +69,11 @@ extension HubUnassigned on HubViewState {
             : 'この行を、やらないものとして一覧から外します。完了には数えません。',
         'もうやらない',
       ),
-      'exclude' => ('やらない', 'この行を、やらないものとして一覧から外します。メモは残ります。', 'やらない'),
-      _ => ('元に戻す', 'この行を一覧へ戻します。', '戻す'),
+      _ => ('やらない', 'この行を、やらないものとして一覧から外します。メモは残ります。', 'やらない'),
     };
     // 完了と「もうやらない」は、プロジェクトの次の一手と同じく1回で送る（設定で、先に確かめるようにもできる）。
-    // 繰り返しを終わらせるときと元に戻すときは、いつも確かめる。
-    if ((action == 'reopen' || item.repeating || c.confirmComplete) &&
+    // 繰り返しを終わらせるときは、いつも確かめる。
+    if ((item.repeating || c.confirmComplete) &&
         !await confirmAction(title, '${item.shown}\n\n$body', ok)) {
       return;
     }
@@ -108,9 +107,7 @@ extension HubUnassigned on HubViewState {
           c,
           result,
           settledNotice(item, action),
-          reported: action == 'reopen'
-              ? null
-              : item.shown,
+          reported: item.shown,
         );
       }
     } catch (e) {
@@ -566,14 +563,18 @@ extension HubUnassigned on HubViewState {
     contentPadding: EdgeInsets.zero,
     title: Text(d.shown, maxLines: 2, overflow: TextOverflow.ellipsis),
     subtitle: const Text('やらない'),
-    trailing: repo.returning(d)
-        ? Text('反映待ち', style: noteStyle(context))
-        : TextButton(
-            key: Key('unassigned-reopen-${d.key.substring(0, 12)}'),
-            onPressed: busy ? null : () => bringBack(d),
-            child: const Text('元に戻す'),
-          ),
+    trailing: _backEnd(repo.returning(d), d.key, () => bringBack(d)),
   );
+
+  /// 片付けた行の右に置く「元に戻す」。反映を待っている依頼があれば、その様子（[waiting]は、元に戻す依頼か）。
+  Widget _backEnd(bool? waiting, String key, VoidCallback back) =>
+      waiting != null
+      ? Text(waitingWords(back: waiting), style: noteStyle(context))
+      : TextButton(
+          key: Key('unassigned-reopen-${key.substring(0, 12)}'),
+          onPressed: busy ? null : back,
+          child: const Text('元に戻す'),
+        );
 
   Widget _closedRow(NowItemRef item) => ListTile(
     key: Key('unassigned-closed-${item.key.substring(0, 12)}'),
@@ -588,13 +589,11 @@ extension HubUnassigned on HubViewState {
         foldLine(unassignedScope, repo.foldsInto(unassignedScope, item.key)),
       ],
     ),
-    trailing: repo.itemRequestIdFor(item.key) != null
-        ? Text('反映待ち', style: noteStyle(context))
-        : TextButton(
-            key: Key('unassigned-reopen-${item.key.substring(0, 12)}'),
-            onPressed: busy ? null : () => reportUnassigned(item, 'reopen'),
-            child: const Text('元に戻す'),
-          ),
+    trailing: _backEnd(
+      repo.returningItem(item.key),
+      item.key,
+      () => reopenItem(unassignedScope, item),
+    ),
   );
 
   /// プロジェクト未定のメモ1件。本体が対応していれば行ごとに操作を付け、いつでも元のメモを開ける。

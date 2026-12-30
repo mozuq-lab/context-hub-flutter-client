@@ -237,6 +237,65 @@ void main() {
     ]);
   });
 
+  test('同じメモから出た、期日の同じ2つの繰り返しは、片方の回を取り消しても、もう片方を片付けたままにする', () {
+    // 一覧にある項目と、文面を直す前のキー（一覧にはもうない）。
+    final keys = {'いまの行': nextKey, '直す前の行': 'c' * 64, '直した後の行': 'd' * 64};
+    MapEntry<String, String> schedule(
+      int n,
+      String text,
+      String due, {
+      String? event,
+    }) => itemRecord(
+      'item-schedules',
+      'SCH-01KAXQZ000000000000000000$n',
+      keys[text]!,
+      '2026-11-20T0$n:00:00Z',
+      {
+        'due': due,
+        'review_after': null,
+        'repeat': {'unit': 'week', 'every': 1},
+        'text': text,
+      },
+      event: event,
+    );
+    // 2つとも片付けてから、片方を取り消す。
+    List<String> rounds(String undone, {required List<String> order}) => [
+      for (final r
+          in HubRepository(
+            fixture({
+              ...fixtureFiles(),
+              ...Map.fromEntries([
+                for (final (i, text) in order.indexed) ...[
+                  schedule(
+                    1 + i,
+                    text,
+                    '2026-11-20',
+                    event: 'REQ-01KAXQZ000000000000000000$i',
+                  ),
+                  schedule(3 + i, text, '2026-11-27'),
+                ],
+                schedule(
+                  5,
+                  undone,
+                  '2026-11-20',
+                  event: 'answer-undo:OCC-01KAXQZ0000000000000000003',
+                ),
+              ]),
+            }),
+          ).dayView('2026-11-20').routines)
+        r.text,
+    ];
+    for (final order in [
+      ['いまの行', '直す前の行'],
+      ['直す前の行', 'いまの行'],
+    ]) {
+      expect(rounds('いまの行', order: order), ['直す前の行']);
+      expect(rounds('直す前の行', order: order), ['いまの行']);
+      // 片付けた後に文面を直してから取り消したときは、直す前のキーで片付けた回がなくなる。
+      expect(rounds('直した後の行', order: order), ['いまの行']);
+    }
+  });
+
   testWidgets('メニューの「日付から振り返る」でカレンダーから日を選び、その日の記録を開ける', (tester) async {
     tester.view.physicalSize = const Size(1280, 2400);
     tester.view.devicePixelRatio = 1;
