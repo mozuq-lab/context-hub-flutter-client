@@ -410,6 +410,10 @@ extension HubControllerItemRequests on HubController {
   T? takeWritten<T>(String what) =>
       _written.remove((location?.identity, what)) as T?;
 
+  /// 操作[operationId]を破棄すると、足そうとした行を追加の画面へ戻せるか（端末のメモリにだけ覚えるので、アプリを開き直した後は戻せない）。
+  bool restoresAction(String operationId) =>
+      _unconfirmedActions[location?.identity]?.operationId == operationId;
+
   /// 破棄した操作が、覚えてある追加の1件なら、その行を戻す。一緒に書いた残りの行がまだあれば、その先頭に入れる（別に書いた行とは
   /// 混ぜない。期日などが違うことがある）。
   void _restoreUnconfirmedAction(String operationId) {

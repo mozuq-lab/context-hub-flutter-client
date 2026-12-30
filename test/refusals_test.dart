@@ -103,10 +103,8 @@ void main() {
         {'code': 'something-new'},
       ]).single;
 
-  test('本体が断る理由のどれにも、前の呼び名も記号も使わない文がある', () {
-    final reasons = _coreReasons();
-    // 読み取り方が変わって、数件しか確かめない、ということにならないように。
-    expect(reasons.length, greaterThan(100));
+  /// [reasons]のどれにも、前の呼び名も記号も使わない文があり、細かい理由が違えば文も違うことを確かめる。
+  void expectSaid(List<Map<String, String>> reasons) {
     final details = _details(reasons), said = <String, String>{};
     for (final (i, reason) in reasons.indexed) {
       final text = details[i], name = reason.values.join(' / ');
@@ -143,6 +141,76 @@ void main() {
       }
       said[key] = name;
     }
+  }
+
+  test('本体が断る理由のどれにも、前の呼び名も記号も使わない文がある', () {
+    final reasons = _coreReasons();
+    // 読み取り方が変わって、数件しか確かめない、ということにならないように。
+    expect(reasons.length, greaterThan(100));
+    expectSaid(reasons);
+  });
+
+  test('固定した本体より後に増えた理由にも、同じように文がある', () {
+    expectSaid([
+      for (final (code, causes) in const [
+        (
+          'research-refused',
+          ['disabled', 'project-missing', 'missing', 'started'],
+        ),
+        (
+          'organize-skip-refused',
+          ['missing', 'action', 'superseded', 'organized'],
+        ),
+        ('options-refused', ['not-resolve', 'decided-target']),
+        (
+          'candidate-decline-refused',
+          [
+            'missing',
+            'closed',
+            'not-candidate',
+            'in-use',
+            'not-declined',
+            'event-conflict',
+          ],
+        ),
+        (
+          'answer-undo-refused',
+          [
+            'missing',
+            'adopted',
+            'stale',
+            'changed',
+            'closed',
+            'unreadable',
+            'event-conflict',
+          ],
+        ),
+        (
+          'knowledge-refused',
+          ['decided', 'stale', 'changed', 'target-changed', 'scope-mismatch'],
+        ),
+      ])
+        for (final cause in causes) {'code': code, 'cause': cause},
+    ]);
+  });
+
+  test('新しい本体が細かい理由を増やしたときは、当てはまらない文ではなく、本体が書いた文をそのまま出す', () {
+    const said = '本体が書いた、新しい理由の文です。';
+    expect(
+      _details([
+        for (final code in [
+          'research-refused',
+          'organize-skip-refused',
+          'options-refused',
+          'question-refused',
+          'candidate-decline-refused',
+          'answer-undo-refused',
+          'knowledge-refused',
+        ])
+          {'code': code, 'cause': 'brand-new'},
+      ], code: said),
+      everyElement(said),
+    );
   });
 
   test('新しい本体が細かい理由を増やしたときは、当てはまらない文ではなく、本体が書いた文をそのまま出す', () {

@@ -22,6 +22,7 @@ import '../hub/search_page.dart';
 import '../hub_image.dart';
 import '../labels.dart';
 import '../look/buttons.dart';
+import '../look/keep_in_view.dart';
 import '../look/look.dart';
 import '../parts.dart';
 import '../record_view.dart';
@@ -53,6 +54,7 @@ Future<CaptureResult?> showCapture(
   ResearchResult? research,
   AboutItemTarget? about,
   RefusedMemo? refused,
+  bool rewritten = false,
   void Function(String page)? onNavigate,
   VoidCallback? onGuided,
   VoidCallback? onAction,
@@ -75,6 +77,7 @@ Future<CaptureResult?> showCapture(
         research: research,
         about: about,
         refused: refused,
+        rewritten: rewritten,
         onNavigate: onNavigate,
         onGuided: onGuided,
         onAction: onAction,
@@ -116,6 +119,7 @@ class CaptureDialog extends StatefulWidget {
     this.research,
     this.about,
     this.refused,
+    this.rewritten = false,
     this.onNavigate,
     this.onGuided,
     this.onAction,
@@ -147,9 +151,10 @@ class CaptureDialog extends StatefulWidget {
   /// 項目についてのメモを書くときの、選んだ項目。種類はメモ、保存先のプロジェクトは項目の置き場に固定する。
   final AboutItemTarget? about;
 
-  /// 書き直す、受け付けられなかったメモ。本文・プロジェクト・日付・資料の名前を初期値にする（前の依頼は、呼び出し側が片付ける。
-  /// 片付くまでは、保存できた後も書きかけを残し、もう一度開いたときに、送ってあると示す）。
+  /// 書き直す、受け付けられなかったメモ。本文・プロジェクト・日付・資料の名前を初期値にする。前の依頼は、保存を確かめた後に片付く
+  /// （[CaptureDraft.replaces]）。添えていたファイルを選び直さずに送ったときは残る。[rewritten]は、もうそうして送ってあるもの。
   final RefusedMemo? refused;
+  final bool rewritten;
   @override
   State<CaptureDialog> createState() => _CaptureDialogState();
 }
@@ -160,6 +165,15 @@ class CaptureDialog extends StatefulWidget {
 class _CaptureDialogState extends State<CaptureDialog> {
   /// 拡張から描き直す。
   void _update(VoidCallback fn) => setState(fn);
+
+  /// 下に出す知らせ（保存の結果や、直してほしいこと）を替えて、そこまで送る。押しても何も変わらないように見えると、同じメモをもう一度送らせる。
+  void _tell(VoidCallback fn) => _update(() {
+    fn();
+    _told++;
+  });
+
+  /// この画面を開いてから、下の知らせを替えた回数。
+  int _told = 0;
 
   final text = TextEditingController();
   String operation = const Uuid().v4();
@@ -190,9 +204,6 @@ class _CaptureDialogState extends State<CaptureDialog> {
 
   /// 書きかけを残さない設定で書いたものを、「反映待ち」で破棄した後に開いたか。
   bool _lostWords = false;
-
-  /// 前に開いたときに、もう保存してあった書き直し。
-  bool _sentBefore = false;
 
   /// 話ごとに分けて保存している途中の、まだ保存していない残りの話と、保存した件数。
   String? _rest;
@@ -431,7 +442,14 @@ class _CaptureDialogState extends State<CaptureDialog> {
                         ..._noticeFields(context),
                         ..._bodyFields(context),
                         ..._deviceFields(context),
-                        ..._resultFields(context),
+                        KeepInView(
+                          active: _told > 0,
+                          turn: _told,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: _resultFields(context),
+                          ),
+                        ),
                       ],
                     ),
                   ),

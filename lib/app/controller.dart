@@ -229,6 +229,9 @@ class HubController extends ChangeNotifier {
   /// 書き直しの続き（前の依頼の取り下げ）を止めている数（[holdRewrites]）。
   int _rewriteHolds = 0;
 
+  /// 書き直した後に端末から消せなかった、受け付けられなかった依頼。読み込みのたびには試さない。
+  final _unretired = <String>{};
+
   /// 本人の操作で保存した依頼を受け取る先（[collectSaved]）。
   final List<List<CaptureResult>> _collecting = [];
   bool _composing = false;
@@ -583,6 +586,10 @@ class HubController extends ChangeNotifier {
           withdrawnRequests = const [];
         }
         return;
+      }
+      // 付けられなかった印は、次の読み込みでもう一度試す。
+      if (still()) {
+        await _markOldRewrites(service, target).catchError((Object _) {});
       }
       if (still()) await _resumeRewrites(service, target, still);
     } catch (e) {

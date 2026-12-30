@@ -156,8 +156,9 @@ extension HubControllerOtherRequests on HubController {
 
   /// この端末が保存した依頼を取り下げる（Inputの依頼と添えたファイルを消す）。消す直前にVaultを読み直し、
   /// 受け付けの記録が同期されていれば消さない。削除がMac miniへ伝わる前に受け付けられることはあり得るので、
-  /// 結果は取り下げた依頼の一覧（[withdrawnRequests]）で、受付の記録が後から届いたかを見て示す。
-  Future<void> withdrawRequest(String requestId) async {
+  /// 結果は取り下げた依頼の一覧（[withdrawnRequests]）で、受付の記録が後から届いたかを見て示す。[title]は、その一覧に残す名前（省くと
+  /// 依頼の見出し）。
+  Future<void> withdrawRequest(String requestId, {String? title}) async {
     final target = location, epoch = _epoch;
     if (target == null ||
         repository == null ||
@@ -204,7 +205,10 @@ extension HubControllerOtherRequests on HubController {
         ...earlier,
         status: operationId,
       }.entries) {
-        await CaptureService(access, target).withdraw(operation, s.title);
+        await CaptureService(access, target).withdrawAsked(
+          operation,
+          operation == operationId ? title ?? s.title : s.title,
+        );
         _tracked.remove(s.id);
         if (s.sharing != null &&
             _dropPreference(
@@ -218,12 +222,7 @@ extension HubControllerOtherRequests on HubController {
         // 同じ操作をもう一度したときに、取り下げた操作IDを使い回さない（新しい依頼として保存する）。
         _reviewOperations.removeWhere((_, value) => value == operation);
       }
-      // 受け付けられなかったメモの、書き直しかけの文も消す（開くところがなくなる）。
-      if (status.state == 'rejected') {
-        if (draftKey(refused: requestId) case final key?) {
-          unawaited(drafts.remove(key));
-        }
-      }
+      if (status.state == 'rejected') unawaited(_dropRefusedDraft(requestId));
       // 「今日」の画面で足したものを取り消したら、今日の3つからも外す。
       await _dropAdded(requestId);
     } finally {

@@ -5,8 +5,10 @@ import 'package:context_hub_client/core/intake_features.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
+import 'package:context_hub_client/storage/draft_store.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/parts.dart' show HubAlertDialog;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -21,10 +23,70 @@ import 'work_records_test.dart' show draftId;
 
 /// 受け付けられなかったメモを「書き直す」とき、書き直した方を保存できるまで前の依頼を失わないことを確かめる。
 
-/// ファイルを選べる端末。[kept]の依頼は、消せない。
+/// ファイルを選べる端末。[kept]の依頼は消せず、[hidden]の依頼は一覧に載らない（そのファイルだけを読めないとき）。
 class _FileAccess extends SeedAccess {
   _FileAccess(super.files);
-  final kept = <String>{};
+  final kept = <String>{}, hidden = <String>{};
+
+  /// 一覧には載るが、1件ずつは読めない依頼。
+  final unreadable = <String>{};
+
+  /// 消せない依頼を、消そうとした回数。
+  int refusals = 0;
+
+  /// 依頼を消すのにかかる時間。
+  Duration slow = Duration.zero;
+
+  /// 取り消しの記録だけを書けない。
+  bool failWithdrawn = false;
+
+  /// 書き直しの印を、付けることも外すこともできない（保存の記録を書けない）。
+  bool keepMark = false;
+
+  /// 依頼を消した直後の読み直しだけに失敗する。
+  bool failRefresh = false;
+  bool _failNext = false;
+
+  @override
+  Future<void> writeState(
+    String name,
+    String raw, {
+    bool exclusive = false,
+  }) async {
+    if (failWithdrawn && name == 'withdrawn.json' ||
+        keepMark &&
+            states[name] != null &&
+            states[name]!.contains('"replaces"') !=
+                raw.contains('"replaces"')) {
+      throw StateError('端末の空きがありません。');
+    }
+    await super.writeState(name, raw, exclusive: exclusive);
+  }
+
+  @override
+  Future<VaultSnapshot> refreshSnapshot(
+    VaultLocation location,
+    VaultSnapshot previous,
+  ) async {
+    if (_failNext) {
+      _failNext = false;
+      throw StateError('Vaultを読めません。');
+    }
+    return await super.refreshSnapshot(location, previous);
+  }
+
+  @override
+  Future<String?> readRequest(VaultLocation l, String id) async =>
+      unreadable.contains(id)
+      ? throw StateError('Vaultを読めません。')
+      : await super.readRequest(l, id);
+
+  @override
+  Future<VaultSnapshot> readSnapshot(VaultLocation location) async =>
+      VaultSnapshot({
+        for (final e in (await super.readSnapshot(location)).files.entries)
+          if (!hidden.any((id) => e.key == 'Input/$id.md')) e.key: e.value,
+      });
   @override
   bool get attachmentsSupported => true;
   @override
@@ -42,9 +104,16 @@ class _FileAccess extends SeedAccess {
     VaultLocation l,
     String id,
     String expectedSha256,
-  ) async => kept.contains(id)
-      ? throw StateError('消せません。')
-      : await super.withdrawRequest(l, id, expectedSha256);
+  ) async {
+    if (slow > Duration.zero) await Future<void>.delayed(slow);
+    if (kept.contains(id)) {
+      refusals++;
+      throw StateError('消せません。');
+    }
+    final done = await super.withdrawRequest(l, id, expectedSha256);
+    _failNext = failRefresh;
+    return done;
+  }
 }
 
 /// 本体の設定で、さかのぼれる日数を[days]日にする。
@@ -72,7 +141,8 @@ Map<String, String> _without(Map<String, String> files, List<String> fields) {
   };
 }
 
-/// 受け付けられなかったメモ[body]のカードを、「確認」に出す。[daysAgo]日前に書いたことにできる。
+/// 受け付けられなかったメモ[body]のカードを、「確認」に出す。[daysAgo]日前に書いたことにできる。[refuse]がfalseなら、まだ断られて
+/// いない。
 Future<(HubController, _FileAccess, String)> _start(
   WidgetTester t, {
   String body = '会場の下見に行く。昼からでも間に合う。',
@@ -81,6 +151,7 @@ Future<(HubController, _FileAccess, String)> _start(
   bool file = false,
   String project = 'context-hub',
   int daysAgo = 0,
+  bool refuse = true,
 }) async {
   t.view.physicalSize = const Size(1280, 2000);
   t.view.devicePixelRatio = 1;
@@ -129,10 +200,12 @@ Future<(HubController, _FileAccess, String)> _start(
       'occurredAt': at,
     });
   }
-  access.refuse(sent.requestId);
-  await c.reload();
-  await settleCard(t);
-  expect(text(t, 'confirm-kind'), startsWith('失敗'));
+  if (refuse) {
+    access.refuse(sent.requestId);
+    await c.reload();
+    await settleCard(t);
+    expect(text(t, 'confirm-kind'), startsWith('失敗'));
+  }
   return (c, access, sent.requestId);
 }
 
@@ -188,6 +261,64 @@ Future<void> _discard(WidgetTester t) async {
     await press(t, at('confirm-action'));
     await settleRows(t);
   }
+}
+
+/// 「会場の下見に行く。朝から。」と書き直して保存する。[close]なら、閉じるところまで。書き直した方の受付IDを返す。
+Future<String> _save(
+  WidgetTester t,
+  _FileAccess access, {
+  bool close = true,
+}) async {
+  await _open(t);
+  await t.enterText(at('memo-text'), '会場の下見に行く。朝から。');
+  await t.pumpAndSettle();
+  final before = {...access.requests.keys};
+  await press(t, at('save-memo'));
+  await settleRows(t);
+  if (close) {
+    await t.tap(find.text('閉じる'));
+    await settleCard(t);
+  }
+  return access.requests.keys.singleWhere((id) => !before.contains(id));
+}
+
+/// 書き直しを送った操作[op]の、保存の記録と書きかけを、v0.10.0が残した形にする（保存の記録に印がなく、書きかけに操作が残る）。
+Future<void> _asOld(
+  HubController c,
+  _FileAccess access,
+  String id,
+  String op,
+) async {
+  access.states['$op.json'] = jsonEncode(
+    jsonDecode(access.states['$op.json']!) as Map
+      ..remove('replaces')
+      ..remove('leaves'),
+  );
+  await c.drafts.write(
+    c.draftKey(refused: id)!,
+    WritingDraft(
+      text: '会場の下見に行く。朝から。',
+      project: 'context-hub',
+      operationId: op,
+      updatedAt: DateTime.now(),
+    ),
+  );
+}
+
+/// 閉じずに、アプリを開き直す（「確認」を開いたところまで）。
+Future<HubController> _again(WidgetTester t, _FileAccess access) async {
+  await t.pumpWidget(const SizedBox());
+  final again = HubController(access, sampleLoader: () async => access.files);
+  addTearDown(again.dispose);
+  await t.pumpWidget(ContextHubApp(controller: again));
+  await t.pumpAndSettle();
+  if (again.location?.handle != 'vault') {
+    await again.activate(const VaultLocation('vault', 'テスト'));
+    await t.pumpAndSettle();
+  }
+  await openPage(t, 'review');
+  await settleCard(t);
+  return again;
 }
 
 /// 書いている文に近い記録を開き、「また読む日」を付けて戻る。
@@ -276,8 +407,9 @@ void main() {
     expect(access.requests, contains(id));
     expect(noticeText(t), contains('添えていたファイル（案内.pdf）を選び直していないので、前の依頼は残しています'));
     expect(said('書き直して送った'), findsOneWidget);
-    // もう一度開くと、前の依頼の文から書ける。
+    // もう一度開くと、もう送ってあると示して、前の依頼の文から書ける。
     await _open(t);
+    expect(at('rewrite-sent'), findsOneWidget);
     expect(_typed(t), '会場の下見に行く。昼からでも間に合う。');
     await press(t, at('capture-attach'));
     await settleRows(t);
@@ -513,91 +645,1052 @@ void main() {
     expect(access.requests.keys, [id]);
   });
 
-  testWidgets('書き直して保存した後、閉じる前にアプリが終わっても、送ってあると示して、前の依頼を片付ける', (t) async {
-    final (_, access, id) = await _start(t);
+  for (final keep in [true, false]) {
+    testWidgets(
+      '書き直して保存した後、前の依頼を片付ける前にアプリが終わっても、次に開いたときに片付ける（書きかけを残す: $keep）',
+      (t) async {
+        final (c, access, id) = await _start(t);
+        await c.drafts.setEnabled(keep);
+        access.afterWrite = () => access.broken = true;
+        final sent = await _save(t, access, close: false);
+        access
+          ..afterWrite = null
+          ..broken = false;
+        expect(access.requests.keys, [id, sent]);
+        final again = await _again(t, access);
+        expect(access.requests.keys, [sent]);
+        expect(at('confirm-rewrite'), findsNothing);
+        expect(await again.drafts.read(again.draftKey(refused: id)!), isNull);
+        // 前の本文は、取り消した依頼の一覧にも残さない。
+        expect(again.withdrawnRequests.single.title, '書き直す前のメモ');
+      },
+    );
+  }
+
+  testWidgets('添えていたファイルを選び直さずに送り、閉じる前にアプリが終わったら、送ってあると示してから、前の依頼の文で開く', (
+    t,
+  ) async {
+    final (_, access, id) = await _start(t, file: true);
+    final sent = await _save(t, access, close: false);
+    await _again(t, access);
+    // 前の依頼を片付けると、ファイルも一緒に消えるので、残しておく。
+    expect(access.requests.keys, [id, sent]);
     await _open(t);
-    await t.enterText(at('memo-text'), '会場の下見に行く。朝から。');
+    expect(
+      _notice(t, 'rewrite-sent'),
+      startsWith('このメモは、もう書き直して送ってあります。添えていたファイルを選び直していなかったので、前の依頼が残っています。'),
+    );
+    expect(_typed(t), '会場の下見に行く。昼からでも間に合う。');
+    await _close(t);
+    expect(access.requests.keys, [id, sent]);
+  });
+
+  testWidgets('ファイルを選び直さずに送ったことは、送った方を編集しても、開くたびに示し、取り消したら示さない', (t) async {
+    final (c, access, id) = await _start(t, file: true);
+    final sent = await _save(t, access);
+    for (var i = 0; i < 2; i++) {
+      await _open(t);
+      expect(at('rewrite-sent'), findsOneWidget);
+      await _close(t);
+    }
+    final edited = await c.rewritePending(
+      '5d0f2c3a-9b1e-4f6d-8a2b-7c4e1f0a9d33',
+      sent,
+      '会場の下見に行く。朝9時から。',
+    );
+    await settleCard(t);
+    expect(access.requests.keys, [id, edited.requestId]);
+    await _open(t);
+    expect(at('rewrite-sent'), findsOneWidget);
+    await _close(t);
+    await c.withdrawRequest(edited.requestId);
+    await settleCard(t);
+    await _open(t);
+    expect(at('rewrite-sent'), findsNothing);
+  });
+
+  for (final file in [false, true]) {
+    testWidgets(
+      '書き直しを保存した直後に読み直せなくても、同じメモを2度送らせず、読み直せたら前の依頼を片付ける（ファイルを添える: $file）',
+      (t) async {
+        final (c, access, id) = await _start(t, file: file);
+        await _open(t);
+        await t.enterText(at('memo-text'), '会場の下見に行く。朝から。');
+        await t.pumpAndSettle();
+        if (file) {
+          await press(t, at('capture-attach'));
+          await settleRows(t);
+        }
+        access.afterWrite = () => access.broken = true;
+        await press(t, at('save-memo'));
+        await settleRows(t);
+        await t.tap(find.text('閉じる'));
+        await settleCard(t);
+        access.afterWrite = null;
+        // 書き直した方は保存できている。前の依頼が残っていることだけを伝える。
+        expect(access.requests, hasLength(2));
+        expect(
+          noticeText(t),
+          '書き直したメモを保存しました。Vaultを読み直せていないので、前の依頼は、読み直せたときに片付けます。',
+        );
+        // 読み直せない間も、送ってあることは分かる。
+        await _open(t);
+        expect(at('memo-text'), findsNothing);
+        expect(
+          noticeText(t),
+          'このメモは、もう書き直して送ってあります。Vaultを読み直せていないので、前の依頼は、読み直せたときに片付けます。',
+        );
+        access.broken = false;
+        await c.reload();
+        await settleCard(t);
+        expect(access.sent.single.body.trim(), '会場の下見に行く。朝から。');
+        expect(
+          access.sent.single.meta['attachment'],
+          file ? isNotNull : isNull,
+        );
+        expect(access.requests, isNot(contains(id)));
+        expect(at('confirm-rewrite'), findsNothing);
+        expect(said('書き直して送った'), findsOneWidget);
+      },
+    );
+  }
+
+  testWidgets('書き直していないメモは、読み直せない間は書き直させない', (t) async {
+    final (c, access, id) = await _start(t);
+    access.broken = true;
+    await c.reload();
+    await settleCard(t);
+    await _open(t);
+    expect(at('memo-text'), findsNothing);
+    expect(noticeText(t), contains('いまは書き直せません'));
+    expect(access.requests.keys, [id]);
+  });
+
+  testWidgets('前の依頼を片付けられなくても、同じメモを2度送らせず、片付けられるようになったら片付ける', (t) async {
+    final (c, access, id) = await _start(t);
+    access.kept.add(id);
+    final sent = await _save(t, access);
+    expect(access.requests.keys, [id, sent]);
+    expect(noticeText(t), '書き直したメモを保存しましたが、前の依頼を片付けられませんでした。消せません。');
+    // 残った依頼を、読み込みのたびに消そうとし続けない。
+    final tried = access.refusals;
+    await c.reload();
+    await c.reload();
+    await settleCard(t);
+    expect(access.refusals, tried);
+    await _open(t);
+    expect(at('memo-text'), findsNothing);
+    expect(noticeText(t), 'このメモは、もう書き直して送ってあります。前の依頼は、まだ片付けられません。消せません。');
+    access.kept.clear();
+    await _open(t);
+    expect(at('memo-text'), findsNothing);
+    expect(noticeText(t), 'このメモは、もう書き直して送ってあります。前の依頼を片付けました。');
+    expect(access.requests.keys, [sent]);
+    // 書き直す前の文は、取り消した依頼の一覧にも残さない（秘密情報を消すための書き直しもある）。
+    expect(c.withdrawnRequests.single.title, '書き直す前のメモ');
+    // 「今回の答え」には、1行だけ残す。
+    expect(said('書き直して送った'), findsOneWidget);
+  });
+
+  testWidgets('書き直した方を編集しても、前の依頼を書き直させない', (t) async {
+    final (c, access, id) = await _start(t);
+    access.kept.add(id);
+    final sent = await _save(t, access);
+    final edited = await c.rewritePending(
+      '5d0f2c3a-9b1e-4f6d-8a2b-7c4e1f0a9d33',
+      sent,
+      '会場の下見に行く。朝9時から。',
+    );
+    await settleCard(t);
+    expect(access.requests.keys, [id, edited.requestId]);
+    await _open(t);
+    expect(at('memo-text'), findsNothing);
+    expect(noticeText(t), startsWith('このメモは、もう書き直して送ってあります。'));
+    // 編集した方が受け取られた後に開き直しても、前の依頼だけを片付ける。
+    access.kept.clear();
+    access.accept(edited.requestId);
+    await _again(t, access);
+    expect(access.requests.keys, [edited.requestId]);
+  });
+
+  testWidgets('書き直した方の編集をやめたときも、前の依頼を書き直させない', (t) async {
+    final (c, access, id) = await _start(t);
+    access.kept.add(id);
+    final sent = await _save(t, access);
+    // 書き直した方を消せないので、編集した方は残さない。
+    access.kept.add(sent);
+    await expectLater(
+      c.rewritePending(
+        '5d0f2c3a-9b1e-4f6d-8a2b-7c4e1f0a9d33',
+        sent,
+        '会場の下見に行く。朝9時から。',
+      ),
+      throwsA(isA<RewriteDropped>()),
+    );
+    await settleCard(t);
+    expect(access.requests.keys, [id, sent]);
+    await _open(t);
+    expect(at('memo-text'), findsNothing);
+    expect(noticeText(t), startsWith('このメモは、もう書き直して送ってあります。'));
+  });
+
+  testWidgets('書き直した方も断られたら、その続きだけを書き直させ、前の依頼も一緒に片付ける', (t) async {
+    final (c, access, id) = await _start(t);
+    access.kept.add(id);
+    final sent = await _save(t, access);
+    access.refuse(sent);
+    await c.reload();
+    await settleCard(t);
+    // 新しい方のカードから書き直す。
+    expect(text(t, 'confirm-title'), contains('朝から。'));
+    await _open(t);
+    expect(_typed(t), '会場の下見に行く。朝から。');
+    await t.enterText(at('memo-text'), '会場の下見に行く。朝9時から。');
     await t.pumpAndSettle();
     await press(t, at('save-memo'));
     await settleRows(t);
-    expect(access.requests, hasLength(2));
-    // 閉じずに、アプリを開き直す。
-    await t.pumpWidget(const SizedBox());
-    final again = HubController(access, sampleLoader: () async => access.files);
-    addTearDown(again.dispose);
-    await t.pumpWidget(ContextHubApp(controller: again));
-    await t.pumpAndSettle();
-    if (again.location?.handle != 'vault') {
-      await again.activate(const VaultLocation('vault', 'テスト'));
-      await t.pumpAndSettle();
-    }
-    await openPage(t, 'review');
-    await settleCard(t);
-    await _open(t);
-    expect(_typed(t), '会場の下見に行く。朝から。');
-    expect(find.textContaining('もう書き直して、この端末に保存してあります'), findsOneWidget);
-    expect(at('save-memo'), findsNothing);
-    expect(at('confirm-same'), findsNothing);
     await t.tap(find.text('閉じる'));
     await settleCard(t);
-    expect(access.sent.single.body.trim(), '会場の下見に行く。朝から。');
+    final last = access.requests.keys.last;
+    expect(access.requests.keys, [id, last]);
+    expect(last, isNot(sent));
+    expect(text(t, 'confirm-title'), contains('昼からでも間に合う。'));
+    await _open(t);
+    expect(at('memo-text'), findsNothing);
+    expect(noticeText(t), startsWith('このメモは、もう書き直して送ってあります。'));
+    access.kept.clear();
+    await _again(t, access);
+    expect(access.requests.keys, [last]);
+  });
+
+  testWidgets('書き直した方が一覧に載らないだけでは、送っていないものとして扱わない', (t) async {
+    final (_, access, id) = await _start(t);
+    access.afterWrite = () => access.broken = true;
+    final sent = await _save(t, access, close: false);
+    access
+      ..afterWrite = null
+      ..broken = false
+      ..hidden.add(sent)
+      ..unreadable.add(sent);
+    final c = await _again(t, access);
+    expect(access.requests.keys, [id, sent]);
+    // 送った依頼のファイルも読めない間は、前の依頼を残す。
+    await _open(t);
+    expect(at('memo-text'), findsNothing);
+    expect(
+      noticeText(t),
+      'このメモは、もう書き直して送ってあります。送った方が、いまの一覧に見当たらないので、前の依頼は残しています。',
+    );
+    expect(access.requests.keys, [id, sent]);
+    expect(c.pending, isEmpty);
+    // 一覧になくても、ファイルがあると確かめられれば、前の依頼を片付ける。
+    access.unreadable.clear();
+    await _open(t);
+    expect(at('memo-text'), findsNothing);
+    expect(noticeText(t), 'このメモは、もう書き直して送ってあります。前の依頼を片付けました。');
+    expect(access.requests.keys, [sent]);
+  });
+
+  testWidgets('書き直した方のファイルがなくなっていたら、破棄してから書き直せる', (t) async {
+    final (_, access, id) = await _start(t);
+    access.afterWrite = () => access.broken = true;
+    final sent = await _save(t, access, close: false);
+    access
+      ..afterWrite = null
+      ..broken = false
+      ..requests.remove(sent);
+    final c = await _again(t, access);
+    await _open(t);
+    expect(at('memo-text'), findsNothing);
+    expect(noticeText(t), '書き直して送った依頼を、保存できたかまだ確かめられません。「反映待ち」で確かめてください。');
+    expect(access.requests.keys, [id]);
+    expect(c.pending.single.missing, isTrue);
+    await c.discardPending(c.pending.single.operationId);
+    await settleCard(t);
+    await _open(t);
+    expect(_typed(t), '会場の下見に行く。昼からでも間に合う。');
+    expect(at('save-memo'), findsOneWidget);
+  });
+
+  testWidgets('種類を替えて書き直しても、前の依頼を片付ける', (t) async {
+    final (_, access, id) = await _start(t, title: '下見の案内');
+    await _open(t);
+    await press(t, find.text('AIの作業の記録').first);
+    expect((await _send(t, access, id))['kind'], 'work-summary');
     expect(access.requests, isNot(contains(id)));
     expect(said('書き直して送った'), findsOneWidget);
   });
 
-  testWidgets('閉じる前にアプリが終わった後に開くと、送ったとおりの日付と資料の名前を見せ、ファイルのある前の依頼は残すと示す', (
-    t,
-  ) async {
-    final (_, access, id) = await _start(
-      t,
-      happenedOn: addScheduleDays(hubToday(), -3),
-      title: '下見の案内',
-      file: true,
-    );
-    await _open(t);
-    final day = addScheduleDays(hubToday(), -1);
-    await press(t, at('memo-happened-$day'));
-    await t.enterText(at('capture-reference-title'), '新しい案内');
-    await t.pumpAndSettle();
-    await press(t, at('save-memo'));
-    await settleRows(t);
-    // 閉じずに、アプリを開き直す。
-    await t.pumpWidget(const SizedBox());
-    final again = HubController(access, sampleLoader: () async => access.files);
-    addTearDown(again.dispose);
-    await t.pumpWidget(ContextHubApp(controller: again));
-    await t.pumpAndSettle();
-    await openPage(t, 'review');
-    await settleCard(t);
-    await _open(t);
-    expect(find.textContaining('もう書き直して、この端末に保存してあります'), findsOneWidget);
-    expect(find.textContaining('前の依頼は残します'), findsOneWidget);
-    expect(find.textContaining('前の依頼を片付けます'), findsNothing);
-    expect(t.widget<ChoiceChip>(at('memo-happened-$day')).selected, isTrue);
-    expect(
-      t.widget<TextField>(at('capture-reference-title')).controller!.text,
-      '新しい案内',
-    );
-    await t.tap(find.text('閉じる'));
-    await settleCard(t);
-    expect(access.requests, contains(id));
-    expect(access.requests, hasLength(2));
-  });
-
-  testWidgets('書き直した方を取り消した後は、前の依頼の文から書き直せる', (t) async {
+  testWidgets('保存できたか確かめられなかった書き直しを、「反映待ち」で確かめると、前の依頼も片付ける', (t) async {
     final (c, access, id) = await _start(t);
     await _open(t);
     await t.enterText(at('memo-text'), '会場の下見に行く。朝から。');
     await t.pumpAndSettle();
-    // 前の依頼を消せない（端末の権限など）と、両方が残る。
+    access.unsure = true;
+    await press(t, at('save-memo'));
+    await settleRows(t);
+    await _close(t);
+    access.unsure = false;
+    expect(access.requests, hasLength(2));
+    await c.confirm(c.pending.single.operationId);
+    await settleCard(t);
+    expect(access.requests, isNot(contains(id)));
+    expect(access.sent.single.body.trim(), '会場の下見に行く。朝から。');
+    expect(at('confirm-rewrite'), findsNothing);
+  });
+
+  // 書きかけを残す設定は、保存を試みたときと、破棄するときで違うことがある。文が残っているかだけで伝える。
+  for (final (name, before, after, clear, left) in const [
+    ('残っている', true, true, false, '書き直した文は、「確認」の「書き直す」に残っています。'),
+    ('残さない設定で試みた', false, true, false, '書いた文は、この端末に残っていません。'),
+    ('残さない設定に替えた', true, false, false, '書いた文は、この端末に残っていません。'),
+    ('前の依頼を片付けた', true, true, true, null),
+  ]) {
+    testWidgets('保存できていない書き直しを破棄する前に、書いた文が残っているかを伝える（$name）', (t) async {
+      final (c, access, _) = await _start(t);
+      await c.drafts.setEnabled(before);
+      await _open(t);
+      await t.enterText(at('memo-text'), '会場の下見に行く。朝から。');
+      await t.pumpAndSettle();
+      await _uncertain(t, access);
+      await c.drafts.setEnabled(after);
+      if (clear) {
+        await press(t, at('confirm-clear'));
+        await press(t, at('confirm-action'));
+        await settleCard(t);
+      }
+      await openIntake(t);
+      await settleRows(t);
+      await press(t, at('pending-discard-${c.pending.single.requestId}'));
+      final said = t
+          .widget<Text>(
+            find.descendant(
+              of: find.byType(HubAlertDialog),
+              matching: find.textContaining('破棄すると、ほかの操作'),
+            ),
+          )
+          .data!
+          .split('もう一度操作して送り直してください。')
+          .last;
+      expect(said, left ?? isEmpty);
+    });
+  }
+
+  for (final (name, follows, left) in const [
+    ('ふつうのメモ', false, '書いた文は、「書く」に残っています。'),
+    ('前のメモの続き', true, '書いた文は残っています。同じところをもう一度開くと、続きから書けます。'),
+  ]) {
+    testWidgets('保存できていない$nameを破棄する前に、書いた文がどこに残っているかを伝える', (t) async {
+      final (c, access, _) = await _start(t);
+      const op = '5d0f2c3a-9b1e-4f6d-8a2b-7c4e1f0a9d33';
+      final memo = RegExp(r'IN-\w+').stringMatch(questionPath)!;
+      await c.drafts.write(
+        c.draftKey(continues: follows ? memo : null)!,
+        WritingDraft(
+          text: '雨なら来週にずらす。',
+          operationId: op,
+          updatedAt: DateTime.now(),
+        ),
+      );
+      access.full = true;
+      await c.save(
+        CaptureDraft(
+          operationId: op,
+          text: '雨なら来週にずらす。',
+          continues: follows ? memo : null,
+        ),
+      );
+      access.full = false;
+      await openIntake(t);
+      await settleRows(t);
+      await press(t, at('pending-discard-${c.pending.single.requestId}'));
+      expect(
+        t
+            .widget<Text>(
+              find.descendant(
+                of: find.byType(HubAlertDialog),
+                matching: find.textContaining('破棄すると、ほかの操作'),
+              ),
+            )
+            .data,
+        endsWith('もう一度操作して送り直してください。$left'),
+      );
+    });
+  }
+
+  for (final (name, size) in const [
+    ('電話', Size(390, 844)),
+    ('Mac', Size(1280, 832)),
+  ]) {
+    // 押しても何も変わらないように見えると、もう一度送ってしまう。
+    testWidgets('保存や確かめの結果は、低い画面でも、押した直後に見える（$name）', (t) async {
+      final (_, access, id) = await _start(t);
+      t.view.physicalSize = size;
+      await t.pumpAndSettle();
+      final unsaved = find.textContaining('保存できていません。'),
+          saved = find.text('この端末に保存しました');
+      await _open(t);
+      access.full = true;
+      await t.tap(at('save-memo'));
+      await settleRows(t);
+      expect(unsaved.hitTestable(), findsOneWidget);
+      await _close(t);
+      await _open(t);
+      // 開いたときは、いちばん上の案内から読める。
+      expect(at('draft-restored').hitTestable(), findsOneWidget);
+      await t.tap(at('confirm-same'));
+      await settleRows(t);
+      expect(unsaved.hitTestable(), findsOneWidget);
+      expect(at('discard-unsaved').hitTestable(), findsOneWidget);
+      await t.tap(at('discard-unsaved'));
+      await settleRows(t);
+      if (at('confirm-action').evaluate().isNotEmpty) {
+        await t.tap(at('confirm-action'));
+        await settleRows(t);
+      }
+      access.full = false;
+      await t.ensureVisible(at('memo-text'));
+      await t.pumpAndSettle();
+      await t.tap(at('save-memo'));
+      await settleRows(t);
+      expect(saved.hitTestable(), findsOneWidget);
+      expect(access.requests, hasLength(1));
+      expect(access.requests, isNot(contains(id)));
+    });
+
+    testWidgets('ふつうのメモでも、結果と、次に押すものが、押した直後に見える（$name）', (t) async {
+      final (_, access, _) = await _start(t);
+      t.view.physicalSize = size;
+      await t.pumpAndSettle();
+      await press(t, at('new-memo'));
+      await settleRows(t);
+      await t.enterText(at('memo-text'), '買い物の帰りに寄る。');
+      await t.pumpAndSettle();
+      access.unsure = true;
+      await t.tap(at('save-memo'));
+      await settleRows(t);
+      expect(
+        find.textContaining('同じ操作を確認してください。').hitTestable(),
+        findsOneWidget,
+      );
+      await _close(t);
+      await press(t, at('new-memo'));
+      await settleRows(t);
+      await t.tap(at('confirm-same'));
+      await settleRows(t);
+      expect(at('draft-discard').hitTestable(), findsOneWidget);
+      access.unsure = false;
+      await t.tap(at('confirm-same'));
+      await settleRows(t);
+      expect(find.text('この端末に保存しました').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('直してほしいことも、押すたびに見える（$name）', (t) async {
+      final (_, access, _) = await _start(t);
+      t.view.physicalSize = size;
+      await t.pumpAndSettle();
+      await _open(t);
+      final empty = find.text('本文は1〜8000文字で入力してください。');
+      for (var i = 0; i < 2; i++) {
+        await t.enterText(at('memo-text'), '');
+        await t.ensureVisible(at('memo-text'));
+        await t.pumpAndSettle();
+        await t.tap(at('save-memo'));
+        await settleRows(t);
+        expect(empty.hitTestable(), findsOneWidget);
+      }
+      expect(access.requests, hasLength(1));
+    });
+  }
+
+  testWidgets('日をまたいで書き直しの続きを開いても、書いていた日のことのままにする', (t) async {
+    final (c, access, id) = await _start(t, daysAgo: 1);
+    final day = addScheduleDays(hubToday(), -1);
+    // 昨日、日付を「今日」のまま書きかけて、閉じた。
+    await c.drafts.write(
+      c.draftKey(refused: id)!,
+      WritingDraft(
+        text: '会場の下見に行く。朝から。',
+        project: 'context-hub',
+        updatedAt: DateTime.now().subtract(const Duration(days: 1)),
+      ),
+    );
+    await _open(t);
+    expect(_typed(t), '会場の下見に行く。朝から。');
+    expect(t.widget<ChoiceChip>(at('memo-happened-$day')).selected, isTrue);
+    expect((await _send(t, access, id))['happened_on'], day);
+  });
+
+  testWidgets('その日のうちに書き直しの続きを開いたら、選んだ「今日」のままにする', (t) async {
+    final (_, access, id) = await _start(t, daysAgo: 2);
+    await _open(t);
+    await press(t, at('memo-happened-today'));
+    await t.enterText(at('memo-text'), '会場の下見に行く。朝から。');
+    await t.pumpAndSettle();
+    await _close(t);
+    await _open(t);
+    expect(_typed(t), '会場の下見に行く。朝から。');
+    expect(t.widget<ChoiceChip>(at('memo-happened-today')).selected, isTrue);
+    expect(await _send(t, access, id), isNot(contains('happened_on')));
+  });
+
+  testWidgets('ふつうのメモの書きかけは、日をまたいで開いたら、開いた日のこととする', (t) async {
+    final (c, _, _) = await _start(t);
+    await c.drafts.write(
+      c.draftKey()!,
+      WritingDraft(
+        text: '買い物の帰りに寄る。',
+        updatedAt: DateTime.now().subtract(const Duration(days: 1)),
+      ),
+    );
+    await press(t, at('new-memo'));
+    await settleRows(t);
+    expect(_typed(t), '買い物の帰りに寄る。');
+    expect(t.widget<ChoiceChip>(at('memo-happened-today')).selected, isTrue);
+  });
+
+  for (final kept in [false, true]) {
+    testWidgets('送った依頼を1度だけ読めなくても、送ったことを忘れない（前の依頼を消せない: $kept）', (t) async {
+      final (_, access, id) = await _start(t);
+      if (kept) {
+        access.kept.add(id);
+      } else {
+        // 保存した直後に、Vaultを読み直せないまま、アプリが終わった。
+        access.afterWrite = () => access.broken = true;
+      }
+      final sent = await _save(t, access, close: kept);
+      access
+        ..afterWrite = null
+        ..broken = false
+        ..unreadable.add(sent);
+      final c = await _again(t, access);
+      access.unreadable.clear();
+      expect(access.requests.keys, [id, sent]);
+      // もう保存を確かめた操作を、確かめていない操作に戻さない。
+      expect(c.ownRequests, contains(sent));
+      expect(c.pending, isEmpty);
+      access.kept.clear();
+      await _open(t);
+      expect(at('memo-text'), findsNothing);
+      expect(noticeText(t), 'このメモは、もう書き直して送ってあります。前の依頼を片付けました。');
+      expect(access.requests.keys, [sent]);
+    });
+  }
+
+  testWidgets('保存できたか確かめられない間は、同じメモを初めから書き直させない', (t) async {
+    final (_, access, id) = await _start(t);
+    await _open(t);
+    await t.enterText(at('memo-text'), '会場の下見に行く。朝から。');
+    await t.pumpAndSettle();
+    // 書き込めているが、読み戻せない。
+    access.unsure = true;
+    await press(t, at('save-memo'));
+    await settleRows(t);
+    await _close(t);
+    await _open(t);
+    await press(t, at('confirm-same'));
+    await settleRows(t);
+    // 離れて書き直すと、同じメモを2度送ることになる。
+    expect(at('draft-discard'), findsNothing);
+    access.unsure = false;
+    await press(t, at('confirm-same'));
+    await settleRows(t);
+    await t.tap(find.text('閉じる'));
+    await settleCard(t);
+    expect(access.requests, isNot(contains(id)));
+    expect(access.sent.single.body.trim(), '会場の下見に行く。朝から。');
+  });
+
+  testWidgets('書き直した方も断られていたら、保存を確かめられていなくても、前の依頼の文から書き直せる', (t) async {
+    final (c, access, id) = await _start(t, refuse: false);
+    access.afterWrite = () => access.unsure = true;
+    final edited = await c.rewritePending(
+      '5d0f2c3a-9b1e-4f6d-8a2b-7c4e1f0a9d33',
+      id,
+      '会場の下見に行く。朝から。',
+    );
+    access
+      ..afterWrite = null
+      ..unsure = false
+      ..refuse(id)
+      ..refuse(edited.requestId);
+    await c.reload();
+    await settleCard(t);
+    expect(c.pending, hasLength(1));
+    // どちらも受け取られないので、書き直しても、同じメモが2件にはならない。
+    await _open(t);
+    expect(_typed(t), '会場の下見に行く。昼からでも間に合う。');
+    expect(at('save-memo'), findsOneWidget);
+  });
+
+  testWidgets('編集を保存できたか確かめられないまま断られたメモは、確かめるまで書き直させない', (t) async {
+    final (c, access, id) = await _start(t, refuse: false);
+    access.afterWrite = () => access.unsure = true;
+    final edited = await c.rewritePending(
+      '5d0f2c3a-9b1e-4f6d-8a2b-7c4e1f0a9d33',
+      id,
+      '会場の下見に行く。朝から。',
+    );
+    expect(edited.saved, isFalse);
+    access
+      ..afterWrite = null
+      ..unsure = false
+      ..refuse(id);
+    await c.reload();
+    await settleCard(t);
+    await _open(t);
+    expect(at('memo-text'), findsNothing);
+    expect(noticeText(t), '書き直して送った依頼を、保存できたかまだ確かめられません。「反映待ち」で確かめてください。');
+    expect(access.requests.keys, [id, edited.requestId]);
+    await c.confirm(edited.operationId);
+    await settleCard(t);
+    expect(access.requests.keys, [edited.requestId]);
+    expect(at('confirm-rewrite'), findsNothing);
+  });
+
+  testWidgets('書き直した方の取り消しを始められなくても、送ったことを忘れない', (t) async {
+    final (c, access, id) = await _start(t);
     access.kept.add(id);
+    final sent = await _save(t, access);
+    access.failWithdrawn = true;
+    await expectLater(c.withdrawRequest(sent), throwsStateError);
+    access
+      ..failWithdrawn = false
+      ..kept.clear();
+    await settleCard(t);
+    expect(access.requests.keys, [id, sent]);
+    await _open(t);
+    expect(at('memo-text'), findsNothing);
+    expect(noticeText(t), 'このメモは、もう書き直して送ってあります。前の依頼を片付けました。');
+    expect(access.requests.keys, [sent]);
+  });
+
+  testWidgets('書き直した方の取り消しが終わったか分からない間は、書き直させず、終わったら書き直せる', (t) async {
+    final (c, access, id) = await _start(t);
+    access.kept.add(id);
+    final sent = await _save(t, access);
+    access
+      ..kept.add(sent)
+      ..unreadable.add(sent);
+    await expectLater(c.withdrawRequest(sent), throwsStateError);
+    access
+      ..kept.clear()
+      ..unreadable.clear();
+    await c.reload();
+    await settleCard(t);
+    expect(access.requests.keys, [id, sent]);
+    await _open(t);
+    expect(at('memo-text'), findsNothing);
+    expect(noticeText(t), '書き直して送った依頼の取り消しが、まだ終わっていません。「反映待ち」で、もう一度取り消してください。');
+    await c.withdrawRequest(sent);
+    await settleCard(t);
+    expect(access.requests.keys, [id]);
+    await _open(t);
+    expect(_typed(t), '会場の下見に行く。昼からでも間に合う。');
+    expect(at('rewrite-sent'), findsNothing);
+  });
+
+  testWidgets('取り消しに失敗した書き直しが、一覧に出ないだけなら、もう1件送らせない', (t) async {
+    final (c, access, id) = await _start(t);
+    access.kept.add(id);
+    final sent = await _save(t, access);
+    access.kept.add(sent);
+    await expectLater(c.withdrawRequest(sent), throwsStateError);
+    access.hidden.add(sent);
+    await c.reload();
+    await settleCard(t);
+    await _open(t);
+    expect(at('memo-text'), findsNothing);
+    expect(noticeText(t), '書き直して送った依頼の取り消しが、まだ終わっていません。「反映待ち」で、もう一度取り消してください。');
+    // もうないと確かめられたら、書き直せる。
+    access.requests.remove(sent);
+    await c.reload();
+    await settleCard(t);
+    await _open(t);
+    expect(_typed(t), '会場の下見に行く。昼からでも間に合う。');
+  });
+
+  testWidgets('書き直した方の取り消しに1度失敗しても、取り消し直したときに、両方の文を失わない', (t) async {
+    final (c, access, id) = await _start(t);
+    access.kept.add(id);
+    final sent = await _save(t, access);
+    access.kept.add(sent);
+    await expectLater(c.withdrawRequest(sent), throwsStateError);
+    access.kept.clear();
+    // 取り消すつもりの間は、前の依頼を片付けない。
+    await _again(t, access);
+    expect(access.requests.keys, [id, sent]);
+    await _open(t);
+    expect(at('memo-text'), findsNothing);
+    expect(noticeText(t), '書き直して送った依頼の取り消しが、まだ終わっていません。「反映待ち」で、もう一度取り消してください。');
+    await openPage(t, 'intake');
+    expect(find.text('取り消し中（依頼のファイルが残っています）'), findsOneWidget);
+    await press(t, at('withdraw-$sent'));
+    await press(t, at('confirm-action'));
+    await settleRows(t);
+    expect(access.requests.keys, [id]);
+    await openPage(t, 'review');
+    await settleCard(t);
+    await _open(t);
+    expect(_typed(t), '会場の下見に行く。昼からでも間に合う。');
+  });
+
+  testWidgets('書き直した方の取り消しに失敗したまま受け取られたら、前の依頼を片付ける', (t) async {
+    final (c, access, id) = await _start(t);
+    access.kept.add(id);
+    final sent = await _save(t, access);
+    access.kept.add(sent);
+    await expectLater(c.withdrawRequest(sent), throwsStateError);
+    access
+      ..kept.clear()
+      ..accept(sent);
+    final again = await _again(t, access);
+    expect(access.requests.keys, [sent]);
+    expect(at('confirm-rewrite'), findsNothing);
+    // 受け取られていても、保存を確かめていない操作には戻さない。
+    expect(again.pending, isEmpty);
+  });
+
+  testWidgets('書き直した方を取り消せたら、書き直しの印を外せなくても、前の依頼の文から書き直せる', (t) async {
+    final (c, access, id) = await _start(t);
+    access.kept.add(id);
+    final sent = await _save(t, access);
+    access.keepMark = true;
+    await c.withdrawRequest(sent);
+    access
+      ..keepMark = false
+      ..kept.clear();
+    await c.reload();
+    await settleCard(t);
+    expect(access.requests.keys, [id]);
+    await _open(t);
+    expect(_typed(t), '会場の下見に行く。昼からでも間に合う。');
+    expect(at('save-memo'), findsOneWidget);
+  });
+
+  testWidgets('保存を確かめられないまま受け取られていたら、送ったものとして、前の依頼を片付ける', (t) async {
+    final (c, access, id) = await _start(t);
+    await _open(t);
+    await t.enterText(at('memo-text'), '会場の下見に行く。朝から。');
+    await t.pumpAndSettle();
+    access.unsure = true;
+    await press(t, at('save-memo'));
+    await settleRows(t);
+    await _close(t);
+    access.unsure = false;
+    final sent = c.pending.single.requestId;
+    access.accept(sent);
+    await c.reload();
+    await settleCard(t);
+    await _open(t);
+    expect(at('memo-text'), findsNothing);
+    expect(noticeText(t), 'このメモは、もう書き直して送ってあります。前の依頼を片付けました。');
+    expect(access.requests.keys, [sent]);
+  });
+
+  testWidgets('前の依頼を片付けた直後に読み直せず、古いカードが残っても、同じメモを2度送らせない', (t) async {
+    final (_, access, id) = await _start(t);
+    // 書き直して送った直後に読み直せないまま、アプリが終わる。
+    access.afterWrite = () => access.broken = true;
+    final sent = await _save(t, access, close: false);
+    access
+      ..afterWrite = null
+      ..broken = false
+      ..failRefresh = true;
+    final c = await _again(t, access);
+    access.failRefresh = false;
+    expect(access.requests.keys, [sent]);
+    expect(c.repository!.intake.map((s) => s.id), contains(id));
+    await _open(t);
+    expect(at('memo-text'), findsNothing);
+    expect(noticeText(t), 'この依頼は、もう片付いています。');
+    await settleCard(t);
+    expect(at('confirm-rewrite'), findsNothing);
+    expect(access.requests.keys, [sent]);
+  });
+
+  testWidgets('前の依頼のファイルを確かめられないだけなら、書き直せる', (t) async {
+    final (_, access, id) = await _start(t);
+    access.unreadable.add(id);
+    await _open(t);
+    expect(_typed(t), '会場の下見に行く。昼からでも間に合う。');
+    expect(at('save-memo'), findsOneWidget);
+  });
+
+  testWidgets('前の依頼を片付けた直後に読み直せなくても、片付けられなかったとは言わない', (t) async {
+    final (_, access, id) = await _start(t);
+    access.failRefresh = true;
+    final sent = await _save(t, access);
+    expect(access.requests.keys, [sent]);
+    expect(noticeText(t), isNot(contains('片付けられませんでした')));
+    expect(at('withdraw-$id'), findsNothing);
+    expect(at('confirm-rewrite'), findsNothing);
+  });
+
+  testWidgets('前の依頼を片付けている間に「書き直す」を押したら、もう片付いていると示す', (t) async {
+    final (_, access, _) = await _start(t);
+    access.afterWrite = () => access.broken = true;
+    final sent = await _save(t, access, close: false);
+    access
+      ..afterWrite = null
+      ..broken = false
+      ..slow = const Duration(seconds: 3);
+    await t.pumpWidget(const SizedBox());
+    final c = HubController(access, sampleLoader: () async => access.files);
+    addTearDown(c.dispose);
+    await t.pumpWidget(ContextHubApp(controller: c));
+    for (var i = 0; i < 50 && at('confirm-rewrite').evaluate().isEmpty; i++) {
+      await t.pump(const Duration(milliseconds: 20));
+    }
+    expect(c.saving, isTrue);
+    await t.ensureVisible(at('confirm-rewrite'));
+    await t.tap(at('confirm-rewrite'));
+    await t.pump(const Duration(seconds: 4));
+    await settleCard(t);
+    expect(at('memo-text'), findsNothing);
+    expect(noticeText(t), 'この依頼は、もう片付いています。');
+    expect(access.requests.keys, [sent]);
+  });
+
+  testWidgets('前の依頼を片付けるときに、まだ送っていない別の文を消さない', (t) async {
+    final (c, access, id) = await _start(t);
+    final key = c.draftKey(refused: id)!;
+    await c.drafts.write(
+      key,
+      WritingDraft(
+        text: '雨なら来週にずらす。',
+        project: 'context-hub',
+        updatedAt: DateTime.now(),
+      ),
+    );
+    final sent = await CaptureService(access, c.location!).save(
+      CaptureDraft(
+        operationId: '5d0f2c3a-9b1e-4f6d-8a2b-7c4e1f0a9d33',
+        text: '会場の下見に行く。朝から。',
+        project: 'context-hub',
+        replaces: id,
+      ),
+    );
+    await c.reload();
+    await settleCard(t);
+    expect(access.requests.keys, [sent.requestId]);
+    expect((await c.drafts.read(key))?.text, '雨なら来週にずらす。');
+  });
+
+  for (final file in [false, true]) {
+    testWidgets('v0.10.0で送り、前の依頼が残っているときも、同じメモを2度送らせない（ファイルを添える: $file）', (
+      t,
+    ) async {
+      final (c, access, id) = await _start(t, file: file);
+      access.kept.add(id);
+      final sent = await _save(t, access);
+      access.kept.clear();
+      await _asOld(c, access, id, CaptureServiceCapture.operationOf(sent));
+      final again = await _again(t, access);
+      if (file) {
+        // ファイルも一緒に消えるので、前の依頼は残す。
+        expect(access.requests.keys, [id, sent]);
+        await _open(t);
+        expect(at('rewrite-sent'), findsOneWidget);
+        return;
+      }
+      // 「書き直す」を押さなくても、開いたときに片付く。
+      expect(access.requests.keys, [sent]);
+      expect(at('confirm-rewrite'), findsNothing);
+      expect(await again.drafts.read(again.draftKey(refused: id)!), isNull);
+    });
+  }
+
+  for (final refused in [false, true]) {
+    testWidgets(
+      'v0.10.0で書き直して送ったものを、直してもう一度送っても、前の依頼を書き直させない（送ったものが断られた: $refused）',
+      (t) async {
+        final (first, access, id) = await _start(t);
+        access.kept.add(id);
+        final sent = await _save(t, access);
+        await _asOld(
+          first,
+          access,
+          id,
+          CaptureServiceCapture.operationOf(sent),
+        );
+        if (refused) access.refuse(sent);
+        final c = await _again(t, access);
+        expect(access.requests.keys, [id, sent]);
+        if (refused) {
+          expect(text(t, 'confirm-title'), contains('朝から。'));
+          await _open(t);
+          await t.enterText(at('memo-text'), '会場の下見に行く。朝9時から。');
+          await t.pumpAndSettle();
+          await press(t, at('save-memo'));
+          await settleRows(t);
+          await t.tap(find.text('閉じる'));
+        } else {
+          await c.rewritePending(
+            '5d0f2c3a-9b1e-4f6d-8a2b-7c4e1f0a9d33',
+            sent,
+            '会場の下見に行く。朝9時から。',
+          );
+        }
+        await settleCard(t);
+        final last = access.requests.keys.last;
+        expect(access.requests.keys, [id, last]);
+        expect(last, isNot(sent));
+        await _open(t);
+        expect(at('memo-text'), findsNothing);
+        expect(noticeText(t), startsWith('このメモは、もう書き直して送ってあります。'));
+        access.kept.clear();
+        await _again(t, access);
+        expect(access.requests.keys, [last]);
+      },
+    );
+  }
+
+  for (final file in [false, true]) {
+    for (final close in [true, false]) {
+      testWidgets('v0.10.0で保存を確かめられなかった書き直しを確かめても、同じメモを2度送らせず、添えていたファイルも消さない'
+          '（ファイルを添える: $file、確かめた後に閉じる: $close）', (t) async {
+        final (c, access, id) = await _start(t, file: file);
+        await _open(t);
+        await t.enterText(at('memo-text'), '会場の下見に行く。朝から。');
+        await t.pumpAndSettle();
+        // 書き込めているが、読み戻せない。
+        access.unsure = true;
+        await press(t, at('save-memo'));
+        await settleRows(t);
+        await _close(t);
+        access.unsure = false;
+        final CaptureResult(:operationId, requestId: sent) = c.pending.single;
+        await _asOld(c, access, id, operationId);
+        await _again(t, access);
+        expect(access.requests.keys, [id, sent]);
+        await _open(t);
+        expect(_typed(t), '会場の下見に行く。朝から。');
+        await press(t, at('confirm-same'));
+        await settleRows(t);
+        if (close) {
+          await t.tap(find.text('閉じる'));
+          await settleCard(t);
+        } else {
+          // 閉じる前に、アプリが終わった。
+          await _again(t, access);
+        }
+        if (!file) {
+          expect(access.requests.keys, [sent]);
+          expect(at('confirm-rewrite'), findsNothing);
+          return;
+        }
+        expect(access.requests.keys, [id, sent]);
+        if (close) {
+          expect(
+            noticeText(t),
+            contains('添えていたファイル（案内.pdf）を選び直していないので、前の依頼は残しています'),
+          );
+        }
+        await _open(t);
+        expect(at('rewrite-sent'), findsOneWidget);
+        expect(access.requests.keys, [id, sent]);
+      });
+    }
+  }
+
+  testWidgets('v0.10.0で保存を確かめられなかった書き直しを確かめて、すぐに読み直せなくても、前の依頼を片付ける', (t) async {
+    final (c, access, id) = await _start(t);
+    await _open(t);
+    await t.enterText(at('memo-text'), '会場の下見に行く。朝から。');
+    await t.pumpAndSettle();
+    access.unsure = true;
+    await press(t, at('save-memo'));
+    await settleRows(t);
+    await _close(t);
+    access.unsure = false;
+    final CaptureResult(:operationId, requestId: sent) = c.pending.single;
+    await _asOld(c, access, id, operationId);
+    await _again(t, access);
+    await _open(t);
+    access.broken = true;
+    await press(t, at('confirm-same'));
+    await settleRows(t);
+    await t.tap(find.text('閉じる'));
+    await settleCard(t);
+    expect(access.requests.keys, [id, sent]);
+    access.broken = false;
+    await _again(t, access);
+    expect(access.requests.keys, [sent]);
+    expect(at('confirm-rewrite'), findsNothing);
+  });
+
+  testWidgets('v0.10.0で送ったものに印を付けられなかったら、「書き直す」を押したときに片付ける', (t) async {
+    final (c, access, id) = await _start(t);
+    access.kept.add(id);
+    final sent = await _save(t, access);
+    access.kept.clear();
+    await _asOld(c, access, id, CaptureServiceCapture.operationOf(sent));
+    access.keepMark = true;
+    final again = await _again(t, access);
+    expect(again.captureWarning, isNull);
+    expect(access.requests.keys, [id, sent]);
+    access.keepMark = false;
+    await _open(t);
+    expect(at('memo-text'), findsNothing);
+    expect(noticeText(t), 'このメモは、もう書き直して送ってあります。前の依頼を片付けました。');
+    expect(access.requests.keys, [sent]);
+  });
+
+  testWidgets('v0.10.0でファイルを選び直さずに送った前の依頼が、一覧に出ないときがあっても残す', (t) async {
+    final (c, access, id) = await _start(t, file: true);
+    final sent = await _save(t, access);
+    await _asOld(c, access, id, CaptureServiceCapture.operationOf(sent));
+    access.hidden.add(id);
+    await _again(t, access);
+    access.hidden.clear();
+    await _again(t, access);
+    expect(access.requests.keys, [id, sent]);
+    await _open(t);
+    expect(at('rewrite-sent'), findsOneWidget);
+  });
+
+  testWidgets('v0.10.0でファイルを選び直して送ってあれば、前の依頼を片付ける', (t) async {
+    final (c, access, id) = await _start(t, file: true);
+    access.kept.add(id);
+    await _open(t);
+    await press(t, at('capture-attach'));
+    await settleRows(t);
     await press(t, at('save-memo'));
     await settleRows(t);
     await t.tap(find.text('閉じる'));
     await settleCard(t);
-    expect(access.requests, hasLength(2));
-    final other = access.requests.keys.singleWhere((k) => k != id);
-    await c.withdrawRequest(other);
+    final sent = access.requests.keys.last;
+    expect(access.requests.keys, [id, sent]);
+    access.kept.clear();
+    await _asOld(c, access, id, CaptureServiceCapture.operationOf(sent));
+    await _again(t, access);
+    expect(access.requests.keys, [sent]);
+    expect(at('confirm-rewrite'), findsNothing);
+  });
+
+  testWidgets('v0.10.0でファイルを選び直したかを読めなければ、前の依頼を残す', (t) async {
+    final (c, access, id) = await _start(t, file: true);
+    final sent = await _save(t, access);
+    expect(access.requests.keys, [id, sent]);
+    await _asOld(c, access, id, CaptureServiceCapture.operationOf(sent));
+    access.unreadable.add(sent);
+    await _again(t, access);
+    await _open(t);
+    expect(at('rewrite-sent'), findsOneWidget);
+    await _close(t);
+    access.unreadable.clear();
+    await _again(t, access);
+    expect(access.requests.keys, [id, sent]);
+  });
+
+  testWidgets('書き直した方を取り消した後は、前の依頼の文から書き直せる', (t) async {
+    final (c, access, id) = await _start(t);
+    // 前の依頼を消せない（端末の権限など）と、両方が残る。
+    access.kept.add(id);
+    final sent = await _save(t, access);
+    expect(access.requests.keys, [id, sent]);
+    await c.withdrawRequest(sent);
     await settleCard(t);
     await _open(t);
     expect(_typed(t), '会場の下見に行く。昼からでも間に合う。');

@@ -70,6 +70,30 @@ class CaptureResult {
 /// Mac miniの本体が受け付けた依頼をまとめて片付けるまでの最短の日数（本体のINTAKE_ARCHIVE_MIN_DAYS）。
 const intakeArchiveMinDays = 30;
 
+/// 書き直しの依頼を保存した操作[operationId]と、書き直す前の依頼[before]（受付ID。前の依頼も書き直したものなら、その前の依頼も並べる）。
+class SentRewrite {
+  const SentRewrite(
+    this.operationId,
+    this.before, {
+    required this.leaves,
+    required this.saved,
+    required this.withdrawn,
+  });
+  final String operationId;
+  final List<String> before;
+
+  /// 添えていたファイルを選び直さなかったので、前の依頼を片付けずに残すもの。falseなら、前の依頼の後始末が済んでいないもの。
+  final bool leaves;
+
+  /// 保存を確かめた。falseなら、届いたかが分からない。
+  final bool saved;
+
+  /// 取り消しを始めた。消せたかが分からないままのこともある。
+  final bool withdrawn;
+
+  String get requestId => CaptureServiceCapture.requestOf(operationId);
+}
+
 DateTime? _journalTime(Map<String, dynamic> j) {
   final at = j['occurredAt'];
   return at is String ? DateTime.tryParse(at) : null;
@@ -191,6 +215,7 @@ class CaptureService {
     if (j['state'] == 'discarded') throw StateError(_discardedMessage);
     // 依頼のファイルが「ない」と確かめられたとき（[missing]）と、確かめられなかったときを分ける。
     // どちらも再送はしないが、ないと確かめられた操作は本人が破棄できる。
+    final known = j['state'] == 'saved';
     var state = 'uncertain', missing = false;
     try {
       final raw = await access.readRequest(location, j['requestId'] as String);
@@ -200,7 +225,15 @@ class CaptureService {
         state = 'saved';
       }
     } catch (_) {
-      /* 不明な結果は再送しない。 */
+      // 不明な結果は再送しない。1度読めなかっただけでは、前に保存を確かめたことを忘れない（送っていないものとして扱うと、2度送れる）。
+      if (known) {
+        return CaptureResult(
+          j['operationId'],
+          j['requestId'],
+          state,
+          occurredAt: _journalTime(j),
+        );
+      }
     }
     j['state'] = state;
     _saved.remove('${j['operationId']}.json');
@@ -221,28 +254,54 @@ class CaptureService {
 
   static const _discardedMessage = 'この操作は破棄済みです。もう一度操作してください。';
 
-  /// 書き直しの依頼を保存したが、前の依頼の後始末が済んでいない操作（書き直した操作ID→前の依頼の受付ID）。
-  /// [journalRequests]を読むと更新する。
-  final Map<String, String> unfinishedRewrites = {};
+  /// 書き直しの依頼を保存した操作（保存を確かめられていないものも含む）。[journalRequests]を読むと更新する。
+  List<SentRewrite> rewrites = const [];
+
+  /// 書き直す前の依頼を残す、journalの欄。`replaces`は保存を確かめた後に片付けるもの（前の版は、1件だけを文字で残した）、
+  /// `leaves`は片付けずに残すもの。
+  static const _rewriteMarks = ['replaces', 'leaves'];
+
+  /// journalの欄[mark]（[_rewriteMarks]）にある受付ID。
+  static List<String> _marked(Map<String, dynamic>? journal, String mark) => [
+    for (final id in switch (journal?[mark]) {
+      final List<dynamic> ids => ids,
+      final id => [id],
+    })
+      if (id is String && requestIdPattern.hasMatch(id)) id,
+  ];
 
   /// この端末のjournalがある依頼（受付IDから操作IDへ）。名前だけから作り、journalの中身は読まない
   /// （別のVaultの依頼が混ざることがある。取り下げるときにjournalで確かめる）。
   /// 取り下げられる依頼（このVaultへ保存を確かめた依頼）の受付ID→操作ID。
   Future<Map<String, String>> journalRequests() => _serial(() async {
-    final out = <String, String>{}, root = digest(location.identity);
-    unfinishedRewrites.clear();
+    final out = <String, String>{},
+        found = <SentRewrite>[],
+        root = digest(location.identity),
+        withdrawn = {for (final i in await _readWithdrawn()) i.operationId};
     for (final name in await _journalNames()) {
       final id = name.replaceFirst(RegExp(r'\.json$'), '');
       if (!name.endsWith('.json') || !_uuid.hasMatch(id)) continue;
       final j = await _readJournal(name);
-      if (j != null && j['state'] == 'saved' && j['rootHash'] == root) {
-        out[_requestOf(name)] = id;
-        final replaces = j['replaces'];
-        if (replaces is String && requestIdPattern.hasMatch(replaces)) {
-          unfinishedRewrites[id] = replaces;
-        }
+      if (j == null || j['rootHash'] != root || j['state'] == 'discarded') {
+        continue;
+      }
+      final saved = j['state'] == 'saved';
+      if (saved) out[_requestOf(name)] = id;
+      for (final mark in _rewriteMarks) {
+        final before = _marked(j, mark);
+        if (before.isEmpty) continue;
+        found.add(
+          SentRewrite(
+            id,
+            before,
+            leaves: mark == 'leaves',
+            saved: saved,
+            withdrawn: withdrawn.contains(id),
+          ),
+        );
       }
     }
+    rewrites = found;
     return out;
   });
 
@@ -254,6 +313,7 @@ class CaptureService {
     Future<Map<String, dynamic>> Function(String requestId)? stage,
     String? replaces,
     bool automatic = false,
+    bool leave = false,
   }) async {
     await _checkJournals();
     // 取り下げた依頼の操作IDで保存し直さない（消したファイルを書き直すと、取り下げが取り消される）。
@@ -277,6 +337,20 @@ class CaptureService {
       incomplete = true;
     }
     final requestId = 'REQ-${operationId.replaceAll('-', '')}';
+    // 前の依頼も書き直したもので、その前の依頼がまだ残っていれば、それも引き継ぐ。
+    final before = replaces == null
+            ? null
+            : '${CaptureServiceCapture.operationOf(replaces)}.json',
+        old = before == null || await access.readState(before) == null
+            ? null
+            : await _readJournal(before),
+        marks = {
+          for (final mark in _rewriteMarks)
+            mark: [
+              if ((mark == 'leaves') == leave) ?replaces,
+              ..._marked(old, mark),
+            ],
+        };
     final staged = stage == null ? const {} : await stage(requestId);
     final occurredAt = DateTime.now().toUtc().toIso8601String();
     final raw = encodePacket({
@@ -296,7 +370,8 @@ class CaptureService {
       'rawHash': digest(raw),
       'occurredAt': occurredAt,
       // 書き直しなら、前の依頼を取り下げるまで残す（途中で止まっても続きを行えるように）。
-      'replaces': ?replaces,
+      for (final MapEntry(:key, :value) in marks.entries)
+        if (value.isNotEmpty) key: value,
       // アプリが自動で送った依頼。設定で好みをそろえるのをやめた後も、本人の操作と見分けられるように残す。
       if (automatic) 'automatic': true,
       'state': 'prepared',

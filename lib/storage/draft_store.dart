@@ -269,6 +269,33 @@ class DraftStore {
     return _enabled || draft?.operationId != null ? draft : null;
   }
 
+  /// 操作[operationId]で保存しようとした書きかけの種類（[keyFor]の「:」の前。ふつうのメモは`memo`）と、書いた文が残っているか。
+  /// その操作の書きかけがなければnull。
+  Future<({String kind, bool text})?> ofOperation(String operationId) async {
+    await _load();
+    for (final MapEntry(:key, value: draft) in _drafts!.entries) {
+      if (draft.operationId != operationId) continue;
+      return (
+        kind: key.split('\u001f').last.split(':').first,
+        text: draft.text.isNotEmpty,
+      );
+    }
+    return null;
+  }
+
+  /// 「書き直す」で保存しようとした書きかけの、前の依頼の受付IDと、その操作ID。
+  /// 読み込むたびに見るので、読めなかったときは、ほかの操作で読めるまで空を返す（読めない回数を数え進めない）。
+  Future<Map<String, String>> rewritten(String identity) async {
+    if (_unreadable) return const {};
+    await _load();
+    final head = keyFor(identity, refused: '');
+    return {
+      for (final MapEntry(:key, value: draft) in _drafts!.entries)
+        if (key.startsWith(head))
+          key.substring(head.length): ?draft.operationId,
+    };
+  }
+
   /// 残さない設定でも、保存を試みた操作（[WritingDraft.operationId]あり）は、同じ操作の確認へ
   /// 戻れるよう本文を外して操作IDだけを残す（保存中にアプリが終わっても二重に保存しないため）。
   Future<void> write(String key, WritingDraft draft) => _serial(() async {

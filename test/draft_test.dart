@@ -316,6 +316,33 @@ void main() {
       expect(access.states[DraftStore.fileName], contains('3回目'));
     });
 
+    test('読み込むたびに見る「書き直す」の書きかけでは、読めない回数を数え進めない', () async {
+      final window = StateReadFailures.window;
+      StateReadFailures.window = Duration.zero;
+      addTearDown(() => StateReadFailures.window = window);
+      final access = UnreadableDraftsAccess(),
+          key = DraftStore.keyFor('v', refused: 'REQ-1');
+      final before = DraftStore(access);
+      await before.write(key, draft('残っていた文', op: 'op-1'));
+      await before.write(DraftStore.keyFor('v'), draft('ふつうのメモ', op: 'op-2'));
+      await before.write(
+        DraftStore.keyFor('w', refused: 'REQ-3'),
+        draft('別のVault', op: 'op-3'),
+      );
+      await before.write(
+        DraftStore.keyFor('v', refused: 'REQ-4'),
+        draft('まだ送っていない文'),
+      );
+      access.broken = true;
+      final store = DraftStore(access);
+      for (var i = 0; i < 5; i++) {
+        expect(await store.rewritten('v'), isEmpty);
+      }
+      access.broken = false;
+      expect((await store.read(key))!.text, '残っていた文');
+      expect(await store.rewritten('v'), {'REQ-1': 'op-1'});
+    });
+
     test('壊れた記録は空として扱い、操作journalの検査にも含めない', () async {
       final access = MemoryUIAccess();
       access.states[DraftStore.fileName] = '{壊れた';
@@ -864,6 +891,46 @@ void main() {
     expect(c.pending, isEmpty);
     expect(c.keptActionDraft()!.texts, ['牛乳を買う']);
   });
+
+  for (final restart in [false, true]) {
+    testWidgets('足せなかった次の一手の破棄では、残っているときだけ、残っていると伝える（アプリを開き直す: $restart）', (
+      tester,
+    ) async {
+      final access = FailingWriteAccess();
+      var c = await openSample(tester, access);
+      access.fail = true;
+      final batch = await c.requestActions('context-hub', ['牛乳を買う']);
+      c.keepUnconfirmedAction(batch.last.operationId, (
+        projectId: 'context-hub',
+        texts: ['牛乳を買う'],
+        effort: null,
+        contexts: null,
+        due: null,
+        repeat: null,
+        firmness: null,
+        question: false,
+      ));
+      if (restart) {
+        await tester.pumpWidget(const SizedBox());
+        c = HubController(access, sampleLoader: () async => fixture().files);
+        addTearDown(c.dispose);
+        await tester.pumpWidget(ContextHubApp(controller: c));
+        await tester.pumpAndSettle();
+      }
+      await openIntake(tester);
+      final waiting = c.pending.single;
+      await tester.tap(find.byKey(Key('pending-discard-${waiting.requestId}')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('「確認」の「書き直す」に'), findsNothing);
+      expect(
+        find.textContaining('次の一手は「次の一手を足す」に残っています'),
+        restart ? findsNothing : findsOneWidget,
+      );
+      await tester.tap(find.text('破棄する'));
+      await tester.pumpAndSettle();
+      expect(c.keptActionDraft()?.texts, restart ? isNull : ['牛乳を買う']);
+    });
+  }
 
   testWidgets('依頼のファイルがあるかを確かめられない保存確認待ちには、破棄を出さな', (tester) async {
     final access = LosingAccess()..lose = true;
