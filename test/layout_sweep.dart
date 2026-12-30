@@ -23,6 +23,8 @@ import 'package:context_hub_client/ui/look/row.dart';
 import 'nav_helpers.dart';
 import 'next_access.dart' show SeedAccess;
 
+import 'package:context_hub_client/ui/dialogs/capture_dialog.dart';
+
 import 'package:flutter/rendering.dart';
 
 /// 画面のはみ出しを探す道具。決めた幅と文字の大きさで画面を開き、下まで送りながら、描いたときの誤り（はみ出しなど）を集める。
@@ -229,6 +231,47 @@ class LayoutSweep {
   Future<void> closeAll() async {
     _navigator.popUntil((route) => route.isFirst);
     await _settle();
+  }
+
+  /// 「書く」のダイアログ。
+  Future<void> memoDialog() async {
+    _where = '「書く」';
+    unawaited(showCapture(tester.element(find.byType(HubShell)), c));
+    await _settle();
+    for (final key in ['memo-text', 'save-memo']) {
+      expect(find.byKey(Key(key)), findsOne, reason: '$keyがありません');
+    }
+    await scrollThrough();
+    await typing();
+    await closeAll();
+  }
+
+  /// プロジェクトの「…」から開くダイアログを、操作の種類ごとに1回ずつ開いて下まで送る。画面が開いた操作の名前を返す。
+  Future<Set<String>> projectDialogs() async {
+    final tried = <String>{}, opened = <String>{};
+    for (final id in c.repository!.projects.keys) {
+      await page('project:$id', 'プロジェクト');
+      final menu = find.byKey(const Key('project-more'));
+      if (!await shows(menu)) continue;
+      final items = tester
+          .widget<PopupMenuButton<VoidCallback>>(menu)
+          .itemBuilder(tester.element(menu))
+          .whereType<PopupMenuItem<VoidCallback>>()
+          .where((item) => item.enabled);
+      for (final item in items) {
+        final name = (item.key! as ValueKey<String>).value;
+        if (!tried.add(name)) continue;
+        _where = 'プロジェクトの「…」の「$name」';
+        item.value!();
+        await _settle();
+        if (!_navigator.canPop()) continue;
+        opened.add(name);
+        await scrollThrough();
+        await typing();
+        await closeAll();
+      }
+    }
+    return opened;
   }
 
   /// 項目の「…」から開くダイアログを、操作の種類ごとに1回ずつ開いて下まで送る。

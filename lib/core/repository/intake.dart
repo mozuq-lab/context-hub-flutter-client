@@ -451,6 +451,9 @@ extension HubRepositoryIntake on HubRepository {
             final result = ack['result'] as Map;
             final input = kind.resultInput ? _inputs[result['inputId']] : null;
             kind.accept?.call(this, read, result, ack, input);
+            if (kind.record case final record?) {
+              read.recordId = record(item.operation, result);
+            }
             if (input?.status == 'organized') item.state = 'organized';
             if (input?.status == 'failed') item.state = 'failed';
           }

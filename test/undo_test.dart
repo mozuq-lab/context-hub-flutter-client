@@ -26,6 +26,9 @@ import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show projectId;
 
 const _resolution = 'RES-01KAXQZ0000000000000000001';
+
+/// 見本の一覧より後にできた記録のID（2099年1月2日）。
+const _later = 'RES-03PFDDVKWR0000000000000001';
 const _itemsPath = '90_system/now-items/$projectId.json';
 final _next = nextKey.substring(0, 12), _open = openKey.substring(0, 12);
 
@@ -71,7 +74,12 @@ class _InputAccess extends MemoryUIAccess {
   Map<String, dynamic> get lastMeta => parseMarkdown(requests.values.last).meta;
 
   /// Mac miniが[id]の報告を受け取った。[reflected]なら、項目一覧も作り直されている。
-  void acceptResolution(String id, {required bool reflected}) {
+  /// [record]は、報告の記録のID。
+  void acceptResolution(
+    String id, {
+    required bool reflected,
+    String record = _resolution,
+  }) {
     const at = '2099-01-02T03:00:00Z';
     final raw = requests[id]!, m = parseMarkdown(raw).meta;
     files = {
@@ -88,28 +96,28 @@ class _InputAccess extends MemoryUIAccess {
           'projectId': m['project_id'],
           'itemKey': m['item_key'],
           'action': m['action'],
-          'resolutionId': _resolution,
+          'resolutionId': record,
           'deduped': false,
         },
       }),
-      '90_system/item-resolutions/$_resolution.json': jsonEncode({
+      '90_system/item-resolutions/$record.json': jsonEncode({
         'schema_version': 1,
-        'id': _resolution,
+        'id': record,
         'project_id': m['project_id'],
         'item_key': m['item_key'],
         'action': m['action'],
         'created_at': at,
       }),
     };
-    if (reflected) reflect(m['item_key'] as String);
+    if (reflected) reflect(m['item_key'] as String, record: record);
   }
 
-  void reflect(String key) {
+  void reflect(String key, {String record = _resolution}) {
     final items = jsonDecode(files[_itemsPath]!) as Map<String, dynamic>;
     items['generated_at'] = '2099-01-02T03:00:05Z';
     for (final i in items['items'] as List) {
       if ((i as Map)['key'] == key) {
-        i['resolution'] = {'id': _resolution, 'at': '2099-01-02T03:00:00Z'};
+        i['resolution'] = {'id': record, 'at': '2099-01-02T03:00:00Z'};
       }
     }
     files = {...files, _itemsPath: jsonEncode(items)};
@@ -293,6 +301,28 @@ void main() {
     await c.reload();
     expect(c.takeReversalOffer(), isNull);
     expect(tester.takeException(), isNull);
+  });
+
+  test('取り消しが間に合わなかった完了は、受け取りの知らせが一覧より先に届いたら、反映を待ってから戻せる', () async {
+    final access = _InputAccess(),
+        c = HubController(access, sampleLoader: () async => access.files);
+    addTearDown(c.dispose);
+    await c.useSample();
+    final id = (await c.requestItemResolution(
+      projectId,
+      nextKey,
+      'resolve',
+    )).requestId;
+    access.acceptResolution(id, reflected: false, record: _later);
+    access.requests.remove(id);
+    ReversalState? state() => c.repository!.reversalOf(id)?.state;
+    await c.reload();
+    expect(state(), ReversalState.waiting);
+    access.reflect(nextKey, record: _later);
+    await c.reload();
+    expect(state(), ReversalState.ready);
+    await c.requestItemResolution(projectId, nextKey, 'reopen');
+    expect(state(), ReversalState.sent);
   });
 
   testWidgets('受け取られた後に、もう元の欄に戻っていたら、そう伝える', (tester) async {

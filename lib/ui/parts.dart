@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderProxyBox;
 import 'package:flutter/services.dart';
 
 import 'look/look.dart';
@@ -495,15 +496,38 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
         title: closableTitle(widget.title, widget.onClose),
         content: widget.content == null
             ? null
-            : PrimaryScrollController.none(
-                key: _content,
-                child: widget.content!,
+            : _UnmeasuredHeight(
+                child: PrimaryScrollController.none(
+                  key: _content,
+                  child: widget.content!,
+                ),
               ),
         actionsPadding: low ? const EdgeInsets.fromLTRB(24, 0, 24, 8) : null,
         actions: widget.actions,
       ),
     );
   }
+}
+
+/// 「並べる前に、中身の高さを教えて」と聞かれたら、中身に聞かずに0と答える箱。
+///
+/// 題と本文を一緒に送る形の AlertDialog は、面の幅を決めるときに、本文の高さも先に聞く。中に、並べる前には高さを答えられない
+/// 部品（選択肢の並び`SegmentedButton`・`LayoutBuilder`など）があると、面が描けず、閉じるボタンもない白い面だけになる。
+/// 聞かれる高さは、幅を決めるのには使われない（本文の幅は、中身が自分で決めている）。
+class _UnmeasuredHeight extends SingleChildRenderObjectWidget {
+  const _UnmeasuredHeight({super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderUnmeasuredHeight();
+}
+
+class _RenderUnmeasuredHeight extends RenderProxyBox {
+  @override
+  double computeMinIntrinsicHeight(double width) => 0;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => 0;
 }
 
 /// 入力欄の長さを本体と同じ数え方（UTF-16の単位、絵文字は2）で[max]までに抑える。

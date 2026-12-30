@@ -1300,7 +1300,9 @@ void main() {
       await press(tester, _drop(2));
       await settleRows(tester);
       // Mac miniが受け取った記録が届く前に、取り消した。
-      final before = access.files, id = mini.take(), after = access.files;
+      final before = access.files,
+          id = mini.take(reflected: false),
+          after = access.files;
       access.files = before;
       await tester.tap(undo);
       await settleRows(tester);
@@ -1314,6 +1316,11 @@ void main() {
           find.descendant(of: row, matching: find.textContaining(text));
       await showInNext(tester, row);
       expect(said('取り消しが間に合いませんでした'), findsOne);
+      // 受け取った記録だけが先に届いた間は、候補がまだ並んでいても、もう戻っているとは言わない。
+      expect(said('反映されると、ここから元に戻せます。'), findsOne);
+      expect(at('reverse-$id'), findsNothing);
+      mini.reflect([_target(2)]);
+      await _reload(tester, c);
       expect(said('「元に戻す」で、送る前に戻せます。'), findsOne);
       await press(tester, at('reverse-$id'));
       await settleRows(tester);

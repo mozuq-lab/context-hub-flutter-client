@@ -989,6 +989,46 @@ void main() {
     }
   });
 
+  test('取り消しが間に合わなかった回は、受け取りの知らせが一覧より先に届いても、すぐに戻せる', () async {
+    final seeds = [
+          Seed(
+            'ごみを出す',
+            project: unassignedScope,
+            marks: dueMark('2026-12-04', repeat: {'unit': 'week', 'every': 1}),
+          ),
+        ],
+        access = SeedAccess(nextVault(seeds)),
+        c = HubController(access, sampleLoader: () async => access.files);
+    addTearDown(c.dispose);
+    await c.useSample();
+    final list = '90_system/now-items/$unassignedScope.json',
+        old = access.files[list]!,
+        done = (await c.requestItemOccurrence(
+          unassignedScope,
+          seedKey(seeds, 0),
+          'done',
+          seenDue: '2026-12-04',
+        )).requestId,
+        answer = _Mini(access).take(done),
+        updated = access.files[list]!;
+    access.requests.remove(done);
+    // 本体は、受け取った答えを、一覧の同期を待たずに取り消せる。
+    for (final now in [old, updated]) {
+      access.files = {...access.files, list: now};
+      await c.reload();
+      final ready = c.repository!.reversalOf(done)!;
+      expect(ready.state, ReversalState.ready);
+      expect((ready.way! as UndoAnswer).answerId, answer);
+    }
+    // 一覧が届いた後で日付が変わっていれば、もう戻せない。
+    access.files = {
+      ...access.files,
+      list: updated.replaceAll('"2026-12-11"', '"2026-12-20"'),
+    };
+    await c.reload();
+    expect(c.repository!.reversalOf(done)!.state, ReversalState.changed);
+  });
+
   group('画面', () {
     /// 送った依頼を受け取って、読み直す。
     Future<void> take(WidgetTester t, HubController c, _Mini mini) async {
@@ -1290,6 +1330,62 @@ void main() {
       await take(t, c, mini);
       expect(find.textContaining('答え合わせの答えを取り消した'), findsOne);
       expect(back, findsNothing);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('外した候補の判断の記録だけが遅れて届いても、その後に変わったとは言わずに、戻せる', (t) async {
+      final (c, access) = await startConfirm(t);
+      final mini = _Mini(access);
+      await decide(t, 'proposal', 'proposal-drop-$proposal');
+      final id = access.requests.keys.single;
+      await take(t, c, mini);
+      // 一覧は、判断の記録（まだ届いていない）のある候補として書いてある。
+      const index = '90_system/review/index.json';
+      final list = jsonDecode(access.files[index]!) as Map<String, dynamic>,
+          row = (list['items'] as List).cast<Map>().singleWhere(
+            (i) => i['id'] == proposal,
+          ),
+          record =
+              '90_system/project-approvals/${proposal.replaceFirst('CAN-', 'APR-')}.json';
+      (row['dependencies'] as Map)[record] = digest('{}');
+      access.files = {...access.files, index: jsonEncode(list)};
+      await c.reload();
+      await settleCard(t);
+      expect(c.review!.byId(proposal)!.unsynced, isTrue);
+      await tapShown(t, at('answer-back-$id'));
+      await settleCard(t);
+      expect(access.sent.last.meta['operation'], 'answer-undo');
+      expect(noticeText(t), contains('もう一度「確認」に並べるよう依頼しました。'));
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('取り消しが間に合わなかった答え合わせも、「取り消した依頼」から戻せる', (t) async {
+      final (c, access) = await startConfirm(t);
+      final mini = _Mini(access);
+      await decide(t, 'check', 'check-good-$confirmDecision');
+      final id = access.requests.keys.single, before = access.files;
+      final answered = mini.take(id), after = access.files;
+      // Mac miniが受け取った記録が届く前に、取り消した。
+      access.files = before;
+      await c.withdrawRequest(id);
+      access.files = after;
+      await c.reload();
+      await settleCard(t);
+      expect(c.repository!.reversalOf(id)!.state, ReversalState.ready);
+
+      await openIntake(t);
+      final row = at('withdrawn-$id');
+      await showInNext(t, row);
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.textContaining('「元に戻す」で、送る前に戻せます。'),
+        ),
+        findsOne,
+      );
+      await press(t, at('reverse-$id'));
+      await settleRows(t);
+      expect(access.sent.single.meta['answer_id'], answered);
       expect(t.takeException(), isNull);
     });
 

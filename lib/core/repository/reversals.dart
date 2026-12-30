@@ -56,42 +56,47 @@ extension HubRepositoryReversals on HubRepository {
         return;
       }
       final r = ack['result'] as Map,
-          read = _IntakeRead({
-            'operation': ack['operation'],
-            'action': r['action'],
-            'project_id': r['projectId'],
-            'item_key': r['itemKey'],
-            'candidates': r['candidates'],
-          }, MarkdownDocument(const {}, ''))
-            ..recordId =
-                (r['resolutionId'] ??
-                        r['declineId'] ??
-                        r['occurrenceId'] ??
-                        r['dismissalId'] ??
-                        r['decisionCheckId'] ??
-                        r['decisionId'] ??
-                        r['approvalId'])
-                    as String
+          operation = ack['operation'] as String,
+          answer = kind!.record!(operation, r);
+      if (answer == null) return;
+      final read =
+          _IntakeRead({
+              'operation': operation,
+              'action': r['action'],
+              'project_id': r['projectId'],
+              'item_key': r['itemKey'],
+              'candidates': r['candidates'],
+            }, MarkdownDocument(const {}, ''))
+            ..recordId = answer
+            ..taken = true
             ..nextDue = r['nextDue'] as String?
             ..item = IntakeStatus(
               id: requestId,
               path: 'Input/$requestId.md',
               title: '',
-              operation: ack['operation'] as String,
+              operation: operation,
               state: 'accepted',
             );
-      if (answerIdPattern.hasMatch(read.recordId!)) {
-        _answerReads[read.recordId!] = read;
-      }
-      _reversals[requestId] = () => kind!.reverse!(this, read);
+      if (answerIdPattern.hasMatch(answer)) _answerReads[answer] = read;
+      _reversals[requestId] = () => kind.reverse!(this, read);
     } catch (_) {}
   }
 
-  /// 答えの記録[answerId]を、いま取り消せるか。対応前の本体ではnull。
+  /// 依頼のファイルがもう残っていない答え[read]が、置き場[scope]の一覧にまだ反映されていないか（受領記録が、一覧より先に届いた間）。
+  /// ファイルが残っていれば、反映待ちの記録で分かる。
+  bool _unlisted(_IntakeRead read, String scope) =>
+      read.taken &&
+      !_listedSince(
+        scope,
+        ulidTime(read.recordId!.substring(read.recordId!.indexOf('-') + 1)),
+      );
+
+  /// 答えの記録[answerId]を、いま取り消せるか。対応前の本体と、取り消せる答えではないIDではnull。
   ///
   /// 本体が受け取った答えは、一覧の同期を待たずに取り消せる。その後に変わったかは、この端末で分かるものだけを確かめる
   /// （最後は本体が確かめて、理由を付けて断る）。
   AnswerReversal? answerReversal(String answerId) {
+    if (!answerIdPattern.hasMatch(answerId)) return null;
     final way = UndoAnswer(answerId);
     if (!intakeFeatures.undoes(way.kind.code)) return null;
     if (_outstandingUndos.containsKey(answerId)) return _reversalSent;
@@ -127,7 +132,9 @@ extension HubRepositoryReversals on HubRepository {
           // 片付けた後に期日が動いていなければ戻せる。日付を変える依頼や、次の回を片付ける依頼を送ってあれば、待つ。
           _ => switch (_outstandingSchedules[item.key]) {
             final sent? => sent == read!.item.id,
-            null => item.due == read!.nextDue && !_rescheduled(item),
+            null =>
+              _unlisted(read!, read.place!.scope) ||
+                  item.due == read.nextDue && !_rescheduled(item),
           },
         };
   }
@@ -143,8 +150,13 @@ extension HubRepositoryReversals on HubRepository {
         for (final other in lead.duplicates) ?review.byId(other),
     ].any(
       (c) =>
-          // 外したときの中身で並べ直すので、候補のファイルが後から変わっていても差し支えない。
-          c.warnings.every((w) => w.startsWith('元候補が変更・欠損しています')) &&
+          // 外したときの中身で並べ直すので、候補のファイルが後から変わっていても差し支えない。記録がこの端末にそろっていない候補
+          // （判断の記録だけが遅れているなど）は、その後に変わったかが分からないので、本体に確かめてもらう。
+          c.warnings.every(
+            (w) =>
+                w.startsWith('元候補が変更・欠損しています') ||
+                w == ReviewCandidate.unsyncedWarning,
+          ) &&
           !(c.kind == 'project' && _projectNamed([c.title, ...c.aliases])),
     );
   }
@@ -341,8 +353,9 @@ extension HubRepositoryReversals on HubRepository {
           ? _reversalSent
           : _reversalWaiting;
     }
-    final scope = _placeNow(m['project_id'] as String),
-        item = itemsOf(scope)?.where((i) => i.key == key).firstOrNull,
+    final scope = _placeNow(m['project_id'] as String);
+    if (_unlisted(read, scope)) return _reversalWaiting;
+    final item = itemsOf(scope)?.where((i) => i.key == key).firstOrNull,
         latest = _latestResolutions[key];
     if (item == null) return _reversalChanged;
     return !item.resolved ||
@@ -364,6 +377,7 @@ extension HubRepositoryReversals on HubRepository {
         sent = true;
         continue;
       }
+      if (_unlisted(read, t.scope)) return _reversalWaiting;
       final declined = declinedIn(t.scope).where((d) => d.key == t.key);
       if (declined.isEmpty) {
         if (_candidateListed(t)) {

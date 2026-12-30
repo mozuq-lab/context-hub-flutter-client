@@ -34,9 +34,7 @@ class ReviewRepository {
   late final bool complete =
       warnings.every((w) => w == projectsStaleWarning) &&
       // 一覧では判断できる候補が、この端末では根拠の未同期などで操作できなくなっていないか。
-      !items.any(
-        (c) => c.status == 'unavailable' && c.data['status'] != 'unavailable',
-      );
+      !items.any((c) => c.unsynced);
 
   /// 一覧を本体が書き出した時刻。本体は1回の処理ごとに書き直すので、最後に反映された時刻として使える。読めなければnull。
   DateTime? generatedAt;

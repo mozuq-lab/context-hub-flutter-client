@@ -62,10 +62,10 @@ final _itemResolutionKind = _IntakeKind(
   accept: (repo, read, r, ack, input) {
     _ackSameItem(r, read.m);
     _require(r['action'] == read.m['action']);
-    read.recordId = _ackRecordId(r, 'resolutionId', 'RES');
   },
   apply: (repo, read, scan) =>
       repo._itemRequest(read.item, read.m, read.recordId),
+  record: (_, r) => _ackRecordId(r, 'resolutionId', 'RES'),
   reverse: (repo, read) => repo._reopenReversal(read),
   // 完了だけの報告は文を持たない。決めた理由・外した理由は、消えると書き直しになる。
   words: (m, _) => _wordsIn(m, const [
@@ -91,9 +91,9 @@ final _itemHintDismissKind = _IntakeKind(
   accept: (repo, read, r, ack, input) {
     _ackSameItem(r, read.m);
     _require(r['hintInputId'] == read.m['input_id']);
-    read.recordId = _ackRecordId(r, 'dismissalId', 'HDM');
   },
   apply: (repo, read, scan) => repo._hintDismissRequest(read.item, read.m),
+  record: (_, r) => _ackRecordId(r, 'dismissalId', 'HDM'),
   reverse: (repo, read) => repo._answerReversal(read, AnswerKind.hint),
   words: _noWords,
 );
@@ -115,9 +115,9 @@ final _itemWaitReplyKind = _IntakeKind(
   accept: (repo, read, r, ack, input) {
     _ackSameItem(r, read.m);
     _require(r['inputId'] == read.m['input_id']);
-    read.recordId = _ackRecordId(r, 'dismissalId', 'WREP');
   },
   apply: (repo, read, scan) => repo._waitReplyDismissRequest(read.item, read.m),
+  record: (_, r) => _ackRecordId(r, 'dismissalId', 'WREP'),
   reverse: (repo, read) => repo._answerReversal(read, AnswerKind.waitReply),
   words: _noWords,
 );
@@ -141,12 +141,12 @@ final _itemOccurrenceKind = _IntakeKind(
       r['action'] == read.m['action'] && validScheduleDate(r['nextDue']),
     );
     read
-      ..recordId = _ackRecordId(r, 'occurrenceId', 'OCC')
       ..nextDue = r['nextDue'] as String
       ..received = timestamp(ack['received_at']);
   },
   apply: (repo, read, scan) =>
       repo._occurrenceRequest(read.item, read.m, read.nextDue, read.received),
+  record: (_, r) => _ackRecordId(r, 'occurrenceId', 'OCC'),
   reverse: (repo, read) => repo._answerReversal(read, AnswerKind.round),
   words: _noWords,
 );
@@ -723,12 +723,11 @@ final _candidateDeclineKind = _IntakeKind(
           answered.length == asked.length &&
           answered.containsAll(asked),
     );
-    read
-      ..recordId = _ackRecordId(r, 'declineId', 'CDC')
-      ..skipped = skipped;
+    read.skipped = skipped;
   },
   resultInput: false,
   apply: (repo, read, scan) => scan.candidateDeclines.add(read),
+  record: (_, r) => _ackRecordId(r, 'declineId', 'CDC'),
   reverse: (repo, read) => repo._restoreReversal(read),
   words: _noWords,
 );
@@ -812,11 +811,12 @@ final _itemDecisionCheckKind = _IntakeKind(
       r['resolutionId'] == read.m['resolution_id'] &&
           r['outcome'] == read.m['outcome'],
     );
-    read.recordId = _ackRecordId(r, 'decisionCheckId', 'DCK');
   },
   resultInput: false,
   apply: (repo, read, scan) =>
       repo._decisionCheckRequest(read.item, read.m, read.recordId),
+  // 受領結果には、答えた決めごとの記録（`resolutionId`）も入っている。
+  record: (_, r) => _ackRecordId(r, 'decisionCheckId', 'DCK'),
   reverse: (repo, read) => repo._answerReversal(read, AnswerKind.check),
   words: (m, _) => _wordsIn(m, const ['note']),
 );

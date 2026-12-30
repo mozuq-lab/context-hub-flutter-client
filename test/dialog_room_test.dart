@@ -6,8 +6,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 const _field = Key('field');
 
-/// 説明の下に、欄が1つあるダイアログを開く。[size]は画面、[lines]は説明の行の数。
-Future<void> _open(WidgetTester t, Size size, {int lines = 3}) async {
+/// 説明の下に、欄が1つあるダイアログを開く。[size]は画面、[lines]は説明の行の数、[more]は欄の下に並べるもの。
+Future<void> _open(
+  WidgetTester t,
+  Size size, {
+  int lines = 3,
+  List<Widget> more = const [],
+}) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
@@ -34,6 +39,7 @@ Future<void> _open(WidgetTester t, Size size, {int lines = 3}) async {
                           counterText: '0/100',
                         ),
                       ),
+                      ...more,
                     ],
                   ),
                 ),
@@ -103,6 +109,42 @@ void main() {
       t.getRect(find.text('決まったことにする')).bottom,
       lessThanOrEqualTo(_area(t).top),
     );
+  });
+
+  // 自分の高さを、並べる前には答えられない部品。「書く」や「懸念」の選択肢の並びと、幅で組み替えるもの（`LayoutBuilder`）。
+  testWidgets('高さを先に答えられない部品があっても、低い画面ではじめから開け、キーボードを出したまま組み替えられる', (t) async {
+    final more = [
+      Wrap(
+        children: [
+          SegmentedButton<int>(
+            segments: const [
+              ButtonSegment(value: 0, label: Text('自分のこと')),
+              ButtonSegment(value: 1, label: Text('読んだもの')),
+            ],
+            selected: const {0},
+            onSelectionChanged: (_) {},
+          ),
+        ],
+      ),
+      LayoutBuilder(builder: (_, box) => Text('幅${box.maxWidth.round()}')),
+    ];
+    for (final size in const [Size(844, 320), Size(320, 340)]) {
+      await _open(t, size, more: more);
+      expect(t.takeException(), isNull);
+      expect(find.text('やめる').hitTestable(), findsOneWidget);
+      await t.ensureVisible(find.text('読んだもの'));
+      await t.pumpAndSettle();
+      expect(find.text('読んだもの').hitTestable(), findsOneWidget);
+      await t.tap(find.text('やめる'));
+      await t.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+    }
+    await _open(t, const Size(844, 390), more: more);
+    await t.tap(find.byKey(_field));
+    await _keyboard(t, 200);
+    expect(t.takeException(), isNull);
+    expect(t.getRect(find.byKey(_field)), _within(_area(t)));
+    expect(find.text('やめる').hitTestable(), findsOneWidget);
   });
 
   testWidgets('縦の画面では題を上に残し、キーボードで隠れるところにあった欄を見せる', (t) async {

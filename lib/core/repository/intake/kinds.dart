@@ -17,6 +17,7 @@ class _IntakeKind {
     this.resultInput = true,
     this.refused,
     this.apply,
+    this.record,
     this.reverse,
     this.words,
   });
@@ -59,6 +60,10 @@ class _IntakeKind {
   /// 状態が決まった後に、反映待ちなどを記録する。複数の依頼をまとめて判断するものは[_IntakeScan]に集める。
   final void Function(HubRepository repo, _IntakeRead read, _IntakeScan scan)?
   apply;
+
+  /// 受領結果から、答えの記録のIDを読む（[_IntakeRead.recordId]に残す）。合わなければ[FormatException]を投げる。[reverse]の
+  /// ある種類では必ず指定する。依頼のファイルがもう残っていないとき（取り消しが間に合わなかったなど）も、ここから読む。
+  final String? Function(String operation, Map result)? record;
 
   /// 送った答えを、受け取られた後に元へ戻す方法（[HubRepositoryReversals.reversalOf]）。すべての記録を読み終えてから、
   /// 受け取られる前（反映を待っている）と、受け取られた後に呼ぶ。戻す操作のない答えではnullを返し、戻す操作のない種類では、指定しない。
@@ -122,6 +127,10 @@ class _IntakeRead {
 
   /// 答えを取り消す依頼が断られた記録（説明は、元の依頼を読んでから書く）。
   Map? refusal;
+
+  /// 依頼のファイルがもう残っていない答え（受領記録だけから読んだもの）。反映待ちの記録がないので、反映されたかは一覧の時刻で
+  /// 確かめる。
+  bool taken = false;
 
   /// 候補を断る・戻す依頼のうち、本体が飛ばした候補と、その理由（`missing`・`in-use`など）。
   Map<CandidateTarget, String> skipped = const {};

@@ -17,6 +17,12 @@ class ReviewCandidate {
 
   /// 本体が古くなった候補の却下に対応している（intake-featuresの`review_rejects`）。
   final bool staleReject;
+
+  /// 一覧にはあるが、候補の記録がこの端末にそろっていないので、操作できないもの（[warnings]に[unsyncedWarning]が付く）。
+  bool get unsynced =>
+      status == 'unavailable' && data['status'] != 'unavailable';
+  static const unsyncedWarning =
+      'この候補の記録がそろっていません（同期の途中か、後から変わったのかもしれません）。同期の後に読み直してください。';
   bool get retired => data['retired'] == true;
   bool get retirable =>
       status == 'approved' &&
