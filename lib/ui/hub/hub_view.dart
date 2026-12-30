@@ -349,8 +349,11 @@ class HubViewState extends State<HubView> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !onTop || fieldFocused) return;
       for (final name in [?id, ...others]) {
-        if (_nextLines[name] case final node? when focusable(node)) {
-          stopAt(node);
+        final node = _nextLines[name];
+        // 止まる場所そのものか、行を包んでいるだけのものなら、その中の先頭。
+        for (final at in [?node, ...?node?.traversalDescendants]) {
+          if (!focusable(at)) continue;
+          stopAt(at);
           return;
         }
       }

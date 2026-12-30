@@ -12,19 +12,21 @@ import 'columns.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'next_pane.dart';
+import 'next_row.dart';
 
 /// プロジェクトの画面の「懸念」の欄と、週次レビューに出す懸念の行。見直す日が来た懸念は「確認」のカードにも出る（confirm_card.dart）。
 extension HubConcerns on HubViewState {
-  /// 懸念1件の説明の行（重さ・見直す日・過ぎた日数・最後に見直した日）。本体のHOMEの「見直す懸念」と同じ言い方。
+  /// 懸念1件の説明の行（重さ・見直す日・過ぎた日数・最後に見直した日）。
   String concernLine(Concern concern, String today) {
     final late = concern.reviewOn == null
         ? 0
         : waitingDays(concern.reviewOn!, today);
     return [
       '重さ${concernWeightLabels[concern.weight]}',
-      if (concern.reviewOn != null) '見直す日 ${concern.reviewOn}',
+      if (concern.reviewOn case final on?)
+        '見直す日 ${nextDate(on, today, weekday: false)}',
       if (concern.due(today) && late > 0) '$late日過ぎています',
-      '最後に見直した日 ${concern.lastLooked}',
+      '最後に見直した日 ${nextWritten(concern.lastLooked, today)}',
     ].join('・');
   }
 

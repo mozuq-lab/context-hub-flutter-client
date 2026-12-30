@@ -139,6 +139,9 @@ class HubProject {
   };
   /// 本体の要約にいつも付く注意。画面では欄の見出しの下に小さく添える。
   static const summaryWarning = 'AIの読み取りと、AIの作業の記録をまとめたものです（未検証）。';
+
+  /// 自動で作られる部分が、書かれたときのままでないときの注意。止まった理由（[nowConflict]）が分かっていれば、そちらで伝える。
+  static const changedWarning = '現状の整合性を確認できません。手動変更や同期競合の可能性があります。';
   final List<String> warnings = [summaryWarning], references = [];
 
   /// 本体が生成するプロジェクトの経緯（HISTORY.md）。古い本体や未生成ならnull。

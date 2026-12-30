@@ -141,19 +141,27 @@ extension HubProjectClosed on HubViewState {
     return [
       if (resolved.isNotEmpty)
         _fold(_resolved, '片付けたこと', resolved.length, [
-          ...cutList(_resolved, '片付けたこと', resolved, limit: _shown, (item, i) {
-            return back(
-              item.shown,
-              [
-                item.section == 'next' ? '完了' : '決まった',
-                if (on(item.resolvedAt) case final day when day.isNotEmpty) day,
-              ].join('・'),
-              item.key,
-              first: i == 0,
-              waiting: repo.returningItem(item.key),
-              run: () => reopenItem(project.id, item),
-            );
-          }),
+          ...cutList(
+            _resolved,
+            '片付けたこと',
+            resolved,
+            limit: _shown,
+            indent: true,
+            (item, i) {
+              return back(
+                item.shown,
+                [
+                  item.section == 'next' ? '完了' : '決まった',
+                  if (on(item.resolvedAt) case final day when day.isNotEmpty)
+                    day,
+                ].join('・'),
+                item.key,
+                first: i == 0,
+                waiting: repo.returningItem(item.key),
+                run: () => reopenItem(project.id, item),
+              );
+            },
+          ),
         ]),
       if (out.isNotEmpty)
         _fold(_excluded, '外したこと', out.length, [
@@ -165,6 +173,7 @@ extension HubProjectClosed on HubViewState {
             '外したこと',
             out,
             limit: _shown,
+            indent: true,
             (e, i) => e.row(i == 0),
           ),
         ]),

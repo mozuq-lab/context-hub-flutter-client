@@ -366,10 +366,13 @@ extension HubProjectPage on HubViewState {
             ),
           )
         else if (writes)
-          HubLink(
-            '＋ どうなったら終わりかを書く',
-            key: const Key('project-outcome-empty'),
-            onPressed: edit,
+          Padding(
+            padding: EdgeInsets.only(top: look.touch ? 0 : 6),
+            child: HubLink(
+              '＋ どうなったら終わりかを書く',
+              key: const Key('project-outcome-empty'),
+              onPressed: edit,
+            ),
           ),
         if (goals != null)
           Padding(padding: const EdgeInsets.only(top: 4), child: goals),
@@ -411,7 +414,9 @@ extension HubProjectPage on HubViewState {
             repo.projectDefinitionRequestIdFor(project.id) ??
             repo.projectAreaRequestIdFor(project.id),
         problems = project.warnings.where(
-          (w) => w != HubProject.summaryWarning,
+          (w) =>
+              w != HubProject.summaryWarning &&
+              (w != HubProject.changedWarning || project.nowConflict == null),
         ),
         days = project.lastActivityAt == null
             ? 0
@@ -419,6 +424,8 @@ extension HubProjectPage on HubViewState {
     return [
       if (project.nowConflict case final conflict?)
         _conflict(project, conflict),
+      for (final warning in problems)
+        HubNote(late: true, children: [say(warning)]),
       if (into != null)
         HubNote(
           key: const Key('project-merged'),
@@ -498,8 +505,6 @@ extension HubProjectPage on HubViewState {
             ]),
           ],
         ),
-      for (final warning in problems)
-        HubNote(late: true, children: [say(warning)]),
       if (changes != null && !changes.isEmpty)
         HubNote(
           key: const Key('project-changes'),

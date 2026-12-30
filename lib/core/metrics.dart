@@ -250,12 +250,15 @@ class MetricSummary {
   };
 
   /// 目標に届いたか、目標日に届きそうか。分からなければnull。
-  String? get outlook => reached
+  String? get outlook => outlookText((date) => date);
+
+  /// [outlook]の文。[day]は、届きそうな日の書き方。
+  String? outlookText(String Function(String date) day) => reached
       ? '目標に届きました'
       : onTrack == true
       ? '目標日に届く見込み'
       : onTrack == false
-      ? '今の進み方では目標日に届かない見込み${projectedOn != null ? '（$projectedOnごろ）' : ''}'
+      ? '今の進み方では目標日に届かない見込み${projectedOn == null ? '' : '（${day(projectedOn!)}ごろ）'}'
       : null;
 
   /// 目標までの進み具合（0〜1）。増やしたい数字は目標に対する今の値、減らしたい数字は初めの値から目標までのうち進んだ分。

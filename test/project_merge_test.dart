@@ -706,9 +706,16 @@ void main() {
     expect(find.textContaining('https://example.com/spec'), findsWidgets);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    // プロジェクトの一覧では、統合済みを後ろにまとめる。
+    // プロジェクトの一覧では、統合済みを、いちばん下に畳んでまとめる。
     await openPage(tester, 'projects');
-    expect(find.text('統合済み（1件）'), findsOneWidget);
+    final fold = find.byKey(const Key('all-projects-merged'));
+    expect(
+      find.descendant(of: fold, matching: find.text('1件')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('all-project-hub-tool')), findsNothing);
+    await tapShown(tester, fold);
+    expect(find.byKey(const Key('all-project-hub-tool')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

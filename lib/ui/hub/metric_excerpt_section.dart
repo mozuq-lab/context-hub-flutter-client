@@ -61,17 +61,18 @@ extension HubMetricsExcerpts on HubViewState {
         target = s.metric.target,
         on = s.metric.targetOn,
         requested = repo.metricValueRequestIdFor(id),
-        progress = s.progress,
-        notes = [
-          ?s.changeText,
-          if (s.outlook case final text?)
-            on == null || s.reached
-                ? text
-                : text.replaceFirst('目標日', '目標日（${nextDate(on, hubToday())}）')
-          else if (on != null)
-            '目標日 ${nextDate(on, hubToday())}',
-          if (s.stale && s.daysSince != null) '最後の記録から${s.daysSince}日',
-        ];
+        progress = s.progress;
+    String day(String date) => nextDate(date, hubToday(), weekday: false);
+    final notes = [
+      ?s.changeText,
+      if (s.outlookText(day) case final text?)
+        on == null || s.reached
+            ? text
+            : text.replaceFirst('目標日', '目標日（${day(on)}）')
+      else if (on != null)
+        '目標日 ${day(on)}',
+      if (s.stale && s.daysSince != null) '最後の記録から${s.daysSince}日',
+    ];
     return Container(
       key: Key('project-metric-$id'),
       decoration: first

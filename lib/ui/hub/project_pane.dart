@@ -92,23 +92,45 @@ extension HubProjectPane on HubViewState {
     List<T> items,
     Widget Function(T item, int i) line, {
     required int limit,
+    bool indent = false,
   }) {
-    final all = nextOpened.contains(name) || items.length <= limit + 1,
-        shown = all ? items : items.take(limit).toList();
+    final opened = nextOpened.contains(name),
+        all = opened || items.length <= limit + 1,
+        shown = all ? items : items.take(limit).toList(),
+        look = HubLook.of(context);
+    final more = nextLine('$name-more'), rest = nextLine('$name-rest');
     return [
-      for (final (i, item) in shown.indexed) line(item, i),
+      for (final (i, item) in shown.indexed)
+        if (opened && i == limit)
+          Focus(
+            focusNode: rest,
+            canRequestFocus: false,
+            skipTraversal: true,
+            child: line(item, i),
+          )
+        else
+          line(item, i),
       if (!all)
         nextInset(
           Padding(
-            padding: const EdgeInsets.only(top: 4),
+            padding: EdgeInsets.only(
+              top: 4,
+              left: indent ? HubRow.textInset(look) - HubRow.overhang(look) : 0,
+            ),
             child: Align(
               alignment: AlignmentDirectional.centerStart,
               child: HubLink(
                 'ほか${items.length - limit}件',
                 key: Key('$name-more'),
-                size: HubLook.of(context).small,
+                focusNode: more,
+                size: look.small,
                 semanticLabel: '$titleの、ほか${items.length - limit}件を出す',
-                onPressed: () => refresh(() => nextOpened.add(name)),
+                onPressed: () {
+                  // キーボードで押したら、押した文字は消えるので、出てきた先頭の操作へ移る。
+                  final held = more.hasFocus;
+                  refresh(() => nextOpened.add(name));
+                  if (held) focusNext('$name-rest');
+                },
               ),
             ),
           ),

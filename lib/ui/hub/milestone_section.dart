@@ -200,9 +200,7 @@ extension HubMilestones on HubViewState {
             child: PhraseText(
               note,
               key: const Key('project-milestones-summary'),
-              style: look.noteStyle.copyWith(
-                color: (summary.daysLeft ?? 0) < 0 ? look.shu : null,
-              ),
+              style: look.noteStyle,
             ),
           ),
         if (waiting != null)
@@ -211,13 +209,14 @@ extension HubMilestones on HubViewState {
     );
   }
 
-  /// 次の節目までの残り。項目を1つも入れていなければ、日付だけで足りるので出さない（過ぎているときだけ出す）。
+  /// 次の節目までの残り。目標日とその過ぎた日数は節目の横に出ているので、項目を1つも入れていなければ出さない。
   String? _milestoneNote(MilestoneSummary s) {
-    final title = s.current!.title, days = s.daysLeft;
-    if (s.ready) return '「$title」に入れた項目は、すべて片付きました。越えたら、節目を押して報告してください。';
-    final late = days != null && days < 0 ? '目標日を${-days}日過ぎています' : null;
-    if (s.remaining == 0) return late == null ? null : '「$title」の$late。';
-    return '「$title」まで、残り${s.remaining}件です${late == null ? '' : '（$late）'}。';
+    final title = s.current!.title;
+    return s.ready
+        ? '「$title」に入れた項目は、すべて片付きました。越えたら、節目を押して報告してください。'
+        : s.remaining == 0
+        ? null
+        : '「$title」まで、残り${s.remaining}件です。';
   }
 
   /// 節目を置く・直せるか。

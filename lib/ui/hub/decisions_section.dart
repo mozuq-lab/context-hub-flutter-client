@@ -56,6 +56,7 @@ extension HubDecisions on HubViewState {
         '決めたこと',
         list.decisions,
         limit: _first,
+        indent: true,
         (d, _) => _decisionRow(d, view),
       ),
       if (whole && rest > 0)

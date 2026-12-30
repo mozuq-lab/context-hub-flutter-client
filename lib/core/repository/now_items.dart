@@ -916,7 +916,7 @@ extension HubRepositoryNowItems on HubRepository {
       if (region == null ||
           m['project'] != project.id ||
           m['generated_hash'] != 'sha256:${digest(region.auto)}') {
-        project.warnings.add('現状の整合性を確認できません。手動変更や同期競合の可能性があります。');
+        project.warnings.add(HubProject.changedWarning);
       }
       if (region != null) {
         project.notes =

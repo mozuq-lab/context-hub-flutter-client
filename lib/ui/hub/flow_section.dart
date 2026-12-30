@@ -207,7 +207,7 @@ extension HubFlow on HubViewState {
         '増えた数と片付けた数',
         tapKey: Key(name),
         late: target.growing,
-        note: target.growing ? '残りが${flow.growingWeeks}週続けて増えています' : null,
+        note: target.growing ? '残りが増えています' : null,
         open: nextOpened.contains(name),
         onChanged: (open) => refresh(
           () => open ? nextOpened.add(name) : nextOpened.remove(name),
