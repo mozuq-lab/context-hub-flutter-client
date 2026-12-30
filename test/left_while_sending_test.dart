@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/review_candidates.dart';
+import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/undo.dart' show unsavedNotice;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,6 +47,18 @@ Future<Set<String>> _sendAndLeave(
   await t.tap(at(submit));
   await passTime(t, const Duration(milliseconds: 200));
   return leaveWhileSending(t, c, access);
+}
+
+/// Vaultを読むのを、[gate]が開くまで待たせる（結果が届く時を、画面の動きに合わせる）。
+class _GatedAccess extends SeedAccess {
+  _GatedAccess(super.files);
+  Completer<void>? gate;
+
+  @override
+  Future<VaultSnapshot> readSnapshot(VaultLocation location) async {
+    await gate?.future;
+    return super.readSnapshot(location);
+  }
 }
 
 void main() {
@@ -331,6 +345,75 @@ void main() {
         });
       }
     }
+  });
+
+  group('候補の詳細で、結果が届くときに、もうその画面を見ていなければ、案内でも伝える', () {
+    for (final (how, prepare, expected) in [
+      ('送れた', (SeedAccess a) {}, '外しました（反映待ち）。'),
+      ('確かめられない', (SeedAccess a) => a.full = true, unsavedNotice),
+      ('送れなかった', (SeedAccess a) => a.broken = true, _why),
+    ]) {
+      for (final (where, leave) in [
+        ('「戻る」で閉じる動きの間', (WidgetTester t) => t.pageBack()),
+        (
+          '上に、もとの記録を開いている間',
+          (WidgetTester t) => t.tap(at('review-source').first),
+        ),
+      ]) {
+        testWidgets('$where・$how', (t) async {
+          final access = _GatedAccess(scopedFiles()),
+              c = await sample(t, access, access.files);
+          await openDirect(t, 'candidates');
+          await tapShown(t, at('review-CAN-01MATSH3KAYY2YJHMTFKRT5GKC'));
+          await tapShown(t, at('review-reject'));
+          await t.ensureVisible(at('confirm-review'));
+          await t.pumpAndSettle();
+          prepare(access);
+          final gate = access.gate = Completer();
+          await t.tap(at('confirm-review'));
+          await passTime(t, const Duration(milliseconds: 500));
+          await t.ensureVisible(at('review-source').first);
+          await t.pump();
+          await leave(t);
+          await t.pump();
+          await t.pump(const Duration(milliseconds: 50));
+          // 「戻る」で閉じていても、まだ動いている途中なので、画面は残っている。
+          expect(
+            find.byKey(const Key('review-reject'), skipOffstage: false),
+            findsOneWidget,
+          );
+          gate.complete();
+          final notices = <String>{};
+          for (var i = 0; i < 8; i++) {
+            await passTime(t, const Duration(milliseconds: 100));
+            notices.add(noticeText(t) ?? '');
+          }
+          await t.pumpAndSettle();
+          expect(notices.where((n) => n.startsWith(expected)), hasLength(1));
+          expect(c.composing, isFalse);
+        });
+      }
+    }
+
+    testWidgets('確かめる準備の間に「戻る」を押したら、確かめる画面を一覧の上に出さない', (t) async {
+      final access = _GatedAccess(scopedFiles()),
+          c = await sample(t, access, access.files);
+      await openDirect(t, 'candidates');
+      await tapShown(t, at('review-CAN-01MATSH3KAYY2YJHMTFKRT5GKC'));
+      await t.ensureVisible(at('review-reject'));
+      await t.pumpAndSettle();
+      final gate = access.gate = Completer();
+      await t.tap(at('review-reject'));
+      await passTime(t, const Duration(milliseconds: 200));
+      await t.pageBack();
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 50));
+      gate.complete();
+      await t.pumpAndSettle();
+      expect(topTitle(t), '候補の一覧');
+      expect(at('confirm-review'), findsNothing);
+      expect(c.composing, isFalse);
+    });
   });
 
   group('順番に送る列の途中で設定を開いたとき', () {

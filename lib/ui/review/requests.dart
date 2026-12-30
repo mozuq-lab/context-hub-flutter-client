@@ -4,12 +4,14 @@ part of '../review_view.dart';
 extension _ReviewDetailRequests on _ReviewDetailState {
   /// 依頼を1つ送る。[send]は、保存した依頼のID（[savedId]に残すとき）と、結果の文を返す。やめたらnull。
   ///
-  /// 結果と失敗は、この画面の中に出す。送っている間に「戻る」で閉じていたら、開いている画面の案内で伝える。
+  /// 結果と失敗は、この画面の中に出す。届いたときに、もうこの画面を見ていなければ、開いている画面の案内でも伝える。
   Future<void> _request(
     Future<({String? id, String said})?> Function() send,
   ) async {
     if (busy || c.composing) return;
-    final to = NoticeTarget(context);
+    final to = NoticeTarget(context), route = ModalRoute.of(context);
+    // 「戻る」で閉じる動きの間は、もう見ていないのに、まだ[mounted]のまま。上に別の画面を開いているときも、中に出しただけでは読めない。
+    bool seen() => mounted && (route?.isCurrent ?? true);
     _update(() {
       busy = true;
       error = null;
@@ -21,20 +23,16 @@ extension _ReviewDetailRequests on _ReviewDetailState {
       }
       final sent = await send();
       if (sent == null) return;
+      if (!seen()) to.say(sent.said);
       if (mounted) {
         _update(() {
           savedId = sent.id ?? savedId;
           result = sent.said;
         });
-      } else {
-        to.say(sent.said);
       }
     } catch (e) {
-      if (mounted) {
-        _update(() => error = HubController.message(e));
-      } else {
-        to.failure(e);
-      }
+      if (!seen()) to.failure(e);
+      if (mounted) _update(() => error = HubController.message(e));
     } finally {
       c.composing = false;
       if (mounted) _update(() => busy = false);
@@ -49,7 +47,8 @@ extension _ReviewDetailRequests on _ReviewDetailState {
         retiring: action == 'retire',
         exclude: {...excluded},
       );
-      if (!mounted) return null;
+      // 確かめる準備の間に「戻る」を押していたら、確かめる画面を、戻った先の上に出さない。
+      if (!mounted || ModalRoute.of(context)?.isActive == false) return null;
       final words = reviewWords(ticket.candidate.kind);
       // ほぼ同じ内容としてまとめた方針の候補。代表の判断を保存した後、外したものとして記録する。
       // 代表の判断を本体が断っても、代表の候補は「確認」に残る（まとめた候補は代表と同じ内容なので、内容は失われない）。

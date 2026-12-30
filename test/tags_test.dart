@@ -189,12 +189,15 @@ void main() {
     expect(old.warnings, isEmpty);
   });
 
-  Future<HubController> openSample(WidgetTester tester) async {
+  Future<HubController> openSample(
+    WidgetTester tester, {
+    Map<String, String> more = const {},
+  }) async {
     tester.view.physicalSize = const Size(1400, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final access = MemoryUIAccess()
-      ..current = fixture(withTags(fixtureFiles()));
+      ..current = fixture({...withTags(fixtureFiles()), ...more});
     final c = HubController(
       access,
       sampleLoader: () async => access.current.files,
@@ -242,6 +245,61 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('search-tag')), findsOneWidget);
     expect(find.text('0件'), findsOneWidget);
+  });
+
+  testWidgets('低い画面でキーボードを出していても、タグを探せて、終わりまで見られる', (tester) async {
+    await openSample(
+      tester,
+      more: {
+        tagsPath: jsonEncode({
+          'schema_version': 1,
+          'generated_at': '2026-10-03T00:00:00.000Z',
+          'records': 40,
+          'omitted': 0,
+          'tags': [
+            for (var i = 10; i < 40; i++)
+              {
+                'tag': '札$i',
+                'key': '札$i',
+                'count': 50 - i,
+                'last_at': '2026-10-02T00:00:00.000Z',
+              },
+          ],
+        }),
+      },
+    );
+    await openPage(tester, 'search');
+    // 高い画面で開いてから、[size]の画面にして、キーボードを出す（低い画面では、開くボタンが下にあって、まだ描かれない）。
+    Future<void> open(Size size, double keyboard) async {
+      tester.view.viewInsets = FakeViewPadding.zero;
+      tester.view.physicalSize = Size(size.width, 1200);
+      await tester.pumpAndSettle();
+      await tapShown(tester, find.byKey(const Key('search-tag-choose')));
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      tester.view.viewInsets = FakeViewPadding(bottom: keyboard);
+      await tester.pumpAndSettle();
+    }
+
+    // 縦の電話。書いたすぐ下に、当てはまるタグが出る。
+    await open(const Size(360, 640), 270);
+    await tester.enterText(find.byKey(const Key('tag-chooser-filter')), '札37');
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('tag-choice-札37')).hitTestable(),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('dialog-close')));
+    await tester.pumpAndSettle();
+
+    // 横向きの電話。面のまん中を何度も上へ送ると、最後のタグまで届く。
+    await open(const Size(844, 390), 200);
+    final last = find.byKey(const Key('tag-choice-札39'));
+    for (var i = 0; i < 40 && last.hitTestable().evaluate().isEmpty; i++) {
+      await tester.dragFrom(const Offset(422, 70), const Offset(0, -60));
+      await tester.pumpAndSettle();
+    }
+    expect(last.hitTestable(), findsOneWidget);
   });
 
   testWidgets('メモの入力で # を書くと、使ったタグを候補に出して置き換える', (tester) async {

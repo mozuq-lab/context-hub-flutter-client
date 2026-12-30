@@ -133,7 +133,7 @@ void main() {
             .skip(i + 1)
             .takeWhile((l) => !l.startsWith('$indent)'))
             .join('\n');
-        if (!body.contains('DialogScroll(') && !body.contains('ListView')) {
+        if (!body.contains('DialogScroll(')) {
           stuck.add('${file.path}:${i + 1}');
         }
         checked++;
@@ -184,7 +184,7 @@ void main() {
     });
   }
 
-  testWidgets('取り消せない間は、閉じるボタンも押せない', (tester) async {
+  testWidgets('取り消せない間は、閉じるボタンも、枠の外も、「戻る」も効かない', (tester) async {
     await _open(
       tester,
       (dialog) => const HubAlertDialog(title: Text('保存中'), onClose: null),
@@ -194,6 +194,13 @@ void main() {
     );
     expect(button.onPressed, isNull);
     await tester.tap(find.byKey(const Key('dialog-close')), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.text('保存中'), findsOneWidget);
+    // 閉じてしまうと、失敗を伝えるところがなくなる。
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    expect(find.text('保存中'), findsOneWidget);
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('保存中'), findsOneWidget);
   });

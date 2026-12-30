@@ -2,7 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart'
-    show RenderAbstractViewport, RenderProxyBox;
+    show RenderAbstractViewport, RenderProxyBox, ScrollDirection;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/services.dart';
 
 import 'look/look.dart';
@@ -357,10 +358,20 @@ class _DialogScrollState extends State<DialogScroll> {
     final above = m.pixels > m.minScrollExtent + .5,
         below = m.pixels < m.maxScrollExtent - .5;
     if (above != _above || below != _below) {
-      setState(() {
-        _above = above;
-        _below = below;
-      });
+      void line() {
+        if (!mounted) return;
+        setState(() {
+          _above = above;
+          _below = below;
+        });
+      }
+
+      if (SchedulerBinding.instance.schedulerPhase ==
+          SchedulerPhase.persistentCallbacks) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => line());
+      } else {
+        line();
+      }
     }
     return false;
   }
@@ -440,7 +451,8 @@ Widget closableTitle(Widget title, VoidCallback? onClose) => Builder(
 
 /// 右上に閉じる（×）ボタンのある AlertDialog。アプリのダイアログはすべてこれで開く
 /// （SimpleDialog は題名に[closableTitle]を使う。全画面のダイアログは AppBar の右端に CloseButton を置く）。
-/// [onClose]には、[actions]の中の「やめる」「閉じる」などと同じ処理を渡す（[DialogCloseButton]を参照）。
+/// [onClose]には、[actions]の中の「やめる」「閉じる」などと同じ処理を渡す（[DialogCloseButton]を参照）。nullの間（保存の途中など）は、
+/// 枠の外を押しても、端末の「戻る」でも閉じない（閉じると、失敗を伝えるところがなくなる）。
 /// Flutter 標準の日付選択（showDatePicker）とライセンスの画面（showLicensePage）は作りを変えられないので、
 /// それぞれの「やめる」・戻るボタンのままにしている。
 ///
@@ -493,9 +505,13 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
   /// 並べ直す前に、文字を入れている欄の、書いている行が見えていたか。
   bool _writing = false;
 
-  /// ボタンの並びと、幅が足りずに縦に積まれたときの、2段目からの高さ。並べ終わらないと分からないので、測ってから並べ直す。
+  /// ボタンも本文と一緒に送っているか（ボタンを下に残すと、書いている1行も入らないほど低いとき）。
+  bool _low = false;
+
+  /// ボタンの並びと、下に残したときの高さ、幅が足りずに縦に積まれたときの2段目からの高さ。並べ終わらないと分からないので、測って
+  /// から並べ直す。
   final _buttons = GlobalKey();
-  double _stacked = 0;
+  double _bar = 0, _stacked = 0;
 
   @override
   void didUpdateWidget(HubAlertDialog old) {
@@ -560,25 +576,36 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
     final view = RenderAbstractViewport.maybeOf(
       _together ? _content.currentContext?.findRenderObject() : line,
     );
+    // 送る面の外にある欄（「使い方を探す」「タグで絞り込む」の、探す言葉）は、いつも見えている。本文を下へ送って読んでいるときは、
+    // 書いているのではないものとして扱う。
+    if (view == null) return (_scroll?.$1.pixels ?? 0) < 1;
     if (view is! RenderBox) return false;
     final box = view as RenderBox,
         at = MatrixUtils.transformRect(
           line.getTransformTo(box),
           line.getLocalRectForCaret(text.textEditingValue.selection.extent),
         );
-    return at.top > -1 && at.bottom < box.size.height + 1;
+    // 1行も入らないほど低い間（回した直後の1コマなど）は、見えていたかが分からない。その前に見たときのままにする。
+    if (box.size.height < at.height) return _writing;
+    // 端で少し切れているだけなら、離れて読んでいるのではない。
+    return at.center.dy > 0 && at.center.dy < box.size.height;
   }
 
-  /// 縦に積まれたボタンの分を測り、変わっていたら並べ直す。
+  /// 下に残したボタンの並びの高さを測り、変わっていたら並べ直す。本文と一緒に送っている間は測らない（余白が違い、積まれ方が
+  /// 変わるので、その高さで決めると、2つの並べ方を行き来し続けることがある）。
   void _measure() {
     final bar = _buttons.currentContext?.findRenderObject();
-    if (!mounted || bar is! RenderBox) return;
+    if (!mounted || _low || bar is! RenderBox) return;
     var row = 0.0;
     bar.visitChildren(
       (button) => row = math.max(row, (button as RenderBox).size.height),
     );
-    final stacked = bar.size.height - row;
-    if ((stacked - _stacked).abs() > .5) setState(() => _stacked = stacked);
+    final all = bar.size.height, stacked = all - row;
+    if ((all - _bar).abs() < .5 && (stacked - _stacked).abs() < .5) return;
+    setState(() {
+      _bar = all;
+      _stacked = stacked;
+    });
   }
 
   /// 題の、3行目からの高さ（題は、どのダイアログも文字だけ）。
@@ -618,6 +645,14 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
     return over;
   }
 
+  bool _notified(Notification n) {
+    // 自分で送って読み始めたら、次に並べ直すまで、書いているのではないものとして扱う（本文が伸び縮みしても、欄まで戻さない）。
+    if (n is UserScrollNotification && n.direction != ScrollDirection.idle) {
+      _writing = false;
+    }
+    return n is ScrollMetricsNotification && _keepField(n);
+  }
+
   /// 本文の見えている高さが変わったら、文字を入れている欄を、見えるところまで送る。書いている行が見えていなかったら（欄から
   /// 離れて、ほかを読んでいるなら）、動かさない。
   ///
@@ -628,17 +663,15 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
     final before = _height,
         now = _height = n.metrics.viewportDimension,
         text = _field;
-    if (!_writing || text == null || before == null || now == before) {
-      return false;
-    }
-    // 欄の全部（枠の上にかかる名前と、下の文字数を含む）を見せる。入りきらなければ、書いている行を見せる。
-    final field =
-        text.context.findAncestorStateOfType<State<TextField>>()?.context ??
-        text.context;
-    if (field.findRenderObject() case final RenderBox box) {
-      final whole = (Offset.zero & box.size).inflate(8);
-      if (now > before && now < whole.height) return false;
-      box.showOnScreen(rect: whole);
+    if (!_writing || text == null || before == null) return false;
+    if (now != before) {
+      final field =
+          text.context.findAncestorStateOfType<State<TextField>>()?.context ??
+          text.context;
+      if (field.findRenderObject() case final RenderBox box) {
+        final whole = (Offset.zero & box.size).inflate(8);
+        if (now < before || now >= whole.height) box.showOnScreen(rect: whole);
+      }
     }
     text.bringIntoView(text.textEditingValue.selection.extent);
     return false;
@@ -662,37 +695,50 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
     );
     _stepped = false;
     WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
-    return NotificationListener<ScrollMetricsNotification>(
-      onNotification: _keepField,
-      child: AlertDialog(
-        scrollable: _together,
-        insetPadding: _together ? inset.copyWith(top: 8, bottom: 8) : null,
-        titlePadding: closableTitlePadding,
-        title: closableTitle(widget.title, widget.onClose),
-        content: widget.content == null
-            ? null
-            : _UnmeasuredHeight(
-                child: PrimaryScrollController.none(
-                  key: _content,
-                  child: widget.content!,
+    final content = widget.content == null
+        ? null
+        : PrimaryScrollController.none(key: _content, child: widget.content!);
+    // 高さを測るために、ここで並べる（並べ方は、`AlertDialog`に任せたときと同じ）。
+    final bar = widget.actions == null
+        ? null
+        : OverflowBar(
+            key: _buttons,
+            alignment: MainAxisAlignment.end,
+            spacing: 8,
+            overflowAlignment: OverflowBarAlignment.end,
+            children: widget.actions!,
+          );
+    // 小さな横向きの電話でキーボードを出し、大きな文字で、ボタンが縦に積まれたときなど。
+    _low =
+        _together &&
+        content != null &&
+        bar != null &&
+        height - 24 - _bar < 48 * scale;
+    return PopScope(
+      canPop: widget.onClose != null,
+      child: NotificationListener<Notification>(
+        onNotification: _notified,
+        child: AlertDialog(
+          scrollable: _together,
+          insetPadding: _together ? inset.copyWith(top: 8, bottom: 8) : null,
+          titlePadding: closableTitlePadding,
+          title: closableTitle(widget.title, widget.onClose),
+          content: content == null
+              ? null
+              : _UnmeasuredHeight(
+                  child: _low
+                      ? Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [content, const SizedBox(height: 16), bar!],
+                        )
+                      : content,
                 ),
-              ),
-        actionsPadding: _together
-            ? const EdgeInsets.fromLTRB(24, 0, 24, 8)
-            : null,
-        // 積まれた高さを測るために、ここで並べる（並べ方は、`AlertDialog`に任せたときと同じ）。
-        actions: switch (widget.actions) {
-          final buttons? => [
-            OverflowBar(
-              key: _buttons,
-              alignment: MainAxisAlignment.end,
-              spacing: 8,
-              overflowAlignment: OverflowBarAlignment.end,
-              children: buttons,
-            ),
-          ],
-          null => null,
-        },
+          actionsPadding: _together
+              ? const EdgeInsets.fromLTRB(24, 0, 24, 8)
+              : null,
+          actions: _low || bar == null ? null : [bar],
+        ),
       ),
     );
   }

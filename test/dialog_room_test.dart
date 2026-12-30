@@ -80,6 +80,37 @@ Future<void> _open(
   await t.pumpAndSettle();
 }
 
+/// ダイアログの本文を送っている面（いちばん外の、縦に送る面）。
+ScrollPosition _position(WidgetTester t) => t
+    .state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    )
+    .position;
+
+/// 書いている行（キャレットのある行）の場所。
+Rect _line(WidgetTester t) {
+  final text = t.state<EditableTextState>(find.byType(EditableText)),
+      line = text.renderEditable;
+  return MatrixUtils.transformRect(
+    line.getTransformTo(null),
+    line.getLocalRectForCaret(text.textEditingValue.selection.extent),
+  );
+}
+
+/// 端末を[size]の向きに回し、画面のキーボードを[keyboard]の高さにする。
+Future<void> _turn(WidgetTester t, Size size, double keyboard) async {
+  t.view.physicalSize = size;
+  t.view.viewInsets = FakeViewPadding(bottom: keyboard);
+  await t.pumpAndSettle();
+  // 回した直後の1コマは、キーボードの分の余白が追いつかず、ボタンが面からはみ出す（標準のダイアログと同じ）。
+  t.takeException();
+}
+
 /// 欄を押して、キーボードを[height]まで出す。
 Future<void> _write(WidgetTester t, double height) async {
   await t.ensureVisible(find.byKey(_field));
@@ -441,6 +472,31 @@ void main() {
       expect(_together(t, '決まったことにする'), isFalse);
     });
 
+    testWidgets('ボタンを残すと1行も入らないほど低ければ、ボタンも本文と一緒に送る', (t) async {
+      t.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      await _open(
+        t,
+        const Size(640, 360),
+        actions: const ['この日の値を取り消す', '依頼する'],
+      );
+      await _write(t, 200);
+      final text = t.state<EditableTextState>(find.byType(EditableText));
+      expect(_line(t), _within(_area(t)));
+      expect(t.testTextInput.hasAnyClients, isTrue);
+      // ボタンは、下へ送ると見える。
+      await t.drag(find.byKey(_field), const Offset(0, -300));
+      await t.pumpAndSettle();
+      expect(find.text('依頼する').hitTestable(), findsOneWidget);
+      // キーボードを閉じると、ボタンは下に残る形に戻る。書きかけの欄は、同じもの。
+      await _turn(t, const Size(640, 360), 0);
+      expect(t.state<EditableTextState>(find.byType(EditableText)), same(text));
+      expect(
+        t.getRect(find.text('やめる')).top,
+        greaterThanOrEqualTo(_area(t).bottom),
+      );
+    });
+
     testWidgets('端末の上の余白（時計や切り欠き）の分も数える', (t) async {
       t.view.padding = const FakeViewPadding(top: 48);
       t.view.viewPadding = const FakeViewPadding(top: 48);
@@ -456,6 +512,226 @@ void main() {
         await t.tap(find.text('やめる'));
         await t.pumpAndSettle();
       }
+    });
+  });
+
+  group('書いている行を見失わない', () {
+    testWidgets('端で少し切れているだけなら、低くなったときに見せる', (t) async {
+      for (final below in [true, false]) {
+        await _open(
+          t,
+          const Size(390, 844),
+          lines: 40,
+          more: [for (var i = 0; i < 40; i++) Text('下の$i')],
+        );
+        await _write(t, 300);
+        final line = _line(t), area = _area(t), at = _position(t);
+        // 行の3分の1が、下（か上）の端に隠れるところまで送る。
+        final cut = line.height / 3;
+        at.jumpTo(
+          at.pixels +
+              (below
+                  ? line.bottom - area.bottom - cut
+                  : line.top - area.top + cut),
+        );
+        await t.pumpAndSettle();
+        expect(_line(t), isNot(_within(_area(t))));
+        await _keyboard(t, 340);
+        expect(_line(t), _within(_area(t)), reason: '下の端: $below');
+        await _keyboard(t, 0);
+        await t.tap(find.text('やめる'));
+        await t.pumpAndSettle();
+      }
+    });
+
+    testWidgets('時計のある電話を、書きながら横に回す', (t) async {
+      t.view.padding = const FakeViewPadding(top: 24);
+      t.view.viewPadding = const FakeViewPadding(top: 24);
+      for (final lines in [0, 4, 12, 20]) {
+        await _open(
+          t,
+          const Size(360, 800),
+          lines: lines,
+          words: 'に、横向きなら1行に収まり、縦向きだと折り返す長さの文を足したもの',
+          more: [for (var i = 0; i < 3; i++) Text('下の$i')],
+        );
+        await _write(t, 300);
+        for (var i = 0; i < 2; i++) {
+          await _turn(t, const Size(800, 360), 200);
+          expect(_line(t), _within(_area(t)), reason: '横・説明$lines行');
+          await _turn(t, const Size(360, 800), 300);
+          expect(_line(t), _within(_area(t)), reason: '縦・説明$lines行');
+        }
+        await _keyboard(t, 0);
+        await t.tap(find.text('やめる'));
+        await t.pumpAndSettle();
+      }
+    });
+
+    testWidgets('幅だけが狭くなって、上の説明が折り返しても見せる', (t) async {
+      await _open(
+        t,
+        const Size(640, 400),
+        lines: 12,
+        words: 'に、広い窓なら1行に収まり、狭くすると折り返す長さの文を足したもの' * 2,
+        more: [for (var i = 0; i < 12; i++) Text('下の$i')],
+      );
+      await _write(t, 0);
+      expect(_line(t), _within(_area(t)));
+      await _turn(t, const Size(480, 400), 0);
+      expect(_line(t), _within(_area(t)));
+      await _turn(t, const Size(640, 400), 0);
+      expect(_line(t), _within(_area(t)));
+    });
+
+    testWidgets('指で送って読み始めたら、書いている行が端に残っていても戻さない', (t) async {
+      await _open(
+        t,
+        const Size(390, 844),
+        lines: 40,
+        more: [for (var i = 0; i < 40; i++) Text('下の$i')],
+      );
+      await _write(t, 300);
+      final area = _area(t);
+      // 書いている行が、上の端に少しだけ残るところまで、指で送る。
+      await t.timedDragFrom(
+        area.center,
+        Offset(0, area.top - _line(t).bottom + 4),
+        const Duration(milliseconds: 300),
+      );
+      await t.pumpAndSettle();
+      final seen = _position(t).pixels;
+      await _keyboard(t, 280);
+      expect(_position(t).pixels, seen);
+    });
+
+    testWidgets('指で送って読んでいる間に本文が伸びても、欄まで戻さない', (t) async {
+      final more = ValueNotifier(0);
+      addTearDown(more.dispose);
+      await _open(
+        t,
+        const Size(390, 844),
+        lines: 40,
+        more: [
+          ValueListenableBuilder(
+            valueListenable: more,
+            builder: (_, n, _) => Column(
+              children: [for (var i = 0; i < 40 + n; i++) Text('下の$i')],
+            ),
+          ),
+        ],
+      );
+      await _write(t, 300);
+      expect(_line(t), _within(_area(t)));
+      await t.drag(find.byType(DialogScroll), const Offset(0, -400));
+      await t.pumpAndSettle();
+      final seen = _position(t).pixels;
+      more.value = 10;
+      await t.pumpAndSettle();
+      expect(_position(t).pixels, seen);
+    });
+
+    testWidgets('勢いで送っている途中に並べ方が替わっても、誤りにならない', (t) async {
+      for (final frames in [0, 2, 6]) {
+        await _open(
+          t,
+          const Size(390, 700),
+          lines: 60,
+          more: [for (var i = 0; i < 12; i++) Text('下の$i')],
+        );
+        await _write(t, 330);
+        expect(_together(t, '決まったことにする'), isFalse);
+        await t.flingFrom(_area(t).center, const Offset(0, 60), 3000);
+        for (var i = 0; i < frames; i++) {
+          await t.pump(const Duration(milliseconds: 16));
+        }
+        t.view.viewInsets = const FakeViewPadding(bottom: 376);
+        await t.pump(const Duration(milliseconds: 16));
+        expect(t.takeException(), isNull, reason: '$framesコマ');
+        await t.pumpAndSettle();
+        expect(_together(t, '決まったことにする'), isTrue);
+        await _keyboard(t, 0);
+        await t.tap(find.text('やめる'));
+        await t.pumpAndSettle();
+      }
+    });
+
+    // 「使い方を探す」「タグで絞り込む」の作り。欄は、結果を送る面の上にある。
+    group('欄が、送る面の外にあるとき', () {
+      Future<void> search(WidgetTester t) async {
+        t.view.physicalSize = const Size(390, 844);
+        t.view.devicePixelRatio = 1;
+        addTearDown(t.view.reset);
+        await t.pumpWidget(
+          MaterialApp(
+            home: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (dialog) => HubAlertDialog(
+                    title: const Text('使い方を探す'),
+                    onClose: () => Navigator.pop(dialog),
+                    content: SizedBox(
+                      width: 420,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const TextField(key: _field, autofocus: true),
+                          Flexible(
+                            child: DialogScroll(
+                              child: Column(
+                                children: [
+                                  for (var i = 0; i < 60; i++)
+                                    Text('説明の$iつ目の行'),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(dialog),
+                        child: const Text('閉じる'),
+                      ),
+                    ],
+                  ),
+                ),
+                child: const Text('開く'),
+              ),
+            ),
+          ),
+        );
+        await t.tap(find.text('開く'));
+        await t.pumpAndSettle();
+        await _keyboard(t, 336);
+      }
+
+      testWidgets('探す言葉を書きながら横に回しても、欄が見える', (t) async {
+        await search(t);
+        for (final (size, keyboard) in const [
+          (Size(844, 390), 200.0),
+          (Size(800, 360), 200.0),
+        ]) {
+          await _turn(t, size, keyboard);
+          expect(_together(t, '使い方を探す'), isTrue);
+          expect(_line(t), _within(_area(t)), reason: '$size');
+          await _turn(t, const Size(390, 844), 336);
+        }
+      });
+
+      testWidgets('結果を下へ送って読んでいるときは、欄まで戻さない', (t) async {
+        await search(t);
+        await t.drag(find.byType(DialogScroll), const Offset(0, -500));
+        await t.pumpAndSettle();
+        final edge = _area(t).top;
+        final seen = [for (var i = 0; i < 60; i++) i]
+            .firstWhere((i) => t.getRect(find.text('説明の$iつ目の行')).top >= edge);
+        await _turn(t, const Size(844, 390), 200);
+        final area = _area(t);
+        expect(t.getRect(find.text('説明の$seenつ目の行')), _within(area.inflate(24)));
+      });
     });
   });
 

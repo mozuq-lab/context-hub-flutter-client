@@ -591,32 +591,41 @@ class _TagChooserState extends State<_TagChooser> {
       onClose: () => Navigator.pop(context),
       content: SizedBox(
         width: 420,
-        height: 420,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              widget.indexed
-                  ? 'メモ・AIの作業の記録の本文に書いた #タグ です。件数はすべての記録の数で、絞り込みはこの端末に読み込んだ記録から探します。'
-                  : 'この端末に読み込んだメモ・AIの作業の記録の本文に書いた #タグ です（件数も読み込んだ記録の数）。',
-              style: noteStyle(context),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              key: const Key('tag-chooser-filter'),
-              autofocus: true,
-              decoration: const InputDecoration(
-                hintText: 'タグの名前で絞り込む',
-                prefixIcon: Icon(Icons.tag),
-              ),
-              onChanged: (v) => setState(() => filter = v),
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: shown.isEmpty
-                  ? const Text('当てはまるタグはありません。')
-                  : ListView(
+        // 絞り込んで数が変わっても、面の大きさと欄の場所を変えない。題も本文と一緒に送る低い画面では、中身の高さのままにする
+        // （中に別の送る面があると、指を置いたところで、送れるものが変わる）。
+        child: LayoutBuilder(
+          builder: (context, box) => SizedBox(
+            height: box.hasBoundedHeight ? 420 : null,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  key: const Key('tag-chooser-filter'),
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    hintText: 'タグの名前で絞り込む',
+                    prefixIcon: Icon(Icons.tag),
+                  ),
+                  onChanged: (v) => setState(() => filter = v),
+                ),
+                const SizedBox(height: 8),
+                Flexible(
+                  child: DialogScroll(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        // 書き始めたら、当てはまるタグを、欄のすぐ下に出す。
+                        if (words.isEmpty) ...[
+                          Text(
+                            widget.indexed
+                                ? 'メモ・AIの作業の記録の本文に書いた #タグ です。件数はすべての記録の数で、絞り込みはこの端末に読み込んだ記録から探します。'
+                                : 'この端末に読み込んだメモ・AIの作業の記録の本文に書いた #タグ です（件数も読み込んだ記録の数）。',
+                            style: noteStyle(context),
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                        if (shown.isEmpty) const Text('当てはまるタグはありません。'),
                         for (final t in shown)
                           ListTile(
                             key: Key('tag-choice-${t.key}'),
@@ -627,8 +636,11 @@ class _TagChooserState extends State<_TagChooser> {
                           ),
                       ],
                     ),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
       actions: [
