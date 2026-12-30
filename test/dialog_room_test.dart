@@ -188,6 +188,17 @@ void main() {
     // 余裕があれば、長い題も上に残す。
     await _open(t, const Size(360, 844), title: _long, lines: 1);
     expect(t.getRect(find.text(_long)).bottom, lessThanOrEqualTo(_area(t).top));
+    // 文字が大きくて、題だけで面がいっぱいになるときは、高い画面でも一緒に送る。
+    await t.tap(find.text('やめる'));
+    await t.pumpAndSettle();
+    t.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    await _open(t, const Size(360, 1000), title: _long, lines: 1);
+    expect(t.takeException(), isNull);
+    expect(find.text('やめる').hitTestable(), findsOneWidget);
+    await t.ensureVisible(find.byKey(_field));
+    await t.pumpAndSettle();
+    expect(t.getRect(find.byKey(_field)), _within(_area(t)));
   });
 
   for (final (size, scale) in const [
@@ -274,22 +285,79 @@ void main() {
       await t.pumpAndSettle();
       final seen = top(t);
       expect(seen, greaterThan(10));
-      t.view.physicalSize = const Size(844, 390);
+      t.view.physicalSize = const Size(844, 380);
       await t.pumpAndSettle();
+      expect(t.getRect(find.text(_long)).top, lessThan(_area(t).top));
       expect(top(t), seen);
       t.view.physicalSize = const Size(390, 844);
       await t.pumpAndSettle();
       expect(top(t), seen);
     });
 
+    testWidgets('次の段に進んだときは、並べ方も替わっても、題から見せる', (t) async {
+      t.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      t.view.physicalSize = const Size(360, 800);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      var next = false;
+      late StateSetter update;
+      await t.pumpWidget(
+        MaterialApp(
+          home: StatefulBuilder(
+            builder: (_, set) {
+              update = set;
+              return HubAlertDialog(
+                title: Text(next ? _long : '分け方'),
+                step: next,
+                onClose: () {},
+                content: SizedBox(
+                  width: 520,
+                  child: DialogScroll(
+                    key: ValueKey(next),
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < 60; i++) Text('説明の$iつ目の行'),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      await t.drag(find.byType(DialogScroll), const Offset(0, -1500));
+      await t.pumpAndSettle();
+      expect(top(t), greaterThan(10));
+      update(() => next = true);
+      await t.pumpAndSettle();
+      expect(
+        t.getRect(find.text(_long)).top,
+        greaterThanOrEqualTo(_area(t).top),
+      );
+      // 段を進めた後は、また、見ていたところを保つ。
+      await t.drag(find.byType(AlertDialog), const Offset(0, -2500));
+      await t.pumpAndSettle();
+      final seen = top(t);
+      expect(seen, greaterThan(5));
+      t.view.physicalSize = const Size(900, 1000);
+      await t.pumpAndSettle();
+      expect(
+        t.getRect(find.text(_long)).bottom,
+        lessThanOrEqualTo(_area(t).top),
+      );
+      expect(top(t), seen);
+    });
+
     testWidgets('題まで見えていれば、題から見せる', (t) async {
-      await _open(t, const Size(844, 390), title: _long, lines: 60);
+      await _open(t, const Size(844, 380), title: _long, lines: 60);
       await t.drag(find.byType(AlertDialog), const Offset(0, -20));
       await t.pumpAndSettle();
       t.view.physicalSize = const Size(390, 844);
       await t.pumpAndSettle();
       expect(top(t), 0);
-      t.view.physicalSize = const Size(844, 390);
+      t.view.physicalSize = const Size(844, 380);
       await t.pumpAndSettle();
       expect(t.getRect(find.text(_long)), _within(_area(t)));
     });

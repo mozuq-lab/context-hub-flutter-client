@@ -255,12 +255,13 @@ extension HubNextCandidates on HubViewState {
     await c.whenIdle();
     if (!mounted) return false;
     final result = await c.requestActions(row.scope, texts, from: source);
-    if (!mounted) return false;
-    requestNotice(
-      context,
-      c,
-      result.last,
-      '「${clip(row.shown, 40)}」を、自分のやることにしました。Mac miniで処理されると一覧に反映されます。',
+    told.show(
+      (at) => requestNotice(
+        at,
+        c,
+        result.last,
+        '「${clip(row.shown, 40)}」を、自分のやることにしました。Mac miniで処理されると一覧に反映されます。',
+      ),
     );
     return result.last.saved;
   });

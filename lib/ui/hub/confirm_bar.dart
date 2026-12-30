@@ -53,12 +53,7 @@ extension HubConfirmBar on HubViewState {
   }) async {
     if (nextShifting || barSending(name)) return;
     final session = confirming,
-        held = nextMiddle.currentState?.hasFocus ?? false,
-        // 送っている間に設定を開いたときなど、この画面がなくなっても、結果を案内する。
-        root = Navigator.of(
-          context,
-          rootNavigator: true,
-        ).context;
+        held = nextMiddle.currentState?.hasFocus ?? false;
     if (ask != null && (!await ask() || !mounted)) return;
     if (!nextSending.add(name)) return;
     refresh(() {});
@@ -71,18 +66,17 @@ extension HubConfirmBar on HubViewState {
     if (sent == null) return;
     // 残りがなければ帯は次の描き直しでなくなるので、描き直してから出す（なくなった帯の分だけ、案内が浮いたままにならないように）。
     WidgetsBinding.instance
-      ..addPostFrameCallback((_) {
-        final at = mounted ? context : root;
-        if (at.mounted) {
-          bulkNotice(
+      ..addPostFrameCallback(
+        (_) => told.show(
+          (at) => bulkNotice(
             at,
             c,
             sent.result,
             sent.done,
             undoneEach: sent.undoneEach,
-          );
-        }
-      })
+          ),
+        ),
+      )
       ..ensureVisualUpdate();
   }
 }

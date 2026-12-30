@@ -45,7 +45,9 @@ void main() {
     // 保存を待つ間に画面を移ると、結果が黙って消える。画面の中では`told`、ほかでは[NoticeTarget]で知らせる。
     // （アプリの土台は、いつも残っている）
     final only = RegExp(
-      r'if \((?:context\.)?mounted\) \{?\s*(?:requestNotice|bulkNotice|notice)\(',
+      r'(?:if \((?:context\.)?mounted\) \{?|'
+      r'\);\s*if \(!(?:context\.)?mounted\) return[^;]*;)'
+      r'\s*(?:requestNotice|bulkNotice|notice)\(',
     );
     expect([
       for (final f in Directory('lib/ui').listSync(recursive: true))

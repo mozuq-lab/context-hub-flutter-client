@@ -42,7 +42,7 @@ extension HubProjectActions on HubViewState {
       told.say(
         result.saved
             ? 'AIの版に戻す依頼を保存しました。Mac miniで処理されると反映されます。'
-            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
+            : unsavedNotice,
       );
     } catch (e) {
       tellFailure(e);
@@ -257,7 +257,7 @@ extension HubProjectActions on HubViewState {
       told.say(
         result.saved
             ? '${['呼び名・キーワード', if (next.outcome != null) '「どうなったら終わりか」', if (next.notDoing != null) 'やらないこと'].join('・').replaceFirst(RegExp(r'^呼び名・キーワード$'), '呼び名とキーワード')}の変更を依頼しました。Mac miniで処理されると反映されます。'
-            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
+            : unsavedNotice,
       );
     } catch (e) {
       tellFailure(e);
@@ -271,7 +271,7 @@ extension HubProjectActions on HubViewState {
       told.say(
         result.saved
             ? '「$term」を候補にしないよう依頼しました。Mac miniで処理されると、どの端末でも出なくなります。'
-            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
+            : unsavedNotice,
       );
       return result.saved;
     } catch (e) {
@@ -304,9 +304,7 @@ extension HubProjectActions on HubViewState {
         intoHash,
       );
       told.say(
-        result.saved
-            ? '統合を依頼しました。Mac miniで処理されると反映されます。'
-            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
+        result.saved ? '統合を依頼しました。Mac miniで処理されると反映されます。' : unsavedNotice,
       );
     } catch (e) {
       tellFailure(e);
@@ -337,9 +335,7 @@ extension HubProjectActions on HubViewState {
         unmerge: true,
       );
       told.say(
-        result.saved
-            ? '統合の取り消しを依頼しました。Mac miniで処理されると反映されます。'
-            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
+        result.saved ? '統合の取り消しを依頼しました。Mac miniで処理されると反映されます。' : unsavedNotice,
       );
     } catch (e) {
       tellFailure(e);
@@ -364,7 +360,7 @@ extension HubProjectActions on HubViewState {
       told.say(
         result.saved
             ? '領域を依頼しました。Mac miniで処理されるとプロジェクト一覧に反映されます。'
-            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
+            : unsavedNotice,
       );
     } catch (e) {
       tellFailure(e);
@@ -386,7 +382,7 @@ extension HubProjectActions on HubViewState {
       told.say(
         result.saved
             ? '領域の一覧を依頼しました。Mac miniで処理されると、ほかの端末にも同じ一覧と並びが出ます。'
-            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
+            : unsavedNotice,
       );
       return result.saved;
     } catch (e) {

@@ -444,9 +444,9 @@ Widget closableTitle(Widget title, VoidCallback? onClose) => Builder(
 /// Flutter 標準の日付選択（showDatePicker）とライセンスの画面（showLicensePage）は作りを変えられないので、
 /// それぞれの「やめる」・戻るボタンのままにしている。
 ///
-/// 使える高さが足りないとき（横向きの電話でキーボードを出したときなど）は、題とボタンだけで面がいっぱいになり、書く欄が
-/// 見えなくなる。そのときは、題も本文と一緒に送り、外側の余白を詰める。それより少し高いだけのときも、題が2行に収まらなければ
-/// 同じにする（何をするかは題の終わりに書いてあるので、題は切らない）。
+/// 使える高さが足りないとき（横向きの電話でキーボードを出したときや、大きな文字で題が長いとき）は、題とボタンだけで面が
+/// いっぱいになり、書く欄が見えなくなる。そのときは、題も本文と一緒に送り、外側の余白を詰める（何をするかは題の終わりに
+/// 書いてあるので、長くても題は切らない）。
 class HubAlertDialog extends StatefulWidget {
   const HubAlertDialog({
     super.key,
@@ -464,8 +464,8 @@ class HubAlertDialog extends StatefulWidget {
   /// 同じ面の中で次の段へ進むとき（選んでから確かめるなど）の、いまの段。替わったら、題と本文の先頭から見せる。
   final Object? step;
 
-  /// 題を上に残したまま、書く欄も見せられる高さ。題が2行までのときと、もっと長いとき（文字が標準の大きさのとき）。
-  static const _room = 360.0, _longTitleRoom = 480.0;
+  /// 2行までの題を上に残したまま、書く欄も見せられる高さ（文字が標準の大きさのとき）。
+  static const _room = 360.0;
 
   @override
   State<HubAlertDialog> createState() => _HubAlertDialogState();
@@ -479,6 +479,9 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
   /// 題も本文と一緒に送っているか。
   bool _together = false;
 
+  /// 次の段へ進んだところか（前の段で見ていたところは、もう関係がない）。
+  bool _stepped = false;
+
   /// 送る本文。送らない短い本文（1つの文だけなど）ならnull。
   _DialogScrollState? _body;
 
@@ -488,7 +491,9 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
   @override
   void didUpdateWidget(HubAlertDialog old) {
     super.didUpdateWidget(old);
-    if (old.step != widget.step) _show(null);
+    if (old.step == widget.step) return;
+    _stepped = true;
+    _show(null);
   }
 
   /// いま本文を送っている面と、その面の中での本文の先頭。
@@ -521,17 +526,18 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
   /// 題も一緒に送る形と、題を上に残す形を替える。見ていたところは、そのままにする。
   void _arrange(bool together) {
     if (together == _together) return;
-    final at = _scroll, seen = at == null ? 0.0 : at.$1.pixels - at.$2;
+    final at = _stepped ? null : _scroll,
+        seen = at == null ? 0.0 : at.$1.pixels - at.$2;
     _together = together;
     // 送る面が別のものになるので、見えていた高さとは比べられない。低くなって替わったのなら、文字を入れている欄を見せる。
     _height = together && at != null ? double.infinity : null;
     if (seen > 0) _show(seen);
   }
 
-  /// 題が、2行に収まらないか。（題は、どのダイアログも文字だけ）
-  bool _longTitle(BuildContext context, EdgeInsets inset) {
+  /// 題の、3行目からの高さ（題は、どのダイアログも文字だけ）。
+  double _titleOver(BuildContext context, EdgeInsets inset) {
     final title = widget.title;
-    if (title is! Text || title.data == null) return false;
+    if (title is! Text || title.data == null) return 0;
     final theme = Theme.of(context),
         button = theme.materialTapTargetSize == MaterialTapTargetSize.padded
             ? 48
@@ -547,7 +553,6 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
           textDirection: Directionality.of(context),
           textScaler: MediaQuery.textScalerOf(context),
           locale: Localizations.maybeLocaleOf(context),
-          maxLines: 2,
         )..layout(
           maxWidth: math.max(
             0,
@@ -558,9 +563,12 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
                 button,
           ),
         );
-    final long = painter.didExceedMaxLines;
+    final over = painter
+        .computeLineMetrics()
+        .skip(2)
+        .fold(0.0, (sum, line) => sum + line.height);
     painter.dispose();
-    return long;
+    return over;
   }
 
   /// キーボードが出て本文が低くなったら、文字を入れている欄を、見えるところまで送る。
@@ -596,10 +604,9 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
             DialogTheme.of(context).insetPadding ??
             const EdgeInsets.symmetric(horizontal: 40, vertical: 24);
     _arrange(
-      height < HubAlertDialog._room * scale ||
-          height < HubAlertDialog._longTitleRoom * scale &&
-              _longTitle(context, inset),
+      height < HubAlertDialog._room * scale + _titleOver(context, inset),
     );
+    _stepped = false;
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: _keepField,
       child: AlertDialog(

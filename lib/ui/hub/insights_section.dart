@@ -322,12 +322,13 @@ extension HubInsights on HubViewState {
       ], secrets: repo.secretPolicy);
       if (!mounted || texts == null) return;
       final result = await c.requestActions(unassignedScope, texts);
-      if (!mounted) return;
-      requestNotice(
-        context,
-        c,
-        result.last,
-        '「${clip(texts.single, 40)}」を、やることにしました。',
+      told.show(
+        (at) => requestNotice(
+          at,
+          c,
+          result.last,
+          '「${clip(texts.single, 40)}」を、やることにしました。',
+        ),
       );
     } catch (e) {
       tellFailure(e);

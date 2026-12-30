@@ -11,6 +11,7 @@ import '../markdown_view.dart';
 import '../parts.dart';
 import '../people_view.dart';
 import '../save_checks.dart';
+import '../undo.dart' show unsavedNotice;
 import 'backlink_section.dart';
 import 'hub_common.dart';
 import 'agenda_section.dart';
@@ -232,7 +233,7 @@ extension HubPeople on HubViewState {
   ) async {
     try {
       final result = await send();
-      told.say(result.saved ? done : '保存できたか確かめられません。「反映待ち」で確かめてください。');
+      told.say(result.saved ? done : unsavedNotice);
     } catch (e) {
       tellFailure(e);
     }

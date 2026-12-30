@@ -861,13 +861,14 @@ extension HubItemActions on HubViewState {
         return;
       }
     }
-    if (!mounted) return;
-    requestNotice(
-      context,
-      c,
-      sent.last,
-      '「${clip(item.shown, 40)}」は、まだ片付いていないことにしました。',
-      also: sent.sublist(0, sent.length - 1),
+    told.show(
+      (at) => requestNotice(
+        at,
+        c,
+        sent.last,
+        '「${clip(item.shown, 40)}」は、まだ片付いていないことにしました。',
+        also: sent.sublist(0, sent.length - 1),
+      ),
     );
   }
 
