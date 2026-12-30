@@ -77,7 +77,6 @@ final guideNeeds = <String, bool Function(IntakeFeatures)>{
   'areas': (f) => f.areas,
   'ask': (f) => f.ask,
   'blocks': (f) => f.blocks,
-  'candidateDeclines': (f) => f.candidateDeclines,
   'concerns': (f) => f.concerns,
   'contexts': (f) => f.contexts,
   'continues': (f) => f.continues,
