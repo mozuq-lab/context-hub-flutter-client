@@ -93,7 +93,7 @@ extension _CaptureSplit on _CaptureDialogState {
         if (!last.saved) break;
         _splitSaved++;
       }
-      if (last!.saved) await _finish();
+      if (last!.saved) await _finish(last);
       if (!mounted) return;
       _update(() {
         result = last;

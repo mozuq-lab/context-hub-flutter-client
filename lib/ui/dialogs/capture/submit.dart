@@ -25,7 +25,7 @@ extension _CaptureSubmit on _CaptureDialogState {
 
   Future<void> _settled(CaptureResult r) async {
     if (r.saved) {
-      await _finish();
+      await _finish(r);
     } else {
       await _persist();
     }
@@ -168,7 +168,7 @@ extension _CaptureSubmit on _CaptureDialogState {
             operation = const Uuid().v4();
           }
         });
-        if (state == null) await _persist();
+        if (state == null) await _release();
       }
     } finally {
       if (mounted) {
@@ -240,19 +240,14 @@ extension _CaptureSubmit on _CaptureDialogState {
         _info = _CaptureSplit._chooseAgain;
       }
       _rest = null;
+      // 書きかけを残さない設定で戻した操作には、文がない。初めの文があれば、そこから書く。
+      if (text.text.isEmpty) text.text = _seedText;
       operation = const Uuid().v4();
       locked = false;
       result = null;
       error = null;
       _confirmedOnce = false;
     });
-    // 残してある書きかけから、破棄した操作IDを外す（次に開いたときに、確認へ戻さない）。
-    final key = _draftKey;
-    if (key == null || _finished) return;
-    if (_keepDrafts) {
-      await _persist();
-    } else {
-      await _drafts.remove(key);
-    }
+    await _release();
   }
 }

@@ -41,9 +41,10 @@ part 'capture/submit.dart';
 part 'capture/tags.dart';
 part 'capture/templates.dart';
 
-/// メモを書く画面を開く。[onGuided]（AIと考える）と[onAction]（次の一手を足す）を渡すと、そちらへ移る入口も出す。
+/// メモを書く画面を開く。書いたものを残らず保存できたら、その結果を返す（話ごとに分けて送ったときは、最後の1件）。
+/// [onGuided]（AIと考える）と[onAction]（次の一手を足す）を渡すと、そちらへ移る入口も出す。
 /// 移ったときは、この画面を閉じてから開く（書きかけは、いつもの閉じ方と同じく端末に残る）。
-Future<void> showCapture(
+Future<CaptureResult?> showCapture(
   BuildContext context,
   HubController c, {
   GitDraft? draft,
@@ -57,10 +58,11 @@ Future<void> showCapture(
   VoidCallback? onAction,
 }) async {
   if (c.composing) {
-    return;
+    return null;
   }
   c.composing = true;
   VoidCallback? next;
+  CaptureResult? saved;
   try {
     next = await showDialog<VoidCallback>(
       context: context,
@@ -76,12 +78,14 @@ Future<void> showCapture(
         onNavigate: onNavigate,
         onGuided: onGuided,
         onAction: onAction,
+        onSaved: (result) => saved = result,
       ),
     );
   } finally {
     c.composing = false;
   }
   next?.call();
+  return saved;
 }
 
 /// 項目についてのメモを書く対象の項目。[scope]は置き場（プロジェクトIDかプロジェクト未定）。
@@ -115,8 +119,12 @@ class CaptureDialog extends StatefulWidget {
     this.onNavigate,
     this.onGuided,
     this.onAction,
+    this.onSaved,
   });
   final HubController controller;
+
+  /// 書いたものを残らず保存できたときに、その結果を渡す。
+  final ValueChanged<CaptureResult>? onSaved;
 
   /// ほかの書き方へ移る操作。nullなら入口を出さない。
   final VoidCallback? onGuided, onAction;
@@ -139,7 +147,8 @@ class CaptureDialog extends StatefulWidget {
   /// 項目についてのメモを書くときの、選んだ項目。種類はメモ、保存先のプロジェクトは項目の置き場に固定する。
   final AboutItemTarget? about;
 
-  /// 書き直す、受け付けられなかったメモ。本文・プロジェクト・日付・資料の名前を初期値にする（前の依頼は、呼び出し側が片付ける）。
+  /// 書き直す、受け付けられなかったメモ。本文・プロジェクト・日付・資料の名前を初期値にする（前の依頼は、呼び出し側が片付ける。
+  /// 片付くまでは、保存できた後も書きかけを残し、もう一度開いたときに、送ってあると示す）。
   final RefusedMemo? refused;
   @override
   State<CaptureDialog> createState() => _CaptureDialogState();
@@ -172,6 +181,12 @@ class _CaptureDialogState extends State<CaptureDialog> {
 
   /// 戻した書きかけで選んでいたファイルの名前（ファイルは戻せないため、選び直してもらう）。
   String? _lostAttachment;
+
+  /// 書き直すメモか、戻した書きかけで選んでいた、いまは選べない日付。
+  String? _lostDate;
+
+  /// 前に開いたときに、もう保存してあった書き直し。
+  bool _sentBefore = false;
 
   /// 話ごとに分けて保存している途中の、まだ保存していない残りの話と、保存した件数。
   String? _rest;
@@ -258,7 +273,7 @@ class _CaptureDialogState extends State<CaptureDialog> {
       final resolved = repo.resolveProject(id);
       if (repo.projects[resolved]?.merged == false) project = resolved;
     }
-    happenedOn = null;
+    happenedOn = _lostDate = null;
     reference = research != null && _canReference;
     referenceTitle.text = research != null && reference
         ? clip(
@@ -269,9 +284,10 @@ class _CaptureDialogState extends State<CaptureDialog> {
     attachment = null;
     _lostAttachment = null;
     if (widget.refused case final refused?) {
-      if (_canBackdate &&
-          validHappenedOn(refused.happenedOn, maxDays: _maxBackdateDays)) {
-        happenedOn = refused.happenedOn;
+      if (_canBackdate) {
+        validHappenedOn(refused.happenedOn, maxDays: _maxBackdateDays)
+            ? happenedOn = refused.happenedOn
+            : _lostDate = refused.happenedOn;
       }
       reference = _canReference && refused.reference;
       referenceTitle.text = reference ? refused.referenceTitle ?? '' : '';

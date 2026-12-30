@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../core/confirm_list.dart';
 import '../../core/today.dart' show TodayFocus;
+import '../../storage/capture_service.dart' show CaptureResult;
 import 'quick_add.dart';
 
 /// 画面を作り直しても残しておくもの（設定を開いた・Vaultを切り替えたとき）。
@@ -240,6 +241,11 @@ class ConfirmSession {
     }
   }
 }
+
+/// メモを書く画面で答えたとき、送る操作が返すもの。[memo]は、書いたメモを保存した結果（保存せずに閉じたらnull）。
+///
+/// 書いている間に開いた記録で、「また読む日」などの別の依頼も保存できる。答えとして残し、取り消せるのは、このメモだけにする。
+typedef MemoSent = ({CaptureResult? memo});
 
 /// 「今回の答え」の1件。[requests]は送った依頼のID（取り消せるかは、いまの反映の様子から引く）。
 class ConfirmAnswer {

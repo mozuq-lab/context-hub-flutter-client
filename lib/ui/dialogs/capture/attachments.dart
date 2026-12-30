@@ -87,11 +87,13 @@ extension _CaptureAttachments on _CaptureDialogState {
             'ファイルはMac miniのVault（05_files）に置き、資料棚から開けます。中身はAIへ渡さず、AIが読むのはメモの本文だけです。何のファイルかを本文に書いておくと探しやすくなります（空ならファイル名を本文にします）。',
             key: const Key('capture-attachment-note'),
           )
-        else if (_lostAttachment case final name?)
+        else if (_lostAttachment case final name? when !locked)
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: NoticeBox(
-              '書きかけで選んでいたファイル（$name）は戻せません。添える場合は選び直してください。',
+              name == widget.refused?.fileName
+                  ? '前の依頼に添えたファイル（$name）は、引き継げません。添える場合は選び直してください。選び直さずに送ると、前の依頼は、ファイルと一緒に残ります。'
+                  : '書きかけで選んでいたファイル（$name）は戻せません。添える場合は選び直してください。',
               key: const Key('capture-attachment-lost'),
             ),
           ),

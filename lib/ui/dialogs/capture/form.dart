@@ -243,6 +243,8 @@ extension _CaptureForm on _CaptureDialogState {
         child: NoticeBox(
           !result!.saved
               ? '${uncertainSaveText(result!)}${_rest == null ? '' : ' まだ保存していない残りの話は、確認した後に入力欄へ戻します。${_keepDrafts ? '' : '書きかけを残さない設定なので、フォームを閉じると残りの話は失われます。'}'}'
+              : _sentBefore
+              ? 'このメモは、もう書き直して、この端末に保存してあります。閉じると、受け付けられなかった前の依頼を片付けます。'
               : _splitSaved > 1
               ? '$_splitSaved件のメモに分けて、この端末に保存しました'
               : 'この端末に保存しました',
