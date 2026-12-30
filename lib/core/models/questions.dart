@@ -37,6 +37,9 @@ class ItemQuestion {
 
   /// 質問したAIのツール名（分かるときだけ）。
   final String? by;
+
+  /// [by]の見せ方。
+  String? get asker => by == null ? null : agentLabel(by!);
   final String? answer, answeredOn;
 
   bool get open => state == 'open';

@@ -19,7 +19,7 @@ import 'concern_section.dart';
 import 'decisions_section.dart';
 import 'flow_section.dart';
 import 'goal_section.dart';
-import 'home_page.dart';
+import 'projects_page.dart';
 import 'backlink_section.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
@@ -48,20 +48,20 @@ extension HubProjectPage on HubViewState {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                '現状の更新が止まっています',
+                'まとめの更新が止まっています',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 6),
               Text(
-                '現状の自動で作られる部分が手で書き換えられているため、${timeLabel(project.generatedAt)}の生成から更新されていません。'
-                '下の内容は止まった時点のものです${conflict.count > 1 ? '（新しい版の退避${conflict.count}件）' : ''}。',
+                '自動で作られる部分が手で書き換えられているため、${timeLabel(project.generatedAt)}から更新されていません。'
+                '下の内容は、止まったときのものです${conflict.count > 1 ? '（作り直した版が${conflict.count}件、別に残してあります）' : ''}。',
                 style: const TextStyle(fontSize: 13, height: 1.6),
               ),
               const SizedBox(height: 10),
               Text(
                 lines.isEmpty
                     ? '手で変えた行は見つかりませんでした（行の削除や並べ替えだけの可能性があります）。'
-                    : '手で変えた行${conflict.comparedWithGenerated ? '' : '（最新の生成版との違い。生成側の変化も含みます）'}:',
+                    : '手で変えた行${conflict.comparedWithGenerated ? '' : '（最新のAIの版との違いです。AIの側で変わったところも含みます）'}:',
                 style: Theme.of(context).textTheme.labelLarge
                     ?.copyWith(fontSize: 13),
               ),
@@ -80,7 +80,7 @@ extension HubProjectPage on HubViewState {
                 ),
               const SizedBox(height: 12),
               if (requested)
-                const NoticeBox('生成版に戻す依頼を送りました。Mac miniで処理されると最新の現状が表示されます。')
+                const NoticeBox('AIの版に戻す依頼を送りました。Mac miniで処理されると、最新のまとめに替わります。')
               else
                 OutlinedButton.icon(
                   key: const Key('conflict-resolve'),
@@ -88,7 +88,7 @@ extension HubProjectPage on HubViewState {
                       ? null
                       : () => resolveConflict(project, conflict),
                   icon: const Icon(Icons.restore, size: 18),
-                  label: const Text('生成版に戻す'),
+                  label: const Text('AIの版に戻す'),
                 ),
             ],
           ),
@@ -112,7 +112,7 @@ extension HubProjectPage on HubViewState {
             style: Theme.of(context).textTheme.labelLarge,
           ),
           subtitle: Text(
-            '本人が決めた範囲の外です。AIはこれに当たる次の一手を出しません。',
+            '自分で決めた、範囲の外です。AIはこれに当たる次の一手を出しません。',
             style: noteStyle(context),
           ),
           childrenPadding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
@@ -149,7 +149,7 @@ extension HubProjectPage on HubViewState {
             key: const Key('project-outcome-edit'),
             onPressed: editable ? () => changeDefinition(project) : null,
             icon: const Icon(Icons.edit_outlined, size: 16),
-            label: Text(lines.isEmpty ? '望む結果を書く' : '望む結果を直す'),
+            label: Text(lines.isEmpty ? '「どうなったら終わりか」を書く' : '「どうなったら終わりか」を直す'),
           )
         : null;
     // 書いていないときは1行だけにし、画面の先頭を大きく押し下げない。
@@ -162,7 +162,7 @@ extension HubProjectPage on HubViewState {
           spacing: 4,
           children: [
             Text(
-              '望む結果（何をもって完了か）: 未記入',
+              'どうなったら終わりか: 未記入',
               key: const Key('project-outcome-empty'),
               style: inlineLabelStyle(context),
             ),
@@ -181,7 +181,7 @@ extension HubProjectPage on HubViewState {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '望む結果（何をもって完了か）',
+                'どうなったら終わりか',
                 style: Theme.of(context).textTheme.labelLarge,
               ),
               const SizedBox(height: 4),
@@ -293,7 +293,7 @@ extension HubProjectPage on HubViewState {
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: NoticeBox(
-            '最終根拠から$projectStaleDays日を超えて新しい入力がなく、その間に定例の完了もありません。再開するか、休止・完了にするかを判断してください。${project.outcomeLines.isEmpty ? '' : '\n望む結果: ${project.outcomeLines.join(' / ')}'}',
+            '$projectStaleDays日を超えて新しいメモがなく、その間に繰り返しの完了もありません。続けるか、休みにするか、終わりにするかを決めてください。${project.outcomeLines.isEmpty ? '' : '\nどうなったら終わりか: ${project.outcomeLines.join(' / ')}'}',
             key: const Key('project-stale'),
           ),
         ),
@@ -379,7 +379,7 @@ extension HubProjectPage on HubViewState {
         const Padding(
           padding: EdgeInsets.only(bottom: 10),
           child: NoticeBox(
-            '呼び名とキーワード（または望む結果・領域）の変更を依頼済みです。Mac miniで処理されると反映されます。',
+            '呼び名とキーワード（または「どうなったら終わりか」・領域）の変更を依頼済みです。Mac miniで処理されると反映されます。',
             key: Key('project-definition-requested'),
           ),
         ),
@@ -421,7 +421,7 @@ extension HubProjectPage on HubViewState {
             [
               '前回見てから: 新しい項目${changes.added.length}件・外れた項目${changes.removed.length}件',
               for (final item in changes.removed.take(5))
-                '外れた（${sectionLabels[item.section] ?? item.section}）: ${item.text.isEmpty ? '（本文は記録していません）' : item.text}',
+                '外れた（${sectionLabels[item.section] ?? item.section}）: ${item.text.isEmpty ? '（本文は記録していません）' : item.shown}',
               if (changes.removed.length > 5)
                 'ほか${changes.removed.length - 5}件',
             ].join('\n'),
@@ -473,7 +473,7 @@ extension HubProjectPage on HubViewState {
                 ? null
                 : () => showGuided(context, c, project: project.id),
             icon: const Icon(Icons.checklist, size: 18),
-            label: const Text('質問に答える'),
+            label: const Text('AIと考える'),
           ),
           OutlinedButton.icon(
             key: const Key('copy-context'),
@@ -485,7 +485,7 @@ extension HubProjectPage on HubViewState {
                       final text = await c.context(project.id);
                       await Clipboard.setData(ClipboardData(text: text));
                       if (mounted) {
-                        notice(context, '別のAIに渡す文章をコピーしました');
+                        notice(context, 'AIに渡す文章をコピーしました');
                       }
                     } catch (e) {
                       if (mounted) {
@@ -507,7 +507,7 @@ extension HubProjectPage on HubViewState {
                 key: const Key('project-status'),
                 enabled: editable,
                 value: () => changeStatus(project),
-                child: const Text('状態を変える（休止・完了など）'),
+                child: const Text('状態を変える（休み・完了など）'),
               ),
               PopupMenuItem(
                 key: const Key('project-definition'),
@@ -516,7 +516,7 @@ extension HubProjectPage on HubViewState {
                 child: Text(
                   repo.intakeFeatures.projectOutcome == null
                       ? '呼び名とキーワードを変える'
-                      : '呼び名・キーワード・望む結果を変える',
+                      : '呼び名・キーワード・「どうなったら終わりか」を変える',
                 ),
               ),
               // 手で書いた統合先が見つからない・循環している定義は、直すまで統合を依頼できない（本体が断る）。
@@ -528,7 +528,7 @@ extension HubProjectPage on HubViewState {
                   value: () => mergeProject(project),
                   child: const Text('ほかのプロジェクトへ統合'),
                 ),
-              // 期間のある目標を置き、このプロジェクトを結ぶ（ほかの目標に結ぶのはホームの目標の「…」から）。
+              // 期間のある目標を置き、このプロジェクトを結ぶ（ほかの目標に結ぶのは、「プロジェクト」の目標の「…」から）。
               if (repo.intakeFeatures.goals &&
                   !project.merged &&
                   project.lifecycle == 'active')
@@ -558,8 +558,8 @@ extension HubProjectPage on HubViewState {
       for (final section in [
         ('current', '現在地'),
         ('next', '次の一手'),
-        ('open', '未解決'),
-        ('proposals', '提案'),
+        ('open', 'まだ決めていないこと'),
+        ('proposals', 'やることの候補'),
       ]) ...[
         sectionHeading(
           section.$2,
@@ -577,7 +577,7 @@ extension HubProjectPage on HubViewState {
                     ? null
                     : () => addAction(project: project),
                 icon: const Icon(Icons.add, size: 18),
-                label: const Text('次の一手を追加'),
+                label: const Text('次の一手を足す'),
               ),
             // 作業要約を待たずに、今どうなっているかを自分の言葉で書く。
             if (section.$1 == 'current' &&
@@ -606,7 +606,7 @@ extension HubProjectPage on HubViewState {
                     ? null
                     : () => addAction(project: project, question: true),
                 icon: const Icon(Icons.add, size: 18),
-                label: const Text('決めたいことを追加'),
+                label: const Text('決めたいことを足す'),
               ),
           ],
         ),
@@ -629,7 +629,10 @@ extension HubProjectPage on HubViewState {
               (section.$1 != 'open' || project.pendingQuestions.isEmpty))
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 14),
-              child: Text('まだAIが読み取っていません。', style: theme.textTheme.bodySmall),
+              child: Text(
+                project.generatedAt == null ? 'まだAIが読み取っていません。' : 'いまは、ありません。',
+                style: theme.textTheme.bodySmall,
+              ),
             ),
           // 本人が書いた現在地は、NOWと同じ位置（書いた日と作業要約の日の新しいほうが上）に1つにまとめて示す。
           for (final (i, entry) in project.sections[section.$1]!.indexed)
@@ -651,7 +654,7 @@ extension HubProjectPage on HubViewState {
       // 本人が記録から残した抜き書き。
       ...excerptsSection(project),
       if (project.resolvedItems.isNotEmpty) ...[
-        sectionHeading('解決済み・完了（本人報告）'),
+        sectionHeading('片付けたこと'),
         Card(
           key: const Key('resolved-items'),
           child: Padding(
@@ -664,7 +667,7 @@ extension HubProjectPage on HubViewState {
                     children: [
                       Expanded(
                         child: Text(
-                          '${item.section == 'next' ? '完了' : '解決'}: ${item.display}（${timeLabel(item.resolvedAt)}）',
+                          '${item.section == 'next' ? '完了' : '決まった'}: ${item.shown}（${timeLabel(item.resolvedAt)}）',
                         ),
                       ),
                       repo.itemRequestIdFor(item.key) != null
@@ -677,7 +680,7 @@ extension HubProjectPage on HubViewState {
                               onPressed: busy
                                   ? null
                                   : () => reportItem(project, item, 'reopen'),
-                              child: const Text('未解決に戻す'),
+                              child: const Text('元に戻す'),
                             ),
                     ],
                   ),
@@ -688,8 +691,8 @@ extension HubProjectPage on HubViewState {
       ],
       if (project.excludedItems.isNotEmpty) ...[
         sectionHeading(
-          '誤りとして外した項目（本人報告）',
-          note: '完了・解決には数えません。理由と一言は、次からのAI読み取りでAIへ渡します。',
+          '外したこと',
+          note: '「もうやらない」「決めなくてよい」や、AIの読み違いで外したものです。「片付けたこと」とは分けて並べます。理由と一言は、次からの読み取りでAIへ渡します。',
         ),
         Card(
           key: const Key('excluded-items'),
@@ -703,7 +706,7 @@ extension HubProjectPage on HubViewState {
                     children: [
                       Expanded(
                         child: Text(
-                          '${item.section == 'next' ? '次の一手' : '未解決'}: ${item.display}\n理由: ${exclusionReasonText(item.exclusionReason, item.exclusionLine)}${item.exclusionNote == null ? '' : '（${item.exclusionNote}）'}（${timeLabel(item.resolvedAt)}）',
+                          '${item.section == 'next' ? '次の一手' : 'まだ決めていないこと'}: ${item.shown}\n理由: ${exclusionReasonText(item.exclusionReason, item.exclusionLine)}${item.exclusionNote == null ? '' : '（${item.exclusionNote}）'}（${timeLabel(item.resolvedAt)}）',
                         ),
                       ),
                       repo.itemRequestIdFor(item.key) != null
@@ -716,7 +719,7 @@ extension HubProjectPage on HubViewState {
                               onPressed: busy
                                   ? null
                                   : () => reportItem(project, item, 'reopen'),
-                              child: const Text('未解決に戻す'),
+                              child: const Text('元に戻す'),
                             ),
                     ],
                   ),
@@ -727,8 +730,8 @@ extension HubProjectPage on HubViewState {
       ],
       if (project.drafts.isNotEmpty) ...[
         sectionHeading(
-          '作業記録の下書き',
-          note: '設定したリポジトリのコミット件名から作った下書きです。本文を確かめて直し、メモとして保存するか、見送ってください。',
+          'コミット履歴の下書き',
+          note: '設定したリポジトリのコミット件名から作った下書きです。文を直してメモとして保存するか、「送らない」で片付けてください。',
         ),
         for (final draft in project.drafts)
           Card(
@@ -766,7 +769,7 @@ extension HubProjectPage on HubViewState {
                         TextButton(
                           key: Key('draft-dismiss-${draft.id}'),
                           onPressed: busy ? null : () => dismissDraft(draft),
-                          child: const Text('見送る'),
+                          child: const Text('送らない'),
                         ),
                       ],
                     ),

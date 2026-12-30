@@ -68,7 +68,7 @@ class _StepsDialogState extends State<StepsDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(widget.item.display, style: const TextStyle(fontSize: 13)),
+              Text(widget.item.shown, style: const TextStyle(fontSize: 13)),
               const SizedBox(height: 12),
               TextField(
                 key: const Key('steps-input'),

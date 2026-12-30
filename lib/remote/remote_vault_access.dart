@@ -617,7 +617,7 @@ class RemoteVaultAccess extends NativeVaultAccess implements RemoteVault {
     final session = await _open(location);
     if (session.unsent[requestId] case final unsent?) {
       if (unsent.withdrawing) {
-        throw StateError('取り下げたかを、Mac miniにまだ確かめられていません。');
+        throw StateError('取り消せたかを、Mac miniにまだ確かめられていません。');
       }
       return unsent.raw ?? (throw StateError('端末に残した依頼を読めません。'));
     }
@@ -640,6 +640,10 @@ class RemoteVaultAccess extends NativeVaultAccess implements RemoteVault {
     if (_session case final session?) await _sendSoon(session);
   }
 
+  /// 裏で送っている依頼と、並んでいる処理が終わるまで待つ。
+  @visibleForTesting
+  Future<void> idle() => _serial(() async {});
+
   // ---- 取り下げる ----
   @override
   Future<String> withdrawRequest(
@@ -649,7 +653,7 @@ class RemoteVaultAccess extends NativeVaultAccess implements RemoteVault {
   ) async {
     if (!_requestId.hasMatch(requestId) ||
         !RegExp(r'^[a-f0-9]{64}$').hasMatch(expectedSha256)) {
-      throw const FormatException('取り下げる依頼を確かめられません。');
+      throw const FormatException('取り消す依頼を確かめられません。');
     }
     final path = 'Input/$requestId.md', files = await _files;
     if (_isSample(location)) {

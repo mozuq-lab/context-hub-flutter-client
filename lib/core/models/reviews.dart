@@ -206,7 +206,7 @@ const insightSectionLabels = {
   'connections': 'つながり',
   'shifts': '考えの変化',
   'stalled': '止まっている意図',
-  'actions': '次の一手の提案',
+  'actions': 'やることの候補',
   'questions': '問い',
 };
 
@@ -246,6 +246,11 @@ class SomedayEntry {
   /// 項目は本文（[label]を除く）、プロジェクトは名前、アイデアは要約。
   final String title;
   final String? since, reviewed;
+
+  /// 画面に出す文。項目では、区分の語（「本人が追加: 」など）を付けず、強調やリンクの印と改行を除く（[NowItemRef.shown]と同じ）。
+  String get shown => kind == 'item'
+      ? plainInline(title.replaceAll(RegExp(r'[\r\n]+'), ' '))
+      : title;
 
   /// 項目の置き場（プロジェクトIDか、プロジェクト未定の`_unassigned`）と欄（next・open）、行頭の区分。
   final String? scope, section;
@@ -459,11 +464,11 @@ const weeklySteps = [
 /// 週次レビューの段の名前。
 const weeklyStepLabels = {
   'insights': '今週の気づき',
-  'inbox': '確認待ち',
+  'inbox': '候補',
   'unassigned': 'プロジェクト未定',
   'projects': '進行中のプロジェクト',
-  'stale': '停滞',
-  'waiting': '連絡待ち',
+  'stale': '止まっている',
+  'waiting': '返事待ち',
   'dates': '期日',
   'someday': 'いつかやる',
   'finish': '見直した',

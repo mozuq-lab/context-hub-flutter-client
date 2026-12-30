@@ -15,6 +15,7 @@ import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
 import 'recurring_ask_preferences_test.dart' show openMore;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 
 const plan = ['医療費の領収書を集める', 'ふるさと納税の受領証を探す', '提出する'];
 
@@ -354,7 +355,7 @@ void main() {
       expect(correcting.failedAttemptsFor(item.inputId), 1);
       expect(correcting.organizeRetryable(item.inputId), isFalse);
       final request = asked.intake.firstWhere((i) => i.id == retry.requestId);
-      expect(request.title, startsWith('整理のやり直しの依頼'));
+      expect(request.title, startsWith('もう一度読んでもらう依頼: '));
       expect(request.state, 'waiting');
       final retried = HubRepository(
         fixture(
@@ -366,14 +367,14 @@ void main() {
       expect(retried.organizeRetryRequestIdFor(item.inputId), isNull);
       expect(
         retried.intake.firstWhere((i) => i.id == retry.requestId).detail,
-        'やり直した整理が終わりました。',
+        'AIが、もう一度読み終えました。',
       );
     } finally {
       await access.directory.delete(recursive: true);
     }
   });
 
-  test('やり直しを本体が記録した後は、次の整理を待っていると示し、重ねて頼まない', () async {
+  test('もう一度読む依頼を本体が受け取った後は、次に動くのを待っていると示し、重ねて頼まない', () async {
     final access = MemoryUIAccess();
     await access.init();
     final item = HubRepository(
@@ -514,7 +515,7 @@ void main() {
     expect(find.byKey(Key('steps-$short')), findsNothing);
   });
 
-  testWidgets('プロジェクトに領域を付け、ホームで領域ごとにまとめて絞り込める', (tester) async {
+  testWidgets('プロジェクトに領域を付け、プロジェクトの一覧で領域ごとにまとめて絞り込める', (tester) async {
     tester.view.physicalSize = const Size(1280, 1000);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -531,7 +532,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    // 領域を付けたプロジェクトがあれば、ホームは領域ごとにまとめ、領域なしは最後にする。
+    // 領域を付けたプロジェクトがあれば、一覧は領域ごとにまとめ、領域なしは最後にする。
+    await openPage(tester, 'projects');
     expect(find.byKey(const Key('area-heading-家')), findsOneWidget);
     expect(find.byKey(const Key('area-heading-$noAreaLabel')), findsOneWidget);
     expect(
@@ -542,11 +544,8 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('area-filter-家')));
     await tester.pumpAndSettle();
-    Finder card(String id) => find.byWidgetPredicate(
-      (w) => w is InkWell && w.key == Key('project-$id'),
-    );
-    expect(card('garden'), findsOneWidget);
-    expect(card(projectId), findsNothing);
+    expect(find.byKey(const Key('all-project-garden')), findsOneWidget);
+    expect(find.byKey(const Key('all-project-$projectId')), findsNothing);
     await tester.tap(find.byKey(const Key('area-filter-all')));
     await tester.pumpAndSettle();
 

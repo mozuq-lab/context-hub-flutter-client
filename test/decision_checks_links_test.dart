@@ -40,7 +40,7 @@ void main() {
       expect(validDecisionCheckNote(bad, 200), isFalse, reason: bad);
     }
     expect(decidedText('直接渡す', '配布方法'), '「直接渡す」にした');
-    expect(decidedText(null, '配布方法'), '「配布方法」を解決にした');
+    expect(decidedText(null, '配布方法'), '「配布方法」を決めた');
   });
 
   test('解決に答え合わせの日を付け、答える依頼を本体が受理し、ホーム・詳細の経緯・前の答え合わせに出る', () async {
@@ -96,7 +96,7 @@ void main() {
         (due.scope, due.itemKey, due.record.checkOn, due.resolvedOn),
         (projectId, item.key, checkOn, today),
       );
-      expect(due.decided(), '「${item.text}」を解決にした');
+      expect(due.decided(), '「${item.text}」を決めた');
       final done = synced.projects[projectId]!.nowItems.firstWhere(
         (i) => i.key == item.key,
       );

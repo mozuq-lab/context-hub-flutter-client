@@ -167,7 +167,7 @@ extension HubMetricsExcerpts on HubViewState {
           context,
           result.saved
               ? '数字の依頼を保存しました。Mac miniで処理されると反映されます。'
-              : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
         );
       }
     } catch (e) {
@@ -213,7 +213,7 @@ extension HubMetricsExcerpts on HubViewState {
         notice(
           context,
           !result.saved
-              ? '保存結果を確認できません。保存と反映から同じ操作を確認してください。'
+              ? '保存できたか確かめられません。「反映待ち」で確かめてください。'
               : input.value == null
               ? '${input.on}の値を取り消す依頼を保存しました。Mac miniで処理されると反映されます。'
               : '${s.metric.name}の値（${input.on}）の依頼を保存しました。Mac miniで処理されると反映されます。',
@@ -233,7 +233,7 @@ extension HubMetricsExcerpts on HubViewState {
     return [
       sectionHeading(
         '抜き書き（${entries.length}件）',
-        note: '本人が記録から残した文です。AIの整理とNOWには使いません。',
+        note: '自分で記録から残した文です。AIの読み取りにも、AIに渡す文章にも使いません。',
       ),
       Card(
         key: const Key('project-excerpts'),
@@ -288,7 +288,7 @@ extension HubMetricsExcerpts on HubViewState {
                 ),
               if (entries.length > shown)
                 Text(
-                  'ほか${entries.length - shown}件（REFERENCES.mdと`ctx excerpt list`で見られます）',
+                  'ほか${entries.length - shown}件（REFERENCES.mdと、Mac miniの「ctx excerpt list」で見られます）',
                   style: noteStyle(context),
                 ),
             ],

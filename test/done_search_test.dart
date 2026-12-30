@@ -11,6 +11,7 @@ import 'blocks_day_close_withdraw_test.dart' show openKey, withResolved;
 import 'day_view_test.dart' show withDays;
 import 'fixtures.dart';
 import 'item_detail_test.dart' show itemRecord;
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show projectId;
 
@@ -149,12 +150,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-search')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'search');
     await tester.enterText(find.byKey(const Key('search-query')), '相手が印刷');
     await tester.pumpAndSettle();
-    expect(find.text('1件（片付けた項目 1件を含む）'), findsOneWidget);
-    expect(find.text('片付けた項目（1件）'), findsOneWidget);
+    expect(find.text('1件（片付けたこと 1件を含む）'), findsOneWidget);
+    expect(find.text('片付けたこと（1件）'), findsOneWidget);
     expect(find.textContaining('「PDFで出す」にした（理由: 相手が印刷する）'), findsOneWidget);
     await tester.tap(find.byKey(const Key('search-kind-done')));
     await tester.pumpAndSettle();
@@ -162,6 +162,6 @@ void main() {
     await tester.tap(find.byKey(const Key('search-done-0')));
     await tester.pumpAndSettle();
     expect(find.textContaining('Discord実機接続は承認後に確認する。'), findsWidgets);
-    expect(find.textContaining('解決にした：「PDFで出す」にした'), findsOneWidget);
+    expect(find.textContaining('決まった：「PDFで出す」にした'), findsOneWidget);
   });
 }

@@ -5,7 +5,7 @@ import 'dart:math' as math;
 ///
 /// 本体（packages/core/src/secrets.ts）と同じ規則で、同じ結果になることを
 /// 本体の試験データ（test/fixtures/secret-cases.json）で確かめる。
-/// アプリでは、保存の前に知らせることと、「選んで深掘り」でClaude APIへ送る内容を伏せることに使う。
+/// アプリでは、保存の前に知らせることと、「AIと考える」でClaude APIへ送る内容を伏せることに使う。
 class SecretRule {
   const SecretRule(this.id, this.label, this.pattern, {this.group});
   final String id, label;
@@ -159,7 +159,7 @@ const _maxPatterns = 50, _maxLabel = 40, _maxPattern = 500;
 /// 伏せ字に使う規則。組み込み規則に、本体の設定で追加した規則を足す。
 ///
 /// 追加規則のファイルが壊れている・形式の版が未知・Dartで解釈できない規則がある・読取の上限で
-/// 確かめられないときは[problem]を持つ。その場合、選んで深掘りやcontextのコピーでVaultの内容を
+/// 確かめられないときは[problem]を持つ。その場合、「AIと考える」や、AIに渡す文章のコピーでVaultの内容を
 /// 外へ渡さない（取りこぼしを避けるため）。保存の前に知らせるだけの検査は組み込み規則で続ける。
 ///
 /// 本体は`redact_secrets: false`のとき伏せ字そのものを止めるが、アプリはClaude APIへ送る内容と

@@ -73,7 +73,7 @@ class _QuestionAnswerDialogState extends State<QuestionAnswerDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('任せた項目: ${widget.item.display}', style: noteStyle(context)),
+              Text('任せた項目: ${widget.item.shown}', style: noteStyle(context)),
               const SizedBox(height: 8),
               SelectableText(
                 q.text,
@@ -118,7 +118,7 @@ class _QuestionAnswerDialogState extends State<QuestionAnswerDialog> {
               const SizedBox(height: 8),
               Text(
                 '答えは、任せたAIが次に任せた項目の一覧を読んだときに受け取ります。項目の状態や期日は変わりません。'
-                '${q.open ? '答えなくてよければ「取り下げる」を選んでください。' : ''}',
+                '${q.open ? '答えなくてよければ「答えなくてよい」を選んでください。' : ''}',
                 style: noteStyle(context),
               ),
             ],
@@ -135,7 +135,7 @@ class _QuestionAnswerDialogState extends State<QuestionAnswerDialog> {
             key: const Key('question-dismiss'),
             onPressed: () =>
                 Navigator.pop<QuestionReply>(context, (answer: null)),
-            child: const Text('取り下げる'),
+            child: const Text('答えなくてよい'),
           ),
         FilledButton(
           key: const Key('question-submit'),
@@ -151,7 +151,7 @@ class _QuestionAnswerDialogState extends State<QuestionAnswerDialog> {
 
 /// 質問したAIと日付（「codex・2026-12-22に質問」）。AIの名前が分からなければ、任せた相手の名前を使う。
 String questionAskedLabel(NowItemRef item) => [
-  ?item.question!.by ?? item.delegationTo,
+  ?item.question!.asker ?? item.delegationTo,
   '${item.question!.askedOn}に質問',
 ].join('・');
 
@@ -212,9 +212,9 @@ Future<void> answerItemQuestion(
       notice(
         context,
         !result.saved
-            ? '保存結果を確認できません。保存と反映から同じ操作を確認してください。'
+            ? '保存できたか確かめられません。「反映待ち」で確かめてください。'
             : answer == null
-            ? '質問の取り下げを保存しました。Mac miniで処理されると反映されます。'
+            ? '答えなくてよいことにしました。Mac miniで処理されると反映されます。'
             : '答えを保存しました。Mac miniで処理されると、任せたAIが次に一覧を読んだときに受け取ります。',
       );
       return;

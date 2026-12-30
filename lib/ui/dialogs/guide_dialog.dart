@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
 import '../../core/guide.dart';
+import '../look/look.dart';
 import '../markdown_view.dart';
 import '../parts.dart';
 
@@ -33,6 +34,10 @@ class GuideButton extends StatelessWidget {
   const GuideButton({super.key, required this.controller, required this.page});
   final HubController controller;
   final String page;
+
+  /// ボタンの幅（見出しの行に、ほかのものがどれだけ入るかを決める）。
+  static double widthOf(BuildContext context) =>
+      HubLook.of(context).touch ? 48 : HubLook.of(context).iconBox;
 
   @override
   Widget build(BuildContext context) => IconButton(

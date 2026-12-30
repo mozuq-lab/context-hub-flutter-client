@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
+import '../../core/confirm_list.dart' show ConfirmGroup;
 import '../../core/models.dart';
 import '../../core/next_list.dart';
 import '../../core/parser.dart' show clip;
@@ -17,10 +18,11 @@ import '../look/tap.dart';
 import '../notice.dart';
 import '../save_checks.dart';
 import '../undo.dart';
+import 'confirm_card.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
-import 'next_page.dart';
+import 'confirm_page.dart';
 import 'next_pane.dart';
 import 'next_row.dart';
 
@@ -28,24 +30,12 @@ import 'next_row.dart';
 ///
 /// 本人のやることと混ぜず、1か所にまとめて出す。丸を押すと、自分のやることになる。
 extension HubNextCandidates on HubViewState {
-  /// 候補の一覧を、まん中に開く。
+  /// 候補の一覧を、「確認」で開く。
   void showCandidates() {
     // 候補に分けたという知らせは、ここまで来たら役目を終える。
     unawaited(c.closeNote(HubController.nextIntro));
-    refresh(() {
-      nextSection = 'next';
-      nextCandidatesShown = true;
-      nextPicked = null;
-      nextPaneOpen = null;
-    });
+    openConfirm(ConfirmGroup.candidate);
   }
-
-  /// 候補の一覧から、「次の一手」へ戻る。
-  void hideCandidates() => refresh(() {
-    nextCandidatesShown = false;
-    nextPicked = null;
-    nextPaneOpen = null;
-  });
 
   /// 狭い画面で、候補の一覧への入口にする枠付きの1行。
   Widget nextCandidatesEntry(NextList list) {
@@ -90,56 +80,29 @@ extension HubNextCandidates on HubViewState {
     );
   }
 
-  /// 候補の一覧の画面。
-  List<Widget> nextCandidatesPage(NextView view) {
+  /// 候補の一覧（「確認」の「やることの候補」の中身）。
+  List<Widget> candidateList(NextView view) {
     final look = HubLook.of(context), rows = view.list.candidates;
     // 本体が一覧に載せきれなかったメモ・原文が届いていないメモの分。
     final rest = repo.unassignedTotal - repo.unassignedMemos.length;
+    // 説明は、題と行の文に、左の端をそろえる。
+    final words = EdgeInsets.only(
+      left: HubRow.textInset(look),
+      right: HubRow.overhang(look),
+    );
     return [
-      // 「戻る」を行の丸に、見出しを行の文の頭にそろえる。
-      Row(
-        children: [
-          SizedBox(
-            width: HubRow.textInset(look),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Padding(
-                padding: EdgeInsets.only(left: look.touch ? 0 : 4),
-                child: IconButton(
-                  key: const Key('next-candidates-back'),
-                  tooltip: '次の一手へ戻る',
-                  onPressed: hideCandidates,
-                  icon: const HubIcon(HubIcons.back, size: 20),
-                ),
-              ),
-            ),
+      if (rows.isNotEmpty)
+        Padding(
+          padding: words.copyWith(bottom: 10),
+          child: PhraseText(
+            '「やらない」は候補から外すだけです。AIの読み違いは、行を押して理由を伝えると、AIがメモを読み直します。',
+            key: const Key('next-candidates-note'),
+            style: look.noteStyle,
           ),
-          Expanded(
-            child: Wrap(
-              spacing: 10,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text('やることの候補', style: look.sectionStyle(look.title)),
-                ),
-                Text('${rows.length}件', style: look.numberStyle),
-              ],
-            ),
-          ),
-        ],
-      ),
-      const SizedBox(height: 6),
-      nextInset(
-        PhraseText(
-          rows.isEmpty ? 'メモを書くと、AIがやることの候補を拾って、ここに並べます。' : 'AIがメモから拾いました。丸を押すと、自分のやることになります。「やらない」は候補から外すだけです。AIの読み違いは、行を押して理由を伝えると、AIがメモを読み直します。',
-          key: const Key('next-candidates-note'),
-          style: look.bodyStyle.copyWith(color: look.sub),
         ),
-      ),
-      const SizedBox(height: 10),
       for (final (i, row) in rows.indexed)
         FocusBlock(
+          key: ValueKey('candidate-${row.id}'),
           child: Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: nextRow(
@@ -151,14 +114,12 @@ extension HubNextCandidates on HubViewState {
           ),
         ),
       if (rest > 0)
-        nextInset(
-          Padding(
-            padding: const EdgeInsets.only(top: 14),
-            child: Text(
-              'プロジェクトの決まっていないメモのうち、ほか$rest件は、ここに載せていない古いメモか、原文がこの端末に届いていないメモ、訂正の反映を待っているメモです。',
-              key: const Key('unassigned-rest'),
-              style: look.noteStyle,
-            ),
+        Padding(
+          padding: words.copyWith(top: 14),
+          child: Text(
+            'プロジェクトの決まっていないメモのうち、ほか$rest件は、ここに載せていない古いメモか、原文がこの端末に届いていないメモ、訂正の反映を待っているメモです。',
+            key: const Key('unassigned-rest'),
+            style: look.noteStyle,
           ),
         ),
     ];
@@ -184,18 +145,24 @@ extension HubNextCandidates on HubViewState {
     );
   }
 
-  /// 候補[row]を片付ける操作を1回だけ行う。[send]は、行が片付いたらtrueを返す。
+  /// 候補[row]を片付ける操作を1回だけ行う。[send]は、行が片付いたらtrueを返す。「確認」で答えたものは、[said]と答えたとして
+  /// 「今回の答え」に残す。
   ///
   /// 送っている間の2回目と、一覧がずれた直後に押した分は受けない（ずれてきた別の候補まで片付けてしまうため。
   /// [HubViewState.nextShifting]）。[chosen]は、右の欄に出している行の操作（押す場所はずれない）。
   /// キーボードで行の中に止まっていたら、次の候補の文へ移る。片付かなければ、元の行へ戻す。
   Future<void> _settle(
     NextRow row,
+    String said,
     Future<bool> Function() send, {
     required bool chosen,
   }) async {
     if (nextShifting && !chosen || !nextSending.add(row.id)) return;
-    final rows = nextListNow().candidates,
+    final rows = nextListOf(
+          repo,
+          now: DateTime.now(),
+          picked: c.today.keys,
+        ).candidates,
         at = rows.indexWhere((r) => r.id == row.id),
         next = at < 0
             ? null
@@ -206,24 +173,28 @@ extension HubNextCandidates on HubViewState {
       final line = nextLine(next.id);
       if (focusable(line)) line.requestFocus();
     }
+    if (chosen) letGoOfPane();
     refresh(() {});
-    var done = false;
-    try {
-      done = await nextInTurn(() async => mounted && await send());
-    } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
-    } finally {
-      nextSending.remove(row.id);
-    }
+    final done =
+        await nextInTurn(
+          () => widget.page == 'review'
+              ? sendAnswer(said, clip(row.shown, 60), send)
+              : send(),
+        ) ??
+        false;
+    nextSending.remove(row.id);
     if (!mounted) return;
     refresh(() {});
+    // 送っている間に、別の行や別の欄へ自分で移っていたら、そのままにする。
+    final stayed = next == null || nextLine(next.id).hasFocus;
     if (!done) {
-      if (held) focusNext(row.id);
+      if (held && stayed) focusNext(row.id);
       return;
     }
+    final inside = aside && (nextSide.currentState?.hasFocus ?? false);
     // 確定した・外した行を右の欄に出していたら、欄を閉じる。
     if (nextPicked == row.id) closeNextPane();
-    if (held && next == null || aside) focusNext(next?.id);
+    if (held && next == null || inside) focusNext(next?.id);
   }
 
   /// 候補を、自分のやることにする。12秒の間と、Mac miniが受け取るまでは取り消せる。
@@ -233,7 +204,7 @@ extension HubNextCandidates on HubViewState {
     NextRow row, {
     bool edit = false,
     bool chosen = false,
-  }) => _settle(row, chosen: chosen, () async {
+  }) => _settle(row, 'やることにした', chosen: chosen, () async {
     final source = row.source;
     if (source == null) return false;
     final text = source.text.replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -245,7 +216,7 @@ extension HubNextCandidates on HubViewState {
 
     if (edit || !validActionText(text)) return inDialog();
     if (c.pending.isNotEmpty) {
-      notice(context, '保存確認待ちの操作があります。保存と反映で確認してから追加してください。');
+      notice(context, '保存できたか確かめていない操作があります。「反映待ち」で確かめてからやり直してください。');
       return false;
     }
     final texts = await checkSecretLinesBeforeSave(context, [
@@ -269,7 +240,7 @@ extension HubNextCandidates on HubViewState {
 
   /// 候補を「やらない」として外す（理由は「もう古い」）。AIには読み直させない。
   Future<void> dropCandidate(NextRow row, {bool chosen = false}) =>
-      _settle(row, chosen: chosen, () async {
+      _settle(row, 'やらない', chosen: chosen, () async {
         final item = row.item;
         if (item == null) return false;
         // 完了と同じく1回で送るので、確かめてから送る設定も同じに効かせる。
@@ -303,7 +274,7 @@ extension HubNextCandidates on HubViewState {
 
   /// 理由（読み違い・別のプロジェクトの話）を選んだ状態で、外すダイアログを開く。
   Future<void> excludeCandidate(NextRow row, String reason) =>
-      _settle(row, chosen: true, () async {
+      _settle(row, '候補から外した', chosen: true, () async {
         final item = row.item, project = row.project;
         if (item == null || project == null) return false;
         await excludeItem(project, item, reason: reason);

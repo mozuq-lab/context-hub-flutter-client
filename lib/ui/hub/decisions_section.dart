@@ -37,12 +37,12 @@ extension HubDecisions on HubViewState {
       sectionHeading(
         '決めたこと（${list.total}件）',
         key: const Key('project-decisions'),
-        note: '選択肢から決めた未解決と、答え合わせの日を付けて解決にした未解決です。これからAIが守ることは「方針」に分けています。',
+        note: '選択肢から決めた問いと、答え合わせの日を付けて決めた問いです。これからAIに守ってほしいことは「方針」に分けています。',
         trailing: [
           TextButton(
             key: const Key('decisions-policies'),
-            onPressed: () => widget.onNavigate('review'),
-            child: const Text('採用した方針を見る'),
+            onPressed: () => widget.onNavigate('candidates'),
+            child: const Text('いま有効な方針を見る'),
           ),
         ],
       ),
@@ -63,7 +63,7 @@ extension HubDecisions on HubViewState {
           ),
         ),
       if (decisionsExpanded && rest > 0)
-        fieldNote(context, 'さらに古い$rest件は、本体の`ctx decisions`で読めます。'),
+        fieldNote(context, 'さらに古い$rest件は、Mac miniで「ctx decisions」を実行すると読めます。'),
       if (list.plain.isNotEmpty)
         Align(
           alignment: Alignment.centerLeft,
@@ -73,8 +73,8 @@ extension HubDecisions on HubViewState {
                 refresh(() => plainDecisionsShown = !plainDecisionsShown),
             child: Text(
               plainDecisionsShown
-                  ? 'ふつうに解決にした未解決を閉じる'
-                  : 'ふつうに解決にした未解決 ${list.plainTotal}件',
+                  ? 'ほかの決まった問いを閉じる'
+                  : 'ほかの決まった問い ${list.plainTotal}件',
             ),
           ),
         ),
@@ -141,7 +141,7 @@ extension HubDecisions on HubViewState {
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('${d.decidedOn}に解決${requested ? '・依頼済み（反映待ち）' : ''}'),
+          Text('${d.decidedOn}に決まった${requested ? '・依頼済み（反映待ち）' : ''}'),
           if (!requested)
             TextButton(
               key: Key('decision-include-${d.resolution}'),
@@ -188,7 +188,12 @@ extension HubDecisions on HubViewState {
   }
 
   /// 前に決めた問いと似ている未解決の行の下に出す、前の結論と3つの返事。似た問いがなければ何も出さない。
-  Widget decisionRepeatBox(HubProject project, NowItemRef item) {
+  /// [answer]を渡すと、返事を送るところを任せる（「確認」では、ほかの答えと同じ順番で送り、「今回の答え」に残す）。
+  Widget decisionRepeatBox(
+    HubProject project,
+    NowItemRef item, {
+    void Function(String said, Future<void> Function() send)? answer,
+  }) {
     if (!repo.intakeFeatures.decisions || project.merged) {
       return const SizedBox.shrink();
     }
@@ -200,6 +205,16 @@ extension HubDecisions on HubViewState {
         replied = repo.decisionReplyRequestFor(item.key),
         reported = repo.itemRequestIdFor(item.key) != null;
     if (replied?.action == 'different') return const SizedBox.shrink();
+    HubLink choice(String name, String label, Future<void> Function() send) =>
+        HubLink(
+          label,
+          key: Key('decision-$name-$tag'),
+          onPressed: c.captureWarning != null || answer == null && busy
+              ? null
+              : answer == null
+              ? send
+              : () => answer(label, send),
+        );
     final before = [
       if (d.chosen != null) '前の問い: ${clip(d.question, 120)}',
       if (d.reason != null) '理由: ${d.reason}',
@@ -234,29 +249,21 @@ extension HubDecisions on HubViewState {
                       spacing: 18,
                       runSpacing: 2,
                       children: [
-                        HubLink(
-                          '前の結論のまま（解決にする）',
-                          key: Key('decision-keep-$tag'),
-                          onPressed: busy
-                              ? null
-                              : () => _keepDecision(project, item, repeat),
+                        choice(
+                          'keep',
+                          '前の結論のまま',
+                          () => _keepDecision(project, item, repeat),
                         ),
                         if (!repeat.revisiting)
-                          HubLink(
+                          choice(
+                            'revisit',
                             '考え直す',
-                            key: Key('decision-revisit-$tag'),
-                            onPressed: busy
-                                ? null
-                                : () =>
-                                      _reply(project, item, repeat, 'revisit'),
+                            () => _reply(project, item, repeat, 'revisit'),
                           ),
-                        HubLink(
+                        choice(
+                          'different',
                           '別の問い',
-                          key: Key('decision-different-$tag'),
-                          onPressed: busy
-                              ? null
-                              : () =>
-                                    _reply(project, item, repeat, 'different'),
+                          () => _reply(project, item, repeat, 'different'),
                         ),
                       ],
                     ),
@@ -279,8 +286,8 @@ extension HubDecisions on HubViewState {
       action,
     ),
     action == 'revisit'
-        ? '「考え直す」を依頼しました。この未解決を解決にすると、前の結論を決め直したものとして残ります。'
-        : '「別の問い」を依頼しました。Mac miniで処理されると、この未解決には出なくなります。',
+        ? '「考え直す」を依頼しました。この問いが決まると、前の結論を決め直したものとして残ります。'
+        : '「別の問い」を依頼しました。Mac miniで処理されると、この問いには出なくなります。',
   );
 
   /// 前の結論のまま、似た未解決を解決にする。「考え直す」とした後なら、先にそれを取り消す（取り消さずに解決にすると、決め直したことになるため）。
@@ -290,9 +297,9 @@ extension HubDecisions on HubViewState {
     DecisionRepeat repeat,
   ) async {
     if (!await confirmAction(
-          '前の結論のまま解決にする',
-          '${item.display}\n\n${repeat.text(hubToday())}\n\n前の結論を変えずに、この未解決を解決にするよう依頼します。原文とAIの読み取り結果は変わりません。',
-          '解決にする',
+          '前の結論のままにする',
+          '${item.shown}\n\n${repeat.text(hubToday())}\n\n前の結論を変えずに、この問いを決まったことにするよう依頼します。元のメモは変わりません。',
+          '決まったことにする',
         ) ||
         !mounted) {
       return;
@@ -320,7 +327,7 @@ extension HubDecisions on HubViewState {
           keeping: repeat,
         );
       },
-      '前の結論のまま、「${clip(item.display, 40)}」を解決にしました。',
+      '前の結論のまま、「${clip(item.shown, 40)}」を決まったことにしました。',
       reported: reportedItem(project.id, item),
       also: also,
     );

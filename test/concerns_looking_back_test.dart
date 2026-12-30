@@ -11,8 +11,11 @@ import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 
 import 'capture_test.dart' show TempAccess, location;
+import 'confirm_page_test.dart' show settleCard, startConfirm, text;
 import 'fixtures.dart';
 import 'milestones_revisits_test.dart' show ulidId, withoutOperations;
+import 'nav_helpers.dart';
+import 'next_access.dart' show press;
 import 'unassigned_records_test.dart' show writeFixture;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
@@ -453,7 +456,40 @@ void main() {
     expect(broken.problemPaths, contains('90_system/weekly-review.json'));
   });
 
-  testWidgets('ホームの見直す懸念で「起きた」を選び、備えを次の一手に足す。プロジェクトの画面で懸念を置く', (tester) async {
+  testWidgets('同じプロジェクトの2件目の懸念は、前の答えが反映されるまで、あることだけを出す', (tester) async {
+    final yesterday = addScheduleDays(hubToday(), -1),
+        files = twoConcerns(reviewOn: yesterday),
+        path = files.keys.singleWhere(
+          (p) => p.startsWith('90_system/project-concerns/'),
+        ),
+        record = jsonDecode(files[path]!) as Map<String, dynamic>;
+    ((record['concerns'] as List)[1] as Map)['review_on'] = yesterday;
+    final (c, access) = await startConfirm(
+      tester,
+      files: {...files, path: jsonEncode(record)},
+    );
+    expect(text(tester, 'confirm-count'), '残り2件');
+    final held = find.byKey(const Key('confirm-held-concerns'));
+    expect(held, findsNothing);
+    await press(tester, find.byKey(const Key('confirm-review')));
+    await tester.tap(find.byKey(const Key('concern-review-cleared')));
+    await tester.pumpAndSettle();
+    await settleCard(tester);
+    expect(access.requests, hasLength(1));
+    // 答えた1件は数えない。残りの1件は、並ぶ順番を待っていることを知らせる。
+    expect(find.byKey(const Key('confirm-count')), findsNothing);
+    expect(
+      text(tester, 'confirm-held-concerns'),
+      '見直す日が来た懸念が、ほかに1件あります（「AI Context Hub」）。前の答えが反映されると、ここに並びます。',
+    );
+    // 取り消すと、2件とも答えられる。
+    await c.withdrawRequest(access.requests.keys.single);
+    await settleRows(tester);
+    expect(text(tester, 'confirm-count'), '残り2件');
+    expect(held, findsNothing);
+  });
+
+  testWidgets('「確認」の見直す懸念で「起きた」を選び、備えを次の一手に足す。プロジェクトの画面で懸念を置く', (tester) async {
     tester.view.physicalSize = const Size(1280, 2400);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -471,11 +507,9 @@ void main() {
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('home-concerns')), findsOneWidget);
+    await openCard(tester, '見直す日が来た懸念');
     expect(find.textContaining('3日過ぎています'), findsOneWidget);
-    await tester.ensureVisible(find.byKey(Key('concern-review-$cn1')));
-    await tester.tap(find.byKey(Key('concern-review-$cn1')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('confirm-review')));
     await tester.tap(find.byKey(const Key('concern-review-occurred')));
     await tester.pumpAndSettle();
     final closed = parseMarkdown(access.requests.values.single).meta;

@@ -90,10 +90,10 @@ void main() {
         pending.intake.firstWhere((i) => i.id == saved.requestId).title,
         contains('（プロジェクト未定）'),
       );
-      final before = homeWidgetContent(pending)['counts'] as String;
+      final before = homeWidgetContent(pending, confirm: 0)['counts'] as String;
       final base =
           homeWidgetContent(
-                HubRepository(VaultSnapshot(inboxFiles())),
+                HubRepository(VaultSnapshot(inboxFiles())), confirm: 0,
               )['counts']
               as String;
       int count(String s) =>
@@ -114,7 +114,7 @@ void main() {
       expect(synced.unassignedActionCount, 1);
       expect(
         synced.intake.firstWhere((i) => i.id == saved.requestId).detail,
-        '次の一手にMac miniが追加しました。',
+        'Mac miniが、次の一手に足しました。',
       );
       // プロジェクトの次の一手には載らない。
       expect(
@@ -167,8 +167,7 @@ void main() {
 
   testWidgets('「次の一手」画面から、プロジェクトを決めずに行動を追加し、反映待ちとして示す', (t) async {
     final a = MemoryUIAccess(), c = await sample(t, a, inboxFiles());
-    await t.tap(find.byKey(const Key('nav-next')).last);
-    await t.pumpAndSettle();
+    await openPage(t, 'next');
     await t.tap(find.byKey(const Key('next-add-action')));
     await t.pumpAndSettle();
     // 追加先に「プロジェクト未定」を選べる。
@@ -206,17 +205,19 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('プロジェクト未定の候補は、丸を押すと確定し、「直してから確定」ではプロジェクト未定を選んでおく', (t) async {
+  testWidgets('プロジェクト未定の候補は、丸を押すとやることになり、「直してやることにする」ではプロジェクト未定を選んでおく', (t) async {
     final a = MemoryUIAccess(), c = await sample(t, a, inboxFiles());
-    await t.tap(find.byKey(const Key('home-unassigned')));
-    await t.pumpAndSettle();
+    await openPage(t, 'next');
     final repo = c.repository!,
         memo = repo.unassignedMemos.firstWhere((m) => m.suggestions.isNotEmpty),
         row = repo.unassignedRow(memo.inputId, memo.suggestions.first)!,
         tag = row.key.substring(0, 12);
-    // 自分で足した行がまだなければ、候補の一覧から始まる。
+    // 自分で足した行がまだなければ、そう書いて、候補への入口を出す。
+    expect(find.byKey(const Key('next-empty')), findsOneWidget);
+    await tapShown(t, find.byKey(const Key('next-empty-candidates')));
+    await settleRows(t);
     expect(find.byKey(const Key('next-candidates-note')), findsOneWidget);
-    // 文を直したいときは、行を押して「直してから確定」を選ぶ。
+    // 文を直したいときは、行を押して「直してやることにする」を選ぶ。
     await openNextRow(t, tag);
     await t.tap(find.byKey(const Key('pane-take-edit')));
     await t.pumpAndSettle();
@@ -242,8 +243,7 @@ void main() {
     await t.pumpAndSettle();
     // 反映を待たずに候補から外し、自分のやることとして並べる。
     expect(find.byKey(Key('unassigned-take-$tag')), findsNothing);
-    await t.tap(find.byKey(const Key('next-candidates-back')));
-    await t.pumpAndSettle();
+    await openPage(t, 'next');
     expect(
       find.byKey(Key('pending-action-${meta['request_id']}')),
       findsOneWidget,
@@ -251,15 +251,14 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('反映したプロジェクト未定の行動を、ホームと「次の一手」に数えて示し、完了を報告できる', (t) async {
+  testWidgets('反映したプロジェクト未定の行動を、「今日」の候補と「次の一手」に出し、完了を報告できる', (t) async {
     final synced = await syncedOwnAction(t);
     final a = MemoryUIAccess(), c = await sample(t, a, synced);
     final item = c.repository!.unassignedOwnActions.single,
         tag = item.key.substring(0, 12);
-    expect(find.textContaining('プロジェクト未定の次の一手 行動1件'), findsOneWidget);
-    expect(find.byKey(Key('home-unassigned-action-$tag')), findsOneWidget);
-    await t.tap(find.byKey(const Key('home-unassigned')));
-    await t.pumpAndSettle();
+    // 今日の3つをまだ選んでいなければ、自分で足したものから勧める。
+    expect(find.byKey(Key('today-offer-$tag')), findsOneWidget);
+    await openPage(t, 'next');
     expect(find.byKey(Key('next-row-$tag')), findsOneWidget);
     expect(find.text('電池を買う'), findsOneWidget);
     // 本人が追加した行動には、「やることに確定」は出さない。
@@ -277,7 +276,7 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('プロジェクト未定の定例は、今回を完了は1回で送り、定例をやめるのはいつも確かめる', (t) async {
+  testWidgets('プロジェクト未定の定例は、今回を完了は1回で送り、繰り返しをやめるのはいつも確かめる', (t) async {
     final files = await syncedOwnAction(t);
     const path = '90_system/now-items/$unassignedScope.json';
     final items = jsonDecode(files[path]!) as Map<String, dynamic>;
@@ -295,23 +294,32 @@ void main() {
     final item = c.repository!.unassignedOwnActions.single,
         tag = item.key.substring(0, 12);
     expect(item.repeating, isTrue);
-    await t.tap(find.byKey(const Key('home-unassigned')));
-    await t.pumpAndSettle();
-    // 「定例をやめる」は、行を押した右の欄の「ほか」にある。
+    await openPage(t, 'next');
+    // 「繰り返しをやめる」は、行を押した右の欄の「ほか」にある。
     await openNextRow(t, tag);
     await t.tap(find.byKey(Key('unassigned-more-$tag')));
     await t.pumpAndSettle();
     final stop = find.byKey(Key('unassigned-resolve-$tag'));
     await t.ensureVisible(stop);
     expect(
-      find.descendant(of: stop, matching: find.text('定例をやめる')),
+      find.descendant(of: stop, matching: find.text('繰り返しをやめる')),
       findsOneWidget,
     );
     await t.tap(stop);
     await t.pumpAndSettle();
     expect(a.requests, isEmpty);
     expect(find.byKey(const Key('confirm-action')), findsOneWidget);
-    await t.tap(find.text('やめる'));
+    // 送るほうに「やめる」と書いてあるので、閉じるほうは「戻る」にする。
+    await t.tap(find.text('戻る'));
+    await t.pumpAndSettle();
+    expect(a.requests, isEmpty);
+    // 「もうやらない」も、今回の分だけのつもりで繰り返しごと終わらせないよう、確かめる。
+    final drop = find.byKey(Key('unassigned-reject-$tag'));
+    await t.ensureVisible(drop);
+    await t.tap(drop);
+    await t.pumpAndSettle();
+    expect(find.textContaining('「今回を見送る」を使ってください'), findsOneWidget);
+    await t.tap(find.text('戻る'));
     await t.pumpAndSettle();
     expect(a.requests, isEmpty);
     await t.tap(find.byKey(Key('unassigned-round-done-$tag')));
@@ -325,8 +333,7 @@ void main() {
   testWidgets('プロジェクトを決めない行動に対応していない本体では、追加先に選ばせない', (t) async {
     final a = MemoryUIAccess(), c = await sample(t, a, withoutActionScopes());
     expect(c.repository!.intakeFeatures.unassignedActions, isFalse);
-    await t.tap(find.byKey(const Key('home-unassigned')));
-    await t.pumpAndSettle();
+    await openPage(t, 'next');
     // 対応前の本体は引き取った行を一覧から外さないため、プロジェクト未定の行に「やることに確定」を出さない。
     for (final item in c.repository!.unassignedItems) {
       expect(

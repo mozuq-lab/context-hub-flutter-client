@@ -15,6 +15,8 @@ import 'capture_test.dart' show TempAccess, location;
 import 'correction_search_test.dart'
     show ideaInput, input, op1, op2, protocol, questionInput;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
+import 'package:context_hub_client/ui/look/tap.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 
 const op3 = '33333333-3333-4333-8333-333333333333';
@@ -369,7 +371,7 @@ void main() {
           isA<StateError>().having(
             (e) => e.message,
             'message',
-            contains('要らない方を取り下げてください'),
+            contains('要らない方を取り消してください'),
           ),
         ),
       );
@@ -673,8 +675,7 @@ void main() {
     await tester.pumpAndSettle();
     await c.save(const CaptureDraft(operationId: op1, text: '画面から書いたメモ'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-recent')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'recent');
     return (access, c);
   }
 
@@ -807,16 +808,20 @@ void main() {
     expect(c.repository!.pendingMemos.single.body, '直した文と書き足した文');
   });
 
-  testWidgets('ホームにも、保存したばかりのメモを反映待ちとして出す', (tester) async {
-    await open(tester);
-    await tester.tap(find.byKey(const Key('nav-home')).last);
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text(waitingLabel),
-      400,
-      scrollable: find.byType(Scrollable).last,
+  testWidgets('「今日」の最近のメモにも、保存したばかりのメモを反映待ちとして出し、押すと編集できる', (tester) async {
+    final (_, c) = await open(tester);
+    await openPage(tester, 'home');
+    final line = find.byKey(
+      ValueKey('memo-line-${c.repository!.pendingMemos.single.id}'),
     );
-    expect(find.text('画面から書いたメモ'), findsOneWidget);
+    expect(find.byKey(const Key('today-memos')), findsOneWidget);
+    expect(
+      tester.widget<HubTap>(line).label,
+      allOf(startsWith('画面から書いたメモ、'), endsWith('・反映待ち')),
+    );
+    await tapShown(tester, line);
+    expect(find.byKey(const Key('pending-memo-dialog')), findsOneWidget);
+    expect(find.byKey(const Key('pending-memo-edit')), findsOneWidget);
   });
 }
 

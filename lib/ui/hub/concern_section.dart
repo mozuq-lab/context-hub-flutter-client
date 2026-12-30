@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
-import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
 import '../dialogs/concern_dialog.dart';
 import '../parts.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 
-/// プロジェクトの画面の「懸念」の欄、ホームの「見直す懸念」と「前の今ごろ」（本体のHOMEと同じ）。
+/// プロジェクトの画面の「懸念」の欄と、週次レビューに出す懸念の行。見直す日が来た懸念は「確認」のカードにも出る（confirm_card.dart）。
 extension HubConcerns on HubViewState {
   /// 懸念1件の説明の行（重さ・見直す日・過ぎた日数・最後に見直した日）。本体のHOMEの「見直す懸念」と同じ言い方。
   String concernLine(Concern concern, String today) {
@@ -23,7 +22,7 @@ extension HubConcerns on HubViewState {
     ].join('・');
   }
 
-  /// 懸念1件の行。[projectTitle]を渡すと文の前にプロジェクトの名前を付ける（ホーム・週次レビュー）。
+  /// 懸念1件の行。[projectTitle]を渡すと文の前にプロジェクトの名前を付ける（週次レビュー）。
   Widget concernTile(
     HubProject project,
     Concern concern, {
@@ -64,7 +63,7 @@ extension HubConcerns on HubViewState {
     );
   }
 
-  /// ホーム・週次レビューから懸念を見直せるか（プロジェクトの画面で編集できるときと同じ条件）。
+  /// 「確認」・週次レビューから懸念を見直せるか（プロジェクトの画面で編集できるときと同じ条件）。
   bool concernsEditable(HubProject project) =>
       repo.intakeFeatures.concerns &&
       !c.loading &&
@@ -144,101 +143,5 @@ extension HubConcerns on HubViewState {
         ),
       ),
     );
-  }
-
-  /// ホームの「見直す懸念」。見直す日が来た懸念（進行中・休止のプロジェクト）を、見直す日の古い順に並べる。
-  List<Widget> concernHome() {
-    final rows = repo.dueConcernsAll(hubToday());
-    if (rows.isEmpty) return const [];
-    return [
-      sectionHeading(
-        '見直す懸念（${rows.length}件）',
-        key: const Key('home-concerns'),
-        note: '見直す日が来た懸念です。まだあるなら次の見直す日を決め、起きたら備えを次の一手にします。',
-      ),
-      groupCard([
-        for (final r in rows)
-          concernTile(
-            r.project,
-            r.concern,
-            projectTitle: r.project.title,
-            editable: concernsEditable(r.project),
-          ),
-      ]),
-      const SizedBox(height: 12),
-    ];
-  }
-
-  /// ホームの「前の今ごろ」。1か月前・3か月前・半年前・1年前の同じ日に書いたメモ・作業要約を、日ごとに数件ずつ示す。
-  List<Widget> lookingBackHome() {
-    final days = repo.lookingBack(hubToday());
-    if (days.isEmpty) return const [];
-    return [
-      sectionHeading(
-        '前の今ごろ',
-        key: const Key('home-looking-back'),
-        note: '1か月前・3か月前・半年前・1年前の同じ日に書いたメモ・作業要約です。',
-      ),
-      groupCard([
-        for (final d in days) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 8, 0),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '${d.label}（${d.date}）',
-                    key: Key('home-looking-back-${d.months}-${d.date}'),
-                    style: Theme.of(context).textTheme.labelLarge,
-                  ),
-                ),
-                TextButton(
-                  key: Key('home-looking-back-day-${d.date}'),
-                  onPressed: () {
-                    refresh(() {
-                      daySpan = DaySpan.day;
-                      dayDate = d.date;
-                      dayMonth = d.date.substring(0, 7);
-                    });
-                    widget.onNavigate('days');
-                  },
-                  child: Text(
-                    d.total > d.inputs.length
-                        ? 'ほか${d.total - d.inputs.length}件・その日を開く'
-                        : 'その日を開く',
-                  ),
-                ),
-              ],
-            ),
-          ),
-          for (final i in d.inputs)
-            ListTile(
-              key: Key('home-looking-back-input-${i.root.id}'),
-              dense: true,
-              leading: Icon(
-                i.root.kind == 'work-summary'
-                    ? Icons.summarize_outlined
-                    : Icons.notes_outlined,
-                size: 20,
-              ),
-              title: Text(
-                clip(i.latest.body.trim().replaceAll(RegExp(r'\s+'), ' '), 60),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: i.projects.isEmpty && i.root.kind != 'work-summary'
-                  ? null
-                  : Text(
-                      [
-                        for (final p in i.projects) repo.dayPlaceTitle(p),
-                        if (i.root.kind == 'work-summary') '作業要約',
-                      ].join('・'),
-                    ),
-              onTap: () => openRecordFrom(context, i.root),
-            ),
-        ],
-      ]),
-      const SizedBox(height: 12),
-    ];
   }
 }

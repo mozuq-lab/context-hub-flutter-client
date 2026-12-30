@@ -21,7 +21,7 @@ import io.flutter.embedding.engine.dart.DartExecutor
 
 /**
  * アプリを閉じている間の通知（任意の設定）。数時間おきの確認の登録と、通知の表示・消去を行う。
- * 通知は確認待ち（attention）と期日（due）の2種類で、数時間おきの確認は両方で共有する。
+ * 通知は確認すること（attention）と期日（due）の2種類で、数時間おきの確認は両方で共有する。
  * 何を知らせるかはFlutter側が決め、ここは渡された短い文を出すだけにする。
  */
 object AttentionCheck {
@@ -70,11 +70,24 @@ object AttentionCheck {
     fun setActive(context: Context, active: Any?) {
         val names = (active as? List<*>)?.filterIsInstance<String>()?.filter { it in kinds }?.toSet() ?: emptySet()
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putStringSet(ACTIVE, names).apply()
+        // 前の版が作ったお知らせの種類の名前を、画面の案内と同じ、いまの名前にそろえる（端末の設定で止めている間は通知しないので、ここで直す）。
+        if (Build.VERSION.SDK_INT >= 26) {
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            for (k in kinds.values) if (manager.getNotificationChannel(k.channel) != null) createChannel(context, manager, k)
+        }
+    }
+
+    /** お知らせの種類を作る。もうあるときは、名前と説明だけがいまの版のものになる（端末の設定で止めていれば、止めたまま）。 */
+    private fun createChannel(context: Context, manager: NotificationManager, k: Kind) {
+        if (Build.VERSION.SDK_INT < 26) return
+        val channel = NotificationChannel(k.channel, context.getString(k.name), k.importance)
+        channel.description = context.getString(k.description)
+        manager.createNotificationChannel(channel)
     }
 
     /**
      * 有効にしている種類のどれかが通知できればtrue。まだ覚えていなければ（期日の通知を足す前の版から更新して
-     * アプリを開く前）、確認待ちだけを有効にしているものとして扱う。
+     * アプリを開く前）、確認することだけを有効にしているものとして扱う。
      */
     fun allowedAny(context: Context): Boolean {
         val active = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(ACTIVE, null) ?: setOf("attention")
@@ -136,11 +149,7 @@ object AttentionCheck {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getString(k.key, null) == key) return true
         val manager = context.getSystemService(NotificationManager::class.java) ?: return false
-        if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(k.channel, context.getString(k.name), k.importance)
-            channel.description = context.getString(k.description)
-            manager.createNotificationChannel(channel)
-        }
+        createChannel(context, manager, k)
         val open = PendingIntent.getActivity(
             context, k.request,
             Intent(context, MainActivity::class.java).setAction(k.action)
@@ -159,7 +168,7 @@ object AttentionCheck {
     }
 
     /**
-     * 出ている[kind]の通知を消す。確認待ちは、次に増えたときにまた通知できるよう前回の鍵も消す。
+     * 出ている[kind]の通知を消す。確認することは、次に増えたときにまた通知できるよう前回の鍵も消す。
      * 期日は1日に1回までにするため、その日に通知した記録（鍵）は残す。
      */
     fun clear(context: Context, kind: Any? = null) {
@@ -172,7 +181,7 @@ object AttentionCheck {
 }
 
 /**
- * 数時間おきに呼ばれ、画面のないFlutterエンジンで確認待ちと期日の確認（Dartのattention_check）を動かす。
+ * 数時間おきに呼ばれ、画面のないFlutterエンジンで確認することと期日の確認（Dartのattention_check）を動かす。
  * 端末内の同期済みVaultと設定を読むだけで、Vaultには書かず、ネットワークにも接続しない。
  */
 class AttentionJobService : JobService() {

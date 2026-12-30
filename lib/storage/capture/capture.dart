@@ -53,7 +53,7 @@ class CaptureDraft {
   final String kind;
   final String? project;
 
-  /// 入力に付ける補足（選んで深掘りの目的・問数など）。作業記録の下書きの入力とは同時に使わない。
+  /// 入力に付ける補足（「AIと考える」の目的・問数など）。作業記録の下書きの入力とは同時に使わない。
   final Map<String, String>? meta;
 
   /// 作業記録の下書きから作った入力なら、その下書きID。本体は使用済みとして扱う。
@@ -246,7 +246,7 @@ extension CaptureServiceCapture on CaptureService {
                 (from.key != null &&
                     !RegExp(r'^[a-f0-9]{64}$').hasMatch(from.key!))))) {
       throw const FormatException(
-        '行動は1行・$actionTextChars文字以内で入力し、プロジェクトを選んでください。',
+        'やることは1行・$actionTextChars文字以内で入力し、プロジェクトを選んでください。',
       );
     }
     return _saveRequest(
@@ -353,7 +353,7 @@ extension CaptureServiceCapture on CaptureService {
     }
     final raw = await access.readRequest(location, requestId);
     if (raw == null) {
-      throw StateError('編集する前のメモが見当たりません。再読込して確かめてください。');
+      throw StateError('編集する前のメモが見当たりません。読み直して確かめてください。');
     }
     final old = parseMarkdown(raw).meta;
     if (old['request_id'] != requestId ||
@@ -363,7 +363,7 @@ extension CaptureServiceCapture on CaptureService {
     }
     if (old['kind'] == 'action' && !validActionText(text)) {
       throw const FormatException(
-        '行動の文面は1行・$actionTextChars文字以内で、前後に空白を付けずに入力してください。',
+        '次の一手の文面は1行・$actionTextChars文字以内で、前後に空白を付けずに入力してください。',
       );
     }
     final fields = <String, dynamic>{
@@ -430,7 +430,7 @@ extension CaptureServiceCapture on CaptureService {
     // 両方が残っても、後から前の依頼だけを消さない（どちらを残すかは本人が選ぶ）。
     await finishRewrite(operationId);
     const both =
-        '編集する前の文が残り、編集した文も別のメモとして残っています。保存と反映で、要らない方を取り下げてください。';
+        '編集する前の文が残り、編集した文も別のメモとして残っています。「反映待ち」で、要らない方を取り消してください。';
     try {
       if (state != 'saved') {
         final result = await confirm(operationId);

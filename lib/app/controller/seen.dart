@@ -46,12 +46,6 @@ extension HubControllerSeen on HubController {
       if (value is Map && appearance.value.isDefault) {
         appearance.value = HubAppearance.fromJson(value['look']);
       }
-      if (value is Map && value['navCollapsed'] is List) {
-        navCollapsed = {
-          for (final v in value['navCollapsed'] as List)
-            if (v is String) v,
-        };
-      }
       if (value is Map && value['readNotes'] is List) {
         readNotes = {
           for (final v in value['readNotes'] as List)
@@ -106,7 +100,6 @@ extension HubControllerSeen on HubController {
     if (!keepSnapshot) 'keepSnapshot': false,
     if (confirmComplete) 'confirmComplete': true,
     if (!appearance.value.isDefault) 'look': appearance.value.toJson(),
-    if (navCollapsed.isNotEmpty) 'navCollapsed': navCollapsed.toList()..sort(),
     if (readNotes.isNotEmpty) 'readNotes': readNotes.toList()..sort(),
     if (_attention.identity != null || attentionNotify || dueNotify)
       'attention': AttentionSettings(

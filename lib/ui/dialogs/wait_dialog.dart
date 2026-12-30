@@ -87,7 +87,7 @@ class _WaitDialogState extends State<WaitDialog> {
             widget.item.reviewAfter != reviewValue;
     return HubAlertDialog(
       key: const Key('wait-dialog'),
-      title: Text(widget.item.waiting ? '連絡待ちを変える' : '連絡待ちにする'),
+      title: Text(widget.item.waiting ? '返事待ちを変える' : '返事待ちにする'),
       onClose: () => Navigator.pop(context),
       content: SizedBox(
         width: 520,
@@ -97,7 +97,7 @@ class _WaitDialogState extends State<WaitDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                widget.item.display,
+                widget.item.shown,
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 16),
@@ -154,7 +154,7 @@ class _WaitDialogState extends State<WaitDialog> {
                 decoration: InputDecoration(
                   labelText: '見直す日（任意）',
                   hintText: 'YYYY-MM-DD',
-                  helperText: 'この日になると「次の一手」の先頭に、連絡待ちの確認として出ます。',
+                  helperText: 'この日になると、「確認」で返事が来たかを聞きます。',
                   helperMaxLines: 2,
                   errorText: reviewProblem,
                   suffixIcon: review.text.isEmpty
@@ -176,7 +176,7 @@ class _WaitDialogState extends State<WaitDialog> {
               ]),
               const SizedBox(height: 12),
               Text(
-                '連絡待ちにした項目は、「次の一手」の件数から外れ、下の「待っているもの」に並びます。返事が来たら印を外すか、完了にしてください。相手の名前は、ホーム画面のウィジェットと、別のAIへ渡す資料には出しません。',
+                '返事待ちにした項目は、「次の一手」の件数から外れ、下の「待っているもの」に並びます。返事が来たら印を外すか、完了にしてください。相手の名前は、ホーム画面のウィジェットと、別のAIに渡す文章には出しません。',
                 style: noteStyle(context),
               ),
             ],

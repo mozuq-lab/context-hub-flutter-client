@@ -7,7 +7,7 @@ import '../save_checks.dart' show NoticeBox;
 import 'contexts_dialog.dart';
 import 'schedule_fields.dart';
 
-/// 本人が決めた行動を「次の一手」に、本人が決めたい問いを「未解決」に追加する画面。AIの読み取り（提案など）を行動にするときは、元の行を初期値にする。
+/// 本人が決めた行動を「次の一手」に、本人が決めたい問いを「まだ決めていないこと」に足す画面。AIの読み取り（提案など）を行動にするときは、元の行を初期値にする。
 class ActionDialog extends StatefulWidget {
   const ActionDialog({
     super.key,
@@ -178,10 +178,10 @@ class _ActionDialogState extends State<ActionDialog> {
       key: const Key('action-dialog'),
       title: Text(
         widget.from != null
-            ? 'やることに確定'
+            ? 'やることにする'
             : question
-            ? '未解決に追加'
-            : '次の一手を追加',
+            ? '決めたいことを足す'
+            : '次の一手を足す',
       ),
       onClose: () => Navigator.pop(context),
       content: ConstrainedBox(
@@ -205,7 +205,7 @@ class _ActionDialogState extends State<ActionDialog> {
                   children: [
                     for (final (value, key, label) in const [
                       (false, 'next', '次の一手'),
-                      (true, 'open', '未解決（決めたいこと）'),
+                      (true, 'open', 'まだ決めていないこと'),
                     ])
                       ChoiceChip(
                         key: Key('action-section-$key'),
@@ -273,7 +273,7 @@ class _ActionDialogState extends State<ActionDialog> {
                       ? '${lines.length}件'
                       : '${lines.firstOrNull?.length ?? 0} / $actionTextChars',
                   errorText: tooMany
-                      ? 'まとめて追加できるのは$actionBatchMax件までです。'
+                      ? 'まとめて足せるのは$actionBatchMax件までです。'
                       : lines.every(validActionText)
                       ? null
                       : lines.length > 1
@@ -286,7 +286,7 @@ class _ActionDialogState extends State<ActionDialog> {
                 const SizedBox(height: 6),
                 // 欄の下の説明に入れると狭い画面で切れるので、別の行で示す。
                 Text(
-                  '改行すると、行ごとに別の項目として追加します（$actionBatchMax件まで）。',
+                  '改行すると、行ごとに別の項目として足します（$actionBatchMax件まで）。',
                   key: const Key('action-multiple-note'),
                   style: noteStyle(context),
                 ),
@@ -297,9 +297,9 @@ class _ActionDialogState extends State<ActionDialog> {
                   keyPrefix: 'action-due',
                   label: '期日（任意）',
                   help: question
-                      ? 'いつまでに決めるか。過ぎた・今日・7日以内になるとホームと「次の一手」で知らせます。'
+                      ? 'いつまでに決めるか。近くなると、「今日」の「期日が近いもの」に並びます。'
                       : repeatChoice
-                      ? '「次の一手」の「期日のあるもの」に、近い順で並びます。毎日・毎週などの定例は、期日が来た回だけを出します。'
+                      ? '「次の一手」の「期日のあるもの」に、近い順で並びます。毎日・毎週などの繰り返しは、期日が来た回だけを出します。'
                       : '「次の一手」の「期日のあるもの」に、近い順で並びます。',
                   controller: due,
                   // 期日を消したら繰り返しの選択も外す（日付を入れ直したときに、前の選択が黙って戻らない）。
@@ -319,7 +319,7 @@ class _ActionDialogState extends State<ActionDialog> {
                 ),
                 if (repeatChoice) ...[
                   const SizedBox(height: 14),
-                  fieldLabel(context, '繰り返し（定例・任意）'),
+                  fieldLabel(context, '繰り返し（任意）'),
                   RepeatChips(
                     keyPrefix: 'action-repeat',
                     selected: nextRepeat,
@@ -384,7 +384,7 @@ class _ActionDialogState extends State<ActionDialog> {
               if (widget.contextChoices case final choices?
                   when choices.isNotEmpty && !question) ...[
                 const SizedBox(height: 16),
-                fieldLabel(context, '場所・道具の札（任意・いくつでも）'),
+                fieldLabel(context, '場所・道具の札（任意・$contextTagsMax個まで）'),
                 ContextChips(
                   keyPrefix: 'action-context',
                   options: choices,
@@ -404,12 +404,12 @@ class _ActionDialogState extends State<ActionDialog> {
               const SizedBox(height: 8),
               Text(
                 question
-                    ? '本人が追加した問いとして、そのまま未解決に載ります。AIは書き換えず、解決か誤りとして外すと報告するまで残ります。載った後は、選択肢を並べて決めたり、見直す日・話す相手・資料を付けたりできます。'
+                    ? 'そのまま「まだ決めていないこと」に載ります。AIは書き換えず、決まるか「決めなくてよい」にするまで残ります。載った後は、選択肢を並べて決めたり、見直す日・話す相手・資料を付けたりできます。'
                     : project == unassignedScope
-                    ? '${widget.from == null ? '本人が追加した行動として、プロジェクト未定の次の一手に載ります。AIは書き換えず、完了か却下するまで残ります' : '本人が追加した行動としてプロジェクト未定の次の一手に載り、元の行はAIの読み取りの欄から外れます。完了か却下するまで残ります'}${widget.unassignedLimits.isEmpty ? '' : '（${widget.unassignedLimits.join('。')}）'}。'
+                    ? '${widget.from == null ? '自分のやることとして、プロジェクト未定の次の一手に載ります。AIは書き換えず、完了か「もうやらない」にするまで残ります' : '自分のやることとしてプロジェクト未定の次の一手に載り、元の行はAIの候補から外れます。完了か「もうやらない」にするまで残ります'}${widget.unassignedLimits.isEmpty ? '' : '（${widget.unassignedLimits.join('。')}）'}。'
                     : widget.from == null
-                    ? '本人が追加した行動として、そのまま次の一手に載ります。AIは書き換えず、完了か誤りとして外すと報告するまで、新しい作業要約が届いても残ります。Mac miniで処理されると現状に反映されます。'
-                    : '本人が追加した行動として次の一手に載り、元の行はAIの読み取りの欄から外れます。完了か誤りとして外すと報告するまで、新しい作業要約が届いても残ります。Mac miniで処理されると現状に反映されます。',
+                    ? '自分のやることとして、そのまま次の一手に載ります。AIは書き換えず、完了か「もうやらない」にするまで残ります。'
+                    : '自分のやることとして次の一手に載り、元の行はAIの候補から外れます。AIは書き換えず、完了か「もうやらない」にするまで残ります。',
                 style: noteStyle(context),
               ),
             ],
@@ -442,10 +442,10 @@ class _ActionDialogState extends State<ActionDialog> {
               : null,
           child: Text(
             widget.from != null
-                ? '確定する'
+                ? 'やることにする'
                 : lines.length > 1
-                ? '${lines.length}件を追加する'
-                : '追加する',
+                ? '${lines.length}件を足す'
+                : '足す',
           ),
         ),
       ],

@@ -17,7 +17,7 @@ import 'item_action_list.dart';
 import 'item_detail_page.dart';
 
 /// 項目に付ける「頼まれたこと」（人から頼まれて自分が返すもの）と「AIに任せる」（AIエージェントに頼める作業）の印。
-/// 行の操作・表示、ホームの欄、人の画面の欄。相手とひとことは端末と人の画面にだけ示し、NOW.mdには載らない。
+/// 行の操作・表示と、人の画面の欄。相手とひとことは端末と人の画面にだけ示し、NOW.mdには載らない。
 extension HubPromiseDelegation on HubViewState {
   /// 頼まれたことの印を付けられる（または付いている）項目か。統合済みのプロジェクト・片付いた項目・「いつかやる」の項目には出さない。
   bool promiseAvailable(NowItemRef item, {bool merged = false}) =>
@@ -224,7 +224,7 @@ extension HubPromiseDelegation on HubViewState {
   Future<void> promiseClear(String scope, NowItemRef item) async {
     if (!await confirmAction(
           '頼まれたことから外す',
-          '${item.display}\n\n「頼まれたこと」の印を外すよう依頼します。項目は残ります。返した場合は、外さずに「${item.section == 'next' ? '完了にする' : '解決にする'}」を使うと、人の画面に「返したこと」として残ります。',
+          '${item.shown}\n\n「頼まれたこと」の印を外すよう依頼します。項目は残ります。返した場合は、外さずに「${item.section == 'next' ? '完了にする' : '決まったことにする'}」を使うと、人の画面に「返したこと」として残ります。',
           '外す',
         ) ||
         !mounted) {
@@ -298,7 +298,7 @@ extension HubPromiseDelegation on HubViewState {
   Future<void> delegateClear(String scope, NowItemRef item) async {
     if (!await confirmAction(
           'AIに任せるのをやめる',
-          '${item.display}\n\n「AIに任せる」の印を外し、ふつうの${item.section == 'next' ? '次の一手' : '未解決'}に戻すよう依頼します。済んだ場合は、外さずに「${item.section == 'next' ? '完了にする' : '解決にする'}」を使ってください。',
+          '${item.shown}\n\n「AIに任せる」の印を外し、ふつうの${item.section == 'next' ? '次の一手' : 'まだ決めていないこと'}に戻すよう依頼します。済んだ場合は、外さずに「${item.section == 'next' ? '完了にする' : '決まったことにする'}」を使ってください。',
           '印を外す',
         ) ||
         !mounted) {
@@ -355,93 +355,6 @@ extension HubPromiseDelegation on HubViewState {
     });
   }
 
-  /// ホームに出す欄の行（押すと項目の詳細を開く）。
-  Widget _homeRow(String prefix, String scope, NowItemRef item, String sub) =>
-      ListTile(
-        key: Key('$prefix-${item.key.substring(0, 12)}'),
-        dense: true,
-        title: Text(item.display, maxLines: 2, overflow: TextOverflow.ellipsis),
-        subtitle: Text(
-          '${_placeOf(scope)}・$sub',
-          maxLines: 3,
-          overflow: TextOverflow.ellipsis,
-        ),
-        trailing: const Icon(Icons.chevron_right, size: 20),
-        onTap: () => openItemDetail(scope, item),
-      );
-
-  /// ホームの「頼まれたこと」（人から頼まれて自分が返すもの。期日を過ぎたものを先頭に）。
-  List<Widget> promisedHome() {
-    if (!repo.intakeFeatures.promise) return const [];
-    final today = hubToday(),
-        rows = sortedPromised(repo.promisedItems(), today);
-    if (rows.isEmpty) return const [];
-    final overdue = rows
-        .where((r) => r.item.due != null && r.item.due!.compareTo(today) < 0)
-        .length;
-    return [
-      sectionHeading(
-        '頼まれたこと（${rows.length}件）',
-        key: const Key('home-promised'),
-        note:
-            '人から頼まれて、自分が返すものです${overdue > 0 ? '。期日を過ぎたもの$overdue件を先頭に並べています' : ''}。返したら完了にしてください。返すと言った日は「期日を付ける」で付けます。',
-      ),
-      groupCard([
-        for (final r in rows.take(HubViewState.homeUnassigned))
-          _homeRow('home-promised', r.scope, r.item, promiseDetail(r.item, today)),
-      ]),
-      if (rows.length > HubViewState.homeUnassigned)
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text(
-            'ほかに${rows.length - HubViewState.homeUnassigned}件あります（「次の一手」の「頼まれたこと」にすべて並びます）。',
-            style: noteStyle(context),
-          ),
-        ),
-      const SizedBox(height: 12),
-    ];
-  }
-
-  /// ホームの「AIに任せた」（任せた日の古い順）。動きのないものは日数を添える。
-  List<Widget> delegatedHome() {
-    if (!repo.intakeFeatures.delegation) return const [];
-    final today = hubToday(),
-        rows = [...repo.delegatedItems]
-          ..sort(
-            (a, b) =>
-                a.item.delegationSince!.compareTo(b.item.delegationSince!) != 0
-                ? a.item.delegationSince!.compareTo(b.item.delegationSince!)
-                : a.scope.compareTo(b.scope),
-          );
-    if (rows.isEmpty) return const [];
-    return [
-      sectionHeading(
-        'AIに任せた（${rows.length}件）',
-        key: const Key('home-delegated'),
-        note:
-            'AIエージェントに任せた項目です。エージェントに「任せた項目をやって」と頼むと、MCPのcontexthub_delegatedでこの一覧を読みます。自分でやるときは印を外してください。',
-      ),
-      groupCard([
-        for (final r in rows.take(HubViewState.homeUnassigned))
-          _homeRow(
-            'home-delegated',
-            r.scope,
-            r.item,
-            delegationDetail(r.item, today),
-          ),
-      ]),
-      if (rows.length > HubViewState.homeUnassigned)
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text(
-            'ほかに${rows.length - HubViewState.homeUnassigned}件あります（「次の一手」の「待っているもの」にすべて並びます）。',
-            style: noteStyle(context),
-          ),
-        ),
-      const SizedBox(height: 12),
-    ];
-  }
-
   /// 人の画面の「この人に頼まれていること」。本体のSUMMARY.mdにも同じ欄があるが、ここでは項目を開く・外す操作を添える。
   /// 返したこと（完了・解決にしたもの）は、本体のSUMMARY.mdの欄をそのまま示す。
   List<Widget> promiseSection(HubPerson person) {
@@ -461,7 +374,7 @@ extension HubPromiseDelegation on HubViewState {
         for (final (:scope, :item) in items)
           ListTile(
             key: Key('person-promised-${item.key.substring(0, 12)}'),
-            title: Text(item.display),
+            title: Text(item.shown),
             subtitle: Text('${_placeOf(scope)}・${promiseDetail(item, today)}'),
             onTap: () => openItemDetail(scope, item),
             trailing: TextButton(

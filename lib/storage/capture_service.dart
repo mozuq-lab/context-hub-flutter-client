@@ -253,7 +253,7 @@ class CaptureService {
     // 取り下げた依頼の操作IDで保存し直さない（消したファイルを書き直すと、取り下げが取り消される）。
     final requestOf = 'REQ-${operationId.replaceAll('-', '')}';
     if ((await _readWithdrawn()).any((i) => i.requestId == requestOf)) {
-      throw StateError('この操作は取り下げ済みです。もう一度操作してください。');
+      throw StateError('この操作は取り消し済みです。もう一度操作してください。');
     }
     final name = '$operationId.json';
     // 書き終える前に止まったjournalは、同じ操作IDで書き直す（何も送っていないため）。
@@ -310,7 +310,7 @@ class CaptureService {
     }
     final requestId = 'REQ-${operationId.replaceAll('-', '')}';
     if ((await _readWithdrawn()).any((i) => i.requestId == requestId)) {
-      throw StateError('この依頼は取り下げ済みです。');
+      throw StateError('この依頼は取り消し済みです。');
     }
     return _confirm(await _journal('$operationId.json'));
   });

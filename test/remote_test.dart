@@ -34,7 +34,7 @@ void main() {
   tearDown(() => directory.deleteSync(recursive: true));
 
   /// 裏で送っている分が終わるまで待つ。
-  Future<void> settle() => pumpEventQueue(times: 60);
+  Future<void> settle() => access.idle();
 
   group('読む', () {
     test('変わった記録だけを受け取り、変わらなければ同じ印のまま', () async {
@@ -522,6 +522,10 @@ void main() {
     hub.calls.clear();
     await again.restore();
     expect(again.repository!.projects, isNotEmpty);
+    // 受け取り直しは画面を出した後に始まるので、始まるまで待つ。
+    for (var i = 0; i < 200 && !hub.calls.contains('snapshot'); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
     await settle();
     expect(hub.calls, contains('snapshot'));
   });

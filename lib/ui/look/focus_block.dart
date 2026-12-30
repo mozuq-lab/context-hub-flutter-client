@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 /// 画面の1つの列（まん中の一覧・右の欄）。
@@ -211,7 +213,51 @@ class FocusColumnState extends State<FocusColumn> {
   }
 }
 
+/// Tabと矢印で止まったところを、必ず見えるところまで送る（画面全体を包む）。
+///
+/// Flutterは、進む向きの先に隠れているものだけを送る。そのままでは、ひと回りして戻ったときや、マウスで送った後に、上に隠れたままの
+/// ところへ止まる。
+class StopsInView extends StatelessWidget {
+  const StopsInView({super.key, required this.child});
+  final Widget child;
+  static final _policy = ReadingOrderTraversalPolicy(
+    requestFocusCallback: stop,
+  );
+
+  /// [node]に止めて、見えるところまで送る。
+  static void stop(
+    FocusNode node, {
+    ScrollPositionAlignmentPolicy? alignmentPolicy,
+    double? alignment,
+    Duration? duration,
+    Curve? curve,
+  }) {
+    FocusTraversalPolicy.defaultTraversalRequestFocusCallback(
+      node,
+      alignmentPolicy: alignmentPolicy,
+      alignment: alignment,
+      duration: duration,
+      curve: curve,
+    );
+    final other = switch (alignmentPolicy) {
+      ScrollPositionAlignmentPolicy.keepVisibleAtEnd =>
+        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      ScrollPositionAlignmentPolicy.keepVisibleAtStart =>
+        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      _ => null,
+    };
+    if (other == null) return;
+    Scrollable.ensureVisible(node.context!, alignmentPolicy: other);
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      FocusTraversalGroup(policy: _policy, child: child);
+}
+
 class _ColumnPolicy extends ReadingOrderTraversalPolicy {
+  _ColumnPolicy() : super(requestFocusCallback: StopsInView.stop);
+
   /// 読む順に並べる。
   Iterable<FocusNode> inOrder(Iterable<FocusNode> nodes) {
     final stops = nodes.toList();
@@ -253,6 +299,8 @@ class _OneStopPolicy extends _ColumnPolicy {
   _OneStopPolicy(this.block);
   final _FocusBlockState block;
 
+  /// [descendants]は、この区画の止まれるところ。中に別の区画（や、部品が作るまとまり）があるときは、その中身の代わりに、まとまりが
+  /// 1つずつ入っている。まとまりを落とすと、外から着けなくなり、中にいるときはTabで出られなくなる。
   @override
   Iterable<FocusNode> sortDescendants(
     Iterable<FocusNode> descendants,
@@ -260,14 +308,75 @@ class _OneStopPolicy extends _ColumnPolicy {
   ) {
     final stops = [
       for (final node in super.sortDescendants(descendants, currentNode))
-        if (node == currentNode || node.canRequestFocus && !node.skipTraversal)
+        if (node == currentNode ||
+            node.canRequestFocus && !node.skipTraversal ||
+            node.traversalDescendants.isNotEmpty)
           node,
     ];
     if (stops.isEmpty) return const [];
-    if (stops.contains(currentNode)) return [block.last = currentNode];
+    final at = stops.contains(currentNode)
+        ? currentNode
+        : stops.where(currentNode.ancestors.contains).firstOrNull;
+    if (at != null) return [block.last = at];
     final last = block.last;
     return [last != null && stops.contains(last) ? last : stops.first];
   }
+}
+
+/// 入力欄を包み、欄の中で動けるところがないとき（空のとき・先頭での上と左・終わりでの下と右）は、矢印を隣へ移るのに使う。
+/// 包まないと、矢印で来た欄から矢印で出られない。
+class ArrowsLeaveField extends StatelessWidget {
+  const ArrowsLeaveField({
+    super.key,
+    required this.controller,
+    required this.child,
+  });
+  final TextEditingController controller;
+  final Widget child;
+
+  KeyEventResult _move(KeyEvent event) {
+    final keys = HardwareKeyboard.instance,
+        value = controller.value,
+        text = value.text;
+    if (event is KeyUpEvent ||
+        // 書いた文の端まで押し続けて来たときは、そこで止める。
+        text.isNotEmpty &&
+            (event is KeyRepeatEvent ||
+                value.composing.isValid ||
+                !value.selection.isValid ||
+                !value.selection.isCollapsed) ||
+        keys.isShiftPressed ||
+        keys.isMetaPressed ||
+        keys.isControlPressed ||
+        keys.isAltPressed) {
+      return KeyEventResult.ignored;
+    }
+    final to = switch (event.logicalKey) {
+      LogicalKeyboardKey.arrowUp => TraversalDirection.up,
+      LogicalKeyboardKey.arrowDown => TraversalDirection.down,
+      LogicalKeyboardKey.arrowLeft => TraversalDirection.left,
+      LogicalKeyboardKey.arrowRight => TraversalDirection.right,
+      _ => null,
+    };
+    if (to == null) return KeyEventResult.ignored;
+    if (text.isNotEmpty) {
+      final back = to == TraversalDirection.up || to == TraversalDirection.left;
+      if (value.selection.extentOffset != (back ? 0 : text.length)) {
+        return KeyEventResult.ignored;
+      }
+    }
+    FocusManager.instance.primaryFocus?.focusInDirection(to);
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    canRequestFocus: false,
+    skipTraversal: true,
+    includeSemantics: false,
+    onKeyEvent: (_, event) => _move(event),
+    child: child,
+  );
 }
 
 /// 一覧の1行。[node]は、行の文（押すと中身が開く）に止まるためのフォーカス。
@@ -294,9 +403,21 @@ bool focusable(FocusNode node) =>
     node.canRequestFocus;
 
 /// [node]に止める。止まっていた部品が同時に消えても、[FocusColumn]は行き先を選び直さない。
+///
+/// もう止まっているときは、いったん外してから止め直す。カードが替わるときのように、止まっている[node]を別の部品へ付け替えると、
+/// Flutterはその部品に「止まった」と知らせないので、枠が出ず、欄なら文字を受け取れないままになる。
 void stopAt(FocusNode node) {
   FocusColumnState._aimed = node;
-  node.requestFocus();
+  if (!node.hasPrimaryFocus) {
+    node.requestFocus();
+    return;
+  }
+  node.unfocus();
+  scheduleMicrotask(() {
+    if (!focusable(node)) return;
+    FocusColumnState._aimed = node;
+    node.requestFocus();
+  });
 }
 
 /// 行の丸や「やらない」に止まっていたら、同じ行の文へ移す（自分で移ったのではなく、前にいた別の行へ戻されたとき）。

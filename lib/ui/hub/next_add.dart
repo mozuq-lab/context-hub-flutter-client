@@ -4,8 +4,8 @@ import '../../app/controller.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
-import '../../core/repository.dart';
 import '../look/buttons.dart';
+import '../look/focus_block.dart';
 import '../look/icons.dart';
 import '../look/look.dart';
 import '../look/row.dart';
@@ -17,50 +17,36 @@ import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
 
-/// 「次の一手」の先頭の、1行で書いて足す欄。
+/// 1行で足せた後に行うこと（足した依頼のIDと、足した文を渡す）。できなかったことがあれば、案内に続けて出す文を返す。
+typedef QuickAdded = Future<String?> Function(String requestId, String text);
+
+/// 1行で書いて足す欄。「次の一手」の先頭と、「今日の3つ」の下に置く。
 ///
 /// ここで足したものは、プロジェクトを決めない「プロジェクト未定」に載る。期日・手間・プロジェクトを一緒に付けるときと、
 /// 何件かをまとめて足すときは、「くわしく足す」でダイアログ（[showActionAdd]）に文を持っていく。
 extension HubNextAdd on HubViewState {
-  /// この画面から足せるか。[question]なら、未解決（決めたい問い）を足せるか。
-  bool canAddNext({required bool question}) {
-    final features = repo.intakeFeatures;
-    return question
-        ? features.actions &&
-              features.actionQuestions &&
-              repo.actionableProjects.any((p) => !p.merged)
-        : canAddAction(c);
-  }
-
-  Widget nextAddField({required bool question}) {
+  /// [hint]は、書いていないときの案内。[link]は、欄の右に置く入口（渡さなければ「くわしく足す」。[bare]なら何も置かない）。
+  /// [added]は、足せたときに行うこと。
+  Widget quickAddField({
+    required String hint,
+    Widget? link,
+    bool bare = false,
+    QuickAdded? added,
+  }) {
     final look = HubLook.of(context),
         over = HubRow.overhang(look),
         blocked = busy || c.composing;
     Widget plus({bool writing = false}) =>
         HubIcon(HubIcons.plus, size: 20, color: writing ? look.acc : look.ring);
-    // 未解決はプロジェクトを選んで足すので、1行の欄は出さない。プロジェクト未定に載せられない古い本体でも同じ。
-    if (question || !repo.intakeFeatures.unassignedActions) {
-      return Padding(
-        padding: EdgeInsets.only(left: look.touch ? 0 : 2, right: over),
-        child: Row(
-          children: [
-            SizedBox.fromSize(
-              size: look.ringBox,
-              child: Center(child: plus()),
-            ),
-            SizedBox(width: look.touch ? 0 : 4),
-            Flexible(
-              child: HubLink(
-                question ? '決めたいことを足す' : '次の一手を足す',
-                key: Key(question ? 'next-add-question' : 'next-add-action'),
-                onPressed: blocked ? null : () => addAction(question: question),
-              ),
-            ),
-          ],
-        ),
+    // プロジェクト未定に載せられない古い本体では、プロジェクトを選んで足すので、1行の欄は出さない。
+    if (!repo.intakeFeatures.unassignedActions) {
+      return plusLine(
+        hint,
+        key: const Key('next-add-action'),
+        onPressed: blocked ? null : () => addAction(),
       );
     }
-    final vault = c.location?.identity, drafts = widget.quickAdd;
+    final vault = c.location?.identity, drafts = widget.session.quickAdd;
     return ListenableBuilder(
       listenable: Listenable.merge([nextAddText, nextAddFocus, drafts]),
       builder: (context, _) {
@@ -81,20 +67,23 @@ extension HubNextAdd on HubViewState {
             border: InputBorder.none,
             enabledBorder: InputBorder.none,
             focusedBorder: InputBorder.none,
-            hintText: '次の一手を足す',
+            hintText: hint,
             hintStyle: look.rowStyle.copyWith(color: look.mute),
           ),
           // 既定では確定で入力欄から外れるので、続けて足せるように残す。
           onEditingComplete: () {},
-          onSubmitted: (_) => addQuickly(),
+          onSubmitted: (_) => addQuickly(added: added),
         );
-        final detail = HubLink(
-          'くわしく足す',
-          key: const Key('next-add-action'),
-          size: look.small,
-          semanticLabel: 'くわしく足す（期日やプロジェクトを付ける）',
-          onPressed: blocked || adding ? null : _addInDetail,
-        );
+        final detail = bare
+            ? null
+            : link ??
+                  HubLink(
+                    'くわしく足す',
+                    key: const Key('next-add-action'),
+                    size: look.small,
+                    semanticLabel: 'くわしく足す（期日やプロジェクトを付ける）',
+                    onPressed: blocked || adding ? null : _addInDetail,
+                  );
         // 文字を大きくしているときは、書くところが狭くならないよう、「くわしく足す」を下に置く。
         final narrow =
             MediaQuery.textScalerOf(context).scale(10) / 10 > 1.3 ||
@@ -121,12 +110,12 @@ extension HubNextAdd on HubViewState {
                       container: true,
                       button: true,
                       enabled: !adding,
-                      label: filled ? '書いた文を次の一手に足す' : '次の一手を書く',
+                      label: filled ? '書いた文を足す' : '文を書く（$hint）',
                       child: InkResponse(
                         key: const Key('next-quick-submit'),
                         canRequestFocus: false,
                         radius: look.ringBox.shortestSide / 2,
-                        onTap: adding ? null : () => _plus(filled),
+                        onTap: adding ? null : () => _plus(filled, added),
                         child: ExcludeSemantics(
                           child: SizedBox.fromSize(
                             size: look.ringBox,
@@ -136,13 +125,21 @@ extension HubNextAdd on HubViewState {
                       ),
                     ),
                     SizedBox(width: look.touch ? 0 : 4),
-                    Expanded(child: field),
-                    if (!narrow) ...[const SizedBox(width: 12), detail],
+                    Expanded(
+                      child: ArrowsLeaveField(
+                        controller: nextAddText,
+                        child: field,
+                      ),
+                    ),
+                    if (!narrow && detail != null) ...[
+                      const SizedBox(width: 12),
+                      detail,
+                    ],
                   ],
                 ),
               ),
             ),
-            if (narrow)
+            if (narrow && detail != null)
               Padding(
                 padding: EdgeInsets.only(left: HubRow.textInset(look)),
                 child: detail,
@@ -153,10 +150,39 @@ extension HubNextAdd on HubViewState {
     );
   }
 
+  /// 「＋」と、押すと足す画面が開く文字の行。
+  Widget plusLine(
+    String label, {
+    required Key key,
+    required VoidCallback? onPressed,
+  }) {
+    final look = HubLook.of(context);
+    return Padding(
+      padding: EdgeInsets.only(
+        left: look.touch ? 0 : 2,
+        right: HubRow.overhang(look),
+      ),
+      child: Row(
+        children: [
+          SizedBox.fromSize(
+            size: look.ringBox,
+            child: Center(
+              child: HubIcon(HubIcons.plus, size: 20, color: look.ring),
+            ),
+          ),
+          SizedBox(width: look.touch ? 0 : 4),
+          Flexible(
+            child: HubLink(label, key: key, onPressed: onPressed),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// 「＋」を押したとき。書いてあれば足し、なければ書き始める。
-  void _plus(bool filled) {
+  void _plus(bool filled, QuickAdded? added) {
     if (filled) {
-      addQuickly();
+      addQuickly(added: added);
     } else {
       nextAddFocus.requestFocus();
     }
@@ -164,21 +190,21 @@ extension HubNextAdd on HubViewState {
 
   /// 欄に書いた1行を、プロジェクト未定の次の一手として足す。保存できるまで、書いた文は欄に残す。
   ///
-  /// 保存を待つ間に設定を開くと、この画面はなくなる。書いた文は画面の外（[HubView.quickAdd]）にあるので、続きを最後まで行い、
+  /// 保存を待つ間に設定を開くと、この画面はなくなる。書いた文は画面の外（[HubView.session]）にあるので、続きを最後まで行い、
   /// 結果はアプリの土台の文脈で知らせる。
-  Future<void> addQuickly() async {
-    final vault = c.location?.identity, drafts = widget.quickAdd;
+  Future<void> addQuickly({QuickAdded? added}) async {
+    final vault = c.location?.identity, drafts = widget.session.quickAdd;
     final field = drafts.of(vault), text = field.text.trim();
     if (text.isEmpty || drafts.saving(vault)) return;
     if (c.pending.isNotEmpty) {
-      notice(context, '保存確認待ちの操作があります。保存と反映で確認してから追加してください。');
+      notice(context, '保存できたか確かめていない操作があります。「反映待ち」で確かめてから足してください。');
       return;
     }
     if (!validActionText(text)) {
       notice(
         context,
         text.length > actionTextChars
-            ? '次の一手は$actionTextChars文字以内で書いてください。長いものは「メモを追加」に書けます。'
+            ? '次の一手は$actionTextChars文字以内で書いてください。長いものは、「書く」からメモに書けます。'
             : '次の一手に使えない文字が入っています。書き直してください。',
       );
       return;
@@ -201,35 +227,40 @@ extension HubNextAdd on HubViewState {
       if (!root.mounted) return;
       bool switched() => controller.location?.identity != vault;
       if (switched()) {
-        notice(root, 'Vaultが切り替わったため、まだ足していません。書いた文は、元のVaultの「次の一手」の欄に残っています。');
+        notice(root, 'Vaultが切り替わったため、まだ足していません。書いた文は、元のVaultの足す欄に残っています。');
         return;
       }
       final result = await controller.requestActions(unassignedScope, texts);
       if (!root.mounted) return;
       if (field.text.trim() == text) field.clear();
+      String? left;
+      if (result.last.saved && !switched()) {
+        left = await added?.call(result.last.requestId, texts.single);
+        if (!root.mounted) return;
+      }
       if (result.last.saved && switched()) {
         // 足したのは切り替える前のVaultなので、いまのVaultの上に「取り消す」は出さない。
         notice(
           root,
-          '「${clip(texts.single, 40)}」は、切り替える前のVaultに足しました。取り消すときは、元のVaultを開いて「保存と反映」から取り下げてください。',
+          '「${clip(texts.single, 40)}」は、切り替える前のVaultに足しました。取り消すときは、元のVaultを開いて「反映待ち」から取り消してください。',
         );
       } else if (result.last.saved) {
         requestNotice(
           root,
           controller,
           result.last,
-          '「${clip(texts.single, 40)}」を足しました。Mac miniが受け取るまで、「反映待ち」と出ます。',
+          '「${clip(texts.single, 40)}」を足しました。${left ?? 'Mac miniが受け取るまで、「反映待ち」と出ます。'}',
           // 書いた文ごと消えるので、書き直せるよう欄に戻す。次の文を書き始めていたらそのままにし、消えた文を案内に出す。
           undone: () {
             if (field.text.trim().isNotEmpty) {
               return '取り消しました。欄に次の文があるので、「${clip(text, 100)}」は戻していません。';
             }
             field.text = text;
-            return '取り消しました。書いた文は、${switched() ? '元のVaultの' : ''}「次の一手」の欄に戻しました。';
+            return '取り消しました。書いた文は、${switched() ? '元のVaultの' : ''}足す欄に戻しました。';
           },
         );
       } else {
-        // 保存と反映でその操作を破棄したときに、「くわしく足す」の欄へ戻す。
+        // 「反映待ち」でその操作を破棄したときに、「くわしく足す」の欄へ戻す。
         controller.keepUnconfirmedAction(result.last.operationId, (
           projectId: unassignedScope,
           texts: texts,
@@ -244,7 +275,7 @@ extension HubNextAdd on HubViewState {
       }
     } catch (e) {
       if (root.mounted) {
-        notice(root, '${HubController.message(e)} 書いた文は、「次の一手」の欄に残してあります。');
+        notice(root, '${HubController.message(e)} 書いた文は、足す欄に残してあります。');
       }
     } finally {
       if (root.mounted) drafts.setSaving(vault, false);
@@ -256,7 +287,7 @@ extension HubNextAdd on HubViewState {
   /// 保存が終わるまでは、欄からも同じ文を足せないようにする。その間に設定を開いても、足した文を欄に残さず、結果も知らせられるよう、
   /// [addQuickly]と同じくアプリの土台の文脈で続ける。
   Future<void> _addInDetail() async {
-    final vault = c.location?.identity, drafts = widget.quickAdd;
+    final vault = c.location?.identity, drafts = widget.session.quickAdd;
     final field = drafts.of(vault), text = field.text.trim();
     final root = Navigator.of(context, rootNavigator: true).context;
     drafts.setSaving(vault, true);

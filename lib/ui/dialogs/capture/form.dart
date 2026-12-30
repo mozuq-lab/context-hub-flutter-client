@@ -7,7 +7,9 @@ extension _CaptureForm on _CaptureDialogState {
     if (_restoredAt != null && result?.saved != true) ...[
       const SizedBox(height: 12),
       NoticeBox(
-        locked
+        locked && text.text.isEmpty
+            ? '前回、保存結果を確かめられないまま閉じたメモです（${timeLabel(_restoredAt)}）。書いた内容は、この端末に残っていません。同じ内容を送り直さず、「同じ操作を確認」を押してください。'
+            : locked
             ? '前回、保存結果を確かめられないまま閉じた書きかけです（${timeLabel(_restoredAt)}）。同じ内容を送り直さず、「同じ操作を確認」を押してください。'
             : '前回の書きかけを戻しました（${timeLabel(_restoredAt)}）。',
         key: const Key('draft-restored'),
@@ -25,6 +27,17 @@ extension _CaptureForm on _CaptureDialogState {
           ),
         ),
     ],
+    if (!locked && _lostWords) ...[
+      const SizedBox(height: 12),
+      NoticeBox(_notKept, key: const Key('draft-not-kept')),
+    ],
+    if (!locked && _notCarried.isNotEmpty) ...[
+      const SizedBox(height: 12),
+      NoticeBox(
+        '前の依頼の${_notCarried.join('・')}は、いまは引き継げません。このまま送ると、付けずに送ります。',
+        key: const Key('rewrite-not-carried'),
+      ),
+    ],
     if (widget.continues case final previous?) ...[
       const SizedBox(height: 12),
       NoticeBox(
@@ -35,7 +48,7 @@ extension _CaptureForm on _CaptureDialogState {
     if (widget.about case final about?) ...[
       const SizedBox(height: 12),
       NoticeBox(
-        '${about.item.section == 'next' ? '次の一手' : '未解決'}「${clip(about.item.text.replaceAll(RegExp(r'\s+'), ' '), 120)}」についてのメモとして保存します。項目の状態は変わりません。'
+        '${about.item.section == 'next' ? '次の一手' : 'まだ決めていないこと'}「${clip(about.item.text.replaceAll(RegExp(r'\s+'), ' '), 120)}」についてのメモとして保存します。項目の状態は変わりません。'
         'Mac miniのAI読み取りでは、この項目の話として読みます。',
         key: const Key('about-item'),
       ),
@@ -108,7 +121,7 @@ extension _CaptureForm on _CaptureDialogState {
         padding: const EdgeInsets.only(bottom: 12),
         child: fieldNote(
           context,
-          'AIが書いた作業の報告を貼るときの種類です。AIの自己報告（未検証）として読み取り、プロジェクトの現在地・次の一手の材料にします。',
+          'AIが書いた作業の報告を貼るときの種類です。AIの報告（未検証）として読み取り、プロジェクトの現在地・次の一手の材料にします。',
           key: const Key('memo-kind-note'),
           top: 0,
         ),
@@ -180,12 +193,12 @@ extension _CaptureForm on _CaptureDialogState {
       const Padding(
         padding: EdgeInsets.only(top: 12),
         child: NoticeBox(
-          '作業要約として保存すると、プロジェクトの現在地・次の一手はこの本文から作られます。次の一手を書き足してください。',
+          'AIの作業の記録として保存すると、プロジェクトの現在地・次の一手はこの本文から作られます。次の一手を書き足してください。',
         ),
       ),
     fieldNote(
       context,
-      '保存すると、同期の後にMac miniが受け取り、AIが読み取ります。進み具合は「保存と反映」で見られます。',
+      '保存すると、同期の後にMac miniが受け取り、AIが読み取ります。進み具合は「反映待ち」で見られます。',
       top: 16,
     ),
   ];
@@ -242,7 +255,9 @@ extension _CaptureForm on _CaptureDialogState {
         padding: const EdgeInsets.only(top: 12),
         child: NoticeBox(
           !result!.saved
-              ? '${uncertainSaveText(result!)}${_rest == null ? '' : ' まだ保存していない残りの話は、確認した後に入力欄へ戻します。${_keepDrafts ? '' : '書きかけを残さない設定なので、フォームを閉じると残りの話は失われます。'}'}'
+              ? '${uncertainSaveText(result!, kept: text.text.isNotEmpty)}${_rest == null ? '' : ' まだ保存していない残りの話は、確認した後に入力欄へ戻します。${_keepDrafts ? '' : '書きかけを残さない設定なので、フォームを閉じると残りの話は失われます。'}'}'
+              : _sentBefore
+              ? 'このメモは、もう書き直して、この端末に保存してあります。${_keepsRefused ? '添えていたファイルを選び直していないので、前の依頼は残します。' : '閉じると、受け付けられなかった前の依頼を片付けます。'}'
               : _splitSaved > 1
               ? '$_splitSaved件のメモに分けて、この端末に保存しました'
               : 'この端末に保存しました',
@@ -258,7 +273,10 @@ extension _CaptureForm on _CaptureDialogState {
         ),
       ),
     if (result != null && !result!.saved && result!.missing)
-      DiscardUnsavedButton(onPressed: busy ? null : discardUnsaved),
+      DiscardUnsavedButton(
+        onPressed: busy ? null : discardUnsaved,
+        kept: text.text.isNotEmpty,
+      ),
     // メモに出てきた人と「次に話すこと」があれば、会う前・会った後に見返せるよう知らせる。
     if (result?.saved == true)
       for (final (:person, :count) in _agendaPeople)

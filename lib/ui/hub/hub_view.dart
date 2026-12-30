@@ -6,31 +6,56 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/controller.dart';
+import '../../core/confirm_list.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
+import '../../core/review_candidates.dart' show ReviewRepository;
+import '../../storage/capture_service.dart' show CaptureResult;
 import '../ask_view.dart';
 import '../look/focus_block.dart';
+import '../look/look.dart';
+import '../look/tap.dart';
 import '../research_view.dart';
 import '../labels.dart';
+import '../notice.dart';
+import '../page_titles.dart';
 import '../parts.dart';
 import '../review_view.dart';
 import '../save_checks.dart';
+import '../shell/back_to.dart';
+import 'columns.dart';
+import 'confirm_page.dart';
 import 'day_page.dart';
-import 'home_page.dart';
+import 'digest_page.dart';
 import 'hub_common.dart';
 import 'intake_page.dart';
 import 'next_page.dart';
+import 'next_pane.dart';
 import 'people_page.dart';
 import 'project_page.dart';
 import 'projects_page.dart';
-import 'quick_add.dart';
 import 'recent_page.dart';
+import 'records_page.dart';
 import 'search_page.dart';
+import 'session.dart';
 import 'someday_page.dart';
+import 'today_page.dart';
+import 'today_pick_page.dart';
 import 'weekly_page.dart';
 
 /// 日付から振り返る画面で読む長さ。
 enum DaySpan { day, month, year }
+
+/// アプリの枠が持つ操作。[sync]は反映待ちの一覧、[look]は見た目と設定（どちらも、押したボタンの位置を渡す）、
+/// [write]はメモを書く画面を開く（いま書けなければnull）。[open]は、画面の中の決まったところを開く。
+/// [back]は、前に見ていた画面の、開いていたところへ戻る。
+typedef ShellLinks = ({
+  ValueChanged<BuildContext> sync,
+  ValueChanged<BuildContext> look,
+  VoidCallback? write,
+  void Function(String page, HubPlace place) open,
+  VoidCallback back,
+});
 
 class HubView extends StatefulWidget {
   const HubView({
@@ -38,15 +63,19 @@ class HubView extends StatefulWidget {
     required this.controller,
     required this.page,
     required this.onNavigate,
-    required this.quickAdd,
+    required this.session,
+    required this.shell,
     this.searchFocus,
   });
   final HubController controller;
   final String page;
   final void Function(String) onNavigate;
 
-  /// 「次の一手」の、1行で足す欄の書きかけ。
-  final QuickAddDrafts quickAdd;
+  /// 画面を作り直しても残しておくもの（書きかけ・今回の答えなど）。
+  final HubSession session;
+
+  /// アプリの枠が持つ操作のうち、画面の中にも入口を置くもの。
+  final ShellLinks shell;
 
   /// 検索欄のフォーカス。キーボード操作（⌘F）で検索を開いたときに入力欄へ移る。
   final FocusNode? searchFocus;
@@ -54,7 +83,7 @@ class HubView extends StatefulWidget {
   State<HubView> createState() => HubViewState();
 }
 
-/// ホームの各画面（ホーム・次の一手・プロジェクト・検索・週次レビューなど）の状態。
+/// 本文の領域の各画面（今日・確認・次の一手・記録・プロジェクトと、そこから開く画面）の状態。
 /// 画面ごとの組み立てと操作は、同じフォルダーの拡張（`extension ... on HubViewState`）に分けている。
 /// 状態（検索条件・表示件数・絞り込み）はこのクラスだけが持つ。
 class HubViewState extends State<HubView> {
@@ -88,17 +117,140 @@ class HubViewState extends State<HubView> {
   /// 月・年のふりかえりで、片付けた項目を残りも含めて並べているか。
   bool periodItemsShown = false;
 
-  /// 「次の一手」画面で表示する欄（next または open）。
-  String nextSection = 'next';
+  /// 「今日」の画面で、今日の3つを選んでいるか。
+  bool picking = false;
 
-  /// 期日の通知から開いた回数（[HubController.dueOpened]）のうち、画面に反映した分。
-  int dueOpenedShown = 0;
+  /// 「今日」の候補から選んでいる途中か。1つ選んでも、3つ埋まるか画面を移るまでは、残りの候補を出しておく。
+  bool offering = false;
 
-  /// 「次の一手」画面の手間の目安での絞り込み（[effortFilters]のキー）。nullならすべて。
-  String? effortFilter;
+  /// 「今日」の「今週の気づき」で見ている1件の番号。
+  int insightAt = 0;
 
-  /// 「次の一手」画面の場所・道具の札での絞り込み。nullならすべて、[contextFilterNone]なら札なし、ほかは札そのもの。
-  String? contextFilter;
+  /// 「確認」で開いている、まとめて見るものの種類。nullなら1件ずつ答えるもの。
+  ConfirmGroup? confirmGroup;
+
+  /// ほかの画面から、画面の中のところを直接開いているか（「戻る」で、その画面へ戻る。[HubPlace.direct]）。
+  bool direct = false;
+
+  /// 狭い画面の「確認」で、1件ずつ答えるところから離れて、まとめて見るものの一覧を開いているか。
+  bool confirmListing = false;
+
+  /// 答えを送っているカード。送れて「答えた」と見えるまでは、一覧から消えても出し続ける。[confirmSent]は、送れたか。
+  ConfirmCard? confirmHeld;
+  bool confirmSent = false;
+
+  /// 自分の言葉で答える欄に止まっている質問のカードの名前。
+  String? confirmWriting;
+
+  /// 「失敗 N件」から来たときに見せる、失敗のカードの名前。答え終えるまで、書きかけの質問より先に出す。
+  Set<String> confirmFirst = const {};
+
+  /// 「もう少し待つ」を押して、いつもう一度聞くかを選んでいるカードの名前。
+  String? confirmChoosing;
+
+  /// 方針の候補で、「残りを外す」を確かめているか。
+  bool policyDropping = false;
+
+  /// 狭い画面の「確認」で、答えと下の一覧への入口の間に、余分に空ける高さ。答えた後の案内が「あとで」に重ならないようにする。
+  /// 見ている間に動かすと、押そうとした答えがずれるので、カードを替えたときにだけ決める（[liftConfirm]）。
+  double confirmLift = 0;
+  final confirmFoot = GlobalKey();
+
+  /// 出ている案内の高さに合わせて、[confirmLift]を決め直す。画面を描き終えてから呼ぶ。
+  void liftConfirm() {
+    final foot = confirmFoot.currentContext?.size?.height,
+        lift = foot == null ? 0.0 : math.max(0.0, noticeCover() - foot);
+    if (lift != confirmLift) refresh(() => confirmLift = lift);
+  }
+
+  /// カードの最初の答えに止まるためのフォーカス（キーボードで答えた後に、次のカードの答えへ移すのに使う）と、カードの入れ物
+  /// （カードの中のどこかに止まっているかを見る）。
+  final confirmFocus = FocusNode(debugLabel: 'confirm-answer'),
+      confirmBox = FocusNode(
+        debugLabel: 'confirm-card',
+        canRequestFocus: false,
+        skipTraversal: true,
+      );
+  Timer? _confirmTimer;
+
+  /// 欄に止まっているか。
+  bool get fieldFocused => _field != null;
+  EditableTextState? get _field => FocusManager.instance.primaryFocus?.context
+      ?.findAncestorStateOfType<EditableTextState>();
+
+  /// この画面の上に、ほかの画面や面（メモを書く・確認など）を重ねていないか。
+  bool get onTop =>
+      (ModalRoute.of(context)?.isCurrent ?? true) &&
+      !Navigator.of(context, rootNavigator: true).canPop();
+
+  /// 答えたカードを、[after]の後に次のカードへ替える。替えた直後は、続けて押した分を受けない（[holdNext]）。
+  void releaseConfirm(Duration after, {bool focus = false}) {
+    _confirmTimer?.cancel();
+    void release() {
+      if (!mounted) return;
+      // 送っている間に、メモを書く画面を開いた・ほかの欄に書き始めたときは、そこから奪わない（見えていない次のカードに、続けて打った
+      // Enterやスペースで答えてしまう）。
+      final here = focus && onTop && confirmBox.hasFocus;
+      refresh(() {
+        confirmHeld = null;
+        confirmSent = false;
+      });
+      holdNext();
+      _fromTop();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        // 狭い画面で全部に答えると、カードから一覧へ替わる。前に見た一覧の途中からではなく、先頭から見せる。
+        _fromTop();
+        liftConfirm();
+        if (here) _toAnswer();
+      });
+    }
+
+    if (after == Duration.zero) {
+      release();
+    } else {
+      _confirmTimer = Timer(after, release);
+    }
+  }
+
+  /// 描き直した後に、カードの最初の答え（カードがなくなっていれば、替わって出るところ）に止まる。
+  void focusAnswer() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _toAnswer();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _toAnswer() {
+    if (!onTop) return;
+    if (focusable(confirmFocus)) {
+      stopAt(confirmFocus);
+    } else {
+      nextMiddle.currentState?.enter();
+    }
+  }
+
+  /// 「確認」を先頭から見せる。長いカードの下まで送って答えたとき、次のカードが上に隠れたままにならないように。
+  /// 「今日」のカードは、答えるとなくなるので、見ているところを動かさない。
+  void _fromTop() {
+    if (widget.page != 'review') return;
+    // 列に送る道具（ScrollController）を渡すと、Androidの広い画面のPageDownが列に届かなくなるので、列の中から探す。
+    void visit(Element e) {
+      if (e case StatefulElement(state: ScrollableState(:final position))
+          when position.axis == Axis.vertical) {
+        if (position.hasPixels && position.pixels > position.minScrollExtent) {
+          position.jumpTo(position.minScrollExtent);
+        }
+        return;
+      }
+      e.visitChildren(visit);
+    }
+
+    nextMiddle.currentContext?.visitChildElements(visit);
+  }
+
+  /// 「次の一手」の絞り込み。
+  NextNarrowing get narrowing => widget.session.narrowing(c.location?.identity);
 
   /// 週次レビューの「プロジェクト未定」のメモは[unassignedPageSize]件ずつ並べ、「さらに表示」で残りを出す。
   static const unassignedPageSize = 10;
@@ -116,18 +268,18 @@ class HubViewState extends State<HubView> {
   /// 「次の一手」画面で、残りまで開いたまとまりの名前。[nextClosed]は、絞り込んでいる間（ふだんは畳むものも開く）に畳んだもの。
   final Set<String> nextOpened = {}, nextClosed = {};
 
-  /// 「次の一手」画面で、「やることの候補」の全件を並べているか。
-  bool nextCandidatesShown = false;
+  /// 開いて、見えるところまで送るまとまりの名前（[HubPlace.fold]）。
+  String? nextReveal;
 
-  /// 次に「次の一手」画面を開いたとき、「やることの候補」の全件から始めるか。
-  bool nextFromCandidates = false;
-
-  /// 「次の一手」画面の、1行で足す欄（文は、画面の外で持つ[HubView.quickAdd]）。
+  /// 1行で足す欄（文は、画面の外で持つ[HubSession.quickAdd]。「今日」と「次の一手」で同じ書きかけを使う）。
   final nextAddFocus = FocusNode();
   TextEditingController get nextAddText =>
-      widget.quickAdd.of(c.location?.identity);
+      widget.session.quickAdd.of(c.location?.identity);
 
-  /// 「次の一手」画面を開いた回数（開き直したら、一覧の先頭から始める）。
+  /// 「確認」の、あとに回したものと今回の答え。「今日」の「ひとつだけ確認」でも同じものを使う。
+  ConfirmSession get confirming => widget.session.confirm(c.location?.identity);
+
+  /// 画面を開いた番号（開き直したら、一覧の先頭から始める。「戻る」では、前の番号に戻す）。
   int nextVisit = 0;
 
   /// 下から出る面は別の画面として描かれるので、[refresh]のたびに番号を変えて描き直させる。
@@ -153,9 +305,11 @@ class HubViewState extends State<HubView> {
 
   /// 描き直した後に、[id]の行の文へ止まる場所を移す。行が画面にもうなければ[others]のうち画面にある最初の行へ、それもなければ
   /// まん中の列の先頭へ移す（どこにも止まっていないと、Tabが窓の先頭から始まるため）。
+  /// メモを書く画面などを重ねている間と、欄に書いている間は、そちらから奪わない（続けて打ったスペースやEnterで、移った先の行を
+  /// 片付けてしまう）。
   void focusNext(String? id, {Iterable<String> others = const []}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || !onTop || fieldFocused) return;
       for (final name in [?id, ...others]) {
         if (_nextLines[name] case final node? when focusable(node)) {
           stopAt(node);
@@ -170,25 +324,59 @@ class HubViewState extends State<HubView> {
   /// 片付ける・確定する・外す依頼を送っている行の名前（続けて押しても1回だけ送る）。
   final Set<String> nextSending = {};
   Future<void> _turns = Future.value();
+  int _inTurn = 0, _unsent = 0;
 
   /// 行を片付ける依頼を、押した順に1件ずつ送る。保存や読み直しの間に押した分も、終わるのを待って送る。
-  Future<T> nextInTurn<T>(Future<T> Function() send) {
-    final vault = c.location?.identity;
-    final turn = _turns.then((_) async {
-      await c.whenIdle();
-      if (c.location?.identity != vault) {
-        throw StateError('Vaultが切り替わったため、送っていません。');
+  ///
+  /// 順番が来る前に、この画面がなくなっていた（設定を開いた・Vaultを切り替えた）ら、送らずにnullを返す。送っていない件数は、列の終わりに
+  /// まとめて知らせる（押したのに、黙って捨てない）。送る途中の誤りも、ここで知らせてnullを返す。
+  Future<T?> nextInTurn<T>(Future<T> Function() send) {
+    final vault = c.location?.identity,
+        root = Navigator.of(context, rootNavigator: true).context;
+    bool same() => c.location?.identity == vault;
+    Future<T?> run() async {
+      final saved = <CaptureResult>[];
+      try {
+        await c.whenIdle();
+        if (mounted && same()) return await c.collectSaved(saved, send);
+      } catch (e) {
+        if (root.mounted) notice(root, HubController.message(e));
+      } finally {
+        _inTurn--;
+        if (saved.isEmpty && !(mounted && same())) _unsent++;
+        if (_inTurn == 0 && _unsent > 0) {
+          final left = _unsent;
+          _unsent = 0;
+          if (root.mounted) {
+            notice(
+              root,
+              same()
+                  ? '送る前に画面を移ったため、最後に押した$left件は、送っていません。もう一度押してください。'
+                  : '送る前にVaultを切り替えたため、最後に押した$left件は、送っていません。元のVaultを開いて、もう一度押してください。',
+            );
+          }
+        }
       }
-      return send();
-    });
-    _turns = turn.then((_) {}, onError: (_) {});
+      return null;
+    }
+
+    _inTurn++;
+    final turn = _turns.then((_) => run());
+    _turns = turn;
     return turn;
   }
 
   /// 行がずれた直後か。続けて押したつもりの1回や、読み直しで動く前のところを狙った1回で、ずれてきた別の行を片付けないよう、
   /// 少しの間だけ丸などを受けない。
-  bool nextShifting = false;
-  Timer? _shiftTimer;
+  bool get nextShifting => _shift.held;
+  final _shift = PressHold();
+  void holdNext() => _shift.hold();
+
+  /// いま押した分を受けるか。受けたら、続けて押した分は少しの間だけ受けない（押すと、同じところに別のものが来る操作で使う）。
+  bool takePress() => _shift.take();
+
+  /// [holdNext]で受けない時間。
+  static const shiftHold = PressHold.time;
   List<String> _drawn = const [];
 
   /// 描く行の名前（画面の並び順）を、前に描いたときと比べる。並びが変わっていたら（片付けた・反映された・ほかの端末で変わった
@@ -212,19 +400,10 @@ class HubViewState extends State<HubView> {
     );
   }
 
-  void holdNext() {
-    nextShifting = true;
-    _shiftTimer?.cancel();
-    _shiftTimer = Timer(shiftHold, () => nextShifting = false);
-  }
-
-  /// [holdNext]で受けない時間。
-  static const shiftHold = Duration(milliseconds: 600);
-
-  /// 長い一覧を、まとまりごとに畳んで出すか。画面を開いたとき（「次の一手」と「未解決」を切り替えたとき）の件数で決め、見ている間は
+  /// 長い一覧を、まとまりごとに畳んで出すか。画面を開いたときの件数で決め、見ている間は
   /// 変えない。1件片付けて境を下回るたびに残りが一度に開くと、一覧が大きくずれ、続けて押した丸が別の行に当たる。
-  bool nextFolds(String section, int count) {
-    final now = (nextVisit, c.location?.identity, section);
+  bool nextFolds(int count) {
+    final now = (nextVisit, c.location?.identity);
     if (_foldsAt != now) {
       _foldsAt = now;
       _folds = count > 24;
@@ -232,20 +411,8 @@ class HubViewState extends State<HubView> {
     return _folds;
   }
 
-  (int, String?, String)? _foldsAt;
+  (int, String?)? _foldsAt;
   bool _folds = false;
-
-  /// ホームに並べる、プロジェクト未定のメモと確認待ちのプロジェクト案の数。
-  static const homeUnassigned = 3, homeProposals = 3;
-
-  /// ホームの「今週の気づき」は、欄ごとに先頭の1件を出す。「ほかN件を表示」で残りも出す。
-  bool insightsExpanded = false;
-
-  /// ホームの「今日読み返す」を、上限を超えてすべて並べるか。
-  bool revisitsExpanded = false;
-
-  /// ホームの「答え合わせ」をすべて表示しているか。
-  bool decisionChecksExpanded = false;
 
   /// プロジェクトの「決めたこと」をすべて並べているかと、ふつうに解決にした未解決を開いているか。
   bool decisionsExpanded = false, plainDecisionsShown = false;
@@ -262,44 +429,119 @@ class HubViewState extends State<HubView> {
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_escape);
+    if (widget.session.search[c.location?.identity] case final last?) {
+      query = queryController.text = last.query;
+      searchProject = last.project;
+      selectedKinds.addAll(last.kinds);
+      searchDays = last.days;
+      searchSort = last.sort;
+      searchTag = last.tag;
+    }
+    _arrive();
     _visit();
   }
 
-  /// Escで、「次の一手」の開いているところを1つずつ閉じる。行を押してもフォーカスは移らないので、画面全体で受ける。
+  /// 画面を開いたときに、頼まれたところ（[HubSession.opening]。なければ画面の先頭）を開いておく。
+  void _arrive() {
+    final at = widget.session.opening ?? const HubPlace(), page = widget.page;
+    widget.session.opening = null;
+    nextVisit = at.visit ?? widget.session.visit();
+    direct = at.direct;
+    picking = page == 'home' && at.picking;
+    offering = false;
+    confirmGroup = page == 'review' ? at.group : null;
+    confirmListing = page == 'review' && at.listing;
+    nextReveal = page == 'next' || page == 'home' ? at.fold : null;
+    nextOpened
+      ..clear()
+      ..addAll([...at.opened, ?nextReveal]);
+    nextClosed
+      ..clear()
+      ..addAll(at.closed);
+    nextPicked = at.picked;
+    nextDay = at.day;
+    // 決まったまとまりを見せに来たときは、絞り込みで隠れないように外す。
+    if (page == 'next' && nextReveal != null) narrowing.clear();
+    confirmWriting = null;
+    confirmFirst = {
+      if (at.failures)
+        for (final card in confirmAll())
+          if (card is RefusedCard || card is UnreadCard) card.id,
+    };
+    confirming.later.removeWhere(confirmFirst.contains);
+  }
+
+  /// いま開いているところ。ほかの画面から「戻る」で、ここへ戻る。
+  HubPlace get place => HubPlace(
+    visit: nextVisit,
+    direct: direct,
+    picking: picking,
+    group: confirmGroup,
+    listing: confirmListing,
+    opened: {...nextOpened},
+    closed: {...nextClosed},
+    picked: nextPicked,
+    day: nextDay,
+  );
+
+  /// 右の欄と、画面の中で開くところを持つ画面。
+  static const _layered = {'home', 'review', 'next'};
+
+  /// Escで、開いているところを1つずつ閉じる。行を押してもフォーカスは移らないので、画面全体で受ける。
   /// 確認の画面や記録を重ねている間は、そちらに任せる。文字の変換の途中では、変換の取り消しに使う。
   bool _escape(KeyEvent event) {
     if (event is! KeyDownEvent ||
         event.logicalKey != LogicalKeyboardKey.escape ||
-        widget.page != 'next' ||
+        !_layered.contains(widget.page) ||
         c.repository == null ||
-        nextAddText.value.composing.isValid ||
-        !(ModalRoute.of(context)?.isCurrent ?? true) ||
-        Navigator.of(context, rootNavigator: true).canPop()) {
+        !onTop) {
       return false;
     }
-    return backInNext();
+    if (_field case final field?) {
+      if (field.textEditingValue.composing.isValid) return false;
+      FocusManager.instance.primaryFocus!.unfocus();
+      return true;
+    }
+    return stepBack();
   }
+
+  /// 開いているところを1つ閉じる（右の欄、画面の中で開いたところの順）。閉じるものがなければfalse。
+  bool stepBack() {
+    if (nextPicked != null || nextPaneOpen != null) {
+      closeNextPane();
+      return true;
+    }
+    final back = innerBack;
+    back?.call();
+    return back != null;
+  }
+
+  /// 画面の中で開いたところから、1つ前へ戻る操作。開いていなければnull。
+  VoidCallback? get innerBack => switch (widget.page) {
+    'home' when picking => leaveTodayPick,
+    'review' when confirmInside => closeConfirmGroup,
+    _ => null,
+  };
 
   @override
   void didUpdateWidget(HubView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.page != widget.page) {
+    // 開いている画面をもう一度選んだときも、中で開いているところを閉じて、先頭から見せる。
+    if (oldWidget.page != widget.page || widget.session.opening != null) {
       // 前の画面の行を出している面は、描き終えてから閉じる。
       if (closeNextSheet case final close?) {
         WidgetsBinding.instance.addPostFrameCallback((_) => close());
       }
       shown = pageSize;
       unassignedShown = unassignedPageSize;
-      nextDay = null;
-      nextPicked = null;
       nextPaneOpen = null;
-      nextOpened.clear();
-      nextClosed.clear();
       _drawn = const [];
-      nextCandidatesShown = nextFromCandidates && widget.page == 'next';
-      nextFromCandidates = false;
-      nextVisit++;
-      insightsExpanded = false;
+      // 画面を移るボタンを続けて押した2回目が、替わって出た画面の、同じところにあるボタンに当たらないように。
+      if (oldWidget.page != widget.page) holdNext();
+      _arrive();
+      insightAt = 0;
+      confirmChoosing = null;
+      policyDropping = false;
       closedIdeasShown = false;
       decisionsExpanded = false;
       plainDecisionsShown = false;
@@ -310,14 +552,26 @@ class HubViewState extends State<HubView> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_escape);
+    // 設定を開いたときなど。戻ってきたら、同じ条件から続ける。
+    widget.session.search[c.location?.identity] = (
+      query: query,
+      project: searchProject,
+      kinds: {...selectedKinds},
+      days: searchDays,
+      sort: searchSort,
+      tag: searchTag,
+    );
     // 面はアプリの上に重なっているので、この画面と一緒には消えない（設定を開いたときなど）。
     if (closeNextSheet case final close?) {
       WidgetsBinding.instance.addPostFrameCallback((_) => close());
     }
-    _shiftTimer?.cancel();
+    _shift.dispose();
+    _confirmTimer?.cancel();
     queryController.dispose();
     nextAddFocus.dispose();
     nextCloseFocus.dispose();
+    confirmFocus.dispose();
+    confirmBox.dispose();
     nextRedraw.dispose();
     for (final node in _nextLines.values) {
       node.dispose();
@@ -346,8 +600,22 @@ class HubViewState extends State<HubView> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (widget.page == 'review') return ReviewView(controller: c);
+  Widget build(BuildContext context) => BackTo(
+    // 右の欄、画面の中で開いたところ、下位の画面、主な画面の順に、1つずつ戻る。「今日」では、アプリを閉じる
+    // （狭い画面で下から出る面は、「戻る」を自分で受けて閉じる）。
+    wideWindow && (nextPicked != null || nextPaneOpen != null)
+        ? closeNextPane
+        : innerBack ??
+              (widget.page == hubMainPages.first
+                  ? null
+                  : direct || !hubMainPages.contains(widget.page)
+                  ? widget.shell.back
+                  : () => widget.onNavigate(hubMainPages.first)),
+    child: _screen(context),
+  );
+
+  Widget _screen(BuildContext context) {
+    if (widget.page == 'candidates') return ReviewView(controller: c);
     final children = <Widget>[];
     if (repo.snapshot.limitReached) {
       children.add(
@@ -355,13 +623,21 @@ class HubViewState extends State<HubView> {
           key: Key('snapshot-limit'),
           padding: EdgeInsets.only(bottom: 12),
           child: NoticeBox(
-            'Vaultの記録が多く、アプリが一度に読める上限に達しました。一部の記録を読めていないため、読み取り済みのメモが「読み取り前」に見えたり、確認待ちの候補や方針が欠けたりすることがあります。文脈のコピーは止まります。Vaultの記録そのものは失われていません。',
+            'Vaultの記録が多く、アプリが一度に読める上限に達しました。一部の記録を読めていないため、読み取り済みのメモが「読み取り前」に見えたり、「確認」の候補や方針が欠けたりすることがあります。「AIに渡す文章」は作れません。Vaultの記録そのものは失われていません。',
             error: true,
           ),
         ),
       );
     }
-    for (final warning in repo.warnings) {
+    for (final warning in [
+      ...repo.warnings,
+      // 候補の一覧を読み切れていないと、「確認」の候補が少なく見える。「使う場所」の注意は、方針の候補を決めるときにだけ要る。
+      if (widget.page == 'review')
+        for (final warning in repo.review.warnings)
+          if (warning != ReviewRepository.projectsStaleWarning ||
+              confirmGroup == ConfirmGroup.policy)
+            warning,
+    ]) {
       children.add(
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
@@ -370,7 +646,11 @@ class HubViewState extends State<HubView> {
       );
     }
     final page = widget.page;
+    if (page == 'home') return todayScreen(children);
+    if (page == 'review') return confirmScreen(children);
     if (page == 'next') return nextScreen(children);
+    if (page == 'recent') return recordsScreen(children);
+    if (page == 'projects') return projectsScreen(children);
     if (page.startsWith('project:')) {
       final project = repo.projects[page.substring(8)];
       if (project == null) {
@@ -378,8 +658,6 @@ class HubViewState extends State<HubView> {
       } else {
         children.addAll(projectView(project));
       }
-    } else if (page == 'projects') {
-      children.addAll(projectsView());
     } else if (page == 'people') {
       children.addAll(peopleView());
     } else if (page.startsWith('person:')) {
@@ -399,15 +677,13 @@ class HubViewState extends State<HubView> {
       children.addAll(somedayView());
     } else if (page == 'weekly') {
       children.addAll(weeklyView());
-    } else if (page == 'home') {
-      children.addAll(homeView());
     } else if (page == 'search') {
       children.addAll(searchView());
     } else if (page == 'ask') {
       children.add(
         title(
-          '記録に聞く',
-          'メモと作業要約だけを根拠に答えます。答えの文ごとに根拠の記録が付きます。\n読み込み: ${timeLabel(repo.snapshot.loadedAt)}',
+          'AIに聞く',
+          'メモとAIの作業の記録だけを根拠に答えます。答えの文ごとに、根拠の記録が付きます。\n読み込み: ${timeLabel(repo.snapshot.loadedAt)}',
         ),
       );
       children.add(AskPanel(controller: c, onRecord: open));
@@ -426,22 +702,28 @@ class HubViewState extends State<HubView> {
     } else if (page == 'intake') {
       children.addAll(intakeView());
     } else {
-      children.addAll(recordsView(page));
+      children.addAll(ideasView());
     }
+    final list = ListView(
+      key: ValueKey('${c.location?.handle}:$page'),
+      padding: pagePadding(context),
+      children: children,
+    );
     return Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: pageMaxWidth),
-        child: ListView(
-          key: ValueKey('${c.location?.handle}:$page'),
-          padding: pagePadding(context),
-          children: children,
-        ),
+        child: HubLook.of(context).touch
+            ? RefreshIndicator(
+                onRefresh: () => guarded(context, c.reload),
+                child: list,
+              )
+            : list,
       ),
     );
   }
 
-  /// ホームのプロジェクト一覧の領域での絞り込み（この端末の表示だけ）。nullはすべて、[noAreaLabel]は領域なし。
+  /// プロジェクトの一覧の、領域での絞り込み（この端末の表示だけ）。nullはすべて、[noAreaLabel]は領域なし。
   String? areaFilter;
 
   bool calendarOpening = false;

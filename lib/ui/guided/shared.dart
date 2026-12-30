@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/guided.dart';
 import '../../storage/guided_store.dart';
 
-/// 選んで深掘りの画面と設定で使う小さな文字。
+/// 「AIと考える」の画面と設定で使う小さな文字。
 const guidedSmall = TextStyle(fontSize: 12, height: 1.6);
 
 /// 今月の利用の内訳（モデル別・種類別）と、料金表による概算額の行。

@@ -92,7 +92,22 @@ void main() {
     expect(find.byKey(const Key('remote-note')), findsNothing);
     expect(hub.files.keys.where((p) => p.startsWith('Input/')), hasLength(1));
 
-    await tester.tap(find.byKey(const Key('nav-settings')).first);
+    // 画面から書いたメモも、同じように届く。
+    await tester.tap(find.byKey(const Key('new-memo')));
+    await settle(tester);
+    await tester.enterText(find.byKey(const Key('memo-text')), '画面から書いたメモ');
+    await tester.tap(find.byKey(const Key('save-memo')));
+    await settle(tester);
+    expect(
+      hub.files.values.where((raw) => raw.contains('画面から書いたメモ')),
+      hasLength(1),
+    );
+
+    await tester.tap(find.text('閉じる'));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('nav-look')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('nav-settings')));
     await settle(tester);
     expect(find.textContaining('Mac miniから受け取った記録を表示しています'), findsOneWidget);
     expect(find.byKey(const Key('choose-vault')), findsNothing);

@@ -152,6 +152,16 @@ extension HubRepositoryConcernsLookingBack on HubRepository {
   String? concernsRequestIdFor(String projectId) =>
       _outstandingConcerns[projectId];
 
+  /// 見直す日が来た懸念のうち、同じプロジェクトの前の答えが反映されるまで答えられないもの。
+  /// 懸念の依頼はプロジェクトの懸念の並びごと送るので、反映されるまで、次の依頼を重ねられない。
+  List<DueConcern> heldConcerns(String today) => [
+    for (final r in dueConcernsAll(today))
+      if (_keptConcerns[r.project.id] case final kept?
+          when kept.containsKey(r.concern.id) &&
+              kept[r.concern.id] == r.concern.reviewOn)
+        r,
+  ];
+
   /// 懸念の依頼の反映状況。受け付けた記録が同期されたら反映済みとする。
   void _concernsRequest(
     IntakeStatus item,
@@ -159,13 +169,23 @@ extension HubRepositoryConcernsLookingBack on HubRepository {
     String? recordId,
   ) {
     final projectId = m['project_id'] as String;
-    if (item.state == 'waiting') {
+    void wait() {
       _outstandingConcerns[projectId] = item.id;
+      _keptConcerns[projectId] = {
+        if (m['concerns'] case final List rows)
+          for (final row in rows)
+            if (row is Map && row['id'] is String && row['reviewed'] != true)
+              row['id'] as String: row['review_on'] as String?,
+      };
+    }
+
+    if (item.state == 'waiting') {
+      wait();
       return;
     }
     if (item.state != 'accepted') return;
     if (recordId == null || !_concernRecordIds.contains(recordId)) {
-      _outstandingConcerns[projectId] = item.id;
+      wait();
       item.detail = 'Mac miniが受け取り済み。懸念の記録の同期を待っています。';
       return;
     }

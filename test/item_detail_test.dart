@@ -134,7 +134,7 @@ void main() {
     expect(timeline.first.label, startsWith('メモ「'));
     expect(timeline.skip(1).map((e) => e.label).toList(), [
       '期日・見直す日を付けた（期日 2026-12-05）',
-      '期日・見直す日を変えた（期日 2026-12-08・定例 毎週・見直す日 2026-12-01）',
+      '期日・見直す日を変えた（期日 2026-12-08・繰り返し 毎週・見直す日 2026-12-01）',
       '手順に分けた（3個）',
       '手順を終えた（1/3）',
       '取りかかった',
@@ -147,7 +147,7 @@ void main() {
     final open = repo.projects[projectId]!.nowItems.firstWhere(
       (i) => i.key == openKey,
     );
-    expect(repo.itemTimeline(projectId, open).last.label, '解決にした');
+    expect(repo.itemTimeline(projectId, open).last.label, '決まった');
   });
 
   test('外した・戻した記録と、「いつかやる」の見直しを経緯の文にする', () {
@@ -232,12 +232,12 @@ void main() {
       (i) => i.key == nextKey,
     );
     expect(repo.itemTimeline(projectId, item).skip(1).map((e) => e.label), [
-      '誤りとして外した（読み違い）',
-      '未解決に戻した',
+      '外した（読み違い）',
+      '元に戻した',
       '「いつかやる」へ移した',
       '「いつかやる」で見直した（そのまま）',
       '「いつかやる」から戻した',
-      '連絡待ちにした（頼んだ日 2026-11-25・相手 田中さん）',
+      '返事待ちにした（頼んだ日 2026-11-25・相手 田中さん）',
       '場所・道具の札を「PC・家」にした',
       '手間の目安を「1時間ほど」にした',
       '手間の目安を外した',
@@ -340,9 +340,9 @@ void main() {
     );
     final timeline = repo.itemTimeline(projectId, item).skip(1).toList();
     expect(timeline.map((e) => e.label), [
-      '期日・見直す日を付けた（期日 2026-12-01・定例 毎週）',
-      '定例の次の回へ進んだ（期日 2026-12-08）',
-      '定例の回を終えて、手順を最初に戻した',
+      '期日・見直す日を付けた（期日 2026-12-01・繰り返し 毎週）',
+      '繰り返しの次の回へ進んだ（期日 2026-12-08）',
+      '繰り返しの回を終えて、手順を最初に戻した',
       '取りかかった',
       'どこまで進んだかを書いた：「半分」',
     ]);
@@ -424,7 +424,7 @@ void main() {
     );
     final timeline = repo.itemTimeline(projectId, item).skip(1).toList();
     expect(timeline.map((e) => e.label), [
-      '連絡待ちにした（頼んだ日 2026-11-20・相手 田中さん）',
+      '返事待ちにした（頼んだ日 2026-11-20・相手 田中さん）',
       '取りかかった：「半分」',
       '取りかかった日を2026-11-26にした：「半分」',
     ]);

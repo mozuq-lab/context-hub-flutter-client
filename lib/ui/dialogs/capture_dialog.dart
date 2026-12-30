@@ -21,6 +21,7 @@ import '../../storage/vault_access.dart' show PickedAttachment;
 import '../hub/search_page.dart';
 import '../hub_image.dart';
 import '../labels.dart';
+import '../look/buttons.dart';
 import '../look/look.dart';
 import '../parts.dart';
 import '../record_view.dart';
@@ -40,7 +41,10 @@ part 'capture/submit.dart';
 part 'capture/tags.dart';
 part 'capture/templates.dart';
 
-Future<void> showCapture(
+/// メモを書く画面を開く。書いたものを残らず保存できたら、その結果を返す（話ごとに分けて送ったときは、最後の1件）。
+/// [onGuided]（AIと考える）と[onAction]（次の一手を足す）を渡すと、そちらへ移る入口も出す。
+/// 移ったときは、この画面を閉じてから開く（書きかけは、いつもの閉じ方と同じく端末に残る）。
+Future<CaptureResult?> showCapture(
   BuildContext context,
   HubController c, {
   GitDraft? draft,
@@ -48,14 +52,19 @@ Future<void> showCapture(
   HubRecord? continues,
   ResearchResult? research,
   AboutItemTarget? about,
+  RefusedMemo? refused,
   void Function(String page)? onNavigate,
+  VoidCallback? onGuided,
+  VoidCallback? onAction,
 }) async {
   if (c.composing) {
-    return;
+    return null;
   }
   c.composing = true;
+  VoidCallback? next;
+  CaptureResult? saved;
   try {
-    await showDialog<void>(
+    next = await showDialog<VoidCallback>(
       context: context,
       barrierDismissible: false,
       builder: (_) => CaptureDialog(
@@ -65,12 +74,18 @@ Future<void> showCapture(
         continues: continues,
         research: research,
         about: about,
+        refused: refused,
         onNavigate: onNavigate,
+        onGuided: onGuided,
+        onAction: onAction,
+        onSaved: (result) => saved = result,
       ),
     );
   } finally {
     c.composing = false;
   }
+  next?.call();
+  return saved;
 }
 
 /// 項目についてのメモを書く対象の項目。[scope]は置き場（プロジェクトIDかプロジェクト未定）。
@@ -100,9 +115,19 @@ class CaptureDialog extends StatefulWidget {
     this.continues,
     this.research,
     this.about,
+    this.refused,
     this.onNavigate,
+    this.onGuided,
+    this.onAction,
+    this.onSaved,
   });
   final HubController controller;
+
+  /// 書いたものを残らず保存できたときに、その結果を渡す。
+  final ValueChanged<CaptureResult>? onSaved;
+
+  /// ほかの書き方へ移る操作。nullなら入口を出さない。
+  final VoidCallback? onGuided, onAction;
 
   /// 保存後の案内から画面を開く（人の画面など）。nullなら開くボタンを出さない。
   final void Function(String page)? onNavigate;
@@ -121,6 +146,10 @@ class CaptureDialog extends StatefulWidget {
 
   /// 項目についてのメモを書くときの、選んだ項目。種類はメモ、保存先のプロジェクトは項目の置き場に固定する。
   final AboutItemTarget? about;
+
+  /// 書き直す、受け付けられなかったメモ。本文・プロジェクト・日付・資料の名前を初期値にする（前の依頼は、呼び出し側が片付ける。
+  /// 片付くまでは、保存できた後も書きかけを残し、もう一度開いたときに、送ってあると示す）。
+  final RefusedMemo? refused;
   @override
   State<CaptureDialog> createState() => _CaptureDialogState();
 }
@@ -152,6 +181,18 @@ class _CaptureDialogState extends State<CaptureDialog> {
 
   /// 戻した書きかけで選んでいたファイルの名前（ファイルは戻せないため、選び直してもらう）。
   String? _lostAttachment;
+
+  /// 書き直すメモか、戻した書きかけで選んでいた、いまは選べない日付。
+  String? _lostDate;
+
+  /// 書きかけで選んでいたプロジェクトが、なくなった。
+  bool _lostProject = false;
+
+  /// 書きかけを残さない設定で書いたものを、「反映待ち」で破棄した後に開いたか。
+  bool _lostWords = false;
+
+  /// 前に開いたときに、もう保存してあった書き直し。
+  bool _sentBefore = false;
 
   /// 話ごとに分けて保存している途中の、まだ保存していない残りの話と、保存した件数。
   String? _rest;
@@ -205,6 +246,7 @@ class _CaptureDialogState extends State<CaptureDialog> {
       continues: widget.continues?.sourceId,
       research: widget.research?.id,
       aboutItem: widget.about?.draftId,
+      refused: widget.refused?.requestId,
     );
     text.addListener(_schedulePersist);
     text.addListener(_scheduleRelated);
@@ -221,7 +263,7 @@ class _CaptureDialogState extends State<CaptureDialog> {
   String get _seedText {
     final research = widget.research;
     if (research != null) return researchMemo(research).text;
-    return widget.draft?.text ?? '';
+    return widget.draft?.text ?? widget.refused?.text ?? '';
   }
 
   void _initial() {
@@ -232,12 +274,13 @@ class _CaptureDialogState extends State<CaptureDialog> {
     project = widget.about?.project ?? draft?.projectId;
     final repo = widget.controller.repository;
     // 統合済みのプロジェクトは統合先にする（統合済みのプロジェクトは選ばせない）。
-    if (research?.project case final id?
+    if (research?.project ?? widget.refused?.project case final id?
         when repo != null && repo.projects.containsKey(id)) {
       final resolved = repo.resolveProject(id);
       if (repo.projects[resolved]?.merged == false) project = resolved;
     }
-    happenedOn = null;
+    _lostProject = _lostWords = false;
+    happenedOn = _lostDate = null;
     reference = research != null && _canReference;
     referenceTitle.text = research != null && reference
         ? clip(
@@ -247,6 +290,17 @@ class _CaptureDialogState extends State<CaptureDialog> {
         : '';
     attachment = null;
     _lostAttachment = null;
+    if (widget.refused case final refused?) {
+      if (_canBackdate) {
+        validHappenedOn(refused.happenedOn, maxDays: _maxBackdateDays)
+            ? happenedOn = refused.happenedOn
+            : _lostDate = refused.happenedOn;
+      }
+      reference = _canReference && refused.reference;
+      referenceTitle.text = reference ? refused.referenceTitle ?? '' : '';
+      // 添えていたファイルは戻せないので、選び直してもらう。
+      _lostAttachment = reference ? refused.fileName : null;
+    }
   }
 
   /// 続きでプロジェクトを指定しないときに引き継ぐ、前のメモのプロジェクトの名前（統合済みなら統合先）。続きでない・指定がなければnull。
@@ -255,6 +309,38 @@ class _CaptureDialogState extends State<CaptureDialog> {
         id = widget.continues?.metadata['project'];
     if (repo == null || id is! String) return null;
     return repo.projects[repo.resolveProject(id)]?.title;
+  }
+
+  /// ほかの書き方（AIと考える・次の一手を足す）への入口。書きかけを端末に残せないときは、書いた後は押せない。
+  Widget? _otherWays() {
+    final ways = [
+      if (widget.onGuided case final open?)
+        (key: const Key('open-guided'), label: 'AIと考える', open: open),
+      if (widget.onAction case final open?)
+        (key: const Key('new-action'), label: '次の一手を足す', open: open),
+    ];
+    if (ways.isEmpty) return null;
+    return ListenableBuilder(
+      listenable: text,
+      builder: (context, _) {
+        final blocked =
+            busy || locked || !_keepDrafts && text.text.trim().isNotEmpty;
+        return Wrap(
+          spacing: 18,
+          children: [
+            for (final way in ways)
+              HubLink(
+                way.label,
+                key: way.key,
+                size: HubLook.of(context).small,
+                onPressed: blocked
+                    ? null
+                    : () => Navigator.pop(context, way.open),
+              ),
+          ],
+        );
+      },
+    );
   }
 
   void _schedulePersist() {
@@ -317,6 +403,8 @@ class _CaptureDialogState extends State<CaptureDialog> {
                 ? '続きを書く'
                 : widget.about != null
                 ? 'この項目についてメモを書く'
+                : widget.refused != null
+                ? '書き直す'
                 : widget.draft == null
                 ? '思いつきを、そのまま。'
                 : '下書きから入力を作る',
@@ -339,6 +427,7 @@ class _CaptureDialogState extends State<CaptureDialog> {
                           '保存先: ${widget.controller.location?.name ?? ''}',
                           top: 0,
                         ),
+                        ?_otherWays(),
                         ..._noticeFields(context),
                         ..._bodyFields(context),
                         ..._deviceFields(context),

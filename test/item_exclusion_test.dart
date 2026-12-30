@@ -69,7 +69,7 @@ Map<String, String> withExcluded(
 }
 
 void main() {
-  test('誤りとして外した項目を、完了・解決とは別に読む', () {
+  test('外した項目を、片付けたこととは別に読む', () {
     final files = fixtureFiles(),
         item = HubRepository(fixture(files)).projects[projectId]!.nowItems[1];
     final excluded = withExcluded(files, item.key, note: 'まだ決めていない')
@@ -489,7 +489,7 @@ void main() {
     expect(toIdea.context(projectId), contains('有効解釈: $original'));
   });
 
-  test('Dartの「誤りとして外す」報告を本体が受理し、読み直しの後も一覧に残って未解決へ戻せる', () async {
+  test('Dartの外す報告を本体が受理し、読み直しの後も一覧に残って未解決へ戻せる', () async {
     final access = TempAccess();
     await access.init();
     try {
@@ -552,7 +552,7 @@ void main() {
       expect(pending.itemRequestIdFor(item.key), saved.requestId);
       expect(
         pending.intake.firstWhere((i) => i.id == saved.requestId).title,
-        startsWith('誤りとして外す（読み違い）報告: '),
+        startsWith('外す（読み違い）報告: '),
       );
       final synced = HubRepository(
         fixture(
@@ -633,10 +633,10 @@ void main() {
     await openMore(tester, short);
     await tester.tap(find.byKey(Key('exclude-$short')));
     await tester.pumpAndSettle();
-    // 理由を選ぶまでは依頼できない。本人がプロジェクトを指定したメモでは、関連付けを変えないと伝える。
+    // はじめは「もう古い」が選ばれていて、そのまま送れる。本人がプロジェクトを指定したメモでは、関連付けを変えないと伝える。
     FilledButton submit() =>
         tester.widget<FilledButton>(find.byKey(const Key('exclude-submit')));
-    expect(submit().onPressed, isNull);
+    expect(submit().onPressed, isNotNull);
     expect(find.textContaining('関連付けは変えず、この項目だけを外します'), findsOneWidget);
     await tester.tap(find.byKey(const Key('exclude-reason-misread')));
     await tester.pumpAndSettle();
@@ -685,9 +685,9 @@ void main() {
     );
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.text('誤りとして外した項目（本人報告）'), findsOneWidget);
+    expect(find.text('外したこと'), findsOneWidget);
     expect(find.textContaining('理由: 読み違い（まだ決めていない）'), findsOneWidget);
-    expect(find.text('解決済み・完了（本人報告）'), findsNothing);
+    expect(find.text('片付けたこと'), findsNothing);
     await tester.tap(find.byKey(Key('reopen-$short')));
     await tester.pumpAndSettle();
     // 読み違いで外した項目は、読み直しが元に戻ると伝える（プロジェクトとの関連は変えていないので触れない）。
@@ -713,7 +713,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(Key('reopen-$short')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('この項目を現状の元の欄へ戻すよう依頼します。'), findsOneWidget);
+    expect(find.textContaining('この項目を元の欄へ戻すよう依頼します。'), findsOneWidget);
     expect(find.textContaining('元に戻ります'), findsNothing);
     expect(tester.takeException(), isNull);
   });

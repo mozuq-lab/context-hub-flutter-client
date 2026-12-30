@@ -215,7 +215,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('まとめた似た行'), findsOneWidget);
     expect(find.text('サンプルで検索できるか試す'), findsOneWidget);
-    expect(find.text('AIが同じことと判定・未解決'), findsOneWidget);
+    expect(find.text('AIが同じことと判定・まだ決めていないこと'), findsOneWidget);
     expect(find.text('同じ文面'), findsOneWidget);
     await t.tap(find.byKey(Key('unfold-${aiKey.substring(0, 12)}')));
     await t.pumpAndSettle();
@@ -290,9 +290,9 @@ void main() {
     expect(r.pendingRows, hasLength(before - 1));
     expect(r.policyMembers(r.byId(lead)!).map((i) => i.id), [member]);
     expect(r.policyLead(r.byId(member)!)?.id, lead);
-    // まとめて却下の一覧にも、まとめた候補は並べない（代表と一緒に却下する）。
-    expect(r.bulkRejectable.map((i) => i.id), isNot(contains(member)));
-    expect(r.bulkRejectable.map((i) => i.id), contains(lead));
+    // まとめて決める一覧にも、まとめた候補は並べない（代表と一緒に決める）。
+    expect(r.undecidedPolicies.map((i) => i.id), isNot(contains(member)));
+    expect(r.undecidedPolicies.map((i) => i.id), contains(lead));
     // 代表とまとめた候補が両方を名乗る形の崩れた一覧は読まない。
     for (final item in index['items'] as List) {
       if (item['id'] == member) {

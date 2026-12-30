@@ -13,18 +13,18 @@ import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 import 'review_test.dart' show reviewFiles;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show draftJson, draftPath, draftId;
 
-const project = 'project:context-hub';
 const conflictPath =
     '90_system/conflicts/NOW.context-hub.01M2DSFVRRA5MFS95MKFPP2CCZ.md';
 
-/// 確認待ちの候補（4件）のあるVault。
+/// 確認を待っている候補（4件）のあるVault。
 Map<String, String> baseFiles() => {...fixtureFiles(), ...reviewFiles()};
 
-/// 作業記録の下書きを1件足す。
+/// コミット履歴の下書きを1件足す。
 Map<String, String> withDraft(Map<String, String> files) => {
   ...files,
   draftPath: draftJson(),
@@ -37,7 +37,7 @@ Map<String, String> withConflict(Map<String, String> files) => {
   nowPath: files[nowPath]!.replaceFirst('- サンプルの検索を確認する。', '- 手で直した次の一手'),
 };
 
-/// ドックのバッジ（Mac）と確認待ちの通知（Android）の代わり。渡された内容を記録する。
+/// ドックのバッジ（Mac）と、確認することの通知（Android）の代わり。渡された内容を記録する。
 class AttentionAccess extends MemoryUIAccess {
   AttentionAccess({this.mac = false, this.android = false});
   final bool mac, android;
@@ -138,15 +138,11 @@ Map<String, dynamic> settingsOf(AttentionAccess access) =>
     jsonDecode(access.states['settings.json']!) as Map<String, dynamic>;
 
 void main() {
-  test('確認待ちの候補・作業記録の下書き・更新が止まった現状を、判断できる画面ごとに数える', () {
+  test('通知で知らせるものを種類ごとに数え、端末には短い鍵だけを残す', () {
     final repo = HubRepository(fixture(withConflict(withDraft(baseFiles()))));
     final items = attentionItems(repo);
     expect(items.where((i) => i.kind == 'candidate'), hasLength(4));
-    expect(
-      items.where((i) => i.kind == 'candidate').map((i) => i.page).toSet(),
-      {'review'},
-    );
-    expect(items.where((i) => i.page == project).map((i) => i.kind), [
+    expect(items.map((i) => i.kind).where((k) => k != 'candidate'), [
       'draft',
       'conflict',
     ]);
@@ -176,7 +172,7 @@ void main() {
         );
     expect(complete(baseFiles()), isTrue);
     expect(complete(withConflict(withDraft(baseFiles()))), isTrue);
-    // 確認待ち一覧がまだ届いていない。
+    // 候補の一覧がまだ届いていない。
     expect(
       complete({...baseFiles()}..remove('90_system/review/index.json')),
       isFalse,
@@ -186,10 +182,29 @@ void main() {
     expect(complete({...baseFiles(), candidate.path: '変更'}), isFalse);
     // 読めない記録がある。
     expect(complete({...baseFiles(), '00_inbox/broken.md': '壊れた記録'}), isFalse);
+    // 一覧を作った後にプロジェクトの定義が変わっただけで、それに依る候補がなければ、候補は欠けていない。
+    const index = '90_system/review/index.json';
+    final stale = {...baseFiles()};
+    stale[index] = jsonEncode({
+      ...jsonDecode(stale[index]!) as Map<String, dynamic>,
+      'projects': [
+        {
+          'id': 'context-hub',
+          'title': 'AI Context Hub',
+          'path': '10_projects/context-hub/project.md',
+          'hash': '0' * 64,
+        },
+      ],
+      'items': <Object>[],
+    });
+    expect(HubRepository(fixture(stale)).review.warnings, [
+      ReviewRepository.projectsStaleWarning,
+    ]);
+    expect(complete(stale), isTrue);
   });
 
   test('見つからない鍵を残すときは上限に収め、古いものから捨てる', () {
-    AttentionItem item(int i) => AttentionItem('draft', 'GDR-$i', project);
+    AttentionItem item(int i) => AttentionItem('draft', 'GDR-$i');
     var state = const AttentionState().sync('vault-1', [item(0)]);
     // 読取に注意が出続けるVaultでは消さずに残るが、上限を超えて覚えきれない状態にはしない。
     for (var i = 1; i < attentionMaxKeys + 30; i++) {
@@ -197,64 +212,48 @@ void main() {
     }
     expect(state.keys, hasLength(attentionMaxKeys));
     expect(state.full, isFalse);
-    expect(state.known(item(0)), isFalse);
-    expect(state.known(item(attentionMaxKeys + 29)), isTrue);
-    expect(state.known(item(attentionMaxKeys + 28)), isTrue);
-    // 新しく届いたものは、これまでどおり新着・通知の対象になる。
+    expect(state.unknown([item(0)]), hasLength(1));
+    expect(
+      state.unknown([item(attentionMaxKeys + 29), item(attentionMaxKeys + 28)]),
+      isEmpty,
+    );
+    // 新しく届いたものは、これまでどおり通知の対象になる。
     expect(state.unknown([item(9999)]), hasLength(1));
   });
 
-  test('初めてのVaultではすべて既読にし、後から増えた分だけを新着・通知の対象にする', () {
-    final a = AttentionItem('candidate', 'CAN-A', 'review'),
-        b = AttentionItem('draft', 'GDR-B', project),
-        c = AttentionItem('candidate', 'CAN-C', 'review');
+  test('初めてのVaultにあるものは通知せず、アプリを閉じている間に増えた分だけを通知の対象にする', () {
+    final a = AttentionItem('candidate', 'CAN-A'),
+        b = AttentionItem('draft', 'GDR-B'),
+        c = AttentionItem('candidate', 'CAN-C');
     final first = const AttentionState().sync('vault-1', [a]);
-    expect(first.fresh([a]), isEmpty);
     expect(first.unknown([a]), isEmpty);
-    // まだ読み込んでいない判断待ちは、新着で、通知の対象。
-    expect(first.fresh([a, b]), [b]);
+    // まだ読み込んでいない判断待ちは、通知の対象。アプリで読み込むと外れる。
     expect(first.unknown([a, b]), [b]);
-    // アプリで読み込むと通知の対象から外れるが、画面を開くまでは新着のまま。
     final loaded = first.sync('vault-1', [a, b]);
     expect(loaded.unknown([a, b]), isEmpty);
-    expect(loaded.fresh([a, b]), [b]);
-    // 判断できる画面を開くと既読になる。別の画面の分は変えない。
-    final other = loaded.sync('vault-1', [a, b, c]);
-    expect(other.markSeen(project, [a, b, c]).fresh([a, b, c]), [c]);
-    // その画面を開いたまま読み込んだ分は、見たものとして既読にする。
-    expect(
-      loaded.sync('vault-1', [a, b, c], visible: 'review').fresh([a, b, c]),
-      [b],
-    );
-    // 片付いたものは記録から消し、もう一度現れたら新着に戻す。
-    final gone = loaded.markSeen(project, [a, b]).sync('vault-1', [a]);
-    expect(gone.keys.keys, [a.key]);
-    expect(gone.fresh([a, b]), [b]);
+    // 片付いたものは記録から消し、もう一度現れたら知らせる。
+    final gone = loaded.sync('vault-1', [a]);
+    expect(gone.keys, {a.key});
+    expect(gone.unknown([a, b]), [b]);
     // 読取が途中で終わったときは、見つからない記録を消さない。
-    final partial = loaded.markSeen(project, [a, b]).sync('vault-1', [
-      a,
-    ], prune: false);
-    expect(partial.fresh([a, b]), isEmpty);
+    final partial = loaded.sync('vault-1', [a], prune: false);
+    expect(partial.unknown([a, b]), isEmpty);
     // 別のVaultを開いたら、記録を作り直す。
-    final switched = loaded.sync('vault-2', [c]);
+    final switched = loaded.sync('vault-2', [c], prune: false);
     expect(switched.identity, 'vault-2');
-    expect(switched.keys.keys, [c.key]);
-    expect(switched.fresh([c]), isEmpty);
+    expect(switched.keys, {c.key});
   });
 
-  test('覚えきれない数になったら、覚えていない分を新着・通知の対象にしない', () {
+  test('覚えきれない数になったら、覚えていない分を通知の対象にしない', () {
     final many = [
       for (var i = 0; i < attentionMaxKeys + 20; i++)
-        AttentionItem('candidate', 'CAN-$i', 'review'),
+        AttentionItem('candidate', 'CAN-$i'),
     ];
     final base = const AttentionState().sync('vault-1', many.take(3).toList());
     final full = base.sync('vault-1', many);
     expect(full.full, isTrue);
     expect(full.keys, hasLength(attentionMaxKeys));
     expect(full.unknown(many), isEmpty);
-    // 覚えている分は、見たかどうかを保つ。
-    expect(full.fresh(many).length, lessThanOrEqualTo(attentionMaxKeys));
-    expect(full.fresh(many.take(3)), isEmpty);
     expect(
       utf8.encode(jsonEncode(full.toJson())).length,
       lessThan(8 * 1024),
@@ -266,19 +265,16 @@ void main() {
     expect(few.unknown([many.last]), [many.last]);
   });
 
-  test('既読の記録は設定ファイルから復元し、読めない値は記録なしとして扱う', () {
-    final a = AttentionItem('candidate', 'CAN-A', 'review'),
-        b = AttentionItem('draft', 'GDR-B', project);
-    final state = const AttentionState().sync('vault-1', [a]).sync('vault-1', [
-      a,
-      b,
-    ]);
+  test('もう出たものの記録は設定ファイルから復元し、読めない値は記録なしとして扱う', () {
+    final a = AttentionItem('candidate', 'CAN-A'),
+        b = AttentionItem('draft', 'GDR-B');
+    final state = const AttentionState().sync('vault-1', [a, b]);
     final restored = AttentionSettings.fromJson(
       jsonDecode(jsonEncode(AttentionSettings(state, true).toJson())),
     );
     expect(restored.notify, isTrue);
     expect(restored.state, state);
-    expect(restored.state.fresh([a, b]), [b]);
+    expect(restored.state.unknown([a, b]), isEmpty);
     for (final broken in [
       null,
       'x',
@@ -297,7 +293,23 @@ void main() {
       'keys': {'CAN-RAW-ID': 1, a.key: 1},
     });
     expect(odd.notify, isTrue);
-    expect(odd.state.keys.keys, [a.key]);
+    expect(odd.state.keys, {a.key});
+  });
+
+  test('前の版が残した記録（画面で見たかの印つき）も、もう出たものとして読む', () {
+    final seen = AttentionItem('candidate', 'CAN-A'),
+        unseen = AttentionItem('draft', 'GDR-B');
+    final state = AttentionState.fromJson({
+      'vault': 'vault-1',
+      'keys': {seen.key: 1, unseen.key: 0},
+    });
+    // 見ていない印（0）のものも、アプリを開いている間に出ていたので、版を上げただけで通知しない。
+    expect(state.unknown([seen, unseen]), isEmpty);
+    // 書く形は前の版と同じにして、前の版へ戻しても設定を読めるようにする。
+    expect(state.toJson(), {
+      'vault': 'vault-1',
+      'keys': {seen.key: 1, unseen.key: 1},
+    });
   });
 
   test('通知の文は件数と種類だけで、同じ内容には同じ鍵を付ける', () {
@@ -306,8 +318,8 @@ void main() {
       HubRepository(fixture(withConflict(withDraft(baseFiles())))),
     );
     final notice = attentionNotice(items)!;
-    expect(notice.title, '確認待ちが6件増えています');
-    expect(notice.text, '候補 4件 · 作業記録の下書き 1件 · 更新が止まった現状 1件（この端末に同期済みの内容）');
+    expect(notice.title, '確認することが6件増えています');
+    expect(notice.text, '候補 4件 · コミット履歴の下書き 1件 · 更新が止まったまとめ 1件（この端末に同期済みの内容）');
     expect(notice.key, attentionNotice(items.reversed.toList())!.key);
     expect(notice.key, isNot(attentionNotice(items.skip(1).toList())!.key));
     // 端末側の上限（題名80字・本文200字・鍵64字）に収まる。
@@ -348,8 +360,8 @@ void main() {
       final before = access.states['settings.json'];
       expect(await runAttentionCheck(access), AttentionOutcome.shown);
       final (key, title, text) = access.notices.single;
-      expect(title, '確認待ちが1件増えています');
-      expect(text, '作業記録の下書き 1件（この端末に同期済みの内容）');
+      expect(title, '確認することが1件増えています');
+      expect(text, 'コミット履歴の下書き 1件（この端末に同期済みの内容）');
       expect('$title$text', isNot(contains('画面を追加')));
       expect('$title$text', isNot(contains(draftId)));
       // 確認は設定ファイルを書き換えない。同じ内容なら同じ鍵で、端末側が出し直さない。
@@ -372,30 +384,29 @@ void main() {
         warnings: const ['読取できないファイル: 00_inbox/x.md'],
       );
       await c.reload();
-      expect(c.attentionCount('review'), 0);
+      expect(attentionItems(c.repository!), isEmpty);
       access.current = fixture(baseFiles());
       expect(await runAttentionCheck(access), AttentionOutcome.nothing);
       expect(access.notices, isEmpty);
     });
 
-    test('同期の途中で候補が見えなくなっても、同期が済んだ後に新着として知らせ直さない', () async {
+    test('同期の途中で候補が見えなくなっても、同期が済んだ後に知らせ直さない', () async {
       await c.setAttentionNotify(true);
       final candidate = c.review!.pending.first;
       for (final partial in [
-        // 確認待ち一覧がまだ届いていない。
+        // 候補の一覧がまだ届いていない。
         {...baseFiles()}..remove('90_system/review/index.json'),
         // 候補の根拠がまだ届いていない。
         {...baseFiles(), candidate.path: '変更'},
       ]) {
         access.current = fixture(partial);
         await c.reload();
-        expect(c.attentionCount('review'), lessThan(4));
+        expect(attentionItems(c.repository!).length, lessThan(4));
         access.current = fixture(baseFiles());
         expect(await runAttentionCheck(access), AttentionOutcome.nothing);
         expect(access.notices, isEmpty);
         await c.reload();
-        expect(c.attentionCount('review'), 4);
-        expect(c.attentionFresh('review'), 0);
+        expect(attentionItems(c.repository!), hasLength(4));
       }
     });
 
@@ -467,7 +478,7 @@ void main() {
     });
   });
 
-  group('件数と既読', () {
+  group('アプリを開いている間の件数と記録', () {
     late AttentionAccess access;
     late HubController c;
     setUp(() async {
@@ -477,114 +488,75 @@ void main() {
     });
     tearDown(() => c.dispose());
 
-    test('初回は既読として記録し、ドックに判断待ちの件数を出す', () async {
-      expect(c.attentionCount('review'), 4);
-      expect(c.attentionFresh('review'), 0);
-      expect(access.badges.last, 4);
-      final saved = settingsOf(access)['attention'] as Map;
-      expect(saved['vault'], c.location!.identity);
-      expect((saved['keys'] as Map).values.toSet(), {1});
-      // Macでは通知の操作をしない。
+    Set<String> kept() =>
+        ((settingsOf(access)['attention'] as Map)['keys'] as Map).keys
+            .cast<String>()
+            .toSet();
+    Set<String> shown() => {
+      for (final i in attentionItems(c.repository!)) i.key,
+    };
+
+    test('読み込んだものは、もう出たものとして残す。Macでは通知の操作をしない', () async {
+      expect(shown(), hasLength(4));
+      expect(kept(), shown());
+      expect(settingsOf(access)['attention']['vault'], c.location!.identity);
       expect(access.cleared, 0);
       expect(access.toggles, isEmpty);
-    });
-
-    test('増えた分を新着として示し、判断できる画面を開くと既読にして次の起動でも保つ', () async {
-      access.current = fixture(withConflict(withDraft(baseFiles())));
-      await c.reload();
-      expect(access.badges.last, 6);
-      expect(c.attentionCount(project), 2);
-      expect(c.attentionFresh(project), 2);
-      expect(c.attentionFresh('review'), 0);
-      // 別の画面を開いても既読にしない。
-      await c.showPage('review');
-      expect(c.attentionFresh(project), 2);
-      await c.showPage(project);
-      expect(c.attentionFresh(project), 0);
-      expect(c.attentionCount(project), 2);
-      final next = HubController(access, sampleLoader: () async => baseFiles());
-      addTearDown(next.dispose);
-      await next.restore();
-      expect(next.attentionCount(project), 2);
-      expect(next.attentionFresh(project), 0);
-    });
-
-    test('開いている画面に届いた分は既読にし、片付いたら件数から外す', () async {
-      await c.showPage(project);
+      // 届いた分を足し、片付いた分を消す。
       access.current = fixture(withDraft(baseFiles()));
       await c.reload();
-      expect(c.attentionCount(project), 1);
-      expect(c.attentionFresh(project), 0);
+      expect(kept(), hasLength(5));
+      expect(kept(), shown());
       access.current = fixture(baseFiles());
       await c.reload();
-      expect(c.attentionCount(project), 0);
-      expect(access.badges.last, 4);
+      expect(kept(), hasLength(4));
+      expect(kept(), shown());
+    });
+
+    test('Macのドックには、「確認」で1件ずつ答えるものの数を出す', () async {
+      // 急がない候補と下書きは、種類ごとにまとめて決めるものなので数えない。
+      expect(c.confirmCount, 0);
+      expect(access.badges.last, 0);
+      access.current = fixture(withDraft(baseFiles()));
+      await c.reload();
+      expect(access.badges.last, 0);
+      access.current = fixture(withConflict(withDraft(baseFiles())));
+      await c.reload();
+      expect(c.confirmCount, 1);
+      expect(access.badges.last, 1);
+      // 同じ件数は渡し直さない。
+      final sent = access.badges.length;
+      await c.reload();
+      expect(access.badges, hasLength(sent));
     });
 
     test('確認のための読み直しで記録が入れ替わっても、件数を数え直す', () async {
-      access.current = fixture(withDraft(baseFiles()));
-      // 採用の確認は読み直して変更に気づき、表示を更新して止まる。
-      await expectLater(
-        c.prepareReview(c.review!.pending.first.id),
-        throwsStateError,
-      );
-      expect(c.repository!.projects['context-hub']!.drafts, hasLength(1));
-      expect(c.attentionCount(project), 1);
-      expect(c.attentionFresh(project), 1);
-      expect(access.badges.last, 5);
+      access.current = fixture(withConflict(baseFiles()));
+      // 候補に答える前に読み直すと、届いていた別の記録も画面に出る（見せていた候補は同じなので、答えは止めない）。
+      final id = c.review!.pending.first.id;
+      expect((await c.prepareReview(id)).candidate.id, id);
+      expect(c.repository!.projects['context-hub']!.nowConflict, isNotNull);
+      expect(access.badges.last, 1);
+      await pumpEventQueue();
+      expect(kept(), shown());
     });
 
-    test('通知から開く画面は、直近に届いた判断待ちを先にする', () async {
-      // まだ開いていない候補が残っている。
-      final files = baseFiles();
-      final index = jsonDecode(
-        files['90_system/review/index.json']!,
-      ) as Map<String, dynamic>;
-      final items = index['items'] as List;
-      final held = items.removeAt(
-        items.indexWhere((i) => (i as Map)['status'] == 'pending'),
-      );
-      access.current = fixture({
-        ...files,
-        '90_system/review/index.json': jsonEncode(index),
-      });
-      await c.reload();
-      expect(c.attentionCount('review'), 3);
-      items.add(held);
-      access.current = fixture({
-        ...files,
-        '90_system/review/index.json': jsonEncode(index),
-      });
-      await c.reload();
-      expect(c.attentionFresh('review'), 1);
-      expect(c.attentionLanding, 'review');
-      // その後で下書きが届いたら、下書きのあるプロジェクトを開く。
-      access.current = fixture({
-        ...withDraft(files),
-        '90_system/review/index.json': jsonEncode(index),
-      });
-      await c.reload();
-      expect(c.attentionFresh('review'), 1);
-      expect(c.attentionLanding, project);
-      await c.showPage(project);
-      expect(c.attentionLanding, 'review');
-    });
-
-    test('この端末から採用・却下を依頼した候補は、反映を待つ間は数えない', () async {
+    test('この端末から採用・却下を依頼した候補は、反映を待つ間は通知の対象にしない', () async {
       final item = c.review!.pending.first;
       await c.submitReview(await c.prepareReview(item.id), 'reject');
       await c.reload();
       expect(c.review!.pending, hasLength(4));
-      expect(c.attentionCount('review'), 3);
-      expect(access.badges.last, 3);
+      expect(attentionItems(c.repository!), hasLength(3));
+      expect(kept(), hasLength(3));
     });
 
-    test('Vaultを開けなかった後の再読込でも、残した既読と通知の設定を上書きしない', () async {
+    test('Vaultを開けなかった後の再読込でも、残した記録と通知の設定を上書きしない', () async {
       access.current = fixture(withDraft(baseFiles()));
       await c.reload();
       final saved = settingsOf(access);
       (saved['attention'] as Map)['notify'] = true;
       access.states['settings.json'] = jsonEncode(saved);
+      final keys = kept();
       // 起動時の読込に失敗し、その後の再読込で読めた場合。
       final failing = _FailOnce(access);
       final next = HubController(
@@ -597,13 +569,13 @@ void main() {
       await next.reload();
       expect(next.error, isNull);
       expect(next.attentionNotify, isTrue);
-      expect(next.attentionFresh(project), 1);
+      expect(kept(), keys);
       expect(settingsOf(access)['attention']['notify'], isTrue);
     });
   });
 
-  testWidgets('メニューに判断待ちの件数を出し、増えた分は新着として示して開くと消える', (tester) async {
-    tester.view.physicalSize = const Size(1280, 2400);
+  testWidgets('左の並びの「確認」に答えるものの数を出し、答えを送ると減る', (tester) async {
+    tester.view.physicalSize = const Size(1280, 1200);
     tester.view.devicePixelRatio = 1;
     final access = AttentionAccess(mac: true)..current = fixture(baseFiles());
     final c = HubController(access, sampleLoader: () async => baseFiles());
@@ -616,39 +588,30 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    Finder badge(String name) => find.descendant(
-      of: find.byKey(Key('badge-$name')),
-      matching: find.byType(Text),
-    );
-    expect(tester.widget<Text>(badge('review')).data, '4');
-    expect(find.byKey(const Key('badge-$project')), findsNothing);
-    // 送った依頼がないので、左下は「反映待ちなし」のまま。
+    // 答えるものがなければ、数は出さない。
+    final badge = find.byKey(const Key('badge-review'));
+    expect(badge, findsNothing);
     expect(find.text('反映待ちなし'), findsOneWidget);
-    // 下書きと止まったNOWが同期されてきたら、プロジェクトに新着として出す。
+    // 手で書き換えて止まったまとめが同期されてきたら、数を出す。
     access.current = fixture(withConflict(withDraft(baseFiles())));
-    await tester.tap(find.byTooltip('再読込'));
+    await c.reload();
     await tester.pumpAndSettle();
-    expect(tester.widget<Text>(badge(project)).data, '2 · 新着2');
-    expect(tester.widget<Text>(badge('review')).data, '4');
-    // プロジェクトを開くと既読になり、件数だけが残る。
-    await tester.tap(find.byKey(const Key('project-context-hub')).first);
+    expect(tester.widget<Text>(badge).data, '1');
+    expect(find.semantics.byLabel('確認、1件'), findsOne, reason: '読み上げでも数がわかる');
+    // 生成版に戻す依頼を送ると、反映を待つ間は数えない。
+    await c.requestConflictResolve(
+      'context-hub',
+      c.repository!.projects['context-hub']!.nowConflict!.nowHash,
+    );
+    await c.reload();
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('now-conflict')), findsOneWidget);
-    expect(tester.widget<Text>(badge(project)).data, '2');
-    // 生成版に戻す依頼を送ると、反映を待つ間は判断待ちに数えない。
-    await tester.tap(find.byKey(const Key('conflict-resolve')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('confirm-action')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('再読込'));
-    await tester.pumpAndSettle();
-    expect(tester.widget<Text>(badge(project)).data, '1');
-    expect(access.badges.last, 5);
+    expect(badge, findsNothing);
+    expect(access.badges.last, 0);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('ウインドウを閉じている間に届いた判断待ちは、開いていた画面のものでも既読にしない', (tester) async {
-    tester.view.physicalSize = const Size(1280, 2400);
+  testWidgets('ウインドウを閉じている間に届いたものも、ドックの件数に入る', (tester) async {
+    tester.view.physicalSize = const Size(1280, 1200);
     tester.view.devicePixelRatio = 1;
     final access = AttentionAccess(mac: true)..current = fixture(baseFiles());
     final c = HubController(access, sampleLoader: () async => baseFiles());
@@ -660,9 +623,6 @@ void main() {
     await tester.pumpWidget(ContextHubApp(controller: c));
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
-    await tester.pumpAndSettle();
-    // プロジェクトを開いたままウインドウを閉じる。
-    await tester.tap(find.byKey(const Key('project-context-hub')).first);
     await tester.pumpAndSettle();
     for (final state in [
       AppLifecycleState.inactive,
@@ -671,13 +631,10 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(state);
     }
     await tester.pump();
-    // 閉じている間に、下書きと止まったNOWが同期されてきた。
     access.current = fixture(withConflict(withDraft(baseFiles())));
     expect(await c.refreshQuietly(), isTrue);
     await tester.pump();
-    expect(c.attentionFresh(project), 2);
-    expect(access.badges.last, 6);
-    // 開き直すと、開いている画面のものは見たものとして既読にする。
+    expect(access.badges.last, 1);
     for (final state in [
       AppLifecycleState.inactive,
       AppLifecycleState.resumed,
@@ -685,12 +642,11 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(state);
     }
     await tester.pumpAndSettle();
-    expect(c.attentionFresh(project), 0);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('通知から確認待ちを開き、通知の設定は許可されなければ有効にしない', (tester) async {
-    tester.view.physicalSize = const Size(1280, 2400);
+  testWidgets('通知から「確認」を開き、通知の設定は許可されなければ有効にしない', (tester) async {
+    tester.view.physicalSize = const Size(1280, 1200);
     tester.view.devicePixelRatio = 1;
     final access = AttentionAccess(android: true)
       ..current = fixture(baseFiles());
@@ -701,27 +657,21 @@ void main() {
       tester.view.resetDevicePixelRatio();
     });
     await c.useSample();
-    // 下書きが増えた後に通知を押すと、その下書きのあるプロジェクトを開く。
+    // 下書きが増えた後に通知を押すと、「確認」を開き、下書きをまとめて見る入口が並ぶ。
     access.current = fixture(withDraft(baseFiles()));
     await c.reload();
-    expect(c.attentionLanding, project);
     access.action = 'attention';
     final loaded = access.snapshots;
     await tester.pumpWidget(ContextHubApp(controller: c));
     await tester.pumpAndSettle();
-    expect(find.text('作業記録の下書き'), findsWidgets);
+    expect(topTitle(tester), '確認');
+    expect(find.byKey(const Key('confirm-group-draft')), findsOneWidget);
     // 起動時の読込（1回）で読み込んだばかりなので、通知のためには読み直さない。
     expect(access.snapshots, loaded + 1);
-    expect(c.attentionFresh(project), 0);
-    // 新しい判断待ちがなければ、確認待ちの一覧を開く。
-    expect(c.attentionLanding, 'review');
-    access.action = 'attention';
-    access.onAction!();
-    await tester.pumpAndSettle();
-    expect(find.widgetWithText(AppBar, '確認待ち'), findsOneWidget);
-    // アプリを開いたままだった場合は、同期済みの内容を読み込んでから、届いた判断待ちの画面を開く。
+    // アプリを開いたままだった場合は、同期済みの内容を読み込んでから開く。
+    await openPage(tester, 'home');
     access.loadedAt = DateTime.now().subtract(const Duration(minutes: 5));
-    await tester.tap(find.byTooltip('再読込'));
+    await c.reload();
     await tester.pumpAndSettle();
     access.current = fixture(withConflict(withDraft(baseFiles())));
     final reads = access.snapshots;
@@ -729,16 +679,13 @@ void main() {
     access.onAction!();
     await tester.pumpAndSettle();
     expect(access.snapshots, reads + 1);
-    expect(find.byKey(const Key('now-conflict')), findsOneWidget);
-    expect(c.attentionCount(project), 2);
-    expect(c.attentionFresh(project), 0);
-    // Macのドックの件数は出さない。
+    expect(topTitle(tester), '確認');
+    expect(find.byKey(const Key('confirm-card')), findsOneWidget);
+    // Androidでは、Macのドックの件数は出さない。
     expect(access.badges, isEmpty);
     // 通知の設定は「設定」から開く。
-    await tester.tap(find.byKey(const Key('nav-settings')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('attention-settings')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'settings');
+    await tapShown(tester, find.byKey(const Key('attention-settings')));
     expect(find.textContaining('本文は出しません'), findsOneWidget);
     access.granted = false;
     await tester.tap(find.byKey(const Key('attention-notify')));

@@ -28,10 +28,11 @@ import 'hub_common.dart';
 import 'hub_view.dart';
 import 'next_row.dart' show nextDate;
 
-/// 次の一手・未解決の項目への操作（完了・外す・期日・手間・札・手順・連絡待ち・先に済ませること・行動の追加と移動）。
+/// 次の一手・まだ決めていないことの項目への操作（完了・外す・期日・手間・札・手順・返事待ち・先に済ませること・
+/// 足すと移す）。
 extension HubItemActions on HubViewState {
   /// 報告の前に確認の画面を出すか。次の一手の完了は1回で送り、間違えたら案内の「取り消す」で戻す（設定で確認を戻せる）。
-  /// 定例をやめる・未解決に戻す・未解決を解決にする操作は、いつも確かめる。
+  /// 繰り返しをやめる・元に戻す・問いを決まったことにする操作は、いつも確かめる。
   bool _confirms(NowItemRef item, String action) =>
       action != 'resolve' ||
       item.section != 'next' ||
@@ -44,9 +45,12 @@ extension HubItemActions on HubViewState {
     String action,
   ) async {
     final resolve = action == 'resolve',
-        verb = item.section == 'next' ? '完了' : '解決',
-        resolveLabel = item.repeating ? '定例をやめる' : '$verbにする';
-    // プロジェクトの未解決を解決にするときは、本体が対応していれば答え合わせの日を選べる。
+        resolveLabel = item.repeating
+            ? '繰り返しをやめる'
+            : item.section == 'next'
+            ? '完了にする'
+            : '決まったことにする';
+    // プロジェクトの「まだ決めていないこと」を決まったことにするときは、本体が対応していれば答え合わせの日を選べる。
     final checkLimits = repo.intakeFeatures.decisionChecks
         ? repo.intakeFeatures.decisionCheckLimits
         : null;
@@ -70,8 +74,8 @@ extension HubItemActions on HubViewState {
       followUp = choice.followUp;
     } else if (_confirms(item, action) &&
         !await confirmAction(
-          resolve ? resolveLabel : '未解決に戻す',
-          '${item.display}\n\n${resolve ? 'この項目を現状の「解決済み・完了」へ移すよう依頼します。原文とAIの読み取り結果は変わりません。' : 'この項目を現状の元の欄へ戻すよう依頼します。${reopenNote(repo, project.id, item)}'}',
+          resolve ? resolveLabel : '元に戻す',
+          '${item.shown}\n\n${resolve ? 'この項目を、片付けたことへ移すよう依頼します。元のメモは変わりません。' : 'この項目を元の欄へ戻すよう依頼します。${reopenNote(repo, project.id, item)}'}',
           resolve ? resolveLabel : '戻す',
         )) {
       return;
@@ -92,7 +96,7 @@ extension HubItemActions on HubViewState {
           settledNotice(item, action),
           reported: resolve ? reportedItem(project.id, item) : null,
         );
-        // 決めたことを、続けて次の一手に足す（書かずにやめても、解決の報告はそのまま）。
+        // 決めたことを、続けて次の一手に足す（書かずにやめても、決まった報告はそのまま）。
         if (followUp && result.saved) {
           await addAction(project: project, initialTexts: const []);
         }
@@ -335,7 +339,7 @@ extension HubItemActions on HubViewState {
       final current = currentItem(projectId, item.key) ?? item;
       final review = choice.reviewAfter != current.reviewAfter;
       if (!changed && !review) {
-        if (mounted) notice(context, '連絡待ちも見直す日も変わっていないため、依頼しませんでした。');
+        if (mounted) notice(context, '返事待ちも見直す日も変わっていないため、依頼しませんでした。');
         return;
       }
       CaptureResult? schedule;
@@ -345,7 +349,7 @@ extension HubItemActions on HubViewState {
           if (wait == null) {
             notice(context, pending);
           } else {
-            requestNotice(context, c, wait, '連絡待ちを依頼しました。$pending');
+            requestNotice(context, c, wait, '返事待ちを依頼しました。$pending');
           }
           return;
         }
@@ -363,7 +367,7 @@ extension HubItemActions on HubViewState {
           // 後から保存した依頼を先に渡し、保存を確かめられなければその旨を示す。
           (schedule ?? wait)!,
           wait != null
-              ? '連絡待ちを依頼しました。Mac miniで処理されると現状と一覧に反映されます。'
+              ? '返事待ちを依頼しました。Mac miniで処理されると現状と一覧に反映されます。'
               : '見直す日を依頼しました。Mac miniで処理されると現状と一覧に反映されます。',
           also: [if (schedule != null) ?wait],
         );
@@ -377,7 +381,7 @@ extension HubItemActions on HubViewState {
             context,
             c,
             wait,
-            '連絡待ちは依頼しましたが、見直す日は送れませんでした: $reason',
+            '返事待ちは依頼しましたが、見直す日は送れませんでした: $reason',
           );
         } else {
           notice(context, reason);
@@ -388,8 +392,9 @@ extension HubItemActions on HubViewState {
 
   /// 一覧の行（本人が追加した行動・AIが読み取った行）から、新しいプロジェクトの作成を依頼する。
   /// 行は、作ったプロジェクトの最初の次の一手として引き継ぐ（付けていた期日などは本体が写し、元の行は元の一覧から外れる）。
-  Future<void> newProjectFrom(String fromScope, NowItemRef item) async {
-    final saved = await showProjectCreate(
+  Future<void> newProjectFrom(NowItemRef item) async {
+    // 今日の3つに選んでいたら、選んだままにする（引き継いだ先の行に当たる。[locatePick]）。
+    await showProjectCreate(
       context,
       c,
       actionFrom: ActionSource(
@@ -398,17 +403,6 @@ extension HubItemActions on HubViewState {
         key: item.key,
       ),
     );
-    if (!saved || !mounted) return;
-    // 引き継ぐと項目キーが変わり、元の選択は見つからなくなるため、今日の3つ・持ち越しから外す。
-    final today = c.today;
-    if (today.picked(item.key) ||
-        today.carry.any((p) => p.itemKey == item.key)) {
-      try {
-        await c.setToday(fromScope, item.key, false);
-      } catch (_) {
-        // 外せなくても、作成の依頼は保存済み。
-      }
-    }
   }
 
   /// 本人が追加した行動を、別の置き場（進行中のプロジェクト・プロジェクト未定）へ移すよう依頼する。
@@ -435,14 +429,14 @@ extension HubItemActions on HubViewState {
         key: const Key('move-action-dialog'),
         titlePadding: closableTitlePadding,
         title: closableTitle(
-          Text(fromScope == unassignedScope ? 'プロジェクトへ移す' : '別の置き場へ移す'),
+          Text(fromScope == unassignedScope ? 'プロジェクトへ移す' : 'ほかのプロジェクトへ移す'),
           () => Navigator.of(dialog).pop(),
         ),
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
             child: Text(
-              '${item.display}\n\n移す先を選んでください。${item.section == 'open' ? '移した先でも未解決に載ります。期日・見直す日・並べた選択肢・連絡待ち・「いつかやる」は、移した先の問いに引き継ぎます。' : '期日・見直す日・繰り返し・手間の目安・連絡待ち・「いつかやる」は、移した先の行動に引き継ぎます。'}元に戻すときは、移した先でもう一度移します。「今日の3つ」に選んでいたときは外すので、移した後に選び直してください。',
+              '${item.shown}\n\n移す先を選んでください。${item.section == 'open' ? '移した先でも「まだ決めていないこと」に載ります。期日・見直す日・並べた選択肢・返事待ち・「いつかやる」は、移した先に引き継ぎます。' : '期日・見直す日・繰り返し・手間の目安・返事待ち・「いつかやる」は、移した先に引き継ぎます。'}「今日の3つ」に選んでいれば、選んだままです。元に戻すときは、移した先でもう一度移します。',
               style: const TextStyle(fontSize: 13, height: 1.6),
             ),
           ),
@@ -459,7 +453,7 @@ extension HubItemActions on HubViewState {
               child: TextButton(
                 key: const Key('move-action-cancel'),
                 onPressed: () => Navigator.of(dialog).pop(),
-                child: const Text('キャンセル'),
+                child: const Text('やめる'),
               ),
             ),
           ),
@@ -469,22 +463,11 @@ extension HubItemActions on HubViewState {
     if (to == null || !mounted) return;
     try {
       final result = await c.requestMoveAction(fromScope, item.key, to);
-      // 移すと項目キーが変わり、元の選択は見つからなくなるため、今日の3つ・持ち越しから外す。
-      final today = c.today;
-      if (result.saved &&
-          (today.picked(item.key) ||
-              today.carry.any((p) => p.itemKey == item.key))) {
-        try {
-          await c.setToday(fromScope, item.key, false);
-        } catch (_) {
-          // 外せなくても、移す依頼は保存済み。
-        }
-      }
       if (mounted) {
         notice(
           context,
           result.saved
-              ? '行動を移す依頼を保存しました。Mac miniで処理されると移した先に反映されます。'
+              ? '移す依頼を保存しました。Mac miniで処理されると、移した先に反映されます。'
               : unsavedNotice,
         );
       }
@@ -504,12 +487,6 @@ extension HubItemActions on HubViewState {
       item.after != null &&
       !item.resolved &&
       !blockSettled(prerequisiteStates(item));
-
-  /// 先の項目がすべて片付き、取りかかれるようになった。
-  bool readyNow(NowItemRef item) =>
-      item.after != null &&
-      !item.resolved &&
-      blockSettled(prerequisiteStates(item));
 
   /// 先に済ませることを選んで依頼する（1〜3件、プロジェクトをまたいでよい）。[projectId]はプロジェクトの項目の置き場。
   Future<void> blocksItem(String projectId, NowItemRef item) async {
@@ -564,13 +541,15 @@ extension HubItemActions on HubViewState {
     }
   }
 
+  /// 返事待ちを外す（返事が来た）。完了と同じく1回で送り、間違えたら案内の「取り消す」で戻す。
   Future<void> unwaitItem(String projectId, NowItemRef item) async {
-    if (!await confirmAction(
-          '連絡待ちを外す',
-          '${item.display}\n\n連絡待ちの印を外し、項目を元の欄へ戻すよう依頼します。返事が来て終わった場合は、外さずに「${item.section == 'next' ? '完了にする' : '解決にする'}」も使えます。',
-          '外す',
-        ) ||
-        !mounted) {
+    if (c.confirmComplete &&
+        (!await confirmAction(
+              '返事待ちを外す',
+              '${item.shown}\n\n返事待ちの印を外し、項目を元の欄へ戻すよう依頼します。',
+              '外す',
+            ) ||
+            !mounted)) {
       return;
     }
     try {
@@ -580,7 +559,7 @@ extension HubItemActions on HubViewState {
           context,
           c,
           result,
-          '連絡待ちを外す依頼を保存しました。Mac miniで処理されると現状に反映されます。',
+          '「${clip(item.shown, 40)}」の返事待ちを外しました。',
         );
       }
     } catch (e) {
@@ -602,32 +581,65 @@ extension HubItemActions on HubViewState {
     return (names.toList()..sort()).take(8).toList();
   }
 
-  /// AIの読み違いなどを、理由を選んで「誤り」として外すよう依頼する。完了・解決には数えない。
+  /// 繰り返しの項目を「もうやらない」とする前に、確かめる文。
+  static const dropRepeating =
+      'この繰り返しを終わらせて、一覧から外します。完了には数えません。今回の分だけを見送るときは「今回を見送る」を使ってください。';
+
+  /// 項目を「もうやらない」「決めなくてよい」として外すよう依頼する。完了・解決には数えない。
+  ///
+  /// 自分で足した項目は、完了と同じく1回で送る（設定で、先に確かめるようにもできる。繰り返しの項目は、今回の分だけのつもりで
+  /// 繰り返しごと終わらせないよう、いつも確かめる）。AIが読み取った項目は、読み違いなら読み直させられるよう、理由を選んでから送る。
   /// [reason]は、最初から選んでおく理由。
   Future<void> excludeItem(
     HubProject project,
     NowItemRef item, {
     String? reason,
   }) async {
+    if (item.action) {
+      final word = item.section == 'open' ? '決めなくてよい' : 'もうやらない';
+      if ((c.confirmComplete || item.repeating) &&
+          !await confirmAction(
+            word,
+            '${item.shown}\n\n${item.repeating ? dropRepeating : 'この項目を一覧から外すよう依頼します。完了には数えません。'}',
+            word,
+          )) {
+        return;
+      }
+      if (mounted) {
+        await _sendExclusion(project, item, (
+          reason: 'outdated',
+          note: null,
+          line: null,
+        ));
+      }
+      return;
+    }
     final choice =
         await showDialog<({String reason, String? note, String? line})>(
           context: context,
           builder: (_) => ExcludeDialog(
             item: item,
             owned: repo.itemOwnedByProject(project.id, item),
-            initialReason: reason,
+            initialReason: reason ?? 'outdated',
             // 本体が対応していて、プロジェクトにやらないことがあるときだけ「やらないと決めたこと」を選べる。
-            // 手で書いた上限を超える行は送れない（本体が断る）ので選ばせない。本人が足した行動は「もう古い」としてだけ外せる。
+            // 手で書いた上限を超える行は送れない（本体が断る）ので選ばせない。
             // 定義の変更を依頼して反映待ちの間は、行が変わるかもしれないので選ばせない。
             notDoing:
                 repo.intakeFeatures.outOfScopeExclusion &&
-                    !item.action &&
                     repo.projectDefinitionRequestIdFor(project.id) == null
                 ? project.notDoing.where(validNotDoingLine).toList()
                 : const [],
           ),
         );
     if (choice == null || !mounted) return;
+    await _sendExclusion(project, item, choice);
+  }
+
+  Future<void> _sendExclusion(
+    HubProject project,
+    NowItemRef item,
+    ({String reason, String? note, String? line}) choice,
+  ) async {
     try {
       final result = await c.requestItemResolution(
         project.id,
@@ -651,7 +663,7 @@ extension HubItemActions on HubViewState {
     }
   }
 
-  /// 本人が決めた行動を次の一手に追加する（[showActionAdd]）。
+  /// 自分で決めたことを次の一手に足す（[showActionAdd]）。
   Future<bool> addAction({
     HubProject? project,
     ActionSource? from,
@@ -751,8 +763,8 @@ extension HubItemActions on HubViewState {
           content: SizedBox(
             width: 480,
             child: Text(
-              '${item.display}\n\n期日 ${item.due}（${item.repeat!.label}）の回を${action == 'done' ? '完了にします' : '見送ります'}。'
-              '項目は欄に残り、Mac miniで処理されると期日が次の回へ進みます。定例をやめるときは「ほか」（プロジェクトの画面では「…」）の「定例をやめる」を使ってください。',
+              '${item.shown}\n\n期日 ${item.due}（${item.repeat!.label}）の回を${action == 'done' ? '完了にします' : '見送ります'}。'
+              '項目は欄に残り、Mac miniで処理されると期日が次の回へ進みます。繰り返しをやめるときは「ほか」（プロジェクトの画面では「…」）の「繰り返しをやめる」を使ってください。',
             ),
           ),
           actions: [
@@ -784,7 +796,7 @@ extension HubItemActions on HubViewState {
           context,
           c,
           result,
-          '「${clip(item.display, 40)}」の今回を${action == 'done' ? '完了にしました' : '見送りました'}。次は${nextDate(next, today, weekday: true)}です。',
+          '「${clip(item.shown, 40)}」の今回を${action == 'done' ? '完了にしました' : '見送りました'}。次は${nextDate(next, today, weekday: true)}です。',
         );
       }
     } catch (e) {
@@ -795,9 +807,9 @@ extension HubItemActions on HubViewState {
   /// 続いていない定例を「そのまま」にする（間隔も繰り返しも変えない）。週次レビューで見直す一覧に、次の回から数え直すまで出さない。
   Future<void> keepRound(String projectId, NowItemRef item) async {
     if (!await confirmAction(
-          '定例をそのままにする',
-          '${item.display}\n\n${item.rounds?.label ?? ''}\n\n間隔も繰り返しも変えずに続けます。これから後の回で、また続いていなければ見直す一覧に戻ります。'
-              '間隔を変えるときは「…」の「期日・見直す日」から、やめるときは「定例をやめる」を使ってください。',
+          '繰り返しをそのままにする',
+          '${item.shown}\n\n${item.rounds?.label ?? ''}\n\n間隔も繰り返しも変えずに続けます。これから後の回で、また続いていなければ見直す一覧に戻ります。'
+              '間隔は、期日を変える画面で変えられます。やめるときは「繰り返しをやめる」を使ってください。',
           'そのままにする',
         ) ||
         !mounted) {
@@ -810,7 +822,7 @@ extension HubItemActions on HubViewState {
           context,
           c,
           result,
-          '定例の「そのまま」を依頼しました。Mac miniで処理されると、見直す一覧から外れます。',
+          '繰り返しの「そのまま」を依頼しました。Mac miniで処理されると、見直す一覧から外れます。',
         );
       }
     } catch (e) {
@@ -818,37 +830,52 @@ extension HubItemActions on HubViewState {
     }
   }
 
-  /// 「片付いたかも」が違うときに、そのメモからの候補を見送る。項目は未解決のまま残る。
-  Future<void> dismissHint(
+  /// 「片付いたかも」がまだのときに、そのメモ（[hints]）からの候補を見送る。項目はそのまま残る。
+  Future<void> dismissHints(
     HubProject project,
     NowItemRef item,
-    NowItemHint hint,
+    List<NowItemHint> hints,
   ) async {
-    if (!await confirmAction(
-          '「片付いたかも」を見送る',
-          '${item.display}\n\n根拠のメモ: 「${hint.quote}」\n\nこのメモからの候補を見送るよう依頼します。項目は${item.section == 'next' ? '次の一手' : '未解決'}に残ります。',
-          '見送る',
-        ) ||
-        !mounted) {
+    if (c.confirmComplete &&
+        (!await confirmAction(
+              'まだ片付いていない',
+              '${item.shown}\n\n根拠のメモ: ${hints.map((h) => '「${h.quote}」').join()}\n\nこのメモからの「片付いたかも」を見送るよう依頼します。項目は${item.section == 'next' ? '次の一手' : '「まだ決めていないこと」'}に残ります。',
+              'まだ',
+            ) ||
+            !mounted)) {
       return;
     }
-    try {
-      final result = await c.requestHintDismiss(
-        project.id,
-        item.key,
-        hint.inputId,
-      );
-      if (mounted) {
-        requestNotice(
-          context,
-          c,
-          result,
-          '見送りを保存しました。Mac miniで処理されると現状に反映されます。',
+    final sent = <CaptureResult>[];
+    Object? failure;
+    for (final hint in hints) {
+      try {
+        final result = await c.requestHintDismiss(
+          project.id,
+          item.key,
+          hint.inputId,
         );
+        sent.add(result);
+        if (!result.saved) break;
+      } catch (e) {
+        failure = e;
+        break;
       }
-    } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
     }
+    if (!mounted) return;
+    if (sent.isEmpty || failure != null) {
+      notice(
+        context,
+        '${sent.isEmpty ? '' : '一部だけ送りました。'}${HubController.message(failure!)}',
+      );
+      return;
+    }
+    requestNotice(
+      context,
+      c,
+      sent.last,
+      '「${clip(item.shown, 40)}」は、まだ片付いていないことにしました。',
+      also: sent.sublist(0, sent.length - 1),
+    );
   }
 
   /// 行動にできるAIの読み取りの行なら、その元の行。作業要約の次の一手・未解決（キー付きの未完了の項目）と「提案」の行が対象。

@@ -11,7 +11,7 @@ import '../storage/vault_access.dart';
 /// アプリを閉じている間の確認（Androidだけ）。
 ///
 /// 端末に同期済みのVaultを読み、設定に応じて2種類の通知を出す。
-/// - 確認待ちの通知: アプリを開いている間に出ていない判断待ちがあるとき。
+/// - 確認することの通知: アプリを開いている間に出ていない判断待ちがあるとき。
 /// - 期日の通知: 期限切れか今日が期日の項目があるとき（1日に1回まで）。
 ///
 /// 端末内のフォルダーと設定ファイルを読むだけで、Vaultにも設定ファイルにも書かず、ネットワークにも接続しない。
@@ -101,7 +101,7 @@ Future<void> runBackgroundCheck(VaultAccess access) async {
   }
 }
 
-/// 確認待ちの通知文（アプリを開いている間に出ていない判断待ち）と、期日の通知文。それぞれなければnull。
+/// 確認することの通知の文（アプリを開いている間に出ていない判断待ち）と、期日の通知文。それぞれなければnull。
 /// [dueReadable]は、期日を数えるのに足りるだけ記録を読めたか（読取の注意がないか）。
 ({AttentionNotice? attention, DueNotice? due, bool dueReadable}) _noticesFor(
   (VaultSnapshot, AttentionState, bool, String?) input,

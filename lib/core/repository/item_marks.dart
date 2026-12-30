@@ -2,26 +2,6 @@ part of '../repository.dart';
 
 /// 項目に付ける印（期日・定例・手間・札・手順・先に済ませること・連絡待ち・取りかかり中・いつかやる）と1日の締めの読み取り。
 extension HubRepositoryItemMarks on HubRepository {
-  /// 取りかかり中の印が付いた次の一手（進行中のプロジェクトと、プロジェクト未定の本人の行動）。印を更新した日の新しい順。
-  /// 連絡待ち・「いつかやる」の項目も含む（印は付いたまま。表示する側で分ける）。プロジェクトがnullの項目はプロジェクト未定の行動。
-  List<({HubProject? project, NowItemRef item})> get progressingItems {
-    final out = <({HubProject? project, NowItemRef item})>[
-      for (final p in actionableProjects)
-        for (final i in p.nowItems)
-          if (i.progressing && i.section == 'next') (project: p, item: i),
-      for (final i in unassignedItems)
-        if (i.action && i.progressing && i.section == 'next')
-          (project: null, item: i),
-    ];
-    out.sort((a, b) {
-      final updated = b.item.progressUpdated!.compareTo(a.item.progressUpdated!);
-      return updated != 0
-          ? updated
-          : a.item.progressSince!.compareTo(b.item.progressSince!);
-    });
-    return out;
-  }
-
   /// 1日の締めの記録（本体のday-closes）を読む。日ごとに最後の締めを残し、消したひとことの締めを控える。
   void _readDayCloses() {
     final pattern = RegExp(
@@ -373,7 +353,7 @@ extension HubRepositoryItemMarks on HubRepository {
         item.detail = 'Mac miniが受け取り済み。現状の同期を待っています。';
       } else {
         item.detail =
-            '定例の回をMac miniが反映しました。${next == null ? '' : '次の期日は $next です。'}';
+            '繰り返しの回をMac miniが反映しました。${next == null ? '' : '次の期日は $next です。'}';
       }
     }
   }

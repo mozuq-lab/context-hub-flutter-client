@@ -9,7 +9,7 @@ import '../notice.dart';
 import '../save_checks.dart';
 
 /// 次の一手を追加できるか（読み込んだ本体が行動の追加に対応し、追加先が1つはある）。
-/// 右下のボタン・サイドバー・キーボード操作など、画面の外の入口を出すかどうかに使う。
+/// メモを書く画面のリンクやキーボード操作など、画面の外の入口を出すかどうかに使う。
 bool canAddAction(HubController c) {
   final repo = c.repository;
   if (repo == null || !repo.intakeFeatures.actions) return false;
@@ -52,12 +52,12 @@ Future<bool> showActionAdd(
       repo.intakeFeatures.unassignedActions &&
       (project == null || from != null);
   if (choices.isEmpty && !allowUnassigned) {
-    notice(context, '追加できる進行中のプロジェクトがありません。');
+    notice(context, '足せる進行中のプロジェクトがありません。');
     return false;
   }
   // 保存を確かめられていない操作があると、依頼は保存できない。書いてから断られないよう、画面を開く前に知らせる。
   if (c.pending.isNotEmpty) {
-    notice(context, '保存確認待ちの操作があります。保存と反映で確認してから追加してください。');
+    notice(context, '保存できたか確かめていない操作があります。「反映待ち」で確かめてから足してください。');
     return false;
   }
   // AIの行を引き取るときは、元の行に付いていた期日・手間の目安・札を本体が写すので、ここでは選ばせない。
@@ -175,11 +175,11 @@ Future<bool> showActionAdd(
       firmness: value.firmness,
       question: value.question,
     );
-    final section = value.question ? '未解決' : '次の一手';
+    final section = value.question ? '「まだ決めていないこと」' : '次の一手';
     final where = value.projectId == unassignedScope
         ? 'Mac miniで処理されるとプロジェクト未定の一覧に反映されます。'
         : value.question
-        ? 'Mac miniで処理されると未解決に載ります。${texts.length == 1 && features.options ? '載ったら、選択肢を並べる案内を出します。' : ''}'
+        ? 'Mac miniで処理されると「まだ決めていないこと」に載ります。${texts.length == 1 && features.options ? '載ったら、選択肢を並べる案内を出します。' : ''}'
         : 'Mac miniで処理されると現状に反映されます。';
     try {
       final result = await c.requestActions(
@@ -198,27 +198,27 @@ Future<bool> showActionAdd(
         c.offerOptionsWhenReflected(value.projectId, result.last.requestId);
       }
       final total = result.total, saved = result.saved, missing = total - saved;
-      // 保存を確認できなかった1件は、保存と反映で確かめる。それより後の、保存していない行を残す。
+      // 保存を確認できなかった1件は、「反映待ち」で確かめる。それより後の、保存していない行を残す。
       final unconfirmed = result.error == null && missing > 0 ? 1 : 0,
           left = texts.sublist(saved + unconfirmed);
       if (keepDraft) c.actionDraft = left.isEmpty ? null : rest(left);
-      // 保存を確認できなかった1件は、保存と反映でその操作を破棄したときに、入力欄へ戻せるよう覚えておく。
+      // 保存を確認できなかった1件は、「反映待ち」でその操作を破棄したときに、入力欄へ戻せるよう覚えておく。
       if (keepDraft && unconfirmed == 1) {
         c.keepUnconfirmedAction(result.last.operationId, rest([texts[saved]]));
       }
       if (!context.mounted) return true;
-      const reopen = 'もう一度「次の一手を追加」（「次の一手」の画面では「くわしく足す」）を開くと、入力欄に戻ります。';
+      const reopen = 'もう一度「次の一手を足す」（「次の一手」の画面では「くわしく足す」）を開くと、入力欄に戻ります。';
       notice(
         context,
         missing == 0
             ? total == 1
-                  ? '$sectionへの追加を保存しました。$where'
-                  : '$section$total件の追加を保存しました。$where'
+                  ? '$sectionに足しました。$where'
+                  : '$sectionに$total件を足しました。$where'
             : total == 1
-            ? '保存結果を確認できません。保存と反映から同じ操作を確認してください。${keepDraft && result.last.missing ? '保存できていなければ、そこで破棄すると、$reopen' : ''}'
+            ? '保存できたか確かめられません。「反映待ち」で確かめてください。${keepDraft && result.last.missing ? '保存できていなければ、そこで破棄すると、$reopen' : ''}'
             : result.error != null
             ? '$total件のうち$saved件を保存しました。残りの$missing件は保存できませんでした（${HubController.message(result.error!)}）。$reopen'
-            : '$total件のうち$saved件を保存しました。次の1件は保存結果を確認できません。保存と反映で確認してください。${left.isEmpty ? '' : '残りの${left.length}件は保存していません。確認の後で、$reopen'}',
+            : '$total件のうち$saved件を保存しました。次の1件は保存できたか確かめられません。「反映待ち」で確かめてください。${left.isEmpty ? '' : '残りの${left.length}件は保存していません。確認の後で、$reopen'}',
       );
     } catch (e) {
       // 1件も保存していない。書いた内容は残し、次に開いたときに戻す。
@@ -227,7 +227,7 @@ Future<bool> showActionAdd(
         notice(
           context,
           keepDraft
-              ? '${HubController.message(e)} 書いた内容は、もう一度「次の一手を追加」（「次の一手」の画面では「くわしく足す」）を開くと戻ります。'
+              ? '${HubController.message(e)} 書いた内容は、もう一度「次の一手を足す」（「次の一手」の画面では「くわしく足す」）を開くと戻ります。'
               : HubController.message(e),
         );
       }

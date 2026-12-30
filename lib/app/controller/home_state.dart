@@ -1,8 +1,39 @@
 part of '../controller.dart';
 
-/// この端末から保存したメモの進み具合の知らせ、今日の3つ、Androidのホーム画面ウィジェット、
-/// 判断待ちの件数・既読と通知（確認待ち・期日）。
+/// 反映の様子と「確認」の件数、この端末から保存したメモの進み具合の知らせ、今日の3つ、Androidのホーム画面ウィジェット、
+/// 端末の通知（確認すること・期日）。
 extension HubControllerHomeState on HubController {
+  // ---- 反映の様子と、「確認」の件数 ----
+
+  /// いまの反映の様子。サンプルを開いている間は、Mac miniがないので遅れを数えない。
+  Reflection get reflection => repository == null
+      ? const Reflection()
+      : Reflection.of(
+          repository!,
+          mine: (s) => ownRequests.containsKey(s.id),
+          missed: withdrawnRequests
+              .where(
+                (w) =>
+                    DateTime.now().difference(w.at) < Reflection.missedFor &&
+                    withdrawnTooLate(w),
+              )
+              .length,
+          // 読み直している間も、前に確かめた時刻のまま示す（遅れの知らせが、読み直すたびに消えないように）。
+          checkedAt: location?.handle == 'sample' ? null : confirmedAt,
+        );
+
+  /// 記録が変わらなくても、時刻だけで変わる表示（今日の日付で決まるものと、反映の様子）。
+  Object get _clock => (hubToday(), reflection.flow);
+
+  /// 「確認」の画面で1件ずつ答えるものの数。左の並び・下のタブ・Macのドック・ウィジェットに、同じ数を出す。
+  int get confirmCount => repository == null
+      ? 0
+      : confirmCardsOf(
+          repository!,
+          reflection: reflection,
+          now: DateTime.now(),
+        ).length;
+
   // ---- この端末から保存したメモの進み具合（アプリを開いている間だけ。どこにも保存しない） ----
   static const _maxTracked = 50;
 
@@ -32,7 +63,7 @@ extension HubControllerHomeState on HubController {
       final stage = captureStage(repo, e.key);
       if (stage.index <= e.value.index) continue;
       _notices.add(CaptureNotice(e.key, stage));
-      if (stage == CaptureStage.organized || stage == CaptureStage.failed) {
+      if (stage.index >= CaptureStage.organized.index) {
         _tracked.remove(e.key);
       } else {
         _tracked[e.key] = stage;
@@ -50,10 +81,10 @@ extension HubControllerHomeState on HubController {
     final stored = TodayFocus.fromJson(_today[location?.identity ?? '']);
     final repo = repository;
     if (repo == null) return stored;
-    return stored.rollOver(
-      hubToday(),
-      (p) => todayOpen(repo, p, since: stored.date),
-    );
+    // 足したばかりだったものは、一覧に載っていれば、その項目の選択にしてから日付を確かめる。
+    return stored
+        .settle((p) => settledPick(repo, p))
+        .rollOver(hubToday(), (p) => todayOpen(repo, p, since: stored.date));
   }
 
   /// 日付が変わった後の状態を記録へ反映する。記録が変わったらtrue（設定の保存が要る）。
@@ -98,27 +129,93 @@ extension HubControllerHomeState on HubController {
     _changed();
   }
 
+  /// 今日の3つに、もう1つ選べないか。片付けたもの（片付ける依頼を送ったものを含む）は、次に選んだものと入れ替わるので数えない。
+  bool get todayFull {
+    final focus = today;
+    return focus.full(_openIn(focus));
+  }
+
+  bool Function(TodayPick) _openIn(TodayFocus focus) {
+    final repo = repository;
+    return (p) => repo == null || todayOpen(repo, p, since: focus.date);
+  }
+
+  Future<void> _addPick(TodayPick pick) =>
+      _saveToday((t) => t.add(pick, open: _openIn(t)));
+
   /// 次の一手・未解決の項目を、今日の3つに加える（[on]がfalseなら外す）。
   /// 持ち越しの確認にある項目を加えると、「今日も続ける」として持ち越しから移す。
   Future<void> setToday(String projectId, String itemKey, bool on) async {
     if (!on) return _saveToday((t) => t.remove(itemKey));
+    // 足したばかりで、まだ一覧に載っていない残りは、そのまま移す。
+    final adding = today.carry
+        .where((p) => p.itemKey == itemKey && p.request != null)
+        .firstOrNull;
+    if (adding != null) return _addPick(adding);
     final repo = repository;
     // プロジェクト未定の行は、本体の項目一覧（_unassigned）から選ぶ。
-    if (projectId == unassignedScope) {
-      final item = repo?.unassignedItems
-          .where((i) => i.key == itemKey)
-          .firstOrNull;
-      if (item == null || item.resolved) {
-        throw StateError('この行は片付いたか、一覧から見つかりません。再読込して確かめてください。');
-      }
-      return _saveToday((t) => t.add(TodayPick.unassigned(item)));
+    final item =
+        (projectId == unassignedScope
+                ? repo?.unassignedItems
+                : repo?.projects[projectId]?.nowItems)
+            ?.where((i) => i.key == itemKey)
+            .firstOrNull;
+    if (item == null || item.resolved) {
+      throw StateError('この項目は、片付いたか、一覧から見つかりません。読み直して確かめてください。');
     }
-    final project = repo?.projects[projectId];
-    final item = project?.nowItems.where((i) => i.key == itemKey).firstOrNull;
-    if (project == null || item == null || item.resolved) {
-      throw StateError('この項目は片付いたか、現状から見つかりません。再読込して確かめてください。');
+    await _addPick(TodayPick.of(projectId, item));
+  }
+
+  /// 「今日」の画面で足した文（足した依頼が[requestId]）を、今日の3つに加える。一覧に載ったら、その項目の選択に置き換わる。
+  Future<void> addToday(String requestId, String text) =>
+      _addPick(TodayPick.added(requestId, text));
+
+  /// 足した依頼を取り消したら、今日の3つからも外す。端末の設定に書けなくても、取り消しそのものは済んでいるので続ける。
+  Future<void> _dropAdded(String requestId) async {
+    final added = [
+      for (final p in [...today.picks, ...today.carry])
+        if (p.request == requestId) p.itemKey,
+    ];
+    for (final key in added) {
+      try {
+        await _saveToday((t) => t.remove(key));
+      } catch (_) {}
     }
-    await _saveToday((t) => t.add(TodayPick.of(project, item)));
+  }
+
+  /// [day]を締めて、今日の3つと前の日の残りのうち、[keep]を「明日も」と残し（次の日も、確かめずに今日の3つに入る）、[drop]を外す。
+  Future<void> closeToday(
+    String day, {
+    required Iterable<TodayPick> keep,
+    required Iterable<TodayPick> drop,
+  }) {
+    final repo = repository;
+    // 締める画面を開いている間に、足したばかりのものが一覧に載ることがあるので、いまの名前でも探す。
+    Set<String> names(Iterable<TodayPick> picks) => {
+      for (final p in picks) ...{
+        p.itemKey,
+        if (repo != null) ?settledPick(repo, p)?.itemKey,
+      },
+    };
+    return _saveToday(
+      (t) =>
+          t.close(day, keep: names(keep), drop: names(drop), open: _openIn(t)),
+    );
+  }
+
+  /// 締めを取り消したときに、締める前（[before]。分からなければnull）に選んでいた3つへ戻す。締めた後に選んだもののうち、
+  /// 入りきらずに外れたものの文を返す。
+  Future<List<String>> reopenToday(TodayFocus? before) async {
+    var left = const <String>[];
+    await _saveToday((t) {
+      final open = _openIn(t), next = t.reopen(before, open: open);
+      left = [
+        for (final p in t.picks)
+          if (open(p) && !next.keys.contains(p.itemKey)) p.text,
+      ];
+      return next;
+    });
+    return left;
   }
 
   /// 持ち越しの確認から外す（今日はやらない）。
@@ -142,7 +239,12 @@ extension HubControllerHomeState on HubController {
     if (repo != null) {
       try {
         content = encodeHomeWidget(
-          homeWidgetContent(repo, settings: homeWidget, focus: today),
+          homeWidgetContent(
+            repo,
+            settings: homeWidget,
+            focus: today,
+            confirm: confirmCount,
+          ),
         );
       } catch (_) {
         content = null;
@@ -172,47 +274,19 @@ extension HubControllerHomeState on HubController {
   bool get attentionNotificationsSupported =>
       access.attentionNotificationsSupported;
 
-  /// [page]で判断できる判断待ちの件数。
-  int attentionCount(String page) =>
-      attention.where((i) => i.page == page).length;
-
-  /// [page]の判断待ちのうち、まだその画面で見ていない件数。
-  int attentionFresh(String page) =>
-      attention.where((i) => i.page == page && !_attention.seen(i)).length;
-
-  /// 通知から開く画面。直近に届いた判断待ち（なければ、まだ見ていない判断待ち）を判断できる画面で、
-  /// どちらもなければ確認待ちの一覧。
-  String get attentionLanding {
-    final fresh = attention.where((i) => !_attention.seen(i)).toList();
-    return fresh
-            .where((i) => _attentionArrived.contains(i.key))
-            .firstOrNull
-            ?.page ??
-        fresh.firstOrNull?.page ??
-        'review';
-  }
-
-  /// 読み込んだ判断待ちを既読の記録へ反映する。記録が変わったらtrue（設定の保存が要る）。
+  /// 読み込んだ判断待ちを、通知が要らないものとして記録する。記録が変わったらtrue（設定の保存が要る）。
   bool _syncAttention() {
     final repo = repository, target = location;
     if (repo == null || target == null) return false;
     _attentionFor = repo;
-    var complete = false;
+    final List<AttentionItem> items;
+    final bool complete;
     try {
-      attention = attentionItems(repo);
+      items = attentionItems(repo);
       complete = attentionComplete(repo);
     } catch (_) {
-      // 件数を作れなくても、閲覧と操作は続ける。
-      attention = const [];
+      // 判断待ちを数えられなくても、閲覧と操作は続ける。
       return false;
-    }
-    if (_attention.identity == target.identity) {
-      final arrived = _attention.unknown(attention);
-      if (arrived.isNotEmpty) {
-        _attentionArrived = {for (final i in arrived) i.key};
-      }
-    } else {
-      _attentionArrived = const {};
     }
     // アプリで件数を出したので、端末に出ている通知は消す。失敗しても操作は続ける。
     if (access.attentionNotificationsSupported) {
@@ -220,8 +294,7 @@ extension HubControllerHomeState on HubController {
     }
     final next = _attention.sync(
       target.identity,
-      attention,
-      visible: _shown ? _visiblePage : null,
+      items,
       // 同期の途中や読取の失敗で判断待ちが欠けて見えるときは、見つからない記録を消さない。
       prune: complete,
     );
@@ -230,40 +303,24 @@ extension HubControllerHomeState on HubController {
     return true;
   }
 
-  /// Macのドックのアイコンに判断待ちの件数を出す。読込中と再読込の失敗では前の件数を残す。
+  /// Macのドックのアイコンに、「確認」の件数を出す。読込中と再読込の失敗では前の件数を残す。
   void _syncDockBadge() {
     if (!access.dockBadgeSupported) return;
     if (repository == null && loading) return;
-    final count = repository == null ? 0 : attention.length;
+    final int count;
+    try {
+      count = confirmCount;
+    } catch (_) {
+      // 件数を作れなくても、閲覧と操作は続ける。
+      return;
+    }
     if (count == _dockBadgeSent) return;
     _dockBadgeSent = count;
     // 表示の更新に失敗しても、アプリの操作は続ける。
     access.setDockBadge(count).catchError((Object _) {});
   }
 
-  /// ウインドウが見えるようになった・隠れたことを伝える。見えるようになったら、開いている画面のものを既読にする。
-  Future<void> setShown(bool shown) async {
-    if (_shown == shown) return;
-    _shown = shown;
-    if (shown) await showPage(_visiblePage);
-  }
-
-  /// 開いている画面を伝える。その画面で判断できるものは見たものとして既読にする。
-  Future<void> showPage(String page) async {
-    _visiblePage = page;
-    errorLog.page = page;
-    final next = _attention.markSeen(page, attention);
-    if (next == _attention) return;
-    _attention = next;
-    try {
-      await _writeSettings();
-    } catch (_) {
-      // 既読の記録に失敗しても閲覧は続ける。
-    }
-    _changed();
-  }
-
-  /// 確認待ちの通知の設定を変える。有効にできなかった（端末で通知が許可されていない）ときはfalse。
+  /// 「確認することが増えた」の通知の設定を変える。有効にできなかった（端末で通知が許可されていない）ときはfalse。
   Future<bool> setAttentionNotify(bool enabled) async {
     if (location == null) throw StateError('先にVaultを選んでください。');
     await _loadSeen();

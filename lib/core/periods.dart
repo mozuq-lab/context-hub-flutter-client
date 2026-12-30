@@ -42,7 +42,7 @@ typedef PeriodReviewLimits = ({
   String yearUntil,
 });
 
-/// 今日、ホームに入口を出す期間（月替わりの最初の数日は前の月、年末年始はその年。年を先に並べる。本体の`periodEntries`と同じ）。
+/// 今日、「記録」に入口を出す期間（月替わりの最初の数日は前の月、年末年始はその年。年を先に並べる。本体の`periodEntries`と同じ）。
 List<String> periodEntries(String today, PeriodReviewLimits limits) {
   final year = today.substring(0, 4), monthDay = today.substring(5);
   return [
@@ -78,7 +78,7 @@ class PeriodCounts {
 
   /// 「メモ3件・片付けた項目2件・定例の回1件」（定例の回は、あるときだけ）。
   String get text =>
-      'メモ$inputs件・片付けた項目$resolved件${occurrences > 0 ? '・定例の回$occurrences件' : ''}';
+      'メモ$inputs件・片付けたこと$resolved件${occurrences > 0 ? '・繰り返しの回$occurrences件' : ''}';
 }
 
 /// 一覧に並べる1行。[projectId]はプロジェクト未定なら`_unassigned`、目標のようにプロジェクトを持たない行ではnull。

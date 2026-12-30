@@ -162,7 +162,7 @@ extension _RecordIdeaPanels on RecordView {
               context,
               '束ねたアイデア（${group.ideas.length}件）',
               top: 0,
-              note: '本人が同じ話と判断したアイデアです。検索では1件にまとめて表示します（本体の検索）。',
+              note: '自分で同じ話と決めたアイデアです。検索では1件にまとめて表示します（本体の検索）。',
             ),
             for (final id in group.ideas.where((id) => id != me))
               ideaCard(
@@ -233,7 +233,7 @@ Future<void> sendIdeaSomeday(
         context,
         result.saved
             ? '「いつかやる」に置く依頼を保存しました。Mac miniで処理されると反映されます。'
-            : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
       );
     }
   } catch (e) {
@@ -281,7 +281,7 @@ Future<void> sendIdeaClose(
         context,
         result.saved
             ? '${reopening ? '一覧へ戻す' : 'しまう'}依頼を保存しました。Mac miniで処理されると反映されます。'
-            : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
       );
     }
   } catch (e) {
@@ -301,7 +301,7 @@ Future<void> sendIdeaLink(
   // 確認の画面に出す時点の内容を覚えておき、確認の間に変わっていれば依頼しない。
   final seenMe = c.ideaSeenHash(me), seenOther = c.ideaSeenHash(other);
   if (seenMe == null || seenOther == null) {
-    notice(context, 'アイデアが見つかりません。再読込してください。');
+    notice(context, 'アイデアが見つかりません。読み直して確かめてください。');
     return;
   }
   final title = repo?.ideaRecord(other)?.title ?? other;
@@ -344,7 +344,7 @@ Future<void> sendIdeaLink(
         context,
         result.saved
             ? '依頼を保存しました。Mac miniで処理されると反映されます。'
-            : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
       );
     }
   } catch (e) {

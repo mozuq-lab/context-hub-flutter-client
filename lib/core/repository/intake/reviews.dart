@@ -23,7 +23,7 @@ final _somedayReviewKind = _IntakeKind(
   ),
   title: (repo, read) {
     final m = read.m;
-    return '${m['target'] == 'project' ? '休止中のプロジェクトを見直した（${!m.containsKey('resume_on') ? 'そのまま' : m['resume_on'] == null ? '再開を考える日を外す' : 'まだ休む・再開を考える日 ${m['resume_on']}'}）' : switch (m['action']) {
+    return '${m['target'] == 'project' ? '休んでいるプロジェクトを見直した（${!m.containsKey('resume_on') ? 'そのまま' : m['resume_on'] == null ? 'また始めるかを考える日を外す' : 'まだ休む・また始めるかを考える日 ${m['resume_on']}'}）' : switch (m['action']) {
             'add' => 'アイデアを「いつかやる」に置く依頼',
             'keep' => '「いつかやる」のアイデアを見直した（そのまま）',
             // しまう操作に対応する前の本体では、始めた・やめたは「いつかやる」から外すだけ。
@@ -83,7 +83,7 @@ final _dayCloseKind = _IntakeKind(
   title: (repo, read) {
     final m = read.m, note = normalizeDayNote(read.doc.body);
     return m['action'] == 'dismiss'
-        ? '明日へのひとことを消す依頼'
+        ? '「明日の自分へ」を消す依頼'
         : '1日の締め（${m['on']}）${note == null ? '' : ': ${clip(note.replaceAll('\n', ' / '), 60)}'}';
   },
   accept: (repo, read, r, ack, input) {
@@ -99,6 +99,15 @@ final _dayCloseKind = _IntakeKind(
       final previous = repo.dayCloseRequestId;
       if (previous == null || previous.compareTo(item.id) < 0) {
         repo.dayCloseRequestId = item.id;
+        final at = item.at;
+        repo.pendingDayClose = read.m['action'] == 'dismiss' || at == null
+            ? null
+            : DayClose(
+                item.id,
+                read.m['on'] as String,
+                normalizeDayNote(read.doc.body),
+                at,
+              );
       }
       if (item.state == 'accepted') {
         item.detail = 'Mac miniが受け取り済み。締めの記録の同期を待っています。';

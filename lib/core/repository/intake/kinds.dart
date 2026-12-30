@@ -59,22 +59,38 @@ class _IntakeKind {
   final void Function(HubRepository repo, _IntakeRead read, _IntakeScan scan)?
   apply;
 
-  /// 依頼に、本人の書いた文が入っているか。入っていれば、取り消す前に確かめる（[IntakeStatus.written]）。
-  /// 指定しなければ、入っているものとして扱う（新しい種類の文を、黙って消さないため）。
-  final bool Function(Map<String, dynamic> m, MarkdownDocument doc)? words;
+  /// 依頼に入っている、本人の書いた文。あれば、取り消す前に確かめ（[IntakeStatus.written]）、断られたときにも全部を読めるように
+  /// 出す（[HubRepositoryRefused.sentWords]）。
+  /// 指定しなければ、本文を書いた文とし、いつも確かめる（新しい種類の文を、黙って消さないため）。
+  final _Words? words;
 }
 
+typedef _Words = List<String> Function(
+  Map<String, dynamic> m,
+  MarkdownDocument doc,
+);
+
 /// 文を持たない依頼（日付・印・選ぶだけのもの）の[_IntakeKind.words]。
-bool _noWords(Map<String, dynamic> m, MarkdownDocument doc) => false;
+List<String> _noWords(Map<String, dynamic> m, MarkdownDocument doc) => const [];
 
 /// 文を本文に書く依頼（ひとこと・現在地など）の[_IntakeKind.words]。書かずに送ったときは、確かめない。
-bool _bodyWords(Map<String, dynamic> m, MarkdownDocument doc) =>
-    doc.body.trim().isNotEmpty;
+List<String> _bodyWords(Map<String, dynamic> m, MarkdownDocument doc) => [
+  if (doc.body.trim() case final text when text.isNotEmpty) text,
+];
 
-/// 依頼の欄[value]の[keys]のどれかに、文が入っているか。
-bool _hasWords(Object? value, List<String> keys) =>
-    value is Map &&
-    keys.any((k) => value[k] is String && (value[k] as String).isNotEmpty);
+/// 依頼の欄[value]の[keys]に書いてある文（文の並びの欄は、1つずつ）。
+List<String> _wordsIn(Object? value, List<String> keys) => [
+  if (value is Map)
+    for (final key in keys)
+      for (final text in value[key] is List ? value[key] as List : [value[key]])
+        if (text is String && text.isNotEmpty) text,
+];
+
+/// 並びをまとめて送る依頼の[list]の、1件ずつの[keys]に書いてある文。
+List<String> _wordsInEach(Object? list, List<String> keys) => [
+  if (list is List)
+    for (final entry in list) ..._wordsIn(entry, keys),
+];
 
 /// 受付ファイル1件を読む間に、定義の段階の間で受け渡すもの。
 class _IntakeRead {

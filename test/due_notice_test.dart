@@ -12,7 +12,6 @@ import 'package:context_hub_client/core/intake_features.dart'
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/ui/app.dart';
-import 'package:context_hub_client/ui/look/buttons.dart';
 
 import 'package:context_hub_client/storage/capture_service.dart';
 
@@ -66,7 +65,7 @@ Map<String, String> withUnassignedAction(
 final noon = DateTime(2026, 11, 15, 12);
 
 void main() {
-  test('期限切れと今日が期日の項目を、次の一手・未解決から数える', () {
+  test('期日を過ぎた項目と今日が期日の項目を、次の一手と「まだ決めていないこと」から数える', () {
     final repo = HubRepository(fixture(datedFiles()));
     final items = dueItems(repo, today);
     expect(items.map((i) => (i.bucket, i.open)), [
@@ -183,14 +182,14 @@ void main() {
     final notice = dueNotice(dueItems(repo, today), today)!;
     expect(notice.key, today);
     expect(notice.title, '期日の来た項目が2件あります');
-    expect(notice.text, '期限切れ 1件 · 今日 1件（うち未解決の欄に1件）。この端末に同期済みの内容です');
+    expect(notice.text, '過ぎたもの 1件 · 今日 1件（うち「まだ決めていないこと」の欄に1件）。この端末に同期済みの内容です');
     final all = '${notice.title}${notice.text}';
     expect(all, isNot(contains('サンプルの検索')));
     expect(all, isNot(contains('Discord')));
     expect(all, isNot(contains('AI Context Hub')));
     expect(all, isNot(contains(projectId)));
     expect(dueNotice(const [], today), isNull);
-    // 期限切れだけ・今日だけのときは、ない方を書かない。
+    // 過ぎたものだけ・今日だけのときは、ない方を書かない。
     expect(
       dueNotice(const [DueItem('a', ScheduleBucket.today)], today)!.text,
       '今日 1件。この端末に同期済みの内容です',
@@ -250,7 +249,7 @@ void main() {
       expect(access.dueNotices, isEmpty);
     });
 
-    test('有効にすると期限切れ・今日の件数を通知し、同じ日は同じ鍵にする', () async {
+    test('有効にすると、過ぎたものと今日の件数を通知し、同じ日は同じ鍵にする', () async {
       expect(await c.setDueNotify(true), isTrue);
       expect(access.toggles.last, (enabled: true, request: true));
       expect(access.kinds.last, 'due');
@@ -277,7 +276,7 @@ void main() {
       final (key, title, text) = access.dueNotices.single;
       expect(key, hubToday(noon));
       expect(title, '期日の来た項目が1件あります');
-      expect(text, '期限切れ 1件。この端末に同期済みの内容です');
+      expect(text, '過ぎたもの 1件。この端末に同期済みの内容です');
       expect('$title$text', isNot(contains('サンプルの検索')));
       // 確認は設定ファイルを書き換えない。同じ日のうちは同じ鍵で、端末側が出し直さない。
       expect(access.states['settings.json'], before);
@@ -449,8 +448,7 @@ void main() {
     await c.useSample();
     await tester.pumpWidget(ContextHubApp(controller: c));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-settings')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'settings');
     expect(
       find.descendant(
         of: find.byKey(const Key('due-settings')),
@@ -483,15 +481,8 @@ void main() {
       ),
       findsOneWidget,
     );
-    // 期日の通知を押すと、同期済みの内容を読み込み直してから次の一手を、次の一手の欄で開く。
-    await tester.tap(find.byKey(const Key('nav-next')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('next-section-1')));
-    await tester.pumpAndSettle();
-    String section() => tester
-        .widget<HubSegments<String>>(find.byKey(const Key('next-section')))
-        .selected;
-    expect(section(), 'open');
+    // 期日の通知を押すと、同期済みの内容を読み込み直してから、「今日」を開く（並ぶものは`today_page_test.dart`）。
+    await openPage(tester, 'recent');
     access.loadedAt = DateTime.now().subtract(const Duration(minutes: 5));
     await c.reload();
     final reads = access.snapshots;
@@ -499,8 +490,7 @@ void main() {
     access.onAction!();
     await tester.pumpAndSettle();
     expect(access.snapshots, reads + 1);
-    expect(topTitle(tester), '次の一手');
-    expect(section(), 'next');
+    expect(topTitle(tester), '今日');
     expect(tester.takeException(), isNull);
   });
 }

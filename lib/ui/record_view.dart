@@ -45,7 +45,7 @@ class RecordView extends StatelessWidget {
   final HubController controller;
   final HubRecord record;
 
-  /// 項目についてのメモから、その項目の詳細を開く（ホームの画面から開いたときだけ渡す。nullなら項目の文だけを示す）。
+  /// 項目についてのメモから、その項目の詳細を開く（アプリの画面から開いたときだけ渡す。nullなら項目の文だけを示す）。
   final void Function(String scope, NowItemRef item)? onItem;
   void open(BuildContext context, String id) {
     final r = controller.repository?.records[id];

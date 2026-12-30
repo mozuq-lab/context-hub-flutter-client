@@ -11,7 +11,7 @@ import '../dialogs/memo_split_dialog.dart';
 import '../notice.dart';
 import '../parts.dart';
 import '../review_view.dart';
-import 'home_page.dart';
+import 'projects_page.dart';
 import 'concern_section.dart';
 import 'decision_check_section.dart';
 import 'due_load_section.dart';
@@ -169,7 +169,7 @@ extension HubWeekly on HubViewState {
     return [
       title(
         '週次レビュー',
-        '${weeklyLastLine(review, today)}\n上から順に確かめ、その場で判断します。途中でやめても、この端末では7日のあいだ続きから再開できます。\n点検の一覧の作成: ${timeLabel(review.generatedAt)} · 読み込み: ${timeLabel(repo.snapshot.loadedAt)}',
+        '${weeklyLastLine(review, today)}\n上から順に確かめ、その場で判断します。途中でやめても、この端末では7日のあいだ続きから始められます。\n点検の一覧の作成: ${timeLabel(review.generatedAt)} · 読み込み: ${timeLabel(repo.snapshot.loadedAt)}',
       ),
       Wrap(
         key: const Key('weekly-steps'),

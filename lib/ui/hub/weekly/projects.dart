@@ -46,7 +46,7 @@ extension HubWeeklyProjects on HubViewState {
         ];
     body.add(
       Text(
-        '進行中のプロジェクトを1つずつ確かめます。次の一手がなければ足すか、休止・完了にします。根拠のメモから次の一手は${review.nextStaleDays}日、未解決は${review.openStaleDays}日以上たった項目は、まだ続けるかを決めてください（期日・見直す日を付けた項目は除いています）。',
+        '進行中のプロジェクトを1つずつ確かめます。次の一手がなければ足すか、休みにするか、終わりにします。もとのメモから、次の一手は${review.nextStaleDays}日、「まだ決めていないこと」は${review.openStaleDays}日以上たった項目は、まだ続けるかを決めてください（期日・見直す日を付けた項目は除いています）。',
         style: const TextStyle(fontSize: 12),
       ),
     );
@@ -61,7 +61,7 @@ extension HubWeeklyProjects on HubViewState {
             Text('領域を見渡す', style: Theme.of(context).textTheme.titleSmall),
             for (final a in repo.areaOverview(now))
               Text(
-                '${a.area ?? noAreaLabel}: 進行中 ${a.active}件・休止 ${a.paused}件・完了 ${a.done}件${a.noActive
+                '${a.area ?? noAreaLabel}: 進行中 ${a.active}件・休み ${a.paused}件・完了 ${a.done}件${a.noActive
                     ? '（進行中なし）'
                     : a.quiet
                     ? '（30日以上動いていない）'
@@ -132,7 +132,7 @@ extension HubWeeklyProjects on HubViewState {
       body.add(
         weeklyCard([
           for (final r in lingering)
-            weeklyRow(r, head: '根拠から${waitingDays(r.$1.date, today)}日'),
+            weeklyRow(r, head: 'もとのメモから${waitingDays(r.$1.date, today)}日'),
         ]),
       );
     }
@@ -141,7 +141,7 @@ extension HubWeeklyProjects on HubViewState {
         Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Text(
-            'ほかに${review.lingeringTotal - review.lingering.length}件あります（根拠の古い${review.lingering.length}件だけを並べています）。',
+            'ほかに${review.lingeringTotal - review.lingering.length}件あります（もとのメモの古い${review.lingering.length}件だけを並べています）。',
             style: const TextStyle(fontSize: 12),
           ),
         ),
@@ -195,7 +195,7 @@ extension HubWeeklyProjects on HubViewState {
         Padding(
           padding: const EdgeInsets.only(bottom: 4),
           child: Text(
-            'AIに任せてから$delegationStaleDays日以上、作業要約で進めたと名指しされていない項目です。自分でやるなら「AIに任せるのをやめる」、任せ直すなら「AIへの任せ方を変える」でひとことを書き直し、要らなければ外してください。',
+            'AIに任せてから$delegationStaleDays日以上、AIの作業の記録で進めたと名指しされていない項目です。自分でやるなら「AIに任せるのをやめる」、任せ直すなら「AIへの任せ方を変える」でひとことを書き直し、要らなければ外してください。',
             style: const TextStyle(fontSize: 12),
           ),
         ),
@@ -232,7 +232,7 @@ extension HubWeeklyProjects on HubViewState {
         Padding(
           padding: const EdgeInsets.only(bottom: 4),
           child: Text(
-            '選択肢を並べて${review.undecidedDays}日以上、まだ決めていない未解決です。項目を開いて選択肢から選んで解決にするか、選択肢を直す・外すを選んでください。',
+            '選択肢を並べて${review.undecidedDays}日以上、まだ決めていない問いです。項目を開いて、選択肢から決めるか、選択肢を直す・外すを選んでください。',
             style: const TextStyle(fontSize: 12),
           ),
         ),
@@ -271,7 +271,7 @@ extension HubWeeklyProjects on HubViewState {
         const Padding(
           padding: EdgeInsets.only(bottom: 4),
           child: Text(
-            '解決にしたときに答え合わせの日を付けた決めごとです。よかった・まずかった・まだ分からないを選んで、ひとことを残してください。',
+            '決めたときに、答え合わせの日を付けたものです。よかった・まずかった・まだ分からないを選んで、ひとことを残してください。',
             style: TextStyle(fontSize: 12),
           ),
         ),
@@ -358,7 +358,7 @@ extension HubWeeklyProjects on HubViewState {
               key: Key('weekly-hints-${project.id}'),
               contentPadding: EdgeInsets.zero,
               title: Text('${project.title}: 片付いたかも $n件'),
-              subtitle: const Text('AIが完了・解決の可能性を見つけた項目です。プロジェクトの画面で確かめます'),
+              subtitle: const Text('片付いたと読めるメモがある項目です。プロジェクトの画面で確かめます'),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => widget.onNavigate('project:${project.id}'),
             ),

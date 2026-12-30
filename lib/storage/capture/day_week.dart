@@ -72,7 +72,7 @@ extension CaptureServiceDayWeek on CaptureService {
         !validScheduleDate(on) ||
         (text != null && !validDayNote(text))) {
       throw const FormatException(
-        '明日へのひとことは$dayNoteLines行・$dayNoteChars文字以内で入力してください。',
+        '「明日の自分へ」は$dayNoteLines行・$dayNoteChars文字以内で入力してください。',
       );
     }
     final fields = <String, dynamic>{

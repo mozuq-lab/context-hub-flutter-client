@@ -164,7 +164,7 @@ extension HubRepositoryReviews on HubRepository {
       if (attempt != null) {
         final status = attempt.str('status'), error = attempt.optStr('error');
         if (status == 'failed') {
-          failure = insightFailureLabels[error] ?? '理由は本体のHOMEで確認';
+          failure = insightFailureLabels[error] ?? 'くわしい理由は「HOME.md」に';
         }
       }
       insights = Insights(

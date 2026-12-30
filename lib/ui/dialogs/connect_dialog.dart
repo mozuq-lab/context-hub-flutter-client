@@ -26,7 +26,7 @@ String? remoteNote(RemoteStatus s) {
       if (waiting > 0) '送っていないもの$waiting件は、つながったときに送ります。',
     ],
     if (s.refused > 0)
-      'Mac miniの窓口が受け付けなかったものが${s.refused}件あります（${s.refusal}）。書いた文を控えてから、「保存と反映」で取り下げてください。',
+      'Mac miniの窓口が受け付けなかったものが${s.refused}件あります（${s.refusal}）。書いた文を控えてから、「送ったものの一覧」で取り消してください。',
     if (s.broken > 0) '端末に残した依頼のうち${s.broken}件が壊れていて、送れません。書いた内容が届いているか確かめてください。',
   ];
   return parts.isEmpty ? null : parts.join('');

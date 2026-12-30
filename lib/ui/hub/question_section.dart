@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
-import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
 import '../dialogs/question_answer_dialog.dart';
 import '../look/buttons.dart';
@@ -12,10 +10,10 @@ import '../parts.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_action_list.dart';
-import 'item_detail_page.dart';
 
 /// 「AIに任せる」の印を付けた項目に、任されたAIが残した質問（本体のitem-questions）。
-/// 答えるまでAIが進めないので、ホームと「次の一手」の先頭のほうに置く。答えは本人だけが書く。
+/// 答えるまでAIが進めないので、「確認」のカードに1件ずつ出す（confirm_card.dart）。ここには、項目の行の下と右の欄に出す分を置く。
+/// 答えは本人だけが書く。
 extension HubQuestions on HubViewState {
   /// 答える・答えを直す操作を出せる項目か。任せるのをやめた項目は、答えを読むAIがいないので出さない。
   bool questionAvailable(NowItemRef item, {bool merged = false}) =>
@@ -50,7 +48,7 @@ extension HubQuestions on HubViewState {
       if (q.open && q.choices.isNotEmpty) '候補: ${q.choices.join(' / ')}',
       switch (q.state) {
         'open' => questionState(item) ?? '答えないまま、任せるのをやめた',
-        'dismissed' => '${q.answeredOn}に取り下げた',
+        'dismissed' => '${q.answeredOn}に、答えなくてよいことにした',
         _ => '答え（${q.answeredOn}）: ${q.answer}',
       },
     ].join('\n');
@@ -96,52 +94,5 @@ extension HubQuestions on HubViewState {
         ],
       ),
     );
-  }
-
-  /// 「AIからの質問」の欄（聞いた日の古い順）。[prefix]は画面ごとの鍵の頭。[limit]件を超えたら残りの件数を示す。
-  List<Widget> questionSection(String prefix, {int? limit}) {
-    if (!repo.intakeFeatures.questionAnswers) return const [];
-    final rows = repo.waitingQuestions;
-    if (rows.isEmpty) return const [];
-    final shown = limit == null ? rows : rows.take(limit).toList();
-    return [
-      sectionHeading(
-        'AIからの質問（${rows.length}件）',
-        key: Key('$prefix-questions'),
-        note: '任せた項目について、AIがあなたに聞いています。答えると、任せたAIが次に一覧を読んだときに受け取ります。答えなくてよければ取り下げてください。',
-      ),
-      groupCard([
-        for (final r in shown)
-          ListTile(
-            key: Key('$prefix-question-${r.item.key.substring(0, 12)}'),
-            title: Text(r.item.question!.text),
-            subtitle: Text(
-              [
-                questionAskedLabel(r.item),
-                '${r.scope == unassignedScope ? 'プロジェクト未定' : repo.projects[r.scope]?.title ?? r.scope}の「${clip(r.item.display, 60)}」',
-                if (r.item.question!.choices.isNotEmpty)
-                  '候補: ${r.item.question!.choices.join(' / ')}',
-              ].join('\n'),
-            ),
-            trailing: TextButton(
-              key: Key('$prefix-answer-${r.item.key.substring(0, 12)}'),
-              onPressed: busy
-                  ? null
-                  : () => answerItemQuestion(context, c, r.scope, r.item),
-              child: const Text('答える'),
-            ),
-            onTap: () => openItemDetail(r.scope, r.item),
-          ),
-      ]),
-      if (rows.length > shown.length)
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text(
-            'ほかに${rows.length - shown.length}件あります（「次の一手」の「AIからの質問」にすべて並びます）。',
-            style: noteStyle(context),
-          ),
-        ),
-      const SizedBox(height: 12),
-    ];
   }
 }

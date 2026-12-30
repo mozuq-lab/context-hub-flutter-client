@@ -21,16 +21,10 @@ class ReviewView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = controller.review!;
-    // [below]は見出しの下に置く操作。見出しの行に並べると、狭い画面や大きな文字で見出しが押しつぶされる。
-    Widget section(
-      String title,
-      List<ReviewCandidate> items, {
-      Widget? below,
-    }) => Column(
+    Widget section(String title, List<ReviewCandidate> items) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         sectionTitle(context, '$title（${items.length}件）'),
-        if (below != null) Align(alignment: Alignment.centerLeft, child: below),
         if (items.isEmpty)
           Text(
             '該当する候補はありません。',
@@ -69,9 +63,9 @@ class ReviewView extends StatelessWidget {
           children: [
             pageTitle(
               context,
-              '候補を確認する',
+              '候補の一覧',
               subtitle:
-                  'AIが見つけた方針の候補とプロジェクト案です。採用した方針は、下の「いま有効な方針」に並び、AIが以後の作業で使います。内容と元のメモを見て決めてください。',
+                  'AIがメモから拾った方針の候補とプロジェクト案の、すべての一覧です。方針にしたものは、下の「いま有効な方針」に並びます。元のメモを見て決めてください。',
               trailing: [GuideButton(controller: controller, page: 'review')],
             ),
             for (final w in r.warnings)
@@ -79,14 +73,10 @@ class ReviewView extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 12),
                 child: NoticeBox(w, error: true),
               ),
-            section(
-              '確認待ち',
-              r.pendingRows,
-              below: BulkRejectButton(controller: controller),
-            ),
-            section('要確認', r.attention),
+            section('まだ決めていないもの', r.pendingRows),
+            section('確かめが要るもの', r.attention),
             ActivePoliciesSection(controller: controller),
-            section('判断履歴', r.history),
+            section('前に決めたもの', r.history),
           ],
         ),
       ),
@@ -161,7 +151,7 @@ class _ReviewDetailState extends State<ReviewDetail> {
         }
       }
       // 統合済み・定義が変わったプロジェクトは選択肢にない。選んだままにせず、選び直してもらう
-      // （欄が空なのに「採用する」を押せる状態にしない）。
+      // （欄が空なのに「方針にする」を押せる状態にしない）。
       if (selectedTarget case final t? when !_selectable(t)) {
         selectedTarget = null;
       }
@@ -170,7 +160,7 @@ class _ReviewDetailState extends State<ReviewDetail> {
           title: const Text('候補の詳細'),
         ),
         body: item == null
-            ? const Center(child: Text('候補を再取得してください。一覧へ戻ってください。'))
+            ? const Center(child: Text('この候補は見つかりません。一覧へ戻って、選び直してください。'))
             : Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 900),
@@ -184,7 +174,7 @@ class _ReviewDetailState extends State<ReviewDetail> {
                       const SizedBox(height: 8),
                       Text('${item.label} · ${reviewState(item)}'),
                       if (item.status == 'pending')
-                        Text(item.inputIds.isEmpty ? '利用者の提案・未承認' : 'AI候補・未承認'),
+                        Text(item.inputIds.isEmpty ? '自分で作った候補' : 'AIがメモから拾った候補'),
                       const SizedBox(height: 16),
                       for (final warning in item.warnings)
                         Padding(
@@ -196,7 +186,7 @@ class _ReviewDetailState extends State<ReviewDetail> {
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),
                           child: NoticeBox(
-                            '似たプロジェクトが既にあります: ${similar.map((t) => '「$t」').join()}。採用すると、別のプロジェクトとして作ります。同じものなら却下し、別の取り組みなら採用してください。',
+                            '似たプロジェクトが既にあります: ${similar.map((t) => '「$t」').join()}。プロジェクトにすると、別のものとして作ります。同じものなら作らず、別の取り組みならプロジェクトにしてください。',
                             key: const Key('review-similar-projects'),
                           ),
                         ),
@@ -204,7 +194,7 @@ class _ReviewDetailState extends State<ReviewDetail> {
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),
                           child: NoticeBox(
-                            '同じ対象を指す案${members.length}件をまとめています（根拠のメモ${members.length + 1}件）。採用・却下は、チェックを付けた案にも同じ判断として記録します。別の取り組みの案は、チェックを外すとこの判断から外れ、確認待ちに残ります。「この案だけを判断する」から1件ずつ判断することもできます。',
+                            '同じ対象を指す案${members.length}件をまとめています（根拠のメモ${members.length + 1}件）。決めたことは、チェックを付けた案にも記録します。別の取り組みの案は、チェックを外すとここでは決めず、「確認」に残ります。「この案だけを決める」から1件ずつ決めることもできます。',
                             key: const Key('review-group'),
                           ),
                         ),
@@ -224,7 +214,7 @@ class _ReviewDetailState extends State<ReviewDetail> {
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),
                           child: NoticeBox(
-                            '「${waiting.title}」をまとめた判断を依頼済みです。この案の採用が先に反映されると、名前か別名が同じ案が古い案になり、まとめた依頼の全体が受け付けられなくなります。まとめた判断が反映されるまで、この案の採用は依頼できません。却下はできます。',
+                            '「${waiting.title}」をまとめて決めた依頼が反映待ちです。この案を先にプロジェクトにすると、名前か別名が同じ案が古い案になり、まとめた依頼の全体が受け付けられなくなります。反映されるまで、この案はプロジェクトにできません。「作らない」は選べます。',
                             key: const Key('review-approve-blocked'),
                           ),
                         ),
@@ -232,7 +222,7 @@ class _ReviewDetailState extends State<ReviewDetail> {
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),
                           child: NoticeBox(
-                            '「${lead.title}」と同じ対象の案としてまとめて表示しています。ここでの採用・却下は、この案だけに記録します。',
+                            '「${lead.title}」と同じ対象の案としてまとめて表示しています。ここで決めたことは、この案だけに記録します。',
                             key: const Key('review-grouped'),
                           ),
                         ),
@@ -263,13 +253,13 @@ class _ReviewDetailState extends State<ReviewDetail> {
                       if (notice != null) NoticeBox(notice),
                       if (item.rejectable && requested)
                         const NoticeBox(
-                          '依頼保存済み・Mac miniの判断待ちです。保存と反映で結果を確認してください。',
+                          '決めたことを送りました（反映待ち）。反映されると、「前に決めたもの」へ移ります。',
                         ),
                       if (item.rejectable &&
                           notice == null &&
                           failed.isNotEmpty)
                         const NoticeBox(
-                          '前の依頼は、Mac miniが受け付けませんでした。確認した後に、候補・採用先・まとめた案の状況が変わった可能性があります（保存と反映に理由が出ることがあります）。内容を確かめて、もう一度判断できます。',
+                          '前の依頼は、Mac miniが受け付けませんでした。確かめた後に、候補・使う場所・まとめた案の状況が変わった可能性があります（「確認」に理由が出ることがあります）。内容を確かめて、もう一度決められます。',
                           key: Key('review-failed'),
                           error: true,
                         ),
@@ -307,7 +297,7 @@ class _ReviewDetailState extends State<ReviewDetail> {
                                       ? excluded.remove(member.id)
                                       : excluded.add(member.id),
                                 ),
-                          title: const Text('この案にも同じ判断を記録する'),
+                          title: const Text('この案も、同じように決める'),
                         ),
                         Align(
                           alignment: Alignment.centerLeft,
@@ -325,7 +315,7 @@ class _ReviewDetailState extends State<ReviewDetail> {
                                       ),
                                     ),
                                   ),
-                            child: const Text('この案だけを判断する'),
+                            child: const Text('この案だけを決める'),
                           ),
                         ),
                       ],
@@ -334,7 +324,7 @@ class _ReviewDetailState extends State<ReviewDetail> {
                         _targetPicker(item),
                         const SizedBox(height: 16),
                       ],
-                      // 採用した方針が、いまどこで使われているか。本体がAIへ渡している一覧にあるときだけ示す
+                      // 方針が、いまどこで使われているか。本体がAIへ渡している一覧にあるときだけ示す
                       // （置き換えられた方針や、一覧を確かめられないときは示さない）。
                       if (item.retirable &&
                           item.kind != 'knowledge' &&
@@ -362,19 +352,19 @@ class _ReviewDetailState extends State<ReviewDetail> {
                                       null
                               ? null
                               : () => decide('retire'),
-                          child: const Text('適用停止する'),
+                          child: const Text('使うのをやめる'),
                         ),
                       if (item.status == 'approved' &&
                           c.review!.retirementRequestIdFor(item.id) != null)
-                        const NoticeBox('適用停止の依頼保存済み・Mac miniの判断待ちです。'),
-                      // 古くなった候補は採用できない。不要なら却下して要確認から片付ける。
+                        const NoticeBox('使うのをやめる依頼が反映待ちです。'),
+                      // 古くなった候補は決められない。要らなければ外して、一覧から片付ける。
                       if (item.status == 'stale') ...[
                         NoticeBox(
                           item.rejectable
-                              ? 'この候補は古くなったため採用できません。不要なら却下すると、判断履歴へ移ります。'
+                              ? 'この候補は古くなったため、もう決められません。要らなければ、外すと「前に決めたもの」へ移ります。'
                               : item.staleReject
-                              ? 'この候補は古くなったため採用できません。確認情報が同期されると、ここから却下できます。'
-                              : 'この候補は古くなったため採用できません。Mac miniの本体を更新すると、ここから却下できます。',
+                              ? 'この候補は古くなったため、もう決められません。確かめるための情報が同期されると、ここから外せます。'
+                              : 'この候補は古くなったため、もう決められません。Mac miniの本体を更新すると、ここから外せます。',
                           key: const Key('review-stale'),
                         ),
                         const SizedBox(height: 12),
@@ -389,7 +379,7 @@ class _ReviewDetailState extends State<ReviewDetail> {
                                   c.captureWarning != null
                               ? null
                               : () => decide('reject'),
-                          child: const Text('却下する'),
+                          child: Text(reviewWords(item.kind).drop),
                         ),
                       ],
                       if (item.actionable)
@@ -421,8 +411,8 @@ class _ReviewDetailState extends State<ReviewDetail> {
                                   : () => decide('approve'),
                               child: Text(
                                 included.isEmpty
-                                    ? '採用する'
-                                    : '${included.length + 1}件をまとめて採用する',
+                                    ? reviewWords(item.kind).take
+                                    : '${included.length + 1}件を1つのプロジェクトにする',
                               ),
                             ),
                             OutlinedButton(
@@ -437,8 +427,8 @@ class _ReviewDetailState extends State<ReviewDetail> {
                                   : () => decide('reject'),
                               child: Text(
                                 included.isEmpty
-                                    ? '却下する'
-                                    : '${included.length + 1}件をまとめて却下する',
+                                    ? reviewWords(item.kind).drop
+                                    : '${included.length + 1}件とも作らない',
                               ),
                             ),
                             TextButton(

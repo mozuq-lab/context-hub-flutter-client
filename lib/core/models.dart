@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
 import 'attachments.dart';
+import 'parser.dart' show plainInline;
 import 'project_current.dart';
 
 export 'attachments.dart';

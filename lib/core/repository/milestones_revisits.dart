@@ -1,6 +1,6 @@
 part of '../repository.dart';
 
-/// その日が来た読み返しの予約（ホームの「今日読み返す」）。[record]は元の記録、[latest]は最新の訂正（なければ元の記録）。
+/// その日が来た読み返しの予約（「確認」のカードに出す）。[record]は元の記録、[latest]は最新の訂正（なければ元の記録）。
 typedef DueRevisit = ({
   RecordRevisit revisit,
   HubRecord record,

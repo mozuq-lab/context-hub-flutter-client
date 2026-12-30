@@ -7,8 +7,11 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
+import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'capture_test.dart' show TempAccess, location;
+import 'nav_helpers.dart';
+import 'next_access.dart' show SeedAccess, press;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
 import 'fixtures.dart';
@@ -318,10 +321,7 @@ void main() {
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
     // メニューの下のほうにあるので、見えるところまで送る。
-    await tester.ensureVisible(find.byKey(const Key('nav-research')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-research')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'research');
     expect(find.byKey(const Key('research-title-0')), findsOneWidget);
     expect(find.textContaining('世代管理が要る'), findsOneWidget);
     expect(find.byKey(const Key('research-source-0-W1')), findsOneWidget);
@@ -423,6 +423,42 @@ void main() {
     expect(find.byKey(const Key('research-question')), findsNothing);
   });
 
+  testWidgets('書きかけを残さない設定で、保存できずに開き直してから破棄しても、資料として保存する', (t) async {
+    t.view.physicalSize = const Size(1280, 2000);
+    t.view.devicePixelRatio = 1;
+    final access = SeedAccess(
+          withResearch({
+            ...fixtureFiles(),
+            researchPath: jsonEncode(researchRecord()),
+          }),
+        ),
+        c = HubController(access, sampleLoader: () async => access.files);
+    addTearDown(() {
+      c.dispose();
+      t.view.reset();
+    });
+    await t.pumpWidget(ContextHubApp(controller: c));
+    await t.pumpAndSettle();
+    await c.activate(const VaultLocation('vault', 'テスト'));
+    await c.drafts.setEnabled(false);
+    await t.pumpAndSettle();
+    await openPage(t, 'research');
+    await press(t, find.byKey(const Key('research-save-0')));
+    access.full = true;
+    await press(t, find.byKey(const Key('save-memo')));
+    await t.tap(find.text('フォームを閉じる'));
+    await t.pumpAndSettle();
+    access.full = false;
+    await press(t, find.byKey(const Key('research-save-0')));
+    await press(t, find.byKey(const Key('confirm-same')));
+    await press(t, find.byKey(const Key('discard-unsaved')));
+    await press(t, find.byKey(const Key('save-memo')));
+    final memo = parseMarkdown(access.requests.values.single);
+    expect(memo.body, contains('依頼: バックアップの方式を調べて'));
+    expect(memo.meta['reference'], isTrue);
+    expect(memo.meta['reference_title'], 'バックアップの方式');
+  });
+
   testWidgets('資料棚に対応しない本体では、普通のメモとして保存すると示す', (tester) async {
     tester.view.physicalSize = const Size(1280, 1000);
     tester.view.devicePixelRatio = 1;
@@ -451,10 +487,7 @@ void main() {
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
     // メニューの下のほうにあるので、見えるところまで送る。
-    await tester.ensureVisible(find.byKey(const Key('nav-research')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-research')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'research');
     await tester.ensureVisible(find.byKey(const Key('research-save-0')));
     await tester.tap(find.byKey(const Key('research-save-0')));
     await tester.pumpAndSettle();

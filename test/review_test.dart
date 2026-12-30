@@ -112,7 +112,7 @@ void main() {
       ],
     });
     expect(review(broken).pending, isEmpty);
-    expect(review(broken).warnings.single, contains('読み取れません'));
+    expect(review(broken).warnings.single, contains('読めません'));
   });
   test('pageのhash不一致や破損行を他の閲覧へ波及させない', () {
     final files = reviewFiles(),
@@ -197,7 +197,7 @@ void main() {
         expect(repo.intake.single.state, 'accepted');
         expect(
           repo.intake.single.detail,
-          contains(action == 'approve' ? '承認済み' : '却下済み'),
+          action == 'approve' ? '反映されました。' : '候補から外しました。',
         );
         if (kind == 'project' && action == 'approve') {
           final candidate = repo.review.byId(c.id)!;

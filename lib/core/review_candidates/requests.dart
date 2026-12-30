@@ -96,10 +96,10 @@ extension ReviewRepositoryRequests on ReviewRepository {
   String? failedRequestIdFor(String candidateId) =>
       failedRequestIdsFor(candidateId).firstOrNull;
 
-  /// まとめて却下できる候補。確認待ちの方針・好み・知識の候補のうち、判断の依頼を保存していないもの。
-  /// プロジェクト案は、同じ対象の案をまとめる判断があるので、1件ずつ確かめる。
-  /// ほぼ同じ内容として代表の候補へまとめた候補は並べない（確認待ちの件数と合わせる。代表を却下するときに一緒に却下する）。
-  List<ReviewCandidate> get bulkRejectable => [
+  /// まだ決めていない方針・好み・知識の候補（判断の依頼を保存していないもの）。「確認」の「方針の候補」に並べ、まとめて決められる。
+  /// プロジェクト案は、同じ対象の案をまとめる判断があるので、別に並べて1件ずつ決める。
+  /// ほぼ同じ内容として代表の候補へまとめた候補は並べない（代表と一緒に決める）。
+  List<ReviewCandidate> get undecidedPolicies => [
     for (final i in pending)
       if (i.kind != 'project' &&
           requestIdFor(i.id) == null &&

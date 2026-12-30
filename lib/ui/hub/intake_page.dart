@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
 import '../../core/models.dart';
+import '../../core/repository.dart';
 import '../../storage/capture_service.dart';
 import '../labels.dart';
 import '../notice.dart';
@@ -12,7 +13,7 @@ import '../withdraw.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 
-/// 保存と反映（この端末から保存した依頼の状況と取り下げ）。
+/// 「反映待ち」の画面（この端末から保存した依頼の状況と、取り消し）。
 extension HubIntake on HubViewState {
   /// この端末が保存した、まだ受け付けられていない依頼を、確かめてから取り下げる。
   Future<void> withdrawRequest(IntakeStatus status) =>
@@ -20,12 +21,14 @@ extension HubIntake on HubViewState {
 
   /// 保存できていない操作（Inputに依頼のファイルがないと確かめられたもの）を破棄する。
   Future<void> discardPending(CaptureResult result) async {
-    final preference = c.preferenceOperation(result.operationId);
-    if (!await confirmAction(
+    final preference = c.preferenceOperation(result.operationId),
+        kept = await c.drafts.enabled();
+    if (!mounted ||
+        !await confirmAction(
           '保存できていない操作を破棄する',
           '${pendingLabel(result)}\n\n${unsavedReason(result)}\n\n'
-              '破棄すると保存確認待ちから外れ、ほかの保存を再開できます。破棄で変わるのはこの端末の記録だけで、Vaultのファイルは消しません。'
-              '${preference ? '並び順や表示の好みをそろえる依頼なので、破棄すると、アプリが次の再読込で送り直します。' : '同じ内容は、もう一度操作して送り直してください（書きかけのメモは「メモを追加」に、保存できていなかった次の一手は「次の一手を追加」に残っています）。'}',
+              '破棄すると、ほかの操作をまた保存できるようになります。破棄で変わるのはこの端末の記録だけで、Vaultのファイルは消しません。'
+              '${preference ? '並び順や表示の好みをそろえる依頼なので、破棄すると、アプリが次に読み直したときに送り直します。' : '同じ内容は、もう一度操作して送り直してください（${kept ? '書きかけのメモは「書く」に、書き直していたメモは「確認」の「書き直す」に、' : 'メモの文は、書きかけを端末に残さない設定なので、残っていません。'}保存できていなかった次の一手は「次の一手を足す」に残っています）。'}',
           '破棄する',
         ) ||
         !mounted) {
@@ -37,7 +40,7 @@ extension HubIntake on HubViewState {
         notice(
           context,
           preference
-              ? '操作を破棄しました。好みは、アプリが次の再読込で送り直します。'
+              ? '操作を破棄しました。好みは、アプリが次に読み直したときに送り直します。'
               : '操作を破棄しました。必要なら、もう一度操作してください。',
         );
       }
@@ -46,19 +49,19 @@ extension HubIntake on HubViewState {
     }
   }
 
-  /// 保存確認待ちの操作の見出し（操作した日時と受付ID）。
+  /// 保存を確かめていない操作の見出し（操作した日時と受付ID）。
   String pendingLabel(CaptureResult result) => [
     if (result.occurredAt case final at?) '${timeLabel(at.toLocal())}の操作',
     result.requestId,
   ].join(' · ');
 
-  /// 保存と反映。この端末から保存した依頼と、本体での受付・整理の状況。
+  /// 「送ったものの一覧」。この端末から保存した依頼と、本体での受付・反映の状況。
   List<Widget> intakeView() {
     final children = <Widget>[];
     children.add(
       title(
-        '保存と反映',
-        'この端末で保存したものが、Mac miniに受け取られ、反映されるまでを示します。同期の後に再読込すると進みます。',
+        '送ったものの一覧',
+        'この端末で保存したものが、Mac miniに受け取られ、反映されるまでを示します。同期の後に読み直すと進みます。',
       ),
     );
     // 本体が古い依頼を自動でまとめる設定なら、一覧から消えることを先に知らせる。
@@ -85,7 +88,7 @@ extension HubIntake on HubViewState {
                           ? 'この端末に保存されています'
                           : r.missing
                           ? 'Inputに依頼のファイルがありません。この操作を破棄すると、送り直せます。'
-                          : 'まだ保存を確認できません。同じ操作IDを保持しています。',
+                          : 'まだ保存を確かめられません。少し待ってから、もう一度「同じ操作を確認」を押してください。',
                     );
                   }
                 } catch (e) {
@@ -113,7 +116,7 @@ extension HubIntake on HubViewState {
                       Text(
                         '${pendingLabel(result)}\n'
                         '${unsavedReason(result)}'
-                        '${c.preferenceOperation(result.operationId) ? '並び順や表示の好みをそろえる依頼です。破棄すると、ほかの保存を再開でき、好みはアプリが次の再読込で送り直します。' : '破棄すると、ほかの保存を再開でき、同じ内容を送り直せます。'}',
+                        '${c.preferenceOperation(result.operationId) ? '並び順や表示の好みをそろえる依頼です。破棄すると、ほかの操作をまた保存できるようになり、好みはアプリが次に読み直したときに送り直します。' : '破棄すると、ほかの操作をまた保存できるようになり、同じ内容を送り直せます。'}',
                         key: Key('pending-missing-${result.requestId}'),
                       ),
                       Align(
@@ -136,7 +139,7 @@ extension HubIntake on HubViewState {
                   ),
                 )
               : ListTile(
-                  title: const Text('保存確認待ち'),
+                  title: const Text('保存を確かめていない操作'),
                   subtitle: Text(pendingLabel(result)),
                   trailing: confirm,
                 ),
@@ -153,15 +156,16 @@ extension HubIntake on HubViewState {
         groupCard([
           for (final status in repo.intake)
             ListTile(
-              title: Text(intakeStateLabel(status.state)),
+              title: Text(intakeStatusLabel(status)),
               subtitle: Text(
                 [
                   status.title,
                   timeLabel(status.at),
                   if (status.detail.isNotEmpty) status.detail,
                   ?intakeNextStep(
-                    status.state,
+                    status,
                     removable: c.canWithdraw(status),
+                    reread: repo.intakeFeatures.organizeRetry,
                   ),
                 ].join('\n'),
                 style: const TextStyle(height: 1.7),
@@ -173,7 +177,7 @@ extension HubIntake on HubViewState {
                       onPressed: c.saving || c.loading
                           ? null
                           : () => withdrawRequest(status),
-                      child: const Text('取り下げる'),
+                      child: Text(withdrawVerb(status)),
                     )
                   : null,
               onTap: () {
@@ -182,9 +186,21 @@ extension HubIntake on HubViewState {
                   // 閉じるときは、ダイアログ自身のcontextで閉じる。画面のcontextで閉じると、
                   // 本文の領域のNavigatorから一覧の画面を外してしまい、ダイアログは残る。
                   builder: (dialog) => HubAlertDialog(
-                    title: Text(intakeStateLabel(status.state)),
+                    title: Text(intakeStatusLabel(status)),
                     onClose: () => Navigator.pop(dialog),
-                    content: SelectableText('${status.id}\n${status.detail}'),
+                    // 題には初めの40〜60字しか入らないので、書いた文は、ここで全部を読めるようにする。
+                    content: DialogScroll(
+                      child: SelectableText(
+                        [
+                          if (repo.sentWords(status) case final words
+                              when words.isNotEmpty)
+                            '$words\n',
+                          if (status.detail.isNotEmpty) status.detail,
+                          status.id,
+                        ].join('\n'),
+                        key: const Key('intake-detail'),
+                      ),
+                    ),
                     actions: [
                       TextButton(
                         onPressed: () => Navigator.pop(dialog),
@@ -202,10 +218,10 @@ extension HubIntake on HubViewState {
     if (c.withdrawnRequests.isNotEmpty) {
       children.add(
         sectionHeading(
-          '取り下げた依頼',
+          '取り消した依頼',
           key: const Key('intake-withdrawn'),
           note:
-              'この端末で取り下げた依頼です（$withdrawnKeepDays日間示します）。Mac miniへ削除が伝わる前に受け付けられた場合は「間に合いませんでした」と示します。',
+              'この端末で取り消した依頼です（$withdrawnKeepDays日間示します）。Mac miniへ削除が伝わる前に受け付けられた場合は「間に合いませんでした」と示します。',
         ),
       );
       children.add(
@@ -214,22 +230,18 @@ extension HubIntake on HubViewState {
             ListTile(
               key: Key('withdrawn-${w.requestId}'),
               title: Text(
-                repo.snapshot.files.containsKey(
-                      '90_system/intake/${w.requestId}.json',
-                    )
-                    ? '取り下げが間に合いませんでした'
+                c.withdrawnTooLate(w)
+                    ? '取り消しが間に合いませんでした'
                     : repo.snapshot.files.containsKey('Input/${w.requestId}.md')
-                    ? '取り下げ中（依頼のファイルが残っています）'
-                    : '取り下げました',
+                    ? '取り消し中（依頼のファイルが残っています）'
+                    : '取り消しました',
               ),
               subtitle: Text(
                 [
                   w.title,
-                  '${timeLabel(w.at)}に取り下げ',
-                  if (repo.snapshot.files.containsKey(
-                    '90_system/intake/${w.requestId}.json',
-                  ))
-                    'Mac miniが先に受け取りました。編集・未解決に戻す・外すなど、その依頼に合う逆の操作をしてください。',
+                  '${timeLabel(w.at)}に取り消し',
+                  if (c.withdrawnTooLate(w))
+                    'Mac miniが先に受け取りました。編集・元に戻す・外すなど、その依頼に合う逆の操作をしてください。',
                 ].join('\n'),
                 style: const TextStyle(height: 1.7),
               ),

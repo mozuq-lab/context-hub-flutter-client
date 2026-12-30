@@ -15,6 +15,7 @@ import 'capture_test.dart' show TempAccess, location;
 import 'continuation_effort_test.dart' show withEffort;
 import 'fixtures.dart';
 import 'nav_helpers.dart';
+import 'package:context_hub_client/core/confirm_list.dart';
 import 'unassigned_actions_test.dart' show fixturePath;
 import 'unassigned_records_test.dart' show writeFixture;
 import 'widget_test.dart' show MemoryUIAccess;
@@ -72,13 +73,13 @@ void main() {
     expect(project.nextCount, 0);
     expect(project.waitingEntries('next'), hasLength(1));
     expect(project.activeEntries('next'), isEmpty);
-    expect(waitingLabel(item, '2026-10-30'), '連絡待ち・相手: 山田さん・頼んでから10日');
+    expect(waitingLabel(item, '2026-10-30'), '返事待ち・相手: 山田さん・頼んでから10日');
     // 未解決の項目も連絡待ちにでき、未解決の件数から外れる。
     final open = HubRepository(fixture(withWaiting(fixtureFiles(), 1))).projects[projectId]!;
     expect(open.activeEntries('open'), hasLength(1));
     expect(open.waitingEntries('open'), hasLength(1));
     // ウィジェットには連絡待ちの行も相手の名前も出さない。
-    final content = homeWidgetContent(repo, settings: const HomeWidgetSettings(showText: true));
+    final content = homeWidgetContent(repo, confirm: 0, settings: const HomeWidgetSettings(showText: true));
     expect(content['counts'], startsWith('次の一手 0件'));
     expect(jsonEncode(content), isNot(contains('山田')));
     expect(content['lines'], isEmpty);
@@ -131,7 +132,7 @@ void main() {
       expect(waiting.waitRequestIdFor(item.key), saved.requestId);
       expect(
         waiting.intake.firstWhere((i) => i.id == saved.requestId).title,
-        startsWith('連絡待ちの依頼（相手: 山田さん・頼んだ日 2026-10-20）'),
+        startsWith('返事待ちの依頼（相手: 山田さん・頼んだ日 2026-10-20）'),
       );
       final synced = HubRepository(
         fixture(await protocol(access, saved.requestId, 'assets/sample.json', 'wait')),
@@ -172,7 +173,7 @@ void main() {
       expect(repo.unassignedActionCount, 0);
       expect(repo.unassignedWaitingActions.single.waitingSince, hubToday());
       expect(repo.unassignedWaitingActions.single.waitingWho, isNull);
-      expect(homeWidgetContent(repo, settings: const HomeWidgetSettings(showText: true))['lines'], isNot(contains(startsWith('本人が追加: 見積もり'))));
+      expect(homeWidgetContent(repo, confirm: 0, settings: const HomeWidgetSettings(showText: true))['lines'], isNot(contains(startsWith('本人が追加: 見積もり'))));
     } finally {
       await access.directory.delete(recursive: true);
     }
@@ -197,7 +198,7 @@ void main() {
     expect(b.requests, isEmpty);
   });
 
-  testWidgets('項目の「…」から連絡待ちにし、次の一手の画面で「連絡待ち」にまとまり、見直す日が来ると先頭に出る', (tester) async {
+  testWidgets('項目の「…」から返事待ちにし、「待っているもの」にまとまり、見直す日が来ると「確認」で聞く', (tester) async {
     tester.view.physicalSize = const Size(1280, 1400);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -245,42 +246,43 @@ void main() {
     });
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.text('連絡待ちを依頼済み（反映待ち）'), findsOneWidget);
+    expect(find.text('返事待ちを依頼済み（反映待ち）'), findsOneWidget);
     await openMore(tester, short);
     expect(find.byKey(Key('wait-$short')), findsNothing);
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
 
-    // 反映後は、次の一手の画面で「連絡待ち」にまとまり、件数から外れる。相手と日数は画面にだけ出る。
+    // 反映後は、「次の一手」の「待っているもの」にまとまり、件数から外れる。相手と日数は画面にだけ出る。
     access.current = fixture(withWaiting(files, 0, who: '山田さん'));
     await c.reload();
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-next')).last);
-    await tester.pumpAndSettle();
-    expect(find.text('次の一手 0件'), findsOneWidget);
+    await openPage(tester, 'next');
+    expect(nextCount(tester), '0件');
     expect(find.byKey(const Key('next-waiting')), findsOneWidget);
-    expect(find.byKey(const Key('next-waiting-checks')), findsNothing);
+    expect(find.byKey(const Key('badge-review')), findsNothing);
     expect(find.textContaining('山田さん・'), findsOneWidget);
     await openMore(tester, short);
     expect(find.byKey(Key('unwait-$short')), findsOneWidget);
+    // 1回で送り、取り消せる。
     await tester.tap(find.byKey(Key('unwait-$short')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('外す').last);
-    await tester.pumpAndSettle();
+    expect(find.widgetWithText(SnackBarAction, '取り消す'), findsOneWidget);
     final removal = parseMarkdown(
       access.requests.values.firstWhere((r) => parseMarkdown(r).meta['waiting'] == null),
     ).meta;
     expect(removal['operation'], 'item-wait');
 
-    // 見直す日が来ると、先頭の「連絡待ちの確認」に出て、下の「連絡待ち」には重ねない。
+    // 見直す日が来ると、「確認」で1件ずつ聞く。答えるまでは、待っているものにも残す。
     access.current = fixture(withWaiting(files, 0, who: '山田さん', reviewAfter: '2026-10-01'));
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('next-waiting-checks')), findsOneWidget);
-    expect(find.byKey(const Key('next-waiting')), findsNothing);
+    expect(tester.widget<Text>(find.byKey(const Key('badge-review'))).data, '1');
+    expect(find.byKey(const Key('next-waiting')), findsOneWidget);
+    await openCard(tester, '見直す日が来た返事待ち');
+    expect(cardTitle(tester), '山田さんから、返事は来ましたか？');
   });
 
-  testWidgets('未解決の連絡待ちも次の一手の画面にまとまり、見直す日が来た確認は目安で絞り込んでも先頭に出る', (tester) async {
+  testWidgets('まだ決めていないことの返事待ちも「待っているもの」にまとまり、見直す日が来ると「確認」で聞く', (tester) async {
     tester.view.physicalSize = const Size(1280, 1400);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -301,11 +303,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-next')).last);
-    await tester.pumpAndSettle();
-    // 次の一手の件数は変わらず、未解決の件数から外れる。未解決の連絡待ちも次の一手の画面の「待っているもの」に出る。
-    expect(find.text('次の一手 1件'), findsOneWidget);
-    expect(find.text('未解決 1件'), findsOneWidget);
+    await openPage(tester, 'next');
+    // 次の一手の件数には入れず、「確認」の「まだ決めていないこと」からも外して、「待っているもの」にだけ出す。
+    expect(nextCount(tester), '1件');
+    expect(ConfirmGroups(c.repository!, now: DateTime.now()).count(ConfirmGroup.open), 1);
     expect(find.byKey(const Key('next-waiting')), findsOneWidget);
     expect(find.textContaining('佐藤さん・'), findsOneWidget);
     final open = c.repository!.projects[projectId]!.nowItems[1].key.substring(
@@ -315,7 +316,7 @@ void main() {
     await openNextRow(tester, open);
     expect(find.byKey(Key('waiting-label-$open')), findsOneWidget);
 
-    // 見直す日が来ると先頭の確認に出て、手間の目安で絞り込んでも消えない。
+    // 見直す日が来ると「確認」のカードになる。
     access.current = fixture(
       withEffort(
         withWaiting(
@@ -330,10 +331,16 @@ void main() {
     );
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('next-waiting-checks')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('effort-filter-quick')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('next-waiting-checks')), findsOneWidget);
-    expect(find.byKey(const Key('next-waiting')), findsNothing);
+    await openCard(tester, '見直す日が来た返事待ち');
+    expect(cardTitle(tester), '佐藤さんから、返事は来ましたか？');
+    // 「まだ待つ」は、次に見直す日を選ぶまで送らない。
+    await tapShown(tester, find.byKey(const Key('confirm-wait')));
+    expect(access.requests, isEmpty);
+    await settleRows(tester);
+    await tapShown(tester, find.byKey(const Key('confirm-days-7')));
+    final request = parseMarkdown(access.requests.values.single).meta;
+    expect(request['operation'], 'item-schedule');
+    expect(request['item_key'], startsWith(open));
+    expect(request['review_after'], addScheduleDays(hubToday(), 7));
   });
 }

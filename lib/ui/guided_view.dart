@@ -22,7 +22,7 @@ part 'guided/setup.dart';
 part 'guided/question.dart';
 part 'guided/summary.dart';
 
-/// 選んで深掘りを開く。入力フォームと同じく、開いている間はVaultを切り替えない。
+/// 「AIと考える」を開く。入力フォームと同じく、開いている間はVaultを切り替えない。
 Future<void> showGuided(
   BuildContext context,
   HubController c, {
@@ -53,7 +53,7 @@ class GuidedPage extends StatefulWidget {
   State<GuidedPage> createState() => _GuidedPageState();
 }
 
-/// 選んで深掘りの画面の状態。段ごとの組み立てと操作は`guided/`の`part`ファイルの拡張に置く（setStateは拡張から呼べないので[_update]を通す）。
+/// 「AIと考える」の画面の状態。段ごとの組み立てと操作は`guided/`の`part`ファイルの拡張に置く（setStateは拡張から呼べないので[_update]を通す）。
 /// 監視に渡すメソッド（`_sync`・`_hubChanged`）は、拡張のメソッドを切り取ると毎回別の関数になり外せないため、このクラスに置く。
 class _GuidedPageState extends State<GuidedPage> {
   /// 拡張から描き直す（setStateは拡張から呼べない）。
@@ -179,7 +179,7 @@ class _GuidedPageState extends State<GuidedPage> {
       appBar: AppBar(
         // 閉じるボタンは、ほかのダイアログと同じく右上に置く（保存の途中は PopScope が閉じさせない）。
         automaticallyImplyLeading: false,
-        title: const Text('質問に答えてまとめる'),
+        title: const Text('AIと考える'),
         actions: [
           IconButton(
             key: const Key('guided-settings'),
@@ -211,7 +211,7 @@ class _GuidedPageState extends State<GuidedPage> {
                         const Padding(
                           padding: EdgeInsets.only(bottom: 12),
                           child: NoticeBox(
-                            '途中の状態をこの端末に残せませんでした。閉じると続きから再開できない場合があります。',
+                            '途中の状態をこの端末に残せませんでした。閉じると、続きから始められないことがあります。',
                           ),
                         ),
                       ...switch (g.phase) {

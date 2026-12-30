@@ -64,12 +64,16 @@ extension HubRecents on HubViewState {
         '最近開いたもの',
         key: const Key('search-recents'),
         trailing: [
-          if (items.length > searchShown)
-            TextButton(
-              key: const Key('search-recents-all'),
-              onPressed: () => widget.onNavigate('recents'),
-              child: Text('すべて表示（${items.length}件）'),
+          // 件数が少なくても出す（履歴から外す・消すのは、その画面で行う）。
+          TextButton(
+            key: const Key('search-recents-all'),
+            onPressed: () => widget.onNavigate('recents'),
+            child: Text(
+              items.length > searchShown
+                  ? 'すべて表示（${items.length}件）'
+                  : '一覧を開く・消す',
             ),
+          ),
         ],
       ),
       for (final e in items.take(searchShown)) recentRow(e),
@@ -112,7 +116,7 @@ extension HubRecents on HubViewState {
                   .firstOrNull;
         if (item == null) return null;
         return (
-          note: item.resolved ? '片付けた項目' : null,
+          note: item.resolved ? '片付けたこと' : null,
           open: () => openItemDetail(split!.scope, item),
         );
       case 'day':

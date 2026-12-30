@@ -1,7 +1,7 @@
 import 'models.dart';
 import 'repository.dart';
 
-/// 期日の通知の対象になる1件。期限切れか今日が期日の項目。
+/// 期日の通知の対象になる1件。期日が今日か過ぎた項目。
 class DueItem {
   const DueItem(this.key, this.bucket, {this.open = false});
 
@@ -11,11 +11,11 @@ class DueItem {
   /// [ScheduleBucket.overdue]か[ScheduleBucket.today]。
   final ScheduleBucket bucket;
 
-  /// 「次の一手」の画面の未解決の欄に並ぶ項目。
+  /// 「まだ決めていないこと」の項目。
   final bool open;
 }
 
-/// 期限切れか今日が期日の項目を、「次の一手」の画面と同じ区分で集める。
+/// 期限切れか今日が期日の項目を集める。通知を押すと、どれも「今日」の「期日が近いもの」（選んであれば今日の3つ）に出る。
 ///
 /// 進行中のプロジェクトの次の一手・未解決と、プロジェクトを決めずに本人が追加した行動が対象。
 /// 完了・解決にした項目と誤りとして外した項目（NOWの行に結び付かない）、連絡待ちの印を付けた項目、
@@ -74,12 +74,12 @@ DueNotice? dueNotice(List<DueItem> items, String today) {
   final overdue = items.where((i) => i.bucket == ScheduleBucket.overdue).length,
       due = items.length - overdue,
       open = items.where((i) => i.open).length;
-  final parts = [if (overdue > 0) '期限切れ $overdue件', if (due > 0) '今日 $due件'];
+  final parts = [if (overdue > 0) '過ぎたもの $overdue件', if (due > 0) '今日 $due件'];
   return DueNotice(
     today,
     '期日の来た項目が${items.length}件あります',
     '${parts.join(' · ')}'
-        '${open > 0 ? '（うち未解決の欄に$open件）' : ''}'
+        '${open > 0 ? '（うち「まだ決めていないこと」の欄に$open件）' : ''}'
         '。この端末に同期済みの内容です',
   );
 }

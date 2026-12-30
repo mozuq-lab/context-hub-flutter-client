@@ -387,7 +387,8 @@ void main() {
       expect(find.textContaining('まだこの端末に届いていません'), findsOneWidget);
       // Vaultが変わらなければ読み直さない。
       final before = access.reads.length;
-      c.showPage('home');
+      // 画面を描き直す変更だけが届いた場合。
+      await c.closeNote('test');
       await settle(tester);
       expect(access.reads, hasLength(before));
       access.failure = null;

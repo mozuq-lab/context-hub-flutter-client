@@ -11,6 +11,7 @@ import 'package:context_hub_client/storage/state_read_failures.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 
 /// Inputへの書き込みを止めておけるアクセス。
@@ -500,7 +501,10 @@ void main() {
     await tester.enterText(find.byKey(const Key('memo-text')), '結果不明のメモ');
     await tester.tap(find.byKey(const Key('save-memo')));
     await tester.pumpAndSettle();
-    expect(find.text('保存確認待ちです。再送せず同じ操作を確認してください。'), findsOneWidget);
+    expect(
+      find.text('保存できたか確かめられていません。送り直さずに、同じ操作を確認してください。'),
+      findsOneWidget,
+    );
     await closeForm(tester);
 
     access.lose = false;
@@ -536,8 +540,7 @@ void main() {
     final access = BlockingAccess()..gate = Completer<void>();
     await openSample(tester, access);
     await openForm(tester);
-    await tester.tap(find.byKey(const Key('keep-drafts')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('keep-drafts')));
     await tester.enterText(find.byKey(const Key('memo-text')), '残さないメモ');
     await tester.tap(find.byKey(const Key('save-memo')));
     await tester.pump();
@@ -774,8 +777,7 @@ void main() {
     final access = FailingWriteAccess()..fail = true;
     final c = await openSample(tester, access);
     // 訂正: 書きかけを残す仕組みがないので、閉じると訂正文が消える。フォームの中で破棄できるようにする。
-    await tester.tap(find.byKey(const Key('nav-search')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'search');
     await tester.enterText(find.byKey(const Key('search-query')), 'バックアップ');
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('search-result')).first);
@@ -809,7 +811,8 @@ void main() {
 
     // プロジェクトの作成。
     access.fail = true;
-    await tester.tap(find.byKey(const Key('new-project')));
+    await openPage(tester, 'projects');
+    await tapShown(tester, find.byKey(const Key('new-project')));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('project-create-title')),

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart';
+import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
@@ -16,6 +17,10 @@ import 'blocks_day_close_withdraw_test.dart' show nextKey, openKey;
 import 'continuation_effort_test.dart' show withEffort;
 import 'fixtures.dart';
 import 'nav_helpers.dart';
+import 'next_access.dart' show press, seedTag, startNext;
+import 'next_list_test.dart' show daily;
+import 'next_vault.dart'
+    show Seed, SeedKind, dueMark, nextSnapshot, nextVault, seedKey;
 import 'recurring_ask_preferences_test.dart' show openMore;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show projectId;
@@ -122,15 +127,21 @@ void main() {
     );
     final next = item('next'), open = item('open');
     expect(settledNotice(next, 'resolve'), '「会場に電話する」を完了にしました。');
-    expect(settledNotice(open, 'resolve'), '「会場に電話する」を解決にしました。');
+    expect(settledNotice(open, 'resolve'), '「会場に電話する」を、決まったことにしました。');
     expect(
       settledNotice(
         item('next', repeat: const RepeatRule('week', 1)),
         'resolve',
       ),
-      '「会場に電話する」の定例をやめました。',
+      '「会場に電話する」の繰り返しをやめました。',
     );
-    expect(settledNotice(next, 'exclude'), '「会場に電話する」を外しました。');
+    // やらないと決めたものは、外した理由（AIの読み違いなど）と分けて言う。
+    expect(settledNotice(next, 'exclude'), '「会場に電話する」を、やらないことにしました。');
+    expect(
+      settledNotice(next, 'exclude', reason: 'outdated'),
+      '「会場に電話する」を、やらないことにしました。',
+    );
+    expect(settledNotice(open, 'exclude'), '「会場に電話する」を、決めなくてよいことにしました。');
     expect(
       settledNotice(next, 'exclude', reason: 'misread'),
       '「会場に電話する」を外しました。反映されると、AIがメモを読み直します。',
@@ -159,8 +170,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-next')).last);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'next');
   }
 
   Future<void> tap(WidgetTester tester, Finder finder) async {
@@ -193,7 +203,47 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('受け付けられて反映済みなら、未解決に戻すかをその場で聞く', (tester) async {
+  testWidgets('「送ったものの一覧」にも、画面の行と同じ文で出す（本体の区分の語を付けない）', (tester) async {
+    final seeds = [
+      const Seed('会場の見積もりを頼む'),
+      const Seed('冊子の色を決める', kind: SeedKind.question, day: 2),
+    ];
+    final (c, _) = await startNext(tester, seeds);
+    await press(tester, find.byKey(Key('resolve-${seedTag(seeds, 0)}')));
+    await c.requestItemResolution(
+      seeds[1].project,
+      seedKey(seeds, 1),
+      'resolve',
+    );
+    await tester.pumpAndSettle();
+    await openIntake(tester);
+    expect(find.textContaining('完了報告: 会場の見積もりを頼む'), findsOneWidget);
+    expect(find.textContaining('決まった報告: 冊子の色を決める'), findsOneWidget);
+    expect(find.textContaining(actionLabel), findsNothing);
+    expect(find.textContaining(questionLabel), findsNothing);
+  });
+
+  test('項目が一覧からなくなった依頼は、項目の記号ではなく、いまの一覧にないことを見出しに出す', () {
+    final id = 'REQ-${'1' * 32}', files = nextVault(const [Seed('会場の見積もりを頼む')]);
+    files['Input/$id.md'] = encodePacket({
+      'schema_version': 1,
+      'request_id': id,
+      'source': 'context-hub-client/test',
+      'occurred_at': '2026-12-01T00:00:00Z',
+      'operation': 'item-resolution',
+      'project_id': 'context-hub',
+      'item_key': 'f' * 64,
+      'action': 'resolve',
+      'confirmed': true,
+    }, '');
+    final title = HubRepository(nextSnapshot(files)).intake
+        .singleWhere((s) => s.id == id)
+        .title;
+    expect(title, endsWith(': いまの一覧にない項目'));
+    expect(title, isNot(contains('ffff')));
+  });
+
+  testWidgets('受け付けられて反映済みなら、元に戻すかをその場で聞く', (tester) async {
     await start(tester);
     await tap(tester, find.byKey(Key('resolve-$_next')));
     final id = access.requests.keys.single;
@@ -214,7 +264,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('受け付けられて反映待ちなら、反映されてから未解決に戻すを出す', (tester) async {
+  testWidgets('受け付けられて反映待ちなら、反映されてから「元に戻す」を出す', (tester) async {
     await start(tester);
     await tap(tester, find.byKey(Key('resolve-$_next')));
     final id = access.requests.keys.single;
@@ -226,7 +276,7 @@ void main() {
     // まだ反映されていなければ、読み直しても出さない。
     await c.reload();
     await tester.pumpAndSettle();
-    final reopen = find.widgetWithText(SnackBarAction, '未解決に戻す');
+    final reopen = find.widgetWithText(SnackBarAction, '元に戻す');
     expect(reopen, findsNothing);
     access.reflect(nextKey);
     await c.reload();
@@ -314,22 +364,50 @@ void main() {
     expect(again.confirmComplete, isTrue);
   });
 
+  testWidgets('繰り返しの項目の「もうやらない」は、今回の分だけでないことを確かめてから送る', (tester) async {
+    final seeds = [
+      Seed('鉢に水をやる', marks: dueMark('2026-12-01', repeat: daily)),
+      const Seed('鉢を植え替える'),
+    ];
+    final (_, access) = await startNext(tester, seeds);
+    for (final (i, asked) in [(0, true), (1, false)]) {
+      final tag = seedTag(seeds, i);
+      await press(tester, find.byKey(Key('next-row-$tag')));
+      await press(tester, find.byKey(Key('item-more-$tag')));
+      await press(tester, find.byKey(Key('exclude-$tag')));
+      await settleRows(tester);
+      expect(
+        find.textContaining('「今回を見送る」を使ってください'),
+        asked ? findsOneWidget : findsNothing,
+      );
+      if (asked) {
+        expect(access.sent, isEmpty);
+        await press(tester, find.byKey(const Key('confirm-action')));
+        await settleRows(tester);
+      }
+      expect(access.sent, hasLength(i + 1));
+      expect(access.sent.last.meta['action'], 'exclude');
+    }
+  });
+
   testWidgets('設定の画面に、完了の前に確認するスイッチがある', (tester) async {
     await start(tester);
-    await tap(tester, find.byKey(const Key('nav-settings')).last);
+    await openPage(tester, 'settings');
     await tap(tester, find.byKey(const Key('confirm-complete')));
     expect(c.confirmComplete, isTrue);
   });
 
-  testWidgets('未解決の解決は今の画面で確かめてから送り、送った後に取り消せる', (tester) async {
+  testWidgets('「決まったことにする」は、右の欄で確かめてから送り、送った後に取り消せる', (tester) async {
     await start(tester);
-    await tap(tester, find.byKey(const Key('next-section-1')));
-    // 未解決は、行を押して中身を見てから解決にする。
+    await openPage(tester, 'review');
+    await tap(tester, find.byKey(const Key('confirm-group-open')));
+    await settleRows(tester);
+    // 行を押して、もとのメモを見てから決まったことにもできる。
     expect(find.byKey(Key('resolve-$_open')), findsNothing);
-    await openNextRow(tester, _open);
+    await openEntry(tester, _open);
     await tap(tester, find.byKey(const Key('pane-done')));
     expect(access.requests, isEmpty);
-    await tap(tester, find.widgetWithText(FilledButton, '解決にする'));
+    await tap(tester, find.widgetWithText(FilledButton, '決まったことにする'));
     expect(access.lastMeta['item_key'], openKey);
     await tap(tester, undo);
     expect(access.requests, isEmpty);
@@ -469,10 +547,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(undo, findsNothing);
     expect(c.hasCaptureNotices, isFalse);
-    expect(find.widgetWithText(SnackBarAction, '保存と反映'), findsOneWidget);
+    expect(find.widgetWithText(SnackBarAction, '送ったものの一覧'), findsOneWidget);
   });
 
-  testWidgets('「未解決に戻す」の案内は、Vaultを切り替えた後に押しても別のVaultへ書かない', (tester) async {
+  testWidgets('「元に戻す」の案内は、Vaultを切り替えた後に押しても別のVaultへ書かない', (tester) async {
     await start(tester);
     await tap(tester, find.byKey(Key('resolve-$_next')));
     access.acceptResolution(access.requests.keys.single, reflected: false);
@@ -480,7 +558,7 @@ void main() {
     access.reflect(nextKey);
     await c.reload();
     await tester.pumpAndSettle();
-    final reopen = find.widgetWithText(SnackBarAction, '未解決に戻す');
+    final reopen = find.widgetWithText(SnackBarAction, '元に戻す');
     expect(reopen, findsOneWidget);
     final action = tester.widget<SnackBarAction>(reopen);
     await c.activate(const VaultLocation('two', '写し'));
@@ -518,7 +596,7 @@ void main() {
     expect(find.textContaining('は元の欄に戻りましたが、一緒に送った依頼が残っています'), findsOneWidget);
   });
 
-  testWidgets('Mac miniが受付を始めている報告は、反映を待って「未解決に戻す」を出す', (tester) async {
+  testWidgets('Mac miniが受付を始めている報告は、反映を待って「元に戻す」を出す', (tester) async {
     await start(tester);
     await tap(tester, find.byKey(Key('resolve-$_next')));
     access.startedIds.addAll(access.requests.keys);
@@ -541,7 +619,9 @@ void main() {
         'path': 'Input/$id.md',
         'file_hash': digest(raw),
         'status': 'error',
-        'error': '項目が見つかりません',
+        'code': '項目が見つかりません。',
+        'updated_at': '2026-12-01T00:00:00Z',
+        'reason': {'code': 'item-missing'},
       }),
     };
     await c.reload();
@@ -549,6 +629,6 @@ void main() {
     await tester.pump(const Duration(seconds: 13));
     await tester.pumpAndSettle();
     expect(c.hasReopenOffer, isFalse);
-    expect(find.widgetWithText(SnackBarAction, '未解決に戻す'), findsNothing);
+    expect(find.widgetWithText(SnackBarAction, '元に戻す'), findsNothing);
   });
 }

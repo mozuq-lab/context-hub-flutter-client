@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../dialogs/goal_dialog.dart';
+import '../look/buttons.dart';
+import '../look/look.dart';
 import '../parts.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 
-/// 期間のある目標（本体のgoals）の欄。ホームの「目標」、プロジェクト一覧の「目標」と「目標を置く」、
+/// 期間のある目標（本体のgoals）の欄。「プロジェクト」の「目標」と「目標を置く」、
 /// プロジェクトの画面の「結んだ目標」、週次レビューの「見直す目標」。
 extension HubGoalSection on HubViewState {
   /// 目標を置く・書き直す・閉じる操作ができるか。
@@ -80,71 +82,63 @@ extension HubGoalSection on HubViewState {
         done = rows.where((s) => !s.ended && s.allDone).length,
         quiet = rows.where((s) => s.quiet).length;
     return [
-      '本人が置いた期間のある目標です。「動いた」は結んだ進行中のプロジェクトのメモ・作業要約・定例の完了で数えます。',
+      '自分で置いた、期間のある目標です。「動いた」は結んだ進行中のプロジェクトのメモ・AIの作業の記録・繰り返しの完了で数えます。',
       if (ended > 0) '期間が終わった目標が$ended件あります。「…」から達成・持ち越す・やめるを選んでください。',
       if (done > 0) '結んだプロジェクトがすべて完了した目標が$done件あります。達成にするなら「…」から閉じてください。',
       if (quiet > 0) '結んだプロジェクトがどれも$quietDays日動いていない目標が$quiet件あります。',
     ].join('');
   }
 
-  /// ホームの「目標」。目標がなければ出さない（置くのはプロジェクト一覧から）。
-  List<Widget> goalHome() {
-    final rows = repo.goalSummariesAt(DateTime.now());
-    if (rows.isEmpty) return const [];
-    final unlinked = repo.unlinkedToGoals().length;
-    return [
-      sectionHeading(
-        '目標（${rows.length}件）',
-        key: const Key('home-goals'),
-        note: goalNote(rows),
-      ),
-      groupCard([
-        for (final s in rows) goalTile(s),
-        if (unlinked > 0)
-          ListTile(
-            key: const Key('home-goals-unlinked'),
-            dense: true,
-            title: Text('どの目標にも結んでいない進行中のプロジェクト: $unlinked件'),
-            onTap: () => widget.onNavigate('projects'),
-          ),
-      ]),
-      const SizedBox(height: 12),
-    ];
-  }
-
-  /// プロジェクト一覧の「目標」。目標がなくても、対応した本体なら「目標を置く」を出す。
-  List<Widget> goalProjectsList() {
-    final features = repo.intakeFeatures;
-    final rows = repo.goalSummariesAt(DateTime.now());
+  /// 「プロジェクト」の「目標」。目標がなくても、対応した本体なら「目標を置く」を出す。[pane]は右の欄に出すか。
+  List<Widget> goalList({required bool pane}) {
+    final look = HubLook.of(context),
+        features = repo.intakeFeatures,
+        rows = repo.goalSummariesAt(DateTime.now());
     if (rows.isEmpty && !features.goals) return const [];
-    final limits = features.goalLimits;
-    final full = limits != null && rows.length >= limits.max;
-    final add = features.goals
-        ? TextButton.icon(
-            key: const Key('goals-add'),
-            onPressed: goalsEditable && !busy && !full
-                ? () => editGoal(context, c, null)
-                : null,
-            icon: const Icon(Icons.flag_outlined, size: 16),
-            label: Text(full ? '目標は${limits.max}件まで' : '目標を置く'),
-          )
-        : null;
+    final limits = features.goalLimits,
+        full = limits != null && rows.length >= limits.max,
+        unlinked = rows.isEmpty ? 0 : repo.unlinkedToGoals().length;
     return [
-      sectionHeading(
-        '目標（${rows.length}件）',
+      HubSection(
+        '目標',
         key: const Key('all-projects-goals'),
-        note: rows.isEmpty
-            ? 'この3か月ほどで進めたいことを3件まで置き、進行中のプロジェクトを結べます。'
+        size: pane ? look.row : null,
+        count: rows.isEmpty ? null : rows.length,
+        trailing: !features.goals
+            ? null
+            : HubLink(
+                full ? '目標は${limits.max}件まで' : '目標を置く',
+                key: const Key('goals-add'),
+                onPressed: goalsEditable && !busy && !full
+                    ? () => editGoal(context, c, null)
+                    : null,
+              ),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        rows.isEmpty
+            ? 'この3か月ほどで進めたいことを${limits?.max ?? 3}件まで置き、進行中のプロジェクトを結べます。'
             : goalNote(rows),
-        trailing: [?add],
+        style: look.noteStyle,
       ),
       if (repo.goalsRequestId != null)
         Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Text('目標の依頼が反映待ちです。', style: noteStyle(context)),
+          padding: const EdgeInsets.only(top: 6),
+          child: Text('目標の依頼が反映待ちです。', style: look.noteStyle),
         ),
-      if (rows.isNotEmpty) groupCard([for (final s in rows) goalTile(s)]),
-      const SizedBox(height: 12),
+      if (rows.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        groupCard([for (final s in rows) goalTile(s)]),
+      ],
+      if (unlinked > 0)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            'どの目標にも結んでいない進行中のプロジェクト: $unlinked件',
+            key: const Key('goals-unlinked'),
+            style: look.noteStyle,
+          ),
+        ),
     ];
   }
 

@@ -8,6 +8,7 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/storage/basket_store.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 
@@ -126,8 +127,7 @@ void main() {
     await access.init();
     final c = await open(tester, access);
     final recent = c.repository!.recent;
-    await tester.tap(find.byKey(const Key('nav-recent')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'recent');
     await tester.tap(find.byKey(Key('basket-toggle-${recent[0].id}')));
     await tester.pumpAndSettle();
     expect(find.textContaining('文脈かごに入れました（1件）'), findsOneWidget);
@@ -140,17 +140,13 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(c.basket.ids, [recent[0].id, recent[1].id]);
-    // メニューが長いとき（開いた記録で「最近開いたもの」の行が増える）は、かごの行まで送ってから確かめて押す。
-    await tester.dragUntilVisible(
-      find.byKey(const Key('nav-basket')),
-      find.byKey(const Key('nav-digest')),
-      const Offset(0, -80),
+    // かごに入れたものがある間だけ、「記録」に件数を添えて入口を出す。
+    final entry = find.byKey(const Key('records-basket'));
+    expect(
+      find.descendant(of: entry, matching: find.text('2件')),
+      findsOneWidget,
     );
-    await tester.pumpAndSettle();
-    expect(find.text('文脈かご（2）'), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('nav-basket')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, entry);
     expect(find.byKey(const Key('basket-item-1')), findsOneWidget);
     await tester.tap(find.byKey(const Key('basket-down-0')));
     await tester.pumpAndSettle();
@@ -208,10 +204,7 @@ void main() {
     });
     final c = await open(tester, access);
     // メニューが長いときは、かごの行まで送ってから押す。
-    await tester.ensureVisible(find.byKey(const Key('nav-basket')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-basket')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'basket');
     expect(find.text('見つからない記録'), findsOneWidget);
     expect(
       tester
@@ -232,7 +225,7 @@ void main() {
     expect(find.byKey(const Key('basket-empty')), findsOneWidget);
   });
 
-  testWidgets('狭い画面でも「その他」のメニューから文脈かごを開ける', (tester) async {
+  testWidgets('狭い画面でも、「記録」の入口から文脈かごを開ける', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(() {
@@ -243,10 +236,8 @@ void main() {
     await access.init();
     final c = await open(tester, access);
     await c.toggleBasket(c.repository!.recent.first.id);
-    await tester.tap(find.byKey(const Key('nav-more')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('nav-basket')));
-    await tester.pumpAndSettle();
+    await openPage(tester, 'recent');
+    await tapShown(tester, find.byKey(const Key('records-basket')));
     expect(find.byKey(const Key('basket-item-0')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

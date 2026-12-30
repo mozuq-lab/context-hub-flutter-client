@@ -5,6 +5,7 @@ import 'icons.dart';
 import 'look.dart';
 import 'phrase_text.dart';
 import 'tap.dart';
+import 'text_width.dart';
 
 /// 押せる文字。地も枠も付けず、下線だけで押せることを示す。
 class HubLink extends StatelessWidget {
@@ -15,11 +16,13 @@ class HubLink extends StatelessWidget {
     this.size,
     this.color,
     this.semanticLabel,
+    this.focusNode,
   });
   final String label;
   final VoidCallback? onPressed;
   final double? size;
   final Color? color;
+  final FocusNode? focusNode;
 
   /// 読み上げの名前。見えている文字で始める（声で押すときに、見えている文字を言えば届くように）。
   final String? semanticLabel;
@@ -29,6 +32,7 @@ class HubLink extends StatelessWidget {
     final look = HubLook.of(context);
     return HubTap(
       onTap: onPressed,
+      focusNode: focusNode,
       radius: 4,
       label: semanticLabel,
       child: ConstrainedBox(
@@ -71,9 +75,17 @@ class HubSection extends StatelessWidget {
     super.key,
     this.count,
     this.note,
+    this.size,
     this.onPressed,
+    this.trailing,
   });
   final String title;
+
+  /// 文字の大きさ。渡さなければ17。
+  final double? size;
+
+  /// 右端に置くもの（押せる文字など）。
+  final Widget? trailing;
 
   /// 見出しの隣に小さく出す件数。
   final int? count;
@@ -87,23 +99,34 @@ class HubSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = HubLook.of(context);
-    final text = Row(
+    final name = Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
       children: [
-        Flexible(child: PhraseText(title, style: look.sectionStyle())),
+        Flexible(child: PhraseText(title, style: look.sectionStyle(size))),
         if (count != null) ...[
           const SizedBox(width: 10),
           Text('$count', style: look.numberStyle),
         ],
-        if (note != null) ...[
-          const SizedBox(width: 10),
-          Flexible(child: Text(note!, style: look.noteStyle)),
-        ],
       ],
     );
-    return ConstrainedBox(
+    // 補足は、見出しの隣に入りきらなければ、途中で折り返さずに下の行へ送る。
+    final text = note == null
+        ? name
+        : Wrap(
+            spacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.end,
+            children: [
+              name,
+              Padding(
+                // 大きさの違う文字の、下の線をそろえる。
+                padding: const EdgeInsets.only(bottom: 1),
+                child: Text(note!, style: look.noteStyle),
+              ),
+            ],
+          );
+    final head = ConstrainedBox(
       constraints: BoxConstraints(minHeight: look.touch ? 32 : 28),
       child: Align(
         alignment: AlignmentDirectional.centerStart,
@@ -126,6 +149,15 @@ class HubSection extends StatelessWidget {
               ),
       ),
     );
+    return trailing == null
+        ? head
+        : Row(
+            children: [
+              Expanded(child: head),
+              const SizedBox(width: 12),
+              trailing!,
+            ],
+          );
   }
 }
 
@@ -330,6 +362,85 @@ class HubFold extends StatelessWidget {
         ),
         if (open) ...children,
       ],
+    );
+  }
+}
+
+/// 押すとほかのところを開く1行。右端に、件数などの小さな補足と、右向きの印を置く。
+///
+/// 続けて並べるときは、間に細い線を引く（[ruled]）。左右は、丸の付いた行と同じ幅だけはみ出させる。
+class HubLine extends StatelessWidget {
+  const HubLine(
+    this.title, {
+    super.key,
+    required this.onPressed,
+    this.note,
+    this.below,
+    this.ruled = false,
+    this.semanticLabel,
+    this.focusNode,
+  });
+  final String title;
+  final VoidCallback? onPressed;
+  final FocusNode? focusNode;
+
+  /// 右に小さく出す補足（「3件」など。幅の半分に入らなければ、題の下に回す）と、題の下に添える1行。
+  final String? note, below;
+
+  /// 上に細い線を引くか。
+  final bool ruled;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = HubLook.of(context), over = look.touch ? 14.0 : 10.0;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: ruled ? Border(top: BorderSide(color: look.line)) : null,
+      ),
+      child: HubTap(
+        onTap: onPressed,
+        focusNode: focusNode,
+        radius: look.r1,
+        label: semanticLabel,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: look.touch ? 50 : 40),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(over, 7, over, 7),
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final aside =
+                    note != null &&
+                    textWidth(context, note!, look.numberStyle) <=
+                        box.maxWidth / 2;
+                return Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          PhraseText(title, style: look.rowStyle),
+                          if (note != null && !aside)
+                            Text(note!, style: look.numberStyle),
+                          if (below != null)
+                            PhraseText(below!, style: look.noteStyle),
+                        ],
+                      ),
+                    ),
+                    if (aside) ...[
+                      const SizedBox(width: 12),
+                      Text(note!, style: look.numberStyle),
+                    ],
+                    const SizedBox(width: 10),
+                    HubIcon(HubIcons.forward, size: 15, color: look.sub),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

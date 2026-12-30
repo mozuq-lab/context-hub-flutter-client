@@ -24,12 +24,12 @@ enum ItemOp {
 
   schedule('schedule', '期日', ItemOpGroup.time),
   roundSkip('round-skip', '今回を見送る', ItemOpGroup.time),
-  roundKeep('round-keep', '定例をそのままにする', ItemOpGroup.time),
+  roundKeep('round-keep', '繰り返しをそのままにする', ItemOpGroup.time),
   calendar('calendar', 'カレンダーに入れる', ItemOpGroup.time),
   someday('someday', 'いつかやる', ItemOpGroup.time),
 
-  wait('wait', '連絡待ち', ItemOpGroup.people),
-  unwait('unwait', '連絡待ちを外す', ItemOpGroup.people),
+  wait('wait', '返事待ち', ItemOpGroup.people),
+  unwait('unwait', '返事待ちを外す', ItemOpGroup.people),
   agenda('agenda', '次に話すこと', ItemOpGroup.people),
   agendaDone('agenda-done', '話した', ItemOpGroup.people),
   promise('promise', '頼まれたこと', ItemOpGroup.people),
@@ -47,11 +47,11 @@ enum ItemOp {
   options('options', '選択肢', ItemOpGroup.clues),
   optionsClear('options-clear', '選択肢を外す', ItemOpGroup.clues),
 
-  take('take-action', 'やることに確定', ItemOpGroup.tidy),
-  move('move', '別の置き場へ移す', ItemOpGroup.tidy),
+  take('take-action', 'やることにする', ItemOpGroup.tidy),
+  move('move', 'ほかのプロジェクトへ移す', ItemOpGroup.tidy),
   newProject('new-project', '新しいプロジェクトにする', ItemOpGroup.tidy),
-  stopRepeating('stop-repeating', '定例をやめる', ItemOpGroup.tidy),
-  exclude('exclude', '誤りとして外す', ItemOpGroup.tidy);
+  stopRepeating('stop-repeating', '繰り返しをやめる', ItemOpGroup.tidy),
+  exclude('exclude', 'もうやらない', ItemOpGroup.tidy);
 
   const ItemOp(this.id, this.title, this.group);
   final String id, title;

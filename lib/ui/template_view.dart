@@ -129,7 +129,7 @@ class _TemplateManagerDialogState extends State<TemplateManagerDialog> {
   Future<void> _reset() async {
     if (!await _confirm(
       '最初のひな形に戻す',
-      'この端末で追加・編集したひな形と並び順を捨て、最初の${defaultTemplates.length}件に戻します。',
+      'この端末で足した・直したひな形と並び順を捨て、最初の${defaultTemplates.length}件に戻します。',
       '戻す',
     )) {
       return;
@@ -157,7 +157,9 @@ class _TemplateManagerDialogState extends State<TemplateManagerDialog> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      'メモの本文欄へ差し込む見出しです。この端末だけに保存し、Vaultには書きません。中身を書かなかった見出しは、メモの保存前に取り除きます。',
+                      'メモの本文欄へ差し込む見出しです。'
+                      '${widget.controller.preferenceSyncEnabled ? '好みをそろえている、ほかの端末でも同じひな形を使えます。' : 'この端末だけに保存し、Vaultには書きません。'}'
+                      '中身を書かなかった見出しは、メモの保存前に取り除きます。',
                       style: noteStyle(context),
                     ),
                     const SizedBox(height: 8),
@@ -255,7 +257,7 @@ class _TemplateManagerDialogState extends State<TemplateManagerDialog> {
                               ? null
                               : () => _edit(null),
                           icon: const Icon(Icons.add, size: 18),
-                          label: const Text('ひな形を追加'),
+                          label: const Text('ひな形を足す'),
                         ),
                         TextButton(
                           key: const Key('template-reset'),
@@ -348,7 +350,7 @@ class _TemplateEditDialogState extends State<TemplateEditDialog> {
 
   @override
   Widget build(BuildContext context) => HubAlertDialog(
-    title: Text(widget.template == null ? 'ひな形を追加' : 'ひな形を編集'),
+    title: Text(widget.template == null ? 'ひな形を足す' : 'ひな形を編集'),
     onClose: () => Navigator.pop(context),
     content: SizedBox(
       width: 520,

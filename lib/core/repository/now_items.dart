@@ -479,10 +479,48 @@ extension HubRepositoryNowItems on HubRepository {
             entry.itemKey = match.length == 1 ? match.single.key : null;
           }
         }
+        _joinTwinRows(project, j['items'] as List);
       } catch (_) {
         project.nowItems.clear();
         project.folds.clear();
         _problem(path);
+      }
+    }
+  }
+
+  /// 本体が「未解決」の欄の行の頭に付ける区分の語のうち、決めることではない読み取りに付くもの。
+  static const _readingLabels = ['未確認: ', '過去の報告との差異（矛盾・時点差は未確認）: '];
+
+  /// 同じメモの同じ文が、確かめていない現在地と決めることの両方に抜き出されると、NOWには区分の語だけが違う2行が載り、
+  /// 項目一覧には先の1件だけが載る（項目キーが同じため）。結び付かない行を残すと何も操作できないので、1行にまとめる。
+  /// 決めることの行を残し、項目もその区分の語で読む。[raws]は項目一覧の`items`（[HubProject.nowItems]と同じ並び）。
+  void _joinTwinRows(HubProject project, List<Object?> raws) {
+    final rows = project.sections['open']!;
+    for (final entry in rows.where((e) => e.itemKey == null).toList()) {
+      for (final (at, item) in project.nowItems.indexed) {
+        if (item.resolved || item.section != 'open' || item.action) continue;
+        final rest =
+                '${item.display.substring(item.label.length)} [${item.inputId}](',
+            label = [..._readingLabels, '未解決: ', '提案・判断待ち: ', '']
+                .where(
+                  (l) => l != item.label && entry.raw.startsWith('$l$rest'),
+                )
+                .firstOrNull;
+        if (label == null) continue;
+        final twin = rows.where((e) => e.itemKey == item.key).firstOrNull;
+        if (twin != null &&
+            (_readingLabels.contains(label) ||
+                !_readingLabels.contains(item.label))) {
+          rows.remove(entry);
+        } else {
+          rows.remove(twin);
+          entry.itemKey = item.key;
+          project.nowItems[at] = _nowItemRef({
+            ...raws[at] as Map<String, dynamic>,
+            'label': label,
+          });
+        }
+        break;
       }
     }
   }
@@ -516,6 +554,7 @@ extension HubRepositoryNowItems on HubRepository {
       requestId: item.id,
       lines: lines,
       state: item.state,
+      at: item.at,
     );
     if (item.state == 'waiting') return wait();
     if (item.state != 'accepted') return;
@@ -534,17 +573,21 @@ extension HubRepositoryNowItems on HubRepository {
         : '現在地をMac miniが反映しました（その後に書き直されています）。';
   }
 
-  /// 反映を待っている、この項目への完了・解決（または再開）の報告。
+  /// 反映を待っている、この項目への片付けた（または元に戻す・外す）報告。
   String? itemRequestIdFor(String itemKey) => _outstandingItems[itemKey];
 
-  /// [itemRequestIdFor]の依頼を、画面に出す名前（「完了」「解決」など）。依頼していなければnull。
+  /// 完了にした・決まったことにした報告を送って、反映を待っているか（外す・元に戻す・繰り返しをやめるは含まない）。
+  bool itemSettling(NowItemRef item) =>
+      _outstandingItemActions[item.key] == 'resolve' && !item.repeating;
+
+  /// [itemRequestIdFor]の依頼を、画面に出す名前（「完了」「決まった」など）。依頼していなければnull。
   String? itemRequestNameFor(NowItemRef item) =>
       switch (_outstandingItemActions[item.key]) {
         null => null,
         'reopen' => '「元の欄に戻す」',
         'exclude' => '「外す」',
-        _ when item.repeating => '「定例をやめる」',
-        _ => item.section == 'open' ? '解決' : '完了',
+        _ when item.repeating => '「繰り返しをやめる」',
+        _ => item.section == 'open' ? '「決まった」' : '完了',
       };
 
   /// 置き場（プロジェクトIDかプロジェクト未定）の項目一覧。読めない・ない置き場はnull。
@@ -851,8 +894,15 @@ extension HubRepositoryNowItems on HubRepository {
     }
   }
 
-  String _itemTitle(String projectId, String key) =>
-      clip(_itemOf(projectId, key)?.display ?? key.substring(0, 12), 80);
+  /// 依頼の見出しに出す、項目の文（画面の行と同じく、「本人が追加: 」などの区分の語を付けない）。
+  /// 見つからないのは、置き場を移した・文面を直した・もとのメモが訂正されたなどで、項目の一覧から外れたとき。
+  String _itemTitle(String projectId, String key) => switch (_itemOf(
+    projectId,
+    key,
+  )) {
+    final item? => clip(item.shown, 80),
+    null => 'いまの一覧にない項目',
+  };
 
   NowItemRef? _itemOf(String projectId, String key) =>
       (projectId == unassignedScope
@@ -929,7 +979,7 @@ extension HubRepositoryNowItems on HubRepository {
               received != null &&
               !generated.isBefore(received))) {
         item.detail = m['action'] == 'dismiss'
-            ? '質問の取り下げをMac miniが反映しました。'
+            ? '「答えなくてよい」を、Mac miniが反映しました。'
             : '質問への答えをMac miniが反映しました。';
       } else {
         _outstandingAnswers[key] = item.id;

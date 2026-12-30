@@ -39,7 +39,7 @@ String askAnswerStatus(AskAnswer answer, {bool askOff = false}) {
 }
 
 /// 本体の設定で「記録に聞く」が無効の間、受け付け済みの問いに示す状態。本体は有効に戻すと答える。
-const askDisabledWaiting = '答え待ち（本体で「記録に聞く」が無効になっています。有効に戻すと答えます）';
+const askDisabledWaiting = '答え待ち（本体で「AIに聞く」が無効になっています。有効に戻すと答えます）';
 
 /// 答えの文と、その根拠（記録のIDと、記録からそのまま写した引用）。
 class AskSentence {
@@ -113,14 +113,14 @@ const searchKinds = [
 ];
 const searchKindLabels = {
   'memo': 'メモ',
-  'work-summary': '作業要約',
-  'action': '行動',
+  'work-summary': 'AIの作業',
+  'action': '足したやること',
   'correction': '訂正',
   'idea': 'アイデア',
   'knowledge': '知識',
   'now': '現状',
   'reference': '資料',
-  'done': '片付けた項目',
+  'done': '片付けたこと',
 };
 
 /// 検索の絞り込み条件。本体の `ctx find` の --project・--kind・--tag・--since・--until・--sort に対応する。
@@ -186,7 +186,7 @@ const referenceTitleChars = 100;
 
 /// 資料の名前に秘密情報らしい文字列があるときの案内。
 const referenceTitleSecretMessage =
-    '資料の名前に秘密情報らしい文字列があります。名前は資料棚とホームにそのまま載るので、別の名前にしてください。';
+    '資料の名前に秘密情報らしい文字列があります。名前はほかの端末やバックアップにも入るので、別の名前にしてください。';
 
 /// 資料の名前として送れるか（1行・前後に空白なし・上限以内）。本体の検証と同じ規則。
 bool validReferenceTitle(Object? value, {int max = referenceTitleChars}) =>

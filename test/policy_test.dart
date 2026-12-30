@@ -189,10 +189,10 @@ try{
         after.intake.single.detail,
         contains(
           mode == 'retire'
-              ? '適用停止'
+              ? '使うのをやめたことを、Mac miniが受け取りました。'
               : mode == 'keep'
               ? 'まだ有効'
-              : '承認済み',
+              : '反映されました。',
         ),
       );
       if (mode == 'keep') {

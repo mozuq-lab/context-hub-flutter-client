@@ -22,7 +22,7 @@ import 'item_detail_page.dart';
 import 'next_row.dart' show nextDate;
 import 'search_page.dart';
 
-/// ホームの各画面で共通に使う見出し・タイル・記録の行と、確認の操作。
+/// 主な画面と下位の画面で共通に使う見出し・タイル・記録の行と、確かめる操作。
 extension HubCommon on HubViewState {
   /// 「さらに読み込む」ボタン。表示しきれていなければ残りの件数を示す。
   Widget moreButton(int total) => total <= shown
@@ -129,139 +129,6 @@ extension HubCommon on HubViewState {
     String? note,
     List<Widget> trailing = const [],
   }) => sectionTitle(context, text, key: key, note: note, trailing: trailing);
-
-  /// 同じ幅の札を、幅に合わせた列数で並べる。行ごとに高さをそろえる。
-  Widget tileGrid(List<Widget> tiles, {int Function(double width)? columns}) =>
-      LayoutBuilder(
-        builder: (context, box) {
-          if (tiles.isEmpty) return const SizedBox.shrink();
-          final count =
-              (columns?.call(box.maxWidth) ??
-                      (box.maxWidth >= 680 ? tiles.length.clamp(1, 4) : 2))
-                  .clamp(1, tiles.length);
-          return Column(
-            children: [
-              for (var i = 0; i < tiles.length; i += count)
-                Padding(
-                  padding: EdgeInsets.only(top: i == 0 ? 0 : 12),
-                  child: IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (var j = i; j < i + count; j++) ...[
-                          if (j > i) const SizedBox(width: 12),
-                          Expanded(
-                            child: j < tiles.length
-                                ? tiles[j]
-                                : const SizedBox.shrink(),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          );
-        },
-      );
-
-  /// ホームの件数の札。押すとその画面を開く。[highlight]は判断が要るものがあるときの印。
-  Widget homeTile({
-    required Key key,
-    required IconData icon,
-    required String title,
-    required String caption,
-    required VoidCallback onTap,
-    bool highlight = false,
-    bool compact = false,
-  }) {
-    final theme = Theme.of(context), scheme = theme.colorScheme;
-    final mark = Container(
-      width: 32,
-      height: 32,
-      decoration: BoxDecoration(
-        color: scheme.primary.withValues(alpha: .1),
-        borderRadius: BorderRadius.circular(9),
-      ),
-      child: Icon(icon, size: 18, color: scheme.primary),
-    );
-    final dot = Container(
-      width: 8,
-      height: 8,
-      decoration: BoxDecoration(color: scheme.primary, shape: BoxShape.circle),
-    );
-    if (compact) {
-      return InkWell(
-        key: key,
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
-          child: Row(
-            children: [
-              mark,
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      caption,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-              if (highlight) ...[const SizedBox(width: 8), dot],
-              Icon(
-                Icons.chevron_right,
-                size: 20,
-                color: scheme.onSurfaceVariant,
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-    return Card(
-      child: InkWell(
-        key: key,
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(children: [mark, const Spacer(), if (highlight) dot]),
-              const SizedBox(height: 14),
-              Text(
-                title,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                caption,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 
   /// アイデア一覧の印。束ねたアイデアと、未確認の似ているアイデアの数。
   String? ideaBadge(HubRecord r) {
@@ -386,7 +253,7 @@ extension HubCommon on HubViewState {
           .where((s) => s.id == memo.sourceId)
           .firstOrNull;
       if (status == null) {
-        notice(context, 'このメモの依頼が見当たりません。保存と反映で確かめてください。');
+        notice(context, 'このメモの依頼が見当たりません。「反映待ち」で確かめてください。');
       } else {
         await withdrawRequest(status);
       }
@@ -417,6 +284,8 @@ extension HubCommon on HubViewState {
       ),
   ]);
 
+  /// 送る前に確かめる。[action]は送るボタンの言葉（題かボタンが「…をやめる」「もうやらない」のときは、閉じるほうを「戻る」にして
+  /// 紛れないようにする）。
   Future<bool> confirmAction(String title, String body, String action) async =>
       await showDialog<bool>(
         context: context,
@@ -427,7 +296,9 @@ extension HubCommon on HubViewState {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('やめる'),
+              child: Text(
+                RegExp('やめ|やらない').hasMatch('$title$action') ? '戻る' : 'やめる',
+              ),
             ),
             FilledButton(
               key: const Key('confirm-action'),
@@ -469,45 +340,27 @@ extension HubCommon on HubViewState {
 
   bool get busy => c.loading || c.saving || c.captureWarning != null;
 
-  /// 最近のメモ・アイデアの一覧（[page]が ideas ならアイデア）。
-  List<Widget> recordsView(String page) {
-    final children = <Widget>[];
-    final ideas = page == 'ideas';
-    final records = ideas ? repo.ideas : const <HubRecord>[],
-        memos = ideas ? const <RecentMemo>[] : repo.recentMemos,
-        count = records.length + memos.length,
-        waiting = memos.where((m) => m.shown.pending).length;
-    children.add(
-      title(
-        ideas ? 'アイデア' : '最近のメモ',
-        ideas ? '原文に戻りながら、育てたいアイデアを探します。' : '雑な思いつきも、作業の記録も、そのまま残せます。',
-      ),
-    );
-    final closed = ideas ? repo.closedIdeaRecords : const <HubRecord>[];
-    if (count == 0) {
-      children.add(
-        emptyText(context, closed.isEmpty ? 'まだ記録がありません。' : '一覧に出すアイデアはありません。'),
-      );
-    } else {
-      children.add(
+  /// アイデアの一覧。
+  List<Widget> ideasView() {
+    final ideas = repo.ideas, closed = repo.closedIdeaRecords;
+    return [
+      title('アイデア', '原文に戻りながら、育てたいアイデアを探します。'),
+      if (ideas.isEmpty)
+        emptyText(context, closed.isEmpty ? 'まだ記録がありません。' : '一覧に出すアイデアはありません。')
+      else ...[
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: Text(
-            ['$count件（新しい順）', if (waiting > 0) 'うち反映待ち$waiting件'].join(' · '),
+            '${ideas.length}件（新しい順）',
             key: const Key('records-count'),
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ),
-      );
-      children.add(
-        ideas
-            ? recordList(records.take(shown), badgeOf: ideaBadge)
-            : recentList(memos.take(shown)),
-      );
-    }
-    children.add(moreButton(count));
-    if (closed.isNotEmpty) children.addAll(closedIdeasSection(closed));
-    return children;
+        recordList(ideas.take(shown), badgeOf: ideaBadge),
+      ],
+      moreButton(ideas.length),
+      if (closed.isNotEmpty) ...closedIdeasSection(closed),
+    ];
   }
 
   /// アイデアの画面の末尾に置く、しまったアイデアの欄。ふだんは畳み、件数だけを示す。

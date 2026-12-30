@@ -27,7 +27,7 @@ class PendingMemoDialog extends StatelessWidget {
             ? 'Mac miniが受け取りました。原文の同期が終わると、記録として開けます。'
             : 'この端末に保存済みです。Mac miniが受け取ると、記録として開けます。'
       : status == null
-      ? 'この依頼は見当たりません。取り下げたか、片付けられた可能性があります。'
+      ? 'この依頼は見当たりません。取り消したか、片付けられた可能性があります。'
       : 'もう反映待ちではありません（${intakeStateLabel(status.state)}）。閉じて一覧から開き直してください。';
 
   @override
@@ -87,7 +87,7 @@ class PendingMemoDialog extends StatelessWidget {
               onPressed: controller.saving || controller.loading
                   ? null
                   : () => Navigator.pop(context, PendingMemoChoice.withdraw),
-              child: const Text('取り下げる'),
+              child: const Text('取り消す'),
             ),
           TextButton(
             onPressed: () => Navigator.pop(context),

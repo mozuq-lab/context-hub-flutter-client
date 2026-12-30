@@ -11,6 +11,7 @@ import 'package:context_hub_client/ui/app.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 
 const projectId = 'context-hub';
 const draftId = 'GDR-01M7AAAAAAAAAAAAAAAAAAAAAA';
@@ -334,10 +335,11 @@ void main() {
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
     // 初回は既読として記録し、新着を出さない。
-    expect(find.byKey(const Key('home-changes')), findsNothing);
+    await openPage(tester, 'projects');
+    expect(find.byKey(const Key('projects-changes')), findsNothing);
     final seen = jsonDecode(access.states['settings.json']!) as Map;
     expect(((seen['seen'] as Map).values.single as Map).keys, [projectId]);
-    expect(find.text('作業記録の下書き 1件'), findsOneWidget);
+    expect(find.textContaining('コミット履歴の下書き 1件'), findsOneWidget);
     // NOWが変わったVaultを読み直すと、変化のあったプロジェクトとして表示する。
     final project = HubRepository(fixture(files)).projects[projectId]!;
     final now = files[nowPath]!.replaceFirst(
@@ -348,13 +350,13 @@ void main() {
     access.current = VaultSnapshot({...files, nowPath: now});
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('home-changes')), findsOneWidget);
+    expect(find.byKey(const Key('projects-changes')), findsOneWidget);
     expect(find.byKey(const Key('project-changes-$projectId')), findsOneWidget);
     expect(find.text('新着1 · 外れた1'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('project-$projectId')).first);
+    await tester.tap(find.byKey(const Key('all-project-$projectId')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('project-changes')), findsOneWidget);
-    expect(find.textContaining('外れた（未解決）: 未解決: Discord実機接続'), findsOneWidget);
+    expect(find.textContaining('外れた（まだ決めていないこと）: Discord実機接続'), findsOneWidget);
     expect(find.byKey(const Key('new-entry')), findsOneWidget);
     // 開いた時点で既読にし、ホームの印は消える。
     final stored = jsonDecode(access.states['settings.json']!) as Map;

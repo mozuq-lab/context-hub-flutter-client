@@ -68,14 +68,14 @@ const projectMergeActions = ['merge', 'unmerge'];
 
 /// 本体のproject-statusと同じ状態。旧版の自由記述は進行中として扱う。
 const projectLifecycles = ['active', 'paused', 'done'];
-const projectLifecycleLabels = {'active': '進行中', 'paused': '休止', 'done': '完了'};
+const projectLifecycleLabels = {'active': '進行中', 'paused': '休み', 'done': '完了'};
 
 /// 本体と同じ、休止・完了にするときに添える締めのひとことの上限（STATUS_NOTE_CHARS・STATUS_NOTE_LINES）。
 /// 本体が対応しているか・上限は`intake-features.json`の`project_status_note`で確かめる（[IntakeFeatures.statusNoteLimits]）。
 const statusNoteChars = 300, statusNoteLines = 3;
 
 /// 締めのひとことの見出し。休止では再開するときの手がかり、完了ではどうなったか・次に活かすことを書く。
-const statusNoteLabels = {'paused': '再開するときの手がかり', 'done': '締めのひとこと'};
+const statusNoteLabels = {'paused': 'また始めるときの手がかり', 'done': '締めのひとこと'};
 
 /// 本体と同じ、休止したプロジェクトの再開を考える日を選べる範囲（PROJECT_RESUME_MAX_DAYS。決めた日の翌日から2年）。
 /// 本体が対応しているか・上限・候補の月数は`intake-features.json`の`project_resume`で確かめる（[IntakeFeatures.resumeLimits]）。
@@ -138,7 +138,7 @@ class HubProject {
     'proposals': [],
   };
   /// 本体の要約にいつも付く注意。画面では欄の見出しの下に小さく添える。
-  static const summaryWarning = 'AIの読み取り・自己報告を含む、未検証の要約です。';
+  static const summaryWarning = 'AIの読み取りと、AIの作業の記録をまとめたものです（未検証）。';
   final List<String> warnings = [summaryWarning], references = [];
 
   /// 本体が生成するプロジェクトの経緯（HISTORY.md）。古い本体や未生成ならnull。
@@ -249,20 +249,13 @@ class HubProject {
   /// 進行中として扱うか。統合済みのプロジェクトは、状態が進行中のままでも統合先に含めて扱うので数えない（本体と同じ）。
   bool get active => lifecycle == 'active' && mergeTarget == null;
 
-  /// 最終根拠からの経過日数。NOWが未生成なら不明。
-  int? daysSinceEvidence(DateTime now) {
-    final at = lastEvidenceAt;
-    if (at == null) return null;
-    final days = now.difference(at).inDays;
-    return days < 0 ? 0 : days;
-  }
+  /// 最終根拠からの経過日数（[daysAgo]）。NOWが未生成なら不明。
+  int? daysSinceEvidence(DateTime now) =>
+      lastEvidenceAt == null ? null : daysAgo(lastEvidenceAt!, now);
 
-  /// 定例の回を最後に完了してからの経過日数。完了が最終根拠より新しいときだけ（そうでなければnull）。
-  int? daysSinceRoutine(DateTime now) {
-    if (!routineActive) return null;
-    final days = now.difference(lastOccurrenceAt!).inDays;
-    return days < 0 ? 0 : days;
-  }
+  /// 定例の回を最後に完了してからの経過日数（[daysAgo]）。完了が最終根拠より新しいときだけ（そうでなければnull）。
+  int? daysSinceRoutine(DateTime now) =>
+      routineActive ? daysAgo(lastOccurrenceAt!, now) : null;
 
   /// 最後に動いてから[projectStaleDays]日を超えた進行中のプロジェクト。定例の回を完了していれば、新しいメモがなくても停滞としない。
   bool stale(DateTime now) =>
@@ -378,11 +371,11 @@ class NewProjectRequest {
           (maxChars: projectOutcomeChars, maxLines: projectOutcomeMaxLines);
       if (RegExp(r'[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]')
           .hasMatch(_rawOutcome)) {
-        return '望む結果に使えない文字が含まれています。';
+        return '「どうなったら終わりか」に使えない文字が含まれています。';
       }
       if (outcome.length > limits.maxChars ||
           outcome.split('\n').length > limits.maxLines) {
-        return '望む結果は${limits.maxChars}文字・${limits.maxLines}行までにしてください。';
+        return '「どうなったら終わりか」は${limits.maxChars}文字・${limits.maxLines}行までにしてください。';
       }
     }
     if (notDoing.isNotEmpty) {
@@ -455,9 +448,9 @@ class NewProjectRequest {
       }
     }
     for (final p in pending) {
-      if (p.projectId == projectId) return 'このプロジェクトは作成を依頼済みです。保存と反映を確認してください。';
+      if (p.projectId == projectId) return 'このプロジェクトは作成を依頼済みです。「反映待ち」で確かめてください。';
       if (wanted.contains(normalizeProjectName(p.title))) {
-        return '「${p.title}」は作成を依頼済みです。保存と反映を確認してください。';
+        return '「${p.title}」は作成を依頼済みです。「反映待ち」で確かめてください。';
       }
     }
     return null;

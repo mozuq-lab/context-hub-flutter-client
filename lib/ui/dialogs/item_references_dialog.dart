@@ -124,7 +124,7 @@ class _ItemReferencesDialogState extends State<ItemReferencesDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                widget.item.display,
+                widget.item.shown,
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 12),
@@ -173,7 +173,7 @@ class _ItemReferencesDialogState extends State<ItemReferencesDialog> {
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Text(
                     widget.shelf.isEmpty
-                        ? 'この置き場の資料棚は空です。記録の画面から資料にできます。'
+                        ? 'ここの資料棚は空です。記録の画面から資料にできます。'
                         : '資料棚の資料はすべて添えています。',
                     style: noteStyle(context),
                   ),
@@ -245,7 +245,7 @@ class _ItemReferencesDialogState extends State<ItemReferencesDialog> {
                 ),
               const SizedBox(height: 8),
               Text(
-                '取りかかるときに見る記録やURLを${widget.max}件まで添えられます。URLの中身は取得しません。現状（NOW）には件数だけが載り、名前とURLは載りません。Mac miniで処理されると反映されます。',
+                '取りかかるときに見る記録やURLを${widget.max}件まで添えられます。URLの中身は取得しません。AIに渡す文章には件数だけが載り、名前とURLは載りません。Mac miniで処理されると反映されます。',
                 style: noteStyle(context),
               ),
             ],

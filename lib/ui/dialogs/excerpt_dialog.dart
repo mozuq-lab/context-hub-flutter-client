@@ -178,7 +178,7 @@ class _ExcerptDialogState extends State<ExcerptDialog> {
               ),
               const SizedBox(height: 12),
               Text(
-                '抜き書きは元の記録の場所と一緒にプロジェクトの画面とREFERENCES.mdに並びます。元の記録は変わりません。AIの整理には使いません。',
+                '抜き書きは、元の記録の場所と一緒に、プロジェクトの画面に並びます。元の記録は変わりません。AIの読み取りには使いません。',
                 style: noteStyle(context),
               ),
             ],
@@ -263,7 +263,7 @@ Future<void> pickRecordExcerpt(
         context,
         result.saved
             ? '抜き書きの依頼を保存しました。Mac miniで処理されると反映されます。'
-            : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
       );
     }
   } catch (e) {
@@ -310,7 +310,7 @@ Future<void> removeExcerpt(
         context,
         result.saved
             ? '抜き書きを外す依頼を保存しました。Mac miniで処理されると反映されます。'
-            : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
+            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
       );
     }
   } catch (e) {

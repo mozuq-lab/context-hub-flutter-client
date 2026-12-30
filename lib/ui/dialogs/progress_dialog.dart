@@ -67,7 +67,7 @@ class _ProgressDialogState extends State<ProgressDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                item.display,
+                item.shown,
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 16),
@@ -81,7 +81,7 @@ class _ProgressDialogState extends State<ProgressDialog> {
                       '${note.text.trim().length}/${widget.noteMaxChars}',
                   labelText: 'どこまで進んだか（任意）',
                   hintText: '例: 見積もりの表は半分まで。残りは単価の確認',
-                  helperText: '次に手を付けるときの自分へのメモです。NOWの本文と、別のAIへ渡す資料には載りません。',
+                  helperText: '次に手を付けるときの自分へのメモです。AIに渡す文章には載りません。',
                   helperMaxLines: 3,
                   errorText: noteProblem,
                   suffixIcon: note.text.isEmpty
@@ -128,7 +128,7 @@ class _ProgressDialogState extends State<ProgressDialog> {
               ),
               const SizedBox(height: 12),
               Text(
-                '取りかかり中の項目は、ホームと「次の一手」の「取りかかり中」に並びます。終えたら「完了にする」、手を止めるなら「取りかかり中をやめる」を選んでください。',
+                '取りかかり中の項目は、「次の一手」の「取りかかり中」と「今日」の「続きから」に並びます。終えたら「完了にする」、手を止めるなら「取りかかり中をやめる」を選んでください。',
                 style: noteStyle(context),
               ),
             ],

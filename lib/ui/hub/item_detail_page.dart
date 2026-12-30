@@ -103,10 +103,10 @@ extension HubItemDetail on HubViewState {
     final dependents = repo.dependentsOf(scope, item);
     final state = item.excluded
         ? (scope == unassignedScope
-              ? '却下'
-              : '誤りとして外した${exclusionReasonLabels[item.exclusionReason] == null ? '' : '（${exclusionReasonText(item.exclusionReason, item.exclusionLine)}）'}')
+              ? 'やらないことにした'
+              : '外した${exclusionReasonLabels[item.exclusionReason] == null ? '' : '（${exclusionReasonText(item.exclusionReason, item.exclusionLine)}）'}')
         : item.resolved
-        ? (item.section == 'next' ? '完了' : '解決')
+        ? (item.section == 'next' ? '完了' : '決まった')
         : item.someday
         ? '「いつかやる」に置いている'
         : item.delegated
@@ -114,7 +114,7 @@ extension HubItemDetail on HubViewState {
         : item.promised
         ? '頼まれたこと'
         : item.waiting
-        ? '連絡待ち'
+        ? '返事待ち'
         : item.progressing
         ? '取りかかり中'
         : '残っている';
@@ -199,9 +199,9 @@ extension HubItemDetail on HubViewState {
             children: [
               pageTitle(
                 context,
-                item.display,
+                item.shown,
                 label:
-                    '${scopeTitle(scope)} · ${item.section == 'next' ? '次の一手' : '未解決'} · $state',
+                    '${scopeTitle(scope)} · ${item.section == 'next' ? '次の一手' : 'まだ決めていないこと'} · $state',
               ),
               if (now == null)
                 const Padding(
@@ -225,8 +225,8 @@ extension HubItemDetail on HubViewState {
               Text(
                 item.action
                     ? item.fromText == null
-                          ? '本人が次の一手として足した行動です。'
-                          : '「${clip(item.fromText!, 80)}」を引き継いだ行動です（AIが読み取った行をやることに確定したか、別の置き場から移したもの）。'
+                          ? '自分で次の一手に足した項目です。'
+                          : '「${clip(item.fromText!, 80)}」を引き継いだ項目です（AIの候補をやることにしたか、ほかの場所から移したもの）。'
                     : 'AIがメモから読み取った項目です。',
                 key: const Key('detail-origin-kind'),
                 style: noteStyle(context),
@@ -264,7 +264,7 @@ extension HubItemDetail on HubViewState {
                   context,
                   '取りかかるときに見る資料',
                   key: const Key('detail-references'),
-                  note: '本人が添えた記録とURLです。URLは押したときだけ外部のブラウザーで開きます。',
+                  note: '自分で添えた記録とURLです。URLは押したときだけ外部のブラウザーで開きます。',
                 ),
                 if (item.references.isEmpty)
                   Text('まだ添えていません。', style: noteStyle(context)),
@@ -293,7 +293,7 @@ extension HubItemDetail on HubViewState {
               sectionTitle(
                 context,
                 '付いている印',
-                note: '本人が付けた印です。変えると、Mac miniで処理されてから反映されます。',
+                note: '自分で付けた印です。変えると、Mac miniで処理されてから反映されます。',
               ),
               mark(
                 'schedule',
@@ -374,7 +374,7 @@ extension HubItemDetail on HubViewState {
               ),
               mark(
                 'wait',
-                '連絡待ち',
+                '返事待ち',
                 item.waiting ? waitingLabel(item, today) : null,
                 ops: const [ItemOp.wait, ItemOp.unwait],
               ),
@@ -474,7 +474,7 @@ extension HubItemDetail on HubViewState {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Text(
-                      '${d.item.display}（${scopeTitle(d.scope)}）',
+                      '${d.item.shown}（${scopeTitle(d.scope)}）',
                       style: theme.textTheme.bodyMedium,
                     ),
                   ),
@@ -482,7 +482,7 @@ extension HubItemDetail on HubViewState {
               sectionTitle(
                 context,
                 'これまでの動き',
-                note: '本人が付けた印と報告の記録を古い順に並べています。「引き継いだ記録」は、統合する前のプロジェクトや、行動にする前・移す前・文面を直す前の行に付けた記録です。',
+                note: '自分で付けた印と報告の記録を、古い順に並べています。「引き継いだ記録」は、統合する前のプロジェクトや、やることにする前・移す前・文面を直す前の行に付けた記録です。',
               ),
               if (timeline.isEmpty)
                 Text('まだ記録はありません。', style: noteStyle(context))

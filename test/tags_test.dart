@@ -10,6 +10,7 @@ import 'package:context_hub_client/core/tags.dart';
 import 'package:context_hub_client/ui/app.dart';
 
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 
 const tagsPath = '90_system/tags.json';
@@ -208,8 +209,7 @@ void main() {
 
   testWidgets('検索画面のタグと記録のタグから、タグで絞り込んだ検索を開く', (tester) async {
     await openSample(tester);
-    await tester.tap(find.byKey(const Key('nav-search')).first);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'search');
     expect(find.byKey(const Key('search-tags')), findsOneWidget);
     await tester.tap(find.byKey(const Key('search-tag-仕事/会議')));
     await tester.pumpAndSettle();
@@ -291,8 +291,7 @@ void main() {
 
   testWidgets('保存の途中で記録のタグを押しても、タグを残さない', (tester) async {
     final c = await openSample(tester);
-    await tester.tap(find.byKey(const Key('nav-search')).first);
-    await tester.pumpAndSettle();
+    await openPage(tester, 'search');
     await tester.tap(find.byKey(const Key('search-tag-仕事/会議')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('search-result')).first);

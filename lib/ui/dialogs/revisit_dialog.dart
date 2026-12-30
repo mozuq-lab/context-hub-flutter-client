@@ -7,6 +7,7 @@ import '../../core/repository.dart';
 import '../notice.dart';
 import '../parts.dart';
 import '../save_checks.dart';
+import '../undo.dart';
 
 /// 記録の「また読む日」と、任意のひとことを入力する。結果の`note`がnullならひとことなし。
 /// [current]は今付いている予約（なければnull。付け直すときは日とひとことを引き継ぐ）。
@@ -134,7 +135,7 @@ class _RevisitDialogState extends State<RevisitDialog> {
               ),
               const SizedBox(height: 12),
               Text(
-                'その日になると、ホームの「今日読み返す」に出ます。「読んだ」を押すか日を進めるまで残ります。',
+                'その日になると、「確認」に出ます。「読んだ」を押すか日を進めるまで残ります。',
                 style: noteStyle(context),
               ),
             ],
@@ -199,7 +200,7 @@ Future<void> pickRecordRevisit(
   );
 }
 
-/// 「また読む日」の依頼を保存し、結果を知らせる。[on]がnullなら外す（[reason]は`read`か`cancelled`）。
+/// 「また読む日」の依頼を保存し、結果を「取り消す」と一緒に知らせる。[on]がnullなら外す（[reason]は`read`か`cancelled`）。
 Future<void> sendRecordRevisit(
   BuildContext context,
   HubController c,
@@ -217,10 +218,7 @@ Future<void> sendRecordRevisit(
       reason: reason,
     );
     if (context.mounted) {
-      notice(
-        context,
-        result.saved ? saved : '保存結果を確認できません。保存と反映から同じ操作を確認してください。',
-      );
+      requestNotice(context, c, result, saved);
     }
   } catch (e) {
     if (context.mounted) notice(context, HubController.message(e));

@@ -271,9 +271,13 @@ class NowItemRef {
   bool get excluded => resolutionId != null && exclusionReason != null;
   bool get scheduled => due != null || reviewAfter != null;
 
-  /// 本体のNOWの行と同じ表示文（views.tsのplainと同じ置換）。
+  /// 本体のNOWの行と同じ表示文（views.tsのplainと同じ置換）。NOWの本文と照らし合わせるときと、ウィジェットに渡すときに使う。
   String get display =>
       '$label${text.replaceAll(RegExp(r'[\r\n]+'), ' ').replaceAll('<!--', '&lt;!--')}';
+
+  /// 画面に出す文。区分の語（「本人が追加: 」など）を付けず、強調やリンクの印と改行を除いた1行。
+  String get shown =>
+      plainInline(text.replaceAll(RegExp(r'[\r\n]+'), ' '));
 }
 
 /// 本体のitem-effortsと同じ、本人が付ける手間の目安。quick: 15分ほど / hour: 1時間ほど / half-day: 半日以上。
@@ -386,11 +390,18 @@ class ItemNotes {
   String get label => 'メモ$count件（最後は$on）';
 }
 
+/// 作業したAIの名前の見せ方。道具が名乗る名前（`claude-code`など）は、ふだんの書き方に直す。
+String agentLabel(String name) => switch (name.trim().toLowerCase()) {
+  'claude-code' || 'claude code' => 'Claude Code',
+  'codex' => 'Codex',
+  _ => name,
+};
+
 /// 作業したAIの名指しの表示（「作業したAI（Claude Code）が2026-12-10に「進めた」と添えた」）。名指しがなければnull。
 String? workedLabel(NowItemRef item) {
   final w = item.worked;
   if (w == null || item.resolved) return null;
-  return '作業したAI${w.tool == null ? '' : '（${w.tool}）'}が${w.on}に「${w.stateLabel}」と添えた';
+  return '作業したAI${w.tool == null ? '' : '（${agentLabel(w.tool!)}）'}が${w.on}に「${w.stateLabel}」と添えた';
 }
 
 /// 取りかかり中の項目が最後に動いた日（本体のprogressMoved・progressTouchedと同じ）:
@@ -674,12 +685,16 @@ int waitingDays(String since, String today) {
   return days < 0 ? 0 : days;
 }
 
+/// [at]が何日前か。画面に出す日数は、日本時間の暦日で数える（きのうの夜のことは、けさでも1日前）。先の日時なら0。
+int daysAgo(DateTime at, DateTime now) =>
+    waitingDays(hubToday(at), hubToday(now));
+
 /// 連絡待ちの行の下に示す表示（相手と、頼んでからの日数）。相手の名前を含むので、アプリの画面の中だけで使う
 /// （ホーム画面のウィジェットと通知には出さない）。印のない項目では空文字。
 String waitingLabel(NowItemRef item, String today) => !item.waiting
     ? ''
     : [
-        '連絡待ち',
+        '返事待ち',
         if (item.waitingWho case final who?) '相手: $who',
         '頼んでから${waitingDays(item.waitingSince!, today)}日',
       ].join('・');

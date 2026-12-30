@@ -52,7 +52,7 @@ extension HubDays on HubViewState {
   List<Widget> _daysTitle() => [
     title(
       '日付から振り返る',
-      '${daySpan == DaySpan.day || !repo.intakeFeatures.periods ? 'その日に書いたメモ・完了した項目・片付けた定例の回・締めのひとことを、記録から集めて示します。' : '終えたプロジェクト・越えた節目・決めたこと・片付けた項目などを、プロジェクトをまたいで記録から集めて示します。'}出来事の日付で記録したメモは、その日に数えます。\n読み込み: ${timeLabel(repo.snapshot.loadedAt)}',
+      '${daySpan == DaySpan.day || !repo.intakeFeatures.periods ? 'その日に書いたメモ・完了した項目・片付けた繰り返しの回・締めのひとことを、記録から集めて示します。' : '終えたプロジェクト・越えた節目・決めたこと・片付けたことなどを、プロジェクトをまたいで記録から集めて示します。'}出来事の日付で記録したメモは、その日に数えます。\n読み込み: ${timeLabel(repo.snapshot.loadedAt)}',
     ),
     if (repo.intakeFeatures.periods)
       Padding(
@@ -291,7 +291,7 @@ extension HubDays on HubViewState {
                   ),
                   subtitle: close.note == null
                       ? null
-                      : Text('明日へのひとこと: ${close.note}'),
+                      : Text('「明日の自分へ」: ${close.note}'),
                 ),
               if (view.weeklyReview)
                 const ListTile(
@@ -305,7 +305,7 @@ extension HubDays on HubViewState {
         const SizedBox(height: 12),
       ],
       if (view.done.isNotEmpty) ...[
-        sectionHeading('完了・解決にした項目（${view.done.length}件）'),
+        sectionHeading('片付けたこと（${view.done.length}件）'),
         Card(
           child: Column(
             children: [
@@ -315,7 +315,7 @@ extension HubDays on HubViewState {
                   leading: const Icon(Icons.check_circle_outline),
                   title: Text(clip(d.text, 200)),
                   subtitle: Text(
-                    '${d.place} · ${d.section == 'next' ? '完了' : '解決'} · ${_time(d.at)}',
+                    '${d.place} · ${d.section == 'next' ? '完了' : '決まった'} · ${_time(d.at)}',
                   ),
                   // 項目一覧から外れた項目（完了の後でメモを訂正したなど）は、詳細を開けない。
                   onTap: d.item == null
@@ -329,7 +329,7 @@ extension HubDays on HubViewState {
       ],
       if (view.routines.isNotEmpty) ...[
         sectionHeading(
-          '片付けた定例の回（${view.routines.length}件）',
+          '片付けた繰り返しの回（${view.routines.length}件）',
           note: 'アプリでは、完了と見送りを分けずに示します。',
         ),
         Card(
@@ -351,7 +351,7 @@ extension HubDays on HubViewState {
         const SizedBox(height: 12),
       ],
       if (view.inputs.isNotEmpty) ...[
-        sectionHeading('書いたメモ・作業要約・行動（${view.inputs.length}件）'),
+        sectionHeading('書いたメモ・AIの作業の記録・足したやること（${view.inputs.length}件）'),
         Card(
           child: Column(
             children: [

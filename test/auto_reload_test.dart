@@ -9,6 +9,8 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'nav_helpers.dart';
+import 'package:context_hub_client/core/reflection.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 
@@ -116,6 +118,42 @@ void main() {
     expect(c.error, isNull);
   });
 
+  test('記録が変わらなくても、日付や反映の遅れで表示が変わるときだけ、描き直すように知らせる', () async {
+    const review = '90_system/review/index.json';
+    final access = CountingAccess(), files = fixtureFiles();
+    // Mac miniの最後の反映から3時間を超えると、「最後の反映」を出す。その少し手前から始める。
+    final last = DateTime.now().toUtc().subtract(
+      Reflection.quietAfter - const Duration(seconds: 1),
+    );
+    access.current = fixture({
+      ...files,
+      review: jsonEncode({
+        'schema_version': 1,
+        'policies': const <Object>[],
+        'projects': const <Object>[],
+        ...?(files[review] == null
+            ? null
+            : jsonDecode(files[review]!) as Map<String, dynamic>),
+        'generated_at': last.toIso8601String(),
+      }),
+    });
+    final c = HubController(access, sampleLoader: () async => files);
+    addTearDown(c.dispose);
+    await c.activate(const VaultLocation('vault', '見本のVault'));
+    expect(c.reflection.last, isNotNull);
+    expect(c.reflection.quiet, isFalse);
+    var told = 0;
+    c.addListener(() => told++);
+    expect(await c.refreshQuietly(), isFalse);
+    expect(told, 0);
+    await Future<void>.delayed(const Duration(milliseconds: 1100));
+    expect(await c.refreshQuietly(), isFalse);
+    expect(c.reflection.quiet, isTrue);
+    expect(told, 1);
+    expect(await c.refreshQuietly(), isFalse);
+    expect(told, 1);
+  });
+
   test('自動の読込は重ねて始めず、読んでいる間に確認の読み直しで新しくなった表示を古い内容で戻さない', () async {
     final access = HeldRefreshAccess();
     final files = fixtureFiles();
@@ -220,7 +258,7 @@ void main() {
     expect(c.hasCaptureNotices, isFalse);
   });
 
-  test('知らせの文は件数と段階をまとめ、受け付けられなかったものがあれば保存と反映へ案内する', () {
+  test('知らせの文は件数と段階をまとめ、受け付けられなかったものがあれば「確認」へ案内する', () {
     expect(
       captureNoticeText(const [
         CaptureNotice('a', CaptureStage.organized),
@@ -233,8 +271,20 @@ void main() {
         CaptureNotice('a', CaptureStage.organized),
         CaptureNotice('b', CaptureStage.failed),
       ]),
-      (text: 'メモをAIが読み取りました。メモの受け取りかAIの読み取りがうまくいきませんでした', page: 'intake'),
+      (text: 'メモをAIが読み取りました。メモの受け取りかAIの読み取りがうまくいきませんでした', page: 'review'),
     );
+    // 同期が競合したものは「確認」に出ないので、理由を読める一覧へ案内する。失敗もあれば、手当てのできるほうを先に見せる。
+    for (final (stages, page) in [
+      ([CaptureStage.conflict], 'intake'),
+      ([CaptureStage.organized, CaptureStage.conflict], 'intake'),
+      ([CaptureStage.failed, CaptureStage.conflict], 'review'),
+    ]) {
+      final said = captureNoticeText([
+        for (final (i, s) in stages.indexed) CaptureNotice('$i', s),
+      ]);
+      expect(said.page, page, reason: '$stages');
+      expect(said.text, endsWith('メモの同期が競合しています'), reason: '$stages');
+    }
     final repo = HubRepository(fixture());
     expect(captureStage(repo, 'REQ-unknown'), CaptureStage.saved);
   });
@@ -287,9 +337,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(c.repository!.inputRecord(newInput) != null, isTrue);
     expect(find.text('メモをAIが読み取りました'), findsOneWidget);
-    await tester.tap(find.text('最近のメモ').last);
+    await tester.tap(find.widgetWithText(SnackBarAction, '記録'));
     await tester.pumpAndSettle();
-    expect(find.text('雑な思いつきも、作業の記録も、そのまま残せます。'), findsOneWidget);
+    expect(topTitle(tester), '記録');
+    expect(find.byKey(const Key('records-memos')), findsOneWidget);
   });
 
   /// サンプルを開いた画面を出し、ウインドウを閉じた（隠れた）状態にして、読込の回数を返す。
