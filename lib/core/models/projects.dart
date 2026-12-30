@@ -250,6 +250,10 @@ class HubProject {
       status == 'paused' || status == 'done' ? status : 'active';
   String get lifecycleLabel => projectLifecycleLabels[lifecycle]!;
 
+  /// [lifecycleLabel]に、定義へ手で書かれた知らない状態の名前を添えたもの（知らない状態は、進行中として扱う）。
+  String get writtenStatusLabel =>
+      lifecycle == status ? lifecycleLabel : '$lifecycleLabel（$status）';
+
   /// 進行中として扱うか。統合済みのプロジェクトは、状態が進行中のままでも統合先に含めて扱うので数えない（本体と同じ）。
   bool get active => lifecycle == 'active' && mergeTarget == null;
 

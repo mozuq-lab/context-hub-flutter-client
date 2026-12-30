@@ -1217,8 +1217,8 @@ void main() {
       expect(at('stall-next-garden'), findsNothing);
       await press(t, at('stall-open-garden'));
       await settleRows(t);
-      expect(find.text('プロジェクト · 進行中'), findsOneWidget);
-      expect(find.text('庭の手入れ'), findsWidgets);
+      expect(topTitle(t), 'プロジェクト');
+      expect(t.widget<PhraseText>(at('project-title')).data, '庭の手入れ');
     });
 
     testWidgets('「次の一手を見る」は、そのプロジェクトの行を見せる', (t) async {

@@ -353,7 +353,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('projects-changes')), findsOneWidget);
     expect(find.byKey(const Key('project-changes-$projectId')), findsOneWidget);
-    expect(find.text('新着1 · 外れた1'), findsOneWidget);
+    expect(find.text('新しい項目 1件・外れた項目 1件'), findsOneWidget);
     await tester.tap(find.byKey(const Key('all-project-$projectId')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('project-changes')), findsOneWidget);

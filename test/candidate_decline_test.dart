@@ -1597,24 +1597,30 @@ void main() {
       );
       await tapShown(tester, at('project-context-hub'));
       await settleRows(tester);
-      final drop = at('drop-candidate-${seedTag(_seeds, 3)}');
-      await press(tester, drop);
+      final tag = seedTag(_seeds, 3);
+      await press(tester, find.text(_seeds[3].text));
+      await press(tester, at('pane-drop'));
       await settleRows(tester);
       expect(access.sent.single.meta['operation'], 'candidate-decline');
-      expect(drop, findsNothing);
-      expect(find.text('「やらない」にしました（反映待ち）'), findsOne);
+      // 反映を待たずに候補から外す。外したことには、反映されてから載る。
+      expect(find.text(_seeds[3].text), findsNothing);
       expect(at('excluded-items'), findsNothing);
 
       mini.take();
       await _reload(tester, c);
+      await press(tester, at('excluded-items'));
+      final closed = at('closed-$tag');
       expect(
-        find.textContaining('やることの候補: ${_seeds[3].text}\n理由: やらない（'),
+        find.descendant(of: closed, matching: find.text(_seeds[3].text)),
         findsOne,
       );
-      await press(tester, at('reopen-${seedTag(_seeds, 3)}'));
+      await press(tester, at('reopen-$tag'));
       await settleRows(tester);
       expect(access.sent.last.meta['action'], 'restore');
-      expect(find.text('元に戻しています'), findsOne);
+      expect(
+        find.descendant(of: closed, matching: find.text('元に戻しています')),
+        findsOne,
+      );
       expect(tester.takeException(), isNull);
     });
 

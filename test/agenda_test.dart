@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/intake_features.dart';
@@ -267,24 +266,26 @@ void main() {
     });
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.byKey(Key('agenda-pending-$short')), findsOneWidget);
     await openMore(tester, short);
+    expect(find.text('次に話すことは、まだ反映されていません。'), findsOneWidget);
     expect(find.byKey(Key('agenda-$short')), findsNothing);
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
-    expect(find.byType(PopupMenuItem<VoidCallback>), findsNothing);
 
-    // 反映後は行に相手が出て、押すと人の画面へ移る。人の画面の先頭に「次に話すこと」がまとまる。
+    // 反映後は右の欄に相手が出て、押すと人の画面へ移る。人の画面の先頭に「次に話すこと」がまとまる。
     final applied = withAgenda(files, 0);
     access.current = fixture(applied);
     access.requests.clear();
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.text('次に話すこと: 田中さん'), findsOneWidget);
-    await tester.ensureVisible(find.byKey(Key('agenda-label-$short')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(Key('agenda-label-$short')));
-    await tester.pumpAndSettle();
+    final about = find.byKey(Key('agenda-label-$short'));
+    expect(
+      find.descendant(of: about, matching: find.text('次に話すこと')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: about, matching: find.text('田中さん')),
+      findsOneWidget,
+    );
+    await tapShown(tester, about);
     expect(find.byKey(const Key('person-agenda')), findsOneWidget);
     expect(find.byKey(Key('person-agenda-$short')), findsOneWidget);
     await tester.tap(find.byKey(Key('person-agenda-done-$short')));

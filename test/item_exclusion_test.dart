@@ -12,6 +12,7 @@ import 'recurring_ask_preferences_test.dart' show openMore;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 
 const ideaInput = 'IN-01M2DSFVQMH65989604KSVE1PV';
 const resA = 'RES-01M9AAAAAAAAAAAAAAAAAAAAAA';
@@ -685,11 +686,16 @@ void main() {
     );
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.text('外したこと'), findsOneWidget);
-    expect(find.textContaining('理由: 読み違い（まだ決めていない）'), findsOneWidget);
     expect(find.text('片付けたこと'), findsNothing);
-    await tester.tap(find.byKey(Key('reopen-$short')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('excluded-items')));
+    expect(
+      find.descendant(
+        of: find.byKey(Key('closed-$short')),
+        matching: find.textContaining('読み違い（まだ決めていない）'),
+      ),
+      findsOneWidget,
+    );
+    await tapShown(tester, find.byKey(Key('reopen-$short')));
     // 読み違いで外した項目は、読み直しが元に戻ると伝える（プロジェクトとの関連は変えていないので触れない）。
     expect(find.textContaining('メモの読み直しも元に戻ります'), findsOneWidget);
     expect(find.textContaining('関連の変更'), findsNothing);
@@ -711,8 +717,7 @@ void main() {
     );
     await c.reload();
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(Key('reopen-$short')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(Key('reopen-$short')));
     expect(find.byKey(const Key('undo-reopen')), findsNothing);
     expect(
       parseMarkdown(access.requests.values.single).meta['action'],

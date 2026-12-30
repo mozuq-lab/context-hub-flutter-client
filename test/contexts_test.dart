@@ -388,11 +388,9 @@ void main() {
     });
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.text('札を依頼済み（反映待ち）'), findsOneWidget);
     await openMore(tester, short);
+    expect(find.text('場所・道具の札は、まだ反映されていません。'), findsOneWidget);
     expect(find.byKey(Key('contexts-$short')), findsNothing);
-    await tester.tapAt(const Offset(5, 5));
-    await tester.pumpAndSettle();
 
     // 「次の一手」画面で、札の付いた項目だけに絞り込める。語彙にない札も選択肢に出る。
     final reflected = withContexts(files, 0, ['家', '図書館']);

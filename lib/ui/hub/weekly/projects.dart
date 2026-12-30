@@ -106,12 +106,16 @@ extension HubWeeklyProjects on HubViewState {
       );
       body.add(
         Text(
-          '期間が終わった目標は「…」から達成・持ち越す・やめるを選びます。結んだプロジェクトがすべて完了した目標は、達成にするかを決めます。結んだプロジェクトがどれも${repo.intakeFeatures.goalLimits?.quietDays ?? goalQuietDays}日動いていない目標は、続けるか、結ぶプロジェクトを見直してください。',
+          '期間が終わった目標は「閉じる・持ち越す」から達成・持ち越す・やめるを選びます。結んだプロジェクトがすべて完了した目標は、達成にするかを決めます。結んだプロジェクトがどれも${repo.intakeFeatures.goalLimits?.quietDays ?? goalQuietDays}日動いていない目標は、続けるか、結ぶプロジェクトを見直してください。',
           style: const TextStyle(fontSize: 12),
         ),
       );
       body.add(const SizedBox(height: 8));
-      body.add(weeklyCard([for (final s in goals) goalTile(s)]));
+      body.add(
+        weeklyCard([
+          for (final (i, s) in goals.indexed) goalTile(s, first: i == 0),
+        ]),
+      );
     }
     if (empty.isNotEmpty) {
       body.add(

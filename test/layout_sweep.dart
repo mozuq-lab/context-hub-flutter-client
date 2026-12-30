@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:context_hub_client/ai/claude_client.dart';
+import 'package:context_hub_client/ai/guided_services.dart';
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/confirm_list.dart';
 import 'package:context_hub_client/core/intake_features.dart'
@@ -17,9 +19,11 @@ import 'package:context_hub_client/ui/hub/hub_view.dart';
 import 'package:context_hub_client/ui/hub/item_action_list.dart';
 import 'package:context_hub_client/ui/hub/next_pane.dart';
 import 'package:context_hub_client/ui/hub/next_row.dart';
+import 'package:context_hub_client/ui/look/buttons.dart';
 import 'package:context_hub_client/ui/look/look.dart';
 import 'package:context_hub_client/ui/look/row.dart';
 
+import 'guided_test.dart' show MemorySecrets;
 import 'nav_helpers.dart';
 import 'next_access.dart' show SeedAccess;
 
@@ -76,7 +80,12 @@ class LayoutSweep {
     );
     tester.view.devicePixelRatio = 1;
     tester.platformDispatcher.textScaleFactorTestValue = at.scale;
-    c = HubController(access, sampleLoader: () async => access.files);
+    c = HubController(
+      access,
+      sampleLoader: () async => access.files,
+      // 「AIと考える」は、鍵の置き場を読み終えるまで中身を出さない。
+      guided: GuidedServices(model: ClaudeClient(), secrets: MemorySecrets()),
+    );
     addTearDown(() {
       c.dispose();
       tester.view.resetPhysicalSize();
@@ -224,8 +233,11 @@ class LayoutSweep {
   HubViewState get _hub => tester.state<HubViewState>(find.byType(HubView));
   bool get _wide => at.width >= hubWideWindow;
 
-  NavigatorState get _navigator =>
-      Navigator.of(tester.element(find.byType(HubShell)), rootNavigator: true);
+  /// 画面全体に開いた画面（「AIと考える」など）の下でも見つける。
+  NavigatorState get _navigator => Navigator.of(
+    tester.element(find.byType(HubShell, skipOffstage: false)),
+    rootNavigator: true,
+  );
 
   /// 画面に重ねて開いたもの（ダイアログ・操作の一覧）をすべて閉じる。
   Future<void> closeAll() async {
@@ -246,23 +258,37 @@ class LayoutSweep {
     await closeAll();
   }
 
-  /// プロジェクトの「…」から開くダイアログを、操作の種類ごとに1回ずつ開いて下まで送る。画面が開いた操作の名前を返す。
+  /// プロジェクトの「…」（このプロジェクトについて）を開いて下まで送り、そこから開くダイアログを、操作の種類ごとに1回ずつ開いて
+  /// 下まで送る。画面が開いた操作の名前を返す。
   Future<Set<String>> projectDialogs() async {
     final tried = <String>{}, opened = <String>{};
-    for (final id in c.repository!.projects.keys) {
+    // 「このプロジェクトについて」の行（右の欄か、下から出る面に並ぶ）。
+    final lines = find.byWidgetPredicate(
+      (w) =>
+          w is HubLine &&
+          w.onPressed != null &&
+          w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('project-'),
+    );
+    Future<bool> about(String id) async {
       await page('project:$id', 'プロジェクト');
-      final menu = find.byKey(const Key('project-more'));
-      if (!await shows(menu)) continue;
-      final items = tester
-          .widget<PopupMenuButton<VoidCallback>>(menu)
-          .itemBuilder(tester.element(menu))
-          .whereType<PopupMenuItem<VoidCallback>>()
-          .where((item) => item.enabled);
-      for (final item in items) {
-        final name = (item.key! as ValueKey<String>).value;
-        if (!tried.add(name)) continue;
+      final more = find.byKey(const Key('project-more'));
+      if (!await shows(more)) return false;
+      return press(more, 'プロジェクトの「…」（$id）');
+    }
+
+    for (final id in c.repository!.projects.keys) {
+      if (!await about(id)) continue;
+      await scrollThrough();
+      final names = {
+        for (final line in tester.widgetList<HubLine>(lines))
+          (line.key! as ValueKey<String>).value,
+      };
+      await closeAll();
+      for (final name in names) {
+        if (!tried.add(name) || !await about(id)) continue;
         _where = 'プロジェクトの「…」の「$name」';
-        item.value!();
+        tester.widget<HubLine>(find.byKey(Key(name))).onPressed!();
         await _settle();
         if (!_navigator.canPop()) continue;
         opened.add(name);

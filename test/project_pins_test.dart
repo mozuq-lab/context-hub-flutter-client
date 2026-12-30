@@ -326,18 +326,24 @@ void main() {
     double top(String key) => tester.getTopLeft(find.byKey(Key(key)).last).dy;
 
     expect(find.byKey(const Key('all-projects-pinned')), findsNothing);
-    expect(top('pin-context-hub'), lessThan(top('pin-old-plan')));
-    // 休止中のプロジェクトをピン留めすると、進行中より前に出る。
-    await tester.tap(find.byKey(const Key('pin-old-plan')));
-    await tester.pumpAndSettle();
+    expect(
+      top('all-project-context-hub'),
+      lessThan(top('all-project-old-plan')),
+    );
+    // 休んでいるプロジェクトをピン留めすると、進行中より前に出る。
+    await tapShown(tester, find.byKey(const Key('reorder-pins')));
+    await tapShown(tester, find.byKey(const Key('pin-add-old-plan')));
+    expect(find.byKey(const Key('pin-rest-old-plan')), findsNothing);
+    await tapShown(tester, find.byKey(const Key('pin-order-close')));
     expect(find.byKey(const Key('all-projects-pinned')), findsOneWidget);
-    expect(top('pin-old-plan'), lessThan(top('pin-context-hub')));
-    await tester.tap(find.byKey(const Key('pin-context-hub')));
-    await tester.pumpAndSettle();
+    expect(
+      top('all-project-old-plan'),
+      lessThan(top('all-project-context-hub')),
+    );
+    await tapShown(tester, find.byKey(const Key('reorder-pins')));
+    await tapShown(tester, find.byKey(const Key('pin-add-context-hub')));
     expect(c.pinnedProjectIds, ['old-plan', 'context-hub']);
-    // 並び替えの画面で前へ動かす。休止中であることも示す。
-    await tester.tap(find.byKey(const Key('reorder-pins')));
-    await tester.pumpAndSettle();
+    // 同じ画面で前へ動かす。休んでいることも示す。
     expect(find.textContaining('（「次の一手」には出ません）'), findsOneWidget);
     expect(
       tester
@@ -354,7 +360,10 @@ void main() {
     await tester.tap(find.byKey(const Key('pin-order-close')));
     await tester.pumpAndSettle();
     expect(c.pinnedProjectIds, ['context-hub']);
-    expect(top('pin-context-hub'), lessThan(top('pin-side-app')));
+    expect(
+      top('all-project-context-hub'),
+      lessThan(top('all-project-side-app')),
+    );
     // 「次の一手」でも先に出す。しばらく動きがなくても、ピン留めしたものは「止まっているプロジェクト」に畳まない。
     await openPage(tester, 'next');
     expect(

@@ -2,37 +2,44 @@ import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
 import '../../core/models.dart';
-import '../../core/next_list.dart' show nextMarked;
+import '../../core/next_list.dart';
 import '../../core/repository.dart';
+import '../../core/today_view.dart';
 import '../dialogs/pin_order_dialog.dart';
 import '../dialogs/project_create_dialog.dart';
-import '../labels.dart';
+import '../look/buttons.dart';
+import '../look/icons.dart';
 import '../look/look.dart';
-import '../parts.dart';
+import '../look/marks.dart';
+import '../look/phrase_text.dart';
+import '../look/row.dart';
+import '../look/tap.dart';
 import 'columns.dart';
 import 'goal_section.dart';
 import 'hub_view.dart';
-import 'next_add.dart';
 import 'next_pane.dart';
-import 'next_row.dart';
 import 'screen_head.dart';
 
 /// 「プロジェクト」の画面。すべてのプロジェクトの一覧と、期間のある目標。
 ///
-/// 並びは、領域を付けていれば本人の語彙の順に領域ごと（本体のHOMEと同じ）、付けていなければ、ピン留め・進行中・休んでいるもの。
-/// 統合済みは最後にまとめる（統合の取り消しは、それぞれの画面から）。
+/// 1件には、名前と最後に動いた日、いちばん新しく書いてあること（「今日」の「続きから」と同じ選び方）、次の一手の件数を出す。
+/// 並びは、領域を付けていれば本人の語彙の順に領域ごと（本体のHOMEと同じ）、付けていなければ、ピン留め・進行中・止まっているもの・
+/// 休んでいるもの。統合済みは最後に畳む（統合の取り消しは、それぞれの画面から）。
 extension HubProjects on HubViewState {
+  static const _merged = 'all-projects-merged';
+
   Widget projectsScreen(List<Widget> notices) {
     final look = HubLook.of(context), today = hubToday();
-    List<Widget> goals({required bool pane}) => [
-      for (final part in goalList(pane: pane)) nextInset(part),
-    ];
     return columns(
       at: 'projects',
       rows: const [],
       notices: notices,
       middle: (frame) {
-        final aims = frame.wide ? const <Widget>[] : goals(pane: false);
+        final aims = frame.wide ? const <Widget>[] : goalList(pane: false),
+                // 目標を置いていなければ、入口だけなので、いちばん下に回す。
+                placed =
+                repo.goals?.goals.isNotEmpty ?? false,
+            part = aims.isEmpty ? null : screenPart('goals', aims);
         return [
           nextInset(
             screenHead(
@@ -40,8 +47,9 @@ extension HubProjects on HubViewState {
               count: '${repo.projects.values.where((p) => !p.merged).length}件',
             ),
           ),
-          if (aims.isNotEmpty) screenPart('goals', aims, gap: 20),
-          for (final part in _projectParts()) nextInset(part),
+          if (placed) ?part,
+          ..._projectParts(frame),
+          if (!placed) ?part,
         ];
       },
       side: ({required roomy}) => sidePane(
@@ -52,24 +60,25 @@ extension HubProjects on HubViewState {
         idle: () => nextStack([
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: goals(pane: true),
+            children: goalList(pane: true),
           ),
-          nextInset(
-            Text(
-              // 窓の幅が狭いときは、左の並びにプロジェクトの名前を出さない。
-              'ピン留めしたプロジェクトは、${roomy ? 'この一覧と左の並び' : 'この一覧'}の先頭に並びます'
-              '${c.preferenceSyncEnabled ? '。好みをそろえている、ほかの端末でも同じです。' : '（この端末だけの並びです）。'}',
-              style: look.noteStyle,
+          if (repo.pinnedProjects.isNotEmpty)
+            nextInset(
+              PhraseText(
+                // 窓の幅が狭いときは、左の並びにプロジェクトの名前を出さない。
+                'ピン留めしたプロジェクトは、${roomy ? 'この一覧と左の並び' : 'この一覧'}の先頭に並びます'
+                '${c.preferenceSyncEnabled ? '。好みをそろえている、ほかの端末でも同じです。' : '（この端末だけの並びです）。'}',
+                style: look.noteStyle,
+              ),
             ),
-          ),
         ], gap: 28),
       ),
     );
   }
 
-  List<Widget> _projectParts() {
+  List<Widget> _projectParts(ColumnFrame frame) {
     final now = DateTime.now(),
-        small = Theme.of(context).textTheme.bodySmall,
+        look = HubLook.of(context),
         // 進行中のものは、左の並びと同じ順（ピン留め、最近動いた順）に並べる。
         listed = [
           ...repo.actionableProjects.where((p) => !p.merged),
@@ -82,34 +91,36 @@ extension HubProjects on HubViewState {
           for (final p in listed) p.id: c.changesSince(p),
         },
         changed = changes.values.where((v) => v?.isEmpty == false).length,
-        pinned = listed.where((p) => repo.isPinned(p.id)).length;
-    Iterable<Widget> group(
-      String key,
-      String heading,
-      Iterable<HubProject> projects, {
-      String? note,
-      List<Widget> extra = const [],
-      List<Widget> trailing = const [],
-    }) => projects.isEmpty && extra.isEmpty
-        ? const []
-        : [
-            sectionTitle(
-              context,
-              '$heading（${projects.length + extra.length}件）',
-              key: Key(key),
-              note: note,
-              trailing: trailing,
-            ),
-            groupCard([
-              for (final p in projects) _projectRow(p, now, changes[p.id]),
-              ...extra,
-            ]),
-          ];
-    final reorder = TextButton(
-      key: const Key('reorder-pins'),
-      onPressed: _reorderPins,
-      child: const Text('並び替え'),
-    );
+        memos = latestMemos(repo, listed),
+        next = nextListOf(repo, now: now, picked: c.today.keys),
+        candidates = <String, int>{};
+    for (final row in next.candidates) {
+      candidates.update(row.scope, (n) => n + 1, ifAbsent: () => 1);
+    }
+
+    /// 見出しと、その下に並べるプロジェクト。進行中のものは3行で、休んでいるものと終わったものは1行で出す。
+    Widget? group(String key, String? heading, Iterable<HubProject> projects) =>
+        projects.isEmpty
+        ? null
+        : screenPart(key, [
+            if (heading != null)
+              nextInset(
+                HubSection(heading, key: Key(key), count: projects.length),
+              ),
+            for (final (i, p) in projects.indexed)
+              p.active || repo.isPinned(p.id)
+                  ? _projectRow(
+                      p,
+                      frame,
+                      now: now,
+                      said: continueRowOf(repo, p, now: now, memo: memos[p.id]),
+                      next: next.counts[p.id] ?? 0,
+                      candidates: candidates[p.id] ?? 0,
+                      changes: changes[p.id],
+                      first: i == 0,
+                    )
+                  : _restingRow(p, now, first: i == 0),
+          ], gap: heading == null ? 12 : null);
     final areas = !repo.usesAreas
         ? const <String?>[]
         : orderAreas(listed.map((p) => p.area), repo.areaVocabulary);
@@ -118,216 +129,363 @@ extension HubProjects on HubViewState {
             (areaFilter == noAreaLabel && areas.contains(null))
         ? areaFilter
         : null;
+    bool pinned(HubProject p) => repo.isPinned(p.id);
+    final pins = listed.where(pinned),
+        moving = listed.where((p) => !pinned(p) && p.active && !p.stale(now)),
+        still = listed.where((p) => !pinned(p) && p.active && p.stale(now)),
+        resting = listed.where((p) => !pinned(p) && !p.active);
     return [
       if (changed > 0)
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Wrap(
-            spacing: 12,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                '前回見てから変化のあったプロジェクト $changed件',
-                key: const Key('projects-changes'),
-                style: small?.copyWith(
-                  color: Theme.of(context).colorScheme.primary,
-                  fontWeight: FontWeight.w600,
+        nextInset(
+          Padding(
+            key: const ValueKey('projects-changed'),
+            padding: const EdgeInsets.only(top: 12),
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 2,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                PhraseText(
+                  '前回見てから、$changed件に変化があります。',
+                  key: const Key('projects-changes'),
+                  style: look.bodyStyle,
                 ),
-              ),
-              TextButton(
-                key: const Key('mark-all-seen'),
-                onPressed: _markAllSeen,
-                child: const Text('すべて見たことにする'),
-              ),
-            ],
+                HubLink(
+                  'すべて見たことにする',
+                  key: const Key('mark-all-seen'),
+                  onPressed: _markAllSeen,
+                ),
+              ],
+            ),
           ),
         ),
       // 作成を依頼して、定義がまだ届いていないプロジェクト。
-      ...group(
-        'all-projects-pending',
-        '作成を依頼中',
-        const [],
-        extra: [
+      if (pending.isNotEmpty)
+        screenPart('projects-pending', [
           for (final p in pending)
-            ListTile(
-              key: Key('all-pending-project-${p.projectId}'),
-              enabled: false,
-              leading: const Icon(Icons.create_new_folder_outlined, size: 20),
-              title: Text(p.title),
-              subtitle: Text(p.state == 'accepted' ? '作成済み・同期待ち' : '作成依頼中'),
+            nextInset(
+              KeyedSubtree(
+                key: Key('all-pending-project-${p.projectId}'),
+                child: waitingLine(
+                  p.state == 'accepted'
+                      ? '「${p.title}」は、Mac miniが作りました。次の反映で、一覧に載ります。'
+                      : '「${p.title}」は、まだ反映されていません。',
+                  requestId: p.requestId,
+                ),
+              ),
             ),
-        ],
-      ),
+        ], gap: 12),
       if (repo.projects.isEmpty && pending.isEmpty)
-        Padding(
-          padding: const EdgeInsets.only(top: 16),
-          child: Text(
-            'プロジェクトはまだありません。メモは、プロジェクトを決めずに書けます。',
-            key: const Key('projects-empty'),
-            style: small,
+        nextInset(
+          Padding(
+            key: const ValueKey('projects-none'),
+            padding: const EdgeInsets.only(top: 16),
+            child: PhraseText(
+              'まだありません。メモが集まると、AIがプロジェクト案を出します。先に自分で作ることもできます。',
+              key: const Key('projects-empty'),
+              style: look.bodyStyle,
+            ),
           ),
         ),
       if (areas.isNotEmpty) ...[
-        Padding(
-          padding: const EdgeInsets.only(top: 16),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    ChoiceChip(
-                      key: const Key('area-filter-all'),
-                      label: const Text('すべての領域'),
-                      selected: filter == null,
-                      onSelected: (_) => refresh(() => areaFilter = null),
-                    ),
-                    for (final a in areas)
-                      ChoiceChip(
-                        key: Key('area-filter-${a ?? noAreaLabel}'),
-                        label: Text(a ?? noAreaLabel),
-                        selected: filter == (a ?? noAreaLabel),
-                        onSelected: (_) =>
-                            refresh(() => areaFilter = a ?? noAreaLabel),
-                      ),
-                  ],
-                ),
-              ),
-              if (pinned > 1) reorder,
-            ],
-          ),
-        ),
+        if (areas.length > 1) _areaFilters(areas, filter),
         for (final a in areas)
           if (filter == null || filter == (a ?? noAreaLabel))
-            ...group(
+            ?group(
               'area-heading-${a ?? noAreaLabel}',
               a ?? noAreaLabel,
               listed.where((p) => p.area == a),
             ),
       ] else ...[
-        ...group(
-          'all-projects-pinned',
-          'ピン留め',
-          listed.where((p) => repo.isPinned(p.id)),
-          trailing: [if (pinned > 1) reorder],
-        ),
-        ...group(
-          'all-projects-active',
-          '進行中',
-          listed.where((p) => !repo.isPinned(p.id) && p.active),
-        ),
-        ...group(
-          'all-projects-rest',
-          '休んでいるもの・終わったもの',
-          listed.where((p) => !repo.isPinned(p.id) && !p.active),
-        ),
+        ?group('all-projects-pinned', 'ピン留め', pins),
+        // ピン留めがなければ、進行中のものから始まることは見れば分かるので、見出しを出さない。
+        ?group('all-projects-active', pins.isEmpty ? null : '進行中', moving),
+        ?group('all-projects-still', '止まっているもの', still),
       ],
-      const SizedBox(height: 8),
-      plusLine(
-        '新しいプロジェクトを作る',
-        key: const Key('new-project'),
-        onPressed:
-            !c.loading &&
-                !c.saving &&
-                c.error == null &&
-                c.captureWarning == null
-            ? () => showProjectCreate(context, c)
-            : null,
+      nextInset(
+        Padding(
+          key: const ValueKey('projects-manage'),
+          padding: EdgeInsets.only(top: look.touch ? 10 : 14),
+          child: Wrap(
+            spacing: 24,
+            runSpacing: 2,
+            children: [
+              HubLink(
+                '＋ 新しく作る',
+                key: const Key('new-project'),
+                semanticLabel: '新しいプロジェクトを作る',
+                onPressed:
+                    !c.loading &&
+                        !c.saving &&
+                        c.error == null &&
+                        c.captureWarning == null
+                    ? () => showProjectCreate(context, c)
+                    : null,
+              ),
+              if (listed.isNotEmpty)
+                HubLink(
+                  pins.isEmpty ? 'ピン留めする' : 'ピン留めと並び替え',
+                  key: const Key('reorder-pins'),
+                  color: look.sub,
+                  onPressed: _arrangePins,
+                ),
+            ],
+          ),
+        ),
       ),
-      ...group(
-        'all-projects-merged',
-        '統合済み',
-        merged,
-        note: '入力は統合先のものとして読みます。統合の取り消しは、それぞれの画面から依頼できます。',
-      ),
+      if (areas.isEmpty) ?group('all-projects-rest', '休んでいるもの・終わったもの', resting),
+      if (merged.isNotEmpty)
+        screenPart('projects-merged', [
+          HubFold(
+            '統合済み',
+            tapKey: const Key(_merged),
+            note: '${merged.length}件',
+            open: nextOpened.contains(_merged),
+            onChanged: (open) => refresh(
+              () => open ? nextOpened.add(_merged) : nextOpened.remove(_merged),
+            ),
+            children: [
+              nextInset(
+                PhraseText(
+                  'メモは、統合先のものとして読みます。取り消すときは、それぞれの画面を開いてください。',
+                  style: look.noteStyle,
+                ),
+              ),
+              for (final (i, p) in merged.indexed)
+                HubLine(
+                  p.title,
+                  key: Key('all-project-${p.id}'),
+                  note:
+                      '統合先: ${repo.projects[p.mergeTarget]?.title ?? p.mergeTarget}',
+                  ruled: i > 0,
+                  onPressed: () => widget.onNavigate('project:${p.id}'),
+                ),
+            ],
+          ),
+        ], gap: 20),
     ];
   }
 
-  /// プロジェクトの1行。先頭の次の一手、状態、前回見てからの変化を添える。
+  /// 領域で絞り込む札。
+  Widget _areaFilters(List<String?> areas, String? filter) {
+    Widget chip(String key, String label, bool selected, String? value) =>
+        ChoiceChip(
+          key: Key('area-filter-$key'),
+          label: Text(label),
+          selected: selected,
+          onSelected: (_) => refresh(() => areaFilter = value),
+        );
+    return screenPart('area-filters', [
+      nextInset(
+        Wrap(
+          spacing: 7,
+          runSpacing: 6,
+          children: [
+            chip('all', 'すべて', filter == null, null),
+            for (final a in areas)
+              chip(
+                a ?? noAreaLabel,
+                a ?? noAreaLabel,
+                filter == (a ?? noAreaLabel),
+                a ?? noAreaLabel,
+              ),
+          ],
+        ),
+      ),
+    ], gap: 14);
+  }
+
+  /// 最後に動いてからの日数の言い方。
+  String _movedAt(HubProject project, DateTime now) =>
+      switch (project.lastActivityAt) {
+        null => '',
+        final at => switch (daysAgo(at, now)) {
+          0 => '今日',
+          1 => '昨日',
+          final days => '$days日前',
+        },
+      };
+
+  /// プロジェクトの1件。名前・最後に動いた日、いちばん新しく書いてあること、次の一手の件数と前回見てからの変化。
   Widget _projectRow(
     HubProject project,
-    DateTime now,
-    ProjectChanges? changes,
-  ) {
-    final theme = Theme.of(context),
-        pinned = repo.isPinned(project.id),
-        change = changeLabel(changes);
-    final next = project.merged ? null : _leadingAction(project, hubToday(now));
-    return ListTile(
-      key: Key('all-project-${project.id}'),
-      contentPadding: const EdgeInsets.fromLTRB(16, 2, 6, 2),
-      title: Text(project.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (next != null)
-            Text(next, maxLines: 2, overflow: TextOverflow.ellipsis),
-          Text(
-            [
-              projectStatusLine(project, now),
-              if (project.drafts.isNotEmpty)
-                'コミット履歴の下書き ${project.drafts.length}件',
-            ].join(' · '),
-            key: Key('project-status-${project.id}'),
-            style: theme.textTheme.bodySmall,
-          ),
-          if (change != null)
-            Text(
-              change,
-              key: Key('project-changes-${project.id}'),
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontWeight: FontWeight.w600,
-                color: theme.colorScheme.primary,
-              ),
-            ),
-        ],
+    ColumnFrame frame, {
+    required DateTime now,
+    required ContinueRow said,
+    required int next,
+    required int candidates,
+    required ProjectChanges? changes,
+    required bool first,
+  }) {
+    final look = HubLook.of(context),
+        over = HubRow.overhang(look),
+        when = _movedAt(project, now),
+        own = said.kind == ContinueKind.own || said.kind == ContinueKind.memo,
+        text = said.kind == ContinueKind.none ? 'まだ何も書いていません' : said.text,
+        by = switch (said.kind) {
+          ContinueKind.summary => 'AIのまとめ',
+          ContinueKind.record => 'AIの作業の記録',
+          _ => null,
+        },
+        counts = [
+          if (!project.active)
+            project.lifecycleLabel
+          else if (next > 0)
+            '次の一手 $next件'
+          else
+            '次の一手はありません',
+          if (project.active && next == 0 && candidates > 0) '候補 $candidates件',
+          if (project.drafts.isNotEmpty) 'コミット履歴の下書き ${project.drafts.length}件',
+        ].join('・'),
+        change = [
+          if (changes != null && changes.added.isNotEmpty)
+            '新しい項目 ${changes.added.length}件',
+          if (changes != null && changes.removed.isNotEmpty)
+            '外れた項目 ${changes.removed.length}件',
+        ].join('・');
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: frame.wide || first
+            ? null
+            : Border(top: BorderSide(color: look.line)),
       ),
-      trailing: project.merged
-          ? const Icon(Icons.call_merge, size: 20)
-          : IconButton(
-              key: Key('pin-${project.id}'),
-              tooltip: pinned ? 'ピン留めを外す' : 'ピン留めして先頭に並べる',
-              isSelected: pinned,
-              onPressed: () => togglePin(project),
-              icon: Icon(
-                Icons.push_pin_outlined,
-                size: 18,
-                semanticLabel: project.title,
+      child: HubTap(
+        key: Key('all-project-${project.id}'),
+        radius: look.r1,
+        label: [
+          project.title,
+          if (repo.isPinned(project.id)) 'ピン留め中',
+          if (when.isNotEmpty) '最後に動いたのは$when',
+          if (by == null) text else '$by: $text',
+          counts,
+          if (change.isNotEmpty) '前回見てから、$change',
+        ].join('、'),
+        onTap: () => widget.onNavigate('project:${project.id}'),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            over,
+            look.touch ? 14 : 10,
+            over,
+            look.touch ? 12 : 9,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(text: project.title),
+                          if (repo.isPinned(project.id))
+                            WidgetSpan(
+                              alignment: PlaceholderAlignment.middle,
+                              child: Padding(
+                                padding: const EdgeInsets.only(left: 6),
+                                child: HubIcon(
+                                  HubIcons.pin,
+                                  key: Key('pinned-${project.id}'),
+                                  size: 15,
+                                  color: look.mute,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: look.rowStyle.copyWith(
+                        fontSize: look.large,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (when.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 12, top: 3),
+                      child: Text(when, style: look.numberStyle),
+                    ),
+                ],
               ),
-              selectedIcon: Icon(
-                Icons.push_pin,
-                size: 18,
-                semanticLabel: project.title,
+              const SizedBox(height: 2),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (said.kind == ContinueKind.summary)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8, top: 1),
+                      child: SizedBox(
+                        height: look.rowStyle.fontSize! * look.rowStyle.height!,
+                        child: const Center(child: AiMark.dot()),
+                      ),
+                    ),
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          if (said.kind == ContinueKind.record)
+                            TextSpan(text: '$by\u2002', style: look.noteStyle),
+                          TextSpan(
+                            text: text,
+                            style: own
+                                ? look.ownStyle(look.row)
+                                : look.rowStyle.copyWith(
+                                    color: said.kind == ContinueKind.none
+                                        ? look.mute
+                                        : null,
+                                  ),
+                          ),
+                        ],
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
               ),
-            ),
-      onTap: () => widget.onNavigate('project:${project.id}'),
+              const SizedBox(height: 3),
+              Wrap(
+                spacing: 14,
+                children: [
+                  Text(
+                    counts,
+                    key: Key('project-status-${project.id}'),
+                    style: look.numberStyle,
+                  ),
+                  if (change.isNotEmpty)
+                    Text(
+                      change,
+                      key: Key('project-changes-${project.id}'),
+                      style: look.numberStyle.copyWith(
+                        color: look.acc,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
-  /// プロジェクトの行に添える、先頭の次の一手。自分のやること（足したばかりのものが先）がなければ、AIが拾った候補を、
-  /// 候補と分かるように出す（見分け方は「次の一手」と同じ[nextMarked]）。返事待ちの行は、自分では進められないので出さない。
-  String? _leadingAction(HubProject project, String today) {
-    if (project.pendingActions.firstOrNull case final added?) {
-      return '${added.text}（反映待ち）';
-    }
-    final picked = c.today.keys;
-    bool own(NowItemRef? item) => item != null && nextMarked(item, picked);
-    final rows = project.activeEntries('next'),
-        entry =
-            rows.where((e) => own(project.itemOf(e))).firstOrNull ??
-            rows.firstOrNull,
-        item = entry == null ? null : project.itemOf(entry);
-    // 項目の一覧を書かない前の本体では、NOWの行をそのまま出す。
-    if (item == null) return entry?.text;
-    return [
-      own(item) ? item.shown : '候補: ${item.shown}',
-      if (item.due case final due?) '期日 ${nextDate(due, today)}',
-    ].join(' · ');
-  }
+  /// 休んでいるもの・終わったものの1行。
+  Widget _restingRow(HubProject project, DateTime now, {required bool first}) =>
+      HubLine(
+        project.title,
+        key: Key('all-project-${project.id}'),
+        note: [
+          project.lifecycleLabel,
+          if (project.lastActivityAt != null) _movedAt(project, now),
+        ].join('・'),
+        ruled: !first,
+        onPressed: () => widget.onNavigate('project:${project.id}'),
+      );
 
-  /// 状態と、最後に動いてからの日数を1行で示す。
+  /// 状態と、最後に動いてからの日数を1行で示す（週次レビュー）。
   String projectStatusLine(HubProject project, DateTime now) {
     final target = project.mergeTarget;
     if (target != null) {
@@ -336,8 +494,7 @@ extension HubProjects on HubViewState {
     final days = project.daysSinceEvidence(now),
         routine = project.daysSinceRoutine(now);
     return [
-      project.lifecycleLabel +
-          (project.lifecycle == project.status ? '' : '（${project.status}）'),
+      project.writtenStatusLabel,
       days == null ? 'メモはまだありません' : '最後のメモから$days日',
       // 定例の回を完了しているプロジェクトは、止まっている日数をそこから数える。
       if (routine != null) '繰り返しの完了から$routine日',
@@ -354,7 +511,7 @@ extension HubProjects on HubViewState {
     }
   }
 
-  Future<void> _reorderPins() => showDialog<void>(
+  Future<void> _arrangePins() => showDialog<void>(
     context: context,
     builder: (_) => PinOrderDialog(controller: c),
   );

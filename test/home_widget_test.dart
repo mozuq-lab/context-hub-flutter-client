@@ -405,8 +405,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('project-context-hub')).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('source-record')).first);
-    await tester.pumpAndSettle();
+    final next = c.repository!.projects['context-hub']!.nowItems.first;
+    await openNextRow(tester, next.key.substring(0, 12));
+    await tapShown(tester, find.byKey(const Key('source-record')).first);
     expect(find.text('出典・日時'), findsOneWidget);
     expect(find.byKey(const Key('memo-text')), findsNothing);
     access.action = 'capture';

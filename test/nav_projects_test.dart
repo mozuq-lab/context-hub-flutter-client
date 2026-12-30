@@ -97,6 +97,9 @@ void main() {
     // 一覧には、休んでいるもの・統合したものも並ぶ。
     await openPage(tester, 'projects');
     expect(topTitle(tester), 'プロジェクト');
+    // 統合したものは、いちばん下に畳んでおく。
+    expect(find.byKey(const Key('all-project-merged-one')), findsNothing);
+    await tapShown(tester, find.byKey(const Key('all-projects-merged')));
     for (final id in repo.projects.keys) {
       expect(find.byKey(Key('all-project-$id')), findsOneWidget, reason: id);
     }
@@ -163,17 +166,10 @@ void main() {
     expect(menuProjectIds(tester, c), isEmpty);
     await openPage(tester, 'projects');
     expect(selectedMenus(tester), {'nav-projects'});
-    final last = find.byKey(const Key('all-project-merged-one'));
-    await tester.scrollUntilVisible(
-      last,
-      240,
-      scrollable: find
-          .byWidgetPredicate(
-            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-          )
-          .first,
-    );
-    await tapShown(tester, last);
+    final merged = find.byKey(const Key('all-projects-merged'));
+    await showInNext(tester, merged);
+    await tapShown(tester, merged);
+    await tapShown(tester, find.byKey(const Key('all-project-merged-one')));
     expect(find.byKey(const Key('project-unmerge')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

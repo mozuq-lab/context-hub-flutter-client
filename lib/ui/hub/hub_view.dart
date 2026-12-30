@@ -802,8 +802,9 @@ class HubViewState extends State<HubView> {
     if (page == 'next') return nextScreen(children);
     if (page == 'recent') return recordsScreen(children);
     if (page == 'projects') return projectsScreen(children);
-    if (openProject case final project?)
+    if (openProject case final project?) {
       return projectScreen(project, children);
+    }
     if (page.startsWith('project:')) {
       children.addAll([
         // 上の帯がないので、戻る印は画面に置く。

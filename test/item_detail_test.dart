@@ -12,6 +12,7 @@ import 'progress_test.dart' show withProgress;
 import 'recurring_ask_preferences_test.dart' show withRepeat;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show projectId;
+import 'nav_helpers.dart';
 
 /// 本体が書く形の、項目の印・報告の記録。[fields]に印の値を入れる。
 MapEntry<String, String> itemRecord(
@@ -472,9 +473,8 @@ void main() {
     await tester.pumpAndSettle();
 
     final tag = nextKey.substring(0, 12), openTag = openKey.substring(0, 12);
-    await tester.ensureVisible(find.byKey(Key('item-detail-$tag')));
-    await tester.tap(find.byKey(Key('item-detail-$tag')));
-    await tester.pumpAndSettle();
+    await openNextRow(tester, tag);
+    await tapShown(tester, find.byKey(Key('item-detail-$tag')));
     expect(find.text('項目の詳細'), findsOneWidget);
     final detail = find.byKey(Key('item-detail-$tag'));
     expect(detail, findsOneWidget);
@@ -525,10 +525,9 @@ void main() {
 
     // 戻って、先の項目の詳細では「この項目が済むと動ける項目」に待っている項目が出る。
     await tester.pageBack();
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(Key('item-detail-$openTag')));
-    await tester.tap(find.byKey(Key('item-detail-$openTag')));
-    await tester.pumpAndSettle();
+    await settleRows(tester);
+    await openNextRow(tester, openTag);
+    await tapShown(tester, find.byKey(Key('item-detail-$openTag')));
     expect(find.byKey(const Key('detail-dependents')), findsOneWidget);
     expect(find.textContaining('サンプルの検索を確認する。'), findsWidgets);
   });

@@ -2,7 +2,8 @@ import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart' show encodePacket;
 import 'package:context_hub_client/core/repository.dart';
-import 'package:context_hub_client/ui/hub/next_row.dart' show nextDate;
+import 'package:context_hub_client/ui/look/phrase_text.dart';
+import 'package:context_hub_client/ui/look/tap.dart';
 import 'package:context_hub_client/ui/page_titles.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +15,7 @@ import 'nav_helpers.dart';
 import 'next_access.dart';
 import 'next_vault.dart';
 import 'research_test.dart' show withResearch;
+import 'today_view_test.dart' show withOwnCurrent;
 
 /// 「記録」（探す・聞く・振り返る入口と、最近のメモ）と「プロジェクト」（一覧と目標）の画面。
 ///
@@ -192,13 +194,23 @@ void main() {
         },
       );
       double top(String key) => t.getTopLeft(at(key)).dy;
+      // ピン留めがなければ、進行中のものから見出しなしで並べる。
       expect(at('all-projects-pinned'), findsNothing);
-      expect(top('all-projects-active'), lessThan(top('all-project-garden')));
+      expect(at('all-projects-active'), findsNothing);
       expect(top('all-project-garden'), lessThan(top('all-projects-rest')));
       expect(top('all-projects-rest'), lessThan(top('all-project-zine')));
-      await tapShown(t, at('pin-garden'));
+      // ピン留めと並び替えは、一覧の下の入口から、1つの画面でする。
+      expect(at('pinned-garden'), findsNothing);
+      await tapShown(t, at('reorder-pins'));
+      await tapShown(t, at('pin-add-garden'));
+      expect(at('pin-row-garden'), findsOneWidget);
+      await tapShown(t, at('pin-order-close'));
+      expect(at('pinned-garden'), findsOneWidget);
       expect(top('all-projects-pinned'), lessThan(top('all-project-garden')));
-      expect(top('all-project-garden'), lessThan(top('all-projects-active')));
+      expect(
+        top('all-project-garden'),
+        lessThan(top('all-project-context-hub')),
+      );
       // 並びはこの端末だけのもので、Vaultには書かない。
       expect(access.requests, isEmpty);
       expect(c.repository!.isPinned('garden'), isTrue);
@@ -241,69 +253,83 @@ void main() {
       expect(order('project-').first, 'zine');
       expect(order('all-project-'), order('project-'));
 
-      final note = find.textContaining('ピン留めしたプロジェクトは、');
-      expect(
-        t.widget<Text>(note).data,
-        startsWith('ピン留めしたプロジェクトは、この一覧と左の並びの先頭に並びます'),
+      // ピン留めの説明は、ピン留めしたものがあるときだけ出す。
+      Finder note(String text) => find.byWidgetPredicate(
+        (w) => w is PhraseText && (w.data ?? '').startsWith(text),
       );
+      expect(note('ピン留めしたプロジェクトは、'), findsNothing);
+      await c.setPinned('garden', true);
+      await t.pumpAndSettle();
+      expect(note('ピン留めしたプロジェクトは、この一覧と左の並びの先頭に並びます'), findsOneWidget);
       t.view.physicalSize = const Size(900, 1600);
       await t.pumpAndSettle();
       expect(at('project-garden'), findsNothing);
-      expect(
-        t.widget<Text>(note).data,
-        startsWith('ピン留めしたプロジェクトは、この一覧の先頭に並びます'),
-      );
+      expect(note('ピン留めしたプロジェクトは、この一覧の先頭に並びます'), findsOneWidget);
     });
 
-    testWidgets('行には、先頭の自分のやることを、区分の語を付けずに出す。なければ、AIが拾った候補と分かるように出す', (
-      t,
-    ) async {
-      final due = addScheduleDays(hubToday(), 40);
-      final (_, access) = await startNext(t, [
-        const Seed('AIが拾った下調べ', kind: SeedKind.summary),
-        Seed('**会場**の見積もりを頼む', day: 2, marks: dueMark(due)),
-        const Seed('苗の数を見直す', project: 'garden', kind: SeedKind.summary),
-        const Seed('決めたいこと', project: 'zine', kind: SeedKind.question),
-        const Seed('展示の台の候補を見る', project: 'zine', kind: SeedKind.summary),
-        Seed(
-          '展示の台を探す',
-          project: 'zine',
-          kind: SeedKind.summary,
-          marks: dueMark(due),
-        ),
-      ], projects: _projects);
+    testWidgets('しばらく動きのない進行中のプロジェクトは、「止まっているもの」にまとめる', (t) async {
+      String days(int n) => '${addScheduleDays(hubToday(), -n)}T09:00:00+09:00';
+      await startNext(
+        t,
+        _seeds,
+        projects: {
+          'garden': (title: '庭の手入れ', moved: days(3)),
+          'zine': (title: '小冊子', moved: days(projectStaleDays + 5)),
+        },
+      );
+      await openPage(t, 'projects');
+      double top(String key) => t.getTopLeft(at(key)).dy;
+      expect(top('all-project-garden'), lessThan(top('all-projects-still')));
+      expect(top('all-projects-still'), lessThan(top('all-project-zine')));
+      for (final (id, moved) in [
+        ('garden', '3日前'),
+        ('zine', '${projectStaleDays + 5}日前'),
+      ]) {
+        expect(
+          find.descendant(
+            of: at('all-project-$id'),
+            matching: find.text(moved),
+          ),
+          findsOneWidget,
+          reason: id,
+        );
+      }
+    });
+
+    testWidgets('行には、いちばん新しく書いてあることと、次の一手の件数を出す', (t) async {
+      final (_, access) = await startNext(
+        t,
+        [
+          const Seed('会場の見積もりを頼む'),
+          const Seed('苗の数を見直す', project: 'garden', kind: SeedKind.summary),
+          const Seed('展示の台を探す', project: 'zine'),
+          const Seed('刷る部数を決める', project: 'zine', day: 2),
+        ],
+        projects: _projects,
+        change: (files) => withOwnCurrent(files, 'zine', ['台の寸法まで決めた', '次は部数']),
+      );
       await openPage(t, 'projects');
       Finder line(String project, String text) => find.descendant(
         of: at('all-project-$project'),
-        matching: find.text(text),
+        matching: find.text(text, findRichText: true),
       );
-      expect(
-        line('context-hub', '会場の見積もりを頼む · 期日 ${nextDate(due, hubToday())}'),
-        findsOneWidget,
-      );
-      expect(line('garden', '候補: 苗の数を見直す'), findsOneWidget);
-      // AIが拾った行でも、自分で期日を付けていれば、「次の一手」と同じく自分のやることとして出す。
-      expect(
-        line('zine', '展示の台を探す · 期日 ${nextDate(due, hubToday())}'),
-        findsOneWidget,
-      );
-      // 並んだピンの印は、どのプロジェクトのものかを読み上げる。
-      expect(
-        (t.widget<IconButton>(at('pin-garden')).icon as Icon).semanticLabel,
-        '庭の手入れ',
-      );
-      // 決めたいことは次の一手ではないので、状態の1行だけになる。
-      expect(
-        find.descendant(
-          of: at('all-project-zine'),
-          matching: find.textContaining('決めたいこと'),
-        ),
-        findsNothing,
-      );
+      String counts(String project) =>
+          t.widget<Text>(at('project-status-$project')).data!;
+      // 自分で書いた現在地は、最初の1行を出す。やることの文は並べない。
+      expect(line('zine', '台の寸法まで決めた'), findsOneWidget);
+      expect(find.text('展示の台を探す'), findsNothing);
+      expect(counts('zine'), '次の一手 2件');
+      expect(counts('context-hub'), startsWith('次の一手 1件'));
+      // 自分のやることがなければ、AIが拾った候補の数を添える。
+      expect(counts('garden'), '次の一手はありません・候補 1件');
+      // 押す範囲が1つなので、読み上げも1つにまとめる。
+      final label = t.widget<HubTap>(at('all-project-zine')).label!;
+      expect(label, startsWith('小冊子、最後に動いたのは'));
+      expect(label, endsWith('台の寸法まで決めた、次の一手 2件'));
       expect(access.requests, isEmpty);
     });
 
-    testWidgets('足したばかりのやることは、反映を待っていると分かるように、先に出す', (t) async {
+    testWidgets('足したばかりのやることも、反映を待たずに次の一手の件数に入れる', (t) async {
       final id = 'REQ-${'1' * 32}';
       await _start(
         t,
@@ -321,12 +347,7 @@ void main() {
           }, '椅子を借りる'),
         },
       );
-      Finder line(String text) => find.descendant(
-        of: at('all-project-garden'),
-        matching: find.text(text),
-      );
-      expect(line('椅子を借りる（反映待ち）'), findsOneWidget);
-      expect(line('苗を注文する'), findsNothing);
+      expect(t.widget<Text>(at('project-status-garden')).data, '次の一手 2件');
     });
 
     testWidgets('前回見てから変わったプロジェクトを数え、まとめて見たことにできる', (t) async {
@@ -339,8 +360,8 @@ void main() {
       await c.reload();
       await t.pumpAndSettle();
       expect(
-        t.widget<Text>(at('projects-changes')).data,
-        '前回見てから変化のあったプロジェクト 1件',
+        t.widget<PhraseText>(at('projects-changes')).data,
+        '前回見てから、1件に変化があります。',
       );
       expect(at('project-changes-garden'), findsOneWidget);
       await tapShown(t, at('mark-all-seen'));
@@ -348,7 +369,49 @@ void main() {
       expect(at('project-changes-garden'), findsNothing);
     });
 
-    testWidgets('プロジェクトがなければ、決めなくても書けることを伝える', (t) async {
+    testWidgets('止まっている日数は、左の並びと同じ数え方で出す', (t) async {
+      // 日本時間の暦日で数える（夜に書いたものは、書いた時刻からの経過時間で数えると1日ずれる）。
+      final on = addScheduleDays(hubToday(), -30), days = 30;
+      await startNext(
+        t,
+        _seeds,
+        projects: {'zine': (title: '小冊子', moved: '${on}T23:59:59+09:00')},
+      );
+      await openDirect(t, 'project:zine');
+      expect(find.text('$days日、動きがありません。'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: at('project-zine').first,
+          matching: find.text('$days日前'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('定義に手で書かれた知らない状態は、進行中として扱い、その名前を「…」の中で見せる', (t) async {
+      await _start(
+        t,
+        'projects',
+        change: (files) => {
+          for (final e in files.entries)
+            e.key: e.key == '10_projects/garden/project.md'
+                ? e.value.replaceFirst('status: active', 'status: idea')
+                : e.value,
+        },
+      );
+      expect(at('all-project-garden'), findsOneWidget);
+      await openDirect(t, 'project:garden');
+      await openProjectMore(t);
+      expect(
+        find.descendant(
+          of: at('project-status'),
+          matching: find.text('進行中（idea）'),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('プロジェクトがなければ、AIの案を待つか、自分で作れることを伝える', (t) async {
       await _start(
         t,
         'projects',
@@ -373,15 +436,15 @@ void main() {
                 withGoals(files, [goalJson(ulidId('GL', 1), '春までに冊子を配る')]),
           );
           final goals = t.getTopLeft(at('all-projects-goals')),
-              list = t.getTopLeft(at('all-projects-active'));
+              list = t.getTopLeft(at('all-project-context-hub'));
           if (side) {
             expect(goals.dx, greaterThan(list.dx + 400));
           } else {
             expect(goals.dy, lessThan(list.dy));
           }
           expect(
-            t.widget<Text>(at('goals-unlinked')).data,
-            'どの目標にも結んでいない進行中のプロジェクト: 2件',
+            t.widget<PhraseText>(at('goals-unlinked')).data,
+            'どの目標にも結んでいない進行中のプロジェクトが2件あります。',
           );
         },
       );

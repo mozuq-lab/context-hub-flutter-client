@@ -415,7 +415,7 @@ extension HubProjectPage on HubViewState {
         ),
         days = project.lastActivityAt == null
             ? 0
-            : now.difference(project.lastActivityAt!).inDays;
+            : daysAgo(project.lastActivityAt!, now);
     return [
       if (project.nowConflict case final conflict?)
         _conflict(project, conflict),

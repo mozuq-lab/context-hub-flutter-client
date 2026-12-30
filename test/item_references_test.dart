@@ -13,6 +13,7 @@ import 'capture_test.dart' show TempAccess, location;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 
 /// 本体が書く形で、項目一覧の項目に資料を添える。
 Map<String, String> withReferences(
@@ -232,9 +233,8 @@ void main() {
     await tester.tap(find.byKey(const Key('project-$projectId')).last);
     await tester.pumpAndSettle();
     final tag = nextKey.substring(0, 12);
-    await tester.ensureVisible(find.byKey(Key('item-detail-$tag')));
-    await tester.tap(find.byKey(Key('item-detail-$tag')));
-    await tester.pumpAndSettle();
+    await openNextRow(tester, tag);
+    await tapShown(tester, find.byKey(Key('item-detail-$tag')));
     expect(find.byKey(const Key('detail-references')), findsOneWidget);
     expect(find.text('まだ添えていません。'), findsOneWidget);
 

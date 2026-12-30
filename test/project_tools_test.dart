@@ -375,7 +375,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(Key('all-pending-project-$id')),
-        matching: find.text('作成依頼中'),
+        matching: find.text('「家庭菜園」は、まだ反映されていません。'),
       ),
       findsOneWidget,
     );

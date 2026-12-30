@@ -76,7 +76,7 @@ extension HubProjectAbout on HubViewState {
           _line(
             'status',
             '状態を変える',
-            note: project.lifecycleLabel,
+            note: project.writtenStatusLabel,
             editable ? () => changeStatus(project) : null,
           ),
           HubLine(

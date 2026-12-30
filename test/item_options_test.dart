@@ -17,6 +17,7 @@ import 'fixtures.dart';
 import 'recurring_ask_preferences_test.dart' show openMore;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
+import 'nav_helpers.dart';
 
 const twoOptions = [
   ItemOption('直接渡す', pros: '確実に届く', cons: '往復で半日かかる'),
@@ -406,10 +407,8 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
 
-    await openMore(tester, short);
-    expect(find.byKey(Key('options-clear-$short')), findsNothing);
-    await tester.tap(find.byKey(Key('options-$short')));
-    await tester.pumpAndSettle();
+    await settleRows(tester);
+    await tapShown(tester, find.byKey(Key('options-$short')));
     expect(find.byKey(const Key('options-dialog')), findsOneWidget);
     await tester.enterText(find.byKey(const Key('option-label-0')), '直接渡す');
     await tester.enterText(find.byKey(const Key('option-pros-0')), '確実に届く');
@@ -435,16 +434,28 @@ void main() {
     });
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.byKey(Key('options-pending-$short')), findsOneWidget);
+    final entry = find.byKey(Key('confirm-entry-$short'));
+    expect(
+      find.descendant(of: entry, matching: find.textContaining('選択肢は反映待ち')),
+      findsOneWidget,
+    );
+    expect(find.byKey(Key('options-$short')), findsNothing);
 
-    // 反映後: 行に選択肢の名前、「…」に直す・外す。
+    // 反映後: 行に選択肢を並べ、「ほか」に直す・外す。
     final marked = withOptions(files, 1, since: hubToday());
     access.current = fixture(marked);
     access.requests.clear();
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.byKey(Key('options-label-$short')), findsOneWidget);
-    expect(find.textContaining('選択肢: 直接渡す・郵送する'), findsOneWidget);
+    for (final (i, label) in ['直接渡す', '郵送する'].indexed) {
+      expect(
+        find.descendant(
+          of: find.byKey(Key('option-$i-$short')),
+          matching: find.text(label),
+        ),
+        findsOneWidget,
+      );
+    }
     await openMore(tester, short);
     expect(find.text('選択肢を直す'), findsOneWidget);
     expect(find.byKey(Key('options-clear-$short')), findsOneWidget);
@@ -452,9 +463,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // 詳細の選択肢の欄から「これにする」で、理由を添えて決める。
-    await tester.ensureVisible(find.byKey(Key('item-detail-$short')));
-    await tester.tap(find.byKey(Key('item-detail-$short')));
-    await tester.pumpAndSettle();
+    await openNextRow(tester, short);
+    await tapShown(tester, find.byKey(Key('item-detail-$short')));
     expect(find.byKey(const Key('detail-mark-options')), findsOneWidget);
     expect(find.text('良い点: 確実に届く'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const Key('detail-option-choose-0')));

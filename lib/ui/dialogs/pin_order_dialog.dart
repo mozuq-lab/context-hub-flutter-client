@@ -3,11 +3,12 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
+import '../look/ends_row.dart';
 import '../look/look.dart';
 import '../notice.dart';
 import '../parts.dart';
 
-/// ピン留めしたプロジェクトの並びを変える。並びはこの端末にだけ保存し、Vaultには書かない。
+/// ピン留めするプロジェクトを選び、並びを変える。並びはこの端末にだけ保存し、Vaultには書かない。
 class PinOrderDialog extends StatelessWidget {
   const PinOrderDialog({super.key, required this.controller});
   final HubController controller;
@@ -16,14 +17,18 @@ class PinOrderDialog extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: controller,
     builder: (context, _) {
-      final projects =
-          controller.repository?.pinnedProjects ?? const <HubProject>[];
+      final repo = controller.repository,
+          projects = repo?.pinnedProjects ?? const <HubProject>[],
+          rest = [
+            for (final p in repo?.orderedProjects ?? const <HubProject>[])
+              if (!p.merged && !repo!.isPinned(p.id)) p,
+          ];
       return HubAlertDialog(
         key: const Key('pin-order-dialog'),
-        title: const Text('ピン留めの並び'),
+        title: const Text('ピン留め'),
         onClose: () => Navigator.pop(context),
-        content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 440),
+        content: SizedBox(
+          width: 440,
           child: DialogScroll(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -35,7 +40,7 @@ class PinOrderDialog extends StatelessWidget {
                   style: noteStyle(context),
                 ),
                 const SizedBox(height: 8),
-                if (projects.isEmpty) const Text('ピン留めしたプロジェクトはありません。'),
+                if (projects.isEmpty) const Text('ピン留めしたプロジェクトは、まだありません。'),
                 // 幅の狭い端末でも題名を読めるよう、題名を1行使い、操作のボタンはその下に置く。
                 for (final (index, project) in projects.indexed)
                   Padding(
@@ -94,6 +99,40 @@ class PinOrderDialog extends StatelessWidget {
                       ],
                     ),
                   ),
+                if (rest.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      'ほかのプロジェクト',
+                      style: HubLook.of(context).rowStyle
+                          .copyWith(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  for (final project in rest)
+                    EndsRow(
+                      key: Key('pin-rest-${project.id}'),
+                      labels: const ['ピン留めする'],
+                      ends: [
+                        TextButton(
+                          key: Key('pin-add-${project.id}'),
+                          onPressed: () => guarded(
+                            context,
+                            () => controller.setPinned(project.id, true),
+                          ),
+                          child: Text(
+                            'ピン留めする',
+                            semanticsLabel: '「${project.title}」をピン留めする',
+                          ),
+                        ),
+                      ],
+                      child: Text(
+                        project.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
               ],
             ),
           ),

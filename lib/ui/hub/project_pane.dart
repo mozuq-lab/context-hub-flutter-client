@@ -195,8 +195,9 @@ extension HubProjectPane on HubViewState {
   bool _memoOf(RecentMemo m, HubProject project) {
     // 足した行動は、一覧の行として出ているので、メモとしては出さない。
     if (m.root.kind == 'action') return false;
-    if (!m.root.pending)
+    if (!m.root.pending) {
       return repo.projectRelation(m.root, project.id) != null;
+    }
     final id = m.root.metadata['project'];
     return id is String && repo.resolveProject(id) == project.id;
   }

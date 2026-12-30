@@ -584,12 +584,11 @@ void main() {
     await openPage(t, 'projects');
     expect(find.byKey(const Key('all-projects-goals')), findsOneWidget);
     expect(find.textContaining('残り60日'), findsOneWidget);
-    // 終わった目標は「…」から閉じる。
-    await t.ensureVisible(find.byKey(Key('goal-menu-$gl1')));
-    await t.tap(find.byKey(Key('goal-menu-$gl1')));
-    await t.pumpAndSettle();
-    await t.tap(find.byKey(Key('goal-close-$gl1')));
-    await t.pumpAndSettle();
+    // 目標を押すと、閉じる・書き直すが、その下に出る。
+    expect(find.byKey(Key('goal-close-$gl1')), findsNothing);
+    await tapShown(t, find.byKey(Key('goal-$gl1')));
+    expect(find.byKey(Key('goal-edit-$gl1')), findsOneWidget);
+    await tapShown(t, find.byKey(Key('goal-close-$gl1')));
     // 選ぶものに「やめる」があるので、閉じるほうは「戻る」。
     expect(find.text('やめる'), findsOneWidget);
     expect(find.widgetWithText(TextButton, '戻る'), findsOneWidget);
@@ -611,7 +610,7 @@ void main() {
     a.current = fixture(fixtureFiles());
     await c.reload();
     await t.pumpAndSettle();
-    expect(find.byKey(Key('goal-menu-$gl1')), findsNothing);
+    expect(find.byKey(Key('goal-$gl1')), findsNothing);
     expect(find.byKey(const Key('goals-add')), findsOneWidget);
     // プロジェクトの画面の「…」から、そのプロジェクトを結んだ目標を置く。
     await t.tap(find.byKey(const Key('project-$projectId')).first);
