@@ -1,3 +1,5 @@
+import 'dart:math' show max;
+
 import 'package:flutter/material.dart';
 
 import '../app/controller.dart';
@@ -20,6 +22,10 @@ const takenNotice = 'Mac miniが既に受け取っているため、取り消せ
 /// 書いたことを残して閉じたとき（送れなかったときも）と、取り消して書いたことを戻したときの案内。
 const keptNotice = '書いたことは、残してあります。もう一度開くと、続きから書けます。',
     restoredNotice = '取り消しました。書いたことは、もう一度開くと残っています。';
+
+/// 案内に入れる、何についての操作かの名前（[text]がかぎかっこで始まるときは、重ねない）。
+String quoted(String text) =>
+    text.startsWith('「') ? clip(text, 40) : '「${clip(text, 40)}」';
 
 /// 「取り消す」の付いた案内を出しておく時間。読んでから押せるよう、ふつうの案内（4〜10秒）より長くする。
 const undoNoticeDuration = Duration(seconds: 12);
@@ -103,6 +109,12 @@ void requestNotice(
   shown.closed.whenComplete(() => c.removeListener(next));
 }
 
+/// 依頼ごとの、まとめて送った件数（候補をまとめて「やらない」にした依頼は、候補の数）。取り消すと依頼の記録がなくなるので、
+/// 取り消す前に控える。
+Map<String, int> requestSizes(HubController c) => {
+  for (final s in c.repository?.intake ?? const <IntakeStatus>[]) s.id: s.count,
+};
+
 Future<void> _undo(
   BuildContext context,
   HubController c,
@@ -114,19 +126,17 @@ Future<void> _undo(
   // 自動の読み込みなどと重なったら、終わるのを待ってから取り下げる。
   await c.whenIdle();
   if (!context.mounted || vaultSwitched(context, c, vault)) return;
+  final counts = requestSizes(c);
   var withdrawn = 0;
-  Object? failure;
-  String? failed;
-  final taken = <String>[];
+  final failures = <String, Object>{};
   for (final (i, id) in requests.indexed) {
     // 前の依頼を取り消す間にVaultが切り替わっていたら、残りには触らない。
     if (i > 0 && vaultSwitched(context, c, vault)) return;
     try {
       await c.withdrawRequest(id);
-      withdrawn++;
+      withdrawn += counts[id] ?? 1;
     } catch (e) {
-      if (failure == null) (failure, failed) = (e, id);
-      if (e is RequestTakenError) taken.add(id);
+      failures[id] = e;
       // 項目を外す報告を取り消せなければ、一緒に送った依頼だけを取り消さない。
       if (reported != null && i == 0) {
         if (!context.mounted) return;
@@ -136,7 +146,7 @@ Future<void> _undo(
     if (!context.mounted) return;
   }
   // 取り消せていれば、読み直しの間にVaultが切り替わっていても、書いた文を戻して知らせる（消したのに「止めました」と言わない）。
-  if (failure == null) {
+  if (failures.isEmpty) {
     notice(
       context,
       undone?.call() ??
@@ -150,14 +160,16 @@ Future<void> _undo(
   if (await afterTaken(
     context,
     c,
-    taken,
-    about: taken.firstOrNull == requests.first ? reported : null,
+    failures,
+    about: failures.keys.first == requests.first ? reported : null,
     vault: vault,
     withdrawn: withdrawn,
+    left: reported != null && requests.length > 1,
   )) {
     return;
   }
   if (!context.mounted) return;
+  final (failed, failure) = worstFailure(failures);
   final left = c.repository?.intake.where((s) => s.id == failed).firstOrNull;
   final reason = failure is RequestTakenError
       ? takenNotice
@@ -183,32 +195,53 @@ bool vaultSwitched(BuildContext context, HubController c, String? vault) {
   return true;
 }
 
-/// 取り消そうとした依頼[taken]が、もう受け取られていたとき。反映されていれば元に戻すかを聞き、まだなら反映を待って案内する。
-/// 戻す方法のない答えだけなら、何も出さずにfalseを返す。
+/// 取り消せなかった依頼[failures]（受付ID → 理由）のうち、先に知らせるもの。もう受け取られていたことより、ほかの理由（保存先を
+/// 読めないなど）を先にする。
+(String, Object) worstFailure(Map<String, Object> failures) {
+  final worst =
+      failures.entries
+          .where((e) => e.value is! RequestTakenError)
+          .firstOrNull ??
+      failures.entries.first;
+  return (worst.key, worst.value);
+}
+
+/// 取り消せなかった依頼[failures]（受付ID → 理由）が、もう受け取られていたとき。反映されていれば元に戻すかを聞き、まだなら
+/// 反映を待って案内する。
 ///
-/// [about]は何についての答えか（渡さなければ、依頼の見出しから取る）。[withdrawn]は、一緒に送った依頼のうち、取り消せた件数。
+/// ほかの理由で取り消せなかった依頼か、戻す方法のない依頼（「方針にする」など）が1つでも混ざっていれば、何も出さずにfalseを返す
+/// （一部だけが、元に戻ったように見えるため）。
+///
+/// [about]は何についての答えか（渡さなければ、依頼の見出しから取る）。[withdrawn]は、一緒に送ったもののうち、取り消せた件数。
+/// [left]は、一緒に送った依頼を、取り消さずに残しているか。
 Future<bool> afterTaken(
   BuildContext context,
   HubController c,
-  List<String> taken, {
+  Map<String, Object> failures, {
   required String? vault,
   String? about,
   int withdrawn = 0,
+  bool left = false,
 }) async {
   final repo = c.repository,
-      requests = [
-        for (final id in taken)
-          if (repo?.reversalOf(id) != null) id,
+      taken = failures.keys.toList(),
+      now = [for (final id in taken) repo?.reversalOf(id)],
+      state = reversalStateOf(now);
+  if (repo == null ||
+      state == null ||
+      failures.values.any((e) => e is! RequestTakenError)) {
+    return false;
+  }
+  final requests = [
+        for (final id in taken) ...repo.intake.where((s) => s.id == id),
       ],
-      now = [for (final id in requests) repo!.reversalOf(id)!];
-  if (repo == null || requests.isEmpty) return false;
-  final what =
-          about ??
-          intakeParts(repo.intake.firstWhere((s) => s.id == requests.first))
-              .text,
-      rest = withdrawn == 0 ? '' : '$withdrawn件は取り消しました。残りの${taken.length}件は、';
-  if (now.any((r) => r.state == ReversalState.waiting)) {
-    c.offerReversalWhenReflected(requests, what);
+      what = about ?? intakeParts(requests.first).text,
+      done = withdrawn == 0 ? '' : '$withdrawn件は取り消しました。',
+      rest = done.isEmpty
+          ? ''
+          : '$done残りの${requests.fold<int>(0, (n, s) => n + s.count)}件は、';
+  if (state == ReversalState.waiting) {
+    c.offerReversalWhenReflected(taken, what);
     notice(
       context,
       '${rest}Mac miniが既に受け取っているため、反映を待っています。反映されたら、ここに「元に戻す」を出します。',
@@ -218,9 +251,9 @@ Future<bool> afterTaken(
     );
     return true;
   }
-  final ways = [for (final r in now) ?r.way];
+  final ways = [for (final r in now) ?r?.way];
   if (ways.isEmpty) {
-    notice(context, _alreadyBack(now, what));
+    notice(context, '$done${_alreadyBack(state, what)}');
     return true;
   }
   if (await _askBack(
@@ -229,9 +262,10 @@ Future<bool> afterTaken(
         ways,
         what,
         before: '${rest}Mac miniが既に受け取っているため、依頼は取り消せません。代わりに、',
+        after: left ? '一緒に送ったほかの依頼は、そのまま残ります。' : '',
       ) &&
       context.mounted) {
-    await reverseAnswer(context, c, requests, what, vault: vault, asked: true);
+    await reverseAnswer(context, c, taken, what, vault: vault, asked: true);
   }
   return true;
 }
@@ -249,13 +283,25 @@ Future<void> reverseAnswer(
   await c.whenIdle();
   if (!context.mounted || vaultSwitched(context, c, vault)) return;
   final repo = c.repository,
-      now = [for (final id in requests) ?repo?.reversalOf(id)],
-      ways = [for (final r in now) ?r.way];
-  if (repo == null || ways.isEmpty) {
-    notice(context, _alreadyBack(now, about));
+      now = [for (final id in requests) repo?.reversalOf(id)],
+      state = reversalStateOf(now),
+      ways = [for (final r in now) ?r?.way],
+      changed = now.where((r) => r?.state == ReversalState.changed).length;
+  // 出してから変わっていて、一部だけを戻すことになるときも、送らない。
+  if (repo == null || state != ReversalState.ready || ways.isEmpty) {
+    notice(context, _alreadyBack(state, about));
     return;
   }
-  await _sendReversals(context, c, repo, ways, about, vault, asked: asked);
+  await _sendReversals(
+    context,
+    c,
+    repo,
+    ways,
+    about,
+    vault,
+    asked: asked,
+    rest: changed == 0 ? '' : '$changed件は、その後に変わったため、そのままです。',
+  );
 });
 
 /// 戻し方[ways]の分かっているものを、元に戻すよう依頼する（一覧の「元に戻す」）。[about]は、何を戻すか。
@@ -281,6 +327,7 @@ Future<void> _sendReversals(
   String about,
   String? vault, {
   bool asked = false,
+  String rest = '',
 }) async {
   // 戻すほかにも変わることがあれば、先に知らせる。
   if (!asked && _besides(repo, ways).isNotEmpty) {
@@ -293,31 +340,31 @@ Future<void> _sendReversals(
       context,
       c,
       result,
-      '${reversalWords(ways, about)}よう依頼しました。反映されると戻ります。',
+      '${reversalWords(repo, ways, about)}よう依頼しました。反映されると戻ります。$rest',
     );
   }
 }
 
-String _alreadyBack(List<AnswerReversal> now, String about) {
-  final what = '「${clip(about, 40)}」';
-  return now.any((r) => r.state == ReversalState.sent)
-      ? '$whatを元に戻す依頼は、もう送ってあります。反映されると戻ります。'
-      : now.any((r) => r.state == ReversalState.back)
-      ? '$whatは、もう元に戻っています。'
-      : '$whatは、その後に変わったため、ここからは戻せません。今の様子を確かめてください。';
-}
+String _alreadyBack(ReversalState? now, String about) =>
+    '${quoted(about)}${switch (now) {
+      ReversalState.waiting => 'は、反映を待っています。反映されると、戻せます。',
+      ReversalState.sent => 'を元に戻す依頼は、もう送ってあります。反映されると戻ります。',
+      ReversalState.back => 'は、もう元に戻っています。',
+      _ => 'は、その後に変わったため、ここからは戻せません。今の様子を確かめてください。',
+    }}';
 
-/// 何をどう戻すかの言葉（「…よう依頼します」に続ける形）。
-String reversalWords(List<Reversal> ways, String about) {
-  final what = '「${clip(about, 40)}」',
+/// 何をどう戻すかの言葉（「…よう依頼します」に続ける形）。1件だけを戻すときは、答えの名前（[about]。まとめて答えたものでは
+/// 「「X」など」になる）ではなく、戻すものの名前で言う。
+String reversalWords(HubRepository repo, List<Reversal> ways, String about) {
+  final name = ways.length == 1 ? repo.reversalName(ways.single) : null,
       answers = {
         for (final way in ways)
           if (way is UndoAnswer) way.kind,
       };
   if (answers.isEmpty || ways.any((w) => w is! UndoAnswer)) {
     return switch (ways) {
-      [ReopenItem()] => '$whatを元の欄に戻す',
-      [RestoreCandidates(candidates: [_])] => '$whatを元の一覧に戻す',
+      [ReopenItem(:final item)] => '${quoted(item.shown)}を元の欄に戻す',
+      [RestoreCandidates()] when name != null => '${quoted(name)}を元の一覧に戻す',
       _ when ways.every(_candidates) =>
         '候補${[for (final way in ways)
           if (way is RestoreCandidates) ...way.candidates else way].length}件を、元の一覧に戻す',
@@ -325,9 +372,10 @@ String reversalWords(List<Reversal> ways, String about) {
     };
   }
   // 1つの答えで送ったものなので、種類は1つにそろう（候補をまとめて外した答えなど）。
+  final what = quoted(name ?? about);
   return switch (answers.first) {
     AnswerKind.policy ||
-    AnswerKind.project => '${ways.length == 1 ? what : '外した候補'}を、もう一度「確認」に並べる',
+    AnswerKind.project => '${name == null ? '外した候補' : what}を、もう一度「確認」に並べる',
     AnswerKind.hint => '$whatの「片付いたかも」を、もう一度出す',
     AnswerKind.waitReply => '$whatの「返事が来たかも」を、もう一度出す',
     AnswerKind.round => '$whatの今回の分を、片付ける前に戻す',
@@ -359,13 +407,14 @@ String _besides(HubRepository repo, List<Reversal> ways) => {
     },
 }.join();
 
-/// 元に戻すかを聞く。[before]は、聞く文の前に添える文。
+/// 元に戻すかを聞く。[before]と[after]は、聞く文の前と後に添える文。
 Future<bool> _askBack(
   BuildContext context,
   HubRepository repo,
   List<Reversal> ways,
   String about, {
   String before = '',
+  String after = '',
 }) async =>
     await showDialog<bool>(
       context: context,
@@ -375,7 +424,8 @@ Future<bool> _askBack(
         content: SizedBox(
           width: 520,
           child: Text(
-            '$about\n\n$before${reversalWords(ways, about)}よう依頼しますか。${_besides(repo, ways)}',
+            '${ways.length == 1 ? repo.reversalName(ways.single) ?? about : about}\n\n'
+            '$before${reversalWords(repo, ways, about)}よう依頼しますか。${_besides(repo, ways)}$after',
           ),
         ),
         actions: [
@@ -403,8 +453,14 @@ void bulkNotice(
   String? reported,
   String? Function()? undone,
 }) {
+  final changed = result.held.values.fold(
+    result.skipped,
+    (n, held) => n - held,
+  );
   final problems = [
-    if (result.skipped > 0) '見ている間に変わった${result.skipped}件は、送っていません。',
+    if (changed > 0) '見ている間に変わった$changed件は、送っていません。',
+    for (final MapEntry(key: why, value: n) in result.held.entries)
+      '$n件は、送っていません。$why',
     if (result.failed > 0)
       '${result.failed}件は送れませんでした${result.problem == null ? '' : '（${result.problem}）'}。',
     if (result.unknown) '次の1件は、保存できたか確かめられません。「反映待ち」から確かめてください。',
@@ -426,7 +482,9 @@ void bulkNotice(
     context,
     c,
     requests.first,
-    problems.isEmpty ? done : '${result.sent.length}件を送りました。$problems',
+    problems.isEmpty
+        ? done
+        : '${max(result.saved, result.sent.length)}件を送りました。$problems',
     also: requests.sublist(1),
     reported: reported,
     undone: undone,

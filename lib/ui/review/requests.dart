@@ -205,9 +205,12 @@ extension _ReviewDetailRequests on _ReviewDetailState {
         ),
       ],
       ReversalState.back => [
-        const NoticeBox(
-          '元に戻しました。同じ中身の候補が、もう一度「確認」に並びます。',
-          key: Key('review-undone'),
+        NoticeBox(
+          // まとめて外したプロジェクト案のうち、もとのメモが変わったものなどは、並べ直されない。
+          item.undone && item.undoneAs == null
+              ? '元に戻しましたが、この案はもう選べないため、並べ直していません。'
+              : '元に戻しました。同じ中身の候補が、もう一度「確認」に並びます。',
+          key: const Key('review-undone'),
         ),
         if (c.review?.byId(item.undoneAs ?? '') case final now?)
           Align(

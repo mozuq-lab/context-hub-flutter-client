@@ -112,9 +112,13 @@ extension HubConfirmCard on HubViewState {
     if (done != true && words == null && saved.isEmpty) return false;
     session.answers.insert(
       0,
-      ConfirmAnswer(done is String ? done : words?.said ?? said, about, [
-        for (final r in saved) r.requestId,
-      ], undone: words?.undone ?? undone),
+      ConfirmAnswer(
+        done is String ? done : words?.said ?? said,
+        about,
+        [for (final r in saved) r.requestId],
+        sizes: requestSizes(c),
+        undone: words?.undone ?? undone,
+      ),
     );
     return c.location?.identity == vault;
   }

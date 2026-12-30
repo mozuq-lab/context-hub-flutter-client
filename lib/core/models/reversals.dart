@@ -82,7 +82,25 @@ enum ReversalState {
 
   /// もう元に戻っている。
   back,
+
+  /// 答えた後に変わったので、もう戻せない（日付を変えた回・もとのメモを直した候補など）。
+  changed,
 }
 
 /// 送った答えを、受け取られた後に戻せるか。[way]は、いま戻せるとき（[ReversalState.ready]）の戻し方。
 typedef AnswerReversal = ({ReversalState state, Reversal? way});
+
+/// 1つの答えで送った依頼の、それぞれの戻し方[all]を合わせた様子。
+///
+/// 戻す方法のない依頼（nullのもの。「方針にする」など）が混ざる答えは、一部だけが元に戻るのを避けるため、戻せない（null）とする。
+ReversalState? reversalStateOf(Iterable<AnswerReversal?> all) {
+  final states = {for (final r in all) r?.state};
+  if (states.contains(null)) return null;
+  return const [
+    ReversalState.waiting,
+    ReversalState.ready,
+    ReversalState.sent,
+    ReversalState.back,
+    ReversalState.changed,
+  ].where(states.contains).firstOrNull;
+}

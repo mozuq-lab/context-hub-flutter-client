@@ -32,6 +32,7 @@ class ListedProposal {
 /// 「やらない」と断った候補（項目一覧の`declined`の1件）。[key]は、戻す依頼で指す。
 class DeclinedCandidate {
   const DeclinedCandidate({
+    required this.id,
     required this.key,
     required this.section,
     required this.text,
@@ -40,8 +41,8 @@ class DeclinedCandidate {
     this.gone = false,
   });
 
-  /// [section]は、候補のあった欄（proposal・open・next）。
-  final String key, section, text, inputId;
+  /// [id]は断った記録のID、[section]は候補のあった欄（proposal・open・next）。
+  final String id, key, section, text, inputId;
   final DateTime at;
 
   /// いまのAIの読み取りには、もうない候補（戻しても、一覧には現れない）。
@@ -52,12 +53,14 @@ class DeclinedCandidate {
 
   static DeclinedCandidate? _parse(Object? raw) {
     if (raw is! Map) return null;
-    final key = raw['key'],
+    final id = raw['id'],
+        key = raw['key'],
         section = raw['section'],
         text = raw['text'],
         input = raw['input_id'],
         at = raw['at'] is String ? DateTime.tryParse(raw['at']) : null;
-    return key is String &&
+    return id is String &&
+            key is String &&
             _itemKeyPattern.hasMatch(key) &&
             const ['proposal', 'open', 'next'].contains(section) &&
             text is String &&
@@ -65,6 +68,7 @@ class DeclinedCandidate {
             _inputIdPattern.hasMatch(input) &&
             at != null
         ? DeclinedCandidate(
+            id: id,
             key: key,
             section: section as String,
             text: text,

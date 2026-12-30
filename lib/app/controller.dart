@@ -107,14 +107,18 @@ class BulkResult<K> {
     this.unknown = false,
     this.failed = 0,
     this.problem,
+    this.held = const {},
     this.sent = const {},
   });
 
   /// 依頼を保存した件数。
   final int saved;
 
-  /// 確認の後に内容や状況が変わっていたため、依頼しなかった件数。
+  /// 依頼しなかった件数（確認の後に内容や状況が変わっていたものと、[held]）。
   final int skipped;
+
+  /// 変わってはいないが、ほかの理由で依頼しなかった件数（理由 → 件数）。
+  final Map<String, int> held;
 
   /// 保存を確かめられない依頼があり、そこで止めた（残りは依頼していない）。
   final bool unknown;

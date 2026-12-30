@@ -40,8 +40,8 @@ class _InputAccess extends MemoryUIAccess {
   /// 読み取りを待たせる（保存に時間がかかっている間）。
   Completer<void>? hold;
 
-  /// Mac miniが受付を始めている依頼。
-  final startedIds = <String>{};
+  /// Mac miniが受付を始めている依頼と、ファイルが保存したときから変わっている依頼。
+  final startedIds = <String>{}, changedIds = <String>{};
 
   @override
   Future<String> withdrawRequest(
@@ -50,6 +50,8 @@ class _InputAccess extends MemoryUIAccess {
     String expectedSha256,
   ) async => startedIds.contains(id)
       ? 'started'
+      : changedIds.contains(id)
+      ? 'changed'
       : super.withdrawRequest(l, id, expectedSha256);
 
   @override
@@ -594,6 +596,31 @@ void main() {
     await tap(tester, undo);
     expect(access.requests.keys, [other.requestId]);
     expect(find.textContaining('は元の欄に戻りましたが、一緒に送った依頼が残っています'), findsOneWidget);
+  });
+
+  testWidgets('受け取られていた依頼と、ほかの理由で取り消せなかった依頼が混ざったら、ほかの理由を先に知らせる', (
+    tester,
+  ) async {
+    await start(tester);
+    final context = tester.element(find.byKey(Key('resolve-$_next')));
+    final item = c.repository!.projects[projectId]!.nowItems.first;
+    final report = await c.requestItemResolution(
+      projectId,
+      item.key,
+      'resolve',
+    );
+    final other = await c.requestItemEffort(projectId, openKey, 'quick');
+    access
+      ..startedIds.add(report.requestId)
+      ..changedIds.add(other.requestId);
+    if (!context.mounted) return;
+    requestNotice(context, c, report, '保存しました。', also: [other]);
+    await tester.pumpAndSettle();
+    await tap(tester, undo);
+    expect(access.requests, hasLength(2));
+    expect(c.hasReversalOffer, isFalse);
+    expect(find.textContaining('反映を待っています'), findsNothing);
+    expect(find.textContaining('変わっている'), findsOneWidget);
   });
 
   testWidgets('Mac miniが受付を始めている報告は、反映を待って「元に戻す」を出す', (tester) async {

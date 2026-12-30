@@ -60,8 +60,8 @@ class _IntakeKind {
   final void Function(HubRepository repo, _IntakeRead read, _IntakeScan scan)?
   apply;
 
-  /// 受け取られた答えを、元に戻す方法（[HubRepositoryReversals.reversalOf]）。すべての記録を読み終えてから呼ぶ。
-  /// 受け取られた後に戻す操作のない種類では、指定しない。
+  /// 送った答えを、受け取られた後に元へ戻す方法（[HubRepositoryReversals.reversalOf]）。すべての記録を読み終えてから、
+  /// 受け取られる前（反映を待っている）と、受け取られた後に呼ぶ。戻す操作のない答えではnullを返し、戻す操作のない種類では、指定しない。
   final AnswerReversal? Function(HubRepository repo, _IntakeRead read)? reverse;
 
   /// 依頼に入っている、本人の書いた文。あれば、取り消す前に確かめ（[IntakeStatus.written]）、断られたときにも全部を読めるように
@@ -123,8 +123,8 @@ class _IntakeRead {
   /// 答えを取り消す依頼が断られた記録（説明は、元の依頼を読んでから書く）。
   Map? refusal;
 
-  /// 候補を断る・戻す依頼のうち、本体が飛ばした候補。
-  Set<CandidateTarget> skipped = const {};
+  /// 候補を断る・戻す依頼のうち、本体が飛ばした候補と、その理由（`missing`・`in-use`など）。
+  Map<CandidateTarget, String> skipped = const {};
 
   /// 受領記録の受け付けた時刻（定例の回・記録に聞くで使う。好みの依頼は[preferenceAck]に持つ）。
   DateTime? received;

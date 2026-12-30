@@ -42,13 +42,7 @@ extension HubRepositoryDecisionChecks on HubRepository {
           excluded.contains(r.resolution)) {
         continue;
       }
-      final key = _settledItemKey({
-        'project_id': r.projectId,
-        'item_key': r.itemKey,
-        'section': 'open',
-        'input_id': r.inputId,
-        'text': r.text,
-      });
+      final key = _checkedItemKey(r);
       final view = DecisionCheckView(
         record: r,
         scope: resolveProject(r.projectId),
@@ -59,7 +53,7 @@ extension HubRepositoryDecisionChecks on HubRepository {
       );
       if (r.answered) {
         answered.add(view);
-      } else if (_latestResolutions[key] == r.resolution) {
+      } else if (_checkStands(r)) {
         pending.add(view);
       }
     }
@@ -72,6 +66,20 @@ extension HubRepositoryDecisionChecks on HubRepository {
 
     return (pending: pending..sort(order), answered: answered..sort(order));
   }
+
+  /// 答え合わせの対象の項目の、いまの置き場（統合先）でのキー。
+  String _checkedItemKey(DecisionCheck r) => _settledItemKey({
+    'project_id': r.projectId,
+    'item_key': r.itemKey,
+    'section': 'open',
+    'input_id': r.inputId,
+    'text': r.text,
+  });
+
+  /// 答え合わせの対象の決めごとが、いまも生きているか（元に戻した・外した・決め直したものは、もう聞かない）。
+  bool _checkStands(DecisionCheck r) =>
+      !_reopenIds.contains(r.resolution) &&
+      _latestResolutions[_checkedItemKey(r)] == r.resolution;
 
   /// 答え合わせの日が来た（[today]以前の）、まだ答えていない答え合わせ（答え合わせの日の古い順）。
   /// 答えを依頼して反映を待っているものも含める（行に「反映待ち」と出す）。

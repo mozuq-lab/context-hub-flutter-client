@@ -168,6 +168,7 @@ extension HubCandidateDrops on HubViewState {
             one ? 'やらない' : '候補${dropped.length}件を「やらない」にした',
             one ? clip(first, 60) : '「${clip(first, 40)}」など',
             [for (final r in result.requests) r.requestId],
+            sizes: requestSizes(c),
           ),
         );
       }

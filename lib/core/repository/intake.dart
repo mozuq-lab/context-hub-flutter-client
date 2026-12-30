@@ -428,6 +428,7 @@ extension HubRepositoryIntake on HubRepository {
           at: timestamp(m['occurred_at']),
           operation: m['operation'] as String,
           written: kind.words?.call(m, doc).isNotEmpty ?? true,
+          count: m['candidates'] is List ? (m['candidates'] as List).length : 1,
         );
         final ackPath = '90_system/intake/$id.json',
             ackRaw = snapshot.files[ackPath];
@@ -490,14 +491,23 @@ extension HubRepositoryIntake on HubRepository {
         }
         if (kind.reverse case final reverse?) {
           _reversals[id] = () => switch (item.state) {
-            'waiting' => _reversalWaiting,
-            'accepted' || 'organized' || 'failed' => reverse(this, read),
+            'waiting' ||
+            'accepted' ||
+            'organized' ||
+            'failed' => reverse(this, read),
             _ => null,
           };
         }
         intake.add(item);
       } catch (_) {
         _problem(e.key);
+      }
+    }
+    final taken = RegExp(r'^90_system/intake/([^/]+)\.json$');
+    for (final e in _files.entries) {
+      final id = taken.firstMatch(e.key)?[1];
+      if (id != null && !_files.containsKey('Input/$id.md')) {
+        _readTakenAnswer(id, e.value);
       }
     }
     intake.sort((a, b) => b.at?.compareTo(a.at ?? DateTime(0)) ?? 0);

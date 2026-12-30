@@ -27,6 +27,7 @@ import 'nav_helpers.dart';
 import 'next_access.dart';
 import 'next_vault.dart' show Seed, dueMark, nextVault, seedKey;
 import 'not_doing_wait_replies_test.dart' show replyInput;
+import 'policy_views_test.dart' show folded;
 import 'resolution_hints_test.dart' show hintFiles;
 import 'review_test.dart' show nativeReviewFiles, review, reviewFiles;
 import 'today_page_test.dart' show undo;
@@ -479,7 +480,7 @@ void main() {
       expect(itemOf(twice, key).due, '2099-12-18');
       expect(rounds(twice), ['2099-12-11', '2099-12-18']);
       // 後の回を片付けた後は、前の回からは戻せない（新しいほうから順に戻す）。
-      expect(twice.reversalOf(first.requestId), isNull);
+      expect(twice.reversalOf(first.requestId)!.state, ReversalState.changed);
       expect(
         [
           for (final e in twice.itemTimeline(projectId, itemOf(twice, key)))
@@ -488,7 +489,7 @@ void main() {
         ],
         unorderedEquals([
           ('繰り返しの次の回へ進んだ（期日 2099-12-18）', ReversalState.ready),
-          ('繰り返しの次の回へ進んだ（期日 2099-12-11）', null),
+          ('繰り返しの次の回へ進んだ（期日 2099-12-11）', ReversalState.changed),
         ]),
       );
 
@@ -520,6 +521,138 @@ void main() {
       expect(rounds(start), isEmpty);
       expect(labels(start), contains('繰り返しの回を片付けたのを取り消し、手順を戻した（2/3）'));
       expect(itemOf(start, key).repeating, isTrue);
+
+      // 戻してから、もう一度片付けると、同じ期日へ進んだ行が2つ並ぶ。戻せるのは、後の回だけ。
+      final (_, again) = await finish(5);
+      expect([
+        for (final e in again.itemTimeline(projectId, itemOf(again, key)))
+          if (e.label == '繰り返しの次の回へ進んだ（期日 2099-12-11）')
+            again.answerReversal(e.answerId!)!.state,
+      ], unorderedEquals([ReversalState.ready, ReversalState.back]));
+    });
+
+    /// [item]を毎週の[due]からの繰り返しにして、1回片付ける。片付けた答えを返す（操作1と2を使う）。
+    Future<CaptureResult> finishOnce(_Core core, NowItemRef item) async {
+      await core.take(
+        await core.service.saveItemSchedule(
+          _operation(1),
+          projectId,
+          item,
+          '2099-12-04',
+          null,
+          withRepeat: true,
+          repeat: RepeatRule.parse({'unit': 'week', 'every': 1}),
+        ),
+      );
+      final done = await core.service.saveItemOccurrence(
+        _operation(2),
+        projectId,
+        itemOf(core.read(), item.key),
+        'done',
+      );
+      final after = await core.take(done);
+      expect(after.reversalOf(done.requestId)!.state, ReversalState.ready);
+      return done;
+    }
+
+    _core('回を片付けてから、やることにしてほかの置き場へ移しても戻せて、反映済みになる', (core) async {
+      final item = core.read().projects[projectId]!.nowItems[0],
+          done = await finishOnce(core, item);
+      final moved = await core.take(
+        await core.service.saveAction(
+          _operation(3),
+          unassignedScope,
+          '紙を選んで頼む',
+          from: ActionSource(
+            inputId: item.inputId,
+            text: item.text,
+            key: item.key,
+          ),
+        ),
+      );
+      expect(moved.unassignedOwnActions.single.due, '2099-12-11');
+      final back = await core.undo(
+        done,
+        AnswerKind.round,
+        title: '片付けた繰り返しの回を元に戻す: 紙を選んで頼む',
+        reflected: '繰り返しの回を、片付ける前に戻しました。期日は 2099-12-04 です。',
+        stale: '90_system/now-items/$unassignedScope.json',
+      );
+      expect(back.unassignedOwnActions.single.due, '2099-12-04');
+    });
+
+    _core('自分で足したやることの文を直しても、前に片付けた回は戻せる', (core) async {
+      final added = await core.take(
+        await core.service.saveAction(_operation(3), projectId, '封筒を買う'),
+      );
+      final item = added.projects[projectId]!.nowItems.singleWhere(
+            (i) => i.action,
+          ),
+          done = await finishOnce(core, item);
+      final edited = await core.take(
+        await core.service.saveCorrection(
+          _operation(4),
+          item.inputId,
+          '封筒と切手を買う',
+        ),
+      );
+      final now = edited.projects[projectId]!.nowItems.singleWhere(
+        (i) => i.action,
+      );
+      expect((now.key == item.key, now.due), (false, '2099-12-11'));
+      final back = await core.undo(
+        done,
+        AnswerKind.round,
+        title: '片付けた繰り返しの回を元に戻す: 封筒と切手を買う',
+        reflected: '繰り返しの回を、片付ける前に戻しました。期日は 2099-12-04 です。',
+        stale: _nowItems,
+      );
+      expect(itemOf(back, now.key).due, '2099-12-04');
+    });
+
+    _core('片付けた後に「必ず」を付けた回は、期日が同じでも戻せない', (core) async {
+      final item = core.read().projects[projectId]!.nowItems[0],
+          done = await finishOnce(core, item),
+          firm = await core.take(
+            await core.service.saveItemSchedule(
+              _operation(3),
+              projectId,
+              itemOf(core.read(), item.key),
+              '2099-12-11',
+              null,
+              withFirmness: true,
+              firmness: 'firm',
+            ),
+          );
+      expect(itemOf(firm, item.key).due, '2099-12-11');
+      expect(firm.reversalOf(done.requestId)!.state, ReversalState.changed);
+    });
+
+    _core('「片付いたかも」に答えてから、やることにした項目には、もう一度は出せない', (core) async {
+      core.files = await hintFiles();
+      final item = core.read().projects[projectId]!.nowItems.firstWhere(
+            (i) => i.hints.isNotEmpty,
+          ),
+          answer = await core.service.saveHintDismiss(
+            _operation(1),
+            projectId,
+            item,
+            item.hints.single.inputId,
+          );
+      await core.take(answer);
+      final taken = await core.take(
+        await core.service.saveAction(
+          _operation(2),
+          projectId,
+          '見積もりを頼む',
+          from: ActionSource(
+            inputId: item.inputId,
+            text: item.text,
+            key: item.key,
+          ),
+        ),
+      );
+      expect(taken.reversalOf(answer.requestId)!.state, ReversalState.changed);
     });
 
     _core('答え合わせの答えは、最後のものだけを取り消せて、答える前に戻る', (core) async {
@@ -556,7 +689,10 @@ void main() {
       final unsure = await answer(2, 'unsure', later),
           good = await answer(3, 'good');
       expect(core.read().pendingDecisionCheckFor(projectId, item.key), isNull);
-      expect(core.read().reversalOf(unsure.requestId), isNull);
+      expect(
+        core.read().reversalOf(unsure.requestId)!.state,
+        ReversalState.changed,
+      );
       final title = '答え合わせの答えを元に戻す: ${itemOf(core.read(), item.key).shown}';
       final back = await core.undo(
             good,
@@ -582,6 +718,19 @@ void main() {
         start.pendingDecisionCheckFor(projectId, item.key)!.record.checkOn,
         checkOn,
       );
+
+      // 「まずかった」と答えてから問いを戻すと、もう答え合わせには並ばないので、答えだけは戻せない。
+      final bad = await answer(4, 'bad');
+      expect(core.read().reversalOf(bad.requestId)!.state, ReversalState.ready);
+      final reopened = await core.take(
+        await core.service.saveItemResolution(
+          _operation(5),
+          projectId,
+          itemOf(core.read(), item.key),
+          'reopen',
+        ),
+      );
+      expect(reopened.reversalOf(bad.requestId)!.state, ReversalState.changed);
     });
 
     _core('外した方針の候補を元に戻すと、同じ中身の候補が並び直す', (core) async {
@@ -741,16 +890,33 @@ void main() {
         throwsA(isA<StateError>().having((e) => e.message, 'message', message));
 
     final (c, access, mini) = await start(nextVault(seeds));
-    ReversalState? state(String id) => c.repository!.reversalOf(id)?.state;
+    ReversalState? state(HubController c, String id) =>
+        c.repository!.reversalOf(id)?.state;
     final done = await finish(c);
     // 受け取られる前は、依頼を取り消せる（元に戻す方法は、まだない）。
-    expect(state(done), ReversalState.waiting);
+    expect(state(c, done), ReversalState.waiting);
     final way = UndoAnswer(mini.take(done));
     await c.reload();
-    expect(state(done), ReversalState.ready);
+    expect(state(c, done), ReversalState.ready);
+
+    // 日付を変える依頼か、次の回を片付ける依頼を送ってあれば、その間は戻さない。取り消せば、また戻せる。
+    for (final send in <Future<CaptureResult> Function()>[
+      () => c.requestItemSchedule(unassignedScope, key, '2026-12-20', null),
+      () => c.requestItemOccurrence(
+        unassignedScope,
+        key,
+        'done',
+        seenDue: '2026-12-11',
+      ),
+    ]) {
+      final later = await send();
+      expect(state(c, done), ReversalState.changed);
+      await c.withdrawRequest(later.requestId);
+      expect(state(c, done), ReversalState.ready);
+    }
 
     final first = (await c.requestReversals([way])).requests.single.requestId;
-    expect(state(done), ReversalState.sent);
+    expect(state(c, done), ReversalState.sent);
     expect(c.repository!.scheduleRequestIdFor(key), first);
     await expectLater(
       c.requestReversals([way]),
@@ -770,12 +936,24 @@ void main() {
     expect(refused.title, '片付けた繰り返しの回を元に戻す: ごみを出す');
     expect(refused.detail, contains('「次の一手」のいちばん下の「プロジェクト未定の、片付けた行」'));
     expect(c.repository!.scheduleRequestIdFor(key), isNull);
-    expect(state(done), ReversalState.ready);
+    expect(state(c, done), ReversalState.ready);
 
-    final second = (await c.requestReversals([way])).requests.single.requestId;
+    // 取り消しが間に合わなかった依頼（依頼のファイルはもうない）からも、受領記録で戻せる。
+    final finished = access.requests.remove(done)!;
+    await c.reload();
+    expect(c.repository!.intake.where((s) => s.id == done), isEmpty);
+    expect(state(c, done), ReversalState.ready);
+    final second = (await c.requestReversals([
+      c.repository!.reversalOf(done)!.way!,
+    ])).requests.single.requestId;
+    expect(
+      c.repository!.intake.firstWhere((s) => s.id == second).title,
+      '片付けた繰り返しの回を元に戻す: ごみを出す',
+    );
+    access.requests[done] = finished;
     mini.take(second);
     await c.reload();
-    expect(state(done), ReversalState.back);
+    expect(state(c, done), ReversalState.back);
     expect(c.repository!.unassignedItems.single.due, '2026-12-04');
     await expectLater(c.requestReversals([way]), says('この答えは、もう元に戻っています。'));
 
@@ -796,7 +974,13 @@ void main() {
               : value,
       };
       await c.reload();
-      expect(c.repository!.reversalOf(done), isNull);
+      // 対応前の本体では、戻す方法がない。
+      expect(
+        state(c, done),
+        c.repository!.intakeFeatures.undoes(AnswerKind.round.code)
+            ? ReversalState.changed
+            : null,
+      );
       await expectLater(
         c.requestReversals([UndoAnswer(answer)]),
         says(message),
@@ -961,6 +1145,75 @@ void main() {
       expect(t.takeException(), isNull);
     });
 
+    testWidgets('戻す方法のない依頼と一緒に送った答えは、一部だけを元に戻さない', (t) async {
+      const taken = 'Mac miniが既に受け取っているため、取り消せません。反映されてから、もう一度操作して直してください。';
+      // 似た候補をまとめて「方針にする」と、ほかの候補を外す依頼も送る。
+      final (files, lead, member) = folded();
+      final (_, access) = await startConfirm(t, files: files);
+      final mini = _Mini(access);
+      await decide(t, 'policy', 'policy-tick-$lead');
+      await press(t, at('policy-place-$lead'));
+      await press(t, find.text('すべてのメモ').last);
+      await press(t, at('policy-adopt'));
+      await settleRows(t);
+      final [adopt, reject] = [...access.requests.keys];
+      expect(
+        [for (final d in access.sent) d.meta['candidate_id']],
+        [lead, member],
+      );
+      access.accept(
+        adopt,
+        result: {
+          'candidateId': lead,
+          'approvalId': lead.replaceFirst('CAN-', 'APR-'),
+        },
+      );
+      mini.take(reject);
+      await undo(t);
+      await settleRows(t);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(noticeText(t), taken);
+      expect(access.requests, hasLength(2));
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('休みにした答えも、一緒に片付けたやることだけを元に戻さない', (t) async {
+      final (c, access) = await startConfirm(t);
+      await decide(t, 'stall', 'stall-rest-garden');
+      final tag = tagOf(ConfirmSeed.stalled);
+      await press(t, at('project-status-choice-$tag'));
+      await t.tap(find.text('完了にする').last);
+      await settleRows(t);
+      await press(t, at('project-status-submit'));
+      await settleRows(t);
+      final [item, status] = [...access.requests.keys];
+      access
+        ..accept(
+          item,
+          result: {
+            'projectId': 'garden',
+            'itemKey': access.sent.first.meta['item_key'],
+            'action': 'resolve',
+            'resolutionId': ulidId('RES', 7),
+          },
+        )
+        ..accept(
+          status,
+          result: {
+            'projectId': 'garden',
+            'status': 'paused',
+            'changeId': ulidId('PST', 7),
+          },
+        );
+      await undo(t);
+      await settleRows(t);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(noticeText(t), startsWith('Mac miniが既に受け取っているため、取り消せません。'));
+      expect(c.hasReversalOffer, isFalse);
+      expect(access.requests, hasLength(2));
+      expect(t.takeException(), isNull);
+    });
+
     testWidgets('まとめて外したプロジェクト案は、一緒に戻る案の数を示してから戻す', (t) async {
       final (c, access) = await startConfirm(t, files: inboxFiles());
       final mini = _Mini(access), lead = leadOf(c.review!);
@@ -1050,6 +1303,12 @@ void main() {
       expect(find.textContaining('反映されたあとは、候補に戻せません。'), findsOne);
       await press(t, at('policy-drop-sure'));
       await settleRows(t);
+      // 受け取られた後に「取り消す」を押しても、「元に戻す」を出すとは言わない。
+      [...access.requests.keys].forEach(mini.take);
+      await undo(t);
+      await settleRows(t);
+      expect(noticeText(t), startsWith('Mac miniが既に受け取っているため、取り消せません。'));
+      expect(c.hasReversalOffer, isFalse);
       await take(t, c, mini);
       expect(
         find.byWidgetPredicate((w) => '${w.key}'.contains('answer-back-')),

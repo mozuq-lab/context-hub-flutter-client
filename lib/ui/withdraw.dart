@@ -19,6 +19,7 @@ bool _refused(IntakeStatus status) => status.state == 'rejected';
 /// [listed]は「送ったものの一覧」から押したとき。いつも確かめる。
 /// [undone]は、取り消せた後に行うこと（書いた文を欄へ戻すなど）。渡したときは、失うものがないので、確かめない。文を返すと、
 /// 既定の案内の代わりに出す。取り消す間にVaultが切り替わっていても呼ぶ（`requestNotice`の`undone`と同じ）。
+/// [keeps]は、[undone]で書いた文を戻せる依頼。渡さなければ、全部を戻せる。
 ///
 /// 取り消すと行が消え、押したときの部品もなくなる。確かめる画面と案内は、アプリの土台の文脈で出す。
 Future<bool> withdrawOne(
@@ -46,6 +47,7 @@ Future<bool> withdrawAll(
   String about, {
   required int sent,
   String? Function()? undone,
+  Set<String>? keeps,
 }) => _withdraw(
   context,
   c,
@@ -55,6 +57,7 @@ Future<bool> withdrawAll(
   listed: false,
   sent: sent,
   undone: undone,
+  keeps: keeps,
 );
 
 Future<bool> _withdraw(
@@ -66,13 +69,19 @@ Future<bool> _withdraw(
   required bool listed,
   int? sent,
   String? Function()? undone,
+  Set<String>? keeps,
 }) => c.holdRewrites(() async {
-  // どれを取り消したのかが分かるように、案内に入れる名前。
-  final name = short.startsWith('「') ? clip(short, 40) : '「${clip(short, 40)}」';
   final root = Navigator.of(context, rootNavigator: true).context;
   final vault = c.location?.identity;
   final refused = requests.every(_refused);
-  if (listed || undone == null && requests.any((s) => s.written)) {
+  // 取り消すと消える、書いた文のある依頼（戻せる文は除く）。
+  bool kept(IntakeStatus s) =>
+      undone != null && (keeps?.contains(s.id) ?? true);
+  final lost = [
+    for (final s in requests)
+      if (s.written && !kept(s)) s,
+  ];
+  if (listed || lost.isNotEmpty) {
     final yes = await showDialog<bool>(
       context: root,
       builder: (dialog) => HubAlertDialog(
@@ -85,7 +94,7 @@ Future<bool> _withdraw(
                 ? '$about\n\nこの依頼は、受け付けられませんでした。片付けると、書いた文や添えたファイルも消えます。'
                 : listed
                 ? '$about\n\nこの端末が保存した依頼のファイル（添えたファイルを含む）を消します。同期で削除がMac miniへ伝わる前に受け付けられた場合は間に合わず、「取り消した依頼」にそう示します。'
-                : '$about\n\n書いた文や添えたファイルも消えます。先にMac miniが受け取っていたときは取り消せず、「反映待ち」でお知らせします。',
+                : '$about\n\n${undone == null ? '書いた文や添えたファイルも消えます。' : '続けて送った次の文は、取り消すと消えます。\n${lost.map((s) => '・${clip(intakeParts(s).text, 80)}').join('\n')}\n\n'}先にMac miniが受け取っていたときは取り消せず、「反映待ち」でお知らせします。',
           ),
         ),
         actions: [
@@ -106,28 +115,27 @@ Future<bool> _withdraw(
   // 自動の読み込みなどと重なったら、終わるのを待ってから取り消す。
   await c.whenIdle();
   var done = 0;
-  Object? failure;
-  final taken = <String>[];
+  final failures = <String, Object>{};
   for (final status in requests) {
     if (!root.mounted || vaultSwitched(root, c, vault)) return false;
     try {
       await c.withdrawRequest(status.id);
-      done++;
+      done += status.count;
     } catch (e) {
-      failure ??= e;
-      if (e is RequestTakenError) taken.add(status.id);
+      failures[status.id] = e;
     }
   }
-  if (!root.mounted) return failure == null;
-  final all = sent ?? requests.length;
-  if (failure == null) {
+  if (!root.mounted) return failures.isEmpty;
+  final all = sent ?? requests.fold<int>(0, (n, s) => n + s.count);
+  if (failures.isEmpty) {
     // 取り消せていれば、読み直しの間にVaultが切り替わっていても、書いた文を戻して知らせる。
-    final said = undone?.call();
+    final said = requests.any(kept) ? undone!() : null;
     notice(
       root,
       done < all
           ? '$all件のうち$done件だけを取り消しました。残りは、Mac miniが既に受け取っています。'
-          : said ?? '$nameを${refused ? '片付けました' : '取り消しました'}。',
+          // どれを取り消したのかが分かるように、名前を入れる。
+          : said ?? '${quoted(short)}を${refused ? '片付けました' : '取り消しました'}。',
     );
     return true;
   }
@@ -136,7 +144,7 @@ Future<bool> _withdraw(
   if (await afterTaken(
     root,
     c,
-    taken,
+    failures,
     about: short,
     vault: vault,
     withdrawn: done,
@@ -144,6 +152,7 @@ Future<bool> _withdraw(
     return false;
   }
   if (!root.mounted) return false;
+  final (_, failure) = worstFailure(failures);
   final reason = failure is RequestTakenError && !listed
       ? takenNotice
       : HubController.message(failure);

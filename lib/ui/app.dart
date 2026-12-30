@@ -231,7 +231,7 @@ class _HubShellState extends State<HubShell> {
     final vault = c.location?.identity;
     notice(
       context,
-      '「${clip(offer.about, 40)}」が反映されました。元に戻せます。',
+      '${quoted(offer.about)}が反映されました。元に戻せます。',
       action: (
         label: '元に戻す',
         onPressed: () {

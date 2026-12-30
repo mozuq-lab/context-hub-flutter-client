@@ -6,6 +6,7 @@ import 'package:context_hub_client/core/intake_features.dart';
 import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
+import 'package:context_hub_client/ui/hub/hub_view.dart';
 import 'package:context_hub_client/ui/look/phrase_text.dart';
 import 'package:context_hub_client/ui/undo.dart';
 import 'package:flutter/material.dart';
@@ -17,8 +18,10 @@ import 'confirm_page_test.dart'
 import 'confirm_vault.dart';
 import 'fixtures.dart';
 import 'item_options_test.dart' show open, refused, twoOptions, withOptions;
+import 'milestones_revisits_test.dart' show ulidId;
 import 'nav_helpers.dart';
 import 'next_access.dart';
+import 'next_vault.dart' show seedKey;
 import 'work_records_test.dart' show projectId, protocol;
 
 /// 選択肢を並べていない問いにも、決めたことと理由を自分の言葉で書いて残す（本体のitem-resolutionの`decided`）。
@@ -419,6 +422,76 @@ void main() {
       expect(access.requests, hasLength(1));
       expect(at('action-dialog'), findsOneWidget);
       expect(_field(t, 'action-text'), _said);
+    });
+
+    testWidgets('続けて足した次の一手の文は、「今回の答え」から取り消す前に、消えることを確かめる', (t) async {
+      final (c, access) = await startConfirm(t);
+      await press(t, at('confirm-group-open'));
+      await settleRows(t);
+      Future<void> settle() async {
+        await press(t, at('decided-$undecided'));
+        await t.enterText(at('decided-text'), _said);
+        await t.pumpAndSettle();
+        // 取り消した後に開くと、続けて足すことも選んだままになっている。
+        if (!t.widget<CheckboxListTile>(at('resolve-follow-up')).value!) {
+          await press(t, at('resolve-follow-up'));
+        }
+        await press(t, at('confirm-action'));
+        await t.enterText(at('action-text'), 'A社とB社に見積もりを頼む');
+        await t.pumpAndSettle();
+        await press(t, at('action-submit'));
+        await settleRows(t);
+        expect(access.requests, hasLength(2));
+      }
+
+      await settle();
+      final [decision, action] = [...access.requests.keys];
+      await press(t, at('answer-cancel-$decision'));
+      expect(
+        find.textContaining('続けて送った次の文は、取り消すと消えます。\n・A社とB社に見積もりを頼む'),
+        findsOne,
+      );
+      await press(t, find.text('やめる'));
+      expect(access.requests, hasLength(2));
+      await press(t, at('answer-cancel-$decision'));
+      await press(t, at('confirm-action'));
+      await settleRows(t);
+      expect(access.requests, isEmpty);
+      expect(noticeText(t), restoredNotice);
+
+      // 決めた報告だけが先に受け取られていたら、取り消せるのは次の一手だけ。決めたことは、書く欄に戻さない。
+      await settle();
+      final [taken, left] = [...access.requests.keys];
+      expect((taken == decision, left == action), (false, false));
+      access.accept(
+        taken,
+        result: {
+          'projectId': confirmProject,
+          'itemKey': access.sent.first.meta['item_key'],
+          'action': 'resolve',
+          'resolutionId': ulidId('RES', 7),
+        },
+      );
+      await c.reload();
+      await settleRows(t);
+      await press(t, at('answer-cancel-$left'));
+      await press(t, at('confirm-action'));
+      await settleRows(t);
+      expect(access.requests.keys, [taken]);
+      expect(noticeText(t), '2件のうち1件だけを取り消しました。残りは、Mac miniが既に受け取っています。');
+      final session = t.widget<HubView>(find.byType(HubView)).session;
+      expect(
+        session
+            .settling(
+              'sample',
+              confirmProject,
+              seedKey(confirmSeeds(), ConfirmSeed.undecided.index),
+              null,
+            )
+            .written,
+        isFalse,
+      );
+      expect(t.takeException(), isNull);
     });
 
     testWidgets('対応前の本体では、書く欄も「別のことに決めた」も出さない', (t) async {

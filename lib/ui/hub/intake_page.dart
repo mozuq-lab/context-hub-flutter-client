@@ -241,29 +241,56 @@ extension HubIntake on HubViewState {
       );
       children.add(
         groupCard([
-          for (final w in c.withdrawnRequests.reversed)
-            ListTile(
-              key: Key('withdrawn-${w.requestId}'),
-              title: Text(
-                c.withdrawnTooLate(w)
-                    ? '取り消しが間に合いませんでした'
-                    : repo.snapshot.files.containsKey('Input/${w.requestId}.md')
-                    ? '取り消し中（依頼のファイルが残っています）'
-                    : '取り消しました',
-              ),
-              subtitle: Text(
-                [
-                  w.title,
-                  '${timeLabel(w.at)}に取り消し',
-                  if (c.withdrawnTooLate(w))
-                    'Mac miniが先に受け取りました。編集・元に戻す・外すなど、その依頼に合う逆の操作をしてください。',
-                ].join('\n'),
-                style: const TextStyle(height: 1.7),
-              ),
-            ),
+          for (final w in c.withdrawnRequests.reversed) _withdrawn(w),
         ]),
       );
     }
     return children;
+  }
+
+  /// この端末で取り消した依頼の1行。間に合わなかった答えは、受け取られた後の戻し方があれば、ここから戻せる。
+  Widget _withdrawn(WithdrawnRequest w) {
+    final late = c.withdrawnTooLate(w),
+        way = late ? repo.reversalOf(w.requestId)?.state : null;
+    return ListTile(
+      key: Key('withdrawn-${w.requestId}'),
+      title: Text(
+        late
+            ? '取り消しが間に合いませんでした'
+            : repo.snapshot.files.containsKey('Input/${w.requestId}.md')
+            ? '取り消し中（依頼のファイルが残っています）'
+            : '取り消しました',
+      ),
+      subtitle: Text(
+        [
+          w.title,
+          '${timeLabel(w.at)}に取り消し',
+          if (late)
+            'Mac miniが先に受け取りました。${switch (way) {
+              ReversalState.waiting => '反映されると、ここから元に戻せます。',
+              ReversalState.ready => '「元に戻す」で、送る前に戻せます。',
+              ReversalState.sent => '元に戻す依頼を送ってあります（反映待ち）。',
+              ReversalState.back => 'いまは、もう元に戻っています。',
+              _ => '編集・元に戻す・外すなど、その依頼に合う逆の操作をしてください。',
+            }}',
+        ].join('\n'),
+        style: const TextStyle(height: 1.7),
+      ),
+      trailing: way == ReversalState.ready
+          ? TextButton(
+              key: Key('reverse-${w.requestId}'),
+              onPressed: c.saving || c.loading
+                  ? null
+                  : () => reverseAnswer(
+                      context,
+                      c,
+                      [w.requestId],
+                      titleParts(w.title).text,
+                      vault: c.location?.identity,
+                    ),
+              child: const Text('元に戻す'),
+            )
+          : null,
+    );
   }
 }

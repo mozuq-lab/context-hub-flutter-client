@@ -108,6 +108,9 @@ class IntakeStatus {
   /// 取り消すと、本人の書いた文ごと消える依頼か（メモ・足した行動・質問への答え・手順・ひとこと・理由など）。
   /// 印や日付だけの依頼は、同じ操作をやり直せる。
   final bool written;
+
+  /// この依頼で答えた件数（候補をまとめて「やらない」にする依頼では、候補の数。ほかの依頼は1）。
+  final int count;
   String state, detail;
 
   /// 断られたのではなく、途中で止まった依頼か（[state]は`rejected`のまま）。Mac miniが動くたびに続きから試すので、この端末からは
@@ -124,6 +127,7 @@ class IntakeStatus {
     this.at,
     this.operation = '',
     this.written = true,
+    this.count = 1,
     this.state = 'waiting',
     this.detail = '',
   });

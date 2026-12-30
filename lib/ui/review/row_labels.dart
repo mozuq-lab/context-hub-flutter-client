@@ -32,7 +32,12 @@ String reviewState(ReviewCandidate i) {
           : i.reflected
           ? '${words.taken}・反映済み'
           : '${words.taken}・反映待ち',
-    'rejected' => i.undone ? '${words.dropped}・元に戻しました' : words.dropped,
+    'rejected' =>
+      !i.undone
+          ? words.dropped
+          : i.undoneAs == null
+          ? '${words.dropped}・もう選べません'
+          : '${words.dropped}・元に戻しました',
     'stale' => '古くなった候補',
     _ => '同期か形式を確かめてください',
   };

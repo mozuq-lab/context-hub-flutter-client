@@ -470,9 +470,9 @@ extension HubConfirm on HubViewState {
 
   /// 答えの1行。取り消したものは出さない。複数の依頼を送った答えは、まだ受け取られていない分だけを取り消せる。
   Widget? _answerLine(ConfirmAnswer answer) {
-    final all = answer.requests.length,
+    final all = answer.count(answer.requests),
         gone = {for (final w in c.withdrawnRequests) w.requestId},
-        cancelled = answer.requests.where(gone.contains).length;
+        cancelled = answer.count(answer.requests.where(gone.contains));
     if (all > 0 && cancelled == all) return null;
     final look = HubLook.of(context),
         sent = [
@@ -480,26 +480,17 @@ extension HubConfirm on HubViewState {
             if (!gone.contains(id))
               ?repo.intake.where((s) => s.id == id).firstOrNull,
         ],
-        refused = sent
-            .where(
-              (s) => const {'rejected', 'conflict', 'failed'}.contains(s.state),
-            )
-            .length,
+        refused = answer.count([
+          for (final s in sent)
+            if (const {'rejected', 'conflict', 'failed'}.contains(s.state))
+              s.id,
+        ]),
         waiting = [
           for (final s in sent)
             if (s.state == 'waiting' && c.canWithdraw(s)) s,
         ];
-    // 受け取られた後に戻す方法。1つの答えで送った依頼のどれかを戻せないときは、出さない（一部だけが戻るため）。
-    final back = [for (final s in sent) repo.reversalOf(s.id)?.state],
-        way = back.isEmpty || back.contains(null)
-            ? null
-            : back.contains(ReversalState.waiting)
-            ? ReversalState.waiting
-            : back.contains(ReversalState.ready)
-            ? ReversalState.ready
-            : back.contains(ReversalState.sent)
-            ? ReversalState.sent
-            : ReversalState.back;
+    // 受け取られた後に戻す方法。1つの答えで送った依頼のどれかに戻す方法がなければ、出さない（一部だけが戻るため）。
+    final way = reversalStateOf([for (final s in sent) repo.reversalOf(s.id)]);
     final ends = [
       if (refused > 0)
         Text(
@@ -522,8 +513,12 @@ extension HubConfirm on HubViewState {
                         c,
                         waiting,
                         answer.about,
-                        sent: sent.length - refused,
+                        sent:
+                            answer.count([for (final s in sent) s.id]) -
+                            refused,
                         undone: answer.undone,
+                        // 続けて足した次の一手の文は、戻せない（消えることを、先に確かめる）。
+                        keeps: {answer.requests.first},
                       ) &&
                       mounted) {
                     holdNext();

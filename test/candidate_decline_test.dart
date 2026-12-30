@@ -5,6 +5,7 @@ import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/intake_features.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/next_list.dart';
+import 'package:context_hub_client/core/parser.dart' show parseMarkdown;
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/look/phrase_text.dart';
@@ -62,13 +63,15 @@ class _Mini {
 
   String _list(String scope) => '90_system/now-items/$scope.json';
 
-  /// 最後に送った依頼を受け取る。[skipped]は、当てはまらずに飛ばした候補。[reflected]でなければ、一覧はまだ作り直していない。
+  /// 依頼[request]（渡さなければ、最後に送ったもの）を受け取る。[skipped]は、当てはまらずに飛ばした候補。[reflected]でなければ、
+  /// 一覧はまだ作り直していない。
   String take({
+    String? request,
     Set<CandidateTarget> skipped = const {},
     bool reflected = true,
   }) {
-    final id = access.requests.keys.last,
-        m = access.sent.last.meta,
+    final id = request ?? access.requests.keys.last,
+        m = parseMarkdown(access.requests[id]!).meta,
         all = [
           for (final t in m['candidates'] as List)
             (
@@ -372,12 +375,13 @@ void main() {
           ];
       final (c, access) = await open(nextVault(seeds));
       expect(c.repository!.warnings, isEmpty);
-      const changed = '現状が更新されています。表示を確認してから操作してください。';
+      const changed = '現状が更新されています。表示を確認してから操作してください。',
+          needed = '「自分で足したこと」の「先に済ませること」に選んである候補なので、先にその設定を外してください。';
       for (final (target, message) in [
         (_target(0, seeds), changed),
         (_target(5, seeds), changed),
         ((scope: 'context-hub', key: 'f' * 64), changed),
-        (_target(2, seeds), 'ほかの項目の「先に済ませること」に選んである候補です。先に、その設定を外してください。'),
+        (_target(2, seeds), needed),
       ]) {
         await refused(
           () async => (await c.requestCandidateDrop([target])).requests.single,
@@ -385,12 +389,14 @@ void main() {
           message,
         );
       }
-      // 送れるものと一緒なら、送れるものだけを送り、残りを数える。
+      // 送れるものと一緒なら、送れるものだけを送り、残りを数える。変わってはいないものは、理由ごとに分ける。
       final result = await c.requestCandidateDrop([
         _target(0, seeds),
+        _target(2, seeds),
         _target(3, seeds),
       ]);
-      expect((result.saved, result.skipped, result.problem), (1, 1, changed));
+      expect((result.saved, result.skipped, result.problem), (1, 2, changed));
+      expect(result.held, {needed: 1});
       expect(access.requests, hasLength(1));
       // 同じ候補には、反映を待つ間は、もう送らない。
       access.current = nextSnapshot({
@@ -507,6 +513,36 @@ void main() {
       expect([
         for (final t in c.repository!.projects['context-hub']!.nowItems) t.key,
       ], contains(seedKey(_seeds, 2)));
+    });
+
+    test('戻してから、もう一度断った候補は、前の答えの「元に戻す」には入れない', () async {
+      final access = SeedAccess(nextVault(_seeds)),
+          mini = _Mini(access),
+          c = HubController(access, sampleLoader: () async => access.files);
+      addTearDown(c.dispose);
+      await c.useSample();
+      Future<String> send(Future<Object> Function() request) async {
+        await request();
+        final id = mini.take();
+        await c.reload();
+        return id;
+      }
+
+      final both = await send(
+            () => c.requestCandidateDrop([_target(2), _target(3)]),
+          ),
+          restored = await send(() => c.requestCandidateRestore([_target(2)])),
+          again = await send(() => c.requestCandidateDrop([_target(2)]));
+      List<CandidateTarget> back(String id) =>
+          (c.repository!.reversalOf(id)!.way! as RestoreCandidates).candidates;
+      expect(back(both), [_target(3)]);
+      expect(back(again), [_target(2)]);
+      expect(c.repository!.reversalOf(restored), isNull);
+      // 両方とも戻すと、前の答えも、断り直した答えも、戻ったことになる。
+      await send(() => c.requestCandidateRestore([_target(2), _target(3)]));
+      for (final id in [both, again]) {
+        expect(c.repository!.reversalOf(id)!.state, ReversalState.back);
+      }
     });
 
     test('断った候補は、NOW.mdやメモの一覧が後から届いても、並べ直さない', () async {
@@ -794,6 +830,108 @@ void main() {
       expect(at('reverse-$id'), findsNothing);
       expect(at('reverse-$restored'), findsNothing);
       expect(c.repository!.reversalOf(id)?.state, ReversalState.back);
+      expect(tester.takeException(), isNull);
+    });
+
+    /// 候補[indexes]を選んで、まとめて「やらない」にする。
+    Future<void> drop(WidgetTester tester, List<int> indexes) async {
+      await press(tester, at('candidate-pick-start'));
+      await settleRows(tester);
+      for (final i in indexes) {
+        await press(tester, find.text(_seeds[i].text));
+      }
+      await press(tester, at('candidate-drop-picked'));
+      await settleRows(tester);
+    }
+
+    testWidgets('まとめて外した答えの一部が受け取られていたら、候補の数で伝えて、残りを戻せる', (tester) async {
+      final (c, access, mini) = await _start(tester);
+      await drop(tester, [1, 2, 3, 4]);
+      // 候補3件を1つにまとめた依頼だけが、先に受け取られた。
+      final [declined, excluded] = [...access.requests.keys];
+      mini.take(request: declined);
+      await _reload(tester, c);
+      await press(tester, at('answer-cancel-$excluded'));
+      await settleRows(tester);
+      expect(noticeText(tester), '4件のうち1件だけを取り消しました。残りは、Mac miniが既に受け取っています。');
+      expect(find.textContaining('4件のうち1件は取り消した・'), findsOne);
+      await press(tester, at('answer-back-$declined'));
+      await settleRows(tester);
+      expect(noticeText(tester), '候補3件を、元の一覧に戻すよう依頼しました。反映されると戻ります。');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('「取り消す」の間に一部が受け取られていたら、残りの候補の数を言って、反映を待つ', (tester) async {
+      final (_, access, mini) = await _start(tester);
+      await drop(tester, [1, 2, 3, 4]);
+      mini.take(request: access.requests.keys.first, reflected: false);
+      await tester.tap(undo);
+      await settleRows(tester);
+      expect(
+        noticeText(tester),
+        startsWith('1件は取り消しました。残りの3件は、Mac miniが既に受け取っているため、反映を待っています。'),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('まとめて外した候補の名前を、案内でかぎかっこを重ねずに出し、残りの1件はその名前で戻す', (tester) async {
+      final (c, access, mini) = await _start(tester);
+      await drop(tester, [2, 3]);
+      final id = mini.take(reflected: false);
+      // まだ受け取られたことを知らないまま、「今回の答え」から取り消す。
+      await press(tester, at('answer-cancel-$id'));
+      await settleRows(tester);
+      expect(noticeText(tester), contains('反映されたら、ここに「元に戻す」を出します。'));
+      mini.reflect([_target(2), _target(3)]);
+      await _reload(tester, c);
+      expect(noticeText(tester), endsWith('」などが反映されました。元に戻せます。'));
+      expect(noticeText(tester), isNot(contains('「「')));
+
+      final first = _seeds[3].text, rest = _seeds[2].text;
+      await c.requestCandidateRestore([_target(3)]);
+      await settleRows(tester);
+      await press(tester, at('answer-back-$id'));
+      await settleRows(tester);
+      expect(
+        noticeText(tester),
+        allOf('「$rest」を元の一覧に戻すよう依頼しました。反映されると戻ります。', isNot(contains(first))),
+      );
+      expect(access.requests, hasLength(3));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('取り消しが間に合わなかった答えは、「取り消した依頼」から元に戻せる', (tester) async {
+      final (c, access, mini) = await _start(tester);
+      await press(tester, _drop(2));
+      await settleRows(tester);
+      // Mac miniが受け取った記録が届く前に、取り消した。
+      final before = access.files, id = mini.take(), after = access.files;
+      access.files = before;
+      await tester.tap(undo);
+      await settleRows(tester);
+      expect(access.requests, isEmpty);
+      access.files = after;
+      await _reload(tester, c);
+
+      await openIntake(tester);
+      final row = at('withdrawn-$id');
+      Finder said(String text) =>
+          find.descendant(of: row, matching: find.textContaining(text));
+      await showInNext(tester, row);
+      expect(said('取り消しが間に合いませんでした'), findsOne);
+      expect(said('「元に戻す」で、送る前に戻せます。'), findsOne);
+      await press(tester, at('reverse-$id'));
+      await settleRows(tester);
+      expect(access.sent.single.meta['action'], 'restore');
+      expect(
+        noticeText(tester),
+        '「${_seeds[2].text}」を元の一覧に戻すよう依頼しました。反映されると戻ります。',
+      );
+      expect(at('reverse-$id'), findsNothing);
+      expect(said('元に戻す依頼を送ってあります（反映待ち）。'), findsOne);
+      mini.take();
+      await _reload(tester, c);
+      expect(said('いまは、もう元に戻っています。'), findsOne);
       expect(tester.takeException(), isNull);
     });
 

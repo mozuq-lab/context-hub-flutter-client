@@ -342,6 +342,14 @@ class HubRepository {
   /// 本人が付けた印・報告の記録（作った順。詳細画面で開いたときに初めて読む）。
   late final List<_ItemRecord> _itemRecords = _readItemRecords();
 
+  /// [_itemRecords]の本文（記録IDごと）と、記録に残っている項目キー → 項目の入力ID。
+  late final Map<Object?, Map<String, dynamic>> _itemRecordById = {
+    for (final r in _itemRecords) r.j['id']: r.j,
+  };
+  late final Map<Object?, Object?> _itemInputs = {
+    for (final r in _itemRecords) r.j['item_key']: r.j['input_id'],
+  };
+
   /// 選択肢から決めた解決の記録（解決の記録IDごと。初めて使うときに集める）。
   late final Map<String, ResolvedDecision> _resolutionDecisions =
       _readResolutionDecisions();
@@ -402,6 +410,9 @@ class HubRepository {
   /// 取り消せる種類の答えの、受け取られた依頼（答えの記録のIDごと）と、反映を待っている取り消しの依頼。
   final Map<String, _IntakeRead> _answerReads = {};
   final Map<String, String> _outstandingUndos = {};
+
+  /// もう戻せないとして、取り消しを断られた答え（答えの記録のID）。
+  final Set<String> _refusedUndos = {};
 
   /// 「記録に聞く」の問いと答え（新しい順）。この端末から送った問いと、CLIなどほかから聞いた問いの答え。
   final List<AskThread> asks = [];

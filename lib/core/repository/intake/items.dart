@@ -86,7 +86,7 @@ final _itemHintDismissKind = _IntakeKind(
     read.recordId = _ackRecordId(r, 'dismissalId', 'HDM');
   },
   apply: (repo, read, scan) => repo._hintDismissRequest(read.item, read.m),
-  reverse: (repo, read) => repo._answerReversal(read),
+  reverse: (repo, read) => repo._answerReversal(read, AnswerKind.hint),
   words: _noWords,
 );
 
@@ -110,7 +110,7 @@ final _itemWaitReplyKind = _IntakeKind(
     read.recordId = _ackRecordId(r, 'dismissalId', 'WREP');
   },
   apply: (repo, read, scan) => repo._waitReplyDismissRequest(read.item, read.m),
-  reverse: (repo, read) => repo._answerReversal(read),
+  reverse: (repo, read) => repo._answerReversal(read, AnswerKind.waitReply),
   words: _noWords,
 );
 
@@ -139,7 +139,7 @@ final _itemOccurrenceKind = _IntakeKind(
   },
   apply: (repo, read, scan) =>
       repo._occurrenceRequest(read.item, read.m, read.nextDue, read.received),
-  reverse: (repo, read) => repo._answerReversal(read),
+  reverse: (repo, read) => repo._answerReversal(read, AnswerKind.round),
   words: _noWords,
 );
 
@@ -701,8 +701,14 @@ final _candidateDeclineKind = _IntakeKind(
   title: (repo, read) => repo._candidateDeclineTitle(read.m),
   accept: (repo, read, r, ack, input) {
     final asked = _candidateTargets(read.m['candidates']),
-        skipped = _candidateTargets(r['skipped'], empty: true),
-        answered = {..._candidateTargets(r['candidates']), ...skipped};
+        skipped = {
+          for (final (i, t) in _candidateTargets(
+            r['skipped'],
+            empty: true,
+          ).indexed)
+            t: '${((r['skipped'] as List)[i] as Map)['cause']}',
+        },
+        answered = {..._candidateTargets(r['candidates']), ...skipped.keys};
     // 当てはまらない候補は飛ばされる。断った候補と飛ばした候補を合わせると、依頼と同じ候補になる。
     _require(
       r['action'] == read.m['action'] &&
@@ -803,7 +809,7 @@ final _itemDecisionCheckKind = _IntakeKind(
   resultInput: false,
   apply: (repo, read, scan) =>
       repo._decisionCheckRequest(read.item, read.m, read.recordId),
-  reverse: (repo, read) => repo._answerReversal(read),
+  reverse: (repo, read) => repo._answerReversal(read, AnswerKind.check),
   words: (m, _) => _wordsIn(m, const ['note']),
 );
 

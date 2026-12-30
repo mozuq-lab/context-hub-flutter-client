@@ -15,7 +15,7 @@ extension HubControllerAnswers on HubController {
   Future<BulkResult<CandidateTarget>> requestCandidateDrop(
     Iterable<CandidateTarget> candidates,
   ) async {
-    final sent = <CandidateTarget, CaptureResult>{};
+    final sent = <CandidateTarget, CaptureResult>{}, held = <String, int>{};
     var skipped = 0, failed = 0, max = 1;
     String? problem;
     var declines = const <List<CandidateTarget>>[];
@@ -36,6 +36,7 @@ extension HubControllerAnswers on HubController {
           if (_dropProblem(parsed, t, item) case final why?) {
             problem ??= why;
             skipped++;
+            if (why != _changedList) held.update(why, (n) => n + 1, ifAbsent: () => 1);
           } else if (item != null && !parsed.declinable(t.scope, item)) {
             old.add((t, item));
           } else {
@@ -89,6 +90,7 @@ extension HubControllerAnswers on HubController {
       failed: failed,
       unknown: !last.saved,
       problem: problem,
+      held: held,
       sent: sent,
     );
   }
@@ -169,10 +171,13 @@ extension HubControllerAnswers on HubController {
     if (item == null) return null;
     if (item.action || item.resolved) return _changedList;
     // 断ると、待っている側から見て先の項目が見当たらなくなる（本体も断る）。
-    return parsed.declinable(t.scope, item) &&
-            parsed.dependentsOf(t.scope, item).isNotEmpty
-        ? 'ほかの項目の「先に済ませること」に選んである候補です。先に、その設定を外してください。'
-        : null;
+    return switch (parsed.declinable(t.scope, item)
+        ? parsed.dependentsOf(t.scope, item)
+        : const <({String scope, NowItemRef item})>[]) {
+      [(scope: _, item: final after), ...] =>
+        '「${clip(after.shown, 40)}」の「先に済ませること」に選んである候補なので、先にその設定を外してください。',
+      _ => null,
+    };
   }
 
   /// 「やらない」にした候補[candidates]を、元の一覧へ戻す。
@@ -188,7 +193,8 @@ extension HubControllerAnswers on HubController {
         targets = [
           for (final t in {...candidates})
             if (parsed.candidateRequestFor(t.scope, t.key) == null &&
-                parsed.declinedIn(t.scope).any((d) => d.key == t.key))
+                (parsed.declinedCut(t.scope) ||
+                    parsed.declinedIn(t.scope).any((d) => d.key == t.key)))
               t,
         ].take(parsed.intakeFeatures.candidateDeclinesMax!).toList();
         if (targets.isEmpty) throw StateError(_changedList);
@@ -207,7 +213,7 @@ extension HubControllerAnswers on HubController {
   Future<BulkResult<UndoAnswer>> requestAnswerUndos(
     List<UndoAnswer> answers,
   ) async {
-    final sent = <UndoAnswer, CaptureResult>{};
+    final sent = <UndoAnswer, CaptureResult>{}, held = <String, int>{};
     var skipped = 0, failed = 0;
     String? problem;
     var ready = const <UndoAnswer>[];
@@ -219,6 +225,7 @@ extension HubControllerAnswers on HubController {
           if (_undoProblem(parsed, answer) case final why?) {
             problem ??= why;
             skipped++;
+            held.update(why, (n) => n + 1, ifAbsent: () => 1);
           } else {
             left.add(answer);
           }
@@ -244,6 +251,7 @@ extension HubControllerAnswers on HubController {
       failed: failed,
       unknown: !last.saved,
       problem: problem,
+      held: held,
       sent: sent,
     );
   }
@@ -266,7 +274,8 @@ extension HubControllerAnswers on HubController {
     final sent = <Reversal, CaptureResult>{}, undos = <UndoAnswer>[];
     (Object, StackTrace)? first;
     String? problem;
-    var unknown = false, skipped = 0, failed = 0;
+    var unknown = false, saved = 0, skipped = 0, failed = 0;
+    var held = const <String, int>{};
     void refused(Object e, StackTrace trace, int count) {
       first ??= (e, trace);
       problem ??= HubController.message(e);
@@ -275,20 +284,28 @@ extension HubControllerAnswers on HubController {
 
     for (final way in ways) {
       if (unknown) break;
+      // 候補を戻す依頼は、何件かを1つにまとめてある。
+      var count = 1;
       try {
         final CaptureResult result;
         switch (way) {
           case ReopenItem(:final scope, :final item):
             result = await requestItemResolution(scope, item.key, 'reopen');
           case RestoreCandidates(:final candidates):
+            count = candidates.length;
             result = await requestCandidateRestore(candidates);
           case UndoAnswer():
             undos.add(way);
             continue;
         }
-        result.saved ? sent[way] = result : unknown = true;
+        if (result.saved) {
+          sent[way] = result;
+          saved += count;
+        } else {
+          unknown = true;
+        }
       } catch (e, trace) {
-        refused(e, trace, 1);
+        refused(e, trace, count);
       }
     }
     // まとめて外した候補などは件数が多いので、1回の確認で続けて送る。
@@ -296,8 +313,10 @@ extension HubControllerAnswers on HubController {
       try {
         final result = await requestAnswerUndos(undos);
         sent.addAll(result.sent);
+        saved += result.saved;
         unknown = result.unknown;
         skipped = result.skipped;
+        held = result.held;
         failed += result.failed;
         problem ??= result.problem;
       } catch (e, trace) {
@@ -309,11 +328,12 @@ extension HubControllerAnswers on HubController {
       Error.throwWithStackTrace(error, trace);
     }
     return BulkResult(
-      saved: sent.length,
+      saved: saved,
       skipped: skipped,
       failed: failed,
       unknown: unknown,
       problem: problem,
+      held: held,
       sent: sent,
     );
   }
@@ -329,9 +349,11 @@ extension HubControllerAnswers on HubController {
   ({List<String> requests, String about})? takeReversalOffer() {
     final offer = _reversalOffer, repo = repository;
     if (offer == null || repo == null) return null;
-    final now = [for (final id in offer.requests) repo.reversalOf(id)?.state];
-    if (now.contains(ReversalState.waiting)) return null;
+    final now = reversalStateOf([
+      for (final id in offer.requests) repo.reversalOf(id),
+    ]);
+    if (now == ReversalState.waiting) return null;
     _reversalOffer = null;
-    return now.contains(ReversalState.ready) ? offer : null;
+    return now == ReversalState.ready ? offer : null;
   }
 }

@@ -31,6 +31,11 @@ extension HubRepositoryCandidateDeclines on HubRepository {
       ? unassignedDeclined
       : projects[scope]?.declined ?? const [];
 
+  /// 断った候補が多く、置き場[scope]の一覧に載りきっていないか。一覧には、置き場ごとに新しい[declinedListed]件までが載る。
+  /// 載っていない候補も、項目キーで指せば戻せる（もう戻してあったものは、本体が飛ばす）。
+  bool declinedCut(String scope) => declinedIn(scope).length >= declinedListed;
+  static const declinedListed = 100;
+
   /// 置き場[scope]で「やらない」にした候補のうち、戻すと一覧に現れるもの。
   ///
   /// 本体が断れる候補（[declinedIn]）のほかに、断れなかった候補（確認済みの次の一手と、断る依頼に対応する前の本体の候補）を
@@ -156,7 +161,7 @@ extension HubRepositoryCandidateDeclines on HubRepository {
       final restore = read.m['action'] == 'restore';
       var waiting = false;
       for (final target in _candidateTargets(read.m['candidates'])) {
-        if (read.skipped.contains(target)) continue;
+        if (read.skipped.containsKey(target)) continue;
         if (item.state == 'accepted' &&
             _listedSince(target.scope, ulidTime(read.recordId!.substring(4)))) {
           _candidateRequests.remove(target);
@@ -170,8 +175,10 @@ extension HubRepositoryCandidateDeclines on HubRepository {
           ? 'Mac miniが受け取り済み。現状の同期を待っています。'
           : [
               restore ? '候補を、元の一覧に戻しました。' : '候補を「やらない」にしました。',
-              if (read.skipped.length case final n when n > 0)
-                '$n件は、もう片付いているか、一覧にないため、そのままです。',
+              for (final MapEntry(key: cause, value: n) in _skippedCauses(
+                read.skipped.values,
+              ).entries)
+                '$n件は、$cause、そのままです。',
             ].join();
     }
     // 断った行も、片付ける報告を送った行と同じく、反映されるまでほかの操作を止める。
@@ -181,6 +188,21 @@ extension HubRepositoryCandidateDeclines on HubRepository {
       _outstandingItems[target.key] = request.requestId;
       _outstandingItemActions[target.key] = 'decline';
     }
+  }
+
+  /// 本体が飛ばした候補の理由ごとの件数。
+  static Map<String, int> _skippedCauses(Iterable<String> causes) {
+    final out = <String, int>{};
+    for (final cause in causes) {
+      final why = switch (cause) {
+        'in-use' => 'ほかの項目の「先に済ませること」に選んであるため',
+        'not-declined' => 'もう元に戻してあったため',
+        'not-candidate' => '自分のやることになっているため',
+        _ => 'もう片付いているか、一覧にないため',
+      };
+      out[why] = (out[why] ?? 0) + 1;
+    }
+    return out;
   }
 
   /// 置き場の項目一覧が、[at]より後に作られているか。統合したプロジェクトは、統合先の一覧で確かめる。

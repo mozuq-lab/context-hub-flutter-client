@@ -419,13 +419,12 @@ extension HubRepositoryItemDetail on HubRepository {
           r.j['item_key'] as String,
     };
     // 行動にしたとき・移したときの写し（take-over:）をたどり、写す元の記録のキーも含める。移した行動をさらに移した場合も追う。
-    final byId = {for (final r in _itemRecords) r.j['id']: r.j};
     for (var grew = true; grew;) {
       grew = false;
       for (final r in _itemRecords) {
         final source = _takeOverSource(r.j);
         final original = source != null && keys.contains(r.j['item_key'])
-            ? byId[source]
+            ? _itemRecordById[source]
             : null;
         if (original != null && keys.add(original['item_key'] as String)) {
           grew = true;
@@ -469,7 +468,7 @@ extension HubRepositoryItemDetail on HubRepository {
             'decision-check' when r.j['outcome'] != null => r.j['id'] as String,
             'schedule' when label.startsWith(_nextRound) => _roundAnswer(
               item,
-              r.j['due'],
+              r.j,
             ),
             _ => null,
           },
