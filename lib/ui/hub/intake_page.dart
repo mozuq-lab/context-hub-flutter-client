@@ -23,11 +23,16 @@ extension HubIntake on HubViewState {
 
   /// 保存できていない操作（Inputに依頼のファイルがないと確かめられたもの）を破棄する。
   Future<void> discardPending(CaptureResult result) async {
-    final preference = c.preferenceOperation(result.operationId);
+    final preference = c.preferenceRequest(result),
+        resent = preference && c.preferenceSyncEnabled;
     if (!await confirmAction(
           '保存できていない操作を破棄する',
           '${pendingLabel(result)}\n\n${unsavedReason(result)}\n\n'
-              '${preference ? '好みや今日の3つをほかの端末とそろえる依頼なので、破棄すると、アプリがあとで送り直します。' : '破棄すると、ほかの操作をまた保存できるようになります。'}破棄で変わるのはこの端末の記録だけで、Vaultのファイルは消しません。'
+              '${resent
+                  ? '好みや今日の3つをほかの端末とそろえる依頼なので、破棄すると、アプリがあとで送り直します。'
+                  : preference
+                  ? '好みや今日の3つをほかの端末とそろえる依頼です。そろえるのはやめているので、破棄しても送り直しません。'
+                  : '破棄すると、ほかの操作をまた保存できるようになります。'}破棄で変わるのはこの端末の記録だけで、Vaultのファイルは消しません。'
               '${preference ? '' : '同じ内容は、もう一度操作して送り直してください（書きかけのメモは「書く」に、書き直していたメモは「確認」の「書き直す」に、保存できていなかった次の一手は「次の一手を足す」に残っています）。'}',
           '破棄する',
         ) ||
@@ -39,8 +44,10 @@ extension HubIntake on HubViewState {
       if (mounted) {
         notice(
           context,
-          preference
+          resent
               ? '操作を破棄しました。アプリがあとで送り直します。'
+              : preference
+              ? '操作を破棄しました。'
               : '操作を破棄しました。必要なら、もう一度操作してください。',
         );
       }
@@ -116,7 +123,7 @@ extension HubIntake on HubViewState {
                       Text(
                         '${pendingLabel(result)}\n'
                         '${unsavedReason(result)}'
-                        '${c.preferenceOperation(result.operationId) ? '好みや今日の3つをほかの端末とそろえる依頼です。残っていても、ほかの操作は保存できます。破棄すると、アプリがあとで送り直します。' : '破棄すると、ほかの操作をまた保存できるようになり、同じ内容を送り直せます。'}',
+                        '${c.preferenceRequest(result) ? '好みや今日の3つをほかの端末とそろえる依頼です。残っていても、ほかの操作は保存できます。破棄すると、アプリがあとで送り直します。' : '破棄すると、ほかの操作をまた保存できるようになり、同じ内容を送り直せます。'}',
                         key: Key('pending-missing-${result.requestId}'),
                       ),
                       Align(

@@ -285,13 +285,16 @@ extension HubControllerReviewRequests on HubController {
       bool stopped() => result.unsure > 0 || epoch != _epoch || _disposed;
       for (final (i, (:item, target: place, :folded)) in shown.indexed) {
         if (stopped()) {
-          result.left = shown.length - i;
+          result.left += shown.length - i;
           break;
         }
         if (!await decide(item, place)) continue;
         result.saved++;
-        for (final member in folded) {
-          if (stopped()) break;
+        for (final (k, member) in folded.indexed) {
+          if (stopped()) {
+            result.left += folded.length - k;
+            break;
+          }
           await decide(member, null);
         }
       }

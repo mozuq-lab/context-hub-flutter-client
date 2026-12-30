@@ -510,7 +510,8 @@ class TodayEntry {
 ///
 /// 選んだ後に、ほぼ同じ行として代表の行へまとめられたものは代表の行（完了などの報告は代表の行に付けるため）、「やることにする」や
 /// ほかのプロジェクトへの移動で新しい行になったものは新しい行、足したばかりだったものは一覧に載った行、自分で足した文を編集したものは
-/// 編集した後の行に当てる。
+/// 編集した後の行に当てる。AIの行は、プロジェクトを統合するとキーが変わり、たどれる記録もないので、統合先に同じ文の行が1件だけなら、
+/// それと見る。
 ({String scope, NowItemRef item})? locatePick(
   HubRepository repo,
   TodayPick pick,
@@ -543,12 +544,20 @@ class TodayEntry {
       .where((f) => f.key == pick.itemKey)
       .firstOrNull
       ?.intoKey;
-  return find([own], (i) => i.key == pick.itemKey) ??
+  final found =
+      find([own], (i) => i.key == pick.itemKey) ??
       (lead == null ? null : find([own], (i) => i.key == lead)) ??
       find(
         everywhere,
         (i) => repo.sameAction(i, {pick.itemKey}, action: pick.input),
       );
+  final into = repo.resolveProject(own);
+  if (found != null || into == own || pick.input != null) return found;
+  final same = [
+    for (final i in repo.projects[into]?.nowItems ?? const <NowItemRef>[])
+      if (TodayPick.of(into, i).text == pick.text) i,
+  ];
+  return same.length == 1 ? (scope: into, item: same.single) : null;
 }
 
 /// [pick]をNOWの項目へ結び付ける。

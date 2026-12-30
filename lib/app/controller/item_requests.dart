@@ -366,14 +366,11 @@ extension HubControllerItemRequests on HubController {
     return batch.last;
   }
 
-  /// 保存できずに残った、次の一手の追加の内容のうち、いちばん新しいもの。入れると、それと置き換える（nullなら捨てる）。
-  ActionDraft? get actionDraft =>
-      _actionDrafts[location?.identity]?.lastOrNull;
-  set actionDraft(ActionDraft? value) {
-    final kept = _actionDrafts[location?.identity];
-    if (kept != null && kept.isNotEmpty) kept.removeLast();
-    if (value != null) keepActionDraft(value);
-  }
+  /// 保存できずに残った、次の一手の追加の内容のうち、いちばん新しいもの。[projectId]を渡すと、そのプロジェクトに足そうとしたものだけ。
+  ActionDraft? keptActionDraft([String? projectId]) =>
+      _actionDrafts[location?.identity]
+          ?.where((d) => projectId == null || d.projectId == projectId)
+          .lastOrNull;
 
   /// 保存できずに残った[draft]を、前に残したものに触らずに残す。
   void keepActionDraft(ActionDraft draft) {
@@ -382,44 +379,51 @@ extension HubControllerItemRequests on HubController {
     }
   }
 
-  /// 保存を確かめられなかった追加の1件を覚える（[operationId]を破棄したときに、[draft]を追加の画面へ戻す）。
-  void keepUnconfirmedAction(String operationId, ActionDraft draft) {
-    final target = location;
-    if (target == null) return;
-    _unconfirmedAction = (
-      identity: target.identity,
-      operationId: operationId,
-      draft: draft,
-    );
+  /// 残してある[draft]（[keptActionDraft]で出したもの）を捨てる。
+  void dropActionDraft(ActionDraft draft) =>
+      _actionDrafts[location?.identity]?.remove(draft);
+
+  /// 保存を確かめられなかった追加の1件を覚える（[operationId]を破棄したときに、[draft]を追加の画面へ戻す）。[rest]は、一緒に書いて、
+  /// 送らずに[keepActionDraft]で残した行。
+  void keepUnconfirmedAction(
+    String operationId,
+    ActionDraft draft, {
+    ActionDraft? rest,
+  }) {
+    if (location case final target?) {
+      _unconfirmedActions[target.identity] = (
+        operationId: operationId,
+        draft: draft,
+        rest: rest,
+      );
+    }
   }
 
-  /// 破棄した操作が、覚えてある追加の1件なら、その行を戻す。一緒に書いて残してある行（同じ置き場のもの）があれば、その先頭に入れる。
+  /// 破棄した操作が、覚えてある追加の1件なら、その行を戻す。一緒に書いた残りの行がまだあれば、その先頭に入れる（別に書いた行とは
+  /// 混ぜない。期日などが違うことがある）。
   void _restoreUnconfirmedAction(String operationId) {
-    final kept = _unconfirmedAction;
+    final identity = location?.identity, kept = _unconfirmedActions[identity];
     if (kept == null || kept.operationId != operationId) return;
-    _unconfirmedAction = null;
-    if (kept.identity != location?.identity) return;
-    final rest = actionDraft,
-        together =
-            rest != null &&
-            rest.projectId == kept.draft.projectId &&
-            rest.question == kept.draft.question;
-    final draft = (
-      projectId: kept.draft.projectId,
+    _unconfirmedActions.remove(identity);
+    final drafts = _actionDrafts[identity] ?? const <ActionDraft>[],
+        rest = kept.rest,
+        at = rest == null ? -1 : drafts.indexOf(rest);
+    if (at < 0) return keepActionDraft(kept.draft);
+    final draft = kept.draft;
+    drafts[at] = (
+      projectId: draft.projectId,
       texts: [
-        ...kept.draft.texts,
-        if (together)
-          for (final t in rest.texts)
-            if (!kept.draft.texts.contains(t)) t,
+        ...draft.texts,
+        for (final t in drafts[at].texts)
+          if (!draft.texts.contains(t)) t,
       ],
-      effort: kept.draft.effort,
-      contexts: kept.draft.contexts,
-      due: kept.draft.due,
-      repeat: kept.draft.repeat,
-      firmness: kept.draft.firmness,
-      question: kept.draft.question,
+      effort: draft.effort,
+      contexts: draft.contexts,
+      due: draft.due,
+      repeat: draft.repeat,
+      firmness: draft.firmness,
+      question: draft.question,
     );
-    together ? actionDraft = draft : keepActionDraft(draft);
   }
 
   /// 本人が決めた行動を、まとめて「次の一手」へ載せる（買い物のように、1行に1件で書いたもの）。

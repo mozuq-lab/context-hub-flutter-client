@@ -773,6 +773,35 @@ void main() {
       expect(c.review!.requestIdFor(member), isNull);
     });
 
+    test('一緒に外すものの途中で止まったら、まだ外していない分も、送っていない件数に入れる', () async {
+      final (files, lead, member) = folded();
+      final a = FlakyAccess()..lost = 2;
+      const indexPath = '90_system/review/index.json';
+      final index = jsonDecode(files[indexPath]!) as Map<String, dynamic>;
+      // 2件をまとめた候補にする（見本では1件）。
+      final another = (await sample(MemoryUIAccess(), files))
+          .review!
+          .undecidedPolicies
+          .firstWhere((i) => i.id != lead && i.id != member)
+          .id;
+      for (final item in (index['items'] as List).cast<Map>()) {
+        if (item['id'] == lead) {
+          (item['folded'] as List).add({'id': another, 'source': 'ai'});
+        }
+        if (item['id'] == another) item['foldedInto'] = lead;
+      }
+      final c = await sample(a, {...files, indexPath: jsonEncode(index)});
+      expect(
+        [for (final f in c.review!.byId(lead)!.folded) f.id],
+        [member, another],
+      );
+      final result = await c.approveReviewCandidates([
+        (c.review!.byId(lead)!, AdoptionTarget.global()),
+      ]);
+      expect((result.saved, result.unsure, result.left), (1, 1, 1));
+      expect(sent(a), [('knowledge-approve', lead)]);
+    });
+
     test('使う場所のプロジェクトが変わっていたら、その候補だけを送らずに理由を返す', () async {
       final a = MemoryUIAccess(), files = reviewFiles();
       final c = await sample(a, files), review = c.review!;

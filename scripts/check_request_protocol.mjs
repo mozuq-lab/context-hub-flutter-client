@@ -525,11 +525,17 @@ try{
    assert.equal((await readItemSchedules(vault)).records.filter(r=>r.input_id===saved.id).length,1);
    assert.equal(item.schedule.firmness??null,packet.firmness??null);
   }
+  // 本人が手で直したNOW.mdか。本体はそのNOW.mdを書き直さず（元の行も残る）、移した行動も、そのプロジェクトの項目一覧に残すことがある。
+  const handEdited=async id=>{
+   const raw=await vault.read(`10_projects/${id}/NOW.md`);if(raw===undefined)return false;
+   const auto=raw.split('<!-- ctx:auto:start -->')[1]?.split('<!-- ctx:auto:end -->')[0]??'',expected=/^generated_hash: (.+)$/m.exec(raw)?.[1];
+   return expected!==`sha256:${createHash('sha256').update(auto).digest('hex')}`;
+  };
   // 本人が追加した行動を移した（元の行が行動の）ときは、元の行動はどの置き場の一覧からも外れる。
-  if(packet.meta?.action_from_input)for(const p of ['_unassigned',...(await vault.files('90_system/now-items')).map(f=>basename(f,'.json')).filter(x=>x!=='_unassigned')])assert.ok(!((await readNowItems(vault,p))?.items??[]).some(i=>i.action&&i.input_id===packet.meta.action_from_input));
+  if(packet.meta?.action_from_input)for(const p of ['_unassigned',...(await vault.files('90_system/now-items')).map(f=>basename(f,'.json')).filter(x=>x!=='_unassigned')])if(!await handEdited(p))assert.ok(!((await readNowItems(vault,p))?.items??[]).some(i=>i.action&&i.input_id===packet.meta.action_from_input));
   const llm=new MockLlm();let calls=0;const complete=llm.complete.bind(llm);llm.complete=(...a)=>{calls++;return complete(...a);};
   await organize(config,llm);assert.equal(calls,0);
-  if(packet.meta&&packet.project)assert.ok(!(await vault.read(`10_projects/${packet.project}/NOW.md`)).includes(`${packet.meta.action_from_text} [${packet.meta.action_from_input}](`));
+  if(packet.meta&&packet.project&&!await handEdited(packet.project))assert.ok(!(await vault.read(`10_projects/${packet.project}/NOW.md`)).includes(`${packet.meta.action_from_text} [${packet.meta.action_from_input}](`));
  }else if(packet.about_item!==undefined){
   // 項目についてのメモは、選んだ項目の文を添えて保存され、項目一覧の`notes`に載る。項目の状態は変わらない。
   const scope=packet.project??'_unassigned',saved=(await readInputs(config)).find(i=>i.id===ack.result.inputId);

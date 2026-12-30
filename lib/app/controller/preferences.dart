@@ -366,7 +366,7 @@ extension HubControllerPreferences on HubController {
   ) async {
     final left = <CaptureResult>[];
     for (final w in waiting) {
-      if (preferenceOperation(w.operationId)) {
+      if (preferenceRequest(w)) {
         try {
           if (w.missing) {
             await service.discard(w.operationId);
@@ -431,14 +431,14 @@ extension HubControllerPreferences on HubController {
       // 片付いた依頼は、「反映待ち」からも外す。
       pending = [
         for (final p in pending)
-          if (!preferenceOperation(p.operationId) ||
+          if (!preferenceRequest(p) ||
               waiting.any((w) => w.operationId == p.operationId))
             p,
       ];
       if (waiting.isNotEmpty) {
         // 止めている間は、そろえていないことを好みの画面で伝える（黙って止めない）。
         preferenceNotice =
-            waiting.every((w) => preferenceOperation(w.operationId))
+            waiting.every(preferenceRequest)
             ? preferencesUnsureNotice
             : preferencesPausedNotice;
         return;

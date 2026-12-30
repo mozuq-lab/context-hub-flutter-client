@@ -150,6 +150,7 @@ extension CaptureServiceOtherRequests on CaptureService {
           digest(jsonEncode(['client-preferences', payload])),
           fields,
           payload,
+          automatic: true,
         );
       });
 

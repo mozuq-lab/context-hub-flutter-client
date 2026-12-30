@@ -443,9 +443,7 @@ extension HubControllerCapture on HubController {
       // 受付状況から保存を確認できた操作は、同じ内容の次の依頼で使い回さない。
       if (result.saved) {
         _reviewOperations.removeWhere((_, value) => value == operation);
-        if (_unconfirmedAction?.operationId == operation) {
-          _unconfirmedAction = null;
-        }
+        _unconfirmedActions.removeWhere((_, v) => v.operationId == operation);
       }
       return _collect(result);
     } finally {
@@ -507,16 +505,18 @@ extension HubControllerCapture on HubController {
   /// どちらも出す（[pending]）。
   List<CaptureResult> get unconfirmed => [
     for (final p in pending)
-      if (!preferenceOperation(p.operationId)) p,
+      if (!preferenceRequest(p)) p,
   ];
 
-  /// [operation]が、好みや今日の3つをほかの端末とそろえる依頼か（破棄しても、アプリがあとで送り直す）。
-  bool preferenceOperation(String operation) {
+  /// [request]が、アプリが自動で送った、好みや今日の3つをほかの端末とそろえる依頼か（そろえている間は、破棄しても、あとで送り直す）。
+  bool preferenceRequest(CaptureResult request) {
+    if (request.automatic) return true;
+    // 前の版のアプリが送った依頼には印がないので、送っている途中のものとして設定に残した操作IDで見分ける。
     final identity = location?.identity;
-    if (identity == null) return false;
-    return preferenceGroups.any(
-      (g) => _preferenceOperation(identity, g)?.id == operation,
-    );
+    return identity != null &&
+        preferenceGroups.any(
+          (g) => _preferenceOperation(identity, g)?.id == request.operationId,
+        );
   }
 
   /// ファイルを選んでメモに添えられるか（端末と本体の両方が対応し、架空サンプルでない）。

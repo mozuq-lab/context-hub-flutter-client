@@ -1325,6 +1325,49 @@ void main() {
       expect(access.requests, hasLength(2));
     });
 
+    test('確かめられない間にそろえるのをやめても、始め直しても、本人の操作は止めず、確かめられたら片付ける', () async {
+      final (c, access) = await _device();
+      await c.setToday(_project, _key(0), true);
+      access.unsure = true;
+      await c.enablePreferenceSync(useVault: false);
+      expect(c.pending, hasLength(1));
+      await c.disablePreferenceSync();
+      access.unsure = false;
+      expect(c.pending, hasLength(1));
+      await c.requestActions(unassignedScope, [mine]);
+      expect(c.pending, isEmpty);
+
+      // 書いている途中でやめて、書けなかったとき。
+      access.hold = Completer();
+      final sending = c.enablePreferenceSync(useVault: false);
+      await pumpEventQueue();
+      await c.disablePreferenceSync();
+      access
+        ..broken = true
+        ..hold!.complete();
+      await sending;
+      access.hold = null;
+      final left = access.stopped((
+        states: {...access.states},
+        requests: {...access.requests},
+      ));
+      final (again, _) = await _device(null, left);
+      expect(again.pending, isEmpty);
+      await again.requestActions(unassignedScope, ['卵も買う']);
+
+      // 確かめられないまま始め直したときも、共有を止めない。
+      left.unsure = true;
+      await again.enablePreferenceSync(useVault: false);
+      expect(again.pending, hasLength(1));
+      await again.enablePreferenceSync(useVault: false);
+      expect(again.unconfirmed, isEmpty);
+      left.unsure = false;
+      await again.sendPreferences();
+      expect(again.pending, isEmpty);
+      expect(again.preferenceNotice, isNull);
+      expect(left.shared(), isNotEmpty);
+    });
+
     test('本人の操作を確かめられない間は、これまでどおり、新しい依頼も好みも送らない', () async {
       final (c, access) = await _device();
       await c.enablePreferenceSync(useVault: false);

@@ -397,13 +397,16 @@ extension HubRepositoryUnassigned on HubRepository {
   /// 移した後は、元の行動の追加の依頼が「反映待ち」に戻らないようにする（元の行動は一覧から外れるため）。
   /// 元の行の根拠の入力ID（移した行動と、AIの行から引き取った行動）を返す。
   Set<String> _hideMovedActions() {
+    // 本体と同じく、同期済みの行動の入力の元の行も含める（本体のCLIで移した行動や、移した後にさらに移した行動）。
+    final sources = [
+      for (final r in _inputs.values)
+        if (r.kind == 'action') ?_actionSourceOf(r.metadata['meta']),
+    ];
+    // 引き取ったAIの行は、行動をほかへ移した後や、一覧から消えた後も、引き取ったものとして覚えておく（本体も隠し続ける）。
+    _movedRefs.addAll([for (final f in sources) '${f.inputId}\n${f.text}']);
     final moved = <String>{
       ..._actionFromInputs,
-      // 本体と同じく、同期済みの行動の入力の元の行も含める（本体のCLIで移した行動や、移した後にさらに移した行動）。
-      for (final r in _inputs.values)
-        if (_actionSourceOf(r.metadata['meta']) case final from?
-            when r.kind == 'action')
-          from.inputId,
+      for (final from in sources) from.inputId,
       for (final i in [
         for (final p in projects.values) ...p.nowItems,
         ...unassignedItems,

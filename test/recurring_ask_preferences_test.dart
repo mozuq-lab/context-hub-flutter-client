@@ -579,7 +579,7 @@ void main() {
       ((syncState().values.single as Map)['ops'] as Map)['basket'],
       containsPair('id', waiting.operationId),
     );
-    expect(c.preferenceOperation(waiting.operationId), isTrue);
+    expect(c.preferenceRequest(waiting), isTrue);
     // 確かめられていないことを、好みの画面で伝える。
     expect(
       c.preferenceNotice,
@@ -610,7 +610,6 @@ void main() {
     );
     expect(c.pending, isEmpty);
     expect(c.preferenceNotice, isNull);
-    expect(c.preferenceOperation(waiting.operationId), isFalse);
     // 送り終えた操作IDは残さない。送ったかごの上限は「送った」と記録する。
     final vault = syncState().values.single as Map;
     expect(vault.containsKey('ops'), isFalse);

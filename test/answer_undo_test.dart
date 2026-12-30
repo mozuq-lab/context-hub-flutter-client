@@ -591,10 +591,20 @@ void main() {
           repo.itemsOf(projectId)!.singleWhere((i) => i.action);
       expect(own(again).due, '2099-12-11');
       expect(rounds(again), ['2099-12-11']);
+      // 移した後に文を直しても、片付けた回をたどれる。
+      final edited = await core.take(
+        await core.service.saveCorrection(
+          _operation(5),
+          own(again).inputId,
+          '${first.text}（控えも）',
+        ),
+      );
+      expect(own(edited).key, isNot(own(again).key));
+      expect(rounds(edited), ['2099-12-11']);
       final back = await core.undo(
         done,
         AnswerKind.round,
-        title: '片付けた繰り返しの回を元に戻す: 紙を選んで頼む',
+        title: '片付けた繰り返しの回を元に戻す: 紙を選んで頼む（控えも）',
         reflected: '繰り返しの回を、片付ける前に戻しました。期日は 2099-12-04 です。',
         stale: _nowItems,
       );

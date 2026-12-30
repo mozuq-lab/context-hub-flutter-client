@@ -10,6 +10,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'dart:async';
 import 'nav_helpers.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'home_widget_test.dart' show HomeScreenAccess;
@@ -395,7 +396,7 @@ void main() {
     );
     expect(find.textContaining('次の一手に3件を足しました。'), findsOneWidget);
     // すべて保存できたので、次に開いた画面には何も戻さない。
-    expect(c.actionDraft, isNull);
+    expect(c.keptActionDraft(), isNull);
     expect(t.takeException(), isNull);
   });
 
@@ -536,7 +537,7 @@ void main() {
     await t.pumpAndSettle();
     expect(a.requests, isEmpty);
     expect(find.textContaining('書いた内容は、もう一度「次の一手を足す」'), findsOneWidget);
-    expect(c.actionDraft?.texts, ['牛乳を買う', '卵を買う']);
+    expect(c.keptActionDraft()?.texts, ['牛乳を買う', '卵を買う']);
     // 対応した本体の内容に戻ると、書いた行と選んだ期日・繰り返しを戻して開く。
     a.current = VaultSnapshot(inboxFiles());
     await c.reload();
@@ -555,7 +556,7 @@ void main() {
     // やめると破棄し、次は空の画面を開く。
     await t.tap(find.text('やめる'));
     await t.pumpAndSettle();
-    expect(c.actionDraft, isNull);
+    expect(c.keptActionDraft(), isNull);
     await openAdd(t);
     expect(find.byKey(const Key('action-restored')), findsNothing);
     expect(field('action-text').controller!.text, isEmpty);
@@ -578,7 +579,7 @@ void main() {
       find.textContaining('3件のうち1件を保存しました。残りの2件は保存できませんでした（端末の空きがありません）'),
       findsOneWidget,
     );
-    expect(c.actionDraft?.texts, ['卵を買う', 'パンを買う']);
+    expect(c.keptActionDraft()?.texts, ['卵を買う', 'パンを買う']);
     a.broken = false;
     await openAdd(t);
     expect(find.byKey(const Key('action-restored')), findsOneWidget);
@@ -592,7 +593,7 @@ void main() {
     await t.tap(find.byKey(const Key('action-submit')));
     await t.pumpAndSettle();
     expect(a.requests, hasLength(3));
-    expect(c.actionDraft, isNull);
+    expect(c.keptActionDraft(), isNull);
     expect(t.takeException(), isNull);
   });
 
@@ -609,7 +610,7 @@ void main() {
 
     await openAdd(t);
     await submit('牛乳を買う\n卵を買う');
-    expect(c.actionDraft?.texts, ['卵を買う']);
+    expect(c.keptActionDraft()?.texts, ['卵を買う']);
     // 懸念の備えなどから開いた画面には、前に残した行を混ぜない。
     a.saved = 2;
     final project = c.repository!.actionableProjects.last;
@@ -640,7 +641,7 @@ void main() {
       await t.tap(key('action-submit'));
       await t.pumpAndSettle();
     }
-    expect(c.actionDraft, isNull);
+    expect(c.keptActionDraft(), isNull);
     expect([
       for (final raw in a.requests.values.skip(1))
         (parseMarkdown(raw).body.trim(), parseMarkdown(raw).meta['project']),
@@ -651,6 +652,101 @@ void main() {
       ('卵を買う', parseMarkdown(a.requests.values.first).meta['project']),
     ]);
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('プロジェクトを決めて開いた画面には、そのプロジェクトに足せずに残った行だけを戻し、ほかの行には触らない', (t) async {
+    final a = _BrokenJournalAccess()..saved = 0,
+        c = await sample(t, a, inboxFiles());
+    Finder key(String name) => find.byKey(Key(name));
+    String typed() => t.widget<TextField>(key('action-text')).controller!.text;
+    final project = c.repository!.actionableProjects.last;
+    Future<void> open() async {
+      unawaited(
+        showActionAdd(t.element(find.byType(HubView)), c, project: project),
+      );
+      await t.pumpAndSettle();
+    }
+
+    Future<void> submit(String line) async {
+      await t.enterText(key('action-text'), line);
+      await t.pumpAndSettle();
+      await t.tap(key('action-submit'));
+      await t.pumpAndSettle();
+    }
+
+    await openAdd(t);
+    await submit('牛乳を買う');
+    final kept = c.keptActionDraft()!;
+    expect(kept.projectId, unassignedScope);
+    expect(kept.texts, ['牛乳を買う']);
+    // プロジェクト未定に足そうとした行は、プロジェクトの画面には出さず、やめても残る。
+    await open();
+    expect(key('action-restored'), findsNothing);
+    expect(typed(), isEmpty);
+    await t.tap(find.text('やめる'));
+    await t.pumpAndSettle();
+    await open();
+    await submit('会場に電話する');
+    expect(a.requests, isEmpty);
+    a.broken = false;
+    await open();
+    expect(key('action-restored'), findsOneWidget);
+    expect(typed(), '会場に電話する');
+    await t.tap(find.text('やめる'));
+    await t.pumpAndSettle();
+    await openAdd(t);
+    expect(typed(), '牛乳を買う');
+    expect(t.takeException(), isNull);
+  });
+
+  test('確かめられなかった1件を破棄しても、別に書いて残した行とは混ぜず、Vaultごとに戻す', () async {
+    final a = _FailingAccess(), c = await controllerOf(a, inboxFiles());
+    ActionDraft draft(List<String> texts, [String? due]) => (
+      projectId: unassignedScope,
+      texts: texts,
+      effort: null,
+      contexts: null,
+      due: due,
+      repeat: null,
+      firmness: null,
+      question: false,
+    );
+    // 1件目だけは書ける端末なので、先に1件送っておく。
+    await c.requestActions(unassignedScope, ['先に足した行']);
+    Future<String> stop(String text, {ActionDraft? rest}) async {
+      final last = (await c.requestActions(unassignedScope, [text])).last;
+      expect(last.missing, isTrue);
+      c.keepUnconfirmedAction(last.operationId, draft([text]), rest: rest);
+      return last.operationId;
+    }
+
+    List<(List<String>, String?)> taken() => [
+      for (var d = c.keptActionDraft(); d != null; d = c.keptActionDraft())
+        () {
+          c.dropActionDraft(d!);
+          return (d.texts, d.due);
+        }(),
+    ];
+
+    final home = c.location!;
+    c.keepActionDraft(draft(['卵を買う', 'パンを買う'], '2099-01-05'));
+    await c.discardPending(await stop('牛乳を買う'));
+    expect('${taken()}', '[([牛乳を買う], null), ([卵を買う, パンを買う], 2099-01-05)]');
+
+    // 一緒に書いて、送らずに残した行とは、1つにして戻す（間に別の行を残していても）。
+    final rest = draft(['ねじを買う']);
+    c
+      ..keepActionDraft(rest)
+      ..keepActionDraft(draft(['本を返す']));
+    final first = await stop('釘を買う', rest: rest);
+    // 別のVaultでも同じことが起きても、先のVaultの行を忘れない。
+    await c.activate(const VaultLocation('other', 'ほかのVault'));
+    final second = await stop('切手を買う');
+    await c.discardPending(second);
+    expect('${taken()}', '[([切手を買う], null)]');
+    await c.activate(home);
+    await c.discardPending(first);
+    expect('${taken()}', '[([本を返す], null), ([釘を買う, ねじを買う], null)]');
   });
 
   testWidgets('保存の確認待ちがあるときは、追加の画面を開く前に知らせる', (t) async {
@@ -669,7 +765,7 @@ void main() {
     );
     expect(c.pending, hasLength(1));
     // 確認できなかった1件は保存と反映で確かめるので、その後の行だけを残す。
-    expect(c.actionDraft?.texts, ['パンを買う']);
+    expect(c.keptActionDraft()?.texts, ['パンを買う']);
     await openAdd(t);
     expect(find.byKey(const Key('action-dialog')), findsNothing);
     expect(find.textContaining('保存できたか確かめていない操作があります'), findsOneWidget);
@@ -678,7 +774,7 @@ void main() {
     await c.discardPending(c.pending.single.operationId);
     await t.pumpAndSettle();
     expect(c.pending, isEmpty);
-    expect(c.actionDraft?.texts, containsAll(['卵を買う', 'パンを買う']));
+    expect(c.keptActionDraft()?.texts, containsAll(['卵を買う', 'パンを買う']));
     expect(t.takeException(), isNull);
   });
 

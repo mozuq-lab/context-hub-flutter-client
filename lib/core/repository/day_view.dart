@@ -309,7 +309,7 @@ extension HubRepositoryDayView on HubRepository {
     final byKey = <String, Map<String, dynamic>>{},
         byInput = <String, Map<String, dynamic>>{},
         rounds = <String, List<({String key, String from, DayRoutine round})>>{},
-        // 行動にした・別の置き場へ移した項目の、写す前の項目。
+        // 行動にした・別の置き場へ移した項目の、写す前の項目。写した先は自分で足した行動で、文を直してもキーだけが変わるので、入力で引く。
         copied = <String, ({String key, String input})>{};
     for (final record in _itemRecords) {
       if (record.kind != 'schedule') continue;
@@ -337,14 +337,14 @@ extension HubRepositoryDayView on HubRepository {
             at(hubToday(done.round.at)).routines.remove(done.round);
             break;
           }
-          one = copied[key];
+          one = copied[input];
         }
         continue;
       }
       if (_itemRecordById[HubRepositoryItemDetail._takeOverSource(j)]
           case final source?) {
         final was = place(source['project_id'] as String);
-        copied[keyId] ??= (
+        copied[inputId] ??= (
           key: '$was\n${source['item_key']}',
           input: '$was\n${source['input_id']}\n${source['section']}',
         );

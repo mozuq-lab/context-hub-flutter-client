@@ -185,6 +185,60 @@ void main() {
     }
   });
 
+  test('NOWを手で直したプロジェクトでも、引き取ったAIの行は、行動をほかへ移した後も並べない（本体と同じ）', () async {
+    final access = TempAccess();
+    await access.init();
+    addTearDown(() => access.directory.delete(recursive: true));
+    final service = CaptureService(access, location);
+    const now = '10_projects/context-hub/NOW.md', hub = 'context-hub';
+    var files = fixtureFiles(), n = 0;
+    // 本体が作る範囲を手で直すと、本体はNOW.mdを書き直さなくなる。
+    files.update(
+      now,
+      (raw) => raw.replaceFirst('# 現在地\n', '# 現在地\n- 手で書き足した行\n'),
+    );
+    HubRepository read() =>
+        HubRepository(VaultSnapshot(files));
+    Future<void> take(String scope, String text, [NowItemRef? from]) async {
+      final saved = await service.saveAction(
+        '6${++n}111111-2222-4333-8444-777777777777',
+        scope,
+        text,
+        from: from == null
+            ? null
+            : ActionSource(
+                inputId: from.inputId,
+                text: from.text,
+                key: from.key,
+              ),
+      );
+      files = await protocol(
+        access,
+        saved.requestId,
+        await writeFixture(access, files),
+        'hand-$n',
+      );
+    }
+
+    List<String> rows() => [
+      for (final e in read().projects[hub]!.sections['next']!) e.text,
+    ];
+    final row = read().itemsOf(hub)!.firstWhere((i) => i.section == 'next');
+    expect(rows(), [row.text]);
+    await take(hub, row.text, row);
+    await take(
+      unassignedScope,
+      row.text,
+      read().itemsOf(hub)!.singleWhere((i) => i.action),
+    );
+    expect(rows(), isEmpty);
+    // 元のプロジェクトの項目一覧だけが書き直されても、NOW.mdに残っている元の行を戻さない。
+    await take(hub, '備品を数える');
+    expect(files[now], contains(row.text));
+    expect(files[now], contains('手で書き足した行'));
+    expect(rows(), isNot(contains(row.text)));
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
   test('文を直しても、何度移しても、先に済ませる行動と今日の3つに選んだ行動を見失わない（本体と同じ判断）', () async {
     final access = TempAccess();
     await access.init();
