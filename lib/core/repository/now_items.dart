@@ -36,6 +36,9 @@ extension HubRepositoryNowItems on HubRepository {
         final id = j['id'] as String, key = _settledItemKey(j);
         _resolutionTimes[id] = at;
         if (j['action'] == 'reopen') _reopenIds.add(id);
+        if ('${j['source_event_id']}'.startsWith('action-done:')) {
+          _doneIds.add(id);
+        }
         final last = _latestResolutions[key];
         if (last == null || id.compareTo(last) > 0) {
           _latestResolutions[key] = id;

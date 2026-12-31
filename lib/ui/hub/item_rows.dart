@@ -21,6 +21,7 @@ import 'item_action_list.dart';
 import 'fold_section.dart';
 import 'item_actions.dart';
 import 'item_notes_section.dart';
+import 'next_candidates.dart';
 import 'item_detail_page.dart';
 import 'progress_section.dart';
 import 'today_page.dart';
@@ -478,6 +479,24 @@ extension HubItemRows on HubViewState {
               : () => addAction(project: project, from: from),
           icon: const Icon(Icons.person_add_alt, size: 15),
           label: const Text('やることにする'),
+        ),
+      // もう済んでいた「提案」の行は、1回で完了にする。
+      if (section == 'proposals' &&
+          from != null &&
+          repo.intakeFeatures.actionDone)
+        TextButton.icon(
+          key: Key(
+            'finish-candidate-${digest('${from.inputId}\n${from.text}').substring(0, 12)}',
+          ),
+          onPressed: busy
+              ? null
+              : () => finishListed(
+                  project.id,
+                  plainInline(from.text),
+                  source: from,
+                ),
+          icon: const Icon(Icons.check_circle_outline, size: 15),
+          label: const Text(doneWord),
         ),
       if (key != null)
         TextButton.icon(

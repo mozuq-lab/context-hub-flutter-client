@@ -127,6 +127,7 @@ String pendingMemoLabel(HubRecord record) {
 
 /// 反映待ちのメモの種類。ふつうのメモと作業要約は書いた人の表示で、編集は印で分かるのでnull。
 String? pendingKindLabel(HubRecord record) => switch (record.kind) {
+  'action' when record.metadata['done'] == true => 'もう済んでいる',
   'action' => record.isQuestion ? 'まだ決めていないことに足す' : '次の一手に足す',
   _ => null,
 };
@@ -151,6 +152,7 @@ String intakeStateLabel(String state) => switch (state) {
   return status.operation == 'capture' &&
           !title.startsWith('次の一手に足す') &&
           !title.startsWith('まだ決めていないことに足す') &&
+          !title.startsWith('候補に「もう済んでいる」') &&
           !title.startsWith('資料として保存')
       ? (text: title, kind: null)
       : titleParts(title);

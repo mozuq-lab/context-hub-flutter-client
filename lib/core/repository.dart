@@ -122,6 +122,9 @@ class HubRepository {
   /// 未解決に戻した記録のID（先の項目が一覧に見当たらないときの状態に使う）。
   final Set<String> _reopenIds = {};
 
+  /// 「提案」の行を引き取ると同時に完了にした記録（本体が`action-done:`の受付IDを付ける）のID。
+  final Set<String> _doneIds = {};
+
   /// 今も有効な「誤りとして外す」記録（項目ごとの最後の記録が外す操作のもの）。項目キー → 記録。
   final Map<
     String,
@@ -486,6 +489,9 @@ class HubRepository {
 
   /// プロジェクトを決めずに追加を依頼し、まだ項目一覧に載っていない行動（端末に保存した依頼・Miniが受け付けた依頼）。
   final List<PendingAction> unassignedPendingActions = [];
+
+  /// 「もう済んでいる」を選んだ「提案」の行の、反映待ちの依頼。
+  final List<PendingAction> _pendingDone = [];
 
   /// 今週の気づき（週次の統合の結果）。本体で無効・一覧を書いていない・読めないときはnull。
   Insights? insights;

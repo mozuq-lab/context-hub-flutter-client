@@ -378,6 +378,32 @@ extension HubRepositoryReversals on HubRepository {
         : _reversalReady(ReopenItem(scope, item));
   }
 
+  /// 「もう済んでいる」を選んだ「提案」の行の戻し方。引き取った行動を、次の一手へ戻す。ほかの行動の追加ではnull。
+  AnswerReversal? _doneReversal(_IntakeRead read) {
+    final m = read.m;
+    if (!_actionCaptureOf(m) || m['done'] != true) return null;
+    final input = read.capturedInputId;
+    if (read.item.state == 'waiting' || input == null) return _reversalWaiting;
+    for (final scope in [unassignedScope, ...projects.keys]) {
+      for (final item in itemsOf(scope) ?? const <NowItemRef>[]) {
+        if (!item.action || item.inputId != input) continue;
+        if (itemRequestIdFor(item.key) != null) {
+          return _outstandingItemActions[item.key] == 'reopen'
+              ? _reversalSent
+              : _reversalWaiting;
+        }
+        final latest = _latestResolutions[item.key];
+        return item.resolved && (latest == null || _doneIds.contains(latest))
+            ? _reversalReady(ReopenItem(scope, item))
+            : _reversalBack;
+      }
+    }
+    final place = m['project'] as String? ?? unassignedScope;
+    return _listedSince(place, ulidTime(input.substring(3)))
+        ? _reversalChanged
+        : _reversalWaiting;
+  }
+
   /// 「やらない」にした候補の戻し方。まとめて送ったもののうち、いま戻せるものを戻す。
   AnswerReversal? _restoreReversal(_IntakeRead read) {
     if (read.m['action'] == 'restore') return null;

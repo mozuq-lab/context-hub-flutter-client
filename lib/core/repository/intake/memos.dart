@@ -121,6 +121,7 @@ final _captureKind = _IntakeKind(
                     projectIdPattern.hasMatch(m['project']))) &&
             !m.containsKey('tool') &&
             HubRepositoryUnassigned._validActionMeta(m['meta']) &&
+            HubRepositoryUnassigned._validActionDone(m) &&
             // 問いはプロジェクトの未解決に載せる（プロジェクト未定に未解決の欄はない）。
             (m['project'] != null ||
                 !HubRepositoryUnassigned._questionMeta(m['meta'])),
@@ -130,7 +131,7 @@ final _captureKind = _IntakeKind(
   title: (repo, read) {
     final m = read.m, doc = read.doc;
     if (_actionCaptureOf(m)) {
-      return '${HubRepositoryUnassigned._questionMeta(m['meta']) ? 'まだ決めていないこと' : '次の一手'}に足す: ${doc.body}（${m['project'] == null ? 'プロジェクト未定' : repo.projects[m['project']]?.title ?? m['project']}）';
+      return '${m['done'] == true ? '候補に「もう済んでいる」' : '${HubRepositoryUnassigned._questionMeta(m['meta']) ? 'まだ決めていないこと' : '次の一手'}に足す'}: ${doc.body}（${m['project'] == null ? 'プロジェクト未定' : repo.projects[m['project']]?.title ?? m['project']}）';
     }
     if (_referenceCaptureOf(m)) {
       return '資料として保存: ${m['reference_title'] is String ? m['reference_title'] : readableTitle(doc.body)}${switch (m['attachment']) {
@@ -181,7 +182,11 @@ final _captureKind = _IntakeKind(
       repo._outstandingDrafts[usedDraft] = item.id;
     }
   },
+  record: (_, _) => null,
+  reverse: (repo, read) => repo._doneReversal(read),
   words: (m, doc) {
+    // 「もう済んでいる」は、本人が文を書かない。
+    if (_actionCaptureOf(m) && m['done'] == true) return const [];
     // AIが拾った行を、文を変えずに自分のやることにしただけの依頼は、取り消しても、元の行が候補に戻る。
     final from = !_actionCaptureOf(m)
         ? null

@@ -143,6 +143,16 @@ extension HubRepositoryUnassigned on HubRepository {
           (_actionSourceOf(meta) != null ||
               (_questionMeta(meta) && meta.length == 1)));
 
+  /// 行動の追加に添えた「もう済んでいる」（`done`）の形か。「提案」の行（キーのない元の行）を引き取るときだけ添えられる。
+  static bool _validActionDone(Map<String, dynamic> m) =>
+      !m.containsKey('done') ||
+      m['done'] == true &&
+          !_questionMeta(m['meta']) &&
+          switch (_actionSourceOf(m['meta'])) {
+            final from? => from.key == null,
+            null => false,
+          };
+
   /// 行動の元の行の参照（本体のassertActionMetaと同じ形）。形が合わなければnull。
   static ActionSource? _actionSourceOf(Object? meta) {
     if (meta is! Map ||
@@ -228,9 +238,12 @@ extension HubRepositoryUnassigned on HubRepository {
               ),
             ) ||
             unassignedItems.any((i) => i.inputId == inputId && i.action));
+    final done = m['done'] == true;
     if (item.state == 'accepted') {
       item.detail = shown
-          ? 'Mac miniが、${question ? '「まだ決めていないこと」' : '次の一手'}に足しました。'
+          ? done
+                ? 'Mac miniが、完了にしました。'
+                : 'Mac miniが、${question ? '「まだ決めていないこと」' : '次の一手'}に足しました。'
           : 'Mac miniが受け取り済み。現状の同期を待っています。';
     }
     final from = m['meta'] == null ? null : _actionSourceOf(m['meta']);
@@ -268,6 +281,11 @@ extension HubRepositoryUnassigned on HubRepository {
           : null,
       question: question,
     );
+    // もう済んでいた候補は、やることの一覧には並べない（元の行だけを外す）。
+    if (done) {
+      _pendingDone.add(pending);
+      return;
+    }
     (question ? project!.pendingQuestions : project?.pendingActions ?? unassignedPendingActions)
         .add(pending);
     _pendingActionStatus[item.id] = item;
@@ -473,6 +491,7 @@ extension HubRepositoryUnassigned on HubRepository {
       ...p.pendingQuestions,
     ],
     ...unassignedPendingActions,
+    ..._pendingDone,
   ];
 
   /// 行動にした行（反映待ちの行動の元と、どの置き場の行動にも記録された元の行）の、根拠の入力IDと本文の組。

@@ -47,6 +47,7 @@ void main() {
   const candidate = 18, size = Size(1280, 1400);
   String take(int index) =>
       'take-action-${digest('${seedInput(index)}\n${seeds[index].text}').substring(0, 12)}';
+  String done(int index) => 'candidate-done-${seedTag(seeds, index)}';
   String drop(int index) => 'candidate-drop-${seedTag(seeds, index)}';
 
   group('Tabと矢印', () {
@@ -96,7 +97,7 @@ void main() {
       expect(tester.takeException(), isNull);
     }, variant: mac);
 
-    testWidgets('候補の一覧では、丸からは次の丸へ、文からは「やらない」を通って次の文へ動く', (tester) async {
+    testWidgets('候補の一覧では、丸からは次の丸へ、文からは「もう済んでいる」を通って次の文へ、「やらない」へは右へ動く', (tester) async {
       final (_, access) = await startNext(
         tester,
         seeds,
@@ -112,6 +113,8 @@ void main() {
       await _key(tester, _right);
       expect(focusedIn(row(candidate)) && !focusedIn(take(candidate)), isTrue);
       await _key(tester, _down);
+      expect(focusedIn(done(candidate)), isTrue);
+      await _key(tester, _right);
       expect(focusedIn(drop(candidate)), isTrue);
       await _key(tester, _down);
       expect(
