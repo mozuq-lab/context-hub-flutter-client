@@ -280,6 +280,35 @@ void main() {
     );
   });
 
+  test('前の日の残りしかなければ、選んだ日は、続けて残っている日数からさかのぼる', () {
+    bool all(TodayPick _) => true;
+    expect(const TodayFocus(date: '2026-12-01').chosenOn, isNull);
+    final first = TodayFocus(date: '2026-12-01', picks: [pick('a')]);
+    expect(first.chosenOn, '2026-12-01');
+    // 毎日開いて答えないままでも、何日か開かなくても、選んだ日は変わらない。
+    final daily = first.rollOver('2026-12-02', all).rollOver('2026-12-03', all);
+    expect((daily.from, daily.chosenOn), ('2026-12-02', '2026-12-01'));
+    expect(first.rollOver('2026-12-05', all).chosenOn, '2026-12-01');
+    // いちばん後に選んだものの日にする。
+    final more = first
+        .rollOver('2026-12-02', all)
+        .add(pick('b'))
+        .rollOver('2026-12-03', all);
+    expect((more.carry.length, more.chosenOn), (2, '2026-12-02'));
+    // 続けると決めたものは、その日に選んだもの。
+    expect(daily.add(pick('a')).chosenOn, '2026-12-03');
+    // ほかの端末から受け取った残りは、いつ残りになったかを持たないので、その日の前の日から数える。
+    TodayFocus shared(int carried) => TodayFocus.shared((
+      date: '2026-12-03',
+      picks: const [],
+      carry: [
+        (scope: 'p', key: key('a'), text: 'a', due: null, carried: carried),
+      ],
+    ), const TodayFocus());
+    expect(shared(1).chosenOn, '2026-12-02');
+    expect(shared(3).chosenOn, '2026-11-30');
+  });
+
   test('締めている間に日付が変わったら、「明日も」と残したものは確かめずに今日の3つへ入れる', () {
     final next = TodayFocus(
       date: '2026-12-01',

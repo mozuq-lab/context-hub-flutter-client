@@ -699,15 +699,20 @@ extension HubControllerCapture on HubController {
           )) {
         throw StateError('Mac miniにこの依頼が届いています。破棄せずに、読み直して「反映待ち」を確かめてください。');
       }
-      await CaptureService(access, target).discard(operation);
-      // 破棄した操作IDは使い回さない（同じ内容の次の依頼は、新しい操作IDで送る）。
-      _reviewOperations.removeWhere((_, value) => value == operation);
+      await _discard(CaptureService(access, target), operation);
       _restoreUnconfirmedAction(operation);
     } finally {
       saving = false;
       if (!_disposed) await reload();
       _changed();
     }
+  }
+
+  /// 依頼のファイルがないと確かめられた操作[operation]を破棄する。破棄した操作IDは使い回さない（同じ内容の次の依頼は、新しい操作IDで
+  /// 送る）。
+  Future<void> _discard(CaptureService service, String operation) async {
+    await service.discard(operation);
+    _reviewOperations.removeWhere((_, value) => value == operation);
   }
 
   /// 保存できたか確かめていない操作のうち、本人が送ったもの。残っている間は、新しい依頼を重ねない。

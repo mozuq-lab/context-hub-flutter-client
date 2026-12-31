@@ -1101,6 +1101,146 @@ void main() {
       expect(_both(c), ' / 0');
     });
 
+    test('そろえ始めるときは、前の日の残りも選んだ日で比べ、後のほうの3つにする', () async {
+      // 昨日選んだものが残っている端末。
+      Future<(HubController, _Access)> left(Map<String, Object?> vault) async {
+        final (first, access) = await _device();
+        await first.setToday(_project, _key(0), true);
+        access
+          ..rewriteToday({'date': _day(-1)})
+          ..files = {
+            ...access.files,
+            clientPreferencesPath: _file(
+              vault,
+              ago: const Duration(minutes: 30),
+            ),
+          };
+        final (c, _) = await _device(null, access);
+        expect(_both(c), ' / 0');
+        return (c, access);
+      }
+
+      for (final useVault in [true, false]) {
+        for (final (name, vault, taken) in [
+          (
+            '3日前',
+            {
+              'date': _day(-3),
+              'picks': [_pick(2)],
+            },
+            false,
+          ),
+          (
+            '3日前からの残りを、昨日1つ外したもの',
+            {
+              'date': _day(-1),
+              'picks': <Object?>[],
+              'carry': [_pick(2, carried: 2)],
+            },
+            false,
+          ),
+          ('今日、空にしたもの', {'date': hubToday(), 'picks': <Object?>[]}, useVault),
+          (
+            '同じ日',
+            {
+              'date': _day(-1),
+              'picks': [_pick(2)],
+            },
+            useVault,
+          ),
+          (
+            '今日',
+            {
+              'date': hubToday(),
+              'picks': [_pick(2)],
+            },
+            true,
+          ),
+        ]) {
+          final reason = '$name・${useVault ? 'Vault' : 'この端末'}';
+          final (c, access) = await left(vault);
+          final known = c.repository!.sharedPreferences[todayGroup]!.updatedAt,
+              plan = await c.preferencePlan(useVault: useVault);
+          // 替わるなら、そろえ始める前の画面に出る。
+          expect(
+            (
+              plan.sent.contains(todayGroup),
+              plan.taken.contains(todayGroup),
+              plan.replaced.contains(todayGroup),
+            ),
+            (!taken, taken, taken),
+            reason: reason,
+          );
+          await c.enablePreferenceSync(useVault: useVault);
+          expect(c.todayReplaced, isFalse);
+          if (taken) {
+            expect(access.shared(), isEmpty, reason: reason);
+            expect(_both(c), switch (name) {
+              '今日' => '2 / ',
+              '同じ日' => ' / 2',
+              _ => ' / ',
+            }, reason: reason);
+            continue;
+          }
+          expect(_both(c), ' / 0', reason: reason);
+          final (_, sent) = access.shared().single;
+          expect(sent['value'], {
+            'date': hubToday(),
+            'picks': [],
+            'carry': [_pick(0, carried: 1)],
+          });
+          // まだ届いていない、ほかの端末で後から選んだ3つには負ける。
+          expect(
+            DateTime.parse(sent['updated_at'] as String).difference(known),
+            const Duration(milliseconds: 1),
+            reason: reason,
+          );
+        }
+      }
+    });
+
+    test('そろえ始めた後に本体が対応したときも、前に選んだ3つには替えず、この端末のものを送る', () async {
+      for (final (name, change, vault, both) in [
+        ('今日選んだもの', <String, Object?>{}, -1, '0 / '),
+        ('昨日の残り', {'date': _day(-1)}, -3, ' / 0'),
+        // 後に選んだものには替わる。
+        ('3日前の残り', {'date': _day(-3)}, -1, ' / 2'),
+      ]) {
+        final (old, access) = await _device(_before(nextVault(_seeds)));
+        await old.setToday(_project, _key(0), true);
+        await old.enablePreferenceSync(useVault: false);
+        expect(access.requests, isEmpty);
+        access
+          ..rewriteToday(change)
+          ..files = {
+            ...nextVault(_seeds),
+            clientPreferencesPath: _file({
+              'date': _day(vault),
+              'picks': [_pick(2)],
+            }),
+          };
+        final (c, _) = await _device(null, access);
+        final known = c.repository!.sharedPreferences[todayGroup]!.updatedAt;
+        expect(_both(c), both, reason: name);
+        expect(c.todayReplaced, isFalse, reason: name);
+        await c.sendPreferences();
+        if (both == ' / 2') {
+          expect(access.shared(), isEmpty);
+          continue;
+        }
+        final (_, sent) = access.shared().single;
+        expect(
+          DateTime.parse(sent['updated_at'] as String).difference(known),
+          const Duration(milliseconds: 1),
+          reason: name,
+        );
+        // もう一度読み直しても、送り直さない。
+        await c.reload();
+        await c.sendPreferences();
+        expect(access.shared(), hasLength(1), reason: name);
+      }
+    });
+
     test('対応前の本体ではこの端末だけに残し、対応した後に送る', () async {
       final (c, access) = await _device(_before(nextVault(_seeds)));
       expect(c.preferenceSyncGroups, ['pins', 'templates', 'basket']);
@@ -1424,6 +1564,48 @@ void main() {
       await c.sendPreferences();
       expect(access.shared(), hasLength(1));
       expect(c.preferenceNotice, isNull);
+    });
+
+    test('本人が変えた札や領域の一覧を書けなくても、アプリが片付けずに残し、破棄した後に、同じ一覧を送れる', () async {
+      Future<CaptureResult> contexts(HubController c) =>
+          c.requestContextVocabulary(['家', '外']);
+      Future<CaptureResult> areas(HubController c) =>
+          c.requestAreaVocabulary(['仕事', '家']);
+      for (final (group, items, send) in [
+        ('contexts', ['家', '外'], contexts),
+        ('areas', ['仕事', '家'], areas),
+      ]) {
+        for (final sharing in [false, true]) {
+          final reason = '$group（好みをそろえて${sharing ? 'いる' : 'いない'}）';
+          final (c, access) = await _device();
+          if (sharing) await c.enablePreferenceSync(useVault: false);
+          access.full = true;
+          final unsaved = await send(c);
+          expect((unsaved.saved, unsaved.missing), (false, true));
+          // 読み直しても、好みを送るときも、本人の操作として残り、確かめるまで、ほかの依頼を重ねない。
+          await c.reload();
+          await c.setToday(_project, _key(0), true);
+          await c.sendPreferences();
+          expect(
+            [for (final p in c.unconfirmed) p.operationId],
+            [unsaved.operationId],
+            reason: reason,
+          );
+          expect(c.preferenceRequest(c.pending.single), isFalse);
+          expect(
+            c.preferenceNotice,
+            sharing ? HubControllerPreferences.preferencesPausedNotice : null,
+          );
+          access.full = false;
+          await expectLater(send(c), throwsA(isA<StateError>()));
+          await c.discardPending(unsaved.operationId);
+          expect(c.pending, isEmpty);
+          final saved = await send(c);
+          expect(saved.saved, isTrue, reason: reason);
+          expect(saved.operationId, isNot(unsaved.operationId));
+          expect(access.shared(group).single.$2['value'], {'items': items});
+        }
+      }
     });
 
     test('送り終える前に止まった依頼を取り消したら、送り直さない。その後に変えたものは送る', () async {
@@ -1777,6 +1959,29 @@ void main() {
       await press(t, at('preference-sync-use-vault'));
       expect(_picks(c), [2]);
       expect(access.requests, hasLength(1));
+    });
+
+    testWidgets('前の日の残りが替わるときも、そろえ始める前に示す', (t) async {
+      for (final (day, words, both) in [
+        (0, 'Vaultにある「今日の3つ」を取り込みます。この端末の「今日の3つ」は、Vaultにあるものに替わります。', '2 / '),
+        (-3, 'この端末の「今日の3つ」を送ります。ほかの端末の「今日の3つ」は、この端末のものに替わります。', ' / 0'),
+      ]) {
+        final access = _Access({
+          ...nextVault(_seeds),
+          clientPreferencesPath: _file({
+            'date': _day(day),
+            'picks': [_pick(2)],
+          }),
+        })..states['settings.json'] = leftFromYesterday(_seeds, [0]);
+        final (c, _) = await startToday(t, seeds: _seeds, access: access);
+        expect(_both(c), ' / 0');
+        await openPage(t, 'settings');
+        await press(t, at('preference-sync-settings'));
+        expect(find.text(words), findsOneWidget);
+        await press(t, at('preference-sync-start'));
+        expect(at('preference-sync-off'), findsOneWidget);
+        expect(_both(c), both);
+      }
     });
 
     testWidgets('対応前の本体では、今日の3つをそろえられると言わない', (t) async {

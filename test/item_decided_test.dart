@@ -516,6 +516,22 @@ void main() {
       expect(_field(t, 'action-text'), _said);
     });
 
+    testWidgets('保存した後の読み直しの間にVaultが切り替わったら、続けて足す画面を、別のVaultの上に開かない', (
+      t,
+    ) async {
+      final (c, access) = await startConfirm(t);
+      await decide(t, 'open', 'decided-$undecided');
+      await t.enterText(at('decided-text'), _said);
+      await t.pumpAndSettle();
+      await press(t, at('resolve-follow-up'));
+      access.delay = const Duration(milliseconds: 500);
+      await t.tap(at('confirm-action'));
+      await switchWhileReading(t, c, access);
+      expect(at('action-dialog'), findsNothing);
+      expect(access.requests, hasLength(1));
+      expect(noticeText(t), startsWith('「$_said」に決めました。'));
+    });
+
     testWidgets('続けて足した次の一手の文は、「今回の答え」から取り消す前に、消えることを確かめる', (t) async {
       final (c, access) = await startConfirm(t);
       await press(t, at('confirm-group-open'));

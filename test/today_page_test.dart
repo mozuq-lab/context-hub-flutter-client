@@ -444,6 +444,29 @@ void main() {
       );
     });
 
+    testWidgets('締めを保存した後にVaultが切り替わったら、別のVaultの今日の3つには触らない', (t) async {
+      final (c, access) = await startToday(t);
+      Future<void> choose() async {
+        for (final i in [0, 1]) {
+          await c.setToday('context-hub', seedKey(_seeds, i), true);
+        }
+      }
+
+      await c.activate(const VaultLocation('other', '別のVault'));
+      await choose();
+      await c.useSample();
+      await choose();
+      await settleRows(t);
+      await press(t, at('today-close'));
+      await press(t, at('day-close-pick-${_tag(1)}-1'));
+      access.delay = const Duration(milliseconds: 500);
+      await t.tap(at('day-close-submit'));
+      await switchWhileReading(t, c, access);
+      expect(picks(c), ['会場の見積もりを頼む', '案内の文を直す']);
+      expect(c.today.keep, isEmpty);
+      expect(noticeText(t), '今日を締めました。\n今日の3つを変えられませんでした: Vaultが切り替わりました。');
+    });
+
     testWidgets('締めの取り消しの返事が切れても、ひとことと今日の3つを、締める前に戻す', (t) async {
       final (c, access) = await startToday(t);
       for (final i in [0, 1, 2]) {

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' show max, min;
 
 import 'intake_features.dart' show unassignedScope;
 import 'models.dart';
@@ -182,6 +183,15 @@ class TodayFocus {
 
   bool get isEmpty => picks.isEmpty && carry.isEmpty;
   bool picked(String itemKey) => picks.any((p) => p.itemKey == itemKey);
+
+  /// 選んだ日。前の日の残りしかなければ、それを選んだ日（いちばん後のもの。続けて残っている日数からさかのぼる）。何もなければnull。
+  String? get chosenOn {
+    final date = this.date;
+    if (date == null || isEmpty) return null;
+    if (picks.isNotEmpty) return date;
+    final days = carry.map((p) => max(p.carried, 1)).reduce(min);
+    return addScheduleDays(from ?? addScheduleDays(date, -1), 1 - days);
+  }
 
   /// 選んでいる項目と、持ち越しの確認に残る項目のキー。「次の一手」では、どちらも本人が選んだものとして並べる
   /// （AIが拾った行が、日付が変わっただけで候補へ戻らないように）。

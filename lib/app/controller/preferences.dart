@@ -369,7 +369,7 @@ extension HubControllerPreferences on HubController {
       if (preferenceRequest(w)) {
         try {
           if (w.missing) {
-            await service.discard(w.operationId);
+            await _discard(service, w.operationId);
             continue;
           }
           if ((await service.confirm(w.operationId)).saved) continue;
@@ -541,7 +541,11 @@ extension HubControllerPreferences on HubController {
           }
           if (!still()) return;
         }
-        final result = await service.savePreferences(operation, payload);
+        final result = await service.savePreferences(
+          operation,
+          payload,
+          automatic: true,
+        );
         if (!still()) return;
         if (!result.saved) {
           // 保存できなかったか、結果が不明なら、残りのまとまりも送らない。片付けられないものは「反映待ち」に、保存を確かめていないものとして
@@ -594,36 +598,52 @@ extension HubControllerPreferences on HubController {
     }
   }
 
-  /// この端末で、まだ何も決めていないまとまりか（空のピン留め・はじめのままのひな形と上限・選んでいない今日の3つ）。
+  /// この端末で、まだ何も決めていないまとまりか（空のピン留め・はじめのままのひな形と上限・選んだものも前の日の残りもない今日の3つ）。
   Future<bool> _undecided(String group) async => switch (group) {
     'pins' => _storedPins().isEmpty,
     'templates' =>
       jsonEncode(await templates.list()) == jsonEncode(defaultTemplates),
     'basket' => basket.maxChars == Basket.defaultMaxChars,
-    todayGroup => today.picks.isEmpty,
+    todayGroup => today.isEmpty,
     _ => false,
   };
+
+  /// この端末の今日の3つに、まだ版がないとき（そろえ始めるときなど）に、Vaultにある3つ[shared]を取り込むか。選んだ日が後のほうを残し、
+  /// 決められなければnull（同じ日に選んだものなど。そろえ始めるときは、本人が選んだとおりにする）。
+  bool? _takesToday(SharedPreference shared) {
+    final value = todayValue(shared.value), mine = today.chosenOn;
+    if (value == null || mine == null) return null;
+    final theirs = TodayFocus.shared(value, const TodayFocus()),
+        order = (theirs.chosenOn ?? value.date).compareTo(mine);
+    if (order < 0) return false;
+    // この端末で今日選んだもの（後になるのは、時計の進んだ端末で選んだものだけ）と、空になったものに替えるときは、本人に決めてもらう。
+    return order > 0 && today.picks.isEmpty && !theirs.isEmpty ? true : null;
+  }
+
+  /// 選び直したのではない今日の3つを、Vaultにある[shared]の代わりに送るときの日時。すぐ後にして、ほかの端末でその後に選んだもの（まだ
+  /// 届いていないもの）には負けるようにする。
+  static DateTime _justAfter(SharedPreference shared) =>
+      shared.updatedAt.add(const Duration(milliseconds: 1));
 
   /// このVaultで好みをそろえ始めたときに行うこと。[useVault]がtrueなら、Vaultにある好みを使い、Vaultにないまとまりだけを送る。
   /// falseなら、この端末の好みを送って、ほかの端末にそろえてもらう。
   ///
   /// どちらでも、この端末でまだ何も決めていないまとまりは送らず、Vaultにあれば取り込む（空や、はじめのままのものを送って、ほかの端末で
-  /// 決めたものを消さない。その依頼がまだ届いていなくても）。この端末で今日選んだ3つは、Vaultにあるものが前の日までのものなら、
-  /// どちらでも送る。
+  /// 決めたものを消さない。その依頼がまだ届いていなくても）。今日の3つは、どちらでも、選んだ日が後のほうにする（[_takesToday]）。
+  /// 前の日の残りしかなければ、Vaultに何もない間は送らない。
   Future<PreferencePlan> preferencePlan({required bool useVault}) async {
     final sent = <String>[], taken = <String>[], replaced = <String>[];
     for (final group in preferenceSyncGroups) {
       final undecided = await _undecided(group),
-          shared = repository?.sharedPreferences[group],
-          past =
-              group == todayGroup &&
-              shared != null &&
-              '${todayValue(shared.value)?.date}'.compareTo('${today.date}') <
-                  0;
-      if (shared != null && (undecided || useVault && !past)) {
+          ofToday = group == todayGroup,
+          shared = repository?.sharedPreferences[group];
+      if (shared == null) {
+        if (!undecided && !(ofToday && today.picks.isEmpty)) sent.add(group);
+      } else if (undecided ||
+          ((ofToday ? _takesToday(shared) : null) ?? useVault)) {
         taken.add(group);
         if (!undecided) replaced.add(group);
-      } else if (!undecided) {
+      } else {
         sent.add(group);
       }
     }
@@ -652,10 +672,14 @@ extension HubControllerPreferences on HubController {
     _preferenceSync['vaults'] = vaults;
     // 送るほうに、先に印を付ける（取り込むのを待つ間に自動の読込が割り込んで、Vaultにあるもので上書きしないように）。
     for (final group in plan.sent) {
+      final shared = repository?.sharedPreferences[group];
       _setPreferenceState(
         target.identity,
         group,
-        _stamp(target.identity, group),
+        // 前の日の残りだけなら、いま選んだものではない。
+        group == todayGroup && today.picks.isEmpty && shared != null
+            ? _justAfter(shared)
+            : _stamp(target.identity, group),
         dirty: true,
       );
     }
@@ -725,6 +749,14 @@ extension HubControllerPreferences on HubController {
         }
       }
       if (local != null && !shared.updatedAt.isAfter(local)) continue;
+      // そろえ始めた後に本体やアプリが対応したときなど、この端末の3つにまだ版がなければ、そろえ始めるときと同じく、選んだ日が後のほうを残す。
+      if (local == null &&
+          group == todayGroup &&
+          _takesToday(shared) == false) {
+        _setPreferenceState(identity, group, _justAfter(shared), dirty: true);
+        changed = true;
+        continue;
+      }
       try {
         await _applySharedPreference(identity, group, shared);
         changed = true;
