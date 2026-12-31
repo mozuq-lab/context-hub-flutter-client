@@ -1263,6 +1263,35 @@ void main() {
     expect(_picks(c), [0, 1, 2]);
   });
 
+  test('続けて送ったものを取り消す途中で返事が切れたら、残りには触らず、もう一度取り消せる', () async {
+    final (c, access) = await _device();
+    await c.enablePreferenceSync(useVault: false);
+    for (final i in [0, 1, 2]) {
+      await c.setToday(_project, _key(i), true);
+      await c.sendPreferences();
+    }
+    await c.reload();
+    final last = access.shared().last.$1;
+    access.loseReply = true;
+    await expectLater(
+      c.withdrawRequest(last),
+      throwsA(isA<WithdrawUnsureError>()),
+    );
+    // 前のものだけが先に消えても、いまの3つは、ほかの端末と食い違わない。
+    expect(access.shared(), hasLength(2));
+    expect(access.shared().last.$1, last);
+    access
+      ..loseReply = false
+      ..unsure = false;
+    await c.reload();
+    expect(c.reflection.waiting.any((s) => s.id == last), isTrue);
+    await c.withdrawRequest(last);
+    expect(access.shared(), isEmpty);
+    await c.sendPreferences();
+    expect(access.shared(), isEmpty);
+    expect(_picks(c), [0, 1, 2]);
+  });
+
   group('途中で止まった依頼', () {
     const mine = '帰りに牛乳を買う';
     Future<HubController> stopping(_Access access) async {
@@ -1423,6 +1452,32 @@ void main() {
           [2],
         );
       }
+    });
+
+    test('取り消した返事だけが切れて、消えたか分からなくても、送り直さない', () async {
+      final first = _Access(nextVault(_seeds));
+      await stopping(first);
+      final access = first.stopped(first.after!)..loseReply = true;
+      final (c, _) = await _device(null, access);
+      await expectLater(
+        c.withdrawRequest(c.reflection.waiting.single.id),
+        throwsA(isA<WithdrawUnsureError>()),
+      );
+      expect(access.shared(), isEmpty);
+      access
+        ..loseReply = false
+        ..unsure = false;
+      await c.reload();
+      await c.sendPreferences();
+      expect(access.shared(), isEmpty);
+      expect(c.preferenceNotice, isNull);
+      expect(_picks(c), [0]);
+      await c.setToday(_project, _key(1), true);
+      await c.sendPreferences();
+      expect(
+        [for (final (_, s) in access.shared()) s['value']['picks'].length],
+        [2],
+      );
     });
 
     testWidgets('書けない間は、間をあけて自分で送り直す。読み込むたびには試さず、本人が変えたらすぐ送る', (t) async {

@@ -329,6 +329,27 @@ void main() {
       await press(t, at('decided-$undecided'));
       expect(_field(t, 'decided-text'), _said);
       expect(_field(t, 'decision-reason'), _why);
+
+      // 取り消した返事だけが切れて、消えたか分からないときも、書いたことを失わない。
+      await press(t, at('confirm-action'));
+      await settleRows(t);
+      access.loseReply = true;
+      await press(t, at('answer-cancel-${access.requests.keys.single}'));
+      await settleRows(t);
+      expect(
+        noticeText(t),
+        '途中で切れました。取り消せたか、まだ確かめられません。$wordsKept'
+        '送り直すのは、「反映待ち」から消えたのを見てからにしてください。取り消しが間に合わなかったときは、そこでお知らせします。',
+      );
+      access
+        ..loseReply = false
+        ..unsure = false;
+      await press(t, at('decided-$undecided'));
+      expect(_field(t, 'decided-text'), _said);
+      expect(_field(t, 'decision-reason'), _why);
+      await press(t, at('confirm-action'));
+      await settleRows(t);
+      expect(request(access)['decided'], _said);
     });
 
     testWidgets('書かずに決まったことにもでき、理由だけでは送れない', (t) async {
