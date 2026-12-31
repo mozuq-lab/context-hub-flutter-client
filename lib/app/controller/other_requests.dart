@@ -31,7 +31,7 @@ extension HubControllerOtherRequests on HubController {
     );
   }
 
-  /// 保存済みのメモを資料棚に載せる・名前を変える・外した資料を戻す（[action]が`add`）か、資料棚から外す（`remove`）依頼。
+  /// 保存済みのメモを資料に加える・名前を変える・外した資料を戻す（[action]が`add`）か、資料から外す（`remove`）依頼。
   /// [title]は本人が付ける資料の名前（`add`だけ）。nullならAIの要約を資料の名前にする。
   Future<CaptureResult> requestReferenceMark(
     String inputId,
@@ -43,7 +43,7 @@ extension HubControllerOtherRequests on HubController {
       (parsed) {
         final features = parsed.intakeFeatures;
         if (!features.references) {
-          throw StateError('Mac miniの本体が資料棚の編集に対応していません。本体を更新してください。');
+          throw StateError('Mac miniの本体が、資料を直す操作に対応していません。本体を更新してください。');
         }
         max = features.referenceTitleMax ?? referenceTitleChars;
         if (!const ['add', 'remove'].contains(action) ||
@@ -62,15 +62,15 @@ extension HubControllerOtherRequests on HubController {
           throw StateError('資料にできるのはメモと、AIの作業の記録だけです。');
         }
         if (parsed.referenceRequestIdFor(inputId) != null) {
-          throw StateError('この資料への依頼が反映待ちです。資料棚に反映されてから、もう一度操作してください。');
+          throw StateError('この資料への依頼が反映待ちです。反映されてから、もう一度操作してください。');
         }
         final entry = parsed.referenceEntryOf(inputId);
         if (action == 'remove' && entry == null) {
-          throw StateError('このメモは資料棚にありません。表示を確認してください。');
+          throw StateError('このメモは資料にありません。表示を確認してください。');
         }
         if (action == 'add' && entry != null && entry.title == title) {
           throw StateError(
-            title == null ? 'このメモはすでに資料棚にあります。' : '資料の名前は変わっていません。',
+            title == null ? 'このメモはすでに資料にあります。' : '資料の名前は変わっていません。',
           );
         }
         return 'reference-mark/$inputId/$action/${title ?? ''}';

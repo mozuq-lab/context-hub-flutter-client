@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../parts.dart';
 
-/// 資料を選ぶときの候補（資料棚の1件）。[inputId]は元のメモのID、[label]は資料棚に示す文。
+/// 資料を選ぶときの候補1件。[inputId]は元のメモのID、[label]は資料の一覧に示す文。
 typedef ItemReferenceChoice = ({String inputId, String label});
 
 /// [next]に、項目にはまだ添えていないURL（打ったもの）があるか。
@@ -27,10 +27,10 @@ class ItemReferencesDialog extends StatefulWidget {
   });
   final NowItemRef item;
 
-  /// 選べる資料（そのプロジェクトの資料棚。新しい順）。
+  /// 選べる資料（そのプロジェクトの資料。新しい順）。
   final List<ItemReferenceChoice> shelf;
 
-  /// 名前のない記録の資料に示す文（資料棚の文か、記録の題名）。
+  /// 名前のない記録の資料に示す文（資料の一覧の文か、記録の題名）。
   final String Function(String inputId) labelOf;
 
   /// 最初に並べておく、前に選んだ資料（`sendWritten`）。nullなら項目の今の資料。
@@ -178,14 +178,14 @@ class _ItemReferencesDialogState extends State<ItemReferencesDialog> {
                   ],
                 ),
               const SizedBox(height: 12),
-              Text('資料棚から選ぶ', style: theme.textTheme.labelLarge),
+              Text('資料から選ぶ', style: theme.textTheme.labelLarge),
               if (choices.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Text(
                     widget.shelf.isEmpty
-                        ? 'ここの資料棚は空です。記録の画面から資料にできます。'
-                        : '資料棚の資料はすべて添えています。',
+                        ? 'ここには、まだ資料がありません。メモを開くと、「ほか」から資料に加えられます。'
+                        : 'ここの資料は、すべて添えています。',
                     style: noteStyle(context),
                   ),
                 )

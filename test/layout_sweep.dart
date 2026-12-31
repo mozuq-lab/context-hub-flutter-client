@@ -30,9 +30,11 @@ import 'package:context_hub_client/ui/hub/record_nav.dart' show recordNavPane;
 import 'package:context_hub_client/ui/hub/record_rows.dart';
 import 'package:context_hub_client/ui/hub/records_page.dart';
 import 'package:context_hub_client/ui/hub/session.dart' show Asking;
+import 'package:context_hub_client/ui/hub/shelf_page.dart';
 import 'package:context_hub_client/ui/look/buttons.dart';
 import 'package:context_hub_client/ui/look/look.dart';
 import 'package:context_hub_client/ui/look/row.dart';
+import 'package:context_hub_client/ui/page_titles.dart' show hubLooseShelf;
 import 'package:context_hub_client/ui/write_frame.dart';
 
 import 'guided_test.dart' show MemorySecrets;
@@ -191,6 +193,44 @@ class LayoutSweep {
       await _settle();
     }
     return items.length;
+  }
+
+  /// プロジェクト[project]（nullなら、プロジェクト未定）の資料の画面と、並ぶ資料（外した資料も）の中身を、すべて開く。
+  /// 開いた資料の数を返す。
+  Future<int> shelf(String? project) async {
+    final repo = c.repository!;
+    await page(project == null ? hubLooseShelf : 'shelf:$project', '資料');
+    await showInNext(tester, find.byKey(const Key('shelf-removed')));
+    await press(find.byKey(const Key('shelf-removed')), '外した資料');
+    await scrollThrough();
+    final ids = [
+      for (final e
+          in project == null
+              ? repo.unassignedReferences
+              : repo.referencesFor(project))
+        e.inputId,
+      for (final e
+          in project == null
+              ? repo.unassignedRemovedReferences
+              : repo.removedReferencesFor(project))
+        e.inputId,
+    ];
+    for (final id in ids) {
+      _where = '資料の中身（$id）';
+      _hub.openReference(id);
+      await _settle();
+      expect(
+        find.descendant(
+          of: find.byKey(Key(_wide ? 'next-pane' : 'next-sheet')),
+          matching: find.byKey(const Key('reference-box')),
+        ),
+        findsOne,
+        reason: '$_whereを開けませんでした',
+      );
+      _hub.closeNextPane();
+      await _settle();
+    }
+    return ids.length;
   }
 
   /// 開いている画面のどこかに[found]があるか（先頭から下まで送って探す）。

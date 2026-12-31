@@ -865,7 +865,7 @@ class UnassignedMemo {
 /// 本体と同じ、1つの項目に添えられる資料の数（ITEM_REFERENCES_MAX）。本体の一覧（`item_references`）が優先する。
 const itemReferencesMax = 5;
 
-/// 本体と同じ、資料にするURLの文字数の上限（ITEM_REFERENCE_URL_CHARS。資料棚のREFERENCE_URL_CHARSと同じ値）。本体の一覧（`item_references`）が優先する。
+/// 本体と同じ、資料にするURLの文字数の上限（ITEM_REFERENCE_URL_CHARS。資料の一覧のREFERENCE_URL_CHARSと同じ値）。本体の一覧（`item_references`）が優先する。
 const itemReferenceUrlChars = 500;
 
 /// 次の一手・未解決に本人が添えた資料1件（本体のitem-references）。[inputId]は記録（メモ・作業要約の元の入力）、

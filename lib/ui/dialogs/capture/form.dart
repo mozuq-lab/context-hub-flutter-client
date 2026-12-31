@@ -129,7 +129,7 @@ extension _CaptureForm on _CaptureDialogState {
           [
             'AIが書いた下書き（未検証）です。出典を開いて確かめ、直してから保存してください。',
             if (!_canReference)
-              'この本体は資料棚に対応していないため、普通のメモとして保存します。'
+              'この本体は資料に対応していないため、普通のメモとして保存します。'
             else if (!reference)
               '「資料として保存」を外したので、普通のメモとして保存します。',
             if (researchMemo(research).clipped) '長いので、出典の一覧を残して、下書きの後ろを切っています。',

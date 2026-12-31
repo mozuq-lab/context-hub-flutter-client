@@ -210,7 +210,7 @@ class _CaptureDialogState extends State<CaptureDialog> {
   /// 本人が選んだ出来事の日付（YYYY-MM-DD）。今日のことならnull。
   String? happenedOn;
 
-  /// 資料として保存するか（AIの分類に関係なく資料棚に載せる）と、本人が付ける資料の名前。
+  /// 資料として保存するか（AIの分類に関係なく、資料に並べる）と、本人が付ける資料の名前。
   bool reference = false;
   final referenceTitle = TextEditingController();
 

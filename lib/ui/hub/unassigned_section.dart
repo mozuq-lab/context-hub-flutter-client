@@ -8,7 +8,6 @@ import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../undo.dart';
 import '../parts.dart';
-import '../reference_shelf.dart';
 import 'candidate_drops.dart';
 import 'fold_section.dart';
 import 'hub_common.dart';
@@ -112,19 +111,6 @@ extension HubUnassigned on HubViewState {
       tellFailure(e);
     }
   }
-
-  /// どのプロジェクトにも結び付いていない資料の棚を開く。
-  void showUnassignedShelf() => Navigator.push(
-    context,
-    MaterialPageRoute(
-      builder: (_) => ReferenceShelfPage(
-        controller: c,
-        projectId: null,
-        title: 'プロジェクト未定',
-        onRecord: openRecordFrom,
-      ),
-    ),
-  );
 
   /// 新しいプロジェクトの最初の次の一手として引き継ぐ依頼をした行に、操作の代わりに出す知らせ。依頼していなければnull。
   Widget? creationNote(NowItemRef item) {

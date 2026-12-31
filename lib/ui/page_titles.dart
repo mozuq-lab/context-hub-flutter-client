@@ -1,3 +1,5 @@
+import '../core/intake_features.dart' show unassignedScope;
+
 /// 左の並びと下のタブに置く、主な画面。この順に⌘1〜5を当てる。ほかの画面は、ここから開く。
 const hubMainPages = ['home', 'review', 'next', 'recent', 'projects'];
 
@@ -10,8 +12,7 @@ bool hubOwnHead(String page) =>
     page == 'someday' ||
     page == 'intake' ||
     page == 'candidates' ||
-    page.startsWith('project:') ||
-    page.startsWith('person:');
+    hubDetailPageTitles.keys.any(page.startsWith);
 
 /// 本文の領域に出す画面（`HubController.openPage`に渡す名前）と、その題名。
 /// 画面を足したら、ここにも足す。`test/layout_sweep_test.dart`が、ここにある画面をすべて幅と文字の大きさを変えて開く。
@@ -31,7 +32,14 @@ const hubPageTitles = {
 };
 
 /// 1つのものを開く画面（`<頭><ID>`）の題名。
-const hubDetailPageTitles = {'project:': 'プロジェクト', 'person:': '人'};
+const hubDetailPageTitles = {
+  'project:': 'プロジェクト',
+  'person:': '人',
+  'shelf:': '資料',
+};
+
+/// どのプロジェクトにも結び付いていない資料の画面。
+const hubLooseShelf = 'shelf:$unassignedScope';
 
 /// [page]の題名。知らない画面ではnull。
 String? hubPageTitle(String page) =>
@@ -45,8 +53,9 @@ String? hubPageTitle(String page) =>
 String hubSectionOf(String page) => switch (page) {
   'candidates' => 'review',
   'someday' => 'next',
-  'digest' || 'days' || 'basket' => 'recent',
+  'digest' || 'days' || 'basket' || hubLooseShelf => 'recent',
   _ when page.startsWith('person:') => 'recent',
   _ when page.startsWith('project:') => 'projects',
+  _ when page.startsWith('shelf:') => 'projects',
   _ => page,
 };

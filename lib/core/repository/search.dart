@@ -297,7 +297,7 @@ extension HubRepositorySearch on HubRepository {
     return [for (final h in hits) h.item];
   }
 
-  /// 資料棚に載っているメモ・作業要約（訂正を含む）か。検索の種類「資料」に当たる。
+  /// 資料になっているメモ・作業要約（訂正を含む）か。検索の種類「資料」に当たる。
   /// 資料の一覧を書く本体では一覧に従い（本人が加えた・外した資料を含めて本体と同じ）、古い本体ではAIの分類（reference）で決める。
   bool isReference(HubRecord r) {
     if (!const ['memo', 'work-summary', 'correction'].contains(r.kind)) {

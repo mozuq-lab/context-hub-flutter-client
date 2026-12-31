@@ -14,6 +14,7 @@ import 'package:context_hub_client/storage/error_log.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/error_log_view.dart';
+import 'package:context_hub_client/ui/page_titles.dart';
 
 import 'fixtures.dart';
 import 'nav_helpers.dart';
@@ -95,6 +96,18 @@ void main() {
       for (final hidden in [secret, '山田', '読めません', 'someone', 'prj_secret']) {
         expect(out, isNot(contains(hidden)));
       }
+    }
+  });
+
+  test('1つのものを開く画面は、IDを落とした種類だけを残す', () {
+    for (final (page, kind, title) in [
+      ('project:prj_secret', 'project', 'プロジェクト'),
+      ('person:PRS-secret', 'person', '人'),
+      ('shelf:prj_secret', 'shelf', '資料'),
+      (hubLooseShelf, 'shelf', '資料'),
+    ]) {
+      expect(errorScreen(page), kind);
+      expect(errorScreenLabel(kind), title);
     }
   });
 

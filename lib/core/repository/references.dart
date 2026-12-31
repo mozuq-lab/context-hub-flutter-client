@@ -1,6 +1,6 @@
 part of '../repository.dart';
 
-/// 資料棚（資料を加える・外す）と人（登録・変更・外す）の読み取り。
+/// 資料（加える・外す）と人（登録・変更・外す）の読み取り。
 extension HubRepositoryReferences on HubRepository {
   /// まだ反映されていない、この人への変更・外す依頼のREQ ID。
   String? personRequestIdFor(String personId) => _outstandingPeople[personId];
@@ -60,7 +60,7 @@ extension HubRepositoryReferences on HubRepository {
   }
 
   /// 資料を加える・外す記録（90_system/reference-marks/）の作成時刻と、資料の一覧（90_system/references.json）を読む。
-  /// 記録は依頼の反映の確認にだけ使い、資料棚に載るかは本体が書いた一覧に従う（判断の順の規則を本体と二重に持たない）。
+  /// 記録は依頼の反映の確認にだけ使い、資料に載るかは本体が書いた一覧に従う（判断の順の規則を本体と二重に持たない）。
   void _readReferences() {
     final pattern = RegExp(
       r'^90_system/reference-marks/(REFM-[0-9A-HJKMNP-TV-Z]{26})\.json$',
@@ -183,24 +183,24 @@ extension HubRepositoryReferences on HubRepository {
     }
   }
 
-  /// 資料の名前に秘密情報らしい文字列があるか。名前は資料棚とHOMEにそのまま載るため、本体も断る。
+  /// 資料の名前に秘密情報らしい文字列があるか。名前は資料の一覧とHOMEにそのまま載るため、本体も断る。
   bool secretInReferenceTitle(String title) =>
       (secretPolicy.usable ? secretPolicy : SecretPolicy.builtin)
           .find(title)
           .isNotEmpty;
 
-  /// このメモ（訂正を除いた元の入力のID）が資料棚に載っていれば、その資料。
+  /// このメモ（訂正を除いた元の入力のID）が資料なら、その資料。
   ReferenceEntry? referenceEntryOf(String inputId) => referenceIndex?.entries
       .where((e) => e.inputId == inputId)
       .firstOrNull;
 
-  /// このメモを本人が資料棚から外していれば、その記録。
+  /// このメモを本人が資料から外していれば、その記録。
   RemovedReference? removedReferenceOf(String inputId) => referenceIndex
       ?.removed
       .where((e) => e.inputId == inputId)
       .firstOrNull;
 
-  /// このプロジェクトの資料棚に載る資料（新しい順）。統合元のプロジェクトに結び付いた資料も、統合先の資料として並べる。
+  /// このプロジェクトの資料（新しい順）。統合元のプロジェクトに結び付いた資料も、統合先の資料として並べる。
   List<ReferenceEntry> referencesFor(String projectId) {
     final ids = {projectId, for (final p in mergedSources(projectId)) p.id};
     return [
@@ -256,17 +256,17 @@ extension HubRepositoryReferences on HubRepository {
     final through = index.marksThrough ?? index.generatedAt;
     if (at == null || through.isBefore(at)) {
       _outstandingReferences[inputId] = item.id;
-      item.detail = 'Mac miniが受け取り済み。資料棚の同期を待っています。';
+      item.detail = 'Mac miniが受け取り済み。資料の一覧の同期を待っています。';
       return;
     }
     final current =
         referenceEntryOf(inputId)?.markId ?? removedReferenceOf(inputId)?.markId;
     item.detail = current != null && current != recordId
-        ? 'Mac miniが受け取りましたが、より新しい判断が資料棚に効いています。'
-        : '資料棚に反映しました。';
+        ? 'Mac miniが受け取りましたが、より新しい判断が資料に効いています。'
+        : '資料に反映しました。';
   }
 
-  /// 資料として保存したメモの反映状況。保存したメモが資料の一覧（資料棚か外した資料）に載るまで、反映待ちとする。
+  /// 資料として保存したメモの反映状況。保存したメモが資料の一覧（資料か、外した資料）に載るまで、反映待ちとする。
   void _captureReferenceRequest(IntakeStatus item, String? inputId) {
     if (inputId == null ||
         !['accepted', 'organized', 'failed'].contains(item.state)) {

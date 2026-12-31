@@ -140,7 +140,7 @@ void main() {
       }
     }
     expect(stuck, isEmpty);
-    expect(checked, greaterThan(70));
+    expect(checked, greaterThan(50));
   });
 
   for (final size in [const Size(1280, 900), const Size(390, 800)]) {

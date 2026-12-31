@@ -140,9 +140,12 @@ void main() {
     expect(hubSectionOf('digest'), 'recent');
     expect(hubSectionOf('person:佐藤さん'), 'recent');
     expect(hubSectionOf('project:garden'), 'projects');
+    expect(hubSectionOf('shelf:garden'), 'projects');
+    expect(hubSectionOf(hubLooseShelf), 'recent');
     // 1つのものを開く画面にも、題名がある。
     expect(hubPageTitle('person:佐藤さん'), '人');
     expect(hubPageTitle('project:garden'), 'プロジェクト');
+    expect(hubPageTitle('shelf:garden'), '資料');
     expect(hubPageTitle('知らない画面'), isNull);
   });
 
@@ -165,6 +168,7 @@ void main() {
       '選んで深掘り',
       'やることに確定',
       '誤りとして外',
+      '資料棚',
     ];
     // 画面には出さず、本体と同じ書式で書く文（AIに渡す文章と、保存するメモの問答の記録）。
     const kept = {

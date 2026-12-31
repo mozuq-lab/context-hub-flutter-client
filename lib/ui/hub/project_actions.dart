@@ -12,12 +12,8 @@ import '../dialogs/area_dialog.dart';
 import '../dialogs/project_definition_dialog.dart';
 import '../dialogs/project_merge_dialog.dart';
 import '../dialogs/project_status_dialog.dart';
-import '../labels.dart';
-import '../markdown_view.dart';
+import '../generated_view.dart';
 import '../notice.dart';
-import '../parts.dart';
-import '../reference_shelf.dart';
-import '../save_checks.dart';
 import '../send_written.dart';
 import '../undo.dart';
 import 'hub_common.dart';
@@ -415,80 +411,27 @@ extension HubProjectActions on HubViewState {
   void showHistory(HubProject project) =>
       showGenerated(project, project.history, '経緯', 'HISTORY.md', 'history');
 
-  /// プロジェクトの資料棚を開く。本体が資料の一覧を書いていれば、名前を変える・外す・戻すができる画面にし、
-  /// 一覧のない（古い）本体では、本体が生成する資料（REFERENCES.md）をそのまま示す。
-  /// URLは押したときだけ外部のブラウザで開く（http・httpsだけ）。
-  void showShelf(HubProject project) {
-    if (repo.referenceIndex == null) {
-      showGenerated(project, project.shelf, '資料', 'REFERENCES.md', 'shelf');
-      return;
-    }
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ReferenceShelfPage(
-          controller: c,
-          projectId: project.id,
-          title: project.title,
-          onRecord: openRecordFrom,
-          onGenerated: project.shelf == null
-              ? null
-              : () => showGenerated(
-                  project,
-                  project.shelf,
-                  '資料',
-                  'REFERENCES.md',
-                  'shelf',
-                ),
-        ),
-      ),
-    );
-  }
-
-  /// プロジェクトごとの生成ビュー（経緯・資料）を開く。
+  /// 本体が作った、プロジェクトの文書（経緯・資料）を開く。
   void showGenerated(
     HubProject project,
-    HubDigest? history,
+    HubDigest? page,
     String label,
     String fileName,
-    String keyName,
+    String name,
   ) {
-    if (history == null) return;
-    // 本文と同じ読込の時刻を示す（開いたまま再読込しても、本文は開いたときのもの）。
+    if (page == null) return;
     final loadedAt = repo.snapshot.loadedAt;
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => Scaffold(
-          appBar: AppBar(title: Text('${project.title}の$label')),
-          body: ListView(
-            key: Key('$keyName-view'),
-            padding: pagePadding(context).copyWith(bottom: 48),
-            children: [
-              Text(
-                '生成: ${timeLabel(history.generatedAt)} · 読み込み: ${timeLabel(loadedAt)}',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const SizedBox(height: 12),
-              for (final warning in history.warnings)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: NoticeBox(warning),
-                ),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-                  child: SafeMarkdown(
-                    key: Key('$keyName-body'),
-                    text: history.body,
-                    sourcePath: '10_projects/${project.id}/$fileName',
-                    controller: c,
-                    onRecord: open,
-                  ),
-                ),
-              ),
-            ],
-          ),
+        builder: (_) => GeneratedView(
+          controller: c,
+          name: name,
+          title: '${project.title}の$label',
+          page: page,
+          path: '10_projects/${project.id}/$fileName',
+          loadedAt: loadedAt,
+          onRecord: open,
         ),
       ),
     );

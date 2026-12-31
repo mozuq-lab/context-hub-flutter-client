@@ -382,7 +382,7 @@ class HubRepository {
   /// 本体が書く週次レビューの点検の一覧。一覧がない・読めない本体ではnull。
   WeeklyReview? weeklyReview;
 
-  /// 本体が書く資料の一覧（資料棚に載る資料と、本人が外した資料）。一覧がない・読めない本体ではnull。
+  /// 本体が書く資料の一覧（いまの資料と、本人が外した資料）。一覧がない・読めない本体ではnull。
   ReferenceIndex? referenceIndex;
 
   /// 資料を加える・外す記録の作成時刻（記録IDごと）と、反映を待っている資料の依頼（メモの入力IDごと）。
@@ -852,7 +852,7 @@ class HubRepository {
           path == unassignedActionsPath ||
           path == '90_system/now-items/$unassignedScope.json' ||
           path == insightsPath ||
-          // 資料の一覧と資料の記録は資料棚の表示と依頼の確認にだけ使う（別AIへ渡す資料はメモ・処理記録から作る）。
+          // 資料の一覧と資料の記録は、資料の表示と依頼の確認にだけ使う（別AIへ渡す資料はメモ・処理記録から作る）。
           path == '90_system/references.json' ||
           path.startsWith('90_system/reference-marks/') ||
           // キーワードの候補の一覧はプロジェクトの画面の表示にだけ使う。
@@ -992,7 +992,7 @@ class HubRepository {
       for (final r in unit.chain) r.sourceId: unit,
   };
 
-  /// 資料棚に載っているメモ（元の入力ID）。
+  /// 資料になっているメモ（元の入力ID）。
   late final Set<String> _shelfIds = {
     for (final e in referenceIndex?.entries ?? const <ReferenceEntry>[])
       e.inputId,

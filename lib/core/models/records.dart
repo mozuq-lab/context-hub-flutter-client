@@ -13,7 +13,7 @@ class RecentMemo {
 /// AIが作った記録（アイデア・知識）に、いつも付く注意。
 const aiRecordWarning = 'AI生成の記録です。出典と未検証の内容を確認してください。';
 
-// 記録を引く・束ねる（記録に聞く・検索の絞り込み・似ているアイデア・資料棚）。
+// 記録を引く・束ねる（記録に聞く・検索の絞り込み・似ているアイデア・資料）。
 
 /// 「記録に聞く」の答えの状態（本体のaskStatuses）。
 const askStatusLabels = {
@@ -176,8 +176,8 @@ bool validReferenceTitle(Object? value, {int max = referenceTitleChars}) =>
       unicode: true,
     ).hasMatch(value);
 
-/// 本体が書く資料の一覧（90_system/references.json）の、資料棚に載る1件。新しい順に並ぶ。
-/// [label]は資料棚に示す文（本人が付けた名前、なければAIの要約、AIが読み取る前は本文の1行目）。
+/// 本体が書く資料の一覧（90_system/references.json）の、資料1件。新しい順に並ぶ。
+/// [label]は一覧に示す文（本人が付けた名前、なければAIの要約、AIが読み取る前は本文の1行目）。
 class ReferenceEntry {
   const ReferenceEntry({
     required this.inputId,
@@ -231,7 +231,7 @@ class ReferenceEntry {
   final DateTime? occurredAt;
 }
 
-/// 本人が資料棚から外した資料（外した日時の新しい順）。[title]は外す前に付けていた名前で、戻すときに使う。
+/// 本人が外した資料（外した日時の新しい順）。[title]は外す前に付けていた名前で、戻すときに使う。
 class RemovedReference {
   const RemovedReference({
     required this.inputId,
@@ -246,7 +246,7 @@ class RemovedReference {
   });
   final String inputId, label;
 
-  /// メモに添えたファイル。資料棚から外してもファイルとメモは残る。
+  /// メモに添えたファイル。資料から外してもファイルとメモは残る。
   final HubFile? file;
   final String? title, project;
 

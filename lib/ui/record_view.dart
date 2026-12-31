@@ -15,6 +15,7 @@ import 'dialogs/correction_dialog.dart';
 import 'dialogs/excerpt_dialog.dart';
 import 'dialogs/guide_dialog.dart';
 import 'dialogs/memo_split_dialog.dart';
+import 'dialogs/reference_dialog.dart';
 import 'dialogs/revisit_dialog.dart';
 import 'hub/next_row.dart' show nextDate, nextWritten;
 import 'hub_image.dart';
@@ -31,8 +32,8 @@ import 'look/row.dart' show HubRow, HubRowShape;
 import 'markdown_view.dart';
 import 'memo_line.dart';
 import 'notice.dart';
+import 'open_outside.dart';
 import 'parts.dart';
-import 'reference_shelf.dart';
 import 'undo.dart' show requestNotice;
 import 'waiting_line.dart';
 

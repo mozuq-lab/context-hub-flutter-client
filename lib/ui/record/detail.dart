@@ -46,6 +46,7 @@ class RecordDetail extends StatefulWidget {
     this.onProject,
     this.onWiden,
     this.lead,
+    this.asReference = false,
     this.close,
     this.live = false,
   });
@@ -66,6 +67,9 @@ class RecordDetail extends StatefulWidget {
 
   /// 本文の上に置く、開いている画面だけの操作（文脈かごの並べ替えなど）。
   final Widget? lead;
+
+  /// 資料の名前・操作・反映待ちを、[lead]に出しているか（中身では、くり返さない）。
+  final bool asReference;
 
   /// 右上に置く「閉じる」。
   final Widget? close;
@@ -494,8 +498,9 @@ class _RecordDetailState extends State<RecordDetail> {
         if (memoLike) ...[
           if (repo.revisitRequestIdFor(inputId) case final id?)
             wait('また読む日の変更', id, key: const Key('revisit-requested')),
-          if (repo.referenceRequestIdFor(inputId) case final id?)
-            wait('資料の変更', id, key: const Key('reference-requested')),
+          if (!widget.asReference)
+            if (repo.referenceRequestIdFor(inputId) case final id?)
+              wait('資料の変更', id, key: const Key('reference-requested')),
           if (repo.excerptAddRequestsFor(inputId) case final n when n > 0)
             WaitingLine(
               '抜き書き$n件は、まだ反映されていません。',

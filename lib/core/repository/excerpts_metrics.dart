@@ -231,7 +231,7 @@ extension HubRepositoryExcerptsMetrics on HubRepository {
   ExcerptView? _excerptView(RecordExcerpt e) {
     final record = _inputs[e.inputId];
     if (record == null) return null;
-    // 載せ先: 本人が選んだプロジェクト → 元の記録で本人が指定したプロジェクト → AIが結び付けたプロジェクト（本体の資料棚と同じ関連先の先頭）。
+    // 載せ先: 本人が選んだプロジェクト → 元の記録で本人が指定したプロジェクト → AIが結び付けたプロジェクト（本体の資料の一覧と同じ、関連先の先頭）。
     final owner =
         e.project ??
         record.metadata['project'] ??

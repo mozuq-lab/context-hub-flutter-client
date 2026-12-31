@@ -16,7 +16,7 @@ import 'look/phrase_text.dart';
 import 'look/tap.dart';
 import 'markdown_view.dart';
 import 'memo_line.dart';
-import 'notice.dart';
+import 'open_outside.dart';
 import 'parts.dart';
 import 'waiting_line.dart';
 
@@ -492,7 +492,7 @@ class AnswerDetail extends StatelessWidget {
       key: Key('research-source-${s.ref}'),
       radius: 6,
       label: '$shown、${host.isEmpty ? s.url : host}を、ブラウザで開く',
-      onTap: () => _open(context, s.url),
+      onTap: () => openWebPage(context, c, s.url),
       child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: look.touch ? 48 : 32),
         child: Padding(
@@ -507,19 +507,6 @@ class AnswerDetail extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  Future<void> _open(BuildContext context, String url) async {
-    if (!isWebUrl(url)) {
-      notice(context, 'このURLは開けません。');
-      return;
-    }
-    final to = NoticeTarget(context);
-    try {
-      await c.access.openExternal(url);
-    } catch (_) {
-      to.say('リンクを開けませんでした。');
-    }
   }
 
   /// 下書きを直して、資料（かメモ）として保存する。保存してあれば、そのメモを開ける。

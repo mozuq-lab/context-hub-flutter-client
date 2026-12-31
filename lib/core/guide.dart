@@ -60,6 +60,7 @@ const guidePages = <String, ({String label, String target})>{
   'settings': (label: '設定', target: 'settings'),
   // 開くものを選んでから使う画面。
   'project': (label: 'プロジェクト（プロジェクトを選ぶ）', target: 'projects'),
+  'shelf': (label: '資料（プロジェクトを選ぶ）', target: 'projects'),
   'record': (label: '記録（メモを選ぶ）', target: 'recent'),
   // 入力の画面。
   'capture': (label: 'メモを書く', target: 'capture'),
@@ -227,7 +228,7 @@ List<GuideEntry> searchGuide(List<GuideScene> scenes, String query) {
   return [...hits.where(titled), ...hits.where((e) => !titled(e))];
 }
 
-/// [page]の画面で使う説明（画面の見出しの「?」）。[page]はアプリの画面の名前（`project:…`・`person:…`を含む）。
+/// [page]の画面で使う説明（画面の見出しの「?」）。[page]はアプリの画面の名前（`project:…`・`person:…`・`shelf:…`を含む）。
 List<GuideEntry> guideFor(List<GuideScene> scenes, String page) {
   final name = guidePageOf(page);
   final all = [
@@ -243,8 +244,9 @@ List<GuideEntry> guideFor(List<GuideScene> scenes, String page) {
 }
 
 /// アプリの画面の名前を、説明の`open`の名前にする。
-String guidePageOf(String page) => page.startsWith('project:')
-    ? 'project'
-    : page.startsWith('person:')
-    ? 'people'
-    : page;
+String guidePageOf(String page) => switch (page.split(':')) {
+  ['project', _, ...] => 'project',
+  ['person', _, ...] => 'people',
+  ['shelf', _, ...] => 'shelf',
+  _ => page,
+};

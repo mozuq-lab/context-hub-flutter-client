@@ -22,6 +22,7 @@ import 'next_row.dart';
 import 'project_actions.dart';
 import 'project_page.dart';
 import 'projects_page.dart';
+import 'shelf_page.dart';
 
 /// 「このプロジェクトについて」。ふだんは使わない設定と読みもの（状態・領域・節目・手がかり・経緯・統合など）を、
 /// 右の欄（狭い画面では下から出る面）にまとめる。
@@ -259,7 +260,7 @@ extension HubProjectAbout on HubViewState {
   }
 
   /// 開ける資料。統合済みのプロジェクトの資料は統合先にまとまるので、統合先のものを開く。
-  /// 資料のページは、資料のあるプロジェクトにだけ本体が作る。資料の一覧を書く本体なら、空の資料棚も開ける。
+  /// 資料のページは、資料のあるプロジェクトにだけ本体が作る。資料の一覧を書く本体なら、資料がまだなくても画面を開ける。
   HubProject? _shelf(HubProject project) {
     final target = repo.projects[project.mergeTarget] ?? project;
     return target.shelf != null || repo.referenceIndex != null ? target : null;

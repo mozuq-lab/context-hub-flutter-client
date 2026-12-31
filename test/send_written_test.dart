@@ -21,6 +21,7 @@ import 'nav_helpers.dart';
 import 'next_access.dart';
 import 'next_vault.dart' show seedKey;
 import 'people_test.dart' show personFiles;
+import 'shelf_page_test.dart' show withShelf;
 
 import 'package:context_hub_client/ui/parts.dart' show HubAlertDialog;
 
@@ -132,6 +133,13 @@ final _forms = <String, _Form>{
     },
     submit: 'excerpt-submit',
     operation: 'record-excerpt',
+  ),
+  '資料の名前': _Form(
+    files: (files) => withShelf(files, const []),
+    open: (t, c) => _record(t, 'reference-add'),
+    words: {'reference-title-field': '会場の相談のまとめ'},
+    submit: 'reference-title-save',
+    operation: 'reference-mark',
   ),
   'また読む日': _Form(
     open: (t, c) => _record(t, 'revisit-set'),

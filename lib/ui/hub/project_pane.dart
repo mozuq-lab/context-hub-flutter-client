@@ -21,8 +21,8 @@ import 'metric_excerpt_section.dart';
 import 'next_page.dart';
 import 'next_pane.dart';
 import 'next_row.dart';
-import 'project_actions.dart';
 import 'session.dart';
+import 'shelf_page.dart';
 import 'today_page.dart';
 
 /// プロジェクトの画面の添えもの（やることの候補・最近のメモ・数字・方針・資料など）。
@@ -352,10 +352,7 @@ extension HubProjectPane on HubViewState {
               if (e.urls.isNotEmpty) ?Uri.tryParse(e.urls.first)?.host,
               if (e.occurredAt case final at?) nextWritten(hubToday(at), today),
             ].join('・'),
-            onTap: () => switch (repo.inputRecord(e.inputId)) {
-              final record? => open(record.id),
-              null => showShelf(project),
-            },
+            onTap: () => openReference(e.inputId),
           ),
       ],
     );

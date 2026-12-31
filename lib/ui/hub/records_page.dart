@@ -26,7 +26,7 @@ import 'record_pane.dart';
 import 'record_rows.dart';
 import 'screen_head.dart';
 import 'session.dart';
-import 'unassigned_section.dart';
+import 'shelf_page.dart';
 
 /// 「記録」の画面。書いたもの・片付けたこと・決めたことを、月ごとの1つの一覧で読み返し、語と条件で探す。
 ///
@@ -288,7 +288,7 @@ extension HubRecords on HubViewState {
     ];
   }
 
-  /// どのプロジェクトにも載っていない資料の棚への入口。
+  /// どのプロジェクトにも結び付いていない資料の画面への入口。
   Widget? _looseShelf() {
     if (repo.referenceIndex == null ||
         repo.unassignedReferences.isEmpty &&
@@ -301,7 +301,7 @@ extension HubRecords on HubViewState {
         'プロジェクト未定の資料',
         key: const Key('unassigned-shelf'),
         note: '${repo.unassignedReferences.length}件',
-        onPressed: showUnassignedShelf,
+        onPressed: showLooseShelf,
       ),
     );
   }

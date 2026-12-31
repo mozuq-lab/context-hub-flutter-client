@@ -80,7 +80,7 @@ extension _CaptureAttachments on _CaptureDialogState {
               ),
             ),
           const WriteNote(
-            '資料棚から開けます。中身はAIへ渡さず、AIが読むのはメモの本文だけです。何のファイルかを書いておくと、探しやすくなります'
+            '「資料」から開けます。中身はAIへ渡さず、AIが読むのはメモの本文だけです。何のファイルかを書いておくと、探しやすくなります'
             '（空なら、ファイル名を本文にします）。',
             key: Key('capture-attachment-note'),
             top: 6,
@@ -103,7 +103,7 @@ extension _CaptureAttachments on _CaptureDialogState {
             : (on) => _choose(() => reference = on),
         note: attachment != null
             ? 'ファイルを添えたメモは、資料として保存します。'
-            : 'AIの分類に関係なく、資料棚に載せます。やることの候補などには使いません。',
+            : 'AIの分類に関係なく、「資料」に並べます。やることの候補などには使いません。',
       ),
       if (reference)
         Padding(

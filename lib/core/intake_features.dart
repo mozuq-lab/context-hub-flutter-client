@@ -281,7 +281,7 @@ class IntakeFeatures {
       captureFields.contains('attachment') &&
       attachmentLimits != null;
 
-  /// メモを資料として保存し（captureの`reference`・`reference_title`）、保存済みのメモを資料棚に加える・外す・名前を変えられる（reference-mark）。
+  /// メモを資料として保存し（captureの`reference`・`reference_title`）、保存済みのメモを資料に加える・外す・名前を変えられる（reference-mark）。
   bool get references =>
       operations.contains('reference-mark') &&
       captureFields.contains('reference') &&

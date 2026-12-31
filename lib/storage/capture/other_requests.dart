@@ -24,7 +24,7 @@ extension CaptureServiceOtherRequests on CaptureService {
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
   });
 
-  /// 保存済みのメモを資料棚に載せる（[action]が`add`）か、資料棚から外す（`remove`）依頼。
+  /// 保存済みのメモを資料に加える（[action]が`add`）か、資料から外す（`remove`）依頼。
   /// 名前を変えるのも外した資料を戻すのも`add`で、変更後の名前（[title]、nullならAIの要約のまま）を送る。
   Future<CaptureResult> saveReferenceMark(
     String operationId,

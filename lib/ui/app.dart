@@ -16,6 +16,7 @@ import 'guided_view.dart';
 import 'japanese.dart';
 import '../core/models.dart';
 import '../core/capture_progress.dart';
+import '../core/intake_features.dart' show unassignedScope;
 import '../core/parser.dart' show clip;
 import '../core/record_list.dart' show RecordQuery;
 import '../app_version.dart';
@@ -419,8 +420,12 @@ class _HubShellState extends State<HubShell> {
   /// プロジェクトの画面からは、そのプロジェクトを最初に選んでおく。それ以外は、買い物のような単発のやることを足しやすいよう、プロジェクト未定を選んでおく。
   Future<void> addAction() =>
       showActionAdd(context, c, initialProject: openProject);
-  String? get openProject =>
-      page.startsWith('project:') ? page.substring(8) : null;
+
+  /// 開いている画面のプロジェクト（その資料の画面も、同じプロジェクトとして扱う）。
+  String? get openProject => switch (page.split(':')) {
+    ['project' || 'shelf', final id] when id != unassignedScope => id,
+    _ => null,
+  };
 
   /// 左の並びと下のタブで、選んでいる印を付ける主な画面。
   String get section => hubSectionOf(page);

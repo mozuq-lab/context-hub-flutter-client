@@ -59,14 +59,14 @@ extension _RecordKeeping on _RecordDetailState {
   }
 
   HubFact? _referenceValue() {
-    if (!memoLike || root.pending) return null;
+    if (!memoLike || root.pending || widget.asReference) return null;
     final entry = repo.referenceEntryOf(inputId),
         removed = entry == null ? repo.removedReferenceOf(inputId) : null;
     if (entry == null && removed == null) return null;
     return (
       key: const Key('reference-status'),
       label: '資料',
-      value: entry?.label ?? '資料棚から外しています',
+      value: entry?.label ?? '資料から外しています',
       note: entry != null && !entry.addedByPerson ? 'AIが参考資料と読み取り' : null,
       late: false,
       onTap: null,
@@ -113,13 +113,14 @@ extension _RecordKeeping on _RecordDetailState {
   List<HubChoice> _referenceChoices() {
     if (!memoLike ||
         root.pending ||
+        widget.asReference ||
         repo.referenceIndex == null ||
         !repo.intakeFeatures.references ||
         repo.referenceRequestIdFor(inputId) != null) {
       return const [];
     }
     final entry = repo.referenceEntryOf(inputId);
-    // 話ごとに分けたメモは資料に足せない（載ったままなら、外せるように残す）。
+    // 話ごとに分けたメモは資料に加えられない（載ったままなら、外せるように残す）。
     if (entry == null && hidden) return const [];
     final removed = entry == null ? repo.removedReferenceOf(inputId) : null;
     VoidCallback? when(VoidCallback go) => busy ? null : go;
@@ -128,19 +129,11 @@ extension _RecordKeeping on _RecordDetailState {
         (
           key: const Key('reference-rename'),
           label: '資料の名前を変える',
-          onPressed: when(
-            () => renameReference(
-              context,
-              c,
-              inputId,
-              current: entry.title,
-              aiSummary: entry.aiSummary,
-            ),
-          ),
+          onPressed: when(() => renameReference(context, c, inputId)),
         ),
         (
           key: const Key('reference-remove'),
-          label: '資料棚から外す',
+          label: '資料から外す',
           onPressed: when(
             () => removeReference(context, c, inputId, entry.label),
           ),
@@ -148,25 +141,14 @@ extension _RecordKeeping on _RecordDetailState {
       ] else if (removed != null)
         (
           key: const Key('reference-restore'),
-          label: '資料棚に戻す',
-          onPressed: when(
-            () => sendReferenceMark(
-              context,
-              c,
-              inputId,
-              'add',
-              title: removed.title,
-              done: '資料棚に戻す依頼をしました。',
-            ),
-          ),
+          label: '資料に戻す',
+          onPressed: when(() => restoreReference(context, c, removed)),
         )
       else
         (
           key: const Key('reference-add'),
           label: '資料に加える',
-          onPressed: when(
-            () => renameReference(context, c, inputId, adding: true),
-          ),
+          onPressed: when(() => renameReference(context, c, inputId)),
         ),
     ];
   }

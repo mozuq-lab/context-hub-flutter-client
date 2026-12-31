@@ -446,7 +446,7 @@ void main() {
     expect(memo.meta['reference_title'], 'バックアップの方式');
   });
 
-  testWidgets('資料棚に対応しない本体では、普通のメモとして保存すると示す', (tester) async {
+  testWidgets('資料に対応しない本体では、普通のメモとして保存すると示す', (tester) async {
     tester.view.physicalSize = const Size(1280, 1000);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -477,7 +477,7 @@ void main() {
     await openAsked(tester, 'バックアップの方式を調べて');
     await tapShown(tester, find.byKey(const Key('research-save')));
     expect(find.textContaining('普通のメモとして保存します'), findsOneWidget);
-    expect(find.textContaining('資料棚に載ります'), findsNothing);
+    expect(find.textContaining('「資料」に並べます'), findsNothing);
     expect(find.byKey(const Key('capture-reference-title')), findsNothing);
   });
 }

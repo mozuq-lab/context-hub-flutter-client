@@ -41,6 +41,7 @@ import 'record_ask.dart';
 import 'record_nav.dart' show recordNavPane;
 import 'records_page.dart';
 import 'session.dart';
+import 'shelf_page.dart';
 import 'someday_page.dart';
 import 'today_page.dart';
 import 'today_pick_page.dart';
@@ -717,8 +718,7 @@ class HubViewState extends State<HubView> {
         'someday',
         'intake',
       }.contains(widget.page) ||
-      widget.page.startsWith('project:') ||
-      widget.page.startsWith('person:');
+      hubDetailPageTitles.keys.any(widget.page.startsWith);
 
   /// Escで、開いているところを1つずつ閉じる。行を押してもフォーカスは移らないので、画面全体で受ける。
   /// 確認の画面や記録を重ねている間は、そちらに任せる。文字の変換の途中では、変換の取り消しに使う。
@@ -893,6 +893,12 @@ class HubViewState extends State<HubView> {
     if (page == 'projects') return projectsScreen(children);
     if (openProject case final project?) {
       return projectScreen(project, children);
+    }
+    if (page == hubLooseShelf) return shelfScreen(null, children);
+    if (page.startsWith('shelf:')) {
+      if (repo.projects[page.substring(6)] case final project?) {
+        return shelfScreen(project, children);
+      }
     }
     final one = page.startsWith('person:');
     if (one) {

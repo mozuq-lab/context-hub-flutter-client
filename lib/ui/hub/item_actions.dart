@@ -21,6 +21,7 @@ import '../dialogs/settle_dialog.dart';
 import '../dialogs/steps_dialog.dart';
 import '../dialogs/wait_dialog.dart';
 import '../notice.dart';
+import '../open_outside.dart';
 import '../send_written.dart';
 import '../undo.dart';
 import '../parts.dart';
@@ -166,7 +167,7 @@ extension HubItemActions on HubViewState {
   }
 
   /// 取りかかるときに見る資料を、選んで添える・外す。資料は本人が選び、AIは付けない。
-  /// [projectId]は項目の置き場（プロジェクト未定もある）。選べるのはその置き場の資料棚と、URL。
+  /// [projectId]は項目の置き場（プロジェクト未定もある）。選べるのはその置き場の資料と、URL。
   Future<void> referencesItem(String projectId, NowItemRef item) async {
     final limits = repo.intakeFeatures.itemReferenceLimits;
     final shelf = projectId == unassignedScope
@@ -195,7 +196,7 @@ extension HubItemActions on HubViewState {
     );
   }
 
-  /// 名前のない記録の資料に示す文。資料棚の文、なければ記録の題名、Vaultに見つからなければその旨。
+  /// 名前のない記録の資料に示す文。資料の一覧の文、なければ記録の題名、Vaultに見つからなければその旨。
   String itemReferenceInputLabel(String inputId) =>
       repo.referenceEntryOf(inputId)?.label ??
       repo.itemOriginOf(inputId)?.title ??
@@ -212,18 +213,7 @@ extension HubItemActions on HubViewState {
       open(record.id);
       return;
     }
-    final url = r.url!, uri = Uri.tryParse(url);
-    if (uri == null ||
-        !['http', 'https'].contains(uri.scheme) ||
-        uri.host.isEmpty) {
-      notice(context, 'このURLは開けません。');
-      return;
-    }
-    try {
-      await c.access.openExternal(url);
-    } catch (_) {
-      told.say('リンクを開けませんでした。');
-    }
+    await openWebPage(context, c, r.url!);
   }
 
   /// 場所・道具の札の一覧（語彙）を編集して、Vaultの好みとして依頼する。依頼したらtrue。

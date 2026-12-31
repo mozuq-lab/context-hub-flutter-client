@@ -22,12 +22,16 @@ import 'record_ask.dart';
 import 'record_nav.dart';
 import 'records_page.dart';
 import 'session.dart';
+import 'shelf_page.dart';
 
 /// 反映を待っているメモの名前（[RecordEntry.id]）と、届いた記録の名前の頭。
 const _sent = 'sent:', _kept = 'record:';
 
+/// 資料の名前（[HubShelf.referenceName]）の頭。
+const referencePane = 'reference:';
+
 final _recordPane = RegExp(
-  r'^(record:record-|sent:[A-Z]|done:RES-|(round|close):\d{4}-|(ask|research):[A-Z])',
+  r'^(record:record-|sent:[A-Z]|done:RES-|(round|close):\d{4}-|(ask|research|reference):[A-Z])',
 );
 
 /// [id]が、「記録」の一覧の1件（か、日付・ふりかえり・人の入口）の名前か。項目の行の名前（`<置き場>:<項目のキー>`）とは、続きの形で見分ける。
@@ -42,6 +46,7 @@ extension HubRecordPane on HubViewState {
       // 広い画面では、何も選んでいないときの右の欄が、この中身になっている。
       return closeNextSheet == null ? null : recordNavDetail(close: close);
     }
+    if (id.startsWith(referencePane)) return referenceDetail(id, close: close);
     if (book.asked(id) case final ask?) return _answerDetail(ask, close: close);
     final e = _entry(id);
     // 反映を待っていたメモは、届いたり書き直したりすると、一覧での名前が替わる。欄には開いたときの名前を付けたままにし、
@@ -53,7 +58,7 @@ extension HubRecordPane on HubViewState {
         (e == null && id.startsWith(_kept)
             ? repo.records[id.substring(_kept.length)]
             : null);
-    if (record != null) return _memoDetail(id, record, close: close);
+    if (record != null) return memoDetail(id, record, close: close);
     if (e == null) return null;
     if (e.done case final done?) return _doneDetail(id, done, close: close);
     if (e.round case final round?) return _roundDetail(id, round, close: close);
@@ -85,7 +90,13 @@ extension HubRecordPane on HubViewState {
 
   // ---- 記録 ----
 
-  PaneDetail _memoDetail(String id, HubRecord record, {FocusNode? close}) => (
+  /// メモなどの記録の中身。[box]は、資料として開いたときに、本文の上に置く名前と操作。
+  PaneDetail memoDetail(
+    String id,
+    HubRecord record, {
+    Widget? box,
+    FocusNode? close,
+  }) => (
     id: id,
     label: '選んだ記録の中身と操作',
     parts: [
@@ -97,7 +108,8 @@ extension HubRecordPane on HubViewState {
         onItem: openItem,
         onProject: (to) => leaveNext(() => widget.onNavigate('project:$to')),
         onWiden: record.pending ? null : () => leaveNext(() => open(record.id)),
-        lead: basketBox(record),
+        lead: box ?? basketBox(record),
+        asReference: box != null,
         close: paneCloseButton(focus: close),
         live: closeNextSheet == null,
       ),

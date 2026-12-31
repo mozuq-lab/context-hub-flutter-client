@@ -110,7 +110,7 @@ extension HubCommon on HubViewState {
       ? 'プロジェクト未定'
       : repo.projects[scope]?.title ?? scope;
 
-  /// 別の画面（資料棚など）からメモを開く。
+  /// 重ねて開いた画面からメモを開く。
   void openRecordFrom(BuildContext from, HubRecord record) => Navigator.push(
     from,
     MaterialPageRoute(

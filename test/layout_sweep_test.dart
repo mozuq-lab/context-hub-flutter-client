@@ -92,6 +92,11 @@ void main() {
         for (final id in repo.projects.keys) {
           await sweep.page('project:$id', hubDetailPageTitles['project:']!);
         }
+        await sweep.page(
+          'shelf:${repo.projects.keys.first}',
+          hubDetailPageTitles['shelf:']!,
+        );
+        await sweep.page(hubLooseShelf, hubDetailPageTitles['shelf:']!);
         expect(repo.people, isNotEmpty);
         for (final id in repo.people.keys) {
           await sweep.page('person:$id', hubDetailPageTitles['person:']!);
