@@ -65,12 +65,6 @@ void main() {
       final service = CaptureService(access, location),
           files = inboxFiles(),
           before = HubRepository(VaultSnapshot(files));
-      if (!File('vendor/context-hub/packages/core/src/intake/features.ts')
-          .readAsStringSync()
-          .contains("'done'")) {
-        markTestSkipped('固定した本体が、まだ対応していません。');
-        return;
-      }
       final garden = before.projects['garden']!,
           from = before.proposalSource(garden.sections['proposals']!.first)!;
       final saved = await service.saveAction(
