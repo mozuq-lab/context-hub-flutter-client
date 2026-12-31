@@ -48,7 +48,7 @@ import 'today_pick_page.dart';
 /// 何を並べるかは[TodayView]が決める。今日の3つは端末に残し、好みを端末間でそろえているときだけ、ほかの端末と同じにする。
 extension HubToday on HubViewState {
   Widget todayScreen(List<Widget> notices) {
-    final view = TodayView(repo, now: DateTime.now(), focus: c.today);
+    final view = TodayView(repo, now: hubNow(), focus: c.today);
     if (picking) return todayPickScreen(view, notices);
     final entries = [
       ...view.carry,
@@ -271,7 +271,7 @@ extension HubToday on HubViewState {
         late = carry.every((e) => _fromYesterday(view, e)) ? '昨日' : '前の日',
         done =
             picks.isNotEmpty &&
-            !focus.picks.any((p) => todayOpen(repo, p, since: focus.date));
+            !focus.picks.any((p) => todayOpen(repo, p, since: focus.sinceOf(p)));
     Widget say(String text, {Key? key}) => nextInset(
       Padding(
         padding: const EdgeInsets.only(top: 2, bottom: 4),
@@ -425,7 +425,7 @@ extension HubToday on HubViewState {
           : _lostRow(e, tag, end: _removeLink(e, tag), large: true);
     }
     final row = nextRowOf(repo, _scope(e), item), carried = e.pick.carried;
-    final closed = !todaySettled(repo, e, since: view.focus.date)
+    final closed = !todaySettled(repo, e, since: view.focus.sinceOf(e.pick))
         ? null
         : e.done
         ? item.excluded
@@ -663,7 +663,7 @@ extension HubToday on HubViewState {
       const SizedBox(height: 12),
       for (final p in view.focus.picks)
         _threeRow(view, todayEntry(repo, p), rows),
-      // 締めた後に続けるときと、0時を過ぎてから締めた日の朝にも、選べる。
+      // 締めた後に続けるときと、1日の区切りを過ぎてから締めた日の朝にも、選べる。
       ?_chooseMore(view),
     ]);
   }
@@ -916,11 +916,7 @@ extension HubToday on HubViewState {
         nextInset(confirmCard(queue.first, today: true)),
       ]);
     }
-    final groups = ConfirmGroups(
-      repo,
-      now: DateTime.now(),
-      picked: c.today.keys,
-    );
+    final groups = ConfirmGroups(repo, now: hubNow(), picked: c.today.keys);
     final most = [for (final g in groups.present) (g, groups.count(g))]
       ..sort((a, b) => b.$2.compareTo(a.$2));
     if (all.isEmpty && most.isEmpty && !asked) return null;

@@ -194,10 +194,34 @@ const occurrenceActionLabels = {'done': '今回を完了', 'skip': '今回を見
 String scheduleDate(DateTime t) =>
     '${t.year.toString().padLeft(4, '0')}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
 
-/// 本体と同じ「今日」。本体の設定はタイムゾーンをAsia/Tokyo（UTC+9、夏時間なし）に固定しているため、
-/// 端末のタイムゾーンに関わらず日本時間の暦日で決める。
-String hubToday([DateTime? now]) =>
-    scheduleDate((now ?? DateTime.now()).toUtc().add(const Duration(hours: 9)));
+/// 1日の区切りの時刻の上限と、本体の既定（午前4時）。0にすると暦のとおりに変わる。
+const dayStartMax = 6, dayStartDefault = 4;
+
+/// いま開いているVaultの1日の区切り（0〜[dayStartMax]時）。この時刻までは前の日の続きとして数える。
+/// Vaultを読むたびに、`HubRepository`が本体の設定（[HubRepositoryDayStart.dayStartHour]）に合わせる。
+/// 値はisolateごとに持つので、別のisolateで日付を数えるときは、そこで`HubRepository`を作ってから数える。
+int hubDayStart = 0;
+
+/// 日時を、本体と同じく日本時間で数えた日（YYYY-MM-DD）。[startHour]時までは前の日の続き（本体の`localDate`と同じ）。
+/// 本体の設定はタイムゾーンをAsia/Tokyo（UTC+9、夏時間なし）に固定しているため、端末のタイムゾーンに関わらず同じ日になる。
+String dayOf(DateTime at, int startHour) =>
+    scheduleDate(at.toUtc().add(Duration(hours: 9 - startHour)));
+
+/// 本体と同じ「今日」（1日の区切りで数える）。記録の日時を渡すと、その記録の日。
+String hubToday([DateTime? now]) => dayOf(now ?? hubNow(), hubDayStart);
+
+/// 「今日」を数えるときの、いまの日時。テストで、0時すぎの画面を確かめるときだけ替える。
+DateTime Function() hubNow = DateTime.now;
+
+/// [day]（YYYY-MM-DD）が始まる日時（日本時間の1日の区切りの時刻）。[hubToday]に渡すと[day]に戻る。
+DateTime dayBegins(String day) =>
+    DateTime.parse('${day}T${'$hubDayStart'.padLeft(2, '0')}:00:00+09:00');
+
+/// 日本時間の暦の日付（0時に変わる）。時刻と並べて出すときだけに使い、どの日の分かは[hubToday]で決める。
+String calendarDay([DateTime? at]) => dayOf(at ?? hubNow(), 0);
+
+/// 区切りの時刻の言い方。
+String dayStartLabel(int hour) => hour == 0 ? '0時（暦のとおり）' : '午前$hour時';
 String addScheduleDays(String date, int days) {
   final m = scheduleDatePattern.firstMatch(date)!;
   return scheduleDate(

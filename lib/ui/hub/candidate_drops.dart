@@ -68,7 +68,7 @@ extension HubCandidateDrops on HubViewState {
     if (widget.page != 'review' || !pickingCandidates || barSending(dropBar)) {
       return;
     }
-    final list = nextListOf(repo, now: DateTime.now(), picked: c.today.keys),
+    final list = nextListOf(repo, now: hubNow(), picked: c.today.keys),
         left = {for (final row in _droppable(list)) row.id};
     if (left.isEmpty) {
       confirming.dropping = null;

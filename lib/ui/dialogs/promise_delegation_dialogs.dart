@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
 import '../../core/people.dart';
+import '../labels.dart' show dayOffsetLabel;
 import '../parts.dart';
 
 /// 日付の欄の下に並べる、よく使う日の札（今日・昨日・3日前・1週間前）。
@@ -15,11 +16,12 @@ Widget _sinceChips(String prefix, void Function(String day) pick) => Wrap(
       ('3日前', -3),
       ('1週間前', -7),
     ])
-      ActionChip(
-        key: Key('$prefix-since-$days'),
-        label: Text(label),
-        onPressed: () => pick(addScheduleDays(hubToday(), days)),
-      ),
+      if (addScheduleDays(hubToday(), days) case final day)
+        ActionChip(
+          key: Key('$prefix-since-$days'),
+          label: Text(dayOffsetLabel(label, days)),
+          onPressed: () => pick(day),
+        ),
   ],
 );
 
@@ -52,9 +54,7 @@ class PromiseDialog extends StatefulWidget {
 }
 
 class _PromiseDialogState extends State<PromiseDialog> {
-  late String? person = widget.item.promised
-      ? widget.item.promisePerson
-      : null;
+  late String? person = widget.item.promised ? widget.item.promisePerson : null;
   late final who = TextEditingController(
         text: widget.item.promised ? widget.item.promiseWho ?? '' : '',
       ),
@@ -128,7 +128,8 @@ class _PromiseDialogState extends State<PromiseDialog> {
                 controller: who,
                 enabled: person == null,
                 decoration: InputDecoration(
-                  counterText: '${who.text.trim().length}/${widget.whoMaxChars}',
+                  counterText:
+                      '${who.text.trim().length}/${widget.whoMaxChars}',
                   labelText: widget.people.isEmpty
                       ? '名前'
                       : '登録していない人の名前（登録した人を選ばないとき）',
@@ -149,10 +150,7 @@ class _PromiseDialogState extends State<PromiseDialog> {
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: 6),
-              _sinceChips(
-                'promise',
-                (day) => setState(() => since.text = day),
-              ),
+              _sinceChips('promise', (day) => setState(() => since.text = day)),
               const SizedBox(height: 12),
               Text(
                 '人から頼まれて、自分が返すものです。「次の一手」の「頼まれたこと」にまとまり、登録した人ならその人の画面の先頭にも載ります。返すと言った日は「期日を付ける」で付けてください。相手の名前は、AIに渡す文章には載りません。',
@@ -244,7 +242,8 @@ class _DelegationDialogState extends State<DelegationDialog> {
         sinceProblem = _sinceProblem(sinceValue, '任せた日'),
         toProblem = problemOf(to, widget.toMaxChars),
         noteProblem = problemOf(note, widget.noteMaxChars),
-        valid = toProblem == null && noteProblem == null && sinceProblem == null,
+        valid =
+            toProblem == null && noteProblem == null && sinceProblem == null,
         changed =
             !item.delegated ||
             item.delegationSince != sinceValue ||
@@ -286,8 +285,7 @@ class _DelegationDialogState extends State<DelegationDialog> {
                       '${note.text.trim().length}/${widget.noteMaxChars}',
                   labelText: '頼むときのひとこと（任意）',
                   hintText: '例: 候補を3つ挙げて比べる',
-                  helperText:
-                      '任されたAIだけが読みます。AIに渡す文章にも、メモを読み取るAIに渡す資料にも載りません。パスワードなどは書かないでください。',
+                  helperText: '任されたAIだけが読みます。AIに渡す文章にも、メモを読み取るAIに渡す資料にも載りません。パスワードなどは書かないでください。',
                   helperMaxLines: 3,
                   errorText: noteProblem,
                 ),

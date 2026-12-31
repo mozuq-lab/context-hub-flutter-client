@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../labels.dart' show dayOffsetLabel;
 import '../look/choices.dart';
 import '../look/look.dart';
 
@@ -78,7 +79,7 @@ class ScheduleDateField extends StatelessWidget {
             for (final (label, days) in offsets)
               ActionChip(
                 key: Key('$keyPrefix-$days'),
-                label: Text(label),
+                label: Text(dayOffsetLabel(label, days)),
                 onPressed: () {
                   controller.text = addScheduleDays(today, days);
                   onChanged();

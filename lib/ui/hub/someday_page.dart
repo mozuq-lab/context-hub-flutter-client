@@ -127,7 +127,7 @@ extension HubSomeday on HubViewState {
       middle: (frame) {
         final look = HubLook.of(context),
             view = listView(
-              nextListOf(repo, now: DateTime.now(), picked: c.today.keys),
+              nextListOf(repo, now: hubNow(), picked: c.today.keys),
               frame,
             );
         final (text, key) = !repo.intakeFeatures.someday && all.isEmpty

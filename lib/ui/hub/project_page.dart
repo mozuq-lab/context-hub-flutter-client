@@ -60,7 +60,7 @@ extension HubProjectPage on HubViewState {
   }
 
   Widget projectScreen(HubProject project, List<Widget> notices) {
-    final now = DateTime.now(),
+    final now = hubNow(),
         changes = c.changesSince(project, visit: true),
         groups = ConfirmGroups(
           repo,

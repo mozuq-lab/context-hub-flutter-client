@@ -25,6 +25,7 @@ import 'theme.dart';
 import 'undo.dart';
 import 'page_titles.dart';
 import 'dialogs/connect_dialog.dart';
+import 'dialogs/day_start_dialog.dart';
 import 'dialogs/guide_dialog.dart';
 import 'dialogs/settings_dialogs.dart';
 import 'error_log_view.dart';

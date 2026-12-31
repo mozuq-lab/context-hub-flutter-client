@@ -144,7 +144,7 @@ extension HubGoalSection on HubViewState {
   List<Widget> goalList({required bool pane}) {
     final look = HubLook.of(context),
         features = repo.intakeFeatures,
-        rows = repo.goalSummariesAt(DateTime.now());
+        rows = repo.goalSummariesAt(hubNow());
     if (rows.isEmpty && !features.goals) return const [];
     final limits = features.goalLimits,
         full = limits != null && rows.length >= limits.max,

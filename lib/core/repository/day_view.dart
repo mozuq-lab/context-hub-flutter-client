@@ -181,7 +181,7 @@ class _DayBucket {
 
 /// 日ごとの記録の読み取り。
 extension HubRepositoryDayView on HubRepository {
-  /// [date]（YYYY-MM-DD、日本時間の暦日）の記録。記録のない日も空の内容で返す。
+  /// [date]（YYYY-MM-DD、1日の区切りで数えた日）の記録。記録のない日も空の内容で返す。
   DayView dayView(String date) {
     final r = _days[date];
     // 記録のある日は古い順に並んでいるので、前後の日は二分探索で探す。

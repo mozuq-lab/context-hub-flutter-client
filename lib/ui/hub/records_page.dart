@@ -134,7 +134,7 @@ extension HubRecords on HubViewState {
       found = book.search(find);
       foundNow = find.day != null
           ? null
-          : book.now(find.words, at: DateTime.now(), project: find.project);
+          : book.now(find.words, at: hubNow(), project: find.project);
     }
     return found;
   }

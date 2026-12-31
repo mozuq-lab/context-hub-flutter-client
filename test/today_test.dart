@@ -304,7 +304,8 @@ void main() {
         at,
       );
     }
-    DateTime start(String day) => DateTime.parse('${day}T00:00:00+09:00');
+    // 前の版の記録では、その日のはじめ（見本の区切りの午前4時）と見る。
+    DateTime start(String day) => DateTime.parse('${day}T04:00:00+09:00');
     expect(old.chosenAt, start('2026-12-01'));
     final daily = old.rollOver('2026-12-02', all).rollOver('2026-12-03', all);
     expect((daily.from, daily.chosenAt), ('2026-12-02', start('2026-12-01')));

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../labels.dart' show dayOffsetLabel;
 import '../parts.dart';
 
 /// 連絡待ちの印（相手・頼んだ日）と見直す日を入力する。相手は任意で、AIは推測しない。
@@ -66,12 +67,12 @@ class _WaitDialogState extends State<WaitDialog> {
     runSpacing: 6,
     children: [
       for (final (label, days) in choices)
-        ActionChip(
-          key: Key('wait-$key-$days'),
-          label: Text(label),
-          onPressed: () =>
-              setState(() => c.text = addScheduleDays(hubToday(), days)),
-        ),
+        if (addScheduleDays(hubToday(), days) case final day)
+          ActionChip(
+            key: Key('wait-$key-$days'),
+            label: Text(dayOffsetLabel(label, days)),
+            onPressed: () => setState(() => c.text = day),
+          ),
     ],
   );
 

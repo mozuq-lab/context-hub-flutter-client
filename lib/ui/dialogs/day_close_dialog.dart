@@ -26,7 +26,7 @@ class DayCloseDialog extends StatefulWidget {
     required this.draft,
   });
 
-  /// 締める日（YYYY-MM-DD）。0時を過ぎてから締めるときに、どの日を締めるかが分かるよう、題に出す。
+  /// 締める日（YYYY-MM-DD）。夜ふけに締めるときに、どの日を締めるかが分かるよう、題に出す。
   final String day;
   final List<(String, NowItemRef)> done;
   final int memos;

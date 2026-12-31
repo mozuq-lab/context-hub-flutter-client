@@ -10,6 +10,7 @@ import '../../core/repository.dart';
 import '../../storage/capture_service.dart';
 import '../../storage/draft_store.dart' show WritingExtras;
 import '../hub/next_row.dart' show nextDate;
+import '../labels.dart' show dayChoiceLabel;
 import '../look/choices.dart';
 import '../look/icons.dart';
 import '../look/keep_in_view.dart';
@@ -342,7 +343,7 @@ class ActionForm extends ChangeNotifier {
         (
           value: addScheduleDays(today, days),
           label: days < 2
-              ? label
+              ? dayChoiceLabel(label, addScheduleDays(today, days))
               : '$label（${nextDate(addScheduleDays(today, days), today, weekday: false)}）',
           key: Key('action-due-$name'),
         ),
@@ -379,9 +380,9 @@ class ActionForm extends ChangeNotifier {
   static const _pick = 'pick';
 
   static String _dayName(String day, String today) => day == today
-      ? '今日'
+      ? dayChoiceLabel('今日', day)
       : day == addScheduleDays(today, 1)
-      ? '明日'
+      ? dayChoiceLabel('明日', day)
       : nextDate(day, today, weekday: true);
 
   /// 期日を替える。外したら、繰り返しと重みも外す（日付を入れ直したときに、前の選択が黙って戻らないように）。曜日を決めた繰り返しなら、

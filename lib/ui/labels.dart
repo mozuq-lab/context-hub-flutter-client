@@ -34,9 +34,9 @@ String manualLineLabel(String line) {
   return text.isEmpty ? line : text;
 }
 
-/// 短い日時。今日・昨日はそう書き、今年の日付は年と時間帯（JST）を省く（「今日 08:53」「12月26日 21:04」）。
+/// 短い日時。時刻と並べるので、日付は1日の区切りではなく暦で示す。今日・昨日はそう書き、今年の日付は年と時間帯（JST）を省く（「今日 08:53」「12月26日 21:04」）。
 String compactTime(DateTime? at, [String? today]) {
-  final label = timeLabel(at), now = today ?? hubToday();
+  final label = timeLabel(at), now = today ?? calendarDay();
   final m = RegExp(r'^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})').firstMatch(label);
   if (m == null) return label;
   final date = m[1]!, time = m[2]!;
@@ -44,6 +44,17 @@ String compactTime(DateTime? at, [String? today]) {
   if (date == addScheduleDays(now, -1)) return '昨日 $time';
   return '${_compactDay(date, now)} $time';
 }
+
+/// 「今日」「明日」などの選択肢の文。0時から1日の区切りまでは暦の今日とずれるので、どの日かを添える（「明日（12月30日）」）。
+String dayChoiceLabel(String label, String date, [DateTime? now]) =>
+    hubToday(now) == calendarDay(now)
+    ? label
+    : '$label（${_compactDay(date, hubToday(now))}）';
+
+/// 今日から[days]日後（負なら前）の日を選ぶ札の文。前後1日だけは、どの日か紛れるので[dayChoiceLabel]にする。
+String dayOffsetLabel(String label, int days) => days.abs() > 1
+    ? label
+    : dayChoiceLabel(label, addScheduleDays(hubToday(), days));
 
 /// 「12月26日」（今年でなければ「2025年12月26日」）。
 String _compactDay(String date, String today) {
@@ -56,10 +67,13 @@ String _compactDay(String date, String today) {
 /// 記録の短い日時（[compactTime]）。日時がなければ空の文字列。
 /// 出来事の日付があれば「M月D日のこと」とし、書いた日時も添える（正午に置いた時刻は出さない）。
 String compactWhen(HubRecord record, [String? today]) {
-  final h = happenedOf(record), now = today ?? hubToday();
+  final h = happenedOf(record), now = today ?? calendarDay();
   // 出来事の日付は、今日より前しか指定できない。
   if (h != null) {
-    final when = h.date == addScheduleDays(now, -1)
+    // 0時から1日の区切りまでは「昨日」が2通りに読めるので、日付で書く。
+    final when =
+        h.date == addScheduleDays(now, -1) &&
+            (today != null || now == hubToday())
         ? '昨日'
         : _compactDay(h.date, now);
     return '$whenのこと（${compactTime(h.recordedAt, now)}に書いた）';

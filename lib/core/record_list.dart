@@ -586,7 +586,7 @@ class RecordBook {
     }
     final since = q.days == null
             ? null
-            : (now ?? DateTime.now()).subtract(Duration(days: q.days!)),
+            : (now ?? hubNow()).subtract(Duration(days: q.days!)),
         filter = SearchFilter(
           project: q.project,
           since: since,

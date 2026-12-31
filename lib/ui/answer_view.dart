@@ -53,7 +53,7 @@ AskState askStateOf(HubRepository repo, RecordAsk a) {
     );
   }
   if (a.cameAt case final came?) {
-    return daysAgo(came, DateTime.now()) < _freshDays
+    return daysAgo(came, hubNow()) < _freshDays
         ? state('届きました', fresh: true)
         : state(nextWritten(hubToday(came), hubToday()));
   }

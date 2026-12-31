@@ -65,7 +65,7 @@ extension HubWeekReview on HubViewState {
   /// 「見直す」を開いて始める。まだ見ていない、最初の段を開いておく。
   void startWeekReview() {
     if (c.repository == null || !weekReviewed) return;
-    if (_next(weekChecks(DateTime.now()), _seen) case final step?) {
+    if (_next(weekChecks(hubNow()), _seen) case final step?) {
       nextOpened.add(_fold(step));
     }
   }
@@ -235,7 +235,7 @@ extension HubWeekReview on HubViewState {
   void _see(WeekStep step) {
     if (!takePress()) return;
     final seen = {..._seen, step.name},
-        next = _next(weekChecks(DateTime.now()), seen, after: step),
+        next = _next(weekChecks(hubNow()), seen, after: step),
         held = nextLine('${_fold(step)}-seen').hasFocus,
         name = next == null ? _done : _fold(next);
     unawaited(c.markWeekSeen(step.name));
@@ -719,7 +719,7 @@ extension HubWeekReview on HubViewState {
   Widget _emptyProject(HubProject project, int candidates, bool first) {
     final look = HubLook.of(context),
         at = project.lastActivityAt,
-        days = at == null ? null : daysAgo(at, DateTime.now());
+        days = at == null ? null : daysAgo(at, hubNow());
     return decideEntry(
       'empty:${project.id}',
       first: first,

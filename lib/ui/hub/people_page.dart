@@ -33,7 +33,7 @@ extension HubPeople on HubViewState {
 
   /// 並べるもの。同じ記録の間は、描き直しても集め直さない。
   PersonView _view(HubPerson person) {
-    final now = DateTime.now(),
+    final now = hubNow(),
         picked = c.today.keys.toSet(),
         key = (repo, person.id, hubToday(now), picked.join('\n'));
     if (personSeen case (final at, final view)? when at == key) return view;

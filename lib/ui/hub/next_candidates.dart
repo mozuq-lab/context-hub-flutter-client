@@ -186,7 +186,7 @@ extension HubNextCandidates on HubViewState {
     if (nextShifting && !chosen || !nextSending.add(row.id)) return;
     final rows = nextListOf(
           repo,
-          now: DateTime.now(),
+          now: hubNow(),
           picked: c.today.keys,
           of: openProject,
         ).candidates,

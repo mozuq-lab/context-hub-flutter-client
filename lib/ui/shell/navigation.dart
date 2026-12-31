@@ -21,7 +21,7 @@ extension _HubShellNavigation on _HubShellState {
   /// Tabは、ボタン・画面の一覧・下の帯のそれぞれに1回だけ止まり、中は矢印で動く。
   Widget sideMenu() {
     final look = HubLook.of(context), repo = c.repository!;
-    final now = DateTime.now(),
+    final now = hubNow(),
         // 前のメモから日が空いているプロジェクトは、後ろに薄く並ぶ（ピン留めしたものは先頭のまま）。
         projects = repo.actionableProjects
             .take(projectLimit)

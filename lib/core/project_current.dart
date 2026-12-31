@@ -24,7 +24,7 @@ class ProjectCurrent {
   final List<String> lines;
   final DateTime writtenAt;
 
-  /// 書いた日（YYYY-MM-DD。本体と同じく日本時間）。
+  /// 書いた日（YYYY-MM-DD。本体と同じ1日の区切りで数えた日）。
   String get writtenOn => hubToday(writtenAt);
 
   /// 項目一覧の`current`。形が合わなければ[RecordFormatException]。

@@ -15,10 +15,14 @@ void main() {
     expect(validHappenedOn('2026-11-21', now: now), isFalse);
     expect(validHappenedOn('2026-02-30', now: now), isFalse);
     expect(validHappenedOn(null, now: now), isFalse);
-    // 東京の暦日で数える。UTCでは11月19日でも、東京で11月20日なら11月19日は昨日まで。
-    final late = DateTime.utc(2026, 11, 19, 16);
+    // 東京の日で数える。UTCでは11月19日でも、東京で11月20日なら11月19日は昨日まで。
+    final late = DateTime.utc(2026, 11, 19, 19);
     expect(validHappenedOn('2026-11-19', now: late), isTrue);
     expect(validHappenedOn('2026-11-20', now: late), isFalse);
+    // 東京の11月20日1時は、1日の区切り（見本では午前4時）の前なので、まだ11月19日の続き。
+    final night = DateTime.utc(2026, 11, 19, 16);
+    expect(validHappenedOn('2026-11-18', now: night), isTrue);
+    expect(validHappenedOn('2026-11-19', now: night), isFalse);
     // 本体の設定でさかのぼれる日数を縮めたときは、それに合わせる。
     expect(validHappenedOn('2026-11-10', now: now, maxDays: 10), isTrue);
     expect(validHappenedOn('2026-11-09', now: now, maxDays: 10), isFalse);

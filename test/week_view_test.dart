@@ -65,8 +65,9 @@ void main() {
       Memo(7, '直す前のメモ', at: '2026-12-28T01:00:00Z', project: _other),
       // 直した日ではなく、もとのメモの日に数える。
       Memo(8, '直した後のメモ', at: '2026-12-29T01:00:00Z', edits: 7),
-      // 日本時間では29日。
-      Memo(9, '夜に書いたメモ', at: '2026-12-28T16:00:00Z', project: _other),
+      // 日本時間の29日1時は、1日の区切り（見本では午前4時）の前なので、28日の続き。
+      Memo(9, '夜ふけに書いたメモ', at: '2026-12-28T16:00:00Z', project: _other),
+      Memo(10, '朝早くに書いたメモ', at: '2026-12-28T19:30:00Z', project: _other),
     ]),
     ...Map.fromEntries([
       _done(1, '2026-12-25T03:00:00Z', '机の幅を測る'),
@@ -97,7 +98,7 @@ void main() {
     expect(week.days, hasLength(7));
     expect(_table(week), [
       ('AI Context Hub', '1111..1'),
-      ('hub-tool', '.....11'),
+      ('hub-tool', '.....21'),
       // プロジェクト未定は、いちばん多くても最後。
       ('プロジェクト未定', '...12..'),
     ]);
@@ -109,7 +110,7 @@ void main() {
   test('書いたメモと、片付けたことの件数を数える', () {
     final week = _week(vault());
     // AIの作業の記録・足したやることと問いは、「メモ」には数えない。編集は、もとのメモと合わせて1件。
-    expect(week.memos, 4);
+    expect(week.memos, 5);
     // 決めたことも、片付けたことに入れる。繰り返しの回は、別に数える。
     expect(week.done, 2);
     expect(week.rounds, 1);

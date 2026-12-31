@@ -302,21 +302,44 @@ extension HubControllerProjectRequests on HubController {
         if (listEquals(parsed.areaVocabulary, items)) {
           throw StateError('領域の一覧は変わっていません。');
         }
-        // 変えた日時は、知っている版（Vaultの版・反映待ちの版）より必ず後にする（遅れて届いた古い変更で巻き戻さないため）。
         final known = parsed.vocabularyAt('areas');
-        final now = DateTime.now().toUtc(),
-            after = known?.add(const Duration(milliseconds: 1));
         payload = encodePreferencesPayload(_deviceName, {
-          'areas': (
-            at: after != null && after.isAfter(now) ? after : now,
-            value: {'items': items},
-          ),
+          'areas': (at: _afterKnown(known), value: {'items': items}),
         });
         return 'areas-vocabulary/${digest(jsonEncode([parsed.sharedPreferences['areas']?.requestId, known?.toIso8601String(), items]))}';
       },
       (service, parsed, operation) =>
           service.savePreferences(operation, payload),
     );
+  }
+
+  /// 1日の区切りの時刻を変える依頼。Vaultの好みに置き、本体とすべての端末で同じ区切りを使う（好みをそろえる設定とは関係なく送る）。
+  Future<CaptureResult> requestDayStart(int hour) {
+    late String payload;
+    return _confirmedRequest(
+      (parsed) {
+        if (!parsed.dayStartSupported) {
+          throw StateError('Mac miniの本体が1日の区切りの変更に対応していません。本体を更新してください。');
+        }
+        if (parsed.dayStartHour == hour) {
+          throw StateError('1日の区切りは変わっていません。');
+        }
+        final known = parsed.vocabularyAt('day');
+        payload = encodePreferencesPayload(_deviceName, {
+          'day': (at: _afterKnown(known), value: {'starts_at': hour}),
+        });
+        return 'day-start/${digest(jsonEncode([parsed.sharedPreferences['day']?.requestId, known?.toIso8601String(), hour]))}';
+      },
+      (service, parsed, operation) =>
+          service.savePreferences(operation, payload),
+    );
+  }
+
+  /// 好みを変えた日時。知っている版（Vaultの版・反映待ちの版）より必ず後にする（遅れて届いた古い変更で巻き戻さないため）。
+  DateTime _afterKnown(DateTime? known) {
+    final now = DateTime.now().toUtc(),
+        after = known?.add(const Duration(milliseconds: 1));
+    return after != null && after.isAfter(now) ? after : now;
   }
 
   /// 新しいプロジェクトの作成を依頼する。操作IDとプロジェクトIDは入力フォームが持ち、

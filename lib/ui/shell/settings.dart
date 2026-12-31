@@ -183,6 +183,22 @@ extension _HubShellSettings on _HubShellState {
                 ),
               ]),
             ],
+            if (c.repository case final repo? when repo.dayStartSupported) ...[
+              heading('日付'),
+              group([
+                ListTile(
+                  key: const Key('day-start-settings'),
+                  leading: const Icon(Icons.nightlight_outlined),
+                  title: const Text('1日の区切り'),
+                  subtitle: Text(
+                    '${dayStartLabel(repo.dayStartHour)}${repo.dayStartHour == 0 ? '' : 'までは、前の日の続きとして数えます'}${repo.dayStartPending ? '・Mac miniの反映待ち' : ''}',
+                  ),
+                  trailing: chevron,
+                  enabled: !c.loading,
+                  onTap: () => _editDayStart(repo),
+                ),
+              ]),
+            ],
             heading('見た目'),
             group([
               Padding(
@@ -236,5 +252,28 @@ extension _HubShellSettings on _HubShellState {
         ),
       ),
     );
+  }
+
+  /// 1日の区切りを選んで、Vaultの好みとして依頼する。
+  Future<void> _editDayStart(HubRepository repo) async {
+    final hour = await showDialog<int>(
+      context: context,
+      builder: (_) => DayStartDialog(
+        current: repo.dayStartHour,
+        pending: repo.dayStartPending,
+      ),
+    );
+    if (hour == null || !mounted) return;
+    final to = NoticeTarget(context);
+    try {
+      final result = await c.requestDayStart(hour);
+      to.say(
+        result.saved
+            ? '1日の区切りを${dayStartLabel(hour)}にしました。Mac miniで処理されると、ほかの端末にも反映されます。'
+            : unsavedNotice,
+      );
+    } catch (e) {
+      to.failure(e);
+    }
   }
 }

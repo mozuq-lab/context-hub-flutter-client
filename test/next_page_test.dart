@@ -161,6 +161,20 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('0時から1日の区切りまでは、「明日」にどの日かを添え、その日を送る', (tester) async {
+      addTearDown(() => hubNow = DateTime.now);
+      hubNow = () => DateTime.parse('2026-12-31T00:30:00+09:00');
+      final seeds = [Seed('申請書を出す', marks: dueMark(_day(5)))];
+      final (_, access) = await startNext(tester, seeds);
+      expect(hubToday(), '2026-12-30');
+      await openNextRow(tester, seedTag(seeds, 0));
+      await press(tester, find.byKey(const Key('pane-due')));
+      expect(find.text('今日（12月30日）'), findsOne);
+      await press(tester, find.text('明日（12月31日）'));
+      expect('${access.sent.single.meta['due']}', '2026-12-31');
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('新しい期日より後の見直す日は外し、期日だけを外すこともできる', (tester) async {
       final seeds = [
         Seed('資料を直す', marks: dueMark(_day(9), review: _day(4))),

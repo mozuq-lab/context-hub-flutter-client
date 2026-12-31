@@ -35,7 +35,7 @@ import 'unassigned_section.dart';
 extension HubNext on HubViewState {
   /// いまの絞り込みで並べるもの。
   NextList nextListNow() {
-    final now = DateTime.now();
+    final now = hubNow();
     NextList read() => nextListOf(
       repo,
       now: now,
@@ -753,7 +753,7 @@ extension HubNext on HubViewState {
   Widget? _still(NextView view, List<NextProject> projects) {
     if (projects.isEmpty) return null;
     const note = '$projectStaleDays日以上、動きのないものです';
-    final look = HubLook.of(context), now = DateTime.now();
+    final look = HubLook.of(context), now = hubNow();
     return Padding(
       key: const ValueKey('part-still'),
       padding: EdgeInsets.only(top: look.touch ? 28 : 32),

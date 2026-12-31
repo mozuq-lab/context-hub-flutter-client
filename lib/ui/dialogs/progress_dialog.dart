@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../labels.dart' show dayOffsetLabel;
 import '../parts.dart';
 
 /// 取りかかり中の印の、始めた日と、どこまで進んだかのひとこと。
@@ -129,13 +130,12 @@ class _ProgressDialogState extends State<ProgressDialog> {
                     ('3日前', -3),
                     ('1週間前', -7),
                   ])
-                    ActionChip(
-                      key: Key('progress-since-$days'),
-                      label: Text(label),
-                      onPressed: () => setState(
-                        () => since.text = addScheduleDays(hubToday(), days),
+                    if (addScheduleDays(hubToday(), days) case final day)
+                      ActionChip(
+                        key: Key('progress-since-$days'),
+                        label: Text(dayOffsetLabel(label, days)),
+                        onPressed: () => setState(() => since.text = day),
                       ),
-                    ),
                 ],
               ),
               const SizedBox(height: 12),

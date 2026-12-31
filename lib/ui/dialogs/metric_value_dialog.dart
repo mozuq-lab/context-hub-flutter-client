@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
 import '../../core/repository.dart';
+import '../labels.dart' show dayOffsetLabel;
 import '../parts.dart';
 
 /// 値の入力。[value]がnullならその日の値を取り消す。
@@ -143,14 +144,15 @@ class _MetricValueDialogState extends State<MetricValueDialog> {
                 spacing: 6,
                 children: [
                   for (final (label, days) in const [('今日', 0), ('昨日', -1)])
-                    ActionChip(
-                      key: Key('metric-value-on-$days'),
-                      label: Text(label),
-                      onPressed: () => setState(() {
-                        on.text = addScheduleDays(hubToday(), days);
-                        _fill();
-                      }),
-                    ),
+                    if (addScheduleDays(hubToday(), days) case final day)
+                      ActionChip(
+                        key: Key('metric-value-on-$days'),
+                        label: Text(dayOffsetLabel(label, days)),
+                        onPressed: () => setState(() {
+                          on.text = day;
+                          _fill();
+                        }),
+                      ),
                 ],
               ),
               const SizedBox(height: 10),

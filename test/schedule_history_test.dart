@@ -54,7 +54,10 @@ void main() {
       expect(validScheduleDate(bad), isFalse, reason: '$bad');
     }
     expect(addScheduleDays('2026-12-30', 3), '2027-01-02');
-    // 「今日」は端末のタイムゾーンではなく、本体と同じ日本時間で決める。
+    // 「今日」は端末のタイムゾーンではなく、本体と同じ日本時間で決める（ここでは0時に日付を変える。区切りはday_start_test.dart）。
+    final before = hubDayStart;
+    addTearDown(() => hubDayStart = before);
+    hubDayStart = 0;
     expect(hubToday(DateTime.utc(2026, 11, 15, 14, 59)), '2026-11-15');
     expect(hubToday(DateTime.utc(2026, 11, 15, 15)), '2026-11-16');
     expect(hubToday(DateTime.parse('2026-11-15T10:00:00-08:00')), '2026-11-16');

@@ -86,11 +86,7 @@ extension HubConfirm on HubViewState {
 
   /// 1件ずつ答えるもの（「あとで」に回したものも含む）。答えを送っている間のカードは、一覧から消えても先頭に残す。
   List<ConfirmCard> confirmAll() {
-    final cards = confirmCardsOf(
-          repo,
-          reflection: c.reflection,
-          now: DateTime.now(),
-        ),
+    final cards = confirmCardsOf(repo, reflection: c.reflection, now: hubNow()),
         held = confirmHeld ?? _written(cards);
     return held == null
         ? cards
@@ -130,11 +126,7 @@ extension HubConfirm on HubViewState {
   // ---- 画面 ----
 
   Widget confirmScreen(List<Widget> notices) {
-    final groups = ConfirmGroups(
-      repo,
-      now: DateTime.now(),
-      picked: c.today.keys,
-    );
+    final groups = ConfirmGroups(repo, now: hubNow(), picked: c.today.keys);
     if (confirmGroup case final group?) {
       return confirmGroupScreen(group, groups, notices);
     }

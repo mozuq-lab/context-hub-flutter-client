@@ -133,10 +133,12 @@ extension HubRepositoryItemMarks on HubRepository {
   /// 札の語彙の、知っている最も新しい版の日時（Vaultの記録と反映待ちの変更のうち新しい方）。次の変更はこれより後にする。
   DateTime? get contextVocabularyAt => vocabularyAt('contexts');
 
-  /// 語彙（好みのまとまり[group]）の、知っている最も新しい版の日時。次の変更はこれより後にする。
+  /// 語彙と1日の区切り（好みのまとまり[group]）の、知っている最も新しい版の日時。次の変更はこれより後にする。
   DateTime? vocabularyAt(String group) {
     final shared = sharedPreferences[group]?.updatedAt,
-        pending = _pendingVocabularies[group]?.at;
+        pending = group == 'day'
+        ? _pendingDayStart?.at
+        : _pendingVocabularies[group]?.at;
     if (shared == null) return pending;
     if (pending == null) return shared;
     return pending.isAfter(shared) ? pending : shared;

@@ -366,6 +366,22 @@ void main() {
     });
   });
 
+  testWidgets('0時から1日の区切りまでは、選ぶ日にどの日かを添え、その日を送る', (t) async {
+    addTearDown(() => hubNow = DateTime.now);
+    hubNow = () => DateTime.parse('2026-12-31T00:30:00+09:00');
+    final (c: _, :access, model: _) = await _start(t);
+    await openWrite(t);
+    await openWriteMore(t);
+    expect(find.text('今日（12月30日）'), findsOne);
+    expect(find.text('昨日（12月29日）'), findsOne);
+    await turnWrite(t, 1);
+    await choose(t, 'action-due', 'action-due-1');
+    expect(dueShown(t), '明日（12月31日）');
+    await _write(t, '申請書を出す');
+    await press(t, at('action-submit'));
+    expect('${access.sent.single.meta['due']}', '2026-12-31');
+  });
+
   testWidgets('日付を選ぶ画面と、文字を選んだときのメニューも、日本語で出る', (t) async {
     await _start(t);
     await openWrite(t, 1);

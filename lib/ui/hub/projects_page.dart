@@ -77,7 +77,7 @@ extension HubProjects on HubViewState {
   }
 
   List<Widget> _projectParts(ColumnFrame frame) {
-    final now = DateTime.now(),
+    final now = hubNow(),
         look = HubLook.of(context),
         // 進行中のものは、左の並びと同じ順（ピン留め、最近動いた順）に並べる。
         listed = [

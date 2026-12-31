@@ -37,7 +37,7 @@ extension HubWeek on HubViewState {
   }
 
   Widget weekScreen(List<Widget> notices) {
-    final now = DateTime.now(), week = _week, checks = weekChecks(now);
+    final now = hubNow(), week = _week, checks = weekChecks(now);
     return columns(
       at: 'digest',
       rows: [for (final e in week.closed) e.id, ...weekRows(checks)],

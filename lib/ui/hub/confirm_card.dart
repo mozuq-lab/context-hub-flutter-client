@@ -829,7 +829,7 @@ extension HubConfirmCard on HubViewState {
         project = card.project,
         lines = card.conflict.manualLines,
         at = project.generatedAt,
-        days = at == null ? 0 : daysAgo(at, DateTime.now());
+        days = at == null ? 0 : daysAgo(at, hubNow());
     return _Ask(
       kind: 'まとめの更新が止まっています',
       mark: DiamondState.late,

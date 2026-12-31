@@ -444,7 +444,7 @@ extension HubRecordNav on HubViewState {
   /// 最後に出てきた日。
   String? _seen(HubPerson person, String today) => person.lastSeen == null
       ? null
-      : nextWritten(displayTime(person.lastSeen).substring(0, 10), today);
+      : nextWritten(hubToday(person.lastSeen), today);
 
   /// その人と関わる、片付いていないこと。
   String? _personNote(HubPerson person) {

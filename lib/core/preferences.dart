@@ -4,6 +4,7 @@ import 'intake_features.dart' show unassignedScope;
 import 'models.dart'
     show
         contextVocabularyMax,
+        dayStartMax,
         validAreaVocabulary,
         validContextTag,
         validScheduleDate;
@@ -22,8 +23,9 @@ const preferenceGroups = ['pins', 'templates', 'basket', todayGroup];
 const todayGroup = 'today';
 
 /// Vaultに置く、端末の間で共有するまとまり。好みをそろえる設定に関係なく、対応した本体ならいつも送り、読む。
-/// contextsは場所・道具の札の語彙（札を選ぶときの一覧）、areasはプロジェクトの領域の語彙（並びも本人が決める）。
-const vaultPreferenceGroups = ['contexts', 'areas'];
+/// contextsは場所・道具の札の語彙（札を選ぶときの一覧）、areasはプロジェクトの領域の語彙（並びも本人が決める）、
+/// dayは1日の区切りの時刻（本体もこの時刻で日付を決める）。
+const vaultPreferenceGroups = ['contexts', 'areas', 'day'];
 
 /// 本体の記録と受付ファイルで扱うまとまり。
 const sharedPreferenceGroups = [...preferenceGroups, ...vaultPreferenceGroups];
@@ -34,6 +36,7 @@ const preferenceGroupLabels = {
   todayGroup: '今日の3つ',
   'contexts': '場所・道具の札の一覧',
   'areas': '領域の一覧',
+  'day': '1日の区切り',
 };
 
 /// 受付ファイルの本文の上限（本体のPREFERENCES_MAX_BYTESと同じ）。
@@ -263,6 +266,14 @@ Map<String, Object?> encodeToday(
   };
 }
 
+/// 1日の区切りの時刻（0〜6時）。形式が合わなければnull。
+int? dayStartValue(Map<String, dynamic> value) {
+  final hour = value['starts_at'];
+  return value.length == 1 && hour is int && hour >= 0 && hour <= dayStartMax
+      ? hour
+      : null;
+}
+
 bool _validValue(String group, Object? value) =>
     value is Map<String, dynamic> &&
     switch (group) {
@@ -272,6 +283,7 @@ bool _validValue(String group, Object? value) =>
       'contexts' => contextsValue(value) != null,
       'areas' => areasValue(value) != null,
       todayGroup => todayValue(value) != null,
+      'day' => dayStartValue(value) != null,
       _ => false,
     };
 
@@ -306,6 +318,18 @@ Map<String, SharedPreference> parseSharedPreferences(Object? json) {
     );
   }
   return out;
+}
+
+/// 本体の記録から1日の区切りだけを読む。ほかのまとまりが読めなくても、本体は区切りを使い続けるため。読めなければnull。
+SharedPreference? sharedDayStart(Object? json) {
+  try {
+    return parseSharedPreferences({
+      'schema_version': (json as Map)['schema_version'],
+      'groups': {'day': (json['groups'] as Map)['day']},
+    })['day'];
+  } catch (_) {
+    return null;
+  }
 }
 
 /// 受付ファイルの本文（JSON）を作る。[groups]はまとまり名 → (変えた日時, 値)。

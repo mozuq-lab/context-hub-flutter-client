@@ -49,7 +49,7 @@ extension _CaptureHappened on _CaptureDialogState {
           ])
             ChoiceChip(
               key: Key('memo-happened-${value ?? 'today'}'),
-              label: Text(label),
+              label: Text(dayChoiceLabel(label, value ?? today)),
               selected: happenedOn == value,
               onSelected: (_) => _choose(() {
                 happenedOn = value;

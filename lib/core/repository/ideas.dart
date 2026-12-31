@@ -320,14 +320,16 @@ extension HubRepositoryIdeas on HubRepository {
   void _readSharedPreferences() {
     final raw = snapshot.files[clientPreferencesPath];
     if (raw == null) return;
+    Object? j;
     try {
-      final j = jsonDecode(raw);
+      j = jsonDecode(raw);
       if (newerSchema(j)) {
         _noteNewer(clientPreferencesPath);
         return;
       }
       sharedPreferences.addAll(parseSharedPreferences(j));
     } catch (_) {
+      if (sharedDayStart(j) case final day?) sharedPreferences['day'] = day;
       _problem(clientPreferencesPath);
     }
   }
