@@ -1,5 +1,6 @@
 import '../core/happened.dart';
 import '../core/models.dart';
+import '../core/parser.dart' show plainText;
 import '../core/repository.dart';
 import '../storage/capture_service.dart'
     show CaptureResult, intakeArchiveMinDays;
@@ -25,6 +26,13 @@ String unsavedReason(CaptureResult result, {DateTime? now}) =>
 const sectionLabels = {'current': '現在地', 'next': '次の一手', 'open': 'まだ決めていないこと'};
 
 String timeLabel(DateTime? value) => value == null ? '未取得' : displayTime(value);
+
+/// 手で変えたまとめの行（`NowConflict.manualLines`）を、読める文で。行の後ろに付いている出典（入力ID・日時など）と、箇条書きの
+/// 印は除く。
+String manualLineLabel(String line) {
+  final text = plainText(line.split(RegExp(r'\s*\[IN-[0-9A-Z]+\]\(')).first);
+  return text.isEmpty ? line : text;
+}
 
 /// 短い日時。今日・昨日はそう書き、今年の日付は年と時間帯（JST）を省く（「今日 08:53」「12月26日 21:04」）。
 String compactTime(DateTime? at, [String? today]) {

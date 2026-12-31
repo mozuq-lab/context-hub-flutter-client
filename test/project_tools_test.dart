@@ -15,6 +15,7 @@ import 'package:context_hub_client/ui/app.dart';
 
 import 'capture_test.dart' show TempAccess, location;
 import 'nav_helpers.dart';
+import 'package:context_hub_client/ui/labels.dart' show manualLineLabel;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 
@@ -324,7 +325,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('now-conflict')), findsOneWidget);
     expect(find.text('まとめの更新が止まっています。'), findsOneWidget);
-    expect(find.textContaining('手で直した次の一手'), findsWidgets);
+    // 行の後ろに付いている出典（入力ID・日時など）は出さない。
+    expect(find.text('・手で直した次の一手'), findsOneWidget);
+    expect(manualLineLabel('## 現在地'), '現在地');
+    expect(manualLineLabel('---'), '---');
     await tester.tap(find.byKey(const Key('conflict-resolve')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('confirm-action')));

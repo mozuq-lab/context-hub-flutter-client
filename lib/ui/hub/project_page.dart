@@ -525,7 +525,7 @@ extension HubProjectPage on HubViewState {
           style: look.bodyStyle.copyWith(fontWeight: FontWeight.w600),
         ),
         PhraseText(
-          '自動で作られる部分が手で書き換えられているため、${timeLabel(project.generatedAt)}から更新されていません。'
+          '自動で作られる部分が手で書き換えられているため、${compactTime(project.generatedAt)}から更新されていません。'
           '下の内容は、止まったときのものです${conflict.count > 1 ? '（作り直した版が${conflict.count}件、別に残してあります）' : ''}。',
           style: look.noteStyle,
         ),
@@ -536,7 +536,8 @@ extension HubProjectPage on HubViewState {
               : '手で変えた行${conflict.comparedWithGenerated ? '' : '（最新のAIの版との違いです。AIの側で変わったところも含みます）'}:',
           style: look.noteStyle.copyWith(color: look.ink),
         ),
-        for (final line in lines.take(shown)) Text(line, style: look.noteStyle),
+        for (final line in lines.take(shown))
+          Text('・${manualLineLabel(line)}', style: look.noteStyle),
         if (lines.length > shown)
           Text('ほか${lines.length - shown}行', style: look.noteStyle),
         const SizedBox(height: 10),

@@ -845,7 +845,7 @@ extension HubConfirmCard on HubViewState {
             padding: const EdgeInsets.only(top: 10),
             child: SelectableText(
               [
-                ...lines.take(4).map((l) => clip(l, 120)),
+                ...lines.take(4).map((l) => clip(manualLineLabel(l), 120)),
                 if (lines.length > 4) 'ほか${lines.length - 4}行',
               ].join('\n'),
               key: const Key('confirm-lines'),
