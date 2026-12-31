@@ -122,8 +122,8 @@ class HubRepository {
   /// 未解決に戻した記録のID（先の項目が一覧に見当たらないときの状態に使う）。
   final Set<String> _reopenIds = {};
 
-  /// 「提案」の行を引き取ると同時に完了にした記録（本体が`action-done:`の受付IDを付ける）のID。
-  final Set<String> _doneIds = {};
+  /// 「提案」の行を引き取ると同時に完了にした記録（本体が`action-done:<行動の入力ID>`の受付IDを付ける）の、行動の入力ID → 記録のID。
+  final Map<String, String> _doneInputs = {};
 
   /// 今も有効な「誤りとして外す」記録（項目ごとの最後の記録が外す操作のもの）。項目キー → 記録。
   final Map<

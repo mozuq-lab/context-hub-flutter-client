@@ -284,6 +284,7 @@ extension HubRepositoryUnassigned on HubRepository {
     // もう済んでいた候補は、やることの一覧には並べない（元の行だけを外す）。
     if (done) {
       _pendingDone.add(pending);
+      _pendingActionStatus[item.id] = item;
       return;
     }
     (question ? project!.pendingQuestions : project?.pendingActions ?? unassignedPendingActions)
@@ -293,11 +294,20 @@ extension HubRepositoryUnassigned on HubRepository {
 
   /// NOWの「提案」の行を行動にするときの、元の行（根拠の入力IDと本文）。行の形が合わないときはnull。
   /// 本体はNOWへ本文を無害化（改行を空白に、HTMLコメントの開始を無効に）して載せ、元の本文で照合する。
-  /// そのため処理記録から同じ表示になる本文を探し、1件に決まればそれを使う。処理記録がないときは表示の本文を使う。
+  /// そのため項目一覧の「提案」か、処理記録から同じ表示になる本文を探し、1件に決まればそれを使う。処理記録がないときは表示の本文を使う。
   ActionSource? proposalSource(NowEntry entry) {
     final m = HubRepository._proposalRow.firstMatch(entry.raw);
     if (m == null) return null;
     final shown = m[1]!, id = m[2]!;
+    // 項目一覧には、本体が照合する元の文がそのまま載っている。
+    final listed = {
+      for (final p in projects.values)
+        for (final row in p.proposals)
+          if (row.inputId == id && _nowText(row.text) == shown) row.text,
+    };
+    if (listed.length == 1 && listed.single.length <= 2000) {
+      return ActionSource(inputId: id, text: listed.single);
+    }
     final candidates = <String>{};
     for (final r in _receiptsByRoot[id] ?? const <Map<String, dynamic>>[]) {
       final result = r['result'];
@@ -469,6 +479,11 @@ extension HubRepositoryUnassigned on HubRepository {
         return true;
       });
     }
+    _pendingDone.removeWhere((a) {
+      if (a.inputId == null || !moved.contains(a.inputId)) return false;
+      _pendingActionStatus[a.requestId]?.detail = 'Mac miniが、完了にしました。';
+      return true;
+    });
     return moved;
   }
 

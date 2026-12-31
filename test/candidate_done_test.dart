@@ -102,6 +102,16 @@ void main() {
       expect(way.state, ReversalState.ready);
       expect((way.way! as ReopenItem).item.key, item.key);
 
+      // 取り消しが間に合わなかった（依頼のファイルだけが消えた）ときも、同じように戻せる。
+      final withdrawn = Map<String, String>.from(
+            jsonDecode(
+              await File('${access.directory.path}/done.json').readAsString(),
+            ),
+          )..remove('Input/${saved.requestId}.md'),
+          late = HubRepository(VaultSnapshot(withdrawn))
+              .reversalOf(saved.requestId);
+      expect((late!.way! as ReopenItem).item.key, item.key);
+
       final back = await service.saveItemResolution(
         '61111113-2222-4333-8444-555555555555',
         'garden',
@@ -126,6 +136,32 @@ void main() {
         ).projects.expand((p) => p.rows).map((r) => r.text),
         contains(from.text),
       );
+
+      // 戻した行動をほかへ移しても、元の依頼は反映待ちに戻らない。
+      final own = again.projects['garden']!.nowItems.singleWhere(
+        (i) => i.action && i.text == from.text,
+      );
+      final moved = await service.saveAction(
+        '71111113-2222-4333-8444-555555555555',
+        unassignedScope,
+        own.text,
+        from: ActionSource(inputId: own.inputId, text: own.text, key: own.key),
+      );
+      final last = HubRepository(
+        VaultSnapshot(
+          await protocol(
+            access,
+            moved.requestId,
+            '${access.directory.path}/back.json',
+            'moved',
+          ),
+        ),
+      );
+      expect(
+        last.intake.firstWhere((s) => s.id == saved.requestId).detail,
+        'Mac miniが、完了にしました。',
+      );
+      expect(last.pendingActionFrom(from.inputId, from.text), isFalse);
     } finally {
       await access.directory.delete(recursive: true);
     }
@@ -247,6 +283,74 @@ void main() {
       '候補に「もう済んでいる」: ${_seeds[3].text}（AI Context Hub）',
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('断られたら、理由を添えて候補に戻る。反映待ちの間は「編集」を出さない', (tester) async {
+    final (c, access) = await startNext(tester, _seeds, change: _doneFeature);
+    await openCandidates(tester);
+    await press(tester, _done(3));
+    final id = access.requests.keys.single;
+    expect(c.repository!.unassignedPendingActions, isEmpty);
+    expect(c.repository!.projects['context-hub']!.pendingActions, isEmpty);
+    final memo = c.repository!.pendingMemos.singleWhere(
+      (m) => m.sourceId == id,
+    );
+    expect(c.canEditPending(memo), isFalse);
+    access.refuse(id);
+    await c.reload();
+    await settleRows(tester);
+    expect(_done(3), findsOne);
+    expect(
+      c.repository!.intake.single.detail,
+      startsWith('この候補は、もう一覧にありませんでした。'),
+    );
+  });
+
+  testWidgets('「未確認」の候補は、どの画面でも「決まった」でなく「完了」と示す', (tester) async {
+    final (c, access) = await startNext(tester, _seeds, change: _doneFeature);
+    await openCandidates(tester);
+    await press(tester, _done(2));
+    NowItemRef item() => c.repository!.projects['context-hub']!.nowItems
+        .singleWhere((i) => i.text == _seeds[2].text);
+    expect(c.repository!.itemRequestNameFor(item()), '完了');
+    expect(c.repository!.intake.single.title, startsWith('完了報告: '));
+
+    // 本体が反映した後。
+    const list = '90_system/now-items/context-hub.json',
+        res = 'RES-01KBZZZZZZZZZZZZZZZZZZZZZZ',
+        at = '2026-12-01T00:00:00.000Z';
+    final now = jsonDecode(access.files[list]!) as Map<String, dynamic>;
+    for (final row in now['items'] as List) {
+      if ((row as Map)['key'] == item().key) {
+        row['resolution'] = {'id': res, 'created_at': at, 'source': 'test'};
+      }
+    }
+    access.files = {
+      ...access.files,
+      list: jsonEncode(now),
+      '90_system/item-resolutions/$res.json': jsonEncode({
+        'schema_version': 1,
+        'id': res,
+        'project_id': 'context-hub',
+        'item_key': item().key,
+        'section': 'open',
+        'text': item().text,
+        'input_id': item().inputId,
+        'action': 'resolve',
+        'source': 'test',
+        'created_at': at,
+      }),
+    };
+    access.requests.clear();
+    await c.reload();
+    await settleRows(tester);
+    final repo = c.repository!,
+        done = repo.doneItems.singleWhere((d) => d.id == res);
+    expect(done.how, '次の一手を完了');
+    expect(
+      repo.itemTimeline('context-hub', item()).map((e) => e.label),
+      contains('完了にした'),
+    );
   });
 
   testWidgets('狭い画面でも押せる', (tester) async {

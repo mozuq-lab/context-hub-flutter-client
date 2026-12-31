@@ -108,7 +108,7 @@ extension HubItemDetail on HubViewState {
               ? 'やらないことにした'
               : '外した${exclusionReasonLabels[item.exclusionReason] == null ? '' : '（${exclusionReasonText(item.exclusionReason, item.exclusionLine)}）'}')
         : item.resolved
-        ? (item.section == 'next' ? '完了' : '決まった')
+        ? (repo.settledQuestion(item) ? '決まった' : '完了')
         : item.someday
         ? '「いつかやる」に置いている'
         : item.delegated

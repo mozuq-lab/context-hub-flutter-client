@@ -256,6 +256,8 @@ extension HubControllerCapture on HubController {
     return status != null &&
         status.state == 'waiting' &&
         canWithdraw(status) &&
+        // 「もう済んでいる」は、本人が文を書いていない（取り消すだけにする）。
+        memo.metadata['done'] != true &&
         !memo.metadata.containsKey('attachment');
   }
 

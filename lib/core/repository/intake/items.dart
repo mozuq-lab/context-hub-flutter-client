@@ -51,10 +51,7 @@ final _itemResolutionKind = _IntakeKind(
         ? switch (item) {
             null => '片付けた',
             _ when item.repeating => '繰り返しをやめる',
-            // 「未確認」の次の一手は、欄は「まだ決めていないこと」でも、決めることではない。
-            _ => item.section == 'open' && !repo.unverifiedNext(item)
-                ? '決まった'
-                : '完了',
+            _ => repo.settledQuestion(item) ? '決まった' : '完了',
           }
         : m['action'] == 'exclude' && m['project_id'] == unassignedScope
         ? 'もうやらない'

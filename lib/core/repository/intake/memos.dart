@@ -183,6 +183,14 @@ final _captureKind = _IntakeKind(
     }
   },
   record: (_, _) => null,
+  refused: (read, error) {
+    if (_actionCaptureOf(read.m) && read.m['done'] == true) {
+      if (error['reason'] case {'code': 'item-missing'}) {
+        read.item.detail =
+            'この候補は、もう一覧にありませんでした。先に片付けたか、やることにしたか、「やらない」にしたのかもしれません。読み直して、一覧を確かめてください。';
+      }
+    }
+  },
   reverse: (repo, read) => repo._doneReversal(read),
   words: (m, doc) {
     // 「もう済んでいる」は、本人が文を書かない。

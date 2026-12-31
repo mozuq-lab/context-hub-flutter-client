@@ -36,8 +36,9 @@ extension HubRepositoryNowItems on HubRepository {
         final id = j['id'] as String, key = _settledItemKey(j);
         _resolutionTimes[id] = at;
         if (j['action'] == 'reopen') _reopenIds.add(id);
-        if ('${j['source_event_id']}'.startsWith('action-done:')) {
-          _doneIds.add(id);
+        if (j['source_event_id'] case final String event
+            when event.startsWith('action-done:')) {
+          _doneInputs[event.substring('action-done:'.length)] = id;
         }
         final last = _latestResolutions[key];
         if (last == null || id.compareTo(last) > 0) {
@@ -711,8 +712,13 @@ extension HubRepositoryNowItems on HubRepository {
         'exclude' => '「外す」',
         'decline' => '「やらない」',
         _ when item.repeating => '「繰り返しをやめる」',
-        _ => item.section == 'open' ? '「決まった」' : '完了',
+        _ => settledQuestion(item) ? '「決まった」' : '完了',
       };
+
+  /// 片付けたときに「決まった」と示す項目（決める問い）か。ほかは「完了」と示す。「未確認」の次の一手は、欄は「まだ決めていないこと」でも、
+  /// 決めることではない。
+  bool settledQuestion(NowItemRef item) =>
+      item.section == 'open' && !unverifiedNext(item);
 
   /// 置き場（プロジェクトIDかプロジェクト未定）の項目一覧。読めない・ない置き場はnull。
   List<NowItemRef>? itemsOf(String scope) => scope == unassignedScope
