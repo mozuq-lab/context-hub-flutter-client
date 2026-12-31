@@ -814,6 +814,10 @@ extension HubToday on HubViewState {
       // 変えられなくても締めは保存済みなので、締めたことと、変えられなかったことの両方を伝える。
       Object? failure;
       try {
+        // 締めを保存した後の読み直しの間に、別のVaultへ切り替わっていたら、そちらの3つには触らない。
+        if (controller.location?.identity != vault) {
+          throw StateError('Vaultが切り替わりました。');
+        }
         await controller.closeToday(
           today,
           keep: [

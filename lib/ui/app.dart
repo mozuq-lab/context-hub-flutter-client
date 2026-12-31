@@ -127,6 +127,7 @@ class _HubShellState extends State<HubShell> {
   @override
   void initState() {
     super.initState();
+    c.dialogOpen = _dialogOpen;
     // ショートカットやウィジェットからの起動は、保存先を読み終えてから扱う。
     c.restore().whenComplete(_launch);
     c.access.listenLaunchActions(_launch);
@@ -339,6 +340,7 @@ class _HubShellState extends State<HubShell> {
   void dispose() {
     _autoReloadTimer?.cancel();
     _lifecycle.dispose();
+    if (c.dialogOpen == _dialogOpen) c.dialogOpen = null;
     c.removeListener(_announce);
     noticeHeld.removeListener(_announce);
     c.removeListener(_followTagSearch);
@@ -373,6 +375,7 @@ class _HubShellState extends State<HubShell> {
       mounted &&
       (ModalRoute.of(context)?.isCurrent ?? true) &&
       !contentPopupOpen;
+  bool _dialogOpen() => !idle;
 
   /// [navigator]のいちばん上の画面（何も閉じない）。
   static Route<dynamic>? topRoute(NavigatorState? navigator) {

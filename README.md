@@ -164,7 +164,7 @@ iPadでは2と3の代わりに、本体の窓口（`ctx app-server`）と、iPad
 
 ## iPadで使う（試作）
 
-iPadOSでは、裏に回ったアプリがすぐ止められるため、Syncthingのような同期アプリがVaultを最新に保てません。そこでiPad版は、同期の代わりに、Mac miniで動く本体の窓口（`ctx app-server`）とアプリが直接やり取りします。**記録を読む・メモや依頼を送る・受け取られる前に取り消す**ための試作で、実機のiPadと実際のTailscaleではまだ確かめていません（[検証状況](docs/verification.md)）。
+iPadOSでは、裏に回ったアプリがすぐ止められるため、Syncthingのような同期アプリがVaultを最新に保てません。そこでiPad版は、同期の代わりに、Mac miniで動く本体の窓口（`ctx app-server`）とアプリが直接やり取りします。**記録を読む・メモや依頼を送る・受け取られる前に取り消す**ための試作です。実機のiPadと実際のTailscaleで、つなぐ・読む・送るまでを確かめました（[検証状況](docs/verification.md)）。
 
 ### 用意
 
@@ -176,6 +176,8 @@ iPadOSでは、裏に回ったアプリがすぐ止められるため、Syncthin
    echo 'DEVELOPMENT_TEAM = あなたのTeam ID' > ios/Flutter/Signing.local.xcconfig
    flutter run --release -d <iPadの名前>
    ```
+
+   **iPadをWi-Fiなどでインターネットにつないだまま入れてください。** 開発用に署名したアプリは、最初に開くときにiPadがAppleの確認用サーバー（`ppq.apple.com`）へつなぎます。つながっていない間に入れると、アプリは開いてもすぐ閉じ、クラッシュの記録も残りません。そのときは、iPadをインターネットにつなぎ、アプリを消して入れ直します。
 
    初めてのときは、Xcodeで`ios/Runner.xcworkspace`を開き、「Signing & Capabilities」で署名の用意（端末の登録とプロファイル）を済ませます。そのbundle IDを登録できないと出たら、同じ画面で「Bundle Identifier」を自分のものに変えてください。
 4. アプリの「Mac miniにつなぐ」で、窓口のURL（`https://<Mac miniの名前>.<自分のtailnet>.ts.net`）と合鍵を入れます。
@@ -190,7 +192,7 @@ iPadOSでは、裏に回ったアプリがすぐ止められるため、Syncthin
 
 - 添えたファイルを見る・添える、確認することや期日の通知、ウィジェット。
 - 端末ごとの合鍵。合鍵は1つで、作り直すとつないでいるすべての端末でつなぎ直しが必要です。
-- 公開した版の配布。Releasesには、iPad版はありません。
+- 公開した版の配布。Releasesには、iPad版はありません。自分で入れたアプリは、署名に使ったプロファイルか証明書の期限が切れると開けなくなります。その前に、ビルドし直して入れ直してください。
 
 ## AIと考える（Claude APIを使う）
 

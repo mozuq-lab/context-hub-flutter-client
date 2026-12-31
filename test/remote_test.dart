@@ -806,6 +806,48 @@ void main() {
       expect(c.location!.identity, next.vaultId);
     });
 
+    test('保存している間と、その後の読み直しが終わるまでは、つなぎ先を替えない', () async {
+      hub = FakeHub(nextVault(_seeds));
+      final used = <String>{};
+      access = RemoteVaultAccess(
+        directory: () async => directory,
+        token: MemorySecret(),
+        api: (url, token) {
+          used.add(url.host);
+          return hub.api(url, token);
+        },
+      );
+      final c = HubController(access, sampleLoader: () async => fixtureFiles());
+      addTearDown(c.dispose);
+      await c.connectRemote(hubUrl, hubToken);
+      final refused = <String>{};
+      Future<void> move() async {
+        try {
+          await c.connectRemote('https://next.example.ts.net', hubToken);
+        } catch (e) {
+          refused.add(HubController.message(e));
+        }
+      }
+
+      var saved = false;
+      final sending = c
+          .save(const CaptureDraft(operationId: op, text: '前の文'))
+          .whenComplete(() => saved = true);
+      while (!saved) {
+        await move();
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect((await sending).saved, isTrue);
+      expect(refused, {
+        '入力フォームを閉じてからVaultを切り替えてください。',
+        '保存したものを読み直しています。終わってから、もう一度Vaultを切り替えてください。',
+      });
+      expect(used, {'mac-mini.example.ts.net'});
+      await move();
+      expect(used, contains('next.example.ts.net'));
+      expect(refused, hasLength(2));
+    });
+
     test('合鍵が違えば、前の合鍵を残したまま失敗する', () async {
       await connect();
       await expectLater(

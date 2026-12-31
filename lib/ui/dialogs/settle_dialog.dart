@@ -378,7 +378,8 @@ Future<AnswerSent?> settleQuestion(
       );
       if (!result.saved) return null;
       // 決めたことから書き始める（やることの形に、本人が直す）。書かずにやめても、決まった報告はそのまま。
-      if (followUp) {
+      // 保存した後の読み直しの間にVaultが切り替わっていたら、別のVaultに足させない。
+      if (followUp && c.location?.identity == vault) {
         await showActionAdd(root, c, project: project, initialTexts: [?what]);
       }
       return (
