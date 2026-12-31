@@ -205,22 +205,39 @@ extension HubControllerOtherRequests on HubController {
         ...earlier,
         status: operationId,
       }.entries) {
-        await CaptureService(access, target).withdrawAsked(
-          operation,
-          operation == operationId ? title ?? s.title : s.title,
-        );
-        _tracked.remove(s.id);
-        if (s.sharing != null &&
-            _dropPreference(
-              target.identity,
-              s.id,
-              operation,
-              _requestBody(fresh.snapshot, s.id),
-            )) {
-          await _writeSettings().catchError((Object _) {});
+        Future<void> forget() async {
+          if (s.sharing != null &&
+              _dropPreference(
+                target.identity,
+                s.id,
+                operation,
+                _requestBody(fresh.snapshot, s.id),
+              )) {
+            await _writeSettings().catchError((Object _) {});
+          }
+          // 同じ操作をもう一度したときに、取り下げた操作IDを使い回さない（新しい依頼として保存する）。
+          _reviewOperations.removeWhere((_, value) => value == operation);
         }
-        // 同じ操作をもう一度したときに、取り下げた操作IDを使い回さない（新しい依頼として保存する）。
-        _reviewOperations.removeWhere((_, value) => value == operation);
+
+        try {
+          await CaptureService(access, target).withdrawAsked(
+            operation,
+            operation == operationId ? title ?? s.title : s.title,
+          );
+        } on WithdrawUnsureError {
+          // 消えたかもしれない操作IDでも、保存し直せない。
+          await forget();
+          // 送り直したものと、今日の3つに2つ並ばないように。
+          await _dropAdded(s.id);
+          // iPad版では、つながったときに取り消しの続きをするので、書きかけた文もここで消す（消えることは、確かめる画面で伝えてある）。
+          // ほかでは、依頼が残っていることもあるので、片付けられたと分かるまで残す。
+          if (remote != null && s.state == 'rejected') {
+            await _dropRefusedDraft(s.id);
+          }
+          rethrow;
+        }
+        _tracked.remove(s.id);
+        await forget();
       }
       if (status.state == 'rejected') unawaited(_dropRefusedDraft(requestId));
       // 「今日」の画面で足したものを取り消したら、今日の3つからも外す。

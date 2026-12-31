@@ -25,6 +25,9 @@ class SeedAccess extends MemoryUIAccess {
   /// 保存した依頼を読み直しても見つからない（保存できたか確かめられない）。
   bool unsure = false;
 
+  /// 取り消しの返事が届かない（依頼は消えているが、消えたかを確かめられない）。
+  bool loseReply = false;
+
   /// 依頼を書き込めない（空き容量がないなど）。
   bool full = false;
 
@@ -48,6 +51,14 @@ class SeedAccess extends MemoryUIAccess {
   @override
   Future<String?> readRequest(VaultLocation l, String id) async =>
       unsure ? throw StateError('読取不可') : requests[id];
+
+  @override
+  Future<String> withdrawRequest(VaultLocation l, String id, String sha256) async {
+    final result = await super.withdrawRequest(l, id, sha256);
+    if (!loseReply) return result;
+    unsure = true;
+    throw StateError('途中で切れました。');
+  }
 
   @override
   Future<void> writeRequest(VaultLocation l, String id, String raw) async {

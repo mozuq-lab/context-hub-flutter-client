@@ -357,7 +357,7 @@ Future<AnswerSent?> settleQuestion(
           checkOn: checkOn,
           followUp: followUp,
         );
-        return restoredNotice;
+        return wordsKept;
       }
 
       final undone = choice.decided == null && reason == null && checkOn == null

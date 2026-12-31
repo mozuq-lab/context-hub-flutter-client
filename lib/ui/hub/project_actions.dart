@@ -212,7 +212,6 @@ extension HubProjectActions on HubViewState {
           result,
           sent.isEmpty ? said : '残っていた${sent.length}件を片付けて、$said',
           also: sent,
-          written: true,
           undone:
               choice.note == null &&
                   choice.resumeOn == null &&
@@ -225,7 +224,7 @@ extension HubProjectActions on HubViewState {
                     resumeOn: choice.resumeOn,
                     items: choice.items,
                   );
-                  return restoredNotice;
+                  return wordsKept;
                 },
         );
       }

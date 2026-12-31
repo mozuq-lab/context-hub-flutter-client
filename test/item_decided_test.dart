@@ -325,7 +325,7 @@ void main() {
       await press(t, at('answer-cancel-${access.requests.keys.single}'));
       await settleRows(t);
       expect(access.requests, isEmpty);
-      expect(noticeText(t), restoredNotice);
+      expect(noticeText(t), undoneNotice(wordsKept));
       await press(t, at('decided-$undecided'));
       expect(_field(t, 'decided-text'), _said);
       expect(_field(t, 'decision-reason'), _why);
@@ -538,7 +538,7 @@ void main() {
       await press(t, at('confirm-action'));
       await settleRows(t);
       expect(access.requests, isEmpty);
-      expect(noticeText(t), restoredNotice);
+      expect(noticeText(t), undoneNotice(wordsKept));
 
       // 取り消す間に次の一手だけが受け取られていたら、次の一手は残るが、決めたことは書く欄に戻る。
       await settle();

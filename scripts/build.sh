@@ -4,9 +4,14 @@ cd "$(dirname "$0")/.."
 flutter_bin="${FLUTTER_BIN:-flutter}"
 target="${1:-all}"
 case "$target" in
-  all|macos|macos-signed|android) ;;
-  *) echo '使い方: scripts/build.sh [all|macos|macos-signed|android]' >&2; exit 2 ;;
+  all|macos|macos-signed|android|ios) ;;
+  *) echo '使い方: scripts/build.sh [all|macos|macos-signed|android|ios]' >&2; exit 2 ;;
 esac
+if [[ "$target" == ios ]]; then
+  # iPad版は、端末に入れるときに自分の開発チームで署名する（README）。ここでは、署名なしでビルドが通るかだけを確かめる。
+  "$flutter_bin" build ios --release --no-codesign
+  exit 0
+fi
 macos_build_method="${MACOS_BUILD_METHOD:-workspace}"
 if [[ "$target" != android ]]; then
   if [[ "$macos_build_method" != workspace && "$macos_build_method" != project ]]; then

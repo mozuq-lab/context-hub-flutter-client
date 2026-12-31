@@ -315,6 +315,24 @@ void main() {
       );
     });
 
+    testWidgets('取り消しの返事が切れても今日の3つから外れ、送り直しても2つ並ばない', (t) async {
+      final (c, access) = await startToday(t);
+      await t.enterText(at('next-quick-add'), '花を買う');
+      await t.pump();
+      await press(t, at('next-quick-submit'));
+      await settleRows(t);
+      access.loseReply = true;
+      await undo(t);
+      expect(c.today.isEmpty, isTrue);
+      access
+        ..loseReply = false
+        ..unsure = false;
+      await press(t, at('next-quick-submit'));
+      await settleRows(t);
+      expect(access.sent.single.body.trim(), '花を買う');
+      expect(picks(c), ['花を買う']);
+    });
+
     testWidgets('足したものが一覧に載ると、その項目を選んだままになる', (t) async {
       final (c, access) = await startToday(t);
       await t.enterText(at('next-quick-add'), '花を買う');
@@ -419,6 +437,44 @@ void main() {
       expect(at('today-closed'), findsNothing);
       expect(picks(c), ['会場の見積もりを頼む', '案内の文を直す', '冊子の表紙を決める']);
       expect(c.today.keep, isEmpty);
+      await press(t, at('today-close'));
+      expect(
+        t.widget<TextField>(at('day-close-note')).controller!.text,
+        '見積もりの返事から始める',
+      );
+    });
+
+    testWidgets('締めの取り消しの返事が切れても、ひとことと今日の3つを、締める前に戻す', (t) async {
+      final (c, access) = await startToday(t);
+      for (final i in [0, 1, 2]) {
+        await c.setToday('context-hub', seedKey(_seeds, i), true);
+      }
+      await settleRows(t);
+      await press(t, at('today-close'));
+      await press(t, at('day-close-pick-${_tag(1)}-1'));
+      await t.enterText(at('day-close-note'), '見積もりの返事から始める');
+      await t.pump();
+      await press(t, at('day-close-submit'));
+      await settleRows(t);
+      expect(picks(c), ['会場の見積もりを頼む', '冊子の表紙を決める']);
+      await c.setToday('context-hub', seedKey(_seeds, 3), true);
+      await settleRows(t);
+      ScaffoldMessenger.of(t.element(at('today-closed'))).clearSnackBars();
+      access.loseReply = true;
+      await press(t, at('today-close-cancel'));
+      await settleRows(t);
+      // 3つから外れたものがあっても、「取り消しました」とは言わない。
+      expect(
+        noticeText(t),
+        allOf(
+          contains('まだ確かめられません。書いたひとことは、「今日を締める」に戻しました。締める前の3つに戻したので、「'),
+          isNot(contains('取り消しました')),
+        ),
+      );
+      expect(picks(c), ['会場の見積もりを頼む', '案内の文を直す', '冊子の表紙を決める']);
+      access
+        ..loseReply = false
+        ..unsure = false;
       await press(t, at('today-close'));
       expect(
         t.widget<TextField>(at('day-close-note')).controller!.text,

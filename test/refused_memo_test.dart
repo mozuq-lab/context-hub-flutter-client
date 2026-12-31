@@ -31,6 +31,16 @@ class _FileAccess extends SeedAccess {
   /// 一覧には載るが、1件ずつは読めない依頼。
   final unreadable = <String>{};
 
+  /// 消すように頼むと、返事だけが切れる依頼。[reconnect]するまで、消えたか分からないものとして、一覧にも残る（iPad版と同じ）。
+  final lost = <String>{};
+  final _unsure = <String, String>{};
+
+  /// つながり直し、頼んだとおりに消えていたと分かる。
+  void reconnect() {
+    lost.clear();
+    _unsure.clear();
+  }
+
   /// 消せない依頼を、消そうとした回数。
   int refusals = 0;
 
@@ -77,7 +87,7 @@ class _FileAccess extends SeedAccess {
 
   @override
   Future<String?> readRequest(VaultLocation l, String id) async =>
-      unreadable.contains(id)
+      unreadable.contains(id) || _unsure.containsKey(id)
       ? throw StateError('Vaultを読めません。')
       : await super.readRequest(l, id);
 
@@ -86,6 +96,7 @@ class _FileAccess extends SeedAccess {
       VaultSnapshot({
         for (final e in (await super.readSnapshot(location)).files.entries)
           if (!hidden.any((id) => e.key == 'Input/$id.md')) e.key: e.value,
+        for (final e in _unsure.entries) 'Input/${e.key}.md': e.value,
       });
   @override
   bool get attachmentsSupported => true;
@@ -110,7 +121,12 @@ class _FileAccess extends SeedAccess {
       refusals++;
       throw StateError('消せません。');
     }
-    final done = await super.withdrawRequest(l, id, expectedSha256);
+    final raw = requests[id],
+        done = await super.withdrawRequest(l, id, expectedSha256);
+    if (lost.contains(id)) {
+      if (raw != null) _unsure[id] = raw;
+      throw StateError('返事が途中で切れました。');
+    }
     _failNext = failRefresh;
     return done;
   }
@@ -771,7 +787,7 @@ void main() {
     access.kept.add(id);
     final sent = await _save(t, access);
     expect(access.requests.keys, [id, sent]);
-    expect(noticeText(t), '書き直したメモを保存しましたが、前の依頼を片付けられませんでした。消せません。');
+    expect(noticeText(t), '書き直したメモを保存しました。前の依頼を片付けられませんでした。消せません。');
     // 残った依頼を、読み込みのたびに消そうとし続けない。
     final tried = access.refusals;
     await c.reload();
@@ -780,7 +796,7 @@ void main() {
     expect(access.refusals, tried);
     await _open(t);
     expect(at('memo-text'), findsNothing);
-    expect(noticeText(t), 'このメモは、もう書き直して送ってあります。前の依頼は、まだ片付けられません。消せません。');
+    expect(noticeText(t), 'このメモは、もう書き直して送ってあります。前の依頼を片付けられませんでした。消せません。');
     access.kept.clear();
     await _open(t);
     expect(at('memo-text'), findsNothing);
@@ -1288,6 +1304,114 @@ void main() {
     await _open(t);
     expect(_typed(t), '会場の下見に行く。昼からでも間に合う。');
     expect(at('rewrite-sent'), findsNothing);
+  });
+
+  testWidgets('書き直した方を取り消した返事だけが切れて、取り消せたか分からなくても、前の依頼を残す', (t) async {
+    final (c, access, id) = await _start(t);
+    access.kept.add(id);
+    final sent = await _save(t, access);
+    access
+      ..kept.clear()
+      ..lost.add(sent);
+    await openPage(t, 'intake');
+    await press(t, at('withdraw-$sent'));
+    await press(t, at('confirm-action'));
+    await settleRows(t);
+    expect(noticeText(t), contains('取り消せたか、まだ確かめられません。'));
+    // 取り消せたか分からない操作は、送ったものに数えない。開き直しても、前の依頼を片付けず、もう1件送らせることもない。
+    expect(access.requests.keys, [id]);
+    final again = await _again(t, access);
+    expect(access.requests.keys, [id]);
+    await _open(t);
+    expect(at('memo-text'), findsNothing);
+    expect(noticeText(t), '書き直して送った依頼の取り消しが、まだ終わっていません。「反映待ち」で、もう一度取り消してください。');
+    // 消えたと分かったら、前の依頼の文から書き直せる。取り消した記録が流れても、送ってあるものに戻さない。
+    access.reconnect();
+    await again.reload();
+    await settleCard(t);
+    expect(access.requests.keys, [id]);
+    expect(
+      access.states['${CaptureServiceCapture.operationOf(sent)}.json'],
+      isNot(contains('"replaces"')),
+    );
+    await _open(t);
+    expect(_typed(t), '会場の下見に行く。昼からでも間に合う。');
+    expect(at('save-memo'), findsOneWidget);
+  });
+
+  testWidgets('前の依頼を片付けた返事が切れたら、片付けられなかったとは言わない', (t) async {
+    final (c, access, id) = await _start(t);
+    access.lost.add(id);
+    final sent = await _save(t, access);
+    expect(
+      noticeText(t),
+      '書き直したメモを保存しました。前の依頼を片付けられたか、まだ確かめられません。返事が途中で切れました。',
+    );
+    await _open(t);
+    expect(at('memo-text'), findsNothing);
+    expect(
+      noticeText(t),
+      'このメモは、もう書き直して送ってあります。前の依頼を片付けられたか、まだ確かめられません。返事が途中で切れました。',
+    );
+    access.reconnect();
+    await c.reload();
+    await settleCard(t);
+    expect(at('confirm-rewrite'), findsNothing);
+    expect(access.requests.keys, [sent]);
+  });
+
+  testWidgets('書き直した方を取り消せなければ、「今回の答え」に残し、取り消し直せる', (t) async {
+    final (c, access, id) = await _start(t);
+    access.kept.add(id);
+    final sent = await _save(t, access);
+    access.kept.add(sent);
+    final row = at('answer-cancel-$sent');
+    Future<void> cancel() async {
+      await press(t, row);
+      await press(t, at('confirm-action'));
+      await settleRows(t);
+    }
+
+    await cancel();
+    expect(noticeText(t), '消せません。');
+    expect(access.requests.keys, [id, sent]);
+    expect(row, findsOneWidget);
+    expect(find.text('取り消し中'), findsOneWidget);
+    access.kept.remove(sent);
+    await cancel();
+    expect(access.requests.keys, [id]);
+    expect(row, findsNothing);
+    expect(c.repository!.intake.map((s) => s.id), contains(id));
+  });
+
+  testWidgets('「片付ける」で消せたか分からない間は、書きかけた文を残し、片付けられたら消す', (t) async {
+    final (c, access, id) = await _start(t);
+    await _open(t);
+    await t.enterText(at('memo-text'), '書きかけた文');
+    await t.pumpAndSettle();
+    await _close(t);
+    final key = c.draftKey(refused: id)!;
+    // 消せず、残っているかも読めない。
+    access
+      ..kept.add(id)
+      ..unreadable.add(id);
+    Future<void> clear() async {
+      await press(t, at('confirm-clear'));
+      await press(t, at('confirm-action'));
+      await settleRows(t);
+    }
+
+    await clear();
+    expect(noticeText(t), contains('取り消せたか、まだ確かめられません。'));
+    expect((await c.drafts.read(key))?.text, '書きかけた文');
+    access
+      ..kept.clear()
+      ..unreadable.clear();
+    await c.reload();
+    await settleCard(t);
+    await clear();
+    expect(access.requests, isEmpty);
+    expect(await c.drafts.read(key), isNull);
   });
 
   testWidgets('取り消しに失敗した書き直しが、一覧に出ないだけなら、もう1件送らせない', (t) async {

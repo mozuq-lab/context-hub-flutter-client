@@ -110,6 +110,14 @@ extension _HubShellSettings on _HubShellState {
                   key: const Key('vault-counts'),
                 ),
               ),
+              if (c.remote case final remote?
+                  when c.location != null && c.location!.handle != 'sample')
+                ListTile(
+                  key: const Key('remote-state'),
+                  leading: const Icon(Icons.sync_alt),
+                  title: const Text('Mac miniとのつながり'),
+                  subtitle: Text(remoteSummary(remote.status.value)),
+                ),
               if (c.repository?.backup.line(DateTime.now()) case final line?)
                 ListTile(
                   key: const Key('backup-line'),
@@ -117,14 +125,25 @@ extension _HubShellSettings on _HubShellState {
                   title: const Text('バックアップ'),
                   subtitle: Text(line),
                 ),
-              ListTile(
-                key: const Key('choose-vault'),
-                leading: const Icon(Icons.drive_folder_upload_outlined),
-                title: const Text('Vaultを選び直す'),
-                trailing: chevron,
-                enabled: !c.loading,
-                onTap: () => run(c.chooseVault),
-              ),
+              if (c.remote == null)
+                ListTile(
+                  key: const Key('choose-vault'),
+                  leading: const Icon(Icons.drive_folder_upload_outlined),
+                  title: const Text('Vaultを選び直す'),
+                  trailing: chevron,
+                  enabled: !c.loading,
+                  onTap: () => run(c.chooseVault),
+                )
+              else
+                ListTile(
+                  key: const Key('connect-remote'),
+                  leading: const Icon(Icons.link),
+                  title: const Text('Mac miniにつなぐ'),
+                  subtitle: const Text('つなぐ先のURLと合鍵を入れ直します'),
+                  trailing: chevron,
+                  enabled: !c.loading,
+                  onTap: () => showConnectRemote(context, c),
+                ),
             ]),
             if (has) ...[
               heading('読み込み'),
@@ -132,7 +151,9 @@ extension _HubShellSettings on _HubShellState {
                 SwitchListTile(
                   key: const Key('auto-reload'),
                   secondary: const Icon(Icons.sync_outlined),
-                  title: const Text('同期した変更を自動で読み込む'),
+                  title: Text(
+                    c.remote == null ? '同期した変更を自動で読み込む' : 'Mac miniの変更を自動で受け取る',
+                  ),
                   subtitle: const Text('開いている間と、アプリに戻ったときに確かめます'),
                   value: c.autoReload,
                   onChanged: c.loading

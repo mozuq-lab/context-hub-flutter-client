@@ -287,6 +287,28 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('取り消しの返事が切れても、書いた文を欄に戻し、確かめてから送り直すよう伝える', (tester) async {
+      final (_, access) = await startNext(tester, seeds);
+      await submit(tester, words);
+      access.loseReply = true;
+      await tester.tap(undo);
+      await tester.pumpAndSettle();
+      expect(access.requests, isEmpty);
+      expect(written(tester), words);
+      expect(
+        noticeText(tester),
+        '途中で切れました。取り消せたか、まだ確かめられません。書いた文は、足す欄に戻しました。送り直すのは、「反映待ち」から消えたのを見てからにしてください。取り消しが間に合わなかったときは、そこでお知らせします。',
+      );
+      // 消えたと分かった後は、戻った文をそのまま送り直せる。
+      access
+        ..loseReply = false
+        ..unsure = false;
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(access.sent.single.body.trim(), words);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('取り消した直後にVaultを切り替えても、文を元のVaultの欄に戻して知らせる', (tester) async {
       final (c, access) = await startNext(tester, seeds);
       await submit(tester, words);

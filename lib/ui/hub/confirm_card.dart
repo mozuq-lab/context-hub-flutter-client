@@ -11,7 +11,7 @@ import '../../core/next_list.dart' show nextItemId;
 import '../../core/parser.dart' show clip, sourceExcerpt;
 import '../../core/repository.dart';
 import '../../storage/capture_service.dart'
-    show CaptureResult, CaptureServiceCapture;
+    show CaptureResult, CaptureServiceCapture, WithdrawUnsureError;
 import '../dialogs/capture_dialog.dart' show showCapture;
 import '../dialogs/concern_dialog.dart';
 import '../dialogs/revisit_dialog.dart';
@@ -97,7 +97,7 @@ extension HubConfirmCard on HubViewState {
     String said,
     String about,
     Future<Object?> Function() send, {
-    String? Function()? undone,
+    Undone? undone,
   }) async {
     final vault = c.location?.identity,
         session = confirming,
@@ -143,7 +143,7 @@ extension HubConfirmCard on HubViewState {
   Future<bool> _request(
     Future<CaptureResult> Function() send,
     String said, {
-    String? Function()? undone,
+    Undone? undone,
   }) async {
     final result = await send();
     told.show((at) => requestNotice(at, c, result, said, undone: undone));
@@ -157,7 +157,7 @@ extension HubConfirmCard on HubViewState {
     String about,
     Future<Object?> Function() send, {
     required bool today,
-    String? Function()? undone,
+    Undone? undone,
   }) async {
     if (confirmHeld != null || nextShifting) return;
     final session = confirming,
@@ -583,7 +583,7 @@ extension HubConfirmCard on HubViewState {
     required bool today,
     bool main = false,
     String? said,
-    String? Function()? undone,
+    Undone? undone,
   }) => (
     name: name,
     label: label,
@@ -661,14 +661,19 @@ extension HubConfirmCard on HubViewState {
   bool _gone(IntakeStatus status) =>
       c.repository?.intake.any((s) => s.id == status.id) == false;
 
-  /// 書き直した方を送ってある、前の依頼[status]を片付ける。片付けられなければ、その理由を返す。
+  /// 書き直した方を送ってある、前の依頼[status]を片付ける。片付けられなければ、そう伝える文を返す。
   Future<String?> _retire(IntakeStatus status) async {
     try {
       // 秘密情報を消すための書き直しもあるので、取り消した依頼の一覧に、前の文を残さない。
       await c.withdrawRequest(status.id, title: '書き直す前のメモ');
     } catch (e) {
       // 片付いた後の読み直しだけに失敗していたときは、いま読み直して、もうないと分かる。
-      if (!_gone(status)) return HubController.message(e);
+      if (!_gone(status)) {
+        final how = e is WithdrawUnsureError
+            ? '片付けられたか、まだ確かめられません'
+            : '片付けられませんでした';
+        return '前の依頼を$how。${HubController.message(e)}';
+      }
     }
     return null;
   }
@@ -721,8 +726,8 @@ extension HubConfirmCard on HubViewState {
       );
     } else if (c.error != null) {
       told.say('書き直したメモを保存しました。$_rewriteLater');
-    } else if (await _retire(status) case final why?) {
-      told.say('書き直したメモを保存しましたが、前の依頼を片付けられませんでした。$why');
+    } else if (await _retire(status) case final left?) {
+      told.say('書き直したメモを保存しました。$left');
     }
     return (memo: saved);
   }
@@ -749,11 +754,7 @@ extension HubConfirmCard on HubViewState {
           left = '送った方が、いまの一覧に見当たらないので、前の依頼は残しています。';
         }
       }
-      if (left == null && !_gone(status)) {
-        if (await _retire(status) case final why?) {
-          left = '前の依頼は、まだ片付けられません。$why';
-        }
-      }
+      if (left == null && !_gone(status)) left = await _retire(status);
     }
     told.say('このメモは、もう書き直して送ってあります。${left ?? '前の依頼を片付けました。'}');
     final sent = CaptureServiceCapture.requestOf(operation);
@@ -879,7 +880,7 @@ extension HubConfirmCard on HubViewState {
         question = item.question!,
         by = question.asker ?? item.delegationTo,
         about = clip(question.text, 60);
-    Future<bool> send(String? answer, {String? Function()? undone}) => _request(
+    Future<bool> send(String? answer, {Undone? undone}) => _request(
       () => c.requestItemAnswer(card.scope, item.key, question.askId, answer),
       answer == null ? '質問を取り消しました。' : '「${clip(answer, 40)}」と答えました。',
       undone: undone,
@@ -991,9 +992,13 @@ extension HubConfirmCard on HubViewState {
 
   /// 答えを取り消したので、書いた文を欄に戻す。その間に別の文を書き始めていたら、そちらを残す。
   String? _wordsBack(TextEditingController field, String text) {
-    if (text.trim().isEmpty || field.text.trim().isNotEmpty) return null;
+    if (text.trim().isEmpty) return null;
+    final now = field.text.trim();
+    if (now.isNotEmpty && now != text.trim()) {
+      return '欄に次の文があるので、「${clip(text, 100)}」は戻していません。';
+    }
     field.text = text;
-    return '取り消しました。書いた文は、欄に戻しました。';
+    return '書いた文は、欄に戻しました。';
   }
 
   /// 自分の言葉の答えを、秘密情報らしい文字列を確かめてから送る。送れたら[field]を空にし、実際に送った文を「今回の答え」に残す

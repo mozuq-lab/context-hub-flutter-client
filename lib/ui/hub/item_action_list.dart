@@ -7,7 +7,7 @@ import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/item_ops.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
-import '../shortcuts.dart' show usesCommandKey;
+import '../shortcuts.dart' show onDesktop;
 import 'agenda_section.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
@@ -252,7 +252,7 @@ extension HubItemActionList on HubViewState {
     // 一覧を閉じてから行う操作（続けて選ぶときは、一覧の中で行う）。
     final chosen = await showItemActionPanel(
       button,
-      anchor: usesCommandKey ? anchor : null,
+      anchor: onDesktop ? anchor : null,
       builder: (context) => ItemActionPanel(
         controller: c,
         read: () => switch (itemActionsOf(scope, key)) {
@@ -266,7 +266,7 @@ extension HubItemActionList on HubViewState {
         },
         busy: () => !mounted || busy,
         run: runItemAction,
-        filterable: usesCommandKey,
+        filterable: onDesktop,
       ),
     );
     // 選んだ操作のダイアログを開いている間に、別の項目の一覧を開けるようにする。
