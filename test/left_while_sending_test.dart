@@ -6,6 +6,7 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/review_candidates.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/undo.dart' show unsavedNotice;
+import 'package:context_hub_client/ui/write_parts.dart' show WriteNote;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -161,11 +162,6 @@ void main() {
   group('保存している間に設定を開いても、送れなかった理由を、移った先の画面で伝える', () {
     /// プロジェクトの画面で書くもの。書いて、送るボタンの鍵を返す。
     final writes = <String, Future<String> Function(WidgetTester t)>{
-      '次の一手': (t) async {
-        await press(t, at('project-add-action'));
-        await t.enterText(at('action-text'), '見取り図を描く');
-        return 'action-submit';
-      },
       '現在地': (t) async {
         await press(t, at('project-current-edit'));
         await t.enterText(at('project-current-text'), '下書きは半分まで');
@@ -198,6 +194,36 @@ void main() {
         expect(notices.where((n) => n.startsWith(_why)), hasLength(1));
       });
     }
+
+    testWidgets('次の一手は、書いた面を閉じずに、理由をその中で伝える', (t) async {
+      final (c, access) = await startNext(t, const [Seed('一つ目')]);
+      await openDirect(t, 'project:$_project');
+      await press(t, at('project-add-action'));
+      await t.enterText(at('action-text'), '見取り図を描く');
+      await t.pumpAndSettle();
+      final notices = await _sendAndLeave(t, c, access, 'action-submit');
+      expect(access.requests, isEmpty);
+      expect(notices.where((n) => n.contains(_why)), isEmpty);
+      expect(
+        t.widget<WriteNote>(at('action-failure')).text,
+        startsWith('足せませんでした。$_why'),
+      );
+      // 書いた文はそのまま残り、直ったらもう一度押せる。
+      expect(
+        t.widget<TextField>(at('action-text')).controller!.text,
+        '見取り図を描く',
+      );
+      access
+        ..broken = false
+        ..delay = Duration.zero;
+      await c.reload();
+      await t.pumpAndSettle();
+      await t.tap(at('action-submit'));
+      await settleRows(t);
+      expect(access.requests, hasLength(1));
+      expect(at('action-text'), findsNothing);
+      expect(noticeText(t), startsWith('次の一手に足しました。'));
+    });
 
     // 書いた文を残して、書く画面を開き直すもの。書く画面を開く操作と、欄・送るボタンの鍵。
     const seeds = [Seed('一つ目')];

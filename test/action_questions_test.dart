@@ -166,9 +166,9 @@ void main() {
     await tester.tap(find.byKey(const Key('project-add-action')));
     await tester.pumpAndSettle();
     expect(find.text('次の一手を足す'), findsWidgets);
+    await openWriteMore(tester);
     expect(find.byKey(const Key('action-effort-quick')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('action-section-open')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('action-section-open')));
     expect(
       find.descendant(
         of: find.byKey(const Key('action-dialog')),

@@ -483,7 +483,7 @@ void main() {
     expect(submit().onPressed, isNull);
     await tester.enterText(find.byKey(const Key('action-text')), 'あ' * 201);
     await tester.pumpAndSettle();
-    expect(find.text('201 / 200'), findsOneWidget);
+    expect(find.textContaining('いま201文字'), findsOneWidget);
     expect(submit().onPressed, isNull);
     await tester.enterText(find.byKey(const Key('action-text')), ' 発表資料を作る ');
     await tester.pumpAndSettle();

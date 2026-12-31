@@ -13,7 +13,6 @@ import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/markdown_view.dart';
 import 'package:context_hub_client/ui/record_view.dart';
-import 'package:context_hub_client/ui/save_checks.dart' show DiscardUnsavedButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -22,6 +21,7 @@ import 'decisions_test.dart' show request, syncRequests, write;
 import 'fixtures.dart';
 import 'item_options_test.dart' show open, refused;
 import 'nav_helpers.dart';
+import 'next_access.dart' show noticeText;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show projectId, protocol;
 
@@ -132,12 +132,10 @@ class FlakyAccess extends MemoryUIAccess {
 
 /// 3つの話に分け、2つめだけプロジェクトを選んで送る。
 Future<void> sendThree(WidgetTester tester) async {
-  await tester.tap(find.byKey(const Key('new-memo')).first);
-  await tester.pumpAndSettle();
+  await openWrite(tester);
   await tester.enterText(find.byKey(const Key('memo-text')), 'あ\n\nい\n\nう');
-  await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const Key('memo-split-send')));
-  await tester.pumpAndSettle();
+  await openWriteMore(tester);
+  await tapShown(tester, find.byKey(const Key('memo-split-send')));
   for (final (i, name) in [
     (0, 'プロジェクト未定（AIが関連を推定）'),
     (1, null),
@@ -510,15 +508,13 @@ void main() {
 
   testWidgets('書いている途中のメモを、話ごとの独立したメモとして保存する', (tester) async {
     final (_, access) = await pump(tester, withMemo());
-    await tester.tap(find.byKey(const Key('new-memo')).first);
-    await tester.pumpAndSettle();
+    await openWrite(tester);
     await tester.enterText(find.byKey(const Key('memo-text')), '1つの話だけ');
-    await tester.pumpAndSettle();
+    await openWriteMore(tester);
     expect(find.byKey(const Key('memo-split-send')), findsNothing);
     await tester.enterText(find.byKey(const Key('memo-text')), body);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('memo-split-send')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('memo-split-send')));
     // 保存する前のメモには元のメモがないので、「分けない」は選べない。
     await tester.tap(find.byKey(const Key('memo-split-target-0')));
     await tester.pumpAndSettle();
@@ -527,7 +523,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('memo-split-submit')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('3件のメモに分けて'), findsOneWidget);
+    expect(noticeText(tester), startsWith('3件のメモに分けて保存しました。'));
     expect(
       [for (final r in access.requests.values) parseMarkdown(r).body.trim()],
       ['植え替えの土を買う', '見積もりの返事を書く\n- 金額\n- 納期', '今日は暑かった'],
@@ -540,15 +536,14 @@ void main() {
     await pump(tester, withMemo(), using: access);
     await sendThree(tester);
     expect(memoText(tester), 'い');
-    expect(find.textContaining('残りの話は、確認した後に入力欄へ戻します'), findsOneWidget);
-    // 閉じて開き直し、確かめてもまだ不明なとき、書きかけを捨てる操作は出さない。
-    await tester.tap(find.text('フォームを閉じる'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('new-memo')).first);
-    await tester.pumpAndSettle();
+    expect(find.textContaining('残りの話は、確認した後に、書く欄へ戻します'), findsOneWidget);
+    // 閉じて開き直し、確かめてもまだ不明なとき、書きかけから離れる操作は出さない。
+    await closeWrite(tester);
+    await openWrite(tester);
     await tester.tap(find.byKey(const Key('confirm-same')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('draft-discard')), findsNothing);
+    expect(find.byKey(const Key('draft-leave')), findsNothing);
     await tester.ensureVisible(find.byKey(const Key('memo-split-resume')));
     await tester.tap(find.byKey(const Key('memo-split-resume')));
     await tester.pumpAndSettle();
@@ -573,7 +568,7 @@ void main() {
     expect(memoText(tester), 'う');
     await tester.tap(find.byKey(const Key('save-memo')));
     await tester.pumpAndSettle();
-    expect(find.text('3件のメモに分けて、この端末に保存しました'), findsOneWidget);
+    expect(noticeText(tester), startsWith('3件のメモに分けて保存しました。'));
     expect(access.requests.length, 3);
   });
 
@@ -587,17 +582,7 @@ void main() {
     );
     await sendThree(tester);
     expect(memoText(tester), 'あ');
-    final discard = find.descendant(
-      of: find.byType(DiscardUnsavedButton),
-      matching: find.byType(TextButton),
-    );
-    await tester.ensureVisible(discard);
-    await tester.tap(discard);
-    await tester.pumpAndSettle();
-    if (find.byKey(const Key('confirm-action')).evaluate().isNotEmpty) {
-      await tester.tap(find.byKey(const Key('confirm-action')));
-      await tester.pumpAndSettle();
-    }
+    await tapShown(tester, find.byKey(const Key('discard-unsaved')));
     expect(memoText(tester), 'あ\n\nい\n\nう');
     expect(find.textContaining('プロジェクトは選び直してください'), findsOneWidget);
     final stored = await c.drafts.read(c.draftKey()!);
@@ -634,11 +619,9 @@ void main() {
     );
     // 保存の記録を作る前に止まったときは、その話も戻す。
     await store('e4444444-2222-4333-8444-555555555551');
-    await tester.tap(find.byKey(const Key('new-memo')).first);
-    await tester.pumpAndSettle();
+    await openWrite(tester);
     expect(find.text('1つめの話\n\n2つめの話\n\n3つめの話'), findsOneWidget);
-    await tester.tap(find.text('フォームを閉じる'));
-    await tester.pumpAndSettle();
+    await closeWrite(tester);
     // 保存できた話は戻さない。
     const operation = 'e4444444-2222-4333-8444-555555555552';
     final saved = await c.save(
@@ -646,8 +629,7 @@ void main() {
     );
     expect(saved.saved, isTrue);
     await store(operation);
-    await tester.tap(find.byKey(const Key('new-memo')).first);
-    await tester.pumpAndSettle();
+    await openWrite(tester);
     expect(find.text('2つめの話\n\n3つめの話'), findsOneWidget);
     expect(find.textContaining('プロジェクトは選び直してください'), findsOneWidget);
     expect(access.requests.length, 1);

@@ -1,188 +1,161 @@
-part of '../guided_view.dart';
+part of '../guided_form.dart';
 
 /// まとめの確認の段と、メモとしての保存。
-extension _GuidedSummary on _GuidedPageState {
+extension _GuidedSummary on GuidedForm {
   /// 保存の前に、まとめと問答の記録に秘密情報らしい文字列がないかを知らせる。
-  Future<void> _save() async {
-    final s = g.active, summary = s?.summary;
-    if (s == null || summary == null) return;
-    final body = guidedBody(summary, s);
+  Future<void> _save(BuildContext context) async {
+    final s = g.active, words = s?.summary;
+    if (s == null || words == null || g.bodyProblem != null) return;
+    final body = guidedBody(words, s);
     final checked = await checkSecretsBeforeSave(
       context,
       body,
       secrets: g.secretPolicy,
     );
-    if (checked == null || !mounted) return;
+    if (checked == null || _gone) return;
     await g.save(redact: checked != body);
+    _saved();
+  }
+
+  Future<void> _confirmSame() async {
+    await g.confirmSame();
+    _saved();
+  }
+
+  /// 保存できていれば、面を閉じて知らせる。できていなければ、結果を下に出す。
+  void _saved() {
+    final result = g.result, s = g.active;
+    if (_gone) return;
+    if (result?.saved != true || s == null) return _set(() => _told++);
+    final c = hub, key = c.draftKey();
+    finish(
+      WriteEnd(
+        saved: result,
+        tell: (at) => requestNotice(
+          at,
+          c,
+          result!,
+          '保存しました。次の反映で、AIが読みます。',
+          undone: () => putBackThinking(c, s, key: key),
+        ),
+      ),
+    );
   }
 
   List<Widget> _summary(BuildContext context) {
-    final s = g.active!, r = g.result;
-    if (r?.saved == true) {
+    final look = HubLook.of(context), s = g.active!, result = g.result;
+    if (g.busy) return [_working(context, 'Claudeがまとめを書いています…')];
+    if (s.summary == null) {
       return [
-        const NoticeBox(
-          'この端末に保存しました。同期後にMac miniが受け取り、AIが読み取ります。「反映待ち」で確かめられます。',
-          key: Key('guided-saved'),
-        ),
-        const SizedBox(height: 16),
-        Wrap(
-          spacing: 8,
-          children: [
-            FilledButton(
-              key: const Key('guided-close'),
-              onPressed: () => Navigator.pop(context),
-              child: const Text('閉じる'),
-            ),
-            OutlinedButton(
-              key: const Key('guided-new'),
-              onPressed: g.discard,
-              child: const Text('新しく始める'),
-            ),
-          ],
-        ),
-      ];
-    }
-    if (g.busy) return [_working('Claudeがまとめを書いています…')];
-    final text = s.summary;
-    if (text == null) {
-      return [
-        if (g.error != null) NoticeBox(g.error!, error: true),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          children: [
-            FilledButton(
-              key: const Key('guided-retry-summary'),
-              onPressed: g.summarize,
-              child: const Text('もう一度'),
-            ),
-            OutlinedButton(
-              key: const Key('guided-back-questions'),
-              onPressed: g.backToQuestions,
-              child: const Text('問いに戻る'),
-            ),
-          ],
-        ),
-      ];
-    }
-    final problem = g.bodyProblem, readOnly = g.locked || g.saving;
-    return [
-      const Text(
-        'まとめを確かめて、必要なら直してください。保存するまでVaultには書きません。',
-        style: guidedSmall,
-      ),
-      const SizedBox(height: 12),
-      TextField(
-        key: const Key('guided-summary'),
-        controller: summary,
-        readOnly: readOnly,
-        minLines: 6,
-        maxLines: 18,
-        inputFormatters: [LengthLimitingTextInputFormatter(guidedBodyChars)],
-        onChanged: g.editSummary,
-        decoration: InputDecoration(
-          labelText: 'まとめ（${s.purpose.label}）',
-          alignLabelWithHint: true,
-        ),
-      ),
-      ExpansionTile(
-        key: const Key('guided-log'),
-        tilePadding: EdgeInsets.zero,
-        title: const Text(
-          '問答の記録（このままメモの最後に付きます）',
-          style: TextStyle(fontSize: 13),
-        ),
-        children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: SelectableText(guidedLog(s), style: noteStyle(context)),
+        if (g.error case final error?) _error(error),
+        _links([
+          HubLink(
+            '問いに戻る',
+            key: const Key('guided-back-questions'),
+            onPressed: g.backToQuestions,
           ),
-        ],
+        ]),
+      ];
+    }
+    final readOnly = g.locked || g.saving,
+        unsure = result != null && !result.saved ? result : null;
+    return [
+      const WriteNote('AIが書いたまとめです。確かめて、必要なら直してください。保存するまで、Vaultには書きません。'),
+      const SizedBox(height: 12),
+      WriteField(
+        key: const ValueKey('guided-summary-field'),
+        name: const Key('guided-summary'),
+        controller: summary,
+        focusNode: _summaryFocus,
+        hint: 'まとめ',
+        own: false,
+        small: true,
+        readOnly: readOnly,
+        limit: guidedBodyChars,
       ),
-      _projectField(
-        key: ValueKey('guided-summary-project-$readOnly'),
-        value: s.project,
-        onChanged: readOnly ? null : g.setProject,
-      ),
-      const SizedBox(height: 8),
-      Text(
-        '種類: メモ・本文 ${guidedBody(text, s).length} / $guidedBodyChars字',
-        style: guidedSmall,
-      ),
-      if (problem != null) NoticeBox(problem, error: true),
-      if (g.error != null) ...[
-        const SizedBox(height: 8),
-        NoticeBox(g.error!, error: true),
-      ],
-      if (r != null && !r.saved) ...[
-        const SizedBox(height: 8),
-        NoticeBox(
-          r.missing
-              ? uncertainSaveText(r)
-              : '保存できたか確かめられていません。同じ内容を送り直さず、「同じ操作を確認」を押してください。',
-          key: const Key('guided-uncertain'),
+      if (g.bodyProblem case final problem?)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            problem,
+            key: const Key('guided-problem'),
+            style: look.noteStyle.copyWith(color: look.shu),
+          ),
         ),
-        if (r.missing)
-          DiscardUnsavedButton(onPressed: g.saving ? null : g.discardUnsaved),
-      ],
+      if (g.error case final error?) _error(error),
+      if (unsure != null)
+        KeepInView(
+          turn: _told,
+          child: WriteNote.boxed(
+            unsure.missing
+                ? uncertainSaveText(unsure)
+                : '保存できたか確かめられていません。同じ内容を送り直さず、「同じ操作を確認」を押してください。',
+            key: const Key('guided-uncertain'),
+            late: true,
+          ),
+        ),
+      _links([
+        if (unsure != null && unsure.missing)
+          HubLink(
+            'この操作を破棄する（まとめは残ります）',
+            key: const Key('discard-unsaved'),
+            onPressed: g.saving ? null : g.discardUnsaved,
+          ),
+        if (!g.locked)
+          HubLink(
+            '問いに戻る',
+            key: const Key('guided-back-questions'),
+            onPressed: g.saving ? null : () => _toQuestions(context),
+          ),
+        // 保存結果が不明なものは、同じ操作を確かめるまで捨てられない（新しい操作で送り直さないため）。
+        if (!g.locked || g.confirmedOnce)
+          HubLink(
+            '破棄する',
+            key: const Key('guided-discard'),
+            onPressed: g.saving ? null : () => _discard(context),
+          ),
+      ]),
       if (g.locked)
         Padding(
           padding: const EdgeInsets.only(top: 8),
           child: SelectableText(
             '操作ID: ${s.operationId}',
-            style: Theme.of(context).textTheme.bodySmall,
+            style: look.noteStyle,
           ),
         ),
-      const SizedBox(height: 16),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          if (!g.locked)
-            FilledButton.icon(
-              key: const Key('guided-save'),
-              onPressed: g.saving || problem != null ? null : _save,
-              icon: const Icon(Icons.save_alt, size: 18),
-              label: const Text('メモとして保存'),
-            ),
-          if (g.locked)
-            FilledButton(
-              key: const Key('guided-confirm'),
-              onPressed: g.saving ? null : g.confirmSame,
-              child: const Text('同じ操作を確認'),
-            ),
-          if (!g.locked)
-            OutlinedButton(
-              key: const Key('guided-back-questions'),
-              onPressed: g.saving
-                  ? null
-                  : () async {
-                      if (await _confirm(
-                        '問いに戻りますか？',
-                        'このまとめは消えます。問いに答え直してから、もう一度まとめます。',
-                        '問いに戻る',
-                      )) {
-                        g.backToQuestions();
-                      }
-                    },
-              child: const Text('問いに戻る'),
-            ),
-          // 保存結果が不明なものは、同じ操作を確かめるまで捨てられない（新しい操作で送り直さないため）。
-          if (!g.locked || g.confirmedOnce)
-            TextButton(
-              key: const Key('guided-discard'),
-              onPressed: g.saving ? null : _discard,
-              child: const Text('破棄する'),
-            ),
-          if (g.saving)
-            const SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-        ],
-      ),
     ];
+  }
+
+  /// まとめの下に付く、問答の記録。
+  Widget? _logFold(BuildContext context) {
+    final look = HubLook.of(context), s = g.active;
+    if (g.busy || s?.summary == null) return null;
+    return HubFold(
+      '問答の記録',
+      key: const Key('guided-log'),
+      tapKey: const Key('guided-log-fold'),
+      note: 'このままメモの最後に付きます',
+      quiet: true,
+      open: _log,
+      onChanged: (open) => _set(() => _log = open),
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(look.touch ? 48 : 42, 0, 12, 8),
+          child: SelectableText(guidedLog(s!), style: look.noteStyle),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _toQuestions(BuildContext context) async {
+    if (await _confirm(
+          context,
+          '問いに戻りますか？',
+          'このまとめは消えます。問いに答え直してから、もう一度まとめます。',
+          '問いに戻る',
+        ) &&
+        !_gone) {
+      g.backToQuestions();
+    }
   }
 }

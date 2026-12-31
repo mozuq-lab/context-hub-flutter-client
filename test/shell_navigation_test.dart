@@ -101,15 +101,13 @@ void main() {
     await tester.tap(write);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('memo-text')), findsOneWidget);
-    await tester.tap(find.text('フォームを閉じる'));
-    await tester.pumpAndSettle();
+    await closeWrite(tester);
     // 詳細を開いている間も、下のタブと一緒に残る。閉じると、開いていた詳細に戻る。
     await openRecord(tester);
     await tester.tap(write);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('memo-text')), findsOneWidget);
-    await tester.tap(find.text('フォームを閉じる'));
-    await tester.pumpAndSettle();
+    await closeWrite(tester);
     expect(recordPage, findsOneWidget);
   });
 
@@ -279,7 +277,7 @@ void main() {
     await tester.tap(dropdown.first);
     await tester.pumpAndSettle();
     await press(tester, LogicalKeyboardKey.keyN);
-    expect(find.text('思いつきを、そのまま。'), findsNothing);
+    expect(find.byKey(const Key('memo-text')), findsNothing);
   });
 
   for (final size in [const Size(1280, 900), const Size(400, 800)]) {

@@ -3,12 +3,15 @@ import 'package:context_hub_client/ui/hub/hub_view.dart';
 import 'package:context_hub_client/ui/hub/item_more.dart';
 import 'package:context_hub_client/ui/page_titles.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/ui/look/phrase_text.dart';
 import 'package:context_hub_client/ui/look/tap.dart';
 import 'package:context_hub_client/ui/look/buttons.dart';
 import 'package:context_hub_client/ui/look/pick.dart';
+import 'package:context_hub_client/ui/look/select.dart';
 import 'package:context_hub_client/ui/record_view.dart';
+import 'package:context_hub_client/ui/shortcuts.dart' show usesCommandKey;
 
 /// いま開いている画面の題名（詳細を開いているときは、詳細の題名）。
 /// 主な画面には上の帯がないので、開いている画面の名前から引く。
@@ -116,16 +119,84 @@ Future<void> openDirect(WidgetTester tester, String page) async {
   await settleRows(tester);
 }
 
-/// 「AIと考える」を、メモを書く画面の下の入口から開く。
-Future<void> openGuided(WidgetTester tester) async {
+/// 「書く」を開き、[way]番目の書き方（0＝メモ、1＝やること、2＝AIと考える）にする。
+Future<void> openWrite(WidgetTester tester, [int way = 0]) async {
   await tapShown(tester, find.byKey(const Key('new-memo')));
-  await tapShown(tester, find.byKey(const Key('open-guided')));
+  if (way > 0) await turnWrite(tester, way);
 }
 
-/// 「次の一手を足す」画面を、メモを書く画面の入口から開く。
+/// 開いている「書く」の、書き方を替える。
+Future<void> turnWrite(WidgetTester tester, int way) =>
+    tapShown(tester, find.byKey(Key('write-way-$way')));
+
+/// 開いている書く面を、下の帯の「閉じる」（足すだけの面では「やめる」）で閉じる。
+Future<void> closeWrite(WidgetTester tester) =>
+    tapShown(tester, find.byKey(const Key('dialog-close')));
+
+/// 書く面の「ほか」を開く（もう開いていれば、そのまま）。
+Future<void> openWriteMore(WidgetTester tester) async {
+  if (find.byKey(const Key('write-more-parts')).evaluate().isEmpty) {
+    await tapShown(tester, find.byKey(const Key('write-more')));
+  }
+}
+
+/// 選んだものの札[tag]を、右の印で外す。
+Future<void> dropTag(WidgetTester tester, String tag) => tapShown(
+  tester,
+  find.descendant(of: find.byKey(Key(tag)), matching: find.byType(HubTap)),
+);
+
+/// 選ぶ欄[field]を開いて、一覧の[option]を選ぶ。
+Future<void> choose(WidgetTester tester, String field, String option) async {
+  await tapShown(tester, find.byKey(Key(field)));
+  // 一覧の行は、欄の大きさを決めるためにも組み立てられるので、開いた一覧の方（後ろ）を押す。
+  await tester.tap(find.byKey(Key(option)).last);
+  await tester.pumpAndSettle();
+}
+
+/// 足す面の期日を、日付を選ぶ画面で[day]（YYYY-MM-DD）にする。
+Future<void> pickDue(WidgetTester tester, String day) async {
+  await choose(tester, 'action-due', 'action-due-pick');
+  final dialog = find.byType(DatePickerDialog);
+  // 一覧から選ぶ画面を、日付を打つ画面に替える。
+  await tester.tap(
+    find.descendant(of: dialog, matching: find.byIcon(Icons.edit_outlined)),
+  );
+  await tester.pumpAndSettle();
+  await tester.enterText(
+    find.descendant(of: dialog, matching: find.byType(TextField)),
+    MaterialLocalizations.of(tester.element(dialog))
+        .formatCompactDate(DateTime.parse(day)),
+  );
+  await tester.tap(
+    find.descendant(of: dialog, matching: find.byType(TextButton)).last,
+  );
+  await tester.pumpAndSettle();
+  expect(dialog, findsNothing);
+}
+
+/// 足す面の期日の欄に、いま出ている言い方。
+String dueShown(WidgetTester tester) => tester
+    .widget<HubSelect<String>>(find.byKey(const Key('action-due')))
+    .shown!;
+
+/// 「AIと考える」を、「書く」の切り替えから開く（書く欄の鍵は、メモと同じ`memo-text`）。
+Future<void> openGuided(WidgetTester tester) async {
+  await openWrite(tester);
+  // やることを足せない本体では、書き方が2つになる。
+  final three = find.byKey(const Key('write-way-2')).evaluate().isNotEmpty;
+  await turnWrite(tester, three ? 2 : 1);
+}
+
+/// 次の一手（か、「まだ決めていないこと」）を足すだけの面を、キーボードから開く。
 Future<void> openAdd(WidgetTester tester) async {
-  await tapShown(tester, find.byKey(const Key('new-memo')));
-  await tapShown(tester, find.byKey(const Key('new-action')));
+  final modifier = usesCommandKey
+      ? LogicalKeyboardKey.metaLeft
+      : LogicalKeyboardKey.controlLeft;
+  await tester.sendKeyDownEvent(modifier);
+  await tester.sendKeyEvent(LogicalKeyboardKey.keyT);
+  await tester.sendKeyUpEvent(modifier);
+  await tester.pumpAndSettle();
 }
 
 /// 「反映待ち」の画面を、反映の様子の表示から開く。表示は、広い画面では左の並びの下にいつも、狭い画面では示すことがあるときだけ右上に出る。

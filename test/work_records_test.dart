@@ -388,7 +388,7 @@ void main() {
     await tapShown(tester, find.byKey(const Key('project-drafts')));
     await settleRows(tester);
     await tapShown(tester, find.byKey(const Key('draft-use-$draftId')));
-    expect(find.text('下書きから入力を作る'), findsOneWidget);
+    expect(find.text('下書きを直して保存'), findsOneWidget);
     final field = tester.widget<TextField>(find.byKey(const Key('memo-text')));
     expect(field.controller!.text, contains('画面を追加'));
     await tester.tap(find.byKey(const Key('save-memo')));

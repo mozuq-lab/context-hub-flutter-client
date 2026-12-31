@@ -112,9 +112,12 @@ void main() {
     await tester.tap(find.byKey(const Key('new-memo')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('memo-text')), '雑な思いつきを保存');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('save-memo')));
     await tester.pumpAndSettle();
-    expect(find.text('この端末に保存しました'), findsOneWidget);
+    // 保存できたら面を閉じて、下の案内で知らせる。
+    expect(find.byKey(const Key('memo-text')), findsNothing);
+    expect(find.textContaining('保存しました。'), findsOneWidget);
     expect(access.writes, 1);
   });
   testWidgets('狭い画面でも下のタブから最近のメモを開ける', (tester) async {

@@ -97,15 +97,16 @@ void main() {
     await tester.tap(find.byKey(const Key('new-memo')));
     await settle(tester);
     await tester.enterText(find.byKey(const Key('memo-text')), '画面から書いたメモ');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('save-memo')));
     await settle(tester);
     expect(
       hub.files.values.where((raw) => raw.contains('画面から書いたメモ')),
       hasLength(1),
     );
+    // 保存できると、書く面は閉じている。
+    expect(find.byKey(const Key('memo-text')), findsNothing);
 
-    await tester.tap(find.text('閉じる'));
-    await settle(tester);
     await tester.tap(find.byKey(const Key('nav-look')));
     await settle(tester);
     await tester.tap(find.byKey(const Key('nav-settings')));

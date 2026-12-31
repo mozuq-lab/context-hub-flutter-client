@@ -1,329 +1,481 @@
 part of '../capture_dialog.dart';
 
-/// フォームの欄の組み立て（buildの骨組みから呼ぶ。下のボタンは閉じるボタンと並べて見比べられるようbuildに置く）。描き直しの範囲を変えないよう、Widgetのクラスにはせずメソッドで返す。
+/// 面の中身の組み立て。描き直しの範囲を変えないよう、Widgetのクラスにはせずメソッドで返す。
 extension _CaptureForm on _CaptureDialogState {
-  /// 戻した書きかけ・前のメモ（続き）・答える問いの案内。
-  List<Widget> _noticeFields(BuildContext context) => [
-    if (_restoredAt != null && result?.saved != true) ...[
-      const SizedBox(height: 12),
-      NoticeBox(
-        locked && text.text.isEmpty
-            ? '前回、保存結果を確かめられないまま閉じたメモです（${timeLabel(_restoredAt)}）。書いた内容は、この端末に残っていません。同じ内容を送り直さず、「同じ操作を確認」を押してください。'
-            : locked
-            ? '前回、保存結果を確かめられないまま閉じた書きかけです（${timeLabel(_restoredAt)}）。同じ内容を送り直さず、「同じ操作を確認」を押してください。'
-            : '前回の書きかけを戻しました（${timeLabel(_restoredAt)}）。',
-        key: const Key('draft-restored'),
+  String get _title => widget.answer != null
+      ? '問いに答える'
+      : widget.research != null
+      ? '調べた結果を資料として保存'
+      : widget.continues != null
+      ? '続きを書く'
+      : widget.about != null
+      ? 'この件のメモ'
+      : widget.refused != null
+      ? '書き直す'
+      : widget.draft != null
+      ? '下書きを直して保存'
+      : 'メモを書く';
+
+  Widget _body(BuildContext context) => _thinks
+      ? _thinking!.body(context)
+      : Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ..._subject(context),
+            if (way == WriteWay.think) ..._thinking!.above(context),
+            ..._notes(context),
+            const SizedBox(height: 4),
+            WriteField(
+              // 上の知らせが増えたり減ったりしても、書き方を替えても、書いているところを作り直さない。
+              key: const ValueKey('write-field'),
+              name: const Key('memo-text'),
+              controller: text,
+              focusNode: _textFocus,
+              hint: switch (way) {
+                WriteWay.memo =>
+                  widget.answer != null ? '1行からで構いません' : '思いついたことを、そのまま',
+                WriteWay.action => _action!.hint,
+                WriteWay.think => _thinking!.hint,
+              },
+              own: way != WriteWay.action,
+              small: _small,
+              readOnly: locked || _held,
+              // 上限は本体と同じくUTF-16の長さで数える（絵文字は2と数える）。
+              limit: _memoChars,
+            ),
+            ...switch (way) {
+              WriteWay.memo => _memoBelow(context),
+              WriteWay.action => [_action!.below(context)],
+              WriteWay.think => [_thinking!.below(context)],
+            },
+          ],
+        );
+
+  /// メモの、書く欄の下（文字数・タグの候補・選んだものの札・「ほか」・保存の結果）。
+  List<Widget> _memoBelow(BuildContext context) => [
+    WriteCount(text, max: _memoChars, over: '短くしてください。'),
+    _tagSuggestions(),
+    if (!_more) WriteTags(_chosen(context)),
+    if (_more && !locked)
+      KeepInView(
+        key: const Key('write-more-parts'),
+        child: _moreParts(context),
       ),
-      if (!locked) _newButton('書きかけを破棄して新しく書く'),
-    ],
-    if (!locked && _lostWords) ...[
-      const SizedBox(height: 12),
-      NoticeBox(_notKept, key: const Key('draft-not-kept')),
-    ],
-    if (!locked && widget.rewritten) ...[
-      const SizedBox(height: 12),
-      const NoticeBox(
+    KeepInView(
+      active: _told > 0,
+      turn: _told,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: _outcome(context),
+      ),
+    ),
+  ];
+
+  /// 本文の長さの上限（本体と同じ）。
+  static const _memoChars = 8000;
+
+  /// 何について書くか（続きのもとのメモ・項目・問い・調べた結果）。
+  List<Widget> _subject(BuildContext context) {
+    final look = HubLook.of(context);
+    String line(String text) => clip(text.replaceAll(RegExp(r'\s+'), ' '), 120);
+    return [
+      if (widget.continues case final previous?)
+        WriteQuote(
+          key: const Key('continues-previous'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('前のメモ', style: look.noteStyle),
+              Text(
+                line(
+                  widget.controller.repository
+                          ?.correctionChainOf(previous.id)
+                          ?.last
+                          .body ??
+                      previous.body,
+                ).trim(),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: previous.origin == 'user-note'
+                    ? look.ownStyle()
+                    : look.bodyStyle.copyWith(color: look.sub),
+              ),
+            ],
+          ),
+        ),
+      if (widget.about case final about?)
+        WriteQuote(
+          key: const Key('about-item'),
+          child: Text(
+            line(about.item.text),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: look.bodyStyle.copyWith(color: look.sub),
+          ),
+        ),
+      if (widget.answer case final answer?)
+        WriteQuote(
+          key: const Key('answer-question'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('今週の気づきの問い（AIの推定）', style: look.noteStyle),
+              Text(answer.question, style: look.rowStyle),
+            ],
+          ),
+        ),
+      if (widget.research case final research?)
+        WriteNote(
+          [
+            'AIが書いた下書き（未検証）です。出典を開いて確かめ、直してから保存してください。',
+            if (!_canReference)
+              'この本体は資料棚に対応していないため、普通のメモとして保存します。'
+            else if (!reference)
+              '「資料として保存」を外したので、普通のメモとして保存します。',
+            if (researchMemo(research).clipped) '長いので、出典の一覧を残して、下書きの後ろを切っています。',
+          ].join(),
+          key: const Key('research-seed'),
+        ),
+    ];
+  }
+
+  /// 本文の上に出す知らせ（戻した書きかけ、引き継げないもの）。
+  List<Widget> _notes(BuildContext context) {
+    final gap = _subjectShown ? 10.0 : 0.0, wrote = compactTime(_restoredAt);
+    return [
+      if (locked && _restoredAt != null)
+        WriteNote.boxed(
+          '前回、保存できたか確かめられないまま閉じた${text.text.isEmpty ? 'メモです（$wrote）。書いた内容は、この端末に残っていません。' : '書きかけです（$wrote）。'}'
+          '同じ内容を送り直さず、「同じ操作を確認」を押してください。',
+          key: const Key('draft-restored'),
+          late: true,
+          top: gap,
+        )
+      else if (_restoredAt != null || _leftLines)
+        _untilWritten(
+          WriteNote(
+            _leftLines ? '前に書いて、まだ足していない内容です。' : '書きかけの続きです（$wrote）。',
+            key: const Key('draft-restored'),
+            top: gap,
+            action: (
+              key: const Key('draft-discard'),
+              label: _seedText.isEmpty ? '消して書く' : 'はじめの文に戻す',
+              onPressed: busy ? null : _discard,
+            ),
+          ),
+        ),
+      if (!locked && _dropped != null)
+        _untilWritten(
+          WriteNote(
+            _seedText.isEmpty ? '書きかけを消しました。' : 'はじめの文に戻しました。',
+            top: gap,
+            action: (
+              key: const Key('draft-back'),
+              label: '書きかけに戻す',
+              onPressed: busy ? null : _undrop,
+            ),
+          ),
+        ),
+      if (!locked && _lostWords)
+        WriteNote(_notKept, key: const Key('draft-not-kept'), top: gap),
+      if (way == WriteWay.memo) ..._memoNotes(gap),
+    ];
+  }
+
+  /// メモにだけ関わる知らせ（書き直す前の依頼から引き継げないもの・選べない日付・戻せないファイル）。
+  List<Widget> _memoNotes(double gap) => [
+    if (!locked && widget.rewritten)
+      const WriteNote.boxed(
         'このメモは、もう書き直して送ってあります。添えていたファイルを選び直していなかったので、前の依頼が残っています。'
         '要らなければ「片付ける」で消せます。',
         key: Key('rewrite-sent'),
       ),
-    ],
-    if (!locked && _notCarried.isNotEmpty) ...[
-      const SizedBox(height: 12),
-      NoticeBox(
+    if (!locked && _notCarried.isNotEmpty)
+      WriteNote(
         '前の依頼の${_notCarried.join('・')}は、いまは引き継げません。このまま送ると、付けずに送ります。',
         key: const Key('rewrite-not-carried'),
+        top: gap,
       ),
-    ],
-    if (widget.continues case final previous?) ...[
-      const SizedBox(height: 12),
-      NoticeBox(
-        '前のメモの続きとして保存します。前のメモは変わりません。Mac miniのAI読み取りでは、前のメモを前提として読みます。\n前のメモ: ${clip(previous.title.replaceAll(RegExp(r'\s+'), ' '), 80)}',
-        key: const Key('continues-previous'),
-      ),
-    ],
-    if (widget.about case final about?) ...[
-      const SizedBox(height: 12),
-      NoticeBox(
-        '${about.item.section == 'next' ? '次の一手' : 'まだ決めていないこと'}「${clip(about.item.text.replaceAll(RegExp(r'\s+'), ' '), 120)}」についてのメモとして保存します。項目の状態は変わりません。'
-        'Mac miniのAI読み取りでは、この項目の話として読みます。',
-        key: const Key('about-item'),
-      ),
-    ],
-    if (widget.research != null) ...[
-      const SizedBox(height: 12),
-      NoticeBox(
-        [
-          '「調べてまとめる」でAIが書いた下書き（未検証）から作ります。出典を開いて確かめ、直してから保存してください。',
-          if (!_canReference)
-            'この本体は資料棚に対応していないため、普通のメモとして保存します。'
-          else if (reference)
-            '保存したメモは資料棚に載ります。'
-          else
-            '「資料として保存」を外したので、普通のメモとして保存します。',
-          if (researchMemo(widget.research!).clipped)
-            '\n下書きが$researchMemoMaxChars文字を超えるため、出典の一覧を残して下書きの後ろを切っています。',
-        ].join(''),
-        key: const Key('research-seed'),
-      ),
-    ],
-    if (widget.answer case final answer?) ...[
-      const SizedBox(height: 12),
-      Container(
-        key: const Key('answer-question'),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: HubLook.of(context).sel,
-          borderRadius: BorderRadius.circular(8),
+    if (!locked && happenedOn == null)
+      if (_lostDate case final day?)
+        WriteNote(
+          '${day == widget.refused?.happenedOn ? '前の依頼の日付' : '選んでいた日付'}（$day）は、いまは選べません（$_maxBackdateDays日前まで）。このまま送ると、今日のことになります。',
+          key: const Key('memo-happened-lost'),
+          top: gap,
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('今週の気づきの問い（AIの推定・未検証）', style: noteStyle(context)),
-            const SizedBox(height: 4),
-            Text(answer.question, style: const TextStyle(height: 1.6)),
-          ],
+    if (!locked && attachment == null && _canAttach)
+      if (_lostAttachment case final name?)
+        WriteNote(
+          name == widget.refused?.fileName
+              ? '前の依頼に添えたファイル（$name）は、引き継げません。添える場合は、元のファイルを選び直してください。選び直さずに送ると、前の依頼は、片付けずに残します。'
+              : '選んでいたファイル（$name）は、戻せません。添える場合は、選び直してください。',
+          key: const Key('capture-attachment-lost'),
+          top: gap,
+          action: (
+            key: const Key('capture-attach-again'),
+            label: '選び直す',
+            onPressed: busy ? null : _pickAttachment,
+          ),
         ),
-      ),
-      fieldNote(
-        context,
-        '答えはふつうのメモとして保存し、この問いへの答えだと分かるように記録します。次の週の読み直しで使われます。',
-        top: 8,
-      ),
-    ],
   ];
 
-  /// 書きかけから離れて、新しいメモを書き始めるボタン。
-  Widget _newButton(String label) => Align(
-    alignment: Alignment.centerLeft,
-    child: TextButton(
-      key: const Key('draft-discard'),
-      onPressed: busy ? null : _discard,
-      child: Text(label),
-    ),
+  bool get _subjectShown =>
+      widget.continues != null ||
+      widget.about != null ||
+      widget.answer != null ||
+      widget.research != null;
+
+  /// 書き始めたら引っ込める知らせ。
+  Widget _untilWritten(Widget note) => ListenableBuilder(
+    listenable: text,
+    builder: (context, _) =>
+        text.text == _asLeft ? note : const SizedBox.shrink(),
   );
 
-  /// 種類とひな形、本文、関係ありそうな記録、プロジェクト、出来事の日付、資料の欄。
-  List<Widget> _bodyFields(BuildContext context) => [
-    const SizedBox(height: 16),
-    // 種類は、本文の上に2つの切り替えで並べる（ほとんどはメモのまま）。ひな形は、収まれば同じ行の右に、狭い画面では次の行に置く。
-    if (widget.answer == null && widget.research == null)
-      Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 8,
-          children: [
-            // 項目についてのメモは、種類をメモに固定する。
-            if (widget.about == null) _kindChooser(context),
-            if (!locked) _templateMenu(context),
-          ],
-        ),
-      ),
-    // 下書きから作る入力では、下の案内が同じことを伝えるので出さない。
-    if (widget.answer == null && widget.draft == null && kind == 'work-summary')
-      Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: fieldNote(
-          context,
-          'AIが書いた作業の報告を貼るときの種類です。AIの報告（未検証）として読み取り、プロジェクトの現在地・次の一手の材料にします。',
-          key: const Key('memo-kind-note'),
-          top: 0,
-        ),
-      ),
-    TextField(
-      key: const Key('memo-text'),
-      controller: text,
-      focusNode: _textFocus,
-      // Macではキーボードで開いたまま書けるよう、本文へ移る。
-      autofocus: usesCommandKey,
-      readOnly: locked,
-      minLines: 5,
-      maxLines: 10,
-      // 上限は本体と同じくUTF-16の長さで数える（絵文字は2と数える）。
-      inputFormatters: [Utf16LengthLimit(8000)],
-      buildCounter: utf16Counter(text, 8000),
-      decoration: InputDecoration(
-        hintText: widget.answer != null ? '1行からで構いません' : '断片的なメモ、疑問、あとで考えたいこと…',
-        alignLabelWithHint: true,
-      ),
-    ),
-    _tagSuggestions(),
-    _splitButton(),
-    if (_related.isNotEmpty && _showRelated && !locked) _relatedBox(),
-    fieldGap,
-    DropdownButtonFormField<String>(
-      key: ValueKey('memo-project-$_formGeneration'),
-      initialValue: project ?? '',
-      isExpanded: true,
-      style: fieldTextStyle(context),
-      decoration: const InputDecoration(labelText: 'プロジェクト（任意）'),
-      items: [
+  /// 下の帯の、プロジェクトの欄と「ほか」。
+  List<WriteTool> _tools(BuildContext context) => switch (way) {
+    WriteWay.action => _action!.tools(context),
+    WriteWay.think => _thinking!.tools(context),
+    WriteWay.memo => [
+      (width: null, build: _projectSelect),
+      if (!locked)
+        moreTool(context, open: _more, onPressed: busy ? null : _toggleMore),
+    ],
+  };
+
+  Widget _projectSelect(bool expand) {
+    final repo = widget.controller.repository;
+    return HubSelect<String>(
+      key: const Key('memo-project'),
+      label: 'プロジェクト',
+      icon: HubIcons.project,
+      expand: expand,
+      value: project ?? '',
+      options: [
         // 続きでは、指定しなければ本体が前のメモのプロジェクトを引き継ぐので、そのとおりに示す。
-        DropdownMenuItem(
+        (
           value: '',
-          child: Text(
-            widget.about != null
-                ? 'プロジェクト未定'
-                : _inheritedTitle == null
-                ? '指定しない'
-                : '前のメモと同じ（$_inheritedTitle）',
-          ),
+          label: widget.about != null
+              ? 'プロジェクト未定'
+              : _inheritedTitle == null
+              ? 'AIが選ぶ'
+              : '前のメモと同じ（$_inheritedTitle）',
+          key: null,
         ),
         // 統合済みのプロジェクトは選ばせない（統合先を選ぶ）。
-        for (final p
-            in (widget.controller.repository?.projects.values ??
-                    const <HubProject>[])
-                .where((p) => !p.merged || p.id == project))
-          DropdownMenuItem(
-            value: p.id,
-            child: Text(p.title, overflow: TextOverflow.ellipsis),
-          ),
+        for (final p in repo?.projects.values ?? const <HubProject>[])
+          if (!p.merged || p.id == project)
+            (value: p.id, label: p.title, key: null),
       ],
       // 下書きは同じプロジェクトの入力でだけ使用済みになるため、項目についてのメモは項目の置き場に保存するため、プロジェクトを固定する。
-      onChanged: locked || widget.draft != null || widget.about != null
+      onChanged: locked || busy || widget.draft != null || widget.about != null
           ? null
-          : (v) {
-              _update(() => project = v == '' ? null : v);
-              _schedulePersist();
-              _scheduleRelated();
-            },
-    ),
-    if (_canBackdate) ...[fieldGap, _happenedChooser(context)],
-    if (_canReference) ...[
-      const SizedBox(height: 12),
-      _referenceChooser(context),
-    ],
-    if (widget.draft != null && kind == 'work-summary')
-      const Padding(
-        padding: EdgeInsets.only(top: 12),
-        child: NoticeBox(
-          'AIの作業の記録として保存すると、プロジェクトの現在地・次の一手はこの本文から作られます。次の一手を書き足してください。',
-        ),
-      ),
-    fieldNote(
-      context,
-      '保存すると、同期の後にMac miniが受け取り、AIが読み取ります。進み具合は「反映待ち」で見られます。',
-      top: 16,
-    ),
-  ];
+          : (id) => _setProject(id.isEmpty ? null : id),
+    );
+  }
 
-  /// この端末だけの設定（書きかけを残す・関係ありそうな記録を出す）。
-  List<Widget> _deviceFields(BuildContext context) => [
-    // この端末だけの設定は、メモの中身の欄と見出しで分けて、控えめにまとめる。
-    if (_draftKey != null || widget.answer == null) ...[
-      fieldGap,
-      fieldLabel(context, 'この端末の設定'),
-    ],
-    if (_draftKey != null)
-      CheckboxListTile(
-        key: const Key('keep-drafts'),
-        contentPadding: EdgeInsets.zero,
-        visualDensity: formTileDensity,
-        horizontalTitleGap: formTileGap,
-        controlAffinity: ListTileControlAffinity.leading,
-        value: _keepDrafts,
-        onChanged: (v) => _setKeepDrafts(v ?? true),
-        title: Text('書きかけをこの端末に残す', style: formTileTitle(context)),
-        subtitle: const Text(
-          'フォームを閉じたりアプリが終了したりしても、次に開いたときに続きから書けます。保存が確かめられたら消します。Vaultには書きません。',
-        ),
-      ),
-    if (widget.answer == null)
-      CheckboxListTile(
-        key: const Key('show-related'),
-        contentPadding: EdgeInsets.zero,
-        visualDensity: formTileDensity,
-        horizontalTitleGap: formTileGap,
-        controlAffinity: ListTileControlAffinity.leading,
-        value: _showRelated,
-        onChanged: (v) => _setShowRelated(v ?? true),
-        title: Text('書いている途中に、関係ありそうな過去の記録を出す', style: formTileTitle(context)),
-        subtitle: const Text('この端末に読み込んだ記録だけを比べます。ネットワークにもAIにも送りません。'),
-      ),
-  ];
+  void _setProject(String? id) {
+    _update(() => project = id);
+    _schedulePersist();
+    _scheduleRelated();
+    // Macでは、選んだ欄に止まったままになるので、書く欄へ戻す。
+    if (onDesktop) _textFocus.requestFocus();
+  }
 
-  /// 保存の結果・誤り・次に話すことがある人・操作ID。
-  List<Widget> _resultFields(BuildContext context) => [
-    if (_info != null)
-      Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: NoticeBox(_info!, key: const Key('memo-split-info')),
-      ),
-    if (error != null)
-      Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: NoticeBox(error!, error: true),
-      ),
-    if (result != null)
-      Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: NoticeBox(
-          !result!.saved
-              ? '${uncertainSaveText(result!, kept: text.text.isNotEmpty)}${_rest == null ? '' : ' まだ保存していない残りの話は、確認した後に入力欄へ戻します。${_keepDrafts ? '' : '書きかけを残さない設定なので、フォームを閉じると残りの話は失われます。'}'}'
-              : _splitSaved > 1
-              ? '$_splitSaved件のメモに分けて、この端末に保存しました'
-              : 'この端末に保存しました',
-        ),
-      ),
-    if (result?.saved != true && locked && !busy && _rest != null)
-      Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton(
-          key: const Key('memo-split-resume'),
-          onPressed: () => _resumeRest(saved: false),
-          child: const Text('残りの話を入力欄に戻す'),
-        ),
-      ),
-    if (result != null && !result!.saved && result!.missing)
-      DiscardUnsavedButton(
-        onPressed: busy ? null : discardUnsaved,
-        kept: text.text.isNotEmpty,
-      ),
-    // 保存結果が不明なまま閉じた書きかけは、同じ操作を確かめてからでないと閉じられない。
-    // 先に閉じると新しい操作IDで同じ内容を送り直しやすくなるため。
-    // 話ごとに分けて送る途中の残りの話があるときは、捨てずに入力欄へ戻す（上の「残りの話を入力欄に戻す」）。
-    // 受け付けられなかったメモの書き直しは、離れても前の文から始まり、同じメモをもう1件送れてしまうので、離れさせない（届いていないと
-    // 確かめられたら、上の「破棄」で進める）。
-    if (locked &&
-        result?.saved != true &&
-        _restoredAt != null &&
-        _confirmedOnce &&
-        _rest == null &&
-        widget.refused == null)
-      _newButton('書きかけを閉じて新しく書く'),
-    // メモに出てきた人と「次に話すこと」があれば、会う前・会った後に見返せるよう知らせる。
-    if (result?.saved == true)
-      for (final (:person, :count) in _agendaPeople)
-        Padding(
-          key: Key('capture-agenda-${person.id}'),
-          padding: const EdgeInsets.only(top: 8),
-          child: Row(
-            children: [
-              const Icon(Icons.forum_outlined, size: 18),
-              const SizedBox(width: 8),
-              Expanded(child: Text('${person.name}と次に話すことが$count件あります')),
-              if (widget.onNavigate case final go?)
-                TextButton(
-                  key: Key('capture-agenda-open-${person.id}'),
-                  onPressed: () {
-                    Navigator.pop(context);
-                    go('person:${person.id}');
-                  },
-                  child: const Text('見る'),
-                ),
+  void _toggleMore() {
+    // 指で押す端末では、開いたところがキーボードに隠れないよう、先に下げる。
+    if (!_more && !onDesktop) _textFocus.unfocus();
+    _update(() => _more = !_more);
+  }
+
+  /// 保存の結果・直してほしいことと、続けてできる操作。
+  List<Widget> _outcome(BuildContext context) {
+    final look = HubLook.of(context), unsure = result;
+    return [
+      if (_info case final info?)
+        WriteNote.boxed(info, key: const Key('memo-split-info')),
+      if (error case final error?)
+        WriteNote.boxed(error, key: const Key('memo-error'), late: true),
+      if (unsure != null && !unsure.saved)
+        WriteNote.boxed(
+          [
+            uncertainSaveText(unsure, kept: text.text.isNotEmpty),
+            if (_rest != null) ...[
+              'まだ保存していない残りの話は、確認した後に、書く欄へ戻します。',
+              if (!_keepDrafts) '書きかけを残さない設定なので、閉じると残りの話は失われます。',
             ],
-          ),
+          ].join(),
+          key: const Key('memo-unsure'),
+          late: true,
         ),
-    if (locked)
-      Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: SelectableText(
-          '操作ID: $operation',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
+      Wrap(
+        spacing: 18,
+        children: [
+          if (locked && !busy && !_finished && _rest != null)
+            HubLink(
+              '残りの話を、書く欄に戻す',
+              key: const Key('memo-split-resume'),
+              onPressed: () => _resumeRest(saved: false),
+            ),
+          if (unsure != null && !unsure.saved && unsure.missing)
+            HubLink(
+              text.text.isEmpty ? 'この操作を破棄する' : 'この操作を破棄する（書いた内容は残ります）',
+              key: const Key('discard-unsaved'),
+              onPressed: busy ? null : discardUnsaved,
+            ),
+          // 保存結果が不明なまま閉じた書きかけは、同じ操作を確かめてからでないと離れられない。先に離れると、新しい操作IDで同じ内容を
+          // 送り直しやすくなるため。話ごとに分けて送る途中の残りの話があるときは、捨てずに書く欄へ戻す。
+          // 受け付けられなかったメモの書き直しは、離れても前の文から始まり、同じメモをもう1件送れてしまうので、離れさせない（届いていないと
+          // 確かめられたら、上の「破棄」で進める）。
+          if (locked &&
+              !_finished &&
+              _restoredAt != null &&
+              _confirmedOnce &&
+              _rest == null &&
+              widget.refused == null)
+            HubLink(
+              'この書きかけから離れて、新しく書く',
+              key: const Key('draft-leave'),
+              onPressed: busy ? null : _discard,
+            ),
+        ],
       ),
-  ];
+      if (locked && !_finished)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: SelectableText('操作ID: $operation', style: look.noteStyle),
+        ),
+    ];
+  }
+
+  /// 閉じる。書いたことは、書きかけに残る。残さない設定のときは、消してよいかを先に聞く。
+  Future<void> _close() async {
+    if (_held || _asking) return;
+    if (_thinks) return _leaveThinking();
+    // 初めに入れてあった文のままなら、書いたことにしない。
+    final wrote = text.text.trim().isNotEmpty && text.text != _seedText,
+        kept = _draftKey != null && _keepDrafts;
+    if (!kept && (locked ? _rest != null : wrote)) {
+      _asking = true;
+      final lose = await askToLoseWriting(context);
+      _asking = false;
+      if (!lose || !mounted) return;
+    } else {
+      _persistNow();
+    }
+    leaveWriting(
+      context,
+      // 途中まで足してあれば、そのことを知らせる（取り消しも、そこからできる）。
+      _action?.stopped(
+            widget.controller,
+            _linesBack,
+            kept: kept && wrote && way == WriteWay.action,
+          ) ??
+          (kept && wrote && !locked ? writingKept : null),
+    );
+  }
+
+  /// 問答の途中で閉じる。問答は、別に端末へ残っている。前の問答を続けていて、書く欄に別の文があれば、それも書きかけに残す。
+  void _leaveThinking() {
+    final key = _draftKey, form = _thinking!;
+    if (!_keepDrafts &&
+        key != null &&
+        !form.taken &&
+        text.text.trim().isNotEmpty) {
+      widget.controller.keepWritten(_vault, writingName(key), _writing());
+    }
+    _persistNow();
+    leaveWriting(context, form.left());
+  }
+
+  /// 残らず送れたので、書きかけを消す（この後は、残し直さない）。
+  Future<void> _clear() async {
+    _finished = true;
+    _debounce?.cancel();
+    if (_draftKey case final key?) await _drafts.remove(key);
+  }
+
+  /// 残らず保存できた。書きかけを消して閉じ、下の画面で知らせる。
+  Future<void> _finish() async {
+    await _clear();
+    if (mounted) leaveWriting(context, _savedEnd());
+  }
+
+  /// 保存できたときの結果と案内。取り消した文は、書きかけに戻す。メモに出てきた人と「次に話すこと」があれば、会う前・会った後に
+  /// 見返せるように添える。
+  WriteEnd _savedEnd() {
+    final c = widget.controller,
+        vault = _vault,
+        key = _draftKey,
+        memo = c.draftKey(),
+        refused = widget.refused?.requestId,
+        go = widget.onNavigate,
+        sent = [..._sent],
+        many = sent.length > 1,
+        people =
+            c.repository?.agendaPeopleIn(
+              [for (final s in sent) s.draft.text].join('\n'),
+            ) ??
+            const <({HubPerson person, int count})>[],
+        talk = switch (people) {
+          [] => '',
+          [final one] => '${one.person.name}と次に話すことが、${one.count}件あります。',
+          _ =>
+            '${people.take(3).map((p) => p.person.name).join('・')}${people.length > 3 ? 'など${people.length}人' : ''}と、次に話すことがあります。',
+        },
+        see = people.isEmpty || go == null
+            ? null
+            : (
+                label: '見る',
+                onPressed: () => go(
+                  people.length == 1
+                      ? 'person:${people.first.person.id}'
+                      : 'people',
+                ),
+              );
+    Future<String> back(Iterable<WritingDraft> drafts) {
+      // 書き直しは、前の依頼がもう片付いていると、「書き直す」を開けない。「書く」に戻す。
+      final gone =
+          refused != null &&
+          (c.location?.identity != vault ||
+              c.repository?.intake.any((s) => s.id == refused) != true);
+      return putBackWriting(
+        c,
+        vault: vault,
+        key: gone ? memo : key,
+        draft: drafts.first.withText(
+          [for (final d in drafts) d.text].join('\n\n'),
+        ),
+        place: gone ? '書く' : null,
+      );
+    }
+
+    // 書いた内容がこの端末に残っていなかったとき（前回の保存を確かめただけのとき）は、戻す文がない。
+    final undone = many || sent.first.draft.text.isEmpty
+        ? null
+        : () => back([sent.first.draft]);
+    return WriteEnd(
+      saved: sent.last.result,
+      undone: undone,
+      tell: (at) => requestNotice(
+        at,
+        c,
+        sent.first.result,
+        '${many
+            ? '${sent.length}件のメモに分けて保存しました。'
+            : refused != null
+            ? '書き直したメモを保存しました。'
+            : '保存しました。'}次の反映で、AIが読みます。$talk',
+        also: [for (final s in sent.skip(1)) s.result],
+        more: see,
+        undone: undone,
+        undoneMany: many
+            ? (gone) => back([
+                for (final s in sent)
+                  if (gone.contains(s.result.requestId)) s.draft,
+              ])
+            : null,
+      ),
+    );
+  }
 }

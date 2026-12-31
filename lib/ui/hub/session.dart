@@ -361,10 +361,11 @@ class ConfirmSession {
 /// [undone]は取り消せた後に行うこと（書いた文を戻すなど）。
 typedef AnswerSent = ({String? said, Undone? undone});
 
-/// メモを書く画面で答えたとき、送る操作が返すもの。[memo]は、書いたメモを保存した結果（保存せずに閉じたらnull）。
+/// メモを書く画面で答えたとき、送る操作が返すもの。[memo]は、書いたメモを保存した結果（保存せずに閉じたらnull）、
+/// [undone]は、それを取り消せた後に行うこと（書いた文を戻す）。
 ///
 /// 書いている間に開いた記録で、「また読む日」などの別の依頼も保存できる。答えとして残し、取り消せるのは、このメモだけにする。
-typedef MemoSent = ({CaptureResult? memo});
+typedef MemoSent = ({CaptureResult? memo, Undone? undone});
 
 /// 「今回の答え」の1件。[requests]は送った依頼のID（取り消せるかは、いまの反映の様子から引く）。
 class ConfirmAnswer {

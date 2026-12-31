@@ -12,6 +12,7 @@ import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'fixtures.dart';
 import 'nav_helpers.dart';
+import 'next_access.dart' show noticeText;
 import 'widget_test.dart' show MemoryUIAccess;
 
 /// Inputへの書き込みを止めておけるアクセス。
@@ -83,15 +84,15 @@ Future<HubController> openSample(
   return c;
 }
 
-Future<void> openForm(WidgetTester tester) async {
-  await tester.tap(find.byKey(const Key('new-memo')));
-  await tester.pumpAndSettle();
-}
+Future<void> openForm(WidgetTester tester) => openWrite(tester);
 
-Future<void> closeForm(WidgetTester tester) async {
-  await tester.tap(find.text('フォームを閉じる'));
-  await tester.pumpAndSettle();
-}
+Future<void> closeForm(WidgetTester tester) => closeWrite(tester);
+
+/// 書く欄の文。
+String typed(WidgetTester tester) => tester
+    .widget<TextField>(find.byKey(const Key('memo-text')))
+    .controller!
+    .text;
 
 void main() {
   group('DraftStore', () {
@@ -369,21 +370,13 @@ void main() {
     expect(find.text('書きかけの思いつき'), findsOneWidget);
     await tester.tap(find.byKey(const Key('save-memo')));
     await tester.pumpAndSettle();
-    expect(find.text('この端末に保存しました'), findsOneWidget);
+    expect(noticeText(tester), startsWith('保存しました。'));
     expect(access.writes, 1);
     expect(access.states[DraftStore.fileName], isNot(contains('書きかけの思いつき')));
-    await tester.tap(find.text('閉じる'));
-    await tester.pumpAndSettle();
 
     await openForm(tester);
     expect(find.byKey(const Key('draft-restored')), findsNothing);
-    expect(
-      tester
-          .widget<TextField>(find.byKey(const Key('memo-text')))
-          .controller!
-          .text,
-      isEmpty,
-    );
+    expect(typed(tester), isEmpty);
   });
 
   testWidgets('「いつのこと」で昨日を選ぶと、書きかけに残し、出来事の日付を付けて保存する', (tester) async {
@@ -391,12 +384,16 @@ void main() {
     await openSample(tester, access);
     await openForm(tester);
     final yesterday = addScheduleDays(hubToday(), -1);
+    await openWriteMore(tester);
     expect(find.byKey(const Key('memo-happened')), findsOneWidget);
     await tester.tap(find.byKey(Key('memo-happened-$yesterday')));
     await tester.enterText(find.byKey(const Key('memo-text')), '昨日の打ち合わせ');
     await tester.pump(const Duration(seconds: 1));
     await closeForm(tester);
     await openForm(tester);
+    // 選んだ日は、「ほか」を開かなくても札で分かる。
+    expect(find.byKey(const Key('write-tag-happened')), findsOneWidget);
+    await openWriteMore(tester);
     expect(
       tester
           .widget<ChoiceChip>(find.byKey(Key('memo-happened-$yesterday')))
@@ -407,10 +404,10 @@ void main() {
     await tester.pumpAndSettle();
     final meta = parseMarkdown(access.requests.values.single).meta;
     expect(meta['happened_on'], yesterday);
-    await tester.tap(find.text('閉じる'));
-    await tester.pumpAndSettle();
     // 次に開いたときは「今日」に戻る。
     await openForm(tester);
+    expect(find.byKey(const Key('write-tag-happened')), findsNothing);
+    await openWriteMore(tester);
     expect(
       tester
           .widget<ChoiceChip>(find.byKey(const Key('memo-happened-today')))
@@ -438,6 +435,7 @@ void main() {
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
     await openForm(tester);
+    await openWriteMore(tester);
     await tester.tap(
       find.byKey(Key('memo-happened-${addScheduleDays(hubToday(), -1)}')),
     );
@@ -459,15 +457,10 @@ void main() {
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
     await openForm(tester);
-    expect(
-      tester
-          .widget<ChoiceChip>(find.byKey(const Key('memo-happened-today')))
-          .selected,
-      isFalse,
-    );
+    expect(find.byKey(const Key('write-tag-happened')), findsOneWidget);
     await tester.tap(find.byKey(const Key('save-memo')));
     await tester.pumpAndSettle();
-    expect(find.text('この端末に保存しました'), findsOneWidget);
+    expect(noticeText(tester), startsWith('保存しました。'));
     final meta = parseMarkdown(access.requests.values.single).meta;
     expect(meta['happened_on'], old);
   });
@@ -485,6 +478,7 @@ void main() {
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
     await openForm(tester);
+    await openWriteMore(tester);
     expect(find.byKey(const Key('memo-happened')), findsNothing);
   });
 
@@ -500,7 +494,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('破棄すると書きかけを消して空のフォームにする', (tester) async {
+  testWidgets('書きかけは消して書き始められ、書き始めるまでは戻せる', (tester) async {
     final access = MemoryUIAccess();
     await openSample(tester, access);
     await openForm(tester);
@@ -508,16 +502,18 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await closeForm(tester);
     await openForm(tester);
-    await tester.tap(find.byKey(const Key('draft-discard')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('draft-discard')));
     expect(find.byKey(const Key('draft-restored')), findsNothing);
-    expect(
-      tester
-          .widget<TextField>(find.byKey(const Key('memo-text')))
-          .controller!
-          .text,
-      isEmpty,
-    );
+    expect(typed(tester), isEmpty);
+    expect(access.states[DraftStore.fileName], isNot(contains('要らないメモ')));
+    // 押し間違いなら、書き始める前に戻せる。
+    await tapShown(tester, find.byKey(const Key('draft-back')));
+    expect(typed(tester), '要らないメモ');
+    expect(access.states[DraftStore.fileName], contains('要らないメモ'));
+    await tapShown(tester, find.byKey(const Key('draft-discard')));
+    await tester.enterText(find.byKey(const Key('memo-text')), '別のメモ');
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byKey(const Key('draft-back')), findsNothing);
     expect(access.states[DraftStore.fileName], isNot(contains('要らないメモ')));
   });
 
@@ -526,6 +522,7 @@ void main() {
     await openSample(tester, access);
     await openForm(tester);
     await tester.enterText(find.byKey(const Key('memo-text')), '結果不明のメモ');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('save-memo')));
     await tester.pumpAndSettle();
     expect(
@@ -541,7 +538,7 @@ void main() {
     expect(find.byKey(const Key('confirm-same')), findsOneWidget);
     await tester.tap(find.byKey(const Key('confirm-same')));
     await tester.pumpAndSettle();
-    expect(find.text('この端末に保存しました'), findsOneWidget);
+    expect(noticeText(tester), startsWith('保存しました。'));
     expect(access.writes, 1);
     expect(access.states[DraftStore.fileName], isNot(contains('結果不明のメモ')));
   });
@@ -551,6 +548,7 @@ void main() {
     await openSample(tester, access);
     await openForm(tester);
     await tester.enterText(find.byKey(const Key('memo-text')), '保存中のメモ');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('save-memo')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
@@ -560,15 +558,17 @@ void main() {
     expect(stored['o'], isA<String>());
     access.gate!.complete();
     await tester.pumpAndSettle();
-    expect(find.text('この端末に保存しました'), findsOneWidget);
+    expect(noticeText(tester), startsWith('保存しました。'));
   });
 
   testWidgets('書きかけを残さない設定でも、保存を始める前に操作IDだけを残す', (tester) async {
     final access = BlockingAccess()..gate = Completer<void>();
     await openSample(tester, access);
     await openForm(tester);
+    await openWriteMore(tester);
     await tapShown(tester, find.byKey(const Key('keep-drafts')));
     await tester.enterText(find.byKey(const Key('memo-text')), '残さないメモ');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('save-memo')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
@@ -580,7 +580,7 @@ void main() {
     expect(stored['t'], isEmpty);
     access.gate!.complete();
     await tester.pumpAndSettle();
-    expect(find.text('この端末に保存しました'), findsOneWidget);
+    expect(noticeText(tester), startsWith('保存しました。'));
     // 保存を確かめたら操作IDも消す。
     expect(
       ((jsonDecode(access.states[DraftStore.fileName]!) as Map)['drafts']
@@ -595,6 +595,7 @@ void main() {
     await openSample(tester, access);
     await openForm(tester);
     await tester.enterText(find.byKey(const Key('memo-text')), 'まだ不明なメモ');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('save-memo')));
     await tester.pumpAndSettle();
     await closeForm(tester);
@@ -602,12 +603,14 @@ void main() {
     await openForm(tester);
     expect(find.byKey(const Key('draft-restored')), findsOneWidget);
     expect(find.byKey(const Key('draft-discard')), findsNothing);
+    expect(find.byKey(const Key('draft-leave')), findsNothing);
+    // 確かめ終わるまでは、ほかの書き方へも移れない。
+    expect(find.byKey(const Key('write-ways')), findsNothing);
     await tester.tap(find.byKey(const Key('confirm-same')));
     await tester.pumpAndSettle();
-    // 確認しても結果が分からないときは、書きかけを閉じて新しく書ける。
-    expect(find.byKey(const Key('draft-discard')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('draft-discard')));
-    await tester.pumpAndSettle();
+    // 確認しても結果が分からないときは、書きかけから離れて新しく書ける。
+    await tapShown(tester, find.byKey(const Key('draft-leave')));
+    expect(find.byKey(const Key('write-ways')), findsOneWidget);
     expect(find.byKey(const Key('save-memo')), findsOneWidget);
     expect(access.writes, 1);
   });
@@ -617,6 +620,7 @@ void main() {
     final c = await openSample(tester, access);
     await openForm(tester);
     await tester.enterText(find.byKey(const Key('memo-text')), '後で確認されたメモ');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('save-memo')));
     await tester.pumpAndSettle();
     await closeForm(tester);
@@ -637,6 +641,7 @@ void main() {
     final c = await openSample(tester, access);
     await openForm(tester);
     await tester.enterText(find.byKey(const Key('memo-text')), '届かなかったメモ');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('save-memo')));
     await tester.pumpAndSettle();
     // 依頼のファイルがないと確かめられたときは、確認を繰り返させず、破棄できることを伝える。
@@ -679,7 +684,7 @@ void main() {
     expect(find.byKey(const Key('confirm-same')), findsNothing);
     await tester.tap(find.byKey(const Key('save-memo')));
     await tester.pumpAndSettle();
-    expect(find.text('この端末に保存しました'), findsOneWidget);
+    expect(noticeText(tester), startsWith('保存しました。'));
     expect(access.requests.keys.single, isNot(waiting.requestId));
     expect(
       parseMarkdown(access.requests.values.single).body.trim(),
@@ -692,9 +697,10 @@ void main() {
     final access = FailingWriteAccess()..fail = true;
     final c = await openSample(tester, access);
     await openForm(tester);
-    await tester.tap(find.byKey(const Key('keep-drafts')));
-    await tester.pumpAndSettle();
+    await openWriteMore(tester);
+    await tapShown(tester, find.byKey(const Key('keep-drafts')));
     await tester.enterText(find.byKey(const Key('memo-text')), '残さない設定のメモ');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('save-memo')));
     await tester.pumpAndSettle();
     final waiting = c.pending.single;
@@ -716,7 +722,7 @@ void main() {
     access.fail = false;
     await tester.tap(find.byKey(const Key('save-memo')));
     await tester.pumpAndSettle();
-    expect(find.text('この端末に保存しました'), findsOneWidget);
+    expect(noticeText(tester), startsWith('保存しました。'));
     expect(access.requests.keys.single, isNot(waiting.requestId));
     expect(
       parseMarkdown(access.requests.values.single).body.trim(),
@@ -729,6 +735,7 @@ void main() {
     final c = await openSample(tester, access);
     await openForm(tester);
     await tester.enterText(find.byKey(const Key('memo-text')), '別の画面で破棄したメモ');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('save-memo')));
     await tester.pumpAndSettle();
     final waiting = c.pending.single;
@@ -750,6 +757,7 @@ void main() {
     final c = await openSample(tester, access);
     await openForm(tester);
     await tester.enterText(find.byKey(const Key('memo-text')), '古い操作のメモ');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('save-memo')));
     await tester.pumpAndSettle();
     await closeForm(tester);
@@ -937,6 +945,7 @@ void main() {
     final c = await openSample(tester, access);
     await openForm(tester);
     await tester.enterText(find.byKey(const Key('memo-text')), '結果不明のメモ');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('save-memo')));
     await tester.pumpAndSettle();
     await closeForm(tester);

@@ -1,11 +1,15 @@
 part of '../capture_dialog.dart';
 
-/// 書いている途中に出す、関係ありそうな過去の記録（端末内の記録だけで探す）。
+/// 書いている途中に出す、関係ありそうな前のメモ（端末内の記録だけで探す）。
 extension _CaptureRelated on _CaptureDialogState {
   Future<void> _findRelated() async {
     if (!mounted) return;
     final repo = widget.controller.repository;
-    if (!_showRelated || locked || widget.answer != null || repo == null) {
+    if (!_showRelated ||
+        locked ||
+        way != WriteWay.memo ||
+        widget.answer != null ||
+        repo == null) {
       if (_related.isNotEmpty) _update(() => _related = const []);
       return;
     }
@@ -20,12 +24,16 @@ extension _CaptureRelated on _CaptureDialogState {
     if (!mounted || widget.controller.repository != repo || !_showRelated) {
       return;
     }
-    final next = relatedRecords(
-      repo,
-      text.text,
-      index: index,
-      project: project,
-    );
+    final next = [
+      for (final hit in relatedRecords(
+        repo,
+        text.text,
+        index: index,
+        project: project,
+      ))
+        // 続きを書いているときの、前のメモは上に出ている。
+        if (hit.root.id != widget.continues?.id) hit,
+    ];
     // 読み直しで点や本文が変わることがあるので、毎回置き換える。
     if (next.isNotEmpty || _related.isNotEmpty) {
       _update(() => _related = next);
@@ -45,122 +53,120 @@ extension _CaptureRelated on _CaptureDialogState {
     }
   }
 
-  /// 関係ありそうな記録の一覧。開く・文脈かごに入れる・同じプロジェクトで保存するを選べる。
-  Widget _relatedBox() {
-    final repo = widget.controller.repository,
-        scheme = Theme.of(context).colorScheme;
-    if (repo == null) return const SizedBox.shrink();
-    return Container(
+  /// 関係ありそうなメモ。押すと一覧を開く。行を押すと、記録を上に重ねて開く。
+  Widget? _relatedFold(BuildContext context) {
+    final repo = widget.controller.repository;
+    if (_related.isEmpty ||
+        !_showRelated ||
+        locked ||
+        way != WriteWay.memo ||
+        repo == null) {
+      return null;
+    }
+    return HubFold(
+      '関係ありそうなメモ',
       key: const Key('related-records'),
-      margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.fromLTRB(14, 12, 6, 8),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        border: Border.all(color: scheme.outlineVariant),
-        borderRadius: BorderRadius.circular(hubRadiusSmall),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '前に書いた、関係ありそうなメモ',
-            style: Theme.of(context).textTheme.labelLarge,
-          ),
-          fieldNote(
-            context,
-            '同じことを書いていないか、続きの話ではないかを確かめられます。この端末に読み込んだ記録だけを、文字の重なりで探しています。',
-            top: 2,
-          ),
-          // 行ごとの「…で保存する」が次の行に付いて見えないよう、線で区切る。
-          for (final (i, hit) in _related.indexed) ...[
-            if (i > 0) const Divider(height: 17),
-            _relatedRow(repo, hit),
-          ],
-        ],
-      ),
+      tapKey: const Key('related-fold'),
+      quiet: true,
+      note: '${_related.length}件',
+      open: _relatedOpen,
+      onChanged: (open) => _update(() => _relatedOpen = open),
+      children: [for (final hit in _related) _relatedRow(context, repo, hit)],
     );
   }
 
-  Widget _relatedRow(HubRepository repo, RelatedRecord hit) {
-    final owner = hit.owner == null ? null : repo.projects[hit.owner];
-    final inferred = hit.related.where((id) => id != hit.owner);
-    // 本人が指定したプロジェクトは、まだ同期されていなくても、AIの推測とは書かない。
-    final where = owner != null
-        ? owner.title
-        : hit.owner != null
-        ? hit.owner!
-        : inferred.isNotEmpty
-        ? '${repo.projects[inferred.first]?.title ?? inferred.first}（AIの推測）'
-        : 'プロジェクト未定';
-    final canUseProject =
-        owner != null &&
-        !owner.merged &&
-        project == null &&
-        widget.draft == null &&
-        widget.about == null &&
-        !locked;
-    return Padding(
+  Widget _relatedRow(
+    BuildContext context,
+    HubRepository repo,
+    RelatedRecord hit,
+  ) {
+    final look = HubLook.of(context),
+        owner = hit.owner == null ? null : repo.projects[hit.owner],
+        inferred = hit.related.where((id) => id != hit.owner),
+        // 本人が指定したプロジェクトは、まだ同期されていなくても、AIの推測とは書かない。
+        where = owner != null
+            ? owner.title
+            : hit.owner != null
+            ? hit.owner!
+            : inferred.isNotEmpty
+            ? '${repo.projects[inferred.first]?.title ?? inferred.first}（AIの推測）'
+            : 'プロジェクト未定',
+        canUseProject =
+            owner != null &&
+            !owner.merged &&
+            project == null &&
+            widget.draft == null &&
+            widget.about == null,
+        at = hit.root.at ?? hit.root.receivedAt,
+        title = hit.latest.title,
+        part = searchSnippet(hit.latest.body, hit.shared.take(5).toList()),
+        note = [
+          if (at != null) nextWritten(hubToday(at), hubToday()),
+          where,
+          if (hit.latest.kind == 'correction') '編集済み',
+        ].join('・'),
+        // 頭の印の幅だけ下げて、見出しの文の下にそろえる。
+        inset = look.touch
+            ? 48.0
+            : 42.0;
+    // 題と同じことしか書いていない抜き出しは、繰り返さない。
+    String bare(String text) => text.replaceAll(RegExp(r'[\s…]+'), '');
+    final more = !bare(title).contains(bare(part));
+    return Column(
       key: Key('related-${hit.root.id}'),
-      padding: const EdgeInsets.only(top: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        HubTap(
+          key: Key('related-open-${hit.root.id}'),
+          radius: look.r1,
+          label: '前のメモを開く: $title、${more ? '$part、' : ''}$note',
+          onTap: busy || _finished ? null : () => _openRelated(hit.root),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(inset, 6, 14, 6),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  hit.latest.title,
+                  title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodyMedium
-                      ?.copyWith(fontWeight: FontWeight.w500),
+                  style: hit.root.origin == 'user-note'
+                      ? look.ownStyle(look.touch ? 16 : 15)
+                      : look.bodyStyle,
                 ),
-                Text(
-                  '${timeLabel(hit.root.at).split(' ').first} · $where${hit.latest.kind == 'correction' ? ' · 編集済み' : ''}',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                Text(
-                  searchSnippet(hit.latest.body, hit.shared.take(5).toList()),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                if (canUseProject)
-                  TextButton(
-                    key: Key('related-project-${hit.root.id}'),
-                    style: TextButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    onPressed: () {
-                      _update(() {
-                        project = owner.id;
-                        _formGeneration++;
-                      });
-                      _schedulePersist();
-                    },
-                    child: Text('「${owner.title}」で保存する'),
+                if (more)
+                  Text(
+                    part,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: look.noteStyle,
                   ),
+                Text(note, style: look.numberStyle),
               ],
             ),
           ),
-          IconButton(
-            key: Key('related-open-${hit.root.id}'),
-            // 書いている間は開いた画面の「編集」を押せないため、編集の案内は出さない。
-            tooltip: '開く（同じ内容なら、この入力を閉じてから記録の画面で編集できます）',
-            icon: const Icon(Icons.open_in_new, size: 18),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) =>
-                    RecordView(controller: widget.controller, record: hit.root),
+        ),
+        if (canUseProject)
+          Padding(
+            padding: EdgeInsets.fromLTRB(inset, 0, 14, 6),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: HubLink(
+                '「${owner.title}」で保存する',
+                key: Key('related-project-${hit.root.id}'),
+                size: look.small,
+                onPressed: () => _setProject(owner.id),
               ),
             ),
           ),
-          BasketToggle(controller: widget.controller, record: hit.root),
-        ],
-      ),
+      ],
     );
   }
+
+  void _openRelated(HubRecord record) => Navigator.push(
+    context,
+    MaterialPageRoute<void>(
+      builder: (_) => RecordView(controller: widget.controller, record: record),
+    ),
+  );
 }

@@ -236,11 +236,7 @@ extension HubNextCandidates on HubViewState {
     final source = row.source;
     if (source == null) return false;
     final text = source.text.replaceAll(RegExp(r'\s+'), ' ').trim();
-    Future<bool> inDialog() => addAction(
-      project: row.project,
-      from: source,
-      unassigned: row.unassigned,
-    );
+    Future<bool> inDialog() => addAction(project: row.project, from: source);
 
     if (edit || !validActionText(text)) return inDialog();
     if (c.unconfirmed.isNotEmpty) {

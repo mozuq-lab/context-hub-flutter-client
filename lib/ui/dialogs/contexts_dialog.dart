@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../look/choices.dart';
 import '../parts.dart';
 
 /// 札を選ぶチップの並び。[options]は語彙と、語彙にないが今付いている札（「一覧にない」と添える）。
@@ -21,27 +22,23 @@ class ContextChips extends StatelessWidget {
   final String keyPrefix;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 8,
-    runSpacing: 8,
-    children: [
-      for (final t in options)
-        FilterChip(
-          key: Key('$keyPrefix-$t'),
-          showCheckmark: true,
-          label: Text(vocabulary.contains(t) ? t : '$t（一覧にない）'),
-          selected: selected.contains(t),
-          onSelected: (on) {
-            // 選んだ札は、語彙の並び（一覧にない札はその後ろ）にそろえて送る。
-            final next = on ? {...selected, t} : ({...selected}..remove(t));
-            onChanged([
-              for (final o in options)
-                if (next.contains(o)) o,
-            ]);
-          },
-        ),
-    ],
-  );
+  Widget build(BuildContext context) => HubChips([
+    for (final t in options)
+      FilterChip(
+        key: Key('$keyPrefix-$t'),
+        showCheckmark: true,
+        label: Text(vocabulary.contains(t) ? t : '$t（一覧にない）'),
+        selected: selected.contains(t),
+        onSelected: (on) {
+          // 選んだ札は、語彙の並び（一覧にない札はその後ろ）にそろえて送る。
+          final next = on ? {...selected, t} : ({...selected}..remove(t));
+          onChanged([
+            for (final o in options)
+              if (next.contains(o)) o,
+          ]);
+        },
+      ),
+  ]);
 }
 
 /// NOWの項目の場所・道具の札を選ぶ。札は本人が選び、AIは付けない。結果のcontextsがnullなら外す。

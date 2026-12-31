@@ -47,6 +47,10 @@ String quoted(String text) {
 /// 取り消す間にVaultが切り替わっていても呼ぶので、中では、操作を始めたときのVaultのものだけに触る。
 typedef Undone = FutureOr<String?> Function();
 
+/// 何件かに分けて送った文を戻すときの、取り消せた後に行うこと。取り消せた（消えたかもしれないものも含む）依頼の受付ID[gone]を、
+/// 1度だけまとめて渡す。返す文は、[Undone]と同じ。
+typedef UndoneMany = FutureOr<String?> Function(Set<String> gone);
+
 /// 取り消せた後の案内。[restored]は、[Undone]が返した「書いた文をどうしたか」。
 String undoneNotice(String restored) => '取り消しました。$restored';
 
@@ -107,6 +111,8 @@ String settledNotice(NowItemRef item, String action, {String? reason}) {
 /// [undone]は、取り消せた後に行うこと（[result]の依頼に書いた文を戻す）。
 /// [undoneEach]は、依頼ごとに戻せるもの（選んでいた印など）があるときに、[undone]の代わりに渡す。取り消せた依頼の受付IDで、
 /// 1件ずつ呼ぶ（一部しか取り消せなかったときも、その分は戻る）。
+/// [undoneMany]は、何件かに分けて送った文を戻すときに、[undone]の代わりに渡す（[UndoneMany]）。
+/// [more]は、「取り消す」の前に並べる、もう1つの操作。
 void requestNotice(
   BuildContext context,
   HubController c,
@@ -116,13 +122,20 @@ void requestNotice(
   List<CaptureResult> also = const [],
   Undone? undone,
   void Function(String requestId)? undoneEach,
+  UndoneMany? undoneMany,
+  NoticeAction? more,
 }) {
   if (!result.saved) {
     notice(context, unsavedNotice);
     return;
   }
   if (!c.access.withdrawSupported) {
-    notice(context, saved);
+    notice(
+      context,
+      saved,
+      more: more,
+      duration: more == null ? null : undoNoticeDuration,
+    );
     return;
   }
   // 押すまでに画面が移っていることがあるため、画面の部品ではなく、アプリの土台の文脈で続ける。
@@ -134,6 +147,7 @@ void requestNotice(
     context,
     saved,
     duration: undoNoticeDuration,
+    more: more,
     action: (
       label: '取り消す',
       onPressed: () {
@@ -150,6 +164,7 @@ void requestNotice(
             reported: reported,
             undone: undone,
             undoneEach: undoneEach,
+            undoneMany: undoneMany,
           ),
         );
       },
@@ -180,34 +195,47 @@ Future<void> _undo(
   required String? reported,
   required Undone? undone,
   required void Function(String requestId)? undoneEach,
+  required UndoneMany? undoneMany,
 }) async {
   // 自動の読み込みなどと重なったら、終わるのを待ってから取り下げる。
   await c.whenIdle();
   if (!context.mounted || vaultSwitched(context, c, vault)) return;
   final counts = requestSizes(c), failures = <String, Object>{};
   var withdrawn = 0;
-  WithdrawUnsureError? unsure;
-  String? restored;
-  for (final (i, id) in requests.indexed) {
-    // 前の依頼を取り消す間にVaultが切り替わっていたら、残りには触らない。
-    if (i > 0 && vaultSwitched(context, c, vault)) return;
-    var gone = false;
-    try {
-      await c.withdrawRequest(id);
-      gone = true;
-      withdrawn += counts[id] ?? 1;
-      undoneEach?.call(id);
-    } on WithdrawUnsureError catch (e) {
-      unsure ??= e;
-    } catch (e) {
-      failures[id] = e;
+  WithdrawUnsureError? lost;
+  String? back;
+  final maybe = <String>{};
+
+  /// 順に取り消す。結果を知らせてよければtrue。
+  Future<bool> withdraw() async {
+    for (final (i, id) in requests.indexed) {
+      // 前の依頼を取り消す間にVaultが切り替わっていたら、残りには触らない。
+      if (i > 0 && vaultSwitched(context, c, vault)) return false;
+      var gone = false;
+      try {
+        await c.withdrawRequest(id);
+        gone = true;
+        withdrawn += counts[id] ?? 1;
+        undoneEach?.call(id);
+      } on WithdrawUnsureError catch (e) {
+        lost ??= e;
+      } catch (e) {
+        failures[id] = e;
+      }
+      if (!failures.containsKey(id)) maybe.add(id);
+      // 消したか、消えたかもしれない文は、その間にVaultが切り替わっていても戻す。
+      if (i == 0 && !failures.containsKey(id)) back = await undone?.call();
+      if (!context.mounted) return false;
+      // 項目を外す報告を取り消せなければ、一緒に送った依頼だけを取り消さない。
+      if (reported != null && i == 0 && !gone) break;
     }
-    // 消したか、消えたかもしれない文は、その間にVaultが切り替わっていても戻す。
-    if (i == 0 && !failures.containsKey(id)) restored = await undone?.call();
-    if (!context.mounted) return;
-    // 項目を外す報告を取り消せなければ、一緒に送った依頼だけを取り消さない。
-    if (reported != null && i == 0 && !gone) break;
+    return true;
   }
+
+  final going = await withdraw();
+  if (maybe.isNotEmpty) back = await undoneMany?.call(maybe) ?? back;
+  if (!going || !context.mounted) return;
+  final unsure = lost, restored = back;
   // 取り消せていれば（消えたかもしれないときも）、読み直しの間にVaultが切り替わっていても、そう知らせる（消したのに
   // 「止めました」と言わない）。
   if (failures.isEmpty && unsure == null) {

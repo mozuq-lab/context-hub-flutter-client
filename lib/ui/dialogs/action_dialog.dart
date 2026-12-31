@@ -1,454 +1,191 @@
 import 'package:flutter/material.dart';
 
-import '../../core/intake_features.dart' show unassignedScope;
+import '../../app/controller.dart';
 import '../../core/models.dart';
-import '../parts.dart';
-import '../save_checks.dart' show NoticeBox;
-import 'contexts_dialog.dart';
-import 'schedule_fields.dart';
+import '../look/look.dart';
+import '../undo.dart';
+import '../write_end.dart';
+import '../write_frame.dart';
+import '../write_parts.dart';
+import 'action_form.dart';
 
-/// 本人が決めた行動を「次の一手」に、本人が決めたい問いを「まだ決めていないこと」に足す画面。AIの読み取り（提案など）を行動にするときは、元の行を初期値にする。
+/// 次の一手（か、「まだ決めていないこと」）を足すだけの面。AIが読み取った行をやることにするときは、その行を上に出す。
 class ActionDialog extends StatefulWidget {
   const ActionDialog({
     super.key,
-    required this.projects,
-    this.from,
-    this.allowUnassigned = false,
-    this.unassigned = false,
-    this.initialProject,
-    this.effortChoice = false,
-    this.contextChoices,
-    this.dueChoice = false,
-    this.repeatChoice = false,
-    this.weekdayChoice = false,
-    this.firmnessChoice = false,
-    this.multiple = false,
-    this.questionChoice = false,
-    this.question = false,
-    this.initial,
+    required this.controller,
+    required this.choices,
+    required this.start,
     this.restored = false,
-    this.unassignedLimits = const [],
-  }) : assert(
-         from == null ||
-             (!multiple &&
-                 !questionChoice &&
-                 !dueChoice &&
-                 !repeatChoice &&
-                 !firmnessChoice &&
-                 !effortChoice &&
-                 contextChoices == null),
-         'AIの行を行動にするときは、1件だけを追加し、期日・繰り返し・目安・札は選ばせない（元の行のものを本体が写す）',
-       );
+  });
+  final HubController controller;
+  final ActionChoices choices;
 
-  /// 最初から入れておく内容（秘密情報の確認から戻ったとき・前に保存できずに残った内容）。選べない値は入れない。
-  final ActionDraft? initial;
+  /// はじめから入れておく内容（選べない値は入れない）。
+  final ActionDraft start;
 
-  /// [initial]が、前に保存できずに残った内容である（戻したことを画面に示す）。
+  /// [start]に、前に書いて、まだ足していない内容が入っているか。
   final bool restored;
-
-  /// プロジェクト未定の行動について、この本体ではできないこと（古い本体。説明に添える）。
-  final List<String> unassignedLimits;
-
-  /// 追加と一緒に期日を選べる（対応した本体で、新しく足す行動のとき）。
-  final bool dueChoice;
-
-  /// 期日と一緒に定例の繰り返しを選べる（[dueChoice]のときだけ効く）。
-  final bool repeatChoice;
-
-  /// 繰り返しに曜日（平日・月水金など）を指定できる（[repeatChoice]のときだけ効く）。
-  final bool weekdayChoice;
-
-  /// 期日と一緒に「必ず」「目安」を選べる（[dueChoice]のときだけ効く）。
-  final bool firmnessChoice;
-
-  /// 改行で区切って、1行に1件ずつまとめて追加できる（新しく足す行動のとき）。
-  final bool multiple;
-
-  /// 「次の一手」と「未解決（決めたいこと）」を切り替えられる（対応した本体で、新しく足す行動のとき。[projects]が要る）。
-  final bool questionChoice;
-
-  /// 最初から「未解決（決めたいこと）」を選んでおく（[questionChoice]のときだけ効く）。
-  final bool question;
-
-  /// 追加と一緒に手間の目安を選べる（対応した本体で、新しく足す行動のとき）。
-  final bool effortChoice;
-
-  /// 追加と一緒に選べる場所・道具の札（語彙）。nullなら札の欄を出さない。
-  final List<String>? contextChoices;
-
-  /// 追加先に選べるプロジェクト。1件で[allowUnassigned]でなければ、そのプロジェクトに決まっている。
-  final List<HubProject> projects;
-
-  /// 追加先に「プロジェクト未定」も選べる（本体が対応しているとき）。
-  final bool allowUnassigned;
-
-  /// 最初から「プロジェクト未定」を選んでおく（[allowUnassigned]のときだけ効く）。
-  final bool unassigned;
-
-  /// 最初から選んでおくプロジェクトのID（[projects]にあるときだけ効き、[unassigned]より優先する）。
-  final String? initialProject;
-
-  /// AIが読み取った行を行動にするときの元の行。
-  final ActionSource? from;
   @override
   State<ActionDialog> createState() => _ActionDialogState();
 }
 
 class _ActionDialogState extends State<ActionDialog> {
-  /// 行の区切り（貼り付けた文面の改行の種類によらず、1行に1件として分ける）。
-  static final _lineBreak = RegExp('\r\n?|\n|\u2028|\u2029');
+  HubController get c => widget.controller;
+  ActionSource? get _from => widget.choices.from;
 
-  bool _selectable(String? id) =>
-      id != null &&
-      (widget.projects.any((p) => p.id == id) ||
-          (id == unassignedScope && widget.allowUnassigned));
-  late final text = TextEditingController(
-    text:
-        widget.initial?.texts.join('\n') ??
-        widget.from?.text.replaceAll(RegExp(r'\s+'), ' ').trim() ??
-        '',
+  late final _text = TextEditingController(text: _first);
+  late final _place = ValueNotifier<String?>(widget.start.projectId);
+  late final form = ActionForm(
+    widget.choices,
+    text: _text,
+    focus: _focus,
+    place: _place,
+    extras: (
+      due: widget.start.due,
+      repeat: widget.start.repeat,
+      firmness: widget.start.firmness,
+      effort: widget.start.effort,
+      contexts: widget.start.contexts ?? const [],
+      question: widget.start.question,
+    ),
   );
-  late bool question =
-      widget.questionChoice && (widget.initial?.question ?? widget.question);
-  late String _project = _selectable(widget.initial?.projectId)
-      ? widget.initial!.projectId
-      : widget.projects.any((p) => p.id == widget.initialProject)
-      ? widget.initialProject!
-      : widget.allowUnassigned &&
-            (widget.unassigned || widget.projects.isEmpty)
-      ? unassignedScope
-      : widget.projects.first.id;
+  final _focus = FocusNode();
+  String? _vault;
 
-  /// 追加先。プロジェクト未定に未解決の欄はないので、問いを選んでいる間はプロジェクトに読み替える（次の一手に戻すと元の選択に戻る）。
-  String get project => question && _project == unassignedScope
-      ? widget.projects.first.id
-      : _project;
-  late final due = TextEditingController(
-    text: widget.dueChoice ? widget.initial?.due ?? '' : '',
-  );
-  late String? effort = widget.effortChoice ? widget.initial?.effort : null;
-  late RepeatRule? repeat = widget.repeatChoice ? widget.initial?.repeat : null;
-  late String? firmness = widget.firmnessChoice
-      ? widget.initial?.firmness
-      : null;
-  late List<String> contexts = [
-    for (final tag in widget.initial?.contexts ?? const <String>[])
-      if (widget.contextChoices?.contains(tag) ?? false) tag,
-  ];
+  /// はじめから入れておいた文。
+  String get _first => widget.start.texts.join('\n');
+
+  /// 閉じると消えて困ることを、書いてあるか（はじめから入れておいた文だけなら、元のところに残っている）。
+  bool get _wrote =>
+      _text.text.trim().isNotEmpty &&
+      (widget.restored || _text.text.trim() != _first.trim());
+
+  @override
+  void initState() {
+    super.initState();
+    _vault = c.location?.identity;
+    form.addListener(_changed);
+    _focus.requestFocus();
+  }
+
+  void _changed() => setState(() {});
 
   @override
   void dispose() {
-    text.dispose();
-    due.dispose();
+    form.dispose();
+    _place.dispose();
+    _text.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
-  /// 追加する行動。まとめて追加できるときは、空の行を除いた1行に1件（同じ文面の行は1件にする）。
-  /// 表から貼り付けた行に入るタブは、空白に置き換える（行動の文面にタブは使えない）。
-  List<String> get lines => widget.multiple
-      ? {
-          for (final line in text.text.split(_lineBreak))
-            if (line.replaceAll('\t', ' ').trim().isNotEmpty)
-              line.replaceAll('\t', ' ').trim(),
-        }.toList()
-      : [if (text.text.trim().isNotEmpty) text.text.trim()];
+  /// 書いた内容を、次に開いたときに戻せるよう、端末のメモリに残す。
+  ActionDraft _keep(ActionDraft draft) {
+    if (_from case final from?) {
+      c.keepWritten(_vault, takingName(from), draft.texts.join('\n'));
+    } else {
+      c.keepActionDraft(draft, vault: _vault);
+    }
+    return draft;
+  }
+
+  /// 取り消した行を残す。AIの行を、直さずにやることにしていたときは、元の行がそのまま戻るので残さない。
+  TakeBack? get _back => _from != null && !_wrote
+      ? null
+      : (gone) {
+          _keep(gone);
+          return wordsKept;
+        };
+
+  Future<void> _submit() async {
+    final end = await form.send(
+      context,
+      c,
+      keep: _keep,
+      again: '確かめた後で、もう一度「くわしく足す」を開くと、続きから足せます。',
+      back: _back,
+    );
+    if (end != null && mounted) leaveWriting(context, end);
+  }
+
+  /// 「やめる」。書いたことは残さない。
+  void _stop() => leaveWriting(context, form.stopped(c, _back));
+
+  /// 端末の「戻る」。書いてあれば、残して閉じる。
+  void _leave() {
+    if (form.busy) return;
+    if (!_wrote) return _stop();
+    _keep(form.draftOf(form.lines));
+    leaveWriting(context, form.stopped(c, _back, kept: true) ?? writingKept);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final lines = this.lines;
-    final allowUnassigned = widget.allowUnassigned && !question;
-    final dueOn = widget.dueChoice && due.text.trim().isNotEmpty
-        ? due.text.trim()
-        : null;
-    // 繰り返しは期日があるときだけ付く。期日を消したら繰り返しも外れる。
-    // 問いは1回決めれば終わるので、定例にはしない。
-    final repeatChoice = widget.repeatChoice && !question,
-        nextRepeat = dueOn != null && repeatChoice ? repeat : null;
-    final nextFirmness = dueOn != null && widget.firmnessChoice
-        ? firmness
-        : null;
-    final tooMany = lines.length > actionBatchMax,
-        valid =
-            lines.isNotEmpty &&
-            !tooMany &&
-            lines.every(validActionText) &&
-            (question || contexts.length <= contextTagsMax) &&
-            (!widget.dueChoice || scheduleDateProblem(due.text) == null);
-    return HubAlertDialog(
-      key: const Key('action-dialog'),
-      title: Text(
-        widget.from != null
-            ? 'やることにする'
-            : question
-            ? '決めたいことを足す'
-            : '次の一手を足す',
-      ),
-      onClose: () => Navigator.pop(context),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
-        child: DialogScroll(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (widget.restored) ...[
-                const NoticeBox(
-                  '前に保存できなかった内容を戻しました。「やめる」を押すと、この内容は破棄します。',
-                  key: Key('action-restored'),
-                ),
-                const SizedBox(height: 16),
-              ],
-              if (widget.questionChoice) ...[
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final (value, key, label) in const [
-                      (false, 'next', '次の一手'),
-                      (true, 'open', 'まだ決めていないこと'),
-                    ])
-                      ChoiceChip(
-                        key: Key('action-section-$key'),
-                        label: Text(label),
-                        selected: question == value,
-                        onSelected: (_) => setState(() => question = value),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-              ],
-              if (widget.projects.length + (allowUnassigned ? 1 : 0) == 1)
-                Text(
-                  widget.projects.firstOrNull?.title ?? 'プロジェクト未定',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                )
-              else
-                DropdownButtonFormField<String>(
-                  // 選べる置き場が変わったら、選択を作り直す。
-                  key: ValueKey(
-                    question ? 'action-project-open' : 'action-project',
-                  ),
-                  style: fieldTextStyle(context),
-                  initialValue: project,
-                  isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'プロジェクト'),
-                  items: [
-                    for (final p in widget.projects)
-                      DropdownMenuItem(
-                        value: p.id,
-                        child: Text(p.title, overflow: TextOverflow.ellipsis),
-                      ),
-                    if (allowUnassigned)
-                      const DropdownMenuItem(
-                        key: Key('action-project-unassigned'),
-                        value: unassignedScope,
-                        child: Text('プロジェクト未定'),
-                      ),
-                  ],
-                  onChanged: (v) => setState(() => _project = v ?? _project),
-                ),
-              if (widget.from case final from?) ...[
-                const SizedBox(height: 16),
-                Text(
-                  '元の行（AIの読み取り）: ${from.text}',
+    final look = HubLook.of(context);
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _leave();
+      },
+      child: WriteFrame(
+        key: const Key('action-dialog'),
+        name: form.title,
+        title: form.title,
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_from case final from?)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: WriteQuote(
                   key: const Key('action-from'),
-                  style: noteStyle(context),
-                ),
-              ],
-              const SizedBox(height: 16),
-              TextField(
-                key: const Key('action-text'),
-                controller: text,
-                autofocus: true,
-                minLines: 1,
-                maxLines: widget.multiple ? 6 : 1,
-                keyboardType: widget.multiple ? TextInputType.multiline : null,
-                decoration: InputDecoration(
-                  labelText:
-                      '${question ? '決めたいこと' : '次にやること'}（${widget.multiple ? '1行に1件' : '1行'}）',
-                  hintText: question ? '例: 会場をどこにするか' : null,
-                  helperText: '自分の言葉で書いてください。AIは書き換えません。',
-                  // 本体の検査と同じ数え方（UTF-16の単位。絵文字などは2文字と数える）で示す。
-                  counterText: lines.length > 1
-                      ? '${lines.length}件'
-                      : '${lines.firstOrNull?.length ?? 0} / $actionTextChars',
-                  errorText: tooMany
-                      ? 'まとめて足せるのは$actionBatchMax件までです。'
-                      : lines.every(validActionText)
-                      ? null
-                      : lines.length > 1
-                      ? '1件は$actionTextChars文字以内で入力してください。'
-                      : '1行・$actionTextChars文字以内で入力してください。',
-                ),
-                onChanged: (_) => setState(() {}),
-              ),
-              if (widget.multiple) ...[
-                const SizedBox(height: 6),
-                // 欄の下の説明に入れると狭い画面で切れるので、別の行で示す。
-                Text(
-                  '改行すると、行ごとに別の項目として足します（$actionBatchMax件まで）。',
-                  key: const Key('action-multiple-note'),
-                  style: noteStyle(context),
-                ),
-              ],
-              if (widget.dueChoice) ...[
-                const SizedBox(height: 16),
-                ScheduleDateField(
-                  keyPrefix: 'action-due',
-                  label: '期日（任意）',
-                  help: question
-                      ? 'いつまでに決めるか。近くなると、「今日」の「期日が近いもの」に並びます。'
-                      : repeatChoice
-                      ? '「次の一手」の「期日のあるもの」に、近い順で並びます。毎日・毎週などの繰り返しは、期日が来た回だけを出します。'
-                      : '「次の一手」の「期日のあるもの」に、近い順で並びます。',
-                  controller: due,
-                  // 期日を消したら繰り返しの選択も外す（日付を入れ直したときに、前の選択が黙って戻らない）。
-                  // 曜日を指定した繰り返しを選んでいれば、新しい期日をその曜日の最初の日に合わせる。
-                  onChanged: () => setState(() {
-                    final on = due.text.trim(), days = repeat?.weekdays;
-                    if (on.isEmpty) {
-                      repeat = null;
-                      firmness = null;
-                    } else if (days != null &&
-                        scheduleDateProblem(due.text) == null) {
-                      final aligned = alignToWeekdays(on, days);
-                      if (aligned != on) due.text = aligned;
-                    }
-                  }),
-                  offsets: scheduleDayOffsets.take(4).toList(),
-                ),
-                if (repeatChoice) ...[
-                  const SizedBox(height: 14),
-                  fieldLabel(context, '繰り返し（任意）'),
-                  RepeatChips(
-                    keyPrefix: 'action-repeat',
-                    selected: nextRepeat,
-                    enabled: dueOn != null,
-                    weekdays: widget.weekdayChoice,
-                    anchor: scheduleDateProblem(due.text) == null
-                        ? dueOn
-                        : null,
-                    onChanged: (r) => setState(() {
-                      repeat = r;
-                      // 曜日を選んだら、期日をその曜日の最初の日に合わせる（平日の定例が土曜から始まらないように）。
-                      final days = r?.weekdays, on = dueOn;
-                      if (days != null &&
-                          on != null &&
-                          scheduleDateProblem(due.text) == null) {
-                        due.text = alignToWeekdays(on, days);
-                      }
-                    }),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    repeatHelp(hasDue: dueOn != null, repeat: nextRepeat),
-                    key: const Key('action-repeat-help'),
-                    style: noteStyle(context),
-                  ),
-                ],
-                if (widget.firmnessChoice) ...[
-                  const SizedBox(height: 14),
-                  fieldLabel(context, '期日の重み（任意）'),
-                  FirmnessChips(
-                    keyPrefix: 'action-firmness',
-                    selected: nextFirmness,
-                    enabled: dueOn != null,
-                    onChanged: (f) => setState(() => firmness = f),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    firmnessHelp(hasDue: dueOn != null, firmness: nextFirmness),
-                    key: const Key('action-firmness-help'),
-                    style: noteStyle(context),
-                  ),
-                ],
-              ],
-              if (widget.effortChoice && !question) ...[
-                const SizedBox(height: 16),
-                fieldLabel(context, '手間の目安（任意）'),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final e in itemEfforts)
-                      ChoiceChip(
-                        key: Key('action-effort-$e'),
-                        label: Text(itemEffortLabels[e]!),
-                        selected: effort == e,
-                        onSelected: (on) =>
-                            setState(() => effort = on ? e : null),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('元の行（AIの読み取り）', style: look.noteStyle),
+                      Text(
+                        from.text,
+                        style: look.bodyStyle.copyWith(color: look.sub),
                       ),
-                  ],
-                ),
-              ],
-              if (widget.contextChoices case final choices?
-                  when choices.isNotEmpty && !question) ...[
-                const SizedBox(height: 16),
-                fieldLabel(context, '場所・道具の札（任意・$contextTagsMax個まで）'),
-                ContextChips(
-                  keyPrefix: 'action-context',
-                  options: choices,
-                  vocabulary: choices,
-                  selected: contexts,
-                  onChanged: (next) => setState(() => contexts = next),
-                ),
-                if (contexts.length > contextTagsMax)
-                  Text(
-                    '札は1つの項目に$contextTagsMax個までです。',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Theme.of(context).colorScheme.error,
-                    ),
+                    ],
                   ),
-              ],
-              const SizedBox(height: 8),
-              Text(
-                question
-                    ? 'そのまま「まだ決めていないこと」に載ります。AIは書き換えず、決まるか「決めなくてよい」にするまで残ります。載った後は、選択肢を並べて決めたり、見直す日・話す相手・資料を付けたりできます。'
-                    : project == unassignedScope
-                    ? '${widget.from == null ? '自分のやることとして、プロジェクト未定の次の一手に載ります。AIは書き換えず、完了か「もうやらない」にするまで残ります' : '自分のやることとしてプロジェクト未定の次の一手に載り、元の行はAIの候補から外れます。完了か「もうやらない」にするまで残ります'}${widget.unassignedLimits.isEmpty ? '' : '（${widget.unassignedLimits.join('。')}）'}。'
-                    : widget.from == null
-                    ? '自分のやることとして、そのまま次の一手に載ります。AIは書き換えず、完了か「もうやらない」にするまで残ります。'
-                    : '自分のやることとして次の一手に載り、元の行はAIの候補から外れます。AIは書き換えず、完了か「もうやらない」にするまで残ります。',
-                style: noteStyle(context),
+                ),
               ),
-            ],
-          ),
+            if (widget.restored)
+              const WriteNote(
+                '前に書いて、まだ足していない内容です。「やめる」を押すと、消えます。',
+                key: Key('action-restored'),
+              ),
+            const SizedBox(height: 4),
+            WriteField(
+              name: const Key('action-text'),
+              controller: _text,
+              focusNode: _focus,
+              hint: form.hint,
+              own: false,
+              readOnly: form.busy,
+              onDone: widget.choices.many ? null : _submit,
+            ),
+            form.below(context),
+          ],
         ),
+        tools: form.tools(context),
+        onClose: form.busy ? null : _stop,
+        closeLabel: 'やめる',
+        busy: form.busy,
+        primary: form.primary(_submit),
+        onBlank: form.more ? null : form.toText,
+        onSubmit: _submit,
+        // Escは、書いてある間は閉じない（変換をやめるつもりのEscで閉じないように）。
+        onEscape: () {
+          if (!form.busy && !_text.value.composing.isValid && !_wrote) _stop();
+        },
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('やめる'),
-        ),
-        FilledButton(
-          key: const Key('action-submit'),
-          onPressed: valid
-              ? () => Navigator.pop<ActionDraft>(context, (
-                  projectId: project,
-                  texts: lines,
-                  effort: widget.effortChoice && !question ? effort : null,
-                  contexts:
-                      widget.contextChoices != null &&
-                          !question &&
-                          contexts.isNotEmpty
-                      ? contexts
-                      : null,
-                  due: dueOn,
-                  repeat: nextRepeat,
-                  firmness: nextFirmness,
-                  question: question,
-                ))
-              : null,
-          child: Text(
-            widget.from != null
-                ? 'やることにする'
-                : lines.length > 1
-                ? '${lines.length}件を足す'
-                : '足す',
-          ),
-        ),
-      ],
     );
   }
 }
+
+/// AIの行[from]をやることにするときに書いた文の名前（[HubController.keepWritten]の`what`）。
+String takingName(ActionSource from) =>
+    'take/${digest('${from.inputId}\n${from.text}')}';

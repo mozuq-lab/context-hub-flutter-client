@@ -292,6 +292,7 @@ class HubFold extends StatelessWidget {
     this.note,
     this.late = false,
     this.head = false,
+    this.quiet = false,
     this.seen = false,
     required this.open,
     required this.onChanged,
@@ -301,6 +302,9 @@ class HubFold extends StatelessWidget {
 
   /// 節の見出しとして出すか（「記録」の月など。見出しの大きさにし、左右を本文の端にそろえる）。
   final bool head;
+
+  /// 控えめに、灰色の小さめの文字で出すか（書いている文の下に添えるもの）。
+  final bool quiet;
 
   /// 見出しの行（押すところ）の鍵と、そこに止まるためのフォーカス。
   final Key? tapKey;
@@ -324,7 +328,11 @@ class HubFold extends StatelessWidget {
         scale = MediaQuery.textScalerOf(context).scale(10) / 10;
     final text = PhraseText(
           title,
-          style: head ? look.sectionStyle() : look.rowStyle,
+          style: head
+              ? look.sectionStyle()
+              : quiet
+              ? look.bodyStyle.copyWith(color: look.sub)
+              : look.rowStyle,
         ),
         style = look.numberStyle.copyWith(color: late ? look.shu : null),
         small = note == null

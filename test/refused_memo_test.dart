@@ -9,6 +9,8 @@ import 'package:context_hub_client/storage/draft_store.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/parts.dart' show HubAlertDialog;
+import 'package:context_hub_client/ui/undo.dart' show wordsKept;
+import 'package:context_hub_client/ui/write_parts.dart' show WriteNote;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -231,7 +233,7 @@ Future<void> _open(WidgetTester t) async {
 }
 
 Future<void> _close(WidgetTester t) async {
-  await t.tap(find.text('フォームを閉じる'));
+  await closeWrite(t);
   await settleCard(t);
 }
 
@@ -239,10 +241,27 @@ String _typed(WidgetTester t) =>
     t.widget<TextField>(at('memo-text')).controller!.text;
 
 /// 画面の[key]に出ている知らせ。
-String _notice(WidgetTester t, String key) => t
-    .widgetList<Text>(find.descendant(of: at(key), matching: find.byType(Text)))
-    .map((w) => w.data)
-    .join();
+String _notice(WidgetTester t, String key) => t.widget<WriteNote>(at(key)).text;
+
+/// 「ほか」から、ファイルを選んで添える。
+Future<void> _attach(WidgetTester t) async {
+  await openWriteMore(t);
+  await press(t, at('capture-attach'));
+  await settleRows(t);
+}
+
+/// 書く面のプロジェクトを、[title]にする。
+Future<void> _place(WidgetTester t, String title) async {
+  await press(t, at('memo-project'));
+  await t.tap(find.text(title).last);
+  await settleRows(t);
+}
+
+/// 「ほか」の「いつのこと」で、その日を選んであるか。
+Future<bool> _on(WidgetTester t, String day) async {
+  await openWriteMore(t);
+  return t.widget<ChoiceChip>(at('memo-happened-$day')).selected;
+}
 
 /// 保存できたか確かめられないまま閉じる。
 Future<void> _uncertain(WidgetTester t, _FileAccess access) async {
@@ -261,7 +280,6 @@ Future<Map<String, dynamic>> _send(
 ) async {
   await press(t, at('save-memo'));
   await settleRows(t);
-  await t.tap(find.text('閉じる'));
   await settleCard(t);
   final (key: _, :value) = access.requests.entries
       .map((e) => (key: e.key, value: e.value))
@@ -291,10 +309,7 @@ Future<String> _save(
   final before = {...access.requests.keys};
   await press(t, at('save-memo'));
   await settleRows(t);
-  if (close) {
-    await t.tap(find.text('閉じる'));
-    await settleCard(t);
-  }
+  if (close) await settleCard(t);
   return access.requests.keys.singleWhere((id) => !before.contains(id));
 }
 
@@ -339,6 +354,7 @@ Future<HubController> _again(WidgetTester t, _FileAccess access) async {
 
 /// 書いている文に近い記録を開き、「また読む日」を付けて戻る。
 Future<void> _revisitRelated(WidgetTester t) async {
+  await press(t, at('related-fold'));
   final open = find.byWidgetPredicate(
     (w) =>
         w.key is ValueKey<String> &&
@@ -375,7 +391,6 @@ void main() {
     expect(_typed(t), '$draftText\n\n書きかけの続き。');
     await press(t, at('save-memo'));
     await settleRows(t);
-    await t.tap(find.text('閉じる'));
     await settleCard(t);
     expect(access.requests, isNot(contains(id)));
     expect(said('書き直して送った'), findsOneWidget);
@@ -417,7 +432,6 @@ void main() {
     await t.pumpAndSettle();
     await press(t, at('save-memo'));
     await settleRows(t);
-    await t.tap(find.text('閉じる'));
     await settleCard(t);
     expect(access.requests, hasLength(2));
     expect(access.requests, contains(id));
@@ -427,11 +441,9 @@ void main() {
     await _open(t);
     expect(at('rewrite-sent'), findsOneWidget);
     expect(_typed(t), '会場の下見に行く。昼からでも間に合う。');
-    await press(t, at('capture-attach'));
-    await settleRows(t);
+    await _attach(t);
     await press(t, at('save-memo'));
     await settleRows(t);
-    await t.tap(find.text('閉じる'));
     await settleCard(t);
     expect(access.requests, hasLength(2));
     expect(access.requests, isNot(contains(id)));
@@ -440,8 +452,7 @@ void main() {
   testWidgets('選び直したファイルは、保存できずに開き直すと、もう一度選んでもらう', (t) async {
     final (_, access, id) = await _start(t, file: true);
     await _open(t);
-    await press(t, at('capture-attach'));
-    await settleRows(t);
+    await _attach(t);
     expect(at('capture-attachment-lost'), findsNothing);
     access.full = true;
     await press(t, at('save-memo'));
@@ -497,11 +508,10 @@ void main() {
       await c.drafts.setEnabled(false);
       await _open(t);
       await t.enterText(at('memo-text'), '会場の下見に行く。朝から。');
+      await openWriteMore(t);
       await t.enterText(at('capture-reference-title'), '新しい案内');
       await press(t, at('memo-happened-today'));
-      await press(t, find.byType(DropdownButtonFormField<String>));
-      await t.tap(find.text('庭の手入れ').last);
-      await settleRows(t);
+      await _place(t, '庭の手入れ');
       await _uncertain(t, access);
       if (elsewhere) {
         await c.discardPending(c.pending.single.operationId);
@@ -524,6 +534,7 @@ void main() {
         '直した内容は、この端末に残っていません。前の依頼の内容に戻しました。',
       );
       expect(_typed(t), '会場の下見に行く。昼からでも間に合う。');
+      await openWriteMore(t);
       expect(
         t.widget<TextField>(at('capture-reference-title')).controller!.text,
         '下見の案内',
@@ -543,9 +554,7 @@ void main() {
     await press(t, at('new-memo'));
     await settleRows(t);
     await t.enterText(at('memo-text'), '買い物の帰りに寄る。');
-    await press(t, find.byType(DropdownButtonFormField<String>));
-    await t.tap(find.text('庭の手入れ').last);
-    await settleRows(t);
+    await _place(t, '庭の手入れ');
     await _uncertain(t, access);
     await press(t, at('new-memo'));
     await settleRows(t);
@@ -595,9 +604,7 @@ void main() {
       _notice(t, 'rewrite-not-carried'),
       startsWith('前の依頼のプロジェクトは、いまは引き継げません。'),
     );
-    await press(t, find.byType(DropdownButtonFormField<String>));
-    await t.tap(find.text('案内の冊子').last);
-    await settleRows(t);
+    await _place(t, '案内の冊子');
     expect(at('rewrite-not-carried'), findsNothing);
     expect((await _send(t, access, id))['project'], 'context-hub');
   });
@@ -606,14 +613,14 @@ void main() {
     final (_, access, id) = await _start(t, daysAgo: 2);
     await _open(t);
     final day = addScheduleDays(hubToday(), -2);
-    expect(t.widget<ChoiceChip>(at('memo-happened-$day')).selected, isTrue);
+    expect(await _on(t, day), isTrue);
     expect((await _send(t, access, id))['happened_on'], day);
   });
 
   testWidgets('今日書いたメモは、今日のこととして書き直す', (t) async {
     final (_, access, id) = await _start(t);
     await _open(t);
-    expect(t.widget<ChoiceChip>(at('memo-happened-today')).selected, isTrue);
+    expect(await _on(t, 'today'), isTrue);
     expect(await _send(t, access, id), isNot(contains('happened_on')));
   });
 
@@ -734,13 +741,11 @@ void main() {
         await t.enterText(at('memo-text'), '会場の下見に行く。朝から。');
         await t.pumpAndSettle();
         if (file) {
-          await press(t, at('capture-attach'));
-          await settleRows(t);
+          await _attach(t);
         }
         access.afterWrite = () => access.broken = true;
         await press(t, at('save-memo'));
         await settleRows(t);
-        await t.tap(find.text('閉じる'));
         await settleCard(t);
         access.afterWrite = null;
         // 書き直した方は保存できている。前の依頼が残っていることだけを伝える。
@@ -865,7 +870,6 @@ void main() {
     await t.pumpAndSettle();
     await press(t, at('save-memo'));
     await settleRows(t);
-    await t.tap(find.text('閉じる'));
     await settleCard(t);
     final last = access.requests.keys.last;
     expect(access.requests.keys, [id, last]);
@@ -931,7 +935,8 @@ void main() {
   testWidgets('種類を替えて書き直しても、前の依頼を片付ける', (t) async {
     final (_, access, id) = await _start(t, title: '下見の案内');
     await _open(t);
-    await press(t, find.text('AIの作業の記録').first);
+    await openWriteMore(t);
+    await press(t, at('memo-kind-work-summary'));
     expect((await _send(t, access, id))['kind'], 'work-summary');
     expect(access.requests, isNot(contains(id)));
     expect(said('書き直して送った'), findsOneWidget);
@@ -1043,8 +1048,7 @@ void main() {
       final (_, access, id) = await _start(t);
       t.view.physicalSize = size;
       await t.pumpAndSettle();
-      final unsaved = find.textContaining('保存できていません。'),
-          saved = find.text('この端末に保存しました');
+      final unsaved = find.textContaining('保存できていません。');
       await _open(t);
       access.full = true;
       await t.tap(at('save-memo'));
@@ -1069,7 +1073,12 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(at('save-memo'));
       await settleRows(t);
-      expect(saved.hitTestable(), findsOneWidget);
+      // 保存できると面が閉じ、下の画面で知らせる。
+      expect(at('memo-text'), findsNothing);
+      expect(
+        find.textContaining('書き直したメモを保存しました。').hitTestable(),
+        findsOneWidget,
+      );
       expect(access.requests, hasLength(1));
       expect(access.requests, isNot(contains(id)));
     });
@@ -1094,11 +1103,12 @@ void main() {
       await settleRows(t);
       await t.tap(at('confirm-same'));
       await settleRows(t);
-      expect(at('draft-discard').hitTestable(), findsOneWidget);
+      expect(at('draft-leave').hitTestable(), findsOneWidget);
       access.unsure = false;
       await t.tap(at('confirm-same'));
       await settleRows(t);
-      expect(find.text('この端末に保存しました').hitTestable(), findsOneWidget);
+      expect(at('memo-text'), findsNothing);
+      expect(find.textContaining('保存しました。').hitTestable(), findsOneWidget);
     });
 
     testWidgets('直してほしいことも、押すたびに見える（$name）', (t) async {
@@ -1106,14 +1116,24 @@ void main() {
       t.view.physicalSize = size;
       await t.pumpAndSettle();
       await _open(t);
-      final empty = find.text('本文は1〜8000文字で入力してください。');
+      // 何も書いていなければ、押せない。
+      await t.enterText(at('memo-text'), '');
+      await t.pumpAndSettle();
+      expect(t.widget<FilledButton>(at('save-memo')).onPressed, isNull);
+      await t.enterText(at('memo-text'), '会場の下見に行く。\n' * 40);
+      await openWriteMore(t);
+      await press(t, at('capture-reference'));
+      final name = at('capture-reference-title');
+      final long = find.textContaining('資料の名前は1行');
       for (var i = 0; i < 2; i++) {
-        await t.enterText(at('memo-text'), '');
-        await t.ensureVisible(at('memo-text'));
+        await t.ensureVisible(name);
+        await t.enterText(name, '長い名前' * 40);
+        // 書く欄の先頭まで戻っていても、押せば見えるところへ出す。
+        await t.ensureVisible(at('memo-project'));
         await t.pumpAndSettle();
         await t.tap(at('save-memo'));
         await settleRows(t);
-        expect(empty.hitTestable(), findsOneWidget);
+        expect(long.hitTestable(), findsOneWidget);
       }
       expect(access.requests, hasLength(1));
     });
@@ -1133,20 +1153,21 @@ void main() {
     );
     await _open(t);
     expect(_typed(t), '会場の下見に行く。朝から。');
-    expect(t.widget<ChoiceChip>(at('memo-happened-$day')).selected, isTrue);
+    expect(await _on(t, day), isTrue);
     expect((await _send(t, access, id))['happened_on'], day);
   });
 
   testWidgets('その日のうちに書き直しの続きを開いたら、選んだ「今日」のままにする', (t) async {
     final (_, access, id) = await _start(t, daysAgo: 2);
     await _open(t);
+    await openWriteMore(t);
     await press(t, at('memo-happened-today'));
     await t.enterText(at('memo-text'), '会場の下見に行く。朝から。');
     await t.pumpAndSettle();
     await _close(t);
     await _open(t);
     expect(_typed(t), '会場の下見に行く。朝から。');
-    expect(t.widget<ChoiceChip>(at('memo-happened-today')).selected, isTrue);
+    expect(await _on(t, 'today'), isTrue);
     expect(await _send(t, access, id), isNot(contains('happened_on')));
   });
 
@@ -1162,7 +1183,7 @@ void main() {
     await press(t, at('new-memo'));
     await settleRows(t);
     expect(_typed(t), '買い物の帰りに寄る。');
-    expect(t.widget<ChoiceChip>(at('memo-happened-today')).selected, isTrue);
+    expect(await _on(t, 'today'), isTrue);
   });
 
   for (final kept in [false, true]) {
@@ -1211,7 +1232,6 @@ void main() {
     access.unsure = false;
     await press(t, at('confirm-same'));
     await settleRows(t);
-    await t.tap(find.text('閉じる'));
     await settleCard(t);
     expect(access.requests, isNot(contains(id)));
     expect(access.sent.single.body.trim(), '会場の下見に行く。朝から。');
@@ -1369,7 +1389,6 @@ void main() {
     final row = at('answer-cancel-$sent');
     Future<void> cancel() async {
       await press(t, row);
-      await press(t, at('confirm-action'));
       await settleRows(t);
     }
 
@@ -1383,6 +1402,56 @@ void main() {
     expect(access.requests.keys, [id]);
     expect(row, findsNothing);
     expect(c.repository!.intake.map((s) => s.id), contains(id));
+    // 前の依頼が残っているので、書いた文は「書き直す」に戻る。
+    expect(noticeText(t), '取り消しました。$wordsKept');
+    await _open(t);
+    expect(_typed(t), '会場の下見に行く。朝から。');
+  });
+
+  for (final (name, cancel) in <(String, Finder Function(String sent))>[
+    (
+      '下の知らせ',
+      (_) => find.descendant(
+        of: find.byType(SnackBar),
+        matching: find.text('取り消す'),
+      ),
+    ),
+    ('「今回の答え」', (sent) => at('answer-cancel-$sent')),
+  ]) {
+    testWidgets('書き直した方を$nameから取り消すと、書いた文は「書く」に戻る', (t) async {
+      final (_, access, _) = await _start(t);
+      final sent = await _save(t, access);
+      // 前の依頼は、もう片付いている。
+      expect(access.requests.keys, [sent]);
+      expect(noticeText(t), '書き直したメモを保存しました。次の反映で、AIが読みます。');
+      await t.tap(cancel(sent));
+      await settleRows(t);
+      expect(access.requests, isEmpty);
+      expect(noticeText(t), '取り消しました。書いたことは、「書く」に残っています。');
+      await openWrite(t);
+      expect(_typed(t), '会場の下見に行く。朝から。');
+    });
+  }
+
+  testWidgets('作業記録の下書きを直して送った後に取り消すと、直した文が残る', (t) async {
+    final (_, access, id) = await _start(t);
+    await decide(t, 'draft', 'draft-use-$draftId');
+    await settleRows(t);
+    await t.enterText(at('memo-text'), '$draftText\n直したところ。');
+    await t.pumpAndSettle();
+    await press(t, at('save-memo'));
+    await settleRows(t);
+    final sent = access.requests.keys.singleWhere((k) => k != id);
+    expect(noticeText(t), '保存しました。次の反映で、AIが読みます。');
+    await openPage(t, 'review');
+    await settleRows(t);
+    await press(t, at('answer-cancel-$sent'));
+    await settleRows(t);
+    expect(access.requests.keys, [id]);
+    expect(noticeText(t), '取り消しました。$wordsKept');
+    await decide(t, 'draft', 'draft-use-$draftId');
+    await settleRows(t);
+    expect(_typed(t), '$draftText\n直したところ。');
   });
 
   testWidgets('「片付ける」で消せたか分からない間は、書きかけた文を残し、片付けられたら消す', (t) async {
@@ -1651,7 +1720,6 @@ void main() {
           await t.pumpAndSettle();
           await press(t, at('save-memo'));
           await settleRows(t);
-          await t.tap(find.text('閉じる'));
         } else {
           await c.rewritePending(
             '5d0f2c3a-9b1e-4f6d-8a2b-7c4e1f0a9d33',
@@ -1696,7 +1764,6 @@ void main() {
         await press(t, at('confirm-same'));
         await settleRows(t);
         if (close) {
-          await t.tap(find.text('閉じる'));
           await settleCard(t);
         } else {
           // 閉じる前に、アプリが終わった。
@@ -1738,7 +1805,6 @@ void main() {
     access.broken = true;
     await press(t, at('confirm-same'));
     await settleRows(t);
-    await t.tap(find.text('閉じる'));
     await settleCard(t);
     expect(access.requests.keys, [id, sent]);
     access.broken = false;
@@ -1781,11 +1847,9 @@ void main() {
     final (c, access, id) = await _start(t, file: true);
     access.kept.add(id);
     await _open(t);
-    await press(t, at('capture-attach'));
-    await settleRows(t);
+    await _attach(t);
     await press(t, at('save-memo'));
     await settleRows(t);
-    await t.tap(find.text('閉じる'));
     await settleCard(t);
     final sent = access.requests.keys.last;
     expect(access.requests.keys, [id, sent]);
@@ -1849,9 +1913,10 @@ void main() {
     await settleCard(t);
     await _open(t);
     expect(
-      t.widget<Text>(at('memo-happened-lost')).data,
+      _notice(t, 'memo-happened-lost'),
       startsWith('前の依頼の日付（$day）は、いまは選べません（7日前まで）。'),
     );
+    await openWriteMore(t);
     await press(t, at('memo-happened-today'));
     expect(at('memo-happened-lost'), findsNothing);
   });

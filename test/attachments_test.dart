@@ -14,10 +14,12 @@ import 'package:context_hub_client/storage/draft_store.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/reference_shelf.dart';
+import 'package:context_hub_client/ui/look/select.dart' show HubCheck;
 import 'package:context_hub_client/ui/views.dart' show RecordView;
 
 import 'capture_test.dart' show TempAccess, location;
 import 'draft_test.dart' show closeForm, openForm, openSample;
+import 'nav_helpers.dart' show openWriteMore, tapShown;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
 import 'fixtures.dart';
@@ -382,14 +384,13 @@ void main() {
       final access = AttachUIAccess();
       await openVault(tester, access, fixtureFiles());
       await openForm(tester);
-      await tester.ensureVisible(find.byKey(const Key('capture-attach')));
-      await tester.tap(find.byKey(const Key('capture-attach')));
-      await tester.pumpAndSettle();
+      await openWriteMore(tester);
+      await tapShown(tester, find.byKey(const Key('capture-attach')));
       expect(find.byKey(const Key('capture-attachment')), findsOneWidget);
       expect(find.text('見積書.pdf（1KB）'), findsOneWidget);
       expect(find.byKey(const Key('capture-attachment-note')), findsOneWidget);
       // ファイルを添えたメモは、資料として保存する（外せない）。
-      final box = tester.widget<CheckboxListTile>(
+      final box = tester.widget<HubCheck>(
         find.byKey(const Key('capture-reference')),
       );
       expect((box.value, box.onChanged), (true, null));
@@ -412,9 +413,8 @@ void main() {
       await openVault(tester, access, fixtureFiles());
       await openForm(tester);
       await tester.enterText(find.byKey(const Key('memo-text')), 'A社の見積書');
-      await tester.ensureVisible(find.byKey(const Key('capture-attach')));
-      await tester.tap(find.byKey(const Key('capture-attach')));
-      await tester.pumpAndSettle();
+      await openWriteMore(tester);
+      await tapShown(tester, find.byKey(const Key('capture-attach')));
       await tester.pump(const Duration(seconds: 1));
       // 書きかけにはファイルの名前だけを残す（ファイルはアプリを閉じると選び直しになる）。
       expect(access.states[DraftStore.fileName], contains('"an":"見積書.pdf"'));
@@ -423,12 +423,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('capture-attachment')), findsNothing);
       expect(find.byKey(const Key('capture-attachment-lost')), findsOneWidget);
-      expect(find.textContaining('（見積書.pdf）は戻せません'), findsOneWidget);
+      expect(find.textContaining('（見積書.pdf）は、戻せません'), findsOneWidget);
     });
 
     testWidgets('架空サンプルでは、ファイルを添える操作を出さない', (tester) async {
       await openSample(tester, AttachUIAccess());
       await openForm(tester);
+      await openWriteMore(tester);
       expect(find.byKey(const Key('capture-reference')), findsOneWidget);
       expect(find.byKey(const Key('capture-attach')), findsNothing);
     });
@@ -440,6 +441,7 @@ void main() {
         withoutAttachments(fixtureFiles()),
       );
       await openForm(tester);
+      await openWriteMore(tester);
       expect(find.byKey(const Key('capture-reference')), findsOneWidget);
       expect(find.byKey(const Key('capture-attach')), findsNothing);
     });
@@ -447,6 +449,7 @@ void main() {
     testWidgets('ファイルを扱えない端末では、ファイルを添える操作を出さない', (tester) async {
       await openVault(tester, AttachUIAccess(supported: false), fixtureFiles());
       await openForm(tester);
+      await openWriteMore(tester);
       expect(find.byKey(const Key('capture-reference')), findsOneWidget);
       expect(find.byKey(const Key('capture-attach')), findsNothing);
     });
@@ -505,9 +508,8 @@ void main() {
       await openVault(tester, access, fixtureFiles());
       await openForm(tester);
       await tester.enterText(find.byKey(const Key('memo-text')), 'A社の見積書');
-      await tester.ensureVisible(find.byKey(const Key('capture-attach')));
-      await tester.tap(find.byKey(const Key('capture-attach')));
-      await tester.pumpAndSettle();
+      await openWriteMore(tester);
+      await tapShown(tester, find.byKey(const Key('capture-attach')));
       access.failStage = true;
       await tester.ensureVisible(find.byKey(const Key('save-memo')));
       await tester.tap(find.byKey(const Key('save-memo')));

@@ -1155,14 +1155,15 @@ extension HubConfirmGroups on HubViewState {
           'draft-use',
           '直して保存',
           project.title,
-          () async => (
-            memo: await showCapture(
+          () async {
+            final end = await showCapture(
               context,
               c,
               draft: draft,
               onNavigate: widget.onNavigate,
-            ),
-          ),
+            );
+            return (memo: end?.saved, undone: end?.undone);
+          },
           said: 'メモにした',
           can: !c.composing,
         ),

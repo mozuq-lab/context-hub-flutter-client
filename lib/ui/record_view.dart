@@ -36,7 +36,6 @@ import 'reference_shelf.dart';
 import 'undo.dart' show requestNotice;
 import 'waiting_line.dart';
 
-part 'record/basket_toggle.dart';
 part 'record/detail.dart';
 part 'record/reading.dart';
 part 'record/keeping.dart';

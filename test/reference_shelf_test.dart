@@ -440,10 +440,9 @@ void main() {
     final access = MemoryUIAccess();
     await openSample(tester, access);
     await openForm(tester);
+    await openWriteMore(tester);
     expect(find.byKey(const Key('capture-reference-title')), findsNothing);
-    await tester.ensureVisible(find.byKey(const Key('capture-reference')));
-    await tester.tap(find.byKey(const Key('capture-reference')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('capture-reference')));
     await tester.enterText(find.byKey(const Key('memo-text')), '集約の参考資料の要点');
     await tester.enterText(
       find.byKey(const Key('capture-reference-title')),
@@ -477,6 +476,7 @@ void main() {
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
     await openForm(tester);
+    await openWriteMore(tester);
     expect(find.byKey(const Key('capture-reference')), findsNothing);
   });
 }

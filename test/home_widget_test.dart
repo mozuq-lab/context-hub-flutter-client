@@ -396,8 +396,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('memo-text')), findsOneWidget);
     expect(find.text('開いている入力や確認を閉じてから、もう一度お試しください。'), findsOneWidget);
-    await tester.tap(find.text('フォームを閉じる'));
-    await tester.pumpAndSettle();
+    await closeWrite(tester);
     // 記録の詳細を開いていても、その上にメモの入力を開く。
     await tester.ensureVisible(
       find.byKey(const Key('project-context-hub')).first,
@@ -414,8 +413,7 @@ void main() {
     access.onAction!();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('memo-text')), findsOneWidget);
-    await tester.tap(find.text('フォームを閉じる'));
-    await tester.pumpAndSettle();
+    await closeWrite(tester);
     // 「次の一手」は、開いていた記録の詳細を閉じて一覧へ戻る。
     access.action = 'next';
     access.onAction!();

@@ -7,7 +7,7 @@ import '../../core/confirm_list.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/next_list.dart';
-import '../../core/parser.dart' show clip, plainInline;
+import '../../core/parser.dart' show clip, plainText;
 import '../../core/reflection.dart';
 import '../../core/repository.dart';
 import '../../core/today.dart';
@@ -1118,7 +1118,7 @@ extension HubToday on HubViewState {
     final look = HubLook.of(context),
         own = m.shown.origin == 'user-note',
         at = m.root.at ?? m.root.receivedAt,
-        flat = plainInline(m.shown.body.replaceAll(RegExp(r'\s+'), ' ').trim()),
+        flat = plainText(m.shown.body).replaceAll(RegExp(r'\s+'), ' '),
         text = own && flat.isNotEmpty ? clip(flat, 72) : m.shown.title,
         when = [
           if (at != null) nextWritten(hubToday(at), hubToday()),

@@ -16,6 +16,7 @@ import 'fixtures.dart';
 import 'nav_helpers.dart';
 import 'next_actions_test.dart' show multiProjectFiles;
 import 'next_vault.dart' show ownRows;
+import 'package:context_hub_client/ui/write_parts.dart' show WriteNote;
 import 'recurring_ask_preferences_test.dart' show withFeatures, openSchedule;
 import 'unassigned_proposals_test.dart' show inboxFiles, sample;
 import 'widget_test.dart' show MemoryUIAccess;
@@ -627,17 +628,13 @@ void main() {
     await sample(t, a, inboxFiles());
     await openAdd(t);
     await t.enterText(find.byKey(const Key('action-text')), '朝のメールを片付ける');
-    await t.enterText(find.byKey(const Key('action-due')), '2026-12-05');
-    await t.pumpAndSettle();
-    await t.ensureVisible(find.byKey(const Key('action-repeat-workdays')));
-    await t.tap(find.byKey(const Key('action-repeat-workdays')));
-    await t.pumpAndSettle();
+    await pickDue(t, '2026-12-05');
+    await openWriteMore(t);
+    await tapShown(t, find.byKey(const Key('action-repeat-workdays')));
+    // 土曜だった期日を、最初の平日（月曜）に合わせる。
+    expect(dueShown(t), nextDate('2026-12-07', hubToday(), weekday: true));
     expect(
-      t.widget<TextField>(find.byKey(const Key('action-due'))).controller!.text,
-      '2026-12-07',
-    );
-    expect(
-      t.widget<Text>(find.byKey(const Key('action-repeat-help'))).data,
+      t.widget<WriteNote>(find.byKey(const Key('action-repeat-help'))).text,
       contains('選んだ曜日ごとに回が来ます'),
     );
     await t.tap(find.byKey(const Key('action-submit')));
@@ -656,8 +653,8 @@ void main() {
     final a = MemoryUIAccess();
     await sample(t, a, withoutWeekdays(inboxFiles()));
     await openAdd(t);
-    await t.enterText(find.byKey(const Key('action-due')), '2026-12-05');
-    await t.pumpAndSettle();
+    await pickDue(t, '2026-12-05');
+    await openWriteMore(t);
     expect(find.byKey(const Key('action-repeat-week-1')), findsOneWidget);
     expect(find.byKey(const Key('action-repeat-workdays')), findsNothing);
     expect(find.byKey(const Key('action-repeat-weekdays')), findsNothing);

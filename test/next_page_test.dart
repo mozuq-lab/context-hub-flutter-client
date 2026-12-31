@@ -487,7 +487,7 @@ void main() {
         matching: find.byType(EditableText),
       );
       expect(tester.widget<EditableText>(text).controller.text, '電池を買う');
-      await press(tester, find.byTooltip('閉じる').last);
+      await closeWrite(tester);
       expect(find.byKey(const Key('action-dialog')), findsNothing);
       expect(tester.widget<TextField>(field).controller!.text, '電池を買う');
 

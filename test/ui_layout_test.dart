@@ -6,6 +6,7 @@ import 'package:context_hub_client/ui/look/buttons.dart';
 import 'fixtures.dart';
 import 'insights_test.dart' show insightsFiles, expected, turnTo;
 import 'nav_helpers.dart';
+import 'package:context_hub_client/ui/look/select.dart' show HubCheck;
 import 'unassigned_proposals_test.dart' show sample;
 import 'widget_test.dart' show MemoryUIAccess;
 
@@ -66,37 +67,49 @@ void main() {
     expect(head, findsNothing);
   });
 
-  testWidgets('メモの種類は、たたまずに2つの切り替えで選び、作業要約として保存できる', (t) async {
+  testWidgets('AIの作業の記録として保存するかは「ほか」で選び、閉じている間は札で示す', (t) async {
     final a = MemoryUIAccess();
     await sample(t, a, fixture().files);
-    await t.tap(find.byKey(const Key('new-memo')).first);
-    await t.pumpAndSettle();
-    // 「種類」を開いた中にさらに選択欄がある形にしない。
-    expect(find.byType(ExpansionTile), findsNothing);
-    final kind = find.byKey(const Key('memo-kind'));
-    expect(t.widget<SegmentedButton<String>>(kind).selected, {'memo'});
-    expect(find.byKey(const Key('memo-kind-note')), findsNothing);
-    await t.tap(find.byKey(const Key('memo-kind-work-summary')));
-    await t.pumpAndSettle();
-    expect(find.byKey(const Key('memo-kind-note')), findsOneWidget);
+    await openWrite(t);
+    // はじめは、書く欄と下の帯だけを出す。
+    final kind = find.byKey(const Key('memo-kind-work-summary')),
+        tag = find.byKey(const Key('write-tag-kind'));
+    expect(kind, findsNothing);
+    expect(tag, findsNothing);
+    await openWriteMore(t);
+    expect(t.widget<HubCheck>(kind).value, isFalse);
+    await tapShown(t, kind);
+    expect(t.widget<HubCheck>(kind).value, isTrue);
+    await tapShown(t, find.byKey(const Key('write-more')));
+    expect(kind, findsNothing);
+    expect(tag, findsOneWidget);
     await t.enterText(find.byKey(const Key('memo-text')), 'AIの作業の報告を貼る');
-    await t.ensureVisible(find.byKey(const Key('save-memo')));
+    await t.pump();
     await t.tap(find.byKey(const Key('save-memo')));
     await t.pumpAndSettle();
-    expect(find.text('この端末に保存しました'), findsOneWidget);
+    expect(find.textContaining('保存しました。'), findsOneWidget);
     expect(a.requests.values.single, contains('work-summary'));
   });
 
   testWidgets('狭い画面のダイアログは、画面の端から16だけ空けて本文の幅を広く取る', (t) async {
-    // 種類の切り替えは、狭い画面では印を外して文字を折り返させない。
     await sample(
       t,
       MemoryUIAccess(),
       fixture().files,
       size: const Size(400, 860),
     );
-    await t.tap(find.byKey(const Key('new-memo')).first);
-    await t.pumpAndSettle();
+    // 「書く」は画面いっぱいに出し、3つの書き方の名前を折り返させない。
+    await openWrite(t);
+    expect(t.getSize(find.byKey(const Key('write-whole'))).width, 400);
+    for (final way in ['メモ', 'やること', 'AIと考える']) {
+      final label = find.descendant(
+        of: find.byKey(const Key('write-ways')),
+        matching: find.text(way),
+      );
+      expect(t.getSize(label).height, lessThan(24), reason: way);
+    }
+    await openWriteMore(t);
+    await tapShown(t, find.byKey(const Key('template-manage')));
     final surface = find
         .descendant(
           of: find.byType(AlertDialog),
@@ -104,8 +117,6 @@ void main() {
         )
         .first;
     expect(t.getSize(surface).width, greaterThanOrEqualTo(400 - 32 - 0.5));
-    final label = find.byKey(const Key('memo-kind-work-summary'));
-    expect(t.getSize(label).height, lessThan(24));
   });
 
   test('記録の日時は短く書き、出来事の日付があれば書いた日時も添える', () {

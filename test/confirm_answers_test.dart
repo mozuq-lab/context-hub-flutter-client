@@ -220,7 +220,7 @@ void main() {
     await press(t, at('confirm-rewrite'));
     await settleRows(t);
     expect(t.widget<TextField>(at('memo-text')).controller!.text, long);
-    await t.tap(find.text('フォームを閉じる'));
+    await closeWrite(t);
     await settleCard(t);
     expect(access.requests.keys, [sent.requestId]);
     expect(at('confirm-rewrite'), findsOneWidget);
@@ -231,7 +231,6 @@ void main() {
     await t.pumpAndSettle();
     await press(t, at('save-memo'));
     await settleRows(t);
-    await t.tap(find.text('閉じる'));
     await settleCard(t);
     expect(access.requests.keys, isNot(contains(sent.requestId)));
     final memo = access.sent.single;

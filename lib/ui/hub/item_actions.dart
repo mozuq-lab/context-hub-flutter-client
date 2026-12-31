@@ -668,19 +668,13 @@ extension HubItemActions on HubViewState {
   Future<bool> addAction({
     HubProject? project,
     ActionSource? from,
-    bool unassigned = false,
     bool question = false,
-    List<String>? initialTexts,
-    String? typed,
   }) => showActionAdd(
     context,
     c,
     project: project,
     from: from,
-    unassigned: unassigned,
     question: question,
-    initialTexts: initialTexts,
-    typed: typed,
   );
 
   /// 期日・見直す日（と繰り返し）を依頼する。依頼を保存できたらtrue。[projectId]は項目の置き場（プロジェクト未定もある）。

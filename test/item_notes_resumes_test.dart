@@ -17,6 +17,7 @@ import 'blocks_day_close_withdraw_test.dart' show nextKey, openKey;
 import 'capture_test.dart' show TempAccess, location;
 import 'done_search_test.dart' show withDone;
 import 'fixtures.dart';
+import 'package:context_hub_client/ui/look/select.dart' show HubSelect;
 import 'project_status_note_test.dart' show projectPath, statusChange, withStatus;
 import 'recurring_ask_preferences_test.dart' show openMore;
 import 'unassigned_records_test.dart' show writeFixture;
@@ -256,14 +257,16 @@ void main() {
     );
     await openMore(tester, tag);
     await tapKey(tester, 'note-$tag');
-    expect(find.text('この項目についてメモを書く'), findsWidgets);
+    expect(find.text('この件のメモ'), findsWidgets);
     expect(find.byKey(const Key('about-item')), findsOneWidget);
-    // 種類は選ばせず、プロジェクトは項目の置き場に固定する。
+    // 種類は選ばせず、プロジェクトは項目の置き場に固定する。書き方も、メモから替えない。
+    await openWriteMore(tester);
     expect(find.byKey(const Key('memo-kind-work-summary')), findsNothing);
-    final field = tester.widget<DropdownButtonFormField<String>>(
-      find.byType(DropdownButtonFormField<String>),
+    expect(find.byKey(const Key('write-ways')), findsNothing);
+    final field = tester.widget<HubSelect<String>>(
+      find.byKey(const Key('memo-project')),
     );
-    expect((field.initialValue, field.onChanged), (projectId, null));
+    expect((field.value, field.onChanged), (projectId, null));
     await tester.enterText(find.byKey(const Key('memo-text')), '調べた結果のメモ');
     await tester.pumpAndSettle();
     await tapKey(tester, 'save-memo');
@@ -575,7 +578,7 @@ void main() {
     await openNextRow(tester, tag);
     await tapKey(tester, 'unassigned-more-$tag');
     await tapKey(tester, 'note-unassigned-$tag');
-    await tapKey(tester, 'template-menu');
+    await openWriteMore(tester);
     await tapKey(tester, 'template-item-t-mine');
     await tester.enterText(find.byType(TextField).first, '電話で聞いた内容');
     await tester.pumpAndSettle();

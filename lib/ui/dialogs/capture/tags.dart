@@ -54,21 +54,21 @@ extension _CaptureTags on _CaptureDialogState {
     _textFocus.requestFocus();
   }
 
-  /// 本文の欄の下に出す候補。本文が変わるたびに描き直す（ダイアログ全体は描き直さない）。
+  /// 本文の欄の下に出す候補。本文が変わるたびに描き直す（面全体は描き直さない）。
   Widget _tagSuggestions() => ValueListenableBuilder<TextEditingValue>(
     valueListenable: text,
     builder: (context, value, _) {
       final candidates = _tagCandidates(value);
       if (candidates.isEmpty) return const SizedBox.shrink();
       return Padding(
-        padding: const EdgeInsets.only(top: 4),
+        padding: const EdgeInsets.only(top: 6),
         child: Wrap(
           key: const Key('memo-tag-suggestions'),
           spacing: 8,
           runSpacing: 4,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text('使ったタグ', style: noteStyle(context)),
+            Text('使ったタグ', style: HubLook.of(context).noteStyle),
             for (final t in candidates)
               ActionChip(
                 key: Key('memo-tag-${t.key}'),

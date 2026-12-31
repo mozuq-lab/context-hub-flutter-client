@@ -109,10 +109,11 @@ extension HubConfirmCard on HubViewState {
       if (saved.isEmpty) rethrow;
       tellFailure(e, partly: '一部だけ送りました。');
     }
-    if (done is MemoSent) {
+    final memo = done is MemoSent ? done : null;
+    if (memo != null) {
       saved
         ..clear()
-        ..addAll([?done.memo]);
+        ..addAll([?memo.memo]);
     }
     final words = done is AnswerSent ? done : null;
     if (done != true && words == null && saved.isEmpty) return false;
@@ -123,7 +124,7 @@ extension HubConfirmCard on HubViewState {
         about,
         [for (final r in saved) r.requestId],
         sizes: requestSizes(c),
-        undone: words?.undone ?? undone,
+        undone: words?.undone ?? memo?.undone ?? undone,
       ),
     );
     return c.location?.identity == vault;
@@ -654,6 +655,7 @@ extension HubConfirmCard on HubViewState {
     );
   }
 
+  static const MemoSent _unsent = (memo: null, undone: null);
   static const _rewriteLater = 'Vaultを読み直せていないので、前の依頼は、読み直せたときに片付けます。',
       _rewriteUnsure = '書き直して送った依頼を、保存できたかまだ確かめられません。「反映待ち」で確かめてください。';
 
@@ -689,15 +691,15 @@ extension HubConfirmCard on HubViewState {
         return await _alreadySent(status, operationId);
       case (operationId: _, state: RewriteState.withdrawing, drafted: _):
         told.say('書き直して送った依頼の取り消しが、まだ終わっていません。「反映待ち」で、もう一度取り消してください。');
-        return (memo: null);
+        return _unsent;
       case (operationId: _, state: RewriteState.unsure, drafted: false):
         told.say(_rewriteUnsure);
-        return (memo: null);
+        return _unsent;
       case _:
     }
     if (c.loading || c.error != null) {
       told.say('Vaultを読み直せていないので、いまは書き直せません。読み直してから、もう一度押してください。');
-      return (memo: null);
+      return _unsent;
     }
     // カードを出したまま日をまたいでも、書いた日を取り違えないよう、押したときに読む。
     final memo = c.repository?.refusedMemo(status);
@@ -706,19 +708,20 @@ extension HubConfirmCard on HubViewState {
     if (memo == null || cleared) {
       told.say('この依頼は、もう片付いています。');
       if (cleared) await c.reload();
-      return (memo: null);
+      return _unsent;
     }
-    if (!mounted) return (memo: null);
-    final saved = await showCapture(
+    if (!mounted) return _unsent;
+    final end = await showCapture(
       context,
       c,
       refused: memo,
       rewritten: before?.state == RewriteState.left,
       onNavigate: widget.onNavigate,
     );
-    if (saved == null) return (memo: null);
+    if (end?.saved == null) return _unsent;
+    final sent = (memo: end!.saved, undone: end.undone);
     await c.whenIdle();
-    if (_gone(status)) return (memo: saved);
+    if (_gone(status)) return sent;
     if (memo.fileName case final file?
         when (await c.rewriteOf(status.id))?.state == RewriteState.left) {
       told.say(
@@ -729,7 +732,7 @@ extension HubConfirmCard on HubViewState {
     } else if (await _retire(status) case final left?) {
       told.say('書き直したメモを保存しました。$left');
     }
-    return (memo: saved);
+    return sent;
   }
 
   /// 前の依頼[status]を、もう書き直して[operation]で送ってある。前の依頼を片付けて、そう示す。
@@ -748,7 +751,7 @@ extension HubConfirmCard on HubViewState {
         }
         if (sent?.missing ?? false) {
           told.say(_rewriteUnsure);
-          return (memo: null);
+          return _unsent;
         }
         if (sent?.saved != true) {
           left = '送った方が、いまの一覧に見当たらないので、前の依頼は残しています。';
@@ -764,6 +767,7 @@ extension HubConfirmCard on HubViewState {
       memo: left == null && !listed
           ? CaptureResult(operation, sent, 'saved')
           : null,
+      undone: null,
     );
   }
 

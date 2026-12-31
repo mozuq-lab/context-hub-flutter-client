@@ -400,21 +400,20 @@ class _HubShellState extends State<HubShell> {
   bool get canAct => canCompose && !c.saving && canAddAction(c);
   static const _noActionAdd = 'Mac miniの本体が次の一手を足す操作に対応していないか、足す先がありません。';
 
-  /// メモを書く画面を開く。何も書いていないうちは、AIと考える画面と、次の一手を足す画面へも移れる。
-  /// [project]を渡すと、そのプロジェクトを選んでおく。
+  /// 「書く」を開く。メモのほかに、やること・AIと考えるへも切り替えられる。[project]を渡すと、そのプロジェクトを選んでおく。
   Future<void> write([String? project]) => showCapture(
     context,
     c,
     project: project,
+    openProject: openProject,
     onNavigate: show,
-    onGuided: () => showGuided(context, c),
-    onAction: canAddAction(c) ? addAction : null,
+    ways: true,
   );
 
   /// 画面の外の入口（メモを書く画面・キーボード・アイコン長押し）から次の一手を足す。
   /// プロジェクトの画面からは、そのプロジェクトを最初に選んでおく。それ以外は、買い物のような単発のやることを足しやすいよう、プロジェクト未定を選んでおく。
   Future<void> addAction() =>
-      showActionAdd(context, c, unassigned: true, initialProject: openProject);
+      showActionAdd(context, c, initialProject: openProject);
   String? get openProject =>
       page.startsWith('project:') ? page.substring(8) : null;
 

@@ -464,13 +464,14 @@ void main() {
     await tester.tap(find.byKey(const Key('next-add-action')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('action-text')), '見積もりを頼む');
-    await tester.tap(find.byKey(const Key('action-effort-quick')));
-    await tester.pump();
+    await openWriteMore(tester);
+    await tapShown(tester, find.byKey(const Key('action-effort-quick')));
     // 札は、画面の高さによっては下に隠れている。
-    await tester.ensureVisible(find.byKey(const Key('action-context-電話')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('action-context-電話')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('action-context-電話')));
+    // 「ほか」を閉じても、選んだものは札で見える。
+    await tapShown(tester, find.byKey(const Key('write-more')));
+    expect(find.byKey(const Key('write-tag-effort')), findsOneWidget);
+    expect(find.byKey(const Key('write-tag-context-電話')), findsOneWidget);
     await tester.tap(find.byKey(const Key('action-submit')));
     await tester.pumpAndSettle();
     final meta = parseMarkdown(access.requests.values.single).meta;
@@ -484,6 +485,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('next-add-action')));
     await tester.pumpAndSettle();
+    if (find.byKey(const Key('write-more')).evaluate().isNotEmpty) {
+      await openWriteMore(tester);
+    }
     expect(find.byKey(const Key('action-context-電話')), findsNothing);
     expect(find.byKey(const Key('action-effort-quick')), findsNothing);
   });

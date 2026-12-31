@@ -2,8 +2,19 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../core/happened.dart';
+import '../core/models.dart';
 import 'state_read_failures.dart';
 import 'vault_access.dart';
+
+/// 「書く」の「やること」で、文と一緒に選んだもの（期日・繰り返し・期日の重み・手間・札と、決めたいこととして足すか）。
+typedef WritingExtras = ({
+  String? due,
+  RepeatRule? repeat,
+  String? firmness,
+  String? effort,
+  List<String> contexts,
+  bool question,
+});
 
 /// 書きかけの入力。Vaultには書かず、アプリ専用領域の`drafts.json`だけに残す。
 class WritingDraft {
@@ -18,10 +29,16 @@ class WritingDraft {
     this.reference = false,
     this.referenceTitle,
     this.attachmentName,
+    this.way,
+    this.extras,
     required this.updatedAt,
   });
   final String text, kind;
   final String? project;
+
+  /// 「書く」でどの書き方を選んでいたか（`action`＝やること、`think`＝AIと考える。メモならnull）と、やることに選んだもの。
+  final String? way;
+  final WritingExtras? extras;
 
   /// 本人が選んだ出来事の日付（YYYY-MM-DD）。今日のことならnull。
   final String? happenedOn;
@@ -55,8 +72,65 @@ class WritingDraft {
     if (reference) 'r': true,
     if (referenceTitle != null) 'rt': referenceTitle,
     if (attachmentName != null) 'an': attachmentName,
+    if (way != null) 'm': way,
+    if (extras case final x?)
+      'a': {
+        'due': ?x.due,
+        'repeat': ?x.repeat?.toJson(),
+        'firmness': ?x.firmness,
+        'effort': ?x.effort,
+        if (x.contexts.isNotEmpty) 'contexts': x.contexts,
+        if (x.question) 'question': true,
+      },
     'at': updatedAt.toUtc().toIso8601String(),
   };
+
+  /// 文だけを[text]に替えたもの。
+  WritingDraft withText(String text) => WritingDraft(
+    text: text,
+    kind: kind,
+    project: project,
+    gitDraftHash: gitDraftHash,
+    operationId: operationId,
+    rest: rest,
+    happenedOn: happenedOn,
+    reference: reference,
+    referenceTitle: referenceTitle,
+    attachmentName: attachmentName,
+    way: way,
+    extras: extras,
+    updatedAt: updatedAt,
+  );
+
+  /// やることに選んだもの。形の合わないものは、選んでいなかったことにする（文は残す）。
+  static WritingExtras? _extrasOf(Object? value) {
+    if (value is! Map) return null;
+    final due = value['due'],
+        firmness = value['firmness'],
+        effort = value['effort'],
+        contexts = value['contexts'];
+    final on = due is String && validScheduleDate(due) ? due : null;
+    RepeatRule? repeat;
+    try {
+      if (on != null && value['repeat'] != null) {
+        repeat = RepeatRule.parse(value['repeat']);
+      }
+    } on FormatException {
+      repeat = null;
+    }
+    return (
+      due: on,
+      repeat: repeat,
+      firmness: on != null && dueFirmnesses.contains(firmness)
+          ? firmness as String
+          : null,
+      effort: itemEfforts.contains(effort) ? effort as String : null,
+      contexts: contexts is List && contexts.every((t) => t is String)
+          ? contexts.cast<String>()
+          : const [],
+      question: value['question'] == true,
+    );
+  }
 
   static WritingDraft? fromJson(Object? value) {
     if (value is! Map) return null;
@@ -95,6 +169,12 @@ class WritingDraft {
       reference: reference == true,
       referenceTitle: reference == true ? title as String? : null,
       attachmentName: reference == true ? attachment as String? : null,
+      way: switch (value['m']) {
+        'action' => 'action',
+        'think' => 'think',
+        _ => null,
+      },
+      extras: _extrasOf(value['a']),
       updatedAt: DateTime.parse(at),
     );
   }

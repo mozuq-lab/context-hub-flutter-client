@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/ai/claude_client.dart';
 import 'package:context_hub_client/ai/guided_services.dart';
@@ -17,6 +18,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart'
     show CaptureDraft;
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/dialogs/capture_dialog.dart';
 import 'package:context_hub_client/ui/hub/confirm_page.dart';
 import 'package:context_hub_client/ui/hub/hub_view.dart';
 import 'package:context_hub_client/ui/hub/item_action_list.dart';
@@ -30,14 +32,11 @@ import 'package:context_hub_client/ui/hub/session.dart' show Asking;
 import 'package:context_hub_client/ui/look/buttons.dart';
 import 'package:context_hub_client/ui/look/look.dart';
 import 'package:context_hub_client/ui/look/row.dart';
+import 'package:context_hub_client/ui/write_frame.dart';
 
 import 'guided_test.dart' show MemorySecrets;
 import 'nav_helpers.dart';
 import 'next_access.dart' show SeedAccess, stuckCode;
-
-import 'package:context_hub_client/ui/dialogs/capture_dialog.dart';
-
-import 'package:flutter/rendering.dart';
 
 /// 画面のはみ出しを探す道具。決めた幅と文字の大きさで画面を開き、下まで送りながら、描いたときの誤り（はみ出しなど）を集める。
 /// 見本は`scripts/prepare_layout_fixture.mjs`が本体から作った架空のVault（長い名前・長い項目・件数の多い一覧を含む）。
@@ -188,7 +187,7 @@ class LayoutSweep {
   Future<void> typing() async {
     if (keyboard == null) return;
     final fields = find.descendant(
-      of: find.byType(AlertDialog),
+      of: find.byWidgetPredicate((w) => w is AlertDialog || w is WriteFrame),
       matching: find.byType(EditableText),
     );
     for (var i = 0; i < fields.evaluate().length; i++) {
@@ -253,17 +252,55 @@ class LayoutSweep {
     await _settle();
   }
 
-  /// 「書く」のダイアログ。
+  /// 「書く」を、3つの書き方のそれぞれで開く。選んだものの札が並んだところと、「ほか」を開いたところも、下まで送る。
   Future<void> memoDialog() async {
-    _where = '「書く」';
-    unawaited(showCapture(tester.element(find.byType(HubShell)), c));
-    await _settle();
-    for (final key in ['memo-text', 'save-memo']) {
-      expect(find.byKey(Key(key)), findsOne, reason: '$keyがありません');
+    // 選んだものが残っていると、次の書き方で違う形になる。
+    await c.drafts.setEnabled(false);
+    for (final (name, way, primary) in const [
+      ('メモ', 0, 'save-memo'),
+      ('やること', 1, 'action-submit'),
+      ('AIと考える', 2, null),
+    ]) {
+      _where = '「書く」の「$name」';
+      unawaited(
+        showCapture(tester.element(find.byType(HubShell)), c, ways: true),
+      );
+      await _settle();
+      if (way > 0) await tapShown(tester, find.byKey(Key('write-way-$way')));
+      for (final key in ['memo-text', ?primary]) {
+        expect(find.byKey(Key(key)), findsOne, reason: '$keyがありません');
+      }
+      await scrollThrough();
+      await tester.enterText(
+        find.byKey(const Key('memo-text')),
+        '折り返す長さの文を書いて、下の帯と、選んだものの札が、書く欄と重ならないことを確かめる',
+      );
+      await _settle();
+      final more = find.byKey(const Key('write-more'));
+      if (more.evaluate().isNotEmpty) {
+        await tapShown(tester, more);
+        _where = '「書く」の「$name」の「ほか」';
+        await scrollThrough();
+        await typing();
+        for (final key in [
+          'capture-reference',
+          'memo-kind-work-summary',
+          'action-effort-quick',
+          'action-section-open',
+        ]) {
+          final choice = find.byKey(Key(key));
+          if (choice.evaluate().isEmpty) continue;
+          await tapShown(tester, choice);
+          await scrollThrough();
+        }
+        await tapShown(tester, more);
+        _where = '「書く」の「$name」の札';
+        await scrollThrough();
+      }
+      await typing();
+      await closeAll();
     }
-    await scrollThrough();
-    await typing();
-    await closeAll();
+    await c.drafts.setEnabled(true);
   }
 
   /// プロジェクトの「…」（このプロジェクトについて）を開いて下まで送り、そこから開くダイアログを、操作の種類ごとに1回ずつ開いて

@@ -359,7 +359,9 @@ void main() {
     await tester.tap(save);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('research-seed')), findsOneWidget);
-    expect(find.textContaining('保存したメモは資料棚に載ります'), findsOneWidget);
+    // 資料として保存することは、書く欄の下の札で示す。名前は「ほか」で直せる。
+    expect(find.text('資料: バックアップの方式'), findsOneWidget);
+    await openWriteMore(tester);
     final body = tester.widget<TextField>(find.byKey(const Key('memo-text')));
     expect(body.controller!.text, contains('## 出典'));
     final title = tester.widget<TextField>(
@@ -384,8 +386,6 @@ void main() {
       'research_id': researchId,
     });
     expect(memo.body, contains('本人の追記'));
-    await tester.tap(find.text('閉じる'));
-    await tester.pumpAndSettle();
     // Mac miniに届くまでは、保存済み（反映待ち）と示す。
     final memoId = access.requests.entries
         .firstWhere((e) => parseMarkdown(e.value).meta['operation'] == 'capture')
@@ -434,8 +434,7 @@ void main() {
     await press(t, find.byKey(const Key('research-save')));
     access.full = true;
     await press(t, find.byKey(const Key('save-memo')));
-    await t.tap(find.text('フォームを閉じる'));
-    await t.pumpAndSettle();
+    await closeWrite(t);
     access.full = false;
     await press(t, find.byKey(const Key('research-save')));
     await press(t, find.byKey(const Key('confirm-same')));

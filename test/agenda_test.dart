@@ -293,8 +293,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('save-memo')));
     await tester.pumpAndSettle();
-    expect(find.text('田中さんと次に話すことが1件あります'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('capture-agenda-open-tanaka')));
+    expect(find.textContaining('田中さんと次に話すことが、1件あります。'), findsOneWidget);
+    await tester.tap(
+      find.descendant(of: find.byType(SnackBar), matching: find.text('見る')),
+    );
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('person-agenda')), findsOneWidget);
   });

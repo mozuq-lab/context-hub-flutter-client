@@ -15,6 +15,7 @@ import 'package:context_hub_client/ui/reference_shelf.dart';
 import 'package:context_hub_client/ui/views.dart' show RecordView;
 
 import 'attachments_test.dart' show AttachUIAccess, FileAccess, openVault;
+import 'nav_helpers.dart';
 import 'capture_test.dart' show location;
 import 'draft_test.dart' show openForm;
 import 'fixtures.dart';
@@ -516,6 +517,7 @@ void main() {
       final access = ImageAccess();
       await openVault(tester, access, fixtureFiles());
       await openForm(tester);
+      await openWriteMore(tester);
       final pick = find.byKey(const Key('capture-attach'));
       await tester.ensureVisible(pick);
       await tester.tap(pick);
@@ -523,9 +525,7 @@ void main() {
       expect(access.reads, [('t1', imageAutoBytes)]);
       expect(shown, findsOneWidget);
       // 外すと消える。
-      await tester.ensureVisible(find.byTooltip('ファイルを外す'));
-      await tester.tap(find.byTooltip('ファイルを外す'));
-      await tester.pumpAndSettle();
+      await dropTag(tester, 'capture-attachment');
       expect(shown, findsNothing);
       access.pickName = '見積書.pdf';
       await tester.ensureVisible(pick);

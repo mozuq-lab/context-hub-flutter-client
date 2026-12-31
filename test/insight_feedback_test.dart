@@ -336,10 +336,12 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.byKey(const Key('template-menu')), findsNothing);
+      await openWriteMore(t);
+      expect(find.byKey(const Key('template-manage')), findsNothing);
       // 答えは本人のメモとして残す（AIの作業要約にはしない）。
-      expect(find.text('種類'), findsNothing);
+      expect(find.byKey(const Key('memo-kind-work-summary')), findsNothing);
       await t.enterText(find.byKey(const Key('memo-text')), 'まず3本の動画で試す');
+      await t.pump();
       await t.tap(find.byKey(const Key('save-memo')));
       await t.pumpAndSettle();
       final request = parseMarkdown(a.requests.values.single);

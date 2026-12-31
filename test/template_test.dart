@@ -6,6 +6,8 @@ import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/template_store.dart';
 import 'package:context_hub_client/ui/template_view.dart';
 import 'draft_test.dart' show closeForm, openForm, openSample;
+import 'nav_helpers.dart' show openWriteMore, tapShown;
+import 'next_access.dart' show noticeText;
 import 'widget_test.dart' show MemoryUIAccess;
 
 /// 状態ファイルの読み出しに失敗するアクセス。
@@ -19,10 +21,8 @@ class UnreadableAccess extends MemoryUIAccess {
 }
 
 Future<void> pickTemplate(WidgetTester tester, String id) async {
-  await tester.tap(find.byKey(const Key('template-menu')));
-  await tester.pumpAndSettle();
-  await tester.tap(find.byKey(Key('template-item-$id')));
-  await tester.pumpAndSettle();
+  await openWriteMore(tester);
+  await tapShown(tester, find.byKey(Key('template-item-$id')));
 }
 
 String memoText(WidgetTester tester) => tester
@@ -288,15 +288,14 @@ void main() {
         find.byKey(const Key('memo-text')),
         '## 決まったこと\n- 月末に出す\n\n## 次にやること\n\n## 持ち越し\n',
       );
+      await tester.pump();
       await tester.tap(find.byKey(const Key('save-memo')));
       await tester.pumpAndSettle();
-      expect(find.text('この端末に保存しました'), findsOneWidget);
+      expect(noticeText(tester), startsWith('保存しました。'));
       final raw = access.requests.values.single;
       expect(raw, contains('## 決まったこと\n- 月末に出す\n'));
       expect(raw, isNot(contains('## 次にやること')));
       expect(raw, isNot(contains('## 持ち越し')));
-      // 保存した本文を画面にも示す。
-      expect(memoText(tester), '## 決まったこと\n- 月末に出す\n');
     });
 
     testWidgets('書いてある本文の末尾に足し、8000文字を超える差し込みは止める', (tester) async {
@@ -317,10 +316,8 @@ void main() {
       final c = await openSample(tester, access);
       final project = c.repository!.projects.values.first;
       await openForm(tester);
-      await tester.tap(find.byKey(const Key('template-menu')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('template-manage')));
-      await tester.pumpAndSettle();
+      await openWriteMore(tester);
+      await tapShown(tester, find.byKey(const Key('template-manage')));
       expect(
         find.byKey(const Key('template-row-default-meeting')),
         findsOneWidget,
@@ -370,20 +367,17 @@ void main() {
         find.byKey(const Key('memo-text')),
         '## 今週\n- 進んだ\n\n## 来週\n',
       );
+      await tester.pump();
       await tester.tap(find.byKey(const Key('save-memo')));
       await tester.pumpAndSettle();
       final raw = access.requests.values.single;
       expect(raw, contains('"project":"${project.id}"'));
       expect(raw, isNot(contains('## 来週')));
-      await tester.tap(find.text('閉じる'));
-      await tester.pumpAndSettle();
 
       // 最初のひな形に戻せる。
       await openForm(tester);
-      await tester.tap(find.byKey(const Key('template-menu')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('template-manage')));
-      await tester.pumpAndSettle();
+      await openWriteMore(tester);
+      await tapShown(tester, find.byKey(const Key('template-manage')));
       await tester.tap(find.byKey(const Key('template-reset')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('template-confirm')));

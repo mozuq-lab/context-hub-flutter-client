@@ -117,6 +117,12 @@ void main() {
         });
       },
     );
+    testWidgets('幅${at.width.round()}・文字${at.scale}倍で、「書く」の3つの書き方がはみ出さない', (
+      tester,
+    ) async {
+      final sweep = LayoutSweep(tester, at);
+      await sweep.run(sweep.memoDialog);
+    });
     testWidgets(
       '幅${at.width.round()}・文字${at.scale}倍で、「確認」のカードと種類ごとの画面・反映待ちの一覧がはみ出さない',
       (tester) async {
@@ -235,6 +241,7 @@ void main() {
           keyboard: keyboard,
         );
         await sweep.run(() async {
+          await sweep.memoDialog();
           await sweep.page('project:long-names', 'プロジェクト');
           for (final key in ['project-current-edit', 'project-add-action']) {
             await sweep.dialog(find.byKey(Key(key)), '「$key」の画面');

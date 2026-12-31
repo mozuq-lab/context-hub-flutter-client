@@ -171,12 +171,8 @@ void main() {
     await t.tap(find.byKey(const Key('next-add-action')));
     await t.pumpAndSettle();
     // 追加先に「プロジェクト未定」を選べる。
-    if (find.byKey(const Key('action-project')).evaluate().isNotEmpty) {
-      await t.tap(find.byKey(const Key('action-project')));
-      await t.pumpAndSettle();
-      await t.tap(find.text('プロジェクト未定').last);
-      await t.pumpAndSettle();
-    }
+    await choose(t, 'action-project', 'action-project-unassigned');
+    await openWriteMore(t);
     expect(find.textContaining('プロジェクト未定の次の一手に載ります'), findsOneWidget);
     await t.enterText(find.byKey(const Key('action-text')), '歯医者を予約する');
     await t.pumpAndSettle();

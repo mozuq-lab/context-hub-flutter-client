@@ -290,10 +290,6 @@ TextStyle? formTileTitle(BuildContext context) => Theme.of(
   context,
 ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500);
 
-/// メモの種類の切り替えに印を付けられる幅か（狭い画面では、印を外して文字を折り返させない）。
-bool wideKindChooser(BuildContext context) =>
-    MediaQuery.sizeOf(context).width >= 600;
-
 /// 選択欄（DropdownButtonFormField）の選んだ値の文字。既定（titleMedium）だと太く大きく、入力欄の文字とそろわない。
 TextStyle? fieldTextStyle(BuildContext context) =>
     Theme.of(context).textTheme.bodyLarge;

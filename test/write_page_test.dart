@@ -1,0 +1,349 @@
+import 'package:context_hub_client/ai/guided_services.dart';
+import 'package:context_hub_client/app/controller.dart';
+import 'package:context_hub_client/core/models.dart';
+import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/dialogs/capture_dialog.dart'
+    show WriteWay;
+import 'package:context_hub_client/ui/look/buttons.dart' show HubSegments;
+import 'package:context_hub_client/ui/look/select.dart' show HubSelect;
+import 'package:context_hub_client/ui/undo.dart' show keptNotice, wordsKept;
+import 'package:context_hub_client/ui/write_parts.dart' show WriteNote;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'confirm_page_test.dart' show at;
+import 'guided_test.dart'
+    show FakeModel, MemorySecrets, question, recordSummary;
+import 'nav_helpers.dart';
+import 'next_access.dart';
+import 'next_vault.dart';
+
+/// 「書く」の3つの書き方（メモ・やること・AIと考える）と、その切り替え。書いた文が、閉じても、失敗しても、取り消しても、
+/// 残ることを確かめる。
+
+const _seeds = [Seed('一つ目')], _project = 'context-hub';
+
+typedef _App = ({HubController c, SeedAccess access, FakeModel model});
+
+/// 見本の行[seeds]を、偽のAIと鍵を付けて開く。
+Future<_App> _start(
+  WidgetTester t, {
+  Size size = const Size(1280, 1000),
+  List<Seed> seeds = _seeds,
+}) async {
+  t.view.physicalSize = size;
+  t.view.devicePixelRatio = 1;
+  final access = SeedAccess(nextVault(seeds)),
+      model = FakeModel(),
+      c = HubController(
+        access,
+        sampleLoader: () async => access.files,
+        guided: GuidedServices(
+          model: model,
+          secrets: MemorySecrets()..value = 'sk-ant-test-key-0000000000',
+        ),
+      );
+  addTearDown(() {
+    c.dispose();
+    t.view.resetPhysicalSize();
+    t.view.resetDevicePixelRatio();
+  });
+  await t.pumpWidget(ContextHubApp(controller: c));
+  await t.pumpAndSettle();
+  await c.useSample();
+  await t.pumpAndSettle();
+  return (c: c, access: access, model: model);
+}
+
+String _typed(WidgetTester t) =>
+    t.widget<TextField>(at('memo-text')).controller!.text;
+
+Future<void> _write(WidgetTester t, String text) async {
+  await t.enterText(at('memo-text'), text);
+  await t.pumpAndSettle();
+}
+
+/// いまの書き方。
+WriteWay _way(WidgetTester t) =>
+    t.widget<HubSegments<WriteWay>>(at('write-ways')).selected;
+
+bool _can(WidgetTester t, String button) =>
+    t.widget<FilledButton>(at(button)).onPressed != null;
+
+/// 選ぶ欄[field]で、いま選んであるもの。
+String _chosen(WidgetTester t, String field) =>
+    t.widget<HubSelect<String>>(at(field)).value;
+
+/// 下の知らせの操作[label]を押す。
+Future<void> _act(WidgetTester t, String label) async {
+  await t.tap(
+    find.descendant(of: find.byType(SnackBar), matching: find.text(label)),
+  );
+  await settleRows(t);
+}
+
+void main() {
+  testWidgets(
+    '書き方を替えても、文とプロジェクトは残り、ボタンと下に出すものだけが替わる',
+    variant: const TargetPlatformVariant({
+      TargetPlatform.macOS,
+      TargetPlatform.android,
+    }),
+    (t) async {
+      final (:c, :access, model: _) = await _start(
+        t,
+        size: defaultTargetPlatform == TargetPlatform.macOS
+            ? const Size(1280, 832)
+            : const Size(390, 844),
+      );
+      await openWrite(t);
+      expect(_way(t), WriteWay.memo);
+      await _write(t, '見取り図を描く');
+      await press(t, at('memo-project'));
+      await t.tap(find.text(c.repository!.projects[_project]!.title).last);
+      await t.pumpAndSettle();
+      for (final (way, project, button, others) in const [
+        (1, 'action-project', 'action-submit', ['save-memo', 'guided-start']),
+        (2, 'guided-project', 'guided-start', ['save-memo', 'action-submit']),
+        (0, 'memo-project', 'save-memo', ['action-submit', 'guided-start']),
+        // 間を飛ばしても同じ。
+        (2, 'guided-project', 'guided-start', ['save-memo', 'action-submit']),
+        (1, 'action-project', 'action-submit', ['save-memo', 'guided-start']),
+      ]) {
+        await turnWrite(t, way);
+        expect(_way(t), WriteWay.values[way]);
+        expect(_typed(t), '見取り図を描く');
+        expect(_chosen(t, project), _project);
+        expect(_can(t, button), isTrue, reason: button);
+        for (final other in others) {
+          expect(at(other), findsNothing);
+        }
+      }
+      // メモで選んだプロジェクトに、やることとして入る。
+      await press(t, at('action-submit'));
+      await settleRows(t);
+      expect(at('memo-text'), findsNothing);
+      expect(access.sent.single.meta, containsPair('project', _project));
+    },
+  );
+
+  testWidgets('閉じたときの書き方と、選んだものが、次に開いたときに戻り、足したら消える', (t) async {
+    final (c: _, :access, model: _) = await _start(t);
+    final due = addScheduleDays(hubToday(), 20);
+    await openWrite(t, 1);
+    await _write(t, '花を買う\nリボンを選ぶ');
+    await pickDue(t, due);
+    final shown = dueShown(t);
+    await openWriteMore(t);
+    await press(t, at('action-effort-quick'));
+    await closeWrite(t);
+    expect(noticeText(t), keptNotice);
+    await openWrite(t);
+    expect(_way(t), WriteWay.action);
+    expect(_typed(t), '花を買う\nリボンを選ぶ');
+    expect(dueShown(t), shown);
+    expect(at('write-tag-effort'), findsOneWidget);
+    expect(
+      t.widget<WriteNote>(at('draft-restored')).text,
+      startsWith('書きかけの続きです'),
+    );
+    await press(t, at('action-submit'));
+    await settleRows(t);
+    expect(at('memo-text'), findsNothing);
+    expect([for (final d in access.sent) d.body.trim()], ['花を買う', 'リボンを選ぶ']);
+    // 足した後は、いつもの「メモ」から始まる。
+    await openWrite(t);
+    expect(_way(t), WriteWay.memo);
+    expect(_typed(t), isEmpty);
+    expect(at('draft-restored'), findsNothing);
+  });
+
+  testWidgets('「書く」から足したやることをまとめて取り消すと、行と選んだものが「書く」に戻る', (t) async {
+    final (c: _, :access, model: _) = await _start(t);
+    await openWrite(t, 1);
+    await _write(t, '花を買う\nリボンを選ぶ');
+    await choose(t, 'action-due', 'action-due-7');
+    final shown = dueShown(t);
+    await press(t, at('action-submit'));
+    await settleRows(t);
+    expect(access.requests, hasLength(2));
+    expect(noticeText(t), startsWith('次の一手に2件を足しました。'));
+    await _act(t, '取り消す');
+    expect(access.requests, isEmpty);
+    expect(noticeText(t), '取り消しました。$wordsKept');
+    await openWrite(t);
+    expect(_way(t), WriteWay.action);
+    expect(_typed(t), '花を買う\nリボンを選ぶ');
+    expect(dueShown(t), shown);
+  });
+
+  testWidgets('途中の1件を保存できたか確かめられなければ、閉じて知らせ、残りの行を書きかけに残す', (t) async {
+    final (:c, :access, model: _) = await _start(t);
+    await openWrite(t, 1);
+    await _write(t, '花を買う\nリボンを選ぶ\n手紙を書く');
+    access.afterWrite = () => access.full = true;
+    await press(t, at('action-submit'));
+    await settleRows(t);
+    expect(access.requests, hasLength(1));
+    expect(c.unconfirmed, hasLength(1));
+    expect(at('memo-text'), findsNothing);
+    expect(
+      noticeText(t),
+      allOf(
+        contains('3件のうち1件を足しました。次の1件は、保存できたか確かめられません。'),
+        contains('残りの1件は、まだ足していません。もう一度「書く」を開くと、続きから足せます。'),
+      ),
+    );
+    await openWrite(t);
+    expect(_way(t), WriteWay.action);
+    expect(_typed(t), '手紙を書く');
+  });
+
+  testWidgets('足せなかった行は面に残り、直ったら、残りをまとめて足せる', (t) async {
+    final (:c, :access, model: _) = await _start(t);
+    await openWrite(t, 1);
+    await _write(t, '花を買う\nリボンを選ぶ');
+    access.broken = true;
+    await press(t, at('action-submit'));
+    await settleRows(t);
+    expect(access.requests, isEmpty);
+    expect(
+      t.widget<WriteNote>(at('action-failure')).text,
+      '足せませんでした。Vaultを読めません。',
+    );
+    expect(_typed(t), '花を買う\nリボンを選ぶ');
+    access.broken = false;
+    await c.reload();
+    await t.pumpAndSettle();
+    await press(t, at('action-submit'));
+    await settleRows(t);
+    expect(access.requests, hasLength(2));
+    expect(at('memo-text'), findsNothing);
+  });
+
+  testWidgets('書きかけを残さない設定では、閉じる前に確かめ、取り消した文は、次の1回だけ戻す', (t) async {
+    final (:c, :access, model: _) = await _start(t);
+    await c.drafts.setEnabled(false);
+    await openWrite(t);
+    await _write(t, '見取り図を描く');
+    await closeWrite(t);
+    await press(t, find.text('続きを書く'));
+    expect(_typed(t), '見取り図を描く');
+    await closeWrite(t);
+    await press(t, at('write-lose'));
+    expect(at('memo-text'), findsNothing);
+    await openWrite(t);
+    expect(_typed(t), isEmpty);
+    await _write(t, '花を買う');
+    await press(t, at('save-memo'));
+    await settleRows(t);
+    await _act(t, '取り消す');
+    expect(access.requests, isEmpty);
+    await openWrite(t);
+    expect(_typed(t), '花を買う');
+    await closeWrite(t);
+    await press(t, at('write-lose'));
+    await openWrite(t);
+    expect(_typed(t), isEmpty);
+  });
+
+  group('AIと考える', () {
+    /// 「書く」に[seed]と書いて、問答を始める。
+    Future<_App> begin(WidgetTester t, String seed) async {
+      final app = await _start(t);
+      await openWrite(t);
+      await _write(t, seed);
+      await turnWrite(t, 2);
+      app.model.replies.addAll([
+        question('何に迷っていますか？', ['順番', '範囲']),
+        question('どちらが先？', ['A', 'B']),
+        recordSummary(),
+      ]);
+      await press(t, at('guided-start'));
+      expect(find.text('何に迷っていますか？'), findsOneWidget);
+      // 始めたら、書く欄も切り替えも出さない。
+      expect(at('memo-text'), findsNothing);
+      expect(at('write-ways'), findsNothing);
+      return app;
+    }
+
+    testWidgets('問答の途中で閉じると、きっかけの文を書きかけに残さず、続きは「AIと考える」に残る', (t) async {
+      await begin(t, '発表の順番');
+      await press(t, at('guided-option-0'));
+      await closeWrite(t);
+      expect(noticeText(t), '問答は、残してあります。「AIと考える」を開くと、続きから答えられます。');
+      await openWrite(t);
+      expect(_way(t), WriteWay.memo);
+      expect(_typed(t), isEmpty);
+      // 前の問答を続けても、いま書いている文は残る。
+      await _write(t, '別のこと');
+      await turnWrite(t, 2);
+      expect(at('guided-resume'), findsOneWidget);
+      await press(t, at('guided-resume-continue'));
+      expect(find.text('どちらが先？'), findsOneWidget);
+      await closeWrite(t);
+      await openWrite(t);
+      expect(_typed(t), '別のこと');
+    });
+
+    /// 1問答えて、まとめまで進める。
+    Future<void> wrapUp(WidgetTester t) async {
+      await press(t, at('guided-option-0'));
+      expect(find.text('どちらが先？'), findsOneWidget);
+      await press(t, at('guided-wrap'));
+      expect(at('guided-summary'), findsOneWidget);
+    }
+
+    testWidgets('問答を破棄すると、きっかけの文が書く欄に戻る', (t) async {
+      await begin(t, '発表の順番');
+      await wrapUp(t);
+      await press(t, at('guided-discard'));
+      await press(t, at('guided-confirm-action'));
+      expect(_way(t), WriteWay.think);
+      expect(_typed(t), '発表の順番');
+      await turnWrite(t, 0);
+      expect(_can(t, 'save-memo'), isTrue);
+      await closeWrite(t);
+      await openWrite(t);
+      expect(_typed(t), '発表の順番');
+    });
+
+    testWidgets('まとめの保存を取り消すと、問答の続きに戻る', (t) async {
+      final (c: _, :access, model: _) = await begin(t, '発表の順番');
+      await wrapUp(t);
+      await t.enterText(at('guided-summary'), 'Aを先にする。');
+      await t.pumpAndSettle();
+      await press(t, at('guided-save'));
+      await settleRows(t);
+      expect(at('guided-summary'), findsNothing);
+      expect(access.requests, hasLength(1));
+      await _act(t, '取り消す');
+      expect(access.requests, isEmpty);
+      expect(noticeText(t), '取り消しました。問答は、「AIと考える」を開くと残っています。');
+      await openWrite(t);
+      expect(_way(t), WriteWay.memo);
+      expect(_typed(t), isEmpty);
+      await turnWrite(t, 2);
+      await press(t, at('guided-resume-continue'));
+      expect(
+        t.widget<TextField>(at('guided-summary')).controller!.text,
+        'Aを先にする。',
+      );
+      // 直して、もう一度保存できる。
+      await press(t, at('guided-save'));
+      await settleRows(t);
+      expect(access.requests, hasLength(1));
+    });
+  });
+
+  testWidgets('「最近のメモ」の行には、見出しや太字の記号を出さない', (t) async {
+    await _start(t);
+    await openWrite(t);
+    await _write(t, '## 打ち合わせ\n会場を**決めた**。');
+    await press(t, at('save-memo'));
+    await settleRows(t);
+    await openPage(t, 'home');
+    expect(find.bySemanticsLabel('打ち合わせ 会場を決めた。、今日・反映待ち'), findsOneWidget);
+  });
+}

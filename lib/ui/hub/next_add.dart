@@ -312,7 +312,6 @@ extension HubNextAdd on HubViewState {
         root,
         c,
         project: project,
-        unassigned: project == null,
         typed: text.isEmpty ? null : text,
       );
       if (root.mounted && taken && field.text.trim() == text) field.clear();
