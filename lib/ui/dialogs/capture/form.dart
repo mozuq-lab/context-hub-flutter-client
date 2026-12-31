@@ -143,7 +143,7 @@ extension _CaptureForm on _CaptureDialogState {
   List<Widget> _notes(BuildContext context) {
     final gap = _subjectShown ? 10.0 : 0.0, wrote = compactTime(_restoredAt);
     return [
-      if (locked && _restoredAt != null)
+      if (_leftUnsure)
         WriteNote.boxed(
           '前回、保存できたか確かめられないまま閉じた${text.text.isEmpty ? 'メモです（$wrote）。書いた内容は、この端末に残っていません。' : '書きかけです（$wrote）。'}'
           '同じ内容を送り直さず、「同じ操作を確認」を押してください。',
@@ -151,7 +151,7 @@ extension _CaptureForm on _CaptureDialogState {
           late: true,
           top: gap,
         )
-      else if (_restoredAt != null || _leftLines)
+      else if ((_restoredAt != null || _leftLines) && (!locked || busy))
         _untilWritten(
           WriteNote(
             _leftLines ? '前に書いて、まだ足していない内容です。' : '書きかけの続きです（$wrote）。',
@@ -329,7 +329,7 @@ extension _CaptureForm on _CaptureDialogState {
           // 確かめられたら、上の「破棄」で進める）。
           if (locked &&
               !_finished &&
-              _restoredAt != null &&
+              _leftUnsure &&
               _confirmedOnce &&
               _rest == null &&
               widget.refused == null)

@@ -159,6 +159,34 @@ void main() {
     expect(at('draft-restored'), findsNothing);
   });
 
+  testWidgets('書きかけの続きを保存している間も、確かめられなかったときも、前回の知らせを出さない', (t) async {
+    final (c: _, :access, model: _) = await _start(t);
+    await openWrite(t);
+    await _write(t, '花を買う');
+    await closeWrite(t);
+    await openWrite(t);
+    String? restored() => at('draft-restored').evaluate().isEmpty
+        ? null
+        : t.widget<WriteNote>(at('draft-restored')).text;
+    expect(restored(), startsWith('書きかけの続きです'));
+    access
+      ..delay = const Duration(seconds: 1)
+      ..unsure = true;
+    await t.tap(at('save-memo'));
+    await t.pump(const Duration(milliseconds: 100));
+    expect(restored(), startsWith('書きかけの続きです'));
+    access.delay = Duration.zero;
+    await t.pump(const Duration(seconds: 1));
+    await settleRows(t);
+    // 確かめられなかったことは、下の知らせだけで伝える。
+    expect(restored(), isNull);
+    expect(at('memo-unsure'), findsOneWidget);
+    // 閉じて、もう一度開いたときは、前回のことだと伝える。
+    await closeWrite(t);
+    await openWrite(t);
+    expect(restored(), startsWith('前回、保存できたか確かめられないまま閉じた書きかけです'));
+  });
+
   testWidgets('「書く」から足したやることをまとめて取り消すと、行と選んだものが「書く」に戻る', (t) async {
     final (c: _, :access, model: _) = await _start(t);
     await openWrite(t, 1);
@@ -357,6 +385,17 @@ void main() {
         findsOneWidget,
       );
     }
+    // 週は、「記録」のカレンダーと同じく、月曜から並べる。
+    double left(String day) => t
+        .getTopLeft(
+          find.descendant(
+            of: find.byType(CalendarDatePicker),
+            matching: find.text(day),
+          ),
+        )
+        .dx;
+    expect(left('月'), lessThan(left('火')));
+    expect(left('月'), lessThan(left('日')));
   });
 
   testWidgets('「最近のメモ」の行には、見出しや太字の記号を出さない', (t) async {

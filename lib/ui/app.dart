@@ -4,7 +4,6 @@ import 'dart:ui' show AppExitResponse;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../core/appearance.dart';
 import '../core/repository.dart';
@@ -14,6 +13,7 @@ import '../app/controller.dart';
 import 'views.dart';
 import 'preference_sync_view.dart';
 import 'guided_view.dart';
+import 'japanese.dart';
 import '../core/models.dart';
 import '../core/capture_progress.dart';
 import '../core/parser.dart' show clip;
@@ -55,7 +55,7 @@ class ContextHubApp extends StatelessWidget {
       // 日付を選ぶ画面・文字を選んだときのメニューなど、標準の部品も日本語にする（同梱の書体にない漢字も、日本の字形で出る）。
       locale: const Locale('ja'),
       supportedLocales: const [Locale('ja')],
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      localizationsDelegates: HubJapanese.delegates,
       theme: hubTheme(Brightness.light, font: look.font),
       darkTheme: hubTheme(Brightness.dark, font: look.font),
       themeMode: switch (look.brightness) {

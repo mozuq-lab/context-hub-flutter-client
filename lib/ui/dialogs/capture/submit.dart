@@ -247,7 +247,7 @@ extension _CaptureSubmit on _CaptureDialogState {
         _info = _notKept;
       }
       operation = const Uuid().v4();
-      locked = false;
+      locked = _leftUnsure = false;
       result = null;
       error = null;
       _confirmedOnce = false;

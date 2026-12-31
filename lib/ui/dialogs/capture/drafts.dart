@@ -141,7 +141,7 @@ extension _CaptureDrafts on _CaptureDialogState {
       _rest = stored.rest;
       // 保存を試みた操作は、同じ操作IDで確認だけを行う（再送しない）。
       operation = op;
-      locked = true;
+      locked = _leftUnsure = true;
       result = CaptureResult(op, '', 'uncertain');
     }
   }
@@ -256,7 +256,7 @@ extension _CaptureDrafts on _CaptureDialogState {
     _rest = null;
     _sent.clear();
     _info = null;
-    locked = false;
+    locked = _leftUnsure = false;
     result = null;
     error = null;
     _restoredAt = null;

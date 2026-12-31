@@ -736,7 +736,7 @@ class ActionForm extends ChangeNotifier {
           if (total == 1) ...[
             unsavedNotice,
             if (choices.many && lost.missing)
-              '保存できていなければ、そこで破棄すると、「くわしく足す」を開いたときに、書いたことが戻ります。',
+              '保存できていなければ、そこで破棄すると、もう一度開いたときに、書いたことが戻ります。',
           ] else ...[
             if (saved > 0) '$total件のうち$saved件を足しました。',
             '${saved > 0 ? '次の' : 'はじめの'}1件は、保存できたか確かめられません。「反映待ち」で確かめてください。',

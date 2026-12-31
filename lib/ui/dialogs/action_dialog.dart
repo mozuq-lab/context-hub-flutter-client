@@ -103,7 +103,7 @@ class _ActionDialogState extends State<ActionDialog> {
       context,
       c,
       keep: _keep,
-      again: '確かめた後で、もう一度「くわしく足す」を開くと、続きから足せます。',
+      again: '確かめた後で、もう一度開くと、続きから足せます。',
       back: _back,
     );
     if (end != null && mounted) leaveWriting(context, end);

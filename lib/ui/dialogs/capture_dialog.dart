@@ -261,6 +261,9 @@ class _CaptureDialogState extends State<CaptureDialog> {
   /// 戻した書きかけの日時。戻していなければnull。
   DateTime? _restoredAt;
 
+  /// 戻した書きかけが、保存できたか確かめられないまま閉じたものか。
+  bool _leftUnsure = false;
+
   /// 前に足せずに残した行を、欄に戻したか。
   bool _leftLines = false;
 
