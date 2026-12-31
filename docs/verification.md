@@ -8,7 +8,8 @@
 - `test/remote_widget_test.dart`で確認: 「Mac miniにつなぐ」の画面、つながらないときの知らせと未送信の数、iPadで指で押す寸法とコマンドキーを使うこと。
 - `test/remote_core_test.dart`で確認（本体の本物の`app-server`と一時の架空Vault）: つなぐ・読む・メモを送る・取り下げる・本体が受け付けて記録に入る・受け付けた後は取り下げられないこと。固定参照の本体にはまだ`app-server`がないため、本体の作業ブランチを指定して実行した。CIでは飛ばされる。
 - `integration_test/remote_test.dart`で確認（GitHub ActionsのMac、Xcode 26.6、11インチのiPadのシミュレーター、架空のVaultで動かした本物の`app-server`）: ビルドして起動し、URLと合鍵を入れてつなぎ、記録を読み、書いたメモが窓口の`Input/`に1件できること。画面の見え方は目で確かめていない。
-- 未検証: 実機のiPad（署名・インストール・キーチェーン・裏に回ったときと戻ったとき・Split View・外付けキーボード）、実際のTailscaleとTailscale Serve、実際の件数のVaultでの時間、長く使ったときの電池と通信量、iPadでの「AIと考える」、VoiceOver。
+- 実機で確認（2026-12-31、iPad Air 11インチ（M4）、iPadOS 27.0.1、Xcode 27.3、Flutter 3.50.1でのrelease、有料の開発者登録での自動署名）: インストールと起動、Tailscale Serve経由の接続、合鍵の保存、実際のVaultの記録の表示。iPadから送ったメモ・行動の追加・整理のやり直しが窓口に届き、次の自動処理で本体が受け付けたこと。オフラインのまま入れると起動した直後に終わり（端末のログは「The provisioning profile requires online authorization」）、つないで入れ直すと開くこと。
+- 未検証: 裏に回ったときと戻ったとき、Split View、外付けキーボード、つながらない所で書いたメモが後で届くこと（実機）、最初の受け取りにかかる時間、長く使ったときの電池と通信量、iPadでの「AIと考える」、VoiceOver。
 
 ## 「今日」「確認」と左の並び（2026-12-29）
 
