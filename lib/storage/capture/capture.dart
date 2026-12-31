@@ -470,12 +470,22 @@ extension CaptureServiceCapture on CaptureService {
     );
   });
 
+  /// 取り消した書き直しの依頼が、もうないと分かった。journalの印を、残らず外す。
+  Future<void> forgetRewrite(String operationId) => _serial(() async {
+    final name = '$operationId.json', j = await _readJournal(name);
+    if (j == null) return;
+    final marked = {
+      for (final mark in CaptureService._rewriteMarks) ?j.remove(mark),
+    };
+    if (marked.isNotEmpty) await access.writeState(name, jsonEncode(j));
+  });
+
   /// 使わないことにした書き直しの依頼を消す。保存していなければ何もしない。消せなければ、両方が残ったことを投げる。
+  /// 消せたかを確かめられなければ[WithdrawUnsureError]を投げ、印と取り消した記録を残す（消えたと分かるまで、前の依頼を片付けず、同じ
+  /// メモの書き直しを重ねさせない）。
   Future<void> dropRewrite(String operationId) async {
     final state = await journalState(operationId);
     if (state == null) return;
-    // 両方が残っても、後から前の依頼だけを消さない（どちらを残すかは本人が選ぶ）。
-    await finishRewrite(operationId);
     const both =
         '編集する前の文が残り、編集した文も別のメモとして残っています。「反映待ち」で、要らない方を取り消してください。';
     try {
@@ -488,7 +498,11 @@ extension CaptureServiceCapture on CaptureService {
         if (!result.saved) throw StateError(both);
       }
       await withdraw(operationId, '使わなかった編集');
+    } on WithdrawUnsureError {
+      rethrow;
     } catch (_) {
+      // 両方が残っても、後から前の依頼だけを消さない（どちらを残すかは本人が選ぶ）。
+      await finishRewrite(operationId).catchError((Object _) {});
       throw StateError(both);
     }
   }

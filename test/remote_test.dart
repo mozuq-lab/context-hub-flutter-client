@@ -544,6 +544,152 @@ void main() {
     );
   }
 
+  group('書き直しの後始末', () {
+    late HubController c;
+    const first = '21111111-2222-4333-8444-555555555555',
+        second = '31111111-2222-4333-8444-555555555555';
+    final sent = CaptureServiceCapture.requestOf(first);
+
+    /// 窓口につなぎ、メモを1件送ったところまで。
+    Future<String> memo(String text) async {
+      hub = FakeHub(fixtureFiles());
+      access = open();
+      c = HubController(access, sampleLoader: () async => fixtureFiles());
+      addTearDown(c.dispose);
+      await c.connectRemote(hubUrl, hubToken);
+      final saved = await c.save(CaptureDraft(operationId: op, text: text));
+      await settle();
+      await c.reload();
+      return saved.requestId;
+    }
+
+    /// 本体が、依頼[id]を受け取ったか、理由を付けて断った。
+    void answer(String id, {required bool taken}) {
+      final path = 'Input/$id.md', hash = digest(hub.files[path]!);
+      hub.files[taken
+          ? '90_system/intake/$id.json'
+          : '90_system/intake-errors/${digest(path)}.json'] = jsonEncode({
+        'schema_version': 1,
+        'path': path,
+        if (taken) ...{
+          'request_id': id,
+          'operation': 'capture',
+          'request_hash': hash,
+          'status': 'accepted',
+          'accepted_at': '2026-12-30T00:00:00Z',
+          'result': {
+            'inputId': 'IN-01M2DSFVQM00000000000000AA',
+            'deduped': false,
+          },
+        } else ...{
+          'file_hash': hash,
+          'status': 'error',
+          'code': '項目が見つかりません。',
+          'reason': {'code': 'item-missing'},
+          'updated_at': '2026-12-30T00:00:00Z',
+        },
+      });
+    }
+
+    Iterable<String> left() =>
+        hub.files.keys.where((k) => k.startsWith('Input/'));
+    String path(String id) => 'Input/$id.md';
+    Matcher says(Type type, String text) => throwsA(
+      isA<StateError>()
+          .having((e) => e.runtimeType, 'type', type)
+          .having((e) => e.message, 'message', contains(text)),
+    );
+
+    test('編集をやめるときに、編集した方を消せたか分からなければ、残ったとは言わず、消えてから保存し直せる', () async {
+      final before = await memo('前の文');
+      // 前の依頼は、処理中で取り下げられない。編集した方は、消えた後に返事が切れる。
+      hub.withdrawFailures.addAll({
+        before: HubFailure.notDone,
+        sent: HubFailure.lost,
+      });
+      await expectLater(
+        c.rewritePending(first, before, '編集した文'),
+        says(RewriteDropped, '取り消せたか、まだ確かめられません。'),
+      );
+      expect(left(), [path(before)]);
+      // 分からない間は、もう1件送らせない（受け取られていれば、2件になる）。
+      await expectLater(
+        c.rewritePending(second, before, '編集した文'),
+        says(StateError, '前の編集の取り消しが、まだ終わっていません。'),
+      );
+      expect(left(), [path(before)]);
+      hub.withdrawFailures.clear();
+      final edited = await c.rewritePending(second, before, '編集した文');
+      await settle();
+      await c.reload();
+      expect(left(), [path(edited.requestId)]);
+      expect(hub.files[path(edited.requestId)], contains('編集した文'));
+    });
+
+    test('編集する前のメモが受け取られていて、編集した方を消せたか分からなくても、受け取り後の編集に進める', () async {
+      final before = await memo('前の文');
+      hub
+        ..started.add(before)
+        ..withdrawFailures[sent] = HubFailure.lost;
+      await expectLater(
+        c.rewritePending(first, before, '編集した文'),
+        says(RewriteDropped, '取り消せたか、まだ確かめられません。'),
+      );
+      expect(left(), [path(before)]);
+      hub.withdrawFailures.clear();
+      await expectLater(
+        c.rewritePending(second, before, '編集した文'),
+        throwsA(isA<RequestTakenError>()),
+      );
+      await settle();
+      expect(left(), [path(before)]);
+    });
+
+    test('書き直した方を取り消せたか分からないうちに受け取られていたら、送ったものとして、前の依頼だけを片付ける', () async {
+      final before = await memo('前の文');
+      answer(before, taken: false);
+      await c.reload();
+      await c.holdRewrites(() async {
+        await c.save(
+          CaptureDraft(operationId: first, text: '書き直した文', replaces: before),
+        );
+        await settle();
+        await c.reload();
+        hub.loseRequest = true;
+        await expectLater(
+          c.withdrawRequest(sent),
+          throwsA(isA<WithdrawUnsureError>()),
+        );
+      });
+      hub
+        ..loseRequest = false
+        ..started.add(sent);
+      answer(sent, taken: true);
+      await c.reload();
+      await settle();
+      expect(left(), [path(sent)]);
+    });
+
+    test('つながらずに片付けられなかった前の依頼は、つながったら、開き直さなくても片付ける', () async {
+      final before = await memo('前の文');
+      answer(before, taken: false);
+      await c.reload();
+      hub.offline = true;
+      await c.save(
+        CaptureDraft(operationId: first, text: '書き直した文', replaces: before),
+      );
+      await settle();
+      await c.reload();
+      await c.reload();
+      expect(left(), [path(before)]);
+      hub.offline = false;
+      await c.reload();
+      await c.reload();
+      expect(left(), [path(sent)]);
+      expect(hub.files[path(sent)], contains('書き直した文'));
+    });
+  });
+
   test('つながらない間は、写しを確かめ済みとしてコピーさせない', () async {
     hub = FakeHub(fixtureFiles());
     access = open();

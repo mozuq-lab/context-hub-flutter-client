@@ -201,6 +201,8 @@ extension HubControllerOtherRequests on HubController {
         _reviewOperations.removeWhere((_, value) => value == operationId);
         // 送り直したものと、今日の3つに2つ並ばないように。
         await _dropAdded(requestId);
+        // 片付けるつもりの依頼の、書きかけた文を残さない（確かめる画面で、消えると伝えてある）。
+        if (status.state == 'rejected') await _dropRefusedDraft(requestId);
         rethrow;
       }
       _tracked.remove(requestId);

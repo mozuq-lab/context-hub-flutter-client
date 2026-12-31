@@ -11,7 +11,7 @@ import '../../core/next_list.dart' show nextItemId;
 import '../../core/parser.dart' show clip, sourceExcerpt;
 import '../../core/repository.dart';
 import '../../storage/capture_service.dart'
-    show CaptureResult, CaptureServiceCapture;
+    show CaptureResult, CaptureServiceCapture, WithdrawUnsureError;
 import '../dialogs/capture_dialog.dart' show showCapture;
 import '../dialogs/concern_dialog.dart';
 import '../dialogs/revisit_dialog.dart';
@@ -655,14 +655,19 @@ extension HubConfirmCard on HubViewState {
   bool _gone(IntakeStatus status) =>
       c.repository?.intake.any((s) => s.id == status.id) == false;
 
-  /// 書き直した方を送ってある、前の依頼[status]を片付ける。片付けられなければ、その理由を返す。
+  /// 書き直した方を送ってある、前の依頼[status]を片付ける。片付けられなければ、そう伝える文を返す。
   Future<String?> _retire(IntakeStatus status) async {
     try {
       // 秘密情報を消すための書き直しもあるので、取り消した依頼の一覧に、前の文を残さない。
       await c.withdrawRequest(status.id, title: '書き直す前のメモ');
     } catch (e) {
       // 片付いた後の読み直しだけに失敗していたときは、いま読み直して、もうないと分かる。
-      if (!_gone(status)) return HubController.message(e);
+      if (!_gone(status)) {
+        final how = e is WithdrawUnsureError
+            ? '片付けられたか、まだ確かめられません'
+            : '片付けられませんでした';
+        return '前の依頼を$how。${HubController.message(e)}';
+      }
     }
     return null;
   }
@@ -715,8 +720,8 @@ extension HubConfirmCard on HubViewState {
       );
     } else if (c.error != null) {
       _say('書き直したメモを保存しました。$_rewriteLater');
-    } else if (await _retire(status) case final why?) {
-      _say('書き直したメモを保存しましたが、前の依頼を片付けられませんでした。$why');
+    } else if (await _retire(status) case final left?) {
+      _say('書き直したメモを保存しました。$left');
     }
     return (memo: saved);
   }
@@ -743,11 +748,7 @@ extension HubConfirmCard on HubViewState {
           left = '送った方が、いまの一覧に見当たらないので、前の依頼は残しています。';
         }
       }
-      if (left == null && !_gone(status)) {
-        if (await _retire(status) case final why?) {
-          left = '前の依頼は、まだ片付けられません。$why';
-        }
-      }
+      if (left == null && !_gone(status)) left = await _retire(status);
     }
     _say('このメモは、もう書き直して送ってあります。${left ?? '前の依頼を片付けました。'}');
     final sent = CaptureServiceCapture.requestOf(operation);

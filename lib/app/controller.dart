@@ -907,7 +907,8 @@ class HubController extends ChangeNotifier {
   ];
 }
 
-/// 反映待ちのメモを書き直せず、書き直した依頼を消した。その操作IDはもう使えないので、フォームは新しい操作IDで送り直す。
+/// 反映待ちのメモを書き直せず、書き直した依頼を消した（消せたか、まだ確かめられないこともある）。その操作IDはもう使えないので、
+/// フォームは新しい操作IDで送り直す。
 class RewriteDropped extends StateError {
   RewriteDropped(super.message);
 }

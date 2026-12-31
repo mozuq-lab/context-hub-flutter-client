@@ -36,6 +36,9 @@ class LiveAccess extends MemoryUIAccess {
   final failing = <String, int>{};
   bool removes = false;
 
+  /// どの依頼でも、続けてこの回数だけ、消すのに失敗する。
+  int failNext = 0;
+
   /// この受付IDの依頼を読めない。
   final unreadable = <String>{};
 
@@ -89,6 +92,10 @@ class LiveAccess extends MemoryUIAccess {
     String id,
     String expectedSha256,
   ) async {
+    if (failNext > 0) {
+      failNext--;
+      throw const FileSystemException('消せません');
+    }
     if ((failing[id] ?? 0) > 0) {
       failing[id] = failing[id]! - 1;
       if (removes) requests.remove(id);
@@ -446,20 +453,26 @@ void main() {
       expect(access.states.values.any((v) => v.contains('replaces')), isFalse);
     });
 
-    test('前の依頼を一時的に消せなければ書き直しを消し、新しい操作IDで保存し直せる', () async {
-      final old = await memo('前の文');
-      access.failing[req(op1)] = 1;
-      await expectLater(
-        c.rewritePending(op2, old.sourceId, '直した文'),
-        throwsA(isA<RewriteDropped>()),
-      );
-      expect(access.requests.keys, [req(op1)]);
-      expect(
-        (await c.rewritePending(op3, old.sourceId, '直した文')).saved,
-        isTrue,
-      );
-      expect(access.requests.keys, [req(op3)]);
-    });
+    for (final keepMark in [false, true]) {
+      test('前の依頼を一時的に消せなければ書き直しを消し、新しい操作IDで保存し直せる'
+          '${keepMark ? '（印を外せなかったとき）' : ''}', () async {
+        final old = await memo('前の文');
+        access
+          ..failing[req(op1)] = 1
+          ..keepMark = keepMark;
+        await expectLater(
+          c.rewritePending(op2, old.sourceId, '直した文'),
+          throwsA(isA<RewriteDropped>()),
+        );
+        access.keepMark = false;
+        expect(access.requests.keys, [req(op1)]);
+        expect(
+          (await c.rewritePending(op3, old.sourceId, '直した文')).saved,
+          isTrue,
+        );
+        expect(access.requests.keys, [req(op3)]);
+      });
+    }
 
     test('前の依頼を消せたか分からないときは、書き直した依頼を残す', () async {
       final old = await memo('前の文');
@@ -929,9 +942,9 @@ void main() {
     final field = find.byKey(const Key('correction-text')),
         save = find.byKey(const Key('save-correction'));
     await tester.enterText(field, '直した文');
-    // 前の依頼も書き直しの印も片付けられず、直後の読み込みで続きが済む。
+    // 前の依頼も書き直した方も消せず、書き直しの印も外せないまま、直後の読み込みで続きが済む。
     access
-      ..failing[req(op1)] = 1
+      ..failNext = 2
       ..keepMark = true;
     await tester.tap(save);
     await tester.pumpAndSettle();

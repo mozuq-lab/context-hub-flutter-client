@@ -318,7 +318,7 @@ extension HubControllerCapture on HubController {
         if (const ['rejected', 'conflict', 'unknown'].contains(status.state)) {
           throw StateError('このメモは受け付けられませんでした。「送ったものの一覧」で確かめてください。');
         }
-        await service.dropRewrite(operationId);
+        await _dropRewrite(service, operationId);
         throw RequestTakenError();
       }
       if (text.trim() == memo.body.trim() &&
@@ -354,7 +354,9 @@ extension HubControllerCapture on HubController {
                 : '保存できたか確かめていない操作があります。「反映待ち」で確かめてから編集してください。',
           );
         }
-        // 取り消し終えた編集は、数えない（一覧にないだけでは、読めないだけかもしれない）。
+        // 取り消し終えた編集は、数えない（一覧にないだけでは、読めないだけかもしれない）。返事が届かなかった取り消しは、つながって
+        // いれば、先に続きを済ませる。
+        await remote?.sendWaiting();
         if (!await requestGone(r.requestId)) {
           throw StateError('前の編集の取り消しが、まだ終わっていません。「反映待ち」で、もう一度取り消してください。');
         }
@@ -371,7 +373,7 @@ extension HubControllerCapture on HubController {
         await service.retireOriginal(operationId, requestId);
       } catch (e) {
         // 前の依頼が残っている。両方が受け取られて二重にならないよう、書き直した依頼の方を消す。
-        await service.dropRewrite(operationId);
+        await _dropRewrite(service, operationId);
         if (e is RequestTakenError) rethrow;
         throw RewriteDropped('${HubController.message(e)}書いた文はこのまま残っています。');
       }
@@ -383,6 +385,18 @@ extension HubControllerCapture on HubController {
       saving = false;
       if (!_disposed) await reload();
       _changed();
+    }
+  }
+
+  /// 使わないことにした書き直しの依頼を消す。消せたかを確かめられなければ、残っているとは言わず、消えてから保存し直してもらう。
+  Future<void> _dropRewrite(CaptureService service, String operationId) async {
+    try {
+      await service.dropRewrite(operationId);
+    } on WithdrawUnsureError catch (e) {
+      throw RewriteDropped(
+        '編集した文の依頼を取り消せたか、まだ確かめられません。${HubController.message(e)}'
+        '書いた文はこのまま残っています。少し待ってから、もう一度「保存」を押してください。',
+      );
     }
   }
 
@@ -542,15 +556,29 @@ extension HubControllerCapture on HubController {
   ) async {
     final repo = repository;
     if (saving || _rewriteHolds > 0 || repo == null) return;
+    // 取り消せたか分からなかった書き直しが、もうないと分かったら、印を外す（取り消した記録が流れた後に、送ってあるものに戻さない）。
+    for (final r in service.rewrites) {
+      if (r.withdrawn &&
+          !_taken(repo, r.requestId) &&
+          await requestGone(r.requestId)) {
+        await service.forgetRewrite(r.operationId).catchError((Object _) {});
+      }
+    }
+    if (!still() || saving || _rewriteHolds > 0) return;
+    // Mac miniとつながっていないか（iPad版だけ）。
+    bool cut() => remote?.status.value.problem != null;
     // 受け付けられなかった依頼は、もう受け取られず、長く残ることもある。書き直した方が届いていると分かるときだけ片付ける（一覧に
-    // ないだけでは、読めなかったのか、本体がまとめて片付けたのか分からない）。消せなければ、次に開いたときに試す。
+    // ないだけでは、読めなかったのか、本体がまとめて片付けたのか分からない）。消せなければ、次に開いたときに試す（つながって
+    // いなかっただけなら、つながったときに試す）。
     // 書き直した方を取り消したときは、前の依頼を残す。取り消しが間に合わずに受け取られていたら、送ったものと同じに扱う。
     final left = [
       for (final r in service.rewrites)
         if (r.saved && !r.leaves && (!r.withdrawn || _taken(repo, r.requestId)))
           for (final before in r.before)
             if (!_refused(repo, before) ||
-                !_unretired.contains(before) && rewriteArrived(r.operationId))
+                !_unretired.contains(before) &&
+                    !cut() &&
+                    rewriteArrived(r.operationId))
               (operation: r.operationId, before: before),
     ];
     if (left.isEmpty) return;
@@ -591,7 +619,7 @@ extension HubControllerCapture on HubController {
           if (refused) await _dropRefusedDraft(before, sent: true);
         } catch (e) {
           if (refused) {
-            if (retiring) _unretired.add(before);
+            if (retiring && !cut()) _unretired.add(before);
           } else if (e is RequestTakenError) {
             await service
                 .finishRewrite(operation, before)

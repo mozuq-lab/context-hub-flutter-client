@@ -449,7 +449,12 @@ extension HubConfirm on HubViewState {
   /// 答えの1行。取り消したものは出さない。複数の依頼を送った答えは、まだ受け取られていない分だけを取り消せる。
   Widget? _answerLine(ConfirmAnswer answer) {
     final all = answer.requests.length,
-        gone = {for (final w in c.withdrawnRequests) w.requestId},
+        asked = {for (final w in c.withdrawnRequests) w.requestId},
+        // 取り消せなかった（取り消せたか分からない）ものは、一覧に残っている間は、取り消したものに数えない。
+        gone = asked.difference({
+          for (final s in repo.intake)
+            if (s.state == 'waiting') s.id,
+        }),
         cancelled = answer.requests.where(gone.contains).length;
     if (all > 0 && cancelled == all) return null;
     final look = HubLook.of(context),
@@ -473,6 +478,8 @@ extension HubConfirm on HubViewState {
           all > 1 ? '$refused件が失敗' : '失敗',
           style: look.noteStyle.copyWith(color: look.shu),
         ),
+      if (waiting.any((s) => asked.contains(s.id)))
+        Text('取り消し中', style: look.noteStyle),
       if (waiting.isNotEmpty)
         HubLink(
           '取り消す',
