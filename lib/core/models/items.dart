@@ -694,7 +694,7 @@ int waitingDays(String since, String today) {
   return days < 0 ? 0 : days;
 }
 
-/// [at]が何日前か。画面に出す日数は、日本時間の暦日で数える（きのうの夜のことは、けさでも1日前）。先の日時なら0。
+/// [at]が何日前か。画面に出す日数は、本体と同じ1日の区切りで数える（きのうの夜のことは、けさでも1日前）。先の日時なら0。
 int daysAgo(DateTime at, DateTime now) =>
     waitingDays(hubToday(at), hubToday(now));
 

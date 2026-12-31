@@ -7,7 +7,7 @@ const defaultMaxBackdateDays = 365;
 /// 本体と同じ形（YYYY-MM-DD）。実在する日かどうかは[validHappenedOn]で確かめる。
 final happenedOnPattern = scheduleDatePattern;
 
-/// 今日（本体と同じ日本時間の暦日）から[maxDays]日前までの、今日を除く実在する日。
+/// 今日（本体と同じく、1日の区切りで数えた日）から[maxDays]日前までの、今日を除く実在する日。
 bool validHappenedOn(
   Object? value, {
   DateTime? now,

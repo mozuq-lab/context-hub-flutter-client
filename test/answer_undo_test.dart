@@ -32,7 +32,6 @@ import 'resolution_hints_test.dart' show hintFiles;
 import 'review_test.dart' show nativeReviewFiles, review, reviewFiles;
 import 'today_page_test.dart' show undo;
 import 'unassigned_proposals_test.dart' show inboxFiles, leadOf;
-import 'waiting_test.dart' show withWaiting;
 import 'work_records_test.dart' show projectId, protocol;
 
 /// 受け取られた答えを、後から取り消す（本体の`answer-undo`）。
@@ -422,10 +421,19 @@ void main() {
     });
 
     _core('「返事が来たかも」に「返事ではない」と答えたのを取り消せる', (core) async {
-      core.files = withWaiting(fixtureFiles(), 0, who: '山田さん');
-      final item = core.read().projects[projectId]!.nowItems[0],
+      // 一覧にだけ印を書くと、本体が一覧を記録から作り直したときに消えるので、返事待ちも依頼して記録を残す。
+      final key = core.read().projects[projectId]!.nowItems[0].key;
+      await core.take(
+        await core.service.saveItemWait(
+          _operation(1),
+          projectId,
+          itemOf(core.read(), key),
+          (who: '山田さん', since: '2026-10-20'),
+        ),
+      );
+      final item = itemOf(core.read(), key),
           answer = await core.service.saveWaitReplyDismiss(
-            _operation(1),
+            _operation(2),
             projectId,
             item,
             replyInput,

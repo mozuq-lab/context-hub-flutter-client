@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
+import '../../core/models.dart' show hubToday;
 import '../../core/people.dart';
 import '../../core/repository.dart';
 import '../../storage/capture_service.dart';
@@ -71,7 +72,7 @@ extension HubPeople on HubViewState {
                     '呼び名: ${person.aliases.join('、')}',
                   person.page == null
                       ? '一覧はまだ作られていません（次のAI読み取りで作られます）'
-                      : '最後に出てきた日: ${person.lastSeen == null ? 'まだありません' : displayTime(person.lastSeen).substring(0, 10)} · 記録 ${person.records}件 · 未完了の項目 ${person.openItems}件',
+                      : '最後に出てきた日: ${person.lastSeen == null ? 'まだありません' : hubToday(person.lastSeen)} · 記録 ${person.records}件 · 未完了の項目 ${person.openItems}件',
                   if (repo.promisedItems(person.id).length case final n
                       when n > 0 && repo.intakeFeatures.promise)
                     '頼まれていること $n件',

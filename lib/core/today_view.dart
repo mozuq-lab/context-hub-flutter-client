@@ -84,7 +84,7 @@ class TodayView {
   late final List<TodayEntry> carry = [
     for (final p in focus.carry)
       if (todayEntry(repo, p) case final e
-          when !todaySettled(repo, e, since: focus.date))
+          when !todaySettled(repo, e, since: focus.since))
         e,
   ];
 
@@ -101,11 +101,11 @@ class TodayView {
   /// 前の日の残り[entry]に、今日もやるかを聞くか。見つからないものと、片付ける依頼を送ったものには聞かない。
   bool asks(TodayEntry entry) => entry.missing
       ? addingRow(entry) != null
-      : todayOpen(repo, entry.pick, since: focus.date);
+      : todayOpen(repo, entry.pick, since: focus.since);
 
   /// 今日の3つに、もう1つ選べないか。
   late final bool full = focus.full(
-    (p) => todayOpen(repo, p, since: focus.date),
+    (p) => todayOpen(repo, p, since: focus.since),
   );
 
   /// 取りかかり中のもの。「続きから」の先頭に出す。今日の3つと持ち越し・期日が近いものに出ているものは除く。

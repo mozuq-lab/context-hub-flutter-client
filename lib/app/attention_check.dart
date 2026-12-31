@@ -42,7 +42,7 @@ Future<AttentionOutcome> runAttentionCheck(
     snapshot,
     settings.state,
     attention,
-    settings.due ? hubToday(clock) : null,
+    settings.due ? clock : null,
   ));
   var shown = false, blocked = false, quiet = false;
   if (attention) {
@@ -104,10 +104,12 @@ Future<void> runBackgroundCheck(VaultAccess access) async {
 /// 確認することの通知の文（アプリを開いている間に出ていない判断待ち）と、期日の通知文。それぞれなければnull。
 /// [dueReadable]は、期日を数えるのに足りるだけ記録を読めたか（読取の注意がないか）。
 ({AttentionNotice? attention, DueNotice? due, bool dueReadable}) _noticesFor(
-  (VaultSnapshot, AttentionState, bool, String?) input,
+  (VaultSnapshot, AttentionState, bool, DateTime?) input,
 ) {
-  final (snapshot, state, attention, today) = input;
-  final repo = HubRepository(snapshot);
+  final (snapshot, state, attention, dueAt) = input;
+  // 今日は、Vaultを読んで1日の区切りが決まってから数える。
+  final repo = HubRepository(snapshot),
+      today = dueAt == null ? null : hubToday(dueAt);
   return (
     attention: attention
         ? attentionNotice(state.unknown(attentionItems(repo)))

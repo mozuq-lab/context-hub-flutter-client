@@ -164,7 +164,8 @@ final Map<String, Object? Function(Map<String, dynamic>)> ruleFunctions = {
     'phase': goalPhase(i['start'], i['end'], i['today']).name,
     'days_left': goalDaysLeft(i['end'], i['today']),
   },
-  'today-in': (i) => hubToday(DateTime.parse(i['now'])),
+  'today-in': (i) => dayOf(DateTime.parse(i['now']), 0),
+  'day-of': (i) => dayOf(DateTime.parse(i['at']), i['day_start']),
   'not-doing-lines': (i) => projectNotDoingLines(i['value']),
   'not-doing-normalize': (i) =>
       normalizeNotDoing(List<String>.from(i['value'] as List)),

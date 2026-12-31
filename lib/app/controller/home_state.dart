@@ -88,9 +88,13 @@ extension HubControllerHomeState on HubController {
             // ほかの端末で決めたもので、その日を締めてあれば、残っているものは「明日も」と答えたもの。
             closed =
             settled.elsewhere && date != null && repo.dayClosed(date);
+    // 区切りが分からない間（起動してすぐに本体の一覧を読めなかったなど）は、いちばん遅い区切りでも日付が変わるまで、残りにしない。
+    if (!repo.dayStartKnown && date == dayOf(DateTime.now(), dayStartMax)) {
+      return settled;
+    }
     return (closed ? settled.keepAll() : settled).rollOver(
       hubToday(),
-      (p) => todayOpen(repo, p, since: date),
+      (p) => todayOpen(repo, p, since: stored.since),
     );
   }
 
@@ -198,7 +202,7 @@ extension HubControllerHomeState on HubController {
 
   bool Function(TodayPick) _openIn(TodayFocus focus) {
     final repo = repository;
-    return (p) => repo == null || todayOpen(repo, p, since: focus.date);
+    return (p) => repo == null || todayOpen(repo, p, since: focus.since);
   }
 
   /// [focus]に、まだ片付いていないものが残っているか（片付いた残りは、画面に出ていない）。

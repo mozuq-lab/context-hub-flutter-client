@@ -57,6 +57,9 @@ void main() {
   });
 
   test('何日前かは、24時間ごとではなく、日本時間の日付で数える', () {
+    final before = hubDayStart;
+    addTearDown(() => hubDayStart = before);
+    hubDayStart = 0;
     // 日本時間の12/1 23:30。
     final at = DateTime.utc(2026, 12, 1, 14, 30);
     expect(daysAgo(at, DateTime.utc(2026, 12, 1, 14, 59)), 0);
@@ -65,6 +68,10 @@ void main() {
     expect(daysAgo(at, DateTime.utc(2026, 12, 2, 14, 59).toLocal()), 1);
     expect(daysAgo(at, DateTime.utc(2026, 12, 31, 0)), 30);
     expect(daysAgo(at, DateTime.utc(2026, 11, 30)), 0, reason: '先の日時');
+    // 区切りが午前4時なら、3:59まではまだ同じ日。
+    hubDayStart = 4;
+    expect(daysAgo(at, DateTime.utc(2026, 12, 1, 18, 59)), 0);
+    expect(daysAgo(at, DateTime.utc(2026, 12, 1, 19)), 1);
   });
 
   test('手で変えたREVIEW.mdは整合性の注意を付け、旧版の自由記述の状態は進行中として扱う', () {

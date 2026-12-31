@@ -77,7 +77,7 @@ extension HubControllerDayWeek on HubController {
     (service, parsed, operation) => service.saveDayDismiss(operation, closeId),
   );
 
-  /// 週次レビューを終えた（見直した）と報告する依頼。見直した日は端末の今日（本体と同じ暦日）。
+  /// 週次レビューを終えた（見直した）と報告する依頼。見直した日は端末の今日（本体と同じ1日の区切りで数える）。
   /// AIは報告せず、本人が最後の段で押したときだけ送る。反映されると、端末の途中の進み具合は使わなくなる。
   Future<CaptureResult> requestWeeklyReview({DateTime? now}) {
     final today = hubToday(now);

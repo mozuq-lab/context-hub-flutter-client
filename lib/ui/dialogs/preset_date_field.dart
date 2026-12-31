@@ -54,6 +54,7 @@ class PresetDateField extends StatelessWidget {
         initialDate: current.isBefore(first) || current.isAfter(end)
             ? first
             : current,
+        currentDate: DateTime.parse(today),
         firstDate: first,
         lastDate: end,
         helpText: help,

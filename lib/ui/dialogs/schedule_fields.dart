@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../labels.dart' show dayChoiceLabel;
 
 /// 日付の欄に、今日からの日数で入れる札（表示と日数）。
 const scheduleDayOffsets = [
@@ -76,7 +77,11 @@ class ScheduleDateField extends StatelessWidget {
             for (final (label, days) in offsets)
               ActionChip(
                 key: Key('$keyPrefix-$days'),
-                label: Text(label),
+                label: Text(
+                  days > 1
+                      ? label
+                      : dayChoiceLabel(label, addScheduleDays(today, days)),
+                ),
                 onPressed: () {
                   controller.text = addScheduleDays(today, days);
                   onChanged();

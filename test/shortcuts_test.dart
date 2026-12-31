@@ -138,7 +138,11 @@ void main() {
     await tester.tap(find.byKey(const Key('project-context-hub')).first);
     await tester.pumpAndSettle();
     await press(tester, LogicalKeyboardKey.keyC, shift: true);
-    expect(copied, await c.context('context-hub'));
+    // 書き出した時刻（分まで）は、比べる間に変わることがあるので除く。
+    String untimed(String? text) =>
+        text!.replaceFirst(RegExp(r'^出力時点: .*$', multiLine: true), '');
+    expect(copied, contains('出力時点: '));
+    expect(untimed(copied), untimed(await c.context('context-hub')));
     expect(find.text('AIに渡す文章をコピーしました'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
