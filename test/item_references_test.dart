@@ -74,7 +74,6 @@ void main() {
       const ItemReference.url('https://example.com/a'),
     ]);
     expect(repo.projects[projectId]!.nowItems[1].references, isEmpty);
-    expect(itemRecordLabel(item), contains('資料2件'));
     expect(repo.warnings, isEmpty);
 
     final old = HubRepository(fixture(withoutItemReferences(fixtureFiles())));

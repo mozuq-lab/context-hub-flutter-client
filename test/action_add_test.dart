@@ -13,6 +13,7 @@ import 'package:context_hub_client/ui/app.dart';
 import 'dart:async';
 import 'nav_helpers.dart';
 import 'capture_test.dart' show TempAccess, location;
+import 'fixtures.dart' show UnassignedRows;
 import 'home_widget_test.dart' show HomeScreenAccess;
 import 'package:context_hub_client/ui/hub/action_add.dart' show showActionAdd;
 import 'package:context_hub_client/ui/dialogs/capture_dialog.dart' show WriteWay;

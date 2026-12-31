@@ -84,7 +84,7 @@ void main() {
       final before = pending.projects[projectId]!;
       expect(before.pendingActions.single.text, '検索の結果を本人が確かめる');
       expect(before.pendingActions.single.state, 'waiting');
-      expect(before.nextCount, 2);
+      expect(before.activeEntries('next'), hasLength(1));
       expect(
         pending.intake.firstWhere((i) => i.id == saved.requestId).title,
         startsWith('次の一手に足す: 検索の結果を本人が確かめる'),
@@ -107,7 +107,7 @@ void main() {
         fixture({...synced.snapshot.files, nowPath: files[nowPath]!}),
       ).projects[projectId]!;
       expect(halfway.pendingActions.single.text, '検索の結果を本人が確かめる');
-      expect(halfway.nextCount, 2);
+      expect(halfway.activeEntries('next'), hasLength(1));
       final item = p.nowItems.firstWhere((i) => i.action);
       expect(item.text, '検索の結果を本人が確かめる');
       expect(item.label, actionLabel);
@@ -117,7 +117,7 @@ void main() {
       expect(next.first.text, startsWith('本人が追加: 検索の結果を本人が確かめる'));
       expect(next.first.itemKey, item.key);
       expect(next.last.itemKey, isNotNull);
-      expect(p.nextCount, 2);
+      expect(p.activeEntries('next'), hasLength(2));
       expect(
         synced.intake.firstWhere((i) => i.id == saved.requestId).detail,
         'Mac miniが、次の一手に足しました。',

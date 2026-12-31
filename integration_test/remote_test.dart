@@ -54,6 +54,8 @@ void main() {
       find.byKey(const Key('memo-text')),
       'iPadから送った架空のメモ',
     );
+    // 保存のボタンは、書いた文を見て押せるようになる。
+    await tester.pump();
     await show('メモを書く');
     await tester.ensureVisible(find.byKey(const Key('save-memo')));
     await tester.tap(find.byKey(const Key('save-memo')));

@@ -16,7 +16,7 @@ import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show projectId;
 
-/// 日付から振り返るのサンプル（完了1件・一覧にない完了1件・戻した項目1件）に、
+/// 日ごとの記録のサンプル（完了1件・一覧にない完了1件・戻した項目1件）に、
 /// 選択肢から決めた未解決と、誤りとして外した項目と、別のプロジェクトの片付けた項目を足す。
 Map<String, String> withDone(Map<String, String> files) => {
   ...withResolved(withDays(files), openKey),

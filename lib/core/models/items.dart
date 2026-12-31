@@ -288,18 +288,6 @@ const itemEffortLabels = {
   'half-day': '半日以上',
 };
 
-/// 本人が付けた日付・手間の目安の表示（本体のNOW・HOMEの行末と同じ並び）。どれもなければ空文字。
-/// 連絡待ちは相手と日数を添えたwaitingLabelで、取りかかり中は日数とひとことを添えたprogressDetailで別の行に示すので、ここには含めない。
-/// 本体がNOWの本文に書かない置き場（プロジェクト未定の行動）で、行の下に示す。相手の名前は含めない。
-String itemRecordLabel(NowItemRef item) => [
-  if (item.due != null) '期日 ${item.due}${dueNotes(item.repeat, item.firmness)}',
-  if (item.reviewAfter != null) '見直す日 ${item.reviewAfter}',
-  if (itemEffortLabels[item.effort] case final effort?) '手間 $effort',
-  if (item.contexts.isNotEmpty) contextsLabel(item.contexts),
-  if (item.references.isNotEmpty) itemReferencesLabel(item.references),
-  if (item.steps case final steps?) steps.label,
-].join('・');
-
 /// 本体と同じ、取りかかり中のひとことの文字数の上限（PROGRESS_NOTE_CHARS）。本体の一覧（`item_progress`）が優先する。
 const progressNoteChars = 80;
 
@@ -313,9 +301,6 @@ bool validProgressNote(Object? note, [int max = progressNoteChars]) =>
     note.length <= max &&
     note.trim() == note &&
     !RegExp(r'[\p{Cc}\u2028\u2029]', unicode: true).hasMatch(note);
-
-/// 本体のNOWの行末と同じ、取りかかり中の表示（ひとことは含めない）。
-String progressLabel(NowItemRef item) => '取りかかり中 ${item.progressSince}から';
 
 /// 作業したAIが作業要約で項目を名指しした記録（本体のnowItemSchemaの`worked`）。[on]は作業要約を書いた日（YYYY-MM-DD）、
 /// [state]は進めた（progressed）か終えたかも（maybe-done）、[tool]は作業したツール（あれば）。
@@ -408,16 +393,6 @@ String progressMoved(NowItemRef item) => [
 /// 印もひとことも、作業要約での名指しも、項目についてのメモも[staleDays]日以上ない取りかかり中か。
 bool progressStale(NowItemRef item, String today, int staleDays) =>
     item.progressing && waitingDays(progressMoved(item), today) >= staleDays;
-
-/// 取りかかり中の詳しい表示（本体のprogressDetailと同じ: 始めてからの日数、止まっていれば更新のない日数、ひとこと）。
-String progressDetail(NowItemRef item, String today, int staleDays) {
-  final quiet = waitingDays(progressMoved(item), today);
-  return [
-    '取りかかり中 ${item.progressSince}から${waitingDays(item.progressSince!, today)}日',
-    if (quiet >= staleDays) '$quiet日更新なし',
-    if (item.progressNote case final note?) 'どこまで: $note',
-  ].join('・');
-}
 
 /// 本体と同じ、先に済ませることにできる項目の数の上限（ITEM_BLOCKS_MAX）。
 const itemBlocksMax = 3;
@@ -663,9 +638,6 @@ bool validOptionList(
           (o.cons == null || validOptionText(o.cons, noteMax)),
     );
 
-/// 本体のNOWの行末と同じ、選択肢の表示（中身は含めない）。
-String optionsLabel(NowItemRef item) => '選択肢${item.options.length}個';
-
 /// 本体の経緯と同じ、決めたことの文（「「直接渡す」にした（理由: …）。見送った案: …」）。選択肢から決めたときも、自分で書いたときも同じ。
 String decisionLabel(String chosen, String? reason, List<String> others) =>
     '「$chosen」にした${reason != null ? '（理由: $reason）' : ''}${others.isNotEmpty ? '。見送った案: ${others.join('・')}' : ''}';
@@ -684,16 +656,6 @@ int waitingDays(String since, String today) {
 /// [at]が何日前か。画面に出す日数は、日本時間の暦日で数える（きのうの夜のことは、けさでも1日前）。先の日時なら0。
 int daysAgo(DateTime at, DateTime now) =>
     waitingDays(hubToday(at), hubToday(now));
-
-/// 連絡待ちの行の下に示す表示（相手と、頼んでからの日数）。相手の名前を含むので、アプリの画面の中だけで使う
-/// （ホーム画面のウィジェットと通知には出さない）。印のない項目では空文字。
-String waitingLabel(NowItemRef item, String today) => !item.waiting
-    ? ''
-    : [
-        '返事待ち',
-        if (item.waitingWho case final who?) '相手: $who',
-        '頼んでから${waitingDays(item.waitingSince!, today)}日',
-      ].join('・');
 
 /// 見直す日が来た連絡待ち（「次の一手」の先頭に、連絡待ちの確認として出す）。
 bool waitingCheckDue(NowItemRef item, String today) =>
@@ -797,10 +759,6 @@ class PendingAction {
 
   /// 追加と一緒に頼んだ期日の「必ず」「目安」。添えていなければnull。
   final String? firmness;
-
-  /// 反映待ちの行に添える、頼んだ期日と繰り返し・重みの表示（本体が載せた後の行と同じ書き方）。添えていなければ空文字。
-  String get scheduleLabel =>
-      due == null ? '' : '期日 $due${dueNotes(repeat, firmness)}';
 
   /// Mac miniが受け付けた行動の入力ID（受け付け前はnull）。
   final String? inputId;
@@ -986,6 +944,3 @@ bool validItemReferences(
               ? _inputIdPattern.hasMatch(r.inputId!)
               : validItemReferenceUrl(r.url, max: urlMax)),
     );
-
-/// 行の下や詳細に示す資料の件数（本体のNOWの行末と同じ「資料N件」。名前とURLは載せない）。
-String itemReferencesLabel(List<ItemReference> list) => '資料${list.length}件';

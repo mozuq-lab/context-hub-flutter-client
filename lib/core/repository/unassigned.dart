@@ -2,11 +2,6 @@ part of '../repository.dart';
 
 /// プロジェクト未定のメモ・行動と、本人が足した行動・移した行動・引き取った提案の読み取り。
 extension HubRepositoryUnassigned on HubRepository {
-  /// プロジェクト未定のメモの1行（メモの本文か提案）の項目。項目一覧がない・行が載っていなければnull。
-  NowItemRef? unassignedRow(String inputId, String text) => unassignedItems
-      .where((i) => i.inputId == inputId && i.text == text)
-      .firstOrNull;
-
   /// プロジェクトを決めずに本人が追加した行動のうち、片付いていないもの（追加した順）。対応前の本体では空。
   /// 本人が連絡待ちの印を付けた行動（[unassignedWaitingActions]）と、「いつかやる」へ移した行動は含めない。
   List<NowItemRef> get unassignedOwnActions => [
@@ -19,10 +14,6 @@ extension HubRepositoryUnassigned on HubRepository {
     for (final i in unassignedItems)
       if (i.action && i.waiting) i,
   ];
-
-  /// プロジェクト未定の次の一手として数える件数（本人が追加した行動と、その反映待ち）。AIの読み取りの行と、連絡待ちの行動は数えない。
-  int get unassignedActionCount =>
-      unassignedOwnActions.length + unassignedPendingActions.length;
 
   /// プロジェクト未定の行のうち、本人が完了・却下したもの（新しい報告順）。
   List<NowItemRef> get closedUnassigned => [

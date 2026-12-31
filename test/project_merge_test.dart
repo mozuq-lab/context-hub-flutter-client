@@ -617,7 +617,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('merged-projects')), findsNothing);
+    // 統合したものがない間は、プロジェクトの一覧に、そのまとまりを出さない。
+    await openPage(tester, 'projects');
+    expect(find.byKey(const Key('all-project-hub-tool')), findsOneWidget);
+    expect(find.byKey(const Key('all-projects-merged')), findsNothing);
     await tester.tap(find.byKey(const Key('project-hub-tool')).first);
     await tester.pumpAndSettle();
     // 資料棚は本体が書いた資料の一覧から並べ、本体が作ったREFERENCES.mdも開ける。

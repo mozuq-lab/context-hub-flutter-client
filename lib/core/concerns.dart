@@ -198,13 +198,6 @@ List<Concern> rebaseConcerns(
   ),
 );
 
-/// 件数のまとめ（本体のconcernCountLabelと同じ。「懸念2件（大1）」）。懸念がなければnull。
-String? concernCountLabel(List<Concern> concerns) {
-  if (concerns.isEmpty) return null;
-  final high = concerns.where((c) => c.weight == 'high').length;
-  return '懸念${concerns.length}件${high > 0 ? '（大$high）' : ''}';
-}
-
 /// 見直す日が来た懸念を、見直す日の古い順（同じ日は重い順、並びの順）に並べる（本体のdueConcernsと同じ）。
 List<Concern> dueConcerns(List<Concern> concerns, String today) {
   final due = [

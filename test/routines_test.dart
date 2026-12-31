@@ -152,8 +152,10 @@ void main() {
     final repo = HubRepository(fixture(files));
     expect(repo.warnings, isEmpty);
     final item = repo.projects[projectId]!.nowItems.first;
-    expect((item.repeat, item.repeat?.label), (RepeatRule.workdays, '平日'));
-    expect(itemRecordLabel(item), startsWith('期日 2026-11-23（平日）'));
+    expect(
+      (item.due, item.repeat, item.repeat?.label),
+      ('2026-11-23', RepeatRule.workdays, '平日'),
+    );
     // 生成したfixtureの本体は曜日の指定に対応している。古い本体では選ばせない。
     expect(repo.intakeFeatures.repeatWeekdays, isTrue);
     final old = HubRepository(fixture(withoutWeekdays(fixtureFiles())));
@@ -286,7 +288,6 @@ void main() {
       // 定例の回を完了した日時がNOWに載り、停滞の判断に使われる。
       final project = synced.projects[projectId]!;
       expect(project.lastOccurrenceAt, isNotNull);
-      expect(project.routineActive, isTrue);
       expect(project.stale(DateTime.now()), isFalse);
     } finally {
       await access.directory.delete(recursive: true);
@@ -389,8 +390,6 @@ void main() {
     final project = routine.projects[projectId]!;
     expect(project.lastOccurrenceAt, DateTime.utc(2026, 10, 30));
     expect(project.lastActivityAt, DateTime.utc(2026, 10, 30));
-    expect(project.routineActive, isTrue);
-    expect(project.daysSinceRoutine(DateTime.utc(2026, 11, 2)), 3);
     expect(project.stale(DateTime.utc(2026, 11, 2)), isFalse);
     // 定例の完了からも14日を超えれば停滞。
     expect(project.stale(DateTime.utc(2026, 11, 20)), isTrue);
@@ -398,8 +397,6 @@ void main() {
     final old = HubRepository(
       fixture(withLastOccurrence(fixtureFiles(), '2026-09-01T00:00:00.000Z')),
     ).projects[projectId]!;
-    expect(old.routineActive, isFalse);
-    expect(old.daysSinceRoutine(DateTime.utc(2026, 11, 2)), isNull);
     expect(old.lastActivityAt, old.lastEvidenceAt);
     expect(old.stale(DateTime.utc(2026, 11, 2)), isTrue);
     // この欄を知らない本体のNOWでは、これまでどおり最終根拠で判断する。

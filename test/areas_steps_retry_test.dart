@@ -155,7 +155,7 @@ void main() {
     expect(repo.intakeFeatures.stepLimits, (min: 2, max: 10, maxChars: 200));
     final item = repo.projects[projectId]!.nowItems.first;
     expect(item.steps, const ItemSteps(plan, 1));
-    expect(itemRecordLabel(item), contains('手順 2/3: ふるさと納税の受領証を探す'));
+    expect(item.steps!.label, '手順 2/3: ふるさと納税の受領証を探す');
     expect(repo.projects[projectId]!.area, '仕事');
     expect(repo.usesAreas, isTrue);
     expect(repo.areasInUse, ['仕事']);

@@ -126,10 +126,6 @@ class HubProject {
         : evidence;
   }
 
-  /// 定例の回の完了が、最終根拠より新しい（停滞の日数を、定例の完了から数えている）。
-  bool get routineActive =>
-      lastOccurrenceAt != null &&
-      (lastEvidenceAt == null || lastOccurrenceAt!.isAfter(lastEvidenceAt!));
   String notes = '';
   final Map<String, List<NowEntry>> sections = {
     'current': [],
@@ -211,15 +207,6 @@ class HubProject {
       if (!waitingEntry(e) && !somedayEntry(e)) e,
   ];
 
-  /// 出典の付いた行のうち、本人が連絡待ちの印を付けたもの。
-  List<NowEntry> waitingEntries(String section) => [
-    for (final e in entriesWithSource(section))
-      if (waitingEntry(e)) e,
-  ];
-
-  /// 次の一手の件数（出典の付いた行と、反映待ちの行動）。連絡待ちと「いつかやる」の行は数えない。
-  int get nextCount => activeEntries('next').length + pendingActions.length;
-
   /// 確認待ちの作業記録の下書き。
   final List<GitDraft> drafts = [];
 
@@ -263,10 +250,6 @@ class HubProject {
   /// 最終根拠からの経過日数（[daysAgo]）。NOWが未生成なら不明。
   int? daysSinceEvidence(DateTime now) =>
       lastEvidenceAt == null ? null : daysAgo(lastEvidenceAt!, now);
-
-  /// 定例の回を最後に完了してからの経過日数（[daysAgo]）。完了が最終根拠より新しいときだけ（そうでなければnull）。
-  int? daysSinceRoutine(DateTime now) =>
-      routineActive ? daysAgo(lastOccurrenceAt!, now) : null;
 
   /// 最後に動いてから[projectStaleDays]日を超えた進行中のプロジェクト。定例の回を完了していれば、新しいメモがなくても停滞としない。
   bool stale(DateTime now) =>

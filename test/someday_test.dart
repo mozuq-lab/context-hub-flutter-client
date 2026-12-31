@@ -141,7 +141,6 @@ void main() {
     expect(repo.warnings, isEmpty);
     final project = repo.projects[projectId]!, item = project.nowItems.first;
     expect((item.someday, item.waiting, item.somedaySince), (true, false, '2026-09-01'));
-    expect(project.nextCount, 0);
     expect(project.activeEntries('next'), isEmpty);
     final entry = repo.somedayEntries.single;
     expect((entry.kind, entry.id, entry.place), ('item', item.key, 'AI Context Hub'));
@@ -203,7 +202,7 @@ void main() {
       expect((now.someday, now.somedaySince, now.somedayReviewed), (true, today, today));
       expect(repo.somedayRequestIdFor(item.key), isNull);
       expect(repo.latestSomedayIdFor(item.key), startsWith('SMD-'));
-      expect(repo.projects[projectId]!.nextCount, 0);
+      expect(repo.projects[projectId]!.activeEntries('next'), isEmpty);
       expect(repo.somedayEntries.single.id, item.key);
       // NOWの行は項目に結び付いたまま、行末に「いつかやる」が付く。
       final line = repo.projects[projectId]!.sections['next']!.single;
@@ -216,7 +215,7 @@ void main() {
       repo = HubRepository(VaultSnapshot(files));
       expect(repo.warnings, isEmpty);
       expect(repo.projects[projectId]!.nowItems.firstWhere((i) => i.key == item.key).someday, isFalse);
-      expect(repo.projects[projectId]!.nextCount, 1);
+      expect(repo.projects[projectId]!.activeEntries('next'), hasLength(1));
       expect(repo.somedayEntries, isEmpty);
     } finally {
       await access.directory.delete(recursive: true);
@@ -289,7 +288,6 @@ void main() {
       repo = HubRepository(VaultSnapshot(files));
       expect(repo.warnings, isEmpty);
       expect(repo.unassignedOwnActions, isEmpty);
-      expect(repo.unassignedActionCount, 0);
       final entry = repo.somedayEntries.single;
       expect((entry.kind, entry.scope, entry.id), ('item', unassignedScope, item.key));
     } finally {

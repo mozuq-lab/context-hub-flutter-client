@@ -64,20 +64,18 @@ void main() {
     final plain = HubRepository(fixture());
     expect(plain.intakeFeatures.wait, isTrue);
     expect(HubRepository(fixture(withoutWait(fixtureFiles()))).intakeFeatures.wait, isFalse);
-    final before = plain.projects[projectId]!.nextCount;
-    expect(before, 1);
+    expect(plain.projects[projectId]!.activeEntries('next'), hasLength(1));
     final repo = HubRepository(fixture(withWaiting(fixtureFiles(), 0, who: '山田さん')));
     expect(repo.warnings, isEmpty);
     final project = repo.projects[projectId]!, item = project.nowItems.first;
     expect((item.waiting, item.waitingSince, item.waitingWho), (true, '2026-10-20', '山田さん'));
-    expect(project.nextCount, 0);
-    expect(project.waitingEntries('next'), hasLength(1));
+    expect(project.sections['next'], hasLength(1));
     expect(project.activeEntries('next'), isEmpty);
-    expect(waitingLabel(item, '2026-10-30'), '返事待ち・相手: 山田さん・頼んでから10日');
+    expect(waitingDays(item.waitingSince!, '2026-10-30'), 10);
     // 未解決の項目も連絡待ちにでき、未解決の件数から外れる。
     final open = HubRepository(fixture(withWaiting(fixtureFiles(), 1))).projects[projectId]!;
     expect(open.activeEntries('open'), hasLength(1));
-    expect(open.waitingEntries('open'), hasLength(1));
+    expect(open.nowItems.where((i) => i.waiting).single.section, 'open');
     // ウィジェットには連絡待ちの行も相手の名前も出さない。
     final content = homeWidgetContent(repo, confirm: 0, settings: const HomeWidgetSettings(showText: true));
     expect(content['counts'], startsWith('次の一手 0件'));
@@ -100,7 +98,6 @@ void main() {
     final item = repo.projects[projectId]!.nowItems.first;
     expect(waitingCheckDue(item, '2026-10-29'), isFalse);
     expect(waitingCheckDue(item, '2026-10-30'), isTrue);
-    expect(itemRecordLabel(item), '見直す日 2026-10-30');
   });
 
   test('Dartの連絡待ちの依頼を本体が受理し、NOWには相手を載せず、項目一覧に相手が届く', () async {
@@ -148,7 +145,7 @@ void main() {
       expect(line.text, contains('連絡待ち 2026-10-20から'));
       expect(line.text, isNot(contains('山田')));
       expect(line.itemKey, item.key);
-      expect(project.nextCount, 0);
+      expect(project.activeEntries('next'), isEmpty);
     } finally {
       await access.directory.delete(recursive: true);
     }
@@ -163,14 +160,12 @@ void main() {
       var files = await protocol(access, added.requestId, fixturePath, 'add');
       var repo = HubRepository(VaultSnapshot(files));
       final item = repo.unassignedOwnActions.single;
-      expect(repo.unassignedActionCount, 1);
       final wait = await service.saveItemWait('62111111-2222-4333-8444-666666666666', unassignedScope, item, (who: null, since: hubToday()));
       expect(parseMarkdown((await access.readRequest(location, wait.requestId))!).meta['waiting'], {'since': hubToday()});
       files = await protocol(access, wait.requestId, await writeFixture(access, files), 'wait');
       repo = HubRepository(VaultSnapshot(files));
       expect(repo.warnings, isEmpty);
       expect(repo.unassignedOwnActions, isEmpty);
-      expect(repo.unassignedActionCount, 0);
       expect(repo.unassignedWaitingActions.single.waitingSince, hubToday());
       expect(repo.unassignedWaitingActions.single.waitingWho, isNull);
       expect(homeWidgetContent(repo, confirm: 0, settings: const HomeWidgetSettings(showText: true))['lines'], isNot(contains(startsWith('本人が追加: 見積もり'))));

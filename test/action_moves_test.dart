@@ -81,7 +81,7 @@ void main() {
       );
       expect(pending.warnings, isEmpty);
       expect(pending.unassignedOwnActions, isEmpty);
-      expect(pending.unassignedActionCount, 0);
+      expect(pending.unassignedPendingActions, isEmpty);
       expect(pending.projects[projectId]!.pendingActions.single.from?.key, item.key);
       // 今日の3つに選んでいたら、反映待ちの間は移す先の反映待ちの行、反映された後は移した先の行に当てる。
       final pick = TodayPick.of(unassignedScope, item);

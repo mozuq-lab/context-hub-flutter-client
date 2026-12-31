@@ -100,32 +100,6 @@ class AskThread {
   final AskAnswer? answer;
 }
 
-/// 検索の種類。本体の `ctx find --kind` と同じ名前。
-/// referenceは記録の種類ではなく、整理でAIが参考資料に分類したメモ・作業要約（訂正を含む）に当たる。
-/// doneは記録ではなく、完了・解決にした項目（[HubRepository.searchDone]で探す）。
-const searchKinds = [
-  'memo',
-  'work-summary',
-  'action',
-  'correction',
-  'idea',
-  'knowledge',
-  'now',
-  'reference',
-  'done',
-];
-const searchKindLabels = {
-  'memo': 'メモ',
-  'work-summary': 'AIの作業',
-  'action': '足したやること',
-  'correction': '訂正',
-  'idea': 'アイデア',
-  'knowledge': '知識',
-  'now': '現状',
-  'reference': '資料',
-  'done': '片付けたこと',
-};
-
 /// 検索の絞り込み条件。本体の `ctx find` の --project・--kind・--tag・--since・--until・--sort に対応する。
 class SearchFilter {
   const SearchFilter({

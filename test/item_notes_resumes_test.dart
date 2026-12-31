@@ -168,7 +168,7 @@ void main() {
     }
   });
 
-  test('項目についてのメモのREQを本体が受理し、項目の詳細に並ぶ', () async {
+  test('項目についてのメモのREQを本体が受理し、その項目に並ぶ', () async {
     final access = TempAccess();
     await access.init();
     try {
@@ -201,7 +201,7 @@ void main() {
       );
       final raw = (await access.readRequest(location, saved.requestId))!;
       expect(parseMarkdown(raw).meta['about_item'], nextKey);
-      // 届くまでは、項目の詳細に反映待ちとして数える。
+      // 届くまでは、その項目に反映待ちとして数える。
       final pending = HubRepository(
         fixture({...fixtureFiles(), 'Input/${saved.requestId}.md': raw}),
       );
@@ -314,6 +314,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     await openRecordRow(tester, 'Discord実機接続');
+    // 一覧の項目は、まだ別のときの記録のまま（同期の途中など）。いまの中身へは、リンクで移る。
+    await tapKey(tester, 'record-item');
     expect(find.byKey(const Key('detail-notes')), findsOneWidget);
     expect(find.text('さらに古い2件は、「記録」で探せます。'), findsOneWidget);
     expect(find.byKey(const Key('pane-note')), findsOneWidget);

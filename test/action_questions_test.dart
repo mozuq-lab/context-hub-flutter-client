@@ -73,13 +73,16 @@ void main() {
     expect(pending.warnings, isEmpty);
     final waiting = pending.projects[projectId]!;
     expect(waiting.pendingActions, isEmpty);
-    expect(waiting.nextCount, before.nextCount);
+    expect(
+      waiting.activeEntries('next').length,
+      before.activeEntries('next').length,
+    );
     expect(
       (
         waiting.pendingQuestions.single.display,
-        waiting.pendingQuestions.single.scheduleLabel,
+        waiting.pendingQuestions.single.due,
       ),
-      ('本人が追加した問い: 会場をどこにするか', '期日 2099-12-31'),
+      ('本人が追加した問い: 会場をどこにするか', '2099-12-31'),
     );
     expect(
       pending.intake.firstWhere((i) => i.id == saved.requestId).title,
@@ -94,7 +97,7 @@ void main() {
     expect(synced.warnings, isEmpty);
     final p = synced.projects[projectId]!;
     expect(p.pendingQuestions, isEmpty);
-    expect(p.nextCount, before.nextCount);
+    expect(p.activeEntries('next').length, before.activeEntries('next').length);
     final item = p.nowItems.singleWhere((i) => i.action);
     expect(
       (item.section, item.label, item.due),

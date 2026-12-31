@@ -15,6 +15,7 @@ import 'package:context_hub_client/ui/save_checks.dart' show NoticeBox;
 import 'nav_helpers.dart';
 import 'capture_test.dart' show TempAccess, location, op;
 import 'controller_test.dart' show UIAccess;
+import 'fixtures.dart' show UnassignedRows;
 import 'review_test.dart' show nativeReviewFiles;
 import 'widget_test.dart' show MemoryUIAccess;
 

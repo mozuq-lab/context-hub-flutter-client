@@ -100,7 +100,6 @@ void main() {
       ('OPT-${'0' * 24}01', '2026-11-10'),
     );
     expect(item.options, twoOptions);
-    expect(optionsLabel(item), '選択肢2個');
     expect(
       decisionLabel('直接渡す', '先方の都合に合わせやすい', ['郵送する']),
       '「直接渡す」にした（理由: 先方の都合に合わせやすい）。見送った案: 郵送する',

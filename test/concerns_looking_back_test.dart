@@ -122,7 +122,6 @@ void main() {
       (cn1, 'high', '2026-12-10'),
       (cn2, 'low', null),
     ]);
-    expect(concernCountLabel(list.concerns), '懸念2件（大1）');
     final high = list.concerns.first;
     expect(high.due('2026-12-09'), isFalse);
     expect(high.due('2026-12-10'), isTrue);

@@ -314,10 +314,6 @@ void main() {
     // 印は11-01のまま。名指しから13日なら止まっていない、14日で止まっている。
     expect(progressStale(item, '2026-12-03', 14), isFalse);
     expect(progressStale(item, '2026-12-04', 14), isTrue);
-    expect(
-      progressDetail(item, '2026-12-04', 14),
-      '取りかかり中 2026-11-01から33日・14日更新なし',
-    );
   });
 
   test('AIの作業の記録が名指しした項目の経緯に、作業したAIの作業を並べる', () {

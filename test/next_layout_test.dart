@@ -102,10 +102,7 @@ void main() {
       expect(at('next-pane').top, 0, reason: page);
       expect(at('next-pane').bottom, 800, reason: page);
       // 見出しと右の欄の中身は、帯の下から始まる。
-      final title = find.byKey(const Key('screen-title'));
-      if (title.evaluate().isNotEmpty) {
-        expect(tester.getRect(title).top, greaterThan(inset), reason: page);
-      }
+      expect(at('screen-title').top, greaterThan(inset), reason: page);
       for (final text
           in find
               .descendant(

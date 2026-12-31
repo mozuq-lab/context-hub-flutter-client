@@ -137,7 +137,6 @@ void main() {
         (listed.due, listed.firmness, listed.firm),
         ('2026-12-24', 'firm', true),
       );
-      expect(itemRecordLabel(listed), '期日 2026-12-24（必ず）');
       // 期日だけを変える依頼は「必ず」を送らず、本体が保つ。
       final moved = await service.saveItemSchedule(
         '91111111-2222-4333-8444-555555555502',

@@ -42,7 +42,11 @@ extension HubScreenHead on HubViewState {
                 children: [
                   Semantics(
                     header: true,
-                    child: PhraseText(text, style: look.headingStyle),
+                    child: PhraseText(
+                      text,
+                      key: const Key('screen-title'),
+                      style: look.headingStyle,
+                    ),
                   ),
                   if (count != null)
                     Padding(

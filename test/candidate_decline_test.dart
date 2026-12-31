@@ -691,7 +691,7 @@ void main() {
       expect(late.warnings, isEmpty);
       expect(rows(late, 'next'), hasLength(2));
       expect(rows(late, 'open').single, contains(seeds[7].text));
-      expect(late.projects['context-hub']!.nextCount, 2);
+      expect(late.projects['context-hub']!.activeEntries('next'), hasLength(2));
       expect([
         for (final r in nextListOf(late, now: nextNow).rows) r.text,
       ], unorderedEquals([seeds[0].text, seeds[3].text, seeds[8].text]));

@@ -8,6 +8,7 @@ import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'capture_test.dart' show TempAccess, location;
+import 'fixtures.dart' show UnassignedRows;
 import 'nav_helpers.dart';
 import 'unassigned_proposals_test.dart' show inboxFiles, sample;
 import 'widget_test.dart' show MemoryUIAccess;
@@ -85,7 +86,7 @@ void main() {
       expect(pending.warnings, isEmpty);
       expect(pending.unassignedPendingActions.single.text, '牛乳を買う');
       expect(pending.unassignedPendingActions.single.projectId, unassignedScope);
-      expect(pending.unassignedActionCount, 1);
+      expect(pending.unassignedOwnActions, isEmpty);
       expect(
         pending.intake.firstWhere((i) => i.id == saved.requestId).title,
         contains('（プロジェクト未定）'),
@@ -111,7 +112,6 @@ void main() {
       expect(item.text, '牛乳を買う');
       expect(item.label, actionLabel);
       expect(item.action, isTrue);
-      expect(synced.unassignedActionCount, 1);
       expect(
         synced.intake.firstWhere((i) => i.id == saved.requestId).detail,
         'Mac miniが、次の一手に足しました。',

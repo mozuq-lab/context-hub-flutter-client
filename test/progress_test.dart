@@ -92,15 +92,7 @@ void main() {
       (progressId, '2026-11-01', '2026-11-03', '見積もりの表は半分まで'),
     );
     expect(item.progressing, isTrue);
-    expect(progressLabel(item), '取りかかり中 2026-11-01から');
-    expect(
-      progressDetail(item, '2026-11-20', 14),
-      '取りかかり中 2026-11-01から19日・17日更新なし・どこまで: 見積もりの表は半分まで',
-    );
-    expect(
-      progressDetail(item, '2026-11-10', 14),
-      startsWith('取りかかり中 2026-11-01から9日・どこまで'),
-    );
+    expect(progressMoved(item), '2026-11-03');
     expect(progressStale(item, '2026-11-17', 14), isTrue);
     expect(progressStale(item, '2026-11-16', 14), isFalse);
     // 形の合わない印を持つ一覧は読まない（ほかの項目一覧と同じく、問題として示す）。
