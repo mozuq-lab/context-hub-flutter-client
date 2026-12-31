@@ -352,7 +352,7 @@ void main() {
           access.delay = const Duration(milliseconds: 600);
           await t.tap(at(send));
           await passTime(t, const Duration(milliseconds: 200));
-          await t.pageBack();
+          await goBack(t);
           final notices = <String>{};
           for (var i = 0; i < 12; i++) {
             await passTime(t, const Duration(milliseconds: 500));
@@ -379,7 +379,7 @@ void main() {
       ('送れなかった', (SeedAccess a) => a.broken = true, _why),
     ]) {
       for (final (where, leave) in [
-        ('「戻る」で閉じる動きの間', (WidgetTester t) => t.pageBack()),
+        ('「戻る」で閉じる動きの間', (WidgetTester t) => goBack(t)),
         (
           '上に、もとの記録を開いている間',
           (WidgetTester t) => t.tap(at('review-source').first),
@@ -430,7 +430,7 @@ void main() {
       final gate = access.gate = Completer();
       await t.tap(at('review-reject'));
       await passTime(t, const Duration(milliseconds: 200));
-      await t.pageBack();
+      await goBack(t);
       await t.pump();
       await t.pump(const Duration(milliseconds: 50));
       gate.complete();

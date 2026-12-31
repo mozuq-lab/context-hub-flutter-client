@@ -78,7 +78,7 @@ void main() {
     await t.tap(source);
     await t.pumpAndSettle();
     expect(recordPage, findsOneWidget);
-    await t.pageBack();
+    await goBack(t);
     await t.pumpAndSettle();
     // 方針にすると起きることを、操作の前に示す。
     expect(find.byKey(const Key('review-meaning')), findsOneWidget);
@@ -172,7 +172,7 @@ void main() {
     await t.tap(find.text('すべてのメモ').last);
     await t.pumpAndSettle();
     expect(canApprove(), isTrue);
-    await t.pageBack();
+    await goBack(t);
     await t.pumpAndSettle();
     // 今も選べる提案は、選んだ状態で開く。
     final fresh = c.review!.pending.firstWhere((i) => i.kind == 'knowledge');

@@ -305,7 +305,7 @@ void main() {
       await turnTo(t, stalled.key);
       await tapShown(t, source);
       expect(recordPage, findsOneWidget);
-      await t.pageBack();
+      await goBack(t);
       await t.pumpAndSettle();
       // 戻ると、開いていた気づきのまま。
       expect(find.byKey(Key('insight-${stalled.key}')), findsOneWidget);

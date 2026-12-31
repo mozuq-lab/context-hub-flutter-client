@@ -312,7 +312,7 @@ void main() {
       await turnTo(t, answered.key);
       await tapShown(t, open);
       expect(find.textContaining('字幕の付け方を試したい'), findsWidgets);
-      await t.pageBack();
+      await goBack(t);
       await t.pumpAndSettle();
 
       // 答えを出すのは、問いと止まっている意図だけ。

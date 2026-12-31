@@ -427,7 +427,7 @@ void main() {
       // 右の欄の「資料」の「すべて見る」からも、「このプロジェクトについて」からも開ける。
       await tapShown(tester, find.byKey(const Key('project-references-all')));
       expect(find.byKey(const Key('reference-shelf')), findsOneWidget);
-      await tester.pageBack();
+      await goBack(tester);
       await tester.pumpAndSettle();
       await openProjectMore(tester);
       await tapShown(tester, find.byKey(const Key('project-shelf')));

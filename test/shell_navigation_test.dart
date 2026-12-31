@@ -183,7 +183,7 @@ void main() {
   testWidgets('詳細の「戻る」とAndroidの戻る操作は、開いている詳細だけを閉じる', (tester) async {
     await openSample(tester, const Size(1280, 900));
     await openRecord(tester);
-    await tester.pageBack();
+    await goBack(tester);
     await tester.pumpAndSettle();
     expect(recordPage, findsNothing);
     expect(topTitle(tester), '記録');

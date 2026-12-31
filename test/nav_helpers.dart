@@ -62,6 +62,9 @@ Future<void> focusOn(WidgetTester tester, String key) async {
   await tester.pumpAndSettle();
 }
 
+/// 記録などの画面の、左上の「戻る」を押す（`pageBack`は、英語の「Back」を探す）。動きが終わるのは待たない。
+Future<void> goBack(WidgetTester t) => t.tap(find.byType(BackButton));
+
 /// 画面を、本人が開くときと同じ入口から開く。
 ///
 /// 主な画面は左の並び（狭い画面では下のタブ。「次の一手」は「今日」の切り替え）、「この7日間」などは「記録」の右の欄

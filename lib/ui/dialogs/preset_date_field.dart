@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/decision_checks.dart' show addMonthsClamped;
 import '../../core/models.dart';
 import '../parts.dart';
+import '../pick_day.dart';
 
 /// 先の日付を1つ選ぶ欄。付けない・既定の候補（今日から1か月後・3か月後など）・日付を選ぶ。
 /// 答え合わせの日と、休止したプロジェクトの再開を考える日で共有する。明日から[maxDays]日以内だけを選べる。
@@ -46,19 +47,15 @@ class PresetDateField extends StatelessWidget {
     ];
     final custom = value != null && !presets.any((p) => p.date == value);
     Future<void> pick() async {
-      final first = DateTime.parse(addScheduleDays(today, 1)),
-          end = DateTime.parse(last);
-      final current = value != null ? DateTime.parse(value!) : first;
-      final picked = await showDatePicker(
-        context: context,
-        initialDate: current.isBefore(first) || current.isAfter(end)
-            ? first
-            : current,
-        firstDate: first,
-        lastDate: end,
-        helpText: help,
-      );
-      if (picked != null) onChanged(scheduleDate(picked));
+      final first = addScheduleDays(today, 1),
+          picked = await pickDay(
+            context,
+            help: help,
+            day: value ?? first,
+            first: first,
+            last: last,
+          );
+      if (picked != null) onChanged(picked);
     }
 
     return Column(

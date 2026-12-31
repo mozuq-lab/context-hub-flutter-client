@@ -337,6 +337,28 @@ void main() {
     });
   });
 
+  testWidgets('日付を選ぶ画面と、文字を選んだときのメニューも、日本語で出る', (t) async {
+    await _start(t);
+    await openWrite(t, 1);
+    await _write(t, '花を買う');
+    await t.longPressAt(t.getTopLeft(at('memo-text')) + const Offset(24, 16));
+    await t.pumpAndSettle();
+    expect(find.text('コピー'), findsOneWidget);
+    expect(find.text('Copy'), findsNothing);
+    final day = DateTime.parse(hubToday());
+    await choose(t, 'action-due', 'action-due-pick');
+    expect(find.text('${day.year}年${day.month}月'), findsOneWidget);
+    for (final word in ['期日', 'やめる', '選ぶ']) {
+      expect(
+        find.descendant(
+          of: find.byType(DatePickerDialog),
+          matching: find.text(word),
+        ),
+        findsOneWidget,
+      );
+    }
+  });
+
   testWidgets('「最近のメモ」の行には、見出しや太字の記号を出さない', (t) async {
     await _start(t);
     await openWrite(t);

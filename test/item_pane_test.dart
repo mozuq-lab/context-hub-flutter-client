@@ -228,7 +228,7 @@ void main() {
     await t.pumpAndSettle();
     expect(at('next-sheet'), findsNothing);
     expect(recordPage, findsOne);
-    await t.pageBack();
+    await goBack(t);
     await settleRows(t);
     expect(view.nextPicked, before);
     expect(_title(t), _order.text);

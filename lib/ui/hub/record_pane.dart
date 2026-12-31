@@ -100,8 +100,10 @@ extension HubRecordPane on HubViewState {
   // ---- 片付けたこと・決めたこと ----
 
   /// 片付けたこと・決めたこと。項目がいまの一覧にもあれば、項目の中身（[HubItemMore.closedDetail]）を、なければ、残っている記録だけを出す。
+  /// 一覧にある項目が、別のときに片付けたものになっている（一覧の同期がまだ追いついていないなど）なら、押した方の記録を出す。
   PaneDetail _doneDetail(String id, DoneItem done, {FocusNode? close}) {
-    if (done.item case final item?) {
+    final item = done.item;
+    if (item != null && item.resolutionId == done.id) {
       return closedDetail(id, done.scope, item, close: close);
     }
     final project = repo.projects[done.scope],
@@ -159,14 +161,26 @@ extension HubRecordPane on HubViewState {
             ]),
           ),
         nextInset(
-          Text(
-            'いまの一覧にはないので、ここからは元に戻せません。',
-            style: HubLook.of(context).noteStyle,
-          ),
+          item == null
+              ? Text(
+                  'いまの一覧にはないので、ここからは元に戻せません。',
+                  style: HubLook.of(context).noteStyle,
+                )
+              : _toItem('この項目のいまの中身を開く', done.scope, item),
         ),
       ],
     );
   }
+
+  /// 項目の、いまの中身を開くリンク。
+  Widget _toItem(String label, String scope, NowItemRef item) => Align(
+    alignment: AlignmentDirectional.centerStart,
+    child: HubLink(
+      label,
+      key: const Key('record-item'),
+      onPressed: () => openItem(scope, item),
+    ),
+  );
 
   // ---- 繰り返しの回・締め ----
 
@@ -197,16 +211,7 @@ extension HubRecordPane on HubViewState {
           ]),
         ),
         if (item != null)
-          nextInset(
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: HubLink(
-                'この繰り返しを開く',
-                key: const Key('record-item'),
-                onPressed: () => openItem(round.scope, item),
-              ),
-            ),
-          ),
+          nextInset(_toItem('この繰り返しを開く', round.scope, item)),
       ],
     );
   }

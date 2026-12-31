@@ -10,6 +10,8 @@ import 'package:context_hub_client/core/review_candidates.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/storage/review_service.dart';
 
+import '../test/nav_helpers.dart';
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets('実OS bridge: 候補と原文の確認・取消・採用依頼・既存ファイル不変', (t) async {
@@ -36,7 +38,7 @@ void main() {
     await t.tap(find.byKey(const Key('review-source')).first);
     await t.pumpAndSettle();
     expect(find.text('出典・日時'), findsOneWidget);
-    await t.pageBack();
+    await goBack(t);
     await t.pumpAndSettle();
     await t.ensureVisible(find.byKey(const Key('review-target')));
     await t.tap(

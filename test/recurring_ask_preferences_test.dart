@@ -828,7 +828,7 @@ void main() {
     expect(request.meta.containsKey('project'), isFalse);
     await tapShown(tester, evidence);
     expect(tester.widget<RecordView>(recordPage).record.sourceId, inputId);
-    await tester.pageBack();
+    await goBack(tester);
     await tester.pumpAndSettle();
 
     // 本体が対応していなければ、聞く欄を出さない。これまでの答えは読める。

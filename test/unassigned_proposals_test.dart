@@ -213,7 +213,7 @@ void main() {
       await t.tap(find.byKey(const Key('source-record')));
       await t.pumpAndSettle();
       expect(recordPage, findsOneWidget);
-      await t.pageBack();
+      await goBack(t);
       await t.pumpAndSettle();
       // 戻ると、開く前の「次の一手」に戻る。
       await tapShown(t, find.byKey(const Key('confirm-group-back')));
@@ -612,7 +612,7 @@ void main() {
       await t.tap(find.byKey(Key('review-${leadOf(c.review!).id}')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('review-similar-projects')), findsNothing);
-      await t.pageBack();
+      await goBack(t);
       await t.pumpAndSettle();
       await t.tap(find.byKey(Key('review-${item.id}')));
       await t.pumpAndSettle();
@@ -710,7 +710,7 @@ void main() {
       await t.pumpAndSettle();
       expect(find.byKey(const Key('review-grouped')), findsOneWidget);
       expect(find.text('作らない'), findsOneWidget);
-      await t.pageBack();
+      await goBack(t);
       await t.pumpAndSettle();
       expect(find.text('3件を1つのプロジェクトにする'), findsOneWidget);
       await tapShown(t, find.text('3件とも作らない'));
@@ -738,7 +738,7 @@ void main() {
       });
       await c.reload();
       await t.pumpAndSettle();
-      await t.pageBack();
+      await goBack(t);
       await t.pumpAndSettle();
       expect(find.text('まだ決めていないもの（2件）'), findsOneWidget);
       expect(
@@ -797,7 +797,7 @@ void main() {
       await t.tap(find.byKey(Key('review-${members.first.id}')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('review-covered')), findsOneWidget);
-      await t.pageBack();
+      await goBack(t);
       await t.pumpAndSettle();
       await t.tap(find.byKey(Key('review-${lead.id}')));
       await t.pumpAndSettle();

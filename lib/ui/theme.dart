@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 
 import '../core/appearance.dart';
@@ -145,6 +146,12 @@ ThemeData hubTheme(Brightness brightness, {OwnFont font = OwnFont.mincho}) {
     fontFamily: hubGothic,
     fontFamilyFallback: hubGothicFallback,
     extensions: [look],
+    // 日本語にすると、文字の基準線の決め方（`dense`）が替わり、欄やボタンの文字が上下にずれる。欧文と同じ決め方のままにする。
+    typography: Typography.material2021(
+      platform: defaultTargetPlatform,
+      colorScheme: scheme,
+      dense: Typography.englishLike2021,
+    ),
     textTheme: textTheme,
     scaffoldBackgroundColor: look.bg,
     canvasColor: look.bg,
@@ -380,6 +387,13 @@ ThemeData hubTheme(Brightness brightness, {OwnFont font = OwnFont.mincho}) {
       barrierColor: look.scrim,
       shape: RoundedRectangleBorder(borderRadius: large),
       titleTextStyle: text.titleLarge,
+    ),
+    datePickerTheme: DatePickerThemeData(
+      backgroundColor: look.card,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: large),
+      headerHeadlineStyle: text.headlineSmall,
+      dividerColor: look.line,
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: look.card,

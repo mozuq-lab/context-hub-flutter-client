@@ -366,7 +366,7 @@ Future<void> _revisitRelated(WidgetTester t) async {
   await t.enterText(at('revisit-on'), addScheduleDays(hubToday(), 30));
   await press(t, at('revisit-submit'));
   await settleRows(t);
-  await t.pageBack();
+  await goBack(t);
   await t.pumpAndSettle();
 }
 

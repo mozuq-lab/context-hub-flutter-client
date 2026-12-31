@@ -176,10 +176,11 @@ void main() {
     expect(inPane('PDFで出す'), findsWidgets);
     expect(inPane('Discord実機接続は承認後に確認する。'), findsWidgets);
     expect(inPane('相手が印刷する'), findsWidgets);
+    // 一覧の項目は、まだ別のときの記録のまま（同期の途中など）。いまの中身へは、リンクで移る。
     await tapShown(tester, find.byKey(const Key('record-item')));
-    expect(find.textContaining('決まった：「PDFで出す」にした'), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    await openHistory(tester);
+    expect(inPane('決まった：「PDFで出す」にした'), findsOneWidget);
+    await tapShown(tester, find.byKey(const Key('pane-close')));
 
     // 片付けたことは、プロジェクトに入れていないものも並ぶ。
     await tester.enterText(find.byKey(const Key('search-query')), '');

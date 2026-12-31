@@ -17,20 +17,16 @@ extension _CaptureHappened on _CaptureDialogState {
   Future<void> _pickHappenedOn() async {
     // 暦日で数える（端末の夏時間をまたいでも1日ずれないよう、時刻の引き算にしない）。
     final today = hubToday(),
-        last = DateTime.parse(addScheduleDays(today, -1)),
-        first = DateTime.parse(addScheduleDays(today, -_maxBackdateDays));
-    final current = happenedOn != null ? DateTime.parse(happenedOn!) : last;
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: current.isBefore(first) || current.isAfter(last)
-          ? last
-          : current,
-      firstDate: first,
-      lastDate: last,
-      helpText: 'いつのことか',
-    );
+        yesterday = addScheduleDays(today, -1),
+        picked = await pickDay(
+          context,
+          help: 'いつのことか',
+          day: happenedOn ?? yesterday,
+          first: addScheduleDays(today, -_maxBackdateDays),
+          last: yesterday,
+        );
     if (picked == null || !mounted) return;
-    _choose(() => happenedOn = scheduleDate(picked));
+    _choose(() => happenedOn = picked);
   }
 
   Widget _happenedChooser(BuildContext context) {

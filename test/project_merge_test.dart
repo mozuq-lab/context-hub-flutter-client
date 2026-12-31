@@ -631,9 +631,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('shelf-body')), findsOneWidget);
     expect(find.textContaining('https://example.com/spec'), findsWidgets);
-    await tester.pageBack();
+    await goBack(tester);
     await tester.pumpAndSettle();
-    await tester.pageBack();
+    await goBack(tester);
     await tester.pumpAndSettle();
 
     // 統合先を選び、同じものだと確認するまで依頼できない。
@@ -704,7 +704,7 @@ void main() {
     await openProjectMore(tester);
     await tapShown(tester, find.byKey(const Key('project-shelf')));
     expect(find.textContaining('https://example.com/spec'), findsWidgets);
-    await tester.pageBack();
+    await goBack(tester);
     await tester.pumpAndSettle();
     // プロジェクトの一覧では、統合済みを、いちばん下に畳んでまとめる。
     await openPage(tester, 'projects');

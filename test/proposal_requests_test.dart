@@ -1321,7 +1321,7 @@ void main() {
         find.byKey(Key('review-include-${members.first.id}')),
         findsNothing,
       );
-      await t.pageBack();
+      await goBack(t);
       await t.pumpAndSettle();
       expect(find.text('まだ決めていないもの（3件）'), findsOneWidget);
       expect(find.byKey(Key('review-${members.first.id}')), findsOneWidget);

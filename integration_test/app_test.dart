@@ -9,6 +9,8 @@ import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 
+import '../test/nav_helpers.dart';
+
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   testWidgets('実OS bridge: sample閲覧・検索・コピー・保存・再確認・既存不変', (tester) async {
@@ -41,7 +43,7 @@ void main() {
     await tester.tap(source);
     await tester.pumpAndSettle();
     expect(find.text('出典・日時'), findsOneWidget);
-    await tester.pageBack();
+    await goBack(tester);
     await tester.pumpAndSettle();
     if (!wide) {
       await tester.tap(find.byTooltip('Open navigation menu'));

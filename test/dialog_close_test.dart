@@ -257,7 +257,7 @@ void main() {
       await tester.tap(find.text('ライセンスを表示'));
       await tester.pumpAndSettle();
       expect(find.byType(LicensePage), findsOneWidget);
-      await tester.pageBack();
+      await goBack(tester);
       await tester.pumpAndSettle();
       expect(find.byType(LicensePage), findsNothing);
       expect(find.byKey(const Key('about-dialog')), findsOneWidget);

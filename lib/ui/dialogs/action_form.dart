@@ -16,6 +16,7 @@ import '../look/keep_in_view.dart';
 import '../look/look.dart';
 import '../look/select.dart';
 import '../notice.dart';
+import '../pick_day.dart';
 import '../save_checks.dart';
 import '../shortcuts.dart';
 import '../undo.dart';
@@ -368,7 +369,7 @@ class ActionForm extends ChangeNotifier {
             ? null
             : (day) async {
                 if (day != _pick) return _setDue(day.isEmpty ? null : day);
-                final picked = await _pickDue(context);
+                final picked = await pickDay(context, help: '期日', day: _due);
                 if (picked != null) _setDue(picked);
               },
       ),
@@ -382,17 +383,6 @@ class ActionForm extends ChangeNotifier {
       : day == addScheduleDays(today, 1)
       ? '明日'
       : nextDate(day, today, weekday: true);
-
-  Future<String?> _pickDue(BuildContext context) async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: DateTime.parse(_due ?? hubToday()),
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2099, 12, 31),
-      helpText: '期日',
-    );
-    return picked == null ? null : scheduleDate(picked);
-  }
 
   /// 期日を替える。外したら、繰り返しと重みも外す（日付を入れ直したときに、前の選択が黙って戻らないように）。曜日を決めた繰り返しなら、
   /// その曜日の最初の日に合わせる。

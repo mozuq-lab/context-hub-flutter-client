@@ -102,7 +102,7 @@ void main() {
     await openNextRow(tester, item.key.substring(0, 12));
     await tapShown(tester, find.byKey(const Key('source-record')).first);
     expect(recordPage, findsOneWidget);
-    await tester.pageBack();
+    await goBack(tester);
     await tester.pumpAndSettle();
     await openPage(tester, 'search');
     await tester.enterText(find.byKey(const Key('search-query')), '同期');
