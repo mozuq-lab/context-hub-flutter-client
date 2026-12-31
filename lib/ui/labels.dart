@@ -65,6 +65,11 @@ String dayChoiceLabel(String label, String date, [DateTime? now]) =>
     ? label
     : '$label（${_compactDay(date, hubToday(now))}）';
 
+/// 今日から[days]日後（負なら前）の日を選ぶ札の文。前後1日だけは、どの日か紛れるので[dayChoiceLabel]にする。
+String dayOffsetLabel(String label, int days) => days.abs() > 1
+    ? label
+    : dayChoiceLabel(label, addScheduleDays(hubToday(), days));
+
 /// 「12月26日」（今年でなければ「2025年12月26日」）。
 String _compactDay(String date, String today) {
   final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(date);

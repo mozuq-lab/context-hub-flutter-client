@@ -214,14 +214,17 @@ String dayOf(DateTime at, int startHour) =>
     scheduleDate(at.toUtc().add(Duration(hours: 9 - startHour)));
 
 /// 本体と同じ「今日」（1日の区切りで数える）。記録の日時を渡すと、その記録の日。
-String hubToday([DateTime? now]) => dayOf(now ?? DateTime.now(), hubDayStart);
+String hubToday([DateTime? now]) => dayOf(now ?? hubNow(), hubDayStart);
+
+/// 「今日」を数えるときの、いまの日時。テストで、0時すぎの画面を確かめるときだけ替える。
+DateTime Function() hubNow = DateTime.now;
 
 /// [day]（YYYY-MM-DD）が始まる日時（日本時間の1日の区切りの時刻）。[hubToday]に渡すと[day]に戻る。
 DateTime dayBegins(String day) =>
     DateTime.parse('${day}T${'$hubDayStart'.padLeft(2, '0')}:00:00+09:00');
 
 /// 日本時間の暦の日付（0時に変わる）。時刻と並べて出すときだけに使い、どの日の分かは[hubToday]で決める。
-String calendarDay([DateTime? at]) => dayOf(at ?? DateTime.now(), 0);
+String calendarDay([DateTime? at]) => dayOf(at ?? hubNow(), 0);
 
 /// 区切りの時刻の言い方。
 String dayStartLabel(int hour) => hour == 0 ? '0時（暦のとおり）' : '午前$hour時';

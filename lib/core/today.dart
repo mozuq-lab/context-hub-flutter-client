@@ -189,11 +189,15 @@ class TodayFocus {
   bool get isEmpty => picks.isEmpty && carry.isEmpty;
   bool picked(String itemKey) => picks.any((p) => p.itemKey == itemKey);
 
-  /// 選んだものを片付けたかを見るときの、選んだ日。0時すぎに暦の日付で選んだ後で、1日の区切りがその時刻より遅くなったとき（区切りの違う
+  /// 選んだ[pick]を片付けたかを見るときの、選んだ日。0時すぎに暦の日付で選んだ後で、1日の区切りがその時刻より遅くなったとき（区切りの違う
   /// 端末で選んだときも）は、[date]がいまの数え方より1日先になるので、いまの数え方の日にする。
-  String? get since {
+  /// 前の日から残したもの（[TodayPick.carried]）は、[date]のままにする。日付が変わったときに、いまの数え方の日になっているため
+  /// （0時に残りへ回った後で、その夜のうちに区切りを遅くしたときだけは、1日先のままになる）。
+  String? sinceOf(TodayPick pick) {
     final at = this.at;
-    return at != null && calendarDay(at) == date ? hubToday(at) : date;
+    return at != null && pick.carried == 0 && calendarDay(at) == date
+        ? hubToday(at)
+        : date;
   }
 
   /// 本人が最後に決めた日時（[at]）。前の版のアプリの記録では、選んだ日のはじめ（1日の区切りの時刻）と見る（前の日の残りしかなければ、続けて残っている日数
