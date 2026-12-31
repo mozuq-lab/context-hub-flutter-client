@@ -94,7 +94,7 @@ extension HubControllerHomeState on HubController {
     }
     return (closed ? settled.keepAll() : settled).rollOver(
       hubToday(),
-      (p) => todayOpen(repo, p, since: stored.since),
+      (p) => todayOpen(repo, p, since: stored.sinceOf(p)),
     );
   }
 
@@ -202,7 +202,7 @@ extension HubControllerHomeState on HubController {
 
   bool Function(TodayPick) _openIn(TodayFocus focus) {
     final repo = repository;
-    return (p) => repo == null || todayOpen(repo, p, since: focus.since);
+    return (p) => repo == null || todayOpen(repo, p, since: focus.sinceOf(p));
   }
 
   /// [focus]に、まだ片付いていないものが残っているか（片付いた残りは、画面に出ていない）。

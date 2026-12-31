@@ -206,12 +206,27 @@ void main() {
 
   test('0時すぎに暦の日付で選んだものは、片付けたかを、いまの数え方の日から見る', () {
     hubDayStart = 4;
-    TodayFocus chosen(String at) =>
-        TodayFocus(date: '2026-12-31', at: jst(at));
-    expect(chosen('2026-12-31T00:30').since, '2026-12-30');
-    expect(chosen('2026-12-31T09:00').since, '2026-12-31');
-    // 前の日に選んで残ったものは、日付が変わった後の日のまま。
-    expect(chosen('2026-12-30T09:00').since, '2026-12-31');
+    final pick = TodayPick(projectId, 'a' * 64, '書く');
+    String? since(String at) => TodayFocus(
+      date: '2026-12-31',
+      picks: [pick],
+      at: jst(at),
+    ).sinceOf(pick);
+    expect(since('2026-12-31T00:30'), '2026-12-30');
+    expect(since('2026-12-31T09:00'), '2026-12-31');
+    expect(since('2026-12-30T09:00'), '2026-12-31');
+  });
+
+  test('0時すぎに「明日も」で締めたものは、区切りの後は、新しい日に選んだものとして見る', () {
+    hubDayStart = 4;
+    final pick = TodayPick(projectId, 'a' * 64, '書く'),
+        closed = TodayFocus(date: '2026-12-30', picks: [pick])
+            .close('2026-12-30', keep: {pick.itemKey})
+            .decided(jst('2026-12-31T00:30'));
+    expect(closed.sinceOf(closed.picks.single), '2026-12-30');
+    final next = closed.rollOver('2026-12-31', (_) => true);
+    expect(next.carry, isEmpty);
+    expect(next.sinceOf(next.picks.single), '2026-12-31');
   });
 
   test('本体の一覧も好みも読めない間は、区切りが分からないことにする', () {

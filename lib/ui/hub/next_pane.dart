@@ -8,6 +8,7 @@ import '../../core/models.dart';
 import '../../core/next_list.dart';
 import '../../core/parser.dart' show sourceExcerpt;
 import '../../core/repository.dart';
+import '../labels.dart' show dayChoiceLabel;
 import '../look/buttons.dart';
 import '../look/focus_block.dart';
 import '../look/icons.dart';
@@ -95,7 +96,7 @@ extension HubNextPane on HubViewState {
   NextRow? nextPickedRow([NextList? list]) {
     final id = nextPicked;
     if (id == null) return null;
-    final now = DateTime.now(),
+    final now = hubNow(),
         lists = [
           ?list,
           if (list == null)
@@ -887,8 +888,8 @@ extension HubNextPane on HubViewState {
             runSpacing: look.touch ? 0 : 6,
             children: [
               for (final (label, day) in [
-                ('今日', today),
-                ('明日', tomorrow),
+                (dayChoiceLabel('今日', today), today),
+                (dayChoiceLabel('明日', tomorrow), tomorrow),
                 if (saturday != tomorrow)
                   (nextDate(saturday, today, weekday: true), saturday),
                 if (monday != tomorrow)

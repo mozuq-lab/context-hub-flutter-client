@@ -269,7 +269,7 @@ extension HubToday on HubViewState {
         late = carry.every((e) => _fromYesterday(view, e)) ? '昨日' : '前の日',
         done =
             picks.isNotEmpty &&
-            !focus.picks.any((p) => todayOpen(repo, p, since: focus.since));
+            !focus.picks.any((p) => todayOpen(repo, p, since: focus.sinceOf(p)));
     Widget say(String text, {Key? key}) => nextInset(
       Padding(
         padding: const EdgeInsets.only(top: 2, bottom: 4),
@@ -423,7 +423,7 @@ extension HubToday on HubViewState {
           : _lostRow(e, tag, end: _removeLink(e, tag), large: true);
     }
     final row = nextRowOf(repo, _scope(e), item), carried = e.pick.carried;
-    final closed = !todaySettled(repo, e, since: view.focus.since)
+    final closed = !todaySettled(repo, e, since: view.focus.sinceOf(e.pick))
         ? null
         : e.done
         ? item.excluded

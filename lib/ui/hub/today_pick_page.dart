@@ -133,7 +133,7 @@ extension HubTodayPick on HubViewState {
         // 片付いたものは、次に選んだものと入れ替わるので、枠には出さない。
         picks = [
           for (final p in view.focus.picks)
-            if (todayOpen(repo, p, since: view.focus.since)) p,
+            if (todayOpen(repo, p, since: view.focus.sinceOf(p))) p,
         ];
     final slots = [
       for (var i = 0; i < todayMax; i++)
