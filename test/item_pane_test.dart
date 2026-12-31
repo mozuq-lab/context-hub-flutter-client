@@ -253,9 +253,7 @@ void main() {
     await openNextRow(t, tags[0]);
     await press(t, at('pane-edit'));
     expect(find.text('文を直す'), findsWidgets);
-    await t.enterText(at('correction-text'), '机を置く場所の幅と奥行きを測る');
-    await t.pumpAndSettle();
-    await press(t, at('save-correction'));
+    await saveEdit(t, '机を置く場所の幅と奥行きを測る');
     expect(access.sent.single.meta['operation'], 'correct');
     await c.reload();
     await settleRows(t);

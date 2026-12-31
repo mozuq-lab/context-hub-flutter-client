@@ -1054,8 +1054,8 @@ class RewriteAlreadySaved extends StateError {
   final String requestId;
 }
 
-/// 訂正を書いている間に、同じメモへ新しい訂正が届いた。フォームを開き直して最新の本文から書き直す。
+/// 訂正を書いている間に、同じメモへ新しい訂正が届いた。書いている面は、直した文を残したまま、いまの文を編集の対象にする。
 class CorrectionTargetChanged extends StateError {
   CorrectionTargetChanged()
-    : super('このメモには、別の編集が届いています。フォームを閉じ、最新の本文を確認してから編集し直してください。');
+    : super('このメモには、別の編集が届いています。いまの文を確かめてから、編集し直してください。');
 }

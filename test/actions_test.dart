@@ -683,19 +683,13 @@ void main() {
     // 直接足したことには、もとのメモがない。文は、右の欄から直す。
     await openNextRow(tester, item.key.substring(0, 12));
     await tapShown(tester, find.byKey(const Key('pane-edit')));
-    final field = tester.widget<TextField>(
-      find.byKey(const Key('correction-text')),
-    );
-    expect(field.maxLines, 1);
-    await tester.enterText(
-      find.byKey(const Key('correction-text')),
-      '検索の結果を自分で確かめる',
-    );
-    await tester.tap(find.byKey(const Key('save-correction')));
-    await tester.pumpAndSettle();
-    final request = parseMarkdown(access.requests.values.single).meta;
-    expect(request['operation'], 'correct');
-    expect(request['target_id'], item.inputId);
+    // 1件のやることは1行なので、改行は入れられない。前後の空白は除いて送る。
+    await saveEdit(tester, '検索の結果を\n自分で確かめる ');
+    final request = parseMarkdown(access.requests.values.single);
+    expect(request.meta['operation'], 'correct');
+    expect(request.meta['target_id'], item.inputId);
+    expect(request.body.trim(), '検索の結果を自分で確かめる');
+    expect(request.body, isNot(contains('確かめる ')));
     expect(tester.takeException(), isNull);
   });
 

@@ -10,7 +10,7 @@ part of '../record_view.dart';
   final repo = c.repository!, blocked = c.saving || c.composing;
   if (root.pending) {
     return c.canEditPending(root)
-        ? (go: blocked ? null : (at) => showPendingEdit(at, c, root), why: null)
+        ? (go: blocked ? null : (at) => showCorrection(at, c, root), why: null)
         : root.metadata.containsKey('attachment')
         ? (go: null, why: 'ファイルを添えたメモは、Mac miniが受け取ってから編集できます。')
         : null;
@@ -20,14 +20,16 @@ part of '../record_view.dart';
   final waiting = repo.pendingEditOf(root.id);
   if (repo.correctionRequestIdFor(root.id) == null) {
     return (
-      go: blocked ? null : (at) => showCorrection(at, c, root.id, chain.last),
+      go: blocked
+          ? null
+          : (at) => showCorrection(at, c, chain.last, recordId: root.id),
       why: null,
     );
   }
   // 反映待ちの編集は、受け取られる前なら、その文から書き直せる。
   return waiting != null && c.canEditPending(waiting)
       ? (
-          go: blocked ? null : (at) => showPendingEdit(at, c, waiting),
+          go: blocked ? null : (at) => showCorrection(at, c, waiting),
           why: null,
         )
       : (go: null, why: null);

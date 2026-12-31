@@ -19,6 +19,7 @@ import 'package:context_hub_client/storage/capture_service.dart'
     show CaptureDraft;
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/dialogs/capture_dialog.dart';
+import 'package:context_hub_client/ui/dialogs/correction_dialog.dart';
 import 'package:context_hub_client/ui/hub/confirm_page.dart';
 import 'package:context_hub_client/ui/hub/hub_view.dart';
 import 'package:context_hub_client/ui/hub/item_action_list.dart';
@@ -301,6 +302,34 @@ class LayoutSweep {
       await closeAll();
     }
     await c.drafts.setEnabled(true);
+    await _editDialog();
+  }
+
+  /// 「メモを編集」を、直しかけの続きとして（いちばん知らせの多い形で）開く。
+  Future<void> _editDialog() async {
+    final repo = c.repository!,
+        memo = repo.recent.firstWhere(
+          (r) => r.kind == 'memo' && repo.correctionChainOf(r.id)?.last == r,
+        ),
+        shell = tester.element(find.byType(HubShell));
+    c.keepWritten(
+      c.location!.identity,
+      'edit/${memo.metadata['source_event_id'] ?? memo.sourceId}',
+      (
+        written: (text: memo.body, project: null, from: '前の文'),
+        undone: false,
+        operation: null,
+      ),
+    );
+    _where = '「メモを編集」';
+    unawaited(showCorrection(shell, c, memo));
+    await _settle();
+    for (final key in ['correction-text', 'correction-elsewhere']) {
+      expect(find.byKey(Key(key)), findsOne, reason: '$keyがありません');
+    }
+    await scrollThrough();
+    await typing();
+    await closeAll();
   }
 
   /// プロジェクトの「…」（このプロジェクトについて）を開いて下まで送り、そこから開くダイアログを、操作の種類ごとに1回ずつ開いて

@@ -368,13 +368,8 @@ void main() {
           .text,
       contains('同期とバックアップ'),
     );
-    await tester.enterText(
-      find.byKey(const Key('correction-text')),
-      '同期とバックアップは別の仕組みにする。',
-    );
-    await tester.tap(find.byKey(const Key('save-correction')));
-    await tester.pumpAndSettle();
-    expect(find.text('この端末に編集を保存しました'), findsOneWidget);
+    await saveEdit(tester, '同期とバックアップは別の仕組みにする。');
+    expect(find.byKey(const Key('correction-text')), findsNothing);
     expect(access.requests.values.single, contains('"operation":"correct"'));
     expect(
       access.requests.values.single,

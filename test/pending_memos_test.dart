@@ -18,6 +18,7 @@ import 'correction_search_test.dart'
     show ideaInput, input, op1, op2, protocol, questionInput;
 import 'fixtures.dart';
 import 'nav_helpers.dart';
+import 'next_access.dart' show noticeText;
 import 'package:context_hub_client/ui/look/tap.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 
@@ -866,15 +867,11 @@ void main() {
       expect(shownBody(tester), '画面から書いたメモ');
       await tapShown(tester, find.byKey(const Key('write-correction')));
       expect(find.byKey(const Key('correction-project')), findsOneWidget);
-      await tester.enterText(
-        find.byKey(const Key('correction-text')),
-        '画面で直したメモ',
-      );
-      await tester.tap(find.byKey(const Key('save-correction')));
-      await tester.pumpAndSettle();
-      expect(find.text('この端末に編集を保存しました'), findsOneWidget);
-      await tester.tap(find.text('閉じる'));
-      await tester.pumpAndSettle();
+      await saveEdit(tester, '画面で直したメモ');
+      // 保存できたら閉じて、下の画面で知らせる。前の依頼と入れ替わっているので、「取り消す」は付けない。
+      expect(find.byKey(const Key('correction-text')), findsNothing);
+      expect(noticeText(tester), 'メモを書き直しました。次の反映で、AIが読みます。');
+      expect(find.byType(SnackBarAction), findsNothing);
       expect(access.requests, hasLength(1));
       // 依頼が替わっても、同じメモを開いたままにし、一覧の行の印も付けたままにする。
       expect(shownBody(tester), '画面で直したメモ');
@@ -896,14 +893,9 @@ void main() {
   testWidgets('編集している間に受け取られたら、受け取り後の編集として送る', (tester) async {
     final (access, c) = await open(tester);
     await edit(tester, '画面から書いたメモ');
-    await tester.enterText(
-      find.byKey(const Key('correction-text')),
-      '後から直した文',
-    );
     // 受け取られたが、原文はまだ届いていない。
     access.accept(req(op1), synced: false);
-    await tester.tap(find.byKey(const Key('save-correction')));
-    await tester.pumpAndSettle();
+    await saveEdit(tester, '後から直した文');
     expect(find.textContaining('原文の同期を待っています'), findsWidgets);
     // 待っている間は、押し直しても依頼を書かない。
     final written = access.writes;
@@ -917,12 +909,10 @@ void main() {
     expect(access.requests, hasLength(1));
     await tester.tap(find.byKey(const Key('save-correction')));
     await tester.pumpAndSettle();
-    expect(find.text('この端末に編集を保存しました'), findsOneWidget);
+    expect(noticeText(tester), startsWith('編集を保存しました。'));
     final meta = parseMarkdown(access.requests.values.last).meta;
     expect(meta['operation'], 'correct');
     expect(meta['target_id'], newInput);
-    await tester.tap(find.text('閉じる'));
-    await tester.pumpAndSettle();
     // 1つのメモを1行のまま、直した文と編集の反映待ちを示す。届いたメモを、開いたままにする。
     expect(row('画面から書いたメモ'), findsNothing);
     final edited = tester.widget<HubPick>(row('後から直した文'));
@@ -933,12 +923,7 @@ void main() {
     // 受け取り前の編集は、もう一度書き直せる。
     await tapShown(tester, find.byKey(const Key('write-correction')));
     expect(find.byKey(const Key('correction-project')), findsNothing);
-    await tester.enterText(
-      find.byKey(const Key('correction-text')),
-      'もう一度直した文',
-    );
-    await tester.tap(find.byKey(const Key('save-correction')));
-    await tester.pumpAndSettle();
+    await saveEdit(tester, 'もう一度直した文');
     expect(access.requests, hasLength(2));
     expect(c.repository!.pendingMemos.single.body, 'もう一度直した文');
     expect(
@@ -950,26 +935,19 @@ void main() {
   testWidgets('先に保存されていた書き直しがあれば、書き足した文でその依頼を書き直す', (tester) async {
     final (access, c) = await open(tester);
     await edit(tester, '画面から書いたメモ');
-    final field = find.byKey(const Key('correction-text')),
-        save = find.byKey(const Key('save-correction'));
-    await tester.enterText(field, '直した文');
     // 前の依頼も書き直した方も消せず、書き直しの印も外せないまま、直後の読み込みで続きが済む。
     access
       ..failNext = 2
       ..keepMark = true;
-    await tester.tap(save);
-    await tester.pumpAndSettle();
+    await saveEdit(tester, '直した文');
     expect(access.requests, hasLength(1));
     expect(access.requests.keys, isNot(contains(req(op1))));
     access.keepMark = false;
-    await tester.enterText(field, '直した文と書き足した文');
-    await tester.tap(save);
-    await tester.pumpAndSettle();
-    expect(find.text('この端末に編集を保存しました'), findsNothing);
+    await saveEdit(tester, '直した文と書き足した文');
     expect(find.textContaining('先に保存されていました'), findsOneWidget);
-    await tester.tap(save);
+    await tester.tap(find.byKey(const Key('save-correction')));
     await tester.pumpAndSettle();
-    expect(find.text('この端末に編集を保存しました'), findsOneWidget);
+    expect(noticeText(tester), startsWith('メモを書き直しました。'));
     expect(access.requests, hasLength(1));
     expect(c.repository!.pendingMemos.single.body, '直した文と書き足した文');
   });

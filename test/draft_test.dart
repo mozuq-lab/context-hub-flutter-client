@@ -809,22 +809,16 @@ void main() {
     expect(c.pending, isEmpty);
   });
 
-  testWidgets('訂正とプロジェクトの作成も、フォームの中で破棄して、書いた内容のまま送り直せる', (tester) async {
+  testWidgets('編集とプロジェクトの作成も、書いた面の中で破棄して、書いた内容のまま送り直せる', (tester) async {
     final access = FailingWriteAccess()..fail = true;
     final c = await openSample(tester, access);
-    // 訂正: 書きかけを残す仕組みがないので、閉じると訂正文が消える。フォームの中で破棄できるようにする。
     await openPage(tester, 'search');
     await tester.enterText(find.byKey(const Key('search-query')), 'バックアップ');
     await tester.pumpAndSettle();
     await openRecordRow(tester, 'バックアップ');
     await tester.tap(find.byKey(const Key('write-correction')));
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const Key('correction-text')),
-      '届かなかった訂正文。',
-    );
-    await tester.tap(find.byKey(const Key('save-correction')));
-    await tester.pumpAndSettle();
+    await saveEdit(tester, '届かなかった訂正文。');
     final first = c.pending.single;
     expect(first.missing, isTrue);
     expect(find.byKey(const Key('save-correction')), findsNothing);
@@ -835,14 +829,12 @@ void main() {
     access.fail = false;
     await tester.tap(find.byKey(const Key('save-correction')));
     await tester.pumpAndSettle();
-    expect(find.text('この端末に編集を保存しました'), findsOneWidget);
+    expect(find.byKey(const Key('correction-text')), findsNothing);
     expect(access.requests.keys.single, isNot(first.requestId));
     expect(
       parseMarkdown(access.requests.values.single).body.trim(),
       '届かなかった訂正文。',
     );
-    await tester.tap(find.text('閉じる'));
-    await tester.pumpAndSettle();
 
     // プロジェクトの作成。
     access.fail = true;

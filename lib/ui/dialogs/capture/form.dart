@@ -226,11 +226,8 @@ extension _CaptureForm on _CaptureDialogState {
       widget.research != null;
 
   /// 書き始めたら引っ込める知らせ。
-  Widget _untilWritten(Widget note) => ListenableBuilder(
-    listenable: text,
-    builder: (context, _) =>
-        text.text == _asLeft ? note : const SizedBox.shrink(),
-  );
+  Widget _untilWritten(Widget note) =>
+      UntilWritten(text, as: _asLeft, child: note);
 
   /// 下の帯の、プロジェクトの欄と「ほか」。
   List<WriteTool> _tools(BuildContext context) => switch (way) {

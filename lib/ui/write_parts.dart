@@ -193,6 +193,26 @@ class WriteNote extends StatelessWidget {
   }
 }
 
+/// 書く欄が[as]のままの間だけ出す知らせ（前の内容を戻したことなど。書き始めたら引っ込める）。
+class UntilWritten extends StatelessWidget {
+  const UntilWritten(
+    this.controller, {
+    super.key,
+    required this.as,
+    required this.child,
+  });
+  final TextEditingController controller;
+  final String? as;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) =>
+        controller.text == as ? child : const SizedBox.shrink(),
+  );
+}
+
 /// 前に書いた文や、何について書くのかを、左に線を引いて見せる。
 class WriteQuote extends StatelessWidget {
   const WriteQuote({super.key, required this.child});

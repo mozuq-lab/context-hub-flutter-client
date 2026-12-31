@@ -136,6 +136,14 @@ Future<void> turnWrite(WidgetTester tester, int way) =>
 Future<void> closeWrite(WidgetTester tester) =>
     tapShown(tester, find.byKey(const Key('dialog-close')));
 
+/// 開いている「メモを編集」（か「文を直す」）で、文を[text]にして保存する。
+Future<void> saveEdit(WidgetTester tester, String text) async {
+  await tester.enterText(find.byKey(const Key('correction-text')), text);
+  // 直したところがあるかを見て、押せるようになる。
+  await tester.pump();
+  await tapShown(tester, find.byKey(const Key('save-correction')));
+}
+
 /// 書く面の「ほか」を開く（もう開いていれば、そのまま）。
 Future<void> openWriteMore(WidgetTester tester) async {
   if (find.byKey(const Key('write-more-parts')).evaluate().isEmpty) {
