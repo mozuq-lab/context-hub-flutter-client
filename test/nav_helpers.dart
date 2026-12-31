@@ -9,9 +9,11 @@ import 'package:context_hub_client/ui/look/phrase_text.dart';
 import 'package:context_hub_client/ui/look/tap.dart';
 import 'package:context_hub_client/ui/look/buttons.dart';
 import 'package:context_hub_client/ui/look/pick.dart';
+import 'package:context_hub_client/ui/look/row.dart';
 import 'package:context_hub_client/ui/look/select.dart';
 import 'package:context_hub_client/ui/record_view.dart';
 import 'package:context_hub_client/ui/shortcuts.dart' show usesCommandKey;
+import 'package:context_hub_client/ui/waiting_line.dart';
 
 /// いま開いている画面の題名（詳細を開いているときは、詳細の題名）。
 /// 主な画面には上の帯がないので、開いている画面の名前から引く。
@@ -454,3 +456,15 @@ Future<void> settleRows(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.pump(HubViewState.shiftHold);
 }
+
+/// 「候補の一覧」の、候補[id]の行の下に添えた短い語。
+String candidateNote(WidgetTester tester, String id) =>
+    tester.widget<HubRow>(find.byKey(Key('review-$id'))).note!;
+
+/// 見出し[key]に添えた件数。
+int? sectionCount(WidgetTester tester, String key) =>
+    tester.widget<HubSection>(find.byKey(Key(key))).count;
+
+/// 反映を待っている依頼の1行[key]の文。
+String waitingText(WidgetTester tester, [String key = 'review-requested']) =>
+    tester.widget<WaitingLine>(find.byKey(Key(key))).text;

@@ -6,6 +6,8 @@
 
 - `test/write_page_test.dart`・`test/draft_test.dart`・`test/capture_test.dart`・`test/action_add_test.dart`・`test/guided_widget_test.dart`で確認: 「書く」の3つの書き方（メモ・やること・AIと考える）を、書いた文とプロジェクトのまま切り替えられること、保存できたら面を閉じ、案内の「取り消す」で書いた文が元の所（「書く」・「書き直す」・下書き）へ戻ること、保存できなければ閉じずに訳を出すこと、続けて足した行のうち足せなかった行だけが残ること、書きかけを残さない設定では閉じる前に聞くこと、「AIと考える」の問い・答え・まとめ・続きから。
 - `test/send_written_test.dart`で確認: 書く欄のある小さな画面（懸念・目標・節目・数字・人・手順・資料など19種類）で、送れなかったら訳を添えて同じ内容で開き直すこと、画面を移った・Vaultが変わった・端末の「戻る」で閉じたときに書いた文を残すこと、取り消すと次に開いたときに戻ること、ほかの端末で先に変わっていたら、書き直した所だけを今の内容に重ねること、保存を確かめていない操作が残っていれば、書く前に知らせること。
+- `test/memo_edit_test.dart`・`test/pending_memos_test.dart`で確認: メモの編集も「書く」と同じ面で、直しかけの文が閉じても残ること、保存すると案内から取り消せること、直しているあいだに別の端末で直されたら、閉じずに知らせること。
+- `test/candidates_page_test.dart`・`test/review_widget_test.dart`・`test/review_markdown_test.dart`・`test/scoped_widget_test.dart`・`test/policy_views_test.dart`・`test/proposal_requests_test.dart`で確認: 候補の一覧の分け方と、行に添える短い語・印、詳細の答えを1回押すと送り、取り消すと選んだ場所のまま戻ること、送った直後に続けて押した分が「取り消す」や「使うのをやめる」に当たらないこと、使う場所を「確認」と詳細で引き継ぐこと、ほかの端末から届いた答え・受け付けられなかった答え・受け取られた答えの出し方、編集したメモはいちばん新しい文を出すこと、4通りの幅と文字の大きさで、どの種類の候補もはみ出さないこと。
 - `test/record_list_test.dart`・`test/records_page_test.dart`・`test/record_view_test.dart`で確認: 「記録」の1つの一覧に何をどの日付で並べるか、種類・プロジェクト・期間・タグ・日での絞り込み、語での検索と当たった所、月ごとの折りたたみ、カレンダー、選んだ1件の中身と操作（編集・続き・文脈かご・分ける・抜き書き・また読む日）、1画面に広げること。
 - `test/project_page_test.dart`・`test/records_projects_test.dart`で確認: プロジェクトの一覧と画面の並び、現在地とまだ決めていないこと、このプロジェクトについて（どうなったら終わりか・節目・数字・懸念・決めたこと・方針・資料）、休んでいる・終わった・統合したプロジェクトの出し方。
 - `test/week_view_test.dart`・`test/week_checks_test.dart`・`test/week_page_test.dart`・`test/weekly_review_test.dart`で確認: 「この7日間」の表と気づき、「見直す」の段ごとの中身と「見た」の印、終えたと送る件数。

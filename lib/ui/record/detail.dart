@@ -28,10 +28,7 @@ part of '../record_view.dart';
   }
   // 反映待ちの編集は、受け取られる前なら、その文から書き直せる。
   return waiting != null && c.canEditPending(waiting)
-      ? (
-          go: blocked ? null : (at) => showCorrection(at, c, waiting),
-          why: null,
-        )
+      ? (go: blocked ? null : (at) => showCorrection(at, c, waiting), why: null)
       : (go: null, why: null);
 }
 

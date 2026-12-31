@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/models.dart';
+import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/core/review_candidates.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/undo.dart' show unsavedNotice;
@@ -23,7 +24,7 @@ import 'periods_test.dart' show withPeriods;
 import 'policy_test.dart' show scopedFiles;
 import 'policy_views_test.dart' show folded;
 import 'project_current_test.dart' show withCurrent;
-import 'unassigned_proposals_test.dart' show sample;
+import 'unassigned_proposals_test.dart' show inboxFiles, leadOf, sample;
 
 /// 依頼を保存している間に画面を移ったときと、続けて次を押したときに、送れなかったことと理由を黙って捨てないことを確かめる。
 /// 送る順番が来る前に画面を移った分の数え方は、`confirm_writes_test.dart`が確かめる。
@@ -304,32 +305,47 @@ void main() {
   });
 
   group('候補の詳細で、送っている間に「戻る」を押しても、送れたかどうかを、戻った先の画面で伝える', () {
-    // 詳細を開く候補の選び方と、確かめる画面までの操作、送るボタン、送れたときの文の頭。
+    // 詳細を開く候補の選び方（nullなら、いま有効な方針）と、確かめる画面までの操作、送るボタン、送れたときの文。
     final asks =
         <
           String,
           (Map<String, String> Function(), String?, String?, String, String)
         >{
+          '方針にする': (
+            scopedFiles,
+            'CAN-01MATSH3KAYY2YJHMTFKRT5GKC',
+            null,
+            'review-approve',
+            'を、方針にしました。',
+          ),
+          '外す': (
+            scopedFiles,
+            'CAN-01MATSH3KAYY2YJHMTFKRT5GKC',
+            null,
+            'review-reject',
+            'を、候補から外しました。',
+          ),
+          'プロジェクトにする': (
+            inboxFiles,
+            leadOf(HubRepository(VaultSnapshot(inboxFiles())).review).id,
+            null,
+            'review-approve',
+            'を、プロジェクトにします。',
+          ),
           '使うのをやめる': (
             scopedFiles,
             null,
             'review-retire',
-            'confirm-review',
-            '使うのをやめます（反映待ち）。',
+            'confirm-action',
+            'を使うのをやめます。',
           ),
-          'まだ有効': (
-            scopedFiles,
-            null,
-            'policy-keep',
-            'confirm-policy-keep',
-            '「まだ有効」と記録しました（反映待ち）。',
-          ),
+          'まだ有効': (scopedFiles, null, null, 'policy-keep', '「まだ有効」と記録します。'),
           'まとめた候補を分ける': (
             () => folded().$1,
             folded().$2,
             null,
             'review-unfold-${folded().$3}',
-            '「',
+            'を分けます。',
           ),
         };
     for (final MapEntry(key: name, value: (files, id, ask, send, told))
@@ -362,19 +378,19 @@ void main() {
           await t.pumpAndSettle();
           expect(topTitle(t), '候補の一覧');
           expect(
-            notices.where((n) => n.startsWith(expected)),
+            notices.where((n) => n.contains(expected)),
             hasLength(1),
             reason: '$notices',
           );
-          expect(c.composing, isFalse);
+          expect(c.saving, isFalse);
         });
       }
     }
   });
 
-  group('候補の詳細で、結果が届くときに、もうその画面を見ていなければ、案内でも伝える', () {
+  group('候補の詳細で、結果が届くときに、画面が動いている途中でも、案内は1回だけ出す', () {
     for (final (how, prepare, expected) in [
-      ('送れた', (SeedAccess a) {}, '外しました（反映待ち）。'),
+      ('送れた', (SeedAccess a) {}, '「新しい採用候補」を、候補から外しました。'),
       ('確かめられない', (SeedAccess a) => a.full = true, unsavedNotice),
       ('送れなかった', (SeedAccess a) => a.broken = true, _why),
     ]) {
@@ -390,12 +406,11 @@ void main() {
               c = await sample(t, access, access.files);
           await openDirect(t, 'candidates');
           await tapShown(t, at('review-CAN-01MATSH3KAYY2YJHMTFKRT5GKC'));
-          await tapShown(t, at('review-reject'));
-          await t.ensureVisible(at('confirm-review'));
+          await t.ensureVisible(at('review-reject'));
           await t.pumpAndSettle();
           prepare(access);
           final gate = access.gate = Completer();
-          await t.tap(at('confirm-review'));
+          await t.tap(at('review-reject'));
           await passTime(t, const Duration(milliseconds: 500));
           await t.ensureVisible(at('review-source').first);
           await t.pump();
@@ -415,29 +430,33 @@ void main() {
           }
           await t.pumpAndSettle();
           expect(notices.where((n) => n.startsWith(expected)), hasLength(1));
-          expect(c.composing, isFalse);
+          expect(c.saving, isFalse);
         });
       }
     }
 
-    testWidgets('確かめる準備の間に「戻る」を押したら、確かめる画面を一覧の上に出さない', (t) async {
+    testWidgets('読み込みが終わるのを待つ間に「戻る」を押したら、確かめる画面を一覧の上に出さない', (t) async {
       final access = _GatedAccess(scopedFiles()),
           c = await sample(t, access, access.files);
       await openDirect(t, 'candidates');
-      await tapShown(t, at('review-CAN-01MATSH3KAYY2YJHMTFKRT5GKC'));
-      await t.ensureVisible(at('review-reject'));
+      final item = c.review!.history.firstWhere((i) => i.retirable);
+      await tapShown(t, at('review-${item.id}'));
+      await t.ensureVisible(at('review-retire'));
       await t.pumpAndSettle();
       final gate = access.gate = Completer();
-      await t.tap(at('review-reject'));
+      unawaited(c.reload());
+      await t.pump();
+      await t.tap(at('review-retire'));
       await passTime(t, const Duration(milliseconds: 200));
+      expect(at('confirm-action'), findsNothing);
       await goBack(t);
       await t.pump();
       await t.pump(const Duration(milliseconds: 50));
       gate.complete();
       await t.pumpAndSettle();
       expect(topTitle(t), '候補の一覧');
-      expect(at('confirm-review'), findsNothing);
-      expect(c.composing, isFalse);
+      expect(at('confirm-action'), findsNothing);
+      expect(access.requests, isEmpty);
     });
   });
 

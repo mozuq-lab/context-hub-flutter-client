@@ -2,7 +2,7 @@ import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/review_candidates.dart';
 import 'package:context_hub_client/ui/look/pick.dart';
-import 'package:context_hub_client/ui/review_view.dart';
+import 'package:context_hub_client/ui/look/select.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -77,7 +77,7 @@ Future<MarkdownDocument> adoptPolicy(
   // もとのメモは、「くわしく」の中から開ける。
   await showInNext(t, _at('policy-more-${item.id}'));
   await tapShown(t, _at('policy-more-${item.id}'));
-  await _tapInDetail(t, _at('review-source'));
+  await tapShown(t, _at('review-source').first);
   expect(recordPage, findsOneWidget);
   await goBack(t);
   await t.pumpAndSettle();
@@ -101,7 +101,7 @@ Future<MarkdownDocument> adoptPolicy(
   return parseMarkdown(sent.value);
 }
 
-/// 「確認」の方針の候補[item]を、「くわしく」から、提案された使う場所のまま方針にする。[place]は、確かめに出る使う場所の名前。
+/// 「確認」の方針の候補[item]を、「くわしく」から、はじめに選ばれている使う場所（[place]）のまま方針にする。
 Future<void> adoptInDetail(
   WidgetTester t,
   ReviewCandidate item, {
@@ -110,9 +110,13 @@ Future<void> adoptInDetail(
   await _openPolicies(t);
   await showInNext(t, _at('policy-more-${item.id}'));
   await tapShown(t, _at('policy-more-${item.id}'));
-  await _tapInDetail(t, _at('review-approve'));
-  expect(find.textContaining(place), findsWidgets);
-  await tapShown(t, _at('confirm-review'));
+  final chosen = t.widget<HubSelect<String?>>(_at('review-target'));
+  expect(
+    chosen.options.where((o) => o.value == chosen.value).single.label,
+    place,
+  );
+  await tapShown(t, _at('review-approve'));
+  expect(_at('review-requested'), findsOneWidget);
   await goBack(t);
   await settleRows(t);
 }
@@ -123,11 +127,12 @@ Future<void> stopPolicy(WidgetTester t, ReviewCandidate item) async {
   await showInNext(t, _at('confirm-history'));
   await tapShown(t, _at('confirm-history'));
   // 有効な方針のIDは、もとの候補のIDの頭だけが違う。
-  final row = _at('policy-KNW-${item.id.substring(4)}');
+  final row = _at('active-policy-KNW-${item.id.substring(4)}');
   await showInNext(t, row);
   await tapShown(t, row);
-  await _tapInDetail(t, _at('review-retire'));
-  await tapShown(t, _at('confirm-review'));
+  await tapShown(t, _at('review-retire'));
+  await tapShown(t, _at('confirm-action'));
+  expect(_at('review-retiring'), findsOneWidget);
   await goBack(t);
   await settleRows(t);
 }
@@ -137,23 +142,6 @@ Iterable<MapEntry<String, String>> added(
   Map<String, String> before,
   Map<String, String> after,
 ) => after.entries.where((e) => !before.containsKey(e.key));
-
-/// 候補や方針の中身の画面で、[target]が見えるところまで送って押す（画面は、見える分だけを組み立てる）。
-Future<void> _tapInDetail(WidgetTester t, Finder target) async {
-  if (target.evaluate().isEmpty) {
-    await t.scrollUntilVisible(
-      target,
-      240,
-      scrollable: find
-          .descendant(
-            of: find.byType(ReviewDetail),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-  }
-  await tapShown(t, target.first);
-}
 
 /// 「確認」の、方針の候補をまとめて決める画面を開く。
 Future<void> _openPolicies(WidgetTester t) async {

@@ -80,7 +80,7 @@ void main() {
 
   testWidgets('提案された場所の方針にし、いまの方針を使うのをやめる', (t) async {
     final (c, access, _) = await open(t, scopedFiles());
-    await adoptInDetail(t, c.review!.pending.single, place: 'プロジェクト: 対象の例');
+    await adoptInDetail(t, c.review!.pending.single, place: '対象の例');
     final old = c.review!.history.firstWhere(
       (i) => i.retirable && i.kind == 'decision',
     );

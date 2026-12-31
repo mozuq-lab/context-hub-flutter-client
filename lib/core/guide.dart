@@ -42,6 +42,7 @@ const guidePages = <String, ({String label, String target})>{
   'home': (label: '今日', target: 'home'),
   'next': (label: '次の一手', target: 'next'),
   'review': (label: '確認', target: 'review'),
+  'candidates': (label: '候補の一覧', target: 'candidates'),
   'recent': (label: '記録', target: 'recent'),
   'digest': (label: 'この7日間', target: 'digest'),
   'weekly': (label: '週次レビュー', target: 'weekly'),

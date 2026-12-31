@@ -9,6 +9,7 @@ bool hubOwnHead(String page) =>
     page == 'basket' ||
     page == 'someday' ||
     page == 'intake' ||
+    page == 'candidates' ||
     page.startsWith('project:') ||
     page.startsWith('person:');
 

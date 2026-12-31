@@ -232,21 +232,24 @@ void main() {
     await openPage(t, 'review');
     await tapShown(t, find.byKey(const Key('confirm-history')));
     expect(topTitle(t), '候補の一覧');
-    expect(find.text('いま有効な方針（2件）'), findsOneWidget);
+    // 広い画面では、右の欄に出る。
+    final heading = find.descendant(
+      of: find.byKey(const Key('next-pane')),
+      matching: find.byKey(const Key('confirm-policies')),
+    );
+    expect(t.widget<HubSection>(heading).title, 'いま有効な方針');
+    expect(t.widget<HubSection>(heading).count, 2);
     final policies = c.repository!.activePolicies!,
-        shared = find.byKey(Key('policy-${policies.global.single.id}')),
+        shared = find.byKey(Key('active-policy-${policies.global.single.id}')),
         own = policies.of('example').single,
-        row = find.byKey(Key('policy-${own.id}')),
+        row = find.byKey(Key('active-policy-${own.id}')),
         title = c.repository!.projects['example']!.title;
     expect(
-      find.descendant(
-        of: shared,
-        matching: find.textContaining('すべてのメモ · 方針'),
-      ),
+      find.descendant(of: shared, matching: find.text('すべてのメモ')),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: row, matching: find.textContaining('$title · 好み')),
+      find.descendant(of: row, matching: find.text(title)),
       findsOneWidget,
     );
     await tapShown(t, row);
@@ -266,7 +269,10 @@ void main() {
     await tapShown(t, find.byKey(const Key('confirm-group-policy')));
     unread();
     await openDirect(t, 'candidates');
-    expect(find.text('いま有効な方針'), findsOneWidget);
+    expect(
+      t.widget<HubSection>(find.byKey(const Key('confirm-policies'))).title,
+      'いま有効な方針',
+    );
     unread();
     // プロジェクトの画面でも、方針の欄を黙って消さずに、読めないことを示す。
     await t.tap(find.byKey(const Key('project-example')).first);
@@ -322,33 +328,6 @@ void main() {
     );
   });
 
-  testWidgets('狭い画面と大きな文字でも、候補の一覧の見出しが押しつぶされない', (t) async {
-    t.view.physicalSize = const Size(360, 800);
-    t.view.devicePixelRatio = 1;
-    t.platformDispatcher.textScaleFactorTestValue = 2;
-    final a = MemoryUIAccess(), files = reviewFiles();
-    a.current = VaultSnapshot(files);
-    final c = HubController(a, sampleLoader: () async => files);
-    addTearDown(() {
-      c.dispose();
-      t.view.resetPhysicalSize();
-      t.view.resetDevicePixelRatio();
-      t.platformDispatcher.clearTextScaleFactorTestValue();
-    });
-    await c.useSample();
-    await t.pumpWidget(
-      MaterialApp(
-        home: Scaffold(body: ReviewView(controller: c)),
-      ),
-    );
-    await t.pumpAndSettle();
-    expect(
-      t.getSize(find.textContaining('まだ決めていないもの（')).width,
-      greaterThan(200),
-    );
-    expect(t.takeException(), isNull);
-  });
-
   testWidgets('プロジェクトの画面に、そのプロジェクトで採用した方針を出す', (t) async {
     final c = await open(t, MemoryUIAccess(), scopedFiles());
     await t.tap(find.byKey(const Key('project-example')).first);
@@ -393,7 +372,7 @@ void main() {
     );
     // 候補の一覧では、まだ方針がないことを示す。
     await openDirect(t, 'candidates');
-    expect(find.text('いま有効な方針（0件）'), findsOneWidget);
+    expect(find.byKey(const Key('candidates-empty')), findsOneWidget);
     expect(find.byKey(const Key('active-policies-empty')), findsOneWidget);
   });
 

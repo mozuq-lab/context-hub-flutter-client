@@ -10,9 +10,11 @@ import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/core/review_candidates.dart';
 import 'package:context_hub_client/storage/review_service.dart';
+import 'package:context_hub_client/ui/look/select.dart';
 import 'package:context_hub_client/ui/review_view.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'nav_helpers.dart';
+import 'next_access.dart' show SeedAccess;
 import 'policy_test.dart' show scopedFiles;
 import 'review_test.dart' show nativeReviewFiles, reviewFiles;
 import 'unassigned_proposals_test.dart'
@@ -532,8 +534,12 @@ void main() {
       await t.runAsync(() async {
         saved = await request(1, lead, 'reject', covers: members);
       });
-      final a = MemoryUIAccess();
-      await sample(t, a, {...files, saved.key: saved.value, ...refused(saved)});
+      final a = SeedAccess({
+        ...files,
+        saved.key: saved.value,
+        ...refused(saved),
+      });
+      await sample(t, a, a.files);
       // 「確認」の「プロジェクトの案」に戻る。
       await openPage(t, 'review');
       final group = find.byKey(const Key('confirm-group-proposal'));
@@ -543,65 +549,50 @@ void main() {
       expect(find.byKey(Key('confirm-entry-${lead.id}')), findsOneWidget);
       await openDirect(t, 'candidates');
       expect(
-        find.text('プロジェクト案 · まだ決めていません · 根拠のメモ3件（同じ対象の案をまとめて表示）\n前の依頼は受け付けられませんでした'),
-        findsOneWidget,
+        candidateNote(t, lead.id),
+        'プロジェクト案・同じ対象の案2件をまとめています・前の答えは受け付けられませんでした',
       );
-      expect(find.textContaining('決めたことは反映待ち'), findsNothing);
       await t.tap(find.byKey(Key('review-${lead.id}')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('review-failed')), findsOneWidget);
       await t.tap(find.text('3件を1つのプロジェクトにする'));
       await t.pumpAndSettle();
-      await t.tap(find.byKey(const Key('confirm-review')));
-      await t.pumpAndSettle();
       expect(a.writes, 1);
       expect(a.requests.keys.single, isNot(idOf(saved)));
-      // 保存し直した後は、前の依頼の表示をやめる。
+      // 送り直した後は、前の答えの表示をやめる。
       expect(find.byKey(const Key('review-failed')), findsNothing);
-      expect(find.textContaining('Mac miniが受け取るまでは、「反映待ち」から取り消せます。'), findsOneWidget);
+      expect(waitingText(t), 'まとめて決めた3件の答えは、まだ反映されていません。');
       expect(t.takeException(), isNull);
     });
 
     testWidgets('詳細を開いたまま、保存した依頼が受け付けられなかったら、もう一度判断できる', (t) async {
-      final files = inboxFiles(),
-          a = MemoryUIAccess(),
-          c = await sample(t, a, files);
+      final a = SeedAccess(inboxFiles()), c = await sample(t, a, a.files);
       final lead = leadOf(c.review!), members = c.review!.groupMembers(lead);
       await openDirect(t, 'candidates');
       await t.tap(find.byKey(Key('review-${lead.id}')));
       await t.pumpAndSettle();
       await t.tap(find.text('3件とも作らない'));
-      await t.pumpAndSettle();
-      await t.tap(find.byKey(const Key('confirm-review')));
-      await t.pumpAndSettle();
+      await settleRows(t);
       expect(a.writes, 1);
-      expect(find.textContaining('Mac miniが受け取るまでは、「反映待ち」から取り消せます。'), findsOneWidget);
-      final saved = MapEntry(
-        'Input/${a.requests.keys.single}.md',
-        a.requests.values.single,
-      );
-      OutlinedButton reject() =>
-          t.widget<OutlinedButton>(find.byKey(const Key('review-reject')));
-      // 依頼が同期されて、Miniの判断を待つ間は、判断し直せない。
-      a.current = VaultSnapshot({...files, saved.key: saved.value});
-      await c.reload();
-      await t.pumpAndSettle();
-      expect(reject().onPressed, isNull);
+      // 反映を待つ間は、決め直せない。
+      expect(waitingText(t), 'まとめて決めた3件の答えは、まだ反映されていません。');
+      expect(find.byKey(const Key('review-reject')), findsNothing);
       expect(find.byKey(const Key('review-failed')), findsNothing);
-      // 受け付けられなかった記録が届いたら、保存済みの表示をやめて、もう一度判断できるようにする。
-      a.current = VaultSnapshot({
-        ...files,
-        saved.key: saved.value,
-        ...refused(saved),
-      });
+      // 受け付けられなかった記録が届いたら、もう一度決められるようにする。
+      a.refuse(a.requests.keys.single);
       await c.reload();
       await t.pumpAndSettle();
       expect(find.byKey(const Key('review-failed')), findsOneWidget);
-      expect(find.textContaining('Mac miniが受け取るまでは、「反映待ち」から取り消せます。'), findsNothing);
-      expect(reject().onPressed, isNotNull);
+      expect(find.byKey(const Key('review-requested')), findsNothing);
       expect(
         t
-            .widget<CheckboxListTile>(
+            .widget<OutlinedButton>(find.byKey(const Key('review-reject')))
+            .onPressed,
+        isNotNull,
+      );
+      expect(
+        t
+            .widget<HubCheck>(
               find.byKey(Key('review-include-${members.last.id}')),
             )
             .onChanged,
@@ -609,12 +600,10 @@ void main() {
       );
       await t.tap(find.text('3件を1つのプロジェクトにする'));
       await t.pumpAndSettle();
-      await t.tap(find.byKey(const Key('confirm-review')));
-      await t.pumpAndSettle();
       expect(a.writes, 2);
       expect(a.requests.keys, hasLength(2));
       expect(find.byKey(const Key('review-failed')), findsNothing);
-      expect(find.textContaining('Mac miniが受け取るまでは、「反映待ち」から取り消せます。'), findsOneWidget);
+      expect(find.byKey(const Key('review-requested')), findsOneWidget);
       expect(t.takeException(), isNull);
     });
 
@@ -631,10 +620,8 @@ void main() {
       await sample(t, a, {...files, saved.key: saved.value, ...refused(saved)});
       await openDirect(t, 'candidates');
       expect(
-        find.text(
-          'プロジェクト案 · まだ決めていません · 根拠のメモ3件（同じ対象の案をまとめて表示）\nまとめた案の前の依頼は受け付けられませんでした',
-        ),
-        findsOneWidget,
+        candidateNote(t, lead.id),
+        'プロジェクト案・同じ対象の案2件をまとめています・まとめた案の前の答えは受け付けられませんでした',
       );
       await t.tap(find.byKey(Key('review-${lead.id}')));
       await t.pumpAndSettle();
@@ -1259,9 +1246,7 @@ void main() {
     });
 
     testWidgets('チェックを外した案を除いて、判断を依頼できる', (t) async {
-      final files = inboxFiles(),
-          a = MemoryUIAccess(),
-          c = await sample(t, a, files);
+      final a = SeedAccess(inboxFiles()), c = await sample(t, a, a.files);
       final lead = leadOf(c.review!), members = c.review!.groupMembers(lead);
       await openDirect(t, 'candidates');
       await t.tap(find.byKey(Key('review-${lead.id}')));
@@ -1271,13 +1256,6 @@ void main() {
       await t.tap(find.byKey(Key('review-include-${members.first.id}')));
       await t.pumpAndSettle();
       expect(find.text('2件とも作らない'), findsOneWidget);
-      await t.tap(find.text('2件とも作らない'));
-      await t.pumpAndSettle();
-      expect(find.text('まとめた2件の案を、作らないことにしますか？'), findsOneWidget);
-      expect(find.text('同じ判断にまとめる案: ${members.last.title}'), findsOneWidget);
-      expect(find.text('同じ判断にまとめる案: ${members.first.title}'), findsNothing);
-      await t.tap(find.text('やめる'));
-      await t.pumpAndSettle();
       // すべて外すと、代表の案だけの判断になる。
       await t.tap(find.byKey(Key('review-include-${members.last.id}')));
       await t.pumpAndSettle();
@@ -1286,32 +1264,13 @@ void main() {
       await t.tap(find.byKey(Key('review-include-${members.last.id}')));
       await t.pumpAndSettle();
       await t.tap(find.text('2件とも作らない'));
-      await t.pumpAndSettle();
-      await t.tap(find.byKey(const Key('confirm-review')));
-      await t.pumpAndSettle();
+      await settleRows(t);
       expect(a.writes, 1);
-      final saved = a.requests.entries.single;
-      expect(parseMarkdown(saved.value).meta['cover_ids'], [members.last.id]);
-      // 保存した直後（依頼が同期される前）も、まとめる案を選び直せない。
+      expect(a.sent.single.meta['cover_ids'], [members.last.id]);
+      // 答えを送った後は、一緒に決める案を選び直せず、外した案は出さない。
       expect(
         t
-            .widget<CheckboxListTile>(
-              find.byKey(Key('review-include-${members.last.id}')),
-            )
-            .onChanged,
-        isNull,
-      );
-      // 依頼が同期されると、外した案は1件として確認待ちに残る。
-      a.current = VaultSnapshot({
-        ...files,
-        'Input/${saved.key}.md': saved.value,
-      });
-      await c.reload();
-      await t.pumpAndSettle();
-      // 依頼済みの案は、まとめる案を選び直せない。
-      expect(
-        t
-            .widget<CheckboxListTile>(
+            .widget<HubCheck>(
               find.byKey(Key('review-include-${members.last.id}')),
             )
             .onChanged,
@@ -1321,16 +1280,17 @@ void main() {
         find.byKey(Key('review-include-${members.first.id}')),
         findsNothing,
       );
+      // 外した案は、1件の候補として一覧に残る。
       await goBack(t);
       await t.pumpAndSettle();
-      expect(find.text('まだ決めていないもの（3件）'), findsOneWidget);
+      expect(sectionCount(t, 'candidates-open'), 3);
       expect(find.byKey(Key('review-${members.first.id}')), findsOneWidget);
       // 開き直しても、依頼済みの案のまとめ方は変えられない。
       await t.tap(find.byKey(Key('review-${lead.id}')));
       await t.pumpAndSettle();
       expect(
         t
-            .widget<CheckboxListTile>(
+            .widget<HubCheck>(
               find.byKey(Key('review-include-${members.last.id}')),
             )
             .onChanged,
@@ -1503,7 +1463,7 @@ void main() {
       await openDirect(t, 'candidates');
       await t.tap(find.byKey(Key('review-${lead.id}')));
       await t.pumpAndSettle();
-      CheckboxListTile box() => t.widget<CheckboxListTile>(
+      HubCheck box() => t.widget<HubCheck>(
         find.byKey(Key('review-include-${members.first.id}')),
       );
       await t.tap(find.byKey(Key('review-include-${members.first.id}')));
@@ -1529,8 +1489,8 @@ void main() {
       await openDirect(t, 'candidates');
       await t.tap(find.byKey(Key('review-${lead.id}')));
       await t.pumpAndSettle();
-      expect(find.text('プロジェクト案 · 同期か形式を確かめてください'), findsOneWidget);
-      // 判断していない案を「同じ判断にまとめた案」として示さない。
+      expect(find.text('プロジェクト案・同期か形式を確かめてください'), findsOneWidget);
+      // 決めていない案を「一緒に決めた案」として示さない。
       expect(find.byKey(const Key('review-covers')), findsNothing);
       expect(find.byKey(const Key('review-group')), findsNothing);
       expect(t.takeException(), isNull);
@@ -1538,12 +1498,11 @@ void main() {
   });
 
   group('使うのをやめる依頼', () {
-    testWidgets('使うのをやめる依頼を送れ、保存した後は押せなくなる', (t) async {
+    testWidgets('使うのをやめる依頼は、確かめてから送り、送った後は取り消すことだけできる', (t) async {
       t.view.physicalSize = const Size(1280, 4000);
       t.view.devicePixelRatio = 1;
-      final files = scopedFiles(), a = MemoryUIAccess();
-      a.current = VaultSnapshot(files);
-      final c = HubController(a, sampleLoader: () async => files);
+      final a = SeedAccess(scopedFiles()),
+          c = HubController(a, sampleLoader: () async => a.files);
       addTearDown(() {
         c.dispose();
         t.view.resetPhysicalSize();
@@ -1561,30 +1520,30 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      FilledButton retire() =>
-          t.widget<FilledButton>(find.byKey(const Key('review-retire')));
-      expect(retire().onPressed, isNotNull);
+      final retire = find.byKey(const Key('review-retire'));
       expect(find.byKey(const Key('review-approve')), findsNothing);
       expect(find.byKey(const Key('review-failed')), findsNothing);
-      await t.tap(find.byKey(const Key('review-retire')));
+      // 反映された後は戻せないので、設定によらず、先に確かめる。
+      expect(c.confirmComplete, isFalse);
+      await t.tap(retire);
       await t.pumpAndSettle();
-      await t.tap(find.byKey(const Key('confirm-review')));
+      expect(find.textContaining('その後は、元に戻せません。'), findsOneWidget);
+      await t.tap(find.text('戻る'));
       await t.pumpAndSettle();
-      expect(a.writes, 1);
-      final saved = a.requests.entries.single;
-      expect(parseMarkdown(saved.value).meta['operation'], 'knowledge-retire');
-      // 保存した後は、依頼が同期される前でも押せない。
-      expect(find.textContaining('Mac miniが受け取るまでは、「反映待ち」から取り消せます。'), findsOneWidget);
-      expect(retire().onPressed, isNull);
-      // 依頼が同期されたら、依頼済みとして示す。
-      a.current = VaultSnapshot({
-        ...files,
-        'Input/${saved.key}.md': saved.value,
-      });
-      await c.reload();
+      expect(a.writes, 0);
+      await t.tap(retire);
       await t.pumpAndSettle();
-      expect(c.review!.retirementRequestIdFor(old.id), saved.key);
-      expect(retire().onPressed, isNull);
+      await t.tap(find.byKey(const Key('confirm-action')));
+      await settleRows(t);
+      expect(a.sent.single.meta['operation'], 'knowledge-retire');
+      expect(c.review!.retirementRequestIdFor(old.id), a.requests.keys.single);
+      expect(retire, findsNothing);
+      expect(waitingText(t, 'review-retiring'), '使うのをやめる依頼は、まだ反映されていません。');
+      // 反映される前なら、取り消して、使い続けられる。
+      await t.tap(find.byKey(Key('pane-withdraw-${a.requests.keys.single}')));
+      await settleRows(t);
+      expect(a.requests, isEmpty);
+      expect(retire, findsOneWidget);
       expect(t.takeException(), isNull);
     });
   });
@@ -1620,7 +1579,7 @@ void main() {
     }
 
     testWidgets('見直しの状態を示し、「まだ有効」を依頼すると重ねて押せない', (t) async {
-      final files = scopedFiles(), a = MemoryUIAccess();
+      final files = scopedFiles(), a = SeedAccess(files);
       final c = await open(t, a, files);
       expect(find.byKey(const Key('policy-review-state')), findsOneWidget);
       // 参考知識には見直しを出さない。
@@ -1632,22 +1591,12 @@ void main() {
       );
       await t.tap(find.byKey(const Key('policy-keep')));
       await t.pumpAndSettle();
-      await t.tap(find.byKey(const Key('confirm-policy-keep')));
-      await t.pumpAndSettle();
-      expect(a.writes, 1);
-      final saved = a.requests.entries.single,
-          meta = parseMarkdown(saved.value).meta;
+      final meta = a.sent.single.meta;
       expect(meta['operation'], 'policy-keep');
       expect(meta['knowledge_hash'], matches(RegExp(r'^[a-f0-9]{64}$')));
-      expect(find.textContaining('「まだ有効」と記録しました（反映待ち）。'), findsOneWidget);
-      a.current = VaultSnapshot({
-        ...files,
-        'Input/${saved.key}.md': saved.value,
-      });
-      await c.reload();
-      await t.pumpAndSettle();
+      expect(find.textContaining('「まだ有効」と記録します。'), findsOneWidget);
       expect(find.byKey(const Key('policy-keep')), findsNothing);
-      expect(find.textContaining('「まだ有効」を依頼済みです（反映待ち）。'), findsOneWidget);
+      expect(waitingText(t, 'policy-keep-requested'), '「まだ有効」は、まだ反映されていません。');
       expect(c.repository!.intake.single.title, contains('まだ有効'));
       expect(t.takeException(), isNull);
     });

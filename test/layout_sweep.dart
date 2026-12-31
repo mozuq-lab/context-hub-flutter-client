@@ -38,6 +38,9 @@ import 'package:context_hub_client/ui/write_frame.dart';
 import 'guided_test.dart' show MemorySecrets;
 import 'nav_helpers.dart';
 import 'next_access.dart' show SeedAccess, stuckCode;
+import 'package:context_hub_client/ui/review_view.dart' show ReviewDetail;
+import 'package:context_hub_client/ui/hub/confirm_groups.dart';
+import 'package:context_hub_client/core/review_candidates.dart';
 
 /// 画面のはみ出しを探す道具。決めた幅と文字の大きさで画面を開き、下まで送りながら、描いたときの誤り（はみ出しなど）を集める。
 /// 見本は`scripts/prepare_layout_fixture.mjs`が本体から作った架空のVault（長い名前・長い項目・件数の多い一覧を含む）。
@@ -158,6 +161,36 @@ class LayoutSweep {
     await _settle();
     expect(topTitle(tester), title, reason: '$_whereを開けませんでした');
     await scrollThrough();
+  }
+
+  /// 「候補の一覧」と、そこに並ぶ候補の詳細（畳んであるところと、使う場所の一覧も）を、すべて開く。開いた詳細の数を返す。
+  Future<int> candidates() async {
+    await page('candidates', '候補の一覧');
+    final review = c.review!,
+        items = [...review.pending, ...review.attention, ...review.history];
+    for (final item in items) {
+      _where = '候補の詳細（${item.label}・${item.status}「${item.title}」）';
+      unawaited(_hub.openReview(item.id));
+      await _settle();
+      expect(topTitle(tester), '候補の詳細', reason: '$_whereを開けませんでした');
+      for (final key in const [
+        'review-older',
+        'review-body-toggle',
+        'review-info',
+      ]) {
+        final all = find.byKey(Key(key));
+        for (var i = 0; i < all.evaluate().length; i++) {
+          await tapShown(tester, all.at(i));
+        }
+      }
+      if (find.byKey(const Key('review-target')).evaluate().isNotEmpty) {
+        await choose(tester, 'review-target', 'review-place-');
+      }
+      await scrollThrough();
+      Navigator.pop(tester.element(find.byType(ReviewDetail)));
+      await _settle();
+    }
+    return items.length;
   }
 
   /// 開いている画面のどこかに[found]があるか（先頭から下まで送って探す）。

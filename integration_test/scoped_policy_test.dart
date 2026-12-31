@@ -31,7 +31,7 @@ void main() {
       startsWith(fixture['expected']['text'] as String),
     );
     // 確かめる画面に、提案された使う場所が、プロジェクトの名前で出る。
-    await adoptInDetail(t, c.review!.pending.single, place: 'プロジェクト: 対象の例');
+    await adoptInDetail(t, c.review!.pending.single, place: '対象の例');
     final after = await access.readSnapshot(c.location!),
         request = parseMarkdown(added(before.files, after.files).single.value);
     expect(request.meta, containsPair('scope', 'project'));

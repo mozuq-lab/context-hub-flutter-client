@@ -233,7 +233,7 @@ AIは言い換えず、書いた言葉のまま載り、完了か「もうやら
 
 ## 送った答えを、反映された後に元に戻す
 
-<!-- open: review, intake; needs: answerUndo -->
+<!-- open: review, candidates, intake; needs: answerUndo -->
 
 Mac miniが受け取った後でも、次の答えは「元に戻す」で戻せます。前の答えの記録は消さずに残し、元に戻したことを書き足します。
 

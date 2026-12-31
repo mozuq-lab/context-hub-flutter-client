@@ -22,12 +22,12 @@ import '../look/tap.dart';
 import '../notice.dart';
 import '../page_titles.dart';
 import '../parts.dart';
-import '../review_view.dart';
 import '../save_checks.dart';
 import '../shell/back_to.dart';
 import '../undo.dart';
 import 'basket_page.dart';
 import 'candidate_drops.dart';
+import 'candidates_page.dart';
 import 'columns.dart';
 import 'confirm_page.dart';
 import 'intake_page.dart';
@@ -849,7 +849,6 @@ class HubViewState extends State<HubView> {
   }
 
   Widget _screen(BuildContext context) {
-    if (widget.page == 'candidates') return ReviewView(controller: c);
     final children = <Widget>[];
     if (repo.snapshot.limitReached) {
       children.add(
@@ -866,9 +865,10 @@ class HubViewState extends State<HubView> {
     for (final warning in [
       ...repo.warnings,
       // 候補の一覧を読み切れていないと、「確認」の候補が少なく見える。「使う場所」の注意は、方針の候補を決めるときにだけ要る。
-      if (widget.page == 'review')
+      if (widget.page == 'review' || widget.page == 'candidates')
         for (final warning in repo.review.warnings)
           if (warning != ReviewRepository.projectsStaleWarning ||
+              widget.page == 'candidates' ||
               confirmGroup == ConfirmGroup.policy)
             warning,
     ]) {
@@ -882,6 +882,7 @@ class HubViewState extends State<HubView> {
     final page = widget.page;
     if (page == 'home') return todayScreen(children);
     if (page == 'review') return confirmScreen(children);
+    if (page == 'candidates') return candidatesScreen(children);
     if (page == 'next') return nextScreen(children);
     if (page == 'recent') return recordsScreen(children);
     if (page == 'digest') return weekScreen(children);

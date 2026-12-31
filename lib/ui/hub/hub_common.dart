@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
+import '../ask_before.dart';
 import '../look/buttons.dart';
 import '../look/look.dart';
 import '../look/phrase_text.dart';
-import '../parts.dart';
 import '../record_view.dart';
 import 'hub_view.dart';
 import 'item_more.dart';
@@ -87,31 +87,9 @@ extension HubCommon on HubViewState {
     );
   }
 
-  /// 送る前に確かめる。[action]は送るボタンの言葉（題かボタンが「…をやめる」「もうやらない」のときは、閉じるほうを「戻る」にして
-  /// 紛れないようにする）。
-  Future<bool> confirmAction(String title, String body, String action) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (context) => HubAlertDialog(
-          title: Text(title),
-          onClose: () => Navigator.pop(context, false),
-          content: SizedBox(width: 520, child: DialogScroll(child: Text(body))),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(
-                RegExp('やめ|やらない').hasMatch('$title$action') ? '戻る' : 'やめる',
-              ),
-            ),
-            FilledButton(
-              key: const Key('confirm-action'),
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(action),
-            ),
-          ],
-        ),
-      ) ==
-      true;
+  /// 送る前に確かめる（[askBefore]）。
+  Future<bool> confirmAction(String title, String body, String action) =>
+      askBefore(context, title, body, action);
 
   /// 置き場（プロジェクト未定もある）とキーで、今の一覧の項目を引く。
   NowItemRef? currentItem(String projectId, String key) {

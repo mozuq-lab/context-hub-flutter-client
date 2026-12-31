@@ -38,6 +38,7 @@ export 'hub/concern_section.dart';
 export 'hub/goal_section.dart';
 export 'hub/promise_delegation_section.dart';
 export 'hub/question_section.dart';
+export 'hub/candidates_page.dart';
 export 'hub/columns.dart';
 export 'hub/confirm_card.dart';
 export 'hub/confirm_groups.dart';

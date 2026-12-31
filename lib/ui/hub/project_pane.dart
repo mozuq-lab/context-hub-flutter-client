@@ -11,7 +11,7 @@ import '../look/look.dart';
 import '../look/phrase_text.dart';
 import '../look/row.dart';
 import '../look/tap.dart';
-import '../policy_views.dart' show policyUseNote;
+import '../review_view.dart' show policyUseNote;
 import 'columns.dart';
 import 'confirm_policies.dart';
 import 'flow_section.dart';
