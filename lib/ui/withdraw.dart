@@ -16,7 +16,6 @@ bool _refused(IntakeStatus status) => status.state == 'rejected';
 /// この端末が保存した、まだ受け取られていない（または、受け付けられなかった）依頼を1件取り消す。取り消せたらtrue。
 ///
 /// 書いた文ごと消える依頼（[IntakeStatus.written]）は、確かめてから消す。印や日付だけの依頼は、同じ操作をやり直せるので、すぐに消す。
-/// [listed]は「送ったものの一覧」から押したとき。いつも確かめる。
 /// [undone]は、取り消せた後に行うこと（書いた文を欄へ戻すなど）。渡したときは、失うものがないので、確かめない。文を返すと、
 /// 既定の案内の代わりに出す。取り消す間にVaultが切り替わっていても呼ぶ（`requestNotice`の`undone`と同じ）。
 /// [keeps]は、[undone]で書いた文を戻せる依頼。渡さなければ、全部を戻せる。
@@ -26,7 +25,6 @@ Future<bool> withdrawOne(
   BuildContext context,
   HubController c,
   IntakeStatus status, {
-  bool listed = false,
   String? Function()? undone,
 }) => _withdraw(
   context,
@@ -34,7 +32,6 @@ Future<bool> withdrawOne(
   [status],
   status.title,
   short: intakeParts(status).text,
-  listed: listed,
   undone: undone,
 );
 
@@ -56,7 +53,6 @@ Future<bool> withdrawAll(
   requests,
   about,
   short: about,
-  listed: false,
   sent: sent,
   undone: undone,
   keeps: keeps,
@@ -81,7 +77,6 @@ Future<bool> _withdraw(
   List<IntakeStatus> requests,
   String about, {
   required String short,
-  required bool listed,
   int? sent,
   String? Function()? undone,
   Set<String>? keeps,
@@ -97,7 +92,7 @@ Future<bool> _withdraw(
     for (final s in requests)
       if (s.written && !kept(s)) s,
   ];
-  if (listed || lost.isNotEmpty) {
+  if (lost.isNotEmpty) {
     // 書き直しかけの文は、前の依頼と一緒に消える。
     final rewriting = refused && await _rewriting(c, requests);
     if (!root.mounted) return false;
@@ -113,8 +108,6 @@ Future<bool> _withdraw(
               refused
                   ? '$about\n\nこの依頼は、受け付けられませんでした。片付けると、書いた文や添えたファイルも消えます。'
                         '${rewriting ? '「書き直す」で書きかけた文も消えます。' : ''}'
-                  : listed
-                  ? '$about\n\nこの端末が保存した依頼のファイル（添えたファイルを含む）を消します。同期で削除がMac miniへ伝わる前に受け付けられた場合は間に合わず、「取り消した依頼」にそう示します。'
                   : '$about\n\n${undone == null ? '書いた文や添えたファイルも消えます。' : '続けて送った次の文は、取り消すと消えます。\n${lost.map((s) => '・${clip(intakeParts(s).text, 80)}').join('\n')}\n\n'}先にMac miniが受け取っていたときは取り消せず、「反映待ち」でお知らせします。',
             ),
           ),
@@ -187,7 +180,7 @@ Future<bool> _withdraw(
   }
   if (!root.mounted) return false;
   final (_, failure) = worstFailure(failures);
-  final reason = failure is RequestTakenError && !listed
+  final reason = failure is RequestTakenError
       ? takenNotice
       : HubController.message(failure);
   notice(

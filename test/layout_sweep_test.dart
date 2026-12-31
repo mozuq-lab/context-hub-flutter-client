@@ -134,6 +134,13 @@ void main() {
           await sweep.rowPanes();
           await sweep.page('home', '今日');
           await sweep.panels();
+          expect(
+            await sweep.sentPanes(),
+            containsAll([
+              ...['waiting', 'waiting・文', 'conflict・文', 'rejected・文'],
+              ...['rejected・途中・文', '取り消した', '取り消した・遅れ'],
+            ]),
+          );
         });
       },
     );

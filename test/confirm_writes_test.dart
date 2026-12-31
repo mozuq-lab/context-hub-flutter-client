@@ -5,7 +5,6 @@ import 'package:context_hub_client/storage/capture_service.dart'
     show CaptureDraft;
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/look/phrase_text.dart';
-import 'package:context_hub_client/ui/look/row.dart';
 import 'package:context_hub_client/ui/save_checks.dart'
     show DiscardUnsavedButton;
 import 'package:flutter/material.dart';
@@ -436,21 +435,8 @@ void main() {
       expect(text(t, 'confirm-kind'), startsWith('失敗'));
       expect(t.widget<SelectableText>(at('confirm-refused-text')).data, long);
       await openIntake(t);
-      await t.tap(
-        find
-            .ancestor(
-              of: at('withdraw-$id'),
-              matching: find.byWidgetPredicate(
-                (w) => w is ListTile || w is HubRow || w is InkWell,
-              ),
-            )
-            .last,
-      );
-      await t.pumpAndSettle();
-      expect(
-        t.widget<SelectableText>(at('intake-detail')).data,
-        contains(long),
-      );
+      await openSent(t, id);
+      expect(t.widget<SelectableText>(at('intake-words')).data, long);
     });
 
     testWidgets('途中で止まった依頼は、もう一度試すのを待つと伝え、片付ける・書き直すを出さない', (t) async {
@@ -477,8 +463,9 @@ void main() {
       final status = c.repository!.intake.firstWhere((s) => s.id == id);
       expect(c.canWithdraw(status), isFalse);
       await openIntake(t);
+      await openSent(t, id);
       expect(at('withdraw-$id'), findsNothing);
-      expect(find.textContaining('途中で止まっています'), findsWidgets);
+      expect(sentState(t), startsWith('途中で止まっています'));
     });
 
     testWidgets('形を読めなかった依頼は、何度試しても同じなので、片付けられる', (t) async {

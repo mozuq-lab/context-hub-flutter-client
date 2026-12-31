@@ -1457,15 +1457,8 @@ void main() {
       expect(c.repository!.reversalOf(id)!.state, ReversalState.ready);
 
       await openIntake(t);
-      final row = at('withdrawn-$id');
-      await showInNext(t, row);
-      expect(
-        find.descendant(
-          of: row,
-          matching: find.textContaining('「元に戻す」で、送る前に戻せます。'),
-        ),
-        findsOne,
-      );
+      await openSent(t, id, withdrawn: true);
+      expect(sentState(t), endsWith('「元に戻す」で、送る前に戻せます。'));
       await press(t, at('reverse-$id'));
       await settleRows(t);
       expect(access.sent.single.meta['answer_id'], answered);

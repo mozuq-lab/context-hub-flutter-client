@@ -1443,14 +1443,18 @@ void main() {
       expect(at('answer-back-$id'), findsOne);
 
       await openIntake(tester);
-      await showInNext(tester, at('reverse-$id'));
+      await openSent(tester, id);
+      expect(sentState(tester), endsWith('「元に戻す」で、送る前に戻せます。'));
       await press(tester, at('reverse-$id'));
       await settleRows(tester);
       expect(access.sent.last.meta['action'], 'restore');
       expect(at('reverse-$id'), findsNothing);
+      expect(sentState(tester), endsWith('元に戻す依頼を送ってあります（反映待ち）。'));
       final restored = mini.take();
       await _reload(tester, c);
       expect(at('reverse-$id'), findsNothing);
+      expect(sentState(tester), endsWith('いまは、もう元に戻っています。'));
+      await openSent(tester, restored);
       expect(at('reverse-$restored'), findsNothing);
       expect(c.repository!.reversalOf(id)?.state, ReversalState.back);
       expect(tester.takeException(), isNull);
@@ -1539,17 +1543,21 @@ void main() {
       await _reload(tester, c);
 
       await openIntake(tester);
-      final row = at('withdrawn-$id');
-      Finder said(String text) =>
-          find.descendant(of: row, matching: find.textContaining(text));
-      await showInNext(tester, row);
-      expect(said('取り消しが間に合いませんでした'), findsOne);
+      await openSent(tester, id, withdrawn: true);
+      expect(
+        find.descendant(
+          of: at('withdrawn-$id'),
+          matching: find.text('取り消しが間に合いませんでした'),
+        ),
+        findsOne,
+      );
+      expect(sentState(tester), startsWith('取り消しが間に合いませんでした。'));
       // 受け取った記録だけが先に届いた間は、候補がまだ並んでいても、もう戻っているとは言わない。
-      expect(said('反映されると、ここから元に戻せます。'), findsOne);
+      expect(sentState(tester), endsWith('反映されると、ここから元に戻せます。'));
       expect(at('reverse-$id'), findsNothing);
       mini.reflect([_target(2)]);
       await _reload(tester, c);
-      expect(said('「元に戻す」で、送る前に戻せます。'), findsOne);
+      expect(sentState(tester), endsWith('「元に戻す」で、送る前に戻せます。'));
       await press(tester, at('reverse-$id'));
       await settleRows(tester);
       expect(access.sent.single.meta['action'], 'restore');
@@ -1558,10 +1566,10 @@ void main() {
         '「${_seeds[2].text}」を元の一覧に戻すよう依頼しました。反映されると戻ります。',
       );
       expect(at('reverse-$id'), findsNothing);
-      expect(said('元に戻す依頼を送ってあります（反映待ち）。'), findsOne);
+      expect(sentState(tester), endsWith('元に戻す依頼を送ってあります（反映待ち）。'));
       mini.take();
       await _reload(tester, c);
-      expect(said('いまは、もう元に戻っています。'), findsOne);
+      expect(sentState(tester), endsWith('いまは、もう元に戻っています。'));
       expect(tester.takeException(), isNull);
     });
 

@@ -29,6 +29,7 @@ import 'decisions_section.dart';
 import 'fold_section.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
+import 'intake_page.dart';
 import 'item_action_list.dart';
 import 'item_actions.dart';
 import 'item_more.dart';
@@ -81,6 +82,7 @@ extension HubNextPane on HubViewState {
     if (id == null) return null;
     if (recordPaneName(id)) return recordDetail(id, close: close);
     if (id.startsWith('someday:')) return somedayDetail(id, close: close);
+    if (id.startsWith('intake:')) return intakeDetail(id, close: close);
     if (project == null) return null;
     return id == aboutId(project)
         ? aboutProject(project, close: close)

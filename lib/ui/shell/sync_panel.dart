@@ -18,12 +18,31 @@ import '../notice_mirror.dart';
 import '../withdraw.dart';
 
 /// この端末から保存した依頼か（保存を確かめられていないものも含む）。
-bool _own(HubController c, IntakeStatus status) =>
-    c.ownRequests.containsKey(status.id) || _unconfirmed(c, status);
+bool sentHere(HubController c, IntakeStatus status) =>
+    c.ownRequests.containsKey(status.id) || sentUnsure(c, status);
 
 /// 保存を確かめられていない依頼か。
-bool _unconfirmed(HubController c, IntakeStatus status) =>
+bool sentUnsure(HubController c, IntakeStatus status) =>
     c.pending.any((p) => p.requestId == status.id);
+
+/// 反映の様子の説明。いまどうなっていて、次に何が起きるか。
+String reflectionWords(HubController c) {
+  final now = c.reflection;
+  return now.late
+      ? 'Mac miniから、${Reflection.span(now.since!)}返事がありません。書いたものは、この端末に残っています。Mac miniと同期が動いているか確かめてください。'
+      : now.waiting.any((w) => sentHere(c, w))
+      ? 'この端末には保存してあります。Mac miniが次に動いたときに受け取って、反映します。'
+      : now.waiting.isNotEmpty
+      ? 'ほかの端末で保存したものが、Mac miniの反映を待っています。'
+      // 読み直しに失敗しているときや、読み切れていないときは、受け取ったと言い切らない。
+      : now.clear &&
+            c.pending.isEmpty &&
+            c.error == null &&
+            c.captureWarning == null &&
+            !(c.repository?.snapshot.limitReached ?? true)
+      ? '書いたものは、ぜんぶMac miniが受け取っています。'
+      : '反映を待っているものはありません。';
+}
 
 /// 反映の様子の短い表示（「反映待ち 2件」など）。押すと、待っているものの一覧を開く。
 class SyncButton extends StatelessWidget {
@@ -366,20 +385,7 @@ class _SyncPanelState extends State<SyncPanel> {
             ],
           ),
         say(
-          now.late
-              ? 'Mac miniから、${Reflection.span(now.since!)}返事がありません。書いたものは、この端末に残っています。Mac miniと同期が動いているか確かめてください。'
-              : now.waiting.any((w) => _own(c, w))
-              ? 'この端末には保存してあります。Mac miniが次に動いたときに受け取って、反映します。'
-              : waiting > 0
-              ? 'ほかの端末で保存したものが、Mac miniの反映を待っています。'
-              // 読み直しに失敗しているときや、読み切れていないときは、受け取ったと言い切らない。
-              : now.clear &&
-                    c.pending.isEmpty &&
-                    c.error == null &&
-                    c.captureWarning == null &&
-                    !(c.repository?.snapshot.limitReached ?? true)
-              ? '書いたものは、ぜんぶMac miniが受け取っています。'
-              : '反映を待っているものはありません。',
+          reflectionWords(c),
           key: const Key('sync-note'),
           color: now.late ? look.shu : null,
         ),
@@ -500,7 +506,7 @@ class _WaitingLine extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          if (_unconfirmed(c, status))
+          if (sentUnsure(c, status))
             Text('保存を確かめていません', style: look.noteStyle)
           else if (c.canWithdraw(status))
             HubLink(
@@ -510,7 +516,7 @@ class _WaitingLine extends StatelessWidget {
               semanticLabel: '取り消す: ${status.title}',
               onPressed: c.loading || c.saving ? null : onWithdraw,
             )
-          else if (!_own(c, status))
+          else if (!sentHere(c, status))
             Text('ほかの端末から', style: look.noteStyle),
         ],
       ),

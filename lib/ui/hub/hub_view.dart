@@ -715,6 +715,7 @@ class HubViewState extends State<HubView> {
         'days',
         'basket',
         'someday',
+        'intake',
       }.contains(widget.page) ||
       widget.page.startsWith('project:') ||
       widget.page.startsWith('person:');
@@ -887,6 +888,7 @@ class HubViewState extends State<HubView> {
     if (page == 'days') return periodScreen(children);
     if (page == 'basket') return basketScreen(children);
     if (page == 'someday') return somedayScreen(children);
+    if (page == 'intake') return intakeScreen(children);
     if (page == 'projects') return projectsScreen(children);
     if (openProject case final project?) {
       return projectScreen(project, children);
@@ -897,28 +899,24 @@ class HubViewState extends State<HubView> {
         return personScreen(person, children);
       }
     }
-    if (one || page.startsWith('project:')) {
-      children.addAll([
-        // 上の帯がないので、戻る印は画面に置く。
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: IconButton(
-            key: const Key('page-back'),
-            tooltip: '戻る',
-            onPressed: widget.shell.back,
-            icon: const HubIcon(HubIcons.back, size: 20),
-          ),
+    children.addAll([
+      // 上の帯がないので、戻る印は画面に置く。
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: IconButton(
+          key: const Key('page-back'),
+          tooltip: '戻る',
+          onPressed: widget.shell.back,
+          icon: const HubIcon(HubIcons.back, size: 20),
         ),
-        one
-            ? const Text(
-                'この人は登録されていません。外された可能性があります。',
-                key: Key('person-missing'),
-              )
-            : const Text('このVaultにプロジェクトがありません。', key: Key('project-missing')),
-      ]);
-    } else {
-      children.addAll(intakeView());
-    }
+      ),
+      one
+          ? const Text(
+              'この人は登録されていません。外された可能性があります。',
+              key: Key('person-missing'),
+            )
+          : const Text('このVaultにプロジェクトがありません。', key: Key('project-missing')),
+    ]);
     final list = ListView(
       key: ValueKey('${c.location?.handle}:$page'),
       padding: pagePadding(context),

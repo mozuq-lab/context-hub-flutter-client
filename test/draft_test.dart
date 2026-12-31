@@ -656,8 +656,9 @@ void main() {
       tester
           .widget<Text>(find.byKey(Key('pending-missing-${waiting.requestId}')))
           .data,
-      allOf(contains('の操作 · ${waiting.requestId}'), contains('書き込みが届いていません')),
+      allOf(contains('の操作です。'), contains('書き込みが届いていません')),
     );
+    expect(find.text(waiting.requestId), findsOneWidget);
     await tester.tap(find.byKey(Key('pending-discard-${waiting.requestId}')));
     await tester.pumpAndSettle();
     // 「やめる」（閉じる）と紛れない名前にする。

@@ -1324,7 +1324,9 @@ void main() {
     expect(at('memo-text'), findsNothing);
     expect(noticeText(t), '書き直して送った依頼の取り消しが、まだ終わっていません。「反映待ち」で、もう一度取り消してください。');
     await openPage(t, 'intake');
-    expect(find.text('取り消し中（依頼のファイルが残っています）'), findsOneWidget);
+    expect(find.text('取り消し中'), findsOneWidget);
+    await openSent(t, sent);
+    expect(sentState(t), contains('もう一度「取り消す」を押してください。'));
     await press(t, at('withdraw-$sent'));
     await press(t, at('confirm-action'));
     await settleRows(t);
@@ -1705,6 +1707,7 @@ void main() {
     await _close(t);
     expect(await c.drafts.read(c.draftKey(refused: id)!), isNotNull);
     await openPage(t, 'intake');
+    await openSent(t, id);
     await press(t, at('withdraw-$id'));
     await press(t, at('confirm-action'));
     await settleRows(t);

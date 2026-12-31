@@ -283,7 +283,7 @@ void main() {
   });
 
   for (final size in [const Size(1280, 900), const Size(400, 800)]) {
-    testWidgets('「反映待ち」の画面で項目を開いた画面は、「閉じる」でその画面だけを閉じる（${size.width.toInt()}幅）', (
+    testWidgets('「送ったものの一覧」で開いた中身は、「閉じる」で中身だけを閉じる（${size.width.toInt()}幅）', (
       tester,
     ) async {
       tester.view.physicalSize = size;
@@ -319,28 +319,24 @@ void main() {
       await tester.pumpAndSettle();
       await openIntake(tester);
       expect(topTitle(tester), '送ったものの一覧');
-      final intakeItem = find.ancestor(
-        of: find.textContaining('保存済み'),
-        matching: find.byType(ListTile),
-      );
-      expect(intakeItem, findsOneWidget);
-      await tester.tap(intakeItem);
-      await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsOneWidget);
-      await tester.tap(find.text('閉じる'));
-      await tester.pumpAndSettle();
-      // 開いた画面だけが閉じ、「反映待ち」の一覧はそのまま残る。
-      expect(find.byType(AlertDialog), findsNothing);
-      expect(topTitle(tester), '送ったものの一覧');
-      expect(intakeItem, findsOneWidget);
-      // 右上の閉じる（×）ボタンも、同じくその画面だけを閉じる。
-      await tester.tap(intakeItem);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('dialog-close')));
-      await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsNothing);
-      expect(topTitle(tester), '送ったものの一覧');
-      expect(intakeItem, findsOneWidget);
+      final row = find.byKey(Key('intake-row-${saved.requestId}')),
+          opened = find.byKey(const Key('intake-request'));
+      for (final close in [
+        () => tester.tap(find.byKey(const Key('pane-close'))),
+        // 広い画面ではEscで、狭い画面では端末の「戻る」でも閉じる。
+        size.width > 820
+            ? () => tester.sendKeyEvent(LogicalKeyboardKey.escape)
+            : tester.binding.handlePopRoute,
+      ]) {
+        await openSent(tester, saved.requestId);
+        expect(sentState(tester), startsWith('Mac miniの受け取り待ち。'));
+        await close();
+        await tester.pumpAndSettle();
+        // 中身だけが閉じ、一覧はそのまま残る。
+        expect(opened, findsNothing);
+        expect(topTitle(tester), '送ったものの一覧');
+        expect(row, findsOneWidget);
+      }
       expect(tester.takeException(), isNull);
     });
   }

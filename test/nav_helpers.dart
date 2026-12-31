@@ -138,6 +138,31 @@ Future<void> openIntake(WidgetTester tester) async {
   await tapShown(tester, find.byKey(const Key('sync-intake')));
 }
 
+/// 「送ったものの一覧」で、送ったもの[id]（受付ID）の行を押して、中身と操作を出す。[withdrawn]なら、「取り消した依頼」の行を押す。
+Future<void> openSent(
+  WidgetTester tester,
+  String id, {
+  bool withdrawn = false,
+}) async {
+  await openRow(
+    tester,
+    find.byKey(Key(withdrawn ? 'withdrawn-$id' : 'intake-row-$id')),
+  );
+  expect(find.byKey(const Key('intake-request')), findsOneWidget);
+}
+
+/// 開いている「送ったもの」の、いまの様子の説明。
+String sentState(WidgetTester tester) => tester
+    .widgetList<Text>(
+      find.descendant(
+        of: find.byKey(const Key('intake-state')),
+        matching: find.byWidgetPredicate((w) => w is Text),
+        matchRoot: true,
+      ),
+    )
+    .map((w) => w.data ?? '')
+    .join('\n');
+
 /// 「この7日間」の「見直す」を開き、段[step]（`WeekStep`の名前）の中身を出す。
 Future<void> openWeekStep(WidgetTester tester, String step) async {
   await openPage(tester, 'weekly');

@@ -14,6 +14,8 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/next_list.dart';
 import 'package:context_hub_client/core/record_list.dart';
 import 'package:context_hub_client/core/repository.dart';
+import 'package:context_hub_client/storage/capture_service.dart'
+    show CaptureDraft;
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/hub/confirm_page.dart';
 import 'package:context_hub_client/ui/hub/hub_view.dart';
@@ -31,7 +33,7 @@ import 'package:context_hub_client/ui/look/row.dart';
 
 import 'guided_test.dart' show MemorySecrets;
 import 'nav_helpers.dart';
-import 'next_access.dart' show SeedAccess;
+import 'next_access.dart' show SeedAccess, stuckCode;
 
 import 'package:context_hub_client/ui/dialogs/capture_dialog.dart';
 
@@ -629,6 +631,65 @@ class LayoutSweep {
     await _settle();
     expect(c.reflection.refused, hasLength(1));
     expect(c.reflection.waiting, isNotEmpty);
+  }
+
+  /// 「送ったものの一覧」に、様子の違うものをひととおり並べ、1件ずつの中身（右の欄か、下から出る面）を出す。出した中身の様子を返す。
+  Future<Set<String>> sentPanes() async {
+    var op = 0;
+    Future<String> memo() async => (await c.save(
+      CaptureDraft(
+        operationId: '0b9f5c1e-6c0a-4a52-9a35-0000000000${op++ + 10}',
+        text:
+            '${'長い見出しの、保存したメモの1行目がどこまでも続く。' * 6}\n\n'
+            '${'https://example.com/very/long/address/without/any/space/' * 3}\n',
+        kind: 'memo',
+      ),
+    )).requestId;
+    await c.withdrawRequest(await memo());
+    // 取り消しが間に合わなかったもの。
+    final late = await memo(), raw = access.requests[late]!;
+    await c.withdrawRequest(late);
+    access.requests[late] = raw;
+    access.accept(late);
+    access.requests.remove(late);
+    access.refuse(await memo(), conflict: true);
+    access.refuse(await memo(), code: stuckCode);
+    access.refuse(await memo());
+    await memo();
+    // 保存できなかったもの。
+    access.full = true;
+    await memo();
+    access.full = false;
+    await c.reload();
+    await page('intake', '送ったものの一覧');
+    final seen = <String>{};
+    Future<void> show(String kind, String id) async {
+      if (!seen.add(kind)) return;
+      _where = '「送ったものの一覧」の中身（$kind）';
+      _hub.openPane('intake:$id', wide: _wide);
+      await _settle();
+      expect(
+        find.descendant(
+          of: find.byKey(Key(_wide ? 'next-pane' : 'next-sheet')),
+          matching: find.byKey(const Key('intake-request')),
+        ),
+        findsOne,
+        reason: '$_whereを開けませんでした',
+      );
+      _hub.closeNextPane();
+      await _settle();
+    }
+
+    for (final s in c.repository!.intake) {
+      await show(
+        [s.state, if (s.retrying) '途中', if (s.written) '文'].join('・'),
+        s.id,
+      );
+    }
+    for (final w in c.withdrawnRequests) {
+      await show('取り消した${c.withdrawnTooLate(w) ? '・遅れ' : ''}', w.requestId);
+    }
+    return seen;
   }
 
   /// 今いちばん手前に出ている縦のスクロールを、画面の高さずつ下まで送る。

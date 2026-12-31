@@ -8,6 +8,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/look/row.dart';
 import 'package:context_hub_client/ui/notice.dart';
 import 'package:context_hub_client/ui/undo.dart';
 import 'package:flutter/material.dart';
@@ -247,8 +248,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     await openIntake(tester);
-    expect(find.textContaining('完了報告: 会場の見積もりを頼む'), findsOneWidget);
-    expect(find.textContaining('決まった報告: 冊子の色を決める'), findsOneWidget);
+    for (final (text, kind) in [('会場の見積もりを頼む', '完了'), ('冊子の色を決める', '決まった')]) {
+      final row = find.byWidgetPredicate((w) => w is HubRow && w.text == text);
+      expect(tester.widget<HubRow>(row).note, kind);
+    }
     expect(find.textContaining(actionLabel), findsNothing);
     expect(find.textContaining(questionLabel), findsNothing);
   });
