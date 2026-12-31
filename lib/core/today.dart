@@ -166,9 +166,14 @@ class TodayFocus {
     this.carry = const [],
     this.keep = const {},
     this.from,
+    this.at,
     this.elsewhere = false,
   });
   final String? date;
+
+  /// 本人が最後に決めた（選んだ・外した・「明日も」と残した）日時。日付が変わって残りになっても、そのまま。ほかの端末で決めたものは、
+  /// その版の日時。前の版のアプリが残した記録ではnull。
+  final DateTime? at;
 
   /// 前の日から残ったものを、選んでいた日。何日か開かなかった後は、昨日とは限らない。
   final String? from;
@@ -184,13 +189,19 @@ class TodayFocus {
   bool get isEmpty => picks.isEmpty && carry.isEmpty;
   bool picked(String itemKey) => picks.any((p) => p.itemKey == itemKey);
 
-  /// 選んだ日。前の日の残りしかなければ、それを選んだ日（いちばん後のもの。続けて残っている日数からさかのぼる）。何もなければnull。
-  String? get chosenOn {
+  /// 本人が最後に決めた日時（[at]）。前の版のアプリの記録では、選んだ日のはじめと見る（前の日の残りしかなければ、続けて残っている日数
+  /// からさかのぼる）。何もなければnull。
+  DateTime? get chosenAt {
     final date = this.date;
     if (date == null || isEmpty) return null;
-    if (picks.isNotEmpty) return date;
-    final days = carry.map((p) => max(p.carried, 1)).reduce(min);
-    return addScheduleDays(from ?? addScheduleDays(date, -1), 1 - days);
+    if (at != null) return at;
+    final day = picks.isNotEmpty
+        ? date
+        : addScheduleDays(
+            from ?? addScheduleDays(date, -1),
+            1 - carry.map((p) => max(p.carried, 1)).reduce(min),
+          );
+    return DateTime.parse('${day}T00:00:00+09:00');
   }
 
   /// 選んでいる項目と、持ち越しの確認に残る項目のキー。「次の一手」では、どちらも本人が選んだものとして並べる
@@ -200,9 +211,13 @@ class TodayFocus {
   };
   bool carried(String itemKey) => carry.any((p) => p.itemKey == itemKey);
 
-  /// ほかの端末で決めた選択[value]。[local]は、この端末の今までの選択（端末だけの欄を引き継ぐ。ほかの端末が、文を編集する前の行や、
-  /// 移す前の行を選んだままでも、同じものだと分かる）。
-  factory TodayFocus.shared(SharedToday value, TodayFocus local) {
+  /// ほかの端末で決めた選択[value]（決めた日時は[at]）。[local]は、この端末の今までの選択（端末だけの欄を引き継ぐ。ほかの端末が、文を
+  /// 編集する前の行や、移す前の行を選んだままでも、同じものだと分かる）。
+  factory TodayFocus.shared(
+    SharedToday value,
+    TodayFocus local, {
+    DateTime? at,
+  }) {
     final own = [...local.picks, ...local.carry],
         mine = {
           for (final p in own)
@@ -232,6 +247,7 @@ class TodayFocus {
     return TodayFocus(
       date: value.date,
       from: local.date == value.date ? local.from : null,
+      at: at,
       picks: list(value.picks),
       carry: list(value.carry),
       elsewhere: true,
@@ -241,6 +257,9 @@ class TodayFocus {
   /// 選んでいるものを、どれも「明日も」と残したことにする。
   TodayFocus keepAll() =>
       _with(keep: {for (final p in picks) p.itemKey}, elsewhere: elsewhere);
+
+  /// 本人が[at]に決めたものとする。
+  TodayFocus decided(DateTime at) => _with(at: at, elsewhere: elsewhere);
 
   /// ほかの端末とそろえる形。
   SharedToday get shared => (
@@ -276,6 +295,7 @@ class TodayFocus {
     if (carry.isNotEmpty) 'carry': [for (final p in carry) p.toJson()],
     if (keep.isNotEmpty) 'keep': [...keep],
     'from': ?from,
+    'at': ?at?.toIso8601String(),
     if (elsewhere) 'elsewhere': true,
   };
 
@@ -302,6 +322,7 @@ class TodayFocus {
     return TodayFocus(
       date: day(value['date']),
       from: day(value['from']),
+      at: DateTime.tryParse('${value['at']}')?.toUtc(),
       picks: picks,
       carry: carry,
       keep: {
@@ -329,6 +350,7 @@ class TodayFocus {
     return TodayFocus(
       date: today,
       from: date,
+      at: at,
       picks: [
         for (final p in left)
           if (keep.contains(p.itemKey)) p,
@@ -363,6 +385,7 @@ class TodayFocus {
     return TodayFocus(
       date: date,
       from: from,
+      at: at,
       picks: picks,
       carry: carry,
       keep: {for (final key in keep) names[key] ?? key},
@@ -375,12 +398,14 @@ class TodayFocus {
     List<TodayPick>? picks,
     List<TodayPick>? carry,
     Set<String>? keep,
+    DateTime? at,
     bool elsewhere = false,
   }) {
     final chosen = picks ?? this.picks;
     return TodayFocus(
       date: date,
       from: from,
+      at: at ?? this.at,
       picks: chosen,
       carry: carry ?? this.carry,
       keep: {

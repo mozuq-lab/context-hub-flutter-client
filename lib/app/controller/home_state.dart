@@ -141,11 +141,18 @@ extension HubControllerHomeState on HubController {
         version = _preferenceTime(todayGroup, identity),
         unsent = _dirtyOf(identity).contains(todayGroup),
         now = today,
-        next = change(now);
-    _putToday(identity, next);
+        next = change(now),
+        chosen = !next.samePicks(now);
+    _putToday(
+      identity,
+      // 締めるときに「明日も」と残したのも、いま決めたこと。
+      chosen || closing && next.keep.isNotEmpty
+          ? next.decided(DateTime.now().toUtc())
+          : next,
+    );
     final sharing =
         (closing ? !now.isEmpty || !next.isEmpty : !next.sameChoice(now)) &&
-        _markPreference(todayGroup, chosen: !next.samePicks(now));
+        _markPreference(todayGroup, chosen: chosen);
     try {
       await _writeSettings();
     } catch (_) {
@@ -169,6 +176,10 @@ extension HubControllerHomeState on HubController {
     final repo = repository;
     return (p) => repo == null || todayOpen(repo, p, since: focus.date);
   }
+
+  /// [focus]に、まだ片付いていないものが残っているか（片付いた残りは、画面に出ていない）。
+  bool _remains(TodayFocus focus) =>
+      [...focus.picks, ...focus.carry].any(_openIn(focus));
 
   Future<void> _addPick(TodayPick pick) => _saveToday((t) {
     final next = t.add(pick, open: _openIn(t)), date = t.date;

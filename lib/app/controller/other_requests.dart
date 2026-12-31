@@ -243,9 +243,7 @@ extension HubControllerOtherRequests on HubController {
       // 「今日」の画面で足したものを取り消したら、今日の3つからも外す。
       await _dropAdded(requestId);
     } finally {
-      saving = false;
-      if (!_disposed) await reload();
-      _changed();
+      await _settle();
     }
   }
 

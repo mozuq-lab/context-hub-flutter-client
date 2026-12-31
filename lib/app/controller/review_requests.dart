@@ -172,9 +172,7 @@ extension HubControllerReviewRequests on HubController {
               ),
       );
     } finally {
-      saving = false;
-      if (!_disposed) await reload();
-      _changed();
+      await _settle();
     }
   }
 
@@ -300,9 +298,7 @@ extension HubControllerReviewRequests on HubController {
       }
       return result;
     } finally {
-      saving = false;
-      if (!_disposed) await reload();
-      _changed();
+      await _settle();
     }
   }
 
@@ -353,9 +349,7 @@ extension HubControllerReviewRequests on HubController {
         await ReviewService(access, target).keep(operation, candidate),
       );
     } finally {
-      saving = false;
-      if (!_disposed) await reload();
-      _changed();
+      await _settle();
     }
   }
 }

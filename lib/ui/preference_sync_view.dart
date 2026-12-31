@@ -23,8 +23,7 @@ Future<void> showPreferenceSync(BuildContext context, HubController c) async {
             groups = c.preferenceSyncGroups;
         final shared = c.repository?.sharedPreferences ?? const {};
         // 替わるものが同じなら、選ばせない。
-        final same =
-            '${device.sent}/${device.taken}' == '${vault.sent}/${vault.taken}';
+        final same = HubControllerPreferences.samePlan(device, vault);
         String names(Iterable<String> groups) =>
             '「${groups.map((g) => preferenceGroupLabels[g]).join('・')}」';
         List<Widget> effects(PreferencePlan plan) {
@@ -49,10 +48,10 @@ Future<void> showPreferenceSync(BuildContext context, HubController c) async {
           });
           try {
             await action();
-            (device, vault) = await plans();
           } catch (e) {
             problem = HubController.message(e);
           }
+          (device, vault) = await plans();
           if (context.mounted) setState(() => busy = false);
         }
 
@@ -157,7 +156,12 @@ Future<void> showPreferenceSync(BuildContext context, HubController c) async {
                   key: const Key('preference-sync-use-vault'),
                   onPressed: busy
                       ? null
-                      : () => run(() => c.enablePreferenceSync(useVault: true)),
+                      : () => run(
+                          () => c.enablePreferenceSync(
+                            useVault: true,
+                            shown: vault,
+                          ),
+                        ),
                   child: const Text(_useVault),
                 ),
               FilledButton(
@@ -166,7 +170,12 @@ Future<void> showPreferenceSync(BuildContext context, HubController c) async {
                 ),
                 onPressed: busy
                     ? null
-                    : () => run(() => c.enablePreferenceSync(useVault: false)),
+                    : () => run(
+                        () => c.enablePreferenceSync(
+                          useVault: false,
+                          shown: device,
+                        ),
+                      ),
                 child: Text(same ? 'そろえ始める' : _useDevice),
               ),
             ],

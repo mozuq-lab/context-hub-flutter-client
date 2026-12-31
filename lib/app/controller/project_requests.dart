@@ -66,9 +66,7 @@ extension HubControllerProjectRequests on HubController {
       if (result.saved) _reviewOperations.remove(key);
       return _collect(result);
     } finally {
-      saving = false;
-      if (!_disposed) await reload();
-      _changed();
+      await _settle();
     }
   }
 
@@ -380,9 +378,7 @@ extension HubControllerProjectRequests on HubController {
         await CaptureService(access, target).saveProjectCreate(request),
       );
     } finally {
-      saving = false;
-      if (!_disposed) await reload();
-      _changed();
+      await _settle();
     }
   }
 

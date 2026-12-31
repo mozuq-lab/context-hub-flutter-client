@@ -322,6 +322,7 @@ class HubController extends ChangeNotifier {
   // - 本人の変更には、端末の時計と、知っている版の日時の1ミリ秒後の遅い方を付ける（時計の遅れた端末の変更が負けないように）。
   // - 自分が送った版がVaultに記録されたら、その日時（丸めた後）を持っている版の日時にする（時計の進んだ端末が、ほかの端末の後の変更を取りこぼさないように）。
   // - 選び直したのではない変更（今日の3つの残りを外す・締める・行の名前が変わった）には、持っている版の1ミリ秒後を付ける（ほかの端末で選んだものに負けるように）。
+  // - そろえ始めるときに送る今日の3つには、いまの日時ではなく、本人が決めた日時を付ける（2台がそれぞれ始めても、後から決めたほうになるように。[_todayVersion]）。
   // - まとまりごとに別の受付ファイルで送る（1つが断られても、ほかのまとまりは届く）。
   Map<String, dynamic> _preferenceSync = {};
   Timer? _preferenceTimer;
@@ -522,6 +523,40 @@ class HubController extends ChangeNotifier {
     }
   }
 
+  /// 入力や確認の画面を開いているか。画面の土台が渡す。
+  bool Function()? dialogOpen;
+
+  /// 保存した後の読み直しの途中のもの（[_settle]）。
+  int _settling = 0;
+
+  /// 保存を終えて、読み直す。
+  Future<void> _settle() async {
+    saving = false;
+    _settling++;
+    try {
+      if (!_disposed) await reload();
+    } finally {
+      _settling--;
+    }
+    _changed();
+  }
+
+  /// 本人がVaultを切り替えられるか。
+  ///
+  /// 入力や確認の画面を開いている間と、保存した後の読み直しが終わるまでは断る。操作の続き（残りの依頼を送る・次の画面を開く・書いた文を
+  /// 片付ける）は、読み直しが終わるとすぐに始まるので、それまで待てば、別のVaultの上で動くことがない。Vaultを選ぶ画面（Mac）を
+  /// 出している間も、変えたばかりの好みを送るのを待つ間（[_sendBeforeLeaving]）も操作できるので、切り替える直前にも確かめる
+  /// （[_leaveFor]）。[connecting]は、つなぐ画面からの切り替え（その画面のほかには、何も開けない）。
+  void _mayLeave({bool connecting = false}) {
+    _maySwitch();
+    if (_settling > 0) {
+      throw StateError('保存したものを読み直しています。終わってから、もう一度Vaultを切り替えてください。');
+    }
+    if (!connecting && (dialogOpen?.call() ?? false)) {
+      throw StateError('開いている入力や確認を閉じてから、もう一度Vaultを切り替えてください。');
+    }
+  }
+
   Future<void> restore() async {
     final watch = Stopwatch()..start();
     restoring = true;
@@ -566,23 +601,28 @@ class HubController extends ChangeNotifier {
   }
 
   Future<void> useSample() async {
-    _maySwitch();
-    await activate(await access.sampleVault(await sampleLoader()));
+    _mayLeave();
+    await _leaveFor(await access.sampleVault(await sampleLoader()));
   }
 
   Future<void> chooseVault() async {
-    _maySwitch();
+    _mayLeave();
     final target = await access.pickVault();
-    if (target != null) {
-      await activate(target);
-    }
+    if (target != null) await _leaveFor(target);
+  }
+
+  /// 本人が選んだ[target]を開く。
+  Future<void> _leaveFor(VaultLocation target) async {
+    if (location?.identity != target.identity) await _sendBeforeLeaving();
+    _mayLeave();
+    await activate(target, sent: true);
   }
 
   /// Mac miniの窓口につなぎ、記録を受け取って開く。[token]が空なら、前に入れた合鍵を使う。
   Future<void> connectRemote(String url, String token) async {
-    _maySwitch();
     // つなぐと合鍵が替わるので、変えたばかりの好みは、その前に、いまつないでいる先へ送る。
     await _sendBeforeLeaving();
+    _mayLeave(connecting: true);
     await activate(await remote!.connect(url, token), sent: true);
   }
 
@@ -593,7 +633,6 @@ class HubController extends ChangeNotifier {
       const Duration(seconds: 3),
       onTimeout: () {},
     );
-    _maySwitch();
   }
 
   Future<void> _pending(
@@ -647,6 +686,7 @@ class HubController extends ChangeNotifier {
     _maySwitch();
     if (!sent && location?.identity != target.identity) {
       await _sendBeforeLeaving();
+      _maySwitch();
     }
     final epoch = ++_epoch;
     final watch = since ?? (Stopwatch()..start());

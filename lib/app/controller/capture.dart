@@ -70,9 +70,7 @@ extension HubControllerCapture on HubController {
       _track(result);
       return _collect(result);
     } finally {
-      saving = false;
-      await reload();
-      _changed();
+      await _settle();
     }
   }
 
@@ -241,9 +239,7 @@ extension HubControllerCapture on HubController {
       _track(result);
       return _collect(result);
     } finally {
-      saving = false;
-      if (!_disposed) await reload();
-      _changed();
+      await _settle();
     }
   }
 
@@ -382,9 +378,7 @@ extension HubControllerCapture on HubController {
       _track(result);
       return _collect(result);
     } finally {
-      saving = false;
-      if (!_disposed) await reload();
-      _changed();
+      await _settle();
     }
   }
 
@@ -658,9 +652,7 @@ extension HubControllerCapture on HubController {
       }
       return _collect(result);
     } finally {
-      saving = false;
-      await reload();
-      _changed();
+      await _settle();
     }
   }
 
@@ -702,9 +694,7 @@ extension HubControllerCapture on HubController {
       await _discard(CaptureService(access, target), operation);
       _restoreUnconfirmedAction(operation);
     } finally {
-      saving = false;
-      if (!_disposed) await reload();
-      _changed();
+      await _settle();
     }
   }
 
@@ -887,9 +877,7 @@ extension HubControllerCapture on HubController {
       if (result.saved) _reviewOperations.remove(key);
       return _collect(result);
     } finally {
-      saving = false;
-      if (!_disposed) await reload();
-      _changed();
+      await _settle();
     }
   }
 }
