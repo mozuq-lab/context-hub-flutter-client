@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../core/tags.dart';
+import '../look/focus_block.dart';
+import '../look/look.dart';
+import '../look/tap.dart';
 import '../parts.dart';
 
 /// タグを1つ選ぶ。やめたらnull。[indexed]は、本体の一覧（すべての記録の件数）を読めているか。
@@ -28,6 +31,7 @@ class _TagChooserState extends State<_TagChooser> {
   String filter = '';
   @override
   Widget build(BuildContext context) {
+    final look = HubLook.of(context);
     final words = tagKey(filter.trim().replaceFirst(RegExp(r'^[#＃]'), ''));
     final shown = widget.choices
         .where((t) => words.isEmpty || t.key.contains(words))
@@ -35,6 +39,8 @@ class _TagChooserState extends State<_TagChooser> {
     return HubAlertDialog(
       key: const Key('tag-chooser'),
       title: const Text('タグで絞り込む'),
+      // 書くのは、探す言葉だけ。
+      asks: false,
       onClose: () => Navigator.pop(context),
       content: SizedBox(
         width: 420,
@@ -50,38 +56,45 @@ class _TagChooserState extends State<_TagChooser> {
                 TextField(
                   key: const Key('tag-chooser-filter'),
                   autofocus: true,
+                  textInputAction: TextInputAction.search,
                   decoration: const InputDecoration(
                     hintText: 'タグの名前で絞り込む',
-                    prefixIcon: Icon(Icons.tag),
+                    prefixIcon: Icon(Icons.tag, size: 20),
                   ),
+                  // 確定しても欄から外れない（続けて直せるように）。
+                  onEditingComplete: () {},
                   onChanged: (v) => setState(() => filter = v),
                 ),
                 const SizedBox(height: 8),
                 Flexible(
                   child: DialogScroll(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // 書き始めたら、当てはまるタグを、欄のすぐ下に出す。
-                        if (words.isEmpty) ...[
-                          Text(
-                            widget.indexed
-                                ? 'メモ・AIの作業の記録の本文に書いた #タグ です。件数はすべての記録の数で、絞り込みはこの端末に読み込んだ記録から探します。'
-                                : 'この端末に読み込んだメモ・AIの作業の記録の本文に書いた #タグ です（件数も読み込んだ記録の数）。',
-                            style: noteStyle(context),
-                          ),
-                          const SizedBox(height: 8),
+                    words: words,
+                    // Tabでは1回だけ止まり、中は矢印で動く。
+                    child: FocusBlock(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // 書き始めたら、当てはまるタグを、欄のすぐ下に出す。
+                          if (words.isEmpty) ...[
+                            Text(
+                              widget.indexed
+                                  ? 'メモ・AIの作業の記録の本文に書いた #タグ です。件数はすべての記録の数で、絞り込みはこの端末に読み込んだ記録から探します。'
+                                  : 'この端末に読み込んだメモ・AIの作業の記録の本文に書いた #タグ です（件数も読み込んだ記録の数）。',
+                              style: look.noteStyle,
+                            ),
+                            const SizedBox(height: 6),
+                          ],
+                          if (shown.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text(
+                                '当てはまるタグはありません。',
+                                style: look.bodyStyle,
+                              ),
+                            ),
+                          for (final t in shown) _row(t, look),
                         ],
-                        if (shown.isEmpty) const Text('当てはまるタグはありません。'),
-                        for (final t in shown)
-                          ListTile(
-                            key: Key('tag-choice-${t.key}'),
-                            dense: true,
-                            title: Text('#${t.tag}'),
-                            trailing: Text('${t.count}件'),
-                            onTap: () => Navigator.pop(context, t.key),
-                          ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -98,4 +111,27 @@ class _TagChooserState extends State<_TagChooser> {
       ],
     );
   }
+
+  Widget _row(({String tag, String key, int count}) t, HubLook look) => HubTap(
+    key: Key('tag-choice-${t.key}'),
+    onTap: () => Navigator.pop(context, t.key),
+    radius: look.r1,
+    label: '#${t.tag}、${t.count}件',
+    child: ConstrainedBox(
+      constraints: BoxConstraints(minHeight: look.touch ? 48 : 36),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: look.touch ? 16 : 12,
+          vertical: 5,
+        ),
+        child: Row(
+          children: [
+            Expanded(child: Text('#${t.tag}', style: look.rowStyle)),
+            const SizedBox(width: 12),
+            Text('${t.count}件', style: look.numberStyle),
+          ],
+        ),
+      ),
+    ),
+  );
 }

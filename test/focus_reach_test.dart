@@ -195,10 +195,11 @@ void main() {
     await press(t, at('records-research'));
     await check(t, 'AIに頼む欄');
     await press(t, at('ask-close'));
-    // いちばん新しい、記録のある日。
+    // いちばん新しい、記録のある日。月の初めには、前の月にしかない。
     final days = find.byWidgetPredicate(
       (w) => w is HubTap && RegExp(r'、記録\d+件$').hasMatch(w.label ?? ''),
     );
+    if (days.evaluate().isEmpty) await press(t, at('day-month-previous'));
     await press(t, days.last);
     expect(at('day-title'), findsOneWidget);
     await check(t, '1日分');

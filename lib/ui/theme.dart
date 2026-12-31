@@ -238,7 +238,7 @@ ThemeData hubTheme(Brightness brightness, {OwnFont font = OwnFont.mincho}) {
         side: edge(rest: BorderSide(color: look.line2)),
       ),
     ),
-    // 文字だけのボタンは、藍の文字の控えめな操作。項目の行に並べる操作は、rowActions（parts.dart）で文字を本文の色にする。
+    // 文字だけのボタンは、藍の文字の控えめな操作。
     textButtonTheme: TextButtonThemeData(
       style: ButtonStyle(
         shape: buttonShape,
@@ -281,12 +281,6 @@ ThemeData hubTheme(Brightness brightness, {OwnFont font = OwnFont.mincho}) {
               : look.sub,
         ),
       ),
-    ),
-    floatingActionButtonTheme: FloatingActionButtonThemeData(
-      backgroundColor: look.btn,
-      foregroundColor: look.onBtn,
-      elevation: 3,
-      extendedTextStyle: text.labelLarge?.copyWith(fontWeight: FontWeight.w600),
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: ButtonStyle(
@@ -352,35 +346,6 @@ ThemeData hubTheme(Brightness brightness, {OwnFont font = OwnFont.mincho}) {
       padding: const EdgeInsets.symmetric(horizontal: 4),
       labelPadding: const EdgeInsets.symmetric(horizontal: 6),
     ),
-    navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: look.bg,
-      surfaceTintColor: Colors.transparent,
-      elevation: 0,
-      height: 66,
-      indicatorColor: look.sel,
-      indicatorShape: RoundedRectangleBorder(borderRadius: small),
-      labelTextStyle: WidgetStateProperty.resolveWith(
-        (states) => text.labelMedium?.copyWith(
-          fontSize: 11.5,
-          fontWeight: states.contains(WidgetState.selected)
-              ? FontWeight.w600
-              : FontWeight.w400,
-          color: states.contains(WidgetState.selected) ? look.acc : look.sub,
-        ),
-      ),
-      iconTheme: WidgetStateProperty.resolveWith(
-        (states) => IconThemeData(
-          size: 22,
-          color: states.contains(WidgetState.selected) ? look.acc : look.sub,
-        ),
-      ),
-    ),
-    drawerTheme: DrawerThemeData(
-      backgroundColor: look.side,
-      surfaceTintColor: Colors.transparent,
-      scrimColor: look.scrim,
-      width: 304,
-    ),
     dialogTheme: DialogThemeData(
       backgroundColor: look.card,
       surfaceTintColor: Colors.transparent,
@@ -412,18 +377,6 @@ ThemeData hubTheme(Brightness brightness, {OwnFont font = OwnFont.mincho}) {
       shape: RoundedRectangleBorder(
         borderRadius: small,
         side: BorderSide(color: look.line2),
-      ),
-    ),
-    menuTheme: MenuThemeData(
-      style: MenuStyle(
-        backgroundColor: WidgetStatePropertyAll(look.card),
-        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
-        shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(
-            borderRadius: small,
-            side: BorderSide(color: look.line2),
-          ),
-        ),
       ),
     ),
     // 入力欄の補足・文字数・誤りの文字は、本文の補足と同じ大きさ・色にそろえ、長い説明は途中で切らずに折り返す。
@@ -468,10 +421,6 @@ ThemeData hubTheme(Brightness brightness, {OwnFont font = OwnFont.mincho}) {
     badgeTheme: BadgeThemeData(
       backgroundColor: look.btn,
       textColor: look.onBtn,
-    ),
-    expansionTileTheme: ExpansionTileThemeData(
-      shape: RoundedRectangleBorder(borderRadius: radius),
-      collapsedShape: RoundedRectangleBorder(borderRadius: radius),
     ),
   );
   return base;

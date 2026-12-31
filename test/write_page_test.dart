@@ -10,6 +10,7 @@ import 'package:context_hub_client/ui/undo.dart' show keptNotice, wordsKept;
 import 'package:context_hub_client/ui/write_parts.dart' show WriteNote;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'confirm_page_test.dart' show at;
@@ -397,6 +398,45 @@ void main() {
     expect(left('月'), lessThan(left('火')));
     expect(left('月'), lessThan(left('日')));
   });
+
+  testWidgets(
+    '長い文を書いていても、Tabは、下に隠れた札を回ってから、下の帯へ移る',
+    variant: const TargetPlatformVariant({
+      TargetPlatform.macOS,
+      TargetPlatform.android,
+    }),
+    (t) async {
+      await _start(t, size: const Size(1280, 832));
+      await openWrite(t);
+      await openWriteMore(t);
+      final day = addScheduleDays(hubToday(), -1);
+      await tapShown(t, at('memo-happened-$day'));
+      await tapShown(t, at('write-more'));
+      await _write(t, [for (var i = 0; i < 60; i++) '$i行目'].join('\n'));
+      final scroll = Scrollable.of(t.element(at('memo-text'))).position;
+      scroll.jumpTo(0);
+      await t.pumpAndSettle();
+      Future<void> tab() async {
+        await t.sendKeyEvent(LogicalKeyboardKey.tab);
+        await t.pumpAndSettle();
+      }
+
+      await tab();
+      expect(focusedIn('write-tag-happened'), isTrue);
+      expect(scroll.pixels, greaterThan(0));
+      await tab();
+      expect(focusedIn('write-scroll'), isFalse);
+      // Androidのタブレットでは、画面いっぱいの面になる。
+      expect(
+        focusedIn(
+          defaultTargetPlatform == TargetPlatform.macOS
+              ? 'write-box'
+              : 'write-whole',
+        ),
+        isTrue,
+      );
+    },
+  );
 
   testWidgets('「最近のメモ」の行には、見出しや太字の記号を出さない', (t) async {
     await _start(t);

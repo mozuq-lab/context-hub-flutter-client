@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'look/buttons.dart';
+import 'look/focus_block.dart';
 import 'look/look.dart';
 import 'shortcuts.dart';
 import 'theme.dart' show hubRadiusLarge;
@@ -160,13 +161,18 @@ class _WriteFrameState extends State<WriteFrame> {
     ),
   );
 
+  /// 中を送る面。Tabは、下に隠れている続きまで回ってから、その下の帯へ移る。
+  Widget _scrolled(Widget child) => FocusBlock(whole: false, child: child);
+
   /// 下に残しておくもの。長ければ、中を送る。
   Widget _asideIn(double most, double inset) => ConstrainedBox(
     constraints: BoxConstraints(maxHeight: most),
-    child: SingleChildScrollView(
-      primary: false,
-      padding: EdgeInsets.fromLTRB(inset, 0, inset, 8),
-      child: KeyedSubtree(key: _aside, child: widget.aside!),
+    child: _scrolled(
+      SingleChildScrollView(
+        primary: false,
+        padding: EdgeInsets.fromLTRB(inset, 0, inset, 8),
+        child: KeyedSubtree(key: _aside, child: widget.aside!),
+      ),
     ),
   );
 
@@ -226,12 +232,14 @@ class _WriteFrameState extends State<WriteFrame> {
                 children: [
                   Flexible(
                     child: _blank(
-                      SingleChildScrollView(
-                        key: const Key('write-scroll'),
-                        controller: _scroll,
-                        child: _content(
-                          context,
-                          const EdgeInsets.fromLTRB(32, 26, 32, 12),
+                      _scrolled(
+                        SingleChildScrollView(
+                          key: const Key('write-scroll'),
+                          controller: _scroll,
+                          child: _content(
+                            context,
+                            const EdgeInsets.fromLTRB(32, 26, 32, 12),
+                          ),
                         ),
                       ),
                     ),
@@ -363,37 +371,39 @@ class _WriteFrameState extends State<WriteFrame> {
             Expanded(
               child: _blank(
                 LayoutBuilder(
-                  builder: (context, box) => SingleChildScrollView(
-                    key: const Key('write-scroll'),
-                    controller: _scroll,
-                    child: low
-                        ? Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              ?turn,
-                              _content(context, inset),
-                              if (widget.aside != null)
-                                Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: 8 + side,
+                  builder: (context, box) => _scrolled(
+                    SingleChildScrollView(
+                      key: const Key('write-scroll'),
+                      controller: _scroll,
+                      child: low
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                ?turn,
+                                _content(context, inset),
+                                if (widget.aside != null)
+                                  Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 8 + side,
+                                    ),
+                                    child: KeyedSubtree(
+                                      key: _aside,
+                                      child: widget.aside!,
+                                    ),
                                   ),
-                                  child: KeyedSubtree(
-                                    key: _aside,
-                                    child: widget.aside!,
-                                  ),
-                                ),
-                              ?bar,
-                            ],
-                          )
-                        : ConstrainedBox(
-                            constraints: BoxConstraints(
-                              minHeight: box.maxHeight,
+                                ?bar,
+                              ],
+                            )
+                          : ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minHeight: box.maxHeight,
+                              ),
+                              child: Align(
+                                alignment: Alignment.topCenter,
+                                child: _content(context, inset),
+                              ),
                             ),
-                            child: Align(
-                              alignment: Alignment.topCenter,
-                              child: _content(context, inset),
-                            ),
-                          ),
+                    ),
                   ),
                 ),
               ),
