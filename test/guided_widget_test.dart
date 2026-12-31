@@ -8,6 +8,7 @@ import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/storage/guided_store.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/look/buttons.dart' show HubSection;
 import 'package:context_hub_client/ui/look/select.dart' show HubCheck, HubSelect;
 import 'fixtures.dart';
 import 'guided_test.dart'
@@ -78,17 +79,21 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// AIの設定の欄で、いま選んでいるもの。
+  String chosen(WidgetTester tester, String key) =>
+      tester.widget<HubSelect<String>>(find.byKey(Key(key))).value;
+
   testWidgets('狭い画面でもAIの設定のモデルとEffortがはみ出さずに選べる', (tester) async {
     await openApp(tester, size: const Size(360, 740));
     await openGuided(tester);
     await tapKey(tester, 'guided-settings');
     expect(tester.takeException(), isNull);
     await pickModel(tester, 'claude-sonnet-5-5');
-    expect(find.text('モデルをSonnet 5.5にしました。'), findsOneWidget);
+    expect(chosen(tester, 'guided-model'), 'claude-sonnet-5-5');
     await tapKey(tester, 'guided-question-effort');
     await tester.tap(find.byKey(const Key('guided-question-effort-max')).last);
     await tester.pumpAndSettle();
-    expect(find.text('問いのEffortをmaxにしました。'), findsOneWidget);
+    expect(chosen(tester, 'guided-question-effort'), 'max');
     expect(tester.takeException(), isNull);
   });
 
@@ -113,11 +118,14 @@ void main() {
     );
     await tapKey(tester, 'guided-key-save');
     expect(secrets.value, 'sk-ant-test-key-0000000000');
-    expect(find.text('APIキー: 登録済み'), findsOneWidget);
+    expect(
+      tester.widget<HubSection>(find.byKey(const Key('guided-key-state'))).note,
+      '登録済み',
+    );
     // モデルはAIの設定で選び、端末に残す。入力中のキーは消さない。
     await tester.enterText(find.byKey(const Key('guided-key')), '入力中');
     await pickModel(tester, 'claude-sonnet-5-5');
-    expect(find.text('モデルをSonnet 5.5にしました。'), findsOneWidget);
+    expect(chosen(tester, 'guided-model'), 'claude-sonnet-5-5');
     expect(find.text('入力中'), findsOneWidget);
     expect(
       (jsonDecode(access.states[GuidedStore.fileName]!) as Map)['model'],
@@ -132,7 +140,7 @@ void main() {
     await tapKey(tester, 'guided-summary-effort');
     await tester.tap(find.byKey(const Key('guided-summary-effort-high')).last);
     await tester.pumpAndSettle();
-    expect(find.text('まとめのEffortをhighにしました。'), findsOneWidget);
+    expect(chosen(tester, 'guided-summary-effort'), 'high');
     expect(
       (jsonDecode(access.states[GuidedStore.fileName]!)
           as Map)['summary_effort'],

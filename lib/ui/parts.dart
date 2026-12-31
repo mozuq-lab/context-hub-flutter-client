@@ -595,6 +595,8 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
 
   /// この面の中で、文字を入れている欄。
   EditableTextState? get _field {
+    // 入れるところが、下の画面にある間（この面を閉じる動きの間など）は探さない。下の画面が並べ直している途中だと、外れた部品に当たる。
+    if (!FocusScope.of(context, createDependency: false).hasFocus) return null;
     final text = primaryFocus?.context
         ?.findAncestorStateOfType<EditableTextState>();
     return text?.context.findAncestorStateOfType<_HubAlertDialogState>() == this

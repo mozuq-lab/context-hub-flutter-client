@@ -9,6 +9,7 @@
 - `test/memo_edit_test.dart`・`test/pending_memos_test.dart`で確認: メモの編集も「書く」と同じ面で、直しかけの文が閉じても残ること、保存すると案内から取り消せること、直しているあいだに別の端末で直されたら、閉じずに知らせること。
 - `test/candidates_page_test.dart`・`test/review_widget_test.dart`・`test/review_markdown_test.dart`・`test/scoped_widget_test.dart`・`test/policy_views_test.dart`・`test/proposal_requests_test.dart`で確認: 候補の一覧の分け方と、行に添える短い語・印、詳細の答えを1回押すと送り、取り消すと選んだ場所のまま戻ること、送った直後に続けて押した分が「取り消す」や「使うのをやめる」に当たらないこと、使う場所を「確認」と詳細で引き継ぐこと、ほかの端末から届いた答え・受け付けられなかった答え・受け取られた答えの出し方、編集したメモはいちばん新しい文を出すこと、4通りの幅と文字の大きさで、どの種類の候補もはみ出さないこと。
 - `test/shelf_page_test.dart`・`test/reference_shelf_test.dart`・`test/hub_image_test.dart`・`test/attachments_test.dart`で確認: 資料の画面で、自分で資料にしたものとAIが見つけたものを分けて並べること、行を押すともとのメモ・リンク・ファイルと操作が出ること、名前を変える・外す・戻す依頼と取り消し、もとのメモが届いていない資料の出し方、小さな画像、7通りの幅と文字の大きさではみ出さないこと。
+- `test/guided_settings_test.dart`・`test/guided_widget_test.dart`で確認: 「AIの設定」で、キーは書くまで、上限は変えるまで保存を押せないこと、結果を押したところのすぐ下に出すこと、キーを消す前に聞くこと、モデル・考える深さ・上限を端末に残せなかったら知らせること、7通りの幅と文字の大きさではみ出さないこと。
 - `test/record_list_test.dart`・`test/records_page_test.dart`・`test/record_view_test.dart`で確認: 「記録」の1つの一覧に何をどの日付で並べるか、種類・プロジェクト・期間・タグ・日での絞り込み、語での検索と当たった所、月ごとの折りたたみ、カレンダー、選んだ1件の中身と操作（編集・続き・文脈かご・分ける・抜き書き・また読む日）、1画面に広げること。
 - `test/project_page_test.dart`・`test/records_projects_test.dart`で確認: プロジェクトの一覧と画面の並び、現在地とまだ決めていないこと、このプロジェクトについて（どうなったら終わりか・節目・数字・懸念・決めたこと・方針・資料）、休んでいる・終わった・統合したプロジェクトの出し方。
 - `test/week_view_test.dart`・`test/week_checks_test.dart`・`test/week_page_test.dart`・`test/weekly_review_test.dart`で確認: 「この7日間」の表と気づき、「見直す」の段ごとの中身と「見た」の印、終えたと送る件数。

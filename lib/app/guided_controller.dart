@@ -715,12 +715,14 @@ class GuidedController extends ChangeNotifier {
     return null;
   }
 
-  Future<void> setLimit(int limit) async {
+  /// 月の呼び出しの上限を変える。端末に残せたかどうかを返す（残せなくても、閉じるまではこの上限を使う）。
+  Future<bool> setLimit(int limit) async {
     final st = state;
-    if (st == null) return;
+    if (st == null) return false;
     st.monthlyLimit = limit.clamp(0, GuidedState.maxLimit);
-    await _persist();
+    final kept = await _persist();
     _changed();
+    return kept;
   }
 
   /// 問いとまとめを作るモデルを選ぶ。途中の深掘りでは、次の呼び出しから使う。
