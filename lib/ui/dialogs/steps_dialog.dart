@@ -6,15 +6,18 @@ import '../parts.dart';
 /// 次の一手を手順に分ける・直す・外す。1行に1つの手順を書く（2〜10個）。AIは手順を作らない。
 /// 直すときは、先頭から変えていない手順の分だけ、終えた数を保つ。
 class StepsDialog extends StatefulWidget {
-  const StepsDialog({super.key, required this.item});
+  const StepsDialog({super.key, required this.item, this.initial});
   final NowItemRef item;
+
+  /// 最初に入れておく、前に書いた手順（`sendWritten`）。nullなら項目の今の手順。
+  final List<String>? initial;
   @override
   State<StepsDialog> createState() => _StepsDialogState();
 }
 
 class _StepsDialogState extends State<StepsDialog> {
   late final text = TextEditingController(
-    text: widget.item.steps?.items.join('\n') ?? '',
+    text: (widget.initial ?? widget.item.steps?.items ?? const []).join('\n'),
   );
 
   @override

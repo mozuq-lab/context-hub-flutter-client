@@ -7,6 +7,10 @@ import '../parts.dart';
 /// 資料を選ぶときの候補（資料棚の1件）。[inputId]は元のメモのID、[label]は資料棚に示す文。
 typedef ItemReferenceChoice = ({String inputId, String label});
 
+/// [next]に、項目にはまだ添えていないURL（打ったもの）があるか。
+bool newItemReferenceUrls(NowItemRef item, List<ItemReference> next) =>
+    next.any((r) => r.url != null && !item.references.contains(r));
+
 /// 次の一手・未解決に、取りかかるときに見る資料（記録・URL）を添える・外す。URLには足すときに名前を付けられる。
 /// 資料は本人が選び、AIは付けない。結果のreferencesがnullなら資料をすべて外す。
 class ItemReferencesDialog extends StatefulWidget {
@@ -15,6 +19,7 @@ class ItemReferencesDialog extends StatefulWidget {
     required this.item,
     required this.shelf,
     required this.labelOf,
+    this.initial,
     this.max = itemReferencesMax,
     this.titleMax = referenceTitleChars,
     this.urlMax = itemReferenceUrlChars,
@@ -27,6 +32,9 @@ class ItemReferencesDialog extends StatefulWidget {
 
   /// 名前のない記録の資料に示す文（資料棚の文か、記録の題名）。
   final String Function(String inputId) labelOf;
+
+  /// 最初に並べておく、前に選んだ資料（`sendWritten`）。nullなら項目の今の資料。
+  final List<ItemReference>? initial;
   final int max, titleMax, urlMax;
 
   /// URLや名前に秘密情報らしい文字列があるか（本体も断る）。
@@ -36,7 +44,9 @@ class ItemReferencesDialog extends StatefulWidget {
 }
 
 class _ItemReferencesDialogState extends State<ItemReferencesDialog> {
-  late List<ItemReference> selected = [...widget.item.references];
+  late List<ItemReference> selected = [
+    ...widget.initial ?? widget.item.references,
+  ];
   final url = TextEditingController(), urlTitle = TextEditingController();
   String? error;
 
@@ -116,6 +126,7 @@ class _ItemReferencesDialogState extends State<ItemReferencesDialog> {
       key: const Key('item-references-dialog'),
       title: const Text('取りかかるときに見る資料'),
       onClose: () => Navigator.pop(context),
+      edited: newItemReferenceUrls(widget.item, selected),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
         child: DialogScroll(

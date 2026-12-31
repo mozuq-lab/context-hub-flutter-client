@@ -6,9 +6,8 @@ import '../../core/repository.dart';
 import '../dialogs/progress_dialog.dart';
 import '../look/look.dart';
 import '../look/phrase_text.dart';
-import '../notice.dart';
+import '../send_written.dart';
 import '../undo.dart';
-import '../save_checks.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_action_list.dart';
@@ -18,8 +17,7 @@ import 'next_row.dart' show nextOn;
 /// 次の一手の「取りかかり中」の印（始めた日と、どこまで進んだかのひとこと）。行の操作・表示。
 extension HubProgress on HubViewState {
   /// 項目に今付いている印（本体へ送る形）。付いていなければnull。
-  ({String since, String? note})? progressOf(NowItemRef item) =>
-      item.progressing
+  ProgressInput? progressOf(NowItemRef item) => item.progressing
       ? (since: item.progressSince!, note: item.progressNote)
       : null;
 
@@ -100,28 +98,34 @@ extension HubProgress on HubViewState {
   Future<void> editProgress(String scope, NowItemRef item) async {
     final max =
         repo.intakeFeatures.progressLimits?.noteMaxChars ?? progressNoteChars;
-    final value = await showDialog<({String since, String? note})>(
-      context: context,
-      builder: (_) => ProgressDialog(item: item, noteMaxChars: max),
-    );
-    if (value == null || !mounted) return;
-    var note = value.note;
-    if (note != null) {
-      note = await checkSecretsBeforeSave(
+    var now = item;
+    await sendWritten<ProgressInput>(
+      context,
+      c,
+      name: 'progress/$scope/${item.key}',
+      form: (written) => ProgressDialog(
+        item: now = currentItem(scope, item.key) ?? item,
+        initial: written,
+        noteMaxChars: max,
+      ),
+      check: (context, value) => checkWords(
         context,
-        note,
-        secrets: repo.secretPolicy,
-      );
-      if (note == null || !mounted) return;
-      if (!validProgressNote(note, max)) {
-        notice(context, '伏せ字にすると$max文字を超えます。ひとことを短くしてください。');
-        return;
-      }
-    }
-    await _sendProgress(scope, item, (
-      since: value.since,
-      note: note,
-    ), saved: '取りかかり中の依頼を保存しました。Mac miniで処理されると現状と一覧に反映されます。');
+        c,
+        value,
+        value.note,
+        put: (note) => (since: value.since, note: note),
+        fits: (note) => validProgressNote(note, max),
+        over: '伏せ字にすると$max文字を超えます。ひとことを短くしてください。',
+      ),
+      hasWords: (value) => value.note != null,
+      send: (value) => c.requestItemProgress(
+        scope,
+        item.key,
+        progress: value,
+        expected: progressOf(now),
+      ),
+      saved: (_) => '取りかかり中の依頼を保存しました。Mac miniで処理されると現状と一覧に反映されます。',
+    );
   }
 
   /// 取りかかり中の印を外す（項目は次の一手に残る）。
@@ -145,7 +149,7 @@ extension HubProgress on HubViewState {
   Future<void> _sendProgress(
     String scope,
     NowItemRef item,
-    ({String since, String? note})? progress, {
+    ProgressInput? progress, {
     required String saved,
   }) async {
     try {

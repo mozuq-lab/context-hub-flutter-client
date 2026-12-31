@@ -18,6 +18,7 @@ import '../notice.dart';
 import '../parts.dart';
 import '../reference_shelf.dart';
 import '../save_checks.dart';
+import '../send_written.dart';
 import '../undo.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
@@ -247,31 +248,40 @@ extension HubProjectActions on HubViewState {
   }
 
   Future<void> changeDefinition(HubProject project) async {
-    final hash = project.definitionHash;
-    if (hash == null) return;
-    final next = await showDialog<ProjectDefinitionDraft>(
-      context: context,
-      builder: (_) => ProjectDefinitionDialog(
-        project: project,
-        outcomeLimits: repo.intakeFeatures.projectOutcome,
-        notDoingLimits: repo.intakeFeatures.notDoingLimits,
-        hints: repo.keywordHintsFor(project),
-        onDismiss: repo.intakeFeatures.keywordHints
-            ? (term) => dismissKeywordHint(project, term)
-            : null,
+    if (project.definitionHash == null) return;
+    // 開くたびに控える、いまの定義（書いている間に、別の端末などで変わっていたら、書いた内容をその定義に合わせる）。
+    var seen = project;
+    await sendWritten<DefinitionEdit>(
+      context,
+      c,
+      name: 'definition/${project.id}',
+      form: (written) {
+        seen = repo.projects[project.id] ?? project;
+        return ProjectDefinitionDialog(
+          project: seen,
+          initial: written == null ? null : rebaseDefinition(written, seen),
+          outcomeLimits: repo.intakeFeatures.projectOutcome,
+          notDoingLimits: repo.intakeFeatures.notDoingLimits,
+          hints: repo.keywordHintsFor(seen),
+          onDismiss: repo.intakeFeatures.keywordHints
+              ? (term) => dismissKeywordHint(seen, term)
+              : null,
+        );
+      },
+      hasWords: definitionWords,
+      send: (edit) => c.requestProjectDefinition(
+        project.id,
+        seen.definitionHash ?? '',
+        edit.next,
       ),
+      saved: (edit) {
+        final more = [
+          if (edit.next.outcome != null) '「どうなったら終わりか」',
+          if (edit.next.notDoing != null) 'やらないこと',
+        ];
+        return '${more.isEmpty ? '呼び名とキーワード' : ['呼び名・キーワード', ...more].join('・')}の変更を依頼しました。Mac miniで処理されると反映されます。';
+      },
     );
-    if (next == null || !mounted) return;
-    try {
-      final result = await c.requestProjectDefinition(project.id, hash, next);
-      told.say(
-        result.saved
-            ? '${['呼び名・キーワード', if (next.outcome != null) '「どうなったら終わりか」', if (next.notDoing != null) 'やらないこと'].join('・').replaceFirst(RegExp(r'^呼び名・キーワード$'), '呼び名とキーワード')}の変更を依頼しました。Mac miniで処理されると反映されます。'
-            : unsavedNotice,
-      );
-    } catch (e) {
-      tellFailure(e);
-    }
   }
 
   /// キーワードの候補の語を「候補にしない」依頼。保存できたらtrue。

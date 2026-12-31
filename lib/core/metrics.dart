@@ -1,6 +1,7 @@
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
 import 'models.dart';
+import 'rebase.dart';
 
 /// プロジェクトで追っている数字（本体のproject-metrics）。本人がプロジェクトに3つまで置き、値を本人が記録する。
 /// 定義はそのときの並びの全体を1件に書き、プロジェクトごとに最後の記録が効く（節目と同じ）。値は追記だけで、同じ数字・同じ日の値は後の記録が効く。
@@ -158,6 +159,27 @@ class ProjectMetrics {
   final List<Metric> metrics;
   final DateTime changedAt;
 }
+
+/// [seen]の並びを見て書いた[next]を、その後に別の端末などで変わった今の並び[now]に合わせる（[rebaseRows]）。
+List<Metric> rebaseMetrics(
+  List<Metric> seen,
+  List<Metric> next,
+  List<Metric> now,
+) => rebaseRows(
+  seen,
+  next,
+  now,
+  idOf: (m) => m.id,
+  same: (a, b) => a == b,
+  carry: (m, latest) => Metric(
+    id: latest?.id,
+    name: m.name,
+    unit: m.unit,
+    direction: m.direction,
+    target: m.target,
+    targetOn: m.targetOn,
+  ),
+);
 
 /// 値の記録1件（本体の`90_system/metric-values/MVAL-*.json`）。[value]がnullならその日の値を取り消した記録。
 class MetricValue {
@@ -377,6 +399,12 @@ MetricSummary metricSummary(
     series: series,
     changeDays: changeDays,
   );
+}
+
+/// 本人が打った値を、書く欄へ戻す形（丸めない。そのまま打てない形になる値だけ[metricNumber]）。
+String metricInput(num value) {
+  final text = '$value';
+  return parseMetricInput(text) == value ? text : metricNumber(value);
 }
 
 /// 値を示す形（整数はそのまま、小数は2桁まで。本体のmetricNumberと同じ）。

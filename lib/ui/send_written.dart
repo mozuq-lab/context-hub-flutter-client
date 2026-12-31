@@ -48,8 +48,10 @@ Future<Checked<T>> checkWords<T>(
 ///
 /// [form]は開くたびに呼ぶので、中では、そのときの最新の記録から作る（渡されるのは、前に書いた内容）。
 /// [check]は、送る前の確かめ（秘密情報らしい文字列など）。[saved]は、送った内容から作る、結果の案内。
-/// [hasWords]は、書いた文を含むか。含まない内容（外すだけ・日付だけなど）は、送れなくても開き直さず、訳だけを知らせる。
+/// [hasWords]は、足した文か書き直した文を含むか。含まない内容（外すだけ・並べ替えるだけ・日付だけなど）は、送れなくても開き直さず、
+/// 訳だけを知らせる。取り消した後に、次に開いたときにも戻さない（取り消したのに、また外した形で出てしまう）。
 /// [since]は、前に書いた内容を戻したときの知らせに添える文（その後に、別の端末などで変わったことなど）。
+/// [reported]は、項目を欄から外す報告のときの、その項目の文（[requestNotice]）。
 Future<T?> sendWritten<T extends Object>(
   BuildContext context,
   HubController c, {
@@ -60,6 +62,7 @@ Future<T?> sendWritten<T extends Object>(
   FutureOr<Checked<T>> Function(BuildContext context, T written)? check,
   bool Function(T written)? hasWords,
   String Function(T written)? since,
+  String? reported,
 }) async {
   if (c.unconfirmed.isNotEmpty) {
     notice(context, uncertainFirst);
@@ -126,6 +129,7 @@ Future<T?> sendWritten<T extends Object>(
           c,
           result,
           saved(value),
+          reported: reported,
           undone: !words
               ? null
               : () {

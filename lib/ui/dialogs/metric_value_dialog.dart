@@ -12,12 +12,16 @@ class MetricValueDialog extends StatefulWidget {
   const MetricValueDialog({
     super.key,
     required this.summary,
+    this.initial,
     this.noteMaxChars = metricNoteChars,
     this.valueMax = metricValueMax,
   });
 
   /// 数字と、今までの値。
   final MetricSummary summary;
+
+  /// 最初に入れておく、前に書いた内容（`sendWritten`）。nullなら今日の値。
+  final MetricValueInput? initial;
   final int noteMaxChars;
   final num valueMax;
 
@@ -26,13 +30,17 @@ class MetricValueDialog extends StatefulWidget {
 }
 
 class _MetricValueDialogState extends State<MetricValueDialog> {
-  final on = TextEditingController(text: hubToday()),
-      value = TextEditingController(),
-      note = TextEditingController();
+  late final on = TextEditingController(text: widget.initial?.on ?? hubToday());
+  final value = TextEditingController(), note = TextEditingController();
 
   @override
   void initState() {
     super.initState();
+    if (widget.initial case final initial?) {
+      edited = true;
+      value.text = initial.value == null ? '' : metricInput(initial.value!);
+      note.text = initial.note ?? '';
+    }
     _fill();
   }
 

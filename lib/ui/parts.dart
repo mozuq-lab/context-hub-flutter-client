@@ -462,6 +462,7 @@ class HubAlertDialog extends StatefulWidget {
     this.actions,
     this.step,
     this.asks = true,
+    this.edited = false,
   });
   final Widget title;
   final VoidCallback? onClose;
@@ -473,6 +474,9 @@ class HubAlertDialog extends StatefulWidget {
 
   /// 書いたことがあるときに、聞いてから閉じるか。文をほかで残している面と、探す言葉しか書かない面ではfalse。
   final bool asks;
+
+  /// 書いたことが、この面の書く欄のほかにもあるか（別の画面で書いて並べた、節目の名前など）。
+  final bool edited;
 
   /// 2行までの題と、1段のボタンを残したまま、書く欄も見せられる高さ（文字が標準の大きさのとき）。
   static const _room = 360.0;
@@ -512,21 +516,21 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
   final _buttons = GlobalKey();
   double _bar = 0, _stacked = 0;
 
-  /// 開いたときに、それぞれの欄に入っていた文。
-  Map<EditableTextState, String> _first = const {};
+  /// 開いたときに、書く欄に入っていた文。
+  Set<String> _first = const {};
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _first = _texts);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _first = {..._texts});
   }
 
-  /// 本文の中の、書く欄と、いま入っている文。
-  Map<EditableTextState, String> get _texts {
-    final found = <EditableTextState, String>{};
+  /// 本文の中の書く欄に、いま入っている文。
+  List<String> get _texts {
+    final found = <String>[];
     void visit(Element e) {
       if (e case StatefulElement(state: final EditableTextState field)) {
-        if (!field.widget.readOnly) found[field] = field.widget.controller.text;
+        if (!field.widget.readOnly) found.add(field.widget.controller.text);
       } else {
         e.visitChildren(visit);
       }
@@ -538,13 +542,13 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
     return found;
   }
 
-  /// 閉じると消える、書いたことがあるか。日付と数だけの欄は、入れ直せるので数えない。戻した書きかけは、変えていなくても数える。
+  /// 閉じると消える、書いたことがあるか。日付と数だけの欄は、入れ直せるので数えない。欄を外した・並べ替えただけで、開いたときの文しか
+  /// なければ、書いていない。戻した書きかけは、変えていなくても数える。
   bool get _written {
+    if (widget.edited) return true;
     final kept = context.getInheritedWidgetOfExactType<FormNote>() != null;
-    return _texts.entries.any(
-      (e) =>
-          _words.hasMatch(e.value) &&
-          (kept || e.value != (_first[e.key] ?? '')),
+    return _texts.any(
+      (text) => _words.hasMatch(text) && (kept || !_first.contains(text)),
     );
   }
 

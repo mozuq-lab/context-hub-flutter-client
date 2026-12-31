@@ -8,12 +8,12 @@ import '../../core/next_list.dart';
 import '../../core/people.dart';
 import '../../core/person_view.dart';
 import '../../core/repository.dart';
-import '../../storage/capture_service.dart';
 import '../look/buttons.dart';
 import '../look/look.dart';
 import '../look/phrase_text.dart';
 import '../people_view.dart';
-import '../undo.dart';
+import '../send_written.dart';
+import '../undo.dart' show sendRequest;
 import 'columns.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
@@ -306,32 +306,44 @@ extension HubPeople on HubViewState {
 
   Future<void> addPerson() async {
     final personId = newPersonId();
-    final next = await showDialog<PersonDraft>(
-      context: context,
-      builder: (_) => PersonDialog(people: repo.peopleForOverlap),
-    );
-    if (next == null || !mounted) return;
-    await _sendPerson(
-      () => c.requestPerson(personId, 'add', draft: next),
-      '「${next.name}」の登録を依頼しました。Mac miniで処理されると、この人の画面を開けます。',
+    await sendWritten<PersonEdit>(
+      context,
+      c,
+      name: 'person/new',
+      form: (written) =>
+          PersonDialog(initial: written?.next, people: repo.peopleForOverlap),
+      send: (edit) => c.requestPerson(personId, 'add', draft: edit.next),
+      saved: (edit) =>
+          '「${edit.next.name}」の登録を依頼しました。Mac miniで処理されると、この人の画面を開けます。',
     );
   }
 
   Future<void> editPerson(HubPerson person) async {
-    final next = await showDialog<PersonDraft>(
-      context: context,
-      builder: (_) =>
-          PersonDialog(person: person, people: repo.peopleForOverlap),
-    );
-    if (next == null || !mounted) return;
-    await _sendPerson(
-      () => c.requestPerson(
+    // 開くたびに控える、いまの名前と呼び名（書いている間に、別の端末などで変わっていたら、書いた内容を合わせる）。
+    var seen = person;
+    await sendWritten<PersonEdit>(
+      context,
+      c,
+      name: 'person/${person.id}',
+      form: (written) {
+        seen = repo.people[person.id] ?? person;
+        return PersonDialog(
+          person: seen,
+          initial: written == null ? null : rebasePerson(written, seen),
+          people: repo.peopleForOverlap,
+        );
+      },
+      // 呼び名を消しただけなら、残す文はない。
+      hasWords: (edit) =>
+          edit.next.name != edit.seen?.name ||
+          edit.next.aliases.any((a) => !edit.seen!.aliases.contains(a)),
+      send: (edit) => c.requestPerson(
         person.id,
         'edit',
-        expectedHash: person.definitionHash,
-        draft: next,
+        expectedHash: seen.definitionHash,
+        draft: edit.next,
       ),
-      '名前と呼び名の変更を依頼しました。Mac miniで処理されると反映されます。',
+      saved: (_) => '名前と呼び名の変更を依頼しました。Mac miniで処理されると反映されます。',
     );
   }
 
@@ -344,7 +356,9 @@ extension HubPeople on HubViewState {
         !mounted) {
       return;
     }
-    await _sendPerson(
+    await sendRequest(
+      context,
+      c,
       () => c.requestPerson(
         person.id,
         'remove',
@@ -352,17 +366,5 @@ extension HubPeople on HubViewState {
       ),
       '登録を外す依頼をしました。Mac miniで処理されると反映されます。',
     );
-  }
-
-  Future<void> _sendPerson(
-    Future<CaptureResult> Function() send,
-    String done,
-  ) async {
-    try {
-      final result = await send();
-      told.show((at) => requestNotice(at, c, result, done));
-    } catch (e) {
-      tellFailure(e);
-    }
   }
 }

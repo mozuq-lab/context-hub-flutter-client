@@ -183,15 +183,22 @@ class _PromiseDialogState extends State<PromiseDialog> {
   }
 }
 
+/// AIに任せた日と、相手のAI・頼むときのひとこと。
+typedef DelegationInput = ({String since, String? to, String? note});
+
 /// 「AIに任せる」の相手のAI・頼むときのひとこと・任せた日を入力する。相手とひとことは任意。
 class DelegationDialog extends StatefulWidget {
   const DelegationDialog({
     super.key,
     required this.item,
+    this.initial,
     this.toMaxChars = delegationToChars,
     this.noteMaxChars = delegationNoteChars,
   });
   final NowItemRef item;
+
+  /// 最初に入れておく、前に書いた内容（`sendWritten`）。nullなら項目の今の内容。
+  final DelegationInput? initial;
 
   /// 相手とひとことの文字数の上限（本体の`item_delegations`）。
   final int toMaxChars, noteMaxChars;
@@ -200,17 +207,18 @@ class DelegationDialog extends StatefulWidget {
 }
 
 class _DelegationDialogState extends State<DelegationDialog> {
-  late final to = TextEditingController(
-        text: widget.item.delegated ? widget.item.delegationTo ?? '' : '',
-      ),
-      note = TextEditingController(
-        text: widget.item.delegated ? widget.item.delegationNote ?? '' : '',
-      ),
-      since = TextEditingController(
-        text: widget.item.delegated
-            ? widget.item.delegationSince!
-            : hubToday(),
-      );
+  late final DelegationInput _start =
+      widget.initial ??
+      (widget.item.delegated
+          ? (
+              since: widget.item.delegationSince!,
+              to: widget.item.delegationTo,
+              note: widget.item.delegationNote,
+            )
+          : (since: hubToday(), to: null, note: null));
+  late final to = TextEditingController(text: _start.to ?? ''),
+      note = TextEditingController(text: _start.note ?? ''),
+      since = TextEditingController(text: _start.since);
 
   @override
   void dispose() {

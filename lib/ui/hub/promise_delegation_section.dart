@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
+import '../../storage/capture_service.dart' show CaptureResult;
 import '../dialogs/promise_delegation_dialogs.dart';
-import '../notice.dart';
+import '../send_written.dart';
 import '../undo.dart';
-import '../save_checks.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_action_list.dart';
@@ -160,35 +160,31 @@ extension HubPromiseDelegation on HubViewState {
 
   /// 相手のAI・ひとこと・任せた日を入力して依頼する。ひとことは保存の前に秘密情報らしい文字列を確かめる。
   Future<void> delegateItem(String scope, NowItemRef item) async {
-    final limits = repo.intakeFeatures.delegationLimits;
-    final value = await showDialog<({String since, String? to, String? note})>(
-      context: context,
-      builder: (_) => DelegationDialog(
-        item: item,
+    final limits = repo.intakeFeatures.delegationLimits,
+        max = limits?.noteMaxChars ?? delegationNoteChars;
+    await sendWritten<DelegationInput>(
+      context,
+      c,
+      name: 'delegation/$scope/${item.key}',
+      form: (written) => DelegationDialog(
+        item: currentItem(scope, item.key) ?? item,
+        initial: written,
         toMaxChars: limits?.toMaxChars ?? delegationToChars,
-        noteMaxChars: limits?.noteMaxChars ?? delegationNoteChars,
+        noteMaxChars: max,
       ),
-    );
-    if (value == null || !mounted) return;
-    var note = value.note;
-    if (note != null) {
-      note = await checkSecretsBeforeSave(
+      check: (context, value) => checkWords(
         context,
-        note,
-        secrets: repo.secretPolicy,
-      );
-      if (note == null || !mounted) return;
-      final max = limits?.noteMaxChars ?? delegationNoteChars;
-      if (!validDelegationText(note, max)) {
-        notice(context, '伏せ字にすると$max文字を超えます。ひとことを短くしてください。');
-        return;
-      }
-    }
-    await _sendDelegation(
-      scope,
-      item,
-      (since: value.since, to: value.to, note: note),
-      saved: 'AIに任せる依頼を保存しました。Mac miniで処理されると「AIに任せた」にまとまり、AIエージェントが読めるようになります。',
+        c,
+        value,
+        value.note,
+        put: (note) => (since: value.since, to: value.to, note: note),
+        fits: (note) => validDelegationText(note, max),
+        over: '伏せ字にすると$max文字を超えます。ひとことを短くしてください。',
+      ),
+      hasWords: (value) => value.note != null || value.to != null,
+      send: (value) => _requestDelegation(scope, item, value),
+      saved: (_) =>
+          'AIに任せる依頼を保存しました。Mac miniで処理されると「AIに任せた」にまとまり、AIエージェントが読めるようになります。',
     );
   }
 
@@ -202,31 +198,30 @@ extension HubPromiseDelegation on HubViewState {
         !mounted) {
       return;
     }
-    await _sendDelegation(
-      scope,
-      item,
-      null,
-      saved: 'AIに任せるのをやめる依頼を保存しました。Mac miniで処理されると反映されます。',
-    );
-  }
-
-  Future<void> _sendDelegation(
-    String scope,
-    NowItemRef item,
-    ({String since, String? to, String? note})? value, {
-    required String saved,
-  }) async {
     try {
-      final result = await c.requestItemDelegation(
-        scope,
-        item.key,
-        since: value?.since,
-        to: value?.to,
-        note: value?.note,
+      final result = await _requestDelegation(scope, item, null);
+      told.show(
+        (at) => requestNotice(
+          at,
+          c,
+          result,
+          'AIに任せるのをやめる依頼を保存しました。Mac miniで処理されると反映されます。',
+        ),
       );
-      told.show((at) => requestNotice(at, c, result, saved));
     } catch (e) {
       tellFailure(e);
     }
   }
+
+  Future<CaptureResult> _requestDelegation(
+    String scope,
+    NowItemRef item,
+    DelegationInput? value,
+  ) => c.requestItemDelegation(
+    scope,
+    item.key,
+    since: value?.since,
+    to: value?.to,
+    note: value?.note,
+  );
 }

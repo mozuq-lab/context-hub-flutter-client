@@ -4,13 +4,22 @@ import '../../core/milestones.dart';
 import '../../core/models.dart';
 import '../parts.dart';
 
+/// [next]に、[seen]にはない、書いた文（節目の名前・越えたときのひとこと）があるか。
+bool milestoneWords(List<Milestone> seen, List<Milestone> next) => next.any(
+  (m) => !seen.any((s) => s.title == m.title && (m.note ?? s.note) == s.note),
+);
+
+/// 書き直した節目の並び[next]（新しく足した節目はIDなし）と、書いたときに見ていた並び[seen]。
+typedef MilestonesEdit = ({List<Milestone> seen, List<Milestone> next});
+
 /// プロジェクトの節目の並びを編集する。足す・名前と目標日を直す・越えた・越えていないに戻す・並べ替える・外すを
-/// 手元の並びに重ね、「依頼する」で変更後の並び全体を返す（新しく足した節目はIDなし）。
+/// 手元の並びに重ね、「依頼する」で変更後の並び全体（[MilestonesEdit]）を返す。
 class MilestonesDialog extends StatefulWidget {
   const MilestonesDialog({
     super.key,
     required this.projectTitle,
     required this.milestones,
+    this.initial,
     this.max = milestonesMax,
     this.titleMaxChars = milestoneTitleChars,
     this.noteMaxChars = milestoneNoteChars,
@@ -20,6 +29,9 @@ class MilestonesDialog extends StatefulWidget {
 
   /// 今の並び（節目がなければ空）。
   final List<Milestone> milestones;
+
+  /// 最初に並べておく、前に書いた並び（`sendWritten`）。nullなら今の並び。
+  final List<Milestone>? initial;
   final int max, titleMaxChars, noteMaxChars;
 
   /// 節目ごとの、振り分けた片付いていない項目の数（外すときの注意に使う）。
@@ -30,7 +42,7 @@ class MilestonesDialog extends StatefulWidget {
 }
 
 class _MilestonesDialogState extends State<MilestonesDialog> {
-  late final list = [...widget.milestones];
+  late final list = [...widget.initial ?? widget.milestones];
 
   bool get changed => !_sameList(list, widget.milestones);
 
@@ -123,6 +135,7 @@ class _MilestonesDialogState extends State<MilestonesDialog> {
       key: const Key('milestones-dialog'),
       title: const Text('節目'),
       onClose: () => Navigator.pop(context),
+      edited: milestoneWords(widget.milestones, list),
       content: SizedBox(
         width: 560,
         child: DialogScroll(
@@ -234,7 +247,12 @@ class _MilestonesDialogState extends State<MilestonesDialog> {
         ),
         FilledButton(
           key: const Key('milestones-submit'),
-          onPressed: changed ? () => Navigator.pop(context, list) : null,
+          onPressed: changed
+              ? () => Navigator.pop<MilestonesEdit>(context, (
+                  seen: widget.milestones,
+                  next: list,
+                ))
+              : null,
           child: const Text('依頼する'),
         ),
       ],

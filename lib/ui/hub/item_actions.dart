@@ -21,6 +21,7 @@ import '../dialogs/settle_dialog.dart';
 import '../dialogs/steps_dialog.dart';
 import '../dialogs/wait_dialog.dart';
 import '../notice.dart';
+import '../send_written.dart';
 import '../undo.dart';
 import '../parts.dart';
 import 'action_add.dart';
@@ -171,10 +172,14 @@ extension HubItemActions on HubViewState {
     final shelf = projectId == unassignedScope
         ? repo.unassignedReferences
         : repo.referencesFor(projectId);
-    final choice = await showDialog<({List<ItemReference>? references})>(
-      context: context,
-      builder: (_) => ItemReferencesDialog(
-        item: item,
+    var now = item;
+    await sendWritten<({List<ItemReference>? references})>(
+      context,
+      c,
+      name: 'references/$projectId/${item.key}',
+      form: (written) => ItemReferencesDialog(
+        item: now = currentItem(projectId, item.key) ?? item,
+        initial: written?.references,
         shelf: [for (final e in shelf) (inputId: e.inputId, label: e.label)],
         labelOf: itemReferenceInputLabel,
         max: limits?.max ?? itemReferencesMax,
@@ -182,25 +187,12 @@ extension HubItemActions on HubViewState {
         urlMax: limits?.urlMaxChars ?? itemReferenceUrlChars,
         secretIn: repo.secretInReferenceTitle,
       ),
+      hasWords: (choice) =>
+          newItemReferenceUrls(now, choice.references ?? const []),
+      send: (choice) =>
+          c.requestItemReferences(projectId, item.key, choice.references),
+      saved: (_) => '見る資料の変更を保存しました。Mac miniで処理されると反映されます。',
     );
-    if (choice == null || !mounted) return;
-    try {
-      final result = await c.requestItemReferences(
-        projectId,
-        item.key,
-        choice.references,
-      );
-      told.show(
-        (at) => requestNotice(
-          at,
-          c,
-          result,
-          '見る資料の変更を保存しました。Mac miniで処理されると反映されます。',
-        ),
-      );
-    } catch (e) {
-      tellFailure(e);
-    }
   }
 
   /// 名前のない記録の資料に示す文。資料棚の文、なければ記録の題名、Vaultに見つからなければその旨。
@@ -263,18 +255,28 @@ extension HubItemActions on HubViewState {
 
   /// 次の一手を手順に分ける・直す・外す依頼。手順は本人が書き、AIは作らない。
   Future<void> stepsItem(String projectId, NowItemRef item) async {
-    final choice = await showDialog<({ItemSteps? steps})>(
-      context: context,
-      builder: (_) => StepsDialog(item: item),
-    );
-    if (choice == null || !mounted) return;
-    await sendSteps(
-      projectId,
-      item,
-      choice.steps,
-      choice.steps == null ? '手順を外す依頼をしました' : '手順を依頼しました',
+    var now = item;
+    await sendWritten<({ItemSteps? steps})>(
+      context,
+      c,
+      name: 'steps/$projectId/${item.key}',
+      form: (written) => StepsDialog(
+        item: now = currentItem(projectId, item.key) ?? item,
+        initial: written?.steps?.items,
+      ),
+      hasWords: (choice) => choice.steps != null,
+      send: (choice) => c.requestItemSteps(
+        projectId,
+        item.key,
+        choice.steps,
+        seen: now.steps,
+      ),
+      saved: (choice) =>
+          _stepsSent(choice.steps == null ? '手順を外す依頼をしました' : '手順を依頼しました'),
     );
   }
+
+  String _stepsSent(String done) => '$done。Mac miniで処理されると現状と一覧に反映されます。';
 
   /// 今の手順を終えた（[delta]が1）・1つ戻す（-1）依頼。手順の全体を送る。
   Future<void> moveStep(String projectId, NowItemRef item, int delta) async {
@@ -303,10 +305,7 @@ extension HubItemActions on HubViewState {
         steps,
         seen: item.steps,
       );
-      told.show(
-        (at) =>
-            requestNotice(at, c, result, '$done。Mac miniで処理されると現状と一覧に反映されます。'),
-      );
+      told.show((at) => requestNotice(at, c, result, _stepsSent(done)));
     } catch (e) {
       tellFailure(e);
     }
@@ -615,41 +614,53 @@ extension HubItemActions on HubViewState {
       }
       return;
     }
-    final choice =
-        await showDialog<({String reason, String? note, String? line})>(
-          context: context,
-          builder: (_) => ExcludeDialog(
-            item: item,
-            owned: repo.itemOwnedByProject(project.id, item),
-            initialReason: reason ?? 'outdated',
-            // 本体が対応していて、プロジェクトにやらないことがあるときだけ「やらないと決めたこと」を選べる。
-            // 手で書いた上限を超える行は送れない（本体が断る）ので選ばせない。
-            // 定義の変更を依頼して反映待ちの間は、行が変わるかもしれないので選ばせない。
-            notDoing:
-                repo.intakeFeatures.outOfScopeExclusion &&
-                    repo.projectDefinitionRequestIdFor(project.id) == null
-                ? project.notDoing.where(validNotDoingLine).toList()
-                : const [],
-          ),
-        );
-    if (choice == null || !mounted) return;
-    await _sendExclusion(project, item, choice);
+    await sendWritten<ExcludeInput>(
+      context,
+      c,
+      name: 'exclude/${project.id}/${item.key}',
+      form: (written) => ExcludeDialog(
+        item: item,
+        owned: repo.itemOwnedByProject(project.id, item),
+        initialReason: reason ?? 'outdated',
+        initial: written,
+        // 本体が対応していて、プロジェクトにやらないことがあるときだけ「やらないと決めたこと」を選べる。
+        // 手で書いた上限を超える行は送れない（本体が断る）ので選ばせない。
+        // 定義の変更を依頼して反映待ちの間は、行が変わるかもしれないので選ばせない。
+        notDoing:
+            repo.intakeFeatures.outOfScopeExclusion &&
+                repo.projectDefinitionRequestIdFor(project.id) == null
+            ? (repo.projects[project.id] ?? project).notDoing
+                  .where(validNotDoingLine)
+                  .toList()
+            : const [],
+      ),
+      hasWords: (choice) => choice.note != null,
+      send: (choice) => _requestExclusion(project, item, choice),
+      saved: (choice) => settledNotice(item, 'exclude', reason: choice.reason),
+      reported: item.shown,
+    );
   }
+
+  Future<CaptureResult> _requestExclusion(
+    HubProject project,
+    NowItemRef item,
+    ExcludeInput choice,
+  ) => c.requestItemResolution(
+    project.id,
+    item.key,
+    'exclude',
+    reason: choice.reason,
+    note: choice.note,
+    notDoingLine: choice.line,
+  );
 
   Future<void> _sendExclusion(
     HubProject project,
     NowItemRef item,
-    ({String reason, String? note, String? line}) choice,
+    ExcludeInput choice,
   ) async {
     try {
-      final result = await c.requestItemResolution(
-        project.id,
-        item.key,
-        'exclude',
-        reason: choice.reason,
-        note: choice.note,
-        notDoingLine: choice.line,
-      );
+      final result = await _requestExclusion(project, item, choice);
       told.show(
         (at) => requestNotice(
           at,

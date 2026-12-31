@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../parts.dart';
 
+/// 外す理由と一言。[line]は、「やらないと決めたこと」のときの、当たるやらないことの行。
+typedef ExcludeInput = ({String reason, String? note, String? line});
+
 /// AIが読み取った項目を外す理由と一言を選ぶ。完了・解決とは別の報告にする。
 /// 自分で足した項目は、理由を選ばずに外す（HubItemActions.excludeItem）。
 class ExcludeDialog extends StatefulWidget {
@@ -12,6 +15,7 @@ class ExcludeDialog extends StatefulWidget {
     required this.owned,
     this.notDoing = const [],
     this.initialReason,
+    this.initial,
   });
   final NowItemRef item;
 
@@ -23,16 +27,26 @@ class ExcludeDialog extends StatefulWidget {
 
   /// 最初から選んでおく理由（[exclusionReasons]のどれか）。
   final String? initialReason;
+
+  /// 最初に入れておく、前に書いた内容（`sendWritten`）。
+  final ExcludeInput? initial;
   @override
   State<ExcludeDialog> createState() => _ExcludeDialogState();
 }
 
 class _ExcludeDialogState extends State<ExcludeDialog> {
-  late String? reason = widget.initialReason;
-
   /// 「やらないと決めたこと」で選んだ、当たるやらないことの行。
-  String? line;
-  final note = TextEditingController();
+  late String? line = widget.notDoing.contains(widget.initial?.line)
+      ? widget.initial?.line
+      : null;
+
+  late String? reason = switch (widget.initial?.reason) {
+    // 当たる行を選べなくなっていたら、選び直してもらう。
+    outOfScopeReason when widget.notDoing.isEmpty => null,
+    final reason? => reason,
+    _ => widget.initialReason,
+  };
+  late final note = TextEditingController(text: widget.initial?.note ?? '');
 
   @override
   void dispose() {

@@ -1,6 +1,7 @@
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
 import 'models.dart';
+import 'rebase.dart';
 
 /// プロジェクトの懸念（本体のproject-concerns）。まだ起きていないが起きたら困ることを、本人がプロジェクトに5件まで置き、決めた日に見直す。
 /// 記録はそのときの見張っている並びの全体を1件に書き、プロジェクトごとに最後の記録が効く（節目・数字と同じ）。
@@ -174,43 +175,28 @@ class ProjectConcerns {
   final DateTime changedAt;
 }
 
-/// [seen]の並びを見て書いた[next]を、その後に別の端末などで変わった今の並び[now]に合わせる（送れなくて、開き直すとき）。
-///
-/// 手を付けていない懸念は今の内容に替え、今はもうないもの（閉じた・外した）は外す。書き直していた懸念がなくなっていたら、文を失わない
-/// よう、新しい懸念として残す。増えていた懸念は、後ろに足す。
+/// [seen]の並びを見て書いた[next]を、その後に別の端末などで変わった今の並び[now]に合わせる（[rebaseRows]）。
 List<Concern> rebaseConcerns(
   List<Concern> seen,
   List<Concern> next,
   List<Concern> now,
-) {
-  Concern? among(List<Concern> list, String? id) =>
-      id == null ? null : list.where((c) => c.id == id).firstOrNull;
-  final result = <Concern>[];
-  for (final c in next) {
-    final before = among(seen, c.id), latest = among(now, c.id);
-    if (before != null && c.sameDraft(before)) {
-      if (latest != null) result.add(latest);
-      continue;
-    }
-    result.add(
-      Concern(
-        id: latest?.id,
-        text: c.text,
-        weight: c.weight,
-        sign: c.sign,
-        prep: c.prep,
-        reviewOn: c.reviewOn,
-        since: latest?.since,
-        reviewedOn: latest?.reviewedOn,
-      ),
-    );
-  }
-  return [
-    ...result,
-    for (final c in now)
-      if (among(seen, c.id) == null && among(next, c.id) == null) c,
-  ];
-}
+) => rebaseRows(
+  seen,
+  next,
+  now,
+  idOf: (c) => c.id,
+  same: (a, b) => a.sameDraft(b),
+  carry: (c, latest) => Concern(
+    id: latest?.id,
+    text: c.text,
+    weight: c.weight,
+    sign: c.sign,
+    prep: c.prep,
+    reviewOn: c.reviewOn,
+    since: latest?.since,
+    reviewedOn: latest?.reviewedOn,
+  ),
+);
 
 /// 件数のまとめ（本体のconcernCountLabelと同じ。「懸念2件（大1）」）。懸念がなければnull。
 String? concernCountLabel(List<Concern> concerns) {

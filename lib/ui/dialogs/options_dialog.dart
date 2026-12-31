@@ -272,12 +272,13 @@ Future<void> editItemOptions(
     labelMaxChars: features.labelMaxChars,
     noteMaxChars: features.noteMaxChars,
   );
+  var now = item;
   await sendWritten<List<ItemOption>>(
     context,
     c,
     name: 'options/$projectId/${item.key}',
     form: (written) => OptionsDialog(
-      item:
+      item: now =
           c.repository
               ?.itemsOf(projectId)
               ?.where((i) => i.key == item.key)
@@ -287,6 +288,14 @@ Future<void> editItemOptions(
       initial: written,
     ),
     check: (context, next) => _checkSecrets(context, c, next, limits),
+    hasWords: (next) => next.any(
+      (o) => !now.options.any(
+        (b) =>
+            b.label == o.label &&
+            (o.pros ?? b.pros) == b.pros &&
+            (o.cons ?? b.cons) == b.cons,
+      ),
+    ),
     send: (next) => c.requestItemOptions(projectId, item.key, next),
     saved: (_) => '選択肢の依頼を保存しました。Mac miniで処理されると反映されます。',
   );

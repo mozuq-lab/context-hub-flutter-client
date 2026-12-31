@@ -3,15 +3,22 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../parts.dart';
 
+/// 取りかかり中の印の、始めた日と、どこまで進んだかのひとこと。
+typedef ProgressInput = ({String since, String? note});
+
 /// 取りかかり中の印の、どこまで進んだかのひとことと始めた日を入力する。
 /// 結果のひとこと（note）がnullならひとことを外す。印を付けていない項目では、始めた日の既定は今日。
 class ProgressDialog extends StatefulWidget {
   const ProgressDialog({
     super.key,
     required this.item,
+    this.initial,
     this.noteMaxChars = progressNoteChars,
   });
   final NowItemRef item;
+
+  /// 最初に入れておく、前に書いた内容（`sendWritten`）。nullなら項目の今の内容。
+  final ProgressInput? initial;
 
   /// ひとことの文字数の上限（本体の`item_progress.note_max_chars`）。
   final int noteMaxChars;
@@ -20,9 +27,14 @@ class ProgressDialog extends StatefulWidget {
 }
 
 class _ProgressDialogState extends State<ProgressDialog> {
-  late final note = TextEditingController(text: widget.item.progressNote ?? ''),
+  late final note = TextEditingController(
+        text: switch (widget.initial) {
+          final initial? => initial.note ?? '',
+          _ => widget.item.progressNote ?? '',
+        },
+      ),
       since = TextEditingController(
-        text: widget.item.progressSince ?? hubToday(),
+        text: widget.initial?.since ?? widget.item.progressSince ?? hubToday(),
       );
 
   @override

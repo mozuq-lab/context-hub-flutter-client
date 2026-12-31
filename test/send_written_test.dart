@@ -1,19 +1,26 @@
+import 'dart:convert';
+
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/concerns.dart';
 import 'package:context_hub_client/core/models.dart';
+import 'package:context_hub_client/core/rebase.dart';
 import 'package:context_hub_client/ui/notice_box.dart';
 import 'package:context_hub_client/ui/send_written.dart';
 import 'package:context_hub_client/ui/undo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'agenda_test.dart' show withPerson;
 import 'concerns_looking_back_test.dart' show cn1, cn3, withConcerns;
 import 'confirm_page_test.dart' show at, startConfirm, tagOf;
 import 'confirm_vault.dart';
+import 'excerpts_metrics_test.dart' show mt1, withMetrics;
 import 'goals_firmness_test.dart' show gl1, gl2, goalJson, withGoals;
+import 'milestones_revisits_test.dart' show ulidId, withMilestones;
 import 'nav_helpers.dart';
 import 'next_access.dart';
 import 'next_vault.dart' show seedKey;
+import 'people_test.dart' show personFiles;
 
 import 'package:context_hub_client/ui/parts.dart' show HubAlertDialog;
 
@@ -23,12 +30,32 @@ import 'package:context_hub_client/ui/parts.dart' show HubAlertDialog;
 const _project = 'project:$confirmProject', _full = '端末の空きがありません。';
 
 /// 書く画面。開く操作と、書く欄の鍵・文、送るボタンの鍵、依頼の種類。
-typedef _Form = ({
-  Future<void> Function(WidgetTester t, HubController c) open,
-  Map<String, String> words,
-  String submit,
-  String operation,
-});
+class _Form {
+  const _Form({
+    required this.open,
+    required this.words,
+    required this.submit,
+    required this.operation,
+    this.files,
+    this.write,
+    this.cancel = 'やめる',
+  });
+  final Future<void> Function(WidgetTester t, HubController c) open;
+  final Map<String, String> words;
+  final String submit, operation;
+
+  /// 開くのに要る記録を、見本に足したもの。
+  final Map<String, String> Function(Map<String, String> files)? files;
+
+  /// 欄に直に書けないとき（別の画面で書いて並べるものなど）の書き方。
+  final Future<void> Function(WidgetTester t)? write;
+
+  /// 書いたことを捨てて閉じるボタン。
+  final String cancel;
+
+  Future<(HubController, SeedAccess)> start(WidgetTester t) =>
+      startConfirm(t, files: files?.call(confirmVault()));
+}
 
 final _tag = {for (final s in ConfirmSeed.values) s: tagOf(s)};
 
@@ -56,7 +83,7 @@ Future<void> _record(WidgetTester t, String key) async {
 }
 
 final _forms = <String, _Form>{
-  '現在地': (
+  '現在地': _Form(
     open: (t, c) async {
       await openDirect(t, _project);
       await press(t, at('project-current-edit'));
@@ -65,7 +92,7 @@ final _forms = <String, _Form>{
     submit: 'project-current-submit',
     operation: 'project-current',
   ),
-  '懸念': (
+  '懸念': _Form(
     open: (t, c) async {
       await openDirect(t, _project);
       await press(t, at('project-concerns-edit'));
@@ -77,7 +104,7 @@ final _forms = <String, _Form>{
     submit: 'concerns-submit',
     operation: 'project-concerns',
   ),
-  '目標': (
+  '目標': _Form(
     open: (t, c) async {
       await openDirect(t, _project);
       await openProjectMore(t);
@@ -87,7 +114,7 @@ final _forms = <String, _Form>{
     submit: 'goal-save',
     operation: 'goals',
   ),
-  '選択肢': (
+  '選択肢': _Form(
     open: (t, c) => _more(t, c, ConfirmSeed.undecided, 'options'),
     words: {
       'option-label-0': '白い紙',
@@ -97,7 +124,7 @@ final _forms = <String, _Form>{
     submit: 'options-submit',
     operation: 'item-options',
   ),
-  '抜き書き': (
+  '抜き書き': _Form(
     open: (t, c) => _record(t, 'excerpt-add'),
     words: {
       'excerpt-quote': ConfirmSeed.doneMemo.text,
@@ -106,13 +133,13 @@ final _forms = <String, _Form>{
     submit: 'excerpt-submit',
     operation: 'record-excerpt',
   ),
-  'また読む日': (
+  'また読む日': _Form(
     open: (t, c) => _record(t, 'revisit-set'),
     words: {'revisit-note': '金額を見直す'},
     submit: 'revisit-submit',
     operation: 'record-revisit',
   ),
-  '答え合わせ': (
+  '答え合わせ': _Form(
     open: (t, c) async {
       await openPage(t, 'review');
       await settleRows(t);
@@ -127,13 +154,13 @@ final _forms = <String, _Form>{
     submit: 'decision-check-submit',
     operation: 'item-decision-check',
   ),
-  'AIからの質問への答え': (
+  'AIからの質問への答え': _Form(
     open: (t, c) => _more(t, c, ConfirmSeed.asked, 'answer'),
     words: {'question-answer': '会場の案内を先に書く'},
     submit: 'question-submit',
     operation: 'item-answer',
   ),
-  '月のひとこと': (
+  '月のひとこと': _Form(
     open: (t, c) async {
       await openDirect(t, 'days');
       await press(t, at('period-note-edit'));
@@ -142,16 +169,130 @@ final _forms = <String, _Form>{
     submit: 'period-note-submit',
     operation: 'period-note',
   ),
+  '進み具合': _Form(
+    files: (files) => withConfirmItem(files, ConfirmSeed.settled, {
+      'progress': {
+        'id': 'PROG-${'1' * 26}',
+        'since': '2026-12-01',
+        'updated': '2026-12-01',
+      },
+    }),
+    open: (t, c) => _more(t, c, ConfirmSeed.settled, 'progress-note'),
+    words: {'progress-note': '2社に頼んだ。残りは1社'},
+    submit: 'progress-submit',
+    operation: 'item-progress',
+  ),
+  'AIに任せる': _Form(
+    open: (t, c) => _more(t, c, ConfirmSeed.settled, 'delegate'),
+    words: {'delegation-to': 'codex', 'delegation-note': '3社を比べて表にする'},
+    submit: 'delegation-submit',
+    operation: 'item-delegation',
+  ),
+  '手順': _Form(
+    open: (t, c) => _more(t, c, ConfirmSeed.settled, 'steps'),
+    words: {'steps-input': '項目を書き出す\n3社に送る'},
+    submit: 'steps-submit',
+    operation: 'item-steps',
+  ),
+  '資料': _Form(
+    open: (t, c) => _more(t, c, ConfirmSeed.settled, 'references'),
+    words: {'item-reference-selected-0': '会場の地図'},
+    write: (t) async {
+      await t.enterText(at('item-reference-url'), 'https://example.com/map');
+      await t.enterText(at('item-reference-url-title'), '会場の地図');
+      await tapShown(t, at('item-reference-url-add'));
+    },
+    submit: 'item-references-submit',
+    operation: 'item-references',
+  ),
+  '外す理由': _Form(
+    open: (t, c) => _more(t, c, ConfirmSeed.undecided, 'exclude'),
+    words: {'exclude-note': '去年と同じ紙でよい'},
+    submit: 'exclude-submit',
+    operation: 'item-resolution',
+    cancel: '戻る',
+  ),
+  'プロジェクトの定義': _Form(
+    open: (t, c) => _about(t, 'definition'),
+    words: {
+      'definition-outcome': '冊子を配り終える',
+      'definition-not-doing': '電子版は作らない',
+    },
+    submit: 'definition-submit',
+    operation: 'project-definition',
+  ),
+  '節目': _Form(
+    open: (t, c) => _about(t, 'milestones-edit'),
+    words: {'milestone-row-0': '1. 下書きを読み合わせる'},
+    write: (t) async {
+      await tapShown(t, at('milestone-add'));
+      await t.enterText(at('milestone-title'), '下書きを読み合わせる');
+      await t.pump();
+      await tapShown(t, at('milestone-fields-submit'));
+    },
+    submit: 'milestones-submit',
+    operation: 'project-milestones',
+  ),
+  '数字': _Form(
+    open: (t, c) async {
+      await _about(t, 'metrics-edit');
+      if (_shown('metrics-dialog') && !_shown('metric-name-0')) {
+        await press(t, at('metric-add'));
+      }
+    },
+    words: {'metric-name-0': '刷った部数', 'metric-unit-0': '部'},
+    submit: 'metrics-submit',
+    operation: 'project-metrics',
+  ),
+  '数字の値': _Form(
+    files: (files) => withMetrics(files, [
+      {'id': mt1, 'name': '刷った部数', 'unit': '部', 'direction': 'up'},
+    ]),
+    open: (t, c) async {
+      await openDirect(t, _project);
+      await tapShown(t, at('project-metric-record-$mt1'));
+    },
+    words: {'metric-value-value': '120.125', 'metric-value-note': '試し刷りを含む'},
+    submit: 'metric-value-submit',
+    operation: 'metric-value',
+  ),
+  '人の登録': _Form(
+    open: (t, c) async {
+      await openPage(t, 'recent');
+      await tapShown(t, at('person-add'));
+    },
+    words: {'person-name': '山田さん', 'person-aliases': '山田'},
+    submit: 'person-submit',
+    operation: 'person-definition',
+  ),
 };
 
-String _typed(WidgetTester t, String key) =>
-    t.widget<TextField>(at(key)).controller!.text;
+/// プロジェクトの「ほか」にある行[name]を押す。
+Future<void> _about(WidgetTester t, String name) async {
+  await openDirect(t, _project);
+  await openProjectMore(t);
+  await tapShown(t, at('project-$name'));
+}
+
+/// 欄[key]に入っている文。書く欄でなければ、その行の題（なければ空）。
+String _typed(WidgetTester t, String key) => !_shown(key)
+    ? ''
+    : switch (t.widget(at(key))) {
+        TextField(:final controller) => controller!.text,
+        _ =>
+          t
+              .widget<Text>(
+                find.descendant(of: at(key), matching: find.byType(Text)).first,
+              )
+              .data!,
+      };
 
 Map<String, String> _written(WidgetTester t, _Form form) => {
   for (final key in form.words.keys) key: _typed(t, key),
 };
 
 Future<void> _write(WidgetTester t, _Form form) async {
+  if (form.write case final write?) return write(t);
   for (final MapEntry(:key, :value) in form.words.entries) {
     await t.ensureVisible(at(key));
     await t.enterText(at(key), value);
@@ -172,7 +313,7 @@ void main() {
   for (final MapEntry(key: name, value: form) in _forms.entries) {
     group(name, () {
       testWidgets('送れなければ、訳を添えて同じ内容で開き直し、そのまま送れる。取り消すと、次に開いたときに戻る', (t) async {
-        final (c, access) = await startConfirm(t);
+        final (c, access) = await form.start(t);
         await form.open(t, c);
         expect(_note(t), isNull);
         await _write(t, form);
@@ -212,7 +353,7 @@ void main() {
       });
 
       testWidgets('×と「戻る」では、書いたことを消してよいかを聞く。「やめる」は、そのまま閉じる', (t) async {
-        final (c, access) = await startConfirm(t);
+        final (c, access) = await form.start(t);
         await form.open(t, c);
         // 書いていなければ、聞かずに閉じる。
         await t.binding.handlePopRoute();
@@ -252,7 +393,7 @@ void main() {
           expect(_note(t), isNull);
           expect(_written(t, form).values, everyElement(isEmpty));
           await _write(t, form);
-          await tapShown(t, find.text('やめる'));
+          await tapShown(t, find.text(form.cancel));
           expect(at('write-lose'), findsNothing);
           expect(at(form.submit), findsNothing);
         }
@@ -262,7 +403,7 @@ void main() {
       testWidgets('保存できたか確かめられないときは、確かめ終わるまで書く画面を開かず、残した文は、なかったと分かったら戻す', (
         t,
       ) async {
-        final (c, access) = await startConfirm(t);
+        final (c, access) = await form.start(t);
         await form.open(t, c);
         await _write(t, form);
         access.full = true;
@@ -292,7 +433,7 @@ void main() {
       });
 
       testWidgets('実は保存できていたと分かったら、残した文は出さない', (t) async {
-        final (c, access) = await startConfirm(t);
+        final (c, access) = await form.start(t);
         await form.open(t, c);
         await _write(t, form);
         access.unsure = true;
@@ -377,6 +518,144 @@ void main() {
       );
     });
 
+    testWidgets('定義は、書き直した欄だけを、いまの定義に重ねる', (t) async {
+      Map<String, String> define(
+        Map<String, String> files, {
+        required List<String> aliases,
+        String? outcome,
+      }) => {
+        ...files,
+        '10_projects/$confirmProject/project.md': [
+          '---\nid: $confirmProject\ntitle: 案内の冊子\nstatus: active',
+          'aliases: ${jsonEncode(aliases)}',
+          'keywords: ["印刷"]',
+          if (outcome != null) 'outcome: ${jsonEncode(outcome)}',
+          '---\n# 案内の冊子\n',
+        ].join('\n'),
+      };
+      final (c, access) = await startConfirm(
+        t,
+        files: define(confirmVault(), aliases: ['冊子', '案内']),
+      );
+      await _about(t, 'definition');
+      expect(_typed(t, 'definition-aliases'), '冊子\n案内');
+      await t.enterText(at('definition-aliases'), '案内\nパンフレット');
+      await t.pumpAndSettle();
+      access.files = define(
+        access.files,
+        aliases: ['冊子', '案内', '小冊子'],
+        outcome: '500部を配り終える',
+      );
+      await tapShown(t, at('definition-submit'));
+      await settleRows(t);
+      expect(access.requests, isEmpty);
+      expect(_note(t)?.text, startsWith('プロジェクト定義が変更されています。'));
+      // 消した「冊子」は消したまま、足した「パンフレット」は残し、別の端末で足した「小冊子」と、終わりの形も出す。
+      expect(_typed(t, 'definition-aliases'), '案内\n小冊子\nパンフレット');
+      expect(_typed(t, 'definition-outcome'), '500部を配り終える');
+      await tapShown(t, at('definition-submit'));
+      await settleRows(t);
+      final sent = access.sent.single.meta;
+      expect(sent['aliases'], ['案内', '小冊子', 'パンフレット']);
+      expect(sent.containsKey('outcome'), isFalse);
+      expect(c.unconfirmed, isEmpty);
+    });
+
+    testWidgets('人の名前と呼び名は、書き直した方だけを、いまの内容に重ねる', (t) async {
+      final (_, access) = await startConfirm(
+        t,
+        files: withPerson(confirmVault()),
+      );
+      await openDirect(t, 'person:tanaka');
+      await tapShown(t, at('person-edit'));
+      await t.enterText(at('person-aliases'), '田中\nTanaka');
+      await t.pumpAndSettle();
+      access.files = {
+        ...access.files,
+        ...personFiles(name: '田中花子さん', aliases: ['田中', '花子']),
+      };
+      await tapShown(t, at('person-submit'));
+      await settleRows(t);
+      expect(access.requests, isEmpty);
+      expect(_note(t)?.text, startsWith('人の定義が変更されています。'));
+      expect(_typed(t, 'person-name'), '田中花子さん');
+      expect(_typed(t, 'person-aliases'), '田中\n花子\nTanaka');
+      await tapShown(t, at('person-submit'));
+      await settleRows(t);
+      expect(access.sent.single.meta['aliases'], ['田中', '花子', 'Tanaka']);
+    });
+
+    testWidgets('節目と数字も、いまの並びに合わせて開き直す', (t) async {
+      String ms(int n) => ulidId('MS', n);
+      final (c, access) = await startConfirm(
+        t,
+        files: withMilestones(confirmVault(), [
+          {'id': ms(1), 'title': '下書き'},
+          {'id': ms(2), 'title': '校正'},
+        ]),
+      );
+      final milestones = _forms['節目']!, metrics = _forms['数字']!;
+      await milestones.open(t, c);
+      await _write(t, milestones);
+      expect(_typed(t, 'milestone-row-2'), '3. 下書きを読み合わせる');
+      // 1件目は名前が変わり、2件目は外れて、新しい1件が足された。
+      access.files = withMilestones(access.files, [
+        {'id': ms(1), 'title': '下書きを書き終える'},
+        {'id': ms(3), 'title': '印刷'},
+      ], n: 2);
+      await _send(t, milestones);
+      expect(access.requests, isEmpty);
+      expect(_note(t)?.text, startsWith('節目が別の端末などで変わっています。'));
+      await _send(t, milestones);
+      expect(
+        [
+          for (final m in access.sent.single.meta['milestones'] as List)
+            ((m as Map)['id'], m['title']),
+        ],
+        [(ms(1), '下書きを書き終える'), (null, '下書きを読み合わせる'), (ms(3), '印刷')],
+      );
+
+      access.requests.clear();
+      await openPage(t, 'home');
+      await metrics.open(t, c);
+      await _write(t, metrics);
+      await t.enterText(at('metric-target-0'), '500.125');
+      await t.pump();
+      access.files = withMetrics(access.files, [
+        {'id': mt1, 'name': '配った部数', 'direction': 'up'},
+      ]);
+      await _send(t, metrics);
+      expect(_note(t)?.text, startsWith('数字が別の端末などで変わっています。'));
+      // 打った目標値は、丸めずに戻す。
+      expect(_typed(t, 'metric-target-0'), '500.125');
+      await _send(t, metrics);
+      expect(
+        [
+          for (final m in access.sent.last.meta['metrics'] as List)
+            ((m as Map)['id'], m['name'], m['target']),
+        ],
+        [(null, '刷った部数', 500.125), (mt1, '配った部数', null)],
+      );
+    });
+
+    test('1行に1つの欄は、足した行と消した行だけを重ねる', () {
+      // 変わっていなければ、書いたとおり（並べ替えも）。
+      expect(rebaseLines(['A', 'B'], ['B', 'A', 'C'], ['A', 'B']), [
+        'B',
+        'A',
+        'C',
+      ]);
+      expect(rebaseLines(['A', 'B'], ['B', 'C'], ['A', 'B', 'D']), [
+        'B',
+        'D',
+        'C',
+      ]);
+      // 両方で足した行は1つ、ほかの端末で消えた行は消えたまま。
+      expect(rebaseLines(['A', 'B'], ['A', 'B', 'C'], ['C', 'A']), ['C', 'A']);
+      expect(rebaseValue('A', 'A', 'B'), 'B');
+      expect(rebaseValue('A', 'C', 'B'), 'C');
+    });
+
     test('懸念の並びの合わせ方', () {
       Concern at(String? id, String text, {String? sign}) =>
           Concern(id: id, text: text, weight: 'low', sign: sign);
@@ -427,10 +706,65 @@ void main() {
     expect(_note(t), isNull);
   });
 
+  testWidgets('外しただけの依頼は、取り消しても、次に開いたときに外した形で出さない', (t) async {
+    final (c, access) = await startConfirm(t);
+    final form = _forms['懸念']!;
+    await openDirect(t, _project);
+    await press(t, at('project-concerns-edit'));
+    final before = [for (var i = 0; i < 2; i++) _typed(t, 'concern-text-$i')];
+    await press(t, at('concern-remove-0'));
+    // 書いていないので、×では聞かずに閉じる。
+    await t.tap(at('dialog-close'));
+    await t.pumpAndSettle();
+    expect(at(form.submit), findsNothing);
+    await press(t, at('project-concerns-edit'));
+    await press(t, at('concern-remove-0'));
+    await _send(t, form);
+    expect(access.requests, hasLength(1));
+    await t.tap(
+      find.descendant(of: find.byType(SnackBar), matching: find.text('取り消す')),
+    );
+    await settleRows(t);
+    expect(access.requests, isEmpty);
+    await openPage(t, 'home');
+    await openDirect(t, _project);
+    await press(t, at('project-concerns-edit'));
+    expect(_note(t), isNull);
+    expect([for (var i = 0; i < 2; i++) _typed(t, 'concern-text-$i')], before);
+    expect(c.unconfirmed, isEmpty);
+  });
+
+  const secret = '合鍵は sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123';
+
+  for (final (name, note) in [
+    ('進み具合', 'progress-note'),
+    ('AIに任せる', 'delegation-note'),
+    ('数字の値', 'metric-value-note'),
+  ]) {
+    testWidgets('$nameのひとことも、秘密情報の知らせから「戻って直す」と、書いたまま開き直す', (t) async {
+      final form = _forms[name]!;
+      final (c, access) = await form.start(t);
+      await form.open(t, c);
+      await _write(t, form);
+      await t.enterText(at(note), secret);
+      await t.pump();
+      await tapShown(t, at(form.submit));
+      await t.tap(find.text('戻って直す'));
+      await t.pumpAndSettle();
+      expect(access.requests, isEmpty);
+      expect(_written(t, form), {...form.words, note: secret});
+      await tapShown(t, at(form.submit));
+      await t.tap(at('secret-redact'));
+      await settleRows(t);
+      final sent = jsonEncode(access.sent.single.meta);
+      expect(sent, contains('"合鍵は [伏せ字:APIキー]"'));
+      expect(sent, isNot(contains('sk-ant')));
+    });
+  }
+
   testWidgets('秘密情報らしい文は送る前に確かめ、「戻って直す」と、書いたまま開き直す', (t) async {
     final (c, access) = await startConfirm(t);
     final form = _forms['また読む日']!;
-    const secret = '合鍵は sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123';
     await form.open(t, c);
     await t.enterText(at('revisit-note'), secret);
     await t.pumpAndSettle();

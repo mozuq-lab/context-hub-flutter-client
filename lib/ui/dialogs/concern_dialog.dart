@@ -574,6 +574,17 @@ Future<void> editProjectConcerns(
       signMaxChars: limits.signMaxChars,
       prepMaxChars: limits.prepMaxChars,
     )),
+    hasWords: (edit) {
+      final before = edit.seen?.concerns ?? const <Concern>[];
+      return edit.next.any(
+        (c) => !before.any(
+          (b) =>
+              b.text == c.text &&
+              (c.sign ?? b.sign) == b.sign &&
+              (c.prep ?? b.prep) == b.prep,
+        ),
+      );
+    },
     send: (edit) =>
         c.requestProjectConcerns(project.id, edit.seen?.recordId, edit.next),
     saved: (_) => '懸念の依頼を保存しました。Mac miniで処理されると反映されます。',

@@ -4,13 +4,17 @@ import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../parts.dart';
 
-/// プロジェクトの数字の並びを編集する（足す・名前や目標を変える・並べ替え・外す）。結果は変更後の並び全体。
+/// 書き直した数字の並び[next]（新しく足した数字はIDなし）と、書いたときに見ていた並び[seen]。
+typedef MetricsEdit = ({List<Metric> seen, List<Metric> next});
+
+/// プロジェクトの数字の並びを編集する（足す・名前や目標を変える・並べ替え・外す）。結果は変更後の並び全体（[MetricsEdit]）。
 /// 外した数字の値の記録は残り、同じ数字を戻すことはできない（新しい数字になる）。
 class MetricsDialog extends StatefulWidget {
   const MetricsDialog({
     super.key,
     required this.projectTitle,
     required this.metrics,
+    this.initial,
     this.max = metricsMax,
     this.nameMaxChars = metricNameChars,
     this.unitMaxChars = metricUnitChars,
@@ -20,6 +24,9 @@ class MetricsDialog extends StatefulWidget {
 
   /// 今の並び（数字がなければ空）。
   final List<Metric> metrics;
+
+  /// 最初に入れておく、前に書いた並び（`sendWritten`）。nullなら今の並び。
+  final List<Metric>? initial;
   final int max, nameMaxChars, unitMaxChars;
   final num valueMax;
 
@@ -29,13 +36,17 @@ class MetricsDialog extends StatefulWidget {
 
 /// 編集中の1つの数字の欄。
 class _MetricRow {
-  _MetricRow(Metric? m)
+  /// [typed]なら、前に打った目標値を丸めずに入れる。
+  _MetricRow(Metric? m, {bool typed = false})
     : id = m?.id,
       up = m?.up ?? true,
       name = TextEditingController(text: m?.name ?? ''),
       unit = TextEditingController(text: m?.unit ?? ''),
       target = TextEditingController(
-        text: m?.target == null ? '' : metricNumber(m!.target!),
+        text: switch (m?.target) {
+          final target? => typed ? metricInput(target) : metricNumber(target),
+          _ => '',
+        },
       ),
       targetOn = TextEditingController(text: m?.targetOn ?? '');
   final String? id;
@@ -55,7 +66,8 @@ class _MetricRow {
 
 class _MetricsDialogState extends State<MetricsDialog> {
   late final rows = [
-    for (final m in widget.metrics) _MetricRow(m)..originalTarget = m.target,
+    for (final m in widget.initial ?? widget.metrics)
+      _MetricRow(m, typed: widget.initial != null)..originalTarget = m.target,
   ];
 
   @override
@@ -313,7 +325,10 @@ class _MetricsDialogState extends State<MetricsDialog> {
         FilledButton(
           key: const Key('metrics-submit'),
           onPressed: valid && changed
-              ? () => Navigator.pop(context, result)
+              ? () => Navigator.pop<MetricsEdit>(context, (
+                  seen: widget.metrics,
+                  next: result,
+                ))
               : null,
           child: const Text('依頼する'),
         ),

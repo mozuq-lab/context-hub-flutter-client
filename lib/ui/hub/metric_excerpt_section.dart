@@ -9,9 +9,7 @@ import '../look/buttons.dart';
 import '../look/ends_row.dart';
 import '../look/look.dart';
 import '../look/phrase_text.dart';
-import '../notice.dart';
-import '../save_checks.dart';
-import '../undo.dart' show unsavedNotice;
+import '../send_written.dart';
 import 'columns.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
@@ -180,79 +178,76 @@ extension HubMetricsExcerpts on HubViewState {
 
   /// 数字の並びを編集して依頼する。
   Future<void> editMetrics(HubProject project) async {
-    final list = repo.metricsOf(project.id);
     final limits = repo.intakeFeatures.metricLimits;
     if (limits == null) return;
-    final next = await showDialog<List<Metric>>(
-      context: context,
-      builder: (_) => MetricsDialog(
-        projectTitle: project.title,
-        metrics: list?.metrics ?? const [],
-        max: limits.max,
-        nameMaxChars: limits.nameMaxChars,
-        unitMaxChars: limits.unitMaxChars,
-        valueMax: limits.valueMax,
-      ),
+    // 開くたびに控える、いまの並び（書いている間に、別の端末などで変わっていたら、書いた内容をその並びに合わせる）。
+    ProjectMetrics? seen;
+    await sendWritten<MetricsEdit>(
+      context,
+      c,
+      name: 'metrics/${project.id}',
+      form: (written) {
+        seen = repo.metricsOf(project.id);
+        final now = seen?.metrics ?? const <Metric>[];
+        return MetricsDialog(
+          projectTitle: project.title,
+          metrics: now,
+          initial: written == null
+              ? null
+              : rebaseMetrics(written.seen, written.next, now),
+          max: limits.max,
+          nameMaxChars: limits.nameMaxChars,
+          unitMaxChars: limits.unitMaxChars,
+          valueMax: limits.valueMax,
+        );
+      },
+      hasWords: (list) => list.next.any((m) => !list.seen.contains(m)),
+      send: (list) =>
+          c.requestProjectMetrics(project.id, seen?.recordId, list.next),
+      saved: (_) => '数字の依頼を保存しました。Mac miniで処理されると反映されます。',
     );
-    if (next == null || !mounted) return;
-    try {
-      final result = await c.requestProjectMetrics(
-        project.id,
-        list?.recordId,
-        next,
-      );
-      told.say(
-        result.saved ? '数字の依頼を保存しました。Mac miniで処理されると反映されます。' : unsavedNotice,
-      );
-    } catch (e) {
-      tellFailure(e);
-    }
   }
 
   /// 数字に値を記録する（ひとことは保存の前に秘密情報らしい文字列を確かめる）。
   Future<void> recordMetricValue(HubProject project, MetricSummary s) async {
     final limits = repo.intakeFeatures.metricLimits;
     if (limits == null) return;
-    final input = await showDialog<MetricValueInput>(
-      context: context,
-      builder: (_) => MetricValueDialog(
-        summary: s,
+    await sendWritten<MetricValueInput>(
+      context,
+      c,
+      name: 'metric-value/${s.metric.id}',
+      form: (written) => MetricValueDialog(
+        summary:
+            repo
+                .metricSummariesOf(project.id, hubToday())
+                .where((now) => now.metric.id == s.metric.id)
+                .firstOrNull ??
+            s,
+        initial: written,
         noteMaxChars: limits.noteMaxChars,
         valueMax: limits.valueMax,
       ),
-    );
-    if (input == null || !mounted) return;
-    var note = input.note;
-    if (note != null) {
-      note = await checkSecretsBeforeSave(
+      check: (context, input) => checkWords(
         context,
-        note,
-        secrets: repo.secretPolicy,
-      );
-      if (note == null || !mounted) return;
-      if (!validMetricNote(note, limits.noteMaxChars)) {
-        notice(context, '伏せ字にすると${limits.noteMaxChars}文字を超えます。ひとことを短くしてください。');
-        return;
-      }
-    }
-    try {
-      final result = await c.requestMetricValue(
+        c,
+        input,
+        input.note,
+        put: (note) => (on: input.on, value: input.value, note: note),
+        fits: (note) => validMetricNote(note, limits.noteMaxChars),
+        over: '伏せ字にすると${limits.noteMaxChars}文字を超えます。ひとことを短くしてください。',
+      ),
+      hasWords: (input) => input.value != null,
+      send: (input) => c.requestMetricValue(
         project.id,
         s.metric.id!,
         input.on,
         input.value,
-        note: note,
-      );
-      told.say(
-        !result.saved
-            ? unsavedNotice
-            : input.value == null
-            ? '${input.on}の値を取り消す依頼を保存しました。Mac miniで処理されると反映されます。'
-            : '${s.metric.name}の値（${input.on}）の依頼を保存しました。Mac miniで処理されると反映されます。',
-      );
-    } catch (e) {
-      tellFailure(e);
-    }
+        note: input.note,
+      ),
+      saved: (input) => input.value == null
+          ? '${input.on}の値を取り消す依頼を保存しました。Mac miniで処理されると反映されます。'
+          : '${s.metric.name}の値（${input.on}）の依頼を保存しました。Mac miniで処理されると反映されます。',
+    );
   }
 
   /// 「抜き書き」の欄（新しい順）。押すと、もとの記録を開く（外すのも、開いた記録から）。抜き書きがなければ出さない。

@@ -2,22 +2,62 @@ import 'package:flutter/material.dart';
 
 import '../../core/keyword_hints.dart';
 import '../../core/models.dart';
+import '../../core/rebase.dart';
 import '../../storage/capture_service.dart';
 import '../parts.dart';
 import '../save_checks.dart';
 
-/// プロジェクトの名前・別名・キーワード（と望む結果）を編集する。別名とキーワードは1行に1つ。
+/// 書き直した定義[next]と、書いたときに見ていたプロジェクト[seen]。
+typedef DefinitionEdit = ({HubProject seen, ProjectDefinitionDraft next});
+
+/// [edit]に、もとの定義にはない、書いた文があるか（消しただけならfalse）。
+bool definitionWords(DefinitionEdit edit) {
+  final (:seen, :next) = edit;
+  return next.title != seen.title ||
+      (next.outcome?.isNotEmpty ?? false) ||
+      [
+        for (final (written, before) in [
+          (next.aliases, seen.aliases),
+          (next.keywords, seen.keywords),
+          (next.notDoing ?? const <String>[], seen.notDoing),
+        ])
+          written.any((line) => !before.contains(line)),
+      ].contains(true);
+}
+
+/// 書いた定義を、その後に別の端末などで変わった今の定義[now]に合わせる（書き直していない欄は、今の内容にする）。
+ProjectDefinitionDraft rebaseDefinition(DefinitionEdit edit, HubProject now) {
+  final (:seen, :next) = edit;
+  return ProjectDefinitionDraft(
+    title: rebaseValue(seen.title, next.title, now.title),
+    aliases: rebaseLines(seen.aliases, next.aliases, now.aliases),
+    keywords: rebaseLines(seen.keywords, next.keywords, now.keywords),
+    outcome: next.rawOutcome,
+    outcomeLimits: next.outcomeLimits,
+    notDoing: switch (next.notDoing) {
+      final lines? => rebaseLines(seen.notDoing, lines, now.notDoing),
+      _ => null,
+    },
+    notDoingLimits: next.notDoingLimits,
+  );
+}
+
+/// プロジェクトの名前・別名・キーワード（と望む結果）を編集する。別名とキーワードは1行に1つ。結果は[DefinitionEdit]。
 /// 望む結果の欄は、本体が対応しているとき（[outcomeLimits]があるとき）だけ出す。
 class ProjectDefinitionDialog extends StatefulWidget {
   const ProjectDefinitionDialog({
     super.key,
     required this.project,
+    this.initial,
     this.outcomeLimits,
     this.notDoingLimits,
     this.hints = const [],
     this.onDismiss,
   });
   final HubProject project;
+
+  /// 最初に入れておく、前に書いた内容（`sendWritten`）。nullなら今の定義。
+  final ProjectDefinitionDraft? initial;
   final ({int maxChars, int maxLines})? outcomeLimits;
 
   /// やらないことの上限。本体が対応しているときだけ渡し、そのときだけ欄を出す。
@@ -35,14 +75,21 @@ class ProjectDefinitionDialog extends StatefulWidget {
 }
 
 class _ProjectDefinitionDialogState extends State<ProjectDefinitionDialog> {
-  late final title = TextEditingController(text: widget.project.title),
-      aliases = TextEditingController(text: widget.project.aliases.join('\n')),
-      keywords = TextEditingController(
-        text: widget.project.keywords.join('\n'),
+  late final _written = widget.initial;
+  late final title = TextEditingController(
+        text: _written?.title ?? widget.project.title,
       ),
-      outcome = TextEditingController(text: widget.project.outcome ?? ''),
+      aliases = TextEditingController(
+        text: (_written?.aliases ?? widget.project.aliases).join('\n'),
+      ),
+      keywords = TextEditingController(
+        text: (_written?.keywords ?? widget.project.keywords).join('\n'),
+      ),
+      outcome = TextEditingController(
+        text: _written?.rawOutcome ?? widget.project.outcome ?? '',
+      ),
       notDoing = TextEditingController(
-        text: widget.project.notDoing.join('\n'),
+        text: (_written?.notDoing ?? widget.project.notDoing).join('\n'),
       );
 
   /// この画面で「候補にしない」を依頼した語（比べる形）と、依頼中の語。
@@ -197,7 +244,10 @@ class _ProjectDefinitionDialogState extends State<ProjectDefinitionDialog> {
           // 「候補にしない」の保存中は依頼できない（保存中の依頼は断られ、書き換えた欄が失われるため）。
           onPressed: problem != null || unchanged || _dismissing != null
               ? null
-              : () => Navigator.pop(context, next),
+              : () => Navigator.pop<DefinitionEdit>(context, (
+                  seen: widget.project,
+                  next: next,
+                )),
           child: const Text('変更を依頼'),
         ),
       ],

@@ -10,6 +10,7 @@ import '../look/milestone_track.dart';
 import '../look/phrase_text.dart';
 import '../look/tap.dart';
 import '../parts.dart';
+import '../send_written.dart';
 import '../undo.dart';
 import 'hub_view.dart';
 import 'item_action_list.dart';
@@ -195,41 +196,41 @@ extension HubMilestones on HubViewState {
 
   /// 節目の並びを編集して依頼する。
   Future<void> editMilestones(HubProject project) async {
-    final list = repo.milestonesOf(project.id);
     final limits = repo.intakeFeatures.milestoneLimits;
     if (limits == null) return;
-    final assigned = <String, int>{};
-    for (final i in project.nowItems) {
-      final id = i.milestoneId;
-      if (id != null && !i.resolved && i.exclusionReason == null) {
-        assigned[id] = (assigned[id] ?? 0) + 1;
-      }
-    }
-    final next = await showDialog<List<Milestone>>(
-      context: context,
-      builder: (_) => MilestonesDialog(
-        projectTitle: project.title,
-        milestones: list?.milestones ?? const [],
-        max: limits.max,
-        titleMaxChars: limits.titleMaxChars,
-        noteMaxChars: limits.noteMaxChars,
-        assigned: assigned,
-      ),
+    // 開くたびに控える、いまの並び（書いている間に、別の端末などで変わっていたら、書いた内容をその並びに合わせる）。
+    ProjectMilestones? seen;
+    await sendWritten<MilestonesEdit>(
+      context,
+      c,
+      name: 'milestones/${project.id}',
+      form: (written) {
+        seen = repo.milestonesOf(project.id);
+        final now = seen?.milestones ?? const <Milestone>[],
+            assigned = <String, int>{};
+        for (final i in (repo.projects[project.id] ?? project).nowItems) {
+          final id = i.milestoneId;
+          if (id != null && !i.resolved && i.exclusionReason == null) {
+            assigned[id] = (assigned[id] ?? 0) + 1;
+          }
+        }
+        return MilestonesDialog(
+          projectTitle: project.title,
+          milestones: now,
+          initial: written == null
+              ? null
+              : rebaseMilestones(written.seen, written.next, now),
+          max: limits.max,
+          titleMaxChars: limits.titleMaxChars,
+          noteMaxChars: limits.noteMaxChars,
+          assigned: assigned,
+        );
+      },
+      hasWords: (list) => milestoneWords(list.seen, list.next),
+      send: (list) =>
+          c.requestProjectMilestones(project.id, seen?.recordId, list.next),
+      saved: (_) => '節目の依頼を保存しました。Mac miniで処理されると反映されます。',
     );
-    if (next == null || !mounted) return;
-    try {
-      final result = await c.requestProjectMilestones(
-        project.id,
-        list?.recordId,
-        next,
-      );
-      told.show(
-        (at) =>
-            requestNotice(at, c, result, '節目の依頼を保存しました。Mac miniで処理されると反映されます。'),
-      );
-    } catch (e) {
-      tellFailure(e);
-    }
   }
 
   /// 項目を入れる節目を選んで依頼する。越えた節目と今入れている節目は選べない。

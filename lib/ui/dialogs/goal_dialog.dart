@@ -504,6 +504,9 @@ Future<void> editGoal(
         problem: null,
       );
     },
+    hasWords: (goal) =>
+        goal.title != now?.title ||
+        (goal.doneWhen ?? now?.doneWhen) != now?.doneWhen,
     send: (goal) {
       final list = seen?.goals ?? const <Goal>[];
       return c.requestGoals(
