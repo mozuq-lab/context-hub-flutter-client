@@ -16,6 +16,7 @@ import 'hub_view.dart';
 import 'next_pane.dart';
 import 'next_row.dart';
 import 'project_pane.dart';
+import 'record_pane.dart';
 
 /// プロジェクトの画面の「数字」（本人が追っている数字の今の値・推移・見込み）と「抜き書き」。
 extension HubMetricsExcerpts on HubViewState {
@@ -250,7 +251,7 @@ extension HubMetricsExcerpts on HubViewState {
     );
   }
 
-  /// 「抜き書き」の欄（新しい順）。押すと、もとの記録を開く（外すのも、開いた記録から）。抜き書きがなければ出さない。
+  /// 「抜き書き」の欄（新しい順）。押すと、もとの記録を欄に出す（外すのも、そこから）。抜き書きがなければ出さない。
   Widget? excerptsPart(HubProject project) {
     if (project.merged) return null;
     final entries = repo.excerptEntries(projectId: project.id).entries;
@@ -264,7 +265,7 @@ extension HubMetricsExcerpts on HubViewState {
         return asideLine(
           key: Key('project-excerpt-${e.excerpt.id}'),
           label: '抜き書き: $quote',
-          onTap: () => openRecordFrom(context, e.record),
+          onTap: () => openMemo(e.record),
           text: quote,
           style: own ? look.ownStyle(look.row) : look.bodyStyle,
           note: [

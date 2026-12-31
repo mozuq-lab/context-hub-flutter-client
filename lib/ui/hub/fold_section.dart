@@ -28,7 +28,7 @@ extension HubFolds on HubViewState {
 
   /// まとめた行の一覧。違うものは「分ける」で元の欄へ戻す（本体が対応していれば）。
   Future<void> showFolds(String scope, List<FoldedRow> folds) async {
-    final unfold = repo.intakeFeatures.unfold;
+    final unfold = repo.intakeFeatures.unfold, look = HubLook.of(context);
     final chosen = await showDialog<FoldedRow>(
       context: context,
       builder: (dialogContext) => HubAlertDialog(
@@ -49,7 +49,7 @@ extension HubFolds on HubViewState {
               children: [
                 Text(
                   'ほぼ同じ内容の行を、この行へまとめています。完了・期日などは、この行に付けてください。違うものは「分ける」で元の欄へ戻せます（戻した行は、以後まとめません）。',
-                  style: noteStyle(dialogContext),
+                  style: look.noteStyle,
                 ),
                 const SizedBox(height: 8),
                 for (final f in folds)
@@ -59,19 +59,19 @@ extension HubFolds on HubViewState {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        SelectableText(f.text),
+                        SelectableText(f.text, style: look.rowStyle),
                         Text(
                           '${f.ai ? 'AIが同じことと判定' : '同じ文面'}${f.section == 'proposal' ? '・やることの候補' : f.section == 'open' ? '・まだ決めていないこと' : ''}',
-                          style: Theme.of(dialogContext).textTheme.bodySmall,
+                          style: look.noteStyle,
                         ),
                         if (repo.unfoldRequestIdFor(scope, f.key) != null)
-                          Text('分ける依頼をしました（反映待ち）', style: noteStyle(dialogContext))
+                          Text('分ける依頼をしました（反映待ち）', style: look.noteStyle)
                         else if (unfold)
-                          TextButton.icon(
+                          HubLink(
+                            '分ける',
                             key: Key('unfold-${f.key.substring(0, 12)}'),
+                            semanticLabel: '分ける: ${f.text}',
                             onPressed: () => Navigator.pop(dialogContext, f),
-                            icon: const Icon(Icons.call_split, size: 15),
-                            label: const Text('分ける'),
                           ),
                       ],
                     ),
@@ -87,19 +87,10 @@ extension HubFolds on HubViewState {
   }
 
   /// まとめた行（方針の候補は候補ID）を分けて、元の欄へ戻す依頼を送る。
-  Future<void> unfoldRow(String scope, String key, String text) async {
-    try {
-      final result = await c.requestUnfold(scope, key);
-      told.show(
-        (at) => requestNotice(
-          at,
-          c,
-          result,
-          '「$text」を分ける依頼を保存しました。Mac miniで処理されると元の欄へ戻ります。',
-        ),
-      );
-    } catch (e) {
-      tellFailure(e);
-    }
-  }
+  Future<void> unfoldRow(String scope, String key, String text) => sendRequest(
+    context,
+    c,
+    () => c.requestUnfold(scope, key),
+    '「$text」を分ける依頼を保存しました。Mac miniで処理されると元の欄へ戻ります。',
+  );
 }

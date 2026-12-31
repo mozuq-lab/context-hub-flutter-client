@@ -21,8 +21,9 @@ import 'package:context_hub_client/ui/hub/hub_view.dart' show HubView;
 import 'package:context_hub_client/ui/hub/next_row.dart' show nextDate;
 import 'package:context_hub_client/ui/look/buttons.dart' show HubSegments;
 import 'package:context_hub_client/ui/look/select.dart' show HubSelect;
+import 'package:context_hub_client/ui/undo.dart' show wordsKept;
 import 'package:context_hub_client/ui/write_parts.dart' show WriteNote;
-import 'next_access.dart' show noticeText;
+import 'next_access.dart' show SeedAccess, noticeText;
 import 'shortcuts_test.dart' show press;
 import 'unassigned_proposals_test.dart' show inboxFiles, sample;
 import 'widget_test.dart' show MemoryUIAccess;
@@ -511,6 +512,33 @@ void main() {
     await t.testTextInput.receiveAction(TextInputAction.done);
     await t.pumpAndSettle();
     expect(requestsOf(a), hasLength(1));
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('直して「やることにする」を取り消すと、次に開いたときに直した文が戻る', (t) async {
+    final a = SeedAccess(inboxFiles()), c = await sample(t, a, a.files);
+    await openPage(t, 'next');
+    final repo = c.repository!,
+        memo = repo.unassignedMemos.firstWhere((m) => m.suggestions.isNotEmpty),
+        row = repo.unassignedRow(memo.inputId, memo.suggestions.first)!;
+    Future<void> open() async {
+      await openNextRow(t, row.key.substring(0, 12));
+      await tapShown(t, find.byKey(const Key('pane-take-edit')));
+    }
+
+    await open();
+    expect(typed(t, 'action-text'), row.text);
+    await t.enterText(find.byKey(const Key('action-text')), '自分で直した文');
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('action-submit')));
+    await t.pumpAndSettle();
+    expect(requestsOf(a), hasLength(1));
+    await t.tap(find.widgetWithText(SnackBarAction, '取り消す'));
+    await t.pumpAndSettle();
+    expect(requestsOf(a), isEmpty);
+    expect(noticeText(t), contains(wordsKept));
+    await open();
+    expect(typed(t, 'action-text'), '自分で直した文');
     expect(t.takeException(), isNull);
   });
 

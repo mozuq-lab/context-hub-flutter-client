@@ -21,6 +21,7 @@ import 'milestones_revisits_test.dart' show ulidId;
 import 'nav_helpers.dart';
 import 'next_access.dart';
 import 'next_vault.dart';
+import 'package:context_hub_client/ui/look/select.dart';
 import 'record_vault.dart';
 
 /// 「いつかやる」の画面。種類ごとの一覧と、行を押したところ（右の欄か、下から出る面）に出る、中身と見直す操作。
@@ -397,6 +398,11 @@ void main() {
       ('someday-review', 'idea', ulidId('IDEA', 1), 'start'),
     );
     expect(at('action-dialog'), findsOne);
+    // どのプロジェクトのことかは決まっていないので、未定から選ぶ。
+    expect(
+      t.widget<HubSelect<String>>(at('action-project')).value,
+      unassignedScope,
+    );
   });
 
   testWidgets('しまったアイデアと、開いたアイデアの記録へ移れて、「戻る」で同じ中身に戻る', (t) async {

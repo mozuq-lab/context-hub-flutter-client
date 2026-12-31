@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart';
@@ -7,6 +9,7 @@ import 'package:context_hub_client/ui/look/buttons.dart';
 import 'package:context_hub_client/ui/look/milestone_track.dart';
 import 'package:context_hub_client/ui/look/row.dart';
 import 'package:context_hub_client/ui/look/selectable_phrase.dart';
+import 'package:context_hub_client/ui/record_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,6 +24,7 @@ import 'milestones_revisits_test.dart'
 import 'nav_helpers.dart';
 import 'next_access.dart' show press;
 import 'project_current_test.dart' show withCurrent;
+import 'record_vault.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show projectId;
 
@@ -230,6 +234,56 @@ void main() {
       await openProjectMore(t);
       expect(find.textContaining('試作'), findsOneWidget);
     });
+  });
+
+  testWidgets('抜き書きと、[[ ]]で指しているメモは、押すともとのメモが右の欄（狭い画面では下から出る面）に出る', (t) async {
+    final files = withMemoList(fixtureFiles(), const [
+      Memo(1, 'サンプルのことを書いたメモ', at: '2026-11-10T03:00:00Z'),
+      Memo(2, 'サンプルのことを書き直したメモ', at: '2026-11-11T03:00:00Z', edits: 1),
+    ]);
+    final linked = {
+      ...withExcerpt(files, n: 1),
+      '90_system/record-links.json': jsonEncode({
+        'schema_version': 1,
+        'links': [
+          {
+            'from': ulidId('IN', 1),
+            'kind': 'project',
+            'id': projectId,
+            'text': 'サンプル',
+          },
+        ],
+        'links_total': 1,
+        'unresolved': <Object?>[],
+        'unresolved_total': 0,
+      }),
+    };
+    for (final size in const [Size(1280, 3000), Size(390, 6000)]) {
+      final (c, _) = await _open(t, linked, size: size);
+      final wide = size.width > 820;
+      for (final (row, body) in [
+        ('project-excerpt-${ulidId('EXC', 1)}', 'サンプルで原文保存を確認した。'),
+        ('backlink-project-${ulidId('IN', 1)}', 'サンプルのことを書き直したメモ'),
+      ]) {
+        await tapShown(t, at(row));
+        final box = at(wide ? 'next-pane' : 'next-sheet');
+        expect(
+          find.descendant(of: box, matching: at('record-body')),
+          findsOneWidget,
+          reason: '$size $row',
+        );
+        expect(
+          find.descendant(of: box, matching: find.textContaining(body)),
+          findsWidgets,
+          reason: '$size $row',
+        );
+        expect(find.byType(RecordView), findsNothing);
+        await press(t, at('pane-close'));
+        expect(at('record-body'), findsNothing);
+      }
+      c.openPage('home');
+      await t.pumpAndSettle();
+    }
   });
 
   group('決めたこと', () {

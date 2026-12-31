@@ -65,9 +65,10 @@ extension HubRecordPane on HubViewState {
     return e.kind == RecordKind.close ? _closeDetail(e, close: close) : null;
   }
 
-  /// メモ（[root]は、書き直す前の元の記録）の中身と操作を、右の欄（狭い画面では、下から出る面）に出す。「記録」のほかの画面からも
-  /// 開ける。
-  void openMemo(HubRecord root) {
+  /// メモ・AIの作業の記録（[record]は、書き直した後の記録でもよい）の中身と操作を、右の欄（狭い画面では、下から出る面）に出す。
+  /// 「記録」のほかの画面からも開ける。
+  void openMemo(HubRecord record) {
+    final root = repo.correctionChainOf(record.id)?.first ?? record;
     if (!root.pending) c.rememberRecent('record', root.id, root.title);
     openPane(RecordEntry.idOf(root), wide: wideWindow);
   }

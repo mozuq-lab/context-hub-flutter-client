@@ -15,12 +15,12 @@ import '../review_view.dart' show policyUseNote;
 import 'columns.dart';
 import 'confirm_policies.dart';
 import 'flow_section.dart';
-import 'hub_common.dart';
 import 'hub_view.dart';
 import 'metric_excerpt_section.dart';
 import 'next_page.dart';
 import 'next_pane.dart';
 import 'next_row.dart';
+import 'record_pane.dart';
 import 'session.dart';
 import 'shelf_page.dart';
 import 'today_page.dart';
@@ -383,7 +383,7 @@ extension HubProjectPane on HubViewState {
           text: shown.title,
           style: look.ownStyle(look.row),
           note: at == null ? '' : nextWritten(hubToday(at), today),
-          onTap: () => open(shown.id),
+          onTap: () => openMemo(source),
         );
       }),
     );

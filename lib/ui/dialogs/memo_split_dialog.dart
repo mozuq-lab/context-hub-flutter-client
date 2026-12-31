@@ -6,11 +6,9 @@ import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
 import '../../core/secrets.dart' show SecretPolicy;
-import '../../storage/capture_service.dart' show CaptureResult;
-import '../notice.dart';
 import '../parts.dart';
 import '../save_checks.dart' show NoticeBox;
-import '../undo.dart' show unsavedNotice;
+import '../undo.dart' show sendRequest;
 
 /// 本文をまとまりで並べ、話ごとの行き先を選ぶ。結果は分ける話（本文に出てくる順。「分けない」話は含まない）。
 ///
@@ -297,8 +295,9 @@ Future<void> splitMemo(
     ),
   );
   if (parts == null || !context.mounted) return;
-  await sendMemoSplit(
+  await sendRequest(
     context,
+    c,
     () =>
         c.requestMemoSplit(root.sourceId, latest.sourceId, latest.body, parts),
     'メモを${parts.length}つに分ける依頼を保存しました。Mac miniで処理されると、分けたメモが並びます。',
@@ -335,8 +334,9 @@ Future<void> undoMemoSplit(
     ),
   );
   if (ok != true || !context.mounted) return;
-  await sendMemoSplit(
+  await sendRequest(
     context,
+    c,
     () => c.requestMemoSplitUndo(inputId),
     '分けるのをやめる依頼を保存しました。Mac miniで処理されると元のメモに戻ります。',
   );
@@ -347,22 +347,9 @@ Future<void> keepMixedMemo(
   BuildContext context,
   HubController c,
   String inputId,
-) => sendMemoSplit(
+) => sendRequest(
   context,
+  c,
   () => c.requestMemoKeep(inputId),
   '「このままでいい」を保存しました。',
 );
-
-Future<void> sendMemoSplit(
-  BuildContext context,
-  Future<CaptureResult> Function() send,
-  String done,
-) async {
-  final to = NoticeTarget(context);
-  try {
-    final result = await send();
-    to.say(result.saved ? done : unsavedNotice);
-  } catch (e) {
-    to.failure(e);
-  }
-}

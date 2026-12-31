@@ -31,19 +31,13 @@ extension HubProjectActions on HubViewState {
     )) {
       return;
     }
-    try {
-      final result = await c.requestConflictResolve(
-        project.id,
-        conflict.nowHash,
-      );
-      told.say(
-        result.saved
-            ? 'AIの版に戻す依頼を保存しました。Mac miniで処理されると反映されます。'
-            : unsavedNotice,
-      );
-    } catch (e) {
-      tellFailure(e);
-    }
+    if (!mounted) return;
+    await sendRequest(
+      context,
+      c,
+      () => c.requestConflictResolve(project.id, conflict.nowHash),
+      'AIの版に戻す依頼を保存しました。Mac miniで処理されると反映されます。',
+    );
   }
 
   /// プロジェクトの状態を変える。[initial]を渡すと、その状態にすることだけを聞く（渡さなければ、画面で選ぶ）。
@@ -281,20 +275,13 @@ extension HubProjectActions on HubViewState {
   }
 
   /// キーワードの候補の語を「候補にしない」依頼。保存できたらtrue。
-  Future<bool> dismissKeywordHint(HubProject project, String term) async {
-    try {
-      final result = await c.requestKeywordHintDismiss(project.id, term);
-      told.say(
-        result.saved
-            ? '「$term」を候補にしないよう依頼しました。Mac miniで処理されると、どの端末でも出なくなります。'
-            : unsavedNotice,
+  Future<bool> dismissKeywordHint(HubProject project, String term) =>
+      sendRequest(
+        context,
+        c,
+        () => c.requestKeywordHintDismiss(project.id, term),
+        '「$term」を候補にしないよう依頼しました。Mac miniで処理されると、どの端末でも出なくなります。',
       );
-      return result.saved;
-    } catch (e) {
-      tellFailure(e);
-      return false;
-    }
-  }
 
   /// ほかのプロジェクトへの統合を依頼する。統合先は本人が選び、両方の定義hashに結び付ける。
   Future<void> mergeProject(HubProject project) async {
@@ -312,19 +299,12 @@ extension HubProjectActions on HubViewState {
     );
     final intoHash = into?.definitionHash;
     if (into == null || intoHash == null || !mounted) return;
-    try {
-      final result = await c.requestProjectMerge(
-        project.id,
-        hash,
-        into.id,
-        intoHash,
-      );
-      told.say(
-        result.saved ? '統合を依頼しました。Mac miniで処理されると反映されます。' : unsavedNotice,
-      );
-    } catch (e) {
-      tellFailure(e);
-    }
+    await sendRequest(
+      context,
+      c,
+      () => c.requestProjectMerge(project.id, hash, into.id, intoHash),
+      '統合を依頼しました。Mac miniで処理されると反映されます。',
+    );
   }
 
   /// 統合の取り消しを依頼する。統合元は統合前の状態に戻る。
@@ -342,20 +322,18 @@ extension HubProjectActions on HubViewState {
         !mounted) {
       return;
     }
-    try {
-      final result = await c.requestProjectMerge(
+    await sendRequest(
+      context,
+      c,
+      () => c.requestProjectMerge(
         project.id,
         hash,
         into.id,
         intoHash,
         unmerge: true,
-      );
-      told.say(
-        result.saved ? '統合の取り消しを依頼しました。Mac miniで処理されると反映されます。' : unsavedNotice,
-      );
-    } catch (e) {
-      tellFailure(e);
-    }
+      ),
+      '統合の取り消しを依頼しました。Mac miniで処理されると反映されます。',
+    );
   }
 
   /// プロジェクトの領域を選んで依頼する。語彙の一覧もここから変えられる。
@@ -371,16 +349,12 @@ extension HubProjectActions on HubViewState {
       ),
     );
     if (choice == null || !mounted) return;
-    try {
-      final result = await c.requestProjectArea(project.id, hash, choice.area);
-      told.say(
-        result.saved
-            ? '領域を依頼しました。Mac miniで処理されるとプロジェクト一覧に反映されます。'
-            : unsavedNotice,
-      );
-    } catch (e) {
-      tellFailure(e);
-    }
+    await sendRequest(
+      context,
+      c,
+      () => c.requestProjectArea(project.id, hash, choice.area),
+      '領域を依頼しました。Mac miniで処理されるとプロジェクト一覧に反映されます。',
+    );
   }
 
   /// 領域の一覧（語彙と並び）を編集して、Vaultの好みとして依頼する。依頼したらtrue。
@@ -393,18 +367,12 @@ extension HubProjectActions on HubViewState {
       ),
     );
     if (next == null || !mounted) return false;
-    try {
-      final result = await c.requestAreaVocabulary(next);
-      told.say(
-        result.saved
-            ? '領域の一覧を依頼しました。Mac miniで処理されると、ほかの端末にも同じ一覧と並びが出ます。'
-            : unsavedNotice,
-      );
-      return result.saved;
-    } catch (e) {
-      tellFailure(e);
-      return false;
-    }
+    return sendRequest(
+      context,
+      c,
+      () => c.requestAreaVocabulary(next),
+      '領域の一覧を依頼しました。Mac miniで処理されると、ほかの端末にも同じ一覧と並びが出ます。',
+    );
   }
 
   /// 本体が生成するプロジェクトの経緯（HISTORY.md）を開く。
@@ -447,14 +415,11 @@ extension HubProjectActions on HubViewState {
             !mounted)) {
       return;
     }
-    try {
-      final result = await c.requestGitDraftDismiss(draft.id, draft.hash);
-      told.show(
-        (at) =>
-            requestNotice(at, c, result, '下書きを片付けました。このコミットは、次からの下書きに入りません。'),
-      );
-    } catch (e) {
-      tellFailure(e);
-    }
+    await sendRequest(
+      context,
+      c,
+      () => c.requestGitDraftDismiss(draft.id, draft.hash),
+      '下書きを片付けました。このコミットは、次からの下書きに入りません。',
+    );
   }
 }
