@@ -104,7 +104,9 @@ void main() {
     expect(find.textContaining(r.sourceId), findsNothing);
     await tap(tester, 'record-info');
     expect(
-      tester.widget<SelectableText>(find.byKey(const Key('record-source'))).data,
+      tester
+          .widget<SelectableText>(find.byKey(const Key('record-source')))
+          .data,
       allOf(contains(r.sourceId), contains(r.path)),
     );
     await tap(tester, 'record-more');

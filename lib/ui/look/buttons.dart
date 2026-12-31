@@ -135,6 +135,7 @@ class HubSection extends StatelessWidget {
       constraints: BoxConstraints(minHeight: look.touch ? 32 : 28),
       child: Align(
         alignment: AlignmentDirectional.centerStart,
+        widthFactor: trailing == null ? null : 1,
         heightFactor: 1,
         child: onPressed == null
             ? Semantics(header: true, child: text)
@@ -154,14 +155,17 @@ class HubSection extends StatelessWidget {
               ),
       ),
     );
+    // 右端のものは、見出しと1行に並ばなければ、下の行へ送る。
     return trailing == null
         ? head
-        : Row(
-            children: [
-              Expanded(child: head),
-              const SizedBox(width: 12),
-              trailing!,
-            ],
+        : SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              children: [head, trailing!],
+            ),
           );
   }
 }

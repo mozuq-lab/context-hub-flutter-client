@@ -846,10 +846,7 @@ void main() {
       tester,
     ) async {
       final (access, c) = await open(tester, width: width);
-      expect(
-        tester.widget<HubPick>(row('画面から書いたメモ')).label,
-        contains('反映待ち'),
-      );
+      expect(tester.widget<HubPick>(row('画面から書いたメモ')).label, contains('反映待ち'));
 
       await openRecordRow(tester, '画面から書いたメモ');
       expect(find.byKey(const Key('record-pending')), findsOneWidget);
@@ -869,10 +866,7 @@ void main() {
       // 依頼が替わっても、同じメモを開いたままにし、一覧の行の印も付けたままにする。
       expect(shownBody(tester), '画面で直したメモ');
       expect(row('画面から書いたメモ'), findsNothing);
-      expect(
-        tester.widget<HubPick>(row('画面で直したメモ')).selected,
-        isTrue,
-      );
+      expect(tester.widget<HubPick>(row('画面で直したメモ')).selected, isTrue);
 
       await tapShown(
         tester,

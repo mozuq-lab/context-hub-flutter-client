@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../app/controller.dart';
 import '../../core/models.dart';
@@ -39,7 +41,7 @@ final _tagging = RegExp(r'(?:^|\s)([#＃][^\s#＃]*)$');
 
 /// 「記録」の、探すところ。検索欄と、欄に止まっている間に出す手がかり（最近開いたもの・タグ）、種類の札、絞り込み。
 extension HubRecordFind on HubViewState {
-  static const _more = 'find-more', _recents = 'recents';
+  static const _more = 'find-more', _recents = 'recents', _hintsPart = 'hints';
 
   /// 検索欄から、付けた条件の札まで。1つにまとめて、欄に止まっている間だけ出すものを、この中で開け閉めする。
   Widget findArea(ColumnFrame frame) {
@@ -48,29 +50,74 @@ extension HubRecordFind on HubViewState {
         below = _suggestions(),
         narrowing = nextOpened.contains(_more) ? _narrowing(frame) : null,
         applied = _applied();
-    Widget inset(Widget child, {double top = 0}) =>
-        Padding(padding: EdgeInsets.fromLTRB(side, top, side, 0), child: child);
+    // Tabでは[turn]の順に回る。間のものが出たり消えたりしても、ほかは作り直さない（止まっているところや、開いた一覧を失わない）。
+    Widget part(
+      String name,
+      double turn,
+      Widget child, {
+      double top = 0,
+      bool inset = true,
+    }) => FocusTurns.turn(
+      key: ValueKey('find-$name'),
+      turn,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          inset ? side : 0,
+          top,
+          inset ? side : 0,
+          0,
+        ),
+        child: child,
+      ),
+    );
     return FullWidth(
       key: const ValueKey('part-find'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          inset(_findBox()),
-          SizedBox(height: look.touch ? 10 : 12),
-          _tabs(frame),
-          if (applied != null) inset(applied, top: look.touch ? 4 : 8),
-          if (below != null)
-            inset(
-              Focus(
-                canRequestFocus: false,
-                skipTraversal: true,
-                onFocusChange: (inside) => refresh(() => findingBelow = inside),
-                child: TextFieldTapRegion(child: below),
-              ),
-              top: 14,
+      child: FocusTurns(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            part('box', 0, _findBox()),
+            part(
+              'tabs',
+              2,
+              _tabs(frame),
+              top: look.touch ? 10 : 12,
+              inset: false,
             ),
-          if (narrowing != null) inset(narrowing, top: 16),
-        ],
+            if (applied != null)
+              part('applied', 3, applied, top: look.touch ? 4 : 8),
+            if (below != null) part('below', 1, _hints(below), top: 14),
+            if (narrowing != null) part('narrowing', 4, narrowing, top: 16),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 欄の手がかり。中へ移っている間は、出したままにする。
+  Widget _hints(Widget child) {
+    final part = nextLine(_hintsPart);
+    return Focus(
+      focusNode: part,
+      canRequestFocus: false,
+      skipTraversal: true,
+      onFocusChange: (inside) => refresh(() => findingBelow = inside),
+      child: CallbackShortcuts(
+        bindings: {
+          // いちばん上の行からは、見た目のすぐ上の札ではなく、来た欄へ戻る。
+          const SingleActivator(LogicalKeyboardKey.arrowUp): () {
+            final at = FocusManager.instance.primaryFocus!,
+                top = part.traversalDescendants
+                    .map((stop) => stop.rect.top)
+                    .reduce(math.min);
+            if (at.rect.top > top + 8) {
+              at.focusInDirection(TraversalDirection.up);
+            } else {
+              widget.searchFocus?.requestFocus();
+            }
+          },
+        },
+        child: TextFieldTapRegion(child: child),
       ),
     );
   }
@@ -84,6 +131,8 @@ extension HubRecordFind on HubViewState {
       onFocusChange: (inside) => refresh(() => findingField = inside),
       child: ArrowsLeaveField(
         controller: queryController,
+        // 手がかりは札の下にあるが、札へ移ると消えるので、先に手がかりへ移る。
+        onDown: () => stopInside(nextLine(_hintsPart)),
         child: TextField(
           key: const Key('search-query'),
           controller: queryController,

@@ -359,7 +359,8 @@ extension HubRecordRows on HubViewState {
     ];
   }
 
-  /// 行の下に並べる短い語（種類・プロジェクト・時刻・状態）と、朱で出すか。
+  /// 行の下に並べる短い語（種類・プロジェクト・時刻・状態）と、朱で出すか。いま札で選んでいる種類と、絞っているプロジェクトは、見出しで
+  /// 分かるので、行ではくり返さない。
   List<(String, bool)> _facts(RecordHit hit, RecordListing view) {
     final e = hit.entry,
         m = e.memo,
@@ -367,7 +368,8 @@ extension HubRecordRows on HubViewState {
         written = e.writtenOn,
         file = m?.root.attachment;
     return [
-      if (recordKindName(e) case final kind?) (kind, false),
+      if (recordKindName(e) case final kind? when kind != view.tab.label)
+        (kind, false),
       if (e.reference && view.tab != RecordTab.reference) ('資料', false),
       for (final id in e.places)
         if (id != view.project && repo.projects[id] != null)

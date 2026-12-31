@@ -255,15 +255,8 @@ class StopsInView extends StatelessWidget {
       FocusTraversalGroup(policy: _policy, child: child);
 }
 
-class _ColumnPolicy extends ReadingOrderTraversalPolicy {
-  _ColumnPolicy() : super(requestFocusCallback: StopsInView.stop);
-
-  /// 読む順に並べる。
-  Iterable<FocusNode> inOrder(Iterable<FocusNode> nodes) {
-    final stops = nodes.toList();
-    return stops.isEmpty ? stops : sortDescendants(stops, stops.first);
-  }
-
+/// 矢印では、列（[FocusColumn]）の中を動く。
+mixin _InColumn on FocusTraversalPolicy {
   @override
   bool inDirection(FocusNode currentNode, TraversalDirection direction) =>
       currentNode.context?.findAncestorStateOfType<FocusColumnState>()?._step(
@@ -272,6 +265,37 @@ class _ColumnPolicy extends ReadingOrderTraversalPolicy {
         requestFocusCallback,
       ) ??
       super.inDirection(currentNode, direction);
+}
+
+class _ColumnPolicy extends ReadingOrderTraversalPolicy with _InColumn {
+  _ColumnPolicy() : super(requestFocusCallback: StopsInView.stop);
+
+  /// 読む順に並べる。
+  Iterable<FocusNode> inOrder(Iterable<FocusNode> nodes) {
+    final stops = nodes.toList();
+    return stops.isEmpty ? stops : sortDescendants(stops, stops.first);
+  }
+}
+
+class _TurnPolicy extends OrderedTraversalPolicy with _InColumn {
+  _TurnPolicy()
+    : super(secondary: _ColumnPolicy(), requestFocusCallback: StopsInView.stop);
+}
+
+/// 中を、見た目の上下ではなく、[FocusTurns.turn]で付けた順に、Tabで回る。欄に止まっている間だけ出る手がかりを、間にある札より先に
+/// 回るときなどに使う（札へ移ると手がかりが消えるので、見た目の順では、キーボードから届かない）。
+class FocusTurns extends StatelessWidget {
+  const FocusTurns({super.key, required this.child});
+  final Widget child;
+  static final _policy = _TurnPolicy();
+
+  /// [child]を、[at]の小さい順に回る。
+  static Widget turn(double at, {Key? key, required Widget child}) =>
+      FocusTraversalOrder(key: key, order: NumericFocusOrder(at), child: child);
+
+  @override
+  Widget build(BuildContext context) =>
+      FocusTraversalGroup(policy: _policy, child: child);
 }
 
 /// 1つの区画。Tabでは1回だけ止まり、中は矢印で動く（長い一覧を、Tabで1行ずつ送らせないため）。
@@ -335,9 +359,13 @@ class ArrowsLeaveField extends StatelessWidget {
   const ArrowsLeaveField({
     super.key,
     required this.controller,
+    this.onDown,
     required this.child,
   });
   final TextEditingController controller;
+
+  /// 下へ出るときの行き先（見た目のすぐ下ではないところへ移すとき）。falseを返したら、すぐ下へ移る。
+  final bool Function()? onDown;
   final Widget child;
 
   KeyEventResult _move(KeyEvent event) {
@@ -371,7 +399,9 @@ class ArrowsLeaveField extends StatelessWidget {
         return KeyEventResult.ignored;
       }
     }
-    FocusManager.instance.primaryFocus?.focusInDirection(to);
+    if (to != TraversalDirection.down || !(onDown?.call() ?? false)) {
+      FocusManager.instance.primaryFocus?.focusInDirection(to);
+    }
     return KeyEventResult.handled;
   }
 
@@ -424,6 +454,14 @@ void stopAt(FocusNode node) {
     FocusColumnState._aimed = node;
     node.requestFocus();
   });
+}
+
+/// [part]の中の、いちばん上の左端に止まる。止まれるところがなければfalse。
+bool stopInside(FocusNode part) {
+  final first = _ColumnPolicy().inOrder(part.traversalDescendants).firstOrNull;
+  if (first == null) return false;
+  stopAt(first);
+  return true;
 }
 
 /// 行の丸や「やらない」に止まっていたら、同じ行の文へ移す（自分で移ったのではなく、前にいた別の行へ戻されたとき）。

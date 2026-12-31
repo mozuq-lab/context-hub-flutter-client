@@ -9,6 +9,7 @@ import 'package:context_hub_client/ui/page_titles.dart';
 
 import 'confirm_vault.dart';
 import 'layout_sweep.dart';
+import 'record_vault.dart' show withEveryRecord;
 
 import 'package:context_hub_client/ui/hub/session.dart' show hubPlaceOf;
 
@@ -138,6 +139,35 @@ void main() {
         });
       },
     );
+  }
+
+  // 「記録」の1件ずつの中身と、探しているとき・頼むときの形。
+  for (final at in const <LayoutCase>[
+    (width: 320, scale: 1.3),
+    (width: 360, scale: 2.0),
+    (width: 900, scale: 2.0),
+    (width: 1280, scale: 1.3),
+  ]) {
+    testWidgets('幅${at.width.round()}・文字${at.scale}倍で、「記録」の中身と、探す・頼む欄がはみ出さない', (
+      tester,
+    ) async {
+      final sweep = LayoutSweep(
+        tester,
+        at,
+        vault: withEveryRecord(layoutVault, project: 'long-names'),
+      );
+      await sweep.run(() async {
+        expect(
+          await sweep.recordScreens(),
+          containsAll([
+            for (final k in ['', '・編集済み', '・読めない', '・アイデア', '・ファイル']) 'memo$k',
+            ...['work', 'action', 'question', 'done', 'decided', 'round'],
+            ...['close', '答え・answered', '答え・not-found', '答え・failed'],
+            '調べた結果',
+          ]),
+        );
+      });
+    });
   }
 
   // ダイアログは数が多いので、狭い画面の2つの組み合わせだけで開く。

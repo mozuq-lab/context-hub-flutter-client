@@ -12,6 +12,7 @@ import 'package:context_hub_client/core/intake_features.dart'
     show unassignedScope;
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/next_list.dart';
+import 'package:context_hub_client/core/record_list.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/hub/confirm_page.dart';
@@ -19,6 +20,11 @@ import 'package:context_hub_client/ui/hub/hub_view.dart';
 import 'package:context_hub_client/ui/hub/item_action_list.dart';
 import 'package:context_hub_client/ui/hub/next_pane.dart';
 import 'package:context_hub_client/ui/hub/next_row.dart';
+import 'package:context_hub_client/ui/hub/record_ask.dart';
+import 'package:context_hub_client/ui/hub/record_nav.dart' show recordNavPane;
+import 'package:context_hub_client/ui/hub/record_rows.dart';
+import 'package:context_hub_client/ui/hub/records_page.dart';
+import 'package:context_hub_client/ui/hub/session.dart' show Asking;
 import 'package:context_hub_client/ui/look/buttons.dart';
 import 'package:context_hub_client/ui/look/look.dart';
 import 'package:context_hub_client/ui/look/row.dart';
@@ -409,6 +415,108 @@ class LayoutSweep {
       }
     }
     return seen.length;
+  }
+
+  /// 「記録」の、絞り込み・検索欄の手がかり・AIに頼む欄・1日分の一覧と、種類や状態の違う1件ずつの中身（右の欄か、下から出る面）を
+  /// 出す。中身を出した種類を返す。
+  Future<Set<String>> recordScreens() async {
+    await page('recent', '記録');
+    final kinds = <String>{}, book = _hub.book;
+    Future<void> show(String kind, String name, VoidCallback open) async {
+      if (!kinds.add(kind)) return;
+      _where = '「記録」の中身（$kind・$name）';
+      open();
+      await _settle();
+      final pane = find.byKey(Key(_wide ? 'next-pane' : 'next-sheet'));
+      expect(pane, findsOne, reason: '$_whereを開けませんでした');
+      final more = find.descendant(
+        of: pane,
+        matching: find.byKey(const Key('record-more')),
+      );
+      if (more.evaluate().isNotEmpty) {
+        await tester.ensureVisible(more);
+        await tester.tap(more);
+        await _settle();
+      }
+      _hub.closeNextPane();
+      await _settle();
+    }
+
+    for (final e in [
+      ...book.entries,
+      for (final day in c.repository!.dayDates) ...book.onDay(day),
+    ]) {
+      if (e.kind == RecordKind.review) continue;
+      final kind = [
+        e.kind.name,
+        if (e.unread) '読めない',
+        if (e.edited) '編集済み',
+        if (e.idea != null) 'アイデア',
+        if (e.memo?.root.attachment != null) 'ファイル',
+        if (e.done?.item != null) '一覧にある',
+      ].join('・');
+      await show(kind, e.id, () => _hub.openEntry(e, wide: _wide));
+    }
+    for (final ask in book.asks) {
+      await show(
+        ask.ask == null ? '調べた結果' : '答え・${ask.ask!.answer?.status}',
+        ask.id,
+        () => _hub.openPane(ask.id, wide: _wide),
+      );
+    }
+    if (!_wide) {
+      await show('日付・ふりかえり・人', '入口', () {
+        _hub.openPane(recordNavPane, wide: false);
+      });
+    }
+
+    expect(
+      await press(find.byKey(const Key('search-more')), '「記録」の絞り込み'),
+      isTrue,
+    );
+    for (final tab in RecordTab.values) {
+      _where = '「記録」の「${tab.label}」';
+      _hub.findBy(RecordQuery(tab: tab, project: 'long-names', days: 365));
+      await _settle();
+      await scrollThrough();
+    }
+    for (final day in c.repository!.dayDates.reversed.take(4)) {
+      _where = '「記録」の1日分（$day）';
+      _hub.findDay(day);
+      await _settle();
+      await scrollThrough();
+    }
+    _hub.clearFind();
+    await _settle();
+    // 検索欄に止まると、最近開いたものとタグが出る。
+    final query = find.byKey(const Key('search-query'));
+    expect(await shows(query), isTrue);
+    _where = '「記録」の検索欄の手がかり';
+    await tester.ensureVisible(query);
+    await tester.tap(query);
+    await _settle();
+    expect(find.byKey(const Key('search-hints')), findsOne);
+    for (final words in ['文', '折り返す 長さ', '見つからない語']) {
+      _where = '「記録」で「$words」を探した結果';
+      await tester.enterText(query, words);
+      await _settle();
+      await scrollThrough();
+    }
+    await tester.enterText(query, '');
+    await _settle();
+    for (final (what, name) in const [
+      (Asking.ask, 'AIに聞く'),
+      (Asking.research, '調べてまとめる'),
+    ]) {
+      _where = '「記録」の「$name」の欄';
+      _hub.openAsking(what);
+      await _settle();
+      expect(await shows(find.byKey(const Key('ask-close'))), isTrue);
+      await scrollThrough();
+      _hub.closeAsking();
+      await _settle();
+    }
+    return kinds;
   }
 
   /// 「確認」の、まとめて見るものの[group]を開き、下まで送る。

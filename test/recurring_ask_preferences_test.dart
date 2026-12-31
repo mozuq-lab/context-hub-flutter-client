@@ -833,10 +833,7 @@ void main() {
     expect(request.body, '通知はどう決めた？');
     expect(request.meta.containsKey('project'), isFalse);
     await tapShown(tester, evidence);
-    expect(
-      tester.widget<RecordView>(recordPage).record.sourceId,
-      inputId,
-    );
+    expect(tester.widget<RecordView>(recordPage).record.sourceId, inputId);
     await tester.pageBack();
     await tester.pumpAndSettle();
 

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:context_hub_client/core/record_list.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,9 +8,11 @@ import 'agenda_test.dart' show withPerson;
 import 'day_view_test.dart' show withDays;
 import 'fixtures.dart';
 import 'item_detail_test.dart' show itemRecord;
+import 'milestones_revisits_test.dart' show ulidId;
 import 'next_vault.dart';
 import 'pending_memos_test.dart' show capture, req;
 import 'record_vault.dart';
+import 'research_test.dart' show researchRecord;
 import 'work_records_test.dart' show projectId;
 
 RecordBook _book(Map<String, String> files) =>
@@ -307,6 +311,89 @@ void main() {
     expect(current.current.single.entry.text, 'サンプルで原文保存を確認した。');
     // 現在地として出したプロジェクトは、重ねて出さない。
     expect(current.projects, isEmpty);
+  });
+
+  test('AIに頼んだことは、新しい順に1つに並び、受け取られても答えが届いても、同じ名前で見つかる', () {
+    const id = 'REQ-0123456789abcdef0123456789abcdef',
+        raw =
+            '---\n{"schema_version":1,"request_id":"$id","source":"context-hub-client/x","occurred_at":"2026-12-28T01:00:00.000Z","operation":"ask"}\n---\n宿はどこにした？';
+    Map<String, Object?> answer(
+      String id, {
+      required String at,
+      String? request,
+      String? answered,
+    }) => {
+      'schema_version': 1,
+      'id': id,
+      'status': answered == null ? 'pending' : 'not-found',
+      'question': '宿はどこにした？',
+      'project': null,
+      'source': request == null ? 'cli' : 'context-hub-client/x',
+      'source_event_id': ?request,
+      'asked_at': at,
+      'attempts': answered == null ? 0 : 1,
+      'last_attempt_at': answered,
+      'answered_at': answered,
+      'sentences': <Object?>[],
+      'candidates': <Object?>[],
+      'dropped': 0,
+      'model': answered == null ? null : 'mock',
+      'error': null,
+    };
+    final mine = ulidId('ASK', 1),
+        cli = ulidId('ASK', 2),
+        found = ulidId('RSR', 3),
+        base = {
+          ...fixtureFiles(),
+          'Input/$id.md': raw,
+          '90_system/answers/$cli.json': jsonEncode(
+            answer(cli, at: '2026-12-27T01:00:00.000Z', answered: null),
+          ),
+          '90_system/research/$found.json': jsonEncode(
+            researchRecord({
+              'id': found,
+              'project': projectId,
+              'asked_at': '2026-12-29T01:00:00.000Z',
+              'finished_at': '2026-12-29T02:00:00.000Z',
+            }),
+          ),
+        };
+    // 送った直後。どのプロジェクトの話かは、選ばなくてよい。
+    var book = _book(base);
+    expect(
+      [for (final a in book.asks) a.id],
+      ['research:$found', 'ask:$id', 'ask:$cli'],
+    );
+    expect(
+      [for (final a in book.asks) (a.project, a.cameAt)],
+      [(projectId, DateTime.utc(2026, 12, 29, 2)), (null, null), (null, null)],
+    );
+    // 受け取られて、答えを待っている間。
+    book = _book({
+      ...base,
+      '90_system/answers/$mine.json': jsonEncode(
+        answer(mine, at: '2026-12-28T01:05:00.000Z', request: id),
+      ),
+    });
+    expect(book.asks, hasLength(3));
+    expect(book.asked('ask:$id')?.ask?.answer?.id, mine);
+    expect(book.asked('ask:$id')?.cameAt, isNull);
+    // 答えが届いた後。
+    book = _book({
+      ...base,
+      '90_system/answers/$mine.json': jsonEncode(
+        answer(
+          mine,
+          at: '2026-12-28T01:05:00.000Z',
+          request: id,
+          answered: '2026-12-28T03:00:00.000Z',
+        ),
+      ),
+    });
+    expect(book.asks, hasLength(3));
+    expect(book.asked('ask:$id')?.cameAt, DateTime.utc(2026, 12, 28, 3));
+    expect(book.asked('ask:$id')?.question, '宿はどこにした？');
+    expect(book.asked('ask:${ulidId('ASK', 9)}'), isNull);
   });
 
   test('メモの文は、行の頭の記号を除いて1つづきにし、AIの作業の記録は現在地の文にする', () {

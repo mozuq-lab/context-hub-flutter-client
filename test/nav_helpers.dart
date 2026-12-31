@@ -100,7 +100,7 @@ Future<void> _openPage(WidgetTester tester, String page) async {
 Future<void> openRecordNav(WidgetTester tester) async {
   final open = find.byKey(const Key('records-nav')),
       close = find.byKey(const Key('pane-close'));
-  if (open.evaluate().isNotEmpty) {
+  if (find.byKey(const Key('next-pane')).evaluate().isEmpty) {
     await showInNext(tester, open, up: true);
     await tapShown(tester, open);
   } else if (close.evaluate().isNotEmpty) {
