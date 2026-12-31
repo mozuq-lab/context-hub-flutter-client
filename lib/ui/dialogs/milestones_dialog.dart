@@ -136,7 +136,7 @@ class _MilestonesDialogState extends State<MilestonesDialog> {
               ),
               const SizedBox(height: 6),
               Text(
-                'プロジェクトの途中に置く区切りです。上から順に越えていき、越えていない最初の節目が「今の節目」になります（${widget.max}つまで）。次の一手は「…」の「節目に入れる」で振り分けます。',
+                'プロジェクトの途中に置く区切りです。上から順に越えていき、越えていない最初の節目が「今の節目」になります（${widget.max}つまで）。次の一手は「ほか」の「節目に入れる」で振り分けます。',
                 style: noteStyle(context),
               ),
               const SizedBox(height: 8),

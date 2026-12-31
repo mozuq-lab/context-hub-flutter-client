@@ -8,8 +8,6 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
-import 'package:context_hub_client/ui/hub/hub_view.dart';
-import 'package:context_hub_client/ui/hub/item_action_list.dart';
 import 'package:context_hub_client/ui/notice.dart';
 import 'package:context_hub_client/ui/undo.dart';
 import 'package:flutter/material.dart';
@@ -528,30 +526,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(SnackBar), findsNothing);
     expect(noticeHeld.value, isFalse);
-  });
-
-  testWidgets('続けて選ぶ操作の一覧からも、直前の依頼を取り消せる', (tester) async {
-    await start(tester);
-    await c.keepItemOpsOpen(true);
-    // 操作の一覧は、行の「…」（いまは週次レビューの行にある）から開く。ここでは、いまの画面の行の横に開く。
-    unawaited(
-      tester
-          .state<HubViewState>(find.byType(HubView))
-          .openItemActions(
-            tester.element(find.byKey(Key('next-row-$_next'))),
-            projectId,
-            nextKey,
-          ),
-    );
-    await tester.pumpAndSettle();
-    await tap(tester, find.byKey(Key('effort-$_next')));
-    await tap(tester, find.byKey(const Key('effort-choice-quick')));
-    await tap(tester, find.byKey(const Key('effort-submit')));
-    expect(access.lastMeta['operation'], 'item-effort');
-    await tap(tester, find.byKey(const Key('item-actions-result-action')));
-    expect(access.requests, isEmpty);
-    expect(find.byKey(const Key('item-actions-result-action')), findsNothing);
-    expect(find.text('依頼を取り消しました。'), findsWidgets);
   });
 
   testWidgets('次の操作を始めたら、前の操作の「取り消す」は下げる', (tester) async {

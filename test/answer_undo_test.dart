@@ -11,8 +11,6 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/core/review_candidates.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/review_service.dart';
-import 'package:context_hub_client/ui/hub/hub_view.dart';
-import 'package:context_hub_client/ui/hub/item_detail_page.dart';
 import 'package:context_hub_client/ui/look/phrase_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1397,10 +1395,8 @@ void main() {
           item = c.repository!
               .itemsOf(confirmProject)!
               .firstWhere((i) => i.key == key);
-      t
-          .state<HubViewState>(find.byType(HubView))
-          .openItemDetail(confirmProject, item);
-      await settleRows(t);
+      await openItemPane(t, confirmProject, item);
+      await openHistory(t);
       final answered = c.repository!.decisionChecks.last.id,
           back = at('detail-undo-$answered');
       await tapShown(t, back);

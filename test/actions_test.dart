@@ -680,15 +680,9 @@ void main() {
     access.current = VaultSnapshot(files);
     await c.reload();
     await tester.pumpAndSettle();
-    // 直接足したことには、もとのメモがない。「くわしく見る」から、足したときの記録を開いて直す。
-    final tag = item.key.substring(0, 12);
-    await openNextRow(tester, tag);
-    await tapShown(tester, find.byKey(Key('item-detail-$tag')));
-    await tapShown(tester, find.byKey(const Key('detail-origin')));
-    expect(find.text('自分で足したやること'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('write-correction')));
-    await tester.pumpAndSettle();
-    expect(find.text('編集'), findsWidgets);
+    // 直接足したことには、もとのメモがない。文は、右の欄から直す。
+    await openNextRow(tester, item.key.substring(0, 12));
+    await tapShown(tester, find.byKey(const Key('pane-edit')));
     final field = tester.widget<TextField>(
       find.byKey(const Key('correction-text')),
     );

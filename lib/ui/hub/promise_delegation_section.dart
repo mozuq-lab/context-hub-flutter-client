@@ -6,7 +6,6 @@ import '../../core/repository.dart';
 import '../dialogs/promise_delegation_dialogs.dart';
 import '../notice.dart';
 import '../undo.dart';
-import 'question_section.dart';
 import '../save_checks.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
@@ -45,32 +44,7 @@ extension HubPromiseDelegation on HubViewState {
     null => item.promiseWho ?? '',
   };
 
-  /// 頼まれたことの行の詳細（相手・頼まれた日と日数・期日切れ・期日なし）。
-  String promiseDetail(NowItemRef item, String today) {
-    final days = waitingDays(item.promiseSince!, today),
-        overdue = item.due != null && item.due!.compareTo(today) < 0;
-    return [
-      '頼まれたこと: ${promiseFrom(item)}',
-      '${item.promiseSince}から$days日',
-      if (overdue) '期日切れ（${item.due}）',
-      if (item.due == null && days >= promiseUndatedDays) '期日なし',
-    ].join('・');
-  }
-
-  /// AIに任せた行の詳細（相手・任せた日・最後に動いた日・動きのない日数・ひとこと）。
-  String delegationDetail(NowItemRef item, String today) {
-    final moved = delegationMoved(item), quiet = waitingDays(moved, today);
-    return [
-      'AIに任せた ${item.delegationSince}から',
-      if (item.delegationTo case final to?) '相手 $to',
-      if (moved != item.delegationSince) '最後に動いた日 $moved',
-      ?questionState(item),
-      if (delegationStale(item, today, delegationStaleDays)) '$quiet日動きなし',
-      if (item.delegationNote case final note?) 'ひとこと: $note',
-    ].join('・');
-  }
-
-  /// 「…」の操作に並べる、頼まれたことの操作。依頼が反映待ちの間は出さない。
+  /// 「ほか」に並べる、頼まれたことの操作。依頼が反映待ちの間は出さない。
   List<ItemAction> promiseMenu(
     String scope,
     NowItemRef item,
@@ -98,7 +72,7 @@ extension HubPromiseDelegation on HubViewState {
     ];
   }
 
-  /// 「…」の操作に並べる、AIに任せるの操作。依頼が反映待ちの間は出さない。
+  /// 「ほか」に並べる、AIに任せるの操作。依頼が反映待ちの間は出さない。
   List<ItemAction> delegationMenu(
     String scope,
     NowItemRef item,

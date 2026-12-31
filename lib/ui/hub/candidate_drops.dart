@@ -354,8 +354,7 @@ extension HubCandidateDrops on HubViewState {
             Text(
               [
                 repo.projects[d.scope]?.title ?? 'プロジェクト未定',
-                if (d.at case final at?)
-                  '${nextWritten(hubToday(at), today)}に「やらない」',
+                if (d.at case final at?) '${nextOn(hubToday(at), today)}「やらない」',
               ].join('・'),
               style: look.noteStyle,
             ),

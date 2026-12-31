@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
-import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
-import '../../core/next_list.dart';
 import '../../core/record_list.dart';
 import '../../core/repository.dart';
 import '../answer_view.dart';
@@ -12,16 +10,14 @@ import '../look/facts.dart';
 import '../look/look.dart';
 import '../look/marks.dart';
 import '../record_view.dart' show RecordDetail;
-import '../undo.dart';
 import 'basket_page.dart';
 import 'columns.dart';
 import 'decisions_section.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
-import 'item_actions.dart';
-import 'item_detail_page.dart';
+import 'item_more.dart';
 import 'next_pane.dart';
-import 'next_row.dart' show nextDate, nextWritten;
+import 'next_row.dart' show nextDate, nextOn, nextWritten;
 import 'record_ask.dart';
 import 'record_nav.dart';
 import 'records_page.dart';
@@ -91,7 +87,7 @@ extension HubRecordPane on HubViewState {
         controller: c,
         record: record,
         onOpen: (to) => leaveNext(() => open(to)),
-        onItem: _openItem,
+        onItem: openItem,
         onProject: (to) => leaveNext(() => widget.onNavigate('project:$to')),
         onWiden: record.pending ? null : () => leaveNext(() => open(record.id)),
         lead: basketBox(record),
@@ -101,44 +97,15 @@ extension HubRecordPane on HubViewState {
     ],
   );
 
-  /// 項目の中身を、同じ欄に出す。片付けた・外した項目は一覧にないので、詳しい画面を開く。
-  void _openItem(String scope, NowItemRef item) {
-    final id = nextItemId(scope, item.key);
-    if (item.resolved || item.excluded || nextRowById(repo, id) == null) {
-      leaveNext(() => openItemDetail(scope, item));
-    } else {
-      openPane(id, wide: wideWindow);
-    }
-  }
-
   // ---- 片付けたこと・決めたこと ----
 
-  /// 置き場（プロジェクトなら、その画面へのリンク）。
-  Widget _place(String scope) {
-    final look = HubLook.of(context),
-        project = repo.projects[repo.resolveProject(scope)];
-    return nextInset(
-      Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: project == null
-            ? Text(
-                scope == unassignedScope ? 'プロジェクト未定' : scope,
-                style: look.noteStyle,
-              )
-            : HubLink(
-                project.title,
-                key: const Key('pane-project'),
-                size: look.small,
-                onPressed: () =>
-                    leaveNext(() => widget.onNavigate('project:${project.id}')),
-              ),
-      ),
-    );
-  }
-
+  /// 片付けたこと・決めたこと。項目がいまの一覧にもあれば、項目の中身（[HubItemMore.closedDetail]）を、なければ、残っている記録だけを出す。
   PaneDetail _doneDetail(String id, DoneItem done, {FocusNode? close}) {
+    if (done.item case final item?) {
+      return closedDetail(id, done.scope, item, close: close);
+    }
     final project = repo.projects[done.scope],
-        // 決めたことの一覧に載っていれば、プロジェクトの画面と同じ中身（考え直す・答え合わせなど）を出す。
+        // 決めたことの一覧に載っていれば、プロジェクトの画面と同じ中身を出す。
         listed = project == null
             ? null
             : decisionDetail(project, decisionId(done.id), close: close);
@@ -148,18 +115,12 @@ extension HubRecordPane on HubViewState {
         label: listed.label,
         parts: [
           listed.parts.first,
-          _place(done.scope),
+          ?placePart(done.scope),
           ...listed.parts.skip(1),
         ],
       );
     }
-    final item = done.item,
-        decision = done.decision,
-        next = done.section == 'next',
-        waiting = item == null ? null : repo.returningItem(item.key),
-        source = item == null
-            ? null
-            : nextSource(item.inputId, item: item.text);
+    final decision = done.decision, next = done.section == 'next';
     return (
       id: id,
       label: next ? '片付けたことの中身と操作' : '決めたことの中身と操作',
@@ -170,25 +131,14 @@ extension HubRecordPane on HubViewState {
               : const DiamondMark(DiamondState.sent),
           text: decision?.chosen ?? done.text,
           note:
-              '${nextWritten(hubToday(done.at), hubToday())}に${next
+              '${nextOn(hubToday(done.at), hubToday())}${next
                   ? '片付けた'
                   : decision == null
                   ? '決まった'
                   : '決めた'}',
           close: close,
-          sources: [
-            if (source != null)
-              sourceView(source, key: const Key('source-record')),
-          ],
         ),
-        _place(done.scope),
-        if (waiting != null)
-          nextInset(
-            waitingLine(
-              waitingWords(back: waiting),
-              requestId: repo.itemRequestIdFor(item!.key),
-            ),
-          ),
+        ?placePart(done.scope),
         if (decision != null)
           nextInset(
             HubFacts([
@@ -208,42 +158,15 @@ extension HubRecordPane on HubViewState {
                 ),
             ]),
           ),
-        if (item != null)
-          _operations([
-            if (waiting == null)
-              OutlinedButton(
-                key: const Key('record-reopen'),
-                onPressed: busy
-                    ? null
-                    : () => leaveNext(() => reopenItem(done.scope, item)),
-                child: const Text('元に戻す'),
-              ),
-            HubLink(
-              'これまでの動き',
-              key: const Key('record-item'),
-              onPressed: () =>
-                  leaveNext(() => openItemDetail(done.scope, item)),
-            ),
-          ])
-        else
-          nextInset(
-            Text(
-              'いまの一覧にはないので、ここからは元に戻せません。',
-              style: HubLook.of(context).noteStyle,
-            ),
+        nextInset(
+          Text(
+            'いまの一覧にはないので、ここからは元に戻せません。',
+            style: HubLook.of(context).noteStyle,
           ),
+        ),
       ],
     );
   }
-
-  Widget _operations(List<Widget> children) => nextInset(
-    Wrap(
-      spacing: 18,
-      runSpacing: 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: children,
-    ),
-  );
 
   // ---- 繰り返しの回・締め ----
 
@@ -257,10 +180,10 @@ extension HubRecordPane on HubViewState {
           mark: const RingMark(RingState.sent),
           text: round.text,
           // アプリに届く記録では、完了と見送りを見分けられない。
-          note: '${nextWritten(hubToday(round.at), today)}に、この回を完了にしたか、見送った',
+          note: '${nextOn(hubToday(round.at), today)}、この回を完了にしたか、見送った',
           close: close,
         ),
-        _place(round.scope),
+        ?placePart(round.scope),
         nextInset(
           HubFacts([
             (
@@ -274,14 +197,16 @@ extension HubRecordPane on HubViewState {
           ]),
         ),
         if (item != null)
-          _operations([
-            HubLink(
-              'くわしく見る',
-              key: const Key('record-item'),
-              onPressed: () =>
-                  leaveNext(() => openItemDetail(round.scope, item)),
+          nextInset(
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: HubLink(
+                'この繰り返しを開く',
+                key: const Key('record-item'),
+                onPressed: () => openItem(round.scope, item),
+              ),
             ),
-          ]),
+          ),
       ],
     );
   }

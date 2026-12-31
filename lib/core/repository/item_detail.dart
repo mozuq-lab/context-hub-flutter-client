@@ -146,9 +146,12 @@ extension HubRepositoryItemDetail on HubRepository {
     return decisions;
   }
 
-  /// 片付いた問い[item]の、決めたこと（選んだ案か、本人が書いた文）。書いていなければnull。
-  String? decidedAs(NowItemRef item) =>
-      _resolutionDecisions[item.resolutionId]?.chosen;
+  /// 片付いた問い[item]の、決めたこと（選んだ案か本人が書いた文・理由・見送った案）。書いていなければnull。
+  ResolvedDecision? decisionOf(NowItemRef item) =>
+      _resolutionDecisions[item.resolutionId];
+
+  /// 片付いた問い[item]の、決めたことの文。書いていなければnull。
+  String? decidedAs(NowItemRef item) => decisionOf(item)?.chosen;
 
   /// 行動にしたとき・移したときに写した記録なら、写す元の記録のID。
   static String? _takeOverSource(Map<String, dynamic> j) {

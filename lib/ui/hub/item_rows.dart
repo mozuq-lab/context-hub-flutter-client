@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
-import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
 import '../look/buttons.dart';
 import '../parts.dart';
@@ -15,9 +14,7 @@ import 'hub_view.dart';
 import 'item_action_list.dart';
 import 'item_actions.dart';
 import 'item_notes_section.dart';
-import 'item_detail_page.dart';
 import 'progress_section.dart';
-import 'today_page.dart';
 
 /// プロジェクトの項目に出せる操作（true）と、反映を待っている依頼（〜Pending）。[HubItemRows._itemOps]が求める。
 typedef _ItemOps = ({
@@ -44,43 +41,8 @@ typedef _ItemOps = ({
   bool calendar,
 });
 
-/// 次の一手・まだ決めていないことの、くわしく見る画面に並べる操作のボタン・メニュー。
+/// プロジェクトの項目に出せる操作（右の欄の「ほか」に並べる）と、「片付いたかも」の知らせ。
 extension HubItemRows on HubViewState {
-  /// 項目の下に添える、先に済ませることの説明（先の項目と今の状態）。
-  Widget afterNote(NowItemRef item) {
-    final after = item.after!, states = prerequisiteStates(item);
-    final ready = blockSettled(states);
-    final tag = item.key.substring(0, 12);
-    return Padding(
-      key: Key('after-note-$tag'),
-      padding: const EdgeInsets.only(top: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            ready
-                ? '先に済ませることが片付きました。取りかかれます。'
-                : '先に済ませること（残り${states.where((s) => s == PrerequisiteState.open).length}件）',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: ready ? Theme.of(context).colorScheme.primary : null,
-            ),
-          ),
-          for (final (i, a) in after.items.indexed)
-            Text(
-              '${i + 1}. ${clip((repo.findPrerequisite(a)?.text ?? a.text).trim(), 60)}（${scopeTitle(repo.prerequisiteScope(a))}・${prerequisiteStateLabels[states[i]]}）',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          if (states.contains(PrerequisiteState.missing))
-            Text(
-              '見当たらない項目は待ちません。本文が変わった場合は、選び直してください。',
-              style: noteStyle(context),
-            ),
-        ],
-      ),
-    );
-  }
-
   /// AIが「片付いたかも」と示した根拠。完了にするかは本人が決める。
   Widget hintBox(HubProject project, NowItemRef item, NowItemHint hint) {
     final tag = item.key.substring(0, 12);
@@ -110,7 +72,7 @@ extension HubItemRows on HubViewState {
     );
   }
 
-  /// 手順の「…」の操作（分ける・直す・1つ戻す・外す）。[enabled]でなければ出さない。
+  /// 「ほか」に並べる、手順の操作（分ける・直す・1つ戻す・外す）。[enabled]でなければ出さない。
   List<ItemAction> stepsMenu(
     String projectId,
     NowItemRef item,
@@ -133,105 +95,7 @@ extension HubItemRows on HubViewState {
       ),
   ];
 
-  /// 今の手順を終えたと報告するボタン。手順がない・すべて終えていればnull（元の項目の完了は本人が別に報告する）。
-  Widget? stepButton(String projectId, NowItemRef item, String tag) {
-    final steps = item.steps;
-    if (steps == null || steps.finished) return null;
-    return TextButton.icon(
-      key: Key('steps-next-$tag'),
-      onPressed: busy ? null : () => moveStep(projectId, item, 1),
-      icon: const Icon(Icons.skip_next_outlined, size: 15),
-      label: Text('手順${steps.done + 1}を終えた'),
-    );
-  }
-
-  /// 項目の操作。よく使う「完了」（定例は「今回を完了」）と「今日やる」だけを並べ、残りは「…」にまとめる。
-  List<Widget> itemButtons(
-    HubProject project,
-    String section,
-    NowEntry entry,
-    NowItemRef item, {
-    bool detail = true,
-  }) {
-    final key = item.key, tag = key.substring(0, 12);
-    // 完了・解決の報告が反映待ちの間は、ほかの操作を出さない（本体が断るため）。
-    if (repo.itemRequestIdFor(key) != null) {
-      return [
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Text('報告済み（反映待ち）', style: noteStyle(context)),
-        ),
-      ];
-    }
-    final o = _itemOps(project, section, entry, item);
-    return [
-      if (o.rounds)
-        TextButton.icon(
-          key: Key('round-done-$tag'),
-          onPressed: busy
-              ? null
-              : () => completeRound(project.id, item, 'done'),
-          icon: const Icon(Icons.task_alt, size: 15),
-          label: Text(occurrenceActionLabels['done']!),
-        )
-      else if (!item.repeating)
-        TextButton.icon(
-          key: Key('resolve-$tag'),
-          onPressed: busy ? null : () => reportItem(project, item),
-          icon: const Icon(Icons.check_circle_outline, size: 15),
-          label: Text(section == 'next' ? '完了にする' : '決まったことにする'),
-        ),
-      if (o.scheduling)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Text('期日を依頼済み（反映待ち）', style: noteStyle(context)),
-        ),
-      if (o.effortPending)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Text('目安を依頼済み（反映待ち）', style: noteStyle(context)),
-        ),
-      if (o.contextsPending)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Text('札を依頼済み（反映待ち）', style: noteStyle(context)),
-        ),
-      if (o.referencesPending)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Text('資料を依頼済み（反映待ち）', style: noteStyle(context)),
-        ),
-      if (o.stepsPending)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Text('手順を依頼済み（反映待ち）', style: noteStyle(context)),
-        ),
-      if (o.steps && !o.stepsPending) ?stepButton(project.id, item, tag),
-      if (o.waitPending)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Text('返事待ちを依頼済み（反映待ち）', style: noteStyle(context)),
-        ),
-      if (o.somedayPending)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Text('「いつかやる」を依頼済み（反映待ち）', style: noteStyle(context)),
-        ),
-      if (o.progressPending) progressPendingNote(),
-      if (o.blocksPending)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Text('先に済ませることを依頼済み（反映待ち）', style: noteStyle(context)),
-        ),
-      // 今日の3つ。
-      todayToggle(project.id, key),
-      itemMoreButton(Key('item-more-$tag'), project.id, item),
-      // 印と経緯をまとめて見る（詳細画面の中では出さない）。
-      if (detail) itemDetailButton(project.id, item, tag),
-    ];
-  }
-
-  /// プロジェクトの項目に出せる操作と、反映待ちの依頼（行のボタン・「…」・詳細画面で共通）。
+  /// プロジェクトの項目に出せる操作と、反映待ちの依頼。
   /// [entry]はNOWの行。見つからない（欄から外れた項目など）ときはnullで、「やることにする」を出さない。
   _ItemOps _itemOps(
     HubProject project,
@@ -310,7 +174,7 @@ extension HubItemRows on HubViewState {
     );
   }
 
-  /// プロジェクトの項目の「…」に出す操作。行の「…」と詳細画面で共通に使う。
+  /// プロジェクトの項目の「ほか」に出す操作。
   List<ItemAction> itemMenu(
     HubProject project,
     String section,

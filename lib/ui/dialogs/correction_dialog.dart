@@ -142,7 +142,7 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
   Future<void> submit() async {
     if (action && !validActionText(text.text)) {
       setState(
-        () => error = '次の一手の文面は1行・$actionTextChars文字以内で、前後に空白を付けずに入力してください。',
+        () => error = '文は1行・$actionTextChars文字以内で、前後に空白を付けずに入力してください。',
       );
       return;
     }
@@ -162,7 +162,7 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
         return;
       }
       if (action && !validActionText(checked)) {
-        setState(() => error = '伏せ字にすると$actionTextChars文字を超えます。文面を短くしてください。');
+        setState(() => error = '伏せ字にすると$actionTextChars文字を超えます。文を短くしてください。');
         return;
       }
       text.text = checked;
@@ -340,7 +340,7 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
         child: PopScope(
           canPop: !busy,
           child: HubAlertDialog(
-            title: Text(action ? '次の一手の文面を編集' : 'メモを編集'),
+            title: Text(action ? '文を直す' : 'メモを編集'),
             onClose: busy ? null : () => Navigator.pop(context),
             content: SizedBox(
               width: 620,
@@ -360,7 +360,7 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
                       latest.pending
                           ? 'Mac miniが受け取る前なので、保存すると前の文と入れ替わります。前の文は、メモの記録には残りません。'
                           : action
-                          ? '直した後の文面を1行で書いてください。元の文面は原文に残ります。Mac miniで処理されると現状の次の一手が直した文面になります。付けた日付は、直した後の項目に引き継がれます。'
+                          ? '直した後の文を1行で書いてください。元の文は記録に残ります。付けた期日などは、直した後も引き継がれます。'
                           : '直した後の全文を書いてください。一覧には最新の文が出ます。元の文も記録として残ります。Mac miniのAIが読み取るまで、要約や現状は編集する前の内容のままです。',
                       style: noteStyle(context),
                     ),

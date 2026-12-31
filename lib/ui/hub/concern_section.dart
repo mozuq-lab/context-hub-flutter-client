@@ -43,7 +43,7 @@ extension HubConcerns on HubViewState {
       repo.projectAreaRequestIdFor(project.id) == null &&
       repo.projectMergeRequestIdFor(project.id) == null;
 
-  /// 「…」に並べる「懸念を置く」（懸念のない、対応した本体のプロジェクトだけ。統合済みは除く）。
+  /// 「このプロジェクトについて」に「懸念を置く」を出すか（懸念のない、対応した本体のプロジェクトだけ。統合済みは除く）。
   bool canAddConcerns(HubProject project) =>
       repo.intakeFeatures.concerns &&
       !project.merged &&

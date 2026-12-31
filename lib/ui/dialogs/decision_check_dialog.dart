@@ -158,7 +158,7 @@ class _DecisionCheckAnswerDialogState extends State<DecisionCheckAnswerDialog> {
               ),
               const SizedBox(height: 8),
               Text(
-                '答えは経緯（HISTORY.md）と項目の詳細に残ります。AIは評価しません。',
+                '答えは経緯（HISTORY.md）と、項目の「これまでの動き」に残ります。AIは評価しません。',
                 style: noteStyle(context),
               ),
             ],

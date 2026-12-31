@@ -319,7 +319,14 @@ class HubViewState extends State<HubView> {
   /// 「次の一手」画面で、右の欄（狭い画面では下から出る面）に中身を出している行の名前（`NextRow.id`）。
   String? nextPicked;
 
-  /// 右の欄で開いている操作（`due`か`more`）。
+  /// [nextPicked]が、いまの一覧に並んでいなくても中身を出し続ける項目か（ほかの項目やリンクから開いたもの。一覧の行を押して開いた
+  /// ものは、一覧から消えたら欄を閉じる）。
+  bool nextAnywhere = false;
+
+  /// 下から出る面を、記録などの画面の上に重ねて開いているか（広い画面でも、面のまま見せる）。
+  bool sheetCovered = false;
+
+  /// 右の欄で開いている操作（`due`・`more`・`pins`）。
   String? nextPaneOpen;
 
   /// 「次の一手」画面で、残りまで開いたまとまりの名前。[nextClosed]は、絞り込んでいる間（ふだんは畳むものも開く）に畳んだもの。
@@ -591,9 +598,6 @@ class HubViewState extends State<HubView> {
   (int, String?)? _foldsAt;
   bool _folds = false;
 
-  /// 項目の「…」の一覧を開いている途中か（重ねて開かない）。
-  bool openingItemActions = false;
-
   HubController get c => widget.controller;
   HubRepository get repo => c.repository!;
 
@@ -626,6 +630,7 @@ class HubViewState extends State<HubView> {
       ..clear()
       ..addAll(at.closed);
     nextPicked = at.picked;
+    nextAnywhere = at.anywhere;
     nextDay = at.day;
     // 主な画面を開き直したときは、前に探していた条件を残さず、全部から見せる（「戻る」では、探していたところへ戻る）。
     find = at.find ?? const RecordQuery();
@@ -690,6 +695,7 @@ class HubViewState extends State<HubView> {
     opened: {...nextOpened},
     closed: {...nextClosed},
     picked: nextPicked,
+    anywhere: nextAnywhere,
     day: nextDay,
     find: find,
     asking: asking,

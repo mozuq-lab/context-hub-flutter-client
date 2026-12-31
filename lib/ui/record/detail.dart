@@ -1,5 +1,38 @@
 part of '../record_view.dart';
 
+/// 元の記録[root]（編集の列は[chain]）を編集する操作。編集できない種類・話ごとに分けたメモではnull。
+/// [why]は、いま押せない理由（保存の途中など、少し待てば押せるときは付けない）。
+({void Function(BuildContext context)? go, String? why})? recordEdit(
+  HubController c,
+  HubRecord root,
+  List<HubRecord>? chain,
+) {
+  final repo = c.repository!, blocked = c.saving || c.composing;
+  if (root.pending) {
+    return c.canEditPending(root)
+        ? (go: blocked ? null : (at) => showPendingEdit(at, c, root), why: null)
+        : root.metadata.containsKey('attachment')
+        ? (go: null, why: 'ファイルを添えたメモは、Mac miniが受け取ってから編集できます。')
+        : null;
+  }
+  // 話ごとに分けている元のメモと、分けるのをやめたメモは直せない（本体が断る。数えている方のメモを直す）。
+  if (chain == null || repo.hiddenBySplit(root.sourceId)) return null;
+  final waiting = repo.pendingEditOf(root.id);
+  if (repo.correctionRequestIdFor(root.id) == null) {
+    return (
+      go: blocked ? null : (at) => showCorrection(at, c, root.id, chain.last),
+      why: null,
+    );
+  }
+  // 反映待ちの編集は、受け取られる前なら、その文から書き直せる。
+  return waiting != null && c.canEditPending(waiting)
+      ? (
+          go: blocked ? null : (at) => showPendingEdit(at, c, waiting),
+          why: null,
+        )
+      : (go: null, why: null);
+}
+
 /// 記録1件の中身と操作。記録の画面（[RecordView]）と、「記録」の右の欄・下から出る面で、同じものを使う。
 ///
 /// 上から、種類と日時・本文・よく使う操作（編集・続きを書く・ほか）・反映待ち・付いている値（プロジェクト・また読む日・資料）・
@@ -339,7 +372,7 @@ class _RecordDetailState extends State<RecordDetail> {
 
   /// 編集・続きを書く・広げて読む・ほか。
   List<Widget> _operations(HubLook look) {
-    final edit = _edit(),
+    final edit = recordEdit(c, root, chain),
         groups = [
           for (final g in _groups())
             if (g.choices.isNotEmpty) g,
@@ -349,7 +382,7 @@ class _RecordDetailState extends State<RecordDetail> {
             HubLink(
               '編集',
               key: const Key('write-correction'),
-              onPressed: edit.go,
+              onPressed: edit.go == null ? null : () => edit.go!(context),
             ),
           if (memoLike &&
               !root.pending &&
@@ -394,39 +427,6 @@ class _RecordDetailState extends State<RecordDetail> {
           ),
         ),
     ];
-  }
-
-  /// 編集の操作。編集できない種類・話ごとに分けたメモではnull。[why]は、いま押せない理由。
-  ({VoidCallback? go, String? why})? _edit() {
-    final blocked = c.saving || c.composing;
-    if (root.pending) {
-      return c.canEditPending(root)
-          ? (
-              go: blocked ? null : () => showPendingEdit(context, c, root),
-              why: null,
-            )
-          : root.metadata.containsKey('attachment')
-          ? (go: null, why: 'ファイルを添えたメモは、Mac miniが受け取ってから編集できます。')
-          : null;
-    }
-    // 話ごとに分けている元のメモと、分けるのをやめたメモは直せない（本体が断る。数えている方のメモを直す）。
-    if (chain == null || hidden) return null;
-    final waiting = repo.pendingEditOf(root.id);
-    if (repo.correctionRequestIdFor(root.id) == null) {
-      return (
-        go: blocked
-            ? null
-            : () => showCorrection(context, c, root.id, chain!.last),
-        why: null,
-      );
-    }
-    // 反映待ちの編集は、受け取られる前なら、その文から書き直せる。
-    return waiting != null && c.canEditPending(waiting)
-        ? (
-            go: blocked ? null : () => showPendingEdit(context, c, waiting),
-            why: null,
-          )
-        : (go: null, why: null);
   }
 
   /// 「ほか」の操作（やることの「ほか」と同じ形）。

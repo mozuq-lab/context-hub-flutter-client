@@ -527,10 +527,16 @@ void main() {
     await tester.tap(key('project-$projectId'));
     await tester.pumpAndSettle();
     await openNextRow(tester, tag);
-    expect(key('question-pending-$tag'), findsOneWidget);
-    // 答えを依頼した後は、任せた項目の行にも「あなたの答え待ち」と出さない。
+    // 答えを送った後は、「答える」も「あなたの答え待ち」も出さない。
+    expect(key('question-label-$tag'), findsNothing);
     expect(find.textContaining('あなたの答え待ち'), findsNothing);
-    expect(find.textContaining('答えを依頼済み（反映待ち）'), findsWidgets);
+    expect(
+      find.descendant(
+        of: key('asked-label-$tag'),
+        matching: find.text('答えを送りました（反映待ち）'),
+      ),
+      findsOneWidget,
+    );
     await openMore(tester, tag);
     expect(key('answer-$tag'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -662,7 +668,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('任せるのをやめた項目の詳細は「あなたの答え待ち」とせず、行からも答えさせない', (tester) async {
+  testWidgets('任せるのをやめた項目の質問は「あなたの答え待ち」とせず、答えさせない', (tester) async {
     final (c, access) = await _open(
       tester,
       withQuestion(fixtureFiles(), 0, delegated: false),
@@ -672,7 +678,7 @@ void main() {
     await tester.pumpAndSettle();
     await openNextRow(tester, tag);
     expect(find.byKey(Key('question-label-$tag')), findsNothing);
-    await tapShown(tester, find.byKey(Key('item-detail-$tag')));
+    expect(find.byKey(Key('asked-label-$tag')), findsOneWidget);
     expect(find.textContaining('答えないまま、任せるのをやめた'), findsOneWidget);
     expect(find.textContaining('あなたの答え待ち'), findsNothing);
     expect(access.requests, isEmpty);

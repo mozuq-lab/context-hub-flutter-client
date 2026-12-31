@@ -3,7 +3,7 @@ import 'dart:convert';
 import '../core/item_ops.dart';
 import 'vault_access.dart';
 
-/// 項目の「…」でよく使う操作を端末に残す。Vaultには書かず、アプリ専用領域の`item-ops.json`に保存する。
+/// 項目の「ほか」でよく使う操作を端末に残す。Vaultには書かず、アプリ専用領域の`item-ops.json`に保存する。
 /// 操作の名前と日付だけで項目や置き場の情報を持たないので、Vaultごとには分けない。端末の間ではそろえない。
 ///
 /// 補助なので、読めない・書けないときも操作を止めない。書き込みは直列にする。

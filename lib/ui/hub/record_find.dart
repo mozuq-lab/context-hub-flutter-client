@@ -23,7 +23,7 @@ import '../parts.dart';
 import 'columns.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
-import 'item_detail_page.dart';
+import 'item_more.dart';
 import 'next_row.dart' show nextWritten;
 import 'records_page.dart';
 
@@ -650,7 +650,7 @@ extension HubRecordFind on HubViewState {
         if (item == null) return null;
         return (
           note: item.resolved ? '片付けたこと' : null,
-          open: () => openItemDetail(split!.scope, item),
+          open: () => openItem(split!.scope, item),
         );
       case 'day':
         return (note: null, open: () => findDay(e.id));

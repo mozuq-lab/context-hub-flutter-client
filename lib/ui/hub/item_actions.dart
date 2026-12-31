@@ -164,7 +164,7 @@ extension HubItemActions on HubViewState {
     }
   }
 
-  /// 取りかかるときに見る資料を、選んで添える・外す（項目の詳細画面から）。資料は本人が選び、AIは付けない。
+  /// 取りかかるときに見る資料を、選んで添える・外す。資料は本人が選び、AIは付けない。
   /// [projectId]は項目の置き場（プロジェクト未定もある）。選べるのはその置き場の資料棚と、URL。
   Future<void> referencesItem(String projectId, NowItemRef item) async {
     final limits = repo.intakeFeatures.itemReferenceLimits;
@@ -195,7 +195,7 @@ extension HubItemActions on HubViewState {
           at,
           c,
           result,
-          '資料を依頼しました。Mac miniで処理されると項目の詳細に反映されます。',
+          '見る資料の変更を保存しました。Mac miniで処理されると反映されます。',
         ),
       );
     } catch (e) {
@@ -741,7 +741,7 @@ extension HubItemActions on HubViewState {
     }
   }
 
-  /// 定例の今の回を片付けられるか（行のボタン・「…」・詳細画面・今日の3つで共通）。日付の依頼が反映待ちの間は出さない。
+  /// 定例の今の回を片付けられるか（行の丸・右の欄・今日の3つで共通）。日付の依頼が反映待ちの間は出さない。
   /// プロジェクト未定の行では、本人が追加した行動に、記録に対応した本体のときだけ。
   bool canCompleteRound(NowItemRef item, {bool unassigned = false}) =>
       item.repeating &&
@@ -766,7 +766,7 @@ extension HubItemActions on HubViewState {
             child: DialogScroll(
               child: Text(
                 '${item.shown}\n\n期日 ${item.due}（${item.repeat!.label}）の回を${action == 'done' ? '完了にします' : '見送ります'}。'
-                '項目は欄に残り、Mac miniで処理されると期日が次の回へ進みます。繰り返しをやめるときは「ほか」（プロジェクトの画面では「…」）の「繰り返しをやめる」を使ってください。',
+                '項目は欄に残り、Mac miniで処理されると期日が次の回へ進みます。繰り返しをやめるときは、「ほか」の「繰り返しをやめる」を使ってください。',
               ),
             ),
           ),

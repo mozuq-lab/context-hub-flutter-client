@@ -15,12 +15,25 @@ import 'record_pane.dart';
 
 /// 狭い画面で、選んだ行の中身と操作を出す、下から出る面。中身は右の欄（next_pane.dart）と同じ部品で組む。
 extension HubNextSheet on HubViewState {
-  /// [id]（行の名前か、[HubNextPane.paneDetail]の名前）の中身を、下から出る面に出す。
-  Future<void> openNextSheet(String id) async {
+  /// [id]（行の名前か、[HubNextPane.paneDetail]の名前）の中身を、下から出る面に出す。[anywhere]は[nextAnywhere]と同じ。
+  /// [covered]は、記録などの画面の上に重ねて開くか（下の画面の右の欄に出していたものは、閉じた後に戻す）。
+  Future<void> openNextSheet(
+    String id, {
+    bool anywhere = false,
+    bool covered = false,
+  }) async {
     if (closeNextSheet != null) return;
+    final under = (
+          picked: nextPicked,
+          anywhere: nextAnywhere,
+          open: nextPaneOpen,
+        ),
+        visit = nextVisit;
     refresh(() {
       nextPicked = id;
+      nextAnywhere = anywhere;
       nextPaneOpen = null;
+      sheetCovered = covered;
     });
     ModalRoute<Object?>? route;
     void close() {
@@ -54,9 +67,21 @@ extension HubNextSheet on HubViewState {
     if (overlay.mounted) _TapShield.over(overlay);
     // キーボードでは、面を開く前に止まっていたところへ戻る。それが別の行の丸なら、続けて押したEnterで片付けないようにする。
     WidgetsBinding.instance.addPostFrameCallback((_) => leaveMark());
+    if (!mounted) return;
+    if (covered) {
+      refresh(() {
+        sheetCovered = false;
+        // 面から別の画面へ移っていれば、そこで開いたもののままにする。
+        if (nextVisit == visit) {
+          nextPicked = under.picked;
+          nextAnywhere = under.anywhere;
+          nextPaneOpen = under.open;
+        }
+      });
+      return;
+    }
     // 画面が広がって閉じたときは、同じ行を右の欄に出したままにする（日付などの入口は、右の欄にいつも出ている）。
-    if (mounted &&
-        nextPicked != null &&
+    if (nextPicked != null &&
         (nextPicked == recordNavPane ||
             MediaQuery.sizeOf(context).width < hubWideWindow)) {
       refresh(() {
@@ -78,20 +103,16 @@ extension HubNextSheet on HubViewState {
         id: null,
       );
     }
-    if (paneDetail() case final detail?) {
+    final other = paneDetail(),
+        row = other == null ? nextPickedRow() : null,
+        detail =
+            other ??
+            (row == null
+                ? null
+                : rowDetail(row, hubToday(), operations: false));
+    if (detail == null) {
       return (
-        id: detail.id,
-        label: detail.label,
-        body: nextStack(detail.parts),
-        operations: null,
-        over: HubRow.overhang(look),
-      );
-    }
-    const label = '選んだ行の中身と操作';
-    final row = nextPickedRow(), today = hubToday();
-    if (row == null) {
-      return (
-        label: label,
+        label: '選んだ行の中身と操作',
         body: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -113,15 +134,11 @@ extension HubNextSheet on HubViewState {
       );
     }
     return (
-      id: null,
-      label: label,
-      body: nextStack([
-        ...nextDetail(row, today),
-        ?nextShownChoices(row, today),
-        ...nextFooter(row),
-      ]),
-      operations: nextOperations(row),
-      over: 0,
+      id: detail.id,
+      label: detail.label,
+      body: nextStack(detail.parts),
+      operations: row == null ? null : nextOperations(row),
+      over: HubRow.overhang(look),
     );
   }
 }

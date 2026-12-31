@@ -21,10 +21,8 @@ import 'hub_view.dart';
 import 'item_action_list.dart';
 import 'item_actions.dart';
 import 'item_notes_section.dart';
-import 'item_detail_page.dart';
 import 'item_rows.dart';
 import 'progress_section.dart';
-import 'today_page.dart';
 
 /// プロジェクト未定の項目に出せる操作（true）と、反映を待っている依頼（〜Pending）。[HubUnassigned._unassignedOps]が求める。
 typedef _UnassignedOps = ({
@@ -142,96 +140,7 @@ extension HubUnassigned on HubViewState {
     );
   }
 
-  /// プロジェクト未定の項目の操作（今日やる・完了・却下）。[takeOver]ならAIの行の「やることにする」も出す。
-  /// 本人が追加した行動には、対応した本体のとき、期日・手間の目安・定例の回の操作も「…」に出す。
-  Widget unassignedItemActions(
-    NowItemRef item, {
-    bool takeOver = false,
-    bool detail = true,
-  }) {
-    if (creationNote(item) case final note?) return note;
-    if (repo.itemRequestIdFor(item.key) != null) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Text('操作済み（反映待ち）', style: noteStyle(context)),
-      );
-    }
-    final tag = item.key.substring(0, 12),
-        o = _unassignedOps(item, takeOver: takeOver),
-        more = unassignedMenu(item, takeOver: takeOver);
-    return rowActions(
-      context,
-      Wrap(
-        spacing: 2,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          todayToggle(unassignedScope, item.key),
-          // 定例の行動は、今の回を完了にする（行動は残る）。ぜんぶ終わらせるときは「繰り返しをやめる」。
-          if (o.rounds)
-            TextButton.icon(
-              key: Key('unassigned-round-done-$tag'),
-              onPressed: busy
-                  ? null
-                  : () => completeRound(unassignedScope, item, 'done'),
-              icon: const Icon(Icons.task_alt, size: 15),
-              label: Text(occurrenceActionLabels['done']!),
-            ),
-          TextButton.icon(
-            key: Key('unassigned-resolve-$tag'),
-            onPressed: busy ? null : () => reportUnassigned(item, 'resolve'),
-            icon: const Icon(Icons.check_circle_outline, size: 15),
-            label: Text(item.repeating ? '繰り返しをやめる' : '完了'),
-          ),
-          TextButton.icon(
-            key: Key('unassigned-reject-$tag'),
-            onPressed: busy ? null : () => reportUnassigned(item, 'exclude'),
-            icon: const Icon(Icons.close, size: 15),
-            label: Text(item.action ? 'もうやらない' : 'やらない'),
-          ),
-          if (o.scheduling && o.records)
-            Text('期日を依頼済み（反映待ち）', style: noteStyle(context)),
-          if (o.effortPending && o.records)
-            Text('目安を依頼済み（反映待ち）', style: noteStyle(context)),
-          if (o.contextsPending && o.records)
-            Text('札を依頼済み（反映待ち）', style: noteStyle(context)),
-          if (o.referencesPending && o.records)
-            Text('資料を依頼済み（反映待ち）', style: noteStyle(context)),
-          if (o.stepsPending && o.records)
-            Text('手順を依頼済み（反映待ち）', style: noteStyle(context)),
-          if (o.steps && !o.stepsPending)
-            ?stepButton(unassignedScope, item, 'unassigned-$tag'),
-          if (o.waitPending && o.records)
-            Text('返事待ちを依頼済み（反映待ち）', style: noteStyle(context)),
-          if (o.somedayPending && o.records)
-            Text('「いつかやる」を依頼済み（反映待ち）', style: noteStyle(context)),
-          if (o.progressPending && o.records)
-            Text('取りかかり中を依頼済み（反映待ち）', style: noteStyle(context)),
-          if (more.isNotEmpty)
-            itemMoreButton(Key('unassigned-more-$tag'), unassignedScope, item),
-          if (o.canTake)
-            TextButton.icon(
-              key: Key('unassigned-take-$tag'),
-              onPressed: busy || c.composing
-                  ? null
-                  : () => addAction(
-                      from: ActionSource(
-                        inputId: item.inputId,
-                        text: item.text,
-                        key: item.key,
-                      ),
-                      unassigned: true,
-                    ),
-              icon: const Icon(Icons.person_add_alt, size: 15),
-              label: const Text('やることにする'),
-            ),
-          // 印と経緯をまとめて見る（詳細画面の中では出さない）。
-          if (detail) itemDetailButton(unassignedScope, item, tag),
-        ],
-      ),
-    );
-  }
-
-  /// プロジェクト未定の項目に出せる操作と、反映待ちの依頼（行のボタン・「…」・詳細画面で共通）。
+  /// プロジェクト未定の項目に出せる操作と、反映待ちの依頼。
   _UnassignedOps _unassignedOps(NowItemRef item, {required bool takeOver}) {
     final // 行動にする先は、進行中のプロジェクトかプロジェクト未定。引き取った行を一覧から外すのは
             // プロジェクトを決めない行動に対応した本体だけなので、対応前の本体には出さない。
@@ -314,7 +223,7 @@ extension HubUnassigned on HubViewState {
     );
   }
 
-  /// プロジェクト未定の項目の「…」に出す操作。行の「…」と詳細画面で共通に使う。
+  /// プロジェクト未定の項目の「ほか」に出す操作。
   List<ItemAction> unassignedMenu(
     NowItemRef item, {
     bool takeOver = false,

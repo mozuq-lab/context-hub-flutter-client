@@ -397,13 +397,6 @@ String agentLabel(String name) => switch (name.trim().toLowerCase()) {
   _ => name,
 };
 
-/// 作業したAIの名指しの表示（「作業したAI（Claude Code）が2026-12-10に「進めた」と添えた」）。名指しがなければnull。
-String? workedLabel(NowItemRef item) {
-  final w = item.worked;
-  if (w == null || item.resolved) return null;
-  return '作業したAI${w.tool == null ? '' : '（${agentLabel(w.tool!)}）'}が${w.on}に「${w.stateLabel}」と添えた';
-}
-
 /// 取りかかり中の項目が最後に動いた日（本体のprogressMoved・progressTouchedと同じ）:
 /// 印・ひとことの更新と、作業したAIの名指しと、本人が書いた項目についてのメモのいちばん新しい日。
 String progressMoved(NowItemRef item) => [
@@ -601,9 +594,6 @@ bool validDelegationText(Object? value, int max) =>
     value.trim() == value &&
     !RegExp(r'[\x00-\x1f\x7f-\x9f\u2028\u2029]').hasMatch(value);
 
-/// 本体のNOWの行末と同じ、頼まれたことの表示（相手は含めない）。
-String promiseLabel(NowItemRef item) => '頼まれたこと ${item.promiseSince}から';
-
 /// 未解決に並べる選択肢1つ（本体のitem-options）。[label]は名前、[pros]は良い点、[cons]は気になる点（どちらも任意）。
 class ItemOption {
   const ItemOption(this.label, {this.pros, this.cons});
@@ -679,9 +669,6 @@ String optionsLabel(NowItemRef item) => '選択肢${item.options.length}個';
 /// 本体の経緯と同じ、決めたことの文（「「直接渡す」にした（理由: …）。見送った案: …」）。選択肢から決めたときも、自分で書いたときも同じ。
 String decisionLabel(String chosen, String? reason, List<String> others) =>
     '「$chosen」にした${reason != null ? '（理由: $reason）' : ''}${others.isNotEmpty ? '。見送った案: ${others.join('・')}' : ''}';
-
-/// 本体のNOWの行末と同じ、AIに任せたことの表示（相手とひとことは含めない）。
-String delegationLabel(NowItemRef item) => 'AIに任せた ${item.delegationSince}から';
 
 /// 頼んだ日から今日（YYYY-MM-DD）までの日数。今日頼んだなら0。
 int waitingDays(String since, String today) {

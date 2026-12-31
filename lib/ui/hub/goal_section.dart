@@ -31,7 +31,7 @@ extension HubGoalSection on HubViewState {
     if (p.lifecycle != 'active') return '${p.title}（${p.lifecycleLabel}）';
     final at = p.lastActivityAt;
     return s.moved == true
-        ? '${p.title}（${at == null ? '' : '${hubToday(at)}に'}動いた）'
+        ? '${p.title}（${at == null ? '' : nextOn(hubToday(at), hubToday())}動いた）'
         : '${p.title}（$quietDays日動いていない）';
   }
 

@@ -21,7 +21,7 @@ import 'due_load_section.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
-import 'item_detail_page.dart';
+import 'item_more.dart';
 import 'next_add.dart';
 import 'next_candidates.dart';
 import 'next_pane.dart';
@@ -357,10 +357,19 @@ extension HubNext on HubViewState {
                     repo.projects[x.scope]?.title ?? 'プロジェクト未定',
                     // ほかの行と同じく、区分の語（「本人が追加: 」など）は付けない。
                     plainInline(x.item.text),
+                    nextItemId(x.scope, x.item.key),
                   )
-                  case (final question, final note, final project, final text))
+                  case (
+                    final question,
+                    final note,
+                    final project,
+                    final text,
+                    final id,
+                  ))
                 HubRow(
                   key: Key('next-due-rest-${x.item.key.substring(0, 12)}'),
+                  selected: view.wide && nextPicked == id,
+                  focusNode: nextLine(id),
                   mark: SizedBox.fromSize(
                     size: look.ringBox,
                     child: Center(
@@ -378,7 +387,7 @@ extension HubNext on HubViewState {
                     if (note.isNotEmpty) note,
                     project,
                   ].join('、'),
-                  onTap: () => openItemDetail(x.scope, x.item),
+                  onTap: () => openItem(x.scope, x.item),
                 ),
           ],
         ),

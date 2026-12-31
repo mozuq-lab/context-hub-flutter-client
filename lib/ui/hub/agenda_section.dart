@@ -21,7 +21,7 @@ extension HubAgenda on HubViewState {
   bool agendaAvailable(NowItemRef item, {bool merged = false}) =>
       repo.intakeFeatures.agenda && !merged && !item.resolved;
 
-  /// 「…」の操作に並べる、次に話すことの操作。[prefix]はプロジェクト未定の項目の鍵の頭（`unassigned-`）。
+  /// 「ほか」に並べる、次に話すことの操作。[prefix]はプロジェクト未定の項目の鍵の頭（`unassigned-`）。
   /// 依頼が反映待ちの間は出さない。登録した人がいなければ、付ける操作は出さない（外す操作は出す）。
   List<ItemAction> agendaMenu(
     String scope,

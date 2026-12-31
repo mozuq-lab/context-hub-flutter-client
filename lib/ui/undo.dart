@@ -110,7 +110,7 @@ void requestNotice(
     action: (
       label: '取り消す',
       onPressed: () {
-        // 同じ文は「…」の一覧にも出るため、2回押せないようにする。
+        // 案内が閉じる前に2回押せないようにする。
         if (used || !root.mounted) return;
         used = true;
         guarded(

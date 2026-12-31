@@ -7,7 +7,7 @@ import '../core/record_list.dart';
 import '../core/repository.dart';
 import 'dialogs/capture_dialog.dart';
 import 'dialogs/guide_dialog.dart';
-import 'hub/next_row.dart' show nextWritten;
+import 'hub/next_row.dart' show nextOn, nextWritten;
 import 'look/buttons.dart';
 import 'look/focus_block.dart';
 import 'look/look.dart';
@@ -203,7 +203,7 @@ class AnswerDetail extends StatelessWidget {
             : repo.projects[ask.project]?.title ?? ask.project!,
         records = ask.research?.useRecords ?? true,
         note = [
-          '${nextWritten(hubToday(ask.at), today)}に${_asked ? '聞いた' : '頼んだ'}',
+          '${nextOn(hubToday(ask.at), today)}${_asked ? '聞いた' : '頼んだ'}',
           if (!records) 'メモと突き合わせない' else ?project,
         ].join('・');
     return Column(

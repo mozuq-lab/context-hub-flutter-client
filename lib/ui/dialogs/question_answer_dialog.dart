@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../notice.dart';
+import '../hub/next_row.dart' show nextOn;
 import '../parts.dart';
 import '../save_checks.dart';
 import '../undo.dart' show keptNotice, unsavedNotice;
@@ -150,10 +151,10 @@ class _QuestionAnswerDialogState extends State<QuestionAnswerDialog> {
   }
 }
 
-/// 質問したAIと日付（「codex・2026-12-22に質問」）。AIの名前が分からなければ、任せた相手の名前を使う。
+/// 質問したAIと日付（「codex・12/22に質問」）。AIの名前が分からなければ、任せた相手の名前を使う。
 String questionAskedLabel(NowItemRef item) => [
   ?item.question!.asker ?? item.delegationTo,
-  '${item.question!.askedOn}に質問',
+  '${nextOn(item.question!.askedOn, hubToday())}質問',
 ].join('・');
 
 /// 任せたAIからの質問に答える（答えを直す・取り下げる）。答えは、保存の前に秘密情報らしい文字列を確かめる。保存できなければ、

@@ -204,6 +204,7 @@ class HubPlace {
     this.opened = const {},
     this.closed = const {},
     this.picked,
+    this.anywhere = false,
     this.day,
     this.find,
     this.finding = false,
@@ -235,6 +236,9 @@ class HubPlace {
   /// 残りまで開いたまとまり・畳んだまとまり・右の欄に出している行・選んでいる日。
   final Set<String> opened, closed;
   final String? picked, day;
+
+  /// 右の欄に出しているのが、いまの一覧に並んでいるとは限らない項目か（ほかの項目やリンクから開いたもの）。
+  final bool anywhere;
 
   /// 「記録」で探している条件と、検索欄に止まるか・開いておくAIに頼む欄。
   final RecordQuery? find;

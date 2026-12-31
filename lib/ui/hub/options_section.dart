@@ -9,10 +9,9 @@ import '../undo.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_action_list.dart';
-import 'item_actions.dart';
 
-/// 未解決に並べる選択肢（本体のitem-options）。行の「…」の「選択肢を並べる」・行の下の選択肢の名前と、
-/// 項目の詳細の選択肢の欄（良い点・気になる点と「これにする」）。選択肢はNOW.mdには個数だけが載る。
+/// 未解決に並べる選択肢（本体のitem-options）の操作。「ほか」の「選択肢を並べる」「選択肢を外す」。
+/// 並べた選択肢は、右の欄に出す（item_more.dart）。選択肢はNOW.mdには個数だけが載る。
 extension HubItemOptions on HubViewState {
   /// 選択肢を並べられる（または並んでいる）項目か。プロジェクトの片付いていない未解決だけ（統合済みのプロジェクトを除く）。
   bool optionsAvailable(String scope, NowItemRef item, {bool merged = false}) =>
@@ -27,7 +26,7 @@ extension HubItemOptions on HubViewState {
       repo.intakeFeatures.optionsLimits?.undecidedDays ??
       optionsUndecidedDaysDefault;
 
-  /// 「…」の操作に並べる、選択肢の操作。依頼が反映待ちの間は出さない。
+  /// 「ほか」に並べる、選択肢の操作。依頼が反映待ちの間は出さない。
   List<ItemAction> optionsMenu(
     String scope,
     NowItemRef item,
@@ -60,62 +59,11 @@ extension HubItemOptions on HubViewState {
     return (days: days, undecided: days >= optionsUndecidedDays);
   }
 
-  /// 項目の詳細の選択肢の欄に並べる、選択肢ごとの良い点・気になる点と「これにする」。
-  /// [decidable]は決められる状態か（片付いていない・ほかの報告や選択肢の依頼が反映待ちでない）。
-  List<Widget> optionsDetail(
-    HubProject project,
-    NowItemRef item, {
-    required bool decidable,
-  }) {
-    final theme = Theme.of(context);
-    final canDecide =
-        decidable &&
-        repo.intakeFeatures.options &&
-        repo.optionsRequestIdFor(item.key) == null;
-    return [
-      for (final (i, o) in item.options.indexed)
-        Padding(
-          key: Key('detail-option-$i'),
-          padding: const EdgeInsets.only(top: 6),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${i + 1}. ${o.label}',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    if (o.pros case final pros?)
-                      Text('良い点: $pros', style: theme.textTheme.bodySmall),
-                    if (o.cons case final cons?)
-                      Text('気になる点: $cons', style: theme.textTheme.bodySmall),
-                  ],
-                ),
-              ),
-              if (canDecide)
-                TextButton(
-                  key: Key('detail-option-choose-$i'),
-                  onPressed: busy
-                      ? null
-                      : () => settleItem(project, item, chosen: o),
-                  child: const Text('これにする'),
-                ),
-            ],
-          ),
-        ),
-    ];
-  }
-
   /// 並べた選択肢を外す（選択肢を使わずに決める・並べ直すとき）。項目は未解決のまま残る。
   Future<void> optionsClear(String scope, NowItemRef item) async {
     if (!await confirmAction(
           '選択肢を外す',
-          '${item.shown}\n\n並べた選択肢（${item.options.map((o) => o.label).join('・')}）を外すよう依頼します。項目は「まだ決めていないこと」のまま残ります。選択肢から決めた場合は、外さずに項目の詳細の「これにする」を使ってください。',
+          '${item.shown}\n\n並べた選択肢（${item.options.map((o) => o.label).join('・')}）を外すよう依頼します。項目は「まだ決めていないこと」のまま残ります。選択肢から決めるときは、外さずに「これにする」を押してください。',
           '外す',
         ) ||
         !mounted) {

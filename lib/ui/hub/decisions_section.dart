@@ -18,7 +18,7 @@ import 'columns.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
-import 'item_detail_page.dart';
+import 'item_more.dart';
 import 'next_pane.dart';
 import 'next_row.dart';
 import 'project_closed.dart';
@@ -102,7 +102,7 @@ extension HubDecisions on HubViewState {
         note = [
           if (d.chosen != null) clip(d.question, 80),
           if (d.redecidedOn case final on?)
-            '${nextWritten(on, view.today)}に決め直した'
+            '${nextOn(on, view.today)}決め直した'
           else if (d.check case (state: != 'waiting', checkOn: _, note: _))
             d.checkText!,
           if (repo.decisionListRequestIdFor(d.resolution) != null) '反映待ち',
@@ -145,6 +145,11 @@ extension HubDecisions on HubViewState {
         waiting = item == null
             ? null
             : repo.returningItem(item.key),
+        notes = item == null ? 0 : repo.pendingNotesFor(item.key),
+        // 答えを待っている答え合わせは、「答える」を添えて出す。
+        check = item == null
+            ? null
+            : checkPart(d.projectId, item),
         again = item != null && item.resolved && d.redecidedOn == null;
     return (
       id: id,
@@ -154,7 +159,7 @@ extension HubDecisions on HubViewState {
           mark: const DiamondMark(DiamondState.sent),
           text: d.chosen ?? d.question,
           note:
-              '${nextWritten(d.decidedOn, today)}に${d.chosen == null ? '決まった' : '決めた'}',
+              '${nextOn(d.decidedOn, today)}${d.chosen == null ? '決まった' : '決めた'}',
           close: close,
           sources: [
             if (source != null)
@@ -164,18 +169,25 @@ extension HubDecisions on HubViewState {
         if (requested != null)
           nextInset(waitingLine('一覧の変更は、まだ反映されていません。', requestId: requested)),
         if (waiting != null)
-          nextInset(waitingLine(waitingWords(back: waiting))),
+          nextInset(
+            waitingLine(
+              waitingWords(back: waiting),
+              requestId: repo.itemRequestIdFor(item!.key),
+            ),
+          ),
+        if (notes > 0) nextInset(waitingLine(pendingNotesWords(notes))),
         nextInset(
           HubFacts([
             for (final (label, value) in [
               if (d.chosen != null) ('問い', d.question),
               if (d.reason != null) ('理由', d.reason!),
               if (d.passed.isNotEmpty) ('見送った案', d.passed.join('・')),
-              if (d.check case (:final state, :final checkOn, :final note))
+              if (d.check case (:final state, :final checkOn, :final note)
+                  when check == null || state != 'waiting')
                 (
                   '答え合わせ',
                   state == 'waiting'
-                      ? '${nextWritten(checkOn, today)}に聞きます'
+                      ? '${nextOn(checkOn, today)}聞きます'
                       : '${decisionCheckOutcomeLabels[state]}${note == null ? '' : '（$note）'}',
                 ),
               if (d.redecidedOn case final on?)
@@ -191,6 +203,7 @@ extension HubDecisions on HubViewState {
               ),
           ]),
         ),
+        ?check,
         nextInset(
           Wrap(
             spacing: 18,
@@ -215,13 +228,7 @@ extension HubDecisions on HubViewState {
                           () => _listDecision(project, d.resolution, 'exclude'),
                         ),
                 ),
-              if (item != null)
-                HubLink(
-                  'これまでの動き',
-                  key: Key('decision-detail-${d.resolution}'),
-                  onPressed: () =>
-                      leaveNext(() => openItemDetail(d.projectId, item)),
-                ),
+              if (item != null) ?noteLink(d.projectId, item),
             ],
           ),
         ),
@@ -232,6 +239,10 @@ extension HubDecisions on HubViewState {
               style: look.noteStyle,
             ),
           ),
+        if (item != null) ...[
+          ?referencesPart(item),
+          ...itemParts(d.projectId, item),
+        ],
       ],
     );
   }
@@ -243,7 +254,7 @@ extension HubDecisions on HubViewState {
       key: Key('plain-decision-${d.resolution}'),
       first: first,
       text: clip(d.question, 200),
-      note: '${nextWritten(d.decidedOn, hubToday())}に決まった',
+      note: '${nextOn(d.decidedOn, hubToday())}決まった',
       waiting: requested ? '反映待ち' : null,
       label: '決めたことに入れる',
       tapKey: Key('decision-include-${d.resolution}'),

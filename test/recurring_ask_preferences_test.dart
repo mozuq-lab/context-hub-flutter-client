@@ -68,17 +68,11 @@ String preferencesFile(Map<String, Map<String, Object?>> groups) =>
 
 /// 項目の「…」を開く。「次の一手」の画面では、行を押して、右の欄（下から出る面）の「ほか」を開く。
 Future<void> openMore(WidgetTester tester, String tag) async {
-  // 右の欄の「ほか」は、もう一度押すと閉じる。この行の分が開いていれば、そのまま使う。
-  if (find.byKey(const Key('pane-more-choices')).evaluate().isNotEmpty &&
-      find.byKey(Key('item-detail-$tag')).evaluate().isNotEmpty) {
-    return;
+  if (find.byKey(Key('item-more-$tag')).evaluate().isEmpty) {
+    await openNextRow(tester, tag);
   }
-  final more = find.byKey(Key('item-more-$tag'));
-  if (more.evaluate().isEmpty) await openNextRow(tester, tag);
-  await tester.ensureVisible(more);
-  await tester.pumpAndSettle();
-  await tester.tap(more);
-  await tester.pumpAndSettle();
+  // 右の欄の「ほか」は、もう一度押すと閉じる。この行の分が開いていれば、そのまま使う。
+  await openItemMore(tester, tag);
 }
 
 /// 項目の期日と見直す日の画面を開く。「次の一手」の画面では、「ほか」ではなく「期日」の中にある。

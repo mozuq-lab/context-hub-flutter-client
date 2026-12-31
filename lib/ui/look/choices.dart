@@ -38,7 +38,10 @@ class HubChoices extends StatelessWidget {
                     width: hubLabelWidth(context),
                     child: Padding(
                       padding: EdgeInsets.only(top: look.touch ? 12 : 5),
-                      child: Text(group.label, style: look.noteStyle),
+                      child: Semantics(
+                        header: true,
+                        child: Text(group.label, style: look.noteStyle),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 4),

@@ -17,7 +17,7 @@ import 'next_pane.dart';
 import 'next_row.dart';
 
 /// プロジェクトの節目（本人が置く区切り）と、次の一手・未解決の振り分け。
-/// プロジェクトの画面の欄と、行の「…」の操作・行の下の表示。
+/// プロジェクトの画面の欄と、項目の「ほか」の操作。
 extension HubMilestones on HubViewState {
   /// 節目に振り分けられる（または振り分けてある）項目か。統合済みのプロジェクトと片付いた項目には出さない。
   bool milestoneAvailable(HubProject project, NowItemRef item) =>
@@ -26,7 +26,7 @@ extension HubMilestones on HubViewState {
       !item.resolved &&
       (repo.milestonesOf(project.id)?.milestones.isNotEmpty ?? false);
 
-  /// 「…」に並べる、節目への振り分けの操作。依頼が反映待ちの間は出さない。
+  /// 「ほか」に並べる、節目への振り分けの操作。依頼が反映待ちの間は出さない。
   List<ItemAction> milestoneMenu(
     HubProject project,
     NowItemRef item,

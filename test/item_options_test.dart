@@ -118,7 +118,7 @@ void main() {
     }
   });
 
-  test('文面が変わる前のキーで並べた選択肢も、項目の詳細の経緯に出る', () {
+  test('文面が変わる前のキーで並べた選択肢も、「これまでの動き」に出る', () {
     final files = withOptions(fixtureFiles(), 1);
     final item = HubRepository(fixture(files)).projects[projectId]!.nowItems[1];
     final id = item.optionsId!;
@@ -462,10 +462,9 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
 
-    // 詳細の選択肢の欄から「これにする」で、理由を添えて決める。
+    // 右の欄の選択肢の「これにする」で、理由を添えて決める。
     await openNextRow(tester, short);
-    await tapShown(tester, find.byKey(Key('item-detail-$short')));
-    expect(find.byKey(const Key('detail-mark-options')), findsOneWidget);
+    expect(find.byKey(Key('options-label-$short')), findsOneWidget);
     expect(find.text('良い点: 確実に届く'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const Key('detail-option-choose-0')));
     await tester.tap(find.byKey(const Key('detail-option-choose-0')));

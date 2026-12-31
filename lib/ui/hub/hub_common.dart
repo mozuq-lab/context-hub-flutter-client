@@ -14,7 +14,7 @@ import '../parts.dart';
 import '../record_view.dart';
 import 'hub_view.dart';
 import 'intake_page.dart';
-import 'item_detail_page.dart';
+import 'item_more.dart';
 import 'next_row.dart' show nextDate;
 
 /// 主な画面と下位の画面で共通に使う見出しと、記録を開く・確かめる操作。
@@ -28,7 +28,7 @@ extension HubCommon on HubViewState {
         context,
         MaterialPageRoute(
           builder: (_) =>
-              RecordView(controller: c, record: record, onItem: openItemDetail),
+              RecordView(controller: c, record: record, onItem: openItem),
         ),
       );
     }
@@ -184,7 +184,7 @@ extension HubCommon on HubViewState {
     from,
     MaterialPageRoute(
       builder: (_) =>
-          RecordView(controller: c, record: record, onItem: openItemDetail),
+          RecordView(controller: c, record: record, onItem: openItem),
     ),
   );
 

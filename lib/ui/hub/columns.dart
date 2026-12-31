@@ -76,7 +76,7 @@ extension HubColumns on HubViewState {
         look = HubLook.of(context);
     // 画面が広がったら、下から出る面を閉じて、同じ行を右の欄に出す。狭まったら、右の欄と一緒に選んだ印も外す
     // （残すと、見えないものを閉じるだけのEscが1回要る）。
-    if (closeNextSheet case final close? when wide) {
+    if (closeNextSheet case final close? when wide && !sheetCovered) {
       WidgetsBinding.instance.addPostFrameCallback((_) => close());
     } else if (!wide && closeNextSheet == null) {
       nextPicked = null;

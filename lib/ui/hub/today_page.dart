@@ -587,20 +587,6 @@ extension HubToday on HubViewState {
     ),
   );
 
-  /// 「今日やる」「今日の3つから外す」（プロジェクトの画面の、項目の操作に並べる）。
-  Widget todayToggle(String projectId, String key) {
-    final on = c.today.picked(key);
-    return TextButton.icon(
-      key: Key('today-${key.substring(0, 12)}'),
-      // 3つ埋まっている間は、外す操作だけを受け付ける。
-      onPressed: !on && c.todayFull
-          ? null
-          : () => setToday(projectId, key, !on),
-      icon: Icon(on ? Icons.wb_sunny : Icons.wb_sunny_outlined, size: 15),
-      label: Text(on ? '今日の3つから外す' : '今日やる'),
-    );
-  }
-
   /// 今日の3つに入れる・外す。変えられたらtrue。
   Future<bool> setToday(String projectId, String key, bool on) =>
       _changeToday(() => c.setToday(projectId, key, on));

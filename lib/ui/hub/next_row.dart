@@ -72,6 +72,12 @@ String nextWritten(String date, String today) => date == today
     ? '昨日'
     : nextDate(date, today, weekday: false);
 
+/// 書いた日・した日を、動きの前に置く言い方（「12/26に」。近い日は「今日」「昨日」だけにする）。
+String nextOn(String date, String today) {
+  final day = nextWritten(date, today);
+  return day.contains('/') ? '$dayに' : day;
+}
+
 /// 待ち始めてからの日数の言い方（「3日前から」「今日から」）。
 String nextSince(String since, String today) =>
     switch (waitingDays(since, today)) {

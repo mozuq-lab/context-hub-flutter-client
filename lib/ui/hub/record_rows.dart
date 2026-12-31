@@ -21,7 +21,7 @@ import '../look/text_width.dart';
 import 'columns.dart';
 import 'hub_view.dart';
 import 'next_pane.dart';
-import 'next_row.dart' show nextDate, nextWritten;
+import 'next_row.dart' show nextDate, nextOn;
 import 'screen_head.dart' show monthDay;
 
 /// 「記録」の一覧の並べ方。
@@ -415,7 +415,7 @@ extension HubRecordRows on HubViewState {
           e.kind != RecordKind.knowledge)
         (clockTime(e.at!), false),
       if (written != null && written != e.day)
-        ('${nextWritten(written, today)}に書いた', false),
+        ('${nextOn(written, today)}書いた', false),
       if (file != null && HubImageSource.file(c, file) == null)
         (clip(file.name, 40), false),
       if (e.edited) ('編集済み', false),
@@ -430,7 +430,7 @@ extension HubRecordRows on HubViewState {
       if (view.tab == RecordTab.shelved)
         if (repo.closedIdeas[e.idea!.sourceId] case final closed?)
           (
-            '${nextDate(closed.on, today, weekday: false)}に${closed.action == 'start' ? '始めた' : 'しまった'}',
+            '${nextOn(closed.on, today)}${closed.action == 'start' ? '始めた' : 'しまった'}',
             false,
           ),
       if (e.pending)

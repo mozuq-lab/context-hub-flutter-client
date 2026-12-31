@@ -10,6 +10,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/hub/next_row.dart' show nextDate;
 import 'package:context_hub_client/ui/look/buttons.dart' show HubLink;
+import 'package:context_hub_client/ui/look/phrase_text.dart';
 
 import 'blocks_day_close_withdraw_test.dart' show nextKey;
 import 'fixtures.dart';
@@ -306,7 +307,8 @@ void main() {
     final item = repo.projects[projectId]!.nowItems.first;
     expect(repo.problemPaths, isEmpty);
     expect(item.worked?.state, 'progressed');
-    expect(workedLabel(item), '作業したAI（Claude Code）が2026-11-20に「進めた」と添えた');
+    expect(item.worked?.on, '2026-11-20');
+    expect(item.worked?.tool, 'Claude Code');
     expect(repo.projects[projectId]!.nowItems[1].worked, isNull);
     expect(progressMoved(item), '2026-11-20');
     // 印は11-01のまま。名指しから13日なら止まっていない、14日で止まっている。
@@ -405,11 +407,11 @@ void main() {
     await openNextRow(tester, first.key.substring(0, 12));
     expect(
       tester
-          .widget<Text>(
+          .widget<PhraseText>(
             find.byKey(Key('worked-label-${first.key.substring(0, 12)}')),
           )
           .data,
-      '作業したAIが$todayに「進めた」と添えた',
+      '作業したAIが今日「進めた」と添えた',
     );
 
     // 3つめの項目（まだ決めていないこと）に同じ日を選ぶと、重なることと近くの空いている日を示す。

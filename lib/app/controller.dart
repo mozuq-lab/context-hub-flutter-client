@@ -453,7 +453,7 @@ class HubController extends ChangeNotifier {
   /// [recents]を読み込んだVaultのidentity。読む前に書き換えて、残した履歴を消さないようにする。
   String? _recentsFor;
 
-  /// 項目の「…」でよく使う操作（端末内のみ。項目や置き場の情報は持たないので、Vaultを切り替えても変えない）。
+  /// 項目の「ほか」でよく使う操作（端末内のみ。項目や置き場の情報は持たないので、Vaultを切り替えても変えない）。
   late final ItemOpStore itemOpStore = ItemOpStore(access);
   ItemOpHabits itemOps = const ItemOpHabits();
   bool _itemOpsLoaded = false;

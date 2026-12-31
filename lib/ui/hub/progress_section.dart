@@ -4,14 +4,16 @@ import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../dialogs/progress_dialog.dart';
+import '../look/look.dart';
+import '../look/phrase_text.dart';
 import '../notice.dart';
 import '../undo.dart';
-import '../parts.dart';
 import '../save_checks.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_action_list.dart';
 import 'item_actions.dart';
+import 'next_row.dart' show nextOn;
 
 /// 次の一手の「取りかかり中」の印（始めた日と、どこまで進んだかのひとこと）。行の操作・表示。
 extension HubProgress on HubViewState {
@@ -32,7 +34,7 @@ extension HubProgress on HubViewState {
       item.section == 'next' &&
       !item.resolved;
 
-  /// 「…」の操作に並べる、取りかかり中の操作。[enabled]がfalse（ほかの依頼が反映待ち）なら出さない。
+  /// 「ほか」に並べる、取りかかり中の操作。[enabled]がfalse（ほかの依頼が反映待ち）なら出さない。
   /// 連絡待ち・「いつかやる」・先待ちの項目には新しく付けない（付いている印のひとことの書き直しと、外すのは出す）。
   List<ItemAction> progressMenu(
     String scope,
@@ -75,20 +77,14 @@ extension HubProgress on HubViewState {
     ];
   }
 
-  /// 取りかかり中の依頼が反映待ちのときに、操作の代わりに示す文。
-  Widget progressPendingNote() => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 10),
-    child: Text('取りかかり中を依頼済み（反映待ち）', style: noteStyle(context)),
-  );
-
-  /// 作業したAIが作業要約でこの項目を名指しした日と、進めた・終えたかも（行の下に添える。完了にするかは本人が決める）。
+  /// 作業したAIが、作業の記録でこの項目を名指しした日と、進めた・終えたかも（完了にするかは本人が決める）。
   Widget workedLine(NowItemRef item) {
-    final label = workedLabel(item);
-    if (label == null) return const SizedBox.shrink();
-    return Text(
-      label,
+    final w = item.worked;
+    if (w == null || item.resolved) return const SizedBox.shrink();
+    return PhraseText(
+      '作業したAI${w.tool == null ? '' : '（${agentLabel(w.tool!)}）'}が${nextOn(w.on, hubToday())}「${w.stateLabel}」と添えた',
       key: Key('worked-label-${item.key.substring(0, 12)}'),
-      style: Theme.of(context).textTheme.bodySmall,
+      style: HubLook.of(context).noteStyle,
     );
   }
 

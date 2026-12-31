@@ -1,4 +1,6 @@
+import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/ui/hub/hub_view.dart';
+import 'package:context_hub_client/ui/hub/item_more.dart';
 import 'package:context_hub_client/ui/page_titles.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -230,13 +232,38 @@ Future<void> openNextRow(WidgetTester tester, String tag) async {
       line = find.byWidgetPredicate((w) => w.key == row || w.key == entry);
   // 右の欄に並ぶ行（やることの候補）は、ほかのものを出している間は見えない。その行を出しているなら、そのまま使う。
   if (line.evaluate().isEmpty) {
-    if (find.byKey(Key('item-detail-$tag')).evaluate().isNotEmpty) return;
+    final open = tester.state<HubViewState>(find.byType(HubView)).nextPicked;
+    if (open != null && open.split(':').last.startsWith(tag)) return;
     final close = find.byKey(const Key('pane-close'));
     if (close.evaluate().isNotEmpty) await tapShown(tester, close);
   }
   await showInNext(tester, line);
   if (find.byKey(row).evaluate().isEmpty) return openEntry(tester, tag);
   await openRow(tester, find.byKey(row));
+}
+
+/// 項目[item]（置き場は[scope]）の中身を、ほかの画面のリンクから開いたときと同じ形で出す。
+Future<void> openItemPane(
+  WidgetTester tester,
+  String scope,
+  NowItemRef item,
+) async {
+  tester.state<HubViewState>(find.byType(HubView)).openItem(scope, item);
+  await settleRows(tester);
+}
+
+/// 開いている項目の「これまでの動き」を開く。
+Future<void> openHistory(WidgetTester tester) =>
+    tapShown(tester, find.byKey(const Key('item-history')));
+
+/// 開いている項目の「ほか」を開く（もう開いていれば、そのまま）。[tag]は項目キーの頭。
+Future<void> openItemMore(WidgetTester tester, String tag) async {
+  if (find.byKey(const Key('pane-more-choices')).evaluate().isNotEmpty) return;
+  final own = find.byKey(Key('item-more-$tag'));
+  await tapShown(
+    tester,
+    own.evaluate().isEmpty ? find.byKey(Key('unassigned-more-$tag')) : own,
+  );
 }
 
 /// 行の文を押す（行の下に続く部品を押さないよう、1行目を押す）。

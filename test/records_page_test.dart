@@ -507,10 +507,10 @@ void main() {
       await pick('2026-11-20', 'サンプルの検索を確認する。、繰り返しの回');
       expect(pane(t).join(), contains('この回を完了にしたか、見送った'));
       expect(pane(t).join(), contains('次の回'));
+      // この回を付けた項目の、いまの中身に替わる（見本の回は、まだ決めていないことに付けてある）。
       await press(t, at('record-item'));
-      expect(find.text('項目の詳細'), findsOneWidget);
-      await t.pageBack();
-      await t.pumpAndSettle();
+      expect(at('record-item'), findsNothing);
+      expect(pane(t).first, 'Discord実機接続は承認後に確認する。');
       // 週次レビューをした印は、中身がないので押せない。
       await press(t, at('pane-close'));
       await press(t, at('day-next'));

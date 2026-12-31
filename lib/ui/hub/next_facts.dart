@@ -6,15 +6,15 @@ import '../../core/repository.dart';
 import '../look/facts.dart';
 import 'agenda_section.dart';
 import 'hub_view.dart';
-import 'item_detail_page.dart';
 import 'next_pane.dart';
 import 'next_row.dart';
 import 'progress_section.dart';
 import 'promise_delegation_section.dart';
+import 'question_section.dart';
 
 /// 右の欄（狭い画面では下から出る面）に並べる、選んだ行に付いている値。
 extension HubHubFacts on HubViewState {
-  /// 選んだ行に付いている値（期日・繰り返し・手間・相手など）。
+  /// 選んだ行に付いている値（期日・繰り返し・手間・相手など）。選択肢・手順・この件のメモ・資料は、続きの節に出す（item_more.dart）。
   List<HubFact> nextFacts(NextRow row, String today) {
     final item = row.item, tag = nextTag(row);
     HubFact fact(
@@ -57,8 +57,17 @@ extension HubHubFacts on HubViewState {
         id != null && repo.people.containsKey(id) && widget.page != 'person:$id'
         ? () => leaveNext(() => widget.onNavigate('person:$id'))
         : null;
-    void detail() => leaveNext(() => openItemDetail(row.scope, item));
     return [
+      if (item.someday)
+        fact(
+          'いつかやる',
+          '${nextOn(item.somedaySince!, today)}移した',
+          note: switch (item.somedayReviewed) {
+            final day? => '最後に見直したのは${nextWritten(day, today)}',
+            _ => null,
+          },
+          name: 'someday',
+        ),
       if (item.progressing)
         fact(
           '取りかかり中',
@@ -97,7 +106,10 @@ extension HubHubFacts on HubViewState {
           note: [
             nextSince(item.delegationSince!, today),
             if (delegationStale(item, today, delegationStaleDays))
-              '${waitingDays(delegationMoved(item), today)}日動きなし',
+              '${waitingDays(delegationMoved(item), today)}日動きなし'
+            else if (delegationMoved(item) case final moved
+                when moved != item.delegationSince)
+              '最後に動いたのは${nextWritten(moved, today)}',
           ].join('・'),
           late: delegationStale(item, today, delegationStaleDays),
           name: 'delegation',
@@ -105,6 +117,10 @@ extension HubHubFacts on HubViewState {
         if (item.delegationNote case final note?) fact('ひとこと', note),
         fact('始め方', '任せたAIに「任せた項目をやって」と頼みます'),
       ],
+      // ここで答えられる質問は、「答える」を添えて上に出ている。
+      if (item.question case final q?
+          when !questionWaits(item, merged: row.project?.merged ?? false))
+        fact('AIの質問', q.text, note: questionAfter(item), name: 'asked'),
       if (item.reviewAfter case final day?)
         fact(
           '見直す日',
@@ -121,33 +137,11 @@ extension HubHubFacts on HubViewState {
           name: 'due',
         ),
       if (item.repeat case final repeat?)
-        fact(
-          '繰り返し',
-          repeat.label,
-          note: item.rounds?.label,
-          late: item.lagging,
-          name: 'repeat',
-        ),
+        fact('繰り返し', repeat.label, name: 'repeat'),
       if (itemEffortLabels[item.effort] case final effort?)
         fact('手間', effort, name: 'effort'),
       if (item.contexts.isNotEmpty)
         fact('場所・道具', contextsLabel(item.contexts), name: 'contexts'),
-      if (item.steps case final steps?)
-        fact(
-          '手順',
-          steps.finished ? '全部済み' : steps.items[steps.done],
-          note: steps.finished
-              ? '項目の完了を確かめる'
-              : '${steps.done + 1}/${steps.items.length}',
-          name: 'steps',
-        ),
-      if (item.references.isNotEmpty)
-        fact(
-          '資料',
-          '${item.references.length}件',
-          name: 'references',
-          onTap: detail,
-        ),
       // その人の画面では、「話した」を添えた囲みに出ている。
       if (item.agendaPerson case final id?
           when talkBox(row.scope, item) == null)
@@ -162,23 +156,6 @@ extension HubHubFacts on HubViewState {
                 : null,
             name: 'milestone',
           ),
-      if (item.choosing)
-        fact(
-          '選択肢',
-          item.options.map((o) => o.label).join('・'),
-          note: item.optionsSince == null
-              ? null
-              : nextSince(item.optionsSince!, today),
-          name: 'options',
-          onTap: detail,
-        ),
-      if (item.notes case final notes?)
-        fact(
-          'この件のメモ',
-          '${notes.count}件（最後は${nextWritten(notes.on, today)}）',
-          name: 'notes',
-          onTap: detail,
-        ),
     ];
   }
 }
