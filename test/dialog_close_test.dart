@@ -9,9 +9,11 @@ import 'nav_helpers.dart';
 import 'shell_navigation_test.dart' show openRecord, openSample;
 
 /// ダイアログを開くボタンだけの画面。押すと[dialog]を開き、閉じたときの戻り値を[result]に残す。
+/// [form]なら、書く欄のある画面として開く。
 class _Opener extends StatefulWidget {
-  const _Opener(this.dialog);
+  const _Opener(this.dialog, this.form);
   final Widget Function(BuildContext dialog) dialog;
+  final bool form;
   @override
   State<_Opener> createState() => _OpenerState();
 }
@@ -23,10 +25,9 @@ class _OpenerState extends State<_Opener> {
     body: Center(
       child: TextButton(
         onPressed: () async {
-          final r = await showDialog<Object>(
-            context: context,
-            builder: widget.dialog,
-          );
+          final r = await (widget.form
+              ? showForm<Object>(context, widget.dialog)
+              : showDialog<Object>(context: context, builder: widget.dialog));
           setState(() => result = r);
         },
         child: const Text('開く'),
@@ -39,11 +40,12 @@ Future<_OpenerState> _open(
   WidgetTester tester,
   Widget Function(BuildContext dialog) dialog, {
   Size size = const Size(1280, 900),
+  bool form = false,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(MaterialApp(home: _Opener(dialog)));
+  await tester.pumpWidget(MaterialApp(home: _Opener(dialog, form)));
   await tester.tap(find.text('開く'));
   await tester.pumpAndSettle();
   return tester.state<_OpenerState>(find.byType(_Opener));
@@ -118,6 +120,67 @@ void main() {
     expect(mismatched, isEmpty);
     expect(checked, greaterThan(30));
   });
+
+  test('Escでも閉じないダイアログを作らない', () {
+    // `barrierDismissible: false`では、枠の外だけでなくEscも効かなくなる。書く欄のある画面は`showForm`で開く。「書く」の面だけは、
+    // Escを自分で受ける。
+    final stuck = [
+      for (final file in sources())
+        if (file.uri.pathSegments.last != 'write_end.dart')
+          for (final (i, line) in file.readAsLinesSync().indexed)
+            if (line.contains('barrierDismissible: false'))
+              '${file.path}:${i + 1}',
+    ];
+    expect(stuck, isEmpty);
+  });
+
+  testWidgets('書く欄のある画面は、枠の外では閉じず、Escでは、書いたことがあれば聞いてから閉じる', (tester) async {
+    Future<_OpenerState> open() => _open(
+      tester,
+      (dialog) => HubAlertDialog(
+        title: const Text('書く画面'),
+        onClose: () => Navigator.pop(dialog, 'やめた'),
+        content: const DialogScroll(child: TextField()),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, 'やめた'),
+            child: const Text('やめる'),
+          ),
+        ],
+      ),
+      form: true,
+    );
+    Future<void> escape() async {
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+    }
+
+    var opener = await open();
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    expect(find.text('書く画面'), findsOneWidget);
+    // 書く欄に止まっていなくても、Escは効く。
+    await escape();
+    expect(find.text('書く画面'), findsNothing);
+    expect(opener.result, 'やめた');
+
+    opener = await open();
+    await tester.enterText(find.byType(TextField), '書きかけの文');
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    expect(find.byType(HubAlertDialog), findsOneWidget);
+    await escape();
+    expect(find.byKey(const Key('write-lose')), findsOneWidget);
+    // 聞かれたところでのEscは、書くほうへ戻る。
+    await escape();
+    expect(find.byKey(const Key('write-lose')), findsNothing);
+    expect(find.text('書きかけの文'), findsOneWidget);
+    await escape();
+    await tester.tap(find.byKey(const Key('write-lose')));
+    await tester.pumpAndSettle();
+    expect(find.text('書く画面'), findsNothing);
+    expect(opener.result, 'やめた');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   test('どのダイアログの本文も、入りきらない画面では送れる', () {
     // 短い文でも、低い画面や大きな文字では入りきらない。送れない本文は、後ろが黙って切れる。

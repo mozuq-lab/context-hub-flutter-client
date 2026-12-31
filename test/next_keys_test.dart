@@ -357,7 +357,7 @@ void main() {
       await openNextRow(tester, seedTag(seeds, 0));
       await focusOn(tester, 'pane-note');
       await _key(tester, _enter);
-      expect(find.byType(Dialog), findsOne);
+      expect(find.byKey(const Key('write-box')), findsOne);
       expect(
         FocusManager.instance.primaryFocus?.context
             ?.findAncestorWidgetOfExactType<EditableText>(),

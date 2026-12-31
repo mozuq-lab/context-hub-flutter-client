@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../app/controller.dart';
 import '../storage/capture_service.dart' show CaptureResult;
 import 'notice.dart';
-import 'parts.dart' show FormNote;
+import 'parts.dart' show FormNote, showForm;
 import 'save_checks.dart';
 import 'undo.dart';
 
@@ -89,10 +89,9 @@ Future<T?> sendWritten<T extends Object>(
     if (!root.mounted) return null;
     final before = written,
         page = form(before),
-        next = await showDialog<T>(
-          context: root,
-          barrierDismissible: false,
-          builder: (_) =>
+        next = await showForm<T>(
+          root,
+          (_) =>
               before == null ? page : FormNote(note, late: late, child: page),
         );
     if (next == null || !root.mounted) return null;

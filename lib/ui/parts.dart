@@ -661,6 +661,21 @@ class FormNote extends InheritedWidget {
   bool updateShouldNotify(FormNote old) => text != old.text || late != old.late;
 }
 
+/// 書く欄や選ぶところのある、小さな画面（[HubAlertDialog]）を開く。
+///
+/// 手が当たっただけで閉じて、書きかけや選びかけを失わないよう、枠の外を押しても閉じない。Escでは、×と同じように閉じる（書いたことが
+/// あれば、先に聞く）。`showDialog`の`barrierDismissible`をfalseにすると、Escでも閉じなくなるので使わない。
+Future<T?> showForm<T>(BuildContext context, WidgetBuilder builder) =>
+    showDialog<T>(
+      context: context,
+      builder: (context) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: () {},
+        child: builder(context),
+      ),
+    );
+
 /// 閉じると、書いたことが消える。消してよいかを聞く。[note]は、その訳。
 Future<bool> askToLoseWriting(
   BuildContext context, {

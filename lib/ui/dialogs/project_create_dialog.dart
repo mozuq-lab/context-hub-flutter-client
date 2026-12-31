@@ -23,10 +23,9 @@ Future<bool> showProjectCreate(
   // 保存できたかは、閉じ方（ボタン・端末の「戻る」）に関係なく、画面から受け取る。
   var saved = false;
   try {
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => ProjectCreateDialog(
+    await showForm<void>(
+      context,
+      (_) => ProjectCreateDialog(
         controller: c,
         actionFrom: actionFrom,
         onSaved: () => saved = true,

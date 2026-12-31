@@ -281,11 +281,9 @@ Future<void> splitMemo(
         for (final p in repo.orderedProjects)
           if (!p.merged) p,
       ];
-  final parts = await showDialog<List<MemoSplitPart>>(
-    context: context,
-    // 選びかけの行き先を、枠の外のタップで失わない（閉じるのは「やめる」と×）。
-    barrierDismissible: false,
-    builder: (_) => MemoSplitDialog(
+  final parts = await showForm<List<MemoSplitPart>>(
+    context,
+    (_) => MemoSplitDialog(
       text: latest.body,
       projects: projects,
       project: projects.any((p) => p.id == owner) ? owner : null,

@@ -42,10 +42,9 @@ extension _CaptureSplit on _CaptureDialogState {
     final repo = widget.controller.repository;
     // 書いている間に統合されたプロジェクトは、統合先を選んでおく。
     final target = project == null ? null : repo?.resolveProject(project!);
-    final parts = await showDialog<List<MemoSplitPart>>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => MemoSplitDialog(
+    final parts = await showForm<List<MemoSplitPart>>(
+      context,
+      (_) => MemoSplitDialog(
         compose: true,
         text: body,
         projects: [

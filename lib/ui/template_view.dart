@@ -69,11 +69,9 @@ class _TemplateManagerDialogState extends State<TemplateManagerDialog> {
 
   Future<void> _edit(MemoTemplate? current) async {
     final list = templates!;
-    final edited = await showDialog<MemoTemplate>(
-      context: context,
-      // 外側を押しても、書いた本文を捨てて閉じない。
-      barrierDismissible: false,
-      builder: (_) => TemplateEditDialog(
+    final edited = await showForm<MemoTemplate>(
+      context,
+      (_) => TemplateEditDialog(
         template: current,
         identity: _identity,
         projects: _projects,
