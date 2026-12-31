@@ -58,22 +58,17 @@ extension HubRecords on HubViewState {
               picked: id == null ? null : recordLineName(id),
             );
         return [
-          nextInset(
-            screenHead(
-              '記録',
-              trailing: [
-                if (!frame.wide)
-                  IconButton(
-                    key: const Key('records-nav'),
-                    tooltip: '日付・ふりかえり・人',
-                    onPressed: () => openPane(recordNavPane, wide: false),
-                    icon: HubIcon(
-                      HubIcons.calendar,
-                      size: look.touch ? 22 : 20,
-                    ),
-                  ),
-              ],
-            ),
+          mainHead(
+            '記録',
+            trailing: [
+              if (!frame.wide)
+                IconButton(
+                  key: const Key('records-nav'),
+                  tooltip: '日付・ふりかえり・人',
+                  onPressed: () => openPane(recordNavPane, wide: false),
+                  icon: HubIcon(HubIcons.calendar, size: look.touch ? 22 : 20),
+                ),
+            ],
           ),
           SizedBox(height: frame.wide ? 24 : 16),
           findArea(frame),

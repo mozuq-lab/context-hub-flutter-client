@@ -315,6 +315,41 @@ void main() {
     expect(_hub(t).find, const RecordQuery(words: '見積もり', tab: RecordTab.memo));
   });
 
+  testWidgets('ほかの画面から条件を付けて開いた「記録」では、足した語を先に外してから、開いた画面へ戻る', (t) async {
+    const came = RecordQuery(project: confirmProject);
+    await startConfirm(t);
+    await openDirect(t, 'project:$confirmProject');
+    await press(t, at('project-memos-all'));
+    expect(topTitle(t), '記録');
+    expect(_hub(t).find, came);
+    expect(at('page-back'), findsOneWidget);
+    Future<void> escape() async {
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+    }
+
+    await t.enterText(at('search-query'), '見積もり');
+    await t.pumpAndSettle();
+    // 欄から離れ、足した語を外し、開いた画面へ戻る。
+    await escape();
+    expect(_hub(t).find, came.put(words: '見積もり'));
+    await escape();
+    expect(_hub(t).find, came);
+    expect(t.widget<TextField>(at('search-query')).controller!.text, isEmpty);
+    await escape();
+    expect(at('project-title'), findsOneWidget);
+    // 条件を全部外したときは、外す前には戻さず、開いた画面へ戻る。
+    await press(t, at('project-memos-all'));
+    await press(t, at('search-on-project'));
+    expect(_hub(t).find.active, isFalse);
+    await escape();
+    expect(at('project-title'), findsOneWidget);
+
+    // 左の並びから開いた「記録」には、戻る印を付けない。
+    await openPage(t, 'recent');
+    expect(at('page-back'), findsNothing);
+  }, variant: _mac);
+
   testWidgets('Vaultを切り替えたら、前のVaultで開いていたところへは戻らない', (t) async {
     final (c, _) = await startConfirm(t);
     await press(t, at('confirm-group-stall'));

@@ -121,12 +121,10 @@ extension HubNext on HubViewState {
     // 上に行が増えたり減ったりしても、書いている途中の欄と、行に重ねている印・止まっている所を作り直さないよう、まとまりに名前を付ける。
     return [
       if (view.wide)
-        nextInset(
-          screenHead(
-            '次の一手',
-            count: '${list.count}件',
-            countKey: const Key('next-count'),
-          ),
+        mainHead(
+          '次の一手',
+          count: '${list.count}件',
+          countKey: const Key('next-count'),
         )
       else
         dayHead(),

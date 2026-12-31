@@ -94,6 +94,58 @@ extension HubScreenHead on HubViewState {
     );
   }
 
+  /// 主な画面の頭（[screenHead]）を、本文の端にそろえて置く。ほかの画面から直接開いているときは、その画面へ戻る印を前に付ける。
+  Widget mainHead(
+    String text, {
+    String? count,
+    Key? countKey,
+    List<Widget> trailing = const [],
+  }) {
+    final head = screenHead(
+      text,
+      count: count,
+      countKey: countKey,
+      trailing: trailing,
+    );
+    if (!direct) return nextInset(head);
+    final (:before, :after) = _besideBack;
+    return Row(
+      children: [
+        SizedBox(width: before),
+        _backMark,
+        SizedBox(width: after),
+        Expanded(child: head),
+        SizedBox(width: HubRow.overhang(HubLook.of(context))),
+      ],
+    );
+  }
+
+  double get _backSize {
+    final look = HubLook.of(context);
+    return look.touch ? 48 : look.iconBox;
+  }
+
+  /// 前の画面へ戻る印。
+  Widget get _backMark => IconButton(
+    key: const Key('page-back'),
+    tooltip: '戻る',
+    constraints: BoxConstraints.tightFor(width: _backSize, height: _backSize),
+    padding: EdgeInsets.zero,
+    onPressed: widget.shell.back,
+    icon: const HubIcon(HubIcons.back, size: 20),
+  );
+
+  /// 戻る印の左右の空き。マウスで使うときは、印を行の印に、続く題を行の文にそろえる。
+  ({double before, double after}) get _besideBack {
+    final look = HubLook.of(context);
+    return look.touch
+        ? (before: 0, after: 0)
+        : (
+            before: HubRow.overhang(look) + 10 - _backSize / 2,
+            after: 32 - 10 - _backSize / 2,
+          );
+  }
+
   /// 主な画面から開いた画面（プロジェクト・この7日間・月と年・人・文脈かご）の頭。戻る印と題、右端に操作を並べる。
   ///
   /// 狭い画面では、題を次の行に置き、戻る印の隣に、どの画面の中かを[place]で示す。[note]は題の隣に小さく添える語（日付の範囲など）。
@@ -108,7 +160,7 @@ extension HubScreenHead on HubViewState {
     ({double width, List<Widget> children}) Function(double room)? actions,
   }) {
     final look = HubLook.of(context),
-        size = look.touch ? 48.0 : look.iconBox + 0.0,
+        size = _backSize,
         style = wide ? look.headingStyle : look.sectionStyle(look.title + 2),
         line =
             MediaQuery.textScalerOf(context).scale(style.fontSize!) *
@@ -119,15 +171,7 @@ extension HubScreenHead on HubViewState {
       height: height,
       child: Center(widthFactor: 1, child: child),
     );
-    final back = IconButton(
-          key: const Key('page-back'),
-          tooltip: '戻る',
-          constraints: BoxConstraints.tightFor(width: size, height: size),
-          padding: EdgeInsets.zero,
-          onPressed: widget.shell.back,
-          icon: const HubIcon(HubIcons.back, size: 20),
-        ),
-        heading = Semantics(
+    final heading = Semantics(
           header: true,
           child: PhraseText(text, key: titleKey, style: style),
         ),
@@ -161,14 +205,13 @@ extension HubScreenHead on HubViewState {
           ],
         );
     if (wide) {
-      // マウスで使うときは、戻るの印を行の印に、題を行の文にそろえる。
-      final edge = look.touch ? 0.0 : HubRow.overhang(look) + 10 - size / 2;
+      final (:before, :after) = _besideBack;
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(width: edge),
-          level(back),
-          SizedBox(width: look.touch ? 0 : 32 - 10 - size / 2),
+          SizedBox(width: before),
+          level(_backMark),
+          SizedBox(width: after),
           Expanded(child: title),
           for (final (i, action)
               in (actions?.call(double.infinity).children ?? const <Widget>[])
@@ -198,7 +241,7 @@ extension HubScreenHead on HubViewState {
                     room;
             return Row(
               children: [
-                back,
+                _backMark,
                 Expanded(
                   child: named
                       ? ExcludeSemantics(

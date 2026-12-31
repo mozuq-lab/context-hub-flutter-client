@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:context_hub_client/app/controller.dart';
+import 'package:context_hub_client/core/models.dart' show weekStepNames;
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/look/pick.dart';
 import 'package:context_hub_client/ui/look/tap.dart';
@@ -201,6 +202,21 @@ void main() {
     await press(t, days.last);
     expect(at('day-title'), findsOneWidget);
     await check(t, '1日分');
+  }, variant: mac);
+
+  testWidgets('「この7日間」の段を全部開いても、Tabでどの区画にも止まれる', (t) async {
+    await startConfirm(t, size: const Size(1280, 6000));
+    await openPage(t, 'weekly');
+    await settleRows(t);
+    var steps = 0;
+    for (final step in weekStepNames) {
+      final fold = at('weekly-step-$step');
+      if (fold.evaluate().isEmpty) continue;
+      steps++;
+      if (at('weekly-seen-$step').evaluate().isEmpty) await press(t, fold);
+    }
+    expect(steps, greaterThan(4));
+    await check(t, 'この7日間');
   }, variant: mac);
 
   testWidgets('「記録」の検索欄の手がかりへは、Tabと↓で移れ、Shift+Tabと↑で欄へ戻る。その先は札へ進む', (t) async {

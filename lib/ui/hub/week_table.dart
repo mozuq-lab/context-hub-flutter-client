@@ -211,20 +211,27 @@ extension HubWeekTable on HubViewState {
       onTap: () => findDay(day),
       child: SizedBox(
         height: height,
-        child: Center(
-          child: Ink(
-            width: square,
-            height: square,
-            decoration: BoxDecoration(
-              color: look.acc.withValues(alpha: deep),
-              borderRadius: BorderRadius.circular(look.touch ? 11 : 9),
-            ),
-            child: Center(
-              child: Text(
-                '$count',
-                maxLines: 1,
-                softWrap: false,
-                style: look.numberStyle.copyWith(color: look.ink, height: 1.2),
+        // 文字を大きくしていて、ますが幅いっぱいになっても、隣とくっつかないようにする。
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 1),
+          child: Center(
+            child: Ink(
+              width: square,
+              height: square,
+              decoration: BoxDecoration(
+                color: look.acc.withValues(alpha: deep),
+                borderRadius: BorderRadius.circular(look.touch ? 11 : 9),
+              ),
+              child: Center(
+                child: Text(
+                  '$count',
+                  maxLines: 1,
+                  softWrap: false,
+                  style: look.numberStyle.copyWith(
+                    color: look.ink,
+                    height: 1.2,
+                  ),
+                ),
               ),
             ),
           ),

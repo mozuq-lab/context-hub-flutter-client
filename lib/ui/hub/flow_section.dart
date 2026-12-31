@@ -276,11 +276,7 @@ extension HubFlow on HubViewState {
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const HubSection(
-              '増えた数と片付けた数',
-              key: Key('flow-all'),
-              note: '週ごと',
-            ),
+            const HubSection('増えた数と片付けた数', key: Key('flow-all'), note: '週ごと'),
             const SizedBox(height: 2),
             PhraseText(
               _latest(weeks),

@@ -500,7 +500,8 @@ class WeeklyProgress {
 
   Map<String, Object> toJson() => {
     // 前の版のアプリに戻しても、続きから始められるようにする。
-    'step': weekStepNames.where((s) => !seen.contains(s)).firstOrNull ?? 'finish',
+    'step':
+        weekStepNames.where((s) => !seen.contains(s)).firstOrNull ?? 'finish',
     'seen': [...seen],
     'started': started,
     'base': base,

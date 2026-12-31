@@ -94,6 +94,9 @@ class HubViewState extends State<HubView> {
   RecordQuery find = const RecordQuery();
   final queryController = TextEditingController();
 
+  /// 画面を開いたときの、探す条件。
+  RecordQuery cameFind = const RecordQuery();
+
   /// 「記録」の検索欄と、そのすぐ下に出す手がかりに止まっているか。どちらかに止まっている間だけ、手がかりを出す。
   bool findingField = false, findingBelow = false;
   bool get finding => findingField || findingBelow;
@@ -626,6 +629,7 @@ class HubViewState extends State<HubView> {
     beforeDay = null;
     asking = at.asking;
     cameAsking = at.direct ? at.asking : null;
+    cameFind = find;
     if (page == 'recent' && at.visit == null && asking != null) {
       startAsking(asking!);
     }
@@ -728,8 +732,13 @@ class HubViewState extends State<HubView> {
     'review' when confirmInside => closeConfirmGroup,
     // ほかの画面から「AIに聞く」などを開いたときは、その画面へ戻る。
     'recent' when asking != null && asking != cameAsking => closeAsking,
-    // ほかの画面から、条件を付けて開いたときは、その画面へ戻る。
     'recent' when find.active && !direct => clearFind,
+    // ほかの画面から条件を付けて開いた後に、語や条件を足していれば、先にそれを外す（日を前後へ移っただけなら外さない）。
+    'recent' when find.active && find.put(day: cameFind.day) != cameFind => () {
+      queryController.text = cameFind.words;
+      findBy(cameFind);
+    },
+    _ when direct => widget.shell.back,
     _ => null,
   };
 
@@ -807,7 +816,7 @@ class HubViewState extends State<HubView> {
           : innerBack ??
                 (widget.page == hubMainPages.first
                     ? null
-                    : direct || !hubMainPages.contains(widget.page)
+                    : !hubMainPages.contains(widget.page)
                     ? widget.shell.back
                     : () => widget.onNavigate(hubMainPages.first)),
       child: _screen(context),
