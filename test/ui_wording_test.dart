@@ -139,7 +139,7 @@ void main() {
     }
     expect(hubSectionOf('candidates'), 'review');
     expect(hubSectionOf('someday'), 'next');
-    expect(hubSectionOf('weekly'), 'recent');
+    expect(hubSectionOf('digest'), 'recent');
     expect(hubSectionOf('person:佐藤さん'), 'recent');
     expect(hubSectionOf('project:garden'), 'projects');
     // 1つのものを開く画面にも、題名がある。
