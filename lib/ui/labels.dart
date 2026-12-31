@@ -26,14 +26,6 @@ const sectionLabels = {'current': '現在地', 'next': '次の一手', 'open': '
 
 String timeLabel(DateTime? value) => value == null ? '未取得' : displayTime(value);
 
-/// 一覧に出す記録の日時。出来事の日付があれば「YYYY-MM-DDのこと（…に記録）」とし、正午に置いた時刻は出さない。
-String recordWhen(HubRecord record) {
-  final h = happenedOf(record);
-  return h == null
-      ? timeLabel(record.at ?? record.generatedAt)
-      : '${h.date}のこと（${displayTime(h.recordedAt)}に記録）';
-}
-
 /// 短い日時。今日・昨日はそう書き、今年の日付は年と時間帯（JST）を省く（「今日 08:53」「12月26日 21:04」）。
 String compactTime(DateTime? at, [String? today]) {
   final label = timeLabel(at), now = today ?? hubToday();
@@ -111,12 +103,6 @@ String pendingMemoLabel(HubRecord record) {
     _ => '$name · Mac miniが受け取る前です',
   };
 }
-
-/// 反映待ちのメモの種類。ふつうのメモと作業要約は書いた人の表示で、編集は印で分かるのでnull。
-String? pendingKindLabel(HubRecord record) => switch (record.kind) {
-  'action' => record.isQuestion ? 'まだ決めていないことに足す' : '次の一手に足す',
-  _ => null,
-};
 
 /// 送ったものの、いまの様子。Mac miniの受け取り待ち → 受け取り済み → 反映済み。
 String intakeStateLabel(String state) => switch (state) {

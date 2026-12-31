@@ -73,6 +73,11 @@ class RecordEntry {
 
   /// 選んでいる行を覚えるための名前。同じものは、読み直しても同じ名前になる。
   final String id;
+
+  /// メモ・AIの作業の記録（[root]は、書き直す前の元の記録）の名前。
+  static String idOf(HubRecord root) =>
+      root.pending ? 'sent:${root.sourceId}' : 'record:${root.id}';
+
   final RecordKind kind;
 
   /// 並べる日時（出来事の日付のあるメモは、その日の正午）。分からないものではnull。
@@ -402,9 +407,7 @@ class RecordBook {
       final text = recordWords(m.shown.body, work: work);
       out.add(
         RecordEntry(
-          id: m.root.pending
-              ? 'sent:${m.root.sourceId}'
-              : 'record:${m.root.id}',
+          id: RecordEntry.idOf(m.root),
           kind: action
               ? (m.root.isQuestion ? RecordKind.question : RecordKind.action)
               : work

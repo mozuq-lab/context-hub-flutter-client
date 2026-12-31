@@ -1,18 +1,13 @@
 import 'package:flutter/material.dart';
 
-import '../../app/controller.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
-import '../dialogs/correction_dialog.dart';
-import '../dialogs/pending_memo_dialog.dart';
 import '../look/buttons.dart';
 import '../look/look.dart';
 import '../look/phrase_text.dart';
-import '../notice.dart';
 import '../parts.dart';
 import '../record_view.dart';
 import 'hub_view.dart';
-import 'intake_page.dart';
 import 'item_more.dart';
 import 'next_row.dart' show nextDate;
 
@@ -90,29 +85,6 @@ extension HubCommon on HubViewState {
         ],
       ),
     );
-  }
-
-  /// 反映待ちのメモの本文を開く。この端末から保存した受け取り前のメモは、そこから編集・取り下げができる。
-  Future<void> openPendingMemo(HubRecord memo) async {
-    final choice = await c.holdRewrites(() async {
-      final choice = await showDialog<PendingMemoChoice>(
-        context: context,
-        builder: (_) => PendingMemoDialog(controller: c, memo: memo),
-      );
-      if (choice != PendingMemoChoice.withdraw || !mounted) return choice;
-      final status = repo.intake
-          .where((s) => s.id == memo.sourceId)
-          .firstOrNull;
-      if (status == null) {
-        notice(context, 'このメモの依頼が見当たりません。「反映待ち」で確かめてください。');
-      } else {
-        await withdrawRequest(status);
-      }
-      return choice;
-    });
-    if (choice == PendingMemoChoice.edit && mounted) {
-      await showPendingEdit(context, c, memo);
-    }
   }
 
   /// 送る前に確かめる。[action]は送るボタンの言葉（題かボタンが「…をやめる」「もうやらない」のときは、閉じるほうを「戻る」にして

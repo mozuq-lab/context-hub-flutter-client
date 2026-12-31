@@ -974,7 +974,9 @@ void main() {
     expect(c.repository!.pendingMemos.single.body, '直した文と書き足した文');
   });
 
-  testWidgets('「今日」の最近のメモにも、保存したばかりのメモを反映待ちとして出し、押すと編集できる', (tester) async {
+  testWidgets('「今日」の最近のメモにも、保存したばかりのメモを反映待ちとして出し、押すと右の欄で編集できる', (
+    tester,
+  ) async {
     final (_, c) = await open(tester);
     await openPage(tester, 'home');
     final line = find.byKey(
@@ -986,8 +988,16 @@ void main() {
       allOf(startsWith('画面から書いたメモ、'), endsWith('・反映待ち')),
     );
     await tapShown(tester, line);
-    expect(find.byKey(const Key('pending-memo-dialog')), findsOneWidget);
-    expect(find.byKey(const Key('pending-memo-edit')), findsOneWidget);
+    // 右の欄に、「記録」と同じ中身と操作が出る。画面は「今日」のまま。
+    final pane = find.byKey(const Key('next-pane'));
+    Finder inPane(Finder f) => find.descendant(of: pane, matching: f);
+    expect(topTitle(tester), '今日');
+    expect(inPane(find.byKey(const Key('record-body'))), findsOneWidget);
+    expect(inPane(find.byKey(const Key('write-correction'))), findsOneWidget);
+    // 閉じると、最近のメモに戻る。
+    await tester.tap(inPane(find.byKey(const Key('pane-close'))));
+    await tester.pumpAndSettle();
+    expect(line, findsOneWidget);
   });
 }
 

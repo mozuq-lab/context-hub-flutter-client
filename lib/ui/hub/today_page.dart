@@ -8,6 +8,7 @@ import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/next_list.dart';
 import '../../core/parser.dart' show clip, plainText;
+import '../../core/record_list.dart' show RecordEntry;
 import '../../core/reflection.dart';
 import '../../core/repository.dart';
 import '../../core/today.dart';
@@ -36,6 +37,7 @@ import 'next_add.dart';
 import 'next_page.dart';
 import 'next_pane.dart';
 import 'next_row.dart';
+import 'record_pane.dart';
 import 'screen_head.dart';
 import 'session.dart';
 import 'today_pick_page.dart';
@@ -1113,7 +1115,7 @@ extension HubToday on HubViewState {
     );
   }
 
-  /// 最近のメモの1件。自分の文は明朝で、最初のほうだけを出す。押すと開く。
+  /// 最近のメモの1件。自分の文は明朝で、最初のほうだけを出す。押すと、中身と操作を出す。
   Widget recentMemoLine(RecentMemo m) {
     final look = HubLook.of(context),
         own = m.shown.origin == 'user-note',
@@ -1130,8 +1132,8 @@ extension HubToday on HubViewState {
         key: ValueKey('memo-line-${m.shown.id}'),
         radius: 6,
         label: '${own ? '' : 'AIの作業の記録: '}$text、$when',
-        onTap: () =>
-            m.shown.pending ? openPendingMemo(m.shown) : open(m.shown.id),
+        focusNode: nextLine(RecordEntry.idOf(m.root)),
+        onTap: () => openMemo(m.root),
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: look.touch ? 48 : 28),
           child: Padding(
