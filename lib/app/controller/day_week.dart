@@ -47,7 +47,7 @@ extension HubControllerDayWeek on HubController {
       if (period.compareTo(hubToday().substring(0, period.length)) > 0) {
         throw StateError('まだ始まっていない月・年には、ひとことを残せません。');
       }
-      if (parsed.periodNoteRequestIdFor(period) != null) {
+      if (parsed.pendingPeriodNotes.containsKey(period)) {
         throw StateError('この期間のひとことは依頼済みです。「反映待ち」で確かめてください。');
       }
       if (parsed.lastPeriodNoteIds[period] != seen) {

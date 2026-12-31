@@ -138,8 +138,12 @@ final _periodNoteKind = _IntakeKind(
     _require(r['period'] == read.m['period']);
     read.recordId = _ackRecordId(r, 'periodNoteId', 'PN');
   },
-  apply: (repo, read, scan) =>
-      repo._periodNoteRequest(read.item, read.m['period'], read.recordId),
+  apply: (repo, read, scan) => repo._periodNoteRequest(
+    read.item,
+    read.m['period'],
+    normalizeDayNote(read.doc.body),
+    read.recordId,
+  ),
   words: _bodyWords,
 );
 

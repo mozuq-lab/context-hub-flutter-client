@@ -1,5 +1,4 @@
 import 'decision_checks.dart' show decisionCheckOutcomeLabels;
-import 'goals.dart' show goalOutcomeLabels;
 import 'json_record.dart';
 import 'metrics.dart' show metricNumber;
 import 'models.dart' show validScheduleDate, validShortNote;
@@ -81,21 +80,37 @@ class PeriodCounts {
       'メモ$inputs件・片付けたこと$resolved件${occurrences > 0 ? '・繰り返しの回$occurrences件' : ''}';
 }
 
-/// 一覧に並べる1行。[projectId]はプロジェクト未定なら`_unassigned`、目標のようにプロジェクトを持たない行ではnull。
+/// 一覧に並べる1行。
 class PeriodRow {
   const PeriodRow({
     required this.on,
     required this.text,
     this.projectId,
     this.project,
-    this.detail,
+    this.resolutionId,
+    this.chosen,
+    this.redecidedOn,
+    this.notes = const [],
+    this.question = false,
+    this.dropped = false,
     this.highlight = false,
   });
   final String on, text;
+
+  /// プロジェクト。[projectId]はプロジェクト未定なら`_unassigned`、目標のようにプロジェクトを持たない行ではnull。
   final String? projectId, project;
 
-  /// 本人のひとこと・選んだ案と理由・答え合わせの結果など。
-  final String? detail;
+  /// 決めたことと答え合わせの、決めた報告の記録ID（RES-…）と、選んだ案（残していなければnull）、後で決め直した日。
+  final String? resolutionId, chosen, redecidedOn;
+
+  /// 添える短い語（本人のひとこと・決めた理由・答え合わせの結果・取りかかり中だった日数など）。
+  final List<String> notes;
+
+  /// 片付けた項目のうち、まだ決めていないことを決めたものか。
+  final bool question;
+
+  /// 閉じた目標のうち、やめたものか。
+  final bool dropped;
 
   /// 片付けた項目のうち、先に読むもの（取りかかり中が長かった・決めた理由がある）。
   final bool highlight;
@@ -116,9 +131,9 @@ class PeriodMetric {
   final String? unit;
   final ({String on, num value}) start, end;
 
-  /// 「40 → 72点（2026-08-31〜2026-12-20）」。
-  String get text =>
-      '${metricNumber(start.value)} → ${metricNumber(end.value)}${unit ?? ''}（${start.on}〜${end.on}）';
+  /// 「40 → 72点」。
+  String get change =>
+      '${metricNumber(start.value)} → ${metricNumber(end.value)}${unit ?? ''}';
 }
 
 typedef PeriodProject = ({String id, String title, PeriodCounts counts});
@@ -176,14 +191,21 @@ class PeriodSummary {
     PeriodRow row(
       JsonRecord e,
       String text, {
-      String? detail,
+      List<String> notes = const [],
+      bool question = false,
+      bool dropped = false,
       bool highlight = false,
     }) => PeriodRow(
       on: e.date('on'),
       text: e.str(text),
       projectId: e.optStr('project_id'),
       project: e.optStr('project'),
-      detail: detail,
+      resolutionId: e.optStr('resolution_id'),
+      chosen: e.optStr('chosen'),
+      redecidedOn: e.optDate('redecided_on'),
+      notes: notes,
+      question: question,
+      dropped: dropped,
       highlight: highlight,
     );
     ({String on, num value}) point(JsonRecord e) {
@@ -200,10 +222,11 @@ class PeriodSummary {
           return row(
             e,
             'text',
-            detail: _joined([
+            notes: [
               if (long) '取りかかり中$days日',
               if (reason != null) '理由: $reason',
-            ]),
+            ],
+            question: e.str('section') == 'open',
             highlight: long || reason != null,
           );
         }(),
@@ -214,21 +237,20 @@ class PeriodSummary {
       counts: PeriodCounts.read(r.record('counts')),
       finished: [
         for (final e in r.records('finished'))
-          row(e, 'project', detail: e.optStr('note')),
+          row(e, 'project', notes: [?e.optStr('note')]),
       ],
       milestones: [
         for (final e in r.records('milestones'))
-          row(e, 'title', detail: e.optStr('note')),
+          row(e, 'title', notes: [?e.optStr('note')]),
       ],
       goals: [
         for (final e in r.records('goals'))
           row(
             e,
             'title',
-            detail: _joined([
-              goalOutcomeLabels[e.oneOf('outcome', goalOutcomeLabels.keys)]!,
-              ?e.optStr('note'),
-            ]),
+            notes: [?e.optStr('note')],
+            dropped:
+                e.oneOf('outcome', const ['achieved', 'dropped']) == 'dropped',
           ),
       ],
       decisions: [
@@ -236,11 +258,7 @@ class PeriodSummary {
           row(
             e,
             'question',
-            detail: _joined([
-              if (e.optStr('chosen') case final chosen?) '「$chosen」',
-              if (e.optStr('reason') case final reason?) '理由: $reason',
-              if (e.optDate('redecided_on') case final on?) '$onに決め直した',
-            ]),
+            notes: [if (e.optStr('reason') case final reason?) '理由: $reason'],
           ),
       ],
       checks: [
@@ -248,14 +266,13 @@ class PeriodSummary {
           row(
             e,
             'question',
-            detail: _joined([
-              if (e.optStr('chosen') case final chosen?) '「$chosen」',
+            notes: [
               decisionCheckOutcomeLabels[e.oneOf('outcome', const [
                 'good',
                 'bad',
               ])]!,
               ?e.optStr('note'),
-            ]),
+            ],
           ),
       ],
       metrics: [
@@ -360,8 +377,6 @@ class PeriodSummary {
     );
   }
 }
-
-String? _joined(List<String> parts) => parts.isEmpty ? null : parts.join('・');
 
 /// 期間に残した本人のひとことの記録1件（[note]がnullなら、前のひとことを消した記録）。
 typedef PeriodNote = ({String id, String period, String? note});

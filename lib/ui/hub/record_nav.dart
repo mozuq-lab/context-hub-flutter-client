@@ -17,14 +17,15 @@ import '../look/look.dart';
 import '../look/phrase_text.dart';
 import '../look/tap.dart';
 import 'columns.dart';
-import 'day_page.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'next_pane.dart';
 import 'next_row.dart' show nextDate, nextWritten;
 import 'people_page.dart';
+import 'period_page.dart';
 import 'project_pane.dart';
 import 'record_ask.dart';
+import 'record_pane.dart';
 import 'records_page.dart';
 import 'screen_head.dart' show monthDay, weekdayName;
 import 'session.dart';
@@ -58,6 +59,18 @@ extension HubRecordNav on HubViewState {
     ],
   );
 
+  /// 「記録」と、そこから開く画面の、右の欄。選んだものの中身か、何も選んでいなければ、日付・ふりかえり・人の入口を出す。
+  Widget recordSide({required bool roomy}) {
+    final id = nextPicked;
+    return sidePane(
+      id == null || recordPaneName(id) ? null : nextPickedRow(),
+      today: hubToday(),
+      roomy: roomy,
+      idleLabel: _title,
+      idle: () => nextStack(recordNav(), gap: 28),
+    );
+  }
+
   List<Widget> recordNav() {
     final today = hubToday();
     return [
@@ -74,7 +87,12 @@ extension HubRecordNav on HubViewState {
 
   /// カレンダーに出している月（YYYY-MM）。
   String _shownMonth(String today) =>
-      dayMonth ?? (find.day ?? today).substring(0, 7);
+      dayMonth ??
+      switch (widget.page) {
+        'days' when !isYearPeriod(period) => period,
+        'days' when !today.startsWith(period) => '$period-12',
+        _ => (find.day ?? today).substring(0, 7),
+      };
 
   /// 月のカレンダー。記録の多い日ほど濃くし、押すと、その日の記録を並べる。月の名前を押すと、その月をふりかえる。
   Widget _calendar(String today) {
@@ -115,13 +133,15 @@ extension HubRecordNav on HubViewState {
                   -1,
                 ),
                 const SizedBox(width: 2),
-                if (repo.intakeFeatures.periods)
+                // ふりかえっている月の名前は、押しても変わらないので、ただの文字にする。
+                if (repo.intakeFeatures.periods &&
+                    !(widget.page == 'days' && month == period))
                   HubLink(
                     name,
                     key: const Key('day-month'),
                     size: look.row,
                     semanticLabel: '$nameをふりかえる',
-                    onPressed: () => leaveNext(() => _openPeriod(month)),
+                    onPressed: () => leaveNext(() => showPeriod(month)),
                   )
                 else
                   Text(
@@ -273,16 +293,6 @@ extension HubRecordNav on HubViewState {
     );
   }
 
-  /// 月・年のふりかえりを開く。[period]は「2026-12」か「2026」。
-  void _openPeriod(String period) {
-    final year = isYearPeriod(period);
-    showDaySpan(
-      year ? DaySpan.year : DaySpan.month,
-      month: year ? '$period-12' : period,
-    );
-    widget.onNavigate('days');
-  }
-
   // ---- ふりかえり ----
 
   /// この7日間と、今だけ出す入口（間隔を過ぎた・途中の週次レビューと、月替わり・年末年始の、終わった期間のふりかえり）。
@@ -310,7 +320,7 @@ extension HubRecordNav on HubViewState {
           key: Key('records-period-${s.period}'),
           title: '${periodLabel(s.period)}をふりかえる',
           below: s.counts.text,
-          open: () => _openPeriod(s.period),
+          open: () => showPeriod(s.period),
         ),
     ];
     return asidePart('records-reviews', 'ふりかえり', [

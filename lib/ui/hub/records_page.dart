@@ -76,13 +76,7 @@ extension HubRecords on HubViewState {
           if (find.active) ..._found(frame, view) else ..._all(frame, view),
         ];
       },
-      side: ({required roomy}) => sidePane(
-        id == null || recordPaneName(id) ? null : nextPickedRow(),
-        today: hubToday(),
-        roomy: roomy,
-        idleLabel: '日付・ふりかえり・人',
-        idle: () => nextStack(recordNav(), gap: 28),
-      ),
+      side: recordSide,
     );
   }
 
@@ -170,10 +164,10 @@ extension HubRecords on HubViewState {
         const SizedBox(height: 4),
         ...recordPages(
           day == null ? _foundName : 'day-$day',
-          hits.take(_limit(_foundName)).toList(),
+          hits.take(listLimit(_foundName)).toList(),
           view,
         ),
-        ?_more(
+        ?moreLine(
           _foundName,
           hits.length,
           (i) => hits[i].entry.id,
@@ -524,10 +518,10 @@ extension HubRecords on HubViewState {
       if (open) ...[
         const SizedBox(height: 4),
         ...recordPages(name, [
-          for (final e in entries.take(_limit(name)))
+          for (final e in entries.take(listLimit(name)))
             (entry: e, older: null, summary: null),
         ], view),
-        ?_more(
+        ?moreLine(
           name,
           entries.length,
           (i) => entries[i].id,
@@ -540,24 +534,29 @@ extension HubRecords on HubViewState {
 
   // ---- 続き ----
 
-  /// [name]の一覧で、いま出している件数の上限（続きを出すたびに、1ページ分ずつ増える）。
-  int _limit(String name) {
-    var pages = 1;
-    while (nextOpened.contains('$name+$pages')) {
+  /// 続きを出した回数。
+  int _pages(String name) {
+    var pages = 0;
+    while (nextOpened.contains('$name+${pages + 1}')) {
       pages++;
     }
-    return pages * HubViewState.pageSize;
+    return pages;
   }
 
-  /// 続きを出す文字。残りがなければnull。[id]は、[i]番目の1件の名前。
-  Widget? _more(
+  /// [name]の一覧で、いま出している件数の上限。はじめは[first]件で、続きを出すたびに、1ページ分ずつ増える。
+  int listLimit(String name, [int first = HubViewState.pageSize]) =>
+      first + _pages(name) * HubViewState.pageSize;
+
+  /// 続きを出す文字。残りがなければnull。[id]は、[i]番目の1件の名前。[first]は、[listLimit]に渡すものと同じ件数。
+  Widget? moreLine(
     String name,
     int total,
     String Function(int i) id, {
     required Key key,
     String title = '',
+    int first = HubViewState.pageSize,
   }) {
-    final shown = _limit(name), rest = total - shown;
+    final shown = listLimit(name, first), rest = total - shown;
     if (rest <= 0) return null;
     final link = nextLine('$name-more'),
         next = math.min(rest, HubViewState.pageSize);
@@ -573,9 +572,7 @@ extension HubRecords on HubViewState {
             semanticLabel: '$title残り$rest件のうち、$next件を出す',
             onPressed: () {
               final held = link.hasFocus;
-              refresh(
-                () => nextOpened.add('$name+${shown ~/ HubViewState.pageSize}'),
-              );
+              refresh(() => nextOpened.add('$name+${_pages(name) + 1}'));
               // キーボードで押したら、出てきた先頭の1件へ移る。
               if (held && keyboardMoves) focusNext(id(shown));
             },

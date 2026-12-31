@@ -18,11 +18,9 @@ import 'flow_section.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'insights_section.dart';
-import 'next_pane.dart';
 import 'next_row.dart' show nextDate, nextWritten;
 import 'project_pane.dart';
 import 'record_nav.dart';
-import 'record_pane.dart';
 import 'record_rows.dart';
 import 'records_page.dart';
 import 'screen_head.dart';
@@ -43,10 +41,7 @@ extension HubWeek on HubViewState {
   }
 
   Widget weekScreen(List<Widget> notices) {
-    final now = DateTime.now(),
-        week = _week,
-        checks = weekChecks(now),
-        id = nextPicked;
+    final now = DateTime.now(), week = _week, checks = weekChecks(now);
     return columns(
       at: 'digest',
       rows: [for (final e in week.closed) e.id, ...weekRows(checks)],
@@ -56,7 +51,7 @@ extension HubWeek on HubViewState {
           'この7日間',
           wide: frame.wide,
           place: '記録',
-          note: '${_date(week.days.first)} 〜 ${_date(week.days.last)}',
+          note: '${shortDay(week.days.first)} 〜 ${shortDay(week.days.last)}',
           noteKey: const Key('week-days'),
         ),
         nextInset(
@@ -91,18 +86,9 @@ extension HubWeek on HubViewState {
         ?_digest(),
         ?flowPart(),
       ],
-      side: ({required roomy}) => sidePane(
-        id == null || recordPaneName(id) ? null : nextPickedRow(),
-        today: checks.today,
-        roomy: roomy,
-        idleLabel: '日付・ふりかえり・人',
-        idle: () => nextStack(recordNav(), gap: 28),
-      ),
+      side: recordSide,
     );
   }
-
-  static String _date(String day) =>
-      '${int.parse(day.substring(5, 7))}/${int.parse(day.substring(8))}';
 
   /// 書いた数と片付けた数、残っている数の1文。[left]は、残っている次の一手の件数。
   static String _lead(WeekView week, int left) => [

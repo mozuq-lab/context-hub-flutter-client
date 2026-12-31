@@ -6,7 +6,7 @@ import '../../core/periods.dart';
 import '../notice.dart';
 import '../parts.dart';
 import '../save_checks.dart';
-import '../undo.dart' show keptNotice, unsavedNotice;
+import '../undo.dart' show keptNotice, requestNotice, restoredNotice;
 
 /// 月・年のひとことを書く（書き直す・消す）。結果は整えたひとこと（空文字は消す）。
 class PeriodNoteDialog extends StatefulWidget {
@@ -94,6 +94,16 @@ class _PeriodNoteDialogState extends State<PeriodNoteDialog> {
   );
 }
 
+String _kept(String period) => 'period-note/$period';
+
+/// 書いたひとことを残しておき、次に開いたときに戻す（送れなかったときと、送った依頼を取り消したとき）。
+void keepPeriodNote(
+  HubController c,
+  String? vault,
+  String period,
+  String text,
+) => c.keepWritten(vault, _kept(period), text);
+
 /// 月・年のひとことを書いて依頼する。保存の前に秘密情報らしい文字列を確かめる。保存できなければ、書いた文のまま開き直す
 /// （保存している間に画面を移っていたら、次に開いたときに戻す）。
 Future<void> editPeriodNote(
@@ -103,10 +113,9 @@ Future<void> editPeriodNote(
 ) async {
   final repo = c.repository, limits = repo?.intakeFeatures.periodReview;
   if (repo == null || limits == null) return;
-  final vault = c.location?.identity,
-      to = NoticeTarget(context),
-      name = 'period-note/$period';
-  var initial = c.takeWritten<String>(name) ?? repo.periodNotes[period];
+  final vault = c.location?.identity, to = NoticeTarget(context);
+  var initial =
+      c.takeWritten<String>(_kept(period)) ?? repo.periodNotes[period];
   while (true) {
     if (!context.mounted) return;
     // 断られて開き直すときは、別の端末で書き直された今のひとことを示す。
@@ -142,19 +151,28 @@ Future<void> editPeriodNote(
     }
     try {
       final result = await c.requestPeriodNote(period, note, seen: seen);
-      to.say(
-        !result.saved
-            ? unsavedNotice
-            : note == null
-            ? 'ひとことを消す依頼を保存しました。Mac miniで処理されると反映されます。'
-            : 'ひとことを保存しました。Mac miniで処理されると反映されます。',
+      return to.show(
+        (at) => requestNotice(
+          at,
+          c,
+          result,
+          note == null
+              ? '${periodLabel(period)}のひとことを消しました。'
+              : '${periodLabel(period)}のひとことを残しました。',
+          written: note != null,
+          undone: note == null
+              ? null
+              : () {
+                  keepPeriodNote(c, vault, period, value);
+                  return restoredNotice;
+                },
+        ),
       );
-      return;
     } catch (e) {
       // 書いたひとことを失わないよう、理由を示してから同じ内容で開き直す（消すときは書いたものがないので閉じる）。
       if (value.isEmpty) return to.failure(e);
       if (!context.mounted) {
-        c.keepWritten(vault, name, value);
+        keepPeriodNote(c, vault, period, value);
         return to.say('${HubController.message(e)}$keptNotice');
       }
       to.failure(e);

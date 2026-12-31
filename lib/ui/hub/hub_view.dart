@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../../app/controller.dart';
 import '../../core/confirm_list.dart';
 import '../../core/models.dart';
+import '../../core/period_view.dart' show PeriodView;
 import '../../core/record_list.dart';
 import '../../core/repository.dart';
 import '../../core/review_candidates.dart' show ReviewRepository;
@@ -28,11 +29,11 @@ import 'basket_page.dart';
 import 'candidate_drops.dart';
 import 'columns.dart';
 import 'confirm_page.dart';
-import 'day_page.dart';
 import 'intake_page.dart';
 import 'next_page.dart';
 import 'next_pane.dart';
 import 'people_page.dart';
+import 'period_page.dart';
 import 'project_page.dart';
 import 'projects_page.dart';
 import 'record_ask.dart';
@@ -44,9 +45,6 @@ import 'today_page.dart';
 import 'today_pick_page.dart';
 import 'week_page.dart';
 import 'week_review.dart';
-
-/// ふりかえりの画面で読む長さ。
-enum DaySpan { month, year }
 
 /// アプリの枠が持つ操作。[sync]は反映待ちの一覧、[look]は見た目と設定（どちらも、押したボタンの位置を渡す）、
 /// [write]はメモを書く画面を開く（いま書けなければnull。渡せば、そのプロジェクトを選んでおく）。[open]は、画面の中の決まったところを
@@ -119,14 +117,19 @@ class HubViewState extends State<HubView> {
   static const pageSize = 50;
   int shown = pageSize;
 
-  /// カレンダーに出している月（YYYY-MM）。nullなら、選んでいる日の月か今月。
+  /// カレンダーに出している月（YYYY-MM）。nullなら、選んでいる日の月・ふりかえっている月か、今月。
   String? dayMonth;
 
-  /// ふりかえりの画面で読む長さ。月・年は、[dayMonth]の月・その年を読む。
-  DaySpan daySpan = DaySpan.month;
+  /// 「月と年のふりかえり」で読んでいる期間（「2026-12」か「2026」）と、年の棒からその月へ進んできたなら、その年
+  /// （「戻る」で、年へ戻る）。
+  String period = '';
+  String? fromYear;
 
-  /// 月・年のふりかえりで、片付けた項目を残りも含めて並べているか。
-  bool periodItemsShown = false;
+  /// 前に読んでいた月（年から月へ切り替えたときに、同じ年なら、そこへ戻る）。
+  String? periodMonth;
+
+  /// 「月と年のふりかえり」に並べるもの。同じ記録と期間の間は、数え直さない。
+  ((HubRepository, String, String), PeriodView)? periodSeen;
 
   /// 「今日」の画面で、今日の3つを選んでいるか。
   bool picking = false;
@@ -633,8 +636,11 @@ class HubViewState extends State<HubView> {
     if (page == 'recent' && at.visit == null && asking != null) {
       startAsking(asking!);
     }
-    // 新しく開いた「記録」では、カレンダーも今月（選んだ日があれば、その月）から見せる。
-    if (page == 'recent' && at.visit == null) dayMonth = null;
+    // カレンダーは、新しく開いたときは今月（選んだ日か、ふりかえる月があれば、その月）から、戻ったときは見ていた月を見せる。
+    dayMonth = at.month;
+    period = at.period ?? hubToday().substring(0, 7);
+    fromYear = at.fromYear;
+    periodMonth = null;
     if (at.finding) startFinding();
     if (page == 'recent' && nextReveal == 'people') {
       // 狭い画面では、人の一覧は下から出る面の中にある。
@@ -683,6 +689,9 @@ class HubViewState extends State<HubView> {
     day: nextDay,
     find: find,
     asking: asking,
+    month: dayMonth,
+    period: period,
+    fromYear: fromYear,
   );
 
   /// 右の欄と、画面の中で開くところを持つ画面か。
@@ -693,6 +702,7 @@ class HubViewState extends State<HubView> {
         'next',
         'recent',
         'digest',
+        'days',
       }.contains(widget.page) ||
       widget.page.startsWith('project:');
 
@@ -738,6 +748,7 @@ class HubViewState extends State<HubView> {
       queryController.text = cameFind.words;
       findBy(cameFind);
     },
+    'days' when fromYear != null => () => showPeriod(fromYear!),
     _ when direct => widget.shell.back,
     _ => null,
   };
@@ -860,6 +871,7 @@ class HubViewState extends State<HubView> {
     if (page == 'next') return nextScreen(children);
     if (page == 'recent') return recordsScreen(children);
     if (page == 'digest') return weekScreen(children);
+    if (page == 'days') return periodScreen(children);
     if (page == 'projects') return projectsScreen(children);
     if (openProject case final project?) {
       return projectScreen(project, children);
@@ -887,8 +899,6 @@ class HubViewState extends State<HubView> {
       } else {
         children.addAll(personView(person));
       }
-    } else if (page == 'days') {
-      children.addAll(daysView());
     } else if (page == 'someday') {
       children.addAll(somedayView());
     } else if (page == 'basket') {

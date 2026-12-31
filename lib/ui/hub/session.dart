@@ -208,6 +208,9 @@ class HubPlace {
     this.find,
     this.finding = false,
     this.asking,
+    this.month,
+    this.period,
+    this.fromYear,
   });
 
   /// 画面を開いた番号（[HubSession.visit]）。戻ったときに、前に送っていたところから見せる。新しく開くときはnull。
@@ -237,6 +240,12 @@ class HubPlace {
   final RecordQuery? find;
   final bool finding;
   final Asking? asking;
+
+  /// カレンダーに出している月（YYYY-MM）。
+  final String? month;
+
+  /// 「月と年のふりかえり」で読んでいる期間（「2026-12」か「2026」）と、年の棒から進んできた月なら、その年。
+  final String? period, fromYear;
 }
 
 /// 画面の名前[target]を、いまの画面と、その中で開くところに読み替える。検索や「AIに聞く」のように、前は1つの画面だったものは

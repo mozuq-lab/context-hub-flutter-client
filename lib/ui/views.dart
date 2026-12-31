@@ -57,6 +57,7 @@ export 'hub/milestone_section.dart';
 export 'hub/next_page.dart';
 export 'hub/options_section.dart';
 export 'hub/people_page.dart';
+export 'hub/period_page.dart';
 export 'hub/progress_section.dart';
 export 'hub/project_actions.dart';
 export 'hub/project_page.dart';

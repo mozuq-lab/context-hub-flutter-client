@@ -5,6 +5,7 @@ const hubMainPages = ['home', 'review', 'next', 'recent', 'projects'];
 bool hubOwnHead(String page) =>
     hubMainPages.contains(page) ||
     page == 'digest' ||
+    page == 'days' ||
     page.startsWith('project:');
 
 /// 本文の領域に出す画面（`HubController.openPage`に渡す名前）と、その題名。

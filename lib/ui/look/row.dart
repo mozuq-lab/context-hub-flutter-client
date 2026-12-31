@@ -243,7 +243,10 @@ class _HubRowState extends State<HubRow> {
         if (small.isNotEmpty)
           Wrap(
             spacing: 10,
-            crossAxisAlignment: WrapCrossAlignment.center,
+            // 2行の語に添えるときは、日付を最後の行にそろえる。
+            crossAxisAlignment: w.note?.contains('\n') ?? false
+                ? WrapCrossAlignment.end
+                : WrapCrossAlignment.center,
             children: small,
           ),
         if (w.memo != null)

@@ -323,8 +323,8 @@ class HubRepository {
   final Map<String, String> lastPeriodNoteIds = {};
   final Set<String> _periodNoteIds = {};
 
-  /// 反映を待っている、月・年のひとことの依頼（期間ごと）。
-  final Map<String, String> _outstandingPeriodNotes = {};
+  /// 反映を待っている、月・年のひとことの依頼と、書いた文（期間ごと。消す依頼では、文はnull）。
+  final Map<String, ({String requestId, String? note})> pendingPeriodNotes = {};
 
   /// 本体が書く、メモの [[ ]] リンクの一覧（90_system/record-links.json）。対応前の本体・読めないときはnull。
   RecordLinks? recordLinks;

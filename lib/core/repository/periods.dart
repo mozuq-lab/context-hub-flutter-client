@@ -70,18 +70,26 @@ extension HubRepositoryPeriods on HubRepository {
     ];
   }
 
-  /// 反映を待っている、期間のひとことの依頼。
-  String? periodNoteRequestIdFor(String period) =>
-      _outstandingPeriodNotes[period];
+  /// 期間ごとの、本人のひとこと。反映を待っているものは、書いた文（消す依頼なら、なし）で示す。
+  Map<String, String> get shownPeriodNotes => {
+    for (final e in periodNotes.entries)
+      if (!pendingPeriodNotes.containsKey(e.key)) e.key: e.value,
+    for (final e in pendingPeriodNotes.entries) e.key: ?e.value.note,
+  };
 
-  /// 依頼の反映状況。結果の記録が同期されていれば反映済みとする。
-  void _periodNoteRequest(IntakeStatus item, String period, String? recordId) {
+  /// 依頼の反映状況。結果の記録が同期されていれば反映済みとする。[note]は、書いた文（消す依頼ではnull）。
+  void _periodNoteRequest(
+    IntakeStatus item,
+    String period,
+    String? note,
+    String? recordId,
+  ) {
     if (item.state == 'waiting' ||
         (item.state == 'accepted' && !_periodNoteIds.contains(recordId))) {
       // 新しい依頼を後に数える（同じ端末から続けて送った依頼は、最後の依頼を待つ）。
-      final previous = _outstandingPeriodNotes[period];
+      final previous = pendingPeriodNotes[period]?.requestId;
       if (previous == null || previous.compareTo(item.id) < 0) {
-        _outstandingPeriodNotes[period] = item.id;
+        pendingPeriodNotes[period] = (requestId: item.id, note: note);
       }
       if (item.state == 'accepted') {
         item.detail = 'Mac miniが受け取り済み。ひとことの記録の同期を待っています。';

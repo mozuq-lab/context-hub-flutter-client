@@ -215,7 +215,6 @@ void main() {
           '月のひとこと': (
             (t) async {
               await openDirect(t, 'days');
-              await press(t, at('day-span-month'));
               await press(t, at('period-note-edit'));
             },
             'period-note-input',

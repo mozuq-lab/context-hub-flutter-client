@@ -376,6 +376,10 @@ extension HubScreenHead on HubViewState {
 String monthDay(String date) =>
     '${int.parse(date.substring(5, 7))}月${int.parse(date.substring(8, 10))}日';
 
+/// 日付の短い言い方（「12/29」）。
+String shortDay(String date) =>
+    '${int.parse(date.substring(5, 7))}/${int.parse(date.substring(8, 10))}';
+
 /// 曜日の名前（「火曜日」）。
 String weekdayName(String date) =>
     '${RepeatRule.weekdayNames[scheduleWeekday(date) - 1]}曜日';
