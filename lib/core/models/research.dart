@@ -34,6 +34,7 @@ const researchFailureLabels = {
   'tool-policy': '許していない道具が使われたため、結果を使いませんでした',
   'interrupted': '途中で止まりました',
   'project-missing': '選んだプロジェクトが見つからなくなりました。選び直して頼み直してください',
+  'cancelled': '調べる前に取り消しました',
 };
 
 /// 記録との突き合わせができなかった理由（本体のRESEARCH_RECORDS_ERROR_KINDS）。下書きはWebの結果だけで届く。
@@ -51,6 +52,8 @@ const researchDisabledWaiting =
 /// 状態の表示。調べられなかったときは理由を添える。
 String researchStatus(ResearchResult result, {bool researchOff = false}) {
   if (result.status == 'pending' && researchOff) return researchDisabledWaiting;
+  // 本人が取り消したものは、失敗とは言わない。
+  if (result.error == 'cancelled') return researchFailureLabels['cancelled']!;
   final label = researchStatusLabels[result.status] ?? result.status,
       reason = result.status == 'failed'
           ? researchFailureLabels[result.error]
