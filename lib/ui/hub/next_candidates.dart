@@ -114,7 +114,7 @@ extension HubNextCandidates on HubViewState {
             children: [
               PhraseText(
                 !picking
-                    ? '$dropNote済んでいたものは、「もう済んでいる」を押すと、完了として残ります${rows.every((row) => row.source == null || settlesCandidate(row)) ? '' : '（出ていない行は、Mac miniの本体を更新すると使えます）'}。\nAIの読み違いは、行を押して理由を伝えると、AIがメモを読み直します。'
+                    ? '$dropNote\nAIの読み違いは、行を押して理由を伝えると、AIがメモを読み直します。'
                     : rows.every((row) => row.dropTarget != null)
                     ? '「やらない」にするものを選んで、下のボタンを押してください。'
                     : '「やらない」にするものを選んで、下のボタンを押してください。\n${repo.intakeFeatures.candidateDeclines ? '四角のない行は、まだ外せません。Mac miniの次の反映の後に選べます。' : '四角のない行は、本体にまだ外す操作がないため、選べません。'}',
