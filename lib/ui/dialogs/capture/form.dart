@@ -164,6 +164,20 @@ extension _CaptureForm on _CaptureDialogState {
             ),
           ),
         ),
+      if (_unsureLines case [final first, ...])
+        WriteNote.boxed(
+          '前に足そうとした${_unsureLines.length > 1 ? '${_unsureLines.length}件' : '「${clip(first.text, 40)}」'}は、保存できたか確かめられていません。'
+          '「反映待ち」で確かめてください。',
+          key: const Key('lines-unsure'),
+          late: true,
+          top: gap,
+        ),
+      if (_heldLines > 0)
+        WriteNote(
+          '足せなかったやることが、ほかに$_heldLines件あります。いま書いてあるものを保存するか消してから、もう一度開くと出ます。',
+          key: const Key('lines-held'),
+          top: gap,
+        ),
       if (!locked && _dropped != null)
         _untilWritten(
           WriteNote(

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../core/happened.dart';
+import '../core/intake_features.dart' show unassignedScope;
 import '../core/models.dart';
 import 'state_read_failures.dart';
 import 'vault_access.dart';
@@ -15,6 +16,9 @@ typedef WritingExtras = ({
   List<String> contexts,
   bool question,
 });
+
+/// 「やること」として送ったが、まだ保存を確かめていない1行と、その操作ID。
+typedef SentLine = ({String operation, String text});
 
 /// 書きかけの入力。Vaultには書かず、アプリ専用領域の`drafts.json`だけに残す。
 class WritingDraft {
@@ -31,14 +35,42 @@ class WritingDraft {
     this.attachmentName,
     this.way,
     this.extras,
+    this.sent = const [],
     required this.updatedAt,
   });
+
+  /// まだ足せていない「やること」（[lines]と、送ったが、まだ保存を確かめていない[sent]）の控え。[writing]なら、次に「書く」を開いた
+  /// ときに、続きとして出す。
+  factory WritingDraft.lines(
+    ActionDraft lines, {
+    List<SentLine> sent = const [],
+    bool writing = true,
+  }) => WritingDraft(
+    text: lines.texts.join('\n'),
+    project: lines.projectId == unassignedScope ? null : lines.projectId,
+    way: writing ? 'action' : null,
+    extras: (
+      due: lines.due,
+      repeat: lines.repeat,
+      firmness: lines.firmness,
+      effort: lines.effort,
+      contexts: lines.contexts ?? const [],
+      question: lines.question,
+    ),
+    sent: sent,
+    updatedAt: DateTime.now(),
+  );
+
   final String text, kind;
   final String? project;
 
   /// 「書く」でどの書き方を選んでいたか（`action`＝やること、`think`＝AIと考える。メモならnull）と、やることに選んだもの。
   final String? way;
   final WritingExtras? extras;
+
+  /// 「やること」として送ったが、まだ保存を確かめていない行（[text]には入れない）。途中でアプリが終わっても、次に開いたときに操作の様子を
+  /// 見て、保存できていた行を除けるように、送る前に残す。
+  final List<SentLine> sent;
 
   /// 本人が選んだ出来事の日付（YYYY-MM-DD）。今日のことならnull。
   final String? happenedOn;
@@ -82,8 +114,24 @@ class WritingDraft {
         if (x.contexts.isNotEmpty) 'contexts': x.contexts,
         if (x.question) 'question': true,
       },
+    if (sent.isNotEmpty)
+      's': [
+        for (final line in sent) [line.operation, line.text],
+      ],
     'at': updatedAt.toUtc().toIso8601String(),
   };
+
+  /// まだ足していない行（[text]）と、一緒に選んだもの。
+  ActionDraft get lines => (
+    projectId: project ?? unassignedScope,
+    texts: text.trim().isEmpty ? const [] : text.split('\n'),
+    effort: extras?.effort,
+    contexts: extras?.contexts.isEmpty ?? true ? null : extras!.contexts,
+    due: extras?.due,
+    repeat: extras?.repeat,
+    firmness: extras?.firmness,
+    question: extras?.question ?? false,
+  );
 
   /// 文だけを[text]に替えたもの。
   WritingDraft withText(String text) => WritingDraft(
@@ -99,6 +147,7 @@ class WritingDraft {
     attachmentName: attachmentName,
     way: way,
     extras: extras,
+    sent: sent,
     updatedAt: updatedAt,
   );
 
@@ -175,6 +224,12 @@ class WritingDraft {
         _ => null,
       },
       extras: _extrasOf(value['a']),
+      sent: [
+        if (value['s'] case final List<Object?> sent)
+          for (final line in sent)
+            if (line case [final String operation, final String text])
+              (operation: operation, text: text),
+      ],
       updatedAt: DateTime.parse(at),
     );
   }
@@ -192,6 +247,9 @@ class DraftStore {
   static const budget = 60 * 1024;
 
   Map<String, WritingDraft>? _drafts;
+
+  /// 書きかけを残さない設定の間の、まだ足せていない「やること」の控え（アプリを閉じるまで。[writeLines]）。
+  final _held = <String, WritingDraft>{};
   Future<void>? _loading;
   bool _enabled = true;
 
@@ -224,6 +282,10 @@ class DraftStore {
           : refused != null
           ? 'refused:$refused'
           : 'memo'}';
+
+  /// まだ足せていない「やること」の控えのキー。[id]は、一緒に送る行ごとに新しく作る値。
+  static String linesKey(String identity, String id) =>
+      '$identity\u001flines:$id';
 
   /// 状態ファイルを読めなかった（壊れた内容ではなく、読み出しそのものの失敗）。
   /// 残っている書きかけと操作IDを空で上書きしないよう、読めるまで書かずに次の操作で読み直す。
@@ -349,11 +411,17 @@ class DraftStore {
     return _enabled || draft?.operationId != null ? draft : null;
   }
 
-  /// 操作[operationId]で保存しようとした書きかけの種類（[keyFor]の「:」の前。ふつうのメモは`memo`）と、書いた文が残っているか。
-  /// その操作の書きかけがなければnull。
+  /// 操作[operationId]で保存しようとした書きかけの種類（[keyFor]の「:」の前。ふつうのメモは`memo`、「やること」の行は`lines`）と、
+  /// 書いた文が残っているか。その操作の書きかけがなければnull。
   Future<({String kind, bool text})?> ofOperation(String operationId) async {
     await _load();
-    for (final MapEntry(:key, value: draft) in _drafts!.entries) {
+    for (final MapEntry(:key, value: draft) in {
+      ..._drafts!,
+      ..._held,
+    }.entries) {
+      if (draft.sent.any((line) => line.operation == operationId)) {
+        return (kind: 'lines', text: true);
+      }
       if (draft.operationId != operationId) continue;
       return (
         kind: key.split('\u001f').last.split(':').first,
@@ -377,6 +445,37 @@ class DraftStore {
     };
   }
 
+  /// まだ足せていない「やること」の控え（[identity]のVaultの分。書いた順）。
+  Future<Map<String, WritingDraft>> lines(String identity) async {
+    await _load();
+    _flushRecovered();
+    final head = linesKey(identity, '');
+    return {
+      for (final MapEntry(:key, value: draft) in {
+        ..._drafts!,
+        ..._held,
+      }.entries)
+        if (key.startsWith(head)) key: draft,
+    };
+  }
+
+  /// まだ足せていない「やること」の控え[key]を書く。[instead]は、行をそこから移したので、同時に消す書きかけ。
+  /// 残さない設定では、アプリを閉じるまでだけ持つ。
+  Future<void> writeLines(String key, WritingDraft draft, {String? instead}) =>
+      _serial(() async {
+        await _load();
+        // 書き直した控えは、いちばん新しいものにする。
+        _drop(key);
+        if (instead != null) _drop(instead);
+        (_enabled ? _drafts! : _held)[key] = draft;
+      });
+
+  void _drop(String key) {
+    if (_unreadable) _touched.add(key);
+    _drafts!.remove(key);
+    _held.remove(key);
+  }
+
   /// 残さない設定でも、保存を試みた操作（[WritingDraft.operationId]あり）は、同じ操作の確認へ
   /// 戻れるよう本文を外して操作IDだけを残す（保存中にアプリが終わっても二重に保存しないため）。
   Future<void> write(String key, WritingDraft draft) => _serial(() async {
@@ -395,8 +494,7 @@ class DraftStore {
 
   Future<void> remove(String key) => _serial(() async {
     await _load();
-    if (_unreadable) _touched.add(key);
-    _drafts!.remove(key);
+    _drop(key);
   });
 
   /// 書きかけを残すかどうか。残さない場合は、この端末の書きかけの本文をすべて消す。
@@ -408,7 +506,16 @@ class DraftStore {
       _enabledSet = value;
       if (!value) _disabledMeanwhile = true;
     }
-    if (value) return;
+    if (value) {
+      _drafts!.addAll(_held);
+      _held.clear();
+      return;
+    }
+    // まだ足せていない「やること」は、アプリを閉じるまでは戻せるようにしておく。
+    _held.addAll({
+      for (final MapEntry(:key, value: draft) in _drafts!.entries)
+        if (key.contains('\u001flines:')) key: draft,
+    });
     _dropTexts(_drafts!);
   });
 

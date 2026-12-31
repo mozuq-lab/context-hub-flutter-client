@@ -283,7 +283,7 @@ void main() {
       await tester.pumpAndSettle();
       await c.discardPending(c.pending.single.operationId);
       await tester.pumpAndSettle();
-      expect(c.keptActionDraft()?.texts, [words]);
+      expect((await c.leftLines())?.lines.texts, [words]);
       expect(tester.takeException(), isNull);
     });
 

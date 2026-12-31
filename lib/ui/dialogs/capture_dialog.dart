@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show jsonEncode;
 
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
@@ -266,6 +267,12 @@ class _CaptureDialogState extends State<CaptureDialog> {
 
   /// 前に足せずに残した行を、欄に戻したか。
   bool _leftLines = false;
+
+  /// 前に「やること」として送ったが、保存できたか確かめられていない行。
+  List<SentLine> _unsureLines = const [];
+
+  /// 前に足せずに残した行のうち、書きかけがほかにあるので、まだ欄に戻していない件数。
+  int _heldLines = 0;
 
   /// 「消して書く」で消した書きかけ（書き始めるまでは戻せる）。
   WritingDraft? _dropped;

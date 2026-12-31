@@ -866,50 +866,21 @@ void main() {
     expect(create.$2['title'], '家庭菜園');
   });
 
-  testWidgets('保存を確かめられなかった次の一手は、破棄すると追加の画面に戻る', (tester) async {
-    final access = FailingWriteAccess();
-    final c = await openSample(tester, access);
-    await tester.tap(find.byKey(const Key('project-context-hub')).first);
-    await tester.pumpAndSettle();
-    access.fail = true;
-    final batch = await c.requestActions('context-hub', ['牛乳を買う']);
-    expect((batch.saved, batch.last.missing), (0, true));
-    c.keepUnconfirmedAction(batch.last.operationId, (
-      projectId: 'context-hub',
-      texts: ['牛乳を買う'],
-      effort: null,
-      contexts: null,
-      due: null,
-      repeat: null,
-      firmness: null,
-      question: false,
-    ));
-    expect(c.keptActionDraft(), isNull);
-    // 破棄したときだけ戻す（画面からの流れは action_add_test.dart で確かめる）。
-    await c.discardPending(batch.last.operationId);
-    await tester.pumpAndSettle();
-    expect(c.pending, isEmpty);
-    expect(c.keptActionDraft()!.texts, ['牛乳を買う']);
-  });
-
   for (final restart in [false, true]) {
-    testWidgets('足せなかった次の一手の破棄では、残っているときだけ、残っていると伝える（アプリを開き直す: $restart）', (
+    testWidgets('保存を確かめられなかった次の一手は、破棄すると「書く」に戻る（アプリを開き直す: $restart）', (
       tester,
     ) async {
       final access = FailingWriteAccess();
       var c = await openSample(tester, access);
+      await openAdd(tester);
+      await tester.enterText(find.byKey(const Key('action-text')), '牛乳を買う');
+      await tester.pumpAndSettle();
       access.fail = true;
-      final batch = await c.requestActions('context-hub', ['牛乳を買う']);
-      c.keepUnconfirmedAction(batch.last.operationId, (
-        projectId: 'context-hub',
-        texts: ['牛乳を買う'],
-        effort: null,
-        contexts: null,
-        due: null,
-        repeat: null,
-        firmness: null,
-        question: false,
-      ));
+      await tester.tap(find.byKey(const Key('action-submit')));
+      await tester.pumpAndSettle();
+      final waiting = c.pending.single;
+      expect(waiting.missing, isTrue);
+      expect((await c.leftLines())!.lines.texts, isEmpty);
       if (restart) {
         await tester.pumpWidget(const SizedBox());
         c = HubController(access, sampleLoader: () async => fixture().files);
@@ -918,17 +889,17 @@ void main() {
         await tester.pumpAndSettle();
       }
       await openIntake(tester);
-      final waiting = c.pending.single;
       await tester.tap(find.byKey(Key('pending-discard-${waiting.requestId}')));
       await tester.pumpAndSettle();
       expect(find.textContaining('「確認」の「書き直す」に'), findsNothing);
-      expect(
-        find.textContaining('次の一手は「次の一手を足す」に残っています'),
-        restart ? findsNothing : findsOneWidget,
-      );
+      expect(find.textContaining('書いた文は、「書く」に残っています。'), findsOneWidget);
       await tester.tap(find.text('破棄する'));
       await tester.pumpAndSettle();
-      expect(c.keptActionDraft()?.texts, restart ? isNull : ['牛乳を買う']);
+      expect(c.pending, isEmpty);
+      expect((await c.leftLines())!.lines.texts, ['牛乳を買う']);
+      await openWrite(tester);
+      expect(typed(tester), '牛乳を買う');
+      expect(find.byKey(const Key('action-submit')), findsOneWidget);
     });
   }
 

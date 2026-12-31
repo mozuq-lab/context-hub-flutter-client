@@ -27,15 +27,16 @@ const _seeds = [Seed('一つ目')], _project = 'context-hub';
 
 typedef _App = ({HubController c, SeedAccess access, FakeModel model});
 
-/// 見本の行[seeds]を、偽のAIと鍵を付けて開く。
+/// 見本の行[seeds]を、偽のAIと鍵を付けて開く。[using]は、前に開いたときの端末の状態を引き継ぐとき。
 Future<_App> _start(
   WidgetTester t, {
   Size size = const Size(1280, 1000),
   List<Seed> seeds = _seeds,
+  SeedAccess? using,
 }) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
-  final access = SeedAccess(nextVault(seeds)),
+  final access = using ?? SeedAccess(nextVault(seeds)),
       model = FakeModel(),
       c = HubController(
         access,
@@ -56,6 +57,22 @@ Future<_App> _start(
   await t.pumpAndSettle();
   return (c: c, access: access, model: model);
 }
+
+/// いまの端末の状態と依頼の写し（ここでアプリが終わったことにする）。
+SeedAccess _copyOf(SeedAccess access) => SeedAccess(access.files)
+  ..states.addAll(access.states)
+  ..requests.addAll(access.requests);
+
+/// アプリが終わった[left]のところから、開き直す。
+Future<_App> _reopen(WidgetTester t, SeedAccess left) async {
+  await t.pumpWidget(const SizedBox());
+  return _start(t, using: left);
+}
+
+/// [access]に書いた依頼の文（書いた順）。
+List<String> _sentTexts(SeedAccess access) => [
+  for (final sent in access.sent) sent.body.trim(),
+];
 
 String _typed(WidgetTester t) =>
     t.widget<TextField>(at('memo-text')).controller!.text;
@@ -227,6 +244,150 @@ void main() {
     await openWrite(t);
     expect(_way(t), WriteWay.action);
     expect(_typed(t), '手紙を書く');
+    expect(
+      t.widget<WriteNote>(at('lines-unsure')).text,
+      '前に足そうとした「リボンを選ぶ」は、保存できたか確かめられていません。「反映待ち」で確かめてください。',
+    );
+    await closeWrite(t);
+    // 保存できていないと確かめて破棄すると、前の行に戻り、もう一度足せる。
+    access
+      ..full = false
+      ..afterWrite = null;
+    await c.discardPending(c.unconfirmed.single.operationId);
+    await t.pumpAndSettle();
+    await openWrite(t);
+    expect(_way(t), WriteWay.action);
+    expect(_typed(t), 'リボンを選ぶ\n手紙を書く');
+    expect(at('lines-unsure'), findsNothing);
+    await press(t, at('action-submit'));
+    await settleRows(t);
+    expect(_sentTexts(access), ['花を買う', 'リボンを選ぶ', '手紙を書く']);
+    await openWrite(t);
+    expect(_typed(t), isEmpty);
+    expect(_way(t), WriteWay.memo);
+  });
+
+  testWidgets('足している途中でアプリが終わっても、足した行はもう一度出さず、残りの行だけを戻す', (t) async {
+    final (c: _, :access, model: _) = await _start(t);
+    await openWrite(t, 1);
+    await _write(t, '花を買う\nリボンを選ぶ\n手紙を書く');
+    await choose(t, 'action-due', 'action-due-7');
+    final shown = dueShown(t);
+    await t.pump(const Duration(seconds: 1));
+    // 1件ずつ書いたところ（読み返して確かめる前）で、アプリが終わる。
+    final ends = <SeedAccess>[];
+    access
+      ..delay = const Duration(seconds: 1)
+      ..afterWrite = () => ends.add(_copyOf(access));
+    await t.tap(at('action-submit'));
+    await passTime(t, const Duration(milliseconds: 1500));
+    expect(ends, hasLength(3));
+    expect(at('memo-text'), findsOneWidget);
+    // 保存した後の読み直しを待つ間に、ホームへ戻って終わっても、同じ。
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await t.pump(const Duration(milliseconds: 100));
+    ends.add(_copyOf(access));
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settleRows(t);
+
+    for (final (i, rest) in ['リボンを選ぶ\n手紙を書く', '手紙を書く', '', ''].indexed) {
+      final (:c, access: after, model: _) = await _reopen(t, ends[i]);
+      await openWrite(t);
+      expect(_typed(t), rest, reason: '${i + 1}件目');
+      expect(_way(t), rest.isEmpty ? WriteWay.memo : WriteWay.action);
+      if (rest.isNotEmpty) expect(dueShown(t), shown);
+      expect(at('lines-unsure'), i < 3 ? findsOneWidget : findsNothing);
+      if (i == 3) continue;
+      // 書きかけの1件を確かめると、保存できている。残りを足すと、ちょうど3件になる。
+      await closeWrite(t);
+      expect((await c.confirm(c.unconfirmed.single.operationId)).saved, isTrue);
+      await t.pumpAndSettle();
+      await openWrite(t);
+      expect(_typed(t), rest);
+      expect(at('lines-unsure'), findsNothing);
+      if (rest.isNotEmpty) {
+        await press(t, at('action-submit'));
+        await settleRows(t);
+      }
+      expect(_sentTexts(after), ['花を買う', 'リボンを選ぶ', '手紙を書く']);
+    }
+  });
+
+  testWidgets('送る前にアプリが終わったら、書いた行をそのまま戻す', (t) async {
+    final (c: _, :access, model: _) = await _start(t);
+    await openWrite(t, 1);
+    await _write(t, '花を買う\nリボンを選ぶ');
+    await t.pump(const Duration(seconds: 1));
+    access
+      ..delay = const Duration(seconds: 1)
+      ..noJournal = true;
+    await t.tap(at('action-submit'));
+    // 1件目を書く前に、行を控えてある。
+    await passTime(t, const Duration(milliseconds: 500));
+    final before = _copyOf(access);
+    await passTime(t, const Duration(milliseconds: 600));
+    final after = _copyOf(access);
+    await settleRows(t);
+    expect(access.requests, isEmpty);
+    for (final left in [before, after]) {
+      await _reopen(t, left);
+      await openWrite(t);
+      expect(_typed(t), '花を買う\nリボンを選ぶ');
+      expect(_way(t), WriteWay.action);
+      expect(at('lines-unsure'), findsNothing);
+    }
+  });
+
+  testWidgets('書きかけのメモがあれば、足せなかった行とは混ぜず、メモを片付けた後に戻す', (t) async {
+    final (:c, :access, model: _) = await _start(t);
+    await openPage(t, 'next');
+    await t.enterText(at('next-quick-add'), '花を買う');
+    await t.pumpAndSettle();
+    access.full = true;
+    await press(t, at('next-quick-submit'));
+    await settleRows(t);
+    access.full = false;
+    await openWrite(t);
+    expect(at('lines-unsure'), findsOneWidget);
+    await _write(t, '見取り図を描く');
+    await closeWrite(t);
+    await c.discardPending(c.unconfirmed.single.operationId);
+    await t.pumpAndSettle();
+    await openWrite(t);
+    expect((_way(t), _typed(t)), (WriteWay.memo, '見取り図を描く'));
+    expect(
+      t.widget<WriteNote>(at('lines-held')).text,
+      startsWith('足せなかったやることが、ほかに1件あります。'),
+    );
+    await press(t, at('save-memo'));
+    await settleRows(t);
+    await openWrite(t);
+    expect((_way(t), _typed(t)), (WriteWay.action, '花を買う'));
+    expect(at('lines-held'), findsNothing);
+  });
+
+  testWidgets('書きかけを残さない設定では、足せなかった行を端末のファイルに書かず、アプリを閉じるまで戻せる', (t) async {
+    final (:c, :access, model: _) = await _start(t);
+    await c.drafts.setEnabled(false);
+    await openWrite(t, 1);
+    await _write(t, '花を買う\nリボンを選ぶ\n手紙を書く');
+    access.afterWrite = () => access.full = true;
+    await press(t, at('action-submit'));
+    await settleRows(t);
+    access
+      ..full = false
+      ..afterWrite = null;
+    for (final text in ['リボンを選ぶ', '手紙を書く']) {
+      expect(access.states.values.where((v) => v.contains(text)), isEmpty);
+    }
+    await c.discardPending(c.unconfirmed.single.operationId);
+    await t.pumpAndSettle();
+    await openWrite(t);
+    expect((_way(t), _typed(t)), (WriteWay.action, 'リボンを選ぶ\n手紙を書く'));
+    await closeWrite(t);
+    await press(t, at('write-lose'));
+    await openWrite(t);
+    expect(_typed(t), isEmpty);
   });
 
   testWidgets('足せなかった行は面に残り、直ったら、残りをまとめて足せる', (t) async {

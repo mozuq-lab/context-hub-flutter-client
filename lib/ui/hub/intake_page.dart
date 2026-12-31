@@ -667,7 +667,7 @@ extension HubIntake on HubViewState {
         left = switch (draft) {
           null when !c.keepsWritten(result.operationId) => '',
           (text: false, kind: _) => '書いた文は、この端末に残っていません。',
-          (text: true, kind: 'memo') => '書いた文は、「書く」に残っています。',
+          (text: true, kind: 'memo' || 'lines') => '書いた文は、「書く」に残っています。',
           (text: true, kind: 'refused') => '書き直した文は、「確認」の「書き直す」に残っています。',
           _ => '書いた文は残っています。同じところをもう一度開くと、続きから書けます。',
         };
@@ -680,7 +680,7 @@ extension HubIntake on HubViewState {
                   : preference
                   ? '好みや今日の3つをほかの端末とそろえる依頼です。そろえるのはやめているので、破棄しても送り直しません。'
                   : '破棄すると、ほかの操作をまた保存できるようになります。'}破棄で変わるのはこの端末の記録だけで、Vaultのファイルは消しません。'
-              '${preference ? '' : '同じ内容は、もう一度操作して送り直してください。$left${c.restoresAction(result.operationId) ? '保存できていなかった次の一手は「次の一手を足す」に残っています。' : ''}'}',
+              '${preference ? '' : '同じ内容は、もう一度操作して送り直してください。$left'}',
           '破棄する',
         ) ||
         !mounted) {

@@ -17,6 +17,7 @@ class ActionDialog extends StatefulWidget {
     required this.choices,
     required this.start,
     this.restored = false,
+    this.kept,
   });
   final HubController controller;
   final ActionChoices choices;
@@ -26,6 +27,9 @@ class ActionDialog extends StatefulWidget {
 
   /// [start]に、前に書いて、まだ足していない内容が入っているか。
   final bool restored;
+
+  /// [start]の行を戻した、端末の控え（閉じるまで残しておく）。
+  final String? kept;
   @override
   State<ActionDialog> createState() => _ActionDialogState();
 }
@@ -49,7 +53,7 @@ class _ActionDialogState extends State<ActionDialog> {
       contexts: widget.start.contexts ?? const [],
       question: widget.start.question,
     ),
-  );
+  )..kept = widget.kept;
   final _focus = FocusNode();
   String? _vault;
 
@@ -80,45 +84,52 @@ class _ActionDialogState extends State<ActionDialog> {
     super.dispose();
   }
 
-  /// 書いた内容を、次に開いたときに戻せるよう、端末のメモリに残す。
-  ActionDraft _keep(ActionDraft draft) {
+  /// 書いた内容を、次に開いたときに戻せるように、端末に残す（AIの行は、アプリを閉じるまで）。
+  Future<void> _keep(ActionDraft draft, [String? key]) async {
     if (_from case final from?) {
-      c.keepWritten(_vault, takingName(from), draft.texts.join('\n'));
+      c.keepWritten(_vault, takingName(from), (
+        written: draft.texts.join('\n'),
+        undone: false,
+        operation: null,
+      ));
     } else {
-      c.keepActionDraft(draft, vault: _vault);
+      await c.keepLines(key ?? c.newLines(_vault), draft, writing: false);
     }
-    return draft;
   }
 
   /// 取り消した行を残す。AIの行を、直さずにやることにしていたときは、元の行がそのまま戻るので残さない。
   TakeBack? get _back => _from != null && !_wrote
       ? null
-      : (gone) {
-          _keep(gone);
+      : (gone) async {
+          await _keep(gone);
           return wordsKept;
         };
 
   Future<void> _submit() async {
-    final end = await form.send(
-      context,
-      c,
-      keep: _keep,
-      again: '確かめた後で、もう一度開くと、続きから足せます。',
-      back: _back,
-    );
+    final end = await form.send(context, c, back: _back);
     if (end != null && mounted) leaveWriting(context, end);
   }
 
   /// 「やめる」。書いたことは残さない。
-  void _stop() => leaveWriting(context, form.stopped(c, _back));
+  Future<void> _stop() async {
+    if (_closing) return;
+    _closing = true;
+    if (form.kept case final kept?) await c.drafts.remove(kept);
+    if (mounted) leaveWriting(context, form.stopped(c, _back));
+  }
 
   /// 端末の「戻る」。書いてあれば、残して閉じる。
-  void _leave() {
-    if (form.busy) return;
+  Future<void> _leave() async {
+    if (form.busy || _closing) return;
     if (!_wrote) return _stop();
-    _keep(form.draftOf(form.lines));
+    _closing = true;
+    await _keep(form.draftOf(form.lines), form.kept);
+    if (!mounted) return;
     leaveWriting(context, form.stopped(c, _back, kept: true) ?? writingKept);
   }
+
+  /// 閉じるところか（端末に残している間に、もう一度押しても、2度は閉じない）。
+  bool _closing = false;
 
   @override
   Widget build(BuildContext context) {
@@ -185,7 +196,3 @@ class _ActionDialogState extends State<ActionDialog> {
     );
   }
 }
-
-/// AIの行[from]をやることにするときに書いた文の名前（[HubController.keepWritten]の`what`）。
-String takingName(ActionSource from) =>
-    'take/${digest('${from.inputId}\n${from.text}')}';

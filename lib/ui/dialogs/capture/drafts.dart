@@ -6,6 +6,7 @@ extension _CaptureDrafts on _CaptureDialogState {
   Future<void> _restore() async {
     final key = _draftKey;
     WritingDraft? back;
+    LeftLines? taken;
     try {
       _templates = await widget.controller.templates.list();
       _showRelated = await _drafts.relatedEnabled();
@@ -19,14 +20,33 @@ extension _CaptureDrafts on _CaptureDialogState {
         widget.controller.keepWritten(_vault, writingName(key), back);
         back = null;
       }
-      final words = back == null
+      var words = back == null
           ? stored
           : stored == null
           ? back
           : stored.withText(joinWriting(back.text, stored.text));
+      // 前に「やること」として送って、まだ足せていない行。
+      final left = widget.ways
+              ? await widget.controller.leftLines(writing: true)
+              : null,
+          lines = left?.lines.texts ?? const <String>[],
+          fresh = words == null;
+      _unsureLines = left?.unsure ?? const [];
+      if (lines.isNotEmpty) {
+        final both = _withLines(words, left!.lines);
+        if (both == null) {
+          _heldLines = lines.length;
+        } else {
+          words = both;
+          taken = left;
+        }
+      }
       if (words != null && mounted && text.text == _seedText) {
         await _fill(words);
+        _leftLines = fresh;
         back = null;
+      } else {
+        taken = null;
       }
     } catch (_) {
       // 書きかけを戻せなくても入力は始められる。
@@ -47,6 +67,27 @@ extension _CaptureDrafts on _CaptureDialogState {
         }
       }
     }
+    if (taken != null && mounted) await _moved(taken);
+  }
+
+  /// 書きかけ[words]の前に、まだ足せていない行[lines]を入れたもの。メモや、選んだものの違う行とは混ぜず、nullを返す。
+  static WritingDraft? _withLines(WritingDraft? words, ActionDraft lines) {
+    if (words == null) return WritingDraft.lines(lines);
+    String choices(ActionDraft of) => jsonEncode([
+      of.projectId,
+      of.effort,
+      of.contexts,
+      of.due,
+      of.repeat?.toJson(),
+      of.firmness,
+      of.question,
+    ]);
+    if (words.operationId != null ||
+        words.way != 'action' ||
+        choices(words.lines) != choices(lines)) {
+      return null;
+    }
+    return words.withText({...lines.texts, ...words.lines.texts}.join('\n'));
   }
 
   /// はじめからこの長さを超える文が入っていれば、小さめの文字で出す。
@@ -184,9 +225,11 @@ extension _CaptureDrafts on _CaptureDialogState {
     question: false,
   );
 
-  /// いま書いてあるもの。問答のきっかけに渡した文は、問答と一緒に残っているので入れない。
+  /// いま書いてあるもの。問答のきっかけに渡した文は問答と一緒に、送っている途中の「やること」は控えに残っているので、入れない。
   WritingDraft _writing() => WritingDraft(
-    text: _thinks && _thinking!.taken ? '' : _storable(text.text)!,
+    text: _thinks && _thinking!.taken || (_action?.away ?? false)
+        ? ''
+        : _storable(text.text)!,
     kind: kind,
     project: project,
     gitDraftHash: widget.draft?.hash,

@@ -274,17 +274,22 @@ extension HubNextAdd on HubViewState {
           },
         );
       } else {
-        // 「反映待ち」でその操作を破棄したときに、「くわしく足す」の欄へ戻す。
-        controller.keepUnconfirmedAction(result.last.operationId, (
-          projectId: scope,
-          texts: texts,
-          effort: null,
-          contexts: null,
-          due: null,
-          repeat: null,
-          firmness: null,
-          question: false,
-        ), vault: vault);
+        // 「反映待ち」でその操作を破棄したら、「書く」に戻す。
+        await controller.keepLines(
+          controller.newLines(vault),
+          (
+            projectId: scope,
+            texts: const [],
+            effort: null,
+            contexts: null,
+            due: null,
+            repeat: null,
+            firmness: null,
+            question: false,
+          ),
+          sent: [(operation: result.last.operationId, text: texts.single)],
+        );
+        if (!root.mounted) return;
         notice(root, unsavedNotice);
       }
     } catch (e) {

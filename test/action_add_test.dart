@@ -413,7 +413,7 @@ void main() {
     );
     expect(noticeText(t), startsWith('次の一手に3件を足しました。'));
     // すべて保存できたので、次に開いた画面には何も戻さない。
-    expect(c.keptActionDraft(), isNull);
+    expect(await c.leftLines(), isNull);
     await openWrite(t);
     expect(find.byKey(const Key('draft-restored')), findsNothing);
     expect(typed(t, 'memo-text'), isEmpty);
@@ -600,7 +600,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(const Key('action-dialog')), findsNothing);
     expect(noticeText(t), startsWith('書いたことは、残してあります。'));
-    expect(c.keptActionDraft()?.texts, ['牛乳を買う', '卵を買う']);
+    expect((await c.leftLines())?.lines.texts, ['牛乳を買う', '卵を買う']);
     // 対応した本体の内容に戻ると、書いた行と選んだ期日・繰り返しを戻して開く。
     a.current = VaultSnapshot(inboxFiles());
     await c.reload();
@@ -612,7 +612,7 @@ void main() {
     expect(find.byKey(const Key('write-tag-repeat')), findsOneWidget);
     // やめると破棄し、次は空の画面を開く。
     await closeWrite(t);
-    expect(c.keptActionDraft(), isNull);
+    expect(await c.leftLines(), isNull);
     await openAdd(t);
     expect(find.byKey(const Key('action-restored')), findsNothing);
     expect(typed(t, 'action-text'), isEmpty);
@@ -637,7 +637,7 @@ void main() {
     await t.tap(find.byKey(const Key('action-submit')));
     await t.pumpAndSettle();
     expect(a.requests, hasLength(3));
-    expect(c.keptActionDraft(), isNull);
+    expect(await c.leftLines(), isNull);
     // 先に足した1件も含めて知らせる。
     expect(noticeText(t), startsWith('次の一手に3件を足しました。'));
     expect(t.takeException(), isNull);
@@ -662,7 +662,7 @@ void main() {
     await openAdd(t);
     await submit('牛乳を買う\n卵を買う');
     await back();
-    expect(c.keptActionDraft()?.texts, ['卵を買う']);
+    expect((await c.leftLines())?.lines.texts, ['卵を買う']);
     // 足した1件のことも、残した行のことも知らせる。
     expect(noticeText(t), '次の一手に足しました。残りは、もう一度開くと、続きから足せます。');
     // 懸念の備えなどから開いた画面には、前に残した行を混ぜない。
@@ -691,7 +691,7 @@ void main() {
       await t.tap(key('action-submit'));
       await t.pumpAndSettle();
     }
-    expect(c.keptActionDraft(), isNull);
+    expect(await c.leftLines(), isNull);
     expect([
       for (final raw in a.requests.values.skip(1))
         (parseMarkdown(raw).body.trim(), parseMarkdown(raw).meta['project']),
@@ -727,7 +727,7 @@ void main() {
 
     await openAdd(t);
     await leave('牛乳を買う');
-    final kept = c.keptActionDraft()!;
+    final kept = (await c.leftLines())!.lines;
     expect(kept.projectId, unassignedScope);
     expect(kept.texts, ['牛乳を買う']);
     // プロジェクト未定に足そうとした行は、プロジェクトの画面には出さず、やめても残る。
@@ -762,40 +762,52 @@ void main() {
     );
     // 1件目だけは書ける端末なので、先に1件送っておく。
     await c.requestActions(unassignedScope, ['先に足した行']);
-    Future<String> stop(String text, {ActionDraft? rest}) async {
+    Future<String> stop(String text, [List<String> rest = const []]) async {
       final last = (await c.requestActions(unassignedScope, [text])).last;
       expect(last.missing, isTrue);
-      c.keepUnconfirmedAction(last.operationId, draft([text]), rest: rest);
+      await c.keepLines(
+        c.newLines(),
+        draft(rest),
+        sent: [(operation: last.operationId, text: text)],
+      );
       return last.operationId;
     }
 
-    List<(List<String>, String?)> taken() => [
-      for (var d = c.keptActionDraft(); d != null; d = c.keptActionDraft())
-        () {
-          c.dropActionDraft(d!);
-          return (d.texts, d.due);
-        }(),
-    ];
+    Future<List<(List<String>, String?)>> taken() async {
+      final all = <(List<String>, String?)>[];
+      for (var l = await c.leftLines(); l != null; l = await c.leftLines()) {
+        expect(l.unsure, isEmpty);
+        all.add((l.lines.texts, l.lines.due));
+        await c.takeLines(l);
+      }
+      return all;
+    }
 
     final home = c.location!;
-    c.keepActionDraft(draft(['卵を買う', 'パンを買う'], '2099-01-05'));
-    await c.discardPending(await stop('牛乳を買う'));
-    expect('${taken()}', '[([牛乳を買う], null), ([卵を買う, パンを買う], 2099-01-05)]');
+    Future<void> keep(ActionDraft lines) => c.keepLines(c.newLines(), lines);
+    await keep(draft(['卵を買う', 'パンを買う'], '2099-01-05'));
+    final milk = await stop('牛乳を買う');
+    // 確かめるまでは、足せていない行に入れない。
+    final waiting = (await c.leftLines())!;
+    expect(waiting.lines.texts, isEmpty);
+    expect(waiting.unsure.single.text, '牛乳を買う');
+    await c.discardPending(milk);
+    expect(
+      '${await taken()}',
+      '[([牛乳を買う], null), ([卵を買う, パンを買う], 2099-01-05)]',
+    );
 
     // 一緒に書いて、送らずに残した行とは、1つにして戻す（間に別の行を残していても）。
-    final rest = draft(['ねじを買う']);
-    c
-      ..keepActionDraft(rest)
-      ..keepActionDraft(draft(['本を返す']));
-    final first = await stop('釘を買う', rest: rest);
+    final first = await stop('釘を買う', ['ねじを買う']);
+    await keep(draft(['本を返す']));
     // 別のVaultでも同じことが起きても、先のVaultの行を忘れない。
     await c.activate(const VaultLocation('other', 'ほかのVault'));
     final second = await stop('切手を買う');
     await c.discardPending(second);
-    expect('${taken()}', '[([切手を買う], null)]');
+    expect('${await taken()}', '[([切手を買う], null)]');
     await c.activate(home);
     await c.discardPending(first);
-    expect('${taken()}', '[([本を返す], null), ([釘を買う, ねじを買う], null)]');
+    expect('${await taken()}', '[([本を返す], null), ([釘を買う, ねじを買う], null)]');
   });
 
   testWidgets('保存の確認待ちがあるときは、追加の画面を開く前に知らせる', (t) async {
@@ -819,16 +831,16 @@ void main() {
     );
     expect(c.pending, hasLength(1));
     // 確認できなかった1件は保存と反映で確かめるので、その後の行だけを残す。
-    expect(c.keptActionDraft()?.texts, ['パンを買う']);
+    expect((await c.leftLines())?.lines.texts, ['パンを買う']);
     await openAdd(t);
     expect(find.byKey(const Key('action-dialog')), findsNothing);
     expect(find.textContaining('保存できたか確かめていない操作があります'), findsOneWidget);
-    // 確認できなかった1件は、保存できていないと確かめて破棄すると、追加の画面に戻す行へ加える。
+    // 確認できなかった1件は、保存できていないと確かめて破棄すると、足せていない行に戻る。
     expect(c.pending.single.missing, isTrue);
     await c.discardPending(c.pending.single.operationId);
     await t.pumpAndSettle();
     expect(c.pending, isEmpty);
-    expect(c.keptActionDraft()?.texts, containsAll(['卵を買う', 'パンを買う']));
+    expect((await c.leftLines())?.lines.texts, containsAll(['卵を買う', 'パンを買う']));
     expect(t.takeException(), isNull);
   });
 

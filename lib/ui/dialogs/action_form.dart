@@ -8,7 +8,7 @@ import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
 import '../../storage/capture_service.dart';
-import '../../storage/draft_store.dart' show WritingExtras;
+import '../../storage/draft_store.dart' show SentLine, WritingExtras;
 import '../hub/next_row.dart' show nextDate;
 import '../labels.dart' show dayChoiceLabel;
 import '../look/choices.dart';
@@ -139,6 +139,12 @@ class ActionForm extends ChangeNotifier {
 
   /// この面で、もう足したもの（途中で止まって、残りを足し直したときも、まとめて取り消せるように）。
   final _sent = <({CaptureResult result, String text})>[];
+
+  /// 欄に書いてある行の、端末の控えの名前（[HubController.keepLines]）。足し終えたか、足すのをやめたら、消す。
+  String? kept;
+
+  /// 行を控えへ移して、送っている途中か（書いてあった書きかけには、もう残さない）。
+  bool get away => _busy && kept != null;
 
   /// 送っている途中か。
   bool get busy => _busy;
@@ -622,15 +628,15 @@ class ActionForm extends ChangeNotifier {
 
   /// 書いた行を足す。閉じてよければ、その結果を返す。直して足し直せるときは、訳を面に出して、nullを返す（足せた行は、欄から除く）。
   ///
-  /// [keep]は、まだ足していない行を、面の外に残す（残した内容を返す。欄に残るだけでよければnull）。保存を確かめられない1件で
-  /// 止まったときに呼ぶ。[again]は、その行を次にどこで書けるか。
+  /// 送る前に、行を操作IDと一緒に端末へ控える（[kept]）。途中でアプリが終わっても、次に「書く」を開いたときに、足せていない行だけを戻す。
+  /// 足し終えたら消し、足せなかった行と、保存を確かめられなかった1件は、そこに残す。
+  /// [draft]は、行を書いてあった書きかけの鍵（控えへ移したら、消す）。
   /// [back]は、足した後に取り消した行を、書き直せるところへ戻す（文をどうしたかを返す）。渡さなければ、戻さない。
   Future<WriteEnd?> send(
     BuildContext context,
     HubController c, {
-    required ActionDraft? Function(ActionDraft left) keep,
-    required String again,
     required TakeBack? back,
+    String? draft,
   }) async {
     final value = this.value, repo = c.repository;
     if (value == null || repo == null || _busy) return null;
@@ -656,9 +662,33 @@ class ActionForm extends ChangeNotifier {
       _more = false;
       _failure = null;
     });
-    final results = <CaptureResult>[];
+    final results = <CaptureResult>[], from = choices.from;
     ActionBatch? batch;
     Object? failure;
+
+    /// まだ足していない[lines]と、送ったが、まだ保存を確かめていない[sent]を、端末に残す。AIの行は、元のところにあるので、直した文だけを、
+    /// もう一度開いたときに戻せるようにする。
+    Future<void> keep(
+      List<String> lines, {
+      List<SentLine> sent = const [],
+    }) async {
+      if (from == null) {
+        kept ??= c.newLines(vault);
+        await c.keepLines(
+          kept,
+          linesWith(value, lines),
+          sent: sent,
+          instead: draft,
+        );
+      } else if (texts.single != takenText(from)) {
+        c.keepWritten(vault, takingName(from), (
+          written: texts.single,
+          undone: false,
+          operation: sent.firstOrNull?.operation,
+        ));
+      }
+    }
+
     try {
       // 自動の読み込みなどと重なったら、終わるのを待ってから足す。
       await c.whenIdle();
@@ -674,6 +704,15 @@ class ActionForm extends ChangeNotifier {
           repeat: value.repeat,
           firmness: value.firmness,
           question: value.question,
+          sending: from != null
+              ? null
+              : (operations) => keep(
+                  const [],
+                  sent: [
+                    for (final (i, operation) in operations.indexed)
+                      (operation: operation, text: texts[i]),
+                  ],
+                ),
         ),
       );
       batch = sent;
@@ -693,9 +732,11 @@ class ActionForm extends ChangeNotifier {
           why =
               '${saved > 0 ? '$total件のうち$saved件を足しました。残りの${total - saved}件は、足せませんでした。' : '足せませんでした。'}'
               '${HubController.message(failure!)}';
+      if (_gone || kept != null) await keep(left);
       if (_gone) {
-        keep(draftOf(left));
-        return WriteEnd(tell: (at) => notice(at, '$why$again'));
+        return WriteEnd(
+          tell: (at) => notice(at, from == null ? '$why$_again' : why),
+        );
       }
       _set(() => _busy = false);
       if (choices.many) text.text = left.join('\n');
@@ -703,6 +744,8 @@ class ActionForm extends ChangeNotifier {
       return null;
     }
     if (saved == total) {
+      if (kept case final key?) await c.drafts.remove(key);
+      kept = null;
       // 問いを1つ足したら、載ったときに「選択肢を並べる」を案内する（載るまでは、選択肢の依頼を送れない）。
       if (value.question && total == 1) {
         c.offerOptionsWhenReflected(value.projectId, batch.last.requestId);
@@ -717,36 +760,28 @@ class ActionForm extends ChangeNotifier {
         ),
       );
     }
-    // 保存を確かめられなかった1件は、「反映待ち」で確かめる。それより後の、まだ足していない行を残す。
-    final left = texts.sublist(saved + 1),
-        rest = left.isEmpty ? null : keep(draftOf(left)),
-        lost = batch.last;
-    if (choices.many) {
-      c.keepUnconfirmedAction(
-        lost.operationId,
-        draftOf([texts[saved]]),
-        rest: rest,
-        vault: vault,
-      );
-      if (!_gone) text.text = left.join('\n');
-    }
+    // 保存を確かめられなかった1件は、「反映待ち」で確かめる（破棄したら、足せていない行に戻る）。それより後の行も残す。
+    final left = texts.sublist(saved + 1), lost = batch.last;
+    await keep(left, sent: [(operation: lost.operationId, text: texts[saved])]);
     return WriteEnd(
       tell: (at) => notice(
         at,
         [
           if (total == 1) ...[
             unsavedNotice,
-            if (choices.many && lost.missing)
-              '保存できていなければ、そこで破棄すると、もう一度開いたときに、書いたことが戻ります。',
+            if (from == null && lost.missing)
+              '保存できていなければ、そこで破棄すると、書いたことが「書く」に戻ります。',
           ] else ...[
             if (saved > 0) '$total件のうち$saved件を足しました。',
             '${saved > 0 ? '次の' : 'はじめの'}1件は、保存できたか確かめられません。「反映待ち」で確かめてください。',
-            if (left.isNotEmpty) '残りの${left.length}件は、まだ足していません。$again',
+            if (left.isNotEmpty) '残りの${left.length}件は、まだ足していません。$_again',
           ],
         ].join(),
       ),
     );
   }
+
+  static const _again = 'もう一度「書く」を開くと、続きから足せます。';
 
   /// 足さずに閉じるときの結果。この面で先に足した分があれば、そのことを知らせる（取り消しも、そこからできる）。[kept]は、書いてある残りの
   /// 行を、次に開いたときに戻すよう残したか。
@@ -787,6 +822,14 @@ class ActionForm extends ChangeNotifier {
 
 /// 足した後に取り消した行を、書き直せるところへ戻す（文をどうしたかを返す）。
 typedef TakeBack = FutureOr<String?> Function(ActionDraft gone);
+
+/// AIの行[from]を、やることにするときに、はじめに入れておく文。
+String takenText(ActionSource from) =>
+    from.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+
+/// AIの行[from]をやることにするときに書いた文の名前（[HubController.keepWritten]の`what`）。
+String takingName(ActionSource from) =>
+    'take/${digest('${from.inputId}\n${from.text}')}';
 
 /// 保存を確かめていない操作が残っているので、まだ足せないとき。
 const uncertainBefore = '保存できたか確かめていない操作があります。「反映待ち」で確かめてから足してください。';

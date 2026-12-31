@@ -26,8 +26,8 @@ bool canAddAction(HubController c) {
 /// [initialTexts]は、はじめから入れておく行（決めたことの続き・起きた懸念の備えなど）。
 /// [typed]は、1行で足す欄に書いてあった文。前に足せずに残した内容があれば、その後ろに続ける。
 ///
-/// 書いた行は失わない。足せなかったときは、面を開いたまま訳を出す。残したまま閉じた内容は端末のメモリにあり
-/// （[HubController.keepActionDraft]）、次に開いたときに戻す（[project]を渡して開いたときは、そのプロジェクトに足そうとしたものだけ）。
+/// 書いた行は失わない。足せなかったときは、面を開いたまま訳を出す。残したまま閉じた内容は端末に残り（[HubController.keepLines]）、
+/// 次に開いたときに戻す（[project]を渡して開いたときは、そのプロジェクトに足そうとしたものだけ）。
 ///
 /// 書いた内容をここで預かった（足したか、次に開いたときに戻すよう残した）らtrue、やめたか、開かなかったならfalse。
 Future<bool> showActionAdd(
@@ -57,17 +57,18 @@ Future<bool> showActionAdd(
     notice(context, uncertainBefore);
     return false;
   }
-  // 残してある内容は、開いた面に移す（「やめる」で消える）。文を渡して開いたとき（懸念の備えなど）は、混ぜずに残しておく。
-  final taking = from == null ? null : c.takeWritten<String>(takingName(from)),
-      kept = from == null && initialTexts == null
-      ? c.keptActionDraft(project?.id)
-      : null;
-  if (kept != null) c.dropActionDraft(kept);
+  // 残してある内容は、開いた面に出す（「やめる」で消える）。文を渡して開いたとき（懸念の備えなど）は、混ぜずに残しておく。
+  final taking = from == null ? null : await _taking(c, from),
+      left = from == null && initialTexts == null
+          ? await c.leftLines(projectId: project?.id)
+          : null,
+      kept = left == null || left.lines.texts.isEmpty ? null : left.lines;
+  if (!context.mounted) return false;
   final ActionDraft start = (
     projectId:
         kept?.projectId ?? project?.id ?? initialProject ?? unassignedScope,
     texts: [
-      if (from != null) taking ?? from.text.replaceAll(RegExp(r'\s+'), ' ').trim(),
+      if (from != null) taking ?? takenText(from),
       ...?kept?.texts,
       ...?initialTexts,
       if (typed != null && !(kept?.texts.contains(typed) ?? false)) typed,
@@ -86,7 +87,19 @@ Future<bool> showActionAdd(
       choices: choices,
       start: start,
       restored: kept != null || taking != null,
+      kept: kept == null ? null : left?.key,
     ),
   );
   return end != null && !(from != null && end == writingKept);
+}
+
+/// AIの行[from]をやることにするときに、前に書いて、まだ足せていない文。
+Future<String?> _taking(HubController c, ActionSource from) async {
+  final kept = c.takeWritten<KeptForm<String>>(takingName(from)),
+      operation = kept?.operation;
+  // 確かめられなかった依頼が、保存できていた。
+  if (operation != null && await c.operationState(operation) != null) {
+    return null;
+  }
+  return kept?.written;
 }

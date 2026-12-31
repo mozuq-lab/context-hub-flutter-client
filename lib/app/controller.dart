@@ -484,19 +484,6 @@ class HubController extends ChangeNotifier {
   /// メモのひな形（端末内のみ）。
   late final TemplateStore templates = TemplateStore(access);
 
-  /// 保存できずに残った、次の一手の追加の内容（書いたVaultごと。残した順）。端末のメモリにだけ持ち、追加の画面を開くたびに、
-  /// 新しいものから1つずつ戻す（書いた行を失わないため）。別のVaultでは戻さない。
-  final Map<String, List<ActionDraft>> _actionDrafts = {};
-
-  /// 保存を確かめられなかった、次の一手の追加の1件（書いたVaultごと。操作IDと内容）。その操作を本人が破棄したら、内容を
-  /// [_actionDrafts]へ戻す（保存できていなかった行を打ち直さずに済むように）。`rest`は、一緒に書いて、送らずに[_actionDrafts]へ残した行。
-  /// 保存を確かめられたら捨てる。端末のメモリにだけ持つ。
-  final Map<
-    String,
-    ({String operationId, ActionDraft draft, ActionDraft? rest})
-  >
-  _unconfirmedActions = {};
-
   /// 送れないまま画面がなくなった書きかけ（書いたVaultと、何を書いていたかごと。[keepWritten]）。端末のメモリにだけ持つ。
   final Map<(String?, String), Object> _written = {};
 

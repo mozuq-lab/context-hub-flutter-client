@@ -658,7 +658,6 @@ extension HubControllerCapture on HubController {
       // 受付状況から保存を確認できた操作は、同じ内容の次の依頼で使い回さない。
       if (result.saved) {
         _reviewOperations.removeWhere((_, value) => value == operation);
-        _unconfirmedActions.removeWhere((_, v) => v.operationId == operation);
       }
       return _collect(result);
     } finally {
@@ -702,7 +701,6 @@ extension HubControllerCapture on HubController {
         throw StateError('Mac miniにこの依頼が届いています。破棄せずに、読み直して「反映待ち」を確かめてください。');
       }
       await _discard(CaptureService(access, target), operation);
-      _restoreUnconfirmedAction(operation);
     } finally {
       await _settle();
     }

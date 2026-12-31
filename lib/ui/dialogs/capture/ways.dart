@@ -47,11 +47,11 @@ extension _CaptureWays on _CaptureDialogState {
             : _takesOpen = false;
       }
       _toWay(next);
-      if (next == WriteWay.action) _takeLeftLines();
     });
     _schedulePersist();
     _scheduleRelated();
     if (onDesktop) _textFocus.requestFocus();
+    if (next == WriteWay.action) _takeLeftLines();
   }
 
   /// [next]の中身を用意して、書き方をそれにする（使えなければ、メモにする）。[extras]は、やることに選んでおくもの。
@@ -84,75 +84,68 @@ extension _CaptureWays on _CaptureDialogState {
   }
 
   /// 何も書いていなければ、前に書いて、まだ足していない行を、ここへ移す。
-  void _takeLeftLines() {
-    final c = widget.controller, form = _action;
-    if (form == null || text.text.trim().isNotEmpty) return;
-    final kept = c.keptActionDraft();
-    if (kept == null) return;
-    c.dropActionDraft(kept);
-    form.extras = _extrasOf(kept);
-    project = kept.projectId == unassignedScope ? null : kept.projectId;
-    text.text = kept.texts.join('\n');
-    _restoredAt = null;
-    _leftLines = true;
-    _asLeft = text.text;
+  Future<void> _takeLeftLines() async {
+    if (text.text.trim().isNotEmpty) return;
+    final c = widget.controller, left = await c.leftLines();
+    if (left == null ||
+        left.lines.texts.isEmpty ||
+        !mounted ||
+        way != WriteWay.action ||
+        _held ||
+        text.text.trim().isNotEmpty) {
+      return;
+    }
+    final draft = WritingDraft.lines(left.lines);
+    _update(() {
+      _action!.extras = draft.extras!;
+      project = draft.project;
+      text.text = draft.text;
+      _restoredAt = null;
+      _leftLines = true;
+      _asLeft = text.text;
+    });
+    await _moved(left);
   }
 
-  static WritingExtras _extrasOf(ActionDraft draft) => (
-    due: draft.due,
-    repeat: draft.repeat,
-    firmness: draft.firmness,
-    effort: draft.effort,
-    contexts: draft.contexts ?? const [],
-    question: draft.question,
-  );
-
-  /// まだ足していない[lines]を、「書く」の書きかけにしたもの。
-  static WritingDraft _linesOf(ActionDraft lines) => WritingDraft(
-    text: lines.texts.join('\n'),
-    project: lines.projectId == unassignedScope ? null : lines.projectId,
-    way: 'action',
-    extras: _extrasOf(lines),
-    updatedAt: DateTime.now(),
-  );
+  /// 控え[left]の行を、欄へ移した。書きかけに残してから、控えから外す。
+  Future<void> _moved(LeftLines left) async {
+    await _persist();
+    await widget.controller.takeLines(left);
+  }
 
   /// 書いた行を足す。足せたか、保存を確かめられずに止まったら、閉じて知らせる。
   Future<void> _addLines() async {
-    final form = _action, key = _draftKey;
+    final form = _action;
     if (form == null || !_ready || _held || form.value == null) return;
     final end = await form.send(
       context,
       widget.controller,
-      // 残った行は欄に戻るので、書きかけに残る。残さない設定のときは、次に開いたときにだけ戻す。
-      keep: (left) {
-        if (key != null && (!_keepDrafts || !mounted)) {
-          widget.controller.keepWritten(
-            _vault,
-            writingName(key),
-            _linesOf(left),
-          );
-        }
-        return null;
-      },
-      again: 'もう一度「書く」を開くと、続きから足せます。',
       back: _linesBack,
+      draft: _draftKey,
     );
-    if (end == null || !mounted) return;
-    if (end.saved == null) {
-      // 保存を確かめられない1件で止まった。まだ足していない行は、欄に残っている。
-      _persistNow();
-      _finished = true;
-    } else {
-      await _clear();
+    if (!mounted) return;
+    if (end == null) {
+      // 足せなかった行は、欄に戻っている。書きかけに残してから、控えを消す。
+      if (form.kept case final kept?) {
+        await _persist();
+        form.kept = null;
+        await _drafts.remove(kept);
+      }
+      return;
     }
+    await _clear();
     if (mounted) leaveWriting(context, end);
   }
 
   /// 足した後に取り消した行を、書きかけへ戻す。
   TakeBack get _linesBack {
     final c = widget.controller, vault = _vault, key = _draftKey;
-    return (gone) =>
-        putBackWriting(c, vault: vault, key: key, draft: _linesOf(gone));
+    return (gone) => putBackWriting(
+      c,
+      vault: vault,
+      key: key,
+      draft: WritingDraft.lines(gone),
+    );
   }
 
   /// 問答のまとめを保存できたので、閉じる。きっかけにした文は、書きかけから外れている。
