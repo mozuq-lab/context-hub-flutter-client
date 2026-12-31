@@ -1,9 +1,10 @@
 part of '../controller.dart';
 
-/// 好みをそろえ始めたときに行うこと（まとまりの名前）。[sent]はこの端末のものを送るまとまり、[taken]はVaultにあるものを取り込む
-/// まとまり、[replaced]はそのうち、この端末で決めたものが替わるもの。
+/// 好みをそろえ始めたときに行うこと（まとまりの名前）。[sent]はこの端末のものを送るまとまり、[over]はそのうち、ほかの端末で決めた
+/// ものが替わるもの、[taken]はVaultにあるものを取り込むまとまり、[replaced]はそのうち、この端末で決めたものが替わるもの。
 typedef PreferencePlan = ({
   List<String> sent,
+  List<String> over,
   List<String> taken,
   List<String> replaced,
 });
@@ -615,8 +616,15 @@ extension HubControllerPreferences on HubController {
   bool _takesToday(SharedPreference shared, {bool? useVault}) {
     final value = todayValue(shared.value), mine = today.chosenAt;
     if (mine == null) return true;
+    final repo = repository;
     if (value == null ||
-        !_remains(TodayFocus.shared(value, const TodayFocus()))) {
+        repo == null ||
+        !_remains(
+          TodayFocus.shared(
+            value,
+            const TodayFocus(),
+          ).settle((p) => settledPick(repo, p)),
+        )) {
       return useVault ?? false;
     }
     return useVault != null && hubToday(shared.updatedAt) == hubToday(mine)
@@ -639,7 +647,10 @@ extension HubControllerPreferences on HubController {
   /// 決めたものを消さない。その依頼がまだ届いていなくても）。今日の3つは、どちらでも、後の日に決めたほうにする（[_takesToday]）。
   /// 前の日の残りしかなければ、Vaultに何もない間は送らない。
   Future<PreferencePlan> preferencePlan({required bool useVault}) async {
-    final sent = <String>[], taken = <String>[], replaced = <String>[];
+    final sent = <String>[],
+        over = <String>[],
+        taken = <String>[],
+        replaced = <String>[];
     for (final group in preferenceSyncGroups) {
       final undecided = await _undecided(group),
           ofToday = group == todayGroup,
@@ -652,15 +663,24 @@ extension HubControllerPreferences on HubController {
         if (!undecided) replaced.add(group);
       } else {
         sent.add(group);
+        over.add(group);
       }
     }
-    return (sent: sent, taken: taken, replaced: replaced);
+    return (sent: sent, over: over, taken: taken, replaced: replaced);
   }
 
-  /// このVaultで好みをそろえ始める（[preferencePlan]）。[shown]は、本人に見せた内容。その後に届いた変更で替わっていたら、始めない。
+  /// 「この端末の設定でそろえる」と「Vaultにある設定を使う」で、それぞれ行うこと。
+  Future<({PreferencePlan device, PreferencePlan vault})>
+  preferencePlans() async => (
+    device: await preferencePlan(useVault: false),
+    vault: await preferencePlan(useVault: true),
+  );
+
+  /// このVaultで好みをそろえ始める（[preferencePlan]）。[shown]は、本人に見せた、選べるそれぞれの内容。その後に届いた変更で
+  /// どちらかでも替わっていたら、始めない。
   Future<void> enablePreferenceSync({
     required bool useVault,
-    PreferencePlan? shown,
+    ({PreferencePlan device, PreferencePlan vault})? shown,
   }) async {
     final target = location, repo = repository;
     if (target == null || repo == null) throw StateError('先にVaultを選んでください。');
@@ -677,11 +697,14 @@ extension HubControllerPreferences on HubController {
       'times': <String, dynamic>{},
       'dirty': <String>[],
     };
-    final plan = await preferencePlan(useVault: useVault);
+    final plans = await preferencePlans();
     if (location?.identity != target.identity) return;
-    if (shown != null && !samePlan(plan, shown)) {
+    if (shown != null &&
+        !(samePlan(plans.device, shown.device) &&
+            samePlan(plans.vault, shown.vault))) {
       throw StateError('ほかの端末の変更が届いて、替わるものが変わりました。確かめてから、もう一度押してください。');
     }
+    final plan = useVault ? plans.vault : plans.device;
     _preferenceSync['vaults'] = vaults;
     // 送るほうに、先に印を付ける（取り込むのを待つ間に自動の読込が割り込んで、Vaultにあるもので上書きしないように）。
     for (final group in plan.sent) {
@@ -711,6 +734,7 @@ extension HubControllerPreferences on HubController {
   /// 行うことが同じか。
   static bool samePlan(PreferencePlan a, PreferencePlan b) =>
       listEquals(a.sent, b.sent) &&
+      listEquals(a.over, b.over) &&
       listEquals(a.taken, b.taken) &&
       listEquals(a.replaced, b.replaced);
 

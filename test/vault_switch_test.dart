@@ -108,7 +108,8 @@ void _choose(HubController c, Set<String> refused) => unawaited(
   }),
 );
 
-/// 依頼が[count]件になったときから、切り替わるまで、短い間隔で選び直す。断られた理由を返す。
+/// 依頼が[count]件になったときから、切り替わるまで、短い間隔で選び直す（画面が変わるたびに、そのすぐ後にも。操作の続きが、1コマや
+/// 0秒だけ待ってから始まっても見つける）。断られた理由を返す。
 Future<Set<String>> _leaveAsSoonAsPossible(
   WidgetTester t,
   HubController c,
@@ -116,11 +117,19 @@ Future<Set<String>> _leaveAsSoonAsPossible(
   int count,
 ) async {
   final refused = <String>{};
+  void attempt() {
+    if (access.requests.length < count || c.location == _other) return;
+    _choose(c, refused);
+  }
+
+  void soon() => Timer.run(attempt);
+  c.addListener(soon);
   for (var i = 0; c.location != _other; i++) {
     if (i == 500) fail('切り替えられない: $refused');
-    if (access.requests.length >= count) _choose(c, refused);
+    attempt();
     await t.pump(const Duration(milliseconds: 10));
   }
+  c.removeListener(soon);
   access.delay = Duration.zero;
   await passTime(t, const Duration(seconds: 2));
   await t.pumpAndSettle();

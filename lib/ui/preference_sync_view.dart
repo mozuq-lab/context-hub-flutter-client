@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'parts.dart';
 import '../app/controller.dart';
 import '../core/preferences.dart';
@@ -8,12 +9,7 @@ import 'views.dart' show timeLabel;
 Future<void> showPreferenceSync(BuildContext context, HubController c) async {
   var busy = false;
   String? problem;
-  // 「この端末の設定でそろえる」と「Vaultにある設定を使う」で、それぞれ何が替わるか。
-  Future<(PreferencePlan, PreferencePlan)> plans() async => (
-    await c.preferencePlan(useVault: false),
-    await c.preferencePlan(useVault: true),
-  );
-  var (device, vault) = await plans();
+  var plans = await c.preferencePlans();
   if (!context.mounted) return;
   await showDialog<void>(
     context: context,
@@ -23,23 +19,23 @@ Future<void> showPreferenceSync(BuildContext context, HubController c) async {
             groups = c.preferenceSyncGroups;
         final shared = c.repository?.sharedPreferences ?? const {};
         // 替わるものが同じなら、選ばせない。
-        final same = HubControllerPreferences.samePlan(device, vault);
+        final same = HubControllerPreferences.samePlan(
+          plans.device,
+          plans.vault,
+        );
         String names(Iterable<String> groups) =>
             '「${groups.map((g) => preferenceGroupLabels[g]).join('・')}」';
-        List<Widget> effects(PreferencePlan plan) {
-          final others = plan.sent.where(shared.containsKey);
-          return [
-            for (final text in [
-              if (plan.sent.isNotEmpty)
-                'この端末の${names(plan.sent)}を送ります。${others.isEmpty ? '' : 'ほかの端末の${names(others)}は、この端末のものに替わります。'}',
-              if (plan.taken.isNotEmpty)
-                'Vaultにある${names(plan.taken)}を取り込みます。${plan.replaced.isEmpty ? '' : 'この端末の${names(plan.replaced)}は、Vaultにあるものに替わります。'}',
-              if (plan.sent.isEmpty && plan.taken.isEmpty)
-                'まだ、そろえるものがありません。どちらかの端末で決めると、もう片方にも出ます。',
-            ])
-              Text(text, style: const TextStyle(fontSize: 13, height: 1.6)),
-          ];
-        }
+        List<Widget> effects(PreferencePlan plan) => [
+          for (final text in [
+            if (plan.sent.isNotEmpty)
+              'この端末の${names(plan.sent)}を送ります。${plan.over.isEmpty ? '' : 'ほかの端末の${names(plan.over)}は、この端末のものに替わります。'}',
+            if (plan.taken.isNotEmpty)
+              'Vaultにある${names(plan.taken)}を取り込みます。${plan.replaced.isEmpty ? '' : 'この端末の${names(plan.replaced)}は、Vaultにあるものに替わります。'}',
+            if (plan.sent.isEmpty && plan.taken.isEmpty)
+              'まだ、そろえるものがありません。どちらかの端末で決めると、もう片方にも出ます。',
+          ])
+            Text(text, style: const TextStyle(fontSize: 13, height: 1.6)),
+        ];
 
         Future<void> run(Future<void> Function() action) async {
           setState(() {
@@ -51,9 +47,12 @@ Future<void> showPreferenceSync(BuildContext context, HubController c) async {
           } catch (e) {
             problem = HubController.message(e);
           }
-          (device, vault) = await plans();
+          plans = await c.preferencePlans();
           if (context.mounted) setState(() => busy = false);
         }
+
+        void start({required bool useVault}) =>
+            run(() => c.enablePreferenceSync(useVault: useVault, shown: plans));
 
         return HubAlertDialog(
           key: const Key('preference-sync-dialog'),
@@ -106,7 +105,7 @@ Future<void> showPreferenceSync(BuildContext context, HubController c) async {
                         ),
                       ),
                   ] else if (same)
-                    ...effects(device)
+                    ...effects(plans.device)
                   else ...[
                     const Text(
                       'この端末とVaultの両方に、決めたものがあります。どちらにそろえるかを選んでください。',
@@ -114,8 +113,8 @@ Future<void> showPreferenceSync(BuildContext context, HubController c) async {
                       style: TextStyle(fontSize: 13, height: 1.6),
                     ),
                     for (final (name, plan) in [
-                      (_useDevice, device),
-                      (_useVault, vault),
+                      (_useDevice, plans.device),
+                      (_useVault, plans.vault),
                     ]) ...[
                       const SizedBox(height: 8),
                       Text(
@@ -154,28 +153,14 @@ Future<void> showPreferenceSync(BuildContext context, HubController c) async {
               if (!same)
                 TextButton(
                   key: const Key('preference-sync-use-vault'),
-                  onPressed: busy
-                      ? null
-                      : () => run(
-                          () => c.enablePreferenceSync(
-                            useVault: true,
-                            shown: vault,
-                          ),
-                        ),
+                  onPressed: busy ? null : () => start(useVault: true),
                   child: const Text(_useVault),
                 ),
               FilledButton(
                 key: Key(
                   same ? 'preference-sync-start' : 'preference-sync-use-device',
                 ),
-                onPressed: busy
-                    ? null
-                    : () => run(
-                        () => c.enablePreferenceSync(
-                          useVault: false,
-                          shown: device,
-                        ),
-                      ),
+                onPressed: busy ? null : () => start(useVault: false),
                 child: Text(same ? 'そろえ始める' : _useDevice),
               ),
             ],

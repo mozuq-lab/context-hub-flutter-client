@@ -334,6 +334,9 @@ class HubController extends ChangeNotifier {
   Duration? _preferenceRetry;
   bool _todayReplaced = false;
 
+  /// 今日を締めたときに付けた、今日の3つの版（`at`）と、その前の版・未送信の印。締めたことを送る前に取り消したら、前の版に戻す。
+  ({String vault, DateTime? at, DateTime? before, bool unsent})? _closedToday;
+
   /// 送らなかった・送れなかったときの知らせ（ひな形の秘密情報らしい文字列など）。なければnull。
   String? preferenceNotice;
 

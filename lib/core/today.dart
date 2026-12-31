@@ -448,13 +448,16 @@ class TodayFocus {
   }) {
     if (before != null && before.date != date) return this;
     if (before == null || elsewhere) return _with(keep: const {});
-    return before._fill(
-      picks.where(
-        // 締めるときに「明日も」と答えて移した前の日の残りは、残りに戻す。
-        (p) => !(before.carried(p.itemKey) && keep.contains(p.itemKey)),
-      ),
-      open,
-    );
+    final at = this.at,
+        next = before._fill(
+          picks.where(
+            // 締めるときに「明日も」と答えて移した前の日の残りは、残りに戻す。
+            (p) => !(before.carried(p.itemKey) && keep.contains(p.itemKey)),
+          ),
+          open,
+        );
+    // 決めた日時も、締める前に戻す。締めた後に選んだものが残れば、それを選んだ日時。
+    return at == null || next.samePicks(before) ? next : next.decided(at);
   }
 
   /// [more]を、入るだけ今日の3つに加える（[add]）。
