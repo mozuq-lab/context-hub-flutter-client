@@ -95,7 +95,7 @@ extension _CaptureSplit on _CaptureDialogState {
       }
       if (last!.saved) await _finish(last);
       if (!mounted) return;
-      _update(() {
+      _tell(() {
         result = last;
         if (!last!.saved) return;
         text.text = body;
@@ -107,7 +107,7 @@ extension _CaptureSplit on _CaptureDialogState {
       // 保存の記録を作る前に止まった話は、残りと一緒に入力欄へ戻す。記録後に不明になった話は、同じ操作IDで確認する。
       if (state == null) await _unlock();
       if (!mounted) return;
-      _update(() {
+      _tell(() {
         error = HubController.message(e);
         if (_splitSaved > 0) {
           _info = '$_splitSaved件のメモは保存しました。残りの話は入力欄にあります。行き先は選び直してください。';
@@ -136,7 +136,7 @@ extension _CaptureSplit on _CaptureDialogState {
     });
     await _unlock();
     if (!mounted) return;
-    _update(() {
+    _tell(() {
       _restoredAt = null;
       _info = saved
           ? '保存を確かめました。$_chooseAgain'

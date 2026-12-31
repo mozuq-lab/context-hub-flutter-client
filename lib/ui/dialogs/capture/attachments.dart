@@ -27,9 +27,9 @@ extension _CaptureAttachments on _CaptureDialogState {
                 false)
           ? fileNameSecretMessage
           : null;
+      if (problem != null) return _tell(() => error = problem);
       _update(() {
-        error = problem;
-        if (problem != null) return;
+        error = null;
         attachment = picked;
         _lostAttachment = null;
         // ファイルを添えたメモは、資料として保存するメモにする。
@@ -38,7 +38,7 @@ extension _CaptureAttachments on _CaptureDialogState {
       });
       _schedulePersist();
     } catch (e) {
-      if (mounted) _update(() => error = HubController.message(e));
+      if (mounted) _tell(() => error = HubController.message(e));
     }
   }
 

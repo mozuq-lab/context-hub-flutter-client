@@ -40,6 +40,9 @@ class FakeHub {
   /// 頼んだことが、窓口に届く前に切れる（行われないが、端末には行われたかが分からない）。
   bool loseRequest = false;
 
+  /// 依頼ごとの、取り下げの失敗。`notDone`は窓口が何もせずに断り、`lost`は消した後に返事が途切れる。
+  final Map<String, HubFailure> withdrawFailures = {};
+
   /// 受け取り1回ごとの、送った本文の数。
   final List<int> sizes = [];
 
@@ -109,12 +112,19 @@ class _FakeApi implements HubApi {
   @override
   Future<String> withdraw(String vaultId, String id, String sha256) =>
       _call('withdraw $id', () {
-        final path = 'Input/$id.md', raw = hub.files[path];
+        final path = 'Input/$id.md',
+            raw = hub.files[path],
+            failure = hub.withdrawFailures[id];
+        if (failure == HubFailure.notDone) {
+          throw HubApiException('処理中です。', HubFailure.notDone);
+        }
         if (hub.started.contains(id)) return 'started';
-        if (raw == null) return 'missing';
-        if (digest(raw) != sha256) return 'changed';
+        if (raw != null && digest(raw) != sha256) return 'changed';
         hub.files.remove(path);
-        return 'withdrawn';
+        if (failure == HubFailure.lost) {
+          throw HubApiException('途中で切れました。', HubFailure.lost);
+        }
+        return raw == null ? 'missing' : 'withdrawn';
       }, vaultId);
 }
 

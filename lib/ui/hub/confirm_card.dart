@@ -10,7 +10,8 @@ import '../../core/models.dart';
 import '../../core/next_list.dart' show nextItemId;
 import '../../core/parser.dart' show clip, sourceExcerpt;
 import '../../core/repository.dart';
-import '../../storage/capture_service.dart' show CaptureResult;
+import '../../storage/capture_service.dart'
+    show CaptureResult, CaptureServiceCapture, WithdrawUnsureError;
 import '../dialogs/capture_dialog.dart' show showCapture;
 import '../dialogs/concern_dialog.dart';
 import '../dialogs/revisit_dialog.dart';
@@ -624,7 +625,7 @@ extension HubConfirmCard on HubViewState {
             'rewrite',
             '書き直す',
             about,
-            () => _rewrite(memo),
+            () => _rewrite(status),
             today: today,
             main: true,
             said: '書き直して送った',
@@ -643,37 +644,121 @@ extension HubConfirmCard on HubViewState {
     );
   }
 
-  /// 受け付けられなかったメモを書き直す。書き直した方を保存できたら、前の依頼を片付ける。
+  static const _rewriteLater = 'Vaultを読み直せていないので、前の依頼は、読み直せたときに片付けます。',
+      _rewriteUnsure = '書き直して送った依頼を、保存できたかまだ確かめられません。「反映待ち」で確かめてください。';
+
+  void _say(String text) {
+    if (mounted) notice(context, text);
+  }
+
+  /// 受け付けられなかった依頼[status]が、いまの一覧からなくなったか。
+  bool _gone(IntakeStatus status) =>
+      c.repository?.intake.any((s) => s.id == status.id) == false;
+
+  /// 書き直した方を送ってある、前の依頼[status]を片付ける。片付けられなければ、そう伝える文を返す。
+  Future<String?> _retire(IntakeStatus status) async {
+    try {
+      // 秘密情報を消すための書き直しもあるので、取り消した依頼の一覧に、前の文を残さない。
+      await c.withdrawRequest(status.id, title: '書き直す前のメモ');
+    } catch (e) {
+      // 片付いた後の読み直しだけに失敗していたときは、いま読み直して、もうないと分かる。
+      if (!_gone(status)) {
+        final how = e is WithdrawUnsureError
+            ? '片付けられたか、まだ確かめられません'
+            : '片付けられませんでした';
+        return '前の依頼を$how。${HubController.message(e)}';
+      }
+    }
+    return null;
+  }
+
+  /// 受け付けられなかったメモを書き直す。書き直した方を保存できたら、前の依頼は、保存した後の読み直しで片付く（その前にアプリが
+  /// 終わっても、次に開いたときに片付く）。もう書き直してあるなら、同じメモを2度送らないよう、書かせずにそのようすを示す。
   ///
   /// 前の依頼に添えたファイルは、片付けると一緒に消える。選び直さずに送ったときは、前の依頼を残す。
-  Future<MemoSent> _rewrite(RefusedMemo memo) async {
+  Future<MemoSent> _rewrite(IntakeStatus status) async {
+    final before = await c.rewriteOf(status.id);
+    switch (before) {
+      case (:final operationId, state: RewriteState.sent, drafted: _):
+        return await _alreadySent(status, operationId);
+      case (operationId: _, state: RewriteState.withdrawing, drafted: _):
+        _say('書き直して送った依頼の取り消しが、まだ終わっていません。「反映待ち」で、もう一度取り消してください。');
+        return (memo: null);
+      case (operationId: _, state: RewriteState.unsure, drafted: false):
+        _say(_rewriteUnsure);
+        return (memo: null);
+      case _:
+    }
+    if (c.loading || c.error != null) {
+      _say('Vaultを読み直せていないので、いまは書き直せません。読み直してから、もう一度押してください。');
+      return (memo: null);
+    }
+    // カードを出したまま日をまたいでも、書いた日を取り違えないよう、押したときに読む。
+    final memo = c.repository?.refusedMemo(status);
+    // 片付けた直後の読み直しに失敗すると、カードは古い一覧のまま残る。書き直させると、同じメモを2度送る。
+    final cleared = memo != null && await c.requestGone(status.id);
+    if (memo == null || cleared) {
+      _say('この依頼は、もう片付いています。');
+      if (cleared) await c.reload();
+      return (memo: null);
+    }
+    if (!mounted) return (memo: null);
     final saved = await showCapture(
       context,
       c,
       refused: memo,
+      rewritten: before?.state == RewriteState.left,
       onNavigate: widget.onNavigate,
     );
     if (saved == null) return (memo: null);
-    final file = memo.fileName;
-    if (file != null && c.repository?.sentWithFile(saved.requestId) != true) {
-      if (c.draftKey(refused: memo.requestId) case final key?) {
-        unawaited(c.drafts.remove(key));
-      }
-      if (mounted) {
-        notice(
-          context,
-          '書き直したメモを保存しました。添えていたファイル（${clip(file, 40)}）を選び直していないので、前の依頼は残しています。要らなければ「片付ける」で消せます。',
-        );
-      }
-      return (memo: saved);
-    }
-    try {
-      await c.whenIdle();
-      await c.withdrawRequest(memo.requestId);
-    } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+    await c.whenIdle();
+    if (_gone(status)) return (memo: saved);
+    if (memo.fileName case final file?
+        when (await c.rewriteOf(status.id))?.state == RewriteState.left) {
+      _say(
+        '書き直したメモを保存しました。添えていたファイル（${clip(file, 40)}）を選び直していないので、前の依頼は残しています。要らなければ「確認」の「片付ける」で消せます。',
+      );
+    } else if (c.error != null) {
+      _say('書き直したメモを保存しました。$_rewriteLater');
+    } else if (await _retire(status) case final left?) {
+      _say('書き直したメモを保存しました。$left');
     }
     return (memo: saved);
+  }
+
+  /// 前の依頼[status]を、もう書き直して[operation]で送ってある。前の依頼を片付けて、そう示す。
+  Future<MemoSent> _alreadySent(IntakeStatus status, String operation) async {
+    String? left;
+    if (c.loading || c.error != null) {
+      left = _rewriteLater;
+    } else {
+      if (!c.rewriteArrived(operation)) {
+        // 一覧にないだけでは、届いていないとは限らない。送った依頼のファイルを確かめる。
+        CaptureResult? sent;
+        try {
+          sent = await c.confirm(operation);
+        } catch (_) {
+          // 確かめられなければ、前の依頼を残す。
+        }
+        if (sent?.missing ?? false) {
+          _say(_rewriteUnsure);
+          return (memo: null);
+        }
+        if (sent?.saved != true) {
+          left = '送った方が、いまの一覧に見当たらないので、前の依頼は残しています。';
+        }
+      }
+      if (left == null && !_gone(status)) left = await _retire(status);
+    }
+    _say('このメモは、もう書き直して送ってあります。${left ?? '前の依頼を片付けました。'}');
+    final sent = CaptureServiceCapture.requestOf(operation);
+    // 「今回の答え」に、同じ答えを重ねない。
+    final told = confirming.answers.any((a) => a.requests.contains(sent));
+    return (
+      memo: left == null && !told
+          ? CaptureResult(operation, sent, 'saved')
+          : null,
+    );
   }
 
   /// 受け付けられなかった依頼を片付ける。

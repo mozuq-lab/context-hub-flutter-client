@@ -122,6 +122,14 @@ extension CaptureServiceWithdraw on CaptureService {
   /// 消えたかどうかを確かめられなければ[WithdrawUnsureError]を投げる。
   /// 戻り値は`withdrawn`（消した）か`missing`（既にファイルがなかった）。
   Future<String> withdraw(String operationId, String title) =>
+      _withdraw(operationId, title, false);
+
+  /// 本人が取り消した依頼を取り下げる。書き直した依頼を消せなかったら、「取り消し中」のまま残す（取り消したことを忘れると、次の読み込みで
+  /// 前の依頼が片付き、取り消し直したときに両方が消える）。
+  Future<String> withdrawAsked(String operationId, String title) =>
+      _withdraw(operationId, title, true);
+
+  Future<String> _withdraw(String operationId, String title, bool asked) =>
       _serial(() async {
         if (!_uuid.hasMatch(operationId)) {
           throw const FormatException('操作IDが不正です。');
@@ -132,10 +140,6 @@ extension CaptureServiceWithdraw on CaptureService {
         }
         if (j['state'] != 'saved') {
           throw StateError('保存を確かめていない依頼は取り消せません。先に「反映待ち」で確かめてください。');
-        }
-        // 書き直した依頼を取り下げるなら、前の依頼を消す続きもやめる（両方が消えて、書いた文がどこにも残らなくなるため）。
-        if (j.remove('replaces') != null) {
-          await access.writeState('$operationId.json', jsonEncode(j));
         }
         final requestId = j['requestId'] as String;
         final items = await _readWithdrawn();
@@ -154,6 +158,24 @@ extension CaptureServiceWithdraw on CaptureService {
             ),
           ]);
         }
+        // 書き直した依頼を取り下げたら、前の依頼を消す続きもやめる（両方が消えて、書いた文がどこにも残らなくなるため）。消せたと
+        // 分かる前に外すと、消せなかったときに、書き直して送ったことを忘れる。
+        Future<void> unmark() async {
+          final marked = {
+            for (final mark in CaptureService._rewriteMarks) ?j.remove(mark),
+          };
+          if (marked.isEmpty) return;
+          try {
+            await access.writeState('$operationId.json', jsonEncode(j));
+          } catch (_) {
+            /* 残っても、取り下げの記録があるので続きは行わない。 */
+          }
+        }
+
+        // 消せなくても、取り下げの記録を残すか。
+        final keep = asked && CaptureService._marked(j, 'replaces').isNotEmpty;
+
+        // 消さなかったことにする。
         Future<void> forget() async {
           if (again) return;
           try {
@@ -172,7 +194,7 @@ extension CaptureServiceWithdraw on CaptureService {
           );
         } catch (error, stack) {
           // 消せたかどうか分からない（消した後に失敗した・結果が届かなかった）。ファイルが保存したときのまま残っていれば
-          // 取り下げの記録を外し、消えていれば取り下げたものとして扱う。確かめられなければ記録を残す（「取り下げ中」から取り下げ直せる）。
+          // 取り下げの記録を外し、消えていれば取り下げたものとして扱う。確かめられなければ記録を残す（「取り消し中」から取り消し直せる）。
           String? raw;
           var known = false;
           try {
@@ -181,8 +203,11 @@ extension CaptureServiceWithdraw on CaptureService {
           } catch (_) {
             /* 確かめられないので記録を残す。 */
           }
-          if (known && raw == null) return 'withdrawn';
-          if (known && digest(raw!) == j['rawHash']) await forget();
+          if (known && raw == null) {
+            await unmark();
+            return 'withdrawn';
+          }
+          if (known && !keep && digest(raw!) == j['rawHash']) await forget();
           Error.throwWithStackTrace(
             known ? error : WithdrawUnsureError(error),
             stack,
@@ -196,6 +221,7 @@ extension CaptureServiceWithdraw on CaptureService {
           await forget();
           throw RequestTakenError('Mac miniが既にこの依頼の受付を始めているため、取り消しませんでした。受付の記録が届いたら、逆の操作（編集・元に戻すなど）をしてください。');
         }
+        await unmark();
         return result;
       });
 }

@@ -1,5 +1,21 @@
 part of '../controller.dart';
 
+/// 受け付けられなかったメモを、もう書き直してあるときの、書き直した方のようす（[HubControllerCapture.rewriteOf]）。
+/// いくつもあるときは、先に並べたものを優先する。
+enum RewriteState {
+  /// 送ってある。前の依頼は、片付けるのを待っている。
+  sent,
+
+  /// 保存できたか、まだ確かめられない。
+  unsure,
+
+  /// 取り消しが、まだ終わっていない。
+  withdrawing,
+
+  /// 送ってある。添えていたファイルを選び直さなかったので、前の依頼を残した。
+  left,
+}
+
 /// メモ・作業要約の保存、訂正、保存の確認、メモに添えるファイル、
 /// 確かめた記録に結び付けた依頼の保存（[_confirmedRequest]。ほかの依頼の拡張から使う）。
 extension HubControllerCapture on HubController {
@@ -155,6 +171,21 @@ extension HubControllerCapture on HubController {
           );
   }
 
+  /// 受け付けられなかった依頼[requestId]を片付けたので、「書き直す」で書きかけた文も消す（開くところがなくなる）。
+  /// [sent]なら、保存を確かめた操作の文だけを消す（まだ送っていない文は残す）。
+  Future<void> _dropRefusedDraft(String requestId, {bool sent = false}) async {
+    final key = draftKey(refused: requestId);
+    if (key == null) return;
+    if (sent) {
+      final op = (await drafts.read(key))?.operationId;
+      if (op == null ||
+          !ownRequests.containsKey(CaptureServiceCapture.requestOf(op))) {
+        return;
+      }
+    }
+    await drafts.remove(key);
+  }
+
   /// 書きかけに残した操作IDの保存状態。journalがなければnull、読めなければ再送を防ぐため'uncertain'。
   Future<String?> operationState(String operationId) async {
     final target = location;
@@ -287,7 +318,7 @@ extension HubControllerCapture on HubController {
         if (const ['rejected', 'conflict', 'unknown'].contains(status.state)) {
           throw StateError('このメモは受け付けられませんでした。「送ったものの一覧」で確かめてください。');
         }
-        await service.dropRewrite(operationId);
+        await _dropRewrite(service, operationId);
         throw RequestTakenError();
       }
       if (text.trim() == memo.body.trim() &&
@@ -307,12 +338,28 @@ extension HubControllerCapture on HubController {
         }
       }
       // このメモの書き直しか、このメモが書き直した前の依頼がまだ残っていれば、先にその後始末を済ませる（3つ目を重ねない）。
+      // 前の依頼が受け付けられなかったもの（端末から消せないなど）なら、重ねて受け取られることはないので、後始末を引き継いで進める。
       await service.journalRequests();
-      if (service.unfinishedRewrites.entries.any(
-        (e) =>
-            e.key == before || (e.value == requestId && e.key != operationId),
-      )) {
-        throw StateError('前の編集の保存がまだ終わっていません。少し待ってから、もう一度「保存」を押してください。');
+      for (final r in service.rewrites) {
+        if (r.leaves ||
+            !(r.operationId != operationId && r.before.contains(requestId)) &&
+                (r.operationId != before ||
+                    r.before.every((id) => _refused(fresh, id)))) {
+          continue;
+        }
+        if (!r.withdrawn || _taken(fresh, r.requestId)) {
+          throw StateError(
+            r.saved
+                ? '前の編集の保存がまだ終わっていません。少し待ってから、もう一度「保存」を押してください。'
+                : '保存できたか確かめていない操作があります。「反映待ち」で確かめてから編集してください。',
+          );
+        }
+        // 取り消し終えた編集は、数えない（一覧にないだけでは、読めないだけかもしれない）。返事が届かなかった取り消しは、つながって
+        // いれば、先に続きを済ませる。
+        await remote?.sendWaiting();
+        if (!await requestGone(r.requestId)) {
+          throw StateError('前の編集の取り消しが、まだ終わっていません。「反映待ち」で、もう一度取り消してください。');
+        }
       }
       final result = await service.saveRewrite(
         operationId,
@@ -326,7 +373,7 @@ extension HubControllerCapture on HubController {
         await service.retireOriginal(operationId, requestId);
       } catch (e) {
         // 前の依頼が残っている。両方が受け取られて二重にならないよう、書き直した依頼の方を消す。
-        await service.dropRewrite(operationId);
+        await _dropRewrite(service, operationId);
         if (e is RequestTakenError) rethrow;
         throw RewriteDropped('${HubController.message(e)}書いた文はこのまま残っています。');
       }
@@ -338,6 +385,18 @@ extension HubControllerCapture on HubController {
       saving = false;
       if (!_disposed) await reload();
       _changed();
+    }
+  }
+
+  /// 使わないことにした書き直しの依頼を消す。消せたかを確かめられなければ、残っているとは言わず、消えてから保存し直してもらう。
+  Future<void> _dropRewrite(CaptureService service, String operationId) async {
+    try {
+      await service.dropRewrite(operationId);
+    } on WithdrawUnsureError catch (e) {
+      throw RewriteDropped(
+        '編集した文の依頼を取り消せたか、まだ確かめられません。${HubController.message(e)}'
+        '書いた文はこのまま残っています。少し待ってから、もう一度「保存」を押してください。',
+      );
     }
   }
 
@@ -374,7 +433,120 @@ extension HubControllerCapture on HubController {
     }
   }
 
-  /// 前の依頼の取り下げまで済んでいない書き直し（保存確認待ちから確かめた・途中でアプリが止まった）の続きを行う。
+  /// 依頼[requestId]が、理由を付けて断られたか、形を読めなかったか（もう受け取られない。途中で止まっただけの依頼は含まない）。
+  static bool _refused(HubRepository repo, String requestId) => repo.intake.any(
+    (s) => s.id == requestId && s.state == 'rejected' && !s.retrying,
+  );
+
+  /// 依頼[requestId]を、Mac miniが受け取ったか（受付の記録か、依頼から作った原文が届いている）。
+  static bool _taken(HubRepository repo, String requestId) =>
+      repo.inputOfRequest(requestId) != null ||
+      repo.intake.any(
+        (s) =>
+            s.id == requestId &&
+            const ['accepted', 'organized', 'failed'].contains(s.state),
+      );
+
+  /// 受け付けられなかった依頼[requestId]を、もう書き直してあるなら、その操作とようす。`drafted`は、「書き直す」の書きかけが、その操作の
+  /// ものか（開けば、続きから確かめられる）。
+  ///
+  /// 端末に残した保存の記録で答える。受付の一覧や書きかけだけでは、一時的に読めないだけの依頼を、送っていないものと取り違える。
+  Future<({String operationId, RewriteState state, bool drafted})?> rewriteOf(
+    String requestId,
+  ) async {
+    final target = location,
+        repo = repository,
+        key = draftKey(refused: requestId);
+    if (target == null || repo == null || key == null) return null;
+    final service = CaptureService(access, target),
+        drafted = (await drafts.read(key))?.operationId;
+    await service.journalRequests();
+    await _markOldRewrites(service, target);
+    ({String operationId, RewriteState state, bool drafted})? found;
+    for (final r in service.rewrites) {
+      if (!r.before.contains(requestId)) continue;
+      final taken = _taken(repo, r.requestId);
+      // 取り消し終えたもの（一覧にないだけでは、読めないだけかもしれない）と、届いたか分からないまま受け付けられなかったものは、送って
+      // いないのと同じ。
+      if (!taken &&
+          ((r.withdrawn || !r.saved) && _refused(repo, r.requestId) ||
+              r.withdrawn && await requestGone(r.requestId))) {
+        continue;
+      }
+      final state = taken || r.saved && !r.withdrawn
+          ? (r.leaves ? RewriteState.left : RewriteState.sent)
+          : r.withdrawn
+          ? RewriteState.withdrawing
+          : RewriteState.unsure;
+      if (found != null && found.state.index <= state.index) continue;
+      found = (
+        operationId: r.operationId,
+        state: state,
+        drafted: r.operationId == drafted,
+      );
+    }
+    return found;
+  }
+
+  /// v0.10.0は、書き直して送ったことを、書きかけに残した操作だけで覚えていた。その操作の記録に、いまの印を付ける。保存を確かめられて
+  /// いない操作にも付ける（後から確かめたときに、前の依頼を片付けてよいかが分かるように）。書き直した方をさらに書き直したり編集したり
+  /// しても引き継げるよう、読み込むたびに見る。[service]は、[CaptureService.journalRequests]を読んだもの。
+  Future<void> _markOldRewrites(
+    CaptureService service,
+    VaultLocation target,
+  ) async {
+    final repo = repository;
+    var marked = false;
+    for (final MapEntry(key: requestId, value: operation)
+        in (await drafts.rewritten(target.identity)).entries) {
+      // 一覧にない依頼は、もう片付いたか、いまは読めないだけか分からない。
+      final old = repo?.intake.where((s) => s.id == requestId).firstOrNull;
+      if (old == null ||
+          service.rewrites.any(
+            (r) => r.operationId == operation && r.before.contains(requestId),
+          ) ||
+          await service.journalState(operation) == null) {
+        continue;
+      }
+      var leave = repo?.refusedMemo(old)?.fileName != null;
+      if (leave) {
+        try {
+          final raw = await access.readRequest(
+            target,
+            CaptureServiceCapture.requestOf(operation),
+          );
+          leave =
+              raw == null || !parseMarkdown(raw).meta.containsKey('attachment');
+        } catch (_) {
+          // 選び直したか分からなければ、添えていたファイルを失わないよう、前の依頼を残す。
+        }
+      }
+      await service.markRewrite(operation, requestId, leave: leave);
+      marked = true;
+    }
+    if (marked) await service.journalRequests();
+  }
+
+  /// 依頼[requestId]のファイルが、もうないと確かめられたか（一覧には、読み直すまで残る）。読めなければfalse。
+  Future<bool> requestGone(String requestId) async {
+    final target = location;
+    if (target == null) return false;
+    try {
+      return await access.readRequest(target, requestId) == null;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 書き直した操作[operation]の依頼が、受付の一覧にあるか、もう受け取られたか（一覧にないだけでは、届いていないとは限らない）。
+  bool rewriteArrived(String operation) {
+    final repo = repository, id = CaptureServiceCapture.requestOf(operation);
+    return repo != null &&
+        (repo.intake.any((s) => s.id == id) || repo.inputOfRequest(id) != null);
+  }
+
+  /// 前の依頼の取り下げまで済んでいない書き直し（保存確認待ちから確かめた・途中でアプリが止まった）の続きを行う。受け付けられなかった
+  /// メモを書き直したときの前の依頼も、ここで片付ける。
   /// 前の依頼が先に受け取られていたら、書いた文を失わないよう両方を残す。
   /// 失敗しても読み込みは止めず、次の読み込みでもう一度試す。
   Future<void> _resumeRewrites(
@@ -383,38 +555,77 @@ extension HubControllerCapture on HubController {
     bool Function() still,
   ) async {
     final repo = repository;
-    if (service.unfinishedRewrites.isEmpty ||
-        saving ||
-        _rewriteHolds > 0 ||
-        repo == null) {
-      return;
+    if (saving || _rewriteHolds > 0 || repo == null) return;
+    // 取り消せたか分からなかった書き直しが、もうないと分かったら、印を外す（取り消した記録が流れた後に、送ってあるものに戻さない）。
+    for (final r in service.rewrites) {
+      if (r.withdrawn &&
+          !_taken(repo, r.requestId) &&
+          await requestGone(r.requestId)) {
+        await service.forgetRewrite(r.operationId).catchError((Object _) {});
+      }
     }
+    if (!still() || saving || _rewriteHolds > 0) return;
+    // Mac miniとつながっていないか（iPad版だけ）。
+    bool cut() => remote?.status.value.problem != null;
+    // 受け付けられなかった依頼は、もう受け取られず、長く残ることもある。書き直した方が届いていると分かるときだけ片付ける（一覧に
+    // ないだけでは、読めなかったのか、本体がまとめて片付けたのか分からない）。消せなければ、次に開いたときに試す（つながって
+    // いなかっただけなら、つながったときに試す）。
+    // 書き直した方を取り消したときは、前の依頼を残す。取り消しが間に合わずに受け取られていたら、送ったものと同じに扱う。
+    final left = [
+      for (final r in service.rewrites)
+        if (r.saved && !r.leaves && (!r.withdrawn || _taken(repo, r.requestId)))
+          for (final before in r.before)
+            if (!_refused(repo, before) ||
+                !_unretired.contains(before) &&
+                    !cut() &&
+                    rewriteArrived(r.operationId))
+              (operation: r.operationId, before: before),
+    ];
+    if (left.isEmpty) return;
     // 続きを行う間は、ほかの保存や取り下げを始めさせない。
     saving = true;
     _changed();
     var changed = false;
     try {
-      for (final e in {...service.unfinishedRewrites}.entries) {
+      for (final (:operation, :before) in left) {
         if (!still() || _rewriteHolds > 0) break;
+        final refused = _refused(repo, before);
+        var retiring = false;
         try {
-          final old = repo.intake.where((s) => s.id == e.value).firstOrNull;
+          final old = repo.intake.where((s) => s.id == before).firstOrNull;
           // 一覧にないだけでは、消えたのか読めなかったのか分からない。ないと確かめられたときだけやめる。
           final gone = old == null
-              ? await access.readRequest(target, e.value) == null
-              : old.state != 'waiting' || repo.inputOfRequest(e.value) != null;
+              ? await access.readRequest(target, before) == null
+              : !refused && old.state != 'waiting' ||
+                    repo.inputOfRequest(before) != null;
           if (gone) {
-            await service.finishRewrite(e.key);
+            await service.finishRewrite(operation, before);
             continue;
           }
-          // 書き直した依頼が残っていると確かめてから、前の依頼を消す。
-          if (old == null || !(await service.confirm(e.key)).saved) continue;
+          if (old == null) continue;
+          // 書き直した依頼が残っている（か、もう受け取られた）と確かめてから、前の依頼を消す。
+          final sent = CaptureServiceCapture.requestOf(operation);
+          if (!_taken(repo, sent) &&
+              !(await service.confirm(operation)).saved) {
+            continue;
+          }
           if (!still() || _rewriteHolds > 0) break;
-          changed = true;
-          await service.retireOriginal(e.key, e.value);
-        } on RequestTakenError {
-          await service.finishRewrite(e.key).catchError((Object _) {});
-        } catch (_) {
-          // 次の読み込みでもう一度試す。
+          changed = retiring = true;
+          await service.retireOriginal(
+            operation,
+            before,
+            title: refused ? '書き直す前のメモ' : '編集する前のメモ',
+          );
+          if (refused) await _dropRefusedDraft(before, sent: true);
+        } catch (e) {
+          if (refused) {
+            if (retiring && !cut()) _unretired.add(before);
+          } else if (e is RequestTakenError) {
+            await service
+                .finishRewrite(operation, before)
+                .catchError((Object _) {});
+          }
+          // ほかは、次の読み込みでもう一度試す。
         }
       }
       if (!changed || !still()) return;

@@ -342,6 +342,11 @@ extension HubControllerItemRequests on HubController {
     );
   }
 
+  /// 操作[operationId]を破棄すると、足そうとした行を追加の画面へ戻せるか（端末のメモリにだけ覚えるので、アプリを開き直した後は戻せない）。
+  bool restoresAction(String operationId) =>
+      _unconfirmedAction?.operationId == operationId &&
+      _unconfirmedAction?.identity == location?.identity;
+
   /// 破棄した操作が、覚えてある追加の1件なら、その行を残してある内容の先頭へ戻す。
   void _restoreUnconfirmedAction(String operationId) {
     final kept = _unconfirmedAction;

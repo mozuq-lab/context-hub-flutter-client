@@ -41,7 +41,7 @@ import '../core/reflection.dart';
 
 import 'dart:math' show Random;
 
-import '../core/parser.dart' show clip, projectIdPattern;
+import '../core/parser.dart' show clip, parseMarkdown, projectIdPattern;
 import '../core/secrets.dart' show SecretPolicy;
 import '../ai/guided_services.dart';
 import '../app_version.dart';
@@ -217,6 +217,9 @@ class HubController extends ChangeNotifier {
 
   /// 書き直しの続き（前の依頼の取り下げ）を止めている数（[holdRewrites]）。
   int _rewriteHolds = 0;
+
+  /// 書き直した後に端末から消せなかった、受け付けられなかった依頼。読み込みのたびには試さない。
+  final _unretired = <String>{};
 
   /// 本人の操作で保存した依頼を受け取る先（[collectSaved]）。
   final List<List<CaptureResult>> _collecting = [];
@@ -565,6 +568,10 @@ class HubController extends ChangeNotifier {
         }
         return;
       }
+      // 付けられなかった印は、次の読み込みでもう一度試す。
+      if (still()) {
+        await _markOldRewrites(service, target).catchError((Object _) {});
+      }
       if (still()) await _resumeRewrites(service, target, still);
     } catch (e) {
       if (still()) {
@@ -900,7 +907,8 @@ class HubController extends ChangeNotifier {
   ];
 }
 
-/// 反映待ちのメモを書き直せず、書き直した依頼を消した。その操作IDはもう使えないので、フォームは新しい操作IDで送り直す。
+/// 反映待ちのメモを書き直せず、書き直した依頼を消した（消せたか、まだ確かめられないこともある）。その操作IDはもう使えないので、
+/// フォームは新しい操作IDで送り直す。
 class RewriteDropped extends StateError {
   RewriteDropped(super.message);
 }
