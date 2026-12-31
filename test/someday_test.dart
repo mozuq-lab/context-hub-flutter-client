@@ -410,7 +410,7 @@ void main() {
     expect((back['operation'], back['someday']), ('item-someday', null));
   });
 
-  testWidgets('アイデアの画面から「いつかやる」に置ける', (tester) async {
+  testWidgets('「記録」のアイデアから「いつかやる」に置ける', (tester) async {
     tester.view.physicalSize = const Size(1280, 1400);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -428,11 +428,8 @@ void main() {
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
     await openPage(tester, 'ideas');
-    await tester.tap(find.text(c.repository!.ideaRecord(ideaId)!.title).first);
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const Key('idea-someday')));
-    await tester.tap(find.byKey(const Key('idea-someday')));
-    await tester.pumpAndSettle();
+    await openRecordRow(tester, c.repository!.ideaRecord(ideaId)!.title);
+    await pressRecordMore(tester, 'idea-someday');
     await tester.tap(find.byKey(const Key('idea-someday-confirm')));
     await tester.pumpAndSettle();
     final request = parseMarkdown(access.requests.values.single).meta;
@@ -547,7 +544,7 @@ void main() {
     expect(parseMarkdown(closedAccess.requests.values.single).meta['action'], 'reopen');
   });
 
-  testWidgets('アイデアの画面からしまい、しまったアイデアの欄から一覧へ戻せる', (tester) async {
+  testWidgets('「記録」のアイデアをしまい、「しまったアイデア」に絞って、一覧へ戻せる', (tester) async {
     tester.view.physicalSize = const Size(1280, 1400);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -566,12 +563,9 @@ void main() {
     await tester.pumpAndSettle();
     await openPage(tester, 'ideas');
     final title = c.repository!.ideaRecord(ideaId)!.title;
-    expect(find.byKey(const Key('closed-ideas-toggle')), findsNothing);
-    await tester.tap(find.text(title).first);
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const Key('idea-close')));
-    await tester.tap(find.byKey(const Key('idea-close')));
-    await tester.pumpAndSettle();
+    expect(foundCount(tester), 1);
+    await openRecordRow(tester, title);
+    await pressRecordMore(tester, 'idea-close');
     expect(find.textContaining('検索では見つかります'), findsOneWidget);
     await tester.tap(find.byKey(const Key('idea-close-confirm')));
     await tester.pumpAndSettle();
@@ -588,31 +582,24 @@ void main() {
     });
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.text('このアイデアへの依頼を保存済み（反映待ち）'), findsOneWidget);
+    expect(find.byKey(const Key('idea-requested')), findsOneWidget);
+    await openRecordMore(tester);
     expect(find.byKey(const Key('idea-close')), findsNothing);
     expect(find.byKey(const Key('idea-someday')), findsNothing);
 
-    // 反映後は一覧から外れ、末尾の「しまったアイデア」に並ぶ。
+    // 反映後は一覧から外れ、「しまったアイデア」に絞ると並ぶ。開いていた中身は、しまったものとして残る。
     final closed = withIdeaClose(fixtureFiles(), closed: {ideaId: ('drop', hubToday())});
     access.current = fixture(closed);
     await c.reload();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('idea-closed')), findsOneWidget);
     expect(find.byKey(const Key('idea-someday')), findsNothing);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(find.text(title), findsNothing);
-    expect(find.text('しまったアイデア（1件）'), findsOneWidget);
-    await tester.ensureVisible(find.byKey(const Key('closed-ideas-toggle')));
-    await tester.tap(find.byKey(const Key('closed-ideas-toggle')));
-    await tester.pumpAndSettle();
-    expect(find.text('しまった（${hubToday()}）'), findsOneWidget);
-    await tester.ensureVisible(find.text(title).first);
-    await tester.tap(find.text(title).first);
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const Key('idea-reopen')));
-    await tester.tap(find.byKey(const Key('idea-reopen')));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('search-none')), findsOneWidget);
+    await tapShown(tester, find.byKey(const Key('search-more')));
+    await tapShown(tester, find.byKey(const Key('search-kind-shelved')));
+    expect(foundCount(tester), 1);
+    await openRecordRow(tester, title);
+    await pressRecordMore(tester, 'idea-reopen');
     await tester.tap(find.byKey(const Key('idea-close-confirm')));
     await tester.pumpAndSettle();
     final reopen = parseMarkdown(access.requests.values.last).meta;

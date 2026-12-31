@@ -7,8 +7,7 @@ import 'package:context_hub_client/ui/views.dart' show RecordView;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 
-/// 記録の画面を、記録の種類ごとに描いて、出す欄と出さない欄を確かめる。
-/// 画面を役目ごとのファイルに分けても、欄の出し分けと順序が変わらないことを見る。
+/// 記録1件の画面を、記録の種類ごとに描いて、出す欄・出さない欄と、上からの順を確かめる。
 void main() {
   Future<HubController> sample(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1280, 1000);
@@ -49,154 +48,157 @@ void main() {
 
   bool shown(String key) => find.byKey(Key(key)).evaluate().isNotEmpty;
 
-  /// 記録の画面の一覧に並べた子の、種類の並び。欄の出し分け（記録の種類の条件）と順序をそのまま見る。
-  /// 欄のうち本人の操作で変わるものは描き直しのためにListenableBuilderで包み、ほかは欄の中身をそのまま置いている。
-  List<String> layout(WidgetTester tester) {
-    final list = tester.widget<ListView>(find.byType(ListView).first);
-    return [
-      for (final child
-          in (list.childrenDelegate as SliverChildListDelegate).children)
-        child.runtimeType.toString(),
-    ];
+  Future<void> tap(WidgetTester tester, String key) async {
+    await tester.ensureVisible(find.byKey(Key(key)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key(key)));
+    await tester.pumpAndSettle();
   }
 
-  // 見出し（題名・間隔・入力元と状態・本文との間隔。サンプルには出来事の日付のある記録はない）と、出典（見出しと本文）。
-  const heading = ['Text', 'SizedBox', 'Text', 'SizedBox'];
-  const sources = ['Padding', 'SelectableText'];
-  // 記録に付いた注意（本体が読み取りで付けたもの）は、見出しの下に1件ずつ並べる。
-  List<String> headingOf(HubRecord r) => [
-    ...heading,
-    for (final _ in r.warnings) 'Padding',
-  ];
+  /// 出ている欄を、上からの順に返す。
+  List<String> parts(WidgetTester tester) {
+    final found = [
+      for (final key in const [
+        'record-kind',
+        'record-body',
+        'record-attachment',
+        'record-ai',
+        'record-tags',
+        'write-correction',
+        'record-pending',
+        'record-values',
+        'memo-split',
+        'memo-mixed-split',
+        'record-reading',
+        'organize-retry-panel',
+        'record-idea',
+        'record-ties',
+        'record-related',
+        'record-info',
+      ])
+        if (shown(key)) (key, tester.getTopLeft(find.byKey(Key(key))).dy),
+    ]..sort((a, b) => a.$2.compareTo(b.$2));
+    return [for (final (key, _) in found) key];
+  }
 
-  testWidgets('作業要約は本文・訂正と続きの操作・出典を出し、アイデアの欄は出さない', (tester) async {
+  testWidgets('AIの作業の記録は、本文・編集と続きの操作・読み取り・くわしい情報を並べ、アイデアの操作は出さない', (
+    tester,
+  ) async {
     final c = await sample(tester);
     final r = recordOf(c, 'work-summary', sourceId: inputId);
     await show(tester, c, r);
-    expect(r.references, isEmpty);
-    expect(layout(tester), [
-      ...headingOf(r),
-      'Card',
-      // タグ（ないので空）・訂正・続き・やり直し・資料・また読む日・抜き書き・[[ ]] で指しているメモ（ないので空）。
-      // 添えたファイルの欄はメモと訂正だけ。
-      'SizedBox',
-      'ListenableBuilder',
-      'ListenableBuilder',
-      'ListenableBuilder',
-      'ListenableBuilder',
-      'ListenableBuilder',
-      'ListenableBuilder',
-      'SizedBox',
-      ...sources,
-    ]);
     expect(find.text('記録の詳細'), findsOneWidget);
-    expect(find.text(r.title), findsWidgets);
-    expect(find.byKey(const Key('record-basket')), findsOneWidget);
-    expect(find.byKey(const Key('write-correction')), findsOneWidget);
+    expect(parts(tester), [
+      'record-kind',
+      'record-body',
+      'write-correction',
+      'record-values',
+      'record-reading',
+      'record-info',
+    ]);
     expect(find.text('編集'), findsOneWidget);
     expect(c.repository!.intakeFeatures.continues, isTrue);
-    expect(find.byKey(const Key('write-continuation')), findsOneWidget);
-    expect(find.text('出典・日時'), findsOneWidget);
-    expect(find.textContaining(r.sourceId), findsWidgets);
-    expect(find.byKey(const Key('idea-someday')), findsNothing);
-    // 欄の順序: 本文の面 → 訂正の操作 → 出典。
-    final body = tester.getTopLeft(find.byType(Card).first).dy,
-        correction = tester
-            .getTopLeft(find.byKey(const Key('write-correction')))
-            .dy,
-        source = tester.getTopLeft(find.text('出典・日時')).dy;
-    expect(body, lessThan(correction));
-    expect(correction, lessThan(source));
-  });
-
-  testWidgets('メモは添えたファイルの欄も並べ、開くと最近開いたものの先頭に残す', (tester) async {
-    final c = await sample(tester);
-    final r = recordOf(c, 'memo');
-    await show(tester, c, r);
-    expect(r.references, isEmpty);
-    expect(layout(tester), [
-      ...headingOf(r),
-      'Card',
-      'SizedBox',
-      'ListenableBuilder',
-      'ListenableBuilder',
-      // 話ごとに分ける欄・訂正・項目についてのメモの項目（ないので空）・続き・やり直し。
-      'ListenableBuilder',
-      'ListenableBuilder',
-      'ListenableBuilder',
-      // 添えたファイル（ないので空）。本人の操作では変わらないので描き直しの包みはない。その後に資料・また読む日・抜き書き、
-      // [[ ]] で指しているメモ（ないので空。本人の操作では変わらないので包みはない）。
-      'SizedBox',
-      'ListenableBuilder',
-      'ListenableBuilder',
-      'ListenableBuilder',
-      'SizedBox',
-      ...sources,
-    ]);
+    expect(shown('write-continuation'), isTrue);
+    // 題名は本文の1行目と同じ文になるので、別には出さない。
+    expect(find.text('くわしい情報'), findsOneWidget);
+    expect(find.textContaining(r.sourceId), findsNothing);
+    await tap(tester, 'record-info');
     expect(
-      c.recents.where((e) => e.kind == 'record' && e.id == r.id),
-      hasLength(1),
+      tester.widget<SelectableText>(find.byKey(const Key('record-source'))).data,
+      allOf(contains(r.sourceId), contains(r.path)),
     );
-    expect(c.recents.first.id, r.id);
-    expect(find.byKey(const Key('write-correction')), findsOneWidget);
+    await tap(tester, 'record-more');
+    expect(shown('record-basket'), isTrue);
+    for (final key in ['idea-someday', 'idea-close', 'record-attachment']) {
+      expect(shown(key), isFalse, reason: key);
+    }
+    // 1画面で読んでいるので、「広げて読む」は出さない。
+    expect(shown('record-widen'), isFalse);
   });
 
-  testWidgets('アイデアはいつかやるの操作を出し、訂正と続きの操作は出さない', (tester) async {
+  testWidgets('メモは、開くと最近開いたものの先頭に残す。アイデアの操作は、アイデアのあるメモにだけ出す', (tester) async {
+    final c = await sample(tester);
+    for (final (r, idea) in [
+      (recordOf(c, 'memo', sourceId: 'IN-01M2DSFVQMH65989604KSVE1PV'), true),
+      (recordOf(c, 'memo', sourceId: 'IN-01M2DSFVSNCJSF7XKRPW29TM7M'), false),
+    ]) {
+      await tester.pumpWidget(const SizedBox());
+      await show(tester, c, r);
+      expect(parts(tester).take(3), [
+        'record-kind',
+        'record-body',
+        'write-correction',
+      ]);
+      expect(parts(tester).last, 'record-info');
+      expect(shown('record-ai'), isFalse);
+      expect(
+        c.recents.where((e) => e.kind == 'record' && e.id == r.id),
+        hasLength(1),
+      );
+      expect(c.recents.first.id, r.id);
+      expect(shown('write-continuation'), isTrue);
+      await tap(tester, 'record-more');
+      expect(shown('record-basket'), isTrue);
+      expect(shown('idea-someday'), idea, reason: r.sourceId);
+    }
+  });
+
+  testWidgets('アイデアは、AIがまとめた文だと示し、いつかやるの操作ともとのメモを出す。編集と続きの操作は出さない', (
+    tester,
+  ) async {
     final c = await sample(tester);
     final r = recordOf(c, 'idea');
     await show(tester, c, r);
-    expect(find.byKey(const Key('record-basket')), findsOneWidget);
-    // タグ・いつかやる・似ているアイデアと束ねたアイデアの欄・[[ ]] で指しているメモ（ないので空）、出典（とリンク）。
-    final shape = layout(tester), top = headingOf(r).length;
-    expect(shape.sublist(0, top + 5), [
-      ...headingOf(r),
-      'Card',
-      'SizedBox',
-      'ListenableBuilder',
-      'ListenableBuilder',
-      'SizedBox',
+    expect(parts(tester), [
+      'record-kind',
+      'record-body',
+      'record-ai',
+      'record-values',
+      'record-ties',
+      'record-info',
     ]);
-    expect(shape.sublist(top + 5, top + 7), sources);
-    expect(shape.sublist(top + 7), everyElement('TextButton'));
     expect(c.repository!.intakeFeatures.someday, isTrue);
     expect(c.repository!.somedayGeneratedAt, isNotNull);
-    expect(
-      shown('idea-someday') ||
-          shown('idea-someday-listed') ||
-          shown('idea-closed'),
-      isTrue,
-    );
-    expect(find.byKey(const Key('write-correction')), findsNothing);
-    expect(find.byKey(const Key('write-continuation')), findsNothing);
-    expect(find.byKey(const Key('reference-panel')), findsNothing);
-    expect(find.text('出典・日時'), findsOneWidget);
+    await tap(tester, 'record-more');
+    expect(shown('idea-someday'), isTrue);
+    expect(shown('record-basket'), isTrue);
+    for (final key in const [
+      'write-correction',
+      'write-continuation',
+      'reference-add',
+      'excerpt-add',
+      'revisit-set',
+    ]) {
+      expect(shown(key), isFalse, reason: key);
+    }
   });
 
-  testWidgets('プロジェクトの記録は本文と出典だけを出す', (tester) async {
+  testWidgets('プロジェクトの記録は、本文ともとのメモとくわしい情報だけを出す', (tester) async {
     final c = await sample(tester);
     final r = recordOf(c, 'project');
     await show(tester, c, r);
-    expect(find.byKey(const Key('record-basket')), findsOneWidget);
-    // タグの欄（ないので空）のほかは、種類の条件でどの欄も並べない。
-    final shape = layout(tester), top = headingOf(r).length;
-    expect(shape.sublist(0, top + 2), [...headingOf(r), 'Card', 'SizedBox']);
-    expect(shape.sublist(top + 2, top + 4), sources);
-    expect(shape.sublist(top + 4), everyElement('TextButton'));
+    expect(parts(tester), [
+      'record-kind',
+      'record-body',
+      'record-ties',
+      'record-info',
+    ]);
+    await tap(tester, 'record-more');
+    expect(shown('record-basket'), isTrue);
     for (final key in const [
       'write-correction',
       'write-continuation',
       'organize-retry-panel',
       'record-attachment',
-      'reference-panel',
+      'reference-add',
       'record-tags',
       'idea-someday',
     ]) {
-      expect(find.byKey(Key(key)), findsNothing, reason: key);
+      expect(shown(key), isFalse, reason: key);
     }
-    expect(find.text('出典・日時'), findsOneWidget);
   });
 
-  testWidgets('出典のリンクから元の記録を開ける', (tester) async {
+  testWidgets('もとのメモの行から、元の記録を開ける', (tester) async {
     final c = await sample(tester);
     final r = c.repository!.records.values.firstWhere(
       (r) => r.references.any(c.repository!.records.containsKey),
@@ -206,22 +208,9 @@ void main() {
         .map((id) => c.repository!.records[id])
         .whereType<HubRecord>()
         .firstOrNull;
-    expect(target, isNotNull, reason: 'サンプルに出典のリンクを持つ記録がある');
+    expect(target, isNotNull, reason: 'サンプルに、もとのメモを持つ記録がある');
     await show(tester, c, r);
-    // 本文の面とは別の、出典の欄のボタン。一覧は描く範囲だけを作るので、出典の欄まで送ってから押す。
-    final link = find.widgetWithText(TextButton, target!.title);
-    await tester.scrollUntilVisible(
-      link,
-      200,
-      scrollable: find
-          .descendant(
-            of: find.byType(ListView),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    await tester.tap(link.last);
-    await tester.pumpAndSettle();
+    await tap(tester, 'record-origin-${target!.sourceId}');
     expect(
       tester.widget<RecordView>(find.byType(RecordView).last).record.id,
       target.id,

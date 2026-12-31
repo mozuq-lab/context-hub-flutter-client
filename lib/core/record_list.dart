@@ -260,7 +260,7 @@ class RecordAsk {
       '${ask != null ? 'ask' : 'research'}:${ask?.answer?.requestId ?? research?.result?.requestId ?? ask?.request?.id ?? research?.request?.id ?? ask?.answer?.id ?? research?.result?.id}';
   String get question => ask?.question ?? research!.question;
   DateTime get at => ask?.at ?? research!.at;
-  String? get project => ask?.project ?? research!.project;
+  String? get project => ask != null ? ask!.project : research!.project;
 
   /// 答え（調べた結果）が届いた日時。まだ届いていなければnull。
   DateTime? get cameAt {

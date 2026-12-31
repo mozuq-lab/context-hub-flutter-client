@@ -82,13 +82,16 @@ extension HubNextPane on HubViewState {
         : decisionDetail(project, id, close: close);
   }
 
+  /// 開いているもの[id]の、行の名前。
+  String _pickedLine(String id) => recordPaneName(id) ? recordLineName(id) : id;
+
   /// 右の欄（下から出る面）を閉じる。右の欄に止まっていたときは、開いていた行の文へ戻る。
   void closeNextPane() {
     final close = closeNextSheet;
     if (close != null) close();
     if (nextPicked case final id?
         when nextSide.currentState?.hasFocus ?? false) {
-      focusNext(id);
+      focusNext(_pickedLine(id));
     }
     if (mounted && (nextPicked != null || nextPaneOpen != null)) {
       refresh(() {
@@ -216,8 +219,9 @@ extension HubNextPane on HubViewState {
       child: FocusColumn(
         key: nextSide,
         // 左の端からは、開いている行の文へ戻る。
-        toLeft: () =>
-            id == null ? nextMiddle.currentState?.enter() : focusNext(id),
+        toLeft: () => id == null
+            ? nextMiddle.currentState?.enter()
+            : focusNext(_pickedLine(id)),
         home: nextCloseFocus,
         child: FocusBlock(
           child: SingleChildScrollView(

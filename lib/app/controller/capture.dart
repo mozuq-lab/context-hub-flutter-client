@@ -376,6 +376,7 @@ extension HubControllerCapture on HubController {
         throw RewriteDropped('${HubController.message(e)}書いた文はこのまま残っています。');
       }
       _tracked.remove(requestId);
+      _rewrittenAs[requestId] = result.requestId;
       _reviewOperations.removeWhere((_, value) => value == before);
       _track(result);
       return _collect(result);
@@ -384,6 +385,15 @@ extension HubControllerCapture on HubController {
       if (!_disposed) await reload();
       _changed();
     }
+  }
+
+  /// 反映待ちの間に書き直していれば、書き直した後の依頼のID（書き直していなければ、[requestId]のまま）。開いていたメモを、開いたままにするのに使う。
+  String currentRequest(String requestId) {
+    var id = requestId;
+    for (String? next = id; next != null; next = _rewrittenAs[id]) {
+      id = next;
+    }
+    return id;
   }
 
   /// 反映待ちの訂正[edit]が直そうとしているメモの、訂正のチェーン。

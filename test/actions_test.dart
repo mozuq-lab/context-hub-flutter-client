@@ -685,7 +685,7 @@ void main() {
     await openNextRow(tester, tag);
     await tapShown(tester, find.byKey(Key('item-detail-$tag')));
     await tapShown(tester, find.byKey(const Key('detail-origin')));
-    expect(find.textContaining('自分で足したやること（AIは書き換えません）'), findsWidgets);
+    expect(find.text('自分で足したやること'), findsOneWidget);
     await tester.tap(find.byKey(const Key('write-correction')));
     await tester.pumpAndSettle();
     expect(find.text('編集'), findsWidgets);

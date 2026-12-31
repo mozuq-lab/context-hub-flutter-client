@@ -320,19 +320,18 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    // メニューの下のほうにあるので、見えるところまで送る。
     await openPage(tester, 'research');
-    expect(find.byKey(const Key('research-title-0')), findsOneWidget);
+    // 届いた下書きは、「AIに聞いたこと」の行を押して読む。
+    await openAsked(tester, 'バックアップの方式を調べて');
+    expect(find.byKey(const Key('research-title')), findsOneWidget);
     expect(find.textContaining('世代管理が要る'), findsOneWidget);
-    expect(find.byKey(const Key('research-source-0-W1')), findsOneWidget);
-    expect(find.byKey(const Key('research-record-0-S1')), findsOneWidget);
+    expect(find.byKey(const Key('research-source-W1')), findsOneWidget);
+    expect(find.byKey(const Key('research-record-S1')), findsOneWidget);
     // 本文のリンクは開かない。出典は一覧から押したときだけ開く。
     expect(access.opened, isEmpty);
-    await tester.tap(find.text('公式'));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.text('公式'));
     expect(access.opened, isEmpty);
-    await tester.tap(find.byKey(const Key('research-source-0-W1')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('research-source-W1')));
     expect(access.opened, ['https://example.com/backup']);
 
     // 記録を渡さない依頼を送る。
@@ -340,10 +339,8 @@ void main() {
       find.byKey(const Key('research-question')),
       '通知の方式を調べて',
     );
-    await tester.tap(find.byKey(const Key('research-use-records')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('research-send')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('research-use-records')));
+    await tapShown(tester, find.byKey(const Key('research-send')));
     final request = parseMarkdown(access.requests.values.single);
     expect(request.meta['operation'], 'research');
     expect(request.meta['records'], false);
@@ -351,11 +348,7 @@ void main() {
     expect(request.body, '通知の方式を調べて');
 
     // 下書きを資料として保存する。本文・資料の名前は下書きから入り、直してから保存できる。
-    final save = find.byWidgetPredicate(
-      (w) =>
-          w.key is ValueKey<String> &&
-          (w.key! as ValueKey<String>).value.startsWith('research-save-'),
-    );
+    final save = find.byKey(const Key('research-save'));
     expect(save, findsOneWidget);
     // 送ったときの知らせがボタンに重ならないよう閉じる。
     tester
@@ -403,24 +396,18 @@ void main() {
     });
     await c.reload();
     await tester.pumpAndSettle();
-    expect(
-      find.byWidgetPredicate(
-        (w) =>
-            w.key is ValueKey<String> &&
-            (w.key! as ValueKey<String>).value.startsWith(
-              'research-save-pending-',
-            ),
-      ),
-      findsOneWidget,
-    );
+    expect(find.byKey(const Key('research-save-pending')), findsOneWidget);
     expect(find.text('もう一度保存する'), findsOneWidget);
 
     // 本体で無効にすると、依頼の欄を出さず、これまでの下書きは残す。
     access.current = fixture(withResearch(files, enabled: false));
     await c.reload();
     await tester.pumpAndSettle();
+    await openPage(tester, 'research');
     expect(find.byKey(const Key('research-unavailable')), findsOneWidget);
     expect(find.byKey(const Key('research-question')), findsNothing);
+    await openAsked(tester, 'バックアップの方式を調べて');
+    expect(find.byKey(const Key('research-title')), findsOneWidget);
   });
 
   testWidgets('書きかけを残さない設定で、保存できずに開き直してから破棄しても、資料として保存する', (t) async {
@@ -443,13 +430,14 @@ void main() {
     await c.drafts.setEnabled(false);
     await t.pumpAndSettle();
     await openPage(t, 'research');
-    await press(t, find.byKey(const Key('research-save-0')));
+    await openAsked(t, 'バックアップの方式を調べて');
+    await press(t, find.byKey(const Key('research-save')));
     access.full = true;
     await press(t, find.byKey(const Key('save-memo')));
     await t.tap(find.text('フォームを閉じる'));
     await t.pumpAndSettle();
     access.full = false;
-    await press(t, find.byKey(const Key('research-save-0')));
+    await press(t, find.byKey(const Key('research-save')));
     await press(t, find.byKey(const Key('confirm-same')));
     await press(t, find.byKey(const Key('discard-unsaved')));
     await press(t, find.byKey(const Key('save-memo')));
@@ -486,11 +474,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    // メニューの下のほうにあるので、見えるところまで送る。
     await openPage(tester, 'research');
-    await tester.ensureVisible(find.byKey(const Key('research-save-0')));
-    await tester.tap(find.byKey(const Key('research-save-0')));
-    await tester.pumpAndSettle();
+    await openAsked(tester, 'バックアップの方式を調べて');
+    await tapShown(tester, find.byKey(const Key('research-save')));
     expect(find.textContaining('普通のメモとして保存します'), findsOneWidget);
     expect(find.textContaining('資料棚に載ります'), findsNothing);
     expect(find.byKey(const Key('capture-reference-title')), findsNothing);

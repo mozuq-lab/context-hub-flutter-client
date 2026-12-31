@@ -11,6 +11,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/core/templates.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/record_view.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'draft_test.dart' show FailingWriteAccess, LosingAccess;
 import 'widget_test.dart' show MemoryUIAccess;
@@ -769,7 +770,7 @@ void main() {
     expect(find.byKey(Key('schedule-$short')), findsNothing);
   });
 
-  testWidgets('記録に聞くで問いを送り、届いた答えの根拠から元の記録を開ける', (tester) async {
+  testWidgets('「AIに聞く」で問いを送り、届いた答えの根拠から元の記録を開ける', (tester) async {
     tester.view.physicalSize = const Size(1280, 1000);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -816,8 +817,13 @@ void main() {
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
     await openPage(tester, 'ask');
+    await openAsked(tester, '前の問い');
     expect(find.text('週1回まとめて取ります。'), findsOneWidget);
-    expect(find.text('「引用した一節」'), findsOneWidget);
+    final evidence = find.byKey(const Key('ask-evidence-$inputId'));
+    expect(
+      find.descendant(of: evidence, matching: find.textContaining('「引用した一節」')),
+      findsOneWidget,
+    );
     await tester.enterText(find.byKey(const Key('ask-question')), '通知はどう決めた？');
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ask-send')));
@@ -826,16 +832,24 @@ void main() {
     expect(request.meta['operation'], 'ask');
     expect(request.body, '通知はどう決めた？');
     expect(request.meta.containsKey('project'), isFalse);
-    await tester.ensureVisible(find.byKey(const Key('ask-evidence-$inputId')));
-    await tester.tap(find.byKey(const Key('ask-evidence-$inputId')));
+    await tapShown(tester, evidence);
+    expect(
+      tester.widget<RecordView>(recordPage).record.sourceId,
+      inputId,
+    );
+    await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.textContaining('Discord'), findsWidgets);
 
-    // 本体が対応していなければ、聞く欄を出さない。
+    // 本体が対応していなければ、聞く欄を出さない。これまでの答えは読める。
     access.current = fixture(withFeatures(files, const []));
     await c.reload();
     await tester.pumpAndSettle();
     expect(c.repository!.intakeFeatures.ask, isFalse);
+    await openPage(tester, 'ask');
+    expect(find.byKey(const Key('ask-unavailable')), findsOneWidget);
+    expect(find.byKey(const Key('ask-question')), findsNothing);
+    await openAsked(tester, '前の問い');
+    expect(evidence, findsOneWidget);
   });
 
   test('好みの新しさは本体の記録の日時で決め、時計のずれた端末でも本人の変更とほかの端末の変更を失わない', () async {

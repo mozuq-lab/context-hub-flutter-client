@@ -485,7 +485,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('record-attachment')), findsOneWidget);
-      expect(find.textContaining('添えたファイル: 見積書 (A社).pdf'), findsOneWidget);
+      expect(find.text('見積書 (A社).pdf（1KB）'), findsOneWidget);
       await tester.ensureVisible(
         find.byKey(const Key('record-attachment-open')),
       );
@@ -575,7 +575,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('添えたファイル: 見積書 (A社).pdf'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('record-attachment')),
+          matching: find.text('見積書 (A社).pdf（1KB）'),
+        ),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('record-attachment-open')), findsNothing);
     });
   });

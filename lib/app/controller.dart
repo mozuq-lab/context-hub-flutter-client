@@ -389,6 +389,9 @@ class HubController extends ChangeNotifier {
   // ---- この端末から保存したメモの進み具合（アプリを開いている間だけ。どこにも保存しない） ----
   final Map<String, CaptureStage> _tracked = {};
 
+  /// 反映待ちの間に書き直したメモの、前の依頼と、書き直した後の依頼（[currentRequest]）。アプリを開いている間だけ覚えておく。
+  final Map<String, String> _rewrittenAs = {};
+
   /// 段階を確かめた記録。記録が入れ替わったら確かめ直す。
   HubRepository? _progressFor;
   final List<CaptureNotice> _notices = [];
@@ -635,6 +638,7 @@ class HubController extends ChangeNotifier {
     _recentsFor = null;
     // 前のVaultで保存したメモの知らせは、別のVaultで出さない。
     _tracked.clear();
+    _rewrittenAs.clear();
     _notices.clear();
     _reversalOffer = null;
     _optionsOffer = null;

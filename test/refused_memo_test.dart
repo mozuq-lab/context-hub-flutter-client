@@ -330,7 +330,7 @@ Future<void> _revisitRelated(WidgetTester t) async {
   );
   await press(t, open.first);
   await settleRows(t);
-  await press(t, at('revisit-set'));
+  await pressRecordMore(t, 'revisit-set');
   await t.enterText(at('revisit-on'), addScheduleDays(hubToday(), 30));
   await press(t, at('revisit-submit'));
   await settleRows(t);

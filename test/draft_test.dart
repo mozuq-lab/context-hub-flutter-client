@@ -807,8 +807,7 @@ void main() {
     await openPage(tester, 'search');
     await tester.enterText(find.byKey(const Key('search-query')), 'バックアップ');
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('search-result')).first);
-    await tester.pumpAndSettle();
+    await openRecordRow(tester, 'バックアップ');
     await tester.tap(find.byKey(const Key('write-correction')));
     await tester.pumpAndSettle();
     await tester.enterText(

@@ -180,17 +180,6 @@ class _RecordDetailState extends State<RecordDetail> {
     _ => originLabel(root.origin),
   };
 
-  /// 日時。出来事の日付を付けたメモは、その日と、書いた日を並べる。
-  String get _when {
-    final today = hubToday(),
-        happened = happenedOf(root),
-        at = root.at ?? root.receivedAt ?? root.generatedAt;
-    if (happened != null) {
-      return '${nextWritten(happened.date, today)}のこと（${compactTime(happened.recordedAt)}に書いた）';
-    }
-    return at == null ? '' : compactTime(at);
-  }
-
   bool get _own => root.origin == 'user-note';
 
   /// 本文が最新のメモ・AIの作業の記録なら、その元の記録の入力ID（本文の [[ ]] を内部リンクにするため）。
@@ -204,7 +193,7 @@ class _RecordDetailState extends State<RecordDetail> {
 
   Widget _top(HubLook look) {
     final kind = _kind,
-        when = _when,
+        when = compactWhen(root),
         tags = root.pending ? const <String>[] : repo.tagsOf(shown),
         // 短いメモは、大きな字で読む。
         body = _own

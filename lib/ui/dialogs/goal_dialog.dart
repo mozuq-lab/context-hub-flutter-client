@@ -182,6 +182,7 @@ class _GoalDialogState extends State<GoalDialog> {
                     for (final p in ordered)
                       FilterChip(
                         key: Key('goal-project-${p.id}'),
+                        showCheckmark: true,
                         label: Text(
                           p.lifecycle == 'active'
                               ? p.title

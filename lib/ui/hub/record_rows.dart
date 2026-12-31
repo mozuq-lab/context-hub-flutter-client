@@ -31,6 +31,7 @@ class RecordListing {
     this.project,
     this.dated = true,
     this.tab = RecordTab.all,
+    this.picked,
   });
 
   /// 右の欄を並べて出しているか。
@@ -45,6 +46,9 @@ class RecordListing {
   /// 左に日付を出すか（1日だけを並べるときは、見出しに日付があるので出さない）。
   final bool dated;
   final RecordTab tab;
+
+  /// 中身を出している行の名前。
+  final String? picked;
 }
 
 /// 時刻（日本時間）の短い言い方（「8:14」）。
@@ -251,7 +255,7 @@ extension HubRecordRows on HubViewState {
     return HubPick(
       key: ValueKey('record-row-${e.memo == null ? e.id : e.memo!.shown.id}'),
       focusNode: nextLine(e.id),
-      selected: nextPicked == e.id,
+      selected: view.picked == e.id,
       label: [text, ...under, for (final (fact, _) in facts) fact].join('、'),
       // 週次レビューをした印は、中身がないので開かない。
       onTap: e.kind == RecordKind.review

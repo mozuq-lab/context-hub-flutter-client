@@ -755,11 +755,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('また読む日は付いていません。'), findsOneWidget);
-    await tester.ensureVisible(find.byKey(const Key('revisit-set')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('revisit-set')));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('revisit-status')), findsNothing);
+    await pressRecordMore(tester, 'revisit-set');
     await tester.enterText(find.byKey(const Key('revisit-on')), '2099-01-10');
     await tester.enterText(find.byKey(const Key('revisit-note')), '読み直す');
     await tester.pumpAndSettle();

@@ -1,4 +1,3 @@
-import '../app/controller.dart';
 import '../core/happened.dart';
 import '../core/models.dart';
 import '../core/repository.dart';
@@ -22,21 +21,8 @@ String unsavedReason(CaptureResult result, {DateTime? now}) =>
     ? 'Inputにこの依頼のファイルが見当たりません。$intakeArchiveMinDays日以上前の操作のため、Mac miniが受け付けた後に、古い依頼としてまとめて片付けた可能性があります。記録に入っていないことを確かめてから破棄してください。'
     : '保存できていません。Inputにこの依頼のファイルがなく、書き込みが届いていません。';
 
-/// 空の文字列をnullにする（表示を省く判定に使う）。
-extension BlankToNull on String {
-  String? get nullIfEmpty => isEmpty ? null : this;
-}
-
-/// 「前回見てからの変化」の文。記録がない・変化がなければnull。
+/// 「前回見てからの変化」に出す、欄の名前。
 const sectionLabels = {'current': '現在地', 'next': '次の一手', 'open': 'まだ決めていないこと'};
-
-String? changeLabel(ProjectChanges? changes) {
-  if (changes == null || changes.isEmpty) return null;
-  return [
-    if (changes.added.isNotEmpty) '新着${changes.added.length}',
-    if (changes.removed.isNotEmpty) '外れた${changes.removed.length}',
-  ].join(' · ');
-}
 
 String timeLabel(DateTime? value) => value == null ? '未取得' : displayTime(value);
 
@@ -67,18 +53,19 @@ String _compactDay(String date, String today) {
   return m[1] != today.substring(0, 4) ? '${m[1]}年$md' : md;
 }
 
-/// 一覧の1行に収める、記録の短い日時（[compactTime]）。
-/// 出来事の日付があれば「M月D日のこと」とする（正午に置いた時刻は出さない）。
+/// 記録の短い日時（[compactTime]）。日時がなければ空の文字列。
+/// 出来事の日付があれば「M月D日のこと」とし、書いた日時も添える（正午に置いた時刻は出さない）。
 String compactWhen(HubRecord record, [String? today]) {
   final h = happenedOf(record), now = today ?? hubToday();
-  // 出来事の日付は今日より前しか指定できない。一覧は書いた順に並ぶので、書いた日時も添える。
+  // 出来事の日付は、今日より前しか指定できない。
   if (h != null) {
     final when = h.date == addScheduleDays(now, -1)
         ? '昨日'
         : _compactDay(h.date, now);
-    return '$whenのこと · ${compactTime(h.recordedAt, now)}に記録';
+    return '$whenのこと（${compactTime(h.recordedAt, now)}に書いた）';
   }
-  return compactTime(record.at ?? record.generatedAt, now);
+  final at = record.at ?? record.receivedAt ?? record.generatedAt;
+  return at == null ? '' : compactTime(at, now);
 }
 
 /// 記録の詳細の日時。出来事の日付があれば、その日と実際に書いた日時を示す（発生日時はその日の正午に置いた値なので出さない）。

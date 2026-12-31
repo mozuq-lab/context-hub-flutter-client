@@ -55,6 +55,7 @@ extension HubRecords on HubViewState {
               project: find.day == null ? find.project : null,
               dated: find.day == null,
               tab: find.tab,
+              picked: id == null ? null : recordLineName(id),
             );
         return [
           nextInset(

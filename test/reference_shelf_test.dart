@@ -381,10 +381,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('資料棚にはありません。'), findsOneWidget);
-      await tester.ensureVisible(find.byKey(const Key('reference-add')));
-      await tester.tap(find.byKey(const Key('reference-add')));
-      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('reference-status')), findsNothing);
+      await pressRecordMore(tester, 'reference-add');
       expect(find.text('資料に加える'), findsWidgets);
       await tester.tap(find.byKey(const Key('reference-title-save')));
       await tester.pumpAndSettle();
@@ -405,10 +403,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('資料棚にあります: 集約の設計資料'), findsOneWidget);
-      await tester.ensureVisible(find.byKey(const Key('reference-remove')));
-      await tester.tap(find.byKey(const Key('reference-remove')));
-      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('record-values')),
+          matching: find.text('集約の設計資料'),
+        ),
+        findsOneWidget,
+      );
+      await pressRecordMore(tester, 'reference-remove');
       await tester.tap(find.byKey(const Key('confirm-reference-remove')));
       await tester.pumpAndSettle();
       final removes = access.requests.values

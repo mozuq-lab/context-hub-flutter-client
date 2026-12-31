@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/ui/views.dart' show compactWhen;
+import 'package:context_hub_client/ui/look/buttons.dart';
 import 'fixtures.dart';
 import 'insights_test.dart' show insightsFiles, expected, turnTo;
 import 'nav_helpers.dart';
@@ -39,11 +40,30 @@ void main() {
     expect(find.textContaining('メモを見分ける手がかり'), findsOneWidget);
   });
 
-  testWidgets('複数を選べる検索の札は、色だけでなく印でも選んだことを示す', (t) async {
+  testWidgets('複数を選べる札は、色だけでなく印でも選んだことを示す', (t) async {
     await sample(t, MemoryUIAccess(), fixture().files);
-    await openPage(t, 'search');
-    final chip = find.byKey(const Key('search-kind-memo'));
-    expect(t.widget<FilterChip>(chip).showCheckmark, isTrue);
+    await openPage(t, 'projects');
+    await tapShown(t, find.byKey(const Key('goals-add')));
+    final chip = find.byKey(const Key('goal-project-context-hub'));
+    await tapShown(t, chip);
+    final shown = t.widget<FilterChip>(chip);
+    expect((shown.selected, shown.showCheckmark), (true, true));
+  });
+
+  testWidgets('「記録」で選んだ種類は、札の色だけでなく、一覧の見出しでも分かる', (t) async {
+    await sample(t, MemoryUIAccess(), fixture().files);
+    await openPage(t, 'recent');
+    final chip = find.byKey(const Key('search-kind-memo')),
+        head = find.byKey(const Key('search-count'));
+    expect(head, findsNothing);
+    await tapShown(t, chip);
+    expect(t.widget<ChoiceChip>(chip).selected, isTrue);
+    expect(t.widget<HubSection>(head).title, 'メモ');
+    expect(foundCount(t), isPositive);
+    // もう一度押すと、全部に戻る。
+    await tapShown(t, chip);
+    expect(t.widget<ChoiceChip>(chip).selected, isFalse);
+    expect(head, findsNothing);
   });
 
   testWidgets('メモの種類は、たたまずに2つの切り替えで選び、作業要約として保存できる', (t) async {
@@ -88,7 +108,7 @@ void main() {
     expect(t.getSize(label).height, lessThan(24));
   });
 
-  test('一覧の日時は短く書き、出来事の日付があれば書いた日時も添える', () {
+  test('記録の日時は短く書き、出来事の日付があれば書いた日時も添える', () {
     HubRecord at(String? when, [Map<String, Object?> meta = const {}]) =>
         HubRecord(
           sourceId: 's',
@@ -109,14 +129,14 @@ void main() {
     // 年をまたいだ昨日と、去年の日付。
     expect(compactWhen(at('2026-12-31T03:00:00Z'), '2027-01-01'), '昨日 12:00');
     expect(compactWhen(at('2026-12-30T03:00:00Z'), '2027-01-01'), '2026年12月30日 12:00');
-    expect(compactWhen(at(null), '2026-11-23'), '未取得');
+    expect(compactWhen(at(null), '2026-11-23'), '');
     final happened = {
       'happened_on': '2026-11-22',
       'recorded_at': '2026-11-23T01:00:00Z',
     };
     expect(
       compactWhen(at('2026-11-22T03:00:00Z', happened), '2026-11-23'),
-      '昨日のこと · 今日 10:00に記録',
+      '昨日のこと（今日 10:00に書いた）',
     );
     expect(
       compactWhen(
@@ -126,7 +146,7 @@ void main() {
         }),
         '2026-11-23',
       ),
-      '2025年12月1日のこと · 11月20日 10:00に記録',
+      '2025年12月1日のこと（11月20日 10:00に書いた）',
     );
   });
 }

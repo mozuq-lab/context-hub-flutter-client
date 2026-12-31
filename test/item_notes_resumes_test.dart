@@ -302,15 +302,15 @@ void main() {
       },
     );
     await openApp(tester, files, height: 3200);
-    // 片付いた項目は、検索（片付けた項目）から詳細を開く。
+    // 片付いた項目は、「記録」で探して、その行から詳細を開く。
     await openPage(tester, 'search');
     await tester.enterText(
       find.byKey(const Key('search-query')),
       'Discord実機接続',
     );
     await tester.pumpAndSettle();
-    await tapKey(tester, 'search-kind-done');
-    await tapKey(tester, 'search-done-0');
+    await openRecordRow(tester, 'Discord実機接続');
+    await tapKey(tester, 'record-item');
     expect(find.byKey(const Key('detail-notes')), findsOneWidget);
     expect(find.textContaining('ほか2件'), findsOneWidget);
     expect(find.byKey(const Key('detail-note-write')), findsOneWidget);

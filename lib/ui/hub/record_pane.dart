@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../app/controller.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/next_list.dart';
@@ -25,6 +26,9 @@ import 'record_nav.dart';
 import 'records_page.dart';
 import 'session.dart';
 
+/// 反映を待っているメモの名前（[RecordEntry.id]）の頭。
+const _sent = 'sent:';
+
 final _recordPane = RegExp(
   r'^(record:record-|sent:[A-Z]|done:RES-|(round|close):\d{4}-|(ask|research):[A-Z])',
 );
@@ -44,20 +48,25 @@ extension HubRecordPane on HubViewState {
     if (book.asked(id) case final ask?) return _answerDetail(ask, close: close);
     final e = _entry(id);
     if (e == null) return null;
-    // 反映を待っていたメモが届くと、名前が替わる。一覧の行に付ける印も、届いた記録に合わせる。
-    if (e.id != id && nextPicked == id) nextPicked = e.id;
+    // 反映を待っていたメモは、届いたり書き直したりすると、一覧での名前が替わる。欄には開いたときの名前を付けたままにし、
+    // 読んでいるところ・止まっているところ・開いた「ほか」を保つ。
     final record = e.memo?.root ?? e.record;
-    if (record != null) return _memoDetail(e.id, record, close: close);
-    if (e.done case final done?) return _doneDetail(e.id, done, close: close);
-    if (e.round case final round?) {
-      return _roundDetail(e.id, round, close: close);
-    }
+    if (record != null) return _memoDetail(id, record, close: close);
+    if (e.done case final done?) return _doneDetail(id, done, close: close);
+    if (e.round case final round?) return _roundDetail(id, round, close: close);
     return e.kind == RecordKind.close ? _closeDetail(e, close: close) : null;
   }
+
+  /// 開いている1件（[id]は、開いたときの名前）の、いまの一覧での行の名前。
+  String recordLineName(String id) => _entry(id)?.id ?? id;
 
   /// 一覧の1件。その日の中だけにあるもの（繰り返しの回・締め）は、日から引く。
   RecordEntry? _entry(String id) {
     if (book.find(id) case final e?) return e;
+    if (id.startsWith(_sent)) {
+      final now = c.currentRequest(id.substring(_sent.length));
+      return book.find('$_sent$now');
+    }
     final day = RegExp(r'^\w+:(\d{4}-\d{2}-\d{2})').firstMatch(id)?.group(1);
     return day == null
         ? null

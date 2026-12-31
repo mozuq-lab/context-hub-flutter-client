@@ -9,6 +9,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/look/pick.dart';
 import 'nav_helpers.dart';
 import 'package:context_hub_client/core/reflection.dart';
 import 'widget_test.dart' show MemoryUIAccess;
@@ -340,7 +341,11 @@ void main() {
     await tester.tap(find.widgetWithText(SnackBarAction, '記録'));
     await tester.pumpAndSettle();
     expect(topTitle(tester), '記録');
-    expect(find.byKey(const Key('records-memos')), findsOneWidget);
+    // 読み取られたメモが、いちばん上に並ぶ。
+    expect(
+      tester.widget<HubPick>(find.byType(HubPick).first).label,
+      contains('帰りに牛乳を買う'),
+    );
   });
 
   /// サンプルを開いた画面を出し、ウインドウを閉じた（隠れた）状態にして、読込の回数を返す。

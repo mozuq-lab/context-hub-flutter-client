@@ -204,21 +204,18 @@ extension HubRecordNav on HubViewState {
     final look = HubLook.of(context),
         count = counts[date] ?? 0,
         now = date == today,
-        on = find.day == date,
-        // 記録の多さは3段。いちばん多い日を、いちばん濃くする。
-        level = (count * 3 / most).ceil().clamp(
-          0,
-          3,
-        ),
-            // 文字を大きくしていれば、数字がはみ出さないよう、ますも高くする。
-            larger =
-            MediaQuery.textScalerOf(context).scale(look.body) / look.body,
-        height = (look.touch ? 46.0 : 38.0) * larger.clamp(1.0, 1.8),
+        on = find.day == date;
+    // 記録の多さは3段。いちばん多い日を、いちばん濃くする。
+    final level = (count * 3 / most).ceil().clamp(0, 3),
         fill = now
             ? look.btn
             : count == 0
             ? null
             : look.acc.withValues(alpha: const [0.0, .11, .21, .32][level]);
+    // 文字を大きくしていれば、数字がはみ出さないよう、ますも高くする。
+    final larger =
+            MediaQuery.textScalerOf(context).scale(look.body) / look.body,
+        height = (look.touch ? 46.0 : 38.0) * larger.clamp(1.0, 1.8);
     return Material(
       color: Colors.transparent,
       shape: RoundedRectangleBorder(

@@ -11,6 +11,7 @@ import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/draft_store.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/markdown_view.dart';
 import 'package:context_hub_client/ui/record_view.dart';
 import 'package:context_hub_client/ui/save_checks.dart' show DiscardUnsavedButton;
 import 'package:flutter/material.dart';
@@ -20,6 +21,7 @@ import 'capture_test.dart' show TempAccess, location;
 import 'decisions_test.dart' show request, syncRequests, write;
 import 'fixtures.dart';
 import 'item_options_test.dart' show open, refused;
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show projectId, protocol;
 
@@ -374,10 +376,7 @@ void main() {
   testWidgets('低い画面で「確認へ」と「戻って選び直す」を押すと、題と先頭から見せる', (tester) async {
     final (c, _) = await pump(tester, withMemo());
     await openMemo(tester, c, memoId);
-    await tester.tap(find.byKey(const Key('record-menu')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('話ごとに分ける'));
-    await tester.pumpAndSettle();
+    await pressRecordMore(tester, 'record-split');
     // 横向きの電話のように低くする。題も、本文と一緒に送る。
     tester.view.physicalSize = const Size(844, 330) * tester.view.devicePixelRatio;
     await tester.pumpAndSettle();
@@ -402,14 +401,11 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('記録の「…」から、話ごとの行き先を選んで分ける', (tester) async {
+  testWidgets('記録の「ほか」から、話ごとの行き先を選んで分ける', (tester) async {
     final files = withMemo();
     final (c, access) = await pump(tester, files);
     await openMemo(tester, c, memoId);
-    await tester.tap(find.byKey(const Key('record-menu')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('話ごとに分ける'));
-    await tester.pumpAndSettle();
+    await pressRecordMore(tester, 'record-split');
     // 続いている箇条書きは、初めは同じ話にする。
     expect(find.byKey(const Key('memo-split-target-1')), findsOneWidget);
     expect(find.byKey(const Key('memo-split-target-2')), findsNothing);
@@ -436,7 +432,9 @@ void main() {
     await syncRequests(c, access, files);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('memo-split-waiting')), findsOneWidget);
-    expect(find.byKey(const Key('record-menu')), findsNothing);
+    // 頼んだ後は、重ねて頼めない。
+    await openRecordMore(tester);
+    expect(find.byKey(const Key('record-split')), findsNothing);
   });
 
   testWidgets('元のメモと分けたメモを行き来し、分けるのをやめられる', (tester) async {
@@ -463,7 +461,7 @@ void main() {
     expect(request(access, 0), containsPair('split_id', mspId(1)));
   });
 
-  testWidgets('訂正したメモを分けた後も、元のメモから最新の訂正へたどれる', (tester) async {
+  testWidgets('編集したメモを分けた後も、元のメモに最後の文を出し、前の文も確かめられる', (tester) async {
     const corrected = 'IN-01M7SP00000000000000000009', text = 'あ\n\nい';
     final files = withMemo(
       parts: true,
@@ -483,10 +481,19 @@ void main() {
     final (c, _) = await pump(tester, files);
     await openMemo(tester, c, memoId);
     expect(find.byKey(const Key('write-correction')), findsNothing);
-    await tester.tap(find.text('最新の文を開く'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('あ'), findsWidgets);
-    expect(find.byKey(const Key('write-correction')), findsNothing);
+    expect(
+      tester
+          .widget<SafeMarkdown>(find.byKey(const Key('record-body')))
+          .text
+          .trim(),
+      text,
+    );
+    await tapShown(tester, find.byKey(const Key('record-history')));
+    final older = find.byKey(const Key('record-older-$memoId'));
+    expect(
+      find.descendant(of: older, matching: find.text(body)),
+      findsOneWidget,
+    );
   });
 
   testWidgets('週次レビューに混ざっているかもしれないメモを出し、「このままでいい」で外す', (tester) async {

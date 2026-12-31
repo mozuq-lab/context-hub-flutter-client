@@ -781,10 +781,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const Key('excerpt-add')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('excerpt-add')));
-    await tester.pumpAndSettle();
+    await pressRecordMore(tester, 'excerpt-add');
     // 本文にない文は依頼できない。
     await tester.enterText(find.byKey(const Key('excerpt-quote')), '本文にない文');
     await tester.pumpAndSettle();

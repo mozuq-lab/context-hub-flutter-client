@@ -472,7 +472,13 @@ void main() {
       final access = ImageAccess(supported: false);
       await open(tester, access);
       expect(find.byType(HubImage), findsNothing);
-      expect(find.textContaining('添えたファイル: 写真.png'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('record-attachment')),
+          matching: find.textContaining('写真.png'),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('読んでいる間に画面を閉じても、失敗しない', (tester) async {

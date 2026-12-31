@@ -145,6 +145,33 @@ int? foundCount(WidgetTester tester) {
   return head.evaluate().isEmpty ? null : tester.widget<HubSection>(head).count;
 }
 
+/// 「AIに聞いたこと」のうち、問いに[text]を含む行を押し、答えの中身を出す。
+Future<void> openAsked(WidgetTester tester, String text) => tapShown(
+  tester,
+  find
+      .byWidgetPredicate(
+        (w) =>
+            w is HubPick &&
+            w.key is ValueKey<String> &&
+            (w.key! as ValueKey<String>).value.startsWith('record-ask-') &&
+            w.label.contains(text),
+      )
+      .first,
+);
+
+/// 開いている記録の「ほか」を開く（もう開いていれば、そのまま）。
+Future<void> openRecordMore(WidgetTester tester) async {
+  if (find.byKey(const Key('record-more-choices')).evaluate().isEmpty) {
+    await tapShown(tester, find.byKey(const Key('record-more')));
+  }
+}
+
+/// 開いている記録の「ほか」の中の操作（鍵[key]）を押す。
+Future<void> pressRecordMore(WidgetTester tester, String key) async {
+  await openRecordMore(tester);
+  await tapShown(tester, find.byKey(Key(key)));
+}
+
 /// 「記録」の一覧の1件（文に[text]を含む、先頭のもの）を押して、右の欄（狭い画面では下から出る面）に中身を出す。
 /// [widen]なら、そこから1画面に広げる。
 Future<void> openRecordRow(
