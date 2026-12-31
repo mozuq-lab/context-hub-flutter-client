@@ -161,7 +161,7 @@ final _captureKind = _IntakeKind(
     if (_referenceCaptureOf(m)) {
       repo._captureReferenceRequest(item, read.capturedInputId);
     }
-    // 項目についてのメモは、原文が届くまで「メモを保存済み（反映待ち）」として項目の詳細に示す。
+    // 項目についてのメモは、原文が届くまで「メモを保存済み（反映待ち）」として、その項目を押したところに示す。
     if (_aboutItemOf(m) case final key?
         when item.state == 'waiting' ||
             (item.state == 'accepted' &&

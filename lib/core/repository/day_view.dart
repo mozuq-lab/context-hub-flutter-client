@@ -1,6 +1,6 @@
 part of '../repository.dart';
 
-/// 日付から振り返る画面の、その日に書いたメモ・作業要約・行動の1件。
+/// その日に書いたメモ・作業要約・行動の1件。
 class DayInput {
   const DayInput({
     required this.root,
@@ -52,7 +52,7 @@ class DayDone {
 
 /// 片付けた項目（今も完了・解決のまま。誤りとして外したもの・未解決へ戻したものは含めない）。
 ///
-/// 完了・解決の報告の記録（item-resolutions）から集める。日付から振り返る画面と、検索の種類「片付けた項目」で使う。
+/// 完了・解決の報告の記録（item-resolutions）から集める。「記録」の「片付けたこと」「決めたこと」で使う。
 class DoneItem {
   const DoneItem({
     required this.id,
@@ -123,7 +123,7 @@ class DayRoutine {
   final NowItemRef? item;
 }
 
-/// 1日分の記録（日付から振り返る）。本体の`ctx day show`と同じ規則で、記録からモデルを使わずに集める。
+/// 1日分の記録。本体の`ctx day show`と同じ規則で、記録からモデルを使わずに集める。
 class DayView {
   const DayView({
     required this.date,
@@ -179,7 +179,7 @@ class _DayBucket {
       (weeklyReview ? 1 : 0);
 }
 
-/// 日付から振り返る画面の読み取り。
+/// 日ごとの記録の読み取り。
 extension HubRepositoryDayView on HubRepository {
   /// [date]（YYYY-MM-DD、日本時間の暦日）の記録。記録のない日も空の内容で返す。
   DayView dayView(String date) {

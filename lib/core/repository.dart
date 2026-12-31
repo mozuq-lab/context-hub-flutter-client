@@ -339,7 +339,7 @@ class HubRepository {
   /// 反映を待っている「いつかやる」へ移す依頼（項目キーごと）。
   final Map<String, String> _outstandingSomedays = {};
 
-  /// 本人が付けた印・報告の記録（作った順。詳細画面で開いたときに初めて読む）。
+  /// 本人が付けた印・報告の記録（作った順。「これまでの動き」を出すときに初めて読む）。
   late final List<_ItemRecord> _itemRecords = _readItemRecords();
 
   /// [_itemRecords]の本文（記録IDごと）と、記録に残っている項目キー → 項目の入力ID。
@@ -354,10 +354,10 @@ class HubRepository {
   late final Map<String, ResolvedDecision> _resolutionDecisions =
       _readResolutionDecisions();
 
-  /// 片付けた項目（今も完了・解決のまま。初めて使うときに集める）。日付から振り返る画面と検索で使う。
+  /// 片付けた項目（今も完了・解決のまま。初めて使うときに集める）。「記録」と月・年のふりかえりで使う。
   late final List<DoneItem> doneItems = _collectDoneItems();
 
-  /// 日付から振り返る画面のための、日ごとの記録（初めて使うときに集める）。
+  /// 日ごとの記録（初めて使うときに集める）。
   late final Map<String, _DayBucket> _days = _collectDays();
 
   /// 記録のある日（古い順）。

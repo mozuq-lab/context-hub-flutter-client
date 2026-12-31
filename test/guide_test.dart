@@ -73,13 +73,13 @@ void main() {
     final ok = parseGuideScene(
       'x',
       doc(
-        '<!-- open: next, item; needs: effort -->',
+        '<!-- open: next, project; needs: effort -->',
         '[安全](../../SECURITY.md)と[候補](../candidate-review.md#使い方)、[外](https://example.com/a)',
       ),
     );
     final entry = ok.entries.single;
     expect((ok.title, ok.lead, entry.title), ('題', '説明', '項目'));
-    expect(entry.pages, ['next', 'item']);
+    expect(entry.pages, ['next', 'project']);
     expect(entry.needs, 'effort');
     const base =
         'https://github.com/mozuq-lab/context-hub-flutter-client/blob/main';

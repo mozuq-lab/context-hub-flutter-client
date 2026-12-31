@@ -45,7 +45,7 @@ const guidePages = <String, ({String label, String target})>{
   'recent': (label: '記録', target: 'recent'),
   'digest': (label: 'この7日間', target: 'digest'),
   'weekly': (label: '週次レビュー', target: 'weekly'),
-  'days': (label: '日付から振り返る', target: 'days'),
+  'days': (label: '月と年のふりかえり', target: 'days'),
   'ideas': (label: 'アイデア', target: 'ideas'),
   'search': (label: '検索', target: 'search'),
   'intake': (label: '送ったものの一覧', target: 'intake'),
@@ -59,7 +59,6 @@ const guidePages = <String, ({String label, String target})>{
   'settings': (label: '設定', target: 'settings'),
   // 開くものを選んでから使う画面。
   'project': (label: 'プロジェクト（プロジェクトを選ぶ）', target: 'projects'),
-  'item': (label: '次の一手（項目を選ぶ）', target: 'next'),
   'record': (label: '記録（メモを選ぶ）', target: 'recent'),
   // 入力の画面。
   'capture': (label: 'メモを書く', target: 'capture'),
@@ -213,7 +212,7 @@ String _absoluteLinks(String text) => text.replaceAllMapped(
   (m) => '](${_guideBase.resolve(m.group(1)!)})',
 );
 
-/// 説明を言葉で絞り込む。検索の画面と同じ表記のそろえ方で、空白で区切った語をすべて含むものを残す。
+/// 説明を言葉で絞り込む。「記録を探す」と同じ表記のそろえ方で、空白で区切った語をすべて含むものを残す。
 /// 題に語があるものを先に並べ、同じ中では文書の順のままにする。
 List<GuideEntry> searchGuide(List<GuideScene> scenes, String query) {
   final tokens = HubRepository.searchTokens(query);

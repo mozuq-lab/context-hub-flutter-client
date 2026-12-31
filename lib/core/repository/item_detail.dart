@@ -42,7 +42,7 @@ typedef ResolvedDecision = ({
 /// 繰り返しの回を片付けて、次の回の期日が付いた記録の文の始まり。
 const _nextRound = '繰り返しの次の回へ進んだ';
 
-/// 項目の詳細画面の読み取り（項目の経緯と、この項目が済むのを待っている項目）。
+/// 項目を押したところに出すものの読み取り（項目の経緯と、この項目が済むのを待っている項目）。
 extension HubRepositoryItemDetail on HubRepository {
   /// 経緯を集める記録の置き場と、記録IDの書き出し。
   static const _eventDirs = {

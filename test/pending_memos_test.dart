@@ -974,9 +974,7 @@ void main() {
     expect(c.repository!.pendingMemos.single.body, '直した文と書き足した文');
   });
 
-  testWidgets('「今日」の最近のメモにも、保存したばかりのメモを反映待ちとして出し、押すと右の欄で編集できる', (
-    tester,
-  ) async {
+  testWidgets('「今日」の最近のメモにも、保存したばかりのメモを反映待ちとして出し、押すと右の欄で編集できる', (tester) async {
     final (_, c) = await open(tester);
     await openPage(tester, 'home');
     final line = find.byKey(
