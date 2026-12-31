@@ -81,17 +81,6 @@ extension HubProgress on HubViewState {
     child: Text('取りかかり中を依頼済み（反映待ち）', style: noteStyle(context)),
   );
 
-  /// 行の下に添える、始めてからの日数・止まっている日数・ひとこと（NOWの本文には始めた日だけが載るため）。
-  Widget progressLine(NowItemRef item) {
-    final stale = progressStale(item, hubToday(), progressStaleDays);
-    return Text(
-      progressDetail(item, hubToday(), progressStaleDays),
-      key: Key('progress-label-${item.key.substring(0, 12)}'),
-      style: Theme.of(context).textTheme.bodySmall
-          ?.copyWith(color: stale ? Theme.of(context).colorScheme.error : null),
-    );
-  }
-
   /// 作業したAIが作業要約でこの項目を名指しした日と、進めた・終えたかも（行の下に添える。完了にするかは本人が決める）。
   Widget workedLine(NowItemRef item) {
     final label = workedLabel(item);

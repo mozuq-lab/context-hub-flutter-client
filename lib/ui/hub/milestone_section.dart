@@ -66,39 +66,6 @@ extension HubMilestones on HubViewState {
     ];
   }
 
-  /// 行の下に添える、入れた節目（今の節目なら添える）。依頼が反映待ちならそのことを示す。
-  Widget milestoneLine(HubProject project, NowItemRef item) {
-    final tag = item.key.substring(0, 12);
-    if (repo.itemMilestoneRequestIdFor(item.key) != null) {
-      return Padding(
-        key: Key('milestone-pending-$tag'),
-        padding: const EdgeInsets.only(top: 2),
-        child: Text('節目への振り分けを依頼済み（反映待ち）', style: noteStyle(context)),
-      );
-    }
-    final m = repo.milestoneOfItem(project.id, item);
-    if (m == null) return const SizedBox.shrink();
-    final current = repo.milestonesOf(project.id)?.current?.id == m.id;
-    final style = Theme.of(context).textTheme.bodySmall;
-    return Padding(
-      key: Key('milestone-label-$tag'),
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.flag_outlined, size: 14, color: style?.color),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(
-              '節目: ${m.title}${current ? '（今の節目）' : ''}',
-              style: style,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   /// プロジェクトの画面の、これから越える節目と、次の節目までの残り。押すと、節目を編集する画面を開く。越えていない節目がなければ
   /// 出さない（越えた節目は「このプロジェクトについて」に並べる）。
   Widget? milestonesAhead(HubProject project, {required bool editable}) {

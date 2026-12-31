@@ -852,16 +852,7 @@ extension HubNext on HubViewState {
                   ? nextOpened.add('unassigned-closed')
                   : nextOpened.remove('unassigned-closed'),
             ),
-            children: [
-              for (final line in closed)
-                Padding(
-                  padding: EdgeInsets.only(
-                    left: HubRow.textInset(look),
-                    right: HubRow.overhang(look),
-                  ),
-                  child: line,
-                ),
-            ],
+            children: closed,
           ),
         ),
       if (someday > 0)

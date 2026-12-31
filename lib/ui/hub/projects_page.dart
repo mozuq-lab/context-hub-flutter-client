@@ -485,23 +485,6 @@ extension HubProjects on HubViewState {
         onPressed: () => widget.onNavigate('project:${project.id}'),
       );
 
-  /// 状態と、最後に動いてからの日数を1行で示す（週次レビュー）。
-  String projectStatusLine(HubProject project, DateTime now) {
-    final target = project.mergeTarget;
-    if (target != null) {
-      return '統合済み（統合先: ${repo.projects[target]?.title ?? target}）';
-    }
-    final days = project.daysSinceEvidence(now),
-        routine = project.daysSinceRoutine(now);
-    return [
-      project.writtenStatusLabel,
-      days == null ? 'メモはまだありません' : '最後のメモから$days日',
-      // 定例の回を完了しているプロジェクトは、止まっている日数をそこから数える。
-      if (routine != null) '繰り返しの完了から$routine日',
-      if (project.stale(now)) '止まっている（$projectStaleDays日超）',
-    ].join(' · ');
-  }
-
   /// プロジェクトをピン留めする、または外す（この端末の並びだけ。Vaultには書かない）。
   Future<void> togglePin(HubProject project) async {
     try {

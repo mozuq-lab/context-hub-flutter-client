@@ -7,14 +7,14 @@ import '../look/buttons.dart';
 import '../look/ends_row.dart';
 import '../look/look.dart';
 import '../look/phrase_text.dart';
-import '../parts.dart';
 import 'columns.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'next_pane.dart';
 import 'next_row.dart';
 
-/// プロジェクトの画面の「懸念」の欄と、週次レビューに出す懸念の行。見直す日が来た懸念は「確認」のカードにも出る（confirm_card.dart）。
+/// プロジェクトの画面の「懸念」の欄。見直す日が来た懸念は「確認」のカード（confirm_card.dart）に、長く見直していない懸念は「この7日間」の「見直す」
+/// （week_review.dart）に出る。
 extension HubConcerns on HubViewState {
   /// 懸念1件の説明の行（重さ・見直す日・過ぎた日数・最後に見直した日）。
   String concernLine(Concern concern, String today) {
@@ -28,47 +28,6 @@ extension HubConcerns on HubViewState {
       if (concern.due(today) && late > 0) '$late日過ぎています',
       '最後に見直した日 ${nextWritten(concern.lastLooked, today)}',
     ].join('・');
-  }
-
-  /// 懸念1件の行。[projectTitle]を渡すと文の前にプロジェクトの名前を付ける（週次レビュー）。
-  Widget concernTile(
-    HubProject project,
-    Concern concern, {
-    String? projectTitle,
-    String? note,
-    required bool editable,
-  }) {
-    final today = hubToday(), id = concern.id!;
-    final pending = repo.concernsRequestIdFor(project.id) != null;
-    return ListTile(
-      key: Key('concern-$id'),
-      dense: true,
-      contentPadding: EdgeInsets.zero,
-      title: Text(
-        projectTitle == null ? concern.text : '$projectTitle: ${concern.text}',
-      ),
-      subtitle: Text(
-        [
-          note ?? concernLine(concern, today),
-          if (concern.sign != null) '兆し: ${concern.sign}',
-          if (concern.prep != null) '備え: ${concern.prep}',
-        ].join('\n'),
-      ),
-      onTap: projectTitle == null
-          ? null
-          : () => widget.onNavigate('project:${project.id}'),
-      trailing: !editable || project.merged
-          ? null
-          : pending
-          ? Text('依頼済み', style: noteStyle(context))
-          : TextButton(
-              key: Key('concern-review-$id'),
-              onPressed: busy
-                  ? null
-                  : () => reviewProjectConcern(context, c, project, concern),
-              child: const Text('見直す'),
-            ),
-    );
   }
 
   /// 「確認」・週次レビューから懸念を見直せるか（プロジェクトの画面で編集できるときと同じ条件）。

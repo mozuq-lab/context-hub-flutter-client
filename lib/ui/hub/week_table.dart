@@ -63,10 +63,15 @@ extension HubWeekTable on HubViewState {
                 child: HubLink(
                   'ほか$left件',
                   key: const Key('week-table-more'),
+                  focusNode: nextLine('$_name-more'),
                   semanticLabel: '動きのあったプロジェクトの、ほか$left件を出す',
                   onPressed: () {
+                    // キーボードで押したときは、続きの先頭へ移る（この行はなくなる）。
+                    final held = nextLine('$_name-more').hasFocus;
                     refresh(() => nextOpened.add(_name));
-                    focusNext('$_name:${week.rows[limit].project ?? '-'}');
+                    if (held) {
+                      focusNext('$_name:${week.rows[limit].project ?? '-'}');
+                    }
                   },
                 ),
               ),

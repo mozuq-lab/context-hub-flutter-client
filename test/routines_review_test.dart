@@ -402,16 +402,19 @@ void main() {
         files,
         size: const Size(1280, 1600),
       );
-      await openPage(tester, 'digest');
-      await tester.tap(find.byKey(const Key('digest-weekly')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('weekly-step-dates')));
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const Key('weekly-dates-empty')),
-        shown ? findsNothing : findsOneWidget,
-      );
-      expect(find.textContaining('7日以内 $tomorrow'), shown ? findsOneWidget : findsNothing);
+      final item = HubRepository(
+            fixture(files),
+          ).projects[projectId]!.nowItems[index],
+          row = find.byKey(Key('next-row-${item.key.substring(0, 12)}'));
+      if (shown) {
+        await openWeekStep(tester, 'dates');
+        expect(row, findsOneWidget);
+      } else {
+        await openPage(tester, 'weekly');
+        expect(find.byKey(const Key('weekly-review')), findsOneWidget);
+        expect(find.byKey(const Key('weekly-step-dates')), findsNothing);
+        expect(row, findsNothing);
+      }
       await tester.pumpWidget(const SizedBox());
     }
     expect(tester.takeException(), isNull);

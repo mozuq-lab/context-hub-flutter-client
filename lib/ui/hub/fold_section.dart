@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
+import '../look/buttons.dart';
+import '../look/look.dart';
 import '../undo.dart';
 import '../parts.dart';
 import 'hub_view.dart';
@@ -12,22 +14,17 @@ import 'hub_view.dart';
 /// 代表の行に「似た行N件をまとめています」と添え、押すとまとめた行を示し、違うものは1件ずつ元の欄へ戻せる。
 extension HubFolds on HubViewState {
   /// 代表の行に添える知らせ。まとめた行がなければ空。[scope]はプロジェクトIDか`_unassigned`。
-  Widget foldLine(String scope, List<FoldedRow> folds) {
-    if (folds.isEmpty) return const SizedBox.shrink();
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: TextButton.icon(
-        key: Key('folds-${folds.first.intoKey.substring(0, 12)}'),
-        style: TextButton.styleFrom(
-          visualDensity: VisualDensity.compact,
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-        ),
-        onPressed: () => showFolds(scope, folds),
-        icon: const Icon(Icons.layers_outlined, size: 15),
-        label: Text('似た行${folds.length}件をまとめています'),
-      ),
-    );
-  }
+  Widget foldLine(String scope, List<FoldedRow> folds) => folds.isEmpty
+      ? const SizedBox.shrink()
+      : Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: HubLink(
+            '似た行${folds.length}件をまとめています',
+            key: Key('folds-${folds.first.intoKey.substring(0, 12)}'),
+            size: HubLook.of(context).small,
+            onPressed: () => showFolds(scope, folds),
+          ),
+        );
 
   /// まとめた行の一覧。違うものは「分ける」で元の欄へ戻す（本体が対応していれば）。
   Future<void> showFolds(String scope, List<FoldedRow> folds) async {

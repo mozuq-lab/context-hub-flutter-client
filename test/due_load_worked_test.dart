@@ -443,13 +443,11 @@ void main() {
     await tester.tap(find.text('やめる'));
     await tester.pumpAndSettle();
 
-    // 週次レビューの「期日」の段にも、重なる日と項目を並べる。
-    await openPage(tester, 'digest');
-    await tester.tap(find.byKey(const Key('digest-weekly')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('weekly-step-dates')));
-    await tester.pumpAndSettle();
+    // 「この7日間」の「見直す」の「期日」にも、重なる日を並べる。押すと「次の一手」で、その日のものを見る。
+    await openWeekStep(tester, 'dates');
     expect(find.byKey(const Key('weekly-due-load')), findsOneWidget);
-    expect(find.byKey(Key('weekly-due-load-$crowdedDay')), findsOneWidget);
+    await tapShown(tester, find.byKey(Key('weekly-due-load-$crowdedDay')));
+    expect(topTitle(tester), '次の一手');
+    expect(find.byKey(const Key('next-day-clear')), findsOneWidget);
   });
 }

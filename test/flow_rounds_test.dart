@@ -291,11 +291,7 @@ void main() {
     await tester.tapAt(Offset.zero);
     await tester.pumpAndSettle();
 
-    await openPage(tester, 'digest');
-    await tester.tap(find.byKey(const Key('digest-weekly')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('weekly-step-dates')));
-    await tester.pumpAndSettle();
+    await openWeekStep(tester, 'dates');
     expect(find.byKey(const Key('weekly-lagging')), findsOneWidget);
     expect(find.textContaining('直近5回で完了2回・見送り3回続く'), findsOneWidget);
     await tester.ensureVisible(find.byKey(Key('weekly-round-keep-$tag')));
@@ -336,7 +332,7 @@ void main() {
     );
     expect(
       tester.widget<Text>(find.byKey(const Key('flow-all-growing'))).data,
-      '残りが4週続けて増えています: ContextHub',
+      '「ContextHub」は、残りが4週続けて増えています。',
     );
     // 色だけに頼らず、週ごとの数を読み上げと表で確かめられる。
     expect(
@@ -344,6 +340,10 @@ void main() {
       findsOneWidget,
     );
     expect(find.bySemanticsLabel(RegExp('^10/5の週: 増えた—')), findsOneWidget);
+    const line = '11/2の週: 増えた3件・片付けた2件（繰り返しの回1・いつかやる1）・残り8件';
+    expect(find.text(line), findsNothing);
+    await tapShown(tester, find.byKey(const Key('flow-all-table')));
+    expect(find.text(line), findsOneWidget);
 
     await openPage(tester, 'home');
     await tester.ensureVisible(find.byKey(Key('project-$projectId')).first);

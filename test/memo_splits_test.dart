@@ -499,12 +499,9 @@ void main() {
   testWidgets('週次レビューに混ざっているかもしれないメモを出し、「このままでいい」で外す', (tester) async {
     final files = withMemo(mixed: [mixedRow]);
     final (c, access) = await pump(tester, files);
-    await c.setWeeklyStep('inbox');
-    c.openPage('weekly');
-    await tester.pumpAndSettle();
+    await openWeekStep(tester, 'inbox');
     expect(find.byKey(const Key('weekly-mixed')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('weekly-mixed-keep-$memoId')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('weekly-mixed-keep-$memoId')));
     expect(request(access, 0), containsPair('action', 'keep'));
     await syncRequests(c, access, files);
     await tester.pumpAndSettle();

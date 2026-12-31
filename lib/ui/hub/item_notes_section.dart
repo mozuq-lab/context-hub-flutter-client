@@ -44,13 +44,6 @@ extension HubItemNotes on HubViewState {
       ),
   ];
 
-  /// 行の下に添える、メモの件数と最後の日。
-  Widget itemNotesLine(NowItemRef item) => Text(
-    item.notes!.label,
-    key: Key('notes-label-${item.key.substring(0, 12)}'),
-    style: Theme.of(context).textTheme.bodySmall,
-  );
-
   /// 詳細画面の「この項目のメモ」。新しい順に、日時と最新の訂正の本文の頭を並べ、押すと記録を開く。
   List<Widget> itemNotesSection(
     BuildContext context,

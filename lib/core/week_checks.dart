@@ -1,5 +1,6 @@
 import 'concerns.dart' as concerns show concernQuietDays;
 import 'confirm_list.dart';
+import 'due_load.dart' show dueLoadOf;
 import 'intake_features.dart' show unassignedScope;
 import 'models.dart';
 import 'next_list.dart';
@@ -296,9 +297,18 @@ class WeekChecks {
   };
   int count(WeekStep step) => counts[step]!;
 
-  /// 並べるもののある段（答えて、反映を待っているだけの段は除く）。
+  /// 件数には入れないが、見ておくとよいものがあるか（進行中のものがない領域や動いていない領域と、期日が重なる日）。
+  bool _worth(WeekStep step) => switch (step) {
+    WeekStep.projects =>
+      repo.usesAreas &&
+          repo.areaOverview(now).any((a) => a.noActive || a.quiet),
+    WeekStep.dates => dueLoadOf(repo, today)?.crowded.isNotEmpty ?? false,
+    _ => false,
+  };
+
+  /// 見直すもののある段（答えて、反映を待っているだけの段は除く）。
   late final List<WeekStep> present = [
     for (final s in WeekStep.values)
-      if (count(s) > 0) s,
+      if (count(s) > 0 || _worth(s)) s,
   ];
 }

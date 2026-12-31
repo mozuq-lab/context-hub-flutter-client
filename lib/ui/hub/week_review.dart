@@ -98,7 +98,7 @@ extension HubWeekReview on HubViewState {
         seen = _seen,
         steps = [
           for (final s in WeekStep.values)
-            if (checks.count(s) > 0 ||
+            if (checks.present.contains(s) ||
                 seen.contains(s.name) ||
                 nextOpened.contains(_fold(s)))
               s,
@@ -204,7 +204,8 @@ extension HubWeekReview on HubViewState {
           ),
           if (open) ...[
             foldNote(step.note),
-            if (count == 0 && groups.every((g) => g.ids.isEmpty))
+            if (!checks.present.contains(step) &&
+                groups.every((g) => g.ids.isEmpty))
               foldNote('見直すものは、なくなりました。', key: Key('$name-empty')),
             for (final group in groups) ...group.parts(),
             Padding(

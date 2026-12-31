@@ -136,6 +136,18 @@ Future<void> openIntake(WidgetTester tester) async {
   await tapShown(tester, find.byKey(const Key('sync-intake')));
 }
 
+/// 「この7日間」の「見直す」を開き、段[step]（`WeekStep`の名前）の中身を出す。
+Future<void> openWeekStep(WidgetTester tester, String step) async {
+  await openPage(tester, 'weekly');
+  await settleRows(tester);
+  final fold = find.byWidgetPredicate(
+    (w) => w is HubFold && w.tapKey == Key('weekly-step-$step'),
+  );
+  expect(fold, findsOneWidget, reason: '「見直す」に、段「$step」がありません');
+  if (tester.widget<HubFold>(fold).open) return;
+  await tapShown(tester, find.byKey(Key('weekly-step-$step')));
+}
+
 /// 1画面に開いた記録（記録の詳細）。
 final recordPage = find.byType(RecordView);
 

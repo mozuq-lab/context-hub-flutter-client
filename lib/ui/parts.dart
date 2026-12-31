@@ -125,23 +125,6 @@ Widget groupCard(List<Widget> rows, {Key? key}) => Card(
   ),
 );
 
-/// 項目（次の一手・未解決など）の行を1枚の面にまとめる。行の間に細い線を引き、行そのものの余白は各行が持つ。
-Widget entryCard(List<Widget> rows, {Key? key}) => Card(
-  key: key,
-  child: Padding(
-    padding: const EdgeInsets.fromLTRB(18, 2, 10, 2),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final (i, row) in rows.indexed) ...[
-          if (i > 0) const Divider(endIndent: 8),
-          row,
-        ],
-      ],
-    ),
-  ),
-);
-
 /// 項目に添える小さな注記（AI自己報告・未検証など）。[problem]は確かめが要る問題で、赤で示す。
 Widget entryNote(BuildContext context, String text, {bool problem = false}) {
   final scheme = Theme.of(context).colorScheme;
@@ -283,15 +266,6 @@ Widget fieldLabel(BuildContext context, String text, {Key? key}) {
 /// 補足の説明の文字（薄い色の小さな文字）。画面やダイアログの説明文をこの1つにそろえる。
 TextStyle? noteStyle(BuildContext context) =>
     Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.6);
-
-/// 文字だけのボタンと同じ行に並べる短い説明の文字。ボタンの文字と大きさをそろえ、色を控えめにする。
-TextStyle? inlineLabelStyle(BuildContext context) {
-  final theme = Theme.of(context);
-  return theme.textTheme.bodyMedium?.copyWith(
-    fontSize: 13.5,
-    color: theme.colorScheme.onSurfaceVariant,
-  );
-}
 
 /// フォームの補足の説明。欄の下や、保存の前に知らせることに使う。
 Widget fieldNote(

@@ -101,8 +101,8 @@ class HubViewState extends State<HubView> {
   /// 日を選ぶ前に、「記録」を送っていたところ。
   double? beforeDay;
 
-  /// 「記録」で開いている、AIに頼む欄。
-  Asking? asking;
+  /// 「記録」で開いている、AIに頼む欄。[cameAsking]は、ほかの画面からその欄を開きに来たとき。
+  Asking? asking, cameAsking;
 
   /// 条件に当てはまったもの（[foundFor]が同じ間は探し直さない）と、語が当たったいまの状態。
   Object? foundFor;
@@ -302,10 +302,6 @@ class HubViewState extends State<HubView> {
 
   /// 「次の一手」の絞り込み。
   NextNarrowing get narrowing => widget.session.narrowing(c.location?.identity);
-
-  /// 週次レビューの「プロジェクト未定」のメモは[unassignedPageSize]件ずつ並べ、「さらに表示」で残りを出す。
-  static const unassignedPageSize = 10;
-  int unassignedShown = unassignedPageSize;
 
   /// 「次の一手」画面の14日の帯で選んでいる日（YYYY-MM-DD）。nullならすべて。
   String? nextDay;
@@ -629,6 +625,10 @@ class HubViewState extends State<HubView> {
     findingBelow = false;
     beforeDay = null;
     asking = at.asking;
+    cameAsking = at.direct ? at.asking : null;
+    if (page == 'recent' && at.visit == null && asking != null) {
+      startAsking(asking!);
+    }
     // 新しく開いた「記録」では、カレンダーも今月（選んだ日があれば、その月）から見せる。
     if (page == 'recent' && at.visit == null) dayMonth = null;
     if (at.finding) startFinding();
@@ -726,7 +726,8 @@ class HubViewState extends State<HubView> {
     'home' when picking => leaveTodayPick,
     'review' when pickingCandidates => leavePicks,
     'review' when confirmInside => closeConfirmGroup,
-    'recent' when asking != null => closeAsking,
+    // ほかの画面から「AIに聞く」などを開いたときは、その画面へ戻る。
+    'recent' when asking != null && asking != cameAsking => closeAsking,
     // ほかの画面から、条件を付けて開いたときは、その画面へ戻る。
     'recent' when find.active && !direct => clearFind,
     _ => null,
@@ -742,7 +743,6 @@ class HubViewState extends State<HubView> {
         WidgetsBinding.instance.addPostFrameCallback((_) => close());
       }
       shown = pageSize;
-      unassignedShown = unassignedPageSize;
       nextPaneOpen = null;
       _drawn = const [];
       // 画面を移るボタンを続けて押した2回目が、替わって出た画面の、同じところにあるボタンに当たらないように。
@@ -869,8 +869,6 @@ class HubViewState extends State<HubView> {
         ),
         const Text('このVaultにプロジェクトがありません。', key: Key('project-missing')),
       ]);
-    } else if (page == 'people') {
-      children.addAll(peopleView());
     } else if (page.startsWith('person:')) {
       final person = repo.people[page.substring(7)];
       if (person == null) {

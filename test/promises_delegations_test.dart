@@ -543,17 +543,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await openPage(tester, 'digest');
-    await tester.tap(find.byKey(const Key('digest-weekly')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('weekly-step-projects')));
-    await tester.pumpAndSettle();
+    // 画面には、いまの項目から数えたものを、日数を添えて並べる。
+    final days = waitingDays('2026-10-01', hubToday());
+    await openWeekStep(tester, 'projects');
     expect(find.byKey(const Key('weekly-delegated-stale')), findsOneWidget);
-    expect(find.textContaining('ほかに1件あります'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('weekly-step-waiting')));
-    await tester.pumpAndSettle();
+    expect(find.textContaining('$days日動きなし'), findsOneWidget);
+    await openWeekStep(tester, 'waiting');
     expect(find.byKey(const Key('weekly-promise-undated')), findsOneWidget);
-    expect(find.textContaining('田中さんに頼まれてから'), findsOneWidget);
+    expect(find.textContaining('頼まれてから$days日'), findsOneWidget);
   });
 
   test('頼まれたこと・AIに任せた項目は「いつかやる」へ移さない', () async {

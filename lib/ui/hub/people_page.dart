@@ -8,7 +8,6 @@ import '../../core/repository.dart';
 import '../../storage/capture_service.dart';
 import '../labels.dart';
 import '../markdown_view.dart';
-import '../parts.dart';
 import '../people_view.dart';
 import '../save_checks.dart';
 import '../undo.dart' show unsavedNotice;
@@ -20,85 +19,6 @@ import 'hub_view.dart';
 
 /// 人ごとの見返しの画面と、人の登録・変更・外す。
 extension HubPeople on HubViewState {
-  /// 人の一覧。最後に出てきた日の新しい順。登録の依頼もここから送る。
-  List<Widget> peopleView() {
-    final people = repo.orderedPeople,
-        waiting = repo.pendingPersonAdds,
-        supported = repo.intakeFeatures.people;
-    return [
-      title(
-        '人',
-        '登録した人の名前が出てくる記録と、関わる次の一手・まだ決めていないことを集めます。名前の一致はAIを使わずに判定します。',
-      ),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: OutlinedButton.icon(
-          key: const Key('person-add'),
-          onPressed:
-              !supported || c.captureWarning != null || c.loading || c.saving
-              ? null
-              : addPerson,
-          icon: const Icon(Icons.person_add_alt, size: 18),
-          label: const Text('人を登録'),
-        ),
-      ),
-      if (!supported)
-        const Padding(
-          key: Key('people-unsupported'),
-          padding: EdgeInsets.only(top: 12),
-          child: NoticeBox(
-            'Mac miniの本体がまだ人ごとの見返しに対応していません。本体を更新すると、人を登録できるようになります。',
-          ),
-        ),
-      const SizedBox(height: 16),
-      if (people.isEmpty && waiting.isEmpty)
-        emptyText(
-          context,
-          'まだ登録した人はいません。よく一緒に仕事をする人や、返事を待っている人を登録すると、その人が出てくる記録をまとめて見返せます。',
-          key: const Key('people-empty'),
-        ),
-      // 1人ずつの枠を並べず、1枚の面に行を並べる（最近のメモなどの一覧とそろえる）。
-      if (people.isNotEmpty || waiting.isNotEmpty)
-        groupCard([
-          for (final person in people)
-            ListTile(
-              key: Key('person-${person.id}'),
-              leading: const Icon(Icons.person_outline),
-              title: Text(person.name),
-              subtitle: Text(
-                [
-                  if (person.aliases.isNotEmpty)
-                    '呼び名: ${person.aliases.join('、')}',
-                  person.page == null
-                      ? '一覧はまだ作られていません（次のAI読み取りで作られます）'
-                      : '最後に出てきた日: ${person.lastSeen == null ? 'まだありません' : displayTime(person.lastSeen).substring(0, 10)} · 記録 ${person.records}件 · 未完了の項目 ${person.openItems}件',
-                  if (repo.promisedItems(person.id).length case final n
-                      when n > 0 && repo.intakeFeatures.promise)
-                    '頼まれていること $n件',
-                  if (repo.agendaFor(person.id).length case final n when n > 0)
-                    '次に話すこと $n件',
-                ].join('\n'),
-                style: const TextStyle(height: 1.6),
-              ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => widget.onNavigate('person:${person.id}'),
-            ),
-          for (final pending in waiting)
-            ListTile(
-              key: Key('pending-person-${pending.personId}'),
-              enabled: false,
-              leading: const Icon(Icons.hourglass_empty),
-              title: Text(pending.name),
-              subtitle: Text(
-                pending.state == 'accepted'
-                    ? 'Mac miniが受け取り済み。人の定義の同期を待っています。'
-                    : '登録を依頼済み（Mac miniでの処理を待っています）',
-              ),
-            ),
-        ]),
-    ];
-  }
-
   /// 1人の画面。本体が作った一覧（SUMMARY.md）を、元の記録へのリンク付きで読む。
   List<Widget> personView(HubPerson person) {
     final page = person.page,

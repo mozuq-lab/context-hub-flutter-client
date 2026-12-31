@@ -1624,19 +1624,19 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('週次レビューのプロジェクト未定でも断れて、下の一覧から戻せる', (tester) async {
-      final (c, access, mini) = await _start(
-        tester,
-        size: const Size(1280, 6000),
-      );
-      await openPage(tester, 'weekly');
-      await press(tester, at('weekly-step-unassigned'));
+    testWidgets('断ったプロジェクト未定の候補は、「次の一手」の下の片付けた行からも戻せる', (tester) async {
+      final (c, access, mini) = await _start(tester);
+      await openPage(tester, 'review');
+      await press(tester, at('confirm-group-candidate'));
+      await settleRows(tester);
       final tag = seedTag(_seeds, 4);
-      await press(tester, at('unassigned-reject-$tag'));
+      await press(tester, at('candidate-drop-$tag'));
       await settleRows(tester);
       expect(access.sent.single.meta['operation'], 'candidate-decline');
       mini.take();
       await _reload(tester, c);
+      await openPage(tester, 'next');
+      await showInNext(tester, at('unassigned-closed'));
       await press(tester, at('unassigned-closed'));
       await press(tester, at('unassigned-reopen-$tag'));
       await settleRows(tester);

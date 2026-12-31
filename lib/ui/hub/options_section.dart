@@ -6,7 +6,6 @@ import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../dialogs/options_dialog.dart';
 import '../undo.dart';
-import '../parts.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_action_list.dart';
@@ -59,44 +58,6 @@ extension HubItemOptions on HubViewState {
   ({int days, bool undecided}) optionsAge(NowItemRef item, String today) {
     final days = waitingDays(item.optionsSince!, today);
     return (days: days, undecided: days >= optionsUndecidedDays);
-  }
-
-  /// 行の下に添える、選択肢の名前の並び（NOWの本文には個数だけを書くため、ここで示す）。依頼が反映待ちならそのことを示す。
-  Widget optionsLine(NowItemRef item) {
-    final tag = item.key.substring(0, 12);
-    if (repo.optionsRequestIdFor(item.key) != null) {
-      return Padding(
-        key: Key('options-pending-$tag'),
-        padding: const EdgeInsets.only(top: 2),
-        child: Text('選択肢を依頼済み（反映待ち）', style: noteStyle(context)),
-      );
-    }
-    if (!item.choosing || item.optionsSince == null) {
-      return const SizedBox.shrink();
-    }
-    final style = Theme.of(context).textTheme.bodySmall,
-        age = optionsAge(item, hubToday());
-    return Padding(
-      key: Key('options-label-$tag'),
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.alt_route, size: 14, color: style?.color),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(
-              '選択肢: ${item.options.map((o) => o.label).join('・')}（${item.optionsSince}から${age.days}日${age.undecided ? '・決めかねている' : ''}）',
-              style: style?.copyWith(
-                color: age.undecided
-                    ? Theme.of(context).colorScheme.error
-                    : null,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 
   /// 項目の詳細の選択肢の欄に並べる、選択肢ごとの良い点・気になる点と「これにする」。

@@ -23,7 +23,8 @@ extension HubProjectClosed on HubViewState {
   /// はじめに並べる件数。
   static const _shown = 10;
 
-  /// 終わったこと1件の行。文と短い説明、右に1つの操作。[waiting]は、反映を待っている依頼があるときに、操作の代わりに出す様子。
+  /// 終わったこと1件の行。文と短い説明、右に1つの操作。[waiting]は、反映を待っている依頼があるときに、操作の代わりに出す様子。[below]は、説明の
+  /// 下に続けるもの。
   Widget closedLine({
     required Key key,
     required bool first,
@@ -33,6 +34,7 @@ extension HubProjectClosed on HubViewState {
     required String label,
     required Key tapKey,
     required VoidCallback? onPressed,
+    Widget? below,
   }) {
     final look = HubLook.of(context);
     return Padding(
@@ -66,6 +68,7 @@ extension HubProjectClosed on HubViewState {
             children: [
               PhraseText(text, style: look.bodyStyle),
               if (note.isNotEmpty) PhraseText(note, style: look.noteStyle),
+              ?below,
             ],
           ),
         ),

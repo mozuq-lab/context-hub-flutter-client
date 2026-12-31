@@ -212,10 +212,4 @@ extension HubGoalSection on HubViewState {
       style: HubLook.of(context).noteStyle,
     );
   }
-
-  /// 週次レビューの「見直す目標」: 期間が終わった目標、結んだプロジェクトがすべて完了した目標、結んだプロジェクトがどれも動いていない目標（本体の週次レビューと同じ）。
-  List<GoalSummary> get weeklyGoals => [
-    for (final s in repo.goalSummariesAt(DateTime.now()))
-      if (s.ended || s.allDone || s.quiet) s,
-  ];
 }

@@ -226,6 +226,9 @@ void main() {
     expect(find.byKey(const Key('project-stale')), findsOneWidget);
     await openPage(tester, 'digest');
     expect(topTitle(tester), 'この7日間');
+    // 本体がまとめた文章は、畳んである。
+    expect(find.byKey(const Key('digest-body')), findsNothing);
+    await tapShown(tester, find.byKey(const Key('week-digest')));
     expect(find.byKey(const Key('digest-body')), findsOneWidget);
     expect(find.textContaining('動きのあったプロジェクト'), findsWidgets);
     await tester.tap(find.byKey(const Key('project-context-hub')).first);

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 
 import '../look/focus_block.dart';
 import '../look/look.dart';
@@ -201,6 +202,11 @@ extension HubColumns on HubViewState {
             )
           : ListView(
               key: key,
+              // 決まったところを見せに来たときは、遠くにあっても送れるように、下のほうまで組み立てる（近くしか組み立てないと、そこまで送る
+              // [KeepInView]がまだない）。
+              scrollCacheExtent: nextReveal == null || widget.page == 'recent'
+                  ? null
+                  : const ScrollCacheExtent.pixels(20000),
               padding: EdgeInsets.only(
                 top: head == null ? base.top : 0,
                 bottom: end,

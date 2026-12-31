@@ -40,13 +40,22 @@ extension HubRecordAsk on HubViewState {
       draft.question.text = from.words.trim();
       draft.project = from.project;
     }
+    // ほかの画面（「この7日間」など）の右の欄から押したときは、「記録」を開いて書く。「戻る」で、元の画面へ戻る。
+    if (widget.page != 'recent') {
+      widget.shell.open('recent', HubPlace(asking: what, direct: true));
+      return;
+    }
     refresh(() => asking = what);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || asking != what || !onTop) return;
-      final field = nextLine(_field);
-      if (focusable(field)) stopAt(field);
-    });
+    startAsking(what);
   }
+
+  /// 開いた欄に止まって、すぐ書けるようにする。
+  void startAsking(Asking what) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || asking != what || !onTop) return;
+        final field = nextLine(_field);
+        if (focusable(field)) stopAt(field);
+      });
 
   /// AIに頼む欄を閉じる。書いた文は残り、もう一度開くと続きから書ける。
   void closeAsking() {

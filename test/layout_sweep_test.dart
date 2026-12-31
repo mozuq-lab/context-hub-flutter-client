@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/core/confirm_list.dart';
 import 'package:context_hub_client/core/guide.dart';
-import 'package:context_hub_client/core/models.dart' show weeklyStepLabels;
+import 'package:context_hub_client/core/models.dart' show weekStepNames;
 import 'package:context_hub_client/ui/page_titles.dart';
 
 import 'confirm_vault.dart';
@@ -52,7 +52,7 @@ void main() {
           ).allMatches(file.readAsStringSync()))
             m[1]!,
     };
-    expect(used, containsAll(['home', 'next', 'weekly', 'settings']));
+    expect(used, containsAll(['home', 'next', 'digest', 'settings']));
     // 主な画面の中のところに付けた別名（「検索」など）は、その画面の名前で見る。
     Set<String> pages(Iterable<String> names) => {
       for (final name in names) hubPlaceOf(name).$1,
@@ -75,21 +75,19 @@ void main() {
         final repo = sweep.c.repository!;
         for (final MapEntry(key: page, value: title) in hubPageTitles.entries) {
           await sweep.page(page, title);
-          if (page != 'weekly') continue;
-          // 週次レビューは、最後の段まで進める。
-          final next = find.byKey(const Key('weekly-next'));
-          for (
-            var step = 2;
-            await sweep.press(next, '$title（$stepつ目の段）');
-            step++
-          ) {}
-          final last = find.byWidgetPredicate(
-            (w) =>
-                w.key == Key('weekly-step-${weeklyStepLabels.keys.last}') &&
-                w is ChoiceChip &&
-                w.selected,
-          );
-          expect(await sweep.shows(last), isTrue, reason: '最後の段まで進めていません');
+          if (page != 'digest') continue;
+          // 「この7日間」は、「見直す」の段と、畳んである文章・グラフもすべて開く。
+          final opened = [
+            for (final name in [
+              for (final step in weekStepNames) 'weekly-step-$step',
+              'week-digest',
+              'flow-all-table',
+            ])
+              if (await sweep.press(find.byKey(Key(name)), '$title（$name）'))
+                name,
+          ];
+          expect(opened, containsAll(['weekly-step-inbox', 'week-digest']));
+          expect(opened, hasLength(greaterThan(5)), reason: '$opened');
         }
         for (final id in repo.projects.keys) {
           await sweep.page('project:$id', hubDetailPageTitles['project:']!);

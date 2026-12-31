@@ -1,30 +1,23 @@
 import 'package:flutter/material.dart';
 
-import '../../app/controller.dart';
 import '../../core/models.dart';
-import '../../core/parser.dart' show clip, plainInline;
+import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
-import '../labels.dart';
 import '../look/buttons.dart';
-import '../markdown_view.dart';
 import '../parts.dart';
-import 'candidate_drops.dart';
 import 'hub_common.dart';
 import 'agenda_section.dart';
-import 'decisions_section.dart';
 import 'options_section.dart';
 import 'promise_delegation_section.dart';
 import 'question_section.dart';
 import 'milestone_section.dart';
 import 'hub_view.dart';
 import 'item_action_list.dart';
-import 'fold_section.dart';
 import 'item_actions.dart';
 import 'item_notes_section.dart';
 import 'item_detail_page.dart';
 import 'progress_section.dart';
 import 'today_page.dart';
-import 'wait_reply_section.dart';
 
 /// プロジェクトの項目に出せる操作（true）と、反映を待っている依頼（〜Pending）。[HubItemRows._itemOps]が求める。
 typedef _ItemOps = ({
@@ -51,7 +44,7 @@ typedef _ItemOps = ({
   bool calendar,
 });
 
-/// 次の一手・まだ決めていないことの行と、行ごとの操作のボタン・メニュー（プロジェクトの画面・週次レビュー・人の画面で共通）。
+/// 次の一手・まだ決めていないことの、くわしく見る画面に並べる操作のボタン・メニュー。
 extension HubItemRows on HubViewState {
   /// 項目の下に添える、先に済ませることの説明（先の項目と今の状態）。
   Widget afterNote(NowItemRef item) {
@@ -87,25 +80,6 @@ extension HubItemRows on HubViewState {
       ),
     );
   }
-
-  /// 反映待ちの行動の1行。
-  Widget pendingActionRow(PendingAction action) => Padding(
-    key: Key('pending-action-${action.requestId}'),
-    padding: const EdgeInsets.symmetric(vertical: 12),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(plainInline(action.text), style: const TextStyle(fontSize: 15)),
-        Text(
-          [
-            '反映待ち（${intakeStateLabel(action.state)}）',
-            if (action.scheduleLabel.isNotEmpty) action.scheduleLabel,
-          ].join('・'),
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      ],
-    ),
-  );
 
   /// AIが「片付いたかも」と示した根拠。完了にするかは本人が決める。
   Widget hintBox(HubProject project, NowItemRef item, NowItemHint hint) {
@@ -443,176 +417,4 @@ extension HubItemRows on HubViewState {
       ),
     ];
   }
-
-  /// 「提案」の行の操作。本体が候補を断ることに対応していれば「やらない」も出し、送った後は反映を待つ印に替える。
-  List<Widget> _proposalButtons(
-    HubProject project,
-    String section,
-    NowEntry entry,
-  ) {
-    final from = actionSourceOf(project, section, entry),
-        key = section == 'proposals' ? repo.proposalKey(project, entry) : null;
-    if (key != null && repo.itemRequestIdFor(key) != null ||
-        key == null &&
-            from != null &&
-            repo.alreadyDeclined(
-              project.id,
-              inputId: from.inputId,
-              text: from.text,
-            )) {
-      return [
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Text('「やらない」にしました（反映待ち）', style: noteStyle(context)),
-        ),
-      ];
-    }
-    return [
-      if (from != null)
-        TextButton.icon(
-          key: Key(
-            'take-action-${digest('${from.inputId}\n${from.text}').substring(0, 12)}',
-          ),
-          onPressed: busy || c.composing
-              ? null
-              : () => addAction(project: project, from: from),
-          icon: const Icon(Icons.person_add_alt, size: 15),
-          label: const Text('やることにする'),
-        ),
-      if (key != null)
-        TextButton.icon(
-          key: Key('drop-candidate-${key.substring(0, 12)}'),
-          onPressed: busy
-              ? null
-              : () => dropListed(
-                  (scope: project.id, key: key),
-                  plainInline(from?.text ?? HubRepository.proposalText(entry)),
-                ),
-          icon: const Icon(Icons.close, size: 15),
-          label: const Text('やらない'),
-        ),
-    ];
-  }
-
-  /// NOWの1行。プロジェクト画面と「次の一手」画面で共通に使う。
-  Widget nowEntry(
-    HubProject project,
-    String section,
-    NowEntry entry,
-    Set<String> added, {
-    double top = 12,
-  }) => Padding(
-    padding: EdgeInsets.only(top: top, bottom: 6),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (added.contains(SeenItem.of(section, entry)?.id))
-          Text(
-            'NEW',
-            key: const Key('new-entry'),
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.bold,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-          ),
-        SafeMarkdown(
-          text: entry.text,
-          sourcePath: repo.records[project.nowRecordId]?.path ?? '',
-          controller: c,
-          onRecord: open,
-        ),
-        for (final warning in entry.warnings)
-          entryNote(
-            context,
-            warning,
-            problem: !softEntryNotes.contains(warning),
-          ),
-        // 連絡待ちの相手と頼んでからの日数（NOWの本文には相手を書かないため、ここで示す）。
-        if (project.itemOf(entry) case final item? when item.waiting)
-          Text(
-            waitingLabel(item, hubToday()),
-            key: Key('waiting-label-${item.key.substring(0, 12)}'),
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        // 取りかかり中の日数とひとこと（NOWの本文には始めた日だけを書くため、ここで示す）。
-        if (project.itemOf(entry) case final item? when item.progressing)
-          progressLine(item),
-        // 作業したAIが作業要約で進めたと名指しした日（NOWの本文には書かないため、ここで示す）。
-        if (project.itemOf(entry) case final item? when item.worked != null)
-          workedLine(item),
-        // 本人が書いた項目についてのメモの件数（中身は項目の詳細に出す）。
-        if (project.itemOf(entry) case final item? when item.notes != null)
-          itemNotesLine(item),
-        // 次に話す相手（NOWの本文には相手を書かないため、ここで示す）。
-        if (project.itemOf(entry) case final item? when !item.resolved)
-          agendaLine(item),
-        // 頼まれたことの相手とAIに任せた相手・ひとこと（NOWの本文には日付だけを書くため、ここで示す）。
-        if (project.itemOf(entry) case final item? when !item.resolved) ...[
-          promiseLine(item),
-          delegationLine(item),
-          questionLine(project.id, item, merged: project.merged),
-          // 並べた選択肢の名前（NOWの本文には個数だけを書くため、ここで示す）。
-          optionsLine(item),
-        ],
-        // 入れた節目（NOWの本文には書かないため、ここで示す）。
-        if (project.itemOf(entry) case final item? when !item.resolved)
-          milestoneLine(project, item),
-        // 先に済ませること（NOWの本文には件数だけを書くため、先の項目と状態をここで示す）。
-        if (project.itemOf(entry) case final item?
-            when item.after != null && !item.resolved)
-          afterNote(item),
-        const SizedBox(height: 4),
-        if (entry.itemKey case final key?)
-          if (project.nowItems.where((i) => i.key == key).firstOrNull
-              case final item?)
-            for (final hint in item.hints) hintBox(project, item, hint),
-        // ほぼ同じ行として本体がこの行へまとめた行（提案の行は、根拠の入力IDと本文で探す）。
-        if (entry.itemKey case final key?)
-          foldLine(project.id, repo.foldsInto(project.id, key))
-        else if (section == 'proposals')
-          if (repo.proposalSource(entry) case final from?)
-            foldLine(
-              project.id,
-              repo.foldsIntoProposal(project.id, from.inputId, from.text),
-            ),
-        // 前に決めた問いと似ている未解決（本体がモデルなしで見つけたもの。NOWの本文には書かないため、ここで示す）。
-        if (project.itemOf(entry) case final item?)
-          decisionRepeatBox(project, item),
-        // 連絡待ちの「返事が来たかも」（本体がモデルなしで拾った候補。NOWの本文には書かないため、ここで示す）。
-        if (project.itemOf(entry) case final item? when item.waiting)
-          waitReplyBox(project, item),
-        rowActions(
-          context,
-          Wrap(
-            spacing: 2,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (entry.itemKey case final key?)
-                if (project.nowItems.where((i) => i.key == key).firstOrNull
-                    case final item?)
-                  ...itemButtons(project, section, entry, item)
-                else if (repo.itemRequestIdFor(key) != null)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    child: Text('報告済み（反映待ち）', style: noteStyle(context)),
-                  ),
-              // 「提案」の行は、「やることにする」が主な操作なので、そのまま出す。
-              if (entry.itemKey == null &&
-                  !project.merged &&
-                  repo.intakeFeatures.actions)
-                ..._proposalButtons(project, section, entry),
-              for (final id in entry.references)
-                sourceLink(
-                  context,
-                  key: const Key('source-record'),
-                  onPressed: () => open(id),
-                  label: repo.records[id]?.title ?? '出典を確認',
-                ),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
 }

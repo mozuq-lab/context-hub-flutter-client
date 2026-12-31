@@ -53,39 +53,6 @@ extension HubAgenda on HubViewState {
   String agendaName(String personId) =>
       repo.people[personId]?.name ?? '登録を外した人（$personId）';
 
-  /// 行の下に添える、次に話す相手（押すとその人の画面を開く）。依頼が反映待ちならそのことを示す。
-  Widget agendaLine(NowItemRef item) {
-    final tag = item.key.substring(0, 12), person = item.agendaPerson;
-    if (repo.agendaRequestIdFor(item.key) != null) {
-      return Padding(
-        key: Key('agenda-pending-$tag'),
-        padding: const EdgeInsets.only(top: 2),
-        child: Text('次に話すことを依頼済み（反映待ち）', style: noteStyle(context)),
-      );
-    }
-    if (person == null) return const SizedBox.shrink();
-    final style = Theme.of(context).textTheme.bodySmall;
-    return InkWell(
-      key: Key('agenda-label-$tag'),
-      onTap: repo.people.containsKey(person)
-          ? () => widget.onNavigate('person:$person')
-          : null,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.forum_outlined, size: 14, color: style?.color),
-            const SizedBox(width: 4),
-            Flexible(
-              child: Text('次に話すこと: ${agendaName(person)}', style: style),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   /// 話す相手を選んで依頼する。今の相手は選べない（変えるときは別の人を選ぶ）。
   Future<void> agendaItem(String scope, NowItemRef item) async {
     final people = repo.orderedPeople;
