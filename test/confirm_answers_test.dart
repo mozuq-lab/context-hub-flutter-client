@@ -54,6 +54,29 @@ void main() {
     }
   });
 
+  testWidgets('取り消しが間に合わず、先に受け取られていた答えは、取り消したことにせず、並べたままにする', (t) async {
+    final (c, access) = await startConfirm(t);
+    await openCard(t, 'Claude Codeからの質問');
+    await t.enterText(at('confirm-words'), '題は手書きにする');
+    await t.pumpAndSettle();
+    await answer(t, 'send');
+    final id = access.requests.keys.single;
+    access.noReply = true;
+    await press(t, at('answer-cancel-$id'));
+    await settleCard(t);
+    expect(find.text('取り消し中'), findsOneWidget);
+    // 頼んでいる間に、Mac miniが受け取っていた。
+    access
+      ..noReply = false
+      ..unsure = false
+      ..accept(id);
+    await c.reload();
+    await settleCard(t);
+    expect(find.text('取り消し中'), findsNothing);
+    expect(said('「題は手書きにする」と答えた'), findsOneWidget);
+    expect(at('answer-cancel-$id'), findsNothing);
+  });
+
   testWidgets('自分の言葉の答えを取り消すと、確かめずに消して、書いた文を欄に戻す', (t) async {
     final (_, access) = await startConfirm(t);
     await openCard(t, 'Claude Codeからの質問');
@@ -324,13 +347,38 @@ void main() {
     expect(find.text('今回の答え 1件も、ここにあります'), findsOneWidget);
   });
 
+  testWidgets('ほかの画面で操作した案内が出たまま「確認」を開いても、「あとで」を押せる', (t) async {
+    final (_, access) = await startConfirm(t, size: phone);
+    // まとめて見るものから候補を外して、カードへ戻る（下のタブで開き直す）。
+    await press(t, at('confirm-list-open'));
+    await settleRows(t);
+    await press(t, at('confirm-group-candidate'));
+    await settleRows(t);
+    await press(
+      t,
+      find
+          .byWidgetPredicate((w) => '${w.key}'.contains('candidate-drop-'))
+          .first,
+    );
+    await settleRows(t);
+    expect(access.requests, hasLength(1));
+    await openPage(t, 'home');
+    await openPage(t, 'review');
+    expect(find.byType(SnackBar), findsOneWidget);
+    expect(at('confirm-card'), findsOneWidget);
+    expect(at('confirm-later').hitTestable(), findsOneWidget);
+  });
+
   testWidgets('「やることの候補」の答えも「今回の答え」に残り、そこから取り消せる', (t) async {
     final (_, access) = await startConfirm(t);
     await press(t, at('confirm-group-candidate'));
     await settleRows(t);
+    // 項目になっている行（「提案」の行は、行の名前に項目キーを使わない）。
     final rows = [
       for (final s in ConfirmSeed.values)
-        if (at('candidate-drop-${tagOf(s)}').evaluate().isNotEmpty) tagOf(s),
+        if (at('candidate-drop-${tagOf(s)}').evaluate().isNotEmpty &&
+            at('next-row-${tagOf(s)}').evaluate().isNotEmpty)
+          tagOf(s),
     ];
     expect(rows.length, greaterThan(1));
     await press(t, at('candidate-drop-${rows[0]}'));

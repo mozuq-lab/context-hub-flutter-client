@@ -201,6 +201,13 @@ final Map<String, Object? Function(Map<String, dynamic>)> ruleFunctions = {
     };
   },
   'question-answer': (i) => parseQuestionAnswer(i['text']),
+  'decided-text': (i) => validDecidedText(i['text']),
+  'decided-label': (i) {
+    final d = i['decided'] as Map<String, dynamic>;
+    return decisionLabel(d['text'], d['reason'], [
+      for (final label in d['passed'] as List? ?? const []) label as String,
+    ]);
+  },
   'decision-check-date': (i) =>
       decisionCheckDateAllowed(i['date'], i['today'], 731),
   'record-link-parse': (i) => [

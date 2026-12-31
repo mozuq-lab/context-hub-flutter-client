@@ -27,6 +27,9 @@ import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show projectId;
 
 const _resolution = 'RES-01KAXQZ0000000000000000001';
+
+/// 見本の一覧より後にできた記録のID（2099年1月2日）。
+const _later = 'RES-03PFDDVKWR0000000000000001';
 const _itemsPath = '90_system/now-items/$projectId.json';
 final _next = nextKey.substring(0, 12), _open = openKey.substring(0, 12);
 
@@ -44,8 +47,8 @@ class _InputAccess extends MemoryUIAccess {
   /// 取り消しの返事が切れる依頼（消えているが、確かめられない）。
   String? loses;
 
-  /// Mac miniが受付を始めている依頼。
-  final startedIds = <String>{};
+  /// Mac miniが受付を始めている依頼と、ファイルが保存したときから変わっている依頼。
+  final startedIds = <String>{}, changedIds = <String>{};
 
   @override
   Future<String> withdrawRequest(
@@ -54,6 +57,7 @@ class _InputAccess extends MemoryUIAccess {
     String expectedSha256,
   ) async {
     if (startedIds.contains(id)) return 'started';
+    if (changedIds.contains(id)) return 'changed';
     final result = await super.withdrawRequest(l, id, expectedSha256);
     return id == loses ? throw StateError('途中で切れました。') : result;
   }
@@ -75,7 +79,12 @@ class _InputAccess extends MemoryUIAccess {
   Map<String, dynamic> get lastMeta => parseMarkdown(requests.values.last).meta;
 
   /// Mac miniが[id]の報告を受け取った。[reflected]なら、項目一覧も作り直されている。
-  void acceptResolution(String id, {required bool reflected}) {
+  /// [record]は、報告の記録のID。
+  void acceptResolution(
+    String id, {
+    required bool reflected,
+    String record = _resolution,
+  }) {
     const at = '2099-01-02T03:00:00Z';
     final raw = requests[id]!, m = parseMarkdown(raw).meta;
     files = {
@@ -92,28 +101,28 @@ class _InputAccess extends MemoryUIAccess {
           'projectId': m['project_id'],
           'itemKey': m['item_key'],
           'action': m['action'],
-          'resolutionId': _resolution,
+          'resolutionId': record,
           'deduped': false,
         },
       }),
-      '90_system/item-resolutions/$_resolution.json': jsonEncode({
+      '90_system/item-resolutions/$record.json': jsonEncode({
         'schema_version': 1,
-        'id': _resolution,
+        'id': record,
         'project_id': m['project_id'],
         'item_key': m['item_key'],
         'action': m['action'],
         'created_at': at,
       }),
     };
-    if (reflected) reflect(m['item_key'] as String);
+    if (reflected) reflect(m['item_key'] as String, record: record);
   }
 
-  void reflect(String key) {
+  void reflect(String key, {String record = _resolution}) {
     final items = jsonDecode(files[_itemsPath]!) as Map<String, dynamic>;
     items['generated_at'] = '2099-01-02T03:00:05Z';
     for (final i in items['items'] as List) {
       if ((i as Map)['key'] == key) {
-        i['resolution'] = {'id': _resolution, 'at': '2099-01-02T03:00:00Z'};
+        i['resolution'] = {'id': record, 'at': '2099-01-02T03:00:00Z'};
       }
     }
     files = {...files, _itemsPath: jsonEncode(items)};
@@ -156,7 +165,6 @@ void main() {
       settledNotice(next, 'exclude', reason: 'wrong-project'),
       '「会場に電話する」を外しました。反映されると、AIがメモの行き先を見直します。',
     );
-    expect(settledNotice(next, 'reopen'), contains('元の欄に戻すよう依頼しました。'));
   });
 
   late _InputAccess access;
@@ -186,6 +194,27 @@ void main() {
   }
 
   final undo = find.widgetWithText(SnackBarAction, '取り消す');
+
+  test('案内に入れる名前は、全部がかぎかっこに入っているときだけ、重ねない', () {
+    const long = 'とても長いやることの文をここに書いておいて、四十文字より後ろのほうを案内では切って見せる';
+    for (final (text, said) in [
+      ('封筒を買う', '「封筒を買う」'),
+      ('「封筒を買う」', '「封筒を買う」'),
+      ('「封筒を買う」など', '「封筒を買う」など'),
+      // かぎかっこで始まっていても、途中で閉じる文。
+      ('「秋の会」の案内を刷る', '「「秋の会」の案内を刷る」'),
+      ('「秋の会」と「春の会」', '「「秋の会」と「春の会」」'),
+      ('「「秋の会」の案内を刷る」など', '「「秋の会」の案内を刷る」など'),
+      ('案内は「秋の会」', '「案内は「秋の会」」'),
+      ('「', '「「」'),
+      ('', '「」'),
+      // 長い文を切っても、閉じるかぎかっこと「など」は残す。
+      (long, '「${clip(long, 40)}」'),
+      ('「$long」など', '「${clip(long, 40)}」など'),
+    ]) {
+      expect(quoted(text), said, reason: text);
+    }
+  });
 
   testWidgets('次の一手は1回で完了し、受け付け前なら取り消せて、もう一度の完了は新しい依頼になる', (tester) async {
     await start(tester);
@@ -296,8 +325,30 @@ void main() {
     expect(access.lastMeta['action'], 'reopen');
     // 案内するのは1回だけ。
     await c.reload();
-    expect(c.takeReopenOffer(), isNull);
+    expect(c.takeReversalOffer(), isNull);
     expect(tester.takeException(), isNull);
+  });
+
+  test('取り消しが間に合わなかった完了は、受け取りの知らせが一覧より先に届いたら、反映を待ってから戻せる', () async {
+    final access = _InputAccess(),
+        c = HubController(access, sampleLoader: () async => access.files);
+    addTearDown(c.dispose);
+    await c.useSample();
+    final id = (await c.requestItemResolution(
+      projectId,
+      nextKey,
+      'resolve',
+    )).requestId;
+    access.acceptResolution(id, reflected: false, record: _later);
+    access.requests.remove(id);
+    ReversalState? state() => c.repository!.reversalOf(id)?.state;
+    await c.reload();
+    expect(state(), ReversalState.waiting);
+    access.reflect(nextKey, record: _later);
+    await c.reload();
+    expect(state(), ReversalState.ready);
+    await c.requestItemResolution(projectId, nextKey, 'reopen');
+    expect(state(), ReversalState.sent);
   });
 
   testWidgets('受け取られた後に、もう元の欄に戻っていたら、そう伝える', (tester) async {
@@ -310,9 +361,9 @@ void main() {
     items['generated_at'] = '2099-01-03T00:00:00Z';
     access.files = {...access.files, _itemsPath: jsonEncode(items)};
     await tap(tester, undo);
-    expect(find.text('この項目は、もう元の欄に戻っています。'), findsOneWidget);
+    expect(find.textContaining('は、もう元に戻っています。'), findsOneWidget);
     expect(access.requests.keys, [id]);
-    expect(c.takeReopenOffer(), isNull);
+    expect(c.takeReversalOffer(), isNull);
   });
 
   testWidgets('印の依頼が受け取られていたら、取り消せないことと直し方を伝える', (tester) async {
@@ -593,13 +644,38 @@ void main() {
       c,
       report,
       '保存しました。',
-      reported: reportedItem(projectId, item),
+      reported: item.shown,
       also: [other],
     );
     await tester.pumpAndSettle();
     await tap(tester, undo);
     expect(access.requests.keys, [other.requestId]);
     expect(find.textContaining('は元の欄に戻りましたが、一緒に送った依頼が残っています'), findsOneWidget);
+  });
+
+  testWidgets('受け取られていた依頼と、ほかの理由で取り消せなかった依頼が混ざったら、ほかの理由を先に知らせる', (
+    tester,
+  ) async {
+    await start(tester);
+    final context = tester.element(find.byKey(Key('resolve-$_next')));
+    final item = c.repository!.projects[projectId]!.nowItems.first;
+    final report = await c.requestItemResolution(
+      projectId,
+      item.key,
+      'resolve',
+    );
+    final other = await c.requestItemEffort(projectId, openKey, 'quick');
+    access
+      ..startedIds.add(report.requestId)
+      ..changedIds.add(other.requestId);
+    if (!context.mounted) return;
+    requestNotice(context, c, report, '保存しました。', also: [other]);
+    await tester.pumpAndSettle();
+    await tap(tester, undo);
+    expect(access.requests, hasLength(2));
+    expect(c.hasReversalOffer, isFalse);
+    expect(find.textContaining('反映を待っています'), findsNothing);
+    expect(find.textContaining('変わっている'), findsOneWidget);
   });
 
   testWidgets('まとめて送った依頼の一部しか取り消せなくても・確かめられなくても、書いた文を戻す', (tester) async {
@@ -657,7 +733,7 @@ void main() {
     access.startedIds.addAll(access.requests.keys);
     await tap(tester, undo);
     expect(find.textContaining('反映を待っています'), findsOneWidget);
-    expect(c.hasReopenOffer, isTrue);
+    expect(c.hasReversalOffer, isTrue);
   });
 
   testWidgets('受け取られた報告が、一覧に反映されないまま断られていたら、待つのをやめる', (tester) async {
@@ -666,7 +742,7 @@ void main() {
     final id = access.requests.keys.single, raw = access.requests[id]!;
     access.startedIds.add(id);
     await tap(tester, undo);
-    expect(c.hasReopenOffer, isTrue);
+    expect(c.hasReversalOffer, isTrue);
     access.files = {
       ...access.files,
       '90_system/intake-errors/${digest('Input/$id.md')}.json': jsonEncode({
@@ -683,7 +759,7 @@ void main() {
     // 出ている案内が閉じてから確かめ、戻すものがないので何も出さない。
     await tester.pump(const Duration(seconds: 13));
     await tester.pumpAndSettle();
-    expect(c.hasReopenOffer, isFalse);
+    expect(c.hasReversalOffer, isFalse);
     expect(find.widgetWithText(SnackBarAction, '元に戻す'), findsNothing);
   });
 }

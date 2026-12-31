@@ -457,6 +457,8 @@ extension HubRepositoryNowItems on HubRepository {
         project.nowItems.addAll(items);
         project.nowItemsGeneratedAt = timestamp(j['generated_at']);
         project.folds.addAll(_readFolds(path, j['folds']));
+        project.proposals.addAll(ListedProposal.parseAll(j['proposals']));
+        project.declined.addAll(DeclinedCandidate.parseAll(j['declined']));
         try {
           // 書いていないとき・対応前の本体では欄がない。
           if (JsonRecord(j).optRecord('current') case final current?) {
@@ -480,9 +482,12 @@ extension HubRepositoryNowItems on HubRepository {
           }
         }
         _joinTwinRows(project, j['items'] as List);
+        _joinEditedRows(project);
       } catch (_) {
         project.nowItems.clear();
         project.folds.clear();
+        project.proposals.clear();
+        project.declined.clear();
         _problem(path);
       }
     }
@@ -490,6 +495,115 @@ extension HubRepositoryNowItems on HubRepository {
 
   /// 本体が「未解決」の欄の行の頭に付ける区分の語のうち、決めることではない読み取りに付くもの。
   static const _readingLabels = ['未確認: ', '過去の報告との差異（矛盾・時点差は未確認）: '];
+
+  /// 本体が「次の一手」「未解決」の欄の行の頭に付ける区分の語（付かない行もある）。
+  static const _rowLabels = [
+    ..._readingLabels,
+    '未解決: ',
+    '提案・判断待ち: ',
+    actionLabel,
+    questionLabel,
+    '',
+  ];
+
+  /// 「次の一手」「未解決」の行の、文（頭に区分の語が付くことがある）と、もとのメモ。
+  static final _sourcedRow = RegExp(
+    r'^(.+?) \[(IN-[0-9A-HJKMNP-TV-Z]{26})\]\(',
+  );
+
+  /// 自分で足したやること・決めることの行[raw]の、もとの入力ID。ほかの行ではnull。
+  static String? _ownRowInput(String raw) =>
+      switch (_sourcedRow.firstMatch(raw)) {
+        final row?
+            when row[1]!.startsWith(actionLabel) ||
+                row[1]!.startsWith(questionLabel) =>
+          row[2],
+        _ => null,
+      };
+
+  /// 項目一覧が、NOWと同じ回か、それより後に作られたか（NOWを手で直したプロジェクトでは、本体は項目一覧だけを書き直す）。
+  static bool _listedAfterNow(HubProject project) =>
+      switch ((project.nowItemsGeneratedAt, project.generatedAt)) {
+        (final listed?, final now?) => !listed.isBefore(now),
+        (final listed, _) => listed != null,
+      };
+
+  /// 文を直した、自分で足したやること・決めることの行を、入力IDで項目に結び付けて、項目一覧の文で出す。
+  ///
+  /// NOWに直す前の文が残っている間（NOWを手で直したプロジェクトと、項目一覧が先に届いたとき）も、操作できるようにする。
+  static void _joinEditedRows(HubProject project) {
+    if (!_listedAfterNow(project)) return;
+    for (final section in const ['next', 'open']) {
+      final rows = project.sections[section]!,
+          joined = {for (final e in rows) ?e.itemKey};
+      for (final entry in rows) {
+        if (entry.itemKey != null) continue;
+        final input = _ownRowInput(entry.raw),
+            item = project.nowItems
+                .where(
+                  (i) =>
+                      i.action &&
+                      !i.resolved &&
+                      i.section == section &&
+                      i.inputId == input,
+                )
+                .firstOrNull;
+        if (item != null && joined.add(item.key)) {
+          entry
+            ..itemKey = item.key
+            ..text = item.display;
+        }
+      }
+    }
+  }
+
+  /// 項目一覧では、もう「やらない」にした・片付けた・やることにした・移したことになっているのに、NOWに残っている行を外す。
+  /// [taken]は、やることにした行（根拠の入力IDと本文の組）、[moved]は、移した行動の入力ID。
+  ///
+  /// 項目一覧が先に届いたときのほか、NOWを手で直したプロジェクトでは、本体が項目一覧だけを書き直すので、残ったままになる。
+  /// 項目に結び付かないので、出しても何も操作できない。
+  void _hideSettledRows(Set<String> taken, Set<String> moved) {
+    String shown(String inputId, String text) => '$inputId\n${_nowText(text)}';
+    final gone = {
+      for (final ref in taken)
+        if (ref.indexOf('\n') case final at)
+          shown(ref.substring(0, at), ref.substring(at + 1)),
+    };
+    for (final project in projects.values) {
+      if (project.nowItemsGeneratedAt == null) continue;
+      for (final section in const ['next', 'open']) {
+        final settled = {
+          ...gone,
+          // 断った候補と同じメモの同じ文は、本体が「提案」にも「未解決」にも載せない。
+          if (section == 'open')
+            for (final d in project.declined) shown(d.inputId, d.text),
+          for (final i in project.nowItems)
+            if (i.resolved && i.section == section) shown(i.inputId, i.text),
+        },
+            // 自分で足したものは、文を直した後に片付けていても、入力IDで分かる。
+            own = {
+          ...moved,
+          if (_listedAfterNow(project))
+            for (final i in project.nowItems)
+              if (i.resolved && i.action && i.section == section) i.inputId,
+        };
+        if (settled.isEmpty && own.isEmpty) continue;
+        project.sections[section]!.removeWhere((entry) {
+          final row = entry.itemKey == null
+              ? _sourcedRow.firstMatch(entry.raw)
+              : null;
+          if (row == null) return false;
+          final text = row[1]!, input = row[2]!;
+          return own.contains(_ownRowInput(entry.raw)) ||
+              _rowLabels.any(
+                (label) =>
+                    text.startsWith(label) &&
+                    settled.contains('$input\n${text.substring(label.length)}'),
+              );
+        });
+      }
+    }
+  }
 
   /// 同じメモの同じ文が、確かめていない現在地と決めることの両方に抜き出されると、NOWには区分の語だけが違う2行が載り、
   /// 項目一覧には先の1件だけが載る（項目キーが同じため）。結び付かない行を残すと何も操作できないので、1行にまとめる。
@@ -573,8 +687,14 @@ extension HubRepositoryNowItems on HubRepository {
         : '現在地をMac miniが反映しました（その後に書き直されています）。';
   }
 
-  /// 反映を待っている、この項目への片付けた（または元に戻す・外す）報告。
+  /// 反映を待っている、この項目への片付けた（または元に戻す・外す・「やらない」にする）報告。「提案」の行のキーでも引ける。
   String? itemRequestIdFor(String itemKey) => _outstandingItems[itemKey];
+
+  /// 片付けた・外した項目への依頼で、反映を待っているもの。trueは元に戻す依頼、falseは片付けた・外した依頼（一覧が、受け取りの
+  /// 知らせより先に届いたとき）。なければnull。
+  bool? returningItem(String itemKey) => itemRequestIdFor(itemKey) == null
+      ? null
+      : _outstandingItemActions[itemKey] == 'reopen';
 
   /// 完了にした・決まったことにした報告を送って、反映を待っているか（外す・元に戻す・繰り返しをやめるは含まない）。
   bool itemSettling(NowItemRef item) =>
@@ -586,6 +706,7 @@ extension HubRepositoryNowItems on HubRepository {
         null => null,
         'reopen' => '「元の欄に戻す」',
         'exclude' => '「外す」',
+        'decline' => '「やらない」',
         _ when item.repeating => '「繰り返しをやめる」',
         _ => item.section == 'open' ? '「決まった」' : '完了',
       };
@@ -597,8 +718,50 @@ extension HubRepositoryNowItems on HubRepository {
       ? null
       : projects[scope]!.nowItems;
 
-  /// 先の項目を一覧から探す（本体のlocatePrerequisiteと同じ）。統合したプロジェクトの項目は統合先の項目として、
-  /// キー、行動に引き取った元の行のキー（ほかの置き場へ移した行動も探す）、同じ欄・同じ本文が1件だけ、の順に探す。
+  /// 行動[item]の元の行（移す前の行動・行動にする前のAIの行）を、新しい順にさかのぼる（本体のactionSourcesと同じ）。
+  /// 移すたびに入力が変わり、項目一覧にはすぐ前の行しか載らないので、それより前は、行動の原文から引く。
+  Iterable<ActionSource> actionSources(NowItemRef item) sync* {
+    final seen = <String>{};
+    var from = switch ((item.fromInputId, item.fromText)) {
+      (final input?, final text?) => ActionSource(
+        inputId: input,
+        text: text,
+        key: item.fromKey,
+      ),
+      _ => null,
+    };
+    while (from != null && seen.add(from.inputId)) {
+      yield from;
+      from = _isAction(from.inputId)
+          ? HubRepositoryUnassigned._actionSourceOf(
+              _inputs[from.inputId]!.metadata['meta'],
+            )
+          : null;
+    }
+  }
+
+  /// 入力[inputId]が、本人が足した行動・問いか（入力1件が1項目になる）。原文が届いていなければ、AIの行の入力として扱う（本体と同じ）。
+  bool _isAction(String? inputId) => _inputs[inputId]?.kind == 'action';
+
+  /// 行動[item]が、前に見た行と同じものか。文を直すと項目キーが、移すと入力も変わるので、元の行をさかのぼって比べる
+  /// （本体のlocatePrerequisiteと同じ）。前に見た行は、項目キー[keys]と、行動ならその入力ID[action]、AIの行なら入力IDと文[row]で指す。
+  bool sameAction(
+    NowItemRef item,
+    Set<String> keys, {
+    String? action,
+    (String?, String)? row,
+  }) =>
+      item.action &&
+      (item.inputId == action ||
+          actionSources(item).any(
+            (f) =>
+                keys.contains(f.key) ||
+                f.inputId == action ||
+                (f.inputId, f.text) == row,
+          ));
+
+  /// 先の項目を一覧から探す（本体のlocatePrerequisiteと同じ）。統合したプロジェクトの項目は統合先の項目として、キー、同じ行動
+  /// （ほかの置き場へ移した行動も探す。[sameAction]）、同じ欄・同じ本文が1件だけ（先の項目が本人の行動なら使わない）、の順に探す。
   NowItemRef? findPrerequisite(ItemAfterRef ref) => _locatePrerequisite(ref).item;
 
   ({String scope, String key, NowItemRef? item}) _locatePrerequisite(
@@ -614,6 +777,7 @@ extension HubRepositoryNowItems on HubRepository {
     final own = itemsOf(scope);
     final direct = own?.where((i) => i.key == key).firstOrNull;
     if (direct != null) return (scope: scope, key: direct.key, item: direct);
+    final input = ref.inputId, ofAction = _isAction(input);
     for (final s in [
       scope,
       ...[
@@ -622,13 +786,23 @@ extension HubRepositoryNowItems on HubRepository {
       ].where((s) => s != scope),
     ]) {
       final moved = itemsOf(s)
-          ?.where((i) => i.fromKey == ref.itemKey || i.fromKey == key)
+          ?.where(
+            (i) => sameAction(
+              i,
+              {ref.itemKey, key},
+              action: ofAction ? input : null,
+              row: (input, ref.text),
+            ),
+          )
           .firstOrNull;
       if (moved != null) return (scope: s, key: moved.key, item: moved);
     }
-    final same = (own ?? const <NowItemRef>[])
-        .where((i) => i.section == ref.section && i.text == ref.text)
-        .toList();
+    // AIの行は、根拠が変わっても同じ文の行をたどる。本人の行動は、文が同じでもAIの行とは別の項目なので、見当たらないものとする。
+    final same = [
+      if (!ofAction)
+        for (final i in own ?? const <NowItemRef>[])
+          if (i.section == ref.section && i.text == ref.text) i,
+    ];
     return same.length == 1
         ? (scope: scope, key: same.single.key, item: same.single)
         : (scope: scope, key: key, item: null);

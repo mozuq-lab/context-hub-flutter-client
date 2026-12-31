@@ -5,8 +5,9 @@ import 'markdown_view.dart';
 import 'parts.dart';
 import '../app/controller.dart';
 import '../core/models.dart';
-import 'views.dart'
-    show checkSecretsBeforeSave, notice, intakeStateLabel, timeLabel;
+import 'notice.dart';
+import 'undo.dart' show unsavedNotice;
+import 'views.dart' show checkSecretsBeforeSave, intakeStateLabel, timeLabel;
 
 /// 「調べてまとめる」。依頼を受付ファイルで送り、本体が次のAI読み取りのときに、OpenClawのエージェントでWebを調べ、
 /// 依頼に近い記録も踏まえて資料の下書きを書く。下書きはAI生成・未検証で、本人が直して「資料として保存」したときだけメモになる。
@@ -57,6 +58,7 @@ class _ResearchPanelState extends State<ResearchPanel> {
       notice(context, '伏せ字にすると$max文字を超えます。依頼を短くしてください。');
       return;
     }
+    final to = NoticeTarget(context);
     setState(() => sending = true);
     try {
       final result = await c.requestResearch(
@@ -64,16 +66,14 @@ class _ResearchPanelState extends State<ResearchPanel> {
         project,
         useRecords: useRecords,
       );
-      if (!mounted) return;
-      if (result.saved) question.clear();
-      notice(
-        context,
+      if (mounted && result.saved) question.clear();
+      to.say(
         result.saved
             ? '依頼を送りました。Mac miniの次のAI読み取りのときに調べ、下書きが同期で届きます。'
-            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
+            : unsavedNotice,
       );
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      to.failure(e);
     } finally {
       if (mounted) setState(() => sending = false);
     }
@@ -93,10 +93,11 @@ class _ResearchPanelState extends State<ResearchPanel> {
       notice(context, 'このURLは開けません。');
       return;
     }
+    final to = NoticeTarget(context);
     try {
       await c.access.openExternal(url);
     } catch (_) {
-      if (mounted) notice(context, 'リンクを開けませんでした。');
+      to.say('リンクを開けませんでした。');
     }
   }
 

@@ -237,10 +237,60 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('「やらない」は「もう古い」として外し、AIの提案には出さない', (tester) async {
+    testWidgets('「やらない」は候補を断る依頼を送り、反映を待たずに消える。AIの提案も断れる', (tester) async {
       final (_, access) = await startNext(tester, seeds);
       await openCandidates(tester);
-      // 外せるのは、項目になっている行だけ（提案は、まだ外せない）。
+      expect(find.text('やらない'), findsNWidgets(4));
+      // 確かめていない読み取り・提案・プロジェクト未定の行。
+      for (final i in [2, 3, 4]) {
+        final drop = find.byKey(Key('candidate-drop-${seedTag(seeds, i)}'));
+        await press(tester, drop);
+        final meta = access.sent.single.meta;
+        expect(meta['operation'], 'candidate-decline');
+        expect(meta['action'], 'decline');
+        expect(meta['confirmed'], true);
+        expect(meta['candidates'], [
+          {'project_id': seeds[i].project, 'item_key': seedKey(seeds, i)},
+        ]);
+        expect(access.sent.single.body.trim(), isEmpty);
+        expect(
+          noticeText(tester),
+          '「${seeds[i].text}」を候補から外しました。Mac miniで処理されると反映されます。',
+        );
+        expect(drop, findsNothing);
+        await tester.tap(undo);
+        // 行がずれた直後に押した分は受けないので、落ち着くまで待つ。
+        await settleRows(tester);
+        expect(access.requests, isEmpty);
+        expect(drop, findsOne);
+      }
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('AIの作業の記録で確かめた次の一手は、候補を断る依頼で断れないので、「もう古い」として外す', (
+      tester,
+    ) async {
+      final (_, access) = await startNext(tester, seeds);
+      await openCandidates(tester);
+      await press(
+        tester,
+        find.byKey(Key('candidate-drop-${seedTag(seeds, 1)}')),
+      );
+      final meta = access.sent.single.meta;
+      expect(meta['operation'], 'item-resolution');
+      expect(meta['item_key'], seedKey(seeds, 1));
+      expect(meta['action'], 'exclude');
+      expect(meta['reason'], 'outdated');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('断る依頼に対応する前の本体では、項目になっている行だけを「もう古い」として外せる', (tester) async {
+      final (_, access) = await startNext(
+        tester,
+        seeds,
+        change: withoutDeclines,
+      );
+      await openCandidates(tester);
       expect(find.text('やらない'), findsNWidgets(3));
       await press(
         tester,

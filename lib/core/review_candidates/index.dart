@@ -131,10 +131,7 @@ extension ReviewRepositoryIndex on ReviewRepository {
                     data,
                     status: 'unavailable',
                     reflected: false,
-                    warnings: [
-                      ...c.warnings,
-                      'この候補の記録がそろっていません（同期の途中か、後から変わったのかもしれません）。同期の後に読み直してください。',
-                    ],
+                    warnings: [...c.warnings, ReviewCandidate.unsyncedWarning],
                   ),
           );
         } catch (_) {

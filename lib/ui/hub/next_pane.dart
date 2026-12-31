@@ -646,7 +646,7 @@ extension HubNextPane on HubViewState {
                 ],
               ),
             ),
-            if (item != null) ...[
+            if (row.dropTarget != null) ...[
               const SizedBox(width: 12),
               ConstrainedBox(
                 constraints: BoxConstraints(minHeight: look.touch ? 48 : 40),
@@ -674,15 +674,18 @@ extension HubNextPane on HubViewState {
             key: const Key('pane-not-ready'),
             style: look.noteStyle,
           )
-        else if (item == null)
+        else if (row.dropTarget == null)
           Text(
-            'この候補には、本体にまだ外す操作がありません。いまは「やることにする」だけができます。',
+            repo.intakeFeatures.candidateDeclines
+                ? 'この候補は、まだ「やらない」にできません。Mac miniの次の反映の後に、もう一度開いてください。'
+                : 'この候補には、本体にまだ外す操作がありません。いまは「やることにする」だけができます。',
             key: const Key('pane-proposal'),
             style: look.noteStyle,
           )
-        else if (row.project != null) ...[
+        else if (item != null && row.project != null) ...[
           Text(
-            '「やらない」は候補から外すだけです。AIの読み違いなら、理由を伝えて外すと、AIがメモを読み直します。',
+            '$dropNote\nAIの読み違いなら、理由を伝えて外すと、AIがメモを読み直します。',
+            key: const Key('pane-drop-note'),
             style: look.noteStyle,
           ),
           Wrap(
@@ -706,7 +709,11 @@ extension HubNextPane on HubViewState {
             ],
           ),
         ] else
-          Text('「やらない」は候補から外すだけです。', style: look.noteStyle),
+          Text(
+            dropNote,
+            key: const Key('pane-drop-note'),
+            style: look.noteStyle,
+          ),
       ],
     );
   }
@@ -913,24 +920,19 @@ extension HubNextPane on HubViewState {
         // 見ている間に別の端末で日付が変わっていたら、見直す日を知らずに書き戻さないよう、止めて知らせる。
         seen: (due: item.due, reviewAfter: before),
       );
-      if (!mounted) return;
-      if (result.saved) refresh(() => nextPaneOpen = null);
-      final today = hubToday();
-      requestNotice(
-        context,
-        c,
-        result,
-        [
-          due == null
-              ? '期日を外しました。'
-              : '期日を${nextDate(due, today, weekday: true)}にしました。',
-          if (drops)
-            '見直す日（${nextDate(before!, today, weekday: false)}）は、期日より後なので外しました。',
-          'Mac miniが受け取るまで、「反映待ち」と出ます。',
-        ].join(),
-      );
+      if (result.saved && mounted) refresh(() => nextPaneOpen = null);
+      final today = hubToday(),
+          said = [
+            due == null
+                ? '期日を外しました。'
+                : '期日を${nextDate(due, today, weekday: true)}にしました。',
+            if (drops)
+              '見直す日（${nextDate(before!, today, weekday: false)}）は、期日より後なので外しました。',
+            'Mac miniが受け取るまで、「反映待ち」と出ます。',
+          ].join();
+      told.show((at) => requestNotice(at, c, result, said));
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -1042,7 +1044,7 @@ extension HubNextPane on HubViewState {
                       row,
                       () => row.project == null
                           ? reportUnassigned(item, 'resolve')
-                          : reportItem(row.project!, item, 'resolve'),
+                          : reportItem(row.project!, item),
                     ),
                   ),
               ]

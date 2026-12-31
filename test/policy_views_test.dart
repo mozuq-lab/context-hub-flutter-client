@@ -542,6 +542,94 @@ void main() {
       );
     });
 
+    testWidgets('方針にしたのを取り消すと、選んでいた印と使う場所まで戻る。ほかのものを選び始めていたら、混ぜない', (t) async {
+      final files = reviewFiles(),
+          a = SeedAccess(files),
+          c = await policies(t, a, files);
+      final [first, second, third] = c.review!.undecidedPolicies;
+      final adopt = key('policy-adopt'),
+          undo = find.widgetWithText(SnackBarAction, '取り消す');
+      Finder says(String label) =>
+          find.descendant(of: adopt, matching: find.text(label));
+      Future<void> choose(ReviewCandidate item) async {
+        await tapShown(t, key('policy-tick-${item.id}'));
+        await tapShown(t, key('policy-place-${item.id}'));
+        await t.tap(find.text('すべてのメモ').last);
+        await t.pumpAndSettle();
+      }
+
+      String? place(ReviewCandidate item) => t
+          .widget<DropdownButtonFormField<String>>(
+            key('policy-place-${item.id}'),
+          )
+          .initialValue;
+      await choose(first);
+      await choose(second);
+      final label = '2件を${{for (final i in [first, second]) i.kind == 'knowledge' ? '知識' : '方針'}.join('・')}にする';
+      expect(says(label), findsOneWidget);
+      await tapShown(t, adopt);
+      await settleRows(t);
+      expect(a.requests, hasLength(2));
+      expect(says('方針にするものを選ぶ'), findsOneWidget);
+      await t.tap(undo);
+      await settleRows(t);
+      expect(a.requests, isEmpty);
+      expect(says(label), findsOneWidget);
+      expect([place(first), place(second)], everyElement(isNotNull));
+
+      await tapShown(t, key('policy-tick-${second.id}'));
+      await tapShown(t, adopt);
+      await settleRows(t);
+      await choose(third);
+      await t.tap(undo);
+      await settleRows(t);
+      expect(a.requests, isEmpty);
+      expect(
+        says('1件を${third.kind == 'knowledge' ? '知識' : '方針'}にする'),
+        findsOneWidget,
+      );
+      expect(place(first), isNotNull);
+    });
+
+    testWidgets('まとめて方針にしたうち、一部だけを取り消せたら、取り消せた候補だけ、選んでいた印に戻す', (t) async {
+      final files = reviewFiles(),
+          a = SeedAccess(files),
+          c = await policies(t, a, files);
+      final [first, second, _] = c.review!.undecidedPolicies;
+      Finder says(String label) =>
+          find.descendant(of: key('policy-adopt'), matching: find.text(label));
+      Future<void> choose(ReviewCandidate item) async {
+        await tapShown(t, key('policy-tick-${item.id}'));
+        await tapShown(t, key('policy-place-${item.id}'));
+        await t.tap(find.text('すべてのメモ').last);
+        await t.pumpAndSettle();
+      }
+
+      await choose(first);
+      await choose(second);
+      await tapShown(t, key('policy-adopt'));
+      await settleRows(t);
+      expect(says('方針にするものを選ぶ'), findsOneWidget);
+      // 1件目は、Mac miniがもう受け取っていた（まだこの端末に届いていない）。
+      final taken = a.requests.entries
+          .firstWhere(
+            (e) => parseMarkdown(e.value).meta['candidate_id'] == first.id,
+          )
+          .key;
+      a.accept(
+        taken,
+        result: {'candidateId': first.id, 'action': 'approve', 'eventId': 'x'},
+      );
+      await t.tap(find.widgetWithText(SnackBarAction, '取り消す'));
+      await settleRows(t);
+      expect(a.requests.keys, [taken]);
+      expect(noticeText(t), startsWith('一緒に送った依頼の一部だけを取り消しました。残りの依頼: '));
+      expect(
+        says('1件を${second.kind == 'knowledge' ? '知識' : '方針'}にする'),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('見ている間に変わった候補と、保存できなかった候補は、件数と理由を伝える', (t) async {
       final a = FlakyAccess()..broken = 2, files = reviewFiles();
       final c = await policies(t, a, files);
@@ -704,8 +792,8 @@ void main() {
       final result = await c.approveReviewCandidates([
         (c.review!.byId(lead)!, AdoptionTarget.global()),
       ]);
-      expect((result.saved, result.failed), (0, 1));
-      expect(result.problem, contains('端末に書き込めません'));
+      expect(result.saved, 0);
+      expect(result.failures, {'端末に書き込めません': 1});
       expect(a.requests, isEmpty);
       expect(c.review!.requestIdFor(member), isNull);
     });
@@ -719,9 +807,38 @@ void main() {
         (review.byId(lead)!, AdoptionTarget.global()),
         (other, AdoptionTarget.global()),
       ]);
-      expect((result.saved, result.unknown), (0, true));
+      expect((result.saved, result.unsure, result.left), (0, 1, 1));
       expect(a.requests, isEmpty);
       expect(c.review!.requestIdFor(member), isNull);
+    });
+
+    test('一緒に外すものの途中で止まったら、まだ外していない分も、送っていない件数に入れる', () async {
+      final (files, lead, member) = folded();
+      final a = FlakyAccess()..lost = 2;
+      const indexPath = '90_system/review/index.json';
+      final index = jsonDecode(files[indexPath]!) as Map<String, dynamic>;
+      // 2件をまとめた候補にする（見本では1件）。
+      final another = (await sample(MemoryUIAccess(), files))
+          .review!
+          .undecidedPolicies
+          .firstWhere((i) => i.id != lead && i.id != member)
+          .id;
+      for (final item in (index['items'] as List).cast<Map>()) {
+        if (item['id'] == lead) {
+          (item['folded'] as List).add({'id': another, 'source': 'ai'});
+        }
+        if (item['id'] == another) item['foldedInto'] = lead;
+      }
+      final c = await sample(a, {...files, indexPath: jsonEncode(index)});
+      expect(
+        [for (final f in c.review!.byId(lead)!.folded) f.id],
+        [member, another],
+      );
+      final result = await c.approveReviewCandidates([
+        (c.review!.byId(lead)!, AdoptionTarget.global()),
+      ]);
+      expect((result.saved, result.unsure, result.left), (1, 1, 1));
+      expect(sent(a), [('knowledge-approve', lead)]);
     });
 
     test('使う場所のプロジェクトが変わっていたら、その候補だけを送らずに理由を返す', () async {
@@ -732,8 +849,8 @@ void main() {
         (first, AdoptionTarget.project('context-hub', 'f' * 64)),
         (second, AdoptionTarget.global()),
       ]);
-      expect((result.saved, result.failed), (1, 1));
-      expect(result.problem, '使う場所のプロジェクトが変わったか、まだ同期されていません。');
+      expect(result.saved, 1);
+      expect(result.failures, {'使う場所のプロジェクトが変わったか、まだ同期されていません。': 1});
       expect(sent(a), [('knowledge-approve', second.id)]);
     });
   });
@@ -754,7 +871,7 @@ void main() {
     expect(c.review!.byId(moved.id)!.candidateHash, isNot(moved.candidateHash));
     expect(first.saved, shown.length - 1);
     expect(first.skipped, 1);
-    expect((first.unknown, first.failed), (false, 0));
+    expect((first.unsure, first.failed), (0, 0));
     expect(a.requests, hasLength(shown.length - 1));
     expect(
       a.requests.values.map((raw) => parseMarkdown(raw).meta['candidate_id']),
@@ -802,8 +919,9 @@ void main() {
     final shown = c.review!.undecidedPolicies;
     expect(shown, hasLength(3));
     final result = await c.rejectReviewCandidates(shown);
-    expect((result.saved, result.unknown, result.failed), (1, true, 0));
     // 3件目は依頼していない。
+    expect((result.saved, result.unsure, result.left), (1, 1, 1));
+    expect(result.failed, 0);
     expect(a.requests, hasLength(1));
     expect(c.saving, isFalse);
     // 保存を確かめられていない操作が残っている間は、まとめて却下を重ねない。
@@ -820,8 +938,8 @@ void main() {
     await c.useSample();
     final shown = c.review!.undecidedPolicies;
     final result = await c.rejectReviewCandidates(shown);
-    expect((result.saved, result.failed, result.unknown), (2, 1, false));
-    expect(result.problem, contains('端末に書き込めません'));
+    expect((result.saved, result.unsure, result.left), (2, 0, 0));
+    expect(result.failures, {'端末に書き込めません': 1});
     expect(a.requests, hasLength(2));
     expect(
       a.requests.values.map((raw) => parseMarkdown(raw).meta['candidate_id']),

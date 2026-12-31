@@ -259,6 +259,34 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('保存を確かめられないうちにVaultを切り替えても、文を元のVaultに残し、ほかのVaultには出さない', (
+      tester,
+    ) async {
+      final (c, access) = await startNext(tester, seeds);
+      await tester.enterText(field, words);
+      await tester.pumpAndSettle();
+      access
+        ..full = true
+        ..delay = const Duration(milliseconds: 500);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      // 書き込もうとして、確かめられずに終わった直後（読み直している間）。
+      await _until(tester, () => c.saving);
+      await _until(tester, () => !c.saving);
+      unawaited(c.activate(const VaultLocation('other', '別のVault')));
+      await passTime(tester, const Duration(seconds: 3));
+      access
+        ..delay = Duration.zero
+        ..full = false;
+      await tester.pumpAndSettle();
+      expect(c.location!.identity, 'other');
+      await c.useSample();
+      await tester.pumpAndSettle();
+      await c.discardPending(c.pending.single.operationId);
+      await tester.pumpAndSettle();
+      expect(c.keptActionDraft()?.texts, [words]);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('取り消しの返事が切れても、書いた文を欄に戻し、確かめてから送り直すよう伝える', (tester) async {
       final (_, access) = await startNext(tester, seeds);
       await submit(tester, words);
@@ -559,7 +587,7 @@ void main() {
       });
     }
 
-    testWidgets('「完了の前に確認する」をオンにすると、「やらない」も確かめてから送る', (tester) async {
+    testWidgets('「完了などの前に確かめる」をオンにすると、「やらない」も確かめてから送る', (tester) async {
       final (c, access) = await startNext(tester, seeds);
       await c.setConfirmComplete(true);
       await tester.pumpAndSettle();

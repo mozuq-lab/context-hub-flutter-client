@@ -55,6 +55,8 @@ extension HubColumns on HubViewState {
   /// [rows]は、並べている行の名前（画面の並び順）。[top]と[bottom]は、流さずに上と下に付けておくもの。列の高さが[topRoom]に
   /// 足りないとき（横向きの電話・大きな文字など）は、下の一覧が見えなくなるので、[top]も一覧と一緒に流す。
   /// [fill]は、一覧の代わりに、列の高さいっぱいに出す1つの部品（入りきらなければ流す）。知らせも、その中に置く。
+  /// [oneStop]は、一覧をまとめて1つの区画（[FocusBlock]）にするか（下に付けておく帯へ、Tabで1行ずつ送らずに移れるように）。
+  /// 途中で切り替えるときは、はじめから渡す（渡さなければ、区画を置かない）。
   Widget columns({
     required String at,
     required List<String> rows,
@@ -65,6 +67,7 @@ extension HubColumns on HubViewState {
     double Function(ColumnFrame frame)? topRoom,
     Widget Function(ColumnFrame frame)? bottom,
     Widget Function(ColumnFrame frame, List<Widget> notices)? fill,
+    bool? oneStop,
   }) {
     final window = MediaQuery.sizeOf(context).width,
         wide = window >= hubWideWindow,
@@ -89,6 +92,7 @@ extension HubColumns on HubViewState {
         topRoom: topRoom,
         bottom: bottom,
         fill: fill,
+        oneStop: oneStop,
         window: window,
         wide: wide,
       ),
@@ -143,6 +147,7 @@ extension HubColumns on HubViewState {
     required double Function(ColumnFrame frame)? topRoom,
     required Widget Function(ColumnFrame frame)? bottom,
     required Widget Function(ColumnFrame frame, List<Widget> notices)? fill,
+    required bool? oneStop,
     required double window,
     required bool wide,
   }) => LayoutBuilder(
@@ -217,6 +222,7 @@ extension HubColumns on HubViewState {
                   ),
               ],
             );
+      if (oneStop != null) page = FocusBlock(whole: oneStop, child: page);
       if (look.touch) {
         page = RefreshIndicator(
           onRefresh: () => guarded(context, c.reload),

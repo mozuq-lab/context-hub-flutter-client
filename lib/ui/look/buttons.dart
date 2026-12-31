@@ -279,6 +279,7 @@ class HubFold extends StatelessWidget {
     this.title, {
     super.key,
     this.tapKey,
+    this.focusNode,
     this.note,
     this.late = false,
     required this.open,
@@ -287,8 +288,9 @@ class HubFold extends StatelessWidget {
   });
   final String title;
 
-  /// 見出しの行（押すところ）の鍵。
+  /// 見出しの行（押すところ）の鍵と、そこに止まるためのフォーカス。
   final Key? tapKey;
+  final FocusNode? focusNode;
 
   /// 右に小さく出す補足（「20日前・3件」など）。
   final String? note;
@@ -316,6 +318,7 @@ class HubFold extends StatelessWidget {
       children: [
         HubTap(
           key: tapKey,
+          focusNode: focusNode,
           onTap: () => onChanged(!open),
           radius: look.r1,
           expanded: open,

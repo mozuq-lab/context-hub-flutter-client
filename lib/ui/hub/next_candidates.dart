@@ -18,15 +18,16 @@ import '../look/tap.dart';
 import '../notice.dart';
 import '../save_checks.dart';
 import '../undo.dart';
+import 'candidate_drops.dart';
+import 'confirm_bar.dart';
 import 'confirm_card.dart';
-import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
 import 'confirm_page.dart';
 import 'next_pane.dart';
 import 'next_row.dart';
 
-/// 「やることの候補」（AIがメモから拾っただけの行）の一覧と、確定する・外す操作。
+/// 「やることの候補」（AIがメモから拾っただけの行）の一覧と、やることにする・「やらない」にする操作。
 ///
 /// 本人のやることと混ぜず、1か所にまとめて出す。丸を押すと、自分のやることになる。
 extension HubNextCandidates on HubViewState {
@@ -82,7 +83,15 @@ extension HubNextCandidates on HubViewState {
 
   /// 候補の一覧（「確認」の「やることの候補」の中身）。
   List<Widget> candidateList(NextView view) {
-    final look = HubLook.of(context), rows = view.list.candidates;
+    final look = HubLook.of(context),
+        rows = view.list.candidates,
+        picking = pickingCandidates,
+        links = [
+          if (!picking) ...[
+            ?pickCandidatesLink(view.list),
+            ?droppedCandidatesLink(),
+          ],
+        ];
     // 本体が一覧に載せきれなかったメモ・原文が届いていないメモの分。
     final rest = repo.unassignedTotal - repo.unassignedMemos.length;
     // 説明は、題と行の文に、左の端をそろえる。
@@ -94,10 +103,20 @@ extension HubNextCandidates on HubViewState {
       if (rows.isNotEmpty)
         Padding(
           padding: words.copyWith(bottom: 10),
-          child: PhraseText(
-            '「やらない」は候補から外すだけです。AIの読み違いは、行を押して理由を伝えると、AIがメモを読み直します。',
-            key: const Key('next-candidates-note'),
-            style: look.noteStyle,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              PhraseText(
+                !picking
+                    ? '$dropNote\nAIの読み違いは、行を押して理由を伝えると、AIがメモを読み直します。'
+                    : rows.every((row) => row.dropTarget != null)
+                    ? '「やらない」にするものを選んで、下のボタンを押してください。'
+                    : '「やらない」にするものを選んで、下のボタンを押してください。\n${repo.intakeFeatures.candidateDeclines ? '四角のない行は、まだ外せません。Mac miniの次の反映の後に選べます。' : '四角のない行は、本体にまだ外す操作がないため、選べません。'}',
+                key: const Key('next-candidates-note'),
+                style: look.noteStyle,
+              ),
+              if (links.isNotEmpty) barButtons(links),
+            ],
           ),
         ),
       for (final (i, row) in rows.indexed)
@@ -108,8 +127,9 @@ extension HubNextCandidates on HubViewState {
             child: nextRow(
               row,
               view,
-              below: _dropLink(row),
+              below: picking ? null : _dropLink(row),
               above: i == 0 ? null : rows[i - 1],
+              pick: picking ? candidatePick(row) : null,
             ),
           ),
         ),
@@ -125,9 +145,15 @@ extension HubNextCandidates on HubViewState {
     ];
   }
 
-  /// 候補の行の下に置く「やらない」。外せない行（AIの提案）では出さない。
+  /// 「やらない」にするとどうなるか（本体が、断った候補を残せるか）。
+  String get dropNote => repo.intakeFeatures.candidateDeclines
+      ? '「やらない」にした候補は、あとから元に戻せます。AIにも、次に読むときに伝えます。'
+      : '「やらない」は候補から外すだけです。';
+
+  /// 候補の行の下に置く「やらない」。まだ外せない行では出さない。
   Widget? _dropLink(NextRow row) {
-    if (row.item == null || row.source == null) return null;
+    final target = row.dropTarget;
+    if (target == null) return null;
     final look = HubLook.of(context);
     return Padding(
       padding: EdgeInsets.only(left: look.touch ? 0 : 4),
@@ -135,7 +161,7 @@ extension HubNextCandidates on HubViewState {
         alignment: AlignmentDirectional.centerStart,
         child: HubLink(
           'やらない',
-          key: Key('candidate-drop-${nextTag(row)}'),
+          key: Key('candidate-drop-${target.key.substring(0, 12)}'),
           size: look.small,
           color: look.sub,
           semanticLabel: 'やらない: ${clip(row.shown, 60)}',
@@ -180,6 +206,7 @@ extension HubNextCandidates on HubViewState {
           () => widget.page == 'review'
               ? sendAnswer(said, clip(row.shown, 60), send)
               : send(),
+          about: row.shown,
         ) ??
         false;
     nextSending.remove(row.id);
@@ -215,7 +242,7 @@ extension HubNextCandidates on HubViewState {
     );
 
     if (edit || !validActionText(text)) return inDialog();
-    if (c.pending.isNotEmpty) {
+    if (c.unconfirmed.isNotEmpty) {
       notice(context, '保存できたか確かめていない操作があります。「反映待ち」で確かめてからやり直してください。');
       return false;
     }
@@ -228,48 +255,24 @@ extension HubNextCandidates on HubViewState {
     await c.whenIdle();
     if (!mounted) return false;
     final result = await c.requestActions(row.scope, texts, from: source);
-    if (!mounted) return false;
-    requestNotice(
-      context,
-      c,
-      result.last,
-      '「${clip(row.shown, 40)}」を、自分のやることにしました。Mac miniで処理されると一覧に反映されます。',
+    told.show(
+      (at) => requestNotice(
+        at,
+        c,
+        result.last,
+        '「${clip(row.shown, 40)}」を、自分のやることにしました。Mac miniで処理されると一覧に反映されます。',
+      ),
     );
     return result.last.saved;
   });
 
-  /// 候補を「やらない」として外す（理由は「もう古い」）。AIには読み直させない。
+  /// 候補を「やらない」にする。AIには読み直させない。
   Future<void> dropCandidate(NextRow row, {bool chosen = false}) =>
       _settle(row, 'やらない', chosen: chosen, () async {
-        final item = row.item;
-        if (item == null) return false;
-        // 完了と同じく1回で送るので、確かめてから送る設定も同じに効かせる。
-        if (c.confirmComplete &&
-            (!await confirmAction(
-                  'やらない',
-                  '${row.shown}\n\n「やることの候補」から外すよう依頼します。原文とAIの読み取り結果は変わりません。',
-                  'やらない',
-                ) ||
-                !mounted)) {
-          return false;
-        }
+        final target = row.dropTarget;
+        if (target == null) return false;
         await c.whenIdle();
-        if (!mounted) return false;
-        final result = await c.requestItemResolution(
-          row.scope,
-          item.key,
-          'exclude',
-          reason: 'outdated',
-        );
-        if (!mounted) return false;
-        requestNotice(
-          context,
-          c,
-          result,
-          '「${clip(row.shown, 40)}」を候補から外しました。Mac miniで処理されると反映されます。',
-          reported: reportedItem(row.scope, item),
-        );
-        return result.saved;
+        return mounted && await dropListed(target, row.shown);
       });
 
   /// 理由（読み違い・別のプロジェクトの話）を選んだ状態で、外すダイアログを開く。

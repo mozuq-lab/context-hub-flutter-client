@@ -21,6 +21,7 @@ import 'notice.dart';
 import 'parts.dart';
 import 'reference_shelf.dart';
 import 'save_checks.dart';
+import 'undo.dart' show unsavedNotice;
 
 part 'record/basket_toggle.dart';
 part 'record/scaffold.dart';

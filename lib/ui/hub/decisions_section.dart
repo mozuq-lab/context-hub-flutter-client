@@ -9,7 +9,6 @@ import '../../storage/capture_service.dart' show CaptureResult;
 import '../look/buttons.dart';
 import '../look/look.dart';
 import '../look/phrase_text.dart';
-import '../notice.dart';
 import '../undo.dart';
 import '../parts.dart';
 import 'hub_common.dart';
@@ -37,7 +36,7 @@ extension HubDecisions on HubViewState {
       sectionHeading(
         '決めたこと（${list.total}件）',
         key: const Key('project-decisions'),
-        note: '選択肢から決めた問いと、答え合わせの日を付けて決めた問いです。これからAIに守ってほしいことは「方針」に分けています。',
+        note: '決めたことを残した問い（選択肢から選んだもの・自分の言葉で書いたもの）と、答え合わせの日を付けて決めた問いです。これからAIに守ってほしいことは「方針」に分けています。',
         trailing: [
           TextButton(
             key: const Key('decisions-policies'),
@@ -167,23 +166,17 @@ extension HubDecisions on HubViewState {
   Future<void> _send(
     Future<CaptureResult> Function() request,
     String saved, {
-    ReportedItem? reported,
+    String? reported,
     List<CaptureResult> also = const [],
   }) async {
     try {
       final result = await request();
-      if (mounted) {
-        requestNotice(
-          context,
-          c,
-          result,
-          saved,
-          reported: reported,
-          also: also,
-        );
-      }
+      told.show(
+        (at) =>
+            requestNotice(at, c, result, saved, reported: reported, also: also),
+      );
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -328,7 +321,7 @@ extension HubDecisions on HubViewState {
         );
       },
       '前の結論のまま、「${clip(item.shown, 40)}」を決まったことにしました。',
-      reported: reportedItem(project.id, item),
+      reported: item.shown,
       also: also,
     );
   }

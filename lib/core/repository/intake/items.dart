@@ -16,10 +16,13 @@ final _itemResolutionKind = _IntakeKind(
             : !m.containsKey('reason') &&
                   !m.containsKey('note') &&
                   !m.containsKey('not_doing_line')) &&
-        // 選択肢から決めて解決にするときの、選んだ選択肢の名前と理由（解決のときだけ）。
-        (m.containsKey('chosen')
+        // 決めて解決にするときの、選んだ選択肢の名前か自分で書いた決めたこと（どちらか1つ）と、理由（解決のときだけ）。
+        (m.containsKey('chosen') || m.containsKey('decided')
             ? m['action'] == 'resolve' &&
-                  validOptionText(m['chosen'], 1000) &&
+                  !(m.containsKey('chosen') && m.containsKey('decided')) &&
+                  (m.containsKey('chosen')
+                      ? validOptionText(m['chosen'], 1000)
+                      : validDecidedText(m['decided'], 1000)) &&
                   (!m.containsKey('decision_reason') ||
                       validOptionText(m['decision_reason'], 1000))
             : !m.containsKey('decision_reason')) &&
@@ -30,17 +33,25 @@ final _itemResolutionKind = _IntakeKind(
   title: (repo, read) {
     final m = read.m;
     final check = m['check_on'] is String ? '（答え合わせ ${m['check_on']}）' : '';
-    if (m['chosen'] is String) {
-      return '「${m['chosen']}」に決めた報告$check: ${repo._itemTitle(m['project_id'], m['item_key'])}';
+    if (m['chosen'] ?? m['decided'] case final String what) {
+      return '「$what」に決めた報告$check: ${repo._itemTitle(m['project_id'], m['item_key'])}';
     }
     if (check.isNotEmpty) {
       return '決まった報告$check: ${repo._itemTitle(m['project_id'], m['item_key'])}';
     }
+    final item = repo._itemOf(m['project_id'], m['item_key']);
+    // 断る依頼では外せない候補は、「もう古い」として外している。画面で押したのは「やらない」なので、断る依頼と同じ見出しにする。
+    if (m['action'] == 'exclude' &&
+        m['reason'] == 'outdated' &&
+        item != null &&
+        repo._candidateItem(m['project_id'], item)) {
+      return '候補に「やらない」: ${repo._itemTitle(m['project_id'], m['item_key'])}';
+    }
     return '${m['action'] == 'resolve'
-        ? switch (repo._itemOf(m['project_id'], m['item_key'])) {
+        ? switch (item) {
             null => '片付けた',
-            final item when item.repeating => '繰り返しをやめる',
-            final item => item.section == 'open' ? '決まった' : '完了',
+            _ when item.repeating => '繰り返しをやめる',
+            _ => item.section == 'open' ? '決まった' : '完了',
           }
         : m['action'] == 'exclude' && m['project_id'] == unassignedScope
         ? 'もうやらない'
@@ -51,13 +62,15 @@ final _itemResolutionKind = _IntakeKind(
   accept: (repo, read, r, ack, input) {
     _ackSameItem(r, read.m);
     _require(r['action'] == read.m['action']);
-    read.recordId = _ackRecordId(r, 'resolutionId', 'RES');
   },
   apply: (repo, read, scan) =>
       repo._itemRequest(read.item, read.m, read.recordId),
+  record: (_, r) => _ackRecordId(r, 'resolutionId', 'RES'),
+  reverse: (repo, read) => repo._reopenReversal(read),
   // 完了だけの報告は文を持たない。決めた理由・外した理由は、消えると書き直しになる。
   words: (m, _) => _wordsIn(m, const [
     'chosen',
+    'decided',
     'decision_reason',
     'note',
     'not_doing_line',
@@ -78,9 +91,10 @@ final _itemHintDismissKind = _IntakeKind(
   accept: (repo, read, r, ack, input) {
     _ackSameItem(r, read.m);
     _require(r['hintInputId'] == read.m['input_id']);
-    _ackRecordId(r, 'dismissalId', 'HDM');
   },
   apply: (repo, read, scan) => repo._hintDismissRequest(read.item, read.m),
+  record: (_, r) => _ackRecordId(r, 'dismissalId', 'HDM'),
+  reverse: (repo, read) => repo._answerReversal(read, AnswerKind.hint),
   words: _noWords,
 );
 
@@ -101,9 +115,10 @@ final _itemWaitReplyKind = _IntakeKind(
   accept: (repo, read, r, ack, input) {
     _ackSameItem(r, read.m);
     _require(r['inputId'] == read.m['input_id']);
-    _ackRecordId(r, 'dismissalId', 'WREP');
   },
   apply: (repo, read, scan) => repo._waitReplyDismissRequest(read.item, read.m),
+  record: (_, r) => _ackRecordId(r, 'dismissalId', 'WREP'),
+  reverse: (repo, read) => repo._answerReversal(read, AnswerKind.waitReply),
   words: _noWords,
 );
 
@@ -125,12 +140,14 @@ final _itemOccurrenceKind = _IntakeKind(
     _require(
       r['action'] == read.m['action'] && validScheduleDate(r['nextDue']),
     );
-    _ackRecordId(r, 'occurrenceId', 'OCC');
-    read.nextDue = r['nextDue'] as String;
-    read.received = timestamp(ack['received_at']);
+    read
+      ..nextDue = r['nextDue'] as String
+      ..received = timestamp(ack['received_at']);
   },
   apply: (repo, read, scan) =>
       repo._occurrenceRequest(read.item, read.m, read.nextDue, read.received),
+  record: (_, r) => _ackRecordId(r, 'occurrenceId', 'OCC'),
+  reverse: (repo, read) => repo._answerReversal(read, AnswerKind.round),
   words: _noWords,
 );
 
@@ -679,6 +696,95 @@ final _itemUnfoldKind = _IntakeKind(
   words: _noWords,
 );
 
+/// AIの候補を「やらない」と断る・断った候補を戻す依頼（1件ずつ・まとめて）。
+final _candidateDeclineKind = _IntakeKind(
+  const ['candidate-decline'],
+  check: (repo, m, doc) {
+    _require(
+      _confirmedEmpty(m, doc) &&
+          const ['decline', 'restore'].contains(m['action']),
+    );
+    _candidateTargets(m['candidates']);
+  },
+  title: (repo, read) => repo._candidateDeclineTitle(read.m),
+  accept: (repo, read, r, ack, input) {
+    final asked = _candidateTargets(read.m['candidates']),
+        skipped = {
+          for (final (i, t) in _candidateTargets(
+            r['skipped'],
+            empty: true,
+          ).indexed)
+            t: '${((r['skipped'] as List)[i] as Map)['cause']}',
+        },
+        answered = {..._candidateTargets(r['candidates']), ...skipped.keys};
+    // 当てはまらない候補は飛ばされる。断った候補と飛ばした候補を合わせると、依頼と同じ候補になる。
+    _require(
+      r['action'] == read.m['action'] &&
+          answered.length == asked.length &&
+          answered.containsAll(asked),
+    );
+    read.skipped = skipped;
+  },
+  resultInput: false,
+  apply: (repo, read, scan) => scan.candidateDeclines.add(read),
+  record: (_, r) => _ackRecordId(r, 'declineId', 'CDC'),
+  reverse: (repo, read) => repo._restoreReversal(read),
+  words: _noWords,
+);
+
+/// 反映された答えを取り消す依頼。取り消せるのは、方針の候補・プロジェクト案を外した答え、「片付いたかも」「返事が来たかも」を見送った答え、
+/// 繰り返しの回、答え合わせの答え。
+final _answerUndoKind = _IntakeKind(
+  const ['answer-undo'],
+  check: (repo, m, doc) => _require(
+    _confirmedEmpty(m, doc) &&
+        m['answer_id'] is String &&
+        answerIdPattern.hasMatch(m['answer_id']),
+  ),
+  // 何についての答えかは、元の依頼を読んでから付ける（_answerUndoRequests）。
+  title: (repo, read) => '答えを元に戻す',
+  accept: (repo, read, r, ack, input) {
+    final id = read.m['answer_id'] as String, due = r['due'];
+    _require(
+      r['answerId'] == id &&
+          r['kind'] == AnswerKind.of(id).code &&
+          r['deduped'] is bool &&
+          (due == null || validScheduleDate(due)),
+    );
+    read.nextDue = due as String?;
+    if (r case {
+      'projectId': final String scope,
+      'itemKey': final String key,
+    }) {
+      read.place = (scope: scope, key: key);
+    }
+  },
+  resultInput: false,
+  refused: (read, error) => read.refusal = error,
+  apply: (repo, read, scan) => scan.answerUndos.add(read),
+  words: _noWords,
+);
+
+/// 依頼と受領結果の、候補の並び（`{project_id, item_key}`。重なりのないもの）。形が合わなければ[FormatException]を投げる。
+Set<CandidateTarget> _candidateTargets(Object? list, {bool empty = false}) {
+  _require(list is List && (empty || list.isNotEmpty) && list.length <= 1000);
+  final out = <CandidateTarget>{};
+  for (final t in list as List) {
+    _require(
+      t is Map &&
+          _itemTarget({
+            'project_id': t['project_id'],
+            'item_key': t['item_key'],
+          }) &&
+          out.add((
+            scope: t['project_id'] as String,
+            key: t['item_key'] as String,
+          )),
+    );
+  }
+  return out;
+}
+
 /// 決めたことの答え合わせに答える依頼（よかった・まずかった・まだ分からない。まだ分からないは次に確かめる日を付ける）。
 final _itemDecisionCheckKind = _IntakeKind(
   const ['item-decision-check'],
@@ -705,11 +811,13 @@ final _itemDecisionCheckKind = _IntakeKind(
       r['resolutionId'] == read.m['resolution_id'] &&
           r['outcome'] == read.m['outcome'],
     );
-    read.recordId = _ackRecordId(r, 'decisionCheckId', 'DCK');
   },
   resultInput: false,
   apply: (repo, read, scan) =>
       repo._decisionCheckRequest(read.item, read.m, read.recordId),
+  // 受領結果には、答えた決めごとの記録（`resolutionId`）も入っている。
+  record: (_, r) => _ackRecordId(r, 'decisionCheckId', 'DCK'),
+  reverse: (repo, read) => repo._answerReversal(read, AnswerKind.check),
   words: (m, _) => _wordsIn(m, const ['note']),
 );
 

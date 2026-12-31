@@ -209,8 +209,10 @@ Future<void> sendIdeaSomeday(
     builder: (dialog) => HubAlertDialog(
       title: const Text('「いつかやる」に置く'),
       onClose: () => Navigator.pop(dialog, false),
-      content: Text(
-        '「$title」を、今は取り組まないアイデアとして「いつかやる」に置くよう依頼します。「いつかやる」の画面で、ほかの項目と一緒に見直せます。アイデアと元のメモは変わりません。',
+      content: DialogScroll(
+        child: Text(
+          '「$title」を、今は取り組まないアイデアとして「いつかやる」に置くよう依頼します。「いつかやる」の画面で、ほかの項目と一緒に見直せます。アイデアと元のメモは変わりません。',
+        ),
       ),
       actions: [
         TextButton(
@@ -226,18 +228,16 @@ Future<void> sendIdeaSomeday(
     ),
   );
   if (ok != true || !context.mounted) return;
+  final to = NoticeTarget(context);
   try {
     final result = await c.requestSomedayReview('idea', ideaId, 'add');
-    if (context.mounted) {
-      notice(
-        context,
-        result.saved
-            ? '「いつかやる」に置く依頼を保存しました。Mac miniで処理されると反映されます。'
-            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
-      );
-    }
+    to.say(
+      result.saved
+          ? '「いつかやる」に置く依頼を保存しました。Mac miniで処理されると反映されます。'
+          : unsavedNotice,
+    );
   } catch (e) {
-    if (context.mounted) notice(context, HubController.message(e));
+    to.failure(e);
   }
 }
 
@@ -255,10 +255,12 @@ Future<void> sendIdeaClose(
     builder: (dialog) => HubAlertDialog(
       title: Text(reopening ? 'アイデアの一覧へ戻す' : 'アイデアをしまう'),
       onClose: () => Navigator.pop(dialog, false),
-      content: Text(
-        reopening
-            ? '「$title」を、アイデアの一覧へ戻すよう依頼します。「いつかやる」には置きません。'
-            : '「$title」をアイデアの一覧から外し、「しまったアイデア」に移すよう依頼します。アイデアと元のメモは変わらず、検索では見つかります。アイデアの画面の「しまったアイデア」から、いつでも戻せます。',
+      content: DialogScroll(
+        child: Text(
+          reopening
+              ? '「$title」を、アイデアの一覧へ戻すよう依頼します。「いつかやる」には置きません。'
+              : '「$title」をアイデアの一覧から外し、「しまったアイデア」に移すよう依頼します。アイデアと元のメモは変わらず、検索では見つかります。アイデアの画面の「しまったアイデア」から、いつでも戻せます。',
+        ),
       ),
       actions: [
         TextButton(
@@ -274,18 +276,16 @@ Future<void> sendIdeaClose(
     ),
   );
   if (ok != true || !context.mounted) return;
+  final to = NoticeTarget(context);
   try {
     final result = await c.requestSomedayReview('idea', ideaId, action);
-    if (context.mounted) {
-      notice(
-        context,
-        result.saved
-            ? '${reopening ? '一覧へ戻す' : 'しまう'}依頼を保存しました。Mac miniで処理されると反映されます。'
-            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
-      );
-    }
+    to.say(
+      result.saved
+          ? '${reopening ? '一覧へ戻す' : 'しまう'}依頼を保存しました。Mac miniで処理されると反映されます。'
+          : unsavedNotice,
+    );
   } catch (e) {
-    if (context.mounted) notice(context, HubController.message(e));
+    to.failure(e);
   }
 }
 
@@ -316,7 +316,7 @@ Future<void> sendIdeaLink(
     builder: (dialog) => HubAlertDialog(
       title: Text(heading),
       onClose: () => Navigator.pop(dialog, false),
-      content: Text('$body依頼は保存され、Mac miniで処理されると反映されます。'),
+      content: DialogScroll(child: Text('$body依頼は保存され、Mac miniで処理されると反映されます。')),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(dialog, false),
@@ -331,6 +331,7 @@ Future<void> sendIdeaLink(
     ),
   );
   if (ok != true || !context.mounted) return;
+  final to = NoticeTarget(context);
   try {
     final result = await c.requestIdeaLink(
       me,
@@ -339,15 +340,8 @@ Future<void> sendIdeaLink(
       seenA: seenMe,
       seenB: seenOther,
     );
-    if (context.mounted) {
-      notice(
-        context,
-        result.saved
-            ? '依頼を保存しました。Mac miniで処理されると反映されます。'
-            : '保存できたか確かめられません。「反映待ち」で確かめてください。',
-      );
-    }
+    to.say(result.saved ? '依頼を保存しました。Mac miniで処理されると反映されます。' : unsavedNotice);
   } catch (e) {
-    if (context.mounted) notice(context, HubController.message(e));
+    to.failure(e);
   }
 }

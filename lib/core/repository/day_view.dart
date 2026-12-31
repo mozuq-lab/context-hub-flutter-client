@@ -80,7 +80,7 @@ class DoneItem {
   /// 今の項目一覧にある項目（詳細を開ける）。一覧にない・完了ではなくなっていればnull。
   final NowItemRef? item;
 
-  /// 選択肢から決めた未解決なら、選んだ案と理由。
+  /// 何に決めたかを残した未解決なら、決めたこと（選んだ案か自分で書いた文）と理由。
   final ResolvedDecision? decision;
 
   /// 欄と片付け方の見出し（本体の検索と同じ言い方）。
@@ -93,7 +93,7 @@ class DoneItem {
   /// 画面に出す、片付け方。
   String get how => section == 'next' ? '次の一手を完了' : '問いが決まった';
 
-  /// 検索の対象にする本文（本体のdoneItemTextと同じく、見出し・項目の本文と、選択肢から決めたなら選んだ案・理由・見送った案）。
+  /// 検索の対象にする本文（本体のdoneItemTextと同じく、見出し・項目の本文と、残した決めたこと・理由・見送った案）。
   String get searchText => decision == null
       ? '$heading: $text'
       : '$heading: $text\n${decisionLabel(decision!.chosen, decision!.reason, decision!.others)}';
@@ -304,10 +304,13 @@ extension HubRepositoryDayView on HubRepository {
           .add(DayDone(d.scope, d.place, d.section, d.text, d.at, d.item));
     }
 
-    // 定例の回。同じ項目の前の日付の記録と比べる。行動の文面を直した・統合したなどでキーが変わった直後の回は、
+    // 定例の回。片付けたのを取り消した回は数えない。同じ項目の前の日付の記録と比べる。行動の文面を直した・統合したなどでキーが変わった直後の回は、
     // 同じ置き場・同じ根拠の入力・同じ欄の、いちばん新しい記録と比べる（本体は前のキーの日付を引き継ぐ）。
     final byKey = <String, Map<String, dynamic>>{},
-        byInput = <String, Map<String, dynamic>>{};
+        byInput = <String, Map<String, dynamic>>{},
+        rounds = <String, List<({String key, String from, DayRoutine round})>>{},
+        // 行動にした・別の置き場へ移した項目の、写す前の項目。写した先は自分で足した行動で、文を直してもキーだけが変わるので、入力で引く。
+        copied = <String, ({String key, String input})>{};
     for (final record in _itemRecords) {
       if (record.kind != 'schedule') continue;
       final j = record.j, scope = place(j['project_id'] as String);
@@ -317,6 +320,35 @@ extension HubRepositoryDayView on HubRepository {
       byKey[keyId] = j;
       byInput[inputId] = j;
       final due = j['due'], repeat = j['repeat'];
+      if (undoneAnswerOf(j['source_event_id']) != null) {
+        // 取り消しで戻した期日から片付けた回のうち、いちばん新しいもの（新しいほうから順に取り消せる）。同じメモに、期日の同じ別の
+        // 繰り返しがあることもあるので、同じ項目の回を先に探す。なければ、文面を直す前のキーで片付けた回（いまの一覧にはない）。
+        // 別の置き場へ移した後に取り消したときは、移す前の項目で片付けた回まで探す。
+        final seen = <String>{};
+        ({String key, String input})? one = (key: keyId, input: inputId);
+        while (one != null && seen.add(one.key)) {
+          final (:key, :input) = one;
+          final from = rounds[input]?.where((r) => r.from == due),
+              done =
+                  from?.where((r) => r.key == key).lastOrNull ??
+                  from?.where((r) => r.round.item == null).lastOrNull;
+          if (done != null) {
+            rounds[input]!.remove(done);
+            at(hubToday(done.round.at)).routines.remove(done.round);
+            break;
+          }
+          one = copied[input];
+        }
+        continue;
+      }
+      if (_itemRecordById[HubRepositoryItemDetail._takeOverSource(j)]
+          case final source?) {
+        final was = place(source['project_id'] as String);
+        copied[inputId] ??= (
+          key: '$was\n${source['item_key']}',
+          input: '$was\n${source['input_id']}\n${source['section']}',
+        );
+      }
       if (before == null ||
           j['source_event_id'] != null ||
           repeat == null ||
@@ -328,16 +360,20 @@ extension HubRepositoryDayView on HubRepository {
           j['text'] is! String) {
         continue;
       }
-      at(hubToday(record.at)).routines.add(
-        DayRoutine(
-          scope,
-          dayPlaceTitle(scope),
-          j['text'] as String,
-          due,
-          record.at,
-          _dayItem(scope, j['item_key'] as String),
-        ),
+      final round = DayRoutine(
+        scope,
+        dayPlaceTitle(scope),
+        j['text'] as String,
+        due,
+        record.at,
+        _dayItem(scope, j['item_key'] as String),
       );
+      at(hubToday(record.at)).routines.add(round);
+      (rounds[inputId] ??= []).add((
+        key: keyId,
+        from: before['due'] as String,
+        round: round,
+      ));
     }
 
     for (final c in dayCloses) {

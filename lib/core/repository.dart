@@ -8,6 +8,7 @@ import 'review_candidates.dart';
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
 import 'happened.dart';
+import 'answer_undos.dart';
 import 'models.dart';
 import 'secrets.dart';
 import 'intake_features.dart';
@@ -67,6 +68,8 @@ part 'repository/excerpts_metrics.dart';
 part 'repository/concerns_looking_back.dart';
 part 'repository/goals.dart';
 part 'repository/folds.dart';
+part 'repository/candidate_declines.dart';
+part 'repository/reversals.dart';
 part 'repository/wait_replies.dart';
 part 'repository/decision_checks.dart';
 part 'repository/decisions.dart';
@@ -130,7 +133,7 @@ class HubRepository {
   BackupStatus backup = const BackupStatus();
   final Map<String, String> _outstandingItems = {};
 
-  /// [_outstandingItems]の依頼の種類（項目キーごと。resolve・reopen・exclude）。
+  /// [_outstandingItems]の依頼の種類（項目キーごと。resolve・reopen・exclude・decline）。
   final Map<String, String> _outstandingItemActions = {};
 
   /// 項目の印の記録（期日・手間・札など。種類は[_itemMarkRecordKinds]）の作成時刻（種類ごとに記録IDごと）と、
@@ -339,6 +342,14 @@ class HubRepository {
   /// 本人が付けた印・報告の記録（作った順。詳細画面で開いたときに初めて読む）。
   late final List<_ItemRecord> _itemRecords = _readItemRecords();
 
+  /// [_itemRecords]の本文（記録IDごと）と、記録に残っている項目キー → 項目の入力ID。
+  late final Map<Object?, Map<String, dynamic>> _itemRecordById = {
+    for (final r in _itemRecords) r.j['id']: r.j,
+  };
+  late final Map<Object?, Object?> _itemInputs = {
+    for (final r in _itemRecords) r.j['item_key']: r.j['input_id'],
+  };
+
   /// 選択肢から決めた解決の記録（解決の記録IDごと。初めて使うときに集める）。
   late final Map<String, ResolvedDecision> _resolutionDecisions =
       _readResolutionDecisions();
@@ -385,6 +396,23 @@ class HubRepository {
 
   /// 置き場/キー → 反映待ちの「分ける」依頼のREQ ID（folds.dart）。
   final Map<String, String> _outstandingUnfolds = {};
+
+  /// 反映待ちの、候補を断る・戻す依頼（candidate_declines.dart）。
+  final Map<CandidateTarget, ({String requestId, bool restore})>
+  _candidateRequests = {};
+
+  /// 受け取られた後に戻せる種類の答え（受付ID → いまの戻し方を求める関数。reversals.dart）。
+  final Map<String, AnswerReversal? Function()> _reversals = {};
+
+  /// 反映された答えを取り消した記録（答えの記録のIDごと）。
+  final Map<String, AnswerUndo> answerUndos = {};
+
+  /// 取り消せる種類の答えの、受け取られた依頼（答えの記録のIDごと）と、反映を待っている取り消しの依頼。
+  final Map<String, _IntakeRead> _answerReads = {};
+  final Map<String, String> _outstandingUndos = {};
+
+  /// もう戻せないとして、取り消しを断られた答え（答えの記録のID）。
+  final Set<String> _refusedUndos = {};
 
   /// 「記録に聞く」の問いと答え（新しい順）。この端末から送った問いと、CLIなどほかから聞いた問いの答え。
   final List<AskThread> asks = [];
@@ -449,6 +477,9 @@ class HubRepository {
 
   /// 「プロジェクト未定」の行のうち、本体がほぼ同じ行として代表の行へまとめた行（項目一覧の`folds`）。
   final List<FoldedRow> unassignedFolds = [];
+
+  /// 「プロジェクト未定」の行のうち、「やらない」と断った候補（項目一覧の`declined`）。
+  final List<DeclinedCandidate> unassignedDeclined = [];
 
   /// 「プロジェクト未定」の項目一覧を本体が書いた日時。完了・却下の反映を確かめるのに使う。
   DateTime? unassignedItemsGeneratedAt;
@@ -749,6 +780,7 @@ class HubRepository {
     _readTagIndex();
     _readKeywordHints();
     _readWaitReplies();
+    _readAnswerUndos();
     _readDecisionChecks();
     _readDecisions();
     _readMixedMemos();
@@ -943,6 +975,15 @@ class HubRepository {
   late final Map<String, HubRecord> _inputByEvent = {
     for (final r in _inputs.values)
       if (r.metadata['source_event_id'] case final String id) id: r,
+  };
+
+  /// 足したやることの、仮の項目キー → 足した依頼のID（[addedRequest]）。反映待ちのものも含む。
+  late final Map<String, String> _addedRequests = {
+    for (final r in _inputs.values)
+      if (r.kind == 'action')
+        if (r.metadata['source_event_id'] case final String id) digest(id): id,
+    for (final p in pendingMemos)
+      if (p.kind == 'action') digest(p.sourceId): p.sourceId,
   };
 
   /// 原文の入力ID → その入力を含む訂正チェーン。検索の帰属判定と訂正で引く。

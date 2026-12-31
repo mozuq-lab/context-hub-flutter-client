@@ -226,6 +226,9 @@ class RemoteVaultAccess extends NativeVaultAccess implements RemoteVault {
   _Session? _session;
   Future<void> _tail = Future.value();
 
+  /// 保管している合鍵の宛先（起動してからつないだとき。まだつないでいなければnull）。
+  String? _keyFor;
+
   Future<T> _serial<T>(Future<T> Function() action) {
     final next = _tail.then((_) => action());
     _tail = next.then<void>((_) {}, onError: (Object _, StackTrace _) {});
@@ -248,7 +251,17 @@ class RemoteVaultAccess extends NativeVaultAccess implements RemoteVault {
         : typed;
     if (hubTokenProblem(key) case final problem?) throw StateError(problem);
     final info = await _api(uri, key).info();
-    if (typed.isNotEmpty) await this.token.write(typed);
+    if (typed.isNotEmpty) {
+      // 合鍵を替える前に宛先を替え、前の宛先とのやり取りがまだ残っていても、新しい合鍵を渡さない。
+      final last = _keyFor;
+      _keyFor = uri.origin;
+      try {
+        await this.token.write(typed);
+      } catch (_) {
+        _keyFor = last;
+        rethrow;
+      }
+    }
     // 端末に置く記録の写しは、つないでいるVaultの分だけにする。未送信の依頼は、つなぎ直したときに送れるよう残す。
     final files = await _files;
     for (final id in await files.list('vaults')) {
@@ -347,7 +360,14 @@ class RemoteVaultAccess extends NativeVaultAccess implements RemoteVault {
         HubFailure.notDone,
       );
     }
-    return _api(Uri.parse(session.location.handle), key);
+    final uri = Uri.parse(session.location.handle);
+    if (_keyFor case final origin? when origin != uri.origin) {
+      throw HubApiException(
+        'つなぐ先が替わりました。設定の「Mac miniにつなぐ」でつなぎ直してください。',
+        HubFailure.notDone,
+      );
+    }
+    return _api(uri, key);
   }
 
   void _failed(_Session session, Object error) {

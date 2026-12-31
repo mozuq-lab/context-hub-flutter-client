@@ -14,7 +14,6 @@ import '../look/look.dart';
 import '../look/marks.dart';
 import '../look/phrase_text.dart';
 import '../look/selectable_phrase.dart';
-import '../notice.dart';
 import '../save_checks.dart';
 import '../undo.dart';
 import 'columns.dart';
@@ -322,15 +321,16 @@ extension HubInsights on HubViewState {
       ], secrets: repo.secretPolicy);
       if (!mounted || texts == null) return;
       final result = await c.requestActions(unassignedScope, texts);
-      if (!mounted) return;
-      requestNotice(
-        context,
-        c,
-        result.last,
-        '「${clip(texts.single, 40)}」を、やることにしました。',
+      told.show(
+        (at) => requestNotice(
+          at,
+          c,
+          result.last,
+          '「${clip(texts.single, 40)}」を、やることにしました。',
+        ),
       );
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     } finally {
       nextSending.remove(sending);
     }
@@ -344,9 +344,9 @@ extension HubInsights on HubViewState {
   ) async {
     try {
       final result = await c.requestInsightReaction(runId, item.key, reaction);
-      if (mounted && !result.saved) notice(context, unsavedNotice);
+      if (!result.saved) told.say(unsavedNotice);
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 }

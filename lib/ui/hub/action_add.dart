@@ -29,7 +29,8 @@ bool canAddAction(HubController c) {
 ///
 /// 新しく足す行動（[from]がない）は、1行に1件でまとめて追加でき、対応した本体なら期日と繰り返し・手間の目安・札を一緒に付けられる。
 /// 書いた行は失わない。秘密情報の確認から戻ったときは同じ内容で画面を開き直し、保存できなかった行は
-/// 端末のメモリに残して（[HubController.actionDraft]）、次に追加の画面を開いたときに戻す。
+/// 端末のメモリに残して（[HubController.keepActionDraft]）、次に追加の画面を開いたときに戻す（[project]を渡して開いたときは、
+/// そのプロジェクトに足そうとしたものだけ）。
 ///
 /// 書いた内容をここで預かった（保存したか、次に開いたときに戻すよう残した）らtrue、開かなかった・やめたならfalse。
 Future<bool> showActionAdd(
@@ -56,7 +57,7 @@ Future<bool> showActionAdd(
     return false;
   }
   // 保存を確かめられていない操作があると、依頼は保存できない。書いてから断られないよう、画面を開く前に知らせる。
-  if (c.pending.isNotEmpty) {
+  if (c.unconfirmed.isNotEmpty) {
     notice(context, '保存できたか確かめていない操作があります。「反映待ち」で確かめてから足してください。');
     return false;
   }
@@ -67,10 +68,12 @@ Future<bool> showActionAdd(
     if (!features.unassignedRecords) '期日は付けられません',
     if (from == null && !features.actionMoves) '後からプロジェクトへは移せません',
   ];
-  // 前に保存できずに残った内容（新しく足す行動だけ）を、次に開いたときに戻せるよう端末のメモリに残すか。
-  // 文を渡して開いたとき（懸念の備えなど）に残った内容があれば、それを上書きも破棄もしない（この追加の内容は残さない）。
-  final keepDraft =
-      from == null && (initialTexts == null || c.actionDraft == null);
+  // 保存できずに残った内容（新しく足す行動だけ）は、次に開いたときに戻せるよう端末のメモリに残す。文を渡して開いたとき（懸念の備えなど）は、
+  // 前に残した内容を出さないので、それには触らずに、別に残す。
+  final keepDraft = from == null,
+      kept = keepDraft && initialTexts == null
+      ? c.keptActionDraft(project?.id)
+      : null;
   var draft = initialTexts != null && from == null && project != null
       ? (
           projectId: project.id,
@@ -82,10 +85,9 @@ Future<bool> showActionAdd(
           firmness: null,
           question: false,
         )
-      : from == null
-      ? c.actionDraft
-      : null;
-  var restored = initialTexts == null && draft != null;
+      : kept;
+  var restored = kept != null;
+  final vault = c.location?.identity, to = NoticeTarget(context);
   if (from == null && initialTexts == null && typed != null) {
     draft = (
       projectId:
@@ -104,6 +106,7 @@ Future<bool> showActionAdd(
     );
   }
   while (true) {
+    if (!context.mounted) return false;
     final initial = draft, wasRestored = restored;
     final value = await showDialog<ActionDraft>(
       context: context,
@@ -139,7 +142,7 @@ Future<bool> showActionAdd(
     if (!context.mounted) return false;
     if (value == null) {
       // やめたときは、残してあった内容も捨てる。
-      if (keepDraft) c.actionDraft = null;
+      if (kept != null) c.dropActionDraft(kept);
       return false;
     }
     // 秘密情報らしい文字列は、1件ずつ追加したときと同じになるよう、行ごとに確かめる。
@@ -175,6 +178,15 @@ Future<bool> showActionAdd(
       firmness: value.firmness,
       question: value.question,
     );
+    // 戻した内容は、足した分を除いた残りに替える。
+    ActionDraft? keep(List<String> left) {
+      if (kept != null) c.dropActionDraft(kept, vault: vault);
+      if (!keepDraft || left.isEmpty) return null;
+      final draft = rest(left);
+      c.keepActionDraft(draft, vault: vault);
+      return draft;
+    }
+
     final section = value.question ? '「まだ決めていないこと」' : '次の一手';
     final where = value.projectId == unassignedScope
         ? 'Mac miniで処理されるとプロジェクト未定の一覧に反映されます。'
@@ -201,15 +213,18 @@ Future<bool> showActionAdd(
       // 保存を確認できなかった1件は、「反映待ち」で確かめる。それより後の、保存していない行を残す。
       final unconfirmed = result.error == null && missing > 0 ? 1 : 0,
           left = texts.sublist(saved + unconfirmed);
-      if (keepDraft) c.actionDraft = left.isEmpty ? null : rest(left);
+      final others = keep(left);
       // 保存を確認できなかった1件は、「反映待ち」でその操作を破棄したときに、入力欄へ戻せるよう覚えておく。
       if (keepDraft && unconfirmed == 1) {
-        c.keepUnconfirmedAction(result.last.operationId, rest([texts[saved]]));
+        c.keepUnconfirmedAction(
+          result.last.operationId,
+          rest([texts[saved]]),
+          rest: others,
+          vault: vault,
+        );
       }
-      if (!context.mounted) return true;
       const reopen = 'もう一度「次の一手を足す」（「次の一手」の画面では「くわしく足す」）を開くと、入力欄に戻ります。';
-      notice(
-        context,
+      to.say(
         missing == 0
             ? total == 1
                   ? '$sectionに足しました。$where'
@@ -222,15 +237,10 @@ Future<bool> showActionAdd(
       );
     } catch (e) {
       // 1件も保存していない。書いた内容は残し、次に開いたときに戻す。
-      if (keepDraft) c.actionDraft = rest(texts);
-      if (context.mounted) {
-        notice(
-          context,
-          keepDraft
-              ? '${HubController.message(e)} 書いた内容は、もう一度「次の一手を足す」（「次の一手」の画面では「くわしく足す」）を開くと戻ります。'
-              : HubController.message(e),
-        );
-      }
+      keep(texts);
+      to.say(
+        '${HubController.message(e)}${keepDraft ? ' 書いた内容は、もう一度「次の一手を足す」（「次の一手」の画面では「くわしく足す」）を開くと戻ります。' : ''}',
+      );
       return keepDraft;
     }
     return true;

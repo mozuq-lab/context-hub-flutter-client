@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -126,6 +127,7 @@ class _HubShellState extends State<HubShell> {
   @override
   void initState() {
     super.initState();
+    c.dialogOpen = _dialogOpen;
     // ショートカットやウィジェットからの起動は、保存先を読み終えてから扱う。
     c.restore().whenComplete(_launch);
     c.access.listenLaunchActions(_launch);
@@ -148,11 +150,20 @@ class _HubShellState extends State<HubShell> {
       onShow: _startAutoReloadTimer,
       // Macはウインドウを閉じても動き続け、ドックに件数を出し続けるため、間隔を空けて確かめ続ける。
       onHide: () {
+        unawaited(c.flushPreferences());
         if (c.access.dockBadgeSupported) {
           _startAutoReloadTimer(hidden: true);
         } else {
           _autoReloadTimer?.cancel();
         }
+      },
+      // Macで終えるとき（⌘Q）は、隠れたことを知らせずに終わる。待っている好みを送ってから終える（長くは待たせない）。
+      onExitRequested: () async {
+        await c.flushPreferences().timeout(
+          const Duration(seconds: 3),
+          onTimeout: () {},
+        );
+        return AppExitResponse.exit;
       },
     );
     _startAutoReloadTimer();
@@ -202,34 +213,48 @@ class _HubShellState extends State<HubShell> {
   bool get _canAnnounce =>
       mounted && !c.loading && !c.saving && !c.composing && !noticeHeld.value;
 
-  /// 自動の知らせ（反映を待っていた「元に戻す」と、足した問いの「選択肢を並べる」と、この端末から保存したメモの進み具合）を1つ出す。
+  /// 自動の知らせ（反映を待っていた「元に戻す」と、足した問いの「選択肢を並べる」と、ほかの端末で替わった今日の3つと、この端末から
+  /// 保存したメモの進み具合）を1つ出す。
   /// 操作の結果の案内より先に取り出して消してしまわないよう、描いた後にもう一度確かめてから取り出す。
   void _announce() {
     if (_announcing || !_canAnnounce) return;
-    if (!c.hasReopenOffer && !c.hasOptionsOffer && !c.hasCaptureNotices) {
+    if (!c.hasReversalOffer &&
+        !c.hasOptionsOffer &&
+        !c.todayReplaced &&
+        !c.hasCaptureNotices) {
       return;
     }
     _announcing = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _announcing = false;
       if (!_canAnnounce) return;
-      if (!_offerReopen() && !_offerOptions()) _announceCaptures();
+      if (!_offerReversal() && !_offerOptions() && !_announceToday()) {
+        _announceCaptures();
+      }
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  /// 「取り消す」を押したときに反映待ちだった項目が反映されていたら、「元に戻す」を案内する。出したらtrue。
-  bool _offerReopen() {
-    final offer = c.takeReopenOffer();
+  /// 「取り消す」を押したときに反映待ちだった答えが反映されていたら、「元に戻す」を案内する。出したらtrue。
+  bool _offerReversal() {
+    final offer = c.takeReversalOffer();
     if (offer == null) return false;
     final vault = c.location?.identity;
     notice(
       context,
-      '「${clip(offer.shown, 40)}」が反映されました。元の欄へ戻せます。',
+      '${quoted(offer.about)}が反映されました。元に戻せます。',
       action: (
         label: '元に戻す',
         onPressed: () {
-          if (mounted) reopenReported(context, c, offer, vault: vault);
+          if (mounted) {
+            reverseAnswer(
+              context,
+              c,
+              offer.requests,
+              offer.about,
+              vault: vault,
+            );
+          }
         },
       ),
     );
@@ -273,6 +298,25 @@ class _HubShellState extends State<HubShell> {
     return true;
   }
 
+  /// この端末で今日の3つに選んでいたものが、ほかの端末で後から選んだものに替わったことを知らせる。出したらtrue。
+  bool _announceToday() {
+    if (!c.takeTodayReplaced()) return false;
+    notice(
+      context,
+      '今日の3つが、ほかの端末であとから選んだものに替わりました。',
+      automatic: true,
+      action: page == 'home'
+          ? null
+          : (
+              label: hubPageTitles['home']!,
+              onPressed: () {
+                if (idle && c.repository != null) show('home');
+              },
+            ),
+    );
+    return true;
+  }
+
   /// この端末から保存したメモが、Miniで受け付けられた・整理された・受け付けられなかったことを知らせる。
   void _announceCaptures() {
     final message = captureNoticeText(c.takeCaptureNotices());
@@ -296,6 +340,7 @@ class _HubShellState extends State<HubShell> {
   void dispose() {
     _autoReloadTimer?.cancel();
     _lifecycle.dispose();
+    if (c.dialogOpen == _dialogOpen) c.dialogOpen = null;
     c.removeListener(_announce);
     noticeHeld.removeListener(_announce);
     c.removeListener(_followTagSearch);
@@ -330,6 +375,7 @@ class _HubShellState extends State<HubShell> {
       mounted &&
       (ModalRoute.of(context)?.isCurrent ?? true) &&
       !contentPopupOpen;
+  bool _dialogOpen() => !idle;
 
   /// [navigator]のいちばん上の画面（何も閉じない）。
   static Route<dynamic>? topRoute(NavigatorState? navigator) {
@@ -645,12 +691,13 @@ class _HubShellState extends State<HubShell> {
                   ),
           ),
     if (c.captureWarning != null) NoticeBox(c.captureWarning!, error: true),
-    if (c.pending.isNotEmpty)
+    // 好みをそろえる依頼はアプリが自分で確かめ直すので、ここでは知らせない（「反映待ち」には出る）。
+    if (c.unconfirmed case final left when left.isNotEmpty)
       // 保存できていないと確かめられた操作は、確認を繰り返しても進まないので、破棄できることを伝える。
       NoticeBox(
-        c.pending.any((p) => p.missing)
-            ? '保存を確かめられていない操作が${c.pending.length}件あります（うち${c.pending.where((p) => p.missing).length}件は保存できていません）。「送ったものの一覧」で、確認するか破棄してください。それまで、一部の操作は保存できません。'
-            : '保存を確かめられていない操作が${c.pending.length}件あります。「送ったものの一覧」で、同じ操作をもう一度確かめられます。',
+        left.any((p) => p.missing)
+            ? '保存を確かめられていない操作が${left.length}件あります（うち${left.where((p) => p.missing).length}件は保存できていません）。「送ったものの一覧」で、確認するか破棄してください。それまで、一部の操作は保存できません。'
+            : '保存を確かめられていない操作が${left.length}件あります。「送ったものの一覧」で、同じ操作をもう一度確かめられます。',
         action: page == 'intake'
             ? null
             : (

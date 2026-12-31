@@ -884,12 +884,12 @@ void main() {
       firmness: null,
       question: false,
     ));
-    expect(c.actionDraft, isNull);
+    expect(c.keptActionDraft(), isNull);
     // 破棄したときだけ戻す（画面からの流れは action_add_test.dart で確かめる）。
     await c.discardPending(batch.last.operationId);
     await tester.pumpAndSettle();
     expect(c.pending, isEmpty);
-    expect(c.actionDraft!.texts, ['牛乳を買う']);
+    expect(c.keptActionDraft()!.texts, ['牛乳を買う']);
   });
 
   for (final restart in [false, true]) {
@@ -928,7 +928,7 @@ void main() {
       );
       await tester.tap(find.text('破棄する'));
       await tester.pumpAndSettle();
-      expect(c.actionDraft?.texts, restart ? isNull : ['牛乳を買う']);
+      expect(c.keptActionDraft()?.texts, restart ? isNull : ['牛乳を買う']);
     });
   }
 

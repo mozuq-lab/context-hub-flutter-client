@@ -5,7 +5,6 @@ import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
 import '../dialogs/milestones_dialog.dart';
-import '../notice.dart';
 import '../undo.dart';
 import '../parts.dart';
 import 'hub_view.dart';
@@ -214,16 +213,12 @@ extension HubMilestones on HubViewState {
         list?.recordId,
         next,
       );
-      if (mounted) {
-        requestNotice(
-          context,
-          c,
-          result,
-          '節目の依頼を保存しました。Mac miniで処理されると反映されます。',
-        );
-      }
+      told.show(
+        (at) =>
+            requestNotice(at, c, result, '節目の依頼を保存しました。Mac miniで処理されると反映されます。'),
+      );
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -289,11 +284,9 @@ extension HubMilestones on HubViewState {
         item.key,
         milestone,
       );
-      if (mounted) {
-        requestNotice(context, c, result, saved);
-      }
+      told.show((at) => requestNotice(at, c, result, saved));
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 }

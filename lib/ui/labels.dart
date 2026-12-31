@@ -147,14 +147,19 @@ String intakeStateLabel(String state) => switch (state) {
 /// 依頼の見出し（「何の依頼: 中身」）を、中身と、何の依頼かに分ける。中身だけの見出し（メモなど）では、[kind]をnullにする。
 /// 中身の頭の区分の語（「本人が追加: 」など）は、画面の行と同じく外す。
 ({String text, String? kind}) intakeParts(IntakeStatus status) {
-  final title = status.title, at = _kindEnd(title);
-  if (at <= 0 ||
-      (status.operation == 'capture' &&
+  final title = status.title;
+  return status.operation == 'capture' &&
           !title.startsWith('次の一手に足す') &&
           !title.startsWith('まだ決めていないことに足す') &&
-          !title.startsWith('資料として保存'))) {
-    return (text: title, kind: null);
-  }
+          !title.startsWith('資料として保存')
+      ? (text: title, kind: null)
+      : titleParts(title);
+}
+
+/// 依頼の見出し[title]を、中身と、何の依頼かに分ける（メモではないと分かっているとき）。
+({String text, String? kind}) titleParts(String title) {
+  final at = _kindEnd(title);
+  if (at <= 0) return (text: title, kind: null);
   var text = title.substring(at + 2);
   for (final label in const [actionLabel, questionLabel]) {
     if (text.startsWith(label)) text = text.substring(label.length);

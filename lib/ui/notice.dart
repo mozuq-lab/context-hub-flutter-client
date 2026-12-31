@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 
 import '../app/controller.dart';
 import 'look/icons.dart';
-import 'look/look.dart';
 import 'look/phrase_text.dart';
 import 'look/text_width.dart';
 
@@ -34,13 +33,61 @@ final _texts = <Element>[];
 /// いま出ている、画面の下に付けておく帯（[NoticeFloor]）。
 final _floors = <Element>[];
 
+/// いま出ている案内（出ていなければnull）。
+final _current = ValueNotifier<_Notice?>(null);
+
+class _Notice {
+  _Notice(this.words, {required this.automatic, required this.plain});
+  final ValueNotifier<String> words;
+
+  /// 本人の操作の結果ではない知らせか。
+  final bool automatic;
+
+  /// 操作（「取り消す」など）の付いていない案内か。
+  final bool plain;
+
+  /// 画面下の案内を隠している面（[noticeMirrors]）にも、いまの文を出す。
+  late final VoidCallback mirror;
+}
+
 /// 続けて押すボタンのある、画面の下に付けておく帯。案内は、この帯を隠さないように、上に出す。
-class NoticeFloor extends StatelessWidget {
+///
+/// 案内の場所は、出した後には変えられない。帯より先に出ていた案内があるときは、それが閉じるか替わるまで、帯のほうを案内の上まで
+/// 上げておく。
+class NoticeFloor extends StatefulWidget {
   const NoticeFloor({super.key, required this.child});
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => _Shown(_floors, child: child);
+  State<NoticeFloor> createState() => _NoticeFloorState();
+}
+
+class _NoticeFloorState extends State<NoticeFloor> {
+  /// 先に出ていた案内と、それが下の端から隠している高さ。
+  final _Notice? _earlier = _current.value;
+  double _lift = noticeCover();
+
+  @override
+  void initState() {
+    super.initState();
+    _current.addListener(_settle);
+  }
+
+  @override
+  void dispose() {
+    _current.removeListener(_settle);
+    super.dispose();
+  }
+
+  void _settle() {
+    if (_lift > 0 && _current.value != _earlier) setState(() => _lift = 0);
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(bottom: _lift),
+    child: _Shown(_floors, child: widget.child),
+  );
 }
 
 /// [child]がどこに出ているかを、出ている間だけ[among]に残す。
@@ -72,6 +119,39 @@ class _ShownState extends State<_Shown> {
   Widget build(BuildContext context) => widget.child;
 }
 
+/// 案内の面。置いたところの中央に、読みやすい幅（[widest]）までで描く。両わきは、押した分を下の画面へ通す。
+///
+/// 出したときの窓の幅から決めておくと、後から窓を狭くしたときや、端末を回したときに、文がつぶれたり端が切れたりする。
+class _NoticeShape extends ShapeBorder {
+  const _NoticeShape(this.face);
+  final ShapeBorder face;
+  static const widest = 560.0;
+
+  Rect _middle(Rect room) => Rect.fromCenter(
+    center: room.center,
+    width: math.min(room.width, widest),
+    height: room.height,
+  );
+
+  @override
+  EdgeInsetsGeometry get dimensions => face.dimensions;
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) =>
+      face.getOuterPath(_middle(rect), textDirection: textDirection);
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
+      face.getInnerPath(_middle(rect), textDirection: textDirection);
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) =>
+      face.paint(canvas, _middle(rect), textDirection: textDirection);
+
+  @override
+  ShapeBorder scale(double t) => _NoticeShape(face.scale(t));
+}
+
 double _heightOf(Element? shown) => switch (shown?.renderObject) {
   RenderBox(hasSize: true, :final size) => size.height,
   _ => 0,
@@ -81,7 +161,7 @@ double _heightOf(Element? shown) => switch (shown?.renderObject) {
 /// （1行に数文字ずつ折り返して、案内が画面の半分を隠さないように）。
 class _NoticeBody extends StatelessWidget {
   const _NoticeBody(this.text, this.action);
-  final String text;
+  final ValueNotifier<String> text;
   final NoticeAction? action;
 
   /// 文の1行に、少なくともこの文字数が入る幅がなければ、操作を下の段に置く。
@@ -102,7 +182,13 @@ class _NoticeBody extends StatelessWidget {
           ),
           words = Padding(
             padding: const EdgeInsets.symmetric(vertical: 14),
-            child: _Shown(_texts, child: PhraseText(text)),
+            child: _Shown(
+              _texts,
+              child: ValueListenableBuilder(
+                valueListenable: text,
+                builder: (_, text, _) => PhraseText(text),
+              ),
+            ),
           );
       final action = this.action;
       if (action == null) {
@@ -202,14 +288,12 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> notice(
   Duration? duration,
   bool automatic = false,
 }) {
-  final shownFor = duration ?? noticeDuration(text),
+  final words = ValueNotifier(text),
+      shownFor = duration ?? noticeDuration(text),
       persist =
           action != null &&
           (duration == null || MediaQuery.accessibleNavigationOf(context));
-  final width = MediaQuery.sizeOf(context).width,
-      wide = width >= hubWideWindow,
-      floor = _floors.fold(0.0, (h, e) => math.max(h, _heightOf(e))),
-      side = wide ? (width - 560) / 2 : 15.0;
+  final floor = _floors.fold(0.0, (h, e) => math.max(h, _heightOf(e)));
   // 前の案内は、消える動きを待たずに外す。順番待ちにすると、続けて操作したときに、
   // まだ出ていない案内の「取り消す」を下げられず、押しても何も起きないまま残るため。
   final messenger = ScaffoldMessenger.of(context)
@@ -218,36 +302,52 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> notice(
   final shown = messenger.showSnackBar(
     SnackBar(
       padding: EdgeInsets.zero,
-      content: _NoticeBody(text, action),
+      content: Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: _NoticeShape.widest),
+          child: _NoticeBody(words, action),
+        ),
+      ),
+      shape: _NoticeShape(
+        SnackBarTheme.of(context).shape ?? const RoundedRectangleBorder(),
+      ),
       duration: shownFor,
       persist: persist,
       behavior: SnackBarBehavior.floating,
-      // 広い画面では読みやすい幅にとどめ、狭い画面では左右の余白だけ空ける。
-      width: wide && floor == 0 ? 560 : null,
-      margin: floor == 0
-          ? null
-          : EdgeInsets.fromLTRB(side, 5, side, floor + 10),
+      margin: EdgeInsets.fromLTRB(15, 5, 15, floor + 10),
     ),
   );
+  final now = _current.value = _Notice(
+    words,
+    automatic: automatic,
+    plain: action == null,
+  );
   var open = true;
-  final closed = shown.closed.then<void>((_) => open = false);
-  for (final mirror in noticeMirrors.toList()) {
-    mirror(
-      text,
-      automatic || action == null
-          ? null
-          : (
-              label: action.label,
-              onPressed: () {
-                // 画面下の案内の操作を押したときと同じく、案内は閉じる。
-                if (open) shown.close();
-                action.onPressed();
-              },
-            ),
-      persist ? null : shownFor,
-      closed,
-    );
-  }
+  final closed = shown.closed.then<void>((_) {
+    open = false;
+    if (_current.value == now) _current.value = null;
+  });
+  now.mirror = () {
+    for (final mirror in noticeMirrors.toList()) {
+      mirror(
+        words.value,
+        automatic || action == null
+            ? null
+            : (
+                label: action.label,
+                onPressed: () {
+                  // 画面下の案内の操作を押したときと同じく、案内は閉じる。
+                  if (open) shown.close();
+                  action.onPressed();
+                },
+              ),
+        persist ? null : shownFor,
+        closed,
+      );
+    }
+  };
+  now.mirror();
   // 前の案内が閉じたときの後始末で、後から出した案内の印を外さない。
   final token = automatic ? null : Object();
   _held = token;
@@ -268,14 +368,64 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> notice(
 Duration noticeDuration(String text) =>
     Duration(milliseconds: (2000 + text.length * 80).clamp(4000, 10000));
 
+/// いま出ている案内の印（出ていなければnull）。その後に別の案内が出たかを、比べて見分ける。
+Object? get shownNotice => _current.value;
+
+/// いま出ている案内の文の前に[before]、後に[after]を足す（付いている「取り消す」などは、そのまま使える）。
+///
+/// 続けて行った操作の結果を、次の案内に替えて見えなくしないために使う。[since]（[shownNotice]で控えた印）の後に出た案内が
+/// なければ、足す文だけを新しい案内に出す。
+void addToNotice(
+  BuildContext context, {
+  String before = '',
+  String after = '',
+  required Object? since,
+}) {
+  final now = _current.value,
+      kept = now != null && now != since && !now.automatic,
+      text = '$before${kept ? now.words.value : ''}$after';
+  if (!kept || now.plain) {
+    notice(context, text);
+  } else {
+    now.words.value = text;
+    now.mirror();
+  }
+}
+
+/// 操作の結果を知らせる先。操作を始めるときに作る。
+///
+/// 保存している間に元の画面がなくなっても（設定を開いた・「戻る」で閉じたなど）、移った先の画面で知らせる。送れなかったことを、
+/// 黙って捨てない。
+class NoticeTarget {
+  NoticeTarget(this._screen)
+    : _root = Navigator.of(_screen, rootNavigator: true);
+  final BuildContext _screen;
+  final NavigatorState _root;
+
+  /// いま知らせを出せる画面で、[tell]を行う（アプリの画面がもうなければ、何もしない）。
+  void show(void Function(BuildContext context) tell) {
+    if (_screen.mounted) {
+      tell(_screen);
+    } else if (_root.mounted) {
+      tell(_root.context);
+    }
+  }
+
+  void say(String text) => show((at) => notice(at, text));
+
+  /// 操作の失敗[e]を、理由と一緒に知らせる。
+  void failure(Object e) => say(HubController.message(e));
+}
+
 /// 操作を行い、失敗したら理由を案内に出す（押しても何も起きないように見せない）。
 Future<void> guarded(
   BuildContext context,
   Future<void> Function() action,
 ) async {
+  final to = NoticeTarget(context);
   try {
     await action();
   } catch (e) {
-    if (context.mounted) notice(context, HubController.message(e));
+    to.failure(e);
   }
 }

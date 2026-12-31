@@ -8,8 +8,10 @@ import '../../core/repository.dart';
 import '../../storage/recent_store.dart' show RecentEntry;
 import '../dialogs/guide_dialog.dart';
 import '../labels.dart';
+import '../look/buttons.dart' show HubLink;
 import '../parts.dart';
 import '../save_checks.dart' show NoticeBox;
+import '../undo.dart' show sendReversals;
 import 'hub_common.dart';
 import 'agenda_section.dart';
 import 'decision_check_section.dart';
@@ -416,7 +418,7 @@ extension HubItemDetail on HubViewState {
                   extra: item.choosing
                       ? [
                           ...optionsDetail(
-                            scope,
+                            project,
                             item,
                             // 統合済みのプロジェクトの項目は、統合先で決める（本体が断るため）。
                             decidable: !closed && !project.merged,
@@ -511,6 +513,28 @@ extension HubItemDetail on HubViewState {
                             style: theme.textTheme.bodyMedium,
                           ),
                         ),
+                        if (e.answerId case final answer?)
+                          ?switch (repo.answerReversal(answer)?.state) {
+                            ReversalState.ready => HubLink(
+                              '元に戻す',
+                              key: Key('detail-undo-$answer'),
+                              semanticLabel: '元に戻す: ${e.label}',
+                              onPressed: c.saving || c.loading
+                                  ? null
+                                  : () => sendReversals(
+                                      context,
+                                      c,
+                                      [UndoAnswer(answer)],
+                                      item.shown,
+                                      vault: c.location?.identity,
+                                    ),
+                            ),
+                            ReversalState.sent => Text(
+                              '元に戻しています',
+                              style: noteStyle(context),
+                            ),
+                            _ => null,
+                          },
                       ],
                     ),
                   ),

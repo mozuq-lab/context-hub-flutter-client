@@ -6,10 +6,10 @@ import '../../app/controller.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/repository.dart';
-import '../notice.dart';
 import '../undo.dart';
 import '../parts.dart';
 import '../reference_shelf.dart';
+import 'candidate_drops.dart';
 import 'fold_section.dart';
 import 'hub_common.dart';
 import 'wait_reply_section.dart';
@@ -52,7 +52,7 @@ typedef _UnassignedOps = ({
 
 /// プロジェクト未定の次の一手（本人の行動とメモから出た行）。
 extension HubUnassigned on HubViewState {
-  /// プロジェクト未定の行を完了にする（resolve）・やらないことにする（exclude。理由は「もう古い」）・元に戻す（reopen）。
+  /// プロジェクト未定の行を完了にする（resolve）・やらないことにする（exclude。理由は「もう古い」）。
   Future<void> reportUnassigned(NowItemRef item, String action) async {
     final (title, body, ok) = switch (action) {
       'resolve' when item.repeating => (
@@ -68,36 +68,49 @@ extension HubUnassigned on HubViewState {
             : 'この行を、やらないものとして一覧から外します。完了には数えません。',
         'もうやらない',
       ),
-      'exclude' => ('やらない', 'この行を、やらないものとして一覧から外します。メモは残ります。', 'やらない'),
-      _ => ('元に戻す', 'この行を一覧へ戻します。', '戻す'),
+      _ => ('やらない', 'この行を、やらないものとして一覧から外します。メモは残ります。', 'やらない'),
     };
     // 完了と「もうやらない」は、プロジェクトの次の一手と同じく1回で送る（設定で、先に確かめるようにもできる）。
-    // 繰り返しを終わらせるときと元に戻すときは、いつも確かめる。
-    if ((action == 'reopen' || item.repeating || c.confirmComplete) &&
+    // 繰り返しを終わらせるときは、いつも確かめる。
+    if ((item.repeating || c.confirmComplete) &&
         !await confirmAction(title, '${item.shown}\n\n$body', ok)) {
       return;
     }
     if (!mounted) return;
     try {
+      // AIの候補は、対応した本体では「断った候補」として残す（次に読むときに、AIにも伝わる）。
+      if (action == 'exclude' && !item.action) {
+        final result = await c.requestCandidateDrop([
+          (scope: unassignedScope, key: item.key),
+        ]);
+        told.show(
+          (at) => bulkNotice(
+            at,
+            c,
+            result,
+            settledNotice(item, action),
+            reported: item.shown,
+          ),
+        );
+        return;
+      }
       final result = await c.requestItemResolution(
         unassignedScope,
         item.key,
         action,
         reason: action == 'exclude' ? 'outdated' : null,
       );
-      if (mounted) {
-        requestNotice(
-          context,
+      told.show(
+        (at) => requestNotice(
+          at,
           c,
           result,
           settledNotice(item, action),
-          reported: action == 'reopen'
-              ? null
-              : reportedItem(unassignedScope, item),
-        );
-      }
+          reported: item.shown,
+        ),
+      );
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -122,7 +135,7 @@ extension HubUnassigned on HubViewState {
         listed = memos.take(unassignedShown).toList(),
         rest = repo.unassignedTotal - memos.length,
         actionable = repo.intakeFeatures.unassignedItems,
-        closed = actionable ? repo.closedUnassigned : const <NowItemRef>[],
+        closed = closedUnassignedRows(),
         pending = repo.unassignedPendingActions,
         total = repo.unassignedActionCount,
         counts = [
@@ -184,7 +197,7 @@ extension HubUnassigned on HubViewState {
             '片付けた行（${closed.length}件）',
             style: const TextStyle(fontSize: 14),
           ),
-          children: [for (final item in closed) closedUnassignedRow(item)],
+          children: closed,
         ),
     ];
   }
@@ -534,8 +547,35 @@ extension HubUnassigned on HubViewState {
     ),
   );
 
-  /// 完了・却下した行。未解決へ戻せる。
-  Widget closedUnassignedRow(NowItemRef item) => ListTile(
+  /// プロジェクト未定の、片付けた行（完了・もうやらない・「やらない」にした候補）。どれも元に戻せる。
+  List<Widget> closedUnassignedRows() => !repo.intakeFeatures.unassignedItems
+      ? const []
+      : [
+          for (final item in repo.closedUnassigned) _closedRow(item),
+          for (final d in repo.droppedIn(unassignedScope))
+            if (d.way is RestoreCandidates) _declinedRow(d),
+        ];
+
+  Widget _declinedRow(DroppedCandidate d) => ListTile(
+    key: Key('unassigned-closed-${d.key.substring(0, 12)}'),
+    dense: true,
+    contentPadding: EdgeInsets.zero,
+    title: Text(d.shown, maxLines: 2, overflow: TextOverflow.ellipsis),
+    subtitle: const Text('やらない'),
+    trailing: _backEnd(repo.returning(d), d.key, () => bringBack(d)),
+  );
+
+  /// 片付けた行の右に置く「元に戻す」。反映を待っている依頼があれば、その様子（[waiting]は、元に戻す依頼か）。
+  Widget _backEnd(bool? waiting, String key, VoidCallback back) =>
+      waiting != null
+      ? Text(waitingWords(back: waiting), style: noteStyle(context))
+      : TextButton(
+          key: Key('unassigned-reopen-${key.substring(0, 12)}'),
+          onPressed: busy ? null : back,
+          child: const Text('元に戻す'),
+        );
+
+  Widget _closedRow(NowItemRef item) => ListTile(
     key: Key('unassigned-closed-${item.key.substring(0, 12)}'),
     dense: true,
     contentPadding: EdgeInsets.zero,
@@ -548,13 +588,11 @@ extension HubUnassigned on HubViewState {
         foldLine(unassignedScope, repo.foldsInto(unassignedScope, item.key)),
       ],
     ),
-    trailing: repo.itemRequestIdFor(item.key) != null
-        ? Text('反映待ち', style: noteStyle(context))
-        : TextButton(
-            key: Key('unassigned-reopen-${item.key.substring(0, 12)}'),
-            onPressed: busy ? null : () => reportUnassigned(item, 'reopen'),
-            child: const Text('元に戻す'),
-          ),
+    trailing: _backEnd(
+      repo.returningItem(item.key),
+      item.key,
+      () => reopenItem(unassignedScope, item),
+    ),
   );
 
   /// プロジェクト未定のメモ1件。本体が対応していれば行ごとに操作を付け、いつでも元のメモを開ける。

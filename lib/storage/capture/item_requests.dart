@@ -4,7 +4,8 @@ part of '../capture_service.dart';
 extension CaptureServiceItemRequests on CaptureService {
   /// NOWの項目を完了・解決（resolve）、誤りとして外す（exclude）、または未解決へ戻す（reopen）報告。
   /// 誤りとして外すときは理由（[exclusionReasons]）が要り、一言は任意。
-  /// 並べた選択肢から決めて解決にするときは、選んだ選択肢の名前[chosen]と理由[decisionReason]（任意）を添える。
+  /// 並べた選択肢から決めて解決にするときは選んだ選択肢の名前[chosen]、自分の言葉で決めたことを書くときは[decided]のどちらか1つと、
+  /// 理由[decisionReason]（任意）を添える。文字数の上限（[decidedChars]など）を本体が変えていても送れるよう、[decided]の長さは呼ぶ側で確かめる。
   Future<CaptureResult> saveItemResolution(
     String operationId,
     String projectId,
@@ -14,6 +15,7 @@ extension CaptureServiceItemRequests on CaptureService {
     String? note,
     String? notDoingLine,
     String? chosen,
+    String? decided,
     String? decisionReason,
     int reasonMaxChars = decisionReasonChars,
     String? checkOn,
@@ -32,10 +34,17 @@ extension CaptureServiceItemRequests on CaptureService {
                   (note != null && !validExclusionNote(note)) ||
                   !validExclusionLine(reason, notDoingLine)
             : reason != null || note != null || notDoingLine != null) ||
-        (chosen == null
+        (chosen == null && decided == null
             ? decisionReason != null
             : action != 'resolve' ||
-                  !item.options.any((o) => o.label == chosen) ||
+                  chosen != null && decided != null ||
+                  (chosen != null &&
+                      !item.options.any((o) => o.label == chosen)) ||
+                  // 決めたことを書けるのは、プロジェクトの未解決だけ（本体と同じ）。
+                  (decided != null &&
+                      (projectId == unassignedScope ||
+                          item.section != 'open' ||
+                          !validDecidedText(decided, 1000))) ||
                   (decisionReason != null &&
                       !validOptionText(decisionReason, reasonMaxChars))) ||
         // 答え合わせの日は、プロジェクトの未解決を解決にするときだけ（本体と同じ）。
@@ -55,6 +64,7 @@ extension CaptureServiceItemRequests on CaptureService {
       'note': ?note,
       'not_doing_line': ?notDoingLine,
       'chosen': ?chosen,
+      'decided': ?decided,
       'decision_reason': ?decisionReason,
       'check_on': ?checkOn,
       'confirmed': true,
@@ -172,6 +182,57 @@ extension CaptureServiceItemRequests on CaptureService {
     };
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
   });
+
+  /// AIの候補を「やらない」と断る（[restore]なら、断った候補を戻す）依頼。まとめて送るときも、1件の依頼にする。
+  /// [max]は、本体が1回に受け付ける数（`candidate_declines`）。
+  Future<CaptureResult> saveCandidateDecline(
+    String operationId,
+    List<CandidateTarget> candidates, {
+    required int max,
+    bool restore = false,
+  }) => _serial(() async {
+    if (!_uuid.hasMatch(operationId) ||
+        candidates.isEmpty ||
+        candidates.length > max ||
+        candidates.toSet().length != candidates.length ||
+        candidates.any(
+          (t) =>
+              (t.scope != unassignedScope &&
+                  !projectIdPattern.hasMatch(t.scope)) ||
+              !RegExp(r'^[a-f0-9]{64}$').hasMatch(t.key),
+        )) {
+      throw const FormatException('候補を確認してください。');
+    }
+    final fields = <String, dynamic>{
+      'operation': 'candidate-decline',
+      'action': restore ? 'restore' : 'decline',
+      'candidates': [
+        for (final t in candidates) {'project_id': t.scope, 'item_key': t.key},
+      ],
+      'confirmed': true,
+    };
+    return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
+  });
+
+  /// 反映された答え[answerId]（[answerIdPattern]）を取り消す依頼。
+  Future<CaptureResult> saveAnswerUndo(String operationId, String answerId) =>
+      _serial(() async {
+        if (!_uuid.hasMatch(operationId) ||
+            !answerIdPattern.hasMatch(answerId)) {
+          throw const FormatException('元に戻す答えを確認してください。');
+        }
+        final fields = <String, dynamic>{
+          'operation': 'answer-undo',
+          'answer_id': answerId,
+          'confirmed': true,
+        };
+        return _saveRequest(
+          operationId,
+          digest(jsonEncode(fields)),
+          fields,
+          '',
+        );
+      });
 
   /// 連絡待ちの「返事が来たかも」が違うとき、そのメモからの候補を見送る依頼。項目は連絡待ちのまま。
   /// [scope]はプロジェクトIDか、プロジェクト未定の[unassignedScope]。

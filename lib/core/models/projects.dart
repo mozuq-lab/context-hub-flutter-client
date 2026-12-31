@@ -161,6 +161,10 @@ class HubProject {
 
   /// 本体がほぼ同じ行として代表の行へまとめた行（項目一覧の`folds`）。まとめのない一覧・古い本体では空。
   final List<FoldedRow> folds = [];
+
+  /// 「提案」の行の項目キー（項目一覧の`proposals`）と、「やらない」と断った候補（`declined`）。対応前の本体では空。
+  final List<ListedProposal> proposals = [];
+  final List<DeclinedCandidate> declined = [];
   DateTime? nowItemsGeneratedAt;
   Iterable<NowItemRef> get resolvedItems =>
       nowItems.where((i) => i.resolved && !i.excluded);

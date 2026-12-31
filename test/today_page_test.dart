@@ -49,6 +49,7 @@ Future<(HubController, SeedAccess)> startToday(
   Size size = const Size(1280, 1600),
   Map<String, String> Function(Map<String, String> files)? change,
   void Function(SeedAccess access)? before,
+  SeedAccess? access,
 }) async {
   final opened = await startNext(
     tester,
@@ -56,6 +57,7 @@ Future<(HubController, SeedAccess)> startToday(
     size: size,
     change: change,
     before: before,
+    using: access,
   );
   await openPage(tester, 'home');
   await settleRows(tester);
@@ -442,6 +444,29 @@ void main() {
       );
     });
 
+    testWidgets('締めを保存した後にVaultが切り替わったら、別のVaultの今日の3つには触らない', (t) async {
+      final (c, access) = await startToday(t);
+      Future<void> choose() async {
+        for (final i in [0, 1]) {
+          await c.setToday('context-hub', seedKey(_seeds, i), true);
+        }
+      }
+
+      await c.activate(const VaultLocation('other', '別のVault'));
+      await choose();
+      await c.useSample();
+      await choose();
+      await settleRows(t);
+      await press(t, at('today-close'));
+      await press(t, at('day-close-pick-${_tag(1)}-1'));
+      access.delay = const Duration(milliseconds: 500);
+      await t.tap(at('day-close-submit'));
+      await switchWhileReading(t, c, access);
+      expect(picks(c), ['会場の見積もりを頼む', '案内の文を直す']);
+      expect(c.today.keep, isEmpty);
+      expect(noticeText(t), '今日を締めました。\n今日の3つを変えられませんでした: Vaultが切り替わりました。');
+    });
+
     testWidgets('締めの取り消しの返事が切れても、ひとことと今日の3つを、締める前に戻す', (t) async {
       final (c, access) = await startToday(t);
       for (final i in [0, 1, 2]) {
@@ -478,6 +503,42 @@ void main() {
         t.widget<TextField>(at('day-close-note')).controller!.text,
         '見積もりの返事から始める',
       );
+    });
+
+    testWidgets('締めを取り消せたか分からず、もう一度取り消しても、その間に選び直した今日の3つは替えない', (t) async {
+      for (final listed in [false, true]) {
+        final (c, access) = await startToday(t);
+        for (final i in [0, 1]) {
+          await c.setToday('context-hub', seedKey(_seeds, i), true);
+        }
+        await settleRows(t);
+        await press(t, at('today-close'));
+        await press(t, at('day-close-submit'));
+        await settleRows(t);
+        access.noReply = true;
+        if (listed) {
+          ScaffoldMessenger.of(t.element(at('today-closed'))).clearSnackBars();
+          await press(t, at('today-close-cancel'));
+          await settleRows(t);
+        } else {
+          await undo(t);
+        }
+        expect(picks(c), ['会場の見積もりを頼む', '案内の文を直す']);
+        access
+          ..noReply = false
+          ..unsure = false;
+        await c.setToday('context-hub', seedKey(_seeds, 0), false);
+        await c.setToday('context-hub', seedKey(_seeds, 3), true);
+        await c.reload();
+        await settleRows(t);
+        final chosen = picks(c);
+        expect(chosen, hasLength(2));
+        ScaffoldMessenger.of(t.element(at('today-closed'))).clearSnackBars();
+        await press(t, at('today-close-cancel'));
+        await settleRows(t);
+        expect(at('today-closed'), findsNothing);
+        expect(picks(c), chosen, reason: '$listed');
+      }
     });
 
     testWidgets('前の日の残りに答えないまま締めても、「明日も」と「外す」に分け、取り消すと残りに戻す', (t) async {

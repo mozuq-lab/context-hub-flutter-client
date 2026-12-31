@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/storage/capture_service.dart'
     show CaptureDraft;
+import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/look/phrase_text.dart';
 import 'package:context_hub_client/ui/look/row.dart';
 import 'package:context_hub_client/ui/save_checks.dart'
@@ -12,6 +15,7 @@ import 'confirm_answers_test.dart' show said, words;
 import 'confirm_page_test.dart'
     show answer, at, decide, phone, settleCard, startConfirm, tagOf, text;
 import 'confirm_vault.dart';
+import 'milestones_revisits_test.dart' show ulidId;
 import 'nav_helpers.dart';
 import 'next_access.dart';
 import 'next_vault.dart';
@@ -172,6 +176,21 @@ void main() {
       expect(access.sent.single.meta['operation'], 'item-resolution');
     });
 
+    testWidgets('項目を片付けた後にVaultが切り替わったら、残りを別のVaultへ送らない', (t) async {
+      final (c, access) = await startConfirm(t);
+      await _finish(t);
+      await t.enterText(at('project-status-note-field'), '春まで休む');
+      await _choose(t, tag, '完了にする');
+      access.delay = const Duration(milliseconds: 500);
+      await t.tap(at('project-status-submit'));
+      await switchWhileReading(t, c, access);
+      expect(access.sent.single.meta['operation'], 'item-resolution');
+      expect(
+        noticeText(t),
+        '残っていた1件は片付けましたが、「庭の手入れ」の状態は変えていません（Vaultが切り替わりました。）。書いたことは、残してあります。',
+      );
+    });
+
     testWidgets('休みにした後に取り消すと、書いたことが戻る', (t) async {
       final (_, access) = await startConfirm(t);
       await _finish(t);
@@ -182,6 +201,41 @@ void main() {
       await undo(t);
       expect(access.requests, isEmpty);
       expect(noticeText(t), '取り消しました。書いたことは、もう一度開くと残っています。');
+      ScaffoldMessenger.of(t.element(at('confirm-group-title')))
+          .clearSnackBars();
+      await press(t, at('stall-rest-garden'));
+      expect(_typed(t, 'project-status-note-field'), '春まで休む');
+    });
+
+    testWidgets('一緒に片付けた分だけが先に受け取られていても、取り消すと、書いたことは戻る', (t) async {
+      final (_, access) = await startConfirm(t);
+      await _finish(t);
+      await t.enterText(at('project-status-note-field'), '春まで休む');
+      await _choose(t, tag, '完了にする');
+      await press(t, at('project-status-submit'));
+      await settleRows(t);
+      final [item, status] = [...access.requests.keys];
+      access.accept(
+        item,
+        result: {
+          'projectId': 'garden',
+          'itemKey': access.sent.first.meta['item_key'],
+          'action': 'resolve',
+          'resolutionId': ulidId('RES', 7),
+        },
+      );
+      await undo(t);
+      expect(access.requests.keys, [item]);
+      expect(
+        (item == status, access.sent.single.meta['operation']),
+        (false, 'item-resolution'),
+      );
+      expect(
+        noticeText(t),
+        startsWith(
+          '1件は取り消しました。書いたことは、もう一度開くと残っています。残りの1件は、Mac miniが既に受け取っているため、',
+        ),
+      );
       ScaffoldMessenger.of(t.element(at('confirm-group-title')))
           .clearSnackBars();
       await press(t, at('stall-rest-garden'));
@@ -204,6 +258,9 @@ void main() {
       access.delay = Duration.zero;
       await settleRows(t);
       expect(access.requests, hasLength(3));
+      // 移った先の画面でも、結果を案内して、取り消せる。
+      expect(noticeText(t), '3件を、候補から外しました。メモは残っています。');
+      expect(find.widgetWithText(SnackBarAction, '取り消す'), findsOneWidget);
       await openPage(t, 'review');
       await settleRows(t);
       expect(said('方針の候補3件を外した'), findsOneWidget);
@@ -211,6 +268,66 @@ void main() {
       await press(t, at('answer-cancel-${access.requests.keys.first}'));
       await settleCard(t);
       expect(access.requests, isEmpty);
+    });
+
+    testWidgets('送っている途中で画面を移り、保存できたか確かめられなかったら、「送っていません」とは言わない', (t) async {
+      const seeds = [Seed('一つ目'), Seed('二つ目', day: 2)];
+      final (c, access) = await startNext(t, seeds);
+      access
+        ..delay = const Duration(seconds: 2)
+        ..unsure = true;
+      for (final i in [0, 1]) {
+        await t.tap(at('resolve-${seedTag(seeds, i)}'));
+        await passTime(t, const Duration(milliseconds: 700));
+      }
+      // 1件目を書く前に、画面を移る。
+      final notices = await leaveWhileSending(t, c, access);
+      expect(c.pending, hasLength(1));
+      // 1件目は書けたが、読み返せない。2件目は、送る前に画面を移っている。
+      expect(
+        notices,
+        contains(
+          '保存できたか確かめられません。「反映待ち」で確かめてください。'
+          '送る前に画面を移ったため、最後に押した1件は、送っていません。もう一度押してください。',
+        ),
+      );
+    });
+
+    testWidgets('送っている途中で画面を移り、送れなかったら、移った先の画面でその理由を伝える', (t) async {
+      const seeds = [Seed('一つ目'), Seed('二つ目', day: 2), Seed('三つ目', day: 3)];
+      final (c, access) = await startNext(t, seeds);
+      access.delay = const Duration(seconds: 2);
+      for (final i in [0, 1]) {
+        await t.tap(at('resolve-${seedTag(seeds, i)}'));
+        await passTime(t, const Duration(milliseconds: 700));
+      }
+      // 1件目は、送る前の読み直しで、ほかの端末で片付いていたと分かる。
+      access.files = nextVault(seeds.sublist(1));
+      final notices = await leaveWhileSending(t, c, access);
+      expect(access.requests, isEmpty);
+      // 2件目は、送る前に画面を移っている。
+      expect(
+        notices,
+        contains(
+          '「一つ目」は送れませんでした（現状が更新されています。表示を確認してから操作してください。）。'
+          '送る前に画面を移ったため、最後に押した1件は、送っていません。もう一度押してください。',
+        ),
+      );
+    });
+
+    testWidgets('カードの答えも、送る前に画面を移ったら、送っていないと伝える', (t) async {
+      final (c, access) = await startConfirm(t);
+      await openCard(t, '返事が来たかも');
+      access.delay = const Duration(seconds: 2);
+      // 読み直している間に答えた分は、終わるのを待って送る。
+      final reading = c.reload();
+      await t.pump();
+      await t.tap(at('confirm-came'));
+      await passTime(t, const Duration(milliseconds: 700));
+      final notices = await leaveWhileSending(t, c, access);
+      await reading;
+      expect(access.requests, isEmpty);
+      expect(notices, contains('送る前に画面を移ったため、最後に押した1件は、送っていません。もう一度押してください。'));
     });
 
     testWidgets('続けて押した丸のうち、送る前に画面を移った分は、送っていないと伝える', (t) async {
@@ -221,19 +338,37 @@ void main() {
         await t.tap(at('resolve-${seedTag(seeds, i)}'));
         await passTime(t, const Duration(milliseconds: 700));
       }
-      c.openPage('settings');
-      // 案内は、しばらくすると消える。
-      final notices = <String>{};
-      for (var i = 0; i < 24; i++) {
-        await passTime(t, const Duration(milliseconds: 500));
-        notices.add(noticeText(t) ?? '');
-      }
-      access.delay = Duration.zero;
-      await t.pumpAndSettle();
-      // 送り始めていた1件目は、最後まで送る。
+      final notices = await leaveWhileSending(t, c, access);
+      // 送り始めていた1件目は、最後まで送り、送れたことも伝える。
       expect(access.requests, hasLength(1));
-      expect(notices, contains('送る前に画面を移ったため、最後に押した2件は、送っていません。もう一度押してください。'));
+      expect(
+        notices,
+        contains('「一つ目」を完了にしました。送る前に画面を移ったため、最後に押した2件は、送っていません。もう一度押してください。'),
+      );
     });
+  });
+
+  testWidgets('続けて押した丸のうち、送る前にVaultを切り替えた分は、送っていないと伝える', (t) async {
+    const seeds = [Seed('一つ目'), Seed('二つ目', day: 2)];
+    final (c, access) = await startNext(t, seeds);
+    access.delay = const Duration(milliseconds: 500);
+    for (final i in [0, 1]) {
+      await t.tap(at('resolve-${seedTag(seeds, i)}'));
+      await passTime(t, const Duration(milliseconds: 100));
+    }
+    // 1件目を保存し終えて、2件目を送り始める前。
+    for (var i = 0; i < 100 && (access.requests.isEmpty || c.saving); i++) {
+      await t.pump(const Duration(milliseconds: 20));
+    }
+    unawaited(c.activate(const VaultLocation('other', '別のVault')));
+    await passTime(t, const Duration(seconds: 3));
+    access.delay = Duration.zero;
+    await t.pumpAndSettle();
+    expect(access.requests, hasLength(1));
+    expect(
+      noticeText(t),
+      '「一つ目」を完了にしました。送る前にVaultを切り替えたため、最後に押した1件は、送っていません。元のVaultを開いて、もう一度押してください。',
+    );
   });
 
   group('失敗を見に来たとき', () {

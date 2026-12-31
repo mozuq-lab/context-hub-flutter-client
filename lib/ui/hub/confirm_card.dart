@@ -87,7 +87,8 @@ extension HubConfirmCard on HubViewState {
   /// 答えて送れたことを見せておく時間。
   static const sentShown = Duration(milliseconds: 460);
 
-  /// 答えを1件送り、送れたら「今回の答え」に残す。送れたかを返す。
+  /// 答えを1件送り、送れたら「今回の答え」に残す。送れたかを返す。順番に送る列（[HubViewState.nextInTurn]）の中で呼ぶ
+  /// （1件も送れなかった理由は、そこで知らせる）。
   ///
   /// [send]は、答えを送る操作（途中でやめることもある）。送れたことは、trueが返るか、その間に依頼を保存したことで分かる。文字を返すと、
   /// [said]の代わりに残す（聞いた画面で選んだことで、答えの言葉が変わるとき）。メモを書く画面で答えたときは、[MemoSent]を返す。
@@ -103,23 +104,27 @@ extension HubConfirmCard on HubViewState {
         saved = <CaptureResult>[];
     Object? done;
     try {
-      await c.whenIdle();
-      if (!mounted || vaultSwitched(context, c, vault)) return false;
       done = await c.collectSaved(saved, send);
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      if (saved.isEmpty) rethrow;
+      tellFailure(e, partly: '一部だけ送りました。');
     }
     if (done is MemoSent) {
       saved
         ..clear()
         ..addAll([?done.memo]);
     }
-    if (done != true && saved.isEmpty) return false;
+    final words = done is AnswerSent ? done : null;
+    if (done != true && words == null && saved.isEmpty) return false;
     session.answers.insert(
       0,
-      ConfirmAnswer(done is String ? done : said, about, [
-        for (final r in saved) r.requestId,
-      ], undone: undone),
+      ConfirmAnswer(
+        done is String ? done : words?.said ?? said,
+        about,
+        [for (final r in saved) r.requestId],
+        sizes: requestSizes(c),
+        undone: words?.undone ?? undone,
+      ),
     );
     return c.location?.identity == vault;
   }
@@ -141,7 +146,7 @@ extension HubConfirmCard on HubViewState {
     Undone? undone,
   }) async {
     final result = await send();
-    if (mounted) requestNotice(context, c, result, said, undone: undone);
+    told.show((at) => requestNotice(at, c, result, said, undone: undone));
     return result.saved;
   }
 
@@ -162,7 +167,12 @@ extension HubConfirmCard on HubViewState {
       confirmHeld = card;
       confirmSent = false;
     });
-    final sent = await sendAnswer(said, about, send, undone: undone);
+    final sent =
+        await nextInTurn(
+          () => sendAnswer(said, about, send, undone: undone),
+          about: about,
+        ) ??
+        false;
     if (sent) {
       session.later.remove(card.id);
       if (today) {
@@ -647,10 +657,6 @@ extension HubConfirmCard on HubViewState {
   static const _rewriteLater = 'Vaultを読み直せていないので、前の依頼は、読み直せたときに片付けます。',
       _rewriteUnsure = '書き直して送った依頼を、保存できたかまだ確かめられません。「反映待ち」で確かめてください。';
 
-  void _say(String text) {
-    if (mounted) notice(context, text);
-  }
-
   /// 受け付けられなかった依頼[status]が、いまの一覧からなくなったか。
   bool _gone(IntakeStatus status) =>
       c.repository?.intake.any((s) => s.id == status.id) == false;
@@ -682,15 +688,15 @@ extension HubConfirmCard on HubViewState {
       case (:final operationId, state: RewriteState.sent, drafted: _):
         return await _alreadySent(status, operationId);
       case (operationId: _, state: RewriteState.withdrawing, drafted: _):
-        _say('書き直して送った依頼の取り消しが、まだ終わっていません。「反映待ち」で、もう一度取り消してください。');
+        told.say('書き直して送った依頼の取り消しが、まだ終わっていません。「反映待ち」で、もう一度取り消してください。');
         return (memo: null);
       case (operationId: _, state: RewriteState.unsure, drafted: false):
-        _say(_rewriteUnsure);
+        told.say(_rewriteUnsure);
         return (memo: null);
       case _:
     }
     if (c.loading || c.error != null) {
-      _say('Vaultを読み直せていないので、いまは書き直せません。読み直してから、もう一度押してください。');
+      told.say('Vaultを読み直せていないので、いまは書き直せません。読み直してから、もう一度押してください。');
       return (memo: null);
     }
     // カードを出したまま日をまたいでも、書いた日を取り違えないよう、押したときに読む。
@@ -698,7 +704,7 @@ extension HubConfirmCard on HubViewState {
     // 片付けた直後の読み直しに失敗すると、カードは古い一覧のまま残る。書き直させると、同じメモを2度送る。
     final cleared = memo != null && await c.requestGone(status.id);
     if (memo == null || cleared) {
-      _say('この依頼は、もう片付いています。');
+      told.say('この依頼は、もう片付いています。');
       if (cleared) await c.reload();
       return (memo: null);
     }
@@ -715,13 +721,13 @@ extension HubConfirmCard on HubViewState {
     if (_gone(status)) return (memo: saved);
     if (memo.fileName case final file?
         when (await c.rewriteOf(status.id))?.state == RewriteState.left) {
-      _say(
+      told.say(
         '書き直したメモを保存しました。添えていたファイル（${clip(file, 40)}）を選び直していないので、前の依頼は残しています。要らなければ「確認」の「片付ける」で消せます。',
       );
     } else if (c.error != null) {
-      _say('書き直したメモを保存しました。$_rewriteLater');
+      told.say('書き直したメモを保存しました。$_rewriteLater');
     } else if (await _retire(status) case final left?) {
-      _say('書き直したメモを保存しました。$left');
+      told.say('書き直したメモを保存しました。$left');
     }
     return (memo: saved);
   }
@@ -741,7 +747,7 @@ extension HubConfirmCard on HubViewState {
           // 確かめられなければ、前の依頼を残す。
         }
         if (sent?.missing ?? false) {
-          _say(_rewriteUnsure);
+          told.say(_rewriteUnsure);
           return (memo: null);
         }
         if (sent?.saved != true) {
@@ -750,12 +756,12 @@ extension HubConfirmCard on HubViewState {
       }
       if (left == null && !_gone(status)) left = await _retire(status);
     }
-    _say('このメモは、もう書き直して送ってあります。${left ?? '前の依頼を片付けました。'}');
+    told.say('このメモは、もう書き直して送ってあります。${left ?? '前の依頼を片付けました。'}');
     final sent = CaptureServiceCapture.requestOf(operation);
     // 「今回の答え」に、同じ答えを重ねない。
-    final told = confirming.answers.any((a) => a.requests.contains(sent));
+    final listed = confirming.answers.any((a) => a.requests.contains(sent));
     return (
-      memo: left == null && !told
+      memo: left == null && !listed
           ? CaptureResult(operation, sent, 'saved')
           : null,
     );
@@ -1039,7 +1045,7 @@ extension HubConfirmCard on HubViewState {
     }
     return () => project == null
         ? reportUnassigned(item, 'resolve')
-        : reportItem(project, item, 'resolve');
+        : reportItem(project, item);
   }
 
   _Ask _reply(ReplyCard card, bool today) {

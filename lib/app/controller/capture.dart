@@ -52,7 +52,7 @@ extension HubControllerCapture on HubController {
     final draftId = draft.gitDraftId;
     if (draftId != null) {
       // 保存確認待ちの操作がある間は、同じ下書きから二重に入力を作らない。
-      if (pending.isNotEmpty) {
+      if (unconfirmed.isNotEmpty) {
         throw StateError('保存できたか確かめていない操作があります。「反映待ち」で確かめてから保存してください。');
       }
       final found = repository!.gitDrafts[draftId];
@@ -70,9 +70,7 @@ extension HubControllerCapture on HubController {
       _track(result);
       return _collect(result);
     } finally {
-      saving = false;
-      await reload();
-      _changed();
+      await _settle();
     }
   }
 
@@ -218,7 +216,7 @@ extension HubControllerCapture on HubController {
     _changed();
     try {
       // 結果不明の依頼が残っていると、同じチェーンへの訂正が届いているかを判断できない。
-      if (pending.isNotEmpty) {
+      if (unconfirmed.isNotEmpty) {
         throw StateError('保存できたか確かめていない操作があります。「反映待ち」で確かめてから編集してください。');
       }
       final fresh = await _readAll(target);
@@ -241,9 +239,7 @@ extension HubControllerCapture on HubController {
       _track(result);
       return _collect(result);
     } finally {
-      saving = false;
-      if (!_disposed) await reload();
-      _changed();
+      await _settle();
     }
   }
 
@@ -286,7 +282,7 @@ extension HubControllerCapture on HubController {
     _changed();
     try {
       // 結果不明の依頼が残っていると、同じメモの書き直しが重なっていないかを判断できない（続きの同じ操作は通す）。
-      if (pending.any((p) => p.operationId != operationId)) {
+      if (unconfirmed.any((p) => p.operationId != operationId)) {
         throw StateError('保存できたか確かめていない操作があります。「反映待ち」で確かめてから編集してください。');
       }
       final fresh = HubRepository(await _readAll(target));
@@ -382,9 +378,7 @@ extension HubControllerCapture on HubController {
       _track(result);
       return _collect(result);
     } finally {
-      saving = false;
-      if (!_disposed) await reload();
-      _changed();
+      await _settle();
     }
   }
 
@@ -654,15 +648,11 @@ extension HubControllerCapture on HubController {
       // 受付状況から保存を確認できた操作は、同じ内容の次の依頼で使い回さない。
       if (result.saved) {
         _reviewOperations.removeWhere((_, value) => value == operation);
-        if (_unconfirmedAction?.operationId == operation) {
-          _unconfirmedAction = null;
-        }
+        _unconfirmedActions.removeWhere((_, v) => v.operationId == operation);
       }
       return _collect(result);
     } finally {
-      saving = false;
-      await reload();
-      _changed();
+      await _settle();
     }
   }
 
@@ -701,24 +691,38 @@ extension HubControllerCapture on HubController {
           )) {
         throw StateError('Mac miniにこの依頼が届いています。破棄せずに、読み直して「反映待ち」を確かめてください。');
       }
-      await CaptureService(access, target).discard(operation);
-      // 破棄した操作IDは使い回さない（同じ内容の次の依頼は、新しい操作IDで送る）。
-      _reviewOperations.removeWhere((_, value) => value == operation);
+      await _discard(CaptureService(access, target), operation);
       _restoreUnconfirmedAction(operation);
     } finally {
-      saving = false;
-      if (!_disposed) await reload();
-      _changed();
+      await _settle();
     }
   }
 
-  /// [operation]が、並び順や表示の好みをほかの端末とそろえる依頼か（破棄しても、アプリが次に送り直す）。
-  bool preferenceOperation(String operation) {
+  /// 依頼のファイルがないと確かめられた操作[operation]を破棄する。破棄した操作IDは使い回さない（同じ内容の次の依頼は、新しい操作IDで
+  /// 送る）。
+  Future<void> _discard(CaptureService service, String operation) async {
+    await service.discard(operation);
+    _reviewOperations.removeWhere((_, value) => value == operation);
+  }
+
+  /// 保存できたか確かめていない操作のうち、本人が送ったもの。残っている間は、新しい依頼を重ねない。
+  ///
+  /// アプリが自動で送る「好みをそろえる」依頼は数えない（本人の操作とは関わらず、アプリが自分で確かめ直す）。「反映待ち」には、
+  /// どちらも出す（[pending]）。
+  List<CaptureResult> get unconfirmed => [
+    for (final p in pending)
+      if (!preferenceRequest(p)) p,
+  ];
+
+  /// [request]が、アプリが自動で送った、好みや今日の3つをほかの端末とそろえる依頼か（そろえている間は、破棄しても、あとで送り直す）。
+  bool preferenceRequest(CaptureResult request) {
+    if (request.automatic) return true;
+    // 前の版のアプリが送った依頼には印がないので、送っている途中のものとして設定に残した操作IDで見分ける。
     final identity = location?.identity;
-    if (identity == null) return false;
-    return preferenceGroups.any(
-      (g) => _preferenceOperation(identity, g)?.id == operation,
-    );
+    return identity != null &&
+        preferenceGroups.any(
+          (g) => _preferenceOperation(identity, g)?.id == request.operationId,
+        );
   }
 
   /// ファイルを選んでメモに添えられるか（端末と本体の両方が対応し、架空サンプルでない）。
@@ -858,7 +862,7 @@ extension HubControllerCapture on HubController {
       repository = parsed;
       _changed();
       final key = '${target.identity}/${keyFor(parsed)}';
-      if (pending.isNotEmpty) {
+      if (unconfirmed.isNotEmpty) {
         throw StateError('保存できたか確かめていない操作があります。「反映待ち」で確かめてから依頼してください。');
       }
       final operation = _reviewOperations.putIfAbsent(
@@ -873,9 +877,7 @@ extension HubControllerCapture on HubController {
       if (result.saved) _reviewOperations.remove(key);
       return _collect(result);
     } finally {
-      saving = false;
-      if (!_disposed) await reload();
-      _changed();
+      await _settle();
     }
   }
 }

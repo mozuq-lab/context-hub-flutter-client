@@ -693,12 +693,12 @@ void main() {
     // 読み違いで外した項目は、読み直しが元に戻ると伝える（プロジェクトとの関連は変えていないので触れない）。
     expect(find.textContaining('メモの読み直しも元に戻ります'), findsOneWidget);
     expect(find.textContaining('関連の変更'), findsNothing);
-    await tester.tap(find.byKey(const Key('confirm-action')));
+    await tester.tap(find.byKey(const Key('undo-reopen')));
     await tester.pumpAndSettle();
     final reopen = parseMarkdown(access.requests.values.last).meta;
     expect(reopen['action'], 'reopen');
     expect(reopen.containsKey('reason'), isFalse);
-    // 「もう古い」で外した項目は、読み直しも関連の変更もないので、戻すことだけを伝える。
+    // 「もう古い」で外した項目は、読み直しも関連の変更もないので、確かめずに1回で送り、「取り消す」を付ける。
     access.requests.clear();
     access.current = VaultSnapshot(
       withExcluded(files, item.key, reason: 'outdated')
@@ -713,8 +713,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(Key('reopen-$short')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('この項目を元の欄へ戻すよう依頼します。'), findsOneWidget);
-    expect(find.textContaining('元に戻ります'), findsNothing);
+    expect(find.byKey(const Key('undo-reopen')), findsNothing);
+    expect(
+      parseMarkdown(access.requests.values.single).meta['action'],
+      'reopen',
+    );
+    expect(
+      find.textContaining('を元の欄に戻すよう依頼しました。反映されると戻ります。'),
+      findsOneWidget,
+    );
+    expect(find.widgetWithText(SnackBarAction, '取り消す'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

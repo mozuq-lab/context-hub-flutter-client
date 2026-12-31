@@ -42,6 +42,9 @@ class NextView {
   String get today => list.today;
 }
 
+/// まとめて選ぶ間の行。[on]は選んでいるか、[onTap]は押したときの操作（選べない行ではnull）。
+typedef RowPick = ({bool on, VoidCallback? onTap});
+
 /// 一覧と右の欄に出す短い日付（「12/31(木)」「1/10」）。近い日と、[weekday]を渡したときは曜日を添える。
 String nextDate(String date, String today, {bool? weekday}) {
   final ahead = date.compareTo(today) >= 0,
@@ -192,7 +195,7 @@ extension HubNextRow on HubViewState {
               row,
               () => project == null
                   ? reportUnassigned(item, 'resolve')
-                  : reportItem(project, item, 'resolve'),
+                  : reportItem(project, item),
             ),
     );
   }
@@ -201,7 +204,7 @@ extension HubNextRow on HubViewState {
   Future<void> _finish(NextRow row, Future<void> Function() send) async {
     if (!nextSending.add(row.id)) return;
     refresh(() {});
-    await nextInTurn(send);
+    await nextInTurn(send, about: row.shown);
     nextSending.remove(row.id);
     if (mounted) refresh(() {});
   }
@@ -429,6 +432,7 @@ extension HubNextRow on HubViewState {
   /// [above]は、すぐ上に並べた候補。同じメモの同じところから拾った候補が続くときは、メモの文を繰り返さない。
   /// [lead]は、文の下に添える語の先頭に足すもの。[closed]は、もう片付いている行（線を引き、丸を押せなくする）。
   /// [today3]は、今日の3つに並べるとき（文を大きくし、「今日」の印は付けない）。[end]は、行の右端に置くボタン。
+  /// [pick]は、まとめて選ぶ間の行（丸の代わりに四角を出し、行のどこを押しても選ぶ）。
   Widget nextRow(
     NextRow row,
     NextView view, {
@@ -439,6 +443,7 @@ extension HubNextRow on HubViewState {
     bool closed = false,
     bool today3 = false,
     Widget? end,
+    RowPick? pick,
   }) {
     final today = view.today,
         item = row.item,
@@ -488,11 +493,19 @@ extension HubNextRow on HubViewState {
                     : const RingMark(RingState.sent),
               ),
             )
+          : pick != null
+          ? SizedBox.fromSize(
+              size: HubLook.of(context).ringBox,
+              child: pick.onTap == null
+                  ? null
+                  : Center(child: SquareMark(pick.on)),
+            )
           : nextMark(row, today),
       text: row.shown,
       lines: 4,
       focusNode: nextLine(row.id),
-      onTap: () => pickNext(row, view),
+      onTap: pick == null ? () => pickNext(row, view) : pick.onTap,
+      checked: pick?.onTap == null ? null : pick!.on,
       semanticLabel: nextSpoken(
         row,
         today,
@@ -521,7 +534,7 @@ extension HubNextRow on HubViewState {
       memoOwn: memo?.own ?? true,
       sent: nextPendingMark(row),
       struck: reported && !row.candidate,
-      selected: view.wide && row.id == nextPicked,
+      selected: pick == null && view.wide && row.id == nextPicked,
       quick:
           item == null ||
               reported ||

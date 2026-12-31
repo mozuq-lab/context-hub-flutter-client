@@ -84,6 +84,17 @@ final _decisionKind = _IntakeKind(
         ? '候補から外しました。'
         : 'Mac miniが受け取りました。反映の結果を、同期して確かめてください。';
   },
+  record: (operation, r) => switch (operation) {
+    'project-reject' => _ackRecordId(r, 'decisionId', 'PAPR'),
+    'knowledge-reject' => _ackRecordId(r, 'approvalId', 'APR'),
+    _ => null,
+  },
+  reverse: (repo, read) => switch (read.m['operation']) {
+    'project-reject' => repo._answerReversal(read, AnswerKind.project),
+    'knowledge-reject' => repo._answerReversal(read, AnswerKind.policy),
+    // 「方針にする」「プロジェクトにする」は、別の操作（使うのをやめる・終わりにする）で止める。
+    _ => null,
+  },
   words: _noWords,
 );
 

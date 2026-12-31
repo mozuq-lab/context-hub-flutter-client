@@ -40,6 +40,7 @@ class CaptureResult {
     this.requestId,
     this.state, {
     this.missing = false,
+    this.automatic = false,
     this.occurredAt,
   });
   final String operationId;
@@ -50,6 +51,9 @@ class CaptureResult {
   /// 保存を確かめられず、Inputに依頼のファイルがないと確かめられた。
   /// このときだけ、本人が操作を破棄できる（[CaptureService.discard]）。確かめられなかったときはfalse。
   final bool missing;
+
+  /// 本人の操作でなく、アプリが自動で送った依頼（好みをそろえる依頼）。
+  final bool automatic;
 
   /// 操作した日時（journalに残した依頼の日時）。読めなければnull。
   final DateTime? occurredAt;
@@ -243,6 +247,7 @@ class CaptureService {
       j['requestId'],
       state,
       missing: missing,
+      automatic: j['automatic'] == true,
       occurredAt: _journalTime(j),
     );
   }
@@ -307,6 +312,7 @@ class CaptureService {
     String text, {
     Future<Map<String, dynamic>> Function(String requestId)? stage,
     String? replaces,
+    bool automatic = false,
     bool leave = false,
   }) async {
     await _checkJournals();
@@ -366,6 +372,8 @@ class CaptureService {
       // 書き直しなら、前の依頼を取り下げるまで残す（途中で止まっても続きを行えるように）。
       for (final MapEntry(:key, :value) in marks.entries)
         if (value.isNotEmpty) key: value,
+      // アプリが自動で送った依頼。設定で好みをそろえるのをやめた後も、本人の操作と見分けられるように残す。
+      if (automatic) 'automatic': true,
       'state': 'prepared',
     };
     // 排他journal公開に失敗した場合、Inputへの書込へ進まない。
@@ -462,6 +470,7 @@ class CaptureService {
             j['requestId'],
             'uncertain',
             missing: missing,
+            automatic: j['automatic'] == true,
             occurredAt: _journalTime(j),
           ),
         );

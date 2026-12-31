@@ -119,11 +119,13 @@ extension HubRepositoryUnassigned on HubRepository {
         unassignedItems.add(item);
       }
       unassignedFolds.addAll(_readFolds(path, j['folds']));
+      unassignedDeclined.addAll(DeclinedCandidate.parseAll(j['declined']));
       // 一覧全体を読めたときだけ作成日時を使う（壊れた一覧で依頼を「反映した」と扱わない）。
       unassignedItemsGeneratedAt = timestamp(j['generated_at']);
     } catch (_) {
       unassignedItems.clear();
       unassignedFolds.clear();
+      unassignedDeclined.clear();
       unassignedItemsGeneratedAt = null;
       _problem(path);
     }
@@ -278,8 +280,6 @@ extension HubRepositoryUnassigned on HubRepository {
     final m = HubRepository._proposalRow.firstMatch(entry.raw);
     if (m == null) return null;
     final shown = m[1]!, id = m[2]!;
-    String nowText(String s) =>
-        s.replaceAll(RegExp(r'[\r\n]+'), ' ').replaceAll('<!--', '&lt;!--');
     final candidates = <String>{};
     for (final r in _receiptsByRoot[id] ?? const <Map<String, dynamic>>[]) {
       final result = r['result'];
@@ -298,7 +298,7 @@ extension HubRepositoryUnassigned on HubRepository {
         }
       }
     }
-    final found = candidates.where((t) => nowText(t) == shown).toList();
+    final found = candidates.where((t) => _nowText(t) == shown).toList();
     final text = found.length == 1
         ? found.single
         : found.isEmpty && !shown.contains('&lt;!--')
@@ -342,10 +342,11 @@ extension HubRepositoryUnassigned on HubRepository {
   /// （本体のmergeProposalCopiesは、アプリが読まない印も見て残すかを決めるため）。
   /// 本体も反映するとどのプロジェクトのNOWからも外すため、反映待ちの間に二重に並べたり数えたりしない。
   void _hideTakenOver() {
-    _hideMovedActions();
+    final moved = _hideMovedActions();
     // 反映済みの行動の元の行も外す。同期の順で、行動の載った一覧（プロジェクト未定など）だけが先に届き、
     // 元の行のNOWがまだ古いときに、二重に並べたり数えたりしないため。
     final taken = _takenRefs;
+    _hideSettledRows(taken, moved);
     if (taken.isEmpty) return;
     final keys = _takenKeys,
         pending = {
@@ -394,21 +395,25 @@ extension HubRepositoryUnassigned on HubRepository {
   /// 本体は移した元の行動を一覧から外すが、移す依頼の反映待ちの間と、移した先の一覧だけが先に同期されたときに、
   /// 二重に並べたり数えたりしないため。行動は入力1件が1項目なので、入力IDで判定する（本体と同じ）。
   /// 移した後は、元の行動の追加の依頼が「反映待ち」に戻らないようにする（元の行動は一覧から外れるため）。
-  void _hideMovedActions() {
+  /// 元の行の根拠の入力ID（移した行動と、AIの行から引き取った行動）を返す。
+  Set<String> _hideMovedActions() {
+    // 本体と同じく、同期済みの行動の入力の元の行も含める（本体のCLIで移した行動や、移した後にさらに移した行動）。
+    final sources = [
+      for (final r in _inputs.values)
+        if (r.kind == 'action') ?_actionSourceOf(r.metadata['meta']),
+    ];
+    // 引き取ったAIの行は、行動をほかへ移した後や、一覧から消えた後も、引き取ったものとして覚えておく（本体も隠し続ける）。
+    _movedRefs.addAll([for (final f in sources) '${f.inputId}\n${f.text}']);
     final moved = <String>{
       ..._actionFromInputs,
-      // 本体と同じく、同期済みの行動の入力の元の行も含める（本体のCLIで移した行動や、移した後にさらに移した行動）。
-      for (final r in _inputs.values)
-        if (_actionSourceOf(r.metadata['meta']) case final from?
-            when r.kind == 'action')
-          from.inputId,
+      for (final from in sources) from.inputId,
       for (final i in [
         for (final p in projects.values) ...p.nowItems,
         ...unassignedItems,
       ])
         if (i.action && i.fromInputId != null) i.fromInputId!,
     };
-    if (moved.isEmpty) return;
+    if (moved.isEmpty) return moved;
     bool gone(NowItemRef i) => i.action && moved.contains(i.inputId);
     // 外す行動が引き取った元の行（AIの行）は、引き取ったものとして覚えておく（本体も元の行を隠し続ける）。
     for (final i in [
@@ -446,6 +451,7 @@ extension HubRepositoryUnassigned on HubRepository {
         return true;
       });
     }
+    return moved;
   }
 
   /// 同じ文[text]のやることを、もう自分で足してあるか（反映を待っているものと、片付けたものを含む）。

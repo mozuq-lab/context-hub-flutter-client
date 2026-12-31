@@ -371,6 +371,37 @@ void main() {
     }
   });
 
+  testWidgets('低い画面で「確認へ」と「戻って選び直す」を押すと、題と先頭から見せる', (tester) async {
+    final (c, _) = await pump(tester, withMemo());
+    await openMemo(tester, c, memoId);
+    await tester.tap(find.byKey(const Key('record-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('話ごとに分ける'));
+    await tester.pumpAndSettle();
+    // 横向きの電話のように低くする。題も、本文と一緒に送る。
+    tester.view.physicalSize = const Size(844, 330) * tester.view.devicePixelRatio;
+    await tester.pumpAndSettle();
+    final submit = find.byKey(const Key('memo-split-submit'));
+    for (final (title, next) in [
+      ('この分け方で分ける？', const Key('memo-split-back')),
+      ('話ごとに分ける', const Key('memo-split-submit')),
+    ]) {
+      await tester.drag(
+        find.byType(AlertDialog),
+        const Offset(0, -3000),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('話ごとに分ける').hitTestable(), findsNothing);
+      await tester.tap(
+        title == '話ごとに分ける' ? find.byKey(const Key('memo-split-back')) : submit,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(title).hitTestable(), findsOneWidget, reason: title);
+      expect(find.byKey(next), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('記録の「…」から、話ごとの行き先を選んで分ける', (tester) async {
     final files = withMemo();
     final (c, access) = await pump(tester, files);

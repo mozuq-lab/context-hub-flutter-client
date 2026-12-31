@@ -196,7 +196,7 @@ extension HubNextAdd on HubViewState {
     final vault = c.location?.identity, drafts = widget.session.quickAdd;
     final field = drafts.of(vault), text = field.text.trim();
     if (text.isEmpty || drafts.saving(vault)) return;
-    if (c.pending.isNotEmpty) {
+    if (c.unconfirmed.isNotEmpty) {
       notice(context, '保存できたか確かめていない操作があります。「反映待ち」で確かめてから足してください。');
       return;
     }
@@ -270,7 +270,7 @@ extension HubNextAdd on HubViewState {
           repeat: null,
           firmness: null,
           question: false,
-        ));
+        ), vault: vault);
         notice(root, unsavedNotice);
       }
     } catch (e) {

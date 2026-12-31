@@ -23,6 +23,7 @@ class HubSession {
   final Map<String?, DayCloseDraft> _closing = {};
   final Map<String?, ConfirmSession> _confirm = {};
   final Map<(String?, String, String?), ProjectStatusDraft> _status = {};
+  final Map<(String?, String, String, String?), SettleDraft> _settling = {};
 
   /// Vaultごとの、最後の検索の条件（設定を開いて戻っても、書いた語と絞り込みを残す）。
   final Map<String?, SearchTerms> search = {};
@@ -41,6 +42,15 @@ class HubSession {
   ProjectStatusDraft status(String? vault, String project, String? to) =>
       _status.putIfAbsent((vault, project, to), ProjectStatusDraft.new);
 
+  /// [vault]の[project]の問い（項目キーが[item]）を決まったことにする画面の書きかけ。[chosen]は、決める選択肢の名前
+  /// （選択肢から選ばないときはnull）。
+  SettleDraft settling(
+    String? vault,
+    String project,
+    String item,
+    String? chosen,
+  ) => _settling.putIfAbsent((vault, project, item, chosen), SettleDraft.new);
+
   /// [vault]の「確認」で、あとに回したものと、今回の答え。
   ConfirmSession confirm(String? vault) =>
       _confirm.putIfAbsent(vault, ConfirmSession.new);
@@ -56,6 +66,55 @@ class HubSession {
     for (final draft in _status.values) {
       draft.note.dispose();
     }
+    for (final draft in _settling.values) {
+      draft.dispose();
+    }
+  }
+}
+
+/// 問いを決まったことにする画面の書きかけ。保存できなかったとき・外側を押すなどして閉じたとき・送った依頼を取り消したときに
+/// 残し、次に開いたときに続きから書ける。
+class SettleDraft {
+  /// 自分の言葉で書く、決めたことと、決めた理由。
+  final decided = TextEditingController(), reason = TextEditingController();
+
+  /// 答え合わせの日（YYYY-MM-DD）。
+  String? checkOn;
+
+  /// 続けて、決めたことを次の一手に足すか。
+  bool followUp = false;
+
+  /// 書いたことか、選んだ日があるか。
+  bool get written =>
+      decided.text.trim().isNotEmpty ||
+      reason.text.trim().isNotEmpty ||
+      checkOn != null;
+
+  /// 書きかけを捨てる（保存した後と、「やめる」を押したとき）。
+  void clear() {
+    decided.clear();
+    reason.clear();
+    checkOn = null;
+    followUp = false;
+  }
+
+  /// 送った依頼を取り消したので、書いたことを戻す。次のものを書き始めていたら、そのままにする。
+  void restore({
+    String? decided,
+    String? reason,
+    String? checkOn,
+    bool followUp = false,
+  }) {
+    if (written) return;
+    this.decided.text = decided ?? '';
+    this.reason.text = reason ?? '';
+    this.checkOn = checkOn;
+    this.followUp = followUp;
+  }
+
+  void dispose() {
+    decided.dispose();
+    reason.dispose();
   }
 }
 
@@ -227,6 +286,9 @@ class ConfirmSession {
   /// 候補ごとに選んだ、方針を使う場所（プロジェクトのID。すべてのメモは空文字）。
   final Map<String, String> places = {};
 
+  /// 「やることの候補」で、まとめて「やらない」にするものとして選んだ行の名前（`NextRow.id`）。選んでいないときはnull。
+  Set<String>? dropping;
+
   /// 質問に自分の言葉で答える欄の書きかけ（項目ごと）。
   final Map<String, TextEditingController> _words = {};
   TextEditingController words(String item) =>
@@ -243,6 +305,10 @@ class ConfirmSession {
   }
 }
 
+/// 答えを送ったところが返す、「今回の答え」に残すもの。[said]は何と答えたか（nullなら、押したボタンの言葉）、
+/// [undone]は取り消せた後に行うこと（書いた文を戻すなど）。
+typedef AnswerSent = ({String? said, Undone? undone});
+
 /// メモを書く画面で答えたとき、送る操作が返すもの。[memo]は、書いたメモを保存した結果（保存せずに閉じたらnull）。
 ///
 /// 書いている間に開いた記録で、「また読む日」などの別の依頼も保存できる。答えとして残し、取り消せるのは、このメモだけにする。
@@ -250,12 +316,29 @@ typedef MemoSent = ({CaptureResult? memo});
 
 /// 「今回の答え」の1件。[requests]は送った依頼のID（取り消せるかは、いまの反映の様子から引く）。
 class ConfirmAnswer {
-  const ConfirmAnswer(this.said, this.about, this.requests, {this.undone});
+  const ConfirmAnswer(
+    this.said,
+    this.about,
+    this.requests, {
+    this.sizes = const {},
+    this.undone,
+    this.undoneEach,
+  });
 
   /// 何と答えたか（「返事が来た」など）と、何についての答えか（項目やメモの文）。
   final String said, about;
   final List<String> requests;
 
-  /// 取り消せた後に行うこと（`requestNotice`の`undone`と同じ）。
+  /// 依頼ごとの、まとめて送った件数（渡さなければ、どれも1件）。
+  final Map<String, int> sizes;
+
+  /// 依頼[ids]で送った件数。
+  int count(Iterable<String> ids) =>
+      ids.fold(0, (n, id) => n + (sizes[id] ?? 1));
+
+  /// 取り消せた後に行うこと（`requestNotice`の`undone`と同じ）。戻せるのは、最初の依頼で送った文だけ。
   final Undone? undone;
+
+  /// 取り消せた依頼ごとに行うこと（選んでいた印を付け直すなど。`requestNotice`の`undoneEach`と同じ）。
+  final void Function(String requestId)? undoneEach;
 }

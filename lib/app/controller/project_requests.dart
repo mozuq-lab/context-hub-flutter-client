@@ -66,9 +66,7 @@ extension HubControllerProjectRequests on HubController {
       if (result.saved) _reviewOperations.remove(key);
       return _collect(result);
     } finally {
-      saving = false;
-      if (!_disposed) await reload();
-      _changed();
+      await _settle();
     }
   }
 
@@ -117,7 +115,7 @@ extension HubControllerProjectRequests on HubController {
       throw StateError('呼び名とキーワード・領域の変更が反映されるまで待ってから依頼してください。');
     }
     HubController._refuseMerged(parsed, project);
-    if (pending.isNotEmpty) {
+    if (unconfirmed.isNotEmpty) {
       throw StateError('保存できたか確かめていない操作があります。「反映待ち」で確かめてから依頼してください。');
     }
     return project;
@@ -343,7 +341,7 @@ extension HubControllerProjectRequests on HubController {
       final parsed = HubRepository(fresh);
       repository = parsed;
       _changed();
-      if (pending.any((p) => p.operationId != request.operationId)) {
+      if (unconfirmed.any((p) => p.operationId != request.operationId)) {
         throw StateError('保存できたか確かめていない操作があります。「反映待ち」で確かめてから依頼してください。');
       }
       // 望む結果に対応していない本体へ送ると、作成の依頼ごと断られる。
@@ -380,9 +378,7 @@ extension HubControllerProjectRequests on HubController {
         await CaptureService(access, target).saveProjectCreate(request),
       );
     } finally {
-      saving = false;
-      if (!_disposed) await reload();
-      _changed();
+      await _settle();
     }
   }
 

@@ -77,7 +77,9 @@ extension _HubShellSettings on _HubShellState {
           title: Text(
             c.preferenceSyncEnabled ? '好みを端末間でそろえています' : '好みを端末間でそろえる',
           ),
-          subtitle: const Text('ピン留めと並び順・ひな形・かごの上限'),
+          subtitle: Text(
+            'ピン留めと並び順・ひな形・かごの上限${c.todaySyncSupported ? '・今日の3つ' : ''}',
+          ),
           trailing: chevron,
           enabled: !c.loading,
           onTap: () => showPreferenceSync(context, c),

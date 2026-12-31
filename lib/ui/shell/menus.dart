@@ -41,12 +41,13 @@ extension _HubShellMenus on _HubShellState {
       notice(context, 'プロジェクトを開いてからコピーしてください。');
       return;
     }
+    final to = NoticeTarget(context);
     try {
       final text = await c.context(id);
       await Clipboard.setData(ClipboardData(text: text));
-      if (mounted) notice(context, 'AIに渡す文章をコピーしました');
+      to.say('AIに渡す文章をコピーしました');
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      to.failure(e);
     }
   }
 
@@ -221,14 +222,16 @@ extension _HubShellMenus on _HubShellState {
         key: const Key('about-dialog'),
         title: const Text(name),
         onClose: () => Navigator.pop(dialog),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('バージョン $appVersion'),
-            const SizedBox(height: 12),
-            Text(legalese, style: noteStyle(dialog)),
-          ],
+        content: DialogScroll(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('バージョン $appVersion'),
+              const SizedBox(height: 12),
+              Text(legalese, style: noteStyle(dialog)),
+            ],
+          ),
         ),
         actions: [
           TextButton(

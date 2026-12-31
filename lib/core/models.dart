@@ -12,6 +12,8 @@ export 'attachments.dart';
 export 'project_current.dart';
 
 part 'models/items.dart';
+part 'models/candidates.dart';
+part 'models/reversals.dart';
 part 'models/questions.dart';
 part 'models/schedules.dart';
 part 'models/projects.dart';
@@ -67,6 +69,8 @@ const snapshotSkippedPaths = [
   '90_system/decision-marks',
   // 本人が書いた現在地の記録。アプリは、本体が項目一覧の`current`に載せた今の現在地だけを読む（前の現在地は経緯にある）。
   '90_system/project-currents',
+  // AIの候補を断った・戻した記録。アプリは、本体が項目一覧の`declined`にまとめた、いま断っている候補だけを読む。
+  '90_system/candidate-declines',
 ];
 
 /// 本体が知らない上位の版（schema_version 2以降）で書いた記録があるときの注意。ファイルごとには出さず1件だけ出す。

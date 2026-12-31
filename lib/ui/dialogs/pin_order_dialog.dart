@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
@@ -13,17 +11,6 @@ import '../parts.dart';
 class PinOrderDialog extends StatelessWidget {
   const PinOrderDialog({super.key, required this.controller});
   final HubController controller;
-
-  Future<void> _run(
-    BuildContext context,
-    Future<void> Function() action,
-  ) async {
-    try {
-      await action();
-    } catch (e) {
-      if (context.mounted) notice(context, HubController.message(e));
-    }
-  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -76,7 +63,7 @@ class PinOrderDialog extends StatelessWidget {
                               tooltip: '前へ',
                               onPressed: index == 0
                                   ? null
-                                  : () => _run(
+                                  : () => guarded(
                                       context,
                                       () => controller.movePin(project.id, -1),
                                     ),
@@ -87,7 +74,7 @@ class PinOrderDialog extends StatelessWidget {
                               tooltip: '後ろへ',
                               onPressed: index == projects.length - 1
                                   ? null
-                                  : () => _run(
+                                  : () => guarded(
                                       context,
                                       () => controller.movePin(project.id, 1),
                                     ),
@@ -96,7 +83,7 @@ class PinOrderDialog extends StatelessWidget {
                             IconButton(
                               key: Key('pin-remove-${project.id}'),
                               tooltip: 'ピン留めを外す',
-                              onPressed: () => _run(
+                              onPressed: () => guarded(
                                 context,
                                 () => controller.setPinned(project.id, false),
                               ),

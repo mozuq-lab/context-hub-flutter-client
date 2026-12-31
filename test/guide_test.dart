@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:context_hub_client/core/guide.dart';
 import 'package:context_hub_client/core/intake_features.dart';
+import 'package:context_hub_client/ui/parts.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -165,6 +166,24 @@ void main() {
     await tester.tap(open);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('memo-text')), findsOneWidget);
+  });
+
+  testWidgets('その画面の説明を下まで読んでから全体を探しても、一覧の先頭から見せる', (tester) async {
+    await openSample(tester, const Size(390, 640));
+    await openPage(tester, 'review');
+    await tester.tap(find.byKey(const Key('page-guide')));
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.descendant(
+        of: find.byKey(const Key('guide-dialog')),
+        matching: find.byType(DialogScroll),
+      ),
+      const Offset(0, -2000),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('guide-all')));
+    await tester.pumpAndSettle();
+    expect(find.text(readScenes().first.title).hitTestable(), findsOneWidget);
   });
 
   testWidgets('キーからも引ける', (tester) async {

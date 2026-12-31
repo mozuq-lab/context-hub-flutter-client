@@ -12,7 +12,7 @@ import '../../core/decision_checks.dart'
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/next_list.dart';
-import '../../core/parser.dart' show clip;
+import '../../core/parser.dart' show clip, plainInline;
 import '../../core/repository.dart';
 import '../../core/review_candidates.dart';
 import '../dialogs/capture_dialog.dart' show showCapture;
@@ -28,6 +28,7 @@ import '../look/row.dart';
 import '../look/tap.dart';
 import '../review_view.dart';
 import '../undo.dart';
+import 'candidate_drops.dart';
 import 'columns.dart';
 import 'confirm_card.dart';
 import 'confirm_page.dart';
@@ -63,9 +64,17 @@ extension HubConfirmGroups on HubViewState {
       at: 'review-${group.name}',
       rows: _rowIds(group, groups),
       notices: notices,
-      bottom: group == ConfirmGroup.policy && count > 0
-          ? (_) => nextInset(policyBar(groups))
-          : null,
+      // 選んでいる間は、下の帯へTabで1回で移れるように、一覧をまとめて1つの区画にする（中は矢印で動く）。
+      oneStop: group == ConfirmGroup.candidate ? pickingCandidates : null,
+      bottom: switch (group) {
+        ConfirmGroup.policy when count > 0 => (_) => nextInset(
+          policyBar(groups),
+        ),
+        ConfirmGroup.candidate when count > 0 && pickingCandidates => (
+          _,
+        ) => nextInset(candidateBar(groups.next)),
+        _ => null,
+      },
       middle: (frame) => [
         _groupHead(group, count, wide: frame.wide),
         SizedBox(height: frame.wide ? 30 : 20),
@@ -101,6 +110,8 @@ extension HubConfirmGroups on HubViewState {
             listView(groups.openList, frame),
           ),
         ],
+        if (group == ConfirmGroup.candidate && !pickingCandidates)
+          ?droppedCandidates(groups.today),
         if (group == ConfirmGroup.policy && !frame.wide)
           screenPart('policies', [nextInset(activePolicyList())]),
       ],
@@ -213,7 +224,10 @@ extension HubConfirmGroups on HubViewState {
             Padding(
               padding: EdgeInsets.only(top: 4, left: wide ? 32 : 0),
               child: PhraseText(
-                group.note,
+                // 選んでいる間は、丸も、丸の説明も出さない。
+                group == ConfirmGroup.candidate && pickingCandidates
+                    ? 'AIがメモから拾いました。'
+                    : group.note,
                 style: look.bodyStyle.copyWith(color: look.sub),
               ),
             ),
@@ -417,7 +431,7 @@ extension HubConfirmGroups on HubViewState {
   ) async {
     if (nextShifting || !nextSending.add(id)) return;
     refresh(() {});
-    await nextInTurn(() => sendAnswer(said, about, send));
+    await nextInTurn(() => sendAnswer(said, about, send), about: about);
     nextSending.remove(id);
     if (mounted) refresh(() {});
   }
@@ -641,7 +655,7 @@ extension HubConfirmGroups on HubViewState {
         record = view.record,
         id = 'answer:${record.resolution}',
         tag = record.resolution,
-        about = view.decided((t) => clip(t, 60)),
+        about = clip(plainInline(record.text), 60),
         limits = repo.intakeFeatures.decisionCheckLimits;
     ConfirmButton answer(String outcome, {String? checkOn}) => _choice(
       id,
@@ -751,7 +765,7 @@ extension HubConfirmGroups on HubViewState {
         seen: review.shownAs(item.id),
       );
       final result = await c.submitReview(ticket, action);
-      if (mounted) requestNotice(context, c, result, said);
+      told.show((at) => requestNotice(at, c, result, said));
       return result.saved;
     }
 
@@ -875,7 +889,10 @@ extension HubConfirmGroups on HubViewState {
     final asked = item != null && repo.optionsRequestIdFor(item.key) != null,
         options = item != null && item.choosing && !asked
             ? item.options
-            : const <ItemOption>[];
+            : const <ItemOption>[],
+            // 決めたことを、自分の言葉で書いて残せるか（プロジェクトの問いだけ）。
+            writes =
+            row.project != null && repo.intakeFeatures.decided;
     return _entry(
       row.id,
       first: first,
@@ -912,11 +929,12 @@ extension HubConfirmGroups on HubViewState {
           _choice(
             row.id,
             'decided',
-            '決まった',
+            writes ? '決めたことを書く' : '決まった',
             about,
             () => row.project == null
                 ? reportUnassigned(item, 'resolve')
-                : reportItem(row.project!, item, 'resolve'),
+                : reportItem(row.project!, item),
+            said: '決まったことにした',
           ),
       ],
       links: [
@@ -936,6 +954,16 @@ extension HubConfirmGroups on HubViewState {
               () => editItemOptions(context, c, row.scope, item),
               tag: tag,
               said: '選択肢を並べた',
+            ),
+          if (options.isNotEmpty && writes)
+            _word(
+              row.id,
+              'decided-other',
+              '別のことに決めた',
+              about,
+              () => settleItem(row.project!, item),
+              tag: tag,
+              said: '決まったことにした',
             ),
           _word(
             row.id,
@@ -1046,7 +1074,7 @@ extension HubConfirmGroups on HubViewState {
         row.id,
         '「${clip(option.label, 40)}」に決めた',
         clip(row.shown, 60),
-        () => decideItemOption(context, c, row.scope, item, option),
+        () => settleItem(row.project!, item, chosen: option),
       );
 
   /// 決めなくてよいとして外す（AIには読み直させない）。
@@ -1064,15 +1092,15 @@ extension HubConfirmGroups on HubViewState {
       'exclude',
       reason: 'outdated',
     );
-    if (mounted) {
-      requestNotice(
-        context,
+    told.show(
+      (at) => requestNotice(
+        at,
         c,
         result,
         '「${clip(row.shown, 40)}」は、決めなくてよいことにしました。',
-        reported: reportedItem(row.scope, item),
-      );
-    }
+        reported: item.shown,
+      ),
+    );
     return result.saved;
   }
 

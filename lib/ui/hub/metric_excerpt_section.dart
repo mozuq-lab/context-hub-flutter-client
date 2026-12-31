@@ -10,6 +10,7 @@ import '../labels.dart';
 import '../notice.dart';
 import '../parts.dart';
 import '../save_checks.dart';
+import '../undo.dart' show unsavedNotice;
 import 'hub_common.dart';
 import 'hub_view.dart';
 
@@ -162,16 +163,11 @@ extension HubMetricsExcerpts on HubViewState {
         list?.recordId,
         next,
       );
-      if (mounted) {
-        notice(
-          context,
-          result.saved
-              ? '数字の依頼を保存しました。Mac miniで処理されると反映されます。'
-              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
-        );
-      }
+      told.say(
+        result.saved ? '数字の依頼を保存しました。Mac miniで処理されると反映されます。' : unsavedNotice,
+      );
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -209,18 +205,15 @@ extension HubMetricsExcerpts on HubViewState {
         input.value,
         note: note,
       );
-      if (mounted) {
-        notice(
-          context,
-          !result.saved
-              ? '保存できたか確かめられません。「反映待ち」で確かめてください。'
-              : input.value == null
-              ? '${input.on}の値を取り消す依頼を保存しました。Mac miniで処理されると反映されます。'
-              : '${s.metric.name}の値（${input.on}）の依頼を保存しました。Mac miniで処理されると反映されます。',
-        );
-      }
+      told.say(
+        !result.saved
+            ? unsavedNotice
+            : input.value == null
+            ? '${input.on}の値を取り消す依頼を保存しました。Mac miniで処理されると反映されます。'
+            : '${s.metric.name}の値（${input.on}）の依頼を保存しました。Mac miniで処理されると反映されます。',
+      );
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 

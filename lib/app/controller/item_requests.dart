@@ -4,6 +4,7 @@ part of '../controller.dart';
 extension HubControllerItemRequests on HubController {
   /// NOWの項目を完了・解決（resolve）、誤りとして外す（exclude）、または未解決へ戻す（reopen）報告を保存する。
   /// 誤りとして外すときは理由（[exclusionReasons]）を付け、一言（[note]）は任意。
+  /// 何に決めたかは、並べた選択肢の名前（[chosen]）か、自分で書いた文（[decided]）のどちらか1つで残す。理由（[decisionReason]）は任意。
   Future<CaptureResult> requestItemResolution(
     String projectId,
     String itemKey,
@@ -12,6 +13,7 @@ extension HubControllerItemRequests on HubController {
     String? note,
     String? notDoingLine,
     String? chosen,
+    String? decided,
     String? decisionReason,
     String? checkOn,
     DecisionRepeat? keeping,
@@ -25,7 +27,9 @@ extension HubControllerItemRequests on HubController {
     if (!validExclusionLine(exclude ? reason : null, notDoingLine)) {
       throw StateError('外す理由と、当たるやらないことの行を確認してください。');
     }
-    if (chosen == null ? decisionReason != null : action != 'resolve') {
+    if (chosen == null && decided == null
+        ? decisionReason != null
+        : action != 'resolve' || chosen != null && decided != null) {
       throw StateError('項目と操作を確認してください。');
     }
     if (!['resolve', 'reopen', 'exclude'].contains(action) ||
@@ -117,6 +121,24 @@ extension HubControllerItemRequests on HubController {
           }
           reasonMax = limit;
         }
+        if (decided != null) {
+          final limits = parsed.intakeFeatures.decidedLimits;
+          if (!parsed.intakeFeatures.decided || limits == null) {
+            throw StateError('Mac miniの本体が、決めたことを書いて残すことに対応していません。本体を更新してください。');
+          }
+          // 書けるのは、プロジェクトの「まだ決めていないこと」だけ（本体と同じ）。
+          if (unassigned || found.section != 'open') {
+            throw StateError('決めたことを書けるのは、プロジェクトの「まだ決めていないこと」だけです。');
+          }
+          if (!validDecidedText(decided, limits.maxChars)) {
+            throw StateError('決めたことは${limits.maxChars}文字までの1行で入力してください。');
+          }
+          if (decisionReason != null &&
+              !validOptionText(decisionReason, limits.reasonMaxChars)) {
+            throw StateError('理由は${limits.reasonMaxChars}文字までの1行で入力してください。');
+          }
+          reasonMax = limits.reasonMaxChars;
+        }
         if (checkOn != null) {
           final limits = parsed.intakeFeatures.decisionCheckLimits;
           if (!parsed.intakeFeatures.decisionChecks || limits == null) {
@@ -130,9 +152,12 @@ extension HubControllerItemRequests on HubController {
           }
         }
         item = found;
-        // 最新の解決・再開記録を含め、解決→再開→解決のように同じ操作を繰り返しても過去の操作と混ざらないようにする。
-        // 外す操作は理由と一言も含め、内容を変えた依頼を同じ操作として扱わない。選択肢から決めるときは選んだ名前と理由も含める。
-        return 'item/$projectId/$itemKey/$action/${parsed.latestResolutionIdFor(itemKey) ?? '-'}${exclude ? '/${digest('$reason\n${note ?? ''}${notDoingLine == null ? '' : '\n$notDoingLine'}')}' : ''}${chosen != null ? '/${digest(jsonEncode([chosen, decisionReason])).substring(0, 16)}' : ''}${checkOn != null ? '/check:$checkOn' : ''}';
+        // 決めるときは選んだ名前か書いた文と、理由も含める。
+        return '${_resolutionKey(parsed, projectId, itemKey, action, reason: reason, note: note, notDoingLine: notDoingLine)}${chosen != null
+            ? '/${digest(jsonEncode([chosen, decisionReason])).substring(0, 16)}'
+            : decided != null
+            ? '/decided:${digest(jsonEncode([decided, decisionReason])).substring(0, 16)}'
+            : ''}${checkOn != null ? '/check:$checkOn' : ''}';
       },
       (service, parsed, operation) => service.saveItemResolution(
         operation,
@@ -143,12 +168,31 @@ extension HubControllerItemRequests on HubController {
         note: note,
         notDoingLine: notDoingLine,
         chosen: chosen,
+        decided: decided,
         decisionReason: decisionReason,
         reasonMaxChars: reasonMax,
         checkOn: checkOn,
       ),
     );
   }
+
+  /// 項目への報告の、同じ内容を見分けるキー。最新の解決・再開記録を含め、解決→再開→解決のように同じ操作を繰り返しても
+  /// 過去の操作と混ざらないようにする。外す操作は理由と一言も含め、内容を変えた依頼を同じ操作として扱わない。
+  String _resolutionKey(
+    HubRepository parsed,
+    String scope,
+    String itemKey,
+    String action, {
+    String? reason,
+    String? note,
+    String? notDoingLine,
+  }) => [
+    'item/$scope/$itemKey/$action/${parsed.latestResolutionIdFor(itemKey) ?? '-'}',
+    if (action == 'exclude')
+      digest(
+        '$reason\n${note ?? ''}${notDoingLine == null ? '' : '\n$notDoingLine'}',
+      ),
+  ].join('/');
 
   /// 決めたことの答え合わせに答える（よかった・まずかった・まだ分からない）。[checkOn]は「まだ分からない」の次に確かめる日。
   /// [note]は保存の前に秘密情報らしい文字列を確かめたひとこと（任意）。「まずかった」で元の問いを未解決に戻すのは、
@@ -322,52 +366,78 @@ extension HubControllerItemRequests on HubController {
     return batch.last;
   }
 
-  ActionDraft? get actionDraft =>
-      _actionDraft != null && _actionDraft!.identity == location?.identity
-      ? _actionDraft!.draft
-      : null;
-  set actionDraft(ActionDraft? value) =>
-      _actionDraft = value == null || location == null
-      ? null
-      : (identity: location!.identity, draft: value);
+  /// 保存できずに残った、次の一手の追加の内容のうち、いちばん新しいもの。[projectId]を渡すと、そのプロジェクトに足そうとしたものだけ。
+  ActionDraft? keptActionDraft([String? projectId]) =>
+      _actionDrafts[location?.identity]
+          ?.where((d) => projectId == null || d.projectId == projectId)
+          .lastOrNull;
 
-  /// 保存を確かめられなかった追加の1件を覚える（[operationId]を破棄したときに、[draft]を追加の画面へ戻す）。
-  void keepUnconfirmedAction(String operationId, ActionDraft draft) {
-    final target = location;
-    if (target == null) return;
-    _unconfirmedAction = (
-      identity: target.identity,
-      operationId: operationId,
-      draft: draft,
-    );
+  /// 保存できずに残った[draft]を、前に残したものに触らずに残す。[vault]は書いたときのVaultで、渡さなければ、いまのVault（送る間に
+  /// 切り替わったとき、ほかのVaultの画面に出さない）。
+  void keepActionDraft(ActionDraft draft, {String? vault}) {
+    if (vault ?? location?.identity case final of?) {
+      _actionDrafts.putIfAbsent(of, () => []).add(draft);
+    }
   }
+
+  /// 残してある[draft]（[keptActionDraft]で出したもの）を捨てる。
+  void dropActionDraft(ActionDraft draft, {String? vault}) =>
+      _actionDrafts[vault ?? location?.identity]?.remove(draft);
+
+  /// 保存を確かめられなかった追加の1件を覚える（[operationId]を破棄したときに、[draft]を追加の画面へ戻す）。[rest]は、一緒に書いて、
+  /// 送らずに[keepActionDraft]で残した行。
+  void keepUnconfirmedAction(
+    String operationId,
+    ActionDraft draft, {
+    ActionDraft? rest,
+    String? vault,
+  }) {
+    if (vault ?? location?.identity case final of?) {
+      _unconfirmedActions[of] = (
+        operationId: operationId,
+        draft: draft,
+        rest: rest,
+      );
+    }
+  }
+
+  /// 書いたこと（[text]）を、送れないまま画面がなくなったので残す。[vault]は書いたときのVault、[what]は何を書いていたか
+  /// （`project-current/<プロジェクトID>`など）。
+  void keepWritten(String? vault, String what, Object text) =>
+      _written[(vault, what)] = text;
+
+  /// [keepWritten]で残したもの。1回だけ出す（続きを書くかやめるかは、開いた画面で決める）。
+  T? takeWritten<T>(String what) =>
+      _written.remove((location?.identity, what)) as T?;
 
   /// 操作[operationId]を破棄すると、足そうとした行を追加の画面へ戻せるか（端末のメモリにだけ覚えるので、アプリを開き直した後は戻せない）。
   bool restoresAction(String operationId) =>
-      _unconfirmedAction?.operationId == operationId &&
-      _unconfirmedAction?.identity == location?.identity;
+      _unconfirmedActions[location?.identity]?.operationId == operationId;
 
-  /// 破棄した操作が、覚えてある追加の1件なら、その行を残してある内容の先頭へ戻す。
+  /// 破棄した操作が、覚えてある追加の1件なら、その行を戻す。一緒に書いた残りの行がまだあれば、その先頭に入れる（別に書いた行とは
+  /// 混ぜない。期日などが違うことがある）。
   void _restoreUnconfirmedAction(String operationId) {
-    final kept = _unconfirmedAction;
+    final identity = location?.identity, kept = _unconfirmedActions[identity];
     if (kept == null || kept.operationId != operationId) return;
-    _unconfirmedAction = null;
-    if (kept.identity != location?.identity) return;
-    final rest = actionDraft;
-    actionDraft = (
-      projectId: kept.draft.projectId,
+    _unconfirmedActions.remove(identity);
+    final drafts = _actionDrafts[identity] ?? const <ActionDraft>[],
+        rest = kept.rest,
+        at = rest == null ? -1 : drafts.indexOf(rest);
+    if (at < 0) return keepActionDraft(kept.draft);
+    final draft = kept.draft;
+    drafts[at] = (
+      projectId: draft.projectId,
       texts: [
-        ...kept.draft.texts,
-        if (rest != null)
-          for (final t in rest.texts)
-            if (!kept.draft.texts.contains(t)) t,
+        ...draft.texts,
+        for (final t in drafts[at].texts)
+          if (!draft.texts.contains(t)) t,
       ],
-      effort: kept.draft.effort,
-      contexts: kept.draft.contexts,
-      due: kept.draft.due,
-      repeat: kept.draft.repeat,
-      firmness: kept.draft.firmness,
-      question: kept.draft.question,
+      effort: draft.effort,
+      contexts: draft.contexts,
+      due: draft.due,
+      repeat: draft.repeat,
+      firmness: draft.firmness,
+      question: draft.question,
     );
   }
 
@@ -492,6 +562,9 @@ extension HubControllerItemRequests on HubController {
         }
         if (from != null && parsed.takenOver(from.inputId, from.text)) {
           throw StateError('この行は既に「やることにする」を押しています。次の一手を確認してください。');
+        }
+        if (from != null && parsed.decliningSource(from)) {
+          throw StateError('この候補には「やらない」を送ってあります。「反映待ち」から取り消すと、「やることにする」を選べます。');
         }
         return keyOf(texts.first);
       },

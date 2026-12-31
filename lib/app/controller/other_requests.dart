@@ -191,33 +191,68 @@ extension HubControllerOtherRequests on HubController {
             ? RequestTakenError()
             : StateError(RequestTakenError.text);
       }
-      try {
-        await CaptureService(
-          access,
-          target,
-        ).withdrawAsked(operationId, title ?? status.title);
-      } on WithdrawUnsureError {
-        // 消えたかもしれない操作IDでは保存し直せない。同じ操作をやり直せるよう、次は新しい依頼にする。
-        _reviewOperations.removeWhere((_, value) => value == operationId);
-        // 送り直したものと、今日の3つに2つ並ばないように。
-        await _dropAdded(requestId);
-        // iPad版では、つながったときに取り消しの続きをするので、書きかけた文もここで消す（消えることは、確かめる画面で伝えてある）。
-        // ほかでは、依頼が残っていることもあるので、片付けられたと分かるまで残す。
-        if (remote != null && status.state == 'rejected') {
-          await _dropRefusedDraft(requestId);
+      // 好みや今日の3つをそろえる依頼は、続けて送っても最後の1件だけを示している（`sentRequests`）。その前に送ったものだけがほかの端末に
+      // 届かないよう、待っているものを一緒に取り消す（古いものから。途中で止まっても、示している最後の1件が残る）。
+      final earlier = {
+        if (status.sharing != null && status.state == 'waiting')
+          for (final s in fresh.intake.reversed)
+            if (s.id != requestId &&
+                s.sharing == status.sharing &&
+                s.state == 'waiting')
+              s: ?ownRequests[s.id],
+      };
+      for (final MapEntry(key: s, value: operation) in {
+        ...earlier,
+        status: operationId,
+      }.entries) {
+        Future<void> forget() async {
+          if (s.sharing != null &&
+              _dropPreference(
+                target.identity,
+                s.id,
+                operation,
+                _requestBody(fresh.snapshot, s.id),
+              )) {
+            await _writeSettings().catchError((Object _) {});
+          }
+          // 同じ操作をもう一度したときに、取り下げた操作IDを使い回さない（新しい依頼として保存する）。
+          _reviewOperations.removeWhere((_, value) => value == operation);
         }
-        rethrow;
+
+        try {
+          await CaptureService(access, target).withdrawAsked(
+            operation,
+            operation == operationId ? title ?? s.title : s.title,
+          );
+        } on WithdrawUnsureError {
+          // 消えたかもしれない操作IDでも、保存し直せない。
+          await forget();
+          // 送り直したものと、今日の3つに2つ並ばないように。
+          await _dropAdded(s.id);
+          // iPad版では、つながったときに取り消しの続きをするので、書きかけた文もここで消す（消えることは、確かめる画面で伝えてある）。
+          // ほかでは、依頼が残っていることもあるので、片付けられたと分かるまで残す。
+          if (remote != null && s.state == 'rejected') {
+            await _dropRefusedDraft(s.id);
+          }
+          rethrow;
+        }
+        _tracked.remove(s.id);
+        await forget();
       }
-      _tracked.remove(requestId);
       if (status.state == 'rejected') unawaited(_dropRefusedDraft(requestId));
-      // 同じ操作をもう一度したときに、取り下げた操作IDを使い回さない（新しい依頼として保存する）。
-      _reviewOperations.removeWhere((_, value) => value == operationId);
       // 「今日」の画面で足したものを取り消したら、今日の3つからも外す。
       await _dropAdded(requestId);
     } finally {
-      saving = false;
-      if (!_disposed) await reload();
-      _changed();
+      await _settle();
+    }
+  }
+
+  /// 依頼[requestId]のファイルの本文。ないか、読めなければnull。
+  static String? _requestBody(VaultSnapshot vault, String requestId) {
+    try {
+      return parseMarkdown(vault.files['Input/$requestId.md'] ?? '').body;
+    } catch (_) {
+      return null;
     }
   }
 
@@ -235,32 +270,6 @@ extension HubControllerOtherRequests on HubController {
     } finally {
       removeListener(check);
     }
-  }
-
-  /// 完了・解決・外す報告が片付いた後の、今の項目。反映を待っている・一覧に見当たらない間はnull。
-  /// 断られた・本人が先に戻したなどで、項目が欄に残っていることもある（`resolved`で見分ける）。
-  NowItemRef? settledItem(String scope, String itemKey) {
-    final repo = repository;
-    if (repo == null || repo.itemRequestIdFor(itemKey) != null) return null;
-    return repo.itemsOf(scope)?.where((i) => i.key == itemKey).firstOrNull;
-  }
-
-  /// 項目を外す報告が反映されたら、「未解決に戻す」を案内する。
-  void offerReopenWhenReflected(
-    ({String scope, String itemKey, String shown}) item,
-  ) => _reopenOffer = item;
-
-  /// 「未解決に戻す」の案内のために、反映を待っている項目があるか。
-  bool get hasReopenOffer => _reopenOffer != null;
-
-  /// 反映を待っていた項目が片付いていれば待つのをやめ、戻せるなら返す。
-  ({String scope, String itemKey, String shown})? takeReopenOffer() {
-    final offer = _reopenOffer;
-    if (offer == null) return null;
-    final item = settledItem(offer.scope, offer.itemKey);
-    if (item == null) return null;
-    _reopenOffer = null;
-    return item.resolved ? offer : null;
   }
 
   /// 未解決に足した問い（依頼[requestId]）が載ったら、「選択肢を並べる」を案内する。

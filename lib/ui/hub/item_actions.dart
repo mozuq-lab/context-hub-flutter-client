@@ -12,12 +12,12 @@ import '../../core/repository.dart';
 import '../../storage/capture_service.dart' show CaptureResult;
 import '../dialogs/blocks_dialog.dart';
 import '../dialogs/contexts_dialog.dart';
-import '../dialogs/decision_check_dialog.dart';
 import '../dialogs/effort_dialog.dart';
 import '../dialogs/exclude_dialog.dart';
 import '../dialogs/item_references_dialog.dart';
 import '../dialogs/project_create_dialog.dart';
 import '../dialogs/schedule_dialog.dart';
+import '../dialogs/settle_dialog.dart';
 import '../dialogs/steps_dialog.dart';
 import '../dialogs/wait_dialog.dart';
 import '../notice.dart';
@@ -27,84 +27,85 @@ import 'action_add.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'next_row.dart' show nextDate;
+import 'session.dart' show AnswerSent;
 
 /// 次の一手・まだ決めていないことの項目への操作（完了・外す・期日・手間・札・手順・返事待ち・先に済ませること・
 /// 足すと移す）。
 extension HubItemActions on HubViewState {
-  /// 報告の前に確認の画面を出すか。次の一手の完了は1回で送り、間違えたら案内の「取り消す」で戻す（設定で確認を戻せる）。
-  /// 繰り返しをやめる・元に戻す・問いを決まったことにする操作は、いつも確かめる。
-  bool _confirms(NowItemRef item, String action) =>
-      action != 'resolve' ||
-      item.section != 'next' ||
-      item.repeating ||
-      c.confirmComplete;
-
-  Future<void> reportItem(
-    HubProject project,
-    NowItemRef item,
-    String action,
-  ) async {
-    final resolve = action == 'resolve',
-        resolveLabel = item.repeating
-            ? '繰り返しをやめる'
-            : item.section == 'next'
-            ? '完了にする'
-            : '決まったことにする';
-    // プロジェクトの「まだ決めていないこと」を決まったことにするときは、本体が対応していれば答え合わせの日を選べる。
-    final checkLimits = repo.intakeFeatures.decisionChecks
-        ? repo.intakeFeatures.decisionCheckLimits
-        : null;
-    String? checkOn;
-    var followUp = false;
-    if (resolve &&
-        item.section == 'open' &&
+  /// 項目を片付ける報告をする。プロジェクトの「まだ決めていないこと」を決まったことにするときは、本体が対応していれば、決めたこと・
+  /// 理由・答え合わせの日を聞く（送れたら、「今回の答え」に残すものを返す）。
+  Future<Object?> reportItem(HubProject project, NowItemRef item) async {
+    final features = repo.intakeFeatures;
+    if (item.section == 'open' &&
         !item.repeating &&
         project.id != unassignedScope &&
-        checkLimits != null) {
-      final choice = await showDialog<({String? checkOn, bool followUp})>(
-        context: context,
-        builder: (_) => ResolveDialog(
-          item: item,
-          limits: checkLimits,
-          followUp: project.active && repo.intakeFeatures.actions,
-        ),
-      );
-      if (choice == null || !mounted) return;
-      checkOn = choice.checkOn;
-      followUp = choice.followUp;
-    } else if (_confirms(item, action) &&
-        !await confirmAction(
-          resolve ? resolveLabel : '元に戻す',
-          '${item.shown}\n\n${resolve ? 'この項目を、片付けたことへ移すよう依頼します。元のメモは変わりません。' : 'この項目を元の欄へ戻すよう依頼します。${reopenNote(repo, project.id, item)}'}',
-          resolve ? resolveLabel : '戻す',
-        )) {
-      return;
+        (features.decided || features.decisionChecks)) {
+      return settleItem(project, item);
     }
-    if (!mounted) return;
+    final label = item.repeating
+        ? '繰り返しをやめる'
+        : item.section == 'next'
+        ? '完了にする'
+        : '決まったことにする';
+    // 次の一手の完了は1回で送り、間違えたら案内の「取り消す」で戻す（設定で、先に確かめるようにもできる）。繰り返しをやめる・問いを
+    // 決まったことにする操作は、いつも確かめる。
+    if ((item.section != 'next' || item.repeating || c.confirmComplete) &&
+        !await confirmAction(
+          label,
+          '${item.shown}\n\nこの項目を、片付けたことへ移すよう依頼します。元のメモは変わりません。',
+          label,
+        )) {
+      return null;
+    }
+    if (!mounted) return null;
     try {
       final result = await c.requestItemResolution(
         project.id,
         item.key,
-        action,
-        checkOn: checkOn,
+        'resolve',
       );
-      if (mounted) {
-        requestNotice(
-          context,
+      told.show(
+        (at) => requestNotice(
+          at,
           c,
           result,
-          settledNotice(item, action),
-          reported: resolve ? reportedItem(project.id, item) : null,
-        );
-        // 決めたことを、続けて次の一手に足す（書かずにやめても、決まった報告はそのまま）。
-        if (followUp && result.saved) {
-          await addAction(project: project, initialTexts: const []);
-        }
-      }
+          settledNotice(item, 'resolve'),
+          reported: item.shown,
+        ),
+      );
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
+    return null;
   }
+
+  /// 片付けた・外した項目を、元の欄へ戻す。メモの読み直しなど、一緒に戻ることがあるときだけ、先に確かめる。
+  Future<void> reopenItem(String scope, NowItemRef item) => sendReversals(
+    context,
+    c,
+    [ReopenItem(scope, item)],
+    item.shown,
+    vault: c.location?.identity,
+  );
+
+  /// プロジェクトの問いを、決まったことにする（[chosen]は、並べた選択肢から選んだもの）。送れたら、「今回の答え」に残すものを返す。
+  Future<AnswerSent?> settleItem(
+    HubProject project,
+    NowItemRef item, {
+    ItemOption? chosen,
+  }) => settleQuestion(
+    context,
+    c,
+    project,
+    item,
+    chosen: chosen,
+    draft: widget.session.settling(
+      c.location?.identity,
+      project.id,
+      item.key,
+      chosen?.label,
+    ),
+  );
 
   /// 手間の目安を選んで依頼する。目安は本人が選び、AIは推測しない。[projectId]は項目の置き場（プロジェクト未定もある）。
   Future<void> effortItem(String projectId, NowItemRef item) async {
@@ -119,16 +120,16 @@ extension HubItemActions on HubViewState {
         item.key,
         choice.effort,
       );
-      if (mounted) {
-        requestNotice(
-          context,
+      told.show(
+        (at) => requestNotice(
+          at,
           c,
           result,
           '手間の目安を依頼しました。Mac miniで処理されると現状と一覧に反映されます。',
-        );
-      }
+        ),
+      );
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -150,16 +151,16 @@ extension HubItemActions on HubViewState {
         item.key,
         choice.contexts,
       );
-      if (mounted) {
-        requestNotice(
-          context,
+      told.show(
+        (at) => requestNotice(
+          at,
           c,
           result,
           '場所・道具の札を依頼しました。Mac miniで処理されると現状と一覧に反映されます。',
-        );
-      }
+        ),
+      );
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -189,16 +190,16 @@ extension HubItemActions on HubViewState {
         item.key,
         choice.references,
       );
-      if (mounted) {
-        requestNotice(
-          context,
+      told.show(
+        (at) => requestNotice(
+          at,
           c,
           result,
           '資料を依頼しました。Mac miniで処理されると項目の詳細に反映されます。',
-        );
-      }
+        ),
+      );
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -229,7 +230,7 @@ extension HubItemActions on HubViewState {
     try {
       await c.access.openExternal(url);
     } catch (_) {
-      if (mounted) notice(context, 'リンクを開けませんでした。');
+      told.say('リンクを開けませんでした。');
     }
   }
 
@@ -245,17 +246,17 @@ extension HubItemActions on HubViewState {
     if (next == null || !mounted) return false;
     try {
       final result = await c.requestContextVocabulary(next);
-      if (mounted) {
-        requestNotice(
-          context,
+      told.show(
+        (at) => requestNotice(
+          at,
           c,
           result,
           '札の一覧を依頼しました。Mac miniで処理されると、ほかの端末にも同じ一覧が出ます。',
-        );
-      }
+        ),
+      );
       return result.saved;
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
       return false;
     }
   }
@@ -302,11 +303,12 @@ extension HubItemActions on HubViewState {
         steps,
         seen: item.steps,
       );
-      if (mounted) {
-        requestNotice(context, c, result, '$done。Mac miniで処理されると現状と一覧に反映されます。');
-      }
+      told.show(
+        (at) =>
+            requestNotice(at, c, result, '$done。Mac miniで処理されると現状と一覧に反映されます。'),
+      );
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -320,6 +322,7 @@ extension HubItemActions on HubViewState {
               WaitDialog(item: item, suggestions: waitingWhoSuggestions()),
         );
     if (choice == null || !mounted) return;
+    final vault = c.location?.identity;
     final changed =
         !item.waiting ||
         item.waitingSince != choice.since ||
@@ -339,18 +342,21 @@ extension HubItemActions on HubViewState {
       final current = currentItem(projectId, item.key) ?? item;
       final review = choice.reviewAfter != current.reviewAfter;
       if (!changed && !review) {
-        if (mounted) notice(context, '返事待ちも見直す日も変わっていないため、依頼しませんでした。');
+        told.say('返事待ちも見直す日も変わっていないため、依頼しませんでした。');
         return;
       }
       CaptureResult? schedule;
-      if (review && mounted && (wait == null || wait.saved)) {
+      // 1件目を保存している間に画面を移っても、続けて送る。
+      if (review && (wait == null || wait.saved)) {
+        if (c.location?.identity != vault) throw StateError('Vaultが切り替わりました。');
         if (repo.scheduleRequestIdFor(item.key) != null) {
           const pending = '日付の依頼が反映待ちのため、見直す日は送りませんでした。反映後に「期日を変える」から付けてください。';
-          if (wait == null) {
-            notice(context, pending);
-          } else {
-            requestNotice(context, c, wait, '返事待ちを依頼しました。$pending');
-          }
+          final sent = wait;
+          sent == null
+              ? told.say(pending)
+              : told.show(
+                  (at) => requestNotice(at, c, sent, '返事待ちを依頼しました。$pending'),
+                );
           return;
         }
         schedule = await c.requestItemSchedule(
@@ -360,9 +366,9 @@ extension HubItemActions on HubViewState {
           choice.reviewAfter,
         );
       }
-      if (mounted) {
-        requestNotice(
-          context,
+      told.show(
+        (at) => requestNotice(
+          at,
           c,
           // 後から保存した依頼を先に渡し、保存を確かめられなければその旨を示す。
           (schedule ?? wait)!,
@@ -370,23 +376,21 @@ extension HubItemActions on HubViewState {
               ? '返事待ちを依頼しました。Mac miniで処理されると現状と一覧に反映されます。'
               : '見直す日を依頼しました。Mac miniで処理されると現状と一覧に反映されます。',
           also: [if (schedule != null) ?wait],
-        );
-      }
+        ),
+      );
     } catch (e) {
-      if (mounted) {
-        final reason = HubController.message(e);
-        // 連絡待ちを保存した後に見直す日の依頼が断られたときは、連絡待ちは保存したことも示す。
-        if (wait case final wait?) {
-          requestNotice(
-            context,
-            c,
-            wait,
-            '返事待ちは依頼しましたが、見直す日は送れませんでした: $reason',
-          );
-        } else {
-          notice(context, reason);
-        }
-      }
+      // 連絡待ちを保存した後に見直す日の依頼が断られたときは、連絡待ちは保存したことも示す。
+      final sent = wait;
+      sent == null
+          ? tellFailure(e)
+          : told.show(
+              (at) => requestNotice(
+                at,
+                c,
+                sent,
+                '返事待ちは依頼しましたが、見直す日は送れませんでした: ${HubController.message(e)}',
+              ),
+            );
     }
   }
 
@@ -463,16 +467,13 @@ extension HubItemActions on HubViewState {
     if (to == null || !mounted) return;
     try {
       final result = await c.requestMoveAction(fromScope, item.key, to);
-      if (mounted) {
-        notice(
-          context,
-          result.saved
-              ? '移す依頼を保存しました。Mac miniで処理されると、移した先に反映されます。'
-              : unsavedNotice,
-        );
-      }
+      told.say(
+        result.saved
+            ? '移す依頼を保存しました。Mac miniで処理されると、移した先に反映されます。'
+            : unsavedNotice,
+      );
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -526,18 +527,18 @@ extension HubItemActions on HubViewState {
         choice.after,
         seen: item.after?.id,
       );
-      if (mounted) {
-        requestNotice(
-          context,
+      told.show(
+        (at) => requestNotice(
+          at,
           c,
           result,
           choice.after == null
               ? '先に済ませることを外す依頼を保存しました。Mac miniで処理されると現状に反映されます。'
               : '先に済ませることを依頼しました。Mac miniで処理されると、先の項目が片付くまで「待っているもの」に並びます。',
-        );
-      }
+        ),
+      );
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -554,16 +555,16 @@ extension HubItemActions on HubViewState {
     }
     try {
       final result = await c.requestItemWait(projectId, item.key);
-      if (mounted) {
-        requestNotice(
-          context,
+      told.show(
+        (at) => requestNotice(
+          at,
           c,
           result,
           '「${clip(item.shown, 40)}」の返事待ちを外しました。',
-        );
-      }
+        ),
+      );
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -649,17 +650,17 @@ extension HubItemActions on HubViewState {
         note: choice.note,
         notDoingLine: choice.line,
       );
-      if (mounted) {
-        requestNotice(
-          context,
+      told.show(
+        (at) => requestNotice(
+          at,
           c,
           result,
           settledNotice(item, 'exclude', reason: choice.reason),
-          reported: reportedItem(project.id, item),
-        );
-      }
+          reported: item.shown,
+        ),
+      );
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -725,17 +726,17 @@ extension HubItemActions on HubViewState {
         withFirmness: withFirmness,
         firmness: withFirmness ? value.firmness : null,
       );
-      if (mounted) {
-        requestNotice(
-          context,
+      told.show(
+        (at) => requestNotice(
+          at,
           c,
           result,
           '日付を依頼しました。Mac miniで処理されると現状と一覧に反映されます。',
-        );
-      }
+        ),
+      );
       return result.saved;
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
       return false;
     }
   }
@@ -762,9 +763,11 @@ extension HubItemActions on HubViewState {
           onClose: () => Navigator.pop(dialog),
           content: SizedBox(
             width: 480,
-            child: Text(
-              '${item.shown}\n\n期日 ${item.due}（${item.repeat!.label}）の回を${action == 'done' ? '完了にします' : '見送ります'}。'
-              '項目は欄に残り、Mac miniで処理されると期日が次の回へ進みます。繰り返しをやめるときは「ほか」（プロジェクトの画面では「…」）の「繰り返しをやめる」を使ってください。',
+            child: DialogScroll(
+              child: Text(
+                '${item.shown}\n\n期日 ${item.due}（${item.repeat!.label}）の回を${action == 'done' ? '完了にします' : '見送ります'}。'
+                '項目は欄に残り、Mac miniで処理されると期日が次の回へ進みます。繰り返しをやめるときは「ほか」（プロジェクトの画面では「…」）の「繰り返しをやめる」を使ってください。',
+              ),
             ),
           ),
           actions: [
@@ -789,18 +792,18 @@ extension HubItemActions on HubViewState {
         action,
         seenDue: item.due,
       );
-      if (mounted) {
-        final today = hubToday(),
-            next = nextOccurrenceDue(item.due!, item.repeat!, today);
-        requestNotice(
-          context,
+      final today = hubToday(),
+          next = nextOccurrenceDue(item.due!, item.repeat!, today);
+      told.show(
+        (at) => requestNotice(
+          at,
           c,
           result,
           '「${clip(item.shown, 40)}」の今回を${action == 'done' ? '完了にしました' : '見送りました'}。次は${nextDate(next, today, weekday: true)}です。',
-        );
-      }
+        ),
+      );
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -817,16 +820,16 @@ extension HubItemActions on HubViewState {
     }
     try {
       final result = await c.requestItemRoundKeep(projectId, item.key);
-      if (mounted) {
-        requestNotice(
-          context,
+      told.show(
+        (at) => requestNotice(
+          at,
           c,
           result,
           '繰り返しの「そのまま」を依頼しました。Mac miniで処理されると、見直す一覧から外れます。',
-        );
-      }
+        ),
+      );
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 
@@ -846,7 +849,6 @@ extension HubItemActions on HubViewState {
       return;
     }
     final sent = <CaptureResult>[];
-    Object? failure;
     for (final hint in hints) {
       try {
         final result = await c.requestHintDismiss(
@@ -857,24 +859,18 @@ extension HubItemActions on HubViewState {
         sent.add(result);
         if (!result.saved) break;
       } catch (e) {
-        failure = e;
-        break;
+        tellFailure(e, partly: sent.isEmpty ? '' : '一部だけ送りました。');
+        return;
       }
     }
-    if (!mounted) return;
-    if (sent.isEmpty || failure != null) {
-      notice(
-        context,
-        '${sent.isEmpty ? '' : '一部だけ送りました。'}${HubController.message(failure!)}',
-      );
-      return;
-    }
-    requestNotice(
-      context,
-      c,
-      sent.last,
-      '「${clip(item.shown, 40)}」は、まだ片付いていないことにしました。',
-      also: sent.sublist(0, sent.length - 1),
+    told.show(
+      (at) => requestNotice(
+        at,
+        c,
+        sent.last,
+        '「${clip(item.shown, 40)}」は、まだ片付いていないことにしました。',
+        also: sent.sublist(0, sent.length - 1),
+      ),
     );
   }
 
@@ -928,7 +924,7 @@ extension HubItemActions on HubViewState {
     try {
       await c.access.addToCalendar(event);
     } catch (_) {
-      if (mounted) notice(context, 'カレンダーを開けませんでした。端末にカレンダーのアプリがあるか確かめてください。');
+      told.say('カレンダーを開けませんでした。端末にカレンダーのアプリがあるか確かめてください。');
     } finally {
       calendarOpening = false;
     }

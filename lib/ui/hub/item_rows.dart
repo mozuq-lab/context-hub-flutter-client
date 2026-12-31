@@ -8,6 +8,7 @@ import '../labels.dart';
 import '../look/buttons.dart';
 import '../markdown_view.dart';
 import '../parts.dart';
+import 'candidate_drops.dart';
 import 'hub_common.dart';
 import 'agenda_section.dart';
 import 'decisions_section.dart';
@@ -202,7 +203,7 @@ extension HubItemRows on HubViewState {
       else if (!item.repeating)
         TextButton.icon(
           key: Key('resolve-$tag'),
-          onPressed: busy ? null : () => reportItem(project, item, 'resolve'),
+          onPressed: busy ? null : () => reportItem(project, item),
           icon: const Icon(Icons.check_circle_outline, size: 15),
           label: Text(section == 'next' ? '完了にする' : '決まったことにする'),
         ),
@@ -248,7 +249,7 @@ extension HubItemRows on HubViewState {
           padding: const EdgeInsets.symmetric(vertical: 10),
           child: Text('先に済ませることを依頼済み（反映待ち）', style: noteStyle(context)),
         ),
-      // 今日の3つ（この端末だけ）。
+      // 今日の3つ。
       todayToggle(project.id, key),
       itemMoreButton(Key('item-more-$tag'), project.id, item),
       // 印と経緯をまとめて見る（詳細画面の中では出さない）。
@@ -413,7 +414,7 @@ extension HubItemRows on HubViewState {
         ItemAction(
           ItemOp.stopRepeating,
           key: Key('resolve-$tag'),
-          run: () => reportItem(project, item, 'resolve'),
+          run: () => reportItem(project, item),
           label: '繰り返しをやめる',
         ),
       if (o.from case final from?)
@@ -440,6 +441,56 @@ extension HubItemRows on HubViewState {
         run: () => excludeItem(project, item),
         label: item.section == 'open' ? '決めなくてよい' : 'もうやらない',
       ),
+    ];
+  }
+
+  /// 「提案」の行の操作。本体が候補を断ることに対応していれば「やらない」も出し、送った後は反映を待つ印に替える。
+  List<Widget> _proposalButtons(
+    HubProject project,
+    String section,
+    NowEntry entry,
+  ) {
+    final from = actionSourceOf(project, section, entry),
+        key = section == 'proposals' ? repo.proposalKey(project, entry) : null;
+    if (key != null && repo.itemRequestIdFor(key) != null ||
+        key == null &&
+            from != null &&
+            repo.alreadyDeclined(
+              project.id,
+              inputId: from.inputId,
+              text: from.text,
+            )) {
+      return [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Text('「やらない」にしました（反映待ち）', style: noteStyle(context)),
+        ),
+      ];
+    }
+    return [
+      if (from != null)
+        TextButton.icon(
+          key: Key(
+            'take-action-${digest('${from.inputId}\n${from.text}').substring(0, 12)}',
+          ),
+          onPressed: busy || c.composing
+              ? null
+              : () => addAction(project: project, from: from),
+          icon: const Icon(Icons.person_add_alt, size: 15),
+          label: const Text('やることにする'),
+        ),
+      if (key != null)
+        TextButton.icon(
+          key: Key('drop-candidate-${key.substring(0, 12)}'),
+          onPressed: busy
+              ? null
+              : () => dropListed(
+                  (scope: project.id, key: key),
+                  plainInline(from?.text ?? HubRepository.proposalText(entry)),
+                ),
+          icon: const Icon(Icons.close, size: 15),
+          label: const Text('やらない'),
+        ),
     ];
   }
 
@@ -550,17 +601,7 @@ extension HubItemRows on HubViewState {
               if (entry.itemKey == null &&
                   !project.merged &&
                   repo.intakeFeatures.actions)
-                if (actionSourceOf(project, section, entry) case final from?)
-                  TextButton.icon(
-                    key: Key(
-                      'take-action-${digest('${from.inputId}\n${from.text}').substring(0, 12)}',
-                    ),
-                    onPressed: busy || c.composing
-                        ? null
-                        : () => addAction(project: project, from: from),
-                    icon: const Icon(Icons.person_add_alt, size: 15),
-                    label: const Text('やることにする'),
-                  ),
+                ..._proposalButtons(project, section, entry),
               for (final id in entry.references)
                 sourceLink(
                   context,

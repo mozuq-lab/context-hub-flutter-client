@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:context_hub_client/core/intake_features.dart'
-    show unassignedScope;
+    show intakeFeaturesPath, unassignedScope;
 import 'package:context_hub_client/core/models.dart';
 
 import 'fixtures.dart';
@@ -75,13 +75,38 @@ String seedSection(Seed seed) => switch (seed.kind) {
   _ => 'open',
 };
 
-/// [index]番目の見本の行の項目キー（本体のitemKeyと同じ作り方）。
+/// [index]番目の見本の行の項目キー（本体のitemKeyと同じ作り方。「提案」の行は、欄の名前が単数になる）。
 String seedKey(List<Seed> seeds, int index) {
-  final s = seeds[index];
+  final s = seeds[index], section = seedSection(s);
   return digest(
-    '${s.project}\n${seedSection(s)}\n${seedInput(index)}\n${s.text}',
+    '${s.project}\n${section == 'proposals' ? 'proposal' : section}\n'
+    '${seedInput(index)}\n${s.text}',
   );
 }
+
+/// 候補を「やらない」と断る依頼に対応する前の本体が書いたVaultにする。
+Map<String, String> withoutDeclines(Map<String, String> files) => {
+  for (final MapEntry(key: path, value: body) in files.entries)
+    path: path == intakeFeaturesPath
+        ? jsonEncode(
+            jsonDecode(body) as Map<String, dynamic>
+              ..remove('candidate_declines')
+              ..update(
+                'operations',
+                (all) => [
+                  for (final name in all as List)
+                    if (name != 'candidate-decline') name,
+                ],
+              ),
+          )
+        : path.startsWith('90_system/now-items/')
+        ? jsonEncode(
+            jsonDecode(body) as Map<String, dynamic>
+              ..remove('proposals')
+              ..remove('declined'),
+          )
+        : body,
+};
 
 /// 見本のVaultの行を[seeds]だけにする。[projects]はプロジェクトIDと名前・最後に動いた日。
 Map<String, String> nextVault(
@@ -100,7 +125,8 @@ Map<String, String> nextVault(
   files.remove('90_system/item-flow.json');
   final definition = files['10_projects/context-hub/project.md']!;
   final rows = <String, Map<String, List<String>>>{},
-      items = <String, List<Map<String, Object?>>>{};
+      items = <String, List<Map<String, Object?>>>{},
+      proposals = <String, List<Map<String, Object?>>>{};
   for (final (index, s) in seeds.indexed) {
     final id = seedInput(index),
         day = s.day.toString().padLeft(2, '0'),
@@ -182,7 +208,14 @@ ${action ? s.text : 'もとのメモ$index。${s.text}'}
         '- $label${s.text} [$id](../../$path) [2026-11-$day 09:00 Asia/Tokyo 出典:cli]',
       );
     }
-    if (section == 'proposals') continue;
+    if (section == 'proposals') {
+      (proposals[s.project] ??= []).add({
+        'key': seedKey(seeds, index),
+        'text': s.text,
+        'input_id': id,
+      });
+      continue;
+    }
     (items[s.project] ??= []).add({
       'key': seedKey(seeds, index),
       'section': section,
@@ -244,6 +277,7 @@ $body''';
       'project': id,
       'generated_at': '2026-11-30T00:00:00.000Z',
       'items': items[id] ?? const [],
+      'proposals': ?proposals[id],
     });
   }
   files['90_system/now-items/$unassignedScope.json'] = jsonEncode({

@@ -119,6 +119,30 @@ void main() {
     expect(checked, greaterThan(30));
   });
 
+  test('どのダイアログの本文も、入りきらない画面では送れる', () {
+    // 短い文でも、低い画面や大きな文字では入りきらない。送れない本文は、後ろが黙って切れる。
+    final stuck = <String>[];
+    var checked = 0;
+    for (final file in sources()) {
+      final lines = file.readAsLinesSync();
+      for (final (i, line) in lines.indexed) {
+        if (!line.contains('HubAlertDialog(')) continue;
+        // 整えた書き方では、閉じるかっこの字下げが、開いた行とそろう。
+        final indent = line.substring(0, line.length - line.trimLeft().length);
+        final body = lines
+            .skip(i + 1)
+            .takeWhile((l) => !l.startsWith('$indent)'))
+            .join('\n');
+        if (!body.contains('DialogScroll(')) {
+          stuck.add('${file.path}:${i + 1}');
+        }
+        checked++;
+      }
+    }
+    expect(stuck, isEmpty);
+    expect(checked, greaterThan(70));
+  });
+
   for (final size in [const Size(1280, 900), const Size(390, 800)]) {
     testWidgets('閉じるボタンは、取り消しのボタンと同じ値で閉じ、長い題名でも右上に残る（${size.width.toInt()}幅）', (
       tester,
@@ -160,7 +184,7 @@ void main() {
     });
   }
 
-  testWidgets('取り消せない間は、閉じるボタンも押せない', (tester) async {
+  testWidgets('取り消せない間は、閉じるボタンも、枠の外も、「戻る」も効かない', (tester) async {
     await _open(
       tester,
       (dialog) => const HubAlertDialog(title: Text('保存中'), onClose: null),
@@ -170,6 +194,13 @@ void main() {
     );
     expect(button.onPressed, isNull);
     await tester.tap(find.byKey(const Key('dialog-close')), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.text('保存中'), findsOneWidget);
+    // 閉じてしまうと、失敗を伝えるところがなくなる。
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    expect(find.text('保存中'), findsOneWidget);
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('保存中'), findsOneWidget);
   });

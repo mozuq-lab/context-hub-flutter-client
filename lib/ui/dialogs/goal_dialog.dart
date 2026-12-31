@@ -6,6 +6,7 @@ import '../../core/repository.dart';
 import '../notice.dart';
 import '../parts.dart';
 import '../save_checks.dart';
+import '../undo.dart' show unsavedNotice;
 import '../../storage/capture_service.dart' show CaptureResult;
 import 'schedule_fields.dart';
 
@@ -414,14 +415,13 @@ Future<bool> _sendGoals(
   Future<CaptureResult> Function() send,
   String saved,
 ) async {
+  final to = NoticeTarget(context);
   try {
     final result = await send();
-    if (context.mounted) {
-      notice(context, result.saved ? saved : '保存できたか確かめられません。「反映待ち」で確かめてください。');
-    }
+    to.say(result.saved ? saved : unsavedNotice);
     return result.saved;
   } catch (e) {
-    if (context.mounted) notice(context, HubController.message(e));
+    to.failure(e);
     return false;
   }
 }

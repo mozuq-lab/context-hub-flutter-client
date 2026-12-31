@@ -39,7 +39,7 @@ import '../core/memo_splits.dart';
 import '../core/periods.dart';
 import '../core/reflection.dart';
 
-import 'dart:math' show Random;
+import 'dart:math' show Random, min;
 
 import '../core/parser.dart' show clip, parseMarkdown, projectIdPattern;
 import '../core/secrets.dart' show SecretPolicy;
@@ -54,6 +54,7 @@ part 'controller/capture.dart';
 part 'controller/review_requests.dart';
 part 'controller/project_requests.dart';
 part 'controller/item_requests.dart';
+part 'controller/answers.dart';
 part 'controller/item_marks.dart';
 part 'controller/item_ops.dart';
 part 'controller/item_mark_requests.dart';
@@ -99,38 +100,64 @@ class ReviewConfirmation {
   final List<ReviewCandidate> covers;
 }
 
-/// 候補をまとめて判断した（方針にした・外した）結果。
-class BulkReviewResult {
-  const BulkReviewResult({
-    required this.saved,
-    required this.skipped,
-    required this.unknown,
-    this.failed = 0,
-    this.problem,
-    this.sent = const {},
-  });
+/// まとめて判断した（方針にした・外した・「やらない」にした・元に戻した）結果。送りながら数える。[K]は、1件を指すもの
+/// （候補のIDなど）。
+class BulkResult<K> {
+  /// 依頼を保存した件数。
+  int saved = 0;
 
-  /// 判断の依頼を保存した候補の数。
-  final int saved;
+  /// 確認の後に内容や状況が変わっていて、依頼しなかった件数。
+  int changed = 0;
 
-  /// 確認の後に内容や状況が変わっていたため、依頼しなかった候補の数。
-  final int skipped;
+  /// 変わってはいないが、ほかの理由で依頼しなかった件数（理由 → 件数）。
+  final held = <String, int>{};
 
-  /// 保存を確かめられない依頼があり、そこで止めた（残りは依頼していない）。
-  final bool unknown;
+  /// 保存できなかった件数（理由 → 件数。ほかの依頼は続けている）。
+  final failures = <String, int>{};
 
-  /// 保存できなかった候補の数（ほかの候補の依頼は続けている）。
-  final int failed;
+  /// 保存できたか確かめられなかった件数。0でなければ、そこで止めている。
+  int unsure = 0;
 
-  /// 保存できなかった最初の理由。
-  final String? problem;
+  /// 途中で止めたために、まだ依頼していない件数。
+  int left = 0;
 
-  /// 候補のIDと、保存した依頼（送った順）。方針にした候補に添えて外した、ほぼ同じ候補の分も含む。
-  final Map<String, CaptureResult> sent;
+  /// 1件ごとの、保存した依頼（送った順。1つの依頼にまとめたものは、同じ依頼を指す）。方針にした候補に添えて外した、
+  /// ほぼ同じ候補の分も含む。
+  final sent = <K, CaptureResult>{};
+
+  /// 依頼しなかった件数。
+  int get skipped => held.values.fold(changed, (n, held) => n + held);
+
+  /// 保存できなかった件数。
+  int get failed => failures.values.fold(0, (n, failed) => n + failed);
+
+  static void _count(Map<String, int> into, String why, int count) =>
+      into.update(why, (n) => n + count, ifAbsent: () => count);
+
+  void _hold(String why) => _count(held, why, 1);
+
+  void _fail(Object error, [int count = 1]) =>
+      _count(failures, HubController.message(error), count);
+
+  /// 続けて送った分の結果[more]を足す。
+  void _add(BulkResult<K> more) {
+    sent.addAll(more.sent);
+    saved += more.saved;
+    changed += more.changed;
+    unsure += more.unsure;
+    left += more.left;
+    more.held.forEach((why, count) => _count(held, why, count));
+    more.failures.forEach((why, count) => _count(failures, why, count));
+  }
 
   /// 保存した依頼（まとめて取り消すときに使う）。
-  List<CaptureResult> get requests => [...sent.values];
+  List<CaptureResult> get requests => [
+    ...{...sent.values},
+  ];
 }
+
+/// 確認待ちの候補を、まとめて判断した結果。
+typedef BulkReviewResult = BulkResult<String>;
 
 /// 既読判定に使うNOWの1行。hashは欄と本文（出典・訂正の注記を除く）から作る。
 /// textは外れた項目の表示用で、記録の容量を抑えるため短く切り、容量を超えると空にする。
@@ -286,18 +313,29 @@ class HubController extends ChangeNotifier {
   static const maxPins = 30;
   Map<String, dynamic> _pins = {};
 
-  // ---- 好みを端末間でそろえる（ピン留めと並び順・ひな形・かごの上限） ----
+  // ---- 好みを端末間でそろえる（ピン留めと並び順・ひな形・かごの上限・今日の3つ） ----
   // settings.jsonの`preferenceSync`に、この端末の名前（device）と、Vaultのidentityごとに
   // まとまりごとの「この端末が持っている版の日時」（times）、まだ送れていないまとまり（dirty）、
-  // 最後に送った受付ID（sent）を残す。Vaultごとに本人が有効にする。
+  // 最後に送った受付ID（sent。ほかの端末の版を取り込んだら消す）、送っている途中の操作（ops）を残す。Vaultごとに本人が有効にする。
   //
   // どちらが新しいかは、本体が記録した日時（受け付けた時刻より先の日時は丸められる）で決める。
   // - 本人の変更には、端末の時計と、知っている版の日時の1ミリ秒後の遅い方を付ける（時計の遅れた端末の変更が負けないように）。
   // - 自分が送った版がVaultに記録されたら、その日時（丸めた後）を持っている版の日時にする（時計の進んだ端末が、ほかの端末の後の変更を取りこぼさないように）。
+  // - 選び直したのではない変更（今日の3つの残りを外す・締める・行の名前が変わった）には、持っている版の1ミリ秒後を付ける（ほかの端末で選んだものに負けるように）。
+  // - そろえ始めるときに送る今日の3つには、いまの日時ではなく、本人が決めた日時を付ける（2台がそれぞれ始めても、後から決めたほうになるように。[_todayVersion]）。
   // - まとまりごとに別の受付ファイルで送る（1つが断られても、ほかのまとまりは届く）。
   Map<String, dynamic> _preferenceSync = {};
   Timer? _preferenceTimer;
-  bool _sendingPreferences = false;
+
+  /// 送っている途中の好み。終わるとnull。
+  Future<void>? _preferenceSending;
+
+  /// 好みを送れなかったときに、次に試すまでの間隔。送れていればnull。
+  Duration? _preferenceRetry;
+  bool _todayReplaced = false;
+
+  /// 今日を締めたときに付けた、今日の3つの版（`at`）と、その前の版・未送信の印。締めたことを送る前に取り消したら、前の版に戻す。
+  ({String vault, DateTime? at, DateTime? before, bool unsent})? _closedToday;
 
   /// 送らなかった・送れなかったときの知らせ（ひな形の秘密情報らしい文字列など）。なければnull。
   String? preferenceNotice;
@@ -317,9 +355,9 @@ class HubController extends ChangeNotifier {
   /// アプリの土台（MaterialApp）だけが組み立て直すよう、ほかの変化とは分けて知らせる。
   final appearance = ValueNotifier(const HubAppearance());
 
-  /// 完了・解決・外す報告を取り消そうとしたが、Mac miniが既に受け取っていて、反映を待っている項目（最後の1件だけ）。
-  /// 反映されたら「未解決に戻す」を案内する。アプリを開いている間だけ覚える。
-  ({String scope, String itemKey, String shown})? _reopenOffer;
+  /// 取り消そうとしたが、Mac miniが既に受け取っていて、反映を待っている答え（送った依頼のIDと、何についての答えか。最後の1つだけ）。
+  /// 反映されたら「元に戻す」を案内する。アプリを開いている間だけ覚える。
+  ({List<String> requests, String about})? _reversalOffer;
 
   /// 未解決に足して、反映を待っている問い（最後の1件だけ）。載ったら「選択肢を並べる」を案内する。アプリを開いている間だけ覚える。
   ({String projectId, String requestId})? _optionsOffer;
@@ -364,6 +402,9 @@ class HubController extends ChangeNotifier {
 
   /// 「AIが拾っただけの行は、やることの候補に分けた」という知らせ。
   static const nextIntro = 'next-candidates';
+
+  /// 「今日の3つを、ほかの端末とそろえられる」という知らせ。
+  static const todaySyncIntro = 'today-sync';
 
   // ---- この端末から保存したメモの進み具合（アプリを開いている間だけ。どこにも保存しない） ----
   final Map<String, CaptureStage> _tracked = {};
@@ -440,14 +481,21 @@ class HubController extends ChangeNotifier {
   /// メモのひな形（端末内のみ）。
   late final TemplateStore templates = TemplateStore(access);
 
-  /// 保存できずに残った、次の一手の追加の内容。端末のメモリにだけ持ち、次に追加の画面を開いたときに戻す（書いた行を失わないため）。
-  /// 書いたVaultと一緒に持ち、別のVaultでは戻さない。
-  ({String identity, ActionDraft draft})? _actionDraft;
+  /// 保存できずに残った、次の一手の追加の内容（書いたVaultごと。残した順）。端末のメモリにだけ持ち、追加の画面を開くたびに、
+  /// 新しいものから1つずつ戻す（書いた行を失わないため）。別のVaultでは戻さない。
+  final Map<String, List<ActionDraft>> _actionDrafts = {};
 
-  /// 保存を確かめられなかった、次の一手の追加の1件（操作IDと内容）。その操作を本人が破棄したら、内容を[_actionDraft]の先頭へ戻す
-  /// （保存できていなかった行を打ち直さずに済むように）。保存を確かめられたら捨てる。端末のメモリにだけ持つ。
-  ({String identity, String operationId, ActionDraft draft})?
-  _unconfirmedAction;
+  /// 保存を確かめられなかった、次の一手の追加の1件（書いたVaultごと。操作IDと内容）。その操作を本人が破棄したら、内容を
+  /// [_actionDrafts]へ戻す（保存できていなかった行を打ち直さずに済むように）。`rest`は、一緒に書いて、送らずに[_actionDrafts]へ残した行。
+  /// 保存を確かめられたら捨てる。端末のメモリにだけ持つ。
+  final Map<
+    String,
+    ({String operationId, ActionDraft draft, ActionDraft? rest})
+  >
+  _unconfirmedActions = {};
+
+  /// 送れないまま画面がなくなった書きかけ（書いたVaultと、何を書いていたかごと。[keepWritten]）。端末のメモリにだけ持つ。
+  final Map<(String?, String), Object> _written = {};
 
   // ---- 週次レビューの途中の進み具合（端末ごと・Vaultごと。Vaultには書かない） ----
   Map<String, dynamic> _weekly = {};
@@ -475,6 +523,40 @@ class HubController extends ChangeNotifier {
   void _maySwitch() {
     if (composing || saving) {
       throw StateError('入力フォームを閉じてからVaultを切り替えてください。');
+    }
+  }
+
+  /// 入力や確認の画面を開いているか。画面の土台が渡す。
+  bool Function()? dialogOpen;
+
+  /// 保存した後の読み直しの途中のもの（[_settle]）。
+  int _settling = 0;
+
+  /// 保存を終えて、読み直す。
+  Future<void> _settle() async {
+    saving = false;
+    _settling++;
+    try {
+      if (!_disposed) await reload();
+    } finally {
+      _settling--;
+    }
+    _changed();
+  }
+
+  /// 本人がVaultを切り替えられるか。
+  ///
+  /// 入力や確認の画面を開いている間と、保存した後の読み直しが終わるまでは断る。操作の続き（残りの依頼を送る・次の画面を開く・書いた文を
+  /// 片付ける）は、読み直しが終わるとすぐに始まるので、それまで待てば、別のVaultの上で動くことがない。Vaultを選ぶ画面（Mac）を
+  /// 出している間も、変えたばかりの好みを送るのを待つ間（[_sendBeforeLeaving]）も操作できるので、切り替える直前にも確かめる
+  /// （[_leaveFor]）。[connecting]は、つなぐ画面からの切り替え（その画面のほかには、何も開けない）。
+  void _mayLeave({bool connecting = false}) {
+    _maySwitch();
+    if (_settling > 0) {
+      throw StateError('保存したものを読み直しています。終わってから、もう一度Vaultを切り替えてください。');
+    }
+    if (!connecting && (dialogOpen?.call() ?? false)) {
+      throw StateError('開いている入力や確認を閉じてから、もう一度Vaultを切り替えてください。');
     }
   }
 
@@ -522,22 +604,38 @@ class HubController extends ChangeNotifier {
   }
 
   Future<void> useSample() async {
-    _maySwitch();
-    await activate(await access.sampleVault(await sampleLoader()));
+    _mayLeave();
+    await _leaveFor(await access.sampleVault(await sampleLoader()));
   }
 
   Future<void> chooseVault() async {
-    _maySwitch();
+    _mayLeave();
     final target = await access.pickVault();
-    if (target != null) {
-      await activate(target);
-    }
+    if (target != null) await _leaveFor(target);
+  }
+
+  /// 本人が選んだ[target]を開く。
+  Future<void> _leaveFor(VaultLocation target) async {
+    if (location?.identity != target.identity) await _sendBeforeLeaving();
+    _mayLeave();
+    await activate(target, sent: true);
   }
 
   /// Mac miniの窓口につなぎ、記録を受け取って開く。[token]が空なら、前に入れた合鍵を使う。
   Future<void> connectRemote(String url, String token) async {
-    _maySwitch();
-    await activate(await remote!.connect(url, token));
+    // つなぐと合鍵が替わるので、変えたばかりの好みは、その前に、いまつないでいる先へ送る。
+    await _sendBeforeLeaving();
+    _mayLeave(connecting: true);
+    await activate(await remote!.connect(url, token), sent: true);
+  }
+
+  /// 変えたばかりの好みを、開いているVaultを離れる前に送る（離れると、次に開くまで、ほかの端末に届かない）。長くは待たせない。
+  Future<void> _sendBeforeLeaving() async {
+    if (_unsent(location?.identity).isEmpty) return;
+    await flushPreferences().timeout(
+      const Duration(seconds: 3),
+      onTimeout: () {},
+    );
   }
 
   Future<void> _pending(
@@ -548,7 +646,7 @@ class HubController extends ChangeNotifier {
     bool still() => epoch == _epoch && (current?.call() ?? true);
     try {
       final service = CaptureService(access, target);
-      final list = await service.pending();
+      final list = await _settlePreferences(service, await service.pending());
       if (still()) {
         pending = list;
         captureWarning = null;
@@ -581,9 +679,18 @@ class HubController extends ChangeNotifier {
     }
   }
 
-  /// [since]は、起動時の復元で始めた計測（[restore]）。起動して最初の読込の時間として残す。
-  Future<void> activate(VaultLocation target, {Stopwatch? since}) async {
+  /// [since]は、起動時の復元で始めた計測（[restore]）。起動して最初の読込の時間として残す。[sent]は、離れるVaultの好みを、呼ぶ側で
+  /// もう送ったか。
+  Future<void> activate(
+    VaultLocation target, {
+    Stopwatch? since,
+    bool sent = false,
+  }) async {
     _maySwitch();
+    if (!sent && location?.identity != target.identity) {
+      await _sendBeforeLeaving();
+      _maySwitch();
+    }
     final epoch = ++_epoch;
     final watch = since ?? (Stopwatch()..start());
     LoadTiming? timing;
@@ -599,6 +706,8 @@ class HubController extends ChangeNotifier {
     captureWarning = null;
     // 好みの知らせは開いていたVaultのもの。切り替えたら持ち越さない。
     preferenceNotice = null;
+    _preferenceRetry = null;
+    _todayReplaced = false;
     basket = const Basket();
     _basketFor = null;
     recents = const [];
@@ -606,7 +715,7 @@ class HubController extends ChangeNotifier {
     // 前のVaultで保存したメモの知らせは、別のVaultで出さない。
     _tracked.clear();
     _notices.clear();
-    _reopenOffer = null;
+    _reversalOffer = null;
     _optionsOffer = null;
     // 読込にかかった時間も、開いているVaultのものだけを残す。
     startupLoad = null;
@@ -699,6 +808,8 @@ class HubController extends ChangeNotifier {
     LoadTiming? timing;
     loading = true;
     error = null;
+    // 送れなくて間をあけている好みも、読み直したらすぐに送り直す。
+    _preferenceRetry = null;
     _changed();
     try {
       // 表示の更新では、変わっていないファイルを読み直さない。
@@ -755,6 +866,26 @@ class HubController extends ChangeNotifier {
     }
   }
 
+  /// コピーする内容が変わったかを見分ける、Vaultの内容の指紋。アプリが自動で送る、好みをそろえる依頼のファイルは除く（コピーする内容に
+  /// 関わらず、今日の3つを選んだ後のコピーなどを、変更があったとして断らないため）。
+  static String _copyFingerprint(VaultSnapshot vault) => VaultSnapshot({
+    for (final MapEntry(key: path, value: raw) in vault.files.entries)
+      if (!_sharesPreferences(path, raw)) path: raw,
+  }).fingerprint;
+
+  static bool _sharesPreferences(String path, String raw) {
+    if (!path.startsWith('Input/REQ-') || !raw.contains('client-preferences')) {
+      return false;
+    }
+    try {
+      final request = parseMarkdown(raw);
+      return request.meta['operation'] == 'client-preferences' &&
+          preferenceSharingOf(request.body) != null;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// コピーの直前に読み直し、表示中の内容と同じで、確認の間にも変わっていないVaultを返す。
   /// 変わっていれば表示を更新して止める（内容を確かめてからもう一度コピーしてもらう）。
   Future<HubRepository> _verifiedRepository() async {
@@ -770,7 +901,7 @@ class HubController extends ChangeNotifier {
     final parsed = HubRepository(fresh);
     repository = parsed;
     _changed();
-    if (old.snapshot.fingerprint != fresh.fingerprint) {
+    if (_copyFingerprint(old.snapshot) != _copyFingerprint(fresh)) {
       throw StateError('Vaultに変更がありました。表示を更新したので、内容を確認してからコピーしてください。');
     }
     // 列挙後に届いた採用・停止を、別の走査でもう一度照合する。
@@ -780,7 +911,7 @@ class HubController extends ChangeNotifier {
     // 確認の走査で注意が変わったときは、判断の前提が変わったので止める。
     if (!confirmed.recognized ||
         confirmed.warnings.join('\n') != fresh.warnings.join('\n') ||
-        fresh.fingerprint != confirmed.fingerprint) {
+        _copyFingerprint(fresh) != _copyFingerprint(confirmed)) {
       repository = HubRepository(confirmed);
       _changed();
       throw StateError('コピーを確かめている間に、同期された記録が変わりました。内容を確かめてから、もう一度コピーしてください。');

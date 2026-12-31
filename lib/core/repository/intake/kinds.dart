@@ -17,6 +17,8 @@ class _IntakeKind {
     this.resultInput = true,
     this.refused,
     this.apply,
+    this.record,
+    this.reverse,
     this.words,
   });
 
@@ -58,6 +60,14 @@ class _IntakeKind {
   /// 状態が決まった後に、反映待ちなどを記録する。複数の依頼をまとめて判断するものは[_IntakeScan]に集める。
   final void Function(HubRepository repo, _IntakeRead read, _IntakeScan scan)?
   apply;
+
+  /// 受領結果から、答えの記録のIDを読む（[_IntakeRead.recordId]に残す）。合わなければ[FormatException]を投げる。[reverse]の
+  /// ある種類では必ず指定する。依頼のファイルがもう残っていないとき（取り消しが間に合わなかったなど）も、ここから読む。
+  final String? Function(String operation, Map result)? record;
+
+  /// 送った答えを、受け取られた後に元へ戻す方法（[HubRepositoryReversals.reversalOf]）。すべての記録を読み終えてから、
+  /// 受け取られる前（反映を待っている）と、受け取られた後に呼ぶ。戻す操作のない答えではnullを返し、戻す操作のない種類では、指定しない。
+  final AnswerReversal? Function(HubRepository repo, _IntakeRead read)? reverse;
 
   /// 依頼に入っている、本人の書いた文。あれば、取り消す前に確かめ（[IntakeStatus.written]）、断られたときにも全部を読めるように
   /// 出す（[HubRepositoryRefused.sentWords]）。
@@ -106,10 +116,29 @@ class _IntakeRead {
   /// 受領結果から読んだ記録のID（項目の印・プロジェクトの変更など、依頼の種類ごとに1つ）。
   String? recordId;
 
+  /// 依頼が指す項目の置き場とキー。答えを取り消す依頼では、受領結果から読む。
+  late ({String scope, String key})? place = switch (m) {
+    {'project_id': final String scope, 'item_key': final String key} => (
+      scope: scope,
+      key: key,
+    ),
+    _ => null,
+  };
+
+  /// 答えを取り消す依頼が断られた記録（説明は、元の依頼を読んでから書く）。
+  Map? refusal;
+
+  /// 依頼のファイルがもう残っていない答え（受領記録だけから読んだもの）。反映待ちの記録がないので、反映されたかは一覧の時刻で
+  /// 確かめる。
+  bool taken = false;
+
+  /// 候補を断る・戻す依頼のうち、本体が飛ばした候補と、その理由（`missing`・`in-use`など）。
+  Map<CandidateTarget, String> skipped = const {};
+
   /// 受領記録の受け付けた時刻（定例の回・記録に聞くで使う。好みの依頼は[preferenceAck]に持つ）。
   DateTime? received;
 
-  /// 定例の回を片付けた後の次の期日。
+  /// 定例の回を片付けた後の次の期日。回を取り消す依頼では、戻した期日。
   String? nextDue;
 
   /// 好みの依頼の受領結果: 記録した好みのまとまりと、受け付けた時刻。
@@ -141,6 +170,12 @@ class _IntakeScan {
     for (final g in vaultPreferenceGroups)
       g: <(IntakeStatus, ({DateTime at, Map<String, dynamic> value}))>[],
   };
+
+  /// AIの候補を断る・戻す依頼（同じ候補への依頼は最後のものだけが有効）。
+  final candidateDeclines = <_IntakeRead>[];
+
+  /// 反映された答えを取り消す依頼（何についての答えかは、元の依頼を読んでから引く）。
+  final answerUndos = <_IntakeRead>[];
 
   /// 今週の気づきへの反応。
   final reactions = <(IntakeStatus, Map, String?)>[];
@@ -206,6 +241,8 @@ final List<_IntakeKind> _intakeKinds = [
   _periodNoteKind,
   _memoSplitKind,
   _projectCurrentKind,
+  _candidateDeclineKind,
+  _answerUndoKind,
 ];
 
 /// 操作名 → 定義。

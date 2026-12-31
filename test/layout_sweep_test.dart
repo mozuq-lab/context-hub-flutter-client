@@ -19,6 +19,15 @@ const _dialogOps = {
   'agenda-done', 'options-clear', 'new-project',
 };
 
+/// プロジェクトの「…」から画面が開く操作。
+const _projectOps = {
+  'project-status',
+  'project-definition',
+  'project-merge',
+  'project-goal-add',
+  'project-concerns-add',
+};
+
 /// 前に似た問いを決めていた問いの下に出る、前の結論と返事。
 final _repeated = find.byWidgetPredicate(
   (w) => switch (w.key) {
@@ -145,6 +154,52 @@ void main() {
           }
           // 見本の項目で画面が開くはずの操作。開かなくなったら、操作か見本か道具のどれかが変わっている。
           expect(_dialogOps.difference(await sweep.itemDialogs()), isEmpty);
+        });
+      },
+    );
+  }
+
+  // はじめから低い画面（キーボードを出さなくても、題を本文と一緒に送る形になる）。
+  for (final (at, height) in const <(LayoutCase, double)>[
+    ((width: 844, scale: 1.15), 390),
+    ((width: 568, scale: 1.0), 320),
+    ((width: 360, scale: 2.0), 640),
+  ]) {
+    testWidgets(
+      '${at.width.round()}×${height.round()}・文字${at.scale}倍の画面で、書く画面・今日を締める画面・プロジェクトと項目の操作の画面が開く',
+      (tester) async {
+        final sweep = LayoutSweep(tester, at, height: height);
+        await sweep.run(() async {
+          await sweep.memoDialog();
+          await sweep.dayScreens();
+          expect(_projectOps.difference(await sweep.projectDialogs()), isEmpty);
+          expect(_dialogOps.difference(await sweep.itemDialogs()), isEmpty);
+        });
+      },
+    );
+  }
+
+  // 横向きの電話と、低い縦の電話。
+  for (final (at, height, keyboard) in const <(LayoutCase, double, double)>[
+    ((width: 844, scale: 1.0), 390, 200),
+    ((width: 360, scale: 1.0), 640, 290),
+  ]) {
+    testWidgets(
+      '${at.width.round()}×${height.round()}の画面でキーボードを出しても、ダイアログの書いている欄が見える',
+      (tester) async {
+        final sweep = LayoutSweep(
+          tester,
+          at,
+          height: height,
+          keyboard: keyboard,
+        );
+        await sweep.run(() async {
+          await sweep.page('project:long-names', 'プロジェクト');
+          for (final key in ['project-current-edit', 'project-add-action']) {
+            await sweep.dialog(find.byKey(Key(key)), '「$key」の画面');
+          }
+          await sweep.itemDialogs();
+          expect(sweep.fields, greaterThan(10));
         });
       },
     );

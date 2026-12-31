@@ -6,7 +6,6 @@ import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
 import '../../core/people.dart';
 import '../../core/repository.dart';
-import '../notice.dart';
 import '../undo.dart';
 import '../parts.dart';
 import 'hub_common.dart';
@@ -158,11 +157,9 @@ extension HubAgenda on HubViewState {
   }) async {
     try {
       final result = await c.requestItemAgenda(scope, item.key, person);
-      if (mounted) {
-        requestNotice(context, c, result, saved);
-      }
+      told.show((at) => requestNotice(at, c, result, saved));
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 

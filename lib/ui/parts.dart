@@ -1,4 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart'
+    show RenderAbstractViewport, RenderProxyBox, ScrollDirection;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/services.dart';
 
 import 'look/look.dart';
@@ -329,7 +334,23 @@ class DialogScroll extends StatefulWidget {
 }
 
 class _DialogScrollState extends State<DialogScroll> {
+  final _scroll = ScrollController();
+  _HubAlertDialogState? _dialog;
   bool _above = false, _below = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _dialog = context.findAncestorStateOfType<_HubAlertDialogState>()
+      ?.._body = this;
+  }
+
+  @override
+  void dispose() {
+    if (_dialog?._body == this) _dialog!._body = null;
+    _scroll.dispose();
+    super.dispose();
+  }
 
   bool _update(ScrollMetrics m, int depth) {
     // 本文の中の複数行の入力欄も自分のスクロールを持つので、本文そのもの（深さ0）だけを見る。
@@ -337,10 +358,20 @@ class _DialogScrollState extends State<DialogScroll> {
     final above = m.pixels > m.minScrollExtent + .5,
         below = m.pixels < m.maxScrollExtent - .5;
     if (above != _above || below != _below) {
-      setState(() {
-        _above = above;
-        _below = below;
-      });
+      void line() {
+        if (!mounted) return;
+        setState(() {
+          _above = above;
+          _below = below;
+        });
+      }
+
+      if (SchedulerBinding.instance.schedulerPhase ==
+          SchedulerPhase.persistentCallbacks) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => line());
+      } else {
+        line();
+      }
     }
     return false;
   }
@@ -361,6 +392,7 @@ class _DialogScrollState extends State<DialogScroll> {
             ),
           ),
           child: SingleChildScrollView(
+            controller: _scroll,
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: widget.child,
           ),
@@ -419,29 +451,330 @@ Widget closableTitle(Widget title, VoidCallback? onClose) => Builder(
 
 /// 右上に閉じる（×）ボタンのある AlertDialog。アプリのダイアログはすべてこれで開く
 /// （SimpleDialog は題名に[closableTitle]を使う。全画面のダイアログは AppBar の右端に CloseButton を置く）。
-/// [onClose]には、[actions]の中の「やめる」「閉じる」などと同じ処理を渡す（[DialogCloseButton]を参照）。
+/// [onClose]には、[actions]の中の「やめる」「閉じる」などと同じ処理を渡す（[DialogCloseButton]を参照）。nullの間（保存の途中など）は、
+/// 枠の外を押しても、端末の「戻る」でも閉じない（閉じると、失敗を伝えるところがなくなる）。
 /// Flutter 標準の日付選択（showDatePicker）とライセンスの画面（showLicensePage）は作りを変えられないので、
 /// それぞれの「やめる」・戻るボタンのままにしている。
-class HubAlertDialog extends StatelessWidget {
+///
+/// 使える高さが足りないとき（横向きの電話でキーボードを出したときや、大きな文字で題が長いとき、狭い幅でボタンが縦に積まれた
+/// とき）は、題とボタンだけで面がいっぱいになり、書く欄が見えなくなる。そのときは、題も本文と一緒に送り、外側の余白を詰める
+/// （何をするかは題の終わりに書いてあるので、長くても題は切らない）。
+///
+/// 本文は、短い文でも[DialogScroll]に入れる（低い画面や大きな文字では、入りきらない文が、送れないまま切れてしまう）。
+class HubAlertDialog extends StatefulWidget {
   const HubAlertDialog({
     super.key,
     required this.title,
     required this.onClose,
     this.content,
     this.actions,
+    this.step,
   });
   final Widget title;
   final VoidCallback? onClose;
   final Widget? content;
   final List<Widget>? actions;
 
+  /// 同じ面の中で次の段へ進むとき（選んでから確かめるなど）の、いまの段。替わったら、題と本文の先頭から見せる。
+  final Object? step;
+
+  /// 2行までの題と、1段のボタンを残したまま、書く欄も見せられる高さ（文字が標準の大きさのとき）。
+  static const _room = 360.0;
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    titlePadding: closableTitlePadding,
-    title: closableTitle(title, onClose),
-    content: content,
-    actions: actions,
-  );
+  State<HubAlertDialog> createState() => _HubAlertDialogState();
+}
+
+class _HubAlertDialogState extends State<HubAlertDialog> {
+  /// 使える高さが変わって並べ方を替えても、本文（書きかけや、文字を入れているところ）を作り直さない。
+  /// （中の送る面は、外に送る面があるかで作りが変わるので、いつも外にないものとして作らせる）
+  final _content = GlobalKey();
+
+  /// 題も本文と一緒に送っているか。
+  bool _together = false;
+
+  /// 次の段へ進んだところか（前の段で見ていたところは、もう関係がない）。
+  bool _stepped = false;
+
+  /// 送る本文。送らない短い本文（1つの文だけなど）ならnull。
+  _DialogScrollState? _body;
+
+  /// 本文の、見えている高さ。
+  double? _height;
+
+  /// 並べ直す前に、文字を入れている欄の、書いている行が見えていたか（次に並べ終わった後も、見せておくか）。
+  bool _writing = false;
+
+  /// 文字を入れるところになってから、書いている行が一度は見えた欄。
+  EditableTextState? _seen;
+
+  /// ボタンも本文と一緒に送っているか（ボタンを下に残すと、書いている1行も入らないほど低いとき）。
+  bool _low = false;
+
+  /// ボタンの並びと、下に残したときの高さ、幅が足りずに縦に積まれたときの2段目からの高さ。並べ終わらないと分からないので、測って
+  /// から並べ直す。
+  final _buttons = GlobalKey();
+  double _bar = 0, _stacked = 0;
+
+  @override
+  void didUpdateWidget(HubAlertDialog old) {
+    super.didUpdateWidget(old);
+    if (old.step == widget.step) return;
+    _stepped = true;
+    _show(null);
+  }
+
+  /// いま本文を送っている面と、その面の中での本文の先頭。
+  (ScrollPosition, double)? get _scroll {
+    final body = _body;
+    if (body == null) return null;
+    if (!_together) {
+      return body._scroll.hasClients ? (body._scroll.position, 0) : null;
+    }
+    final position = Scrollable.maybeOf(body.context)?.position,
+        box = body.context.findRenderObject(),
+        viewport = RenderAbstractViewport.maybeOf(box);
+    return position == null || box == null || viewport == null
+        ? null
+        : (position, viewport.getOffsetToReveal(box, 0).offset);
+  }
+
+  /// 次に並べ終わったら、本文の[place]（先頭からの距離）を、送る面の上の端に見せる。nullなら、題から見せる。
+  void _show(double? place) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (_scroll case (final position, final top)?) {
+          final to = place == null ? 0.0 : top + place;
+          position.jumpTo(
+            to.clamp(position.minScrollExtent, position.maxScrollExtent),
+          );
+        }
+      });
+
+  /// 題も一緒に送る形と、題を上に残す形を替える。見ていたところは、そのままにする。
+  void _arrange(bool together) {
+    if (together == _together) return;
+    final at = _stepped ? null : _scroll,
+        seen = at == null ? 0.0 : at.$1.pixels - at.$2;
+    _together = together;
+    // 送る面が別のものになるので、見えていた高さとは比べられない。いつも、変わったものとして扱う。
+    _height = double.infinity;
+    if (seen > 0) _show(seen);
+  }
+
+  /// この面の中で、文字を入れている欄。
+  EditableTextState? get _field {
+    final text = primaryFocus?.context
+        ?.findAncestorStateOfType<EditableTextState>();
+    return text?.context.findAncestorStateOfType<_HubAlertDialogState>() == this
+        ? text
+        : null;
+  }
+
+  /// 文字を入れている欄を、並べ直した後も見せておくか。入れるところになったばかりの欄は、見えるところまで自分で送っている途中
+  /// なので、まだ見えていなくても見せる（開いてすぐに、キーボードが出たときなど）。
+  bool _follow() {
+    final text = _field, shown = _fieldShown, fresh = text != _seen;
+    if (text == null || shown) _seen = text;
+    return text != null && (shown || fresh);
+  }
+
+  /// 文字を入れている欄の、書いている行が、いま見えているか。
+  bool get _fieldShown {
+    final text = _field, line = text?.renderEditable;
+    if (text == null || line == null) return false;
+    // 題も一緒に送る形では、本文の全部の高さがある中の送る面ではなく、外の送る面で見る。
+    final view = RenderAbstractViewport.maybeOf(
+      _together ? _content.currentContext?.findRenderObject() : line,
+    );
+    // 送る面の外にある欄（「使い方を探す」「タグで絞り込む」の、探す言葉）は、いつも見えている。本文を下へ送って読んでいるときは、
+    // 書いているのではないものとして扱う。
+    if (view == null) return (_scroll?.$1.pixels ?? 0) < 1;
+    if (view is! RenderBox) return false;
+    final box = view as RenderBox,
+        at = MatrixUtils.transformRect(
+          line.getTransformTo(box),
+          line.getLocalRectForCaret(text.textEditingValue.selection.extent),
+        );
+    // 1行も入らないほど低い間（回した直後の1コマなど）は、見えていたかが分からない。その前に見たときのままにする。
+    if (box.size.height < at.height) return _writing;
+    // 端で少し切れているだけなら、離れて読んでいるのではない。
+    return at.center.dy > 0 && at.center.dy < box.size.height;
+  }
+
+  /// 下に残したボタンの並びの高さを測り、変わっていたら並べ直す。本文と一緒に送っている間は測らない（余白が違い、積まれ方が
+  /// 変わるので、その高さで決めると、2つの並べ方を行き来し続けることがある）。
+  void _measure() {
+    final bar = _buttons.currentContext?.findRenderObject();
+    if (!mounted || _low || bar is! RenderBox) return;
+    var row = 0.0;
+    bar.visitChildren(
+      (button) => row = math.max(row, (button as RenderBox).size.height),
+    );
+    final all = bar.size.height, stacked = all - row;
+    if ((all - _bar).abs() < .5 && (stacked - _stacked).abs() < .5) return;
+    setState(() {
+      _bar = all;
+      _stacked = stacked;
+    });
+  }
+
+  /// 題の、3行目からの高さ（題は、どのダイアログも文字だけ）。
+  double _titleOver(BuildContext context, EdgeInsets inset) {
+    final title = widget.title;
+    if (title is! Text || title.data == null) return 0;
+    final theme = Theme.of(context),
+        button = theme.materialTapTargetSize == MaterialTapTargetSize.padded
+            ? 48
+            : 40;
+    final painter =
+        TextPainter(
+          text: TextSpan(
+            text: title.data,
+            style:
+                theme.dialogTheme.titleTextStyle ??
+                theme.textTheme.headlineSmall,
+          ),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          locale: Localizations.maybeLocaleOf(context),
+        )..layout(
+          maxWidth: math.max(
+            0,
+            MediaQuery.sizeOf(context).width -
+                inset.horizontal -
+                closableTitlePadding.horizontal -
+                8 -
+                button,
+          ),
+        );
+    final over = painter
+        .computeLineMetrics()
+        .skip(2)
+        .fold(0.0, (sum, line) => sum + line.height);
+    painter.dispose();
+    return over;
+  }
+
+  bool _notified(Notification n) {
+    // 自分で送って読み始めたら、次に並べ直すまで、書いているのではないものとして扱う（本文が伸び縮みしても、欄まで戻さない）。
+    if (n is UserScrollNotification && n.direction != ScrollDirection.idle) {
+      _writing = false;
+      _seen = _field;
+    }
+    return n is ScrollMetricsNotification && _keepField(n);
+  }
+
+  /// 本文の見えている高さが変わったら、文字を入れている欄を、見えるところまで送る。書いている行が見えていなかったら（欄から
+  /// 離れて、ほかを読んでいるなら）、動かさない。
+  ///
+  /// キーボードが出たときは、欄も自分で送るが、面はその後で少しずつ低くなるので、欄が下に隠れたままになる。高くなったときは、
+  /// 低い間は入りきらなかった欄の、残りも見せる。
+  bool _keepField(ScrollMetricsNotification n) {
+    if (n.depth != 0 || n.metrics.axis != Axis.vertical) return false;
+    final before = _height,
+        now = _height = n.metrics.viewportDimension,
+        text = _field;
+    if (!_writing || text == null || before == null) return false;
+    if (now != before) {
+      final field =
+          text.context.findAncestorStateOfType<State<TextField>>()?.context ??
+          text.context;
+      if (field.findRenderObject() case final RenderBox box) {
+        final whole = (Offset.zero & box.size).inflate(8);
+        if (now < before || now >= whole.height) box.showOnScreen(rect: whole);
+      }
+    }
+    text.bringIntoView(text.textEditingValue.selection.extent);
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(10) / 10,
+        height =
+            MediaQuery.sizeOf(context).height -
+            MediaQuery.viewInsetsOf(context).vertical -
+            // ダイアログは、時計や切り欠きを避けて開く（ここより上で避けるので、`MediaQuery`の余白は、もう0になっている）。
+            MediaQueryData.fromView(View.of(context)).padding.vertical,
+        inset =
+            DialogTheme.of(context).insetPadding ??
+            const EdgeInsets.symmetric(horizontal: 40, vertical: 24);
+    _writing = _follow() && !_stepped;
+    _arrange(
+      height <
+          HubAlertDialog._room * scale + _titleOver(context, inset) + _stacked,
+    );
+    _stepped = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+    final content = widget.content == null
+        ? null
+        : PrimaryScrollController.none(key: _content, child: widget.content!);
+    // 高さを測るために、ここで並べる（並べ方は、`AlertDialog`に任せたときと同じ）。
+    final bar = widget.actions == null
+        ? null
+        : OverflowBar(
+            key: _buttons,
+            alignment: MainAxisAlignment.end,
+            spacing: 8,
+            overflowAlignment: OverflowBarAlignment.end,
+            children: widget.actions!,
+          );
+    // 小さな横向きの電話でキーボードを出し、大きな文字で、ボタンが縦に積まれたときなど。
+    _low =
+        _together &&
+        content != null &&
+        bar != null &&
+        height - 24 - _bar < 48 * scale;
+    return PopScope(
+      canPop: widget.onClose != null,
+      child: NotificationListener<Notification>(
+        onNotification: _notified,
+        child: AlertDialog(
+          scrollable: _together,
+          insetPadding: _together ? inset.copyWith(top: 8, bottom: 8) : null,
+          titlePadding: closableTitlePadding,
+          title: closableTitle(widget.title, widget.onClose),
+          content: content == null
+              ? null
+              : _UnmeasuredHeight(
+                  child: _low
+                      ? Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [content, const SizedBox(height: 16), bar!],
+                        )
+                      : content,
+                ),
+          actionsPadding: _together
+              ? const EdgeInsets.fromLTRB(24, 0, 24, 8)
+              : null,
+          actions: _low || bar == null ? null : [bar],
+        ),
+      ),
+    );
+  }
+}
+
+/// 「並べる前に、中身の高さを教えて」と聞かれたら、中身に聞かずに0と答える箱。
+///
+/// 題と本文を一緒に送る形の AlertDialog は、面の幅を決めるときに、本文の高さも先に聞く。中に、並べる前には高さを答えられない
+/// 部品（選択肢の並び`SegmentedButton`・`LayoutBuilder`など）があると、面が描けず、閉じるボタンもない白い面だけになる。
+/// 聞かれる高さは、幅を決めるのには使われない（本文の幅は、中身が自分で決めている）。
+class _UnmeasuredHeight extends SingleChildRenderObjectWidget {
+  const _UnmeasuredHeight({super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderUnmeasuredHeight();
+}
+
+class _RenderUnmeasuredHeight extends RenderProxyBox {
+  @override
+  double computeMinIntrinsicHeight(double width) => 0;
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => 0;
 }
 
 /// 入力欄の長さを本体と同じ数え方（UTF-16の単位、絵文字は2）で[max]までに抑える。

@@ -11,6 +11,7 @@ import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'nav_helpers.dart';
+import 'package:context_hub_client/core/today.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'recurring_ask_preferences_test.dart' show openMore;
 import 'fixtures.dart';
@@ -122,6 +123,11 @@ void main() {
       );
       // 項目キーはプロジェクトIDを含むので、統合先では別のキーになる。
       expect(item.key, isNot(old.key));
+      // 統合の前に今日の3つに選んだものは、統合先の行として見つかる。
+      final pick = TodayPick.of('hub-tool', old),
+          found = locatePick(merged, pick)!;
+      expect((found.scope, found.item.key), ('context-hub', item.key));
+      expect(settledPick(merged, pick)!.itemKey, item.key);
       // 統合元を指定して保存したメモの項目は、統合先でも本人が指定したものとして扱う（AIの推定による関連としない）。
       expect(merged.itemOwnedByProject('context-hub', item), isTrue);
       expect(merged.itemOwnedByProject('hub-tool', item), isFalse);

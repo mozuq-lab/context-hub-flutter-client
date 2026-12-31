@@ -135,23 +135,29 @@ extension CaptureServiceOtherRequests on CaptureService {
   });
 
   /// 端末間でそろえる好み。本文は[encodePreferencesPayload]で作ったJSON。
-  Future<CaptureResult> savePreferences(String operationId, String payload) =>
-      _serial(() async {
-        if (!_uuid.hasMatch(operationId) ||
-            preferenceGroupsOf(payload) == null) {
-          throw const FormatException('そろえる好みを確認してください。');
-        }
-        final fields = <String, dynamic>{
-          'operation': 'client-preferences',
-          'confirmed': true,
-        };
-        return _saveRequest(
-          operationId,
-          digest(jsonEncode(['client-preferences', payload])),
-          fields,
-          payload,
-        );
-      });
+  ///
+  /// [automatic]は、端末ごとの好みを、アプリが自動で送るとき（書けなければ、アプリが自分で片付けて送り直す）。本人が変えた札や領域の一覧は、
+  /// 変えた中身が端末に残っていないので、ほかの依頼と同じく、本人が確かめるか破棄するまで残す。
+  Future<CaptureResult> savePreferences(
+    String operationId,
+    String payload, {
+    bool automatic = false,
+  }) => _serial(() async {
+    if (!_uuid.hasMatch(operationId) || preferenceGroupsOf(payload) == null) {
+      throw const FormatException('そろえる好みを確認してください。');
+    }
+    final fields = <String, dynamic>{
+      'operation': 'client-preferences',
+      'confirmed': true,
+    };
+    return _saveRequest(
+      operationId,
+      digest(jsonEncode(['client-preferences', payload])),
+      fields,
+      payload,
+      automatic: automatic,
+    );
+  });
 
   /// 記録に「また読む日」を付ける（[on]がYYYY-MM-DD）・外す（[on]がnullで、[reason]は読んだ`read`か取りやめた`cancelled`）依頼。
   /// [inputId]は元の記録の入力ID（訂正のIDでもよい。本体が元の記録に直す）。

@@ -170,11 +170,9 @@ extension HubProgress on HubViewState {
         progress: progress,
         expected: progressOf(item),
       );
-      if (mounted) {
-        requestNotice(context, c, result, saved);
-      }
+      told.show((at) => requestNotice(at, c, result, saved));
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 }

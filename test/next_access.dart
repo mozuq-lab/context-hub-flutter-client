@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:context_hub_client/app/controller.dart';
@@ -28,6 +29,9 @@ class SeedAccess extends MemoryUIAccess {
   /// 取り消しの返事が届かない（依頼は消えているが、消えたかを確かめられない）。
   bool loseReply = false;
 
+  /// 取り消しが届いたかも分からない（依頼は、まだ残っている）。
+  bool noReply = false;
+
   /// 依頼を書き込めない（空き容量がないなど）。
   bool full = false;
 
@@ -54,8 +58,8 @@ class SeedAccess extends MemoryUIAccess {
 
   @override
   Future<String> withdrawRequest(VaultLocation l, String id, String sha256) async {
-    final result = await super.withdrawRequest(l, id, sha256);
-    if (!loseReply) return result;
+    final result = noReply ? '' : await super.withdrawRequest(l, id, sha256);
+    if (!loseReply && !noReply) return result;
     unsure = true;
     throw StateError('途中で切れました。');
   }
@@ -131,7 +135,7 @@ class SeedAccess extends MemoryUIAccess {
 const stuckCode = '受付操作が未完了です。`ctx doctor`で確認してください。',
     unreadableCode = '受付形式・容量・UTF-8・パスを確認してください';
 
-/// 見本の行[seeds]を開いたアプリを、[size]の画面で「次の一手」から始める。
+/// 見本の行[seeds]を開いたアプリを、[size]の画面で「次の一手」から始める。[using]を渡すと、その保存先をそのまま使う。
 Future<(HubController, SeedAccess)> startNext(
   WidgetTester tester,
   List<Seed> seeds, {
@@ -139,11 +143,12 @@ Future<(HubController, SeedAccess)> startNext(
   Map<String, ({String title, String moved})> projects = const {},
   Map<String, String> Function(Map<String, String> files)? change,
   void Function(SeedAccess access)? before,
+  SeedAccess? using,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   final files = nextVault(seeds, projects: projects),
-      access = SeedAccess(change?.call(files) ?? files),
+      access = using ?? SeedAccess(change?.call(files) ?? files),
       c = HubController(access, sampleLoader: () async => access.files);
   before?.call(access);
   addTearDown(() {
@@ -205,6 +210,24 @@ Future<void> passTime(WidgetTester tester, Duration time) async {
   }
 }
 
+/// 押した操作が依頼を1件保存し終えて、元のVaultを読み直している間に、もう別のVaultを開き終えている。押す前に、[SeedAccess.delay]を
+/// 付けておく。
+Future<void> switchWhileReading(
+  WidgetTester tester,
+  HubController c,
+  SeedAccess access,
+) async {
+  for (var i = 0; i < 200 && (access.requests.isEmpty || c.saving); i++) {
+    await tester.pump(const Duration(milliseconds: 20));
+  }
+  expect(access.requests, hasLength(1));
+  access.delay = Duration.zero;
+  unawaited(c.activate(const VaultLocation('other', '別のVault')));
+  await passTime(tester, const Duration(seconds: 1));
+  await tester.pumpAndSettle();
+  expect(c.location?.identity, 'other');
+}
+
 /// 画面下に出ている案内の文。出ていなければnull。
 String? noticeText(WidgetTester tester) => tester
     .widgetList<PhraseText>(
@@ -215,3 +238,20 @@ String? noticeText(WidgetTester tester) => tester
     )
     .firstOrNull
     ?.data;
+
+/// 依頼を保存している間に設定を開き、保存が終わるまでに出た案内を集める（案内は、しばらくすると消える）。
+Future<Set<String>> leaveWhileSending(
+  WidgetTester tester,
+  HubController c,
+  SeedAccess access,
+) async {
+  c.openPage('settings');
+  final notices = <String>{};
+  for (var i = 0; i < 24; i++) {
+    await passTime(tester, const Duration(milliseconds: 500));
+    notices.add(noticeText(tester) ?? '');
+  }
+  access.delay = Duration.zero;
+  await tester.pumpAndSettle();
+  return notices;
+}

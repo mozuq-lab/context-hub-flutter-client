@@ -2,8 +2,16 @@ part of '../review_view.dart';
 
 /// 詳細画面からの依頼（方針にする・外すなどの判断と、使うのをやめる、方針の「まだ有効」）。
 extension _ReviewDetailRequests on _ReviewDetailState {
-  Future<void> decide(String action) async {
+  /// 依頼を1つ送る。[send]は、保存した依頼のID（[savedId]に残すとき）と、結果の文を返す。やめたらnull。
+  ///
+  /// 結果と失敗は、この画面の中に出す。届いたときに、もうこの画面を見ていなければ、開いている画面の案内でも伝える。
+  Future<void> _request(
+    Future<({String? id, String said})?> Function() send,
+  ) async {
     if (busy || c.composing) return;
+    final to = NoticeTarget(context), route = ModalRoute.of(context);
+    // 「戻る」で閉じる動きの間は、もう見ていないのに、まだ[mounted]のまま。上に別の画面を開いているときも、中に出しただけでは読めない。
+    bool seen() => mounted && (route?.isCurrent ?? true);
     _update(() {
       busy = true;
       error = null;
@@ -13,13 +21,34 @@ extension _ReviewDetailRequests on _ReviewDetailState {
       if (c.location?.identity != widget.identity) {
         throw StateError('Vaultが切り替わりました。一覧へ戻ってください。');
       }
+      final sent = await send();
+      if (sent == null) return;
+      if (!seen()) to.say(sent.said);
+      if (mounted) {
+        _update(() {
+          savedId = sent.id ?? savedId;
+          result = sent.said;
+        });
+      }
+    } catch (e) {
+      if (!seen()) to.failure(e);
+      if (mounted) _update(() => error = HubController.message(e));
+    } finally {
+      c.composing = false;
+      if (mounted) _update(() => busy = false);
+    }
+  }
+
+  Future<void> decide(String action) async {
+    await _request(() async {
       final ticket = await c.prepareReview(
         widget.id,
         target: action == 'approve' ? selectedTarget : null,
         retiring: action == 'retire',
         exclude: {...excluded},
       );
-      if (!mounted) return;
+      // 確かめる準備の間に「戻る」を押していたら、確かめる画面を、戻った先の上に出さない。
+      if (!mounted || ModalRoute.of(context)?.isActive == false) return null;
       final words = reviewWords(ticket.candidate.kind);
       // ほぼ同じ内容としてまとめた方針の候補。代表の判断を保存した後、外したものとして記録する。
       // 代表の判断を本体が断っても、代表の候補は「確認」に残る（まとめた候補は代表と同じ内容なので、内容は失われない）。
@@ -140,7 +169,7 @@ extension _ReviewDetailRequests on _ReviewDetailState {
           ],
         ),
       );
-      if (yes != true) return;
+      if (yes != true) return null;
       final saved = await c.submitReview(ticket, action);
       // 代表の判断を保存できたら、まとめた候補を外す依頼も送る（1件ずつ外すときと同じ依頼）。
       var foldNote = '';
@@ -156,68 +185,96 @@ extension _ReviewDetailRequests on _ReviewDetailState {
               'まとめた候補は外せませんでした（${HubController.message(e)}）。「確認」に戻ったら、1件ずつ決めてください。';
         }
       }
-      if (mounted) {
-        _update(() {
-          savedId = saved.requestId;
-          result = saved.saved
-              ? '${action == 'retire'
-                    ? '使うのをやめます'
-                    : action == 'approve'
-                    ? words.taken
-                    : words.dropped}（反映待ち）。Mac miniが受け取るまでは、「反映待ち」から取り消せます。$foldNote'
-              : '保存できたか確かめられません。「反映待ち」で確かめてください。';
-        });
-      }
-    } catch (e) {
-      if (mounted) _update(() => error = HubController.message(e));
-    } finally {
-      c.composing = false;
-      if (mounted) _update(() => busy = false);
-    }
+      return (
+        id: saved.requestId,
+        said: saved.saved
+            ? '${action == 'retire'
+                  ? '使うのをやめます'
+                  : action == 'approve'
+                  ? words.taken
+                  : words.dropped}（反映待ち）。Mac miniが受け取るまでは、「反映待ち」から取り消せます。$foldNote'
+            : unsavedNotice,
+      );
+    });
+  }
+
+  /// 外した候補[item]を、もう一度「確認」に並べる操作と、いまの様子。対応前の本体では空。
+  List<Widget> droppedAnswer(ReviewCandidate item) {
+    final id = item.decisionId;
+    if (id == null || !answerIdPattern.hasMatch(id)) return const [];
+    return switch (c.repository?.answerReversal(id)?.state) {
+      ReversalState.ready => [
+        OutlinedButton(
+          key: const Key('review-undo'),
+          onPressed: busy || c.saving || c.loading || c.captureWarning != null
+              ? null
+              : () => sendReversals(
+                  context,
+                  c,
+                  [UndoAnswer(id)],
+                  item.title,
+                  vault: widget.identity,
+                ),
+          child: const Text('元に戻す'),
+        ),
+        const SizedBox(height: 8),
+        Text('もう一度「確認」に並べて、選び直せます。', style: noteStyle(context)),
+      ],
+      ReversalState.sent => const [
+        NoticeBox(
+          '元に戻す依頼を送りました（反映待ち）。反映されると、もう一度「確認」に並びます。',
+          key: Key('review-undo-sent'),
+        ),
+      ],
+      ReversalState.back => [
+        NoticeBox(
+          // まとめて外したプロジェクト案のうち、もとのメモが変わったものなどは、並べ直されない。
+          item.undone && item.undoneAs == null
+              ? '元に戻しましたが、この案はもう選べないため、並べ直していません。'
+              : '元に戻しました。同じ中身の候補が、もう一度「確認」に並びます。',
+          key: const Key('review-undone'),
+        ),
+        if (c.review?.byId(item.undoneAs ?? '') case final now?)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: const Key('review-undone-open'),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ReviewDetail(
+                    controller: c,
+                    id: now.id,
+                    identity: widget.identity,
+                  ),
+                ),
+              ),
+              child: const Text('並び直した候補を開く'),
+            ),
+          ),
+      ],
+      _ => const [],
+    };
   }
 
   /// ほぼ同じ内容として本体がまとめた方針の候補を分けて、「確認」へ戻す依頼を送る。
   Future<void> unfoldPolicy(ReviewCandidate member) async {
-    if (busy || c.composing) return;
-    _update(() {
-      busy = true;
-      error = null;
-    });
-    c.composing = true;
-    try {
-      if (c.location?.identity != widget.identity) {
-        throw StateError('Vaultが切り替わりました。一覧へ戻ってください。');
-      }
+    await _request(() async {
       final saved = await c.requestUnfold(policyFoldScope, member.id);
-      if (mounted) {
-        _update(
-          () => result = saved.saved
-              ? '「${member.title}」を分ける依頼を保存しました。Mac miniで処理されると「確認」に戻ります。'
-              : '保存できたか確かめられません。「反映待ち」で確かめてください。',
-        );
-      }
-    } catch (e) {
-      if (mounted) _update(() => error = HubController.message(e));
-    } finally {
-      c.composing = false;
-      if (mounted) _update(() => busy = false);
-    }
+      return (
+        id: null,
+        said: saved.saved
+            ? '「${member.title}」を分ける依頼を保存しました。Mac miniで処理されると「確認」に戻ります。'
+            : unsavedNotice,
+      );
+    });
   }
 
   /// 方針を「まだ有効」と確かめる。確かめた内容のhashに結び付けて依頼し、内容が変わっていれば本体が断る。
   Future<void> keep(ReviewCandidate item) async {
-    if (busy || c.composing) return;
     final hash = item.dependencies[item.targetPath];
     if (hash is! String) return;
-    _update(() {
-      busy = true;
-      error = null;
-    });
-    c.composing = true;
-    try {
-      if (c.location?.identity != widget.identity) {
-        throw StateError('Vaultが切り替わりました。一覧へ戻ってください。');
-      }
+    await _request(() async {
       final yes = await showDialog<bool>(
         context: context,
         builder: (context) => HubAlertDialog(
@@ -255,21 +312,12 @@ extension _ReviewDetailRequests on _ReviewDetailState {
           ],
         ),
       );
-      if (yes != true) return;
+      if (yes != true) return null;
       final saved = await c.requestPolicyKeep(item.id, hash);
-      if (mounted) {
-        _update(() {
-          savedId = saved.requestId;
-          result = saved.saved
-              ? '「まだ有効」と記録しました（反映待ち）。'
-              : '保存できたか確かめられません。「反映待ち」で確かめてください。';
-        });
-      }
-    } catch (e) {
-      if (mounted) _update(() => error = HubController.message(e));
-    } finally {
-      c.composing = false;
-      if (mounted) _update(() => busy = false);
-    }
+      return (
+        id: saved.requestId,
+        said: saved.saved ? '「まだ有効」と記録しました（反映待ち）。' : unsavedNotice,
+      );
+    });
   }
 }

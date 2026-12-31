@@ -85,6 +85,7 @@ class _GuideDialogState extends State<_GuideDialog> {
   Widget build(BuildContext context) => HubAlertDialog(
     key: const Key('guide-dialog'),
     title: Text(page == null ? '使い方を探す' : 'この画面の使い方'),
+    step: page,
     onClose: () => Navigator.pop(context),
     content: SizedBox(
       width: 640,

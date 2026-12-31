@@ -428,6 +428,7 @@ extension HubRepositoryIntake on HubRepository {
           at: timestamp(m['occurred_at']),
           operation: m['operation'] as String,
           written: kind.words?.call(m, doc).isNotEmpty ?? true,
+          count: m['candidates'] is List ? (m['candidates'] as List).length : 1,
         );
         final ackPath = '90_system/intake/$id.json',
             ackRaw = snapshot.files[ackPath];
@@ -450,6 +451,9 @@ extension HubRepositoryIntake on HubRepository {
             final result = ack['result'] as Map;
             final input = kind.resultInput ? _inputs[result['inputId']] : null;
             kind.accept?.call(this, read, result, ack, input);
+            if (kind.record case final record?) {
+              read.recordId = record(item.operation, result);
+            }
             if (input?.status == 'organized') item.state = 'organized';
             if (input?.status == 'failed') item.state = 'failed';
           }
@@ -479,10 +483,34 @@ extension HubRepositoryIntake on HubRepository {
             kind.refused?.call(read, error);
           }
         }
-        kind.apply?.call(this, read, scan);
+        if (read.recordId case final id? when answerIdPattern.hasMatch(id)) {
+          _answerReads[id] = read;
+        }
+        if (answerUndos.containsKey(read.recordId)) {
+          // 取り消した答えは、もう反映を待たない（見送った候補が、また一覧に出る）。
+          item.detail = 'この答えは、その後に元に戻しました。';
+        } else {
+          kind.apply?.call(this, read, scan);
+        }
+        if (kind.reverse case final reverse?) {
+          _reversals[id] = () => switch (item.state) {
+            'waiting' ||
+            'accepted' ||
+            'organized' ||
+            'failed' => reverse(this, read),
+            _ => null,
+          };
+        }
         intake.add(item);
       } catch (_) {
         _problem(e.key);
+      }
+    }
+    final taken = RegExp(r'^90_system/intake/([^/]+)\.json$');
+    for (final e in _files.entries) {
+      final id = taken.firstMatch(e.key)?[1];
+      if (id != null && !_files.containsKey('Input/$id.md')) {
+        _readTakenAnswer(id, e.value);
       }
     }
     intake.sort((a, b) => b.at?.compareTo(a.at ?? DateTime(0)) ?? 0);
@@ -530,6 +558,8 @@ extension HubRepositoryIntake on HubRepository {
         _ideaLinkRequest(item, m, linkId);
       }
     }
+    _candidateDeclineRequests(scan.candidateDeclines);
+    _answerUndoRequests(scan.answerUndos);
     _insightReactionRequests(scan.reactions);
     // CLIなど、この端末の受付ファイルからではない問いの答えも並べる。
     final shown = asks.map((a) => a.answer?.id).whereType<String>().toSet();

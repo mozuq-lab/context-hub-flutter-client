@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
-import '../notice.dart';
 import '../undo.dart';
 import '../parts.dart';
 import 'hub_view.dart';
@@ -46,7 +45,7 @@ extension HubFolds on HubViewState {
         ],
         content: SizedBox(
           width: 480,
-          child: SingleChildScrollView(
+          child: DialogScroll(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -94,16 +93,16 @@ extension HubFolds on HubViewState {
   Future<void> unfoldRow(String scope, String key, String text) async {
     try {
       final result = await c.requestUnfold(scope, key);
-      if (mounted) {
-        requestNotice(
-          context,
+      told.show(
+        (at) => requestNotice(
+          at,
           c,
           result,
           '「$text」を分ける依頼を保存しました。Mac miniで処理されると元の欄へ戻ります。',
-        );
-      }
+        ),
+      );
     } catch (e) {
-      if (mounted) notice(context, HubController.message(e));
+      tellFailure(e);
     }
   }
 }

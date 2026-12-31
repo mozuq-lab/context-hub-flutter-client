@@ -17,6 +17,12 @@ class ReviewCandidate {
 
   /// 本体が古くなった候補の却下に対応している（intake-featuresの`review_rejects`）。
   final bool staleReject;
+
+  /// 一覧にはあるが、候補の記録がこの端末にそろっていないので、操作できないもの（[warnings]に[unsyncedWarning]が付く）。
+  bool get unsynced =>
+      status == 'unavailable' && data['status'] != 'unavailable';
+  static const unsyncedWarning =
+      'この候補の記録がそろっていません（同期の途中か、後から変わったのかもしれません）。同期の後に読み直してください。';
   bool get retired => data['retired'] == true;
   bool get retirable =>
       status == 'approved' &&
@@ -30,6 +36,16 @@ class ReviewCandidate {
     final String at => at,
     _ => null,
   };
+
+  /// 外した答えを取り消したか。同じ中身の候補が、新しいID（[undoneAs]）で、もう一度並ぶ。
+  bool get undone => data['undoneAt'] is String;
+  String? get undoneAs => switch (data['undoneAs']) {
+    final String id => id,
+    _ => null,
+  };
+
+  /// 前に外して、元に戻した候補か。
+  bool get broughtBack => data['undoOf'] is String;
 
   /// 採用した方針（判断・好み）の見直しの状態。本体が付けた値で、古い本体・参考知識・形式が読めないときはnull。
   PolicyReviewState? get policyReview =>

@@ -8,6 +8,7 @@ class ItemEvent {
     this.label, {
     this.id,
     this.former = false,
+    this.answerId,
   });
   final DateTime at;
 
@@ -22,17 +23,24 @@ class ItemEvent {
 
   /// 統合する前のプロジェクトや、行動にする前の行のキーに付いていた記録。
   final bool former;
+
+  /// 答えの記録なら、そのID（答え合わせの答えと、依頼が残っている繰り返しの回）。元に戻せるかは
+  /// [HubRepositoryReversals.answerReversal]で確かめる。
+  final String? answerId;
 }
 
 /// 項目の印・報告の記録1件（種類・作成日時・本文）。
 typedef _ItemRecord = ({String kind, DateTime at, Map<String, dynamic> j});
 
-/// 選択肢から決めた解決（選んだ案・理由・見送った案）。
+/// 決めたこと（選んだ案か自分で書いた文・理由・見送った案）。
 typedef ResolvedDecision = ({
   String chosen,
   String? reason,
   List<String> others,
 });
+
+/// 繰り返しの回を片付けて、次の回の期日が付いた記録の文の始まり。
+const _nextRound = '繰り返しの次の回へ進んだ';
 
 /// 項目の詳細画面の読み取り（項目の経緯と、この項目が済むのを待っている項目）。
 extension HubRepositoryItemDetail on HubRepository {
@@ -96,9 +104,26 @@ extension HubRepositoryItemDetail on HubRepository {
     return out;
   }
 
-  /// 選択肢から決めた解決の記録（解決の記録IDで引く。本体のdecisionsByResolutionと同じ）。
+  /// 決めたこと（解決の記録IDで引く。本体のdecisionsByResolutionと同じ）。選択肢から決めた記録と、
+  /// 解決の記録に本人が書いた決めたこと（`decided`。見送った案は、そのとき並んでいた選択肢）を合わせる。
   Map<String, ResolvedDecision> _readResolutionDecisions() {
     final decisions = <String, ResolvedDecision>{};
+    for (final r in _itemRecords) {
+      if (r.kind != 'resolution') continue;
+      final d = r.j['decided'];
+      if (r.j['action'] != 'resolve' || d is! Map || d['text'] is! String) {
+        continue;
+      }
+      decisions[r.j['id'] as String] = (
+        chosen: d['text'] as String,
+        reason: d['reason'] is String ? d['reason'] as String : null,
+        others: [
+          if (d['passed'] is List)
+            for (final x in d['passed'] as List)
+              if (x is String) x,
+        ],
+      );
+    }
     for (final r in _itemRecords) {
       final d = r.j['decision'], o = r.j['options'];
       if (r.kind != 'options' || d is! Map || o is! Map || o['list'] is! List) {
@@ -120,6 +145,10 @@ extension HubRepositoryItemDetail on HubRepository {
     }
     return decisions;
   }
+
+  /// 片付いた問い[item]の、決めたこと（選んだ案か、本人が書いた文）。書いていなければnull。
+  String? decidedAs(NowItemRef item) =>
+      _resolutionDecisions[item.resolutionId]?.chosen;
 
   /// 行動にしたとき・移したときに写した記録なら、写す元の記録のID。
   static String? _takeOverSource(Map<String, dynamic> j) {
@@ -149,6 +178,9 @@ extension HubRepositoryItemDetail on HubRepository {
           return null;
         }
         if (due == null && review == null) return '期日・見直す日を外した';
+        if (due != null && undoneAnswerOf(j['source_event_id']) != null) {
+          return '繰り返しの回を片付けたのを取り消し、前の期日に戻した（期日 $due）';
+        }
         RepeatRule? repeat;
         try {
           repeat = j['repeat'] == null ? null : RepeatRule.parse(j['repeat']);
@@ -177,7 +209,7 @@ extension HubRepositoryItemDetail on HubRepository {
             previous!['due'] is String &&
             due is String &&
             due.compareTo(previous['due'] as String) > 0) {
-          return '繰り返しの次の回へ進んだ（期日 $due）';
+          return '$_nextRound（期日 $due）';
         }
         return '${hadDates ? '期日・見直す日を変えた' : '期日・見直す日を付けた'}（$parts）';
       case 'effort':
@@ -200,6 +232,9 @@ extension HubRepositoryItemDetail on HubRepository {
         if (j['source_event_id'] case final String e
             when e.startsWith('occurrence:')) {
           return '繰り返しの回を終えて、手順を最初に戻した';
+        }
+        if (undoneAnswerOf(j['source_event_id']) != null) {
+          return '繰り返しの回を片付けたのを取り消し、手順を戻した（${steps.done}/${steps.items.length}）';
         }
         final before = ItemSteps.tryParse(previous?['steps']);
         if (before == null) return '手順に分けた（${steps.items.length}個）';
@@ -319,6 +354,9 @@ extension HubRepositoryItemDetail on HubRepository {
           return null;
         }
         final said = note is String ? '「$note」' : '';
+        if (undoneAnswerOf(j['source_event_id']) != null) {
+          return '答え合わせの答えを取り消した（答え合わせの日 $on）';
+        }
         return switch (outcome) {
           null => '答え合わせの日を付けた：$on',
           'unsure' => '答え合わせ：まだ分からない（次は$on）$said',
@@ -385,13 +423,12 @@ extension HubRepositoryItemDetail on HubRepository {
           r.j['item_key'] as String,
     };
     // 行動にしたとき・移したときの写し（take-over:）をたどり、写す元の記録のキーも含める。移した行動をさらに移した場合も追う。
-    final byId = {for (final r in _itemRecords) r.j['id']: r.j};
     for (var grew = true; grew;) {
       grew = false;
       for (final r in _itemRecords) {
         final source = _takeOverSource(r.j);
         final original = source != null && keys.contains(r.j['item_key'])
-            ? byId[source]
+            ? _itemRecordById[source]
             : null;
         if (original != null && keys.add(original['item_key'] as String)) {
           grew = true;
@@ -431,6 +468,14 @@ extension HubRepositoryItemDetail on HubRepository {
           label,
           id: r.j['id'] as String,
           former: r.j['item_key'] != item.key,
+          answerId: switch (r.kind) {
+            'decision-check' when r.j['outcome'] != null => r.j['id'] as String,
+            'schedule' when label.startsWith(_nextRound) => _roundAnswer(
+              item,
+              r.j,
+            ),
+            _ => null,
+          },
         ),
       );
     }

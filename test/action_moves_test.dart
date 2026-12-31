@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,7 @@ import 'package:context_hub_client/storage/capture_service.dart';
 
 import 'nav_helpers.dart';
 import 'capture_test.dart' show TempAccess, location;
+import 'fixtures.dart';
 import 'package:context_hub_client/core/next_list.dart' show nextPendingPrefix;
 import 'package:context_hub_client/core/today.dart';
 import 'package:context_hub_client/core/today_view.dart';
@@ -182,6 +184,178 @@ void main() {
       await access.directory.delete(recursive: true);
     }
   });
+
+  test('NOWを手で直したプロジェクトでも、引き取ったAIの行は、行動をほかへ移した後も並べない（本体と同じ）', () async {
+    final access = TempAccess();
+    await access.init();
+    addTearDown(() => access.directory.delete(recursive: true));
+    final service = CaptureService(access, location);
+    const now = '10_projects/context-hub/NOW.md', hub = 'context-hub';
+    var files = fixtureFiles(), n = 0;
+    // 本体が作る範囲を手で直すと、本体はNOW.mdを書き直さなくなる。
+    files.update(
+      now,
+      (raw) => raw.replaceFirst('# 現在地\n', '# 現在地\n- 手で書き足した行\n'),
+    );
+    HubRepository read() =>
+        HubRepository(VaultSnapshot(files));
+    Future<void> take(String scope, String text, [NowItemRef? from]) async {
+      final saved = await service.saveAction(
+        '6${++n}111111-2222-4333-8444-777777777777',
+        scope,
+        text,
+        from: from == null
+            ? null
+            : ActionSource(
+                inputId: from.inputId,
+                text: from.text,
+                key: from.key,
+              ),
+      );
+      files = await protocol(
+        access,
+        saved.requestId,
+        await writeFixture(access, files),
+        'hand-$n',
+      );
+    }
+
+    List<String> rows() => [
+      for (final e in read().projects[hub]!.sections['next']!) e.text,
+    ];
+    final row = read().itemsOf(hub)!.firstWhere((i) => i.section == 'next');
+    expect(rows(), [row.text]);
+    await take(hub, row.text, row);
+    await take(
+      unassignedScope,
+      row.text,
+      read().itemsOf(hub)!.singleWhere((i) => i.action),
+    );
+    expect(rows(), isEmpty);
+    // 元のプロジェクトの項目一覧だけが書き直されても、NOW.mdに残っている元の行を戻さない。
+    await take(hub, '備品を数える');
+    expect(files[now], contains(row.text));
+    expect(files[now], contains('手で書き足した行'));
+    expect(rows(), isNot(contains(row.text)));
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('文を直しても、何度移しても、先に済ませる行動と今日の3つに選んだ行動を見失わない（本体と同じ判断）', () async {
+    final access = TempAccess();
+    await access.init();
+    addTearDown(() => access.directory.delete(recursive: true));
+    const hub = 'context-hub';
+    final service = CaptureService(access, location);
+    var files = fixtureFiles(), count = 0;
+    HubRepository read() => HubRepository(fixture(files));
+    String operation() =>
+        '${'${++count}'.padLeft(8, '0')}-2222-4333-8444-777777777777';
+    Future<void> take(Future<CaptureResult> request) async => files =
+        await protocol(
+          access,
+          (await request).requestId,
+          await writeFixture(access, files),
+          'taken-$count',
+        );
+    ItemAfterRef after(NowItemRef i) =>
+        ItemAfterRef(hub, i.key, i.section, i.text, i.inputId);
+    NowItemRef named(String text) =>
+        read().itemsOf(hub)!.singleWhere((i) => i.action && i.text == text);
+
+    /// 先に済ませることの、いまの置き場・キー・状態（待つ側の並び順）。本体の判断と同じことを確かめて返す。
+    Future<List<(String, String, String)>> found() async {
+      final repo = read(),
+          app = [
+            for (final item in repo.itemsOf(hub)!)
+              if (item.after case final after?)
+                (
+                  item.key,
+                  [
+                    for (final ref in after.items)
+                      (
+                        repo.prerequisiteScope(ref),
+                        repo.findPrerequisite(ref)?.key ?? '',
+                        repo.prerequisiteState(ref).name,
+                      ),
+                  ],
+                ),
+          ],
+          out = File('${access.directory.path}/prerequisites.json'),
+          node = await Process.run('node', [
+            'scripts/list_prerequisites.mjs',
+            await writeFixture(access, files),
+            out.path,
+          ]);
+      expect(repo.warnings, isEmpty);
+      expect(node.exitCode, 0, reason: '${node.stderr}');
+      expect(jsonDecode(await out.readAsString()), [
+        for (final (key, refs) in app)
+          [
+            hub,
+            key,
+            [
+              for (final (scope, key, state) in refs) [scope, key, state],
+            ],
+          ],
+      ]);
+      return [for (final (_, refs) in app) ...refs];
+    }
+
+    // 作業要約から拾った行と文が同じ行動を足して、先に済ませる。
+    final row = read().itemsOf(hub)!.firstWhere((i) => i.section == 'next');
+    await take(service.saveAction(operation(), hub, row.text));
+    await take(service.saveAction(operation(), hub, '経費を締める'));
+    var own = named(row.text);
+    final pick = TodayPick.of(hub, own);
+    await take(
+      service.saveItemBlocks(operation(), hub, named('経費を締める'), [after(own)]),
+    );
+    expect(await found(), [(hub, own.key, 'open')]);
+
+    // 文を直すと、項目キーが変わり、文が同じだったAIの行がまた並ぶ。AIの行を、行動の代わりにしない。
+    await take(
+      service.saveCorrection(operation(), own.inputId, '${row.text}（控えも）'),
+    );
+    final before = own.key;
+    own = named('${row.text}（控えも）');
+    expect(own.key, isNot(before));
+    expect(read().itemsOf(hub)!.map((i) => i.key), contains(row.key));
+    expect(await found(), [(hub, own.key, 'open')]);
+
+    await take(service.saveAction(operation(), hub, '備品を数える'));
+    await take(
+      service.saveItemBlocks(operation(), hub, named('備品を数える'), [after(row)]),
+    );
+
+    // AIの行をやることにして、どちらも、ほかの置き場へ移してから戻す。
+    var taken = row;
+    var from = hub;
+    for (final to in [hub, unassignedScope, hub]) {
+      Future<NowItemRef> move(NowItemRef i) async {
+        await take(
+          service.saveAction(
+            operation(),
+            to,
+            i.text,
+            from: ActionSource(inputId: i.inputId, text: i.text, key: i.key),
+          ),
+        );
+        return read().itemsOf(to)!.singleWhere((x) => x.fromKey == i.key);
+      }
+
+      taken = await move(taken);
+      if (to != from) own = await move(own);
+      from = to;
+      expect(await found(), [
+        (to, own.key, 'open'),
+        (to, taken.key, 'open'),
+      ]);
+      expect(settledPick(read(), pick)?.itemKey, own.key);
+      expect(locatePick(read(), TodayPick.of(hub, row))?.item.key, taken.key);
+    }
+
+    await take(service.saveItemResolution(operation(), hub, own, 'resolve'));
+    expect(await found(), [(hub, own.key, 'done'), (hub, taken.key, 'open')]);
+  }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('移す先の一覧だけが先に同期されても、元の行動を二重に並べない', () async {
     final access = TempAccess();

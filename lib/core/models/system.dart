@@ -96,7 +96,10 @@ class GitDraft {
 }
 
 class IntakeStatus {
-  final String id, path, title;
+  final String id, path;
+
+  /// 受付の一覧に出す見出し。
+  String title;
   final DateTime? at;
 
   /// 依頼の種類（受付ファイルの`operation`）。
@@ -105,11 +108,22 @@ class IntakeStatus {
   /// 取り消すと、本人の書いた文ごと消える依頼か（メモ・足した行動・質問への答え・手順・ひとこと・理由など）。
   /// 印や日付だけの依頼は、同じ操作をやり直せる。
   final bool written;
+
+  /// この依頼で答えた件数（候補をまとめて「やらない」にする依頼では、候補の数。ほかの依頼は1）。
+  final int count;
   String state, detail;
 
   /// 断られたのではなく、途中で止まった依頼か（[state]は`rejected`のまま）。Mac miniが動くたびに続きから試すので、この端末からは
   /// 片付けられない。
   bool retrying = false;
+
+  /// 端末ごとの好み（今日の3つを含む）をほかの端末とそろえる依頼の、送った端末とまとまり。ほかの依頼ではnull。
+  /// 同じ端末が続けて送ったものは、最後の1件だけを並べて数える（`sentRequests`）。
+  String? sharing;
+
+  /// [sharing]の依頼を、本体が受け取った時刻と、記録したまとまり（ほかの端末の変更のほうが新しければ、記録しない）。まだ受け取られて
+  /// いなければnull。
+  ({DateTime? at, List groups})? received;
   IntakeStatus({
     required this.id,
     required this.path,
@@ -117,6 +131,7 @@ class IntakeStatus {
     this.at,
     this.operation = '',
     this.written = true,
+    this.count = 1,
     this.state = 'waiting',
     this.detail = '',
   });

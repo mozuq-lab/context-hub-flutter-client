@@ -95,6 +95,10 @@ extension HubRepositoryItemMarks on HubRepository {
   DayClose? dayCloseOn(String on) =>
       dayCloses.where((c) => c.on == on).firstOrNull;
 
+  /// その日を締めてあるか（反映を待っている締めを含む）。
+  bool dayClosed(String on) =>
+      pendingDayClose?.on == on || dayCloseOn(on) != null;
+
   /// 反映を待っている、この項目への場所・道具の札の依頼。
   String? contextsRequestIdFor(String itemKey) =>
       _outstandingContexts[itemKey];

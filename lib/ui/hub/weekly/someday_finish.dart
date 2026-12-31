@@ -100,15 +100,13 @@ extension HubWeeklySomedayFinish on HubViewState {
                   try {
                     // 段は残し、反映待ちの表示をこの段で見せる。反映されると最後の見直しが変わり、進み具合は使わなくなる。
                     final result = await c.requestWeeklyReview();
-                    if (!mounted) return;
-                    notice(
-                      context,
+                    told.say(
                       result.saved
                           ? '見直したことを報告しました。Mac miniで処理されると、「この7日間」に日付が出ます。'
-                          : '保存できたか確かめられません。「反映待ち」で確かめてください。',
+                          : unsavedNotice,
                     );
                   } catch (e) {
-                    if (mounted) notice(context, HubController.message(e));
+                    tellFailure(e);
                   }
                 },
           icon: const Icon(Icons.check, size: 18),

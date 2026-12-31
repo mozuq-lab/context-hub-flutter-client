@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../app/controller.dart';
+import '../core/models.dart'
+    show ReversalState, UndoAnswer, answerIdPattern;
 import '../core/review_candidates.dart';
 import '../core/parser.dart';
 import '../core/repository.dart';
@@ -7,6 +9,7 @@ import 'dialogs/guide_dialog.dart';
 import 'markdown_view.dart';
 import 'parts.dart';
 import 'policy_views.dart';
+import 'undo.dart';
 import 'views.dart';
 
 part 'review/row_labels.dart';
@@ -382,6 +385,7 @@ class _ReviewDetailState extends State<ReviewDetail> {
                           child: Text(reviewWords(item.kind).drop),
                         ),
                       ],
+                      if (item.status == 'rejected') ...droppedAnswer(item),
                       if (item.actionable)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),

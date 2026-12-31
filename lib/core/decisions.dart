@@ -3,7 +3,7 @@ import 'json_record.dart';
 import 'parser.dart' show clip, inputIdPattern, projectIdPattern;
 
 /// 決めたことの一覧（本体の`packages/core/src/decisions.ts`が`90_system/decisions.json`に書く派生物）。
-/// 選択肢から決めた未解決と、答え合わせの日を付けて解決にした未解決を、プロジェクトごとに新しい順に並べる。ふつうに解決に
+/// 何に決めたかを残した未解決（選択肢から決めた・自分の言葉で書いた）と、答え合わせの日を付けて解決にした未解決を、プロジェクトごとに新しい順に並べる。ふつうに解決に
 /// しただけのものは件数と直近の数件だけで、本人が「決めたことに入れる」を選ぶと加わる。似た未解決がまた出てきたら
 /// 「前に決めています」と示し、「前の結論のまま」「考え直す」「別の問い」を本人が選ぶ。似ているかの判定は本体が行い、
 /// アプリは一覧を読むだけにする。依頼は`item-decision-mark`。
@@ -25,7 +25,7 @@ const decisionMarkActionLabels = {
 final resolutionIdPattern = RegExp(r'^RES-[0-9A-HJKMNP-TV-Z]{26}$');
 final _itemKey = RegExp(r'^[a-f0-9]{64}$');
 
-/// 決めたこと1件。[chosen]・[reason]・[passed]（見送った案の名前）は、選択肢から決めたときだけ持つ。
+/// 決めたこと1件。[chosen]（選んだ案の名前か、自分で書いた文）・[reason]・[passed]（見送った案の名前）は、何に決めたかを残したときだけ持つ。
 class Decision {
   const Decision({
     required this.resolution,
