@@ -11,10 +11,12 @@ import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fixtures.dart';
+import 'next_vault.dart';
 import 'remote_hub.dart';
 
 final id1 = 'REQ-${'1' * 32}', id2 = 'REQ-${'2' * 32}';
 const op = '11111111-2222-4333-8444-555555555555';
+const _seeds = [Seed('会場の見積もりを頼む'), Seed('案内の文を直す', day: 3)];
 
 void main() {
   late Directory directory;
@@ -733,6 +735,75 @@ void main() {
         ),
       );
       expect(hub.calls, isEmpty);
+    });
+
+    test('つなぐ先を替えたら、残っていたやり取りでも、新しい合鍵を前の宛先へ渡さない', () async {
+      const other = 'other-token-0123456789abcdefghi';
+      final next = FakeHub({'POLICY.md': '別の方針'})
+            ..vaultId = 'VLT-${'b' * 32}'
+            ..token = other,
+          used = <(String, String)>{};
+      access = RemoteVaultAccess(
+        directory: () async => directory,
+        token: MemorySecret(),
+        api: (url, token) {
+          used.add((url.host, token));
+          return (url.host.startsWith('next') ? next : hub).api(url, token);
+        },
+      );
+      final at = await connect();
+      await access.readSnapshot(at);
+      await access.connect('https://next.example.ts.net', other);
+      // 替える前に始めていた読み込みと保存。
+      await expectLater(access.readSnapshot(at), throwsStateError);
+      await access.writeRequest(at, id1, '依頼');
+      await settle();
+      expect(used, {
+        ('mac-mini.example.ts.net', hubToken),
+        ('next.example.ts.net', other),
+      });
+      expect(hub.files.keys, isNot(contains('Input/$id1.md')));
+      // 前の先へつなぎ直せば、送る。
+      final back = await connect();
+      await access.readSnapshot(back);
+      await settle();
+      expect(hub.files['Input/$id1.md'], '依頼');
+      expect(next.files.keys, ['POLICY.md']);
+    });
+
+    test('別のVaultへつなぐ前に、変えたばかりの好みを、前の先へ送る', () async {
+      const other = 'other-token-0123456789abcdefghi';
+      hub = FakeHub(nextVault(_seeds));
+      final next = FakeHub(nextVault(_seeds))
+            ..vaultId = 'VLT-${'b' * 32}'
+            ..token = other,
+          used = <(String, String)>{};
+      access = RemoteVaultAccess(
+        directory: () async => directory,
+        token: MemorySecret(),
+        api: (url, token) {
+          used.add((url.host, token));
+          return (url.host.startsWith('next') ? next : hub).api(url, token);
+        },
+      );
+      final c = HubController(access, sampleLoader: () async => fixtureFiles());
+      addTearDown(c.dispose);
+      await c.connectRemote(hubUrl, hubToken);
+      await c.enablePreferenceSync(useVault: false);
+      await settle();
+      Iterable<String> requests(FakeHub hub) =>
+          hub.files.keys.where((path) => path.startsWith('Input/REQ-'));
+      expect(requests(hub), isEmpty);
+      await c.setToday('context-hub', seedKey(_seeds, 0), true);
+      await c.connectRemote('https://next.example.ts.net', other);
+      await settle();
+      expect(requests(hub), hasLength(1));
+      expect(requests(next), isEmpty);
+      expect(used, {
+        ('mac-mini.example.ts.net', hubToken),
+        ('next.example.ts.net', other),
+      });
+      expect(c.location!.identity, next.vaultId);
     });
 
     test('合鍵が違えば、前の合鍵を残したまま失敗する', () async {

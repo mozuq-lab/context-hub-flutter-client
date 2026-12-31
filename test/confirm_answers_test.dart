@@ -54,6 +54,29 @@ void main() {
     }
   });
 
+  testWidgets('取り消しが間に合わず、先に受け取られていた答えは、取り消したことにせず、並べたままにする', (t) async {
+    final (c, access) = await startConfirm(t);
+    await openCard(t, 'Claude Codeからの質問');
+    await t.enterText(at('confirm-words'), '題は手書きにする');
+    await t.pumpAndSettle();
+    await answer(t, 'send');
+    final id = access.requests.keys.single;
+    access.noReply = true;
+    await press(t, at('answer-cancel-$id'));
+    await settleCard(t);
+    expect(find.text('取り消し中'), findsOneWidget);
+    // 頼んでいる間に、Mac miniが受け取っていた。
+    access
+      ..noReply = false
+      ..unsure = false
+      ..accept(id);
+    await c.reload();
+    await settleCard(t);
+    expect(find.text('取り消し中'), findsNothing);
+    expect(said('「題は手書きにする」と答えた'), findsOneWidget);
+    expect(at('answer-cancel-$id'), findsNothing);
+  });
+
   testWidgets('自分の言葉の答えを取り消すと、確かめずに消して、書いた文を欄に戻す', (t) async {
     final (_, access) = await startConfirm(t);
     await openCard(t, 'Claude Codeからの質問');

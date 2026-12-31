@@ -28,6 +28,9 @@ class SeedAccess extends MemoryUIAccess {
   /// 取り消しの返事が届かない（依頼は消えているが、消えたかを確かめられない）。
   bool loseReply = false;
 
+  /// 取り消しが届いたかも分からない（依頼は、まだ残っている）。
+  bool noReply = false;
+
   /// 依頼を書き込めない（空き容量がないなど）。
   bool full = false;
 
@@ -54,8 +57,8 @@ class SeedAccess extends MemoryUIAccess {
 
   @override
   Future<String> withdrawRequest(VaultLocation l, String id, String sha256) async {
-    final result = await super.withdrawRequest(l, id, sha256);
-    if (!loseReply) return result;
+    final result = noReply ? '' : await super.withdrawRequest(l, id, sha256);
+    if (!loseReply && !noReply) return result;
     unsure = true;
     throw StateError('途中で切れました。');
   }

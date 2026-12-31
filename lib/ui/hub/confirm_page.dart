@@ -485,7 +485,11 @@ extension HubConfirm on HubViewState {
   /// 答えの1行。取り消したものは出さない。複数の依頼を送った答えは、まだ受け取られていない分だけを取り消せる。
   Widget? _answerLine(ConfirmAnswer answer) {
     final all = answer.count(answer.requests),
-        asked = {for (final w in c.withdrawnRequests) w.requestId},
+        // 取り消すように頼んだもの（Mac miniが先に受け取っていて、間に合わなかったものを除く）。
+        asked = {
+          for (final w in c.withdrawnRequests)
+            if (!c.withdrawnTooLate(w)) w.requestId,
+        },
         // 取り消せなかった（取り消せたか分からない）ものは、一覧に残っている間は、取り消したものに数えない。
         gone = asked.difference({
           for (final s in repo.intake)

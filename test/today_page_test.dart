@@ -482,6 +482,42 @@ void main() {
       );
     });
 
+    testWidgets('締めを取り消せたか分からず、もう一度取り消しても、その間に選び直した今日の3つは替えない', (t) async {
+      for (final listed in [false, true]) {
+        final (c, access) = await startToday(t);
+        for (final i in [0, 1]) {
+          await c.setToday('context-hub', seedKey(_seeds, i), true);
+        }
+        await settleRows(t);
+        await press(t, at('today-close'));
+        await press(t, at('day-close-submit'));
+        await settleRows(t);
+        access.noReply = true;
+        if (listed) {
+          ScaffoldMessenger.of(t.element(at('today-closed'))).clearSnackBars();
+          await press(t, at('today-close-cancel'));
+          await settleRows(t);
+        } else {
+          await undo(t);
+        }
+        expect(picks(c), ['会場の見積もりを頼む', '案内の文を直す']);
+        access
+          ..noReply = false
+          ..unsure = false;
+        await c.setToday('context-hub', seedKey(_seeds, 0), false);
+        await c.setToday('context-hub', seedKey(_seeds, 3), true);
+        await c.reload();
+        await settleRows(t);
+        final chosen = picks(c);
+        expect(chosen, hasLength(2));
+        ScaffoldMessenger.of(t.element(at('today-closed'))).clearSnackBars();
+        await press(t, at('today-close-cancel'));
+        await settleRows(t);
+        expect(at('today-closed'), findsNothing);
+        expect(picks(c), chosen, reason: '$listed');
+      }
+    });
+
     testWidgets('前の日の残りに答えないまま締めても、「明日も」と「外す」に分け、取り消すと残りに戻す', (t) async {
       final (c, access) = await startToday(
         t,

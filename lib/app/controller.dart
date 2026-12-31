@@ -581,7 +581,19 @@ class HubController extends ChangeNotifier {
   /// Mac miniの窓口につなぎ、記録を受け取って開く。[token]が空なら、前に入れた合鍵を使う。
   Future<void> connectRemote(String url, String token) async {
     _maySwitch();
-    await activate(await remote!.connect(url, token));
+    // つなぐと合鍵が替わるので、変えたばかりの好みは、その前に、いまつないでいる先へ送る。
+    await _sendBeforeLeaving();
+    await activate(await remote!.connect(url, token), sent: true);
+  }
+
+  /// 変えたばかりの好みを、開いているVaultを離れる前に送る（離れると、次に開くまで、ほかの端末に届かない）。長くは待たせない。
+  Future<void> _sendBeforeLeaving() async {
+    if (_unsent(location?.identity).isEmpty) return;
+    await flushPreferences().timeout(
+      const Duration(seconds: 3),
+      onTimeout: () {},
+    );
+    _maySwitch();
   }
 
   Future<void> _pending(
@@ -625,17 +637,16 @@ class HubController extends ChangeNotifier {
     }
   }
 
-  /// [since]は、起動時の復元で始めた計測（[restore]）。起動して最初の読込の時間として残す。
-  Future<void> activate(VaultLocation target, {Stopwatch? since}) async {
+  /// [since]は、起動時の復元で始めた計測（[restore]）。起動して最初の読込の時間として残す。[sent]は、離れるVaultの好みを、呼ぶ側で
+  /// もう送ったか。
+  Future<void> activate(
+    VaultLocation target, {
+    Stopwatch? since,
+    bool sent = false,
+  }) async {
     _maySwitch();
-    final left = location?.identity;
-    if (left != null && left != target.identity && _unsent(left).isNotEmpty) {
-      // 変えたばかりの好みは、移る前に、いまのVaultで送る（移ると、次に開くまで、ほかの端末に届かない）。長くは待たせない。
-      await flushPreferences().timeout(
-        const Duration(seconds: 3),
-        onTimeout: () {},
-      );
-      _maySwitch();
+    if (!sent && location?.identity != target.identity) {
+      await _sendBeforeLeaving();
     }
     final epoch = ++_epoch;
     final watch = since ?? (Stopwatch()..start());
