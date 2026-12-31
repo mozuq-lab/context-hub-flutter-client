@@ -466,6 +466,11 @@ void main() {
     await tester.tap(find.byKey(const Key('next-add-action')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('action-text')), '見積もりを頼む');
+    // 0時から1日の区切りまでは、期日の札に日付が付いて幅を取り、目安の札が下に隠れることがある。
+    await tester.ensureVisible(
+      find.byKey(const Key('action-effort-quick')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('action-effort-quick')));
     await tester.pump();
     // 札は、画面の高さによっては下に隠れている。
