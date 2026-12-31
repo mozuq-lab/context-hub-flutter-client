@@ -6,6 +6,7 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/remote/hub_api.dart';
 import 'package:context_hub_client/remote/remote_vault_access.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
+import 'package:context_hub_client/storage/draft_store.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -668,6 +669,26 @@ void main() {
       await c.reload();
       await settle();
       expect(left(), [path(sent)]);
+    });
+
+    test('「片付ける」の返事が届かなくても、書き直しかけた文を端末に残さない', () async {
+      final before = await memo('前の文');
+      answer(before, taken: false);
+      await c.reload();
+      final key = c.draftKey(refused: before)!;
+      await c.drafts.write(
+        key,
+        WritingDraft(text: '書きかけた文', updatedAt: DateTime.now()),
+      );
+      hub.withdrawFailures[before] = HubFailure.lost;
+      await expectLater(
+        c.withdrawRequest(before),
+        throwsA(isA<WithdrawUnsureError>()),
+      );
+      expect(await c.drafts.read(key), isNull);
+      hub.withdrawFailures.clear();
+      await c.reload();
+      expect(left(), isEmpty);
     });
 
     test('つながらずに片付けられなかった前の依頼は、つながったら、開き直さなくても片付ける', () async {

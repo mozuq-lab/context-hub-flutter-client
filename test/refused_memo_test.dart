@@ -1384,19 +1384,33 @@ void main() {
     expect(c.repository!.intake.map((s) => s.id), contains(id));
   });
 
-  testWidgets('「片付ける」の返事が切れても、書き直しかけた文を端末に残さない', (t) async {
+  testWidgets('「片付ける」で消せたか分からない間は、書きかけた文を残し、片付けられたら消す', (t) async {
     final (c, access, id) = await _start(t);
     await _open(t);
     await t.enterText(at('memo-text'), '書きかけた文');
     await t.pumpAndSettle();
     await _close(t);
     final key = c.draftKey(refused: id)!;
-    expect((await c.drafts.read(key))?.text, '書きかけた文');
-    access.lost.add(id);
-    await press(t, at('confirm-clear'));
-    await press(t, at('confirm-action'));
-    await settleRows(t);
+    // 消せず、残っているかも読めない。
+    access
+      ..kept.add(id)
+      ..unreadable.add(id);
+    Future<void> clear() async {
+      await press(t, at('confirm-clear'));
+      await press(t, at('confirm-action'));
+      await settleRows(t);
+    }
+
+    await clear();
     expect(noticeText(t), contains('取り消せたか、まだ確かめられません。'));
+    expect((await c.drafts.read(key))?.text, '書きかけた文');
+    access
+      ..kept.clear()
+      ..unreadable.clear();
+    await c.reload();
+    await settleCard(t);
+    await clear();
+    expect(access.requests, isEmpty);
     expect(await c.drafts.read(key), isNull);
   });
 
