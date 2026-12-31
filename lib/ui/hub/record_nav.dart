@@ -8,6 +8,7 @@ import '../../core/parser.dart' show clip, plainInline;
 import '../../core/people.dart';
 import '../../core/periods.dart';
 import '../../core/repository.dart';
+import '../../core/week_view.dart' show recordShade;
 import '../look/buttons.dart';
 import '../look/focus_block.dart';
 import '../look/icons.dart';
@@ -82,7 +83,7 @@ extension HubRecordNav on HubViewState {
         now = today.substring(0, 7),
         first = repo.dayDates.firstOrNull?.substring(0, 7) ?? now,
         counts = book.dayCounts(month),
-        most = counts.values.fold(1, math.max),
+        most = counts.values.fold(0, math.max),
         y = int.parse(month.substring(0, 4)),
         m = int.parse(month.substring(5)),
         blank = DateTime.utc(y, m).weekday - 1,
@@ -206,12 +207,13 @@ extension HubRecordNav on HubViewState {
         now = date == today,
         on = find.day == date;
     // 記録の多さは3段。いちばん多い日を、いちばん濃くする。
-    final level = (count * 3 / most).ceil().clamp(0, 3),
-        fill = now
-            ? look.btn
-            : count == 0
-            ? null
-            : look.acc.withValues(alpha: const [0.0, .11, .21, .32][level]);
+    final fill = now
+        ? look.btn
+        : count == 0
+        ? null
+        : look.acc.withValues(
+            alpha: const [0.0, .11, .21, .32][recordShade(count, most)],
+          );
     // 文字を大きくしていれば、数字がはみ出さないよう、ますも高くする。
     final larger =
             MediaQuery.textScalerOf(context).scale(look.body) / look.body,

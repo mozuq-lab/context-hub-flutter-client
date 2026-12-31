@@ -448,9 +448,8 @@ class WeeklyConcern {
   final bool due, quiet;
 }
 
-/// 週次レビューの段（点検の順）。insightsは今週の気づきがあるときだけ使う。
-const weeklySteps = [
-  'insights',
+/// 「見直す」（週次レビュー）の段の名前（並べる順）。端末に残す進み具合に使う。
+const weekStepNames = [
   'inbox',
   'unassigned',
   'projects',
@@ -458,48 +457,51 @@ const weeklySteps = [
   'waiting',
   'dates',
   'someday',
-  'finish',
 ];
 
-/// 週次レビューの段の名前。
-const weeklyStepLabels = {
-  'insights': '今週の気づき',
-  'inbox': '候補',
-  'unassigned': 'プロジェクト未定',
-  'projects': '進行中のプロジェクト',
-  'stale': '止まっている',
-  'waiting': '返事待ち',
-  'dates': '期日',
-  'someday': 'いつかやる',
-  'finish': '見直した',
-};
-
 /// 週次レビューの途中の進み具合（端末だけに保存する。Vaultには書かない）。
-/// [base]は始めた時点の最後の見直しの記録ID（なければ空）。別の端末やCLIで見直しを報告すると、続きは捨てる。
+/// [seen]は見終えた段（[weekStepNames]のどれか）。[base]は始めた時点の最後の見直しの記録ID（なければ空）。別の端末やCLIで
+/// 見直しを報告すると、続きは捨てる。
 class WeeklyProgress {
   const WeeklyProgress({
-    required this.step,
+    required this.seen,
     required this.started,
     required this.base,
   });
-  final String step, started, base;
+  final Set<String> seen;
+  final String started, base;
+
+  /// 前の版のアプリの段の並び。前の版は、見終えた段ではなく、いまいる段だけを残していた。
+  static const _steps = ['insights', ...weekStepNames, 'finish'];
 
   static WeeklyProgress? fromJson(Object? value) {
     if (value is! Map) return null;
     final step = value['step'],
+        seen = value['seen'],
         started = value['started'],
         base = value['base'];
-    if (step is! String ||
-        !weeklySteps.contains(step) ||
-        !validScheduleDate(started) ||
-        base is! String) {
-      return null;
-    }
-    return WeeklyProgress(step: step, started: started as String, base: base);
+    if (!validScheduleDate(started) || base is! String) return null;
+    // 前の版が残したものは、いまいる段より前を、見終えたものとして読む。
+    final Iterable<Object?>? done = seen is List
+        ? seen
+        : _steps.contains(step)
+        ? _steps.take(_steps.indexOf(step as String))
+        : null;
+    if (done == null) return null;
+    return WeeklyProgress(
+      seen: {
+        for (final name in weekStepNames)
+          if (done.contains(name)) name,
+      },
+      started: started as String,
+      base: base,
+    );
   }
 
   Map<String, Object> toJson() => {
-    'step': step,
+    // 前の版のアプリに戻しても、続きから始められるようにする。
+    'step': weekStepNames.where((s) => !seen.contains(s)).firstOrNull ?? 'finish',
+    'seen': [...seen],
     'started': started,
     'base': base,
   };

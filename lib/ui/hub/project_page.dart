@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -17,7 +15,6 @@ import '../look/row.dart';
 import '../look/selectable_phrase.dart';
 import '../look/tap.dart';
 import '../look/text_width.dart';
-import '../shell/sync_panel.dart';
 import 'columns.dart';
 import 'concern_section.dart';
 import 'confirm_groups.dart';
@@ -167,108 +164,32 @@ extension HubProjectPage on HubViewState {
 
   Widget _head(HubProject project, ColumnFrame frame) {
     final look = HubLook.of(context),
-        wide = frame.wide,
         size = look.touch ? 48.0 : look.iconBox + 0.0,
-        style = wide ? look.headingStyle : look.sectionStyle(look.title + 2),
-        line =
-            MediaQuery.textScalerOf(context).scale(style.fontSize!) *
-            style.height!,
-        height = math.max(line, look.touch ? 48.0 : 40.0);
-    // 長い題が折り返しても、印とボタンは題の1行目にそろえる。
-    Widget level(Widget child) => SizedBox(
-      height: height,
-      child: Center(widthFactor: 1, child: child),
-    );
-    final back = IconButton(
-          key: const Key('page-back'),
-          tooltip: '戻る',
-          constraints: BoxConstraints.tightFor(width: size, height: size),
-          padding: EdgeInsets.zero,
-          onPressed: widget.shell.back,
-          icon: const HubIcon(HubIcons.back, size: 20),
-        ),
         more = IconButton(
           key: const Key('project-more'),
           tooltip: 'このプロジェクトについて',
           focusNode: nextLine(aboutId(project)),
           constraints: BoxConstraints.tightFor(width: size, height: size),
           padding: EdgeInsets.zero,
-          onPressed: () => openPane(aboutId(project), wide: wide),
+          onPressed: () => openPane(aboutId(project), wide: frame.wide),
           icon: const HubIcon(HubIcons.more, size: 20),
-        ),
-        title = Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        );
+    return pageHead(
+      project.title,
+      wide: frame.wide,
+      place: 'プロジェクト',
+      titleKey: const Key('project-title'),
+      actions: (room) {
+        final full = _copyWidth(look) + size, words = full <= room;
+        return (
+          // 印だけにするほど狭いときは、置き場の名前も出さない。
+          width: words ? full : double.infinity,
           children: [
-            Flexible(
-              child: Padding(
-                padding: EdgeInsets.only(top: (height - line) / 2),
-                child: Semantics(
-                  header: true,
-                  child: PhraseText(
-                    project.title,
-                    key: const Key('project-title'),
-                    style: style,
-                  ),
-                ),
-              ),
-            ),
-            level(guideMark),
+            _copyButton(project, words: words),
+            more,
           ],
         );
-    if (wide) {
-      // マウスで使うときは、戻るの印を行の印に、題を行の文にそろえる。
-      final edge = look.touch ? 0.0 : HubRow.overhang(look) + 10 - size / 2;
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(width: edge),
-          level(back),
-          SizedBox(width: look.touch ? 0 : 32 - 10 - size / 2),
-          Expanded(child: title),
-          const SizedBox(width: 12),
-          level(_copyButton(project, words: true)),
-          const SizedBox(width: 4),
-          level(more),
-          SizedBox(width: look.touch ? 0 : HubRow.overhang(look)),
-        ],
-      );
-    }
-    final sync = syncMark(iconOnly: true);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        LayoutBuilder(
-          builder: (context, box) {
-            const place = 'プロジェクト';
-            final left =
-                    box.maxWidth -
-                    size * 2 -
-                    (sync == null ? 0 : SyncButton.iconWidth(look)),
-                copy = _copyWidth(look),
-                words = copy <= left,
-                named =
-                    words &&
-                    copy + textWidth(context, place, look.noteStyle) + 12 <=
-                        left;
-            return Row(
-              children: [
-                back,
-                Expanded(
-                  child: named
-                      ? ExcludeSemantics(
-                          child: Text(place, style: look.noteStyle),
-                        )
-                      : const SizedBox.shrink(),
-                ),
-                _copyButton(project, words: words),
-                more,
-                ?sync,
-              ],
-            );
-          },
-        ),
-        nextInset(title),
-      ],
+      },
     );
   }
 

@@ -292,6 +292,7 @@ class HubFold extends StatelessWidget {
     this.note,
     this.late = false,
     this.head = false,
+    this.seen = false,
     required this.open,
     required this.onChanged,
     this.children = const [],
@@ -308,6 +309,9 @@ class HubFold extends StatelessWidget {
   /// 右に小さく出す補足（「20日前・3件」など）。
   final String? note;
 
+  /// 見終えたもの（補足の前に、済んだ印を付ける）。
+  final bool seen;
+
   /// 手当てが要るもの（補足を朱で示す）。
   final bool late, open;
   final ValueChanged<bool> onChanged;
@@ -322,11 +326,29 @@ class HubFold extends StatelessWidget {
           title,
           style: head ? look.sectionStyle() : look.rowStyle,
         ),
+        style = look.numberStyle.copyWith(color: late ? look.shu : null),
         small = note == null
             ? null
-            : Text(
-                note!,
-                style: look.numberStyle.copyWith(color: late ? look.shu : null),
+            : !seen
+            ? Text(note!, style: style)
+            : Text.rich(
+                TextSpan(
+                  children: [
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 5),
+                        child: HubIcon(
+                          HubIcons.check,
+                          size: 15,
+                          color: look.acc,
+                        ),
+                      ),
+                    ),
+                    TextSpan(text: note),
+                  ],
+                ),
+                style: style,
               );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

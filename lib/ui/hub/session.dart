@@ -247,6 +247,8 @@ class HubPlace {
   'ask' => ('recent', const HubPlace(asking: Asking.ask)),
   'research' => ('recent', const HubPlace(asking: Asking.research)),
   'people' => ('recent', const HubPlace(fold: 'people')),
+  // 週次レビューは、「この7日間」の「見直す」で行う。
+  'weekly' => ('digest', const HubPlace(fold: 'weekly')),
   _ => (target, null),
 };
 

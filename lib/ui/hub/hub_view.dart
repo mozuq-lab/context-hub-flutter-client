@@ -11,6 +11,7 @@ import '../../core/models.dart';
 import '../../core/record_list.dart';
 import '../../core/repository.dart';
 import '../../core/review_candidates.dart' show ReviewRepository;
+import '../../core/week_view.dart' show WeekView;
 import '../../storage/capture_service.dart' show CaptureResult;
 import '../look/focus_block.dart';
 import '../look/icons.dart';
@@ -28,7 +29,6 @@ import 'candidate_drops.dart';
 import 'columns.dart';
 import 'confirm_page.dart';
 import 'day_page.dart';
-import 'digest_page.dart';
 import 'intake_page.dart';
 import 'next_page.dart';
 import 'next_pane.dart';
@@ -42,7 +42,8 @@ import 'session.dart';
 import 'someday_page.dart';
 import 'today_page.dart';
 import 'today_pick_page.dart';
-import 'weekly_page.dart';
+import 'week_page.dart';
+import 'week_review.dart';
 
 /// ふりかえりの画面で読む長さ。
 enum DaySpan { month, year }
@@ -320,6 +321,12 @@ class HubViewState extends State<HubView> {
 
   /// 開いて、見えるところまで送るまとまりの名前（[HubPlace.fold]）。
   String? nextReveal;
+
+  /// 「見直す」の段を見終えるたびに変える番号（同じ段へも、もう一度送る）。
+  int weekTurn = 0;
+
+  /// 数えておいた、この7日間の動き（数えたときの記録と日付を添える）。
+  ((HubRepository, String), WeekView)? weekSeen;
 
   /// 1行で足す欄（文は、画面の外で持つ[HubSession.quickAdd]。「今日」と「次の一手」で同じ書きかけを使い、プロジェクトの画面では、
   /// プロジェクトごとに分ける）。
@@ -603,7 +610,7 @@ class HubViewState extends State<HubView> {
     offering = false;
     confirmGroup = page == 'review' ? at.group : null;
     confirmListing = page == 'review' && at.listing;
-    nextReveal = const {'next', 'home', 'recent'}.contains(page)
+    nextReveal = const {'next', 'home', 'recent', 'digest'}.contains(page)
         ? at.fold
         : null;
     nextOpened
@@ -633,6 +640,7 @@ class HubViewState extends State<HubView> {
         }
       });
     }
+    if (page == 'digest' && nextReveal == 'weekly') startWeekReview();
     // 決まったまとまりを見せに来たときは、絞り込みで隠れないように外す。
     if (page == 'next' && nextReveal != null) narrowing.clear();
     confirmWriting = null;
@@ -675,7 +683,13 @@ class HubViewState extends State<HubView> {
 
   /// 右の欄と、画面の中で開くところを持つ画面か。
   bool get _layered =>
-      const {'home', 'review', 'next', 'recent'}.contains(widget.page) ||
+      const {
+        'home',
+        'review',
+        'next',
+        'recent',
+        'digest',
+      }.contains(widget.page) ||
       widget.page.startsWith('project:');
 
   /// Escで、開いているところを1つずつ閉じる。行を押してもフォーカスは移らないので、画面全体で受ける。
@@ -836,6 +850,7 @@ class HubViewState extends State<HubView> {
     if (page == 'review') return confirmScreen(children);
     if (page == 'next') return nextScreen(children);
     if (page == 'recent') return recordsScreen(children);
+    if (page == 'digest') return weekScreen(children);
     if (page == 'projects') return projectsScreen(children);
     if (openProject case final project?) {
       return projectScreen(project, children);
@@ -865,14 +880,10 @@ class HubViewState extends State<HubView> {
       } else {
         children.addAll(personView(person));
       }
-    } else if (page == 'digest') {
-      children.addAll(digestView());
     } else if (page == 'days') {
       children.addAll(daysView());
     } else if (page == 'someday') {
       children.addAll(somedayView());
-    } else if (page == 'weekly') {
-      children.addAll(weeklyView());
     } else if (page == 'basket') {
       children.addAll(basketView());
     } else {

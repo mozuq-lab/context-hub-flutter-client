@@ -85,7 +85,7 @@ extension HubConfirmGroups on HubViewState {
         else
           ...switch (group) {
             ConfirmGroup.done => _doneRows(groups),
-            ConfirmGroup.stall => _stallRows(groups),
+            ConfirmGroup.stall => stallRows(groups),
             ConfirmGroup.check => _checkRows(groups),
             ConfirmGroup.proposal => _proposalRows(groups),
             ConfirmGroup.candidate => candidateList(
@@ -94,7 +94,7 @@ extension HubConfirmGroups on HubViewState {
             ConfirmGroup.policy => policyRows(groups, frame),
             ConfirmGroup.open => _openRows(groups, frame),
             ConfirmGroup.draft => _draftRows(groups),
-            ConfirmGroup.someday => _somedayRows(groups),
+            ConfirmGroup.someday => somedayRows(groups),
           },
         if (group == ConfirmGroup.open) ...[
           ?foldedRows(
@@ -265,7 +265,7 @@ extension HubConfirmGroups on HubViewState {
   ///
   /// [onTap]を渡すと、題を押せるようにする（右の欄に中身を出す）。[fresh]は、前に見てから増えたもの。[more]は補足の下に添えるもの、
   /// [body]は、もとのメモの下に置くもの（選択肢など）。答えを送っている間は、薄くして押しても受けない。
-  Widget _entry(
+  Widget decideEntry(
     String id, {
     required bool first,
     required String title,
@@ -528,7 +528,7 @@ extension HubConfirmGroups on HubViewState {
     final id = nextItemId(project.id, item.key),
         tag = item.key.substring(0, 12),
         about = clip(item.shown, 60);
-    return _entry(
+    return decideEntry(
       id,
       first: first,
       name: tag,
@@ -572,7 +572,7 @@ extension HubConfirmGroups on HubViewState {
 
   // ---- 止まっているプロジェクト ----
 
-  List<Widget> _stallRows(ConfirmGroups groups) => [
+  List<Widget> stallRows(ConfirmGroups groups) => [
     for (final (i, p) in groups.stalled.indexed)
       _stallRow(p, groups, first: i == 0),
   ];
@@ -601,7 +601,7 @@ extension HubConfirmGroups on HubViewState {
               repo.projectRelation(m.root, project.id) == 'owned',
         )
         .firstOrNull;
-    return _entry(
+    return decideEntry(
       id,
       first: first,
       name: project.id,
@@ -688,7 +688,7 @@ extension HubConfirmGroups on HubViewState {
       ),
       can: limits != null,
     );
-    return _entry(
+    return decideEntry(
       id,
       first: first,
       name: tag,
@@ -803,7 +803,7 @@ extension HubConfirmGroups on HubViewState {
         style: look.noteStyle.copyWith(color: color ?? look.ink),
       ),
     );
-    return _entry(
+    return decideEntry(
       id,
       first: first,
       name: item.id,
@@ -928,7 +928,7 @@ extension HubConfirmGroups on HubViewState {
           ...nextNotes(row, today).where((n) => !n.startsWith('選択肢')),
           if (asked) '選択肢は反映待ち',
         ];
-    return _entry(
+    return decideEntry(
       row.id,
       first: first,
       name: tag,
@@ -1134,7 +1134,7 @@ extension HubConfirmGroups on HubViewState {
 
   Widget _draftRow(HubProject project, GitDraft draft, {required bool first}) {
     final look = HubLook.of(context), id = 'draft:${draft.id}';
-    return _entry(
+    return decideEntry(
       id,
       first: first,
       name: draft.id,
@@ -1183,7 +1183,7 @@ extension HubConfirmGroups on HubViewState {
 
   // ---- 「いつかやる」の見直し ----
 
-  List<Widget> _somedayRows(ConfirmGroups groups) => [
+  List<Widget> somedayRows(ConfirmGroups groups) => [
     for (final (i, e) in groups.someday.indexed)
       _somedayRow(e, groups.today, first: i == 0),
   ];
@@ -1209,7 +1209,7 @@ extension HubConfirmGroups on HubViewState {
                 project.definitionHash != null,
           _ => repo.ideaRecord(e.id) != null,
         };
-    return _entry(
+    return decideEntry(
       id,
       first: first,
       name: tag,

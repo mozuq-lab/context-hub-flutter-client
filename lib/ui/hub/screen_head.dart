@@ -94,6 +94,129 @@ extension HubScreenHead on HubViewState {
     );
   }
 
+  /// 主な画面から開いた画面（プロジェクト・この7日間・月と年・人・文脈かご）の頭。戻る印と題、右端に操作を並べる。
+  ///
+  /// 狭い画面では、題を次の行に置き、戻る印の隣に、どの画面の中かを[place]で示す。[note]は題の隣に小さく添える語（日付の範囲など）。
+  /// [actions]には操作に使える幅（広い画面では限りなし）を渡し、操作と、その幅（置き場の名前も並ぶかを決める）を返してもらう。
+  Widget pageHead(
+    String text, {
+    required bool wide,
+    required String place,
+    Key? titleKey,
+    String? note,
+    Key? noteKey,
+    ({double width, List<Widget> children}) Function(double room)? actions,
+  }) {
+    final look = HubLook.of(context),
+        size = look.touch ? 48.0 : look.iconBox + 0.0,
+        style = wide ? look.headingStyle : look.sectionStyle(look.title + 2),
+        line =
+            MediaQuery.textScalerOf(context).scale(style.fontSize!) *
+            style.height!,
+        height = math.max(line, look.touch ? 48.0 : 40.0);
+    // 長い題が折り返しても、印とボタンは題の1行目にそろえる。
+    Widget level(Widget child) => SizedBox(
+      height: height,
+      child: Center(widthFactor: 1, child: child),
+    );
+    final back = IconButton(
+          key: const Key('page-back'),
+          tooltip: '戻る',
+          constraints: BoxConstraints.tightFor(width: size, height: size),
+          padding: EdgeInsets.zero,
+          onPressed: widget.shell.back,
+          icon: const HubIcon(HubIcons.back, size: 20),
+        ),
+        heading = Semantics(
+          header: true,
+          child: PhraseText(text, key: titleKey, style: style),
+        ),
+        title = Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Flexible(
+              child: Padding(
+                padding: EdgeInsets.only(top: (height - line) / 2),
+                child: note == null
+                    ? heading
+                    : Wrap(
+                        spacing: 14,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          heading,
+                          Padding(
+                            // 大きな題の文字の下端に、小さな語の下端をそろえる。
+                            padding: EdgeInsets.only(top: look.touch ? 6 : 10),
+                            child: Text(
+                              note,
+                              key: noteKey,
+                              style: look.numberStyle,
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+            level(guideMark),
+          ],
+        );
+    if (wide) {
+      // マウスで使うときは、戻るの印を行の印に、題を行の文にそろえる。
+      final edge = look.touch ? 0.0 : HubRow.overhang(look) + 10 - size / 2;
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: edge),
+          level(back),
+          SizedBox(width: look.touch ? 0 : 32 - 10 - size / 2),
+          Expanded(child: title),
+          for (final (i, action)
+              in (actions?.call(double.infinity).children ?? const <Widget>[])
+                  .indexed) ...[
+            SizedBox(width: i == 0 ? 12 : 4),
+            level(action),
+          ],
+          SizedBox(width: look.touch ? 0 : HubRow.overhang(look)),
+        ],
+      );
+    }
+    final sync = syncMark(iconOnly: true);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LayoutBuilder(
+          builder: (context, box) {
+            final room =
+                    box.maxWidth -
+                    size -
+                    (sync == null ? 0 : SyncButton.iconWidth(look)),
+                own = actions?.call(room),
+                named =
+                    (own?.width ?? 0) +
+                        textWidth(context, place, look.noteStyle) +
+                        12 <=
+                    room;
+            return Row(
+              children: [
+                back,
+                Expanded(
+                  child: named
+                      ? ExcludeSemantics(
+                          child: Text(place, style: look.noteStyle),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+                ...?own?.children,
+                ?sync,
+              ],
+            );
+          },
+        ),
+        nextInset(title),
+      ],
+    );
+  }
+
   /// 狭い画面の「今日」と「次の一手」の頭。日付・反映の様子・見た目の印と、2つの画面の切り替え。
   Widget dayHead() {
     final look = HubLook.of(context);
