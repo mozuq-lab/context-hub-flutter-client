@@ -19,7 +19,7 @@ const _dialogOps = {
   'delegate', 'note', 'effort', 'contexts', 'references', 'move', 'exclude',
   'options', 'milestone-item', 'progress-note', 'progress-stop',
   'take-action', 'stop-repeating', 'answer', 'delegate-clear',
-  'agenda-done', 'options-clear', 'new-project',
+  'options-clear', 'new-project',
 };
 
 /// プロジェクトの「…」から画面が開く操作。

@@ -13,6 +13,7 @@ class RecordDetail extends StatefulWidget {
     this.onItem,
     this.onProject,
     this.onWiden,
+    this.lead,
     this.close,
     this.live = false,
   });
@@ -30,6 +31,9 @@ class RecordDetail extends StatefulWidget {
 
   /// 1画面に広げて読む（右の欄などに出しているときだけ渡す）。
   final VoidCallback? onWiden;
+
+  /// 本文の上に置く、開いている画面だけの操作（文脈かごの並べ替えなど）。
+  final Widget? lead;
 
   /// 右上に置く「閉じる」。
   final Widget? close;
@@ -243,6 +247,11 @@ class _RecordDetailState extends State<RecordDetail> {
             ],
           ),
           const SizedBox(height: 4),
+          if (widget.lead case final lead?)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 14),
+              child: lead,
+            ),
           for (final warning in root.warnings)
             if (warning != aiRecordWarning)
               Padding(

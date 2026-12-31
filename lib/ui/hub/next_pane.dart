@@ -24,6 +24,7 @@ import '../notice.dart';
 import '../parts.dart' show entryNote, softEntryNotes;
 import '../undo.dart';
 import '../waiting_line.dart';
+import 'agenda_section.dart';
 import 'decisions_section.dart';
 import 'fold_section.dart';
 import 'hub_common.dart';
@@ -618,6 +619,7 @@ extension HubNextPane on HubViewState {
     if (nextLeaving(row)) return const [];
     final folds = repo.foldsInto(row.scope, item.key);
     return [
+      ?talkBox(row.scope, item),
       for (final w in entry?.warnings ?? const <String>[])
         if (!softEntryNotes.contains(w)) entryNote(context, w, problem: true),
       if (questionWaiting(item) || repo.answerRequestIdFor(item.key) != null)

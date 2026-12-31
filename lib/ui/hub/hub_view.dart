@@ -9,6 +9,7 @@ import '../../app/controller.dart';
 import '../../core/confirm_list.dart';
 import '../../core/models.dart';
 import '../../core/period_view.dart' show PeriodView;
+import '../../core/person_view.dart';
 import '../../core/record_list.dart';
 import '../../core/repository.dart';
 import '../../core/review_candidates.dart' show ReviewRepository;
@@ -130,6 +131,9 @@ class HubViewState extends State<HubView> {
 
   /// 「月と年のふりかえり」に並べるもの。同じ記録と期間の間は、数え直さない。
   ((HubRepository, String, String), PeriodView)? periodSeen;
+
+  /// 1人の画面に並べるもの（記録・人・日付・今日の3つと、そのときの中身）。
+  ((HubRepository, String, String, String), PersonView)? personSeen;
 
   /// 「今日」の画面で、今日の3つを選んでいるか。
   bool picking = false;
@@ -703,8 +707,10 @@ class HubViewState extends State<HubView> {
         'recent',
         'digest',
         'days',
+        'basket',
       }.contains(widget.page) ||
-      widget.page.startsWith('project:');
+      widget.page.startsWith('project:') ||
+      widget.page.startsWith('person:');
 
   /// Escで、開いているところを1つずつ閉じる。行を押してもフォーカスは移らないので、画面全体で受ける。
   /// 確認の画面や記録を重ねている間は、そちらに任せる。文字の変換の途中では、変換の取り消しに使う。
@@ -872,11 +878,18 @@ class HubViewState extends State<HubView> {
     if (page == 'recent') return recordsScreen(children);
     if (page == 'digest') return weekScreen(children);
     if (page == 'days') return periodScreen(children);
+    if (page == 'basket') return basketScreen(children);
     if (page == 'projects') return projectsScreen(children);
     if (openProject case final project?) {
       return projectScreen(project, children);
     }
-    if (page.startsWith('project:')) {
+    final one = page.startsWith('person:');
+    if (one) {
+      if (repo.people[page.substring(7)] case final person?) {
+        return personScreen(person, children);
+      }
+    }
+    if (one || page.startsWith('project:')) {
       children.addAll([
         // 上の帯がないので、戻る印は画面に置く。
         Align(
@@ -888,21 +901,15 @@ class HubViewState extends State<HubView> {
             icon: const HubIcon(HubIcons.back, size: 20),
           ),
         ),
-        const Text('このVaultにプロジェクトがありません。', key: Key('project-missing')),
+        one
+            ? const Text(
+                'この人は登録されていません。外された可能性があります。',
+                key: Key('person-missing'),
+              )
+            : const Text('このVaultにプロジェクトがありません。', key: Key('project-missing')),
       ]);
-    } else if (page.startsWith('person:')) {
-      final person = repo.people[page.substring(7)];
-      if (person == null) {
-        children.add(
-          const Text('この人は登録されていません。外された可能性があります。', key: Key('person-missing')),
-        );
-      } else {
-        children.addAll(personView(person));
-      }
     } else if (page == 'someday') {
       children.addAll(somedayView());
-    } else if (page == 'basket') {
-      children.addAll(basketView());
     } else {
       children.addAll(intakeView());
     }

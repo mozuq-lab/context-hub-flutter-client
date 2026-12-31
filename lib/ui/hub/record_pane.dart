@@ -13,6 +13,7 @@ import '../look/look.dart';
 import '../look/marks.dart';
 import '../record_view.dart' show RecordDetail;
 import '../undo.dart';
+import 'basket_page.dart';
 import 'columns.dart';
 import 'decisions_section.dart';
 import 'hub_common.dart';
@@ -26,8 +27,8 @@ import 'record_nav.dart';
 import 'records_page.dart';
 import 'session.dart';
 
-/// 反映を待っているメモの名前（[RecordEntry.id]）の頭。
-const _sent = 'sent:';
+/// 反映を待っているメモの名前（[RecordEntry.id]）と、届いた記録の名前の頭。
+const _sent = 'sent:', _kept = 'record:';
 
 final _recordPane = RegExp(
   r'^(record:record-|sent:[A-Z]|done:RES-|(round|close):\d{4}-|(ask|research):[A-Z])',
@@ -47,11 +48,17 @@ extension HubRecordPane on HubViewState {
     }
     if (book.asked(id) case final ask?) return _answerDetail(ask, close: close);
     final e = _entry(id);
-    if (e == null) return null;
     // 反映を待っていたメモは、届いたり書き直したりすると、一覧での名前が替わる。欄には開いたときの名前を付けたままにし、
     // 読んでいるところ・止まっているところ・開いた「ほか」を保つ。
-    final record = e.memo?.root ?? e.record;
+    // 文脈かごには、「記録」の一覧に載らない種類の記録もある。
+    final record =
+        e?.memo?.root ??
+        e?.record ??
+        (e == null && id.startsWith(_kept)
+            ? repo.records[id.substring(_kept.length)]
+            : null);
     if (record != null) return _memoDetail(id, record, close: close);
+    if (e == null) return null;
     if (e.done case final done?) return _doneDetail(id, done, close: close);
     if (e.round case final round?) return _roundDetail(id, round, close: close);
     return e.kind == RecordKind.close ? _closeDetail(e, close: close) : null;
@@ -87,6 +94,7 @@ extension HubRecordPane on HubViewState {
         onItem: _openItem,
         onProject: (to) => leaveNext(() => widget.onNavigate('project:$to')),
         onWiden: record.pending ? null : () => leaveNext(() => open(record.id)),
+        lead: basketBox(record),
         close: paneCloseButton(focus: close),
         live: closeNextSheet == null,
       ),

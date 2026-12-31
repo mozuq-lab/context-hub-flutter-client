@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:context_hub_client/core/repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +9,8 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/storage/basket_store.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/look/buttons.dart';
+
 import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
@@ -121,42 +124,58 @@ void main() {
     });
   }
 
-  testWidgets('一覧と詳細からかごに入れ、並べ替えてまとめてコピーし、端末に残る', (tester) async {
+  /// 「記録」の一覧の[record]を選び、「ほか」から文脈かごに入れる。
+  Future<void> put(WidgetTester t, HubRecord record) async {
+    await showInNext(t, find.byKey(Key('record-row-${record.id}')));
+    await t.tap(find.byKey(Key('record-row-${record.id}')));
+    await t.pumpAndSettle();
+    await pressRecordMore(t, 'record-basket');
+  }
+
+  testWidgets('記録の「ほか」からかごに入れ、並べ替えてまとめてコピーし、端末に残る', (tester) async {
     wide(tester);
     final access = MemoryUIAccess();
     await access.init();
     final c = await open(tester, access);
     final recent = c.repository!.recent;
     await openPage(tester, 'recent');
-    await tester.tap(find.byKey(Key('basket-toggle-${recent[0].id}')));
-    await tester.pumpAndSettle();
+    await put(tester, recent[0]);
     expect(find.textContaining('文脈かごに入れました（1件）'), findsOneWidget);
-    // 記録の詳細からも入れられる。
-    await tester.tap(find.text(recent[1].title).first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('record-basket')));
-    await tester.pumpAndSettle();
-    expect(find.text('かごから外す'), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    expect(find.text('文脈かごから外す'), findsOneWidget);
+    await put(tester, recent[1]);
     expect(c.basket.ids, [recent[0].id, recent[1].id]);
     // かごに入れたものがある間だけ、「記録」に件数を添えて入口を出す。
+    await openRecordNav(tester);
     final entry = find.byKey(const Key('records-basket'));
-    expect(
-      find.descendant(of: entry, matching: find.text('2件')),
-      findsOneWidget,
-    );
+    expect(tester.widget<HubLine>(entry).note, '2件');
     await tapShown(tester, entry);
-    expect(find.byKey(const Key('basket-item-1')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('basket-down-0')));
+    expect(topTitle(tester), '文脈かご');
+
+    // 並べ替えは、行を押した先で行う。続けて押せるよう、右の欄は開いたままにする。
+    final box = find.byKey(const Key('basket-box')),
+        up = find.byKey(const Key('basket-up')),
+        down = find.byKey(const Key('basket-down'));
+    bool able(Finder f) =>
+        tester.widget<ButtonStyleButton>(f).onPressed != null;
+    expect(box, findsNothing);
+    await tester.tap(find.byKey(Key('record-row-${recent[0].id}')));
+    await tester.pumpAndSettle();
+    expect(find.text('2件のうち1番目に渡します。'), findsOneWidget);
+    expect((able(up), able(down)), (false, true));
+    await tester.tap(down);
     await tester.pumpAndSettle();
     expect(c.basket.ids, [recent[1].id, recent[0].id]);
+    expect(find.text('2件のうち2番目に渡します。'), findsOneWidget);
+    expect((able(up), able(down)), (true, false));
+    final rows = [
+      for (final r in recent.take(2))
+        tester.getTopLeft(find.byKey(Key('record-row-${r.id}'))).dy,
+    ];
+    expect(rows[1], lessThan(rows[0]));
+
     await tester.tap(find.text('12000字'));
     await tester.pumpAndSettle();
     expect(c.basket.maxChars, 12000);
-    ScaffoldMessenger.of(
-      tester.element(find.byKey(const Key('copy-bundle'))),
-    ).clearSnackBars();
     await tester.tap(find.byKey(const Key('copy-bundle')));
     await tester.pumpAndSettle();
     expect(clipboard, contains('# 選んだ記録（2件）'));
@@ -184,48 +203,88 @@ void main() {
     expect(again.basket.maxChars, 12000);
   });
 
-  testWidgets('見つからない記録があるとコピーを止め、外せば再開できる', (tester) async {
+  testWidgets('見つからない記録があるとコピーを止め、外せば再開できる。空にしても、元の並びに戻せる', (tester) async {
     wide(tester);
     final access = MemoryUIAccess();
     await access.init();
     final probe = await open(tester, access);
     final identity = probe.location!.identity,
-        first = probe.repository!.recent[0];
+        recent = probe.repository!.recent.take(2).toList();
     await tester.pumpWidget(const SizedBox());
     access.states[BasketStore.fileName] = jsonEncode({
       'version': 1,
       'vaults': {
         identity: {
-          'ids': ['record-${'0' * 24}', first.id],
+          'ids': ['record-${'0' * 24}', for (final r in recent) r.id],
           'max': 6000,
           'at': '2026-11-01T00:00:00Z',
         },
       },
     });
     final c = await open(tester, access);
-    // メニューが長いときは、かごの行まで送ってから押す。
     await openPage(tester, 'basket');
-    expect(find.text('見つからない記録'), findsOneWidget);
-    expect(
-      tester
-          .widget<FilledButton>(find.byKey(const Key('copy-bundle')))
-          .onPressed,
-      isNull,
+    expect(find.byKey(const Key('basket-missing')), findsOneWidget);
+    final copy = find.byKey(const Key('copy-bundle'));
+    expect(tester.widget<FilledButton>(copy).onPressed, isNull);
+    await tester.tap(find.byKey(const Key('basket-drop-missing')));
+    await tester.pumpAndSettle();
+    final ids = [for (final r in recent) r.id];
+    expect(c.basket.ids, ids);
+    expect(find.byKey(const Key('basket-missing')), findsNothing);
+    await tester.tap(copy);
+    await tester.pumpAndSettle();
+    expect(clipboard, contains(recent.first.sourceId));
+
+    // 1件外し、案内から元の場所へ戻す。
+    final undo = find.descendant(
+      of: find.byType(SnackBar),
+      matching: find.text('取り消す'),
     );
-    await tester.tap(find.byKey(const Key('basket-remove-0')));
+    await tester.tap(find.byKey(Key('record-row-${ids[0]}')));
     await tester.pumpAndSettle();
-    expect(c.basket.ids, [first.id]);
-    await tester.tap(find.byKey(const Key('copy-bundle')));
+    await tester.tap(find.byKey(const Key('basket-remove')));
     await tester.pumpAndSettle();
-    expect(clipboard, contains(first.sourceId));
-    await tester.tap(find.byKey(const Key('basket-clear')));
+    expect(c.basket.ids, [ids[1]]);
+    expect(find.byKey(const Key('basket-box')), findsNothing);
+    await tester.tap(undo);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('basket-clear-confirm')));
-    await tester.pumpAndSettle();
+    expect(c.basket.ids, ids);
+
+    await tapShown(tester, find.byKey(const Key('basket-clear')));
     expect(find.byKey(const Key('basket-empty')), findsOneWidget);
+    // 空にした後に入れたものは、戻した並びの後ろに残す。
+    final late = c.repository!.recent[2].id;
+    await c.toggleBasket(late);
+    await c.toggleBasket(ids[0]);
+    await tester.pumpAndSettle();
+    await tester.tap(undo);
+    await tester.pumpAndSettle();
+    expect(c.basket.ids, [...ids, late]);
   });
 
-  testWidgets('狭い画面でも、「記録」の入口から文脈かごを開ける', (tester) async {
+  testWidgets('空にした後に別のVaultを開いたら、「取り消す」で、開いたVaultのかごに混ぜない', (tester) async {
+    wide(tester);
+    final access = MemoryUIAccess();
+    await access.init();
+    final c = await open(tester, access);
+    await c.toggleBasket(c.repository!.recent.first.id);
+    await openPage(tester, 'recent');
+    await openRecordNav(tester);
+    await tapShown(tester, find.byKey(const Key('records-basket')));
+    await tapShown(tester, find.byKey(const Key('basket-clear')));
+    access.current = fixture();
+    await c.activate(const VaultLocation('vault', 'テスト'));
+    await tester.pumpAndSettle();
+    expect(c.basket.ids, isEmpty);
+    await tester.tap(
+      find.descendant(of: find.byType(SnackBar), matching: find.text('取り消す')),
+    );
+    await tester.pumpAndSettle();
+    expect(c.basket.ids, isEmpty);
+    expect(find.textContaining('Vaultが切り替わった'), findsOneWidget);
+  });
+
+  testWidgets('狭い画面では、「記録」の入口から開き、行を押すと下から出る面で並べ替える', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(() {
@@ -235,10 +294,27 @@ void main() {
     final access = MemoryUIAccess();
     await access.init();
     final c = await open(tester, access);
-    await c.toggleBasket(c.repository!.recent.first.id);
+    final ids = [for (final r in c.repository!.recent.take(2)) r.id];
+    for (final id in ids) {
+      await c.toggleBasket(id);
+    }
     await openPage(tester, 'recent');
+    await openRecordNav(tester);
     await tapShown(tester, find.byKey(const Key('records-basket')));
-    expect(find.byKey(const Key('basket-item-0')), findsOneWidget);
+    await tester.tap(find.byKey(Key('record-row-${ids[1]}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('basket-up')));
+    await tester.pumpAndSettle();
+    expect(c.basket.ids, [ids[1], ids[0]]);
+    // 面の中の「何番目」も、すぐに変わる。
+    expect(find.text('2件のうち1番目に渡します。'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('basket-remove')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('basket-box')), findsNothing);
+    expect(c.basket.ids, [ids[0]]);
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pumpAndSettle();
+    expect(topTitle(tester), '記録');
     expect(tester.takeException(), isNull);
   });
 }

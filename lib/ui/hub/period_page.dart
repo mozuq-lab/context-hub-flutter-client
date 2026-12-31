@@ -227,21 +227,21 @@ extension HubPeriods on HubViewState {
             : '${int.parse(before.period.substring(5))}月';
     return nextInset(
       Padding(
-        key: const Key('period-previous'),
+        key: const Key('period-before'),
         padding: const EdgeInsets.only(top: 20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SelectableText(
               before.note,
-              key: const Key('period-previous-text'),
+              key: const Key('period-before-text'),
               style: look
                   .ownStyle(long ? look.large : look.title)
                   .copyWith(height: 1.65),
             ),
             HubLink(
               '$fromの自分から',
-              key: const Key('period-previous-note'),
+              key: const Key('period-before-note'),
               size: look.small,
               color: look.sub,
               semanticLabel:

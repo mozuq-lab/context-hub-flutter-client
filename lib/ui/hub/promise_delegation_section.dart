@@ -1,20 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
-import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
-import '../../core/people.dart';
 import '../../core/repository.dart';
 import '../dialogs/promise_delegation_dialogs.dart';
 import '../notice.dart';
 import '../undo.dart';
-import '../parts.dart';
 import 'question_section.dart';
 import '../save_checks.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_action_list.dart';
-import 'item_detail_page.dart';
 
 /// 項目に付ける「頼まれたこと」（人から頼まれて自分が返すもの）と「AIに任せる」（AIエージェントに頼める作業）の印。
 /// 行の操作・表示と、人の画面の欄。相手とひとことは端末と人の画面にだけ示し、NOW.mdには載らない。
@@ -259,83 +255,4 @@ extension HubPromiseDelegation on HubViewState {
       tellFailure(e);
     }
   }
-
-  /// 置き場の名前（プロジェクト未定を含む）。
-  String _placeOf(String scope) => scope == unassignedScope
-      ? 'プロジェクト未定'
-      : repo.projects[scope]?.title ?? scope;
-
-  /// 頼まれたことを、本体のHOMEと同じ順（期日切れ→期日の近い順→期日のないものは頼まれた日の古い順）に並べる。
-  List<({String scope, NowItemRef item})> sortedPromised(
-    List<({String scope, NowItemRef item})> rows,
-    String today,
-  ) {
-    bool overdue(NowItemRef i) => i.due != null && i.due!.compareTo(today) < 0;
-    return [...rows]..sort((a, b) {
-      final o = (overdue(b.item) ? 1 : 0) - (overdue(a.item) ? 1 : 0);
-      if (o != 0) return o;
-      final d = (a.item.due ?? '9999').compareTo(b.item.due ?? '9999');
-      if (d != 0) return d;
-      final s = a.item.promiseSince!.compareTo(b.item.promiseSince!);
-      return s != 0 ? s : a.scope.compareTo(b.scope);
-    });
-  }
-
-  /// 人の画面の「この人に頼まれていること」。本体のSUMMARY.mdにも同じ欄があるが、ここでは項目を開く・外す操作を添える。
-  /// 返したこと（完了・解決にしたもの）は、本体のSUMMARY.mdの欄をそのまま示す。
-  List<Widget> promiseSection(HubPerson person) {
-    if (!repo.intakeFeatures.promise) return const [];
-    final today = hubToday(),
-        items = sortedPromised(repo.promisedItems(person.id), today);
-    if (items.isEmpty) return const [];
-    final busy = c.captureWarning != null || c.loading || c.saving;
-    return [
-      sectionTitle(
-        context,
-        'この人に頼まれていること（${items.length}件）',
-        key: const Key('person-promised'),
-        note: '人から頼まれて、自分が返すものとして項目に付けた印です。返したら完了に、断った・ほかの人に渡したときは「外す」を選んでください。',
-      ),
-      groupCard([
-        for (final (:scope, :item) in items)
-          ListTile(
-            key: Key('person-promised-${item.key.substring(0, 12)}'),
-            title: Text(item.shown),
-            subtitle: Text('${_placeOf(scope)}・${promiseDetail(item, today)}'),
-            onTap: () => openItemDetail(scope, item),
-            trailing: TextButton(
-              key: Key('person-promised-clear-${item.key.substring(0, 12)}'),
-              onPressed:
-                  busy ||
-                      repo.promiseRequestIdFor(item.key) != null ||
-                      repo.itemRequestIdFor(item.key) != null
-                  ? null
-                  : () => promiseClear(scope, item),
-              child: Text(
-                repo.promiseRequestIdFor(item.key) != null ? '反映待ち' : '外す',
-              ),
-            ),
-          ),
-      ]),
-      const SizedBox(height: 16),
-    ];
-  }
-}
-
-/// 本体が作る人の一覧（SUMMARY.md）から「この人に頼まれていること」の欄を除く。アプリでは操作付きの欄を別に出すため。
-/// 欄の中の「返したこと」は、見出しを上げて残す（アプリは返したことを記録から組み立てない）。
-String withoutPromiseSection(String body) {
-  final lines = body.split('\n'), out = <String>[];
-  var skipping = false;
-  for (final line in lines) {
-    if (line.startsWith('## ')) {
-      skipping = RegExp(r'^## この人に頼まれていること（\d+件）$').hasMatch(line);
-    } else if (skipping && line.startsWith('### 返したこと')) {
-      skipping = false;
-      out.add(line.substring(1));
-      continue;
-    }
-    if (!skipping) out.add(line);
-  }
-  return out.join('\n');
 }

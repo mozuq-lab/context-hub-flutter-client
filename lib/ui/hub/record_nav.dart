@@ -435,7 +435,6 @@ extension HubRecordNav on HubViewState {
 
   /// その人と関わる、片付いていないこと。
   String? _personNote(HubPerson person) {
-    if (person.page == null) return '一覧は、次の反映で作られます。';
     final promised = repo.promisedItems(person.id).length,
         agenda = repo.agendaFor(person.id).length,
         parts = [

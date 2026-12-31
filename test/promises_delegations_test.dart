@@ -10,7 +10,6 @@ import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
-import 'package:context_hub_client/ui/views.dart' show withoutPromiseSection;
 
 import 'agenda_test.dart' show withAgenda, withPerson;
 import 'capture_test.dart' show TempAccess, location;
@@ -147,20 +146,6 @@ void main() {
       );
       expect(r.projects[projectId]!.nowItems.any((i) => i.promised), isFalse);
     }
-  });
-
-  test('人の一覧から本体の「この人に頼まれていること」を除き、返したことは見出しを上げて残す', () {
-    const body =
-        '# 田中さん\n\n## この人に頼まれていること（1件）\n- 見積もり\n\n### 返したこと（30日以内に完了・解決にしたもの）\n- 12月1日に返した: 資料\n\n## 最近の記録（1件）\n- メモ\n';
-    expect(
-      withoutPromiseSection(body),
-      '# 田中さん\n\n## 返したこと（30日以内に完了・解決にしたもの）\n- 12月1日に返した: 資料\n\n## 最近の記録（1件）\n- メモ\n',
-    );
-    expect(
-      withoutPromiseSection('# 田中さん\n\n## この人に頼まれていること（2件）\n- a\n- b\n'),
-      '# 田中さん\n',
-    );
-    expect(withoutPromiseSection('# 田中さん\n'), '# 田中さん\n');
   });
 
   test('Dartの「頼まれたこと」の依頼を本体が受理し、NOWに相手を載せず、人の画面に届く', () async {
@@ -473,10 +458,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('person-promised')), findsOneWidget);
-    await tester.ensureVisible(find.byKey(Key('person-promised-clear-$short')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(Key('person-promised-clear-$short')));
-    await tester.pumpAndSettle();
+    await openMore(tester, short);
+    await tapShown(tester, find.byKey(Key('promise-clear-$short')));
     await tester.tap(find.text('外す').last);
     await tester.pumpAndSettle();
     request = parseMarkdown(access.requests.values.single).meta;

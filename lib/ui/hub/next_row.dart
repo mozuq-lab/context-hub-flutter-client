@@ -322,7 +322,9 @@ extension HubNextRow on HubViewState {
       if (item.progressing && progressStale(item, today, progressStaleDays))
         '${waitingDays(progressMoved(item), today)}日更新なし',
       if (item.progressing) ?item.progressNote,
-      if (item.promised) '${promiseFrom(item)}から頼まれた',
+      // 頼んだ人の画面では、くり返さない。
+      if (item.promised && widget.page != 'person:${item.promisePerson}')
+        '${promiseFrom(item)}から頼まれた',
       if (item.steps case final steps?)
         steps.finished
             ? '手順は全部済み'

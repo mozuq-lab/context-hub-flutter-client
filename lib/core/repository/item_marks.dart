@@ -186,18 +186,16 @@ extension HubRepositoryItemMarks on HubRepository {
 
   /// 「頼まれたこと」の相手にした登録した人のID。登録した人を相手にしたならその人（登録から外した人は除く）、
   /// 名前で書いた相手なら、その名前に名前か呼び名が出てくる人（本体の人の一覧と同じ規則）。印がなければ空。
-  List<String> promisedBy(NowItemRef item) {
-    if (!item.promised) return const [];
-    if (item.promisePerson case final id?) {
-      return people.containsKey(id) ? [id] : const [];
-    }
-    final who = item.promiseWho;
-    return [
-      if (who != null)
-        for (final person in orderedPeople)
-          if (mentionsPerson(who, person)) person.id,
-    ];
-  }
+  List<String> promisedBy(NowItemRef item) =>
+      item.promised ? _askers(item.promisePerson, item.promiseWho) : const [];
+
+  List<String> _askers(Object? person, Object? who) => person != null
+      ? [if (people.containsKey(person)) person as String]
+      : [
+          if (who is String)
+            for (final p in orderedPeople)
+              if (mentionsPerson(who, p)) p.id,
+        ];
 
   /// 片付いていない「頼まれたこと」の項目と置き場（プロジェクトの並び順、プロジェクト未定は最後）。
   /// 本体のHOMEと同じく、進行中のプロジェクトとプロジェクト未定の本人の行動を数える。[personId]を渡すと、
@@ -216,6 +214,65 @@ extension HubRepositoryItemMarks on HubRepository {
           (personId == null || promisedBy(i).contains(personId)))
         (scope: unassignedScope, item: i),
   ];
+
+  /// [personId]の人に返したこと（頼まれたことのうち、完了・解決にしたもの。新しい順）。
+  ///
+  /// 片付いた項目の一覧には印が残らないので、片付けるまで効いていた最後の「頼まれたこと」の記録から引く。
+  /// 本体の人の一覧（SUMMARY.md）の「返したこと」と同じ決まり。
+  List<DoneItem> returnedTo(String personId) {
+    final marks = [
+      for (final r in _itemRecords)
+        if (r.kind == 'promise') r,
+    ];
+    return [
+      if (marks.isNotEmpty)
+        for (final d in doneItems.reversed)
+          if (_promiseBefore(d, marks) case final p?)
+            if (_askers(p['person'], p['who']).contains(personId)) d,
+    ];
+  }
+
+  /// [done]を片付けるまで効いていた「頼まれたこと」の印。[marks]は、その記録のすべて（作った順）。
+  Map<dynamic, dynamic>? _promiseBefore(
+    DoneItem done,
+    List<_ItemRecord> marks,
+  ) {
+    final report = _itemRecordById[done.id]!,
+        key = _settledItemKey(report),
+        input = report['input_id'] as String,
+        action = _isAction(input);
+    // 作業の記録が届くと、項目のキーが変わることがある。そのときは、同じ欄の同じ文（自分で足した行動は、同じ入力）で引き継ぐ。
+    // 今も一覧にある項目の印と、先に片付いた項目の印は、文が同じでも別の項目のもの。
+    bool sameRow(_ItemRecord r) {
+      final its = _settledItemKey(r.j);
+      if (its == key) return true;
+      return r.j['section'] == done.section &&
+          (action
+              ? r.j['input_id'] == input
+              : r.j['text'] == done.text &&
+                    !_isAction(r.j['input_id'] as String)) &&
+          !(itemsOf(done.scope)?.any((i) => i.key == its) ?? false) &&
+          !_itemRecords.any(
+            (x) =>
+                x.kind == 'resolution' &&
+                x.j['action'] != 'reopen' &&
+                x.j['item_key'] == r.j['item_key'] &&
+                !x.at.isBefore(r.at) &&
+                !x.at.isAfter(done.at),
+          );
+    }
+
+    final mark = marks
+        .where(
+          (r) =>
+              !r.at.isAfter(done.at) &&
+              resolveProject(r.j['project_id'] as String) == done.scope &&
+              sameRow(r),
+        )
+        .lastOrNull
+        ?.j['promise'];
+    return mark is Map ? mark : null;
+  }
 
   /// 片付いていない「AIに任せた」項目と置き場（進行中のプロジェクトの並び順、プロジェクト未定は最後）。
   /// 本体のHOMEの「AIに任せた」と同じく、進行中のプロジェクトとプロジェクト未定の本人の行動だけを数える。

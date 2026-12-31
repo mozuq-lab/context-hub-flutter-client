@@ -160,16 +160,16 @@ void main() {
       expect(_said(t, 'period-open'), '途中');
       expect(_said(t, 'period-counts'), 'メモを2件書きました。');
       expect(
-        t.widget<SelectableText>(at('period-previous-text')).data,
+        t.widget<SelectableText>(at('period-before-text')).data,
         '水やりが続いた',
       );
       expect(_able(t, 'period-next'), isFalse);
 
-      await press(t, at('period-previous-note'));
+      await press(t, at('period-before-note'));
       expect(_said(t, 'period-title'), periodLabel(_last));
       expect(at('period-open'), findsNothing);
       // その月のひとことは、下の「ひとこと」に出る。
-      expect(at('period-previous-text'), findsNothing);
+      expect(at('period-before-text'), findsNothing);
       expect(t.widget<SelectableText>(at('period-note-text')).data, '水やりが続いた');
       expect(
         _said(t, 'period-counts'),

@@ -18,6 +18,7 @@ import '../look/phrase_text.dart';
 import '../look/pick.dart';
 import '../look/row.dart' show HubRow;
 import '../look/text_width.dart';
+import 'columns.dart';
 import 'hub_view.dart';
 import 'next_pane.dart';
 import 'next_row.dart' show nextDate, nextWritten;
@@ -28,6 +29,7 @@ class RecordListing {
   const RecordListing({
     required this.wide,
     this.tokens = const [],
+    this.marked = true,
     this.project,
     this.dated = true,
     this.tab = RecordTab.all,
@@ -37,8 +39,10 @@ class RecordListing {
   /// 右の欄を並べて出しているか。
   final bool wide;
 
-  /// 当たった所に地の色を付ける語（`HubRepository.searchTokens`の形）。
+  /// 当たった所の前後を抜き出す語（`HubRepository.searchTokens`の形）と、そこに地の色を付けるか（どの行でも同じ語に当たると
+  /// 分かっている一覧では、付けない）。
   final List<String> tokens;
+  final bool marked;
 
   /// 絞っているプロジェクト（行には、その名前を出さない）。
   final String? project;
@@ -193,18 +197,17 @@ extension HubRecordRows on HubViewState {
     final e = hit.entry,
         look = HubLook.of(context),
         touch = look.touch,
-        tokens = view.tokens,
+        marks = view.marked ? view.tokens : const <String>[],
         text = _shownText(hit, view),
         style = e.own
             ? look.ownStyle(look.large)
             : (touch ? look.bodyStyle : look.rowStyle).copyWith(height: 1.75),
         small = look.noteStyle.copyWith(height: 1.7, fontFeatures: hubTabular),
         facts = _facts(hit, view),
-        under = _under(hit, view),
-            // 1行目の高さ。印の中心を、1行目の中心にそろえる。
-            line =
-            MediaQuery.textScalerOf(context).scale(style.fontSize!) *
-            style.height!;
+        under = _under(hit, view);
+    // 1行目の高さ。印の中心を、1行目の中心にそろえる。
+    final line =
+        MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
     final mark = switch (e.kind) {
       RecordKind.done || RecordKind.round => const RingMark(RingState.sent),
       RecordKind.decided => const DiamondMark(DiamondState.sent),
@@ -214,23 +217,23 @@ extension HubRecordRows on HubViewState {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        tokens.isEmpty
+        marks.isEmpty
             ? PhraseText(
                 text,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
                 style: style,
               )
-            : _marked(text, tokens, style, maxLines: 3),
+            : _marked(text, marks, style, maxLines: 3),
         for (final t in under)
-          tokens.isEmpty
+          marks.isEmpty
               ? Text(
                   t,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: small,
                 )
-              : _marked(t, tokens, small, maxLines: 2),
+              : _marked(t, marks, small, maxLines: 2),
         if (facts.isNotEmpty)
           Text.rich(
             TextSpan(
@@ -286,6 +289,38 @@ extension HubRecordRows on HubViewState {
                 Expanded(child: body),
               ],
             ),
+    );
+  }
+
+  /// 片付けたこと・決めたことの1行。ほかの行と同じ並べ方で、右に片付けた日を出す。押すと中身を出す。
+  Widget closedRow(RecordEntry e, ColumnFrame frame, {required Key key}) {
+    final look = HubLook.of(context),
+        decided = e.kind == RecordKind.decided,
+        scope = e.done?.scope,
+        place = scope == null || scope == unassignedScope
+            ? 'プロジェクト未定'
+            : repo.dayPlaceTitle(scope),
+        when = nextDate(e.day!, hubToday(), weekday: false);
+    return HubRow(
+      key: key,
+      mark: SizedBox.fromSize(
+        size: look.ringBox,
+        child: Center(
+          child: decided
+              ? const DiamondMark(DiamondState.sent)
+              : const RingMark(RingState.sent),
+        ),
+      ),
+      text: e.text,
+      lines: 2,
+      note: e.question,
+      project: place,
+      when: when,
+      shape: frame.shape,
+      selected: frame.wide && nextPicked == e.id,
+      focusNode: nextLine(e.id),
+      semanticLabel: [e.text, ?e.question, place, when].join('、'),
+      onTap: () => openEntry(e, wide: frame.wide),
     );
   }
 

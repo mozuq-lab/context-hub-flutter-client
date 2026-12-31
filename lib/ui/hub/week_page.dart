@@ -1,14 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
-import '../../core/record_list.dart';
-import '../../core/repository.dart';
 import '../../core/week_view.dart';
 import '../look/buttons.dart';
 import '../look/focus_block.dart';
 import '../look/look.dart';
-import '../look/marks.dart';
 import '../look/phrase_text.dart';
 import '../look/row.dart';
 import '../markdown_view.dart';
@@ -18,7 +14,7 @@ import 'flow_section.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'insights_section.dart';
-import 'next_row.dart' show nextDate, nextWritten;
+import 'next_row.dart' show nextWritten;
 import 'project_pane.dart';
 import 'record_nav.dart';
 import 'record_rows.dart';
@@ -121,7 +117,7 @@ extension HubWeek on HubViewState {
           week.closed,
           limit: 5,
           indent: true,
-          (e, _) => _closedLine(e, frame),
+          (e, _) => closedRow(e, frame, key: Key('week-closed-${e.id}')),
         ),
         if (week.rounds > 0)
           nextInset(
@@ -137,37 +133,6 @@ extension HubWeek on HubViewState {
             ),
           ),
       ]);
-
-  Widget _closedLine(RecordEntry e, ColumnFrame frame) {
-    final look = HubLook.of(context),
-        decided = e.kind == RecordKind.decided,
-        scope = e.done?.scope,
-        place = scope == null || scope == unassignedScope
-            ? 'プロジェクト未定'
-            : repo.dayPlaceTitle(scope),
-        when = nextDate(e.day!, hubToday(), weekday: false);
-    return HubRow(
-      key: Key('week-closed-${e.id}'),
-      mark: SizedBox.fromSize(
-        size: look.ringBox,
-        child: Center(
-          child: decided
-              ? const DiamondMark(DiamondState.sent)
-              : const RingMark(RingState.sent),
-        ),
-      ),
-      text: e.text,
-      lines: 2,
-      note: e.question,
-      project: place,
-      when: when,
-      shape: frame.shape,
-      selected: frame.wide && nextPicked == e.id,
-      focusNode: nextLine(e.id),
-      semanticLabel: [e.text, ?e.question, place, when].join('、'),
-      onTap: () => openEntry(e, wide: frame.wide),
-    );
-  }
 
   // ---- 本体がまとめた文章 ----
 

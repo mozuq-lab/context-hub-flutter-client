@@ -6,7 +6,9 @@ bool hubOwnHead(String page) =>
     hubMainPages.contains(page) ||
     page == 'digest' ||
     page == 'days' ||
-    page.startsWith('project:');
+    page == 'basket' ||
+    page.startsWith('project:') ||
+    page.startsWith('person:');
 
 /// 本文の領域に出す画面（`HubController.openPage`に渡す名前）と、その題名。
 /// 画面を足したら、ここにも足す。`test/layout_sweep_test.dart`が、ここにある画面をすべて幅と文字の大きさを変えて開く。

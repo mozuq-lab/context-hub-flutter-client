@@ -1,17 +1,18 @@
 import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
-import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
-import '../../core/people.dart';
 import '../../core/repository.dart';
+import '../look/buttons.dart';
+import '../look/look.dart';
+import '../look/phrase_text.dart';
 import '../undo.dart';
 import '../parts.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_action_list.dart';
-import 'item_detail_page.dart';
+import 'next_pane.dart';
 
 /// 項目に付ける「次に話すこと」の印（登録した人と、その人に会ったときに聞く・伝えること）。
 /// 行の操作・表示と、人の画面の欄。相手は端末と人の画面にだけ示し、NOW.mdには載らない。
@@ -69,7 +70,7 @@ extension HubAgenda on HubViewState {
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
             child: Text(
-              '${clip(item.shown, 80)}\n\n選んだ人の画面の先頭に「次に話すこと」としてまとまります。相手の名前は、AIに渡す文章には載りません。',
+              '${clip(item.shown, 80)}\n\n選んだ人の画面の「次に話すこと」に並びます。相手の名前は、AIに渡す文章には載りません。',
               style: noteStyle(dialog),
             ),
           ),
@@ -100,19 +101,41 @@ extension HubAgenda on HubViewState {
   Future<void> agendaDone(String scope, NowItemRef item) async {
     final person = item.agendaPerson;
     if (person == null) return;
-    if (!await confirmAction(
-          '次に話すことから外す',
-          '${item.shown}\n\n${agendaName(person)}と次に話すことから外すよう依頼します。項目は残ります。済んだ場合は、別に「${item.section == 'next' ? '完了にする' : '決まったことにする'}」も使えます。',
-          '外す',
-        ) ||
-        !mounted) {
-      return;
-    }
     await _sendAgenda(
       scope,
       item,
       null,
-      saved: '次に話すことから外す依頼を保存しました。Mac miniで処理されると反映されます。',
+      saved:
+          '${agendaName(person)}と次に話すことから外しました。項目は残ります。Mac miniで処理されると反映されます。',
+    );
+  }
+
+  /// 人の画面で「次に話すこと」を開いたときに添える、話し終えたときの操作。ほかの画面では、「ほか」から選ぶ。
+  Widget? talkBox(String scope, NowItemRef item) {
+    final person = item.agendaPerson;
+    if (person == null ||
+        widget.page != 'person:$person' ||
+        !repo.intakeFeatures.agenda ||
+        repo.agendaRequestIdFor(item.key) != null) {
+      return null;
+    }
+    final look = HubLook.of(context);
+    return HubNote(
+      key: const Key('pane-agenda'),
+      children: [
+        PhraseText('${agendaName(person)}と、次に話すことです。', style: look.bodyStyle),
+        PhraseText('話し終えたら、ここから外せます。項目は残ります。', style: look.noteStyle),
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: OutlinedButton(
+            key: const Key('pane-agenda-done'),
+            onPressed: busy
+                ? null
+                : () => leaveNext(() => agendaDone(scope, item)),
+            child: const Text('話した'),
+          ),
+        ),
+      ],
     );
   }
 
@@ -129,59 +152,4 @@ extension HubAgenda on HubViewState {
       tellFailure(e);
     }
   }
-
-  /// 人の画面の「次に話すこと」の欄。本体のSUMMARY.mdにも同じ欄があるが、ここでは項目を開く・外す操作を添える。
-  List<Widget> agendaSection(HubPerson person) {
-    final items = repo.agendaFor(person.id);
-    if (items.isEmpty) return const [];
-    final busy = c.captureWarning != null || c.loading || c.saving;
-    return [
-      sectionTitle(
-        context,
-        '次に話すこと（${items.length}件）',
-        key: const Key('person-agenda'),
-        note: 'この人に会ったときに聞く・伝えることとして、項目に付けた印です。話し終えたら「話した」で外せます。',
-      ),
-      groupCard([
-        for (final (:scope, :item) in items)
-          ListTile(
-            key: Key('person-agenda-${item.key.substring(0, 12)}'),
-            title: Text(item.shown),
-            subtitle: Text(
-              scope == unassignedScope
-                  ? 'プロジェクト未定'
-                  : repo.projects[scope]?.title ?? scope,
-            ),
-            onTap: () => openItemDetail(scope, item),
-            trailing: TextButton(
-              key: Key('person-agenda-done-${item.key.substring(0, 12)}'),
-              onPressed:
-                  busy ||
-                      !repo.intakeFeatures.agenda ||
-                      repo.agendaRequestIdFor(item.key) != null ||
-                      repo.itemRequestIdFor(item.key) != null
-                  ? null
-                  : () => agendaDone(scope, item),
-              child: Text(
-                repo.agendaRequestIdFor(item.key) != null ? '反映待ち' : '話した',
-              ),
-            ),
-          ),
-      ]),
-      const SizedBox(height: 16),
-    ];
-  }
-}
-
-/// 本体が作る人の一覧（SUMMARY.md）から「次に話すこと」の欄を除く。アプリでは操作付きの欄を別に出すため。
-String withoutAgendaSection(String body) {
-  final lines = body.split('\n'), out = <String>[];
-  var skipping = false;
-  for (final line in lines) {
-    if (line.startsWith('## ')) {
-      skipping = RegExp(r'^## 次に話すこと（\d+件）$').hasMatch(line);
-    }
-    if (!skipping) out.add(line);
-  }
-  return out.join('\n');
 }

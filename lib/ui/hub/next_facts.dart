@@ -52,8 +52,9 @@ extension HubHubFacts on HubViewState {
         if (pending?.repeat case final repeat?) fact('繰り返し', repeat.label),
       ];
     }
+    // その人の画面にいるときは、押せないふつうの文字にする。
     VoidCallback? person(String? id) =>
-        id != null && repo.people.containsKey(id)
+        id != null && repo.people.containsKey(id) && widget.page != 'person:$id'
         ? () => leaveNext(() => widget.onNavigate('person:$id'))
         : null;
     void detail() => leaveNext(() => openItemDetail(row.scope, item));
@@ -147,7 +148,9 @@ extension HubHubFacts on HubViewState {
           name: 'references',
           onTap: detail,
         ),
-      if (item.agendaPerson case final id?)
+      // その人の画面では、「話した」を添えた囲みに出ている。
+      if (item.agendaPerson case final id?
+          when talkBox(row.scope, item) == null)
         fact('次に話すこと', agendaName(id), name: 'agenda', onTap: person(id)),
       if (row.project case final project?)
         if (repo.milestoneOfItem(project.id, item) case final milestone?)

@@ -9,7 +9,6 @@ import 'package:context_hub_client/core/people.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
-import 'package:context_hub_client/ui/views.dart' show withoutAgendaSection;
 
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
@@ -98,16 +97,6 @@ void main() {
     expect(mentionsPerson('Kenjiに確認', ken), isFalse);
     expect(mentionsPerson('佐藤健さんと話した', ken), isTrue);
     expect(mentionsPerson('佐藤さんと話した', ken), isFalse);
-  });
-
-  test('人の一覧から本体の「次に話すこと」の欄を除く（アプリは操作付きの欄を出す）', () {
-    const body = '# 田中さん\n\n## 次に話すこと（1件）\n- 見積もり\n\n## 最近の記録（1件）\n- メモ\n';
-    expect(withoutAgendaSection(body), '# 田中さん\n\n## 最近の記録（1件）\n- メモ\n');
-    expect(
-      withoutAgendaSection('# 田中さん\n\n## 次に話すこと（2件）\n- a\n- b\n'),
-      '# 田中さん\n',
-    );
-    expect(withoutAgendaSection('# 田中さん\n'), '# 田中さん\n');
   });
 
   test('Dartの「次に話すこと」の依頼を本体が受理し、NOWには相手を載せず、項目一覧と人の画面に届く', () async {
@@ -287,10 +276,10 @@ void main() {
     );
     await tapShown(tester, about);
     expect(find.byKey(const Key('person-agenda')), findsOneWidget);
-    expect(find.byKey(Key('person-agenda-$short')), findsOneWidget);
-    await tester.tap(find.byKey(Key('person-agenda-done-$short')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('外す').last);
+    // その人の画面では、行を押すと、相手の名前の代わりに「話した」を選べる。
+    await openNextRow(tester, short);
+    expect(about, findsNothing);
+    await tester.tap(find.byKey(const Key('pane-agenda-done')));
     await tester.pumpAndSettle();
     final removal = parseMarkdown(access.requests.values.single).meta;
     expect((removal['operation'], removal['person']), ('item-agenda', null));

@@ -88,12 +88,30 @@ extension HubControllerContextBasket on HubController {
     return added;
   }
 
-  Future<void> removeFromBasket(String recordId) => _setBasket(
+  /// [recordIds]をかごから外す。
+  Future<void> dropFromBasket(Set<String> recordIds) => _setBasket(
     (current) => Basket(
-      ids: current.ids.where((id) => id != recordId).toList(),
+      ids: [
+        for (final id in current.ids)
+          if (!recordIds.contains(id)) id,
+      ],
       maxChars: current.maxChars,
     ),
   );
+
+  /// かごを、外す前の並び[ids]に戻す。その後に入れたものは、後ろに残す。
+  Future<void> restoreBasket(List<String> ids) => _setBasket((current) {
+    String key(String id) => repository?.bundleKeyOf(id) ?? id;
+    final back = ids.map(key).toSet();
+    return Basket(
+      ids: [
+        ...ids,
+        for (final id in current.ids)
+          if (!back.contains(key(id))) id,
+      ].take(BasketStore.maxItems).toList(),
+      maxChars: current.maxChars,
+    );
+  });
 
   /// かごの並びを変える。[newIndex]は移動後の位置。
   Future<void> moveInBasket(int oldIndex, int newIndex) =>
@@ -104,9 +122,6 @@ extension HubControllerContextBasket on HubController {
         ids.insert(newIndex.clamp(0, ids.length), id);
         return Basket(ids: ids, maxChars: current.maxChars);
       });
-
-  Future<void> clearBasket() =>
-      _setBasket((current) => Basket(maxChars: current.maxChars));
 
   Future<void> setBasketLimit(int maxChars) {
     if (!Basket.limits.contains(maxChars)) {

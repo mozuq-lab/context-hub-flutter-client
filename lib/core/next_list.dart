@@ -231,6 +231,15 @@ bool nextMarked(NowItemRef item, Set<String> picked) =>
     item.notes != null ||
     picked.contains(item.key);
 
+/// 本人のものとして並べる項目か。AIが拾っただけの行（「やることの候補」）と、AIの読み取りでは、false。
+/// AIの行で「やることにする」を選べない古い本体では、どの項目も本人のものとして並べる。[picked]は[nextMarked]と同じ。
+bool ownItem(HubRepository repo, NowItemRef item, Set<String> picked) =>
+    !repo.intakeFeatures.actions ||
+    nextMarked(item, picked) ||
+    item.section == 'open' &&
+        !(repo.intakeFeatures.openActions && repo.unverifiedNext(item)) &&
+        !repo.openReading(item);
+
 /// 先に済ませることの、今の状態（先に済ませる順）。付けていなければ空。
 List<PrerequisiteState> prerequisiteStatesOf(
   HubRepository repo,
