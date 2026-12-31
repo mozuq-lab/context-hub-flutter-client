@@ -7,16 +7,19 @@ import '../hub/action_add.dart';
 import '../notice.dart';
 import '../parts.dart';
 import '../save_checks.dart';
-import '../undo.dart' show unsavedNotice;
-import '../../storage/capture_service.dart' show CaptureResult;
+import '../send_written.dart';
+import '../undo.dart';
 
-/// プロジェクトの懸念の並びを編集する（足す・文や重さ・見直す日を変える・並べ替え・外す）。結果は変更後の並び全体。
+/// 書き直した懸念の並び[next]と、書いたときに見ていた記録[seen]（懸念がなければnull）。
+typedef ConcernsEdit = ({ProjectConcerns? seen, List<Concern> next});
+
+/// プロジェクトの懸念の並びを編集する（足す・文や重さ・見直す日を変える・並べ替え・外す）。結果は変更後の並び全体（[ConcernsEdit]）。
 /// ここで外した懸念は「起きた」「もう心配ない」の記録を残さずに消える（見直しで閉じるときは[ConcernReviewDialog]を使う）。
 class ConcernsDialog extends StatefulWidget {
   const ConcernsDialog({
     super.key,
     required this.projectTitle,
-    required this.concerns,
+    required this.seen,
     this.initial,
     this.max = concernsMax,
     this.textMaxChars = concernTextChars,
@@ -25,10 +28,10 @@ class ConcernsDialog extends StatefulWidget {
   });
   final String projectTitle;
 
-  /// 今の並び（懸念がなければ空）。
-  final List<Concern> concerns;
+  /// 今の記録（懸念がなければnull）。
+  final ProjectConcerns? seen;
 
-  /// 最初に入れておく並び（秘密情報の確認から戻ったときの、前に書いた内容）。nullなら[concerns]。
+  /// 最初に入れておく、前に書いた並び（[sendWritten]）。nullなら今の並び。
   final List<Concern>? initial;
   final int max, textMaxChars, signMaxChars, prepMaxChars;
 
@@ -59,13 +62,14 @@ class _ConcernRow {
 }
 
 class _ConcernsDialogState extends State<ConcernsDialog> {
-  late final rows = [
-    for (final c in widget.initial ?? widget.concerns)
-      _ConcernRow(
-        c,
-        widget.concerns.where((o) => o.id != null && o.id == c.id).firstOrNull,
-      ),
-  ];
+  late final concerns = widget.seen?.concerns ?? const <Concern>[],
+      rows = [
+        for (final c in widget.initial ?? concerns)
+          _ConcernRow(
+            c,
+            concerns.where((o) => o.id != null && o.id == c.id).firstOrNull,
+          ),
+      ];
 
   @override
   void dispose() {
@@ -140,9 +144,9 @@ class _ConcernsDialogState extends State<ConcernsDialog> {
   bool get changed {
     if (!valid) return true;
     final next = result;
-    if (next.length != widget.concerns.length) return true;
+    if (next.length != concerns.length) return true;
     for (var i = 0; i < next.length; i++) {
-      if (!next[i].sameDraft(widget.concerns[i])) return true;
+      if (!next[i].sameDraft(concerns[i])) return true;
     }
     return false;
   }
@@ -277,9 +281,10 @@ class _ConcernsDialogState extends State<ConcernsDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final removed = widget.concerns
-        .where((c) => !rows.any((r) => r.original?.id == c.id))
-        .toList();
+    final removed = [
+      for (final c in concerns)
+        if (!rows.any((r) => r.original?.id == c.id)) c,
+    ];
     return HubAlertDialog(
       key: const Key('concerns-dialog'),
       title: const Text('プロジェクトの懸念'),
@@ -330,7 +335,10 @@ class _ConcernsDialogState extends State<ConcernsDialog> {
         FilledButton(
           key: const Key('concerns-submit'),
           onPressed: valid && changed
-              ? () => Navigator.pop(context, result)
+              ? () => Navigator.pop<ConcernsEdit>(context, (
+                  seen: widget.seen,
+                  next: result,
+                ))
               : null,
           child: const Text('依頼する'),
         ),
@@ -482,47 +490,30 @@ class _ConcernReviewDialogState extends State<ConcernReviewDialog> {
   }
 }
 
-/// 依頼の結果を知らせる。保存できたかを返す。
-Future<bool> _sendConcerns(
+/// 足した・変えた懸念の文・兆し・備えに秘密情報らしい文字列があれば、保存の前に知らせる（伏せ字にもできる。変えていない懸念は、
+/// そのまま）。伏せ字にしたら、文字数も確かめる。
+Future<Checked<ConcernsEdit>> _checkSecrets(
   BuildContext context,
-  Future<CaptureResult> Function() send,
-  String saved,
-) async {
-  final to = NoticeTarget(context);
-  try {
-    final result = await send();
-    to.say(result.saved ? saved : unsavedNotice);
-    return result.saved;
-  } catch (e) {
-    to.failure(e);
-    return false;
-  }
-}
-
-/// 足した・変えた懸念の文・兆し・備えに秘密情報らしい文字列があれば、保存の前に知らせる（伏せ字にもできる）。
-/// 保存する並び（変えていない懸念はそのまま）を返す。戻って直す・伏せ字で文字数を超えたならnull。
-Future<List<Concern>?> _checkConcernSecrets(
-  BuildContext context,
-  HubRepository repo,
-  List<Concern> next,
-  List<Concern> before,
+  HubController c,
+  ConcernsEdit edit,
   ({int textMaxChars, int signMaxChars, int prepMaxChars}) limits,
 ) async {
+  final before = edit.seen?.concerns ?? const <Concern>[];
   bool same(Concern c) => before.any((b) => b.id != null && c.sameDraft(b));
   final lines = <String>[
-    for (final c in next)
+    for (final c in edit.next)
       if (!same(c)) ...[c.text, ?c.sign, ?c.prep],
   ];
-  if (lines.isEmpty) return next;
+  if (lines.isEmpty) return (value: edit, problem: null);
   final checked = await checkSecretLinesBeforeSave(
     context,
     lines,
-    secrets: repo.secretPolicy,
+    secrets: c.repository?.secretPolicy,
   );
-  if (checked == null || !context.mounted) return null;
+  if (checked == null) return (value: null, problem: null);
   var i = 0;
-  final result = [
-    for (final c in next)
+  final next = [
+    for (final c in edit.next)
       if (same(c))
         c
       else
@@ -537,65 +528,55 @@ Future<List<Concern>?> _checkConcernSecrets(
           reviewedOn: c.reviewedOn,
         ),
   ];
-  if (result.any(
-    (c) =>
-        !validConcernText(c.text, limits.textMaxChars) ||
-        (c.sign != null && !validConcernText(c.sign, limits.signMaxChars)) ||
-        (c.prep != null && !validConcernText(c.prep, limits.prepMaxChars)),
-  )) {
-    notice(context, '伏せ字にすると文字数を超えます。文を短くしてください。');
-    return null;
-  }
-  return result;
+  return next.any(
+        (c) =>
+            !validConcernText(c.text, limits.textMaxChars) ||
+            (c.sign != null &&
+                !validConcernText(c.sign, limits.signMaxChars)) ||
+            (c.prep != null && !validConcernText(c.prep, limits.prepMaxChars)),
+      )
+      ? (value: null, problem: '伏せ字にすると文字数を超えます。文を短くしてください。')
+      : (value: (seen: edit.seen, next: next), problem: null);
 }
 
-/// プロジェクトの懸念を編集して依頼する。
+/// プロジェクトの懸念を編集して依頼する。書いている間に、別の端末などで並びが変わっていたら、その並びに合わせて開き直す。
 Future<void> editProjectConcerns(
   BuildContext context,
   HubController c,
   HubProject project,
 ) async {
-  final repo = c.repository;
-  final limits = repo?.intakeFeatures.concernLimits;
-  if (repo == null || limits == null) return;
-  final list = repo.concernsOf(project.id);
-  final before = list?.concerns ?? const <Concern>[];
-  List<Concern>? initial;
-  late List<Concern> next;
-  // 秘密情報の確認で「戻って直す」を選んだ・伏せ字で文字数を超えたときは、書いた内容のまま開き直す。
-  while (true) {
-    final value = await showDialog<List<Concern>>(
-      context: context,
-      // 書きかけの懸念を、枠の外のタップで失わない（閉じるのは「やめる」と×）。
-      barrierDismissible: false,
-      builder: (_) => ConcernsDialog(
+  final limits = c.repository?.intakeFeatures.concernLimits;
+  if (limits == null) return;
+  await sendWritten<ConcernsEdit>(
+    context,
+    c,
+    name: 'concerns/${project.id}',
+    form: (written) {
+      final now = c.repository?.concernsOf(project.id);
+      return ConcernsDialog(
         projectTitle: project.title,
-        concerns: before,
-        initial: initial,
+        seen: now,
+        initial: written == null
+            ? null
+            : rebaseConcerns(
+                written.seen?.concerns ?? const [],
+                written.next,
+                now?.concerns ?? const [],
+              ),
         max: limits.max,
         textMaxChars: limits.textMaxChars,
         signMaxChars: limits.signMaxChars,
         prepMaxChars: limits.prepMaxChars,
-      ),
-    );
-    if (value == null || !context.mounted) return;
-    final checked = await _checkConcernSecrets(context, repo, value, before, (
+      );
+    },
+    check: (context, edit) => _checkSecrets(context, c, edit, (
       textMaxChars: limits.textMaxChars,
       signMaxChars: limits.signMaxChars,
       prepMaxChars: limits.prepMaxChars,
-    ));
-    if (!context.mounted) return;
-    if (checked == null) {
-      initial = value;
-      continue;
-    }
-    next = checked;
-    break;
-  }
-  await _sendConcerns(
-    context,
-    () => c.requestProjectConcerns(project.id, list?.recordId, next),
-    '懸念の依頼を保存しました。Mac miniで処理されると反映されます。',
+    )),
+    send: (edit) =>
+        c.requestProjectConcerns(project.id, edit.seen?.recordId, edit.next),
+    saved: (_) => '懸念の依頼を保存しました。Mac miniで処理されると反映されます。',
   );
 }
 
@@ -631,8 +612,9 @@ Future<void> reviewProjectConcern(
           clearReviewOn: review.nextOn == null,
         ),
   ];
-  final saved = await _sendConcerns(
+  final saved = await sendRequest(
     context,
+    c,
     () => c.requestProjectConcerns(
       project.id,
       list.recordId,

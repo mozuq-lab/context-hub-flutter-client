@@ -140,6 +140,8 @@ class _SettleDialogState extends State<SettleDialog> {
       key: Key(chosen == null ? 'resolve-dialog' : 'decision-dialog'),
       title: Text(chosen == null ? '決まったことにする' : '「${chosen.label}」にする'),
       onClose: () => Navigator.pop(context),
+      // 端末の「戻る」や枠の外で閉じると、書いたことは残る。
+      asks: false,
       content: SizedBox(
         width: 520,
         child: DialogScroll(

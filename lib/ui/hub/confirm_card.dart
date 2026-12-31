@@ -1296,11 +1296,10 @@ extension HubConfirmCard on HubViewState {
           'read',
           '読んだ',
           about,
-          () => sendRecordRevisit(
+          () => clearRecordRevisit(
             context,
             c,
             id,
-            on: null,
             reason: 'read',
             saved: '読み返しました。',
           ),

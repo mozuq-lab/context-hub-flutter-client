@@ -82,14 +82,8 @@ extension _RecordKeeping on _RecordDetailState {
       return const [];
     }
     final on = repo.revisitOf(inputId)?.on;
-    void send(String reason, String saved) => sendRecordRevisit(
-      context,
-      c,
-      inputId,
-      on: null,
-      reason: reason,
-      saved: saved,
-    );
+    void send(String reason, String saved) =>
+        clearRecordRevisit(context, c, inputId, reason: reason, saved: saved);
     return [
       (
         key: const Key('revisit-set'),

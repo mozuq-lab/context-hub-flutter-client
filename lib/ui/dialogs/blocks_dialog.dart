@@ -62,6 +62,8 @@ class _BlocksDialogState extends State<BlocksDialog> {
       key: const Key('blocks-dialog'),
       title: const Text('先に済ませること'),
       onClose: () => Navigator.pop(context),
+      // 書くのは、探す言葉だけ。
+      asks: false,
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
         child: DialogScroll(

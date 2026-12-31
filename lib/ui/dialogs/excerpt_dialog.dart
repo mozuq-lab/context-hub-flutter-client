@@ -4,10 +4,9 @@ import 'package:unorm_dart/unorm_dart.dart' as unicode;
 import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
-import '../notice.dart';
 import '../parts.dart';
-import '../save_checks.dart';
-import '../undo.dart' show unsavedNotice;
+import '../send_written.dart';
+import '../undo.dart';
 
 /// 抜き書きの入力（本文から選んだ文・ひとこと・載せるプロジェクト）。
 typedef ExcerptInput = ({String quote, String? note, String? project});
@@ -22,6 +21,7 @@ class ExcerptDialog extends StatefulWidget {
     required this.original,
     required this.projects,
     this.ownerTitle,
+    this.initial,
     this.quoteMaxChars = excerptQuoteChars,
     this.noteMaxChars = excerptNoteChars,
     this.minLetters = excerptMinLetters,
@@ -35,6 +35,9 @@ class ExcerptDialog extends StatefulWidget {
 
   /// 元の記録で本人が指定したプロジェクトの名前（なければnull）。
   final String? ownerTitle;
+
+  /// 最初に入れておく、前に書いた内容（[sendWritten]）。
+  final ExcerptInput? initial;
   final int quoteMaxChars, noteMaxChars, minLetters;
 
   @override
@@ -42,8 +45,13 @@ class ExcerptDialog extends StatefulWidget {
 }
 
 class _ExcerptDialogState extends State<ExcerptDialog> {
-  final quote = TextEditingController(), note = TextEditingController();
-  String? project;
+  late final quote = TextEditingController(text: widget.initial?.quote ?? ''),
+      note = TextEditingController(text: widget.initial?.note ?? '');
+
+  /// 前に選んだプロジェクトが、その後に統合されていたら、選び直す。
+  late String? project = widget.projects.containsKey(widget.initial?.project)
+      ? widget.initial!.project
+      : null;
 
   @override
   void dispose() {
@@ -213,59 +221,49 @@ Future<void> pickRecordExcerpt(
   HubController c,
   HubRecord record,
 ) async {
-  final repo = c.repository;
-  if (repo == null) return;
-  final limits = repo.intakeFeatures.excerptLimits;
-  final latest = repo.correctionChainOf(record.id)?.last ?? record;
-  final owner = record.metadata['project'];
-  final ownerTitle = owner is String
-      ? repo.projects[repo.resolveProject(owner)]?.title
-      : null;
-  final value = await showDialog<ExcerptInput>(
-    context: context,
-    builder: (_) => ExcerptDialog(
-      title: record.title,
-      text: latest.body,
-      original: record.body,
-      ownerTitle: ownerTitle,
-      projects: {
-        for (final p in repo.projects.values)
-          if (p.mergeTarget == null) p.id: p.title,
-      },
-      quoteMaxChars: limits?.quoteMaxChars ?? excerptQuoteChars,
-      noteMaxChars: limits?.noteMaxChars ?? excerptNoteChars,
-      minLetters: limits?.minLetters ?? excerptMinLetters,
-    ),
-  );
-  if (value == null || !context.mounted) return;
-  var note = value.note;
-  if (note != null) {
-    final max = limits?.noteMaxChars ?? excerptNoteChars;
-    note = await checkSecretsBeforeSave(
+  final limits = c.repository?.intakeFeatures.excerptLimits,
+      noteMax = limits?.noteMaxChars ?? excerptNoteChars;
+  if (c.repository == null) return;
+  await sendWritten<ExcerptInput>(
+    context,
+    c,
+    name: 'excerpt/${record.sourceId}',
+    form: (written) {
+      final repo = c.repository!, owner = record.metadata['project'];
+      return ExcerptDialog(
+        title: record.title,
+        text: (repo.correctionChainOf(record.id)?.last ?? record).body,
+        original: record.body,
+        ownerTitle: owner is String
+            ? repo.projects[repo.resolveProject(owner)]?.title
+            : null,
+        projects: {
+          for (final p in repo.projects.values)
+            if (p.mergeTarget == null) p.id: p.title,
+        },
+        initial: written,
+        quoteMaxChars: limits?.quoteMaxChars ?? excerptQuoteChars,
+        noteMaxChars: noteMax,
+        minLetters: limits?.minLetters ?? excerptMinLetters,
+      );
+    },
+    check: (context, input) => checkWords(
       context,
-      note,
-      secrets: repo.secretPolicy,
-    );
-    if (note == null || !context.mounted) return;
-    if (!validExcerptNote(note, max)) {
-      notice(context, '伏せ字にすると$max文字を超えます。ひとことを短くしてください。');
-      return;
-    }
-  }
-  final to = NoticeTarget(context);
-  try {
-    final result = await c.requestRecordExcerpt(
+      c,
+      input,
+      input.note,
+      put: (note) => (quote: input.quote, note: note, project: input.project),
+      fits: (note) => validExcerptNote(note, noteMax),
+      over: '伏せ字にすると$noteMax文字を超えます。ひとことを短くしてください。',
+    ),
+    send: (input) => c.requestRecordExcerpt(
       record.sourceId,
-      value.quote,
-      note: note,
-      project: value.project,
-    );
-    to.say(
-      result.saved ? '抜き書きの依頼を保存しました。Mac miniで処理されると反映されます。' : unsavedNotice,
-    );
-  } catch (e) {
-    to.failure(e);
-  }
+      input.quote,
+      note: input.note,
+      project: input.project,
+    ),
+    saved: (_) => '抜き書きの依頼を保存しました。Mac miniで処理されると反映されます。',
+  );
 }
 
 /// 抜き書きを外す（確かめてから依頼する）。
@@ -302,13 +300,10 @@ Future<void> removeExcerpt(
     ),
   );
   if (ok != true || !context.mounted) return;
-  final to = NoticeTarget(context);
-  try {
-    final result = await c.removeRecordExcerpt(excerpt.id);
-    to.say(
-      result.saved ? '抜き書きを外す依頼を保存しました。Mac miniで処理されると反映されます。' : unsavedNotice,
-    );
-  } catch (e) {
-    to.failure(e);
-  }
+  await sendRequest(
+    context,
+    c,
+    () => c.removeRecordExcerpt(excerpt.id),
+    '抜き書きを外す依頼を保存しました。Mac miniで処理されると反映されます。',
+  );
 }

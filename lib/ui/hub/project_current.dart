@@ -7,7 +7,7 @@ import '../dialogs/project_current_dialog.dart';
 import '../look/buttons.dart';
 import '../look/look.dart';
 import '../look/selectable_phrase.dart';
-import '../undo.dart';
+import '../send_written.dart';
 import 'columns.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
@@ -130,17 +130,10 @@ extension HubProjectCurrent on HubViewState {
               // 書いた文ごと消えるので、次に開いたときに戻す。
               undone: !sent
                   ? null
-                  : () {
-                      keepCurrent(
-                        c,
-                        project.id,
-                        pending.lines,
-                        seen: own?.id,
-                        undone: true,
-                        vault: vault,
-                      );
-                      return wordsKept;
-                    },
+                  : () => keepUndone(c, vault, projectCurrentName(project.id), (
+                      lines: pending.lines,
+                      seen: own?.id,
+                    )),
             ),
           ),
         ),

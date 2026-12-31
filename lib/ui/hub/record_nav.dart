@@ -123,41 +123,54 @@ extension HubRecordNav on HubViewState {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           nextInset(
-            Row(
+            // 前の年の月は名前が長いので、文字が大きいときは「今月へ」を下に置く。
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                step(
-                  'day-month-previous',
-                  '前の月',
-                  HubIcons.back,
-                  month.compareTo(first) > 0,
-                  -1,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    step(
+                      'day-month-previous',
+                      '前の月',
+                      HubIcons.back,
+                      month.compareTo(first) > 0,
+                      -1,
+                    ),
+                    const SizedBox(width: 2),
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        // ふりかえっている月の名前は、押しても変わらないので、ただの文字にする。
+                        child:
+                            repo.intakeFeatures.periods &&
+                                !(widget.page == 'days' && month == period)
+                            ? HubLink(
+                                name,
+                                key: const Key('day-month'),
+                                size: look.row,
+                                semanticLabel: '$nameをふりかえる',
+                                onPressed: () =>
+                                    leaveNext(() => showPeriod(month)),
+                              )
+                            : Text(
+                                name,
+                                key: const Key('day-month'),
+                                style: look.sectionStyle(look.row),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    step(
+                      'day-month-next',
+                      '次の月',
+                      HubIcons.forward,
+                      month.compareTo(now) < 0,
+                      1,
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 2),
-                // ふりかえっている月の名前は、押しても変わらないので、ただの文字にする。
-                if (repo.intakeFeatures.periods &&
-                    !(widget.page == 'days' && month == period))
-                  HubLink(
-                    name,
-                    key: const Key('day-month'),
-                    size: look.row,
-                    semanticLabel: '$nameをふりかえる',
-                    onPressed: () => leaveNext(() => showPeriod(month)),
-                  )
-                else
-                  Text(
-                    name,
-                    key: const Key('day-month'),
-                    style: look.sectionStyle(look.row),
-                  ),
-                const SizedBox(width: 2),
-                step(
-                  'day-month-next',
-                  '次の月',
-                  HubIcons.forward,
-                  month.compareTo(now) < 0,
-                  1,
-                ),
-                const Spacer(),
                 if (month != now)
                   HubLink(
                     '今月へ',

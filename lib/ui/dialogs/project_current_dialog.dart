@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
 import '../../core/models.dart';
-import '../notice.dart';
 import '../parts.dart';
 import '../save_checks.dart';
-import '../undo.dart';
+import '../send_written.dart';
 
-/// プロジェクトの現在地を、本人の言葉で書く・書き直す・下げる画面。結果は分けた行（空なら下げる）。やめたらnull。
+/// 書いた現在地の行[lines]（空なら下げる）と、書いたときに載っていた現在地の記録[seen]。
+typedef CurrentEdit = ({List<String> lines, String? seen});
+
+/// プロジェクトの現在地を、本人の言葉で書く・書き直す・下げる画面。結果は[CurrentEdit]。やめたらnull。
 class ProjectCurrentDialog extends StatefulWidget {
   const ProjectCurrentDialog({
     super.key,
@@ -16,7 +18,6 @@ class ProjectCurrentDialog extends StatefulWidget {
     required this.maxLines,
     required this.maxChars,
     this.initial,
-    this.problem,
   });
   final String projectTitle;
 
@@ -24,11 +25,8 @@ class ProjectCurrentDialog extends StatefulWidget {
   final ProjectCurrent? current;
   final int maxLines, maxChars;
 
-  /// 最初に入れておく文（秘密情報の確認から戻ったとき・保存できなかったときの、前に書いた内容）。
+  /// 最初に入れておく文（前に書いた内容など）。nullなら、今載っている文。
   final List<String>? initial;
-
-  /// 保存できなかった理由。
-  final String? problem;
 
   @override
   State<ProjectCurrentDialog> createState() => _ProjectCurrentDialogState();
@@ -62,8 +60,13 @@ class _ProjectCurrentDialogState extends State<ProjectCurrentDialog> {
   /// 下げるのを確かめる。「やめる」なら、書きかけの文のままこの画面に残る。
   Future<void> _clear() async {
     final ok = await _confirmClear(context);
-    if (ok && mounted) Navigator.pop(context, const <String>[]);
+    if (ok && mounted) _close(const []);
   }
+
+  void _close(List<String> lines) => Navigator.pop<CurrentEdit>(context, (
+    lines: lines,
+    seen: widget.current?.id,
+  ));
 
   @override
   Widget build(BuildContext context) {
@@ -83,10 +86,6 @@ class _ProjectCurrentDialogState extends State<ProjectCurrentDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (widget.problem case final problem?) ...[
-                NoticeBox(problem, key: const Key('project-current-problem')),
-                const SizedBox(height: 12),
-              ],
               Text(
                 widget.projectTitle,
                 style: const TextStyle(fontWeight: FontWeight.w600),
@@ -132,7 +131,7 @@ class _ProjectCurrentDialogState extends State<ProjectCurrentDialog> {
         FilledButton(
           key: const Key('project-current-submit'),
           onPressed: problem == null && lines.isNotEmpty
-              ? () => Navigator.pop(context, lines)
+              ? () => _close(lines)
               : null,
           child: const Text('載せる'),
         ),
@@ -141,140 +140,67 @@ class _ProjectCurrentDialogState extends State<ProjectCurrentDialog> {
   }
 }
 
-/// 送れなかった・取り消した現在地の文。[seen]は、書いたときに載っていた現在地の記録。
-typedef _KeptCurrent = ({List<String> lines, String? seen, bool undone});
+/// 書いた現在地を残すときの名前（[sendWritten]・[keepUndone]。残すものは[CurrentEdit]）。
+String projectCurrentName(String projectId) => 'project-current/$projectId';
 
-/// 書いた現在地の文を残す（次に[editProjectCurrent]で開いたときに戻す）。[undone]は、送った依頼を取り消したか。
-void keepCurrent(
-  HubController c,
-  String projectId,
-  List<String> lines, {
-  required String? seen,
-  required bool undone,
-  String? vault,
-}) => c.keepWritten(vault ?? c.location?.identity, _currentName(projectId), (
-  lines: lines,
-  seen: seen,
-  undone: undone,
-));
-
-String _currentName(String projectId) => 'project-current/$projectId';
-
-/// 現在地を書く・書き直す・下げる依頼をする。秘密情報らしい文字列は保存の前に確かめ、保存できなければ書いた内容のまま開き直す
-/// （保存している間に画面を移っていたら、次に開いたときに戻す）。[add]は、今の現在地の後ろに足した状態で始める文（AIの読み取り）。
+/// 現在地を書く・書き直す・下げる依頼をする。秘密情報らしい文字列は、保存の前に確かめる。[add]は、今の現在地の後ろに足した状態で始める
+/// 文（AIの読み取り）。
 Future<void> editProjectCurrent(
   BuildContext context,
   HubController c,
   HubProject project, {
   List<String> add = const [],
 }) async {
-  final repo = c.repository, limits = repo?.intakeFeatures.projectCurrentLimits;
-  if (repo == null || limits == null) return;
-  final vault = c.location?.identity, to = NoticeTarget(context);
-  // 別の端末で書き直されていたら、その文を読んでから、書いた内容で書き直すかを決めてもらう。
-  String changed(ProjectCurrent? now, String? seen) =>
-      now == null || now.id == seen ? '' : ' 今の現在地: ${now.lines.join(' / ')}';
-  // 画面を開いたときに見ていた現在地を書き直す。書いている間に別の端末で変わっていたら、保存の前に知らせる。
-  var current = project.ownCurrent;
-  final left = c.takeWritten<_KeptCurrent>(_currentName(project.id));
-  var initial = add.isEmpty
-      ? left?.lines
-      : [...left?.lines ?? current?.lines ?? const <String>[], ...add];
-  var problem = left == null
-      ? null
-      : '${left.undone ? '取り消した' : '送れなかった'}文を戻しました。${changed(current, left.seen)}';
-  while (true) {
-    if (!context.mounted) return;
-    final shown = current, text = initial, why = problem;
-    final value = await showDialog<List<String>>(
-      context: context,
-      // 書きかけの文を、枠の外のタップで失わない（閉じるのは「やめる」と×）。
-      barrierDismissible: false,
-      builder: (_) => ProjectCurrentDialog(
+  final limits = c.repository?.intakeFeatures.projectCurrentLimits;
+  if (limits == null) return;
+  ProjectCurrent? now() => c.repository?.projects[project.id]?.ownCurrent;
+  var more = add;
+  await sendWritten<CurrentEdit>(
+    context,
+    c,
+    name: projectCurrentName(project.id),
+    form: (written) {
+      final current = now(),
+          lines = <String>[
+            ...written?.lines ?? current?.lines ?? const [],
+            ...more,
+          ];
+      more = const [];
+      return ProjectCurrentDialog(
         projectTitle: project.title,
-        current: shown,
+        current: current,
         maxLines: limits.maxLines,
         maxChars: limits.lineMaxChars,
-        initial: text,
-        problem: why,
-      ),
-    );
-    if (value == null || !context.mounted) return;
-    var lines = value;
-    if (lines.isNotEmpty) {
+        initial: lines,
+      );
+    },
+    hasWords: (edit) => edit.lines.isNotEmpty,
+    // 別の端末で書き直されていたら、その文を読んでから、書いた内容で書き直すかを決めてもらう。
+    since: (edit) => switch (now()) {
+      final now? when now.id != edit.seen => '今の現在地: ${now.lines.join(' / ')}',
+      _ => '',
+    },
+    check: (context, edit) async {
+      if (edit.lines.isEmpty) return (value: edit, problem: null);
       final checked = await checkSecretLinesBeforeSave(
         context,
-        lines,
-        secrets: repo.secretPolicy,
+        edit.lines,
+        secrets: c.repository?.secretPolicy,
       );
-      if (!context.mounted) return;
-      if (checked == null ||
-          !validProjectCurrentLines(
+      if (checked == null) return (value: null, problem: null);
+      return validProjectCurrentLines(
             checked,
             maxLines: limits.maxLines,
             maxChars: limits.lineMaxChars,
-          )) {
-        initial = value;
-        problem = checked == null ? null : '伏せ字にすると文字数を超えます。文を短くしてください。';
-        continue;
-      }
-      lines = checked;
-    }
-    // 書いている間にVaultが切り替わっていたら、別のVaultの同じ名前のプロジェクトへ書かない。
-    if (c.location?.identity != vault) {
-      notice(context, 'Vaultが切り替わったため、現在地は保存していません。');
-      return;
-    }
-    try {
-      final result = await c.requestProjectCurrent(
-        project.id,
-        shown?.id,
-        lines,
-      );
-      to.show(
-        (at) => requestNotice(
-          at,
-          c,
-          result,
-          lines.isEmpty
-              ? '書いた現在地を下げる依頼を保存しました。Mac miniで処理されると反映されます。'
-              : '現在地を保存しました。Mac miniで処理されると反映されます。',
-          // 書いた文ごと消えるので、次に開いたときに戻す。
-          undone: lines.isEmpty
-              ? null
-              : () {
-                  keepCurrent(
-                    c,
-                    project.id,
-                    lines,
-                    seen: shown?.id,
-                    undone: true,
-                    vault: vault,
-                  );
-                  return wordsKept;
-                },
-        ),
-      );
-      return;
-    } catch (e) {
-      if (lines.isEmpty) return to.failure(e);
-      if (!context.mounted) {
-        keepCurrent(
-          c,
-          project.id,
-          value,
-          seen: shown?.id,
-          undone: false,
-          vault: vault,
-        );
-        return to.say('${HubController.message(e)}$keptNotice');
-      }
-      final now = c.repository?.projects[project.id]?.ownCurrent;
-      initial = value;
-      problem = '${HubController.message(e)}${changed(now, shown?.id)}';
-      current = now;
-    }
-  }
+          )
+          ? (value: (lines: checked, seen: edit.seen), problem: null)
+          : (value: null, problem: '伏せ字にすると文字数を超えます。文を短くしてください。');
+    },
+    send: (edit) => c.requestProjectCurrent(project.id, edit.seen, edit.lines),
+    saved: (edit) => edit.lines.isEmpty
+        ? '書いた現在地を下げる依頼を保存しました。Mac miniで処理されると反映されます。'
+        : '現在地を保存しました。Mac miniで処理されると反映されます。',
+  );
 }
 
 Future<bool> _confirmClear(BuildContext context) async =>

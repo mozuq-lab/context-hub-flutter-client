@@ -91,6 +91,7 @@ class _DayCloseDialogState extends State<DayCloseDialog> {
       key: const Key('day-close-dialog'),
       title: Text('今日（${monthDay(widget.day)}）を締める'),
       onClose: () => Navigator.pop(context),
+      asks: false,
       content: SizedBox(
         width: 640,
         child: DialogScroll(

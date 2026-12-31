@@ -13,7 +13,7 @@ import '../look/look.dart';
 import '../look/marks.dart';
 import '../look/phrase_text.dart';
 import '../look/row.dart';
-import '../undo.dart' show wordsKept;
+import '../send_written.dart';
 import 'columns.dart';
 import 'flow_section.dart';
 import 'hub_common.dart';
@@ -559,10 +559,7 @@ extension HubPeriods on HubViewState {
                 // 書いた文ごと消えるので、次に開いたときに戻す。
                 undone: note == null
                     ? null
-                    : () {
-                        keepPeriodNote(c, vault, at, note);
-                        return wordsKept;
-                      },
+                    : () => keepUndone(c, vault, periodNoteName(at), note),
               ),
           ],
         ),

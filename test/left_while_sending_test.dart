@@ -297,7 +297,7 @@ void main() {
       await openPage(t, 'home');
       await open(t);
       expect(
-        find.text('送れなかった文を戻しました。 今の現在地: 原稿は半分まで / 会場の返事を待っている'),
+        find.text('送れなかった内容を戻しました。今の現在地: 原稿は半分まで / 会場の返事を待っている'),
         findsOneWidget,
       );
     });

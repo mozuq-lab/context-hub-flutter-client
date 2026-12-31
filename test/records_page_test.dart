@@ -407,6 +407,41 @@ void main() {
     });
   });
 
+  // 年が明けると、先月の名前にも年が付いて長くなる。
+  for (final (size, scale) in const [
+    (_wide, 1.3),
+    (Size(900, 2400), 2.0),
+    (Size(360, 800), 2.0),
+  ]) {
+    testWidgets('前の年の月を開いても、カレンダーの頭がはみ出さない（幅${size.width.toInt()}・文字$scale倍）', (
+      t,
+    ) async {
+      t.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+      await _open(
+        t,
+        withMemoList(mixed(), [Memo(9, '去年のメモ', at: on(400))]),
+        size: size,
+      );
+      await openRecordNav(t);
+      final year = '${int.parse(hubToday().substring(0, 4)) - 1}年';
+      Finder named() =>
+          find.descendant(of: at('day-month'), matching: find.byType(Text));
+      while (!t.widget<Text>(named()).data!.startsWith(year)) {
+        await press(t, at('day-month-previous'));
+      }
+      expect(t.takeException(), isNull);
+      // 名前も「今月へ」も、欄の中に全部入っている。
+      final box = t.getRect(at('part-calendar'));
+      for (final part in [named(), at('day-month-next'), at('day-today')]) {
+        expect(t.getRect(part).left, greaterThanOrEqualTo(box.left));
+        expect(t.getRect(part).right, lessThanOrEqualTo(box.right));
+      }
+      await press(t, at('day-today'));
+      expect(t.widget<Text>(named()).data, isNot(startsWith(year)));
+    });
+  }
+
   group('語で探す', () {
     testWidgets('いまの次の一手・現在地・プロジェクト・人も「いまの状態」に出し、押すと中身を開く', (t) async {
       await _open(
@@ -550,7 +585,12 @@ void main() {
       expect(at('record-pending'), findsOneWidget);
       final id = access.requests.keys.single;
       access.files = withMemoList(access.files, [
-        Memo(1, '受け取りを待つメモ', at: on(1), meta: {'source_event_id': id}),
+        Memo(
+          1,
+          '受け取りを待つメモ',
+          at: '${access.sent.single.meta['occurred_at']}',
+          meta: {'source_event_id': id},
+        ),
       ]);
       access.accept(id, input: ulidId('IN', 1));
       await c.reload();

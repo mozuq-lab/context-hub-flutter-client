@@ -51,33 +51,8 @@ void leaveWriting(BuildContext context, [WriteEnd? end]) {
   }
 }
 
-/// 書きかけを端末に残さないので、閉じると書いたことが消える。消してよいかを聞く。
-Future<bool> askToLoseWriting(BuildContext context) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => HubAlertDialog(
-        title: const Text('書いたことを消して、閉じますか?'),
-        onClose: () => Navigator.pop(context, false),
-        content: const SizedBox(
-          width: 440,
-          child: DialogScroll(
-            child: Text('書きかけを、この端末に残さない設定です。閉じると、書いたことは残りません。'),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('続きを書く'),
-          ),
-          FilledButton(
-            key: const Key('write-lose'),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('消して閉じる'),
-          ),
-        ],
-      ),
-    ) ==
-    true;
+/// 書きかけを端末に残さない設定で、書いたことのある面を閉じるときの、[askToLoseWriting]の訳。
+const notKeptWriting = '書きかけを、この端末に残さない設定です。閉じると、書いたことは残りません。';
 
 /// 端末に残さずに、次に「書く」を開いたときにだけ戻す文の名前（[HubController.keepWritten]の`what`）。[key]は書きかけの鍵。
 String writingName(String key) => 'write/$key';

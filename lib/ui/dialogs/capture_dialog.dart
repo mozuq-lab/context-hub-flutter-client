@@ -30,6 +30,7 @@ import '../look/keep_in_view.dart';
 import '../look/look.dart';
 import '../look/select.dart';
 import '../look/tap.dart';
+import '../parts.dart' show askToLoseWriting;
 import '../pick_day.dart';
 import '../record_view.dart';
 import '../save_checks.dart';

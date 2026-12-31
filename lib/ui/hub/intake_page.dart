@@ -665,7 +665,7 @@ extension HubIntake on HubViewState {
         resent = preference && c.preferenceSyncEnabled,
         draft = await c.drafts.ofOperation(result.operationId),
         left = switch (draft) {
-          null => '',
+          null when !c.keepsWritten(result.operationId) => '',
           (text: false, kind: _) => '書いた文は、この端末に残っていません。',
           (text: true, kind: 'memo') => '書いた文は、「書く」に残っています。',
           (text: true, kind: 'refused') => '書き直した文は、「確認」の「書き直す」に残っています。',

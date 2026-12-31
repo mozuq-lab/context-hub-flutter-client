@@ -181,6 +181,24 @@ void requestNotice(
   shown.closed.whenComplete(() => c.removeListener(next));
 }
 
+/// 依頼を送り、結果を「取り消す」と一緒に知らせる（送れなければ、その訳を知らせる）。保存できたらtrue。
+Future<bool> sendRequest(
+  BuildContext context,
+  HubController c,
+  Future<CaptureResult> Function() send,
+  String saved,
+) async {
+  final to = NoticeTarget(context);
+  try {
+    final result = await send();
+    to.show((at) => requestNotice(at, c, result, saved));
+    return result.saved;
+  } catch (e) {
+    to.failure(e);
+    return false;
+  }
+}
+
 /// 依頼ごとの、まとめて送った件数（候補をまとめて「やらない」にした依頼は、候補の数）。取り消すと依頼の記録がなくなるので、
 /// 取り消す前に控える。
 Map<String, int> requestSizes(HubController c) => {

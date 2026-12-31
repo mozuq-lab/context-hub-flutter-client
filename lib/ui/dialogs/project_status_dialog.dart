@@ -162,6 +162,8 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
             : '${widget.project.title}の状態',
       ),
       onClose: _cancel,
+      // 端末の「戻る」や枠の外で閉じると、書いたことは残る。
+      asks: false,
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560),
         child: DialogScroll(

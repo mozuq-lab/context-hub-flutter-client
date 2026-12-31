@@ -6,9 +6,9 @@ import 'package:flutter/services.dart';
 import 'look/buttons.dart';
 import 'look/icons.dart';
 import 'look/look.dart';
-import 'look/marks.dart';
 import 'look/tap.dart';
 import 'look/text_width.dart';
+import 'notice_box.dart';
 import 'parts.dart' show Utf16LengthLimit;
 import 'write_frame.dart';
 
@@ -164,58 +164,31 @@ class WriteNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = HubLook.of(context);
-    final link = switch (action) {
-      final action? => HubLink(
-        action.label,
-        key: action.key,
-        size: look.small,
-        onPressed: action.onPressed,
-      ),
-      _ => null,
-    };
-    if (!boxed) {
-      final words = Text(text, style: look.noteStyle);
+    if (boxed) {
       return Padding(
         padding: EdgeInsets.only(top: top),
-        child: link == null
-            ? words
-            : Wrap(
-                spacing: 10,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [words, link],
-              ),
+        child: NoticeBox(text, error: late, live: true, action: action),
       );
     }
+    final words = Text(text, style: look.noteStyle);
     return Padding(
       padding: EdgeInsets.only(top: top),
-      child: Semantics(
-        container: true,
-        liveRegion: true,
-        child: HubNote(
-          late: late,
+      child: switch (action) {
+        final action? => Wrap(
+          spacing: 10,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (late) ...[
-                  const Padding(
-                    padding: EdgeInsets.only(top: 3),
-                    child: AlertMark(),
-                  ),
-                  const SizedBox(width: 9),
-                ],
-                Expanded(
-                  child: Text(
-                    text,
-                    style: look.bodyStyle.copyWith(height: 1.55),
-                  ),
-                ),
-              ],
+            words,
+            HubLink(
+              action.label,
+              key: action.key,
+              size: look.small,
+              onPressed: action.onPressed,
             ),
-            ?link,
           ],
         ),
-      ),
+        _ => words,
+      },
     );
   }
 }

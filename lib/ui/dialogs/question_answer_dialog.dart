@@ -2,11 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
 import '../../core/models.dart';
-import '../notice.dart';
 import '../hub/next_row.dart' show nextOn;
 import '../parts.dart';
-import '../save_checks.dart';
-import '../undo.dart' show keptNotice, unsavedNotice;
+import '../send_written.dart';
 
 /// ダイアログの答え。[answer]がnullなら質問を取り下げる。
 typedef QuestionReply = ({String? answer});
@@ -27,7 +25,7 @@ class QuestionAnswerDialog extends StatefulWidget {
   /// 答えの文字数と行数の上限（本体の`item_questions`）。
   final int maxChars, maxLines;
 
-  /// 最初に入れておく答え（秘密情報の確認から戻ったときの、前に書いた内容）。なければ、前に答えた内容。
+  /// 最初に入れておく、前に書いた答え（[sendWritten]）。なければ、前に答えた内容。
   final String? initial;
 
   @override
@@ -157,80 +155,46 @@ String questionAskedLabel(NowItemRef item) => [
   '${nextOn(item.question!.askedOn, hubToday())}質問',
 ].join('・');
 
-/// 任せたAIからの質問に答える（答えを直す・取り下げる）。答えは、保存の前に秘密情報らしい文字列を確かめる。保存できなければ、
-/// 書いた答えのまま開き直す（保存している間に画面を移っていたら、次に開いたときに戻す）。
+/// 任せたAIからの質問に答える（答えを直す・取り下げる）。答えは、保存の前に秘密情報らしい文字列を確かめる。
 Future<void> answerItemQuestion(
   BuildContext context,
   HubController c,
   String scope,
   NowItemRef item,
 ) async {
-  final repo = c.repository, question = item.question;
-  final limits = repo?.intakeFeatures.questionLimits;
-  if (repo == null || question == null || limits == null) return;
-  final vault = c.location?.identity,
-      to = NoticeTarget(context),
-      name = 'question-answer/${question.askId}';
-  var initial = c.takeWritten<String>(name);
-  while (true) {
-    if (!context.mounted) return;
-    final reply = await showDialog<QuestionReply>(
-      context: context,
-      // 書きかけの答えを、枠の外のタップで失わない（閉じるのは「やめる」と×）。
-      barrierDismissible: false,
-      builder: (_) => QuestionAnswerDialog(
-        item: item,
-        question: question,
-        maxChars: limits.answerMaxChars,
-        maxLines: limits.answerMaxLines,
-        initial: initial,
-      ),
-    );
-    if (reply == null || !context.mounted) return;
-    final written = reply.answer;
-    String? answer;
-    if (written != null) {
-      initial = written;
-      final checked = await checkSecretsBeforeSave(
-        context,
-        written,
-        secrets: repo.secretPolicy,
-      );
-      if (!context.mounted) return;
-      if (checked == null) continue;
-      answer = parseQuestionAnswer(
-        checked,
-        maxChars: limits.answerMaxChars,
-        maxLines: limits.answerMaxLines,
-      );
-      if (answer == null) {
-        notice(context, '伏せ字にすると${limits.answerMaxChars}文字を超えます。答えを短くしてください。');
-        continue;
-      }
-    }
-    try {
-      final result = await c.requestItemAnswer(
-        scope,
-        item.key,
-        question.askId,
-        answer,
-      );
-      to.say(
-        !result.saved
-            ? unsavedNotice
-            : answer == null
-            ? '答えなくてよいことにしました。Mac miniで処理されると反映されます。'
-            : '答えを保存しました。Mac miniで処理されると、任せたAIが次に一覧を読んだときに受け取ります。',
-      );
-      return;
-    } catch (e) {
-      // 書いた答えを失わないよう、理由を示してから同じ内容で開き直す（取り下げは書いたものがないので閉じる）。
-      if (written == null) return to.failure(e);
-      if (!context.mounted) {
-        c.keepWritten(vault, name, written);
-        return to.say('${HubController.message(e)}$keptNotice');
-      }
-      to.failure(e);
-    }
-  }
+  final question = item.question,
+      limits = c.repository?.intakeFeatures.questionLimits;
+  if (question == null || limits == null) return;
+  String? parse(String text) => parseQuestionAnswer(
+    text,
+    maxChars: limits.answerMaxChars,
+    maxLines: limits.answerMaxLines,
+  );
+  await sendWritten<QuestionReply>(
+    context,
+    c,
+    name: 'question-answer/${question.askId}',
+    form: (written) => QuestionAnswerDialog(
+      item: item,
+      question: question,
+      maxChars: limits.answerMaxChars,
+      maxLines: limits.answerMaxLines,
+      initial: written?.answer,
+    ),
+    hasWords: (reply) => reply.answer != null,
+    check: (context, reply) => checkWords(
+      context,
+      c,
+      reply,
+      reply.answer,
+      put: (answer) => (answer: parse(answer)),
+      fits: (answer) => parse(answer) != null,
+      over: '伏せ字にすると${limits.answerMaxChars}文字を超えます。答えを短くしてください。',
+    ),
+    send: (reply) =>
+        c.requestItemAnswer(scope, item.key, question.askId, reply.answer),
+    saved: (reply) => reply.answer == null
+        ? '答えなくてよいことにしました。Mac miniで処理されると反映されます。'
+        : '答えを保存しました。Mac miniで処理されると、任せたAIが次に一覧を読んだときに受け取ります。',
+  );
 }

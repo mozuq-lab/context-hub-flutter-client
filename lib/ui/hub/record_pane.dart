@@ -210,8 +210,7 @@ extension HubRecordPane on HubViewState {
             ),
           ]),
         ),
-        if (item != null)
-          nextInset(_toItem('この繰り返しを開く', round.scope, item)),
+        if (item != null) nextInset(_toItem('この繰り返しを開く', round.scope, item)),
       ],
     );
   }

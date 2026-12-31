@@ -357,7 +357,7 @@ extension _CaptureForm on _CaptureDialogState {
         kept = _draftKey != null && _keepDrafts;
     if (!kept && (locked ? _rest != null : wrote)) {
       _asking = true;
-      final lose = await askToLoseWriting(context);
+      final lose = await askToLoseWriting(context, note: notKeptWriting);
       _asking = false;
       if (!lose || !mounted) return;
     } else {

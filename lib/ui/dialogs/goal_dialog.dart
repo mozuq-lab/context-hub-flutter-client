@@ -6,8 +6,7 @@ import '../../core/repository.dart';
 import '../notice.dart';
 import '../parts.dart';
 import '../save_checks.dart';
-import '../undo.dart' show unsavedNotice;
-import '../../storage/capture_service.dart' show CaptureResult;
+import '../send_written.dart';
 import 'schedule_fields.dart';
 
 /// 期間のある目標を1つ足す・書き直す画面。名前・達成の目安・期間（開始日と終了日）・結ぶプロジェクトを本人が決める（AIは作らない）。
@@ -30,7 +29,7 @@ class GoalDialog extends StatefulWidget {
   /// 書き直す目標。新しく足すときはnull。
   final Goal? goal;
 
-  /// 最初に入れておく内容（秘密情報の確認から戻ったとき）。nullなら[goal]。
+  /// 最初に入れておく内容（前に書いたもの。[sendWritten]）。nullなら[goal]。
   final Goal? initial;
   final int titleMaxChars, doneWhenMaxChars, projectsMax, spanDaysMax;
 
@@ -248,10 +247,14 @@ class GoalCloseDialog extends StatefulWidget {
   const GoalCloseDialog({
     super.key,
     required this.goal,
+    this.initial,
     this.noteMaxChars = goalNoteChars,
     this.spanDaysMax = goalSpanDaysMax,
   });
   final Goal goal;
+
+  /// 最初に入れておく、前に選んで書いた内容（[sendWritten]）。
+  final GoalClose? initial;
   final int noteMaxChars, spanDaysMax;
 
   @override
@@ -259,10 +262,11 @@ class GoalCloseDialog extends StatefulWidget {
 }
 
 class _GoalCloseDialogState extends State<GoalCloseDialog> {
-  String choice = 'achieved';
-  late final note = TextEditingController(),
+  late String choice = widget.initial?.choice ?? 'achieved';
+  late final note = TextEditingController(text: widget.initial?.note ?? ''),
       end = TextEditingController(
         text: () {
+          if (widget.initial?.end case final end?) return end;
           // 持ち越す既定の終了日は、今日から30日後（期間の上限に収まらなければ上限の日）。
           final want = addScheduleDays(hubToday(), 30),
               cap = addScheduleDays(widget.goal.start, widget.spanDaysMax);
@@ -411,22 +415,6 @@ class _GoalCloseDialogState extends State<GoalCloseDialog> {
   }
 }
 
-Future<bool> _sendGoals(
-  BuildContext context,
-  Future<CaptureResult> Function() send,
-  String saved,
-) async {
-  final to = NoticeTarget(context);
-  try {
-    final result = await send();
-    to.say(result.saved ? saved : unsavedNotice);
-    return result.saved;
-  } catch (e) {
-    to.failure(e);
-    return false;
-  }
-}
-
 /// 結べるプロジェクト（進行中で統合されていないものと、[goal]に前から結んでいるもの）。
 List<HubProject> goalProjectChoices(HubRepository repo, Goal? goal) {
   final kept = goal == null
@@ -446,150 +434,151 @@ Future<void> editGoal(
   Goal? goal, {
   String? withProject,
 }) async {
-  final repo = c.repository;
-  final limits = repo?.intakeFeatures.goalLimits;
-  if (repo == null || limits == null) return;
-  final current = repo.goals;
-  final list = current?.goals ?? const <Goal>[];
-  if (goal == null && list.length >= limits.max) {
+  final limits = c.repository?.intakeFeatures.goalLimits;
+  if (limits == null) return;
+  if (goal == null && (c.repository?.goals?.goals.length ?? 0) >= limits.max) {
     notice(context, '目標は${limits.max}件までです。閉じるか外してから置いてください。');
     return;
   }
-  // 結んだプロジェクトは統合先へ読み替えて示す（画面の札は今あるプロジェクトだけ）。
-  final shown = goal?.copyWith(
-    projectIds: goalProjectIds(goal.projectIds, repo.projects),
-  );
-  var initial = goal == null && withProject != null
-      ? Goal(
-          id: null,
-          title: '',
-          start: hubToday(),
-          end: addScheduleDays(hubToday(), 90),
-          projectIds: [withProject],
-        )
-      : null;
-  late Goal value;
-  while (true) {
-    final edited = await showDialog<Goal>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => GoalDialog(
-        projects: goalProjectChoices(repo, goal),
-        goal: shown,
-        initial: initial,
+  // 開くたびに控える、いまの目標の記録と、書き直す目標（書いている間に閉じられていたら、新しい目標として置き直す）。
+  HubGoals? seen;
+  Goal? now;
+  await sendWritten<Goal>(
+    context,
+    c,
+    name: 'goal/${goal?.id ?? 'new'}',
+    form: (written) {
+      final repo = c.repository!;
+      seen = repo.goals;
+      now = _latest(repo, goal);
+      // 結んだプロジェクトは統合先へ読み替えて示す（画面の札は今あるプロジェクトだけ）。
+      Goal shown(Goal g) =>
+          g.copyWith(projectIds: goalProjectIds(g.projectIds, repo.projects));
+      return GoalDialog(
+        projects: goalProjectChoices(repo, now),
+        goal: now == null ? null : shown(now!),
+        initial: written != null
+            ? shown(written)
+            : goal == null && withProject != null
+            ? Goal(
+                id: null,
+                title: '',
+                start: hubToday(),
+                end: addScheduleDays(hubToday(), 90),
+                projectIds: [withProject],
+              )
+            : null,
         titleMaxChars: limits.titleMaxChars,
         doneWhenMaxChars: limits.doneWhenMaxChars,
         projectsMax: limits.projectsMax,
         spanDaysMax: limits.spanDaysMax,
-      ),
-    );
-    if (edited == null || !context.mounted) return;
-    final checked = await checkSecretLinesBeforeSave(context, [
-      edited.title,
-      ?edited.doneWhen,
-    ], secrets: repo.secretPolicy);
-    if (!context.mounted) return;
-    if (checked == null) {
-      initial = edited;
-      continue;
-    }
-    final next = edited.copyWith(
-      title: checked[0],
-      doneWhen: edited.doneWhen == null ? null : checked[1],
-    );
-    if (!validGoalText(next.title, limits.titleMaxChars) ||
-        (next.doneWhen != null &&
-            !validGoalText(next.doneWhen, limits.doneWhenMaxChars))) {
-      notice(context, '伏せ字にすると文字数を超えます。文を短くしてください。');
-      initial = edited;
-      continue;
-    }
-    // 画面では統合先へ読み替えて示したので、前から結んでいたものは記録のIDへ戻す。
-    value = goal == null
-        ? next
-        : next.copyWith(
-            projectIds: restoreGoalProjectIds(
-              goal.projectIds,
-              next.projectIds,
-              repo.projects,
-            ),
-          );
-    break;
-  }
-  await _sendGoals(
-    context,
-    () => c.requestGoals(
-      current?.recordId,
-      goal == null
-          ? [...list, value]
-          : [for (final g in list) g.id == goal.id ? value : g],
-    ),
-    goal == null
+      );
+    },
+    check: (context, edited) async {
+      final checked = await checkSecretLinesBeforeSave(context, [
+        edited.title,
+        ?edited.doneWhen,
+      ], secrets: c.repository?.secretPolicy);
+      if (checked == null) return (value: null, problem: null);
+      final next = edited.copyWith(
+        title: checked[0],
+        doneWhen: edited.doneWhen == null ? null : checked[1],
+      );
+      if (!validGoalText(next.title, limits.titleMaxChars) ||
+          (next.doneWhen != null &&
+              !validGoalText(next.doneWhen, limits.doneWhenMaxChars))) {
+        return (value: null, problem: '伏せ字にすると文字数を超えます。文を短くしてください。');
+      }
+      final from = now, repo = c.repository;
+      return (
+        // 画面では統合先へ読み替えて示したので、前から結んでいたものは記録のIDへ戻す。
+        value: from == null || repo == null
+            ? next
+            : next.copyWith(
+                projectIds: restoreGoalProjectIds(
+                  from.projectIds,
+                  next.projectIds,
+                  repo.projects,
+                ),
+              ),
+        problem: null,
+      );
+    },
+    send: (goal) {
+      final list = seen?.goals ?? const <Goal>[];
+      return c.requestGoals(
+        seen?.recordId,
+        goal.id == null
+            ? [...list, goal]
+            : [for (final g in list) g.id == goal.id ? goal : g],
+      );
+    },
+    saved: (goal) => goal.id == null
         ? '目標を置く依頼を保存しました。Mac miniで処理されると反映されます。'
         : '目標を書き直す依頼を保存しました。Mac miniで処理されると反映されます。',
   );
 }
 
+/// いまの記録にある、同じ目標（なければnull）。
+Goal? _latest(HubRepository? repo, Goal? goal) => goal == null
+    ? null
+    : repo?.goals?.goals.where((g) => g.id == goal.id).firstOrNull;
+
 /// 目標を閉じる（達成・やめる）・持ち越す（終了日を延ばす）・外す。
 Future<void> closeGoal(BuildContext context, HubController c, Goal goal) async {
-  final repo = c.repository;
-  final limits = repo?.intakeFeatures.goalLimits;
+  final repo = c.repository, limits = repo?.intakeFeatures.goalLimits;
   if (repo == null || limits == null) return;
-  final current = repo.goals;
-  if (current == null || !current.goals.any((g) => g.id == goal.id)) {
+  if (_latest(repo, goal) == null) {
     notice(context, '選んだ目標がありません。表示を確認してから操作してください。');
     return;
   }
-  final picked = await showDialog<GoalClose>(
-    context: context,
-    builder: (_) => GoalCloseDialog(
-      goal: goal,
-      noteMaxChars: limits.noteMaxChars,
-      spanDaysMax: limits.spanDaysMax,
+  HubGoals? seen;
+  await sendWritten<GoalClose>(
+    context,
+    c,
+    name: 'goal-close/${goal.id}',
+    form: (written) {
+      seen = c.repository?.goals;
+      return GoalCloseDialog(
+        goal: _latest(c.repository, goal) ?? goal,
+        initial: written,
+        noteMaxChars: limits.noteMaxChars,
+        spanDaysMax: limits.spanDaysMax,
+      );
+    },
+    hasWords: (picked) => picked.note != null,
+    check: (context, picked) => checkWords(
+      context,
+      c,
+      picked,
+      picked.note,
+      put: (note) => (choice: picked.choice, note: note, end: picked.end),
+      fits: (note) => validGoalText(note, limits.noteMaxChars),
+      over: '伏せ字にすると文字数を超えます。ひとことを短くしてください。',
     ),
-  );
-  if (picked == null || !context.mounted) return;
-  var note = picked.note;
-  if (note != null) {
-    final checked = await checkSecretLinesBeforeSave(context, [
-      note,
-    ], secrets: repo.secretPolicy);
-    if (checked == null || !context.mounted) return;
-    note = checked.single;
-    if (!validGoalText(note, limits.noteMaxChars)) {
-      notice(context, '伏せ字にすると文字数を超えます。ひとことを短くしてください。');
-      return;
-    }
-  }
-  final others = [
-    for (final g in current.goals)
-      if (g.id != goal.id) g,
-  ];
-  switch (picked.choice) {
-    case 'extend':
-      await _sendGoals(
-        context,
-        () => c.requestGoals(current.recordId, [
-          for (final g in current.goals)
+    send: (picked) {
+      final others = [
+        for (final g in seen?.goals ?? const <Goal>[])
+          if (g.id != goal.id) g,
+      ];
+      return switch (picked.choice) {
+        'extend' => c.requestGoals(seen?.recordId, [
+          for (final g in seen?.goals ?? const <Goal>[])
             g.id == goal.id ? g.copyWith(end: picked.end) : g,
         ]),
-        '目標を持ち越す依頼を保存しました。Mac miniで処理されると反映されます。',
-      );
-    case 'remove':
-      await _sendGoals(
-        context,
-        () => c.requestGoals(current.recordId, others),
-        '目標を外す依頼を保存しました。Mac miniで処理されると反映されます。',
-      );
-    default:
-      await _sendGoals(
-        context,
-        () => c.requestGoals(
-          current.recordId,
+        'remove' => c.requestGoals(seen?.recordId, others),
+        _ => c.requestGoals(
+          seen?.recordId,
           others,
-          closed: [(id: goal.id!, outcome: picked.choice, note: note)],
+          closed: [(id: goal.id!, outcome: picked.choice, note: picked.note)],
         ),
-        '目標を「${goalOutcomeLabels[picked.choice]}」で閉じる依頼を保存しました。Mac miniで処理されると反映されます。',
-      );
-  }
+      };
+    },
+    saved: (picked) =>
+        '目標を${switch (picked.choice) {
+          'extend' => '持ち越す',
+          'remove' => '外す',
+          final how => '「${goalOutcomeLabels[how]}」で閉じる',
+        }}依頼を保存しました。Mac miniで処理されると反映されます。',
+  );
 }

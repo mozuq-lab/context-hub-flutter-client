@@ -174,6 +174,44 @@ class ProjectConcerns {
   final DateTime changedAt;
 }
 
+/// [seen]の並びを見て書いた[next]を、その後に別の端末などで変わった今の並び[now]に合わせる（送れなくて、開き直すとき）。
+///
+/// 手を付けていない懸念は今の内容に替え、今はもうないもの（閉じた・外した）は外す。書き直していた懸念がなくなっていたら、文を失わない
+/// よう、新しい懸念として残す。増えていた懸念は、後ろに足す。
+List<Concern> rebaseConcerns(
+  List<Concern> seen,
+  List<Concern> next,
+  List<Concern> now,
+) {
+  Concern? among(List<Concern> list, String? id) =>
+      id == null ? null : list.where((c) => c.id == id).firstOrNull;
+  final result = <Concern>[];
+  for (final c in next) {
+    final before = among(seen, c.id), latest = among(now, c.id);
+    if (before != null && c.sameDraft(before)) {
+      if (latest != null) result.add(latest);
+      continue;
+    }
+    result.add(
+      Concern(
+        id: latest?.id,
+        text: c.text,
+        weight: c.weight,
+        sign: c.sign,
+        prep: c.prep,
+        reviewOn: c.reviewOn,
+        since: latest?.since,
+        reviewedOn: latest?.reviewedOn,
+      ),
+    );
+  }
+  return [
+    ...result,
+    for (final c in now)
+      if (among(seen, c.id) == null && among(next, c.id) == null) c,
+  ];
+}
+
 /// 件数のまとめ（本体のconcernCountLabelと同じ。「懸念2件（大1）」）。懸念がなければnull。
 String? concernCountLabel(List<Concern> concerns) {
   if (concerns.isEmpty) return null;

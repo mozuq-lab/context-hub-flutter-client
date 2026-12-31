@@ -1,5 +1,9 @@
 part of '../controller.dart';
 
+/// 書く欄のある画面で送れなかった・送った後に取り消した（[undone]）内容。[operation]は、保存できたかを確かめられなかった依頼の操作ID
+/// （実は保存できていたら、戻さない）。
+typedef KeptForm<T> = ({T written, bool undone, String? operation});
+
 /// NOWの項目の完了・解決・誤りとして外す報告と、本人が足す行動（まとめて追加を含む）・行動を移す依頼。
 extension HubControllerItemRequests on HubController {
   /// NOWの項目を完了・解決（resolve）、誤りとして外す（exclude）、または未解決へ戻す（reopen）報告を保存する。
@@ -409,6 +413,12 @@ extension HubControllerItemRequests on HubController {
   /// [keepWritten]で残したもの。1回だけ出す（続きを書くかやめるかは、開いた画面で決める）。
   T? takeWritten<T>(String what) =>
       _written.remove((location?.identity, what)) as T?;
+
+  /// 保存できたかを確かめられなかった操作[operationId]で送った内容を、[keepWritten]で残してあるか（破棄すると、同じ画面をもう一度
+  /// 開いたときに戻る）。
+  bool keepsWritten(String operationId) => _written.values.any(
+    (kept) => kept is KeptForm<Object> && kept.operation == operationId,
+  );
 
   /// 操作[operationId]を破棄すると、足そうとした行を追加の画面へ戻せるか（端末のメモリにだけ覚えるので、アプリを開き直した後は戻せない）。
   bool restoresAction(String operationId) =>

@@ -35,6 +35,9 @@ class SeedAccess extends MemoryUIAccess {
   /// 依頼を書き込めない（空き容量がないなど）。
   bool full = false;
 
+  /// 端末に、操作の記録を書けない（依頼を書く前に止まるので、何も送られない）。
+  bool noJournal = false;
+
   /// Vaultを読むのにかかる時間。保存は先にVaultを読むので、保存を待つ間のことを確かめるのに使う。
   Duration delay = Duration.zero;
 
@@ -50,6 +53,16 @@ class SeedAccess extends MemoryUIAccess {
       for (final MapEntry(:key, :value) in requests.entries)
         'Input/$key.md': value,
     });
+  }
+
+  @override
+  Future<void> writeState(
+    String name,
+    String raw, {
+    bool exclusive = false,
+  }) async {
+    if (noJournal && exclusive) throw StateError('端末の空きがありません。');
+    await super.writeState(name, raw, exclusive: exclusive);
   }
 
   @override

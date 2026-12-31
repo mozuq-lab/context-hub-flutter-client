@@ -4,10 +4,12 @@ import 'package:unorm_dart/unorm_dart.dart' as unicode;
 import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
-import '../notice.dart';
 import '../parts.dart';
-import '../save_checks.dart';
+import '../send_written.dart';
 import '../undo.dart';
+
+/// 読み返す日と、任意のひとこと。
+typedef RevisitInput = ({String on, String? note});
 
 /// 記録の「また読む日」と、任意のひとことを入力する。結果の`note`がnullならひとことなし。
 /// [current]は今付いている予約（なければnull。付け直すときは日とひとことを引き継ぐ）。
@@ -16,10 +18,14 @@ class RevisitDialog extends StatefulWidget {
     super.key,
     required this.title,
     this.current,
+    this.initial,
     this.noteMaxChars = revisitNoteChars,
   });
   final String title;
   final RecordRevisit? current;
+
+  /// 最初に入れておく、前に書いた内容（[sendWritten]）。
+  final RevisitInput? initial;
 
   /// ひとことの文字数の上限（本体の`record_revisits.note_max_chars`）。
   final int noteMaxChars;
@@ -29,9 +35,15 @@ class RevisitDialog extends StatefulWidget {
 }
 
 class _RevisitDialogState extends State<RevisitDialog> {
-  late final note = TextEditingController(text: widget.current?.note ?? ''),
+  late final note = TextEditingController(
+        text: widget.initial == null
+            ? widget.current?.note ?? ''
+            : widget.initial!.note ?? '',
+      ),
       on = TextEditingController(
-        text: widget.current == null
+        text: widget.initial != null
+            ? widget.initial!.on
+            : widget.current == null
             ? addScheduleDays(hubToday(), 7)
             // その日が来た予約を付け直すときは、明日を既定にする（日を進める）。
             : widget.current!.on!.compareTo(hubToday()) <= 0
@@ -150,7 +162,10 @@ class _RevisitDialogState extends State<RevisitDialog> {
         FilledButton(
           key: const Key('revisit-submit'),
           onPressed: valid && changed
-              ? () => Navigator.pop(context, (on: onValue, note: noteValue))
+              ? () => Navigator.pop<RevisitInput>(context, (
+                  on: onValue,
+                  note: noteValue,
+                ))
               : null,
           child: const Text('依頼する'),
         ),
@@ -166,60 +181,46 @@ Future<void> pickRecordRevisit(
   String inputId,
   String title,
 ) async {
-  final repo = c.repository;
-  if (repo == null) return;
+  if (c.repository == null) return;
   final max =
-      repo.intakeFeatures.revisitLimits?.noteMaxChars ?? revisitNoteChars;
-  final current = repo.revisitOf(inputId);
-  final value = await showDialog<({String on, String? note})>(
-    context: context,
-    builder: (_) =>
-        RevisitDialog(title: title, current: current, noteMaxChars: max),
-  );
-  if (value == null || !context.mounted) return;
-  var note = value.note;
-  if (note != null) {
-    note = await checkSecretsBeforeSave(
-      context,
-      note,
-      secrets: repo.secretPolicy,
-    );
-    if (note == null || !context.mounted) return;
-    if (!validRevisitNote(note, max)) {
-      notice(context, '伏せ字にすると$max文字を超えます。ひとことを短くしてください。');
-      return;
-    }
-  }
-  await sendRecordRevisit(
+      c.repository!.intakeFeatures.revisitLimits?.noteMaxChars ??
+      revisitNoteChars;
+  await sendWritten<RevisitInput>(
     context,
     c,
-    inputId,
-    on: value.on,
-    note: note,
-    saved: '読み返す日（${value.on}）の依頼を保存しました。Mac miniで処理されると反映されます。',
+    name: 'revisit/$inputId',
+    form: (written) => RevisitDialog(
+      title: title,
+      current: c.repository?.revisitOf(inputId),
+      initial: written,
+      noteMaxChars: max,
+    ),
+    hasWords: (input) => input.note != null,
+    check: (context, input) => checkWords(
+      context,
+      c,
+      input,
+      input.note,
+      put: (note) => (on: input.on, note: note),
+      fits: (note) => validRevisitNote(note, max),
+      over: '伏せ字にすると$max文字を超えます。ひとことを短くしてください。',
+    ),
+    send: (input) =>
+        c.requestRecordRevisit(inputId, on: input.on, note: input.note),
+    saved: (input) => '読み返す日（${input.on}）の依頼を保存しました。Mac miniで処理されると反映されます。',
   );
 }
 
-/// 「また読む日」の依頼を保存し、結果を「取り消す」と一緒に知らせる。[on]がnullなら外す（[reason]は`read`か`cancelled`）。
-Future<void> sendRecordRevisit(
+/// 「また読む日」を外す依頼（[reason]は、読んだ`read`か、取りやめた`cancelled`）を保存し、結果を「取り消す」と一緒に知らせる。
+Future<void> clearRecordRevisit(
   BuildContext context,
   HubController c,
   String inputId, {
-  required String? on,
-  String? note,
-  String? reason,
+  required String reason,
   required String saved,
-}) async {
-  final to = NoticeTarget(context);
-  try {
-    final result = await c.requestRecordRevisit(
-      inputId,
-      on: on,
-      note: note,
-      reason: reason,
-    );
-    to.show((at) => requestNotice(at, c, result, saved));
-  } catch (e) {
-    to.failure(e);
-  }
-}
+}) => sendRequest(
+  context,
+  c,
+  () => c.requestRecordRevisit(inputId, on: null, reason: reason),
+  saved,
+);

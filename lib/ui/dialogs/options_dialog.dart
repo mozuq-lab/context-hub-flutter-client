@@ -3,10 +3,9 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
-import '../notice.dart';
 import '../parts.dart';
 import '../save_checks.dart';
-import '../undo.dart';
+import '../send_written.dart';
 
 /// 選択肢の数と各欄の文字数の上限（本体の`item_options`）。
 typedef OptionsLimits = ({
@@ -28,7 +27,7 @@ class OptionsDialog extends StatefulWidget {
   final NowItemRef item;
   final OptionsLimits limits;
 
-  /// 最初に入れておく並び（秘密情報の確認から戻ったときの、前に書いた内容）。nullなら項目の今の並び。
+  /// 最初に入れておく、前に書いた並び（[sendWritten]）。nullなら項目の今の並び。
   final List<ItemOption>? initial;
 
   @override
@@ -265,65 +264,45 @@ Future<void> editItemOptions(
   String projectId,
   NowItemRef item,
 ) async {
-  final repo = c.repository;
-  final features = repo?.intakeFeatures.optionsLimits;
-  if (repo == null || features == null) return;
+  final features = c.repository?.intakeFeatures.optionsLimits;
+  if (features == null) return;
   final limits = (
     min: features.min,
     max: features.max,
     labelMaxChars: features.labelMaxChars,
     noteMaxChars: features.noteMaxChars,
   );
-  List<ItemOption>? initial;
-  late List<ItemOption> next;
-  // 秘密情報の確認で「戻って直す」を選んだ・伏せ字で文字数を超えたときは、書いた内容のまま開き直す。
-  while (true) {
-    final value = await showDialog<List<ItemOption>>(
-      context: context,
-      // 書きかけの選択肢を、枠の外のタップで失わない（閉じるのは「やめる」と×）。
-      barrierDismissible: false,
-      builder: (_) =>
-          OptionsDialog(item: item, limits: limits, initial: initial),
-    );
-    if (value == null || !context.mounted) return;
-    final checked = await _checkOptionSecrets(context, repo, value, limits);
-    if (!context.mounted) return;
-    if (checked == null) {
-      initial = value;
-      continue;
-    }
-    next = checked;
-    break;
-  }
-  final to = NoticeTarget(context);
-  try {
-    final result = await c.requestItemOptions(projectId, item.key, next);
-    to.show(
-      (at) =>
-          requestNotice(at, c, result, '選択肢の依頼を保存しました。Mac miniで処理されると反映されます。'),
-    );
-  } catch (e) {
-    to.failure(e);
-  }
+  await sendWritten<List<ItemOption>>(
+    context,
+    c,
+    name: 'options/$projectId/${item.key}',
+    form: (written) => OptionsDialog(
+      item:
+          c.repository
+              ?.itemsOf(projectId)
+              ?.where((i) => i.key == item.key)
+              .firstOrNull ??
+          item,
+      limits: limits,
+      initial: written,
+    ),
+    check: (context, next) => _checkSecrets(context, c, next, limits),
+    send: (next) => c.requestItemOptions(projectId, item.key, next),
+    saved: (_) => '選択肢の依頼を保存しました。Mac miniで処理されると反映されます。',
+  );
 }
 
-/// 名前・良い点・気になる点を確かめ、保存する並び（伏せ字にしたもの、またはそのまま）を返す。
-/// 戻って直す・伏せ字で文字数を超えた・名前が重なったならnull。
-Future<List<ItemOption>?> _checkOptionSecrets(
+/// 名前・良い点・気になる点を確かめる。伏せ字にしたら、文字数と、名前の重なりも確かめる。
+Future<Checked<List<ItemOption>>> _checkSecrets(
   BuildContext context,
-  HubRepository repo,
+  HubController c,
   List<ItemOption> next,
   OptionsLimits limits,
 ) async {
-  final lines = [
+  final checked = await checkSecretLinesBeforeSave(context, [
     for (final o in next) ...[o.label, ?o.pros, ?o.cons],
-  ];
-  final checked = await checkSecretLinesBeforeSave(
-    context,
-    lines,
-    secrets: repo.secretPolicy,
-  );
-  if (checked == null || !context.mounted) return null;
+  ], secrets: c.repository?.secretPolicy);
+  if (checked == null) return (value: null, problem: null);
   var i = 0;
   final result = [
     for (final o in next)
@@ -333,15 +312,13 @@ Future<List<ItemOption>?> _checkOptionSecrets(
         cons: o.cons == null ? null : checked[i++],
       ),
   ];
-  if (!validOptionList(
-    result,
-    min: limits.min,
-    max: limits.max,
-    labelMax: limits.labelMaxChars,
-    noteMax: limits.noteMaxChars,
-  )) {
-    notice(context, '伏せ字にすると文字数を超えるか、同じ名前の選択肢になります。直してください。');
-    return null;
-  }
-  return result;
+  return validOptionList(
+        result,
+        min: limits.min,
+        max: limits.max,
+        labelMax: limits.labelMaxChars,
+        noteMax: limits.noteMaxChars,
+      )
+      ? (value: result, problem: null)
+      : (value: null, problem: '伏せ字にすると文字数を超えるか、同じ名前の選択肢になります。直してください。');
 }

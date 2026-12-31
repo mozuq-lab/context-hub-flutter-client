@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/services.dart';
 
 import 'look/look.dart';
+import 'notice_box.dart';
 
 /// 画面の共通の部品。どの画面も同じ見出し・余白・面の作法で並べるために使う。
 
@@ -348,7 +349,10 @@ class _DialogScrollState extends State<DialogScroll> {
 
   @override
   Widget build(BuildContext context) {
-    final line = BorderSide(color: Theme.of(context).colorScheme.outlineVariant);
+    final line = BorderSide(
+          color: Theme.of(context).colorScheme.outlineVariant,
+        ),
+        note = context.dependOnInheritedWidgetOfExactType<FormNote>();
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: (n) => _update(n.metrics, n.depth),
       child: NotificationListener<ScrollNotification>(
@@ -364,7 +368,22 @@ class _DialogScrollState extends State<DialogScroll> {
           child: SingleChildScrollView(
             controller: _scroll,
             padding: const EdgeInsets.symmetric(vertical: 4),
-            child: widget.child,
+            child: note?.text == null
+                ? widget.child
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      NoticeBox(
+                        note!.text!,
+                        key: const Key('form-note'),
+                        error: note.late,
+                        live: true,
+                      ),
+                      const SizedBox(height: 16),
+                      widget.child,
+                    ],
+                  ),
           ),
         ),
       ),
@@ -431,6 +450,9 @@ Widget closableTitle(Widget title, VoidCallback? onClose) => Builder(
 /// （何をするかは題の終わりに書いてあるので、長くても題は切らない）。
 ///
 /// 本文は、短い文でも[DialogScroll]に入れる（低い画面や大きな文字では、入りきらない文が、送れないまま切れてしまう）。
+///
+/// 本文の欄に書いたことがあれば、×・端末の「戻る」・枠の外で閉じるときは、消してよいかを先に聞く（「やめる」は、そのまま閉じる）。
+/// [FormNote]の中では、送れなかった訳などを、本文の先頭に出す。
 class HubAlertDialog extends StatefulWidget {
   const HubAlertDialog({
     super.key,
@@ -439,6 +461,7 @@ class HubAlertDialog extends StatefulWidget {
     this.content,
     this.actions,
     this.step,
+    this.asks = true,
   });
   final Widget title;
   final VoidCallback? onClose;
@@ -447,6 +470,9 @@ class HubAlertDialog extends StatefulWidget {
 
   /// 同じ面の中で次の段へ進むとき（選んでから確かめるなど）の、いまの段。替わったら、題と本文の先頭から見せる。
   final Object? step;
+
+  /// 書いたことがあるときに、聞いてから閉じるか。文をほかで残している面と、探す言葉しか書かない面ではfalse。
+  final bool asks;
 
   /// 2行までの題と、1段のボタンを残したまま、書く欄も見せられる高さ（文字が標準の大きさのとき）。
   static const _room = 360.0;
@@ -485,6 +511,51 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
   /// から並べ直す。
   final _buttons = GlobalKey();
   double _bar = 0, _stacked = 0;
+
+  /// 開いたときに、それぞれの欄に入っていた文。
+  Map<EditableTextState, String> _first = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _first = _texts);
+  }
+
+  /// 本文の中の、書く欄と、いま入っている文。
+  Map<EditableTextState, String> get _texts {
+    final found = <EditableTextState, String>{};
+    void visit(Element e) {
+      if (e case StatefulElement(state: final EditableTextState field)) {
+        if (!field.widget.readOnly) found[field] = field.widget.controller.text;
+      } else {
+        e.visitChildren(visit);
+      }
+    }
+
+    if (_body case final body? when body.mounted) {
+      body.context.visitChildElements(visit);
+    }
+    return found;
+  }
+
+  /// 閉じると消える、書いたことがあるか。日付と数だけの欄は、入れ直せるので数えない。戻した書きかけは、変えていなくても数える。
+  bool get _written {
+    final kept = context.getInheritedWidgetOfExactType<FormNote>() != null;
+    return _texts.entries.any(
+      (e) =>
+          _words.hasMatch(e.value) &&
+          (kept || e.value != (_first[e.key] ?? '')),
+    );
+  }
+
+  static final _words = RegExp(r'[^\s\d.,:/+-]');
+
+  /// ×・端末の「戻る」・枠の外・Escで閉じる。
+  Future<void> _leave() async {
+    if (widget.onClose == null) return;
+    if (_written && !await askToLoseWriting(context)) return;
+    if (mounted) widget.onClose?.call();
+  }
 
   @override
   void didUpdateWidget(HubAlertDialog old) {
@@ -697,14 +768,20 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
         bar != null &&
         height - 24 - _bar < 48 * scale;
     return PopScope(
-      canPop: widget.onClose != null,
+      canPop: !widget.asks && widget.onClose != null,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && widget.asks) _leave();
+      },
       child: NotificationListener<Notification>(
         onNotification: _notified,
         child: AlertDialog(
           scrollable: _together,
           insetPadding: _together ? inset.copyWith(top: 8, bottom: 8) : null,
           titlePadding: closableTitlePadding,
-          title: closableTitle(widget.title, widget.onClose),
+          title: closableTitle(
+            widget.title,
+            widget.asks && widget.onClose != null ? _leave : widget.onClose,
+          ),
           content: content == null
               ? null
               : _UnmeasuredHeight(
@@ -725,6 +802,52 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
     );
   }
 }
+
+/// 書く欄のあるダイアログ（[HubAlertDialog]）を、前に書いた内容を入れて開くことと、本文の先頭に出す知らせ（送れなかった訳・前に書いた
+/// 内容を戻したこと）を渡す。
+class FormNote extends InheritedWidget {
+  const FormNote(
+    this.text, {
+    super.key,
+    this.late = false,
+    required super.child,
+  });
+
+  /// 知らせがなければnull。
+  final String? text;
+
+  /// 手当ての要ること（送れなかった訳）か。
+  final bool late;
+
+  @override
+  bool updateShouldNotify(FormNote old) => text != old.text || late != old.late;
+}
+
+/// 閉じると、書いたことが消える。消してよいかを聞く。[note]は、その訳。
+Future<bool> askToLoseWriting(
+  BuildContext context, {
+  String note = '閉じると、書いたことは残りません。',
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => HubAlertDialog(
+        title: const Text('書いたことを消して、閉じますか?'),
+        onClose: () => Navigator.pop(context, false),
+        content: SizedBox(width: 440, child: DialogScroll(child: Text(note))),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('続きを書く'),
+          ),
+          FilledButton(
+            key: const Key('write-lose'),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('消して閉じる'),
+          ),
+        ],
+      ),
+    ) ==
+    true;
 
 /// 「並べる前に、中身の高さを教えて」と聞かれたら、中身に聞かずに0と答える箱。
 ///
