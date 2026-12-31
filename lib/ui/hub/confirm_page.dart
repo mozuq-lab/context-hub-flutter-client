@@ -483,7 +483,16 @@ extension HubConfirm on HubViewState {
   /// 答えの1行。取り消したものは出さない。複数の依頼を送った答えは、まだ受け取られていない分だけを取り消せる。
   Widget? _answerLine(ConfirmAnswer answer) {
     final all = answer.count(answer.requests),
-        gone = {for (final w in c.withdrawnRequests) w.requestId},
+        // 取り消すように頼んだもの（Mac miniが先に受け取っていて、間に合わなかったものを除く）。
+        asked = {
+          for (final w in c.withdrawnRequests)
+            if (!c.withdrawnTooLate(w)) w.requestId,
+        },
+        // 取り消せなかった（取り消せたか分からない）ものは、一覧に残っている間は、取り消したものに数えない。
+        gone = asked.difference({
+          for (final s in repo.intake)
+            if (s.state == 'waiting') s.id,
+        }),
         cancelled = answer.count(answer.requests.where(gone.contains));
     if (all > 0 && cancelled == all) return null;
     final look = HubLook.of(context),
@@ -508,6 +517,8 @@ extension HubConfirm on HubViewState {
             : all > 1
             ? '$refused件が失敗'
             : '失敗',
+        // 取り消すように頼んだが、まだ残っている（残っているかもしれない）。
+        going = waiting.any((s) => asked.contains(s.id)) ? '取り消し中' : null,
         // 右に置く操作か、いまの様子。
         end = waiting.isNotEmpty
             ? '取り消す'
@@ -550,10 +561,11 @@ extension HubConfirm on HubViewState {
       vault: c.location?.identity,
     );
     return EndsRow(
-      labels: [?failed, ?end],
+      labels: [?failed, ?going, ?end],
       ends: [
         if (failed != null)
           Text(failed, style: look.noteStyle.copyWith(color: look.shu)),
+        if (going != null) Text(going, style: look.noteStyle),
         if (waiting.isNotEmpty || way == ReversalState.ready && end != null)
           HubLink(
             end!,

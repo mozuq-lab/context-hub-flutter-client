@@ -876,6 +876,32 @@ void main() {
       });
     }
 
+    testWidgets('まとめて外した答えを取り消した返事が切れたら、取り消せたとは言わず、消えたと分かれば並べ直す', (
+      tester,
+    ) async {
+      final (c, access, _) = await _start(tester);
+      await press(tester, at('candidate-pick-start'));
+      await settleRows(tester);
+      for (final i in [2, 3, 4]) {
+        await press(tester, find.text(_seeds[i].text));
+      }
+      await press(tester, at('candidate-drop-picked'));
+      await settleRows(tester);
+      expect(access.requests, hasLength(1));
+      access.loseReply = true;
+      await tester.tap(undo);
+      await settleRows(tester);
+      expect(noticeText(tester), '途中で切れました。取り消せたか、まだ確かめられません。「反映待ち」で確かめてください。');
+      access
+        ..loseReply = false
+        ..unsure = false;
+      await _reload(tester, c);
+      for (final i in [2, 3, 4]) {
+        expect(_drop(i), findsOne, reason: '$i');
+      }
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('選んでいる途中でなくなった候補は、また並んでも選ばれていない。選べるものがなくなったら終わる', (
       tester,
     ) async {

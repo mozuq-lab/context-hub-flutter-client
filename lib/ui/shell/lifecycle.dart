@@ -14,6 +14,8 @@ extension _HubShellLifecycle on _HubShellState {
 
   /// 同期で届いた変更を、表示を止めずに読み込む。入力・確認の途中や読込中は、次の機会に回す。
   Future<void> _autoReload() async {
+    // 自動の読み込みを切っていても、送っていないものは、つながったら送る。
+    if (mounted && !c.autoReload) await c.remote?.sendWaiting();
     if (!mounted || !c.autoReload || !idle) return;
     await c.refreshQuietly();
   }
@@ -61,7 +63,9 @@ extension _HubShellLifecycle on _HubShellState {
       notice(
         context,
         c.location == null
-            ? '先にVaultフォルダーを選んでください。'
+            ? c.remote == null
+                  ? '先にVaultフォルダーを選んでください。'
+                  : '先にMac miniにつないでください。'
             : 'Vaultを読み込めていません。読み直してから、もう一度お試しください。',
       );
       return;

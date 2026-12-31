@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:context_hub_client/app/controller.dart';
@@ -25,6 +26,12 @@ class SeedAccess extends MemoryUIAccess {
   /// 保存した依頼を読み直しても見つからない（保存できたか確かめられない）。
   bool unsure = false;
 
+  /// 取り消しの返事が届かない（依頼は消えているが、消えたかを確かめられない）。
+  bool loseReply = false;
+
+  /// 取り消しが届いたかも分からない（依頼は、まだ残っている）。
+  bool noReply = false;
+
   /// 依頼を書き込めない（空き容量がないなど）。
   bool full = false;
 
@@ -48,6 +55,14 @@ class SeedAccess extends MemoryUIAccess {
   @override
   Future<String?> readRequest(VaultLocation l, String id) async =>
       unsure ? throw StateError('読取不可') : requests[id];
+
+  @override
+  Future<String> withdrawRequest(VaultLocation l, String id, String sha256) async {
+    final result = noReply ? '' : await super.withdrawRequest(l, id, sha256);
+    if (!loseReply && !noReply) return result;
+    unsure = true;
+    throw StateError('途中で切れました。');
+  }
 
   @override
   Future<void> writeRequest(VaultLocation l, String id, String raw) async {
@@ -193,6 +208,24 @@ Future<void> passTime(WidgetTester tester, Duration time) async {
   for (var left = time; left > Duration.zero; left -= step) {
     await tester.pump(step);
   }
+}
+
+/// 押した操作が依頼を1件保存し終えて、元のVaultを読み直している間に、もう別のVaultを開き終えている。押す前に、[SeedAccess.delay]を
+/// 付けておく。
+Future<void> switchWhileReading(
+  WidgetTester tester,
+  HubController c,
+  SeedAccess access,
+) async {
+  for (var i = 0; i < 200 && (access.requests.isEmpty || c.saving); i++) {
+    await tester.pump(const Duration(milliseconds: 20));
+  }
+  expect(access.requests, hasLength(1));
+  access.delay = Duration.zero;
+  unawaited(c.activate(const VaultLocation('other', '別のVault')));
+  await passTime(tester, const Duration(seconds: 1));
+  await tester.pumpAndSettle();
+  expect(c.location?.identity, 'other');
 }
 
 /// 画面下に出ている案内の文。出ていなければnull。

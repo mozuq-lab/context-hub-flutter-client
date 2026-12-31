@@ -280,6 +280,43 @@ void main() {
     );
   });
 
+  test('決めた日時は、日付が変わっても残る。前の版の記録では、続けて残っている日数からさかのぼる', () {
+    bool all(TodayPick _) => true;
+    final at = DateTime.utc(2026, 12, 1, 3);
+    expect(TodayFocus(date: '2026-12-01', at: at).chosenAt, isNull);
+    final old = TodayFocus(date: '2026-12-01', picks: [pick('a')]),
+        first = old.decided(at);
+    // 何日か開かず、その後に答えずに開いても、「明日も」と残していても、行が替わっても、変わらない。
+    for (final (focus, both) in [
+      (first, '1 / 0'),
+      (first.rollOver('2026-12-05', all).rollOver('2026-12-06', all), '0 / 1'),
+      (
+        first.close('2026-12-01', keep: {key('a')}).rollOver('2026-12-05', all),
+        '1 / 0',
+      ),
+      (first.settle((_) => pick('f')), '1 / 0'),
+      (first.keepAll(), '1 / 0'),
+    ]) {
+      expect('${focus.picks.length} / ${focus.carry.length}', both);
+      expect(focus.chosenAt, at);
+      expect(
+        TodayFocus.fromJson(jsonDecode(jsonEncode(focus.toJson()))).chosenAt,
+        at,
+      );
+    }
+    DateTime start(String day) => DateTime.parse('${day}T00:00:00+09:00');
+    expect(old.chosenAt, start('2026-12-01'));
+    final daily = old.rollOver('2026-12-02', all).rollOver('2026-12-03', all);
+    expect((daily.from, daily.chosenAt), ('2026-12-02', start('2026-12-01')));
+    expect(old.rollOver('2026-12-05', all).chosenAt, start('2026-12-01'));
+    // いちばん後に選んだものの日にする。
+    final more = old
+        .rollOver('2026-12-02', all)
+        .add(pick('b'))
+        .rollOver('2026-12-03', all);
+    expect((more.carry.length, more.chosenAt), (2, start('2026-12-02')));
+  });
+
   test('締めている間に日付が変わったら、「明日も」と残したものは確かめずに今日の3つへ入れる', () {
     final next = TodayFocus(
       date: '2026-12-01',

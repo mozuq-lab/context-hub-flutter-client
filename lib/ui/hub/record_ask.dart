@@ -312,7 +312,7 @@ extension HubRecordAsk on HubViewState {
               ..question.text = written
               ..project = project
               ..records = records;
-            return restoredNotice;
+            return wordsKept;
           },
         ),
       );

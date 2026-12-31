@@ -267,10 +267,10 @@ extension HubNextAdd on HubViewState {
           // 書いた文ごと消えるので、書き直せるよう欄に戻す。次の文を書き始めていたらそのままにし、消えた文を案内に出す。
           undone: () {
             if (field.text.trim().isNotEmpty) {
-              return '取り消しました。欄に次の文があるので、「${clip(text, 100)}」は戻していません。';
+              return '欄に次の文があるので、「${clip(text, 100)}」は戻していません。';
             }
             field.text = text;
-            return '取り消しました。書いた文は、${switched() ? '元のVaultの' : ''}足す欄に戻しました。';
+            return '書いた文は、${switched() ? '元のVaultの' : ''}足す欄に戻しました。';
           },
         );
       } else {

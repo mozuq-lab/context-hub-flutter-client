@@ -4,6 +4,7 @@ import '../../core/confirm_list.dart';
 import '../../core/record_list.dart' show RecordQuery, RecordTab;
 import '../../core/today.dart' show TodayFocus;
 import '../../storage/capture_service.dart' show CaptureResult;
+import '../undo.dart' show Undone;
 import 'quick_add.dart';
 
 /// 画面を作り直しても残しておくもの（設定を開いた・Vaultを切り替えたとき）。
@@ -358,7 +359,7 @@ class ConfirmSession {
 
 /// 答えを送ったところが返す、「今回の答え」に残すもの。[said]は何と答えたか（nullなら、押したボタンの言葉）、
 /// [undone]は取り消せた後に行うこと（書いた文を戻すなど）。
-typedef AnswerSent = ({String? said, String? Function()? undone});
+typedef AnswerSent = ({String? said, Undone? undone});
 
 /// メモを書く画面で答えたとき、送る操作が返すもの。[memo]は、書いたメモを保存した結果（保存せずに閉じたらnull）。
 ///
@@ -387,8 +388,8 @@ class ConfirmAnswer {
   int count(Iterable<String> ids) =>
       ids.fold(0, (n, id) => n + (sizes[id] ?? 1));
 
-  /// 取り消せた後に行うこと（書いた文を欄へ戻すなど。`requestNotice`の`undone`と同じ）。戻せるのは、最初の依頼で送った文だけ。
-  final String? Function()? undone;
+  /// 取り消せた後に行うこと（`requestNotice`の`undone`と同じ）。戻せるのは、最初の依頼で送った文だけ。
+  final Undone? undone;
 
   /// 取り消せた依頼ごとに行うこと（選んでいた印を付け直すなど。`requestNotice`の`undoneEach`と同じ）。
   final void Function(String requestId)? undoneEach;

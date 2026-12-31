@@ -45,6 +45,7 @@ import '../core/parser.dart' show clip, parseMarkdown, projectIdPattern;
 import '../core/secrets.dart' show SecretPolicy;
 import '../ai/guided_services.dart';
 import '../app_version.dart';
+import '../remote/remote_vault_access.dart' show RemoteVault;
 
 part 'controller/preferences.dart';
 part 'controller/home_state.dart';
@@ -203,8 +204,23 @@ class HubController extends ChangeNotifier {
     this.snapshotCacheDelay = const Duration(seconds: 2),
     ErrorLog? errorLog,
   }) : guidedServices = guided ?? GuidedServices.native(),
-       errorLog = errorLog ?? ErrorLog(access, version: appVersion);
+       errorLog = errorLog ?? ErrorLog(access, version: appVersion) {
+    remote?.status.addListener(_remoteChanged);
+  }
   final VaultAccess access;
+
+  /// Mac miniの窓口につなぐ端末（iPad）なら、その操作。Vaultのフォルダーを開く端末ではnull。
+  RemoteVault? get remote => switch (access) {
+    final RemoteVault remote => remote,
+    _ => null,
+  };
+  void _remoteChanged() {
+    if (!_disposed) _notifyListeners();
+  }
+
+  /// 最後にVaultの記録を確かめられた時刻。窓口につなぐ端末では、つながって受け取れた時刻。
+  DateTime? get confirmedAt =>
+      remote == null ? lastCheckedAt : remote!.status.value.contactAt;
   final Future<Map<String, String>> Function() sampleLoader;
 
   /// 「AIと考える」が使うClaude APIとAPIキーの保管場所。使うときだけ呼ぶ。
@@ -306,6 +322,7 @@ class HubController extends ChangeNotifier {
   // - 本人の変更には、端末の時計と、知っている版の日時の1ミリ秒後の遅い方を付ける（時計の遅れた端末の変更が負けないように）。
   // - 自分が送った版がVaultに記録されたら、その日時（丸めた後）を持っている版の日時にする（時計の進んだ端末が、ほかの端末の後の変更を取りこぼさないように）。
   // - 選び直したのではない変更（今日の3つの残りを外す・締める・行の名前が変わった）には、持っている版の1ミリ秒後を付ける（ほかの端末で選んだものに負けるように）。
+  // - そろえ始めるときに送る今日の3つには、いまの日時ではなく、本人が決めた日時を付ける（2台がそれぞれ始めても、後から決めたほうになるように。[_todayVersion]）。
   // - まとまりごとに別の受付ファイルで送る（1つが断られても、ほかのまとまりは届く）。
   Map<String, dynamic> _preferenceSync = {};
   Timer? _preferenceTimer;
@@ -316,6 +333,9 @@ class HubController extends ChangeNotifier {
   /// 好みを送れなかったときに、次に試すまでの間隔。送れていればnull。
   Duration? _preferenceRetry;
   bool _todayReplaced = false;
+
+  /// 今日を締めたときに付けた、今日の3つの版（`at`）と、その前の版・未送信の印。締めたことを送る前に取り消したら、前の版に戻す。
+  ({String vault, DateTime? at, DateTime? before, bool unsent})? _closedToday;
 
   /// 送らなかった・送れなかったときの知らせ（ひな形の秘密情報らしい文字列など）。なければnull。
   String? preferenceNotice;
@@ -494,6 +514,7 @@ class HubController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    remote?.status.removeListener(_remoteChanged);
     _preferenceTimer?.cancel();
     _snapshotCacheTimer?.cancel();
     errorLog.dispose();
@@ -505,6 +526,40 @@ class HubController extends ChangeNotifier {
   void _maySwitch() {
     if (composing || saving) {
       throw StateError('入力フォームを閉じてからVaultを切り替えてください。');
+    }
+  }
+
+  /// 入力や確認の画面を開いているか。画面の土台が渡す。
+  bool Function()? dialogOpen;
+
+  /// 保存した後の読み直しの途中のもの（[_settle]）。
+  int _settling = 0;
+
+  /// 保存を終えて、読み直す。
+  Future<void> _settle() async {
+    saving = false;
+    _settling++;
+    try {
+      if (!_disposed) await reload();
+    } finally {
+      _settling--;
+    }
+    _changed();
+  }
+
+  /// 本人がVaultを切り替えられるか。
+  ///
+  /// 入力や確認の画面を開いている間と、保存した後の読み直しが終わるまでは断る。操作の続き（残りの依頼を送る・次の画面を開く・書いた文を
+  /// 片付ける）は、読み直しが終わるとすぐに始まるので、それまで待てば、別のVaultの上で動くことがない。Vaultを選ぶ画面（Mac）を
+  /// 出している間も、変えたばかりの好みを送るのを待つ間（[_sendBeforeLeaving]）も操作できるので、切り替える直前にも確かめる
+  /// （[_leaveFor]）。[connecting]は、つなぐ画面からの切り替え（その画面のほかには、何も開けない）。
+  void _mayLeave({bool connecting = false}) {
+    _maySwitch();
+    if (_settling > 0) {
+      throw StateError('保存したものを読み直しています。終わってから、もう一度Vaultを切り替えてください。');
+    }
+    if (!connecting && (dialogOpen?.call() ?? false)) {
+      throw StateError('開いている入力や確認を閉じてから、もう一度Vaultを切り替えてください。');
     }
   }
 
@@ -524,6 +579,8 @@ class HubController extends ChangeNotifier {
       // 見た目も、読み終わるのを待たずに合わせる（開いた直後に明るさが変わって見えないように）。
       appearance.value = HubAppearance.fromJson(value['look']);
       await activate(VaultLocation.fromJson(value), since: watch);
+      // 端末の写しで先に画面を出したときは、続けてMac miniから受け取る。
+      if (remote?.takeOpenedFromCopy() ?? false) unawaited(refreshQuietly());
     } catch (e) {
       error = message(e);
       _changed();
@@ -550,16 +607,38 @@ class HubController extends ChangeNotifier {
   }
 
   Future<void> useSample() async {
-    _maySwitch();
-    await activate(await access.sampleVault(await sampleLoader()));
+    _mayLeave();
+    await _leaveFor(await access.sampleVault(await sampleLoader()));
   }
 
   Future<void> chooseVault() async {
-    _maySwitch();
+    _mayLeave();
     final target = await access.pickVault();
-    if (target != null) {
-      await activate(target);
-    }
+    if (target != null) await _leaveFor(target);
+  }
+
+  /// 本人が選んだ[target]を開く。
+  Future<void> _leaveFor(VaultLocation target) async {
+    if (location?.identity != target.identity) await _sendBeforeLeaving();
+    _mayLeave();
+    await activate(target, sent: true);
+  }
+
+  /// Mac miniの窓口につなぎ、記録を受け取って開く。[token]が空なら、前に入れた合鍵を使う。
+  Future<void> connectRemote(String url, String token) async {
+    // つなぐと合鍵が替わるので、変えたばかりの好みは、その前に、いまつないでいる先へ送る。
+    await _sendBeforeLeaving();
+    _mayLeave(connecting: true);
+    await activate(await remote!.connect(url, token), sent: true);
+  }
+
+  /// 変えたばかりの好みを、開いているVaultを離れる前に送る（離れると、次に開くまで、ほかの端末に届かない）。長くは待たせない。
+  Future<void> _sendBeforeLeaving() async {
+    if (_unsent(location?.identity).isEmpty) return;
+    await flushPreferences().timeout(
+      const Duration(seconds: 3),
+      onTimeout: () {},
+    );
   }
 
   Future<void> _pending(
@@ -603,16 +682,16 @@ class HubController extends ChangeNotifier {
     }
   }
 
-  /// [since]は、起動時の復元で始めた計測（[restore]）。起動して最初の読込の時間として残す。
-  Future<void> activate(VaultLocation target, {Stopwatch? since}) async {
+  /// [since]は、起動時の復元で始めた計測（[restore]）。起動して最初の読込の時間として残す。[sent]は、離れるVaultの好みを、呼ぶ側で
+  /// もう送ったか。
+  Future<void> activate(
+    VaultLocation target, {
+    Stopwatch? since,
+    bool sent = false,
+  }) async {
     _maySwitch();
-    final left = location?.identity;
-    if (left != null && left != target.identity && _unsent(left).isNotEmpty) {
-      // 変えたばかりの好みは、移る前に、いまのVaultで送る（移ると、次に開くまで、ほかの端末に届かない）。長くは待たせない。
-      await flushPreferences().timeout(
-        const Duration(seconds: 3),
-        onTimeout: () {},
-      );
+    if (!sent && location?.identity != target.identity) {
+      await _sendBeforeLeaving();
       _maySwitch();
     }
     final epoch = ++_epoch;
@@ -841,6 +920,10 @@ class HubController extends ChangeNotifier {
       _changed();
       throw StateError('コピーを確かめている間に、同期された記録が変わりました。内容を確かめてから、もう一度コピーしてください。');
     }
+    // つながらない間は端末の写しを2回読んだだけなので、確かめたことにしない。
+    if (target.handle != 'sample' && remote?.status.value.problem != null) {
+      throw StateError('Mac miniとやり取りできないため、最新の記録かを確かめられません。つながってから、もう一度コピーしてください。');
+    }
     return parsed;
   }
 
@@ -865,7 +948,9 @@ class HubController extends ChangeNotifier {
     }
   }
 
-  static String message(Object e) => e is StateError
+  static String message(Object e) => e is WithdrawUnsureError
+      ? message(e.cause)
+      : e is StateError
       ? e.message.toString()
       : e is FormatException
       ? e.message
@@ -957,7 +1042,8 @@ class HubController extends ChangeNotifier {
   ];
 }
 
-/// 反映待ちのメモを書き直せず、書き直した依頼を消した。その操作IDはもう使えないので、フォームは新しい操作IDで送り直す。
+/// 反映待ちのメモを書き直せず、書き直した依頼を消した（消せたか、まだ確かめられないこともある）。その操作IDはもう使えないので、
+/// フォームは新しい操作IDで送り直す。
 class RewriteDropped extends StateError {
   RewriteDropped(super.message);
 }

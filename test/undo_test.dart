@@ -12,13 +12,14 @@ import 'package:context_hub_client/ui/look/row.dart';
 import 'package:context_hub_client/ui/notice.dart';
 import 'package:context_hub_client/ui/undo.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'blocks_day_close_withdraw_test.dart' show nextKey, openKey;
 import 'continuation_effort_test.dart' show withEffort;
 import 'fixtures.dart';
 import 'nav_helpers.dart';
-import 'next_access.dart' show press, seedTag, startNext;
+import 'next_access.dart' show noticeText, press, seedTag, startNext;
 import 'next_list_test.dart' show daily;
 import 'next_vault.dart'
     show Seed, SeedKind, dueMark, nextSnapshot, nextVault, seedKey;
@@ -44,6 +45,9 @@ class _InputAccess extends MemoryUIAccess {
   /// 読み取りを待たせる（保存に時間がかかっている間）。
   Completer<void>? hold;
 
+  /// 取り消しの返事が切れる依頼（消えているが、確かめられない）。
+  String? loses;
+
   /// Mac miniが受付を始めている依頼と、ファイルが保存したときから変わっている依頼。
   final startedIds = <String>{}, changedIds = <String>{};
 
@@ -52,11 +56,12 @@ class _InputAccess extends MemoryUIAccess {
     VaultLocation l,
     String id,
     String expectedSha256,
-  ) async => startedIds.contains(id)
-      ? 'started'
-      : changedIds.contains(id)
-      ? 'changed'
-      : super.withdrawRequest(l, id, expectedSha256);
+  ) async {
+    if (startedIds.contains(id)) return 'started';
+    if (changedIds.contains(id)) return 'changed';
+    final result = await super.withdrawRequest(l, id, expectedSha256);
+    return id == loses ? throw StateError('途中で切れました。') : result;
+  }
 
   @override
   Future<VaultSnapshot> readSnapshot(VaultLocation location) async {
@@ -70,7 +75,7 @@ class _InputAccess extends MemoryUIAccess {
 
   @override
   Future<String?> readRequest(VaultLocation l, String id) async =>
-      unsure ? throw StateError('読取不可') : requests[id];
+      unsure || id == loses ? throw StateError('読取不可') : requests[id];
 
   Map<String, dynamic> get lastMeta => parseMarkdown(requests.values.last).meta;
 
@@ -658,6 +663,55 @@ void main() {
     expect(c.hasReversalOffer, isFalse);
     expect(find.textContaining('反映を待っています'), findsNothing);
     expect(find.textContaining('変わっている'), findsOneWidget);
+  });
+
+  testWidgets('まとめて送った依頼の一部しか取り消せなくても・確かめられなくても、書いた文を戻す', (tester) async {
+    await start(tester);
+    final context = tester.element(find.byKey(Key('resolve-$_next')));
+    final item = c.repository!.projects[projectId]!.nowItems.first;
+    for (final lost in [false, true]) {
+      access
+        ..requests.clear()
+        ..startedIds.clear();
+      await c.reload();
+      final other = await c.requestItemEffort(projectId, item.key, 'quick'),
+          words = await c.requestItemResolution(projectId, item.key, 'resolve');
+      access
+        ..startedIds.add(other.requestId)
+        ..loses = lost ? words.requestId : null;
+      if (!context.mounted) return;
+      var restored = 0;
+      requestNotice(
+        context,
+        c,
+        words,
+        '保存しました。',
+        also: [other],
+        undone: () {
+          restored++;
+          return '書いた文は、欄に戻しました。';
+        },
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, undo);
+      expect(access.requests.keys, [other.requestId]);
+      expect(restored, 1);
+      final said = noticeText(tester)!;
+      // 確かに取り消せなかった依頼があることも、必ず伝える。
+      expect(said, contains(takenNotice));
+      expect(said, contains('書いた文は、欄に戻しました。'));
+      expect(said.contains('まだ確かめられません'), lost);
+      expect(said, isNot(contains('送り直すのは')));
+    }
+  });
+
+  testWidgets('取り消せたか確かめられない理由に、記号や英語をそのまま出さない', (tester) async {
+    expect(
+      HubController.message(
+        WithdrawUnsureError(PlatformException(code: 'io', message: 'x')),
+      ),
+      'アクセスに失敗しました。保存先と権限を確認してください。',
+    );
   });
 
   testWidgets('Mac miniが受付を始めている報告は、反映を待って「元に戻す」を出す', (tester) async {

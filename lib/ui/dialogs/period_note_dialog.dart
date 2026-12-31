@@ -6,7 +6,7 @@ import '../../core/periods.dart';
 import '../notice.dart';
 import '../parts.dart';
 import '../save_checks.dart';
-import '../undo.dart' show keptNotice, requestNotice, restoredNotice;
+import '../undo.dart' show keptNotice, requestNotice, wordsKept;
 
 /// 月・年のひとことを書く（書き直す・消す）。結果は整えたひとこと（空文字は消す）。
 class PeriodNoteDialog extends StatefulWidget {
@@ -159,12 +159,11 @@ Future<void> editPeriodNote(
           note == null
               ? '${periodLabel(period)}のひとことを消しました。'
               : '${periodLabel(period)}のひとことを残しました。',
-          written: note != null,
           undone: note == null
               ? null
               : () {
                   keepPeriodNote(c, vault, period, value);
-                  return restoredNotice;
+                  return wordsKept;
                 },
         ),
       );

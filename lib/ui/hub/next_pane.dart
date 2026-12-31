@@ -593,7 +593,7 @@ extension HubNextPane on HubViewState {
     String text, {
     Key? key,
     String? requestId,
-    String? Function()? undone,
+    Undone? undone,
   }) => WaitingLine(
     text,
     key: key,

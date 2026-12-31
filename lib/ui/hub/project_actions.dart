@@ -64,7 +64,8 @@ extension HubProjectActions on HubViewState {
       initial,
     );
     final root = Navigator.of(context, rootNavigator: true).context,
-        controller = c;
+        controller = c,
+        vault = c.location?.identity;
     final features = repo.intakeFeatures;
     // 休止・完了にするときに行き先を選べる、残っている次の一手・未解決。ほかの依頼が反映待ちの項目は数だけ示す。
     final open = [
@@ -147,8 +148,16 @@ extension HubProjectActions on HubViewState {
       );
     }
 
+    /// 聞いている間や、1件ずつ保存した後の読み直しの間にVaultが切り替わっていたら、残りを別のVaultへ送らない。
+    void sameVault() {
+      if (controller.location?.identity != vault) {
+        throw StateError('Vaultが切り替わりました。');
+      }
+    }
+
     // 状態変更が断られる状態（呼び名の変更の反映待ちなど）なら、項目の操作も保存しない。
     try {
+      sameVault();
       controller.checkProjectStatus(
         project.id,
         hash,
@@ -162,6 +171,7 @@ extension HubProjectActions on HubViewState {
     // 残っている項目の操作を先に保存する。1件でも保存できなければ、状態は変えずに止める（選び直せるように）。
     for (final MapEntry(key: itemKey, value: action) in choice.items.entries) {
       try {
+        sameVault();
         final result = action == 'resolve'
             ? await controller.requestItemResolution(
                 project.id,
@@ -188,6 +198,7 @@ extension HubProjectActions on HubViewState {
       }
     }
     try {
+      sameVault();
       final result = await controller.requestProjectStatus(
         project.id,
         hash,
@@ -212,7 +223,6 @@ extension HubProjectActions on HubViewState {
           result,
           sent.isEmpty ? said : '残っていた${sent.length}件を片付けて、$said',
           also: sent,
-          written: true,
           undone:
               choice.note == null &&
                   choice.resumeOn == null &&
@@ -225,7 +235,7 @@ extension HubProjectActions on HubViewState {
                     resumeOn: choice.resumeOn,
                     items: choice.items,
                   );
-                  return restoredNotice;
+                  return wordsKept;
                 },
         );
       }

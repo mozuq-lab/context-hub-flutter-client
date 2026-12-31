@@ -1,0 +1,3 @@
+#include "Generated.xcconfig"
+// 自分の開発チームの指定（DEVELOPMENT_TEAM = …）を書く、Gitに含めないファイル。なくてもよい。
+#include? "Signing.local.xcconfig"

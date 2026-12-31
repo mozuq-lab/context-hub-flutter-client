@@ -251,7 +251,7 @@ Future<void> editProjectCurrent(
                     undone: true,
                     vault: vault,
                   );
-                  return restoredNotice;
+                  return wordsKept;
                 },
         ),
       );

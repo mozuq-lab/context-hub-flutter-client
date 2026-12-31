@@ -175,6 +175,21 @@ void main() {
       expect(access.sent.single.meta['operation'], 'item-resolution');
     });
 
+    testWidgets('項目を片付けた後にVaultが切り替わったら、残りを別のVaultへ送らない', (t) async {
+      final (c, access) = await startConfirm(t);
+      await _finish(t);
+      await t.enterText(at('project-status-note-field'), '春まで休む');
+      await _choose(t, tag, '完了にする');
+      access.delay = const Duration(milliseconds: 500);
+      await t.tap(at('project-status-submit'));
+      await switchWhileReading(t, c, access);
+      expect(access.sent.single.meta['operation'], 'item-resolution');
+      expect(
+        noticeText(t),
+        '残っていた1件は片付けましたが、「庭の手入れ」の状態は変えていません（Vaultが切り替わりました。）。書いたことは、残してあります。',
+      );
+    });
+
     testWidgets('休みにした後に取り消すと、書いたことが戻る', (t) async {
       final (_, access) = await startConfirm(t);
       await _finish(t);

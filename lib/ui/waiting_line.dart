@@ -4,6 +4,7 @@ import '../app/controller.dart';
 import 'look/buttons.dart';
 import 'look/icons.dart';
 import 'look/look.dart';
+import 'undo.dart' show Undone;
 import 'withdraw.dart';
 
 /// 反映を待っている依頼の1行。この端末から送ったものは、ここから取り消せる。
@@ -20,7 +21,7 @@ class WaitingLine extends StatelessWidget {
   final String text;
   final HubController controller;
   final String? requestId;
-  final String? Function()? undone;
+  final Undone? undone;
 
   @override
   Widget build(BuildContext context) {

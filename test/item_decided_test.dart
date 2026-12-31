@@ -325,10 +325,31 @@ void main() {
       await press(t, at('answer-cancel-${access.requests.keys.single}'));
       await settleRows(t);
       expect(access.requests, isEmpty);
-      expect(noticeText(t), restoredNotice);
+      expect(noticeText(t), undoneNotice(wordsKept));
       await press(t, at('decided-$undecided'));
       expect(_field(t, 'decided-text'), _said);
       expect(_field(t, 'decision-reason'), _why);
+
+      // 取り消した返事だけが切れて、消えたか分からないときも、書いたことを失わない。
+      await press(t, at('confirm-action'));
+      await settleRows(t);
+      access.loseReply = true;
+      await press(t, at('answer-cancel-${access.requests.keys.single}'));
+      await settleRows(t);
+      expect(
+        noticeText(t),
+        '途中で切れました。取り消せたか、まだ確かめられません。$wordsKept'
+        '送り直すのは、「反映待ち」から消えたのを見てからにしてください。取り消しが間に合わなかったときは、そこでお知らせします。',
+      );
+      access
+        ..loseReply = false
+        ..unsure = false;
+      await press(t, at('decided-$undecided'));
+      expect(_field(t, 'decided-text'), _said);
+      expect(_field(t, 'decision-reason'), _why);
+      await press(t, at('confirm-action'));
+      await settleRows(t);
+      expect(request(access)['decided'], _said);
     });
 
     testWidgets('書かずに決まったことにもでき、理由だけでは送れない', (t) async {
@@ -495,6 +516,22 @@ void main() {
       expect(_field(t, 'action-text'), _said);
     });
 
+    testWidgets('保存した後の読み直しの間にVaultが切り替わったら、続けて足す画面を、別のVaultの上に開かない', (
+      t,
+    ) async {
+      final (c, access) = await startConfirm(t);
+      await decide(t, 'open', 'decided-$undecided');
+      await t.enterText(at('decided-text'), _said);
+      await t.pumpAndSettle();
+      await press(t, at('resolve-follow-up'));
+      access.delay = const Duration(milliseconds: 500);
+      await t.tap(at('confirm-action'));
+      await switchWhileReading(t, c, access);
+      expect(at('action-dialog'), findsNothing);
+      expect(access.requests, hasLength(1));
+      expect(noticeText(t), startsWith('「$_said」に決めました。'));
+    });
+
     testWidgets('続けて足した次の一手の文は、「今回の答え」から取り消す前に、消えることを確かめる', (t) async {
       final (c, access) = await startConfirm(t);
       await press(t, at('confirm-group-open'));
@@ -538,7 +575,7 @@ void main() {
       await press(t, at('confirm-action'));
       await settleRows(t);
       expect(access.requests, isEmpty);
-      expect(noticeText(t), restoredNotice);
+      expect(noticeText(t), undoneNotice(wordsKept));
 
       // 取り消す間に次の一手だけが受け取られていたら、次の一手は残るが、決めたことは書く欄に戻る。
       await settle();

@@ -65,6 +65,7 @@ extension HubProjectCurrent on HubViewState {
         rows = currentRows(project),
         folded = [if (mine) ...rows, ...readings],
         evidence = project.lastEvidenceAt,
+        vault = c.location?.identity,
         writes = repo.intakeFeatures.projectCurrent && !project.merged;
     final edit = !writes
         ? null
@@ -136,8 +137,9 @@ extension HubProjectCurrent on HubViewState {
                         pending.lines,
                         seen: own?.id,
                         undone: true,
+                        vault: vault,
                       );
-                      return restoredNotice;
+                      return wordsKept;
                     },
             ),
           ),

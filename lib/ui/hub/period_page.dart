@@ -13,7 +13,7 @@ import '../look/look.dart';
 import '../look/marks.dart';
 import '../look/phrase_text.dart';
 import '../look/row.dart';
-import '../undo.dart' show restoredNotice;
+import '../undo.dart' show wordsKept;
 import 'columns.dart';
 import 'flow_section.dart';
 import 'hub_common.dart';
@@ -561,7 +561,7 @@ extension HubPeriods on HubViewState {
                     ? null
                     : () {
                         keepPeriodNote(c, vault, at, note);
-                        return restoredNotice;
+                        return wordsKept;
                       },
               ),
           ],

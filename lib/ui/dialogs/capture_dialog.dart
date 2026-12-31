@@ -406,7 +406,7 @@ class _CaptureDialogState extends State<CaptureDialog> {
     },
     // Mac以外では入力欄が自動で選ばれないため、開いた直後からキーが届くよう受け口を置く（ソフトキーボードは開かない）。
     child: Focus(
-      autofocus: !usesCommandKey,
+      autofocus: !onDesktop,
       skipTraversal: true,
       child: PopScope(
         canPop: !busy,

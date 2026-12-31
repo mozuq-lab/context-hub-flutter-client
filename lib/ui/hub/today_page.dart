@@ -37,6 +37,7 @@ import 'next_page.dart';
 import 'next_pane.dart';
 import 'next_row.dart';
 import 'screen_head.dart';
+import 'session.dart';
 import 'today_pick_page.dart';
 
 /// 「今日」の画面。昨日の自分のひとことを読み、今日やる3つを選んで片付ける。その下に、期日が近いもの・確認を1つだけ・
@@ -667,44 +668,43 @@ extension HubToday on HubViewState {
 
   /// 反映を待っている締めを取り消し、書いたひとことを書きかけに、今日の3つを締める前に戻す。
   Future<void> _reopenDay(IntakeStatus status, DayClose closed) async {
-    final root = Navigator.of(context, rootNavigator: true).context,
-        controller = c,
+    final controller = c,
         vault = c.location?.identity,
         draft = widget.session.closing(vault);
     // Mac miniが先に受け取っていて取り消せなかったときは、締めたまま（今日の3つも戻さない）。
-    final done = await withdrawOne(
+    await withdrawOne(
       context,
       c,
       status,
-      undone: () {
+      undone: () async {
         draft.restore(closed.on, closed.note);
-        return closed.note == null ? null : '取り消しました。$_noteKept';
+        final picks = controller.location?.identity == vault
+            ? await _returnPicks(controller, draft)
+            : null;
+        return closed.note == null
+            ? picks
+            : '$_noteKept${picks ?? ''}';
       },
     );
-    if (!done || controller.location?.identity != vault || !root.mounted) {
-      return;
-    }
-    await _returnPicks(root, controller, draft.before);
   }
 
   static const _noteKept = '書いたひとことは、「今日を締める」に戻しました。';
 
-  /// 締めを取り消したので、今日の3つを、締める前（[before]。分からなければnull）に戻す。
-  static Future<void> _returnPicks(
-    BuildContext root,
+  /// 締めを取り消したので、今日の3つを、締める前（[draft]の`before`。分からなければnull）に戻す。外れたもの・戻せなかった理由があれば
+  /// 返す。
+  static Future<String?> _returnPicks(
     HubController c,
-    TodayFocus? before,
+    DayCloseDraft draft,
   ) async {
     try {
-      final left = await c.reopenToday(before);
-      if (left.isNotEmpty && root.mounted) {
-        notice(
-          root,
-          '取り消しました。締める前の3つに戻したので、${left.map((t) => '「$t」').join()}は今日の3つから外れました。次の一手には残っています。',
-        );
-      }
+      final left = await c.reopenToday(draft.before);
+      // 消えたか確かめられず、もう一度取り消したときに、その間に選び直した3つを、また替えない。
+      draft.before = null;
+      return left.isEmpty
+          ? null
+          : '締める前の3つに戻したので、${left.map((t) => '「$t」').join()}は今日の3つから外れました。次の一手には残っています。';
     } catch (e) {
-      if (root.mounted) notice(root, HubController.message(e));
+      return '今日の3つを戻せませんでした: ${HubController.message(e)}';
     }
   }
 
@@ -800,6 +800,10 @@ extension HubToday on HubViewState {
       // 変えられなくても締めは保存済みなので、締めたことと、変えられなかったことの両方を伝える。
       Object? failure;
       try {
+        // 締めを保存した後の読み直しの間に、別のVaultへ切り替わっていたら、そちらの3つには触らない。
+        if (controller.location?.identity != vault) {
+          throw StateError('Vaultが切り替わりました。');
+        }
         await controller.closeToday(
           today,
           keep: [
@@ -820,12 +824,12 @@ extension HubToday on HubViewState {
         controller,
         saved,
         '今日を締めました。${note == null ? '' : 'ひとことは、明日の朝、いちばん上に出ます。'}${failure == null ? '' : '\n今日の3つを変えられませんでした: ${HubController.message(failure)}'}',
-        undone: () {
+        undone: () async {
           draft.restore(today, note, drop);
-          if (controller.location?.identity == vault) {
-            unawaited(_returnPicks(root, controller, before));
-          }
-          return '取り消しました。${note == null ? '' : _noteKept}';
+          final picks = controller.location?.identity == vault
+              ? await _returnPicks(controller, draft)
+              : null;
+          return '${note == null ? '' : _noteKept}${picks ?? ''}';
         },
       );
     } catch (e) {
