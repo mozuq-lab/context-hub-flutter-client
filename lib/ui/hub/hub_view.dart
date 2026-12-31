@@ -8,16 +8,14 @@ import 'package:flutter/services.dart';
 import '../../app/controller.dart';
 import '../../core/confirm_list.dart';
 import '../../core/models.dart';
+import '../../core/record_list.dart';
 import '../../core/repository.dart';
 import '../../core/review_candidates.dart' show ReviewRepository;
 import '../../storage/capture_service.dart' show CaptureResult;
-import '../ask_view.dart';
 import '../look/focus_block.dart';
 import '../look/icons.dart';
 import '../look/look.dart';
 import '../look/tap.dart';
-import '../research_view.dart';
-import '../labels.dart';
 import '../notice.dart';
 import '../page_titles.dart';
 import '../parts.dart';
@@ -25,29 +23,29 @@ import '../review_view.dart';
 import '../save_checks.dart';
 import '../shell/back_to.dart';
 import '../undo.dart';
+import 'basket_page.dart';
 import 'candidate_drops.dart';
 import 'columns.dart';
 import 'confirm_page.dart';
 import 'day_page.dart';
 import 'digest_page.dart';
-import 'hub_common.dart';
 import 'intake_page.dart';
 import 'next_page.dart';
 import 'next_pane.dart';
 import 'people_page.dart';
 import 'project_page.dart';
 import 'projects_page.dart';
-import 'recent_page.dart';
+import 'record_ask.dart';
+import 'record_nav.dart' show recordNavPane;
 import 'records_page.dart';
-import 'search_page.dart';
 import 'session.dart';
 import 'someday_page.dart';
 import 'today_page.dart';
 import 'today_pick_page.dart';
 import 'weekly_page.dart';
 
-/// 日付から振り返る画面で読む長さ。
-enum DaySpan { day, month, year }
+/// ふりかえりの画面で読む長さ。
+enum DaySpan { month, year }
 
 /// アプリの枠が持つ操作。[sync]は反映待ちの一覧、[look]は見た目と設定（どちらも、押したボタンの位置を渡す）、
 /// [write]はメモを書く画面を開く（いま書けなければnull。渡せば、そのプロジェクトを選んでおく）。[open]は、画面の中の決まったところを
@@ -91,32 +89,37 @@ class HubView extends StatefulWidget {
 /// 画面ごとの組み立てと操作は、同じフォルダーの拡張（`extension ... on HubViewState`）に分けている。
 /// 状態（検索条件・表示件数・絞り込み）はこのクラスだけが持つ。
 class HubViewState extends State<HubView> {
-  String query = '';
+  /// 「記録」で探している条件と、その語を書く欄。
+  RecordQuery find = const RecordQuery();
   final queryController = TextEditingController();
 
-  /// 検索の絞り込み。本体の `ctx find` の --project・--kind・期間・--sort に対応する。
-  String? searchProject;
-  final Set<String> selectedKinds = {};
-  int? searchDays;
-  String searchSort = 'relevance';
+  /// 「記録」の検索欄と、そのすぐ下に出す手がかりに止まっているか。どちらかに止まっている間だけ、手がかりを出す。
+  bool findingField = false, findingBelow = false;
+  bool get finding => findingField || findingBelow;
 
-  /// 検索のタグでの絞り込み（比べる形）。本体の `ctx find --tag` に対応する。
-  String? searchTag;
+  /// 日を選ぶ前に、「記録」を送っていたところ。
+  double? beforeDay;
 
-  /// 一覧・検索結果は[pageSize]件ずつ表示し、「さらに読み込む」で古い記録へさかのぼる。
+  /// 「記録」で開いている、AIに頼む欄。
+  Asking? asking;
+
+  /// 条件に当てはまったもの（[foundFor]が同じ間は探し直さない）と、語が当たったいまの状態。
+  Object? foundFor;
+  List<RecordHit> found = const [];
+  RecordNow? foundNow;
+
+  /// 「記録」で、はじめから開いておく月のうち、いちばん古い月（画面を開いたときに決め、見ている間は変えない）。
+  (Object, String?)? openMonths;
+
+  /// 一覧は[pageSize]件ずつ表示し、「さらに読み込む」で古い記録へさかのぼる。
   static const pageSize = 50;
   int shown = pageSize;
-  Object? searchCacheKey;
-  List<HubRecord> searchCache = const [];
 
-  /// 検索に当たった片付けた項目（[searchCacheKey]が同じ間は探し直さない）。
-  List<DoneItem> doneCache = const [];
+  /// カレンダーに出している月（YYYY-MM）。nullなら、選んでいる日の月か今月。
+  String? dayMonth;
 
-  /// 「日付から振り返る」で選んでいる日（YYYY-MM-DD）と、カレンダーに出している月（YYYY-MM）。nullなら今日と今月。
-  String? dayDate, dayMonth;
-
-  /// 日付から振り返る画面で読む長さ。月・年は、[dayMonth]の月・その年を読む。
-  DaySpan daySpan = DaySpan.day;
+  /// ふりかえりの画面で読む長さ。月・年は、[dayMonth]の月・その年を読む。
+  DaySpan daySpan = DaySpan.month;
 
   /// 月・年のふりかえりで、片付けた項目を残りも含めて並べているか。
   bool periodItemsShown = false;
@@ -243,6 +246,21 @@ class HubViewState extends State<HubView> {
     if (_middleScroll case final position? when widget.page == 'review') {
       position.jumpTo(position.minScrollExtent);
     }
+  }
+
+  /// まん中の列を、いま送っているところ（描く前などで分からなければnull）。
+  double? get middleOffset => _middleScroll?.pixels;
+
+  /// 描き直した後に、まん中の列を[to]まで送る（短くなっていれば、いちばん下まで）。
+  void scrollMiddle(double to) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final position = _middleScroll;
+      position?.jumpTo(
+        to.clamp(position.minScrollExtent, position.maxScrollExtent),
+      );
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   /// 描き直した後に、まん中の一覧を、[part]が先頭に見えるところまで送り、[then]を行う。長い一覧は、近くまで送ってから先の行を
@@ -563,8 +581,6 @@ class HubViewState extends State<HubView> {
   /// 項目の「…」の一覧を開いている途中か（重ねて開かない）。
   bool openingItemActions = false;
 
-  /// アイデアの画面で、しまったアイデアの一覧を開いているか。
-  bool closedIdeasShown = false;
   HubController get c => widget.controller;
   HubRepository get repo => c.repository!;
 
@@ -573,14 +589,6 @@ class HubViewState extends State<HubView> {
     super.initState();
     told = NoticeTarget(context);
     HardwareKeyboard.instance.addHandler(_escape);
-    if (widget.session.search[c.location?.identity] case final last?) {
-      query = queryController.text = last.query;
-      searchProject = last.project;
-      selectedKinds.addAll(last.kinds);
-      searchDays = last.days;
-      searchSort = last.sort;
-      searchTag = last.tag;
-    }
     _arrive();
     _visit();
   }
@@ -595,7 +603,9 @@ class HubViewState extends State<HubView> {
     offering = false;
     confirmGroup = page == 'review' ? at.group : null;
     confirmListing = page == 'review' && at.listing;
-    nextReveal = page == 'next' || page == 'home' ? at.fold : null;
+    nextReveal = const {'next', 'home', 'recent'}.contains(page)
+        ? at.fold
+        : null;
     nextOpened
       ..clear()
       ..addAll([...at.opened, ?nextReveal]);
@@ -604,6 +614,23 @@ class HubViewState extends State<HubView> {
       ..addAll(at.closed);
     nextPicked = at.picked;
     nextDay = at.day;
+    // 主な画面を開き直したときは、前に探していた条件を残さず、全部から見せる（「戻る」では、探していたところへ戻る）。
+    find = at.find ?? const RecordQuery();
+    if (queryController.text != find.words) queryController.text = find.words;
+    findingField = findingBelow = false;
+    beforeDay = null;
+    asking = at.asking;
+    // 新しく開いた「記録」では、カレンダーも今月（選んだ日があれば、その月）から見せる。
+    if (page == 'recent' && at.visit == null) dayMonth = null;
+    if (at.finding) startFinding();
+    if (page == 'recent' && nextReveal == 'people') {
+      // 狭い画面では、人の一覧は下から出る面の中にある。
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !wideWindow && onTop) {
+          openPane(recordNavPane, wide: false);
+        }
+      });
+    }
     // 決まったまとまりを見せに来たときは、絞り込みで隠れないように外す。
     if (page == 'next' && nextReveal != null) narrowing.clear();
     confirmWriting = null;
@@ -621,6 +648,14 @@ class HubViewState extends State<HubView> {
     }
   }
 
+  /// 「記録」の検索欄に止まる。下まで送っていたら、先頭へ戻る（欄は、先頭にいる間だけ組み立てられている）。
+  void startFinding() {
+    scrollMiddle(0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.searchFocus?.requestFocus();
+    });
+  }
+
   /// いま開いているところ。ほかの画面から「戻る」で、ここへ戻る。
   HubPlace get place => HubPlace(
     visit: nextVisit,
@@ -632,11 +667,13 @@ class HubViewState extends State<HubView> {
     closed: {...nextClosed},
     picked: nextPicked,
     day: nextDay,
+    find: find,
+    asking: asking,
   );
 
   /// 右の欄と、画面の中で開くところを持つ画面か。
   bool get _layered =>
-      const {'home', 'review', 'next'}.contains(widget.page) ||
+      const {'home', 'review', 'next', 'recent'}.contains(widget.page) ||
       widget.page.startsWith('project:');
 
   /// Escで、開いているところを1つずつ閉じる。行を押してもフォーカスは移らないので、画面全体で受ける。
@@ -673,6 +710,9 @@ class HubViewState extends State<HubView> {
     'home' when picking => leaveTodayPick,
     'review' when pickingCandidates => leavePicks,
     'review' when confirmInside => closeConfirmGroup,
+    'recent' when asking != null => closeAsking,
+    // ほかの画面から、条件を付けて開いたときは、その画面へ戻る。
+    'recent' when find.active && !direct => clearFind,
     _ => null,
   };
 
@@ -695,7 +735,6 @@ class HubViewState extends State<HubView> {
       insightAt = 0;
       confirmChoosing = null;
       policyDropping = false;
-      closedIdeasShown = false;
       _visit();
     }
   }
@@ -703,15 +742,6 @@ class HubViewState extends State<HubView> {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_escape);
-    // 設定を開いたときなど。戻ってきたら、同じ条件から続ける。
-    widget.session.search[c.location?.identity] = (
-      query: query,
-      project: searchProject,
-      kinds: {...selectedKinds},
-      days: searchDays,
-      sort: searchSort,
-      tag: searchTag,
-    );
     // 面はアプリの上に重なっているので、この画面と一緒には消えない（設定を開いたときなど）。
     if (closeNextSheet case final close?) {
       WidgetsBinding.instance.addPostFrameCallback((_) => close());
@@ -841,32 +871,10 @@ class HubViewState extends State<HubView> {
       children.addAll(somedayView());
     } else if (page == 'weekly') {
       children.addAll(weeklyView());
-    } else if (page == 'search') {
-      children.addAll(searchView());
-    } else if (page == 'ask') {
-      children.add(
-        title(
-          'AIに聞く',
-          'メモとAIの作業の記録だけを根拠に答えます。答えの文ごとに、根拠の記録が付きます。\n読み込み: ${timeLabel(repo.snapshot.loadedAt)}',
-        ),
-      );
-      children.add(AskPanel(controller: c, onRecord: open));
-    } else if (page == 'research') {
-      children.add(
-        title(
-          '調べてまとめる',
-          'AIがWebを調べ、関係する記録も踏まえて資料の下書きを書きます。直して資料として保存できます。\n読み込み: ${timeLabel(repo.snapshot.loadedAt)}',
-        ),
-      );
-      children.add(ResearchPanel(controller: c, onRecord: open));
-    } else if (page == 'recents') {
-      children.addAll(recentsView());
     } else if (page == 'basket') {
       children.addAll(basketView());
-    } else if (page == 'intake') {
-      children.addAll(intakeView());
     } else {
-      children.addAll(ideasView());
+      children.addAll(intakeView());
     }
     final list = ListView(
       key: ValueKey('${c.location?.handle}:$page'),

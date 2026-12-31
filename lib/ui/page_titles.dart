@@ -16,15 +16,9 @@ const hubPageTitles = {
   'candidates': '候補の一覧',
   'someday': 'いつかやる',
   'digest': 'この7日間',
-  'days': '日付から振り返る',
+  'days': '月と年のふりかえり',
   'weekly': '週次レビュー',
-  'ideas': 'アイデア',
-  'search': '検索',
-  'ask': 'AIに聞く',
-  'research': '調べてまとめる',
   'basket': '文脈かご',
-  'recents': '最近開いたもの',
-  'people': '人',
   'intake': '送ったものの一覧',
   'settings': '設定',
 };
@@ -44,16 +38,7 @@ String? hubPageTitle(String page) =>
 String hubSectionOf(String page) => switch (page) {
   'candidates' => 'review',
   'someday' => 'next',
-  'digest' ||
-  'days' ||
-  'weekly' ||
-  'ideas' ||
-  'search' ||
-  'ask' ||
-  'research' ||
-  'basket' ||
-  'recents' ||
-  'people' => 'recent',
+  'digest' || 'days' || 'weekly' || 'basket' => 'recent',
   _ when page.startsWith('person:') => 'recent',
   _ when page.startsWith('project:') => 'projects',
   _ => page,

@@ -104,7 +104,8 @@ class RecordEntry {
   final bool reference;
 
   /// 並べる日（日本時間）。分からないものではnull。
-  String? get day => at == null ? null : hubToday(at!);
+  String? get day => _days[this] ??= at == null ? null : hubToday(at!);
+  static final _days = Expando<String>();
 
   /// 反映を待っているメモ（編集を待っているものを含む）か。
   bool get pending => memo?.shown.pending ?? false;
@@ -149,28 +150,72 @@ class RecordEntry {
 /// AIが書いたアイデアの要約に当たったときのその文。
 typedef RecordHit = ({RecordEntry entry, HubRecord? older, String? summary});
 
-/// 探し方。[day]を選んだときは、ほかの条件を使わず、その日のものを全部並べる。
-typedef RecordQuery = ({
-  String words,
-  RecordTab tab,
-  String? project,
-  int? days,
-  String? tag,
+/// 探し方。[day]を選んだときは、種類（[tab]）のほかの条件を使わず、その日のものを全部並べる。
+class RecordQuery {
+  const RecordQuery({
+    this.words = '',
+    this.tab = RecordTab.all,
+    this.project,
+    this.days,
+    this.tag,
+    this.ranked = false,
+    this.day,
+  });
+  final String words;
+  final RecordTab tab;
+
+  /// プロジェクトのID・何日前までか・タグ（比べる形）・日（YYYY-MM-DD）。nullなら絞らない。
+  final String? project, tag, day;
+  final int? days;
 
   /// 一致の多い順に並べるか（語があるときだけ）。
-  bool ranked,
-  String? day,
-});
+  final bool ranked;
 
-const recordQuery = (
-  words: '',
-  tab: RecordTab.all,
-  project: null,
-  days: null,
-  tag: null,
-  ranked: false,
-  day: null,
-);
+  /// 語があるか。
+  bool get worded => HubRepository.searchTokens(words).isNotEmpty;
+
+  /// 語と日のほかの条件があるか。
+  bool get narrowed =>
+      tab != RecordTab.all || project != null || days != null || tag != null;
+
+  /// 全部を月ごとに並べているのではなく、当てはまるものだけを並べているか。
+  bool get active => worded || narrowed || day != null;
+
+  static const _keep = Object();
+
+  /// 一部だけを変えたもの。
+  RecordQuery put({
+    String? words,
+    RecordTab? tab,
+    Object? project = _keep,
+    Object? days = _keep,
+    Object? tag = _keep,
+    bool? ranked,
+    Object? day = _keep,
+  }) {
+    T? keep<T>(Object? value, T? now) =>
+        identical(value, _keep) ? now : value as T?;
+    return RecordQuery(
+      words: words ?? this.words,
+      tab: tab ?? this.tab,
+      project: keep(project, this.project),
+      days: keep(days, this.days),
+      tag: keep(tag, this.tag),
+      ranked: ranked ?? this.ranked,
+      day: keep(day, this.day),
+    );
+  }
+
+  (String, RecordTab, String?, int?, String?, bool, String?) get _all =>
+      (words, tab, project, days, tag, ranked, day);
+  @override
+  bool operator ==(Object other) => other is RecordQuery && other._all == _all;
+  @override
+  int get hashCode => _all.hashCode;
+}
+
+/// 月ごとのまとまり（[month]はYYYY-MM。日時の分からないものではnull）。
+typedef RecordMonth = ({String? month, List<RecordEntry> entries});
 
 /// 語で探したときに、いまの状態から見つかったもの。
 class RecordNow {
@@ -180,10 +225,14 @@ class RecordNow {
     required this.current,
     required this.projects,
     required this.people,
+    required this.lists,
   });
 
   /// 自分の次の一手と、まだ決めていないこと。
   final List<NextRow> next, open;
+
+  /// [next]と[open]の、もとの一覧（行を描くのに使う）。
+  final ({NextList next, NextList open}) lists;
 
   /// 現在地の文。
   final List<({HubProject project, NowEntry entry})> current;
@@ -296,6 +345,13 @@ String recordSnippet(String text, List<String> tokens, {int max = 160}) {
   // サロゲートペアの途中で切らない。
   if (start > 0 && (shown.codeUnitAt(start) & 0xFC00) == 0xDC00) start--;
   return clip('${start > 0 ? '…' : ''}${shown.substring(start)}', max);
+}
+
+/// 語（[tokens]。[HubRepository.searchTokens]の形）のどれかが、[text]に入っているか。
+bool recordTouches(String text, List<String> tokens) {
+  if (tokens.isEmpty) return false;
+  final lower = unicode.nfkc(text).toLowerCase();
+  return tokens.any(lower.contains);
 }
 
 /// 読み込んだVault（[repo]）の、「記録」の一覧。
@@ -421,6 +477,32 @@ class RecordBook {
       final by = (b.at ?? none).compareTo(a.at ?? none);
       return by != 0 ? by : order[a]!.compareTo(order[b]!);
     });
+  }
+
+  /// 「すべて」に並べるものの、月ごとのまとまり（新しい順）。
+  late final List<RecordMonth> months = () {
+    final out = <RecordMonth>[];
+    for (final e in entries) {
+      if (!e.inTab(RecordTab.all)) continue;
+      final month = e.day?.substring(0, 7);
+      if (out.isEmpty || out.last.month != month) {
+        out.add((month: month, entries: []));
+      }
+      out.last.entries.add(e);
+    }
+    return out;
+  }();
+
+  /// [from]（YYYY-MM-DD）からいままでに、書いたメモと、片付けたこと（決めたことを含む）の件数。
+  ({int memos, int done}) since(String from) {
+    var memos = 0, done = 0;
+    for (final e in entries) {
+      final day = e.day;
+      if (day == null || day.compareTo(from) < 0) break;
+      if (e.kind == RecordKind.memo) memos++;
+      if (e.done != null) done++;
+    }
+    return (memos: memos, done: done);
   }
 
   /// 名前で探す。反映を待っていたメモは、届いた後も、待っていたときの名前で見つかる。
@@ -619,9 +701,13 @@ class RecordBook {
     final only = project == null ? null : repo.resolveProject(project);
     bool has(String text) => _score(text, tokens) > 0;
     bool here(String scope) => only == null || scope == only;
-    final seen = <String>{},
+    final lists = (
+          next: nextListOf(repo, now: at),
+          open: nextListOf(repo, section: 'open', now: at),
+        ),
+        seen = <String>{},
         next = [
-          for (final r in nextListOf(repo, now: at).rows)
+          for (final r in lists.next.rows)
             if (!r.candidate &&
                 !r.reading &&
                 here(r.scope) &&
@@ -630,7 +716,7 @@ class RecordBook {
               r,
         ],
         open = [
-          for (final r in nextListOf(repo, section: 'open', now: at).rows)
+          for (final r in lists.open.rows)
             if (!r.reading && here(r.scope) && has(r.text) && seen.add(r.id)) r,
         ],
         active = [
@@ -677,6 +763,7 @@ class RecordBook {
           for (final p in repo.orderedPeople)
             if (has([p.name, ...p.aliases].join('\n'))) p,
       ],
+      lists: lists,
     );
     return result.isEmpty ? null : result;
   }
@@ -686,4 +773,7 @@ class RecordBook {
     for (final t in repo.asks) RecordAsk.ask(t),
     for (final t in repo.researches) RecordAsk.research(t),
   ]..sort((a, b) => b.at.compareTo(a.at));
+
+  /// 頼んだこと1件（[id]は[RecordAsk.id]）。
+  RecordAsk? asked(String id) => asks.where((a) => a.id == id).firstOrNull;
 }

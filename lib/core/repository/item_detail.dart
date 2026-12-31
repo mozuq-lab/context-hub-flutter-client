@@ -572,6 +572,26 @@ extension HubRepositoryItemDetail on HubRepository {
   int pendingNotesFor(String itemKey) =>
       _pendingItemNotes[itemKey]?.length ?? 0;
 
+  /// 入力[inputId]（メモ・足した行動）から来た項目と置き場。いまの一覧にあるものを先に、片付けたもの・外したものを後に並べる。
+  List<({String scope, NowItemRef item})> itemsFromInput(String inputId) {
+    final now = <({String scope, NowItemRef item})>[],
+        closed = <({String scope, NowItemRef item})>[];
+    for (final scope in [
+      for (final p in orderedProjects)
+        if (!p.merged) p.id,
+      unassignedScope,
+    ]) {
+      for (final item in itemsOf(scope) ?? const <NowItemRef>[]) {
+        if (item.inputId != inputId && item.fromInputId != inputId) continue;
+        (item.resolved || item.excluded ? closed : now).add((
+          scope: scope,
+          item: item,
+        ));
+      }
+    }
+    return [...now, ...closed];
+  }
+
   /// このメモ（元の入力ID）を書いた項目と置き場。本体が今の項目に結び付けていなければnull。
   /// 一覧の`notes`に載るのは新しい20件までなので、載っていないメモは、原文に残る書いたときの項目（`about_item`）から今の項目を探す。
   ({String scope, NowItemRef item})? itemOfNote(String inputId) {

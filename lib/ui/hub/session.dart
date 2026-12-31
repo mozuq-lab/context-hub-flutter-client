@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../core/confirm_list.dart';
+import '../../core/record_list.dart' show RecordQuery, RecordTab;
 import '../../core/today.dart' show TodayFocus;
 import '../../storage/capture_service.dart' show CaptureResult;
 import 'quick_add.dart';
@@ -24,8 +25,11 @@ class HubSession {
   final Map<(String?, String, String?), ProjectStatusDraft> _status = {};
   final Map<(String?, String, String, String?), SettleDraft> _settling = {};
 
-  /// Vaultごとの、最後の検索の条件（設定を開いて戻っても、書いた語と絞り込みを残す）。
-  final Map<String?, SearchTerms> search = {};
+  final Map<(String?, Asking), AskDraft> _asking = {};
+
+  /// [vault]の「AIに聞く」「調べてもらう」の書きかけ。
+  AskDraft asking(String? vault, Asking what) =>
+      _asking.putIfAbsent((vault, what), AskDraft.new);
 
   final Map<String?, NextNarrowing> _narrowing = {};
 
@@ -68,6 +72,30 @@ class HubSession {
     for (final draft in _settling.values) {
       draft.dispose();
     }
+    for (final draft in _asking.values) {
+      draft.question.dispose();
+    }
+  }
+}
+
+/// 「記録」で開く、AIに頼む欄。メモの中から答えてもらうか、Webを調べてもらうか。
+enum Asking { ask, research }
+
+/// 「AIに聞く」「調べてもらう」の書きかけ。送るまで残す（画面を移っても、送れなかったときも）。
+class AskDraft {
+  final question = TextEditingController();
+
+  /// 絞るプロジェクトのID（nullならすべての記録から）。
+  String? project;
+
+  /// 調べてもらうとき、関係する記録と突き合わせるか。
+  bool records = true;
+
+  /// 送った（か、書いた文を消した）ので、はじめからにする。
+  void clear() {
+    question.clear();
+    project = null;
+    records = true;
   }
 }
 
@@ -162,17 +190,7 @@ class NextNarrowing {
   void clear() => effort = context = null;
 }
 
-/// 検索の語と絞り込み。
-typedef SearchTerms = ({
-  String query,
-  String? project,
-  Set<String> kinds,
-  int? days,
-  String sort,
-  String? tag,
-});
-
-/// 「今日」「確認」「次の一手」の中で、開いているところ。ほかの画面へ移る前に覚えておき、「戻る」でここへ戻る。
+/// 「今日」「確認」「次の一手」「記録」などの中で、開いているところ。ほかの画面へ移る前に覚えておき、「戻る」でここへ戻る。
 /// ほかの画面の中の決まったところを、直接開くのにも使う。
 class HubPlace {
   const HubPlace({
@@ -187,6 +205,9 @@ class HubPlace {
     this.closed = const {},
     this.picked,
     this.day,
+    this.find,
+    this.finding = false,
+    this.asking,
   });
 
   /// 画面を開いた番号（[HubSession.visit]）。戻ったときに、前に送っていたところから見せる。新しく開くときはnull。
@@ -211,7 +232,23 @@ class HubPlace {
   /// 残りまで開いたまとまり・畳んだまとまり・右の欄に出している行・選んでいる日。
   final Set<String> opened, closed;
   final String? picked, day;
+
+  /// 「記録」で探している条件と、検索欄に止まるか・開いておくAIに頼む欄。
+  final RecordQuery? find;
+  final bool finding;
+  final Asking? asking;
 }
+
+/// 画面の名前[target]を、いまの画面と、その中で開くところに読み替える。検索や「AIに聞く」のように、前は1つの画面だったものは
+/// 「記録」の中で開く（使い方の説明・キーボード・メモを書く画面は、いまもこの名前で開く）。
+(String, HubPlace?) hubPlaceOf(String target) => switch (target) {
+  'search' || 'recents' => ('recent', const HubPlace(finding: true)),
+  'ideas' => ('recent', const HubPlace(find: RecordQuery(tab: RecordTab.idea))),
+  'ask' => ('recent', const HubPlace(asking: Asking.ask)),
+  'research' => ('recent', const HubPlace(asking: Asking.research)),
+  'people' => ('recent', const HubPlace(fold: 'people')),
+  _ => (target, null),
+};
 
 /// 「今日を締める」の書きかけ（明日へのひとことと、外す項目）。
 class DayCloseDraft {

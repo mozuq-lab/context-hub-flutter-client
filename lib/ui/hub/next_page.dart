@@ -393,8 +393,7 @@ extension HubNext on HubViewState {
   Widget? _filters(NextView view) {
     final list = view.list;
     if (list.efforts.isEmpty && list.contexts.isEmpty) return null;
-    final look = HubLook.of(context),
-        side = view.gutter + HubRow.overhang(look);
+    final look = HubLook.of(context);
     Widget chip(
       String key,
       String label,
@@ -484,46 +483,11 @@ extension HubNext on HubViewState {
             icon: const HubIcon(HubIcons.more, size: 17),
           )
         : null;
-    return FullWidth(
-      key: const ValueKey('part-filters'),
-      child: FocusBlock(
-        child: look.touch
-            // 指で押す端末では1列に並べ、横に流す。
-            ? SingleChildScrollView(
-                key: const Key('next-filters'),
-                scrollDirection: Axis.horizontal,
-                padding: EdgeInsets.symmetric(horizontal: side),
-                child: Row(
-                  children: [
-                    for (final (i, chip) in [...chips, ?end].indexed) ...[
-                      if (i > 0) const SizedBox(width: 7),
-                      chip,
-                    ],
-                  ],
-                ),
-              )
-            : Padding(
-                key: const Key('next-filters'),
-                padding: EdgeInsets.symmetric(horizontal: side),
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    ...chips.take(chips.length - 1),
-                    // 末尾の印だけが次の行に残らないよう、最後の札と一緒に折り返す。
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(child: chips.last),
-                        if (end != null) const SizedBox(width: 6),
-                        ?end,
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-      ),
+    return chipStrip(
+      view.gutter,
+      key: const Key('next-filters'),
+      chips: chips,
+      end: end,
     );
   }
 

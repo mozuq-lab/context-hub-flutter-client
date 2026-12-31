@@ -16,6 +16,7 @@ class HubLink extends StatelessWidget {
     this.size,
     this.color,
     this.semanticLabel,
+    this.expanded,
     this.focusNode,
   });
   final String label;
@@ -23,6 +24,9 @@ class HubLink extends StatelessWidget {
   final double? size;
   final Color? color;
   final FocusNode? focusNode;
+
+  /// 押すと開け閉めするものなら、いま開いているか（読み上げ用。ほかではnull）。
+  final bool? expanded;
 
   /// 読み上げの名前。見えている文字で始める（声で押すときに、見えている文字を言えば届くように）。
   final String? semanticLabel;
@@ -35,6 +39,7 @@ class HubLink extends StatelessWidget {
       focusNode: focusNode,
       radius: 4,
       label: semanticLabel,
+      expanded: expanded,
       child: ConstrainedBox(
         // 指で押す端末では、押せる高さを48より小さくしない。短い語（「答える」など）でも、幅を48より小さくしない。
         constraints: look.touch
@@ -282,11 +287,15 @@ class HubFold extends StatelessWidget {
     this.focusNode,
     this.note,
     this.late = false,
+    this.head = false,
     required this.open,
     required this.onChanged,
     this.children = const [],
   });
   final String title;
+
+  /// 節の見出しとして出すか（「記録」の月など。見出しの大きさにし、左右を本文の端にそろえる）。
+  final bool head;
 
   /// 見出しの行（押すところ）の鍵と、そこに止まるためのフォーカス。
   final Key? tapKey;
@@ -305,7 +314,10 @@ class HubFold extends StatelessWidget {
     final look = HubLook.of(context),
         touch = look.touch,
         scale = MediaQuery.textScalerOf(context).scale(10) / 10;
-    final text = PhraseText(title, style: look.rowStyle),
+    final text = PhraseText(
+          title,
+          style: head ? look.sectionStyle() : look.rowStyle,
+        ),
         small = note == null
             ? null
             : Text(
@@ -321,6 +333,7 @@ class HubFold extends StatelessWidget {
           focusNode: focusNode,
           onTap: () => onChanged(!open),
           radius: look.r1,
+          header: head,
           expanded: open,
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: touch ? 48 : 36),

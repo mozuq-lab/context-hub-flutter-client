@@ -9,6 +9,7 @@ import 'day_page.dart';
 import 'flow_section.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
+import 'records_page.dart';
 
 /// 月と年のふりかえり（「日付から振り返る」の「月」「年」）。
 /// 月ごとのまとめは本体が記録からモデルを使わずに作る。アプリは並べるだけで、書くのは本人のひとことだけ。
@@ -147,7 +148,7 @@ extension HubPeriods on HubViewState {
       ].join(' · '),
     ),
     // その日のほかの記録は、日の画面で読む。
-    onTap: () => pickDay(r.on),
+    onTap: () => findDay(r.on),
   );
 
   List<Widget> _rows(

@@ -6,9 +6,10 @@ import '../../app/controller.dart';
 import '../../core/item_ops.dart';
 import '../../core/models.dart';
 import '../../core/next_list.dart';
-import '../../core/parser.dart' show sourceExcerpt;
 import '../../core/repository.dart';
 import '../look/buttons.dart';
+import '../look/choices.dart';
+import '../look/facts.dart';
 import '../look/focus_block.dart';
 import '../look/icons.dart';
 import '../look/keep_in_view.dart';
@@ -17,12 +18,12 @@ import '../look/marks.dart';
 import '../look/phrase_text.dart';
 import '../look/row.dart';
 import '../look/selectable_phrase.dart';
-import '../look/tap.dart';
 import '../markdown_view.dart';
+import '../memo_line.dart';
 import '../notice.dart';
 import '../parts.dart' show entryNote, softEntryNotes;
 import '../undo.dart';
-import '../withdraw.dart';
+import '../waiting_line.dart';
 import 'decisions_section.dart';
 import 'fold_section.dart';
 import 'hub_common.dart';
@@ -41,13 +42,11 @@ import 'progress_section.dart';
 import 'project_about.dart';
 import 'project_current.dart';
 import 'question_section.dart';
+import 'record_pane.dart';
 import 'today_page.dart';
 import 'today_pick_page.dart';
 import 'unassigned_section.dart';
 import 'wait_reply_section.dart';
-
-/// もとのメモ。[own]は自分が書いたメモか（falseならAIの作業の記録）。
-typedef NextSource = ({String text, bool own, String when, String recordId});
 
 /// 右の欄（下から出る面）に出す、行ではないもの（「このプロジェクトについて」など）。[id]は開いているものの名前、[label]は読み上げの名前、
 /// [parts]は上から並べる中身（行を並べることがあるので、行でないものは`nextInset`で包む）。
@@ -60,9 +59,9 @@ extension HubNextPane on HubViewState {
   void pickNext(NextRow row, NextView view) =>
       openPane(row.id, wide: view.wide);
 
-  /// [id]（行の名前か、[paneDetail]の名前）の中身を、右の欄（狭い画面では、下から出る面）に出す。
+  /// [id]（行の名前か、[paneDetail]の名前）の中身を、右の欄（狭い画面では、下から出る面）に出す。面がもう開いていれば、中身を替える。
   void openPane(String id, {required bool wide}) {
-    if (wide) {
+    if (wide || closeNextSheet != null) {
       refresh(() {
         nextPicked = id;
         nextPaneOpen = null;
@@ -75,7 +74,9 @@ extension HubNextPane on HubViewState {
   /// 開いているもののうち、行ではないもの。行を開いている・何も開いていないときはnull。[close]は、「閉じる」に止まるためのフォーカス。
   PaneDetail? paneDetail({FocusNode? close}) {
     final project = openProject, id = nextPicked;
-    if (project == null || id == null) return null;
+    if (id == null) return null;
+    if (recordPaneName(id)) return recordDetail(id, close: close);
+    if (project == null) return null;
     return id == aboutId(project)
         ? aboutProject(project, close: close)
         : decisionDetail(project, id, close: close);
@@ -162,73 +163,24 @@ extension HubNextPane on HubViewState {
   /// [item]を渡すと、その文の元になっていそうなところから抜き出す。
   NextSource? nextSource(String? inputId, {String item = ''}) {
     final record = inputId == null ? null : repo.inputRecord(inputId);
-    return record == null ? null : _source(record, item: item);
+    return record == null ? null : memoSource(repo, record, item: item);
   }
 
-  NextSource? _source(HubRecord record, {String item = ''}) {
-    if (record.kind == 'action') return null;
-    final own = record.origin == 'user-note',
-        latest = repo.correctionChainOf(record.id)?.last ?? record,
-        text = own ? sourceExcerpt(latest.body, item, size: 72) : '',
-        at = record.at ?? record.receivedAt;
-    return (
-      text: text.isEmpty ? record.title : text,
-      own: own,
-      when: at == null ? '' : nextWritten(hubToday(at), hubToday()),
-      recordId: record.id,
-    );
-  }
-
-  /// もとのメモの1件。押すと記録を開く。AIの作業の記録は、自分の文と読み違えないよう、頭にそう書く。
-  /// [name]は、自分のメモの読み上げでの呼び方。[above]は、すぐ上に出している文（題など）で、メモの文がそれと同じなら、
-  /// 文は繰り返さず、[name]と日付だけにする。[edited]は、AIが読んだ後にメモを書き直したとき（文は、いまのメモのもの）。
+  /// もとのメモの1件。押すと記録を開く（[MemoLine]）。
   Widget sourceView(
     NextSource source, {
     Key? key,
     String name = 'もとのメモ',
     List<String> above = const [],
     bool edited = false,
-  }) {
-    final look = HubLook.of(context),
-        size = look.touch ? 16.0 : 15.0,
-        when = [
-          if (source.when.isNotEmpty) source.when,
-          if (edited) '編集済み',
-        ].join('・');
-    String bare(String text) =>
-        text.replaceAll(RegExp(r'\s+|[。．.]+$', multiLine: true), '');
-    final same = above.any((text) => bare(text) == bare(source.text));
-    return HubTap(
-      key: key,
-      radius: 6,
-      label: '${source.own ? name : 'AIの作業の記録'}: ${source.text}、$when',
-      onTap: () => leaveNext(() => open(source.recordId)),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: look.touch ? 48 : 28),
-        child: Text.rich(
-          TextSpan(
-            children: [
-              if (!source.own || same)
-                TextSpan(
-                  text: source.own ? name : 'AIの作業の記録',
-                  style: look.noteStyle.copyWith(height: 1.9),
-                ),
-              if (!source.own && !same) const TextSpan(text: '\u3000'),
-              if (!same)
-                TextSpan(
-                  text: source.text,
-                  style: source.own
-                      ? look.ownStyle(size).copyWith(height: 1.9)
-                      : look.bodyStyle.copyWith(color: look.sub),
-                ),
-              if (when.isNotEmpty)
-                TextSpan(text: '\u3000$when', style: look.numberStyle),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  }) => MemoLine(
+    source,
+    key: key,
+    name: name,
+    above: above,
+    edited: edited,
+    onTap: () => leaveNext(() => open(source.recordId)),
+  );
 
   /// 画面を移る操作の前に、下から出る面を閉じる（面は画面の上に重なっているため）。
   void leaveNext(VoidCallback go) {
@@ -292,6 +244,55 @@ extension HubNextPane on HubViewState {
           ),
         ),
       ),
+    );
+  }
+
+  /// 選んだものの頭。印・文（[own]なら自分の書いた文の書体）・その下の短い語[note]と、右の「閉じる」。[sources]があれば、線でつなぐ。
+  /// 印を付けないときは、文を本文の端にそろえる。
+  Widget paneHead({
+    Widget? mark,
+    required String text,
+    required String note,
+    bool own = false,
+    FocusNode? close,
+    List<Widget> sources = const [],
+  }) {
+    final look = HubLook.of(context),
+        head = Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(height: paneHeadInset),
+                  Semantics(
+                    header: true,
+                    liveRegion: closeNextSheet == null,
+                    child: SelectablePhrase(
+                      text,
+                      style: own
+                          ? look.ownStyle(look.title)
+                          : look.sectionStyle(),
+                    ),
+                  ),
+                  Text(note, style: look.noteStyle),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            paneCloseButton(focus: close),
+          ],
+        );
+    return nextInset(
+      mark == null
+          ? head
+          : SourceThread(
+              markHeight: look.iconBox,
+              mark: mark,
+              head: head,
+              sources: sources,
+            ),
     );
   }
 
@@ -486,7 +487,7 @@ extension HubNextPane on HubViewState {
       if (row.candidate) _candidateActions(row),
       if (row.reading && project != null) ?readingActions(project, row),
       ..._attention(row),
-      if (facts.isNotEmpty) nextFactList(facts),
+      if (facts.isNotEmpty) HubFacts(facts),
       if (item != null &&
           !nextLeaving(row) &&
           item.steps != null &&
@@ -516,7 +517,9 @@ extension HubNextPane on HubViewState {
         ?repo.records[id],
     ]) {
       if (out.length == 3 || !seen.add(record.id)) continue;
-      if (_source(record, item: row.text) case final source?) out.add(source);
+      if (memoSource(repo, record, item: row.text) case final source?) {
+        out.add(source);
+      }
     }
     return out;
   }
@@ -536,50 +539,25 @@ extension HubNextPane on HubViewState {
                     repo.projectRelation(m.root, project.id) == 'owned',
               )
               .take(2))
-        ?_source(m.root),
+        ?memoSource(repo, m.root),
     ];
   }
 
   // ---- 反映待ち ----
 
-  /// 反映を待っている依頼の1行。この端末から送ったものは、ここから取り消せる。[undone]は、取り消せたときに行うこと
-  /// （案内に出す文を返す）。
+  /// 反映を待っている依頼の1行（[WaitingLine]）。
   Widget waitingLine(
     String text, {
     Key? key,
     String? requestId,
     String? Function()? undone,
-  }) {
-    final look = HubLook.of(context),
-        status = requestId == null
-            ? null
-            : repo.intake.where((s) => s.id == requestId).firstOrNull;
-    return Wrap(
-      key: key,
-      spacing: 12,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            HubIcon(HubIcons.up, size: 15, color: look.sub),
-            const SizedBox(width: 6),
-            Flexible(child: Text(text, style: look.noteStyle)),
-          ],
-        ),
-        if (status != null && c.canWithdraw(status))
-          HubLink(
-            '取り消す',
-            key: Key('pane-withdraw-$requestId'),
-            size: look.small,
-            semanticLabel: '取り消す（$text）',
-            onPressed: busy
-                ? null
-                : () => withdrawOne(context, c, status, undone: undone),
-          ),
-      ],
-    );
-  }
+  }) => WaitingLine(
+    text,
+    key: key,
+    controller: c,
+    requestId: requestId,
+    undone: undone,
+  );
 
   /// 反映を待っている依頼。
   Widget? _waiting(NextRow row) {
@@ -1004,9 +982,7 @@ extension HubNextPane on HubViewState {
 
   /// 「ほか」の操作。まとまりごとに、上に細い線を引いて並べる。
   Widget _moreChoices(NextRow row, NowItemRef item, List<ItemAction> actions) {
-    final look = HubLook.of(context),
-        scale = MediaQuery.textScalerOf(context).scale(10) / 10,
-        tag = nextTag(row)!,
+    final tag = nextTag(row)!,
         blocked = busy,
         listed = [
           for (final a in actions)
@@ -1038,69 +1014,38 @@ extension HubNextPane on HubViewState {
                 }))
                   listed.firstWhere((a) => a.op == op),
               ];
-    Widget word(Key key, String label, VoidCallback? run) => TextButton(
-      key: key,
-      style: TextButton.styleFrom(
-        minimumSize: Size(0, look.touch ? 44 : 30),
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        foregroundColor: look.ink,
-        textStyle: look.bodyStyle.copyWith(height: 1.4),
-        alignment: AlignmentDirectional.centerStart,
-      ),
-      onPressed: blocked ? null : run,
-      child: Text(label),
-    );
-    Widget group(String label, List<Widget> words) => Container(
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: look.line)),
-      ),
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: (look.touch ? 82 : 78) * scale.clamp(1, 1.4),
-            child: Padding(
-              padding: EdgeInsets.only(top: look.touch ? 12 : 5),
-              child: Text(label, style: look.noteStyle),
-            ),
-          ),
-          const SizedBox(width: 4),
-          Expanded(child: Wrap(spacing: 6, children: words)),
+    HubChoice choice(Key key, String label, VoidCallback? run) =>
+        (key: key, label: label, onPressed: blocked ? null : run);
+    VoidCallback? run(ItemAction a) => a.enabled ? () => _act(row, a) : null;
+    return HubChoices(key: const Key('pane-more-choices'), [
+      (
+        label: 'よく使う',
+        choices: [
+          for (final a in pinned)
+            choice(Key('frequent-${a.op.id}'), a.label, run(a)),
         ],
       ),
-    );
-    VoidCallback? run(ItemAction a) => a.enabled ? () => _act(row, a) : null;
-    return Column(
-      key: const Key('pane-more-choices'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (pinned.isNotEmpty)
-          group('よく使う', [
-            for (final a in pinned)
-              word(Key('frequent-${a.op.id}'), a.label, run(a)),
-          ]),
-        for (final g in ItemOpGroup.values)
-          if ([
-                for (final a in listed)
-                  if (a.op.group == g) word(a.key, a.label, run(a)),
-                // もう済んでいた候補は、確定せずに片付けられる。
-                if (g == ItemOpGroup.tidy && row.candidate)
-                  word(
-                    Key('${row.unassigned ? 'unassigned-' : ''}resolve-$tag'),
-                    row.question ? '決まったことにする' : '完了にする',
-                    () => _leaving(
-                      row,
-                      () => row.project == null
-                          ? reportUnassigned(item, 'resolve')
-                          : reportItem(row.project!, item),
-                    ),
-                  ),
-              ]
-              case final words when words.isNotEmpty)
-            group(g.label, words),
-      ],
-    );
+      for (final g in ItemOpGroup.values)
+        (
+          label: g.label,
+          choices: [
+            for (final a in listed)
+              if (a.op.group == g) choice(a.key, a.label, run(a)),
+            // もう済んでいた候補は、確定せずに片付けられる。
+            if (g == ItemOpGroup.tidy && row.candidate)
+              choice(
+                Key('${row.unassigned ? 'unassigned-' : ''}resolve-$tag'),
+                row.question ? '決まったことにする' : '完了にする',
+                () => _leaving(
+                  row,
+                  () => row.project == null
+                      ? reportUnassigned(item, 'resolve')
+                      : reportItem(row.project!, item),
+                ),
+              ),
+          ],
+        ),
+    ]);
   }
 
   /// 右の欄の終わりに置く、メモと詳しい画面への入口。

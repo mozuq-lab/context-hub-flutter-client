@@ -287,6 +287,56 @@ extension HubColumns on HubViewState {
     );
   }
 
+  /// 絞り込みの札の並び。指で押す端末では1列に並べ、横に流す（流す範囲は列の幅いっぱい）。[end]は、末尾に付ける印。
+  Widget chipStrip(
+    double gutter, {
+    required Key key,
+    required List<Widget> chips,
+    Widget? end,
+  }) {
+    final look = HubLook.of(context), side = gutter + HubRow.overhang(look);
+    return FullWidth(
+      key: ValueKey(('chips', key)),
+      child: FocusBlock(
+        child: look.touch
+            ? SingleChildScrollView(
+                key: key,
+                scrollDirection: Axis.horizontal,
+                padding: EdgeInsets.symmetric(horizontal: side),
+                child: Row(
+                  children: [
+                    for (final (i, chip) in [...chips, ?end].indexed) ...[
+                      if (i > 0) const SizedBox(width: 7),
+                      chip,
+                    ],
+                  ],
+                ),
+              )
+            : Padding(
+                key: key,
+                padding: EdgeInsets.symmetric(horizontal: side),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    ...chips.take(chips.length - 1),
+                    // 末尾の印だけが次の行に残らないよう、最後の札と一緒に折り返す。
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(child: chips.last),
+                        if (end != null) const SizedBox(width: 6),
+                        ?end,
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+      ),
+    );
+  }
+
   /// 画面の中の節。見出しと中身の間は、行の余白だけで空ける。
   Widget screenPart(String name, List<Widget> children, {double? gap}) {
     final look = HubLook.of(context);

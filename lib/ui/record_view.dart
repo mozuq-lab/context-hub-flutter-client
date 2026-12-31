@@ -6,6 +6,9 @@ import '../app/controller.dart';
 import '../core/happened.dart';
 import '../core/models.dart';
 import '../core/parser.dart' show clip;
+import '../core/next_list.dart' show nextMarked;
+import '../core/record_list.dart' show RecordBook;
+import '../core/related.dart';
 import '../core/repository.dart';
 import '../core/tags.dart';
 import 'dialogs/capture_dialog.dart';
@@ -14,51 +17,64 @@ import 'dialogs/excerpt_dialog.dart';
 import 'dialogs/guide_dialog.dart';
 import 'dialogs/memo_split_dialog.dart';
 import 'dialogs/revisit_dialog.dart';
+import 'hub/next_row.dart' show nextDate, nextWritten;
 import 'hub_image.dart';
 import 'labels.dart';
+import 'look/buttons.dart';
+import 'look/choices.dart';
+import 'look/facts.dart';
+import 'look/focus_block.dart';
+import 'look/keep_in_view.dart';
+import 'look/look.dart';
+import 'look/marks.dart';
+import 'look/phrase_text.dart';
+import 'look/row.dart' show HubRow, HubRowShape;
 import 'markdown_view.dart';
+import 'memo_line.dart';
 import 'notice.dart';
 import 'parts.dart';
 import 'reference_shelf.dart';
-import 'save_checks.dart';
-import 'undo.dart' show unsavedNotice;
+import 'undo.dart' show requestNotice;
+import 'waiting_line.dart';
 
 part 'record/basket_toggle.dart';
-part 'record/scaffold.dart';
-part 'record/memo_split.dart';
-part 'record/tags_corrections.dart';
-part 'record/attachments_references.dart';
-part 'record/retry_continuation.dart';
+part 'record/detail.dart';
+part 'record/reading.dart';
+part 'record/keeping.dart';
+part 'record/ties.dart';
 part 'record/idea_panels.dart';
-part 'record/revisit.dart';
-part 'record/excerpts.dart';
-part 'record/backlinks.dart';
+part 'record/memo_split.dart';
 
-/// 記録の画面。ここには画面の入口（記録を開く`open`と`build`）だけを置き、
-/// 骨組みと欄は`lib/ui/record/`の`part`ファイルの拡張に置く。
+/// 記録1件の画面。中身と操作（[RecordDetail]）は、「記録」の右の欄・下から出る面と同じものを、1画面に広げて出す。
 class RecordView extends StatelessWidget {
   const RecordView({
     super.key,
     required this.controller,
     required this.record,
     this.onItem,
+    this.onProject,
   });
   final HubController controller;
   final HubRecord record;
 
-  /// 項目についてのメモから、その項目の詳細を開く（アプリの画面から開いたときだけ渡す。nullなら項目の文だけを示す）。
+  /// 項目・プロジェクトを開く（アプリの画面から開いたときだけ渡す。nullなら、名前だけを示す）。
   final void Function(String scope, NowItemRef item)? onItem;
-  void open(BuildContext context, String id) {
+  final ValueChanged<String>? onProject;
+
+  void _open(BuildContext context, String id) {
     final r = controller.repository?.records[id];
-    if (r != null) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) =>
-              RecordView(controller: controller, record: r, onItem: onItem),
+    if (r == null) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => RecordView(
+          controller: controller,
+          record: r,
+          onItem: onItem,
+          onProject: onProject,
         ),
-      );
-    }
+      ),
+    );
   }
 
   @override
@@ -66,7 +82,31 @@ class RecordView extends StatelessWidget {
     // 記録を開いたことを、この端末の「最近開いたもの」に残す（開いたときに1回）。
     key: ValueKey(record.id),
     onVisit: () => controller.rememberRecent('record', record.id, record.title),
-    child: _scaffold(context),
+    child: Scaffold(
+      appBar: AppBar(
+        title: const Text('記録の詳細'),
+        actions: [
+          GuideButton(controller: controller, page: 'record'),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 700),
+          child: SingleChildScrollView(
+            padding: pagePadding(context).copyWith(bottom: 64),
+            child: RecordDetail(
+              controller: controller,
+              record: record,
+              onOpen: (id) => _open(context, id),
+              onItem: onItem,
+              onProject: onProject,
+            ),
+          ),
+        ),
+      ),
+    ),
   );
 }
 

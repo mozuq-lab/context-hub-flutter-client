@@ -16,6 +16,7 @@ import 'guided_view.dart';
 import '../core/models.dart';
 import '../core/capture_progress.dart';
 import '../core/parser.dart' show clip;
+import '../core/record_list.dart' show RecordQuery;
 import '../app_version.dart';
 import 'shortcuts.dart';
 import 'theme.dart';
@@ -112,7 +113,7 @@ class _HubShellState extends State<HubShell> {
   late final AppLifecycleListener _lifecycle;
   Timer? _autoReloadTimer;
 
-  /// 記録の画面でタグを押した回数（[HubController.tagSearches]）のうち、検索の画面を開いた分。
+  /// 記録の画面でタグを押した回数（[HubController.tagSearches]）のうち、「記録」を開いた分。
   int _tagSearchesShown = 0;
 
   /// 記録の本文の [[ ]] リンクからプロジェクト・人の画面を開いた回数（[HubController.pageRequests]）のうち、開いた分。
@@ -167,15 +168,15 @@ class _HubShellState extends State<HubShell> {
     _startAutoReloadTimer();
   }
 
-  /// 記録の画面でタグが押されたら、詳細を閉じて検索の画面を開く（絞り込みは検索の画面がタグを受け取って行う）。
+  /// 記録の画面でタグが押されたら、詳細を閉じて、「記録」をそのタグで絞って開く。保存の途中などで移れなければ、何もしない。
   void _followTagSearch() {
     if (!mounted || c.tagSearches == _tagSearchesShown) return;
     _tagSearchesShown = c.tagSearches;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      show('search');
-      // 保存の途中などで移れなかったときは、押したタグを捨てる（後で検索を開いたときに、書いた検索語を消して絞り込まない）。
-      if (page != 'search') c.tagSearch = null;
+      final tag = c.tagSearch;
+      c.tagSearch = null;
+      if (!mounted || tag == null) return;
+      openAt('recent', HubPlace(find: RecordQuery(tag: tag), direct: true));
     });
   }
 
@@ -423,8 +424,10 @@ class _HubShellState extends State<HubShell> {
   /// 「失敗」の印から「確認」を開く。「あとで」に回した失敗も、先頭に出し直す。
   void showFailures() => openAt('review', const HubPlace(failures: true));
 
-  /// [target]の画面の、[place]を開く。
-  void openAt(String target, [HubPlace? place]) => _move(() {
+  /// [name]の画面の、[place]を開く。
+  void openAt(String name, [HubPlace? place]) => _move(() {
+    final (target, inside) = hubPlaceOf(name);
+    place ??= inside;
     final here = (page: page, place: hub.currentState?.place);
     if (hubMainPages.contains(target)) {
       if (target != page) {
@@ -488,11 +491,12 @@ class _HubShellState extends State<HubShell> {
 
   void goTo(String target) {
     if (!idle || c.repository == null) return;
-    show(target);
-    if (target == 'search') {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) searchFocus.requestFocus();
-      });
+    // 「記録」で探している途中なら、書いた語と条件を残して、欄に止まる。
+    if (target == 'search' && page == 'recent') {
+      closeDetails();
+      hub.currentState?.startFinding();
+    } else {
+      show(target);
     }
   }
 

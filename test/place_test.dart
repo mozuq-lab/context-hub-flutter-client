@@ -13,6 +13,9 @@ import 'confirm_vault.dart';
 import 'nav_helpers.dart';
 import 'next_access.dart';
 import 'next_vault.dart';
+
+import 'package:context_hub_client/core/record_list.dart';
+
 import 'shortcuts_test.dart' as keys show press;
 import 'today_page_test.dart' show back, startToday;
 
@@ -304,14 +307,12 @@ void main() {
     await openPage(t, 'search');
     await t.enterText(at('search-query'), '見積もり');
     await t.pumpAndSettle();
-    _hub(t).refresh(() => _hub(t).selectedKinds.add('memo'));
+    await press(t, at('search-kind-memo'));
     await press(t, at('nav-look'));
     await press(t, at('nav-settings'));
     await press(t, at('page-back'));
-    expect(topTitle(t), '検索');
     expect(t.widget<TextField>(at('search-query')).controller!.text, '見積もり');
-    expect(_hub(t).query, '見積もり');
-    expect(_hub(t).selectedKinds, {'memo'});
+    expect(_hub(t).find, const RecordQuery(words: '見積もり', tab: RecordTab.memo));
   });
 
   testWidgets('Vaultを切り替えたら、前のVaultで開いていたところへは戻らない', (t) async {

@@ -10,6 +10,8 @@ import '../look/row.dart';
 import '../notice_mirror.dart';
 import 'hub_view.dart';
 import 'next_pane.dart';
+import 'record_nav.dart' show recordNavPane;
+import 'record_pane.dart';
 
 /// 狭い画面で、選んだ行の中身と操作を出す、下から出る面。中身は右の欄（next_pane.dart）と同じ部品で組む。
 extension HubNextSheet on HubViewState {
@@ -52,10 +54,11 @@ extension HubNextSheet on HubViewState {
     if (overlay.mounted) _TapShield.over(overlay);
     // キーボードでは、面を開く前に止まっていたところへ戻る。それが別の行の丸なら、続けて押したEnterで片付けないようにする。
     WidgetsBinding.instance.addPostFrameCallback((_) => leaveMark());
-    // 画面が広がって閉じたときは、同じ行を右の欄に出したままにする。
+    // 画面が広がって閉じたときは、同じ行を右の欄に出したままにする（日付などの入口は、右の欄にいつも出ている）。
     if (mounted &&
         nextPicked != null &&
-        MediaQuery.sizeOf(context).width < hubWideWindow) {
+        (nextPicked == recordNavPane ||
+            MediaQuery.sizeOf(context).width < hubWideWindow)) {
       refresh(() {
         nextPicked = null;
         nextPaneOpen = null;
@@ -72,10 +75,12 @@ extension HubNextSheet on HubViewState {
         body: const SizedBox.shrink(),
         operations: null,
         over: 0,
+        id: null,
       );
     }
     if (paneDetail() case final detail?) {
       return (
+        id: detail.id,
         label: detail.label,
         body: nextStack(detail.parts),
         operations: null,
@@ -92,7 +97,9 @@ extension HubNextSheet on HubViewState {
           children: [
             Expanded(
               child: Text(
-                'この項目は、一覧から外れました。',
+                recordPaneName(nextPicked ?? '')
+                    ? 'この記録は、いまの一覧にありません。'
+                    : 'この項目は、一覧から外れました。',
                 key: const Key('next-sheet-gone'),
                 style: look.bodyStyle,
               ),
@@ -102,9 +109,11 @@ extension HubNextSheet on HubViewState {
         ),
         operations: null,
         over: 0,
+        id: null,
       );
     }
     return (
+      id: null,
       label: label,
       body: nextStack([
         ...nextDetail(row, today),
@@ -118,7 +127,9 @@ extension HubNextSheet on HubViewState {
 }
 
 /// 下から出る面の、読み上げの名前・流れる部分・下に固定する操作。[over]は、流れる部分に並べる行を、左右へはみ出させる幅。
+/// [id]は、開いたまま中身を替えることのあるものの名前（替わったら、先頭から見せる）。
 typedef SheetParts = ({
+  String? id,
   String label,
   Widget body,
   Widget? operations,
@@ -139,7 +150,7 @@ class NextSheet extends StatelessWidget {
     listenable: redraw,
     builder: (context, _) {
       final look = HubLook.of(context);
-      final (:label, :body, :operations, :over) = parts();
+      final (:id, :label, :body, :operations, :over) = parts();
       return Semantics(
         scopesRoute: true,
         namesRoute: true,
@@ -169,6 +180,7 @@ class NextSheet extends StatelessWidget {
                 ),
                 Flexible(
                   child: NoticeMirror(
+                    key: ValueKey('next-sheet:$id'),
                     name: 'next-sheet',
                     padding: EdgeInsets.fromLTRB(
                       20 - over,

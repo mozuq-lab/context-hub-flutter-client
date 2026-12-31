@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/confirm_list.dart';
 import '../../core/models.dart';
 import '../../core/policies.dart';
+import '../../core/record_list.dart' show RecordQuery;
 import '../../core/repository.dart';
 import '../look/buttons.dart';
 import '../look/focus_block.dart';
@@ -279,16 +280,10 @@ extension HubProjectPane on HubViewState {
   }
 
   /// このプロジェクトに絞って、記録を探す画面を開く。
-  void showProjectRecords(HubProject project) {
-    refresh(() {
-      query = queryController.text = '';
-      searchProject = project.id;
-      selectedKinds.clear();
-      searchDays = null;
-      searchTag = null;
-    });
-    widget.onNavigate('search');
-  }
+  void showProjectRecords(HubProject project) => widget.shell.open(
+    'recent',
+    HubPlace(find: RecordQuery(project: project.id), direct: true),
+  );
 
   /// このプロジェクトだけに使っている方針。一覧を読めないときは、方針がないのと見分けられるように、そう示す。
   Widget? _policies(HubProject project) {

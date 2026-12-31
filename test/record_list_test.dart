@@ -18,24 +18,6 @@ List<String> _texts(Iterable<RecordHit> hits) => [
   for (final h in hits) h.entry.text,
 ];
 
-RecordQuery _q({
-  String words = '',
-  RecordTab tab = RecordTab.all,
-  String? project,
-  int? days,
-  String? tag,
-  bool ranked = false,
-  String? day,
-}) => (
-  words: words,
-  tab: tab,
-  project: project,
-  days: days,
-  tag: tag,
-  ranked: ranked,
-  day: day,
-);
-
 const _op = '11111111-1111-4111-8111-111111111111';
 
 void main() {
@@ -83,7 +65,7 @@ void main() {
 
   test('メモ・AIの作業・片付けたこと・決めたことを、1つの新しい順の一覧にまとめる', () {
     final book = _book(all());
-    final hits = book.search(recordQuery);
+    final hits = book.search(const RecordQuery());
     expect(
       _texts(hits).take(8),
       [
@@ -120,7 +102,7 @@ void main() {
 
   test('札ごとに、当てはまるものだけを並べる', () {
     final book = _book(all());
-    List<String> tab(RecordTab t) => _texts(book.search(_q(tab: t)));
+    List<String> tab(RecordTab t) => _texts(book.search(RecordQuery(tab: t)));
     expect(tab(RecordTab.decided), ['直接渡す']);
     expect(tab(RecordTab.done), ['机の幅を測る']);
     expect(tab(RecordTab.memo).take(3), ['読めなかった文', '集まりは6人になった', '機種の比べ方の一覧']);
@@ -138,37 +120,38 @@ void main() {
 
   test('語で探すと、編集の前の文や、AIの要約だけに当たったことが分かる', () {
     final book = _book(all());
-    final now = book.search(_q(words: '6人'));
+    final now = book.search(RecordQuery(words: '6人'));
     expect(_texts(now), ['集まりは6人になった']);
     expect(now.single.older, isNull);
-    final before = book.search(_q(words: '5人'));
+    final before = book.search(RecordQuery(words: '5人'));
     expect(_texts(before), ['集まりは6人になった']);
     expect(before.single.older!.body.trim(), '集まりは5人');
-    final idea = book.search(_q(words: '家庭菜園'));
+    final idea = book.search(RecordQuery(words: '家庭菜園'));
     expect(_texts(idea), ['ベランダでトマトを育ててみたい']);
     expect(idea.single.summary, '家庭菜園を始める案');
     // メモの文にも当たれば、要約のことは言わない。
-    final both = book.search(_q(words: '育てて'));
+    final both = book.search(RecordQuery(words: '育てて'));
     expect(both.single.summary, isNull);
     // 決めたことは、理由と問いでも見つかる。
-    expect(_texts(book.search(_q(words: '早く試せる'))), ['直接渡す']);
-    expect(_texts(book.search(_q(words: '配り方'))), ['直接渡す']);
+    expect(_texts(book.search(RecordQuery(words: '早く試せる'))), ['直接渡す']);
+    expect(_texts(book.search(RecordQuery(words: '配り方'))), ['直接渡す']);
     // 全角・大文字の違いは区別しない。語はすべて入っているものだけ。
-    expect(_texts(book.search(_q(words: '３つ 朝食'))), hasLength(1));
-    expect(_texts(book.search(_q(words: '3つ 夕食'))), isEmpty);
+    expect(_texts(book.search(RecordQuery(words: '３つ 朝食'))), hasLength(1));
+    expect(_texts(book.search(RecordQuery(words: '3つ 夕食'))), isEmpty);
   });
 
   test('語で探したときだけ、足したやることも「すべて」に出す（同じ文がほかに出ていれば出さない）', () {
     final book = _book(all());
-    expect(_texts(book.search(_q(words: '電池'))), ['電池を買う']);
-    expect(_texts(book.search(_q(words: '色を'))), ['色をどうするか']);
+    expect(_texts(book.search(RecordQuery(words: '電池'))), ['電池を買う']);
+    expect(_texts(book.search(RecordQuery(words: '色を'))), ['色をどうするか']);
     // 見本の「次の一手」にいまある行の、足したときの記録は重ねない。
     final next = _book(nextVault(const [Seed('牛乳を買う')]));
-    expect(_texts(next.search(_q(words: '牛乳'))), isEmpty);
+    expect(_texts(next.search(RecordQuery(words: '牛乳'))), isEmpty);
     expect(next.now('牛乳', at: nextNow)!.next.map((r) => r.text), ['牛乳を買う']);
-    expect(_texts(next.search(_q(words: '牛乳', tab: RecordTab.action))), [
-      '牛乳を買う',
-    ]);
+    expect(
+      _texts(next.search(RecordQuery(words: '牛乳', tab: RecordTab.action))),
+      ['牛乳を買う'],
+    );
   });
 
   test('一致の多い順に並べ替えられる', () {
@@ -178,8 +161,11 @@ void main() {
         Memo(2, '宿を探す', at: '2026-12-21T01:00:00Z'),
       ]),
     );
-    expect(_texts(book.search(_q(words: '宿'))), ['宿を探す', '宿の話。宿と宿を比べる']);
-    expect(_texts(book.search(_q(words: '宿', ranked: true))), [
+    expect(_texts(book.search(RecordQuery(words: '宿'))), [
+      '宿を探す',
+      '宿の話。宿と宿を比べる',
+    ]);
+    expect(_texts(book.search(RecordQuery(words: '宿', ranked: true))), [
       '宿の話。宿と宿を比べる',
       '宿を探す',
     ]);
@@ -193,18 +179,24 @@ void main() {
         Memo(3, 'ほかのメモ', at: '2026-12-21T01:00:00Z'),
       ]),
     );
-    expect(_texts(book.search(_q(project: projectId))), ['#旅行 の持ち物', '前のメモ']);
+    expect(_texts(book.search(RecordQuery(project: projectId))), [
+      '#旅行 の持ち物',
+      '前のメモ',
+    ]);
     expect(
       _texts(
         book.search(
-          _q(project: projectId, days: 30),
+          RecordQuery(project: projectId, days: 30),
           now: DateTime.utc(2026, 12, 25),
         ),
       ),
       ['#旅行 の持ち物'],
     );
-    expect(_texts(book.search(_q(tag: '旅行'))), ['#旅行 の持ち物']);
-    expect(_texts(book.search(_q(tab: RecordTab.done, tag: '旅行'))), isEmpty);
+    expect(_texts(book.search(RecordQuery(tag: '旅行'))), ['#旅行 の持ち物']);
+    expect(
+      _texts(book.search(RecordQuery(tab: RecordTab.done, tag: '旅行'))),
+      isEmpty,
+    );
   });
 
   test('反映待ちのメモも並び、語・プロジェクト・期間で探せて、届いた後も同じ名前で見つかる', () {
@@ -218,19 +210,20 @@ void main() {
       ),
     };
     final book = _book(files), now = DateTime.utc(2026, 12, 29);
-    final first = book.search(recordQuery).first.entry;
+    final first = book.search(const RecordQuery()).first.entry;
     expect((first.text, first.pending, first.own), ('送ったばかりの文', true, true));
     expect(first.places, [projectId]);
     expect(first.day, '2026-12-28');
-    expect(_texts(book.search(_q(words: 'ばかり'))), ['送ったばかりの文']);
-    expect(_texts(book.search(_q(words: 'ほかの語'))), isEmpty);
-    expect(_texts(book.search(_q(project: projectId, days: 7), now: now)), [
-      '送ったばかりの文',
-    ]);
-    expect(_texts(book.search(_q(days: 7), now: now)), ['送ったばかりの文']);
-    expect(_texts(book.search(_q(tag: '旅行'))), isEmpty);
+    expect(_texts(book.search(RecordQuery(words: 'ばかり'))), ['送ったばかりの文']);
+    expect(_texts(book.search(RecordQuery(words: 'ほかの語'))), isEmpty);
+    expect(
+      _texts(book.search(RecordQuery(project: projectId, days: 7), now: now)),
+      ['送ったばかりの文'],
+    );
+    expect(_texts(book.search(RecordQuery(days: 7), now: now)), ['送ったばかりの文']);
+    expect(_texts(book.search(RecordQuery(tag: '旅行'))), isEmpty);
     expect(book.dayCounts('2026-12'), {'2026-12-28': 1});
-    expect(_texts(book.search(_q(day: '2026-12-28'))), ['送ったばかりの文']);
+    expect(_texts(book.search(RecordQuery(day: '2026-12-28'))), ['送ったばかりの文']);
 
     // 原文になって届いた後も、選んでいた行として見つかる。
     final came = _book(
@@ -250,7 +243,7 @@ void main() {
 
   test('日を選ぶと、その日のものを、足したやること・繰り返しの回・締め・週次レビューまで並べる', () {
     final book = _book(withDays(fixtureFiles()));
-    final memo = book.search(_q(day: '2026-09-14'));
+    final memo = book.search(RecordQuery(day: '2026-09-14'));
     expect(
       [for (final h in memo) h.entry.kind],
       [RecordKind.memo, RecordKind.memo, RecordKind.work, RecordKind.memo],
@@ -261,7 +254,7 @@ void main() {
     expect((happened.writtenOn, happened.timed), ('2026-09-16', false));
     expect((memo.last.entry.writtenOn, memo.last.entry.timed), (null, true));
 
-    final closed = book.search(_q(day: '2026-11-24'));
+    final closed = book.search(RecordQuery(day: '2026-11-24'));
     expect(
       [for (final h in closed) (h.entry.kind, h.entry.text)],
       [
@@ -270,18 +263,18 @@ void main() {
         (RecordKind.done, 'サンプルの検索を確認する。'),
       ],
     );
-    final round = book.search(_q(day: '2026-11-20')).single.entry;
+    final round = book.search(RecordQuery(day: '2026-11-20')).single.entry;
     expect((round.kind, round.round!.due), (RecordKind.round, '2026-11-27'));
     expect(
-      book.search(_q(day: '2026-11-23')).single.entry.kind,
+      book.search(RecordQuery(day: '2026-11-23')).single.entry.kind,
       RecordKind.review,
     );
     // 札で絞れる。
     expect(
-      book.search(_q(day: '2026-11-24', tab: RecordTab.done)),
+      book.search(RecordQuery(day: '2026-11-24', tab: RecordTab.done)),
       hasLength(2),
     );
-    expect(book.search(_q(day: '2026-11-30')), isEmpty);
+    expect(book.search(RecordQuery(day: '2026-11-30')), isEmpty);
   });
 
   test('語で探すと、いまの状態（次の一手・決めていないこと・現在地・プロジェクト・人）も分かる', () {

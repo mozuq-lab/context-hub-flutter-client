@@ -1,260 +1,591 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
-import '../../core/models.dart' show hubToday;
-import '../../core/parser.dart' show clip, plainInline;
-import '../../core/periods.dart';
+import '../../core/models.dart';
+import '../../core/parser.dart' show clip;
+import '../../core/record_list.dart';
 import '../../core/repository.dart';
 import '../look/buttons.dart';
-import '../look/focus_block.dart';
 import '../look/icons.dart';
 import '../look/look.dart';
+import '../look/marks.dart';
+import '../look/row.dart' show HubRow;
 import '../look/tap.dart';
-import '../parts.dart';
 import 'columns.dart';
-import 'day_page.dart';
-import 'hub_common.dart';
 import 'hub_view.dart';
+import 'next_page.dart';
 import 'next_pane.dart';
-import 'next_row.dart' show nextDate;
+import 'next_row.dart';
+import 'project_pane.dart';
+import 'record_ask.dart';
+import 'record_find.dart';
+import 'record_nav.dart';
+import 'record_pane.dart';
+import 'record_rows.dart';
 import 'screen_head.dart';
+import 'session.dart';
+import 'unassigned_section.dart';
 
-/// 入口の1つ。[name]は鍵に付ける名前。
-typedef _Place = ({String name, String label, int? count, VoidCallback open});
-
-/// 「記録」の画面。書いたものを探す・AIに聞く・振り返るための入口と、最近のメモを並べる。
+/// 「記録」の画面。書いたもの・片付けたこと・決めたことを、月ごとの1つの一覧で読み返し、語と条件で探す。
 ///
-/// 入口の先（検索・この7日間・日付から振り返るなど）は、それぞれの画面のまま開く。
+/// 右の欄（狭い画面では、右上の印から下に出る面）には、カレンダー・ふりかえり・人の入口を置き、1件を選んでいる間は、その中身を出す。
 extension HubRecords on HubViewState {
+  /// 記録の一覧（読み込みごとに1回だけ作る）。
+  RecordBook get book => RecordBook.of(repo);
+
   Widget recordsScreen(List<Widget> notices) {
-    final look = HubLook.of(context), today = hubToday();
+    // 同期で消えたプロジェクトで、絞ったままにしない。
+    if (find.project != null && !repo.projects.containsKey(find.project)) {
+      find = find.put(project: null);
+    }
+    final id = nextPicked;
     return columns(
       at: 'recent',
       rows: const [],
       notices: notices,
       middle: (frame) {
-        final memos = repo.recentMemos,
-            waiting = memos.where((m) => m.shown.pending).length,
-            nudges = frame.wide ? const <Widget>[] : _nudges(),
-            back = frame.wide ? const <Widget>[] : _lookingBack(today);
+        final look = HubLook.of(context),
+            view = RecordListing(
+              wide: frame.wide,
+              tokens: HubRepository.searchTokens(
+                find.day == null ? find.words : '',
+              ),
+              project: find.day == null ? find.project : null,
+              dated: find.day == null,
+              tab: find.tab,
+            );
         return [
-          nextInset(screenHead('記録')),
-          SizedBox(height: frame.wide ? 24 : 16),
-          nextInset(_searchBox()),
-          if (!frame.wide) ...[
-            const SizedBox(height: 12),
-            nextInset(
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final p in _places())
-                    OutlinedButton(
-                      key: Key('records-${p.name}'),
-                      onPressed: p.open,
-                      child: Text(
-                        '${p.label}${p.count == null ? '' : ' ${p.count}'}',
-                      ),
+          nextInset(
+            screenHead(
+              '記録',
+              trailing: [
+                if (!frame.wide)
+                  IconButton(
+                    key: const Key('records-nav'),
+                    tooltip: '日付・ふりかえり・人',
+                    onPressed: () => openPane(recordNavPane, wide: false),
+                    icon: HubIcon(
+                      HubIcons.calendar,
+                      size: look.touch ? 22 : 20,
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
-          ],
-          if (nudges.isNotEmpty) screenPart('nudges', nudges, gap: 16),
-          if (back.isNotEmpty) screenPart('back', back),
-          screenPart('memos', [
-            nextInset(
-              HubSection(
-                '最近のメモ',
-                key: const Key('records-memos'),
-                count: memos.isEmpty ? null : memos.length,
-                note: waiting == 0 ? null : 'うち反映待ち$waiting件',
-              ),
-            ),
-            SizedBox(height: look.touch ? 8 : 6),
-            nextInset(
-              memos.isEmpty
-                  ? emptyText(context, 'まだ何も書いていません。書いたものは、ここに並びます。')
-                  : recentList(memos.take(shown)),
-            ),
-            nextInset(moreButton(memos.length)),
-          ]),
+          ),
+          SizedBox(height: frame.wide ? 24 : 16),
+          findArea(frame),
+          if (asking case final what?) askPart(what),
+          if (find.active) ..._found(frame, view) else ..._all(frame, view),
         ];
       },
       side: ({required roomy}) => sidePane(
-        null,
-        today: today,
+        id == null || recordPaneName(id) ? null : nextPickedRow(),
+        today: hubToday(),
         roomy: roomy,
-        idleLabel: '聞く・振り返る',
-        idle: () {
-          final nudges = _nudges(), back = _lookingBack(today);
-          Widget part(List<Widget> children) => FocusBlock(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: children,
-            ),
-          );
-          return nextStack([
-            part([
-              nextInset(HubSection('聞く・振り返る', size: look.row)),
-              const SizedBox(height: 2),
-              for (final (i, p) in _places().indexed)
-                HubLine(
-                  p.label,
-                  key: Key('records-${p.name}'),
-                  note: p.count == null ? null : '${p.count}件',
-                  ruled: i > 0,
-                  onPressed: p.open,
-                ),
-            ]),
-            if (nudges.isNotEmpty) part(nudges),
-            if (back.isNotEmpty) part(back),
-          ], gap: 28);
-        },
+        idleLabel: '日付・ふりかえり・人',
+        idle: () => nextStack(recordNav(), gap: 28),
       ),
     );
   }
 
-  /// 検索の画面を開く欄。書くのは、開いた先の検索欄で行う。
-  Widget _searchBox() {
-    final look = HubLook.of(context);
-    return Material(
-      color: look.bg,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(look.r1),
-        side: BorderSide(color: look.ring),
+  // ---- 探す条件 ----
+
+  /// 探す条件を[to]に替え、一覧を先頭の1ページに戻す。
+  void findBy(RecordQuery to) {
+    if (to == find) return;
+    // 日を選ぶ・日から離れるときは、別の一覧に替わるので、先頭（離れるときは、選ぶ前に見ていたところ）から見せる。
+    final from = find.day, day = to.day;
+    if (from == null && day != null) beforeDay = middleOffset;
+    refresh(() {
+      find = to;
+      nextOpened.removeWhere((name) => name.startsWith('$_foundName+'));
+    });
+    if (day != null && from != day) {
+      scrollMiddle(0);
+    } else if (from != null && day == null) {
+      scrollMiddle(to.active ? 0 : beforeDay ?? 0);
+    }
+  }
+
+  /// 語と条件を全部外して、月ごとの一覧に戻る。
+  void clearFind() {
+    queryController.clear();
+    findBy(const RecordQuery());
+  }
+
+  /// [day]（YYYY-MM-DD）の1日分を並べる。ほかの画面からは、「記録」を開いて並べる。
+  void findDay(String day) {
+    c.rememberRecent('day', day, '$day（${weekdayName(day).substring(0, 1)}）');
+    if (widget.page != 'recent') {
+      widget.shell.open(
+        'recent',
+        HubPlace(find: RecordQuery(day: day), direct: true),
+      );
+      return;
+    }
+    queryController.clear();
+    dayMonth = day.substring(0, 7);
+    findBy(RecordQuery(day: day));
+  }
+
+  /// 一覧の1件（[RecordEntry.id]）の中身を開く。
+  void openRecord(String id) {
+    final entry = book.find(id);
+    if (entry != null) openEntry(entry, wide: wideWindow);
+  }
+
+  /// 条件に当てはまるもの。同じ条件の間は、描き直しても探し直さない。
+  List<RecordHit> get _hits {
+    final key = (repo, find);
+    if (foundFor != key) {
+      foundFor = key;
+      found = book.search(find);
+      foundNow = find.day != null
+          ? null
+          : book.now(find.words, at: DateTime.now(), project: find.project);
+    }
+    return found;
+  }
+
+  // ---- 探した結果 ----
+
+  static const _foundName = 'found';
+
+  List<Widget> _found(ColumnFrame frame, RecordListing view) {
+    final hits = _hits, now = foundNow, day = find.day;
+    return [
+      if (now != null)
+        screenPart('now', [
+          nextInset(const HubSection('いまの状態', key: Key('record-now'))),
+          const SizedBox(height: 4),
+          ..._nowRows(now, frame),
+        ]),
+      if (day == null && find.worded) ?_askBand(),
+      if (day != null)
+        screenPart('day', _dayHead(day, hits.length))
+      else if (hits.isNotEmpty)
+        screenPart('found', [_foundHead(hits.length)]),
+      if (find.tab == RecordTab.reference) ?_looseShelf(),
+      if (hits.isEmpty)
+        screenPart('none', _none(now != null), gap: day == null ? null : 8)
+      else ...[
+        const SizedBox(height: 4),
+        ...recordPages(
+          day == null ? _foundName : 'day-$day',
+          hits.take(_limit(_foundName)).toList(),
+          view,
+        ),
+        ?_more(
+          _foundName,
+          hits.length,
+          (i) => hits[i].entry.id,
+          key: const Key('show-more'),
+        ),
+      ],
+    ];
+  }
+
+  /// 当てはまった件数と、並べ方。
+  Widget _foundHead(int count) => nextInset(
+    Semantics(
+      liveRegion: true,
+      child: HubSection(
+        find.worded
+            ? '見つかったもの'
+            : find.tab == RecordTab.all
+            ? '記録'
+            : find.tab.label,
+        key: const Key('search-count'),
+        count: count,
+        trailing: !find.worded
+            ? null
+            : HubLink(
+                find.ranked ? '新しい順に並べる' : '一致の多い順に並べる',
+                key: const Key('search-sort'),
+                size: HubLook.of(context).small,
+                onPressed: () => findBy(find.put(ranked: !find.ranked)),
+              ),
       ),
-      child: HubTap(
-        key: const Key('records-search'),
-        radius: look.r1,
-        label: '記録を探す',
-        // 押したら、そのまま書き始められるようにする。
-        onTap: () {
-          widget.onNavigate('search');
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) widget.searchFocus?.requestFocus();
-          });
-        },
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: look.touch ? 48 : 44),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            child: Row(
+    ),
+  );
+
+  /// 選んだ日の見出し。前後の、記録のある日へも移れる。
+  List<Widget> _dayHead(String day, int count) {
+    final view = repo.dayView(day), look = HubLook.of(context);
+    Widget step(String key, String label, HubIcons icon, String? to) =>
+        IconButton(
+          key: Key(key),
+          tooltip: to == null ? '$label（ありません）' : '$label（${monthDay(to)}）',
+          onPressed: to == null ? null : () => findDay(to),
+          icon: HubIcon(icon, size: 17),
+        );
+    final year = day.substring(0, 4),
+        date =
+            '${year == hubToday().substring(0, 4) ? '' : '$year年'}${monthDay(day)} ${weekdayName(day)}';
+    return [
+      nextInset(
+        Semantics(
+          liveRegion: true,
+          child: HubSection(
+            date,
+            key: const Key('day-title'),
+            count: count == 0 ? null : count,
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                HubIcon(HubIcons.find, size: 18, color: look.sub),
-                const SizedBox(width: 13),
-                Expanded(
-                  child: Text(
-                    '記録を探す',
-                    style: look.rowStyle.copyWith(color: look.sub),
-                  ),
-                ),
+                step('day-previous', '前の記録のある日', HubIcons.back, view.previous),
+                step('day-next', '次の記録のある日', HubIcons.forward, view.next),
               ],
             ),
           ),
         ),
       ),
-    );
-  }
-
-  /// 聞く・振り返るための入口。本体が対応していないものと、まだ使っていないものは出さない。
-  List<_Place> _places() {
-    final features = repo.intakeFeatures, basket = c.basket.ids.length;
-    _Place to(String page, String label, [int? count]) => (
-      name: page,
-      label: label,
-      count: count,
-      open: () => widget.onNavigate(page),
-    );
-    return [
-      if (features.ask || repo.asks.isNotEmpty) to('ask', 'AIに聞く'),
-      to('digest', 'この7日間'),
-      to('days', '日付から振り返る'),
-      to('people', '人'),
-      to('ideas', 'アイデア', repo.ideas.isEmpty ? null : repo.ideas.length),
-      if (features.research || repo.researches.isNotEmpty)
-        to('research', '調べてまとめる'),
-      if (basket > 0) to('basket', '文脈かご', basket),
-      // 左の並びの下に反映の様子がいつも出ている広い画面と違い、狭い画面では、示すことがないと入口がなくなる。
-      if (!wideWindow) to('intake', '送ったものの一覧'),
-    ];
-  }
-
-  /// 今だけ出す入口。間隔を過ぎた（または途中の）週次レビューと、月替わり・年末年始の、終わった期間のふりかえり。
-  List<Widget> _nudges() {
-    final weekly = repo.weeklyReview,
-        today = hubToday(),
-        started = c.weeklyProgress != null,
-        days = weekly?.daysSinceReview(today);
-    final lines = <({Key key, String title, String below, VoidCallback open})>[
-      if (weekly != null && (started || weekly.due(today)))
-        (
-          key: const Key('records-weekly'),
-          title: started ? '週次レビューの続き' : '週次レビュー',
-          below: days == null ? 'まだ見直した記録がありません' : '前回から$days日',
-          open: () => widget.onNavigate('weekly'),
-        ),
-      for (final s in repo.periodEntrySummaries())
-        (
-          key: Key('records-period-${s.period}'),
-          title: '${periodLabel(s.period)}をふりかえる',
-          below: s.counts.text,
-          open: () {
-            final year = isYearPeriod(s.period);
-            showDaySpan(
-              year ? DaySpan.year : DaySpan.month,
-              month: year ? '${s.period}-12' : s.period,
-            );
-            widget.onNavigate('days');
-          },
-        ),
-    ];
-    return [
-      for (final (i, line) in lines.indexed)
-        HubLine(
-          line.title,
-          key: line.key,
-          below: line.below,
-          ruled: i > 0,
-          onPressed: line.open,
-        ),
-    ];
-  }
-
-  /// 前の今ごろ。1か月前・3か月前・半年前・1年前の同じ日に書いたもの。押すと、その日を開く。
-  List<Widget> _lookingBack(String today) {
-    final days = repo.lookingBack(today);
-    if (days.isEmpty) return const [];
-    return [
       nextInset(
-        HubSection(
-          '前の今ごろ',
-          key: const Key('records-back'),
-          size: wideWindow ? HubLook.of(context).row : null,
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: HubLink(
+            'すべて見る',
+            key: const Key('day-clear'),
+            size: look.small,
+            semanticLabel: 'すべて見る（日を選ぶのをやめる）',
+            onPressed: clearFind,
+          ),
         ),
       ),
-      const SizedBox(height: 2),
-      for (final (i, d) in days.indexed)
-        HubLine(
-          d.label,
-          key: Key('records-back-${d.date}'),
-          note: '${nextDate(d.date, today, weekday: false)}・${d.total}件',
-          below: d.inputs.isEmpty
-              ? null
-              : clip(
-                  plainInline(
-                    d.inputs.first.latest.body
-                        .replaceAll(RegExp(r'\s+'), ' ')
-                        .trim(),
-                  ),
-                  60,
-                ),
-          ruled: i > 0,
-          onPressed: () {
-            pickDay(d.date);
-            widget.onNavigate('days');
-          },
+    ];
+  }
+
+  /// 何も当てはまらないとき。種類や条件で絞っていれば、外して探し直せるようにする。
+  List<Widget> _none(bool elsewhere) {
+    final look = HubLook.of(context),
+        words = '「${clip(find.words.trim(), 40)}」';
+    final text = find.day != null
+        ? find.tab == RecordTab.all
+              ? 'この日の記録はありません。'
+              : 'この日に、この種類の記録はありません。'
+        : !find.worded
+        ? 'この条件に当てはまるものは、まだありません。'
+        : find.narrowed
+        ? '$wordsは、この条件では見つかりませんでした。'
+        : elsewhere
+        ? '$wordsは、メモには見つかりませんでした。'
+        : '$wordsは、見つかりませんでした。';
+    return [
+      nextInset(
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            text,
+            key: const Key('search-none'),
+            style: look.rowStyle.copyWith(color: look.sub),
+          ),
+        ),
+      ),
+      if (find.worded && find.narrowed)
+        nextInset(
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: HubLink(
+              '条件を外して、全部から探す',
+              key: const Key('search-wider'),
+              onPressed: () =>
+                  findBy(RecordQuery(words: find.words, ranked: find.ranked)),
+            ),
+          ),
         ),
     ];
+  }
+
+  /// どのプロジェクトにも載っていない資料の棚への入口。
+  Widget? _looseShelf() {
+    if (repo.referenceIndex == null ||
+        repo.unassignedReferences.isEmpty &&
+            repo.unassignedRemovedReferences.isEmpty) {
+      return null;
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: HubLine(
+        'プロジェクト未定の資料',
+        key: const Key('unassigned-shelf'),
+        note: '${repo.unassignedReferences.length}件',
+        onPressed: showUnassignedShelf,
+      ),
+    );
+  }
+
+  /// 語が当たった、いまの次の一手・決めていないこと・現在地・プロジェクト・人。押すと、項目の中身か、その画面を開く。
+  List<Widget> _nowRows(RecordNow now, ColumnFrame frame) {
+    final look = HubLook.of(context),
+        next = listView(now.lists.next, frame),
+        open = listView(now.lists.open, frame);
+    return [
+      ...cutList(
+        'now-next',
+        '見つかった次の一手',
+        now.next,
+        (row, _) => nextRow(row, next),
+        limit: 4,
+        indent: true,
+      ),
+      ...cutList(
+        'now-open',
+        '見つかった、まだ決めていないこと',
+        now.open,
+        (row, _) => nextRow(row, open),
+        limit: 3,
+        indent: true,
+      ),
+      ...cutList(
+        'now-current',
+        '見つかった現在地',
+        now.current,
+        limit: 2,
+        indent: true,
+        (at, _) => HubRow(
+          key: ValueKey(
+            'now-current-${at.project.id}-${at.entry.raw.hashCode}',
+          ),
+          mark: SizedBox.fromSize(
+            size: look.ringBox,
+            child: const Center(child: AiMark()),
+          ),
+          text: at.entry.text,
+          lines: 3,
+          note: '${at.project.title}の現在地',
+          semanticLabel: '${at.entry.text}、${at.project.title}の現在地',
+          onTap: () => widget.onNavigate('project:${at.project.id}'),
+        ),
+      ),
+      ...cutList(
+        'now-projects',
+        '見つかったプロジェクト',
+        now.projects,
+        limit: 3,
+        (p, i) => HubLine(
+          p.title,
+          key: Key('now-project-${p.id}'),
+          note: 'プロジェクト',
+          ruled: i > 0,
+          onPressed: () => widget.onNavigate('project:${p.id}'),
+        ),
+      ),
+      ...cutList(
+        'now-people',
+        '見つかった人',
+        now.people,
+        limit: 3,
+        (p, i) => HubLine(
+          p.name,
+          key: Key('now-person-${p.id}'),
+          note: '人',
+          ruled: i > 0,
+          onPressed: () => widget.onNavigate('person:${p.id}'),
+        ),
+      ),
+    ];
+  }
+
+  /// 語で探しているときに出す、AIに頼む入口。書いた語を、そのまま問いの欄に入れて開く。
+  Widget? _askBand() {
+    final features = repo.intakeFeatures, look = HubLook.of(context);
+    if (asking != null || !features.ask && !features.research) return null;
+    return screenPart('ask-band', [
+      nextInset(
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: look.hover,
+            borderRadius: BorderRadius.circular(look.r2),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: Wrap(
+              spacing: 14,
+              runSpacing: 10,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  features.ask
+                      ? 'メモをつないだ答えがほしいときは、AIに聞けます。答えは、次の反映で届きます。'
+                      : 'メモにないことは、AIがWebを調べて資料の下書きにします。',
+                  style: look.noteStyle,
+                ),
+                if (features.ask)
+                  OutlinedButton(
+                    key: const Key('find-ask'),
+                    onPressed: () => openAsking(Asking.ask, find),
+                    child: const Text('AIに聞く'),
+                  ),
+                if (features.research)
+                  OutlinedButton(
+                    key: const Key('find-research'),
+                    onPressed: () => openAsking(Asking.research, find),
+                    child: const Text('Webを調べてもらう'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ]);
+  }
+
+  // ---- 全部の一覧 ----
+
+  List<Widget> _all(ColumnFrame frame, RecordListing view) {
+    final asks = book.asks, months = book.months, look = HubLook.of(context);
+    return [
+      if (asks.isNotEmpty)
+        screenPart('asks', [
+          nextInset(const HubSection('AIに聞いたこと', key: Key('record-asks'))),
+          const SizedBox(height: 4),
+          ...cutList(
+            'asks',
+            'AIに聞いたこと',
+            asks,
+            (ask, _) => askLine(ask, wide: view.wide),
+            limit: 3,
+          ),
+        ]),
+      if (months.isEmpty)
+        screenPart('empty', [
+          nextInset(
+            Text(
+              'まだありません。書いたメモや、片付けたことが、ここに並びます。',
+              key: const Key('records-empty'),
+              style: look.rowStyle.copyWith(color: look.sub),
+            ),
+          ),
+        ])
+      else
+        for (final (i, month) in months.indexed)
+          ..._month(month, view, first: i == 0),
+    ];
+  }
+
+  /// はじめから開いておく月のうち、いちばん古い月。新しい月から、合わせて20件ほどになるまで開く。見ている間は変えない。
+  String? _openFrom(List<RecordMonth> months) {
+    final at = (nextVisit, c.location?.identity);
+    if (openMonths case (final saved, final month) when saved == at) {
+      return month;
+    }
+    var count = 0;
+    String? oldest;
+    for (final m in months) {
+      oldest = m.month;
+      count += m.entries.length;
+      if (count >= 20) break;
+    }
+    openMonths = (at, oldest);
+    return oldest;
+  }
+
+  List<Widget> _month(
+    RecordMonth month,
+    RecordListing view, {
+    required bool first,
+  }) {
+    final look = HubLook.of(context),
+        name = 'month-${month.month ?? 'none'}',
+        from = _openFrom(book.months),
+        opens =
+            from == null ||
+            month.month != null && month.month!.compareTo(from) >= 0,
+        open = opens ? !nextClosed.contains(name) : nextOpened.contains(name),
+        entries = month.entries,
+        gap = first
+            ? (look.touch ? 26.0 : 30.0)
+            : open
+            ? (look.touch ? 22.0 : 26.0)
+            : (look.touch ? 4.0 : 8.0),
+        title = switch (month.month) {
+          null => '日付の分からないもの',
+          final m when m.startsWith(hubToday().substring(0, 4)) =>
+            '${int.parse(m.substring(5))}月',
+          final m => '${m.substring(0, 4)}年${int.parse(m.substring(5))}月',
+        };
+    return [
+      Padding(
+        key: ValueKey('part-$name'),
+        padding: EdgeInsets.only(top: gap),
+        child: HubFold(
+          title,
+          tapKey: Key(name),
+          head: true,
+          note: '${entries.length}件',
+          open: open,
+          onChanged: (now) => refresh(() {
+            if (opens) {
+              now ? nextClosed.remove(name) : nextClosed.add(name);
+            } else {
+              now ? nextOpened.add(name) : nextOpened.remove(name);
+            }
+          }),
+        ),
+      ),
+      if (open) ...[
+        const SizedBox(height: 4),
+        ...recordPages(name, [
+          for (final e in entries.take(_limit(name)))
+            (entry: e, older: null, summary: null),
+        ], view),
+        ?_more(
+          name,
+          entries.length,
+          (i) => entries[i].id,
+          key: Key('$name-more'),
+          title: '$titleの',
+        ),
+      ],
+    ];
+  }
+
+  // ---- 続き ----
+
+  /// [name]の一覧で、いま出している件数の上限（続きを出すたびに、1ページ分ずつ増える）。
+  int _limit(String name) {
+    var pages = 1;
+    while (nextOpened.contains('$name+$pages')) {
+      pages++;
+    }
+    return pages * HubViewState.pageSize;
+  }
+
+  /// 続きを出す文字。残りがなければnull。[id]は、[i]番目の1件の名前。
+  Widget? _more(
+    String name,
+    int total,
+    String Function(int i) id, {
+    required Key key,
+    String title = '',
+  }) {
+    final shown = _limit(name), rest = total - shown;
+    if (rest <= 0) return null;
+    final link = nextLine('$name-more'),
+        next = math.min(rest, HubViewState.pageSize);
+    return nextInset(
+      Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: HubLink(
+            rest <= HubViewState.pageSize ? '残りの$next件' : 'さらに$next件（残り$rest件）',
+            key: key,
+            focusNode: link,
+            semanticLabel: '$title残り$rest件のうち、$next件を出す',
+            onPressed: () {
+              final held = link.hasFocus;
+              refresh(
+                () => nextOpened.add('$name+${shown ~/ HubViewState.pageSize}'),
+              );
+              // キーボードで押したら、出てきた先頭の1件へ移る。
+              if (held && keyboardMoves) focusNext(id(shown));
+            },
+          ),
+        ),
+      ),
+    );
   }
 }

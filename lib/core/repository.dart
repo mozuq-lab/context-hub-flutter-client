@@ -731,7 +731,7 @@ class HubRepository {
             generatedAt: timestamp(m['generated_at']),
             status: 'organized',
             metadata: m,
-            warnings: ['AI生成の記録です。出典と未検証の内容を確認してください。'],
+            warnings: [aiRecordWarning],
           );
           if (!generatedIntact(entry.value, m)) {
             record.warnings.add('生成物の整合性を確認できません。');

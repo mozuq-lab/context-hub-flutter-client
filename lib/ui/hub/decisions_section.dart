@@ -8,28 +8,28 @@ import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
 import '../../storage/capture_service.dart' show CaptureResult;
 import '../look/buttons.dart';
+import '../look/facts.dart';
 import '../look/look.dart';
 import '../look/marks.dart';
 import '../look/phrase_text.dart';
 import '../look/row.dart';
-import '../look/selectable_phrase.dart';
 import '../undo.dart';
 import 'columns.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
 import 'item_detail_page.dart';
-import 'next_facts.dart';
 import 'next_pane.dart';
 import 'next_row.dart';
 import 'project_closed.dart';
 import 'project_pane.dart';
 
+/// 決めたこと（[resolution]は決めた報告の記録ID）の、行と右の欄の名前。
+String decisionId(String resolution) => 'decision:$resolution';
+
 /// 決めたことの一覧（プロジェクトの画面の欄）と、似た未解決の行に出す「前に決めています」。
 /// 一覧と似ているかの判定は本体が作る。アプリは出すだけで、どうするかは本人が選ぶ（自動では何も変えない）。
 extension HubDecisions on HubViewState {
-  /// 決めたことの行の名前（右の欄に出しているものを覚えるため）。
-  static const _prefix = 'decision:';
   static const _name = 'decisions', _plainName = 'decisions-plain';
 
   /// プロジェクトの画面の「決めたこと」。決めた文を並べ、押すと、問い・理由・もとのメモと操作を出す。
@@ -96,7 +96,7 @@ extension HubDecisions on HubViewState {
 
   Widget _decisionRow(Decision d, NextView view) {
     final look = HubLook.of(context),
-        id = '$_prefix${d.resolution}',
+        id = decisionId(d.resolution),
         when = nextWritten(d.decidedOn, view.today),
         text = clip(d.chosen ?? d.question, 200),
         note = [
@@ -130,11 +130,10 @@ extension HubDecisions on HubViewState {
     String id, {
     FocusNode? close,
   }) {
-    if (!id.startsWith(_prefix)) return null;
     final d = repo
         .decisionsFor(project.id)
         ?.decisions
-        .where((d) => '$_prefix${d.resolution}' == id)
+        .where((d) => decisionId(d.resolution) == id)
         .firstOrNull;
     if (d == null) return null;
     final look = HubLook.of(context),
@@ -151,49 +150,23 @@ extension HubDecisions on HubViewState {
       id: id,
       label: '決めたことの中身と操作',
       parts: [
-        nextInset(
-          SourceThread(
-            markHeight: look.iconBox,
-            mark: const DiamondMark(DiamondState.sent),
-            head: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(height: paneHeadInset),
-                      Semantics(
-                        header: true,
-                        liveRegion: closeNextSheet == null,
-                        child: SelectablePhrase(
-                          d.chosen ?? d.question,
-                          style: look.sectionStyle(),
-                        ),
-                      ),
-                      Text(
-                        '${nextWritten(d.decidedOn, today)}に${d.chosen == null ? '決まった' : '決めた'}',
-                        style: look.noteStyle,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                paneCloseButton(focus: close),
-              ],
-            ),
-            sources: [
-              if (source != null)
-                sourceView(source, key: const Key('source-record')),
-            ],
-          ),
+        paneHead(
+          mark: const DiamondMark(DiamondState.sent),
+          text: d.chosen ?? d.question,
+          note:
+              '${nextWritten(d.decidedOn, today)}に${d.chosen == null ? '決まった' : '決めた'}',
+          close: close,
+          sources: [
+            if (source != null)
+              sourceView(source, key: const Key('source-record')),
+          ],
         ),
         if (requested != null)
           nextInset(waitingLine('一覧の変更は、まだ反映されていません。', requestId: requested)),
         if (waiting != null)
           nextInset(waitingLine(waitingWords(back: waiting))),
         nextInset(
-          nextFactList([
+          HubFacts([
             for (final (label, value) in [
               if (d.chosen != null) ('問い', d.question),
               if (d.reason != null) ('理由', d.reason!),

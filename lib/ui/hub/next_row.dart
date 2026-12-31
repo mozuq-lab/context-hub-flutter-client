@@ -9,6 +9,7 @@ import '../look/icons.dart';
 import '../look/look.dart';
 import '../look/marks.dart';
 import '../look/row.dart';
+import '../memo_line.dart' show NextSource;
 import '../parts.dart' show softEntryNotes;
 import 'hub_view.dart';
 import 'item_actions.dart';

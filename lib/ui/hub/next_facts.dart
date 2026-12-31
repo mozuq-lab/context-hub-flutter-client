@@ -3,8 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../../core/next_list.dart';
 import '../../core/repository.dart';
-import '../look/buttons.dart';
-import '../look/look.dart';
+import '../look/facts.dart';
 import 'agenda_section.dart';
 import 'hub_view.dart';
 import 'item_detail_page.dart';
@@ -13,22 +12,12 @@ import 'next_row.dart';
 import 'progress_section.dart';
 import 'promise_delegation_section.dart';
 
-/// 右の欄に並べる、項目に付いている値の1行。
-typedef NextFact = ({
-  String label,
-  String value,
-  String? note,
-  bool late,
-  Key? key,
-  VoidCallback? onTap,
-});
-
 /// 右の欄（狭い画面では下から出る面）に並べる、選んだ行に付いている値。
-extension HubNextFacts on HubViewState {
+extension HubHubFacts on HubViewState {
   /// 選んだ行に付いている値（期日・繰り返し・手間・相手など）。
-  List<NextFact> nextFacts(NextRow row, String today) {
+  List<HubFact> nextFacts(NextRow row, String today) {
     final item = row.item, tag = nextTag(row);
-    NextFact fact(
+    HubFact fact(
       String label,
       String value, {
       String? note,
@@ -188,63 +177,5 @@ extension HubNextFacts on HubViewState {
           onTap: detail,
         ),
     ];
-  }
-
-  Widget nextFactList(List<NextFact> facts) {
-    final look = HubLook.of(context),
-        scale = MediaQuery.textScalerOf(context).scale(10) / 10,
-        value = look.bodyStyle.copyWith(
-          fontSize: look.touch ? 16 : look.body,
-          height: 1.7,
-        );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (i, f) in facts.indexed)
-          Padding(
-            key: f.key,
-            padding: EdgeInsets.only(top: i == 0 ? 0 : 4),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                SizedBox(
-                  width: (look.touch ? 82 : 78) * scale.clamp(1, 1.4),
-                  child: Text(f.label, style: look.noteStyle),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Wrap(
-                    spacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      if (f.onTap != null)
-                        HubLink(
-                          f.value,
-                          size: value.fontSize,
-                          onPressed: f.onTap,
-                        )
-                      else
-                        Text(
-                          f.value,
-                          style: f.late
-                              ? value.copyWith(color: look.shu)
-                              : value,
-                        ),
-                      if (f.note case final note? when note.isNotEmpty)
-                        Text(
-                          note,
-                          style: look.noteStyle.copyWith(
-                            color: f.late ? look.shu : null,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
   }
 }

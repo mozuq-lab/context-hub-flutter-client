@@ -10,6 +10,9 @@ class RecentMemo {
   bool get edited => shown.id != root.id;
 }
 
+/// AIが作った記録（アイデア・知識）に、いつも付く注意。
+const aiRecordWarning = 'AI生成の記録です。出典と未検証の内容を確認してください。';
+
 // 記録を引く・束ねる（記録に聞く・検索の絞り込み・似ているアイデア・資料棚）。
 
 /// 「記録に聞く」の答えの状態（本体のaskStatuses）。
