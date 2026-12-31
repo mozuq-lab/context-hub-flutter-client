@@ -514,7 +514,7 @@ extension HubRepositoryIntake on HubRepository {
       }
     }
     intake.sort((a, b) => b.at?.compareTo(a.at ?? DateTime(0)) ?? 0);
-    // 札の語彙は、記録より新しい最後の変更が受け付け前か、受け付けたが記録に載る前なら、その値を使う。
+    // 札・領域の語彙と1日の区切りは、記録より新しい最後の変更が受け付け前か、受け付けたが記録に載る前なら、その値を使う。
     // 断られた変更と、ほかの端末のより新しい変更に負けた変更は使わない。
     for (final MapEntry(key: group, value: items)
         in scan.vocabularies.entries) {
@@ -531,6 +531,13 @@ extension HubRepositoryIntake on HubRepository {
       if (newest case (final item, final entry)?
           when shared?.requestId != item.id &&
               (shared == null || entry.at.isAfter(shared.updatedAt))) {
+        if (group == 'day') {
+          if (dayStartValue(entry.value) case final hour?) {
+            _pendingDayStart = (hour: hour, at: entry.at);
+            hubDayStart = dayStartHour;
+          }
+          continue;
+        }
         final value = group == 'areas'
             ? areasValue(entry.value)
             : contextsValue(entry.value);

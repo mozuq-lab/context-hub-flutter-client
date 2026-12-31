@@ -117,7 +117,7 @@ extension _CaptureRelated on _CaptureDialogState {
                       ?.copyWith(fontWeight: FontWeight.w500),
                 ),
                 Text(
-                  '${timeLabel(hit.root.at).split(' ').first} · $where${hit.latest.kind == 'correction' ? ' · 編集済み' : ''}',
+                  '${hit.root.at == null ? timeLabel(null) : hubToday(hit.root.at)} · $where${hit.latest.kind == 'correction' ? ' · 編集済み' : ''}',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 Text(

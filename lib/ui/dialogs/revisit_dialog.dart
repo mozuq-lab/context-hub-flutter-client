@@ -5,6 +5,7 @@ import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../notice.dart';
+import '../labels.dart' show dayOffsetLabel;
 import '../parts.dart';
 import '../save_checks.dart';
 import '../undo.dart';
@@ -110,13 +111,12 @@ class _RevisitDialogState extends State<RevisitDialog> {
                     ('2週間後', 14),
                     ('1か月後', 30),
                   ])
-                    ActionChip(
-                      key: Key('revisit-on-$days'),
-                      label: Text(label),
-                      onPressed: () => setState(
-                        () => on.text = addScheduleDays(hubToday(), days),
+                    if (addScheduleDays(hubToday(), days) case final day)
+                      ActionChip(
+                        key: Key('revisit-on-$days'),
+                        label: Text(dayOffsetLabel(label, days)),
+                        onPressed: () => setState(() => on.text = day),
                       ),
-                    ),
                 ],
               ),
               const SizedBox(height: 14),

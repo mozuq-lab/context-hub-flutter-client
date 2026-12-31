@@ -25,6 +25,7 @@ extension _CaptureHappened on _CaptureDialogState {
       initialDate: current.isBefore(first) || current.isAfter(last)
           ? last
           : current,
+      currentDate: DateTime.parse(today),
       firstDate: first,
       lastDate: last,
       helpText: 'いつのことか',
@@ -66,7 +67,7 @@ extension _CaptureHappened on _CaptureDialogState {
             ])
               ChoiceChip(
                 key: Key('memo-happened-${value ?? 'today'}'),
-                label: Text(label),
+                label: Text(dayChoiceLabel(label, value ?? today)),
                 selected: happenedOn == value,
                 onSelected: locked ? null : (_) => choose(value),
               ),

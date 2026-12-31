@@ -369,7 +369,7 @@ extension HubControllerItemMarks on HubController {
   }
 
   /// 項目を「いつかやる」へ移す（[action]がmove）・見直したが今は始めない（keep）・元の欄へ戻す（back）依頼。
-  /// 移した日と見直した日は端末の今日（本体と同じ暦日）にする。AIは移さず、本人の操作だけを送る。
+  /// 移した日と見直した日は端末の今日（本体と同じ1日の区切りで数える）にする。AIは移さず、本人の操作だけを送る。
   Future<CaptureResult> requestItemSomeday(
     String projectId,
     String itemKey,

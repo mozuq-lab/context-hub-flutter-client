@@ -6,6 +6,7 @@ import 'models.dart'
     show
         ProjectResumeLimits,
         askQuestionChars,
+        dayStartMax,
         researchQuestionChars,
         somedayReviewDaysDefault;
 import 'decision_checks.dart' show DecisionCheckLimits, decisionCheckOutcomes;
@@ -54,6 +55,7 @@ class IntakeFeatures {
     this.resumeLimits,
     this.actionFields = const {},
     this.contextLimits,
+    this.dayStart,
     this.areaLimits,
     this.stepLimits,
     this.blocksMax,
@@ -207,6 +209,9 @@ class IntakeFeatures {
 
   /// 場所・道具の札の上限（`item_contexts`）。1項目の札の数・札の文字数・語彙の数。対応前の本体はnull。
   final ({int maxTags, int maxChars, int vocabularyMax})? contextLimits;
+
+  /// 本体がHOMEを最後に作ったときの1日の区切りの時刻（`day_start.hour`）。区切りを変えられない（0時だけの）前の本体はnull。
+  final int? dayStart;
 
   /// プロジェクトの領域の上限（`project_areas`）。領域の文字数と、好みに置く語彙の数。対応前の本体はnull。
   final ({int maxChars, int vocabularyMax})? areaLimits;
@@ -730,6 +735,11 @@ class IntakeFeatures {
           }
               when tags >= 1 && chars >= 1 && vocabulary >= 1 =>
             (maxTags: tags, maxChars: chars, vocabularyMax: vocabulary),
+          _ => null,
+        },
+        dayStart: switch (m['day_start']) {
+          {'hour': final int hour} when hour >= 0 && hour <= dayStartMax =>
+            hour,
           _ => null,
         },
         areaLimits: switch (m['project_areas']) {

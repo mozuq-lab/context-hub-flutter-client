@@ -154,7 +154,7 @@ class TodayPick {
   bool get unassigned => projectId == unassignedScope;
 }
 
-/// 「今日の3つ」の状態。[date]は選んだ日（日本時間の暦日。期日と同じ日付の決め方）。
+/// 「今日の3つ」の状態。[date]は選んだ日（期日と同じく、1日の区切りで数えた日）。
 ///
 /// 日付が変わると、選んでいた項目のうち片付いていないものを[carry]（持ち越しの確認）へ回し、
 /// 本人が「今日もやる・外す」を選ぶまで残す。1日を締めたときに「明日も」と残したもの（[keep]）は、もう決めてあるので確認せず、
@@ -189,7 +189,18 @@ class TodayFocus {
   bool get isEmpty => picks.isEmpty && carry.isEmpty;
   bool picked(String itemKey) => picks.any((p) => p.itemKey == itemKey);
 
-  /// 本人が最後に決めた日時（[at]）。前の版のアプリの記録では、選んだ日のはじめと見る（前の日の残りしかなければ、続けて残っている日数
+  /// 選んだ[pick]を片付けたかを見るときの、選んだ日。0時すぎに暦の日付で選んだ後で、1日の区切りがその時刻より遅くなったとき（区切りの違う
+  /// 端末で選んだときも）は、[date]がいまの数え方より1日先になるので、いまの数え方の日にする。
+  /// 前の日から残したもの（[TodayPick.carried]）は、[date]のままにする。日付が変わったときに、いまの数え方の日になっているため
+  /// （0時に残りへ回った後で、その夜のうちに区切りを遅くしたときだけは、1日先のままになる）。
+  String? sinceOf(TodayPick pick) {
+    final at = this.at;
+    return at != null && pick.carried == 0 && calendarDay(at) == date
+        ? hubToday(at)
+        : date;
+  }
+
+  /// 本人が最後に決めた日時（[at]）。前の版のアプリの記録では、選んだ日のはじめ（1日の区切りの時刻）と見る（前の日の残りしかなければ、続けて残っている日数
   /// からさかのぼる）。何もなければnull。
   DateTime? get chosenAt {
     final date = this.date;
@@ -201,7 +212,11 @@ class TodayFocus {
             from ?? addScheduleDays(date, -1),
             1 - carry.map((p) => max(p.carried, 1)).reduce(min),
           );
-    return DateTime.parse('${day}T00:00:00+09:00');
+    final begins = dayBegins(day);
+    // 前の版は0時に日付を変えたので、0時すぎに選んだものでは、区切りの時刻がまだ来ていないことがある。先の日時にしない。
+    return begins.isAfter(DateTime.now())
+        ? DateTime.parse('${day}T00:00:00+09:00')
+        : begins;
   }
 
   /// 選んでいる項目と、持ち越しの確認に残る項目のキー。「次の一手」では、どちらも本人が選んだものとして並べる

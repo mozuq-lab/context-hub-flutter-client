@@ -61,6 +61,7 @@ part 'repository/reviews.dart';
 part 'repository/ideas.dart';
 part 'repository/search.dart';
 part 'repository/research.dart';
+part 'repository/day_start.dart';
 part 'repository/day_view.dart';
 part 'repository/tags.dart';
 part 'repository/milestones_revisits.dart';
@@ -177,10 +178,15 @@ class HubRepository {
   /// 反映を待っている締めの依頼の中身（[dayCloseRequestId]の依頼が、ひとことを消す依頼のときはnull）。
   DayClose? pendingDayClose;
 
-  /// 反映を待っている札の語彙の変更（受付ファイルの値）。なければnull。
   /// 反映を待っている語彙の変更（好みのまとまりごと: 札のcontexts・領域のareas）。
   final Map<String, ({List<String> items, DateTime at})> _pendingVocabularies =
       {};
+
+  /// 反映を待っている1日の区切りの変更。
+  ({int hour, DateTime at})? _pendingDayStart;
+
+  /// このVaultを読む前に使っていた1日の区切り。
+  final int _previousDayStart = hubDayStart;
 
   /// 反映を待っている連絡待ちの依頼（項目キーごと）。
   final Map<String, String> _outstandingWaits = {};
@@ -511,6 +517,9 @@ class HubRepository {
     if (!snapshot.recognized) {
       throw const FormatException('ContextHubのVaultフォルダーを選んでください。');
     }
+    // 記録をどの日に数えるかは1日の区切りで決まるので、ほかの記録より先に読む。
+    _readSharedPreferences();
+    hubDayStart = dayStartHour;
     warnings.addAll(snapshot.warnings);
     for (final w in snapshot.warnings) {
       final path = snapshotWarningPath(w);
@@ -773,7 +782,6 @@ class HubRepository {
     _readInsights();
     _readAnswers();
     _readResearch();
-    _readSharedPreferences();
     _readSomeday();
     _readWeeklyReview();
     _readItemFlow();
