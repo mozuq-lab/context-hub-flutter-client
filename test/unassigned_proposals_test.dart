@@ -212,7 +212,7 @@ void main() {
       expect(find.text('AIがメモから拾った候補'), findsOneWidget);
       await t.tap(find.byKey(const Key('source-record')));
       await t.pumpAndSettle();
-      expect(find.text('出典・日時'), findsOneWidget);
+      expect(recordPage, findsOneWidget);
       await t.pageBack();
       await t.pumpAndSettle();
       // 戻ると、開く前の「次の一手」に戻る。

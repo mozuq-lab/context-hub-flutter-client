@@ -11,6 +11,9 @@ import 'package:context_hub_client/ui/app.dart';
 
 import 'fixtures.dart';
 import 'nav_helpers.dart';
+
+import 'package:context_hub_client/ui/look/pick.dart';
+
 import 'widget_test.dart' show MemoryUIAccess;
 
 const tagsPath = '90_system/tags.json';
@@ -210,32 +213,39 @@ void main() {
     return c;
   }
 
-  testWidgets('検索画面のタグと記録のタグから、タグで絞り込んだ検索を開く', (tester) async {
+  /// 「記録」で絞っているタグの札。
+  final chosen = find.byKey(const Key('search-tag'));
+  Finder chip(String tag) =>
+      find.descendant(of: chosen, matching: find.text('#$tag'));
+
+  testWidgets('検索欄のタグと記録のタグから、タグで「記録」を絞り込む', (tester) async {
     await openSample(tester);
     await openPage(tester, 'search');
     expect(find.byKey(const Key('search-tags')), findsOneWidget);
     await tester.tap(find.byKey(const Key('search-tag-仕事/会議')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('search-tag')), findsOneWidget);
-    expect(find.text('1件'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('search-result')).first);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('record-tags')), findsOneWidget);
+    expect(chip('仕事/会議'), findsOneWidget);
+    expect(foundCount(tester), 1);
+    for (final widen in [false, true]) {
+      await tapShown(tester, find.byType(HubPick).first);
+      if (widen) await tapShown(tester, find.byKey(const Key('record-widen')));
+      expect(find.byKey(const Key('record-tags')), findsOneWidget);
+      expect(recordPage, widen ? findsOneWidget : findsNothing);
 
-    // 記録の「#読書」を押すと、詳細を閉じ、ほかの条件を外して読書で絞り込む。
-    await tester.tap(find.byKey(const Key('record-tag-読書')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('record-tags')), findsNothing);
-    expect(
-      tester.widget<InputChip>(find.byKey(const Key('search-tag'))).label,
-      isA<Text>().having((t) => t.data, 'data', '#読書'),
-    );
-    expect(find.text('1件'), findsOneWidget);
+      // 記録の「#読書」を押すと、中身を閉じ、ほかの条件を外して読書で絞り込む。
+      await tester.tap(find.byKey(const Key('record-tag-読書')));
+      await tester.pumpAndSettle();
+      expect(recordPage, findsNothing);
+      expect(find.byKey(const Key('record-tags')), findsNothing);
+      expect(chip('読書'), findsOneWidget);
+      expect(foundCount(tester), 1);
+    }
 
-    // 絞り込みを外すと、検索欄が空の画面に戻り、タグを選び直せる。
-    await tester.tap(find.byKey(const Key('search-clear')));
+    // 札を押すと、絞り込みを外す。「絞り込み」からも、タグを選べる。
+    await tester.tap(chosen);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('search-tag')), findsNothing);
+    expect(chosen, findsNothing);
+    await tapShown(tester, find.byKey(const Key('search-more')));
     await tester.tap(find.byKey(const Key('search-tag-choose')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('tag-chooser-filter')), '#旅');
@@ -243,8 +253,35 @@ void main() {
     expect(find.byKey(const Key('tag-choice-仕事')), findsNothing);
     await tester.tap(find.byKey(const Key('tag-choice-旅行')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('search-tag')), findsOneWidget);
-    expect(find.text('0件'), findsOneWidget);
+    expect(chip('旅行'), findsOneWidget);
+    expect(find.byKey(const Key('search-none')), findsOneWidget);
+  });
+
+  testWidgets('検索欄で「#」を書くと、当てはまるタグを出し、選ぶと、残りの語とタグで絞り込む', (tester) async {
+    await openSample(tester);
+    await openPage(tester, 'search');
+    final field = find.byKey(const Key('search-query')),
+        hints = find.byKey(const Key('search-tag-hints'));
+    await tester.enterText(field, '机 #仕');
+    await tester.pumpAndSettle();
+    expect(hints, findsOneWidget);
+    Finder hint(String tag) => find.descendant(
+      of: hints,
+      matching: find.byKey(Key('search-tag-$tag')),
+    );
+    expect(hint('仕事'), findsOneWidget);
+    expect(hint('仕事/会議'), findsOneWidget);
+    expect(hint('読書'), findsNothing);
+    await tester.tap(hint('仕事'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).controller!.text, '机');
+    expect(chip('仕事'), findsOneWidget);
+    expect(foundCount(tester), 1);
+    expect(hints, findsNothing);
+    // 語の途中の「#」では出さない。
+    await tester.enterText(field, 'C#');
+    await tester.pumpAndSettle();
+    expect(hints, findsNothing);
   });
 
   testWidgets('低い画面でキーボードを出していても、タグを探せて、終わりまで見られる', (tester) async {
@@ -269,6 +306,7 @@ void main() {
       },
     );
     await openPage(tester, 'search');
+    await tapShown(tester, find.byKey(const Key('search-more')));
     // 高い画面で開いてから、[size]の画面にして、キーボードを出す（低い画面では、開くボタンが下にあって、まだ描かれない）。
     Future<void> open(Size size, double keyboard) async {
       tester.view.viewInsets = FakeViewPadding.zero;
@@ -352,9 +390,9 @@ void main() {
     await openPage(tester, 'search');
     await tester.tap(find.byKey(const Key('search-tag-仕事/会議')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('search-result')).first);
-    await tester.pumpAndSettle();
-    // 詳細を開いたまま保存の途中なら、画面は移らず（案内を出す）、押したタグは捨てる。
+    await tapShown(tester, find.byType(HubPick).first);
+    await tapShown(tester, find.byKey(const Key('record-widen')));
+    // 1画面に広げたまま保存の途中なら、画面は移らず（案内を出す）、押したタグは捨てる。
     c.saving = true;
     await tester.tap(find.byKey(const Key('record-tag-読書')));
     await tester.pump();

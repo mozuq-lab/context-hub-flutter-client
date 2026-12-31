@@ -14,12 +14,16 @@ import 'milestones_revisits_test.dart' show ulidId;
 import 'nav_helpers.dart';
 import 'next_access.dart';
 import 'next_vault.dart';
+
+import 'package:context_hub_client/ui/look/pick.dart';
+
 import 'research_test.dart' show withResearch;
 import 'today_view_test.dart' show withOwnCurrent;
 
-/// 「記録」（探す・聞く・振り返る入口と、最近のメモ）と「プロジェクト」（一覧と目標）の画面。
+/// 「記録」の右の欄の入口と、「プロジェクト」（一覧と目標）の画面。
 ///
-/// 週次レビューの入口は`weekly_review_test.dart`、反映待ちのメモは`pending_memos_test.dart`、ピン留めの並び替えは
+/// 「記録」の一覧と検索は`records_page_test.dart`、週次レビューの入口は`weekly_review_test.dart`、反映待ちのメモは
+/// `pending_memos_test.dart`、ピン留めの並び替えは
 /// `project_pins_test.dart`、領域は`areas_test.dart`、目標の編集は`goals_firmness_test.dart`が確かめる。
 
 const _wide = Size(1280, 1600), _phone = Size(390, 844);
@@ -82,17 +86,32 @@ void main() {
   group('記録', () {
     for (final size in [_wide, _phone]) {
       final width = '${size.width.toInt()}幅';
-      testWidgets('並んでいる入口からそれぞれの画面を開き、「戻る」で記録に戻る（$width）', (t) async {
+      testWidgets('右の欄の入口からそれぞれの画面を開き、「戻る」で記録に戻る（$width）', (t) async {
         await _start(t, 'recent', size: size, change: withResearch);
-        final names = ['ask', 'digest', 'days', 'people', 'ideas', 'research'];
-        for (final name in names) {
-          await tapShown(t, at('records-$name'));
-          expect(topTitle(t), hubPageTitle(name), reason: name);
-          expect(at('page-back'), findsOneWidget, reason: name);
+        for (final (entry, page) in const [
+          ('records-digest', 'digest'),
+          // カレンダーの月の名前。
+          ('day-month', 'days'),
+        ]) {
+          await openRecordNav(t);
+          await tapShown(t, at(entry));
+          expect(topTitle(t), hubPageTitle(page), reason: page);
+          expect(at('page-back'), findsOneWidget, reason: page);
           await _back(t);
+          expect(topTitle(t), '記録', reason: page);
+        }
+        // AIに頼む欄は、「記録」の中に開く。
+        for (final name in ['ask', 'research']) {
+          await openRecordNav(t);
+          await tapShown(t, at('records-$name'));
           expect(topTitle(t), '記録', reason: name);
+          expect(at('$name-question'), findsOneWidget, reason: name);
+          await tapShown(t, at('ask-close'));
+          expect(at('$name-question'), findsNothing, reason: name);
         }
         // 何も入れていない文脈かごは、並べない。
+        await openRecordNav(t);
+        expect(at('records-people'), findsOneWidget);
         expect(at('records-basket'), findsNothing);
       });
     }
@@ -109,27 +128,6 @@ void main() {
       expect(at('records-ask'), findsNothing);
       expect(at('records-research'), findsNothing);
       expect(at('records-digest'), findsOneWidget);
-    });
-
-    testWidgets('「記録を探す」を押すと、そのまま書き始められる', (t) async {
-      await _start(t, 'recent');
-      await tapShown(t, at('records-search'));
-      expect(topTitle(t), hubPageTitle('search'));
-      final focused = FocusManager.instance.primaryFocus?.context;
-      expect(
-        focused?.findAncestorWidgetOfExactType<TextField>(),
-        isNotNull,
-        reason: '検索欄に止まっている',
-      );
-      t.testTextInput.enterText('見積もり');
-      await t.pumpAndSettle();
-      expect(
-        find.descendant(
-          of: find.byType(TextField),
-          matching: find.text('見積もり'),
-        ),
-        findsOneWidget,
-      );
     });
 
     testWidgets('前の今ごろに書いたものを並べ、押すとその日を開く', (t) async {
@@ -160,8 +158,13 @@ void main() {
         findsOneWidget,
       );
       await tapShown(t, line);
-      expect(topTitle(t), hubPageTitle('days'));
-      expect(find.textContaining('冊子の紙を決めた日'), findsWidgets);
+      expect(topTitle(t), '記録');
+      expect(at('day-title'), findsOneWidget);
+      expect(foundCount(t), isNull);
+      expect(
+        t.widget<HubPick>(find.byType(HubPick)).label,
+        contains('冊子の紙を決めた日'),
+      );
     });
 
     testWidgets('書いたものがなければ、そう伝える', (t) async {
@@ -173,7 +176,8 @@ void main() {
             if (!key.startsWith('00_inbox/')) key: value,
         },
       );
-      expect(find.text('まだ何も書いていません。書いたものは、ここに並びます。'), findsOneWidget);
+      expect(at('records-empty'), findsOneWidget);
+      expect(find.byType(HubPick), findsNothing);
     });
   });
 

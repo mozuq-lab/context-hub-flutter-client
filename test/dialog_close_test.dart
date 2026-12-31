@@ -231,7 +231,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('memo-text')), findsNothing);
     expect(topTitle(tester), title);
-    expect(find.text('出典・日時'), findsOneWidget);
+    expect(recordPage, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

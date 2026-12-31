@@ -77,7 +77,7 @@ void main() {
     await t.ensureVisible(source);
     await t.tap(source);
     await t.pumpAndSettle();
-    expect(find.text('出典・日時'), findsOneWidget);
+    expect(recordPage, findsOneWidget);
     await t.pageBack();
     await t.pumpAndSettle();
     // 方針にすると起きることを、操作の前に示す。

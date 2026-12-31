@@ -280,25 +280,31 @@ void main() {
           chain = c.repository!.correctionChainOf(
             c.repository!.inputRecord(corrected.inputId)!.id,
           )!;
+      // 読み上げの名前。
+      String? spoken(Finder line) => t
+          .widget<HubTap>(
+            find.descendant(of: line, matching: find.byType(HubTap)),
+          )
+          .label;
       expect(chain.length, greaterThan(1));
       expect(
-        t.widget<HubTap>(source).label,
+        spoken(source),
         contains(clip(chain.last.body.trim().split('\n').first, 20)),
       );
       // 気づきの後に書き直したメモだと分かるよう、そう添える。
-      expect(t.widget<HubTap>(source).label, endsWith('・編集済み'));
+      expect(spoken(source), endsWith('・編集済み'));
       for (final item in items) {
         await turnTo(t, item.key);
         for (final other in item.sources.where((s) => !s.corrected)) {
           final memo = find.byKey(
             Key('insight-source-${item.key}-${other.inputId}'),
           );
-          expect(t.widget<HubTap>(memo).label, isNot(contains('編集済み')));
+          expect(spoken(memo), isNot(contains('編集済み')));
         }
       }
       await turnTo(t, stalled.key);
       await tapShown(t, source);
-      expect(find.text('出典・日時'), findsOneWidget);
+      expect(recordPage, findsOneWidget);
       await t.pageBack();
       await t.pumpAndSettle();
       // 戻ると、開いていた気づきのまま。

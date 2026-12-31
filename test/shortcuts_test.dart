@@ -63,9 +63,9 @@ void main() {
     // 並びは5つなので、その先の数字では何も起きない。
     await press(tester, LogicalKeyboardKey.digit6);
     expect(topTitle(tester), 'プロジェクト');
-    // 検索を開くと入力欄へ移り、文字はそのまま入る。
+    // 「記録」を開いて検索欄へ移り、文字はそのまま入る。
     await press(tester, LogicalKeyboardKey.keyF);
-    expect(topTitle(tester), '検索');
+    expect(topTitle(tester), '記録');
     final field = tester.widget<TextField>(
       find.byKey(const Key('search-query')),
     );
@@ -77,6 +77,15 @@ void main() {
     expect(topTitle(tester), '今日');
     await press(tester, LogicalKeyboardKey.digit4);
     expect(topTitle(tester), '記録');
+    // 「記録」にいるときは、書いた語を残したまま、検索欄へ移る。
+    final query = find.byKey(const Key('search-query'));
+    await tester.enterText(query, '同期');
+    FocusManager.instance.primaryFocus!.unfocus();
+    await tester.pumpAndSettle();
+    await press(tester, LogicalKeyboardKey.keyF);
+    final again = tester.widget<TextField>(query);
+    expect(again.focusNode!.hasFocus, isTrue);
+    expect(again.controller!.text, '同期');
     expect(tester.takeException(), isNull);
   });
 

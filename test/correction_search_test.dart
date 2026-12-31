@@ -12,6 +12,7 @@ import 'package:context_hub_client/ui/views.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'controller_test.dart' show UIAccess;
 import 'nav_helpers.dart';
+import 'package:context_hub_client/ui/look/pick.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 
@@ -312,10 +313,10 @@ void main() {
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
     await openPage(tester, 'search');
-    expect(find.text('語を入力するか、条件で絞り込んでください。'), findsOneWidget);
+    expect(foundCount(tester), isNull);
     await tester.tap(find.byKey(const Key('search-kind-memo')));
     await tester.pumpAndSettle();
-    expect(find.text('62件'), findsOneWidget);
+    expect(foundCount(tester), 62);
     final main = find
         .descendant(of: find.byType(HubView), matching: find.byType(Scrollable))
         .first;
@@ -324,7 +325,7 @@ void main() {
       500,
       scrollable: main,
     );
-    expect(find.text('さらに読み込む（残り12件）'), findsOneWidget);
+    expect(find.text('残りの12件'), findsOneWidget);
     // 行の高さによっては端に少しだけ見えた位置で止まるので、押す前に全体を見える位置へ動かす。
     await tester.ensureVisible(find.byKey(const Key('show-more')));
     await tester.pumpAndSettle();
@@ -338,23 +339,27 @@ void main() {
     );
     await tester.enterText(find.byKey(const Key('search-query')), '同期');
     await tester.pumpAndSettle();
-    expect(find.text('2件'), findsOneWidget);
-    expect(find.byKey(const Key('search-snippet')), findsNWidgets(2));
-    // プロジェクトで絞り込むと、AIが推測しただけの関連に印を付ける。
+    expect(foundCount(tester), 2);
+    expect(find.byType(HubPick), findsNWidgets(2));
+    // もう一度押すと、種類の絞り込みを外す。
     await tester.tap(find.byKey(const Key('search-kind-memo')));
     await tester.enterText(find.byKey(const Key('search-query')), '面白そう');
+    await tester.pumpAndSettle();
+    String label() => tester.widget<HubPick>(find.byType(HubPick).first).label;
+    expect(label(), isNot(contains('AIの推測で関連')));
+    // プロジェクトで絞り込むと、AIが推測しただけの関連に印を付ける。
+    await tapShown(tester, find.byKey(const Key('search-more')));
     await tester.tap(find.byKey(const Key('search-project')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('AI Context Hub').last);
     await tester.pumpAndSettle();
-    expect(find.text('AIの推測で関連'), findsWidgets);
+    expect(label(), contains('AIの推測で関連'));
 
-    await tester.tap(find.byKey(const Key('search-clear')));
+    await tester.tap(find.byKey(const Key('search-on-project')));
     await tester.enterText(find.byKey(const Key('search-query')), 'バックアップ');
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('search-result')).first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('write-correction')));
+    await tapShown(tester, find.byType(HubPick).first);
+    await tapShown(tester, find.byKey(const Key('write-correction')));
     await tester.pumpAndSettle();
     expect(
       tester

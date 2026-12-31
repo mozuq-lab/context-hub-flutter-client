@@ -100,7 +100,6 @@ extension HubRecordNav on HubViewState {
         );
     return FocusBlock(
       key: const ValueKey('part-calendar'),
-      whole: false,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -168,34 +167,32 @@ extension HubRecordNav on HubViewState {
           ),
           const SizedBox(height: 4),
           nextInset(
-            FocusBlock(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var week = 0; week < weeks; week++)
-                    Padding(
-                      padding: EdgeInsets.only(top: week == 0 ? 0 : gap),
-                      child: Row(
-                        children: [
-                          for (var i = 0; i < 7; i++) ...[
-                            if (i > 0) SizedBox(width: gap),
-                            Expanded(
-                              child: switch (week * 7 + i - blank + 1) {
-                                final d when d >= 1 && d <= days => _cell(
-                                  '$month-${'$d'.padLeft(2, '0')}',
-                                  counts,
-                                  most,
-                                  today,
-                                ),
-                                _ => const SizedBox.shrink(),
-                              },
-                            ),
-                          ],
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var week = 0; week < weeks; week++)
+                  Padding(
+                    padding: EdgeInsets.only(top: week == 0 ? 0 : gap),
+                    child: Row(
+                      children: [
+                        for (var i = 0; i < 7; i++) ...[
+                          if (i > 0) const SizedBox(width: gap),
+                          Expanded(
+                            child: switch (week * 7 + i - blank + 1) {
+                              final d when d >= 1 && d <= days => _cell(
+                                '$month-${'$d'.padLeft(2, '0')}',
+                                counts,
+                                most,
+                                today,
+                              ),
+                              _ => const SizedBox.shrink(),
+                            },
+                          ),
                         ],
-                      ),
+                      ],
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
           ),
         ],
@@ -214,10 +211,9 @@ extension HubRecordNav on HubViewState {
           3,
         ),
             // 文字を大きくしていれば、数字がはみ出さないよう、ますも高くする。
-            height =
-            (look.touch ? 46.0 : 38.0) *
-            (MediaQuery.textScalerOf(context).scale(look.body) / look.body)
-                .clamp(1.0, 1.8),
+            larger =
+            MediaQuery.textScalerOf(context).scale(look.body) / look.body,
+        height = (look.touch ? 46.0 : 38.0) * larger.clamp(1.0, 1.8),
         fill = now
             ? look.btn
             : count == 0

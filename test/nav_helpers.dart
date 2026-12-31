@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/ui/look/phrase_text.dart';
 import 'package:context_hub_client/ui/look/tap.dart';
 import 'package:context_hub_client/ui/look/buttons.dart';
+import 'package:context_hub_client/ui/look/pick.dart';
+import 'package:context_hub_client/ui/record_view.dart';
 
 /// いま開いている画面の題名（詳細を開いているときは、詳細の題名）。
 /// 主な画面には上の帯がないので、開いている画面の名前から引く。
@@ -57,8 +59,9 @@ Future<void> focusOn(WidgetTester tester, String key) async {
 
 /// 画面を、本人が開くときと同じ入口から開く。
 ///
-/// 主な画面は左の並び（狭い画面では下のタブ。「次の一手」は「今日」の切り替え）、検索やアイデアなどは「記録」に並ぶ入口、
-/// 「いつかやる」は「次の一手」のいちばん下、設定は見た目の面から開く。入口が今は出ていない画面（中身のない「調べてまとめる」など）は直接開く。
+/// 主な画面は左の並び（狭い画面では下のタブ。「次の一手」は「今日」の切り替え）、「この7日間」などは「記録」の右の欄
+/// （狭い画面では、右上の印から下に出る面）に並ぶ入口、アイデアは「記録」の札、「いつかやる」は「次の一手」のいちばん下、設定は見た目の面から開く。
+/// 入口が今は出ていない画面（中身のない「調べてまとめる」など）は直接開く。
 ///
 /// 画面が替わった直後は、続けて押した1回が別のものに当たらないよう、丸などを受けない。その間を過ぎるまで待つ。
 Future<void> openPage(WidgetTester tester, String page) async {
@@ -82,12 +85,27 @@ Future<void> _openPage(WidgetTester tester, String page) async {
     return tapShown(tester, key('nav-settings'));
   }
   if (page == 'intake') return openIntake(tester);
-  final (from, entry) = page == 'someday'
-      ? ('next', 'next-someday')
-      : ('recent', 'records-$page');
+  final (from, entry) = switch (page) {
+    'someday' => ('next', 'next-someday'),
+    'ideas' => ('recent', 'search-kind-idea'),
+    _ => ('recent', 'records-$page'),
+  };
   await openPage(tester, from);
+  if (from == 'recent' && page != 'ideas') await openRecordNav(tester);
   if (key(entry).evaluate().isEmpty) return openDirect(tester, page);
   await tapShown(tester, key(entry));
+}
+
+/// 「記録」の、日付・ふりかえり・人の入口を出す。広い画面では、何も選んでいない間は右の欄に出ている。
+Future<void> openRecordNav(WidgetTester tester) async {
+  final open = find.byKey(const Key('records-nav')),
+      close = find.byKey(const Key('pane-close'));
+  if (open.evaluate().isNotEmpty) {
+    await showInNext(tester, open, up: true);
+    await tapShown(tester, open);
+  } else if (close.evaluate().isNotEmpty) {
+    await tapShown(tester, close);
+  }
 }
 
 /// 画面を、入口を通らずに開く（画面の中の動きだけを確かめるとき）。
@@ -118,7 +136,32 @@ Future<void> openIntake(WidgetTester tester) async {
   await tapShown(tester, find.byKey(const Key('sync-intake')));
 }
 
-/// 「次の一手」のまん中の一覧で、[target]が見えるところまで送る（一覧は、見える分だけを組み立てる）。
+/// 1画面に開いた記録（記録の詳細）。
+final recordPage = find.byType(RecordView);
+
+/// 「記録」で当てはまった件数（見出しの隣の数）。見出しが出ていなければnull。
+int? foundCount(WidgetTester tester) {
+  final head = find.byKey(const Key('search-count'));
+  return head.evaluate().isEmpty ? null : tester.widget<HubSection>(head).count;
+}
+
+/// 「記録」の一覧の1件（文に[text]を含む、先頭のもの）を押して、右の欄（狭い画面では下から出る面）に中身を出す。
+/// [widen]なら、そこから1画面に広げる。
+Future<void> openRecordRow(
+  WidgetTester tester,
+  String text, {
+  bool widen = false,
+}) async {
+  final row = find.byWidgetPredicate(
+    (w) => w is HubPick && w.label.contains(text),
+  );
+  await showInNext(tester, row);
+  await tester.tap(row.first);
+  await tester.pumpAndSettle();
+  if (widen) await tapShown(tester, find.byKey(const Key('record-widen')));
+}
+
+/// まん中の一覧で、[target]が見えるところまで送る（一覧は、見える分だけを組み立てる）。
 /// [up]なら、上へ戻る向きに送る。
 Future<void> showInNext(
   WidgetTester tester,

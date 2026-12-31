@@ -10,6 +10,8 @@ import 'package:context_hub_client/ui/page_titles.dart';
 import 'confirm_vault.dart';
 import 'layout_sweep.dart';
 
+import 'package:context_hub_client/ui/hub/session.dart' show hubPlaceOf;
+
 /// 見本の項目の「…」から画面が開く操作（`ItemOp`のID）。見本にない印の操作（カレンダーに足すなど）は含まない。
 const _dialogOps = {
   'steps', 'blocks', 'schedule', 'someday', 'wait', 'agenda', 'promise', //
@@ -50,10 +52,14 @@ void main() {
             m[1]!,
     };
     expect(used, containsAll(['home', 'next', 'weekly', 'settings']));
-    expect(used.difference(hubPageTitles.keys.toSet()), isEmpty);
+    // 主な画面の中のところに付けた別名（「検索」など）は、その画面の名前で見る。
+    Set<String> pages(Iterable<String> names) => {
+      for (final name in names) hubPlaceOf(name).$1,
+    };
+    expect(pages(used).difference(hubPageTitles.keys.toSet()), isEmpty);
     // 使い方の文書が開く画面（入力の画面を除く）も、一覧にある。
     expect(
-      {for (final p in guidePages.values) p.target}
+      pages(guidePages.values.map((p) => p.target))
           .difference({...hubPageTitles.keys, 'capture', 'action', 'guided'}),
       isEmpty,
     );

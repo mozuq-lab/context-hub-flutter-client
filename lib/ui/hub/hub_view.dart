@@ -617,7 +617,9 @@ class HubViewState extends State<HubView> {
     // 主な画面を開き直したときは、前に探していた条件を残さず、全部から見せる（「戻る」では、探していたところへ戻る）。
     find = at.find ?? const RecordQuery();
     if (queryController.text != find.words) queryController.text = find.words;
-    findingField = findingBelow = false;
+    // 検索欄に止まったまま「記録」を開き直したときは、止まっていることを知らせ直してもらえない。
+    findingField = page == 'recent' && (widget.searchFocus?.hasFocus ?? false);
+    findingBelow = false;
     beforeDay = null;
     asking = at.asking;
     // 新しく開いた「記録」では、カレンダーも今月（選んだ日があれば、その月）から見せる。

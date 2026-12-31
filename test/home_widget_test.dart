@@ -408,7 +408,7 @@ void main() {
     final next = c.repository!.projects['context-hub']!.nowItems.first;
     await openNextRow(tester, next.key.substring(0, 12));
     await tapShown(tester, find.byKey(const Key('source-record')).first);
-    expect(find.text('出典・日時'), findsOneWidget);
+    expect(recordPage, findsOneWidget);
     expect(find.byKey(const Key('memo-text')), findsNothing);
     access.action = 'capture';
     access.onAction!();
@@ -421,7 +421,7 @@ void main() {
     access.onAction!();
     await tester.pumpAndSettle();
     expect(topTitle(tester), '次の一手');
-    expect(find.text('出典・日時'), findsNothing);
+    expect(recordPage, findsNothing);
     // 確認の画面（ここではアプリの情報）を開いている間は割り込まない。
     await openPage(tester, 'settings');
     await tester.scrollUntilVisible(
