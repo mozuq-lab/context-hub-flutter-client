@@ -210,12 +210,11 @@ extension HubNextPane on HubViewState {
     required Widget Function() idle,
   }) {
     final detail =
-            paneDetail(close: nextCloseFocus) ??
-            (row == null ? null : rowDetail(row, today, close: nextCloseFocus)),
-        id = detail?.id,
-            // 行を並べることがある。行は左右へ少しはみ出させるので、その分だけ余白を減らす。
-            side =
-            (roomy ? 24.0 : 20.0) - HubRow.overhang(HubLook.of(context));
+        paneDetail(close: nextCloseFocus) ??
+        (row == null ? null : rowDetail(row, today, close: nextCloseFocus));
+    final id = detail?.id;
+    // 行を並べることがある。行は左右へ少しはみ出させるので、その分だけ余白を減らす。
+    final side = (roomy ? 24.0 : 20.0) - HubRow.overhang(HubLook.of(context));
     // 出していた行が一覧から消えると、同じところに候補の丸などが並ぶ。「完了」などを狙った1回で、別のものを押さないようにする。
     if (id == null && nextPaneFilled) holdNext();
     nextPaneFilled = id != null;

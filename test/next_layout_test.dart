@@ -458,6 +458,8 @@ void main() {
               ? find.descendant(of: bar.last, matching: find.text(title))
               : switch (tester.widget<HubView>(find.byType(HubView)).page) {
                   'home' || 'next' => find.byKey(const Key('day-date')),
+                  // 題は、いま開いている月か年。
+                  'days' => find.byKey(const Key('period-title')),
                   _ => find.byWidgetPredicate(
                     (w) => w is PhraseText && w.data == title,
                   ),

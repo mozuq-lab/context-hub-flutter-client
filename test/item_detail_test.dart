@@ -3,8 +3,11 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/app/controller.dart';
+import 'package:context_hub_client/core/models.dart' show hubToday;
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/hub/next_row.dart' show nextDate;
+import 'package:context_hub_client/ui/look/phrase_text.dart';
 
 import 'blocks_day_close_withdraw_test.dart' show withAfter, nextKey, openKey;
 import 'fixtures.dart';
@@ -446,7 +449,7 @@ void main() {
     expect(repo.dependentsOf(projectId, next), isEmpty);
   });
 
-  testWidgets('行の「詳しく見る」から詳細を開き、印・経緯・待っている項目を示し、印の横から変えられる', (tester) async {
+  testWidgets('行を押すと、印・先に済ませること・これまでの動きを1つの欄に出し、完了にすると操作を出さない', (tester) async {
     tester.view.physicalSize = const Size(1280, 3200);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -473,62 +476,58 @@ void main() {
     await tester.pumpAndSettle();
 
     final tag = nextKey.substring(0, 12), openTag = openKey.substring(0, 12);
+    Finder inside(String key, String text) => find.descendant(
+      of: find.byKey(Key(key)),
+      matching: find.textContaining(text),
+    );
     await openNextRow(tester, tag);
-    await tapShown(tester, find.byKey(Key('item-detail-$tag')));
-    expect(find.text('項目の詳細'), findsOneWidget);
-    final detail = find.byKey(Key('item-detail-$tag'));
-    expect(detail, findsOneWidget);
-    // 印（取りかかり中のひとこと、先に済ませること）と経緯。
+    expect(inside('progress-label-$tag', 'A社分まで済'), findsOneWidget);
+    expect(inside('after-note-$tag', 'Discord実機接続は承認後に確認する。'), findsOneWidget);
+    // これまでの動きは畳んである。日付は、画面のほかの所と同じ短い書き方にする。
+    expect(find.text('手順に分けた（3個）'), findsNothing);
+    await openHistory(tester);
+    final words = [
+      for (final e in tester.widgetList<PhraseText>(
+        find.descendant(
+          of: find.byKey(const Key('next-pane')),
+          matching: find.byType(PhraseText),
+        ),
+      ))
+        e.data,
+    ];
+    String day(String date) => nextDate(date, hubToday(), weekday: false);
     expect(
-      find.descendant(
-        of: detail,
-        matching: find.textContaining('どこまで: A社分まで済'),
-      ),
-      findsOneWidget,
+      words,
+      containsAllInOrder([
+        '期日・見直す日を付けた（期日 ${day('2026-12-05')}）',
+        '期日・見直す日を変えた（期日 ${day('2026-12-08')}・繰り返し 毎週・見直す日 ${day('2026-12-01')}）',
+        '手順に分けた（3個）',
+        'どこまで進んだかを書いた：「A社分まで済」',
+      ]),
     );
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('detail-mark-blocks')),
-        matching: find.textContaining('Discord実機接続は承認後に確認する。'),
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('手順に分けた（3個）'), findsOneWidget);
-    expect(find.text('どこまで進んだかを書いた：「A社分まで済」'), findsOneWidget);
-    // 詳細の中には、詳細を開くボタンを重ねない。行と同じ操作は並べる。
-    expect(find.byKey(Key('item-detail-$tag')), findsOneWidget);
-    expect(find.byKey(Key('item-more-$tag')), findsOneWidget);
 
-    // 印の横の「変える」は、行の「…」と同じダイアログを開く。
-    await tester.tap(find.byKey(Key('detail-schedule-$tag')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('schedule-save')), findsOneWidget);
-    await tester.tap(find.text('やめる').last);
-    await tester.pumpAndSettle();
-
-    // 詳細から完了を報告すると、反映を待つ間は印を変える操作を出さない（本体が断るため）。
-    await tester.tap(find.byKey(Key('resolve-$tag')));
-    await tester.pumpAndSettle();
+    // 完了にすると、反映を待つ間は操作を出さない（本体が断るため）。
+    await tapShown(tester, find.byKey(const Key('pane-done')));
     access.current = fixture({
       ...files,
       for (final e in access.requests.entries) 'Input/${e.key}.md': e.value,
     });
     await c.reload();
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('detail-pending')), findsOneWidget);
-    expect(find.byKey(Key('detail-schedule-$tag')), findsNothing);
-    expect(find.byKey(Key('resolve-$tag')), findsNothing);
+    await settleRows(tester);
+    await openNextRow(tester, tag);
+    for (final key in ['pane-done', 'pane-due', 'item-more-$tag']) {
+      expect(find.byKey(Key(key)), findsNothing, reason: key);
+    }
     access.current = fixture(files);
     access.requests.clear();
     await c.reload();
-    await tester.pumpAndSettle();
-
-    // 戻って、先の項目の詳細では「この項目が済むと動ける項目」に待っている項目が出る。
-    await tester.pageBack();
     await settleRows(tester);
-    await openNextRow(tester, openTag);
-    await tapShown(tester, find.byKey(Key('item-detail-$openTag')));
-    expect(find.byKey(const Key('detail-dependents')), findsOneWidget);
-    expect(find.textContaining('サンプルの検索を確認する。'), findsWidgets);
+
+    // 先に済ませることから、その項目へ移れる。そちらには、待っている項目が並ぶ。
+    await openNextRow(tester, tag);
+    await tapShown(tester, inside('after-note-$tag', 'Discord実機接続は承認後に確認する。'));
+    expect(inside('detail-dependents', 'サンプルの検索を確認する。'), findsOneWidget);
+    expect(find.byKey(Key('after-note-$openTag')), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }
