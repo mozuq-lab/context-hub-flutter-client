@@ -1195,20 +1195,11 @@ extension HubConfirmGroups on HubViewState {
         about = clip(e.shown, 60),
         project = e.kind == 'project' ? repo.projects[e.id] : null,
         item = e.kind == 'item' ? currentItem(e.scope!, e.id) : null,
-        age = e.days(today),
-        note = e.kind == 'project' ? repo.statusNoteFor(e.id) : null;
-    // 操作に使う今の状態が読めない行には、操作を出さない。
-    final can =
-        repo.intakeFeatures.someday &&
-        switch (e.kind) {
-          'item' => item != null && item.someday,
-          'project' =>
-            project != null &&
-                !project.merged &&
-                project.lifecycle == 'paused' &&
-                project.definitionHash != null,
-          _ => repo.ideaRecord(e.id) != null,
-        };
+        note = e.kind == 'project' ? repo.statusNoteFor(e.id) : null,
+        // 操作に使う今の状態が読めない行には、操作を出さない。
+        can = somedayOpen(
+          e,
+        );
     return decideEntry(
       id,
       first: first,
@@ -1224,7 +1215,7 @@ extension HubConfirmGroups on HubViewState {
           _ => 'アイデア',
         },
         if (e.section == 'open') 'まだ決めていないこと',
-        if (age != null) e.reviewed == e.since ? '置いてから$age日' : '見直してから$age日',
+        if (e.reviewed != null) somedayWhen(e, today).text,
       ].where((s) => s.isNotEmpty).join('・'),
       more: [
         if (note != null)
@@ -1282,7 +1273,7 @@ extension HubConfirmGroups on HubViewState {
           tag: tag,
           can: can,
         ),
-        if (!(e.kind == 'item' && e.scope == unassignedScope))
+        if (canOpenSomeday(e))
           _go('someday-open', '開く', tag, () => openSomeday(e)),
       ],
     );

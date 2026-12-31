@@ -388,14 +388,13 @@ void main() {
       item.key,
     );
     await openPage(tester, 'someday');
-    expect(find.textContaining('30日以上見直していないもの: 1件'), findsOneWidget);
+    expect(find.byKey(const Key('someday-stale')), findsOneWidget);
     final tag = digest(c.repository!.somedayEntries.single.ref).substring(0, 12);
     expect(find.byKey(Key('someday-$tag')), findsOneWidget);
-    expect(find.textContaining('移した日 2026-09-01'), findsOneWidget);
 
     // このまま置く: 見直した日だけを今日にする。
-    await tester.tap(find.byKey(Key('someday-keep-$tag')));
-    await tester.pumpAndSettle();
+    await openRow(tester, find.byKey(Key('someday-$tag')));
+    await tapShown(tester, find.byKey(const Key('pane-someday-keep')));
     final keep = parseMarkdown(access.requests.values.last).meta;
     expect(keep['operation'], 'item-someday');
     expect(keep['someday'], {'since': '2026-09-01', 'reviewed': hubToday()});
@@ -404,8 +403,7 @@ void main() {
     access.current = fixture(withSomeday(files, 0, reviewed: '2026-10-01'));
     await c.reload();
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(Key('someday-start-$tag')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('pane-someday-start')));
     final back = parseMarkdown(access.requests.values.last).meta;
     expect((back['operation'], back['someday']), ('item-someday', null));
   });
@@ -629,23 +627,27 @@ void main() {
     expect(entry.scope, unassignedScope);
     // 自分で足した行の頭に本体が付ける「本人が追加: 」は、画面には出さない。
     expect(entry.label, actionLabel);
-    expect(find.text('物置の棚を作る'), findsOneWidget);
+    await openRow(tester, find.byKey(Key('someday-$tag')));
+    expect(find.text('物置の棚を作る'), findsWidgets);
     expect(find.textContaining(actionLabel), findsNothing);
     // 今日移したので「このまま置く」は押せない。「いまやる」「もうやらない」は出る。
-    expect(tester.widget<TextButton>(find.byKey(Key('someday-keep-$tag'))).onPressed, isNull);
+    expect(
+      tester
+          .widget<OutlinedButton>(find.byKey(const Key('pane-someday-keep')))
+          .onPressed,
+      isNull,
+    );
     // 題が「もうやらない」の確かめでは、閉じるほうを「戻る」にして紛れないようにする。
     await c.setConfirmComplete(true);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(Key('someday-drop-$tag')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('pane-someday-drop')));
     expect(find.byKey(const Key('confirm-action')), findsOneWidget);
     await tester.tap(find.text('戻る'));
     await tester.pumpAndSettle();
     expect(access.requests, isEmpty);
     await c.setConfirmComplete(false);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(Key('someday-start-$tag')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('pane-someday-start')));
     final back = parseMarkdown(access.requests.values.single).meta;
     expect((back['operation'], back['project_id'], back['item_key'], back['someday']), ('item-someday', unassignedScope, entry.id, null));
   });

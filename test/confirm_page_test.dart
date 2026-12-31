@@ -1172,16 +1172,16 @@ void main() {
       final asked = labels('confirm-entry-$zine');
 
       await openPage(t, 'someday');
-      final row = at('someday-$zine');
+      await openRow(t, at('someday-$zine'));
       for (final name in ['また始める', 'まだ休む', '終わりにする']) {
         expect(asked, contains(name));
         expect(
-          find.descendant(of: row, matching: find.text(name)),
+          find.descendant(of: at('someday-actions'), matching: find.text(name)),
           findsOneWidget,
           reason: name,
         );
       }
-      await tapShown(t, at('someday-drop-$zine'));
+      await tapShown(t, at('pane-someday-drop'));
       await settleRows(t);
       expect(find.text('「小冊子」を終わりにする'), findsOneWidget);
       await t.enterText(at('project-status-note-field'), '3号まで出せた');

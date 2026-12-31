@@ -12,7 +12,6 @@ import '../look/icons.dart';
 import '../look/look.dart';
 import '../look/phrase_text.dart';
 import '../look/row.dart';
-import '../look/selectable_phrase.dart';
 import '../look/tap.dart';
 import '../look/text_width.dart';
 import 'columns.dart';
@@ -452,10 +451,8 @@ extension HubProjectPage on HubViewState {
   ) {
     final look = HubLook.of(context),
         paused = project.lifecycle == 'paused',
-        closing = repo.statusNoteFor(project.id),
         entry = repo.pausedEntryOf(project.id),
         on = entry?.resumeOn,
-        at = DateTime.tryParse(closing?.changedAt ?? ''),
         waiting = repo.somedayReviewRequestIdFor('project', project.id) != null,
             // 日を決められるのは、対応した本体で休んでいるときだけ。
             dated =
@@ -464,25 +461,8 @@ extension HubProjectPage on HubViewState {
       key: const Key('project-resting'),
       children: [
         PhraseText(paused ? '休んでいます。' : '終わったプロジェクトです。', style: look.bodyStyle),
-        // 休みや終わりにしたときに、自分で残したひとこと（また始めるときの手がかりなど）。
-        if (closing != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Column(
-              key: const Key('project-status-note'),
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SelectablePhrase(closing.note, style: look.ownStyle(look.row)),
-                Text(
-                  [
-                    statusNoteLabels[closing.status]!,
-                    if (at != null) nextWritten(hubToday(at), today),
-                  ].join('・'),
-                  style: look.noteStyle,
-                ),
-              ],
-            ),
-          ),
+        if (closingNote(project, today) case final said?)
+          Padding(padding: const EdgeInsets.only(top: 4), child: said),
         if (dated)
           Padding(
             padding: const EdgeInsets.only(top: 6),

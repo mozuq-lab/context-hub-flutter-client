@@ -43,6 +43,7 @@ import 'project_about.dart';
 import 'project_current.dart';
 import 'question_section.dart';
 import 'record_pane.dart';
+import 'someday_page.dart';
 import 'today_page.dart';
 import 'today_pick_page.dart';
 import 'unassigned_section.dart';
@@ -79,6 +80,7 @@ extension HubNextPane on HubViewState {
     final project = openProject, id = nextPicked;
     if (id == null) return null;
     if (recordPaneName(id)) return recordDetail(id, close: close);
+    if (id.startsWith('someday:')) return somedayDetail(id, close: close);
     if (project == null) return null;
     return id == aboutId(project)
         ? aboutProject(project, close: close)
@@ -519,6 +521,10 @@ extension HubNextPane on HubViewState {
       nextInset(head),
       if (_waiting(row) case final waiting?) nextInset(waiting),
       if (row.candidate) nextInset(_candidateActions(row)),
+      if (item != null && item.someday && !nextLeaving(row))
+        if (somedayEntryOf(row.scope, item) case final entry
+            when !repo.somedayAsked(entry))
+          nextInset(somedayActions(entry)),
       if (row.reading && project != null)
         if (readingActions(project, row) case final actions?)
           nextInset(actions),
@@ -811,6 +817,9 @@ extension HubNextPane on HubViewState {
     if (now == null || now.closed) return null;
     final picked = c.today.picked(item.key),
         full = !picked && c.todayFull,
+            // 「いつかやる」に置いている間は選べない（先に「いまやる」で戻す）。選んだままなら、外せる。
+            away =
+            !picked && item.someday,
         tick = nextTick(row),
         dated = now.actions.any((a) => a.op == ItemOp.schedule),
         others = now.actions.any((a) => a.op != ItemOp.schedule);
@@ -838,11 +847,13 @@ extension HubNextPane on HubViewState {
         label: '今日の3つ',
         semanticLabel: picked
             ? '今日の3つから外す'
+            : away
+            ? '今日の3つには、「いまやる」で戻してから入れられます'
             : full
             ? '今日の3つは、もう埋まっています'
             : '今日やる（今日の3つに入れる）',
         selected: picked,
-        onPressed: !free
+        onPressed: !free || away
             ? null
             : () => full ? todayFull() : setToday(row.scope, item.key, !picked),
       ),

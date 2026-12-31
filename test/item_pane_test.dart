@@ -289,8 +289,11 @@ void main() {
       findsOne,
     );
     expect(find.text('最後に見直したのは今日'), findsOne);
+    // 戻す操作は題の下に出るので、「ほか」には並べない。
+    expect(at('pane-someday-start'), findsOne);
     await openItemMore(t, tags[0]);
     expect(at('pane-more-choices'), findsOne);
+    expect(at('someday-${tags[0]}'), findsNothing);
   });
 
   testWidgets('狭い画面でも同じ中身を下から出す面に出し、Escで閉じる', (t) async {

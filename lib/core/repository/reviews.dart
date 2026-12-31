@@ -306,6 +306,18 @@ extension HubRepositoryReviews on HubRepository {
   String? somedayReviewRequestIdFor(String target, String id) =>
       _outstandingSomedayReviews['$target:$id'];
 
+  /// 「いつかやる」の一覧の[e]について、見直す依頼か、片付ける・休む・始める依頼を送って、反映を待っているか。
+  bool somedayAsked(SomedayEntry e) => switch (e.kind) {
+    'item' =>
+      somedayRequestIdFor(e.id) != null ||
+          itemRequestIdFor(e.id) != null ||
+          waitRequestIdFor(e.id) != null,
+    'project' =>
+      somedayReviewRequestIdFor('project', e.id) != null ||
+          projectStatusRequestIdFor(e.id) != null,
+    _ => somedayReviewRequestIdFor('idea', e.id) != null,
+  };
+
   /// 「いつかやる」に置いているアイデアか（本体の一覧に載っている）。
   bool somedayIdea(String ideaId) =>
       somedayEntries.any((e) => e.kind == 'idea' && e.id == ideaId);

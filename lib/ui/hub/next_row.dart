@@ -17,6 +17,7 @@ import 'next_candidates.dart';
 import 'next_pane.dart';
 import 'progress_section.dart';
 import 'promise_delegation_section.dart';
+import 'someday_page.dart';
 import 'today_page.dart';
 import 'unassigned_section.dart';
 
@@ -135,6 +136,7 @@ extension HubNextRow on HubViewState {
     final item = row.item;
     if (nextLeaving(row) || nextRoundSent(row)) return RingState.sent;
     if (item != null) {
+      if (item.someday) return RingState.resting;
       if (item.delegated || item.waiting || blockedItem(repo, item)) {
         return RingState.waiting;
       }
@@ -258,6 +260,13 @@ extension HubNextRow on HubViewState {
     }) => (text: text, late: late, wide: wide, due: due);
     final item = row.item;
     if (nextLeaving(row) || nextRoundSent(row)) return say(nextSentLabel(row));
+    if (item != null && item.someday) {
+      final (:text, :late) = somedayWhen(
+        somedayEntryOf(row.scope, item),
+        today,
+      );
+      return say(text, late: late, wide: true);
+    }
     if (item != null && item.delegated) {
       return say(
         '${item.delegationTo ?? 'AI'}・${nextSince(item.delegationSince!, today)}',
@@ -422,6 +431,7 @@ extension HubNextRow on HubViewState {
         '今回の分を送りました',
       if (fresh) '前に見てから増えた行',
       if (!leaving) ...[
+        if (item?.someday ?? false) 'いつかやる',
         if (item?.progressing ?? false) '取りかかり中',
         if (item?.waiting ?? false) '返事待ち',
         if (item?.delegated ?? false) 'AIに任せた',

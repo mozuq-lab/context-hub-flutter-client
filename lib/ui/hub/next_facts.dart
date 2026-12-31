@@ -63,7 +63,8 @@ extension HubHubFacts on HubViewState {
           'いつかやる',
           '${nextOn(item.somedaySince!, today)}移した',
           note: switch (item.somedayReviewed) {
-            final day? => '最後に見直したのは${nextWritten(day, today)}',
+            final day? when day != item.somedaySince =>
+              '最後に見直したのは${nextWritten(day, today)}',
             _ => null,
           },
           name: 'someday',

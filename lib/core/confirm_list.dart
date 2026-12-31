@@ -307,19 +307,8 @@ class ConfirmGroups {
 
   late final List<SomedayEntry> someday = [
     for (final e in repo.staleSomedayEntries(today))
-      if (!_asked(e)) e,
+      if (!repo.somedayAsked(e)) e,
   ];
-
-  /// 「いつかやる」の行の見直しを、この端末から依頼済みか。
-  bool _asked(SomedayEntry e) => switch (e.kind) {
-    'item' =>
-      repo.somedayRequestIdFor(e.id) != null ||
-          repo.itemRequestIdFor(e.id) != null,
-    'project' =>
-      repo.somedayReviewRequestIdFor('project', e.id) != null ||
-          repo.projectStatusRequestIdFor(e.id) != null,
-    _ => repo.somedayReviewRequestIdFor('idea', e.id) != null,
-  };
 
   int count(ConfirmGroup group) => switch (group) {
     ConfirmGroup.done => done.length,

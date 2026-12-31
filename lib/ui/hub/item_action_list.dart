@@ -97,12 +97,9 @@ extension HubItemActionList on HubViewState {
         ),
       if (can.unwait)
         action(ItemOp.unwait, '返事待ちを外す', () => unwaitItem(scope, item)),
-      if (can.someday)
-        action(
-          ItemOp.someday,
-          item.someday ? '「いつかやる」から戻す' : '「いつかやる」へ移す',
-          () => somedayItem(scope, item),
-        ),
+      // 移した後は、戻す・このまま置く・もうやらないを、題のすぐ下に出す（[HubSomeday.somedayActions]）。
+      if (can.someday && !item.someday)
+        action(ItemOp.someday, '「いつかやる」へ移す', () => somedayItem(scope, item)),
       if (can.rounds)
         action(
           ItemOp.roundSkip,

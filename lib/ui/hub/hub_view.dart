@@ -714,6 +714,7 @@ class HubViewState extends State<HubView> {
         'digest',
         'days',
         'basket',
+        'someday',
       }.contains(widget.page) ||
       widget.page.startsWith('project:') ||
       widget.page.startsWith('person:');
@@ -885,6 +886,7 @@ class HubViewState extends State<HubView> {
     if (page == 'digest') return weekScreen(children);
     if (page == 'days') return periodScreen(children);
     if (page == 'basket') return basketScreen(children);
+    if (page == 'someday') return somedayScreen(children);
     if (page == 'projects') return projectsScreen(children);
     if (openProject case final project?) {
       return projectScreen(project, children);
@@ -914,8 +916,6 @@ class HubViewState extends State<HubView> {
               )
             : const Text('このVaultにプロジェクトがありません。', key: Key('project-missing')),
       ]);
-    } else if (page == 'someday') {
-      children.addAll(somedayView());
     } else {
       children.addAll(intakeView());
     }
