@@ -366,6 +366,31 @@ final _organizeRetryKind = _IntakeKind(
   words: _noWords,
 );
 
+/// メモ1件を、AIに読ませなくてよいことにする・やめる依頼。この端末からは送らない（コマンドなど、ほかから届いたものを読む）。
+final _organizeSkipKind = _IntakeKind(
+  const ['organize-skip'],
+  check: (repo, m, doc) => _require(
+    _confirmedEmpty(m, doc) &&
+        const {'skip', 'unskip'}.contains(m['action']) &&
+        m['input_id'] is String &&
+        inputIdPattern.hasMatch(m['input_id']),
+  ),
+  title: (repo, read) {
+    final memo = repo._inputs[read.m['input_id']]?.title ?? read.m['input_id'];
+    return read.m['action'] == 'skip'
+        ? 'AIに読ませなくてよいことにする: $memo'
+        : 'AIに読ませなくてよいことにしたのをやめる: $memo';
+  },
+  resultInput: false,
+  accept: (repo, read, r, ack, input) {
+    _require(
+      r['inputId'] == read.m['input_id'] && r['action'] == read.m['action'],
+    );
+    read.recordId = _ackRecordId(r, 'skipId', 'OSK');
+  },
+  words: _noWords,
+);
+
 /// 記録の「また読む日」を付ける・外す依頼。
 final _recordRevisitKind = _IntakeKind(
   const ['record-revisit'],
