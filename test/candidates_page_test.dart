@@ -18,14 +18,14 @@ import 'confirm_vault.dart';
 import 'layout_sweep.dart';
 import 'nav_helpers.dart';
 import 'next_access.dart' show noticeText, passTime;
-import 'policy_test.dart' show scopedFiles;
+import 'policy_test.dart' show scopedFiles, scopedPolicyId;
 import 'policy_views_test.dart' show folded;
 import 'proposal_requests_test.dart' show request, withIndex;
 import 'review_test.dart' show reviewFiles;
 import 'unassigned_proposals_test.dart' show inboxFiles, leadOf;
 
 /// 「候補の一覧」と、候補1件の詳細。
-const _policy = 'CAN-01MATSH3KAYY2YJHMTFKRT5GKC';
+final _policy = scopedPolicyId;
 
 /// 外した候補を、[count]件増やした見本。
 Map<String, String> _manyDropped(int count) =>

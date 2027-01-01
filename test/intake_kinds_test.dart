@@ -310,8 +310,13 @@ void main() {
   });
 
   test('本人の文が入る依頼は、断られても全部を読め、取り消す前に確かめる', () {
-    // 新しい依頼を足したら、どちらかに並べる。
-    expect({..._written.keys, ..._chosen}, intakeOperationNames.toSet());
+    // 比較画面の本人の文は専用の受付で照合する（work_sync_test.dart）。
+    expect({
+      ..._written.keys,
+      ..._chosen,
+      'work-change',
+    }, intakeOperationNames.toSet());
+    expect(_chosen, isNot(contains('work-change')));
     expect(_chosen.intersection(_written.keys.toSet()), isEmpty);
     // 依頼の種類 → 本人の文が違っていたもの。
     final wrong = <String, Object?>{};

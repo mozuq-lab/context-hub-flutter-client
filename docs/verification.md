@@ -2,6 +2,12 @@
 
 2026-11-01。架空サンプル・一時Vault・専用エミュレーターを使用した確認結果です。実Vault・実モデル・Gateway・同期サービスへの接続や設定反映は含みません。
 
+## 一時Vaultの比較と日付表示
+
+- 本体の `work-screen.json` と `work-public.json` を照合。世代・参照先・内容の不一致、順序逆転、対象の版、受領待ち、重複と競合を `test/work_screen_test.dart`・`test/work_change_test.dart`・`test/work_sync_test.dart` で確認します。
+- `test/action_add_test.dart` では日本時間の年越しと午前4時の前後で時計を固定し、「明日」の表示と送信する期日を照合します。
+- Mac・Android実機での同期、読み上げ、実アプリでの動作は未確認です。
+
 ## 今日やることの件数と並べ替え（2027-01-01）
 
 - `test/today_page_test.dart`・`test/next_safety_test.dart`で、「今日」と「次の一手」から4件以上選べること、選んだ項目を上下に動かして外せることを確認した。`test/today_test.dart`・`test/today_sync_test.dart`では、前の日の残りを件数で切らないこと、選んだ順を別の端末でも使えること、「明日も」を翌日だけ引き継ぐことを確認した。

@@ -2,6 +2,14 @@ part of '../../repository.dart';
 
 // そのほかの依頼: 作業記録の下書きの見送り、現状をAIの版に戻す、AIに聞く、端末どうしの好み、人の登録。
 
+/// 受領・拒否と本人の入力は、比較画面の readWorkRequest で照合する。
+final _workChangeKind = _IntakeKind(
+  const ['work-change'],
+  comparison: true,
+  resultInput: false,
+  title: (repo, read) => '比較用の本人項目の操作',
+);
+
 /// 作業記録の下書きを見送る依頼。
 final _gitDraftDismissKind = _IntakeKind(
   const ['git-draft-dismiss'],

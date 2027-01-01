@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../core/happened.dart';
+import '../core/work_sync.dart';
 import '../core/milestones.dart';
 import '../core/revisits.dart';
 import '../core/excerpts.dart';
@@ -24,6 +25,7 @@ import 'vault_access.dart';
 
 part 'capture/capture.dart';
 part 'capture/day_week.dart';
+part 'capture/work.dart';
 part 'capture/item_marks.dart';
 part 'capture/item_requests.dart';
 part 'capture/other_requests.dart';
@@ -195,6 +197,9 @@ class CaptureService {
     'recent.json',
     'item-ops.json',
     'errors.json',
+    'work-cache.json',
+    'work-drafts.json',
+    'work-picks.json',
   };
   Future<List<String>> _journalNames() async => [
     for (final name in await access.listJournals())
@@ -313,6 +318,8 @@ class CaptureService {
     Future<Map<String, dynamic>> Function(String requestId)? stage,
     String? replaces,
     bool automatic = false,
+    String? workAction,
+    String? localDay,
     bool leave = false,
   }) async {
     await _checkJournals();
@@ -368,6 +375,8 @@ class CaptureService {
       'rootHash': digest(location.identity),
       'fingerprint': fingerprint,
       'rawHash': digest(raw),
+      'workAction': ?workAction,
+      'localDay': ?localDay,
       'occurredAt': occurredAt,
       // 書き直しなら、前の依頼を取り下げるまで残す（途中で止まっても続きを行えるように）。
       for (final MapEntry(:key, :value) in marks.entries)

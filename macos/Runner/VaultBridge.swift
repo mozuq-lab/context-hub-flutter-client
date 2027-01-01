@@ -13,7 +13,7 @@ final class VaultBridge {
   /// Vault直下で読む生成物。共通方針と、本体が生成するふりかえり。
   private let rootFiles = ["POLICY.md", "REVIEW.md"]
   /// 操作journal以外の状態ファイル。保存先の設定、端末に残す書きかけのメモ、選んで深掘りの途中の状態。
-  private let nonJournalStates: Set<String> = ["settings.json", "drafts.json", "guided.json", "basket.json", "templates.json", "withdrawn.json", "recent.json", "item-ops.json", "errors.json"]
+  private let nonJournalStates: Set<String> = ["settings.json", "drafts.json", "guided.json", "basket.json", "templates.json", "withdrawn.json", "recent.json", "item-ops.json", "errors.json", "work-cache.json", "work-picks.json", "work-drafts.json"]
   /// キーチェーンに置く秘密の名前。選んで深掘りで使うClaudeのAPIキーだけ。
   private let secretNames: Set<String> = ["anthropic-api-key"]
   private let maxFile = 1_048_576
@@ -486,9 +486,9 @@ final class VaultBridge {
     case "readState":
       guard let name = args["name"] as? String else { throw Failure.invalid }
       let file = try stateFile(name)
-      return fm.fileExists(atPath: file.path) ? try read(file, limit: 65_536) : nil
+      return fm.fileExists(atPath: file.path) ? try read(file, limit: name == "work-cache.json" ? 1_100_000 : 65_536) : nil
     case "writeState":
-      guard let name = args["name"] as? String, let raw = args["raw"] as? String, raw.utf8.count <= 65_536 else { throw Failure.invalid }
+      guard let name = args["name"] as? String, let raw = args["raw"] as? String, raw.utf8.count <= (name == "work-cache.json" ? 1_100_000 : 65_536) else { throw Failure.invalid }
       try write(stateFile(name), raw: raw, exclusive: args["exclusive"] as? Bool == true); return nil
     case "listJournals":
       let state = try stateFile("settings.json").deletingLastPathComponent()
