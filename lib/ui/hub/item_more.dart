@@ -401,7 +401,10 @@ extension HubItemMore on HubViewState {
                   key: Key('detail-related-${f.hint.inputId}'),
                   name: '関係ありそうなメモ',
                 ),
-                if (project != null && !project.merged && !item.resolved)
+                if (project != null &&
+                    !project.merged &&
+                    !item.resolved &&
+                    repo.itemRequestIdFor(item.key) == null)
                   Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: HubLink(

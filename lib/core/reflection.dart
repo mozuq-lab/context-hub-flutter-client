@@ -47,14 +47,23 @@ class Reflection {
             : checkedAt.difference(last);
     // 動作状況の記録が古いとき（Mac miniが動いていない・記録を書かない版へ戻した）は、うまくいかなかったことを示さない。
     final cycle =
-        run?.fresh(listed: listed, now: checkedAt, within: lateAfter) ?? false
-        ? run!.cycle
-        : null;
+            run?.fresh(listed: listed, now: checkedAt, within: lateAfter) ??
+                false
+            ? run!.cycle
+            : null,
+        waiting = [
+          for (final s in sentRequests(repo))
+            if (s.state == 'waiting') s,
+        ],
+            // 見張りが動いていれば、その回とは別に受け取っている。待っているものがなければ、困ることはない。
+            halted =
+            cycle != null &&
+            (cycle.halted ||
+                cycle.blocked &&
+                    waiting.isNotEmpty &&
+                    !(run?.watch?.running ?? false));
     return Reflection(
-      waiting: [
-        for (final s in sentRequests(repo))
-          if (s.state == 'waiting') s,
-      ],
+      waiting: waiting,
       // ほかの端末や、入れ直す前のこの端末が保存した依頼は、ここでは手当てできないので数えない（送ったものの一覧には並ぶ）。
       refused: [
         for (final s in repo.intake)
@@ -73,8 +82,8 @@ class Reflection {
       missed: missed,
       last: last,
       since: since == null || since.isNegative ? null : since,
-      halt: cycle != null && cycle.halted ? cycle : null,
-      parts: cycle == null || cycle.halted ? const [] : cycle.missed,
+      halt: halted ? cycle : null,
+      parts: cycle == null || halted ? const [] : cycle.missed,
     );
   }
 

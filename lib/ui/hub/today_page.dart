@@ -588,7 +588,7 @@ extension HubToday on HubViewState {
           offering = true;
           _pickHere(row.scope, row.item!.key, row.id);
         },
-        child: Text('今日やる', semanticsLabel: '今日やる: ${clip(row.shown, 40)}'),
+        child: Text('今日やる', semanticsLabel: '今日やる: ${clip(row.line, 40)}'),
       ),
     ),
   );

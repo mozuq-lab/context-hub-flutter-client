@@ -171,11 +171,10 @@ try{
   assert.deepEqual(tried.inputIds,[packet.input_id]);
   assert.deepEqual(((await readReceipts(config)).find(r=>r.input_id===packet.input_id)),{...(await readReceipts(config)).find(r=>r.input_id===packet.input_id),status:'organized',attempts:packet.attempts+1});
  }else if(packet.operation==='organize-skip'){
-  // 読ませないとしたメモは次の整理で読まれず、やめると、失敗していても次の整理で1回読まれる。
+  // 判断がそのまま記録される。次の整理で読まれるかは、最後に確かめる。
   assert.deepEqual({inputId:ack.result.inputId,action:ack.result.action,deduped:ack.result.deduped},{inputId:packet.input_id,action:packet.action,deduped:false});
   const record=(await readOrganizeSkips(vault)).records.find(r=>r.id===ack.result.skipId);
   assert.deepEqual({input:record.input_id,action:record.action,event:record.source_event_id},{input:packet.input_id,action:packet.action,event:packet.request_id});
-  if(mode==='read')assert.deepEqual((await organize(config,new MockLlm())).inputIds.includes(packet.input_id),packet.action==='unskip');
  }else if(packet.operation==='item-wait'){
   // 変更後の印（相手と頼んだ日）がそのまま記録され、項目一覧に反映される。nullなら外す。NOW.mdには相手の名前を載せない。
   assert.deepEqual({projectId:ack.result.projectId,itemKey:ack.result.itemKey,deduped:ack.result.deduped},{projectId:packet.project_id,itemKey:packet.item_key,deduped:false});
@@ -268,7 +267,7 @@ try{
   assert.deepEqual({projectId:ack.result.projectId,cleared:ack.result.cleared,deduped:ack.result.deduped},{projectId:packet.project_id,cleared:lines.length===0,deduped:false});
   const latest=(await readProjectCurrents(vault)).records.filter(r=>r.project_id===packet.project_id).at(-1);
   assert.deepEqual({id:latest.id,lines:latest.lines,base:latest.base,event:latest.source_event_id},{id:ack.result.currentId,lines,base:packet.base,event:packet.request_id});
-  assert.deepEqual((await readNowItems(vault,packet.project_id)).current?.lines??[],lines);
+  const listed=await readNowItems(vault,packet.project_id);assert.deepEqual(listed.current?.lines??[],lines);assert.equal(listed.current_draft,undefined);
   const now=await vault.read(`10_projects/${packet.project_id}/NOW.md`);
   assert.equal(now.split('\n').filter(l=>l.startsWith('- 本人が書いた（')).length,lines.length);
  }else if(packet.operation==='item-milestone'){
@@ -390,8 +389,11 @@ try{
    }
   }else{
    const item=(await readNowItems(vault,projectId)).items.find(i=>i.key===itemKey);
+   // 「関係ありそうなメモ」への答えなら、つながりがまた載る（引き取った項目にも、片付けて戻した項目にも）。
+   const relation=JSON.parse(was['90_system/item-relations.json']??'{"relations":[]}').relations.find(r=>r.dismissal_id===packet.answer_id);
+   if(relation)assert.ok((await readNowItems(vault,projectId)).items.some(i=>i.related?.some(r=>r.input_id===relation.memo_id)));
    // 片付けて元の欄に戻した項目には、戻すより前に読み取ったメモの「片付いたかも」は、もう出ない。
-   if(kind==='hint')assert.equal((item.hints??[]).length>0,!Object.entries(was).some(([p,v])=>p.startsWith('90_system/item-resolutions/')&&(({action,item_key})=>action==='reopen'&&item_key===itemKey)(JSON.parse(v))));
+   else if(kind==='hint')assert.equal((item.hints??[]).length>0,!Object.entries(was).some(([p,v])=>p.startsWith('90_system/item-resolutions/')&&(({action,item_key})=>action==='reopen'&&item_key===itemKey)(JSON.parse(v))));
    else if(kind==='wait-reply')assert.ok(!(await readWaitReplyDismissals(vault)).records.some(r=>r.id===packet.answer_id));
    else if(kind==='occurrence'){
     const round=JSON.parse(was[answered.find(p=>p.endsWith(`/${packet.answer_id}.json`))]);
@@ -507,7 +509,7 @@ try{
   assert.deepEqual({projectId:ack.result.projectId,itemKey:ack.result.itemKey,hintInputId:ack.result.hintInputId,deduped:ack.result.deduped},{projectId:packet.project_id,itemKey:packet.item_key,hintInputId:packet.input_id,deduped:false});
   assert.ok((await readHintDismissals(vault)).some(d=>d.id===ack.result.dismissalId&&d.item_key===packet.item_key&&d.input_id===packet.input_id));
   const item=(await readNowItems(vault,packet.project_id)).items.find(i=>i.key===packet.item_key);
-  assert.equal(item.resolution,null);assert.equal(item.hints,undefined);
+  assert.equal(item.resolution,null);assert.equal(item.hints,undefined);assert.ok(!item.related?.some(r=>r.input_id===packet.input_id));
  }else if(packet.operation==='reference-mark'){
   // 資料の記録は、本人の判断（加える・名前・外す）をそのまま残し、資料棚の一覧に反映される。
   assert.deepEqual({inputId:ack.result.inputId,action:ack.result.action,deduped:ack.result.deduped},{inputId:packet.input_id,action:packet.action,deduped:false});
@@ -601,5 +603,7 @@ try{
  const snapshot={};for(const dir of ['00_inbox','10_projects','20_ideas','30_knowledge','40_people','90_system','Input'])for(const p of await vault.files(dir))snapshot[p]=await vault.read(p);
  for(const p of ['POLICY.md','REVIEW.md']){const v=await vault.read(p);if(v!==undefined)snapshot[p]=v;}
  await writeFile(out,JSON.stringify(snapshot));
+ // 読ませないとしたメモは次の整理で読まれず、やめると、失敗していても次の整理で1回読まれる（状態が変わるので、結果を書いた後に確かめる）。
+ if(packet.operation==='organize-skip')assert.equal((await organize(config,new MockLlm())).inputIds.includes(packet.input_id),packet.action==='unskip');
  process.stdout.write(`DartのREQ（${packet.operation}）を受理し、反映と重複なしを確認\n`);
 }finally{await rm(root,{recursive:true,force:true});}

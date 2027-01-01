@@ -323,7 +323,9 @@ class AnswerDetail extends StatelessWidget {
     }
     final does = _asked ? 'AIが答えます' : 'AIが調べます',
         // 聞いたことには、次の反映を待たずに答える本体がある。
-        when = _asked && c.answersSoon ? 'まもなく、' : '次の反映で',
+        when = _asked && c.answersSoon
+            ? 'まもなく、'
+            : '次の反映で',
         started = (ask.research?.result?.attempts ?? 0) > 0,
         waits = state.why == null
             ? WaitingLine(

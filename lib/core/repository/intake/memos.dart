@@ -393,19 +393,46 @@ final _organizeSkipKind = _IntakeKind(
     final item = read.item,
         inputId = read.m['input_id'] as String,
         skip = read.m['action'] == 'skip';
+    // 反対の依頼が2つあれば、本体と同じく、後から決めたほうが効く。
+    void wait() {
+      final at = read.m['occurred_at'] as String? ?? '',
+          last = repo._outstandingSkips[inputId];
+      if (last == null ||
+          !(timestamp(last.at)?.isAfter(timestamp(at) ?? DateTime(0)) ??
+              false)) {
+        repo._outstandingSkips[inputId] = (
+          requestId: item.id,
+          skip: skip,
+          at: at,
+        );
+      }
+    }
+
     if (item.state == 'waiting') {
-      repo._outstandingSkips[inputId] = (requestId: item.id, skip: skip);
+      wait();
+      if (skip && repo._inputs[inputId]?.status == 'organized') {
+        item.detail = 'AIが、先に読み終えました。この依頼では、何も変わりません。';
+      }
     } else if (item.state == 'accepted') {
       final recorded = repo._organizeSkips.any((r) => r.id == read.recordId);
       if (!recorded) {
-        repo._outstandingSkips[inputId] = (requestId: item.id, skip: skip);
+        wait();
         item.detail = 'Mac miniが受け取り済み。受け取った記録の同期を待っています。';
       } else if (repo._inputs[inputId]?.status == 'organized') {
         item.detail = 'このメモは、AIが読み終えています。';
       } else {
-        item.detail = repo._skipState.skipped.contains(inputId)
-            ? 'AIは、このメモを読みません。メモを開くと、いつでも戻せます。'
-            : '次に動いたときに、AIが読みます。';
+        item.detail = switch (repo.correctionChainOf('input:$inputId')) {
+          final chain? when chain.last.sourceId != inputId =>
+            '後から編集したので、AIは、編集した後の文を読みます。',
+          _ when repo._skipState.skipped.contains(inputId) =>
+            'AIは、このメモを読みません。メモを開くと、いつでも戻せます。',
+          _
+              when repo.failedAttemptsFor(inputId) != null &&
+                  !repo.organizeAwaited(inputId) &&
+                  repo.organizeAutoRetryAt(inputId) == null =>
+            'もう一度読みましたが、今度も読めませんでした。メモを開くと、理由を確かめられます。',
+          _ => '次に動いたときに、AIが読みます。',
+        };
       }
     }
   },

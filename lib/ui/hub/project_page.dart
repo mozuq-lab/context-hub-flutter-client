@@ -505,7 +505,7 @@ extension HubProjectPage on HubViewState {
       i,
     ) {
       final row = found[item.id],
-          text = row?.shown ?? item.shown,
+          text = row?.line ?? item.shown,
           place = row != null && row.candidate
               ? 'やることの候補'
               : row != null && row.reading && row.section == 'open'

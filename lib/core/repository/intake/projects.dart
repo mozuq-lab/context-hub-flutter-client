@@ -279,7 +279,9 @@ final _projectCurrentKind = _IntakeKind(
         project =
             repo.projects[read.m['project_id']]?.title ?? read.m['project_id'];
     return lines.isEmpty
-        ? '書いた現在地を下げる依頼: $project'
+        ? read.m['base'] == null
+              ? 'AIのまとめを下げる依頼: $project'
+              : '書いた現在地を下げる依頼: $project'
         : '現在地の依頼: ${clip(lines.join(' / '), 60)}（$project）';
   },
   accept: (repo, read, r, ack, input) {

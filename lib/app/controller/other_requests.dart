@@ -40,7 +40,7 @@ extension HubControllerOtherRequests on HubController {
       if (!parsed.intakeFeatures.organizeSkip) {
         throw StateError('Mac miniの本体が、AIに読ませないことに対応していません。本体を更新してください。');
       }
-      if (!parsed.organizeSkippable(inputId)) {
+      if (!parsed.organizeSkippable(inputId, skip: skip)) {
         throw StateError('このメモは、AIがもう読み終えているか、後から編集してあります（または、編集の反映を待っています）。読み直して、表示を確認してください。');
       }
       if (parsed.organizeSkipRequestIdFor(inputId) != null) {

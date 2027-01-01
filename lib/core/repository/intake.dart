@@ -146,7 +146,9 @@ extension HubRepositoryIntake on HubRepository {
 
   /// 本人が「AIに読ませない」とした、まだ読み終えていないメモか（反映を待っている依頼も含む）。
   bool organizeSkipped(String inputId) =>
-      _outstandingSkips[inputId]?.skip ?? _skipState.skipped.contains(inputId);
+      _receipts[inputId]?['status'] != 'organized' &&
+      (_outstandingSkips[inputId]?.skip ??
+          _skipState.skipped.contains(inputId));
 
   /// 反映を待っている、「AIに読ませない」とする（またはやめる）依頼。
   String? organizeSkipRequestIdFor(String inputId) =>
@@ -163,8 +165,9 @@ extension HubRepositoryIntake on HubRepository {
       organizeRetryQueued(inputId) || _skipState.reopened.contains(inputId);
 
   /// 「AIに読ませない」を選べるか（本体が断らないもの）。自分で足した行動と、編集した（編集の反映を待っている）前の文、
-  /// もう読み終えたメモは除く。
-  bool organizeSkippable(String inputId) {
+  /// もう読み終えたメモは除く。編集する前の文をAIが読み終えているメモも、読み取ったことと編集した文が食い違ったままになるので、
+  /// 読ませないことは選べない（[skip]がfalseの、やめるほうは選べる）。
+  bool organizeSkippable(String inputId, {bool skip = true}) {
     final record = _inputs[inputId];
     if (record == null ||
         record.kind == 'action' ||
@@ -174,7 +177,9 @@ extension HubRepositoryIntake on HubRepository {
     final chain = correctionChainOf(record.id);
     return chain != null &&
         chain.last.sourceId == inputId &&
-        correctionRequestIdFor(record.id) == null;
+        correctionRequestIdFor(record.id) == null &&
+        !(skip &&
+            chain.any((r) => _receipts[r.sourceId]?['status'] == 'organized'));
   }
 
   /// 1回読めなかったメモを、本体が自動でやり直す時刻（本体の`autoRetryPlanned`と同じ）。やり直さないものはnull。

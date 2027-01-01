@@ -820,19 +820,27 @@ class RecordBook {
             if (!r.candidate &&
                 !r.reading &&
                 here(r.scope) &&
-                has(r.text) &&
+                (has(r.text) || has(r.line)) &&
                 seen.add(r.id))
               r,
         ],
         open = [
           for (final r in lists.open.rows)
-            if (!r.reading && here(r.scope) && has(r.text) && seen.add(r.id)) r,
+            if (!r.reading &&
+                here(r.scope) &&
+                (has(r.text) || has(r.line)) &&
+                seen.add(r.id))
+              r,
         ],
         active = [
           for (final p in repo.orderedProjects)
             if (!p.merged && here(p.id)) p,
         ],
         current = [
+          for (final p in active)
+            if (repo.pendingCurrentOf(p.id) == null)
+              for (final text in p.currentDraft?.texts ?? const <String>[])
+                if (has(text)) (project: p, entry: NowEntry(text, raw: text)),
           for (final p in active)
             for (final entry in p.entriesWithSource('current'))
               if (has(entry.text)) (project: p, entry: entry),

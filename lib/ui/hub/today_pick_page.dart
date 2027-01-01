@@ -241,7 +241,7 @@ extension HubTodayPick on HubViewState {
         container: true,
         label: entry == null
             ? '${i + 1}つめは、まだ'
-            : '${i + 1}つめ: ${clip(entry.text, 60)}',
+            : '${i + 1}つめ: ${clip(entry.line, 60)}',
         child: _slotBox(i, entry, look, lines),
       );
 
@@ -291,7 +291,7 @@ extension HubTodayPick on HubViewState {
                         : const EdgeInsets.only(top: 4, bottom: 2),
                     child: ExcludeSemantics(
                       child: PhraseText(
-                        on ? clip(entry.text, 60) : 'まだ',
+                        on ? clip(entry.line, 60) : 'まだ',
                         maxLines: lines,
                         overflow: TextOverflow.ellipsis,
                         style: look.bodyStyle.copyWith(
@@ -342,7 +342,11 @@ extension HubTodayPick on HubViewState {
         item = row.item!,
         on = c.today.picked(item.key),
         when = nextWhen(row, view.today),
-        notes = nextNotes(row, view.today);
+        notes = [
+          ...nextNotes(row, view.today),
+          // ここでは行を押すと選ぶので、短い見出しのもとの文を、ここで読めるようにする。
+          if (row.line != row.shown) 'もとの文: ${clip(row.shown, 80)}',
+        ];
     return HubRow(
       key: Key('pick-row-${nextTag(row)}'),
       mark: SizedBox.fromSize(

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
@@ -92,7 +93,9 @@ extension HubProjectCurrent on HubViewState {
         older = currentRows(project),
         draft = draftRows(project),
         // メモからの下書きは、作業の記録のまとめより新しいときだけ、本体が載せる。
-        rows = draft.isNotEmpty ? draft : older,
+        rows = draft.isNotEmpty
+            ? draft
+            : older,
         folded = [if (mine || draft.isNotEmpty) ...older, ...readings],
         evidence = project.lastEvidenceAt,
         vault = c.location?.identity,
@@ -152,8 +155,7 @@ extension HubProjectCurrent on HubViewState {
             padding: const EdgeInsets.only(top: 4),
             child: waitingLine(
               [
-                if (!sent)
-                  own == null ? 'AIのまとめを下げる依頼は、' : '現在地を下げる依頼は、',
+                if (!sent) own == null ? 'AIのまとめを下げる依頼は、' : '現在地を下げる依頼は、',
                 repo.requestReceived(pending.requestId)
                     ? 'Mac miniが受け取りました。次の反映で、一覧に載ります。'
                     : 'まだ反映されていません。',
@@ -161,8 +163,11 @@ extension HubProjectCurrent on HubViewState {
               key: const Key('project-current-requested'),
               requestId: pending.requestId,
               // 書いた文ごと消えるので、次に開いたときに戻す。
+              // 「今のままでよい」で送り直しただけの文は、書きかけにしない。
               undone: !sent
                   ? null
+                  : listEquals(pending.lines, own?.lines)
+                  ? () => null
                   : () => keepUndone(c, vault, projectCurrentName(project.id), (
                       lines: pending.lines,
                       seen: own?.id,
@@ -273,6 +278,8 @@ extension HubProjectCurrent on HubViewState {
 
   /// 案を下げる。自分の現在地があれば、同じ文を「今もこのとおり」として書き直す（空で送ると、自分の現在地まで下がる）。
   Future<void> _dropDraft(HubProject project, ProjectCurrent? own) async {
+    // 見ていた案。読み直したら新しい案に替わっていたときは、送らずに知らせる。
+    final seen = project.currentDraft?.createdAt;
     if (c.confirmComplete &&
         (!await confirmAction(
               'AIのまとめを下げる',
@@ -290,8 +297,9 @@ extension HubProjectCurrent on HubViewState {
           project.id,
           own?.id,
           own?.lines ?? const [],
+          draft: seen,
         ),
-        own == null ? 'AIのまとめを下げました。' : '現在地を、今のままにしました。',
+        own == null ? 'AIのまとめを下げました。' : '今の現在地を、今日の日付でそのまま残しました。',
       ),
       about: project.title,
       tells: true,

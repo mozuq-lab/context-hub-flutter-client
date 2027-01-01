@@ -875,7 +875,7 @@ extension HubItemActions on HubViewState {
         context,
         c,
         () => c.requestHintDismiss(project.id, item.key, hint.inputId),
-        'このメモは、「${clip(item.line, 40)}」とは関係ないことにしました。',
+        'このメモは、「${clip(item.shown, 40)}」とは関係ないことにしました。',
       ),
       about: item.shown,
       tells: true,

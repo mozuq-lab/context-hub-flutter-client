@@ -358,7 +358,7 @@ extension HubNext on HubViewState {
                     ].join('・'),
                     repo.projects[x.scope]?.title ?? 'プロジェクト未定',
                     // ほかの行と同じく、区分の語（「本人が追加: 」など）は付けない。
-                    plainInline(x.item.text),
+                    plainInline(x.item.line),
                     nextItemId(x.scope, x.item.key),
                   )
                   case (

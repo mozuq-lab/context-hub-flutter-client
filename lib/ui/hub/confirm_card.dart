@@ -805,7 +805,7 @@ extension HubConfirmCard on HubViewState {
             today: today,
             main: true,
           ),
-        if (repo.intakeFeatures.organizeSkip)
+        if (repo.intakeFeatures.organizeSkip && repo.organizeSkippable(id))
           _to(
             card,
             'skip',

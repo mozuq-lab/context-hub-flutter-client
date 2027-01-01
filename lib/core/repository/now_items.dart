@@ -1192,33 +1192,50 @@ extension HubRepositoryNowItems on HubRepository {
   }
 
   /// 「片付いたかも」の見送りの反映状況。NOWの項目一覧からその候補が消えていれば反映済みとする。
-  /// 見送りの依頼[m]が、「片付いたかも」へのものか（falseなら「関係ありそうなメモ」へのもの）。一覧から消えた後は、本体が
-  /// つながりの記録に残した見送りの印で見分ける。
-  bool _hintAnswered(Map<String, dynamic> m) {
+  /// 見送りの依頼[m]が、「片付いたかも」へのものか（falseなら「関係ありそうなメモ」へのもの）。[answerId]は、受け取られた後の、見送りの
+  /// 記録のID。まだなら、いまの一覧にどちらで出ているかで決める。
+  bool _hintAnswered(Map<String, dynamic> m, [String? answerId]) {
     final input = m['input_id'] as String,
         item = projects[resolveProject(m['project_id'] as String)]?.nowItems
             .where((i) => i.key == m['item_key'])
             .firstOrNull;
-    if (item?.hints.any((h) => h.inputId == input) ?? false) return true;
-    return !(item?.related.any((h) => h.inputId == input) ?? false) &&
-        !_droppedRelations.values.contains((input, m['item_key'] as String));
+    if (answerId == null || !(_droppedRelations?.contains(answerId) ?? false)) {
+      if (item?.hints.any((h) => h.inputId == input) ?? false) return true;
+      if (item?.related.any((h) => h.inputId == input) ?? false) return false;
+    }
+    return _doneHint(answerId, input);
   }
 
   /// 受け取られた見送り[answerId]が、「片付いたかも」へのものか（falseなら「関係ありそうなメモ」へのもの）。
   bool doneHintAnswered(String answerId) =>
-      !_droppedRelations.containsKey(answerId);
+      _doneHint(answerId, _answerReads[answerId]?.m['input_id']);
 
-  /// 「関係ない」と見送られたつながり（本体の`item-relations.json`）の、見送りの記録のIDと、メモ・項目キー。
-  static Map<String, (String, String)> _readDroppedRelations(String? raw) {
-    if (raw == null) return const {};
+  /// 本体は、つながりの記録に見送りの印を残す。記録が古くなって消えた後は、メモ[input]の読み取りに「片付いたかも」が1つもなければ、
+  /// つながりへの答えとする。つながりの記録を書かない本体には、「片付いたかも」しかない。
+  bool _doneHint(String? answerId, Object? input) {
+    final dropped = _droppedRelations;
+    if (dropped == null) return true;
+    if (dropped.contains(answerId)) return false;
+    final read = _receiptsByRoot[input] ?? const [];
+    return read.isEmpty ||
+        read.any(
+          (r) => switch (r['result']) {
+            {'resolution_hints': [_, ...]} => true,
+            _ => false,
+          },
+        );
+  }
+
+  /// 「関係ない」と見送られたつながり（本体の`item-relations.json`）の、見送りの記録のID。記録がないか、読めなければnull。
+  static Set<String>? _readDroppedRelations(String? raw) {
+    if (raw == null) return null;
     try {
       return {
         for (final r in JsonRecord.versioned(raw).records('relations'))
-          ?r.optStr('dismissal_id'): (r.str('memo_id'), r.str('item_key')),
+          ?r.optStr('dismissal_id'),
       };
     } catch (_) {
-      // 見分けるための補助なので、読めなければ、どれも「片付いたかも」として読む。
-      return const {};
+      return null;
     }
   }
 

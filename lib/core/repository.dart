@@ -119,7 +119,8 @@ class HubRepository {
 
   /// 「AIに読ませない」とした・やめた記録（OSK-）と、反映を待っている依頼（入力IDごとに、最後のもの）。
   final List<OrganizeSkip> _organizeSkips = [];
-  final Map<String, ({String requestId, bool skip})> _outstandingSkips = {};
+  final Map<String, ({String requestId, bool skip, String at})>
+  _outstandingSkips = {};
   late final OrganizeSkipState _skipState = organizeSkipState(
     _organizeSkips,
     _organizeRetries,
@@ -129,7 +130,7 @@ class HubRepository {
     },
   );
 
-  late final Map<String, (String, String)> _droppedRelations =
+  late final Set<String>? _droppedRelations =
       HubRepositoryNowItems._readDroppedRelations(
         snapshot.files['90_system/item-relations.json'],
       );

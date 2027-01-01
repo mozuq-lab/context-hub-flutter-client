@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
+import '../../core/next_list.dart';
 import '../../core/record_list.dart';
 import '../../core/repository.dart';
 import '../look/buttons.dart';
@@ -310,12 +311,17 @@ extension HubRecords on HubViewState {
         tokens = HubRepository.searchTokens(find.words),
         next = listView(now.lists.next, frame),
         open = listView(now.lists.open, frame);
+    // 語が短い見出しになければ、もとの文の当たった所を添える。
+    List<String> behind(NextRow row) => [
+      if (!recordTouches(row.line, tokens))
+        'もとの文: ${recordSnippet(row.shown, tokens, max: 60)}',
+    ];
     return [
       ...cutList(
         'now-next',
         '見つかった次の一手',
         now.next,
-        (row, _) => nextRow(row, next),
+        (row, _) => nextRow(row, next, lead: behind(row)),
         limit: 4,
         indent: true,
       ),
@@ -323,7 +329,7 @@ extension HubRecords on HubViewState {
         'now-open',
         '見つかった、まだ決めていないこと',
         now.open,
-        (row, _) => nextRow(row, open),
+        (row, _) => nextRow(row, open, lead: behind(row)),
         limit: 3,
         indent: true,
       ),
@@ -400,7 +406,7 @@ extension HubRecords on HubViewState {
               children: [
                 Text(
                   features.ask
-                      ? 'メモをつないだ答えがほしいときは、AIに聞けます。答えは、次の反映で届きます。'
+                      ? 'メモをつないだ答えがほしいときは、AIに聞けます。答えは、${c.answersSoon ? 'まもなく' : '次の反映で'}届きます。'
                       : 'メモにないことは、AIがWebを調べて資料の下書きにします。',
                   style: look.noteStyle,
                 ),

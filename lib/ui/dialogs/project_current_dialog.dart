@@ -166,7 +166,11 @@ Future<void> editProjectCurrent(
       final current = now(),
           lines = <String>[
             // 書きかけがあれば消さずに、案はその後ろに足す。
-            if (written != null) ...[...written.lines, ...?whole],
+            if (written != null) ...[
+              ...written.lines,
+              for (final line in whole ?? const <String>[])
+                if (!written.lines.contains(line)) line,
+            ],
             if (written == null) ...whole ?? current?.lines ?? const [],
             ...more,
           ];

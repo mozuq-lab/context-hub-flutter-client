@@ -546,6 +546,9 @@ class TodayEntry {
 
   bool get missing => item == null;
 
+  /// 一覧に出す文（短い見出しがあれば、それ）。
+  String get line => item?.line ?? text;
+
   /// 足したばかりで、まだ一覧に載っていないか。
   bool get adding => item == null && pick.request != null;
 

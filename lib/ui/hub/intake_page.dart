@@ -457,8 +457,10 @@ extension HubIntake on HubViewState {
   String _sentWords(IntakeStatus s, HubRecord? record) {
     final retrying =
             record != null &&
-            (repo.organizeRetryQueued(record.sourceId) ||
-                repo.organizeRetryRequestIdFor(record.sourceId) != null),
+            !repo.organizeSkipped(record.sourceId) &&
+            (repo.organizeAwaited(record.sourceId) ||
+                repo.organizeRetryRequestIdFor(record.sourceId) != null ||
+                repo.organizeSkipRequestIdFor(record.sourceId) != null),
         skipped = record != null && repo.organizeSkipped(record.sourceId),
         again = record == null
             ? null
@@ -477,8 +479,7 @@ extension HubIntake on HubViewState {
                 'waiting' when !sentHere(c, s) =>
                   'この端末から送ったものではないので、ここからは取り消せません。',
                 'waiting' => 'この端末に保存してあります。Mac miniが次に動いたときに受け取ります。',
-                'accepted' || 'failed' when skipped =>
-                  'AIに読ませないことにしてあります。',
+                'accepted' || 'failed' when skipped => 'AIに読ませないことにしてあります。',
                 'accepted' when record != null && record.status == 'waiting' =>
                   'AIの読み取りは、これからです。',
                 'accepted' => '次の反映で、一覧に載ります。',

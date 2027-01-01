@@ -29,10 +29,8 @@ extension _RecordReading on _RecordDetailState {
               key: const Key('record-unread'),
             ),
           ),
-        // 編集した後の文を読ませないと、編集する前に読み取ったことが残ったままになるので、まだ何も読んでいないメモにだけ出す。
         if (failed == null &&
             latest.status == 'waiting' &&
-            (chain?.length ?? 1) == 1 &&
             _skippable(latest.sourceId))
           inset(
             Align(
@@ -45,9 +43,9 @@ extension _RecordReading on _RecordDetailState {
     );
   }
 
-  bool _skippable(String id) =>
+  bool _skippable(String id, {bool skip = true}) =>
       repo.intakeFeatures.organizeSkip &&
-      repo.organizeSkippable(id) &&
+      repo.organizeSkippable(id, skip: skip) &&
       repo.organizeSkipRequestIdFor(id) == null;
 
   Widget _skipLink(String id, {bool skip = true}) => HubLink(
@@ -58,9 +56,12 @@ extension _RecordReading on _RecordDetailState {
 
   /// 「AIに読ませない」としたメモ（反映待ちも含む）と、それをやめて反映を待っているメモの案内。どちらでもなければnull。
   Widget? _skip(String id) {
-    final skipped = repo.organizeSkipped(id),
+    final latestStatus = (chain?.last ?? root).status,
+        skipped = repo.organizeSkipped(id),
         request = repo.organizeSkipRequestIdFor(id);
-    if (!skipped && request == null) return null;
+    if (!skipped && request == null || latestStatus == 'organized') {
+      return null;
+    }
     return inset(
       HubNote(
         key: const Key('organize-skip-panel'),
@@ -77,7 +78,7 @@ extension _RecordReading on _RecordDetailState {
               controller: c,
               requestId: request,
             )
-          else if (_skippable(id))
+          else if (_skippable(id, skip: false))
             _skipLink(id, skip: false),
         ],
       ),

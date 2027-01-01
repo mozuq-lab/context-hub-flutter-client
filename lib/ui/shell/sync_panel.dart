@@ -30,7 +30,7 @@ bool sentUnsure(HubController c, IntakeStatus status) =>
 String reflectionWords(HubController c) {
   final now = c.reflection;
   return now.halt != null
-      ? 'Mac miniは動いていますが、反映が途中で止まっています${now.halt!.streak > 1 ? '（${now.halt!.streak}回続けて）' : ''}。書いたものは、この端末に残っています。'
+      ? 'Mac miniは動いていますが、反映が途中で止まっています。書いたものは、この端末に残っています。'
       : now.late
       ? 'Mac miniから、${Reflection.span(now.since!)}返事がありません。書いたものは、この端末に残っています。Mac miniと同期が動いているか確かめてください。'
       : now.waiting.any((w) => sentHere(c, w))

@@ -460,8 +460,9 @@ extension HubControllerProjectRequests on HubController {
   Future<CaptureResult> requestProjectCurrent(
     String projectId,
     String? expectedBase,
-    List<String> lines,
-  ) {
+    List<String> lines, {
+    DateTime? draft,
+  }) {
     late ({int maxLines, int lineMaxChars, int staleDays}) limits;
     return _confirmedRequest(
       (parsed) {
@@ -493,6 +494,9 @@ extension HubControllerProjectRequests on HubController {
         }
         // AIのまとめた下書きが出ている間は、書いていなくても下げられ、同じ日の同じ文も書き直せる（どちらも下書きを片付ける。本体と同じ）。
         final drafted = found.currentDraft != null;
+        if (draft != null && draft != found.currentDraft?.createdAt) {
+          throw StateError('AIのまとめが新しくなっています。表示を確認してから操作してください。');
+        }
         if (lines.isEmpty && current == null && !drafted) {
           throw StateError('下げる現在地はありません。');
         }

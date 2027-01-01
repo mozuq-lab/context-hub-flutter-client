@@ -28,17 +28,24 @@ class RunCycle {
   final List<RunFailure> failures;
 
   /// 反映が途中で止まった回か（ほかの失敗は、その部分だけができていない）。終わる前に止められた回（再起動など）は、次の回で
-  /// 取り戻すことが多いので、続いたときだけ数える。
+  /// 取り戻すことが多いので、しばらく1回も終わっていないときだけ数える（[streak]は、ほかの失敗も一緒に数えている）。
   static const _halts = {'stopped', 'interrupted'};
   bool get halted =>
-      failed &&
-      failures.any(
-        (f) => f.part == 'stopped' || f.part == 'interrupted' && streak > 1,
-      );
+      failed && (_has('stopped') || _has('interrupted') && _long);
+  bool get _long {
+    final end = finishedAt;
+    return streak > 1 &&
+        (end == null || startedAt.difference(end) > const Duration(hours: 3));
+  }
 
-  /// 止まったときに、本体が書いた理由。
+  /// 送ったものを、続けて受け取れていない回か（ほかの処理が終わらず、受け取りに入れない）。
+  bool get blocked => failed && streak > 1 && _has('intake-blocked');
+  bool _has(String part) => failures.any((f) => f.part == part);
+
+  /// 止まったときの理由（本体が書いた文）。
   String? get haltReason =>
-      failures.where((f) => f.part == 'stopped').firstOrNull?.message;
+      failures.where((f) => f.part == 'stopped').firstOrNull?.message ??
+      (blocked ? '前の処理が終わっていないため、送ったものを受け取れていません。' : null);
 
   /// 途中で止まったのではなく、できなかった部分（画面の言い方）。知らない部分は「そのほかの処理」にまとめる。
   /// AIが読めなかったメモは、1件ずつ別に知らせるので入れない。
@@ -50,13 +57,13 @@ class RunCycle {
   }.toList();
   static const _parts = {
     'intake': '送ったものの受け取り',
-    'intake-blocked': '送ったものの受け取り（途中で止まったもの）',
+    'intake-blocked': '送ったものの受け取り',
     'dedupe': '似た行をまとめること',
-    'current-draft': '現在地の下書き',
+    'current-draft': '現在地のAIのまとめ',
     'synthesis': '今週の気づき',
     'ask': 'AIに聞くへの答え',
     'research': '調べてまとめる',
-    'git': 'AIの作業の記録の下書き',
+    'git': 'コミット履歴の下書き',
     'history': '経緯',
     'references': '資料の一覧',
     'people': '人ごとの一覧',

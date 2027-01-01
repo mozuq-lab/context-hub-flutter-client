@@ -238,7 +238,7 @@ extension HubNextRow on HubViewState {
     return RingButton(
       key: tick.key,
       state: state,
-      label: '${tick.label}: ${clip(row.shown, 60)}',
+      label: '${tick.label}: ${clip(row.line, 60)}',
       onPressed: run == null
           ? null
           : () {

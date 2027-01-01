@@ -6,6 +6,8 @@ import 'package:context_hub_client/core/intake_features.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/next_list.dart';
 import 'package:context_hub_client/core/organize_skips.dart';
+import 'package:context_hub_client/core/parser.dart';
+import 'package:context_hub_client/core/record_list.dart';
 import 'package:context_hub_client/core/reflection.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/core/run_status.dart';
@@ -23,6 +25,7 @@ import 'fixtures.dart';
 import 'nav_helpers.dart';
 import 'next_access.dart';
 import 'next_vault.dart';
+import 'record_vault.dart';
 import 'work_records_test.dart' show protocol, projectId;
 
 // 本体が一覧に足した、短い見出し・関係ありそうなメモ・現在地の下書き・動作状況・「AIに読ませない」の読み方と見せ方。
@@ -139,6 +142,25 @@ Map<String, String> _draft(
   },
 );
 
+/// 反映を待っている、「AIに読ませない」とする（またはやめる）依頼。[n]は受付IDに使う1文字。
+Map<String, String> _skipRequest(
+  String n,
+  String input,
+  String action,
+  int hour,
+) => {
+  'Input/REQ-${n * 32}.md': encodePacket({
+    'schema_version': 1,
+    'request_id': 'REQ-${n * 32}',
+    'source': 'cli',
+    'occurred_at': '2026-12-01T0$hour:00:00.000Z',
+    'operation': 'organize-skip',
+    'action': action,
+    'input_id': input,
+    'confirmed': true,
+  }, ''),
+};
+
 void main() {
   group('本体の動作状況', () {
     final now = DateTime.utc(2026, 12, 28, 3);
@@ -213,19 +235,29 @@ void main() {
       expect(stopped.halt!.haltReason, 'project.mdを読めません');
       expect((stopped.trouble, stopped.stuck), (true, true));
       expect(stopped.label, '反映が停止中');
-      // 終わる前に止められた回は、続いたときだけ示す。
-      expect(
-        of([
-          {'part': 'interrupted'},
-        ]).halt,
-        isNull,
-      );
-      expect(
-        of([
-          {'part': 'interrupted'},
-        ], streak: 2).halt,
-        isNotNull,
-      );
+      // 終わる前に止められた回は、しばらく1回も終わっていないときだけ示す（続けて失敗した回数には、前の回の別の失敗も入る）。
+      for (final (streak, last, halted) in [
+        (1, hour * 9, false),
+        (2, hour, false),
+        (2, hour * 9, true),
+      ]) {
+        final cut = _reflection(
+          now,
+          _run(
+            now,
+            status: 'failed',
+            streak: streak,
+            started: minutes,
+            ended: last,
+            ok: hour * 30,
+            failures: [
+              {'part': 'interrupted'},
+            ],
+          ),
+          listed: last,
+        );
+        expect(cut.halt != null, halted, reason: '$streak $last');
+      }
       // AIが読めなかったメモは、1件ずつ別に知らせる。知らない部分は、まとめて示す。
       final partly = of([
         {'part': 'organize', 'count': 2},
@@ -235,6 +267,40 @@ void main() {
       expect(partly.halt, isNull);
       expect(partly.parts, ['AIに聞くへの答え2件', 'そのほかの処理']);
       expect(partly.trouble, isFalse);
+      // 送ったものを続けて受け取れないときは、待っているものがあり、見張りも動いていないときだけ、止まっているとする。
+      for (final (streak, waiting, running, halted) in [
+        (3, true, false, true),
+        (3, true, true, false),
+        (3, false, false, false),
+        (1, true, false, false),
+      ]) {
+        final state = Reflection.of(
+          HubRepository(
+            nextSnapshot({
+              ...nextVault(const [Seed('庭の柵を直す')]),
+              runStatusPath: _run(
+                now,
+                status: 'failed',
+                streak: streak,
+                failures: [
+                  {'part': 'intake-blocked'},
+                ],
+                watch: {
+                  'running': running,
+                  'checked_at': now.toIso8601String(),
+                  'answers': true,
+                },
+              ),
+              if (waiting) ..._skipRequest('1', seedInput(0), 'skip', 1),
+            }),
+          ),
+          mine: (_) => true,
+          checkedAt: now,
+        );
+        expect(state.waiting, hasLength(waiting ? 1 : 0));
+        expect(state.halt != null, halted, reason: '$streak $waiting $running');
+        expect(state.parts, halted ? isEmpty : ['送ったものの受け取り']);
+      }
       // それからMac miniが動いていないときは、遅れとして示す。一覧のほうがずっと新しいときは、記録を使わない。
       final old = of(
         [
@@ -285,7 +351,10 @@ void main() {
       await openPage(t, 'home');
       expect(find.textContaining('反映が途中で止まっています'), findsOneWidget);
       await press(t, find.byKey(const Key('today-late-open')));
-      expect(find.textContaining('（3回続けて）'), findsOneWidget);
+      expect(
+        find.textContaining('Mac miniは動いていますが、反映が途中で止まっています。'),
+        findsOneWidget,
+      );
       expect(find.text('理由: 設定を読めません'), findsOneWidget);
       await t.tapAt(const Offset(5, 5));
       await t.pumpAndSettle();
@@ -446,6 +515,134 @@ void main() {
           );
       expect(back.organizeSkipped(input), isFalse);
       expect(back.organizeAwaited(input), isTrue);
+      IntakeStatus sent(HubRepository repo) =>
+          repo.intake.firstWhere((i) => i.id == undo.requestId);
+      expect(sent(back).detail, '次に動いたときに、AIが読みます。');
+      // もう一度読んでも読めなかったときは、そう伝える。
+      final again = HubRepository(
+        fixture(
+          withFailed(
+            Map<String, String>.from(
+              jsonDecode(
+                File('${access.directory.path}/back.json').readAsStringSync(),
+              ) as Map,
+            ),
+            input,
+            attempts: 3,
+          ),
+        ),
+      );
+      expect(again.organizeFailures, hasLength(1));
+      expect(sent(again).detail, contains('今度も読めませんでした'));
+      // まだ1度も読んでいないメモも、印がなければ次に読まれるが、読ませないとすれば読まれない（検査の側で確かめる）。
+      final unread = {...fixtureFiles()}
+            ..remove('90_system/receipts/$input.json'),
+          fresh = File('${access.directory.path}/fresh.json')
+            ..writeAsStringSync(jsonEncode(unread)),
+          first = await service.saveOrganizeSkip(
+            '31111111-2222-4333-8444-999999999999',
+            input,
+            skip: true,
+          );
+      expect(
+        HubRepository(
+          fixture(await protocol(access, first.requestId, fresh.path, 'first')),
+        ).organizeSkipped(input),
+        isTrue,
+      );
+    });
+
+    test('読み終えたメモには効かず、反対の依頼が2つあれば後のほうが効く', () {
+      const seeds = [Seed('庭の柵を直す', kind: SeedKind.summary)];
+      final input = seedInput(0), read = nextVault(seeds);
+      final late = HubRepository(
+        nextSnapshot({...read, ..._skipRequest('1', input, 'skip', 1)}),
+      );
+      expect(late.organizeSkipped(input), isFalse);
+      expect(late.intake.single.detail, startsWith('AIが、先に読み終えました。'));
+      // 受付IDの順と、決めた順は関係がない。
+      for (final (one, two) in [(1, 2), (2, 1)]) {
+        final repo = HubRepository(
+          nextSnapshot({
+            ...withFailed(read, input, attempts: 2),
+            ..._skipRequest('1', input, 'skip', one),
+            ..._skipRequest('2', input, 'unskip', two),
+          }),
+        );
+        expect(repo.organizeSkipped(input), one > two);
+      }
+    });
+
+    test('編集する前の文をAIが読み終えているメモでは選べない。編集した後は、そう伝える', () {
+      HubRepository repo({required bool failed, bool skipped = false}) =>
+          HubRepository(
+            nextSnapshot({
+              ...withMemoList(nextVault(const [Seed('庭の柵を直す')]), [
+                Memo(
+                  91,
+                  '駅前の会場を見に行く',
+                  at: '2026-11-20T00:00:00.000Z',
+                  failed: failed,
+                  reference: !failed,
+                ),
+                const Memo(
+                  92,
+                  '駅前の会場を、次の週に見に行く',
+                  at: '2026-11-21T00:00:00.000Z',
+                  edits: 91,
+                  failed: true,
+                ),
+              ]),
+              if (skipped) ..._skipFile(const Memo(92, '', at: '').id),
+            }),
+          );
+      final edited = const Memo(92, '', at: '').id;
+      expect(repo(failed: true).organizeSkippable(edited), isTrue);
+      final before = repo(failed: false);
+      expect(before.organizeSkippable(edited), isFalse);
+      expect(before.organizeSkippable(edited, skip: false), isTrue);
+    });
+
+    test('AIに渡す文章では、待っているメモではなく、関連するメモの側に並べる', () {
+      final files = fixtureFiles(),
+          input = HubRepository(fixture(files))
+              .projects[projectId]!
+              .nowItems
+              .first
+              .inputId;
+      String part(Map<String, String> files) =>
+          HubRepository(fixture(files))
+              .context(projectId)
+              .split('## 関連メモ')
+              .last;
+      final failed = withFailed(files, input, attempts: 2);
+      expect(part(failed), isNot(contains('読まないメモ')));
+      expect(part({...failed, ..._skipFile(input)}), contains('読まないメモ'));
+    });
+
+    testWidgets('送った後に読み直すと、断る', (t) async {
+      const seeds = [Seed('庭の柵を直す', kind: SeedKind.summary)];
+      final input = seedInput(0);
+      final (c, access) = await startNext(t, seeds);
+      Future<void> refused(bool skip, String words) => expectLater(
+        c.requestOrganizeSkip(input, skip: skip),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains(words),
+          ),
+        ),
+      );
+      await refused(true, 'もう読み終えている');
+      access.files = withFailed(access.files, input, attempts: 2);
+      await refused(false, '読ませないことにしていません');
+      await c.requestOrganizeSkip(input, skip: true);
+      await refused(true, '反映待ち');
+      access
+        ..requests.clear()
+        ..files = {...access.files, ..._skipFile(input)};
+      await refused(true, 'もうAIに読ませないことに');
     });
 
     testWidgets('確認のカードから送り、記録から戻せる', (t) async {
@@ -505,6 +702,11 @@ void main() {
       final list = nextListOf(c.repository!, now: DateTime.now());
       expect(list.candidates.single.line, '会場の候補の日を絞る');
       expect(list.candidates.single.shown, other);
+      // 探すときは、見出しでももとの文でも見つかる。
+      for (final words in ['案内を作り直す', '印刷所']) {
+        final now = RecordBook.of(c.repository!).now(words, at: DateTime.now());
+        expect(now!.next.single.shown, long, reason: words);
+      }
     });
 
     test('形の違う見出しは使わない', () {
@@ -549,6 +751,23 @@ void main() {
         'input_id': seedInput(1),
       });
       expect(at('detail-related'), findsNothing);
+      // 片付ける依頼を送った項目では、答えられない（送っても断られる）。
+      access.requests.clear();
+      await c.reload();
+      await t.pumpAndSettle();
+      expect(at('unrelated-${seedInput(1)}'), findsOneWidget);
+      await press(t, at('pane-done'));
+      await settleRows(t);
+      await openNextRow(t, seedTag(seeds, 0));
+      expect(at('detail-related'), findsOneWidget);
+      expect(at('unrelated-${seedInput(1)}'), findsNothing);
+      access.requests.clear();
+      await c.reload();
+      await c.requestHintDismiss(
+        'context-hub',
+        seedKey(seeds, 0),
+        seedInput(1),
+      );
       expect(c.repository!.intake.first.title, '「関係ありそうなメモ」に「関係ない」: 会場を決める');
     });
 
@@ -690,32 +909,165 @@ void main() {
       expect(access.sent.single.body.trim(), '会場の返事を待っている');
     });
 
-    test('下書きを下げる依頼を、本体が受け取る', () async {
+    test('下書きを下げる依頼と、今の文をそのまま残す依頼を、本体が受け取る', () async {
       final access = TempAccess();
       await access.init();
       addTearDown(() => access.directory.delete(recursive: true));
-      final input = HubRepository(fixture())
+      final service = CaptureService(access, location),
+          input = HubRepository(fixture())
               .projects[projectId]!
               .nowItems
               .first
-              .inputId,
-          files = _draft(fixtureFiles(), [('検証が進んでいる', input)]),
-          start = File('${access.directory.path}/start.json')
-            ..writeAsStringSync(jsonEncode(files));
+              .inputId;
+      var files = fixtureFiles(), count = 0;
+      Future<(HubRepository, CaptureResult)> take(
+        Future<CaptureResult> Function(String operation) send,
+      ) async {
+        final n = ++count,
+            saved = await send('${'$n' * 8}-2222-4333-8444-999999999999'),
+            start = File('${access.directory.path}/start-$n.json')
+              ..writeAsStringSync(jsonEncode(files));
+        files = await protocol(access, saved.requestId, start.path, 'out-$n');
+        final repo = HubRepository(fixture(files));
+        expect(repo.warnings, isEmpty);
+        return (repo, saved);
+      }
+
+      // 本体がメモから作った下書き。一覧に載せるかは、本体が決める。
+      void write() => files = {
+        ...files,
+        '90_system/current-drafts.json': jsonEncode({
+          'schema_version': 1,
+          'attempt': {
+            'at': DateTime.now().toUtc().toIso8601String(),
+            'status': 'done',
+          },
+          'drafts': [
+            {
+              'project_id': projectId,
+              'created_at': DateTime.now().toUtc().toIso8601String(),
+              'until': '2099-01-01T00:00:00Z',
+              'basis': 'a' * 64,
+              'lines': [
+                {
+                  'text': '検証が進んでいる',
+                  'sources': [
+                    {'input_id': input, 'latest_id': input},
+                  ],
+                },
+              ],
+            },
+          ],
+        }),
+      };
+      HubProject project(HubRepository repo) => repo.projects[projectId]!;
+      write();
+      final (drafted, _) = await take(
+        (o) => service.saveAction(o, projectId, '別のやること'),
+      );
+      expect(project(drafted).currentDraft!.texts, ['検証が進んでいる']);
+      final (dropped, sent) = await take(
+        (o) => service.saveProjectCurrent(o, projectId, null, const []),
+      );
+      expect(project(dropped).currentDraft, isNull);
+      expect(dropped.pendingCurrentOf(projectId), isNull);
       expect(
-        HubRepository(fixture(files)).projects[projectId]!.currentDraft!.texts,
-        ['検証が進んでいる'],
+        dropped.intake.firstWhere((i) => i.id == sent.requestId).title,
+        startsWith('AIのまとめを下げる依頼: '),
       );
-      final saved = await CaptureService(
-        access,
-        location,
-      ).saveProjectCurrent(_op, projectId, null, const []);
-      final after = HubRepository(
-        fixture(await protocol(access, saved.requestId, start.path, 'drop')),
+      // 自分で書いた文があるときに同じ文を送ると、その文は残り、下書きだけが下がる。
+      final (own, _) = await take(
+        (o) => service.saveProjectCurrent(o, projectId, null, ['自分で書いた文']),
       );
-      expect(after.warnings, isEmpty);
-      expect(after.projects[projectId]!.currentDraft, isNull);
-      expect(after.pendingCurrentOf(projectId), isNull);
+      write();
+      final (both, _) = await take(
+        (o) => service.saveAction(o, projectId, 'もう1つのやること'),
+      );
+      expect(project(both).currentDraft, isNotNull);
+      expect(project(both).ownCurrent!.lines, ['自分で書いた文']);
+      final (kept, _) = await take(
+        (o) => service.saveProjectCurrent(
+          o,
+          projectId,
+          project(own).ownCurrent!.id,
+          ['自分で書いた文'],
+        ),
+      );
+      expect(project(kept).currentDraft, isNull);
+      expect(project(kept).ownCurrent!.lines, ['自分で書いた文']);
+    });
+
+    testWidgets('取り消した後に案から書き直しても、同じ行を重ねない', (t) async {
+      final (_, access) = await startNext(t, seeds, change: drafted);
+      await openDirect(t, 'project:$projectId');
+      List<String> written() => t
+          .widget<TextField>(at('project-current-text'))
+          .controller!
+          .text
+          .split('\n');
+      await press(t, at('current-draft-use'));
+      await press(t, at('project-current-submit'));
+      Future<void> undo() async {
+        await press(
+          t,
+          find.descendant(
+            of: at('project-current-requested'),
+            matching: find.text('取り消す'),
+          ),
+        );
+        await settleRows(t);
+        expect(access.requests, isEmpty);
+      }
+
+      await undo();
+      await press(t, at('current-draft-use'));
+      expect(written(), ['原稿は半分まで進んでいる', '会場はまだ決まっていない']);
+    });
+
+    testWidgets('今のままでよいを取り消しても、書いていない文を書きかけにしない', (t) async {
+      await startNext(
+        t,
+        seeds,
+        change: (files) => _items(
+          drafted(files),
+          (list) => list['current'] = {
+            'id': 'PCU-${'1' * 26}',
+            'lines': ['会場の返事を待っている', '原稿を書き始めた'],
+            'written_at': '2026-11-30T00:00:00Z',
+          },
+        ),
+      );
+      await openDirect(t, 'project:$projectId');
+      await press(t, at('current-draft-drop'));
+      await settleRows(t);
+      await press(
+        t,
+        find.descendant(
+          of: at('project-current-requested'),
+          matching: find.text('取り消す'),
+        ),
+      );
+      await settleRows(t);
+      await press(t, at('current-draft-use'));
+      expect(
+        t.widget<TextField>(at('project-current-text')).controller!.text,
+        '原稿は半分まで進んでいる\n会場はまだ決まっていない',
+      );
+    });
+
+    testWidgets('見ていた案が新しい案に替わっていたら、下げずに知らせる', (t) async {
+      final (c, access) = await startNext(t, seeds, change: drafted);
+      await openDirect(t, 'project:$projectId');
+      access.files = _draft(access.files, [
+        ('会場を3つに絞った', seedInput(0)),
+      ], at: '2026-12-02T00:00:00Z');
+      await press(t, at('current-draft-drop'));
+      await settleRows(t);
+      expect(access.requests, isEmpty);
+      expect(noticeText(t), contains('AIのまとめが新しくなっています'));
+      expect(c.repository!.projects[projectId]!.currentDraft!.texts, [
+        '会場を3つに絞った',
+      ]);
     });
 
     test('形の違う下書きだけを捨て、項目の操作は止めない', () {

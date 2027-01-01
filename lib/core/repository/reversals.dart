@@ -138,9 +138,11 @@ extension HubRepositoryReversals on HubRepository {
     return item != null &&
         !item.resolved &&
         switch (way.kind) {
-          // 「片付いたかも」は、メモから読み取った行に付く。やることにした・移した行には、もう出ない。
+          // 「片付いたかも」は、メモから読み取った行に付く。やることにした・移した行には、もう出ない。「関係ありそうなメモ」は、
+          // 引き取った後や、片付けて戻した後の項目にも、また出る。
           AnswerKind.hint =>
-            item.key == read!.place!.key && !_reopenedSince(item, read),
+            !doneHintAnswered(id) ||
+                item.key == read!.place!.key && !_reopenedSince(item, read),
           AnswerKind.waitReply => item.waiting,
           // 片付けた後に期日が動いていなければ戻せる。日付を変える依頼や、次の回を片付ける依頼を送ってあれば、待つ。
           _ => switch (_outstandingSchedules[item.key]) {
