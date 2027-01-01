@@ -9,7 +9,6 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'capture_test.dart' show TempAccess, location;
-import 'recurring_ask_preferences_test.dart' show openMore;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 import 'nav_helpers.dart';
