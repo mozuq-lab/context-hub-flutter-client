@@ -19,6 +19,7 @@ import 'package:context_hub_client/ui/hub/action_add.dart' show showActionAdd;
 import 'package:context_hub_client/ui/dialogs/capture_dialog.dart' show WriteWay;
 import 'package:context_hub_client/ui/hub/hub_view.dart' show HubView;
 import 'package:context_hub_client/ui/hub/next_row.dart' show nextDate;
+import 'package:context_hub_client/ui/labels.dart' show dayChoiceLabel;
 import 'package:context_hub_client/ui/look/buttons.dart' show HubSegments;
 import 'package:context_hub_client/ui/look/select.dart' show HubSelect;
 import 'package:context_hub_client/ui/undo.dart' show wordsKept;
@@ -394,7 +395,8 @@ void main() {
     expect(chip('action-repeat-week-1').onSelected, isNull);
     await choose(t, 'action-due', 'action-due-1');
     final tomorrow = addScheduleDays(hubToday(), 1);
-    expect(dueShown(t), '明日');
+    // 0時から1日の区切りまでは、どの日かを添えて示す。
+    expect(dueShown(t), dayChoiceLabel('明日', tomorrow));
     await tapShown(t, find.byKey(const Key('action-repeat-week-1')));
     expect(chip('action-repeat-week-1').selected, isTrue);
     await t.tap(find.byKey(const Key('action-submit')));
