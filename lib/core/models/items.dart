@@ -715,6 +715,23 @@ bool validActionText(Object? value) =>
       unicode: true,
     ).hasMatch(value);
 
+/// AIが拾った行の文[source]を、直してもらわずに行動の文にする（1行にし、長ければ縮める。元の文は、元の行の参照に残る）。
+String actionTextOf(String source) {
+  final text = source
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .replaceAll(
+        RegExp(
+          r'[\p{Cc}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]',
+          unicode: true,
+        ),
+        '',
+      )
+      .trim();
+  return text.length <= actionTextChars
+      ? text
+      : '${clip(text, actionTextChars - 1).trimRight()}…';
+}
+
 /// 本体のNOWで、本人が追加した行動に付くラベル。
 const actionLabel = '本人が追加: ';
 

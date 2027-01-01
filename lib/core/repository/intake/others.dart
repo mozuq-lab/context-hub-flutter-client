@@ -138,6 +138,23 @@ final _researchKind = _IntakeKind(
   ),
 );
 
+/// まだ調べ始めていない「調べてまとめる」を取り消す依頼。この端末からは送らない（コマンドなど、ほかから届いたものを読む）。
+final _researchCancelKind = _IntakeKind(
+  const ['research-cancel'],
+  check: (repo, m, doc) => _require(
+    _confirmedEmpty(m, doc) &&
+        m['research_id'] is String &&
+        RegExp(r'^RSR-[0-9A-HJKMNP-TV-Z]{26}$').hasMatch(m['research_id']),
+  ),
+  title: (repo, read) => '「調べてまとめる」の取り消し',
+  accept: (repo, read, r, ack, input) => _require(
+    r['researchId'] == read.m['research_id'] &&
+        r['cancelled'] == true &&
+        r['deduped'] is bool,
+  ),
+  words: _noWords,
+);
+
 /// 端末どうしでそろえる好み（札・領域の語彙など）。語彙の反映待ちは読み終えてから決める。
 final _clientPreferencesKind = _IntakeKind(
   const ['client-preferences'],

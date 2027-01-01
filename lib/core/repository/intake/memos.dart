@@ -121,6 +121,7 @@ final _captureKind = _IntakeKind(
                     projectIdPattern.hasMatch(m['project']))) &&
             !m.containsKey('tool') &&
             HubRepositoryUnassigned._validActionMeta(m['meta']) &&
+            HubRepositoryUnassigned._validActionDone(m) &&
             // 問いはプロジェクトの未解決に載せる（プロジェクト未定に未解決の欄はない）。
             (m['project'] != null ||
                 !HubRepositoryUnassigned._questionMeta(m['meta'])),
@@ -130,7 +131,7 @@ final _captureKind = _IntakeKind(
   title: (repo, read) {
     final m = read.m, doc = read.doc;
     if (_actionCaptureOf(m)) {
-      return '${HubRepositoryUnassigned._questionMeta(m['meta']) ? 'まだ決めていないこと' : '次の一手'}に足す: ${doc.body}（${m['project'] == null ? 'プロジェクト未定' : repo.projects[m['project']]?.title ?? m['project']}）';
+      return '${m['done'] == true ? '候補に「もう済んでいる」' : '${HubRepositoryUnassigned._questionMeta(m['meta']) ? 'まだ決めていないこと' : '次の一手'}に足す'}: ${doc.body}（${m['project'] == null ? 'プロジェクト未定' : repo.projects[m['project']]?.title ?? m['project']}）';
     }
     if (_referenceCaptureOf(m)) {
       return '資料として保存: ${m['reference_title'] is String ? m['reference_title'] : readableTitle(doc.body)}${switch (m['attachment']) {
@@ -181,7 +182,19 @@ final _captureKind = _IntakeKind(
       repo._outstandingDrafts[usedDraft] = item.id;
     }
   },
+  record: (_, _) => null,
+  refused: (read, error) {
+    if (_actionCaptureOf(read.m) && read.m['done'] == true) {
+      if (error['reason'] case {'code': 'item-missing'}) {
+        read.item.detail =
+            'この候補は、もう一覧にありませんでした。先に片付けたか、やることにしたか、「やらない」にしたのかもしれません。読み直して、一覧を確かめてください。';
+      }
+    }
+  },
+  reverse: (repo, read) => repo._doneReversal(read),
   words: (m, doc) {
+    // 「もう済んでいる」は、本人が文を書かない。
+    if (_actionCaptureOf(m) && m['done'] == true) return const [];
     // AIが拾った行を、文を変えずに自分のやることにしただけの依頼は、取り消しても、元の行が候補に戻る。
     final from = !_actionCaptureOf(m)
         ? null
@@ -349,6 +362,31 @@ final _organizeRetryKind = _IntakeKind(
         item.detail = 'もう一度読みましたが、今度も読めませんでした。メモを開くと、理由を確かめられます。';
       }
     }
+  },
+  words: _noWords,
+);
+
+/// メモ1件を、AIに読ませなくてよいことにする・やめる依頼。この端末からは送らない（コマンドなど、ほかから届いたものを読む）。
+final _organizeSkipKind = _IntakeKind(
+  const ['organize-skip'],
+  check: (repo, m, doc) => _require(
+    _confirmedEmpty(m, doc) &&
+        const {'skip', 'unskip'}.contains(m['action']) &&
+        m['input_id'] is String &&
+        inputIdPattern.hasMatch(m['input_id']),
+  ),
+  title: (repo, read) {
+    final memo = repo._inputs[read.m['input_id']]?.title ?? read.m['input_id'];
+    return read.m['action'] == 'skip'
+        ? 'AIに読ませなくてよいことにする: $memo'
+        : 'AIに読ませなくてよいことにしたのをやめる: $memo';
+  },
+  resultInput: false,
+  accept: (repo, read, r, ack, input) {
+    _require(
+      r['inputId'] == read.m['input_id'] && r['action'] == read.m['action'],
+    );
+    read.recordId = _ackRecordId(r, 'skipId', 'OSK');
   },
   words: _noWords,
 );

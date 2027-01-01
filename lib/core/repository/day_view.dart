@@ -25,8 +25,12 @@ class DoneItem {
     required this.text,
     required this.at,
     required this.item,
+    required this.question,
     this.decision,
   });
+
+  /// 決める問いだったか（画面では「決まった」と示す）。
+  final bool question;
 
   /// 完了・解決の報告の記録ID（RES-…）。
   final String id;
@@ -182,6 +186,9 @@ extension HubRepositoryDayView on HubRepository {
           text: j['text'] as String,
           at: r.at,
           item: item != null && item.resolved && !item.excluded ? item : null,
+          question: item == null
+              ? j['section'] == 'open'
+              : settledQuestion(item),
           decision: _resolutionDecisions[j['id']],
         ),
       );

@@ -8,6 +8,7 @@ import '../../core/models.dart';
 import '../../core/next_list.dart';
 import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
+import '../../storage/capture_service.dart' show CaptureResult;
 import '../look/buttons.dart';
 import '../look/focus_block.dart';
 import '../look/icons.dart';
@@ -21,13 +22,18 @@ import '../undo.dart';
 import 'candidate_drops.dart';
 import 'confirm_bar.dart';
 import 'confirm_card.dart';
+import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
 import 'confirm_page.dart';
 import 'next_pane.dart';
 import 'next_row.dart';
 
-/// 「やることの候補」（AIがメモから拾っただけの行）の一覧と、やることにする・「やらない」にする操作。
+/// もう済んでいた候補を、完了にするボタンの名前。どの種類の候補でも同じにする。
+const doneWord = 'もう済んでいる';
+const _unconfirmedNotice = '保存できたか確かめていない操作があります。「反映待ち」で確かめてからやり直してください。';
+
+/// 「やることの候補」（AIがメモから拾っただけの行）の一覧と、やることにする・「もう済んでいる」・「やらない」にする操作。
 ///
 /// 本人のやることと混ぜず、1か所にまとめて出す。丸を押すと、自分のやることになる。
 extension HubNextCandidates on HubViewState {
@@ -127,7 +133,7 @@ extension HubNextCandidates on HubViewState {
             child: nextRow(
               row,
               view,
-              below: picking ? null : _dropLink(row),
+              below: picking ? null : _rowLinks(row),
               above: i == 0 ? null : rows[i - 1],
               pick: picking ? candidatePick(row) : null,
             ),
@@ -150,23 +156,36 @@ extension HubNextCandidates on HubViewState {
       ? '「やらない」にした候補は、あとから元に戻せます。AIにも、次に読むときに伝えます。'
       : '「やらない」は候補から外すだけです。';
 
-  /// 候補の行の下に置く「やらない」。まだ外せない行では出さない。
-  Widget? _dropLink(NextRow row) {
-    final target = row.dropTarget;
-    if (target == null) return null;
-    final look = HubLook.of(context);
+  /// 候補[row]に「もう済んでいる」を出せるか。
+  bool settlesCandidate(NextRow row) =>
+      row.settles(doneSupported: repo.intakeFeatures.actionDone);
+
+  /// 候補の行の下に置く「もう済んでいる」「やらない」。まだ選べない行では出さない。
+  Widget? _rowLinks(NextRow row) {
+    final target = row.dropTarget,
+            // 「提案」の行のキーが分からないときは、行の名前で見分ける。
+            tag =
+            (row.item?.key ?? target?.key)?.substring(0, 12) ?? row.id;
+    final look = HubLook.of(context), held = c.captureWarning != null;
+    Widget link(String word, String key, VoidCallback run) => HubLink(
+      word,
+      key: Key('candidate-$key-$tag'),
+      size: look.small,
+      color: look.sub,
+      semanticLabel: '$word: ${clip(row.shown, 60)}',
+      onPressed: held ? null : run,
+    );
+    final links = [
+      if (settlesCandidate(row))
+        link(doneWord, 'done', () => finishCandidate(row)),
+      if (target != null) link('やらない', 'drop', () => dropCandidate(row)),
+    ];
+    if (links.isEmpty) return null;
     return Padding(
       padding: EdgeInsets.only(left: look.touch ? 0 : 4),
       child: Align(
         alignment: AlignmentDirectional.centerStart,
-        child: HubLink(
-          'やらない',
-          key: Key('candidate-drop-${target.key.substring(0, 12)}'),
-          size: look.small,
-          color: look.sub,
-          semanticLabel: 'やらない: ${clip(row.shown, 60)}',
-          onPressed: c.captureWarning != null ? null : () => dropCandidate(row),
-        ),
+        child: Wrap(spacing: 20, children: links),
       ),
     );
   }
@@ -240,7 +259,7 @@ extension HubNextCandidates on HubViewState {
 
     if (edit || !validActionText(text)) return inDialog();
     if (c.unconfirmed.isNotEmpty) {
-      notice(context, '保存できたか確かめていない操作があります。「反映待ち」で確かめてからやり直してください。');
+      notice(context, _unconfirmedNotice);
       return false;
     }
     final texts = await checkSecretLinesBeforeSave(context, [
@@ -262,6 +281,61 @@ extension HubNextCandidates on HubViewState {
     );
     return result.last.saved;
   });
+
+  /// もう済んでいた候補を、1回で完了にする。項目キーのある行は、そのまま完了にする。「提案」の行は、本体が引き取ると同時に完了にする。
+  Future<void> finishCandidate(NextRow row, {bool chosen = false}) => _settle(
+    row,
+    doneWord,
+    chosen: chosen,
+    () async {
+      if (!settlesCandidate(row)) return false;
+      // 完了と同じく1回で送るので、確かめてから送る設定も同じに効かせる。
+      if (c.confirmComplete &&
+          (!await confirmAction(
+                doneWord,
+                '${row.shown}\n\nこの候補を完了にして、一覧から外します。もとのメモは変わりません。',
+                doneWord,
+              ) ||
+              !mounted)) {
+        return false;
+      }
+      final CaptureResult result;
+      if (row.item case final item?) {
+        await c.whenIdle();
+        if (!mounted) return false;
+        result = await c.requestItemResolution(row.scope, item.key, 'resolve');
+      } else {
+        if (c.unconfirmed.isNotEmpty) {
+          notice(context, _unconfirmedNotice);
+          return false;
+        }
+        final texts = await checkSecretLinesBeforeSave(context, [
+          actionTextOf(row.source!.text),
+        ], secrets: repo.secretPolicy);
+        if (!mounted || texts == null) return false;
+        await c.whenIdle();
+        if (!mounted) return false;
+        final batch = await c.requestActions(
+          row.scope,
+          // 伏せ字にして長くなっていれば、もう一度縮める。
+          [actionTextOf(texts.single)],
+          from: row.source,
+          done: true,
+        );
+        result = batch.last;
+      }
+      told.show(
+        (at) => requestNotice(
+          at,
+          c,
+          result,
+          '「${clip(row.shown, 40)}」を完了にしました。',
+          reported: row.shown,
+        ),
+      );
+      return result.saved;
+    },
+  );
 
   /// 候補を「やらない」にする。AIには読み直させない。
   Future<void> dropCandidate(NextRow row, {bool chosen = false}) =>

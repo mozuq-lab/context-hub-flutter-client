@@ -114,7 +114,7 @@ extension HubProjectClosed on HubViewState {
           row: (bool first) => back(
             item.shown,
             [
-              item.section == 'next' ? '次の一手' : '決めること',
+              repo.settledQuestion(item) ? '決めること' : '次の一手',
               '${exclusionReasonText(item.exclusionReason, item.exclusionLine)}${item.exclusionNote == null ? '' : '（${item.exclusionNote}）'}',
               if (on(item.resolvedAt) case final day when day.isNotEmpty) day,
             ].join('・'),
@@ -154,7 +154,7 @@ extension HubProjectClosed on HubViewState {
               return back(
                 item.shown,
                 [
-                  item.section == 'next' ? '完了' : '決まった',
+                  repo.settledQuestion(item) ? '決まった' : '完了',
                   if (on(item.resolvedAt) case final day when day.isNotEmpty)
                     day,
                 ].join('・'),

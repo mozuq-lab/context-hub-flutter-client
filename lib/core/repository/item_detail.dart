@@ -171,8 +171,9 @@ extension HubRepositoryItemDetail on HubRepository {
     String kind,
     Map<String, dynamic> j,
     Map<String, dynamic>? previous,
-    Map<String, HubPerson> people,
-  ) {
+    Map<String, HubPerson> people, {
+    required bool question,
+  }) {
     switch (kind) {
       case 'schedule':
         final due = j['due'], review = j['review_after'];
@@ -366,7 +367,7 @@ extension HubRepositoryItemDetail on HubRepository {
           _ => '答え合わせ：${decisionCheckOutcomeLabels[outcome]}$said',
         };
       case 'resolution':
-        final done = j['section'] == 'open' ? '決まった' : '完了にした';
+        final done = question ? '決まった' : '完了にした';
         final decided = j['decision'];
         return switch (j['action']) {
           'resolve'
@@ -461,6 +462,7 @@ extension HubRepositoryItemDetail on HubRepository {
         decided == null ? r.j : {...r.j, 'decision': decided},
         previous[r.kind],
         people,
+        question: r.j['section'] == 'open' && !unverifiedNext(item),
       );
       previous[r.kind] = r.j;
       if (label == null) continue;

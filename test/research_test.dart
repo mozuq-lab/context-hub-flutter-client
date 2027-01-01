@@ -236,6 +236,27 @@ void main() {
       }),
     );
     expect(merge.researches.single.result!.recordsError, 'timeout');
+    // 調べる前に取り消した依頼の記録も読み、注意を残さない（注意があると、期日の通知を止めるため）。
+    final cancelled = HubRepository(
+      fixture({
+        ...fixtureFiles(),
+        researchPath: jsonEncode(
+          researchRecord({
+            'status': 'failed',
+            'error': 'cancelled',
+            'title': '',
+            'report': '',
+            'web_sources': <Object>[],
+            'record_sources': <Object>[],
+          }),
+        ),
+      }),
+    );
+    expect(cancelled.warnings, isEmpty);
+    expect(
+      researchStatus(cancelled.researches.single.result!),
+      '調べる前に取り消しました',
+    );
     expect(isWebUrl('https://example.com/a b'), isFalse);
     expect(isWebUrl('https://a@example.com/'), isFalse);
     expect(isWebUrl('https://example.com/a'), isTrue);

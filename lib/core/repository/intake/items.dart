@@ -51,7 +51,7 @@ final _itemResolutionKind = _IntakeKind(
         ? switch (item) {
             null => '片付けた',
             _ when item.repeating => '繰り返しをやめる',
-            _ => item.section == 'open' ? '決まった' : '完了',
+            _ => repo.settledQuestion(item) ? '決まった' : '完了',
           }
         : m['action'] == 'exclude' && m['project_id'] == unassignedScope
         ? 'もうやらない'

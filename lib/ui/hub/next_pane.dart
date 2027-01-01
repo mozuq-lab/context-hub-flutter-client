@@ -32,7 +32,6 @@ import 'hub_common.dart';
 import 'hub_view.dart';
 import 'intake_page.dart';
 import 'item_action_list.dart';
-import 'item_actions.dart';
 import 'item_more.dart';
 import 'item_rows.dart';
 import 'next_candidates.dart';
@@ -715,6 +714,14 @@ extension HubNextPane on HubViewState {
                                 : _keepToday(row, item),
                       child: const Text('今日やる'),
                     ),
+                  if (settlesCandidate(row))
+                    OutlinedButton(
+                      key: const Key('pane-settle'),
+                      onPressed: blocked
+                          ? null
+                          : () => finishCandidate(row, chosen: true),
+                      child: const Text(doneWord),
+                    ),
                 ],
               ),
             ),
@@ -784,6 +791,12 @@ extension HubNextPane on HubViewState {
           Text(
             dropNote,
             key: const Key('pane-drop-note'),
+            style: look.noteStyle,
+          ),
+        if (source != null && !settlesCandidate(row))
+          Text(
+            '済んでいたものは、「やることにする」を選び、反映されてから完了にしてください。Mac miniの本体を更新すると、ここから1回で完了にできます。',
+            key: const Key('pane-not-settled'),
             style: look.noteStyle,
           ),
       ],
@@ -1090,18 +1103,6 @@ extension HubNextPane on HubViewState {
               choices: [
                 for (final a in listed)
                   if (a.op.group == g) choice(a.key, a.label, run(a)),
-                // もう済んでいた候補は、確定せずに片付けられる。
-                if (g == ItemOpGroup.tidy && row.candidate)
-                  choice(
-                    Key('${row.unassigned ? 'unassigned-' : ''}resolve-$tag'),
-                    row.question ? '決まったことにする' : '完了にする',
-                    () => _leaving(
-                      row,
-                      () => row.project == null
-                          ? reportUnassigned(item, 'resolve')
-                          : reportItem(row.project!, item),
-                    ),
-                  ),
               ],
             ),
         ]),

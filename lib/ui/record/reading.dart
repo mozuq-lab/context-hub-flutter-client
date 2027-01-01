@@ -112,16 +112,18 @@ extension _RecordReading on _RecordDetailState {
   /// このメモから拾った項目の1行。押すと、項目を開く。
   Widget _itemRow(String scope, NowItemRef item, {Key? key}) {
     final look = HubLook.of(context),
-        question = item.section == 'open',
-            // 自分のものにした項目か。ほかは、AIが拾っただけのもの（「次の一手」の候補と同じ決まり）。
+        marked = !repo.intakeFeatures.actions || nextMarked(item, const {}),
+            // 決めることとして示すか。「未確認」の次の一手は、本人が期日などを付けている間だけ（「次の一手」の一覧と同じ決まり）。
+            question =
+            repo.settledQuestion(item) ||
+            item.section == 'open' && marked && !item.resolved,
+            // 自分のものにした項目か。ほかは、AIが拾っただけのもの。
             own =
-            item.action ||
-            !question &&
-                (!repo.intakeFeatures.actions || nextMarked(item, const {})),
+            item.action || !question && marked,
         kind = switch (item.section) {
           'current' => '現在地',
-          'open' => 'まだ決めていないこと',
-          'next' when own => '次の一手',
+          _ when question => 'まだ決めていないこと',
+          _ when own => '次の一手',
           _ => 'やることの候補',
         },
         state = item.excluded

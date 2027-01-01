@@ -76,6 +76,13 @@ class NextRow {
       : item != null && source != null
       ? (scope: scope, key: item!.key)
       : null;
+
+  /// 「もう済んでいる」を選べる候補か。項目キーのある行は、そのまま完了にする。「提案」の行は、引き取ると同時に完了にするので、
+  /// 対応した本体が要る（[doneSupported]）。
+  bool settles({required bool doneSupported}) =>
+      candidate &&
+      (item != null ||
+          section == 'proposals' && source != null && doneSupported);
   String? get due => item?.due ?? pending?.due;
 
   /// 元のメモの入力ID。本人が足した行動では、引き取った元の行のメモ（なければnull）。

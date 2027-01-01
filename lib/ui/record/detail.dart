@@ -213,6 +213,7 @@ class _RecordDetailState extends State<RecordDetail> {
       _ => 'AIの作業の記録',
     },
     'action' when root.isQuestion => '自分で足した、決めたいこと',
+    'action' when root.metadata['done'] == true => '「もう済んでいる」を選んだ候補',
     'action' => '自分で足したやること',
     'idea' => 'アイデア（AIの要約）',
     'knowledge' => '知識',

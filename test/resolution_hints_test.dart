@@ -188,11 +188,11 @@ void main() {
       (i) => i.hints.isNotEmpty,
     );
     final prefix = item.key.substring(0, 12);
-    // 行を押すと、右の欄に、もとになった言葉が出る。完了にする操作は「ほか」にある。
+    // 行を押すと、右の欄に、もとになった言葉が出る。完了にする操作は「もう済んでいる」。
     await openMore(tester, prefix);
     expect(find.text('片付いたかも（AIの推測）'), findsWidgets);
     expect(find.text('「${item.hints.single.quote}」'), findsOneWidget);
-    expect(find.byKey(Key('resolve-$prefix')), findsOneWidget);
+    expect(find.byKey(const Key('pane-settle')), findsOneWidget);
     await tester.tap(find.byKey(Key('dismiss-hint-$prefix')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('confirm-action')), findsNothing);

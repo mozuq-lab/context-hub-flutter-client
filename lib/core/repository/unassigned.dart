@@ -134,6 +134,16 @@ extension HubRepositoryUnassigned on HubRepository {
           (_actionSourceOf(meta) != null ||
               (_questionMeta(meta) && meta.length == 1)));
 
+  /// 行動の追加に添えた「もう済んでいる」（`done`）の形か。「提案」の行（キーのない元の行）を引き取るときだけ添えられる。
+  static bool _validActionDone(Map<String, dynamic> m) =>
+      !m.containsKey('done') ||
+      m['done'] == true &&
+          !_questionMeta(m['meta']) &&
+          switch (_actionSourceOf(m['meta'])) {
+            final from? => from.key == null,
+            null => false,
+          };
+
   /// 行動の元の行の参照（本体のassertActionMetaと同じ形）。形が合わなければnull。
   static ActionSource? _actionSourceOf(Object? meta) {
     if (meta is! Map ||
@@ -219,9 +229,12 @@ extension HubRepositoryUnassigned on HubRepository {
               ),
             ) ||
             unassignedItems.any((i) => i.inputId == inputId && i.action));
+    final done = m['done'] == true;
     if (item.state == 'accepted') {
       item.detail = shown
-          ? 'Mac miniが、${question ? '「まだ決めていないこと」' : '次の一手'}に足しました。'
+          ? done
+                ? 'Mac miniが、完了にしました。'
+                : 'Mac miniが、${question ? '「まだ決めていないこと」' : '次の一手'}に足しました。'
           : 'Mac miniが受け取り済み。現状の同期を待っています。';
     }
     final from = m['meta'] == null ? null : _actionSourceOf(m['meta']);
@@ -259,6 +272,12 @@ extension HubRepositoryUnassigned on HubRepository {
           : null,
       question: question,
     );
+    // もう済んでいた候補は、やることの一覧には並べない（元の行だけを外す）。
+    if (done) {
+      _pendingDone.add(pending);
+      _pendingActionStatus[item.id] = item;
+      return;
+    }
     (question ? project!.pendingQuestions : project?.pendingActions ?? unassignedPendingActions)
         .add(pending);
     _pendingActionStatus[item.id] = item;
@@ -266,11 +285,20 @@ extension HubRepositoryUnassigned on HubRepository {
 
   /// NOWの「提案」の行を行動にするときの、元の行（根拠の入力IDと本文）。行の形が合わないときはnull。
   /// 本体はNOWへ本文を無害化（改行を空白に、HTMLコメントの開始を無効に）して載せ、元の本文で照合する。
-  /// そのため処理記録から同じ表示になる本文を探し、1件に決まればそれを使う。処理記録がないときは表示の本文を使う。
+  /// そのため項目一覧の「提案」か、処理記録から同じ表示になる本文を探し、1件に決まればそれを使う。処理記録がないときは表示の本文を使う。
   ActionSource? proposalSource(NowEntry entry) {
     final m = HubRepository._proposalRow.firstMatch(entry.raw);
     if (m == null) return null;
     final shown = m[1]!, id = m[2]!;
+    // 項目一覧には、本体が照合する元の文がそのまま載っている。
+    final listed = {
+      for (final p in projects.values)
+        for (final row in p.proposals)
+          if (row.inputId == id && _nowText(row.text) == shown) row.text,
+    };
+    if (listed.length == 1 && listed.single.length <= 2000) {
+      return ActionSource(inputId: id, text: listed.single);
+    }
     final candidates = <String>{};
     for (final r in _receiptsByRoot[id] ?? const <Map<String, dynamic>>[]) {
       final result = r['result'];
@@ -442,6 +470,11 @@ extension HubRepositoryUnassigned on HubRepository {
         return true;
       });
     }
+    _pendingDone.removeWhere((a) {
+      if (a.inputId == null || !moved.contains(a.inputId)) return false;
+      _pendingActionStatus[a.requestId]?.detail = 'Mac miniが、完了にしました。';
+      return true;
+    });
     return moved;
   }
 
@@ -464,6 +497,7 @@ extension HubRepositoryUnassigned on HubRepository {
       ...p.pendingQuestions,
     ],
     ...unassignedPendingActions,
+    ..._pendingDone,
   ];
 
   /// 行動にした行（反映待ちの行動の元と、どの置き場の行動にも記録された元の行）の、根拠の入力IDと本文の組。

@@ -243,6 +243,8 @@ final List<_IntakeKind> _intakeKinds = [
   _projectCurrentKind,
   _candidateDeclineKind,
   _answerUndoKind,
+  _researchCancelKind,
+  _organizeSkipKind,
 ];
 
 /// 操作名 → 定義。

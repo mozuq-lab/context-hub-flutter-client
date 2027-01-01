@@ -145,6 +145,7 @@ String intakeStateLabel(String state) => switch (state) {
   return status.operation == 'capture' &&
           !title.startsWith('次の一手に足す') &&
           !title.startsWith('まだ決めていないことに足す') &&
+          !title.startsWith('候補に「もう済んでいる」') &&
           !title.startsWith('資料として保存')
       ? (text: title, kind: null)
       : titleParts(title);

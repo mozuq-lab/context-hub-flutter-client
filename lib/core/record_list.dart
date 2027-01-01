@@ -270,12 +270,15 @@ class RecordAsk {
   DateTime get at => ask?.at ?? research!.at;
   String? get project => ask != null ? ask!.project : research!.project;
 
-  /// 答え（調べた結果）が届いた日時。まだ届いていなければnull。
+  /// 調べる前に、本人が取り消したものか。
+  bool get cancelled => research?.result?.error == 'cancelled';
+
+  /// 答え（調べた結果）が届いた日時。まだ届いていない・取り消したものではnull。
   DateTime? get cameAt {
     if (ask?.answer case final a? when !a.pending) {
       return a.answeredAt ?? a.askedAt;
     }
-    if (research?.result case final r? when !r.pending) {
+    if (research?.result case final r? when !r.pending && !cancelled) {
       return r.finishedAt ?? r.askedAt;
     }
     return null;
@@ -504,7 +507,7 @@ class RecordBook {
     final chosen = d.decision?.chosen;
     return RecordEntry(
       id: 'done:${d.id}',
-      kind: d.section == 'open' ? RecordKind.decided : RecordKind.done,
+      kind: d.question ? RecordKind.decided : RecordKind.done,
       text: plainInline(chosen ?? d.text),
       question: chosen == null ? null : plainInline(d.text),
       at: d.at,

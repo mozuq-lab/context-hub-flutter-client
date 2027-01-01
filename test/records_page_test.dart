@@ -17,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'agenda_test.dart' show withPerson;
 import 'blocks_day_close_withdraw_test.dart' show withDayClose;
+import 'confirm_page_test.dart' show text;
 import 'day_view_test.dart' show withDays;
 import 'fixtures.dart';
 import 'item_detail_test.dart' show itemRecord;
@@ -1062,6 +1063,28 @@ void main() {
       expect(pane(t).join(), contains('選んだプロジェクトが見つからなくなりました'));
       await press(t, at('answer-again'));
       expect(question(t), 'バックアップは？');
+    });
+
+    testWidgets('調べる前に取り消したものは、失敗とは言わず、もう一度頼める', (t) async {
+      await _open(t, {
+        ...mixed(),
+        '90_system/research/$researchId.json': jsonEncode(
+          researchRecord({
+            'status': 'failed',
+            'error': 'cancelled',
+            'title': '',
+            'report': '',
+            'web_sources': <Object>[],
+            'record_sources': <Object>[],
+          }),
+        ),
+      });
+      await press(t, row('バックアップの方式を調べて、調べもの・取り消しました'));
+      expect(text(t, 'answer-stopped'), '調べる前に取り消しました。');
+      expect(at('answer-failed'), findsNothing);
+      expect(at('answer-widen'), findsNothing);
+      await press(t, at('answer-again'));
+      expect(question(t, 'research'), 'バックアップの方式を調べて');
     });
   });
 

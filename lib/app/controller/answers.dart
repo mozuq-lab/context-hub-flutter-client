@@ -158,7 +158,7 @@ extension HubControllerAnswers on HubController {
       item?.inputId ?? proposal!.inputId,
       item?.text ?? proposal!.text,
     )) {
-      return 'この行は既に「やることにする」を押しています。次の一手を確認してください。';
+      return 'この候補は、既に自分のやることにしたか、済んだものにしています。「反映待ち」と次の一手を確かめてください。';
     }
     if (item == null) return null;
     if (item.action || item.resolved) return _changedList;

@@ -142,7 +142,7 @@ extension HubRecordPane on HubViewState {
         ],
       );
     }
-    final decision = done.decision, next = done.section == 'next';
+    final decision = done.decision, next = !done.question;
     return (
       id: id,
       label: next ? '片付けたことの中身と操作' : '決めたことの中身と操作',

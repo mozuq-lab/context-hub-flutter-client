@@ -417,8 +417,14 @@ void main() {
     );
     Finder drop(int index) =>
         find.byKey(Key('candidate-drop-${seedTag(seeds, index)}'));
+    Finder finished(int index) =>
+        find.byKey(Key('candidate-done-${seedTag(seeds, index)}'));
 
-    for (final (name, target) in [('確定', ring), ('やらない', drop)]) {
+    for (final (name, target) in [
+      ('確定', ring),
+      ('もう済んでいる', finished),
+      ('やらない', drop),
+    ]) {
       testWidgets('候補の$name: 行が詰まった直後の同じところは、上がってきた候補に効かせない', (tester) async {
         final (_, access) = await startNext(tester, seeds);
         await openCandidates(tester);

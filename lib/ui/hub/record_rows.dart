@@ -20,6 +20,7 @@ import '../look/row.dart' show HubRow;
 import '../look/text_width.dart';
 import 'columns.dart';
 import 'hub_view.dart';
+import 'next_candidates.dart' show doneWord;
 import 'next_pane.dart';
 import 'next_row.dart' show nextDate, nextOn;
 import 'screen_head.dart' show monthDay;
@@ -473,6 +474,7 @@ String? recordKindName(RecordEntry e) => switch (e.kind) {
     final String tool when tool.trim().isNotEmpty => '${agentLabel(tool)}の作業',
     _ => 'AIの作業',
   },
+  RecordKind.action when e.memo!.root.metadata['done'] == true => doneWord,
   RecordKind.action => '足したやること',
   RecordKind.question => '足した問い',
   RecordKind.idea => 'アイデア',

@@ -94,7 +94,7 @@ extension HubItemMore on HubViewState {
         parts: [listed.parts.first, ?placePart(scope), ...listed.parts.skip(1)],
       );
     }
-    final next = item.section == 'next',
+    final next = !repo.settledQuestion(item),
         today = hubToday(),
         at = item.resolvedAt,
         decided = repo.decisionOf(item),

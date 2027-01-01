@@ -319,6 +319,9 @@ class IntakeFeatures {
   bool get actionContexts =>
       actions && contexts && actionFields.contains('contexts');
 
+  /// AIの候補の「提案」の行を、引き取ると同時に完了にできる（もう済んでいたもの）。
+  bool get actionDone => actions && actionFields.contains('done');
+
   /// 行動を追加するときに、期日を一緒に付けられる（追加の反映を待ってから付け直さなくてよい）。
   bool get actionDue =>
       actions &&

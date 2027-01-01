@@ -43,6 +43,10 @@ AskState askStateOf(HubRepository repo, RecordAsk a) {
       const ['rejected', 'conflict'].contains(request.state)) {
     return state('送れませんでした', failed: true, why: request.detail);
   }
+  // 本人が取り消したものは、失敗とは言わない。
+  if (a.cancelled) {
+    return state('取り消しました', why: '${researchFailureLabels['cancelled']}。');
+  }
   if (answer?.status == 'failed' || result?.status == 'failed') {
     return state(
       ask ? '答えられませんでした' : '調べられませんでした',
@@ -560,7 +564,9 @@ class AnswerDetail extends StatelessWidget {
     // まだ答えを待っている間は、取り消して聞き直せるので出さない。
     if (onAgain == null ||
         !able ||
-        ask.cameAt == null && !askStateOf(repo, ask).failed) {
+        ask.cameAt == null &&
+            !ask.cancelled &&
+            !askStateOf(repo, ask).failed) {
       return null;
     }
     return Align(
