@@ -4,7 +4,7 @@
 
 ## メモから「調べてまとめる」を頼む（2027-01-01）
 
-- 本体の固定参照を、アプリで書いたメモも印で依頼にする直しを加えた本体のブランチ（mozuq-lab/context-hub の `claude/project-thread-j8vktp`）のコミット（`3e2caeb`。本体PR #123。取り込み後はmainの取り込みコミットへ付け替える）へ進めた。途中の本体の変更（機能一覧の`project_current_draft`・`item_related`・`screen_state`と`90_system/screen-state.json`）に合わせて、読取fixtureにはその2つのファイルだけを、固定参照の本体で作り直した出力から、今のfixtureのIDに置き換えて足した（全部を作り直すとULIDが変わり、IDを決め打ちしている画面のテストが落ちるため）。
+- 本体の固定参照を、アプリで書いたメモも印で依頼にする直し（本体PR #123）のmergeコミット（`9d83bd1`）へ進めた。途中の本体の変更（機能一覧の`project_current_draft`・`item_related`・`screen_state`と`90_system/screen-state.json`）に合わせて、読取fixtureにはその2つのファイルだけを、固定参照の本体で作り直した出力から、今のfixtureのIDに置き換えて足した（全部を作り直すとULIDが変わり、IDを決め打ちしている画面のテストが落ちるため）。
 - 印の規則（`lib/core/memo_research.dart`: 印の終わり・調べる中身があるか・依頼の文）が本体と同じ答えになることを、`test/rule_cases_test.dart`で本体の`rule-cases.json`の例（`memo-research-marker`・`memo-research-subject`・`memo-research-question`）と突き合わせて確認した。
 - `test/protocol_test.dart`で、印を付けたメモを固定参照の本体へ渡し、メモの入力IDを受付IDにした調べ待ちの依頼（出典`memo`）になること、「調べない」を選んだメモ（`research: false`）は依頼にならないことを確認した。
 - `test/research_test.dart`で、取り消しの依頼（`research-cancel`）を固定参照の本体へ渡し、調べ待ちの依頼が取り消し（`cancelled`）として閉じること、機能一覧から頼めるか（`research.from_memos`・`research.app_memos`・`capture_fields`の`research`。`app_memos`のない本体は、アプリのメモを依頼にしないので頼めないとする）を読むこと、画面で「メモから」と取り消し（確かめてから送る。送った後は反映待ちと示す。調べ始めた依頼（`attempts`が1以上）には出さず、送っても断る）、メモを書く画面の印の案内と「調べない」の切り替え、話ごとに分けて送るときに分けた話ごとの最初の印で頼むこと（「調べない」は印がある話すべてに付ける）、資料として保存するメモには頼まないと示すこと、受け取られる前のメモの編集で印の案内を出すことを確認した。書きかけに「調べない」を残すことは`test/draft_test.dart`で、ふつうのメモにだけ`research`を付けることは`test/capture_test.dart`で確認した。
