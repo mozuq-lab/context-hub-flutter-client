@@ -203,6 +203,30 @@ void main() {
       expect(_check(t)!.value, isFalse);
     });
 
+    testWidgets('話をまとめて初めて調べることができたときも、分ける画面で外せる', (t) async {
+      final (_, access) = await _open(t);
+      await openWrite(t);
+      await _write(t, '今日の記録\n\n調べて:\n\n扇風機の選び方');
+      await openWriteMore(t);
+      await press(t, at('memo-split-send'));
+      final check = at('split-research'), join = at('memo-split-join-2');
+      expect(check, findsNothing);
+      await press(t, join);
+      expect(t.widget<HubCheck>(check).note, contains('印がある話（1件）'));
+      await press(t, check);
+      expect(t.widget<HubCheck>(check).note, 'メモとしてだけ保存します。');
+      // 分け方を変えて戻しても、外したまま。
+      await press(t, join);
+      expect(check, findsNothing);
+      await press(t, join);
+      expect(t.widget<HubCheck>(check).value, isFalse);
+      await press(t, at('memo-split-submit'));
+      await settleRows(t);
+      expect([for (final s in access.sent) s.meta['research']], [null, false]);
+      expect(access.sent.last.body.trim(), '調べて:\n\n扇風機の選び方');
+      expect(noticeText(t), isNot(contains('Web')));
+    });
+
     testWidgets('資料として保存するメモは頼めないことを示し、対応していない本体では何も出さない', (t) async {
       final (c, access) = await _open(t);
       await openWrite(t);

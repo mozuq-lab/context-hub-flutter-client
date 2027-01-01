@@ -421,6 +421,9 @@ extension HubControllerOtherRequests on HubController {
           if (found == null || !found.pending) {
             throw StateError('この依頼は、もう調べ待ちではありません。表示を確かめてください。');
           }
+          if (found.attempts == null) {
+            throw StateError('調べ始めたか確かめられないため、取り消せません。読み直してください。');
+          }
           if (!found.cancellable) {
             throw StateError('Mac miniがもう調べ始めているため、取り消せません。');
           }

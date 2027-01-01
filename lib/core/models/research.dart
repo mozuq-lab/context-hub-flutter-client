@@ -90,12 +90,12 @@ class ResearchResult {
     this.model,
     this.error,
     this.source = '',
-    this.attempts = 0,
+    this.attempts,
   });
 
   /// 調べ始めた回数（本体の記録の`attempts`）。調べている間と、途中で止まった後も`pending`のまま数が増える。
-  /// 本体は、1回でも調べ始めた依頼の取り消しを断る。
-  final int attempts;
+  /// 本体は、1回でも調べ始めた依頼の取り消しを断る。回数が分からないときはnullのままにする。
+  final int? attempts;
 
   /// まだ調べ始めていない調べ待ちか（取り消せる）。
   bool get cancellable => pending && attempts == 0;

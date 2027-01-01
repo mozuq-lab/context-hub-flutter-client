@@ -36,6 +36,25 @@ extension _CaptureResearchNote on _CaptureDialogState {
             )
             .length;
 
+  /// 分けて送る画面での、いまの分け方[texts]で頼む話の数と、頼むかの印。まとめ方で印と本文がつながることがあるので、分け方が変わるたびに
+  /// 数え直す。
+  Widget _splitResearchNote(List<String> texts) => ListenableBuilder(
+    listenable: widget.controller,
+    builder: (context, _) {
+      final count = !_canMemoResearch
+          ? 0
+          : texts.where((part) => _researchQuestion(part) != null).length;
+      return count == 0
+          ? const SizedBox.shrink()
+          : StatefulBuilder(
+              builder: (context, refresh) => _researchCheck(
+                'この分け方では、最初に「調べて」の印がある話（$count件）を、AIがWebで調べて、下書きを書きます。',
+                refresh: refresh,
+              ),
+            );
+    },
+  );
+
   /// 保存したメモ[sent]を、本体が「調べてまとめる」の依頼にもするか。
   bool _asksResearch(WritingDraft sent) =>
       _canMemoResearch &&
@@ -83,16 +102,19 @@ extension _CaptureResearchNote on _CaptureDialogState {
     },
   );
 
-  /// 「調べてまとめる」にも頼むかの印。外すと、分けて送るときも、どの話も頼まない。
-  Widget _researchCheck(String plan) => Padding(
+  /// 「調べてまとめる」にも頼むかの印。外すと、分けて送るときも、どの話も頼まない。[refresh]は、分けて送る画面に出したときの描き直し。
+  Widget _researchCheck(String plan, {StateSetter? refresh}) => Padding(
     padding: const EdgeInsets.only(top: 8),
     child: HubCheck(
       '「調べてまとめる」にも頼む',
-      key: const Key('memo-research'),
+      key: Key(refresh == null ? 'memo-research' : 'split-research'),
       value: !_researchOff,
       onChanged: locked || busy
           ? null
-          : (on) => _choose(() => _researchOff = !on),
+          : (on) {
+              _choose(() => _researchOff = !on);
+              refresh?.call(() {});
+            },
       note: _researchOff
           ? 'メモとしてだけ保存します。'
           : '$plan印の後の文は、Web検索にも使われます。Mac miniに届いてから15分ほどは調べないので、その間なら、「記録」の「AIに聞いたこと」から取り消せます。',

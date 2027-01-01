@@ -413,6 +413,17 @@ void main() {
     );
   });
 
+  test('調べ始めた回数が分からないときは、未着手として取り消せる扱いにしない', () {
+    for (final count in [null, '0', -1]) {
+      final record = researchRecord({'status': 'pending', 'attempts': count});
+      if (count == null) record.remove('attempts');
+      final repo = HubRepository(
+        fixture({...fixtureFiles(), researchPath: jsonEncode(record)}),
+      );
+      expect(repo.researches.single.result!.cancellable, isFalse);
+    }
+  });
+
   testWidgets('調べてまとめるで依頼を送り、届いた下書きを直して資料として保存できる', (tester) async {
     tester.view.physicalSize = const Size(1280, 1000);
     tester.view.devicePixelRatio = 1;
