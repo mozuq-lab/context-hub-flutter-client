@@ -11,6 +11,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'milestones_revisits_test.dart' show ulidId;
 import 'nav_helpers.dart';
 import 'next_access.dart';
 import 'next_vault.dart';
@@ -151,6 +152,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(LinearProgressIndicator), findsNothing);
     expect(tester.getRect(target), before);
+  });
+
+  testWidgets('読めない記録の知らせは、3件から1つの囲みにまとめ、押すと中身を並べる', (tester) async {
+    final (c, access) = await _open(tester, const Size(1280, 800));
+    final files = access.files,
+        box = find.byKey(const Key('vault-warnings')),
+        list = find.byKey(const Key('vault-warnings-list')),
+        toggle = find.byKey(const Key('vault-warnings-open'));
+    Future<void> broken(int count) async {
+      access.files = {
+        ...files,
+        for (var i = 1; i <= count; i++)
+          '00_inbox/2026-11-01_${ulidId('IN', 500 + i)}.md': '形の違う記録',
+      };
+      await c.reload();
+      await tester.pumpAndSettle();
+    }
+
+    Iterable<String> notes() =>
+        tester.widgetList<NoticeBox>(find.byType(NoticeBox)).map((n) => n.text);
+    await broken(2);
+    expect(box, findsNothing);
+    expect(notes().where((t) => t.contains('形式・参照・整合性')), hasLength(2));
+    await broken(32);
+    expect(notes().single, contains('32件あります。'));
+    expect(notes().single, isNot(contains('形式・参照・整合性')));
+    // 一覧は、囲みのすぐ下にそのまま見えている。
+    expect(
+      find.byKey(const Key('next-quick-add')).hitTestable(),
+      findsOneWidget,
+    );
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    final lines = tester.widget<NoticeBox>(list).text.split('\n');
+    expect(lines.take(30), everyElement(startsWith('・00_inbox/')));
+    expect(lines.skip(30), ['ほか2件']);
+    expect(tester.takeException(), isNull);
+    // 同じ所をもう一度押すと、閉じる。
+    await settleRows(tester);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(list, findsNothing);
+    expect(notes(), hasLength(1));
+    await broken(0);
+    expect(box, findsNothing);
   });
 
   testWidgets('低い画面の印だけの並びは、選んだ画面の印が見えるところまで送り、反映の様子にも届く', (tester) async {

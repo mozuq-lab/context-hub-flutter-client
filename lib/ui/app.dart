@@ -449,7 +449,8 @@ class _HubShellState extends State<HubShell> {
     place ??= inside;
     final here = (page: page, place: hub.currentState?.place);
     if (hubMainPages.contains(target)) {
-      if (target != page) {
+      // 同じ画面の中の別のところを直接開いたとき（「記録」で読んでいるメモのタグを押したときなど）も、いまのところへ戻れるようにする。
+      if (target != page || (place?.direct ?? false)) {
         // ほかの画面の中のここを直接開いてきたときは、そこからさらに戻る先も残す。
         before = _Before(
           here,

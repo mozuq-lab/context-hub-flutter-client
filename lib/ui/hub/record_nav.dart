@@ -99,7 +99,7 @@ extension HubRecordNav on HubViewState {
     final look = HubLook.of(context),
         month = _shownMonth(today),
         now = today.substring(0, 7),
-        first = repo.dayDates.firstOrNull?.substring(0, 7) ?? now,
+        first = book.days.firstOrNull?.substring(0, 7) ?? now,
         counts = book.dayCounts(month),
         most = counts.values.fold(0, math.max),
         y = int.parse(month.substring(0, 4)),

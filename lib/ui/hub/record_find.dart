@@ -230,7 +230,8 @@ extension HubRecordFind on HubViewState {
               child: Text(p.title, overflow: TextOverflow.ellipsis),
             ),
         ],
-        onChanged: (v) => findBy(find.put(project: v == '' ? null : v)),
+        onChanged: (v) =>
+            findBy(find.put(project: v == '' ? null : v, day: null)),
       ),
       DropdownButtonFormField<int>(
         key: ValueKey(('find-period', find.days)),
@@ -242,7 +243,7 @@ extension HubRecordFind on HubViewState {
           for (final MapEntry(:key, :value) in recordPeriods.entries)
             DropdownMenuItem(value: key, child: Text(value)),
         ],
-        onChanged: (v) => findBy(find.put(days: v == 0 ? null : v)),
+        onChanged: (v) => findBy(find.put(days: v == 0 ? null : v, day: null)),
       ),
     ];
     return KeyedSubtree(
@@ -488,7 +489,7 @@ extension HubRecordFind on HubViewState {
         _tagChips(
           all.take(limit).toList(),
           key: const Key('search-tags'),
-          onPick: (tag) => findBy(find.put(tag: tag)),
+          onPick: (tag) => findBy(find.put(tag: tag, day: null)),
           end: all.length <= limit
               ? null
               : Padding(

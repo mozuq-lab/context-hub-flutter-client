@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:context_hub_client/core/guide.dart';
 import 'package:context_hub_client/core/intake_features.dart';
+import 'package:context_hub_client/ui/hub/session.dart' show hubPlaceOf;
 import 'package:context_hub_client/ui/look/buttons.dart' show HubFold;
 import 'package:context_hub_client/ui/markdown_view.dart' show SafeMarkdown;
 import 'package:context_hub_client/ui/page_titles.dart';
@@ -69,6 +70,20 @@ void main() {
     // その画面が主な行き先の説明を先に並べる。
     final next = guideFor(scenes, 'next').map((e) => e.pages.first == 'next');
     expect(next.toList(), [...next]..sort((a, b) => a == b ? 0 : (a ? -1 : 1)));
+  });
+
+  test('主な画面の「?」には、その中にあるところの説明も並べる', () {
+    final scenes = readScenes();
+    for (final MapEntry(key: inside, value: page) in guideInside.entries) {
+      // アプリが、その名前でどの画面を開くかと合わせる。
+      expect(hubPlaceOf(inside).$1, page, reason: inside);
+      final all = guideFor(scenes, page).toSet();
+      expect(all, containsAll(guideFor(scenes, inside)), reason: inside);
+    }
+    // 「人」は、人の画面が別にある。「記録」には、登録と見返し方だけを出す。
+    final record = guideFor(scenes, 'recent').map((e) => e.title);
+    expect(record, contains('人ごとに見返す'));
+    expect(record, isNot(contains('人に頼んだことを「返事待ち」にする')));
   });
 
   test('言葉で絞り込む。表記をそろえ、空白で区切った語をすべて含むものを、題に語があるものから並べる', () {

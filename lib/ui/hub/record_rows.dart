@@ -204,7 +204,7 @@ extension HubRecordRows on HubViewState {
             : (touch ? look.bodyStyle : look.rowStyle).copyWith(height: 1.75),
         small = look.noteStyle.copyWith(height: 1.7, fontFeatures: hubTabular),
         facts = _facts(hit, view),
-        under = _under(hit, view);
+        under = _under(hit, view, text);
     // 1行目の高さ。印の中心を、1行目の中心にそろえる。
     final line =
         MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
@@ -367,8 +367,8 @@ extension HubRecordRows on HubViewState {
         : recordSnippet(text, view.tokens);
   }
 
-  /// 文のすぐ下に、小さく添える文。決めたことの問い・当たった理由・AIが書いた要約。
-  List<String> _under(RecordHit hit, RecordListing view) {
+  /// 文のすぐ下に、小さく添える文。決めたことの問い・当たった理由・AIが書いた要約・ほかに語が当たった所。
+  List<String> _under(RecordHit hit, RecordListing view, String shown) {
     final e = hit.entry, tokens = view.tokens, decision = e.done?.decision;
     final idea = e.idea,
         summary =
@@ -380,7 +380,17 @@ extension HubRecordRows on HubViewState {
                         view.tab == RecordTab.shelved) &&
                     idea.title == readableTitle(idea.body)
                 ? idea.title
-                : null);
+                : null),
+            // 出している文が本文の一部だけのとき（AIの作業の記録は「現在地」だけ、アイデアと知識は題だけ）は、語の当たった所を添える。
+            record =
+            hit.older ?? e.memo?.shown ?? e.record,
+        place = tokens.isEmpty || record == null
+            ? null
+            : recordPlace(
+                record.body,
+                tokens,
+                shown: [shown, ?summary].join('\n'),
+              );
     return [
       if (e.question case final q?)
         tokens.isEmpty ? clip(q, 120) : recordSnippet(q, tokens, max: 120),
@@ -391,6 +401,7 @@ extension HubRecordRows on HubViewState {
           '見送った案: ${recordSnippet(other, tokens, max: 120)}',
       if (summary != null)
         'AIの要約: ${tokens.isEmpty ? clip(summary, 120) : recordSnippet(summary, tokens, max: 120)}',
+      ?place,
     ];
   }
 

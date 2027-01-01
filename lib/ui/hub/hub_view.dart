@@ -862,7 +862,7 @@ class HubViewState extends State<HubView> {
         ),
       );
     }
-    for (final warning in [
+    for (final box in _warnings([
       ...repo.warnings,
       // 候補の一覧を読み切れていないと、「確認」の候補が少なく見える。「使う場所」の注意は、方針の候補を決めるときにだけ要る。
       if (widget.page == 'review' || widget.page == 'candidates')
@@ -871,12 +871,9 @@ class HubViewState extends State<HubView> {
               widget.page == 'candidates' ||
               confirmGroup == ConfirmGroup.policy)
             warning,
-    ]) {
+    ])) {
       children.add(
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: NoticeBox(warning, error: true),
-        ),
+        Padding(padding: const EdgeInsets.only(bottom: 12), child: box),
       );
     }
     final page = widget.page;
@@ -941,6 +938,38 @@ class HubViewState extends State<HubView> {
             : list,
       ),
     );
+  }
+
+  /// 読み込みの注意。読めないファイルは1つずつ注意になるので、3件から先は1つの囲みにまとめ、押すと全部を並べる（画面が注意で
+  /// 埋まらないように）。
+  List<Widget> _warnings(List<String> warnings) {
+    const name = 'warnings', limit = 30;
+    if (warnings.length <= 2) {
+      return [for (final w in warnings) NoticeBox(w, error: true)];
+    }
+    final open = nextOpened.contains(name), more = warnings.length - limit;
+    return [
+      NoticeBox(
+        'Vaultに、読めない記録や、そろっていない記録が${warnings.length}件あります。同期の途中なら、済んだ後に読み直してください。',
+        key: const Key('vault-warnings'),
+        error: true,
+        action: (
+          key: const Key('vault-warnings-open'),
+          label: open ? '閉じる' : '中身を見る',
+          onPressed: () => refresh(
+            () => open ? nextOpened.remove(name) : nextOpened.add(name),
+          ),
+        ),
+      ),
+      if (open)
+        NoticeBox(
+          [
+            for (final w in warnings.take(limit)) '・$w',
+            if (more > 0) 'ほか$more件',
+          ].join('\n'),
+          key: const Key('vault-warnings-list'),
+        ),
+    ];
   }
 
   /// プロジェクトの一覧の、領域での絞り込み（この端末の表示だけ）。nullはすべて、[noAreaLabel]は領域なし。

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/models.dart';
+import 'package:context_hub_client/core/parser.dart' show encodePacket;
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/look/buttons.dart';
@@ -16,10 +17,12 @@ import 'blocks_day_close_withdraw_test.dart' show withDayClose;
 import 'day_view_test.dart' show withDays;
 import 'fixtures.dart';
 import 'item_detail_test.dart' show itemRecord;
+import 'memo_splits_test.dart' show splitRecord, withMemo;
 import 'milestones_revisits_test.dart' show ulidId;
 import 'nav_helpers.dart';
 import 'next_access.dart';
-import 'next_vault.dart' show ownRows;
+import 'next_vault.dart' show Seed, nextVault, ownRows;
+import 'pending_memos_test.dart' show req;
 import 'record_vault.dart';
 import 'research_test.dart' show researchId, researchRecord, withResearch;
 import 'work_records_test.dart' show projectId;
@@ -342,6 +345,43 @@ void main() {
         findsWidgets,
       );
     });
+
+    testWidgets('日を選んだまま絞り込みを選ぶと、日の選択を外して、全部から絞る', (t) async {
+      final day = ago(1);
+      await _open(
+        t,
+        withMemoList(withoutMemos(), [
+          Memo(1, 'プロジェクトのメモ', at: on(1), project: projectId),
+          Memo(2, '#旅行 の宿', at: on(1, 11)),
+          Memo(3, '前のメモ', at: on(40), project: projectId),
+        ]),
+      );
+      Future<void> pickDay() async {
+        while (at('day-cell-$day').evaluate().isEmpty) {
+          await press(t, at('day-month-previous'));
+        }
+        await press(t, at('day-cell-$day'));
+        expect(at('day-title'), findsOneWidget);
+        expect(rows(t), hasLength(2));
+      }
+
+      Future<void> choose(String field, String option) async {
+        await press(t, at(field));
+        await t.tap(find.text(option).last);
+        await t.pumpAndSettle();
+        expect(at('day-title'), findsNothing, reason: field);
+      }
+
+      await pickDay();
+      await press(t, at('search-more'));
+      await choose('search-project', 'AI Context Hub');
+      // 月をまたいでも出る。古い月は畳まない（選んだ条件に当てはまるものが少ないので）。
+      expect(rows(t), ['プロジェクトのメモ、10:00', '前のメモ、10:00']);
+      // 日を選ぶと、ほかの条件は外れる。
+      await pickDay();
+      await choose('search-period', 'この7日間');
+      expect(rows(t), ['#旅行 の宿、11:00', 'プロジェクトのメモ、AI Context Hub、10:00']);
+    });
   });
 
   group('日を選ぶ', () {
@@ -501,6 +541,69 @@ void main() {
       expect(find.text('「どこにもない語」は、見つかりませんでした。'), findsOneWidget);
       expect(at('search-wider'), findsNothing);
     });
+
+    testWidgets('行に出している文に語がなければ、当たった所を添える', (t) async {
+      await _open(
+        t,
+        withPerson(
+          withMemoList(ownRows(fixtureFiles()), [
+            Memo(
+              1,
+              '## 現在地\n- 本の登録まで動いた\n## 決定\n- 保存は圧縮しない',
+              at: on(1),
+              work: true,
+              project: projectId,
+            ),
+          ]),
+        ),
+      );
+      await write(t, '登録');
+      expect(rows(t), ['本の登録まで動いた、AIの作業、AI Context Hub、10:00']);
+      await write(t, '圧縮');
+      expect(rows(t).single, contains('決定 保存は圧縮しない'));
+      // プロジェクトと人は、名前に当たっていなければ、どこに当たったかを添える。
+      await write(t, '手動領域');
+      expect(
+        t.widget<HubLine>(at('now-project-$projectId')).below,
+        startsWith('（手動領域: '),
+      );
+      await write(t, 'context');
+      expect(t.widget<HubLine>(at('now-project-$projectId')).below, isNull);
+      await write(t, '田中');
+      final person = t.widget<HubLine>(at('now-person-tanaka'));
+      expect((person.title, person.below), ('田中さん', null));
+    });
+
+    testWidgets('種類か期間で絞ると、「いまの状態」は出さず、足したときの記録を並べる', (t) async {
+      await _open(t, {
+        ...nextVault(const [Seed('牛乳を買う')]),
+        ...withMemoList(const {}, [Memo(1, '牛乳は2本', at: on(1))]),
+      });
+      await write(t, '牛乳');
+      expect(at('record-now'), findsOneWidget);
+      expect(rows(t), hasLength(1));
+      await press(t, at('search-kind-memo'));
+      expect(at('record-now'), findsNothing);
+      expect(rows(t), hasLength(1));
+      await press(t, at('search-more'));
+      await press(t, at('search-kind-action'));
+      expect(at('record-now'), findsNothing);
+      expect(rows(t).single, startsWith('牛乳を買う'));
+    });
+
+    testWidgets('話ごとに分けたメモの、分けなかった部分の文でも見つかり、開ける', (t) async {
+      await _open(t, withMemo(records: [splitRecord], parts: true));
+      await write(t, '暑かった');
+      expect(rows(t).single, contains('今日は暑かった'));
+      await press(t, find.byType(HubPick));
+      expect(
+        find.descendant(
+          of: at('next-pane'),
+          matching: find.textContaining('今日は暑かった', findRichText: true),
+        ),
+        findsOneWidget,
+      );
+    });
   });
 
   group('右の欄', () {
@@ -606,6 +709,79 @@ void main() {
       await press(t, at('pane-close'));
       expect(at('record-body'), findsNothing);
       expect(t.widget<HubPick>(row('受け取りを待つメモ')).selected, isFalse);
+    });
+  });
+
+  group('タグと、編集の反映待ち', () {
+    final files = withMemoList(withoutMemos(), [
+      Memo(1, '#旅行 の持ち物', at: on(1), project: projectId),
+      Memo(2, 'ほかのメモ', at: on(2)),
+      Memo(3, '#旅行 の宿', at: on(3)),
+    ]);
+    for (final (size, searching) in const [
+      (_wide, false),
+      (_wide, true),
+      (_phone, false),
+    ]) {
+      testWidgets('読んでいるメモのタグを押して絞った後、「戻る」で読んでいた所へ戻る（幅${size.width.toInt()}'
+          '${searching ? '・探しているとき' : ''}）', (t) async {
+        await _open(t, files, size: size);
+        if (searching) await write(t, '持ち物');
+        final before = rows(t);
+        await press(t, row('#旅行 の持ち物'));
+        await press(t, at('record-tag-旅行'));
+        await settleRows(t);
+        expect(at('search-tag'), findsOneWidget);
+        expect(rows(t), hasLength(2));
+        if (size == _phone) {
+          expect(await t.binding.handlePopRoute(), isTrue);
+        } else {
+          await press(t, at('page-back'));
+        }
+        await settleRows(t);
+        expect(at('search-tag'), findsNothing);
+        expect(rows(t), before);
+        // 探していた語も残っている。
+        if (searching) {
+          expect(
+            t.widget<TextField>(at('search-query')).controller!.text,
+            '持ち物',
+          );
+        }
+      });
+    }
+
+    testWidgets('編集の反映を待っている間も、絞り込みに残り、文脈かごに入れて外せる', (t) async {
+      final (c, access) = await _open(t, files);
+      await press(t, row('#旅行 の持ち物'));
+      await press(t, at('record-more'));
+      await press(t, at('record-basket'));
+      final id = c.basket.ids.single;
+      const op = '11111111-1111-4111-8111-111111111111';
+      access.files = {
+        ...files,
+        'Input/${req(op)}.md': encodePacket({
+          'schema_version': 1,
+          'request_id': req(op),
+          'source': 'context-hub-client/$op',
+          'occurred_at': on(0, 9),
+          'operation': 'correct',
+          'target_id': ulidId('IN', 1),
+        }, '#旅行 の持ち物と傘'),
+      };
+      await c.reload();
+      await settleRows(t);
+      expect(rows(t).first, startsWith('#旅行 の持ち物と傘'));
+      // 開いている中身も、かごに入っていることも、そのまま。
+      expect(pane(t), contains('文脈かごから外す'));
+      await press(t, at('record-basket'));
+      expect(c.basket.ids, isEmpty);
+      await press(t, at('record-basket'));
+      expect(c.basket.ids, [id]);
+      await press(t, at('record-tag-旅行'));
+      await settleRows(t);
+      expect(rows(t), hasLength(2));
+      expect(rows(t).first, startsWith('#旅行 の持ち物と傘'));
     });
   });
 
@@ -718,6 +894,39 @@ void main() {
         ),
         findsWidgets,
       );
+    });
+
+    testWidgets('別の問いの書きかけがあれば、替えるかを聞いてから、聞き直す問いを入れる', (t) async {
+      await _open(t, asked());
+      await press(t, at('records-ask'));
+      await t.enterText(at('ask-question'), '書きかけの問い');
+      await t.pumpAndSettle();
+      await press(t, at('ask-close'));
+      Future<void> again() async {
+        await press(t, row('バックアップは？、届きました'));
+        await press(t, at('answer-widen'));
+        await press(t, at('answer-again'));
+        expect(
+          find.text('「書きかけの問い」と書いてあります。これを消して、「バックアップは？」に替えますか？'),
+          findsOneWidget,
+        );
+      }
+
+      // 「続きを書く」なら、書きかけのまま開く。
+      await again();
+      await press(t, find.text('続きを書く'));
+      expect(question(t), '書きかけの問い');
+      await press(t, at('ask-close'));
+      await again();
+      await press(t, at('confirm-action'));
+      expect(question(t), 'バックアップは？');
+      // 同じ問いなら、聞かない。
+      await press(t, at('ask-close'));
+      await press(t, row('バックアップは？、届きました'));
+      await press(t, at('answer-widen'));
+      await press(t, at('answer-again'));
+      expect(at('confirm-action'), findsNothing);
+      expect(question(t), 'バックアップは？');
     });
 
     testWidgets('答えが見つからなかったときは、問いに近かったメモを並べ、押すと開ける', (t) async {

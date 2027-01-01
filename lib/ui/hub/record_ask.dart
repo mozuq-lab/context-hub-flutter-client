@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
 import '../../core/models.dart';
+import '../../core/parser.dart' show clip;
 import '../../core/record_list.dart';
 import '../../core/repository.dart';
 import '../answer_view.dart';
+import '../ask_before.dart';
 import '../look/buttons.dart';
 import '../look/ends_row.dart';
 import '../look/focus_block.dart';
@@ -33,13 +35,27 @@ extension HubRecordAsk on HubViewState {
   AskDraft _askDraft(Asking what) =>
       widget.session.asking(c.location?.identity, what);
 
-  /// AIに頼む欄を開く。書きかけがなければ、[from]（いま探している条件や、聞き直す問い）の語とプロジェクトを入れておく。
-  void openAsking(Asking what, [RecordQuery? from]) {
-    final draft = _askDraft(what);
-    if (from != null && draft.question.text.trim().isEmpty) {
-      draft.question.text = from.words.trim();
+  /// AIに頼む欄を開く。[from]（いま探している条件や、聞き直す問い）の語とプロジェクトを入れておく。別の問いの書きかけがあれば、どちらを
+  /// 残すかを先に聞く。
+  Future<void> openAsking(Asking what, [RecordQuery? from]) async {
+    final draft = _askDraft(what),
+        held = draft.question.text.trim(),
+        words = from?.words.trim() ?? '';
+    if (from != null &&
+        (held.isEmpty ||
+            words.isNotEmpty &&
+                words != held &&
+                await askBefore(
+                  context,
+                  '書きかけの問いがあります',
+                  '「${clip(held, 120)}」と書いてあります。これを消して、「${clip(words, 120)}」に替えますか？',
+                  '替える',
+                  keep: '続きを書く',
+                ))) {
+      draft.question.text = words;
       draft.project = from.project;
     }
+    if (!mounted) return;
     // ほかの画面（「この7日間」など）の右の欄から押したときは、「記録」を開いて書く。「戻る」で、元の画面へ戻る。
     if (widget.page != 'recent') {
       widget.shell.open('recent', HubPlace(asking: what, direct: true));

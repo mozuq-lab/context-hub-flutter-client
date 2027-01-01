@@ -158,7 +158,7 @@ void main() {
       expect(topTitle(t), '月と年のふりかえり');
       expect(_said(t, 'period-title'), periodLabel(_now));
       expect(_said(t, 'period-open'), '途中');
-      expect(_said(t, 'period-counts'), 'メモを2件書きました。');
+      expect(_said(t, 'period-counts'), '2件書きました。');
       expect(
         t.widget<SelectableText>(at('period-before-text')).data,
         '水やりが続いた',
@@ -171,10 +171,7 @@ void main() {
       // その月のひとことは、下の「ひとこと」に出る。
       expect(at('period-before-text'), findsNothing);
       expect(t.widget<SelectableText>(at('period-note-text')).data, '水やりが続いた');
-      expect(
-        _said(t, 'period-counts'),
-        'メモを4件書いて、3件片付けました。ほかに、繰り返しの回を2回分進めました。',
-      );
+      expect(_said(t, 'period-counts'), '4件書いて、3件片付けました。ほかに、繰り返しの回を2回分進めました。');
       await press(t, at('period-next'));
       expect(_said(t, 'period-title'), periodLabel(_now));
     });
@@ -303,7 +300,7 @@ void main() {
       expect(number.note, '52.5 → 72点');
       expect(number.below, 'AI Context Hub・2020/8/30 〜 ${_day('$_last-20')}');
       final project = t.widget<HubLine>(at('period-project-$projectId'));
-      expect(project.note, 'メモ4件・片付けたこと3件・繰り返しの回2件');
+      expect(project.note, '書いたもの4件・片付けたこと3件・繰り返しの回2件');
       // 決めたことは、片付けたことでくり返さないので、件数にも入れない。
       expect(
         find.descendant(of: at('period-done'), matching: find.text('2')),

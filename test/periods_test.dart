@@ -164,7 +164,7 @@ void main() {
     expect(repo.warnings, isEmpty);
     expect(repo.periodMonths, ['2026-08', '2026-11']);
     final m = repo.periodSummary('2026-11');
-    expect(m.counts.text, 'メモ2件・片付けたこと7件・繰り返しの回1件');
+    expect(m.counts.text, '書いたもの2件・片付けたこと7件・繰り返しの回1件');
     expect(m.decisions.single.chosen, '南側');
     expect(m.decisions.single.notes, ['理由: 日当たり']);
     expect(m.checks.single.notes, ['よかった', '早く育った']);

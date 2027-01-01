@@ -181,16 +181,10 @@ extension HubRepositorySearch on HubRepository {
         ? null
         : resolveProject(filter.project!);
     final hits = <({HubRecord record, int score, int order})>[];
-    final ordered = records.values.toList()
-      ..sort(
-        (a, b) => (searchTimeOf(b) ?? DateTime(0)).compareTo(
-          searchTimeOf(a) ?? DateTime(0),
-        ),
-      );
     // 話ごとに分けた元のメモは、分けなかった部分だけが語に当たるときに出す（分けたメモに当たれば、そちらだけを出す）。
     // 語のない絞り込み・プロジェクトとタグの絞り込みでは出さない。分けるのをやめたメモは出さない（どれも本体と同じ）。
     final wholes = <String>{};
-    for (final r in ordered) {
+    for (final r in _bySearchTime) {
       if (_hiddenIdea(r)) continue;
       if (hiddenBySplit(r.sourceId)) {
         final root = _unitBySource[r.sourceId]?.root.sourceId;
@@ -225,7 +219,7 @@ extension HubRepositorySearch on HubRepository {
       }
       var score = 1;
       if (tokens.isNotEmpty) {
-        final text = unicode.nfkc('${r.title}\n${r.body}').toLowerCase();
+        final text = HubRepository.searchTextOf(r);
         score = tokens.every(text.contains)
             ? tokens.fold<int>(0, (n, t) => n + text.split(t).length - 1)
             : 0;
@@ -245,7 +239,7 @@ extension HubRepositorySearch on HubRepository {
             found.contains(_unitBySource[h.record.sourceId]?.root.sourceId),
       );
     }
-    // orderedは新しい順。同じ一致数の中は新しい順のまま残す。
+    // 新しい順に見ている。同じ一致数の中は新しい順のまま残す。
     if (tokens.isNotEmpty && filter.sort == 'relevance') {
       hits.sort(
         (a, b) => b.score != a.score

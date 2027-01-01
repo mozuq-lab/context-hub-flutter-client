@@ -959,6 +959,19 @@ class HubRepository {
       .where((t) => t.isNotEmpty)
       .toList();
 
+  /// 検索語と比べる形にした、記録の題と本文。読み込んだ記録ごとに、1回だけそろえる（書くたびに探すため）。
+  static String searchTextOf(HubRecord r) =>
+      _searchTexts[r] ??= unicode.nfkc('${r.title}\n${r.body}').toLowerCase();
+  static final _searchTexts = Expando<String>();
+
+  /// 検索で見る順（新しい順）に並べた記録。
+  late final List<HubRecord> _bySearchTime = records.values.toList()
+    ..sort(
+      (a, b) => (searchTimeOf(b) ?? DateTime(0)).compareTo(
+        searchTimeOf(a) ?? DateTime(0),
+      ),
+    );
+
   /// 原文の記録（メモ・作業要約）ごとの、最新の本文と、本人が指定したプロジェクト・AIが推定した関連先。
   /// メモを書いている途中に関係ありそうな記録を探すときに使う。新しい順。
   late final List<

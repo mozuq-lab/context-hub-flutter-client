@@ -1,5 +1,9 @@
 import 'dart:convert';
 
+import 'package:context_hub_client/core/intake_features.dart'
+    show unassignedScope;
+import 'package:context_hub_client/core/next_list.dart' show NextRow;
+import 'package:context_hub_client/core/parser.dart' show encodePacket;
 import 'package:context_hub_client/core/record_list.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +12,7 @@ import 'agenda_test.dart' show withPerson;
 import 'day_view_test.dart' show withDays;
 import 'fixtures.dart';
 import 'item_detail_test.dart' show itemRecord;
+import 'memo_splits_test.dart' show memoId, splitRecord, withMemo;
 import 'milestones_revisits_test.dart' show ulidId;
 import 'next_vault.dart';
 import 'pending_memos_test.dart' show capture, req;
@@ -158,6 +163,106 @@ void main() {
     );
   });
 
+  test('上の「いまの状態」に出ないやることは、足したときの記録で見つかる', () {
+    const someday = {
+      'someday': {
+        'id': 'SMD-11111111111111111111111111',
+        'since': '2026-11-01',
+        'reviewed': '2026-11-01',
+      },
+    };
+    final files = nextVault(
+      const [
+        Seed('牛乳を買う', project: unassignedScope, marks: someday),
+        Seed('絵の具を買う', marks: someday),
+        Seed('種をまく', project: 'garden'),
+      ],
+      projects: {'garden': (title: '庭', moved: '2026-11-28T09:00:00+09:00')},
+    );
+    const garden = '10_projects/garden/project.md';
+    files[garden] = files[garden]!.replaceFirst(
+      'status: active',
+      'status: paused',
+    );
+    final book = _book(files);
+    for (final text in ['牛乳を買う', '絵の具を買う', '種をまく']) {
+      final q = RecordQuery(words: text);
+      expect(
+        book.nowOf(q, at: nextNow)?.next ?? const <NextRow>[],
+        isEmpty,
+        reason: text,
+      );
+      expect(_texts(book.search(q, now: nextNow)), [text]);
+    }
+  });
+
+  test('送ったばかりのやることと問いは、「いまの状態」と重ねて並べない', () {
+    final book = _book({
+      ...nextVault(const []),
+      for (final (op, text, extra) in [
+        (_op, '電球を買う', const <String, Object?>{}),
+        (
+          _op.replaceAll('1', '2'),
+          '電球の色をどうするか',
+          const {
+            'meta': {'action_section': 'open'},
+            'project': projectId,
+          },
+        ),
+      ])
+        'Input/${req(op)}.md': capture(
+          op,
+          text,
+          at: '2026-11-30T00:00:00.000Z',
+          extra: {'kind': 'action', ...extra},
+        ),
+    });
+    const q = RecordQuery(words: '電球');
+    final now = book.nowOf(q, at: nextNow)!;
+    expect(
+      [
+        for (final r in [...now.next, ...now.open]) r.text,
+      ],
+      ['電球を買う', '電球の色をどうするか'],
+    );
+    expect(_texts(book.search(q, now: nextNow)), isEmpty);
+    expect(
+      _texts(
+        book.search(
+          const RecordQuery(words: '電球', tab: RecordTab.action),
+          now: nextNow,
+        ),
+      ),
+      hasLength(2),
+    );
+  });
+
+  test('種類・期間・タグ・日で絞っているときは、「いまの状態」を出さない', () {
+    final book = _book(nextVault(const [Seed('牛乳を買う')]));
+    RecordNow? now(RecordQuery q) => book.nowOf(q, at: nextNow);
+    expect(now(const RecordQuery(words: '牛乳'))!.next, hasLength(1));
+    expect(
+      now(const RecordQuery(words: '牛乳', project: projectId))!.next,
+      hasLength(1),
+    );
+    for (final q in const [
+      RecordQuery(words: '牛乳', tab: RecordTab.memo),
+      RecordQuery(words: '牛乳', days: 7),
+      RecordQuery(words: '牛乳', tag: '買い物'),
+      RecordQuery(day: '2026-11-01'),
+      RecordQuery(),
+    ]) {
+      expect(now(q), isNull);
+    }
+    // 上に出さないので、足したときの記録を並べる。
+    expect(
+      _texts(
+        book.search(const RecordQuery(words: '牛乳', days: 60), now: nextNow),
+      ),
+      ['牛乳を買う'],
+    );
+  });
+
   test('一致の多い順に並べ替えられる', () {
     final book = _book(
       withMemoList(withoutMemos(), const [
@@ -199,6 +304,90 @@ void main() {
     expect(_texts(book.search(RecordQuery(tag: '旅行'))), ['#旅行 の持ち物']);
     expect(
       _texts(book.search(RecordQuery(tab: RecordTab.done, tag: '旅行'))),
+      isEmpty,
+    );
+  });
+
+  test('期間は、今日を入れて数える（「この7日間」の画面と同じ）', () {
+    final book = _book(
+      withMemoList(withoutMemos(), const [
+        Memo(1, '7日前のメモ', at: '2026-12-18T10:00:00Z'),
+        Memo(2, '6日前の朝のメモ', at: '2026-12-18T19:30:00Z'),
+        Memo(3, '今日のメモ', at: '2026-12-25T01:00:00Z'),
+      ]),
+    );
+    // 12月25日の昼。12月19日の午前4時からが、この7日間に入る。
+    final now = DateTime.utc(2026, 12, 25, 3);
+    expect(_texts(book.search(const RecordQuery(days: 7), now: now)), [
+      '今日のメモ',
+      '6日前の朝のメモ',
+    ]);
+    expect(
+      _texts(book.search(const RecordQuery(days: 7, words: 'メモ'), now: now)),
+      ['今日のメモ', '6日前の朝のメモ'],
+    );
+  });
+
+  test('編集したメモは、絞り込みを元の記録で、語をいまの文で先に見る', () {
+    String edit(int n, String text) => encodePacket({
+      'schema_version': 1,
+      'request_id': req(_op),
+      'source': 'context-hub-client/$_op',
+      'occurred_at': '2026-12-28T00:00:00.000Z',
+      'operation': 'correct',
+      'target_id': ulidId('IN', n),
+    }, text);
+    final book = _book({
+      ...withMemoList(withoutMemos(), const [
+        Memo(
+          1,
+          '#旅行 の持ち物。歯ブラシ',
+          at: '2026-12-20T01:00:00Z',
+          project: projectId,
+        ),
+        Memo(2, '#旅行 の宿。駅の近く', at: '2026-12-21T01:00:00Z'),
+        Memo(3, '#旅行 の宿。駅の近くで朝食つき', at: '2026-12-22T01:00:00Z', edits: 2),
+      ]),
+      'Input/${req(_op)}.md': edit(1, '#旅行 の持ち物。歯ブラシとタオル'),
+    });
+    final now = DateTime.utc(2026, 12, 25);
+    // 編集の反映を待っている間も、絞り込みから消えない。
+    const stuff = '#旅行 の持ち物。歯ブラシとタオル', inn = '#旅行 の宿。駅の近くで朝食つき';
+    List<RecordHit> search(RecordQuery q) => book.search(q, now: now);
+    expect(_texts(search(const RecordQuery(tag: '旅行'))), [inn, stuff]);
+    expect(_texts(search(const RecordQuery(project: projectId))), [stuff]);
+    expect(_texts(search(const RecordQuery(days: 7))), [inn, stuff]);
+    expect(_texts(search(const RecordQuery(days: 2))), isEmpty);
+    // 直した後の文と、直す前の文のどちらでも見つかる。
+    for (final words in ['タオル', '歯ブラシ']) {
+      for (final q in [
+        RecordQuery(words: words),
+        RecordQuery(words: words, tag: '旅行'),
+        RecordQuery(words: words, project: projectId, days: 7),
+      ]) {
+        final hit = search(q).single;
+        expect((hit.entry.text, hit.older), (stuff, null), reason: words);
+      }
+    }
+    expect(search(const RecordQuery(words: 'タオル', tag: '買い物')), isEmpty);
+    // 受け取られた編集も同じ。いまの文に当たるのに「編集する前の文」とは言わない。
+    for (final words in ['宿', '駅の近く', '朝食']) {
+      final hit = search(RecordQuery(words: words, tag: '旅行')).single;
+      expect((hit.entry.text, hit.older), (inn, null), reason: words);
+    }
+  });
+
+  test('話ごとに分けたメモは、分けなかった部分の文でも見つかる', () {
+    final book = _book(withMemo(records: [splitRecord], parts: true));
+    final rest = book.search(const RecordQuery(words: '暑かった')).single.entry;
+    expect(rest.text, '植え替えの土を買う 見積もりの返事を書く 金額 納期 今日は暑かった');
+    expect(rest.memo!.root.sourceId, memoId);
+    // 分けた方に当たる語では、分けた方だけを並べる。語のない一覧にも、元のメモは出さない。
+    expect(_texts(book.search(const RecordQuery(words: '植え替え'))), [
+      '植え替えの土を買う',
+    ]);
+    expect(
+      _texts(book.search(const RecordQuery())).where((t) => t.contains('暑')),
       isEmpty,
     );
   });
@@ -279,6 +468,45 @@ void main() {
       hasLength(2),
     );
     expect(book.search(RecordQuery(day: '2026-11-30')), isEmpty);
+  });
+
+  test('日を選んだ一覧の件数は、カレンダーの件数と合う', () {
+    final book = _book(
+      {
+        ...withMemoList(withoutMemos(), const [
+          Memo(1, 'メモ1', at: '2026-12-20T01:00:00Z'),
+          // AIがまとめたアイデアだけが残り、もとのメモは記録にないもの。
+          Memo(2, 'メモ2', at: '2026-12-20T02:00:00Z', idea: 'アイデアの要約'),
+        ]),
+        'Input/${req(_op)}.md': capture(
+          _op,
+          '送ったばかりの文',
+          at: '2026-12-22T01:00:00.000Z',
+        ),
+      }..remove('00_inbox/2026-12-20_${ulidId('IN', 2)}.md'),
+    );
+    expect(
+      [for (final e in book.onDay('2026-12-20')) e.kind],
+      [RecordKind.idea, RecordKind.memo],
+    );
+    for (final MapEntry(key: day, value: n)
+        in book.dayCounts('2026-12').entries) {
+      expect(book.search(RecordQuery(day: day)), hasLength(n), reason: day);
+    }
+    expect(book.dayCounts('2026-12'), {'2026-12-20': 1, '2026-12-22': 1});
+    // アイデアは、種類で選べば出る。
+    expect(
+      book.search(const RecordQuery(day: '2026-12-20', tab: RecordTab.idea)),
+      hasLength(1),
+    );
+    // 反映を待っているメモだけの日にも、前後から移れる。
+    expect(book.days, ['2026-12-20', '2026-12-22']);
+    expect(book.around('2026-12-20'), (previous: null, next: '2026-12-22'));
+    expect(book.around('2026-12-21'), (
+      previous: '2026-12-20',
+      next: '2026-12-22',
+    ));
+    expect(book.around('2026-12-22'), (previous: '2026-12-20', next: null));
   });
 
   test('語で探すと、いまの状態（次の一手・決めていないこと・現在地・プロジェクト・人）も分かる', () {
@@ -411,6 +639,39 @@ void main() {
     );
     expect(recordWords('## 見出しだけ', work: true), '見出しだけ');
     expect(recordWords('  \n'), '');
+  });
+
+  test('出している文にない語が当たった所を、本文から抜き出す', () {
+    const body = '## 現在地\n- 本の登録まで動いた\n## 決定\n- 保存は圧縮しない';
+    expect(
+      recordPlace(body, ['圧縮'], shown: '本の登録まで動いた'),
+      '現在地 本の登録まで動いた 決定 保存は圧縮しない',
+    );
+    // もう出している語は探さない。一部だけ出していれば、残りの語の所を出す。
+    expect(recordPlace(body, ['登録'], shown: '本の登録まで動いた'), isNull);
+    final long = '$body\n${'間の文。' * 60}\n- ＡＢＣの話';
+    expect(
+      recordPlace(long, ['登録', 'abc'], shown: '本の登録まで動いた'),
+      allOf(startsWith('…'), contains('ABCの話')),
+    );
+    expect(recordPlace(body, ['当たらない語']), isNull);
+    // 記号など、除いた所だけに当たったとき。
+    expect(recordPlace(body, ['##']), isNull);
+  });
+
+  test('プロジェクトの、名前でない所に当たったら、その前後が分かる', () {
+    final book = _book(fixtureFiles());
+    final now = book.now('手動領域', at: nextNow)!;
+    expect([for (final p in now.projects) p.id], [projectId]);
+    expect(now.inside.keys, [projectId]);
+    expect(now.inside[projectId], startsWith('（手動領域: この領域は再生成しても保持されます）'));
+    // まとめの行に当たったら、出典などを除いた、その行の文だけにする。
+    final line = book.now('後日検討', at: nextNow)!;
+    expect(line.inside, {projectId: '提案: 同期導入は後日検討する。'});
+    // 名前に当たったものには、付けない。
+    final named = book.now('context', at: nextNow)!;
+    expect([for (final p in named.projects) p.id], [projectId]);
+    expect(named.inside, isEmpty);
   });
 
   test('当たった所の前後を抜き出す', () {

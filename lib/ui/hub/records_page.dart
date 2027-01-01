@@ -132,9 +132,7 @@ extension HubRecords on HubViewState {
     if (foundFor != key) {
       foundFor = key;
       found = book.search(find);
-      foundNow = find.day != null
-          ? null
-          : book.now(find.words, at: hubNow(), project: find.project);
+      foundNow = book.nowOf(find);
     }
     return found;
   }
@@ -203,7 +201,7 @@ extension HubRecords on HubViewState {
 
   /// 選んだ日の見出し。前後の、記録のある日へも移れる。
   List<Widget> _dayHead(String day, int count) {
-    final view = repo.dayView(day), look = HubLook.of(context);
+    final near = book.around(day), look = HubLook.of(context);
     Widget step(String key, String label, HubIcons icon, String? to) =>
         IconButton(
           key: Key(key),
@@ -225,8 +223,8 @@ extension HubRecords on HubViewState {
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                step('day-previous', '前の記録のある日', HubIcons.back, view.previous),
-                step('day-next', '次の記録のある日', HubIcons.forward, view.next),
+                step('day-previous', '前の記録のある日', HubIcons.back, near.previous),
+                step('day-next', '次の記録のある日', HubIcons.forward, near.next),
               ],
             ),
           ),
@@ -309,6 +307,7 @@ extension HubRecords on HubViewState {
   /// 語が当たった、いまの次の一手・決めていないこと・現在地・プロジェクト・人。押すと、項目の中身か、その画面を開く。
   List<Widget> _nowRows(RecordNow now, ColumnFrame frame) {
     final look = HubLook.of(context),
+        tokens = HubRepository.searchTokens(find.words),
         next = listView(now.lists.next, frame),
         open = listView(now.lists.open, frame);
     return [
@@ -358,6 +357,7 @@ extension HubRecords on HubViewState {
           p.title,
           key: Key('now-project-${p.id}'),
           note: 'プロジェクト',
+          below: now.inside[p.id],
           ruled: i > 0,
           onPressed: () => widget.onNavigate('project:${p.id}'),
         ),
@@ -371,6 +371,8 @@ extension HubRecords on HubViewState {
           p.name,
           key: Key('now-person-${p.id}'),
           note: '人',
+          // 名前に語がなければ、別名に当たっている。
+          below: recordTouches(p.name, tokens) ? null : p.aliases.join('、'),
           ruled: i > 0,
           onPressed: () => widget.onNavigate('person:${p.id}'),
         ),

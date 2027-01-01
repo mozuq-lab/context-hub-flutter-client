@@ -229,18 +229,30 @@ List<GuideEntry> searchGuide(List<GuideScene> scenes, String query) {
   return [...hits.where(titled), ...hits.where((e) => !titled(e))];
 }
 
+/// 主な画面の中にあるところの名前と、その画面の名前。「人」は、人の画面で説明するので入れない。
+const guideInside = {
+  'search': 'recent',
+  'recents': 'recent',
+  'ideas': 'recent',
+  'ask': 'recent',
+  'research': 'recent',
+  'weekly': 'digest',
+};
+
 /// [page]の画面で使う説明（画面の見出しの「?」）。[page]はアプリの画面の名前（`project:…`・`person:…`・`shelf:…`を含む）。
+/// 主な画面では、その中にあるところ（[guideInside]）の説明も一緒に並べる。
 List<GuideEntry> guideFor(List<GuideScene> scenes, String page) {
   final name = guidePageOf(page);
+  bool here(String at) => at == name || guideInside[at] == name;
   final all = [
     for (final s in scenes)
       for (final e in s.entries)
-        if (e.pages.contains(name)) e,
+        if (e.pages.any(here)) e,
   ];
   // その画面が主な行き先の説明を先に並べる。
   return [
-    ...all.where((e) => e.pages.first == name),
-    ...all.where((e) => e.pages.first != name),
+    ...all.where((e) => here(e.pages.first)),
+    ...all.where((e) => !here(e.pages.first)),
   ];
 }
 

@@ -75,9 +75,10 @@ class PeriodCounts {
   );
   int get total => inputs + resolved + occurrences;
 
-  /// 「メモ3件・片付けた項目2件・定例の回1件」（定例の回は、あるときだけ）。
+  /// 「書いたもの3件・片付けたこと2件・繰り返しの回1件」（繰り返しの回は、あるときだけ）。[inputs]には、自分のメモのほかに、
+  /// AIの作業の記録と足したやることも入るので、「メモ」とは呼ばない（「この7日間」の「メモ」は、自分のメモだけ）。
   String get text =>
-      'メモ$inputs件・片付けたこと$resolved件${occurrences > 0 ? '・繰り返しの回$occurrences件' : ''}';
+      '書いたもの$inputs件・片付けたこと$resolved件${occurrences > 0 ? '・繰り返しの回$occurrences件' : ''}';
 }
 
 /// 一覧に並べる1行。

@@ -229,6 +229,7 @@ class RecordNow {
     required this.open,
     required this.current,
     required this.projects,
+    required this.inside,
     required this.people,
     required this.lists,
   });
@@ -242,8 +243,10 @@ class RecordNow {
   /// 現在地の文。
   final List<({HubProject project, NowEntry entry})> current;
 
-  /// 名前が当たったプロジェクトと、書いてあることのどこかが当たったプロジェクト。
+  /// 名前が当たったプロジェクトと、書いてあることのどこかが当たったプロジェクト。[inside]は、名前には当たっていないものの、当たった所の
+  /// 前後の文（プロジェクトのIDごと）。
   final List<HubProject> projects;
+  final Map<String, String> inside;
   final List<HubPerson> people;
   bool get isEmpty =>
       next.isEmpty &&
@@ -359,6 +362,20 @@ bool recordTouches(String text, List<String> tokens) {
   return tokens.any(lower.contains);
 }
 
+/// 記録の本文（[body]）のうち、語（[tokens]）が当たった所の前後。見出しや箇条書きの記号は除く。[shown]は、もう出している文
+/// （そこにある語は探さない）。出していない語がないときと、記号などを除くと当たらないときはnull。
+String? recordPlace(String body, List<String> tokens, {String shown = ''}) {
+  final seen = unicode.nfkc(shown).toLowerCase(),
+      left = [
+        for (final t in tokens)
+          if (!seen.contains(t)) t,
+      ],
+      words = recordWords(body);
+  return recordTouches(words, left)
+      ? recordSnippet(words, left, max: 120)
+      : null;
+}
+
 /// 読み込んだVault（[repo]）の、「記録」の一覧。
 class RecordBook {
   RecordBook._(this.repo);
@@ -400,29 +417,9 @@ class RecordBook {
         used = <String>{};
     final out = <RecordEntry>[];
     for (final m in repo.recentMemos) {
-      final work = m.root.kind == 'work-summary',
-          action = m.root.kind == 'action',
-          idea = ofMemo[m.root.id];
+      final idea = ofMemo[m.root.id];
       if (idea != null) used.add(idea.id);
-      final text = recordWords(m.shown.body, work: work);
-      out.add(
-        RecordEntry(
-          id: RecordEntry.idOf(m.root),
-          kind: action
-              ? (m.root.isQuestion ? RecordKind.question : RecordKind.action)
-              : work
-              ? RecordKind.work
-              : RecordKind.memo,
-          text: text.isEmpty ? m.shown.title : text,
-          at: m.root.at ?? m.root.receivedAt,
-          own: m.root.kind == 'memo' || m.root.kind == 'correction',
-          places: repo.placesOf(m.root),
-          memo: m,
-          idea: idea,
-          shelved: ideas[idea] ?? false,
-          reference: !m.root.pending && repo.isReference(m.root),
-        ),
-      );
+      out.add(_memoEntry(m, idea: idea, shelved: ideas[idea] ?? false));
     }
     for (final MapEntry(key: r, value: closed) in ideas.entries) {
       if (used.contains(r.id)) continue;
@@ -458,6 +455,44 @@ class RecordBook {
     }
     return _newest(out);
   }
+
+  RecordEntry _memoEntry(
+    RecentMemo m, {
+    HubRecord? idea,
+    bool shelved = false,
+  }) {
+    final root = m.root,
+        work = root.kind == 'work-summary',
+        text = recordWords(m.shown.body, work: work);
+    return RecordEntry(
+      id: RecordEntry.idOf(root),
+      kind: root.kind == 'action'
+          ? (root.isQuestion ? RecordKind.question : RecordKind.action)
+          : work
+          ? RecordKind.work
+          : RecordKind.memo,
+      text: text.isEmpty ? m.shown.title : text,
+      at: root.at ?? root.receivedAt,
+      own: root.kind == 'memo' || root.kind == 'correction',
+      places: repo.placesOf(root),
+      memo: m,
+      idea: idea,
+      shelved: shelved,
+      reference: !root.pending && repo.isReference(root),
+    );
+  }
+
+  /// 話ごとに分けた、もとのメモ（一覧には、分けた方だけを並べる）。分けなかった部分の文は、ここにしかないので、語が当たれば出す。
+  RecordEntry? _wholeOf(HubRecord r) {
+    final chain = repo.correctionChainOf(r.id);
+    return chain == null || !repo.hiddenBySplit(r.sourceId)
+        ? null
+        : _wholes[chain.first.id] ??= _memoEntry(
+            RecentMemo(chain.first, chain.last),
+          );
+  }
+
+  final _wholes = <String, RecordEntry>{};
 
   RecordEntry _doneEntry(DoneItem d) {
     final chosen = d.decision?.chosen;
@@ -522,6 +557,19 @@ class RecordBook {
       _byIdea[recordId] ??
       _byId['record:$recordId'];
 
+  /// 記録のある日（古い順。反映を待っているメモだけの日を含む）。
+  late final List<String> days = {
+    ...repo.dayDates,
+    for (final e in entries)
+      if (e.memo?.root.pending ?? false) ?e.day,
+  }.toList()..sort();
+
+  /// [day]の前と次の、記録のある日（なければnull）。
+  ({String? previous, String? next}) around(String day) => (
+    previous: days.where((d) => d.compareTo(day) < 0).lastOrNull,
+    next: days.where((d) => d.compareTo(day) > 0).firstOrNull,
+  );
+
   /// 月（YYYY-MM）の、日ごとの件数（反映を待っているメモを含む）。
   Map<String, int> dayCounts(String month) {
     final out = repo.dayCounts(month);
@@ -569,9 +617,11 @@ class RecordBook {
   List<RecordHit> search(RecordQuery q, {DateTime? now}) {
     RecordHit plain(RecordEntry e) => (entry: e, older: null, summary: null);
     if (q.day case final day?) {
+      // 種類を選ばないときは、カレンダーの件数と同じものを並べる（AIがその日に作ったアイデアや知識は、本人の1日の記録ではない）。
       return [
         for (final e in onDay(day))
-          if (q.tab == RecordTab.all || e.inTab(q.tab)) plain(e),
+          if (q.tab == RecordTab.all ? e.record == null : e.inTab(q.tab))
+            plain(e),
       ];
     }
     final tokens = HubRepository.searchTokens(q.words);
@@ -584,9 +634,10 @@ class RecordBook {
           if (e.inTab(q.tab)) plain(e),
       ];
     }
+    // 「この7日間」は、今日を入れて7日分（「この7日間」の画面と同じ）。
     final since = q.days == null
             ? null
-            : (now ?? hubNow()).subtract(Duration(days: q.days!)),
+            : dayBegins(addScheduleDays(hubToday(now), 1 - q.days!)),
         filter = SearchFilter(
           project: q.project,
           since: since,
@@ -595,31 +646,38 @@ class RecordBook {
         ),
         project = q.project == null ? null : repo.resolveProject(q.project!);
     // 当たった記録を、もとのメモごとにまとめる。
-    final found = <RecordEntry, List<HubRecord>>{};
+    final found = <RecordEntry, List<HubRecord>>{}, wholes = <RecordEntry>{};
     for (final r in repo.search(q.words, filter)) {
-      if (entryOf(r.id) case final e?) (found[e] ??= []).add(r);
+      var e = entryOf(r.id);
+      if (e == null && (e = _wholeOf(r)) != null) wholes.add(e!);
+      if (e != null) (found[e] ??= []).add(r);
     }
     final finished = {
       for (final d in repo.searchDone(q.words, filter)) 'done:${d.id}',
     };
+    // 語のほかの条件に当てはまるもの。条件がなければnull（どれも当てはまる）。
+    final within = !filter.active
+        ? null
+        : tokens.isEmpty
+        ? found.keys.toSet()
+        : {for (final r in repo.search('', filter)) ?entryOf(r.id)};
     RecordHit? hit(RecordEntry e) {
       if (e.done != null) return finished.contains(e.id) ? plain(e) : null;
-      final shown = e.memo?.shown;
-      if (shown != null && shown.pending) {
-        // 反映を待っている文は、まだ記録になっていないので、ここで当てる。
-        if (q.tag != null ||
-            project != null && !e.places.contains(project) ||
-            since != null && (e.at == null || e.at!.isBefore(since))) {
-          return null;
-        }
-        if (_score('${shown.title}\n${shown.body}', tokens) > 0) {
-          return plain(e);
-        }
+      if (e.memo case final m?) {
+        // 条件は、もとのメモで見る（まだ届いていないメモは、選んだプロジェクトと日時で見る）。語は、いまの文で先に見る。編集を待って
+        // いる文も、タグで絞ったときの編集した文も、記録の検索では見つからない。
+        final fits = !m.root.pending
+            ? within == null || within.contains(e)
+            : q.tag == null &&
+                  (project == null || e.places.contains(project)) &&
+                  (since == null || e.at != null && !e.at!.isBefore(since));
+        if (fits && _score(m.shown, tokens) > 0) return plain(e);
+        if (m.root.pending) return null;
       }
       final records = found[e];
       if (records == null) return null;
       if (tokens.isEmpty || e.record != null) return plain(e);
-      if (records.any((r) => r.id == shown!.id)) return plain(e);
+      if (records.any((r) => r.id == e.memo!.shown.id)) return plain(e);
       // 編集する前の文だけに当たったら、当たったうちのいちばん新しい文を出す。
       final older = [
         for (final r in records)
@@ -641,15 +699,20 @@ class RecordBook {
       );
     }
 
-    final hits = [for (final e in entries) ?hit(e)];
-    // 「すべて」では、足したやることは、いまの状態や片付けたことに同じ文がないときだけ並べる。
-    final spoken = tokens.isEmpty || q.tab != RecordTab.all
-        ? const <String>{}
-        : {
-            for (final h in hits)
-              if (h.entry.done case final d?) plainInline(d.text),
-            ..._listed,
-          };
+    final hits = [
+      for (final e
+          in wholes.isEmpty ? entries : _newest([...entries, ...wholes]))
+        ?hit(e),
+    ];
+    // 「すべて」では、足したやることは、上に出す「いまの状態」や、片付けたことに同じ文がないときだけ並べる。
+    final above = nowOf(q, at: now),
+        spoken = tokens.isEmpty || q.tab != RecordTab.all
+            ? const <String>{}
+            : {
+                for (final h in hits)
+                  if (h.entry.done case final d?) plainInline(d.text),
+                for (final r in [...?above?.next, ...?above?.open]) r.text,
+              };
     final out = [
       for (final h in hits)
         if (h.entry.inTab(q.tab) ||
@@ -659,16 +722,16 @@ class RecordBook {
           h,
     ];
     if (!q.ranked || tokens.isEmpty) return out;
-    int score(RecordHit h) => _score(switch (h) {
-      (older: final r?, entry: _, summary: _) => '${r.title}\n${r.body}',
-      (summary: final s?, entry: _, older: _) => s,
+    int score(RecordHit h) => switch (h) {
+      (older: final r?, entry: _, summary: _) => _score(r, tokens),
+      (summary: final s?, entry: _, older: _) => _scoreText(s, tokens),
       _ => switch (h.entry) {
-        RecordEntry(done: final d?) => d.searchText,
-        RecordEntry(memo: final m?) => '${m.shown.title}\n${m.shown.body}',
-        RecordEntry(record: final r?) => '${r.title}\n${r.body}',
-        final e => e.text,
+        RecordEntry(done: final d?) => _scoreText(d.searchText, tokens),
+        RecordEntry(memo: final m?) => _score(m.shown, tokens),
+        RecordEntry(record: final r?) => _score(r, tokens),
+        final e => _scoreText(e.text, tokens),
       },
-    }, tokens);
+    };
     final ranks =
         [for (final (i, h) in out.indexed) (hit: h, score: score(h), order: i)]
           ..sort(
@@ -679,22 +742,50 @@ class RecordBook {
     return [for (final r in ranks) r.hit];
   }
 
-  /// いまの一覧にある行の文。
-  late final Set<String> _listed = {
-    for (final p in repo.projects.values)
-      for (final i in p.nowItems)
-        if (!i.resolved && !i.excluded) plainInline(i.text),
-    for (final i in repo.unassignedItems)
-      if (!i.resolved && !i.excluded) plainInline(i.text),
-  };
-
   /// 語がすべて入っている文の、当たった数。1つでも入っていなければ0。
-  static int _score(String text, List<String> tokens) {
-    if (tokens.isEmpty) return 1;
-    final lower = unicode.nfkc(text).toLowerCase();
-    return tokens.every(lower.contains)
-        ? tokens.fold<int>(0, (n, t) => n + lower.split(t).length - 1)
-        : 0;
+  static int _scoreText(String text, List<String> tokens) =>
+      tokens.isEmpty ? 1 : _count(unicode.nfkc(text).toLowerCase(), tokens);
+
+  /// [_scoreText]の、記録の題と本文の分。
+  static int _score(HubRecord r, List<String> tokens) =>
+      tokens.isEmpty ? 1 : _count(HubRepository.searchTextOf(r), tokens);
+
+  static int _count(String text, List<String> tokens) =>
+      tokens.every(text.contains)
+      ? tokens.fold<int>(0, (n, t) => n + text.split(t).length - 1)
+      : 0;
+
+  /// [q]で探したときに、見つかったものの上に出す「いまの状態」。種類・期間・タグ・日で絞っているときは、当てはまるかを決められないので
+  /// 出さない（null）。
+  RecordNow? nowOf(RecordQuery q, {DateTime? at}) {
+    if (q.day != null ||
+        q.days != null ||
+        q.tag != null ||
+        q.tab != RecordTab.all) {
+      return null;
+    }
+    final key = (q.words, q.project, hubToday(at));
+    if (_nowKey != key) {
+      _nowKey = key;
+      _now = now(q.words, at: at ?? hubNow(), project: q.project);
+    }
+    return _now;
+  }
+
+  (String, String?, String)? _nowKey;
+  RecordNow? _now;
+
+  /// プロジェクトのまとめ（[body]）のうち、語が当たった行の文。行の後ろの出典は除く。まとめの行でなければ、当たった所の前後。
+  static String? _lineOf(HubProject p, String body, List<String> tokens) {
+    for (final section in p.sections.keys) {
+      for (final e in p.entriesWithSource(section)) {
+        final text = plainInline(p.itemOf(e)?.text ?? e.text);
+        if (recordTouches(text, tokens)) {
+          return recordSnippet(text, tokens, max: 120);
+        }
+      }
+    }
+    return recordPlace(body, tokens);
   }
 
   /// 語で探したときの、いまの状態。語のないときと、何も当たらないときはnull。[project]で絞っているときは、そのプロジェクトのものだけにする。
@@ -702,7 +793,7 @@ class RecordBook {
     final tokens = HubRepository.searchTokens(words);
     if (tokens.isEmpty || words.length > 500) return null;
     final only = project == null ? null : repo.resolveProject(project);
-    bool has(String text) => _score(text, tokens) > 0;
+    bool has(String text) => _scoreText(text, tokens) > 0;
     bool here(String scope) => only == null || scope == only;
     final lists = (
           next: nextListOf(repo, now: at),
@@ -740,27 +831,30 @@ class RecordBook {
             if (only == null && has(p.title)) p,
         ],
         inside = only != null
-            ? const <String>{}
+            ? const <String, HubRecord>{}
             : {
                 for (final r in repo.search(
                   words,
                   const SearchFilter(kinds: {'now'}),
                 ))
-                  r.sourceId,
-              };
+                  r.sourceId: r,
+              },
+        rest = [
+          for (final p in active)
+            if (inside.containsKey(p.id) &&
+                !shown.contains(p.id) &&
+                !named.contains(p))
+              p,
+        ];
     final result = RecordNow(
       next: next,
       open: open,
       current: current,
       // 名前の当たったものを先に、行や現在地で示せていないものだけを後に足す。
-      projects: [
-        ...named,
-        for (final p in active)
-          if (inside.contains(p.id) &&
-              !shown.contains(p.id) &&
-              !named.contains(p))
-            p,
-      ],
+      projects: [...named, ...rest],
+      inside: {
+        for (final p in rest) p.id: ?_lineOf(p, inside[p.id]!.body, tokens),
+      },
       people: [
         if (only == null)
           for (final p in repo.orderedPeople)

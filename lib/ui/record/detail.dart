@@ -233,7 +233,10 @@ class _RecordDetailState extends State<RecordDetail> {
   Widget _top(HubLook look) {
     final kind = _kind,
         when = compactWhen(root),
-        tags = root.pending ? const <String>[] : repo.tagsOf(shown),
+        // 編集の反映を待っている間は、いまのVaultにある文のタグを並べる。
+        tags = root.pending
+            ? const <String>[]
+            : repo.tagsOf(root),
         // 短いメモは、大きな字で読む。
         body = _own
             ? look
@@ -463,8 +466,8 @@ class _RecordDetailState extends State<RecordDetail> {
         if (!root.pending && HubRepository.bundleKinds.contains(root.kind))
           (
             key: const Key('record-basket'),
-            label: c.inBasket(shown.id) ? '文脈かごから外す' : '文脈かごに入れる',
-            onPressed: () => toggleBasket(context, c, shown),
+            label: c.inBasket(root.id) ? '文脈かごから外す' : '文脈かごに入れる',
+            onPressed: () => toggleBasket(context, c, root),
           ),
       ],
     ),

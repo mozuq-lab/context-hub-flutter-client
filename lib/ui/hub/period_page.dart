@@ -163,9 +163,9 @@ extension HubPeriods on HubViewState {
   /// 書いた数と片付けた数の1文。
   static String _lead(PeriodCounts n) => [
     if (n.inputs > 0 && n.resolved > 0)
-      'メモを${n.inputs}件書いて、${n.resolved}件片付けました。'
+      '${n.inputs}件書いて、${n.resolved}件片付けました。'
     else if (n.inputs > 0)
-      'メモを${n.inputs}件書きました。'
+      '${n.inputs}件書きました。'
     else if (n.resolved > 0)
       '${n.resolved}件片付けました。',
     if (n.occurrences > 0)
@@ -265,7 +265,7 @@ extension HubPeriods on HubViewState {
       nextInset(
         PairBarChart(
           key: const Key('period-year-chart'),
-          first: 'メモ',
+          first: '書いたもの',
           second: '片付けたこと',
           bars: [
             for (final MapEntry(key: month, value: counts) in s.months.entries)
