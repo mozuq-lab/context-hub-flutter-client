@@ -17,6 +17,7 @@ extension HubControllerReviewRequests on HubController {
     Set<String> exclude = const {},
     String? seen,
   }) async {
+    if (error != null) await _readAgain();
     final vaultTarget = location, old = repository, epoch = _epoch;
     if (vaultTarget == null ||
         old == null ||
@@ -24,7 +25,7 @@ extension HubControllerReviewRequests on HubController {
         saving ||
         error != null ||
         captureWarning != null) {
-      throw StateError('先にVaultを読み直してください。');
+      throw StateError(error ?? '先にVaultを読み直してください。');
     }
     final fresh = await _readAll(vaultTarget);
     if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
@@ -81,6 +82,7 @@ extension HubControllerReviewRequests on HubController {
     ReviewConfirmation ticket,
     String action,
   ) async {
+    if (error != null) await _readAgain();
     final target = location;
     if (target == null ||
         ticket.epoch != _epoch ||
@@ -90,7 +92,7 @@ extension HubControllerReviewRequests on HubController {
         saving ||
         captureWarning != null ||
         error != null) {
-      throw StateError('保存先と確認情報を再確認してください。');
+      throw StateError(error ?? '保存先と確認情報を再確認してください。');
     }
     saving = true;
     _changed();
@@ -214,6 +216,7 @@ extension HubControllerReviewRequests on HubController {
     >
     shown,
   ) async {
+    if (error != null) await _readAgain();
     final target = location, epoch = _epoch;
     if (target == null ||
         repository == null ||
@@ -222,7 +225,7 @@ extension HubControllerReviewRequests on HubController {
         saving ||
         captureWarning != null ||
         error != null) {
-      throw StateError('先にVaultを読み直してください。');
+      throw StateError(error ?? '先にVaultを読み直してください。');
     }
     saving = true;
     _changed();
@@ -308,6 +311,7 @@ extension HubControllerReviewRequests on HubController {
     String candidateId,
     String expectedHash,
   ) async {
+    if (error != null) await _readAgain();
     final target = location, epoch = _epoch;
     if (target == null ||
         repository == null ||
@@ -315,7 +319,7 @@ extension HubControllerReviewRequests on HubController {
         saving ||
         error != null ||
         captureWarning != null) {
-      throw StateError('保存先と確認情報を先に確認してください。');
+      throw StateError(error ?? '保存先と確認情報を先に確認してください。');
     }
     saving = true;
     _changed();

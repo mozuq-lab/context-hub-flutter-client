@@ -169,6 +169,7 @@ extension HubControllerOtherRequests on HubController {
   /// 結果は取り下げた依頼の一覧（[withdrawnRequests]）で、受付の記録が後から届いたかを見て示す。[title]は、その一覧に残す名前（省くと
   /// 依頼の見出し）。
   Future<void> withdrawRequest(String requestId, {String? title}) async {
+    if (error != null) await _readAgain();
     final target = location, epoch = _epoch;
     if (target == null ||
         repository == null ||
@@ -176,7 +177,7 @@ extension HubControllerOtherRequests on HubController {
         saving ||
         error != null ||
         captureWarning != null) {
-      throw StateError('保存先と確認情報を先に確認してください。');
+      throw StateError(error ?? '保存先と確認情報を先に確認してください。');
     }
     final operationId = ownRequests[requestId];
     if (operationId == null || !access.withdrawSupported) {

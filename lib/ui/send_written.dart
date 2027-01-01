@@ -63,9 +63,9 @@ bool newWords(LinesEdit edit) =>
 /// 書く欄のある小さな画面（[form]。`HubAlertDialog`で作り、書いた内容を渡して閉じる）を開き、書いた内容を送って、結果を「取り消す」と
 /// 一緒に知らせる。保存できたら、送った内容を返す（やめた・保存できていなければnull）。
 ///
-/// 書いた内容は、送り終えるか、本人が「やめる」を押すまで残す。送れなければ、訳を添えて、同じ内容のまま開き直す。保存している間に元の
-/// 画面を離れたとき・保存できたかを確かめられなかったとき・送った依頼を取り消したときは、次に開いたときに戻す（[name]で見分ける。
-/// 書くものの種類と相手。端末のメモリにだけ残す）。
+/// 書いた内容は、送り終えるか、本人が「やめる」を押すまで残す。送れなければ、訳を添えて、同じ内容のまま開き直す（そのまま閉じても、
+/// 送ろうとした内容は残す）。保存している間に元の画面を離れたとき・保存できたかを確かめられなかったとき・送った依頼を取り消したときは、
+/// 次に開いたときに戻す（[name]で見分ける。書くものの種類と相手。端末のメモリにだけ残す）。
 ///
 /// [form]は開くたびに呼ぶので、中では、そのときの最新の記録から作る（渡されるのは、前に書いた内容）。今の内容を書き直す画面では、
 /// 書いたときに見ていた内容も一緒に残し（`Edit`）、書き直した欄だけを、最新の内容に重ねて出す（`core/rebase.dart`。その間に別の端末で
@@ -100,7 +100,14 @@ Future<T?> sendWritten<T extends Object>(
         context,
         rootNavigator: true,
       ).context;
-  T? written;
+  void keep(T written, {bool undone = false, String? operation}) =>
+      c.keepWritten(vault, name, (
+        written: written,
+        undone: undone,
+        operation: operation,
+      ));
+  // 送れなかった内容。
+  T? written, unsent;
   String? note;
   var late = false;
   if (c.takeWritten<KeptForm<T>>(name) case final kept?
@@ -112,15 +119,28 @@ Future<T?> sendWritten<T extends Object>(
   }
   while (true) {
     if (!root.mounted) return null;
-    final before = written,
-        page = form(before),
-        next = await showForm<T>(
-          root,
-          (_) =>
-              before == null ? page : FormNote(note, late: late, child: page),
-        );
-    if (next == null || !root.mounted) return null;
+    final before = written, left = unsent, page = form(before);
+    var lost = false;
+    final next = await showForm<T>(
+      root,
+      (_) => before == null
+          ? page
+          : FormNote(
+              note,
+              late: late,
+              onLose: left == null ? null : () => lost = true,
+              child: page,
+            ),
+    );
+    if (next == null || !root.mounted) {
+      if (left != null && !lost) {
+        keep(left);
+        to.say(keptNotice);
+      }
+      return null;
+    }
     written = next;
+    if (left != null) unsent = next;
     note = null;
     late = true;
     var value = next;
@@ -134,12 +154,6 @@ Future<T?> sendWritten<T extends Object>(
       }
     }
     final words = hasWords?.call(next) ?? true;
-    void keep(T written, {bool undone = false, String? operation}) =>
-        c.keepWritten(vault, name, (
-          written: written,
-          undone: undone,
-          operation: operation,
-        ));
     try {
       await c.whenIdle();
       if (c.location?.identity != vault) {
@@ -176,6 +190,7 @@ Future<T?> sendWritten<T extends Object>(
         to.say('$why${moved ? '書いたことは、元のVaultで、もう一度開くと残っています。' : keptNotice}');
         return null;
       }
+      unsent = next;
       note = '$why${since?.call(next) ?? ''}';
     }
   }

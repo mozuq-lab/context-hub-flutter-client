@@ -20,13 +20,14 @@ enum RewriteState {
 /// 確かめた記録に結び付けた依頼の保存（[_confirmedRequest]。ほかの依頼の拡張から使う）。
 extension HubControllerCapture on HubController {
   Future<CaptureResult> save(CaptureDraft draft) async {
+    if (error != null) await _readAgain();
     if (location == null ||
         repository == null ||
         loading ||
         error != null ||
         captureWarning != null ||
         saving) {
-      throw StateError('保存先と確認情報を先に確認してください。');
+      throw StateError(error ?? '保存先と確認情報を先に確認してください。');
     }
     if (draft.continues != null && !repository!.intakeFeatures.continues) {
       throw StateError('Mac miniの本体が「続き」に対応していません。本体を更新してください。');
@@ -203,6 +204,7 @@ extension HubControllerCapture on HubController {
     String expectedLatestId,
     String text,
   ) async {
+    if (error != null) await _readAgain();
     final target = location, epoch = _epoch;
     if (target == null ||
         repository == null ||
@@ -210,7 +212,7 @@ extension HubControllerCapture on HubController {
         saving ||
         error != null ||
         captureWarning != null) {
-      throw StateError('保存先と確認情報を先に確認してください。');
+      throw StateError(error ?? '保存先と確認情報を先に確認してください。');
     }
     saving = true;
     _changed();
@@ -265,6 +267,7 @@ extension HubControllerCapture on HubController {
     bool changeProject = false,
     String? project,
   }) async {
+    if (error != null) await _readAgain();
     final target = location, epoch = _epoch;
     if (target == null ||
         repository == null ||
@@ -272,7 +275,7 @@ extension HubControllerCapture on HubController {
         saving ||
         error != null ||
         captureWarning != null) {
-      throw StateError('保存先と確認情報を先に確認してください。');
+      throw StateError(error ?? '保存先と確認情報を先に確認してください。');
     }
     final before = ownRequests[requestId];
     if (before == null || !access.withdrawSupported) {
@@ -852,6 +855,7 @@ extension HubControllerCapture on HubController {
     )
     save,
   ) async {
+    if (error != null) await _readAgain();
     final target = location, epoch = _epoch;
     if (target == null ||
         repository == null ||
@@ -859,7 +863,7 @@ extension HubControllerCapture on HubController {
         saving ||
         error != null ||
         captureWarning != null) {
-      throw StateError('保存先と確認情報を先に確認してください。');
+      throw StateError(error ?? '保存先と確認情報を先に確認してください。');
     }
     saving = true;
     _changed();

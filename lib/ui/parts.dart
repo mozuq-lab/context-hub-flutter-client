@@ -315,7 +315,7 @@ class HubAlertDialog extends StatefulWidget {
     this.actions,
     this.step,
     this.asks = true,
-    this.edited = false,
+    this.words = const [],
   });
   final Widget title;
   final VoidCallback? onClose;
@@ -328,8 +328,8 @@ class HubAlertDialog extends StatefulWidget {
   /// 書いたことがあるときに、聞いてから閉じるか。文をほかで残している面と、探す言葉しか書かない面ではfalse。
   final bool asks;
 
-  /// 書いたことが、この面の書く欄のほかにもあるか（別の画面で書いて並べた、節目の名前など）。
-  final bool edited;
+  /// この面の書く欄のほかに並べている、書いたこと（別の画面で書いた、節目の名前など）。
+  final List<String> words;
 
   /// 2行までの題と、1段のボタンを残したまま、書く欄も見せられる高さ（文字が標準の大きさのとき）。
   static const _room = 360.0;
@@ -369,7 +369,7 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
   final _buttons = GlobalKey();
   double _bar = 0, _stacked = 0;
 
-  /// 開いたときに、書く欄に入っていた文。
+  /// 開いたときに、入っていた文。
   Set<String> _first = const {};
 
   @override
@@ -378,9 +378,9 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _first = {..._texts});
   }
 
-  /// 本文の中の書く欄に、いま入っている文。
+  /// 本文の中の書く欄に、いま入っている文と、並べている文。
   List<String> get _texts {
-    final found = <String>[];
+    final found = [...widget.words];
     void visit(Element e) {
       if (e case StatefulElement(state: final EditableTextState field)) {
         if (!field.widget.readOnly) found.add(field.widget.controller.text);
@@ -396,21 +396,25 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
   }
 
   /// 閉じると消える、書いたことがあるか。日付と数だけの欄は、入れ直せるので数えない。欄を外した・並べ替えただけで、開いたときの文しか
-  /// なければ、書いていない。戻した書きかけは、変えていなくても数える。
+  /// なければ、書いていない。戻した書きかけは、変えていなくても数える（閉じても残る[FormNote.onLose]なら、変えた分だけ）。
   bool get _written {
-    if (widget.edited) return true;
-    final kept = context.getInheritedWidgetOfExactType<FormNote>() != null;
+    final note = _note, kept = note != null && note.onLose == null;
     return _texts.any(
       (text) => _words.hasMatch(text) && (kept || !_first.contains(text)),
     );
   }
+
+  FormNote? get _note => context.getInheritedWidgetOfExactType<FormNote>();
 
   static final _words = RegExp(r'[^\s\d.,:/+-]');
 
   /// ×・端末の「戻る」・枠の外・Escで閉じる。
   Future<void> _leave() async {
     if (widget.onClose == null) return;
-    if (_written && !await askToLoseWriting(context)) return;
+    if (_written) {
+      if (!await askToLoseWriting(context)) return;
+      if (mounted) _note?.onLose?.call();
+    }
     if (mounted) widget.onClose?.call();
   }
 
@@ -669,6 +673,7 @@ class FormNote extends InheritedWidget {
     this.text, {
     super.key,
     this.late = false,
+    this.onLose,
     required super.child,
   });
 
@@ -677,6 +682,9 @@ class FormNote extends InheritedWidget {
 
   /// 手当ての要ること（送れなかった訳）か。
   final bool late;
+
+  /// 前に書いた内容が、閉じても残るときに渡す。聞いた上で、消して閉じるときに呼ぶ。
+  final VoidCallback? onLose;
 
   @override
   bool updateShouldNotify(FormNote old) => text != old.text || late != old.late;

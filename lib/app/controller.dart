@@ -857,6 +857,13 @@ class HubController extends ChangeNotifier {
     }
   }
 
+  /// 前の読み込みに失敗したままなら、送る・コピーする前に、もう一度だけ読む（読めるようになっていれば、そのまま続けられる）。
+  Future<void> _readAgain() async {
+    final epoch = _epoch;
+    if (repository != null && !loading && !saving) await reload();
+    if (epoch != _epoch) throw StateError('Vaultが切り替わりました。');
+  }
+
   /// コピーする内容が変わったかを見分ける、Vaultの内容の指紋。アプリが自動で送る、好みをそろえる依頼のファイルは除く（コピーする内容に
   /// 関わらず、今日の3つを選んだ後のコピーなどを、変更があったとして断らないため）。
   static String _copyFingerprint(VaultSnapshot vault) => VaultSnapshot({
@@ -880,10 +887,11 @@ class HubController extends ChangeNotifier {
   /// コピーの直前に読み直し、表示中の内容と同じで、確認の間にも変わっていないVaultを返す。
   /// 変わっていれば表示を更新して止める（内容を確かめてからもう一度コピーしてもらう）。
   Future<HubRepository> _verifiedRepository() async {
+    if (error != null) await _readAgain();
     final target = location, old = repository;
     final epoch = _epoch;
     if (target == null || old == null || loading || error != null) {
-      throw StateError('先にVaultを読み直してください。');
+      throw StateError(error ?? '先にVaultを読み直してください。');
     }
     final fresh = await _readAll(target);
     if (epoch != _epoch || _disposed) {

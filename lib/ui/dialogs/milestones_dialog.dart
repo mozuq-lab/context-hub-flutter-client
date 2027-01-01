@@ -135,7 +135,9 @@ class _MilestonesDialogState extends State<MilestonesDialog> {
       key: const Key('milestones-dialog'),
       title: const Text('節目'),
       onClose: () => Navigator.pop(context),
-      edited: milestoneWords(widget.milestones, list),
+      words: [
+        for (final m in list) ...[m.title, ?m.note],
+      ],
       content: SizedBox(
         width: 560,
         child: DialogScroll(

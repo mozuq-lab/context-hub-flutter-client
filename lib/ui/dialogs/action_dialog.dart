@@ -110,8 +110,9 @@ class _ActionDialogState extends State<ActionDialog> {
     if (end != null && mounted) leaveWriting(context, end);
   }
 
-  /// 「やめる」。書いたことは残さない。
+  /// 「やめる」。書いたことは残さない（足せなかった後だけは残す。いまは足せずに、閉じるしかないことがある）。
   Future<void> _stop() async {
+    if (form.failed && _wrote) return _leave();
     if (_closing) return;
     _closing = true;
     if (form.kept case final kept?) await c.drafts.remove(kept);

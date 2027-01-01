@@ -391,7 +391,7 @@ void main() {
   });
 
   testWidgets('足せなかった行は面に残り、直ったら、残りをまとめて足せる', (t) async {
-    final (:c, :access, model: _) = await _start(t);
+    final (c: _, :access, model: _) = await _start(t);
     await openWrite(t, 1);
     await _write(t, '花を買う\nリボンを選ぶ');
     access.broken = true;
@@ -404,12 +404,29 @@ void main() {
     );
     expect(_typed(t), '花を買う\nリボンを選ぶ');
     access.broken = false;
-    await c.reload();
-    await t.pumpAndSettle();
     await press(t, at('action-submit'));
     await settleRows(t);
     expect(access.requests, hasLength(2));
     expect(at('memo-text'), findsNothing);
+  });
+
+  testWidgets('保存した後の読み直しに失敗しても、読めるようになっていれば、次のメモを保存できる', (t) async {
+    final (:c, :access, model: _) = await _start(t);
+    Future<void> save(String text) async {
+      await openWrite(t);
+      await _write(t, text);
+      await press(t, at('save-memo'));
+      await settleRows(t);
+      expect(at('memo-text'), findsNothing);
+    }
+
+    access.broken = true;
+    await save('花を買う');
+    expect(c.error, 'Vaultを読めません。');
+    access.broken = false;
+    await save('リボンを選ぶ');
+    expect(access.requests, hasLength(2));
+    expect(c.error, isNull);
   });
 
   testWidgets('書きかけを残さない設定では、閉じる前に確かめ、取り消した文は、次の1回だけ戻す', (t) async {

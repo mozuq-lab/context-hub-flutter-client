@@ -142,7 +142,10 @@ class _ItemReferencesDialogState extends State<ItemReferencesDialog> {
       key: const Key('item-references-dialog'),
       title: const Text('取りかかるときに見る資料'),
       onClose: () => Navigator.pop(context),
-      edited: newItemReferenceUrls(widget.item, selected),
+      words: [
+        for (final r in selected)
+          if (r.url case final url?) '$url ${r.title ?? ''}',
+      ],
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
         child: DialogScroll(

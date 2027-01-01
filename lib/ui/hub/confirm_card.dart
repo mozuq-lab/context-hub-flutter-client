@@ -697,6 +697,7 @@ extension HubConfirmCard on HubViewState {
         return _unsent;
       case _:
     }
+    if (c.error != null && !c.loading) await c.reload();
     if (c.loading || c.error != null) {
       told.say('Vaultを読み直せていないので、いまは書き直せません。読み直してから、もう一度押してください。');
       return _unsent;

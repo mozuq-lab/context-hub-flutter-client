@@ -134,6 +134,9 @@ class ActionForm extends ChangeNotifier {
   bool _question = false, _more = false, _busy = false, _gone = false;
   String? _failure;
 
+  /// 足せなかった訳を出しているか。
+  bool get failed => _failure != null;
+
   /// 足せなかった知らせを出した回数。
   int _told = 0;
 

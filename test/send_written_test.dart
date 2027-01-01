@@ -28,7 +28,9 @@ import 'package:context_hub_client/ui/parts.dart' show HubAlertDialog;
 /// 書く欄のある小さな画面で、書いた文を、送り終えるか「やめる」を押すまで残すこと（`sendWritten`）を確かめる。
 /// 保存している間に元の画面を離れたときは、`left_while_sending_test.dart`が確かめる。
 
-const _project = 'project:$confirmProject', _full = '端末の空きがありません。';
+const _project = 'project:$confirmProject',
+    _full = '端末の空きがありません。',
+    _unreadable = 'Vaultを読めません。';
 
 /// 書く画面。開く操作と、書く欄の鍵・文、送るボタンの鍵、依頼の種類。
 class _Form {
@@ -452,6 +454,39 @@ void main() {
         expect(access.sent.single.meta['operation'], form.operation);
       });
 
+      testWidgets('送れないまま閉じても、次に開いたときに戻る。Vaultを読めるようになれば、そのまま送れる', (t) async {
+        final (c, access) = await form.start(t);
+        await form.open(t, c);
+        await _write(t, form);
+        access.broken = true;
+        for (final leave in [
+          () => tapShown(t, find.text(form.cancel)),
+          () => t.tap(at('dialog-close')),
+          () => t.binding.handlePopRoute(),
+        ]) {
+          await _send(t, form);
+          expect(_note(t)?.text, startsWith(_unreadable));
+          // 閉じても残るので、消してよいかは聞かない。
+          await leave();
+          await settleRows(t);
+          expect(at('write-lose'), findsNothing);
+          expect(at(form.submit), findsNothing);
+          expect(noticeText(t), keptNotice);
+          await openPage(t, 'home');
+          await form.open(t, c);
+          expect(_note(t)?.text, '送れなかった内容を戻しました。');
+          expect(_written(t, form), form.words);
+        }
+        await _send(t, form);
+        expect(_note(t)?.text, startsWith(_unreadable));
+        expect(access.requests, isEmpty);
+        access.broken = false;
+        await _send(t, form);
+        expect(at(form.submit), findsNothing);
+        expect(access.sent.single.meta['operation'], form.operation);
+        expect(c.error, isNull);
+      });
+
       testWidgets('実は保存できていたと分かったら、残した文は出さない', (t) async {
         final (c, access) = await form.start(t);
         await form.open(t, c);
@@ -705,6 +740,36 @@ void main() {
         '第3章',
       );
     });
+  });
+
+  testWidgets('送れなかった後に書き直してから閉じるときは、消してよいかを聞き、消したら戻さない', (t) async {
+    final (c, access) = await startConfirm(t);
+    final form = _forms['現在地']!, field = at(form.words.keys.single);
+    await form.open(t, c);
+    await _write(t, form);
+    access.noJournal = true;
+    await _send(t, form);
+    await t.enterText(field, '下書きは半分まで。続きは明日');
+    await t.pumpAndSettle();
+    await t.tap(at('dialog-close'));
+    await t.pumpAndSettle();
+    await t.tap(
+      find.descendant(
+        of: find.byType(HubAlertDialog).last,
+        matching: find.text('続きを書く'),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(t.widget<TextField>(field).controller!.text, '下書きは半分まで。続きは明日');
+    await t.tap(at('dialog-close'));
+    await t.pumpAndSettle();
+    await t.tap(at('write-lose'));
+    await settleRows(t);
+    expect(at(form.submit), findsNothing);
+    expect(noticeText(t), isNull);
+    await form.open(t, c);
+    expect(_note(t), isNull);
+    expect(access.requests, isEmpty);
   });
 
   testWidgets('日付だけなら、聞かずに閉じ、送れなくても訳だけを伝える', (t) async {

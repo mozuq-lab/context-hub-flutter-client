@@ -579,45 +579,50 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('足せなかった内容は面に残り、「戻る」で閉じても次に開くと戻り、「やめる」で消える', (t) async {
-    final a = MemoryUIAccess(), c = await sample(t, a, inboxFiles());
-    await openAdd(t);
-    await t.enterText(find.byKey(const Key('action-text')), '牛乳を買う\n卵を買う');
-    await pickDue(t, '2026-12-10');
-    await openWriteMore(t);
-    await tapShown(t, find.byKey(const Key('action-repeat-week-1')));
-    // 画面を開いている間に、行動の追加を知らない本体の内容へ変わった（保存の前の確認で断られる）。
-    a.current = VaultSnapshot(withoutActions());
-    await t.tap(find.byKey(const Key('action-submit')));
-    await t.pumpAndSettle();
-    expect(a.requests, isEmpty);
-    // 閉じずに、訳を欄の下に出す。
-    expect(failure(t), startsWith('足せませんでした。'));
-    expect(typed(t, 'action-text'), '牛乳を買う\n卵を買う');
-    expect(dueShown(t), nextDate('2026-12-10', hubToday(), weekday: true));
-    // 端末の「戻る」で閉じると、残しておく。
-    await t.binding.handlePopRoute();
-    await t.pumpAndSettle();
-    expect(find.byKey(const Key('action-dialog')), findsNothing);
-    expect(noticeText(t), startsWith('書いたことは、残してあります。'));
-    expect((await c.leftLines())?.lines.texts, ['牛乳を買う', '卵を買う']);
-    // 対応した本体の内容に戻ると、書いた行と選んだ期日・繰り返しを戻して開く。
-    a.current = VaultSnapshot(inboxFiles());
-    await c.reload();
-    await t.pumpAndSettle();
-    await openAdd(t);
-    expect(find.byKey(const Key('action-restored')), findsOneWidget);
-    expect(typed(t, 'action-text'), '牛乳を買う\n卵を買う');
-    expect(dueShown(t), nextDate('2026-12-10', hubToday(), weekday: true));
-    expect(find.byKey(const Key('write-tag-repeat')), findsOneWidget);
-    // やめると破棄し、次は空の画面を開く。
-    await closeWrite(t);
-    expect(await c.leftLines(), isNull);
-    await openAdd(t);
-    expect(find.byKey(const Key('action-restored')), findsNothing);
-    expect(typed(t, 'action-text'), isEmpty);
-    expect(t.takeException(), isNull);
-  });
+  for (final (name, leave) in [
+    ('「戻る」', (WidgetTester t) async => t.binding.handlePopRoute()),
+    // 足せずに閉じるしかないことがあるので、足せなかった後だけは「やめる」でも残す。
+    ('「やめる」', closeWrite),
+  ]) {
+    testWidgets('足せなかった内容は、$nameで閉じても次に開くと戻り、そこで「やめる」と消える', (t) async {
+      final a = MemoryUIAccess(), c = await sample(t, a, inboxFiles());
+      await openAdd(t);
+      await t.enterText(find.byKey(const Key('action-text')), '牛乳を買う\n卵を買う');
+      await pickDue(t, '2026-12-10');
+      await openWriteMore(t);
+      await tapShown(t, find.byKey(const Key('action-repeat-week-1')));
+      // 画面を開いている間に、行動の追加を知らない本体の内容へ変わった（保存の前の確認で断られる）。
+      a.current = VaultSnapshot(withoutActions());
+      await t.tap(find.byKey(const Key('action-submit')));
+      await t.pumpAndSettle();
+      expect(a.requests, isEmpty);
+      // 閉じずに、訳を欄の下に出す。
+      expect(failure(t), startsWith('足せませんでした。'));
+      expect(typed(t, 'action-text'), '牛乳を買う\n卵を買う');
+      expect(dueShown(t), nextDate('2026-12-10', hubToday(), weekday: true));
+      await leave(t);
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('action-dialog')), findsNothing);
+      expect(noticeText(t), startsWith('書いたことは、残してあります。'));
+      expect((await c.leftLines())?.lines.texts, ['牛乳を買う', '卵を買う']);
+      // 対応した本体の内容に戻ると、書いた行と選んだ期日・繰り返しを戻して開く。
+      a.current = VaultSnapshot(inboxFiles());
+      await c.reload();
+      await t.pumpAndSettle();
+      await openAdd(t);
+      expect(find.byKey(const Key('action-restored')), findsOneWidget);
+      expect(typed(t, 'action-text'), '牛乳を買う\n卵を買う');
+      expect(dueShown(t), nextDate('2026-12-10', hubToday(), weekday: true));
+      expect(find.byKey(const Key('write-tag-repeat')), findsOneWidget);
+      // やめると破棄し、次は空の画面を開く。
+      await closeWrite(t);
+      expect(await c.leftLines(), isNull);
+      await openAdd(t);
+      expect(find.byKey(const Key('action-restored')), findsNothing);
+      expect(typed(t, 'action-text'), isEmpty);
+      expect(t.takeException(), isNull);
+    });
+  }
 
   testWidgets('途中まで足せたら、残りの行だけを欄に残し、足し直した後は、まとめて取り消せる', (t) async {
     final a = _BrokenJournalAccess(), c = await sample(t, a, inboxFiles());
