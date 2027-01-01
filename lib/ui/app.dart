@@ -36,6 +36,7 @@ import 'look/icons.dart';
 import 'look/keep_in_view.dart';
 import 'look/look.dart';
 import 'look/marks.dart';
+import 'look/press_guard.dart';
 import 'look/tap.dart';
 import 'shell/back_to.dart';
 import 'shell/sync_panel.dart';
@@ -65,8 +66,9 @@ class ContextHubApp extends StatelessWidget {
         HubBrightness.light => ThemeMode.light,
         HubBrightness.dark => ThemeMode.dark,
       },
-      builder: (context, child) =>
-          StopsInView(child: hubThemeForWidth(context, child)),
+      builder: (context, child) => PressGuard(
+        child: StopsInView(child: hubThemeForWidth(context, child)),
+      ),
       home: home,
     ),
     child: HubShell(controller: controller),

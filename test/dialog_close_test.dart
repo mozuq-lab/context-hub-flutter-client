@@ -308,6 +308,7 @@ void main() {
     );
     try {
       await openSample(tester, const Size(1280, 900));
+      await settleRows(tester);
       final bar = tester.widget<PlatformMenuBar>(find.byType(PlatformMenuBar));
       final about = (bar.menus.first as PlatformMenu).menus
           .expand((g) => (g as PlatformMenuItemGroup).members)

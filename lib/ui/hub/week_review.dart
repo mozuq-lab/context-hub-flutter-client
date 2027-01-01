@@ -9,6 +9,7 @@ import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/memo_splits.dart' show MixedMemo;
 import '../../core/models.dart';
 import '../../core/next_list.dart';
+import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
 import '../../core/week_checks.dart';
 import '../dialogs/concern_dialog.dart';
@@ -640,7 +641,15 @@ extension HubWeekReview on HubViewState {
         name: '$_part-mixed-keep',
         label: 'このままでいい',
         main: false,
-        onPressed: busy ? null : () => keepMixedMemo(context, c, memo.inputId),
+        // 答えたメモが消えて、次のメモの同じボタンが、同じ所に来る。
+        onPressed: busy
+            ? null
+            : () => decideGroup(
+                'record:$record',
+                'このままでいい',
+                clip(memo.text, 60),
+                () => keepMixedMemo(context, c, memo.inputId),
+              ),
       ),
     ],
   );
