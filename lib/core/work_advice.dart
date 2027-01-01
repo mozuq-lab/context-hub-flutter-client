@@ -37,7 +37,7 @@ IdeaInput workAdviceInput(HubRepository repo, WorkView previous, WorkRow row) {
     throw const FormatException('秘密情報や人の名前を確認できません。同期を確認してください。');
   }
   if (candidate && !_currentQuote(repo, current)) {
-    throw const FormatException('元のメモを送れません。同期と編集、資料や読み取りの設定を確認してください。');
+    throw const FormatException('原文を送れません。同期と編集、資料や読み取りの設定を確認してください。');
   }
   var question = policy.redactLines(policy.redact(current[field])).trim();
   for (final name in [current['waiting_for'], current['delegated_to']]) {

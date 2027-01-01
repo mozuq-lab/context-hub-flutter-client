@@ -95,7 +95,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.bySemanticsLabel(RegExp('検討に加えて今日選ぶ')), findsWidgets);
     semantics.dispose();
-    await tapShown(t, find.text('元のメモを見る'));
+    await tapShown(t, find.text('原文を見る'));
     expect(find.textContaining('入口の相談。'), findsWidgets);
     Navigator.pop(t.element(find.textContaining('入口の相談。').last));
     await t.pumpAndSettle();

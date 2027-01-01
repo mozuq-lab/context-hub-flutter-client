@@ -18,12 +18,13 @@ Future<void> showWorkRecords(
   }
   final memo = choice.memo, line = choice.line;
   if (memo == null || line == null) {
+    final to = NoticeTarget(context);
     var saved = false;
     await showForm<void>(
       context,
       (_) => _Entry(
         heading: '資料として保存',
-        explanation: 'AIに読ませず資料棚に保存します。やることや問いは作りません。',
+        explanation: 'AIに読ませず資料として保存します。やることや問いは作りません。',
         field: 'work-text',
         label: '資料の本文',
         action: '資料として保存',
@@ -40,8 +41,8 @@ Future<void> showWorkRecords(
         },
       ),
     );
-    if (saved && context.mounted) {
-      notice(context, '資料の依頼を端末に保存しました。Mac miniの受領を待っています。');
+    if (saved) {
+      to.say('資料の依頼を端末に保存しました。Mac miniの受領を待っています。');
     }
     return;
   }
@@ -63,7 +64,7 @@ Future<void> showWorkRecords(
         if (c.location?.identity != vault ||
             chain?.last.sourceId != memo.shown.sourceId ||
             current?.correctionRequestIdForInput(memo.root.sourceId) != null) {
-          throw StateError('元のメモが変わりました。編集が反映されてから内容を確認してください。');
+          throw StateError('原文が変わりました。編集が反映されてから内容を確認してください。');
         }
         await send({
           'action': 'create',
@@ -135,16 +136,16 @@ class _RecordsState extends State<_Records> {
   String _kind(RecentMemo m) {
     final reference = repo.referenceEntryOf(m.root.sourceId);
     return [
-      if (reference != null) reference.addedByPerson ? '資料' : '資料（AI推定）',
+      if (reference != null) reference.addedByPerson ? '資料' : '資料（AIの推測）',
       if (m.root.kind == 'work-summary')
-        'AI作業要約・未検証'
+        'AIの作業の記録・未検証'
       else if (reference?.title == null && reference?.aiSummary != null)
         'AI要約・未検証'
       else
         'メモ',
       if (widget.project case final project?
           when repo.projectRelation(m.root, project) == 'estimated')
-        '関連はAI推定',
+        '関連はAIの推測',
       if (m.edited) '編集済み',
       compactTime(m.root.at),
     ].join(' ・ ');
@@ -271,7 +272,7 @@ class _ExcerptState extends State<_Excerpt> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text('${timeLabel(shown.at)}\n${shown.sourceId}'),
-              if (memo.root.kind == 'work-summary') const Text('AI作業要約・未検証'),
+              if (memo.root.kind == 'work-summary') const Text('AIの作業の記録・未検証'),
               Text(
                 open
                     ? '行を選ぶと、抜粋を出典にして本人の項目を追加できます。'

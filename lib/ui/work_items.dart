@@ -46,6 +46,7 @@ Future<void> showWorkItem(
 }) async {
   final screen = c.work.view.screen;
   if (screen == null) return;
+  final to = NoticeTarget(context);
   final proceed = await showForm<bool>(
     context,
     (_) => _Item(c, screen, row, candidate: candidate, decide: decide != null),
@@ -53,7 +54,7 @@ Future<void> showWorkItem(
   if (proceed == true && context.mounted && decide != null) {
     if (screen['generation'] != c.work.view.generation ||
         c.work.view.updating) {
-      notice(context, '表示が変わりました。問いを確認し直してください。');
+      to.say('表示が変わりました。問いを確認し直してください。');
       return;
     }
     await decide();
@@ -383,7 +384,7 @@ class _ItemState extends State<_Item> {
     yield entryNote(context, 'AIからの提案 ・ ${owner(row['project_id'])}');
     yield SelectableText(original);
     if (needsReview) {
-      yield entryNote(context, '元の記録の編集が反映されてから、提案を確認してください。');
+      yield entryNote(context, '原文の編集が反映されてから、提案を確認してください。');
     }
     if (!available) {
       final undo = const ['accepted', 'linked'].contains(reply?['state']);
@@ -490,7 +491,7 @@ class _ItemState extends State<_Item> {
       ('due', '期日'),
       ('review_on', '見直す日'),
       ('note', '本人の補足'),
-      ('waiting_for', '連絡待ち'),
+      ('waiting_for', '返事待ち'),
       ('delegated_to', '依頼先'),
       ('milestone', '節目'),
     ]) {

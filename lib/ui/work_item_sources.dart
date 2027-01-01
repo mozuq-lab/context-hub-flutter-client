@@ -75,11 +75,11 @@ extension _Sources on _ItemState {
       yield const Divider();
       yield Text('出典　${record?.title ?? revision}');
       if (record == null) {
-        yield entryNote(context, '元の記録はまだこの端末に届いていません。');
+        yield entryNote(context, '原文はまだこの端末に届いていません。');
       } else {
         yield Text(timeLabel(record.at));
         if (record.kind == 'work-summary') {
-          yield entryNote(context, 'AI作業要約・未検証');
+          yield entryNote(context, 'AIの作業の記録・未検証');
         }
         // 本体と同じく、改行をそろえてからUnicodeコードポイントで切り出す。
         final points = record.body
@@ -99,11 +99,11 @@ extension _Sources on _ItemState {
         }
         yield TextButton(
           onPressed: () => showWorkSource(context, record),
-          child: const Text('元のメモを見る'),
+          child: const Text('原文を見る'),
         );
       }
       final (:pending, :old, :newer) = correctionFor(source);
-      if (pending) yield entryNote(context, '元の記録の編集を反映中です。');
+      if (pending) yield entryNote(context, '原文の編集を反映中です。');
       if (old) {
         yield entryNote(context, 'この根拠は以前の版です。');
         if (newer != null) {
