@@ -44,11 +44,15 @@ class SeedAccess extends MemoryUIAccess {
   /// Vaultを読むのにかかる時間。保存は先にVaultを読むので、保存を待つ間のことを確かめるのに使う。
   Duration delay = Duration.zero;
 
+  /// Vaultを読んだ回数。
+  int reads = 0;
+
   /// 依頼を書き込んだ直後に行うこと（保存した後の読み直しだけを失敗させるなど）。
   void Function()? afterWrite;
 
   @override
   Future<VaultSnapshot> readSnapshot(VaultLocation location) async {
+    reads++;
     if (delay > Duration.zero) await Future<void>.delayed(delay);
     if (broken) throw StateError('Vaultを読めません。');
     return VaultSnapshot({

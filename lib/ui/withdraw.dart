@@ -129,30 +129,38 @@ Future<bool> _withdraw(
   }
   // 自動の読み込みなどと重なったら、終わるのを待ってから取り消す。
   await c.whenIdle();
-  final failures = <String, Object>{};
-  var done = 0, back = false;
-  WithdrawUnsureError? unsure;
-  String? restored;
-  for (final status in requests) {
-    if (!root.mounted || vaultSwitched(root, c, vault)) return false;
-    try {
-      await c.withdrawRequest(status.id);
-      done += status.count;
-      undoneEach?.call(status.id);
-    } on WithdrawUnsureError catch (e) {
-      unsure ??= e;
-    } catch (e) {
-      failures[status.id] = e;
-      continue;
-    }
-    // 消したか、消えたかもしれない文は、一緒に送ったほかの依頼を取り消せなくても、その間にVaultが切り替わっていても戻す。
-    if (!back && kept(status)) {
-      back = true;
-      restored = await undone!();
-    }
-  }
+  if (!root.mounted || vaultSwitched(root, c, vault)) return false;
+  final failures = <String, Object>{}, gone = <IntakeStatus>[];
+  var back = false;
+  WithdrawUnsureError? maybe;
+  String? words;
+  await c.withdrawRequests(
+    [for (final s in requests) s.id],
+    each: (id, failure) async {
+      final status = requests.firstWhere((s) => s.id == id);
+      if (failure is WithdrawUnsureError) {
+        maybe ??= failure;
+      } else if (failure != null) {
+        failures[id] = failure;
+        return true;
+      } else {
+        gone.add(status);
+      }
+      // 消したか、消えたかもしれない文は、一緒に送ったほかの依頼を取り消せなくても戻す。取り消した後の読み直しは待たない（待つ間に
+      // アプリが終わっても、残っているように）。
+      if (!back && kept(status)) {
+        back = true;
+        words = await undone!();
+      }
+      return true;
+    },
+  );
+  // 選んでいた印などは、読み直して一覧に戻った行に付ける。
+  if (undoneEach != null) gone.map((s) => s.id).forEach(undoneEach);
+  final unsure = maybe, restored = words;
   if (!root.mounted) return failures.isEmpty && unsure == null;
-  final all = sent ?? requests.fold<int>(0, (n, s) => n + s.count);
+  final done = gone.fold(0, (n, s) => n + s.count),
+      all = sent ?? requests.fold<int>(0, (n, s) => n + s.count);
   // 取り消せていれば（消えたかもしれないときも）、読み直しの間にVaultが切り替わっていても、そう知らせる。
   if (failures.isEmpty && unsure == null) {
     notice(
@@ -160,7 +168,7 @@ Future<bool> _withdraw(
       done < all
           ? '$all件のうち$done件だけを取り消しました。${restored ?? ''}残りは、Mac miniが既に受け取っています。'
           : restored != null
-          ? undoneNotice(restored)
+          ? undoneNotice(restored, switched: c.location?.identity != vault)
           // どれを取り消したのかが分かるように、名前を入れる。
           : '${quoted(short)}を${refused ? '片付けました' : '取り消しました'}。',
     );

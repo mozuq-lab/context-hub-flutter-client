@@ -164,11 +164,34 @@ extension HubControllerOtherRequests on HubController {
       ) ??
       false;
 
-  /// この端末が保存した依頼を取り下げる（Inputの依頼と添えたファイルを消す）。消す直前にVaultを読み直し、
+  /// この端末が保存した依頼を1件取り下げる（[withdrawRequests]）。取り下げられなければ、その訳を投げる。
+  Future<void> withdrawRequest(String requestId, {String? title}) async {
+    Object? left;
+    await withdrawRequests(
+      [requestId],
+      title: title,
+      each: (_, failure) {
+        left = failure;
+        return true;
+      },
+    );
+    if (left case final failure?) throw failure;
+  }
+
+  /// この端末が保存した依頼[requestIds]を、順に取り下げる（Inputの依頼と添えたファイルを消す）。消す前にVaultを読み直し、
   /// 受け付けの記録が同期されていれば消さない。削除がMac miniへ伝わる前に受け付けられることはあり得るので、
   /// 結果は取り下げた依頼の一覧（[withdrawnRequests]）で、受付の記録が後から届いたかを見て示す。[title]は、その一覧に残す名前（省くと
   /// 依頼の見出し）。
-  Future<void> withdrawRequest(String requestId, {String? title}) async {
+  ///
+  /// 1件を試すたびに[each]を呼ぶ（`failure`は、取り下げられなかった訳。falseを返すと、残りは取り下げない）。残らず試した後に[done]を
+  /// 呼び、それから1回だけ読み直す。依頼と一緒に消えた文は、この2つの中で書きかけへ戻す（読み直しに数秒かかるVaultもあり、その間に
+  /// アプリが終わると、どこにも残らない）。
+  Future<void> withdrawRequests(
+    List<String> requestIds, {
+    String? title,
+    required FutureOr<bool> Function(String requestId, Object? failure) each,
+    FutureOr<void> Function()? done,
+  }) async {
     if (error != null) await _readAgain();
     final target = location, epoch = _epoch;
     if (target == null ||
@@ -177,85 +200,112 @@ extension HubControllerOtherRequests on HubController {
         saving ||
         error != null ||
         captureWarning != null) {
-      throw StateError(error ?? '保存先と確認情報を先に確認してください。');
-    }
-    final operationId = ownRequests[requestId];
-    if (operationId == null || !access.withdrawSupported) {
-      throw StateError('この端末から保存した依頼だけを取り消せます。');
+      final why = StateError(error ?? '保存先と確認情報を先に確認してください。');
+      for (final id in requestIds) {
+        if (!await each(id, why)) break;
+      }
+      return;
     }
     saving = true;
     _changed();
     try {
-      final fresh = HubRepository(await _readAll(target));
-      if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
-      repository = fresh;
-      _changed();
-      final status = fresh.intake.where((s) => s.id == requestId).firstOrNull;
-      if (status == null) {
-        throw StateError('依頼が見つかりません。既に取り消したか、同期で消えた可能性があります。');
-      }
-      if (!const ['waiting', 'rejected'].contains(status.state) ||
-          status.retrying) {
-        // 食い違い・新しい形式の受付は、反映を確かめられないので、受け取られた依頼とは分ける。
-        throw status.retrying ||
-                const ['accepted', 'organized', 'failed'].contains(status.state)
-            ? RequestTakenError()
-            : StateError(RequestTakenError.text);
-      }
-      // 好みや今日の3つをそろえる依頼は、続けて送っても最後の1件だけを示している（`sentRequests`）。その前に送ったものだけがほかの端末に
-      // 届かないよう、待っているものを一緒に取り消す（古いものから。途中で止まっても、示している最後の1件が残る）。
-      final earlier = {
-        if (status.sharing != null && status.state == 'waiting')
-          for (final s in fresh.intake.reversed)
-            if (s.id != requestId &&
-                s.sharing == status.sharing &&
-                s.state == 'waiting')
-              s: ?ownRequests[s.id],
-      };
-      for (final MapEntry(key: s, value: operation) in {
-        ...earlier,
-        status: operationId,
-      }.entries) {
-        Future<void> forget() async {
-          if (s.sharing != null &&
-              _dropPreference(
-                target.identity,
-                s.id,
-                operation,
-                _requestBody(fresh.snapshot, s.id),
-              )) {
-            await _writeSettings().catchError((Object _) {});
-          }
-          // 同じ操作をもう一度したときに、取り下げた操作IDを使い回さない（新しい依頼として保存する）。
-          _reviewOperations.removeWhere((_, value) => value == operation);
-        }
-
+      HubRepository? fresh;
+      for (final id in requestIds) {
+        Object? failure;
         try {
-          await CaptureService(access, target).withdrawAsked(
-            operation,
-            operation == operationId ? title ?? s.title : s.title,
-          );
-        } on WithdrawUnsureError {
-          // 消えたかもしれない操作IDでも、保存し直せない。
-          await forget();
-          // 送り直したものと、今日の3つに2つ並ばないように。
-          await _dropAdded(s.id);
-          // iPad版では、つながったときに取り消しの続きをするので、書きかけた文もここで消す（消えることは、確かめる画面で伝えてある）。
-          // ほかでは、依頼が残っていることもあるので、片付けられたと分かるまで残す。
-          if (remote != null && s.state == 'rejected') {
-            await _dropRefusedDraft(s.id);
+          final operation = ownRequests[id];
+          if (operation == null || !access.withdrawSupported) {
+            throw StateError('この端末から保存した依頼だけを取り消せます。');
           }
-          rethrow;
+          final now = fresh ?? HubRepository(await _readAll(target));
+          if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
+          if (fresh == null) {
+            repository = fresh = now;
+            _changed();
+          }
+          await _withdrawFrom(now, target, id, operation, title);
+        } catch (e) {
+          failure = e;
         }
-        _tracked.remove(s.id);
-        await forget();
+        if (!await each(id, failure)) break;
       }
-      if (status.state == 'rejected') unawaited(_dropRefusedDraft(requestId));
-      // 「今日」の画面で足したものを取り消したら、今日の3つからも外す。
-      await _dropAdded(requestId);
+      await done?.call();
     } finally {
       await _settle();
     }
+  }
+
+  /// 読み直したばかりの[fresh]で、依頼[requestId]（操作[operationId]）がまだ受け取られていないことを確かめて、取り下げる。
+  Future<void> _withdrawFrom(
+    HubRepository fresh,
+    VaultLocation target,
+    String requestId,
+    String operationId,
+    String? title,
+  ) async {
+    final status = fresh.intake.where((s) => s.id == requestId).firstOrNull;
+    if (status == null) {
+      throw StateError('依頼が見つかりません。既に取り消したか、同期で消えた可能性があります。');
+    }
+    if (!const ['waiting', 'rejected'].contains(status.state) ||
+        status.retrying) {
+      // 食い違い・新しい形式の受付は、反映を確かめられないので、受け取られた依頼とは分ける。
+      throw status.retrying ||
+              const ['accepted', 'organized', 'failed'].contains(status.state)
+          ? RequestTakenError()
+          : StateError(RequestTakenError.text);
+    }
+    // 好みや今日の3つをそろえる依頼は、続けて送っても最後の1件だけを示している（`sentRequests`）。その前に送ったものだけがほかの端末に
+    // 届かないよう、待っているものを一緒に取り消す（古いものから。途中で止まっても、示している最後の1件が残る）。
+    final earlier = {
+      if (status.sharing != null && status.state == 'waiting')
+        for (final s in fresh.intake.reversed)
+          if (s.id != requestId &&
+              s.sharing == status.sharing &&
+              s.state == 'waiting')
+            s: ?ownRequests[s.id],
+    };
+    for (final MapEntry(key: s, value: operation) in {
+      ...earlier,
+      status: operationId,
+    }.entries) {
+      Future<void> forget() async {
+        if (s.sharing != null &&
+            _dropPreference(
+              target.identity,
+              s.id,
+              operation,
+              _requestBody(fresh.snapshot, s.id),
+            )) {
+          await _writeSettings().catchError((Object _) {});
+        }
+        // 同じ操作をもう一度したときに、取り下げた操作IDを使い回さない（新しい依頼として保存する）。
+        _reviewOperations.removeWhere((_, value) => value == operation);
+      }
+
+      try {
+        await CaptureService(access, target).withdrawAsked(
+          operation,
+          operation == operationId ? title ?? s.title : s.title,
+        );
+      } on WithdrawUnsureError {
+        // 消えたかもしれない操作IDでも、保存し直せない。
+        await forget();
+        // 送り直したものと、今日の3つに2つ並ばないように。
+        await _dropAdded(s.id);
+        // iPad版では、つながったときに取り消しの続きをするので、書きかけた文もここで消す（消えることは、確かめる画面で伝えてある）。
+        // ほかでは、依頼が残っていることもあるので、片付けられたと分かるまで残す。
+        if (remote != null && s.state == 'rejected') {
+          await _dropRefusedDraft(s.id);
+        }
+        rethrow;
+      }
+      _tracked.remove(s.id);
+      await forget();
+    }
+    if (status.state == 'rejected') unawaited(_dropRefusedDraft(requestId));
+    // 「今日」の画面で足したものを取り消したら、今日の3つからも外す。
+    await _dropAdded(requestId);
   }
 
   /// 依頼[requestId]のファイルの本文。ないか、読めなければnull。

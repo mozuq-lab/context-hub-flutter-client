@@ -270,7 +270,7 @@ extension HubNextAdd on HubViewState {
               return '欄に次の文があるので、「${clip(text, 100)}」は戻していません。';
             }
             field.text = text;
-            return '書いた文は、${switched() ? '元のVaultの' : ''}足す欄に戻しました。';
+            return '書いた文は、足す欄に戻しました。';
           },
         );
       } else {

@@ -93,12 +93,30 @@ bool _can(WidgetTester t, String button) =>
 String _chosen(WidgetTester t, String field) =>
     t.widget<HubSelect<String>>(at(field)).value;
 
+Finder _action(String label) =>
+    find.descendant(of: find.byType(SnackBar), matching: find.text(label));
+
 /// 下の知らせの操作[label]を押す。
 Future<void> _act(WidgetTester t, String label) async {
-  await t.tap(
-    find.descendant(of: find.byType(SnackBar), matching: find.text(label)),
-  );
+  await t.tap(_action(label));
   await settleRows(t);
+}
+
+/// 「取り消す」を押し、依頼を消した後の読み直しを待つ間に、アプリが終わる。そのときの端末の状態から開き直す。
+Future<_App> _endWhileUndoing(WidgetTester t, SeedAccess access) async {
+  access
+    ..reads = 0
+    ..delay = const Duration(seconds: 1);
+  await t.tap(_action('取り消す'));
+  await passTime(t, const Duration(milliseconds: 1500));
+  // 何件送っていても、消す前と、消した後に1回ずつ読む。
+  expect(access.requests, isEmpty);
+  expect(access.reads, 2);
+  final left = _copyOf(access);
+  access.delay = Duration.zero;
+  await settleRows(t);
+  expect(access.reads, 2);
+  return _reopen(t, left);
 }
 
 void main() {
@@ -221,6 +239,41 @@ void main() {
     await openWrite(t);
     expect(_way(t), WriteWay.action);
     expect(_typed(t), '花を買う\nリボンを選ぶ');
+    expect(dueShown(t), shown);
+  });
+
+  testWidgets('取り消した後の読み直しを待つ間にアプリが終わっても、書いた文は「書く」に戻っている', (t) async {
+    final (c: _, :access, model: _) = await _start(t);
+    await openWrite(t);
+    await _write(t, '庭の土を替える');
+    await press(t, at('save-memo'));
+    await settleRows(t);
+    final (c: _, access: next, model: _) = await _endWhileUndoing(t, access);
+    await openWrite(t);
+    expect(_way(t), WriteWay.memo);
+    expect(_typed(t), '庭の土を替える');
+    // 分けて送ったメモは、全部をつないで戻す。
+    await _write(t, '花を買う\n\n会場を探す\n\n手紙を書く');
+    await openWriteMore(t);
+    await tapShown(t, at('memo-split-send'));
+    await press(t, at('memo-split-submit'));
+    await settleRows(t);
+    expect(next.requests, hasLength(3));
+    final (c: _, access: last, model: _) = await _endWhileUndoing(t, next);
+    await openWrite(t);
+    expect(_typed(t), '花を買う\n\n会場を探す\n\n手紙を書く');
+    // やることは、行と選んだものを戻す。
+    await turnWrite(t, 1);
+    await _write(t, '花を買う\nリボンを選ぶ\n手紙を書く');
+    await choose(t, 'action-due', 'action-due-7');
+    final shown = dueShown(t);
+    await press(t, at('action-submit'));
+    await settleRows(t);
+    expect(last.requests, hasLength(3));
+    await _endWhileUndoing(t, last);
+    await openWrite(t);
+    expect(_way(t), WriteWay.action);
+    expect(_typed(t), '花を買う\nリボンを選ぶ\n手紙を書く');
     expect(dueShown(t), shown);
   });
 
@@ -699,6 +752,14 @@ void main() {
       await press(t, at('guided-save'));
       await settleRows(t);
       expect(access.requests, hasLength(1));
+      // 取り消した後の読み直しを待つ間にアプリが終わっても、問答は残っている。
+      await _endWhileUndoing(t, access);
+      await openWrite(t, 2);
+      await press(t, at('guided-resume-continue'));
+      expect(
+        t.widget<TextField>(at('guided-summary')).controller!.text,
+        'Aを先にする。',
+      );
     });
 
     testWidgets(

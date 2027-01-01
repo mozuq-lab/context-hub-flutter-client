@@ -822,10 +822,12 @@ void main() {
       expect(find.text('やらない'), findsOne);
       expect(_answered('候補4件を「やらない」にした'), findsOne);
 
-      // 取り消すと、選んでいたところまで戻る（選び直さずに、直して送れる）。
+      // 取り消すと、選んでいたところまで戻る（選び直さずに、直して送れる）。2件の依頼でも、Vaultを読むのは前と後の1回ずつ。
+      access.reads = 0;
       await press(tester, at('answer-cancel-${access.requests.keys.first}'));
       await settleRows(tester);
       expect(access.requests, isEmpty);
+      expect(access.reads, 2);
       expect(find.text('4件を「やらない」にする'), findsOne);
       await press(tester, at('candidate-pick-cancel'));
       await settleRows(tester);

@@ -319,7 +319,10 @@ void main() {
       await passTime(tester, const Duration(seconds: 3));
       access.delay = Duration.zero;
       await tester.pumpAndSettle();
-      expect(noticeText(tester), '取り消しました。書いた文は、元のVaultの足す欄に戻しました。');
+      expect(
+        noticeText(tester),
+        '取り消しました。書いた文は、足す欄に戻しました。元のVaultを開くと、続きを書けます。',
+      );
       expect(written(tester), isEmpty);
       await c.useSample();
       await tester.pumpAndSettle();
