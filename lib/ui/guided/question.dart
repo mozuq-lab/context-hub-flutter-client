@@ -18,6 +18,20 @@ extension _GuidedQuestion on GuidedForm {
     );
   }
 
+  /// 「自分の言葉で答える」に書いた文を使わずに、次の操作[go]へ進む。書いてあれば、先に聞く。
+  Future<void> _without(
+    BuildContext context,
+    String title,
+    String body,
+    String action,
+    VoidCallback go,
+  ) async {
+    if (other.text.trim().isEmpty ||
+        await _confirm(context, title, body, action) && !_gone) {
+      go();
+    }
+  }
+
   List<Widget> _question(BuildContext context) {
     final look = HubLook.of(context), s = g.active!, q = s.current;
     return [
@@ -122,11 +136,10 @@ extension _GuidedQuestion on GuidedForm {
             key: Key('guided-option-$i'),
             picked: q.multiSelect ? _picked.contains(o.label) : null,
             onTap: () => q.multiSelect
-                ? _set(
-                    () => _picked.contains(o.label)
-                        ? _picked.remove(o.label)
-                        : _picked.add(o.label),
-                  )
+                ? _set(() {
+                    if (!_picked.remove(o.label)) _picked.add(o.label);
+                    _keepAnswer();
+                  })
                 : g.answer(GuidedAnswer.selected([o.label])),
           ),
         ),
@@ -148,18 +161,36 @@ extension _GuidedQuestion on GuidedForm {
       HubLink(
         'わからない',
         key: const Key('guided-unknown'),
-        onPressed: () => g.answer(const GuidedAnswer.unknown()),
+        onPressed: () => _without(
+          context,
+          '書きかけの答えを消しますか？',
+          '「自分の言葉で答える」に書いた文は、まだ送っていません。「わからない」と答えると消えます。',
+          '「わからない」と答える',
+          () => g.answer(const GuidedAnswer.unknown()),
+        ),
       ),
       if (s.steps.isNotEmpty) ...[
         HubLink(
           '1つ前に戻る',
           key: const Key('guided-back'),
-          onPressed: () => g.backTo(s.steps.length - 1),
+          onPressed: () => _without(
+            context,
+            '書きかけの答えを消しますか？',
+            '「自分の言葉で答える」に書いた文は、まだ送っていません。1つ前に戻ると消えます。',
+            '1つ前に戻る',
+            () => g.backTo(s.steps.length - 1),
+          ),
         ),
         HubLink(
           'ここでまとめる',
           key: const Key('guided-wrap'),
-          onPressed: g.summarize,
+          onPressed: () => _without(
+            context,
+            'この答えを送らずに、まとめますか？',
+            '「自分の言葉で答える」に書いた文は、まだ送っていないので、まとめには入りません。入れるときは「この答えで進む」を押してください。',
+            'まとめる',
+            g.summarize,
+          ),
         ),
       ],
     ]),

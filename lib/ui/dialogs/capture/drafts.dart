@@ -142,8 +142,7 @@ extension _CaptureDrafts on _CaptureDialogState {
         ? widget.about!.project
         : draft != null
         ? draft.projectId
-        : stored.project == null
-        ? widget.project
+        // 「プロジェクトなし」で書いていたら、プロジェクトの画面から開いても、なしのまま。
         : projects.containsKey(stored.project)
         ? stored.project
         : null;
@@ -243,7 +242,7 @@ extension _CaptureDrafts on _CaptureDialogState {
       WriteWay.memo => null,
       WriteWay.action => 'action',
       // 前の問答を続けている間は、次に開いたときに、その問答へ戻さない。
-      WriteWay.think => _thinks ? null : 'think',
+      WriteWay.think => _thinks && !_thinking!.seeded ? null : 'think',
     },
     extras: _action == null || _action!.plain ? null : _action!.extras,
     updatedAt: DateTime.now(),

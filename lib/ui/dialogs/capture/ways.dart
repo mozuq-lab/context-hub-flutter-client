@@ -151,7 +151,7 @@ extension _CaptureWays on _CaptureDialogState {
   /// 問答のまとめを保存できたので、閉じる。きっかけにした文は、書きかけから外れている。
   void _thought(WriteEnd end) {
     if (!mounted) return;
-    _persistNow();
+    _keepBeside();
     _finished = true;
     leaveWriting(context, end);
   }

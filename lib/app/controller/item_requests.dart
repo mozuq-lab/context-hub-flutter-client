@@ -467,9 +467,19 @@ extension HubControllerItemRequests on HubController {
 
   /// 保存できたかを確かめられなかった操作[operationId]で送った内容を、[keepWritten]で残してあるか（破棄すると、同じ画面をもう一度
   /// 開いたときに戻る）。
-  bool keepsWritten(String operationId) => _written.values.any(
-    (kept) => kept is KeptForm<Object> && kept.operation == operationId,
-  );
+  bool keepsWritten<T extends Object>(String operationId) => _written.values
+      .any((kept) => kept is KeptForm<T> && kept.operation == operationId);
+
+  /// 操作[operationId]で送った内容として残したもの（[T]のものがなければnull）を、取り出す。
+  T? takeWrittenOf<T extends Object>(String operationId) {
+    for (final MapEntry(:key, value: kept) in _written.entries) {
+      if (kept is KeptForm<T> && kept.operation == operationId) {
+        _written.remove(key);
+        return kept.written;
+      }
+    }
+    return null;
+  }
 
   /// 本人が決めた行動を、まとめて「次の一手」へ載せる（買い物のように、1行に1件で書いたもの）。
   /// 現状を1回だけ確かめ、1件ずつ別の依頼として保存する。手間の目安・札・期日・繰り返しは、どの行動にも同じものを付ける。

@@ -455,6 +455,24 @@ void main() {
     expect(_typed(t), isEmpty);
   });
 
+  testWidgets('プロジェクトを選ばずに書きかけた文は、プロジェクトの画面から開いても、なしのまま戻す', (t) async {
+    await _start(t);
+    // 書きかけがなければ、開いているプロジェクトにする。
+    await openDirect(t, 'project:$_project');
+    await press(t, at('project-write'));
+    expect(_chosen(t, 'memo-project'), _project);
+    await closeWrite(t);
+    await openPage(t, 'home');
+    await openWrite(t);
+    await _write(t, '買うものを思い出した');
+    expect(_chosen(t, 'memo-project'), isEmpty);
+    await closeWrite(t);
+    await openDirect(t, 'project:$_project');
+    await press(t, at('project-write'));
+    expect(_typed(t), '買うものを思い出した');
+    expect(_chosen(t, 'memo-project'), isEmpty);
+  });
+
   group('AIと考える', () {
     /// 「書く」に[seed]と書いて、問答を始める。
     Future<_App> begin(WidgetTester t, String seed) async {
@@ -501,6 +519,146 @@ void main() {
       await press(t, at('guided-wrap'));
       expect(at('guided-summary'), findsOneWidget);
     }
+
+    /// 「自分の言葉で答える」の欄に書いてある文。
+    String answer(WidgetTester t) =>
+        t.widget<TextField>(at('guided-other-text')).controller!.text;
+
+    /// 「自分の言葉で答える」に[words]と書く。
+    Future<void> say(WidgetTester t, String words) async {
+      if (at('guided-other-text').evaluate().isEmpty) {
+        await press(t, at('guided-other'));
+      }
+      await t.enterText(at('guided-other-text'), words);
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('自分の言葉で書きかけた答えは、閉じても、アプリが終わっても、続けるときに戻る', (t) async {
+      final (c: _, :access, model: _) = await begin(t, '発表の順番');
+      await say(t, 'まだ決めきれない');
+      await closeWrite(t);
+      await openWrite(t, 2);
+      await press(t, at('guided-resume-continue'));
+      expect(answer(t), 'まだ決めきれない');
+      // 打ってから少したてば、閉じる前にアプリが終わっても残る。
+      await say(t, 'まだ決めきれない。理由は3つ');
+      await t.pump(const Duration(seconds: 1));
+      final app = await _reopen(t, _copyOf(access));
+      await openWrite(t, 2);
+      await press(t, at('guided-resume-continue'));
+      expect(answer(t), 'まだ決めきれない。理由は3つ');
+      app.model.replies.add(question('どちらが先？', ['A', 'B']));
+      await press(t, at('guided-other-send'));
+      expect(
+        app.model.prompts.last.turn,
+        contains('何に迷っていますか？ → 「まだ決めきれない。理由は3つ」（自由入力）'),
+      );
+      // 答えた後の問いには、前の問いに書いた文を残さない。
+      expect(find.text('どちらが先？'), findsOneWidget);
+      expect(at('guided-other-text'), findsNothing);
+      await press(t, at('guided-other'));
+      expect(answer(t), isEmpty);
+    });
+
+    testWidgets('いくつか選ぶ問いで選びかけたものも、閉じて開き直すと戻る', (t) async {
+      final (c: _, :access, :model) = await _start(t);
+      model.replies.addAll([
+        question('当てはまるものは？', ['順番', '範囲', '長さ'], multi: true),
+        question('どちらが先？', ['A', 'B']),
+      ]);
+      await openWrite(t, 2);
+      await _write(t, '発表の順番');
+      await press(t, at('guided-start'));
+      await press(t, at('guided-option-0'));
+      await press(t, at('guided-option-2'));
+      await closeWrite(t);
+      // 端末のファイルが傷んでいて、問いにない選択肢が混ざっていたら、使わない。
+      access.states['guided.json'] = access.states['guided.json']!.replaceFirst(
+        '{"s":["順番","長さ"]}',
+        '{"s":["順番","長さ","ほかの問い"]}',
+      );
+      await openWrite(t, 2);
+      await press(t, at('guided-resume-continue'));
+      expect(_can(t, 'guided-next'), isTrue);
+      await press(t, at('guided-next'));
+      expect(model.prompts.last.turn, contains('当てはまるものは？ → 順番、長さ（選択）'));
+    });
+
+    testWidgets('1つ前に戻ると、前に書いた答えを直せる。書きかけの答えは、消す前に聞く', (t) async {
+      final (c: _, access: _, :model) = await begin(t, '発表の順番');
+      await say(t, 'どちらも大事');
+      await press(t, at('guided-other-send'));
+      expect(find.text('どちらが先？'), findsOneWidget);
+      // まだ何も書いていなければ、聞かずに戻る。
+      await press(t, at('guided-back'));
+      expect(find.text('何に迷っていますか？'), findsOneWidget);
+      expect(answer(t), 'どちらも大事');
+      model.replies.insert(0, question('どちらから？', ['A', 'B']));
+      await say(t, 'どちらも大事。まず範囲');
+      await press(t, at('guided-other-send'));
+      expect(model.prompts.last.turn, contains('「どちらも大事。まず範囲」（自由入力）'));
+      await say(t, 'Aだと思う');
+      for (final link in ['guided-back', 'guided-unknown', 'guided-wrap']) {
+        await press(t, at(link));
+        expect(at('guided-confirm-action'), findsOneWidget, reason: link);
+        await press(t, find.text('やめる'));
+        expect(answer(t), 'Aだと思う', reason: link);
+      }
+      await press(t, at('guided-back'));
+      await press(t, at('guided-confirm-action'));
+      expect(find.text('何に迷っていますか？'), findsOneWidget);
+      expect(answer(t), 'どちらも大事。まず範囲');
+    });
+
+    testWidgets('書きかけを残さない設定でも、前の問答を続けて保存したとき、書いていた別の文は次に開いたときに戻る', (t) async {
+      final (:c, :access, model: _) = await begin(t, '発表の順番');
+      await press(t, at('guided-option-0'));
+      await closeWrite(t);
+      await c.drafts.setEnabled(false);
+      await openWrite(t);
+      await _write(t, '別のこと');
+      await turnWrite(t, 2);
+      await press(t, at('guided-resume-continue'));
+      await press(t, at('guided-wrap'));
+      await press(t, at('guided-save'));
+      await settleRows(t);
+      expect(access.requests, hasLength(1));
+      await openWrite(t);
+      expect(_typed(t), '別のこと');
+    });
+
+    for (final (name, broken) in [
+      ('残せない', (SeedAccess access) => access.noWrite),
+      ('読めない', (SeedAccess access) => access.noRead),
+    ]) {
+      testWidgets('問答の状態を端末に$nameときは、閉じても、きっかけの文を書きかけに残す', (t) async {
+        final (c: _, :access, model: _) = await _start(t);
+        broken(access).add('guided.json');
+        await openWrite(t);
+        await _write(t, '発表の順番');
+        await turnWrite(t, 2);
+        await press(t, at('guided-start'));
+        expect(at('memo-text'), findsNothing);
+        expect(at('guided-error'), findsOneWidget);
+        await closeWrite(t);
+        broken(access).clear();
+        await openWrite(t);
+        expect(_way(t), WriteWay.think);
+        expect(_typed(t), '発表の順番');
+      });
+    }
+
+    testWidgets('まとめを保存した後に状態を残せなくても、きっかけの文は書きかけに戻さない', (t) async {
+      final (:c, :access, model: _) = await begin(t, '発表の順番');
+      await press(t, at('guided-option-0'));
+      await press(t, at('guided-wrap'));
+      access.afterWrite = () => access.noWrite.add('guided.json');
+      await press(t, at('guided-save'));
+      await settleRows(t);
+      expect(access.requests, hasLength(1));
+      access.noWrite.clear();
+      expect(await c.drafts.read(c.draftKey()!), isNull);
+    });
 
     testWidgets('問答を破棄すると、きっかけの文が書く欄に戻る', (t) async {
       await begin(t, '発表の順番');

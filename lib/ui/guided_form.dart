@@ -49,6 +49,7 @@ class GuidedForm extends ChangeNotifier {
     g.addListener(_sync);
     hub.addListener(_hubChanged);
     summary.addListener(_edited);
+    other.addListener(_keepAnswer);
     _lifecycle = AppLifecycleListener(
       onInactive: g.flush,
       onHide: g.flush,
@@ -100,8 +101,11 @@ class GuidedForm extends ChangeNotifier {
   /// もう始めているか（始めた後は、書く欄を出さない）。
   bool get started => g.ready && g.phase != GuidedPhase.setup;
 
-  /// 書く欄の文が、いまの問答のきっかけになっているか（書きかけとしては残さない）。
-  bool get taken => _taken && started;
+  /// 書く欄の文を、いまの問答のきっかけにしたか。
+  bool get seeded => _taken && started;
+
+  /// [seeded]の文が、問答と一緒に端末か、保存したメモに残っているか（書きかけとしては残さない）。
+  bool get taken => seeded && (!g.persistFailed || g.result?.saved == true);
 
   /// 保存している途中か（閉じられない）。
   bool get saving => g.saving;
@@ -119,15 +123,23 @@ class GuidedForm extends ChangeNotifier {
     if (!_gone) notifyListeners();
   }
 
-  /// 問いが変わったら選びかけを消し、新しいまとめを入力欄へ入れる。
+  /// 問いが変わったら、選びかけ・書きかけの答えを、その問いのもの（続きから始めた・前の問いへ戻ったとき）に替え、新しいまとめを入力欄へ
+  /// 入れる。
   void _sync() {
     if (_gone) return;
     final q = g.active?.current;
     if (!identical(q, _shown)) {
+      final draft = g.active?.draft;
       _shown = q;
-      _picked.clear();
-      other.clear();
-      _otherOpen = false;
+      _picked
+        ..clear()
+        ..addAll([
+          for (final option in q?.options ?? const <GuidedOption>[])
+            if (draft?.selected.contains(option.label) ?? false) option.label,
+        ]);
+      other.text = draft?.freeText ?? '';
+      _otherOpen = draft?.freeText != null;
+      if (_otherOpen && onDesktop) _otherFocus.requestFocus();
     }
     final words = g.active?.summary;
     if (words != null && words != summary.text) summary.text = words;
@@ -135,6 +147,15 @@ class GuidedForm extends ChangeNotifier {
   }
 
   void _edited() => g.editSummary(summary.text);
+
+  /// いまの問いに答えかけていることを、端末に残す。書いた文があれば、選んだものより先にする。
+  void _keepAnswer() => g.draftAnswer(
+    other.text.trim().isNotEmpty
+        ? GuidedAnswer.free(other.text)
+        : _picked.isNotEmpty
+        ? GuidedAnswer.selected([..._picked])
+        : null,
+  );
 
   /// Vaultを読み込み直したら、表示する資料を作り直す（送るのは表示したもの）。
   void _hubChanged() {

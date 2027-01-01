@@ -296,6 +296,7 @@ class GuidedSession {
     DateTime? updatedAt,
     List<GuidedStep>? steps,
     this.current,
+    this.draft,
     this.summary,
     this.operationId,
     Set<String>? models,
@@ -331,6 +332,9 @@ class GuidedSession {
   /// 回答待ちの問い。
   GuidedQuestion? current;
 
+  /// [current]に答えかけていること（書いている途中の一言か、選んだもの）。端末にだけ残し、AIへは送らない。
+  GuidedAnswer? draft;
+
   /// 確認画面のまとめ（本人が直した本文。問答の記録は含まない）。
   String? summary;
 
@@ -362,7 +366,10 @@ class GuidedSession {
       for (final s in steps)
         {'q': s.question.toJson(hints: false), 'a': s.answer.toJson()},
     ],
-    if (current != null) 'current': current!.toJson(),
+    if (current != null) ...{
+      'current': current!.toJson(),
+      'draft': ?draft?.toJson(),
+    },
     if (summary != null) 'summary': summary,
     if (operationId != null) 'operation': operationId,
     'models': models.toList(),
@@ -434,6 +441,7 @@ class GuidedSession {
       updatedAt: updated,
       steps: steps,
       current: question,
+      draft: question == null ? null : GuidedAnswer.fromJson(value['draft']),
       summary: summary as String?,
       operationId: op as String?,
       models: Set<String>.from(models),

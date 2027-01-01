@@ -9,6 +9,7 @@ import '../../core/parser.dart';
 import '../../core/reflection.dart';
 import '../../core/repository.dart';
 import '../../storage/capture_service.dart';
+import '../../storage/draft_store.dart';
 import '../labels.dart';
 import '../look/buttons.dart';
 import '../look/facts.dart';
@@ -21,6 +22,7 @@ import '../notice.dart';
 import '../shell/sync_panel.dart';
 import '../undo.dart';
 import '../withdraw.dart';
+import '../write_end.dart';
 import 'columns.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
@@ -666,6 +668,9 @@ extension HubIntake on HubViewState {
         draft = await c.drafts.ofOperation(result.operationId),
         left = switch (draft) {
           null when !c.keepsWritten(result.operationId) => '',
+          // 話ごとに分けて送る途中で、確かめずに先へ進んだ話。
+          null when c.keepsWritten<WritingDraft>(result.operationId) =>
+            '書いた文は、「書く」に戻します。',
           (text: false, kind: _) => '書いた文は、この端末に残っていません。',
           (text: true, kind: 'memo' || 'lines') => '書いた文は、「書く」に残っています。',
           (text: true, kind: 'refused') => '書き直した文は、「確認」の「書き直す」に残っています。',
@@ -686,10 +691,14 @@ extension HubIntake on HubViewState {
         !mounted) {
       return;
     }
+    final vault = c.location?.identity;
     try {
       await c.discardPending(result.operationId);
+      final part = c.takeWrittenOf<WritingDraft>(result.operationId);
       told.say(
-        resent
+        part != null
+            ? '操作を破棄しました。${await putBackWriting(c, vault: vault, key: c.draftKey(), draft: part, place: '書く')}'
+            : resent
             ? '操作を破棄しました。アプリがあとで送り直します。'
             : preference
             ? '操作を破棄しました。'

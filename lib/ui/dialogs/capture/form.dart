@@ -322,7 +322,12 @@ extension _CaptureForm on _CaptureDialogState {
       Wrap(
         spacing: 18,
         children: [
-          if (locked && !busy && !_finished && _rest != null)
+          // 保存できていないと分かった話は、下の「破棄」で、残りと一緒に書く欄へ戻る。
+          if (locked &&
+              !busy &&
+              !_finished &&
+              _rest != null &&
+              unsure?.missing != true)
             HubLink(
               '残りの話を、書く欄に戻す',
               key: const Key('memo-split-resume'),
@@ -386,17 +391,22 @@ extension _CaptureForm on _CaptureDialogState {
     );
   }
 
-  /// 問答の途中で閉じる。問答は、別に端末へ残っている。前の問答を続けていて、書く欄に別の文があれば、それも書きかけに残す。
+  /// 問答の途中で閉じる。問答は、別に端末へ残っている。
   void _leaveThinking() {
-    final key = _draftKey, form = _thinking!;
+    _keepBeside();
+    leaveWriting(context, _thinking!.left());
+  }
+
+  /// 前の問答を続けていて、書く欄に別の文があれば、書きかけに残す。残さない設定のときは、次に開いたときに戻す。
+  void _keepBeside() {
+    final key = _draftKey;
     if (!_keepDrafts &&
         key != null &&
-        !form.taken &&
+        !_thinking!.taken &&
         text.text.trim().isNotEmpty) {
       widget.controller.keepWritten(_vault, writingName(key), _writing());
     }
     _persistNow();
-    leaveWriting(context, form.left());
   }
 
   /// 残らず送れたので、書きかけを消す（この後は、残し直さない）。

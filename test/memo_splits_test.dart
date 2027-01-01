@@ -582,6 +582,8 @@ void main() {
     );
     await sendThree(tester);
     expect(memoText(tester), 'あ');
+    // 残りだけを戻すと、書けなかった話がなくなるので、その操作は出さない。
+    expect(find.byKey(const Key('memo-split-resume')), findsNothing);
     await tapShown(tester, find.byKey(const Key('discard-unsaved')));
     expect(memoText(tester), 'あ\n\nい\n\nう');
     expect(find.textContaining('プロジェクトは選び直してください'), findsOneWidget);
@@ -591,6 +593,33 @@ void main() {
       null,
       null,
     ));
+  });
+
+  testWidgets('確かめずに先へ進んだ話も、保存できていないと分かって破棄すると、「書く」に戻る', (tester) async {
+    final access = FlakyAccess(2, missing: false);
+    final (c, _) = await pump(tester, withMemo(), using: access);
+    await sendThree(tester);
+    await tester.tap(find.byKey(const Key('confirm-same')));
+    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('memo-split-resume')));
+    expect(memoText(tester), 'う');
+    await closeWrite(tester);
+    // 依頼のファイルは、どこにもなかった。
+    final id = access.brokenId!;
+    access
+      ..recovered = true
+      ..requests.remove(id);
+    await c.reload();
+    await openPage(tester, 'intake');
+    await tapShown(tester, find.byKey(Key('pending-confirm-$id')));
+    await settleRows(tester);
+    await tapShown(tester, find.byKey(Key('pending-discard-$id')));
+    expect(find.textContaining('書いた文は、「書く」に戻します。'), findsOneWidget);
+    await tester.tap(find.text('破棄する'));
+    await settleRows(tester);
+    expect(noticeText(tester), '操作を破棄しました。書いたことは、「書く」の書きかけの前に足しました。');
+    await openWrite(tester);
+    expect(memoText(tester), 'い\n\nう');
   });
 
   testWidgets('分けて保存する途中で止まった書きかけは、保存できた話を除いた残りを戻す', (tester) async {
