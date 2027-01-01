@@ -34,7 +34,7 @@ extension HubRepositoryMemoSplits on HubRepository {
       final original = _inputs[split.inputId];
       warnings.add(
         '話ごとに分けたメモのうち$missing件の原文がまだ届いていません。その話はどの一覧にも出ません。同期の後に読み直してください。'
-        '${original == null ? '' : '（元のメモ: ${original.path}）'}',
+        '${original == null ? '' : '（もとのメモ: ${original.path}）'}',
       );
     }
   }
@@ -166,7 +166,7 @@ extension HubRepositoryMemoSplits on HubRepository {
     } else if (item.state == 'accepted') {
       item.detail = switch (action) {
         'split' => 'メモを話ごとに分けました。分けたメモは、Mac miniが次に動いたときにAIが読み取ります。',
-        'undo' => '分けるのをやめ、元のメモに戻しました。',
+        'undo' => '分けるのをやめ、もとのメモに戻しました。',
         _ => '「このままでいい」をMac miniが記録しました。',
       };
     }

@@ -9,6 +9,8 @@ import 'package:context_hub_client/core/people.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/hub/next_row.dart' show nextWritten;
+import 'package:context_hub_client/ui/look/buttons.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
@@ -297,10 +299,8 @@ void main() {
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
     await access.init();
-    access.current = VaultSnapshot(
-      {...fixture().files, ...personFiles()}
-        ..remove('90_system/intake-features.json'),
-    );
+    final old = {...fixture().files}..remove('90_system/intake-features.json');
+    access.current = VaultSnapshot(old);
     final c = HubController(access, sampleLoader: () async => fixture().files);
     addTearDown(() async {
       c.dispose();
@@ -313,20 +313,17 @@ void main() {
     await tester.pumpAndSettle();
     await openPage(tester, 'people');
     expect(find.byKey(const Key('people-unsupported')), findsOneWidget);
-    expect(
-      tester
-          .widget<ButtonStyleButton>(find.byKey(const Key('person-add')))
-          .onPressed,
-      isNull,
-    );
+    expect(find.byKey(const Key('person-add')), findsNothing);
+    // 前に登録した人の画面は開けるが、登録は直せない。
+    access.current = VaultSnapshot({...old, ...personFiles()});
+    await c.reload();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('person-add')), findsNothing);
     await tester.tap(find.byKey(const Key('person-tanaka')));
     await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<ButtonStyleButton>(find.byKey(const Key('person-edit')))
-          .onPressed,
-      isNull,
-    );
+    expect(find.textContaining('本体の更新が要ります'), findsOneWidget);
+    expect(find.byKey(const Key('person-edit')), findsNothing);
+    expect(find.byKey(const Key('person-remove')), findsNothing);
     await expectLater(
       c.requestPerson(
         'tanaka',
@@ -356,7 +353,11 @@ void main() {
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
     await openPage(tester, 'people');
-    expect(find.textContaining('最後に出てきた日: 2026-11-15'), findsOneWidget);
+    final line = tester.widget<HubLine>(find.byKey(const Key('person-tanaka')));
+    expect(
+      (line.title, line.note),
+      ('田中さん', nextWritten('2026-11-15', hubToday())),
+    );
     await tester.tap(find.byKey(const Key('person-add')));
     await tester.pumpAndSettle();
     final submit = find.byKey(const Key('person-submit'));
@@ -389,8 +390,7 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('person-tanaka')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('person-body')), findsOneWidget);
-    expect(find.textContaining('田中さんから電話'), findsOneWidget);
+    expect(topTitle(tester), '人');
     await tester.tap(find.byKey(const Key('person-edit')));
     await tester.pumpAndSettle();
     // 変更がないうちは依頼できない。

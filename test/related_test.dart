@@ -7,6 +7,7 @@ import 'package:context_hub_client/core/related.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/draft_store.dart';
 import 'draft_test.dart' show openSample, openForm;
+import 'nav_helpers.dart';
 import 'core_test.dart' show packet;
 import 'fixtures.dart';
 import 'widget_test.dart' show MemoryUIAccess;
@@ -118,7 +119,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 700));
     await tester.pumpAndSettle();
     final id = recordId(questionPath);
+    // 書いている間は、件数だけの1行にしておく。押すと並ぶ。
     expect(find.byKey(const Key('related-records')), findsOneWidget);
+    expect(find.byKey(Key('related-$id')), findsNothing);
+    await tapShown(tester, find.byKey(const Key('related-fold')));
     expect(find.byKey(Key('related-$id')), findsOneWidget);
     await tester.tap(find.byKey(Key('related-project-$id')));
     await tester.pumpAndSettle();
@@ -130,12 +134,9 @@ void main() {
       parseMarkdown(access.requests.values.single).meta['project'],
       'context-hub',
     );
-    await tester.tap(find.text('閉じる'));
-    await tester.pumpAndSettle();
     await openForm(tester);
-    await tester.ensureVisible(find.byKey(const Key('show-related')));
-    await tester.tap(find.byKey(const Key('show-related')));
-    await tester.pumpAndSettle();
+    await openWriteMore(tester);
+    await tapShown(tester, find.byKey(const Key('show-related')));
     await tester.enterText(find.byKey(const Key('memo-text')), draftText);
     await tester.pump(const Duration(milliseconds: 700));
     await tester.pumpAndSettle();

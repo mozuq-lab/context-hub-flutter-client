@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/models.dart';
@@ -10,26 +9,11 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'capture_test.dart' show TempAccess, location;
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 
 const definitionOp = '41111111-2222-4333-8444-555555555555';
-
-/// プロジェクト画面の「…」を開く。
-Future<void> openProjectMore(WidgetTester tester) async {
-  await tester.ensureVisible(find.byKey(const Key('project-more')));
-  await tester.tap(find.byKey(const Key('project-more')));
-  await tester.pumpAndSettle();
-}
-
-/// 「…」の中の操作が押せるか。開いて確かめ、閉じる。
-Future<bool> projectMenuEnabled(WidgetTester tester, String key) async {
-  await openProjectMore(tester);
-  final enabled = tester.widget<PopupMenuItem>(find.byKey(Key(key))).enabled;
-  await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-  await tester.pumpAndSettle();
-  return enabled;
-}
 
 /// 画面の先頭へ戻る。
 Future<void> scrollToTop(WidgetTester tester) async {
@@ -158,10 +142,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('project-context-hub')).first);
     await tester.pumpAndSettle();
-    expect(find.textContaining('呼び名: Hub'), findsOneWidget);
     await openProjectMore(tester);
-    await tester.tap(find.byKey(const Key('project-definition')));
-    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<SelectableText>(find.byKey(const Key('project-terms')))
+          .data,
+      startsWith('呼び名: Hub'),
+    );
+    await tapShown(tester, find.byKey(const Key('project-definition')));
     final submit = find.byKey(const Key('definition-submit'));
     // 変更がないうちは依頼できない。
     expect(tester.widget<FilledButton>(submit).onPressed, isNull);

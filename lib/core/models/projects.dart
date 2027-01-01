@@ -68,7 +68,7 @@ const projectMergeActions = ['merge', 'unmerge'];
 
 /// 本体のproject-statusと同じ状態。旧版の自由記述は進行中として扱う。
 const projectLifecycles = ['active', 'paused', 'done'];
-const projectLifecycleLabels = {'active': '進行中', 'paused': '休み', 'done': '完了'};
+const projectLifecycleLabels = {'active': '進行中', 'paused': '休み', 'done': '終わり'};
 
 /// 本体と同じ、休止・完了にするときに添える締めのひとことの上限（STATUS_NOTE_CHARS・STATUS_NOTE_LINES）。
 /// 本体が対応しているか・上限は`intake-features.json`の`project_status_note`で確かめる（[IntakeFeatures.statusNoteLimits]）。
@@ -126,10 +126,6 @@ class HubProject {
         : evidence;
   }
 
-  /// 定例の回の完了が、最終根拠より新しい（停滞の日数を、定例の完了から数えている）。
-  bool get routineActive =>
-      lastOccurrenceAt != null &&
-      (lastEvidenceAt == null || lastOccurrenceAt!.isAfter(lastEvidenceAt!));
   String notes = '';
   final Map<String, List<NowEntry>> sections = {
     'current': [],
@@ -139,7 +135,22 @@ class HubProject {
   };
   /// 本体の要約にいつも付く注意。画面では欄の見出しの下に小さく添える。
   static const summaryWarning = 'AIの読み取りと、AIの作業の記録をまとめたものです（未検証）。';
+
+  /// 自動で作られる部分が、書かれたときのままでないときの注意。止まった理由（[nowConflict]）が分かっていれば、そちらで伝える。
+  static const changedWarning = '現状の整合性を確認できません。手動変更や同期競合の可能性があります。';
+
+  /// まとめ（NOW）がまだないときの知らせ。作ったばかりのプロジェクトなど、うまくいっていないわけではない。
+  static const notMade = 'まとめは、まだ届いていません。次の反映で、Mac miniがメモから作ります。';
   final List<String> warnings = [summaryWarning], references = [];
+
+  /// このプロジェクトに関わるメモ（とやること）を編集しているときの様子。編集していなければ空。
+  final Set<MemoEditState> edits = {};
+
+  /// 編集した後の文が、まとめ（NOW）にまだ届いていないか。届くまで、AIに渡す文章は作らない。
+  bool get beforeEdit => edits.any((e) => e != MemoEditState.reached);
+
+  /// まとめが、本体が書いたときのままか（手で変えた・同期の途中なら偽）。
+  bool get intact => !warnings.any((w) => w.contains('整合性'));
 
   /// 本体が生成するプロジェクトの経緯（HISTORY.md）。古い本体や未生成ならnull。
   HubDigest? history;
@@ -208,15 +219,6 @@ class HubProject {
       if (!waitingEntry(e) && !somedayEntry(e)) e,
   ];
 
-  /// 出典の付いた行のうち、本人が連絡待ちの印を付けたもの。
-  List<NowEntry> waitingEntries(String section) => [
-    for (final e in entriesWithSource(section))
-      if (waitingEntry(e)) e,
-  ];
-
-  /// 次の一手の件数（出典の付いた行と、反映待ちの行動）。連絡待ちと「いつかやる」の行は数えない。
-  int get nextCount => activeEntries('next').length + pendingActions.length;
-
   /// 確認待ちの作業記録の下書き。
   final List<GitDraft> drafts = [];
 
@@ -250,16 +252,16 @@ class HubProject {
       status == 'paused' || status == 'done' ? status : 'active';
   String get lifecycleLabel => projectLifecycleLabels[lifecycle]!;
 
+  /// [lifecycleLabel]に、定義へ手で書かれた知らない状態の名前を添えたもの（知らない状態は、進行中として扱う）。
+  String get writtenStatusLabel =>
+      lifecycle == status ? lifecycleLabel : '$lifecycleLabel（$status）';
+
   /// 進行中として扱うか。統合済みのプロジェクトは、状態が進行中のままでも統合先に含めて扱うので数えない（本体と同じ）。
   bool get active => lifecycle == 'active' && mergeTarget == null;
 
   /// 最終根拠からの経過日数（[daysAgo]）。NOWが未生成なら不明。
   int? daysSinceEvidence(DateTime now) =>
       lastEvidenceAt == null ? null : daysAgo(lastEvidenceAt!, now);
-
-  /// 定例の回を最後に完了してからの経過日数（[daysAgo]）。完了が最終根拠より新しいときだけ（そうでなければnull）。
-  int? daysSinceRoutine(DateTime now) =>
-      routineActive ? daysAgo(lastOccurrenceAt!, now) : null;
 
   /// 最後に動いてから[projectStaleDays]日を超えた進行中のプロジェクト。定例の回を完了していれば、新しいメモがなくても停滞としない。
   bool stale(DateTime now) =>
@@ -364,7 +366,7 @@ class NewProjectRequest {
     if (!newProjectIdPattern.hasMatch(projectId)) return 'プロジェクトIDが不正です。';
     if (bad(title, 200)) return '名前は1〜200文字で入力してください。';
     if (aliases.length > 50 || aliases.any((a) => bad(a, 100))) {
-      return '別名は50件まで、それぞれ100文字までで入力してください。';
+      return '呼び名は50件まで、それぞれ100文字までで入力してください。';
     }
     if (keywords.length > 50 || keywords.any((k) => bad(k, 100))) {
       return 'キーワードは50件まで、それぞれ100文字までで入力してください。';
@@ -411,7 +413,7 @@ class NewProjectRequest {
     };
     if (utf8.encode('---\n${jsonEncode(header)}\n---\n$firstMemo').length >
         40192) {
-      return '名前・別名・キーワードと最初のメモを合わせた量が多すぎます。減らしてください。';
+      return '名前・呼び名・キーワードと最初のメモを合わせた量が多すぎます。減らしてください。';
     }
     return null;
   }
@@ -448,7 +450,7 @@ class NewProjectRequest {
         orElse: () => '',
       );
       if (hit.isNotEmpty) {
-        return '「$hit」は既存のプロジェクト「${p.title}」の名前・別名と重なります。既存のプロジェクトを使うか、名前を変えてください。';
+        return '「$hit」は既存のプロジェクト「${p.title}」の名前・呼び名と重なります。既存のプロジェクトを使うか、名前を変えてください。';
       }
     }
     for (final p in pending) {

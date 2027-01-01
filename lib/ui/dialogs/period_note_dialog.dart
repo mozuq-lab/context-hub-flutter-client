@@ -3,12 +3,14 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/periods.dart';
-import '../notice.dart';
+import '../../core/rebase.dart';
 import '../parts.dart';
-import '../save_checks.dart';
-import '../undo.dart' show keptNotice, unsavedNotice;
+import '../send_written.dart';
 
-/// 月・年のひとことを書く（書き直す・消す）。結果は整えたひとこと（空文字は消す）。
+/// 書いたひとこと（空文字は消す）と、書いたときに見ていたひとこと（なければnull）。
+typedef PeriodNoteEdit = Edit<String?, String>;
+
+/// 月・年のひとことを書く（書き直す・消す）。結果は[PeriodNoteEdit]。
 class PeriodNoteDialog extends StatefulWidget {
   const PeriodNoteDialog({
     super.key,
@@ -48,6 +50,11 @@ class _PeriodNoteDialogState extends State<PeriodNoteDialog> {
     return '使えない文字が含まれています。';
   }
 
+  void _close(String text) => Navigator.pop<PeriodNoteEdit>(context, (
+    seen: widget.current,
+    next: text,
+  ));
+
   @override
   Widget build(BuildContext context) => HubAlertDialog(
     key: const Key('period-note-dialog'),
@@ -66,7 +73,6 @@ class _PeriodNoteDialogState extends State<PeriodNoteDialog> {
             labelText: 'どんな${isYearPeriod(widget.period) ? '年' : '月'}だった？',
             counterText: '${_text?.length ?? 0}/${widget.limits.noteMaxChars}',
             errorText: _problem,
-            errorMaxLines: 2,
           ),
           onChanged: (_) => setState(() {}),
         ),
@@ -76,7 +82,7 @@ class _PeriodNoteDialogState extends State<PeriodNoteDialog> {
       if (widget.current != null)
         TextButton(
           key: const Key('period-note-clear'),
-          onPressed: () => Navigator.pop(context, ''),
+          onPressed: () => _close(''),
           child: const Text('消す'),
         ),
       TextButton(
@@ -87,77 +93,63 @@ class _PeriodNoteDialogState extends State<PeriodNoteDialog> {
         key: const Key('period-note-submit'),
         onPressed: _text == null || _problem != null || _text == widget.current
             ? null
-            : () => Navigator.pop(context, _text),
+            : () => _close(_text!),
         child: const Text('残す'),
       ),
     ],
   );
 }
 
-/// 月・年のひとことを書いて依頼する。保存の前に秘密情報らしい文字列を確かめる。保存できなければ、書いた文のまま開き直す
-/// （保存している間に画面を移っていたら、次に開いたときに戻す）。
+/// 書いたひとことを残すときの名前（[sendWritten]・[keepUndone]。残すものは[PeriodNoteEdit]）。
+String periodNoteName(String period) => 'period-note/$period';
+
+/// 月・年のひとことを書いて依頼する。保存の前に秘密情報らしい文字列を確かめる。
 Future<void> editPeriodNote(
   BuildContext context,
   HubController c,
   String period,
 ) async {
-  final repo = c.repository, limits = repo?.intakeFeatures.periodReview;
-  if (repo == null || limits == null) return;
-  final vault = c.location?.identity,
-      to = NoticeTarget(context),
-      name = 'period-note/$period';
-  var initial = c.takeWritten<String>(name) ?? repo.periodNotes[period];
-  while (true) {
-    if (!context.mounted) return;
-    // 断られて開き直すときは、別の端末で書き直された今のひとことを示す。
-    final latest = c.repository ?? repo,
-        current = latest.periodNotes[period],
-        seen = latest.lastPeriodNoteIds[period];
-    final value = await showDialog<String>(
-      context: context,
-      // 書きかけのひとことを、枠の外のタップで失わない（閉じるのは「やめる」と×）。
-      barrierDismissible: false,
-      builder: (_) => PeriodNoteDialog(
+  final limits = c.repository?.intakeFeatures.periodReview;
+  if (limits == null) return;
+  // 開くたびに控える、いまのひとことの記録（書いている間に、別の端末で書き直されていたら、送る前に知らせる）。
+  String? seen;
+  await sendWritten<PeriodNoteEdit>(
+    context,
+    c,
+    name: periodNoteName(period),
+    form: (written) {
+      final repo = c.repository!, current = repo.periodNotes[period];
+      seen = repo.lastPeriodNoteIds[period];
+      return PeriodNoteDialog(
         period: period,
         limits: limits,
         current: current,
-        initial: initial,
-      ),
-    );
-    if (value == null || !context.mounted) return;
-    initial = value;
-    String? note;
-    if (value.isNotEmpty) {
-      note = await checkSecretsBeforeSave(
-        context,
-        value,
-        secrets: repo.secretPolicy,
+        initial: written?.next ?? current,
       );
-      if (!context.mounted) return;
-      if (note == null) continue;
-      if (!validPeriodNote(note, limits)) {
-        notice(context, '伏せ字にすると${limits.noteMaxChars}文字を超えます。ひとことを短くしてください。');
-        continue;
-      }
-    }
-    try {
-      final result = await c.requestPeriodNote(period, note, seen: seen);
-      to.say(
-        !result.saved
-            ? unsavedNotice
-            : note == null
-            ? 'ひとことを消す依頼を保存しました。Mac miniで処理されると反映されます。'
-            : 'ひとことを保存しました。Mac miniで処理されると反映されます。',
-      );
-      return;
-    } catch (e) {
-      // 書いたひとことを失わないよう、理由を示してから同じ内容で開き直す（消すときは書いたものがないので閉じる）。
-      if (value.isEmpty) return to.failure(e);
-      if (!context.mounted) {
-        c.keepWritten(vault, name, value);
-        return to.say('${HubController.message(e)}$keptNotice');
-      }
-      to.failure(e);
-    }
-  }
+    },
+    hasWords: (edit) => edit.next.isNotEmpty,
+    // 別の端末で書き直されていたら、その文を読んでから、書いた内容で書き直すかを決めてもらう。
+    since: (edit) => rewrittenElsewhere(
+      '今のひとこと',
+      edit.seen,
+      edit.next,
+      c.repository?.periodNotes[period],
+    ),
+    check: (context, edit) => checkWords(
+      context,
+      c,
+      edit,
+      edit.next.isEmpty ? null : edit.next,
+      put: (note) => (seen: edit.seen, next: note),
+      fits: (note) => validPeriodNote(note, limits),
+      over: '伏せ字にすると${limits.noteMaxChars}文字を超えます。ひとことを短くしてください。',
+    ),
+    send: (edit) => c.requestPeriodNote(
+      period,
+      edit.next.isEmpty ? null : edit.next,
+      seen: seen,
+    ),
+    saved: (edit) =>
+        '${periodLabel(period)}のひとことを${edit.next.isEmpty ? '消しました' : '残しました'}。',
+  );
 }

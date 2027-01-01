@@ -10,20 +10,18 @@ import 'package:context_hub_client/ui/views.dart'
     show intakeNextStep, intakeStateLabel, intakeStatusLabel;
 
 void main() {
-  test('送ったものは、保存済み → Mac miniが受け取り済み → 反映済み／失敗 の段階で示す', () {
+  test('送ったものは、受け取り待ち → 受け取り済み → 反映済みの順に、うまくいかないものは次にすることを添えて示す', () {
     IntakeStatus sent(String state) =>
         IntakeStatus(id: 'R', path: 'Input/R.md', title: '依頼', state: state);
-    expect(intakeStateLabel('waiting'), startsWith('保存済み'));
-    expect(intakeStateLabel('accepted'), startsWith('Mac miniが受け取り済み'));
+    expect(intakeStateLabel('waiting'), 'Mac miniの受け取り待ち');
+    expect(intakeStateLabel('accepted'), 'Mac miniが受け取り済み');
     expect(intakeStateLabel('organized'), '反映済み');
     for (final state in ['failed', 'rejected', 'conflict']) {
-      expect(intakeStateLabel(state), startsWith('失敗'));
-      // 失敗には次にすることを添える。
-      expect(intakeNextStep(sent(state), removable: true), startsWith('次に: '));
+      expect(intakeNextStep(sent(state), removable: true), isNotNull);
     }
     // 次にすることが説明に入っているもの（途中で止まった依頼・新しい形式の受け取り）には、違うことを重ねて言わない。
     final stuck = sent('rejected')..retrying = true;
-    expect(intakeStatusLabel(stuck), '失敗 · 途中で止まっています');
+    expect(intakeStatusLabel(stuck), '途中で止まっています');
     for (final status in [
       stuck,
       sent('unknown'),
@@ -35,20 +33,20 @@ void main() {
     // 読めなかったメモは、もう一度読んでもらえるなら、そこを案内する。
     expect(
       intakeNextStep(sent('failed'), removable: false),
-      contains('「確認」で「もう一度読んでもらう」'),
+      contains('「確認」の先頭で、もう一度読んでもらえます'),
     );
     expect(
       intakeNextStep(sent('failed'), removable: false, reread: false),
-      isNot(contains('もう一度読んでもらう')),
+      isNot(contains('もう一度読んで')),
     );
     // 「片付ける」が出ない依頼（ほかの端末の分）では、この画面の「片付ける」を案内しない。
     expect(
       intakeNextStep(sent('rejected'), removable: true),
-      contains('この依頼は「片付ける」で'),
+      contains('要らなければ、「片付ける」で'),
     );
     expect(
       intakeNextStep(sent('rejected'), removable: false),
-      contains('保存した端末の「片付ける」で'),
+      contains('保存した端末で「片付ける」を'),
     );
   });
 
@@ -139,12 +137,15 @@ void main() {
     }
     expect(hubSectionOf('candidates'), 'review');
     expect(hubSectionOf('someday'), 'next');
-    expect(hubSectionOf('weekly'), 'recent');
+    expect(hubSectionOf('digest'), 'recent');
     expect(hubSectionOf('person:佐藤さん'), 'recent');
     expect(hubSectionOf('project:garden'), 'projects');
+    expect(hubSectionOf('shelf:garden'), 'projects');
+    expect(hubSectionOf(hubLooseShelf), 'recent');
     // 1つのものを開く画面にも、題名がある。
     expect(hubPageTitle('person:佐藤さん'), '人');
     expect(hubPageTitle('project:garden'), 'プロジェクト');
+    expect(hubPageTitle('shelf:garden'), '資料');
     expect(hubPageTitle('知らない画面'), isNull);
   });
 
@@ -167,12 +168,20 @@ void main() {
       '選んで深掘り',
       'やることに確定',
       '誤りとして外',
+      '資料棚',
+      '別名',
+      '元のメモ',
+      '元の記録',
+      'AIの推定',
+      'AIが関連',
+      'ブラウザで',
     ];
-    // 画面には出さず、本体と同じ書式で書く文（AIに渡す文章と、保存するメモの問答の記録）。
+    // 画面には出さず、本体と同じ書式で書く文（AIに渡す文章と、保存するメモの問答の記録）と、本体の文を見分けるための文。
     const kept = {
       'lib/core/repository.dart': ['作業要約'],
       'lib/core/repository/search.dart': ['AI推定', '望む結果'],
       'lib/core/guided/output.dart': ['選んで深掘り'],
+      'lib/ui/review/row_labels.dart': ['再読込'],
     };
     final comment = RegExp(r'(^|\s)//.*$'),
         literals = [

@@ -6,23 +6,22 @@ import '../../app/controller.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
+import '../../core/rebase.dart';
 import '../../core/repository.dart';
 import '../../storage/capture_service.dart';
 import '../dialogs/area_dialog.dart';
 import '../dialogs/project_definition_dialog.dart';
 import '../dialogs/project_merge_dialog.dart';
 import '../dialogs/project_status_dialog.dart';
-import '../labels.dart';
-import '../markdown_view.dart';
+import '../generated_view.dart';
 import '../notice.dart';
 import '../parts.dart';
-import '../reference_shelf.dart';
-import '../save_checks.dart';
+import '../send_written.dart';
 import '../undo.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 
-/// プロジェクトへの操作（NOWの競合の片付け・状態・名前と別名・統合・領域・作業記録の下書き）と、経緯・資料の画面を開く操作。
+/// プロジェクトへの操作（NOWの競合の片付け・状態・名前と呼び名・統合・領域・作業記録の下書き）と、経緯・資料の画面を開く操作。
 extension HubProjectActions on HubViewState {
   Future<void> resolveConflict(HubProject project, NowConflict conflict) async {
     if (!await confirmAction(
@@ -34,19 +33,13 @@ extension HubProjectActions on HubViewState {
     )) {
       return;
     }
-    try {
-      final result = await c.requestConflictResolve(
-        project.id,
-        conflict.nowHash,
-      );
-      told.say(
-        result.saved
-            ? 'AIの版に戻す依頼を保存しました。Mac miniで処理されると反映されます。'
-            : unsavedNotice,
-      );
-    } catch (e) {
-      tellFailure(e);
-    }
+    if (!mounted) return;
+    await sendRequest(
+      context,
+      c,
+      () => c.requestConflictResolve(project.id, conflict.nowHash),
+      'AIの版に戻す依頼を保存しました。Mac miniで処理されると反映されます。',
+    );
   }
 
   /// プロジェクトの状態を変える。[initial]を渡すと、その状態にすることだけを聞く（渡さなければ、画面で選ぶ）。
@@ -246,57 +239,64 @@ extension HubProjectActions on HubViewState {
     }
   }
 
-  Future<void> changeDefinition(HubProject project) async {
-    final hash = project.definitionHash;
-    if (hash == null) return;
-    final next = await showDialog<ProjectDefinitionDraft>(
-      context: context,
-      builder: (_) => ProjectDefinitionDialog(
-        project: project,
-        outcomeLimits: repo.intakeFeatures.projectOutcome,
-        notDoingLimits: repo.intakeFeatures.notDoingLimits,
-        hints: repo.keywordHintsFor(project),
-        onDismiss: repo.intakeFeatures.keywordHints
-            ? (term) => dismissKeywordHint(project, term)
-            : null,
+  /// 名前・呼び名・キーワードと、「どうなったら終わりか」「やらないこと」を書き直す。[at]は、開いたときに見せるところ。
+  Future<void> changeDefinition(
+    HubProject project, {
+    DefinitionPart? at,
+  }) async {
+    if (project.definitionHash == null) return;
+    // 開くたびに控える、いまの定義（書いている間に、別の端末などで変わっていたら、書いた内容をその定義に合わせる）。
+    var seen = project;
+    await sendWritten<DefinitionEdit>(
+      context,
+      c,
+      name: 'definition/${project.id}',
+      form: (written) {
+        seen = repo.projects[project.id] ?? project;
+        return ProjectDefinitionDialog(
+          project: seen,
+          at: at,
+          initial: written == null ? null : rebaseDefinition(written, seen),
+          outcomeLimits: repo.intakeFeatures.projectOutcome,
+          notDoingLimits: repo.intakeFeatures.notDoingLimits,
+          hints: repo.keywordHintsFor(seen),
+          onDismiss: repo.intakeFeatures.keywordHints
+              ? (term) => dismissKeywordHint(seen, term)
+              : null,
+        );
+      },
+      hasWords: definitionWords,
+      send: (edit) => c.requestProjectDefinition(
+        project.id,
+        seen.definitionHash ?? '',
+        edit.next,
       ),
+      saved: (edit) {
+        final more = [
+          if (edit.next.outcome != null) '「どうなったら終わりか」',
+          if (edit.next.notDoing != null) 'やらないこと',
+        ];
+        return '${more.isEmpty ? '呼び名とキーワード' : ['呼び名・キーワード', ...more].join('・')}の変更を依頼しました。Mac miniで処理されると反映されます。';
+      },
     );
-    if (next == null || !mounted) return;
-    try {
-      final result = await c.requestProjectDefinition(project.id, hash, next);
-      told.say(
-        result.saved
-            ? '${['呼び名・キーワード', if (next.outcome != null) '「どうなったら終わりか」', if (next.notDoing != null) 'やらないこと'].join('・').replaceFirst(RegExp(r'^呼び名・キーワード$'), '呼び名とキーワード')}の変更を依頼しました。Mac miniで処理されると反映されます。'
-            : unsavedNotice,
-      );
-    } catch (e) {
-      tellFailure(e);
-    }
   }
 
   /// キーワードの候補の語を「候補にしない」依頼。保存できたらtrue。
-  Future<bool> dismissKeywordHint(HubProject project, String term) async {
-    try {
-      final result = await c.requestKeywordHintDismiss(project.id, term);
-      told.say(
-        result.saved
-            ? '「$term」を候補にしないよう依頼しました。Mac miniで処理されると、どの端末でも出なくなります。'
-            : unsavedNotice,
+  Future<bool> dismissKeywordHint(HubProject project, String term) =>
+      sendRequest(
+        context,
+        c,
+        () => c.requestKeywordHintDismiss(project.id, term),
+        '「$term」を候補にしないよう依頼しました。Mac miniで処理されると、どの端末でも出なくなります。',
       );
-      return result.saved;
-    } catch (e) {
-      tellFailure(e);
-      return false;
-    }
-  }
 
   /// ほかのプロジェクトへの統合を依頼する。統合先は本人が選び、両方の定義hashに結び付ける。
   Future<void> mergeProject(HubProject project) async {
     final hash = project.definitionHash;
     if (hash == null) return;
-    final into = await showDialog<HubProject>(
-      context: context,
-      builder: (_) => ProjectMergeDialog(
+    final into = await showForm<HubProject>(
+      context,
+      (_) => ProjectMergeDialog(
         project: project,
         candidates: [
           for (final p in repo.orderedProjects)
@@ -306,19 +306,12 @@ extension HubProjectActions on HubViewState {
     );
     final intoHash = into?.definitionHash;
     if (into == null || intoHash == null || !mounted) return;
-    try {
-      final result = await c.requestProjectMerge(
-        project.id,
-        hash,
-        into.id,
-        intoHash,
-      );
-      told.say(
-        result.saved ? '統合を依頼しました。Mac miniで処理されると反映されます。' : unsavedNotice,
-      );
-    } catch (e) {
-      tellFailure(e);
-    }
+    await sendRequest(
+      context,
+      c,
+      () => c.requestProjectMerge(project.id, hash, into.id, intoHash),
+      '統合を依頼しました。Mac miniで処理されると反映されます。',
+    );
   }
 
   /// 統合の取り消しを依頼する。統合元は統合前の状態に戻る。
@@ -336,149 +329,85 @@ extension HubProjectActions on HubViewState {
         !mounted) {
       return;
     }
-    try {
-      final result = await c.requestProjectMerge(
+    await sendRequest(
+      context,
+      c,
+      () => c.requestProjectMerge(
         project.id,
         hash,
         into.id,
         intoHash,
         unmerge: true,
-      );
-      told.say(
-        result.saved ? '統合の取り消しを依頼しました。Mac miniで処理されると反映されます。' : unsavedNotice,
-      );
-    } catch (e) {
-      tellFailure(e);
-    }
+      ),
+      '統合の取り消しを依頼しました。Mac miniで処理されると反映されます。',
+    );
   }
 
   /// プロジェクトの領域を選んで依頼する。語彙の一覧もここから変えられる。
   Future<void> changeArea(HubProject project) async {
     final hash = project.definitionHash;
     if (hash == null) return;
-    final choice = await showDialog<({String? area})>(
-      context: context,
-      builder: (_) => AreaDialog(
+    final choice = await showForm<({String? area})>(
+      context,
+      (_) => AreaDialog(
         current: project.area,
         choices: () => repo.areasInUse,
         editVocabulary: editAreaVocabulary,
       ),
     );
     if (choice == null || !mounted) return;
-    try {
-      final result = await c.requestProjectArea(project.id, hash, choice.area);
-      told.say(
-        result.saved
-            ? '領域を依頼しました。Mac miniで処理されるとプロジェクト一覧に反映されます。'
-            : unsavedNotice,
-      );
-    } catch (e) {
-      tellFailure(e);
-    }
+    await sendRequest(
+      context,
+      c,
+      () => c.requestProjectArea(project.id, hash, choice.area),
+      '領域を依頼しました。Mac miniで処理されるとプロジェクト一覧に反映されます。',
+    );
   }
 
   /// 領域の一覧（語彙と並び）を編集して、Vaultの好みとして依頼する。依頼したらtrue。
-  Future<bool> editAreaVocabulary() async {
-    final next = await showDialog<List<String>>(
-      context: context,
-      builder: (_) => AreaVocabularyDialog(
-        current: repo.areaVocabulary,
-        pending: repo.areaVocabularyPending,
-      ),
-    );
-    if (next == null || !mounted) return false;
-    try {
-      final result = await c.requestAreaVocabulary(next);
-      told.say(
-        result.saved
-            ? '領域の一覧を依頼しました。Mac miniで処理されると、ほかの端末にも同じ一覧と並びが出ます。'
-            : unsavedNotice,
-      );
-      return result.saved;
-    } catch (e) {
-      tellFailure(e);
-      return false;
-    }
-  }
+  Future<bool> editAreaVocabulary() async =>
+      await sendWritten<LinesEdit>(
+        context,
+        c,
+        name: 'vocabulary/areas',
+        form: (written) => AreaVocabularyDialog(
+          current: repo.areaVocabulary,
+          pending: repo.areaVocabularyPending,
+          initial: written == null
+              ? null
+              : rebaseLines(written.seen, written.next, repo.areaVocabulary),
+        ),
+        hasWords: newWords,
+        send: (edit) => c.requestAreaVocabulary(edit.next, seen: edit.seen),
+        saved: (_) => '領域の一覧を依頼しました。Mac miniで処理されると、ほかの端末にも同じ一覧と並びが出ます。',
+      ) !=
+      null;
 
   /// 本体が生成するプロジェクトの経緯（HISTORY.md）を開く。
   void showHistory(HubProject project) =>
       showGenerated(project, project.history, '経緯', 'HISTORY.md', 'history');
 
-  /// プロジェクトの資料棚を開く。本体が資料の一覧を書いていれば、名前を変える・外す・戻すができる画面にし、
-  /// 一覧のない（古い）本体では、本体が生成する資料（REFERENCES.md）をそのまま示す。
-  /// URLは押したときだけ外部のブラウザで開く（http・httpsだけ）。
-  void showShelf(HubProject project) {
-    if (repo.referenceIndex == null) {
-      showGenerated(project, project.shelf, '資料', 'REFERENCES.md', 'shelf');
-      return;
-    }
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ReferenceShelfPage(
-          controller: c,
-          projectId: project.id,
-          title: project.title,
-          onRecord: openRecordFrom,
-          onGenerated: project.shelf == null
-              ? null
-              : () => showGenerated(
-                  project,
-                  project.shelf,
-                  '資料',
-                  'REFERENCES.md',
-                  'shelf',
-                ),
-        ),
-      ),
-    );
-  }
-
-  /// プロジェクトごとの生成ビュー（経緯・資料）を開く。
+  /// 本体が作った、プロジェクトの文書（経緯・資料）を開く。
   void showGenerated(
     HubProject project,
-    HubDigest? history,
+    HubDigest? page,
     String label,
     String fileName,
-    String keyName,
+    String name,
   ) {
-    if (history == null) return;
-    // 本文と同じ読込の時刻を示す（開いたまま再読込しても、本文は開いたときのもの）。
+    if (page == null) return;
     final loadedAt = repo.snapshot.loadedAt;
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => Scaffold(
-          appBar: AppBar(title: Text('${project.title}の$label')),
-          body: ListView(
-            key: Key('$keyName-view'),
-            padding: pagePadding(context).copyWith(bottom: 48),
-            children: [
-              Text(
-                '生成: ${timeLabel(history.generatedAt)} · 読み込み: ${timeLabel(loadedAt)}',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const SizedBox(height: 12),
-              for (final warning in history.warnings)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: NoticeBox(warning),
-                ),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-                  child: SafeMarkdown(
-                    key: Key('$keyName-body'),
-                    text: history.body,
-                    sourcePath: '10_projects/${project.id}/$fileName',
-                    controller: c,
-                    onRecord: open,
-                  ),
-                ),
-              ),
-            ],
-          ),
+        builder: (_) => GeneratedView(
+          controller: c,
+          name: name,
+          title: '${project.title}の$label',
+          page: page,
+          path: '10_projects/${project.id}/$fileName',
+          loadedAt: loadedAt,
+          onRecord: open,
         ),
       ),
     );
@@ -494,14 +423,11 @@ extension HubProjectActions on HubViewState {
             !mounted)) {
       return;
     }
-    try {
-      final result = await c.requestGitDraftDismiss(draft.id, draft.hash);
-      told.show(
-        (at) =>
-            requestNotice(at, c, result, '下書きを片付けました。このコミットは、次からの下書きに入りません。'),
-      );
-    } catch (e) {
-      tellFailure(e);
-    }
+    await sendRequest(
+      context,
+      c,
+      () => c.requestGitDraftDismiss(draft.id, draft.hash),
+      '下書きを片付けました。このコミットは、次からの下書きに入りません。',
+    );
   }
 }

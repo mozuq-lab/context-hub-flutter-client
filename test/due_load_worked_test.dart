@@ -10,6 +10,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/hub/next_row.dart' show nextDate;
 import 'package:context_hub_client/ui/look/buttons.dart' show HubLink;
+import 'package:context_hub_client/ui/look/phrase_text.dart';
 
 import 'blocks_day_close_withdraw_test.dart' show nextKey;
 import 'fixtures.dart';
@@ -306,16 +307,13 @@ void main() {
     final item = repo.projects[projectId]!.nowItems.first;
     expect(repo.problemPaths, isEmpty);
     expect(item.worked?.state, 'progressed');
-    expect(workedLabel(item), '作業したAI（Claude Code）が2026-11-20に「進めた」と添えた');
+    expect(item.worked?.on, '2026-11-20');
+    expect(item.worked?.tool, 'Claude Code');
     expect(repo.projects[projectId]!.nowItems[1].worked, isNull);
     expect(progressMoved(item), '2026-11-20');
     // 印は11-01のまま。名指しから13日なら止まっていない、14日で止まっている。
     expect(progressStale(item, '2026-12-03', 14), isFalse);
     expect(progressStale(item, '2026-12-04', 14), isTrue);
-    expect(
-      progressDetail(item, '2026-12-04', 14),
-      '取りかかり中 2026-11-01から33日・14日更新なし',
-    );
   });
 
   test('AIの作業の記録が名指しした項目の経緯に、作業したAIの作業を並べる', () {
@@ -405,11 +403,11 @@ void main() {
     await openNextRow(tester, first.key.substring(0, 12));
     expect(
       tester
-          .widget<Text>(
+          .widget<PhraseText>(
             find.byKey(Key('worked-label-${first.key.substring(0, 12)}')),
           )
           .data,
-      '作業したAIが$todayに「進めた」と添えた',
+      '作業したAIが今日「進めた」と添えた',
     );
 
     // 3つめの項目（まだ決めていないこと）に同じ日を選ぶと、重なることと近くの空いている日を示す。
@@ -443,13 +441,11 @@ void main() {
     await tester.tap(find.text('やめる'));
     await tester.pumpAndSettle();
 
-    // 週次レビューの「期日」の段にも、重なる日と項目を並べる。
-    await openPage(tester, 'digest');
-    await tester.tap(find.byKey(const Key('digest-weekly')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('weekly-step-dates')));
-    await tester.pumpAndSettle();
+    // 「この7日間」の「見直す」の「期日」にも、重なる日を並べる。押すと「次の一手」で、その日のものを見る。
+    await openWeekStep(tester, 'dates');
     expect(find.byKey(const Key('weekly-due-load')), findsOneWidget);
-    expect(find.byKey(Key('weekly-due-load-$crowdedDay')), findsOneWidget);
+    await tapShown(tester, find.byKey(Key('weekly-due-load-$crowdedDay')));
+    expect(topTitle(tester), '次の一手');
+    expect(find.byKey(const Key('next-day-clear')), findsOneWidget);
   });
 }

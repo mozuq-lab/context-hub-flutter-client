@@ -97,7 +97,9 @@ void main() {
       expect(tester.takeException(), isNull);
     }, variant: mac);
 
-    testWidgets('候補の一覧では、丸からは次の丸へ、文からは「もう済んでいる」を通って次の文へ、「やらない」へは右へ動く', (tester) async {
+    testWidgets('候補の一覧では、丸からは次の丸へ、文からは「もう済んでいる」を通って次の文へ、「やらない」へは右へ動く', (
+      tester,
+    ) async {
       final (_, access) = await startNext(
         tester,
         seeds,
@@ -217,7 +219,10 @@ void main() {
       expect(focusedIn(row(4)) && !focusedIn(ring(4)), isTrue);
       await _key(tester, _enter);
       expect(access.requests, hasLength(1));
-      // 2回目は、同じ行を開く。
+      // 少し間をあけた2回目は、同じ行を開く。
+      await settleRows(tester);
+      await _key(tester, _enter);
+      expect(access.requests, hasLength(1));
       expect(find.byKey(const Key('pane-close')), findsOne);
       expect(tester.takeException(), isNull);
     }, variant: mac);
@@ -280,6 +285,10 @@ void main() {
         }
         expect(access.requests, hasLength(1));
         expect(focusedIn('pane-close'), isTrue);
+        // 続けて押した分では閉じない。
+        await _key(tester, _enter);
+        expect(focusedIn('pane-close'), isTrue);
+        await settleRows(tester);
         await _key(tester, _enter);
         expect(find.byKey(const Key('pane-close')), findsNothing);
         expect(focusedIn(row(1)) && !focusedIn(ring(1)), isTrue);
@@ -299,6 +308,7 @@ void main() {
         ('ほかの操作を閉じる', findsOne),
         ('ほかの操作', findsNothing),
       ]) {
+        await settleRows(tester);
         await _key(tester, _enter);
         expect(choices, shown);
         expect(find.text(label), findsOne);
@@ -360,7 +370,7 @@ void main() {
       await openNextRow(tester, seedTag(seeds, 0));
       await focusOn(tester, 'pane-note');
       await _key(tester, _enter);
-      expect(find.byType(Dialog), findsOne);
+      expect(find.byKey(const Key('write-box')), findsOne);
       expect(
         FocusManager.instance.primaryFocus?.context
             ?.findAncestorWidgetOfExactType<EditableText>(),

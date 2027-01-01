@@ -36,7 +36,7 @@ class _DayStartDialogState extends State<DayStartDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                '選んだ時刻までは、前の日の続きとして数えます。今日の期日・繰り返し・「今日を締める」・日付から振り返るなどに効き、'
+                '選んだ時刻までは、前の日の続きとして数えます。今日の期日・繰り返し・「今日を締める」・「記録」のカレンダーなどに効き、'
                 '同じVaultを使うMacとAndroid、Mac miniの本体でそろいます。時刻の表示は変わりません。\n'
                 'ほかの端末のアプリが古い版のままなら、先に更新してください。',
               ),

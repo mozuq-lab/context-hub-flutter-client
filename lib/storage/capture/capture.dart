@@ -37,7 +37,7 @@ class CaptureDraft {
   /// 添えられるファイルの大きさとファイル名の上限。本体が`intake-features.json`で示す値を渡す。
   final int attachmentMaxBytes, fileNameMaxBytes;
 
-  /// 資料として保存する（AIの分類に関係なく資料棚に載せる）。対応した本体にだけ送る。
+  /// 資料として保存する（AIの分類に関係なく、資料に並べる）。対応した本体にだけ送る。
   final bool reference;
 
   /// 資料として保存するときに本人が付けた資料の名前。空ならAIの要約を資料の名前にする。

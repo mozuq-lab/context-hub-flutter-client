@@ -35,14 +35,24 @@ class SeedAccess extends MemoryUIAccess {
   /// 依頼を書き込めない（空き容量がないなど）。
   bool full = false;
 
+  /// 端末に、操作の記録を書けない（依頼を書く前に止まるので、何も送られない）。
+  bool noJournal = false;
+
+  /// 書けない・読めないことにする、端末の状態のファイルの名前。
+  final noWrite = <String>{}, noRead = <String>{};
+
   /// Vaultを読むのにかかる時間。保存は先にVaultを読むので、保存を待つ間のことを確かめるのに使う。
   Duration delay = Duration.zero;
+
+  /// Vaultを読んだ回数。
+  int reads = 0;
 
   /// 依頼を書き込んだ直後に行うこと（保存した後の読み直しだけを失敗させるなど）。
   void Function()? afterWrite;
 
   @override
   Future<VaultSnapshot> readSnapshot(VaultLocation location) async {
+    reads++;
     if (delay > Duration.zero) await Future<void>.delayed(delay);
     if (broken) throw StateError('Vaultを読めません。');
     return VaultSnapshot({
@@ -51,6 +61,23 @@ class SeedAccess extends MemoryUIAccess {
         'Input/$key.md': value,
     });
   }
+
+  @override
+  Future<void> writeState(
+    String name,
+    String raw, {
+    bool exclusive = false,
+  }) async {
+    if (noJournal && exclusive || noWrite.contains(name)) {
+      throw StateError('端末の空きがありません。');
+    }
+    await super.writeState(name, raw, exclusive: exclusive);
+  }
+
+  @override
+  Future<String?> readState(String name) async => noRead.contains(name)
+      ? throw StateError('端末のファイルを読めません。')
+      : super.readState(name);
 
   @override
   Future<String?> readRequest(VaultLocation l, String id) async =>

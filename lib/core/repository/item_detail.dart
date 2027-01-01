@@ -42,7 +42,7 @@ typedef ResolvedDecision = ({
 /// 繰り返しの回を片付けて、次の回の期日が付いた記録の文の始まり。
 const _nextRound = '繰り返しの次の回へ進んだ';
 
-/// 項目の詳細画面の読み取り（項目の経緯と、この項目が済むのを待っている項目）。
+/// 項目を押したところに出すものの読み取り（項目の経緯と、この項目が済むのを待っている項目）。
 extension HubRepositoryItemDetail on HubRepository {
   /// 経緯を集める記録の置き場と、記録IDの書き出し。
   static const _eventDirs = {
@@ -146,9 +146,12 @@ extension HubRepositoryItemDetail on HubRepository {
     return decisions;
   }
 
-  /// 片付いた問い[item]の、決めたこと（選んだ案か、本人が書いた文）。書いていなければnull。
-  String? decidedAs(NowItemRef item) =>
-      _resolutionDecisions[item.resolutionId]?.chosen;
+  /// 片付いた問い[item]の、決めたこと（選んだ案か本人が書いた文・理由・見送った案）。書いていなければnull。
+  ResolvedDecision? decisionOf(NowItemRef item) =>
+      _resolutionDecisions[item.resolutionId];
+
+  /// 片付いた問い[item]の、決めたことの文。書いていなければnull。
+  String? decidedAs(NowItemRef item) => decisionOf(item)?.chosen;
 
   /// 行動にしたとき・移したときに写した記録なら、写す元の記録のID。
   static String? _takeOverSource(Map<String, dynamic> j) {
@@ -574,6 +577,26 @@ extension HubRepositoryItemDetail on HubRepository {
   int pendingNotesFor(String itemKey) =>
       _pendingItemNotes[itemKey]?.length ?? 0;
 
+  /// 入力[inputId]（メモ・足した行動）から来た項目と置き場。いまの一覧にあるものを先に、片付けたもの・外したものを後に並べる。
+  List<({String scope, NowItemRef item})> itemsFromInput(String inputId) {
+    final now = <({String scope, NowItemRef item})>[],
+        closed = <({String scope, NowItemRef item})>[];
+    for (final scope in [
+      for (final p in orderedProjects)
+        if (!p.merged) p.id,
+      unassignedScope,
+    ]) {
+      for (final item in itemsOf(scope) ?? const <NowItemRef>[]) {
+        if (item.inputId != inputId && item.fromInputId != inputId) continue;
+        (item.resolved || item.excluded ? closed : now).add((
+          scope: scope,
+          item: item,
+        ));
+      }
+    }
+    return [...now, ...closed];
+  }
+
   /// このメモ（元の入力ID）を書いた項目と置き場。本体が今の項目に結び付けていなければnull。
   /// 一覧の`notes`に載るのは新しい20件までなので、載っていないメモは、原文に残る書いたときの項目（`about_item`）から今の項目を探す。
   ({String scope, NowItemRef item})? itemOfNote(String inputId) {
@@ -612,7 +635,7 @@ extension HubRepositoryItemDetail on HubRepository {
     return [
       for (final (name, ids) in [
         (itemRequestNameFor(item) ?? '完了', _outstandingItems),
-        ('期日・見直す日', _outstandingSchedules),
+        (roundRequested(key) ? '今回の完了・見送り' : '期日・見直す日', _outstandingSchedules),
         ('手間の目安', _outstandingEfforts),
         ('場所・道具の札', _outstandingContexts),
         ('資料', _outstandingItemReferences),
@@ -626,7 +649,10 @@ extension HubRepositoryItemDetail on HubRepository {
         ('選択肢', _outstandingOptions),
         ('繰り返しの「そのまま」', _outstandingRoundKeeps),
         ('取りかかり中', _outstandingProgress),
-        ('「いつかやる」', _outstandingSomedays),
+        (
+          _outstandingSomedayMoves[key]?.name ?? '「いつかやる」',
+          _outstandingSomedays,
+        ),
         ('節目', _outstandingItemMilestones),
       ])
         if (ids[key] case final id?) (name: name, requestId: id),

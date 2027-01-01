@@ -1,9 +1,11 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 
 import '../look/focus_block.dart';
 import '../look/look.dart';
+import '../look/phrase_text.dart';
 import '../look/row.dart';
 import '../notice.dart';
 import 'hub_view.dart';
@@ -74,7 +76,7 @@ extension HubColumns on HubViewState {
         look = HubLook.of(context);
     // 画面が広がったら、下から出る面を閉じて、同じ行を右の欄に出す。狭まったら、右の欄と一緒に選んだ印も外す
     // （残すと、見えないものを閉じるだけのEscが1回要る）。
-    if (closeNextSheet case final close? when wide) {
+    if (closeNextSheet case final close? when wide && !sheetCovered) {
       WidgetsBinding.instance.addPostFrameCallback((_) => close());
     } else if (!wide && closeNextSheet == null) {
       nextPicked = null;
@@ -200,6 +202,11 @@ extension HubColumns on HubViewState {
             )
           : ListView(
               key: key,
+              // 決まったところを見せに来たときは、遠くにあっても送れるように、下のほうまで組み立てる（近くしか組み立てないと、そこまで送る
+              // [KeepInView]がまだない）。
+              scrollCacheExtent: nextReveal == null || widget.page == 'recent'
+                  ? null
+                  : const ScrollCacheExtent.pixels(20000),
               padding: EdgeInsets.only(
                 top: head == null ? base.top : 0,
                 bottom: end,
@@ -271,6 +278,85 @@ extension HubColumns on HubViewState {
     ),
     child: child,
   );
+
+  /// 畳んだ欄の中の短い説明。行の文の頭にそろえる。
+  Widget foldNote(String text, {Key? key}) {
+    final look = HubLook.of(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        HubRow.textInset(look),
+        0,
+        HubRow.overhang(look),
+        4,
+      ),
+      child: PhraseText(text, key: key, style: look.noteStyle),
+    );
+  }
+
+  /// 絞り込みの札の並び。指で押す端末では1列に並べ、横に流す。[end]は、末尾に付ける印（横に流すときも、右の端に出しておく。
+  /// 札と一緒に流すと、画面の外にあって気付けないため）。
+  Widget chipStrip(
+    double gutter, {
+    required Key key,
+    required List<Widget> chips,
+    Widget? end,
+  }) {
+    final look = HubLook.of(context), side = gutter + HubRow.overhang(look);
+    return FullWidth(
+      key: ValueKey(('chips', key)),
+      child: FocusBlock(
+        child: look.touch
+            ? Row(
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      key: key,
+                      scrollDirection: Axis.horizontal,
+                      padding: EdgeInsets.only(
+                        left: side,
+                        right: end == null ? side : 7,
+                      ),
+                      child: Row(
+                        children: [
+                          for (final (i, chip) in chips.indexed) ...[
+                            if (i > 0) const SizedBox(width: 7),
+                            chip,
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (end != null)
+                    Padding(
+                      padding: EdgeInsets.only(right: side),
+                      child: end,
+                    ),
+                ],
+              )
+            : Padding(
+                key: key,
+                padding: EdgeInsets.symmetric(horizontal: side),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    ...chips.take(chips.length - 1),
+                    // 末尾の印だけが次の行に残らないよう、最後の札と一緒に折り返す。
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(child: chips.last),
+                        if (end != null) const SizedBox(width: 6),
+                        ?end,
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+      ),
+    );
+  }
 
   /// 画面の中の節。見出しと中身の間は、行の余白だけで空ける。
   Widget screenPart(String name, List<Widget> children, {double? gap}) {

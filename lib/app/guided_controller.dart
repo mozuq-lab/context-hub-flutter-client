@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 import '../ai/claude_client.dart';
@@ -390,7 +391,7 @@ class GuidedController extends ChangeNotifier {
       }
     }
     s.steps.add(GuidedStep(q, answer));
-    s.current = null;
+    s.current = s.draft = null;
     s.updatedAt = services.clock();
     if (s.steps.length >= guidedMaxQuestions) {
       await summarize();
@@ -399,13 +400,27 @@ class GuidedController extends ChangeNotifier {
     }
   }
 
-  /// [index]番目（0から）の問いへ戻り、それ以降の回答を消す。
+  /// 表示中の問いに答えかけていることを、端末に残す（閉じても、次に続けるときに戻す）。
+  void draftAnswer(GuidedAnswer? draft) {
+    final s = active;
+    if (s == null || s.current == null || busy || locked) return;
+    if (jsonEncode(draft?.toJson()) == jsonEncode(s.draft?.toJson())) return;
+    s.draft = draft;
+    s.updatedAt = services.clock();
+    _flushSoon();
+  }
+
+  /// [index]番目（0から）の問いへ戻り、それ以降の回答を消す。その問いに前に書いた答えは、直して答え直せるように残す。
   void backTo(int index) {
     final s = active;
     if (s == null || busy || locked || index < 0 || index >= s.steps.length) {
       return;
     }
-    s.current = s.steps[index].question;
+    final GuidedStep(:question, :answer) = s.steps[index];
+    s.current = question;
+    s.draft = answer.freeText != null || question.multiSelect && !answer.unknown
+        ? answer
+        : null;
     s.steps.removeRange(index, s.steps.length);
     s.summary = null;
     s.updatedAt = services.clock();
@@ -502,9 +517,13 @@ class GuidedController extends ChangeNotifier {
     if (s == null || locked || s.summary == null || s.summary == text) return;
     s.summary = text;
     s.updatedAt = services.clock();
+    _flushSoon();
+    _changed();
+  }
+
+  void _flushSoon() {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 600), flush);
-    _changed();
   }
 
   void setProject(String? project) {
@@ -516,7 +535,7 @@ class GuidedController extends ChangeNotifier {
     _changed();
   }
 
-  /// 書きかけのまとめなどを、すぐ端末に残す（アプリが隠れるとき）。
+  /// 書きかけのまとめや答えを、すぐ端末に残す（アプリが隠れるとき）。
   void flush() {
     _debounce?.cancel();
     _debounce = null;
@@ -591,6 +610,7 @@ class GuidedController extends ChangeNotifier {
       return;
     }
     try {
+      await hub.whenIdle();
       final r = await hub.save(
         CaptureDraft(
           operationId: op,
@@ -715,12 +735,14 @@ class GuidedController extends ChangeNotifier {
     return null;
   }
 
-  Future<void> setLimit(int limit) async {
+  /// 月の呼び出しの上限を変える。端末に残せたかどうかを返す（残せなくても、閉じるまではこの上限を使う）。
+  Future<bool> setLimit(int limit) async {
     final st = state;
-    if (st == null) return;
+    if (st == null) return false;
     st.monthlyLimit = limit.clamp(0, GuidedState.maxLimit);
-    await _persist();
+    final kept = await _persist();
     _changed();
+    return kept;
   }
 
   /// 問いとまとめを作るモデルを選ぶ。途中の深掘りでは、次の呼び出しから使う。

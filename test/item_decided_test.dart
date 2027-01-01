@@ -26,6 +26,8 @@ import 'next_vault.dart' show seedInput, seedKey;
 
 import 'package:flutter/services.dart';
 
+import 'package:context_hub_client/ui/notice_box.dart';
+
 import 'work_records_test.dart' show projectId, protocol;
 
 /// 選択肢を並べていない問いにも、決めたことと理由を自分の言葉で書いて残す（本体のitem-resolutionの`decided`）。
@@ -56,11 +58,8 @@ String? _field(WidgetTester t, String key) => at(key).evaluate().isEmpty
     : t.widget<TextField>(at(key)).controller!.text;
 
 /// 開き直した画面に出した、送れない訳。
-String? _problem(WidgetTester t) => t
-    .widget<Text>(
-      find.descendant(of: at('settle-problem'), matching: find.byType(Text)),
-    )
-    .data;
+String? _problem(WidgetTester t) =>
+    t.widget<NoticeBox>(at('settle-problem')).text;
 
 /// ほかの端末で、問い[seed]を決まったことにした。[decided]は、書いた決めたこと（なければ、書かずに片付けた）。
 Map<String, String> _settled(

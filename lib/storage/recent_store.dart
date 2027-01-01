@@ -5,7 +5,7 @@ import '../core/parser.dart' show projectIdPattern;
 import '../core/people.dart' show personIdPattern;
 import 'vault_access.dart';
 
-/// 最近開いたものの種類。プロジェクト・人・記録（メモなど）・項目の詳細・日付から振り返るの日。
+/// 最近開いたものの種類。プロジェクト・人・記録（メモなど）・やること・カレンダーで選んだ日。
 const recentKinds = ['project', 'person', 'record', 'item', 'day'];
 
 /// 最近開いたもの1件。[id]は種類ごとの鍵（項目は`置き場:項目キー`、日はYYYY-MM-DD）。

@@ -42,12 +42,13 @@ const guidePages = <String, ({String label, String target})>{
   'home': (label: '今日', target: 'home'),
   'next': (label: '次の一手', target: 'next'),
   'review': (label: '確認', target: 'review'),
+  'candidates': (label: '候補の一覧', target: 'candidates'),
   'recent': (label: '記録', target: 'recent'),
   'digest': (label: 'この7日間', target: 'digest'),
   'weekly': (label: '週次レビュー', target: 'weekly'),
-  'days': (label: '日付から振り返る', target: 'days'),
+  'days': (label: '月と年のふりかえり', target: 'days'),
   'ideas': (label: 'アイデア', target: 'ideas'),
-  'search': (label: '検索', target: 'search'),
+  'search': (label: '記録を探す', target: 'search'),
   'intake': (label: '送ったものの一覧', target: 'intake'),
   'someday': (label: 'いつかやる', target: 'someday'),
   'people': (label: '人', target: 'people'),
@@ -59,7 +60,7 @@ const guidePages = <String, ({String label, String target})>{
   'settings': (label: '設定', target: 'settings'),
   // 開くものを選んでから使う画面。
   'project': (label: 'プロジェクト（プロジェクトを選ぶ）', target: 'projects'),
-  'item': (label: '次の一手（項目を選ぶ）', target: 'next'),
+  'shelf': (label: '資料（プロジェクトを選ぶ）', target: 'projects'),
   'record': (label: '記録（メモを選ぶ）', target: 'recent'),
   // 入力の画面。
   'capture': (label: 'メモを書く', target: 'capture'),
@@ -215,7 +216,7 @@ String _absoluteLinks(String text) => text.replaceAllMapped(
   (m) => '](${_guideBase.resolve(m.group(1)!)})',
 );
 
-/// 説明を言葉で絞り込む。検索の画面と同じ表記のそろえ方で、空白で区切った語をすべて含むものを残す。
+/// 説明を言葉で絞り込む。「記録を探す」と同じ表記のそろえ方で、空白で区切った語をすべて含むものを残す。
 /// 題に語があるものを先に並べ、同じ中では文書の順のままにする。
 List<GuideEntry> searchGuide(List<GuideScene> scenes, String query) {
   final tokens = HubRepository.searchTokens(query);
@@ -229,24 +230,37 @@ List<GuideEntry> searchGuide(List<GuideScene> scenes, String query) {
   return [...hits.where(titled), ...hits.where((e) => !titled(e))];
 }
 
-/// [page]の画面で使う説明（画面の見出しの「?」）。[page]はアプリの画面の名前（`project:…`・`person:…`を含む）。
+/// 主な画面の中にあるところの名前と、その画面の名前。「人」は、人の画面で説明するので入れない。
+const guideInside = {
+  'search': 'recent',
+  'recents': 'recent',
+  'ideas': 'recent',
+  'ask': 'recent',
+  'research': 'recent',
+  'weekly': 'digest',
+};
+
+/// [page]の画面で使う説明（画面の見出しの「?」）。[page]はアプリの画面の名前（`project:…`・`person:…`・`shelf:…`を含む）。
+/// 主な画面では、その中にあるところ（[guideInside]）の説明も一緒に並べる。
 List<GuideEntry> guideFor(List<GuideScene> scenes, String page) {
   final name = guidePageOf(page);
+  bool here(String at) => at == name || guideInside[at] == name;
   final all = [
     for (final s in scenes)
       for (final e in s.entries)
-        if (e.pages.contains(name)) e,
+        if (e.pages.any(here)) e,
   ];
   // その画面が主な行き先の説明を先に並べる。
   return [
-    ...all.where((e) => e.pages.first == name),
-    ...all.where((e) => e.pages.first != name),
+    ...all.where((e) => here(e.pages.first)),
+    ...all.where((e) => !here(e.pages.first)),
   ];
 }
 
 /// アプリの画面の名前を、説明の`open`の名前にする。
-String guidePageOf(String page) => page.startsWith('project:')
-    ? 'project'
-    : page.startsWith('person:')
-    ? 'people'
-    : page;
+String guidePageOf(String page) => switch (page.split(':')) {
+  ['project', _, ...] => 'project',
+  ['person', _, ...] => 'people',
+  ['shelf', _, ...] => 'shelf',
+  _ => page,
+};

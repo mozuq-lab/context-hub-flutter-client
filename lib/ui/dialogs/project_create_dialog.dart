@@ -8,8 +8,10 @@ import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../../storage/capture_service.dart';
 import '../labels.dart' show uncertainSaveText;
+import '../notice.dart';
 import '../parts.dart';
 import '../save_checks.dart';
+import '../send_written.dart' show uncertainFirst;
 
 /// 新しいプロジェクトの作成を依頼する画面を開く。作成の依頼を端末に保存したらtrueを返す。
 /// [actionFrom]を渡すと、その行（プロジェクト未定の行など）を最初の次の一手として引き継ぐ。
@@ -19,14 +21,17 @@ Future<bool> showProjectCreate(
   ActionSource? actionFrom,
 }) async {
   if (c.composing) return false;
+  if (c.unconfirmed.isNotEmpty) {
+    notice(context, uncertainFirst);
+    return false;
+  }
   c.composing = true;
   // 保存できたかは、閉じ方（ボタン・端末の「戻る」）に関係なく、画面から受け取る。
   var saved = false;
   try {
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => ProjectCreateDialog(
+    await showForm<void>(
+      context,
+      (_) => ProjectCreateDialog(
         controller: c,
         actionFrom: actionFrom,
         onSaved: () => saved = true,
@@ -281,7 +286,7 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
               field(
                 'project-create-aliases',
                 aliases,
-                '別名（任意）',
+                '呼び名（任意）',
                 hint: 'カンマ・読点区切り。AIがメモを結び付ける手がかりになります',
               ),
               field(
@@ -346,7 +351,7 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
                 max: 8000,
               ),
               Text(
-                '作成の依頼を保存します。Mac miniで処理されるとプロジェクト一覧に表示されます。名前・別名が既存のプロジェクトと重なる場合は作成されません。${widget.actionFrom == null ? '' : '元の行は、作成が反映されると元の一覧から外れ、新しいプロジェクトの次の一手に載ります。'}',
+                '作成の依頼を保存します。Mac miniで処理されるとプロジェクト一覧に表示されます。名前・呼び名が既存のプロジェクトと重なる場合は作成されません。${widget.actionFrom == null ? '' : '元の行は、作成が反映されると元の一覧から外れ、新しいプロジェクトの次の一手に載ります。'}',
                 style: noteStyle(context),
               ),
               if (error != null)
@@ -380,7 +385,7 @@ class _ProjectCreateDialogState extends State<ProjectCreateDialog> {
       actions: [
         TextButton(
           onPressed: busy ? null : () => Navigator.pop(context),
-          child: Text(result?.saved == true ? '閉じる' : 'フォームを閉じる'),
+          child: Text(result == null ? 'やめる' : '閉じる'),
         ),
         if (result == null)
           FilledButton(

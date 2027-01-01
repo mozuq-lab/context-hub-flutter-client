@@ -1,43 +1,18 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
-import '../../app/controller.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
-import '../../core/repository.dart';
-import '../dialogs/correction_dialog.dart';
-import '../dialogs/guide_dialog.dart';
-import '../dialogs/pending_memo_dialog.dart';
-import '../labels.dart';
+import '../ask_before.dart';
 import '../look/buttons.dart';
 import '../look/look.dart';
 import '../look/phrase_text.dart';
-import '../notice.dart';
-import '../parts.dart';
 import '../record_view.dart';
 import 'hub_view.dart';
-import 'intake_page.dart';
-import 'item_detail_page.dart';
+import 'item_more.dart';
 import 'next_row.dart' show nextDate;
-import 'search_page.dart';
 
-/// 主な画面と下位の画面で共通に使う見出し・タイル・記録の行と、確かめる操作。
+/// 主な画面と下位の画面で共通に使う見出しと、記録を開く・確かめる操作。
 extension HubCommon on HubViewState {
-  /// 「さらに読み込む」ボタン。表示しきれていなければ残りの件数を示す。
-  Widget moreButton(int total) => total <= shown
-      ? const SizedBox.shrink()
-      : Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Center(
-            child: OutlinedButton(
-              key: const Key('show-more'),
-              onPressed: () => refresh(() => shown += HubViewState.pageSize),
-              child: Text('さらに読み込む（残り${total - shown}件）'),
-            ),
-          ),
-        );
-
   void open(String id) {
     final record = repo.records[id];
     if (record != null) {
@@ -47,7 +22,7 @@ extension HubCommon on HubViewState {
         context,
         MaterialPageRoute(
           builder: (_) =>
-              RecordView(controller: c, record: record, onItem: openItemDetail),
+              RecordView(controller: c, record: record, onItem: openItem),
         ),
       );
     }
@@ -112,203 +87,9 @@ extension HubCommon on HubViewState {
     );
   }
 
-  /// 画面の見出し。labelは状態など、見出しの上に添える短い語（任意）。
-  /// 右の「?」は、その画面の説明だけを開く。
-  Widget title(String text, String subtitle, {String? label}) => pageTitle(
-    context,
-    text,
-    subtitle: subtitle,
-    label: label,
-    trailing: [GuideButton(controller: c, page: widget.page)],
-  );
-
-  /// 欄の見出し。[trailing]は見出しの右に置く小さな操作。
-  Widget sectionHeading(
-    String text, {
-    Key? key,
-    String? note,
-    List<Widget> trailing = const [],
-  }) => sectionTitle(context, text, key: key, note: note, trailing: trailing);
-
-  /// アイデア一覧の印。束ねたアイデアと、未確認の似ているアイデアの数。
-  String? ideaBadge(HubRecord r) {
-    final group = repo.ideaGroupOf(r.sourceId),
-        similar = repo.similarIdeas(r.sourceId).length;
-    return [
-      if (group != null)
-        group.representative == r.sourceId
-            ? '束ねたアイデアの代表（${group.ideas.length}件）'
-            : '束ねたアイデア（${group.ideas.length}件）',
-      if (similar > 0) '似ているアイデア $similar件',
-    ].join(' · ').nullIfEmpty;
-  }
-
-  /// 記録の一覧の1行。題名・種類と状態と日時（1行）・印・検索の抜粋を並べ、押すと詳細を開く。
-  Widget recordRow(
-    HubRecord r, {
-    Key? key,
-    List<String>? words,
-    String? badge,
-    HubRecord? root,
-  }) {
-    final theme = Theme.of(context);
-    if (r.pending) badge = pendingMemoLabel(r);
-    return InkWell(
-      key: key,
-      onTap: () => r.pending ? openPendingMemo(r) : open(r.id),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 6, 12),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    r.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      height: 1.45,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    [
-                      if (words != null)
-                        searchKindLabels[HubRepository.searchKindOf(r)] ??
-                            r.kind,
-                      originLabel(r.origin),
-                      if (!r.pending)
-                        recordStateLabel(r)
-                      else
-                        ?pendingKindLabel(r),
-                      compactWhen(root ?? r),
-                    ].join(' · '),
-                    style: theme.textTheme.bodySmall,
-                  ),
-                  if (badge != null)
-                    Text(badge, style: theme.textTheme.bodySmall),
-                  if (words != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text.rich(
-                        key: const Key('search-snippet'),
-                        TextSpan(
-                          children: highlightSpans(
-                            searchSnippet(r.body, words),
-                            words,
-                            HubLook.of(context).hit,
-                          ),
-                        ),
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontSize: 13,
-                          height: 1.6,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            if (!(root ?? r).pending &&
-                HubRepository.bundleKinds.contains(r.kind))
-              BasketToggle(controller: c, record: root ?? r),
-            Icon(
-              Icons.chevron_right,
-              size: 20,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// 「最近のメモ」の行。1つのメモを1行にし、編集したメモは最新の文を元のメモの日時で出す。
-  Widget recentList(Iterable<RecentMemo> memos) => groupCard([
-    for (final m in memos)
-      KeyedSubtree(
-        key: ValueKey('record-row-${m.shown.id}'),
-        child: recordRow(
-          m.shown,
-          root: m.root,
-          badge: m.edited ? '編集済み' : null,
-        ),
-      ),
-  ]);
-
-  /// 反映待ちのメモの本文を開く。この端末から保存した受け取り前のメモは、そこから編集・取り下げができる。
-  Future<void> openPendingMemo(HubRecord memo) async {
-    final choice = await c.holdRewrites(() async {
-      final choice = await showDialog<PendingMemoChoice>(
-        context: context,
-        builder: (_) => PendingMemoDialog(controller: c, memo: memo),
-      );
-      if (choice != PendingMemoChoice.withdraw || !mounted) return choice;
-      final status = repo.intake
-          .where((s) => s.id == memo.sourceId)
-          .firstOrNull;
-      if (status == null) {
-        notice(context, 'このメモの依頼が見当たりません。「反映待ち」で確かめてください。');
-      } else {
-        await withdrawRequest(status);
-      }
-      return choice;
-    });
-    if (choice == PendingMemoChoice.edit && mounted) {
-      await showPendingEdit(context, c, memo);
-    }
-  }
-
-  /// 記録の一覧。1枚の面に行を並べ、行の間に細い線を引く（1件ずつの枠を並べるより軽く、目で追いやすい）。
-  Widget recordList(
-    Iterable<HubRecord> records, {
-    Key Function(HubRecord)? keyOf,
-    List<String>? words,
-    String? Function(HubRecord)? badgeOf,
-  }) => groupCard([
-    // 行ごとの鍵（検索結果の'search-result'など）は同じものが並ぶので、記録ごとに包んで兄弟の鍵を分ける。
-    for (final r in records)
-      KeyedSubtree(
-        key: ValueKey('record-row-${r.id}'),
-        child: recordRow(
-          r,
-          key: keyOf?.call(r),
-          words: words,
-          badge: badgeOf?.call(r),
-        ),
-      ),
-  ]);
-
-  /// 送る前に確かめる。[action]は送るボタンの言葉（題かボタンが「…をやめる」「もうやらない」のときは、閉じるほうを「戻る」にして
-  /// 紛れないようにする）。
-  Future<bool> confirmAction(String title, String body, String action) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (context) => HubAlertDialog(
-          title: Text(title),
-          onClose: () => Navigator.pop(context, false),
-          content: SizedBox(width: 520, child: DialogScroll(child: Text(body))),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text(
-                RegExp('やめ|やらない').hasMatch('$title$action') ? '戻る' : 'やめる',
-              ),
-            ),
-            FilledButton(
-              key: const Key('confirm-action'),
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(action),
-            ),
-          ],
-        ),
-      ) ==
-      true;
+  /// 送る前に確かめる（[askBefore]）。
+  Future<bool> confirmAction(String title, String body, String action) =>
+      askBefore(context, title, body, action);
 
   /// 置き場（プロジェクト未定もある）とキーで、今の一覧の項目を引く。
   NowItemRef? currentItem(String projectId, String key) {
@@ -329,73 +110,14 @@ extension HubCommon on HubViewState {
       ? 'プロジェクト未定'
       : repo.projects[scope]?.title ?? scope;
 
-  /// 別の画面（資料棚など）からメモを開く。
+  /// 重ねて開いた画面からメモを開く。
   void openRecordFrom(BuildContext from, HubRecord record) => Navigator.push(
     from,
     MaterialPageRoute(
       builder: (_) =>
-          RecordView(controller: c, record: record, onItem: openItemDetail),
+          RecordView(controller: c, record: record, onItem: openItem),
     ),
   );
 
   bool get busy => c.loading || c.saving || c.captureWarning != null;
-
-  /// アイデアの一覧。
-  List<Widget> ideasView() {
-    final ideas = repo.ideas, closed = repo.closedIdeaRecords;
-    return [
-      title('アイデア', '原文に戻りながら、育てたいアイデアを探します。'),
-      if (ideas.isEmpty)
-        emptyText(context, closed.isEmpty ? 'まだ記録がありません。' : '一覧に出すアイデアはありません。')
-      else ...[
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Text(
-            '${ideas.length}件（新しい順）',
-            key: const Key('records-count'),
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ),
-        recordList(ideas.take(shown), badgeOf: ideaBadge),
-      ],
-      moreButton(ideas.length),
-      if (closed.isNotEmpty) ...closedIdeasSection(closed),
-    ];
-  }
-
-  /// アイデアの画面の末尾に置く、しまったアイデアの欄。ふだんは畳み、件数だけを示す。
-  List<Widget> closedIdeasSection(List<HubRecord> closed) => [
-    Padding(
-      padding: const EdgeInsets.only(top: 16),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          key: const Key('closed-ideas-toggle'),
-          onPressed: () => refresh(() => closedIdeasShown = !closedIdeasShown),
-          icon: Icon(
-            closedIdeasShown ? Icons.expand_less : Icons.expand_more,
-            size: 18,
-          ),
-          label: Text('しまったアイデア（${closed.length}件）'),
-        ),
-      ),
-    ),
-    if (closedIdeasShown) ...[
-      Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Text(
-          '一覧と、似ているアイデアの候補には出しません。検索では見つかります。開いて「一覧へ戻す」を選ぶと戻せます。',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      ),
-      recordList(closed, badgeOf: closedIdeaBadge),
-    ],
-  ];
-
-  /// しまったアイデアの印。始めたアイデアはそう示す。
-  String? closedIdeaBadge(HubRecord r) {
-    final closed = repo.closedIdeas[r.sourceId];
-    if (closed == null) return null;
-    return '${closed.action == 'start' ? '始めた' : 'しまった'}（${closed.on}）';
-  }
 }

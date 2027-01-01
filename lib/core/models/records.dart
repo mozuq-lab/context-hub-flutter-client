@@ -10,7 +10,26 @@ class RecentMemo {
   bool get edited => shown.id != root.id;
 }
 
-// 記録を引く・束ねる（記録に聞く・検索の絞り込み・似ているアイデア・資料棚）。
+/// AIが作った記録（アイデア・知識）に、いつも付く注意。
+const aiRecordWarning = 'AI生成の記録です。出典と未検証の内容を確認してください。';
+
+/// 編集したメモの「編集した後の文」が、AIのまとめた文（プロジェクトのまとめ・アイデア・知識）まで届いているか。
+/// 画面には、まだ届いていないときだけ、画面の言葉で知らせる。[notice]は、AIに渡す文章に添える注意。
+enum MemoEditState {
+  /// 編集した後の文を、AIがまだ読んでいない。
+  unread('訂正未反映です。旧要約の可能性があるため、訂正原文を確認してください。'),
+
+  /// AIは読んだが、まとめた文には、編集する前の文が残っている（同期の途中で、確かめられないときも）。
+  behind('訂正を読み取り済みですが、表示への反映未確認です。訂正原文も確認してください。'),
+
+  /// まとめた文まで届いている。
+  reached('訂正を読み取り済みですが、表示への反映未確認です。訂正原文も確認してください。');
+
+  const MemoEditState(this.notice);
+  final String notice;
+}
+
+// 記録を引く・束ねる（記録に聞く・検索の絞り込み・似ているアイデア・資料）。
 
 /// 「記録に聞く」の答えの状態（本体のaskStatuses）。
 const askStatusLabels = {
@@ -97,32 +116,6 @@ class AskThread {
   final AskAnswer? answer;
 }
 
-/// 検索の種類。本体の `ctx find --kind` と同じ名前。
-/// referenceは記録の種類ではなく、整理でAIが参考資料に分類したメモ・作業要約（訂正を含む）に当たる。
-/// doneは記録ではなく、完了・解決にした項目（[HubRepository.searchDone]で探す）。
-const searchKinds = [
-  'memo',
-  'work-summary',
-  'action',
-  'correction',
-  'idea',
-  'knowledge',
-  'now',
-  'reference',
-  'done',
-];
-const searchKindLabels = {
-  'memo': 'メモ',
-  'work-summary': 'AIの作業',
-  'action': '足したやること',
-  'correction': '訂正',
-  'idea': 'アイデア',
-  'knowledge': '知識',
-  'now': '現状',
-  'reference': '資料',
-  'done': '片付けたこと',
-};
-
 /// 検索の絞り込み条件。本体の `ctx find` の --project・--kind・--tag・--since・--until・--sort に対応する。
 class SearchFilter {
   const SearchFilter({
@@ -199,8 +192,8 @@ bool validReferenceTitle(Object? value, {int max = referenceTitleChars}) =>
       unicode: true,
     ).hasMatch(value);
 
-/// 本体が書く資料の一覧（90_system/references.json）の、資料棚に載る1件。新しい順に並ぶ。
-/// [label]は資料棚に示す文（本人が付けた名前、なければAIの要約、AIが読み取る前は本文の1行目）。
+/// 本体が書く資料の一覧（90_system/references.json）の、資料1件。新しい順に並ぶ。
+/// [label]は一覧に示す文（本人が付けた名前、なければAIの要約、AIが読み取る前は本文の1行目）。
 class ReferenceEntry {
   const ReferenceEntry({
     required this.inputId,
@@ -254,7 +247,7 @@ class ReferenceEntry {
   final DateTime? occurredAt;
 }
 
-/// 本人が資料棚から外した資料（外した日時の新しい順）。[title]は外す前に付けていた名前で、戻すときに使う。
+/// 本人が外した資料（外した日時の新しい順）。[title]は外す前に付けていた名前で、戻すときに使う。
 class RemovedReference {
   const RemovedReference({
     required this.inputId,
@@ -269,7 +262,7 @@ class RemovedReference {
   });
   final String inputId, label;
 
-  /// メモに添えたファイル。資料棚から外してもファイルとメモは残る。
+  /// メモに添えたファイル。資料から外してもファイルとメモは残る。
   final HubFile? file;
   final String? title, project;
 

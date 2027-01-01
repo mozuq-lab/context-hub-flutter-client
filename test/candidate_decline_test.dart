@@ -691,7 +691,7 @@ void main() {
       expect(late.warnings, isEmpty);
       expect(rows(late, 'next'), hasLength(2));
       expect(rows(late, 'open').single, contains(seeds[7].text));
-      expect(late.projects['context-hub']!.nextCount, 2);
+      expect(late.projects['context-hub']!.activeEntries('next'), hasLength(2));
       expect([
         for (final r in nextListOf(late, now: nextNow).rows) r.text,
       ], unorderedEquals([seeds[0].text, seeds[3].text, seeds[8].text]));
@@ -822,10 +822,12 @@ void main() {
       expect(find.text('やらない'), findsOne);
       expect(_answered('候補4件を「やらない」にした'), findsOne);
 
-      // 取り消すと、選んでいたところまで戻る（選び直さずに、直して送れる）。
+      // 取り消すと、選んでいたところまで戻る（選び直さずに、直して送れる）。2件の依頼でも、Vaultを読むのは前と後の1回ずつ。
+      access.reads = 0;
       await press(tester, at('answer-cancel-${access.requests.keys.first}'));
       await settleRows(tester);
       expect(access.requests, isEmpty);
+      expect(access.reads, 2);
       expect(find.text('4件を「やらない」にする'), findsOne);
       await press(tester, at('candidate-pick-cancel'));
       await settleRows(tester);
@@ -1027,6 +1029,20 @@ void main() {
       await press(tester, at('candidate-pick-all'));
       expect(find.text('4件を「やらない」にする'), findsOne);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('選び始めた直後に続けて押しても、替わって出た「やめる」を受けない', (tester) async {
+      await _start(tester);
+      await tester.ensureVisible(at('candidate-pick-start'));
+      await tester.pumpAndSettle();
+      await tester.tap(at('candidate-pick-start'));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(at('candidate-pick-cancel'));
+      await settleRows(tester);
+      expect(at('candidate-bar'), findsOne);
+      await tester.tap(at('candidate-pick-cancel'));
+      await settleRows(tester);
+      expect(at('candidate-bar'), findsNothing);
     });
 
     testWidgets('「やめる」・Esc・Androidの「戻る」で選ぶのをやめ、選んだものは送らない', (tester) async {
@@ -1469,14 +1485,18 @@ void main() {
       expect(at('answer-back-$id'), findsOne);
 
       await openIntake(tester);
-      await showInNext(tester, at('reverse-$id'));
+      await openSent(tester, id);
+      expect(sentState(tester), endsWith('「元に戻す」で、送る前に戻せます。'));
       await press(tester, at('reverse-$id'));
       await settleRows(tester);
       expect(access.sent.last.meta['action'], 'restore');
       expect(at('reverse-$id'), findsNothing);
+      expect(sentState(tester), endsWith('元に戻す依頼を送ってあります（反映待ち）。'));
       final restored = mini.take();
       await _reload(tester, c);
       expect(at('reverse-$id'), findsNothing);
+      expect(sentState(tester), endsWith('いまは、もう元に戻っています。'));
+      await openSent(tester, restored);
       expect(at('reverse-$restored'), findsNothing);
       expect(c.repository!.reversalOf(id)?.state, ReversalState.back);
       expect(tester.takeException(), isNull);
@@ -1565,17 +1585,21 @@ void main() {
       await _reload(tester, c);
 
       await openIntake(tester);
-      final row = at('withdrawn-$id');
-      Finder said(String text) =>
-          find.descendant(of: row, matching: find.textContaining(text));
-      await showInNext(tester, row);
-      expect(said('取り消しが間に合いませんでした'), findsOne);
+      await openSent(tester, id, withdrawn: true);
+      expect(
+        find.descendant(
+          of: at('withdrawn-$id'),
+          matching: find.text('取り消しが間に合いませんでした'),
+        ),
+        findsOne,
+      );
+      expect(sentState(tester), startsWith('取り消しが間に合いませんでした。'));
       // 受け取った記録だけが先に届いた間は、候補がまだ並んでいても、もう戻っているとは言わない。
-      expect(said('反映されると、ここから元に戻せます。'), findsOne);
+      expect(sentState(tester), endsWith('反映されると、ここから元に戻せます。'));
       expect(at('reverse-$id'), findsNothing);
       mini.reflect([_target(2)]);
       await _reload(tester, c);
-      expect(said('「元に戻す」で、送る前に戻せます。'), findsOne);
+      expect(sentState(tester), endsWith('「元に戻す」で、送る前に戻せます。'));
       await press(tester, at('reverse-$id'));
       await settleRows(tester);
       expect(access.sent.single.meta['action'], 'restore');
@@ -1584,10 +1608,10 @@ void main() {
         '「${_seeds[2].text}」を元の一覧に戻すよう依頼しました。反映されると戻ります。',
       );
       expect(at('reverse-$id'), findsNothing);
-      expect(said('元に戻す依頼を送ってあります（反映待ち）。'), findsOne);
+      expect(sentState(tester), endsWith('元に戻す依頼を送ってあります（反映待ち）。'));
       mini.take();
       await _reload(tester, c);
-      expect(said('いまは、もう元に戻っています。'), findsOne);
+      expect(sentState(tester), endsWith('いまは、もう元に戻っています。'));
       expect(tester.takeException(), isNull);
     });
 
@@ -1623,40 +1647,46 @@ void main() {
       );
       await tapShown(tester, at('project-context-hub'));
       await settleRows(tester);
-      final drop = at('drop-candidate-${seedTag(_seeds, 3)}');
-      await press(tester, drop);
+      final tag = seedTag(_seeds, 3);
+      await press(tester, find.text(_seeds[3].text));
+      await press(tester, at('pane-drop'));
       await settleRows(tester);
       expect(access.sent.single.meta['operation'], 'candidate-decline');
-      expect(drop, findsNothing);
-      expect(find.text('「やらない」にしました（反映待ち）'), findsOne);
+      // 反映を待たずに候補から外す。外したことには、反映されてから載る。
+      expect(find.text(_seeds[3].text), findsNothing);
       expect(at('excluded-items'), findsNothing);
 
       mini.take();
       await _reload(tester, c);
+      await press(tester, at('excluded-items'));
+      final closed = at('closed-$tag');
       expect(
-        find.textContaining('やることの候補: ${_seeds[3].text}\n理由: やらない（'),
+        find.descendant(of: closed, matching: find.text(_seeds[3].text)),
         findsOne,
       );
-      await press(tester, at('reopen-${seedTag(_seeds, 3)}'));
+      await press(tester, at('reopen-$tag'));
       await settleRows(tester);
       expect(access.sent.last.meta['action'], 'restore');
-      expect(find.text('元に戻しています'), findsOne);
+      expect(
+        find.descendant(of: closed, matching: find.text('元に戻しています')),
+        findsOne,
+      );
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('週次レビューのプロジェクト未定でも断れて、下の一覧から戻せる', (tester) async {
-      final (c, access, mini) = await _start(
-        tester,
-        size: const Size(1280, 6000),
-      );
-      await openPage(tester, 'weekly');
-      await press(tester, at('weekly-step-unassigned'));
+    testWidgets('断ったプロジェクト未定の候補は、「次の一手」の下の片付けた行からも戻せる', (tester) async {
+      final (c, access, mini) = await _start(tester);
+      await openPage(tester, 'review');
+      await press(tester, at('confirm-group-candidate'));
+      await settleRows(tester);
       final tag = seedTag(_seeds, 4);
-      await press(tester, at('unassigned-reject-$tag'));
+      await press(tester, at('candidate-drop-$tag'));
       await settleRows(tester);
       expect(access.sent.single.meta['operation'], 'candidate-decline');
       mini.take();
       await _reload(tester, c);
+      await openPage(tester, 'next');
+      await showInNext(tester, at('unassigned-closed'));
       await press(tester, at('unassigned-closed'));
       await press(tester, at('unassigned-reopen-$tag'));
       await settleRows(tester);

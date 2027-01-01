@@ -4,9 +4,9 @@ import '../../app/controller.dart';
 import '../../core/decision_checks.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
-import '../notice.dart';
+import '../../storage/capture_service.dart' show CaptureResult;
 import '../parts.dart';
-import '../save_checks.dart';
+import '../send_written.dart';
 import '../undo.dart';
 import 'capture_dialog.dart' show showCapture;
 import 'preset_date_field.dart';
@@ -62,7 +62,7 @@ class DecisionCheckAnswerDialog extends StatefulWidget {
   final DecisionCheckView view;
   final DecisionCheckLimits limits;
 
-  /// 最初に入れておく答え（秘密情報の確認から戻ったときの、前に書いた内容）。
+  /// 最初に入れておく、前に書いた答え（[sendWritten]）。
   final DecisionCheckAnswer? initial;
 
   @override
@@ -152,13 +152,12 @@ class _DecisionCheckAnswerDialogState extends State<DecisionCheckAnswerDialog> {
                   counterText:
                       '${note.text.trim().length}/${widget.limits.noteMaxChars}',
                   errorText: problem,
-                  errorMaxLines: 2,
                 ),
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: 8),
               Text(
-                '答えは経緯（HISTORY.md）と項目の詳細に残ります。AIは評価しません。',
+                '答えは経緯（HISTORY.md）と、項目の「これまでの動き」に残ります。AIは評価しません。',
                 style: noteStyle(context),
               ),
             ],
@@ -198,74 +197,48 @@ Future<bool> answerDecisionCheck(
   final repo = c.repository;
   final limits = repo?.intakeFeatures.decisionCheckLimits;
   if (repo == null || limits == null) return false;
-  final answer = quick ?? await _askOutcome(context, view, repo, limits);
-  if (answer == null || !context.mounted) return false;
-  final to = NoticeTarget(context);
-  try {
-    final result = await c.requestDecisionCheck(
-      view.record.resolution,
-      answer.outcome,
-      note: answer.note,
-      checkOn: answer.checkOn,
-    );
-    to.show(
-      (at) => requestNotice(
-        at,
-        c,
-        result,
-        answer.outcome == 'unsure'
-            ? '「まだ分からない」と答えました。${answer.checkOn}に、もう一度聞きます。'
-            : '「${decisionCheckOutcomeLabels[answer.outcome]}」と答えました。',
-      ),
-    );
-    if (!result.saved) return false;
-  } catch (e) {
-    to.failure(e);
-    return false;
-  }
+  Future<CaptureResult> send(DecisionCheckAnswer answer) =>
+      c.requestDecisionCheck(
+        view.record.resolution,
+        answer.outcome,
+        note: answer.note,
+        checkOn: answer.checkOn,
+      );
+  String saved(DecisionCheckAnswer answer) => answer.outcome == 'unsure'
+      ? '「まだ分からない」と答えました。${answer.checkOn}に、もう一度聞きます。'
+      : '「${decisionCheckOutcomeLabels[answer.outcome]}」と答えました。';
+  final answer = quick != null
+      ? await sendRequest(context, c, () => send(quick), saved(quick))
+            ? quick
+            : null
+      : await sendWritten<DecisionCheckAnswer>(
+          context,
+          c,
+          name: 'decision-check/${view.record.resolution}',
+          form: (written) => DecisionCheckAnswerDialog(
+            view: view,
+            limits: limits,
+            initial: written,
+          ),
+          hasWords: (answer) => answer.note != null,
+          check: (context, answer) => checkWords(
+            context,
+            c,
+            answer,
+            answer.note,
+            put: (note) =>
+                (outcome: answer.outcome, note: note, checkOn: answer.checkOn),
+            fits: (note) => validDecisionCheckNote(note, limits.noteMaxChars),
+            over: '伏せ字にすると${limits.noteMaxChars}文字を超えます。ひとことを短くしてください。',
+          ),
+          send: send,
+          saved: saved,
+        );
+  if (answer == null) return false;
   if (answer.outcome == 'bad' && context.mounted) {
     await _afterBad(context, c, view);
   }
   return true;
-}
-
-/// 答え合わせのダイアログで、答えとひとことを聞く。やめたらnull。
-Future<DecisionCheckAnswer?> _askOutcome(
-  BuildContext context,
-  DecisionCheckView view,
-  HubRepository repo,
-  DecisionCheckLimits limits,
-) async {
-  DecisionCheckAnswer? initial;
-  while (true) {
-    final value = await showDialog<DecisionCheckAnswer>(
-      context: context,
-      // 書きかけのひとことを、枠の外のタップで失わない（閉じるのは「やめる」と×）。
-      barrierDismissible: false,
-      builder: (_) => DecisionCheckAnswerDialog(
-        view: view,
-        limits: limits,
-        initial: initial,
-      ),
-    );
-    if (value == null || !context.mounted) return null;
-    final note = value.note;
-    if (note == null) return value;
-    final checked = await checkSecretsBeforeSave(
-      context,
-      note,
-      secrets: repo.secretPolicy,
-    );
-    if (!context.mounted) return null;
-    if (checked != null &&
-        validDecisionCheckNote(checked, limits.noteMaxChars)) {
-      return (outcome: value.outcome, note: checked, checkOn: value.checkOn);
-    }
-    if (checked != null) {
-      notice(context, '伏せ字にすると${limits.noteMaxChars}文字を超えます。ひとことを短くしてください。');
-    }
-    initial = value;
-  }
 }
 
 /// 「まずかった」の後に、元の問いを未解決に戻すか、メモに書いて新しい問いにするかを選ぶ。
@@ -317,22 +290,10 @@ Future<void> _afterBad(
     );
     return;
   }
-  final to = NoticeTarget(context);
-  try {
-    final result = await c.requestItemResolution(
-      view.scope,
-      view.itemKey,
-      'reopen',
-    );
-    to.show(
-      (at) => requestNotice(
-        at,
-        c,
-        result,
-        '問いを「まだ決めていないこと」に戻すよう依頼しました。反映されると戻ります。',
-      ),
-    );
-  } catch (e) {
-    to.failure(e);
-  }
+  await sendRequest(
+    context,
+    c,
+    () => c.requestItemResolution(view.scope, view.itemKey, 'reopen'),
+    '問いを「まだ決めていないこと」に戻すよう依頼しました。反映されると戻ります。',
+  );
 }

@@ -13,6 +13,7 @@ import 'capture_test.dart' show TempAccess, location;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 
 /// 本体が書く形で、項目一覧の項目に資料を添える。
 Map<String, String> withReferences(
@@ -73,7 +74,6 @@ void main() {
       const ItemReference.url('https://example.com/a'),
     ]);
     expect(repo.projects[projectId]!.nowItems[1].references, isEmpty);
-    expect(itemRecordLabel(item), contains('資料2件'));
     expect(repo.warnings, isEmpty);
 
     final old = HubRepository(fixture(withoutItemReferences(fixtureFiles())));
@@ -212,7 +212,7 @@ void main() {
     }
   });
 
-  testWidgets('項目の詳細から資料を添える依頼を出し、添えた資料を示す', (tester) async {
+  testWidgets('「ほか」から資料を添える依頼を出し、添えた資料を右の欄に並べる', (tester) async {
     tester.view.physicalSize = const Size(1280, 3200);
     tester.view.devicePixelRatio = 1;
     final access = _OpeningAccess();
@@ -232,14 +232,11 @@ void main() {
     await tester.tap(find.byKey(const Key('project-$projectId')).last);
     await tester.pumpAndSettle();
     final tag = nextKey.substring(0, 12);
-    await tester.ensureVisible(find.byKey(Key('item-detail-$tag')));
-    await tester.tap(find.byKey(Key('item-detail-$tag')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('detail-references')), findsOneWidget);
-    expect(find.text('まだ添えていません。'), findsOneWidget);
+    await openNextRow(tester, tag);
+    expect(find.byKey(const Key('detail-references')), findsNothing);
 
-    await tester.tap(find.byKey(Key('detail-references-$tag')));
-    await tester.pumpAndSettle();
+    await openItemMore(tester, tag);
+    await tapShown(tester, find.byKey(Key('references-$tag')));
     expect(find.byKey(const Key('item-references-dialog')), findsOneWidget);
     // 変えるまで依頼できない。
     FilledButton submit() => tester.widget<FilledButton>(
@@ -274,7 +271,7 @@ void main() {
       {'kind': 'url', 'url': 'https://example.com/form', 'title': '申請書'},
     ]);
 
-    // 反映された資料を詳細に示す（名前のない記録は記録の題名で示す）。
+    // 反映された資料を並べる（名前のない記録は記録の題名で示す）。
     access.current = fixture(
       withReferences(files, 0, [
         {'kind': 'url', 'url': 'https://example.com/form', 'title': '申請書'},

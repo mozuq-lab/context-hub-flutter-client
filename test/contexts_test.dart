@@ -388,11 +388,9 @@ void main() {
     });
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.text('札を依頼済み（反映待ち）'), findsOneWidget);
     await openMore(tester, short);
+    expect(find.text('場所・道具の札は、まだ反映されていません。'), findsOneWidget);
     expect(find.byKey(Key('contexts-$short')), findsNothing);
-    await tester.tapAt(const Offset(5, 5));
-    await tester.pumpAndSettle();
 
     // 「次の一手」画面で、札の付いた項目だけに絞り込める。語彙にない札も選択肢に出る。
     final reflected = withContexts(files, 0, ['家', '図書館']);
@@ -466,18 +464,14 @@ void main() {
     await tester.tap(find.byKey(const Key('next-add-action')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('action-text')), '見積もりを頼む');
-    // 0時から1日の区切りまでは、期日の札に日付が付いて幅を取り、目安の札が下に隠れることがある。
-    await tester.ensureVisible(
-      find.byKey(const Key('action-effort-quick')),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('action-effort-quick')));
-    await tester.pump();
+    await openWriteMore(tester);
+    await tapShown(tester, find.byKey(const Key('action-effort-quick')));
     // 札は、画面の高さによっては下に隠れている。
-    await tester.ensureVisible(find.byKey(const Key('action-context-電話')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('action-context-電話')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('action-context-電話')));
+    // 「ほか」を閉じても、選んだものは札で見える。
+    await tapShown(tester, find.byKey(const Key('write-more')));
+    expect(find.byKey(const Key('write-tag-effort')), findsOneWidget);
+    expect(find.byKey(const Key('write-tag-context-電話')), findsOneWidget);
     await tester.tap(find.byKey(const Key('action-submit')));
     await tester.pumpAndSettle();
     final meta = parseMarkdown(access.requests.values.single).meta;
@@ -491,6 +485,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('next-add-action')));
     await tester.pumpAndSettle();
+    if (find.byKey(const Key('write-more')).evaluate().isNotEmpty) {
+      await openWriteMore(tester);
+    }
     expect(find.byKey(const Key('action-context-電話')), findsNothing);
     expect(find.byKey(const Key('action-effort-quick')), findsNothing);
   });

@@ -11,10 +11,10 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/hub_image.dart';
-import 'package:context_hub_client/ui/reference_shelf.dart';
 import 'package:context_hub_client/ui/views.dart' show RecordView;
 
 import 'attachments_test.dart' show AttachUIAccess, FileAccess, openVault;
+import 'nav_helpers.dart';
 import 'capture_test.dart' show location;
 import 'draft_test.dart' show openForm;
 import 'fixtures.dart';
@@ -332,21 +332,18 @@ void main() {
       if (size != null) tester.view.physicalSize = size;
       tester.platformDispatcher.textScaleFactorTestValue = scale;
       addTearDown(tester.platformDispatcher.clearAllTestValues);
+      if (shelf) {
+        await openDirect(tester, 'shelf:$projectId');
+        return c;
+      }
       await tester.pumpWidget(
         MaterialApp(
-          home: shelf
-              ? ReferenceShelfPage(
-                  controller: c,
-                  projectId: projectId,
-                  title: '資料',
-                  onRecord: (_, _) {},
-                )
-              : Scaffold(
-                  body: RecordView(
-                    controller: c,
-                    record: c.repository!.inputRecord(input)!,
-                  ),
-                ),
+          home: Scaffold(
+            body: RecordView(
+              controller: c,
+              record: c.repository!.inputRecord(input)!,
+            ),
+          ),
         ),
       );
       await tester.pump();
@@ -444,7 +441,7 @@ void main() {
       expect(find.textContaining('大きすぎて'), findsOneWidget);
     });
 
-    testWidgets('資料棚では小さく出し、読めないものと大きなものは文字のまま使える', (tester) async {
+    testWidgets('資料の一覧では小さく出し、読めないものと大きなものは文字のまま使える', (tester) async {
       final access = ImageAccess();
       await open(tester, access, shelf: true);
       await settle(tester, shown);
@@ -458,7 +455,7 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await open(tester, ImageAccess()..failure = _missing, shelf: true);
       await settle(tester, find.byIcon(Icons.image_not_supported_outlined));
-      expect(find.byKey(Key('reference-file-$input')), findsOneWidget);
+      expect(find.byKey(Key('reference-$input')), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox());
       final large = ImageAccess();
@@ -466,13 +463,20 @@ void main() {
       await settle(tester);
       expect(large.reads, isEmpty);
       expect(find.byType(HubImage), findsNothing);
+      expect(find.textContaining('写真.png'), findsOneWidget);
     });
 
     testWidgets('画像を扱えない端末では、これまでどおり名前だけを出す', (tester) async {
       final access = ImageAccess(supported: false);
       await open(tester, access);
       expect(find.byType(HubImage), findsNothing);
-      expect(find.textContaining('添えたファイル: 写真.png'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('record-attachment')),
+          matching: find.textContaining('写真.png'),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('読んでいる間に画面を閉じても、失敗しない', (tester) async {
@@ -510,6 +514,7 @@ void main() {
       final access = ImageAccess();
       await openVault(tester, access, fixtureFiles());
       await openForm(tester);
+      await openWriteMore(tester);
       final pick = find.byKey(const Key('capture-attach'));
       await tester.ensureVisible(pick);
       await tester.tap(pick);
@@ -517,9 +522,7 @@ void main() {
       expect(access.reads, [('t1', imageAutoBytes)]);
       expect(shown, findsOneWidget);
       // 外すと消える。
-      await tester.ensureVisible(find.byTooltip('ファイルを外す'));
-      await tester.tap(find.byTooltip('ファイルを外す'));
-      await tester.pumpAndSettle();
+      await dropTag(tester, 'capture-attachment');
       expect(shown, findsNothing);
       access.pickName = '見積書.pdf';
       await tester.ensureVisible(pick);

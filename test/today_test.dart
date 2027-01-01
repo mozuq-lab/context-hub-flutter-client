@@ -741,9 +741,8 @@ void main() {
     await tester.tap(find.byKey(const Key('project-$projectId')).first);
     await tester.pumpAndSettle();
     final short = nextKey.substring(0, 12);
-    await tester.ensureVisible(find.byKey(Key('today-$short')));
-    await tester.tap(find.byKey(Key('today-$short')));
-    await tester.pumpAndSettle();
+    await openNextRow(tester, short);
+    await tapShown(tester, find.byKey(Key('today-$short')));
     await openPage(tester, 'home');
     // 丸を押すと、今回の分だけを片付ける。「完了にする」（定例をやめる報告）は出さない。
     Finder inRow(Finder f) =>

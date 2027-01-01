@@ -11,6 +11,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/core/templates.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/record_view.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'draft_test.dart' show FailingWriteAccess, LosingAccess;
 import 'widget_test.dart' show MemoryUIAccess;
@@ -67,17 +68,11 @@ String preferencesFile(Map<String, Map<String, Object?>> groups) =>
 
 /// 項目の「…」を開く。「次の一手」の画面では、行を押して、右の欄（下から出る面）の「ほか」を開く。
 Future<void> openMore(WidgetTester tester, String tag) async {
-  // 右の欄の「ほか」は、もう一度押すと閉じる。この行の分が開いていれば、そのまま使う。
-  if (find.byKey(const Key('pane-more-choices')).evaluate().isNotEmpty &&
-      find.byKey(Key('item-detail-$tag')).evaluate().isNotEmpty) {
-    return;
+  if (find.byKey(Key('item-more-$tag')).evaluate().isEmpty) {
+    await openNextRow(tester, tag);
   }
-  final more = find.byKey(Key('item-more-$tag'));
-  if (more.evaluate().isEmpty) await openNextRow(tester, tag);
-  await tester.ensureVisible(more);
-  await tester.pumpAndSettle();
-  await tester.tap(more);
-  await tester.pumpAndSettle();
+  // 右の欄の「ほか」は、もう一度押すと閉じる。この行の分が開いていれば、そのまま使う。
+  await openItemMore(tester, tag);
 }
 
 /// 項目の期日と見直す日の画面を開く。「次の一手」の画面では、「ほか」ではなく「期日」の中にある。
@@ -735,8 +730,7 @@ void main() {
     await openMore(tester, short);
     expect(find.text('繰り返しをやめる'), findsOneWidget);
     // 日付の画面では、今の繰り返しが選ばれ、期日を外すと繰り返しは選べない。
-    await tester.tap(find.byKey(Key('schedule-$short')));
-    await tester.pumpAndSettle();
+    await openSchedule(tester, short);
     ChoiceChip chip(String key) =>
         tester.widget<ChoiceChip>(find.byKey(Key('schedule-repeat-$key')));
     expect(chip('week-1').selected, isTrue);
@@ -765,10 +759,12 @@ void main() {
     await c.reload();
     await tester.pumpAndSettle();
     expect(find.byKey(Key('round-done-$short')), findsNothing);
-    expect(find.text('期日を依頼済み（反映待ち）'), findsOneWidget);
+    await openNextRow(tester, short);
+    expect(find.text('今回の完了・見送りは、まだ反映されていません。'), findsOneWidget);
+    expect(find.byKey(Key('schedule-$short')), findsNothing);
   });
 
-  testWidgets('記録に聞くで問いを送り、届いた答えの根拠から元の記録を開ける', (tester) async {
+  testWidgets('「AIに聞く」で問いを送り、届いた答えの根拠から元の記録を開ける', (tester) async {
     tester.view.physicalSize = const Size(1280, 1000);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -815,8 +811,13 @@ void main() {
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
     await openPage(tester, 'ask');
+    await openAsked(tester, '前の問い');
     expect(find.text('週1回まとめて取ります。'), findsOneWidget);
-    expect(find.text('「引用した一節」'), findsOneWidget);
+    final evidence = find.byKey(const Key('ask-evidence-$inputId'));
+    expect(
+      find.descendant(of: evidence, matching: find.textContaining('「引用した一節」')),
+      findsOneWidget,
+    );
     await tester.enterText(find.byKey(const Key('ask-question')), '通知はどう決めた？');
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('ask-send')));
@@ -825,16 +826,21 @@ void main() {
     expect(request.meta['operation'], 'ask');
     expect(request.body, '通知はどう決めた？');
     expect(request.meta.containsKey('project'), isFalse);
-    await tester.ensureVisible(find.byKey(const Key('ask-evidence-$inputId')));
-    await tester.tap(find.byKey(const Key('ask-evidence-$inputId')));
+    await tapShown(tester, evidence);
+    expect(tester.widget<RecordView>(recordPage).record.sourceId, inputId);
+    await goBack(tester);
     await tester.pumpAndSettle();
-    expect(find.textContaining('Discord'), findsWidgets);
 
-    // 本体が対応していなければ、聞く欄を出さない。
+    // 本体が対応していなければ、聞く欄を出さない。これまでの答えは読める。
     access.current = fixture(withFeatures(files, const []));
     await c.reload();
     await tester.pumpAndSettle();
     expect(c.repository!.intakeFeatures.ask, isFalse);
+    await openPage(tester, 'ask');
+    expect(find.byKey(const Key('ask-unavailable')), findsOneWidget);
+    expect(find.byKey(const Key('ask-question')), findsNothing);
+    await openAsked(tester, '前の問い');
+    expect(evidence, findsOneWidget);
   });
 
   test('好みの新しさは本体の記録の日時で決め、時計のずれた端末でも本人の変更とほかの端末の変更を失わない', () async {

@@ -5,9 +5,6 @@ import 'package:context_hub_client/storage/capture_service.dart'
     show CaptureDraft;
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/look/phrase_text.dart';
-import 'package:context_hub_client/ui/look/row.dart';
-import 'package:context_hub_client/ui/save_checks.dart'
-    show DiscardUnsavedButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -451,21 +448,8 @@ void main() {
       expect(text(t, 'confirm-kind'), startsWith('失敗'));
       expect(t.widget<SelectableText>(at('confirm-refused-text')).data, long);
       await openIntake(t);
-      await t.tap(
-        find
-            .ancestor(
-              of: at('withdraw-$id'),
-              matching: find.byWidgetPredicate(
-                (w) => w is ListTile || w is HubRow || w is InkWell,
-              ),
-            )
-            .last,
-      );
-      await t.pumpAndSettle();
-      expect(
-        t.widget<SelectableText>(at('intake-detail')).data,
-        contains(long),
-      );
+      await openSent(t, id);
+      expect(t.widget<SelectableText>(at('intake-words')).data, long);
     });
 
     testWidgets('途中で止まった依頼は、もう一度試すのを待つと伝え、片付ける・書き直すを出さない', (t) async {
@@ -492,8 +476,9 @@ void main() {
       final status = c.repository!.intake.firstWhere((s) => s.id == id);
       expect(c.canWithdraw(status), isFalse);
       await openIntake(t);
+      await openSent(t, id);
       expect(at('withdraw-$id'), findsNothing);
-      expect(find.textContaining('途中で止まっています'), findsWidgets);
+      expect(sentState(t), startsWith('途中で止まっています'));
     });
 
     testWidgets('形を読めなかった依頼は、何度試しても同じなので、片付けられる', (t) async {
@@ -534,7 +519,6 @@ void main() {
       access.unsure = false;
       await press(t, at('confirm-same'));
       await settleRows(t);
-      await t.tap(find.text('閉じる'));
       await settleCard(t);
       expect(access.sent.single.body.trim(), '会場の下見に行く。昼から。');
       expect(said('書き直して送った'), findsOneWidget);
@@ -564,7 +548,7 @@ void main() {
       access.full = true;
       await press(t, at('save-memo'));
       await settleRows(t);
-      await t.tap(find.text('フォームを閉じる'));
+      await closeWrite(t);
       await settleCard(t);
       expect(access.requests.keys, [sent.requestId]);
 
@@ -575,13 +559,7 @@ void main() {
       expect(_typed(t, 'memo-text'), '$body\n\n昼から。');
       await press(t, at('confirm-same'));
       await settleRows(t);
-      await press(
-        t,
-        find.descendant(
-          of: find.byType(DiscardUnsavedButton),
-          matching: find.byType(TextButton),
-        ),
-      );
+      await press(t, at('discard-unsaved'));
       await settleRows(t);
       if (at('confirm-action').evaluate().isNotEmpty) {
         await press(t, at('confirm-action'));
@@ -591,7 +569,6 @@ void main() {
       expect(at('memo-split-send'), findsNothing);
       await press(t, at('save-memo'));
       await settleRows(t);
-      await t.tap(find.text('閉じる'));
       await settleCard(t);
       expect(access.sent.single.body.trim(), '$body\n\n昼から。');
       expect(said('書き直して送った'), findsOneWidget);

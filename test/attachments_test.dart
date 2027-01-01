@@ -13,11 +13,13 @@ import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/draft_store.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
-import 'package:context_hub_client/ui/reference_shelf.dart';
+import 'package:context_hub_client/ui/look/row.dart' show HubRow;
+import 'package:context_hub_client/ui/look/select.dart' show HubCheck;
 import 'package:context_hub_client/ui/views.dart' show RecordView;
 
 import 'capture_test.dart' show TempAccess, location;
 import 'draft_test.dart' show closeForm, openForm, openSample;
+import 'nav_helpers.dart' show openDirect, openWriteMore, tapShown;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
 import 'fixtures.dart';
@@ -233,7 +235,7 @@ void main() {
     ));
     final old = HubRepository(fixture(withoutAttachments(files)));
     expect(old.intakeFeatures.attachments, isFalse);
-    // 資料棚に対応していない本体には、ファイルも添えない。
+    // 資料に対応していない本体には、ファイルも添えない。
     final raw = jsonDecode(files[intakeFeaturesPath]!) as Map;
     raw.remove('references');
     final noShelf = HubRepository(
@@ -255,7 +257,7 @@ void main() {
     );
   });
 
-  test('Dartがファイルを添えた依頼を本体が受理し、資料棚と記録からファイルを読める', () async {
+  test('Dartがファイルを添えた依頼を本体が受理し、資料と記録からファイルを読める', () async {
     final access = FileAccess();
     await access.init();
     try {
@@ -382,14 +384,13 @@ void main() {
       final access = AttachUIAccess();
       await openVault(tester, access, fixtureFiles());
       await openForm(tester);
-      await tester.ensureVisible(find.byKey(const Key('capture-attach')));
-      await tester.tap(find.byKey(const Key('capture-attach')));
-      await tester.pumpAndSettle();
+      await openWriteMore(tester);
+      await tapShown(tester, find.byKey(const Key('capture-attach')));
       expect(find.byKey(const Key('capture-attachment')), findsOneWidget);
       expect(find.text('見積書.pdf（1KB）'), findsOneWidget);
       expect(find.byKey(const Key('capture-attachment-note')), findsOneWidget);
       // ファイルを添えたメモは、資料として保存する（外せない）。
-      final box = tester.widget<CheckboxListTile>(
+      final box = tester.widget<HubCheck>(
         find.byKey(const Key('capture-reference')),
       );
       expect((box.value, box.onChanged), (true, null));
@@ -412,9 +413,8 @@ void main() {
       await openVault(tester, access, fixtureFiles());
       await openForm(tester);
       await tester.enterText(find.byKey(const Key('memo-text')), 'A社の見積書');
-      await tester.ensureVisible(find.byKey(const Key('capture-attach')));
-      await tester.tap(find.byKey(const Key('capture-attach')));
-      await tester.pumpAndSettle();
+      await openWriteMore(tester);
+      await tapShown(tester, find.byKey(const Key('capture-attach')));
       await tester.pump(const Duration(seconds: 1));
       // 書きかけにはファイルの名前だけを残す（ファイルはアプリを閉じると選び直しになる）。
       expect(access.states[DraftStore.fileName], contains('"an":"見積書.pdf"'));
@@ -423,12 +423,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('capture-attachment')), findsNothing);
       expect(find.byKey(const Key('capture-attachment-lost')), findsOneWidget);
-      expect(find.textContaining('（見積書.pdf）は戻せません'), findsOneWidget);
+      expect(find.textContaining('（見積書.pdf）は、戻せません'), findsOneWidget);
     });
 
     testWidgets('架空サンプルでは、ファイルを添える操作を出さない', (tester) async {
       await openSample(tester, AttachUIAccess());
       await openForm(tester);
+      await openWriteMore(tester);
       expect(find.byKey(const Key('capture-reference')), findsOneWidget);
       expect(find.byKey(const Key('capture-attach')), findsNothing);
     });
@@ -440,6 +441,7 @@ void main() {
         withoutAttachments(fixtureFiles()),
       );
       await openForm(tester);
+      await openWriteMore(tester);
       expect(find.byKey(const Key('capture-reference')), findsOneWidget);
       expect(find.byKey(const Key('capture-attach')), findsNothing);
     });
@@ -447,30 +449,21 @@ void main() {
     testWidgets('ファイルを扱えない端末では、ファイルを添える操作を出さない', (tester) async {
       await openVault(tester, AttachUIAccess(supported: false), fixtureFiles());
       await openForm(tester);
+      await openWriteMore(tester);
       expect(find.byKey(const Key('capture-reference')), findsOneWidget);
       expect(find.byKey(const Key('capture-attach')), findsNothing);
     });
 
-    testWidgets('資料棚と記録の画面から、添えたファイルを開く', (tester) async {
+    testWidgets('資料と記録の画面から、添えたファイルを開く', (tester) async {
       final access = AttachUIAccess();
       final c = await openVault(tester, access, attachedFiles);
       final file = c.repository!.referenceEntryOf(attachedInput)!.file!;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: ReferenceShelfPage(
-            controller: c,
-            projectId: projectId,
-            title: c.repository!.projects[projectId]!.title,
-            onRecord: (context, record) {},
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      final link = find.byKey(Key('reference-file-$attachedInput'));
-      expect(link, findsOneWidget);
-      expect(find.textContaining('見積書 (A社).pdf（1KB）'), findsOneWidget);
-      await tester.tap(link);
-      await tester.pumpAndSettle();
+      await openDirect(tester, 'shelf:$projectId');
+      final row = find.byKey(Key('reference-$attachedInput'));
+      expect(tester.widget<HubRow>(row).note, '見積書 (A社).pdf');
+      await tapShown(tester, row);
+      expect(find.text('見積書 (A社).pdf（1KB）'), findsOneWidget);
+      await tapShown(tester, find.byKey(const Key('record-attachment-open')));
       expect(access.opened, [file.path]);
 
       await tester.pumpWidget(
@@ -485,7 +478,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('record-attachment')), findsOneWidget);
-      expect(find.textContaining('添えたファイル: 見積書 (A社).pdf'), findsOneWidget);
+      expect(find.text('見積書 (A社).pdf（1KB）'), findsOneWidget);
       await tester.ensureVisible(
         find.byKey(const Key('record-attachment-open')),
       );
@@ -505,9 +498,8 @@ void main() {
       await openVault(tester, access, fixtureFiles());
       await openForm(tester);
       await tester.enterText(find.byKey(const Key('memo-text')), 'A社の見積書');
-      await tester.ensureVisible(find.byKey(const Key('capture-attach')));
-      await tester.tap(find.byKey(const Key('capture-attach')));
-      await tester.pumpAndSettle();
+      await openWriteMore(tester);
+      await tapShown(tester, find.byKey(const Key('capture-attach')));
       access.failStage = true;
       await tester.ensureVisible(find.byKey(const Key('save-memo')));
       await tester.tap(find.byKey(const Key('save-memo')));
@@ -563,7 +555,7 @@ void main() {
       expect(access.opened, isEmpty);
     });
 
-    testWidgets('ファイルを扱えない端末では、資料棚にファイルの名前だけを示す', (tester) async {
+    testWidgets('ファイルを扱えない端末では、資料にファイルの名前だけを示す', (tester) async {
       final access = AttachUIAccess(supported: false);
       final c = await openVault(tester, access, attachedFiles);
       await tester.pumpWidget(
@@ -575,7 +567,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('添えたファイル: 見積書 (A社).pdf'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('record-attachment')),
+          matching: find.text('見積書 (A社).pdf（1KB）'),
+        ),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('record-attachment-open')), findsNothing);
     });
   });

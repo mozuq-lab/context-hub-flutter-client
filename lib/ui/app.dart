@@ -7,15 +7,19 @@ import 'package:flutter/services.dart';
 
 import '../core/appearance.dart';
 import '../core/repository.dart';
+import 'look/focus_on_top.dart';
 import 'look/text_width.dart';
 import 'parts.dart';
 import '../app/controller.dart';
 import 'views.dart';
 import 'preference_sync_view.dart';
 import 'guided_view.dart';
+import 'japanese.dart';
 import '../core/models.dart';
 import '../core/capture_progress.dart';
+import '../core/intake_features.dart' show unassignedScope;
 import '../core/parser.dart' show clip;
+import '../core/record_list.dart' show RecordQuery;
 import '../app_version.dart';
 import 'shortcuts.dart';
 import 'theme.dart';
@@ -33,6 +37,7 @@ import 'look/icons.dart';
 import 'look/keep_in_view.dart';
 import 'look/look.dart';
 import 'look/marks.dart';
+import 'look/press_guard.dart';
 import 'look/tap.dart';
 import 'shell/back_to.dart';
 import 'shell/sync_panel.dart';
@@ -51,6 +56,10 @@ class ContextHubApp extends StatelessWidget {
     builder: (context, look, home) => MaterialApp(
       title: 'ContextHub Client',
       debugShowCheckedModeBanner: false,
+      // 日付を選ぶ画面・文字を選んだときのメニューなど、標準の部品も日本語にする（同梱の書体にない漢字も、日本の字形で出る）。
+      locale: const Locale('ja'),
+      supportedLocales: const [Locale('ja')],
+      localizationsDelegates: HubJapanese.delegates,
       theme: hubTheme(Brightness.light, font: look.font),
       darkTheme: hubTheme(Brightness.dark, font: look.font),
       themeMode: switch (look.brightness) {
@@ -58,8 +67,10 @@ class ContextHubApp extends StatelessWidget {
         HubBrightness.light => ThemeMode.light,
         HubBrightness.dark => ThemeMode.dark,
       },
-      builder: (context, child) =>
-          StopsInView(child: hubThemeForWidth(context, child)),
+      builder: (context, child) => PressGuard(
+        child: StopsInView(child: hubThemeForWidth(context, child)),
+      ),
+      navigatorObservers: [FocusOnTop()],
       home: home,
     ),
     child: HubShell(controller: controller),
@@ -93,6 +104,7 @@ class _HubShellState extends State<HubShell> {
 
   /// 本文の領域の画面の重なり。記録や候補の詳細はここへ開き、左の並びと下のタブを残す。
   final contentNavigator = GlobalKey<NavigatorState>();
+  final _onTop = FocusOnTop();
 
   /// 本文の画面。移る前に、中で開いているところを聞く。
   final hub = GlobalKey<HubViewState>();
@@ -114,7 +126,7 @@ class _HubShellState extends State<HubShell> {
   late final AppLifecycleListener _lifecycle;
   Timer? _autoReloadTimer;
 
-  /// 記録の画面でタグを押した回数（[HubController.tagSearches]）のうち、検索の画面を開いた分。
+  /// 記録の画面でタグを押した回数（[HubController.tagSearches]）のうち、「記録」を開いた分。
   int _tagSearchesShown = 0;
 
   /// 記録の本文の [[ ]] リンクからプロジェクト・人の画面を開いた回数（[HubController.pageRequests]）のうち、開いた分。
@@ -170,15 +182,15 @@ class _HubShellState extends State<HubShell> {
     _startAutoReloadTimer();
   }
 
-  /// 記録の画面でタグが押されたら、詳細を閉じて検索の画面を開く（絞り込みは検索の画面がタグを受け取って行う）。
+  /// 記録の画面でタグが押されたら、詳細を閉じて、「記録」をそのタグで絞って開く。保存の途中などで移れなければ、何もしない。
   void _followTagSearch() {
     if (!mounted || c.tagSearches == _tagSearchesShown) return;
     _tagSearchesShown = c.tagSearches;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      show('search');
-      // 保存の途中などで移れなかったときは、押したタグを捨てる（後で検索を開いたときに、書いた検索語を消して絞り込まない）。
-      if (page != 'search') c.tagSearch = null;
+      final tag = c.tagSearch;
+      c.tagSearch = null;
+      if (!mounted || tag == null) return;
+      openAt('recent', HubPlace(find: RecordQuery(tag: tag), direct: true));
     });
   }
 
@@ -400,21 +412,26 @@ class _HubShellState extends State<HubShell> {
   bool get canAct => canCompose && !c.saving && canAddAction(c);
   static const _noActionAdd = 'Mac miniの本体が次の一手を足す操作に対応していないか、足す先がありません。';
 
-  /// メモを書く画面を開く。何も書いていないうちは、AIと考える画面と、次の一手を足す画面へも移れる。
-  Future<void> write() => showCapture(
+  /// 「書く」を開く。メモのほかに、やること・AIと考えるへも切り替えられる。[project]を渡すと、そのプロジェクトを選んでおく。
+  Future<void> write([String? project]) => showCapture(
     context,
     c,
+    project: project,
+    openProject: openProject,
     onNavigate: show,
-    onGuided: () => showGuided(context, c),
-    onAction: canAddAction(c) ? addAction : null,
+    ways: true,
   );
 
   /// 画面の外の入口（メモを書く画面・キーボード・アイコン長押し）から次の一手を足す。
   /// プロジェクトの画面からは、そのプロジェクトを最初に選んでおく。それ以外は、買い物のような単発のやることを足しやすいよう、プロジェクト未定を選んでおく。
   Future<void> addAction() =>
-      showActionAdd(context, c, unassigned: true, initialProject: openProject);
-  String? get openProject =>
-      page.startsWith('project:') ? page.substring(8) : null;
+      showActionAdd(context, c, initialProject: openProject);
+
+  /// 開いている画面のプロジェクト（その資料の画面も、同じプロジェクトとして扱う）。
+  String? get openProject => switch (page.split(':')) {
+    ['project' || 'shelf', final id] when id != unassignedScope => id,
+    _ => null,
+  };
 
   /// 左の並びと下のタブで、選んでいる印を付ける主な画面。
   String get section => hubSectionOf(page);
@@ -426,11 +443,14 @@ class _HubShellState extends State<HubShell> {
   /// 「失敗」の印から「確認」を開く。「あとで」に回した失敗も、先頭に出し直す。
   void showFailures() => openAt('review', const HubPlace(failures: true));
 
-  /// [target]の画面の、[place]を開く。
-  void openAt(String target, [HubPlace? place]) => _move(() {
+  /// [name]の画面の、[place]を開く。
+  void openAt(String name, [HubPlace? place]) => _move(() {
+    final (target, inside) = hubPlaceOf(name);
+    place ??= inside;
     final here = (page: page, place: hub.currentState?.place);
     if (hubMainPages.contains(target)) {
-      if (target != page) {
+      // 同じ画面の中の別のところを直接開いたとき（「記録」で読んでいるメモのタグを押したときなど）も、いまのところへ戻れるようにする。
+      if (target != page || (place?.direct ?? false)) {
         // ほかの画面の中のここを直接開いてきたときは、そこからさらに戻る先も残す。
         before = _Before(
           here,
@@ -491,11 +511,12 @@ class _HubShellState extends State<HubShell> {
 
   void goTo(String target) {
     if (!idle || c.repository == null) return;
-    show(target);
-    if (target == 'search') {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) searchFocus.requestFocus();
-      });
+    // 「記録」で探している途中なら、書いた語と条件を残して、欄に止まる。
+    if (target == 'search' && page == 'recent') {
+      closeDetails();
+      hub.currentState?.startFinding();
+    } else {
+      show(target);
     }
   }
 
@@ -568,6 +589,7 @@ class _HubShellState extends State<HubShell> {
                         explicitChildNodes: true,
                         child: Navigator(
                           key: contentNavigator,
+                          observers: [_onTop],
                           pages: [
                             MaterialPage<void>(
                               key: const ValueKey('hub-main'),
@@ -590,14 +612,14 @@ class _HubShellState extends State<HubShell> {
 
   /// 本文の領域のいちばん下の画面。主な画面は、題名と操作を自分の見出しに出すので、上の帯を付けない。
   Widget _main({required bool wide, required bool has}) {
-    final main = has && hubMainPages.contains(page), notices = _notices();
+    final own = has && hubOwnHead(page), notices = _notices();
     return Scaffold(
-      appBar: main ? null : _bar(wide: wide, has: has),
+      appBar: own ? null : _bar(wide: wide, has: has),
       body: SafeArea(
-        // 主な画面の右の欄は、地を画面の上と右の端まで伸ばし、中身だけを内側へ寄せる（[HubColumns.columns]）。
+        // 自分で見出しを書く画面の右の欄は、地を画面の上と右の端まで伸ばし、中身だけを内側へ寄せる（[HubColumns.columns]）。
         // 知らせを上に出している間は、上の余白は知らせの前に空ける。
-        top: !(main && wide) || notices.isNotEmpty,
-        right: !(main && wide),
+        top: !(own && wide) || notices.isNotEmpty,
+        right: !(own && wide),
         bottom: false,
         child: _body(notices, wide: wide, has: has),
       ),
@@ -744,7 +766,9 @@ class _HubShellState extends State<HubShell> {
                         shell: (
                           sync: openSync,
                           look: openLook,
-                          write: canCompose ? () => unawaited(write()) : null,
+                          write: canCompose
+                              ? ([project]) => unawaited(write(project))
+                              : null,
                           open: openAt,
                           back: goBack,
                         ),

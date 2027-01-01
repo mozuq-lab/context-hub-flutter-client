@@ -8,16 +8,17 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/draft_store.dart';
 import 'package:context_hub_client/ui/app.dart';
-import 'package:context_hub_client/ui/reference_shelf.dart';
 import 'package:context_hub_client/ui/views.dart' show RecordView;
 import 'capture_test.dart' show TempAccess, location;
+import 'confirm_page_test.dart' show text;
 import 'draft_test.dart' show openForm, openSample;
 import 'unassigned_records_test.dart' show writeFixture;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 
-/// 対応表から資料棚の編集を外す（対応前の本体）。
+/// 対応表から、資料を直す操作を外す（対応前の本体）。
 Map<String, String> withoutReferences(Map<String, String> files) {
   final features = jsonDecode(files[intakeFeaturesPath]!) as Map;
   features['operations'] = [
@@ -109,7 +110,7 @@ void main() {
       expect(synced.referenceRequestIdFor(inputId), isNull);
       expect(
         synced.intake.firstWhere((i) => i.id == add.requestId).detail,
-        '資料棚に反映しました。',
+        '資料に反映しました。',
       );
       expect(entry.markId, startsWith('REFM-'));
       // より新しい判断が一覧に効いていれば、そう示す。
@@ -155,10 +156,10 @@ void main() {
       expect(removed.removedReferencesFor(projectId), hasLength(1));
       expect(
         removed.intake.firstWhere((i) => i.id == remove.requestId).title,
-        startsWith('資料棚から外す依頼'),
+        startsWith('資料から外す依頼'),
       );
 
-      // 保存と同時に資料にする。AIの分類に関係なく資料棚に載り、URLも並ぶ。
+      // 保存と同時に資料にする。AIの分類に関係なく一覧に載り、URLも並ぶ。
       final saved = await service.save(
         const CaptureDraft(
           operationId: 'd1111111-2222-4333-8444-555555555555',
@@ -295,44 +296,40 @@ void main() {
       return c;
     }
 
-    testWidgets('資料棚の画面で名前を変える・外す依頼を出し、反映待ちの間は重ねない', (tester) async {
+    testWidgets('資料の画面で名前を変える依頼を出し、反映待ちの間は重ねない', (tester) async {
       final access = MemoryUIAccess();
       final c = await open(tester, access, shelfFiles);
-      final project = c.repository!.projects[projectId]!;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: ReferenceShelfPage(
-            controller: c,
-            projectId: projectId,
-            title: project.title,
-            onRecord: (context, record) => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => RecordView(controller: c, record: record),
-              ),
-            ),
-          ),
+      await openDirect(tester, 'shelf:$projectId');
+      expect(find.byKey(const Key('shelf-own')), findsOneWidget);
+      await tapShown(tester, find.byKey(Key('reference-$inputId')));
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('reference-box')),
+          matching: find.text('集約の設計資料'),
+        ),
+        findsOneWidget,
+      );
+
+      // 同じ名前は送れない。
+      await tapShown(tester, find.byKey(const Key('reference-rename')));
+      final save = find.byKey(const Key('reference-title-save')),
+          field = find.byKey(const Key('reference-title-field'));
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      await expectLater(
+        c.requestReferenceMark(
+          inputId,
+          'add',
+          title: '集約の設計資料',
+          seen: (title: '集約の設計資料'),
+        ),
+        throwsA(
+          isA<StateError>().having((e) => e.message, '訳', '資料の名前は変わっていません。'),
         ),
       );
-      await tester.pumpAndSettle();
-      expect(find.text('集約の設計資料'), findsOneWidget);
-      expect(find.textContaining('自分で足した'), findsOneWidget);
 
-      // 同じ名前は送らない。
-      await tester.tap(find.byKey(Key('reference-rename-$inputId')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('reference-title-save')));
-      await tester.pumpAndSettle();
-      expect(access.requests, isEmpty);
-      expect(find.textContaining('資料の名前は変わっていません'), findsOneWidget);
-
-      await tester.tap(find.byKey(Key('reference-rename-$inputId')));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('reference-title-field')),
-        '  新しい資料名  ',
-      );
-      await tester.tap(find.byKey(const Key('reference-title-save')));
+      await tester.enterText(field, '  新しい資料名  ');
+      await tester.pump();
+      await tester.tap(save);
       await tester.pumpAndSettle();
       final meta = parseMarkdown(access.requests.values.single).meta;
       expect(
@@ -341,8 +338,9 @@ void main() {
       );
       // 依頼がVaultに届いた（同期した）後は、反映待ちの間は名前を変える・外すを出さない。
       await synced(tester, c, access, shelfFiles);
-      expect(find.byKey(Key('reference-pending-$inputId')), findsOneWidget);
-      expect(find.byKey(Key('reference-remove-$inputId')), findsNothing);
+      expect(find.byKey(const Key('reference-requested')), findsOneWidget);
+      expect(find.byKey(const Key('reference-rename')), findsNothing);
+      expect(find.byKey(const Key('reference-remove')), findsNothing);
       await expectLater(
         c.requestReferenceMark(inputId, 'remove'),
         throwsA(isA<StateError>()),
@@ -360,7 +358,7 @@ void main() {
       expect(access.requests, isEmpty);
     });
 
-    testWidgets('記録の画面から資料に加え、資料棚にあれば外せる', (tester) async {
+    testWidgets('記録の画面から資料に加え、資料なら外せる', (tester) async {
       final access = MemoryUIAccess();
       final c = await open(tester, access, shelfFiles);
       final other = c.repository!.projects[projectId]!.nowItems
@@ -380,10 +378,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('資料棚にはありません。'), findsOneWidget);
-      await tester.ensureVisible(find.byKey(const Key('reference-add')));
-      await tester.tap(find.byKey(const Key('reference-add')));
-      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('reference-status')), findsNothing);
+      await pressRecordMore(tester, 'reference-add');
       expect(find.text('資料に加える'), findsWidgets);
       await tester.tap(find.byKey(const Key('reference-title-save')));
       await tester.pumpAndSettle();
@@ -404,28 +400,35 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('資料棚にあります: 集約の設計資料'), findsOneWidget);
-      await tester.ensureVisible(find.byKey(const Key('reference-remove')));
-      await tester.tap(find.byKey(const Key('reference-remove')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('confirm-reference-remove')));
-      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('record-values')),
+          matching: find.text('集約の設計資料'),
+        ),
+        findsOneWidget,
+      );
+      await pressRecordMore(tester, 'reference-remove');
       final removes = access.requests.values
           .map((r) => parseMarkdown(r).meta)
           .where((m) => m['action'] == 'remove');
       expect(removes.single['input_id'], inputId);
     });
 
-    testWidgets('プロジェクトの資料ボタンから資料棚の画面を開く', (tester) async {
+    testWidgets('プロジェクトの画面から、資料の画面を開いて戻れる', (tester) async {
       final access = MemoryUIAccess();
       await open(tester, access, shelfFiles);
       await tester.tap(find.text('AI Context Hub').first);
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const Key('project-shelf')));
-      await tester.tap(find.byKey(const Key('project-shelf')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('reference-shelf')), findsOneWidget);
-      expect(find.text('集約の設計資料'), findsOneWidget);
+      // 右の欄の「資料」の「すべて見る」からも、「このプロジェクトについて」からも開ける。
+      await tapShown(tester, find.byKey(const Key('project-references-all')));
+      expect(topTitle(tester), '資料');
+      expect(text(tester, 'shelf-title'), 'AI Context Hubの資料');
+      await tapShown(tester, find.byKey(const Key('page-back')));
+      expect(topTitle(tester), 'プロジェクト');
+      await openProjectMore(tester);
+      await tapShown(tester, find.byKey(const Key('project-shelf')));
+      expect(topTitle(tester), '資料');
+      expect(find.byKey(Key('reference-$inputId')), findsOneWidget);
     });
   });
 
@@ -433,10 +436,9 @@ void main() {
     final access = MemoryUIAccess();
     await openSample(tester, access);
     await openForm(tester);
+    await openWriteMore(tester);
     expect(find.byKey(const Key('capture-reference-title')), findsNothing);
-    await tester.ensureVisible(find.byKey(const Key('capture-reference')));
-    await tester.tap(find.byKey(const Key('capture-reference')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('capture-reference')));
     await tester.enterText(find.byKey(const Key('memo-text')), '集約の参考資料の要点');
     await tester.enterText(
       find.byKey(const Key('capture-reference-title')),
@@ -470,6 +472,7 @@ void main() {
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
     await openForm(tester);
+    await openWriteMore(tester);
     expect(find.byKey(const Key('capture-reference')), findsNothing);
   });
 }

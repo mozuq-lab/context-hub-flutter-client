@@ -47,7 +47,7 @@ extension HubControllerDayWeek on HubController {
       if (period.compareTo(hubToday().substring(0, period.length)) > 0) {
         throw StateError('まだ始まっていない月・年には、ひとことを残せません。');
       }
-      if (parsed.periodNoteRequestIdFor(period) != null) {
+      if (parsed.pendingPeriodNotes.containsKey(period)) {
         throw StateError('この期間のひとことは依頼済みです。「反映待ち」で確かめてください。');
       }
       if (parsed.lastPeriodNoteIds[period] != seen) {
@@ -100,7 +100,7 @@ extension HubControllerDayWeek on HubController {
   }
 
   // ---- 週次レビューの途中の進み具合（端末ごと・Vaultごと。Vaultには書かない） ----
-  // settings.jsonの`weeklyReview`に、Vaultのidentityごとの今いる段と始めた日、始めた時点の最後の見直しの記録IDを保存する。
+  // settings.jsonの`weeklyReview`に、Vaultのidentityごとの見終えた段と始めた日、始めた時点の最後の見直しの記録IDを保存する。
   static const _maxWeeklyVaults = 6;
 
   /// 続きから再開できる進み具合。始めた後に別の端末やCLIで見直しを報告していれば（最後の見直しが変わっていれば）null。
@@ -115,20 +115,21 @@ extension HubControllerDayWeek on HubController {
     return stored.base == (review.lastReviewId ?? '') ? stored : null;
   }
 
-  /// 週次レビューの今いる段を端末に残す（[step]がnullなら進み具合を消す）。保存できなくても画面の操作は続けられる。
-  Future<void> setWeeklyStep(String? step) async {
+  /// 「見直す」の段[step]（[weekStepNames]のどれか）を見終えたことを、端末に残す。保存できなくても画面の操作は続けられる。
+  Future<void> markWeekSeen(String step) async {
     final target = location;
-    if (target == null || repository == null) return;
+    if (target == null || repository == null || !weekStepNames.contains(step)) {
+      return;
+    }
     await _loadSeen();
+    if (repository == null || location?.identity != target.identity) return;
     final current = weeklyProgress;
     _weekly.remove(target.identity);
-    if (step != null) {
-      _weekly[target.identity] = WeeklyProgress(
-        step: step,
-        started: current?.started ?? hubToday(),
-        base: repository!.weeklyReview?.lastReviewId ?? '',
-      ).toJson();
-    }
+    _weekly[target.identity] = WeeklyProgress(
+      seen: {...?current?.seen, step},
+      started: current?.started ?? hubToday(),
+      base: repository!.weeklyReview?.lastReviewId ?? '',
+    ).toJson();
     while (_weekly.length > _maxWeeklyVaults) {
       _weekly.remove(_weekly.keys.first);
     }

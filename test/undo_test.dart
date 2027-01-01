@@ -8,6 +8,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/look/row.dart';
 import 'package:context_hub_client/ui/notice.dart';
 import 'package:context_hub_client/ui/undo.dart';
 import 'package:flutter/material.dart';
@@ -252,8 +253,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     await openIntake(tester);
-    expect(find.textContaining('完了報告: 会場の見積もりを頼む'), findsOneWidget);
-    expect(find.textContaining('決まった報告: 冊子の色を決める'), findsOneWidget);
+    for (final (text, kind) in [('会場の見積もりを頼む', '完了'), ('冊子の色を決める', '決まった')]) {
+      final row = find.byWidgetPredicate((w) => w is HubRow && w.text == text);
+      expect(tester.widget<HubRow>(row).note, kind);
+    }
     expect(find.textContaining(actionLabel), findsNothing);
     expect(find.textContaining(questionLabel), findsNothing);
   });
@@ -531,22 +534,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(SnackBar), findsNothing);
     expect(noticeHeld.value, isFalse);
-  });
-
-  testWidgets('続けて選ぶ操作の一覧からも、直前の依頼を取り消せる', (tester) async {
-    await start(tester);
-    await c.keepItemOpsOpen(true);
-    // 「次の一手」では右の欄を開いたまま続けて選べるので、操作の一覧はプロジェクトの画面で確かめる。
-    await tap(tester, find.byKey(const Key('project-$projectId')).last);
-    await openMore(tester, _next);
-    await tap(tester, find.byKey(Key('effort-$_next')));
-    await tap(tester, find.byKey(const Key('effort-choice-quick')));
-    await tap(tester, find.byKey(const Key('effort-submit')));
-    expect(access.lastMeta['operation'], 'item-effort');
-    await tap(tester, find.byKey(const Key('item-actions-result-action')));
-    expect(access.requests, isEmpty);
-    expect(find.byKey(const Key('item-actions-result-action')), findsNothing);
-    expect(find.text('依頼を取り消しました。'), findsWidgets);
   });
 
   testWidgets('次の操作を始めたら、前の操作の「取り消す」は下げる', (tester) async {

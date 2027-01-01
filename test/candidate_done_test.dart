@@ -5,8 +5,10 @@ import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/intake_features.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/next_list.dart';
+import 'package:context_hub_client/core/record_list.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
+import 'package:context_hub_client/ui/hub/record_rows.dart' show recordKindName;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -43,6 +45,13 @@ Map<String, String> _doneFeature(Map<String, String> files, {bool on = true}) {
 }
 
 Finder _at(String key) => find.byKey(Key(key));
+
+/// いま画面に出ている文（折り返しのための幅のない文字は除く）。
+String _shown(WidgetTester tester) => [
+  for (final w in tester.widgetList<RichText>(find.byType(RichText)))
+    w.text.toPlainText(),
+].join('\n').replaceAll('\u2060', '');
+
 Finder _done(int index) => _at('candidate-done-${seedTag(_seeds, index)}');
 
 /// 「提案」の行だけの見本に、文[text]の候補を置いたときの依頼の本文。
@@ -256,26 +265,35 @@ void main() {
     expect(access.sent.single.meta['done'], true);
   });
 
-  testWidgets('プロジェクトの画面でも「提案」の行を完了にでき、反映待ちの見出しから何をしたか分かる', (tester) async {
+  testWidgets('プロジェクトの画面でも、行を押すと「提案」の行を完了にでき、反映待ちと「記録」から何をしたか分かる', (
+    tester,
+  ) async {
     final (c, access) = await startNext(
       tester,
       _seeds,
       size: const Size(1280, 4000),
       change: _doneFeature,
     );
-    await tapShown(tester, _at('project-context-hub'));
-    await settleRows(tester);
-    final finish = find.byWidgetPredicate(
-      (w) => '${w.key}'.contains('finish-candidate-'),
-    );
-    await press(tester, finish);
+    await openDirect(tester, 'project:context-hub');
+    await openRow(tester, find.text(_seeds[3].text));
+    await press(tester, _at('pane-settle'));
     await settleRows(tester);
     expect(access.sent.single.meta['done'], true);
-    expect(finish, findsNothing);
+    expect(find.text(_seeds[3].text), findsNothing);
+    final repo = c.repository!;
     expect(
-      c.repository!.intake.single.title,
+      repo.intake.single.title,
       '候補に「もう済んでいる」: ${_seeds[3].text}（AI Context Hub）',
     );
+    // 自分で足したやることとは示さない。
+    final sent = RecordBook.of(repo).entries
+        .singleWhere((e) => e.memo?.root.pending ?? false);
+    expect(recordKindName(sent), 'もう済んでいる');
+    await openPage(tester, 'recent');
+    await press(tester, _at('search-more'));
+    await press(tester, _at('search-kind-action'));
+    await openRecordRow(tester, _seeds[3].text);
+    expect(_shown(tester), contains('「もう済んでいる」を選んだ候補'));
     expect(tester.takeException(), isNull);
   });
 
@@ -338,13 +356,32 @@ void main() {
     access.requests.clear();
     await c.reload();
     await settleRows(tester);
-    final repo = c.repository!,
-        done = repo.doneItems.singleWhere((d) => d.id == res);
-    expect(done.how, '次の一手を完了');
+    final repo = c.repository!;
+    expect(repo.doneItems.singleWhere((d) => d.id == res).question, isFalse);
     expect(
       repo.itemTimeline('context-hub', item()).map((e) => e.label),
       contains('完了にした'),
     );
+    final entry = RecordBook.of(repo).entries
+        .singleWhere((e) => e.done?.id == res);
+    expect(recordKindName(entry), '片付けたこと');
+    final finished = RegExp(r'片付けた$', multiLine: true);
+    await openPage(tester, 'recent');
+    await openRecordRow(tester, _seeds[2].text);
+    expect(_shown(tester), contains(finished));
+    expect(_shown(tester), isNot(contains('決まった')));
+    await openItemPane(tester, 'context-hub', item());
+    expect(_shown(tester), contains(finished));
+    expect(_shown(tester), isNot(contains('決まった')));
+    // もとのメモから見ても、決めることとは示さない。
+    await openPage(tester, 'recent');
+    await openRecordRow(tester, 'もとのメモ2');
+    expect(_shown(tester), contains('やることの候補・片付けた'));
+    expect(_shown(tester), isNot(contains('決まった')));
+    await openDirect(tester, 'project:context-hub');
+    await tapShown(tester, _at('resolved-items'));
+    expect(_shown(tester), contains(RegExp(r'^完了$', multiLine: true)));
+    expect(_shown(tester), isNot(contains('決まった')));
   });
 
   testWidgets('狭い画面でも押せる', (tester) async {

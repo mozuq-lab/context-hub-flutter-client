@@ -120,7 +120,7 @@ String _line(String value, int max) {
 /// エラーの種類（Dartの型の名前）。
 String errorType(Object error) => _line('${error.runtimeType}', 80);
 
-/// 画面の種類。`project:ID`・`person:ID`は、IDを落として種類だけにする。
+/// 画面の種類。`project:ID`・`person:ID`・`shelf:ID`は、IDを落として種類だけにする。
 String errorScreen(String page) {
   final kind = page.split(':').first;
   return RegExp(r'^[a-z]{1,20}$').hasMatch(kind) ? kind : 'unknown';

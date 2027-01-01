@@ -186,12 +186,6 @@ DuePlacement duePlacement(ScheduleBucket bucket, String? firmness) {
   };
 }
 
-/// 本体のdueNotesと同じ、期日の後ろに付ける繰り返しと重みの表示（「（毎週・必ず）」。どちらもなければ空）。
-String dueNotes(RepeatRule? repeat, String? firmness) {
-  final notes = [?repeat?.label, ?dueFirmnessLabels[firmness]].join('・');
-  return notes.isEmpty ? '' : '（$notes）';
-}
-
 /// 定例の今の回を片付ける操作。done: 今回を完了 / skip: 今回を見送る。
 const occurrenceActions = ['done', 'skip'];
 const occurrenceActionLabels = {'done': '今回を完了', 'skip': '今回を見送る'};

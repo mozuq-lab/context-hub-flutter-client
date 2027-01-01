@@ -6,10 +6,10 @@ import '../dialogs/question_answer_dialog.dart';
 import '../look/buttons.dart';
 import '../look/look.dart';
 import '../look/phrase_text.dart';
-import '../parts.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_action_list.dart';
+import 'next_row.dart' show nextOn, nextWritten;
 
 /// 「AIに任せる」の印を付けた項目に、任されたAIが残した質問（本体のitem-questions）。
 /// 答えるまでAIが進めないので、「確認」のカードに1件ずつ出す（confirm_card.dart）。ここには、項目の行の下と右の欄に出す分を置く。
@@ -22,7 +22,7 @@ extension HubQuestions on HubViewState {
       item.delegated &&
       item.question != null;
 
-  /// 「…」の操作に並べる、質問に答える操作。依頼が反映待ちの間は出さない。
+  /// 「ほか」に並べる、質問に答える操作。依頼が反映待ちの間は出さない。
   List<ItemAction> questionMenu(
     String scope,
     NowItemRef item,
@@ -39,60 +39,49 @@ extension HubQuestions on HubViewState {
       ),
   ];
 
-  /// 項目の詳細に出す、質問と答え。質問がなければnull。
-  String? questionDetail(NowItemRef item) {
-    final q = item.question;
-    if (q == null) return null;
-    return [
-      '${q.text}（${questionAskedLabel(item)}）',
-      if (q.open && q.choices.isNotEmpty) '候補: ${q.choices.join(' / ')}',
-      switch (q.state) {
-        'open' => questionState(item) ?? '答えないまま、任せるのをやめた',
-        'dismissed' => '${q.answeredOn}に、答えなくてよいことにした',
-        _ => '答え（${q.answeredOn}）: ${q.answer}',
-      },
-    ].join('\n');
+  /// 質問のその後（答え・答えなくてよいことにした日など）。
+  String questionAfter(NowItemRef item) {
+    final q = item.question!;
+    return switch (q.state) {
+      'open' when repo.answerRequestIdFor(item.key) != null => '答えを送りました（反映待ち）',
+      'open' when questionWaiting(item) => 'あなたの答え待ち',
+      'open' => '答えないまま、任せるのをやめた',
+      'dismissed' => '${nextOn(q.answeredOn!, hubToday())}、答えなくてよいことにした',
+      _ => '${nextWritten(q.answeredOn!, hubToday())}の答え: ${q.answer}',
+    };
   }
 
-  /// 答えを待っている質問の今の状態。待っていなければnull。
-  String? questionState(NowItemRef item) => !questionWaiting(item)
-      ? null
-      : repo.answerRequestIdFor(item.key) != null
-      ? '答えを依頼済み（反映待ち）'
-      : 'あなたの答え待ち';
+  /// 右の欄で「答える」を出せる、答えを待っている質問があるか。
+  bool questionWaits(NowItemRef item, {bool merged = false}) =>
+      questionAvailable(item, merged: merged) &&
+      questionWaiting(item) &&
+      repo.answerRequestIdFor(item.key) == null &&
+      repo.questionAnswerable(item);
 
-  /// 行の下に添える、答えを待っている質問と「答える」。依頼が反映待ちならそのことを示す。
-  Widget questionLine(String scope, NowItemRef item, {bool merged = false}) {
-    final tag = item.key.substring(0, 12);
-    if (repo.answerRequestIdFor(item.key) != null) {
-      return Padding(
-        key: Key('question-pending-$tag'),
-        padding: const EdgeInsets.only(top: 2),
-        child: Text('AIからの質問への答えを依頼済み（反映待ち）', style: noteStyle(context)),
-      );
-    }
-    if (!questionAvailable(item, merged: merged) ||
-        !questionWaiting(item) ||
-        !repo.questionAnswerable(item)) {
-      return const SizedBox.shrink();
-    }
-    final text = item.question!.text;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          PhraseText('AIからの質問: $text', style: HubLook.of(context).bodyStyle),
-          HubLink(
-            '答える',
-            key: Key('question-label-$tag'),
-            semanticLabel: '答える: $text',
-            onPressed: busy
-                ? null
-                : () => answerItemQuestion(context, c, scope, item),
-          ),
-        ],
-      ),
+  /// 右の欄に出す、答えを待っている質問と「答える」。答えられる質問がなければnull。
+  Widget? questionLine(String scope, NowItemRef item, {bool merged = false}) {
+    if (!questionWaits(item, merged: merged)) return null;
+    final look = HubLook.of(context), q = item.question!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        PhraseText('AIからの質問: ${q.text}', style: look.bodyStyle),
+        PhraseText(
+          [
+            questionAskedLabel(item),
+            if (q.choices.isNotEmpty) '候補: ${q.choices.join(' / ')}',
+          ].join('・'),
+          style: look.noteStyle,
+        ),
+        HubLink(
+          '答える',
+          key: Key('question-label-${item.key.substring(0, 12)}'),
+          semanticLabel: '答える: ${q.text}',
+          onPressed: busy
+              ? null
+              : () => answerItemQuestion(context, c, scope, item),
+        ),
+      ],
     );
   }
 }

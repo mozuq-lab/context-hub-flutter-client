@@ -8,10 +8,14 @@ import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/storage/guided_store.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/look/buttons.dart' show HubSection;
+import 'package:context_hub_client/ui/look/select.dart' show HubCheck, HubSelect;
+import 'package:context_hub_client/ui/write_parts.dart' show WriteNote;
 import 'fixtures.dart';
 import 'guided_test.dart'
     show FakeModel, MemorySecrets, question, recordSummary;
 import 'nav_helpers.dart';
+import 'next_access.dart' show noticeText;
 import 'widget_test.dart' show MemoryUIAccess;
 
 /// 読み戻しを失敗させ、保存結果が不明な保存を作る（Inputには書く）。
@@ -59,10 +63,15 @@ void main() {
   Future<void> tapKey(WidgetTester tester, String key) async {
     // 画面の外（スクロールの先）にある操作も、見える位置まで送ってから押す。
     await tester.ensureVisible(find.byKey(Key(key), skipOffstage: false));
-    await tester.pumpAndSettle();
+    await settleRows(tester);
     await tester.tap(find.byKey(Key(key)));
     await tester.pumpAndSettle();
   }
+
+  String typed(WidgetTester tester) => tester
+      .widget<TextField>(find.byKey(const Key('memo-text')))
+      .controller!
+      .text;
 
   /// AIの設定のモデルの一覧を開いて選ぶ。
   Future<void> pickModel(WidgetTester tester, String id) async {
@@ -71,17 +80,21 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('狭い画面でもAIの設定のモデルとEffortがはみ出さずに選べる', (tester) async {
+  /// AIの設定の欄で、いま選んでいるもの。
+  String chosen(WidgetTester tester, String key) =>
+      tester.widget<HubSelect<String>>(find.byKey(Key(key))).value;
+
+  testWidgets('狭い画面でもAIの設定のモデルと考える深さがはみ出さずに選べる', (tester) async {
     await openApp(tester, size: const Size(360, 740));
     await openGuided(tester);
     await tapKey(tester, 'guided-settings');
     expect(tester.takeException(), isNull);
     await pickModel(tester, 'claude-sonnet-5-5');
-    expect(find.text('モデルをSonnet 5.5にしました。'), findsOneWidget);
+    expect(chosen(tester, 'guided-model'), 'claude-sonnet-5-5');
     await tapKey(tester, 'guided-question-effort');
     await tester.tap(find.byKey(const Key('guided-question-effort-max')).last);
     await tester.pumpAndSettle();
-    expect(find.text('問いのEffortをmaxにしました。'), findsOneWidget);
+    expect(chosen(tester, 'guided-question-effort'), 'max');
     expect(tester.takeException(), isNull);
   });
 
@@ -106,11 +119,14 @@ void main() {
     );
     await tapKey(tester, 'guided-key-save');
     expect(secrets.value, 'sk-ant-test-key-0000000000');
-    expect(find.text('APIキー: 登録済み'), findsOneWidget);
+    expect(
+      tester.widget<HubSection>(find.byKey(const Key('guided-key-state'))).note,
+      '登録済み',
+    );
     // モデルはAIの設定で選び、端末に残す。入力中のキーは消さない。
     await tester.enterText(find.byKey(const Key('guided-key')), '入力中');
     await pickModel(tester, 'claude-sonnet-5-5');
-    expect(find.text('モデルをSonnet 5.5にしました。'), findsOneWidget);
+    expect(chosen(tester, 'guided-model'), 'claude-sonnet-5-5');
     expect(find.text('入力中'), findsOneWidget);
     expect(
       (jsonDecode(access.states[GuidedStore.fileName]!) as Map)['model'],
@@ -125,7 +141,7 @@ void main() {
     await tapKey(tester, 'guided-summary-effort');
     await tester.tap(find.byKey(const Key('guided-summary-effort-high')).last);
     await tester.pumpAndSettle();
-    expect(find.text('まとめのEffortをhighにしました。'), findsOneWidget);
+    expect(chosen(tester, 'guided-summary-effort'), 'high');
     expect(
       (jsonDecode(access.states[GuidedStore.fileName]!)
           as Map)['summary_effort'],
@@ -134,23 +150,21 @@ void main() {
     await tapKey(tester, 'guided-settings-close');
     expect(find.byKey(const Key('guided-no-key')), findsNothing);
     expect(
-      find.textContaining('モデル: Opus 5.5・Effort: 問いlow／まとめhigh（AIの設定で変えられます）'),
+      find.textContaining('モデル: Opus 5.5・考える深さ: 問いlow／まとめhigh（AIの設定で変えられます）'),
       findsOneWidget,
     );
 
     // 資料は本人がオンにしたときだけ送る。送る全文は始める前に開いて見せ、そのまま送る。
     expect(
       tester
-          .widget<SwitchListTile>(
-            find.byKey(const Key('guided-include-context')),
-          )
+          .widget<HubCheck>(find.byKey(const Key('guided-include-context')))
           .value,
       isFalse,
     );
     expect(find.byKey(const Key('guided-context-preview')), findsNothing);
     await tapKey(tester, 'guided-include-context');
     expect(find.textContaining('# 進行中のプロジェクト'), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('guided-seed')), '今日の作業');
+    await tester.enterText(find.byKey(const Key('memo-text')), '今日の作業');
     model.replies.addAll([
       question('何をしましたか？', ['読取を直した', '画面を作った'], understanding: '今日の作業の記録'),
       question('当てはまるものは？', ['テスト', '文書', 'レビュー'], multi: true),
@@ -168,6 +182,9 @@ void main() {
     await tapKey(tester, 'guided-option-2');
     await tapKey(tester, 'guided-next');
     expect(find.text('次に何をしますか？'), findsOneWidget);
+    // 答えた分は、下に畳んである。
+    expect(find.byKey(const Key('guided-step-1')), findsNothing);
+    await tapKey(tester, 'guided-steps-fold');
     expect(find.byKey(const Key('guided-step-1')), findsOneWidget);
     await tapKey(tester, 'guided-other');
     await tester.enterText(
@@ -192,10 +209,13 @@ void main() {
       '## まとめ\n読取を直し、テストとレビューをした。',
     );
     await tester.pump(const Duration(milliseconds: 700));
-    await tapKey(tester, 'guided-log');
+    await tapKey(tester, 'guided-log-fold');
     expect(find.textContaining('2. 当てはまるものは？ → テスト、レビュー（選択）'), findsOneWidget);
     await tapKey(tester, 'guided-save');
-    expect(find.byKey(const Key('guided-saved')), findsOneWidget);
+    // 保存できたら閉じて、下の画面で知らせる。
+    expect(find.byKey(const Key('guided-summary')), findsNothing);
+    expect(noticeText(tester), startsWith('保存しました。'));
+    expect(c.composing, isFalse);
     final raw = access.requests.values.single;
     final packet = parseMarkdown(raw);
     expect(packet.meta['kind'], 'memo');
@@ -205,8 +225,62 @@ void main() {
     expect(packet.body, contains('1. 何をしましたか？ → 読取を直した（選択）'));
     final stored = jsonDecode(access.states[GuidedStore.fileName]!) as Map;
     expect(stored.containsKey('session'), isFalse);
-    await tapKey(tester, 'guided-close');
-    expect(find.byKey(const Key('new-memo')), findsOneWidget);
+    // きっかけにした文は、書きかけに残らない。
+    await openWrite(tester);
+    expect(find.byKey(const Key('draft-restored')), findsNothing);
+    expect(typed(tester), isEmpty);
+  });
+
+  testWidgets('確かめている間に資料が読み直されて変わったら、見せていない資料は送らない', (tester) async {
+    await openApp(tester);
+    secrets.value = 'sk-ant-test-key-0000000000';
+    await openWrite(tester, 2);
+    await tester.enterText(find.byKey(const Key('memo-text')), '前の問答');
+    model.replies.addAll([
+      question('何をしましたか？', ['読取を直した', '画面を作った']),
+      question('次に何をしますか？', ['計測', '後回し']),
+    ]);
+    await tapKey(tester, 'guided-start');
+    await closeWrite(tester);
+    await openWrite(tester, 2);
+    await tester.enterText(find.byKey(const Key('memo-text')), '今日の作業');
+    await tapKey(tester, 'guided-include-context');
+    expect(find.textContaining('# 進行中のプロジェクト'), findsOneWidget);
+    Future<void> restart() async {
+      await tapKey(tester, 'guided-start');
+      expect(find.text('新しく始めますか？'), findsOneWidget);
+    }
+
+    await restart();
+    const path = '00_inbox/2026-09-14_IN-01M2DSFVSNCJSF7XKRPW29TM7M.md';
+    final files = fixtureFiles();
+    access.current = fixture({
+      ...files,
+      path: files[path]!.replaceFirst('分けるにはどうする？', '別の場所に置く？'),
+    });
+    await c.reload();
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'guided-confirm-action');
+    expect(model.prompts, hasLength(1));
+    expect(
+      tester.widget<WriteNote>(find.byKey(const Key('guided-error'))).text,
+      'Vaultの資料が更新されました。表示した資料を確かめてから、もう一度「始める」を押してください。',
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('guided-context-preview')),
+        matching: find.textContaining('別の場所に置く？'),
+        matchRoot: true,
+      ),
+      findsOneWidget,
+    );
+    // 読み直しても中身が同じなら、そのまま始める。
+    await restart();
+    await c.reload();
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'guided-confirm-action');
+    expect(find.text('次に何をしますか？'), findsOneWidget);
+    expect(model.prompts.last.context, contains('別の場所に置く？'));
   });
 
   testWidgets('プロジェクト画面から始め、答え直しと再開ができる', (tester) async {
@@ -214,17 +288,18 @@ void main() {
     secrets.value = 'sk-ant-test-key-0000000000';
     await tester.tap(find.byKey(const Key('project-context-hub')).first);
     await tester.pumpAndSettle();
+    await openProjectMore(tester);
     await tapKey(tester, 'project-guided');
-    final dropdown = find.byKey(const Key('guided-project'));
     expect(
-      find.descendant(of: dropdown, matching: find.text('AI Context Hub')),
-      findsWidgets,
+      tester
+          .widget<HubSelect<String>>(find.byKey(const Key('guided-project')))
+          .value,
+      'context-hub',
     );
     // 資料を送る設定は既定でオフ。
     expect(find.byKey(const Key('guided-context-preview')), findsNothing);
     expect(find.textContaining('プロジェクトの名前などVaultの内容は送りません'), findsOneWidget);
-    await tester.tap(find.text('壁打ち'));
-    await tester.pumpAndSettle();
+    await tapKey(tester, 'guided-purpose-sparring');
     model.replies.addAll([
       question('何に迷っていますか？', ['順番', '範囲']),
       question('どちらが先？', ['A', 'B']),
@@ -237,14 +312,15 @@ void main() {
     expect(model.prompts.single.turn, isNot(contains('AI Context Hub')));
     await tapKey(tester, 'guided-option-1');
     expect(find.text('どちらが先？'), findsOneWidget);
+    await tapKey(tester, 'guided-steps-fold');
     await tapKey(tester, 'guided-step-0');
     await tapKey(tester, 'guided-confirm-action');
     expect(find.text('何に迷っていますか？'), findsOneWidget);
-    expect(find.byKey(const Key('guided-step-0')), findsNothing);
+    expect(find.byKey(const Key('guided-steps')), findsNothing);
     // 閉じても、次に開くと続きから再開できる。
-    await tester.tap(find.byKey(const Key('guided-page-close')));
-    await tester.pumpAndSettle();
+    await closeWrite(tester);
     expect(c.composing, isFalse);
+    expect(noticeText(tester), startsWith('問答は、残してあります。'));
     await tapKey(tester, 'project-guided');
     expect(find.byKey(const Key('guided-resume')), findsOneWidget);
     await tapKey(tester, 'guided-resume-continue');
@@ -255,7 +331,7 @@ void main() {
   testWidgets('狭い画面では「書く」から開き、Claudeの失敗を案内してやり直せる', (tester) async {
     await openApp(tester, size: const Size(360, 800));
     secrets.value = 'sk-ant-test-key-0000000000';
-    // 下のタブの「書く」から、メモの画面を通って開く。
+    // 下のタブの「書く」を開いて、切り替える。
     await openGuided(tester);
     model.replies.add(
       const ModelException('Claudeが混み合っているか、一時的に使えません（529）。', retryable: true),

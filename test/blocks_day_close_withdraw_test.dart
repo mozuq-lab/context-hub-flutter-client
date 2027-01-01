@@ -612,14 +612,18 @@ void main() {
     // 先待ちは「待っているもの」に入り、何を待っているかは右の欄に出る。
     expect(find.byKey(const Key('next-waiting')), findsOneWidget);
     expect(find.text('順番待ち'), findsOneWidget);
-    expect(find.byKey(Key('after-note-$tag')), findsOneWidget);
-    expect(find.textContaining('（AI Context Hub・残っている）'), findsOneWidget);
+    final waits = find.byKey(Key('after-note-$tag'));
+    Finder said(String text) =>
+        find.descendant(of: waits, matching: find.textContaining(text));
+    expect(said('残り1件'), findsOneWidget);
+    expect(said('AI Context Hub・残っている'), findsOneWidget);
     access.current = fixture(withResolved(blocked, openKey));
     await c.reload();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('next-waiting')), findsNothing);
     expect(find.byKey(const Key('next-ready')), findsOneWidget);
-    expect(find.text('先に済ませることが片付きました。取りかかれます。'), findsOneWidget);
+    expect(said('残り1件'), findsNothing);
+    expect(said('取りかかれます。'), findsOneWidget);
     // 今日の3つを選ぶ画面では、動けるようになった項目を先頭に出す。
     await openPage(tester, 'home');
     await tapShown(tester, find.byKey(const Key('today-pick')));

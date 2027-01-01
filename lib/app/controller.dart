@@ -409,6 +409,9 @@ class HubController extends ChangeNotifier {
   // ---- この端末から保存したメモの進み具合（アプリを開いている間だけ。どこにも保存しない） ----
   final Map<String, CaptureStage> _tracked = {};
 
+  /// 反映待ちの間に書き直したメモの、前の依頼と、書き直した後の依頼（[currentRequest]）。アプリを開いている間だけ覚えておく。
+  final Map<String, String> _rewrittenAs = {};
+
   /// 段階を確かめた記録。記録が入れ替わったら確かめ直す。
   HubRepository? _progressFor;
   final List<CaptureNotice> _notices = [];
@@ -438,8 +441,8 @@ class HubController extends ChangeNotifier {
   /// 期日の通知の設定は有効だが、端末で通知が許可されていない（起動時に確かめた結果）。
   bool dueNotifyBlocked = false;
 
-  /// 記録の画面でタグを押して検索を開いた回数と、まだ検索の画面に渡していないタグ（比べる形）。外枠は回数が増えたら
-  /// 検索の画面を開き、検索の画面はタグを受け取ったら（nullに戻して）ほかの条件を外してそのタグで絞り込む。
+  /// 記録の画面でタグを押した回数と、押したタグ（比べる形）。外枠は回数が増えたら、タグを受け取り（nullに戻して）、
+  /// 「記録」をそのタグだけで絞って開く。
   int tagSearches = 0;
   String? tagSearch;
 
@@ -470,7 +473,7 @@ class HubController extends ChangeNotifier {
   /// [recents]を読み込んだVaultのidentity。読む前に書き換えて、残した履歴を消さないようにする。
   String? _recentsFor;
 
-  /// 項目の「…」でよく使う操作（端末内のみ。項目や置き場の情報は持たないので、Vaultを切り替えても変えない）。
+  /// 項目の「ほか」でよく使う操作（端末内のみ。項目や置き場の情報は持たないので、Vaultを切り替えても変えない）。
   late final ItemOpStore itemOpStore = ItemOpStore(access);
   ItemOpHabits itemOps = const ItemOpHabits();
   bool _itemOpsLoaded = false;
@@ -480,19 +483,6 @@ class HubController extends ChangeNotifier {
 
   /// メモのひな形（端末内のみ）。
   late final TemplateStore templates = TemplateStore(access);
-
-  /// 保存できずに残った、次の一手の追加の内容（書いたVaultごと。残した順）。端末のメモリにだけ持ち、追加の画面を開くたびに、
-  /// 新しいものから1つずつ戻す（書いた行を失わないため）。別のVaultでは戻さない。
-  final Map<String, List<ActionDraft>> _actionDrafts = {};
-
-  /// 保存を確かめられなかった、次の一手の追加の1件（書いたVaultごと。操作IDと内容）。その操作を本人が破棄したら、内容を
-  /// [_actionDrafts]へ戻す（保存できていなかった行を打ち直さずに済むように）。`rest`は、一緒に書いて、送らずに[_actionDrafts]へ残した行。
-  /// 保存を確かめられたら捨てる。端末のメモリにだけ持つ。
-  final Map<
-    String,
-    ({String operationId, ActionDraft draft, ActionDraft? rest})
-  >
-  _unconfirmedActions = {};
 
   /// 送れないまま画面がなくなった書きかけ（書いたVaultと、何を書いていたかごと。[keepWritten]）。端末のメモリにだけ持つ。
   final Map<(String?, String), Object> _written = {};
@@ -714,6 +704,7 @@ class HubController extends ChangeNotifier {
     _recentsFor = null;
     // 前のVaultで保存したメモの知らせは、別のVaultで出さない。
     _tracked.clear();
+    _rewrittenAs.clear();
     _notices.clear();
     _reversalOffer = null;
     _optionsOffer = null;
@@ -866,6 +857,13 @@ class HubController extends ChangeNotifier {
     }
   }
 
+  /// 前の読み込みに失敗したままなら、送る・コピーする前に、もう一度だけ読む（読めるようになっていれば、そのまま続けられる）。
+  Future<void> _readAgain() async {
+    final epoch = _epoch;
+    if (repository != null && !loading && !saving) await reload();
+    if (epoch != _epoch) throw StateError('Vaultが切り替わりました。');
+  }
+
   /// コピーする内容が変わったかを見分ける、Vaultの内容の指紋。アプリが自動で送る、好みをそろえる依頼のファイルは除く（コピーする内容に
   /// 関わらず、今日の3つを選んだ後のコピーなどを、変更があったとして断らないため）。
   static String _copyFingerprint(VaultSnapshot vault) => VaultSnapshot({
@@ -889,10 +887,11 @@ class HubController extends ChangeNotifier {
   /// コピーの直前に読み直し、表示中の内容と同じで、確認の間にも変わっていないVaultを返す。
   /// 変わっていれば表示を更新して止める（内容を確かめてからもう一度コピーしてもらう）。
   Future<HubRepository> _verifiedRepository() async {
+    if (error != null) await _readAgain();
     final target = location, old = repository;
     final epoch = _epoch;
     if (target == null || old == null || loading || error != null) {
-      throw StateError('先にVaultを読み直してください。');
+      throw StateError(error ?? '先にVaultを読み直してください。');
     }
     final fresh = await _readAll(target);
     if (epoch != _epoch || _disposed) {
@@ -1050,8 +1049,8 @@ class RewriteAlreadySaved extends StateError {
   final String requestId;
 }
 
-/// 訂正を書いている間に、同じメモへ新しい訂正が届いた。フォームを開き直して最新の本文から書き直す。
+/// 訂正を書いている間に、同じメモへ新しい訂正が届いた。書いている面は、直した文を残したまま、いまの文を編集の対象にする。
 class CorrectionTargetChanged extends StateError {
   CorrectionTargetChanged()
-    : super('このメモには、別の編集が届いています。フォームを閉じ、最新の本文を確認してから編集し直してください。');
+    : super('このメモには、別の編集が届いています。いまの文を確かめてから、編集し直してください。');
 }

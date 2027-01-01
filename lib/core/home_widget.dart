@@ -73,7 +73,7 @@ Map<String, Object?> homeWidgetContent(
   final projects = scoped ? [?chosen] : active;
   final today = hubToday(now);
   final picked = focus.keys,
-      list = nextListOf(repo, now: now ?? DateTime.now(), picked: picked),
+      list = nextListOf(repo, now: now ?? hubNow(), picked: picked),
       count = scoped ? list.counts[chosen?.id] ?? 0 : list.count;
   // AIが拾っただけの行は、「次の一手」の画面と同じく候補として分け、出さない。
   bool candidate(NowItemRef? item) =>

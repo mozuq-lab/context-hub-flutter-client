@@ -10,6 +10,7 @@ import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 
 import 'nav_helpers.dart';
+import 'package:context_hub_client/ui/look/tap.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 
@@ -214,7 +215,7 @@ void main() {
     });
   });
 
-  testWidgets('開いたプロジェクトを「最近開いたもの」と検索から開き直せる', (tester) async {
+  testWidgets('開いたプロジェクトを、「記録」の検索欄の「最近開いたもの」から開き直し、履歴から外せる', (tester) async {
     tester.view.physicalSize = const Size(1400, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -231,24 +232,75 @@ void main() {
     await tester.pumpAndSettle();
     expect(c.recents.single.id, project.id);
 
-    await openPage(tester, 'recents');
-    final row = find.byKey(Key('recent-project-${project.id}'));
-    expect(row, findsOneWidget);
+    // 欄が空で、止まっている間だけ出す。
+    await openPage(tester, 'recent');
+    final hints = find.byKey(const Key('search-recents')),
+        row = find.byKey(Key('recent-project-${project.id}'));
+    expect(hints, findsNothing);
+    await openPage(tester, 'search');
+    expect(hints, findsOneWidget);
+    await tester.enterText(find.byKey(const Key('search-query')), '同期');
+    await tester.pumpAndSettle();
+    expect(hints, findsNothing);
+    await tester.tap(find.byKey(const Key('search-erase')));
+    await tester.pumpAndSettle();
+    expect(hints, findsOneWidget);
     await tester.tap(row);
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('copy-context')), findsOneWidget);
     expect(c.recents.single.id, project.id);
 
-    // 検索欄が空のときは、検索の前に最近開いたものを出す。
+    // 1件だけでも、履歴から外せる。
     await openPage(tester, 'search');
-    expect(find.byKey(const Key('search-recents')), findsOneWidget);
-    expect(row, findsOneWidget);
-    // 1件だけでも、履歴から外す・消す画面へ行ける。
-    await tester.tap(find.byKey(const Key('search-recents-all')));
-    await tester.pumpAndSettle();
     expect(find.byKey(const Key('recents-clear')), findsOneWidget);
     await tester.tap(find.byKey(Key('recent-forget-project-${project.id}')));
     await tester.pumpAndSettle();
     expect(c.recents, isEmpty);
-    expect(find.byKey(const Key('recents-empty')), findsOneWidget);
+    expect(hints, findsNothing);
+  });
+
+  testWidgets('「最近開いたもの」は5件まで出し、残りを開いてから、確かめて全部消せる', (tester) async {
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final access = MemoryUIAccess();
+    final c = HubController(access, sampleLoader: () async => fixture().files);
+    addTearDown(c.dispose);
+    await tester.pumpWidget(ContextHubApp(controller: c));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('サンプルで試す'));
+    await tester.pumpAndSettle();
+    for (var d = 1; d <= 7; d++) {
+      await c.rememberRecent('day', '2026-12-0$d', '12月$d日');
+    }
+    await c.rememberRecent('project', 'gone', 'なくなったプロジェクト');
+    await openPage(tester, 'search');
+    Finder day(int d) => find.byKey(Key('recent-day-2026-12-0$d'));
+    // 見つからないものは、そう示し、押せない。
+    final gone = find.byKey(const Key('recent-project-gone'));
+    expect(tester.widget<HubTap>(gone).label, contains('見つかりません'));
+    expect(tester.widget<HubTap>(gone).onTap, isNull);
+    expect(day(4), findsOneWidget);
+    expect(day(3), findsNothing);
+    expect(find.byKey(const Key('recents-clear')), findsNothing);
+    await tester.tap(find.text('ほか3件'));
+    await tester.pumpAndSettle();
+    expect(day(1), findsOneWidget);
+    // やめれば消さない。
+    await tester.tap(find.byKey(const Key('recents-clear')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('やめる'));
+    await tester.pumpAndSettle();
+    expect(c.recents, hasLength(8));
+    // 検索欄に止まったまま開き直しても、手がかりは出る。
+    await openPage(tester, 'search');
+    await tester.tap(find.text('ほか3件'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('recents-clear')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirm-action')));
+    await tester.pumpAndSettle();
+    expect(c.recents, isEmpty);
+    expect(tester.takeException(), isNull);
   });
 }

@@ -6,6 +6,7 @@ import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/look/pick.dart';
 
 import 'blocks_day_close_withdraw_test.dart' show openKey, withResolved;
 import 'day_view_test.dart' show withDays;
@@ -15,7 +16,7 @@ import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show projectId;
 
-/// 日付から振り返るのサンプル（完了1件・一覧にない完了1件・戻した項目1件）に、
+/// 日ごとの記録のサンプル（完了1件・一覧にない完了1件・戻した項目1件）に、
 /// 選択肢から決めた未解決と、誤りとして外した項目と、別のプロジェクトの片付けた項目を足す。
 Map<String, String> withDone(Map<String, String> files) => {
   ...withResolved(withDays(files), openKey),
@@ -133,7 +134,7 @@ void main() {
     );
   });
 
-  testWidgets('検索の種類「片付けた項目」で片付けた項目を一覧し、押すと項目の詳細を開く', (tester) async {
+  testWidgets('「記録」で、片付けたことと決めたことを、選んだ案と理由でも探し、押すと中身を出す', (tester) async {
     tester.view.physicalSize = const Size(1280, 2400);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -153,15 +154,43 @@ void main() {
     await openPage(tester, 'search');
     await tester.enterText(find.byKey(const Key('search-query')), '相手が印刷');
     await tester.pumpAndSettle();
-    expect(find.text('1件（片付けたこと 1件を含む）'), findsOneWidget);
-    expect(find.text('片付けたこと（1件）'), findsOneWidget);
-    expect(find.textContaining('「PDFで出す」にした（理由: 相手が印刷する）'), findsOneWidget);
+    expect(foundCount(tester), 1);
+    final row = find.byType(HubPick), label = tester.widget<HubPick>(row).label;
+    // 決めた案を大きく、問いと、当たった理由を小さく添える。
+    expect(label, startsWith('PDFで出す、'));
+    expect(label, contains('、理由: 相手が印刷する、'));
+    expect(label, contains('、決めたこと、'));
+    // 種類の札で絞る。
     await tester.tap(find.byKey(const Key('search-kind-done')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('search-done-0')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('search-done-0')));
+    expect(find.byKey(const Key('search-none')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('search-kind-decided')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Discord実機接続は承認後に確認する。'), findsWidgets);
-    expect(find.textContaining('決まった：「PDFで出す」にした'), findsOneWidget);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    final pane = find.byKey(const Key('next-pane'));
+    Finder inPane(String text) => find.descendant(
+      of: pane,
+      matching: find.textContaining(text, findRichText: true),
+    );
+    expect(inPane('PDFで出す'), findsWidgets);
+    expect(inPane('Discord実機接続は承認後に確認する。'), findsWidgets);
+    expect(inPane('相手が印刷する'), findsWidgets);
+    // 一覧の項目は、まだ別のときの記録のまま（同期の途中など）。いまの中身へは、リンクで移る。
+    await tapShown(tester, find.byKey(const Key('record-item')));
+    await openHistory(tester);
+    expect(inPane('決まった：「PDFで出す」にした'), findsOneWidget);
+    await tapShown(tester, find.byKey(const Key('pane-close')));
+
+    // 片付けたことは、プロジェクトに入れていないものも並ぶ。
+    await tester.enterText(find.byKey(const Key('search-query')), '');
+    await tester.tap(find.byKey(const Key('search-kind-done')));
+    await tester.pumpAndSettle();
+    final labels = [
+      for (final e in row.evaluate()) (e.widget as HubPick).label,
+    ];
+    expect(labels.first, startsWith('見積書を印刷する、'));
+    expect(labels.first, contains('プロジェクト未定'));
+    expect(labels.where((l) => l.contains('決めたこと')), isEmpty);
   });
 }

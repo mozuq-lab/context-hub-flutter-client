@@ -13,9 +13,12 @@ import 'package:context_hub_client/ui/app.dart';
 
 import 'capture_test.dart' show TempAccess, location;
 import 'nav_helpers.dart';
+
+import 'package:context_hub_client/ui/look/phrase_text.dart';
+import 'package:context_hub_client/ui/look/tap.dart';
+
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
-import 'project_definition_test.dart' show openProjectMore;
 
 const outcomeOp = '51111111-2222-4333-8444-555555555555';
 
@@ -250,9 +253,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('project-context-hub')).first);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('project-outcome-empty')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('project-outcome-edit')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('project-outcome-empty')));
     final submit = find.byKey(const Key('definition-submit'));
     expect(tester.widget<FilledButton>(submit).onPressed, isNull);
     await tester.enterText(
@@ -282,7 +283,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester
-          .widget<SelectableText>(find.byKey(const Key('project-outcome-text')))
+          .widget<PhraseText>(find.byKey(const Key('project-outcome-text')))
           .data,
       '再開に迷わない\n出典をたどれる',
     );
@@ -385,7 +386,13 @@ void main() {
     await tester.tap(find.byKey(const Key('project-context-hub')).first);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('project-outcome-text')), findsOneWidget);
-    expect(find.byKey(const Key('project-outcome-edit')), findsNothing);
+    // 示すだけで、押しても書き換える画面は開かない。
+    expect(
+      tester
+          .widget<HubTap>(find.byKey(const Key('project-outcome-edit')))
+          .onTap,
+      isNull,
+    );
     await openProjectMore(tester);
     await tester.tap(find.byKey(const Key('project-definition')));
     await tester.pumpAndSettle();

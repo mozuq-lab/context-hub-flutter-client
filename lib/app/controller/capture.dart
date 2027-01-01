@@ -20,13 +20,14 @@ enum RewriteState {
 /// 確かめた記録に結び付けた依頼の保存（[_confirmedRequest]。ほかの依頼の拡張から使う）。
 extension HubControllerCapture on HubController {
   Future<CaptureResult> save(CaptureDraft draft) async {
+    if (error != null) await _readAgain();
     if (location == null ||
         repository == null ||
         loading ||
         error != null ||
         captureWarning != null ||
         saving) {
-      throw StateError('保存先と確認情報を先に確認してください。');
+      throw StateError(error ?? '保存先と確認情報を先に確認してください。');
     }
     if (draft.continues != null && !repository!.intakeFeatures.continues) {
       throw StateError('Mac miniの本体が「続き」に対応していません。本体を更新してください。');
@@ -177,14 +178,16 @@ extension HubControllerCapture on HubController {
   Future<void> _dropRefusedDraft(String requestId, {bool sent = false}) async {
     final key = draftKey(refused: requestId);
     if (key == null) return;
-    if (sent) {
-      final op = (await drafts.read(key))?.operationId;
-      if (op == null ||
-          !ownRequests.containsKey(CaptureServiceCapture.requestOf(op))) {
-        return;
+    for (final key in [key, DraftStore.sideKey(key)]) {
+      if (sent) {
+        final op = (await drafts.read(key))?.operationId;
+        if (op == null ||
+            !ownRequests.containsKey(CaptureServiceCapture.requestOf(op))) {
+          continue;
+        }
       }
+      await drafts.remove(key);
     }
-    await drafts.remove(key);
   }
 
   /// 書きかけに残した操作IDの保存状態。journalがなければnull、読めなければ再送を防ぐため'uncertain'。
@@ -206,6 +209,7 @@ extension HubControllerCapture on HubController {
     String expectedLatestId,
     String text,
   ) async {
+    if (error != null) await _readAgain();
     final target = location, epoch = _epoch;
     if (target == null ||
         repository == null ||
@@ -213,7 +217,7 @@ extension HubControllerCapture on HubController {
         saving ||
         error != null ||
         captureWarning != null) {
-      throw StateError('保存先と確認情報を先に確認してください。');
+      throw StateError(error ?? '保存先と確認情報を先に確認してください。');
     }
     saving = true;
     _changed();
@@ -270,6 +274,7 @@ extension HubControllerCapture on HubController {
     bool changeProject = false,
     String? project,
   }) async {
+    if (error != null) await _readAgain();
     final target = location, epoch = _epoch;
     if (target == null ||
         repository == null ||
@@ -277,7 +282,7 @@ extension HubControllerCapture on HubController {
         saving ||
         error != null ||
         captureWarning != null) {
-      throw StateError('保存先と確認情報を先に確認してください。');
+      throw StateError(error ?? '保存先と確認情報を先に確認してください。');
     }
     final before = ownRequests[requestId];
     if (before == null || !access.withdrawSupported) {
@@ -379,6 +384,7 @@ extension HubControllerCapture on HubController {
         throw RewriteDropped('${HubController.message(e)}書いた文はこのまま残っています。');
       }
       _tracked.remove(requestId);
+      _rewrittenAs[requestId] = result.requestId;
       _reviewOperations.removeWhere((_, value) => value == before);
       _track(result);
       return _collect(result);
@@ -397,6 +403,15 @@ extension HubControllerCapture on HubController {
         '書いた文はこのまま残っています。少し待ってから、もう一度「保存」を押してください。',
       );
     }
+  }
+
+  /// 反映待ちの間に書き直していれば、書き直した後の依頼のID（書き直していなければ、[requestId]のまま）。開いていたメモを、開いたままにするのに使う。
+  String currentRequest(String requestId) {
+    var id = requestId;
+    for (String? next = id; next != null; next = _rewrittenAs[id]) {
+      id = next;
+    }
+    return id;
   }
 
   /// 反映待ちの訂正[edit]が直そうとしているメモの、訂正のチェーン。
@@ -458,7 +473,10 @@ extension HubControllerCapture on HubController {
         key = draftKey(refused: requestId);
     if (target == null || repo == null || key == null) return null;
     final service = CaptureService(access, target),
-        drafted = (await drafts.read(key))?.operationId;
+        drafted = [
+          for (final key in [key, DraftStore.sideKey(key)])
+            ?(await drafts.read(key))?.operationId,
+        ];
     await service.journalRequests();
     await _markOldRewrites(service, target);
     ({String operationId, RewriteState state, bool drafted})? found;
@@ -481,7 +499,7 @@ extension HubControllerCapture on HubController {
       found = (
         operationId: r.operationId,
         state: state,
-        drafted: r.operationId == drafted,
+        drafted: drafted.contains(r.operationId),
       );
     }
     return found;
@@ -643,6 +661,7 @@ extension HubControllerCapture on HubController {
   }
 
   Future<CaptureResult> confirm(String operation) async {
+    if (saving) await whenIdle();
     if (location == null || saving) {
       throw StateError('保存先を確認してください。');
     }
@@ -653,7 +672,6 @@ extension HubControllerCapture on HubController {
       // 受付状況から保存を確認できた操作は、同じ内容の次の依頼で使い回さない。
       if (result.saved) {
         _reviewOperations.removeWhere((_, value) => value == operation);
-        _unconfirmedActions.removeWhere((_, v) => v.operationId == operation);
       }
       return _collect(result);
     } finally {
@@ -665,6 +683,7 @@ extension HubControllerCapture on HubController {
   /// 破棄すると保存確認待ちから外れ、ほかの保存を再開できる。同じ内容は、新しい操作として送り直す。
   /// 変えるのはこの端末の記録だけで、Vaultのファイルには触れない。
   Future<void> discardPending(String operation) async {
+    if (saving) await whenIdle();
     final target = location, epoch = _epoch;
     if (target == null || saving) {
       throw StateError('保存先を確認してください。');
@@ -697,7 +716,6 @@ extension HubControllerCapture on HubController {
         throw StateError('Mac miniにこの依頼が届いています。破棄せずに、読み直して「反映待ち」を確かめてください。');
       }
       await _discard(CaptureService(access, target), operation);
-      _restoreUnconfirmedAction(operation);
     } finally {
       await _settle();
     }
@@ -849,6 +867,7 @@ extension HubControllerCapture on HubController {
     )
     save,
   ) async {
+    if (error != null) await _readAgain();
     final target = location, epoch = _epoch;
     if (target == null ||
         repository == null ||
@@ -856,7 +875,7 @@ extension HubControllerCapture on HubController {
         saving ||
         error != null ||
         captureWarning != null) {
-      throw StateError('保存先と確認情報を先に確認してください。');
+      throw StateError(error ?? '保存先と確認情報を先に確認してください。');
     }
     saving = true;
     _changed();

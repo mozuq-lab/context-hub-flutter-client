@@ -313,7 +313,7 @@ void main() {
     addTearDown(c.dispose);
     await c.useSample();
     final key = _first(c.repository!).key;
-    await c.requestItemAnswer(projectId, key, askId, '税込みで');
+    await c.requestItemAnswer(projectId, key, askId, '税込みで', seen: null);
     final MapEntry(key: id, value: raw) = a.requests.entries.single;
     Map<String, String> accepted(Map<String, String> base) => {
       ...base,
@@ -460,7 +460,13 @@ void main() {
       String message, {
       String ask = askId,
     }) => expectLater(
-      () => c.requestItemAnswer(projectId, items[index].key, ask, answer),
+      () => c.requestItemAnswer(
+        projectId,
+        items[index].key,
+        ask,
+        answer,
+        seen: items[index].question?.answer,
+      ),
       throwsA(isA<StateError>().having((e) => e.message, 'message', message)),
     );
     await refused(0, null, '取り消せるのは、答えていない質問だけです。');
@@ -472,7 +478,13 @@ void main() {
     await refused(2, '税込みで', changed);
     expect(a.requests, isEmpty);
     // 答えは後から直せる。
-    await c.requestItemAnswer(projectId, items[0].key, askId, '税抜きで');
+    await c.requestItemAnswer(
+      projectId,
+      items[0].key,
+      askId,
+      '税抜きで',
+      seen: items[0].question!.answer,
+    );
     final request = parseMarkdown(a.requests.values.single);
     expect(request.meta['action'], 'answer');
     expect(request.meta['question_id'], askId);
@@ -492,6 +504,7 @@ void main() {
       _first(c.repository!).key,
       askId,
       null,
+      seen: null,
     );
     a.current = fixture({
       ...files,
@@ -526,10 +539,17 @@ void main() {
     expect(key('badge-review'), findsNothing);
     await tester.tap(key('project-$projectId'));
     await tester.pumpAndSettle();
-    expect(key('question-pending-$tag'), findsOneWidget);
-    // 答えを依頼した後は、任せた項目の行にも「あなたの答え待ち」と出さない。
+    await openNextRow(tester, tag);
+    // 答えを送った後は、「答える」も「あなたの答え待ち」も出さない。
+    expect(key('question-label-$tag'), findsNothing);
     expect(find.textContaining('あなたの答え待ち'), findsNothing);
-    expect(find.textContaining('答えを依頼済み（反映待ち）'), findsWidgets);
+    expect(
+      find.descendant(
+        of: key('asked-label-$tag'),
+        matching: find.text('答えを送りました（反映待ち）'),
+      ),
+      findsOneWidget,
+    );
     await openMore(tester, tag);
     expect(key('answer-$tag'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -623,6 +643,7 @@ void main() {
     final tag = _first(c.repository!).key.substring(0, 12);
     await tester.tap(find.byKey(const Key('project-$projectId')).first);
     await tester.pumpAndSettle();
+    await openNextRow(tester, tag);
     expect(find.byKey(Key('question-label-$tag')), findsOneWidget);
     await openMore(tester, tag);
     await tester.tap(find.byKey(Key('answer-$tag')));
@@ -660,7 +681,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('任せるのをやめた項目の詳細は「あなたの答え待ち」とせず、行からも答えさせない', (tester) async {
+  testWidgets('任せるのをやめた項目の質問は「あなたの答え待ち」とせず、答えさせない', (tester) async {
     final (c, access) = await _open(
       tester,
       withQuestion(fixtureFiles(), 0, delegated: false),
@@ -668,10 +689,9 @@ void main() {
     final item = _first(c.repository!), tag = item.key.substring(0, 12);
     c.openPage('project:$projectId');
     await tester.pumpAndSettle();
+    await openNextRow(tester, tag);
     expect(find.byKey(Key('question-label-$tag')), findsNothing);
-    await tester.ensureVisible(find.byKey(Key('item-detail-$tag')).first);
-    await tester.tap(find.byKey(Key('item-detail-$tag')).first);
-    await tester.pumpAndSettle();
+    expect(find.byKey(Key('asked-label-$tag')), findsOneWidget);
     expect(find.textContaining('答えないまま、任せるのをやめた'), findsOneWidget);
     expect(find.textContaining('あなたの答え待ち'), findsNothing);
     expect(access.requests, isEmpty);
@@ -739,9 +759,8 @@ void main() {
     expect(tester.takeException(), isNull);
     c.openPage('project:$projectId');
     await tester.pumpAndSettle();
-    await showInNext(tester, key('question-label-$tag'));
-    await tester.tap(key('question-label-$tag'));
-    await tester.pumpAndSettle();
+    await openNextRow(tester, tag);
+    await tapShown(tester, key('question-label-$tag'));
     expect(key('question-dialog'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

@@ -3,9 +3,11 @@ import 'dart:io';
 
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/models.dart';
+import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/core/review_candidates.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/undo.dart' show unsavedNotice;
+import 'package:context_hub_client/ui/write_parts.dart' show WriteNote;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -22,7 +24,7 @@ import 'periods_test.dart' show withPeriods;
 import 'policy_test.dart' show scopedFiles;
 import 'policy_views_test.dart' show folded;
 import 'project_current_test.dart' show withCurrent;
-import 'unassigned_proposals_test.dart' show sample;
+import 'unassigned_proposals_test.dart' show inboxFiles, leadOf, sample;
 
 /// 依頼を保存している間に画面を移ったときと、続けて次を押したときに、送れなかったことと理由を黙って捨てないことを確かめる。
 /// 送る順番が来る前に画面を移った分の数え方は、`confirm_writes_test.dart`が確かめる。
@@ -161,11 +163,6 @@ void main() {
   group('保存している間に設定を開いても、送れなかった理由を、移った先の画面で伝える', () {
     /// プロジェクトの画面で書くもの。書いて、送るボタンの鍵を返す。
     final writes = <String, Future<String> Function(WidgetTester t)>{
-      '次の一手': (t) async {
-        await press(t, at('project-add-action'));
-        await t.enterText(at('action-text'), '見取り図を描く');
-        return 'action-submit';
-      },
       '現在地': (t) async {
         await press(t, at('project-current-edit'));
         await t.enterText(at('project-current-text'), '下書きは半分まで');
@@ -199,6 +196,36 @@ void main() {
       });
     }
 
+    testWidgets('次の一手は、書いた面を閉じずに、理由をその中で伝える', (t) async {
+      final (c, access) = await startNext(t, const [Seed('一つ目')]);
+      await openDirect(t, 'project:$_project');
+      await press(t, at('project-add-action'));
+      await t.enterText(at('action-text'), '見取り図を描く');
+      await t.pumpAndSettle();
+      final notices = await _sendAndLeave(t, c, access, 'action-submit');
+      expect(access.requests, isEmpty);
+      expect(notices.where((n) => n.contains(_why)), isEmpty);
+      expect(
+        t.widget<WriteNote>(at('action-failure')).text,
+        startsWith('足せませんでした。$_why'),
+      );
+      // 書いた文はそのまま残り、直ったらもう一度押せる。
+      expect(
+        t.widget<TextField>(at('action-text')).controller!.text,
+        '見取り図を描く',
+      );
+      access
+        ..broken = false
+        ..delay = Duration.zero;
+      await c.reload();
+      await t.pumpAndSettle();
+      await t.tap(at('action-submit'));
+      await settleRows(t);
+      expect(access.requests, hasLength(1));
+      expect(at('action-text'), findsNothing);
+      expect(noticeText(t), startsWith('次の一手に足しました。'));
+    });
+
     // 書いた文を残して、書く画面を開き直すもの。書く画面を開く操作と、欄・送るボタンの鍵。
     const seeds = [Seed('一つ目')];
     final tag = seedTag(seeds, 0);
@@ -215,7 +242,6 @@ void main() {
           '月のひとこと': (
             (t) async {
               await openDirect(t, 'days');
-              await press(t, at('day-span-month'));
               await press(t, at('period-note-edit'));
             },
             'period-note-input',
@@ -272,39 +298,54 @@ void main() {
       await openPage(t, 'home');
       await open(t);
       expect(
-        find.text('送れなかった文を戻しました。 今の現在地: 原稿は半分まで / 会場の返事を待っている'),
+        find.text('送れなかった内容を戻しました。今の現在地: 原稿は半分まで / 会場の返事を待っている'),
         findsOneWidget,
       );
     });
   });
 
   group('候補の詳細で、送っている間に「戻る」を押しても、送れたかどうかを、戻った先の画面で伝える', () {
-    // 詳細を開く候補の選び方と、確かめる画面までの操作、送るボタン、送れたときの文の頭。
+    // 詳細を開く候補の選び方（nullなら、いま有効な方針）と、確かめる画面までの操作、送るボタン、送れたときの文。
     final asks =
         <
           String,
           (Map<String, String> Function(), String?, String?, String, String)
         >{
+          '方針にする': (
+            scopedFiles,
+            'CAN-01MATSH3KAYY2YJHMTFKRT5GKC',
+            null,
+            'review-approve',
+            'を、方針にしました。',
+          ),
+          '外す': (
+            scopedFiles,
+            'CAN-01MATSH3KAYY2YJHMTFKRT5GKC',
+            null,
+            'review-reject',
+            'を、候補から外しました。',
+          ),
+          'プロジェクトにする': (
+            inboxFiles,
+            leadOf(HubRepository(VaultSnapshot(inboxFiles())).review).id,
+            null,
+            'review-approve',
+            'を、プロジェクトにします。',
+          ),
           '使うのをやめる': (
             scopedFiles,
             null,
             'review-retire',
-            'confirm-review',
-            '使うのをやめます（反映待ち）。',
+            'confirm-action',
+            'を使うのをやめます。',
           ),
-          'まだ有効': (
-            scopedFiles,
-            null,
-            'policy-keep',
-            'confirm-policy-keep',
-            '「まだ有効」と記録しました（反映待ち）。',
-          ),
+          'まだ有効': (scopedFiles, null, null, 'policy-keep', '「まだ有効」と記録します。'),
           'まとめた候補を分ける': (
             () => folded().$1,
             folded().$2,
             null,
             'review-unfold-${folded().$3}',
-            '「',
+            'を分けます。',
           ),
         };
     for (final MapEntry(key: name, value: (files, id, ask, send, told))
@@ -327,7 +368,7 @@ void main() {
           access.delay = const Duration(milliseconds: 600);
           await t.tap(at(send));
           await passTime(t, const Duration(milliseconds: 200));
-          await t.pageBack();
+          await goBack(t);
           final notices = <String>{};
           for (var i = 0; i < 12; i++) {
             await passTime(t, const Duration(milliseconds: 500));
@@ -337,24 +378,24 @@ void main() {
           await t.pumpAndSettle();
           expect(topTitle(t), '候補の一覧');
           expect(
-            notices.where((n) => n.startsWith(expected)),
+            notices.where((n) => n.contains(expected)),
             hasLength(1),
             reason: '$notices',
           );
-          expect(c.composing, isFalse);
+          expect(c.saving, isFalse);
         });
       }
     }
   });
 
-  group('候補の詳細で、結果が届くときに、もうその画面を見ていなければ、案内でも伝える', () {
+  group('候補の詳細で、結果が届くときに、画面が動いている途中でも、案内は1回だけ出す', () {
     for (final (how, prepare, expected) in [
-      ('送れた', (SeedAccess a) {}, '外しました（反映待ち）。'),
+      ('送れた', (SeedAccess a) {}, '「新しい採用候補」を、候補から外しました。'),
       ('確かめられない', (SeedAccess a) => a.full = true, unsavedNotice),
       ('送れなかった', (SeedAccess a) => a.broken = true, _why),
     ]) {
       for (final (where, leave) in [
-        ('「戻る」で閉じる動きの間', (WidgetTester t) => t.pageBack()),
+        ('「戻る」で閉じる動きの間', (WidgetTester t) => goBack(t)),
         (
           '上に、もとの記録を開いている間',
           (WidgetTester t) => t.tap(at('review-source').first),
@@ -365,12 +406,11 @@ void main() {
               c = await sample(t, access, access.files);
           await openDirect(t, 'candidates');
           await tapShown(t, at('review-CAN-01MATSH3KAYY2YJHMTFKRT5GKC'));
-          await tapShown(t, at('review-reject'));
-          await t.ensureVisible(at('confirm-review'));
+          await t.ensureVisible(at('review-reject'));
           await t.pumpAndSettle();
           prepare(access);
           final gate = access.gate = Completer();
-          await t.tap(at('confirm-review'));
+          await t.tap(at('review-reject'));
           await passTime(t, const Duration(milliseconds: 500));
           await t.ensureVisible(at('review-source').first);
           await t.pump();
@@ -390,29 +430,33 @@ void main() {
           }
           await t.pumpAndSettle();
           expect(notices.where((n) => n.startsWith(expected)), hasLength(1));
-          expect(c.composing, isFalse);
+          expect(c.saving, isFalse);
         });
       }
     }
 
-    testWidgets('確かめる準備の間に「戻る」を押したら、確かめる画面を一覧の上に出さない', (t) async {
+    testWidgets('読み込みが終わるのを待つ間に「戻る」を押したら、確かめる画面を一覧の上に出さない', (t) async {
       final access = _GatedAccess(scopedFiles()),
           c = await sample(t, access, access.files);
       await openDirect(t, 'candidates');
-      await tapShown(t, at('review-CAN-01MATSH3KAYY2YJHMTFKRT5GKC'));
-      await t.ensureVisible(at('review-reject'));
+      final item = c.review!.history.firstWhere((i) => i.retirable);
+      await tapShown(t, at('review-${item.id}'));
+      await t.ensureVisible(at('review-retire'));
       await t.pumpAndSettle();
       final gate = access.gate = Completer();
-      await t.tap(at('review-reject'));
+      unawaited(c.reload());
+      await t.pump();
+      await t.tap(at('review-retire'));
       await passTime(t, const Duration(milliseconds: 200));
-      await t.pageBack();
+      expect(at('confirm-action'), findsNothing);
+      await goBack(t);
       await t.pump();
       await t.pump(const Duration(milliseconds: 50));
       gate.complete();
       await t.pumpAndSettle();
       expect(topTitle(t), '候補の一覧');
-      expect(at('confirm-review'), findsNothing);
-      expect(c.composing, isFalse);
+      expect(at('confirm-action'), findsNothing);
+      expect(access.requests, isEmpty);
     });
   });
 

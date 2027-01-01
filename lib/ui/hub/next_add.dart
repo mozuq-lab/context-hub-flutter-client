@@ -4,7 +4,9 @@ import '../../app/controller.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
+import '../../storage/draft_store.dart' show SentLine;
 import '../look/buttons.dart';
+import '../look/field_name.dart';
 import '../look/focus_block.dart';
 import '../look/icons.dart';
 import '../look/look.dart';
@@ -20,18 +22,20 @@ import 'item_actions.dart';
 /// 1行で足せた後に行うこと（足した依頼のIDと、足した文を渡す）。できなかったことがあれば、案内に続けて出す文を返す。
 typedef QuickAdded = Future<String?> Function(String requestId, String text);
 
-/// 1行で書いて足す欄。「次の一手」の先頭と、「今日の3つ」の下に置く。
+/// 1行で書いて足す欄。「次の一手」の先頭・「今日の3つ」の下・プロジェクトの「次の一手」の終わりに置く。
 ///
-/// ここで足したものは、プロジェクトを決めない「プロジェクト未定」に載る。期日・手間・プロジェクトを一緒に付けるときと、
-/// 何件かをまとめて足すときは、「くわしく足す」でダイアログ（[showActionAdd]）に文を持っていく。
+/// プロジェクトの画面で足したものはそのプロジェクトに、ほかの画面で足したものは、プロジェクトを決めない「プロジェクト未定」に載る。
+/// 期日・手間・プロジェクトを一緒に付けるときと、何件かをまとめて足すときは、「くわしく足す」でダイアログ（[showActionAdd]）に
+/// 文を持っていく。
 extension HubNextAdd on HubViewState {
   /// [hint]は、書いていないときの案内。[link]は、欄の右に置く入口（渡さなければ「くわしく足す」。[bare]なら何も置かない）。
-  /// [added]は、足せたときに行うこと。
+  /// [added]は、足せたときに行うこと。[project]は、足す先のプロジェクト（渡さなければプロジェクト未定）。
   Widget quickAddField({
     required String hint,
     Widget? link,
     bool bare = false,
     QuickAdded? added,
+    HubProject? project,
   }) {
     final look = HubLook.of(context),
         over = HubRow.overhang(look),
@@ -39,50 +43,67 @@ extension HubNextAdd on HubViewState {
     Widget plus({bool writing = false}) =>
         HubIcon(HubIcons.plus, size: 20, color: writing ? look.acc : look.ring);
     // プロジェクト未定に載せられない古い本体では、プロジェクトを選んで足すので、1行の欄は出さない。
-    if (!repo.intakeFeatures.unassignedActions) {
+    if (project == null && !repo.intakeFeatures.unassignedActions) {
       return plusLine(
         hint,
         key: const Key('next-add-action'),
         onPressed: blocked ? null : () => addAction(),
       );
     }
-    final vault = c.location?.identity, drafts = widget.session.quickAdd;
+    final vault = c.location?.identity,
+        scope = project?.id ?? unassignedScope,
+        drafts = widget.session.quickAdd,
+        text = drafts.of(vault, scope);
     return ListenableBuilder(
-      listenable: Listenable.merge([nextAddText, nextAddFocus, drafts]),
+      listenable: Listenable.merge([text, nextAddFocus, drafts]),
       builder: (context, _) {
         final writing = nextAddFocus.hasFocus,
-            filled = nextAddText.text.trim().isNotEmpty,
-            adding = drafts.saving(vault);
-        final field = TextField(
-          key: const Key('next-quick-add'),
-          controller: nextAddText,
-          focusNode: nextAddFocus,
-          readOnly: adding,
-          textInputAction: TextInputAction.done,
-          style: look.rowStyle.copyWith(color: adding ? look.mute : look.ink),
-          decoration: InputDecoration(
-            isCollapsed: true,
-            filled: false,
-            contentPadding: EdgeInsets.symmetric(vertical: look.touch ? 11 : 5),
-            border: InputBorder.none,
-            enabledBorder: InputBorder.none,
-            focusedBorder: InputBorder.none,
-            hintText: hint,
-            hintStyle: look.rowStyle.copyWith(color: look.mute),
+            filled = text.text.trim().isNotEmpty,
+            adding = drafts.saving(vault, scope);
+        final field = FieldName(
+          hint,
+          controller: text,
+          child: TextField(
+            key: const Key('next-quick-add'),
+            controller: text,
+            focusNode: nextAddFocus,
+            readOnly: adding,
+            textInputAction: TextInputAction.done,
+            style: look.rowStyle.copyWith(color: adding ? look.mute : look.ink),
+            decoration: InputDecoration(
+              isCollapsed: true,
+              filled: false,
+              contentPadding: EdgeInsets.symmetric(
+                vertical: look.touch ? 11 : 5,
+              ),
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              hintText: hint,
+              hintStyle: look.rowStyle.copyWith(color: look.mute),
+            ),
+            // 既定では確定で入力欄から外れるので、続けて足せるように残す。
+            onEditingComplete: () {},
+            onSubmitted: (_) => addQuickly(added: added, project: project),
           ),
-          // 既定では確定で入力欄から外れるので、続けて足せるように残す。
-          onEditingComplete: () {},
-          onSubmitted: (_) => addQuickly(added: added),
         );
         final detail = bare
             ? null
             : link ??
                   HubLink(
                     'くわしく足す',
-                    key: const Key('next-add-action'),
+                    key: Key(
+                      project == null
+                          ? 'next-add-action'
+                          : 'project-add-action',
+                    ),
                     size: look.small,
-                    semanticLabel: 'くわしく足す（期日やプロジェクトを付ける）',
-                    onPressed: blocked || adding ? null : _addInDetail,
+                    semanticLabel: project == null
+                        ? 'くわしく足す（期日やプロジェクトを付ける）'
+                        : 'くわしく足す（期日や手間を付ける）',
+                    onPressed: blocked || adding
+                        ? null
+                        : () => _addInDetail(project),
                   );
         // 文字を大きくしているときは、書くところが狭くならないよう、「くわしく足す」を下に置く。
         final narrow =
@@ -115,7 +136,9 @@ extension HubNextAdd on HubViewState {
                         key: const Key('next-quick-submit'),
                         canRequestFocus: false,
                         radius: look.ringBox.shortestSide / 2,
-                        onTap: adding ? null : () => _plus(filled, added),
+                        onTap: adding
+                            ? null
+                            : () => _plus(filled, added, project),
                         child: ExcludeSemantics(
                           child: SizedBox.fromSize(
                             size: look.ringBox,
@@ -126,10 +149,7 @@ extension HubNextAdd on HubViewState {
                     ),
                     SizedBox(width: look.touch ? 0 : 4),
                     Expanded(
-                      child: ArrowsLeaveField(
-                        controller: nextAddText,
-                        child: field,
-                      ),
+                      child: ArrowsLeaveField(controller: text, child: field),
                     ),
                     if (!narrow && detail != null) ...[
                       const SizedBox(width: 12),
@@ -180,22 +200,24 @@ extension HubNextAdd on HubViewState {
   }
 
   /// 「＋」を押したとき。書いてあれば足し、なければ書き始める。
-  void _plus(bool filled, QuickAdded? added) {
+  void _plus(bool filled, QuickAdded? added, HubProject? project) {
     if (filled) {
-      addQuickly(added: added);
+      addQuickly(added: added, project: project);
     } else {
       nextAddFocus.requestFocus();
     }
   }
 
-  /// 欄に書いた1行を、プロジェクト未定の次の一手として足す。保存できるまで、書いた文は欄に残す。
+  /// 欄に書いた1行を、[project]（渡さなければプロジェクト未定）の次の一手として足す。保存できるまで、書いた文は欄に残す。
   ///
   /// 保存を待つ間に設定を開くと、この画面はなくなる。書いた文は画面の外（[HubView.session]）にあるので、続きを最後まで行い、
   /// 結果はアプリの土台の文脈で知らせる。
-  Future<void> addQuickly({QuickAdded? added}) async {
-    final vault = c.location?.identity, drafts = widget.session.quickAdd;
-    final field = drafts.of(vault), text = field.text.trim();
-    if (text.isEmpty || drafts.saving(vault)) return;
+  Future<void> addQuickly({QuickAdded? added, HubProject? project}) async {
+    final vault = c.location?.identity,
+        scope = project?.id ?? unassignedScope,
+        drafts = widget.session.quickAdd;
+    final field = drafts.of(vault, scope), text = field.text.trim();
+    if (text.isEmpty || drafts.saving(vault, scope)) return;
     if (c.unconfirmed.isNotEmpty) {
       notice(context, '保存できたか確かめていない操作があります。「反映待ち」で確かめてから足してください。');
       return;
@@ -212,7 +234,19 @@ extension HubNextAdd on HubViewState {
     final root = Navigator.of(context, rootNavigator: true).context,
         controller = c,
         secrets = repo.secretPolicy;
-    drafts.setSaving(vault, true);
+    // 「書く」に残す行（次に開いたときに、続きとして出る）。
+    Future<void> keep(List<String> texts, [List<SentLine> sent = const []]) =>
+        controller.keepLines(controller.newLines(vault), (
+          projectId: scope,
+          texts: texts,
+          effort: null,
+          contexts: null,
+          due: null,
+          repeat: null,
+          firmness: null,
+          question: false,
+        ), sent: sent);
+    drafts.setSaving(vault, true, scope);
     try {
       final texts = await checkSecretLinesBeforeSave(root, [
         text,
@@ -230,7 +264,7 @@ extension HubNextAdd on HubViewState {
         notice(root, 'Vaultが切り替わったため、まだ足していません。書いた文は、元のVaultの足す欄に残っています。');
         return;
       }
-      final result = await controller.requestActions(unassignedScope, texts);
+      final result = await controller.requestActions(scope, texts);
       if (!root.mounted) return;
       if (field.text.trim() == text) field.clear();
       String? left;
@@ -250,27 +284,22 @@ extension HubNextAdd on HubViewState {
           controller,
           result.last,
           '「${clip(texts.single, 40)}」を足しました。${left ?? 'Mac miniが受け取るまで、「反映待ち」と出ます。'}',
-          // 書いた文ごと消えるので、書き直せるよう欄に戻す。次の文を書き始めていたらそのままにし、消えた文を案内に出す。
-          undone: () {
-            if (field.text.trim().isNotEmpty) {
-              return '欄に次の文があるので、「${clip(text, 100)}」は戻していません。';
+          // 書いた文ごと消えるので、書き直せるよう欄に戻す。次の文を書き始めていたら、そちらはそのままにし、「書く」に残す。
+          undone: () async {
+            if (field.text.trim().isEmpty) {
+              field.text = texts.single;
+              return '書いた文は、足す欄に戻しました。';
             }
-            field.text = text;
-            return '書いた文は、${switched() ? '元のVaultの' : ''}足す欄に戻しました。';
+            await keep(texts);
+            return '足す欄には次の文があるので、書いた文は「書く」に残しました。';
           },
         );
       } else {
-        // 「反映待ち」でその操作を破棄したときに、「くわしく足す」の欄へ戻す。
-        controller.keepUnconfirmedAction(result.last.operationId, (
-          projectId: unassignedScope,
-          texts: texts,
-          effort: null,
-          contexts: null,
-          due: null,
-          repeat: null,
-          firmness: null,
-          question: false,
-        ), vault: vault);
+        // 「反映待ち」でその操作を破棄したら、「書く」に戻す。
+        await keep(const [], [
+          (operation: result.last.operationId, text: texts.single),
+        ]);
+        if (!root.mounted) return;
         notice(root, unsavedNotice);
       }
     } catch (e) {
@@ -278,7 +307,7 @@ extension HubNextAdd on HubViewState {
         notice(root, '${HubController.message(e)} 書いた文は、足す欄に残してあります。');
       }
     } finally {
-      if (root.mounted) drafts.setSaving(vault, false);
+      if (root.mounted) drafts.setSaving(vault, false, scope);
     }
   }
 
@@ -286,21 +315,23 @@ extension HubNextAdd on HubViewState {
   ///
   /// 保存が終わるまでは、欄からも同じ文を足せないようにする。その間に設定を開いても、足した文を欄に残さず、結果も知らせられるよう、
   /// [addQuickly]と同じくアプリの土台の文脈で続ける。
-  Future<void> _addInDetail() async {
-    final vault = c.location?.identity, drafts = widget.session.quickAdd;
-    final field = drafts.of(vault), text = field.text.trim();
+  Future<void> _addInDetail(HubProject? project) async {
+    final vault = c.location?.identity,
+        scope = project?.id ?? unassignedScope,
+        drafts = widget.session.quickAdd;
+    final field = drafts.of(vault, scope), text = field.text.trim();
     final root = Navigator.of(context, rootNavigator: true).context;
-    drafts.setSaving(vault, true);
+    drafts.setSaving(vault, true, scope);
     try {
       final taken = await showActionAdd(
         root,
         c,
-        unassigned: true,
+        project: project,
         typed: text.isEmpty ? null : text,
       );
       if (root.mounted && taken && field.text.trim() == text) field.clear();
     } finally {
-      if (root.mounted) drafts.setSaving(vault, false);
+      if (root.mounted) drafts.setSaving(vault, false, scope);
     }
   }
 }

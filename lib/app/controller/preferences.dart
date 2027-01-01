@@ -1009,6 +1009,7 @@ extension HubControllerPreferences on HubController {
 
   /// 表示を止めずに、同期で届いた変更があれば読み込む。変わっていなければ表示を差し替えない。
   /// 読込・保存・入力の途中では何もしない。読めなかったときは前の表示を残し、知らせない（本人の再読込で示す）。
+  /// 前に読めなかった知らせを出している間は、読めるようになっていたら、読み直して知らせを消す。
   /// 読み込んだらtrue。
   Future<bool> refreshQuietly() async {
     final target = location, previous = repository?.snapshot;
@@ -1017,16 +1018,40 @@ extension HubControllerPreferences on HubController {
         loading ||
         saving ||
         composing ||
-        error != null ||
         _quietRunning) {
       return false;
     }
     _quietRunning = true;
     try {
-      return await _refreshQuietly(target, previous);
+      return error == null
+          ? await _refreshQuietly(target, previous)
+          : await _recoverQuietly(target, previous);
     } finally {
       _quietRunning = false;
     }
+  }
+
+  /// 読めないままなら、出している知らせを変えない。
+  Future<bool> _recoverQuietly(
+    VaultLocation target,
+    VaultSnapshot previous,
+  ) async {
+    final epoch = _epoch, generation = _reloads;
+    try {
+      await access.refreshSnapshot(target, previous);
+    } catch (_) {
+      return false;
+    }
+    if (epoch != _epoch ||
+        generation != _reloads ||
+        loading ||
+        saving ||
+        composing ||
+        _disposed) {
+      return false;
+    }
+    await reload();
+    return error == null;
   }
 
   Future<bool> _refreshQuietly(

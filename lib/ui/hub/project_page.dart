@@ -1,800 +1,777 @@
+import 'package:flutter/foundation.dart' show mergeSort;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/controller.dart';
+import '../../core/confirm_list.dart';
 import '../../core/models.dart';
+import '../../core/next_list.dart';
 import '../../core/repository.dart';
-import '../dialogs/capture_dialog.dart';
-import '../dialogs/concern_dialog.dart';
-import '../dialogs/goal_dialog.dart';
-import '../dialogs/project_current_dialog.dart';
-import '../guided_view.dart';
+import '../dialogs/project_definition_dialog.dart' show DefinitionPart;
 import '../labels.dart';
-import '../markdown_view.dart';
-import '../parts.dart';
-import '../policy_views.dart';
-import '../save_checks.dart';
-import '../undo.dart';
-import 'candidate_drops.dart';
+import '../look/buttons.dart';
+import '../look/icons.dart';
+import '../look/look.dart';
+import '../look/phrase_text.dart';
+import '../look/row.dart';
+import '../look/tap.dart';
+import '../look/text_width.dart';
+import 'columns.dart';
 import 'concern_section.dart';
+import 'confirm_groups.dart';
 import 'decisions_section.dart';
-import 'flow_section.dart';
 import 'goal_section.dart';
-import 'projects_page.dart';
-import 'backlink_section.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
-import 'resume_section.dart';
-import 'item_rows.dart';
-import 'metric_excerpt_section.dart';
 import 'milestone_section.dart';
-import 'own_current_rows.dart';
+import 'next_add.dart';
+import 'next_page.dart';
+import 'next_pane.dart';
+import 'next_row.dart';
+import 'project_about.dart';
 import 'project_actions.dart';
+import 'project_closed.dart';
+import 'project_current.dart';
+import 'project_pane.dart';
+import 'resume_section.dart';
+import 'screen_head.dart';
+import 'someday_page.dart';
 
-/// プロジェクトの画面と、状態・定義・統合・領域・経緯・資料の操作。
+/// プロジェクトの画面。
+///
+/// まん中に、いまどうなっているか（現在地）・やること（次の一手）・決めることを上から並べ、決めたことと片付けたことを続ける。
+/// 右の欄には、AIが拾った候補・最近のメモ・数字などを添える（狭い画面では、まん中の列の続きに並べる）。
+/// ふだん使わない設定と読みものは、「…」の「このプロジェクトについて」にまとめる（project_about.dart）。
 extension HubProjectPage on HubViewState {
-  /// 手で書き換えたため更新が止まったNOWの説明と、生成版に戻す操作。
-  Widget conflictPanel(HubProject project, NowConflict conflict) {
-    final requested = repo.conflictRequestIdFor(project.id) != null;
-    const shown = 8;
-    final lines = conflict.manualLines;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Card(
-        key: const Key('now-conflict'),
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'まとめの更新が止まっています',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+  static const _shelved = 'project-shelved';
+
+  /// 定義や状態を変える依頼を送れるか。[mergeable]は、統合と取り消しを依頼できるか（統合済みのプロジェクトでも、取り消しのために
+  /// 依頼できる）。
+  ({bool editable, bool mergeable}) projectGate(HubProject project) {
+    final open =
+        !c.loading &&
+        !c.saving &&
+        c.captureWarning == null &&
+        project.definitionHash != null &&
+        repo.projectStatusRequestIdFor(project.id) == null &&
+        repo.projectDefinitionRequestIdFor(project.id) == null &&
+        repo.projectAreaRequestIdFor(project.id) == null &&
+        repo.projectMergeRequestIdFor(project.id) == null;
+    return (editable: open && !project.merged, mergeable: open);
+  }
+
+  Widget projectScreen(HubProject project, List<Widget> notices) {
+    final now = hubNow(),
+        changes = c.changesSince(project, visit: true),
+        groups = ConfirmGroups(
+          repo,
+          now: now,
+          picked: c.today.keys,
+          of: project,
+        ),
+        list = groups.next,
+        rows = list.inHand.toList(),
+        later = [...list.routines, ...list.resting],
+        someday = _somedayRows(project),
+        gate = projectGate(project),
+        added = {
+          project.id: {
+            for (final i in changes?.added ?? const <SeenItem>[]) i.id,
+          },
+        };
+    NextView viewOf(NextList list, ColumnFrame frame) => NextView(
+      list: list,
+      wide: frame.wide,
+      shape: frame.shape,
+      gutter: frame.gutter,
+      added: added,
+    );
+    // 画面に並ぶ行（上から順）。
+    final all = [
+      ...currentRows(project),
+      ...groups.readings,
+      ...rows,
+      ...later,
+      ...someday,
+      ...groups.openRows,
+      ...groups.shelved,
+      ...list.candidates,
+    ];
+    return columns(
+      at: widget.page,
+      rows: [for (final row in all) row.id],
+      notices: notices,
+      middle: (frame) {
+        final next = viewOf(list, frame), open = viewOf(groups.openList, frame);
+        return [
+          _head(project, frame),
+          nextInset(_aims(project, editable: gate.editable)),
+          for (final note in _notes(
+            project,
+            now,
+            gate,
+            changes,
+            all,
+            wide: frame.wide,
+          ))
+            Padding(
+              key: note.key == null ? null : ValueKey(('note', note.key)),
+              padding: const EdgeInsets.only(top: 16),
+              child: nextInset(note),
+            ),
+          if (!project.merged) ...[
+            if (milestonesAhead(project, editable: gate.editable)
+                case final line?)
+              Padding(
+                key: const ValueKey('part-project-milestones'),
+                padding: const EdgeInsets.only(top: 22),
+                child: nextInset(line),
               ),
-              const SizedBox(height: 6),
-              Text(
-                '自動で作られる部分が手で書き換えられているため、${timeLabel(project.generatedAt)}から更新されていません。'
-                '下の内容は、止まったときのものです${conflict.count > 1 ? '（作り直した版が${conflict.count}件、別に残してあります）' : ''}。',
-                style: const TextStyle(fontSize: 13, height: 1.6),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                lines.isEmpty
-                    ? '手で変えた行は見つかりませんでした（行の削除や並べ替えだけの可能性があります）。'
-                    : '手で変えた行${conflict.comparedWithGenerated ? '' : '（最新のAIの版との違いです。AIの側で変わったところも含みます）'}:',
-                style: Theme.of(context).textTheme.labelLarge
-                    ?.copyWith(fontSize: 13),
-              ),
-              for (final line in lines.take(shown))
+            currentPart(project, open, groups.readings),
+            _nextPart(project, rows, later, someday, next),
+            _openPart(project, groups, open, editable: gate.editable),
+            ?decisionsPart(project, next),
+            // 狭い画面では、右の欄の代わりに、ここへ続ける。
+            if (!frame.wide)
+              for (final part in projectAside(
+                project,
+                next,
+                editable: gate.editable,
+              ))
                 Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(line, style: noteStyle(context)),
-                ),
-              if (lines.length > shown)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    'ほか${lines.length - shown}行',
-                    style: noteStyle(context),
+                  key: part.key == null ? null : ValueKey(('aside', part.key)),
+                  padding: EdgeInsets.only(
+                    top: HubLook.of(context).touch ? 28 : 32,
                   ),
+                  child: part,
                 ),
-              const SizedBox(height: 12),
-              if (requested)
-                const NoticeBox('AIの版に戻す依頼を送りました。Mac miniで処理されると、最新のまとめに替わります。')
-              else
-                OutlinedButton.icon(
-                  key: const Key('conflict-resolve'),
-                  onPressed: c.loading || c.saving || c.captureWarning != null
-                      ? null
-                      : () => resolveConflict(project, conflict),
-                  icon: const Icon(Icons.restore, size: 18),
-                  label: const Text('AIの版に戻す'),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// 望む結果の下に置くやらないこと（本人が決めた範囲の外）。書いてあるときだけ、たたんで出す。
-  /// 書く・直すのは「呼び名とキーワード」の画面（本体が対応しているときだけ欄がある）。
-  Widget projectNotDoing(HubProject project, bool editable) {
-    final lines = project.notDoing;
-    if (lines.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      key: const Key('project-not-doing'),
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Card(
-        child: ExpansionTile(
-          title: Text(
-            'やらないこと（${lines.length}件）',
-            style: Theme.of(context).textTheme.labelLarge,
-          ),
-          subtitle: Text(
-            '自分で決めた、範囲の外です。AIはこれに当たる次の一手を出しません。',
-            style: noteStyle(context),
-          ),
-          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
-          expandedCrossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SelectableText(
-              lines.map((l) => '・$l').join('\n'),
-              key: const Key('project-not-doing-text'),
-              style: const TextStyle(height: 1.6),
+          ],
+          for (final (i, part) in closedParts(project).indexed)
+            Padding(
+              key: ValueKey(('closed', part.key)),
+              padding: EdgeInsets.only(top: i == 0 ? 24 : 0),
+              child: part,
             ),
-            if (repo.intakeFeatures.notDoing)
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  key: const Key('project-not-doing-edit'),
-                  onPressed: editable ? () => changeDefinition(project) : null,
-                  icon: const Icon(Icons.edit_outlined, size: 16),
-                  label: const Text('やらないことを直す'),
-                ),
+        ];
+      },
+      side: ({required roomy}) => sidePane(
+        nextPickedRow(),
+        today: list.today,
+        roomy: roomy,
+        idleLabel: 'このプロジェクトの候補と最近のメモ',
+        idle: () => nextStack(gap: 28, [
+          if (project.merged)
+            paneSay('統合済みのプロジェクトです。メモや候補は、統合先の画面に並びます。')
+          else
+            ...projectAside(
+              project,
+              NextView(
+                list: list,
+                shape: HubRowShape.below,
+                added: added,
+                wide: true,
               ),
-          ],
-        ),
+              editable: gate.editable,
+            ),
+        ]),
       ),
     );
   }
 
-  /// プロジェクトの画面の先頭に置く望む結果。書いていなければ、対応した本体のときだけ書く操作を出す。
-  Widget projectOutcome(HubProject project, bool editable) {
-    final lines = project.outcomeLines,
-        supported = repo.intakeFeatures.projectOutcome != null;
-    if (lines.isEmpty && !supported) return const SizedBox.shrink();
-    final edit = supported
-        ? TextButton.icon(
-            key: const Key('project-outcome-edit'),
-            onPressed: editable ? () => changeDefinition(project) : null,
-            icon: const Icon(Icons.edit_outlined, size: 16),
-            label: Text(lines.isEmpty ? '「どうなったら終わりか」を書く' : '「どうなったら終わりか」を直す'),
-          )
-        : null;
-    // 書いていないときは1行だけにし、画面の先頭を大きく押し下げない。
-    if (lines.isEmpty) {
-      return Padding(
-        key: const Key('project-outcome'),
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 4,
+  /// 「いつかやる」に置いた項目（最後に見直した日の古い順）。休んでいる・終わったプロジェクトの項目は「いつかやる」の画面には
+  /// 並ばないので、ここから決める。
+  List<NextRow> _somedayRows(HubProject project) {
+    final items = [
+      for (final i in project.nowItems)
+        if (i.someday) i,
+    ];
+    String day(NowItemRef i) => i.somedayReviewed ?? i.somedaySince!;
+    mergeSort(items, compare: (a, b) => day(a).compareTo(day(b)));
+    return [for (final i in items) nextRowOf(repo, project.id, i)];
+  }
+
+  // ---- 頭 ----
+
+  Widget _head(HubProject project, ColumnFrame frame) {
+    final look = HubLook.of(context),
+        size = look.touch ? 48.0 : look.iconBox + 0.0,
+        more = IconButton(
+          key: const Key('project-more'),
+          tooltip: 'このプロジェクトについて',
+          focusNode: nextLine(aboutId(project)),
+          constraints: BoxConstraints.tightFor(width: size, height: size),
+          padding: EdgeInsets.zero,
+          onPressed: () => openPane(aboutId(project), wide: frame.wide),
+          icon: const HubIcon(HubIcons.more, size: 20),
+        );
+    return pageHead(
+      project.title,
+      wide: frame.wide,
+      place: 'プロジェクト',
+      titleKey: const Key('project-title'),
+      actions: (room) {
+        final full = _copyWidth(look) + size, words = full <= room;
+        return (
+          // 印だけにするほど狭いときは、置き場の名前も出さない。
+          width: words ? full : double.infinity,
           children: [
-            Text(
-              'どうなったら終わりか: 未記入',
-              key: const Key('project-outcome-empty'),
-              style: inlineLabelStyle(context),
-            ),
-            ?edit,
+            _copyButton(project, words: words),
+            more,
           ],
-        ),
+        );
+      },
+    );
+  }
+
+  static const _copyLabel = 'AIに渡す文章';
+
+  /// 文字も出したときの、「AIに渡す文章」のボタンの幅。
+  double _copyWidth(HubLook look) =>
+      textWidth(
+        context,
+        _copyLabel,
+        look.bodyStyle.copyWith(fontWeight: FontWeight.w600),
+      ) +
+      16 +
+      8 +
+      32;
+
+  /// AIに渡す文章をコピーする。狭くて文字が入らなければ、印だけにする（[words]がfalse）。
+  Widget _copyButton(HubProject project, {required bool words}) {
+    const icon = HubIcon(HubIcons.copy, size: 16);
+    final look = HubLook.of(context),
+        copy = c.loading ? null : () => _copyContext(project);
+    if (!words) {
+      return IconButton(
+        key: const Key('copy-context'),
+        tooltip: '$_copyLabelをコピー',
+        constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+        padding: EdgeInsets.zero,
+        onPressed: copy,
+        icon: const HubIcon(HubIcons.copy, size: 20),
       );
     }
-    return Padding(
-      key: const Key('project-outcome'),
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'どうなったら終わりか',
-                style: Theme.of(context).textTheme.labelLarge,
-              ),
-              const SizedBox(height: 4),
-              SelectableText(
-                lines.join('\n'),
-                key: const Key('project-outcome-text'),
-                style: const TextStyle(height: 1.6),
-              ),
-              if (edit != null)
-                Align(alignment: Alignment.centerRight, child: edit),
-            ],
+    return Tooltip(
+      message: 'このプロジェクトのことを、ほかのAIに伝える文章をコピーします',
+      excludeFromSemantics: true,
+      child: Semantics(
+        hint: 'コピーします',
+        child: OutlinedButton(
+          key: const Key('copy-context'),
+          style: OutlinedButton.styleFrom(
+            padding: EdgeInsets.symmetric(horizontal: look.touch ? 14 : 12),
+          ),
+          onPressed: copy,
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [icon, SizedBox(width: 8), Text(_copyLabel)],
           ),
         ),
       ),
     );
   }
 
-  /// プロジェクトの領域（本人が付けた責任の範囲）と、付ける・変える操作。領域に対応していない本体では、付いていても示すだけ。
-  Widget projectArea(HubProject project, bool editable) {
-    final supported = repo.intakeFeatures.areas;
-    if (project.area == null && !supported) return const SizedBox.shrink();
-    return Padding(
-      key: const Key('project-area'),
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 4,
-        children: [
-          Text(
-            '領域: ${project.area ?? '未設定'}',
-            key: const Key('project-area-label'),
-            style: inlineLabelStyle(context),
-          ),
-          if (supported)
-            TextButton.icon(
-              key: const Key('project-area-edit'),
-              onPressed: editable ? () => changeArea(project) : null,
-              icon: const Icon(Icons.folder_outlined, size: 16),
-              label: Text(project.area == null ? '領域を付ける' : '領域を変える'),
-            ),
-        ],
-      ),
-    );
+  Future<void> _copyContext(HubProject project) async {
+    try {
+      final text = await c.context(project.id);
+      await Clipboard.setData(ClipboardData(text: text));
+      told.say('AIに渡す文章をコピーしました');
+    } catch (e) {
+      tellFailure(e);
+    }
   }
 
-  List<Widget> projectView(HubProject project) {
-    final now = DateTime.now(),
-        requested = repo.projectStatusRequestIdFor(project.id) != null,
-        defining =
-            repo.projectDefinitionRequestIdFor(project.id) != null ||
-            repo.projectAreaRequestIdFor(project.id) != null,
-        merging = repo.projectMergeRequestIdFor(project.id) != null,
-        mergeTarget = repo.projects[project.mergeTarget],
-        sources = repo.mergedSources(project.id),
-            // 統合と取り消しは、統合済みのプロジェクトでも依頼できる（取り消しのため）。
-            mergeable =
-            !c.loading &&
-            !c.saving &&
-            !requested &&
-            !defining &&
-            !merging &&
-            c.captureWarning == null &&
-            project.definitionHash != null,
-        editable =
-            !c.loading &&
-            !c.saving &&
-            !requested &&
-            !defining &&
-            !merging &&
-            !project.merged &&
-            c.captureWarning == null &&
-            project.definitionHash != null,
-        changes = c.changesSince(project, visit: true),
-        added = changes?.added.map((i) => i.id).toSet() ?? const <String>{};
-    final theme = Theme.of(context);
-    // 見出しの下の操作は、行の操作より一回り大きいが、本文より目立たない大きさにそろえる。
-    final actionStyle = compactOutlinedStyle(context);
-    // 本体がいつも付ける「未検証の要約」の注意は、欄の見出しの下に小さく添える（毎回の大きな注意にしない）。
-    // 「やらない」にした候補のうち、項目一覧の項目（[HubProject.excludedItems]）には載っていないもの。
-    final declined = [
-      for (final d in repo.droppedIn(project.id))
-        if (d.way is RestoreCandidates) d,
-    ];
-    final summaryNote = project.warnings.where(
-          (w) => w == HubProject.summaryWarning,
-        ),
-        problems = project.warnings.where(
-          (w) => w != HubProject.summaryWarning,
-        );
-    return [
-      title(
-        label: 'プロジェクト · ${project.lifecycleLabel}',
-        project.title,
-        '${projectStatusLine(project, now)}\n最新の根拠: ${timeLabel(project.lastEvidenceAt)} · 要約の生成: ${timeLabel(project.generatedAt)}',
-      ),
-      // 休止・完了にしたときに本人が残した締めのひとこと（再開するときの手がかりなど）。
-      if (repo.statusNoteFor(project.id) case final closing?)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: NoticeBox(
-            '${statusNoteLabels[closing.status]}（${projectLifecycleLabels[closing.status]}にしたとき${DateTime.tryParse(closing.changedAt) == null ? '' : '・${timeLabel(DateTime.tryParse(closing.changedAt))}'}）:\n${closing.note}',
-            key: const Key('project-status-note'),
-          ),
-        ),
-      ...resumePanel(project, editable),
-      projectOutcome(project, editable),
-      projectNotDoing(project, editable),
-      projectArea(project, editable),
-      projectGoals(project),
-      milestonesPanel(project, editable),
-      metricsPanel(project, editable),
-      concernsPanel(project, editable),
-      if (project.stale(now))
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: NoticeBox(
-            '$projectStaleDays日を超えて新しいメモがなく、その間に繰り返しの完了もありません。続けるか、休みにするか、終わりにするかを決めてください。${project.outcomeLines.isEmpty ? '' : '\nどうなったら終わりか: ${project.outcomeLines.join(' / ')}'}',
-            key: const Key('project-stale'),
-          ),
-        ),
-      if (requested)
-        const Padding(
-          padding: EdgeInsets.only(bottom: 10),
-          child: NoticeBox('状態の変更を依頼済みです。Mac miniで処理されると反映されます。'),
-        ),
-      if (project.nowConflict case final conflict?)
-        conflictPanel(project, conflict),
-      if (mergeTarget != null)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              NoticeBox(
-                'このプロジェクトは「${mergeTarget.title}」に統合済みです。このプロジェクトを指定したメモ・完了報告・日付は、統合先のものとして読みます。現在地と次の一手は統合先で確認してください。',
-                key: const Key('project-merged'),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 12,
-                runSpacing: 8,
-                children: [
-                  FilledButton.icon(
-                    key: const Key('project-merge-target'),
-                    onPressed: () =>
-                        widget.onNavigate('project:${mergeTarget.id}'),
-                    icon: const Icon(Icons.arrow_forward, size: 18),
-                    label: Text('統合先「${mergeTarget.title}」を開く'),
+  /// 名前のすぐ下に置く、「どうなったら終わりか」と、結んだ目標。
+  Widget _aims(HubProject project, {required bool editable}) {
+    final look = HubLook.of(context),
+        lines = project.outcomeLines,
+        writes = repo.intakeFeatures.projectOutcome != null && !project.merged,
+        edit = writes && editable
+            ? () => changeDefinition(project, at: DefinitionPart.outcome)
+            : null,
+        goals = projectGoals(project);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (lines.isNotEmpty)
+          Padding(
+            key: const Key('project-outcome'),
+            padding: EdgeInsets.only(top: look.touch ? 0 : 6),
+            child: Transform.translate(
+              offset: const Offset(-6, 0),
+              child: HubTap(
+                key: const Key('project-outcome-edit'),
+                radius: 6,
+                label: 'どうなったら終わりか: ${lines.join('、')}',
+                onTap: edit,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: look.touch ? 10 : 3,
                   ),
-                  // 取り消せるのは直接の統合先からだけ（本体と同じ）。
-                  if (project.mergedInto == mergeTarget.id)
-                    OutlinedButton.icon(
-                      key: const Key('project-unmerge'),
-                      onPressed: mergeable
-                          ? () => unmergeProject(project)
-                          : null,
-                      icon: const Icon(Icons.call_split, size: 18),
-                      label: const Text('統合を取り消す'),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      if (sources.isNotEmpty)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              NoticeBox(
-                '統合されたプロジェクト: ${sources.map((p) => p.title).join('、')}\nこれらを指定したメモ・完了報告・日付も、このプロジェクトのものとして読んでいます。',
-                key: const Key('project-merge-sources'),
-              ),
-              // 統合済みのプロジェクトはメニューに出さないので、取り消しのためにここから開けるようにする。
-              Wrap(
-                spacing: 4,
-                children: [
-                  for (final source in sources)
-                    TextButton(
-                      key: Key('project-merge-source-${source.id}'),
-                      onPressed: () =>
-                          widget.onNavigate('project:${source.id}'),
-                      child: Text('「${source.title}」を開く'),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      if (merging)
-        const Padding(
-          padding: EdgeInsets.only(bottom: 10),
-          child: NoticeBox(
-            '統合（または取り消し）を依頼済みです。Mac miniで処理されると反映されます。',
-            key: Key('project-merge-requested'),
-          ),
-        ),
-      if (defining)
-        const Padding(
-          padding: EdgeInsets.only(bottom: 10),
-          child: NoticeBox(
-            '呼び名とキーワード（または「どうなったら終わりか」・領域）の変更を依頼済みです。Mac miniで処理されると反映されます。',
-            key: Key('project-definition-requested'),
-          ),
-        ),
-      // メモがどのプロジェクトのものかを見分ける手がかり。
-      Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: SelectableText(
-          '呼び名: ${project.aliases.isEmpty ? 'なし' : project.aliases.join('・')} · キーワード: ${project.keywords.isEmpty ? 'なし' : project.keywords.join('・')}（メモを見分ける手がかり）',
-          key: const Key('project-terms'),
-          style: theme.textTheme.bodySmall,
-        ),
-      ),
-      // 手がかりのないメモに繰り返し出る語（本体が拾ったキーワードの候補）。開くと「呼び名とキーワード」で加える・候補にしないを選べる。
-      if (repo.keywordHintsFor(project) case final hints when hints.isNotEmpty)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: TextButton.icon(
-              key: const Key('project-keyword-hints'),
-              style: actionStyle,
-              onPressed: editable ? () => changeDefinition(project) : null,
-              icon: const Icon(Icons.lightbulb_outline, size: 16),
-              label: Text(
-                'キーワードの候補: ${hints.take(3).map((h) => h.term).join('・')}${hints.length > 3 ? ' ほか${hints.length - 3}件' : ''}',
+                  child: PhraseText(
+                    lines.join('\n'),
+                    key: const Key('project-outcome-text'),
+                    style: look.ownStyle(look.large).copyWith(height: 1.6),
+                  ),
+                ),
               ),
             ),
+          )
+        else if (writes)
+          Padding(
+            padding: EdgeInsets.only(top: look.touch ? 0 : 6),
+            child: HubLink(
+              '＋ どうなったら終わりかを書く',
+              key: const Key('project-outcome-empty'),
+              onPressed: edit,
+            ),
           ),
+        if (goals != null)
+          Padding(padding: const EdgeInsets.only(top: 4), child: goals),
+      ],
+    );
+  }
+
+  // ---- 知らせ ----
+
+  /// 頭の下に並べる知らせ（休んでいる・止まっている・統合済み・反映待ちなど）。
+  List<Widget> _notes(
+    HubProject project,
+    DateTime now,
+    ({bool editable, bool mergeable}) gate,
+    ProjectChanges? changes,
+    List<NextRow> rows, {
+    required bool wide,
+  }) {
+    final look = HubLook.of(context), today = hubToday(now);
+    Widget say(String text, {Key? key, Color? color}) => PhraseText(
+      text,
+      key: key,
+      style: look.bodyStyle.copyWith(color: color),
+    );
+    Widget small(String text, {Key? key}) =>
+        PhraseText(text, key: key, style: look.noteStyle);
+    Widget actions(List<Widget> children) => Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Wrap(
+        spacing: 18,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: children,
+      ),
+    );
+    final into = repo.projects[project.mergeTarget],
+        sources = repo.mergedSources(project.id),
+        status = repo.projectStatusRequestIdFor(project.id),
+        merging = repo.projectMergeRequestIdFor(project.id),
+        defining =
+            repo.projectDefinitionRequestIdFor(project.id) ??
+            repo.projectAreaRequestIdFor(project.id),
+        problems = project.warnings.where(
+          (w) =>
+              w != HubProject.summaryWarning &&
+              (w != HubProject.changedWarning || project.nowConflict == null),
         ),
+        days = project.lastActivityAt == null
+            ? 0
+            : daysAgo(project.lastActivityAt!, now);
+    return [
+      if (project.nowConflict case final conflict?)
+        _conflict(project, conflict),
       for (final warning in problems)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: NoticeBox(warning),
+        HubNote(late: warning != HubProject.notMade, children: [say(warning)]),
+      // まとめが止まっている・同期の途中のときは、上の知らせだけにする。
+      if (project.beforeEdit && project.intact)
+        HubNote(
+          key: const Key('project-before-edit'),
+          children: [say('編集したメモの内容は、まだここに出ていません。次の反映で変わります。')],
+        ),
+      if (into != null)
+        HubNote(
+          key: const Key('project-merged'),
+          children: [
+            say('「${into.title}」に統合済みです。'),
+            small(
+              'このプロジェクトを指定したメモ・完了・日付は、統合先のものとして読みます。現在地と次の一手は、統合先で確認してください。',
+            ),
+            actions([
+              FilledButton(
+                key: const Key('project-merge-target'),
+                onPressed: () => widget.onNavigate('project:${into.id}'),
+                child: const Text('統合先を開く'),
+              ),
+              // 取り消せるのは直接の統合先からだけ（本体と同じ）。
+              if (project.mergedInto == into.id)
+                HubLink(
+                  '統合を取り消す',
+                  key: const Key('project-unmerge'),
+                  onPressed: gate.mergeable
+                      ? () => unmergeProject(project)
+                      : null,
+                ),
+            ]),
+          ],
+        ),
+      if (!project.merged && project.lifecycle != 'active')
+        _resting(project, gate, today)
+      else if (project.stale(now))
+        HubNote(
+          key: const Key('project-stale'),
+          children: [
+            say('$days日、動きがありません。'),
+            small('続けるなら、次の一手を1つ決めておくと動き出しやすくなります。'),
+            actions([
+              OutlinedButton(
+                key: const Key('project-stale-rest'),
+                onPressed: gate.editable
+                    ? () => changeStatus(project, initial: 'paused')
+                    : null,
+                child: const Text('しばらく休む'),
+              ),
+              HubLink(
+                '終わりにする',
+                key: const Key('project-stale-finish'),
+                onPressed: gate.editable
+                    ? () => changeStatus(project, initial: 'done')
+                    : null,
+              ),
+            ]),
+          ],
+        ),
+      for (final (id, key, text) in [
+        (status, 'project-status-requested', '状態の変更は、まだ反映されていません。'),
+        (merging, 'project-merge-requested', '統合（または取り消し）の依頼は、まだ反映されていません。'),
+        (
+          defining,
+          'project-definition-requested',
+          '呼び名・キーワード・「どうなったら終わりか」・領域の変更は、まだ反映されていません。',
+        ),
+      ])
+        if (id != null) waitingLine(text, key: Key(key), requestId: id),
+      if (sources.isNotEmpty)
+        HubNote(
+          key: const Key('project-merge-sources'),
+          children: [
+            say('統合したプロジェクト: ${sources.map((p) => p.title).join('、')}'),
+            small('これらを指定したメモ・完了・日付も、このプロジェクトのものとして読んでいます。'),
+            // 統合済みのプロジェクトは左の並びに出さないので、取り消しのためにここから開けるようにする。
+            actions([
+              for (final source in sources)
+                HubLink(
+                  '「${source.title}」を開く',
+                  key: Key('project-merge-source-${source.id}'),
+                  onPressed: () => widget.onNavigate('project:${source.id}'),
+                ),
+            ]),
+          ],
         ),
       if (changes != null && !changes.isEmpty)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: NoticeBox(
-            [
-              '前回見てから: 新しい項目${changes.added.length}件・外れた項目${changes.removed.length}件',
-              for (final item in changes.removed.take(5))
+        HubNote(
+          key: const Key('project-changes'),
+          children: [
+            say(
+              '前回見てから、${[if (changes.added.isNotEmpty) '新しい項目が${changes.added.length}件', if (changes.removed.isNotEmpty) '外れた項目が${changes.removed.length}件'].join('、')}あります。',
+            ),
+            if (changes.added.isNotEmpty)
+              ..._added(changes.added, rows, wide: wide),
+            for (final item in changes.removed.take(5))
+              small(
                 '外れた（${sectionLabels[item.section] ?? item.section}）: ${item.text.isEmpty ? '（本文は記録していません）' : item.shown}',
-              if (changes.removed.length > 5)
-                'ほか${changes.removed.length - 5}件',
-            ].join('\n'),
-            key: const Key('project-changes'),
+              ),
+            if (changes.removed.length > 5)
+              small('ほか${changes.removed.length - 5}件'),
+          ],
+        ),
+    ];
+  }
+
+  /// 前回見てから増えた項目。画面に並んでいるもの（[rows]）は、押すと中身を出す。
+  List<Widget> _added(
+    List<SeenItem> added,
+    List<NextRow> rows, {
+    required bool wide,
+  }) {
+    final look = HubLook.of(context),
+        found = {
+          for (final row in rows)
+            if (row.entry case final entry?)
+              ?SeenItem.of(row.section, entry)?.id: row,
+        };
+    return cutList('project-added', '新しい項目', added, limit: 3, inset: false, (
+      item,
+      i,
+    ) {
+      final row = found[item.id],
+          text = row?.shown ?? item.shown,
+          place = row != null && row.candidate
+              ? 'やることの候補'
+              : row != null && row.reading && row.section == 'open'
+              ? 'AIの読み取り'
+              : sectionLabels[item.section] ?? item.section;
+      // 押せる範囲の分だけ左へ出して、文の頭を上の文とそろえる。
+      return Transform.translate(
+        offset: const Offset(-6, 0),
+        child: HubTap(
+          key: Key('project-added-$i'),
+          radius: 6,
+          label: '新しい項目: $text（$place）',
+          onTap: row == null ? null : () => openPane(row.id, wide: wide),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: look.touch ? 48 : 28),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                heightFactor: 1,
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(text: text),
+                      TextSpan(text: '\u2002$place', style: look.noteStyle),
+                    ],
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: look.bodyStyle,
+                ),
+              ),
+            ),
           ),
         ),
-      const SizedBox(height: 6),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          OutlinedButton.icon(
-            key: const Key('project-pin'),
-            style: actionStyle,
-            onPressed: () => togglePin(project),
-            icon: Icon(
-              repo.isPinned(project.id)
-                  ? Icons.push_pin
-                  : Icons.push_pin_outlined,
-              size: 18,
+      );
+    });
+  }
+
+  /// 休んでいる・終わったプロジェクトの様子。そうしたときのひとこと・また始めるかを考える日と、また始める操作。
+  Widget _resting(
+    HubProject project,
+    ({bool editable, bool mergeable}) gate,
+    String today,
+  ) {
+    final look = HubLook.of(context),
+        paused = project.lifecycle == 'paused',
+        entry = repo.pausedEntryOf(project.id),
+        on = entry?.resumeOn,
+        waiting = repo.somedayReviewRequestIdFor('project', project.id) != null,
+            // 日を決められるのは、対応した本体で休んでいるときだけ。
+            dated =
+            entry != null && (on != null || repo.intakeFeatures.projectResume);
+    return HubNote(
+      key: const Key('project-resting'),
+      children: [
+        PhraseText(paused ? '休んでいます。' : '終わったプロジェクトです。', style: look.bodyStyle),
+        if (closingNote(project, today) case final said?)
+          Padding(padding: const EdgeInsets.only(top: 4), child: said),
+        if (dated)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Wrap(
+              key: const Key('project-resume'),
+              spacing: 12,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  'また始めるかを考える日: ${on == null ? '決めていません' : nextDate(on, today)}',
+                  style: look.noteStyle.copyWith(
+                    color: on != null && on.compareTo(today) <= 0
+                        ? look.shu
+                        : null,
+                  ),
+                ),
+                if (waiting)
+                  Text('反映待ち', style: look.noteStyle)
+                else if (repo.intakeFeatures.projectResume)
+                  HubLink(
+                    on == null ? '決める' : '変える',
+                    key: const Key('project-resume-edit'),
+                    size: look.small,
+                    semanticLabel: 'また始めるかを考える日を${on == null ? '決める' : '変える'}',
+                    onPressed: gate.editable && !busy
+                        ? () => restProject(entry)
+                        : null,
+                  ),
+              ],
             ),
-            label: Text(repo.isPinned(project.id) ? 'ピン留めを外す' : 'ピン留め'),
           ),
-          OutlinedButton.icon(
-            key: const Key('project-history'),
-            style: actionStyle,
-            onPressed: project.history == null
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: OutlinedButton(
+            key: const Key('project-resume-start'),
+            onPressed: gate.editable && !waiting
+                ? () => entry != null
+                      ? startSomeday(entry, null, project)
+                      : changeStatus(project, initial: 'active')
+                : null,
+            child: const Text('また始める'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 手で書き換えたため更新が止まったまとめ（NOW.md）の説明と、AIの版に戻す操作。
+  Widget _conflict(HubProject project, NowConflict conflict) {
+    const shown = 8;
+    final look = HubLook.of(context),
+        lines = conflict.manualLines,
+        requested = repo.conflictRequestIdFor(project.id);
+    return HubNote(
+      key: const Key('now-conflict'),
+      late: true,
+      children: [
+        PhraseText(
+          'まとめの更新が止まっています。',
+          style: look.bodyStyle.copyWith(fontWeight: FontWeight.w600),
+        ),
+        PhraseText(
+          '自動で作られる部分が手で書き換えられているため、${compactTime(project.generatedAt)}から更新されていません。'
+          '下の内容は、止まったときのものです${conflict.count > 1 ? '（作り直した版が${conflict.count}件、別に残してあります）' : ''}。',
+          style: look.noteStyle,
+        ),
+        const SizedBox(height: 8),
+        PhraseText(
+          lines.isEmpty
+              ? '手で変えた行は見つかりませんでした（行の削除や並べ替えだけの可能性があります）。'
+              : '手で変えた行${conflict.comparedWithGenerated ? '' : '（最新のAIの版との違いです。AIの側で変わったところも含みます）'}:',
+          style: look.noteStyle.copyWith(color: look.ink),
+        ),
+        for (final line in lines.take(shown))
+          Text('・${manualLineLabel(line)}', style: look.noteStyle),
+        if (lines.length > shown)
+          Text('ほか${lines.length - shown}行', style: look.noteStyle),
+        const SizedBox(height: 10),
+        if (requested != null)
+          waitingLine('AIの版に戻す依頼は、まだ反映されていません。', requestId: requested)
+        else
+          OutlinedButton(
+            key: const Key('conflict-resolve'),
+            onPressed: c.loading || c.saving || c.captureWarning != null
                 ? null
-                : () => showHistory(project),
-            icon: const Icon(Icons.timeline, size: 18),
-            label: Text(project.history == null ? '経緯（未生成）' : '経緯'),
+                : () => resolveConflict(project, conflict),
+            child: const Text('AIの版に戻す'),
           ),
-          // 資料のページは、資料のあるプロジェクトにだけ本体が作る。資料の一覧を書く本体なら、空の資料棚も開ける。
-          // 統合済みのプロジェクトの資料は統合先にまとまるので、統合先の資料を開く。
-          if ((mergeTarget ?? project).shelf != null ||
-              repo.referenceIndex != null)
-            OutlinedButton.icon(
-              key: const Key('project-shelf'),
-              style: actionStyle,
-              onPressed: () => showShelf(mergeTarget ?? project),
-              icon: const Icon(Icons.bookmarks_outlined, size: 18),
-              label: Text(mergeTarget == null ? '資料' : '資料（統合先）'),
-            ),
-          OutlinedButton.icon(
-            key: const Key('project-guided'),
-            style: actionStyle,
-            onPressed: c.loading || c.captureWarning != null
-                ? null
-                : () => showGuided(context, c, project: project.id),
-            icon: const Icon(Icons.checklist, size: 18),
-            label: const Text('AIと考える'),
-          ),
-          OutlinedButton.icon(
-            key: const Key('copy-context'),
-            style: actionStyle,
-            onPressed: c.loading
-                ? null
-                : () async {
-                    try {
-                      final text = await c.context(project.id);
-                      await Clipboard.setData(ClipboardData(text: text));
-                      told.say('AIに渡す文章をコピーしました');
-                    } catch (e) {
-                      tellFailure(e);
-                    }
-                  },
-            icon: const Icon(Icons.copy, size: 18),
-            label: const Text('AIに渡す文章をコピー'),
-          ),
-          // ふだん使わない変更は「…」にまとめる。
-          PopupMenuButton<VoidCallback>(
-            key: const Key('project-more'),
-            tooltip: 'ほかの操作',
-            icon: const Icon(Icons.more_horiz),
-            onSelected: (action) => action(),
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                key: const Key('project-status'),
-                enabled: editable,
-                value: () => changeStatus(project),
-                child: const Text('状態を変える（休み・完了など）'),
-              ),
-              PopupMenuItem(
-                key: const Key('project-definition'),
-                enabled: editable,
-                value: () => changeDefinition(project),
-                child: Text(
-                  repo.intakeFeatures.projectOutcome == null
-                      ? '呼び名とキーワードを変える'
-                      : '呼び名・キーワード・「どうなったら終わりか」を変える',
-                ),
-              ),
-              // 手で書いた統合先が見つからない・循環している定義は、直すまで統合を依頼できない（本体が断る）。
-              if (!project.merged && project.mergedInto == null)
-                PopupMenuItem(
-                  key: const Key('project-merge'),
-                  // ほかのプロジェクトの統合先になっているプロジェクトは、統合元にできない（本体と同じ）。
-                  enabled: mergeable && sources.isEmpty,
-                  value: () => mergeProject(project),
-                  child: const Text('ほかのプロジェクトへ統合'),
-                ),
-              // 期間のある目標を置き、このプロジェクトを結ぶ（ほかの目標に結ぶのは、「プロジェクト」の目標の「…」から）。
-              if (repo.intakeFeatures.goals &&
-                  !project.merged &&
-                  project.lifecycle == 'active')
-                PopupMenuItem(
-                  key: const Key('project-goal-add'),
-                  enabled:
-                      goalsEditable &&
-                      !busy &&
-                      (repo.goals?.goals.length ?? 0) <
-                          repo.intakeFeatures.goalLimits!.max,
-                  value: () =>
-                      editGoal(context, c, null, withProject: project.id),
-                  child: const Text('目標を置いてこのプロジェクトを結ぶ'),
-                ),
-              if (canAddConcerns(project))
-                PopupMenuItem(
-                  key: const Key('project-concerns-add'),
-                  enabled:
-                      editable && repo.concernsRequestIdFor(project.id) == null,
-                  value: () => editProjectConcerns(context, c, project),
-                  child: const Text('懸念を置く（起きたら困ること）'),
-                ),
-            ],
-          ),
-        ],
+      ],
+    );
+  }
+
+  // ---- 次の一手 ----
+
+  Widget _nextPart(
+    HubProject project,
+    List<NextRow> rows,
+    List<NextRow> later,
+    List<NextRow> someday,
+    NextView view,
+  ) {
+    const name = 'project-next', title = '次の一手';
+    final look = HubLook.of(context),
+        count = rows.where((r) => !nextLeaving(r)).length,
+        adds = !project.merged && repo.intakeFeatures.actions;
+    return screenPart(name, [
+      nextInset(
+        HubSection(
+          title,
+          key: const Key(name),
+          count: count == 0 ? null : count,
+        ),
       ),
-      for (final section in [
-        ('current', '現在地'),
-        ('next', '次の一手'),
-        ('open', 'まだ決めていないこと'),
-        ('proposals', 'やることの候補'),
-      ]) ...[
-        sectionHeading(
-          section.$2,
-          note: section.$1 == 'current' && summaryNote.isNotEmpty
-              ? summaryNote.first
-              : null,
-          trailing: [
-            // 本人が決めた行動を、AIの整理を待たずに次の一手へ載せる。統合済みのプロジェクトには追加しない。
-            if (section.$1 == 'next' &&
-                !project.merged &&
-                c.repository?.intakeFeatures.actions == true)
-              TextButton.icon(
-                key: const Key('project-add-action'),
-                onPressed: busy || c.composing
-                    ? null
-                    : () => addAction(project: project),
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('次の一手を足す'),
-              ),
-            // 作業要約を待たずに、今どうなっているかを自分の言葉で書く。
-            if (section.$1 == 'current' &&
-                !project.merged &&
-                c.repository?.intakeFeatures.projectCurrent == true)
-              TextButton.icon(
-                key: const Key('project-current-edit'),
-                onPressed:
-                    busy ||
-                        c.composing ||
-                        repo.pendingCurrentOf(project.id) != null
-                    ? null
-                    : () => editProjectCurrent(context, c, project),
-                icon: const Icon(Icons.edit_outlined, size: 18),
-                label: Text(
-                  project.ownCurrent == null ? '現在地を書く' : '現在地を書き直す',
-                ),
-              ),
-            // 決めたい問いを、AIの整理を待たずに未解決へ載せる。
-            if (section.$1 == 'open' &&
-                !project.merged &&
-                c.repository?.intakeFeatures.actionQuestions == true)
-              TextButton.icon(
+      if (rows.isEmpty)
+        nextInset(
+          PhraseText(
+            project.generatedAt == null ? 'まだAIが読み取っていません。' : 'いまは、ありません。',
+            style: look.bodyStyle.copyWith(color: look.sub),
+          ),
+        ),
+      ...limitedRows(
+        name,
+        title,
+        rows,
+        limit: rows.length > 7 ? 5 : null,
+        line: (row, _) => nextRow(row, view, project: false),
+      ),
+      if (adds) quickAddField(hint: '次の一手を足す', project: project),
+      ?foldRows(
+        view,
+        'project-later',
+        'いまは手を付けないもの',
+        later,
+        note: '${later.length}件',
+        below: '次の回を待っている繰り返しと、見直す日まで休ませているものです。',
+        project: false,
+        inside: true,
+      ),
+      ?foldRows(
+        view,
+        'project-someday',
+        'いつかやる',
+        someday,
+        note: '${someday.length}件',
+        below: 'いまは取り組まないこととして置いたものです。押すと、始めるか、外すかを決められます。',
+        project: false,
+        inside: true,
+      ),
+    ]);
+  }
+
+  // ---- まだ決めていないこと ----
+
+  Widget _openPart(
+    HubProject project,
+    ConfirmGroups groups,
+    NextView view, {
+    required bool editable,
+  }) {
+    const name = 'project-open', title = 'まだ決めていないこと';
+    final look = HubLook.of(context),
+        rows = groups.openRows,
+        left = groups.open.length,
+        adds = !project.merged && repo.intakeFeatures.actionQuestions;
+    final (:shown, :hidden) = splitRows(name, rows, limit: 3);
+    return screenPart(name, [
+      nextInset(
+        HubSection(title, key: const Key(name), count: left == 0 ? null : left),
+      ),
+      if (rows.isEmpty)
+        nextInset(
+          PhraseText(
+            'いまは、ありません。',
+            style: look.bodyStyle.copyWith(color: look.sub),
+          ),
+        ),
+      for (final (i, row) in shown.indexed)
+        // 答えて反映を待っている問いは、同じところに線を引いて残す。
+        if (nextLeaving(row))
+          nextRow(row, view, project: false)
+        else
+          openRow(row, view, first: i == 0, project: false),
+      if (hidden.isNotEmpty) moreRows(name, title, hidden),
+      if (adds)
+        nextInset(
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: HubLink(
+                '＋ 決めたいことを足す',
                 key: const Key('project-add-question'),
                 onPressed: busy || c.composing
                     ? null
                     : () => addAction(project: project, question: true),
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('決めたいことを足す'),
-              ),
-          ],
-        ),
-        entryCard([
-          if (section.$1 == 'current' &&
-              (project.ownCurrent == null ||
-                  !project.sections['current']!.any((e) => e.own)))
-            ...ownCurrentRows(project),
-          if (section.$1 == 'next')
-            for (final action in project.pendingActions)
-              pendingActionRow(action),
-          if (section.$1 == 'open')
-            for (final question in project.pendingQuestions)
-              pendingActionRow(question),
-          if (project.sections[section.$1]!.isEmpty &&
-              (section.$1 != 'current' ||
-                  project.ownCurrent == null &&
-                      repo.pendingCurrentOf(project.id) == null) &&
-              (section.$1 != 'next' || project.pendingActions.isEmpty) &&
-              (section.$1 != 'open' || project.pendingQuestions.isEmpty))
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              child: Text(
-                project.generatedAt == null ? 'まだAIが読み取っていません。' : 'いまは、ありません。',
-                style: theme.textTheme.bodySmall,
-              ),
-            ),
-          // 本人が書いた現在地は、NOWと同じ位置（書いた日と作業要約の日の新しいほうが上）に1つにまとめて示す。
-          for (final (i, entry) in project.sections[section.$1]!.indexed)
-            // 項目一覧だけが届いていない間は、NOWの行のまま示す。
-            if (!entry.own || project.ownCurrent == null)
-              nowEntry(project, section.$1, entry, added)
-            else if (!project.sections[section.$1]!
-                .take(i)
-                .any((e) => e.own))
-              ...ownCurrentRows(project),
-        ]),
-      ],
-      // このプロジェクトで決めたこと（選んだ案・理由・答え合わせ）。
-      ...decisionsSection(project),
-      // このプロジェクトで採用した方針（AIへ渡している内容）。
-      ...projectPolicySection(context, c, project.id),
-      // このプロジェクトの増えた・片付けたの週ごとの推移。
-      ...flowSection(scope: project.id),
-      // 本人が記録から残した抜き書き。
-      ...excerptsSection(project),
-      if (project.resolvedItems.isNotEmpty) ...[
-        sectionHeading('片付けたこと'),
-        Card(
-          key: const Key('resolved-items'),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 12, 12, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final item in project.resolvedItems)
-                  _closedRow(
-                    '${repo.settledQuestion(item) ? '決まった' : '完了'}: ${item.shown}（${timeLabel(item.resolvedAt)}）',
-                    item.key,
-                    waiting: repo.returningItem(item.key),
-                    back: () => reopenItem(project.id, item),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ],
-      if (project.excludedItems.isNotEmpty || declined.isNotEmpty) ...[
-        sectionHeading(
-          '外したこと',
-          note: '「もうやらない」「決めなくてよい」や、AIの読み違いで外したものです。「片付けたこと」とは分けて並べます。理由と一言は、次からAIがメモを読むときに渡します（「もう古い」は、同じメモを読み直すときだけ）。',
-        ),
-        Card(
-          key: const Key('excluded-items'),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 12, 12, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final item in project.excludedItems)
-                  _closedRow(
-                    '${item.section == 'next' ? '次の一手' : 'まだ決めていないこと'}: ${item.shown}\n理由: ${exclusionReasonText(item.exclusionReason, item.exclusionLine)}${item.exclusionNote == null ? '' : '（${item.exclusionNote}）'}（${timeLabel(item.resolvedAt)}）',
-                    item.key,
-                    waiting: repo.returningItem(item.key),
-                    back: () => reopenItem(project.id, item),
-                  ),
-                // 「やらない」にした候補（項目一覧の項目には、もう載っていない）。
-                for (final d in declined)
-                  _closedRow(
-                    'やることの候補: ${d.shown}\n理由: やらない（${timeLabel(d.at)}）',
-                    d.key,
-                    waiting: repo.returning(d),
-                    back: () => bringBack(d),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ],
-      if (project.drafts.isNotEmpty) ...[
-        sectionHeading(
-          'コミット履歴の下書き',
-          note: '設定したリポジトリのコミット件名から作った下書きです。文を直してメモとして保存するか、「送らない」で片付けてください。',
-        ),
-        for (final draft in project.drafts)
-          Card(
-            key: Key('draft-${draft.id}'),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 14, 14, 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${draft.repo} · コミット${draft.commitCount}件 · 作成 ${timeLabel(draft.createdAt)}',
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  const SizedBox(height: 8),
-                  SelectableText(draft.text),
-                  const SizedBox(height: 8),
-                  if (repo.draftRequestIdFor(draft.id) != null)
-                    Text('操作済み（反映待ち）', style: noteStyle(context))
-                  else
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        OutlinedButton(
-                          key: Key('draft-use-${draft.id}'),
-                          onPressed: busy || c.composing
-                              ? null
-                              : () => showCapture(
-                                  context,
-                                  c,
-                                  draft: draft,
-                                  onNavigate: widget.onNavigate,
-                                ),
-                          child: const Text('メモとして保存'),
-                        ),
-                        TextButton(
-                          key: Key('draft-dismiss-${draft.id}'),
-                          onPressed: busy ? null : () => dismissDraft(draft),
-                          child: const Text('送らない'),
-                        ),
-                      ],
-                    ),
-                ],
               ),
             ),
           ),
-      ],
-      // 本人がメモに [[プロジェクト名]] と書いたメモ（統合したプロジェクトは統合先に集まる）。
-      ...backlinkSection(repo.projectBacklinks(project.id), tag: 'project'),
-      if (project.notes.trim().isNotEmpty) ...[
-        sectionHeading('手動メモ'),
-        SafeMarkdown(
-          text: project.notes,
-          sourcePath: repo.records[project.nowRecordId]?.path ?? '',
-          controller: c,
-          onRecord: open,
         ),
-        const SizedBox(height: 24),
-      ],
-      if (project.nowRecordId != null)
-        TextButton(
-          onPressed: () => open(project.nowRecordId!),
-          child: const Text('現状の本文と出典・日時を開く'),
-        ),
-    ];
+      ?foldedRows(
+        _shelved,
+        'いまは決めないもの',
+        '見直す日まで休ませているものと、先に済ませることが残っているものなどです。件数には入れていません。',
+        groups.shelved,
+        view,
+        project: false,
+      ),
+      ?concernsPart(project, editable: editable),
+    ]);
   }
-
-  /// 片付けた・外したものの1行。[waiting]は、反映を待っている依頼が、元に戻す依頼か（待っていなければnull）。
-  Widget _closedRow(
-    String text,
-    String key, {
-    required bool? waiting,
-    required VoidCallback back,
-  }) => Row(
-    children: [
-      Expanded(child: Text(text)),
-      if (waiting != null)
-        Text(waitingWords(back: waiting), style: noteStyle(context))
-      else
-        TextButton(
-          key: Key('reopen-${key.substring(0, 12)}'),
-          onPressed: busy ? null : back,
-          child: const Text('元に戻す'),
-        ),
-    ],
-  );
 }

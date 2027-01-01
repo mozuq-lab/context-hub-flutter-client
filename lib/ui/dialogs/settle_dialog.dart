@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../app/controller.dart';
 import '../../core/decision_checks.dart' show DecisionCheckLimits;
@@ -12,8 +13,6 @@ import '../parts.dart';
 import '../save_checks.dart';
 import '../undo.dart';
 import 'decision_check_dialog.dart' show DecisionCheckDateField;
-
-import 'package:flutter/services.dart';
 
 /// 問いを決まったことにするときに、書いたこと・選んだこと。どれもなくてよい。
 /// [decided]は自分の言葉で書いた決めたこと、[reason]は決めた理由、[checkOn]は答え合わせの日、
@@ -141,6 +140,8 @@ class _SettleDialogState extends State<SettleDialog> {
       key: Key(chosen == null ? 'resolve-dialog' : 'decision-dialog'),
       title: Text(chosen == null ? '決まったことにする' : '「${chosen.label}」にする'),
       onClose: () => Navigator.pop(context),
+      // 端末の「戻る」や枠の外で閉じると、書いたことは残る。
+      asks: false,
       content: SizedBox(
         width: 520,
         child: DialogScroll(
@@ -167,7 +168,7 @@ class _SettleDialogState extends State<SettleDialog> {
                       ? 'この問いを「${chosen.label}」に決めて、経緯に残します。${others.isEmpty ? '' : '見送った案（$others）も一緒に残ります。'}'
                       : decidedMax != null
                       ? '決めたことを書くと、${others.isEmpty ? '問いと一緒に' : '並べた選択肢（$others）も見送った案として、一緒に'}経緯に残ります。書かなくてもかまいません。'
-                      : 'この問いを、片付けたことへ移すよう依頼します。元のメモは変わりません。',
+                      : 'この問いを、片付けたことへ移すよう依頼します。もとのメモは変わりません。',
                 ),
               ],
               if (decidedMax != null &&
@@ -185,7 +186,6 @@ class _SettleDialogState extends State<SettleDialog> {
                     counterText:
                         '${_value(draft.decided)?.runes.length ?? 0}/$decidedMax',
                     errorText: _decidedError,
-                    errorMaxLines: 2,
                   ),
                   onChanged: (_) => setState(() {}),
                 ),
@@ -207,7 +207,6 @@ class _SettleDialogState extends State<SettleDialog> {
                     counterText:
                         '${_value(draft.reason)?.length ?? 0}/$reasonMax',
                     errorText: _reasonError,
-                    errorMaxLines: 2,
                   ),
                   onChanged: (_) => setState(() {}),
                 ),

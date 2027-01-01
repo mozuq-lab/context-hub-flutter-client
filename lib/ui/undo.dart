@@ -10,9 +10,9 @@ import '../core/parser.dart' show clip;
 import '../core/repository.dart';
 import '../core/review_candidates.dart';
 import '../storage/capture_service.dart';
+import 'ask_before.dart';
 import 'labels.dart' show intakeParts;
 import 'notice.dart';
-import 'parts.dart';
 
 /// 保存の結果を確かめられなかった依頼の案内。「取り消す」は出さず、「反映待ち」で確かめてもらう。
 const unsavedNotice = '保存できたか確かめられません。「反映待ち」で確かめてください。';
@@ -44,11 +44,17 @@ String quoted(String text) {
 ///
 /// 書いた文のある依頼（同じ操作で送ったうちの最初のもの）を取り消せたときに、1度だけ呼ぶ。消えたか確かめられなかったときも、書いた文を
 /// 失わないように呼ぶ。一緒に送ったほかの依頼を取り消せなくても、もう受け取られた文は戻さない（2度送らないように）。
-/// 取り消す間にVaultが切り替わっていても呼ぶので、中では、操作を始めたときのVaultのものだけに触る。
+/// 取り消した後の読み直しは待たずに呼ぶ（待つ間にアプリが終わると、消した依頼の文がどこにも残らない）。取り消したものは、まだ一覧に
+/// 戻っていない。Vaultが切り替わっていることもあるので、操作を始めたときのVaultのものだけに触る。
 typedef Undone = FutureOr<String?> Function();
 
-/// 取り消せた後の案内。[restored]は、[Undone]が返した「書いた文をどうしたか」。
-String undoneNotice(String restored) => '取り消しました。$restored';
+/// 何件かに分けて送った文を戻すときの、取り消せた後に行うこと。取り消せた（消えたかもしれないものも含む）依頼の受付ID[gone]を、
+/// 1度だけまとめて渡す。返す文は、[Undone]と同じ。
+typedef UndoneMany = FutureOr<String?> Function(Set<String> gone);
+
+/// 取り消せた後の案内。[restored]は、[Undone]が返した「書いた文をどうしたか」。[switched]なら、もう別のVaultを開いている。
+String undoneNotice(String restored, {bool switched = false}) =>
+    '取り消しました。$restored${switched ? '元のVaultを開くと、続きを書けます。' : ''}';
 
 /// 取り消せたかを確かめられなかった依頼があるときの案内。まだ残っていることも、Mac miniが先に受け取っていることもあるので、
 /// 確かめてから送り直してもらう。[taken]は、一緒に取り消そうとして、確かに取り消せなかった依頼の理由。
@@ -105,8 +111,10 @@ String settledNotice(NowItemRef item, String action, {String? reason}) {
 /// [reported]は、項目を欄から外す報告（完了・外すなど）のときに、その項目の文を渡す（取り消せたら、欄に戻ったと伝える）。
 /// [also]は、同じ操作で先に保存した依頼。「取り消す」で一緒に取り消す。
 /// [undone]は、取り消せた後に行うこと（[result]の依頼に書いた文を戻す）。
-/// [undoneEach]は、依頼ごとに戻せるもの（選んでいた印など）があるときに、[undone]の代わりに渡す。取り消せた依頼の受付IDで、
-/// 1件ずつ呼ぶ（一部しか取り消せなかったときも、その分は戻る）。
+/// [undoneEach]は、依頼ごとに戻せるもの（選んでいた印など）があるときに、[undone]の代わりに渡す。読み直して一覧に戻った後に、
+/// 取り消せた依頼の受付IDで、1件ずつ呼ぶ（一部しか取り消せなかったときも、その分は戻る）。
+/// [undoneMany]は、何件かに分けて送った文を戻すときに、[undone]の代わりに渡す（[UndoneMany]）。
+/// [more]は、「取り消す」の前に並べる、もう1つの操作。
 void requestNotice(
   BuildContext context,
   HubController c,
@@ -116,13 +124,20 @@ void requestNotice(
   List<CaptureResult> also = const [],
   Undone? undone,
   void Function(String requestId)? undoneEach,
+  UndoneMany? undoneMany,
+  NoticeAction? more,
 }) {
   if (!result.saved) {
     notice(context, unsavedNotice);
     return;
   }
   if (!c.access.withdrawSupported) {
-    notice(context, saved);
+    notice(
+      context,
+      saved,
+      more: more,
+      duration: more == null ? null : undoNoticeDuration,
+    );
     return;
   }
   // 押すまでに画面が移っていることがあるため、画面の部品ではなく、アプリの土台の文脈で続ける。
@@ -134,10 +149,11 @@ void requestNotice(
     context,
     saved,
     duration: undoNoticeDuration,
+    more: more,
     action: (
       label: '取り消す',
       onPressed: () {
-        // 同じ文は「…」の一覧にも出るため、2回押せないようにする。
+        // 案内が閉じる前に2回押せないようにする。
         if (used || !root.mounted) return;
         used = true;
         guarded(
@@ -150,6 +166,7 @@ void requestNotice(
             reported: reported,
             undone: undone,
             undoneEach: undoneEach,
+            undoneMany: undoneMany,
           ),
         );
       },
@@ -166,6 +183,24 @@ void requestNotice(
   shown.closed.whenComplete(() => c.removeListener(next));
 }
 
+/// 依頼を送り、結果を「取り消す」と一緒に知らせる（送れなければ、その訳を知らせる）。保存できたらtrue。
+Future<bool> sendRequest(
+  BuildContext context,
+  HubController c,
+  Future<CaptureResult> Function() send,
+  String saved,
+) async {
+  final to = NoticeTarget(context);
+  try {
+    final result = await send();
+    to.show((at) => requestNotice(at, c, result, saved));
+    return result.saved;
+  } catch (e) {
+    to.failure(e);
+    return false;
+  }
+}
+
 /// 依頼ごとの、まとめて送った件数（候補をまとめて「やらない」にした依頼は、候補の数）。取り消すと依頼の記録がなくなるので、
 /// 取り消す前に控える。
 Map<String, int> requestSizes(HubController c) => {
@@ -180,41 +215,53 @@ Future<void> _undo(
   required String? reported,
   required Undone? undone,
   required void Function(String requestId)? undoneEach,
+  required UndoneMany? undoneMany,
 }) async {
   // 自動の読み込みなどと重なったら、終わるのを待ってから取り下げる。
   await c.whenIdle();
   if (!context.mounted || vaultSwitched(context, c, vault)) return;
-  final counts = requestSizes(c), failures = <String, Object>{};
-  var withdrawn = 0;
-  WithdrawUnsureError? unsure;
-  String? restored;
-  for (final (i, id) in requests.indexed) {
-    // 前の依頼を取り消す間にVaultが切り替わっていたら、残りには触らない。
-    if (i > 0 && vaultSwitched(context, c, vault)) return;
-    var gone = false;
-    try {
-      await c.withdrawRequest(id);
-      gone = true;
-      withdrawn += counts[id] ?? 1;
-      undoneEach?.call(id);
-    } on WithdrawUnsureError catch (e) {
-      unsure ??= e;
-    } catch (e) {
-      failures[id] = e;
-    }
-    // 消したか、消えたかもしれない文は、その間にVaultが切り替わっていても戻す。
-    if (i == 0 && !failures.containsKey(id)) restored = await undone?.call();
-    if (!context.mounted) return;
-    // 項目を外す報告を取り消せなければ、一緒に送った依頼だけを取り消さない。
-    if (reported != null && i == 0 && !gone) break;
-  }
+  final counts = requestSizes(c),
+      failures = <String, Object>{},
+      gone = <String>{},
+      maybe = <String>{};
+  WithdrawUnsureError? lost;
+  String? back;
+  // 消したか、消えたかもしれない文は、取り消した後の読み直しを待たずに戻す（待つ間にアプリが終わっても、残っているように）。
+  await c.withdrawRequests(
+    requests,
+    each: (id, failure) async {
+      if (failure is WithdrawUnsureError) {
+        lost ??= failure;
+      } else if (failure != null) {
+        failures[id] = failure;
+      } else {
+        gone.add(id);
+      }
+      final first = id == requests.first;
+      if (!failures.containsKey(id)) {
+        maybe.add(id);
+        if (first) back = await undone?.call();
+      }
+      // 項目を外す報告を取り消せなければ、一緒に送った依頼だけを取り消さない。
+      return reported == null || !first || failure == null;
+    },
+    done: () async {
+      if (maybe.isNotEmpty) back = await undoneMany?.call(maybe) ?? back;
+    },
+  );
+  // 選んでいた印などは、読み直して一覧に戻った行に付ける。
+  if (undoneEach != null) gone.forEach(undoneEach);
+  if (!context.mounted) return;
+  final unsure = lost,
+      restored = back,
+      withdrawn = gone.fold(0, (n, id) => n + (counts[id] ?? 1));
   // 取り消せていれば（消えたかもしれないときも）、読み直しの間にVaultが切り替わっていても、そう知らせる（消したのに
   // 「止めました」と言わない）。
   if (failures.isEmpty && unsure == null) {
     notice(
       context,
       restored != null
-          ? undoneNotice(restored)
+          ? undoneNotice(restored, switched: c.location?.identity != vault)
           : reported == null
           ? '依頼を取り消しました。'
           : '取り消しました。「${clip(reported, 40)}」は元の欄に戻りました。',
@@ -507,35 +554,14 @@ Future<bool> _askBack(
   String about, {
   String before = '',
   String after = '',
-}) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (dialog) => HubAlertDialog(
-        title: const Text('元に戻す'),
-        onClose: () => Navigator.pop(dialog, false),
-        content: SizedBox(
-          width: 520,
-          child: DialogScroll(
-            child: Text(
-              '${ways.length == 1 ? repo.reversalName(ways.single) ?? about : about}\n\n'
-              '$before${reversalWords(repo, ways, about)}よう依頼しますか。${_besides(repo, ways)}$after',
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('やめる'),
-          ),
-          FilledButton(
-            key: const Key('undo-reopen'),
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('戻す'),
-          ),
-        ],
-      ),
-    ) ??
-    false;
+}) => askBefore(
+  context,
+  '元に戻す',
+  '${ways.length == 1 ? repo.reversalName(ways.single) ?? about : about}\n\n'
+      '$before${reversalWords(repo, ways, about)}よう依頼しますか。${_besides(repo, ways)}$after',
+  '戻す',
+  name: 'undo-reopen',
+);
 
 /// まとめて送った結果を案内する。全部送れたら[done]と「取り消す」、送れなかったものがあれば、その件数と理由を添える。
 /// [undoneEach]は、取り消せた依頼ごとに行うこと（[requestNotice]と同じ）。

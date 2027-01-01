@@ -11,11 +11,13 @@ import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:context_hub_client/ui/look/buttons.dart';
+import 'package:context_hub_client/ui/look/row.dart';
 
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
 import 'item_options_test.dart' show open, refused;
-import 'nav_helpers.dart' show tapShown, topTitle;
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show projectId, protocol;
 
@@ -322,19 +324,25 @@ void main() {
   testWidgets('プロジェクトの画面に決めたことを並べ、ほかの決まった問いを一覧へ入れる', (tester) async {
     final files = withDecisions(
       fixtureFiles(),
-      decisions: [
-        for (var i = 1; i <= 6; i++) decision(i, question: '問い$i'),
-      ],
+      decisions: [for (var i = 1; i <= 7; i++) decision(i, question: '問い$i')],
       plain: 1,
     );
     final (c, access) = await pumpProject(tester, files);
-    expect(find.text('決めたこと（6件）'), findsOneWidget);
-    expect(find.text('問い1'), findsOneWidget);
-    expect(find.textContaining('見送った案: Google Play'), findsNWidgets(5));
-    expect(find.text('問い6'), findsNothing);
-    await tester.tap(find.byKey(const Key('decisions-more')));
-    await tester.pumpAndSettle();
-    expect(find.text('問い6'), findsOneWidget);
+    final head = find.byKey(const Key('project-decisions'));
+    expect(tester.widget<HubSection>(head).count, 7);
+    Finder row(int i) => find.byKey(Key('decision-${res(i)}'));
+    HubRow shown(int i) => tester.widget<HubRow>(row(i));
+    // 決めたことを先に、もとの問いと答え合わせをその下に出す。
+    expect(shown(1).text, '直接渡す');
+    expect(shown(1).note, startsWith('問い1・'));
+    expect(row(5), findsOneWidget);
+    expect(row(6), findsNothing);
+    // 行を押すと、理由と見送った案を右に出す。
+    await openRow(tester, row(1));
+    expect(find.textContaining('Google Play'), findsOneWidget);
+    expect(find.textContaining('審査を待たずに試せる'), findsOneWidget);
+    await tapShown(tester, find.byKey(const Key('decisions-more')));
+    expect(row(7), findsOneWidget);
     expect(find.text('ふつうの問い0'), findsNothing);
     await tester.tap(find.byKey(const Key('decisions-plain')));
     await tester.pumpAndSettle();
@@ -343,11 +351,8 @@ void main() {
     expect(request(access, 0), containsPair('action', 'include'));
     await syncRequests(c, access, files);
     await tester.pumpAndSettle();
-    expect(find.textContaining('依頼済み（反映待ち）'), findsOneWidget);
+    expect(find.text('反映待ち'), findsOneWidget);
     expect(find.byKey(Key('decision-include-${res(50)}')), findsNothing);
-    // 「いま有効な方針を見る」は、方針の並ぶ画面を開く。
-    await tapShown(tester, find.byKey(const Key('decisions-policies')));
-    expect(topTitle(tester), '候補の一覧');
   });
 
   testWidgets('似た未解決の行に前の結論を出し、「別の問い」で出さなくする', (tester) async {
@@ -360,6 +365,7 @@ void main() {
     );
     final (c, access) = await pumpProject(tester, shown);
     expect(find.textContaining('前に決めています: 「直接渡す」'), findsOneWidget);
+    await settleRows(tester);
     await tester.tap(find.byKey(Key('decision-different-$tag')));
     await tester.pumpAndSettle();
     expect(request(access, 0), {
@@ -387,6 +393,7 @@ void main() {
     );
     expect(find.textContaining('考え直し中。前の結論: 「直接渡す」'), findsOneWidget);
     expect(find.byKey(Key('decision-revisit-$tag')), findsNothing);
+    await settleRows(tester);
     await tester.tap(find.byKey(Key('decision-keep-$tag')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('confirm-action')));
@@ -423,7 +430,11 @@ void main() {
     await expectLater(
       c.requestItemResolution(projectId, key, 'resolve'),
       throwsA(
-        isA<StateError>().having((e) => e.message, 'message', contains('反映されるまで待って')),
+        isA<StateError>().having(
+          (e) => e.message,
+          'message',
+          contains('反映されるまで待って'),
+        ),
       ),
     );
   });
@@ -440,7 +451,9 @@ void main() {
         res(1),
         'exclude',
       );
-      final raw = await access.request(location, saved.requestId).readAsString();
+      final raw = await access
+          .request(location, saved.requestId)
+          .readAsString();
       HubRepository read(String received) => HubRepository(
         fixture({
           ...files,
@@ -490,5 +503,4 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getSize(find.text('ふつうの問い0')).width, greaterThan(150));
   });
-
 }

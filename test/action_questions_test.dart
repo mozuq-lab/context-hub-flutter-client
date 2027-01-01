@@ -73,13 +73,16 @@ void main() {
     expect(pending.warnings, isEmpty);
     final waiting = pending.projects[projectId]!;
     expect(waiting.pendingActions, isEmpty);
-    expect(waiting.nextCount, before.nextCount);
+    expect(
+      waiting.activeEntries('next').length,
+      before.activeEntries('next').length,
+    );
     expect(
       (
         waiting.pendingQuestions.single.display,
-        waiting.pendingQuestions.single.scheduleLabel,
+        waiting.pendingQuestions.single.due,
       ),
-      ('本人が追加した問い: 会場をどこにするか', '期日 2099-12-31'),
+      ('本人が追加した問い: 会場をどこにするか', '2099-12-31'),
     );
     expect(
       pending.intake.firstWhere((i) => i.id == saved.requestId).title,
@@ -94,7 +97,7 @@ void main() {
     expect(synced.warnings, isEmpty);
     final p = synced.projects[projectId]!;
     expect(p.pendingQuestions, isEmpty);
-    expect(p.nextCount, before.nextCount);
+    expect(p.activeEntries('next').length, before.activeEntries('next').length);
     final item = p.nowItems.singleWhere((i) => i.action);
     expect(
       (item.section, item.label, item.due),
@@ -166,9 +169,9 @@ void main() {
     await tester.tap(find.byKey(const Key('project-add-action')));
     await tester.pumpAndSettle();
     expect(find.text('次の一手を足す'), findsWidgets);
+    await openWriteMore(tester);
     expect(find.byKey(const Key('action-effort-quick')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('action-section-open')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('action-section-open')));
     expect(
       find.descendant(
         of: find.byKey(const Key('action-dialog')),
@@ -187,14 +190,24 @@ void main() {
     });
     expect(find.textContaining('「まだ決めていないこと」に足しました。'), findsOneWidget);
 
-    // 反映待ちの間も、未解決の欄に示す。
+    // 反映待ちの間も、「まだ決めていないこと」に示す。答えられるのは、載ってから。
     access.current = fixture({
       ...files,
       'Input/${request.key}.md': request.value,
     });
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.byKey(Key('pending-action-${request.key}')), findsOneWidget);
+    final waiting = find.byKey(
+      Key('confirm-entry-${digest('pending:${request.key}').substring(0, 12)}'),
+    );
+    expect(
+      find.descendant(of: waiting, matching: find.text('会場をどこにするか')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: waiting, matching: find.text('反映されると、決められます。')),
+      findsOneWidget,
+    );
     expect(c.hasOptionsOffer, isTrue);
     // 「反映待ち」と、「確認」の「まだ決めていないこと」にも並ぶ。
     await tapShown(tester, find.byKey(const Key('nav-sync')));
@@ -225,7 +238,7 @@ void main() {
     await tester.pump(const Duration(seconds: 20));
     await tester.pumpAndSettle();
     expect(find.textContaining('が「まだ決めていないこと」に載りました。'), findsOneWidget);
-    await tester.tap(find.text('選択肢を並べる'));
+    await tester.tap(find.widgetWithText(SnackBarAction, '選択肢を並べる'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('options-dialog')), findsOneWidget);
     await tester.tap(find.text('やめる'));
@@ -239,7 +252,7 @@ void main() {
     await c.requestItemOptions(projectId, item.key, const [
       ItemOption('公民館'),
       ItemOption('オンライン'),
-    ]);
+    ], seen: const []);
     final options = access.requests.entries.single;
     access.current = fixture({
       ...files,
@@ -262,15 +275,13 @@ void main() {
     // 決まったことにするとき、続けて次の一手を足せる。
     access.requests.clear();
     await tester.pump(const Duration(seconds: 20));
-    final resolve = find.byKey(Key('resolve-${item.key.substring(0, 12)}'));
-    await tester.ensureVisible(resolve);
     await tester.pumpAndSettle();
-    await tester.tap(resolve);
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('resolve-follow-up')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('confirm-action')));
-    await tester.pumpAndSettle();
+    await tapShown(
+      tester,
+      find.byKey(Key('decided-${item.key.substring(0, 12)}')),
+    );
+    await tapShown(tester, find.byKey(const Key('resolve-follow-up')));
+    await tapShown(tester, find.byKey(const Key('confirm-action')));
     expect(
       parseMarkdown(access.requests.values.single).meta['operation'],
       'item-resolution',

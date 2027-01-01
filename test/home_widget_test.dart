@@ -396,8 +396,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('memo-text')), findsOneWidget);
     expect(find.text('開いている入力や確認を閉じてから、もう一度お試しください。'), findsOneWidget);
-    await tester.tap(find.text('フォームを閉じる'));
-    await tester.pumpAndSettle();
+    await closeWrite(tester);
     // 記録の詳細を開いていても、その上にメモの入力を開く。
     await tester.ensureVisible(
       find.byKey(const Key('project-context-hub')).first,
@@ -405,22 +404,22 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('project-context-hub')).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('source-record')).first);
-    await tester.pumpAndSettle();
-    expect(find.text('出典・日時'), findsOneWidget);
+    final next = c.repository!.projects['context-hub']!.nowItems.first;
+    await openNextRow(tester, next.key.substring(0, 12));
+    await tapShown(tester, find.byKey(const Key('source-record')).first);
+    expect(recordPage, findsOneWidget);
     expect(find.byKey(const Key('memo-text')), findsNothing);
     access.action = 'capture';
     access.onAction!();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('memo-text')), findsOneWidget);
-    await tester.tap(find.text('フォームを閉じる'));
-    await tester.pumpAndSettle();
+    await closeWrite(tester);
     // 「次の一手」は、開いていた記録の詳細を閉じて一覧へ戻る。
     access.action = 'next';
     access.onAction!();
     await tester.pumpAndSettle();
     expect(topTitle(tester), '次の一手');
-    expect(find.text('出典・日時'), findsNothing);
+    expect(recordPage, findsNothing);
     // 確認の画面（ここではアプリの情報）を開いている間は割り込まない。
     await openPage(tester, 'settings');
     await tester.scrollUntilVisible(

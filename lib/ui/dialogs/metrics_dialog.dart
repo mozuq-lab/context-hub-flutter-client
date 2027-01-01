@@ -4,13 +4,17 @@ import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../parts.dart';
 
-/// プロジェクトの数字の並びを編集する（足す・名前や目標を変える・並べ替え・外す）。結果は変更後の並び全体。
+/// 書き直した数字の並び[next]（新しく足した数字はIDなし）と、書いたときに見ていた並び[seen]。
+typedef MetricsEdit = ({List<Metric> seen, List<Metric> next});
+
+/// プロジェクトの数字の並びを編集する（足す・名前や目標を変える・並べ替え・外す）。結果は変更後の並び全体（[MetricsEdit]）。
 /// 外した数字の値の記録は残り、同じ数字を戻すことはできない（新しい数字になる）。
 class MetricsDialog extends StatefulWidget {
   const MetricsDialog({
     super.key,
     required this.projectTitle,
     required this.metrics,
+    this.initial,
     this.max = metricsMax,
     this.nameMaxChars = metricNameChars,
     this.unitMaxChars = metricUnitChars,
@@ -20,6 +24,9 @@ class MetricsDialog extends StatefulWidget {
 
   /// 今の並び（数字がなければ空）。
   final List<Metric> metrics;
+
+  /// 最初に入れておく、前に書いた並び（`sendWritten`）。nullなら今の並び。
+  final List<Metric>? initial;
   final int max, nameMaxChars, unitMaxChars;
   final num valueMax;
 
@@ -29,18 +36,23 @@ class MetricsDialog extends StatefulWidget {
 
 /// 編集中の1つの数字の欄。
 class _MetricRow {
-  _MetricRow(Metric? m)
+  /// [typed]なら、前に打った目標値を丸めずに入れる。
+  _MetricRow(Metric? m, {bool typed = false})
     : id = m?.id,
       up = m?.up ?? true,
-      name = TextEditingController(text: m?.name ?? ''),
+      name = RequiredText(text: m?.name ?? ''),
       unit = TextEditingController(text: m?.unit ?? ''),
       target = TextEditingController(
-        text: m?.target == null ? '' : metricNumber(m!.target!),
+        text: switch (m?.target) {
+          final target? => typed ? metricInput(target) : metricNumber(target),
+          _ => '',
+        },
       ),
       targetOn = TextEditingController(text: m?.targetOn ?? '');
   final String? id;
   bool up;
-  final TextEditingController name, unit, target, targetOn;
+  final RequiredText name;
+  final TextEditingController unit, target, targetOn;
 
   /// 元の目標値（入力の表示を丸めても、変えていなければ元の値のまま送る）。
   num? originalTarget;
@@ -55,7 +67,8 @@ class _MetricRow {
 
 class _MetricsDialogState extends State<MetricsDialog> {
   late final rows = [
-    for (final m in widget.metrics) _MetricRow(m)..originalTarget = m.target,
+    for (final m in widget.initial ?? widget.metrics)
+      _MetricRow(m, typed: widget.initial != null)..originalTarget = m.target,
   ];
 
   @override
@@ -149,9 +162,93 @@ class _MetricsDialogState extends State<MetricsDialog> {
     return false;
   }
 
+  Widget _field(
+    Key key,
+    TextEditingController controller,
+    String label,
+    String? problem, {
+    String? hint,
+    TextInputType? keyboard,
+  }) => TextField(
+    key: key,
+    controller: controller,
+    keyboardType: keyboard,
+    decoration: InputDecoration(
+      labelText: label,
+      hintText: hint,
+      errorText: problem,
+    ),
+    onChanged: (_) => setState(() {}),
+  );
+
   Widget _row(int index) {
     final r = rows[index];
     final tag = r.id ?? 'new-$index';
+    final name = _field(
+          Key('metric-name-$index'),
+          r.name,
+          '名前',
+          r.name.shown(nameProblem(r), [r.unit, r.target, r.targetOn]),
+          hint: '例: 原稿',
+        ),
+        unit = _field(
+          Key('metric-unit-$index'),
+          r.unit,
+          '単位',
+          unitProblem(r),
+          hint: '枚',
+        ),
+        target = _field(
+          Key('metric-target-$index'),
+          r.target,
+          '目標値（任意）',
+          targetProblem(r),
+          keyboard: const TextInputType.numberWithOptions(
+            decimal: true,
+            signed: true,
+          ),
+        ),
+        targetOn = _field(
+          Key('metric-target-on-$index'),
+          r.targetOn,
+          '目標日（任意）',
+          targetOnProblem(r),
+          hint: 'YYYY-MM-DD',
+        ),
+        direction = SegmentedButton<bool>(
+          key: Key('metric-direction-$index'),
+          showSelectedIcon: false,
+          segments: const [
+            ButtonSegment(value: true, label: Text('増やす')),
+            ButtonSegment(value: false, label: Text('減らす')),
+          ],
+          selected: {r.up},
+          onSelectionChanged: (v) => setState(() => r.up = v.first),
+        ),
+        tools = [
+          IconButton(
+            tooltip: '上へ',
+            icon: const Icon(Icons.arrow_upward, size: 18),
+            onPressed: index == 0
+                ? null
+                : () => setState(
+                    () => rows.insert(index - 1, rows.removeAt(index)),
+                  ),
+          ),
+          IconButton(
+            key: Key('metric-remove-$index'),
+            tooltip: '外す',
+            icon: const Icon(Icons.close, size: 18),
+            onPressed: () => setState(() => rows.removeAt(index).dispose()),
+          ),
+        ];
+    // 電話の幅では、横に並べると欄の名前も打った値も見えないので、1段に1つか2つずつにする。
+    final wide =
+        MediaQuery.sizeOf(context).width >=
+        MediaQuery.textScalerOf(context).scale(600);
+    Widget line(List<Widget> children) =>
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: children);
+    const across = SizedBox(width: 8), down = SizedBox(height: 10);
     return Card(
       key: Key('metric-row-$tag'),
       child: Padding(
@@ -159,98 +256,31 @@ class _MetricsDialogState extends State<MetricsDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: TextField(
-                    key: Key('metric-name-$index'),
-                    controller: r.name,
-                    decoration: InputDecoration(
-                      labelText: '名前',
-                      hintText: '例: 原稿',
-                      errorText: nameProblem(r),
+            line([
+              Expanded(flex: 3, child: name),
+              if (wide) ...[across, Expanded(child: unit)],
+              ...tools,
+            ]),
+            Padding(
+              padding: const EdgeInsets.only(top: 10, right: 8),
+              child: wide
+                  ? line([
+                      direction,
+                      across,
+                      Expanded(child: target),
+                      across,
+                      Expanded(child: targetOn),
+                    ])
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        line([Expanded(child: unit), across, direction]),
+                        down,
+                        target,
+                        down,
+                        targetOn,
+                      ],
                     ),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextField(
-                    key: Key('metric-unit-$index'),
-                    controller: r.unit,
-                    decoration: InputDecoration(
-                      labelText: '単位',
-                      hintText: '枚',
-                      errorText: unitProblem(r),
-                    ),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                ),
-                IconButton(
-                  tooltip: '上へ',
-                  icon: const Icon(Icons.arrow_upward, size: 18),
-                  onPressed: index == 0
-                      ? null
-                      : () => setState(
-                          () => rows.insert(index - 1, rows.removeAt(index)),
-                        ),
-                ),
-                IconButton(
-                  key: Key('metric-remove-$index'),
-                  tooltip: '外す',
-                  icon: const Icon(Icons.close, size: 18),
-                  onPressed: () =>
-                      setState(() => rows.removeAt(index).dispose()),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SegmentedButton<bool>(
-                  key: Key('metric-direction-$index'),
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(value: true, label: Text('増やす')),
-                    ButtonSegment(value: false, label: Text('減らす')),
-                  ],
-                  selected: {r.up},
-                  onSelectionChanged: (v) => setState(() => r.up = v.first),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextField(
-                    key: Key('metric-target-$index'),
-                    controller: r.target,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                      signed: true,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: '目標値（任意）',
-                      errorText: targetProblem(r),
-                    ),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: TextField(
-                    key: Key('metric-target-on-$index'),
-                    controller: r.targetOn,
-                    decoration: InputDecoration(
-                      labelText: '目標日（任意）',
-                      hintText: 'YYYY-MM-DD',
-                      errorText: targetOnProblem(r),
-                      errorMaxLines: 2,
-                    ),
-                    onChanged: (_) => setState(() {}),
-                  ),
-                ),
-              ],
             ),
           ],
         ),
@@ -284,7 +314,11 @@ class _MetricsDialogState extends State<MetricsDialog> {
                 style: noteStyle(context),
               ),
               const SizedBox(height: 10),
-              for (var i = 0; i < rows.length; i++) _row(i),
+              for (var i = 0; i < rows.length; i++) ...[
+                if (i > 0) const SizedBox(height: 10),
+                _row(i),
+              ],
+              ...overLimit(context, '数字', rows.length, widget.max, 'つ'),
               if (rows.length < widget.max)
                 TextButton.icon(
                   key: const Key('metric-add'),
@@ -312,8 +346,11 @@ class _MetricsDialogState extends State<MetricsDialog> {
         ),
         FilledButton(
           key: const Key('metrics-submit'),
-          onPressed: valid && changed
-              ? () => Navigator.pop(context, result)
+          onPressed: valid && changed && rows.length <= widget.max
+              ? () => Navigator.pop<MetricsEdit>(context, (
+                  seen: widget.metrics,
+                  next: result,
+                ))
               : null,
           child: const Text('依頼する'),
         ),

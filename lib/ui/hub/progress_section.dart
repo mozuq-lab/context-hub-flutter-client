@@ -4,23 +4,18 @@ import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../dialogs/progress_dialog.dart';
-import '../notice.dart';
+import '../look/look.dart';
+import '../look/phrase_text.dart';
+import '../send_written.dart';
 import '../undo.dart';
-import '../parts.dart';
-import '../save_checks.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_action_list.dart';
 import 'item_actions.dart';
+import 'next_row.dart' show nextOn;
 
 /// 次の一手の「取りかかり中」の印（始めた日と、どこまで進んだかのひとこと）。行の操作・表示。
 extension HubProgress on HubViewState {
-  /// 項目に今付いている印（本体へ送る形）。付いていなければnull。
-  ({String since, String? note})? progressOf(NowItemRef item) =>
-      item.progressing
-      ? (since: item.progressSince!, note: item.progressNote)
-      : null;
-
   /// 印もひとことも更新しないまま、この日数が過ぎたら「止まった」と示す（本体の`item_progress.stale_days`）。
   int get progressStaleDays =>
       repo.intakeFeatures.progressLimits?.staleDays ?? progressStaleDaysDefault;
@@ -32,7 +27,7 @@ extension HubProgress on HubViewState {
       item.section == 'next' &&
       !item.resolved;
 
-  /// 「…」の操作に並べる、取りかかり中の操作。[enabled]がfalse（ほかの依頼が反映待ち）なら出さない。
+  /// 「ほか」に並べる、取りかかり中の操作。[enabled]がfalse（ほかの依頼が反映待ち）なら出さない。
   /// 連絡待ち・「いつかやる」・先待ちの項目には新しく付けない（付いている印のひとことの書き直しと、外すのは出す）。
   List<ItemAction> progressMenu(
     String scope,
@@ -75,31 +70,14 @@ extension HubProgress on HubViewState {
     ];
   }
 
-  /// 取りかかり中の依頼が反映待ちのときに、操作の代わりに示す文。
-  Widget progressPendingNote() => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 10),
-    child: Text('取りかかり中を依頼済み（反映待ち）', style: noteStyle(context)),
-  );
-
-  /// 行の下に添える、始めてからの日数・止まっている日数・ひとこと（NOWの本文には始めた日だけが載るため）。
-  Widget progressLine(NowItemRef item) {
-    final stale = progressStale(item, hubToday(), progressStaleDays);
-    return Text(
-      progressDetail(item, hubToday(), progressStaleDays),
-      key: Key('progress-label-${item.key.substring(0, 12)}'),
-      style: Theme.of(context).textTheme.bodySmall
-          ?.copyWith(color: stale ? Theme.of(context).colorScheme.error : null),
-    );
-  }
-
-  /// 作業したAIが作業要約でこの項目を名指しした日と、進めた・終えたかも（行の下に添える。完了にするかは本人が決める）。
+  /// 作業したAIが、作業の記録でこの項目を名指しした日と、進めた・終えたかも（完了にするかは本人が決める）。
   Widget workedLine(NowItemRef item) {
-    final label = workedLabel(item);
-    if (label == null) return const SizedBox.shrink();
-    return Text(
-      label,
+    final w = item.worked;
+    if (w == null || item.resolved) return const SizedBox.shrink();
+    return PhraseText(
+      '作業したAI${w.tool == null ? '' : '（${agentLabel(w.tool!)}）'}が${nextOn(w.on, hubToday())}「${w.stateLabel}」と添えた',
       key: Key('worked-label-${item.key.substring(0, 12)}'),
-      style: Theme.of(context).textTheme.bodySmall,
+      style: HubLook.of(context).noteStyle,
     );
   }
 
@@ -115,28 +93,43 @@ extension HubProgress on HubViewState {
   Future<void> editProgress(String scope, NowItemRef item) async {
     final max =
         repo.intakeFeatures.progressLimits?.noteMaxChars ?? progressNoteChars;
-    final value = await showDialog<({String since, String? note})>(
-      context: context,
-      builder: (_) => ProgressDialog(item: item, noteMaxChars: max),
-    );
-    if (value == null || !mounted) return;
-    var note = value.note;
-    if (note != null) {
-      note = await checkSecretsBeforeSave(
+    NowItemRef now() => currentItem(scope, item.key) ?? item;
+    await sendWritten<ProgressEdit>(
+      context,
+      c,
+      name: 'progress/$scope/${item.key}',
+      form: (written) => ProgressDialog(
+        item: now(),
+        initial: written == null ? null : rebaseProgress(written, now()),
+        noteMaxChars: max,
+      ),
+      check: (context, edit) => checkWords(
         context,
-        note,
-        secrets: repo.secretPolicy,
-      );
-      if (note == null || !mounted) return;
-      if (!validProgressNote(note, max)) {
-        notice(context, '伏せ字にすると$max文字を超えます。ひとことを短くしてください。');
-        return;
-      }
-    }
-    await _sendProgress(scope, item, (
-      since: value.since,
-      note: note,
-    ), saved: '取りかかり中の依頼を保存しました。Mac miniで処理されると現状と一覧に反映されます。');
+        c,
+        edit,
+        edit.next.note,
+        put: (note) =>
+            (seen: edit.seen, next: (since: edit.next.since, note: note)),
+        fits: (note) => validProgressNote(note, max),
+        over: '伏せ字にすると$max文字を超えます。ひとことを短くしてください。',
+      ),
+      hasWords: (edit) =>
+          edit.next.note != null &&
+          edit.next.note != edit.seen.progressMark?.note,
+      since: (edit) => rewrittenElsewhere(
+        '今のひとこと',
+        edit.seen.progressMark?.note,
+        edit.next.note,
+        now().progressMark?.note,
+      ),
+      send: (edit) => c.requestItemProgress(
+        scope,
+        item.key,
+        progress: edit.next,
+        expected: edit.seen.progressMark,
+      ),
+      saved: (_) => '取りかかり中の依頼を保存しました。Mac miniで処理されると現状と一覧に反映されます。',
+    );
   }
 
   /// 取りかかり中の印を外す（項目は次の一手に残る）。
@@ -160,7 +153,7 @@ extension HubProgress on HubViewState {
   Future<void> _sendProgress(
     String scope,
     NowItemRef item,
-    ({String since, String? note})? progress, {
+    ProgressMark? progress, {
     required String saved,
   }) async {
     try {
@@ -168,7 +161,7 @@ extension HubProgress on HubViewState {
         scope,
         item.key,
         progress: progress,
-        expected: progressOf(item),
+        expected: item.progressMark,
       );
       told.show((at) => requestNotice(at, c, result, saved));
     } catch (e) {

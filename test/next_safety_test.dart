@@ -203,7 +203,7 @@ void main() {
       });
     }
 
-    testWidgets('取り消したときに欄に次の文があれば、それを残し、消えた文を知らせる', (tester) async {
+    testWidgets('取り消したときに欄に次の文があれば、それを残し、取り消した文は「書く」に残す', (tester) async {
       final (_, access) = await startNext(tester, seeds);
       await submit(tester, words);
       await tester.enterText(field, '次に書いた文');
@@ -212,7 +212,29 @@ void main() {
       await tester.pumpAndSettle();
       expect(access.requests, isEmpty);
       expect(written(tester), '次に書いた文');
-      expect(noticeText(tester), '取り消しました。欄に次の文があるので、「$words」は戻していません。');
+      expect(noticeText(tester), '取り消しました。足す欄には次の文があるので、書いた文は「書く」に残しました。');
+      await openWrite(tester);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('memo-text')))
+            .controller!
+            .text,
+        words,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('伏せ字にして足した文を取り消すと、伏せ字のまま欄に戻す', (tester) async {
+      final (_, access) = await startNext(tester, seeds);
+      const secret = 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123';
+      await submit(tester, '鍵は$secret');
+      await press(tester, find.byKey(const Key('secret-redact')));
+      final sent = access.sent.single.body.trim();
+      expect(sent, isNot(contains(secret)));
+      await tester.tap(undo);
+      await tester.pumpAndSettle();
+      expect(access.requests, isEmpty);
+      expect(written(tester), sent);
       expect(tester.takeException(), isNull);
     });
 
@@ -283,7 +305,7 @@ void main() {
       await tester.pumpAndSettle();
       await c.discardPending(c.pending.single.operationId);
       await tester.pumpAndSettle();
-      expect(c.keptActionDraft()?.texts, [words]);
+      expect((await c.leftLines())?.lines.texts, [words]);
       expect(tester.takeException(), isNull);
     });
 
@@ -319,7 +341,10 @@ void main() {
       await passTime(tester, const Duration(seconds: 3));
       access.delay = Duration.zero;
       await tester.pumpAndSettle();
-      expect(noticeText(tester), '取り消しました。書いた文は、元のVaultの足す欄に戻しました。');
+      expect(
+        noticeText(tester),
+        '取り消しました。書いた文は、足す欄に戻しました。元のVaultを開くと、続きを書けます。',
+      );
       expect(written(tester), isEmpty);
       await c.useSample();
       await tester.pumpAndSettle();
@@ -392,8 +417,14 @@ void main() {
     );
     Finder drop(int index) =>
         find.byKey(Key('candidate-drop-${seedTag(seeds, index)}'));
+    Finder finished(int index) =>
+        find.byKey(Key('candidate-done-${seedTag(seeds, index)}'));
 
-    for (final (name, target) in [('確定', ring), ('やらない', drop)]) {
+    for (final (name, target) in [
+      ('確定', ring),
+      ('もう済んでいる', finished),
+      ('やらない', drop),
+    ]) {
       testWidgets('候補の$name: 行が詰まった直後の同じところは、上がってきた候補に効かせない', (tester) async {
         final (_, access) = await startNext(tester, seeds);
         await openCandidates(tester);
@@ -642,6 +673,7 @@ void main() {
               since: hubToday(),
               to: 'AI',
               note: '三社の比べ方を表にしてほしい',
+              seen: null,
             ),
           ),
           (
@@ -726,6 +758,7 @@ void main() {
         since: hubToday(),
         to: 'AI',
         note: '三社の比べ方を表にしてほしい',
+        seen: null,
       );
       await tester.pumpAndSettle();
       final id = access.requests.keys.single;

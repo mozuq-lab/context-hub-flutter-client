@@ -2,11 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
 import '../../core/models.dart';
-import '../../core/repository.dart';
-import '../notice.dart';
+import '../../core/rebase.dart';
 import '../parts.dart';
 import '../save_checks.dart';
-import '../undo.dart';
+import '../send_written.dart';
 
 /// 選択肢の数と各欄の文字数の上限（本体の`item_options`）。
 typedef OptionsLimits = ({
@@ -16,7 +15,29 @@ typedef OptionsLimits = ({
   int noteMaxChars,
 });
 
-/// 未解決に並べる選択肢を編集する（足す・名前や良い点・気になる点を変える・並べ替え・外す）。結果は変更後の並び全体。
+/// 書き直した選択肢の並び全体と、書いたときに見ていた項目。
+typedef OptionsEdit = Edit<NowItemRef, List<ItemOption>>;
+
+/// 書き直した並び[next]のうち、書き直した選択肢と欄だけを、今の並び[now]に重ねる。選択肢は名前で見分ける。
+List<ItemOption> rebaseOptions(
+  List<ItemOption> seen,
+  List<ItemOption> next,
+  List<ItemOption> now,
+) => rebaseRows(
+  seen,
+  next,
+  now,
+  idOf: (o) => o.label,
+  same: (next, seen) => next == seen,
+  merge: (next, seen, now) => ItemOption(
+    next.label,
+    pros: rebaseValue(seen.pros, next.pros, now.pros),
+    cons: rebaseValue(seen.cons, next.cons, now.cons),
+  ),
+  fresh: (next) => next,
+);
+
+/// 未解決に並べる選択肢を編集する（足す・名前や良い点・気になる点を変える・並べ替え・外す）。結果は[OptionsEdit]。
 /// 選択肢をすべて外すときは、ここではなく「選択肢を外す」を使う。
 class OptionsDialog extends StatefulWidget {
   const OptionsDialog({
@@ -28,7 +49,7 @@ class OptionsDialog extends StatefulWidget {
   final NowItemRef item;
   final OptionsLimits limits;
 
-  /// 最初に入れておく並び（秘密情報の確認から戻ったときの、前に書いた内容）。nullなら項目の今の並び。
+  /// 最初に入れておく、前に書いた並び（[sendWritten]）。nullなら項目の今の並び。
   final List<ItemOption>? initial;
 
   @override
@@ -38,10 +59,11 @@ class OptionsDialog extends StatefulWidget {
 /// 編集中の1つの選択肢の欄。
 class _OptionRow {
   _OptionRow(ItemOption? o)
-    : label = TextEditingController(text: o?.label ?? ''),
+    : label = RequiredText(text: o?.label ?? ''),
       pros = TextEditingController(text: o?.pros ?? ''),
       cons = TextEditingController(text: o?.cons ?? '');
-  final TextEditingController label, pros, cons;
+  final RequiredText label;
+  final TextEditingController pros, cons;
 
   void dispose() {
     label.dispose();
@@ -131,7 +153,6 @@ class _OptionsDialogState extends State<OptionsDialog> {
       // 本体と同じく、絵文字などはUTF-16の長さで数える（maxLengthは見た目の文字数で数えるため使わない）。
       counterText: '${controller.text.trim().length}/$max',
       errorText: problem,
-      errorMaxLines: 2,
     ),
     onChanged: (_) => setState(() {}),
   );
@@ -155,7 +176,7 @@ class _OptionsDialogState extends State<OptionsDialog> {
                     '選択肢${index + 1}',
                     '例: 直接渡す',
                     widget.limits.labelMaxChars,
-                    labelProblem(r),
+                    r.label.shown(labelProblem(r), [r.pros, r.cons]),
                   ),
                 ),
                 IconButton(
@@ -178,7 +199,7 @@ class _OptionsDialogState extends State<OptionsDialog> {
               ],
             ),
             Padding(
-              padding: const EdgeInsets.only(right: 8),
+              padding: const EdgeInsets.only(top: 8, right: 8),
               child: Column(
                 children: [
                   _field(
@@ -189,6 +210,7 @@ class _OptionsDialogState extends State<OptionsDialog> {
                     widget.limits.noteMaxChars,
                     noteProblem(r.pros),
                   ),
+                  const SizedBox(height: 8),
                   _field(
                     Key('option-cons-$index'),
                     r.cons,
@@ -225,11 +247,15 @@ class _OptionsDialogState extends State<OptionsDialog> {
               ),
               const SizedBox(height: 6),
               Text(
-                '比べたい案を${widget.limits.min}〜${widget.limits.max}個並べます。決めるときは項目の詳細で「これにする」を押すと、選んだ理由と見送った案が、経緯に残ります。選択肢の中身は、AIに渡す文章にも、AIの読み取りにも使いません（渡す文章には個数だけが載ります）。',
+                '比べたい案を${widget.limits.min}〜${widget.limits.max}個並べます。決めるときに案を選ぶと、選んだ理由と見送った案が、経緯に残ります。選択肢の中身は、AIに渡す文章にも、AIの読み取りにも使いません（渡す文章には個数だけが載ります）。',
                 style: noteStyle(context),
               ),
               const SizedBox(height: 10),
-              for (var i = 0; i < rows.length; i++) _row(i),
+              for (var i = 0; i < rows.length; i++) ...[
+                if (i > 0) const SizedBox(height: 10),
+                _row(i),
+              ],
+              ...overLimit(context, '選択肢', rows.length, widget.limits.max, 'つ'),
               if (rows.length < widget.limits.max)
                 TextButton.icon(
                   key: const Key('option-add'),
@@ -249,7 +275,10 @@ class _OptionsDialogState extends State<OptionsDialog> {
         FilledButton(
           key: const Key('options-submit'),
           onPressed: valid && changed
-              ? () => Navigator.pop(context, result)
+              ? () => Navigator.pop<OptionsEdit>(context, (
+                  seen: widget.item,
+                  next: result,
+                ))
               : null,
           child: const Text('依頼する'),
         ),
@@ -265,65 +294,72 @@ Future<void> editItemOptions(
   String projectId,
   NowItemRef item,
 ) async {
-  final repo = c.repository;
-  final features = repo?.intakeFeatures.optionsLimits;
-  if (repo == null || features == null) return;
+  final features = c.repository?.intakeFeatures.optionsLimits;
+  if (features == null) return;
   final limits = (
     min: features.min,
     max: features.max,
     labelMaxChars: features.labelMaxChars,
     noteMaxChars: features.noteMaxChars,
   );
-  List<ItemOption>? initial;
-  late List<ItemOption> next;
-  // 秘密情報の確認で「戻って直す」を選んだ・伏せ字で文字数を超えたときは、書いた内容のまま開き直す。
-  while (true) {
-    final value = await showDialog<List<ItemOption>>(
-      context: context,
-      // 書きかけの選択肢を、枠の外のタップで失わない（閉じるのは「やめる」と×）。
-      barrierDismissible: false,
-      builder: (_) =>
-          OptionsDialog(item: item, limits: limits, initial: initial),
-    );
-    if (value == null || !context.mounted) return;
-    final checked = await _checkOptionSecrets(context, repo, value, limits);
-    if (!context.mounted) return;
-    if (checked == null) {
-      initial = value;
-      continue;
-    }
-    next = checked;
-    break;
-  }
-  final to = NoticeTarget(context);
-  try {
-    final result = await c.requestItemOptions(projectId, item.key, next);
-    to.show(
-      (at) =>
-          requestNotice(at, c, result, '選択肢の依頼を保存しました。Mac miniで処理されると反映されます。'),
-    );
-  } catch (e) {
-    to.failure(e);
-  }
+  NowItemRef now() => latestItem(c, projectId, item);
+  await sendWritten<OptionsEdit>(
+    context,
+    c,
+    name: 'options/$projectId/${item.key}',
+    form: (written) => OptionsDialog(
+      item: now(),
+      limits: limits,
+      initial: written == null
+          ? null
+          : rebaseOptions(written.seen.options, written.next, now().options),
+    ),
+    check: (context, edit) => _checkSecrets(context, c, edit, limits),
+    hasWords: (edit) => edit.next.any(
+      (o) => !edit.seen.options.any(
+        (b) =>
+            b.label == o.label &&
+            (o.pros ?? b.pros) == b.pros &&
+            (o.cons ?? b.cons) == b.cons,
+      ),
+    ),
+    since: (edit) => rewrittenElsewhere(
+      '今の選択肢',
+      _shown(edit.seen.options),
+      _shown(edit.next),
+      _shown(now().options),
+    ),
+    send: (edit) => c.requestItemOptions(
+      projectId,
+      item.key,
+      edit.next,
+      seen: edit.seen.options,
+    ),
+    saved: (_) => '選択肢の依頼を保存しました。Mac miniで処理されると反映されます。',
+  );
 }
 
-/// 名前・良い点・気になる点を確かめ、保存する並び（伏せ字にしたもの、またはそのまま）を返す。
-/// 戻って直す・伏せ字で文字数を超えた・名前が重なったならnull。
-Future<List<ItemOption>?> _checkOptionSecrets(
+String _shown(List<ItemOption> options) => [
+  for (final o in options)
+    [
+      o.label,
+      if (o.pros case final pros?) '良い点: $pros',
+      if (o.cons case final cons?) '気になる点: $cons',
+    ].join('、'),
+].join(' / ');
+
+/// 名前・良い点・気になる点を確かめる。伏せ字にしたら、文字数と、名前の重なりも確かめる。
+Future<Checked<OptionsEdit>> _checkSecrets(
   BuildContext context,
-  HubRepository repo,
-  List<ItemOption> next,
+  HubController c,
+  OptionsEdit edit,
   OptionsLimits limits,
 ) async {
-  final lines = [
+  final next = edit.next;
+  final checked = await checkSecretLinesBeforeSave(context, [
     for (final o in next) ...[o.label, ?o.pros, ?o.cons],
-  ];
-  final checked = await checkSecretLinesBeforeSave(
-    context,
-    lines,
-    secrets: repo.secretPolicy,
-  );
-  if (checked == null || !context.mounted) return null;
+  ], secrets: c.repository?.secretPolicy);
+  if (checked == null) return (value: null, problem: null);
   var i = 0;
   final result = [
     for (final o in next)
@@ -333,15 +369,13 @@ Future<List<ItemOption>?> _checkOptionSecrets(
         cons: o.cons == null ? null : checked[i++],
       ),
   ];
-  if (!validOptionList(
-    result,
-    min: limits.min,
-    max: limits.max,
-    labelMax: limits.labelMaxChars,
-    noteMax: limits.noteMaxChars,
-  )) {
-    notice(context, '伏せ字にすると文字数を超えるか、同じ名前の選択肢になります。直してください。');
-    return null;
-  }
-  return result;
+  return validOptionList(
+        result,
+        min: limits.min,
+        max: limits.max,
+        labelMax: limits.labelMaxChars,
+        noteMax: limits.noteMaxChars,
+      )
+      ? (value: (seen: edit.seen, next: result), problem: null)
+      : (value: null, problem: '伏せ字にすると文字数を超えるか、同じ名前の選択肢になります。直してください。');
 }

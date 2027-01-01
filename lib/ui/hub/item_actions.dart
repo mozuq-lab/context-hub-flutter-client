@@ -1,16 +1,17 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
-
 import '../../app/controller.dart';
 import '../../core/calendar.dart';
 import '../../core/due_load.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
+import '../../core/rebase.dart';
 import '../../core/repository.dart';
 import '../../storage/capture_service.dart' show CaptureResult;
+import '../ask_before.dart';
 import '../dialogs/blocks_dialog.dart';
+import '../dialogs/choose_dialog.dart';
 import '../dialogs/contexts_dialog.dart';
 import '../dialogs/effort_dialog.dart';
 import '../dialogs/exclude_dialog.dart';
@@ -21,6 +22,8 @@ import '../dialogs/settle_dialog.dart';
 import '../dialogs/steps_dialog.dart';
 import '../dialogs/wait_dialog.dart';
 import '../notice.dart';
+import '../open_outside.dart';
+import '../send_written.dart';
 import '../undo.dart';
 import '../parts.dart';
 import 'action_add.dart';
@@ -52,7 +55,7 @@ extension HubItemActions on HubViewState {
     if ((item.section != 'next' || item.repeating || c.confirmComplete) &&
         !await confirmAction(
           label,
-          '${item.shown}\n\nこの項目を、片付けたことへ移すよう依頼します。元のメモは変わりません。',
+          '${item.shown}\n\nこの項目を、片付けたことへ移すよう依頼します。もとのメモは変わりません。',
           label,
         )) {
       return null;
@@ -109,9 +112,9 @@ extension HubItemActions on HubViewState {
 
   /// 手間の目安を選んで依頼する。目安は本人が選び、AIは推測しない。[projectId]は項目の置き場（プロジェクト未定もある）。
   Future<void> effortItem(String projectId, NowItemRef item) async {
-    final choice = await showDialog<({String? effort})>(
-      context: context,
-      builder: (_) => EffortDialog(item: item),
+    final choice = await showForm<({String? effort})>(
+      context,
+      (_) => EffortDialog(item: item),
     );
     if (choice == null || !mounted) return;
     try {
@@ -136,9 +139,9 @@ extension HubItemActions on HubViewState {
   /// 場所・道具の札を選んで依頼する。札は本人が選び、AIは付けない。語彙の一覧もここから変えられる。
   /// [projectId]は項目の置き場（プロジェクト未定もある）。
   Future<void> contextsItem(String projectId, NowItemRef item) async {
-    final choice = await showDialog<({List<String>? contexts})>(
-      context: context,
-      builder: (_) => ContextsDialog(
+    final choice = await showForm<({List<String>? contexts})>(
+      context,
+      (_) => ContextsDialog(
         item: item,
         vocabulary: () => repo.contextVocabulary,
         editVocabulary: editContextVocabulary,
@@ -150,6 +153,7 @@ extension HubItemActions on HubViewState {
         projectId,
         item.key,
         choice.contexts,
+        seen: item.contexts,
       );
       told.show(
         (at) => requestNotice(
@@ -164,17 +168,27 @@ extension HubItemActions on HubViewState {
     }
   }
 
-  /// 取りかかるときに見る資料を、選んで添える・外す（項目の詳細画面から）。資料は本人が選び、AIは付けない。
-  /// [projectId]は項目の置き場（プロジェクト未定もある）。選べるのはその置き場の資料棚と、URL。
+  /// 取りかかるときに見る資料を、選んで添える・外す。資料は本人が選び、AIは付けない。
+  /// [projectId]は項目の置き場（プロジェクト未定もある）。選べるのはその置き場の資料と、URL。
   Future<void> referencesItem(String projectId, NowItemRef item) async {
     final limits = repo.intakeFeatures.itemReferenceLimits;
     final shelf = projectId == unassignedScope
         ? repo.unassignedReferences
         : repo.referencesFor(projectId);
-    final choice = await showDialog<({List<ItemReference>? references})>(
-      context: context,
-      builder: (_) => ItemReferencesDialog(
-        item: item,
+    NowItemRef now() => currentItem(projectId, item.key) ?? item;
+    await sendWritten<ReferencesEdit>(
+      context,
+      c,
+      name: 'references/$projectId/${item.key}',
+      form: (written) => ItemReferencesDialog(
+        item: now(),
+        initial: written == null
+            ? null
+            : rebaseReferences(
+                written.seen.references,
+                written.next,
+                now().references,
+              ),
         shelf: [for (final e in shelf) (inputId: e.inputId, label: e.label)],
         labelOf: itemReferenceInputLabel,
         max: limits?.max ?? itemReferencesMax,
@@ -182,28 +196,18 @@ extension HubItemActions on HubViewState {
         urlMax: limits?.urlMaxChars ?? itemReferenceUrlChars,
         secretIn: repo.secretInReferenceTitle,
       ),
-    );
-    if (choice == null || !mounted) return;
-    try {
-      final result = await c.requestItemReferences(
+      hasWords: (edit) => newItemReferenceUrls(edit.seen, edit.next),
+      send: (edit) => c.requestItemReferences(
         projectId,
         item.key,
-        choice.references,
-      );
-      told.show(
-        (at) => requestNotice(
-          at,
-          c,
-          result,
-          '資料を依頼しました。Mac miniで処理されると項目の詳細に反映されます。',
-        ),
-      );
-    } catch (e) {
-      tellFailure(e);
-    }
+        edit.next.isEmpty ? null : edit.next,
+        seen: edit.seen.references,
+      ),
+      saved: (_) => '見る資料の変更を保存しました。Mac miniで処理されると反映されます。',
+    );
   }
 
-  /// 名前のない記録の資料に示す文。資料棚の文、なければ記録の題名、Vaultに見つからなければその旨。
+  /// 名前のない記録の資料に示す文。資料の一覧の文、なければ記録の題名、Vaultに見つからなければその旨。
   String itemReferenceInputLabel(String inputId) =>
       repo.referenceEntryOf(inputId)?.label ??
       repo.itemOriginOf(inputId)?.title ??
@@ -220,61 +224,66 @@ extension HubItemActions on HubViewState {
       open(record.id);
       return;
     }
-    final url = r.url!, uri = Uri.tryParse(url);
-    if (uri == null ||
-        !['http', 'https'].contains(uri.scheme) ||
-        uri.host.isEmpty) {
-      notice(context, 'このURLは開けません。');
-      return;
-    }
-    try {
-      await c.access.openExternal(url);
-    } catch (_) {
-      told.say('リンクを開けませんでした。');
-    }
+    await openWebPage(context, c, r.url!);
   }
 
   /// 場所・道具の札の一覧（語彙）を編集して、Vaultの好みとして依頼する。依頼したらtrue。
-  Future<bool> editContextVocabulary() async {
-    final next = await showDialog<List<String>>(
-      context: context,
-      builder: (_) => ContextVocabularyDialog(
-        current: repo.contextVocabulary,
-        pending: repo.contextVocabularyPending,
-      ),
-    );
-    if (next == null || !mounted) return false;
-    try {
-      final result = await c.requestContextVocabulary(next);
-      told.show(
-        (at) => requestNotice(
-          at,
-          c,
-          result,
-          '札の一覧を依頼しました。Mac miniで処理されると、ほかの端末にも同じ一覧が出ます。',
+  Future<bool> editContextVocabulary() async =>
+      await sendWritten<LinesEdit>(
+        context,
+        c,
+        name: 'vocabulary/contexts',
+        form: (written) => ContextVocabularyDialog(
+          current: repo.contextVocabulary,
+          pending: repo.contextVocabularyPending,
+          initial: written == null
+              ? null
+              : rebaseLines(written.seen, written.next, repo.contextVocabulary),
         ),
-      );
-      return result.saved;
-    } catch (e) {
-      tellFailure(e);
-      return false;
-    }
-  }
+        hasWords: newWords,
+        send: (edit) => c.requestContextVocabulary(edit.next, seen: edit.seen),
+        saved: (_) => '札の一覧を依頼しました。Mac miniで処理されると、ほかの端末にも同じ一覧が出ます。',
+      ) !=
+      null;
 
   /// 次の一手を手順に分ける・直す・外す依頼。手順は本人が書き、AIは作らない。
   Future<void> stepsItem(String projectId, NowItemRef item) async {
-    final choice = await showDialog<({ItemSteps? steps})>(
-      context: context,
-      builder: (_) => StepsDialog(item: item),
-    );
-    if (choice == null || !mounted) return;
-    await sendSteps(
-      projectId,
-      item,
-      choice.steps,
-      choice.steps == null ? '手順を外す依頼をしました' : '手順を依頼しました',
+    NowItemRef now() => currentItem(projectId, item.key) ?? item;
+    List<String> lines(ItemSteps? steps) => steps?.items ?? const [];
+    await sendWritten<StepsEdit>(
+      context,
+      c,
+      name: 'steps/$projectId/${item.key}',
+      form: (written) => StepsDialog(
+        item: now(),
+        initial: written == null
+            ? null
+            : rebaseLines(
+                lines(written.seen.steps),
+                lines(written.next),
+                lines(now().steps),
+              ),
+      ),
+      hasWords: (edit) =>
+          newWords((seen: lines(edit.seen.steps), next: lines(edit.next))),
+      since: (edit) => rewrittenElsewhere(
+        '今の手順',
+        lines(edit.seen.steps).join(' / '),
+        null,
+        now().steps?.items.join(' / '),
+      ),
+      send: (edit) => c.requestItemSteps(
+        projectId,
+        item.key,
+        edit.next,
+        seen: edit.seen.steps,
+      ),
+      saved: (edit) =>
+          _stepsSent(edit.next == null ? '手順を外す依頼をしました' : '手順を依頼しました'),
     );
   }
+
+  String _stepsSent(String done) => '$done。Mac miniで処理されると現状と一覧に反映されます。';
 
   /// 今の手順を終えた（[delta]が1）・1つ戻す（-1）依頼。手順の全体を送る。
   Future<void> moveStep(String projectId, NowItemRef item, int delta) async {
@@ -303,10 +312,7 @@ extension HubItemActions on HubViewState {
         steps,
         seen: item.steps,
       );
-      told.show(
-        (at) =>
-            requestNotice(at, c, result, '$done。Mac miniで処理されると現状と一覧に反映されます。'),
-      );
+      told.show((at) => requestNotice(at, c, result, _stepsSent(done)));
     } catch (e) {
       tellFailure(e);
     }
@@ -315,83 +321,76 @@ extension HubItemActions on HubViewState {
   /// 連絡待ちの印（相手・頼んだ日）を依頼する。見直す日を変えたときは、続けて日付も依頼する（見直す日は期日と同じ記録）。
   /// [projectId]は項目の置き場（プロジェクト未定もある）。
   Future<void> waitItem(String projectId, NowItemRef item) async {
-    final choice =
-        await showDialog<({String? who, String since, String? reviewAfter})>(
-          context: context,
-          builder: (_) =>
-              WaitDialog(item: item, suggestions: waitingWhoSuggestions()),
-        );
-    if (choice == null || !mounted) return;
+    NowItemRef now() => currentItem(projectId, item.key) ?? item;
     final vault = c.location?.identity;
-    final changed =
-        !item.waiting ||
-        item.waitingSince != choice.since ||
-        item.waitingWho != choice.who;
-    CaptureResult? wait;
-    try {
-      if (changed) {
-        wait = await c.requestItemWait(
-          projectId,
-          item.key,
-          who: choice.who,
-          since: choice.since,
-        );
-      }
-      // 見直す日は今の日付の記録に重ねる（期日と繰り返しは保つ）。日付の依頼が反映待ちなら送らない。
-      // 期日は、ダイアログを開いている間に別の端末で変わっていることがあるため、読み直した項目のものを使う。
-      final current = currentItem(projectId, item.key) ?? item;
-      final review = choice.reviewAfter != current.reviewAfter;
-      if (!changed && !review) {
-        told.say('返事待ちも見直す日も変わっていないため、依頼しませんでした。');
-        return;
-      }
-      CaptureResult? schedule;
-      // 1件目を保存している間に画面を移っても、続けて送る。
-      if (review && (wait == null || wait.saved)) {
-        if (c.location?.identity != vault) throw StateError('Vaultが切り替わりました。');
-        if (repo.scheduleRequestIdFor(item.key) != null) {
-          const pending = '日付の依頼が反映待ちのため、見直す日は送りませんでした。反映後に「期日を変える」から付けてください。';
-          final sent = wait;
-          sent == null
-              ? told.say(pending)
-              : told.show(
-                  (at) => requestNotice(at, c, sent, '返事待ちを依頼しました。$pending'),
-                );
-          return;
+    CaptureResult? wait, schedule;
+    // 返事待ちを保存した後に、見直す日を送れなかった訳。
+    String? unsent;
+    await sendWritten<WaitEdit>(
+      context,
+      c,
+      name: 'wait/$projectId/${item.key}',
+      form: (written) => WaitDialog(
+        item: now(),
+        initial: written == null ? null : rebaseWait(written, now()),
+        suggestions: waitingWhoSuggestions(),
+      ),
+      hasWords: (edit) =>
+          edit.next.wait.who != null &&
+          edit.next.wait.who != edit.seen.waitMark?.who,
+      since: (edit) => rewrittenElsewhere(
+        '今の相手',
+        edit.seen.waitMark?.who,
+        edit.next.wait.who,
+        now().waitMark?.who,
+      ),
+      send: (edit) async {
+        final (:seen, :next) = edit;
+        if (next.wait != seen.waitMark) {
+          wait = await c.requestItemWait(
+            projectId,
+            item.key,
+            who: next.wait.who,
+            since: next.wait.since,
+            seen: seen.waitMark,
+          );
         }
-        schedule = await c.requestItemSchedule(
-          projectId,
-          item.key,
-          current.due,
-          choice.reviewAfter,
-        );
-      }
-      told.show(
-        (at) => requestNotice(
-          at,
-          c,
-          // 後から保存した依頼を先に渡し、保存を確かめられなければその旨を示す。
-          (schedule ?? wait)!,
-          wait != null
-              ? '返事待ちを依頼しました。Mac miniで処理されると現状と一覧に反映されます。'
-              : '見直す日を依頼しました。Mac miniで処理されると現状と一覧に反映されます。',
-          also: [if (schedule != null) ?wait],
-        ),
-      );
-    } catch (e) {
-      // 連絡待ちを保存した後に見直す日の依頼が断られたときは、連絡待ちは保存したことも示す。
-      final sent = wait;
-      sent == null
-          ? tellFailure(e)
-          : told.show(
-              (at) => requestNotice(
-                at,
-                c,
-                sent,
-                '返事待ちは依頼しましたが、見直す日は送れませんでした: ${HubController.message(e)}',
-              ),
+        // 1件目を保存している間に画面を移っても、続けて送る。
+        if (next.reviewAfter != seen.reviewAfter && (wait?.saved ?? true)) {
+          try {
+            if (c.location?.identity != vault) {
+              throw StateError('Vaultが切り替わりました。');
+            }
+            if (repo.scheduleRequestIdFor(item.key) != null) {
+              throw StateError(
+                '日付の依頼が反映待ちのため、見直す日は送りませんでした。反映後に「期日を変える」から付けてください。',
+              );
+            }
+            // 見直す日は今の日付の記録に重ねる（期日と繰り返しは保つ）。期日は、書いている間に別の端末で変わっていることがあるため、
+            // 読み直した項目のものを使う。
+            final due = now().due;
+            schedule = await c.requestItemSchedule(
+              projectId,
+              item.key,
+              due,
+              next.reviewAfter,
+              seen: (due: due, reviewAfter: seen.reviewAfter),
             );
-    }
+          } catch (e) {
+            if (wait == null) rethrow;
+            unsent = HubController.message(e);
+          }
+        }
+        // 後から保存した依頼を先に渡し、保存を確かめられなければその旨を示す。
+        return (schedule ?? wait)!;
+      },
+      also: () => [if (schedule != null) ?wait],
+      saved: (_) => unsent != null
+          ? '返事待ちは依頼しましたが、見直す日は送れませんでした: $unsent'
+          : wait != null
+          ? '返事待ちを依頼しました。Mac miniで処理されると現状と一覧に反映されます。'
+          : '見直す日を依頼しました。Mac miniで処理されると現状と一覧に反映されます。',
+    );
   }
 
   /// 一覧の行（本人が追加した行動・AIが読み取った行）から、新しいプロジェクトの作成を依頼する。
@@ -427,42 +426,23 @@ extension HubItemActions on HubViewState {
       notice(context, '移せる進行中のプロジェクトがありません。');
       return;
     }
-    final to = await showDialog<String>(
-      context: context,
-      builder: (dialog) => SimpleDialog(
-        key: const Key('move-action-dialog'),
-        titlePadding: closableTitlePadding,
-        title: closableTitle(
-          Text(fromScope == unassignedScope ? 'プロジェクトへ移す' : 'ほかのプロジェクトへ移す'),
-          () => Navigator.of(dialog).pop(),
-        ),
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-            child: Text(
-              '${item.shown}\n\n移す先を選んでください。${item.section == 'open' ? '移した先でも「まだ決めていないこと」に載ります。期日・見直す日・並べた選択肢・返事待ち・「いつかやる」は、移した先に引き継ぎます。' : '期日・見直す日・繰り返し・手間の目安・返事待ち・「いつかやる」は、移した先に引き継ぎます。'}「今日の3つ」に選んでいれば、選んだままです。元に戻すときは、移した先でもう一度移します。',
-              style: const TextStyle(fontSize: 13, height: 1.6),
-            ),
+    final to = await chooseOne(
+      context,
+      name: 'move-action-dialog',
+      title: fromScope == unassignedScope ? 'プロジェクトへ移す' : 'ほかのプロジェクトへ移す',
+      about: item.shown,
+      note:
+          '${item.section == 'open' ? '移した先でも「まだ決めていないこと」に載ります。期日・見直す日・並べた選択肢・返事待ち・「いつかやる」は、移した先に引き継ぎます。' : '期日・見直す日・繰り返し・手間の目安・返事待ち・「いつかやる」は、移した先に引き継ぎます。'}「今日の3つ」に選んでいれば、選んだままです。元に戻すときは、移した先でもう一度移します。',
+      choices: [
+        for (final t in targets)
+          (
+            key: 'move-action-to-${t.id}',
+            id: t.id,
+            label: t.title,
+            note: null,
+            able: true,
           ),
-          for (final t in targets)
-            SimpleDialogOption(
-              key: Key('move-action-to-${t.id}'),
-              onPressed: () => Navigator.of(dialog).pop(t.id),
-              child: Text(t.title),
-            ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: Padding(
-              padding: const EdgeInsets.only(right: 16),
-              child: TextButton(
-                key: const Key('move-action-cancel'),
-                onPressed: () => Navigator.of(dialog).pop(),
-                child: const Text('やめる'),
-              ),
-            ),
-          ),
-        ],
-      ),
+      ],
     );
     if (to == null || !mounted) return;
     try {
@@ -501,9 +481,9 @@ extension HubItemActions on HubViewState {
     ];
     final max = repo.intakeFeatures.blocksMax ?? itemBlocksMax;
     final choice =
-        await showDialog<({List<({String scope, String key})>? after})>(
-          context: context,
-          builder: (_) => BlocksDialog(
+        await showForm<({List<({String scope, String key})>? after})>(
+          context,
+          (_) => BlocksDialog(
             item: item,
             choices: choices,
             max: max < itemBlocksMax ? max : itemBlocksMax,
@@ -554,7 +534,11 @@ extension HubItemActions on HubViewState {
       return;
     }
     try {
-      final result = await c.requestItemWait(projectId, item.key);
+      final result = await c.requestItemWait(
+        projectId,
+        item.key,
+        seen: item.waitMark,
+      );
       told.show(
         (at) => requestNotice(
           at,
@@ -615,41 +599,61 @@ extension HubItemActions on HubViewState {
       }
       return;
     }
-    final choice =
-        await showDialog<({String reason, String? note, String? line})>(
-          context: context,
-          builder: (_) => ExcludeDialog(
-            item: item,
-            owned: repo.itemOwnedByProject(project.id, item),
-            initialReason: reason ?? 'outdated',
-            // 本体が対応していて、プロジェクトにやらないことがあるときだけ「やらないと決めたこと」を選べる。
-            // 手で書いた上限を超える行は送れない（本体が断る）ので選ばせない。
-            // 定義の変更を依頼して反映待ちの間は、行が変わるかもしれないので選ばせない。
-            notDoing:
-                repo.intakeFeatures.outOfScopeExclusion &&
-                    repo.projectDefinitionRequestIdFor(project.id) == null
-                ? project.notDoing.where(validNotDoingLine).toList()
-                : const [],
-          ),
+    // 前に書いた内容を戻すときも、いま押したボタンの理由を選んでおく（ひとことは残す）。
+    var pressed = reason;
+    await sendWritten<ExcludeInput>(
+      context,
+      c,
+      name: 'exclude/${project.id}/${item.key}',
+      form: (written) {
+        final initial = written == null || pressed == null
+            ? written
+            : (reason: pressed!, note: written.note, line: written.line);
+        pressed = null;
+        return ExcludeDialog(
+          item: item,
+          owned: repo.itemOwnedByProject(project.id, item),
+          initialReason: reason ?? 'outdated',
+          initial: initial,
+          // 本体が対応していて、プロジェクトにやらないことがあるときだけ「やらないと決めたこと」を選べる。
+          // 手で書いた上限を超える行は送れない（本体が断る）ので選ばせない。
+          // 定義の変更を依頼して反映待ちの間は、行が変わるかもしれないので選ばせない。
+          notDoing:
+              repo.intakeFeatures.outOfScopeExclusion &&
+                  repo.projectDefinitionRequestIdFor(project.id) == null
+              ? (repo.projects[project.id] ?? project).notDoing
+                    .where(validNotDoingLine)
+                    .toList()
+              : const [],
         );
-    if (choice == null || !mounted) return;
-    await _sendExclusion(project, item, choice);
+      },
+      hasWords: (choice) => choice.note != null,
+      send: (choice) => _requestExclusion(project, item, choice),
+      saved: (choice) => settledNotice(item, 'exclude', reason: choice.reason),
+      reported: item.shown,
+    );
   }
+
+  Future<CaptureResult> _requestExclusion(
+    HubProject project,
+    NowItemRef item,
+    ExcludeInput choice,
+  ) => c.requestItemResolution(
+    project.id,
+    item.key,
+    'exclude',
+    reason: choice.reason,
+    note: choice.note,
+    notDoingLine: choice.line,
+  );
 
   Future<void> _sendExclusion(
     HubProject project,
     NowItemRef item,
-    ({String reason, String? note, String? line}) choice,
+    ExcludeInput choice,
   ) async {
     try {
-      final result = await c.requestItemResolution(
-        project.id,
-        item.key,
-        'exclude',
-        reason: choice.reason,
-        note: choice.note,
-        notDoingLine: choice.line,
-      );
+      final result = await _requestExclusion(project, item, choice);
       told.show(
         (at) => requestNotice(
           at,
@@ -668,19 +672,13 @@ extension HubItemActions on HubViewState {
   Future<bool> addAction({
     HubProject? project,
     ActionSource? from,
-    bool unassigned = false,
     bool question = false,
-    List<String>? initialTexts,
-    String? typed,
   }) => showActionAdd(
     context,
     c,
     project: project,
     from: from,
-    unassigned: unassigned,
     question: question,
-    initialTexts: initialTexts,
-    typed: typed,
   );
 
   /// 期日・見直す日（と繰り返し）を依頼する。依頼を保存できたらtrue。[projectId]は項目の置き場（プロジェクト未定もある）。
@@ -689,7 +687,7 @@ extension HubItemActions on HubViewState {
     final repeatable = repo.intakeFeatures.repeat,
         firmable = repo.intakeFeatures.firmness;
     final value =
-        await showDialog<
+        await showForm<
           ({
             String? due,
             String? reviewAfter,
@@ -697,8 +695,8 @@ extension HubItemActions on HubViewState {
             String? firmness,
           })
         >(
-          context: context,
-          builder: (_) => ScheduleDialog(
+          context,
+          (_) => ScheduleDialog(
             item: item,
             repeatSupported: repeatable,
             weekdaysSupported: repo.intakeFeatures.repeatWeekdays,
@@ -725,6 +723,8 @@ extension HubItemActions on HubViewState {
         repeat: withRepeat ? value.repeat : null,
         withFirmness: withFirmness,
         firmness: withFirmness ? value.firmness : null,
+        // 片方の日付だけを変えたときに、別の端末で変えたもう片方を、知らずに書き戻さないよう、止めて知らせる。
+        seen: (due: item.due, reviewAfter: item.reviewAfter),
       );
       told.show(
         (at) => requestNotice(
@@ -741,7 +741,7 @@ extension HubItemActions on HubViewState {
     }
   }
 
-  /// 定例の今の回を片付けられるか（行のボタン・「…」・詳細画面・今日の3つで共通）。日付の依頼が反映待ちの間は出さない。
+  /// 定例の今の回を片付けられるか（行の丸・右の欄・今日の3つで共通）。日付の依頼が反映待ちの間は出さない。
   /// プロジェクト未定の行では、本人が追加した行動に、記録に対応した本体のときだけ。
   bool canCompleteRound(NowItemRef item, {bool unassigned = false}) =>
       item.repeating &&
@@ -756,34 +756,15 @@ extension HubItemActions on HubViewState {
     String action,
   ) async {
     if (c.confirmComplete) {
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (dialog) => HubAlertDialog(
-          title: Text(occurrenceActionLabels[action]!),
-          onClose: () => Navigator.pop(dialog),
-          content: SizedBox(
-            width: 480,
-            child: DialogScroll(
-              child: Text(
-                '${item.shown}\n\n期日 ${item.due}（${item.repeat!.label}）の回を${action == 'done' ? '完了にします' : '見送ります'}。'
-                '項目は欄に残り、Mac miniで処理されると期日が次の回へ進みます。繰り返しをやめるときは「ほか」（プロジェクトの画面では「…」）の「繰り返しをやめる」を使ってください。',
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialog),
-              child: const Text('やめる'),
-            ),
-            FilledButton(
-              key: Key('round-$action-confirm'),
-              onPressed: () => Navigator.pop(dialog, true),
-              child: Text(occurrenceActionLabels[action]!),
-            ),
-          ],
-        ),
+      final ok = await askBefore(
+        context,
+        occurrenceActionLabels[action]!,
+        '${item.shown}\n\n期日 ${item.due}（${item.repeat!.label}）の回を${action == 'done' ? '完了にします' : '見送ります'}。'
+        '項目は欄に残り、Mac miniで処理されると期日が次の回へ進みます。繰り返しをやめるときは、「ほか」の「繰り返しをやめる」を使ってください。',
+        occurrenceActionLabels[action]!,
+        name: 'round-$action-confirm',
       );
-      if (ok != true || !mounted) return;
+      if (!ok || !mounted) return;
     }
     try {
       final result = await c.requestItemOccurrence(

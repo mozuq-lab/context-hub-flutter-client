@@ -1,14 +1,37 @@
 import 'package:flutter/material.dart';
-import 'parts.dart';
 import '../core/people.dart';
-import 'views.dart' show NoticeBox;
+import '../core/rebase.dart';
+import 'notice_box.dart';
+import 'parts.dart';
 
-/// 人の登録と、名前・呼び名の変更。整えた内容（[PersonDraft]）を返し、依頼は呼び出し側が送る。
+/// 書いた名前と呼び名[next]と、書いたときに見ていた人[seen]（登録のときはnull）。
+typedef PersonEdit = ({HubPerson? seen, PersonDraft next});
+
+/// 書いた名前と呼び名を、その後に別の端末などで変わった今の人[now]に合わせる（書き直していない名前は、今の名前にする）。
+PersonDraft rebasePerson(PersonEdit edit, HubPerson? now) {
+  final (:seen, :next) = edit;
+  return seen == null || now == null
+      ? next
+      : PersonDraft(
+          name: rebaseValue(seen.name, next.name, now.name),
+          aliases: rebaseLines(seen.aliases, next.aliases, now.aliases),
+        );
+}
+
+/// 人の登録と、名前・呼び名の変更。整えた内容（[PersonEdit]）を返し、依頼は呼び出し側が送る。
 class PersonDialog extends StatefulWidget {
-  const PersonDialog({super.key, this.person, required this.people});
+  const PersonDialog({
+    super.key,
+    this.person,
+    this.initial,
+    required this.people,
+  });
 
   /// 変更する人。登録のときはnull。
   final HubPerson? person;
+
+  /// 最初に入れておく、前に書いた内容（`sendWritten`）。nullなら今の名前と呼び名。
+  final PersonDraft? initial;
 
   /// 登録済みの人（名前・呼び名の重なりを送る前に知らせるため）。
   final Iterable<HubPerson> people;
@@ -17,9 +40,12 @@ class PersonDialog extends StatefulWidget {
 }
 
 class _PersonDialogState extends State<PersonDialog> {
-  late final name = TextEditingController(text: widget.person?.name ?? ''),
+  late final name = TextEditingController(
+        text: widget.initial?.name ?? widget.person?.name ?? '',
+      ),
       aliases = TextEditingController(
-        text: widget.person?.aliases.join('\n') ?? '',
+        text: (widget.initial?.aliases ?? widget.person?.aliases ?? const [])
+            .join('\n'),
       );
 
   PersonDraft get draft => PersonDraft(
@@ -78,16 +104,17 @@ class _PersonDialogState extends State<PersonDialog> {
                   hintText: '例: 田中さん',
                 ),
               ),
+              const SizedBox(height: 8),
               TextField(
                 key: const Key('person-aliases'),
                 controller: aliases,
                 minLines: 2,
                 maxLines: 5,
                 decoration: InputDecoration(
-                  labelText: '呼び名（1行に1つ、または読点で区切る）',
+                  labelText: '呼び名（1行に1つ）',
                   hintText: '例: 田中\nTanaka',
                   helperText:
-                      '${next.aliases.length}/${PersonDraft.maxAliases}件',
+                      '読点（、）でも区切れます・${next.aliases.length}/${PersonDraft.maxAliases}件',
                 ),
               ),
               const SizedBox(height: 12),
@@ -111,7 +138,10 @@ class _PersonDialogState extends State<PersonDialog> {
           key: const Key('person-submit'),
           onPressed: next.problem != null || problem != null || unchanged
               ? null
-              : () => Navigator.pop(context, next),
+              : () => Navigator.pop<PersonEdit>(context, (
+                  seen: person,
+                  next: next,
+                )),
           child: Text(person == null ? '登録を依頼' : '変更を依頼'),
         ),
       ],

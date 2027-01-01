@@ -15,6 +15,8 @@ class EndsRow extends StatelessWidget {
     required this.ends,
     required this.labels,
     required this.child,
+    this.lead,
+    this.leadWidth = 0,
   });
   final List<Widget> ends;
 
@@ -22,7 +24,21 @@ class EndsRow extends StatelessWidget {
   final List<String> labels;
   final Widget child;
 
+  /// 文の前に置くもの（番号・項目の名前）と、その幅（文との間も含める）。文と一緒に動かして、1行目の高さをそろえる。
+  final Widget? lead;
+  final double leadWidth;
+
   static const _fewest = 8, _gap = 14.0;
+
+  Widget _led(Widget words) => lead == null
+      ? words
+      : Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(width: leadWidth, child: lead),
+            Expanded(child: words),
+          ],
+        );
 
   @override
   Widget build(BuildContext context) {
@@ -35,22 +51,41 @@ class EndsRow extends StatelessWidget {
               (w, label) => math.max(w, textWidth(context, label, small)),
             ),
             least = textWidth(context, '文' * _fewest, look.bodyStyle);
-        return ends.isNotEmpty && box.maxWidth - _gap - widest < least
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  child,
-                  Wrap(
-                    spacing: _gap,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: ends,
-                  ),
-                ],
+        return ends.isNotEmpty &&
+                box.maxWidth - leadWidth - _gap - widest < least
+            ? _led(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    child,
+                    Wrap(
+                      spacing: _gap,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: ends,
+                    ),
+                  ],
+                ),
               )
             : Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(child: child),
+                  Expanded(
+                    // 押すもの（HubLink）は、文字より高い範囲のまん中に文字を置く。文の側も同じ高さにして、短い文でも文字の高さをそろえる。
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: ends.every((end) => end is Text)
+                            ? 0
+                            : look.touch
+                            ? 48
+                            : 28,
+                      ),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        heightFactor: 1,
+                        child: _led(child),
+                      ),
+                    ),
+                  ),
                   if (ends.isNotEmpty) ...[
                     const SizedBox(width: _gap),
                     Column(

@@ -15,6 +15,9 @@ import 'bundle_test.dart' show withCorrection;
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
 import 'nav_helpers.dart';
+
+import 'package:context_hub_client/ui/look/buttons.dart';
+
 import 'unassigned_records_test.dart' show writeFixture;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
@@ -466,7 +469,7 @@ void main() {
       throwsA(isA<StateError>()),
     );
     await expectLater(
-      c.requestRecordRevisit(inputId, on: '2027-01-10'),
+      c.requestRecordRevisit(inputId, on: '2027-01-10', seen: null),
       throwsA(isA<StateError>()),
     );
 
@@ -503,7 +506,7 @@ void main() {
     );
     // 付いていない予約は外せない。
     await expectLater(
-      d.requestRecordRevisit(inputId, on: null, reason: 'read'),
+      d.requestRecordRevisit(inputId, on: null, reason: 'read', seen: null),
       throwsA(isA<StateError>()),
     );
     expect(a.requests, isEmpty);
@@ -625,9 +628,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('project-$projectId')).first);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('project-milestones-empty')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('project-milestones-edit')));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('project-milestones')), findsNothing);
+    await openProjectMore(tester);
+    expect(
+      tester
+          .widget<HubLine>(find.byKey(const Key('project-milestones-edit')))
+          .note,
+      'なし',
+    );
+    await tapShown(tester, find.byKey(const Key('project-milestones-edit')));
     await tester.tap(find.byKey(const Key('milestone-add')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('milestone-title')), 'β版を配る');
@@ -653,14 +662,20 @@ void main() {
     ]);
     access.requests.clear();
 
-    // 反映後は欄に今の節目と残りが出て、項目の「…」から節目に入れられる。
+    // 反映後は、頭の下に節目と目標日が出て、項目の「ほか」から節目に入れられる。
     final applied = withMilestones(files, [
       {'id': ms2, 'title': 'β版を配る', 'target': '2027-01-20'},
     ]);
     access.current = fixture(applied);
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.textContaining('節目 1/1: β版を配る・残り0件'), findsOneWidget);
+    final line = find.byKey(const Key('project-milestones'));
+    expect(
+      find.descendant(of: line, matching: find.text('β版を配る')),
+      findsOneWidget,
+    );
+    // 項目を1つも入れていない間は、残りの件数を言わない。
+    expect(find.byKey(const Key('project-milestones-summary')), findsNothing);
     final item = c.repository!.projects[projectId]!.nowItems.first,
         short = item.key.substring(0, 12);
     await openMore(tester, short);
@@ -678,8 +693,9 @@ void main() {
     access.current = fixture(withItemMilestone(applied, 0, ms2));
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.text('節目: β版を配る（今の節目）'), findsOneWidget);
-    expect(find.textContaining('節目 1/1: β版を配る・残り1件'), findsOneWidget);
+    await openNextRow(tester, short);
+    expect(find.byKey(Key('milestone-label-$short')), findsOneWidget);
+    expect(find.text('「β版を配る」まで、残り1件です。'), findsOneWidget);
   });
 
   testWidgets('「確認」の「また読む日」で読んだことを送り、記録の画面で予約を付ける', (tester) async {
@@ -739,11 +755,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('また読む日は付いていません。'), findsOneWidget);
-    await tester.ensureVisible(find.byKey(const Key('revisit-set')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('revisit-set')));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('revisit-status')), findsNothing);
+    await pressRecordMore(tester, 'revisit-set');
     await tester.enterText(find.byKey(const Key('revisit-on')), '2099-01-10');
     await tester.enterText(find.byKey(const Key('revisit-note')), '読み直す');
     await tester.pumpAndSettle();

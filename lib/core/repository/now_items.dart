@@ -910,7 +910,7 @@ extension HubRepositoryNowItems on HubRepository {
   void _readNow(HubProject project) {
     final path = '10_projects/${project.id}/NOW.md', raw = snapshot.files[path];
     if (raw == null) {
-      project.warnings.add('現状が未生成です。AIの読み取り後に表示されます。');
+      project.warnings.add(HubProject.notMade);
       return;
     }
     try {
@@ -925,7 +925,7 @@ extension HubRepositoryNowItems on HubRepository {
       if (region == null ||
           m['project'] != project.id ||
           m['generated_hash'] != 'sha256:${digest(region.auto)}') {
-        project.warnings.add('現状の整合性を確認できません。手動変更や同期競合の可能性があります。');
+        project.warnings.add(HubProject.changedWarning);
       }
       if (region != null) {
         project.notes =
@@ -1124,6 +1124,9 @@ extension HubRepositoryNowItems on HubRepository {
     (outstanding ?? _outstandingItems)[key] = item.id;
     if (outstanding == null && m['action'] is String) {
       _outstandingItemActions[key] = m['action'] as String;
+    }
+    if (m.containsKey('someday')) {
+      _outstandingSomedayMoves[key] = _SomedayMove.of(m);
     }
   }
 

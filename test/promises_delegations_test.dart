@@ -10,7 +10,6 @@ import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
-import 'package:context_hub_client/ui/views.dart' show withoutPromiseSection;
 
 import 'agenda_test.dart' show withAgenda, withPerson;
 import 'capture_test.dart' show TempAccess, location;
@@ -147,20 +146,6 @@ void main() {
       );
       expect(r.projects[projectId]!.nowItems.any((i) => i.promised), isFalse);
     }
-  });
-
-  test('人の一覧から本体の「この人に頼まれていること」を除き、返したことは見出しを上げて残す', () {
-    const body =
-        '# 田中さん\n\n## この人に頼まれていること（1件）\n- 見積もり\n\n### 返したこと（30日以内に完了・解決にしたもの）\n- 12月1日に返した: 資料\n\n## 最近の記録（1件）\n- メモ\n';
-    expect(
-      withoutPromiseSection(body),
-      '# 田中さん\n\n## 返したこと（30日以内に完了・解決にしたもの）\n- 12月1日に返した: 資料\n\n## 最近の記録（1件）\n- メモ\n',
-    );
-    expect(
-      withoutPromiseSection('# 田中さん\n\n## この人に頼まれていること（2件）\n- a\n- b\n'),
-      '# 田中さん\n',
-    );
-    expect(withoutPromiseSection('# 田中さん\n'), '# 田中さん\n');
   });
 
   test('Dartの「頼まれたこと」の依頼を本体が受理し、NOWに相手を載せず、人の画面に届く', () async {
@@ -310,6 +295,7 @@ void main() {
         second,
         since: '2026-11-10',
         person: 'sato',
+        seen: null,
       ),
       throwsA(isA<StateError>()),
     );
@@ -319,6 +305,7 @@ void main() {
         second,
         since: '2026-11-10',
         who: 'x' * 41,
+        seen: null,
       ),
       throwsStateError,
     );
@@ -328,6 +315,7 @@ void main() {
         first,
         since: '2026-11-10',
         person: 'tanaka',
+        seen: items[0].promiseMark,
       ),
       throwsA(isA<StateError>()),
     );
@@ -337,6 +325,7 @@ void main() {
         second,
         since: '2999-01-01',
         who: '山田さん',
+        seen: null,
       ),
       throwsStateError,
     );
@@ -347,17 +336,22 @@ void main() {
         since: '2026-11-10',
         to: 'Claude Code',
         note: 'READMEの手順を確かめる',
+        seen: items[1].delegationMark,
       ),
       throwsA(isA<StateError>()),
     );
     // 付いていない印は外せない。
     await expectLater(
-      c.requestItemDelegation(projectId, first),
+      c.requestItemDelegation(projectId, first, seen: null),
       throwsA(isA<StateError>()),
     );
     expect(a.requests, isEmpty);
     // 外す依頼と、相手を名前に変える依頼は送れる。
-    await c.requestItemDelegation(projectId, second);
+    await c.requestItemDelegation(
+      projectId,
+      second,
+      seen: items[1].delegationMark,
+    );
     expect(parseMarkdown(a.requests.values.single).meta['delegation'], isNull);
   });
 
@@ -407,7 +401,7 @@ void main() {
     });
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.byKey(Key('promise-pending-$short')), findsOneWidget);
+    expect(find.text('頼まれたことは、まだ反映されていません。'), findsOneWidget);
     await openMore(tester, short);
     expect(find.byKey(Key('promise-$short')), findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -448,9 +442,11 @@ void main() {
     access.requests.clear();
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.byKey(Key('promise-label-$short')), findsOneWidget);
+    await openNextRow(tester, short2);
     expect(find.byKey(Key('delegation-label-$short2')), findsOneWidget);
-    expect(find.textContaining('ひとこと: READMEの手順を確かめる'), findsWidgets);
+    expect(find.textContaining('READMEの手順を確かめる'), findsWidgets);
+    await openNextRow(tester, short);
+    expect(find.byKey(Key('promise-label-$short')), findsOneWidget);
     await openMore(tester, short);
     expect(find.byKey(Key('promise-clear-$short')), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -471,10 +467,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('person-promised')), findsOneWidget);
-    await tester.ensureVisible(find.byKey(Key('person-promised-clear-$short')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(Key('person-promised-clear-$short')));
-    await tester.pumpAndSettle();
+    await openMore(tester, short);
+    await tapShown(tester, find.byKey(Key('promise-clear-$short')));
     await tester.tap(find.text('外す').last);
     await tester.pumpAndSettle();
     request = parseMarkdown(access.requests.values.single).meta;
@@ -487,47 +481,11 @@ void main() {
   ) async {
     tester.view.physicalSize = const Size(1280, 1600);
     tester.view.devicePixelRatio = 1;
-    final marked = withDelegation(
+    final files = withDelegation(
       withPromise(withPerson(), 0, since: '2026-10-01'),
       1,
       since: '2026-10-01',
     );
-    final items =
-        (jsonDecode(marked['90_system/now-items/$projectId.json']!)
-                as Map)['items']
-            as List;
-    Map<String, Object?> ref(Map i, Map<String, Object?> extra) => {
-      'scope': projectId,
-      'item_key': i['key'],
-      'section': i['section'],
-      'label': i['section'] == 'next' ? '' : '未解決: ',
-      'text': i['text'],
-      ...extra,
-    };
-    final list = jsonDecode(
-      marked['90_system/weekly-review.json']!,
-    ) as Map<String, dynamic>;
-    list['delegated_stale'] = [
-      ref(items[1] as Map, {
-        'since': '2026-10-01',
-        'moved': '2026-10-01',
-        'to': 'Claude Code',
-      }),
-    ];
-    list['delegated_stale_total'] = 2;
-    list['delegated_stale_days'] = 14;
-    list['promise_undated'] = [
-      ref(items[0] as Map, {'since': '2026-10-01', 'person': 'tanaka'}),
-    ];
-    list['promise_undated_total'] = 1;
-    list['promise_undated_days'] = 14;
-    final files = {...marked, '90_system/weekly-review.json': jsonEncode(list)};
-    final repo = HubRepository(fixture(files));
-    expect(repo.warnings, isEmpty);
-    expect(repo.weeklyReview!.delegatedStale.single.date, '2026-10-01');
-    expect(repo.weeklyReview!.delegatedStaleTotal, 2);
-    expect(repo.weeklyReview!.promiseUndated.single.key, items[0]['key']);
-
     final access = MemoryUIAccess();
     await access.init();
     access.current = fixture(files);
@@ -541,17 +499,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await openPage(tester, 'digest');
-    await tester.tap(find.byKey(const Key('digest-weekly')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('weekly-step-projects')));
-    await tester.pumpAndSettle();
+    // 画面には、いまの項目から数えたものを、日数を添えて並べる。
+    final days = waitingDays('2026-10-01', hubToday());
+    await openWeekStep(tester, 'projects');
     expect(find.byKey(const Key('weekly-delegated-stale')), findsOneWidget);
-    expect(find.textContaining('ほかに1件あります'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('weekly-step-waiting')));
-    await tester.pumpAndSettle();
+    expect(find.textContaining('$days日動きなし'), findsOneWidget);
+    await openWeekStep(tester, 'waiting');
     expect(find.byKey(const Key('weekly-promise-undated')), findsOneWidget);
-    expect(find.textContaining('田中さんに頼まれてから'), findsOneWidget);
+    expect(find.textContaining('頼まれてから$days日'), findsOneWidget);
   });
 
   test('頼まれたこと・AIに任せた項目は「いつかやる」へ移さない', () async {

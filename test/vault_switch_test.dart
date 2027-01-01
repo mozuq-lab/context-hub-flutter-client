@@ -461,10 +461,7 @@ void main() {
       (c.location?.identity, c.loading, c.saving),
       ('vault', false, false),
     );
-    for (final key in ['new-memo', 'new-action']) {
-      await t.tap(at(key));
-      await passTime(t, const Duration(milliseconds: 400));
-    }
+    await openAdd(t);
     await t.enterText(at('action-text'), '電池を買う');
     await passTime(t, const Duration(seconds: 4));
     await t.pumpAndSettle();

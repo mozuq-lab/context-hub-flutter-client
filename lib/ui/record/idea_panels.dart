@@ -1,199 +1,184 @@
 part of '../record_view.dart';
 
-/// 記録の画面の、アイデアの欄（いつかやる・しまう、似ているアイデアと束ねたアイデア）。
-extension _RecordIdeaPanels on RecordView {
-  /// アイデアを「いつかやる」に置く操作。置いてあれば、そう示す（見直しは「いつかやる」の画面で行う）。
-  Widget ideaSomedayPanel(BuildContext context) {
-    final repo = controller.repository;
-    final id = record.sourceId;
-    if (repo == null || !repo.intakeFeatures.someday) {
-      return const SizedBox.shrink();
-    }
-    final busy = controller.saving || controller.loading;
-    final canClose = repo.intakeFeatures.ideaClose;
-    // しまう。アイデアの一覧から外す（メモと検索は変わらず、戻せる）。
-    Widget closeButton() => TextButton.icon(
-      key: const Key('idea-close'),
-      onPressed: busy
-          ? null
-          : () => sendIdeaClose(context, controller, id, record.title, 'drop'),
-      icon: const Icon(Icons.archive_outlined, size: 18),
-      label: const Text('しまう'),
-    );
-    final Widget child;
-    final closed = repo.closedIdeas[id];
-    if (repo.somedayReviewRequestIdFor('idea', id) != null) {
-      child = Text('このアイデアへの依頼を保存済み（反映待ち）', style: noteStyle(context));
-    } else if (closed != null) {
-      child = Wrap(
-        spacing: 12,
-        runSpacing: 4,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Text(
-            '${closed.action == 'start' ? '始めたアイデアとして' : ''}しまっています（${closed.on}）。アイデアの一覧には出ません。',
-            key: const Key('idea-closed'),
-            style: const TextStyle(fontSize: 12),
-          ),
-          if (canClose)
-            OutlinedButton.icon(
-              key: const Key('idea-reopen'),
-              onPressed: busy
-                  ? null
-                  : () => sendIdeaClose(
-                      context,
-                      controller,
-                      id,
-                      record.title,
-                      'reopen',
-                    ),
-              icon: const Icon(Icons.unarchive_outlined, size: 18),
-              label: const Text('一覧へ戻す'),
-            ),
-        ],
-      );
-    } else if (repo.somedayIdea(id)) {
-      child = Wrap(
-        spacing: 12,
-        runSpacing: 4,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          const Text(
-            '「いつかやる」に置いています。見直しは「いつかやる」の画面で行います。',
-            key: Key('idea-someday-listed'),
-            style: TextStyle(fontSize: 12),
-          ),
-          if (canClose) closeButton(),
-        ],
-      );
-    } else if (repo.somedayGeneratedAt == null) {
-      // 本体の一覧がまだないときは、置いてあるか・しまってあるか分からないので操作を出さない。
-      return const SizedBox.shrink();
-    } else {
-      child = Wrap(
-        spacing: 8,
-        runSpacing: 4,
-        children: [
-          OutlinedButton.icon(
-            key: const Key('idea-someday'),
-            onPressed: busy
-                ? null
-                : () => sendIdeaSomeday(context, controller, id, record.title),
-            icon: const Icon(Icons.inventory_2_outlined, size: 18),
-            label: const Text('「いつかやる」に置く'),
-          ),
-          if (canClose) closeButton(),
-        ],
-      );
-    }
-    return Padding(padding: const EdgeInsets.only(top: 16), child: child);
-  }
+/// 記録の中身の、アイデア（いつかやる・しまう、束ねたアイデアと似ているアイデア）。
+extension _RecordIdeas on _RecordDetailState {
+  /// この記録のアイデア。アイデアそのものを開いたときは、その記録。
+  HubRecord? _ideaOf() => root.pending
+      ? null
+      : root.kind == 'idea'
+      ? root
+      : memoLike
+      ? RecordBook.of(repo).entryOf(root.id)?.idea
+      : null;
 
-  /// 似ているアイデアと束ねたアイデア。束ねる・別の話にする判断を依頼できる。
-  Widget ideaPanel(BuildContext context) {
-    final repo = controller.repository;
-    if (repo == null) return const SizedBox.shrink();
-    final me = record.sourceId,
-        group = repo.ideaGroupOf(me),
-        similar = repo.similarIdeas(me);
-    if (group == null && similar.isEmpty) return const SizedBox.shrink();
-    final busy = controller.saving || controller.loading;
-    Widget pairActions(String other, {required bool candidate}) {
-      final requestId = repo.ideaLinkRequestIdFor(me, other);
-      if (requestId != null) {
-        return Text(
-          '依頼済み（$requestId）。Mac miniで処理されると反映されます。',
-          style: const TextStyle(fontSize: 12),
-        );
-      }
-      return Wrap(
-        spacing: 8,
-        children: [
-          if (candidate)
-            OutlinedButton(
-              key: Key('idea-link-$other'),
-              onPressed: busy
-                  ? null
-                  : () => sendIdeaLink(context, controller, me, other, 'link'),
-              child: const Text('同じ話として束ねる'),
-            ),
-          TextButton(
-            key: Key('idea-separate-$other'),
-            onPressed: busy
-                ? null
-                : () =>
-                      sendIdeaLink(context, controller, me, other, 'separate'),
-            child: Text(candidate ? '別の話' : '束から外す'),
-          ),
-        ],
-      );
+  Widget? _ideaPart(HubRecord? idea) {
+    if (idea == null) return null;
+    final id = idea.sourceId,
+        look = HubLook.of(context),
+        closed = repo.closedIdeas[id],
+        state = closed != null
+            ? '${closed.action == 'start' ? '始めたアイデアとして' : ''}しまっています（${nextWritten(closed.on, hubToday())}）。'
+            : repo.somedayIdea(id)
+            ? '「いつかやる」に置いています。'
+            : null,
+        group = repo.ideaGroupOf(id),
+        similar = repo.similarIdeas(id),
+        // 開いた記録がアイデアなら、要約は本文にある。
+        summary = idea.id == root.id
+            ? null
+            : ideaSummary(idea, shown.body);
+    if (state == null && summary == null && group == null && similar.isEmpty) {
+      return null;
     }
-
-    Widget ideaCard(String id, {String? note, Widget? actions}) {
-      final r = repo.ideaRecord(id)!;
-      return Card(
-        key: Key('idea-related-$id'),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return section('アイデア', key: const Key('record-idea'), [
+      if (summary != null)
+        inset(
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
             children: [
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(r.title),
-                subtitle: note == null ? null : Text(note),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => open(context, r.id),
-              ),
-              ?actions,
+              const AiMark.dot(),
+              const SizedBox(width: 8),
+              Expanded(child: PhraseText(summary, style: look.bodyStyle)),
             ],
           ),
         ),
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (group != null) ...[
-            sectionTitle(
-              context,
-              '束ねたアイデア（${group.ideas.length}件）',
-              top: 0,
-              note: '自分で同じ話と決めたアイデアです。検索では1件にまとめて表示します（本体の検索）。',
-            ),
-            for (final id in group.ideas.where((id) => id != me))
-              ideaCard(
-                id,
+      if (summary != null && idea.beforeEdit)
+        inset(say('編集する前のメモから作ったものです。', key: const Key('idea-before-edit'))),
+      if (state != null)
+        inset(
+          say(
+            state,
+            key: Key(closed != null ? 'idea-closed' : 'idea-someday-listed'),
+          ),
+        ),
+      if (group != null)
+        ..._ideas('束ねたアイデア', '自分で同じ話と決めたアイデアです。', [
+          for (final other in group.ideas)
+            if (other != id)
+              (
+                id: other,
                 note: [
-                  if (id == group.representative) '代表（元のメモが最も新しい）',
-                  if (!group.linksDirectly(me, id)) '別のアイデアを通して束ねています',
-                ].join(' · ').nullIfEmpty,
-                actions: group.linksDirectly(me, id)
-                    ? pairActions(id, candidate: false)
-                    : null,
+                  if (other == group.representative) '代表（もとのメモが最も新しい）',
+                  if (!group.linksDirectly(id, other)) '別のアイデアを通して束ねています',
+                ].join('・'),
+                apart: group.linksDirectly(id, other) ? '束から外す' : null,
+                bundle: false,
               ),
-            const SizedBox(height: 16),
-          ],
-          if (similar.isNotEmpty) ...[
-            sectionTitle(
-              context,
-              '似ているアイデア（${similar.length}件）',
-              top: 0,
-              note: '文字の重なりから見つけた候補です（AIは使っていません）。同じ話なら束ねると、どこまで考えたかを1か所で追えます。違う話なら「別の話」を選ぶと、次から候補に出しません。',
-            ),
-            for (final c in similar)
-              ideaCard(
-                c.other(me),
-                note: '似ている度合い ${c.score.toStringAsFixed(2)}',
-                actions: pairActions(c.other(me), candidate: true),
-              ),
-          ],
-        ],
+        ], me: id),
+      if (similar.isNotEmpty)
+        ..._ideas('似ているアイデア', '文字の重なりから見つけた候補です（AIは使っていません）。', [
+          for (final s in similar)
+            (id: s.other(id), note: '', apart: '別の話', bundle: true),
+        ], me: id),
+    ]);
+  }
+
+  /// 束ねたアイデア・似ているアイデアの並び。
+  List<Widget> _ideas(
+    String title,
+    String note,
+    List<({String id, String note, String? apart, bool bundle})> ideas, {
+    required String me,
+  }) => [
+    inset(
+      Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: say('$title ${ideas.length}件。$note'),
       ),
-    );
+    ),
+    for (final other in ideas)
+      if (repo.ideaRecord(other.id) case final record?)
+        inset(
+          Padding(
+            key: Key('idea-related-${other.id}'),
+            padding: const EdgeInsets.only(top: 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _recordLine(record, name: 'アイデア'),
+                if (other.note.isNotEmpty) say(other.note),
+                if (repo.ideaLinkRequestIdFor(me, other.id) case final request?)
+                  WaitingLine('頼みました（反映待ち）', controller: c, requestId: request)
+                else
+                  Wrap(
+                    spacing: 20,
+                    children: [
+                      if (other.bundle)
+                        HubLink(
+                          '同じ話として束ねる',
+                          key: Key('idea-link-${other.id}'),
+                          size: HubLook.of(context).small,
+                          semanticLabel: '同じ話として束ねる: ${record.title}',
+                          onPressed: busy
+                              ? null
+                              : () => sendIdeaLink(
+                                  context,
+                                  c,
+                                  me,
+                                  other.id,
+                                  'link',
+                                ),
+                        ),
+                      if (other.apart case final apart?)
+                        HubLink(
+                          apart,
+                          key: Key('idea-separate-${other.id}'),
+                          size: HubLook.of(context).small,
+                          semanticLabel: '$apart: ${record.title}',
+                          onPressed: busy
+                              ? null
+                              : () => sendIdeaLink(
+                                  context,
+                                  c,
+                                  me,
+                                  other.id,
+                                  'separate',
+                                ),
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ),
+  ];
+
+  /// 「ほか」に並べる、アイデアの操作。本体の一覧がまだないときは、置いてあるか・しまってあるか分からないので出さない。
+  List<HubChoice> _ideaChoices(HubRecord? idea) {
+    if (idea == null || !repo.intakeFeatures.someday) return const [];
+    final id = idea.sourceId,
+        closed = repo.closedIdeas[id] != null,
+        placed = repo.somedayIdea(id),
+        closable = repo.intakeFeatures.ideaClose;
+    if (repo.somedayReviewRequestIdFor('idea', id) != null ||
+        !closed && !placed && repo.somedayGeneratedAt == null) {
+      return const [];
+    }
+    return [
+      if (!closed && !placed)
+        (
+          key: const Key('idea-someday'),
+          label: '「いつかやる」に置く',
+          onPressed: busy
+              ? null
+              : () => sendIdeaSomeday(context, c, id, idea.title),
+        ),
+      if (closable)
+        (
+          key: Key(closed ? 'idea-reopen' : 'idea-close'),
+          label: closed ? 'アイデアの一覧へ戻す' : 'しまう',
+          onPressed: busy
+              ? null
+              : () => sendIdeaClose(
+                  context,
+                  c,
+                  id,
+                  idea.title,
+                  closed ? 'reopen' : 'drop',
+                ),
+        ),
+    ];
   }
 }
 
@@ -204,37 +189,24 @@ Future<void> sendIdeaSomeday(
   String ideaId,
   String title,
 ) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (dialog) => HubAlertDialog(
-      title: const Text('「いつかやる」に置く'),
-      onClose: () => Navigator.pop(dialog, false),
-      content: DialogScroll(
-        child: Text(
-          '「$title」を、今は取り組まないアイデアとして「いつかやる」に置くよう依頼します。「いつかやる」の画面で、ほかの項目と一緒に見直せます。アイデアと元のメモは変わりません。',
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialog, false),
-          child: const Text('やめる'),
-        ),
-        FilledButton(
-          key: const Key('idea-someday-confirm'),
-          onPressed: () => Navigator.pop(dialog, true),
-          child: const Text('置く'),
-        ),
-      ],
-    ),
+  final ok = await askBefore(
+    context,
+    '「いつかやる」に置く',
+    '「$title」を、今は取り組まないアイデアとして「いつかやる」に置くよう依頼します。「いつかやる」の画面で、ほかの項目と一緒に見直せます。アイデアと、もとのメモは変わりません。',
+    '置く',
+    name: 'idea-someday-confirm',
   );
-  if (ok != true || !context.mounted) return;
+  if (!ok || !context.mounted) return;
   final to = NoticeTarget(context);
   try {
     final result = await c.requestSomedayReview('idea', ideaId, 'add');
-    to.say(
-      result.saved
-          ? '「いつかやる」に置く依頼を保存しました。Mac miniで処理されると反映されます。'
-          : unsavedNotice,
+    to.show(
+      (at) => requestNotice(
+        at,
+        c,
+        result,
+        '「いつかやる」に置く依頼を保存しました。Mac miniで処理されると反映されます。',
+      ),
     );
   } catch (e) {
     to.failure(e);
@@ -250,39 +222,26 @@ Future<void> sendIdeaClose(
   String action,
 ) async {
   final reopening = action == 'reopen';
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (dialog) => HubAlertDialog(
-      title: Text(reopening ? 'アイデアの一覧へ戻す' : 'アイデアをしまう'),
-      onClose: () => Navigator.pop(dialog, false),
-      content: DialogScroll(
-        child: Text(
-          reopening
-              ? '「$title」を、アイデアの一覧へ戻すよう依頼します。「いつかやる」には置きません。'
-              : '「$title」をアイデアの一覧から外し、「しまったアイデア」に移すよう依頼します。アイデアと元のメモは変わらず、検索では見つかります。アイデアの画面の「しまったアイデア」から、いつでも戻せます。',
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialog, false),
-          child: const Text('やめる'),
-        ),
-        FilledButton(
-          key: const Key('idea-close-confirm'),
-          onPressed: () => Navigator.pop(dialog, true),
-          child: Text(reopening ? '戻す' : 'しまう'),
-        ),
-      ],
-    ),
+  final ok = await askBefore(
+    context,
+    reopening ? 'アイデアの一覧へ戻す' : 'アイデアをしまう',
+    reopening
+        ? '「$title」を、アイデアの一覧へ戻すよう依頼します。「いつかやる」には置きません。'
+        : '「$title」をアイデアの一覧から外し、「しまったアイデア」に移すよう依頼します。アイデアと、もとのメモは変わらず、「記録を探す」や「AIに聞く」では見つかります。「記録」の「絞り込み」の「しまったアイデア」から、いつでも戻せます。',
+    reopening ? '戻す' : 'しまう',
+    name: 'idea-close-confirm',
   );
-  if (ok != true || !context.mounted) return;
+  if (!ok || !context.mounted) return;
   final to = NoticeTarget(context);
   try {
     final result = await c.requestSomedayReview('idea', ideaId, action);
-    to.say(
-      result.saved
-          ? '${reopening ? '一覧へ戻す' : 'しまう'}依頼を保存しました。Mac miniで処理されると反映されます。'
-          : unsavedNotice,
+    to.show(
+      (at) => requestNotice(
+        at,
+        c,
+        result,
+        '${reopening ? '一覧へ戻す' : 'しまう'}依頼を保存しました。Mac miniで処理されると反映されます。',
+      ),
     );
   } catch (e) {
     to.failure(e);
@@ -307,30 +266,18 @@ Future<void> sendIdeaLink(
   final title = repo?.ideaRecord(other)?.title ?? other;
   final linked = repo?.ideaGroupOf(me)?.linksDirectly(me, other) ?? false;
   final (heading, body, verb) = action == 'link'
-      ? ('同じ話として束ねる', '「$title」と同じ話として束ねるよう依頼します。アイデアと元のメモは変わりません。', '束ねる')
+      ? ('同じ話として束ねる', '「$title」と同じ話として束ねるよう依頼します。アイデアと、もとのメモは変わりません。', '束ねる')
       : linked
       ? ('束から外す', '「$title」との束ねを外すよう依頼します。次からは似ているアイデアの候補にも出しません。', '外す')
       : ('別の話にする', '「$title」とは別の話として、次から候補に出さないよう依頼します。', '別の話にする');
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (dialog) => HubAlertDialog(
-      title: Text(heading),
-      onClose: () => Navigator.pop(dialog, false),
-      content: DialogScroll(child: Text('$body依頼は保存され、Mac miniで処理されると反映されます。')),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialog, false),
-          child: const Text('やめる'),
-        ),
-        FilledButton(
-          key: const Key('idea-link-confirm'),
-          onPressed: () => Navigator.pop(dialog, true),
-          child: Text(verb),
-        ),
-      ],
-    ),
+  final ok = await askBefore(
+    context,
+    heading,
+    '$body依頼は保存され、Mac miniで処理されると反映されます。',
+    verb,
+    name: 'idea-link-confirm',
   );
-  if (ok != true || !context.mounted) return;
+  if (!ok || !context.mounted) return;
   final to = NoticeTarget(context);
   try {
     final result = await c.requestIdeaLink(
@@ -340,7 +287,9 @@ Future<void> sendIdeaLink(
       seenA: seenMe,
       seenB: seenOther,
     );
-    to.say(result.saved ? '依頼を保存しました。Mac miniで処理されると反映されます。' : unsavedNotice);
+    to.show(
+      (at) => requestNotice(at, c, result, '依頼を保存しました。Mac miniで処理されると反映されます。'),
+    );
   } catch (e) {
     to.failure(e);
   }

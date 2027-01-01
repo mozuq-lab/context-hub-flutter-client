@@ -1,5 +1,9 @@
+import 'dart:io';
+
 import 'package:context_hub_client/ui/look/buttons.dart';
 import 'package:context_hub_client/ui/look/day_strip.dart';
+import 'package:context_hub_client/ui/look/ends_row.dart';
+import 'package:context_hub_client/ui/look/field_name.dart';
 import 'package:context_hub_client/ui/look/icons.dart';
 import 'package:context_hub_client/ui/look/keep_in_view.dart';
 import 'package:context_hub_client/ui/look/look.dart';
@@ -8,9 +12,11 @@ import 'package:context_hub_client/ui/look/phrase_text.dart';
 import 'package:context_hub_client/ui/look/row.dart';
 import 'package:context_hub_client/ui/look/selectable_phrase.dart';
 import 'package:context_hub_client/ui/look/tap.dart';
+import 'package:context_hub_client/ui/parts.dart';
 import 'package:context_hub_client/ui/theme.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsNode;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -248,6 +254,129 @@ void main() {
       expect(note.right, lessThanOrEqualTo(width - 14 - 25));
       expect(tester.takeException(), isNull);
     }
+  });
+
+  testWidgets(
+    '文の右に置いた操作は、1行の文と、文字の高さがそろう',
+    (tester) async {
+      await tester.pumpWidget(
+        _host(
+          EndsRow(
+            leadWidth: 26,
+            lead: const Text('2'),
+            labels: const ['終えた'],
+            ends: [HubLink('終えた', size: 13, onPressed: () {})],
+            child: const Text('会場に電話する'),
+          ),
+        ),
+      );
+      double middle(String text) => tester.getCenter(find.text(text)).dy;
+      expect(middle('終えた'), closeTo(middle('会場に電話する'), 1.5));
+      expect(
+        tester.getTopLeft(find.text('2')).dy,
+        closeTo(tester.getTopLeft(find.text('会場に電話する')).dy, 1),
+      );
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.macOS,
+      TargetPlatform.android,
+    }),
+  );
+
+  testWidgets('「戻る」と「閉じる」の標準のボタンも、アプリの印で出す', (tester) async {
+    await tester.pumpWidget(
+      _host(const Row(children: [BackButton(), CloseButton()])),
+    );
+    for (final (button, icon) in [
+      (BackButton, HubIcons.back),
+      (CloseButton, HubIcons.close),
+    ]) {
+      final shown = find.descendant(
+        of: find.byType(button),
+        matching: find.byType(HubIcon),
+      );
+      expect(tester.widget<HubIcon>(shown).icon, icon);
+    }
+  });
+
+  group('書く欄', () {
+    testWidgets('見出しのない欄は、書いた後も、何の欄かを読み上げる。読み上げの止まるところは替わらない', (tester) async {
+      final handle = tester.ensureSemantics(), text = TextEditingController();
+      addTearDown(text.dispose);
+      await tester.pumpWidget(
+        _host(
+          FieldName(
+            'メモの文',
+            controller: text,
+            child: TextField(
+              controller: text,
+              decoration: const InputDecoration(hintText: '思いついたことを、そのまま'),
+            ),
+          ),
+        ),
+      );
+      SemanticsNode field() => tester.getSemantics(find.byType(EditableText));
+      final empty = field(), id = empty.id;
+      // 空の間は、欄の中の案内だけを読む（同じことを2回読まない）。
+      expect(empty.label, '思いついたことを、そのまま');
+      await tester.enterText(find.byType(TextField), '椅子を予約した');
+      await tester.pumpAndSettle();
+      expect(field().label, 'メモの文');
+      expect(field().value, '椅子を予約した');
+      expect(field().id, id);
+      handle.dispose();
+    });
+
+    test('見出し（`labelText`）のない書く欄には、読み上げの名前を付ける', () {
+      final missing = <String>[];
+      var checked = 0;
+      for (final file in Directory(
+        'lib/ui',
+      ).listSync(recursive: true).whereType<File>()) {
+        if (!file.path.endsWith('.dart')) continue;
+        final source = file.readAsStringSync();
+        for (final m in RegExp(
+          r'(?<![\w.`])Text(Form)?Field\(',
+        ).allMatches(source)) {
+          var depth = 0, end = m.end - 1;
+          do {
+            if (source[end] == '(') depth++;
+            if (source[end] == ')') depth--;
+            end++;
+          } while (depth > 0);
+          checked++;
+          if (source.substring(m.start, end).contains('labelText:')) continue;
+          // `FieldName`のすぐ内側（名前とコントローラーの後）にあること。
+          final before = source.substring(0, m.start),
+              name = before.lastIndexOf('FieldName(');
+          if (name < 0 || m.start - name > 200) {
+            missing.add('${file.path}:${'\n'.allMatches(before).length + 1}');
+          }
+        }
+      }
+      expect(missing, isEmpty);
+      expect(checked, greaterThan(40));
+    });
+
+    test('必ず書く欄は、書く前から朱にしない。書いて消したときと、同じ行のほかの欄に書いたときは知らせる', () {
+      const problem = '名前を入れてください。';
+      final name = RequiredText(), beside = TextEditingController();
+      addTearDown(name.dispose);
+      addTearDown(beside.dispose);
+      expect(name.shown(problem, [beside]), isNull);
+      beside.text = '安い';
+      expect(name.shown(problem, [beside]), problem);
+      beside.clear();
+      expect(name.shown(problem, [beside]), isNull);
+      name.text = '案A';
+      expect(name.shown(null, [beside]), isNull);
+      name.text = ' ';
+      expect(name.shown(problem, [beside]), problem);
+      // 開いたときに書いてあったものを消しても、知らせる。
+      final written = RequiredText(text: '案B')..text = '';
+      addTearDown(written.dispose);
+      expect(written.shown(problem), problem);
+    });
   });
 
   testWidgets('写せる文は、折り返しのために入れた幅のない文字を写さず、Tabでは止まらない', (tester) async {

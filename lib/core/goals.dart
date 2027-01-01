@@ -3,6 +3,7 @@ import 'package:unorm_dart/unorm_dart.dart' as unicode;
 import 'concerns.dart' show validConcernText;
 import 'models.dart';
 import 'parser.dart' show projectIdPattern;
+import 'rebase.dart';
 
 /// 期間のある目標（本体のgoals）。本人が「この3か月ほどで何を進めたいか」を3件まで置き、進行中のプロジェクトを結ぶ。
 /// 記録はそのときの目標の並びの全体を1件に書き、最後の記録が効く（懸念・節目と同じく、確かめた並びに結び付けて置き換える）。
@@ -358,6 +359,23 @@ List<String> restoreGoalProjectIds(
   }
   return out;
 }
+
+/// [seen]の目標を見て書いた[next]を、その後に別の端末などで変わった、今の目標[now]に合わせる（書き直した欄だけを重ねる）。
+/// 目標がなくなっていたら、書いたとおり（新しい目標として置き直す）。
+Goal rebaseGoal(Goal? seen, Goal next, Goal? now) => rebaseFields(
+  seen,
+  next,
+  now,
+  (seen, next, now) => Goal(
+    id: now.id,
+    title: rebaseValue(seen.title, next.title, now.title),
+    doneWhen: rebaseValue(seen.doneWhen, next.doneWhen, now.doneWhen),
+    start: rebaseValue(seen.start, next.start, now.start),
+    end: rebaseValue(seen.end, next.end, now.end),
+    projectIds: rebaseLines(seen.projectIds, next.projectIds, now.projectIds),
+    since: now.since,
+  ),
+);
 
 /// 進行中の結んだプロジェクトがどれも動いていないことの言い方（本体のgoalQuietTextと同じ）。
 String goalQuietText(int active, [int days = goalQuietDays]) =>

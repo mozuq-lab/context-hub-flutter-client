@@ -10,6 +10,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 
 import 'nav_helpers.dart';
+import 'fixtures.dart' show UnassignedRows;
 import 'action_moves_test.dart' show projectId, withOwnAction;
 import 'capture_test.dart' show TempAccess, location;
 import 'package:context_hub_client/core/today.dart';
@@ -565,7 +566,7 @@ void main() {
           .text,
       row.text,
     );
-    await t.tap(find.text('フォームを閉じる'));
+    await t.tap(find.text('やめる'));
     await t.pumpAndSettle();
     expect(a.requests, isEmpty);
 

@@ -84,7 +84,7 @@ void main() {
       final before = pending.projects[projectId]!;
       expect(before.pendingActions.single.text, '検索の結果を本人が確かめる');
       expect(before.pendingActions.single.state, 'waiting');
-      expect(before.nextCount, 2);
+      expect(before.activeEntries('next'), hasLength(1));
       expect(
         pending.intake.firstWhere((i) => i.id == saved.requestId).title,
         startsWith('次の一手に足す: 検索の結果を本人が確かめる'),
@@ -107,7 +107,7 @@ void main() {
         fixture({...synced.snapshot.files, nowPath: files[nowPath]!}),
       ).projects[projectId]!;
       expect(halfway.pendingActions.single.text, '検索の結果を本人が確かめる');
-      expect(halfway.nextCount, 2);
+      expect(halfway.activeEntries('next'), hasLength(1));
       final item = p.nowItems.firstWhere((i) => i.action);
       expect(item.text, '検索の結果を本人が確かめる');
       expect(item.label, actionLabel);
@@ -117,7 +117,7 @@ void main() {
       expect(next.first.text, startsWith('本人が追加: 検索の結果を本人が確かめる'));
       expect(next.first.itemKey, item.key);
       expect(next.last.itemKey, isNotNull);
-      expect(p.nextCount, 2);
+      expect(p.activeEntries('next'), hasLength(2));
       expect(
         synced.intake.firstWhere((i) => i.id == saved.requestId).detail,
         'Mac miniが、次の一手に足しました。',
@@ -483,7 +483,7 @@ void main() {
     expect(submit().onPressed, isNull);
     await tester.enterText(find.byKey(const Key('action-text')), 'あ' * 201);
     await tester.pumpAndSettle();
-    expect(find.text('201 / 200'), findsOneWidget);
+    expect(find.textContaining('いま201文字'), findsOneWidget);
     expect(submit().onPressed, isNull);
     await tester.enterText(find.byKey(const Key('action-text')), ' 発表資料を作る ');
     await tester.pumpAndSettle();
@@ -505,7 +505,7 @@ void main() {
       'Input/${request.meta['request_id']}.md': access.requests.values.single,
     });
     await c.reload();
-    await tester.pumpAndSettle();
+    await settleRows(tester);
     expect(
       find.byKey(Key('pending-action-${request.meta['request_id']}')),
       findsOneWidget,
@@ -516,9 +516,8 @@ void main() {
     // 作業要約の次の一手を行動にする。元の行を初期値にし、本人が直してから保存する。
     final next = c.repository!.projects[projectId]!.nowItems.first;
     final short = digest('${next.inputId}\n${next.text}').substring(0, 12);
-    await openMore(tester, next.key.substring(0, 12));
-    await tester.tap(find.byKey(Key('take-action-$short')));
-    await tester.pumpAndSettle();
+    await openNextRow(tester, next.key.substring(0, 12));
+    await tapShown(tester, find.byKey(const Key('pane-take-edit')));
     expect(find.byKey(const Key('action-from')), findsOneWidget);
     // 引き取るときは、見出しもボタンも「やることにする」になる。
     final takeDialog = find.byKey(const Key('action-dialog'));
@@ -681,30 +680,16 @@ void main() {
     access.current = VaultSnapshot(files);
     await c.reload();
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.ancestor(
-        of: find.text('検索の結果を本人が確かめる'),
-        matching: find.byKey(const Key('source-record')),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.textContaining('自分で足したやること（AIは書き換えません）'), findsWidgets);
-    await tester.tap(find.byKey(const Key('write-correction')));
-    await tester.pumpAndSettle();
-    expect(find.text('編集'), findsWidgets);
-    final field = tester.widget<TextField>(
-      find.byKey(const Key('correction-text')),
-    );
-    expect(field.maxLines, 1);
-    await tester.enterText(
-      find.byKey(const Key('correction-text')),
-      '検索の結果を自分で確かめる',
-    );
-    await tester.tap(find.byKey(const Key('save-correction')));
-    await tester.pumpAndSettle();
-    final request = parseMarkdown(access.requests.values.single).meta;
-    expect(request['operation'], 'correct');
-    expect(request['target_id'], item.inputId);
+    // 直接足したことには、もとのメモがない。文は、右の欄から直す。
+    await openNextRow(tester, item.key.substring(0, 12));
+    await tapShown(tester, find.byKey(const Key('pane-edit')));
+    // 1件のやることは1行なので、改行は入れられない。前後の空白は除いて送る。
+    await saveEdit(tester, '検索の結果を\n自分で確かめる ');
+    final request = parseMarkdown(access.requests.values.single);
+    expect(request.meta['operation'], 'correct');
+    expect(request.meta['target_id'], item.inputId);
+    expect(request.body.trim(), '検索の結果を自分で確かめる');
+    expect(request.body, isNot(contains('確かめる ')));
     expect(tester.takeException(), isNull);
   });
 

@@ -115,8 +115,11 @@ Future<void> showKeyboardHelp(BuildContext context) => showDialog<void>(
       ),
       ('Tab', '次の部品へ移る。左の並びと主な画面では、まとまりごとに1回止まる'),
       ('↑↓←→', 'まとまりの中の行と丸・右の欄を動く'),
-      (keyLabel(saveFormActivator), 'メモを書く・直すフォームで保存'),
-      ('Esc', '主な画面で、開いているところを閉じる。メモを書く・直すフォームを閉じる（書きかけがないとき）'),
+      (keyLabel(saveFormActivator), '書く・編集の画面で保存する（「やること」では足す、「AIと考える」では次へ進む）'),
+      (
+        'Esc',
+        '主な画面で、開いているところを閉じる（ほかの画面から開いたときは、そこへ戻る）。書く・編集の画面を閉じる（何も書いていないとき）',
+      ),
       (keyLabel(HubCommand.keyboardHelp.activator), 'この一覧'),
     ];
     return HubAlertDialog(

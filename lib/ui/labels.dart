@@ -1,6 +1,6 @@
-import '../app/controller.dart';
 import '../core/happened.dart';
 import '../core/models.dart';
+import '../core/parser.dart' show plainText;
 import '../core/repository.dart';
 import '../storage/capture_service.dart'
     show CaptureResult, intakeArchiveMinDays;
@@ -22,30 +22,16 @@ String unsavedReason(CaptureResult result, {DateTime? now}) =>
     ? 'Inputにこの依頼のファイルが見当たりません。$intakeArchiveMinDays日以上前の操作のため、Mac miniが受け付けた後に、古い依頼としてまとめて片付けた可能性があります。記録に入っていないことを確かめてから破棄してください。'
     : '保存できていません。Inputにこの依頼のファイルがなく、書き込みが届いていません。';
 
-/// 空の文字列をnullにする（表示を省く判定に使う）。
-extension BlankToNull on String {
-  String? get nullIfEmpty => isEmpty ? null : this;
-}
-
-/// 「前回見てからの変化」の文。記録がない・変化がなければnull。
+/// 「前回見てからの変化」に出す、欄の名前。
 const sectionLabels = {'current': '現在地', 'next': '次の一手', 'open': 'まだ決めていないこと'};
-
-String? changeLabel(ProjectChanges? changes) {
-  if (changes == null || changes.isEmpty) return null;
-  return [
-    if (changes.added.isNotEmpty) '新着${changes.added.length}',
-    if (changes.removed.isNotEmpty) '外れた${changes.removed.length}',
-  ].join(' · ');
-}
 
 String timeLabel(DateTime? value) => value == null ? '未取得' : displayTime(value);
 
-/// 一覧に出す記録の日時。出来事の日付があれば「YYYY-MM-DDのこと（…に記録）」とし、正午に置いた時刻は出さない。
-String recordWhen(HubRecord record) {
-  final h = happenedOf(record);
-  return h == null
-      ? timeLabel(record.at ?? record.generatedAt)
-      : '${h.date}のこと（${displayTime(h.recordedAt)}に記録）';
+/// 手で変えたまとめの行（`NowConflict.manualLines`）を、読める文で。行の後ろに付いている出典（入力ID・日時など）と、箇条書きの
+/// 印は除く。
+String manualLineLabel(String line) {
+  final text = plainText(line.split(RegExp(r'\s*\[IN-[0-9A-Z]+\]\(')).first);
+  return text.isEmpty ? line : text;
 }
 
 /// 短い日時。時刻と並べるので、日付は1日の区切りではなく暦で示す。今日・昨日はそう書き、今年の日付は年と時間帯（JST）を省く（「今日 08:53」「12月26日 21:04」）。
@@ -78,11 +64,11 @@ String _compactDay(String date, String today) {
   return m[1] != today.substring(0, 4) ? '${m[1]}年$md' : md;
 }
 
-/// 一覧の1行に収める、記録の短い日時（[compactTime]）。
-/// 出来事の日付があれば「M月D日のこと」とする（正午に置いた時刻は出さない）。
+/// 記録の短い日時（[compactTime]）。日時がなければ空の文字列。
+/// 出来事の日付があれば「M月D日のこと」とし、書いた日時も添える（正午に置いた時刻は出さない）。
 String compactWhen(HubRecord record, [String? today]) {
   final h = happenedOf(record), now = today ?? calendarDay();
-  // 出来事の日付は今日より前しか指定できない。一覧は書いた順に並ぶので、書いた日時も添える。
+  // 出来事の日付は、今日より前しか指定できない。
   if (h != null) {
     // 0時から1日の区切りまでは「昨日」が2通りに読めるので、日付で書く。
     final when =
@@ -90,9 +76,10 @@ String compactWhen(HubRecord record, [String? today]) {
             (today != null || now == hubToday())
         ? '昨日'
         : _compactDay(h.date, now);
-    return '$whenのこと · ${compactTime(h.recordedAt, now)}に記録';
+    return '$whenのこと（${compactTime(h.recordedAt, now)}に書いた）';
   }
-  return compactTime(record.at ?? record.generatedAt, now);
+  final at = record.at ?? record.receivedAt ?? record.generatedAt;
+  return at == null ? '' : compactTime(at, now);
 }
 
 /// 記録の詳細の日時。出来事の日付があれば、その日と実際に書いた日時を示す（発生日時はその日の正午に置いた値なので出さない）。
@@ -139,23 +126,15 @@ String pendingMemoLabel(HubRecord record) {
   };
 }
 
-/// 反映待ちのメモの種類。ふつうのメモと作業要約は書いた人の表示で、編集は印で分かるのでnull。
-String? pendingKindLabel(HubRecord record) => switch (record.kind) {
-  'action' when record.metadata['done'] == true => 'もう済んでいる',
-  'action' => record.isQuestion ? 'まだ決めていないことに足す' : '次の一手に足す',
-  _ => null,
-};
-
-/// 「反映待ち」の段階。保存済み → Mac miniが受け取り済み → 反映済み／失敗。
+/// 送ったものの、いまの様子。Mac miniの受け取り待ち → 受け取り済み → 反映済み。
 String intakeStateLabel(String state) => switch (state) {
-  'waiting' => '保存済み · Mac miniの受け取り待ち',
+  'waiting' => 'Mac miniの受け取り待ち',
   'accepted' => 'Mac miniが受け取り済み',
   'organized' => '反映済み',
-  'failed' => '失敗 · AIの読み取りがうまくいきませんでした',
-  'rejected' => '失敗 · 受け付けられませんでした',
-  'conflict' => '失敗 · 同期が競合しています',
-  'uncertain' => '保存を確かめていない',
-  'unknown' => '状態を確認できません',
+  'failed' => 'AIが読み取れませんでした',
+  'rejected' => '受け付けられませんでした',
+  'conflict' => '同期が競合しています',
+  'unknown' => '様子を確かめられません',
   _ => stateLabel(state),
 };
 
@@ -205,12 +184,12 @@ int _kindEnd(String title) {
   return -1;
 }
 
-/// 送ったもの1件の段階。途中で止まった依頼は、断られた依頼と分ける。
+/// 送ったもの1件の、いまの様子。途中で止まった依頼は、断られた依頼と分ける。
 String intakeStatusLabel(IntakeStatus status) =>
-    status.retrying ? '失敗 · 途中で止まっています' : intakeStateLabel(status.state);
+    status.retrying ? '途中で止まっています' : intakeStateLabel(status.state);
 
-/// 失敗したときに次にすること。[removable]は、この端末から片付けられる依頼か（ほかの端末の依頼には「片付ける」が出ない）。[reread]は、
-/// 読めなかったメモを、もう一度読んでもらえるか。
+/// うまくいかなかったときに、次にすること。[removable]は、この端末から片付けられる依頼か（ほかの端末の依頼には「片付ける」が出ない）。
+/// [reread]は、読めなかったメモを、もう一度読んでもらえるか。
 /// 途中で止まった依頼と、新しい形式の受け取りは、次にすることが説明（[IntakeStatus.detail]）に入っているので、出さない。
 String? intakeNextStep(
   IntakeStatus status, {
@@ -218,10 +197,10 @@ String? intakeNextStep(
   bool reread = true,
 }) => switch (status.state) {
   'rejected' when !status.retrying =>
-    '次に: 理由を読み、必要なら元の画面から操作し直してください。'
-        '${removable ? 'この依頼は「片付ける」で消せます。' : 'この依頼は、保存した端末の「片付ける」で消せます。'}',
-  'conflict' => '次に: 同期が終わるのを待って、読み直してください。続くときはMac miniの同期を確認してください。',
-  'failed' when reread => '次に: 「確認」で「もう一度読んでもらう」を押してください。元のメモは残っています。',
-  'failed' => '次に: Mac miniの本体が動いているか確認してください。元のメモは残っています。',
+    '必要なら、元の画面からもう一度操作してください。'
+        '${removable ? '要らなければ、「片付ける」で消せます。' : '消すときは、保存した端末で「片付ける」を押してください。'}',
+  'conflict' => '同期が終わるのを待って、読み直してください。続くときは、Mac miniの同期を確かめてください。',
+  'failed' when reread => 'メモは残っています。「確認」の先頭で、もう一度読んでもらえます。',
+  'failed' => 'メモは残っています。Mac miniの本体が動いているか確かめてください。',
   _ => null,
 };

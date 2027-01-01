@@ -10,11 +10,15 @@ import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
-import 'package:context_hub_client/ui/hub/own_current_rows.dart';
+import 'package:context_hub_client/ui/hub/next_row.dart';
+import 'package:context_hub_client/ui/hub/project_current.dart';
 
 import 'actions_test.dart' show withRequest;
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
+
+import 'package:context_hub_client/ui/look/buttons.dart';
+
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
 
@@ -286,7 +290,7 @@ void main() {
     expect(find.byKey(const Key('own-current-pending')), findsOneWidget);
     expect(
       tester
-          .widget<TextButton>(find.byKey(const Key('project-current-edit')))
+          .widget<HubLink>(find.byKey(const Key('project-current-edit')))
           .onPressed,
       isNull,
     );
@@ -298,10 +302,11 @@ void main() {
     await c.reload();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('own-current')), findsOneWidget);
-    expect(find.text('自分で書いた・${dayLabel('2026-09-01')}'), findsOneWidget);
-    expect(find.text('原稿は半分まで'), findsOneWidget);
+    final on = nextWritten('2026-09-01', hubToday());
+    expect(find.text('自分で書いた・$on'), findsOneWidget);
+    expect(find.textContaining('原稿は半分まで'), findsOneWidget);
     expect(find.byKey(const Key('own-current-stale')), findsOneWidget);
-    expect(find.text('現在地を書き直す'), findsOneWidget);
+    expect(find.text('書き直す'), findsOneWidget);
 
     // 書いている間に別の端末で書き直されたら、保存せず、今の文を示して書いた内容を残す。
     await tester.tap(find.byKey(const Key('project-current-edit')));

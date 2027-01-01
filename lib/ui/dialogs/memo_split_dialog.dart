@@ -6,11 +6,10 @@ import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
 import '../../core/repository.dart';
 import '../../core/secrets.dart' show SecretPolicy;
-import '../../storage/capture_service.dart' show CaptureResult;
-import '../notice.dart';
+import '../ask_before.dart';
 import '../parts.dart';
 import '../save_checks.dart' show NoticeBox;
-import '../undo.dart' show unsavedNotice;
+import '../undo.dart' show sendRequest;
 
 /// 本文をまとまりで並べ、話ごとの行き先を選ぶ。結果は分ける話（本文に出てくる順。「分けない」話は含まない）。
 ///
@@ -160,7 +159,7 @@ class _MemoSplitDialogState extends State<MemoSplitDialog> {
   List<Widget> _choices() => [
     fieldNote(
       context,
-      widget.compose ? '話ごとに別々のメモとして保存します。続いている話は「前のまとまりと一緒にする」でまとめてください。' : '分けた話は、それぞれ新しいメモとしてAIが読み取ります。元のメモは原文のまま残ります。「分けない」にした話は元のメモだけに残り、次の一手や「まだ決めていないこと」には載りません。',
+      widget.compose ? '話ごとに別々のメモとして保存します。続いている話は「前のまとまりと一緒にする」でまとめてください。' : '分けた話は、それぞれ新しいメモとしてAIが読み取ります。もとのメモは原文のまま残ります。「分けない」にした話はもとのメモだけに残り、次の一手や「まだ決めていないこと」には載りません。',
       top: 0,
     ),
     if (widget.composeNote case final note?)
@@ -175,10 +174,7 @@ class _MemoSplitDialogState extends State<MemoSplitDialog> {
           style: fieldTextStyle(context),
           decoration: const InputDecoration(labelText: 'この話の行き先'),
           items: [
-            const DropdownMenuItem(
-              value: _undecided,
-              child: Text('プロジェクト未定（AIが関連を推定）'),
-            ),
+            const DropdownMenuItem(value: _undecided, child: Text('AIが選ぶ')),
             for (final p in widget.projects)
               DropdownMenuItem(
                 value: p.id,
@@ -187,7 +183,7 @@ class _MemoSplitDialogState extends State<MemoSplitDialog> {
             if (!widget.compose)
               const DropdownMenuItem(
                 value: _keep,
-                child: Text('分けない（元のメモだけに残す）'),
+                child: Text('分けない（もとのメモだけに残す）'),
               ),
           ],
           onChanged: (v) => setState(() {
@@ -254,7 +250,7 @@ class _MemoSplitDialogState extends State<MemoSplitDialog> {
           title: Text(clip(texts[i].replaceAll(RegExp(r'\s+'), ' '), 80)),
           subtitle: Text(_title(p.project)),
         ),
-      if (rest > 0) fieldNote(context, '残りの$restつの話は、元のメモだけに残ります。'),
+      if (rest > 0) fieldNote(context, '残りの$restつの話は、もとのメモだけに残ります。'),
       if (notices.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 12),
@@ -289,11 +285,9 @@ Future<void> splitMemo(
         for (final p in repo.orderedProjects)
           if (!p.merged) p,
       ];
-  final parts = await showDialog<List<MemoSplitPart>>(
-    context: context,
-    // 選びかけの行き先を、枠の外のタップで失わない（閉じるのは「やめる」と×）。
-    barrierDismissible: false,
-    builder: (_) => MemoSplitDialog(
+  final parts = await showForm<List<MemoSplitPart>>(
+    context,
+    (_) => MemoSplitDialog(
       text: latest.body,
       projects: projects,
       project: projects.any((p) => p.id == owner) ? owner : null,
@@ -303,8 +297,9 @@ Future<void> splitMemo(
     ),
   );
   if (parts == null || !context.mounted) return;
-  await sendMemoSplit(
+  await sendRequest(
     context,
+    c,
     () =>
         c.requestMemoSplit(root.sourceId, latest.sourceId, latest.body, parts),
     'メモを${parts.length}つに分ける依頼を保存しました。Mac miniで処理されると、分けたメモが並びます。',
@@ -317,34 +312,19 @@ Future<void> undoMemoSplit(
   HubController c,
   String inputId,
 ) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (dialog) => HubAlertDialog(
-      title: const Text('分けるのをやめる？'),
-      onClose: () => Navigator.pop(dialog),
-      content: const DialogScroll(
-        child: Text(
-          '元のメモが一覧や件数に戻り、分けたメモは数えなくなります。どちらの原文も消えません。分けた後に付けた期日や完了などは、同じ文の項目が元のメモにあれば引き継ぎます。',
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialog),
-          child: const Text('戻る'),
-        ),
-        FilledButton(
-          key: const Key('memo-split-undo-confirm'),
-          onPressed: () => Navigator.pop(dialog, true),
-          child: const Text('分けるのをやめる'),
-        ),
-      ],
-    ),
-  );
-  if (ok != true || !context.mounted) return;
-  await sendMemoSplit(
+  final ok = await askBefore(
     context,
+    '分けるのをやめる？',
+    'もとのメモが一覧や件数に戻り、分けたメモは数えなくなります。どちらの原文も消えません。分けた後に付けた期日や完了などは、同じ文の項目がもとのメモにあれば引き継ぎます。',
+    '分けるのをやめる',
+    name: 'memo-split-undo-confirm',
+  );
+  if (!ok || !context.mounted) return;
+  await sendRequest(
+    context,
+    c,
     () => c.requestMemoSplitUndo(inputId),
-    '分けるのをやめる依頼を保存しました。Mac miniで処理されると元のメモに戻ります。',
+    '分けるのをやめる依頼を保存しました。Mac miniで処理されると、もとのメモに戻ります。',
   );
 }
 
@@ -353,22 +333,9 @@ Future<void> keepMixedMemo(
   BuildContext context,
   HubController c,
   String inputId,
-) => sendMemoSplit(
+) => sendRequest(
   context,
+  c,
   () => c.requestMemoKeep(inputId),
   '「このままでいい」を保存しました。',
 );
-
-Future<void> sendMemoSplit(
-  BuildContext context,
-  Future<CaptureResult> Function() send,
-  String done,
-) async {
-  final to = NoticeTarget(context);
-  try {
-    final result = await send();
-    to.say(result.saved ? done : unsavedNotice);
-  } catch (e) {
-    to.failure(e);
-  }
-}

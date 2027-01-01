@@ -3,24 +3,42 @@ import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
 import '../../app/controller.dart';
 import '../../core/models.dart';
+import '../../core/rebase.dart';
 import '../../core/repository.dart';
-import '../notice.dart';
 import '../labels.dart' show dayOffsetLabel;
 import '../parts.dart';
-import '../save_checks.dart';
+import '../send_written.dart';
 import '../undo.dart';
 
-/// 記録の「また読む日」と、任意のひとことを入力する。結果の`note`がnullならひとことなし。
+/// 書き直した読み返す日とひとことと、書いたときに見ていた予約（付いていなければnull）。
+typedef RevisitEdit = Edit<RevisitMark?, RevisitMark>;
+
+/// 書き直した欄だけを、今の予約[now]に重ねる。
+RevisitMark rebaseRevisit(RevisitEdit edit, RevisitMark? now) => rebaseFields(
+  edit.seen,
+  edit.next,
+  now,
+  (seen, next, now) => (
+    on: rebaseValue(seen.on, next.on, now.on),
+    note: rebaseValue(seen.note, next.note, now.note),
+  ),
+);
+
+/// 記録の「また読む日」と、任意のひとことを入力する。結果は[RevisitEdit]（`note`がnullならひとことなし）。
 /// [current]は今付いている予約（なければnull。付け直すときは日とひとことを引き継ぐ）。
 class RevisitDialog extends StatefulWidget {
   const RevisitDialog({
     super.key,
     required this.title,
     this.current,
+    this.initial,
     this.noteMaxChars = revisitNoteChars,
   });
   final String title;
   final RecordRevisit? current;
+
+  /// 最初に入れておく、前に書いた内容（[sendWritten]）。
+  final RevisitMark? initial;
 
   /// ひとことの文字数の上限（本体の`record_revisits.note_max_chars`）。
   final int noteMaxChars;
@@ -30,9 +48,15 @@ class RevisitDialog extends StatefulWidget {
 }
 
 class _RevisitDialogState extends State<RevisitDialog> {
-  late final note = TextEditingController(text: widget.current?.note ?? ''),
+  late final note = TextEditingController(
+        text: widget.initial == null
+            ? widget.current?.note ?? ''
+            : widget.initial!.note ?? '',
+      ),
       on = TextEditingController(
-        text: widget.current == null
+        text: widget.initial != null
+            ? widget.initial!.on
+            : widget.current == null
             ? addScheduleDays(hubToday(), 7)
             // その日が来た予約を付け直すときは、明日を既定にする（日を進める）。
             : widget.current!.on!.compareTo(hubToday()) <= 0
@@ -128,7 +152,7 @@ class _RevisitDialogState extends State<RevisitDialog> {
                   counterText:
                       '${note.text.trim().length}/${widget.noteMaxChars}',
                   labelText: 'なぜ読み返すか（任意）',
-                  hintText: '例: 来月の見積もりの前に条件を確かめる',
+                  hintText: '例: 見積もりの前に条件を確かめる',
                   errorText: noteProblem,
                 ),
                 onChanged: (_) => setState(() {}),
@@ -150,7 +174,10 @@ class _RevisitDialogState extends State<RevisitDialog> {
         FilledButton(
           key: const Key('revisit-submit'),
           onPressed: valid && changed
-              ? () => Navigator.pop(context, (on: onValue, note: noteValue))
+              ? () => Navigator.pop<RevisitEdit>(context, (
+                  seen: revisitMark(current),
+                  next: (on: onValue, note: noteValue),
+                ))
               : null,
           child: const Text('依頼する'),
         ),
@@ -166,60 +193,64 @@ Future<void> pickRecordRevisit(
   String inputId,
   String title,
 ) async {
-  final repo = c.repository;
-  if (repo == null) return;
+  if (c.repository == null) return;
   final max =
-      repo.intakeFeatures.revisitLimits?.noteMaxChars ?? revisitNoteChars;
-  final current = repo.revisitOf(inputId);
-  final value = await showDialog<({String on, String? note})>(
-    context: context,
-    builder: (_) =>
-        RevisitDialog(title: title, current: current, noteMaxChars: max),
-  );
-  if (value == null || !context.mounted) return;
-  var note = value.note;
-  if (note != null) {
-    note = await checkSecretsBeforeSave(
-      context,
-      note,
-      secrets: repo.secretPolicy,
-    );
-    if (note == null || !context.mounted) return;
-    if (!validRevisitNote(note, max)) {
-      notice(context, '伏せ字にすると$max文字を超えます。ひとことを短くしてください。');
-      return;
-    }
-  }
-  await sendRecordRevisit(
+      c.repository!.intakeFeatures.revisitLimits?.noteMaxChars ??
+      revisitNoteChars;
+  RevisitMark? now() => revisitMark(c.repository?.revisitOf(inputId));
+  await sendWritten<RevisitEdit>(
     context,
     c,
-    inputId,
-    on: value.on,
-    note: note,
-    saved: '読み返す日（${value.on}）の依頼を保存しました。Mac miniで処理されると反映されます。',
+    name: 'revisit/$inputId',
+    form: (written) => RevisitDialog(
+      title: title,
+      current: c.repository?.revisitOf(inputId),
+      initial: written == null ? null : rebaseRevisit(written, now()),
+      noteMaxChars: max,
+    ),
+    hasWords: (edit) =>
+        edit.next.note != null && edit.next.note != edit.seen?.note,
+    since: (edit) => [
+      rewrittenElsewhere('今の読み返す日', edit.seen?.on, edit.next.on, now()?.on),
+      rewrittenElsewhere(
+        '今のひとこと',
+        edit.seen?.note,
+        edit.next.note,
+        now()?.note,
+      ),
+    ].where((text) => text.isNotEmpty).join('／'),
+    check: (context, edit) => checkWords(
+      context,
+      c,
+      edit,
+      edit.next.note,
+      put: (note) => (seen: edit.seen, next: (on: edit.next.on, note: note)),
+      fits: (note) => validRevisitNote(note, max),
+      over: '伏せ字にすると$max文字を超えます。ひとことを短くしてください。',
+    ),
+    send: (edit) => c.requestRecordRevisit(
+      inputId,
+      on: edit.next.on,
+      note: edit.next.note,
+      seen: edit.seen,
+    ),
+    saved: (edit) => '読み返す日（${edit.next.on}）の依頼を保存しました。Mac miniで処理されると反映されます。',
   );
 }
 
-/// 「また読む日」の依頼を保存し、結果を「取り消す」と一緒に知らせる。[on]がnullなら外す（[reason]は`read`か`cancelled`）。
-Future<void> sendRecordRevisit(
+/// 「また読む日」を外す依頼（[reason]は、読んだ`read`か、取りやめた`cancelled`）を保存し、結果を「取り消す」と一緒に知らせる。
+Future<void> clearRecordRevisit(
   BuildContext context,
   HubController c,
   String inputId, {
-  required String? on,
-  String? note,
-  String? reason,
+  required String reason,
   required String saved,
-}) async {
-  final to = NoticeTarget(context);
-  try {
-    final result = await c.requestRecordRevisit(
-      inputId,
-      on: on,
-      note: note,
-      reason: reason,
-    );
-    to.show((at) => requestNotice(at, c, result, saved));
-  } catch (e) {
-    to.failure(e);
-  }
+}) {
+  final seen = revisitMark(c.repository?.revisitOf(inputId));
+  return sendRequest(
+    context,
+    c,
+    () => c.requestRecordRevisit(inputId, on: null, reason: reason, seen: seen),
+    saved,
+  );
 }

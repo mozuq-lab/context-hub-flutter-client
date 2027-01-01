@@ -11,8 +11,6 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/core/review_candidates.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/review_service.dart';
-import 'package:context_hub_client/ui/hub/hub_view.dart';
-import 'package:context_hub_client/ui/hub/item_detail_page.dart';
 import 'package:context_hub_client/ui/look/phrase_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1405,10 +1403,8 @@ void main() {
           item = c.repository!
               .itemsOf(confirmProject)!
               .firstWhere((i) => i.key == key);
-      t
-          .state<HubViewState>(find.byType(HubView))
-          .openItemDetail(confirmProject, item);
-      await settleRows(t);
+      await openItemPane(t, confirmProject, item);
+      await openHistory(t);
       final answered = c.repository!.decisionChecks.last.id,
           back = at('detail-undo-$answered');
       await tapShown(t, back);
@@ -1469,15 +1465,8 @@ void main() {
       expect(c.repository!.reversalOf(id)!.state, ReversalState.ready);
 
       await openIntake(t);
-      final row = at('withdrawn-$id');
-      await showInNext(t, row);
-      expect(
-        find.descendant(
-          of: row,
-          matching: find.textContaining('「元に戻す」で、送る前に戻せます。'),
-        ),
-        findsOne,
-      );
+      await openSent(t, id, withdrawn: true);
+      expect(sentState(t), endsWith('「元に戻す」で、送る前に戻せます。'));
       await press(t, at('reverse-$id'));
       await settleRows(t);
       expect(access.sent.single.meta['answer_id'], answered);

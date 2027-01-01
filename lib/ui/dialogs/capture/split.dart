@@ -18,19 +18,18 @@ extension _CaptureSplit on _CaptureDialogState {
       widget.about == null &&
       widget.refused == null;
 
-  Widget _splitButton() => ListenableBuilder(
+  /// 話が2つ以上あるときだけ出す。
+  Widget _splitChoice() => ListenableBuilder(
     listenable: text,
     builder: (context, _) => !_canSplit || memoBlocks(text.text).length < 2
         ? const SizedBox.shrink()
-        : Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
+        : HubChoiceRow([
+            (
               key: const Key('memo-split-send'),
+              label: '話ごとに分けて送る…',
               onPressed: busy ? null : splitAndSubmit,
-              icon: const Icon(Icons.call_split, size: 18),
-              label: const Text('話ごとに分けて送る'),
             ),
-          ),
+          ]),
   );
 
   static String _joinRest(String text, String? rest) =>
@@ -43,10 +42,9 @@ extension _CaptureSplit on _CaptureDialogState {
     final repo = widget.controller.repository;
     // 書いている間に統合されたプロジェクトは、統合先を選んでおく。
     final target = project == null ? null : repo?.resolveProject(project!);
-    final parts = await showDialog<List<MemoSplitPart>>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => MemoSplitDialog(
+    final parts = await showForm<List<MemoSplitPart>>(
+      context,
+      (_) => MemoSplitDialog(
         compose: true,
         composeNote: _splitResearchNote,
         text: body,
@@ -80,6 +78,8 @@ extension _CaptureSplit on _CaptureDialogState {
           _info = null;
         });
         await _persist();
+        final sent = _plain(_writing());
+        await widget.controller.whenIdle();
         last = await widget.controller.save(
           CaptureDraft(
             operationId: operation,
@@ -91,18 +91,12 @@ extension _CaptureSplit on _CaptureDialogState {
             research: _researchFieldFor(texts[i]),
           ),
         );
+        if (last.saved) _sent.add((result: last, draft: sent));
         if (!mounted) return;
         if (!last.saved) break;
-        _splitSaved++;
       }
-      if (last!.saved) await _finish(last);
-      if (!mounted) return;
-      _tell(() {
-        result = last;
-        if (!last!.saved) return;
-        text.text = body;
-        _agendaPeople = repo?.agendaPeopleIn(body) ?? const [];
-      });
+      if (last!.saved) return await _finish();
+      _tell(() => result = last);
     } catch (e) {
       final state = await widget.controller.operationState(operation);
       if (!mounted) return;
@@ -111,8 +105,8 @@ extension _CaptureSplit on _CaptureDialogState {
       if (!mounted) return;
       _tell(() {
         error = HubController.message(e);
-        if (_splitSaved > 0) {
-          _info = '$_splitSaved件のメモは保存しました。残りの話は入力欄にあります。行き先は選び直してください。';
+        if (_sent.isNotEmpty) {
+          _info = '${_sent.length}件のメモは保存しました。残りの話は、書く欄にあります。行き先は選び直してください。';
         }
       });
     } finally {
@@ -122,19 +116,25 @@ extension _CaptureSplit on _CaptureDialogState {
 
   static const _composePartsMax = 6;
 
-  static const _chooseAgain = 'まだ保存していない話を、入力欄に戻しました。プロジェクトは選び直してください。';
+  static const _chooseAgain = 'まだ保存していない話を、書く欄に戻しました。プロジェクトは選び直してください。';
 
   /// 保存を試みた話を離れて、まだ保存していない残りの話を書ける状態へ戻す。
-  /// [saved]は、試みた話の保存を確かめられたか（確かめられなかった話は「反映待ち」に残る）。
+  /// [saved]は、試みた話の保存を確かめられたか。確かめられなかった話は「反映待ち」に残る（保存できていないと分かって破棄したら、書いた文を
+  /// 「書く」へ戻せるように、文も残しておく）。
   Future<void> _resumeRest({bool saved = true}) async {
     final rest = _rest;
     if (rest == null || !mounted) return;
+    if (!saved) {
+      widget.controller.keepWritten(_vault, 'write-part/$operation', (
+        written: _plain(_writing()),
+        undone: false,
+        operation: operation,
+      ));
+    }
     _update(() {
-      if (saved) _splitSaved++;
       _rest = null;
       text.text = rest;
       project = null;
-      _formGeneration++;
     });
     await _unlock();
     if (!mounted) return;

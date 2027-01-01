@@ -3,8 +3,13 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/app/controller.dart';
+import 'package:context_hub_client/core/happened.dart' show happenedOf;
+import 'package:context_hub_client/core/models.dart' show hubToday;
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/look/buttons.dart';
+import 'package:context_hub_client/ui/look/pick.dart';
+import 'package:context_hub_client/ui/look/tap.dart';
 
 import 'blocks_day_close_withdraw_test.dart'
     show nextKey, openKey, withDayClose, withResolved;
@@ -142,38 +147,35 @@ void main() {
       '同期とバックアップを分けるにはどうする？',
       '会議で配布方法を決めた',
     ]);
-    final happened = memo.inputs[3];
-    expect(happened.recordedOn, '2026-09-16');
-    expect(memo.inputs[1].projects, [projectId]);
-    expect(memo.inputs.first.recordedOn, isNull);
     // 実際に書いた日には数えない。
+    expect(hubToday(happenedOf(memo.inputs[3].root)!.recordedAt), '2026-09-16');
     expect(repo.dayView('2026-09-16').inputs, isEmpty);
-    expect(memo.previous, isNull);
-    expect(memo.next, '2026-11-20');
 
     final routine = repo.dayView('2026-11-20');
-    expect(routine.routines.map((r) => (r.text, r.due, r.place)).toList(), [
-      ('サンプルの検索を確認する。', '2026-11-27', 'AI Context Hub'),
+    expect(routine.routines.map((r) => (r.text, r.due, r.scope)).toList(), [
+      ('サンプルの検索を確認する。', '2026-11-27', projectId),
     ]);
     expect(repo.dayView('2026-11-21').routines, isEmpty);
     expect(repo.dayView('2026-11-22').routines, isEmpty);
 
     final closed = repo.dayView('2026-11-24');
-    expect(
-      closed.done.map((d) => (d.scope, d.text, d.item?.key)).toList(),
-      [
-        (projectId, 'サンプルの検索を確認する。', nextKey),
-        (projectId, '今は一覧にない項目', null),
-      ],
-    );
+    expect(closed.done.map((d) => (d.scope, d.text, d.item?.key)).toList(), [
+      (projectId, 'サンプルの検索を確認する。', nextKey),
+      (projectId, '今は一覧にない項目', null),
+    ]);
     expect(closed.close?.note, '見積もりの返事を確かめる');
-    expect(closed.previous, '2026-11-23');
     expect(repo.dayView('2026-11-23').weeklyReview, isTrue);
 
-    // 記録のない日も開け、前後の記録のある日を示す。
+    // 記録のない日も開ける。
     final empty = repo.dayView('2026-10-01');
-    expect(empty.isEmpty, isTrue);
-    expect((empty.previous, empty.next), ('2026-09-14', '2026-11-20'));
+    expect([...empty.inputs, ...empty.done, ...empty.routines], isEmpty);
+    expect((empty.close, empty.weeklyReview), (null, false));
+    expect(repo.dayDates, [
+      '2026-09-14',
+      '2026-11-20',
+      '2026-11-23',
+      '2026-11-24',
+    ]);
 
     expect(repo.dayCounts('2026-11'), {
       '2026-11-20': 1,
@@ -260,29 +262,28 @@ void main() {
     );
     // 2つとも片付けてから、片方を取り消す。
     List<String> rounds(String undone, {required List<String> order}) => [
-      for (final r
-          in HubRepository(
-            fixture({
-              ...fixtureFiles(),
-              ...Map.fromEntries([
-                for (final (i, text) in order.indexed) ...[
-                  schedule(
-                    1 + i,
-                    text,
-                    '2026-11-20',
-                    event: 'REQ-01KAXQZ000000000000000000$i',
-                  ),
-                  schedule(3 + i, text, '2026-11-27'),
-                ],
-                schedule(
-                  5,
-                  undone,
-                  '2026-11-20',
-                  event: 'answer-undo:OCC-01KAXQZ0000000000000000003',
-                ),
-              ]),
-            }),
-          ).dayView('2026-11-20').routines)
+      for (final r in HubRepository(
+        fixture({
+          ...fixtureFiles(),
+          ...Map.fromEntries([
+            for (final (i, text) in order.indexed) ...[
+              schedule(
+                1 + i,
+                text,
+                '2026-11-20',
+                event: 'REQ-01KAXQZ000000000000000000$i',
+              ),
+              schedule(3 + i, text, '2026-11-27'),
+            ],
+            schedule(
+              5,
+              undone,
+              '2026-11-20',
+              event: 'answer-undo:OCC-01KAXQZ0000000000000000003',
+            ),
+          ]),
+        }),
+      ).dayView('2026-11-20').routines)
         r.text,
     ];
     for (final order in [
@@ -296,7 +297,7 @@ void main() {
     }
   });
 
-  testWidgets('メニューの「日付から振り返る」でカレンダーから日を選び、その日の記録を開ける', (tester) async {
+  testWidgets('「記録」のカレンダーから日を選び、その日の記録を開ける', (tester) async {
     tester.view.physicalSize = const Size(1280, 2400);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
@@ -313,42 +314,64 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
-    await openPage(tester, 'days');
-    expect(find.byKey(const Key('day-title')), findsOneWidget);
+    await openPage(tester, 'recent');
+    String title() =>
+        tester.widget<HubSection>(find.byKey(const Key('day-title'))).title;
+    String rows() => tester
+        .widgetList<HubPick>(find.byType(HubPick))
+        .map((r) => r.label)
+        .join('\n');
+    HubTap cell(String day) =>
+        tester.widget<HubTap>(find.byKey(Key('day-cell-$day')));
+    // まだ日を選んでいないので、月ごとの一覧が出ている。
+    expect(find.byKey(const Key('day-title')), findsNothing);
+    final month = find.byKey(const Key('day-month'));
+    Future<void> back(String to) async {
+      for (var i = 0; i < 200; i++) {
+        if (find.byKey(Key('day-cell-$to-01')).evaluate().isNotEmpty) return;
+        await tapShown(tester, find.byKey(const Key('day-month-previous')));
+      }
+    }
 
-    // 記録のある前の日へ戻り、11/24の締めと完了を読む（今日より前の記録はこのサンプルでは11/24が最後）。
-    await tester.tap(find.byKey(const Key('day-previous')));
-    await tester.pumpAndSettle();
-    expect(
-      tester.widget<Text>(find.byKey(const Key('day-title'))).data,
-      startsWith('2026年11月24日（火）'),
-    );
-    expect(find.text('「明日の自分へ」: 見積もりの返事を確かめる'), findsOneWidget);
-    expect(find.byKey(const Key('day-done-0')), findsOneWidget);
-    expect(find.text('今は一覧にない項目'), findsOneWidget);
-    expect(find.text('2026年11月'), findsOneWidget);
+    // 11/24の締めと完了を読む。
+    await back('2026-11');
+    expect(tester.widget<HubLink>(month).label, endsWith('11月'));
+    await tapShown(tester, find.byKey(const Key('day-cell-2026-11-24')));
+    expect(title(), endsWith('11月24日 火曜日'));
+    expect(cell('2026-11-24').selected, isTrue);
+    expect(rows(), contains('見積もりの返事を確かめる'));
+    expect(rows(), contains('今は一覧にない項目'));
+
+    // 前の、記録のある日へ移る（11/23の週次レビュー）。
+    await tapShown(tester, find.byKey(const Key('day-previous')));
+    expect(title(), endsWith('11月23日 月曜日'));
+    expect(cell('2026-11-23').selected, isTrue);
 
     // 前の月へ移って9/14を選ぶと、出来事の日付で記録したメモも出る。
-    await tester.tap(find.byKey(const Key('day-month-previous')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('day-month-previous')));
-    await tester.pumpAndSettle();
-    expect(find.text('2026年9月'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('day-cell-2026-09-14')));
-    await tester.pumpAndSettle();
-    expect(find.text('会議で配布方法を決めた'), findsOneWidget);
-    expect(find.textContaining('2026-09-16に記録'), findsOneWidget);
+    await back('2026-09');
+    await tapShown(tester, find.byKey(const Key('day-cell-2026-09-14')));
+    expect(title(), endsWith('9月14日 月曜日'));
+    expect(rows(), contains('会議で配布方法を決めた'));
 
-    // 記録のない日は、そう示す。
-    await tester.tap(find.byKey(const Key('day-cell-2026-09-15')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('day-empty')), findsOneWidget);
+    // 記録のない日は、押せない。
+    expect(cell('2026-09-15').onTap, isNull);
+    expect(cell('2026-09-15').label, endsWith('記録なし'));
 
-    // メモを開くと、記録の画面へ進む。
-    await tester.tap(find.byKey(const Key('day-cell-2026-09-14')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('会議で配布方法を決めた'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('出来事の日付: 2026-09-14'), findsWidgets);
+    // メモを押すと、右の欄で読める。書いた日も分かる。
+    await openRecordRow(tester, '会議で配布方法を決めた');
+    final kind = find.byKey(const Key('record-kind'));
+    expect(
+      find.descendant(of: kind, matching: find.textContaining('9月14日のこと')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: kind, matching: find.textContaining('9月16日')),
+      findsOneWidget,
+    );
+
+    // 選んだ日をもう一度押すと、月ごとの一覧に戻る。
+    await openRecordNav(tester);
+    await tapShown(tester, find.byKey(const Key('day-cell-2026-09-14')));
+    expect(find.byKey(const Key('day-title')), findsNothing);
   });
 }

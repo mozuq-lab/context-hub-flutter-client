@@ -12,6 +12,7 @@ import 'fixtures.dart';
 import 'guided_test.dart'
     show FakeModel, MemorySecrets, q, question, recordSummary;
 import 'nav_helpers.dart';
+import 'next_access.dart' show noticeText;
 import 'widget_test.dart' show MemoryUIAccess;
 
 const key = 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123';
@@ -188,7 +189,7 @@ void main() {
       expect(access.requests, isEmpty);
       await tapKey(tester, 'save-memo');
       await tapKey(tester, 'secret-redact');
-      expect(find.text('この端末に保存しました'), findsOneWidget);
+      expect(noticeText(tester), startsWith('保存しました。'));
       final body = parseMarkdown(access.requests.values.single).body;
       expect(body, '本番のキーは [伏せ字:APIキー] です');
     });
@@ -211,10 +212,10 @@ void main() {
       expect(access.requests, hasLength(1));
     });
 
-    testWidgets('質問に答えてまとめるの保存でも、自分の言葉に紛れた値を知らせて伏せ字にできる', (tester) async {
+    testWidgets('「AIと考える」の保存でも、自分の言葉に紛れた値を知らせて伏せ字にできる', (tester) async {
       await openApp(tester);
       await openGuided(tester);
-      await tester.enterText(find.byKey(const Key('guided-seed')), '今日の作業');
+      await tester.enterText(find.byKey(const Key('memo-text')), '今日の作業');
       model.replies.addAll([
         question('何をしましたか？', ['読取を直した', '画面を作った']),
         question('次に何をしますか？', ['計測', '後回し']),
@@ -236,7 +237,7 @@ void main() {
       expect(find.byKey(const Key('secret-warning')), findsOneWidget);
       expect(access.requests, isEmpty);
       await tapKey(tester, 'secret-redact');
-      expect(find.byKey(const Key('guided-saved')), findsOneWidget);
+      expect(noticeText(tester), startsWith('保存しました。'));
       final body = parseMarkdown(access.requests.values.single).body;
       expect(body, isNot(contains(key)));
       expect(body, contains('1. 何をしましたか？ → 「キー [伏せ字:APIキー] を差し替えた」（自由入力）'));

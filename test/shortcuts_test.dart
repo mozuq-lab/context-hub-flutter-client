@@ -63,9 +63,9 @@ void main() {
     // 並びは5つなので、その先の数字では何も起きない。
     await press(tester, LogicalKeyboardKey.digit6);
     expect(topTitle(tester), 'プロジェクト');
-    // 検索を開くと入力欄へ移り、文字はそのまま入る。
+    // 「記録」を開いて検索欄へ移り、文字はそのまま入る。
     await press(tester, LogicalKeyboardKey.keyF);
-    expect(topTitle(tester), '検索');
+    expect(topTitle(tester), '記録');
     final field = tester.widget<TextField>(
       find.byKey(const Key('search-query')),
     );
@@ -77,30 +77,48 @@ void main() {
     expect(topTitle(tester), '今日');
     await press(tester, LogicalKeyboardKey.digit4);
     expect(topTitle(tester), '記録');
+    // 「記録」にいるときは、書いた語を残したまま、検索欄へ移る。
+    final query = find.byKey(const Key('search-query'));
+    await tester.enterText(query, '同期');
+    FocusManager.instance.primaryFocus!.unfocus();
+    await tester.pumpAndSettle();
+    await press(tester, LogicalKeyboardKey.keyF);
+    final again = tester.widget<TextField>(query);
+    expect(again.focusNode!.hasFocus, isTrue);
+    expect(again.controller!.text, '同期');
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('メモのフォームを開き、保存キーは空の本文を送らず、Escで閉じる', (tester) async {
-    await openSample(tester);
+    final c = await openSample(tester);
+    final memo = find.byKey(const Key('memo-text'));
     await press(tester, LogicalKeyboardKey.keyN);
-    expect(find.text('思いつきを、そのまま。'), findsOneWidget);
+    expect(memo, findsOneWidget);
     // フォームを開いている間は、画面の移動キーで裏の画面を変えない。
     await press(tester, LogicalKeyboardKey.digit2);
     expect(topTitle(tester), '今日');
-    // 開いた直後（入力欄を選ぶ前）から保存キーが届く。空の本文は送らない。
+    // 空の本文は送らない。
     await press(tester, LogicalKeyboardKey.enter);
-    expect(find.text('本文は1〜8000文字で入力してください。'), findsOneWidget);
+    expect(memo, findsOneWidget);
+    expect(c.pending, isEmpty);
     // 書きかけがあるときは、Escで閉じて捨てない。
-    await tester.enterText(find.byKey(const Key('memo-text')), '書きかけ');
+    await tester.enterText(memo, '書きかけ');
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(find.text('思いつきを、そのまま。'), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('memo-text')), '');
+    expect(memo, findsOneWidget);
+    await tester.enterText(memo, '');
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
-    expect(find.text('思いつきを、そのまま。'), findsNothing);
+    expect(memo, findsNothing);
+    // 開いた直後（書く欄を押す前）から打てて、保存キーが届く。
+    await press(tester, LogicalKeyboardKey.keyN);
+    tester.testTextInput.enterText('開いてすぐ書いたメモ');
+    await tester.pumpAndSettle();
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(memo, findsNothing);
+    expect(find.textContaining('保存しました。'), findsOneWidget);
     // 閉じた後もショートカットが届く。
     await press(tester, LogicalKeyboardKey.digit5);
     expect(topTitle(tester), 'プロジェクト');
@@ -190,14 +208,14 @@ void main() {
       expect(topTitle(tester), '今日');
       memo.onSelected!();
       await tester.pumpAndSettle();
-      expect(find.text('思いつきを、そのまま。'), findsOneWidget);
+      expect(find.byKey(const Key('memo-text')), findsOneWidget);
       // フォームを開いている間のメニュー操作は受け付けない。
       final again = tester.widget<PlatformMenuBar>(
         find.byType(PlatformMenuBar),
       );
       (again.menus[3] as PlatformMenu).menus[1].onSelected!();
       await tester.pumpAndSettle();
-      expect(find.text('思いつきを、そのまま。'), findsOneWidget);
+      expect(find.byKey(const Key('memo-text')), findsOneWidget);
       expect(sent, isNotEmpty);
       expect(tester.takeException(), isNull);
     } finally {

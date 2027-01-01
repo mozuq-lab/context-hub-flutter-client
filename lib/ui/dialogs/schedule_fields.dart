@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
 import '../labels.dart' show dayOffsetLabel;
+import '../look/choices.dart';
+import '../look/look.dart';
 
 /// 日付の欄に、今日からの日数で入れる札（表示と日数）。
 const scheduleDayOffsets = [
@@ -53,7 +55,6 @@ class ScheduleDateField extends StatelessWidget {
             labelText: label,
             hintText: 'YYYY-MM-DD',
             helperText: help,
-            helperMaxLines: 2,
             errorText: scheduleDateProblem(controller.text),
             suffixIcon: controller.text.isEmpty
                 ? null
@@ -135,65 +136,57 @@ class RepeatChips extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
+        HubChips([
+          ChoiceChip(
+            key: Key('$keyPrefix-none'),
+            label: const Text('なし'),
+            selected: selected == null,
+            onSelected: (_) => onChanged(null),
+          ),
+          for (final r in {...RepeatRule.choices, ?other}) ...[
+            chip(r),
+            // 平日は、毎日の次に置く。
+            if (weekdays && r == RepeatRule.choices.first)
+              chip(RepeatRule.workdays, key: '$keyPrefix-workdays'),
+          ],
+          if (weekdays)
             ChoiceChip(
-              key: Key('$keyPrefix-none'),
-              label: const Text('なし'),
-              selected: selected == null,
-              onSelected: (_) => onChanged(null),
+              key: Key('$keyPrefix-weekdays'),
+              label: const Text('曜日を選ぶ'),
+              // 平日も曜日の指定なので、曜日の札を出している間はこちらも選ばれた形にする（平日の札と並んで点く）。
+              selected: days != null,
+              onSelected: enabled
+                  ? (_) => onChanged(
+                      days != null
+                          ? selected
+                          : RepeatRule.onWeekdays([
+                              scheduleWeekday(anchor ?? hubToday()),
+                            ]),
+                    )
+                  : null,
             ),
-            for (final r in {...RepeatRule.choices, ?other}) ...[
-              chip(r),
-              // 平日は、毎日の次に置く。
-              if (weekdays && r == RepeatRule.choices.first)
-                chip(RepeatRule.workdays, key: '$keyPrefix-workdays'),
-            ],
-            if (weekdays)
-              ChoiceChip(
-                key: Key('$keyPrefix-weekdays'),
-                label: const Text('曜日を選ぶ'),
-                // 平日も曜日の指定なので、曜日の札を出している間はこちらも選ばれた形にする（平日の札と並んで点く）。
-                selected: days != null,
+        ]),
+        if (days != null) ...[
+          SizedBox(height: HubLook.of(context).touch ? 0 : 8),
+          HubChips([
+            for (var d = 1; d <= 7; d++)
+              FilterChip(
+                key: Key('$keyPrefix-weekday-$d'),
+                label: Text(RepeatRule.weekdayNames[d - 1]),
+                showCheckmark: false,
+                selected: days.contains(d),
                 onSelected: enabled
-                    ? (_) => onChanged(
-                        days != null
-                            ? selected
-                            : RepeatRule.onWeekdays([
-                                scheduleWeekday(anchor ?? hubToday()),
-                              ]),
-                      )
+                    ? (on) {
+                        final next = {...days};
+                        on ? next.add(d) : next.remove(d);
+                        // 曜日は1つは残す（外すときは「なし」やほかの繰り返しを選ぶ）。
+                        if (next.isNotEmpty) {
+                          onChanged(RepeatRule.onWeekdays(next));
+                        }
+                      }
                     : null,
               ),
-          ],
-        ),
-        if (days != null) ...[
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (var d = 1; d <= 7; d++)
-                FilterChip(
-                  key: Key('$keyPrefix-weekday-$d'),
-                  label: Text(RepeatRule.weekdayNames[d - 1]),
-                  showCheckmark: false,
-                  selected: days.contains(d),
-                  onSelected: enabled
-                      ? (on) {
-                          final next = {...days};
-                          on ? next.add(d) : next.remove(d);
-                          // 曜日は1つは残す（外すときは「なし」やほかの繰り返しを選ぶ）。
-                          if (next.isNotEmpty) {
-                            onChanged(RepeatRule.onWeekdays(next));
-                          }
-                        }
-                      : null,
-                ),
-            ],
-          ),
+          ]),
         ],
       ],
     );
@@ -224,25 +217,21 @@ class FirmnessChips extends StatelessWidget {
   final ValueChanged<String?> onChanged;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 6,
-    runSpacing: 6,
-    children: [
+  Widget build(BuildContext context) => HubChips([
+    ChoiceChip(
+      key: Key('$keyPrefix-none'),
+      label: const Text('なし'),
+      selected: selected == null,
+      onSelected: (_) => onChanged(null),
+    ),
+    for (final f in dueFirmnesses)
       ChoiceChip(
-        key: Key('$keyPrefix-none'),
-        label: const Text('なし'),
-        selected: selected == null,
-        onSelected: (_) => onChanged(null),
+        key: Key('$keyPrefix-$f'),
+        label: Text(dueFirmnessLabels[f]!),
+        selected: selected == f,
+        onSelected: enabled ? (_) => onChanged(f) : null,
       ),
-      for (final f in dueFirmnesses)
-        ChoiceChip(
-          key: Key('$keyPrefix-$f'),
-          label: Text(dueFirmnessLabels[f]!),
-          selected: selected == f,
-          onSelected: enabled ? (_) => onChanged(f) : null,
-        ),
-    ],
-  );
+  ]);
 }
 
 /// 「必ず」「目安」の札の下に添える説明。

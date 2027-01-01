@@ -17,22 +17,16 @@ extension _CaptureHappened on _CaptureDialogState {
   Future<void> _pickHappenedOn() async {
     // 暦日で数える（端末の夏時間をまたいでも1日ずれないよう、時刻の引き算にしない）。
     final today = hubToday(),
-        last = DateTime.parse(addScheduleDays(today, -1)),
-        first = DateTime.parse(addScheduleDays(today, -_maxBackdateDays));
-    final current = happenedOn != null ? DateTime.parse(happenedOn!) : last;
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: current.isBefore(first) || current.isAfter(last)
-          ? last
-          : current,
-      currentDate: DateTime.parse(today),
-      firstDate: first,
-      lastDate: last,
-      helpText: 'いつのことか',
-    );
+        yesterday = addScheduleDays(today, -1),
+        picked = await pickDay(
+          context,
+          help: 'いつのことか',
+          day: happenedOn ?? yesterday,
+          first: addScheduleDays(today, -_maxBackdateDays),
+          last: yesterday,
+        );
     if (picked == null || !mounted) return;
-    _update(() => happenedOn = scheduleDate(picked));
-    _schedulePersist();
+    _choose(() => happenedOn = picked);
   }
 
   Widget _happenedChooser(BuildContext context) {
@@ -43,55 +37,34 @@ extension _CaptureHappened on _CaptureDialogState {
         happenedOn != null &&
         happenedOn != yesterday &&
         happenedOn != dayBefore;
-    void choose(String? value) {
-      _update(() {
-        happenedOn = value;
-        _lostDate = null;
-      });
-      _schedulePersist();
-    }
-
     return Column(
       key: const Key('memo-happened'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        fieldLabel(context, 'いつのこと'),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final (label, value) in [
-              ('今日', null),
-              ('昨日', yesterday),
-              if (_maxBackdateDays >= 2) ('おととい', dayBefore),
-            ])
-              ChoiceChip(
-                key: Key('memo-happened-${value ?? 'today'}'),
-                label: Text(dayChoiceLabel(label, value ?? today)),
-                selected: happenedOn == value,
-                onSelected: locked ? null : (_) => choose(value),
-              ),
+        HubChips([
+          for (final (label, value) in [
+            ('今日', null),
+            ('昨日', yesterday),
+            if (_maxBackdateDays >= 2) ('おととい', dayBefore),
+          ])
             ChoiceChip(
-              key: const Key('memo-happened-pick'),
-              label: Text(custom ? happenedOn! : '日付を選ぶ…'),
-              selected: custom,
-              onSelected: locked ? null : (_) => _pickHappenedOn(),
+              key: Key('memo-happened-${value ?? 'today'}'),
+              label: Text(dayChoiceLabel(label, value ?? today)),
+              selected: happenedOn == value,
+              onSelected: (_) => _choose(() {
+                happenedOn = value;
+                _lostDate = null;
+              }),
             ),
-          ],
-        ),
-        if (happenedOn != null)
-          fieldNote(
-            context,
-            'この日の出来事として記録します。経緯や現在地はこの日の順に並び、本文の「明日」「来週」もこの日を基準に読まれます。',
-            top: 8,
-          )
-        else if (_lostDate case final day?)
-          fieldNote(
-            context,
-            '${day == widget.refused?.happenedOn ? '前の依頼の日付' : '選んでいた日付'}（$day）は、いまは選べません（$_maxBackdateDays日前まで）。このまま送ると、今日のことになります。',
-            key: const Key('memo-happened-lost'),
-            top: 8,
+          ChoiceChip(
+            key: const Key('memo-happened-pick'),
+            label: Text(custom ? nextWritten(happenedOn!, today) : '日付を選ぶ…'),
+            selected: custom,
+            onSelected: (_) => _pickHappenedOn(),
           ),
+        ]),
+        if (happenedOn != null)
+          const WriteNote('この日の出来事として記録します。本文の「明日」「来週」も、この日を基準に読みます。', top: 6),
       ],
     );
   }

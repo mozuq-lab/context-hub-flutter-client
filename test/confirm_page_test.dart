@@ -682,6 +682,29 @@ void main() {
       });
     }
 
+    testWidgets('答え合わせの答えは、行でも、ひとことを添える画面でも、同じ順に並べる', (t) async {
+      await startConfirm(t);
+      await tapShown(t, at('confirm-group-check'));
+      await settleRows(t);
+      List<String> order(String Function(String outcome) key) {
+        final places = {
+          for (final o in ['good', 'bad', 'unsure'])
+            o: t.getTopLeft(at(key(o))),
+        };
+        int compare(String a, String b) {
+          final p = places[a]!, q = places[b]!;
+          return p.dy == q.dy ? p.dx.compareTo(q.dx) : p.dy.compareTo(q.dy);
+        }
+
+        return places.keys.toList()..sort(compare);
+      }
+
+      const expected = ['good', 'bad', 'unsure'];
+      expect(order((o) => 'check-$o-$confirmDecision'), expected);
+      await tapShown(t, at('check-words-$confirmDecision'));
+      expect(order((o) => 'decision-check-outcome-$o'), expected);
+    });
+
     testWidgets('「まだ決めていないこと」に添える種類は、本体が書く区分の語ではなく、画面の言い方で出す', (t) async {
       const seeds = [
         Seed('自分で足した問い', kind: SeedKind.question),
@@ -1172,16 +1195,16 @@ void main() {
       final asked = labels('confirm-entry-$zine');
 
       await openPage(t, 'someday');
-      final row = at('someday-$zine');
+      await openRow(t, at('someday-$zine'));
       for (final name in ['また始める', 'まだ休む', '終わりにする']) {
         expect(asked, contains(name));
         expect(
-          find.descendant(of: row, matching: find.text(name)),
+          find.descendant(of: at('someday-actions'), matching: find.text(name)),
           findsOneWidget,
           reason: name,
         );
       }
-      await tapShown(t, at('someday-drop-$zine'));
+      await tapShown(t, at('pane-someday-drop'));
       await settleRows(t);
       expect(find.text('「小冊子」を終わりにする'), findsOneWidget);
       await t.enterText(at('project-status-note-field'), '3号まで出せた');
@@ -1217,8 +1240,8 @@ void main() {
       expect(at('stall-next-garden'), findsNothing);
       await press(t, at('stall-open-garden'));
       await settleRows(t);
-      expect(find.text('プロジェクト · 進行中'), findsOneWidget);
-      expect(find.text('庭の手入れ'), findsWidgets);
+      expect(topTitle(t), 'プロジェクト');
+      expect(t.widget<PhraseText>(at('project-title')).data, '庭の手入れ');
     });
 
     testWidgets('「次の一手を見る」は、そのプロジェクトの行を見せる', (t) async {

@@ -122,7 +122,7 @@ extension ReviewRepositoryIndex on ReviewRepository {
           }
           if (!found.containsAll(c.inputIds)) valid = false;
           if (historyCorrection && !c.warnings.any((w) => w.contains('訂正'))) {
-            c.warnings.add('判断後に元のメモが訂正されています。判断時点の内容を表示しています。');
+            c.warnings.add('決めた後に、もとのメモを編集しています。ここにあるのは、決めたときの内容です。');
           }
           items.add(
             valid

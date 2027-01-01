@@ -167,52 +167,18 @@ class TodayView {
 
   /// 続きから書けるプロジェクト。現在地のあるもの、ないもの、止まっているものの順。その中は、ピン留め・最後に動いた日の新しい順。
   late final List<ContinueRow> continues = () {
-    final projects = repo.actionableProjects, last = _lastMemos();
-    ContinueRow row(HubProject p) {
-      final pending = repo.pendingCurrentOf(p.id);
-      if (pending != null && pending.lines.isNotEmpty) {
-        return ContinueRow(
-          p,
-          ContinueKind.own,
-          pending.lines.first,
-          hubToday(pending.at ?? now),
-        );
-      }
-      if (p.ownCurrent case final own? when pending == null) {
-        return ContinueRow(p, ContinueKind.own, own.lines.first, own.writtenOn);
-      }
-      final entry = p
-          .entriesWithSource('current')
-          .where((e) => !e.own)
-          .firstOrNull;
-      if (entry != null) {
-        final at = p.lastEvidenceAt;
-        return ContinueRow(
-          p,
-          ContinueKind.summary,
-          plainInline(entry.text),
-          at == null ? null : hubToday(at),
-        );
-      }
-      final memo = last[p.id];
-      if (memo == null) return ContinueRow(p, ContinueKind.none, '', null);
-      final at = memo.root.at ?? memo.root.receivedAt,
-          own = memo.shown.origin == 'user-note';
-      return ContinueRow(
-        p,
-        own ? ContinueKind.memo : ContinueKind.record,
-        clip(_line(own ? memo.shown.body : memo.shown.title), 70),
-        at == null ? null : hubToday(at),
-      );
-    }
-
+    final projects = repo.actionableProjects,
+        last = latestMemos(repo, projects);
     int rank(ContinueRow r) => r.project.stale(now)
         ? 2
         : r.kind == ContinueKind.own || r.kind == ContinueKind.summary
         ? 0
         : 1;
     final zero = DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
-        rows = [for (final p in projects) row(p)];
+        rows = [
+          for (final p in projects)
+            continueRowOf(repo, p, now: now, memo: last[p.id]),
+        ];
     // 並べ替えは安定ではないので、同じ値のときの順も決める。
     return (rows..sort((a, b) {
           final byRank = rank(a).compareTo(rank(b));
@@ -229,24 +195,67 @@ class TodayView {
         .take(todayContinues)
         .toList();
   }();
+}
 
-  /// プロジェクトごとの、いちばん新しいメモ。
-  Map<String, RecentMemo> _lastMemos() {
-    final left = {for (final p in repo.actionableProjects) p.id},
-        out = <String, RecentMemo>{};
-    for (final m in repo.recentMemos) {
-      if (left.isEmpty) break;
-      // 足した行動は、一覧の行として出ているので、メモとしては出さない。
-      if (m.root.pending || m.root.kind == 'action') continue;
-      for (final id in [...left]) {
-        if (repo.projectRelation(m.root, id) != null) {
-          out[id] = m;
-          left.remove(id);
-        }
+/// そのプロジェクトに、いちばん新しく書いてあること。自分の現在地、AIがまとめた現在地、最後のメモ（[memo]）の順に探す。
+/// 「今日」の「続きから」と、プロジェクトの一覧に添える。
+ContinueRow continueRowOf(
+  HubRepository repo,
+  HubProject p, {
+  required DateTime now,
+  RecentMemo? memo,
+}) {
+  final pending = repo.pendingCurrentOf(p.id);
+  if (pending != null && pending.lines.isNotEmpty) {
+    return ContinueRow(
+      p,
+      ContinueKind.own,
+      pending.lines.first,
+      hubToday(pending.at ?? now),
+    );
+  }
+  if (p.ownCurrent case final own? when pending == null) {
+    return ContinueRow(p, ContinueKind.own, own.lines.first, own.writtenOn);
+  }
+  final entry = p.entriesWithSource('current').where((e) => !e.own).firstOrNull;
+  if (entry != null) {
+    final at = p.lastEvidenceAt;
+    return ContinueRow(
+      p,
+      ContinueKind.summary,
+      plainInline(entry.text),
+      at == null ? null : hubToday(at),
+    );
+  }
+  if (memo == null) return ContinueRow(p, ContinueKind.none, '', null);
+  final at = memo.root.at ?? memo.root.receivedAt,
+      own = memo.shown.origin == 'user-note';
+  return ContinueRow(
+    p,
+    own ? ContinueKind.memo : ContinueKind.record,
+    clip(_line(own ? memo.shown.body : memo.shown.title), 70),
+    at == null ? null : hubToday(at),
+  );
+}
+
+/// プロジェクトごとの、いちばん新しいメモ。
+Map<String, RecentMemo> latestMemos(
+  HubRepository repo,
+  Iterable<HubProject> projects,
+) {
+  final left = {for (final p in projects) p.id}, out = <String, RecentMemo>{};
+  for (final m in repo.recentMemos) {
+    if (left.isEmpty) break;
+    // 足した行動は、一覧の行として出ているので、メモとしては出さない。
+    if (m.root.pending || m.root.kind == 'action') continue;
+    for (final id in [...left]) {
+      if (repo.projectRelation(m.root, id) != null) {
+        out[id] = m;
+        left.remove(id);
       }
     }
-    return out;
   }
+  return out;
 }
 
 /// 文の最初の、中身のある行。

@@ -17,6 +17,7 @@ import 'blocks_day_close_withdraw_test.dart' show nextKey, openKey;
 import 'capture_test.dart' show TempAccess, location;
 import 'done_search_test.dart' show withDone;
 import 'fixtures.dart';
+import 'package:context_hub_client/ui/look/select.dart' show HubSelect;
 import 'project_status_note_test.dart' show projectPath, statusChange, withStatus;
 import 'recurring_ask_preferences_test.dart' show openMore;
 import 'unassigned_records_test.dart' show writeFixture;
@@ -167,7 +168,7 @@ void main() {
     }
   });
 
-  test('項目についてのメモのREQを本体が受理し、項目の詳細に並ぶ', () async {
+  test('項目についてのメモのREQを本体が受理し、その項目に並ぶ', () async {
     final access = TempAccess();
     await access.init();
     try {
@@ -200,7 +201,7 @@ void main() {
       );
       final raw = (await access.readRequest(location, saved.requestId))!;
       expect(parseMarkdown(raw).meta['about_item'], nextKey);
-      // 届くまでは、項目の詳細に反映待ちとして数える。
+      // 届くまでは、その項目に反映待ちとして数える。
       final pending = HubRepository(
         fixture({...fixtureFiles(), 'Input/${saved.requestId}.md': raw}),
       );
@@ -242,20 +243,31 @@ void main() {
       }),
     );
     await tapKey(tester, 'project-$projectId');
-    // 行には件数と最後の日だけを出す。
-    expect(find.text('メモ1件（最後は2026-12-19）'), findsOneWidget);
+    // 右の欄には、書いたメモが並ぶ。
     final tag = nextKey.substring(0, 12);
+    await openNextRow(tester, tag);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('detail-notes')),
+        matching: find.byKey(
+          const Key('detail-note-IN-01M2DSFVRRA5MFS95MKFPP2CCM'),
+        ),
+      ),
+      findsOneWidget,
+    );
     await openMore(tester, tag);
     await tapKey(tester, 'note-$tag');
-    expect(find.text('この項目についてメモを書く'), findsWidgets);
+    expect(find.text('この件のメモ'), findsWidgets);
     expect(find.byKey(const Key('about-item')), findsOneWidget);
-    // 種類は選ばせず、プロジェクトは項目の置き場に固定する。
+    // 種類は選ばせず、プロジェクトは項目の置き場に固定する。書き方も、メモから替えない。
+    await openWriteMore(tester);
     expect(find.byKey(const Key('memo-kind-work-summary')), findsNothing);
-    final field = tester.widget<DropdownButtonFormField<String>>(
-      find.byType(DropdownButtonFormField<String>),
+    expect(find.byKey(const Key('write-ways')), findsNothing);
+    final field = tester.widget<HubSelect<String>>(
+      find.byKey(const Key('memo-project')),
     );
-    expect((field.initialValue, field.onChanged), (projectId, null));
-    await tester.enterText(find.byType(TextField).first, '調べた結果のメモ');
+    expect((field.value, field.onChanged), (projectId, null));
+    await tester.enterText(find.byKey(const Key('memo-text')), '調べた結果のメモ');
     await tester.pumpAndSettle();
     await tapKey(tester, 'save-memo');
     final meta = parseMarkdown(access.requests.values.single).meta;
@@ -267,7 +279,7 @@ void main() {
     expect(c.repository, isNotNull);
   });
 
-  testWidgets('片付いた項目の詳細にもメモを並べ、メモの画面から項目へ移れる', (tester) async {
+  testWidgets('片付いた項目にもこの件のメモを並べ、メモの画面から項目へ移れる', (tester) async {
     final memo = HubRepository(fixture()).records.values.firstWhere(
       (r) => r.kind == 'memo',
     );
@@ -294,22 +306,30 @@ void main() {
       },
     );
     await openApp(tester, files, height: 3200);
-    // 片付いた項目は、検索（片付けた項目）から詳細を開く。
+    // 片付いた項目は、「記録」で探して、その行を押す。
     await openPage(tester, 'search');
     await tester.enterText(
       find.byKey(const Key('search-query')),
       'Discord実機接続',
     );
     await tester.pumpAndSettle();
-    await tapKey(tester, 'search-kind-done');
-    await tapKey(tester, 'search-done-0');
+    await openRecordRow(tester, 'Discord実機接続');
+    // 一覧の項目は、まだ別のときの記録のまま（同期の途中など）。いまの中身へは、リンクで移る。
+    await tapKey(tester, 'record-item');
     expect(find.byKey(const Key('detail-notes')), findsOneWidget);
-    expect(find.textContaining('ほか2件'), findsOneWidget);
-    expect(find.byKey(const Key('detail-note-write')), findsOneWidget);
+    expect(find.text('さらに古い2件は、「記録」で探せます。'), findsOneWidget);
+    expect(find.byKey(const Key('pane-note')), findsOneWidget);
     await tapKey(tester, 'detail-note-${memo.sourceId}');
     expect(find.byKey(const Key('record-about-item')), findsOneWidget);
     await tapKey(tester, 'record-about-item-open');
-    expect(find.text('項目の詳細'), findsOneWidget);
+    // メモの画面の上に、下から出る面で重ねる。
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('next-sheet')),
+        matching: find.byKey(const Key('detail-notes')),
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -560,7 +580,7 @@ void main() {
     await openNextRow(tester, tag);
     await tapKey(tester, 'unassigned-more-$tag');
     await tapKey(tester, 'note-unassigned-$tag');
-    await tapKey(tester, 'template-menu');
+    await openWriteMore(tester);
     await tapKey(tester, 'template-item-t-mine');
     await tester.enterText(find.byType(TextField).first, '電話で聞いた内容');
     await tester.pumpAndSettle();

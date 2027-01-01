@@ -23,12 +23,14 @@ extension _CaptureSubmit on _CaptureDialogState {
         about.item.key;
   }
 
-  Future<void> _settled(CaptureResult r) async {
+  /// 保存した（か、同じ操作を確かめた）結果を受ける。[draft]は、送ったもの。残らず保存できていれば、閉じる。
+  Future<void> _settled(CaptureResult r, WritingDraft draft) async {
     if (r.saved) {
-      await _finish(r);
-    } else {
-      await _persist();
+      _sent.add((result: r, draft: draft));
+      return _finish();
     }
+    await _persist();
+    if (mounted) _tell(() => result = r);
   }
 
   /// 中身を書かなかったひな形の見出しを除いた本文（文字数は取り除いた後の本文で数える）。見出しだけなら理由を示してnull。
@@ -119,6 +121,9 @@ extension _CaptureSubmit on _CaptureDialogState {
     // 保存中に終了されても同じ操作の確認へ戻れるよう、先に操作IDを書きかけへ残す。
     _debounce?.cancel();
     await _persist();
+    final sent = _plain(_writing());
+    // 前の依頼の取り消しや、自動の読み込みと重なったら、終わるのを待ってから保存する。
+    await widget.controller.whenIdle();
     try {
       final r = await widget.controller.save(
         CaptureDraft(
@@ -149,17 +154,7 @@ extension _CaptureSubmit on _CaptureDialogState {
           leavesReplaced: widget.refused?.fileName != null && file == null,
         ),
       );
-      await _settled(r);
-      if (mounted) {
-        _tell(() {
-          result = r;
-          if (r.saved && _splitSaved > 0) _splitSaved++;
-          _agendaPeople = r.saved
-              ? widget.controller.repository?.agendaPeopleIn(text.text) ??
-                    const []
-              : const [];
-        });
-      }
+      await _settled(r, sent);
     } catch (e) {
       // 保存の記録（journal）を作る前に止まった場合（ファイルを写せなかった・形式の誤りなど）は、直して送り直せるようにする。
       // 写しかけのファイルと重ならないよう、次の保存は別の操作IDにする。記録後に結果が不明になった場合は、同じ操作IDで確認する。
@@ -181,26 +176,31 @@ extension _CaptureSubmit on _CaptureDialogState {
     }
   }
 
+  /// 操作に結び付かない形にした書きかけ（送った後に取り消した文を、書きかけへ戻すためのもの）。
+  WritingDraft _plain(WritingDraft draft) => WritingDraft(
+    text: draft.text,
+    kind: draft.kind,
+    project: draft.project,
+    gitDraftHash: draft.gitDraftHash,
+    happenedOn: draft.happenedOn,
+    reference: draft.reference,
+    referenceTitle: draft.referenceTitle,
+    attachmentName: draft.attachmentName,
+    noResearch: draft.noResearch,
+    updatedAt: draft.updatedAt,
+  );
+
   Future<void> confirmSame() async {
     _update(() => busy = true);
     try {
       final r = await widget.controller.confirm(operation);
       if (r.saved && _rest != null) {
+        _sent.add((result: r, draft: _plain(_writing())));
         await _resumeRest();
         return;
       }
-      await _settled(r);
-      if (mounted) {
-        _tell(() {
-          result = r;
-          if (r.saved && _splitSaved > 0) _splitSaved++;
-          _confirmedOnce = true;
-          _agendaPeople = r.saved
-              ? widget.controller.repository?.agendaPeopleIn(text.text) ??
-                    const []
-              : const [];
-        });
-      }
+      _confirmedOnce = true;
+      await _settled(r, _plain(_writing()));
     } catch (e) {
       // 「反映待ち」で破棄した操作は、確かめる相手がない。書いた内容を残したまま、保存し直せるようにする。
       final state = await widget.controller.operationState(operation);
@@ -240,22 +240,18 @@ extension _CaptureSubmit on _CaptureDialogState {
       if (_rest != null) {
         text.text = _CaptureSplit._joinRest(text.text, _rest);
         project = null;
-        _formGeneration++;
         _info = _CaptureSplit._chooseAgain;
       }
       _rest = null;
       // 書きかけを残さない設定で戻した操作には、書いた内容がない（残っているのは、種類とプロジェクトだけ）。初めの文が
       // あれば、本文だけでなく、日付・資料の名前・プロジェクトも初めの値に戻し、そう示す。
       if (text.text.isEmpty) {
-        if (_seedText.isNotEmpty) {
-          _initial();
-          _formGeneration++;
-        }
+        if (_seedText.isNotEmpty) _initial();
         _restoredAt = null;
         _info = _notKept;
       }
       operation = const Uuid().v4();
-      locked = false;
+      locked = _leftUnsure = false;
       result = null;
       error = null;
       _confirmedOnce = false;

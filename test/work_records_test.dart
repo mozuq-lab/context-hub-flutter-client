@@ -352,7 +352,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('projects-changes')), findsOneWidget);
     expect(find.byKey(const Key('project-changes-$projectId')), findsOneWidget);
-    expect(find.text('新着1 · 外れた1'), findsOneWidget);
+    expect(find.text('新しい項目 1件・外れた項目 1件'), findsOneWidget);
     await tester.tap(find.byKey(const Key('all-project-$projectId')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('project-changes')), findsOneWidget);
@@ -365,10 +365,10 @@ void main() {
           as Map)['items'],
       hasLength(4),
     );
-    // 次の一手を完了にする。
+    // やることの候補（AIの作業の記録の次の一手）を、もう済んだこととして完了にする。
     final key = project.nowItems.first.key;
-    await tester.tap(find.byKey(Key('resolve-${key.substring(0, 12)}')));
-    await tester.pumpAndSettle();
+    await openNextRow(tester, key.substring(0, 12));
+    await tapShown(tester, find.byKey(const Key('pane-settle')));
     expect(find.textContaining('」を完了にしました。'), findsOneWidget);
     final request = access.requests.values.single;
     expect(parseMarkdown(request).meta['item_key'], key);
@@ -378,12 +378,15 @@ void main() {
       'Input/${parseMarkdown(request).meta['request_id']}.md': request,
     });
     await c.reload();
-    await tester.pumpAndSettle();
-    expect(find.text('報告済み（反映待ち）'), findsOneWidget);
-    // 下書きを入力フォームへ読み込む。
-    await tester.tap(find.byKey(const Key('draft-use-$draftId')));
-    await tester.pumpAndSettle();
-    expect(find.text('下書きから入力を作る'), findsOneWidget);
+    await settleRows(tester);
+    // 候補からは、反映を待たずに外す（「次の一手」と同じ）。待っていることは「反映待ち」の件数で伝える。
+    expect(find.byKey(Key('next-row-${key.substring(0, 12)}')), findsNothing);
+    expect(find.text('反映待ち 1件'), findsOneWidget);
+    // 下書きは「確認」にまとまる。プロジェクトの画面からも開け、入力フォームへ読み込める。
+    await tapShown(tester, find.byKey(const Key('project-drafts')));
+    await settleRows(tester);
+    await tapShown(tester, find.byKey(const Key('draft-use-$draftId')));
+    expect(find.text('下書きを直して保存'), findsOneWidget);
     final field = tester.widget<TextField>(find.byKey(const Key('memo-text')));
     expect(field.controller!.text, contains('画面を追加'));
     await tester.tap(find.byKey(const Key('save-memo')));

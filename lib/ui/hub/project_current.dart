@@ -1,0 +1,266 @@
+import 'package:flutter/material.dart';
+
+import '../../core/models.dart';
+import '../../core/next_list.dart';
+import '../../core/repository.dart';
+import '../dialogs/project_current_dialog.dart';
+import '../look/buttons.dart';
+import '../look/look.dart';
+import '../look/selectable_phrase.dart';
+import '../send_written.dart';
+import 'columns.dart';
+import 'hub_common.dart';
+import 'hub_view.dart';
+import 'item_actions.dart';
+import 'next_pane.dart';
+import 'next_row.dart';
+
+/// プロジェクトの画面の「現在地」。
+///
+/// 自分で書いた文（反映待ちの文も）があればそれを、なければAIのまとめを出す。自分の文があるときのAIのまとめと、AIがメモから
+/// 読み取った様子は、「AIの読み取り」に畳む。AIの文は1つずつ行として並べ、押すと、右の欄（下から出る面）にもとの記録を出す。
+extension HubProjectCurrent on HubViewState {
+  /// 「AIの読み取り」の欄の名前。
+  static const readingsPart = 'project-readings';
+
+  /// 本体が、まだまとめるもののない欄に書く文（「不明（根拠となる入力がありません）」など）か。
+  static bool _unknown(NowEntry entry) =>
+      entry.references.isEmpty && entry.text.startsWith('不明（');
+
+  /// 「現在地」に並ぶ、AIのまとめの文。
+  List<NextRow> currentRows(HubProject project) => [
+    for (final (i, entry) in project.sections['current']!.indexed)
+      if (!entry.own && !_unknown(entry))
+        NextRow(
+          id: '${project.id}:entry:${digest('current\n${entry.raw}').substring(0, 16)}',
+          scope: project.id,
+          section: 'current',
+          text: entry.text,
+          project: project,
+          entry: entry,
+          reading: true,
+          order: i,
+        ),
+  ];
+
+  /// 「現在地」の欄。[readings]は、「まだ決めていないこと」の欄に載っていても、決めることではない、AIの読み取り。
+  Widget currentPart(
+    HubProject project,
+    NextView view,
+    List<NextRow> readings,
+  ) {
+    final look = HubLook.of(context),
+        pending = repo.pendingCurrentOf(project.id),
+        own = project.ownCurrent,
+            // 項目一覧だけが届いていない間は、NOWに載っている自分の文をそのまま出す。
+            written =
+            own?.lines ??
+            [
+              for (final e in project.sections['current']!)
+                if (e.own) e.text,
+            ],
+        sent = pending != null && pending.lines.isNotEmpty,
+        lines = sent ? pending.lines : written,
+        mine = lines.isNotEmpty,
+        rows = currentRows(project),
+        folded = [if (mine) ...rows, ...readings],
+        evidence = project.lastEvidenceAt,
+        vault = c.location?.identity,
+        writes = repo.intakeFeatures.projectCurrent && !project.merged;
+    final edit = !writes
+        ? null
+        : HubLink(
+            mine || rows.isNotEmpty ? '書き直す' : '＋ 現在地を書く',
+            key: const Key('project-current-edit'),
+            semanticLabel: mine
+                ? '書き直す（自分で書いた現在地）'
+                : rows.isNotEmpty
+                ? '書き直す（自分の言葉で、現在地を書く）'
+                : null,
+            onPressed: busy || c.composing || pending != null
+                ? null
+                : () => editProjectCurrent(context, c, project),
+          );
+    return screenPart('project-current', [
+      nextInset(
+        HubSection(
+          '現在地',
+          key: const Key('project-current'),
+          note: sent
+              ? '自分で書いた・反映待ち'
+              : mine
+              ? [
+                  '自分で書いた',
+                  if (own != null) nextWritten(own.writtenOn, view.today),
+                ].join('・')
+              : rows.isEmpty
+              ? null
+              : [
+                  'AIのまとめ',
+                  if (evidence != null)
+                    '${nextWritten(hubToday(evidence), view.today)}の記録まで',
+                ].join('・'),
+          trailing: mine || rows.isNotEmpty ? edit : null,
+        ),
+      ),
+      if (mine)
+        nextInset(
+          Padding(
+            key: Key(sent ? 'own-current-pending' : 'own-current'),
+            padding: const EdgeInsets.only(top: 4),
+            child: SelectablePhrase(
+              lines.join('\n'),
+              style: look.ownStyle(look.touch ? 19 : 20).copyWith(height: 1.6),
+            ),
+          ),
+        ),
+      if (pending != null)
+        nextInset(
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: waitingLine(
+              [
+                if (!sent) '現在地を下げる依頼は、',
+                repo.requestReceived(pending.requestId)
+                    ? 'Mac miniが受け取りました。次の反映で、一覧に載ります。'
+                    : 'まだ反映されていません。',
+              ].join(),
+              key: const Key('project-current-requested'),
+              requestId: pending.requestId,
+              // 書いた文ごと消えるので、次に開いたときに戻す。
+              undone: !sent
+                  ? null
+                  : () => keepUndone(c, vault, projectCurrentName(project.id), (
+                      lines: pending.lines,
+                      seen: own?.id,
+                    )),
+            ),
+          ),
+        ),
+      if (staleCurrentRecords(repo, project) case final count?)
+        nextInset(
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              'この後にメモが$count件あります。今の現在地に書き直しますか。',
+              key: const Key('own-current-stale'),
+              style: look.noteStyle,
+            ),
+          ),
+        ),
+      if (!mine)
+        for (final row in rows) nextRow(row, view, project: false),
+      if (!mine && rows.isEmpty) ...[
+        if (edit == null || project.generatedAt == null)
+          nextInset(
+            Text(
+              project.generatedAt == null ? 'まだAIが読み取っていません。' : 'いまは、ありません。',
+              style: look.bodyStyle.copyWith(color: look.sub),
+            ),
+          ),
+        if (edit != null)
+          nextInset(
+            Align(alignment: AlignmentDirectional.centerStart, child: edit),
+          ),
+      ],
+      if (folded.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: HubFold(
+            'AIの読み取り',
+            tapKey: const Key(readingsPart),
+            note: '${folded.length}件',
+            open: nextOpened.contains(readingsPart),
+            onChanged: (open) => refresh(() {
+              open
+                  ? nextOpened.add(readingsPart)
+                  : nextOpened.remove(readingsPart);
+              if (!open && folded.any((r) => r.id == nextPicked)) {
+                nextPicked = null;
+              }
+            }),
+            children: [
+              foldNote('AIがメモとAIの作業の記録から読み取った、いまの様子です。まだ確かめていません。'),
+              for (final row in folded) nextRow(row, view, project: false),
+            ],
+          ),
+        ),
+    ]);
+  }
+
+  /// AIの読み取りの行を開いたときの操作。自分の現在地に載せることと、（項目になっている行では）違うと伝えて外すこと。
+  Widget? readingActions(HubProject project, NextRow row) {
+    final item = row.item,
+        own = project.ownCurrent,
+        writes = repo.intakeFeatures.projectCurrent && !project.merged,
+        wrong = item != null && !nextLeaving(row),
+        blocked = busy || c.composing;
+    if (!writes && !wrong) return null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 18,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (writes)
+              OutlinedButton(
+                key: const Key('pane-put-current'),
+                onPressed: blocked || repo.pendingCurrentOf(project.id) != null
+                    ? null
+                    : () => leaveNext(
+                        () => editProjectCurrent(
+                          context,
+                          c,
+                          project,
+                          add: [row.shown],
+                        ),
+                      ),
+                child: Text(own == null ? '自分の現在地にする' : '現在地に足す'),
+              ),
+            if (wrong)
+              HubLink(
+                '違う',
+                key: const Key('pane-not-so'),
+                semanticLabel: '違う（AIの読み違いとして外す）',
+                onPressed: blocked
+                    ? null
+                    : () => excludeItem(project, item, reason: 'misread'),
+              ),
+          ],
+        ),
+        if (writes) ...[
+          const SizedBox(height: 8),
+          Text(
+            own == null
+                ? '文を直してから載せられます。載せると、AIのまとめの代わりに、自分の文が「現在地」に出ます。'
+                : '自分で書いた現在地の後ろに足した文を、直してから載せられます。',
+            style: HubLook.of(context).noteStyle,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// 書き直しを促すときの、現在地を書いた後の記録の数。促さないならnull。
+int? staleCurrentRecords(HubRepository repo, HubProject project) {
+  final current = project.ownCurrent,
+      limits = repo.intakeFeatures.projectCurrentLimits;
+  if (current == null ||
+      limits == null ||
+      project.merged ||
+      repo.pendingCurrentOf(project.id) != null) {
+    return null;
+  }
+  final count = repo.recordsSinceCurrent(project.id, current);
+  return projectCurrentStale(
+        current.writtenOn,
+        hubToday(),
+        count,
+        days: limits.staleDays,
+      )
+      ? count
+      : null;
+}

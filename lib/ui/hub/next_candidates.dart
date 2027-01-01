@@ -205,8 +205,9 @@ extension HubNextCandidates on HubViewState {
     if (nextShifting && !chosen || !nextSending.add(row.id)) return;
     final rows = nextListOf(
           repo,
-          now: DateTime.now(),
+          now: hubNow(),
           picked: c.today.keys,
+          of: openProject,
         ).candidates,
         at = rows.indexWhere((r) => r.id == row.id),
         next = at < 0
@@ -254,11 +255,7 @@ extension HubNextCandidates on HubViewState {
     final source = row.source;
     if (source == null) return false;
     final text = source.text.replaceAll(RegExp(r'\s+'), ' ').trim();
-    Future<bool> inDialog() => addAction(
-      project: row.project,
-      from: source,
-      unassigned: row.unassigned,
-    );
+    Future<bool> inDialog() => addAction(project: row.project, from: source);
 
     if (edit || !validActionText(text)) return inDialog();
     if (c.unconfirmed.isNotEmpty) {
@@ -285,61 +282,44 @@ extension HubNextCandidates on HubViewState {
     return result.last.saved;
   });
 
-  /// もう済んでいた候補を、完了にする。
+  /// もう済んでいた候補を、1回で完了にする。項目キーのある行は、そのまま完了にする。「提案」の行は、本体が引き取ると同時に完了にする。
   Future<void> finishCandidate(NextRow row, {bool chosen = false}) => _settle(
     row,
     doneWord,
     chosen: chosen,
-    () async =>
-        settlesCandidate(row) &&
-        await finishListed(
-          row.scope,
-          row.shown,
-          item: row.item,
-          source: row.source,
-        ),
-  );
-
-  /// 候補を1件、1回で完了にして、結果を案内する。送れたかを返す。項目キーのある行（[item]）は、そのまま完了にする。「提案」の行
-  /// （[source]）は、本体が引き取ると同時に完了にする。
-  Future<bool> finishListed(
-    String scope,
-    String shown, {
-    NowItemRef? item,
-    ActionSource? source,
-  }) async {
-    // 完了と同じく1回で送るので、確かめてから送る設定も同じに効かせる。
-    if (c.confirmComplete &&
-        (!await confirmAction(
-              doneWord,
-              '$shown\n\nこの候補を完了にして、一覧から外します。元のメモは変わりません。',
-              doneWord,
-            ) ||
-            !mounted)) {
-      return false;
-    }
-    try {
+    () async {
+      if (!settlesCandidate(row)) return false;
+      // 完了と同じく1回で送るので、確かめてから送る設定も同じに効かせる。
+      if (c.confirmComplete &&
+          (!await confirmAction(
+                doneWord,
+                '${row.shown}\n\nこの候補を完了にして、一覧から外します。もとのメモは変わりません。',
+                doneWord,
+              ) ||
+              !mounted)) {
+        return false;
+      }
       final CaptureResult result;
-      if (item != null) {
+      if (row.item case final item?) {
         await c.whenIdle();
         if (!mounted) return false;
-        result = await c.requestItemResolution(scope, item.key, 'resolve');
+        result = await c.requestItemResolution(row.scope, item.key, 'resolve');
       } else {
         if (c.unconfirmed.isNotEmpty) {
           notice(context, _unconfirmedNotice);
           return false;
         }
         final texts = await checkSecretLinesBeforeSave(context, [
-          actionTextOf(source!.text),
+          actionTextOf(row.source!.text),
         ], secrets: repo.secretPolicy);
         if (!mounted || texts == null) return false;
         await c.whenIdle();
         if (!mounted) return false;
         final batch = await c.requestActions(
-          scope,
+          row.scope,
           // 伏せ字にして長くなっていれば、もう一度縮める。
           [actionTextOf(texts.single)],
-          from: source,
+          from: row.source,
           done: true,
         );
         result = batch.last;
@@ -349,16 +329,13 @@ extension HubNextCandidates on HubViewState {
           at,
           c,
           result,
-          '「${clip(shown, 40)}」を完了にしました。',
-          reported: shown,
+          '「${clip(row.shown, 40)}」を完了にしました。',
+          reported: row.shown,
         ),
       );
       return result.saved;
-    } catch (e) {
-      tellFailure(e);
-      return false;
-    }
-  }
+    },
+  );
 
   /// 候補を「やらない」にする。AIには読み直させない。
   Future<void> dropCandidate(NextRow row, {bool chosen = false}) =>

@@ -197,12 +197,19 @@ typedef DoneHint = ({
 
 /// 種類ごとにまとめて見るものの中身。使うときに、種類ごとに計算する。
 class ConfirmGroups {
-  ConfirmGroups(this.repo, {required this.now, this.picked = const {}});
+  ConfirmGroups(
+    this.repo, {
+    required this.now,
+    this.picked = const {},
+    this.of,
+  });
   final HubRepository repo;
   final DateTime now;
 
-  /// 「今日の3つ」に選んだ項目のキー（[nextListOf]と同じ）。
+  /// 「今日の3つ」に選んだ項目のキーと、行を並べる1つのプロジェクト（[nextListOf]と同じ）。
+  /// [of]が効くのは、「次の一手」と「まだ決めていないこと」の行だけ。
   final Set<String> picked;
+  final HubProject? of;
   late final String today = hubToday(now);
 
   late final List<DoneHint> done = [
@@ -249,7 +256,7 @@ class ConfirmGroups {
   late final List<ReviewCandidate> policies = repo.review.undecidedPolicies;
 
   /// 「次の一手」の並び（絞り込みなし）。
-  late final NextList next = nextListOf(repo, now: now, picked: picked);
+  late final NextList next = nextListOf(repo, now: now, picked: picked, of: of);
   List<NextRow> get candidates => next.candidates;
 
   /// 「まだ決めていないこと」の行の並び（絞り込みなし）。
@@ -258,17 +265,21 @@ class ConfirmGroups {
     section: 'open',
     now: now,
     picked: picked,
+    of: of,
   );
 
   /// まだ決めていないこと。待っているもの（返事待ち・任せたこと・頼まれたこと）は「次の一手」の画面に並ぶので除く。
-  /// 決まった・決めなくてよいと答えたものは、反映を待たずに外す。
-  late final List<NextRow> open = _unanswered([
+  /// 決まった・決めなくてよいと答えて、反映を待っているものも入っている。
+  late final List<NextRow> openRows = [
     ...openList.ready,
     ...openList.due,
     ...openList.softLate,
     for (final p in openList.projects) ...p.rows,
     for (final p in openList.stale) ...p.rows,
-  ]);
+  ];
+
+  /// まだ決めていないこと（[openRows]）から、答えたものを、反映を待たずに外したもの。
+  late final List<NextRow> open = _unanswered(openRows);
 
   /// 「まだ決めていないこと」のうち、いまは決めないもの（順番待ち・見直す日まで休ませたもの・次の回を待つもの）。
   /// 下に畳んで出し、件数には入れない。
@@ -296,19 +307,8 @@ class ConfirmGroups {
 
   late final List<SomedayEntry> someday = [
     for (final e in repo.staleSomedayEntries(today))
-      if (!_asked(e)) e,
+      if (!repo.somedayAsked(e)) e,
   ];
-
-  /// 「いつかやる」の行の見直しを、この端末から依頼済みか。
-  bool _asked(SomedayEntry e) => switch (e.kind) {
-    'item' =>
-      repo.somedayRequestIdFor(e.id) != null ||
-          repo.itemRequestIdFor(e.id) != null,
-    'project' =>
-      repo.somedayReviewRequestIdFor('project', e.id) != null ||
-          repo.projectStatusRequestIdFor(e.id) != null,
-    _ => repo.somedayReviewRequestIdFor('idea', e.id) != null,
-  };
 
   int count(ConfirmGroup group) => switch (group) {
     ConfirmGroup.done => done.length,

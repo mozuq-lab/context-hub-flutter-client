@@ -1,6 +1,6 @@
 part of '../controller.dart';
 
-/// 項目の「…」でよく使う操作（使った操作・固定・続けて選ぶ）。端末内だけに残し、Vaultには書かない。
+/// 項目の「ほか」でよく使う操作（使った操作と、先頭に置くと決めた操作）。端末内だけに残し、Vaultには書かない。
 extension HubControllerItemOps on HubController {
   /// 端末に残した記録を1回だけ読み、今日の並びにする。読めなければ次に開いたときに読み直す。
   Future<void> loadItemOps() async {
@@ -38,7 +38,4 @@ extension HubControllerItemOps on HubController {
 
   Future<void> pinItemOp(ItemOp op, bool value) =>
       _setItemOps((habits) => habits.pin(op, value));
-
-  Future<void> keepItemOpsOpen(bool value) =>
-      _setItemOps((habits) => habits.keepingOpen(value));
 }

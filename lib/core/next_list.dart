@@ -171,9 +171,6 @@ class NextList {
   /// 見出しの件数。
   int get count => counts.values.fold(0, (sum, n) => sum + n);
 
-  /// 「いつかやる」へ移した行の数。
-  int someday = 0;
-
   /// 絞り込みに合った行の数（上限で畳む前）。
   int matched = 0;
 
@@ -194,6 +191,21 @@ class NextList {
     ...resting,
     ...candidates,
     ...readings,
+  ];
+
+  /// プロジェクトの画面の「次の一手」に並べる行（一覧に添える件数も、これで数える）。取りかかっているもの・先に済ませることが
+  /// 片付いたもの・期日の近いもの・約束・ふつうのもの・目安の過ぎたもの・待っているものの順。次の回を待っている繰り返し、
+  /// 見直す日まで休ませている項目、候補は含めない。
+  Iterable<NextRow> get inHand => [
+    ...progress,
+    ...ready,
+    ...due,
+    ...promised,
+    for (final p in [...projects, ...stale]) ...p.rows,
+    ...softLate,
+    ...replies,
+    ...checks,
+    ...waiting,
   ];
 
   /// 名前で行を探す。見つからなければnull。
@@ -237,6 +249,15 @@ bool nextMarked(NowItemRef item, Set<String> picked) =>
     item.milestoneId != null ||
     item.notes != null ||
     picked.contains(item.key);
+
+/// 本人のものとして並べる項目か。AIが拾っただけの行（「やることの候補」）と、AIの読み取りでは、false。
+/// AIの行で「やることにする」を選べない古い本体では、どの項目も本人のものとして並べる。[picked]は[nextMarked]と同じ。
+bool ownItem(HubRepository repo, NowItemRef item, Set<String> picked) =>
+    !repo.intakeFeatures.actions ||
+    nextMarked(item, picked) ||
+    item.section == 'open' &&
+        !(repo.intakeFeatures.openActions && repo.unverifiedNext(item)) &&
+        !repo.openReading(item);
 
 /// 先に済ませることの、今の状態（先に済ませる順）。付けていなければ空。
 List<PrerequisiteState> prerequisiteStatesOf(
@@ -299,12 +320,14 @@ NextRow? nextRowById(HubRepository repo, String id) {
 
 /// 「次の一手」（[section]がopenなら、まだ決めていないこと）に並べる行を、まとまりに分ける。
 /// [picked]は[nextMarked]と同じ。[now]は止まっているプロジェクトの判定と、今日の日付に使う。
+/// [of]を渡すと、そのプロジェクトの行だけにする（休んでいる・終わったプロジェクトの行も並べる。プロジェクトの画面で使う）。
 NextList nextListOf(
   HubRepository repo, {
   String section = 'next',
   required DateTime now,
   NextFilter filter = const NextFilter(),
   Set<String> picked = const {},
+  HubProject? of,
 }) {
   final today = hubToday(now), list = NextList._(section, today, filter);
   final next = section == 'next',
@@ -426,7 +449,7 @@ NextList nextListOf(
         .add(row);
   }
 
-  for (final project in repo.actionableProjects) {
+  for (final project in of == null ? repo.actionableProjects : [of]) {
     final items = {for (final i in project.nowItems) i.key: i},
         rest = <NextRow>[];
     var own = 0, order = 0, listed = false;
@@ -475,10 +498,7 @@ NextList nextListOf(
     for (final entry in project.entriesWithSource(section)) {
       order++;
       final item = items[entry.itemKey];
-      if (item != null && item.someday) {
-        list.someday++;
-        continue;
-      }
+      if (item != null && item.someday) continue;
       if (split && item != null && !nextMarked(item, picked)) {
         if (next) {
           if (!settled(project.id, item.inputId, item.text, item.key)) {
@@ -558,7 +578,7 @@ NextList nextListOf(
     }
     if (!listed && list.candidates.length == before) list.empty.add(project);
   }
-  if (next) {
+  if (next && of == null) {
     var order = 0, own = 0;
     for (final action in repo.unassignedPendingActions) {
       own++;
@@ -577,10 +597,7 @@ NextList nextListOf(
     for (final item in repo.unassignedItems) {
       if (!item.action || item.resolved) continue;
       order++;
-      if (item.someday) {
-        list.someday++;
-        continue;
-      }
+      if (item.someday) continue;
       if ((!item.waiting || item.promised || item.delegated) &&
           !reported(item)) {
         own++;

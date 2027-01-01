@@ -649,7 +649,7 @@ TodayPick? settledPick(HubRepository repo, TodayPick pick) {
 /// [since]（今日の3つを選んだ日）から後に、選んだ定例の回を片付けたか（完了・見送り）。
 ///
 /// 定例は回を片付けても項目が欄に残り、期日だけが次の回へ進む。アプリは回の記録を読まないので、
-/// 日付から振り返る画面と同じ見分け方（本体が付けた次の回の期日の記録）で判定する。
+/// 日ごとの記録と同じ見分け方（本体が付けた次の回の期日の記録）で判定する。
 /// 反映が日付をまたいだ回も拾えるよう、選んだ日より後の日も見る。
 ///
 /// 見分けは日付の単位なので、選ぶ前に同じ日の回を片付けていた定例も拾ってしまう。選んだときの期日を覚えている選択では、
@@ -682,10 +682,10 @@ bool todayOpen(HubRepository repo, TodayPick pick, {String? since}) {
 
 /// 選んだもの[entry]が、反映まで済んで片付いているか。依頼を送って反映を待っているものは含めない。[since]は今日の3つを選んだ日。
 ///
-/// 「いつかやる」へ移した項目は、今はやらないと決めたものなので片付いたものとする。定例は、選んだ日から後に回を片付けていれば
-/// 片付いたものとする。
+/// 「いつかやる」へ移した項目は、今はやらないと決めたものなので片付いたものとする（元の欄へ戻すよう頼んだ後は、反映を待たずに、
+/// やるものとして扱う）。定例は、選んだ日から後に回を片付けていれば片付いたものとする。
 bool todaySettled(HubRepository repo, TodayEntry entry, {String? since}) =>
     entry.done ||
-    entry.someday ||
+    (entry.someday && !repo.comingBack(entry.item!.key)) ||
     (!repo.roundRequested(entry.pick.itemKey) &&
         todayRoundCleared(repo, entry.pick, since));

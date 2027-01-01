@@ -11,6 +11,7 @@ import 'package:context_hub_client/storage/capture_service.dart';
 
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
+import 'nav_helpers.dart';
 import 'milestones_revisits_test.dart' show withoutOperations;
 import 'review_test.dart' show review, reviewFiles;
 import 'unassigned_proposals_test.dart' show sample;
@@ -208,11 +209,11 @@ void main() {
     await sample(t, a, withFolds(fixtureFiles()));
     await t.tap(find.byKey(const Key('project-context-hub')).first);
     await t.pumpAndSettle();
+    await openNextRow(t, nextKey.substring(0, 12));
     final line = find.byKey(Key('folds-${nextKey.substring(0, 12)}'));
     expect(line, findsOneWidget);
     expect(find.text('似た行2件をまとめています'), findsOneWidget);
-    await t.tap(line);
-    await t.pumpAndSettle();
+    await tapShown(t, line);
     expect(find.text('まとめた似た行'), findsOneWidget);
     expect(find.text('サンプルで検索できるか試す'), findsOneWidget);
     expect(find.text('AIが同じことと判定・まだ決めていないこと'), findsOneWidget);
@@ -244,8 +245,8 @@ void main() {
     });
     await t.tap(find.byKey(const Key('project-context-hub')).first);
     await t.pumpAndSettle();
-    await t.tap(find.byKey(Key('folds-${nextKey.substring(0, 12)}')));
-    await t.pumpAndSettle();
+    await openNextRow(t, nextKey.substring(0, 12));
+    await tapShown(t, find.byKey(Key('folds-${nextKey.substring(0, 12)}')));
     expect(find.text('分ける依頼をしました（反映待ち）'), findsOneWidget);
     expect(find.byKey(Key('unfold-${aiKey.substring(0, 12)}')), findsNothing);
     expect(
@@ -264,8 +265,8 @@ void main() {
     );
     await t.tap(find.byKey(const Key('project-context-hub')).first);
     await t.pumpAndSettle();
-    await t.tap(find.byKey(Key('folds-${nextKey.substring(0, 12)}')));
-    await t.pumpAndSettle();
+    await openNextRow(t, nextKey.substring(0, 12));
+    await tapShown(t, find.byKey(Key('folds-${nextKey.substring(0, 12)}')));
     expect(find.text('サンプルで検索できるか試す'), findsOneWidget);
     expect(find.byKey(Key('unfold-${aiKey.substring(0, 12)}')), findsNothing);
   });

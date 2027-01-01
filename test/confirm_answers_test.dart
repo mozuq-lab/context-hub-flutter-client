@@ -220,7 +220,7 @@ void main() {
     await press(t, at('confirm-rewrite'));
     await settleRows(t);
     expect(t.widget<TextField>(at('memo-text')).controller!.text, long);
-    await t.tap(find.text('フォームを閉じる'));
+    await closeWrite(t);
     await settleCard(t);
     expect(access.requests.keys, [sent.requestId]);
     expect(at('confirm-rewrite'), findsOneWidget);
@@ -231,7 +231,6 @@ void main() {
     await t.pumpAndSettle();
     await press(t, at('save-memo'));
     await settleRows(t);
-    await t.tap(find.text('閉じる'));
     await settleCard(t);
     expect(access.requests.keys, isNot(contains(sent.requestId)));
     final memo = access.sent.single;
@@ -256,6 +255,7 @@ void main() {
     await settleCard(t);
     // 送ったものの一覧でも、同じ名前で出す。
     await openPage(t, 'intake');
+    await openSent(t, sent.requestId);
     expect(
       find.descendant(
         of: at('withdraw-${sent.requestId}'),
@@ -263,7 +263,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.textContaining('この依頼は「片付ける」で消せます。'), findsOneWidget);
+    expect(sentState(t), contains('要らなければ、「片付ける」で消せます。'));
     await openPage(t, 'review');
     await settleCard(t);
     await press(t, at('confirm-clear'));

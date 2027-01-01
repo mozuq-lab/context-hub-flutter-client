@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../../core/rebase.dart';
 import '../parts.dart';
 
 /// プロジェクトの領域を選ぶ（語彙から選ぶか、新しく書く）。外すこともできる。語彙の一覧はここから編集できる。
@@ -112,21 +113,25 @@ class _AreaDialogState extends State<AreaDialog> {
   }
 }
 
-/// 領域の一覧（語彙）と並びを編集する。並びは「プロジェクト」と週次レビューの領域の順になる。
+/// 領域の一覧（語彙）と並びを編集する。並びは「プロジェクト」と週次レビューの領域の順になる。結果は[LinesEdit]。
 class AreaVocabularyDialog extends StatefulWidget {
   const AreaVocabularyDialog({
     super.key,
     required this.current,
+    this.initial,
     this.pending = false,
   });
   final List<String> current;
+
+  /// 最初に並べておく、前に書いた一覧（`sendWritten`）。nullなら今の一覧。
+  final List<String>? initial;
   final bool pending;
   @override
   State<AreaVocabularyDialog> createState() => _AreaVocabularyDialogState();
 }
 
 class _AreaVocabularyDialogState extends State<AreaVocabularyDialog> {
-  late final List<String> items = [...widget.current];
+  late final List<String> items = [...widget.initial ?? widget.current];
   final input = TextEditingController();
   String? error;
 
@@ -163,7 +168,7 @@ class _AreaVocabularyDialogState extends State<AreaVocabularyDialog> {
       add();
       if (error != null) return;
     }
-    Navigator.pop(context, [...items]);
+    Navigator.pop<LinesEdit>(context, (seen: widget.current, next: [...items]));
   }
 
   @override
@@ -210,6 +215,13 @@ class _AreaVocabularyDialogState extends State<AreaVocabularyDialog> {
                   ),
                 ],
               ),
+            ...overLimit(
+              context,
+              '領域の一覧',
+              items.length,
+              areaVocabularyMax,
+              '個',
+            ),
             Row(
               children: [
                 Expanded(
@@ -249,8 +261,9 @@ class _AreaVocabularyDialogState extends State<AreaVocabularyDialog> {
       FilledButton(
         key: const Key('area-vocabulary-submit'),
         onPressed:
-            listEquals(items, widget.current) &&
-                normalizeArea(input.text).isEmpty
+            items.length > areaVocabularyMax ||
+                listEquals(items, widget.current) &&
+                    normalizeArea(input.text).isEmpty
             ? null
             : submit,
         child: const Text('依頼する'),

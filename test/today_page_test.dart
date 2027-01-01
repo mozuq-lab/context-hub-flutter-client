@@ -4,6 +4,7 @@ import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/intake_features.dart'
     show unassignedScope;
 import 'package:context_hub_client/core/models.dart';
+import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/core/today.dart' show TodayPick;
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/hub/confirm_card.dart';
@@ -11,15 +12,19 @@ import 'package:context_hub_client/ui/hub/screen_head.dart' show monthDay;
 import 'package:context_hub_client/ui/look/phrase_text.dart';
 import 'package:context_hub_client/ui/look/row.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'blocks_day_close_withdraw_test.dart' show withDayClose;
 import 'confirm_vault.dart';
+import 'correction_search_test.dart' show op1;
 import 'nav_helpers.dart';
 import 'next_access.dart';
 import 'next_list_test.dart' show waitMark;
 import 'next_vault.dart';
+import 'pending_memos_test.dart' show capture, req;
+import 'record_vault.dart';
 
 /// 「今日」の画面。3つを選ぶ・足す・片付ける・締める、期日が近いもの、確認を1つだけ出すことを確かめる。
 ///
@@ -289,6 +294,49 @@ void main() {
       await settleRows(t);
       expect(lost, findsNothing);
       expect(c.today.isEmpty, isTrue);
+    });
+
+    testWidgets('1つ外した直後に続けて押しても、位置のずれた別の行は外さない', (t) async {
+      final (c, access) = await startToday(t);
+      for (final i in [0, 1, 2]) {
+        await press(t, at('today-offer-${_tag(i)}'));
+        await settleRows(t);
+      }
+      // 選んだ3つが、どれも一覧から消える。
+      access.files = nextVault([
+        for (final text in ['印刷所を探す', '紙の色を比べる', '会場を見に行く'])
+          Seed(text, kind: SeedKind.summary),
+        ..._seeds.skip(3),
+      ]);
+      await c.reload();
+      await settleRows(t);
+      final tags = [for (final p in c.today.picks) p.itemKey.substring(0, 12)];
+      await t.tap(at('today-remove-${tags[0]}'));
+      await t.pump(const Duration(milliseconds: 50));
+      await t.tap(at('today-remove-${tags[2]}'));
+      await settleRows(t);
+      expect(picks(c), hasLength(2));
+      await t.tap(at('today-remove-${tags[2]}'));
+      await settleRows(t);
+      expect(picks(c), hasLength(1));
+    });
+
+    testWidgets('前の日の残りを1つ外した直後に続けて押しても、「残りをすべて外す」は受けない', (t) async {
+      final (c, _) = await startToday(
+        t,
+        before: (access) => access.states['settings.json'] = leftFromYesterday(
+          _seeds,
+          [0, 1, 2],
+        ),
+      );
+      await t.tap(at('today-drop-${_tag(0)}'));
+      await t.pump(const Duration(milliseconds: 50));
+      await t.tap(at('today-carry-clear'));
+      await settleRows(t);
+      expect(c.today.carry, hasLength(2));
+      await t.tap(at('today-carry-clear'));
+      await settleRows(t);
+      expect(c.today.carry, isEmpty);
     });
   });
 
@@ -880,6 +928,65 @@ void main() {
       await press(t, at('today-late-open'));
       expect(at('sync-panel'), findsOneWidget);
     });
+
+    // 電話では、プロジェクトの画面の「最近のメモ」に、同じ行を出す。
+    for (final (size, page) in const [
+      (Size(1280, 1600), null),
+      (Size(390, 4000), 'project:context-hub'),
+    ]) {
+      testWidgets('最近のメモは、長くても、日付と「反映待ち」が切れない（幅${size.width.toInt()}）', (
+        t,
+      ) async {
+        final long = '会場の人と電話で話した。${'机の数と並べ方は前の日までに決める。' * 6}',
+            at = '${_on(-1)}T03:00:00.000Z';
+        final (c, _) = await startToday(
+          t,
+          size: size,
+          change: (files) => {
+            ...withMemoList(files, [
+              Memo(901, long, at: at, project: 'context-hub'),
+              Memo(902, '短いメモ', at: at, project: 'context-hub'),
+            ]),
+            'Input/${req(op1)}.md': capture(
+              op1,
+              '$long（2通目）',
+              at: at,
+              extra: const {'project': 'context-hub'},
+            ),
+          },
+        );
+        if (page != null) await openDirect(t, page);
+
+        /// 行に出した文ごとの、文と、終わりが切れたか。
+        List<(String, bool)> shown(HubRecord memo) => [
+          for (final p in t.renderObjectList<RenderParagraph>(
+            find.descendant(
+              of: find.byKey(ValueKey('memo-line-${memo.id}')),
+              matching: find.byType(RichText),
+            ),
+          ))
+            (
+              p.text.toPlainText().replaceAll('\u2060', ''),
+              p.didExceedMaxLines,
+            ),
+        ];
+        HubRecord memo(String start) => c.repository!.recentMemos
+            .map((m) => m.shown)
+            .firstWhere((r) => r.body.startsWith(start));
+        final pending = c.repository!.pendingMemos.single;
+        for (final (record, written) in [
+          (pending, '昨日・反映待ち'),
+          (memo('会場の人と'), '昨日'),
+        ]) {
+          final [(words, cut), line] = shown(record);
+          expect(words, startsWith('会場の人と電話で話した。'));
+          expect(cut, isTrue, reason: '見本の文が短く、切れていない');
+          expect(line, (written, false));
+        }
+        // 入りきる文は、前と同じく、文の続きに日付を添える。
+        expect(shown(memo('短いメモ')), [('短いメモ\u3000昨日', false)]);
+      });
+    }
 
     testWidgets('まだ何も書いていなければ、書くところへ案内する', (t) async {
       await startToday(

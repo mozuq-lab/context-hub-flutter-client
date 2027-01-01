@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
 import '../../core/people.dart';
+import '../../core/rebase.dart';
 import '../labels.dart' show dayOffsetLabel;
 import '../parts.dart';
 
@@ -33,16 +34,42 @@ String? _sinceProblem(String value, String what) {
   return value.compareTo(hubToday()) > 0 ? '$whatに先の日付は付けられません。' : null;
 }
 
+/// 書き直した「頼まれたこと」と、書いたときに見ていた項目。
+typedef PromiseEdit = Edit<NowItemRef, PromiseMark>;
+
+/// 書き直した欄だけを、その後に別の端末などで変わった、今の項目[now]の印に重ねる（頼んだ人は、登録した人か名前のどちらか1つ）。
+PromiseMark rebasePromise(PromiseEdit edit, NowItemRef now) => rebaseFields(
+  edit.seen.promiseMark,
+  edit.next,
+  now.promiseMark,
+  (seen, next, now) {
+    final (person, who) = rebaseValue(
+      (seen.person, seen.who),
+      (next.person, next.who),
+      (now.person, now.who),
+    );
+    return (
+      since: rebaseValue(seen.since, next.since, now.since),
+      person: person,
+      who: who,
+    );
+  },
+);
+
 /// 「頼まれたこと」の相手と頼まれた日を入力する。相手は登録した人を選ぶか、登録していない人の名前を書く。
-/// 結果は`(since, person, who)`で、personとwhoのどちらか1つだけが入る。
+/// 結果は[PromiseEdit]で、personとwhoのどちらか1つだけが入る。
 class PromiseDialog extends StatefulWidget {
   const PromiseDialog({
     super.key,
     required this.item,
     required this.people,
+    this.initial,
     this.whoMaxChars = 40,
   });
   final NowItemRef item;
+
+  /// 最初に入れておく、前に書いた内容（`sendWritten`）。nullなら項目の今の内容。
+  final PromiseMark? initial;
 
   /// 選べる登録した人（登録の並び順）。
   final List<HubPerson> people;
@@ -54,13 +81,13 @@ class PromiseDialog extends StatefulWidget {
 }
 
 class _PromiseDialogState extends State<PromiseDialog> {
-  late String? person = widget.item.promised ? widget.item.promisePerson : null;
-  late final who = TextEditingController(
-        text: widget.item.promised ? widget.item.promiseWho ?? '' : '',
-      ),
-      since = TextEditingController(
-        text: widget.item.promised ? widget.item.promiseSince! : hubToday(),
-      );
+  late final PromiseMark _start =
+      widget.initial ??
+      widget.item.promiseMark ??
+      (since: hubToday(), person: null, who: null);
+  late String? person = _start.person;
+  late final who = TextEditingController(text: _start.who ?? ''),
+      since = TextEditingController(text: _start.since);
 
   @override
   void dispose() {
@@ -85,11 +112,7 @@ class _PromiseDialogState extends State<PromiseDialog> {
         sinceProblem = _sinceProblem(sinceValue, '頼まれた日'),
         hasFrom = person != null || whoValue != null,
         valid = hasFrom && whoProblem == null && sinceProblem == null,
-        changed =
-            !item.promised ||
-            item.promiseSince != sinceValue ||
-            item.promisePerson != person ||
-            item.promiseWho != whoValue;
+        next = (since: sinceValue, person: person, who: whoValue);
     return HubAlertDialog(
       key: const Key('promise-dialog'),
       title: Text(item.promised ? '頼まれたことを変える' : '頼まれたことにする'),
@@ -108,7 +131,7 @@ class _PromiseDialogState extends State<PromiseDialog> {
               const SizedBox(height: 16),
               Text('頼んだ人', style: Theme.of(context).textTheme.labelLarge),
               const SizedBox(height: 6),
-              if (widget.people.isNotEmpty)
+              if (widget.people.isNotEmpty) ...[
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
@@ -123,6 +146,8 @@ class _PromiseDialogState extends State<PromiseDialog> {
                       ),
                   ],
                 ),
+                const SizedBox(height: 12),
+              ],
               TextField(
                 key: const Key('promise-who'),
                 controller: who,
@@ -130,9 +155,7 @@ class _PromiseDialogState extends State<PromiseDialog> {
                 decoration: InputDecoration(
                   counterText:
                       '${who.text.trim().length}/${widget.whoMaxChars}',
-                  labelText: widget.people.isEmpty
-                      ? '名前'
-                      : '登録していない人の名前（登録した人を選ばないとき）',
+                  labelText: widget.people.isEmpty ? '名前' : '登録していない人の名前',
                   hintText: '例: 山田さん',
                   errorText: whoProblem,
                 ),
@@ -167,11 +190,10 @@ class _PromiseDialogState extends State<PromiseDialog> {
         ),
         FilledButton(
           key: const Key('promise-submit'),
-          onPressed: valid && changed
-              ? () => Navigator.pop(context, (
-                  since: sinceValue,
-                  person: person,
-                  who: whoValue,
+          onPressed: valid && next != item.promiseMark
+              ? () => Navigator.pop<PromiseEdit>(context, (
+                  seen: item,
+                  next: next,
                 ))
               : null,
           child: const Text('依頼する'),
@@ -181,15 +203,35 @@ class _PromiseDialogState extends State<PromiseDialog> {
   }
 }
 
-/// 「AIに任せる」の相手のAI・頼むときのひとこと・任せた日を入力する。相手とひとことは任意。
+/// 書き直した「AIに任せる」（任せた日・相手のAI・頼むときのひとこと）と、書いたときに見ていた項目。
+typedef DelegationEdit = Edit<NowItemRef, DelegationMark>;
+
+/// 書き直した欄だけを、その後に別の端末などで変わった、今の項目[now]の印に重ねる。
+DelegationMark rebaseDelegation(DelegationEdit edit, NowItemRef now) =>
+    rebaseFields(
+      edit.seen.delegationMark,
+      edit.next,
+      now.delegationMark,
+      (seen, next, now) => (
+        since: rebaseValue(seen.since, next.since, now.since),
+        to: rebaseValue(seen.to, next.to, now.to),
+        note: rebaseValue(seen.note, next.note, now.note),
+      ),
+    );
+
+/// 「AIに任せる」の相手のAI・頼むときのひとこと・任せた日を入力する。相手とひとことは任意。結果は[DelegationEdit]。
 class DelegationDialog extends StatefulWidget {
   const DelegationDialog({
     super.key,
     required this.item,
+    this.initial,
     this.toMaxChars = delegationToChars,
     this.noteMaxChars = delegationNoteChars,
   });
   final NowItemRef item;
+
+  /// 最初に入れておく、前に書いた内容（`sendWritten`）。nullなら項目の今の内容。
+  final DelegationMark? initial;
 
   /// 相手とひとことの文字数の上限（本体の`item_delegations`）。
   final int toMaxChars, noteMaxChars;
@@ -198,15 +240,13 @@ class DelegationDialog extends StatefulWidget {
 }
 
 class _DelegationDialogState extends State<DelegationDialog> {
-  late final to = TextEditingController(
-        text: widget.item.delegated ? widget.item.delegationTo ?? '' : '',
-      ),
-      note = TextEditingController(
-        text: widget.item.delegated ? widget.item.delegationNote ?? '' : '',
-      ),
-      since = TextEditingController(
-        text: widget.item.delegated ? widget.item.delegationSince! : hubToday(),
-      );
+  late final DelegationMark _start =
+      widget.initial ??
+      widget.item.delegationMark ??
+      (since: hubToday(), to: null, note: null);
+  late final to = TextEditingController(text: _start.to ?? ''),
+      note = TextEditingController(text: _start.note ?? ''),
+      since = TextEditingController(text: _start.since);
 
   @override
   void dispose() {
@@ -234,11 +274,7 @@ class _DelegationDialogState extends State<DelegationDialog> {
         noteProblem = problemOf(note, widget.noteMaxChars),
         valid =
             toProblem == null && noteProblem == null && sinceProblem == null,
-        changed =
-            !item.delegated ||
-            item.delegationSince != sinceValue ||
-            item.delegationTo != valueOf(to) ||
-            item.delegationNote != valueOf(note);
+        next = (since: sinceValue, to: valueOf(to), note: valueOf(note));
     return HubAlertDialog(
       key: const Key('delegation-dialog'),
       title: Text(item.delegated ? 'AIへの任せ方を変える' : 'AIに任せる'),
@@ -261,7 +297,7 @@ class _DelegationDialogState extends State<DelegationDialog> {
                 decoration: InputDecoration(
                   counterText: '${to.text.trim().length}/${widget.toMaxChars}',
                   labelText: '任せる相手（任意）',
-                  hintText: '例: codex・Claude Code',
+                  hintText: '例: Claude Code',
                   errorText: toProblem,
                 ),
                 onChanged: (_) => setState(() {}),
@@ -276,7 +312,6 @@ class _DelegationDialogState extends State<DelegationDialog> {
                   labelText: '頼むときのひとこと（任意）',
                   hintText: '例: 候補を3つ挙げて比べる',
                   helperText: '任されたAIだけが読みます。AIに渡す文章にも、メモを読み取るAIに渡す資料にも載りません。パスワードなどは書かないでください。',
-                  helperMaxLines: 3,
                   errorText: noteProblem,
                 ),
                 onChanged: (_) => setState(() {}),
@@ -313,11 +348,10 @@ class _DelegationDialogState extends State<DelegationDialog> {
         ),
         FilledButton(
           key: const Key('delegation-submit'),
-          onPressed: valid && changed
-              ? () => Navigator.pop(context, (
-                  since: sinceValue,
-                  to: valueOf(to),
-                  note: valueOf(note),
+          onPressed: valid && next != item.delegationMark
+              ? () => Navigator.pop<DelegationEdit>(context, (
+                  seen: item,
+                  next: next,
                 ))
               : null,
           child: const Text('依頼する'),

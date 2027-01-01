@@ -1,22 +1,41 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
-import '../../core/intake_features.dart' show unassignedScope;
+import '../../core/confirm_list.dart' show ConfirmGroup;
 import '../../core/models.dart';
+import '../../core/next_list.dart';
 import '../../core/parser.dart' show clip;
+import '../../core/record_list.dart' show RecordQuery, RecordTab;
 import '../../core/repository.dart';
 import '../../storage/capture_service.dart';
-import '../labels.dart';
-import '../notice.dart';
+import '../look/buttons.dart';
+import '../look/facts.dart';
+import '../look/icons.dart';
+import '../look/look.dart';
+import '../look/marks.dart';
+import '../look/phrase_text.dart';
+import '../look/row.dart';
+import '../memo_line.dart' show NextSource;
 import '../undo.dart';
-import '../parts.dart';
+import 'columns.dart';
 import 'confirm_card.dart';
+import 'confirm_groups.dart';
+import 'confirm_page.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
+import 'item_more.dart';
+import 'next_page.dart';
+import 'next_pane.dart';
+import 'next_row.dart';
+import 'project_pane.dart';
+import 'records_page.dart';
 import 'resume_section.dart';
+import 'screen_head.dart';
+import 'session.dart';
 
 /// 「いつかやる」の画面と、移す・見直す操作（いまやる・まだ休む・このまま置く・もうやらない）。
 extension HubSomeday on HubViewState {
@@ -26,23 +45,23 @@ extension HubSomeday on HubViewState {
       ? (start: 'また始める', drop: '終わりにする')
       : (start: 'いまやる', drop: 'もうやらない');
 
-  /// 項目を「いつかやる」へ移す、または元の欄（次の一手・未解決）へ戻すよう依頼する。移すかは本人が決め、AIは移さない。
-  /// [projectId]は項目の置き場（プロジェクト未定もある）。
-  Future<void> somedayItem(String projectId, NowItemRef item) async {
-    final back = item.someday;
-    if (!await confirmAction(
-          back ? '「いつかやる」から戻す' : '「いつかやる」へ移す',
-          back
-              ? '${item.shown}\n\n項目を元の欄（${item.section == 'next' ? '次の一手' : 'まだ決めていないこと'}）へ戻すよう依頼します。'
-              : '${item.shown}\n\n今は取り組まない項目として「いつかやる」へ移します。「次の一手」の件数からは外れ、「いつかやる」の画面でまとめて見直せます。いつでも戻せます。${item.action ? '' : '\n\nAIが書いた行は、次のAIの作業の記録で言い回しが変わると「いつかやる」から外れます（Vaultの「HOME.md」に示します）。長く置くなら、先に「やることにする」で引き取ってください。'}',
-          back ? '戻す' : '移す',
-        ) ||
-        !mounted) {
+  /// 項目を「いつかやる」へ移すよう依頼する。移すかは本人が決め、AIは移さない。[scope]は項目の置き場（プロジェクト未定もある）。
+  ///
+  /// AIが書いた行は、置いておくうちに外れることがあるので、いつも先に確かめる。自分の行は、完了の前に確かめる設定のときだけ。
+  Future<void> somedayItem(String scope, NowItemRef item) async {
+    if ((!item.action || c.confirmComplete) &&
+        (!await confirmAction(
+              '「いつかやる」へ移す',
+              '${item.shown}\n\nいまは取り組まないこととして、「次の一手」の下の「いつかやる」へ移します。いつでも戻せます。'
+                  '${item.action ? '' : '\n\nAIが書いた行は、次のAIの作業の記録で言い回しが変わると「いつかやる」から外れます（Vaultの「HOME.md」に示します）。長く置くなら、先に「やることにする」で引き取ってください。'}',
+              '移す',
+            ) ||
+            !mounted)) {
       return;
     }
     await somedayRequest(
-      () => c.requestItemSomeday(projectId, item.key, back ? 'back' : 'move'),
-      back ? '戻す依頼を保存しました。' : '「いつかやる」へ移す依頼を保存しました。',
+      () => c.requestItemSomeday(scope, item.key, 'move'),
+      '「${clip(item.shown, 40)}」を「いつかやる」へ移します。',
     );
   }
 
@@ -71,208 +90,474 @@ extension HubSomeday on HubViewState {
     }
   }
 
-  /// 「いつかやる」の画面。本人が移した項目・休止中のプロジェクト・置いたアイデアを、見直していない順に並べる。
-  /// 行ごとに「いまやる・このまま置く・もうやらない」（プロジェクトは「また始める・まだ休む・終わりにする」）を選ぶ。
-  /// どれを移すか・始めるかは本人が決め、AIは決めない。
-  List<Widget> somedayView() {
-    final today = hubToday(),
-        entries = repo.somedayEntries,
-        days = repo.intakeFeatures.somedayReviewDays,
-        stale = repo.staleSomedayEntries(today).length;
-    if (!repo.intakeFeatures.someday && entries.isEmpty) {
-      return [
-        title('いつかやる', '今は取り組まないことを、置いておくところです。'),
-        const Text('Mac miniの本体が「いつかやる」に対応していません。本体を更新すると使えます。'),
-      ];
-    }
-    return [
-      title(
-        'いつかやる',
-        '今は取り組まない次の一手・まだ決めていないこと、休んでいるプロジェクト、置いておくアイデアです。最後に見直した日の古い順です。'
-            '\n$days日以上見直していないもの: $stale件 · 読み込み: ${timeLabel(repo.snapshot.loadedAt)}',
-      ),
-      if (repo.somedayGeneratedAt == null)
-        const Padding(
-          padding: EdgeInsets.only(bottom: 16),
-          child: Text(
-            '本体がまだ一覧を作っていません。Mac miniで処理されると表示されます。',
-            key: Key('someday-missing'),
-          ),
-        )
-      else if (entries.isEmpty)
-        const Padding(
-          padding: EdgeInsets.only(bottom: 16),
-          child: Text(
-            '「いつかやる」は空です。「次の一手」で項目を押して「ほか」の「「いつかやる」へ移す」を選ぶか、アイデアの画面から置けます。',
-            key: Key('someday-empty'),
-          ),
-        ),
-      if (entries.isNotEmpty)
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 2, 14, 2),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: dividedRows([
-                for (final e in entries) somedayRow(e, today, days),
-              ]),
-            ),
-          ),
-        ),
-      const SizedBox(height: 12),
-      Text(
-        'いまやる: 項目は、元の欄へ戻します。アイデアは、始めた記録を残し、続けて次の一手を足せます。\n'
-        'また始める: 休んでいるプロジェクトを、進行中にします。\n'
-        'このまま置く: 見直した日だけを今日にします（一覧の後ろへ回ります）。\n'
-        '${repo.intakeFeatures.projectResume ? 'まだ休む: 見直した日を今日にし、次にまた始めるかを考える日を決められます。\n' : ''}'
-        'もうやらない・終わりにする: 一覧から外します。元のメモは残り、また始めたり、元に戻したりできます。'
-        '${repo.intakeFeatures.ideaClose ? '\n「いまやる」「もうやらない」にしたアイデアは、アイデアの画面の「しまったアイデア」に移ります（そこから一覧へ戻せます）。' : ''}',
-        style: const TextStyle(fontSize: 12),
-      ),
-    ];
-  }
+  // ---- 画面 ----
 
-  /// 「いつかやる」の1行。種類ごとの依頼が反映待ちなら、操作の代わりにそう示す。
-  Widget somedayRow(SomedayEntry e, String today, int reviewDays) {
-    final tag = digest(e.ref).substring(0, 12),
-        stale = e.stale(today, reviewDays),
-        project = e.kind == 'project' ? repo.projects[e.id] : null,
-        item = e.kind == 'item' ? currentItem(e.scope!, e.id) : null,
-        pending = switch (e.kind) {
-          'item' =>
-            repo.somedayRequestIdFor(e.id) != null ||
-                repo.itemRequestIdFor(e.id) != null ||
-                repo.waitRequestIdFor(e.id) != null,
-          'project' =>
-            repo.somedayReviewRequestIdFor('project', e.id) != null ||
-                repo.projectStatusRequestIdFor(e.id) != null,
-          _ => repo.somedayReviewRequestIdFor('idea', e.id) != null,
-        },
-            // 操作に使う今の状態が読めない行（項目一覧やプロジェクトの定義が古い・欠けている）には操作を出さない。
-            actionable =
-            repo.intakeFeatures.someday &&
-            switch (e.kind) {
-              'item' => item != null && item.someday,
-              'project' =>
-                project != null &&
-                    !project.merged &&
-                    project.lifecycle == 'paused' &&
-                    project.definitionHash != null,
-              _ => repo.ideaRecord(e.id) != null,
-            },
-        kind = switch (e.kind) {
-          'item' => [?e.place, if (e.section == 'open') 'まだ決めていないこと'].join('・'),
-          'project' => '休んでいるプロジェクト',
-          _ => 'アイデア',
-        },
-        sinceLabel = switch (e.kind) {
-          'item' => '移した日',
-          'project' => '休みにした日',
-          _ => '置いた日',
-        },
-        age = e.days(today);
-    return KeyedSubtree(
-      key: Key('someday-$tag'),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          InkWell(
-            onTap: () => openSomeday(e),
-            child: Text(e.shown, style: const TextStyle(fontSize: 15)),
+  /// 「いつかやる」の画面。本人が移した項目・休んでいるプロジェクト・置いたアイデアを、種類ごとに、見直していない順に並べる。
+  /// 始める・このまま置く・やめる操作は、行を押した先（[somedayActions]）に置く。どれを移すか・始めるかは本人が決め、AIは決めない。
+  Widget somedayScreen(List<Widget> notices) {
+    final today = hubToday(),
+        days = repo.intakeFeatures.somedayReviewDays,
+        all = repo.somedayEntries,
+        stale = repo
+            .staleSomedayEntries(today)
+            .where((e) => !repo.somedayAsked(e))
+            .length;
+    final groups = [
+      for (final (kind, name, title) in const [
+        ('item', 'someday-items', 'やること・決めること'),
+        ('project', 'someday-projects', '休んでいるプロジェクト'),
+        ('idea', 'someday-ideas', 'アイデア'),
+      ])
+        (
+          name: name,
+          title: title,
+          list: [
+            for (final e in all)
+              if (e.kind == kind) e,
+          ],
+        ),
+    ];
+    return columns(
+      at: 'someday',
+      rows: [
+        for (final g in groups)
+          for (final e in g.list) somedayId(e),
+      ],
+      notices: notices,
+      middle: (frame) {
+        final look = HubLook.of(context),
+            view = listView(
+              nextListOf(repo, now: hubNow(), picked: c.today.keys),
+              frame,
+            );
+        final (text, key) = !repo.intakeFeatures.someday && all.isEmpty
+            ? (
+                'Mac miniの本体が「いつかやる」に対応していません。本体を更新すると使えます。',
+                'someday-unsupported',
+              )
+            : repo.somedayGeneratedAt == null
+            ? ('まだ一覧がありません。Mac miniの次の反映の後に並びます。', 'someday-missing')
+            : all.isEmpty
+            ? (
+                'いまは空です。やることを押して「ほか」の「「いつかやる」へ移す」を選ぶと、ここに並びます。'
+                    'メモの「ほか」から置いたアイデアと、休みにしたプロジェクトも並びます。',
+                'someday-empty',
+              )
+            : ('いまは取り組まないことを、置いておくところです。長く見直していないものから並べます。', 'someday-about');
+        return [
+          pageHead(
+            'いつかやる',
+            wide: frame.wide,
+            place: '次の一手',
+            titleKey: const Key('someday-title'),
+            note: all.isEmpty ? null : '${all.length}件',
+            noteKey: const Key('someday-count'),
           ),
-          const SizedBox(height: 2),
-          Text(
-            [
-              if (kind.isNotEmpty) kind,
-              if (e.since != null) '$sinceLabel ${e.since}',
-              age == null
-                  ? '見直した記録なし'
-                  : e.reviewed == e.since
-                  ? '置いてから$age日'
-                  : '見直してから$age日',
-              if (e.resumeOn != null) 'また始めるかを考える日 ${e.resumeOn}',
-            ].join(' · '),
-            style: TextStyle(
-              fontSize: 12,
-              color: stale || e.resumeDue(today)
-                  ? Theme.of(context).colorScheme.error
-                  : null,
+          nextInset(
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: PhraseText(text, key: Key(key), style: look.noteStyle),
             ),
           ),
-          // 休止したときに残した再開の手がかりを、見直す判断の材料として添える。
-          if (e.kind == 'project')
-            if (repo.statusNoteFor(e.id) case final closing?)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  '${statusNoteLabels[closing.status]}: ${closing.note.replaceAll('\n', ' / ')}',
-                  key: Key('someday-status-note-$tag'),
-                  style: const TextStyle(fontSize: 13),
+          if (stale > 0)
+            screenPart('someday-stale', [
+              HubLine(
+                '$days日以上見直していないもの',
+                key: const Key('someday-stale'),
+                note: '$stale件',
+                semanticLabel: '$days日以上見直していないもの、$stale件。「確認」でまとめて見直す',
+                onPressed: () => openConfirm(ConfirmGroup.someday),
+              ),
+            ], gap: 14),
+          for (final g in groups)
+            if (g.list.isNotEmpty)
+              screenPart(g.name, [
+                nextInset(
+                  HubSection(g.title, key: Key(g.name), count: g.list.length),
+                ),
+                const SizedBox(height: 4),
+                ...cutList(
+                  '${g.name}-list',
+                  g.title,
+                  g.list,
+                  (e, _) => _somedayRow(e, view, frame),
+                  // 中身を出している行が畳んだ中にあるときは、その行まで出す。
+                  limit: math.max(
+                    20,
+                    g.list.indexWhere((e) => somedayId(e) == nextPicked) + 1,
+                  ),
+                  indent: true,
+                ),
+              ]),
+          if (repo.closedIdeas.isNotEmpty)
+            screenPart('someday-closed', [
+              HubLine(
+                RecordTab.shelved.label,
+                key: const Key('someday-closed'),
+                note: '${repo.closedIdeas.length}件',
+                onPressed: () => widget.shell.open(
+                  'recent',
+                  const HubPlace(
+                    find: RecordQuery(tab: RecordTab.shelved),
+                    direct: true,
+                  ),
                 ),
               ),
-          if (pending)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Text('依頼済み（反映待ち）', style: noteStyle(context)),
-            )
-          else if (actionable)
-            Wrap(
-              spacing: 4,
-              children: [
-                TextButton.icon(
-                  key: Key('someday-start-$tag'),
-                  onPressed: busy ? null : () => startSomeday(e, item, project),
-                  icon: const Icon(Icons.play_arrow_outlined, size: 15),
-                  label: Text(somedayNames(e).start),
-                ),
-                // 休止中のプロジェクトは、対応する本体では次に再開を考える日も選べる。
-                if (project != null && repo.intakeFeatures.projectResume)
-                  TextButton.icon(
-                    key: Key('someday-rest-$tag'),
-                    onPressed: busy ? null : () => restProject(e),
-                    icon: const Icon(Icons.schedule, size: 15),
-                    label: const Text('まだ休む'),
-                  )
-                else
-                  TextButton.icon(
-                    key: Key('someday-keep-$tag'),
-                    onPressed: busy || e.reviewed == today
-                        ? null
-                        : () => keepSomeday(e),
-                    icon: const Icon(Icons.schedule, size: 15),
-                    label: Text(e.reviewed == today ? '今日見直し済み' : 'このまま置く'),
-                  ),
-                TextButton.icon(
-                  key: Key('someday-drop-$tag'),
-                  onPressed: busy ? null : () => dropSomeday(e, project),
-                  icon: const Icon(Icons.close, size: 15),
-                  label: Text(somedayNames(e).drop),
-                ),
-              ],
-            ),
-        ],
+            ], gap: 14),
+        ];
+      },
+      side: ({required roomy}) => sidePane(
+        nextPickedRow(),
+        today: today,
+        roomy: roomy,
+        idleLabel: '「いつかやる」の説明',
+        idle: _somedayHelp,
       ),
     );
   }
 
-  /// 「いつかやる」の行の元を開く。項目は置き場、プロジェクトはその画面、アイデアは記録。
-  void openSomeday(SomedayEntry e) {
-    switch (e.kind) {
-      // プロジェクト未定の行動は、移している間はほかの一覧に出ない。この画面で決める。
-      case 'item' when e.scope == unassignedScope:
-        notice(context, 'プロジェクト未定の項目です。「いまやる」で、次の一手へ戻せます。');
-      case 'item':
-        widget.onNavigate('project:${e.scope}');
-      case 'project':
-        widget.onNavigate('project:${e.id}');
-      default:
-        if (repo.ideaRecord(e.id) case final record?) open(record.id);
-    }
+  /// 何も選んでいないときの右の欄。行を押すと何ができるか。
+  Widget _somedayHelp() {
+    final look = HubLook.of(context);
+    HubFact line(String label, String value) => (
+      key: null,
+      label: label,
+      value: value,
+      note: null,
+      late: false,
+      onTap: null,
+    );
+    return nextStack([
+      paneSay('行を押すと、もとのメモと、次の操作がここに出ます。', key: const Key('someday-help')),
+      nextInset(
+        HubFacts([
+          line('いまやる', '次の一手に戻します。アイデアは、続けて最初の次の一手を足せます。'),
+          line('このまま置く', '見直した日だけを、今日にします。'),
+          line('もうやらない', '一覧から外します。もとのメモは残り、元に戻せます。'),
+        ]),
+      ),
+      nextInset(
+        PhraseText(
+          '休んでいるプロジェクトは、「また始める」「まだ休む」「終わりにする」から選びます。',
+          style: look.noteStyle,
+        ),
+      ),
+    ]);
   }
+
+  /// 「いつかやる」の[e]の中身を、右の欄に出すときの名前。項目は「次の一手」の行と同じ名前にして、同じ中身を出す。
+  String somedayId(SomedayEntry e) =>
+      e.kind == 'item' ? nextItemId(e.scope!, e.id) : 'someday:${e.ref}';
+
+  /// 「いつかやる」の1行。左に種類の印、右に、置いて（見直して）からの長さを出す。長く見直していないものは朱で示す。
+  Widget _somedayRow(SomedayEntry e, NextView view, ColumnFrame frame) {
+    final id = somedayId(e),
+        key = Key('someday-${digest(e.ref).substring(0, 12)}');
+    if (e.kind == 'item') {
+      if (nextRowById(repo, id) case final row?) {
+        return KeyedSubtree(key: key, child: nextRow(row, view));
+      }
+    }
+    final look = HubLook.of(context),
+        today = view.today,
+        when = somedayWhen(e, today),
+        source = _ideaSource(e),
+        // 休みにしたときに自分で残した、また始めるときの手がかりか、アイデアのもとのメモ（要約がメモの文のままなら、くり返さない）。
+        memo = e.kind == 'project'
+            ? repo.statusNoteFor(e.id)?.note.replaceAll('\n', ' / ')
+            : source?.text == e.shown
+            ? null
+            : source?.text,
+        found = canOpenSomeday(e),
+        note = found ? null : 'いまの一覧に見つかりません。Mac miniの次の反映を待ってください。',
+        asked = repo.somedayAsked(e);
+    return HubRow(
+      key: key,
+      mark: SizedBox.fromSize(
+        size: look.ringBox,
+        child: Center(child: _somedayMark(e)),
+      ),
+      text: e.shown,
+      lines: 4,
+      note: note,
+      memo: memo,
+      memoOwn: e.kind == 'project' || (source?.own ?? true),
+      when: when.text,
+      wideWhen: true,
+      late: when.late,
+      sent: asked,
+      shape: frame.shape,
+      selected: frame.wide && nextPicked == id,
+      focusNode: nextLine(id),
+      semanticLabel: [
+        e.shown,
+        when.text,
+        ?note,
+        if (memo != null) '${e.kind == 'project' ? '手がかり' : 'もとのメモ'}: $memo',
+        if (asked) '反映待ち',
+      ].join('、'),
+      onTap: found ? () => openPane(id, wide: frame.wide) : null,
+    );
+  }
+
+  /// 種類の印。プロジェクトはその印、AIがまとめたアイデアは藍の点、項目は休んでいる丸。
+  Widget _somedayMark(SomedayEntry e) => switch (e.kind) {
+    'project' => HubIcon(
+      HubIcons.project,
+      size: 18,
+      color: HubLook.of(context).mute,
+    ),
+    'idea' => const AiMark(),
+    _ => const RingMark(RingState.resting),
+  };
+
+  /// アイデア[e]の、もとのメモ。
+  NextSource? _ideaSource(SomedayEntry e) {
+    final idea = e.kind == 'idea' ? repo.ideaRecord(e.id) : null;
+    return idea == null
+        ? null
+        : nextSource(book.entryOf(idea.id)?.memo?.root.sourceId);
+  }
+
+  /// [e]を置いて（最後に見直して）からの長さの、短い言い方。また始めるかを考える日を決めていれば、その日。
+  ({String text, bool late}) somedayWhen(SomedayEntry e, String today) {
+    if (e.resumeOn case final on?) {
+      return e.resumeDue(today)
+          ? (text: '見直す日が来ました', late: true)
+          : (text: '${nextDate(on, today)}に見直す', late: false);
+    }
+    final age = e.days(today);
+    final (done, since) = e.reviewed != e.since
+        ? ('見直した', '見直してから')
+        : e.kind == 'project'
+        ? ('休みにした', '休んでから')
+        : ('置いた', '置いてから');
+    return (
+      text: age == null
+          ? '見直していません'
+          : age == 0
+          ? '今日$done'
+          : '$since$age日',
+      late: e.stale(today, repo.intakeFeatures.somedayReviewDays),
+    );
+  }
+
+  /// 項目[item]の、「いつかやる」の一覧の1件。
+  SomedayEntry somedayEntryOf(String scope, NowItemRef item) => SomedayEntry(
+    kind: 'item',
+    id: item.key,
+    title: item.text,
+    since: item.somedaySince,
+    reviewed: item.somedayReviewed ?? item.somedaySince,
+    scope: scope,
+    section: item.section,
+    label: item.label,
+    place: scopeTitle(scope),
+  );
+
+  // ---- 選んだものの中身 ----
+
+  /// 休んでいるプロジェクトか、置いたアイデア（[id]は[somedayId]）の、中身と見直す操作。見つからなければnull。
+  /// 項目は、「次の一手」の行と同じ中身（[HubNextPane.rowDetail]）の中に、[somedayActions]を出す。
+  PaneDetail? somedayDetail(String id, {FocusNode? close}) {
+    final entry = repo.somedayEntries
+        .where((e) => e.kind != 'item' && somedayId(e) == id)
+        .firstOrNull;
+    if (entry == null || !canOpenSomeday(entry)) return null;
+    final today = hubToday(),
+        project = entry.kind == 'project' ? repo.projects[entry.id] : null,
+        idea = project == null ? repo.ideaRecord(entry.id) : null,
+        source = _ideaSource(entry),
+        asked =
+            repo.somedayReviewRequestIdFor(entry.kind, entry.id) ??
+            (project == null
+                ? null
+                : repo.projectStatusRequestIdFor(project.id));
+    HubFact fact(String label, String day, {bool late = false}) => (
+      key: null,
+      label: label,
+      value: nextDate(day, today),
+      note: day.compareTo(today) > 0
+          ? null
+          : switch (waitingDays(day, today)) {
+              0 => '今日',
+              final n => '$n日前',
+            },
+      late: late,
+      onTap: null,
+    );
+    final facts = [
+      if (entry.since case final day?)
+        fact(project == null ? '置いた日' : '休みにした日', day),
+      if (entry.reviewed case final day? when day != entry.since)
+        fact('最後に見直した日', day),
+      if (entry.resumeOn case final day?)
+        fact('また始めるかを考える日', day, late: entry.resumeDue(today)),
+    ];
+    return (
+      id: id,
+      label: project == null ? '選んだアイデアの中身と操作' : '休んでいるプロジェクトの様子と操作',
+      parts: [
+        paneHead(
+          mark: _somedayMark(entry),
+          text: entry.shown,
+          note: project == null ? 'アイデア（AIの要約）' : '休んでいるプロジェクト',
+          close: close,
+          sources: [
+            if (source != null)
+              sourceView(source, key: const Key('source-record')),
+          ],
+        ),
+        if (project != null)
+          if (closingNote(project, today) case final said?) nextInset(said),
+        nextInset(
+          asked != null
+              ? waitingLine(
+                  repo.requestReceived(asked)
+                      ? '見直しは、Mac miniが受け取りました。次の反映で変わります。'
+                      : '見直しは、まだ反映されていません。',
+                  key: const Key('someday-asked'),
+                  requestId: asked,
+                )
+              : somedayActions(entry),
+        ),
+        if (facts.isNotEmpty) nextInset(HubFacts(facts)),
+        nextInset(
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: HubLink(
+              project == null ? 'アイデアを開く' : 'プロジェクトを開く',
+              key: const Key('someday-go'),
+              onPressed: () => leaveNext(
+                () => project == null
+                    ? open(idea!.id)
+                    : widget.onNavigate('project:${project.id}'),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// [e]について決める操作。始める・このまま置く（プロジェクトは、次に見直す日を選べる）・やめる。
+  Widget somedayActions(SomedayEntry e) {
+    final look = HubLook.of(context),
+        today = hubToday(),
+        names = somedayNames(e),
+        about = clip(e.shown, 60),
+        project = e.kind == 'project' ? repo.projects[e.id] : null,
+        item = e.kind == 'item' ? currentItem(e.scope!, e.id) : null,
+        rests = project != null && repo.intakeFeatures.projectResume,
+        seen = !rests && e.reviewed == today,
+        free = somedayOpen(e) && c.captureWarning == null;
+    // 送ると、ここの操作は消える（下から出る面は、続けて次の行を選べるように閉じる）。送っている間の2回目と、一覧がずれた直後に
+    // 押した分は受けない（[decideGroup]）。
+    VoidCallback? answer(String said, Future<Object?> Function() send) => !free
+        ? null
+        : () {
+            closeNextSheet == null ? letGoOfPane() : closeNextPane();
+            unawaited(decideGroup('someday:${e.ref}', said, about, send));
+          };
+    return Column(
+      key: const Key('someday-actions'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  FilledButton(
+                    key: const Key('pane-someday-start'),
+                    onPressed: answer(
+                      project == null ? 'いまやることにした' : names.start,
+                      () => startSomeday(e, item, project),
+                    ),
+                    child: Text(names.start),
+                  ),
+                  rests
+                      ? OutlinedButton(
+                          key: const Key('pane-someday-rest'),
+                          onPressed: answer('まだ休む', () => restProject(e)),
+                          child: const Text('まだ休む'),
+                        )
+                      : OutlinedButton(
+                          key: const Key('pane-someday-keep'),
+                          onPressed: seen
+                              ? null
+                              : answer('このまま置く', () => keepSomeday(e)),
+                          child: Text(seen ? '今日見直しました' : 'このまま置く'),
+                        ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            ConstrainedBox(
+              constraints: BoxConstraints(minHeight: look.touch ? 48 : 40),
+              child: Align(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: HubLink(
+                  names.drop,
+                  key: const Key('pane-someday-drop'),
+                  onPressed: answer(names.drop, () => dropSomeday(e, project)),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        PhraseText(
+          !somedayOpen(e)
+              ? 'いまは決められません。Mac miniの次の反映の後に、もう一度開いてください。'
+              : rests
+              ? '「まだ休む」では、次に見直す日を選べます。'
+              : '「このまま置く」は、見直した日だけを今日にします。',
+          style: look.noteStyle,
+        ),
+      ],
+    );
+  }
+
+  /// 操作に使う今の状態を読めているか（項目一覧やプロジェクトの定義が古い・欠けている間は、決められない）。
+  bool somedayOpen(SomedayEntry e) {
+    if (!repo.intakeFeatures.someday) return false;
+    if (e.kind == 'item') {
+      return currentItem(e.scope!, e.id)?.someday ?? false;
+    }
+    final project = repo.projects[e.id];
+    return e.kind == 'project'
+        ? project != null &&
+              !project.merged &&
+              project.lifecycle == 'paused' &&
+              project.definitionHash != null
+        : repo.ideaRecord(e.id) != null;
+  }
+
+  /// 中身を開けるか（見つからないものは開けない）。
+  bool canOpenSomeday(SomedayEntry e) => switch (e.kind) {
+    'item' => currentItem(e.scope!, e.id) != null,
+    'project' => repo.projects[e.id] != null,
+    _ => repo.ideaRecord(e.id) != null,
+  };
+
+  // ---- 見直す操作 ----
+
+  /// 「いつかやる」の[e]を開く（[canOpenSomeday]のものだけ）。項目は右の欄に、プロジェクトはその画面に、アイデアは記録として出す。
+  void openSomeday(SomedayEntry e) => switch (e.kind) {
+    'item' => openItem(e.scope!, currentItem(e.scope!, e.id)!),
+    'project' => widget.onNavigate('project:${e.id}'),
+    _ => open(repo.ideaRecord(e.id)!.id),
+  };
 
   /// 始めた・やめたアイデアが「しまったアイデア」へ移ることの添え書き（対応する本体だけ）。
   String get closedIdeaNote => repo.intakeFeatures.ideaClose
-      ? 'アイデアの一覧からも外れ、アイデアの画面の「しまったアイデア」に移ります（戻せます）。'
+      ? 'アイデアの一覧からも外れ、「記録」の「しまったアイデア」に移ります（戻せます）。'
       : '';
 
   /// いまやる・また始める。項目は元の欄へ戻し、プロジェクトは進行中にし、アイデアは始めた記録を残して次の一手の追加を開く。
@@ -337,7 +622,7 @@ extension HubSomeday on HubViewState {
     if (e.kind == 'project') return restOrFinish(project!, 'done');
     final item = e.kind == 'item',
         body = item
-            ? 'この項目を「もうやらない」にして外します。元のメモは残り、外した項目は元に戻せます。'
+            ? 'この項目を「もうやらない」にして外します。もとのメモは残り、外した項目は元に戻せます。'
             : 'このアイデアをやめたと記録し、「いつかやる」から外すよう依頼します。アイデアの記録は残ります。$closedIdeaNote';
     if (c.confirmComplete &&
         (!await confirmAction(

@@ -160,9 +160,9 @@ double _heightOf(Element? shown) => switch (shown?.renderObject) {
 /// 案内の中身。文の右に操作と閉じる印を置く。文字が大きくて文の幅が足りないときは、操作を下の段に置く
 /// （1行に数文字ずつ折り返して、案内が画面の半分を隠さないように）。
 class _NoticeBody extends StatelessWidget {
-  const _NoticeBody(this.text, this.action);
+  const _NoticeBody(this.text, this.actions);
   final ValueNotifier<String> text;
-  final NoticeAction? action;
+  final List<NoticeAction> actions;
 
   /// 文の1行に、少なくともこの文字数が入る幅がなければ、操作を下の段に置く。
   static const _fewest = 8;
@@ -190,8 +190,7 @@ class _NoticeBody extends StatelessWidget {
               ),
             ),
           );
-      final action = this.action;
-      if (action == null) {
+      if (actions.isEmpty) {
         return Padding(
           padding: const EdgeInsets.only(left: 16),
           child: Row(
@@ -202,21 +201,29 @@ class _NoticeBody extends StatelessWidget {
           ),
         );
       }
-      final button = TextButtonTheme(
-            data: TextButtonThemeData(
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+      final buttons = [
+            for (final action in actions)
+              TextButtonTheme(
+                data: TextButtonThemeData(
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                  ),
+                ),
+                child: SnackBarAction(
+                  label: action.label,
+                  // 押した直後にFlutterが今の案内を閉じるので、操作の中で出した案内（断る理由など）まで閉じないよう、後で行う。
+                  onPressed: () => scheduleMicrotask(action.onPressed),
+                ),
               ),
-            ),
-            child: SnackBarAction(
-              label: action.label,
-              // 押した直後にFlutterが今の案内を閉じるので、操作の中で出した案内（断る理由など）まで閉じないよう、後で行う。
-              onPressed: () => scheduleMicrotask(action.onPressed),
-            ),
-          ),
-              // 左の余白（16）、操作の左右の余白（32と16）、閉じる印（48）を引いた、文に使える幅。
+          ],
+              // 左の余白（16）、操作の左右の余白（1つに32と、まわりの16）、閉じる印（48）を引いた、文に使える幅。
               room =
-              box.maxWidth - 112 - textWidth(context, action.label, label);
+              box.maxWidth -
+              80 -
+              actions.fold(
+                0.0,
+                (sum, a) => sum + 32 + textWidth(context, a.label, label),
+              );
       return room < textWidth(context, '文' * _fewest, style)
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -229,7 +236,7 @@ class _NoticeBody extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    Flexible(child: button),
+                    for (final button in buttons) Flexible(child: button),
                     close,
                   ],
                 ),
@@ -240,10 +247,9 @@ class _NoticeBody extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(child: words),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: button,
-                  ),
+                  const SizedBox(width: 8),
+                  ...buttons,
+                  const SizedBox(width: 8),
                   close,
                 ],
               ),
@@ -279,19 +285,21 @@ void resetNotices() {
 ///
 /// [action]を渡すと、案内の右に押せる操作を出す。操作の付いた案内は、押すか閉じるか次の案内が出るまで残る。
 /// [duration]を渡すと、操作が付いていてもその時間で消える（読み上げなどを使っていて急げないときは残す）。
+/// [more]は、[action]の前に並べる、もう1つの操作（ほかの画面を開くなど）。
 /// [automatic]は、本人の操作の結果ではない知らせ（同期で届いた変更など）。[noticeHeld]の間は出さない。
 /// 知らせの操作は画面を移すもので、下から出る面の中では使えないため、面には文だけを渡す。
 ScaffoldFeatureController<SnackBar, SnackBarClosedReason> notice(
   BuildContext context,
   String text, {
   NoticeAction? action,
+  NoticeAction? more,
   Duration? duration,
   bool automatic = false,
 }) {
   final words = ValueNotifier(text),
       shownFor = duration ?? noticeDuration(text),
       persist =
-          action != null &&
+          (action ?? more) != null &&
           (duration == null || MediaQuery.accessibleNavigationOf(context));
   final floor = _floors.fold(0.0, (h, e) => math.max(h, _heightOf(e)));
   // 前の案内は、消える動きを待たずに外す。順番待ちにすると、続けて操作したときに、
@@ -306,7 +314,7 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> notice(
         heightFactor: 1,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: _NoticeShape.widest),
-          child: _NoticeBody(words, action),
+          child: _NoticeBody(words, [?more, ?action]),
         ),
       ),
       shape: _NoticeShape(

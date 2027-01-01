@@ -162,6 +162,8 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
             : '${widget.project.title}の状態',
       ),
       onClose: _cancel,
+      // 端末の「戻る」や枠の外で閉じると、書いたことは残る。
+      asks: false,
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560),
         child: DialogScroll(
@@ -212,7 +214,6 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
                         '${selected == 'paused' ? 'どこまで進めたか・どこからまた始めるかなど。' : 'どうなったか・次に活かすことなど。'}'
                         '${widget.noteLimits!.maxLines}行・${widget.noteLimits!.maxChars}文字まで。'
                         'プロジェクトの画面と経緯に出します。メモを読み取るAIには渡しません。',
-                    helperMaxLines: 3,
                     errorText: noteError,
                   ),
                   onChanged: (_) => setState(() {}),
@@ -278,7 +279,7 @@ class _ProjectStatusDialogState extends State<ProjectStatusDialog> {
               Text(
                 widget.fixed
                     ? '${widget.initial == 'done' ? '終わりにすると' : '休みにすると'}、プロジェクトの一覧の後ろに並び、AIがメモの行き先に選ばなくなります。いつでも、また始められます。'
-                    : '休み・完了にすると、プロジェクトの一覧の後ろにまとめて並べ、AIがメモの行き先に選ばなくなります。メモで自分が指定したプロジェクトは引き続き使えます。依頼は保存され、Mac miniで処理されると反映されます。',
+                    : '休み・終わりにすると、プロジェクトの一覧の後ろにまとめて並べ、AIがメモの行き先に選ばなくなります。メモで自分が指定したプロジェクトは引き続き使えます。依頼は保存され、Mac miniで処理されると反映されます。',
                 style: noteStyle(context),
               ),
             ],

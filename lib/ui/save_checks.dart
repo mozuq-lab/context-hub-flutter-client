@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../core/secrets.dart';
 import 'parts.dart';
-import 'look/buttons.dart';
-import 'theme.dart';
+
+export 'notice_box.dart';
 
 /// 秘密情報らしい文字列があれば、保存の前に知らせる。
 /// 保存する本文（伏せ字にしたもの、またはそのまま）を返す。戻って直すならnull。
@@ -63,7 +63,7 @@ Future<String?> _askAboutSecrets(
       child: DialogScroll(
         child: Text(
           '${describeSecrets(findings)}に見える文字列があります。\n\n'
-          '保存したメモは、同期先のすべての端末とバックアップに残り、後から消せません（編集しても元のメモは残ります）。'
+          '保存したメモは、同期先のすべての端末とバックアップに残り、後から消せません（編集しても、もとのメモは残ります）。'
           '読み取り用のAIへは伏せ字にして渡しますが、本当に秘密の値なら「伏せ字にして保存」を選んでください。',
         ),
       ),
@@ -89,82 +89,16 @@ Future<String?> _askAboutSecrets(
 
 /// 保存できていない操作（Inputに依頼のファイルがないと確かめられたもの）を、フォームの中で破棄するボタン。
 /// 破棄しても書いた内容は残り、新しい操作として送り直せる（フォームを閉じて「反映待ち」で破棄すると、書いた内容を失うことがある）。
-/// [kept]は、書いた内容がこの画面に残っているか。書きかけを端末に残さない設定で開き直したときは、残っていない。
 class DiscardUnsavedButton extends StatelessWidget {
-  const DiscardUnsavedButton({
-    super.key,
-    required this.onPressed,
-    this.kept = true,
-  });
+  const DiscardUnsavedButton({super.key, required this.onPressed});
   final VoidCallback? onPressed;
-  final bool kept;
   @override
   Widget build(BuildContext context) => Align(
     alignment: Alignment.centerLeft,
     child: TextButton(
       key: const Key('discard-unsaved'),
       onPressed: onPressed,
-      child: Text(kept ? 'この操作を破棄する（書いた内容は残ります）' : 'この操作を破棄する'),
+      child: const Text('この操作を破棄する（書いた内容は残ります）'),
     ),
   );
-}
-
-class NoticeBox extends StatelessWidget {
-  const NoticeBox(this.text, {super.key, this.error = false, this.action});
-  final String text;
-  final bool error;
-
-  /// 知らせの下に置く、手当てをする画面への入口。
-  final ({Key key, String label, VoidCallback onPressed})? action;
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final tone = error ? scheme.error : scheme.primary;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(14, 11, 16, 11),
-      decoration: BoxDecoration(
-        color: tone.withValues(alpha: dark ? .14 : .07),
-        borderRadius: BorderRadius.circular(hubRadiusSmall),
-        border: Border.all(color: tone.withValues(alpha: dark ? .3 : .18)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 1),
-            child: Icon(
-              error ? Icons.error_outline : Icons.info_outline,
-              size: 17,
-              color: tone,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  text,
-                  style: TextStyle(
-                    fontSize: 13,
-                    height: 1.55,
-                    color: error ? scheme.error : scheme.onSurface,
-                  ),
-                ),
-                if (action case final action?)
-                  HubLink(
-                    action.label,
-                    key: action.key,
-                    size: 13,
-                    onPressed: action.onPressed,
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }

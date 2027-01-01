@@ -31,7 +31,7 @@ extension HubControllerHomeState on HubController {
       : confirmCardsOf(
           repository!,
           reflection: reflection,
-          now: DateTime.now(),
+          now: hubNow(),
         ).length;
 
   // ---- この端末から保存したメモの進み具合（アプリを開いている間だけ。どこにも保存しない） ----

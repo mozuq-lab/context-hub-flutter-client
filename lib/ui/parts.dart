@@ -6,7 +6,10 @@ import 'package:flutter/rendering.dart'
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/services.dart';
 
+import 'look/focus_block.dart';
+import 'look/icons.dart';
 import 'look/look.dart';
+import 'notice_box.dart';
 
 /// 画面の共通の部品。どの画面も同じ見出し・余白・面の作法で並べるために使う。
 
@@ -22,125 +25,6 @@ EdgeInsets pagePadding(BuildContext context) {
 
 /// 本文の一覧の最大幅。広い画面でも行が長くなりすぎないようにする。
 const pageMaxWidth = 1000.0;
-
-/// 画面の見出し。[label]は状態など見出しの上に添える短い語、[subtitle]は1〜2行の説明（どちらも任意）。
-Widget pageTitle(
-  BuildContext context,
-  String text, {
-  String? subtitle,
-  String? label,
-  List<Widget> trailing = const [],
-}) {
-  final theme = Theme.of(context);
-  return Padding(
-    padding: const EdgeInsets.only(bottom: 20),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (label != null) ...[
-          Text(
-            label,
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: theme.colorScheme.primary,
-            ),
-          ),
-          const SizedBox(height: 6),
-        ],
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Text(text, style: theme.textTheme.headlineSmall),
-            ),
-            ...trailing,
-          ],
-        ),
-        if (subtitle != null && subtitle.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          Text(
-            subtitle,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-              height: 1.65,
-            ),
-          ),
-        ],
-      ],
-    ),
-  );
-}
-
-/// 欄の見出し。[note]は見出しの下に添える短い説明、[trailing]は見出しの右に置く小さな操作。
-Widget sectionTitle(
-  BuildContext context,
-  String text, {
-  Key? key,
-  String? note,
-  Color? color,
-  double top = 28,
-  List<Widget> trailing = const [],
-}) {
-  final theme = Theme.of(context);
-  return Padding(
-    padding: EdgeInsets.only(top: top, bottom: 8),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                text,
-                key: key,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: color,
-                ),
-              ),
-            ),
-            ...trailing,
-          ],
-        ),
-        if (note != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Text(note, style: theme.textTheme.bodySmall),
-          ),
-      ],
-    ),
-  );
-}
-
-/// 行を1枚の面にまとめる。行の間には細い線を引く。
-Widget groupCard(List<Widget> rows, {Key? key}) => Card(
-  key: key,
-  child: Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      for (final (i, row) in rows.indexed) ...[
-        if (i > 0) const Divider(indent: 16, endIndent: 16),
-        row,
-      ],
-    ],
-  ),
-);
-
-/// 項目（次の一手・未解決など）の行を1枚の面にまとめる。行の間に細い線を引き、行そのものの余白は各行が持つ。
-Widget entryCard(List<Widget> rows, {Key? key}) => Card(
-  key: key,
-  child: Padding(
-    padding: const EdgeInsets.fromLTRB(18, 2, 10, 2),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final (i, row) in rows.indexed) ...[
-          if (i > 0) const Divider(endIndent: 8),
-          row,
-        ],
-      ],
-    ),
-  ),
-);
 
 /// 項目に添える小さな注記（AI自己報告・未検証など）。[problem]は確かめが要る問題で、赤で示す。
 Widget entryNote(BuildContext context, String text, {bool problem = false}) {
@@ -168,28 +52,6 @@ Widget entryNote(BuildContext context, String text, {bool problem = false}) {
 /// 注記のうち、確かめが要る問題ではなく、性質を示すだけのもの（控えめに出す）。
 const softEntryNotes = {'AI自己報告・未検証', 'プロジェクトとの関連は候補です'};
 
-/// 一覧が空のときの一言。本文より控えめに出す。
-Widget emptyText(BuildContext context, String text, {Key? key}) => Padding(
-  padding: const EdgeInsets.symmetric(vertical: 4),
-  child: Text(
-    text,
-    key: key,
-    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-    ),
-  ),
-);
-
-/// 行の小さな状態（「反映待ち」など）。
-Widget statusText(BuildContext context, String text, {Key? key}) => Padding(
-  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-  child: Text(
-    text,
-    key: key,
-    style: Theme.of(context).textTheme.bodySmall,
-  ),
-);
-
 /// 見出しの下や記録の下に置く枠付きボタンの、一回り小さい形。
 ButtonStyle compactOutlinedStyle(BuildContext context) => OutlinedButton.styleFrom(
   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -200,69 +62,7 @@ ButtonStyle compactOutlinedStyle(BuildContext context) => OutlinedButton.styleFr
   ),
 );
 
-/// 出典・根拠のメモへの小さなリンク。本文の下に、本文より控えめに並べる。
-Widget sourceLink(
-  BuildContext context, {
-  Key? key,
-  IconData icon = Icons.article_outlined,
-  required String label,
-  required VoidCallback? onPressed,
-}) {
-  final theme = Theme.of(context);
-  return TextButton.icon(
-    key: key,
-    style: TextButton.styleFrom(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-      minimumSize: const Size(0, 32),
-      textStyle: theme.textTheme.bodySmall,
-      foregroundColor: theme.colorScheme.onSurfaceVariant,
-      iconColor: theme.colorScheme.onSurfaceVariant,
-    ),
-    onPressed: onPressed,
-    icon: Icon(icon, size: 14),
-    label: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 360),
-      child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-    ),
-  );
-}
-
-/// 本文とその下の操作を持つ行を、1枚の面の中に縦に並べる。行の間に細い線を引き、上下に同じ余白を取る。
-/// 線がないと、ある行の操作が次の行の上に付いているように見えるため。
-List<Widget> dividedRows(Iterable<Widget> rows, {double gap = 12}) => [
-  for (final (i, row) in rows.indexed) ...[
-    if (i > 0) const Divider(height: 1),
-    Padding(
-      // 行の鍵をこの包みにも付け、行が増減しても隣の行と取り違えないようにする。
-      key: row.key == null ? null : ValueKey(row.key),
-      padding: EdgeInsets.symmetric(vertical: gap),
-      child: row,
-    ),
-  ],
-];
-
-/// 項目の行に並べる操作（完了・今日やる・却下など）。文字を本文の色にし、印だけを藍にして、行が続いても目立ちすぎないようにする。
-Widget rowActions(BuildContext context, Widget child) {
-  final theme = Theme.of(context);
-  final base = TextButtonTheme.of(context).style ?? const ButtonStyle();
-  return TextButtonTheme(
-    data: TextButtonThemeData(
-      style: base.copyWith(
-        foregroundColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.disabled)
-              ? theme.colorScheme.onSurface.withValues(alpha: .38)
-              : theme.colorScheme.onSurface,
-        ),
-      ),
-    ),
-    child: child,
-  );
-}
-
 // ---- フォームとダイアログ ----
-
-/// フォームの欄と欄の間の余白。欄どうしがくっついて見えないよう、どのフォームでもこの間を空ける。
-const fieldGap = SizedBox(height: 20);
 
 /// フォームの欄の見出し。入力欄の枠の外に置く選択肢の組（札・切り替え）や、フォームの中の小さなまとまりの上に付ける。
 Widget fieldLabel(BuildContext context, String text, {Key? key}) {
@@ -284,15 +84,6 @@ Widget fieldLabel(BuildContext context, String text, {Key? key}) {
 TextStyle? noteStyle(BuildContext context) =>
     Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.6);
 
-/// 文字だけのボタンと同じ行に並べる短い説明の文字。ボタンの文字と大きさをそろえ、色を控えめにする。
-TextStyle? inlineLabelStyle(BuildContext context) {
-  final theme = Theme.of(context);
-  return theme.textTheme.bodyMedium?.copyWith(
-    fontSize: 13.5,
-    color: theme.colorScheme.onSurfaceVariant,
-  );
-}
-
 /// フォームの補足の説明。欄の下や、保存の前に知らせることに使う。
 Widget fieldNote(
   BuildContext context,
@@ -303,6 +94,27 @@ Widget fieldNote(
   padding: EdgeInsets.only(top: top),
   child: Text(text, key: key, style: noteStyle(context)),
 );
+
+/// 並びの数[count]が上限[max]を超えているときに、並びの下に置く訳（書いたものに、別の端末で増えた分を重ねると、超えることがある）。
+/// 超えていなければ、何も置かない。[unit]は「つ」「件」など。
+List<Widget> overLimit(
+  BuildContext context,
+  String name,
+  int count,
+  int max,
+  String unit,
+) => [
+  if (count > max)
+    Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Text(
+        '$nameは$max$unitまでです。${count - max}$unit外してください。',
+        key: const Key('form-over'),
+        style: noteStyle(context)
+            ?.copyWith(color: Theme.of(context).colorScheme.error),
+      ),
+    ),
+];
 
 /// フォームの中のチェック欄・切り替え欄（CheckboxListTile・SwitchListTile）の詰め具合。
 /// 既定のままだと、印と文字の間が広く空き、フォームのほかの欄より一段内側に見える。
@@ -316,10 +128,6 @@ TextStyle? formTileTitle(BuildContext context) => Theme.of(
   context,
 ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500);
 
-/// メモの種類の切り替えに印を付けられる幅か（狭い画面では、印を外して文字を折り返させない）。
-bool wideKindChooser(BuildContext context) =>
-    MediaQuery.sizeOf(context).width >= 600;
-
 /// 選択欄（DropdownButtonFormField）の選んだ値の文字。既定（titleMedium）だと太く大きく、入力欄の文字とそろわない。
 TextStyle? fieldTextStyle(BuildContext context) =>
     Theme.of(context).textTheme.bodyLarge;
@@ -327,8 +135,11 @@ TextStyle? fieldTextStyle(BuildContext context) =>
 /// ダイアログの本文のスクロール。上下にまだ続きがあるときは、題名・ボタンとの境に細い線を引き、
 /// 欄が途中で切れているのではなく続いていることが分かるようにする。入力欄の枠が切れないよう、上下を少し空ける。
 class DialogScroll extends StatefulWidget {
-  const DialogScroll({super.key, required this.child});
+  const DialogScroll({super.key, this.words, required this.child});
   final Widget child;
+
+  /// 本文の外にある欄で探している言葉。替わったら、当てはまるものを先頭から見せる。
+  final String? words;
   @override
   State<DialogScroll> createState() => _DialogScrollState();
 }
@@ -343,6 +154,16 @@ class _DialogScrollState extends State<DialogScroll> {
     super.initState();
     _dialog = context.findAncestorStateOfType<_HubAlertDialogState>()
       ?.._body = this;
+  }
+
+  @override
+  void didUpdateWidget(DialogScroll old) {
+    super.didUpdateWidget(old);
+    if (old.words == widget.words) return;
+    // 題も一緒に送る低い画面では、送るのは外の面なので、ここでは何も変わらない（欄も一緒に送るので、書いている欄を見せたままにする）。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _scroll.hasClients) _scroll.jumpTo(0);
+    });
   }
 
   @override
@@ -378,7 +199,10 @@ class _DialogScrollState extends State<DialogScroll> {
 
   @override
   Widget build(BuildContext context) {
-    final line = BorderSide(color: Theme.of(context).colorScheme.outlineVariant);
+    final line = BorderSide(
+          color: Theme.of(context).colorScheme.outlineVariant,
+        ),
+        note = context.dependOnInheritedWidgetOfExactType<FormNote>();
     return NotificationListener<ScrollMetricsNotification>(
       onNotification: (n) => _update(n.metrics, n.depth),
       child: NotificationListener<ScrollNotification>(
@@ -391,10 +215,29 @@ class _DialogScrollState extends State<DialogScroll> {
               bottom: _below ? line : BorderSide.none,
             ),
           ),
-          child: SingleChildScrollView(
-            controller: _scroll,
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: widget.child,
+          // Tabは、下に隠れている続きまで回ってから、面のボタンへ移る。
+          child: FocusBlock(
+            whole: false,
+            child: SingleChildScrollView(
+              controller: _scroll,
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: note?.text == null
+                  ? widget.child
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        NoticeBox(
+                          note!.text!,
+                          key: const Key('form-note'),
+                          error: note.late,
+                          live: true,
+                        ),
+                        const SizedBox(height: 16),
+                        widget.child,
+                      ],
+                    ),
+            ),
           ),
         ),
       ),
@@ -414,7 +257,7 @@ class DialogCloseButton extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
     key: const Key('dialog-close'),
     tooltip: '閉じる',
-    icon: const Icon(Icons.close),
+    icon: const HubIcon(HubIcons.close),
     color: Theme.of(context).colorScheme.onSurfaceVariant,
     onPressed: onPressed,
   );
@@ -449,8 +292,8 @@ Widget closableTitle(Widget title, VoidCallback? onClose) => Builder(
   ),
 );
 
-/// 右上に閉じる（×）ボタンのある AlertDialog。アプリのダイアログはすべてこれで開く
-/// （SimpleDialog は題名に[closableTitle]を使う。全画面のダイアログは AppBar の右端に CloseButton を置く）。
+/// 右上に閉じる（×）ボタンのある AlertDialog。アプリのダイアログはすべてこれで開く（1つを選ぶだけなら`chooseOne`、確かめるだけなら
+/// `askBefore`が、これで開く。全画面のダイアログは AppBar の右端に CloseButton を置く）。
 /// [onClose]には、[actions]の中の「やめる」「閉じる」などと同じ処理を渡す（[DialogCloseButton]を参照）。nullの間（保存の途中など）は、
 /// 枠の外を押しても、端末の「戻る」でも閉じない（閉じると、失敗を伝えるところがなくなる）。
 /// Flutter 標準の日付選択（showDatePicker）とライセンスの画面（showLicensePage）は作りを変えられないので、
@@ -461,6 +304,9 @@ Widget closableTitle(Widget title, VoidCallback? onClose) => Builder(
 /// （何をするかは題の終わりに書いてあるので、長くても題は切らない）。
 ///
 /// 本文は、短い文でも[DialogScroll]に入れる（低い画面や大きな文字では、入りきらない文が、送れないまま切れてしまう）。
+///
+/// 本文の欄に書いたことがあれば、×・端末の「戻る」・枠の外で閉じるときは、消してよいかを先に聞く（「やめる」は、そのまま閉じる）。
+/// [FormNote]の中では、送れなかった訳などを、本文の先頭に出す。
 class HubAlertDialog extends StatefulWidget {
   const HubAlertDialog({
     super.key,
@@ -469,6 +315,8 @@ class HubAlertDialog extends StatefulWidget {
     this.content,
     this.actions,
     this.step,
+    this.asks = true,
+    this.words = const [],
   });
   final Widget title;
   final VoidCallback? onClose;
@@ -477,6 +325,12 @@ class HubAlertDialog extends StatefulWidget {
 
   /// 同じ面の中で次の段へ進むとき（選んでから確かめるなど）の、いまの段。替わったら、題と本文の先頭から見せる。
   final Object? step;
+
+  /// 書いたことがあるときに、聞いてから閉じるか。文をほかで残している面と、探す言葉しか書かない面ではfalse。
+  final bool asks;
+
+  /// この面の書く欄のほかに並べている、書いたこと（別の画面で書いた、節目の名前など）。
+  final List<String> words;
 
   /// 2行までの題と、1段のボタンを残したまま、書く欄も見せられる高さ（文字が標準の大きさのとき）。
   static const _room = 360.0;
@@ -515,6 +369,55 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
   /// から並べ直す。
   final _buttons = GlobalKey();
   double _bar = 0, _stacked = 0;
+
+  /// 開いたときに、入っていた文。
+  Set<String> _first = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _first = {..._texts});
+  }
+
+  /// 本文の中の書く欄に、いま入っている文と、並べている文。
+  List<String> get _texts {
+    final found = [...widget.words];
+    void visit(Element e) {
+      if (e case StatefulElement(state: final EditableTextState field)) {
+        if (!field.widget.readOnly) found.add(field.widget.controller.text);
+      } else {
+        e.visitChildren(visit);
+      }
+    }
+
+    if (_body case final body? when body.mounted) {
+      body.context.visitChildElements(visit);
+    }
+    return found;
+  }
+
+  /// 閉じると消える、書いたことがあるか。日付と数だけの欄は、入れ直せるので数えない。欄を外した・並べ替えただけで、開いたときの文しか
+  /// なければ、書いていない。戻した書きかけは、変えていなくても数える（閉じても残る[FormNote.onLose]なら、変えた分だけ）。
+  bool get _written {
+    final note = _note, kept = note != null && note.onLose == null;
+    return _texts.any(
+      (text) => _words.hasMatch(text) && (kept || !_first.contains(text)),
+    );
+  }
+
+  FormNote? get _note => context.getInheritedWidgetOfExactType<FormNote>();
+
+  static final _words = RegExp(r'[^\s\d.,:/+-]');
+
+  /// ×・端末の「戻る」・枠の外・Escで閉じる。
+  Future<void> _leave() async {
+    if (widget.onClose == null) return;
+    if (_written) {
+      if (!await askToLoseWriting(context)) return;
+      if (mounted) _note?.onLose?.call();
+    }
+    if (mounted) widget.onClose?.call();
+  }
 
   @override
   void didUpdateWidget(HubAlertDialog old) {
@@ -564,6 +467,8 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
 
   /// この面の中で、文字を入れている欄。
   EditableTextState? get _field {
+    // 入れるところが、下の画面にある間（この面を閉じる動きの間など）は探さない。下の画面が並べ直している途中だと、外れた部品に当たる。
+    if (!FocusScope.of(context, createDependency: false).hasFocus) return null;
     final text = primaryFocus?.context
         ?.findAncestorStateOfType<EditableTextState>();
     return text?.context.findAncestorStateOfType<_HubAlertDialogState>() == this
@@ -727,14 +632,20 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
         bar != null &&
         height - 24 - _bar < 48 * scale;
     return PopScope(
-      canPop: widget.onClose != null,
+      canPop: !widget.asks && widget.onClose != null,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && widget.asks) _leave();
+      },
       child: NotificationListener<Notification>(
         onNotification: _notified,
         child: AlertDialog(
           scrollable: _together,
           insetPadding: _together ? inset.copyWith(top: 8, bottom: 8) : null,
           titlePadding: closableTitlePadding,
-          title: closableTitle(widget.title, widget.onClose),
+          title: closableTitle(
+            widget.title,
+            widget.asks && widget.onClose != null ? _leave : widget.onClose,
+          ),
           content: content == null
               ? null
               : _UnmeasuredHeight(
@@ -755,6 +666,71 @@ class _HubAlertDialogState extends State<HubAlertDialog> {
     );
   }
 }
+
+/// 書く欄のあるダイアログ（[HubAlertDialog]）を、前に書いた内容を入れて開くことと、本文の先頭に出す知らせ（送れなかった訳・前に書いた
+/// 内容を戻したこと）を渡す。
+class FormNote extends InheritedWidget {
+  const FormNote(
+    this.text, {
+    super.key,
+    this.late = false,
+    this.onLose,
+    required super.child,
+  });
+
+  /// 知らせがなければnull。
+  final String? text;
+
+  /// 手当ての要ること（送れなかった訳）か。
+  final bool late;
+
+  /// 前に書いた内容が、閉じても残るときに渡す。聞いた上で、消して閉じるときに呼ぶ。
+  final VoidCallback? onLose;
+
+  @override
+  bool updateShouldNotify(FormNote old) => text != old.text || late != old.late;
+}
+
+/// 書く欄や選ぶところのある、小さな画面（[HubAlertDialog]）を開く。
+///
+/// 手が当たっただけで閉じて、書きかけや選びかけを失わないよう、枠の外を押しても閉じない。Escでは、×と同じように閉じる（書いたことが
+/// あれば、先に聞く）。`showDialog`の`barrierDismissible`をfalseにすると、Escでも閉じなくなるので使わない。
+Future<T?> showForm<T>(BuildContext context, WidgetBuilder builder) =>
+    showDialog<T>(
+      context: context,
+      builder: (context) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: () {},
+        child: builder(context),
+      ),
+    );
+
+/// 閉じると、書いたことが消える。消してよいかを聞く。[note]は、その訳。
+Future<bool> askToLoseWriting(
+  BuildContext context, {
+  String note = '閉じると、書いたことは残りません。',
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => HubAlertDialog(
+        title: const Text('書いたことを消して、閉じますか?'),
+        onClose: () => Navigator.pop(context, false),
+        content: SizedBox(width: 440, child: DialogScroll(child: Text(note))),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('続きを書く'),
+          ),
+          FilledButton(
+            key: const Key('write-lose'),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('消して閉じる'),
+          ),
+        ],
+      ),
+    ) ==
+    true;
 
 /// 「並べる前に、中身の高さを教えて」と聞かれたら、中身に聞かずに0と答える箱。
 ///
@@ -777,9 +753,29 @@ class _RenderUnmeasuredHeight extends RenderProxyBox {
   double computeMaxIntrinsicHeight(double width) => 0;
 }
 
+/// 必ず書く欄の文。一度でも書いたかを覚えておき、書く前から「入れてください」と朱で出さないようにする。
+class RequiredText extends TextEditingController {
+  RequiredText({super.text}) {
+    _see();
+    addListener(_see);
+  }
+  bool _written = false;
+
+  void _see() {
+    if (text.trim().isNotEmpty) _written = true;
+  }
+
+  /// 欄の下に出す[problem]。書いて消したときか、同じ行のほかの欄（[beside]）に書いてあるときは、空のままでも出す。
+  String? shown(
+    String? problem, [
+    Iterable<TextEditingController> beside = const [],
+  ]) =>
+      _written || beside.any((c) => c.text.trim().isNotEmpty) ? problem : null;
+}
+
 /// 入力欄の長さを本体と同じ数え方（UTF-16の単位、絵文字は2）で[max]までに抑える。
 /// TextFieldのmaxLengthは見た目の文字で数えるため、絵文字を含むと本体の上限を超えて入力できてしまう。
-/// 変換中（IMEの未確定）は抑えず、確定した時に切る。保存の前の確かめは各画面で行う。
+/// 変換中（IMEの未確定）は抑えず、確定した時に、いま入れた文字の終わりを切る（後ろに書いてある文は消さない）。保存の前の確かめは各画面で行う。
 class Utf16LengthLimit extends TextInputFormatter {
   Utf16LengthLimit(this.max);
   final int max;
@@ -789,20 +785,25 @@ class Utf16LengthLimit extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    final text = newValue.text;
-    if (text.length <= max || newValue.composing.isValid) return newValue;
-    // 上限に達した本文の途中へ打ったときは、末尾を黙って消さずに入力を受け付けない（maxLengthと同じ）。
-    if (oldValue.text.length >= max && oldValue.selection.isCollapsed) {
-      return oldValue;
+    final text = newValue.text, over = text.length - max;
+    if (over <= 0 || newValue.composing.isValid) return newValue;
+    if (!oldValue.composing.isValid) {
+      // はじめから上限を超えている文は、短くする変更を受け付ける（直して、上限に収められるように）。
+      if (text.length < oldValue.text.length) return newValue;
+      // 上限に達した本文へ打ったときは、入力を受け付けない（maxLengthと同じ）。
+      if (oldValue.text.length >= max && oldValue.selection.isCollapsed) {
+        return oldValue;
+      }
     }
+    // いま入れた文字は、カーソルの手前にある。
+    final cursor = newValue.selection.extentOffset,
+        end = cursor < over ? text.length : cursor;
+    var start = end - over;
     // サロゲートペアの途中では切らない。
-    final end = (text.codeUnitAt(max - 1) & 0xFC00) == 0xD800 ? max - 1 : max;
-    final cut = text.substring(0, end);
+    if (start > 0 && (text.codeUnitAt(start) & 0xFC00) == 0xDC00) start--;
     return TextEditingValue(
-      text: cut,
-      selection: TextSelection.collapsed(
-        offset: newValue.selection.extentOffset.clamp(0, cut.length),
-      ),
+      text: text.replaceRange(start, end, ''),
+      selection: TextSelection.collapsed(offset: start),
     );
   }
 }

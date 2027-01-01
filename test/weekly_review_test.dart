@@ -7,18 +7,19 @@ import 'package:context_hub_client/core/intake_features.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
+import 'package:context_hub_client/core/week_checks.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
-import 'package:context_hub_client/ui/hub/hub_view.dart';
-import 'package:context_hub_client/ui/hub/weekly_page.dart';
+import 'package:context_hub_client/ui/look/buttons.dart';
 
 import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
 import 'nav_helpers.dart';
+import 'next_access.dart' show press;
 import 'widget_test.dart' show MemoryUIAccess;
-import 'work_records_test.dart' show protocol, projectId;
+import 'work_records_test.dart' show protocol;
 
-const weeklyPath = '90_system/weekly-review.json';
+const weeklyPath = weeklyReviewPath;
 const recordId = 'WRV-01M2DSFVQMH65989604KSVE1PV';
 
 /// 本体が書く形で、見直した記録と、それを載せた点検の一覧を足す。
@@ -62,6 +63,48 @@ Map<String, String> withoutWeeklyReview(Map<String, String> files) {
   };
 }
 
+Finder _at(String key) => find.byKey(Key(key));
+String _said(WidgetTester t, String key) => t.widget<Text>(_at(key)).data!;
+
+/// サンプルを開く。
+Future<(HubController, MemoryUIAccess)> _open(
+  WidgetTester t,
+  Map<String, String> files,
+) async {
+  t.view
+    ..physicalSize = const Size(1280, 900)
+    ..devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  final access = MemoryUIAccess();
+  await access.init();
+  access.current = fixture(files);
+  final c = HubController(access, sampleLoader: () async => files);
+  addTearDown(c.dispose);
+  await t.pumpWidget(ContextHubApp(controller: c));
+  await t.pumpAndSettle();
+  await t.tap(find.text('サンプルで試す'));
+  await t.pumpAndSettle();
+  return (c, access);
+}
+
+Iterable<(String, HubFold)> _folds(WidgetTester t) => [
+  for (final f in t.widgetList<HubFold>(find.byType(HubFold)))
+    if (f.tapKey case ValueKey(:final String value)
+        when value.startsWith('weekly-step-'))
+      (value.substring('weekly-step-'.length), f),
+];
+
+/// 並んでいる段の名前と、右の短い説明。
+Map<String, String?> _steps(WidgetTester t) => {
+  for (final (name, fold) in _folds(t)) name: fold.note,
+};
+
+/// 開いている段。
+List<String> _opened(WidgetTester t) => [
+  for (final (name, fold) in _folds(t))
+    if (fold.open) name,
+];
+
 void main() {
   test('本体の点検の一覧を読み、最後の見直しからの日数と促すかどうかを決める', () {
     final files = fixtureFiles();
@@ -73,11 +116,7 @@ void main() {
     expect(review.lastReviewOn, isNull);
     expect(review.daysSinceReview('2026-11-22'), isNull);
     expect(review.due('2026-11-22'), isTrue);
-    expect(review.projects.single.id, projectId);
-    expect(review.projects.single.stale, isTrue);
-    expect(review.lingering, hasLength(3));
-    expect(review.lingeringTotal, 3);
-    expect(review.lingering.first.section, 'next');
+    expect((review.nextStaleDays, review.openStaleDays), (14, 30));
 
     final reviewed = HubRepository(fixture(withWeeklyReview(files, '2026-11-15'))).weeklyReview!;
     expect(reviewed.lastReviewId, recordId);
@@ -136,219 +175,170 @@ void main() {
     }
   });
 
-  testWidgets('「この7日間」から週次レビューを順に進め、最後の段で見直したと報告する。途中の段は端末に残る', (tester) async {
-    tester.view.physicalSize = const Size(1280, 1600);
-    tester.view.devicePixelRatio = 1;
-    final access = MemoryUIAccess();
-    await access.init();
-    final files = fixtureFiles();
-    access.current = fixture(files);
-    final c = HubController(access, sampleLoader: () async => files);
-    addTearDown(() {
-      c.dispose();
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    });
-    await tester.pumpWidget(ContextHubApp(controller: c));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('サンプルで試す'));
-    await tester.pumpAndSettle();
+  test('見終えた段は、段の名前で端末に残す。前の版が残した「いまいる段」も続きから読む', () {
+    // 段の名前は、画面の段と同じ並び。
+    expect(weekStepNames, [for (final s in WeekStep.values) s.name]);
+    WeeklyProgress? read(Map<String, Object?> value) => WeeklyProgress.fromJson(
+      {'started': '2026-12-29', 'base': recordId, ...value},
+    );
+    final kept = read({
+      'seen': ['stale', 'inbox', '知らない段'],
+    })!;
+    expect(kept.seen, {'inbox', 'stale'});
+    expect((kept.started, kept.base), ('2026-12-29', recordId));
+    expect(read(kept.toJson())!.seen, kept.seen);
 
-    // 記録: 見直した記録がないので促す。
+    // 前の版は、いまいる段だけを残していた。それより前の段を、見終えたものとして読む。
+    Set<String>? before(String step) => read({'step': step})?.seen;
+    expect(before('insights'), isEmpty);
+    expect(before('inbox'), isEmpty);
+    expect(before('stale'), {'inbox', 'unassigned', 'projects'});
+    expect(before('finish'), {...weekStepNames});
+    expect(before('知らない段'), isNull);
+
+    // 前の版に戻しても、次に見る段から続けられる。
+    String step(Iterable<String> seen) =>
+        read({'seen': [...seen]})!.toJson()['step'] as String;
+    expect(step([]), 'inbox');
+    expect(step(['inbox', 'projects']), 'unassigned');
+    expect(step(weekStepNames), 'finish');
+
+    // 壊れたものは使わない。
+    expect(read({}), isNull);
+    expect(read({'seen': 'inbox'}), isNull);
+    expect(read({'seen': const <String>[], 'started': 'きのう'}), isNull);
+    expect(read({'seen': const <String>[], 'base': null}), isNull);
+    expect(WeeklyProgress.fromJson('inbox'), isNull);
+  });
+
+  testWidgets('「見直す」を段ごとに見終え、最後に見直したと残す。見終えた段は端末に残り、続きから始められる', (t) async {
+    final files = fixtureFiles();
+    final (c, access) = await _open(t, files);
     Finder nudge(String text) => find.descendant(
-      of: find.byKey(const Key('records-weekly')),
+      of: _at('records-weekly'),
       matching: find.textContaining(text),
     );
-    await openPage(tester, 'recent');
+    // 「記録」: 見直した記録がないので、入口を出す。
+    await openPage(t, 'recent');
     expect(nudge('週次レビュー'), findsOneWidget);
     expect(nudge('まだ見直した記録がありません'), findsOneWidget);
-    await openPage(tester, 'digest');
-    expect(find.text('週次レビューを始める'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('digest-weekly')));
-    await tester.pumpAndSettle();
+    await tapShown(t, _at('records-weekly'));
+    await settleRows(t);
 
-    // 1段目は候補。次へで進み、今いる段は端末に残る。
-    expect(find.byKey(const Key('weekly-step-title')), findsOneWidget);
-    expect(tester.widget<Text>(find.byKey(const Key('weekly-step-title'))).data, '候補');
-    await tester.tap(find.byKey(const Key('weekly-next')));
-    await tester.pumpAndSettle();
-    expect(tester.widget<Text>(find.byKey(const Key('weekly-step-title'))).data, 'プロジェクト未定');
-    await tester.tap(find.byKey(const Key('weekly-step-projects')));
-    await tester.pumpAndSettle();
-    expect(tester.widget<Text>(find.byKey(const Key('weekly-step-title'))).data, '進行中のプロジェクト');
-    expect(c.weeklyProgress?.step, 'projects');
+    // 見直すもののある段だけが並び、まだ見ていない最初の段が開いている。
+    expect(_at('weekly-step-inbox').hitTestable(), findsOneWidget);
+    expect(_steps(t), {'inbox': '4件', 'stale': '1件'});
+    expect(_opened(t), ['inbox']);
+    expect(_said(t, 'weekly-none'), contains('「進行中のプロジェクト」「返事待ち」'));
+    // 途中までは「見直した」を目立たせず、押すまで何も送らない。
+    expect(t.widget(_at('weekly-done')), isA<OutlinedButton>());
+
+    // 見終えると、閉じて次の段が開く。見終えたことは端末に残る。
+    await press(t, _at('weekly-seen-inbox'));
+    await settleRows(t);
+    expect(_steps(t), {'inbox': '見終えた・残り4件', 'stale': '1件'});
+    expect(_opened(t), ['stale']);
+    expect(_said(t, 'weekly-finish-left'), startsWith('まだ見ていないもの: 「止まっているもの」。'));
+    expect(c.weeklyProgress?.seen, {'inbox'});
     expect(c.weeklyProgress?.started, hubToday());
     expect(access.states['settings.json'], contains('weeklyReview'));
-    // 長く残っている項目は、その場で判断できるよう行として並ぶ。
-    expect(find.byKey(const Key('weekly-lingering')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('weekly-step-stale')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('weekly-project-$projectId')), findsOneWidget);
-    expect(find.byKey(const Key('weekly-status-$projectId')), findsOneWidget);
 
-    // 戻ってきても続きから再開できる。
-    await openPage(tester, 'digest');
-    expect(find.text('週次レビューの続きから（止まっている）'), findsOneWidget);
-    // 「記録」の行からは、直接いまの段を開く。
-    await openPage(tester, 'recent');
+    // 離れて戻っても、続きから始められる。
+    await openPage(t, 'recent');
     expect(nudge('週次レビューの続き'), findsOneWidget);
-    await tapShown(tester, find.byKey(const Key('records-weekly')));
-    expect(tester.widget<Text>(find.byKey(const Key('weekly-step-title'))).data, '止まっている');
+    await tapShown(t, _at('records-weekly'));
+    await settleRows(t);
+    expect(_opened(t), ['stale']);
 
-    // 最後の段で見直したと報告する。依頼は本人の操作だけで作る。
-    await tester.tap(find.byKey(const Key('weekly-step-finish')));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('残っているもの: '), findsOneWidget);
+    // ひととおり見終えたら「見直した」が主なボタンになる。依頼は本人が押したときだけ作る。
+    await press(t, _at('weekly-seen-stale'));
+    await settleRows(t);
+    expect(_opened(t), isEmpty);
+    expect(_at('weekly-finish-left'), findsNothing);
+    expect(t.widget(_at('weekly-done')), isA<FilledButton>());
+    expect(_at('weekly-done').hitTestable(), findsOneWidget);
     expect(access.requests, isEmpty);
-    await tester.tap(find.byKey(const Key('weekly-done')));
-    await tester.pumpAndSettle();
+    await press(t, _at('weekly-done'));
     final request = parseMarkdown(access.requests.values.single).meta;
     expect(request['operation'], 'weekly-review');
     expect(request['on'], hubToday());
-    // 報告の後も最後の段に残り、反映待ちを見せる。
-    expect(c.weeklyProgress?.step, 'finish');
-    expect(tester.widget<Text>(find.byKey(const Key('weekly-step-title'))).data, '見直した');
 
-    // 同期されて反映待ちの間は重ねて送らない。
+    // 反映されるまでは、待っていることを示し、重ねて送らない。
     access.current = fixture({
       ...files,
       for (final e in access.requests.entries) 'Input/${e.key}.md': e.value,
     });
     await c.reload();
-    await tester.pumpAndSettle();
-    await openPage(tester, 'recent');
-    await tapShown(tester, find.byKey(const Key('records-weekly')));
-    await tester.tap(find.byKey(const Key('weekly-step-finish')));
-    await tester.pumpAndSettle();
-    expect(find.text('見直したことを報告済み（反映待ち）'), findsOneWidget);
-    expect(tester.widget<FilledButton>(find.byKey(const Key('weekly-done'))).onPressed, isNull);
+    await t.pumpAndSettle();
+    expect(_at('weekly-sent'), findsOneWidget);
+    expect(_at('weekly-done'), findsNothing);
     await expectLater(c.requestWeeklyReview(), throwsStateError);
 
-    // 反映後は「この7日間」に今日見直したと出て、「記録」では促さない。
+    // 反映されると、今日見直したと出て、入口もなくなる。途中の進み具合も使わない。
     access.current = fixture(withWeeklyReview(files, hubToday()));
     await c.reload();
-    await tester.pumpAndSettle();
-    await openPage(tester, 'recent');
-    expect(find.byKey(const Key('records-weekly')), findsNothing);
-    await openPage(tester, 'digest');
-    expect(find.textContaining('（今日）です。'), findsOneWidget);
-    expect(find.textContaining('7日以上空いています'), findsNothing);
-    // 反映されると最後の見直しが変わり、途中の進み具合は使わない。
+    await t.pumpAndSettle();
+    expect(_said(t, 'weekly-last'), '今日、見直しました。');
+    expect(_steps(t), {'inbox': '4件', 'stale': '1件'});
+    expect(_at('weekly-sent'), findsNothing);
+    expect(_at('weekly-done'), findsNothing);
     expect(c.weeklyProgress, isNull);
     await expectLater(c.requestWeeklyReview(), throwsStateError);
+    await openPage(t, 'recent');
+    expect(_at('records-weekly'), findsNothing);
   });
 
-  testWidgets('別の端末で見直しを報告したら、この端末の途中の進み具合は使わない', (tester) async {
-    tester.view.physicalSize = const Size(1280, 1600);
-    tester.view.devicePixelRatio = 1;
-    final access = MemoryUIAccess();
-    await access.init();
+  testWidgets('別の端末で見直したら、この端末の途中の進み具合は使わない', (t) async {
     final files = fixtureFiles();
-    access.current = fixture(files);
-    final c = HubController(access, sampleLoader: () async => files);
-    addTearDown(() {
-      c.dispose();
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    });
-    await tester.pumpWidget(ContextHubApp(controller: c));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('サンプルで試す'));
-    await tester.pumpAndSettle();
-    await c.setWeeklyStep('waiting');
-    expect(c.weeklyProgress?.step, 'waiting');
+    final (c, access) = await _open(t, files);
+    await c.markWeekSeen('waiting');
+    await c.markWeekSeen('知らない段');
+    expect(c.weeklyProgress?.seen, {'waiting'});
 
-    // アプリを開き直しても続きから再開できる。
-    final reopened = HubController(access, sampleLoader: () async => files);
-    addTearDown(reopened.dispose);
-    await reopened.useSample();
-    expect(reopened.weeklyProgress?.step, 'waiting');
+    // アプリを開き直しても、続きから始められる。
+    Future<WeeklyProgress?> reopened() async {
+      final again = HubController(access, sampleLoader: () async => files);
+      addTearDown(again.dispose);
+      await again.useSample();
+      return again.weeklyProgress;
+    }
+
+    expect((await reopened())?.seen, {'waiting'});
 
     // 始めてから7日以上たった進み具合は使わない。
-    final settings = jsonDecode(access.states['settings.json']!) as Map<String, dynamic>;
-    final stored = settings['weeklyReview'] as Map<String, dynamic>;
-    final identity = stored.keys.single;
-    stored[identity] = {
-      ...stored[identity] as Map<String, dynamic>,
-      'started': hubToday(DateTime.now().subtract(const Duration(days: 7))),
-    };
+    final kept = access.states['settings.json']!,
+        settings = jsonDecode(kept) as Map<String, dynamic>,
+        weekly = settings['weeklyReview'] as Map<String, dynamic>;
+    (weekly.values.single as Map<String, dynamic>)['started'] =
+        addScheduleDays(hubToday(), -7);
     access.states['settings.json'] = jsonEncode(settings);
-    final again = HubController(access, sampleLoader: () async => files);
-    addTearDown(again.dispose);
-    await again.useSample();
-    expect(again.weeklyProgress, isNull);
+    expect(await reopened(), isNull);
+    access.states['settings.json'] = kept;
 
-    access.current = fixture(withWeeklyReview(files, hubToday(DateTime.now().subtract(const Duration(days: 1)))));
+    // 昨日、別の端末で見直していた。
+    access.current = fixture(
+      withWeeklyReview(files, addScheduleDays(hubToday(), -1)),
+    );
     await c.reload();
-    await tester.pumpAndSettle();
+    await t.pumpAndSettle();
     expect(c.weeklyProgress, isNull);
-    await openPage(tester, 'recent');
-    expect(find.byKey(const Key('records-weekly')), findsNothing);
-    await openPage(tester, 'digest');
-    expect(find.textContaining('（1日前）です。'), findsOneWidget);
+    await openPage(t, 'recent');
+    expect(_at('records-weekly'), findsNothing);
+    await openPage(t, 'digest');
+    expect(_said(t, 'weekly-last'), contains('（1日前）です。'));
+    // 「見直す」は、いつでも始められる（開いただけでは、どの段も開かない）。
+    expect(_opened(t), isEmpty);
+    expect(_at('weekly-done'), findsOneWidget);
   });
 
-  testWidgets('段の表はすべての段を持ち、各段の見出しと段の札の残りの件数が表と合う', (tester) async {
-    tester.view.physicalSize = const Size(1280, 4000);
-    tester.view.devicePixelRatio = 1;
-    final access = MemoryUIAccess();
-    await access.init();
-    final files = fixtureFiles();
-    access.current = fixture(files);
-    final c = HubController(access, sampleLoader: () async => files);
-    addTearDown(() {
-      c.dispose();
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    });
-    await tester.pumpWidget(ContextHubApp(controller: c));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('サンプルで試す'));
-    await tester.pumpAndSettle();
-    await openPage(tester, 'digest');
-    await tester.tap(find.byKey(const Key('digest-weekly')));
-    await tester.pumpAndSettle();
-    final state = tester.state<HubViewState>(find.byType(HubView));
-    // 段を足したら表にも足す（表にない段は「見直した」の段の中身になってしまう）。
-    expect(state.weeklyStepTable.keys.toList(), weeklySteps);
-    final now = DateTime.now();
-    for (final (i, s) in state.weeklyStepIds.indexed) {
-      await tester.tap(find.byKey(Key('weekly-step-$s')));
-      await tester.pumpAndSettle();
-      expect(tester.widget<Text>(find.byKey(const Key('weekly-step-title'))).data, weeklyStepLabels[s]);
-      final n = state.weeklyRemaining(s, now);
-      final chip = tester.widget<ChoiceChip>(find.byKey(Key('weekly-step-$s')));
-      expect((chip.label as Text).data, '${i + 1}. ${weeklyStepLabels[s]}${n != null && n > 0 ? ' $n' : ''}');
-      // 最後の段だけが「見直した」のボタンを持ち、それ以外は次の段へ進める。
-      expect(find.byKey(const Key('weekly-done')), s == 'finish' ? findsOneWidget : findsNothing);
-      expect(find.byKey(const Key('weekly-next')), s == 'finish' ? findsNothing : findsOneWidget);
-    }
-    // サンプルでは、進行中のプロジェクトの段に点検するものがある。
-    expect(state.weeklyRemaining('projects', now), greaterThan(0));
-    expect(state.weeklyRemaining('finish', now), isNull);
-  });
-
-  testWidgets('対応前の本体では、「この7日間」と「記録」に週次レビューの入口を出さない', (tester) async {
-    tester.view.physicalSize = const Size(1280, 1600);
-    tester.view.devicePixelRatio = 1;
-    final access = MemoryUIAccess();
-    await access.init();
-    final files = withoutWeeklyReview(fixtureFiles());
-    access.current = fixture(files);
-    final c = HubController(access, sampleLoader: () async => files);
-    addTearDown(() {
-      c.dispose();
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    });
-    await tester.pumpWidget(ContextHubApp(controller: c));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('サンプルで試す'));
-    await tester.pumpAndSettle();
-    await openPage(tester, 'recent');
-    expect(find.byKey(const Key('records-weekly')), findsNothing);
-    await openPage(tester, 'digest');
-    expect(find.byKey(const Key('digest-weekly')), findsNothing);
+  testWidgets('対応前の本体では、「見直す」も、「記録」の入口も出さない', (t) async {
+    final (c, _) = await _open(t, withoutWeeklyReview(fixtureFiles()));
+    await openPage(t, 'recent');
+    expect(_at('records-weekly'), findsNothing);
+    await openPage(t, 'weekly');
+    expect(find.text('この7日間'), findsWidgets);
+    expect(_at('weekly-review'), findsNothing);
+    expect(_at('weekly-done'), findsNothing);
     await expectLater(c.requestWeeklyReview(), throwsStateError);
   });
 }

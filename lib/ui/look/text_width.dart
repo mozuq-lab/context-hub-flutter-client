@@ -12,3 +12,21 @@ double textWidth(BuildContext context, String text, TextStyle? style) {
   painter.dispose();
   return width;
 }
+
+/// [span]が、幅[width]の中で[lines]行までに収まるか（端末の文字の大きさを当てる）。
+bool textFits(
+  BuildContext context,
+  InlineSpan span,
+  double width, {
+  required int lines,
+}) {
+  final painter = TextPainter(
+    text: TextSpan(style: DefaultTextStyle.of(context).style, children: [span]),
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    maxLines: lines,
+  )..layout(maxWidth: width);
+  final fits = !painter.didExceedMaxLines;
+  painter.dispose();
+  return fits;
+}

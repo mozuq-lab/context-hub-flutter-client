@@ -6,6 +6,7 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/look/phrase_text.dart';
 import 'continuation_effort_test.dart' show withEffort;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
@@ -165,7 +166,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('プロジェクト · 進行中'), findsOneWidget);
+    expect(topTitle(tester), 'プロジェクト');
+    expect(tester.widget<PhraseText>(key('project-title')).data, '別のアプリ');
     expect(tester.takeException(), isNull);
   });
 

@@ -15,6 +15,7 @@ import 'package:context_hub_client/ui/app.dart';
 
 import 'capture_test.dart' show TempAccess, location;
 import 'nav_helpers.dart';
+import 'package:context_hub_client/ui/labels.dart' show manualLineLabel;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
 
@@ -323,8 +324,11 @@ void main() {
     await tester.tap(find.byKey(const Key('project-context-hub')).first);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('now-conflict')), findsOneWidget);
-    expect(find.text('まとめの更新が止まっています'), findsOneWidget);
-    expect(find.textContaining('手で直した次の一手'), findsWidgets);
+    expect(find.text('まとめの更新が止まっています。'), findsOneWidget);
+    // 行の後ろに付いている出典（入力ID・日時など）は出さない。
+    expect(find.text('・手で直した次の一手'), findsOneWidget);
+    expect(manualLineLabel('## 現在地'), '現在地');
+    expect(manualLineLabel('---'), '---');
     await tester.tap(find.byKey(const Key('conflict-resolve')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('confirm-action')));
@@ -333,7 +337,10 @@ void main() {
         .map(parseMarkdown)
         .firstWhere((d) => d.meta['operation'] == 'conflict-resolve');
     expect(resolve.meta['target'], nowPath);
-    expect(find.textContaining('AIの版に戻す依頼を送りました'), findsOneWidget);
+    expect(find.textContaining('AIの版に戻す依頼を保存しました。'), findsOneWidget);
+    // 送った後は、待っていることを示し、同じ操作を重ねて出さない。
+    expect(find.byKey(const Key('conflict-resolve')), findsNothing);
+    expect(find.text('AIの版に戻す依頼は、まだ反映されていません。'), findsOneWidget);
 
     await openPage(tester, 'projects');
     await tapShown(tester, find.byKey(const Key('new-project')));
@@ -344,7 +351,7 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('project-create-submit')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('名前・別名と重なります'), findsOneWidget);
+    expect(find.textContaining('名前・呼び名と重なります'), findsOneWidget);
     await tester.enterText(
       find.byKey(const Key('project-create-title')),
       '家庭菜園',
@@ -372,7 +379,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(Key('all-pending-project-$id')),
-        matching: find.text('作成依頼中'),
+        matching: find.text('「家庭菜園」は、まだ反映されていません。'),
       ),
       findsOneWidget,
     );

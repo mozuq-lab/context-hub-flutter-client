@@ -673,6 +673,7 @@ void main() {
       await tester.pumpAndSettle();
       await openPage(tester, 'recent');
       expect(button, findsNothing);
+      await openRecordNav(tester);
       await press(tester, find.byKey(const Key('records-intake')));
       expect(topTitle(tester), '送ったものの一覧');
       await tapShown(tester, row);

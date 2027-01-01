@@ -42,7 +42,11 @@ extension HubScreenHead on HubViewState {
                 children: [
                   Semantics(
                     header: true,
-                    child: PhraseText(text, style: look.headingStyle),
+                    child: PhraseText(
+                      text,
+                      key: const Key('screen-title'),
+                      style: look.headingStyle,
+                    ),
                   ),
                   if (count != null)
                     Padding(
@@ -74,6 +78,7 @@ extension HubScreenHead on HubViewState {
                           : 14 + textWidth(context, count, look.numberStyle)) +
                       2 +
                       GuideButton.widthOf(context) +
+                      trailing.length * _backSize +
                       SyncButton.widthOf(context, now) <=
                   box.maxWidth;
           return Row(
@@ -91,6 +96,173 @@ extension HubScreenHead on HubViewState {
           );
         },
       ),
+    );
+  }
+
+  /// 主な画面の頭（[screenHead]）を、本文の端にそろえて置く。ほかの画面から直接開いているときは、その画面へ戻る印を前に付ける。
+  Widget mainHead(
+    String text, {
+    String? count,
+    Key? countKey,
+    List<Widget> trailing = const [],
+  }) {
+    final head = screenHead(
+      text,
+      count: count,
+      countKey: countKey,
+      trailing: trailing,
+    );
+    if (!direct) return nextInset(head);
+    final (:before, :after) = _besideBack;
+    return Row(
+      children: [
+        SizedBox(width: before),
+        _backMark,
+        SizedBox(width: after),
+        Expanded(child: head),
+        SizedBox(width: HubRow.overhang(HubLook.of(context))),
+      ],
+    );
+  }
+
+  /// 見出しの横に並べる印（戻る・カレンダーなど）の、押せる範囲。
+  double get _backSize {
+    final look = HubLook.of(context);
+    return look.touch ? 48 : look.iconBox;
+  }
+
+  /// 前の画面へ戻る印。
+  Widget get _backMark => IconButton(
+    key: const Key('page-back'),
+    tooltip: '戻る',
+    constraints: BoxConstraints.tightFor(width: _backSize, height: _backSize),
+    padding: EdgeInsets.zero,
+    onPressed: widget.shell.back,
+    icon: const HubIcon(HubIcons.back, size: 20),
+  );
+
+  /// 戻る印の左右の空き。マウスで使うときは、印を行の印に、続く題を行の文にそろえる。
+  ({double before, double after}) get _besideBack {
+    final look = HubLook.of(context);
+    return look.touch
+        ? (before: 0, after: 0)
+        : (
+            before: HubRow.overhang(look) + 10 - _backSize / 2,
+            after: 32 - 10 - _backSize / 2,
+          );
+  }
+
+  /// 主な画面から開いた画面（プロジェクト・この7日間・月と年・人・文脈かご）の頭。戻る印と題、右端に操作を並べる。
+  ///
+  /// 狭い画面では、題を次の行に置き、戻る印の隣に、どの画面の中かを[place]で示す。[note]は題の隣に小さく添える語（日付の範囲など）。
+  /// [actions]には操作に使える幅（広い画面では限りなし）を渡し、操作と、その幅（置き場の名前も並ぶかを決める）を返してもらう。
+  Widget pageHead(
+    String text, {
+    required bool wide,
+    required String place,
+    Key? titleKey,
+    String? note,
+    Key? noteKey,
+    ({double width, List<Widget> children}) Function(double room)? actions,
+  }) {
+    final look = HubLook.of(context),
+        size = _backSize,
+        style = wide ? look.headingStyle : look.sectionStyle(look.title + 2),
+        line =
+            MediaQuery.textScalerOf(context).scale(style.fontSize!) *
+            style.height!,
+        height = math.max(line, look.touch ? 48.0 : 40.0);
+    // 長い題が折り返しても、印とボタンは題の1行目にそろえる。
+    Widget level(Widget child) => SizedBox(
+      height: height,
+      child: Center(widthFactor: 1, child: child),
+    );
+    final heading = Semantics(
+          header: true,
+          child: PhraseText(text, key: titleKey, style: style),
+        ),
+        title = Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Flexible(
+              child: Padding(
+                padding: EdgeInsets.only(top: (height - line) / 2),
+                child: note == null
+                    ? heading
+                    : Wrap(
+                        spacing: 14,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          heading,
+                          Padding(
+                            // 大きな題の文字の下端に、小さな語の下端をそろえる。
+                            padding: EdgeInsets.only(top: look.touch ? 6 : 10),
+                            child: Text(
+                              note,
+                              key: noteKey,
+                              style: look.numberStyle,
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+            level(guideMark),
+          ],
+        );
+    if (wide) {
+      final (:before, :after) = _besideBack;
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: before),
+          level(_backMark),
+          SizedBox(width: after),
+          Expanded(child: title),
+          for (final (i, action)
+              in (actions?.call(double.infinity).children ?? const <Widget>[])
+                  .indexed) ...[
+            SizedBox(width: i == 0 ? 12 : 4),
+            level(action),
+          ],
+          SizedBox(width: look.touch ? 0 : HubRow.overhang(look)),
+        ],
+      );
+    }
+    final sync = syncMark(iconOnly: true);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LayoutBuilder(
+          builder: (context, box) {
+            final room =
+                    box.maxWidth -
+                    size -
+                    (sync == null ? 0 : SyncButton.iconWidth(look)),
+                own = actions?.call(room),
+                named =
+                    (own?.width ?? 0) +
+                        textWidth(context, place, look.noteStyle) +
+                        12 <=
+                    room;
+            return Row(
+              children: [
+                _backMark,
+                Expanded(
+                  child: named
+                      ? ExcludeSemantics(
+                          child: Text(place, style: look.noteStyle),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+                ...?own?.children,
+                ?sync,
+              ],
+            );
+          },
+        ),
+        nextInset(title),
+      ],
     );
   }
 
@@ -209,6 +381,10 @@ extension HubScreenHead on HubViewState {
 /// 日付の言い方（「12月29日」）。
 String monthDay(String date) =>
     '${int.parse(date.substring(5, 7))}月${int.parse(date.substring(8, 10))}日';
+
+/// 日付の短い言い方（「12/29」）。
+String shortDay(String date) =>
+    '${int.parse(date.substring(5, 7))}/${int.parse(date.substring(8, 10))}';
 
 /// 曜日の名前（「火曜日」）。
 String weekdayName(String date) =>

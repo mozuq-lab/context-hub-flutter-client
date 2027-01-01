@@ -163,7 +163,7 @@ final _captureKind = _IntakeKind(
     if (_referenceCaptureOf(m)) {
       repo._captureReferenceRequest(item, read.capturedInputId);
     }
-    // 項目についてのメモは、原文が届くまで「メモを保存済み（反映待ち）」として項目の詳細に示す。
+    // 項目についてのメモは、原文が届くまで「メモを保存済み（反映待ち）」として、その項目を押したところに示す。
     if (_aboutItemOf(m) case final key?
         when item.state == 'waiting' ||
             (item.state == 'accepted' &&
@@ -296,7 +296,7 @@ final _correctKind = _IntakeKind(
   },
 );
 
-/// 資料棚に加える・外す・名前を変える依頼。
+/// 資料に加える・資料から外す・名前を変える依頼。
 final _referenceMarkKind = _IntakeKind(
   const ['reference-mark'],
   check: (repo, m, doc) => _require(
@@ -311,7 +311,7 @@ final _referenceMarkKind = _IntakeKind(
   title: (repo, read) {
     final m = read.m;
     return '${m['action'] == 'remove'
-        ? '資料棚から外す依頼'
+        ? '資料から外す依頼'
         : m['title'] is String
         ? '資料の名前の依頼（${m['title']}）'
         : '資料に加える依頼'}: ${repo._referenceTitle(m['input_id'] as String)}';

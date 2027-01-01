@@ -297,126 +297,36 @@ class ClosedIdea {
   final String id, action, on;
 }
 
-/// 本体が書く週次レビューの点検の一覧（90_system/weekly-review.json）の、項目を指す行。
-/// [scope]はプロジェクトIDか、プロジェクト未定の`_unassigned`。[date]は段によって、根拠のメモの日付（長く残っている項目）・
-/// 頼んだ日（連絡待ち）・期日（期日）。
-class WeeklyItem {
-  const WeeklyItem({
-    required this.scope,
-    required this.key,
-    required this.section,
-    required this.label,
-    required this.text,
-    required this.date,
-    this.bucket,
-    this.check = false,
-  });
-  final String scope, key, section, label, text, date;
+/// 本体が書く週次レビューの点検の一覧。
+const weeklyReviewPath = '90_system/weekly-review.json';
 
-  /// 期日の区分（overdue・today・week）。期日の段の行だけ。
-  final String? bucket;
-
-  /// 連絡待ちで、見直す日が来たもの。
-  final bool check;
-}
-
-/// 週次レビューの点検の一覧の、進行中のプロジェクト1件。[next]は連絡待ち・「いつかやる」を除いた次の一手の数
-/// （本体が項目一覧を読めなかったときはnull）。
-class WeeklyProject {
-  const WeeklyProject({
-    required this.id,
-    required this.title,
-    required this.next,
-    required this.open,
-    required this.waiting,
-    required this.hints,
-    required this.stale,
-  });
-  final String id, title;
-  final int? next, open;
-  final int waiting, hints;
-  final bool stale;
-
-  /// 次の一手も連絡待ちもないプロジェクト（次の一手を足すか、休止・完了にする）。
-  bool get empty => next == 0 && waiting == 0;
-}
-
-/// 本体が書く週次レビューの点検の一覧。行はモデルを使わずに作られ、アプリは今の項目一覧と照らして片付いた行を除く。
+/// [weeklyReviewPath]のうち、アプリが使うもの（見直しに出す日数の目安と、最後に見直した日）。
+/// 見直すものそのものは、アプリが今の記録から数える（`lib/core/week_checks.dart`）。
 class WeeklyReview {
   const WeeklyReview({
     required this.generatedAt,
     required this.intervalDays,
     required this.nextStaleDays,
     required this.openStaleDays,
-    required this.projectStaleDays,
+    required this.softLateDays,
+    required this.concernQuietDays,
     required this.lastReviewId,
     required this.lastReviewOn,
-    required this.candidates,
-    required this.drafts,
-    required this.unassignedActions,
-    required this.unassignedSuggestions,
-    required this.projects,
-    required this.lingering,
-    required this.lingeringTotal,
-    required this.waiting,
-    this.progressStale = const [],
-    this.progressStaleTotal = 0,
-    this.delegatedStale = const [],
-    this.delegatedStaleTotal = 0,
-    this.promiseUndated = const [],
-    this.promiseUndatedTotal = 0,
-    this.undecided = const [],
-    this.undecidedTotal = 0,
-    this.undecidedDays = optionsUndecidedDaysDefault,
-    this.concerns = const [],
-    this.concernsTotal = 0,
-    this.concernQuietDays = 30,
-    this.softLate = const [],
-    this.softLateTotal = 0,
-    this.softLateDays = softLateReviewDays,
-    required this.dated,
-    required this.datedTotal,
-    required this.somedayTotal,
-    required this.somedayStale,
   });
+
+  /// 一覧を作った日時（「見直した」が反映されたかを見る）。
   final DateTime generatedAt;
-  final int intervalDays, nextStaleDays, openStaleDays, projectStaleDays;
+
+  /// 週次レビューの間隔と、次の一手・まだ決めていないことが長く残っている・「目安」の期日を過ぎたまま・重さ「大」の懸念を
+  /// 長く見直していない、とみなす日数。
+  final int intervalDays,
+      nextStaleDays,
+      openStaleDays,
+      softLateDays,
+      concernQuietDays;
 
   /// 最後に本人が見直しを報告した記録のIDと日付（YYYY-MM-DD）。記録がなければnull。
   final String? lastReviewId, lastReviewOn;
-  final int candidates, drafts, unassignedActions, unassignedSuggestions;
-  final List<WeeklyProject> projects;
-  final List<WeeklyItem> lingering, waiting, dated;
-  final int lingeringTotal, datedTotal, somedayTotal, somedayStale;
-
-  /// 止まった取りかかり中（印もひとことも長く更新していない次の一手。更新の古い順）と、その総数。対応前の本体では空。
-  /// 行の日付（[WeeklyItem.date]）は始めた日。
-  final List<WeeklyItem> progressStale;
-  final int progressStaleTotal;
-
-  /// 動きのないAIに任せた項目（任せた日と作業したAIの名指しの新しいほうから長く動きのないもの。任せた日の古い順）と、その総数。
-  /// 対応前の本体では空。行の日付は任せた日。
-  final List<WeeklyItem> delegatedStale;
-  final int delegatedStaleTotal;
-
-  /// 頼まれてから長くたち、期日のない頼まれたこと（頼まれた日の古い順）と、その総数。対応前の本体では空。行の日付は頼まれた日。
-  final List<WeeklyItem> promiseUndated;
-  final int promiseUndatedTotal;
-
-  /// 決めかねている問い（選択肢を並べて[undecidedDays]日以上決めていない未解決。並べた日の古い順）と、その総数。
-  /// 対応前の本体では空。行の日付は最初に並べた日。
-  final List<WeeklyItem> undecided;
-  final int undecidedTotal, undecidedDays;
-
-  /// 見直す懸念（見直す日が来たもの、重さ「大」で[concernQuietDays]日以上見直していないもの。進行中のプロジェクトだけ）と、その総数。
-  /// 対応前の本体・1件もないときは空。
-  final List<WeeklyConcern> concerns;
-  final int concernsTotal, concernQuietDays;
-
-  /// 「目安」の期日を[softLateDays]日以上過ぎたままの項目（目安の古い順）と、その総数。対応前の本体・1件もないときは空。
-  /// 行の日付は目安の日。
-  final List<WeeklyItem> softLate;
-  final int softLateTotal, softLateDays;
 
   /// 最後に見直してから[today]までの日数。記録がなければnull。
   int? daysSinceReview(String today) =>
@@ -429,28 +339,8 @@ class WeeklyReview {
   }
 }
 
-/// 週次レビューの見直す懸念の1行（本体のweekly-review.jsonの`concerns`）。
-/// [due]は見直す日が来たもの、[quiet]は重さ「大」で長く見直していないもの。[lastLooked]は最後に見直した日（見直していなければ置いた日）。
-class WeeklyConcern {
-  const WeeklyConcern({
-    required this.projectId,
-    required this.title,
-    required this.concernId,
-    required this.text,
-    required this.weight,
-    required this.reviewOn,
-    required this.lastLooked,
-    required this.due,
-    required this.quiet,
-  });
-  final String projectId, title, concernId, text, weight, lastLooked;
-  final String? reviewOn;
-  final bool due, quiet;
-}
-
-/// 週次レビューの段（点検の順）。insightsは今週の気づきがあるときだけ使う。
-const weeklySteps = [
-  'insights',
+/// 「見直す」（週次レビュー）の段の名前（並べる順）。端末に残す進み具合に使う。
+const weekStepNames = [
   'inbox',
   'unassigned',
   'projects',
@@ -458,48 +348,52 @@ const weeklySteps = [
   'waiting',
   'dates',
   'someday',
-  'finish',
 ];
 
-/// 週次レビューの段の名前。
-const weeklyStepLabels = {
-  'insights': '今週の気づき',
-  'inbox': '候補',
-  'unassigned': 'プロジェクト未定',
-  'projects': '進行中のプロジェクト',
-  'stale': '止まっている',
-  'waiting': '返事待ち',
-  'dates': '期日',
-  'someday': 'いつかやる',
-  'finish': '見直した',
-};
-
 /// 週次レビューの途中の進み具合（端末だけに保存する。Vaultには書かない）。
-/// [base]は始めた時点の最後の見直しの記録ID（なければ空）。別の端末やCLIで見直しを報告すると、続きは捨てる。
+/// [seen]は見終えた段（[weekStepNames]のどれか）。[base]は始めた時点の最後の見直しの記録ID（なければ空）。別の端末やCLIで
+/// 見直しを報告すると、続きは捨てる。
 class WeeklyProgress {
   const WeeklyProgress({
-    required this.step,
+    required this.seen,
     required this.started,
     required this.base,
   });
-  final String step, started, base;
+  final Set<String> seen;
+  final String started, base;
+
+  /// 前の版のアプリの段の並び。前の版は、見終えた段ではなく、いまいる段だけを残していた。
+  static const _steps = ['insights', ...weekStepNames, 'finish'];
 
   static WeeklyProgress? fromJson(Object? value) {
     if (value is! Map) return null;
     final step = value['step'],
+        seen = value['seen'],
         started = value['started'],
         base = value['base'];
-    if (step is! String ||
-        !weeklySteps.contains(step) ||
-        !validScheduleDate(started) ||
-        base is! String) {
-      return null;
-    }
-    return WeeklyProgress(step: step, started: started as String, base: base);
+    if (!validScheduleDate(started) || base is! String) return null;
+    // 前の版が残したものは、いまいる段より前を、見終えたものとして読む。
+    final Iterable<Object?>? done = seen is List
+        ? seen
+        : _steps.contains(step)
+        ? _steps.take(_steps.indexOf(step as String))
+        : null;
+    if (done == null) return null;
+    return WeeklyProgress(
+      seen: {
+        for (final name in weekStepNames)
+          if (done.contains(name)) name,
+      },
+      started: started as String,
+      base: base,
+    );
   }
 
   Map<String, Object> toJson() => {
-    'step': step,
+    // 前の版のアプリに戻しても、続きから始められるようにする。
+    'step':
+        weekStepNames.where((s) => !seen.contains(s)).firstOrNull ?? 'finish',
+    'seen': [...seen],
     'started': started,
     'base': base,
   };

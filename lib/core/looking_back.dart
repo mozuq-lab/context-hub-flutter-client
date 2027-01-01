@@ -1,5 +1,5 @@
 /// 前の今ごろ（本体のlooking-back.ts）。今日からちょうど1か月前・3か月前・半年前・1年前の日に書いたメモ・作業要約を、
-/// 各日[lookingBackPerDay]件まで出す。日の数え方は「日付から振り返る」と同じで、モデルは使わず、読んだ印も付けない。
+/// 各日[lookingBackPerDay]件まで出す。日の数え方は「記録」のカレンダーと同じで、モデルは使わず、読んだ印も付けない。
 library;
 
 /// 何か月前の日を出すか（本体のLOOKING_BACK_OFFSETS。本体の`intake-features.json`の`looking_back`で上書きする）。

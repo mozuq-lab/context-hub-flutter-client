@@ -7,7 +7,8 @@ import '../../core/confirm_list.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/next_list.dart';
-import '../../core/parser.dart' show clip, plainInline;
+import '../../core/parser.dart' show clip, plainText;
+import '../../core/record_list.dart' show RecordEntry;
 import '../../core/reflection.dart';
 import '../../core/repository.dart';
 import '../../core/today.dart';
@@ -21,6 +22,7 @@ import '../look/marks.dart';
 import '../look/phrase_text.dart';
 import '../look/row.dart';
 import '../look/tap.dart';
+import '../look/text_width.dart';
 import '../notice.dart';
 import '../preference_sync_view.dart';
 import '../undo.dart';
@@ -36,6 +38,7 @@ import 'next_add.dart';
 import 'next_page.dart';
 import 'next_pane.dart';
 import 'next_row.dart';
+import 'record_pane.dart';
 import 'screen_head.dart';
 import 'session.dart';
 import 'today_pick_page.dart';
@@ -46,7 +49,7 @@ import 'today_pick_page.dart';
 /// 何を並べるかは[TodayView]が決める。今日の3つは端末に残し、好みを端末間でそろえているときだけ、ほかの端末と同じにする。
 extension HubToday on HubViewState {
   Widget todayScreen(List<Widget> notices) {
-    final view = TodayView(repo, now: DateTime.now(), focus: c.today);
+    final view = TodayView(repo, now: hubNow(), focus: c.today);
     if (picking) return todayPickScreen(view, notices);
     final entries = [
       ...view.carry,
@@ -588,20 +591,6 @@ extension HubToday on HubViewState {
     ),
   );
 
-  /// 「今日やる」「今日の3つから外す」（プロジェクトの画面の、項目の操作に並べる）。
-  Widget todayToggle(String projectId, String key) {
-    final on = c.today.picked(key);
-    return TextButton.icon(
-      key: Key('today-${key.substring(0, 12)}'),
-      // 3つ埋まっている間は、外す操作だけを受け付ける。
-      onPressed: !on && c.todayFull
-          ? null
-          : () => setToday(projectId, key, !on),
-      icon: Icon(on ? Icons.wb_sunny : Icons.wb_sunny_outlined, size: 15),
-      label: Text(on ? '今日の3つから外す' : '今日やる'),
-    );
-  }
-
   /// 今日の3つに入れる・外す。変えられたらtrue。
   Future<bool> setToday(String projectId, String key, bool on) =>
       _changeToday(() => c.setToday(projectId, key, on));
@@ -874,23 +863,20 @@ extension HubToday on HubViewState {
   static const nearPart = 'today-near';
 
   Widget _nearPart(TodayView view, NextView rows) {
-    const title = '期日が近いもの', limit = 5;
-    // 残りが1件だけなら、畳んでも場所は変わらないので出す。
-    final near = view.near,
-        cut = near.length > limit + 1 && !nextOpened.contains(nearPart),
-        shown = cut ? near.take(limit).toList() : near;
+    const title = '期日が近いもの';
+    final (:shown, :hidden) = splitRows(nearPart, view.near, limit: 5);
     return KeepInView(
       key: const ValueKey('part-near'),
       active: nextReveal == nearPart,
       child: screenPart('near', [
         nextInset(const HubSection(title, key: Key(nearPart))),
         for (final row in shown) nextRow(row, rows),
-        if (cut)
+        if (hidden.isNotEmpty)
           Padding(
             padding: EdgeInsets.only(
               left: HubRow.textInset(HubLook.of(context)),
             ),
-            child: moreRows(nearPart, title, near, shown: shown.length),
+            child: moreRows(nearPart, title, hidden),
           ),
       ]),
     );
@@ -928,11 +914,7 @@ extension HubToday on HubViewState {
         nextInset(confirmCard(queue.first, today: true)),
       ]);
     }
-    final groups = ConfirmGroups(
-      repo,
-      now: DateTime.now(),
-      picked: c.today.keys,
-    );
+    final groups = ConfirmGroups(repo, now: hubNow(), picked: c.today.keys);
     final most = [for (final g in groups.present) (g, groups.count(g))]
       ..sort((a, b) => b.$2.compareTo(a.$2));
     if (all.isEmpty && most.isEmpty && !asked) return null;
@@ -968,17 +950,19 @@ extension HubToday on HubViewState {
         doing = [
           for (final r in view.doing)
             if (!offered.contains(r.id)) r,
-        ],
-        shown = nextOpened.contains(_doingPart)
-            ? doing
-            : doing.take(todayContinues).toList();
+        ];
+    final (:shown, :hidden) = splitRows(
+      _doingPart,
+      doing,
+      limit: todayContinues,
+    );
     return screenPart('continue', [
       nextInset(const HubSection('続きから', key: Key('today-continue'))),
       for (final row in shown) nextRow(row, rows),
-      if (shown.length < doing.length)
+      if (hidden.isNotEmpty)
         Padding(
           padding: EdgeInsets.only(left: HubRow.textInset(look)),
-          child: moreRows(_doingPart, '取りかかり中', doing, shown: shown.length),
+          child: moreRows(_doingPart, '取りかかり中', hidden),
         ),
       if (shown.isNotEmpty && view.continues.isNotEmpty)
         const SizedBox(height: 6),
@@ -1127,12 +1111,12 @@ extension HubToday on HubViewState {
     );
   }
 
-  /// 最近のメモの1件。自分の文は明朝で、最初のほうだけを出す。押すと開く。
+  /// 最近のメモの1件。自分の文は明朝で、最初のほうだけを出す。押すと、中身と操作を出す。
   Widget recentMemoLine(RecentMemo m) {
     final look = HubLook.of(context),
         own = m.shown.origin == 'user-note',
         at = m.root.at ?? m.root.receivedAt,
-        flat = plainInline(m.shown.body.replaceAll(RegExp(r'\s+'), ' ').trim()),
+        flat = plainText(m.shown.body).replaceAll(RegExp(r'\s+'), ' '),
         text = own && flat.isNotEmpty ? clip(flat, 72) : m.shown.title,
         when = [
           if (at != null) nextWritten(hubToday(at), hubToday()),
@@ -1144,32 +1128,58 @@ extension HubToday on HubViewState {
         key: ValueKey('memo-line-${m.shown.id}'),
         radius: 6,
         label: '${own ? '' : 'AIの作業の記録: '}$text、$when',
-        onTap: () =>
-            m.shown.pending ? openPendingMemo(m.shown) : open(m.shown.id),
+        focusNode: nextLine(RecordEntry.idOf(m.root)),
+        onTap: () => openMemo(m.root),
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: look.touch ? 48 : 28),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  if (!own)
-                    TextSpan(text: 'AIの作業の記録\u3000', style: look.noteStyle),
-                  TextSpan(
-                    text: text,
-                    style: own
-                        ? look.ownStyle(look.row)
-                        : look.bodyStyle.copyWith(color: look.sub),
-                  ),
-                  // 「昨日」が2行に割れないように、文字の間をつないでおく。
-                  TextSpan(
-                    text: '\u3000${when.split('').join('\u2060')}',
-                    style: look.numberStyle,
-                  ),
-                ],
-              ),
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final words = TextSpan(
+                      children: [
+                        if (!own)
+                          TextSpan(
+                            text: 'AIの作業の記録\u3000',
+                            style: look.noteStyle,
+                          ),
+                        TextSpan(
+                          text: text,
+                          style: own
+                              ? look.ownStyle(look.row)
+                              : look.bodyStyle.copyWith(color: look.sub),
+                        ),
+                      ],
+                    ),
+                    // 「昨日」が2行に割れないように、文字の間をつないでおく。
+                    date = TextSpan(
+                      text: when.split('').join('\u2060'),
+                      style: look.numberStyle,
+                    ),
+                    line = TextSpan(
+                      children: [
+                        words,
+                        const TextSpan(text: '\u3000'),
+                        date,
+                      ],
+                    );
+                if (textFits(context, line, box.maxWidth, lines: 3)) {
+                  return Text.rich(line);
+                }
+                // 長い文は途中で切り、日付と「反映待ち」は、下の行に必ず出す。
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text.rich(
+                      words,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text.rich(date),
+                  ],
+                );
+              },
             ),
           ),
         ),

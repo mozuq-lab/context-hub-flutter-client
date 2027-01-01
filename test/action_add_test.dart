@@ -13,9 +13,17 @@ import 'package:context_hub_client/ui/app.dart';
 import 'dart:async';
 import 'nav_helpers.dart';
 import 'capture_test.dart' show TempAccess, location;
+import 'fixtures.dart' show UnassignedRows;
 import 'home_widget_test.dart' show HomeScreenAccess;
 import 'package:context_hub_client/ui/hub/action_add.dart' show showActionAdd;
+import 'package:context_hub_client/ui/dialogs/capture_dialog.dart' show WriteWay;
 import 'package:context_hub_client/ui/hub/hub_view.dart' show HubView;
+import 'package:context_hub_client/ui/hub/next_row.dart' show nextDate;
+import 'package:context_hub_client/ui/look/buttons.dart' show HubSegments;
+import 'package:context_hub_client/ui/look/select.dart' show HubSelect;
+import 'package:context_hub_client/ui/undo.dart' show wordsKept;
+import 'package:context_hub_client/ui/write_parts.dart' show WriteNote;
+import 'next_access.dart' show SeedAccess, noticeText;
 import 'shortcuts_test.dart' show press;
 import 'unassigned_proposals_test.dart' show inboxFiles, sample;
 import 'widget_test.dart' show MemoryUIAccess;
@@ -86,6 +94,24 @@ Future<HubController> controllerOf(
 List<Map<String, dynamic>> requestsOf(MemoryUIAccess a) => [
   for (final raw in a.requests.values) parseMarkdown(raw).meta,
 ];
+
+/// 書く欄[key]の文。
+String typed(WidgetTester t, String key) =>
+    t.widget<TextField>(find.byKey(Key(key))).controller!.text;
+
+/// 主なボタンの文（「足す」「3件を足す」）。
+String submitText(WidgetTester t) => t
+    .widget<Text>(
+      find.descendant(
+        of: find.byKey(const Key('action-submit')),
+        matching: find.byType(Text),
+      ),
+    )
+    .data!;
+
+/// 足せなかった訳。
+String failure(WidgetTester t) =>
+    t.widget<WriteNote>(find.byKey(const Key('action-failure'))).text;
 
 void main() {
   test('対応表から、追加と一緒に期日と繰り返しを付けられるかを読む', () {
@@ -346,39 +372,30 @@ void main() {
     expect({for (final r in requestsOf(access)) r['request_id']}, hasLength(3));
   });
 
-  testWidgets('狭い画面の「書く」から、期日と繰り返しを付けて複数の行動をまとめて追加する', (t) async {
+  testWidgets('狭い画面の「書く」から、期日と繰り返しを付けて複数の行動をまとめて足す', (t) async {
     final a = MemoryUIAccess(),
         c = await sample(t, a, inboxFiles(), size: const Size(390, 900));
-    // 次の一手を足す画面は、「書く」で開く画面の中にある（下のタブを増やさない）。
-    expect(find.byKey(const Key('new-action')), findsNothing);
-    await openAdd(t);
-    expect(find.byKey(const Key('action-dialog')), findsOneWidget);
-    // 画面の外の入口からは、プロジェクトを決めない行動を最初に選んでおく。
-    expect(find.textContaining('プロジェクト未定の次の一手に載ります。'), findsOneWidget);
-    // まとめて追加の説明は、欄の下の説明と分けて、狭い画面でも切らずに示す。
-    expect(find.byKey(const Key('action-multiple-note')), findsOneWidget);
+    // やることを足す入口は、「書く」の中の切り替えにある（下のタブを増やさない）。
+    await openWrite(t, 1);
+    expect(find.byKey(const Key('memo-text')), findsOneWidget);
+    expect(submitText(t), '足す');
     // 改行の種類によらず行に分け、表から貼り付けた行のタブは空白にする。空の行と同じ文面の行は数えない。
     await t.enterText(
-      find.byKey(const Key('action-text')),
+      find.byKey(const Key('memo-text')),
       '牛乳を買う\r\n\n 卵を買う \n牛乳を買う\nパンを\t買う',
     );
     await t.pumpAndSettle();
-    expect(find.text('3件'), findsOneWidget);
-    expect(find.text('3件を足す'), findsOneWidget);
+    expect(submitText(t), '3件を足す');
+    await openWriteMore(t);
+    // プロジェクトを開いていなければ、決めない行動を最初に選んでおく。
+    expect(find.textContaining('プロジェクト未定の次の一手に載ります。'), findsOneWidget);
     // 繰り返しは、期日を入れるまで選べない。
     ChoiceChip chip(String key) => t.widget<ChoiceChip>(find.byKey(Key(key)));
     expect(chip('action-repeat-week-1').onSelected, isNull);
-    await t.ensureVisible(find.byKey(const Key('action-due-1')));
-    await t.tap(find.byKey(const Key('action-due-1')));
-    await t.pumpAndSettle();
+    await choose(t, 'action-due', 'action-due-1');
     final tomorrow = addScheduleDays(hubToday(), 1);
-    expect(
-      t.widget<TextField>(find.byKey(const Key('action-due'))).controller!.text,
-      tomorrow,
-    );
-    await t.ensureVisible(find.byKey(const Key('action-repeat-week-1')));
-    await t.tap(find.byKey(const Key('action-repeat-week-1')));
-    await t.pumpAndSettle();
+    expect(dueShown(t), '明日');
+    await tapShown(t, find.byKey(const Key('action-repeat-week-1')));
     expect(chip('action-repeat-week-1').selected, isTrue);
     await t.tap(find.byKey(const Key('action-submit')));
     await t.pumpAndSettle();
@@ -394,9 +411,12 @@ void main() {
       [for (final raw in a.requests.values) parseMarkdown(raw).body.trim()],
       ['牛乳を買う', '卵を買う', 'パンを 買う'],
     );
-    expect(find.textContaining('次の一手に3件を足しました。'), findsOneWidget);
+    expect(noticeText(t), startsWith('次の一手に3件を足しました。'));
     // すべて保存できたので、次に開いた画面には何も戻さない。
-    expect(c.keptActionDraft(), isNull);
+    expect(await c.leftLines(), isNull);
+    await openWrite(t);
+    expect(find.byKey(const Key('draft-restored')), findsNothing);
+    expect(typed(t, 'memo-text'), isEmpty);
     expect(t.takeException(), isNull);
   });
 
@@ -404,10 +424,9 @@ void main() {
     final a = MemoryUIAccess(), c = await sample(t, a, inboxFiles());
     await openAdd(t);
     await t.enterText(find.byKey(const Key('action-text')), '燃えるゴミを出す');
-    await t.enterText(find.byKey(const Key('action-due')), '2026-12-01');
-    await t.pumpAndSettle();
-    await t.tap(find.byKey(const Key('action-repeat-week-1')));
-    await t.pumpAndSettle();
+    await pickDue(t, '2026-12-01');
+    await openWriteMore(t);
+    await tapShown(t, find.byKey(const Key('action-repeat-week-1')));
     await t.tap(find.byKey(const Key('action-submit')));
     await t.pumpAndSettle();
     a.current = VaultSnapshot({
@@ -425,7 +444,12 @@ void main() {
     await openRow(t, row);
     final pane = find.byKey(const Key('next-pane'));
     expect(
-      find.descendant(of: pane, matching: find.text('12/1(火)')),
+      find.descendant(
+        of: pane,
+        matching: find.text(
+          nextDate('2026-12-01', hubToday(), weekday: true),
+        ),
+      ),
       findsOneWidget,
     );
     expect(
@@ -439,27 +463,36 @@ void main() {
   testWidgets('11件以上の行は追加できないと示し、AIの行を行動にする画面は1件のまま日付の欄を出さない', (t) async {
     final a = MemoryUIAccess(), c = await sample(t, a, inboxFiles());
     await openAdd(t);
-    FilledButton submit() =>
-        t.widget<FilledButton>(find.byKey(const Key('action-submit')));
-    await t.enterText(find.byKey(const Key('action-text')), [
-      for (var i = 0; i <= actionBatchMax; i++) '行動$i',
-    ].join('\n'));
-    await t.pumpAndSettle();
-    expect(find.text('まとめて足せるのは$actionBatchMax件までです。'), findsOneWidget);
-    expect(submit().onPressed, isNull);
-    // 1件に減らすと、文字数はその1件で数える（同じ文面の行をまとめた後も、入力の全体では数えない）。
-    await t.enterText(find.byKey(const Key('action-text')), '牛乳\n牛乳');
-    await t.pumpAndSettle();
-    expect(find.text('2 / $actionTextChars'), findsOneWidget);
-    await t.enterText(
-      find.byKey(const Key('action-text')),
-      '${'あ' * (actionTextChars + 1)}\n牛乳',
+    Future<void> write(String lines) async {
+      await t.enterText(find.byKey(const Key('action-text')), lines);
+      await t.pumpAndSettle();
+    }
+
+    bool can() =>
+        t
+            .widget<FilledButton>(find.byKey(const Key('action-submit')))
+            .onPressed !=
+        null;
+    String problem() =>
+        t.widget<Text>(find.byKey(const Key('action-problem'))).data!;
+    await write([for (var i = 0; i <= actionBatchMax; i++) '行動$i'].join('\n'));
+    expect(problem(), 'まとめて足せるのは$actionBatchMax件までです。');
+    expect(can(), isFalse);
+    // 同じ文面の行は1件にまとめ、文字数もその1件で数える（入力の全体では数えない）。
+    final half = 'あ' * (actionTextChars ~/ 2 + 1);
+    await write('$half\n$half');
+    expect(find.byKey(const Key('action-problem')), findsNothing);
+    expect((submitText(t), can()), ('足す', true));
+    await write('あ' * (actionTextChars + 1));
+    expect(
+      problem(),
+      '$actionTextChars文字以内で書いてください（いま${actionTextChars + 1}文字）。',
     );
-    await t.pumpAndSettle();
-    expect(find.text('1件は$actionTextChars文字以内で入力してください。'), findsOneWidget);
-    expect(submit().onPressed, isNull);
-    await t.tap(find.text('やめる'));
-    await t.pumpAndSettle();
+    expect(can(), isFalse);
+    await write('${'あ' * (actionTextChars + 1)}\n牛乳');
+    expect(problem(), '1件は$actionTextChars文字以内で書いてください。');
+    expect(can(), isFalse);
+    await closeWrite(t);
     // AIの行を行動にするときは、元の行の期日・目安・札を本体が写すので、1件だけを追加する。
     await openPage(t, 'next');
     final repo = c.repository!,
@@ -470,30 +503,53 @@ void main() {
     await t.tap(find.byKey(const Key('pane-take-edit')));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('action-from')), findsOneWidget);
-    expect(
-      t.widget<TextField>(find.byKey(const Key('action-text'))).maxLines,
-      1,
-    );
-    for (final key in [
-      'action-multiple-note',
-      'action-due',
-      'action-repeat-none',
-      'action-effort-quick',
-    ]) {
+    // 改行は入らず、確定（Return）で足す。
+    await write('1行目\n2行目');
+    expect(typed(t, 'action-text'), isNot(contains('\n')));
+    for (final key in ['action-due', 'write-more']) {
       expect(find.byKey(Key(key)), findsNothing);
     }
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    expect(requestsOf(a), hasLength(1));
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('秘密情報らしい文字列は行ごとに確かめ、戻って直すと書いた内容のまま開き直す', (t) async {
+  testWidgets('直して「やることにする」を取り消すと、次に開いたときに直した文が戻る', (t) async {
+    final a = SeedAccess(inboxFiles()), c = await sample(t, a, a.files);
+    await openPage(t, 'next');
+    final repo = c.repository!,
+        memo = repo.unassignedMemos.firstWhere((m) => m.suggestions.isNotEmpty),
+        row = repo.unassignedRow(memo.inputId, memo.suggestions.first)!;
+    Future<void> open() async {
+      await openNextRow(t, row.key.substring(0, 12));
+      await tapShown(t, find.byKey(const Key('pane-take-edit')));
+    }
+
+    await open();
+    expect(typed(t, 'action-text'), row.text);
+    await t.enterText(find.byKey(const Key('action-text')), '自分で直した文');
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('action-submit')));
+    await t.pumpAndSettle();
+    expect(requestsOf(a), hasLength(1));
+    await t.tap(find.widgetWithText(SnackBarAction, '取り消す'));
+    await t.pumpAndSettle();
+    expect(requestsOf(a), isEmpty);
+    expect(noticeText(t), contains(wordsKept));
+    await open();
+    expect(typed(t, 'action-text'), '自分で直した文');
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('秘密情報らしい文字列は行ごとに確かめ、戻って直すと書いた内容のまま直せる', (t) async {
     const secret = 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123',
-        typed = '牛乳を買う\nキーは $secret を使う';
+        lines = '牛乳を買う\nキーは $secret を使う';
     final a = MemoryUIAccess();
     await sample(t, a, inboxFiles());
     await openAdd(t);
-    await t.enterText(find.byKey(const Key('action-text')), typed);
-    await t.enterText(find.byKey(const Key('action-due')), '2026-12-10');
-    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('action-text')), lines);
+    await pickDue(t, '2026-12-10');
     await t.tap(find.byKey(const Key('action-submit')));
     await t.pumpAndSettle();
     // 2行目にあっても知らせる。
@@ -502,11 +558,11 @@ void main() {
     await t.pumpAndSettle();
     expect(a.requests, isEmpty);
     expect(find.byKey(const Key('action-dialog')), findsOneWidget);
-    // 自分で戻ったときは、前に保存できなかった内容としては示さない。
+    // 自分で戻ったときは、足せなかったとは示さない。
     expect(find.byKey(const Key('action-restored')), findsNothing);
-    TextField field(String key) => t.widget<TextField>(find.byKey(Key(key)));
-    expect(field('action-text').controller!.text, typed);
-    expect(field('action-due').controller!.text, '2026-12-10');
+    expect(find.byKey(const Key('action-failure')), findsNothing);
+    expect(typed(t, 'action-text'), lines);
+    expect(dueShown(t), nextDate('2026-12-10', hubToday(), weekday: true));
     await t.tap(find.byKey(const Key('action-submit')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('secret-redact')));
@@ -523,47 +579,52 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('保存できなかった内容は、次に追加の画面を開いたときに戻し、やめると破棄する', (t) async {
-    final a = MemoryUIAccess(), c = await sample(t, a, inboxFiles());
-    await openAdd(t);
-    await t.enterText(find.byKey(const Key('action-text')), '牛乳を買う\n卵を買う');
-    await t.enterText(find.byKey(const Key('action-due')), '2026-12-10');
-    await t.pumpAndSettle();
-    await t.tap(find.byKey(const Key('action-repeat-week-1')));
-    await t.pumpAndSettle();
-    // 画面を開いている間に、行動の追加を知らない本体の内容へ変わった（保存の前の確認で断られる）。
-    a.current = VaultSnapshot(withoutActions());
-    await t.tap(find.byKey(const Key('action-submit')));
-    await t.pumpAndSettle();
-    expect(a.requests, isEmpty);
-    expect(find.textContaining('書いた内容は、もう一度「次の一手を足す」'), findsOneWidget);
-    expect(c.keptActionDraft()?.texts, ['牛乳を買う', '卵を買う']);
-    // 対応した本体の内容に戻ると、書いた行と選んだ期日・繰り返しを戻して開く。
-    a.current = VaultSnapshot(inboxFiles());
-    await c.reload();
-    await t.pumpAndSettle();
-    await openAdd(t);
-    expect(find.byKey(const Key('action-restored')), findsOneWidget);
-    TextField field(String key) => t.widget<TextField>(find.byKey(Key(key)));
-    expect(field('action-text').controller!.text, '牛乳を買う\n卵を買う');
-    expect(field('action-due').controller!.text, '2026-12-10');
-    expect(
-      t
-          .widget<ChoiceChip>(find.byKey(const Key('action-repeat-week-1')))
-          .selected,
-      isTrue,
-    );
-    // やめると破棄し、次は空の画面を開く。
-    await t.tap(find.text('やめる'));
-    await t.pumpAndSettle();
-    expect(c.keptActionDraft(), isNull);
-    await openAdd(t);
-    expect(find.byKey(const Key('action-restored')), findsNothing);
-    expect(field('action-text').controller!.text, isEmpty);
-    expect(t.takeException(), isNull);
-  });
+  for (final (name, leave) in [
+    ('「戻る」', (WidgetTester t) async => t.binding.handlePopRoute()),
+    // 足せずに閉じるしかないことがあるので、足せなかった後だけは「やめる」でも残す。
+    ('「やめる」', closeWrite),
+  ]) {
+    testWidgets('足せなかった内容は、$nameで閉じても次に開くと戻り、そこで「やめる」と消える', (t) async {
+      final a = MemoryUIAccess(), c = await sample(t, a, inboxFiles());
+      await openAdd(t);
+      await t.enterText(find.byKey(const Key('action-text')), '牛乳を買う\n卵を買う');
+      await pickDue(t, '2026-12-10');
+      await openWriteMore(t);
+      await tapShown(t, find.byKey(const Key('action-repeat-week-1')));
+      // 画面を開いている間に、行動の追加を知らない本体の内容へ変わった（保存の前の確認で断られる）。
+      a.current = VaultSnapshot(withoutActions());
+      await t.tap(find.byKey(const Key('action-submit')));
+      await t.pumpAndSettle();
+      expect(a.requests, isEmpty);
+      // 閉じずに、訳を欄の下に出す。
+      expect(failure(t), startsWith('足せませんでした。'));
+      expect(typed(t, 'action-text'), '牛乳を買う\n卵を買う');
+      expect(dueShown(t), nextDate('2026-12-10', hubToday(), weekday: true));
+      await leave(t);
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('action-dialog')), findsNothing);
+      expect(noticeText(t), startsWith('書いたことは、残してあります。'));
+      expect((await c.leftLines())?.lines.texts, ['牛乳を買う', '卵を買う']);
+      // 対応した本体の内容に戻ると、書いた行と選んだ期日・繰り返しを戻して開く。
+      a.current = VaultSnapshot(inboxFiles());
+      await c.reload();
+      await t.pumpAndSettle();
+      await openAdd(t);
+      expect(find.byKey(const Key('action-restored')), findsOneWidget);
+      expect(typed(t, 'action-text'), '牛乳を買う\n卵を買う');
+      expect(dueShown(t), nextDate('2026-12-10', hubToday(), weekday: true));
+      expect(find.byKey(const Key('write-tag-repeat')), findsOneWidget);
+      // やめると破棄し、次は空の画面を開く。
+      await closeWrite(t);
+      expect(await c.leftLines(), isNull);
+      await openAdd(t);
+      expect(find.byKey(const Key('action-restored')), findsNothing);
+      expect(typed(t, 'action-text'), isEmpty);
+      expect(t.takeException(), isNull);
+    });
+  }
 
-  testWidgets('途中まで保存できたら、残りの行だけを次の画面に戻す', (t) async {
+  testWidgets('途中まで足せたら、残りの行だけを欄に残し、足し直した後は、まとめて取り消せる', (t) async {
     final a = _BrokenJournalAccess(), c = await sample(t, a, inboxFiles());
     await openAdd(t);
     await t.enterText(
@@ -574,33 +635,22 @@ void main() {
     await t.tap(find.byKey(const Key('action-submit')));
     await t.pumpAndSettle();
     expect(a.requests, hasLength(1));
-    // 保存できた件数と、止まった理由を示す。
-    expect(
-      find.textContaining('3件のうち1件を保存しました。残りの2件は保存できませんでした（端末の空きがありません）'),
-      findsOneWidget,
-    );
-    expect(c.keptActionDraft()?.texts, ['卵を買う', 'パンを買う']);
+    // 足せた件数と、止まった理由を示す。
+    expect(failure(t), '3件のうち1件を足しました。残りの2件は、足せませんでした。端末の空きがありません');
+    expect(typed(t, 'action-text'), '卵を買う\nパンを買う');
     a.broken = false;
-    await openAdd(t);
-    expect(find.byKey(const Key('action-restored')), findsOneWidget);
-    expect(
-      t
-          .widget<TextField>(find.byKey(const Key('action-text')))
-          .controller!
-          .text,
-      '卵を買う\nパンを買う',
-    );
     await t.tap(find.byKey(const Key('action-submit')));
     await t.pumpAndSettle();
     expect(a.requests, hasLength(3));
-    expect(c.keptActionDraft(), isNull);
+    expect(await c.leftLines(), isNull);
+    // 先に足した1件も含めて知らせる。
+    expect(noticeText(t), startsWith('次の一手に3件を足しました。'));
     expect(t.takeException(), isNull);
   });
 
   testWidgets('文を渡して開いた画面で足せずに残った行も、前に残した行とは別に残し、次に開いたときに戻す', (t) async {
     final a = _BrokenJournalAccess(), c = await sample(t, a, inboxFiles());
     Finder key(String name) => find.byKey(Key(name));
-    String typed() => t.widget<TextField>(key('action-text')).controller!.text;
     Future<void> submit(String lines) async {
       await t.enterText(key('action-text'), lines);
       await t.pumpAndSettle();
@@ -608,9 +658,18 @@ void main() {
       await t.pumpAndSettle();
     }
 
+    Future<void> back() async {
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(key('action-dialog'), findsNothing);
+    }
+
     await openAdd(t);
     await submit('牛乳を買う\n卵を買う');
-    expect(c.keptActionDraft()?.texts, ['卵を買う']);
+    await back();
+    expect((await c.leftLines())?.lines.texts, ['卵を買う']);
+    // 足した1件のことも、残した行のことも知らせる。
+    expect(noticeText(t), '次の一手に足しました。残りは、もう一度開くと、続きから足せます。');
     // 懸念の備えなどから開いた画面には、前に残した行を混ぜない。
     a.saved = 2;
     final project = c.repository!.actionableProjects.last;
@@ -621,27 +680,23 @@ void main() {
       initialTexts: ['予備日を決める'],
     );
     await t.pumpAndSettle();
-    expect(typed(), '予備日を決める');
+    expect(typed(t, 'action-text'), '予備日を決める');
     expect(key('action-restored'), findsNothing);
     await submit('予備日を決める\n会場に電話する\n案内を送る');
-    expect(await adding, isTrue);
     expect(a.requests, hasLength(2));
-    expect(
-      find.textContaining(
-        '3件のうち1件を保存しました。残りの2件は保存できませんでした（端末の空きがありません）。もう一度「次の一手を足す」',
-      ),
-      findsOneWidget,
-    );
+    expect(failure(t), startsWith('3件のうち1件を足しました。残りの2件は、足せませんでした。'));
+    await back();
+    expect(await adding, isTrue);
 
     a.broken = false;
     for (final lines in ['会場に電話する\n案内を送る', '卵を買う']) {
       await openAdd(t);
       expect(key('action-restored'), findsOneWidget);
-      expect(typed(), lines);
+      expect(typed(t, 'action-text'), lines);
       await t.tap(key('action-submit'));
       await t.pumpAndSettle();
     }
-    expect(c.keptActionDraft(), isNull);
+    expect(await c.leftLines(), isNull);
     expect([
       for (final raw in a.requests.values.skip(1))
         (parseMarkdown(raw).body.trim(), parseMarkdown(raw).meta['project']),
@@ -658,7 +713,6 @@ void main() {
     final a = _BrokenJournalAccess()..saved = 0,
         c = await sample(t, a, inboxFiles());
     Finder key(String name) => find.byKey(Key(name));
-    String typed() => t.widget<TextField>(key('action-text')).controller!.text;
     final project = c.repository!.actionableProjects.last;
     Future<void> open() async {
       unawaited(
@@ -667,35 +721,35 @@ void main() {
       await t.pumpAndSettle();
     }
 
-    Future<void> submit(String line) async {
+    Future<void> leave(String line) async {
       await t.enterText(key('action-text'), line);
       await t.pumpAndSettle();
       await t.tap(key('action-submit'));
       await t.pumpAndSettle();
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
     }
 
     await openAdd(t);
-    await submit('牛乳を買う');
-    final kept = c.keptActionDraft()!;
+    await leave('牛乳を買う');
+    final kept = (await c.leftLines())!.lines;
     expect(kept.projectId, unassignedScope);
     expect(kept.texts, ['牛乳を買う']);
     // プロジェクト未定に足そうとした行は、プロジェクトの画面には出さず、やめても残る。
     await open();
     expect(key('action-restored'), findsNothing);
-    expect(typed(), isEmpty);
-    await t.tap(find.text('やめる'));
-    await t.pumpAndSettle();
+    expect(typed(t, 'action-text'), isEmpty);
+    await closeWrite(t);
     await open();
-    await submit('会場に電話する');
+    await leave('会場に電話する');
     expect(a.requests, isEmpty);
     a.broken = false;
     await open();
     expect(key('action-restored'), findsOneWidget);
-    expect(typed(), '会場に電話する');
-    await t.tap(find.text('やめる'));
-    await t.pumpAndSettle();
+    expect(typed(t, 'action-text'), '会場に電話する');
+    await closeWrite(t);
     await openAdd(t);
-    expect(typed(), '牛乳を買う');
+    expect(typed(t, 'action-text'), '牛乳を買う');
     expect(t.takeException(), isNull);
   });
 
@@ -713,40 +767,52 @@ void main() {
     );
     // 1件目だけは書ける端末なので、先に1件送っておく。
     await c.requestActions(unassignedScope, ['先に足した行']);
-    Future<String> stop(String text, {ActionDraft? rest}) async {
+    Future<String> stop(String text, [List<String> rest = const []]) async {
       final last = (await c.requestActions(unassignedScope, [text])).last;
       expect(last.missing, isTrue);
-      c.keepUnconfirmedAction(last.operationId, draft([text]), rest: rest);
+      await c.keepLines(
+        c.newLines(),
+        draft(rest),
+        sent: [(operation: last.operationId, text: text)],
+      );
       return last.operationId;
     }
 
-    List<(List<String>, String?)> taken() => [
-      for (var d = c.keptActionDraft(); d != null; d = c.keptActionDraft())
-        () {
-          c.dropActionDraft(d!);
-          return (d.texts, d.due);
-        }(),
-    ];
+    Future<List<(List<String>, String?)>> taken() async {
+      final all = <(List<String>, String?)>[];
+      for (var l = await c.leftLines(); l != null; l = await c.leftLines()) {
+        expect(l.unsure, isEmpty);
+        all.add((l.lines.texts, l.lines.due));
+        await c.takeLines(l);
+      }
+      return all;
+    }
 
     final home = c.location!;
-    c.keepActionDraft(draft(['卵を買う', 'パンを買う'], '2099-01-05'));
-    await c.discardPending(await stop('牛乳を買う'));
-    expect('${taken()}', '[([牛乳を買う], null), ([卵を買う, パンを買う], 2099-01-05)]');
+    Future<void> keep(ActionDraft lines) => c.keepLines(c.newLines(), lines);
+    await keep(draft(['卵を買う', 'パンを買う'], '2099-01-05'));
+    final milk = await stop('牛乳を買う');
+    // 確かめるまでは、足せていない行に入れない。
+    final waiting = (await c.leftLines())!;
+    expect(waiting.lines.texts, isEmpty);
+    expect(waiting.unsure.single.text, '牛乳を買う');
+    await c.discardPending(milk);
+    expect(
+      '${await taken()}',
+      '[([牛乳を買う], null), ([卵を買う, パンを買う], 2099-01-05)]',
+    );
 
     // 一緒に書いて、送らずに残した行とは、1つにして戻す（間に別の行を残していても）。
-    final rest = draft(['ねじを買う']);
-    c
-      ..keepActionDraft(rest)
-      ..keepActionDraft(draft(['本を返す']));
-    final first = await stop('釘を買う', rest: rest);
+    final first = await stop('釘を買う', ['ねじを買う']);
+    await keep(draft(['本を返す']));
     // 別のVaultでも同じことが起きても、先のVaultの行を忘れない。
     await c.activate(const VaultLocation('other', 'ほかのVault'));
     final second = await stop('切手を買う');
     await c.discardPending(second);
-    expect('${taken()}', '[([切手を買う], null)]');
+    expect('${await taken()}', '[([切手を買う], null)]');
     await c.activate(home);
     await c.discardPending(first);
-    expect('${taken()}', '[([本を返す], null), ([釘を買う, ねじを買う], null)]');
+    expect('${await taken()}', '[([本を返す], null), ([釘を買う, ねじを買う], null)]');
   });
 
   testWidgets('保存の確認待ちがあるときは、追加の画面を開く前に知らせる', (t) async {
@@ -759,51 +825,48 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('action-submit')));
     await t.pumpAndSettle();
+    // 送り直さないよう、面を閉じて知らせる。
+    expect(find.byKey(const Key('action-dialog')), findsNothing);
     expect(
-      find.textContaining('3件のうち1件を保存しました。次の1件は保存できたか確かめられません'),
-      findsOneWidget,
+      noticeText(t),
+      allOf(
+        startsWith('3件のうち1件を足しました。次の1件は、保存できたか確かめられません。'),
+        contains('残りの1件は、まだ足していません。'),
+      ),
     );
     expect(c.pending, hasLength(1));
     // 確認できなかった1件は保存と反映で確かめるので、その後の行だけを残す。
-    expect(c.keptActionDraft()?.texts, ['パンを買う']);
+    expect((await c.leftLines())?.lines.texts, ['パンを買う']);
     await openAdd(t);
     expect(find.byKey(const Key('action-dialog')), findsNothing);
     expect(find.textContaining('保存できたか確かめていない操作があります'), findsOneWidget);
-    // 確認できなかった1件は、保存できていないと確かめて破棄すると、追加の画面に戻す行へ加える。
+    // 確認できなかった1件は、保存できていないと確かめて破棄すると、足せていない行に戻る。
     expect(c.pending.single.missing, isTrue);
     await c.discardPending(c.pending.single.operationId);
     await t.pumpAndSettle();
     expect(c.pending, isEmpty);
-    expect(c.keptActionDraft()?.texts, containsAll(['卵を買う', 'パンを買う']));
+    expect((await c.leftLines())?.lines.texts, containsAll(['卵を買う', 'パンを買う']));
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('期日を消すと繰り返しも外れ、誤った日付では追加できない', (t) async {
+  testWidgets('期日を消すと繰り返しも外れ、入れ直しても黙って戻らない', (t) async {
     final a = MemoryUIAccess();
     await sample(t, a, inboxFiles());
     await openAdd(t);
     await t.enterText(find.byKey(const Key('action-text')), '歯医者を予約する');
-    await t.enterText(find.byKey(const Key('action-due')), '2026-12-10');
-    await t.pumpAndSettle();
-    await t.tap(find.byKey(const Key('action-repeat-month-1')));
-    await t.pumpAndSettle();
-    FilledButton submit() =>
-        t.widget<FilledButton>(find.byKey(const Key('action-submit')));
-    expect(submit().onPressed, isNotNull);
-    await t.enterText(find.byKey(const Key('action-due')), '2026-12-32');
-    await t.pumpAndSettle();
-    expect(submit().onPressed, isNull);
-    await t.tap(find.byKey(const Key('action-due-clear')));
-    await t.pumpAndSettle();
+    await pickDue(t, '2026-12-10');
+    await openWriteMore(t);
+    ChoiceChip chip(String key) => t.widget<ChoiceChip>(find.byKey(Key(key)));
+    await tapShown(t, find.byKey(const Key('action-repeat-month-1')));
+    expect(chip('action-repeat-month-1').selected, isTrue);
+    await choose(t, 'action-due', 'action-due-clear');
+    expect(dueShown(t), '期日なし');
     expect(find.text('繰り返しは期日を入れると選べます。'), findsOneWidget);
     // 日付を入れ直しても、前に選んだ繰り返しは黙って戻らない。
-    await t.enterText(find.byKey(const Key('action-due')), '2026-12-11');
-    await t.pumpAndSettle();
-    ChoiceChip chip(String key) => t.widget<ChoiceChip>(find.byKey(Key(key)));
+    await pickDue(t, '2026-12-11');
     expect(chip('action-repeat-month-1').selected, isFalse);
     expect(chip('action-repeat-none').selected, isTrue);
-    await t.tap(find.byKey(const Key('action-due-clear')));
-    await t.pumpAndSettle();
+    await choose(t, 'action-due', 'action-due-clear');
     await t.tap(find.byKey(const Key('action-submit')));
     await t.pumpAndSettle();
     final request = requestsOf(a).single;
@@ -812,29 +875,42 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('広い画面では「メモを書く」とキーボードから足す画面を開き、表示中のプロジェクトを選んでおく', (t) async {
+  testWidgets('「書く」とキーボードから足す画面を開き、開いているプロジェクトを選んでおく', (t) async {
     final a = MemoryUIAccess(), c = await sample(t, a, inboxFiles());
+    String place(String key) =>
+        t.widget<HubSelect<String>>(find.byKey(Key(key))).value;
     await openAdd(t);
     expect(find.byKey(const Key('action-dialog')), findsOneWidget);
-    await t.tap(find.text('やめる'));
-    await t.pumpAndSettle();
-    await press(t, LogicalKeyboardKey.keyT);
-    expect(find.byKey(const Key('action-dialog')), findsOneWidget);
-    await t.tap(find.text('やめる'));
-    await t.pumpAndSettle();
+    expect(place('action-project'), unassignedScope);
+    await closeWrite(t);
     // プロジェクトを開いているときは、そのプロジェクトを追加先に選んでおく。
     final project = c.repository!.actionableProjects.firstWhere(
       (p) => !p.merged,
     );
     await t.tap(find.byKey(Key('project-${project.id}')).last);
     await t.pumpAndSettle();
-    await press(t, LogicalKeyboardKey.keyT);
-    expect(find.byKey(const Key('action-dialog')), findsOneWidget);
-    await t.enterText(find.byKey(const Key('action-text')), '資料を印刷する');
+    await openAdd(t);
+    expect(place('action-project'), project.id);
+    await closeWrite(t);
+    // 「書く」では、メモはAIに選ばせ、やることに切り替えたときにだけ選んでおく。
+    await openWrite(t);
+    expect(place('memo-project'), '');
+    await turnWrite(t, 1);
+    expect(place('action-project'), project.id);
+    await turnWrite(t, 0);
+    expect(place('memo-project'), '');
+    await turnWrite(t, 1);
+    await t.enterText(find.byKey(const Key('memo-text')), '資料を印刷する');
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('action-submit')));
     await t.pumpAndSettle();
     expect(requestsOf(a).single['project'], project.id);
+    // 自分で選んだものは、切り替えても変えない。
+    await openWrite(t, 1);
+    await choose(t, 'action-project', 'action-project-unassigned');
+    await turnWrite(t, 0);
+    await turnWrite(t, 1);
+    expect(place('action-project'), unassignedScope);
     expect(t.takeException(), isNull);
   });
 
@@ -844,6 +920,7 @@ void main() {
     await openAdd(t);
     expect(find.byKey(const Key('action-dialog')), findsOneWidget);
     expect(find.byKey(const Key('action-due')), findsNothing);
+    await openWriteMore(t);
     expect(find.byKey(const Key('action-repeat-none')), findsNothing);
     // まとめて追加は、本体の版によらず使える。
     await t.enterText(find.byKey(const Key('action-text')), '牛乳を買う\n卵を買う');
@@ -857,11 +934,13 @@ void main() {
   testWidgets('行動の追加を知らない本体では、画面の外の入口を出さない', (t) async {
     final a = MemoryUIAccess();
     await sample(t, a, withoutActions());
-    await tapShown(t, find.byKey(const Key('new-memo')));
-    expect(find.byKey(const Key('open-guided')), findsOneWidget);
-    expect(find.byKey(const Key('new-action')), findsNothing);
-    await t.tap(find.text('フォームを閉じる'));
-    await t.pumpAndSettle();
+    await openWrite(t);
+    // 「書く」の切り替えは、メモとAIと考えるの2つになる。
+    expect(
+      t.widget<HubSegments<WriteWay>>(find.byKey(const Key('write-ways'))).values,
+      [(WriteWay.memo, 'メモ'), (WriteWay.think, 'AIと考える')],
+    );
+    await closeWrite(t);
     // キーボード操作の一覧には載っているので、何も起きないままにせず、できない理由を知らせる。
     await press(t, LogicalKeyboardKey.keyT);
     expect(find.byKey(const Key('action-dialog')), findsNothing);
@@ -901,8 +980,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(const Key('action-dialog')), findsOneWidget);
     expect(a.action, isNull);
-    await t.tap(find.text('やめる'));
-    await t.pumpAndSettle();
+    await closeWrite(t);
     // 開いたままのアプリへ届いた操作でも開く。
     a.action = 'action';
     a.onAction!();

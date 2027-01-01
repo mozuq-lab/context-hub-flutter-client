@@ -11,8 +11,8 @@ import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/draft_store.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/markdown_view.dart';
 import 'package:context_hub_client/ui/record_view.dart';
-import 'package:context_hub_client/ui/save_checks.dart' show DiscardUnsavedButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -20,6 +20,8 @@ import 'capture_test.dart' show TempAccess, location;
 import 'decisions_test.dart' show request, syncRequests, write;
 import 'fixtures.dart';
 import 'item_options_test.dart' show open, refused;
+import 'nav_helpers.dart';
+import 'next_access.dart' show noticeText;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show projectId, protocol;
 
@@ -130,21 +132,14 @@ class FlakyAccess extends MemoryUIAccess {
 
 /// 3つの話に分け、2つめだけプロジェクトを選んで送る。
 Future<void> sendThree(WidgetTester tester) async {
-  await tester.tap(find.byKey(const Key('new-memo')).first);
-  await tester.pumpAndSettle();
+  await openWrite(tester);
   await tester.enterText(find.byKey(const Key('memo-text')), 'あ\n\nい\n\nう');
-  await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const Key('memo-split-send')));
-  await tester.pumpAndSettle();
-  for (final (i, name) in [
-    (0, 'プロジェクト未定（AIが関連を推定）'),
-    (1, null),
-    (2, 'プロジェクト未定（AIが関連を推定）'),
-  ]) {
-    if (name == null) continue;
+  await openWriteMore(tester);
+  await tapShown(tester, find.byKey(const Key('memo-split-send')));
+  for (final i in [0, 2]) {
     await tester.tap(find.byKey(Key('memo-split-target-$i')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(name).last);
+    await tester.tap(find.text('AIが選ぶ').last);
     await tester.pumpAndSettle();
   }
   await tester.tap(find.byKey(const Key('memo-split-submit')));
@@ -374,10 +369,7 @@ void main() {
   testWidgets('低い画面で「確認へ」と「戻って選び直す」を押すと、題と先頭から見せる', (tester) async {
     final (c, _) = await pump(tester, withMemo());
     await openMemo(tester, c, memoId);
-    await tester.tap(find.byKey(const Key('record-menu')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('話ごとに分ける'));
-    await tester.pumpAndSettle();
+    await pressRecordMore(tester, 'record-split');
     // 横向きの電話のように低くする。題も、本文と一緒に送る。
     tester.view.physicalSize = const Size(844, 330) * tester.view.devicePixelRatio;
     await tester.pumpAndSettle();
@@ -402,25 +394,22 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('記録の「…」から、話ごとの行き先を選んで分ける', (tester) async {
+  testWidgets('記録の「ほか」から、話ごとの行き先を選んで分ける', (tester) async {
     final files = withMemo();
     final (c, access) = await pump(tester, files);
     await openMemo(tester, c, memoId);
-    await tester.tap(find.byKey(const Key('record-menu')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('話ごとに分ける'));
-    await tester.pumpAndSettle();
+    await pressRecordMore(tester, 'record-split');
     // 続いている箇条書きは、初めは同じ話にする。
     expect(find.byKey(const Key('memo-split-target-1')), findsOneWidget);
     expect(find.byKey(const Key('memo-split-target-2')), findsNothing);
     await tester.tap(find.byKey(const Key('memo-split-target-4')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('分けない（元のメモだけに残す）').last);
+    await tester.tap(find.text('分けない（もとのメモだけに残す）').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('memo-split-submit')));
     await tester.pumpAndSettle();
     expect(find.text('2つのメモに分けます。'), findsOneWidget);
-    expect(find.text('残りの1つの話は、元のメモだけに残ります。'), findsOneWidget);
+    expect(find.text('残りの1つの話は、もとのメモだけに残ります。'), findsOneWidget);
     expect(access.requests, isEmpty);
     await tester.tap(find.byKey(const Key('memo-split-submit')));
     await tester.pumpAndSettle();
@@ -436,7 +425,9 @@ void main() {
     await syncRequests(c, access, files);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('memo-split-waiting')), findsOneWidget);
-    expect(find.byKey(const Key('record-menu')), findsNothing);
+    // 頼んだ後は、重ねて頼めない。
+    await openRecordMore(tester);
+    expect(find.byKey(const Key('record-split')), findsNothing);
   });
 
   testWidgets('元のメモと分けたメモを行き来し、分けるのをやめられる', (tester) async {
@@ -463,7 +454,7 @@ void main() {
     expect(request(access, 0), containsPair('split_id', mspId(1)));
   });
 
-  testWidgets('訂正したメモを分けた後も、元のメモから最新の訂正へたどれる', (tester) async {
+  testWidgets('編集したメモを分けた後も、元のメモに最後の文を出し、前の文も確かめられる', (tester) async {
     const corrected = 'IN-01M7SP00000000000000000009', text = 'あ\n\nい';
     final files = withMemo(
       parts: true,
@@ -483,21 +474,27 @@ void main() {
     final (c, _) = await pump(tester, files);
     await openMemo(tester, c, memoId);
     expect(find.byKey(const Key('write-correction')), findsNothing);
-    await tester.tap(find.text('最新の文を開く'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('あ'), findsWidgets);
-    expect(find.byKey(const Key('write-correction')), findsNothing);
+    expect(
+      tester
+          .widget<SafeMarkdown>(find.byKey(const Key('record-body')))
+          .text
+          .trim(),
+      text,
+    );
+    await tapShown(tester, find.byKey(const Key('record-history')));
+    final older = find.byKey(const Key('record-older-$memoId'));
+    expect(
+      find.descendant(of: older, matching: find.text(body)),
+      findsOneWidget,
+    );
   });
 
   testWidgets('週次レビューに混ざっているかもしれないメモを出し、「このままでいい」で外す', (tester) async {
     final files = withMemo(mixed: [mixedRow]);
     final (c, access) = await pump(tester, files);
-    await c.setWeeklyStep('inbox');
-    c.openPage('weekly');
-    await tester.pumpAndSettle();
+    await openWeekStep(tester, 'inbox');
     expect(find.byKey(const Key('weekly-mixed')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('weekly-mixed-keep-$memoId')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('weekly-mixed-keep-$memoId')));
     expect(request(access, 0), containsPair('action', 'keep'));
     await syncRequests(c, access, files);
     await tester.pumpAndSettle();
@@ -506,24 +503,22 @@ void main() {
 
   testWidgets('書いている途中のメモを、話ごとの独立したメモとして保存する', (tester) async {
     final (_, access) = await pump(tester, withMemo());
-    await tester.tap(find.byKey(const Key('new-memo')).first);
-    await tester.pumpAndSettle();
+    await openWrite(tester);
     await tester.enterText(find.byKey(const Key('memo-text')), '1つの話だけ');
-    await tester.pumpAndSettle();
+    await openWriteMore(tester);
     expect(find.byKey(const Key('memo-split-send')), findsNothing);
     await tester.enterText(find.byKey(const Key('memo-text')), body);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('memo-split-send')));
-    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('memo-split-send')));
     // 保存する前のメモには元のメモがないので、「分けない」は選べない。
     await tester.tap(find.byKey(const Key('memo-split-target-0')));
     await tester.pumpAndSettle();
-    expect(find.text('分けない（元のメモだけに残す）'), findsNothing);
-    await tester.tap(find.text('プロジェクト未定（AIが関連を推定）').last);
+    expect(find.text('分けない（もとのメモだけに残す）'), findsNothing);
+    await tester.tap(find.text('AIが選ぶ').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('memo-split-submit')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('3件のメモに分けて'), findsOneWidget);
+    expect(noticeText(tester), startsWith('3件のメモに分けて保存しました。'));
     expect(
       [for (final r in access.requests.values) parseMarkdown(r).body.trim()],
       ['植え替えの土を買う', '見積もりの返事を書く\n- 金額\n- 納期', '今日は暑かった'],
@@ -536,15 +531,14 @@ void main() {
     await pump(tester, withMemo(), using: access);
     await sendThree(tester);
     expect(memoText(tester), 'い');
-    expect(find.textContaining('残りの話は、確認した後に入力欄へ戻します'), findsOneWidget);
-    // 閉じて開き直し、確かめてもまだ不明なとき、書きかけを捨てる操作は出さない。
-    await tester.tap(find.text('フォームを閉じる'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('new-memo')).first);
-    await tester.pumpAndSettle();
+    expect(find.textContaining('残りの話は、確認した後に、書く欄へ戻します'), findsOneWidget);
+    // 閉じて開き直し、確かめてもまだ不明なとき、書きかけから離れる操作は出さない。
+    await closeWrite(tester);
+    await openWrite(tester);
     await tester.tap(find.byKey(const Key('confirm-same')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('draft-discard')), findsNothing);
+    expect(find.byKey(const Key('draft-leave')), findsNothing);
     await tester.ensureVisible(find.byKey(const Key('memo-split-resume')));
     await tester.tap(find.byKey(const Key('memo-split-resume')));
     await tester.pumpAndSettle();
@@ -569,7 +563,7 @@ void main() {
     expect(memoText(tester), 'う');
     await tester.tap(find.byKey(const Key('save-memo')));
     await tester.pumpAndSettle();
-    expect(find.text('3件のメモに分けて、この端末に保存しました'), findsOneWidget);
+    expect(noticeText(tester), startsWith('3件のメモに分けて保存しました。'));
     expect(access.requests.length, 3);
   });
 
@@ -583,17 +577,9 @@ void main() {
     );
     await sendThree(tester);
     expect(memoText(tester), 'あ');
-    final discard = find.descendant(
-      of: find.byType(DiscardUnsavedButton),
-      matching: find.byType(TextButton),
-    );
-    await tester.ensureVisible(discard);
-    await tester.tap(discard);
-    await tester.pumpAndSettle();
-    if (find.byKey(const Key('confirm-action')).evaluate().isNotEmpty) {
-      await tester.tap(find.byKey(const Key('confirm-action')));
-      await tester.pumpAndSettle();
-    }
+    // 残りだけを戻すと、書けなかった話がなくなるので、その操作は出さない。
+    expect(find.byKey(const Key('memo-split-resume')), findsNothing);
+    await tapShown(tester, find.byKey(const Key('discard-unsaved')));
     expect(memoText(tester), 'あ\n\nい\n\nう');
     expect(find.textContaining('プロジェクトは選び直してください'), findsOneWidget);
     final stored = await c.drafts.read(c.draftKey()!);
@@ -602,6 +588,33 @@ void main() {
       null,
       null,
     ));
+  });
+
+  testWidgets('確かめずに先へ進んだ話も、保存できていないと分かって破棄すると、「書く」に戻る', (tester) async {
+    final access = FlakyAccess(2, missing: false);
+    final (c, _) = await pump(tester, withMemo(), using: access);
+    await sendThree(tester);
+    await tester.tap(find.byKey(const Key('confirm-same')));
+    await tester.pumpAndSettle();
+    await tapShown(tester, find.byKey(const Key('memo-split-resume')));
+    expect(memoText(tester), 'う');
+    await closeWrite(tester);
+    // 依頼のファイルは、どこにもなかった。
+    final id = access.brokenId!;
+    access
+      ..recovered = true
+      ..requests.remove(id);
+    await c.reload();
+    await openPage(tester, 'intake');
+    await tapShown(tester, find.byKey(Key('pending-confirm-$id')));
+    await settleRows(tester);
+    await tapShown(tester, find.byKey(Key('pending-discard-$id')));
+    expect(find.textContaining('書いた文は、「書く」に戻します。'), findsOneWidget);
+    await tester.tap(find.text('破棄する'));
+    await settleRows(tester);
+    expect(noticeText(tester), '操作を破棄しました。書いたことは、「書く」の書きかけの前に足しました。');
+    await openWrite(tester);
+    expect(memoText(tester), 'い\n\nう');
   });
 
   testWidgets('分けて保存する途中で止まった書きかけは、保存できた話を除いた残りを戻す', (tester) async {
@@ -630,11 +643,9 @@ void main() {
     );
     // 保存の記録を作る前に止まったときは、その話も戻す。
     await store('e4444444-2222-4333-8444-555555555551');
-    await tester.tap(find.byKey(const Key('new-memo')).first);
-    await tester.pumpAndSettle();
+    await openWrite(tester);
     expect(find.text('1つめの話\n\n2つめの話\n\n3つめの話'), findsOneWidget);
-    await tester.tap(find.text('フォームを閉じる'));
-    await tester.pumpAndSettle();
+    await closeWrite(tester);
     // 保存できた話は戻さない。
     const operation = 'e4444444-2222-4333-8444-555555555552';
     final saved = await c.save(
@@ -642,8 +653,7 @@ void main() {
     );
     expect(saved.saved, isTrue);
     await store(operation);
-    await tester.tap(find.byKey(const Key('new-memo')).first);
-    await tester.pumpAndSettle();
+    await openWrite(tester);
     expect(find.text('2つめの話\n\n3つめの話'), findsOneWidget);
     expect(find.textContaining('プロジェクトは選び直してください'), findsOneWidget);
     expect(access.requests.length, 1);

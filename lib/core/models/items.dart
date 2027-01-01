@@ -288,18 +288,6 @@ const itemEffortLabels = {
   'half-day': '半日以上',
 };
 
-/// 本人が付けた日付・手間の目安の表示（本体のNOW・HOMEの行末と同じ並び）。どれもなければ空文字。
-/// 連絡待ちは相手と日数を添えたwaitingLabelで、取りかかり中は日数とひとことを添えたprogressDetailで別の行に示すので、ここには含めない。
-/// 本体がNOWの本文に書かない置き場（プロジェクト未定の行動）で、行の下に示す。相手の名前は含めない。
-String itemRecordLabel(NowItemRef item) => [
-  if (item.due != null) '期日 ${item.due}${dueNotes(item.repeat, item.firmness)}',
-  if (item.reviewAfter != null) '見直す日 ${item.reviewAfter}',
-  if (itemEffortLabels[item.effort] case final effort?) '手間 $effort',
-  if (item.contexts.isNotEmpty) contextsLabel(item.contexts),
-  if (item.references.isNotEmpty) itemReferencesLabel(item.references),
-  if (item.steps case final steps?) steps.label,
-].join('・');
-
 /// 本体と同じ、取りかかり中のひとことの文字数の上限（PROGRESS_NOTE_CHARS）。本体の一覧（`item_progress`）が優先する。
 const progressNoteChars = 80;
 
@@ -313,9 +301,6 @@ bool validProgressNote(Object? note, [int max = progressNoteChars]) =>
     note.length <= max &&
     note.trim() == note &&
     !RegExp(r'[\p{Cc}\u2028\u2029]', unicode: true).hasMatch(note);
-
-/// 本体のNOWの行末と同じ、取りかかり中の表示（ひとことは含めない）。
-String progressLabel(NowItemRef item) => '取りかかり中 ${item.progressSince}から';
 
 /// 作業したAIが作業要約で項目を名指しした記録（本体のnowItemSchemaの`worked`）。[on]は作業要約を書いた日（YYYY-MM-DD）、
 /// [state]は進めた（progressed）か終えたかも（maybe-done）、[tool]は作業したツール（あれば）。
@@ -397,13 +382,6 @@ String agentLabel(String name) => switch (name.trim().toLowerCase()) {
   _ => name,
 };
 
-/// 作業したAIの名指しの表示（「作業したAI（Claude Code）が2026-12-10に「進めた」と添えた」）。名指しがなければnull。
-String? workedLabel(NowItemRef item) {
-  final w = item.worked;
-  if (w == null || item.resolved) return null;
-  return '作業したAI${w.tool == null ? '' : '（${agentLabel(w.tool!)}）'}が${w.on}に「${w.stateLabel}」と添えた';
-}
-
 /// 取りかかり中の項目が最後に動いた日（本体のprogressMoved・progressTouchedと同じ）:
 /// 印・ひとことの更新と、作業したAIの名指しと、本人が書いた項目についてのメモのいちばん新しい日。
 String progressMoved(NowItemRef item) => [
@@ -416,14 +394,24 @@ String progressMoved(NowItemRef item) => [
 bool progressStale(NowItemRef item, String today, int staleDays) =>
     item.progressing && waitingDays(progressMoved(item), today) >= staleDays;
 
-/// 取りかかり中の詳しい表示（本体のprogressDetailと同じ: 始めてからの日数、止まっていれば更新のない日数、ひとこと）。
-String progressDetail(NowItemRef item, String today, int staleDays) {
-  final quiet = waitingDays(progressMoved(item), today);
-  return [
-    '取りかかり中 ${item.progressSince}から${waitingDays(item.progressSince!, today)}日',
-    if (quiet >= staleDays) '$quiet日更新なし',
-    if (item.progressNote case final note?) 'どこまで: $note',
-  ].join('・');
+/// 項目に付いている印の、今の内容（返事待ち・頼まれたこと・AIに任せた・取りかかり中）。
+typedef WaitMark = ({String since, String? who});
+typedef PromiseMark = ({String since, String? person, String? who});
+typedef DelegationMark = ({String since, String? to, String? note});
+typedef ProgressMark = ({String since, String? note});
+
+/// 書き直す画面で、見ていた内容として比べる、今の印（付いていなければnull）。
+extension ItemMarks on NowItemRef {
+  WaitMark? get waitMark =>
+      waiting ? (since: waitingSince!, who: waitingWho) : null;
+  PromiseMark? get promiseMark => promised
+      ? (since: promiseSince!, person: promisePerson, who: promiseWho)
+      : null;
+  DelegationMark? get delegationMark => delegated
+      ? (since: delegationSince!, to: delegationTo, note: delegationNote)
+      : null;
+  ProgressMark? get progressMark =>
+      progressing ? (since: progressSince!, note: progressNote) : null;
 }
 
 /// 本体と同じ、先に済ませることにできる項目の数の上限（ITEM_BLOCKS_MAX）。
@@ -601,9 +589,6 @@ bool validDelegationText(Object? value, int max) =>
     value.trim() == value &&
     !RegExp(r'[\x00-\x1f\x7f-\x9f\u2028\u2029]').hasMatch(value);
 
-/// 本体のNOWの行末と同じ、頼まれたことの表示（相手は含めない）。
-String promiseLabel(NowItemRef item) => '頼まれたこと ${item.promiseSince}から';
-
 /// 未解決に並べる選択肢1つ（本体のitem-options）。[label]は名前、[pros]は良い点、[cons]は気になる点（どちらも任意）。
 class ItemOption {
   const ItemOption(this.label, {this.pros, this.cons});
@@ -673,15 +658,9 @@ bool validOptionList(
           (o.cons == null || validOptionText(o.cons, noteMax)),
     );
 
-/// 本体のNOWの行末と同じ、選択肢の表示（中身は含めない）。
-String optionsLabel(NowItemRef item) => '選択肢${item.options.length}個';
-
 /// 本体の経緯と同じ、決めたことの文（「「直接渡す」にした（理由: …）。見送った案: …」）。選択肢から決めたときも、自分で書いたときも同じ。
 String decisionLabel(String chosen, String? reason, List<String> others) =>
     '「$chosen」にした${reason != null ? '（理由: $reason）' : ''}${others.isNotEmpty ? '。見送った案: ${others.join('・')}' : ''}';
-
-/// 本体のNOWの行末と同じ、AIに任せたことの表示（相手とひとことは含めない）。
-String delegationLabel(NowItemRef item) => 'AIに任せた ${item.delegationSince}から';
 
 /// 頼んだ日から今日（YYYY-MM-DD）までの日数。今日頼んだなら0。
 int waitingDays(String since, String today) {
@@ -697,16 +676,6 @@ int waitingDays(String since, String today) {
 /// [at]が何日前か。画面に出す日数は、本体と同じ1日の区切りで数える（きのうの夜のことは、けさでも1日前）。先の日時なら0。
 int daysAgo(DateTime at, DateTime now) =>
     waitingDays(hubToday(at), hubToday(now));
-
-/// 連絡待ちの行の下に示す表示（相手と、頼んでからの日数）。相手の名前を含むので、アプリの画面の中だけで使う
-/// （ホーム画面のウィジェットと通知には出さない）。印のない項目では空文字。
-String waitingLabel(NowItemRef item, String today) => !item.waiting
-    ? ''
-    : [
-        '返事待ち',
-        if (item.waitingWho case final who?) '相手: $who',
-        '頼んでから${waitingDays(item.waitingSince!, today)}日',
-      ].join('・');
 
 /// 見直す日が来た連絡待ち（「次の一手」の先頭に、連絡待ちの確認として出す）。
 bool waitingCheckDue(NowItemRef item, String today) =>
@@ -828,10 +797,6 @@ class PendingAction {
   /// 追加と一緒に頼んだ期日の「必ず」「目安」。添えていなければnull。
   final String? firmness;
 
-  /// 反映待ちの行に添える、頼んだ期日と繰り返し・重みの表示（本体が載せた後の行と同じ書き方）。添えていなければ空文字。
-  String get scheduleLabel =>
-      due == null ? '' : '期日 $due${dueNotes(repeat, firmness)}';
-
   /// Mac miniが受け付けた行動の入力ID（受け付け前はnull）。
   final String? inputId;
 }
@@ -937,7 +902,7 @@ class UnassignedMemo {
 /// 本体と同じ、1つの項目に添えられる資料の数（ITEM_REFERENCES_MAX）。本体の一覧（`item_references`）が優先する。
 const itemReferencesMax = 5;
 
-/// 本体と同じ、資料にするURLの文字数の上限（ITEM_REFERENCE_URL_CHARS。資料棚のREFERENCE_URL_CHARSと同じ値）。本体の一覧（`item_references`）が優先する。
+/// 本体と同じ、資料にするURLの文字数の上限（ITEM_REFERENCE_URL_CHARS。資料の一覧のREFERENCE_URL_CHARSと同じ値）。本体の一覧（`item_references`）が優先する。
 const itemReferenceUrlChars = 500;
 
 /// 次の一手・未解決に本人が添えた資料1件（本体のitem-references）。[inputId]は記録（メモ・作業要約の元の入力）、
@@ -1016,6 +981,3 @@ bool validItemReferences(
               ? _inputIdPattern.hasMatch(r.inputId!)
               : validItemReferenceUrl(r.url, max: urlMax)),
     );
-
-/// 行の下や詳細に示す資料の件数（本体のNOWの行末と同じ「資料N件」。名前とURLは載せない）。
-String itemReferencesLabel(List<ItemReference> list) => '資料${list.length}件';

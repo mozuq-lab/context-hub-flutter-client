@@ -68,7 +68,7 @@ extension HubCandidateDrops on HubViewState {
     if (widget.page != 'review' || !pickingCandidates || barSending(dropBar)) {
       return;
     }
-    final list = nextListOf(repo, now: DateTime.now(), picked: c.today.keys),
+    final list = nextListOf(repo, now: hubNow(), picked: c.today.keys),
         left = {for (final row in _droppable(list)) row.id};
     if (left.isEmpty) {
       confirming.dropping = null;
@@ -354,8 +354,7 @@ extension HubCandidateDrops on HubViewState {
             Text(
               [
                 repo.projects[d.scope]?.title ?? 'プロジェクト未定',
-                if (d.at case final at?)
-                  '${nextWritten(hubToday(at), today)}に「やらない」',
+                if (d.at case final at?) '${nextOn(hubToday(at), today)}「やらない」',
               ].join('・'),
               style: look.noteStyle,
             ),

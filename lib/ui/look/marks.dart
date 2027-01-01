@@ -309,24 +309,28 @@ class _SquarePainter extends CustomPainter {
   bool shouldRepaint(_SquarePainter old) => old.on != on || old.look != look;
 }
 
-/// AIがまとめた文の印（藍の点）。
+/// AIがまとめた文の印（藍の点）。行の印の列に置くので、丸と同じ大きさの枠のまん中に描く。
+/// 文のすぐ前に置くときは、点の大きさだけにする（[AiMark.dot]）。
 class AiMark extends StatelessWidget {
-  const AiMark({super.key});
+  const AiMark({super.key}) : _boxed = true;
+  const AiMark.dot({super.key}) : _boxed = false;
+  final bool _boxed;
 
   @override
   Widget build(BuildContext context) {
-    final look = HubLook.of(context);
-    return SizedBox.square(
-      dimension: look.ringSize,
-      child: Center(
-        child: SizedBox.square(
+    final look = HubLook.of(context),
+        dot = SizedBox.square(
           dimension: look.ringSize * .4,
           child: DecoratedBox(
             decoration: BoxDecoration(color: look.acc, shape: BoxShape.circle),
           ),
-        ),
-      ),
-    );
+        );
+    return _boxed
+        ? SizedBox.square(
+            dimension: look.ringSize,
+            child: Center(child: dot),
+          )
+        : dot;
   }
 }
 

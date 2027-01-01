@@ -15,8 +15,12 @@ class SafeMarkdown extends StatelessWidget {
     required this.onRecord,
     this.links = true,
     this.linkFrom,
+    this.style,
   });
   final String text, sourcePath;
+
+  /// 本文の字（大きさ・行の高さ・書体・色）。見出しは、この字を基に少しずつ大きくする。渡さなければ、読み物としての既定の字。
+  final TextStyle? style;
 
   /// 本文が最新のメモ・作業要約なら、その元の記録の入力ID。本文の [[ ]] を、本体が解決した先への内部リンクにする。
   final String? linkFrom;
@@ -69,27 +73,37 @@ class SafeMarkdown extends StatelessWidget {
         }
       }
     },
-    styleSheet: _styleSheet(Theme.of(context), links: links),
+    styleSheet: _styleSheet(Theme.of(context), links: links, style: style),
   );
 
   /// 本文の文字の大きさと見出しの段差。見出しは画面の見出しより小さくし、本文の中で目立ちすぎないようにする。
   /// 押しても開かないリンク（[links]がfalse）は、まわりの文字と同じ見た目にする。
-  static MarkdownStyleSheet _styleSheet(ThemeData theme, {bool links = true}) {
-    final scheme = theme.colorScheme;
-    const body = TextStyle(fontSize: 15, height: 1.8);
+  static MarkdownStyleSheet _styleSheet(
+    ThemeData theme, {
+    bool links = true,
+    TextStyle? style,
+  }) {
+    final scheme = theme.colorScheme,
+        body = style ?? const TextStyle(fontSize: 15, height: 1.8),
+        size = body.fontSize ?? 15;
+    TextStyle head(double scale) => body.copyWith(
+      fontSize: (size * scale).roundToDouble(),
+      fontWeight: FontWeight.w700,
+      height: 1.5,
+    );
     return MarkdownStyleSheet.fromTheme(theme).copyWith(
       p: body,
       listBullet: body,
-      h1: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700, height: 1.5),
-      h2: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, height: 1.5),
-      h3: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, height: 1.5),
-      h4: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, height: 1.5),
+      h1: head(1.4),
+      h2: head(1.2),
+      h3: head(1.07),
+      h4: head(1),
       h1Padding: const EdgeInsets.only(top: 8, bottom: 4),
       h2Padding: const EdgeInsets.only(top: 12, bottom: 2),
       h3Padding: const EdgeInsets.only(top: 8),
       blockSpacing: 10,
       code: TextStyle(
-        fontSize: 13.5,
+        fontSize: size * .9,
         color: scheme.onSurface,
         backgroundColor: scheme.surfaceContainerHigh,
       ),

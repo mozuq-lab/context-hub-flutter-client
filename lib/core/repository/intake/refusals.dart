@@ -122,7 +122,7 @@ String? _refusalReason(HubRepository repo, Map reason, Object? scope) {
     },
     'item-references-refused' => switch (cause) {
       'input-missing' => '資料にする記録が見つかりませんでした。同期の後に読み直して、選び直してください。',
-      'input-kind' => '資料にできるのはメモと、AIの作業の記録だけです。編集したメモは、元のメモを選んでください。',
+      'input-kind' => '資料にできるのはメモと、AIの作業の記録だけです。編集したメモは、もとのメモを選んでください。',
       'url-secret' =>
         'URLに秘密情報らしい文字列（トークンなど）があるため、資料に添えませんでした。その部分を除いたURLを添えてください。',
       _ => referenceTitleSecretMessage,
@@ -228,7 +228,7 @@ String? _refusalReason(HubRepository repo, Map reason, Object? scope) {
           : '出来事の日付が古すぎました（${reason['max_days'] is int ? '${reason['max_days']}日' : '本体の設定の日数'}より前は記録できません）。本文に日付を書いて保存してください。',
     'reference-refused' => switch (cause) {
       'secret' => referenceTitleSecretMessage,
-      'split' => 'このメモは話ごとに分けている（または、分けるのをやめた）ので、資料にできません。今数えている方のメモを資料にするか、元のメモなら先に分けるのをやめてください。',
+      'split' => 'このメモは話ごとに分けている（または、分けるのをやめた）ので、資料にできません。今数えている方のメモを資料にするか、もとのメモなら先に分けるのをやめてください。',
       'kind' => '資料にできるのはメモと、AIの作業の記録だけです（自分で足したやることと、編集した後の文は資料にできません）。',
       _ => '資料にするメモが見つかりませんでした。同期の後に読み直して、確かめてください。',
     },
@@ -249,7 +249,7 @@ String? _refusalReason(HubRepository repo, Map reason, Object? scope) {
     // ---- プロジェクト ----
     'project-exists' => 'このプロジェクトは、もう作ってありました。読み直して、プロジェクトの一覧を確かめてください。',
     'project-overlap' =>
-      '名前か別名が、既にあるプロジェクト$projectと重なるため、作りませんでした。名前を変えて作り直すか、既にあるプロジェクトを使ってください。',
+      '名前か呼び名が、既にあるプロジェクト$projectと重なるため、作りませんでした。名前を変えて作り直すか、既にあるプロジェクトを使ってください。',
     'project-merged' =>
       'このプロジェクトは${project.isEmpty ? '' : '$projectに'}統合してあるため、受け付けられませんでした。読み直して、統合先で操作してください。',
     'project-merge-changed' || 'project-change-refused'

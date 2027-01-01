@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
@@ -83,7 +85,7 @@ extension HubConfirmGroups on HubViewState {
         else
           ...switch (group) {
             ConfirmGroup.done => _doneRows(groups),
-            ConfirmGroup.stall => _stallRows(groups),
+            ConfirmGroup.stall => stallRows(groups),
             ConfirmGroup.check => _checkRows(groups),
             ConfirmGroup.proposal => _proposalRows(groups),
             ConfirmGroup.candidate => candidateList(
@@ -92,17 +94,17 @@ extension HubConfirmGroups on HubViewState {
             ConfirmGroup.policy => policyRows(groups, frame),
             ConfirmGroup.open => _openRows(groups, frame),
             ConfirmGroup.draft => _draftRows(groups),
-            ConfirmGroup.someday => _somedayRows(groups),
+            ConfirmGroup.someday => somedayRows(groups),
           },
         if (group == ConfirmGroup.open) ...[
-          ?_folded(
+          ?foldedRows(
             _shelvedName,
             'いまは決めないもの',
             '見直す日まで休ませているものと、先に済ませることが残っているものなどです。件数には入れていません。',
             groups.shelved,
             listView(groups.openList, frame),
           ),
-          ?_folded(
+          ?foldedRows(
             _readingsName,
             'AIの読み取り',
             'AIがメモや作業の記録から読み取った現在地で、まだ確かめていないものです。決めることではないので、件数に入れていません。',
@@ -261,14 +263,15 @@ extension HubConfirmGroups on HubViewState {
 
   /// 1件。題と補足、もとのメモ、答えのボタンと文字の操作を縦に並べる。
   ///
-  /// [onTap]を渡すと、題を押せるようにする（右の欄に中身を出す）。[more]は補足の下に添えるもの、[body]は、もとのメモの下に置くもの
-  /// （選択肢など）。答えを送っている間は、薄くして押しても受けない。
-  Widget _entry(
+  /// [onTap]を渡すと、題を押せるようにする（右の欄に中身を出す）。[fresh]は、前に見てから増えたもの。[more]は補足の下に添えるもの、
+  /// [body]は、もとのメモの下に置くもの（選択肢など）。答えを送っている間は、薄くして押しても受けない。
+  Widget decideEntry(
     String id, {
     required bool first,
     required String title,
     required String name,
     DiamondState mark = DiamondState.candidate,
+    bool fresh = false,
     String? note,
     VoidCallback? onTap,
     List<Widget> more = const [],
@@ -282,30 +285,41 @@ extension HubConfirmGroups on HubViewState {
         after = look.touch ? 4.0 : 8.0,
         lineHeight =
             MediaQuery.textScalerOf(context).scale(look.rowStyle.fontSize!) *
-            look.rowStyle.height!;
+            look.rowStyle.height!,
+        // 文の上下の余白。1行でも指で押せる高さにして、印は1行目にそろえる。
+        pad = EdgeInsets.symmetric(
+          vertical: math.max(0, ((look.touch ? 48 : 34) - lineHeight) / 2),
+        );
     final text = PhraseText(title, style: look.rowStyle);
     final lines = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         onTap == null ? Semantics(header: true, child: text) : text,
-        if (note != null) ...[
-          const SizedBox(height: 2),
-          Text(note, style: look.noteStyle),
-        ],
+        if (fresh || note != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Wrap(
+              spacing: 10,
+              children: [
+                if (fresh) const FreshMark(),
+                if (note != null) Text(note, style: look.noteStyle),
+              ],
+            ),
+          ),
       ],
     );
     final head = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (onTap == null)
-          lines
+          Padding(padding: pad, child: lines)
         else
           HubTap(
             onTap: onTap,
             focusNode: nextLine(id),
             radius: 6,
             selected: nextPicked == id,
-            label: [title, ?note].join('、'),
+            label: [title, if (fresh) '前に見てから増えたもの', ?note].join('、'),
             child: Ink(
               decoration: nextPicked != id
                   ? null
@@ -314,8 +328,8 @@ extension HubConfirmGroups on HubViewState {
                       borderRadius: BorderRadius.circular(6),
                       boxShadow: [BoxShadow(color: look.sel, spreadRadius: 4)],
                     ),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: look.touch ? 48 : 26),
+              child: Padding(
+                padding: pad,
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -362,7 +376,7 @@ extension HubConfirmGroups on HubViewState {
                 children: [
                   SourceThread(
                     mark: DiamondMark(sending ? DiamondState.sent : mark),
-                    markHeight: lineHeight,
+                    markHeight: lineHeight + pad.vertical,
                     head: head,
                     sources: sources,
                   ),
@@ -423,6 +437,7 @@ extension HubConfirmGroups on HubViewState {
   }
 
   /// 答えを1回だけ送る。送っている間の2回目と、一覧がずれた直後に押した分は受けない。
+  /// 「確認」では、送った答えを「今回の答え」に残す（プロジェクトの画面では、送った行をその場に残す）。
   Future<void> decideGroup(
     String id,
     String said,
@@ -431,7 +446,10 @@ extension HubConfirmGroups on HubViewState {
   ) async {
     if (nextShifting || !nextSending.add(id)) return;
     refresh(() {});
-    await nextInTurn(() => sendAnswer(said, about, send), about: about);
+    await nextInTurn(
+      () => widget.page == 'review' ? sendAnswer(said, about, send) : send(),
+      about: about,
+    );
     nextSending.remove(id);
     if (mounted) refresh(() {});
   }
@@ -510,7 +528,7 @@ extension HubConfirmGroups on HubViewState {
     final id = nextItemId(project.id, item.key),
         tag = item.key.substring(0, 12),
         about = clip(item.shown, 60);
-    return _entry(
+    return decideEntry(
       id,
       first: first,
       name: tag,
@@ -554,7 +572,7 @@ extension HubConfirmGroups on HubViewState {
 
   // ---- 止まっているプロジェクト ----
 
-  List<Widget> _stallRows(ConfirmGroups groups) => [
+  List<Widget> stallRows(ConfirmGroups groups) => [
     for (final (i, p) in groups.stalled.indexed)
       _stallRow(p, groups, first: i == 0),
   ];
@@ -583,7 +601,7 @@ extension HubConfirmGroups on HubViewState {
               repo.projectRelation(m.root, project.id) == 'owned',
         )
         .firstOrNull;
-    return _entry(
+    return decideEntry(
       id,
       first: first,
       name: project.id,
@@ -670,7 +688,7 @@ extension HubConfirmGroups on HubViewState {
       ),
       can: limits != null,
     );
-    return _entry(
+    return decideEntry(
       id,
       first: first,
       name: tag,
@@ -698,12 +716,12 @@ extension HubConfirmGroups on HubViewState {
       ],
       answers: [
         answer('good'),
+        answer('bad'),
         if (limits != null)
           answer(
             'unsure',
             checkOn: addMonthsClamped(today, limits.presetMonths.first),
           ),
-        answer('bad'),
       ],
       links: [
         _word(
@@ -785,7 +803,7 @@ extension HubConfirmGroups on HubViewState {
         style: look.noteStyle.copyWith(color: color ?? look.ink),
       ),
     );
-    return _entry(
+    return decideEntry(
       id,
       first: first,
       name: item.id,
@@ -856,14 +874,23 @@ extension HubConfirmGroups on HubViewState {
     );
   }
 
-  /// 候補の詳しい画面（内容・根拠・まとめた案・前の判断）を開く。
-  void openReview(String id) => Navigator.push(
-    context,
-    MaterialPageRoute<void>(
-      builder: (_) =>
-          ReviewDetail(controller: c, id: id, identity: c.location!.identity),
-    ),
-  );
+  /// 候補の詳しい画面（内容・もとのメモ・まとめた案・決めた後の操作）を開く。使う場所に選んだものは、この画面と行き来しても残す。
+  Future<void> openReview(String id) async {
+    // 画面が描き直されるときに読むと、切り替えた先のVaultのものになるので、開くときに覚えておく。
+    final identity = c.location!.identity;
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => ReviewDetail(
+          controller: c,
+          id: id,
+          identity: identity,
+          places: confirming.places,
+        ),
+      ),
+    );
+    if (mounted) refresh(() {});
+  }
 
   // ---- まだ決めていないこと ----
 
@@ -871,11 +898,18 @@ extension HubConfirmGroups on HubViewState {
     final view = listView(groups.openList, frame);
     return [
       for (final (i, row) in groups.open.indexed)
-        _openRow(row, view, first: i == 0),
+        openRow(row, view, first: i == 0),
     ];
   }
 
-  Widget _openRow(NextRow row, NextView view, {required bool first}) {
+  /// 問いの1件。もとのメモ・並べた選択肢・答えのボタンを、行の下に出しておく。
+  /// [project]がfalseなら、プロジェクトの名前を書かない（プロジェクトの画面）。
+  Widget openRow(
+    NextRow row,
+    NextView view, {
+    required bool first,
+    bool project = true,
+  }) {
     final look = HubLook.of(context),
         item = row.item,
         today = view.today,
@@ -892,32 +926,34 @@ extension HubConfirmGroups on HubViewState {
             : const <ItemOption>[],
             // 決めたことを、自分の言葉で書いて残せるか（プロジェクトの問いだけ）。
             writes =
-            row.project != null && repo.intakeFeatures.decided;
-    return _entry(
+            row.project != null && repo.intakeFeatures.decided,
+        notes = [
+          if (project) row.project?.title ?? 'プロジェクト未定',
+          ?nextKind(row),
+          if (due != null) '期日 ${nextDueLabel(due, today)}',
+          if (item != null && item.choosing && item.optionsSince != null)
+            if (optionsAge(item, today) case (:final days, undecided: true))
+              '選択肢を並べて$days日',
+          ...nextNotes(row, today).where((n) => !n.startsWith('選択肢')),
+          if (asked) '選択肢は反映待ち',
+        ];
+    return decideEntry(
       row.id,
       first: first,
       name: tag,
       mark: nextDiamond(row, today),
+      fresh: nextFresh(row, view),
       title: row.shown,
       onTap: () => pickNext(row, view),
-      note: [
-        row.project?.title ?? 'プロジェクト未定',
-        ?nextKind(row),
-        if (due != null) '期日 ${nextDueLabel(due, today)}',
-        if (item != null && item.choosing && item.optionsSince != null)
-          if (optionsAge(item, today) case (:final days, undecided: true))
-            '選択肢を並べて$days日',
-        ...nextNotes(row, today).where((n) => !n.startsWith('選択肢')),
-        if (asked) '選択肢は反映待ち',
-      ].join('・'),
+      note: notes.isEmpty ? null : notes.join('・'),
       sources: sources,
       body: [
         // 同じプロジェクトで前に決めた問いとよく似ていれば、そのときの結論を添える。
         if (item != null)
-          if (row.project case final project?
-              when repo.decisionRepeatFor(project.id, item) != null)
+          if (row.project case final place?
+              when repo.decisionRepeatFor(place.id, item) != null)
             decisionRepeatBox(
-              project,
+              place,
               item,
               answer: (said, send) => decideGroup(row.id, said, about, send),
             ),
@@ -992,13 +1028,15 @@ extension HubConfirmGroups on HubViewState {
       _readingsName = 'confirm-readings';
 
   /// いまは決めないものと、決めることではないAIの読み取り。いちばん下に畳み、行を押すと、ほかの行と同じ操作ができる。
-  Widget? _folded(
+  /// [project]がfalseなら、行にプロジェクトの名前を書かない。
+  Widget? foldedRows(
     String name,
     String title,
     String note,
     List<NextRow> rows,
-    NextView view,
-  ) {
+    NextView view, {
+    bool project = true,
+  }) {
     if (rows.isEmpty) return null;
     final look = HubLook.of(context);
     return Padding(
@@ -1014,16 +1052,8 @@ extension HubConfirmGroups on HubViewState {
             if (!open && rows.any((r) => r.id == nextPicked)) nextPicked = null;
           }),
           children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                HubRow.textInset(look),
-                0,
-                HubRow.overhang(look),
-                4,
-              ),
-              child: PhraseText(note, style: look.noteStyle),
-            ),
-            for (final row in rows) nextRow(row, view),
+            foldNote(note),
+            for (final row in rows) nextRow(row, view, project: project),
           ],
         ),
       ),
@@ -1081,7 +1111,7 @@ extension HubConfirmGroups on HubViewState {
   Future<Object?> _letGo(NextRow row, NowItemRef item) async {
     if (!await _sure(
       '決めなくてよい',
-      '${row.shown}\n\n「まだ決めていないこと」から外すよう依頼します。元のメモは残ります。',
+      '${row.shown}\n\n「まだ決めていないこと」から外すよう依頼します。もとのメモは残ります。',
       '決めなくてよい',
     )) {
       return false;
@@ -1113,7 +1143,7 @@ extension HubConfirmGroups on HubViewState {
 
   Widget _draftRow(HubProject project, GitDraft draft, {required bool first}) {
     final look = HubLook.of(context), id = 'draft:${draft.id}';
-    return _entry(
+    return decideEntry(
       id,
       first: first,
       name: draft.id,
@@ -1134,14 +1164,15 @@ extension HubConfirmGroups on HubViewState {
           'draft-use',
           '直して保存',
           project.title,
-          () async => (
-            memo: await showCapture(
+          () async {
+            final end = await showCapture(
               context,
               c,
               draft: draft,
               onNavigate: widget.onNavigate,
-            ),
-          ),
+            );
+            return (memo: end?.saved, undone: end?.undone);
+          },
           said: 'メモにした',
           can: !c.composing,
         ),
@@ -1162,7 +1193,7 @@ extension HubConfirmGroups on HubViewState {
 
   // ---- 「いつかやる」の見直し ----
 
-  List<Widget> _somedayRows(ConfirmGroups groups) => [
+  List<Widget> somedayRows(ConfirmGroups groups) => [
     for (final (i, e) in groups.someday.indexed)
       _somedayRow(e, groups.today, first: i == 0),
   ];
@@ -1174,21 +1205,12 @@ extension HubConfirmGroups on HubViewState {
         about = clip(e.shown, 60),
         project = e.kind == 'project' ? repo.projects[e.id] : null,
         item = e.kind == 'item' ? currentItem(e.scope!, e.id) : null,
-        age = e.days(today),
-        note = e.kind == 'project' ? repo.statusNoteFor(e.id) : null;
-    // 操作に使う今の状態が読めない行には、操作を出さない。
-    final can =
-        repo.intakeFeatures.someday &&
-        switch (e.kind) {
-          'item' => item != null && item.someday,
-          'project' =>
-            project != null &&
-                !project.merged &&
-                project.lifecycle == 'paused' &&
-                project.definitionHash != null,
-          _ => repo.ideaRecord(e.id) != null,
-        };
-    return _entry(
+        note = e.kind == 'project' ? repo.statusNoteFor(e.id) : null,
+        // 操作に使う今の状態が読めない行には、操作を出さない。
+        can = somedayOpen(
+          e,
+        );
+    return decideEntry(
       id,
       first: first,
       name: tag,
@@ -1203,7 +1225,7 @@ extension HubConfirmGroups on HubViewState {
           _ => 'アイデア',
         },
         if (e.section == 'open') 'まだ決めていないこと',
-        if (age != null) e.reviewed == e.since ? '置いてから$age日' : '見直してから$age日',
+        if (e.reviewed != null) somedayWhen(e, today).text,
       ].where((s) => s.isNotEmpty).join('・'),
       more: [
         if (note != null)
@@ -1261,7 +1283,7 @@ extension HubConfirmGroups on HubViewState {
           tag: tag,
           can: can,
         ),
-        if (!(e.kind == 'item' && e.scope == unassignedScope))
+        if (canOpenSomeday(e))
           _go('someday-open', '開く', tag, () => openSomeday(e)),
       ],
     );

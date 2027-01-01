@@ -2,19 +2,40 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../../core/rebase.dart';
 import '../parts.dart';
 
-/// 資料を選ぶときの候補（資料棚の1件）。[inputId]は元のメモのID、[label]は資料棚に示す文。
+/// 資料を選ぶときの候補1件。[inputId]は元のメモのID、[label]は資料の一覧に示す文。
 typedef ItemReferenceChoice = ({String inputId, String label});
 
+/// 選び直した資料の全体と、選んだときに見ていた項目。
+typedef ReferencesEdit = Edit<NowItemRef, List<ItemReference>>;
+
+/// [next]に、項目にはまだ添えていないURL（打ったもの）があるか。
+bool newItemReferenceUrls(NowItemRef item, List<ItemReference> next) =>
+    next.any((r) => r.url != null && !item.references.contains(r));
+
+/// [seen]を見て選んだ[next]の、足した資料と外した資料だけを、その後に別の端末などで変わった、今の資料[now]に重ねる。
+List<ItemReference> rebaseReferences(
+  List<ItemReference> seen,
+  List<ItemReference> next,
+  List<ItemReference> now,
+) => [
+  for (final r in now)
+    if (next.any(r.sameTarget) || !seen.any(r.sameTarget)) r,
+  for (final r in next)
+    if (!seen.any(r.sameTarget) && !now.any(r.sameTarget)) r,
+];
+
 /// 次の一手・未解決に、取りかかるときに見る資料（記録・URL）を添える・外す。URLには足すときに名前を付けられる。
-/// 資料は本人が選び、AIは付けない。結果のreferencesがnullなら資料をすべて外す。
+/// 資料は本人が選び、AIは付けない。結果が空なら、資料をすべて外す。
 class ItemReferencesDialog extends StatefulWidget {
   const ItemReferencesDialog({
     super.key,
     required this.item,
     required this.shelf,
     required this.labelOf,
+    this.initial,
     this.max = itemReferencesMax,
     this.titleMax = referenceTitleChars,
     this.urlMax = itemReferenceUrlChars,
@@ -22,11 +43,14 @@ class ItemReferencesDialog extends StatefulWidget {
   });
   final NowItemRef item;
 
-  /// 選べる資料（そのプロジェクトの資料棚。新しい順）。
+  /// 選べる資料（そのプロジェクトの資料。新しい順）。
   final List<ItemReferenceChoice> shelf;
 
-  /// 名前のない記録の資料に示す文（資料棚の文か、記録の題名）。
+  /// 名前のない記録の資料に示す文（資料の一覧の文か、記録の題名）。
   final String Function(String inputId) labelOf;
+
+  /// 最初に並べておく、前に選んだ資料（`sendWritten`）。nullなら項目の今の資料。
+  final List<ItemReference>? initial;
   final int max, titleMax, urlMax;
 
   /// URLや名前に秘密情報らしい文字列があるか（本体も断る）。
@@ -36,7 +60,9 @@ class ItemReferencesDialog extends StatefulWidget {
 }
 
 class _ItemReferencesDialogState extends State<ItemReferencesDialog> {
-  late List<ItemReference> selected = [...widget.item.references];
+  late List<ItemReference> selected = [
+    ...widget.initial ?? widget.item.references,
+  ];
   final url = TextEditingController(), urlTitle = TextEditingController();
   String? error;
 
@@ -102,7 +128,7 @@ class _ItemReferencesDialogState extends State<ItemReferencesDialog> {
       if (url.text.trim().isNotEmpty) return;
     }
     if (unchanged) return;
-    Navigator.pop(context, (references: selected.isEmpty ? null : selected));
+    Navigator.pop<ReferencesEdit>(context, (seen: widget.item, next: selected));
   }
 
   @override
@@ -116,6 +142,10 @@ class _ItemReferencesDialogState extends State<ItemReferencesDialog> {
       key: const Key('item-references-dialog'),
       title: const Text('取りかかるときに見る資料'),
       onClose: () => Navigator.pop(context),
+      words: [
+        for (final r in selected)
+          if (r.url case final url?) '$url ${r.title ?? ''}',
+      ],
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
         child: DialogScroll(
@@ -166,15 +196,22 @@ class _ItemReferencesDialogState extends State<ItemReferencesDialog> {
                     ),
                   ],
                 ),
+              ...overLimit(
+                context,
+                '添えられる資料',
+                selected.length,
+                widget.max,
+                '件',
+              ),
               const SizedBox(height: 12),
-              Text('資料棚から選ぶ', style: theme.textTheme.labelLarge),
+              Text('資料から選ぶ', style: theme.textTheme.labelLarge),
               if (choices.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Text(
                     widget.shelf.isEmpty
-                        ? 'ここの資料棚は空です。記録の画面から資料にできます。'
-                        : '資料棚の資料はすべて添えています。',
+                        ? 'ここには、まだ資料がありません。メモを開くと、「ほか」から資料に加えられます。'
+                        : 'ここの資料は、すべて添えています。',
                     style: noteStyle(context),
                   ),
                 )
@@ -206,6 +243,7 @@ class _ItemReferencesDialogState extends State<ItemReferencesDialog> {
                 ),
               const SizedBox(height: 12),
               Text('URLを添える', style: theme.textTheme.labelLarge),
+              const SizedBox(height: 8),
               TextField(
                 key: const Key('item-reference-url'),
                 controller: url,
@@ -214,6 +252,7 @@ class _ItemReferencesDialogState extends State<ItemReferencesDialog> {
                 decoration: const InputDecoration(labelText: 'URL（http・https）'),
                 onSubmitted: (_) => addUrl(),
               ),
+              const SizedBox(height: 10),
               TextField(
                 key: const Key('item-reference-url-title'),
                 controller: urlTitle,
@@ -259,7 +298,11 @@ class _ItemReferencesDialogState extends State<ItemReferencesDialog> {
         ),
         FilledButton(
           key: const Key('item-references-submit'),
-          onPressed: unchanged && url.text.trim().isEmpty ? null : submit,
+          onPressed:
+              selected.length > widget.max ||
+                  unchanged && url.text.trim().isEmpty
+              ? null
+              : submit,
           child: Text(
             selected.isEmpty && widget.item.references.isNotEmpty
                 ? '資料を外す'

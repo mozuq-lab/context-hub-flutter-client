@@ -4,13 +4,22 @@ import '../../core/milestones.dart';
 import '../../core/models.dart';
 import '../parts.dart';
 
+/// [next]に、[seen]にはない、書いた文（節目の名前・越えたときのひとこと）があるか。
+bool milestoneWords(List<Milestone> seen, List<Milestone> next) => next.any(
+  (m) => !seen.any((s) => s.title == m.title && (m.note ?? s.note) == s.note),
+);
+
+/// 書き直した節目の並び[next]（新しく足した節目はIDなし）と、書いたときに見ていた並び[seen]。
+typedef MilestonesEdit = ({List<Milestone> seen, List<Milestone> next});
+
 /// プロジェクトの節目の並びを編集する。足す・名前と目標日を直す・越えた・越えていないに戻す・並べ替える・外すを
-/// 手元の並びに重ね、「依頼する」で変更後の並び全体を返す（新しく足した節目はIDなし）。
+/// 手元の並びに重ね、「依頼する」で変更後の並び全体（[MilestonesEdit]）を返す。
 class MilestonesDialog extends StatefulWidget {
   const MilestonesDialog({
     super.key,
     required this.projectTitle,
     required this.milestones,
+    this.initial,
     this.max = milestonesMax,
     this.titleMaxChars = milestoneTitleChars,
     this.noteMaxChars = milestoneNoteChars,
@@ -20,6 +29,9 @@ class MilestonesDialog extends StatefulWidget {
 
   /// 今の並び（節目がなければ空）。
   final List<Milestone> milestones;
+
+  /// 最初に並べておく、前に書いた並び（`sendWritten`）。nullなら今の並び。
+  final List<Milestone>? initial;
   final int max, titleMaxChars, noteMaxChars;
 
   /// 節目ごとの、振り分けた片付いていない項目の数（外すときの注意に使う）。
@@ -30,7 +42,7 @@ class MilestonesDialog extends StatefulWidget {
 }
 
 class _MilestonesDialogState extends State<MilestonesDialog> {
-  late final list = [...widget.milestones];
+  late final list = [...widget.initial ?? widget.milestones];
 
   bool get changed => !_sameList(list, widget.milestones);
 
@@ -50,9 +62,9 @@ class _MilestonesDialogState extends State<MilestonesDialog> {
 
   Future<void> _edit({int? index}) async {
     final current = index == null ? null : list[index];
-    final value = await showDialog<({String title, String? target})>(
-      context: context,
-      builder: (_) => _MilestoneFieldsDialog(
+    final value = await showForm<({String title, String? target})>(
+      context,
+      (_) => _MilestoneFieldsDialog(
         current: current,
         titleMaxChars: widget.titleMaxChars,
         taken: _titleKeys(except: index),
@@ -73,9 +85,9 @@ class _MilestonesDialogState extends State<MilestonesDialog> {
 
   Future<void> _pass(int index) async {
     final m = list[index];
-    final value = await showDialog<({String on, String? note})>(
-      context: context,
-      builder: (_) =>
+    final value = await showForm<({String on, String? note})>(
+      context,
+      (_) =>
           _MilestonePassDialog(milestone: m, noteMaxChars: widget.noteMaxChars),
     );
     if (value == null || !mounted) return;
@@ -123,6 +135,9 @@ class _MilestonesDialogState extends State<MilestonesDialog> {
       key: const Key('milestones-dialog'),
       title: const Text('節目'),
       onClose: () => Navigator.pop(context),
+      words: [
+        for (final m in list) ...[m.title, ?m.note],
+      ],
       content: SizedBox(
         width: 560,
         child: DialogScroll(
@@ -136,7 +151,7 @@ class _MilestonesDialogState extends State<MilestonesDialog> {
               ),
               const SizedBox(height: 6),
               Text(
-                'プロジェクトの途中に置く区切りです。上から順に越えていき、越えていない最初の節目が「今の節目」になります（${widget.max}つまで）。次の一手は「…」の「節目に入れる」で振り分けます。',
+                'プロジェクトの途中に置く区切りです。上から順に越えていき、越えていない最初の節目が「今の節目」になります（${widget.max}つまで）。次の一手は「ほか」の「節目に入れる」で振り分けます。',
                 style: noteStyle(context),
               ),
               const SizedBox(height: 8),
@@ -204,6 +219,7 @@ class _MilestonesDialogState extends State<MilestonesDialog> {
                     ],
                   ),
                 ),
+              ...overLimit(context, '節目', list.length, widget.max, 'つ'),
               const SizedBox(height: 6),
               OutlinedButton.icon(
                 key: const Key('milestone-add'),
@@ -234,7 +250,12 @@ class _MilestonesDialogState extends State<MilestonesDialog> {
         ),
         FilledButton(
           key: const Key('milestones-submit'),
-          onPressed: changed ? () => Navigator.pop(context, list) : null,
+          onPressed: changed && list.length <= widget.max
+              ? () => Navigator.pop<MilestonesEdit>(context, (
+                  seen: widget.milestones,
+                  next: list,
+                ))
+              : null,
           child: const Text('依頼する'),
         ),
       ],

@@ -137,6 +137,33 @@ extension HubRepositorySearch on HubRepository {
     return relation;
   }
 
+  /// 記録の置き場のプロジェクトのID。本人が指定した（か、そのプロジェクトで足した）ものがあればそれだけ、なければAIが関連付けたもの。
+  /// 統合したものは統合先にする。アイデアは元のメモに従う。プロジェクト未定では空。
+  List<String> placesOf(HubRecord record) {
+    if (record.pending) {
+      return [
+        if (record.metadata['project'] case final String id) resolveProject(id),
+      ];
+    }
+    if (record.kind == 'knowledge') {
+      return [
+        if (RegExp(r'^10_projects/([^/]+)/knowledge/').firstMatch(record.path)
+            case final m?)
+          resolveProject(m[1]!),
+      ];
+    }
+    final ids = record.kind == 'idea'
+        ? record.references.map((id) => records[id]?.sourceId)
+        : [record.sourceId];
+    final related = <String>{};
+    for (final id in ids) {
+      final unit = _unitBySource[id];
+      if (unit?.owner case final owner?) return [owner];
+      related.addAll(unit?.related.map(resolveProject) ?? const []);
+    }
+    return [...related];
+  }
+
   /// 検索の期間と新しい順に使う日時。NOWは最終根拠（再生成の時刻ではない）、ほかは発生日時か生成日時。
   DateTime? searchTimeOf(HubRecord r) => r.kind == 'project'
       ? projects[r.sourceId]?.lastEvidenceAt ?? r.at
@@ -154,16 +181,10 @@ extension HubRepositorySearch on HubRepository {
         ? null
         : resolveProject(filter.project!);
     final hits = <({HubRecord record, int score, int order})>[];
-    final ordered = records.values.toList()
-      ..sort(
-        (a, b) => (searchTimeOf(b) ?? DateTime(0)).compareTo(
-          searchTimeOf(a) ?? DateTime(0),
-        ),
-      );
     // 話ごとに分けた元のメモは、分けなかった部分だけが語に当たるときに出す（分けたメモに当たれば、そちらだけを出す）。
     // 語のない絞り込み・プロジェクトとタグの絞り込みでは出さない。分けるのをやめたメモは出さない（どれも本体と同じ）。
     final wholes = <String>{};
-    for (final r in ordered) {
+    for (final r in _bySearchTime) {
       if (_hiddenIdea(r)) continue;
       if (hiddenBySplit(r.sourceId)) {
         final root = _unitBySource[r.sourceId]?.root.sourceId;
@@ -198,7 +219,7 @@ extension HubRepositorySearch on HubRepository {
       }
       var score = 1;
       if (tokens.isNotEmpty) {
-        final text = unicode.nfkc('${r.title}\n${r.body}').toLowerCase();
+        final text = HubRepository.searchTextOf(r);
         score = tokens.every(text.contains)
             ? tokens.fold<int>(0, (n, t) => n + text.split(t).length - 1)
             : 0;
@@ -218,7 +239,7 @@ extension HubRepositorySearch on HubRepository {
             found.contains(_unitBySource[h.record.sourceId]?.root.sourceId),
       );
     }
-    // orderedは新しい順。同じ一致数の中は新しい順のまま残す。
+    // 新しい順に見ている。同じ一致数の中は新しい順のまま残す。
     if (tokens.isNotEmpty && filter.sort == 'relevance') {
       hits.sort(
         (a, b) => b.score != a.score
@@ -270,7 +291,7 @@ extension HubRepositorySearch on HubRepository {
     return [for (final h in hits) h.item];
   }
 
-  /// 資料棚に載っているメモ・作業要約（訂正を含む）か。検索の種類「資料」に当たる。
+  /// 資料になっているメモ・作業要約（訂正を含む）か。検索の種類「資料」に当たる。
   /// 資料の一覧を書く本体では一覧に従い（本人が加えた・外した資料を含めて本体と同じ）、古い本体ではAIの分類（reference）で決める。
   bool isReference(HubRecord r) {
     if (!const ['memo', 'work-summary', 'correction'].contains(r.kind)) {
@@ -290,8 +311,13 @@ extension HubRepositorySearch on HubRepository {
     if (project == null || maxChars < 200) {
       throw const FormatException('対象と文字数上限を確認してください。');
     }
-    if (copyBlocked({id}) || _blocksContext(project)) {
+    if (copyBlocked({id}) || !project.intact) {
       throw const FormatException('読めない記録か、まだ届いていない記録があるため、AIに渡す文章を作れません。同期の後に読み直してください。');
+    }
+    if (project.beforeEdit) {
+      throw const FormatException(
+        '編集したメモが、まだプロジェクトのまとめに反映されていないため、AIに渡す文章を作れません。次の反映の後に、もう一度試してください。',
+      );
     }
     _requireSecretPolicy();
     // 別AIへ渡す資料なので、秘密情報らしい文字列は伏せる（本体のcontextと同じ）。抜粋で値が途切れないよう、切る前に伏せる。
@@ -349,15 +375,6 @@ extension HubRepositorySearch on HubRepository {
             ? text
             : clip(text, optionalMax - suffix.length) + suffix);
   }
-
-  /// contextのコピーを止めるプロジェクトの警告（整合性・訂正の反映・競合）。
-  static bool _blocksContext(HubProject project) => project.warnings.any(
-    (w) =>
-        w.contains('整合性') ||
-        w.contains('訂正未反映') ||
-        w.contains('反映未確認') ||
-        w.contains('競合'),
-  );
 
   /// 望む結果と、NOWの「現在地・次の一手・未解決・提案」を出典付きで書く。[level]は見出しの記号。
   void _writeNowSections(
@@ -487,9 +504,14 @@ extension HubRepositorySearch on HubRepository {
       if (record.kind == 'project') {
         // 統合済みのプロジェクトのNOWは、統合先のNOWとして束ねる（本体と同じ）。
         final project = projects[resolveProject(record.sourceId)];
-        if (project == null || _blocksContext(project)) {
+        if (project == null || !project.intact) {
           throw FormatException(
-            '「${record.title}」の現状に整合性・訂正の反映・競合の注意があります。プロジェクト画面で確認するか、かごから外してください。',
+            '「${record.title}」のまとめが、手で変えられているか、同期の途中です。プロジェクトの画面で確かめるか、かごから外してください。',
+          );
+        }
+        if (project.beforeEdit) {
+          throw FormatException(
+            '「${record.title}」は、編集したメモがまだまとめに反映されていません。次の反映の後にもう一度作るか、かごから外してください。',
           );
         }
         if (!seen.add('NOW:${project.id}')) continue;
@@ -551,7 +573,10 @@ extension HubRepositorySearch on HubRepository {
         }
       }
       out.writeln('出典: ${refs.isEmpty ? '原文参照なし' : refs}');
-      for (final w in record.warnings) {
+      for (final w in [
+        ...record.warnings,
+        for (final notice in {for (final e in record.edits) e.notice}) notice,
+      ]) {
         out.writeln('注意: $w');
       }
       out.writeln('本文:');

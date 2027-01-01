@@ -1,6 +1,7 @@
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
 import 'models.dart';
+import 'rebase.dart';
 
 /// プロジェクトの懸念（本体のproject-concerns）。まだ起きていないが起きたら困ることを、本人がプロジェクトに5件まで置き、決めた日に見直す。
 /// 記録はそのときの見張っている並びの全体を1件に書き、プロジェクトごとに最後の記録が効く（節目・数字と同じ）。
@@ -174,12 +175,36 @@ class ProjectConcerns {
   final DateTime changedAt;
 }
 
-/// 件数のまとめ（本体のconcernCountLabelと同じ。「懸念2件（大1）」）。懸念がなければnull。
-String? concernCountLabel(List<Concern> concerns) {
-  if (concerns.isEmpty) return null;
-  final high = concerns.where((c) => c.weight == 'high').length;
-  return '懸念${concerns.length}件${high > 0 ? '（大$high）' : ''}';
-}
+/// [seen]の並びを見て書いた[next]を、その後に別の端末などで変わった今の並び[now]に合わせる（[rebaseRows]）。
+List<Concern> rebaseConcerns(
+  List<Concern> seen,
+  List<Concern> next,
+  List<Concern> now,
+) => rebaseRows(
+  seen,
+  next,
+  now,
+  idOf: (c) => c.id,
+  same: (a, b) => a.sameDraft(b),
+  merge: (c, before, latest) => Concern(
+    id: c.id,
+    text: rebaseValue(before.text, c.text, latest.text),
+    weight: rebaseValue(before.weight, c.weight, latest.weight),
+    sign: rebaseValue(before.sign, c.sign, latest.sign),
+    prep: rebaseValue(before.prep, c.prep, latest.prep),
+    reviewOn: rebaseValue(before.reviewOn, c.reviewOn, latest.reviewOn),
+    since: latest.since,
+    reviewedOn: latest.reviewedOn,
+  ),
+  fresh: (c) => Concern(
+    id: null,
+    text: c.text,
+    weight: c.weight,
+    sign: c.sign,
+    prep: c.prep,
+    reviewOn: c.reviewOn,
+  ),
+);
 
 /// 見直す日が来た懸念を、見直す日の古い順（同じ日は重い順、並びの順）に並べる（本体のdueConcernsと同じ）。
 List<Concern> dueConcerns(List<Concern> concerns, String today) {

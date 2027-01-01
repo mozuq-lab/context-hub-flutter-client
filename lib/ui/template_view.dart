@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
+import 'ask_before.dart';
 import 'parts.dart';
 import '../app/controller.dart';
 import '../core/models.dart';
@@ -69,11 +70,9 @@ class _TemplateManagerDialogState extends State<TemplateManagerDialog> {
 
   Future<void> _edit(MemoTemplate? current) async {
     final list = templates!;
-    final edited = await showDialog<MemoTemplate>(
-      context: context,
-      // 外側を押しても、書いた本文を捨てて閉じない。
-      barrierDismissible: false,
-      builder: (_) => TemplateEditDialog(
+    final edited = await showForm<MemoTemplate>(
+      context,
+      (_) => TemplateEditDialog(
         template: current,
         identity: _identity,
         projects: _projects,
@@ -94,27 +93,8 @@ class _TemplateManagerDialogState extends State<TemplateManagerDialog> {
     await _save(next);
   }
 
-  Future<bool> _confirm(String title, String body, String action) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (context) => HubAlertDialog(
-          title: Text(title),
-          onClose: () => Navigator.pop(context, false),
-          content: DialogScroll(child: Text(body)),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('やめる'),
-            ),
-            FilledButton(
-              key: const Key('template-confirm'),
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(action),
-            ),
-          ],
-        ),
-      ) ??
-      false;
+  Future<bool> _confirm(String title, String body, String action) =>
+      askBefore(context, title, body, action, name: 'template-confirm');
 
   Future<void> _delete(MemoTemplate t) async {
     if (!await _confirm('ひな形を削除', '「${t.name}」をこの端末から削除します。', '削除する')) {
@@ -377,7 +357,6 @@ class _TemplateEditDialogState extends State<TemplateEditDialog> {
                 hintText: '## 決まったこと\n\n## 次にやること',
                 alignLabelWithHint: true,
                 helperText: '「## 見出し」の行を並べます。中身を書かなかった見出しは保存前に取り除きます。',
-                helperMaxLines: 3,
               ),
             ),
             if (widget.identity != null) ...[
@@ -390,7 +369,6 @@ class _TemplateEditDialogState extends State<TemplateEditDialog> {
                 decoration: const InputDecoration(
                   labelText: 'このVaultでの既定のプロジェクト（任意）',
                   helperText: 'ひな形を選んだとき、プロジェクトが未指定ならこのプロジェクトにします。',
-                  helperMaxLines: 2,
                 ),
                 items: [
                   const DropdownMenuItem(value: '', child: Text('指定しない')),

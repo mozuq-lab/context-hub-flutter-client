@@ -128,7 +128,7 @@ extension HubInsights on HubViewState {
 
   /// 気づきの出どころ（「AIの推測・12/27」）。間隔を過ぎても新しいものが届いていなければ、何日前かも添える。
   String _insightOrigin(Insights insights) {
-    final now = DateTime.now(), at = insights.createdAt;
+    final now = hubNow(), at = insights.createdAt;
     return [
       'AIの推測',
       if (at != null) nextDate(hubToday(at), hubToday(now), weekday: false),

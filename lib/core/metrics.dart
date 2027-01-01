@@ -1,6 +1,7 @@
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
 import 'models.dart';
+import 'rebase.dart';
 
 /// プロジェクトで追っている数字（本体のproject-metrics）。本人がプロジェクトに3つまで置き、値を本人が記録する。
 /// 定義はそのときの並びの全体を1件に書き、プロジェクトごとに最後の記録が効く（節目と同じ）。値は追記だけで、同じ数字・同じ日の値は後の記録が効く。
@@ -159,6 +160,41 @@ class ProjectMetrics {
   final DateTime changedAt;
 }
 
+/// [seen]の並びを見て書いた[next]を、その後に別の端末などで変わった今の並び[now]に合わせる（[rebaseRows]）。
+List<Metric> rebaseMetrics(
+  List<Metric> seen,
+  List<Metric> next,
+  List<Metric> now,
+) => rebaseRows(
+  seen,
+  next,
+  now,
+  idOf: (m) => m.id,
+  same: (a, b) => a == b,
+  merge: (m, before, latest) {
+    final target = rebaseValue(before.target, m.target, latest.target),
+        on = rebaseValue(before.targetOn, m.targetOn, latest.targetOn);
+    // 目標日だけは残せないので、目標値がなくなっていたら、手元で書いた組にする。
+    final lost = target == null && on != null;
+    return Metric(
+      id: m.id,
+      name: rebaseValue(before.name, m.name, latest.name),
+      unit: rebaseValue(before.unit, m.unit, latest.unit),
+      direction: rebaseValue(before.direction, m.direction, latest.direction),
+      target: lost ? m.target : target,
+      targetOn: lost ? m.targetOn : on,
+    );
+  },
+  fresh: (m) => Metric(
+    id: null,
+    name: m.name,
+    unit: m.unit,
+    direction: m.direction,
+    target: m.target,
+    targetOn: m.targetOn,
+  ),
+);
+
 /// 値の記録1件（本体の`90_system/metric-values/MVAL-*.json`）。[value]がnullならその日の値を取り消した記録。
 class MetricValue {
   const MetricValue({
@@ -238,29 +274,57 @@ class MetricSummary {
   final List<MetricPoint> series;
   final int changeDays;
 
+  /// 最近の変化（「7日で+3」）。比べる値がなければnull。
+  String? get changeText => switch (change) {
+    null => null,
+    final ch =>
+      '$changeDays日で${ch > 0
+          ? '+'
+          : ch < 0
+          ? '−'
+          : '±'}${metricNumber(ch.abs())}',
+  };
+
+  /// 目標に届いたか、目標日に届きそうか。分からなければnull。
+  String? get outlook => outlookText((date) => date);
+
+  /// [outlook]の文。[day]は、届きそうな日の書き方。
+  String? outlookText(String Function(String date) day) => reached
+      ? '目標に届きました'
+      : onTrack == true
+      ? '目標日に届く見込み'
+      : onTrack == false
+      ? '今の進み方では目標日に届かない見込み${projectedOn == null ? '' : '（${day(projectedOn!)}ごろ）'}'
+      : null;
+
+  /// 目標までの進み具合（0〜1）。増やしたい数字は目標に対する今の値、減らしたい数字は初めの値から目標までのうち進んだ分。
+  /// 目標がない・割合で表せないときはnull。
+  double? get progress {
+    final c = current?.value, t = metric.target;
+    if (c == null || t == null) return null;
+    if (reached) return 1;
+    final double ratio;
+    if (metric.up) {
+      if (t <= 0) return null;
+      ratio = c / t;
+    } else {
+      final first = series.first.value;
+      if (first <= t) return null;
+      ratio = (first - c) / (first - t);
+    }
+    return ratio.clamp(0, 1).toDouble();
+  }
+
   /// まとめの1行（本体のmetricSummaryLabelと同じ）。
   String get label {
     final c = current, unit = metric.unit ?? '', name = metric.name;
     if (c == null) return '$name: まだ記録なし';
     final t = metric.target;
-    final value =
-        '${metricNumber(c.value)}${t != null ? '/${metricNumber(t)}' : ''}$unit';
-    final ch = change;
-    final changeText = ch == null
-        ? ''
-        : '（$changeDays日で${ch > 0
-              ? '+'
-              : ch < 0
-              ? '−'
-              : '±'}${metricNumber(ch.abs())}）';
-    final outlook = reached
-        ? '・目標に届きました'
-        : onTrack == true
-        ? '・目標日に届く見込み'
-        : onTrack == false
-        ? '・今の進み方では目標日に届かない見込み${projectedOn != null ? '（$projectedOnごろ）' : ''}'
-        : '';
-    return '$name $value$changeText$outlook';
+    return [
+      '$name ${metricNumber(c.value)}${t != null ? '/${metricNumber(t)}' : ''}$unit',
+      if (changeText case final text?) '（$text）',
+      if (outlook case final text?) '・$text',
+    ].join();
   }
 }
 
@@ -349,6 +413,12 @@ MetricSummary metricSummary(
     series: series,
     changeDays: changeDays,
   );
+}
+
+/// 本人が打った値を、書く欄へ戻す形（丸めない。そのまま打てない形になる値だけ[metricNumber]）。
+String metricInput(num value) {
+  final text = '$value';
+  return parseMetricInput(text) == value ? text : metricNumber(value);
 }
 
 /// 値を示す形（整数はそのまま、小数は2桁まで。本体のmetricNumberと同じ）。

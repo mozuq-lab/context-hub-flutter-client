@@ -1,120 +1,153 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+
 import '../app/controller.dart';
 import '../core/models.dart'
-    show ReversalState, UndoAnswer, answerIdPattern;
-import '../core/review_candidates.dart';
+    show HubRecord, ReversalState, UndoAnswer, answerIdPattern, hubToday;
 import '../core/parser.dart';
 import '../core/repository.dart';
+import '../core/review_candidates.dart';
+import 'ask_before.dart';
 import 'dialogs/guide_dialog.dart';
+import 'hub/next_row.dart' show nextWritten;
+import 'labels.dart';
+import 'look/buttons.dart';
+import 'look/choices.dart' show hubLabelWidth;
+import 'look/facts.dart';
+import 'look/focus_block.dart';
+import 'look/look.dart';
+import 'look/phrase_text.dart';
+import 'look/row.dart' show HubRow;
+import 'look/select.dart';
+import 'look/tap.dart' show PressHold;
 import 'markdown_view.dart';
-import 'parts.dart';
-import 'policy_views.dart';
+import 'notice.dart';
+import 'notice_box.dart';
+import 'parts.dart' show pagePadding;
+import 'record_view.dart';
 import 'undo.dart';
-import 'views.dart';
+import 'waiting_line.dart';
+import 'write_parts.dart' show WriteQuote;
 
-part 'review/row_labels.dart';
-part 'review/requests.dart';
-part 'review/target_picker.dart';
 part 'review/content.dart';
+part 'review/decision.dart';
+part 'review/places.dart';
 part 'review/policy_folds.dart';
+part 'review/requests.dart';
+part 'review/row_labels.dart';
 
-class ReviewView extends StatelessWidget {
-  const ReviewView({super.key, required this.controller});
-  final HubController controller;
-  @override
-  Widget build(BuildContext context) {
-    final r = controller.review!;
-    Widget section(String title, List<ReviewCandidate> items) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        sectionTitle(context, '$title（${items.length}件）'),
-        if (items.isEmpty)
-          Text(
-            '該当する候補はありません。',
-            style: Theme.of(context).textTheme.bodySmall,
-          )
-        else
-          groupCard([
-            for (final i in items)
-              ListTile(
-                key: Key('review-${i.id}'),
-                title: Text(i.title),
-                subtitle: Text(
-                  '${i.label} · ${reviewState(i)}${groupNote(r, i)}${similarNote(r, i)}${requestNote(r, i)}${policyNote(r, i)}',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ReviewDetail(
-                      controller: controller,
-                      id: i.id,
-                      identity: controller.location!.identity,
-                    ),
-                  ),
-                ),
-              ),
-          ]),
-      ],
-    );
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: pageMaxWidth),
-        child: ListView(
-          padding: pagePadding(context),
-          children: [
-            pageTitle(
-              context,
-              '候補の一覧',
-              subtitle:
-                  'AIがメモから拾った方針の候補とプロジェクト案の、すべての一覧です。方針にしたものは、下の「いま有効な方針」に並びます。元のメモを見て決めてください。',
-              trailing: [GuideButton(controller: controller, page: 'review')],
-            ),
-            for (final w in r.warnings)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: NoticeBox(w, error: true),
-              ),
-            section('まだ決めていないもの', r.pendingRows),
-            section('確かめが要るもの', r.attention),
-            ActivePoliciesSection(controller: controller),
-            section('前に決めたもの', r.history),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
+/// プロジェクト案・方針の候補1件の詳細。内容ともとのメモを読んで、決める。決めた後は、見直す・使うのをやめる・元に戻す。
+///
+/// 上から、種類と様子・内容の文・知らせ・理由・もとのメモ・まとめた候補・決めるところ・くわしい情報を並べる。
 class ReviewDetail extends StatefulWidget {
   const ReviewDetail({
     super.key,
     required this.controller,
     required this.id,
     required this.identity,
+    this.places,
   });
   final HubController controller;
   final String id, identity;
+
+  /// 使う場所に選んだもの（候補のID → [AdoptionPlace]の鍵）。「確認」で選んだ場所を引き継ぎ、ここで選んだ場所を「確認」にも残す。
+  final Map<String, String>? places;
   @override
   State<ReviewDetail> createState() => _ReviewDetailState();
 }
 
 class _ReviewDetailState extends State<ReviewDetail> {
-  HubController get c => widget.controller;
-  String? result, error;
+  /// 答えを送っている途中か、送った直後で、まだ押した分を受けないか（続けて押した2回目が、替わって出た「取り消す」に
+  /// 当たらないようにする）、「くわしい情報」を開いているか。
+  bool busy = false, _held = false, _info = false;
+  Timer? _hold;
 
-  /// この画面で保存した依頼のREQ ID。本体が受け付けられなかったら、保存済みの表示をやめる。
-  String? savedId;
-  bool busy = false;
-  AdoptionTarget? selectedTarget;
-  bool targetInitialized = false;
-
-  /// まとめた案のうち、本人がこの判断から外した案。
+  /// まとめた案のうち、この答えから外した案。
   final excluded = <String>{};
+  late final Map<String, String> places = widget.places ?? {};
 
-  /// 拡張（review/requests.dart・review/target_picker.dart）から描き直すためのsetState。
-  void _update(VoidCallback fn) => setState(fn);
+  HubController get c => widget.controller;
+  ReviewRepository get review => c.review!;
+
+  /// いま答えを送れるか。読み込みや、ほかの依頼の保存の間は、押した後に終わるのを待って送る。
+  bool get ready => !busy && c.captureWarning == null;
+
+  /// 拡張から描き直す（`setState`は`State`のサブクラスの中でしか呼べないため）。
+  void update(VoidCallback change) => setState(change);
+
+  @override
+  void dispose() {
+    _hold?.cancel();
+    super.dispose();
+  }
+
+  /// 答え・依頼を1つ送る。結果と失敗は、下の案内で知らせる（送っている間に「戻る」を押したときは、戻った先の画面で）。
+  /// [request]は、確かめる画面で「やめる」を選んだときだけfalseを返す。
+  Future<void> send(Future<bool> Function(NoticeTarget to) request) async {
+    if (busy || _held) return;
+    final to = NoticeTarget(context);
+    var sent = true;
+    setState(() => busy = true);
+    try {
+      await c.whenIdle();
+      if (c.location?.identity != widget.identity) {
+        throw StateError('Vaultが切り替わったため、送っていません。一覧へ戻って、選び直してください。');
+      }
+      sent = await request(to);
+    } catch (e) {
+      to.failure(e);
+    } finally {
+      if (mounted) {
+        setState(() {
+          busy = false;
+          _held = sent;
+        });
+        if (sent) {
+          _hold = Timer(PressHold.time, () => setState(() => _held = false));
+        }
+      }
+    }
+  }
+
+  /// 同じ画面で、別の候補を開く。
+  void openOther(String id) => Navigator.push(
+    context,
+    MaterialPageRoute<void>(
+      builder: (_) => ReviewDetail(
+        controller: c,
+        id: id,
+        identity: widget.identity,
+        places: places,
+      ),
+    ),
+  );
+
+  /// 1つの節。見出しと、その中身。
+  Widget section(String title, List<Widget> children, {int? count}) =>
+      FocusBlock(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            HubSection(title, size: HubLook.of(context).row, count: count),
+            ...children,
+          ],
+        ),
+      );
+
+  /// 小さく添える説明。
+  Widget say(String text, {Key? key}) =>
+      PhraseText(text, key: key, style: HubLook.of(context).noteStyle);
+
+  /// 反映を待っている依頼[id]の1行。[name]は、何を送ったか。
+  Widget waiting(String name, String id, {Key? key}) => WaitingLine(
+    c.repository!.requestReceived(id)
+        ? '$nameは、Mac miniが受け取りました。次の反映で変わります。'
+        : '$nameは、まだ反映されていません。',
+    key: key,
+    controller: c,
+    requestId: id,
+  );
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -123,331 +156,176 @@ class _ReviewDetailState extends State<ReviewDetail> {
       final item = c.location?.identity == widget.identity
           ? c.review?.byId(widget.id)
           : null;
-      // 同じ対象を指すプロジェクト案のまとめ。代表の案ならまとめた案を、まとめられた案なら代表の案を示す。
-      final members = item == null
-              ? const <ReviewCandidate>[]
-              : c.review!.groupMembers(item),
-          lead = item == null ? null : c.review!.groupLead(item);
-      // 依頼の状況と、この判断にまとめる案（本人が外した案を除く）。依頼済みのときは、依頼に含めた案がそのまま対象になる。
-      final requested = item != null && c.review!.requestIdFor(item.id) != null,
-          included = requested
-              ? members
-              : [
-                  for (final member in members)
-                    if (!excluded.contains(member.id)) member,
-                ],
-          failed = item == null
-              ? const <String>[]
-              : c.review!.failedRequestIdsFor(item.id),
-          // この画面で保存した依頼を本体が受け付けられなかったら、保存済みの表示をやめて、もう一度判断できるようにする。
-          notice = failed.contains(savedId)
-              ? null
-              : result,
-          blocker = item == null
-              ? null
-              : c.review!.groupBlocker(item, included),
-          waiting = item == null ? null : c.review!.approveBlocker(item);
-      if (!targetInitialized && item != null) {
-        targetInitialized = true;
-        if (item.suggestedTarget?.scope == 'project') {
-          selectedTarget = item.suggestedTarget;
-        }
-      }
-      // 統合済み・定義が変わったプロジェクトは選択肢にない。選んだままにせず、選び直してもらう
-      // （欄が空なのに「方針にする」を押せる状態にしない）。
-      if (selectedTarget case final t? when !_selectable(t)) {
-        selectedTarget = null;
-      }
       return Scaffold(
         appBar: AppBar(
           title: const Text('候補の詳細'),
+          actions: [
+            GuideButton(controller: c, page: 'candidates'),
+            const SizedBox(width: 8),
+          ],
         ),
-        body: item == null
-            ? const Center(child: Text('この候補は見つかりません。一覧へ戻って、選び直してください。'))
-            : Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 900),
-                  child: ListView(
-                    padding: pagePadding(context).copyWith(bottom: 48),
-                    children: [
-                      Text(
-                        item.title,
-                        style: Theme.of(context).textTheme.headlineSmall,
-                      ),
-                      const SizedBox(height: 8),
-                      Text('${item.label} · ${reviewState(item)}'),
-                      if (item.status == 'pending')
-                        Text(item.inputIds.isEmpty ? '自分で作った候補' : 'AIがメモから拾った候補'),
-                      const SizedBox(height: 16),
-                      for (final warning in item.warnings)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: NoticeBox(warning),
-                        ),
-                      if (similarProjectTitles(c.review!, [item, ...included])
-                          case final similar when similar.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: NoticeBox(
-                            '似たプロジェクトが既にあります: ${similar.map((t) => '「$t」').join()}。プロジェクトにすると、別のものとして作ります。同じものなら作らず、別の取り組みならプロジェクトにしてください。',
-                            key: const Key('review-similar-projects'),
-                          ),
-                        ),
-                      if (members.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: NoticeBox(
-                            '同じ対象を指す案${members.length}件をまとめています（根拠のメモ${members.length + 1}件）。決めたことは、チェックを付けた案にも記録します。別の取り組みの案は、チェックを外すとここでは決めず、「確認」に残ります。「この案だけを決める」から1件ずつ決めることもできます。',
-                            key: const Key('review-group'),
-                          ),
-                        ),
-                      if (blocker != null)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: NoticeBox(
-                            groupBlockedNote(
-                              blocker,
-                              item,
-                              c.review!.sameNamed(blocker, [item, ...included]),
-                            ),
-                            key: const Key('review-group-blocked'),
-                          ),
-                        ),
-                      if (waiting != null)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: NoticeBox(
-                            '「${waiting.title}」をまとめて決めた依頼が反映待ちです。この案を先にプロジェクトにすると、名前か別名が同じ案が古い案になり、まとめた依頼の全体が受け付けられなくなります。反映されるまで、この案はプロジェクトにできません。「作らない」は選べます。',
-                            key: const Key('review-approve-blocked'),
-                          ),
-                        ),
-                      if (lead != null)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: NoticeBox(
-                            '「${lead.title}」と同じ対象の案としてまとめて表示しています。ここで決めたことは、この案だけに記録します。',
-                            key: const Key('review-grouped'),
-                          ),
-                        ),
-                      // ほぼ同じ内容として本体がまとめた方針の候補（代表の候補の詳細と、まとめた候補の詳細）。
-                      ...policyFoldPanels(item),
-                      if (item.coveredBy case final by?)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: NoticeBox(
-                            '「${c.review!.byId(by)?.title ?? by}」と同じ対象の案として、まとめて判断しました。',
-                            key: const Key('review-covered'),
-                          ),
-                        ),
-                      // 判断済みの案だけに示す（この端末で読めないだけの確認待ちの案には示さない）。
-                      if (const [
-                            'approved',
-                            'rejected',
-                          ].contains(item.data['status']) &&
-                          item.duplicates.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: NoticeBox(
-                            '同じ判断にまとめた案: ${item.duplicates.map((id) => c.review!.byId(id)?.title ?? id).join('、')}',
-                            key: const Key('review-covers'),
-                          ),
-                        ),
-                      if (error != null) NoticeBox(error!, error: true),
-                      if (notice != null) NoticeBox(notice),
-                      if (item.rejectable && requested)
-                        const NoticeBox(
-                          '決めたことを送りました（反映待ち）。反映されると、「前に決めたもの」へ移ります。',
-                        ),
-                      if (item.rejectable &&
-                          notice == null &&
-                          failed.isNotEmpty)
-                        const NoticeBox(
-                          '前の依頼は、Mac miniが受け付けませんでした。確かめた後に、候補・使う場所・まとめた案の状況が変わった可能性があります（「確認」に理由が出ることがあります）。内容を確かめて、もう一度決められます。',
-                          key: Key('review-failed'),
-                          error: true,
-                        ),
-                      const SizedBox(height: 20),
-                      ReviewContent(controller: c, item: item),
-                      for (final member in members) ...[
-                        const Divider(height: 48),
-                        Text(
-                          'まとめた案: ${member.title}',
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        const SizedBox(height: 12),
-                        ReviewContent(controller: c, item: member),
-                        if (c.review!.failedRequestIdFor(member.id) != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: NoticeBox(
-                              'この案の前の依頼は、Mac miniが受け付けませんでした。',
-                              key: Key('review-member-failed-${member.id}'),
-                              error: true,
-                            ),
-                          ),
-                        CheckboxListTile(
-                          key: Key('review-include-${member.id}'),
-                          visualDensity: formTileDensity,
-                          horizontalTitleGap: formTileGap,
-                          contentPadding: EdgeInsets.zero,
-                          controlAffinity: ListTileControlAffinity.leading,
-                          value: included.contains(member),
-                          // 依頼を保存した後は、まとめる案を選び直せない。
-                          onChanged: busy || requested || notice != null
-                              ? null
-                              : (value) => setState(
-                                  () => value == true
-                                      ? excluded.remove(member.id)
-                                      : excluded.add(member.id),
-                                ),
-                          title: const Text('この案も、同じように決める'),
-                        ),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton(
-                            key: Key('review-member-${member.id}'),
-                            onPressed: busy
-                                ? null
-                                : () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => ReviewDetail(
-                                        controller: c,
-                                        id: member.id,
-                                        identity: widget.identity,
-                                      ),
-                                    ),
-                                  ),
-                            child: const Text('この案だけを決める'),
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 24),
-                      if (item.actionable && item.kind != 'project') ...[
-                        _targetPicker(item),
-                        const SizedBox(height: 16),
-                      ],
-                      // 方針が、いまどこで使われているか。本体がAIへ渡している一覧にあるときだけ示す
-                      // （置き換えられた方針や、一覧を確かめられないときは示さない）。
-                      if (item.retirable &&
-                          item.kind != 'knowledge' &&
-                          c.repository?.activePolicies?.candidateIds.contains(
-                                item.id,
-                              ) ==
-                              true)
-                        const Padding(
-                          padding: EdgeInsets.only(bottom: 12),
-                          child: Text(
-                            'いま有効な方針です。$policyUseNote',
-                            key: Key('review-active-policy'),
-                            style: TextStyle(fontSize: 13),
-                          ),
-                        ),
-                      if (item.keepable) _policyReview(item),
-                      if (item.retirable)
-                        FilledButton(
-                          key: const Key('review-retire'),
-                          onPressed:
-                              busy ||
-                                  notice != null ||
-                                  c.captureWarning != null ||
-                                  c.review!.retirementRequestIdFor(item.id) !=
-                                      null
-                              ? null
-                              : () => decide('retire'),
-                          child: const Text('使うのをやめる'),
-                        ),
-                      if (item.status == 'approved' &&
-                          c.review!.retirementRequestIdFor(item.id) != null)
-                        const NoticeBox('使うのをやめる依頼が反映待ちです。'),
-                      // 古くなった候補は決められない。要らなければ外して、一覧から片付ける。
-                      if (item.status == 'stale') ...[
-                        NoticeBox(
-                          item.rejectable
-                              ? 'この候補は古くなったため、もう決められません。要らなければ、外すと「前に決めたもの」へ移ります。'
-                              : item.staleReject
-                              ? 'この候補は古くなったため、もう決められません。確かめるための情報が同期されると、ここから外せます。'
-                              : 'この候補は古くなったため、もう決められません。Mac miniの本体を更新すると、ここから外せます。',
-                          key: const Key('review-stale'),
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                      if (item.status == 'stale' && item.rejectable) ...[
-                        OutlinedButton(
-                          key: const Key('review-reject-stale'),
-                          onPressed:
-                              busy ||
-                                  notice != null ||
-                                  requested ||
-                                  c.captureWarning != null
-                              ? null
-                              : () => decide('reject'),
-                          child: Text(reviewWords(item.kind).drop),
-                        ),
-                      ],
-                      if (item.status == 'rejected') ...droppedAnswer(item),
-                      if (item.actionable)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Text(
-                            adoptMeaning(item.kind),
-                            key: const Key('review-meaning'),
-                            style: const TextStyle(fontSize: 13),
-                          ),
-                        ),
-                      if (item.actionable)
-                        Wrap(
-                          spacing: 12,
-                          runSpacing: 12,
-                          children: [
-                            FilledButton(
-                              key: const Key('review-approve'),
-                              onPressed:
-                                  busy ||
-                                      (item.kind != 'project' &&
-                                          selectedTarget == null) ||
-                                      notice != null ||
-                                      requested ||
-                                      blocker != null ||
-                                      waiting != null ||
-                                      c.captureWarning != null
-                                  ? null
-                                  : () => decide('approve'),
-                              child: Text(
-                                included.isEmpty
-                                    ? reviewWords(item.kind).take
-                                    : '${included.length + 1}件を1つのプロジェクトにする',
-                              ),
-                            ),
-                            OutlinedButton(
-                              key: const Key('review-reject'),
-                              onPressed:
-                                  busy ||
-                                      notice != null ||
-                                      requested ||
-                                      blocker != null ||
-                                      c.captureWarning != null
-                                  ? null
-                                  : () => decide('reject'),
-                              child: Text(
-                                included.isEmpty
-                                    ? reviewWords(item.kind).drop
-                                    : '${included.length + 1}件とも作らない',
-                              ),
-                            ),
-                            TextButton(
-                              onPressed: busy
-                                  ? null
-                                  : () => Navigator.pop(context),
-                              child: const Text('今は決めない'),
-                            ),
-                          ],
-                        ),
-                    ],
-                  ),
-                ),
+        body: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 700),
+            child: SingleChildScrollView(
+              padding: pagePadding(context).copyWith(bottom: 64),
+              child: IgnorePointer(
+                ignoring: _held,
+                child: item == null
+                    ? say(
+                        'この候補は見つかりません。一覧へ戻って、選び直してください。',
+                        key: const Key('review-missing'),
+                      )
+                    : _detail(item),
               ),
+            ),
+          ),
+        ),
       );
     },
   );
+
+  Widget _detail(ReviewCandidate item) {
+    final look = HubLook.of(context),
+        // 依頼のファイルは受け取られた後も残るので、まだ決まっていない候補でだけ見る。
+        requested = item.rejectable
+            ? review.requestIdFor(item.id)
+            : null,
+        folded = review.policyMembers(item),
+        // 同じ対象を指すプロジェクト案のまとめ。答えを送った後は、その依頼に含めた案がそのまま対象になる。
+        members = review.groupMembers(
+          item,
+        );
+    final included = [
+          for (final m in members)
+            if (requested != null || !excluded.contains(m.id)) m,
+        ],
+        inset = EdgeInsets.symmetric(horizontal: HubRow.overhang(look));
+    final parts = [
+      Text(
+        [
+          if (item.kindShown) item.label,
+          if (requested != null)
+            '答えは反映待ち'
+          else ...[
+            reviewState(item),
+            if (item.status == 'pending')
+              item.inputIds.isEmpty ? '自分で作った候補' : 'AIがメモから拾った候補',
+          ],
+        ].join('・'),
+        key: const Key('review-state'),
+        style: look.noteStyle,
+      ),
+      ReviewContent(
+        controller: c,
+        item: item,
+        notices: _notices(item, included, requested != null),
+      ),
+      if (folded.isNotEmpty) policyFolds(item, folded),
+      if (members.isNotEmpty) together(item, members, requested != null),
+      ?decision(item, included, requested),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (i, part) in parts.indexed)
+          Padding(
+            padding: inset.copyWith(
+              top: switch (i) {
+                0 => 0,
+                1 => 6,
+                _ => 26,
+              },
+            ),
+            child: part,
+          ),
+        const SizedBox(height: 22),
+        // 畳む行は、左右の余白を自分で持つ。
+        _details(item),
+      ],
+    );
+  }
+
+  /// 内容の文のすぐ下に出す知らせ。
+  List<Widget> _notices(
+    ReviewCandidate item,
+    List<ReviewCandidate> included,
+    bool requested,
+  ) {
+    String title(String id) => review.byId(id)?.title ?? id;
+    final similar = similarProjectTitles(review, [item, ...included]);
+    return [
+      if (item.rejectable &&
+          !requested &&
+          review.failedRequestIdFor(item.id) != null)
+        const NoticeBox(
+          '前の答えは、Mac miniが受け付けませんでした。確かめた後に、候補・使う場所・まとめた案の様子が変わったのかもしれません（「確認」に理由が出ることがあります）。内容を確かめて、もう一度決められます。',
+          key: Key('review-failed'),
+          error: true,
+        ),
+      for (final notice in reviewNotices(item.warnings)) NoticeBox(notice),
+      if (similar.isNotEmpty)
+        NoticeBox(
+          '似たプロジェクトが既にあります: ${similar.map((t) => '「$t」').join()}。プロジェクトにすると、別のものとして作ります。同じものなら作らず、別の取り組みならプロジェクトにしてください。',
+          key: const Key('review-similar-projects'),
+        ),
+      if (review.groupLead(item) case final lead? when !requested)
+        NoticeBox(
+          '「${lead.title}」と同じ対象の案として、まとめて並べています。ここで決めたことは、この案だけに記録します。',
+          key: const Key('review-grouped'),
+        ),
+      if (review.policyLead(item) case final lead? when !requested)
+        NoticeBox(
+          '「${clip(lead.title, 60)}」とほぼ同じ内容の候補として、まとめて並べています。ここで決めたことは、この候補だけに記録します。',
+          key: const Key('review-policy-folded'),
+        ),
+      if (item.coveredBy case final lead?)
+        NoticeBox(
+          '「${title(lead)}」と同じ対象の案として、まとめて決めました。',
+          key: const Key('review-covered'),
+        ),
+      // 決めた案だけに示す（この端末で読めないだけの、まだ決めていない案には示さない）。
+      if (const ['approved', 'rejected'].contains(item.data['status']) &&
+          item.duplicates.isNotEmpty)
+        NoticeBox(
+          '一緒に決めた案: ${item.duplicates.map((id) => '「${title(id)}」').join()}',
+          key: const Key('review-covers'),
+        ),
+    ];
+  }
+
+  /// IDや日時。ふだんは畳む。
+  Widget _details(ReviewCandidate item) {
+    final look = HubLook.of(context), target = item.adoptedTarget;
+    return HubFold(
+      'くわしい情報',
+      tapKey: const Key('review-info'),
+      open: _info,
+      onChanged: (open) => setState(() => _info = open),
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            HubRow.overhang(look),
+            4,
+            HubRow.overhang(look),
+            0,
+          ),
+          child: SelectableText(
+            [
+              '候補のID: ${item.id}',
+              if (DateTime.tryParse(item.generatedAt ?? '') case final at?)
+                '候補ができた日時: ${timeLabel(at)}',
+              if (item.decisionId case final id?) '答えの記録のID: $id',
+              if (target?.projectId case final id?) '使う場所のID: $id',
+              for (final id in item.inputIds) 'もとのメモのID: $id',
+              if (item.supersedes case final id?) '置き換える前のID: $id',
+            ].join('\n'),
+            key: const Key('review-ids'),
+            style: look.noteStyle.copyWith(height: 1.8),
+          ),
+        ),
+      ],
+    );
+  }
 }

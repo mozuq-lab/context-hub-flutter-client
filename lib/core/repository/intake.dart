@@ -147,12 +147,6 @@ extension HubRepositoryIntake on HubRepository {
   }
 
   void _corrections() {
-    const pendingNotice = '訂正未反映です。旧要約の可能性があるため、訂正原文を確認してください。';
-    const unconfirmedNotice = '訂正を読み取り済みですが、表示への反映未確認です。訂正原文も確認してください。';
-    const reflectedNotice = '訂正原文と対応する要約です。未検証の内容を確認してください。';
-    // 行動の文面の訂正は整理しない。NOWに直した文面が載るまで、表示への反映を確かめていない。
-    const actionNotice = '次の一手の文面を直しました。現状への反映未確認です。元の文面も原文に残っています。';
-    final projectStates = <String, List<String>>{};
     final children = <String, HubRecord>{}, visited = <String>{};
     for (final r in _inputs.values.where((r) => r.kind == 'correction')) {
       final target = r.metadata['corrects_input_id'] as String;
@@ -175,6 +169,15 @@ extension HubRepositoryIntake on HubRepository {
     final fileHashes = <String, String>{};
     String fileHash(String path) =>
         fileHashes[path] ??= digest(snapshot.files[path]!);
+    // NOWの自動領域も、プロジェクトごとに1回だけ読む。
+    final summaries = <String, String?>{};
+    String? summaryOf(HubProject project) =>
+        summaries.putIfAbsent(project.id, () {
+          final raw = snapshot.files['10_projects/${project.id}/NOW.md'];
+          return raw == null || project.generatedAt == null || !project.intact
+              ? null
+              : autoRegion(parseMarkdown(raw).body)?.auto;
+        });
     final roots = _inputs.values.where((r) => r.kind != 'correction').toList()
       ..sort((a, b) => (a.at?.compareTo(b.at ?? DateTime(0)) ?? 0));
     for (final root in roots) {
@@ -319,27 +322,35 @@ extension HubRepositoryIntake on HubRepository {
       }
       if (chain.length == 1) continue;
       // 行動は最新の文面をそのままNOWに載せるため、訂正は整理を待たない（NOWへの反映だけを確かめる）。
-      final pending = !action && receipt?['input_id'] != chain.last.sourceId;
-      final notice = pending
-          ? pendingNotice
-          : action
-          ? actionNotice
-          : unconfirmedNotice;
+      final last = chain.last,
+          pending = !action && receipt?['input_id'] != last.sourceId,
+          // 本体が、訂正した後の文を受け取った（行動）・読み取った（メモ）日時。
+          taken = pending
+              ? null
+              : action
+              ? last.receivedAt
+              : timestamp(receipt!['organized_at']);
       final ids = chain.map((r) => r.sourceId).toSet();
       for (final r in records.values) {
-        if (ids.contains(r.sourceId) ||
-            r.references.any((id) => ids.contains(records[id]?.sourceId))) {
-          // 行動の文面を直した注意は、その行動の原文にだけ付ける（NOWはプロジェクトと注意を共有し、反映の注意が別に付く）。
-          // 同じ注意は重ねない（訂正が何本あっても1本）。
-          final text = action ? '次の一手の文面を直しています。元の文面も原文に残っています。' : notice;
-          if ((!action || ids.contains(r.sourceId)) &&
-              !r.warnings.contains(text)) {
-            r.warnings.add(text);
-          }
-          for (final c in chain) {
-            if (c.id != r.id && !r.references.contains(c.id)) {
-              r.references.add(c.id);
-            }
+        final own = ids.contains(r.sourceId);
+        if (!own &&
+            !r.references.any((id) => ids.contains(records[id]?.sourceId))) {
+          continue;
+        }
+        // メモを根拠にするアイデア・知識。訂正した後のメモから作ってあれば、根拠に訂正のIDがある。
+        if (!own && !action && r.kind != 'project') {
+          final made = r.metadata['input_ids'];
+          r.edits.add(
+            pending
+                ? MemoEditState.unread
+                : made is List && made.contains(last.sourceId)
+                ? MemoEditState.reached
+                : MemoEditState.behind,
+          );
+        }
+        for (final c in chain) {
+          if (c.id != r.id && !r.references.contains(c.id)) {
+            r.references.add(c.id);
           }
         }
       }
@@ -350,48 +361,27 @@ extension HubRepositoryIntake on HubRepository {
             )) {
           continue;
         }
-        final raw = snapshot.files['10_projects/${project.id}/NOW.md'];
-        var reflected = false;
-        if (!pending &&
-            raw != null &&
-            project.generatedAt != null &&
-            (action || receipt != null) &&
-            !project.warnings.any((w) => w.contains('整合性'))) {
-          final region = autoRegion(parseMarkdown(raw).body);
-          reflected =
-              (action ||
-                  !project.generatedAt!.isBefore(
-                    timestamp(receipt!['organized_at'])!,
-                  )) &&
-              (region?.auto.contains(
-                    '[${chain.last.sourceId}](../../${chain.last.path})',
-                  ) ??
-                  false);
+        final now = summaryOf(project);
+        var reached = false;
+        if (now != null && taken != null) {
+          final later = !project.generatedAt!.isBefore(taken);
+          // 本体は、訂正したメモの行に、訂正までのつながりを書く。載っている行が1つもないのは、そのメモから
+          // 拾ったものがない（または、もう片付けた・別のプロジェクトへ移した）ときで、後で書いたNOWなら届いている。
+          reached = now.contains('[${last.sourceId}](../../${last.path})')
+              ? action || later
+              : later && !ids.any((id) => now.contains('[$id]('));
         }
-        projectStates
-            .putIfAbsent(project.id, () => [])
-            .add(reflected ? reflectedNotice : notice);
+        project.edits.add(
+          pending
+              ? MemoEditState.unread
+              : reached
+              ? MemoEditState.reached
+              : MemoEditState.behind,
+        );
         for (final c in chain) {
           if (!project.references.contains(c.id)) project.references.add(c.id);
         }
       }
-    }
-    // NOWのrecordとprojectはwarningを共有する。全チェーンの判定後に集約し、
-    // 後の反映成功で別チェーンの未反映を消さない。
-    for (final entry in projectStates.entries) {
-      final project = projects[entry.key]!;
-      project.warnings.removeWhere(
-        (w) => [
-          pendingNotice,
-          unconfirmedNotice,
-          reflectedNotice,
-          actionNotice,
-        ].contains(w),
-      );
-      final unresolved = entry.value.where((w) => w != reflectedNotice).toSet();
-      project.warnings.addAll(
-        unresolved.isEmpty ? [reflectedNotice] : unresolved,
-      );
     }
     for (final r in _inputs.values.where(
       (r) => r.kind == 'correction' && !visited.contains(r.sourceId),
@@ -598,6 +588,18 @@ extension HubRepositoryIntake on HubRepository {
       return null;
     }
     return _unitBySource[record.sourceId]?.chain;
+  }
+
+  /// [ids]の記録。編集したメモは編集の前後で別の記録になるが、1つのメモとして、元の記録を1回だけ返す。
+  List<HubRecord> sourcesOf(Iterable<String> ids) {
+    final out = <String, HubRecord>{};
+    for (final id in ids) {
+      final found = records[id];
+      if (found == null) continue;
+      final root = correctionChainOf(id)?.first ?? found;
+      out.putIfAbsent(root.id, () => root);
+    }
+    return [...out.values];
   }
 
   /// 入力（訂正前の元の入力のID）への訂正で、まだ反映されていない依頼のREQ ID。

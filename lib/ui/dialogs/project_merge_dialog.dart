@@ -72,7 +72,7 @@ class _ProjectMergeDialogState extends State<ProjectMergeDialog> {
                 [
                   '・「${widget.project.title}」は「統合済み」になり、プロジェクトの一覧の後ろにまとめて並べます。定義とファイルは残ります。',
                   '・「${widget.project.title}」を指定したメモ・完了報告・日付は、「${into.title}」のものとして読みます。原文と記録は書き換えません。',
-                  '・「${widget.project.title}」の名前・別名・キーワードを、「${into.title}」の別名・キーワードに足します。',
+                  '・「${widget.project.title}」の名前・呼び名・キーワードを、「${into.title}」の呼び名・キーワードに足します。',
                   '・「${widget.project.title}」だけの方針は移しません。必要なものは、統合先の方針にし直してください。',
                   '・あとで取り消せます。',
                 ].join('\n'),
@@ -93,6 +93,7 @@ class _ProjectMergeDialogState extends State<ProjectMergeDialog> {
                 ),
               ),
             ],
+            const SizedBox(height: 10),
             Text('依頼は保存され、Mac miniで処理されると反映されます。', style: noteStyle(context)),
           ],
         ),

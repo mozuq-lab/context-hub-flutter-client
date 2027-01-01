@@ -6,15 +6,12 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/periods.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
-import 'package:context_hub_client/ui/app.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'capture_test.dart' show TempAccess, location;
-import 'decisions_test.dart' show request, res, syncRequests, write;
+import 'decisions_test.dart' show res, write;
 import 'fixtures.dart';
 import 'item_options_test.dart' show open, refused;
-import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show projectId, protocol;
 
 /// 月と年のふりかえり（`90_system/periods/`）と、本人のひとこと（`90_system/period-notes/`）。
@@ -61,7 +58,12 @@ Map<String, Object?> month(
 }
 
 const inProject = {'project_id': projectId, 'project': '庭の計画'};
-Map<String, Object?> done(String text, String on, {int? days, String? reason}) => {
+Map<String, Object?> done(
+  String text,
+  String on, {
+  int? days,
+  String? reason,
+}) => {
   ...inProject,
   'section': 'next',
   'text': text,
@@ -98,25 +100,6 @@ Map<String, String> withPeriods(
     }),
 };
 String noteId(int n) => 'PN-01M7${'$n'.padLeft(22, '0')}';
-
-Future<(HubController, MemoryUIAccess)> pumpDays(
-  WidgetTester tester,
-  Map<String, String> files, {
-  String page = 'days',
-}) async {
-  tester.view.physicalSize = const Size(1200, 4000);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-  final access = MemoryUIAccess()..current = fixture(files);
-  await access.init();
-  final c = HubController(access, sampleLoader: () async => files);
-  addTearDown(c.dispose);
-  await tester.pumpWidget(ContextHubApp(controller: c));
-  await c.useSample();
-  c.openPage(page);
-  await tester.pumpAndSettle();
-  return (c, access);
-}
 
 void main() {
   test('月のまとめを読み、年は足し合わせる', () {
@@ -181,17 +164,19 @@ void main() {
     expect(repo.warnings, isEmpty);
     expect(repo.periodMonths, ['2026-08', '2026-11']);
     final m = repo.periodSummary('2026-11');
-    expect(m.counts.text, 'メモ2件・片付けたこと7件・繰り返しの回1件');
-    expect(m.decisions.single.detail, '「南側」・理由: 日当たり');
-    expect(m.checks.single.detail, 'よかった・早く育った');
-    expect(m.goals.single.detail, '達成');
-    expect(m.metrics.single.text, '52.5 → 72点（2026-08-30〜2026-11-20）');
+    expect(m.counts.text, '書いたもの2件・片付けたこと7件・繰り返しの回1件');
+    expect(m.decisions.single.chosen, '南側');
+    expect(m.decisions.single.notes, ['理由: 日当たり']);
+    expect(m.checks.single.notes, ['よかった', '早く育った']);
+    expect(m.goals.single.dropped, isFalse);
+    expect(m.metrics.single.change, '52.5 → 72点');
+    expect(m.metrics.single.start.on, '2026-08-30');
     expect(
-      [for (final r in m.resolved) (r.text, r.detail, r.highlight)],
+      [for (final r in m.resolved) (r.text, r.notes.join('・'), r.highlight)],
       [
         ('長い用事', '取りかかり中9日', true),
         ('決めた用事', '理由: 日当たり', true),
-        ('短い用事', null, false),
+        ('短い用事', '', false),
       ],
     );
     final y = repo.periodSummary('2026', now: DateTime.utc(2027, 1, 2));
@@ -201,7 +186,9 @@ void main() {
     expect((y.counts.inputs, y.counts.resolved), (5, 8));
     // もう一度終えたプロジェクトは後の1件だけ、数字は最初の月の始めと最後の月の終わり。
     expect(y.finished.single.on, '2026-11-20');
-    expect(y.metrics.single.text, '40 → 72点（2026-08-01〜2026-11-20）');
+    expect(y.metrics.single.change, '40 → 72点');
+    expect(y.metrics.single.start.on, '2026-08-01');
+    expect(y.metrics.single.end.on, '2026-11-20');
     expect(y.projects.single.counts.inputs, 5);
     expect(
       [for (final r in y.resolved) r.text],
@@ -236,9 +223,9 @@ void main() {
   });
 
   test('入口は、月替わりの最初の3日と年末年始だけ、本体と同じ期間を出す', () {
-    final limits = HubRepository(
-      fixture(fixtureFiles()),
-    ).intakeFeatures.periodReview!;
+    final limits = HubRepository(fixture(fixtureFiles()))
+        .intakeFeatures
+        .periodReview!;
     for (final (today, expected) in [
       ('2026-11-03', ['2026-10']),
       ('2026-11-04', <String>[]),
@@ -335,7 +322,7 @@ void main() {
         (status.state, status.detail),
         ('accepted', '2026年9月のひとことをMac miniが記録しました。'),
       );
-      expect(repo.periodNoteRequestIdFor('2026-09'), isNull);
+      expect(repo.pendingPeriodNotes, isEmpty);
       final cleared = await service.savePeriodNote(
         'e2222222-2222-4333-8444-555555555552',
         '2026-09',
@@ -356,102 +343,5 @@ void main() {
     } finally {
       await access.directory.delete(recursive: true);
     }
-  });
-
-  testWidgets('月・年へ切り替えて読み、多い月は先に読むものだけを出す', (tester) async {
-    final this_ = hubToday().substring(0, 7), last = shiftPeriod(this_, -1);
-    final (_, _) = await pumpDays(
-      tester,
-      withPeriods(
-        fixtureFiles(),
-        [
-          month(last, inputs: 4),
-          month(
-            this_,
-            inputs: 2,
-            complete: false,
-            lists: {
-              'resolved': [
-                done('長い用事', '$this_-01', days: 9),
-                for (var i = 0; i < 11; i++) done('短い用事$i', '$this_-01'),
-              ],
-            },
-          ),
-        ],
-        notes: [(1, last, '前の月のひとこと')],
-      ),
-    );
-    expect(find.byKey(const Key('period-title')), findsNothing);
-    await tester.tap(find.byKey(const Key('day-span-month')));
-    await tester.pumpAndSettle();
-    expect(find.text('${periodLabel(this_)}（途中）'), findsOneWidget);
-    expect(find.text('前の月のひとこと'), findsOneWidget);
-    expect(find.text('長い用事'), findsOneWidget);
-    expect(find.text('短い用事0'), findsNothing);
-    await tester.tap(find.byKey(const Key('period-resolved-more')));
-    await tester.pumpAndSettle();
-    expect(find.text('短い用事10'), findsOneWidget);
-    // 前の月へ移ると、そのひとことは「今回のひとこと」に出る。
-    await tester.tap(find.byKey(const Key('day-month-previous')));
-    await tester.pumpAndSettle();
-    expect(find.text(periodLabel(last)), findsWidgets);
-    expect(find.byKey(const Key('period-note-text')), findsOneWidget);
-    expect(find.byKey(const Key('period-previous-note')), findsNothing);
-    // 年の棒から月へ、行から日へ移る。
-    await tester.tap(find.byKey(const Key('day-month-next')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('day-span-year')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('period-year-chart')), findsOneWidget);
-    await tester.tap(find.byKey(Key('period-month-$this_')));
-    await tester.pumpAndSettle();
-    expect(find.text('${periodLabel(this_)}（途中）'), findsOneWidget);
-    await tester.tap(find.text('長い用事'));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('day-title')), findsOneWidget);
-    expect(find.byKey(const Key('period-title')), findsNothing);
-  });
-
-  testWidgets('ひとことは秘密らしい文字列を確かめてから保存し、反映を待つ間は重ねない', (tester) async {
-    final files = withPeriods(fixtureFiles(), [month('2026-09', inputs: 1)]);
-    final (c, access) = await pumpDays(tester, files);
-    await tester.tap(find.byKey(const Key('day-span-month')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('period-note-edit')));
-    await tester.pumpAndSettle();
-    final secret = 'ghp_${'a1B2' * 9}';
-    await tester.enterText(
-      find.byKey(const Key('period-note-input')),
-      '鍵は $secret',
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('period-note-submit')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('secret-warning')), findsOneWidget);
-    expect(access.requests, isEmpty);
-    await tester.tap(find.byKey(const Key('secret-redact')));
-    await tester.pumpAndSettle();
-    expect(request(access, 0), containsPair('operation', 'period-note'));
-    expect(
-      request(access, 0),
-      containsPair('period', hubToday().substring(0, 7)),
-    );
-    expect(access.requests.values.single, isNot(contains(secret)));
-    await syncRequests(c, access, files);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('period-note-edit')), findsNothing);
-    expect(find.textContaining('反映待ち'), findsWidgets);
-  });
-
-  testWidgets('対応前の本体では、日だけを読む', (tester) async {
-    final files = fixtureFiles();
-    final features = jsonDecode(files[intakeFeaturesPath]!) as Map
-      ..remove('period_review');
-    await pumpDays(tester, {
-      ...files,
-      intakeFeaturesPath: jsonEncode(features),
-    });
-    expect(find.byKey(const Key('day-title')), findsOneWidget);
-    expect(find.byKey(const Key('day-span')), findsNothing);
   });
 }

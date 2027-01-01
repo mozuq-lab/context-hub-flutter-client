@@ -16,7 +16,8 @@ import 'fixtures.dart';
 import 'nav_helpers.dart';
 import 'next_actions_test.dart' show multiProjectFiles;
 import 'next_vault.dart' show ownRows;
-import 'recurring_ask_preferences_test.dart' show withFeatures, openMore;
+import 'package:context_hub_client/ui/write_parts.dart' show WriteNote;
+import 'recurring_ask_preferences_test.dart' show withFeatures, openSchedule;
 import 'unassigned_proposals_test.dart' show inboxFiles, sample;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
@@ -151,8 +152,10 @@ void main() {
     final repo = HubRepository(fixture(files));
     expect(repo.warnings, isEmpty);
     final item = repo.projects[projectId]!.nowItems.first;
-    expect((item.repeat, item.repeat?.label), (RepeatRule.workdays, '平日'));
-    expect(itemRecordLabel(item), startsWith('期日 2026-11-23（平日）'));
+    expect(
+      (item.due, item.repeat, item.repeat?.label),
+      ('2026-11-23', RepeatRule.workdays, '平日'),
+    );
     // 生成したfixtureの本体は曜日の指定に対応している。古い本体では選ばせない。
     expect(repo.intakeFeatures.repeatWeekdays, isTrue);
     final old = HubRepository(fixture(withoutWeekdays(fixtureFiles())));
@@ -285,7 +288,6 @@ void main() {
       // 定例の回を完了した日時がNOWに載り、停滞の判断に使われる。
       final project = synced.projects[projectId]!;
       expect(project.lastOccurrenceAt, isNotNull);
-      expect(project.routineActive, isTrue);
       expect(project.stale(DateTime.now()), isFalse);
     } finally {
       await access.directory.delete(recursive: true);
@@ -388,8 +390,6 @@ void main() {
     final project = routine.projects[projectId]!;
     expect(project.lastOccurrenceAt, DateTime.utc(2026, 10, 30));
     expect(project.lastActivityAt, DateTime.utc(2026, 10, 30));
-    expect(project.routineActive, isTrue);
-    expect(project.daysSinceRoutine(DateTime.utc(2026, 11, 2)), 3);
     expect(project.stale(DateTime.utc(2026, 11, 2)), isFalse);
     // 定例の完了からも14日を超えれば停滞。
     expect(project.stale(DateTime.utc(2026, 11, 20)), isTrue);
@@ -397,8 +397,6 @@ void main() {
     final old = HubRepository(
       fixture(withLastOccurrence(fixtureFiles(), '2026-09-01T00:00:00.000Z')),
     ).projects[projectId]!;
-    expect(old.routineActive, isFalse);
-    expect(old.daysSinceRoutine(DateTime.utc(2026, 11, 2)), isNull);
     expect(old.lastActivityAt, old.lastEvidenceAt);
     expect(old.stale(DateTime.utc(2026, 11, 2)), isTrue);
     // この欄を知らない本体のNOWでは、これまでどおり最終根拠で判断する。
@@ -516,9 +514,7 @@ void main() {
     await tester.pumpAndSettle();
     final short = c.repository!.projects[projectId]!.nowItems.first.key
         .substring(0, 12);
-    await openMore(tester, short);
-    await tester.tap(find.byKey(Key('schedule-$short')));
-    await tester.pumpAndSettle();
+    await openSchedule(tester, short);
     ChoiceChip chip(String key) =>
         tester.widget<ChoiceChip>(find.byKey(Key('schedule-repeat-$key')));
     String due() => tester
@@ -618,9 +614,7 @@ void main() {
     await tester.pumpAndSettle();
     final short = c.repository!.projects[projectId]!.nowItems.first.key
         .substring(0, 12);
-    await openMore(tester, short);
-    await tester.tap(find.byKey(Key('schedule-$short')));
-    await tester.pumpAndSettle();
+    await openSchedule(tester, short);
     expect(find.byKey(const Key('schedule-repeat-week-1')), findsOneWidget);
     expect(find.byKey(const Key('schedule-repeat-workdays')), findsNothing);
     expect(find.byKey(const Key('schedule-repeat-weekdays')), findsNothing);
@@ -631,17 +625,13 @@ void main() {
     await sample(t, a, inboxFiles());
     await openAdd(t);
     await t.enterText(find.byKey(const Key('action-text')), '朝のメールを片付ける');
-    await t.enterText(find.byKey(const Key('action-due')), '2026-12-05');
-    await t.pumpAndSettle();
-    await t.ensureVisible(find.byKey(const Key('action-repeat-workdays')));
-    await t.tap(find.byKey(const Key('action-repeat-workdays')));
-    await t.pumpAndSettle();
+    await pickDue(t, '2026-12-05');
+    await openWriteMore(t);
+    await tapShown(t, find.byKey(const Key('action-repeat-workdays')));
+    // 土曜だった期日を、最初の平日（月曜）に合わせる。
+    expect(dueShown(t), nextDate('2026-12-07', hubToday(), weekday: true));
     expect(
-      t.widget<TextField>(find.byKey(const Key('action-due'))).controller!.text,
-      '2026-12-07',
-    );
-    expect(
-      t.widget<Text>(find.byKey(const Key('action-repeat-help'))).data,
+      t.widget<WriteNote>(find.byKey(const Key('action-repeat-help'))).text,
       contains('選んだ曜日ごとに回が来ます'),
     );
     await t.tap(find.byKey(const Key('action-submit')));
@@ -660,8 +650,8 @@ void main() {
     final a = MemoryUIAccess();
     await sample(t, a, withoutWeekdays(inboxFiles()));
     await openAdd(t);
-    await t.enterText(find.byKey(const Key('action-due')), '2026-12-05');
-    await t.pumpAndSettle();
+    await pickDue(t, '2026-12-05');
+    await openWriteMore(t);
     expect(find.byKey(const Key('action-repeat-week-1')), findsOneWidget);
     expect(find.byKey(const Key('action-repeat-workdays')), findsNothing);
     expect(find.byKey(const Key('action-repeat-weekdays')), findsNothing);

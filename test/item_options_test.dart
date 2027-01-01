@@ -17,6 +17,7 @@ import 'fixtures.dart';
 import 'recurring_ask_preferences_test.dart' show openMore;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'work_records_test.dart' show protocol, projectId;
+import 'nav_helpers.dart';
 
 const twoOptions = [
   ItemOption('直接渡す', pros: '確実に届く', cons: '往復で半日かかる'),
@@ -99,7 +100,6 @@ void main() {
       ('OPT-${'0' * 24}01', '2026-11-10'),
     );
     expect(item.options, twoOptions);
-    expect(optionsLabel(item), '選択肢2個');
     expect(
       decisionLabel('直接渡す', '先方の都合に合わせやすい', ['郵送する']),
       '「直接渡す」にした（理由: 先方の都合に合わせやすい）。見送った案: 郵送する',
@@ -117,7 +117,7 @@ void main() {
     }
   });
 
-  test('文面が変わる前のキーで並べた選択肢も、項目の詳細の経緯に出る', () {
+  test('文面が変わる前のキーで並べた選択肢も、「これまでの動き」に出る', () {
     final files = withOptions(fixtureFiles(), 1);
     final item = HubRepository(fixture(files)).projects[projectId]!.nowItems[1];
     final id = item.optionsId!;
@@ -275,7 +275,12 @@ void main() {
       final (old, oldAccess) = await open(withoutOptions(fixtureFiles()));
       final oldItem = old.repository!.projects[projectId]!.nowItems[1];
       await refused(
-        () => old.requestItemOptions(projectId, oldItem.key, twoOptions),
+        () => old.requestItemOptions(
+          projectId,
+          oldItem.key,
+          twoOptions,
+          seen: const [],
+        ),
         oldAccess,
         'Mac miniの本体が選択肢に対応していません。本体を更新してください。',
       );
@@ -284,22 +289,38 @@ void main() {
       final (c, access) = await open(files);
       final items = c.repository!.projects[projectId]!.nowItems;
       await refused(
-        () => c.requestItemOptions(projectId, items[0].key, twoOptions),
+        () => c.requestItemOptions(
+          projectId,
+          items[0].key,
+          twoOptions,
+          seen: const [],
+        ),
         access,
         '選択肢を並べられるのは「まだ決めていないこと」の項目だけです。',
       );
       await refused(
-        () => c.requestItemOptions(projectId, items[1].key, twoOptions),
+        () => c.requestItemOptions(
+          projectId,
+          items[1].key,
+          twoOptions,
+          seen: twoOptions,
+        ),
         access,
         '選択肢は変わっていません。',
       );
       await refused(
-        () => c.requestItemOptions(projectId, items[2].key, null),
+        () =>
+            c.requestItemOptions(projectId, items[2].key, null, seen: const []),
         access,
         'この項目には選択肢が並んでいません。',
       );
       await refused(
-        () => c.requestItemOptions(unassignedScope, items[1].key, twoOptions),
+        () => c.requestItemOptions(
+          unassignedScope,
+          items[1].key,
+          twoOptions,
+          seen: const [],
+        ),
         access,
         'プロジェクト未定の行には選択肢を並べられません。',
       );
@@ -308,7 +329,7 @@ void main() {
         (await c.requestItemOptions(projectId, items[1].key, [
           ...twoOptions,
           const ItemOption('先送りする'),
-        ])).saved,
+        ], seen: twoOptions)).saved,
         isTrue,
       );
       access.current = fixture({
@@ -317,7 +338,12 @@ void main() {
       });
       await c.reload();
       await refused(
-        () => c.requestItemOptions(projectId, items[1].key, null),
+        () => c.requestItemOptions(
+          projectId,
+          items[1].key,
+          null,
+          seen: twoOptions,
+        ),
         access,
         'この項目の選択肢は依頼済みです。「反映待ち」で確かめてください。',
       );
@@ -406,13 +432,22 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
 
-    await openMore(tester, short);
-    expect(find.byKey(Key('options-clear-$short')), findsNothing);
-    await tester.tap(find.byKey(Key('options-$short')));
-    await tester.pumpAndSettle();
+    await settleRows(tester);
+    await tapShown(tester, find.byKey(Key('options-$short')));
     expect(find.byKey(const Key('options-dialog')), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('option-label-0')), '直接渡す');
+    // 名前が要ることは、書く前からは言わず、良い点だけを書いた行で伝える。
+    List<String?> problems() => [
+      for (final i in [0, 1])
+        tester
+            .widget<TextField>(find.byKey(Key('option-label-$i')))
+            .decoration!
+            .errorText,
+    ];
+    expect(problems(), [null, null]);
     await tester.enterText(find.byKey(const Key('option-pros-0')), '確実に届く');
+    await tester.pumpAndSettle();
+    expect(problems(), [isNotNull, null]);
+    await tester.enterText(find.byKey(const Key('option-label-0')), '直接渡す');
     await tester.enterText(find.byKey(const Key('option-cons-0')), '往復で半日かかる');
     await tester.enterText(find.byKey(const Key('option-label-1')), '直接渡す');
     await tester.pumpAndSettle();
@@ -435,27 +470,37 @@ void main() {
     });
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.byKey(Key('options-pending-$short')), findsOneWidget);
+    final entry = find.byKey(Key('confirm-entry-$short'));
+    expect(
+      find.descendant(of: entry, matching: find.textContaining('選択肢は反映待ち')),
+      findsOneWidget,
+    );
+    expect(find.byKey(Key('options-$short')), findsNothing);
 
-    // 反映後: 行に選択肢の名前、「…」に直す・外す。
+    // 反映後: 行に選択肢を並べ、「ほか」に直す・外す。
     final marked = withOptions(files, 1, since: hubToday());
     access.current = fixture(marked);
     access.requests.clear();
     await c.reload();
     await tester.pumpAndSettle();
-    expect(find.byKey(Key('options-label-$short')), findsOneWidget);
-    expect(find.textContaining('選択肢: 直接渡す・郵送する'), findsOneWidget);
+    for (final (i, label) in ['直接渡す', '郵送する'].indexed) {
+      expect(
+        find.descendant(
+          of: find.byKey(Key('option-$i-$short')),
+          matching: find.text(label),
+        ),
+        findsOneWidget,
+      );
+    }
     await openMore(tester, short);
     expect(find.text('選択肢を直す'), findsOneWidget);
     expect(find.byKey(Key('options-clear-$short')), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
 
-    // 詳細の選択肢の欄から「これにする」で、理由を添えて決める。
-    await tester.ensureVisible(find.byKey(Key('item-detail-$short')));
-    await tester.tap(find.byKey(Key('item-detail-$short')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('detail-mark-options')), findsOneWidget);
+    // 右の欄の選択肢の「これにする」で、理由を添えて決める。
+    await openNextRow(tester, short);
+    expect(find.byKey(Key('options-label-$short')), findsOneWidget);
     expect(find.text('良い点: 確実に届く'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const Key('detail-option-choose-0')));
     await tester.tap(find.byKey(const Key('detail-option-choose-0')));

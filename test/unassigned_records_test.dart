@@ -157,8 +157,7 @@ void main() {
       );
       repo = HubRepository(VaultSnapshot(files));
       item = repo.unassignedOwnActions.single;
-      expect(item.effort, 'quick');
-      expect(itemRecordLabel(item), '期日 $due（毎週）・手間 15分ほど');
+      expect((item.due, item.repeat?.label, item.effort), (due, '毎週', 'quick'));
 
       final round = await service.saveItemOccurrence(
         '54111111-2222-4333-8444-666666666666',

@@ -1,20 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
-import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
-import '../../core/people.dart';
 import '../../core/repository.dart';
+import '../../storage/capture_service.dart' show CaptureResult;
 import '../dialogs/promise_delegation_dialogs.dart';
-import '../notice.dart';
+import '../send_written.dart';
 import '../undo.dart';
-import '../parts.dart';
-import 'question_section.dart';
-import '../save_checks.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_action_list.dart';
-import 'item_detail_page.dart';
 
 /// 項目に付ける「頼まれたこと」（人から頼まれて自分が返すもの）と「AIに任せる」（AIエージェントに頼める作業）の印。
 /// 行の操作・表示と、人の画面の欄。相手とひとことは端末と人の画面にだけ示し、NOW.mdには載らない。
@@ -49,32 +44,7 @@ extension HubPromiseDelegation on HubViewState {
     null => item.promiseWho ?? '',
   };
 
-  /// 頼まれたことの行の詳細（相手・頼まれた日と日数・期日切れ・期日なし）。
-  String promiseDetail(NowItemRef item, String today) {
-    final days = waitingDays(item.promiseSince!, today),
-        overdue = item.due != null && item.due!.compareTo(today) < 0;
-    return [
-      '頼まれたこと: ${promiseFrom(item)}',
-      '${item.promiseSince}から$days日',
-      if (overdue) '期日切れ（${item.due}）',
-      if (item.due == null && days >= promiseUndatedDays) '期日なし',
-    ].join('・');
-  }
-
-  /// AIに任せた行の詳細（相手・任せた日・最後に動いた日・動きのない日数・ひとこと）。
-  String delegationDetail(NowItemRef item, String today) {
-    final moved = delegationMoved(item), quiet = waitingDays(moved, today);
-    return [
-      'AIに任せた ${item.delegationSince}から',
-      if (item.delegationTo case final to?) '相手 $to',
-      if (moved != item.delegationSince) '最後に動いた日 $moved',
-      ?questionState(item),
-      if (delegationStale(item, today, delegationStaleDays)) '$quiet日動きなし',
-      if (item.delegationNote case final note?) 'ひとこと: $note',
-    ].join('・');
-  }
-
-  /// 「…」の操作に並べる、頼まれたことの操作。依頼が反映待ちの間は出さない。
+  /// 「ほか」に並べる、頼まれたことの操作。依頼が反映待ちの間は出さない。
   List<ItemAction> promiseMenu(
     String scope,
     NowItemRef item,
@@ -102,7 +72,7 @@ extension HubPromiseDelegation on HubViewState {
     ];
   }
 
-  /// 「…」の操作に並べる、AIに任せるの操作。依頼が反映待ちの間は出さない。
+  /// 「ほか」に並べる、AIに任せるの操作。依頼が反映待ちの間は出さない。
   List<ItemAction> delegationMenu(
     String scope,
     NowItemRef item,
@@ -130,95 +100,38 @@ extension HubPromiseDelegation on HubViewState {
     ];
   }
 
-  /// 行の下に添える、頼まれたことの相手と日数（NOWの本文には頼まれた日だけを書くため、ここで示す）。
-  /// 登録した人が相手なら、押すとその人の画面を開く。依頼が反映待ちならそのことを示す。
-  Widget promiseLine(NowItemRef item) {
-    final tag = item.key.substring(0, 12);
-    if (repo.promiseRequestIdFor(item.key) != null) {
-      return Padding(
-        key: Key('promise-pending-$tag'),
-        padding: const EdgeInsets.only(top: 2),
-        child: Text('頼まれたことを依頼済み（反映待ち）', style: noteStyle(context)),
-      );
-    }
-    if (!item.promised) return const SizedBox.shrink();
-    final style = Theme.of(context).textTheme.bodySmall,
-        person = item.promisePerson;
-    return InkWell(
-      key: Key('promise-label-$tag'),
-      onTap: person != null && repo.people.containsKey(person)
-          ? () => widget.onNavigate('person:$person')
-          : null,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.assignment_return_outlined, size: 14, color: style?.color),
-            const SizedBox(width: 4),
-            Flexible(
-              child: Text(promiseDetail(item, hubToday()), style: style),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// 行の下に添える、AIに任せた相手・最後に動いた日・ひとこと。依頼が反映待ちならそのことを示す。
-  Widget delegationLine(NowItemRef item) {
-    final tag = item.key.substring(0, 12);
-    if (repo.delegationRequestIdFor(item.key) != null) {
-      return Padding(
-        key: Key('delegation-pending-$tag'),
-        padding: const EdgeInsets.only(top: 2),
-        child: Text('AIに任せるを依頼済み（反映待ち）', style: noteStyle(context)),
-      );
-    }
-    if (!item.delegated) return const SizedBox.shrink();
-    final style = Theme.of(context).textTheme.bodySmall,
-        today = hubToday(),
-        stale = delegationStale(item, today, delegationStaleDays);
-    return Padding(
-      key: Key('delegation-label-$tag'),
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.smart_toy_outlined, size: 14, color: style?.color),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(
-              delegationDetail(item, today),
-              style: style?.copyWith(
-                color: stale ? Theme.of(context).colorScheme.error : null,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   /// 頼んだ相手と頼まれた日を選んで依頼する。
   Future<void> promiseItem(String scope, NowItemRef item) async {
-    final value = await showDialog<({String since, String? person, String? who})>(
-      context: context,
-      builder: (_) => PromiseDialog(
-        item: item,
+    NowItemRef now() => currentItem(scope, item.key) ?? item;
+    await sendWritten<PromiseEdit>(
+      context,
+      c,
+      name: 'promise/$scope/${item.key}',
+      form: (written) => PromiseDialog(
+        item: now(),
         people: repo.orderedPeople,
+        initial: written == null ? null : rebasePromise(written, now()),
         whoMaxChars: repo.intakeFeatures.promiseLimits?.whoMaxChars ?? 40,
       ),
-    );
-    if (value == null || !mounted) return;
-    await _sendPromise(
-      scope,
-      item,
-      value,
-      saved:
-          '頼まれたことの依頼を保存しました。Mac miniで処理されると「頼まれたこと」${value.person == null ? '' : 'と人の画面'}に反映されます。',
+      hasWords: (edit) =>
+          edit.next.who != null && edit.next.who != edit.seen.promiseMark?.who,
+      since: (edit) => rewrittenElsewhere(
+        '今の頼んだ人',
+        _promisedBy(edit.seen.promiseMark),
+        _promisedBy(edit.next),
+        _promisedBy(now().promiseMark),
+      ),
+      send: (edit) => _requestPromise(scope, edit.seen, edit.next),
+      saved: (edit) =>
+          '頼まれたことの依頼を保存しました。Mac miniで処理されると「頼まれたこと」${edit.next.person == null ? '' : 'と人の画面'}に反映されます。',
     );
   }
+
+  /// 頼んだ人の名前（登録した人が見つからなければ、そのID）。
+  String? _promisedBy(PromiseMark? mark) => switch (mark?.person) {
+    final id? => repo.people[id]?.name ?? id,
+    _ => mark?.who,
+  };
 
   /// 頼まれたことの印を外す（断った・ほかの人に渡したとき）。返したときは完了にする。
   Future<void> promiseClear(String scope, NowItemRef item) async {
@@ -230,65 +143,69 @@ extension HubPromiseDelegation on HubViewState {
         !mounted) {
       return;
     }
-    await _sendPromise(
-      scope,
-      item,
-      null,
-      saved: '頼まれたことから外す依頼を保存しました。Mac miniで処理されると反映されます。',
+    await sendRequest(
+      context,
+      c,
+      () => _requestPromise(scope, item, null),
+      '頼まれたことから外す依頼を保存しました。Mac miniで処理されると反映されます。',
     );
   }
 
-  Future<void> _sendPromise(
+  Future<CaptureResult> _requestPromise(
     String scope,
-    NowItemRef item,
-    ({String since, String? person, String? who})? value, {
-    required String saved,
-  }) async {
-    try {
-      final result = await c.requestItemPromise(
-        scope,
-        item.key,
-        since: value?.since,
-        person: value?.person,
-        who: value?.who,
-      );
-      told.show((at) => requestNotice(at, c, result, saved));
-    } catch (e) {
-      tellFailure(e);
-    }
-  }
+    NowItemRef seen,
+    PromiseMark? next,
+  ) => c.requestItemPromise(
+    scope,
+    seen.key,
+    since: next?.since,
+    person: next?.person,
+    who: next?.who,
+    seen: seen.promiseMark,
+  );
 
   /// 相手のAI・ひとこと・任せた日を入力して依頼する。ひとことは保存の前に秘密情報らしい文字列を確かめる。
   Future<void> delegateItem(String scope, NowItemRef item) async {
-    final limits = repo.intakeFeatures.delegationLimits;
-    final value = await showDialog<({String since, String? to, String? note})>(
-      context: context,
-      builder: (_) => DelegationDialog(
-        item: item,
+    final limits = repo.intakeFeatures.delegationLimits,
+        max = limits?.noteMaxChars ?? delegationNoteChars;
+    NowItemRef now() => currentItem(scope, item.key) ?? item;
+    await sendWritten<DelegationEdit>(
+      context,
+      c,
+      name: 'delegation/$scope/${item.key}',
+      form: (written) => DelegationDialog(
+        item: now(),
+        initial: written == null ? null : rebaseDelegation(written, now()),
         toMaxChars: limits?.toMaxChars ?? delegationToChars,
-        noteMaxChars: limits?.noteMaxChars ?? delegationNoteChars,
+        noteMaxChars: max,
       ),
-    );
-    if (value == null || !mounted) return;
-    var note = value.note;
-    if (note != null) {
-      note = await checkSecretsBeforeSave(
+      check: (context, edit) => checkWords(
         context,
-        note,
-        secrets: repo.secretPolicy,
-      );
-      if (note == null || !mounted) return;
-      final max = limits?.noteMaxChars ?? delegationNoteChars;
-      if (!validDelegationText(note, max)) {
-        notice(context, '伏せ字にすると$max文字を超えます。ひとことを短くしてください。');
-        return;
-      }
-    }
-    await _sendDelegation(
-      scope,
-      item,
-      (since: value.since, to: value.to, note: note),
-      saved: 'AIに任せる依頼を保存しました。Mac miniで処理されると「AIに任せた」にまとまり、AIエージェントが読めるようになります。',
+        c,
+        edit,
+        edit.next.note,
+        put: (note) => (
+          seen: edit.seen,
+          next: (since: edit.next.since, to: edit.next.to, note: note),
+        ),
+        fits: (note) => validDelegationText(note, max),
+        over: '伏せ字にすると$max文字を超えます。ひとことを短くしてください。',
+      ),
+      hasWords: (edit) {
+        final next = edit.next, seen = edit.seen.delegationMark;
+        return (next.to != null && next.to != seen?.to) ||
+            (next.note != null && next.note != seen?.note);
+      },
+      since: (edit) {
+        final seen = edit.seen.delegationMark, mark = now().delegationMark;
+        return [
+          rewrittenElsewhere('今の相手', seen?.to, edit.next.to, mark?.to),
+          rewrittenElsewhere('今のひとこと', seen?.note, edit.next.note, mark?.note),
+        ].where((text) => text.isNotEmpty).join('／');
+      },
+      send: (edit) => _requestDelegation(scope, edit.seen, edit.next),
+      saved: (_) =>
+          'AIに任せる依頼を保存しました。Mac miniで処理されると「AIに任せた」にまとまり、AIエージェントが読めるようになります。',
     );
   }
 
@@ -302,110 +219,31 @@ extension HubPromiseDelegation on HubViewState {
         !mounted) {
       return;
     }
-    await _sendDelegation(
-      scope,
-      item,
-      null,
-      saved: 'AIに任せるのをやめる依頼を保存しました。Mac miniで処理されると反映されます。',
-    );
-  }
-
-  Future<void> _sendDelegation(
-    String scope,
-    NowItemRef item,
-    ({String since, String? to, String? note})? value, {
-    required String saved,
-  }) async {
     try {
-      final result = await c.requestItemDelegation(
-        scope,
-        item.key,
-        since: value?.since,
-        to: value?.to,
-        note: value?.note,
+      final result = await _requestDelegation(scope, item, null);
+      told.show(
+        (at) => requestNotice(
+          at,
+          c,
+          result,
+          'AIに任せるのをやめる依頼を保存しました。Mac miniで処理されると反映されます。',
+        ),
       );
-      told.show((at) => requestNotice(at, c, result, saved));
     } catch (e) {
       tellFailure(e);
     }
   }
 
-  /// 置き場の名前（プロジェクト未定を含む）。
-  String _placeOf(String scope) => scope == unassignedScope
-      ? 'プロジェクト未定'
-      : repo.projects[scope]?.title ?? scope;
-
-  /// 頼まれたことを、本体のHOMEと同じ順（期日切れ→期日の近い順→期日のないものは頼まれた日の古い順）に並べる。
-  List<({String scope, NowItemRef item})> sortedPromised(
-    List<({String scope, NowItemRef item})> rows,
-    String today,
-  ) {
-    bool overdue(NowItemRef i) => i.due != null && i.due!.compareTo(today) < 0;
-    return [...rows]..sort((a, b) {
-      final o = (overdue(b.item) ? 1 : 0) - (overdue(a.item) ? 1 : 0);
-      if (o != 0) return o;
-      final d = (a.item.due ?? '9999').compareTo(b.item.due ?? '9999');
-      if (d != 0) return d;
-      final s = a.item.promiseSince!.compareTo(b.item.promiseSince!);
-      return s != 0 ? s : a.scope.compareTo(b.scope);
-    });
-  }
-
-  /// 人の画面の「この人に頼まれていること」。本体のSUMMARY.mdにも同じ欄があるが、ここでは項目を開く・外す操作を添える。
-  /// 返したこと（完了・解決にしたもの）は、本体のSUMMARY.mdの欄をそのまま示す。
-  List<Widget> promiseSection(HubPerson person) {
-    if (!repo.intakeFeatures.promise) return const [];
-    final today = hubToday(),
-        items = sortedPromised(repo.promisedItems(person.id), today);
-    if (items.isEmpty) return const [];
-    final busy = c.captureWarning != null || c.loading || c.saving;
-    return [
-      sectionTitle(
-        context,
-        'この人に頼まれていること（${items.length}件）',
-        key: const Key('person-promised'),
-        note: '人から頼まれて、自分が返すものとして項目に付けた印です。返したら完了に、断った・ほかの人に渡したときは「外す」を選んでください。',
-      ),
-      groupCard([
-        for (final (:scope, :item) in items)
-          ListTile(
-            key: Key('person-promised-${item.key.substring(0, 12)}'),
-            title: Text(item.shown),
-            subtitle: Text('${_placeOf(scope)}・${promiseDetail(item, today)}'),
-            onTap: () => openItemDetail(scope, item),
-            trailing: TextButton(
-              key: Key('person-promised-clear-${item.key.substring(0, 12)}'),
-              onPressed:
-                  busy ||
-                      repo.promiseRequestIdFor(item.key) != null ||
-                      repo.itemRequestIdFor(item.key) != null
-                  ? null
-                  : () => promiseClear(scope, item),
-              child: Text(
-                repo.promiseRequestIdFor(item.key) != null ? '反映待ち' : '外す',
-              ),
-            ),
-          ),
-      ]),
-      const SizedBox(height: 16),
-    ];
-  }
-}
-
-/// 本体が作る人の一覧（SUMMARY.md）から「この人に頼まれていること」の欄を除く。アプリでは操作付きの欄を別に出すため。
-/// 欄の中の「返したこと」は、見出しを上げて残す（アプリは返したことを記録から組み立てない）。
-String withoutPromiseSection(String body) {
-  final lines = body.split('\n'), out = <String>[];
-  var skipping = false;
-  for (final line in lines) {
-    if (line.startsWith('## ')) {
-      skipping = RegExp(r'^## この人に頼まれていること（\d+件）$').hasMatch(line);
-    } else if (skipping && line.startsWith('### 返したこと')) {
-      skipping = false;
-      out.add(line.substring(1));
-      continue;
-    }
-    if (!skipping) out.add(line);
-  }
-  return out.join('\n');
+  Future<CaptureResult> _requestDelegation(
+    String scope,
+    NowItemRef seen,
+    DelegationMark? next,
+  ) => c.requestItemDelegation(
+    scope,
+    seen.key,
+    since: next?.since,
+    to: next?.to,
+    note: next?.note,
+    seen: seen.delegationMark,
+  );
 }

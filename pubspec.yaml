@@ -1,7 +1,7 @@
 name: context_hub_client
 description: "ContextHubのMac・Android用Markdownクライアント"
 publish_to: 'none'
-version: 0.12.0+12
+version: 0.13.0+13
 
 environment:
   sdk: ^3.13.7
@@ -11,7 +11,12 @@ dependencies:
   crypto: ^3.0.8
   flutter:
     sdk: flutter
+  # 日付を選ぶ画面・文字を選んだときのメニューなど、Flutterの標準の部品の日本語。
+  flutter_localizations:
+    sdk: flutter
   flutter_markdown_plus: ^1.0.12
+  # 上の日本語を組み立てるための、日付と数の書き方（flutter_localizationsと同じ版）。
+  intl: ^0.20.3
   markdown: ^7.3.1
   mermaid_core: ^0.5.0
   mermaid_flutter: ^0.5.0

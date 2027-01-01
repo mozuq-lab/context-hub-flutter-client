@@ -256,9 +256,9 @@ extension _HubShellSettings on _HubShellState {
 
   /// 1日の区切りを選んで、Vaultの好みとして依頼する。
   Future<void> _editDayStart(HubRepository repo) async {
-    final hour = await showDialog<int>(
-      context: context,
-      builder: (_) => DayStartDialog(
+    final hour = await showForm<int>(
+      context,
+      (_) => DayStartDialog(
         current: repo.dayStartHour,
         pending: repo.dayStartPending,
       ),

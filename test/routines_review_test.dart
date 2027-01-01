@@ -12,7 +12,7 @@ import 'capture_test.dart' show TempAccess, location;
 import 'fixtures.dart';
 import 'nav_helpers.dart';
 import 'next_actions_test.dart' show multiProjectFiles;
-import 'recurring_ask_preferences_test.dart' show openMore;
+import 'recurring_ask_preferences_test.dart' show openSchedule;
 import 'routines_test.dart' show withRoutine, nextIndex, withoutWeekdays;
 import 'unassigned_proposals_test.dart' show sample;
 import 'widget_test.dart' show MemoryUIAccess;
@@ -242,9 +242,7 @@ void main() {
     await tester.pumpAndSettle();
     final short = c.repository!.projects[projectId]!.nowItems.first.key
         .substring(0, 12);
-    await openMore(tester, short);
-    await tester.tap(find.byKey(Key('schedule-$short')));
-    await tester.pumpAndSettle();
+    await openSchedule(tester, short);
     // 付いている曜日の指定は、選べる札にない繰り返しとしてそのまま示す。
     expect(
       tester
@@ -277,9 +275,7 @@ void main() {
     await tester.pumpAndSettle();
     final short = c.repository!.projects[projectId]!.nowItems.first.key
         .substring(0, 12);
-    await openMore(tester, short);
-    await tester.tap(find.byKey(Key('schedule-$short')));
-    await tester.pumpAndSettle();
+    await openSchedule(tester, short);
     ChoiceChip chip(String key) =>
         tester.widget<ChoiceChip>(find.byKey(Key('schedule-repeat-$key')));
     String due() => tester
@@ -406,16 +402,19 @@ void main() {
         files,
         size: const Size(1280, 1600),
       );
-      await openPage(tester, 'digest');
-      await tester.tap(find.byKey(const Key('digest-weekly')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('weekly-step-dates')));
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const Key('weekly-dates-empty')),
-        shown ? findsNothing : findsOneWidget,
-      );
-      expect(find.textContaining('7日以内 $tomorrow'), shown ? findsOneWidget : findsNothing);
+      final item = HubRepository(
+            fixture(files),
+          ).projects[projectId]!.nowItems[index],
+          row = find.byKey(Key('next-row-${item.key.substring(0, 12)}'));
+      if (shown) {
+        await openWeekStep(tester, 'dates');
+        expect(row, findsOneWidget);
+      } else {
+        await openPage(tester, 'weekly');
+        expect(find.byKey(const Key('weekly-review')), findsOneWidget);
+        expect(find.byKey(const Key('weekly-step-dates')), findsNothing);
+        expect(row, findsNothing);
+      }
       await tester.pumpWidget(const SizedBox());
     }
     expect(tester.takeException(), isNull);

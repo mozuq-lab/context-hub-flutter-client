@@ -7,7 +7,6 @@ import 'review_candidates.dart';
 
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
-import 'happened.dart';
 import 'answer_undos.dart';
 import 'models.dart';
 import 'secrets.dart';
@@ -332,8 +331,8 @@ class HubRepository {
   final Map<String, String> lastPeriodNoteIds = {};
   final Set<String> _periodNoteIds = {};
 
-  /// 反映を待っている、月・年のひとことの依頼（期間ごと）。
-  final Map<String, String> _outstandingPeriodNotes = {};
+  /// 反映を待っている、月・年のひとことの依頼と、書いた文（期間ごと。消す依頼では、文はnull）。
+  final Map<String, ({String requestId, String? note})> pendingPeriodNotes = {};
 
   /// 本体が書く、メモの [[ ]] リンクの一覧（90_system/record-links.json）。対応前の本体・読めないときはnull。
   RecordLinks? recordLinks;
@@ -347,8 +346,9 @@ class HubRepository {
 
   /// 反映を待っている「いつかやる」へ移す依頼（項目キーごと）。
   final Map<String, String> _outstandingSomedays = {};
+  final Map<String, _SomedayMove> _outstandingSomedayMoves = {};
 
-  /// 本人が付けた印・報告の記録（作った順。詳細画面で開いたときに初めて読む）。
+  /// 本人が付けた印・報告の記録（作った順。「これまでの動き」を出すときに初めて読む）。
   late final List<_ItemRecord> _itemRecords = _readItemRecords();
 
   /// [_itemRecords]の本文（記録IDごと）と、記録に残っている項目キー → 項目の入力ID。
@@ -363,10 +363,10 @@ class HubRepository {
   late final Map<String, ResolvedDecision> _resolutionDecisions =
       _readResolutionDecisions();
 
-  /// 片付けた項目（今も完了・解決のまま。初めて使うときに集める）。日付から振り返る画面と検索で使う。
+  /// 片付けた項目（今も完了・解決のまま。初めて使うときに集める）。「記録」と月・年のふりかえりで使う。
   late final List<DoneItem> doneItems = _collectDoneItems();
 
-  /// 日付から振り返る画面のための、日ごとの記録（初めて使うときに集める）。
+  /// 日ごとの記録（初めて使うときに集める）。
   late final Map<String, _DayBucket> _days = _collectDays();
 
   /// 記録のある日（古い順）。
@@ -391,7 +391,7 @@ class HubRepository {
   /// 本体が書く週次レビューの点検の一覧。一覧がない・読めない本体ではnull。
   WeeklyReview? weeklyReview;
 
-  /// 本体が書く資料の一覧（資料棚に載る資料と、本人が外した資料）。一覧がない・読めない本体ではnull。
+  /// 本体が書く資料の一覧（いまの資料と、本人が外した資料）。一覧がない・読めない本体ではnull。
   ReferenceIndex? referenceIndex;
 
   /// 資料を加える・外す記録の作成時刻（記録IDごと）と、反映を待っている資料の依頼（メモの入力IDごと）。
@@ -749,7 +749,7 @@ class HubRepository {
             generatedAt: timestamp(m['generated_at']),
             status: 'organized',
             metadata: m,
-            warnings: ['AI生成の記録です。出典と未検証の内容を確認してください。'],
+            warnings: [aiRecordWarning],
           );
           if (!generatedIntact(entry.value, m)) {
             record.warnings.add('生成物の整合性を確認できません。');
@@ -869,9 +869,12 @@ class HubRepository {
           path == unassignedActionsPath ||
           path == '90_system/now-items/$unassignedScope.json' ||
           path == insightsPath ||
-          // 資料の一覧と資料の記録は資料棚の表示と依頼の確認にだけ使う（別AIへ渡す資料はメモ・処理記録から作る）。
+          // 資料の一覧と資料の記録は、資料の表示と依頼の確認にだけ使う（別AIへ渡す資料はメモ・処理記録から作る）。
           path == '90_system/references.json' ||
           path.startsWith('90_system/reference-marks/') ||
+          // 週次レビューの点検の一覧と記録は、「見直す」にだけ使う。
+          path == weeklyReviewPath ||
+          path.startsWith('90_system/weekly-reviews/') ||
           // キーワードの候補の一覧はプロジェクトの画面の表示にだけ使う。
           path == keywordHintsPath) {
         continue;
@@ -968,6 +971,19 @@ class HubRepository {
       .where((t) => t.isNotEmpty)
       .toList();
 
+  /// 検索語と比べる形にした、記録の題と本文。読み込んだ記録ごとに、1回だけそろえる（書くたびに探すため）。
+  static String searchTextOf(HubRecord r) =>
+      _searchTexts[r] ??= unicode.nfkc('${r.title}\n${r.body}').toLowerCase();
+  static final _searchTexts = Expando<String>();
+
+  /// 検索で見る順（新しい順）に並べた記録。
+  late final List<HubRecord> _bySearchTime = records.values.toList()
+    ..sort(
+      (a, b) => (searchTimeOf(b) ?? DateTime(0)).compareTo(
+        searchTimeOf(a) ?? DateTime(0),
+      ),
+    );
+
   /// 原文の記録（メモ・作業要約）ごとの、最新の本文と、本人が指定したプロジェクト・AIが推定した関連先。
   /// メモを書いている途中に関係ありそうな記録を探すときに使う。新しい順。
   late final List<
@@ -1009,7 +1025,7 @@ class HubRepository {
       for (final r in unit.chain) r.sourceId: unit,
   };
 
-  /// 資料棚に載っているメモ（元の入力ID）。
+  /// 資料になっているメモ（元の入力ID）。
   late final Set<String> _shelfIds = {
     for (final e in referenceIndex?.entries ?? const <ReferenceEntry>[])
       e.inputId,

@@ -7,21 +7,15 @@ import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/item_ops.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
-import '../shortcuts.dart' show onDesktop;
-import 'agenda_section.dart';
-import 'hub_common.dart';
 import 'hub_view.dart';
-import 'item_action_panel.dart';
 import 'item_actions.dart';
 import 'item_rows.dart';
-import 'progress_section.dart';
-import 'promise_delegation_section.dart';
 import 'someday_page.dart';
 import 'unassigned_section.dart';
 
 export '../../core/item_ops.dart' show ItemOp;
 
-/// 項目の「…」と詳細画面に出す操作1つ。どの操作か（[op]。まとまりと並びはここから決まる）・文言・押したときの処理を持つ。
+/// 項目に出せる操作1つ（右の欄のボタンと「ほか」）。どの操作か（[op]。まとまりと並びはここから決まる）・文言・押したときの処理を持つ。
 /// 今の印に合わせて変わるのは[label]と、出すかどうかだけ。
 class ItemAction {
   const ItemAction(
@@ -52,7 +46,7 @@ typedef SharedItemOps = ({
   bool calendar,
 });
 
-/// 項目の「…」に並べる操作の一覧と、それを開くボタン。
+/// 項目の「ほか」に並べる操作の一覧と、選んだときの動き。
 extension HubItemActionList on HubViewState {
   /// プロジェクトの項目とプロジェクト未定の項目に共通の操作。[prefix]はプロジェクト未定の項目の鍵の頭（`unassigned-`）。
   List<ItemAction> sharedItemActions(
@@ -103,12 +97,9 @@ extension HubItemActionList on HubViewState {
         ),
       if (can.unwait)
         action(ItemOp.unwait, '返事待ちを外す', () => unwaitItem(scope, item)),
-      if (can.someday)
-        action(
-          ItemOp.someday,
-          item.someday ? '「いつかやる」から戻す' : '「いつかやる」へ移す',
-          () => somedayItem(scope, item),
-        ),
+      // 移した後は、戻す・このまま置く・もうやらないを、題のすぐ下に出す（[HubSomeday.somedayActions]）。
+      if (can.someday && !item.someday)
+        action(ItemOp.someday, '「いつかやる」へ移す', () => somedayItem(scope, item)),
       if (can.rounds)
         action(
           ItemOp.roundSkip,
@@ -164,113 +155,9 @@ extension HubItemActionList on HubViewState {
     );
   }
 
-  /// 操作に添える、今付いている印の値（付いていなければnull）。
-  String? itemOpValue(String scope, NowItemRef item, ItemOp op) => switch (op) {
-    ItemOp.schedule when item.scheduled => [
-      if (item.due != null)
-        '期日 ${item.due}${dueNotes(item.repeat, item.firmness)}',
-      if (item.reviewAfter != null) '見直す日 ${item.reviewAfter}',
-    ].join('・'),
-    ItemOp.effort => itemEffortLabels[item.effort],
-    ItemOp.contexts when item.contexts.isNotEmpty => contextsLabel(
-      item.contexts,
-    ),
-    ItemOp.references when item.references.isNotEmpty =>
-      '${item.references.length}件',
-    ItemOp.steps => item.steps?.label,
-    ItemOp.blocks => switch (item.after) {
-      final after? => '${after.items.length}件',
-      null => null,
-    },
-    ItemOp.progressNote when item.progressing => progressDetail(
-      item,
-      hubToday(),
-      progressStaleDays,
-    ),
-    ItemOp.wait when item.waiting => waitingLabel(item, hubToday()),
-    ItemOp.agenda => switch (item.agendaPerson) {
-      final person? => agendaName(person),
-      null => null,
-    },
-    ItemOp.promise when item.promised => promiseDetail(item, hubToday()),
-    ItemOp.delegate when item.delegated => delegationDetail(item, hubToday()),
-    ItemOp.milestone when scope != unassignedScope =>
-      repo.milestoneOfItem(scope, item)?.title,
-    ItemOp.options when item.choosing => optionsLabel(item),
-    ItemOp.note => item.notes?.label,
-    _ => null,
-  };
-
   /// 操作を1つ行い、使った操作をこの端末に残す（「よく使う操作」の並びを決めるため）。
   Future<void> runItemAction(ItemAction action) async {
     unawaited(c.rememberItemOp(action.op));
     await action.run();
-  }
-
-  /// 「…」のボタン。押すと、操作をまとまりごとに並べた一覧を開く（Macは横の面、ほかは下から出る面）。
-  Widget itemMoreButton(Key key, String scope, NowItemRef item) => Builder(
-    builder: (button) => IconButton(
-      key: key,
-      tooltip: 'ほかの操作',
-      icon: const Icon(Icons.more_horiz, size: 18),
-      onPressed: busy ? null : () => openItemActions(button, scope, item.key),
-    ),
-  );
-
-  Future<void> openItemActions(
-    BuildContext button,
-    String scope,
-    String key,
-  ) async {
-    // よく使う操作を読んでいる間の2回目の押下で、一覧を重ねて開かない。
-    if (openingItemActions) return;
-    openingItemActions = true;
-    try {
-      await _openItemActions(button, scope, key);
-    } finally {
-      openingItemActions = false;
-    }
-  }
-
-  Future<void> _openItemActions(
-    BuildContext button,
-    String scope,
-    String key,
-  ) async {
-    final box = button.findRenderObject()! as RenderBox,
-        overlay =
-            Navigator.of(
-                  button,
-                  rootNavigator: true,
-                ).overlay!.context.findRenderObject()!
-                as RenderBox,
-        anchor = box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
-    await c.loadItemOps();
-    if (!mounted || !button.mounted || itemActionsOf(scope, key) == null) {
-      return;
-    }
-    // 一覧を閉じてから行う操作（続けて選ぶときは、一覧の中で行う）。
-    final chosen = await showItemActionPanel(
-      button,
-      anchor: onDesktop ? anchor : null,
-      builder: (context) => ItemActionPanel(
-        controller: c,
-        read: () => switch (itemActionsOf(scope, key)) {
-          final now? => (
-            title: now.item.shown,
-            actions: now.actions,
-            pending: repo.pendingFor(now.item),
-            valueOf: (op) => itemOpValue(scope, now.item, op),
-          ),
-          null => null,
-        },
-        busy: () => !mounted || busy,
-        run: runItemAction,
-        filterable: onDesktop,
-      ),
-    );
-    // 選んだ操作のダイアログを開いている間に、別の項目の一覧を開けるようにする。
-    openingItemActions = false;
-    if (chosen != null && mounted) await runItemAction(chosen);
   }
 }

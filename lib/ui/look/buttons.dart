@@ -16,6 +16,7 @@ class HubLink extends StatelessWidget {
     this.size,
     this.color,
     this.semanticLabel,
+    this.expanded,
     this.focusNode,
   });
   final String label;
@@ -23,6 +24,9 @@ class HubLink extends StatelessWidget {
   final double? size;
   final Color? color;
   final FocusNode? focusNode;
+
+  /// 押すと開け閉めするものなら、いま開いているか（読み上げ用。ほかではnull）。
+  final bool? expanded;
 
   /// 読み上げの名前。見えている文字で始める（声で押すときに、見えている文字を言えば届くように）。
   final String? semanticLabel;
@@ -35,6 +39,7 @@ class HubLink extends StatelessWidget {
       focusNode: focusNode,
       radius: 4,
       label: semanticLabel,
+      expanded: expanded,
       child: ConstrainedBox(
         // 指で押す端末では、押せる高さを48より小さくしない。短い語（「答える」など）でも、幅を48より小さくしない。
         constraints: look.touch
@@ -130,6 +135,7 @@ class HubSection extends StatelessWidget {
       constraints: BoxConstraints(minHeight: look.touch ? 32 : 28),
       child: Align(
         alignment: AlignmentDirectional.centerStart,
+        widthFactor: trailing == null ? null : 1,
         heightFactor: 1,
         child: onPressed == null
             ? Semantics(header: true, child: text)
@@ -149,14 +155,17 @@ class HubSection extends StatelessWidget {
               ),
       ),
     );
+    // 右端のものは、見出しと1行に並ばなければ、下の行へ送る。
     return trailing == null
         ? head
-        : Row(
-            children: [
-              Expanded(child: head),
-              const SizedBox(width: 12),
-              trailing!,
-            ],
+        : SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              children: [head, trailing!],
+            ),
           );
   }
 }
@@ -249,6 +258,9 @@ class HubSegments<T> extends StatelessWidget {
       explicitChildNodes: true,
       label: label,
       child: FocusBlock(
+        chosen: (node) =>
+            node.context?.findAncestorWidgetOfExactType<HubTap>()?.selected ??
+            false,
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: look.hover,
@@ -282,11 +294,20 @@ class HubFold extends StatelessWidget {
     this.focusNode,
     this.note,
     this.late = false,
+    this.head = false,
+    this.quiet = false,
+    this.seen = false,
     required this.open,
     required this.onChanged,
     this.children = const [],
   });
   final String title;
+
+  /// 節の見出しとして出すか（「記録」の月など。見出しの大きさにし、左右を本文の端にそろえる）。
+  final bool head;
+
+  /// 控えめに、灰色の小さめの文字で出すか（書いている文の下に添えるもの）。
+  final bool quiet;
 
   /// 見出しの行（押すところ）の鍵と、そこに止まるためのフォーカス。
   final Key? tapKey;
@@ -294,6 +315,9 @@ class HubFold extends StatelessWidget {
 
   /// 右に小さく出す補足（「20日前・3件」など）。
   final String? note;
+
+  /// 見終えたもの（補足の前に、済んだ印を付ける）。
+  final bool seen;
 
   /// 手当てが要るもの（補足を朱で示す）。
   final bool late, open;
@@ -305,12 +329,37 @@ class HubFold extends StatelessWidget {
     final look = HubLook.of(context),
         touch = look.touch,
         scale = MediaQuery.textScalerOf(context).scale(10) / 10;
-    final text = PhraseText(title, style: look.rowStyle),
+    final text = PhraseText(
+          title,
+          style: head
+              ? look.sectionStyle()
+              : quiet
+              ? look.bodyStyle.copyWith(color: look.sub)
+              : look.rowStyle,
+        ),
+        style = look.numberStyle.copyWith(color: late ? look.shu : null),
         small = note == null
             ? null
-            : Text(
-                note!,
-                style: look.numberStyle.copyWith(color: late ? look.shu : null),
+            : !seen
+            ? Text(note!, style: style)
+            : Text.rich(
+                TextSpan(
+                  children: [
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 5),
+                        child: HubIcon(
+                          HubIcons.check,
+                          size: 15,
+                          color: look.acc,
+                        ),
+                      ),
+                    ),
+                    TextSpan(text: note),
+                  ],
+                ),
+                style: style,
               );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -321,6 +370,7 @@ class HubFold extends StatelessWidget {
           focusNode: focusNode,
           onTap: () => onChanged(!open),
           radius: look.r1,
+          header: head,
           expanded: open,
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: touch ? 48 : 36),
@@ -371,7 +421,8 @@ class HubFold extends StatelessWidget {
 
 /// 押すとほかのところを開く1行。右端に、件数などの小さな補足と、右向きの印を置く。
 ///
-/// 続けて並べるときは、間に細い線を引く（[ruled]）。左右は、丸の付いた行と同じ幅だけはみ出させる。
+/// 続けて並べるときは、間に細い線を引く（[ruled]）。左右は、丸の付いた行と同じ幅だけはみ出させる。押せない間（[onPressed]が
+/// null）は、文を薄くして、印を出さない。
 class HubLine extends StatelessWidget {
   const HubLine(
     this.title, {
@@ -423,7 +474,12 @@ class HubLine extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          PhraseText(title, style: look.rowStyle),
+                          PhraseText(
+                            title,
+                            style: onPressed == null
+                                ? look.rowStyle.copyWith(color: look.mute)
+                                : look.rowStyle,
+                          ),
                           if (note != null && !aside)
                             Text(note!, style: look.numberStyle),
                           if (below != null)
@@ -435,8 +491,10 @@ class HubLine extends StatelessWidget {
                       const SizedBox(width: 12),
                       Text(note!, style: look.numberStyle),
                     ],
-                    const SizedBox(width: 10),
-                    HubIcon(HubIcons.forward, size: 15, color: look.sub),
+                    if (onPressed != null) ...[
+                      const SizedBox(width: 10),
+                      HubIcon(HubIcons.forward, size: 15, color: look.sub),
+                    ],
                   ],
                 );
               },

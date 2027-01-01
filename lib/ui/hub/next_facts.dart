@@ -3,32 +3,21 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../../core/next_list.dart';
 import '../../core/repository.dart';
-import '../look/buttons.dart';
-import '../look/look.dart';
+import '../look/facts.dart';
 import 'agenda_section.dart';
 import 'hub_view.dart';
-import 'item_detail_page.dart';
 import 'next_pane.dart';
 import 'next_row.dart';
 import 'progress_section.dart';
 import 'promise_delegation_section.dart';
-
-/// 右の欄に並べる、項目に付いている値の1行。
-typedef NextFact = ({
-  String label,
-  String value,
-  String? note,
-  bool late,
-  Key? key,
-  VoidCallback? onTap,
-});
+import 'question_section.dart';
 
 /// 右の欄（狭い画面では下から出る面）に並べる、選んだ行に付いている値。
-extension HubNextFacts on HubViewState {
-  /// 選んだ行に付いている値（期日・繰り返し・手間・相手など）。
-  List<NextFact> nextFacts(NextRow row, String today) {
+extension HubHubFacts on HubViewState {
+  /// 選んだ行に付いている値（期日・繰り返し・手間・相手など）。選択肢・手順・この件のメモ・資料は、続きの節に出す（item_more.dart）。
+  List<HubFact> nextFacts(NextRow row, String today) {
     final item = row.item, tag = nextTag(row);
-    NextFact fact(
+    HubFact fact(
       String label,
       String value, {
       String? note,
@@ -63,12 +52,23 @@ extension HubNextFacts on HubViewState {
         if (pending?.repeat case final repeat?) fact('繰り返し', repeat.label),
       ];
     }
+    // その人の画面にいるときは、押せないふつうの文字にする。
     VoidCallback? person(String? id) =>
-        id != null && repo.people.containsKey(id)
+        id != null && repo.people.containsKey(id) && widget.page != 'person:$id'
         ? () => leaveNext(() => widget.onNavigate('person:$id'))
         : null;
-    void detail() => leaveNext(() => openItemDetail(row.scope, item));
     return [
+      if (item.someday)
+        fact(
+          'いつかやる',
+          '${nextOn(item.somedaySince!, today)}移した',
+          note: switch (item.somedayReviewed) {
+            final day? when day != item.somedaySince =>
+              '最後に見直したのは${nextWritten(day, today)}',
+            _ => null,
+          },
+          name: 'someday',
+        ),
       if (item.progressing)
         fact(
           '取りかかり中',
@@ -107,7 +107,10 @@ extension HubNextFacts on HubViewState {
           note: [
             nextSince(item.delegationSince!, today),
             if (delegationStale(item, today, delegationStaleDays))
-              '${waitingDays(delegationMoved(item), today)}日動きなし',
+              '${waitingDays(delegationMoved(item), today)}日動きなし'
+            else if (delegationMoved(item) case final moved
+                when moved != item.delegationSince)
+              '最後に動いたのは${nextWritten(moved, today)}',
           ].join('・'),
           late: delegationStale(item, today, delegationStaleDays),
           name: 'delegation',
@@ -115,6 +118,10 @@ extension HubNextFacts on HubViewState {
         if (item.delegationNote case final note?) fact('ひとこと', note),
         fact('始め方', '任せたAIに「任せた項目をやって」と頼みます'),
       ],
+      // ここで答えられる質問は、「答える」を添えて上に出ている。
+      if (item.question case final q?
+          when !questionWaits(item, merged: row.project?.merged ?? false))
+        fact('AIの質問', q.text, note: questionAfter(item), name: 'asked'),
       if (item.reviewAfter case final day?)
         fact(
           '見直す日',
@@ -131,34 +138,14 @@ extension HubNextFacts on HubViewState {
           name: 'due',
         ),
       if (item.repeat case final repeat?)
-        fact(
-          '繰り返し',
-          repeat.label,
-          note: item.rounds?.label,
-          late: item.lagging,
-          name: 'repeat',
-        ),
+        fact('繰り返し', repeat.label, name: 'repeat'),
       if (itemEffortLabels[item.effort] case final effort?)
         fact('手間', effort, name: 'effort'),
       if (item.contexts.isNotEmpty)
         fact('場所・道具', contextsLabel(item.contexts), name: 'contexts'),
-      if (item.steps case final steps?)
-        fact(
-          '手順',
-          steps.finished ? '全部済み' : steps.items[steps.done],
-          note: steps.finished
-              ? '項目の完了を確かめる'
-              : '${steps.done + 1}/${steps.items.length}',
-          name: 'steps',
-        ),
-      if (item.references.isNotEmpty)
-        fact(
-          '資料',
-          '${item.references.length}件',
-          name: 'references',
-          onTap: detail,
-        ),
-      if (item.agendaPerson case final id?)
+      // その人の画面では、「話した」を添えた囲みに出ている。
+      if (item.agendaPerson case final id?
+          when talkBox(row.scope, item) == null)
         fact('次に話すこと', agendaName(id), name: 'agenda', onTap: person(id)),
       if (row.project case final project?)
         if (repo.milestoneOfItem(project.id, item) case final milestone?)
@@ -170,76 +157,6 @@ extension HubNextFacts on HubViewState {
                 : null,
             name: 'milestone',
           ),
-      if (item.choosing)
-        fact(
-          '選択肢',
-          item.options.map((o) => o.label).join('・'),
-          note: item.optionsSince == null
-              ? null
-              : nextSince(item.optionsSince!, today),
-          name: 'options',
-          onTap: detail,
-        ),
-      if (item.notes case final notes?)
-        fact('この件のメモ', '${notes.count}件', name: 'notes', onTap: detail),
     ];
-  }
-
-  Widget nextFactList(List<NextFact> facts) {
-    final look = HubLook.of(context),
-        scale = MediaQuery.textScalerOf(context).scale(10) / 10,
-        value = look.bodyStyle.copyWith(
-          fontSize: look.touch ? 16 : look.body,
-          height: 1.7,
-        );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (i, f) in facts.indexed)
-          Padding(
-            key: f.key,
-            padding: EdgeInsets.only(top: i == 0 ? 0 : 4),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                SizedBox(
-                  width: (look.touch ? 82 : 78) * scale.clamp(1, 1.4),
-                  child: Text(f.label, style: look.noteStyle),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Wrap(
-                    spacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      if (f.onTap != null)
-                        HubLink(
-                          f.value,
-                          size: value.fontSize,
-                          onPressed: f.onTap,
-                        )
-                      else
-                        Text(
-                          f.value,
-                          style: f.late
-                              ? value.copyWith(color: look.shu)
-                              : value,
-                        ),
-                      if (f.note case final note? when note.isNotEmpty)
-                        Text(
-                          note,
-                          style: look.noteStyle.copyWith(
-                            color: f.late ? look.shu : null,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
   }
 }

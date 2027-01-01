@@ -1,6 +1,6 @@
 part of '../controller.dart';
 
-/// 最近開いたもの（プロジェクト・人・記録・項目の詳細・日付から振り返るの日）。端末内だけに残し、Vaultには書かない。
+/// 最近開いたもの（プロジェクト・人・記録・やること・カレンダーで選んだ日）。端末内だけに残し、Vaultには書かない。
 extension HubControllerRecent on HubController {
   Future<void> _ensureRecents(VaultLocation target) async {
     if (_recentsFor == target.identity) return;

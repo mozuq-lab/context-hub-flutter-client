@@ -1,5 +1,25 @@
 part of '../controller.dart';
 
+/// 書く欄のある画面で送れなかった・送った後に取り消した（[undone]）内容。[operation]は、保存できたかを確かめられなかった依頼の操作ID
+/// （実は保存できていたら、戻さない）。
+typedef KeptForm<T> = ({T written, bool undone, String? operation});
+
+/// まだ足せていない行の控え（[HubControllerItemRequests.leftLines]）。[key]は控えの名前、[lines]はまだ足していない行と、一緒に選んだ
+/// もの、[unsure]は送ったが、保存できたか確かめられていない行。
+typedef LeftLines = ({String key, ActionDraft lines, List<SentLine> unsure});
+
+/// [lines]の行だけを[texts]に替えたもの。
+ActionDraft linesWith(ActionDraft lines, List<String> texts) => (
+  projectId: lines.projectId,
+  texts: texts,
+  effort: lines.effort,
+  contexts: lines.contexts,
+  due: lines.due,
+  repeat: lines.repeat,
+  firmness: lines.firmness,
+  question: lines.question,
+);
+
 /// NOWの項目の完了・解決・誤りとして外す報告と、本人が足す行動（まとめて追加を含む）・行動を移す依頼。
 extension HubControllerItemRequests on HubController {
   /// NOWの項目を完了・解決（resolve）、誤りとして外す（exclude）、または未解決へ戻す（reopen）報告を保存する。
@@ -366,40 +386,75 @@ extension HubControllerItemRequests on HubController {
     return batch.last;
   }
 
-  /// 保存できずに残った、次の一手の追加の内容のうち、いちばん新しいもの。[projectId]を渡すと、そのプロジェクトに足そうとしたものだけ。
-  ActionDraft? keptActionDraft([String? projectId]) =>
-      _actionDrafts[location?.identity]
-          ?.where((d) => projectId == null || d.projectId == projectId)
-          .lastOrNull;
+  /// まだ足せていない行の、新しい控えの名前（[keepLines]）。[vault]は書いたときのVaultで、渡さなければ、いまのVault（送る間に切り替わった
+  /// とき、ほかのVaultの画面に出さない）。
+  String? newLines([String? vault]) => switch (vault ?? location?.identity) {
+    final of? => DraftStore.linesKey(of, const Uuid().v4()),
+    null => null,
+  };
 
-  /// 保存できずに残った[draft]を、前に残したものに触らずに残す。[vault]は書いたときのVaultで、渡さなければ、いまのVault（送る間に
-  /// 切り替わったとき、ほかのVaultの画面に出さない）。
-  void keepActionDraft(ActionDraft draft, {String? vault}) {
-    if (vault ?? location?.identity case final of?) {
-      _actionDrafts.putIfAbsent(of, () => []).add(draft);
-    }
+  /// まだ足せていない行（[lines]と、送ったが、まだ保存を確かめていない[sent]）を、端末の控え[key]に残す。途中でアプリが終わっても、
+  /// 書いた行をなくさず、送った行をもう一度送らないようにする。
+  ///
+  /// [writing]なら、次に「書く」を開いたときに、続きとして出す。[instead]は、行をそこから移したので、代わりに消す書きかけ。
+  Future<void> keepLines(
+    String? key,
+    ActionDraft lines, {
+    List<SentLine> sent = const [],
+    bool writing = true,
+    String? instead,
+  }) async {
+    if (key == null) return;
+    await drafts.writeLines(
+      key,
+      WritingDraft.lines(lines, sent: sent, writing: writing),
+      instead: instead,
+    );
   }
 
-  /// 残してある[draft]（[keptActionDraft]で出したもの）を捨てる。
-  void dropActionDraft(ActionDraft draft, {String? vault}) =>
-      _actionDrafts[vault ?? location?.identity]?.remove(draft);
-
-  /// 保存を確かめられなかった追加の1件を覚える（[operationId]を破棄したときに、[draft]を追加の画面へ戻す）。[rest]は、一緒に書いて、
-  /// 送らずに[keepActionDraft]で残した行。
-  void keepUnconfirmedAction(
-    String operationId,
-    ActionDraft draft, {
-    ActionDraft? rest,
-    String? vault,
-  }) {
-    if (vault ?? location?.identity case final of?) {
-      _unconfirmedActions[of] = (
-        operationId: operationId,
-        draft: draft,
-        rest: rest,
-      );
+  /// まだ足せていない行の控えのうち、いちばん新しいもの。[projectId]を渡すと、そのプロジェクトに足そうとしたものだけ、[writing]なら、
+  /// 「書く」に続きとして出すものだけを見る。
+  ///
+  /// 送った行は、その操作の様子を見て、保存できていたものを除き、保存していないもの（送る前に止まったか、破棄した）を、足せていない行に戻す。
+  /// 保存できたか確かめられていないものは、`unsure`に分ける。
+  Future<LeftLines?> leftLines({
+    String? projectId,
+    bool writing = false,
+  }) async {
+    final identity = location?.identity;
+    if (identity == null) return null;
+    final kept = await drafts.lines(identity);
+    for (final MapEntry(:key, value: draft) in kept.entries.toList().reversed) {
+      final lines = draft.lines;
+      if (projectId != null && lines.projectId != projectId ||
+          writing && draft.way == null) {
+        continue;
+      }
+      final texts = <String>{}, unsure = <SentLine>[];
+      for (final line in draft.sent) {
+        switch (await operationState(line.operation)) {
+          case null:
+            texts.add(line.text);
+          case 'saved':
+            break;
+          case _:
+            unsure.add(line);
+        }
+      }
+      texts.addAll(lines.texts);
+      if (texts.isEmpty && unsure.isEmpty) {
+        await drafts.remove(key);
+        continue;
+      }
+      return (key: key, lines: linesWith(lines, [...texts]), unsure: unsure);
     }
+    return null;
   }
+
+  /// 控え[left]の行を、書く欄へ移した。まだ確かめていない行だけを、控えに残す。
+  Future<void> takeLines(LeftLines left) => left.unsure.isEmpty
+      ? drafts.remove(left.key)
+      : keepLines(left.key, linesWith(left.lines, const []), sent: left.unsure);
 
   /// 書いたこと（[text]）を、送れないまま画面がなくなったので残す。[vault]は書いたときのVault、[what]は何を書いていたか
   /// （`project-current/<プロジェクトID>`など）。
@@ -410,41 +465,27 @@ extension HubControllerItemRequests on HubController {
   T? takeWritten<T>(String what) =>
       _written.remove((location?.identity, what)) as T?;
 
-  /// 操作[operationId]を破棄すると、足そうとした行を追加の画面へ戻せるか（端末のメモリにだけ覚えるので、アプリを開き直した後は戻せない）。
-  bool restoresAction(String operationId) =>
-      _unconfirmedActions[location?.identity]?.operationId == operationId;
+  /// 保存できたかを確かめられなかった操作[operationId]で送った内容を、[keepWritten]で残してあるか（破棄すると、同じ画面をもう一度
+  /// 開いたときに戻る）。
+  bool keepsWritten<T extends Object>(String operationId) => _written.values
+      .any((kept) => kept is KeptForm<T> && kept.operation == operationId);
 
-  /// 破棄した操作が、覚えてある追加の1件なら、その行を戻す。一緒に書いた残りの行がまだあれば、その先頭に入れる（別に書いた行とは
-  /// 混ぜない。期日などが違うことがある）。
-  void _restoreUnconfirmedAction(String operationId) {
-    final identity = location?.identity, kept = _unconfirmedActions[identity];
-    if (kept == null || kept.operationId != operationId) return;
-    _unconfirmedActions.remove(identity);
-    final drafts = _actionDrafts[identity] ?? const <ActionDraft>[],
-        rest = kept.rest,
-        at = rest == null ? -1 : drafts.indexOf(rest);
-    if (at < 0) return keepActionDraft(kept.draft);
-    final draft = kept.draft;
-    drafts[at] = (
-      projectId: draft.projectId,
-      texts: [
-        ...draft.texts,
-        for (final t in drafts[at].texts)
-          if (!draft.texts.contains(t)) t,
-      ],
-      effort: draft.effort,
-      contexts: draft.contexts,
-      due: draft.due,
-      repeat: draft.repeat,
-      firmness: draft.firmness,
-      question: draft.question,
-    );
+  /// 操作[operationId]で送った内容として残したもの（[T]のものがなければnull）を、取り出す。
+  T? takeWrittenOf<T extends Object>(String operationId) {
+    for (final MapEntry(:key, value: kept) in _written.entries) {
+      if (kept is KeptForm<T> && kept.operation == operationId) {
+        _written.remove(key);
+        return kept.written;
+      }
+    }
+    return null;
   }
 
   /// 本人が決めた行動を、まとめて「次の一手」へ載せる（買い物のように、1行に1件で書いたもの）。
   /// 現状を1回だけ確かめ、1件ずつ別の依頼として保存する。手間の目安・札・期日・繰り返しは、どの行動にも同じものを付ける。
   /// [question]なら、次の一手でなく未解決（決めたい問い）に載せる。
   /// 保存を確認できない依頼が出たら、そこで止める（残りは保存しない）。[from]は1件のときだけ指定できる。
+  /// [sending]は、1件目を保存する前に、[texts]の順の操作IDを渡して待つ（途中でアプリが終わっても、どの行を送ったかが分かるように）。
   /// [done]なら、「提案」の行[from]を引き取ると同時に、完了にする（もう済んでいたもの）。
   Future<ActionBatch> requestActions(
     String projectId,
@@ -456,6 +497,7 @@ extension HubControllerItemRequests on HubController {
     RepeatRule? repeat,
     String? firmness,
     bool question = false,
+    Future<void> Function(List<String> operations)? sending,
     bool done = false,
   }) async {
     if (done && (from == null || from.key != null || question)) {
@@ -579,17 +621,21 @@ extension HubControllerItemRequests on HubController {
         return keyOf(texts.first);
       },
       (service, parsed, _) async {
+        // 文面ごとの操作IDで、1件ずつ保存する（1件目は、確認で決めた操作IDと同じになる）。
+        final keys = [
+          for (final text in texts)
+            '${service.location.identity}/${keyOf(text)}',
+        ];
+        final ids = [
+          for (final key in keys)
+            _reviewOperations.putIfAbsent(key, () => const Uuid().v4()),
+        ];
+        await sending?.call(ids);
         late CaptureResult result;
-        for (final text in texts) {
-          // 文面ごとの操作IDで、1件ずつ保存する（1件目は、確認で決めた操作IDと同じになる）。
-          final key = '${service.location.identity}/${keyOf(text)}';
-          final id = _reviewOperations.putIfAbsent(
-            key,
-            () => const Uuid().v4(),
-          );
+        for (final (i, text) in texts.indexed) {
           try {
             result = await service.saveAction(
-              id,
+              ids[i],
               projectId,
               text,
               from: from,
@@ -609,7 +655,7 @@ extension HubControllerItemRequests on HubController {
           }
           // 保存を確認できない依頼の後は、「反映待ち」で確かめるまで次を保存しない。
           if (!_collect(result).saved) return result;
-          _reviewOperations.remove(key);
+          _reviewOperations.remove(keys[i]);
           saved++;
         }
         return result;

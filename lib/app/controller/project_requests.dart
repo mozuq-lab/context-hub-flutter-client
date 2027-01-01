@@ -20,6 +20,7 @@ extension HubControllerProjectRequests on HubController {
     if (resumeOn != null && status != 'paused') {
       throw StateError('また始めるかを考える日は、休みにするときだけ指定できます。');
     }
+    if (error != null) await _readAgain();
     final target = location, epoch = _epoch;
     if (target == null ||
         repository == null ||
@@ -27,7 +28,7 @@ extension HubControllerProjectRequests on HubController {
         saving ||
         error != null ||
         captureWarning != null) {
-      throw StateError('保存先と確認情報を先に確認してください。');
+      throw StateError(error ?? '保存先と確認情報を先に確認してください。');
     }
     saving = true;
     _changed();
@@ -80,7 +81,7 @@ extension HubControllerProjectRequests on HubController {
   }) {
     final parsed = repository;
     if (parsed == null || loading || saving || captureWarning != null) {
-      throw StateError('保存先と確認情報を先に確認してください。');
+      throw StateError(error ?? '保存先と確認情報を先に確認してください。');
     }
     final text = note == null ? null : normalizeDayNote(note);
     if (text != null && !validStatusNote(text)) {
@@ -207,7 +208,7 @@ extension HubControllerProjectRequests on HubController {
         final problem = next.problem;
         if (problem != null) throw StateError(problem);
         if (next.sameAs(found)) {
-          throw StateError('名前・別名・キーワード・「どうなったら終わりか」・やらないことに変更がありません。');
+          throw StateError('名前・呼び名・キーワード・「どうなったら終わりか」・やらないことに変更がありません。');
         }
         project = found;
         // 変更後の内容と最新の変更記録を含め、同じ定義へ戻す依頼が過去の操作と混ざらないようにする。
@@ -289,7 +290,10 @@ extension HubControllerProjectRequests on HubController {
 
   /// 領域の語彙（領域を選ぶときの一覧、並びも含む）を変える依頼。Vaultの好みに置き、すべての端末で同じ一覧と並びを使う。
   /// 好みをそろえる設定とは関係なく送る。語彙から外した領域は、付いているプロジェクトに残る。
-  Future<CaptureResult> requestAreaVocabulary(List<String> items) {
+  Future<CaptureResult> requestAreaVocabulary(
+    List<String> items, {
+    required List<String> seen,
+  }) {
     if (!validAreaVocabulary(items)) {
       throw StateError('領域は$areaVocabularyMax個まで、同じ領域を重ねずに入力してください。');
     }
@@ -298,6 +302,9 @@ extension HubControllerProjectRequests on HubController {
       (parsed) {
         if (!parsed.intakeFeatures.areas) {
           throw StateError('Mac miniの本体が領域に対応していません。本体を更新してください。');
+        }
+        if (!listEquals(parsed.areaVocabulary, seen)) {
+          throw StateError('領域の一覧は、別の端末などで変わっています。今の一覧を確かめてから操作してください。');
         }
         if (listEquals(parsed.areaVocabulary, items)) {
           throw StateError('領域の一覧は変わっていません。');
@@ -345,6 +352,7 @@ extension HubControllerProjectRequests on HubController {
   /// 新しいプロジェクトの作成を依頼する。操作IDとプロジェクトIDは入力フォームが持ち、
   /// 保存結果が不明なときは同じ操作IDで確認する。
   Future<CaptureResult> requestProjectCreate(NewProjectRequest request) async {
+    if (error != null) await _readAgain();
     final target = location, epoch = _epoch;
     if (target == null ||
         repository == null ||
@@ -352,7 +360,7 @@ extension HubControllerProjectRequests on HubController {
         saving ||
         error != null ||
         captureWarning != null) {
-      throw StateError('保存先と確認情報を先に確認してください。');
+      throw StateError(error ?? '保存先と確認情報を先に確認してください。');
     }
     final problem = request.formatError;
     if (problem != null) throw StateError(problem);

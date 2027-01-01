@@ -6,11 +6,14 @@ import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/review_candidates.dart';
+import 'package:context_hub_client/ui/look/facts.dart';
+import 'package:context_hub_client/ui/look/phrase_text.dart';
 import 'package:context_hub_client/ui/markdown_view.dart';
-import 'package:context_hub_client/ui/parts.dart';
 import 'package:context_hub_client/ui/review_view.dart';
 import 'package:context_hub_client/ui/theme.dart';
 import 'package:context_hub_client/ui/views.dart';
+
+import 'nav_helpers.dart';
 import 'widget_test.dart' show MemoryUIAccess;
 import 'review_test.dart' show reviewFiles;
 import 'policy_test.dart' show scopedFiles;
@@ -77,13 +80,10 @@ void appendMarkdown(Map<String, String> files, [String extra = '']) {
   files[path] = '${files[path]!.trimRight()}${markdownTail(files)}$extra';
 }
 
-/// マークダウンの中のリンクの文字（[of]の中だけを探す）。見つからなければnull。
-TextSpan? linkSpan(WidgetTester t, String label, {Finder? of}) {
-  final texts = of == null
-      ? find.byType(SelectableText)
-      : find.descendant(of: of, matching: find.byType(SelectableText));
+/// マークダウンの中のリンクの文字。見つからなければnull。
+TextSpan? linkSpan(WidgetTester t, String label) {
   TextSpan? found;
-  for (final w in t.widgetList<SelectableText>(texts)) {
+  for (final w in t.widgetList<SelectableText>(find.byType(SelectableText))) {
     w.textSpan?.visitChildren((span) {
       if (span is TextSpan &&
           span.text == label &&
@@ -99,35 +99,11 @@ TextSpan? linkSpan(WidgetTester t, String label, {Finder? of}) {
 }
 
 /// マークダウンの中のリンクを押す。見つからなければfalse。
-bool tapLink(WidgetTester t, String label, {Finder? of}) {
-  final span = linkSpan(t, label, of: of);
+bool tapLink(WidgetTester t, String label) {
+  final span = linkSpan(t, label);
   if (span == null) return false;
   (span.recognizer! as TapGestureRecognizer).onTap!();
   return true;
-}
-
-/// 元のメモを書式のある本文に差し替え、処理記録と候補が指すhashも合わせる（候補を判断できる状態に保つ）。
-Map<String, String> markdownReviewFiles([String extra = '']) {
-  final files = reviewFiles();
-  final path = memoPath(files);
-  final receiptPath = '90_system/receipts/${memoId(files)}.json';
-  appendMarkdown(files, extra);
-  final next = files[path]!;
-  final receipt = jsonEncode({
-    ...jsonDecode(files[receiptPath]!) as Map,
-    'input_hash': digest(next),
-  });
-  final root = jsonDecode(files['90_system/review/index.json']!) as Map;
-  for (final item in root['items'] as List) {
-    final deps = (item as Map)['dependencies'];
-    if (deps is Map && deps.containsKey(path)) {
-      deps[path] = digest(next);
-      deps[receiptPath] = digest(receipt);
-    }
-  }
-  files[receiptPath] = receipt;
-  files['90_system/review/index.json'] = jsonEncode(root);
-  return files;
 }
 
 Map<String, dynamic> row(
@@ -203,68 +179,6 @@ void main() {
       );
     });
 
-    testWidgets('確認のダイアログ（links: false）では、元のメモの中のリンクを開かない', (t) async {
-      final files = reviewFiles();
-      appendMarkdown(files, '\n[外のページ](https://example.com/x)\n');
-      final c = await load(t, files);
-      final item = ReviewCandidate(
-        row(files, (i) => i['kind'] == 'decision' && i['status'] == 'pending'),
-      );
-      await show(t, ReviewContent(controller: c, item: item, links: false));
-      expect(find.byKey(const Key('review-source')), findsNothing);
-      expect(tapLink(t, '古い方針のメモ'), isTrue);
-      expect(tapLink(t, '外のページ'), isTrue);
-      await t.pumpAndSettle();
-      expect(find.byType(RecordView), findsNothing);
-      expect((c.access as LinkAccess).external, isEmpty);
-    });
-
-    testWidgets('外す前の確認のダイアログの中では、元のメモのリンクを押しても開かない', (t) async {
-      final c = await load(
-        t,
-        markdownReviewFiles('\n[外のページ](https://example.com/x)\n'),
-      );
-      final item = c.review!.pending.firstWhere((i) => i.kind == 'decision');
-      await t.pumpWidget(
-        MaterialApp(
-          home: ReviewDetail(
-            controller: c,
-            id: item.id,
-            identity: c.location!.identity,
-          ),
-        ),
-      );
-      await t.pumpAndSettle();
-      // 詳細は一覧（ListView）なので、画面の外のボタンは作られていない。見えるまで送る。
-      await t.scrollUntilVisible(
-        find.byKey(const Key('review-reject')),
-        300,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await t.pumpAndSettle();
-      await t.tap(find.byKey(const Key('review-reject')));
-      await t.pumpAndSettle();
-      final dialog = find.byType(HubAlertDialog);
-      expect(t.widget<HubAlertDialog>(dialog).title, isA<Text>());
-      expect(
-        find.descendant(of: dialog, matching: find.text('外す')),
-        findsWidgets,
-      );
-      // ダイアログの中でも、元のメモは書式を付けて出す。
-      expect(
-        find.descendant(of: dialog, matching: find.text('背景')),
-        findsOneWidget,
-      );
-      expect(tapLink(t, '古い方針のメモ', of: dialog), isTrue);
-      expect(tapLink(t, '外のページ', of: dialog), isTrue);
-      await t.pumpAndSettle();
-      expect(find.byType(RecordView), findsNothing);
-      expect((c.access as LinkAccess).external, isEmpty);
-      await t.tap(find.text('やめる'));
-      await t.pumpAndSettle();
-      expect((c.access as LinkAccess).writes, 0);
-    });
-
     testWidgets('「原文のまま見る」で、書式にすると見えなくなる行も文字のまま確かめられる', (t) async {
       final files = reviewFiles();
       const hidden = '<details>\n隠れる行\n</details>';
@@ -327,8 +241,72 @@ void main() {
         'inputIds': [missingInput],
       });
       await show(t, ReviewContent(controller: c, item: item));
-      expect(find.text('元のメモが未同期です。'), findsOneWidget);
+      final missing = find.byKey(const Key('review-memo-missing'));
+      expect(t.widget<PhraseText>(missing).data, 'もとのメモは、まだこの端末に届いていません。');
       expect(find.byType(SafeMarkdown), findsNothing);
+      // 一部だけが届いていないときは、届いたものを出して、残りの件数を添える。
+      await show(
+        t,
+        ReviewContent(
+          controller: c,
+          item: ReviewCandidate({
+            ...item.data,
+            'inputIds': [memoId(files), missingInput],
+          }),
+        ),
+      );
+      expect(t.widget<PhraseText>(missing).data, 'もとのメモのうち1件は、まだこの端末に届いていません。');
+      expect(find.byType(SafeMarkdown), findsOneWidget);
+    });
+
+    testWidgets('編集したメモは、いちばん新しい文を出し、前の文は開いて見る', (t) async {
+      final files = reviewFiles(), root = memoId(files);
+      const edited = 'IN-01M00000000000000000000001';
+      files['00_inbox/2026-12-28_$edited.md'] = encodePacket({
+        'schema_version': 1,
+        'id': edited,
+        'kind': 'correction',
+        'source': 'cli-correction',
+        'source_event_id': 'edited',
+        'corrects_input_id': root,
+        'occurred_at': '2026-12-28T00:00:00Z',
+        'received_at': '2026-12-28T00:00:00Z',
+        'origin': 'user-note',
+      }, '直した後の文');
+      final before = parseMarkdown(files[memoPath(files)]!).body.trim();
+      final c = await load(t, files);
+      final item = ReviewCandidate({
+        ...row(
+          files,
+          (i) => i['kind'] == 'decision' && i['status'] == 'pending',
+        ),
+        // 本体は、もとのメモと、編集した後のメモを、古い順に並べる。
+        'inputIds': [root, edited],
+      });
+      await show(t, ReviewContent(controller: c, item: item));
+      final shown = find.byType(SafeMarkdown);
+      expect(t.widget<SafeMarkdown>(shown).text.trim(), '直した後の文');
+      await t.tap(find.text('編集する前の文（1件）'));
+      await t.pumpAndSettle();
+      expect(
+        t
+            .widget<SafeMarkdown>(
+              find.descendant(
+                of: find.byKey(Key('review-older-$root')),
+                matching: shown,
+              ),
+            )
+            .text
+            .trim(),
+        before,
+      );
+      // 開くメモは、もとのメモの1件だけ。
+      await t.tap(find.byKey(const Key('review-source')));
+      await t.pumpAndSettle();
+      expect(
+        t.widget<RecordView>(find.byType(RecordView)).record.sourceId,
+        root,
+      );
     });
 
     testWidgets('置き換え元の知識も、書式を付けて表示する', (t) async {
@@ -378,7 +356,14 @@ void main() {
         'supersedes': missingKnowledge,
       });
       await show(t, ReviewContent(controller: c, item: item));
-      expect(find.text('未同期です。'), findsOneWidget);
+      expect(
+        t
+            .widget<PhraseText>(
+              find.byKey(const Key('review-previous-missing')),
+            )
+            .data,
+        'まだこの端末に届いていません。',
+      );
       expect(find.byKey(const Key('review-previous-body')), findsNothing);
     });
 
@@ -391,33 +376,58 @@ void main() {
         'supersedes': missingKnowledge,
       });
       await show(t, ReviewContent(controller: c, item: item));
-      expect(find.text('置き換え元の形式を確認できません。'), findsOneWidget);
+      expect(
+        t
+            .widget<PhraseText>(
+              find.byKey(const Key('review-previous-missing')),
+            )
+            .data,
+        '形式を確かめられません。',
+      );
       expect(find.byKey(const Key('review-previous-body')), findsNothing);
     });
   });
 
   group('使う場所のプロジェクト名', () {
-    testWidgets('採用済みの候補は、使う場所をプロジェクトの名前で示す（IDは小さく添える）', (t) async {
-      final files = scopedFiles();
-      final c = await load(t, files);
-      final item = c.review!.history.firstWhere(
-        (i) => i.kind == 'preference' && i.adoptedTarget?.scope == 'project',
-      );
-      await show(t, ReviewContent(controller: c, item: item));
-      expect(find.text('使う場所: プロジェクト: 対象の例'), findsOneWidget);
-      expect(find.textContaining('プロジェクト: example'), findsNothing);
-      expect(find.textContaining('\n使う場所のID: example'), findsOneWidget);
-    });
+    /// 付いている値の一覧の「使う場所」。
+    String? place(WidgetTester t) => t
+        .widget<HubFacts>(find.byType(HubFacts))
+        .facts
+        .where((f) => f.label == '使う場所')
+        .firstOrNull
+        ?.value;
 
-    testWidgets('共通の方針には、プロジェクトのIDの行を出さない', (t) async {
+    testWidgets('決めた候補の使う場所を名前で示し、IDは「くわしい情報」に出す', (t) async {
       final files = scopedFiles();
       final c = await load(t, files);
-      final item = c.review!.history.firstWhere(
-        (i) => i.adoptedTarget?.scope == 'global',
-      );
-      await show(t, ReviewContent(controller: c, item: item));
-      expect(find.text('使う場所: すべてのメモ'), findsOneWidget);
-      expect(find.textContaining('使う場所のID'), findsNothing);
+      for (final (scope, name, id) in [
+        ('project', '対象の例', '使う場所のID: example'),
+        ('global', 'すべてのメモ', null),
+      ]) {
+        final item = c.review!.history.firstWhere(
+          (i) => i.retirable && i.adoptedTarget?.scope == scope,
+        );
+        await t.pumpWidget(
+          MaterialApp(
+            key: UniqueKey(),
+            home: ReviewDetail(
+              controller: c,
+              id: item.id,
+              identity: c.location!.identity,
+            ),
+          ),
+        );
+        await t.pumpAndSettle();
+        expect(place(t), name);
+        expect(find.textContaining('example'), findsNothing);
+        await tapShown(t, find.byKey(const Key('review-info')));
+        final ids = t
+            .widget<SelectableText>(find.byKey(const Key('review-ids')))
+            .data!
+            .split('\n');
+        expect(ids.first, '候補のID: ${item.id}');
+        expect(ids.where((line) => line.startsWith('使う場所のID')), [?id]);
+      }
     });
 
     testWidgets('名前が分からないプロジェクトは、IDで示す', (t) async {
@@ -434,14 +444,13 @@ void main() {
         },
       });
       await show(t, ReviewContent(controller: c, item: item));
-      expect(find.text('使う場所: プロジェクト: gone'), findsOneWidget);
-      // IDをそのまま示しているので、IDの行は重ねて出さない。
-      expect(find.textContaining('使う場所のID'), findsNothing);
+      expect(place(t), 'gone');
     });
 
-    testWidgets('採用の確認でも、使う場所をプロジェクトの名前で示す', (t) async {
+    testWidgets('先に確かめる設定のときの確かめでも、使う場所を名前で示す', (t) async {
       final files = scopedFiles();
-      final c = await load(t, files);
+      final c = await load(t, files)
+        ..confirmComplete = true;
       final item = c.review!.pending.single;
       await t.pumpWidget(
         MaterialApp(
@@ -453,15 +462,10 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      await t.ensureVisible(find.byKey(const Key('review-approve')));
-      await t.tap(find.byKey(const Key('review-approve')));
-      await t.pumpAndSettle();
-      expect(find.text('使う場所: プロジェクト: 対象の例'), findsOneWidget);
-      expect(find.textContaining('プロジェクト: example'), findsNothing);
-      // 依頼が結び付くIDは、名前に添えて確かめられる。
+      await tapShown(t, find.byKey(const Key('review-approve')));
       expect(
-        t.widget<Text>(find.byKey(const Key('review-target-id'))).data,
-        'プロジェクトのID: example',
+        find.text('「${item.claim}」を、「対象の例」で使います。合わなくなったら、いつでも使うのをやめられます。'),
+        findsOneWidget,
       );
       await t.tap(find.text('やめる'));
       await t.pumpAndSettle();

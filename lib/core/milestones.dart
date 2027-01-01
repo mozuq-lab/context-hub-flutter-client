@@ -1,6 +1,7 @@
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
 import 'models.dart';
+import 'rebase.dart';
 
 /// プロジェクトの節目（本体のproject-milestones）。本人がプロジェクトの途中に置く区切りで、順に越えていく。
 /// 越えていない最初の節目が今の節目。AIは節目を作らず、越えたことにもしない。
@@ -138,6 +139,41 @@ class ProjectMilestones {
   /// 今の節目（越えていない最初の節目）。すべて越えたか節目がなければnull。
   Milestone? get current => milestones.where((m) => !m.passed).firstOrNull;
 }
+
+/// [seen]の並びを見て書いた[next]を、その後に別の端末などで変わった今の並び[now]に合わせる（[rebaseRows]）。
+List<Milestone> rebaseMilestones(
+  List<Milestone> seen,
+  List<Milestone> next,
+  List<Milestone> now,
+) => rebaseRows(
+  seen,
+  next,
+  now,
+  idOf: (m) => m.id,
+  same: (a, b) => a == b,
+  merge: (m, before, latest) {
+    // 越えた日とひとことは、合わせて1つの報告として扱う（ひとことだけを残せない）。
+    final (passedOn, note) = rebaseValue(
+      (before.passedOn, before.note),
+      (m.passedOn, m.note),
+      (latest.passedOn, latest.note),
+    );
+    return Milestone(
+      id: m.id,
+      title: rebaseValue(before.title, m.title, latest.title),
+      target: rebaseValue(before.target, m.target, latest.target),
+      passedOn: passedOn,
+      note: note,
+    );
+  },
+  fresh: (m) => Milestone(
+    id: null,
+    title: m.title,
+    target: m.target,
+    passedOn: m.passedOn,
+    note: m.note,
+  ),
+);
 
 /// 今の節目までの残り（本体のmilestoneSummaryと同じ）。
 class MilestoneSummary {

@@ -280,26 +280,32 @@ void main() {
           chain = c.repository!.correctionChainOf(
             c.repository!.inputRecord(corrected.inputId)!.id,
           )!;
+      // 読み上げの名前。
+      String? spoken(Finder line) => t
+          .widget<HubTap>(
+            find.descendant(of: line, matching: find.byType(HubTap)),
+          )
+          .label;
       expect(chain.length, greaterThan(1));
       expect(
-        t.widget<HubTap>(source).label,
+        spoken(source),
         contains(clip(chain.last.body.trim().split('\n').first, 20)),
       );
       // 気づきの後に書き直したメモだと分かるよう、そう添える。
-      expect(t.widget<HubTap>(source).label, endsWith('・編集済み'));
+      expect(spoken(source), endsWith('・編集済み'));
       for (final item in items) {
         await turnTo(t, item.key);
         for (final other in item.sources.where((s) => !s.corrected)) {
           final memo = find.byKey(
             Key('insight-source-${item.key}-${other.inputId}'),
           );
-          expect(t.widget<HubTap>(memo).label, isNot(contains('編集済み')));
+          expect(spoken(memo), isNot(contains('編集済み')));
         }
       }
       await turnTo(t, stalled.key);
       await tapShown(t, source);
-      expect(find.text('出典・日時'), findsOneWidget);
-      await t.pageBack();
+      expect(recordPage, findsOneWidget);
+      await goBack(t);
       await t.pumpAndSettle();
       // 戻ると、開いていた気づきのまま。
       expect(find.byKey(Key('insight-${stalled.key}')), findsOneWidget);
@@ -317,9 +323,11 @@ void main() {
       await turnTo(t, item.key);
       a.delay = const Duration(milliseconds: 500);
       await t.ensureVisible(add);
+      // 続けて押しても、保存を待つ間に押しても、2つは足さない。
+      await t.tap(add);
       await t.tap(add);
       await t.pump();
-      // 保存を待つ間に、もう一度押しても、2つは足さない。
+      expect(noticeText(t), isNull);
       await t.tap(add, warnIfMissed: false);
       await passTime(t, const Duration(seconds: 5));
       a.delay = Duration.zero;

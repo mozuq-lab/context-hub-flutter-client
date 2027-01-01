@@ -1,18 +1,46 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../../core/rebase.dart';
 import '../labels.dart' show dayOffsetLabel;
 import '../parts.dart';
 
-/// 連絡待ちの印（相手・頼んだ日）と見直す日を入力する。相手は任意で、AIは推測しない。
-/// 結果の見直す日（reviewAfter）がnullなら見直す日を外す。
+/// 返事待ちの印と、見直す日（nullなら外す）。
+typedef WaitInput = ({WaitMark wait, String? reviewAfter});
+
+/// 書き直した返事待ちと、書いたときに見ていた項目。
+typedef WaitEdit = Edit<NowItemRef, WaitInput>;
+
+/// 書き直した欄だけを、その後に別の端末などで変わった、今の項目[now]の内容に重ねる。
+WaitInput rebaseWait(WaitEdit edit, NowItemRef now) => (
+  wait: rebaseFields(
+    edit.seen.waitMark,
+    edit.next.wait,
+    now.waitMark,
+    (seen, next, now) => (
+      since: rebaseValue(seen.since, next.since, now.since),
+      who: rebaseValue(seen.who, next.who, now.who),
+    ),
+  ),
+  reviewAfter: rebaseValue(
+    edit.seen.reviewAfter,
+    edit.next.reviewAfter,
+    now.reviewAfter,
+  ),
+);
+
+/// 連絡待ちの印（相手・頼んだ日）と見直す日を入力する。相手は任意で、AIは推測しない。結果は[WaitEdit]。
 class WaitDialog extends StatefulWidget {
   const WaitDialog({
     super.key,
     required this.item,
+    this.initial,
     this.suggestions = const [],
   });
   final NowItemRef item;
+
+  /// 最初に入れておく、前に書いた内容（`sendWritten`）。nullなら項目の今の内容。
+  final WaitInput? initial;
 
   /// 相手の候補（いま連絡待ちにしている項目の相手）。
   final List<String> suggestions;
@@ -21,11 +49,18 @@ class WaitDialog extends StatefulWidget {
 }
 
 class _WaitDialogState extends State<WaitDialog> {
-  late final who = TextEditingController(text: widget.item.waitingWho ?? ''),
-      since = TextEditingController(
-        text: widget.item.waitingSince ?? hubToday(),
-      ),
-      review = TextEditingController(text: widget.item.reviewAfter ?? '');
+  late final WaitInput _start =
+      widget.initial ??
+      (
+        wait: (
+          since: widget.item.waitingSince ?? hubToday(),
+          who: widget.item.waitingWho,
+        ),
+        reviewAfter: widget.item.reviewAfter,
+      );
+  late final who = TextEditingController(text: _start.wait.who ?? ''),
+      since = TextEditingController(text: _start.wait.since),
+      review = TextEditingController(text: _start.reviewAfter ?? '');
 
   @override
   void dispose() {
@@ -110,7 +145,6 @@ class _WaitDialogState extends State<WaitDialog> {
                   labelText: '相手（任意）',
                   helperText:
                       '名前はVaultに残り、同期先の端末とバックアップにも入ります。気になる場合はイニシャルなどで書いてください。',
-                  helperMaxLines: 3,
                   errorText: whoProblem,
                 ),
                 onChanged: (_) => setState(() {}),
@@ -156,7 +190,6 @@ class _WaitDialogState extends State<WaitDialog> {
                   labelText: '見直す日（任意）',
                   hintText: 'YYYY-MM-DD',
                   helperText: 'この日になると、「確認」で返事が来たかを聞きます。',
-                  helperMaxLines: 2,
                   errorText: reviewProblem,
                   suffixIcon: review.text.isEmpty
                       ? null
@@ -192,10 +225,12 @@ class _WaitDialogState extends State<WaitDialog> {
         FilledButton(
           key: const Key('wait-submit'),
           onPressed: valid && changed
-              ? () => Navigator.pop(context, (
-                  who: whoValue,
-                  since: sinceValue,
-                  reviewAfter: reviewValue,
+              ? () => Navigator.pop<WaitEdit>(context, (
+                  seen: widget.item,
+                  next: (
+                    wait: (since: sinceValue, who: whoValue),
+                    reviewAfter: reviewValue,
+                  ),
                 ))
               : null,
           child: const Text('依頼する'),

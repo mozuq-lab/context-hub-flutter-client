@@ -327,58 +327,6 @@ final _broken =
         field: 'generated_at',
       ),
       (
-        name: '長く残っている項目のキーの形が違う',
-        files: _changed(
-          fixtureFiles(),
-          _weekly,
-          (j) => (j['lingering'] as List).first['item_key'] = 'x',
-        ),
-        path: _weekly,
-        field: 'lingering[0].item_key',
-      ),
-      (
-        name: '長く残っている項目の置き場がプロジェクトIDでない',
-        files: _changed(
-          fixtureFiles(),
-          _weekly,
-          (j) => (j['lingering'] as List).first['scope'] = 'Not A Project',
-        ),
-        path: _weekly,
-        field: 'lingering[0].scope',
-      ),
-      (
-        name: '期日の段の区分が決まった値でない',
-        files: _changed(
-          fixtureFiles(),
-          _weekly,
-          (j) => j['dated'] = [
-            {
-              ...(j['lingering'] as List).first as Map,
-              'due': '2026-11-20',
-              'bucket': 'later',
-            },
-          ],
-        ),
-        path: _weekly,
-        field: 'dated[0].bucket',
-      ),
-      (
-        name: 'プロジェクトの停滞が真偽値でない',
-        files: _changed(
-          fixtureFiles(),
-          _weekly,
-          (j) => (j['projects'] as List).first['stale'] = 'yes',
-        ),
-        path: _weekly,
-        field: 'projects[0].stale',
-      ),
-      (
-        name: '確認待ちの件数がオブジェクトでない',
-        files: _changed(fixtureFiles(), _weekly, (j) => j['inbox'] = []),
-        path: _weekly,
-        field: 'inbox',
-      ),
-      (
         name: '最後の見直しのIDの形が違う',
         files: _changed(
           fixtureFiles(),
@@ -393,12 +341,6 @@ final _broken =
         files: _changed(fixtureFiles(), _weekly, (j) => j['interval_days'] = 0),
         path: _weekly,
         field: 'interval_days',
-      ),
-      (
-        name: '見直す懸念の行がオブジェクトでない',
-        files: _changed(fixtureFiles(), _weekly, (j) => j['concerns'] = ['x']),
-        path: _weekly,
-        field: 'concerns[0]',
       ),
       (
         name: '見直した記録の日付がない日',
@@ -583,21 +525,28 @@ void main() {
     }
   });
 
-  test('対応前の本体が書かない段・知らない種類の行・形の合わないしまったアイデアでは、一覧を捨てない', () {
-    var files = _changed(fixtureFiles(), _weekly, (j) {
-      for (final key in [
-        'progress_stale',
-        'progress_stale_total',
-        'undecided',
-        'undecided_total',
-        'undecided_days',
-        'concerns',
-        'concerns_total',
-      ]) {
-        j[key] = null;
-      }
+  test('週次レビューの一覧は、アプリが使わない欄の形が違っても捨てず、AIに渡す文章も止めない', () {
+    final files = _changed(fixtureFiles(), _weekly, (j) {
+      (j['lingering'] as List).first['item_key'] = 'x';
+      (j['projects'] as List).first['stale'] = 'yes';
+      j
+        ..['inbox'] = []
+        ..['concerns'] = ['x']
+        ..['next_stale_days'] = 21;
     });
-    files = _changed(files, _someday, (j) {
+    final repo = HubRepository(fixture(files));
+    expect(repo.warnings, isEmpty);
+    expect(repo.weeklyReview!.nextStaleDays, 21);
+    // 使う欄を読めなくても、止まるのは「見直す」の目安だけ。
+    final broken = HubRepository(
+      fixture(_changed(files, _weekly, (j) => j['interval_days'] = 0)),
+    );
+    expect(broken.problemPaths, [_weekly]);
+    expect(broken.copyBlocked(), isFalse);
+  });
+
+  test('知らない種類の行・形の合わないしまったアイデアでは、一覧を捨てない', () {
+    final files = _changed(fixtureFiles(), _someday, (j) {
       j['entries'] = [
         ...j['entries'] as List,
         {'kind': 'future-kind', 'id': 'x'},
@@ -616,8 +565,6 @@ void main() {
     final repo = HubRepository(fixture(files));
     expect(repo.warnings, isEmpty);
     expect(repo.somedayEntries, hasLength(before.length));
-    expect(repo.weeklyReview!.progressStale, isEmpty);
-    expect(repo.weeklyReview!.undecidedDays, greaterThan(0));
     expect(repo.closedIdeas.keys, ['IDEA-01M2DSFVQMH65989604KSVE1PV']);
   });
 

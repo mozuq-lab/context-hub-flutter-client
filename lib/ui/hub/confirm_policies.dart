@@ -14,7 +14,8 @@ import '../look/marks.dart';
 import '../look/phrase_text.dart';
 import '../look/tap.dart';
 import '../notice.dart';
-import '../review_view.dart' show policyNote;
+import '../review_view.dart'
+    show adoptionPlaceOf, adoptionPlaces, policyNote, policyUseNote;
 import 'columns.dart';
 import 'confirm_bar.dart';
 import 'confirm_groups.dart';
@@ -26,58 +27,6 @@ import 'session.dart';
 /// 「確認」の「方針の候補」。四角で選び、使う場所を決めて、下の帯でまとめて方針にする。残りは、まとめて外せる。
 extension HubConfirmPolicies on HubViewState {
   String policyRowId(ReviewCandidate item) => 'policy:${item.id}';
-
-  /// 使う場所に選べるもの（鍵・名前・場所）。メモに書かれていたプロジェクトとAIが推測したプロジェクトを先に、すべてのメモを最後に置く。
-  /// 統合したプロジェクトと、一覧と食い違うプロジェクトは選べない。
-  List<({String key, String label, AdoptionTarget target})> _places(
-    ReviewCandidate item,
-  ) {
-    final review = repo.review;
-    String? source(Object? id) =>
-        item.projectSuggestions
-                .where((s) => s['projectId'] == id)
-                .firstOrNull?['source']
-            as String?;
-    final places = [
-      for (final p in review.projects)
-        if (repo.projects[p['id']] case final project? when !project.merged)
-          if (AdoptionTarget.project(project.id, p['hash'] as String?)
-              case final target when review.targetAvailable(target))
-            (
-              key: project.id,
-              label: switch (source(project.id)) {
-                null || 'explicit' => project.title,
-                _ => '${project.title}（AIの推測）',
-              },
-              target: target,
-            ),
-    ];
-    return [
-      ...places.where((p) => source(p.key) != null),
-      ...places.where((p) => source(p.key) == null),
-      (key: '', label: 'すべてのメモ', target: AdoptionTarget.global()),
-    ];
-  }
-
-  /// 使う場所。選んでいればそれを、なければメモに書かれていた場所を使う。どちらもなければnull。
-  AdoptionTarget? _placeOf(
-    ReviewCandidate item,
-    List<({String key, String label, AdoptionTarget target})> places,
-  ) {
-    AdoptionTarget? find(String? key) =>
-        places.where((p) => p.key == key).firstOrNull?.target;
-    if (confirming.places.containsKey(item.id)) {
-      return find(confirming.places[item.id]);
-    }
-    final suggested = item.suggestedTarget;
-    return find(suggested?.scope == 'project' ? suggested!.projectId : null) ??
-        find(
-          item.projectSuggestions
-                  .where((s) => s['source'] == 'explicit')
-                  .firstOrNull?['projectId']
-              as String?,
-        );
-  }
 
   List<ReviewCandidate> _ticked(ConfirmGroups groups) => [
     for (final item in groups.policies)
@@ -102,8 +51,8 @@ extension HubConfirmPolicies on HubViewState {
     final look = HubLook.of(context),
         review = repo.review,
         on = confirming.ticked.contains(item.id),
-        places = _places(item),
-        place = _placeOf(item, places),
+        places = adoptionPlaces(repo, item),
+        key = adoptionPlaceOf(item, places, confirming.places)?.key,
         folded = review.policyMembers(item).length,
         source = item.inputIds
             .map((id) => nextSource(id, item: item.claim))
@@ -143,14 +92,6 @@ extension HubConfirmPolicies on HubViewState {
           ),
       ],
     );
-    final key = places
-        .where(
-          (p) =>
-              p.target.scope == place?.scope &&
-              p.target.projectId == place?.projectId,
-        )
-        .firstOrNull
-        ?.key;
     final choose = KeyedSubtree(
       // 選んだ場所が使えなくなったら、前の名前を残さず、選び直してもらう。
       key: ValueKey('place-$key-${places.length}'),
@@ -379,8 +320,9 @@ extension HubConfirmPolicies on HubViewState {
   ) async {
     final chosen = <(ReviewCandidate, AdoptionTarget)>[];
     for (final item in ticked) {
-      if (_placeOf(item, _places(item)) case final place?) {
-        chosen.add((item, place));
+      final places = adoptionPlaces(repo, item);
+      if (adoptionPlaceOf(item, places, confirming.places) case final place?) {
+        chosen.add((item, place.target));
       }
     }
     if (chosen.length < ticked.length) {
@@ -511,27 +453,34 @@ extension HubConfirmPolicies on HubViewState {
               key: const Key('active-policies-empty'),
               style: look.noteStyle,
             )
-          else
+          else ...[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: PhraseText(policyUseNote, style: look.noteStyle),
+            ),
             for (final (i, (:policy, :place)) in all.indexed)
-              _activePolicy(policy, place, first: i == 0),
+              activePolicyRow(policy, place: place, first: i == 0),
+          ],
         ],
       ),
     );
   }
 
-  Widget _activePolicy(
-    ActivePolicy policy,
-    String place, {
+  /// いま有効な方針の1行。[place]は使う場所（プロジェクトの画面では、分かっているので書かない）。
+  Widget activePolicyRow(
+    ActivePolicy policy, {
+    String? place,
     required bool first,
   }) {
     final look = HubLook.of(context),
         review = repo.review,
         item = review.byId(policy.candidateId),
         note = item == null
-            ? ''
+            ? null
             : review.retirementRequestIdFor(item.id) != null
             ? '使うのをやめるよう頼みました（反映待ち）'
-            : policyNote(review, item).trim();
+            : policyNote(review, item),
+        below = [?place, ?note].join('・');
     return DecoratedBox(
       decoration: BoxDecoration(
         border: first ? null : Border(top: BorderSide(color: look.line)),
@@ -548,10 +497,7 @@ extension HubConfirmPolicies on HubViewState {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 PhraseText(policy.claim, style: look.bodyStyle),
-                Text(
-                  [place, if (note.isNotEmpty) note].join('・'),
-                  style: look.noteStyle,
-                ),
+                if (below.isNotEmpty) Text(below, style: look.noteStyle),
               ],
             ),
           ),

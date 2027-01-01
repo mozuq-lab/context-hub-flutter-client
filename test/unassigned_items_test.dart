@@ -11,6 +11,7 @@ import 'package:context_hub_client/core/today.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'nav_helpers.dart';
 import 'capture_test.dart' show TempAccess, location;
+import 'fixtures.dart' show UnassignedRows;
 import 'unassigned_proposals_test.dart' show inboxFiles, sample;
 import 'widget_test.dart' show MemoryUIAccess;
 

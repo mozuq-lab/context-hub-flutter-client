@@ -4,10 +4,10 @@ import 'package:unorm_dart/unorm_dart.dart' as unicode;
 import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
-import '../notice.dart';
+import '../ask_before.dart';
 import '../parts.dart';
-import '../save_checks.dart';
-import '../undo.dart' show unsavedNotice;
+import '../send_written.dart';
+import '../undo.dart';
 
 /// 抜き書きの入力（本文から選んだ文・ひとこと・載せるプロジェクト）。
 typedef ExcerptInput = ({String quote, String? note, String? project});
@@ -22,6 +22,7 @@ class ExcerptDialog extends StatefulWidget {
     required this.original,
     required this.projects,
     this.ownerTitle,
+    this.initial,
     this.quoteMaxChars = excerptQuoteChars,
     this.noteMaxChars = excerptNoteChars,
     this.minLetters = excerptMinLetters,
@@ -35,6 +36,9 @@ class ExcerptDialog extends StatefulWidget {
 
   /// 元の記録で本人が指定したプロジェクトの名前（なければnull）。
   final String? ownerTitle;
+
+  /// 最初に入れておく、前に書いた内容（[sendWritten]）。
+  final ExcerptInput? initial;
   final int quoteMaxChars, noteMaxChars, minLetters;
 
   @override
@@ -42,8 +46,13 @@ class ExcerptDialog extends StatefulWidget {
 }
 
 class _ExcerptDialogState extends State<ExcerptDialog> {
-  final quote = TextEditingController(), note = TextEditingController();
-  String? project;
+  late final quote = TextEditingController(text: widget.initial?.quote ?? ''),
+      note = TextEditingController(text: widget.initial?.note ?? '');
+
+  /// 前に選んだプロジェクトが、その後に統合されていたら、選び直す。
+  late String? project = widget.projects.containsKey(widget.initial?.project)
+      ? widget.initial!.project
+      : null;
 
   @override
   void dispose() {
@@ -136,7 +145,6 @@ class _ExcerptDialogState extends State<ExcerptDialog> {
                       '${quoteValue.runes.length}/${widget.quoteMaxChars}',
                   labelText: '抜き書き',
                   errorText: quoteProblem,
-                  errorMaxLines: 3,
                 ),
                 onChanged: (_) => setState(() {}),
               ),
@@ -148,7 +156,7 @@ class _ExcerptDialogState extends State<ExcerptDialog> {
                   counterText:
                       '${note.text.trim().length}/${widget.noteMaxChars}',
                   labelText: 'なぜ残すか（任意）',
-                  hintText: '例: 見積もりの前提。次の打ち合わせで確かめる',
+                  hintText: '例: 次の打ち合わせで確かめる',
                   errorText: noteProblem,
                 ),
                 onChanged: (_) => setState(() {}),
@@ -165,7 +173,7 @@ class _ExcerptDialogState extends State<ExcerptDialog> {
                     child: Text(
                       widget.ownerTitle == null
                           ? '選ばない（どのプロジェクトにも載せない）'
-                          : '元の記録のプロジェクト（${widget.ownerTitle}）',
+                          : 'もとと同じ（${widget.ownerTitle}）',
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -179,7 +187,7 @@ class _ExcerptDialogState extends State<ExcerptDialog> {
               ),
               const SizedBox(height: 12),
               Text(
-                '抜き書きは、元の記録の場所と一緒に、プロジェクトの画面に並びます。元の記録は変わりません。AIの読み取りには使いません。',
+                '抜き書きは、もとの記録の場所と一緒に、プロジェクトの画面に並びます。もとの記録は変わりません。AIの読み取りには使いません。',
                 style: noteStyle(context),
               ),
             ],
@@ -213,59 +221,49 @@ Future<void> pickRecordExcerpt(
   HubController c,
   HubRecord record,
 ) async {
-  final repo = c.repository;
-  if (repo == null) return;
-  final limits = repo.intakeFeatures.excerptLimits;
-  final latest = repo.correctionChainOf(record.id)?.last ?? record;
-  final owner = record.metadata['project'];
-  final ownerTitle = owner is String
-      ? repo.projects[repo.resolveProject(owner)]?.title
-      : null;
-  final value = await showDialog<ExcerptInput>(
-    context: context,
-    builder: (_) => ExcerptDialog(
-      title: record.title,
-      text: latest.body,
-      original: record.body,
-      ownerTitle: ownerTitle,
-      projects: {
-        for (final p in repo.projects.values)
-          if (p.mergeTarget == null) p.id: p.title,
-      },
-      quoteMaxChars: limits?.quoteMaxChars ?? excerptQuoteChars,
-      noteMaxChars: limits?.noteMaxChars ?? excerptNoteChars,
-      minLetters: limits?.minLetters ?? excerptMinLetters,
-    ),
-  );
-  if (value == null || !context.mounted) return;
-  var note = value.note;
-  if (note != null) {
-    final max = limits?.noteMaxChars ?? excerptNoteChars;
-    note = await checkSecretsBeforeSave(
+  final limits = c.repository?.intakeFeatures.excerptLimits,
+      noteMax = limits?.noteMaxChars ?? excerptNoteChars;
+  if (c.repository == null) return;
+  await sendWritten<ExcerptInput>(
+    context,
+    c,
+    name: 'excerpt/${record.sourceId}',
+    form: (written) {
+      final repo = c.repository!, owner = record.metadata['project'];
+      return ExcerptDialog(
+        title: record.title,
+        text: (repo.correctionChainOf(record.id)?.last ?? record).body,
+        original: record.body,
+        ownerTitle: owner is String
+            ? repo.projects[repo.resolveProject(owner)]?.title
+            : null,
+        projects: {
+          for (final p in repo.projects.values)
+            if (p.mergeTarget == null) p.id: p.title,
+        },
+        initial: written,
+        quoteMaxChars: limits?.quoteMaxChars ?? excerptQuoteChars,
+        noteMaxChars: noteMax,
+        minLetters: limits?.minLetters ?? excerptMinLetters,
+      );
+    },
+    check: (context, input) => checkWords(
       context,
-      note,
-      secrets: repo.secretPolicy,
-    );
-    if (note == null || !context.mounted) return;
-    if (!validExcerptNote(note, max)) {
-      notice(context, '伏せ字にすると$max文字を超えます。ひとことを短くしてください。');
-      return;
-    }
-  }
-  final to = NoticeTarget(context);
-  try {
-    final result = await c.requestRecordExcerpt(
+      c,
+      input,
+      input.note,
+      put: (note) => (quote: input.quote, note: note, project: input.project),
+      fits: (note) => validExcerptNote(note, noteMax),
+      over: '伏せ字にすると$noteMax文字を超えます。ひとことを短くしてください。',
+    ),
+    send: (input) => c.requestRecordExcerpt(
       record.sourceId,
-      value.quote,
-      note: note,
-      project: value.project,
-    );
-    to.say(
-      result.saved ? '抜き書きの依頼を保存しました。Mac miniで処理されると反映されます。' : unsavedNotice,
-    );
-  } catch (e) {
-    to.failure(e);
-  }
+      input.quote,
+      note: input.note,
+      project: input.project,
+    ),
+    saved: (_) => '抜き書きの依頼を保存しました。Mac miniで処理されると反映されます。',
+  );
 }
 
 /// 抜き書きを外す（確かめてから依頼する）。
@@ -274,41 +272,18 @@ Future<void> removeExcerpt(
   HubController c,
   RecordExcerpt excerpt,
 ) async {
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (context) => HubAlertDialog(
-      key: const Key('excerpt-remove-dialog'),
-      title: const Text('抜き書きを外す'),
-      onClose: () => Navigator.pop(context, false),
-      content: SizedBox(
-        width: 520,
-        child: DialogScroll(
-          child: Text(
-            '「${excerptLine(excerpt.quote ?? '', 80)}」を抜き書きから外します。元の記録は変わりません。',
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('やめる'),
-        ),
-        FilledButton(
-          key: const Key('excerpt-remove-confirm'),
-          onPressed: () => Navigator.pop(context, true),
-          child: const Text('外す'),
-        ),
-      ],
-    ),
+  final ok = await askBefore(
+    context,
+    '抜き書きを外す',
+    '「${excerptLine(excerpt.quote ?? '', 80)}」を抜き書きから外します。もとの記録は変わりません。',
+    '外す',
+    name: 'excerpt-remove-confirm',
   );
-  if (ok != true || !context.mounted) return;
-  final to = NoticeTarget(context);
-  try {
-    final result = await c.removeRecordExcerpt(excerpt.id);
-    to.say(
-      result.saved ? '抜き書きを外す依頼を保存しました。Mac miniで処理されると反映されます。' : unsavedNotice,
-    );
-  } catch (e) {
-    to.failure(e);
-  }
+  if (!ok || !context.mounted) return;
+  await sendRequest(
+    context,
+    c,
+    () => c.removeRecordExcerpt(excerpt.id),
+    '抜き書きを外す依頼を保存しました。Mac miniで処理されると反映されます。',
+  );
 }

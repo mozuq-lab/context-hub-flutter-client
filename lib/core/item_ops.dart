@@ -1,4 +1,4 @@
-/// 項目の「…」の操作のまとまり。一覧はこの順に並べる。
+/// 項目の「ほか」の操作のまとまり。この順に並べる。
 enum ItemOpGroup {
   progress('進める'),
   time('いつ'),
@@ -10,7 +10,7 @@ enum ItemOpGroup {
   final String label;
 }
 
-/// 項目の「…」に出す操作。まとまりの中では、この順に並べる。
+/// 項目の「ほか」に出す操作。まとまりの中では、この順に並べる。
 /// [id]は、画面の鍵と、端末に残す使った操作の記録で使う名前（変えると、端末に残した記録と固定が外れる）。
 /// [title]は、固定する操作を選ぶときの名前（一覧の行の文言は、今の印に合わせて変わる）。
 /// まとまりを必ず持つので、新しい操作が一覧から漏れることはない。
@@ -38,7 +38,7 @@ enum ItemOp {
   delegate('delegate', 'AIに任せる', ItemOpGroup.people),
   delegateClear('delegate-clear', 'AIに任せるのをやめる', ItemOpGroup.people),
 
-  note('note', '項目についてのメモ', ItemOpGroup.clues),
+  note('note', 'この件のメモ', ItemOpGroup.clues),
   effort('effort', '手間の目安', ItemOpGroup.clues),
   contexts('contexts', '場所・道具の札', ItemOpGroup.clues),
   references('references', '資料', ItemOpGroup.clues),
@@ -61,14 +61,13 @@ enum ItemOp {
       values.where((op) => op.id == id).firstOrNull;
 }
 
-/// 項目の「…」の先頭に並べる「よく使う操作」の元（この端末だけ）。中身は操作の名前と日付だけで、項目の文は持たない。
+/// 項目の「ほか」の先頭に並べる「よく使う」の元（この端末だけ）。中身は操作の名前と日付だけで、項目の文は持たない。
 class ItemOpHabits {
   const ItemOpHabits({
     this.used = const [],
     this.pinned = const [],
     this.order = const [],
     this.orderedOn,
-    this.keepOpen = false,
   });
 
   /// 使った操作（新しい順に[maxUsed]件まで）。
@@ -80,9 +79,6 @@ class ItemOpHabits {
   /// 使った回数で決めた並び。使うたびに場所が変わらないよう、[orderedOn]の日の間は変えない。
   final List<ItemOp> order;
   final String? orderedOn;
-
-  /// 操作を終えても一覧を閉じず、続けて選べるようにするか。
-  final bool keepOpen;
 
   static const maxUsed = 60, maxFrequent = 4;
 
@@ -124,20 +120,16 @@ class ItemOpHabits {
           ],
         );
 
-  ItemOpHabits keepingOpen(bool value) => _copy(keepOpen: value);
-
   ItemOpHabits _copy({
     List<ItemOp>? used,
     List<ItemOp>? pinned,
     List<ItemOp>? order,
     String? orderedOn,
-    bool? keepOpen,
   }) => ItemOpHabits(
     used: used ?? this.used,
     pinned: pinned ?? this.pinned,
     order: order ?? this.order,
     orderedOn: orderedOn ?? this.orderedOn,
-    keepOpen: keepOpen ?? this.keepOpen,
   );
 
   Map<String, dynamic> toJson() => {
@@ -146,7 +138,6 @@ class ItemOpHabits {
     'pinned': [for (final op in pinned) op.id],
     'order': [for (final op in order) op.id],
     if (orderedOn != null) 'ordered_on': orderedOn,
-    'keep_open': keepOpen,
   };
 
   static final _day = RegExp(r'^\d{4}-\d{2}-\d{2}$');
@@ -168,7 +159,6 @@ class ItemOpHabits {
       pinned: ops('pinned', maxFrequent),
       order: ops('order', ItemOp.values.length),
       orderedOn: day is String && _day.hasMatch(day) ? day : null,
-      keepOpen: value['keep_open'] == true,
     );
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:math' show max;
+
 import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
@@ -21,7 +23,7 @@ import 'due_load_section.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
 import 'item_actions.dart';
-import 'item_detail_page.dart';
+import 'item_more.dart';
 import 'next_add.dart';
 import 'next_candidates.dart';
 import 'next_pane.dart';
@@ -121,12 +123,10 @@ extension HubNext on HubViewState {
     // 上に行が増えたり減ったりしても、書いている途中の欄と、行に重ねている印・止まっている所を作り直さないよう、まとまりに名前を付ける。
     return [
       if (view.wide)
-        nextInset(
-          screenHead(
-            '次の一手',
-            count: '${list.count}件',
-            countKey: const Key('next-count'),
-          ),
+        mainHead(
+          '次の一手',
+          count: '${list.count}件',
+          countKey: const Key('next-count'),
         )
       else
         dayHead(),
@@ -359,10 +359,19 @@ extension HubNext on HubViewState {
                     repo.projects[x.scope]?.title ?? 'プロジェクト未定',
                     // ほかの行と同じく、区分の語（「本人が追加: 」など）は付けない。
                     plainInline(x.item.text),
+                    nextItemId(x.scope, x.item.key),
                   )
-                  case (final question, final note, final project, final text))
+                  case (
+                    final question,
+                    final note,
+                    final project,
+                    final text,
+                    final id,
+                  ))
                 HubRow(
                   key: Key('next-due-rest-${x.item.key.substring(0, 12)}'),
+                  selected: view.wide && nextPicked == id,
+                  focusNode: nextLine(id),
                   mark: SizedBox.fromSize(
                     size: look.ringBox,
                     child: Center(
@@ -380,7 +389,7 @@ extension HubNext on HubViewState {
                     if (note.isNotEmpty) note,
                     project,
                   ].join('、'),
-                  onTap: () => openItemDetail(x.scope, x.item),
+                  onTap: () => openItem(x.scope, x.item),
                 ),
           ],
         ),
@@ -393,8 +402,7 @@ extension HubNext on HubViewState {
   Widget? _filters(NextView view) {
     final list = view.list;
     if (list.efforts.isEmpty && list.contexts.isEmpty) return null;
-    final look = HubLook.of(context),
-        side = view.gutter + HubRow.overhang(look);
+    final look = HubLook.of(context);
     Widget chip(
       String key,
       String label,
@@ -484,46 +492,11 @@ extension HubNext on HubViewState {
             icon: const HubIcon(HubIcons.more, size: 17),
           )
         : null;
-    return FullWidth(
-      key: const ValueKey('part-filters'),
-      child: FocusBlock(
-        child: look.touch
-            // 指で押す端末では1列に並べ、横に流す。
-            ? SingleChildScrollView(
-                key: const Key('next-filters'),
-                scrollDirection: Axis.horizontal,
-                padding: EdgeInsets.symmetric(horizontal: side),
-                child: Row(
-                  children: [
-                    for (final (i, chip) in [...chips, ?end].indexed) ...[
-                      if (i > 0) const SizedBox(width: 7),
-                      chip,
-                    ],
-                  ],
-                ),
-              )
-            : Padding(
-                key: const Key('next-filters'),
-                padding: EdgeInsets.symmetric(horizontal: side),
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    ...chips.take(chips.length - 1),
-                    // 末尾の印だけが次の行に残らないよう、最後の札と一緒に折り返す。
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(child: chips.last),
-                        if (end != null) const SizedBox(width: 6),
-                        ?end,
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-      ),
+    return chipStrip(
+      view.gutter,
+      key: const Key('next-filters'),
+      chips: chips,
+      end: end,
     );
   }
 
@@ -540,17 +513,6 @@ extension HubNext on HubViewState {
   }) {
     if (rows.isEmpty) return null;
     final look = HubLook.of(context);
-    // 残りが1件だけなら、畳んでも場所は変わらないので出す。
-    final cut =
-            limit != null &&
-            !view.list.filter.active &&
-            !nextOpened.contains(name) &&
-            rows.length > limit + 1,
-        shown = cut ? rows.take(limit).toList() : rows;
-    // 選んでいる行が畳んだ中にあるときは、その行まで出す。
-    final picked = cut ? rows.indexWhere((r) => r.id == nextPicked) : -1,
-        list = picked >= shown.length ? rows.take(picked + 1).toList() : shown,
-        rest = rows.length - list.length;
     return Padding(
       key: ValueKey('part-$name'),
       padding: EdgeInsets.only(top: look.touch ? 28 : 32),
@@ -573,46 +535,91 @@ extension HubNext on HubViewState {
                   child: Text(below, style: look.noteStyle),
                 ),
               ),
-            for (final row in list) nextRow(row, view, project: project),
-            if (rest > 0)
-              Padding(
-                padding: EdgeInsets.only(
-                  left: HubRow.textInset(look),
-                  top: look.touch ? 0 : 6,
-                ),
-                child: moreRows(name, title, rows, shown: list.length),
-              ),
+            ...limitedRows(
+              name,
+              title,
+              rows,
+              limit: view.list.filter.active ? null : limit,
+              line: (row, _) => nextRow(row, view, project: project),
+            ),
           ],
         ),
       ),
     );
   }
 
-  /// まとまり[name]の、出していない残りを開く「ほかN件」。[shown]は、いま出している件数。
-  Widget moreRows(
+  /// まとまり[name]の行を、先に出すもの（[shown]）と、「ほかN件」に畳むもの（[hidden]）に分ける。先に出すのは、先頭の[limit]件と、
+  /// 選んでいる行まで、それと、足したばかりで反映を待っている行（足したのに見えないと、もう一度足してしまうため）。
+  ({List<NextRow> shown, List<NextRow> hidden}) splitRows(
+    String name,
+    List<NextRow> rows, {
+    required int? limit,
+  }) {
+    // 残りが1件だけなら、畳んでも場所は変わらないので出す。
+    if (limit != null &&
+        !nextOpened.contains(name) &&
+        rows.length > limit + 1) {
+      final cut = max(limit, rows.indexWhere((r) => r.id == nextPicked) + 1),
+          shown = [
+            for (final (i, row) in rows.indexed)
+              if (i < cut || row.pending != null) row,
+          ];
+      if (rows.length > shown.length + 1) {
+        return (
+          shown: shown,
+          hidden: [
+            for (final (i, row) in rows.indexed)
+              if (i >= cut && row.pending == null) row,
+          ],
+        );
+      }
+    }
+    return (shown: rows, hidden: const []);
+  }
+
+  /// まとまり[name]の行。[limit]を超えた分は「ほかN件」に畳む。[line]は、行と、その番号から部品を作る。
+  List<Widget> limitedRows(
     String name,
     String title,
     List<NextRow> rows, {
-    required int shown,
-  }) => Align(
+    required int? limit,
+    required Widget Function(NextRow row, int i) line,
+  }) {
+    final look = HubLook.of(context);
+    final (:shown, :hidden) = splitRows(name, rows, limit: limit);
+    return [
+      for (final (i, row) in shown.indexed) line(row, i),
+      if (hidden.isNotEmpty)
+        Padding(
+          padding: EdgeInsets.only(
+            left: HubRow.textInset(look),
+            top: look.touch ? 0 : 6,
+          ),
+          child: moreRows(name, title, hidden),
+        ),
+    ];
+  }
+
+  /// まとまり[name]の、畳んである残り（[hidden]）を開く「ほかN件」。
+  Widget moreRows(String name, String title, List<NextRow> hidden) => Align(
     alignment: AlignmentDirectional.centerStart,
     child: HubLink(
-      'ほか${rows.length - shown}件',
+      'ほか${hidden.length}件',
       key: Key('$name-more'),
-      semanticLabel: '$titleの、ほか${rows.length - shown}件を出す',
+      semanticLabel: '$titleの、ほか${hidden.length}件を出す',
       onPressed: () {
         // キーボードで押したら、押した文字は消えるので、出てきた先頭の行へ移る。
         final at = FocusManager.instance.primaryFocus?.context
             ?.findAncestorWidgetOfExactType<HubLink>();
         refresh(() => nextOpened.add(name));
-        if (at?.key == Key('$name-more')) focusNext(rows[shown].id);
+        if (at?.key == Key('$name-more')) focusNext(hidden.first.id);
       },
     ),
   );
 
   /// 押すと開くまとまり（ふだんは手を付けないもの）。[inside]は、ほかのまとまりの中に並べるとき
   /// （Tabで止まる区画を、入れ子にしない）。
-  Widget? _fold(
+  Widget? foldRows(
     NextView view,
     String name,
     String title,
@@ -698,7 +705,7 @@ extension HubNext on HubViewState {
       ?_group(view, 'next-due', '期日のあるもの', list.due, limit: 7),
       if (list.softLate.isNotEmpty) ...[
         SizedBox(height: list.due.isEmpty ? 28 : 4),
-        ?_fold(
+        ?foldRows(
           view,
           'next-soft-late',
           '目安を過ぎた ${list.softLate.length}件',
@@ -737,7 +744,7 @@ extension HubNext on HubViewState {
       ?_still(view, still),
       if (list.routines.isNotEmpty || list.resting.isNotEmpty)
         const SizedBox(height: 24),
-      ?_fold(
+      ?foldRows(
         view,
         'next-routines',
         '次の回を待っている繰り返し ${list.routines.length}件',
@@ -746,7 +753,7 @@ extension HubNext on HubViewState {
             ? null
             : '最も近い回 ${nextDate(list.routines.first.due!, list.today)}',
       ),
-      ?_fold(
+      ?foldRows(
         view,
         'next-resting',
         '見直す日まで休ませている項目 ${list.resting.length}件',
@@ -777,7 +784,7 @@ extension HubNext on HubViewState {
             // 幅の狭い端末では、見出しの隣に入りきらないので下に置く。
             if (look.touch) nextInset(Text(note, style: look.noteStyle)),
             for (final p in projects)
-              ?_fold(
+              ?foldRows(
                 view,
                 'next-stale-${p.project.id}',
                 p.project.title,
@@ -865,16 +872,7 @@ extension HubNext on HubViewState {
                   ? nextOpened.add('unassigned-closed')
                   : nextOpened.remove('unassigned-closed'),
             ),
-            children: [
-              for (final line in closed)
-                Padding(
-                  padding: EdgeInsets.only(
-                    left: HubRow.textInset(look),
-                    right: HubRow.overhang(look),
-                  ),
-                  child: line,
-                ),
-            ],
+            children: closed,
           ),
         ),
       if (someday > 0)

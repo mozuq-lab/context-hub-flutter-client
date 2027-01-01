@@ -3,29 +3,46 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:context_hub_client/ai/claude_client.dart';
+import 'package:context_hub_client/ai/guided_services.dart';
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/confirm_list.dart';
 import 'package:context_hub_client/core/intake_features.dart'
     show unassignedScope;
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/next_list.dart';
+import 'package:context_hub_client/core/record_list.dart';
 import 'package:context_hub_client/core/repository.dart';
+import 'package:context_hub_client/storage/capture_service.dart'
+    show CaptureDraft;
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/dialogs/capture_dialog.dart';
+import 'package:context_hub_client/ui/dialogs/correction_dialog.dart';
 import 'package:context_hub_client/ui/hub/confirm_page.dart';
 import 'package:context_hub_client/ui/hub/hub_view.dart';
 import 'package:context_hub_client/ui/hub/item_action_list.dart';
 import 'package:context_hub_client/ui/hub/next_pane.dart';
 import 'package:context_hub_client/ui/hub/next_row.dart';
+import 'package:context_hub_client/ui/hub/record_ask.dart';
+import 'package:context_hub_client/ui/hub/record_nav.dart' show recordNavPane;
+import 'package:context_hub_client/ui/hub/record_rows.dart';
+import 'package:context_hub_client/ui/hub/records_page.dart';
+import 'package:context_hub_client/ui/hub/session.dart' show Asking;
+import 'package:context_hub_client/ui/hub/shelf_page.dart';
+import 'package:context_hub_client/ui/look/buttons.dart';
 import 'package:context_hub_client/ui/look/look.dart';
 import 'package:context_hub_client/ui/look/row.dart';
+import 'package:context_hub_client/ui/page_titles.dart' show hubLooseShelf;
+import 'package:context_hub_client/ui/write_frame.dart';
 
+import 'guided_test.dart' show MemorySecrets;
 import 'nav_helpers.dart';
-import 'next_access.dart' show SeedAccess;
-
-import 'package:context_hub_client/ui/dialogs/capture_dialog.dart';
-
-import 'package:flutter/rendering.dart';
+import 'next_access.dart' show SeedAccess, stuckCode;
+import 'package:context_hub_client/ui/review_view.dart' show ReviewDetail;
+import 'package:context_hub_client/ui/hub/confirm_groups.dart';
+import 'package:context_hub_client/core/review_candidates.dart';
 
 /// 画面のはみ出しを探す道具。決めた幅と文字の大きさで画面を開き、下まで送りながら、描いたときの誤り（はみ出しなど）を集める。
 /// 見本は`scripts/prepare_layout_fixture.mjs`が本体から作った架空のVault（長い名前・長い項目・件数の多い一覧を含む）。
@@ -76,7 +93,12 @@ class LayoutSweep {
     );
     tester.view.devicePixelRatio = 1;
     tester.platformDispatcher.textScaleFactorTestValue = at.scale;
-    c = HubController(access, sampleLoader: () async => access.files);
+    c = HubController(
+      access,
+      sampleLoader: () async => access.files,
+      // 「AIと考える」は、鍵の置き場を読み終えるまで中身を出さない。
+      guided: GuidedServices(model: ClaudeClient(), secrets: MemorySecrets()),
+    );
     addTearDown(() {
       c.dispose();
       tester.view.resetPhysicalSize();
@@ -143,6 +165,74 @@ class LayoutSweep {
     await scrollThrough();
   }
 
+  /// 「候補の一覧」と、そこに並ぶ候補の詳細（畳んであるところと、使う場所の一覧も）を、すべて開く。開いた詳細の数を返す。
+  Future<int> candidates() async {
+    await page('candidates', '候補の一覧');
+    final review = c.review!,
+        items = [...review.pending, ...review.attention, ...review.history];
+    for (final item in items) {
+      _where = '候補の詳細（${item.label}・${item.status}「${item.title}」）';
+      unawaited(_hub.openReview(item.id));
+      await _settle();
+      expect(topTitle(tester), '候補の詳細', reason: '$_whereを開けませんでした');
+      for (final key in const [
+        'review-older',
+        'review-body-toggle',
+        'review-info',
+      ]) {
+        final all = find.byKey(Key(key));
+        for (var i = 0; i < all.evaluate().length; i++) {
+          await _tapShown(all.at(i));
+        }
+      }
+      if (find.byKey(const Key('review-target')).evaluate().isNotEmpty) {
+        await choose(tester, 'review-target', 'review-place-');
+      }
+      await scrollThrough();
+      Navigator.pop(tester.element(find.byType(ReviewDetail)));
+      await _settle();
+    }
+    return items.length;
+  }
+
+  /// プロジェクト[project]（nullなら、プロジェクト未定）の資料の画面と、並ぶ資料（外した資料も）の中身を、すべて開く。
+  /// 開いた資料の数を返す。
+  Future<int> shelf(String? project) async {
+    final repo = c.repository!;
+    await page(project == null ? hubLooseShelf : 'shelf:$project', '資料');
+    await showInNext(tester, find.byKey(const Key('shelf-removed')));
+    await press(find.byKey(const Key('shelf-removed')), '外した資料');
+    await scrollThrough();
+    final ids = [
+      for (final e
+          in project == null
+              ? repo.unassignedReferences
+              : repo.referencesFor(project))
+        e.inputId,
+      for (final e
+          in project == null
+              ? repo.unassignedRemovedReferences
+              : repo.removedReferencesFor(project))
+        e.inputId,
+    ];
+    for (final id in ids) {
+      _where = '資料の中身（$id）';
+      _hub.openReference(id);
+      await _settle();
+      expect(
+        find.descendant(
+          of: find.byKey(Key(_wide ? 'next-pane' : 'next-sheet')),
+          matching: find.byKey(const Key('reference-box')),
+        ),
+        findsOne,
+        reason: '$_whereを開けませんでした',
+      );
+      _hub.closeNextPane();
+      await _settle();
+    }
+    return ids.length;
+  }
+
   /// 開いている画面のどこかに[found]があるか（先頭から下まで送って探す）。
   Future<bool> shows(Finder found) => _scroll(until: found);
 
@@ -152,10 +242,19 @@ class LayoutSweep {
     _where = name;
     await tester.ensureVisible(button);
     await _settle();
+    await _hold();
     await tester.tap(button);
     await _settle();
     await scrollThrough();
     return true;
+  }
+
+  /// 前に押した所に替わって出たボタンも、続けて押した分とみなされないように、間をあける。
+  Future<void> _hold() => tester.pump(HubViewState.shiftHold);
+
+  Future<void> _tapShown(Finder target) async {
+    await _hold();
+    await tapShown(tester, target);
   }
 
   /// ボタンを押して、画面に重ねて開くもの（ダイアログなど）を確かめ、閉じる。開かなければ落とす。
@@ -171,7 +270,7 @@ class LayoutSweep {
   Future<void> typing() async {
     if (keyboard == null) return;
     final fields = find.descendant(
-      of: find.byType(AlertDialog),
+      of: find.byWidgetPredicate((w) => w is AlertDialog || w is WriteFrame),
       matching: find.byType(EditableText),
     );
     for (var i = 0; i < fields.evaluate().length; i++) {
@@ -224,8 +323,11 @@ class LayoutSweep {
   HubViewState get _hub => tester.state<HubViewState>(find.byType(HubView));
   bool get _wide => at.width >= hubWideWindow;
 
-  NavigatorState get _navigator =>
-      Navigator.of(tester.element(find.byType(HubShell)), rootNavigator: true);
+  /// 画面全体に開いた画面（「AIと考える」など）の下でも見つける。
+  NavigatorState get _navigator => Navigator.of(
+    tester.element(find.byType(HubShell, skipOffstage: false)),
+    rootNavigator: true,
+  );
 
   /// 画面に重ねて開いたもの（ダイアログ・操作の一覧）をすべて閉じる。
   Future<void> closeAll() async {
@@ -233,12 +335,78 @@ class LayoutSweep {
     await _settle();
   }
 
-  /// 「書く」のダイアログ。
+  /// 「書く」を、3つの書き方のそれぞれで開く。選んだものの札が並んだところと、「ほか」を開いたところも、下まで送る。
   Future<void> memoDialog() async {
-    _where = '「書く」';
-    unawaited(showCapture(tester.element(find.byType(HubShell)), c));
+    // 選んだものが残っていると、次の書き方で違う形になる。
+    await c.drafts.setEnabled(false);
+    for (final (name, way, primary) in const [
+      ('メモ', 0, 'save-memo'),
+      ('やること', 1, 'action-submit'),
+      ('AIと考える', 2, null),
+    ]) {
+      _where = '「書く」の「$name」';
+      unawaited(
+        showCapture(tester.element(find.byType(HubShell)), c, ways: true),
+      );
+      await _settle();
+      if (way > 0) await _tapShown(find.byKey(Key('write-way-$way')));
+      for (final key in ['memo-text', ?primary]) {
+        expect(find.byKey(Key(key)), findsOne, reason: '$keyがありません');
+      }
+      await scrollThrough();
+      await tester.enterText(
+        find.byKey(const Key('memo-text')),
+        '折り返す長さの文を書いて、下の帯と、選んだものの札が、書く欄と重ならないことを確かめる',
+      );
+      await _settle();
+      final more = find.byKey(const Key('write-more'));
+      if (more.evaluate().isNotEmpty) {
+        await _tapShown(more);
+        _where = '「書く」の「$name」の「ほか」';
+        await scrollThrough();
+        await typing();
+        for (final key in [
+          'capture-reference',
+          'memo-kind-work-summary',
+          'action-effort-quick',
+          'action-section-open',
+        ]) {
+          final choice = find.byKey(Key(key));
+          if (choice.evaluate().isEmpty) continue;
+          await _tapShown(choice);
+          await scrollThrough();
+        }
+        await _tapShown(more);
+        _where = '「書く」の「$name」の札';
+        await scrollThrough();
+      }
+      await typing();
+      await closeAll();
+    }
+    await c.drafts.setEnabled(true);
+    await _editDialog();
+  }
+
+  /// 「メモを編集」を、直しかけの続きとして（いちばん知らせの多い形で）開く。
+  Future<void> _editDialog() async {
+    final repo = c.repository!,
+        memo = repo.recent.firstWhere(
+          (r) => r.kind == 'memo' && repo.correctionChainOf(r.id)?.last == r,
+        ),
+        shell = tester.element(find.byType(HubShell));
+    c.keepWritten(
+      c.location!.identity,
+      'edit/${memo.metadata['source_event_id'] ?? memo.sourceId}',
+      (
+        written: (text: memo.body, project: null, from: '前の文'),
+        undone: false,
+        operation: null,
+      ),
+    );
+    _where = '「メモを編集」';
+    unawaited(showCorrection(shell, c, memo));
     await _settle();
-    for (final key in ['memo-text', 'save-memo']) {
+    for (final key in ['correction-text', 'correction-elsewhere']) {
       expect(find.byKey(Key(key)), findsOne, reason: '$keyがありません');
     }
     await scrollThrough();
@@ -246,23 +414,37 @@ class LayoutSweep {
     await closeAll();
   }
 
-  /// プロジェクトの「…」から開くダイアログを、操作の種類ごとに1回ずつ開いて下まで送る。画面が開いた操作の名前を返す。
+  /// プロジェクトの「…」（このプロジェクトについて）を開いて下まで送り、そこから開くダイアログを、操作の種類ごとに1回ずつ開いて
+  /// 下まで送る。画面が開いた操作の名前を返す。
   Future<Set<String>> projectDialogs() async {
     final tried = <String>{}, opened = <String>{};
-    for (final id in c.repository!.projects.keys) {
+    // 「このプロジェクトについて」の行（右の欄か、下から出る面に並ぶ）。
+    final lines = find.byWidgetPredicate(
+      (w) =>
+          w is HubLine &&
+          w.onPressed != null &&
+          w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('project-'),
+    );
+    Future<bool> about(String id) async {
       await page('project:$id', 'プロジェクト');
-      final menu = find.byKey(const Key('project-more'));
-      if (!await shows(menu)) continue;
-      final items = tester
-          .widget<PopupMenuButton<VoidCallback>>(menu)
-          .itemBuilder(tester.element(menu))
-          .whereType<PopupMenuItem<VoidCallback>>()
-          .where((item) => item.enabled);
-      for (final item in items) {
-        final name = (item.key! as ValueKey<String>).value;
-        if (!tried.add(name)) continue;
+      final more = find.byKey(const Key('project-more'));
+      if (!await shows(more)) return false;
+      return press(more, 'プロジェクトの「…」（$id）');
+    }
+
+    for (final id in c.repository!.projects.keys) {
+      if (!await about(id)) continue;
+      await scrollThrough();
+      final names = {
+        for (final line in tester.widgetList<HubLine>(lines))
+          (line.key! as ValueKey<String>).value,
+      };
+      await closeAll();
+      for (final name in names) {
+        if (!tried.add(name) || !await about(id)) continue;
         _where = 'プロジェクトの「…」の「$name」';
-        item.value!();
+        tester.widget<HubLine>(find.byKey(Key(name))).onPressed!();
         await _settle();
         if (!_navigator.canPop()) continue;
         opened.add(name);
@@ -385,6 +567,108 @@ class LayoutSweep {
     return seen.length;
   }
 
+  /// 「記録」の、絞り込み・検索欄の手がかり・AIに頼む欄・1日分の一覧と、種類や状態の違う1件ずつの中身（右の欄か、下から出る面）を
+  /// 出す。中身を出した種類を返す。
+  Future<Set<String>> recordScreens() async {
+    await page('recent', '記録');
+    final kinds = <String>{}, book = _hub.book;
+    Future<void> show(String kind, String name, VoidCallback open) async {
+      if (!kinds.add(kind)) return;
+      _where = '「記録」の中身（$kind・$name）';
+      open();
+      await _settle();
+      final pane = find.byKey(Key(_wide ? 'next-pane' : 'next-sheet'));
+      expect(pane, findsOne, reason: '$_whereを開けませんでした');
+      final more = find.descendant(
+        of: pane,
+        matching: find.byKey(const Key('record-more')),
+      );
+      if (more.evaluate().isNotEmpty) {
+        await tester.ensureVisible(more);
+        await tester.tap(more);
+        await _settle();
+      }
+      _hub.closeNextPane();
+      await _settle();
+    }
+
+    for (final e in [
+      ...book.entries,
+      for (final day in c.repository!.dayDates) ...book.onDay(day),
+    ]) {
+      if (e.kind == RecordKind.review) continue;
+      final kind = [
+        e.kind.name,
+        if (e.unread) '読めない',
+        if (e.edited) '編集済み',
+        if (e.idea != null) 'アイデア',
+        if (e.memo?.root.attachment != null) 'ファイル',
+        if (e.done?.item != null) '一覧にある',
+      ].join('・');
+      await show(kind, e.id, () => _hub.openEntry(e, wide: _wide));
+    }
+    for (final ask in book.asks) {
+      await show(
+        ask.ask == null ? '調べた結果' : '答え・${ask.ask!.answer?.status}',
+        ask.id,
+        () => _hub.openPane(ask.id, wide: _wide),
+      );
+    }
+    if (!_wide) {
+      await show('日付・ふりかえり・人', '入口', () {
+        _hub.openPane(recordNavPane, wide: false);
+      });
+    }
+
+    expect(
+      await press(find.byKey(const Key('search-more')), '「記録」の絞り込み'),
+      isTrue,
+    );
+    for (final tab in RecordTab.values) {
+      _where = '「記録」の「${tab.label}」';
+      _hub.findBy(RecordQuery(tab: tab, project: 'long-names', days: 365));
+      await _settle();
+      await scrollThrough();
+    }
+    for (final day in c.repository!.dayDates.reversed.take(4)) {
+      _where = '「記録」の1日分（$day）';
+      _hub.findDay(day);
+      await _settle();
+      await scrollThrough();
+    }
+    _hub.clearFind();
+    await _settle();
+    // 検索欄に止まると、最近開いたものとタグが出る。
+    final query = find.byKey(const Key('search-query'));
+    expect(await shows(query), isTrue);
+    _where = '「記録」の検索欄の手がかり';
+    await tester.ensureVisible(query);
+    await tester.tap(query);
+    await _settle();
+    expect(find.byKey(const Key('search-hints')), findsOne);
+    for (final words in ['文', '折り返す 長さ', '見つからない語']) {
+      _where = '「記録」で「$words」を探した結果';
+      await tester.enterText(query, words);
+      await _settle();
+      await scrollThrough();
+    }
+    await tester.enterText(query, '');
+    await _settle();
+    for (final (what, name) in const [
+      (Asking.ask, 'AIに聞く'),
+      (Asking.research, '調べてまとめる'),
+    ]) {
+      _where = '「記録」の「$name」の欄';
+      _hub.openAsking(what);
+      await _settle();
+      expect(await shows(find.byKey(const Key('ask-close'))), isTrue);
+      await scrollThrough();
+      _hub.closeAsking();
+      await _settle();
+    }
+    return kinds;
+  }
+
   /// 「確認」の、まとめて見るものの[group]を開き、下まで送る。
   Future<bool> confirmGroup(ConfirmGroup group) async {
     if (tester.widget<HubView>(find.byType(HubView)).page != 'review') {
@@ -429,13 +713,13 @@ class LayoutSweep {
         await scrollThrough();
       }
       if (!_wide) {
-        await tapShown(tester, list);
+        await _tapShown(list);
         await scrollThrough();
-        await tapShown(tester, find.byKey(const Key('confirm-back-to-card')));
+        await _tapShown(find.byKey(const Key('confirm-back-to-card')));
       }
       // カードが替わった直後と、一覧から戻った直後は、続けて押した1回を受けない。
       await settleRows(tester);
-      await tapShown(tester, later);
+      await _tapShown(later);
       await settleRows(tester);
     }
     _where = '「確認」のカードを見終えたところ';
@@ -454,13 +738,13 @@ class LayoutSweep {
       final open = find.byKey(Key(button));
       expect(await shows(open), isTrue, reason: '$nameへの入口がありません');
       _where = name;
-      await tapShown(tester, open);
+      await _tapShown(open);
       expect(find.byKey(Key(inside)), findsOne, reason: '$nameが開きません');
       await scrollThrough();
       if (_navigator.canPop()) {
         await closeAll();
       } else {
-        await tapShown(tester, find.byKey(Key(inside)));
+        await _tapShown(find.byKey(Key(inside)));
       }
     }
   }
@@ -473,7 +757,7 @@ class LayoutSweep {
       ('nav-look', 'look-panel', '見た目の設定'),
     ]) {
       _where = name;
-      await tapShown(tester, find.byKey(Key(button)));
+      await _tapShown(find.byKey(Key(button)));
       expect(find.byKey(Key(panel)), findsOne, reason: '$nameが開きません');
       await scrollThrough();
       await closeAll();
@@ -495,6 +779,65 @@ class LayoutSweep {
     await _settle();
     expect(c.reflection.refused, hasLength(1));
     expect(c.reflection.waiting, isNotEmpty);
+  }
+
+  /// 「送ったものの一覧」に、様子の違うものをひととおり並べ、1件ずつの中身（右の欄か、下から出る面）を出す。出した中身の様子を返す。
+  Future<Set<String>> sentPanes() async {
+    var op = 0;
+    Future<String> memo() async => (await c.save(
+      CaptureDraft(
+        operationId: '0b9f5c1e-6c0a-4a52-9a35-0000000000${op++ + 10}',
+        text:
+            '${'長い見出しの、保存したメモの1行目がどこまでも続く。' * 6}\n\n'
+            '${'https://example.com/very/long/address/without/any/space/' * 3}\n',
+        kind: 'memo',
+      ),
+    )).requestId;
+    await c.withdrawRequest(await memo());
+    // 取り消しが間に合わなかったもの。
+    final late = await memo(), raw = access.requests[late]!;
+    await c.withdrawRequest(late);
+    access.requests[late] = raw;
+    access.accept(late);
+    access.requests.remove(late);
+    access.refuse(await memo(), conflict: true);
+    access.refuse(await memo(), code: stuckCode);
+    access.refuse(await memo());
+    await memo();
+    // 保存できなかったもの。
+    access.full = true;
+    await memo();
+    access.full = false;
+    await c.reload();
+    await page('intake', '送ったものの一覧');
+    final seen = <String>{};
+    Future<void> show(String kind, String id) async {
+      if (!seen.add(kind)) return;
+      _where = '「送ったものの一覧」の中身（$kind）';
+      _hub.openPane('intake:$id', wide: _wide);
+      await _settle();
+      expect(
+        find.descendant(
+          of: find.byKey(Key(_wide ? 'next-pane' : 'next-sheet')),
+          matching: find.byKey(const Key('intake-request')),
+        ),
+        findsOne,
+        reason: '$_whereを開けませんでした',
+      );
+      _hub.closeNextPane();
+      await _settle();
+    }
+
+    for (final s in c.repository!.intake) {
+      await show(
+        [s.state, if (s.retrying) '途中', if (s.written) '文'].join('・'),
+        s.id,
+      );
+    }
+    for (final w in c.withdrawnRequests) {
+      await show('取り消した${c.withdrawnTooLate(w) ? '・遅れ' : ''}', w.requestId);
+    }
+    return seen;
   }
 
   /// 今いちばん手前に出ている縦のスクロールを、画面の高さずつ下まで送る。
