@@ -864,6 +864,9 @@ class HubRepository {
           // 資料の一覧と資料の記録は、資料の表示と依頼の確認にだけ使う（別AIへ渡す資料はメモ・処理記録から作る）。
           path == '90_system/references.json' ||
           path.startsWith('90_system/reference-marks/') ||
+          // 週次レビューの点検の一覧と記録は、「見直す」にだけ使う。
+          path == weeklyReviewPath ||
+          path.startsWith('90_system/weekly-reviews/') ||
           // キーワードの候補の一覧はプロジェクトの画面の表示にだけ使う。
           path == keywordHintsPath) {
         continue;

@@ -5,6 +5,7 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart' show encodePacket;
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/hub/next_row.dart';
 import 'package:context_hub_client/ui/look/buttons.dart';
 import 'package:context_hub_client/ui/look/marks.dart';
 import 'package:context_hub_client/ui/look/pick.dart';
@@ -238,7 +239,7 @@ void main() {
     testWidgets('行には、文と、種類・プロジェクト・時刻などの短い語を添える', (t) async {
       await _open(t, mixed());
       expect(rows(t), [
-        'バックアップの方式を調べて、調べもの・11/20',
+        'バックアップの方式を調べて、調べもの・${nextWritten('2026-11-20', hubToday())}',
         '駅から歩ける宿が3つ見つかった。 朝食つきは1つだけ。、10:00',
         '机の幅を測る、片付けたこと、AI Context Hub、12:00',
         '本の登録まで動いた、AIの作業、AI Context Hub、10:00',
@@ -674,7 +675,10 @@ void main() {
       }
 
       await pick('2026-11-24', 'サンプルの検索を確認する。');
-      expect(pane(t).take(2), ['サンプルの検索を確認する。', '11/24に片付けた']);
+      expect(pane(t).take(2), [
+        'サンプルの検索を確認する。',
+        '${nextOn('2026-11-24', hubToday())}片付けた',
+      ]);
       expect(at('source-record'), findsOneWidget);
       expect(at('pane-project'), findsOneWidget);
       await press(t, at('record-reopen'));
@@ -689,7 +693,10 @@ void main() {
       expect(at('record-reopen'), findsNothing);
       await leave();
       await pick('2026-11-24', '見積もりの返事を確かめる');
-      expect(pane(t), ['見積もりの返事を確かめる', '11/24を締めたときの、「明日の自分へ」']);
+      expect(pane(t), [
+        '見積もりの返事を確かめる',
+        '${nextWritten('2026-11-24', hubToday())}を締めたときの、「明日の自分へ」',
+      ]);
       await leave();
       await pick('2026-11-20', 'サンプルの検索を確認する。、繰り返しの回');
       expect(pane(t).join(), contains('この回を完了にしたか、見送った'));

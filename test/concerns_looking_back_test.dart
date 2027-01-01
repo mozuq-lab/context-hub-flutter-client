@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/models.dart'
-    show addScheduleDays, digest, hubToday;
+    show addScheduleDays, digest, hubToday, weeklyReviewPath;
 import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
@@ -421,38 +421,14 @@ void main() {
       await access.directory.delete(recursive: true);
     }
 
+    // 重さ「大」の懸念を見直しに出す日数は、本体が書いた目安に合わせる。
     final files = twoConcerns();
-    final list = jsonDecode(
-      files['90_system/weekly-review.json']!,
-    ) as Map<String, dynamic>;
-    list['concerns'] = [
-      {
-        'project_id': projectId,
-        'title': 'AI Context Hub',
-        'concern_id': cn1,
-        'text': '印刷所の締切に間に合わない',
-        'weight': 'high',
-        'review_on': '2026-12-10',
-        'last_looked': '2026-11-01',
-        'due': true,
-        'quiet': false,
-      },
-    ];
-    list['concerns_total'] = 2;
-    list['concern_quiet_days'] = 45;
+    final list = jsonDecode(files[weeklyReviewPath]!) as Map<String, dynamic>
+      ..['concern_quiet_days'] = 45;
     final review = HubRepository(
-      fixture({...files, '90_system/weekly-review.json': jsonEncode(list)}),
+      fixture({...files, weeklyReviewPath: jsonEncode(list)}),
     ).weeklyReview!;
-    expect(review.concerns.single.concernId, cn1);
-    expect((review.concernsTotal, review.concernQuietDays), (2, 45));
-    list['concerns'] = [
-      {...(list['concerns'] as List).single as Map, 'weight': 'huge'},
-    ];
-    final broken = HubRepository(
-      fixture({...files, '90_system/weekly-review.json': jsonEncode(list)}),
-    );
-    expect(broken.weeklyReview, isNull);
-    expect(broken.problemPaths, contains('90_system/weekly-review.json'));
+    expect(review.concernQuietDays, 45);
   });
 
   testWidgets('同じプロジェクトの2件目の懸念は、前の答えが反映されるまで、あることだけを出す', (tester) async {

@@ -7,6 +7,7 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
+import 'package:context_hub_client/ui/hub/next_row.dart';
 import 'package:context_hub_client/ui/look/buttons.dart' show HubLink;
 
 import 'capture_test.dart' show TempAccess, location;
@@ -58,6 +59,9 @@ Map<String, String> withOutOfScope(
 }
 
 const replyInput = 'IN-01M2DSFVSNCJSF7XKRPW29TM7M';
+
+/// 返事のメモを書いた日の、画面での短い言い方。
+String _day() => nextDate('2026-10-28', hubToday(), weekday: false);
 
 /// 本体が書く形の「返事が来たかも」の一覧を足す（項目一覧の[index]番目の連絡待ちに、[input]のメモ）。
 Map<String, String> withReply(
@@ -453,7 +457,7 @@ void main() {
       expect(find.text('「山田さんから検索の件で返事があった」'), findsOneWidget);
       expect(
         t.widget<HubLink>(find.byKey(Key('wait-reply-memo-$short'))).label,
-        '10/28のメモを開く',
+        '${_day()}のメモを開く',
       );
       expect(find.byKey(Key('wait-reply-unwait-$short')), findsOneWidget);
       expect(find.byKey(Key('wait-reply-resolve-$short')), findsOneWidget);
@@ -499,7 +503,7 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('「山田さんから検索の件で返事があった」'), findsOneWidget);
       expect(link, findsNothing);
-      expect(find.text('10/28のメモ'), findsOneWidget);
+      expect(find.text('${_day()}のメモ'), findsOneWidget);
       expect(t.takeException(), isNull);
     });
 

@@ -9,6 +9,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/hub/hub_view.dart';
+import 'package:context_hub_client/ui/hub/next_row.dart';
 import 'package:context_hub_client/ui/hub/project_actions.dart';
 import 'capture_test.dart' show TempAccess, location;
 import 'nav_helpers.dart';
@@ -305,7 +306,9 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const Key('project-status-note')),
-        matching: find.text('また始めるときの手がかり・11/1'),
+        matching: find.text(
+          'また始めるときの手がかり・${nextWritten('2026-11-01', hubToday())}',
+        ),
       ),
       findsOneWidget,
     );

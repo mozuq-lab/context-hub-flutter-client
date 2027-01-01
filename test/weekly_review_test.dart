@@ -17,9 +17,9 @@ import 'fixtures.dart';
 import 'nav_helpers.dart';
 import 'next_access.dart' show press;
 import 'widget_test.dart' show MemoryUIAccess;
-import 'work_records_test.dart' show protocol, projectId;
+import 'work_records_test.dart' show protocol;
 
-const weeklyPath = '90_system/weekly-review.json';
+const weeklyPath = weeklyReviewPath;
 const recordId = 'WRV-01M2DSFVQMH65989604KSVE1PV';
 
 /// 本体が書く形で、見直した記録と、それを載せた点検の一覧を足す。
@@ -116,11 +116,7 @@ void main() {
     expect(review.lastReviewOn, isNull);
     expect(review.daysSinceReview('2026-11-22'), isNull);
     expect(review.due('2026-11-22'), isTrue);
-    expect(review.projects.single.id, projectId);
-    expect(review.projects.single.stale, isTrue);
-    expect(review.lingering, hasLength(3));
-    expect(review.lingeringTotal, 3);
-    expect(review.lingering.first.section, 'next');
+    expect((review.nextStaleDays, review.openStaleDays), (14, 30));
 
     final reviewed = HubRepository(fixture(withWeeklyReview(files, '2026-11-15'))).weeklyReview!;
     expect(reviewed.lastReviewId, recordId);

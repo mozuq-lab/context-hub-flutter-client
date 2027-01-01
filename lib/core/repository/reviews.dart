@@ -373,7 +373,7 @@ extension HubRepositoryReviews on HubRepository {
         _problem(e.key, error);
       }
     }
-    const path = '90_system/weekly-review.json';
+    const path = weeklyReviewPath;
     final raw = snapshot.files[path];
     if (raw == null) return;
     try {
@@ -383,115 +383,23 @@ extension HubRepositoryReviews on HubRepository {
         return;
       }
       j.requireVersion(1);
-      final generated = j.time('generated_at');
-      int count(JsonRecord r, String key) => r.integer(key, min: 0);
+      // 見直すものは、アプリが今の記録から数える（`week_checks.dart`）。使わない欄の形が違っても、読めない記録として扱わない。
       int days(String key) => j.integer(key, min: 1, max: 3650);
-
-      List<WeeklyItem> items(String key, String kind) {
-        // 期日の段と目安を過ぎた段は期日、ほかは根拠の日付（since）を持つ。
-        final dateKey = kind == 'dated' || kind == 'soft' ? 'due' : 'since';
-        return [
-          for (final e in j.records(key))
-            WeeklyItem(
-              scope: _scopeOf(e),
-              key: e.str('item_key', pattern: _itemKeyPattern),
-              section: e.oneOf('section', const ['next', 'open']),
-              label: e.str('label'),
-              text: e.str('text'),
-              date: e.date(dateKey),
-              bucket: kind == 'dated'
-                  ? e.oneOf('bucket', const ['overdue', 'today', 'week'])
-                  : null,
-              check: kind == 'waiting' && e.boolean('check'),
-            ),
-        ];
-      }
-
-      // 1件でもあるときだけ書かれる段（対応前の本体にはない）。ないときは空の一覧と0件。
-      List<WeeklyItem> optionalItems(String key, String kind) =>
-          j.has(key) ? items(key, kind) : const [];
-      int optionalCount(String key) => j.has(key) ? count(j, key) : 0;
-
-      List<WeeklyConcern> concernRows(String key) => [
-        for (final e in j.records(key))
-          WeeklyConcern(
-            projectId: e.str('project_id', pattern: projectIdPattern),
-            title: e.str('title'),
-            concernId: e.str('concern_id', pattern: concernIdPattern),
-            text: e.str('text'),
-            weight: e.oneOf('weight', concernWeights),
-            reviewOn: e.optDate('review_on'),
-            lastLooked: e.date('last_looked'),
-            due: e.boolean('due'),
-            quiet: e.boolean('quiet'),
-          ),
-      ];
-
       final last = j.optRecord('last_review');
-      final lastId = last?.str('id', pattern: _weeklyReviewIdPattern),
-          lastOn = last?.date('on');
-      final projectRows = j.records('projects');
-      final inbox = j.record('inbox'),
-          unassigned = j.record('unassigned'),
-          someday = j.record('someday');
-      final projects = <WeeklyProject>[
-        for (final p in projectRows)
-          WeeklyProject(
-            id: p.str('project_id', pattern: projectIdPattern),
-            title: p.str('title'),
-            next: p.optInt('next', min: 0),
-            open: p.optInt('open', min: 0),
-            waiting: count(p, 'waiting'),
-            hints: count(p, 'hints'),
-            stale: p.boolean('stale'),
-          ),
-      ];
       weeklyReview = WeeklyReview(
-        generatedAt: generated,
+        generatedAt: j.time('generated_at'),
         intervalDays: days('interval_days'),
         nextStaleDays: days('next_stale_days'),
         openStaleDays: days('open_stale_days'),
-        projectStaleDays: days('project_stale_days'),
-        lastReviewId: lastId,
-        lastReviewOn: lastOn,
-        candidates: count(inbox, 'candidates'),
-        drafts: count(inbox, 'drafts'),
-        unassignedActions: count(unassigned, 'actions'),
-        unassignedSuggestions: count(unassigned, 'suggestions'),
-        projects: projects,
-        lingering: items('lingering', 'lingering'),
-        lingeringTotal: count(j, 'lingering_total'),
-        waiting: items('waiting', 'waiting'),
-        // 止まった取りかかり中。
-        progressStale: optionalItems('progress_stale', 'progress'),
-        progressStaleTotal: optionalCount('progress_stale_total'),
-        // 動きのないAIに任せた項目と、期日のない頼まれたこと。
-        delegatedStale: optionalItems('delegated_stale', 'delegated'),
-        delegatedStaleTotal: optionalCount('delegated_stale_total'),
-        promiseUndated: optionalItems('promise_undated', 'promise'),
-        promiseUndatedTotal: optionalCount('promise_undated_total'),
-        // 決めかねている問い。
-        undecided: optionalItems('undecided', 'undecided'),
-        undecidedTotal: optionalCount('undecided_total'),
-        undecidedDays: j.has('undecided_days')
-            ? days('undecided_days')
-            : optionsUndecidedDaysDefault,
-        // 見直す懸念。
-        concerns: j.has('concerns') ? concernRows('concerns') : const [],
-        concernsTotal: optionalCount('concerns_total'),
-        concernQuietDays: j.has('concern_quiet_days')
-            ? days('concern_quiet_days')
-            : concernQuietDays,
-        // 目安を過ぎたままの項目。
-        softLate: optionalItems('soft_late', 'soft'),
-        softLateTotal: optionalCount('soft_late_total'),
+        // 対応前の本体にはない。
         softLateDays: j.has('soft_late_days')
             ? days('soft_late_days')
             : softLateReviewDays,
-        dated: items('dated', 'dated'),
-        datedTotal: count(j, 'dated_total'),
-        somedayTotal: count(someday, 'total'),
-        somedayStale: count(someday, 'stale'),
+        concernQuietDays: j.has('concern_quiet_days')
+            ? days('concern_quiet_days')
+            : concernQuietDays,
+        lastReviewId: last?.str('id', pattern: _weeklyReviewIdPattern),
+        lastReviewOn: last?.date('on'),
       );
     } catch (error) {
       _problem(path, error);

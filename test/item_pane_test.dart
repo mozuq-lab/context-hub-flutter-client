@@ -7,6 +7,7 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/ui/hub/hub_common.dart';
 import 'package:context_hub_client/ui/hub/hub_view.dart';
 import 'package:context_hub_client/ui/hub/item_more.dart';
+import 'package:context_hub_client/ui/hub/next_row.dart';
 import 'package:context_hub_client/ui/look/selectable_phrase.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -45,6 +46,9 @@ Map<String, Object?> _after(int index) => {
     ],
   },
 };
+
+/// [_done]の日の、動きの前に置く言い方（「11/28に」）。
+String _doneOn() => nextOn('2026-11-28', hubToday());
 
 const _done = {
   'resolution': {
@@ -148,7 +152,7 @@ void main() {
     expect(at('pane-done'), findsNothing);
     await openItemPane(t, _project, _item(c, 0));
     expect(_title(t), _measure.text);
-    expect(find.text('11/28に片付けた'), findsOne);
+    expect(find.text('${_doneOn()}片付けた'), findsOne);
     await press(t, at('record-reopen'));
     final sent = access.sent.single.meta;
     expect((sent['operation'], sent['action']), ('item-resolution', 'reopen'));
@@ -191,7 +195,7 @@ void main() {
     await settleRows(t);
     await openItemPane(t, _project, _item(c, 2));
     expect(_title(t), '白にする');
-    for (final text in ['11/28に決めた', '問い', _color.text, '部屋が明るく見える']) {
+    for (final text in ['${_doneOn()}決めた', '問い', _color.text, '部屋が明るく見える']) {
       expect(
         find.descendant(of: at('next-pane'), matching: find.text(text)),
         findsOne,
@@ -201,7 +205,7 @@ void main() {
     final dropped = _item(c, 1);
     expect(dropped.excluded, isTrue);
     await openItemPane(t, _project, dropped);
-    expect(find.text('11/28に外した'), findsOne);
+    expect(find.text('${_doneOn()}外した'), findsOne);
     expect(find.text('もう1つ買った'), findsOne);
     expect(at('record-reopen'), findsOne);
   });

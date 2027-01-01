@@ -10,6 +10,7 @@ import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/hub/next_row.dart';
 import 'package:context_hub_client/ui/hub/project_current.dart';
 
 import 'actions_test.dart' show withRequest;
@@ -301,7 +302,8 @@ void main() {
     await c.reload();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('own-current')), findsOneWidget);
-    expect(find.text('自分で書いた・9/1'), findsOneWidget);
+    final on = nextWritten('2026-09-01', hubToday());
+    expect(find.text('自分で書いた・$on'), findsOneWidget);
     expect(find.textContaining('原稿は半分まで'), findsOneWidget);
     expect(find.byKey(const Key('own-current-stale')), findsOneWidget);
     expect(find.text('書き直す'), findsOneWidget);

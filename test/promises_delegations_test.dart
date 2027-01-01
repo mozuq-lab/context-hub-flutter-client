@@ -481,47 +481,11 @@ void main() {
   ) async {
     tester.view.physicalSize = const Size(1280, 1600);
     tester.view.devicePixelRatio = 1;
-    final marked = withDelegation(
+    final files = withDelegation(
       withPromise(withPerson(), 0, since: '2026-10-01'),
       1,
       since: '2026-10-01',
     );
-    final items =
-        (jsonDecode(marked['90_system/now-items/$projectId.json']!)
-                as Map)['items']
-            as List;
-    Map<String, Object?> ref(Map i, Map<String, Object?> extra) => {
-      'scope': projectId,
-      'item_key': i['key'],
-      'section': i['section'],
-      'label': i['section'] == 'next' ? '' : '未解決: ',
-      'text': i['text'],
-      ...extra,
-    };
-    final list = jsonDecode(
-      marked['90_system/weekly-review.json']!,
-    ) as Map<String, dynamic>;
-    list['delegated_stale'] = [
-      ref(items[1] as Map, {
-        'since': '2026-10-01',
-        'moved': '2026-10-01',
-        'to': 'Claude Code',
-      }),
-    ];
-    list['delegated_stale_total'] = 2;
-    list['delegated_stale_days'] = 14;
-    list['promise_undated'] = [
-      ref(items[0] as Map, {'since': '2026-10-01', 'person': 'tanaka'}),
-    ];
-    list['promise_undated_total'] = 1;
-    list['promise_undated_days'] = 14;
-    final files = {...marked, '90_system/weekly-review.json': jsonEncode(list)};
-    final repo = HubRepository(fixture(files));
-    expect(repo.warnings, isEmpty);
-    expect(repo.weeklyReview!.delegatedStale.single.date, '2026-10-01');
-    expect(repo.weeklyReview!.delegatedStaleTotal, 2);
-    expect(repo.weeklyReview!.promiseUndated.single.key, items[0]['key']);
-
     final access = MemoryUIAccess();
     await access.init();
     access.current = fixture(files);

@@ -5,6 +5,7 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/hub/next_row.dart';
 import 'package:context_hub_client/ui/look/buttons.dart';
 import 'package:context_hub_client/ui/look/milestone_track.dart';
 import 'package:context_hub_client/ui/look/row.dart';
@@ -192,7 +193,7 @@ void main() {
     ) async {
       final (_, access) = await _open(t, fixtureFiles());
       final head = t.widget<HubSection>(at('project-current'));
-      expect(head.note, 'AIのまとめ・9/14の記録まで');
+      expect(head.note, 'AIのまとめ・${nextWritten('2026-09-14', hubToday())}の記録まで');
       expect(at('own-current'), findsNothing);
       await press(t, find.text('サンプルで原文保存を確認した。').first);
       // 右の欄に、もとの記録と、自分の現在地にする操作が出る。
@@ -372,7 +373,8 @@ void main() {
       files = withValue(files, n: 2, on: '2026-12-26', value: 150);
       await _open(t, files);
       final metric = at('project-metric-$mt1');
-      _says(metric, '目標日（2/1）に届かない見込み');
+      final due = nextDate('2027-02-01', hubToday(), weekday: false);
+      _says(metric, '目標日（$due）に届かない見込み');
       expect(
         find.descendant(of: metric, matching: find.textContaining('2027-')),
         findsNothing,
