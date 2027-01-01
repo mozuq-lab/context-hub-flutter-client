@@ -138,8 +138,8 @@ class WritingDraft {
     question: extras?.question ?? false,
   );
 
-  /// 文だけを[text]に替えたもの。「調べてまとめる」に頼まないと選んだ文を足すときは、[noResearch]を渡す。
-  WritingDraft withText(String text, {bool noResearch = false}) => WritingDraft(
+  /// 文だけを[text]に替えたもの。
+  WritingDraft withText(String text) => WritingDraft(
     text: text,
     kind: kind,
     project: project,
@@ -150,7 +150,7 @@ class WritingDraft {
     reference: reference,
     referenceTitle: referenceTitle,
     attachmentName: attachmentName,
-    noResearch: this.noResearch || noResearch,
+    noResearch: noResearch,
     way: way,
     extras: extras,
     sent: sent,

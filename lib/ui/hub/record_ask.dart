@@ -380,7 +380,11 @@ extension HubRecordAsk on HubViewState {
   Widget askLine(RecordAsk a, {required bool wide}) {
     final look = HubLook.of(context),
         s = askStateOf(repo, a),
-        note = '${a.ask == null ? '調べもの・' : ''}${s.label}';
+        note = [
+          if (a.ask == null) '調べもの',
+          if (a.memo != null) 'メモから',
+          s.label,
+        ].join('・');
     return HubPick(
       key: ValueKey('record-ask-${a.id}'),
       focusNode: nextLine(a.id),

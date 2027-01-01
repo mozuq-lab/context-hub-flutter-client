@@ -322,9 +322,12 @@ class AnswerDetail extends StatelessWidget {
       );
     }
     final does = _asked ? 'AIが答えます' : 'AIが調べます',
+        started = (ask.research?.result?.attempts ?? 0) > 0,
         waits = state.why == null
             ? WaitingLine(
-                ask.memo != null
+                started
+                    ? 'Mac miniが調べ始めました。終わると、ここに届きます。'
+                    : ask.memo != null
                     ? 'Mac miniが受け取りました。受け取ってから15分ほどたつと、次の反映で$does。'
                     : request == null || request.state == 'waiting'
                     ? 'まだ反映されていません。Mac miniに届くと、次の反映で$does。'
@@ -347,16 +350,17 @@ class AnswerDetail extends StatelessWidget {
     };
   }
 
-  /// まだ調べ始めていない依頼を取り消すところ。前の取り消しが断られていたら、その訳を添える。
+  /// まだ調べ始めていない依頼を取り消すところ。前の取り消しが断られていたら、調べ始めた後でも、その訳を出す。
   Widget? _cancel(HubLook look) {
     final result = ask.research?.result;
     if (onCancel == null ||
         result == null ||
-        !result.cancellable ||
+        !result.pending ||
         !repo.intakeFeatures.researchCancel) {
       return null;
     }
     final why = repo.researchCancels[result.id]?.detail ?? '';
+    if (why.isEmpty && !result.cancellable) return null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -366,11 +370,12 @@ class AnswerDetail extends StatelessWidget {
             late: true,
             children: [PhraseText(why, style: look.bodyStyle)],
           ),
-        HubLink(
-          '調べるのを取り消す',
-          key: const Key('research-cancel'),
-          onPressed: c.saving || c.loading ? null : () => onCancel!(result),
-        ),
+        if (result.cancellable)
+          HubLink(
+            '調べるのを取り消す',
+            key: const Key('research-cancel'),
+            onPressed: c.saving || c.loading ? null : () => onCancel!(result),
+          ),
       ],
     );
   }

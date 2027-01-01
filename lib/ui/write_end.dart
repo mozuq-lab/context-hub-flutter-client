@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app/controller.dart';
+import '../core/memo_research.dart' show memoResearchMarker;
 import '../storage/capture_service.dart' show CaptureResult;
 import '../storage/draft_store.dart';
 import 'notice.dart';
@@ -93,8 +94,6 @@ List<WritingDraft> takeWriting(HubController c, String key) => [
 ];
 
 /// [draft]の前に、先に書いた文[before]を足したもの。つなげないときはnullを返し、1つずつ出す。
-///
-/// どちらかを「調べてまとめる」に頼まないと選んでいたら、頼まないままにする（頼んだつもりのない文を、AIに調べさせない）。
 WritingDraft? addWriting(WritingDraft before, WritingDraft draft) {
   // やることや問答に別の文を混ぜない。メモでも、後の書きかけの行き先や資料の印を引き継げないものは分ける。
   if (before.way != null ||
@@ -105,13 +104,14 @@ WritingDraft? addWriting(WritingDraft before, WritingDraft draft) {
       before.reference != draft.reference ||
       before.referenceTitle != draft.referenceTitle ||
       before.attachmentName != null ||
-      draft.attachmentName != null) {
+      draft.attachmentName != null ||
+      // 最初の「調べて」の印は、つなぐと、後の文まで調べる文に入るか、途中へずれて効かなくなる。
+      memoResearchMarker(before.text) != null ||
+      memoResearchMarker(draft.text) != null) {
     return null;
   }
   final both = joinWriting(before.text, draft.text);
-  return both.length > DraftStore.maxChars
-      ? null
-      : draft.withText(both, noResearch: before.noResearch);
+  return both.length > DraftStore.maxChars ? null : draft.withText(both);
 }
 
 /// 取り消した依頼に書いてあった文[draft]を、書きかけ[key]へ戻す（[Undone]の中身）。文をどうしたかを返す。

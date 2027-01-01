@@ -67,12 +67,14 @@ extension _CaptureResearchNote on _CaptureDialogState {
     builder: (context, _) {
       final body = text.text;
       if (memoResearchMarker(body) == null) {
-        // メモの途中の話に印があるときは、分けて送ると、その話を調べてもらえる。
+        // メモの途中の話に印があるときは、分けて送ると、その話を調べてもらえる（頼むかは、分ける画面で選ぶ）。
         final blocks = _canMemoResearch ? _researchBlocks(body) : 0;
         return blocks == 0
             ? const SizedBox.shrink()
-            : _researchCheck(
-                '「話ごとに分けて送る」と、「調べて」の印がある話（$blocks件）を、AIがWebで調べて、下書きを書きます。',
+            : WriteNote(
+                '「調べて」の印が最初にないので、このまま保存すると、調べません。「ほか」の「話ごとに分けて送る」から送ると、印がある話（$blocks件）を調べてもらえます。',
+                key: const Key('memo-research-split'),
+                top: 10,
               );
       }
       if (!_canMemoResearch) {

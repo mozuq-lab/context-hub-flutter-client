@@ -5,7 +5,8 @@ import 'package:context_hub_client/storage/draft_store.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/look/select.dart' show HubCheck;
 import 'package:context_hub_client/ui/undo.dart' show wordsKept;
-import 'package:context_hub_client/ui/write_end.dart' show addWriting;
+import 'package:context_hub_client/ui/write_end.dart'
+    show addWriting, putBackWriting;
 import 'package:context_hub_client/ui/write_parts.dart' show WriteNote;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -81,6 +82,9 @@ Future<void> _save(WidgetTester t) async {
   await settleRows(t);
 }
 
+String _words(WidgetTester t) =>
+    t.widget<TextField>(at('memo-text')).controller!.text.trim();
+
 /// 「調べてまとめる」にも頼むかの印。出ていなければnull。
 HubCheck? _check(WidgetTester t) => at('memo-research').evaluate().isEmpty
     ? null
@@ -141,18 +145,33 @@ void main() {
       expect(access.sent.single.meta.containsKey('research'), isFalse);
     });
 
-    test('書きかけを1つにつなぐときは、どちらかを頼まないと選んでいれば、頼まない', () {
-      WritingDraft draft(String text, {bool off = false}) =>
-          WritingDraft(text: text, noResearch: off, updatedAt: DateTime(2026));
-      for (final (before, after) in [(true, false), (false, true)]) {
-        final both = addWriting(
-          draft(_marked, off: before),
-          draft('今日は暑かった', off: after),
-        )!;
-        expect(both.text, '$_marked\n\n今日は暑かった');
-        expect(both.noResearch, isTrue, reason: '$before $after');
-      }
-      expect(addWriting(draft(_marked), draft('あ'))!.noResearch, isFalse);
+    testWidgets('印を付けたメモは、取り消しても、別の書きかけとつながない', (t) async {
+      final (c, access) = await _open(t);
+      await openWrite(t);
+      await _write(t, '今日は暑かった');
+      await closeWrite(t);
+      await putBackWriting(
+        c,
+        vault: c.location?.identity,
+        key: c.draftKey(),
+        draft: WritingDraft(text: _marked, updatedAt: DateTime.now()),
+      );
+      await openWrite(t);
+      expect(_words(t), '今日は暑かった');
+      expect(_check(t), isNull);
+      await _save(t);
+      expect(access.sent.single.body.trim(), '今日は暑かった');
+      await openWrite(t);
+      expect(_words(t), _marked);
+      expect(_check(t)!.value, isTrue);
+    });
+
+    test('印が最初にある文は、前にも後にもつながない', () {
+      WritingDraft draft(String text) =>
+          WritingDraft(text: text, updatedAt: DateTime(2026));
+      expect(addWriting(draft(_marked), draft('今日は暑かった')), isNull);
+      expect(addWriting(draft('今日は暑かった'), draft(_marked)), isNull);
+      expect(addWriting(draft('あ'), draft('い'))!.text, 'あ\n\nい');
     });
 
     testWidgets('「消して書く」と、はじめの様子に戻る', (t) async {
@@ -184,7 +203,8 @@ void main() {
       await openWrite(t);
       // 途中の話にだけ印があるときは、分けて送れば頼めることを伝える。
       await _write(t, '今日は暑かった\n\n調べて: 扇風機の選び方');
-      expect(_check(t)!.note, startsWith('「話ごとに分けて送る」と、「調べて」の印がある話（1件）を'));
+      expect(_check(t), isNull);
+      expect(_said(t, 'memo-research-split'), contains('このまま保存すると、調べません。'));
       const both = '調べて: 小型の除湿機\n\n今日は暑かった\n\n#調べて 扇風機の選び方';
       await _write(t, both);
       expect(_check(t)!.note, contains('印がある話（2件）を、それぞれ調べます。'));
@@ -266,10 +286,7 @@ void main() {
       await t.pumpAndSettle();
       await openPage(t, 'review');
       await press(t, find.text('書き直す'));
-      expect(
-        t.widget<TextField>(at('memo-text')).controller!.text.trim(),
-        _marked,
-      );
+      expect(_words(t), _marked);
       expect(_check(t)!.value, isFalse);
     });
   });
@@ -334,7 +351,7 @@ void main() {
     testWidgets('もとのメモを開ける。取り消すと、反映を待っていることを示し、もう一度は送らせない', (t) async {
       final (c, access) = await _open(t, files: vault());
       await openAsked(t, _question);
-      expect(find.textContaining('・メモから'), findsOneWidget);
+      expect(find.textContaining('頼んだ・メモから'), findsOneWidget);
       expect(
         find.textContaining('受け取ってから15分ほどたつと、次の反映でAIが調べます。'),
         findsOneWidget,
@@ -353,12 +370,12 @@ void main() {
       expect(noticeText(t), '「$_question」は、調べずに閉じます。メモは残ります。');
       expect(at('research-cancelling'), findsOneWidget);
       expect(at('research-cancel'), findsNothing);
-      expect(row('$_question、調べもの・取り消しの反映待ち'), findsOneWidget);
+      expect(row('$_question、調べもの・メモから・取り消しの反映待ち'), findsOneWidget);
       // 知らせの「取り消す」で、やめることをやめられる。
       await t.tap(find.text('取り消す'));
       await settleRows(t);
       expect(access.requests, isEmpty);
-      expect(row('$_question、調べもの・調べ待ち'), findsOneWidget);
+      expect(row('$_question、調べもの・メモから・調べ待ち'), findsOneWidget);
       await press(t, at('research-cancel'));
       await settleRows(t);
       expect(access.requests, hasLength(1));
@@ -379,6 +396,15 @@ void main() {
       await settleRows(t);
       expect(access.requests, hasLength(2));
       expect(at('research-cancelling'), findsOneWidget);
+
+      // もう調べ始めていたので断られたときは、訳だけを示す。
+      access.refuse(access.requests.keys.last);
+      access.files = {...access.files, ..._waiting(attempts: 1)};
+      await c.reload();
+      await t.pumpAndSettle();
+      expect(find.textContaining('Mac miniが調べ始めました。'), findsOneWidget);
+      expect(at('research-cancel-refused'), findsOneWidget);
+      expect(at('research-cancel'), findsNothing);
     });
 
     testWidgets('設定「完了などの前に確かめる」が入なら、先に聞く', (t) async {
@@ -401,7 +427,7 @@ void main() {
     testWidgets('もう調べ始めていれば、取り消すところを出さず、送ろうとしても断る', (t) async {
       final (c, access) = await _open(t, files: vault(attempts: 1));
       await openAsked(t, _question);
-      expect(find.textContaining('・メモから'), findsOneWidget);
+      expect(find.textContaining('頼んだ・メモから'), findsOneWidget);
       expect(at('answer-waiting'), findsOneWidget);
       expect(at('research-cancel'), findsNothing);
       await expectLater(c.requestResearchCancel(researchId), throwsStateError);
