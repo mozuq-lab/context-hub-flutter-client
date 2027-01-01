@@ -23,6 +23,16 @@ import 'waiting_line.dart';
 /// AIに頼んだこと1件の、いまの様子。[fresh]は、答えが届いたばかりか。[why]は、答えられなかった・止まっている理由。
 typedef AskState = ({String label, bool fresh, bool failed, String? why});
 
+/// 「調べてまとめる」[a]の取り消しを送って、まだ片付いていない（断られてもいない）か。
+bool _cancelling(HubRepository repo, RecordAsk a) {
+  final result = a.research?.result,
+      sent = result == null ? null : repo.researchCancels[result.id];
+  return result != null &&
+      result.pending &&
+      sent != null &&
+      !const ['rejected', 'conflict'].contains(sent.state);
+}
+
 /// 答えが届いてから、「届きました」と目立たせておく日数。
 const _freshDays = 3;
 
@@ -66,6 +76,7 @@ AskState askStateOf(HubRepository repo, RecordAsk a) {
       request.detail.startsWith(RegExp('(答え|結果)は保存期間'))) {
     return state('保存期間を過ぎました', why: request.detail);
   }
+  if (_cancelling(repo, a)) return state('取り消しの反映待ち');
   if (ask ? features.askOff : features.researchOff) {
     return state(
       '止まっています',
@@ -147,6 +158,7 @@ class AnswerDetail extends StatelessWidget {
     required this.ask,
     required this.onOpen,
     this.onAgain,
+    this.onCancel,
     this.onWiden,
     this.close,
     this.live = false,
@@ -159,6 +171,9 @@ class AnswerDetail extends StatelessWidget {
 
   /// 言い方を変えて、もう一度聞く。
   final VoidCallback? onAgain;
+
+  /// まだ調べ始めていない「調べてまとめる」を取り消す。
+  final ValueChanged<ResearchResult>? onCancel;
 
   /// 1画面に広げて読む（右の欄などに出しているときだけ渡す）。
   final VoidCallback? onWiden;
@@ -206,10 +221,27 @@ class AnswerDetail extends StatelessWidget {
             ? null
             : repo.projects[ask.project]?.title ?? ask.project!,
         records = ask.research?.useRecords ?? true,
+        memo = ask.memo,
+        from = memo == null ? null : repo.inputRecord(memo),
         note = [
           '${nextOn(hubToday(ask.at), today)}${_asked ? '聞いた' : '頼んだ'}',
+          if (memo != null) 'メモから',
           if (!records) 'メモと突き合わせない' else ?project,
-        ].join('・');
+        ].join('・'),
+        links = [
+          if (onWiden != null && ask.cameAt != null)
+            HubLink(
+              '広げて読む',
+              key: const Key('answer-widen'),
+              onPressed: onWiden,
+            ),
+          if (from != null)
+            HubLink(
+              'もとのメモを開く',
+              key: const Key('research-memo'),
+              onPressed: () => onOpen(from.id),
+            ),
+        ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -238,17 +270,10 @@ class AnswerDetail extends StatelessWidget {
         ),
         const SizedBox(height: 2),
         Text(note, style: look.noteStyle),
-        if (onWiden != null && ask.cameAt != null)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Padding(
-              padding: EdgeInsets.only(top: look.touch ? 0 : 6),
-              child: HubLink(
-                '広げて読む',
-                key: const Key('answer-widen'),
-                onPressed: onWiden,
-              ),
-            ),
+        if (links.isNotEmpty)
+          Padding(
+            padding: EdgeInsets.only(top: look.touch ? 0 : 6),
+            child: Wrap(spacing: 18, children: links),
           ),
       ],
     );
@@ -289,21 +314,64 @@ class AnswerDetail extends StatelessWidget {
               style: look.rowStyle.copyWith(height: 1.75),
             );
     }
-    if (state.why case final why?) {
-      return PhraseText(
-        why,
-        key: const Key('answer-stopped'),
-        style: look.bodyStyle.copyWith(color: look.sub),
+    if (_cancelling(repo, ask)) {
+      return WaitingLine(
+        '取り消しを送りました。Mac miniに届くと、調べずに閉じます。',
+        key: const Key('research-cancelling'),
+        controller: c,
       );
     }
-    final does = _asked ? 'AIが答えます' : 'AIが調べます';
-    return WaitingLine(
-      request == null || request.state == 'waiting'
-          ? 'まだ反映されていません。Mac miniに届くと、次の反映で$does。'
-          : 'Mac miniが受け取りました。次の反映で$does。',
-      key: const Key('answer-waiting'),
-      controller: c,
-      requestId: request?.id,
+    final does = _asked ? 'AIが答えます' : 'AIが調べます',
+        waits = state.why == null
+            ? WaitingLine(
+                ask.memo != null
+                    ? 'Mac miniが受け取りました。受け取ってから15分ほどたつと、次の反映で$does。'
+                    : request == null || request.state == 'waiting'
+                    ? 'まだ反映されていません。Mac miniに届くと、次の反映で$does。'
+                    : 'Mac miniが受け取りました。次の反映で$does。',
+                key: const Key('answer-waiting'),
+                controller: c,
+                requestId: request?.id,
+              )
+            : PhraseText(
+                state.why!,
+                key: const Key('answer-stopped'),
+                style: look.bodyStyle.copyWith(color: look.sub),
+              );
+    return switch (_cancel(look)) {
+      null => waits,
+      final cancel => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [waits, const SizedBox(height: 6), cancel],
+      ),
+    };
+  }
+
+  /// まだ調べ始めていない依頼を取り消すところ。前の取り消しが断られていたら、その訳を添える。
+  Widget? _cancel(HubLook look) {
+    final result = ask.research?.result;
+    if (onCancel == null ||
+        result == null ||
+        !result.cancellable ||
+        !repo.intakeFeatures.researchCancel) {
+      return null;
+    }
+    final why = repo.researchCancels[result.id]?.detail ?? '';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (why.isNotEmpty)
+          HubNote(
+            key: const Key('research-cancel-refused'),
+            late: true,
+            children: [PhraseText(why, style: look.bodyStyle)],
+          ),
+        HubLink(
+          '調べるのを取り消す',
+          key: const Key('research-cancel'),
+          onPressed: c.saving || c.loading ? null : () => onCancel!(result),
+        ),
+      ],
     );
   }
 
@@ -564,9 +632,7 @@ class AnswerDetail extends StatelessWidget {
     // まだ答えを待っている間は、取り消して聞き直せるので出さない。
     if (onAgain == null ||
         !able ||
-        ask.cameAt == null &&
-            !ask.cancelled &&
-            !askStateOf(repo, ask).failed) {
+        ask.cameAt == null && !ask.cancelled && !askStateOf(repo, ask).failed) {
       return null;
     }
     return Align(

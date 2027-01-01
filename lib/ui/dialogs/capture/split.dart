@@ -87,6 +87,7 @@ extension _CaptureSplit on _CaptureDialogState {
             project: p.project,
             happenedOn: _canBackdate ? happenedOn : null,
             maxBackdateDays: _maxBackdateDays,
+            research: _researchFieldFor(texts[i]),
           ),
         );
         if (last.saved) _sent.add((result: last, draft: sent));

@@ -113,6 +113,31 @@ void main() {
       expect(await DraftStore(access).read(a), isNull);
     });
 
+    test('印を付けたメモで「調べない」を選んでいたことも残す', () {
+      final kept = WritingDraft.fromJson(
+        WritingDraft(
+          text: '調べて: UPS',
+          noResearch: true,
+          updatedAt: DateTime.utc(2026, 12, 1),
+        ).toJson(),
+      )!;
+      expect(kept.noResearch, isTrue);
+      expect(
+        WritingDraft.fromJson(
+          WritingDraft(text: 'メモ', updatedAt: DateTime.utc(2026, 12, 1)).toJson(),
+        )!.noResearch,
+        isFalse,
+      );
+      // 形の違う値は、書きかけごと使わない。
+      expect(
+        WritingDraft.fromJson({
+          ...WritingDraft(text: 'メモ', updatedAt: DateTime.utc(2026, 12, 1)).toJson(),
+          'nr': 'yes',
+        }),
+        isNull,
+      );
+    });
+
     test('空の本文は残さない', () async {
       final access = MemoryUIAccess();
       final store = DraftStore(access);

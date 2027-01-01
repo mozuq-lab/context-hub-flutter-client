@@ -267,6 +267,7 @@ extension HubRecordPane on HubViewState {
             ask: ask,
             onOpen: (to) => leaveNext(() => open(to)),
             onAgain: () => leaveNext(() => again(ask)),
+            onCancel: cancelResearch,
             onWiden: () => leaveNext(
               () => Navigator.push(
                 context,

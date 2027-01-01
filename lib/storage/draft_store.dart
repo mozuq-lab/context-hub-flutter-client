@@ -36,6 +36,7 @@ class WritingDraft {
     this.way,
     this.extras,
     this.sent = const [],
+    this.noResearch = false,
     required this.updatedAt,
   });
 
@@ -83,6 +84,9 @@ class WritingDraft {
   /// 戻したときに選び直してもらう案内にだけ使う。
   final String? attachmentName;
 
+  /// 最初に「調べて:」などの印を付けたメモを、「調べてまとめる」に頼まないと選んでいたか。
+  final bool noResearch;
+
   /// 作業記録の下書きから書いている場合、書き始めたときの下書きhash。
   final String? gitDraftHash;
 
@@ -118,6 +122,7 @@ class WritingDraft {
       's': [
         for (final line in sent) [line.operation, line.text],
       ],
+    if (noResearch) 'nr': true,
     'at': updatedAt.toUtc().toIso8601String(),
   };
 
@@ -133,8 +138,8 @@ class WritingDraft {
     question: extras?.question ?? false,
   );
 
-  /// 文だけを[text]に替えたもの。
-  WritingDraft withText(String text) => WritingDraft(
+  /// 文だけを[text]に替えたもの。「調べてまとめる」に頼まないと選んだ文を足すときは、[noResearch]を渡す。
+  WritingDraft withText(String text, {bool noResearch = false}) => WritingDraft(
     text: text,
     kind: kind,
     project: project,
@@ -145,6 +150,7 @@ class WritingDraft {
     reference: reference,
     referenceTitle: referenceTitle,
     attachmentName: attachmentName,
+    noResearch: this.noResearch || noResearch,
     way: way,
     extras: extras,
     sent: sent,
@@ -186,7 +192,7 @@ class WritingDraft {
     final text = value['t'], kind = value['k'], at = value['at'];
     final project = value['p'], hash = value['g'], op = value['o'];
     final happened = value['h'], reference = value['r'], title = value['rt'];
-    final attachment = value['an'], rest = value['w'];
+    final attachment = value['an'], rest = value['w'], noResearch = value['nr'];
     if (text is! String ||
         text.length > DraftStore.maxChars ||
         !['memo', 'work-summary'].contains(kind) ||
@@ -202,6 +208,7 @@ class WritingDraft {
         (happened != null &&
             (happened is! String || !happenedOnPattern.hasMatch(happened))) ||
         (reference != null && reference != true) ||
+        (noResearch != null && noResearch != true) ||
         (title != null && (title is! String || title.length > 1000)) ||
         (attachment != null &&
             (attachment is! String || attachment.length > 1000))) {
@@ -230,6 +237,7 @@ class WritingDraft {
             if (line case [final String operation, final String text])
               (operation: operation, text: text),
       ],
+      noResearch: noResearch == true,
       updatedAt: DateTime.parse(at),
     );
   }

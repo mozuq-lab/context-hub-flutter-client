@@ -13,6 +13,7 @@ class CaptureDraft {
     this.maxBackdateDays = defaultMaxBackdateDays,
     this.continues,
     this.aboutItem,
+    this.research,
     this.reference = false,
     this.referenceTitle,
     this.referenceTitleMax = referenceTitleChars,
@@ -50,6 +51,10 @@ class CaptureDraft {
 
   /// 項目についてのメモで選んだ項目のキー（置き場は[project]。省くとプロジェクト未定）。メモにだけ付け、対応した本体にだけ送る。
   final String? aboutItem;
+
+  /// 本人がメモごとに選んだ「調べてまとめる」への依頼（captureの`research`）。今は、最初に印を付けたメモを「調べない」とするときの
+  /// falseだけを送る（省くと、本体が印で見分ける）。メモにだけ付け、対応した本体にだけ送る。
+  final bool? research;
 
   /// 出来事の日付をさかのぼれる日数。本体が`intake-features.json`で示す値（画面で選べる範囲と同じ）を渡す。
   final int maxBackdateDays;
@@ -96,6 +101,10 @@ extension CaptureServiceCapture on CaptureService {
                 draft.kind != 'memo' ||
                 draft.continues != null ||
                 draft.gitDraftId != null)) ||
+        (draft.research != null &&
+            (draft.kind != 'memo' ||
+                draft.gitDraftId != null ||
+                (draft.research! && draft.reference))) ||
         (draft.replaces != null &&
             !requestIdPattern.hasMatch(draft.replaces!))) {
       throw const FormatException('本文は1〜8000文字、種別とprojectは有効な値を指定してください。');
@@ -158,6 +167,7 @@ extension CaptureServiceCapture on CaptureService {
           if (draft.happenedOn != null) ['happened_on', draft.happenedOn],
           if (draft.continues != null) ['continues', draft.continues],
           if (draft.aboutItem != null) ['about_item', draft.aboutItem],
+          if (draft.research != null) ['research', draft.research],
           if (draft.reference) ['reference', draft.referenceTitle],
           if (file != null) ['attachment', file.name, file.bytes],
         ]),
@@ -177,6 +187,7 @@ extension CaptureServiceCapture on CaptureService {
         'happened_on': ?draft.happenedOn,
         'continues': ?draft.continues,
         'about_item': ?draft.aboutItem,
+        'research': ?draft.research,
         if (draft.reference) 'reference': true,
         'reference_title': ?draft.referenceTitle,
       },

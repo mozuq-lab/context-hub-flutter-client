@@ -138,7 +138,7 @@ final _researchKind = _IntakeKind(
   ),
 );
 
-/// まだ調べ始めていない「調べてまとめる」を取り消す依頼。この端末からは送らない（コマンドなど、ほかから届いたものを読む）。
+/// まだ調べ始めていない「調べてまとめる」を取り消す依頼（メモから頼んだつもりのない依頼を止めるなど）。調べた結果ごとに、新しい依頼を覚える。
 final _researchCancelKind = _IntakeKind(
   const ['research-cancel'],
   check: (repo, m, doc) => _require(
@@ -152,6 +152,14 @@ final _researchCancelKind = _IntakeKind(
         r['cancelled'] == true &&
         r['deduped'] is bool,
   ),
+  apply: (repo, read, scan) {
+    final id = read.m['research_id'] as String,
+        previous = repo.researchCancels[id];
+    if (previous == null ||
+        (read.item.at ?? DateTime(0)).isAfter(previous.at ?? DateTime(0))) {
+      repo.researchCancels[id] = read.item;
+    }
+  },
   words: _noWords,
 );
 

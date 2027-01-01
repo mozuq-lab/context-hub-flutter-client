@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../app/controller.dart';
+import '../../core/memo_research.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../../storage/capture_service.dart';
@@ -479,6 +480,7 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
               max: action ? actionTextChars : _memoChars,
               over: '短くしてください。',
             ),
+            _researchNote(),
             KeepInView(
               active: result != null || error != null || switched != null,
               turn: _told,
@@ -561,6 +563,47 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
         ),
     ];
   }
+
+  /// 最初に「調べて」の印があるメモの案内。受け取られる前のメモは、直した文の印で、本体が「調べてまとめる」にも頼む。
+  /// 受け取られた後に印を付けても、本体は頼まない。
+  Widget _researchNote() => ListenableBuilder(
+    listenable: Listenable.merge([text, c]),
+    builder: (context, _) {
+      final note =
+          action ||
+              repo?.intakeFeatures.memoResearch != true ||
+              memoResearchMarker(text.text) == null
+          ? null
+          : latest.pending && latest.kind != 'correction'
+          ? _researchIfTaken()
+          : _researchTooLate()
+          ? '受け取られた後の編集で「調べて」の印を付けても、「調べてまとめる」には頼みません。調べてほしいときは、新しいメモとして書いてください。'
+          : null;
+      return note == null
+          ? const SizedBox.shrink()
+          : WriteNote(note, key: const Key('correction-research'), top: 10);
+    },
+  );
+
+  /// 受け取られる前のメモを、この文に直したとき、調べてもらえるか。
+  String? _researchIfTaken() {
+    final m = latest.metadata;
+    if (!memoResearchEligible(m)) return null;
+    if (m['research'] == false) {
+      return '「調べてまとめる」には頼まずに保存したメモなので、「調べて」の印があっても、頼みません。';
+    }
+    return memoResearchHasSubject(
+          memoResearchQuestion(repo!.secretPolicy.redact(text.text)),
+        )
+        ? '最初に「調べて」の印があるので、AIがWebで調べて、下書きを書きます。Mac miniに届いてから15分ほどは調べないので、その間なら、「記録」の「AIに聞いたこと」から取り消せます。'
+        : '「調べて」の印の後に、調べてほしいことを書くと、「調べてまとめる」にも頼めます。';
+  }
+
+  /// 受け取られた後のメモに、いま印を付けようとしているか。
+  bool _researchTooLate() =>
+      memoResearchMarker(latest.body) == null &&
+      repo?.correctionChainOf(_targetRecordId ?? recordId)?.first.kind ==
+          'memo';
 
   Widget _projectSelect(bool expand) => HubSelect<String>(
     key: const Key('correction-project'),

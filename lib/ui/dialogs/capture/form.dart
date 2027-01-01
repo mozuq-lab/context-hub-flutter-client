@@ -60,6 +60,7 @@ extension _CaptureForm on _CaptureDialogState {
   List<Widget> _memoBelow(BuildContext context) => [
     WriteCount(text, max: _memoChars, over: '短くしてください。'),
     _tagSuggestions(),
+    _researchNote(),
     if (!_more) WriteTags(_chosen(context)),
     if (_more && !locked)
       KeepInView(
@@ -467,6 +468,7 @@ extension _CaptureForm on _CaptureDialogState {
         go = widget.onNavigate,
         sent = [..._sent],
         many = sent.length > 1,
+        asked = sent.where((s) => _asksResearch(s.draft)).length,
         people =
             c.repository?.agendaPeopleIn(
               [for (final s in sent) s.draft.text].join('\n'),
@@ -514,6 +516,7 @@ extension _CaptureForm on _CaptureDialogState {
               text: [for (final part in parts) part.text].join('\n\n'),
               project: to.length > 1 ? null : to.single,
               happenedOn: parts.first.happenedOn,
+              noResearch: parts.any((part) => part.noResearch),
               updatedAt: parts.first.updatedAt,
             ),
           );
@@ -535,7 +538,11 @@ extension _CaptureForm on _CaptureDialogState {
             ? '${sent.length}件のメモに分けて保存しました。'
             : refused != null
             ? '書き直したメモを保存しました。'
-            : '保存しました。'}次の反映で、AIが読みます。$talk',
+            : '保存しました。'}次の反映で、AIが読みます。${asked == 0
+            ? ''
+            : many
+            ? '「調べて」の印がある$asked件は、Webでも調べます。'
+            : 'その後に、Webでも調べます。'}$talk',
         also: [for (final s in sent.skip(1)) s.result],
         more: see,
         undone: undone,

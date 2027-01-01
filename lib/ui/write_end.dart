@@ -93,9 +93,13 @@ List<WritingDraft> takeWriting(HubController c, String key) => [
 ];
 
 /// [draft]の前に、先に書いた文[before]を足したもの。書きかけに残せる長さを超えるなら、nullを返す（つながずに、1つずつ出す）。
+///
+/// どちらかを「調べてまとめる」に頼まないと選んでいたら、頼まないままにする（頼んだつもりのない文を、AIに調べさせない）。
 WritingDraft? addWriting(WritingDraft before, WritingDraft draft) {
   final both = joinWriting(before.text, draft.text);
-  return both.length > DraftStore.maxChars ? null : draft.withText(both);
+  return both.length > DraftStore.maxChars
+      ? null
+      : draft.withText(both, noResearch: before.noResearch);
 }
 
 /// 取り消した依頼に書いてあった文[draft]を、書きかけ[key]へ戻す（[Undone]の中身）。文をどうしたかを返す。

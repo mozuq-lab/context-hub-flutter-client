@@ -134,6 +134,23 @@ extension CaptureServiceOtherRequests on CaptureService {
     );
   });
 
+  /// 調べ待ちの「調べてまとめる」[researchId]（`RSR-…`）を取り消す依頼。調べ始めていれば、本体が理由付きで断る。
+  Future<CaptureResult> saveResearchCancel(
+    String operationId,
+    String researchId,
+  ) => _serial(() async {
+    if (!_uuid.hasMatch(operationId) ||
+        !RegExp(r'^RSR-[0-9A-HJKMNP-TV-Z]{26}$').hasMatch(researchId)) {
+      throw const FormatException('取り消す依頼を確認してください。');
+    }
+    final fields = <String, dynamic>{
+      'operation': 'research-cancel',
+      'research_id': researchId,
+      'confirmed': true,
+    };
+    return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
+  });
+
   /// 端末間でそろえる好み。本文は[encodePreferencesPayload]で作ったJSON。
   ///
   /// [automatic]は、端末ごとの好みを、アプリが自動で送るとき（書けなければ、アプリが自分で片付けて送り直す）。本人が変えた札や領域の一覧は、

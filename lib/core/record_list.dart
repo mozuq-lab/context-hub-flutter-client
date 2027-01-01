@@ -273,6 +273,12 @@ class RecordAsk {
   /// 調べる前に、本人が取り消したものか。
   bool get cancelled => research?.result?.error == 'cancelled';
 
+  /// 最初に「調べて」の印を付けたメモから頼んだものなら、そのメモの入力ID。
+  String? get memo => switch (research?.result) {
+    final r? when r.fromMemo => r.requestId,
+    _ => null,
+  };
+
   /// 答え（調べた結果）が届いた日時。まだ届いていない・取り消したものではnull。
   DateTime? get cameAt {
     if (ask?.answer case final a? when !a.pending) {

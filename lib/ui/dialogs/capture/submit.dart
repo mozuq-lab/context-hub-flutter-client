@@ -142,6 +142,7 @@ extension _CaptureSubmit on _CaptureDialogState {
           maxBackdateDays: _maxBackdateDays,
           continues: widget.continues?.sourceId,
           aboutItem: _aboutKey,
+          research: _researchFieldFor(text.text),
           reference: _canReference && reference,
           referenceTitle: title,
           referenceTitleMax: _referenceTitleMax,
@@ -185,6 +186,7 @@ extension _CaptureSubmit on _CaptureDialogState {
     reference: draft.reference,
     referenceTitle: draft.referenceTitle,
     attachmentName: draft.attachmentName,
+    noResearch: draft.noResearch,
     updatedAt: draft.updatedAt,
   );
 

@@ -63,6 +63,7 @@ Map<String, String> withResearch(
   Map<String, String> files, {
   bool enabled = true,
   List<String> tools = const ['web_search', 'web_fetch'],
+  bool fromMemos = false,
 }) {
   final features =
       jsonDecode(files[intakeFeaturesPath]!) as Map<String, dynamic>;
@@ -70,6 +71,8 @@ Map<String, String> withResearch(
     'enabled': enabled,
     'max_question_chars': 500,
     'tools': tools,
+    'from_memos': fromMemos,
+    'app_memos': fromMemos,
   };
   return {...files, intakeFeaturesPath: jsonEncode(features)};
 }
@@ -96,6 +99,100 @@ void main() {
     final plain = HubRepository(fixture());
     expect(plain.intakeFeatures.research, isFalse);
     expect(plain.intakeFeatures.researchOff, isTrue);
+  });
+
+  test('メモから頼めるか（本体の設定と機能一覧）と、取り消しに対応しているかを読む', () {
+    final on = HubRepository(
+      fixture(withResearch(fixtureFiles(), fromMemos: true)),
+    );
+    expect(on.intakeFeatures.memoResearch, isTrue);
+    expect(on.intakeFeatures.researchCancel, isTrue);
+    // アプリで書いたメモを印で依頼にすると示していない本体（app_memosがない）では、from_memosがあっても頼めない。
+    final older = withResearch(fixtureFiles(), fromMemos: true),
+        olderFeatures =
+            jsonDecode(older[intakeFeaturesPath]!) as Map<String, dynamic>;
+    (olderFeatures['research'] as Map).remove('app_memos');
+    expect(
+      HubRepository(
+        fixture({...older, intakeFeaturesPath: jsonEncode(olderFeatures)}),
+      ).intakeFeatures.memoResearch,
+      isFalse,
+    );
+    // メモからは頼まない設定・調べてまとめるが無効・capture_fieldsにresearchがない本体では、頼めない。
+    expect(
+      HubRepository(
+        fixture(withResearch(fixtureFiles())),
+      ).intakeFeatures.memoResearch,
+      isFalse,
+    );
+    expect(
+      HubRepository(
+        fixture(withResearch(fixtureFiles(), enabled: false, fromMemos: true)),
+      ).intakeFeatures.memoResearch,
+      isFalse,
+    );
+    final files = withResearch(fixtureFiles(), fromMemos: true),
+        features =
+            jsonDecode(files[intakeFeaturesPath]!) as Map<String, dynamic>;
+    features['capture_fields'] = [
+      for (final f in features['capture_fields'] as List)
+        if (f != 'research') f,
+    ];
+    expect(
+      HubRepository(
+        fixture({...files, intakeFeaturesPath: jsonEncode(features)}),
+      ).intakeFeatures.memoResearch,
+      isFalse,
+    );
+  });
+
+  test('調べ待ちの取り消しの依頼を本体が受理し、調べずに閉じた結果を読む', () async {
+    final access = TempAccess();
+    await access.init();
+    try {
+      final service = CaptureService(access, location);
+      const op = 'a2222222-2222-4333-8444-555555555555';
+      await expectLater(
+        service.saveResearchCancel(op, 'RSR-x'),
+        throwsFormatException,
+      );
+      final saved = await service.saveResearchCancel(op, researchId);
+      final raw = (await access.readRequest(location, saved.requestId))!;
+      final request = parseMarkdown(raw);
+      expect(request.meta['operation'], 'research-cancel');
+      expect(request.meta['research_id'], researchId);
+      expect(request.meta['confirmed'], true);
+      expect(request.body, '');
+      final files = withResearch(fixtureFiles());
+      final waiting = HubRepository(
+        fixture({
+          ...files,
+          researchPath: jsonEncode(
+            researchRecord({'status': 'pending', 'source': 'memo'}),
+          ),
+          'Input/${saved.requestId}.md': raw,
+        }),
+      );
+      expect(waiting.researchCancels[researchId]?.state, 'waiting');
+      expect(waiting.researches.single.result?.fromMemo, isTrue);
+      final synced = HubRepository(
+        fixture(
+          await protocol(
+            access,
+            saved.requestId,
+            'assets/sample.json',
+            'research-cancel',
+          ),
+        ),
+      );
+      expect(synced.warnings, isEmpty);
+      expect(synced.researchCancels[researchId]?.state, 'accepted');
+      final result = synced.researches.single.result!;
+      expect(result.error, 'cancelled');
+      expect(researchStatus(result), researchFailureLabels['cancelled']);
+    } finally {
+      await access.directory.delete(recursive: true);
+    }
   });
 
   test('Dartの依頼を本体が受理して調べ、結果を依頼に結び付けて読む', () async {

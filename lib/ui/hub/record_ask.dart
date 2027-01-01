@@ -351,6 +351,29 @@ extension HubRecordAsk on HubViewState {
     }
   }
 
+  /// まだ調べ始めていない依頼を取り消す。もう調べ始めていれば、本体が訳を添えて断る。
+  Future<void> cancelResearch(ResearchResult result) async {
+    final question = result.question.replaceAll(RegExp(r'\s+'), ' '),
+        memo = result.fromMemo ? 'メモは残ります。' : '';
+    if (c.confirmComplete &&
+        (!await askBefore(
+              context,
+              '調べるのを取り消す',
+              '「${clip(question, 80)}」を、調べずに閉じます。${memo}Mac miniがもう調べ始めていれば、取り消せません。',
+              '取り消す',
+              keep: '戻る',
+            ) ||
+            !mounted)) {
+      return;
+    }
+    await sendRequest(
+      context,
+      c,
+      () => c.requestResearchCancel(result.id),
+      '「${clip(question, 40)}」は、調べずに閉じます。$memo',
+    );
+  }
+
   // ---- 聞いたことの一覧 ----
 
   /// 「AIに聞いたこと」の1行。押すと、答えを右の欄（狭い画面では下から出る面）に出す。

@@ -35,6 +35,9 @@ extension HubControllerCapture on HubController {
     if (draft.aboutItem != null && !repository!.intakeFeatures.aboutItem) {
       throw StateError('Mac miniの本体が「項目についてのメモ」に対応していません。本体を更新してください。');
     }
+    if (draft.research != null && !repository!.intakeFeatures.memoResearch) {
+      throw StateError('今は、メモから「調べてまとめる」を頼めません。Mac miniの本体を更新するか、この機能をオンにしてください。');
+    }
     if (draft.reference && !repository!.intakeFeatures.references) {
       throw StateError('Mac miniの本体が「資料として保存」に対応していません。本体を更新してください。');
     }
