@@ -203,6 +203,37 @@ void main() {
     expect(noticeText(t), '$keptNotice書きかけが多いので、前のものは、アプリを開いている間だけ残ります。');
   });
 
+  test('行き先や日付、資料の指定の違う文をつないで、後の指定で上書きしない', () {
+    final now = DateTime.now();
+    final memo = WritingDraft(text: '庭の記録', updatedAt: now);
+    for (final other in [
+      WritingDraft(text: '花', project: _project, updatedAt: now),
+      WritingDraft(text: '花', happenedOn: '2026-12-20', updatedAt: now),
+      WritingDraft(text: '花', reference: true, updatedAt: now),
+      WritingDraft(text: '花', way: 'think', updatedAt: now),
+    ]) {
+      expect(addWriting(memo, other), isNull);
+      expect(addWriting(other, memo), isNull);
+    }
+  });
+
+  testWidgets('取り消したメモを、書きかけのやることの行として送らない', (t) async {
+    final (c, access) = await _open(t);
+    await openWrite(t, 1);
+    await _write(t, '花を買う');
+    await closeWrite(t);
+    await _back(c, '庭の記録');
+    await openWrite(t);
+    expect(_typed(t), '花を買う');
+    expect(_note(t, 'draft-another'), _another);
+    await press(t, at('action-submit'));
+    await settleRows(t);
+    expect(access.sent.single.body.trim(), '花を買う');
+    await openWrite(t);
+    expect(at('save-memo'), findsOneWidget);
+    expect(_typed(t), '庭の記録');
+  });
+
   testWidgets('取り消した文を戻すとき、つなぐと長すぎれば、つながずに1つずつ出す', (t) async {
     final (c, _) = await _open(t);
     final first = 'あ' * 5000, next = 'い' * 5000;

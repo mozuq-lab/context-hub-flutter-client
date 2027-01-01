@@ -71,7 +71,7 @@ const notKeptWriting = '書きかけを、この端末に残さない設定で�
 /// 端末に残さずに、次に「書く」を開いたときにだけ戻す文の名前（[HubController.keepWritten]の`what`）。[key]は書きかけの鍵。
 String _writingName(String key) => 'write/$key';
 
-/// [draft]を、端末に残さずに、次に「書く」を開いたときに戻すものに足す。前に足したものとつなぐと長すぎるときは、つながずに、別に残す。
+/// [draft]を、端末に残さずに、次に「書く」を開いたときに戻すものに足す。前に足したものとつなげないときは、別に残す。
 void keepWriting(
   HubController c,
   String? vault,
@@ -92,8 +92,20 @@ List<WritingDraft> takeWriting(HubController c, String key) => [
   ...?c.takeWritten<List<WritingDraft>>(_writingName(key)),
 ];
 
-/// [draft]の前に、先に書いた文[before]を足したもの。書きかけに残せる長さを超えるなら、nullを返す（つながずに、1つずつ出す）。
+/// [draft]の前に、先に書いた文[before]を足したもの。つなげないときはnullを返し、1つずつ出す。
 WritingDraft? addWriting(WritingDraft before, WritingDraft draft) {
+  // やることや問答に別の文を混ぜない。メモでも、後の書きかけの行き先や資料の印を引き継げないものは分ける。
+  if (before.way != null ||
+      draft.way != null ||
+      before.kind != draft.kind ||
+      before.project != draft.project ||
+      before.happenedOn != draft.happenedOn ||
+      before.reference != draft.reference ||
+      before.referenceTitle != draft.referenceTitle ||
+      before.attachmentName != null ||
+      draft.attachmentName != null) {
+    return null;
+  }
   final both = joinWriting(before.text, draft.text);
   return both.length > DraftStore.maxChars ? null : draft.withText(both);
 }
@@ -101,7 +113,7 @@ WritingDraft? addWriting(WritingDraft before, WritingDraft draft) {
 /// 取り消した依頼に書いてあった文[draft]を、書きかけ[key]へ戻す（[Undone]の中身）。文をどうしたかを返す。
 ///
 /// [vault]は、書いたときのVault。次の文を書き始めていれば、消さずに、その前に足す。書く画面を開いている間・書きかけを残さない設定・
-/// 前の書きかけを読めないとき・保存を確かめていない書きかけがあるとき・つなぐと長すぎるときは、端末のファイルには書かずに、次に開いた
+/// 前の書きかけを読めないとき・保存を確かめていない書きかけがあるとき・長さや書き方の違いでつなげないときは、端末のファイルには書かずに、次に開いた
 /// ときに戻す。[place]は、戻す先の名前（書いていたところと違うときに渡す）。
 Future<String> putBackWriting(
   HubController c, {
