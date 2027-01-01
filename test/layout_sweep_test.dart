@@ -113,7 +113,7 @@ void main() {
     (width: 1280, scale: 1.3),
   ]) {
     testWidgets(
-      '幅${at.width.round()}・文字${at.scale}倍で、「次の一手」の行の中身と、3つを選ぶ画面・締める画面がはみ出さない',
+      '幅${at.width.round()}・文字${at.scale}倍で、「次の一手」の行の中身と、今日やることを選ぶ画面・締める画面がはみ出さない',
       (tester) async {
         final sweep = LayoutSweep(tester, at);
         await sweep.run(() async {

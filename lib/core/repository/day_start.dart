@@ -8,7 +8,7 @@ extension HubRepositoryDayStart on HubRepository {
   /// いまの区切りの時刻。反映を待っている変更、Vaultの好み、本体が使っている値の順に見る。
   /// 区切りを知らない前の本体は0時に日付を変えるので、好みの記録が残っていても0にそろえる。
   /// 本体の対応の一覧がまだ届いていない・読めない間（同期の途中など）は、前に読んだときの区切りのままにする
-  /// （夜ふけに一度読めなかっただけで今日が翌日へ進み、今日の3つが「残り」に回らないように）。
+  /// （夜ふけに一度読めなかっただけで今日が翌日へ進み、今日やることが「残り」に回らないように）。
   int get dayStartHour {
     final core = intakeFeatures.dayStart;
     if (core == null && !identical(intakeFeatures, IntakeFeatures.none)) {

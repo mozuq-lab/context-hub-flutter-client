@@ -624,7 +624,7 @@ void main() {
     expect(find.byKey(const Key('next-ready')), findsOneWidget);
     expect(said('残り1件'), findsNothing);
     expect(said('取りかかれます。'), findsOneWidget);
-    // 今日の3つを選ぶ画面では、動けるようになった項目を先頭に出す。
+    // 今日やることを選ぶ画面では、動けるようになった項目を先頭に出す。
     await openPage(tester, 'home');
     await tapShown(tester, find.byKey(const Key('today-pick')));
     expect(find.text('動けるようになった項目'), findsOneWidget);

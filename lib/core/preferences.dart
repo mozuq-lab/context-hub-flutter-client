@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math' show min;
+
 import 'intake_features.dart' show unassignedScope;
 import 'models.dart'
     show
@@ -11,7 +12,7 @@ import 'models.dart'
 import 'parser.dart' show clip, projectIdPattern, timestamp;
 import 'templates.dart';
 
-/// 端末間でそろえるアプリの好み（ピン留めと並び順・メモのひな形・文脈かごの上限）と、「今日の3つ」。
+/// 端末間でそろえるアプリの好み（ピン留めと並び順・メモのひな形・文脈かごの上限）と、「今日やること」。
 ///
 /// アプリは変えたまとまりを受付ファイル（`operation: client-preferences`、本文がJSON）で送り、
 /// 本体がまとまりごとに新しい方を残して[clientPreferencesPath]へ書く。ほかの端末は読込のときに、
@@ -19,8 +20,14 @@ import 'templates.dart';
 const clientPreferencesPath = '90_system/client-preferences.json';
 const preferenceGroups = ['pins', 'templates', 'basket', todayGroup];
 
-/// 「今日の3つ」のまとまり。対応した本体（`IntakeFeatures.todayPicks`）にだけ送る（知らないまとまりのある依頼は、本体が丸ごと断る）。
+/// 「今日やること」のまとまり。対応した本体（`IntakeFeatures.todayPicks`）にだけ送る（知らないまとまりのある依頼は、本体が丸ごと断る）。
 const todayGroup = 'today';
+
+/// 新形式だけ別の名前で送る。設定と版の比較では、旧形式から引き継ぐため[todayGroup]にそろえる。
+const todayAllGroup = 'today_all';
+
+String preferenceGroupOf(String wire) =>
+    wire == todayAllGroup ? todayGroup : wire;
 
 /// Vaultに置く、端末の間で共有するまとまり。好みをそろえる設定に関係なく、対応した本体ならいつも送り、読む。
 /// contextsは場所・道具の札の語彙（札を選ぶときの一覧）、areasはプロジェクトの領域の語彙（並びも本人が決める）、
@@ -33,7 +40,7 @@ const preferenceGroupLabels = {
   'pins': 'ピン留めと並び順',
   'templates': 'メモのひな形',
   'basket': '文脈かごの上限',
-  todayGroup: '今日の3つ',
+  todayGroup: '今日やること',
   'contexts': '場所・道具の札の一覧',
   'areas': '領域の一覧',
   'day': '1日の区切り',
@@ -50,10 +57,12 @@ class SharedPreference {
     required this.device,
     required this.requestId,
     required this.value,
+    this.allToday = false,
   });
   final DateTime updatedAt;
   final String device, requestId;
   final Map<String, dynamic> value;
+  final bool allToday;
 }
 
 /// ピン留めの値（プロジェクトIDの並び）。形式が合わなければnull。
@@ -139,16 +148,10 @@ List<String>? areasValue(Map<String, dynamic> value) {
   return List<String>.from(items);
 }
 
-/// 「今日の3つ」で選べる件数。
-const todayMax = 3;
-
-/// 持ち越しの確認に残す件数。端末の設定の大きさを抑えるため、古いものから手放す。
-const todayCarryMax = todayMax * 2;
-
-/// 「今日の3つ」に選んだ1件の文（一覧から見つからなくなったときに示す）の文字数。
+/// 「今日やること」に選んだ1件の文（一覧から見つからなくなったときに示す）の文字数。
 const todayTextMax = 40;
 
-/// 「今日の3つ」に選んだ1件を、端末の間でそろえる形。[due]は選んだときの期日、[carried]は続けて持ち越した日数。
+/// 「今日やること」に選んだ1件を、端末の間でそろえる形。[due]は選んだときの期日、[carried]は続けて持ち越した日数。
 typedef SharedTodayPick = ({
   String scope,
   String key,
@@ -157,9 +160,9 @@ typedef SharedTodayPick = ({
   int carried,
 });
 
-/// 端末の間でそろえる「今日の3つ」。[date]は選んだ日、[carry]は前の日の残りで、続けるかをまだ決めていないもの。
+/// 端末の間でそろえる「今日やること」。[date]は選んだ日、[carry]は前の日の残りで、続けるかをまだ決めていないもの。
 ///
-/// 全体を1つの選択として扱う（2台で別々に選んだら、後から選んだほうの3つになる。1件ずつは混ぜない）。
+/// 全体を1つの選択として扱う（2台で別々に選んだら、後から選んだほうの一覧になる。1件ずつは混ぜない）。
 typedef SharedToday = ({
   String date,
   List<SharedTodayPick> picks,
@@ -169,23 +172,25 @@ typedef SharedToday = ({
 final _itemKey = RegExp(r'^[a-f0-9]{64}$'),
     _notOneLine = RegExp(r'[\x00-\x1f\x7f-\x9f\u2028\u2029]');
 
-/// 「今日の3つ」の値（本体の`todayValue`と同じ形）。形式が合わなければnull。
-SharedToday? todayValue(Map<String, dynamic> value) {
+/// 「今日やること」の値（本体の`todayValue`と同じ形）。形式が合わなければnull。
+SharedToday? todayValue(Map<String, dynamic> value, {bool legacy = false}) {
   final date = value['date'], seen = <String>{};
-  List<SharedTodayPick>? read(Object? raw, int max) {
-    if (raw is! List || raw.length > max) return null;
+  List<SharedTodayPick>? read(Object? raw, {bool carry = false}) {
+    if (raw is! List || (legacy && raw.length > (carry ? 6 : 3))) return null;
     final out = <SharedTodayPick>[];
     for (final v in raw) {
-      if (v case {
-        'project_id': final String scope,
-        'item_key': final String key,
-        'text': final String text,
-      } when (scope == unassignedScope || projectIdPattern.hasMatch(scope)) &&
-          _itemKey.hasMatch(key) &&
-          text.trim().isNotEmpty &&
-          text.length <= todayTextMax &&
-          !_notOneLine.hasMatch(text) &&
-          seen.add('$scope\n$key')) {
+      if (v
+          case {
+            'project_id': final String scope,
+            'item_key': final String key,
+            'text': final String text,
+          }
+          when (scope == unassignedScope || projectIdPattern.hasMatch(scope)) &&
+              _itemKey.hasMatch(key) &&
+              text.trim().isNotEmpty &&
+              text.length <= todayTextMax &&
+              !_notOneLine.hasMatch(text) &&
+              seen.add('$scope\n$key')) {
         final due = v['due'], carried = v['carried'];
         if (v.keys.any(
               (k) => !const [
@@ -194,8 +199,10 @@ SharedToday? todayValue(Map<String, dynamic> value) {
                 'text',
                 'due',
                 'carried',
+                'keep',
               ].contains(k),
             ) ||
+            v.containsKey('keep') && (legacy || carry || v['keep'] != true) ||
             v.containsKey('due') && !validScheduleDate(due) ||
             v.containsKey('carried') &&
                 (carried is! int || carried < 1 || carried > 365)) {
@@ -219,33 +226,37 @@ SharedToday? todayValue(Map<String, dynamic> value) {
       !validScheduleDate(date)) {
     return null;
   }
-  final picks = read(value['picks'], todayMax),
+  final picks = read(value['picks']),
       carry = value.containsKey('carry')
-          ? read(value['carry'], todayCarryMax)
+          ? read(value['carry'], carry: true)
           : const <SharedTodayPick>[];
   return picks == null || carry == null
       ? null
       : (date: date as String, picks: picks, carry: carry);
 }
 
-/// 「今日の3つ」を、送る形にする。[limits]は本体が受け付ける上限（`IntakeFeatures.todayPickLimits`）。
-/// 送れない1件（文がない・同じ項目が重なるなど、本体が依頼ごと断るもの）は除く。
+/// 新形式の「明日も」。旧形式には欄そのものがないので、締めから推定する。
+Set<String>? sharedTodayKeep(SharedPreference entry) => !entry.allToday
+    ? null
+    : {
+        for (final p in entry.value['picks'] as List)
+          if (p['keep'] == true) p['item_key'] as String,
+      };
+
+/// 選んだ順に、持ち越しも含めてすべて送る。件数・容量を超えるときは送信側で依頼ごと止める。
 Map<String, Object?> encodeToday(
-  SharedToday today, [
-  ({int max, int carryMax, int textMaxChars}) limits = (
-    max: todayMax,
-    carryMax: todayCarryMax,
-    textMaxChars: todayTextMax,
-  ),
-]) {
+  SharedToday today, {
+  int textMaxChars = todayTextMax,
+  Set<String> keep = const {},
+}) {
   final seen = <String>{};
-  List<Map<String, Object?>> list(List<SharedTodayPick> picks, int max) => [
+  List<Map<String, Object?>> list(List<SharedTodayPick> picks) => [
     for (final p in picks)
       if ((p.scope == unassignedScope || projectIdPattern.hasMatch(p.scope)) &&
           _itemKey.hasMatch(p.key))
         if (clip(
               p.text.replaceAll(_notOneLine, ' ').trim(),
-              min(todayTextMax, limits.textMaxChars),
+              min(todayTextMax, textMaxChars),
             )
             case final text
             when text.isNotEmpty && seen.add('${p.scope}\n${p.key}'))
@@ -253,12 +264,12 @@ Map<String, Object?> encodeToday(
             'project_id': p.scope,
             'item_key': p.key,
             'text': text,
+            if (keep.contains(p.key)) 'keep': true,
             'due': ?(validScheduleDate(p.due) ? p.due : null),
             if (p.carried > 0) 'carried': min(p.carried, 365),
           },
-  ].take(max).toList();
-  final picks = list(today.picks, min(todayMax, limits.max)),
-      carry = list(today.carry, min(todayCarryMax, limits.carryMax));
+  ];
+  final picks = list(today.picks), carry = list(today.carry);
   return {
     'date': today.date,
     'picks': picks,
@@ -282,7 +293,8 @@ bool _validValue(String group, Object? value) =>
       'basket' => basketValue(value) != null,
       'contexts' => contextsValue(value) != null,
       'areas' => areasValue(value) != null,
-      todayGroup => todayValue(value) != null,
+      todayGroup => todayValue(value, legacy: true) != null,
+      todayAllGroup => todayValue(value) != null,
       'day' => dayStartValue(value) != null,
       _ => false,
     };
@@ -298,7 +310,10 @@ Map<String, SharedPreference> parseSharedPreferences(Object? json) {
   final out = <String, SharedPreference>{};
   for (final e in (json['groups'] as Map).entries) {
     // 新しい本体が足したまとまりは読み飛ばす（知っているまとまりは使い続ける）。
-    if (!sharedPreferenceGroups.contains(e.key)) continue;
+    if (e.key is! String) continue;
+    final group = preferenceGroupOf(e.key as String);
+    if (!sharedPreferenceGroups.contains(group)) continue;
+    if (out.containsKey(group)) throw const FormatException();
     final v = e.value;
     final at = v is Map ? timestamp(v['updated_at']) : null;
     if (v is! Map ||
@@ -310,7 +325,8 @@ Map<String, SharedPreference> parseSharedPreferences(Object? json) {
         !_validValue(e.key as String, v['value'])) {
       throw const FormatException();
     }
-    out[e.key as String] = SharedPreference(
+    out[group] = SharedPreference(
+      allToday: e.key == todayAllGroup,
       updatedAt: at,
       device: v['device'] as String,
       requestId: v['request_id'] as String,
@@ -335,14 +351,15 @@ SharedPreference? sharedDayStart(Object? json) {
 /// 受付ファイルの本文（JSON）を作る。[groups]はまとまり名 → (変えた日時, 値)。
 String encodePreferencesPayload(
   String device,
-  Map<String, ({DateTime at, Map<String, Object?> value})> groups,
-) => jsonEncode({
+  Map<String, ({DateTime at, Map<String, Object?> value})> groups, {
+  bool allToday = false,
+}) => jsonEncode({
   'schema_version': 1,
   'device': device,
   'groups': {
     for (final g in sharedPreferenceGroups)
       if (groups[g] case final entry?)
-        g: {
+        (allToday && g == todayGroup ? todayAllGroup : g): {
           'updated_at': entry.at.toUtc().toIso8601String(),
           'value': entry.value,
         },
@@ -355,7 +372,8 @@ String encodePreferencesPayload(
   String group,
 ) {
   if (!(preferenceGroupsOf(body)?.contains(group) ?? false)) return null;
-  final v = (jsonDecode(body) as Map)['groups'][group] as Map;
+  final groups = (jsonDecode(body) as Map)['groups'] as Map;
+  final v = (groups[group] ?? groups[todayAllGroup]) as Map;
   return (
     at: timestamp(v['updated_at'])!,
     value: Map<String, dynamic>.from(v['value'] as Map),
@@ -388,14 +406,16 @@ List<String>? preferenceGroupsOf(String body) {
     final groups = <String>[];
     for (final e in (j['groups'] as Map).entries) {
       final v = e.value;
-      if (!sharedPreferenceGroups.contains(e.key) ||
+      final group = preferenceGroupOf(e.key as String);
+      if (!sharedPreferenceGroups.contains(group) ||
+          groups.contains(group) ||
           v is! Map ||
           v.length != 2 ||
           timestamp(v['updated_at']) == null ||
           !_validValue(e.key as String, v['value'])) {
         return null;
       }
-      groups.add(e.key as String);
+      groups.add(group);
     }
     return groups;
   } catch (_) {

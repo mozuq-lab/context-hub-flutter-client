@@ -21,7 +21,6 @@ import '../look/row.dart';
 import '../look/selectable_phrase.dart';
 import '../markdown_view.dart';
 import '../memo_line.dart';
-import '../notice.dart';
 import '../parts.dart' show entryNote, softEntryNotes;
 import '../undo.dart';
 import '../waiting_line.dart';
@@ -39,6 +38,7 @@ import 'next_facts.dart';
 import 'columns.dart';
 import 'next_row.dart';
 import 'next_sheet.dart';
+import 'options_section.dart';
 import 'progress_section.dart';
 import 'project_about.dart';
 import 'project_current.dart';
@@ -46,7 +46,6 @@ import 'question_section.dart';
 import 'record_pane.dart';
 import 'someday_page.dart';
 import 'today_page.dart';
-import 'today_pick_page.dart';
 import 'unassigned_section.dart';
 import 'wait_reply_section.dart';
 
@@ -167,7 +166,7 @@ extension HubNextPane on HubViewState {
       }
       return null;
     }
-    // 一覧には並ばない項目（「いつかやる」へ移した・片付いた行を、今日の3つに選んだままのときなど）。
+    // 一覧には並ばない項目（「いつかやる」へ移した・片付いた行を、今日やることに選んだままのときなど）。
     return list == null ? nextRowById(repo, id) : null;
   }
 
@@ -412,6 +411,18 @@ extension HubNextPane on HubViewState {
       parts: [
         ..._detail(row, today, close: close),
         if (item != null && !nextLeaving(row)) ...[
+          if (row.question && !row.candidate && !row.reading)
+            nextInset(
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: ideasLink(
+                  row.scope,
+                  item,
+                  'pane-ideas-${nextTag(row)}',
+                  row.line,
+                ),
+              ),
+            ),
           if (project != null) ?optionsPart(project, item),
           ?stepsPart(
             row.scope,
@@ -709,9 +720,7 @@ extension HubNextPane on HubViewState {
                       key: Key('today-$tag'),
                       onPressed: nextSending.contains(row.id)
                           ? null
-                          : () => c.todayFull
-                                ? todayFull()
-                                : _keepToday(row, item),
+                          : () => _keepToday(row, item),
                       child: const Text('今日やる'),
                     ),
                   if (settlesCandidate(row))
@@ -803,30 +812,20 @@ extension HubNextPane on HubViewState {
     );
   }
 
-  /// 「今日の3つ」が埋まっているときに押したら、理由と、空ける場所を示す。
-  void todayFull() => notice(
-    context,
-    '今日選べるのは3つまでです。入れるには、先にどれかを外してください。',
-    action: (label: '選び直す', onPressed: () => leaveNext(openTodayPick)),
-    // 押した理由を読めればよいので、「取り消す」と同じ時間で消す（1つ外した後まで残さない）。
-    duration: undoNoticeDuration,
-  );
-
-  /// 候補を「今日の3つ」に選ぶ。選んだ行は、まん中の一覧に移る。
+  /// 候補を「今日やること」に選ぶ。選んだ行は、まん中の一覧に移る。
   Future<void> _keepToday(NextRow row, NowItemRef item) async {
     if (await setToday(row.scope, item.key, true) && mounted) closeNextPane();
   }
 
   // ---- 操作 ----
 
-  /// 4つの操作（完了・今日の3つ・期日・ほか）。片付ける報告を送った行と、項目に結び付かない行では出さない。
+  /// 4つの操作（完了・今日やること・期日・ほか）。片付ける報告を送った行と、項目に結び付かない行では出さない。
   Widget? nextOperations(NextRow row) {
     final item = row.item, tag = nextTag(row);
     if (item == null || row.candidate || nextLeaving(row)) return null;
     final now = itemActionsOf(row.scope, item.key);
     if (now == null || now.closed) return null;
     final picked = c.today.picked(item.key),
-        full = !picked && c.todayFull,
             // 「いつかやる」に置いている間は選べない（先に「いまやる」で戻す。戻すよう頼んだ後は、反映を待たずに選べる）。
             // 選んだままなら、外せる。
             away =
@@ -855,18 +854,16 @@ extension HubNextPane on HubViewState {
       HubOperation(
         key: Key('today-$tag'),
         icon: icon(HubIcons.sun),
-        label: '今日の3つ',
+        label: '今日やること',
         semanticLabel: picked
-            ? '今日の3つから外す'
+            ? '今日やることから外す'
             : away
-            ? '今日の3つには、「いまやる」で戻してから入れられます'
-            : full
-            ? '今日の3つは、もう埋まっています'
-            : '今日やる（今日の3つに入れる）',
+            ? '今日やることには、「いまやる」で戻してから入れられます'
+            : '今日やる（今日やることに入れる）',
         selected: picked,
         onPressed: !free || away
             ? null
-            : () => full ? todayFull() : setToday(row.scope, item.key, !picked),
+            : () => setToday(row.scope, item.key, !picked),
       ),
       HubOperation(
         key: const Key('pane-due'),

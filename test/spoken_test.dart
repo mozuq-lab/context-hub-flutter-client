@@ -50,7 +50,7 @@ void main() {
       await openPage(t, 'home');
       await settleRows(t);
       final headers = _labels((f) => f.isHeader);
-      expect(headers, contains('今日の3つ'));
+      expect(headers, contains('今日やること'));
       expect(headers, contains('ひとつだけ確認'));
       // 日付も、見出しとして選べる。
       expect(
@@ -92,7 +92,7 @@ void main() {
     await press(t, at('today-pick'));
     await settleRows(t);
     final parts = [for (final node in _parts()) node.label];
-    expect(parts, containsAllInOrder(['1つめは、まだ', '2つめは、まだ', '3つめは、まだ']));
+    expect(parts, containsAllInOrder(['今日やることを選ぶ', '0件', 'まだ選んでいません。']));
     for (final group in confirmVaultGroups) {
       await openPage(t, 'review');
       await settleRows(t);

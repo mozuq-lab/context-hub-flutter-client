@@ -19,6 +19,15 @@ extension HubControllerContextBasket on HubController {
   Future<String> context(String project) async =>
       (await _verifiedRepository()).context(project);
 
+  /// 問いについてAIに案を頼む直前にも、コピーと同じく確認中の変更を検出する。
+  Future<HubRepository> verifiedForIdeas() async {
+    try {
+      return await _verifiedRepository();
+    } catch (_) {
+      throw const FormatException('最新の記録との一致を確かめられませんでした。表示を更新して開き直してください。');
+    }
+  }
+
   Future<void> _ensureBasket(VaultLocation target) async {
     if (_basketFor == target.identity) return;
     final loaded = await baskets.read(target.identity);

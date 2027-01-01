@@ -139,7 +139,7 @@ void main() {
     expect(partial.warnings.single, contains('1件を読めませんでした'));
   });
 
-  test('今日の3つに選んだ行が後からまとめられたら、代表の行に結び付ける', () {
+  test('今日やることに選んだ行が後からまとめられたら、代表の行に結び付ける', () {
     final repo = HubRepository(fixture(withFolds(fixtureFiles())));
     final entry = todayEntry(repo, TodayPick(projectId, aiKey, 'サンプルで検索できるか試す'));
     expect(entry.item?.key, nextKey);

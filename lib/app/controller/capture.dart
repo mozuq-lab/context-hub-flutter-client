@@ -737,7 +737,7 @@ extension HubControllerCapture on HubController {
       if (!preferenceRequest(p)) p,
   ];
 
-  /// [request]が、アプリが自動で送った、好みや今日の3つをほかの端末とそろえる依頼か（そろえている間は、破棄しても、あとで送り直す）。
+  /// [request]が、アプリが自動で送った、好みや今日やることをほかの端末とそろえる依頼か（そろえている間は、破棄しても、あとで送り直す）。
   bool preferenceRequest(CaptureResult request) {
     if (request.automatic) return true;
     // 前の版のアプリが送った依頼には印がないので、送っている途中のものとして設定に残した操作IDで見分ける。

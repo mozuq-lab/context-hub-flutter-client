@@ -43,10 +43,10 @@ import 'screen_head.dart';
 import 'session.dart';
 import 'today_pick_page.dart';
 
-/// 「今日」の画面。昨日の自分のひとことを読み、今日やる3つを選んで片付ける。その下に、期日が近いもの・確認を1つだけ・
+/// 「今日」の画面。昨日の自分のひとことを読み、今日やることを選んで片付ける。その下に、期日が近いもの・確認を1つだけ・
 /// 書き続けているところを並べる。
 ///
-/// 何を並べるかは[TodayView]が決める。今日の3つは端末に残し、好みを端末間でそろえているときだけ、ほかの端末と同じにする。
+/// 何を並べるかは[TodayView]が決める。今日やることは端末に残し、好みを端末間でそろえているときだけ、ほかの端末と同じにする。
 extension HubToday on HubViewState {
   Widget todayScreen(List<Widget> notices) {
     final view = TodayView(repo, now: hubNow(), focus: c.today);
@@ -88,11 +88,16 @@ extension HubToday on HubViewState {
       ],
       if (!frame.wide) dayHead(),
       nextInset(_dayTitle(view, frame)),
+      if (c.todayStorageProblem case final storage?)
+        nextInset(PhraseText(storage, style: HubLook.of(context).noteStyle)),
+      if (c.preferenceSyncEnabled)
+        if (c.todaySharingProblem case final problem?)
+          nextInset(PhraseText(problem, style: HubLook.of(context).noteStyle)),
       if (blank) _start(),
       if (view.closed case final closed?)
         _closedPart(view, closed, rows)
       else
-        _threePart(view, rows, blank: blank),
+        _picksPart(view, rows, blank: blank),
       if (view.near.isNotEmpty) _nearPart(view, rows),
       ?_confirmPart(frame),
       if (!blank && (view.doing.isNotEmpty || view.continues.isNotEmpty))
@@ -248,23 +253,23 @@ extension HubToday on HubViewState {
     ]);
   }
 
-  // ---- 今日の3つ ----
+  // ---- 今日やること ----
 
   /// 前の日の残り[e]が、昨日選んだものか（何日か開かなかった後は、もっと前のもの）。
   bool _fromYesterday(TodayView view, TodayEntry e) =>
       e.pick.carried == 1 && view.focus.from == addScheduleDays(view.today, -1);
 
-  /// 今日やることの候補。まだ選んでいないときと、候補から選んでいる途中に、3つ埋まる分だけ出す。
+  /// 今日やることの候補。まだ選んでいないときと、候補から選んでいる途中に出す。
   List<NextRow> _offers(TodayView view) {
     final chosen = view.focus.picks.length;
     return view.closed != null ||
             view.carry.isNotEmpty ||
             chosen > 0 && !offering
         ? const []
-        : view.offers.take(todayMax - chosen).toList();
+        : view.offers;
   }
 
-  Widget _threePart(TodayView view, NextView rows, {required bool blank}) {
+  Widget _picksPart(TodayView view, NextView rows, {required bool blank}) {
     final look = HubLook.of(context),
         focus = view.focus,
         picks = [for (final p in focus.picks) todayEntry(repo, p)],
@@ -274,7 +279,9 @@ extension HubToday on HubViewState {
         late = carry.every((e) => _fromYesterday(view, e)) ? '昨日' : '前の日',
         done =
             picks.isNotEmpty &&
-            !focus.picks.any((p) => todayOpen(repo, p, since: focus.sinceOf(p)));
+            !focus.picks.any(
+              (p) => todayOpen(repo, p, since: focus.sinceOf(p)),
+            );
     Widget say(String text, {Key? key}) => nextInset(
       Padding(
         padding: const EdgeInsets.only(top: 2, bottom: 4),
@@ -288,9 +295,9 @@ extension HubToday on HubViewState {
     return screenPart('today', [
       nextInset(
         HubSection(
-          '今日の3つ',
+          '今日やること',
           key: const Key('today'),
-          note: picks.isEmpty ? null : '${picks.length} / $todayMax',
+          note: picks.isEmpty ? null : '${picks.length}件',
           trailing: !repo.intakeFeatures.dayClose || blank
               ? null
               : HubLink(
@@ -305,11 +312,7 @@ extension HubToday on HubViewState {
       ),
       if (carry.isNotEmpty) ...[
         say(
-          asking == 0
-              ? '$lateの残りです。'
-              : view.full
-              ? '$lateの残りです。3つ選んであるので、続けるときは、先にどれかを外してください。'
-              : '$lateの残りです。今日もやりますか？',
+          asking == 0 ? '$lateの残りです。' : '$lateの残りです。今日もやりますか？',
           key: const Key('today-carry'),
         ),
         for (final e in carry) _carryRow(view, e, rows),
@@ -330,14 +333,11 @@ extension HubToday on HubViewState {
           ),
         if (picks.isNotEmpty) const SizedBox(height: 14),
       ],
-      for (final e in picks) _threeRow(view, e, rows),
-      if (done) say('今日の3つは、ぜんぶ終わりました。', key: const Key('today-all-done')),
+      for (final e in picks) _pickedRow(view, e, rows),
+      if (done) say('今日やることは、ぜんぶ終わりました。', key: const Key('today-all-done')),
       if (picks.isEmpty && carry.isEmpty)
         offers.isEmpty && view.list.count == 0
-            ? say(
-                'やることを書くと、ここに並びます。1日に$todayMaxつまで選べます。',
-                key: const Key('today-blank'),
-              )
+            ? say('やることを書くと、ここに並びます。', key: const Key('today-blank'))
             : say('まだ選んでいません。', key: const Key('today-none')),
       for (final r in offers) _offerRow(r, rows),
       ?_chooseMore(view),
@@ -348,14 +348,14 @@ extension HubToday on HubViewState {
     ]);
   }
 
-  /// 今日の3つを、ほかの端末とそろえられることの知らせ（1回だけ。端末に覚える）。
+  /// 今日やることを、ほかの端末とそろえられることの知らせ（1回だけ。端末に覚える）。
   Widget _syncOffer() {
     final look = HubLook.of(context);
     return HubNote(
       key: const Key('today-sync'),
       children: [
         PhraseText(
-          '選んだ3つを、MacとAndroidで同じにできます。ピン留めやひな形などの好みも、一緒にそろいます。',
+          '選んだものを、MacとAndroidで同じにできます。ピン留めやひな形などの好みも、一緒にそろいます。',
           style: look.noteStyle.copyWith(color: look.ink),
         ),
         Wrap(
@@ -379,13 +379,12 @@ extension HubToday on HubViewState {
     );
   }
 
-  /// 今日の3つに、足す・選ぶところ。3つとも残っている間は出さない（書きかけの1行があれば、欄は残す）。
+  /// 今日やることに、足す・選ぶところ。
   Widget? _chooseMore(TodayView view) {
-    final link =
-        !view.full && (view.list.count > 0 || view.list.candidates.isNotEmpty)
+    final link = view.list.count > 0 || view.list.candidates.isNotEmpty
         ? _pickLink()
         : null;
-    if (canAddAction(c) && (!view.full || nextAddText.text.trim().isNotEmpty)) {
+    if (canAddAction(c)) {
       return quickAddField(
         hint: '今日やることを足す',
         added: _addedToday,
@@ -407,9 +406,8 @@ extension HubToday on HubViewState {
     onPressed: openTodayPick,
   );
 
-  /// 「今日」で足したものを、今日の3つに入れる。入れられなければ、その理由を返す（足したこと自体は済んでいる）。
+  /// 「今日」で足したものを、今日やることに入れる。入れられなければ、その理由を返す（足したこと自体は済んでいる）。
   Future<String?> _addedToday(String request, String text) async {
-    if (c.todayFull) return '今日の3つは埋まっているので、「次の一手」に入れました。';
     try {
       await c.addToday(request, text);
       return null;
@@ -418,13 +416,13 @@ extension HubToday on HubViewState {
     }
   }
 
-  /// 今日の3つの1行。片付いたものも、締めるか次を選ぶまで、線を引いて残す。
-  Widget _threeRow(TodayView view, TodayEntry e, NextView rows) {
+  /// 今日やることの1行。片付いたものも、日が変わるまで、線を引いて残す。
+  Widget _pickedRow(TodayView view, TodayEntry e, NextView rows) {
     final item = e.item, tag = e.pick.itemKey.substring(0, 12);
     if (item == null) {
       final added = view.addingRow(e);
       return added != null
-          ? nextRow(added, rows, today3: true)
+          ? nextRow(added, rows, todayPick: true)
           : _lostRow(e, tag, end: _removeLink(e, tag), large: true);
     }
     final row = nextRowOf(repo, _scope(e), item), carried = e.pick.carried;
@@ -446,7 +444,7 @@ extension HubToday on HubViewState {
       child: nextRow(
         row,
         rows,
-        today3: true,
+        todayPick: true,
         closed: closed != null,
         lead: [
           ?closed,
@@ -464,7 +462,7 @@ extension HubToday on HubViewState {
   Widget _removeLink(TodayEntry e, String tag) => HubLink(
     '外す',
     key: Key('today-remove-$tag'),
-    semanticLabel: '外す: ${clip(e.text, 40)}（今日の3つから）',
+    semanticLabel: '外す: ${clip(e.text, 40)}（今日やることから）',
     onPressed: () {
       if (!takePress()) return;
       setToday(e.pick.projectId, e.pick.itemKey, false);
@@ -515,8 +513,7 @@ extension HubToday on HubViewState {
         wide = rows.shape == HubRowShape.columns,
         again = OutlinedButton(
           key: Key('today-keep-$tag'),
-          onPressed: () =>
-              c.todayFull ? todayFull() : _pickHere(_scope(e), key, row.id),
+          onPressed: () => _pickHere(_scope(e), key, row.id),
           child: Text('今日もやる', semanticsLabel: '今日もやる: ${clip(e.text, 40)}'),
         ),
         answers = Row(
@@ -551,7 +548,7 @@ extension HubToday on HubViewState {
   Widget _dropLink(TodayEntry e, String tag) => HubLink(
     '外す',
     key: Key('today-drop-$tag'),
-    semanticLabel: '外す: ${clip(e.text, 40)}（今日の3つには入れない）',
+    semanticLabel: '外す: ${clip(e.text, 40)}（今日やることには入れない）',
     onPressed: () async {
       if (!takePress()) return;
       if (await dropCarried(e.pick.itemKey) && !e.missing) {
@@ -560,7 +557,7 @@ extension HubToday on HubViewState {
     },
   );
 
-  /// 並んでいる行（[id]）を、その場で今日の3つに選ぶ。ずれて出てくる別の行のボタンに、続けて押した2回目が当たらないよう、
+  /// 並んでいる行（[id]）を、その場で今日やることに選ぶ。ずれて出てくる別の行のボタンに、続けて押した2回目が当たらないよう、
   /// 少しの間は受けない。キーボードで押したときは、選んで移った先の行に止まる。
   Future<void> _pickHere(String scope, String key, String id) async {
     if (!takePress()) return;
@@ -593,9 +590,12 @@ extension HubToday on HubViewState {
     ),
   );
 
-  /// 今日の3つに入れる・外す。変えられたらtrue。
+  /// 今日やることに入れる・外す。変えられたらtrue。
   Future<bool> setToday(String projectId, String key, bool on) =>
       _changeToday(() => c.setToday(projectId, key, on));
+
+  Future<bool> moveToday(String key, int by) =>
+      _changeToday(() => c.moveToday(key, by));
 
   Future<bool> dropCarried(String key) =>
       _changeToday(() => c.dropCarried(key));
@@ -665,18 +665,18 @@ extension HubToday on HubViewState {
       ),
       const SizedBox(height: 12),
       for (final p in view.focus.picks)
-        _threeRow(view, todayEntry(repo, p), rows),
+        _pickedRow(view, todayEntry(repo, p), rows),
       // 締めた後に続けるときと、1日の区切りを過ぎてから締めた日の朝にも、選べる。
       ?_chooseMore(view),
     ]);
   }
 
-  /// 反映を待っている締めを取り消し、書いたひとことを書きかけに、今日の3つを締める前に戻す。
+  /// 反映を待っている締めを取り消し、書いたひとことを書きかけに、今日やることを締める前に戻す。
   Future<void> _reopenDay(IntakeStatus status, DayClose closed) async {
     final controller = c,
         vault = c.location?.identity,
         draft = widget.session.closing(vault);
-    // Mac miniが先に受け取っていて取り消せなかったときは、締めたまま（今日の3つも戻さない）。
+    // Mac miniが先に受け取っていて取り消せなかったときは、締めたまま（今日やることも戻さない）。
     await withdrawOne(
       context,
       c,
@@ -686,30 +686,26 @@ extension HubToday on HubViewState {
         final picks = controller.location?.identity == vault
             ? await _returnPicks(controller, draft)
             : null;
-        return closed.note == null
-            ? picks
-            : '$_noteKept${picks ?? ''}';
+        return closed.note == null ? picks : '$_noteKept${picks ?? ''}';
       },
     );
   }
 
   static const _noteKept = '書いたひとことは、「今日を締める」に戻しました。';
 
-  /// 締めを取り消したので、今日の3つを、締める前（[draft]の`before`。分からなければnull）に戻す。外れたもの・戻せなかった理由があれば
+  /// 締めを取り消したので、今日やることを、締める前（[draft]の`before`。分からなければnull）に戻す。戻せなかった理由があれば
   /// 返す。
   static Future<String?> _returnPicks(
     HubController c,
     DayCloseDraft draft,
   ) async {
     try {
-      final left = await c.reopenToday(draft.before);
-      // 消えたか確かめられず、もう一度取り消したときに、その間に選び直した3つを、また替えない。
+      await c.reopenToday(draft.before);
+      // 消えたか確かめられず、もう一度取り消したときに、その間に選び直したものを、また替えない。
       draft.before = null;
-      return left.isEmpty
-          ? null
-          : '締める前の3つに戻したので、${left.map((t) => '「$t」').join()}は今日の3つから外れました。次の一手には残っています。';
+      return null;
     } catch (e) {
-      return '今日の3つを戻せませんでした: ${HubController.message(e)}';
+      return '今日やることを戻せませんでした: ${HubController.message(e)}';
     }
   }
 
@@ -735,7 +731,7 @@ extension HubToday on HubViewState {
       ? null
       : '${repo.pendingDayClose == null ? 'ひとことを消す依頼' : '前の締め'}の反映を待っています。反映されると、締められます。';
 
-  /// 今日を締める。今日できたことと今日の3つの残りを確かめ、明日の自分へのひとことを残す。
+  /// 今日を締める。今日できたことと今日やることの残りを確かめ、明日の自分へのひとことを残す。
   ///
   /// 保存を待つ間に設定を開くと、この画面はなくなる。書いた文は画面の外（[HubView.session]）にあるので、続きを最後まで行い、
   /// 結果はアプリの土台の文脈で知らせる。
@@ -801,11 +797,11 @@ extension HubToday on HubViewState {
       draft
         ..clear()
         ..before = before;
-      // 今日の3つを変えるのは、締めを保存できた後（断られたときは選んだままにする）。
+      // 今日やることを変えるのは、締めを保存できた後（断られたときは選んだままにする）。
       // 変えられなくても締めは保存済みなので、締めたことと、変えられなかったことの両方を伝える。
       Object? failure;
       try {
-        // 締めを保存した後の読み直しの間に、別のVaultへ切り替わっていたら、そちらの3つには触らない。
+        // 締めを保存した後の読み直しの間に、別のVaultへ切り替わっていたら、そちらの選択には触らない。
         if (controller.location?.identity != vault) {
           throw StateError('Vaultが切り替わりました。');
         }
@@ -828,7 +824,7 @@ extension HubToday on HubViewState {
         root,
         controller,
         saved,
-        '今日を締めました。${note == null ? '' : 'ひとことは、明日の朝、いちばん上に出ます。'}${failure == null ? '' : '\n今日の3つを変えられませんでした: ${HubController.message(failure)}'}',
+        '今日を締めました。${note == null ? '' : 'ひとことは、明日の朝、いちばん上に出ます。'}${failure == null ? '' : '\n今日やることを変えられませんでした: ${HubController.message(failure)}'}',
         undone: () async {
           draft.restore(today, note, drop);
           final picks = controller.location?.identity == vault

@@ -81,15 +81,20 @@ void main() {
     expect(focus.picks.single.due, '2026-11-27');
   });
 
-  test('今日の3つは3件までで、同じ項目を重ねず、持ち越しから選ぶと続けた日数を残す', () {
+  test('4件以上選んでも、同じ項目を重ねず、持ち越しから選ぶと続けた日数を残す', () {
     var t = const TodayFocus(date: '2026-11-21');
     t = t.add(pick('a')).add(pick('b')).add(pick('a'));
     expect(t.picks.map((p) => p.itemKey), [key('a'), key('b')]);
     t = t.add(pick('c'));
-    expect(t.full((_) => true), isTrue);
-    expect(() => t.add(pick('d')), throwsStateError);
+    t = t.add(pick('d'));
+    expect(t.picks.map((p) => p.itemKey), [
+      key('a'),
+      key('b'),
+      key('c'),
+      key('d'),
+    ]);
     t = t.remove(key('b'));
-    expect(t.picks.map((p) => p.itemKey), [key('a'), key('c')]);
+    expect(t.picks.map((p) => p.itemKey), [key('a'), key('c'), key('d')]);
     // 持ち越しの確認にある項目を選ぶと、持ち越しから移し、続けた日数はそのまま。
     final carried = TodayFocus(
       date: '2026-11-21',
@@ -115,7 +120,7 @@ void main() {
       [for (final p in next.carry) (p.itemKey, p.carried)],
       [(key('b'), 2), (key('c'), 3)],
     );
-    // 上限を超えるときは、古い持ち越しから手放し、前の日に選んだものを残す。
+    // 前の日の分と古い持ち越しをどちらも残す。
     final crowded = TodayFocus(
       date: '2026-11-20',
       picks: [pick('a'), pick('b'), pick('c')],
@@ -130,6 +135,8 @@ void main() {
       'p-d',
       'p-e',
       'p-f',
+      'p-1',
+      'p-2',
     ]);
     // 読み直しても同じ状態になる（読むたびに日数は増えない）。
     expect(
@@ -138,14 +145,14 @@ void main() {
     );
   });
 
-  test('1日を締めたときに「明日も」と残した項目は、次の日も今日の3つにそのまま残る', () {
+  test('1日を締めたときに「明日も」と残した項目は、次の日も今日やることにそのまま残る', () {
     final closed = TodayFocus(
       date: '2026-11-20',
       picks: [pick('a', carried: 1), pick('b'), pick('c')],
       carry: [pick('d')],
     ).close('2026-11-20', keep: {key('a'), key('b'), key('d')});
-    // 残すと決められるのは、今日の3つに入ったものだけ（3つ選んであるので、前の日の残りは入らない）。
-    expect(closed.keep, {key('a'), key('b')});
+    // 前の日の残りも「明日も」に含める。
+    expect(closed.keep, {key('a'), key('b'), key('d')});
 
     // 端末に保存しても、決めたことを忘れない。
     final stored = TodayFocus.fromJson(jsonDecode(jsonEncode(closed.toJson())));
@@ -154,24 +161,24 @@ void main() {
     // 同じ日のうちは変わらない。
     expect(stored.rollOver('2026-11-20', (_) => true).keep, closed.keep);
 
-    // 次の日は、残すと決めたものだけが今日の3つに残り、ほかは持ち越しの確認へ回る。
+    // 次の日は、残すと決めたものだけが今日やることに残り、ほかは持ち越しの確認へ回る。
     final next = stored.rollOver('2026-11-21', (_) => true);
-    expect(next.picks.map((p) => p.itemKey), [key('a'), key('b')]);
-    expect(next.picks.map((p) => p.carried), [2, 1]);
-    expect(next.carry.map((p) => p.itemKey), [key('c'), key('d')]);
+    expect(next.picks.map((p) => p.itemKey), [key('a'), key('b'), key('d')]);
+    expect(next.picks.map((p) => p.carried), [2, 1, 1]);
+    expect(next.carry.map((p) => p.itemKey), [key('c')]);
     // 決めたことは1回だけ使う。その日も締めなければ、次の日は確認へ回る。
     expect(next.keep, isEmpty);
     expect(next.rollOver('2026-11-22', (_) => true).picks, isEmpty);
 
     // 締めた後で片付いたものは残さない。
     final done = stored.rollOver('2026-11-21', (p) => p.itemKey != key('a'));
-    expect(done.picks.map((p) => p.itemKey), [key('b')]);
+    expect(done.picks.map((p) => p.itemKey), [key('b'), key('d')]);
 
     // 外したものは、残すと決めたことも消える。
-    expect(closed.remove(key('a')).keep, {key('b')});
+    expect(closed.remove(key('a')).keep, {key('b'), key('d')});
   });
 
-  test('締めを取り消すと、締める前に選んでいた3つに戻る。締めた後に足したものは、入るだけ残す', () {
+  test('締めを取り消すと、締める前の選択に戻る。締めた後に足したものも残す', () {
     final before = TodayFocus(
       date: '2026-12-01',
       picks: [pick('a', carried: 2), pick('b')],
@@ -192,7 +199,7 @@ void main() {
     final added = closed.add(pick('d')).add(pick('c')).reopen(before);
     expect(
       [for (final p in added.picks) p.itemKey],
-      [key('a'), key('b'), key('d')],
+      [key('a'), key('b'), key('d'), key('c')],
     );
     expect(added.carry, isEmpty);
     // 日付が変わっていたら、変わった後の選び方のままにする。
@@ -224,19 +231,18 @@ void main() {
       keep: {for (final c in 'abde'.split('')) key(c)},
       drop: {key('c')},
     );
-    // 空いているところへ移し、入りきらない分は残りのままにする。
-    expect(names(closed.picks), ['a', 'b', 'd']);
-    expect(names(closed.carry), ['e']);
-    expect(closed.keep, {key('a'), key('b'), key('d')});
-    // 次の日は、確かめずに今日の3つに入り、入りきらなかった分だけを聞く。
+    // 「明日も」に選んだ残りは全部移し、次の日に改めて聞かない。
+    expect(names(closed.picks), ['a', 'b', 'd', 'e']);
+    expect(closed.carry, isEmpty);
+    expect(closed.keep, {key('a'), key('b'), key('d'), key('e')});
     final next = closed.rollOver('2026-12-02', (_) => true);
-    expect(names(next.picks), ['a', 'b', 'd']);
-    expect([for (final p in next.picks) p.carried], [1, 3, 2]);
-    expect(names(next.carry), ['e']);
+    expect(names(next.picks), ['a', 'b', 'd', 'e']);
+    expect([for (final p in next.picks) p.carried], [1, 3, 2, 2]);
+    expect(next.carry, isEmpty);
 
     // 締めを取り消すと、移したものは残りに、外したものは元のところに戻る。
     expect(closed.reopen(before).toJson(), before.toJson());
-    // 締めた後に選んだものは、残りから選んだものも、今日の3つに残す。
+    // 締めた後に選んだものは、残りから選んだものも、今日やることに残す。
     final later = closed.remove(key('b')).add(pick('f')).reopen(before);
     expect(names(later.picks), ['a', 'f']);
     expect(names(later.carry), ['b', 'c', 'd', 'e']);
@@ -246,38 +252,19 @@ void main() {
         .reopen(before);
     expect(names(taken.picks), ['a', 'c']);
     expect(names(taken.carry), ['b', 'd', 'e']);
-
-    // 今日の3つが片付いたもので埋まっていれば、片付いたものと入れ替わる。
-    final full = TodayFocus(
-      date: '2026-12-01',
-      picks: [pick('a'), pick('b'), pick('c')],
-      carry: [pick('d'), pick('e')],
-    );
-    bool open(TodayPick p) => p.itemKey != key('b');
-    final swapped = full.close(
-      '2026-12-01',
-      keep: {for (final c in 'acde'.split('')) key(c)},
-      open: open,
-    );
-    expect(names(swapped.picks), ['a', 'c', 'd']);
-    expect(names(swapped.carry), ['e']);
-    expect(swapped.reopen(full, open: open).toJson(), full.toJson());
   });
 
-  test('締めを取り消して3つを超えるときは、締めた後に選んだものから外す。片付いたものがあれば、入れ替えて残す', () {
-    final before = TodayFocus(
+  test('並べ替えた順は保存・再読込・持ち越しの後も残る', () {
+    final focus = TodayFocus(
       date: '2026-12-01',
-      picks: [pick('a'), pick('b'), pick('c')],
+      picks: [for (final c in 'abcdef12'.split('')) pick(c)],
     );
-    final later = before
-        .close('2026-12-01', keep: {key('a')}, drop: {key('b'), key('c')})
-        .add(pick('d'));
-    expect(later.reopen(before).toJson(), before.toJson());
-    final kept = later.reopen(before, open: (p) => p.itemKey != key('b'));
-    expect(
-      [for (final p in kept.picks) p.itemKey],
-      [key('a'), key('c'), key('d')],
-    );
+    final sorted = focus.move(key('2'), -1);
+    expect(sorted.samePicks(focus), isFalse);
+    final saved = TodayFocus.fromJson(jsonDecode(jsonEncode(sorted.toJson())));
+    expect(saved.samePicks(sorted), isTrue);
+    final after = saved.rollOver('2026-12-02', (_) => true);
+    expect(after.carry.map((p) => p.itemKey), 'abcdef21'.split('').map(key));
   });
 
   test('決めた日時は、日付が変わっても残る。前の版の記録では、続けて残っている日数からさかのぼる', () {
@@ -292,7 +279,7 @@ void main() {
       (first.rollOver('2026-12-05', all).rollOver('2026-12-06', all), '0 / 1'),
       (
         first.close('2026-12-01', keep: {key('a')}).rollOver('2026-12-05', all),
-        '1 / 0',
+        '0 / 1',
       ),
       (first.settle((_) => pick('f')), '1 / 0'),
       (first.keepAll(), '1 / 0'),
@@ -318,7 +305,7 @@ void main() {
     expect((more.carry.length, more.chosenAt), (2, start('2026-12-02')));
   });
 
-  test('締めている間に日付が変わったら、「明日も」と残したものは確かめずに今日の3つへ入れる', () {
+  test('締めている間に日付が変わったら、「明日も」と残したものは確かめずに今日やることへ入れる', () {
     final next = TodayFocus(
       date: '2026-12-01',
       picks: [pick('a'), pick('b'), pick('c')],
@@ -335,37 +322,16 @@ void main() {
     expect(closed.carry, isEmpty);
     // 新しい日の「明日も」は、まだ決めていない。
     expect(closed.keep, isEmpty);
-    // 新しい日に、もう3つ選んでいたら、入らない分は前の日の残りとして聞く。
+    // 新しい日に選んだものと「明日も」をどちらも残す。
     final busy = next
         .add(pick('d'))
         .add(pick('e'))
         .close('2026-12-01', keep: {key('a'), key('c')}, drop: {key('b')});
     expect(
       [for (final p in busy.picks) p.itemKey],
-      [key('d'), key('e'), key('a')],
+      [key('d'), key('e'), key('a'), key('c')],
     );
-    expect([for (final p in busy.carry) p.itemKey], [key('c')]);
-  });
-
-  test('3つ選んであっても、片付いたものがあれば、先に選んだものから入れ替わる', () {
-    final focus = TodayFocus(
-      date: '2026-12-01',
-      picks: [pick('a'), pick('b'), pick('c')],
-    );
-    bool open(TodayPick p) => p.itemKey != key('b') && p.itemKey != key('c');
-    expect(focus.full((_) => true), isTrue);
-    expect(focus.full(open), isFalse);
-    expect(() => focus.add(pick('d')), throwsStateError);
-    final next = focus.add(pick('d'), open: open);
-    expect(
-      [for (final p in next.picks) p.itemKey],
-      [key('a'), key('c'), key('d')],
-    );
-    // 件数はいつも3つまで。片付いていないものは、外れない。
-    expect(
-      () => next.add(pick('e'), open: (p) => p.itemKey != key('z')),
-      throwsStateError,
-    );
+    expect(busy.carry, isEmpty);
   });
 
   test('足したばかりの文は仮の名前で覚え、一覧に載ったら、その項目の選択に置き換える', () {
@@ -436,7 +402,7 @@ void main() {
     );
   });
 
-  test('壊れた記録は、読める項目だけを上限まで使う', () {
+  test('壊れた記録は、読める項目だけをすべて使う', () {
     final t = TodayFocus.fromJson({
       'date': '2026-11-21',
       'picks': [
@@ -448,17 +414,17 @@ void main() {
         {'p': 'd', 'k': key('d'), 't': 'y', 'n': -1},
         {'p': 'e', 'k': key('e'), 't': 'z'},
         {'p': 'f', 'k': key('f'), 't': 'z'},
-        {'p': 'g', 'k': key('9'), 't': '上限を超える'},
+        {'p': 'g', 'k': key('9'), 't': '四つ目'},
       ],
       'carry': 'ゴミ',
     });
-    expect(t.picks.map((p) => p.projectId), ['a', 'e', 'f']);
+    expect(t.picks.map((p) => p.projectId), ['a', 'e', 'f', 'g']);
     expect(t.carry, isEmpty);
     expect(TodayFocus.fromJson('ゴミ').isEmpty, isTrue);
     expect(TodayFocus.fromJson({'date': '昨日'}).date, isNull);
   });
 
-  test('今日の3つは端末の設定にVaultごとに保存し、Vaultには何も書かず、翌日は持ち越しの確認になる', () async {
+  test('今日やることは端末の設定にVaultごとに保存し、Vaultには何も書かず、翌日は持ち越しの確認になる', () async {
     final access = MemoryUIAccess();
     final files = multiProjectFiles();
     access.current = fixture(files);
@@ -467,24 +433,18 @@ void main() {
     await c.useSample();
     final items = itemsOf(c.repository!);
     expect(items.length, greaterThanOrEqualTo(4));
-    for (final (project, item) in items.take(3)) {
+    for (final (project, item) in items.take(4)) {
       await c.setToday(project, item.key, true);
     }
     expect(c.today.picks.map((p) => p.itemKey), [
-      for (final (_, i) in items.take(3)) i.key,
+      for (final (_, i) in items.take(4)) i.key,
     ]);
-    await expectLater(
-      c.setToday(items[3].$1, items[3].$2.key, true),
-      throwsA(
-        isA<StateError>().having((e) => e.message, 'message', contains('3件まで')),
-      ),
-    );
     // NOWにない項目は選べない。
     await expectLater(c.setToday('side-app', key('f'), true), throwsStateError);
     expect(access.requests, isEmpty);
     final saved = jsonDecode(access.states['settings.json']!) as Map;
     expect((saved['today'] as Map)['sample']['date'], hubToday());
-    expect((saved['today'] as Map)['sample']['picks'], hasLength(3));
+    expect((saved['today'] as Map)['sample']['picks'], hasLength(4));
 
     // 前の日に選んだことにして、開き直す。選んだ項目は持ち越しの確認へ回る。
     (saved['today'] as Map)['sample']['date'] = '2000-01-01';
@@ -496,16 +456,19 @@ void main() {
     await d.activate(target);
     expect(d.today.picks, isEmpty);
     expect(d.today.carry.map((p) => (p.itemKey, p.carried)), [
-      for (final (_, i) in items.take(3)) (i.key, 1),
+      for (final (_, i) in items.take(4)) (i.key, 1),
     ]);
     // 持ち越しは開いたときに記録し、読み直しても日数は増えない。
     await d.reload();
-    expect(d.today.carry.map((p) => p.carried), [1, 1, 1]);
+    expect(d.today.carry.map((p) => p.carried), [1, 1, 1, 1]);
     // 今日も続ける・外す。
     await d.setToday(items[0].$1, items[0].$2.key, true);
     await d.dropCarried(items[1].$2.key);
     expect(d.today.picks.single.carried, 1);
-    expect(d.today.carry.map((p) => p.itemKey), [items[2].$2.key]);
+    expect(d.today.carry.map((p) => p.itemKey), [
+      items[2].$2.key,
+      items[3].$2.key,
+    ]);
     await d.clearCarried();
     expect(d.today.carry, isEmpty);
     expect(access.requests, isEmpty);
@@ -541,7 +504,7 @@ void main() {
     expect(c.today.picks, isEmpty);
   });
 
-  test('ホーム画面ウィジェットは、今日の3つに選んだ次の一手を先に出す', () {
+  test('ホーム画面ウィジェットは、今日やることに選んだ次の一手を先に出す', () {
     final repo = HubRepository(fixture(ownRows(multiProjectFiles())));
     const settings = HomeWidgetSettings(showText: true);
     expect(homeWidgetContent(repo, confirm: 0, settings: settings)['lines'], [
@@ -593,7 +556,7 @@ void main() {
     await tester.tap(find.byKey(Key('today-$short')));
     await tester.pumpAndSettle();
     expect(nextCount(tester), '1件');
-    // 右の欄の「今日の3つ」で、選んだことが分かり、外すこともできる。
+    // 右の欄の「今日やること」で、選んだことが分かり、外すこともできる。
     await openNextRow(tester, short);
     expect(
       tester.widget<HubOperation>(find.byKey(Key('today-$short'))).selected,
@@ -603,7 +566,7 @@ void main() {
     await openPage(tester, 'home');
     final row = find.byKey(Key('today-row-$short'));
     expect(row, findsOneWidget);
-    expect(find.text('1 / 3'), findsOneWidget);
+    expect(find.text('1件'), findsOneWidget);
     expect(
       tester.getTopLeft(find.byKey(const Key('today'))).dy,
       lessThan(tester.getTopLeft(find.byKey(const Key('today-continue'))).dy),
@@ -662,7 +625,7 @@ void main() {
     expect(find.textContaining('3日続けて残っています。小さく分けると'), findsNWidgets(2));
     await tester.tap(find.byKey(Key('today-keep-$first')));
     await tester.pumpAndSettle();
-    expect(find.text('1 / 3'), findsOneWidget);
+    expect(find.text('1件'), findsOneWidget);
     expect(find.byKey(Key('today-row-$first')), findsOneWidget);
     expect(find.byKey(Key('today-carried-$first')), findsNothing);
     expect(find.byKey(Key('today-carried-$second')), findsOneWidget);
@@ -721,7 +684,7 @@ void main() {
     expect(todayOpen(plain, chosen, since: '2026-11-20'), isTrue);
   });
 
-  testWidgets('今日の3つの定例は「今回を完了」で回だけを片付け、定例そのものは終わらせない', (tester) async {
+  testWidgets('今日やることの定例は「今回を完了」で回だけを片付け、定例そのものは終わらせない', (tester) async {
     tester.view.physicalSize = const Size(1280, 2400);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();

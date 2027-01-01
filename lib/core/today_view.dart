@@ -4,7 +4,7 @@ import 'parser.dart' show clip, plainInline;
 import 'repository.dart';
 import 'today.dart';
 
-// 「今日」の画面に並べるものの計算（「今日の3つ」そのものは`today.dart`）。画面の部品は使わない。
+// 「今日」の画面に並べるものの計算（「今日やること」そのものは`today.dart`）。画面の部品は使わない。
 
 /// まだ選んでいないときに出す、今日やることの候補の数。
 const todayOffers = 3;
@@ -103,25 +103,20 @@ class TodayView {
       ? addingRow(entry) != null
       : todayOpen(repo, entry.pick, since: focus.sinceOf(entry.pick));
 
-  /// 今日の3つに、もう1つ選べないか。
-  late final bool full = focus.full(
-    (p) => todayOpen(repo, p, since: focus.sinceOf(p)),
-  );
-
-  /// 取りかかり中のもの。「続きから」の先頭に出す。今日の3つと持ち越し・期日が近いものに出ているものは除く。
+  /// 取りかかり中のもの。「続きから」の先頭に出す。今日やることと持ち越し・期日が近いものに出ているものは除く。
   late final List<NextRow> doing = [
     for (final r in list.progress)
       if (!_picked(r) && !near.any((n) => n.id == r.id)) r,
   ];
 
-  /// 今日の3つか、前の日の残りに出ているか（締めた後は、前の日の残りの欄はない）。
+  /// 今日やることか、前の日の残りに出ているか（締めた後は、前の日の残りの欄はない）。
   bool _picked(NextRow row) =>
       row.item != null &&
       (focus.picked(row.item!.key) ||
           closed == null && focus.carried(row.item!.key));
 
-  /// 期日が近いもの（期日の近い順。同じ日の中は、やること、決めることの順）。今日の3つと持ち越しに出ているもの・次の回を待つ定例と、
-  /// AIに任せていて期日がまだ先のものは除く。期日の通知で数えるもの（due_notice.dart）は、ここか今日の3つに必ず出る。
+  /// 期日が近いもの（期日の近い順。同じ日の中は、やること、決めることの順）。今日やることと持ち越しに出ているもの・次の回を待つ定例と、
+  /// AIに任せていて期日がまだ先のものは除く。期日の通知で数えるもの（due_notice.dart）は、ここか今日やることに必ず出る。
   late final List<NextRow> near = () {
     final rows = <String, NextRow>{
       for (final r in [...list.dated, ...open.dated])

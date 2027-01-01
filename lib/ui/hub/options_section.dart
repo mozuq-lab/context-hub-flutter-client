@@ -5,6 +5,8 @@ import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../dialogs/options_dialog.dart';
+import '../dialogs/option_ideas_dialog.dart';
+import '../look/buttons.dart';
 import '../undo.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
@@ -20,6 +22,29 @@ extension HubItemOptions on HubViewState {
       !merged &&
       item.section == 'open' &&
       !item.resolved;
+
+  /// 案を出すだけでは問いを片付けないので、答えを送る操作とは別にする。
+  Widget ideasLink(String scope, NowItemRef item, String tag, String about) =>
+      HubLink(
+        'AIに案を出してもらう',
+        key: Key(tag),
+        semanticLabel: 'AIに案を出してもらう: $about',
+        onPressed: busy
+            ? null
+            : () => showOptionIdeas(
+                context,
+                c,
+                scope,
+                item,
+                editable:
+                    optionsAvailable(
+                      scope,
+                      item,
+                      merged: repo.projects[scope]?.merged ?? false,
+                    ) &&
+                    repo.optionsRequestIdFor(item.key) == null,
+              ),
+      );
 
   /// 決めかねているとみなす日数（本体の`item_options.undecided_days`）。
   int get optionsUndecidedDays =>

@@ -401,7 +401,7 @@ void main() {
     expect(access.log, isEmpty);
   });
 
-  testWidgets('締めを保存した後の読み直しが終わるまで断るので、今日の3つは、締めたVaultのものだけが替わる', (t) async {
+  testWidgets('締めを保存した後の読み直しが終わるまで断るので、今日やることは、締めたVaultのものだけが替わる', (t) async {
     final (c, access) = await _start(t, nextVault(_own), 'home');
     // どちらのVaultでも、同じ2件を選んである。
     for (final open in [() => c.activate(_other), c.useSample]) {

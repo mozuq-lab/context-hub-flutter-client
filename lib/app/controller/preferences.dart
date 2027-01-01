@@ -77,8 +77,11 @@ extension HubControllerPreferences on HubController {
         )
         .toList();
     if (pinned) {
-      if (ids.where(repo.projects.containsKey).length >= HubController.maxPins) {
-        throw StateError('ピン留めは${HubController.maxPins}件までです。使っていないものを外してください。');
+      if (ids.where(repo.projects.containsKey).length >=
+          HubController.maxPins) {
+        throw StateError(
+          'ピン留めは${HubController.maxPins}件までです。使っていないものを外してください。',
+        );
       }
       ids.add(projectId);
     }
@@ -116,16 +119,80 @@ extension HubControllerPreferences on HubController {
   bool get preferenceSyncSupported =>
       repository?.intakeFeatures.preferences ?? false;
 
-  /// 端末間でそろえるまとまり。「今日の3つ」は、対応した本体のときだけ。
+  /// 端末間でそろえるまとまり。「今日やること」は、対応した本体のときだけ。
   List<String> get preferenceSyncGroups => [
     for (final g in preferenceGroups)
       if (g != todayGroup || todaySyncSupported) g,
   ];
 
-  /// 本体が「今日の3つ」の共有に対応しているか（対応していなければ、この端末だけに残す）。
+  /// 本体が「今日やること」の共有に対応しているか（対応していなければ、この端末だけに残す）。
   bool get todaySyncSupported => repository?.intakeFeatures.todayPicks ?? false;
 
-  /// 今日の3つをそろえられることを知らせるか（対応した本体で、まだそろえておらず、知らせを閉じていないとき）。
+  static const _oldTodayNotice =
+      '前の版の端末で選んだ一覧が届きました。この端末の選択は変更していません。すべての端末を更新し、並べ替えなどで選択を確かめ直すと、この端末から共有します。';
+
+  bool _beyondLegacy(TodayFocus focus) =>
+      focus.picks.length > 3 || focus.carry.length > 6;
+
+  /// 旧本体の件数や依頼の容量を超えたら、今日の分だけ送受信を止める。先頭の数件だけで上書きしない。
+  String? get todaySharingProblem {
+    final limits = repository?.intakeFeatures.todayPickLimits;
+    final focus = today;
+    // 本体の更新直後にも、別の端末から遅れて旧形式の版が届くことがある。
+    // 旧端末がすべてを読めなかった可能性があれば、並べ替えなど次の本人操作まで待つ。
+    final shared = repository?.sharedPreferences[todayGroup];
+    if (preferenceSyncEnabled &&
+        shared != null &&
+        !shared.allToday &&
+        _beyondLegacy(focus) &&
+        shared.updatedAt.isAfter(
+          _preferenceTime(todayGroup) ?? focus.chosenAt ?? DateTime(0),
+        )) {
+      return _oldTodayNotice;
+    }
+    if (limits == null) return null;
+    if (limits.max != null &&
+        (focus.picks.length > limits.max! ||
+            focus.carry.length > limits.carryMax! ||
+            _syncVault?['todayAll'] == true ||
+            repository?.sharedPreferences[todayGroup]?.allToday == true)) {
+      return 'この版の本体では「今日やること」をすべて共有できません。選択は端末に残しています。本体と各端末のアプリを更新してください。';
+    }
+    final value = _todayValue(focus);
+    if ((value['picks'] as List).length != focus.picks.length ||
+        ((value['carry'] as List?)?.length ?? 0) != focus.carry.length) {
+      return '共有できない項目があるため、「今日やること」は端末だけに残しています。';
+    }
+    final payload = encodePreferencesPayload(
+      preferenceSyncEnabled ? _deviceName : 'app-000000000000',
+      {
+        todayGroup: (
+          at: _preferenceTime(todayGroup) ?? DateTime.now(),
+          value: value,
+        ),
+      },
+      allToday: limits.max == null,
+    );
+    final budget = min(
+      preferencesMaxBytes,
+      limits.maxBytes ?? preferencesMaxBytes,
+    );
+    if (utf8.encode(payload).length > budget) {
+      return '「今日やること」の共有に必要な容量が上限（$budgetバイト）を超えています。端末にはすべて残しています。項目を減らすと共有できます。';
+    }
+    return null;
+  }
+
+  Map<String, Object?> _todayValue(TodayFocus focus) {
+    final limits = repository!.intakeFeatures.todayPickLimits!;
+    return encodeToday(
+      focus.shared,
+      textMaxChars: limits.textMaxChars,
+      keep: limits.max == null ? focus.keep : const {},
+    );
+  }
+
+  /// 今日やることをそろえられることを知らせるか（対応した本体で、まだそろえておらず、知らせを閉じていないとき）。
   bool get offersTodaySync =>
       todaySyncSupported &&
       !preferenceSyncEnabled &&
@@ -206,10 +273,9 @@ extension HubControllerPreferences on HubController {
   ) {
     final vault = _syncFor(identity);
     if (vault == null) return null;
-    if (_mapOf(vault, 'ops')[group] case {
-      'id': final String id,
-      'hash': final String hash,
-    } when _operationIdPattern.hasMatch(id)) {
+    if (_mapOf(vault, 'ops')[group]
+        case {'id': final String id, 'hash': final String hash}
+        when _operationIdPattern.hasMatch(id)) {
       return (id: id, hash: hash);
     }
     return null;
@@ -251,13 +317,7 @@ extension HubControllerPreferences on HubController {
           body != null &&
           preferenceEntryOf(body, group)?.at.millisecondsSinceEpoch ==
               at.millisecondsSinceEpoch) {
-        _setPreferenceState(
-          identity,
-          group,
-          at,
-          dirty: false,
-          sent: requestId,
-        );
+        _setPreferenceState(identity, group, at, dirty: false, sent: requestId);
       }
     }
     return changed;
@@ -308,7 +368,7 @@ extension HubControllerPreferences on HubController {
     return marked;
   }
 
-  /// 変えたまとまりを、続けて変えるのを待ってから送る。今日の3つは、何度か続けて選ぶことが多く、送るたびにVaultのファイルが
+  /// 変えたまとまりを、続けて変えるのを待ってから送る。今日やることは、何度か続けて選ぶことが多く、送るたびにVaultのファイルが
   /// 増えるので、長めに待ってまとめる。
   void _schedulePreferenceSend() {
     final only = _unsent(location?.identity);
@@ -356,7 +416,7 @@ extension HubControllerPreferences on HubController {
       preferencesUnsureNotice =
           'ほかの端末とそろえる依頼を、Vaultに保存できたか確かめられませんでした。少し間をあけて、もう一度確かめます。';
 
-  /// 途中で止まった、好みや今日の3つをそろえる依頼を片付け、まだ確かめられていない操作（[waiting]の残り）を返す。
+  /// 途中で止まった、好みや今日やることをそろえる依頼を片付け、まだ確かめられていない操作（[waiting]の残り）を返す。
   ///
   /// この依頼はアプリが自動で送る（隠したときなど、本人が見ていないところで止まる）ので、本人のほかの操作を止めない（[unconfirmed]）。
   /// 中身は端末の設定にあるので、依頼のファイルがないと確かめられたら、その操作は破棄し、次に送るときに新しい操作として作り直す。
@@ -438,8 +498,7 @@ extension HubControllerPreferences on HubController {
       ];
       if (waiting.isNotEmpty) {
         // 止めている間は、そろえていないことを好みの画面で伝える（黙って止めない）。
-        preferenceNotice =
-            waiting.every(preferenceRequest)
+        preferenceNotice = waiting.every(preferenceRequest)
             ? preferencesUnsureNotice
             : preferencesPausedNotice;
         return;
@@ -462,9 +521,11 @@ extension HubControllerPreferences on HubController {
               value = {'max_chars': basket.maxChars};
             }
           case todayGroup:
-            if (repo.intakeFeatures.todayPickLimits case final limits?) {
-              value = encodeToday(today.shared, limits);
+            if (todaySharingProblem case final problem?) {
+              notices.add(problem);
+              continue;
             }
+            if (todaySyncSupported) value = _todayValue(today);
           case 'templates':
             final list = await templates.list();
             if (!still()) return;
@@ -500,9 +561,12 @@ extension HubControllerPreferences on HubController {
           stuck = true;
           continue;
         }
+        final allToday =
+            group == todayGroup &&
+            repo.intakeFeatures.todayPickLimits?.maxBytes != null;
         final payload = encodePreferencesPayload(_deviceName, {
           group: (at: at, value: value),
-        });
+        }, allToday: allToday);
         if (preferenceGroupsOf(payload) == null) {
           // 本体の受付ファイルの上限（32KiB）を超えるなど、送れない形。
           notices.add(
@@ -513,7 +577,8 @@ extension HubControllerPreferences on HubController {
         // 同じ内容は同じ操作IDで送る（結果が不明になった後は、新しい依頼を作らずに同じ操作の保存を確かめる）。
         // 操作IDは送る前に端末の設定へ残す。残せなければ、今回は送らない。
         // 本人が破棄した操作・記録を作る前に止まった操作（どちらも何も送っていない）は、新しい操作IDで送る。
-        final hash = digest(payload), kept = _preferenceOperation(identity, group);
+        final hash = digest(payload),
+            kept = _preferenceOperation(identity, group);
         final reuse =
             kept != null &&
             kept.hash == hash &&
@@ -600,7 +665,7 @@ extension HubControllerPreferences on HubController {
   }
 
   /// この端末で、まだ何も決めていないまとまりか（空のピン留め・はじめのままのひな形と上限・片付いていないものが、前の日の残りにもない
-  /// 今日の3つ）。
+  /// 今日やること）。
   Future<bool> _undecided(String group) async => switch (group) {
     'pins' => _storedPins().isEmpty,
     'templates' =>
@@ -610,8 +675,8 @@ extension HubControllerPreferences on HubController {
     _ => false,
   };
 
-  /// この端末の今日の3つに、まだ版がないとき（そろえ始めるときなど）に、Vaultにある3つ[shared]を取り込むか。後から決めたほうを残し、
-  /// 残っているもののない3つには替えない。[useVault]は、そろえ始めるときに本人が選んだ答え（どちらも同じ日に決めたときと、Vaultにある3つに
+  /// この端末の今日やることに、まだ版がないとき（そろえ始めるときなど）に、Vaultにある選択[shared]を取り込むか。後から決めたほうを残し、
+  /// 残っているもののない選択には替えない。[useVault]は、そろえ始めるときに本人が選んだ答え（どちらも同じ日に決めたときと、Vaultにある選択に
   /// 何も残っていないときに使う）。
   bool _takesToday(SharedPreference shared, {bool? useVault}) {
     final value = todayValue(shared.value), mine = today.chosenAt;
@@ -632,7 +697,7 @@ extension HubControllerPreferences on HubController {
         : !shared.updatedAt.isBefore(mine);
   }
 
-  /// まだ版のない今日の3つを送るときの日時。本人が決めた日時のままにして、ほかの端末でその後に決めたもの（まだ届いていないもの）には
+  /// まだ版のない今日やることを送るときの日時。本人が決めた日時のままにして、ほかの端末でその後に決めたもの（まだ届いていないもの）には
   /// 負けるようにする。Vaultにある[shared]に替えるときは、それより後にする。
   DateTime _todayVersion(SharedPreference? shared) {
     final at = today.chosenAt ?? DateTime.now().toUtc(),
@@ -644,7 +709,7 @@ extension HubControllerPreferences on HubController {
   /// falseなら、この端末の好みを送って、ほかの端末にそろえてもらう。
   ///
   /// どちらでも、この端末でまだ何も決めていないまとまりは送らず、Vaultにあれば取り込む（空や、はじめのままのものを送って、ほかの端末で
-  /// 決めたものを消さない。その依頼がまだ届いていなくても）。今日の3つは、どちらでも、後の日に決めたほうにする（[_takesToday]）。
+  /// 決めたものを消さない。その依頼がまだ届いていなくても）。今日やることは、どちらでも、後の日に決めたほうにする（[_takesToday]）。
   /// 前の日の残りしかなければ、Vaultに何もない間は送らない。
   Future<PreferencePlan> preferencePlan({required bool useVault}) async {
     final sent = <String>[],
@@ -652,6 +717,7 @@ extension HubControllerPreferences on HubController {
         taken = <String>[],
         replaced = <String>[];
     for (final group in preferenceSyncGroups) {
+      if (group == todayGroup && todaySharingProblem != null) continue;
       final undecided = await _undecided(group),
           ofToday = group == todayGroup,
           shared = repository?.sharedPreferences[group];
@@ -706,6 +772,14 @@ extension HubControllerPreferences on HubController {
     }
     final plan = useVault ? plans.vault : plans.device;
     _preferenceSync['vaults'] = vaults;
+    if (todaySyncSupported && todaySharingProblem != null && !today.isEmpty) {
+      _setPreferenceState(
+        target.identity,
+        todayGroup,
+        _todayVersion(null),
+        dirty: true,
+      );
+    }
     // 送るほうに、先に印を付ける（取り込むのを待つ間に自動の読込が割り込んで、Vaultにあるもので上書きしないように）。
     for (final group in plan.sent) {
       final shared = repository?.sharedPreferences[group];
@@ -776,7 +850,20 @@ extension HubControllerPreferences on HubController {
       final shared = repo.sharedPreferences[group];
       var local = _preferenceTime(group, identity);
       if (shared == null) continue;
+      if (group == todayGroup) {
+        if (todaySharingProblem != null ||
+            (!shared.allToday && vault['todayAll'] == true)) {
+          continue;
+        }
+      }
       if (sent is String && shared.requestId == sent) {
+        // 保存した段階ではまだ本体に届いていない。本体が実際に新形式を記録してから、旧形式への逆戻りを止める。
+        if (group == todayGroup &&
+            shared.allToday &&
+            vault['todayAll'] != true) {
+          vault['todayAll'] = true;
+          changed = true;
+        }
         if (!dirty && local != shared.updatedAt) {
           _setPreferenceState(identity, group, shared.updatedAt, dirty: false);
           changed = true;
@@ -791,7 +878,15 @@ extension HubControllerPreferences on HubController {
         }
       }
       if (local != null && !shared.updatedAt.isAfter(local)) continue;
-      // そろえ始めた後に本体やアプリが対応したときなど、この端末の3つにまだ版がなければ、後から決めたほうを残す。
+      // 受け取り時刻で補正した後に旧形式のほうが新しくなる場合も、端末の全件を残す。
+      if (local != null &&
+          group == todayGroup &&
+          !shared.allToday &&
+          _beyondLegacy(today)) {
+        notices.add(_oldTodayNotice);
+        continue;
+      }
+      // そろえ始めた後に本体やアプリが対応したときなど、この端末の選択にまだ版がなければ、後から決めたほうを残す。
       if (local == null &&
           group == todayGroup &&
           _remains(today) &&
@@ -813,13 +908,18 @@ extension HubControllerPreferences on HubController {
       }
       if (location?.identity != identity) return;
     }
-    // 受け取った3つの行の名前が、もう変わっていれば、いまの名前を送り直す。
+    // 受け取った選択の行の名前が、もう変わっていれば、いまの名前を送り直す。
     if (_syncToday()) changed = true;
     if (notices.isNotEmpty) preferenceNotice = notices.join('\n');
     if (changed) {
       try {
         await _writeSettings();
-      } catch (_) {}
+      } catch (e) {
+        if (e is StateError &&
+            e.message == HubControllerSeen.settingsTooLarge) {
+          todayStorageProblem = e.message;
+        }
+      }
     }
     // 送れなくて間をあけている間は、読み込むたびには試さない。
     if (_unsent(identity).isNotEmpty &&
@@ -872,9 +972,15 @@ extension HubControllerPreferences on HubController {
         final before = today, first = _preferenceTime(group, identity) == null;
         _putToday(
           identity,
-          TodayFocus.shared(value, before, at: shared.updatedAt),
+          TodayFocus.shared(
+            value,
+            before,
+            at: shared.updatedAt,
+            keep: sharedTodayKeep(shared),
+          ),
         );
-        // この端末で選んだ今日の3つが外れたときだけ知らせる（前の日の残りと、片付いたもの、もう一覧に見つからないもの、ほかの端末で
+        if (shared.allToday) _syncVault?['todayAll'] = true;
+        // この端末で選んだ今日やることが外れたときだけ知らせる（前の日の残りと、片付いたもの、もう一覧に見つからないもの、ほかの端末で
         // 選んだままのものは数えない）。はじめて取り込むときは、ほかの端末がまだ知らない、前の日の残りも数える。
         final now = today, open = _openIn(before), repo = repository;
         bool listed(TodayPick p) =>
@@ -901,7 +1007,7 @@ extension HubControllerPreferences on HubController {
     );
   }
 
-  /// この端末で今日の3つに選んでいたものが、ほかの端末での変更で外れたことの知らせがあるか。
+  /// この端末で今日やることに選んでいたものが、ほかの端末での変更で外れたことの知らせがあるか。
   bool get todayReplaced => _todayReplaced;
 
   /// 知らせを受け取り、空にする。
@@ -1076,7 +1182,7 @@ extension HubControllerPreferences on HubController {
       if (!current()) return false;
       lastCheckedAt = DateTime.now();
       if (_sameSnapshot(previous, data)) {
-        // ファイルは変わっていなくても、日付が変われば今日の3つの持ち越しを反映し、反映の遅れなど、時刻で変わる表示を描き直す。
+        // ファイルは変わっていなくても、日付が変われば今日やることの持ち越しを反映し、反映の遅れなど、時刻で変わる表示を描き直す。
         final rolled = _syncToday();
         if (rolled) await _writeSettings().catchError((Object _) {});
         if (rolled || _clock != _shownClock) _changed();

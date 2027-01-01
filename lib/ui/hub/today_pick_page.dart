@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../app/controller.dart';
 import '../../core/next_list.dart';
 import '../../core/parser.dart' show clip;
 import '../../core/today.dart';
@@ -13,7 +12,6 @@ import '../look/look.dart';
 import '../look/marks.dart';
 import '../look/phrase_text.dart';
 import '../look/row.dart';
-import '../notice.dart';
 import 'columns.dart';
 import 'hub_view.dart';
 import 'next_page.dart';
@@ -25,11 +23,11 @@ import 'today_page.dart';
 
 typedef _PickGroup = ({String title, List<NextRow> rows, bool scoped});
 
-/// 今日の3つを、「次の一手」の並びから選ぶ画面（「今日」の中で開く）。
+/// 今日やることを、「次の一手」の並びから選ぶ画面（「今日」の中で開く）。
 ///
-/// 上に3つの枠を付けたまま、下の行を押して選ぶ・外す。押したらすぐに入るので、「決める」は戻るだけ。
+/// 上の一覧で順番を変え、下の行を押して選ぶ・外す。押したらすぐに入るので、「決める」は戻るだけ。
 extension HubTodayPick on HubViewState {
-  /// 今日の3つを選ぶ画面を開く（ほかの画面からも。知らせの「選び直す」は、設定を開いた後にも押せる）。
+  /// 今日やることを選ぶ画面を開く。
   void openTodayPick() {
     if (!mounted || widget.page != 'home') {
       widget.shell.open('home', const HubPlace(picking: true, direct: true));
@@ -66,7 +64,8 @@ extension HubTodayPick on HubViewState {
     final list = wideWindow
             ? view.list
             : nextListOf(repo, now: view.now, picked: const {}),
-        groups = _pickGroups(list);
+        groups = _pickGroups(list),
+        keys = {for (final p in view.focus.picks) p.itemKey};
     return columns(
       at: 'home-pick',
       rows: [
@@ -76,10 +75,10 @@ extension HubTodayPick on HubViewState {
       notices: notices,
       top: (frame) => _pickTop(view, frame),
       // 枠を上に付けたままでも、下に選ぶ行が何行か見える高さ。
-      topRoom: (frame) => (_pickStacked(frame) ? 560 : 440) * _pickScale,
+      topRoom: (frame) => 520 * _pickScale,
       middle: (frame) => [
         for (final (i, g) in groups.indexed)
-          _pickGroup(g, listView(list, frame), first: i == 0),
+          _pickGroup(g, listView(list, frame), keys, first: i == 0),
         if (groups.isEmpty)
           nextInset(
             PhraseText(
@@ -124,27 +123,13 @@ extension HubTodayPick on HubViewState {
 
   double get _pickScale => MediaQuery.textScalerOf(context).scale(10) / 10;
 
-  /// 幅が狭いときは、枠を1列に積む。
-  bool _pickStacked(ColumnFrame frame) => frame.width < 540 * _pickScale;
-
   Widget _pickTop(TodayView view, ColumnFrame frame) {
-    final look = HubLook.of(context),
-        stacked = _pickStacked(frame),
-        // 片付いたものは、次に選んだものと入れ替わるので、枠には出さない。
-        picks = [
-          for (final p in view.focus.picks)
-            if (todayOpen(repo, p, since: view.focus.sinceOf(p))) p,
-        ];
-    final slots = [
-      for (var i = 0; i < todayMax; i++)
-        _slot(
-          i,
-          i < picks.length ? todayEntry(repo, picks[i]) : null,
-          look,
-          // 選ぶたびに枠の高さが変わると、下の行がずれて別のものを押してしまうので、決まった行数の高さにする。
-          lines: stacked ? 1 : 2,
-        ),
-    ];
+    final look = HubLook.of(context), picks = view.focus.picks;
+    // 選んだ件数で下の行がずれないように、この中だけを送れるようにする。
+    final height = math.max(
+      look.touch ? 60.0 : 44.0,
+      MediaQuery.textScalerOf(context).scale(look.body) * 1.5 + 18,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -158,7 +143,7 @@ extension HubTodayPick on HubViewState {
                   Semantics(
                     header: true,
                     child: PhraseText(
-                      '今日の3つを選ぶ',
+                      '今日やることを選ぶ',
                       style: frame.wide
                           ? look.headingStyle
                           : look.sectionStyle(look.title),
@@ -167,7 +152,7 @@ extension HubTodayPick on HubViewState {
                   Padding(
                     padding: EdgeInsets.only(bottom: frame.wide ? 5 : 3),
                     child: Text(
-                      '${picks.length} / $todayMax',
+                      '${picks.length}件',
                       key: const Key('pick-count'),
                       style: look.numberStyle,
                     ),
@@ -185,162 +170,149 @@ extension HubTodayPick on HubViewState {
           ],
         ),
         const SizedBox(height: 14),
-        if (!stacked)
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (i, slot) in slots.indexed) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  Expanded(child: slot),
-                ],
-              ],
-            ),
-          )
-        else
-          for (final (i, slot) in slots.indexed)
-            Padding(
-              padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
-              child: slot,
-            ),
-        Padding(
-          padding: const EdgeInsets.only(top: 10),
-          // 文が替わっても下の行がずれないように、どちらの文も入る高さにしておく。
-          child: Stack(
-            children: [
-              for (final (text, shown, key) in [
-                ('下の行を押すと入り、もう一度押すと外れます。', !view.full, null),
-                (
-                  '3つ選んであります。入れ替えるときは、上の×で外してください。',
-                  view.full,
-                  const Key('pick-full'),
-                ),
-              ])
-                Visibility(
-                  visible: shown,
-                  maintainState: true,
-                  maintainAnimation: true,
-                  maintainSize: true,
-                  child: PhraseText(
-                    text,
-                    key: shown ? key : null,
-                    style: look.noteStyle,
+        SizedBox(
+          key: const Key('pick-list'),
+          height: height * 2 + 8,
+          child: picks.isEmpty
+              ? Center(child: PhraseText('まだ選んでいません。', style: look.noteStyle))
+              : ListView.separated(
+                  primary: false,
+                  itemCount: picks.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (_, i) => _slot(
+                    i,
+                    picks.length,
+                    todayEntry(repo, picks[i]),
+                    look,
+                    height,
                   ),
                 ),
-            ],
-          ),
+        ),
+        const SizedBox(height: 10),
+        PhraseText(
+          '下の行を押すと入り、もう一度押すと外れます。上の一覧で順番を変えられます。',
+          style: look.noteStyle,
         ),
         const SizedBox(height: 14),
       ],
     );
   }
 
-  /// 選んだものの枠。
-  Widget _slot(int i, TodayEntry? entry, HubLook look, {required int lines}) =>
-      Semantics(
-        container: true,
-        label: entry == null
-            ? '${i + 1}つめは、まだ'
-            : '${i + 1}つめ: ${clip(entry.line, 60)}',
-        child: _slotBox(i, entry, look, lines),
-      );
-
-  Widget _slotBox(int i, TodayEntry? entry, HubLook look, int lines) {
-    final on = entry != null;
-    // 文の高さ（[lines]行）と、上下の余白。
-    final height =
-            (MediaQuery.textScalerOf(context).scale(look.body) * 1.5)
-                    .ceilToDouble() *
-                lines +
-            18,
-            // 1行だけの枠では縦の中央に、2行分の枠では上にそろえる。
-            middle =
-            lines == 1;
-    return DecoratedBox(
-      key: Key('pick-slot-$i'),
-      decoration: BoxDecoration(
-        color: on ? look.sel : null,
-        borderRadius: BorderRadius.circular(look.r1),
-        border: Border.all(color: on ? look.acc : look.line2),
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            // 指では、×（48）と上下の余白（6ずつ）が入る高さ。
-            minHeight: math.max(look.touch ? 60 : 44, height),
+  /// 選んだもの。長い一覧でも、行番号で別の項目を動かさないようにキーで渡す。
+  Widget _slot(
+    int i,
+    int length,
+    TodayEntry entry,
+    HubLook look,
+    double height,
+  ) {
+    final pick = entry.pick, name = clip(entry.line, 60);
+    Widget button(String id, String verb, Widget icon, VoidCallback? run) =>
+        IconButton(
+          key: Key('pick-$id-$i'),
+          tooltip: '「$name」を$verb',
+          constraints: BoxConstraints.tightFor(
+            width: look.touch ? 48 : 30,
+            height: look.touch ? 48 : 30,
           ),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(12, 6, on ? 4 : 12, 6),
-            child: Row(
-              crossAxisAlignment: middle
-                  ? CrossAxisAlignment.center
-                  : CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: EdgeInsets.only(top: middle ? 0 : 5),
-                  child: ExcludeSemantics(
-                    child: Text('${i + 1}', style: look.numberStyle),
+          padding: EdgeInsets.zero,
+          onPressed: run == null
+              ? null
+              : () {
+                  // 続けて押したとき、前に詰まった隣のものを動かしたり外したりしない。
+                  if (takePress()) run();
+                },
+          icon: icon,
+        );
+    const arrow = HubIcon(HubIcons.up, size: 16);
+    return Semantics(
+      container: true,
+      label: '${i + 1}つめ: $name',
+      child: Container(
+        key: Key('pick-slot-$i'),
+        height: height,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        decoration: BoxDecoration(
+          color: look.sel,
+          borderRadius: BorderRadius.circular(look.r1),
+          border: Border.all(color: look.acc),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: Row(
+            children: [
+              Flexible(
+                flex: 1,
+                child: ExcludeSemantics(
+                  child: Text(
+                    '${i + 1}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: look.numberStyle,
                   ),
                 ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Padding(
-                    padding: middle
-                        ? EdgeInsets.zero
-                        : const EdgeInsets.only(top: 4, bottom: 2),
-                    child: ExcludeSemantics(
-                      child: PhraseText(
-                        on ? clip(entry.line, 60) : 'まだ',
-                        maxLines: lines,
-                        overflow: TextOverflow.ellipsis,
-                        style: look.bodyStyle.copyWith(
-                          height: 1.5,
-                          color: on ? look.ink : look.mute,
-                        ),
-                      ),
-                    ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                flex: 5,
+                child: ExcludeSemantics(
+                  child: PhraseText(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: look.bodyStyle,
                   ),
                 ),
-                if (on)
-                  IconButton(
-                    key: Key('pick-remove-$i'),
-                    tooltip: '「${clip(entry.text, 30)}」を外す',
-                    constraints: BoxConstraints.tightFor(
-                      width: look.touch ? 48 : 30,
-                      height: look.touch ? 48 : 30,
-                    ),
-                    padding: EdgeInsets.zero,
-                    onPressed: () {
-                      // 外すと、残りの枠が前に詰まる。続けて押しても、隣のものまで外さない。
-                      if (!takePress()) return;
-                      setToday(entry.pick.projectId, entry.pick.itemKey, false);
-                    },
-                    icon: const HubIcon(HubIcons.close, size: 15),
-                  ),
-              ],
-            ),
+              ),
+              button(
+                'up',
+                '上へ',
+                arrow,
+                i == 0 ? null : () => moveToday(pick.itemKey, -1),
+              ),
+              button(
+                'down',
+                '下へ',
+                const RotatedBox(quarterTurns: 2, child: arrow),
+                i == length - 1 ? null : () => moveToday(pick.itemKey, 1),
+              ),
+              button(
+                'remove',
+                '外す',
+                const HubIcon(HubIcons.close, size: 15),
+                () => setToday(pick.projectId, pick.itemKey, false),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  Widget _pickGroup(_PickGroup group, NextView view, {required bool first}) =>
-      screenPart('pick-${group.title}', gap: first ? 18 : null, [
-        nextInset(HubSection(group.title, count: group.rows.length)),
-        for (final row in group.rows)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 2),
-            child: _pickRow(row, view, project: !group.scoped),
-          ),
-      ]);
+  Widget _pickGroup(
+    _PickGroup group,
+    NextView view,
+    Set<String> keys, {
+    required bool first,
+  }) => screenPart('pick-${group.title}', gap: first ? 18 : null, [
+    nextInset(HubSection(group.title, count: group.rows.length)),
+    for (final row in group.rows)
+      Padding(
+        padding: const EdgeInsets.only(bottom: 2),
+        child: _pickRow(row, view, keys, project: !group.scoped),
+      ),
+  ]);
 
   /// 選ぶ行。行のどこを押しても、選ぶ・外す。
-  Widget _pickRow(NextRow row, NextView view, {required bool project}) {
+  Widget _pickRow(
+    NextRow row,
+    NextView view,
+    Set<String> keys, {
+    required bool project,
+  }) {
     final look = HubLook.of(context),
         item = row.item!,
-        on = c.today.picked(item.key),
+        on = keys.contains(item.key),
         when = nextWhen(row, view.today),
         notes = [
           ...nextNotes(row, view.today),
@@ -358,9 +330,7 @@ extension HubTodayPick on HubViewState {
       focusNode: nextLine(row.id),
       onTap: () {
         if (nextShifting) return;
-        !on && c.todayFull
-            ? notice(context, '3つ選んであります。入れ替えるときは、上の×で外してください。')
-            : setToday(row.scope, item.key, !on);
+        setToday(row.scope, item.key, !on);
       },
       checked: on,
       semanticLabel: nextSpoken(row, view.today, notes: notes),

@@ -437,9 +437,9 @@ extension HubItemMore on HubViewState {
               : () => writeItemNote(scope, item),
         );
 
-  /// 今日の3つから外す（片付いたものと、片付ける依頼を送ったものには、4つの操作が出ない）。
+  /// 今日やることから外す（片付いたものと、片付ける依頼を送ったものには、4つの操作が出ない）。
   Widget unpickLink(String scope, NowItemRef item) => HubLink(
-    '今日の3つから外す',
+    '今日やることから外す',
     key: const Key('pane-today-remove'),
     color: HubLook.of(context).sub,
     onPressed: () => leaveNext(() => setToday(scope, item.key, false)),

@@ -25,7 +25,7 @@ import 'next_vault.dart';
 import 'today_page_test.dart' show at, startToday;
 import 'work_records_test.dart' show protocol;
 
-/// 「今日の3つ」を、好みと同じ仕組みで端末の間でそろえることを確かめる。
+/// 「今日やること」を、好みと同じ仕組みで端末の間でそろえることを確かめる。
 ///
 /// 端末ごとの選び方・日付が変わったときの残りは`today_test.dart`、画面は`today_page_test.dart`、好みの依頼の送り方（結果が不明に
 /// なったときなど）は`recurring_ask_preferences_test.dart`が確かめる。
@@ -45,7 +45,7 @@ String _day(int days) => addScheduleDays(hubToday(), days);
 DateTime _on(int days, [int hour = 12]) =>
     DateTime.parse('${_day(days)}T${'$hour'.padLeft(2, '0')}:00:00+09:00');
 
-/// [index]を[days]日前（負の数）に選んでから、[opened]の日に答えずに開いただけの端末に残っている、今日の3つ。[old]なら、決めた日時を
+/// [index]を[days]日前（負の数）に選んでから、[opened]の日に答えずに開いただけの端末に残っている、今日やること。[old]なら、決めた日時を
 /// 残さない前の版のアプリのもの。
 TodayFocus _left(
   int index,
@@ -64,7 +64,7 @@ TodayFocus _left(
   return focus;
 }
 
-/// 今日の3つと、前の日の残りの、行の番号。
+/// 今日やることと、前の日の残りの、行の番号。
 List<int> _picks(HubController c) => [
   for (final p in c.today.picks)
     [for (var i = 0; i < _seeds.length; i++) _key(i)].indexOf(p.itemKey),
@@ -127,7 +127,7 @@ class _Access extends SeedAccess {
         (id, (jsonDecode(body) as Map)['groups'][group]),
   ];
 
-  /// 今日の3つの、まだ送っていない版の日時を[by]だけ先にする（時計の進んだ端末で選んだことにする）。
+  /// 今日やることの、まだ送っていない版の日時を[by]だけ先にする（時計の進んだ端末で選んだことにする）。
   void ahead(Duration by) {
     final settings = jsonDecode(states['settings.json']!) as Map,
         vaults = settings['preferenceSync']['vaults'] as Map;
@@ -138,7 +138,7 @@ class _Access extends SeedAccess {
     states['settings.json'] = jsonEncode(settings);
   }
 
-  /// 端末の設定に、選んだものとして[focus]だけが残っていることにする。[syncing]なら、好みはもうそろえていて、今日の3つにはまだ版がない。
+  /// 端末の設定に、選んだものとして[focus]だけが残っていることにする。[syncing]なら、好みはもうそろえていて、今日やることにはまだ版がない。
   void leave(TodayFocus focus, {bool syncing = false}) =>
       states['settings.json'] = jsonEncode({
         'handle': 'sample',
@@ -229,7 +229,7 @@ Future<(HubController, _Access)> _device([
   return (c, access);
 }
 
-/// 「今日の3つ」をそろえることに対応する前の本体が書いたVaultにする。
+/// 「今日やること」をそろえることに対応する前の本体が書いたVaultにする。
 Map<String, String> _before(Map<String, String> files) => {
   ...files,
   intakeFeaturesPath: jsonEncode(
@@ -237,7 +237,7 @@ Map<String, String> _before(Map<String, String> files) => {
   ),
 };
 
-/// ほかの端末が送って本体が記録した、今日の3つ（[others]は、ほかのまとまり）。[at]は決めた日時（渡さなければ、選んだ日の昼。今日の
+/// ほかの端末が送って本体が記録した、今日やること（[others]は、ほかのまとまり）。[at]は決めた日時（渡さなければ、選んだ日の昼。今日の
 /// ものは1分前）。
 String _file(
   Map<String, Object?>? value, {
@@ -272,7 +272,7 @@ String _file(
 /// すぐ後に、ほかの端末で決めたことにする日時。
 DateTime get _soon => DateTime.now().add(const Duration(seconds: 5));
 
-/// ほかの端末で決めた、今日の3つのほかの好み。
+/// ほかの端末で決めた、今日やることのほかの好み。
 const _elsewhere = {
   'pins': {
     'ids': [_project],
@@ -310,15 +310,24 @@ void main() {
         ('2026-12-31', 2),
       );
       expect(todayValue({'date': '2026-12-30', 'picks': []})!.picks, isEmpty);
+      for (final picks in [
+        [_pick(0), _pick(1), _pick(2), _pick(3)],
+        [
+          {..._pick(0), 'keep': true},
+        ],
+      ]) {
+        final data = {'date': '2026-12-30', 'picks': picks};
+        expect(
+          () => parseSharedPreferences(jsonDecode(_file(data))),
+          throwsFormatException,
+        );
+        expect(todayValue(data), isNotNull);
+      }
       final wrong = <String, Map<String, dynamic>>{
         '日付がない': {'picks': []},
         '日付が違う': {'date': '2026-13-30', 'picks': []},
         '選んだものがない': {'date': '2026-12-30'},
         '知らない欄': {'date': '2026-12-30', 'picks': [], 'keep': []},
-        '4件': {
-          'date': '2026-12-30',
-          'picks': [for (var i = 0; i < 4; i++) _pick(i)],
-        },
         '同じ項目': {
           'date': '2026-12-30',
           'picks': [a],
@@ -391,7 +400,7 @@ void main() {
       });
     });
 
-    test('受け取った3つは、同じ項目の端末だけの欄を引き継ぎ、1日先の日付はそのまま使う', () {
+    test('受け取った選択は、同じ項目の端末だけの欄を引き継ぎ、1日先の日付はそのまま使う', () {
       final value = todayValue({
         'date': '2026-12-30',
         'picks': [_pick(0), _pick(1)],
@@ -405,7 +414,7 @@ void main() {
         ),
       );
       expect([for (final p in focus.picks) p.input], [null, 'IN-1']);
-      // 「明日も」は送らないので、日を締めてあるかで決め直す。
+      // 旧形式には「明日も」がないので、日を締めてあるかで決め直す。
       expect(focus.keep, isEmpty);
       expect(focus.elsewhere, isTrue);
       expect(focus.keepAll().keep, {_key(0), _key(1)});
@@ -424,7 +433,148 @@ void main() {
     });
   });
 
-  test('送った今日の3つを、本体が受け取って記録し、読み戻せる', () async {
+  Map<String, String> allToday({int bytes = 32768}) {
+    final files = nextVault(_seeds);
+    files[intakeFeaturesPath] = jsonEncode(
+      (jsonDecode(files[intakeFeaturesPath]!) as Map)
+        ..['today_picks'] = {
+          'group': 'today_all',
+          'text_max_chars': 40,
+          'max_bytes': bytes,
+        },
+    );
+    return files;
+  }
+
+  test('端末の設定の容量を超える変更は理由を知らせ、すでに選んだものを減らさない', () async {
+    final existing = TodayFocus(
+      date: hubToday(),
+      picks: [
+        for (var i = 0; i < 240; i++)
+          TodayPick(_project, i.toRadixString(16).padLeft(64, '0'), 'あ' * 40),
+      ],
+    );
+    final access = _Access(allToday())..leave(existing);
+    final (c, _) = await _device(null, access);
+    await expectLater(
+      c.setToday(_project, _key(0), true),
+      throwsA(isA<StateError>().having((e) => e.message, '理由', contains('容量'))),
+    );
+    expect(c.today.picks, hasLength(240));
+    expect(access.requests, isEmpty);
+    await c.setToday(_project, existing.picks.first.itemKey, false);
+    expect(c.today.picks, hasLength(239));
+  });
+
+  test('旧本体や容量超過のときは一部だけ送らず、更新後も遅れて届いた旧形式に戻さない', () async {
+    for (final files in [nextVault(_seeds), allToday(bytes: 350)]) {
+      final (c, access) = await _device(files);
+      await c.enablePreferenceSync(useVault: false);
+      for (final i in [0, 1, 2, 3]) {
+        await c.setToday(_project, _key(i), true);
+      }
+      await c.sendPreferences();
+      expect(access.requests, isEmpty);
+      expect(c.todaySharingProblem, isNotNull);
+      access.files = {
+        ...allToday(),
+        clientPreferencesPath: _file({
+          'date': hubToday(),
+          'picks': [_pick(0)],
+        }, at: _soon),
+      };
+      await c.reload();
+      expect(_picks(c), [0, 1, 2, 3]);
+      expect(c.todaySharingProblem, contains('前の版'));
+      await c.moveToday(_key(3), -1);
+      await c.sendPreferences();
+      expect(c.todaySharingProblem, isNull);
+      expect(
+        (jsonDecode(access.sent.single.body)
+            as Map)['groups']['today_all']['value']['picks'],
+        hasLength(4),
+      );
+    }
+  });
+
+  test('旧形式と同じ時刻の依頼が採用されなかったときも、端末の4件目を残す', () async {
+    final (c, access) = await _device(allToday());
+    for (final i in [0, 1, 2, 3]) {
+      await c.setToday(_project, _key(i), true);
+    }
+    await c.enablePreferenceSync(useVault: false);
+    final at = preferenceEntryOf(access.sent.single.body, todayGroup)!.at;
+    access.accept(access.requests.keys.single, result: {'applied': <String>[]});
+    access.files[clientPreferencesPath] = _file({
+      'date': hubToday(),
+      'picks': [_pick(0)],
+    }, at: at);
+    await c.reload();
+    expect(_picks(c), [0, 1, 2, 3]);
+    expect(c.preferenceNotice, contains('前の版'));
+  });
+
+  test('「明日も」の印は新形式の選択だけに付き、次の日だけ有効', () async {
+    final (c, access) = await _device(allToday());
+    for (final i in [0, 1, 2, 3]) {
+      await c.setToday(_project, _key(i), true);
+    }
+    await c.enablePreferenceSync(useVault: false);
+    await c.closeToday(hubToday(), keep: c.today.picks.skip(1), drop: const []);
+    await c.sendPreferences();
+    final entry = preferenceEntryOf(access.sent.last.body, todayGroup)!;
+    final picks = entry.value['picks'] as List;
+    expect(picks.map((p) => p['keep']), [null, true, true, true]);
+    final saved = parseSharedPreferences({
+      'schema_version': 1,
+      'groups': {
+        'today_all': {
+          'updated_at': entry.at.toIso8601String(),
+          'request_id': 'REQ-sample',
+          'device': 'app-test',
+          'value': entry.value,
+        },
+      },
+    })[todayGroup]!;
+    final shared = TodayFocus.shared(
+      todayValue(saved.value)!,
+      const TodayFocus(),
+      keep: sharedTodayKeep(saved),
+    );
+    expect(shared.inferKeep, isFalse);
+    final added = shared.add(
+      const TodayPick(_project, 'new', '次の準備'),
+      tomorrow: true,
+    );
+    expect(added.keep, {_key(1), _key(2), _key(3), 'new'});
+    expect(shared.rollOver(_day(1), (_) => true).picks, hasLength(3));
+    expect(shared.rollOver(_day(2), (_) => true).carry, hasLength(4));
+  });
+
+  test('4件選び、端末間で並べ替えた順を共有し、開き直しても同じ順になる', () async {
+    final files = allToday();
+    final mac = await _device({...files}),
+        phone = await _device({...files}),
+        mini = _Mini();
+    final c = mac.$1;
+    for (final i in [0, 1, 2, 3]) {
+      await c.setToday(_project, _key(i), true);
+    }
+    await c.enablePreferenceSync(useVault: false);
+    await phone.$1.enablePreferenceSync(useVault: false);
+    await mini.exchange([mac, phone]);
+    expect(_picks(phone.$1), [0, 1, 2, 3]);
+    await c.moveToday(_key(3), -1);
+    await c.sendPreferences();
+    await mini.exchange([mac, phone]);
+    expect(_picks(phone.$1), [0, 1, 3, 2]);
+    final (again, _) = await _device(null, phone.$2);
+    expect(_picks(again), [0, 1, 3, 2]);
+    await again.setToday(_project, _key(1), false);
+    expect(_picks(again), [0, 3, 2]);
+  });
+
+  test('送った今日やることを、本体が受け取って記録し、読み戻せる', () async {
     final access = TempAccess();
     await access.init();
     addTearDown(() => access.directory.delete(recursive: true));
@@ -466,16 +616,16 @@ void main() {
       TodayFocus.shared(todayValue(entry.value)!, focus).sameChoice(focus),
       isTrue,
     );
-    expect(repo.intake.single.title, '「今日の3つ」をほかの端末とそろえる');
-    expect(repo.intake.single.detail, 'Mac miniが記録しました（今日の3つ）。');
+    expect(repo.intake.single.title, '「今日やること」をほかの端末とそろえる');
+    expect(repo.intake.single.detail, 'Mac miniが記録しました（今日やること）。');
   });
 
   group('2台でそろえる', () {
-    test('片方で選ぶと、もう片方でも同じ3つになり、別々に選んだら、あとから選んだほうになる', () async {
+    test('片方で選ぶと、もう片方でも同じ選択になり、別々に選んだら、あとから選んだほうになる', () async {
       final mini = _Mini(), mac = await _device(), phone = await _device();
       await mac.$1.enablePreferenceSync(useVault: false);
       await phone.$1.enablePreferenceSync(useVault: true);
-      // 何も選んでいない端末は、今日の3つを送らない。
+      // 何も選んでいない端末は、今日やることを送らない。
       expect(mac.$2.shared(), isEmpty);
       expect(phone.$2.shared(), isEmpty);
       await mini.exchange([mac, phone]);
@@ -517,7 +667,7 @@ void main() {
       expect(phone.$1.today.isEmpty, isTrue);
     });
 
-    test('負けた依頼を受け取ったことの記録だけが先に届いても、古い3つに戻さない', () async {
+    test('負けた依頼を受け取ったことの記録だけが先に届いても、古い選択に戻さない', () async {
       final mini = _Mini(), mac = await _device(), phone = await _device();
       await mac.$1.enablePreferenceSync(useVault: false);
       await phone.$1.enablePreferenceSync(useVault: true);
@@ -715,7 +865,7 @@ void main() {
           await c.enablePreferenceSync(useVault: true);
           expect(_both(c), ' / 0');
         }
-        // スマートフォンで今日の3つを選んだが、まだMacに届いていない。
+        // スマートフォンで今日やることを選んだが、まだMacに届いていない。
         await phone.$1.setToday(_project, _key(1), true);
         await phone.$1.dropCarried(_key(0));
         // 締める前に選んで、まだ送っていないものがあれば、それは送る。
@@ -789,7 +939,7 @@ void main() {
       });
     }
 
-    test('締めた後に、ほかの端末で選び直した3つを受け取っていたら、締めを取り消しても、締める前の3つに戻さない', () async {
+    test('締めた後に、ほかの端末で選び直した選択を受け取っていたら、締めを取り消しても、締める前の選択に戻さない', () async {
       final mini = _Mini(), mac = await _device(), phone = await _device();
       await mac.$1.enablePreferenceSync(useVault: false);
       await phone.$1.enablePreferenceSync(useVault: true);
@@ -807,7 +957,7 @@ void main() {
       await mini.exchange([phone, mac]);
       expect(_picks(mac.$1), [1, 2]);
 
-      expect(await mac.$1.reopenToday(before), isEmpty);
+      await mac.$1.reopenToday(before);
       expect(_picks(mac.$1), [1, 2]);
       await mac.$1.sendPreferences();
       await mini.exchange([mac, phone]);
@@ -979,7 +1129,7 @@ void main() {
       }
     });
 
-    test('3つを選び直していない操作は、まだ知らないほかの端末の3つに勝たない', () async {
+    test('選択を選び直していない操作は、まだ知らないほかの端末の選択に勝たない', () async {
       final leftover = {
             'date': _day(-1),
             'picks': [_pick(0), _pick(1)],
@@ -1096,7 +1246,7 @@ void main() {
   });
 
   group('そろえ始める', () {
-    test('この端末で選んでいれば送り、選んでいなければ、ほかの端末の3つを空で消さない', () async {
+    test('この端末で選んでいれば送り、選んでいなければ、ほかの端末の選択を空で消さない', () async {
       final (chosen, chosenAccess) = await _device();
       await chosen.setToday(_project, _key(0), true);
       expect(chosenAccess.requests, isEmpty);
@@ -1158,7 +1308,7 @@ void main() {
         expect(c.pinnedProjectIds, [_project], reason: '$useVault');
         expect((await c.templates.list()).single.name, '週のまとめ');
         expect(c.basket.maxChars, 30000);
-        // この端末で決めたのは今日の3つだけなので、送るのも、選べるのも、それだけ。
+        // この端末で決めたのは今日やることだけなので、送るのも、選べるのも、それだけ。
         expect(_picks(c), useVault ? [2] : [0]);
         expect(access.requests, hasLength(useVault ? 0 : 1));
       }
@@ -1176,7 +1326,7 @@ void main() {
       }
     });
 
-    test('Vaultにある3つが前の日のものなら、どちらを選んでも、この端末で今日選んだ3つを送る', () async {
+    test('Vaultにある選択が前の日のものなら、どちらを選んでも、この端末で今日選んだ選択を送る', () async {
       final files = {
         ...nextVault(_seeds),
         clientPreferencesPath: _file({
@@ -1232,7 +1382,7 @@ void main() {
       expect(access.shared().single.$2['value']['picks'], [_pick(0)]);
     });
 
-    test('前の日の残りだけがある端末でそろえ始めても、空の3つは送らない', () async {
+    test('前の日の残りだけがある端末でそろえ始めても、空の選択は送らない', () async {
       final (first, access) = await _device();
       await first.setToday(_project, _key(0), true);
       access.rewriteToday({'date': _day(-1)});
@@ -1248,7 +1398,7 @@ void main() {
         DateTime.now().difference(c.today.chosenAt!) <
         const Duration(minutes: 1);
 
-    // そろえ始めるとき（どちらを選んでも）と、そろえ始めた後に、本体やアプリがはじめて今日の3つに対応したとき。
+    // そろえ始めるとき（どちらを選んでも）と、そろえ始めた後に、本体やアプリがはじめて今日やることに対応したとき。
     const ways = ['この端末', 'Vault', '読み込み'];
     // Vaultに[vault]があるときに、[mine]の残った端末を開き、[way]でそろえる。取り込むか（[taken]）を、始める前に示すことも確かめる。
     Future<(HubController, _Access)> sync(
@@ -1285,7 +1435,7 @@ void main() {
       return (c, access);
     }
 
-    test('後の日に決めた3つを残し、同じ日なら、選んだとおりにする', () async {
+    test('後の日に決めた選択を残し、同じ日なら、選んだとおりにする', () async {
       final again = _left(0, -5, opened: [-2]);
       for (final (name, mine, on) in [
         ('何日か開かず、その後は答えずに開いた', _left(0, -6, opened: [-2, -1]), -6),
@@ -1314,12 +1464,8 @@ void main() {
               expect(_both(c), days == 0 ? '2 / ' : ' / 2', reason: reason);
               continue;
             }
-            expect(
-              _both(c),
-              name.contains('明日も') ? '0 / ' : ' / 0',
-              reason: reason,
-            );
-            // 決めた日時のまま送る（まだ届いていない、ほかの端末で後から決めた3つには負ける）。
+            expect(_both(c), ' / 0', reason: reason);
+            // 決めた日時のまま送る（まだ届いていない、ほかの端末で後から決めた選択には負ける）。
             expect(
               DateTime.parse(access.shared().single.$2['updated_at'] as String),
               days == on
@@ -1375,7 +1521,7 @@ void main() {
       }
     });
 
-    test('やめてから始め直しても、受け取った3つは、ほかの端末で決めた日時で比べる', () async {
+    test('やめてから始め直しても、受け取った選択は、ほかの端末で決めた日時で比べる', () async {
       // 6日前に選び、昨日1つ外した残り。
       final (c, access) = await _device({
         ...nextVault(_seeds),
@@ -1398,7 +1544,7 @@ void main() {
       expect(access.shared(), isEmpty);
     });
 
-    test('片付いたものしか残っていない3つで、残っている3つを消さない', () async {
+    test('片付いたものしか残っていない選択で、残っている選択を消さない', () async {
       // 0番の行は、もう片付いている。
       final request = 'REQ-${'c' * 32}',
           files =
@@ -1468,9 +1614,9 @@ void main() {
       }
     });
 
-    test('2台がそれぞれそろえ始めても、届いた順に関わらず、後から決めた3つになる', () async {
+    test('2台がそれぞれそろえ始めても、届いた順に関わらず、後から決めた選択になる', () async {
       for (final (mac, phone, known, both) in [
-        // Vaultには、もっと前の3つがある。
+        // Vaultには、もっと前の選択がある。
         (_left(0, -2), _left(1, -1), -4, ' / 1'),
         (_left(0, -1, keep: true), _left(1, 0), -4, '1 / '),
         // まだ何もない。
@@ -1506,8 +1652,8 @@ void main() {
     test('締めを取り消すと、決めた日時も戻る。締めた後に選んだものが残れば、選んだ日時のまま', () async {
       for (final (mine, added, both) in [
         (_left(0, -5), null, ' / 0'),
-        (_left(0, -5, keep: true), null, '0 / '),
-        (_left(0, -5, keep: true), 1, '0・1 / '),
+        (_left(0, -5, keep: true), null, ' / 0'),
+        (_left(0, -5, keep: true), 1, '1 / 0'),
         (_left(0, -5), 1, '1 / 0'),
       ]) {
         final (c, _) = await _device(
@@ -1554,10 +1700,10 @@ void main() {
         null,
         _Access(nextVault(_seeds))..leave(_left(0, -3, keep: true)),
       );
-      expect((_both(closing), closing.today.chosenAt), ('0 / ', _on(-3)));
+      expect((_both(closing), closing.today.chosenAt), (' / 0', _on(-3)));
       await closing.closeToday(
         hubToday(),
-        keep: closing.today.picks,
+        keep: closing.today.carry,
         drop: const [],
       );
       expect(fresh(closing), isTrue);
@@ -1690,7 +1836,7 @@ void main() {
     expect(waiting, hasLength(others + 1));
     // 残すのは、最後に送ったもの。
     expect(
-      waiting.where((s) => s.title.contains('今日の3つ')).single.id,
+      waiting.where((s) => s.title.contains('今日やること')).single.id,
       access.shared().last.$1,
     );
     expect(sentRequests(c.repository!), hasLength(others + 1));
@@ -1712,7 +1858,7 @@ void main() {
     }
     await c.reload();
     final last = c.reflection.waiting.firstWhere(
-      (s) => s.title.contains('今日の3つ'),
+      (s) => s.title.contains('今日やること'),
     );
     await c.withdrawRequest(last.id);
     expect(access.shared(), isEmpty);
@@ -1739,7 +1885,7 @@ void main() {
       c.withdrawRequest(last),
       throwsA(isA<WithdrawUnsureError>()),
     );
-    // 前のものだけが先に消えても、いまの3つは、ほかの端末と食い違わない。
+    // 前のものだけが先に消えても、いまの選択は、ほかの端末と食い違わない。
     expect(access.shared(), hasLength(2));
     expect(access.shared().last.$1, last);
     access
@@ -2152,7 +2298,7 @@ void main() {
       };
       await c.reload();
       await t.pumpAndSettle();
-      expect(noticeText(t), '今日の3つが、ほかの端末であとから選んだものに替わりました。');
+      expect(noticeText(t), '今日やることが、ほかの端末であとから選んだものに替わりました。');
       expect(at('today-row-${_key(0).substring(0, 12)}'), findsNothing);
       expect(at('today-row-${_key(1).substring(0, 12)}'), findsOneWidget);
       // 選んだときに始めた、送るまでの待ち時間を終わらせる。
@@ -2179,7 +2325,7 @@ void main() {
       expect(at('preference-sync-today'), findsOneWidget);
       // Vaultにまだ何もないので、選ばせない。
       expect(at('preference-sync-use-vault'), findsNothing);
-      expect(find.text('この端末の「今日の3つ」を送ります。'), findsOneWidget);
+      expect(find.text('この端末の「今日やること」を送ります。'), findsOneWidget);
       await press(t, at('preference-sync-start'));
       expect(access.requests, hasLength(1));
       expect(access.shared(), hasLength(1));
@@ -2198,7 +2344,7 @@ void main() {
 
       // 設定からは、いつでも変えられる。
       await openPage(t, 'settings');
-      expect(find.text('ピン留めと並び順・ひな形・かごの上限・今日の3つ'), findsOneWidget);
+      expect(find.text('ピン留めと並び順・ひな形・かごの上限・今日やること'), findsOneWidget);
     });
 
     testWidgets('そろえるのをやめた後に残った依頼を、破棄すると送り直すとは言わない', (t) async {
@@ -2249,7 +2395,7 @@ void main() {
       // この端末でまだ何も決めていなければ、取り込むだけなので、選ばせない。
       await open();
       expect(
-        find.text('Vaultにある「ピン留めと並び順・メモのひな形・文脈かごの上限・今日の3つ」を取り込みます。'),
+        find.text('Vaultにある「ピン留めと並び順・メモのひな形・文脈かごの上限・今日やること」を取り込みます。'),
         findsOneWidget,
       );
       expect(at('preference-sync-start'), findsOneWidget);
@@ -2262,7 +2408,7 @@ void main() {
       expect(at('preference-sync-start'), findsNothing);
       expect(at('preference-sync-choose'), findsOneWidget);
       expect(
-        find.text('この端末の「今日の3つ」を送ります。ほかの端末の「今日の3つ」は、この端末のものに替わります。'),
+        find.text('この端末の「今日やること」を送ります。ほかの端末の「今日やること」は、この端末のものに替わります。'),
         findsOneWidget,
       );
       expect(
@@ -2271,7 +2417,7 @@ void main() {
       );
       expect(
         find.text(
-          'Vaultにある「ピン留めと並び順・メモのひな形・文脈かごの上限・今日の3つ」を取り込みます。この端末の「今日の3つ」は、Vaultにあるものに替わります。',
+          'Vaultにある「ピン留めと並び順・メモのひな形・文脈かごの上限・今日やること」を取り込みます。この端末の「今日やること」は、Vaultにあるものに替わります。',
         ),
         findsOneWidget,
       );
@@ -2290,8 +2436,8 @@ void main() {
 
     testWidgets('前の日の残りが替わるときも、そろえ始める前に示す', (t) async {
       for (final (day, words, both) in [
-        (0, 'Vaultにある「今日の3つ」を取り込みます。この端末の「今日の3つ」は、Vaultにあるものに替わります。', '2 / '),
-        (-3, 'この端末の「今日の3つ」を送ります。ほかの端末の「今日の3つ」は、この端末のものに替わります。', ' / 0'),
+        (0, 'Vaultにある「今日やること」を取り込みます。この端末の「今日やること」は、Vaultにあるものに替わります。', '2 / '),
+        (-3, 'この端末の「今日やること」を送ります。ほかの端末の「今日やること」は、この端末のものに替わります。', ' / 0'),
       ]) {
         final access = _Access({
           ...nextVault(_seeds),
@@ -2311,7 +2457,7 @@ void main() {
       }
     });
 
-    testWidgets('開いている間に、ほかの端末の3つが届いたら、替わるものを示し直してから始める', (t) async {
+    testWidgets('開いている間に、ほかの端末の選択が届いたら、替わるものを示し直してから始める', (t) async {
       const again = 'ほかの端末の変更が届いて、替わるものが変わりました。確かめてから、もう一度押してください。';
       final yesterday = {
         clientPreferencesPath: _file({
@@ -2332,7 +2478,7 @@ void main() {
         await openPage(t, 'settings');
         await press(t, at('preference-sync-settings'));
         expect(at('preference-sync-start'), findsOneWidget, reason: name);
-        // 画面を開いた後に、ほかの端末で今日選んだ3つが届く。
+        // 画面を開いた後に、ほかの端末で今日選んだ選択が届く。
         access.files[clientPreferencesPath] = _file({
           'date': hubToday(),
           'picks': [_pick(2)],
@@ -2356,7 +2502,7 @@ void main() {
       }
     });
 
-    testWidgets('対応前の本体では、今日の3つをそろえられると言わない', (t) async {
+    testWidgets('対応前の本体では、今日やることをそろえられると言わない', (t) async {
       final access = _Access(_before(nextVault(_seeds)));
       final (c, _) = await startToday(t, seeds: _seeds, access: access);
       await c.activate(const VaultLocation('vault', 'テスト'));

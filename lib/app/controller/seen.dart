@@ -6,6 +6,7 @@ extension HubControllerSeen on HubController {
   // settings.jsonの`seen`に、Vaultのidentityごと・プロジェクトごとの最後に見たNOWの項目を保存する。
   // 状態ファイルは64KiBまでなので、保存先の設定と合わせて[_settingsBudget]以内に収める。
   static const _settingsBudget = 48 * 1024;
+  static const settingsTooLarge = '設定の容量が端末の上限（64KiB）を超えたため、保存できませんでした。';
 
   /// 端末の設定ファイルを読めない間に、設定を書こうとしたときの文。
   static const settingsUnreadableMessage =
@@ -19,7 +20,7 @@ extension HubControllerSeen on HubController {
       _settingsReadFailures.succeed();
     } catch (_) {
       // 読み出しそのものに失敗した間は、読めたことにしない（壊れた内容とは分ける）。
-      // 読めるまでは[_writeSettings]も書かず、残した既読・ピン留め・今日の3つなどを空で上書きしない。
+      // 読めるまでは[_writeSettings]も書かず、残した既読・ピン留め・今日やることなどを空で上書きしない。
       // 続けて読めないときは、端末が受け付けない中身とみなし、壊れた記録と同じに空から始める。
       if (!_settingsReadFailures.fail()) return;
     }
@@ -35,9 +36,9 @@ extension HubControllerSeen on HubController {
         _pins = Map<String, dynamic>.from(value['pins'] as Map);
       }
       if (value is Map && value['preferenceSync'] is Map) {
-        _preferenceSync =
-            jsonDecode(jsonEncode(value['preferenceSync']))
-                as Map<String, dynamic>;
+        _preferenceSync = jsonDecode(
+          jsonEncode(value['preferenceSync']),
+        ) as Map<String, dynamic>;
       }
       if (value is Map) autoReload = value['autoReload'] != false;
       if (value is Map) keepSnapshot = value['keepSnapshot'] != false;
@@ -85,6 +86,9 @@ extension HubControllerSeen on HubController {
     } catch (_) {
       _seen = {};
       encoded = jsonEncode({..._settingsBase(target)});
+    }
+    if (utf8.encode(encoded).length > 64 * 1024) {
+      throw StateError(settingsTooLarge);
     }
     await access.writeState('settings.json', encoded);
   }

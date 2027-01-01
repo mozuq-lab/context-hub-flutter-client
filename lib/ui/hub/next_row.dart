@@ -436,7 +436,7 @@ extension HubNextRow on HubViewState {
         if (item?.waiting ?? false) '返事待ち',
         if (item?.delegated ?? false) 'AIに任せた',
       ],
-      if (item != null && c.today.picked(item.key)) '今日の3つ',
+      if (item != null && c.today.picked(item.key)) '今日やること',
       if (project) row.project?.title ?? 'プロジェクト未定',
       if (when != null) when.due ? '期日 ${when.text}' : when.text,
       ?nextDueNote(row, today)?.text,
@@ -464,7 +464,7 @@ extension HubNextRow on HubViewState {
   /// 一覧の1行。[project]なら、置き場の名前を右の列（狭い画面では文の下）に出す。[below]は、行の下に続ける部品。
   /// [above]は、すぐ上に並べた候補。同じメモの同じところから拾った候補が続くときは、メモの文を繰り返さない。
   /// [lead]は、文の下に添える語の先頭に足すもの。[closed]は、もう片付いている行（線を引き、丸を押せなくする）。
-  /// [today3]は、今日の3つに並べるとき（文を大きくし、「今日」の印は付けない）。[end]は、行の右端に置くボタン。
+  /// [todayPick]は、今日やることに並べるとき（文を大きくし、「今日」の印は付けない）。[end]は、行の右端に置くボタン。
   /// [pick]は、まとめて選ぶ間の行（丸の代わりに四角を出し、行のどこを押しても選ぶ）。
   Widget nextRow(
     NextRow row,
@@ -474,7 +474,7 @@ extension HubNextRow on HubViewState {
     NextRow? above,
     List<String> lead = const [],
     bool closed = false,
-    bool today3 = false,
+    bool todayPick = false,
     Widget? end,
     RowPick? pick,
   }) {
@@ -550,8 +550,8 @@ extension HubNextRow on HubViewState {
       due: closed ? null : nextDueNote(row, today),
       note: notes.isEmpty ? null : notes.join('・'),
       fresh: fresh,
-      picked: picked && !today3,
-      large: today3,
+      picked: picked && !todayPick,
+      large: todayPick,
       end: end,
       // AIが書いた作業の記録の文は、自分の文と読み違えないよう、頭に書く。
       memo: memo == null
@@ -576,9 +576,9 @@ extension HubNextRow on HubViewState {
               icon: HubIcons.sun,
               label: '今日やる',
               onPressed: () {
-                // 見出しの下に「今日の3つ」の行が入ってずれた所を、続けて押しても、隣の行まで選ばない。
+                // 見出しの下に「今日やること」の行が入ってずれた所を、続けて押しても、隣の行まで選ばない。
                 if (!takePress()) return;
-                c.todayFull ? todayFull() : setToday(row.scope, item.key, true);
+                setToday(row.scope, item.key, true);
               },
             ),
       below: below,

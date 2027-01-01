@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../ai/claude_client.dart';
 import '../ai/guided_services.dart';
 import '../core/guided.dart';
+import '../core/option_ideas.dart';
 import '../core/repository.dart';
 import '../core/secrets.dart';
 import '../storage/capture_service.dart';
@@ -95,9 +96,16 @@ class GuidedController extends ChangeNotifier {
     super.dispose();
   }
 
-  Future<void> load() async {
+  /// 案を出すときは、途中の深掘りを再開・破棄せずそのまま残す。
+  Future<void> load({bool forIdeas = false}) async {
     final loaded = await store.read(services.clock());
     await _loadKey();
+    if (_disposed) return;
+    if (forIdeas) {
+      state = loaded;
+      _changed();
+      return;
+    }
     final stored = loaded.session;
     var dirty = false;
     if (stored != null && stored.vault == hub.location?.identity) {
@@ -315,6 +323,56 @@ class GuidedController extends ChangeNotifier {
       if (epoch != _epoch) _persist();
       rethrow;
     }
+  }
+
+  /// 本人が送る範囲を確かめた問いに、1回だけ案を頼む。案は端末に残さず、利用量だけを記録する。
+  Future<OptionIdeas?> suggestOptions(
+    String scope,
+    String key,
+    IdeaInput seen,
+  ) async {
+    final st = state;
+    if (_disposed || st == null || busy || active != null) return null;
+    final epoch = ++_epoch;
+    busy = true;
+    error = null;
+    _changed();
+    try {
+      final verified = await hub.verifiedForIdeas();
+      if (epoch != _epoch) return null;
+      final current = ideaInput(verified, scope, key);
+      if (seen != current || hub.repository != verified) {
+        throw const FormatException('送る内容が変わりました。開き直して、もう一度確認してください。');
+      }
+      final reply = await _call(
+        (_) => guidedOptionsPrompt(
+          question: current.question,
+          memo: current.memo,
+          model: st.model,
+          effort: st.questionEffort,
+        ),
+        epoch,
+      );
+      if (epoch != _epoch) return null;
+      try {
+        return parseOptionIdeas(reply.text);
+      } on FormatException {
+        error = '案の形式を確認できませんでした。必要ならもう一度依頼できます。';
+      }
+    } on FormatException catch (e) {
+      if (epoch == _epoch) error = e.message;
+    } on ModelException catch (e) {
+      if (epoch == _epoch) error = e.message;
+    } catch (_) {
+      if (epoch == _epoch) error = '案を出せませんでした。時間をおいてもう一度試してください。';
+    } finally {
+      if (epoch == _epoch) {
+        await _persist();
+        busy = false;
+        _changed();
+      }
+    }
+    return null;
   }
 
   /// 次の問いを作る。使えない出力は理由を添えて1回だけ作り直す。

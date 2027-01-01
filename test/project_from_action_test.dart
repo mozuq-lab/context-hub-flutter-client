@@ -174,7 +174,7 @@ void main() {
         synced.projects[id]!.sections['next']!.single.itemKey,
         moved.key,
       );
-      // 今日の3つに選んでいたら、新しいプロジェクトの行に当てる。
+      // 今日やることに選んでいたら、新しいプロジェクトの行に当てる。
       final pick = settledPick(synced, TodayPick.of(unassignedScope, item))!;
       expect((pick.projectId, pick.itemKey), (id, moved.key));
       final status = synced.intake.firstWhere((i) => i.id == saved.requestId);
@@ -475,7 +475,7 @@ void main() {
       final a = MemoryUIAccess(), c = await sample(t, a, files);
       final item = c.repository!.unassignedOwnActions.single,
           tag = item.key.substring(0, 12);
-      // 今日の3つに選んでいた行動。
+      // 今日やることに選んでいた行動。
       await c.setToday(unassignedScope, item.key, true);
       await t.pumpAndSettle();
       expect(c.today.picked(item.key), isTrue);
@@ -513,7 +513,7 @@ void main() {
       expect(meta['action_from_input'], item.inputId);
       expect(meta['action_from_text'], item.text);
       expect(meta['action_from_key'], item.key);
-      // 端末の「戻る」で閉じても、保存した依頼として扱う。今日の3つには、選んだままにする（引き継いだ先の行に当たる）。
+      // 端末の「戻る」で閉じても、保存した依頼として扱う。今日やることには、選んだままにする（引き継いだ先の行に当たる）。
       await t.binding.handlePopRoute();
       await t.pumpAndSettle();
       expect(find.byKey(const Key('project-create-from')), findsNothing);
@@ -530,7 +530,7 @@ void main() {
       expect(find.textContaining('新しいプロジェクト「引っ越し」の次の一手にします'), findsWidgets);
       expect(find.byKey(Key('unassigned-more-$tag')), findsNothing);
       expect(find.byKey(Key('unassigned-resolve-$tag')), findsNothing);
-      // 今日の3つに選んだままの行にも、完了の操作を出さない。
+      // 今日やることに選んだままの行にも、完了の操作を出さない。
       await openPage(t, 'home');
       final today = find.byKey(Key('today-row-$tag'));
       expect(

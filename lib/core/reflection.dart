@@ -2,7 +2,7 @@ import 'models.dart';
 import 'repository.dart';
 import 'run_status.dart';
 
-/// 送ったものの一覧に並べる依頼（新しい順）。端末ごとの好みや今日の3つをそろえる依頼は、後から送ったものだけが残るので、同じ端末の
+/// 送ったものの一覧に並べる依頼（新しい順）。端末ごとの好みや今日やることをそろえる依頼は、後から送ったものだけが残るので、同じ端末の
 /// 同じまとまりの、最後の1件だけにする。断られたものなど、手当てが要るものは残す。
 List<IntakeStatus> sentRequests(HubRepository repo) {
   final seen = <String>{};

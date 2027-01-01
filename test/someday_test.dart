@@ -150,7 +150,7 @@ void main() {
     final content = homeWidgetContent(repo, confirm: 0, settings: const HomeWidgetSettings(showText: true));
     expect(content['counts'], startsWith('次の一手 0件'));
     expect(content['lines'], isEmpty);
-    // 今日の3つに選んでいた項目も、移した後は持ち越さない。
+    // 今日やることに選んでいた項目も、移した後は持ち越さない。
     final pick = TodayPick(projectId, item.key, item.text);
     expect(todayOpen(plain, pick), isTrue);
     expect(todayOpen(repo, pick), isFalse);

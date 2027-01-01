@@ -244,7 +244,7 @@ void main() {
       (content['lines'] as List).join(),
       allOf(contains('見積もりを送る'), isNot(contains('要約に出た作業を進める'))),
     );
-    // 「今日の3つ」に選んだ行は、本人のものとして数える。
+    // 「今日やること」に選んだ行は、本人のものとして数える。
     final focused = homeWidgetContent(
       repo, confirm: 0,
       settings: const HomeWidgetSettings(showText: true),
@@ -256,7 +256,7 @@ void main() {
     expect((focused['lines'] as List).first, contains('要約に出た作業を進める'));
   });
 
-  test('「今日の3つ」に選んだ、プロジェクト未定のAIの行も、件数に入れて行にも出す', () {
+  test('「今日やること」に選んだ、プロジェクト未定のAIの行も、件数に入れて行にも出す', () {
     const seeds = [
       Seed('写真を整理する', project: unassignedScope, kind: SeedKind.summary),
       Seed('看板を借りる', project: unassignedScope, kind: SeedKind.summary, day: 2),

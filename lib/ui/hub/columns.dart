@@ -7,7 +7,7 @@ import '../look/focus_block.dart';
 import '../look/look.dart';
 import '../look/phrase_text.dart';
 import '../look/row.dart';
-import '../notice.dart';
+import '../shell/sync_panel.dart';
 import 'hub_view.dart';
 
 /// まん中の列に並べるときの寸法。
@@ -232,7 +232,7 @@ extension HubColumns on HubViewState {
       if (oneStop != null) page = FocusBlock(whole: oneStop, child: page);
       if (look.touch) {
         page = RefreshIndicator(
-          onRefresh: () => guarded(context, c.reload),
+          onRefresh: () => refreshDisplay(context, c),
           child: page,
         );
       }

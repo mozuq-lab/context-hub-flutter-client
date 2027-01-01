@@ -50,7 +50,7 @@ void main() {
     expect(broken.copyBlocked(), isFalse);
   });
 
-  test('今日の3つの行は、プロジェクト未定の項目に結び付く', () {
+  test('今日やることの行は、プロジェクト未定の項目に結び付く', () {
     final repo = HubRepository(VaultSnapshot(inboxFiles())),
         item = repo.unassignedItems.first,
         pick = TodayPick.of('_unassigned', item),
@@ -140,7 +140,7 @@ void main() {
         memo = repo.unassignedMemos.first,
         row = repo.unassignedRow(memo.inputId, memo.suggestions.first)!,
         tag = row.key.substring(0, 12);
-    // 今日やると、候補から外れ、「今日」の今日の3つに「プロジェクト未定」として出る。
+    // 今日やると、候補から外れ、「今日」の今日やることに「プロジェクト未定」として出る。
     await openCandidates(t);
     await openNextRow(t, tag);
     await t.tap(find.byKey(Key('today-$tag')));

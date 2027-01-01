@@ -17,7 +17,7 @@ extension _HubShellNavigation on _HubShellState {
     'projects': HubIcons.project,
   };
 
-  /// 左の並び。書くボタン、主な画面、プロジェクトの名前を上から並べ、反映の様子と見た目の印をいちばん下に付けておく。
+  /// 左の並び。書くボタン、主な画面、プロジェクトの名前を上から並べ、反映の様子・表示の更新・見た目の印をいちばん下に付けておく。
   /// Tabは、ボタン・画面の一覧・下の帯のそれぞれに1回だけ止まり、中は矢印で動く。
   Widget sideMenu() {
     final look = HubLook.of(context), repo = c.repository!;
@@ -76,6 +76,7 @@ extension _HubShellNavigation on _HubShellState {
                           child: _syncButton(),
                         ),
                       ),
+                      RefreshDisplayButton(c),
                       _lookButton(),
                     ],
                   ),
@@ -315,6 +316,7 @@ extension _HubShellNavigation on _HubShellState {
     state: c.reflection,
     failures: false,
     iconOnly: icon,
+    labelLines: 2,
     selected: page == 'intake',
     onPressed: openSync,
   );
@@ -414,13 +416,14 @@ extension _HubShellNavigation on _HubShellState {
     );
     final sync = _syncButton(icon: true);
     // 上に並べる印と下の印を、流さずに置ける高さ。
-    final icons = hubMainPages.length + 3 + (failures == null ? 0 : 1),
+    final icons = hubMainPages.length + 4 + (failures == null ? 0 : 1),
         whole = icons * (size + 4) + 18 + 12 + 16;
     return SafeArea(
       right: false,
       child: LayoutBuilder(
         builder: (context, space) {
-          final low = space.maxHeight < whole, state = [?failures, sync];
+          final low = space.maxHeight < whole,
+              state = [?failures, sync, RefreshDisplayButton(c)];
           final list = LayoutBuilder(
             builder: (context, space) => SingleChildScrollView(
               child: ConstrainedBox(

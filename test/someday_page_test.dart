@@ -278,7 +278,7 @@ void main() {
       ),
       findsOne,
     );
-    // 今日の3つには、戻してからでないと入れられない。
+    // 今日やることには、戻してからでないと入れられない。
     final today = 'today-${seedTag(_seeds, 2)}';
     expect(t.widget<HubOperation>(at(today)).onPressed, isNull);
     await press(t, at('pane-someday-start'));
@@ -297,7 +297,7 @@ void main() {
     expect(at('someday-actions'), findsNothing);
     final id = access.requests.keys.single;
     expect(waitingText(t, 'pane-pending-$id'), '「いまやる」は、まだ反映されていません。');
-    // 今日の3つには、反映を待たずに入れられて、片付いたものとは見なさない。
+    // 今日やることには、反映を待たずに入れられて、片付いたものとは見なさない。
     await press(t, at(today));
     expect(c.today.picked(seedKey(_seeds, 2)), isTrue);
     expect(todayOpen(c.repository!, c.today.picks.single), isTrue);

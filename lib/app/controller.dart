@@ -313,7 +313,7 @@ class HubController extends ChangeNotifier {
   static const maxPins = 30;
   Map<String, dynamic> _pins = {};
 
-  // ---- 好みを端末間でそろえる（ピン留めと並び順・ひな形・かごの上限・今日の3つ） ----
+  // ---- 好みを端末間でそろえる（ピン留めと並び順・ひな形・かごの上限・今日やること） ----
   // settings.jsonの`preferenceSync`に、この端末の名前（device）と、Vaultのidentityごとに
   // まとまりごとの「この端末が持っている版の日時」（times）、まだ送れていないまとまり（dirty）、
   // 最後に送った受付ID（sent。ほかの端末の版を取り込んだら消す）、送っている途中の操作（ops）を残す。Vaultごとに本人が有効にする。
@@ -321,8 +321,8 @@ class HubController extends ChangeNotifier {
   // どちらが新しいかは、本体が記録した日時（受け付けた時刻より先の日時は丸められる）で決める。
   // - 本人の変更には、端末の時計と、知っている版の日時の1ミリ秒後の遅い方を付ける（時計の遅れた端末の変更が負けないように）。
   // - 自分が送った版がVaultに記録されたら、その日時（丸めた後）を持っている版の日時にする（時計の進んだ端末が、ほかの端末の後の変更を取りこぼさないように）。
-  // - 選び直したのではない変更（今日の3つの残りを外す・締める・行の名前が変わった）には、持っている版の1ミリ秒後を付ける（ほかの端末で選んだものに負けるように）。
-  // - そろえ始めるときに送る今日の3つには、いまの日時ではなく、本人が決めた日時を付ける（2台がそれぞれ始めても、後から決めたほうになるように。[_todayVersion]）。
+  // - 選び直したのではない変更（今日やることの残りを外す・締める・行の名前が変わった）には、持っている版の1ミリ秒後を付ける（ほかの端末で選んだものに負けるように）。
+  // - そろえ始めるときに送る今日やることには、いまの日時ではなく、本人が決めた日時を付ける（2台がそれぞれ始めても、後から決めたほうになるように。[_todayVersion]）。
   // - まとまりごとに別の受付ファイルで送る（1つが断られても、ほかのまとまりは届く）。
   Map<String, dynamic> _preferenceSync = {};
   Timer? _preferenceTimer;
@@ -333,8 +333,9 @@ class HubController extends ChangeNotifier {
   /// 好みを送れなかったときに、次に試すまでの間隔。送れていればnull。
   Duration? _preferenceRetry;
   bool _todayReplaced = false;
+  String? todayStorageProblem;
 
-  /// 今日を締めたときに付けた、今日の3つの版（`at`）と、その前の版・未送信の印。締めたことを送る前に取り消したら、前の版に戻す。
+  /// 今日を締めたときに付けた、今日やることの版（`at`）と、その前の版・未送信の印。締めたことを送る前に取り消したら、前の版に戻す。
   ({String vault, DateTime? at, DateTime? before, bool unsent})? _closedToday;
 
   /// 送らなかった・送れなかったときの知らせ（ひな形の秘密情報らしい文字列など）。なければnull。
@@ -403,7 +404,7 @@ class HubController extends ChangeNotifier {
   /// 「AIが拾っただけの行は、やることの候補に分けた」という知らせ。
   static const nextIntro = 'next-candidates';
 
-  /// 「今日の3つを、ほかの端末とそろえられる」という知らせ。
+  /// 「今日やることを、ほかの端末とそろえられる」という知らせ。
   static const todaySyncIntro = 'today-sync';
 
   // ---- この端末から保存したメモの進み具合（アプリを開いている間だけ。どこにも保存しない） ----
@@ -416,7 +417,7 @@ class HubController extends ChangeNotifier {
   HubRepository? _progressFor;
   final List<CaptureNotice> _notices = [];
 
-  // ---- 今日の3つ（端末ごと・Vaultごと。Vaultには書かない） ----
+  // ---- 今日やること（端末ごと・Vaultごと。Vaultには書かない） ----
   Map<String, dynamic> _today = {};
 
   // ---- Androidのホーム画面ウィジェット（端末の表示だけ。Vaultには書かない） ----
@@ -698,6 +699,7 @@ class HubController extends ChangeNotifier {
     preferenceNotice = null;
     _preferenceRetry = null;
     _todayReplaced = false;
+    todayStorageProblem = null;
     basket = const Basket();
     _basketFor = null;
     recents = const [];
@@ -865,7 +867,7 @@ class HubController extends ChangeNotifier {
   }
 
   /// コピーする内容が変わったかを見分ける、Vaultの内容の指紋。アプリが自動で送る、好みをそろえる依頼のファイルは除く（コピーする内容に
-  /// 関わらず、今日の3つを選んだ後のコピーなどを、変更があったとして断らないため）。
+  /// 関わらず、今日やることを選んだ後のコピーなどを、変更があったとして断らないため）。
   static String _copyFingerprint(VaultSnapshot vault) => VaultSnapshot({
     for (final MapEntry(key: path, value: raw) in vault.files.entries)
       if (!_sharesPreferences(path, raw)) path: raw,

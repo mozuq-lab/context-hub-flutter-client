@@ -47,6 +47,56 @@ String reflectionWords(HubController c) {
       : '反映を待っているものはありません。';
 }
 
+/// 保存や読み込みが終わるまでは、手動の更新を受け付けない。
+bool canRefreshDisplay(HubController c) =>
+    c.location != null && !c.loading && !c.saving;
+
+/// 同期や本体の整理を始める操作とは分けて、読み直した結果だけを伝える。
+Future<void> refreshDisplay(BuildContext context, HubController c) async {
+  // 入力の面を閉じても画面の組み立て直しがないことがあるので、押したときに確かめる。
+  if (!canRefreshDisplay(c) || c.composing) return;
+  final location = c.location, to = NoticeTarget(context);
+  await c.reload();
+  // 待っている間にVaultを切り替えた場合は、前のVaultの結果を出さない。
+  if (c.location != location || c.loading) return;
+  final snapshot = c.repository?.snapshot;
+  if (c.error != null || snapshot == null) {
+    to.say('表示を更新できませんでした。');
+  } else if (location?.handle != 'sample' &&
+      c.remote?.status.value.problem != null) {
+    to.say('Mac miniから受け取れなかったため、前回の記録を表示しています。');
+  } else if (snapshot.limitReached) {
+    to.say('読み込みの上限まで表示を更新しました。読めていない記録があります。');
+  } else if (snapshot.warnings.isNotEmpty) {
+    to.say('読めた記録だけで表示を更新しました。');
+  } else {
+    to.say('表示を更新しました。');
+  }
+}
+
+/// 反映待ちがないときも、主な画面から直接読み直せる。
+class RefreshDisplayButton extends StatelessWidget {
+  const RefreshDisplayButton(this.controller, {super.key});
+
+  final HubController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller, side = SyncButton.iconWidth(HubLook.of(context));
+    return IconButton(
+      tooltip: c.loading ? '表示を更新しています…' : '表示を更新',
+      constraints: BoxConstraints.tight(Size.square(side)),
+      onPressed: canRefreshDisplay(c) ? () => refreshDisplay(context, c) : null,
+      icon: c.loading
+          ? const SizedBox.square(
+              dimension: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const HubIcon(HubIcons.refresh, size: 20),
+    );
+  }
+}
+
 /// 反映の様子の短い表示（「反映待ち 2件」など）。押すと、待っているものの一覧を開く。
 class SyncButton extends StatelessWidget {
   const SyncButton({
@@ -55,6 +105,7 @@ class SyncButton extends StatelessWidget {
     required this.onPressed,
     this.failures = true,
     this.iconOnly = false,
+    this.labelLines = 1,
     this.selected = false,
   });
   final Reflection state;
@@ -67,6 +118,9 @@ class SyncButton extends StatelessWidget {
 
   /// 印だけを出すか（左の並びを縮めているときと、上の帯が狭いとき）。送ったものの一覧を開いているか。
   final bool iconOnly, selected;
+
+  /// 左の並びでは、更新と設定の印に幅を取るので、長い案内を折り返す。
+  final int labelLines;
 
   @override
   Widget build(BuildContext context) {
@@ -119,7 +173,10 @@ class SyncButton extends StatelessWidget {
               : ConstrainedBox(
                   constraints: BoxConstraints(minHeight: look.touch ? 48 : 32),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    padding: EdgeInsetsDirectional.only(
+                      start: 10,
+                      end: labelLines > 1 ? 2 : 10,
+                    ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -129,7 +186,7 @@ class SyncButton extends StatelessWidget {
                           child: Text(
                             label,
                             key: const Key('sync-label'),
-                            maxLines: 1,
+                            maxLines: labelLines,
                             overflow: TextOverflow.ellipsis,
                             style: look.numberStyle.copyWith(color: color),
                           ),
@@ -445,16 +502,18 @@ class _SyncPanelState extends State<SyncPanel> {
               ),
             ),
           ),
+        if (c.remote == null)
+          say('「表示を更新」はこの端末のVaultを読み直します。同期やMac miniの処理は始めません。'),
         Wrap(
           spacing: 18,
           children: [
             HubLink(
-              c.loading ? '読み込んでいます…' : 'いま読み直す',
+              c.loading ? '読み込んでいます…' : '表示を更新',
               key: const Key('sync-reload'),
               size: look.small,
-              onPressed: c.loading || c.saving || c.location == null
-                  ? null
-                  : () => guarded(context, c.reload),
+              onPressed: canRefreshDisplay(c)
+                  ? () => refreshDisplay(context, c)
+                  : null,
             ),
             HubLink(
               '送ったものの一覧',
