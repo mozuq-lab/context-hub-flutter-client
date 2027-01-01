@@ -368,8 +368,8 @@ void main() {
     );
     // やることの候補（AIの作業の記録の次の一手）を、もう済んだこととして完了にする。
     final key = project.nowItems.first.key;
-    await openMore(tester, key.substring(0, 12));
-    await tapShown(tester, find.byKey(Key('resolve-${key.substring(0, 12)}')));
+    await openNextRow(tester, key.substring(0, 12));
+    await tapShown(tester, find.byKey(const Key('pane-settle')));
     expect(find.textContaining('」を完了にしました。'), findsOneWidget);
     final request = access.requests.values.single;
     expect(parseMarkdown(request).meta['item_key'], key);
@@ -380,10 +380,9 @@ void main() {
     });
     await c.reload();
     await settleRows(tester);
-    // 出している中身では、反映を待っていることを伝える。候補からは、反映を待たずに外す（「次の一手」と同じ）。
-    expect(find.text('完了は、まだ反映されていません。'), findsOneWidget);
-    await tapShown(tester, find.byKey(const Key('pane-close')));
+    // 候補からは、反映を待たずに外す（「次の一手」と同じ）。待っていることは「反映待ち」の件数で伝える。
     expect(find.byKey(Key('next-row-${key.substring(0, 12)}')), findsNothing);
+    expect(find.text('反映待ち 1件'), findsOneWidget);
     // 下書きは「確認」にまとまる。プロジェクトの画面からも開け、入力フォームへ読み込める。
     await tapShown(tester, find.byKey(const Key('project-drafts')));
     await settleRows(tester);

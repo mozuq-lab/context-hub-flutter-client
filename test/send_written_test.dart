@@ -861,6 +861,8 @@ void main() {
     await press(t, at('project-concerns-edit'));
     final before = [for (var i = 0; i < 2; i++) _typed(t, 'concern-text-$i')];
     await press(t, at('concern-remove-0'));
+    // 行が減った分、×が、押した所へ動いてくる。続けて押しても閉じないので、少し待ってから押す。
+    await settleRows(t);
     // 書いていないので、×では聞かずに閉じる。
     await t.tap(at('dialog-close'));
     await t.pumpAndSettle();
