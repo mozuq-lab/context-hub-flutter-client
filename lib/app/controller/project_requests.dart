@@ -289,7 +289,10 @@ extension HubControllerProjectRequests on HubController {
 
   /// 領域の語彙（領域を選ぶときの一覧、並びも含む）を変える依頼。Vaultの好みに置き、すべての端末で同じ一覧と並びを使う。
   /// 好みをそろえる設定とは関係なく送る。語彙から外した領域は、付いているプロジェクトに残る。
-  Future<CaptureResult> requestAreaVocabulary(List<String> items) {
+  Future<CaptureResult> requestAreaVocabulary(
+    List<String> items, {
+    required List<String> seen,
+  }) {
     if (!validAreaVocabulary(items)) {
       throw StateError('領域は$areaVocabularyMax個まで、同じ領域を重ねずに入力してください。');
     }
@@ -298,6 +301,9 @@ extension HubControllerProjectRequests on HubController {
       (parsed) {
         if (!parsed.intakeFeatures.areas) {
           throw StateError('Mac miniの本体が領域に対応していません。本体を更新してください。');
+        }
+        if (!listEquals(parsed.areaVocabulary, seen)) {
+          throw StateError('領域の一覧は、別の端末などで変わっています。今の一覧を確かめてから操作してください。');
         }
         if (listEquals(parsed.areaVocabulary, items)) {
           throw StateError('領域の一覧は変わっていません。');

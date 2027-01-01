@@ -240,11 +240,13 @@ extension HubControllerItemMarks on HubController {
   }
 
   /// 場所・道具の札を、[contexts]の全体に置き換える依頼。nullなら外す。札は本人が選び、AIは付けない。
+  /// [seen]は本人が見ていた札。全体を置き換えるので、読み直した今の札と違えば依頼しない（下の資料なども同じ）。
   Future<CaptureResult> requestItemContexts(
     String projectId,
     String itemKey,
-    List<String>? contexts,
-  ) {
+    List<String>? contexts, {
+    required List<String> seen,
+  }) {
     if (contexts != null && !validContextTags(contexts)) {
       throw StateError('札を選び直してください（$contextTagsMax個まで）。');
     }
@@ -253,6 +255,9 @@ extension HubControllerItemMarks on HubController {
       projectId,
       itemKey,
       check: (parsed, found) {
+        if (!listEquals(found.contexts, seen)) {
+          throw StateError('この項目の札は、別の端末などで変わっています。今の札を確かめてから、もう一度選んでください。');
+        }
         if (listEquals(found.contexts, contexts ?? const <String>[])) {
           throw StateError('札は変わっていません。');
         }
@@ -264,11 +269,13 @@ extension HubControllerItemMarks on HubController {
   }
 
   /// 取りかかるときに見る資料を、[references]の全体に置き換える依頼。nullなら外す。資料は本人が選び、AIは付けない。
+  /// [seen]は本人が見ていた資料。
   Future<CaptureResult> requestItemReferences(
     String projectId,
     String itemKey,
-    List<ItemReference>? references,
-  ) {
+    List<ItemReference>? references, {
+    required List<ItemReference> seen,
+  }) {
     late ({int max, int titleMaxChars, int urlMaxChars}) limits;
     return _requestItemMark(
       _markReferences,
@@ -289,6 +296,9 @@ extension HubControllerItemMarks on HubController {
         }
       },
       check: (parsed, found) {
+        if (!listEquals(found.references, seen)) {
+          throw StateError('この項目に添えた資料は、別の端末などで変わっています。今の資料を確かめてから操作してください。');
+        }
         // 本体と同じく、新しく足したURLと、新しく付けた・変えた名前だけを調べる（設定を変えた後でも、今の資料は残せる）。
         final added = [
           for (final r in references ?? const <ItemReference>[])
@@ -336,7 +346,10 @@ extension HubControllerItemMarks on HubController {
 
   /// 場所・道具の札の語彙（札を選ぶときの一覧、並びも含む）を変える依頼。Vaultの好みに置き、すべての端末で同じ一覧を使う。
   /// 好みをそろえる設定とは関係なく送る。語彙から外した札は、付いている項目に残る。
-  Future<CaptureResult> requestContextVocabulary(List<String> items) {
+  Future<CaptureResult> requestContextVocabulary(
+    List<String> items, {
+    required List<String> seen,
+  }) {
     if (items.length > contextVocabularyMax ||
         !items.every(validContextTag) ||
         items.toSet().length != items.length) {
@@ -347,6 +360,9 @@ extension HubControllerItemMarks on HubController {
       (parsed) {
         if (!parsed.intakeFeatures.contexts) {
           throw StateError('Mac miniの本体が場所・道具の札に対応していません。本体を更新してください。');
+        }
+        if (!listEquals(parsed.contextVocabulary, seen)) {
+          throw StateError('札の一覧は、別の端末などで変わっています。今の一覧を確かめてから操作してください。');
         }
         if (listEquals(parsed.contextVocabulary, items)) {
           throw StateError('札の一覧は変わっていません。');
@@ -512,11 +528,13 @@ extension HubControllerItemMarks on HubController {
 
   /// 連絡待ちの印を依頼する。[since]（頼んだ日）がnullなら印を外す。[who]（相手）は任意。
   /// 相手の名前はVaultに残る（同期先とバックアップにも入る）。ホーム画面のウィジェットと通知には出さない。
+  /// [seen]は本人が見ていた印（付いていなければnull）。
   Future<CaptureResult> requestItemWait(
     String projectId,
     String itemKey, {
     String? who,
     String? since,
+    required WaitMark? seen,
   }) {
     if ((since != null && !validScheduleDate(since)) ||
         (who != null && (since == null || !validWaitWho(who)))) {
@@ -527,6 +545,11 @@ extension HubControllerItemMarks on HubController {
       projectId,
       itemKey,
       check: (parsed, found) {
+        if (found.waitMark != seen) {
+          throw StateError(
+            'この項目の返事待ちは、別の端末などで変わっています。今の相手と頼んだ日を確かめてから操作してください。',
+          );
+        }
         if (since == null
             ? !found.waiting
             : found.waitingSince == since && found.waitingWho == who) {
@@ -580,13 +603,14 @@ extension HubControllerItemMarks on HubController {
 
   /// 「頼まれたこと」の印を依頼する。[since]（頼まれた日）がnullなら印を外す。相手は登録した人の[person]か、
   /// 登録していない人の名前[who]のどちらか1つ。返すと言った日は期日（[requestItemSchedule]）で付ける。
-  /// 相手は人の画面とこの端末にだけ示し、NOW.md（別AIへ渡すcontext）には載らない。
+  /// 相手は人の画面とこの端末にだけ示し、NOW.md（別AIへ渡すcontext）には載らない。[seen]は本人が見ていた印（付いていなければnull）。
   Future<CaptureResult> requestItemPromise(
     String projectId,
     String itemKey, {
     String? since,
     String? person,
     String? who,
+    required PromiseMark? seen,
   }) {
     if (since == null
         ? person != null || who != null
@@ -609,6 +633,11 @@ extension HubControllerItemMarks on HubController {
         }
       },
       check: (parsed, found) {
+        if (found.promiseMark != seen) {
+          throw StateError(
+            'この項目の「頼まれたこと」は、別の端末などで変わっています。今の頼んだ人と日を確かめてから操作してください。',
+          );
+        }
         if (since == null
             ? !found.promised
             : found.promised &&
@@ -645,12 +674,14 @@ extension HubControllerItemMarks on HubController {
 
   /// 「AIに任せる」の印を依頼する。[since]（任せた日）がnullなら印を外す（自分でやる）。[to]（相手のAI）と[note]（頼むときのひとこと）は任意。
   /// 印を付けても作業は自動では始まらない。ひとことはNOW.mdと整理用のモデルへ渡す資料に載らず、MCPのcontexthub_delegatedで任されたAIに渡る。
+  /// [seen]は本人が見ていた印（付いていなければnull）。
   Future<CaptureResult> requestItemDelegation(
     String projectId,
     String itemKey, {
     String? since,
     String? to,
     String? note,
+    required DelegationMark? seen,
   }) {
     if (since == null
         ? to != null || note != null
@@ -672,6 +703,9 @@ extension HubControllerItemMarks on HubController {
         }
       },
       check: (parsed, found) {
+        if (found.delegationMark != seen) {
+          throw StateError('この項目のAIへの任せ方は、別の端末などで変わっています。今の内容を確かめてから操作してください。');
+        }
         if (since == null
             ? !found.delegated
             : found.delegated &&
@@ -705,12 +739,14 @@ extension HubControllerItemMarks on HubController {
 
   /// 任されたAIからの質問に答える（[answer]がnullなら質問を取り下げる）。[askId]は画面に出していた質問のID。
   /// 答えは任されたAIが次に一覧（MCPのcontexthub_delegated）を読んだときに受け取る。NOW.mdと整理用のモデルには載らない。
+  /// [seen]は本人が見ていた答え（まだ答えていなければnull）。
   Future<CaptureResult> requestItemAnswer(
     String projectId,
     String itemKey,
     String askId,
-    String? answer,
-  ) {
+    String? answer, {
+    required String? seen,
+  }) {
     late ({int answerMaxChars, int answerMaxLines}) limits;
     String? text;
     return _requestItemMark(
@@ -736,6 +772,9 @@ extension HubControllerItemMarks on HubController {
         if (question == null || question.askId != askId) {
           throw StateError('この質問は、別の質問に変わっています。今の質問を確かめてください。');
         }
+        if (question.answer != seen) {
+          throw StateError('この質問には、別の端末などで答えています。今の答えを確かめてから操作してください。');
+        }
         if (answer == null && !question.open) {
           throw StateError('取り消せるのは、答えていない質問だけです。');
         }
@@ -758,11 +797,13 @@ extension HubControllerItemMarks on HubController {
 
   /// 未解決に選択肢を並べる（[options]は変更後の並びの全体）よう依頼する。nullなら選択肢を外す。
   /// 選択肢はNOW.mdと整理用のモデルへ渡す資料に載らない（NOWには件数だけ）。決めるときは[requestItemResolution]の`chosen`で送る。
+  /// [seen]は本人が見ていた並び。
   Future<CaptureResult> requestItemOptions(
     String projectId,
     String itemKey,
-    List<ItemOption>? options,
-  ) {
+    List<ItemOption>? options, {
+    required List<ItemOption> seen,
+  }) {
     if (projectId == unassignedScope) {
       throw StateError('プロジェクト未定の行には選択肢を並べられません。');
     }
@@ -798,6 +839,9 @@ extension HubControllerItemMarks on HubController {
         if (found.section != 'open') {
           throw StateError('選択肢を並べられるのは「まだ決めていないこと」の項目だけです。');
         }
+        if (!listEquals(found.options, seen)) {
+          throw StateError('この項目の選択肢は、別の端末などで変わっています。今の選択肢を確かめてから操作してください。');
+        }
         if (options == null
             ? !found.choosing
             : listEquals(found.options, options)) {
@@ -828,8 +872,8 @@ extension HubControllerItemMarks on HubController {
   Future<CaptureResult> requestItemProgress(
     String projectId,
     String itemKey, {
-    required ({String since, String? note})? progress,
-    required ({String since, String? note})? expected,
+    required ProgressMark? progress,
+    required ProgressMark? expected,
   }) {
     if (progress == expected) throw StateError('取りかかり中は変わっていません。');
     late int noteMax;
@@ -851,10 +895,7 @@ extension HubControllerItemMarks on HubController {
       },
       current: (found) => !found.resolved && found.section == 'next',
       check: (parsed, found) {
-        final current = found.progressing
-            ? (since: found.progressSince!, note: found.progressNote)
-            : null;
-        if (current != expected) {
+        if (found.progressMark != expected) {
           throw StateError('取りかかり中の印が別の端末で変わっています。表示を確認してから操作してください。');
         }
         if (!adding) return;

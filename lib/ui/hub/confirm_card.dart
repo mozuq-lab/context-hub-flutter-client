@@ -885,7 +885,13 @@ extension HubConfirmCard on HubViewState {
         by = question.asker ?? item.delegationTo,
         about = clip(question.text, 60);
     Future<bool> send(String? answer, {Undone? undone}) => _request(
-      () => c.requestItemAnswer(card.scope, item.key, question.askId, answer),
+      () => c.requestItemAnswer(
+        card.scope,
+        item.key,
+        question.askId,
+        answer,
+        seen: question.answer,
+      ),
       answer == null ? '質問を取り消しました。' : '「${clip(answer, 40)}」と答えました。',
       undone: undone,
     );

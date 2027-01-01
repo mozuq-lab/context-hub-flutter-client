@@ -16,11 +16,6 @@ import 'next_row.dart' show nextOn;
 
 /// 次の一手の「取りかかり中」の印（始めた日と、どこまで進んだかのひとこと）。行の操作・表示。
 extension HubProgress on HubViewState {
-  /// 項目に今付いている印（本体へ送る形）。付いていなければnull。
-  ProgressInput? progressOf(NowItemRef item) => item.progressing
-      ? (since: item.progressSince!, note: item.progressNote)
-      : null;
-
   /// 印もひとことも更新しないまま、この日数が過ぎたら「止まった」と示す（本体の`item_progress.stale_days`）。
   int get progressStaleDays =>
       repo.intakeFeatures.progressLimits?.staleDays ?? progressStaleDaysDefault;
@@ -98,31 +93,40 @@ extension HubProgress on HubViewState {
   Future<void> editProgress(String scope, NowItemRef item) async {
     final max =
         repo.intakeFeatures.progressLimits?.noteMaxChars ?? progressNoteChars;
-    var now = item;
-    await sendWritten<ProgressInput>(
+    NowItemRef now() => currentItem(scope, item.key) ?? item;
+    await sendWritten<ProgressEdit>(
       context,
       c,
       name: 'progress/$scope/${item.key}',
       form: (written) => ProgressDialog(
-        item: now = currentItem(scope, item.key) ?? item,
-        initial: written,
+        item: now(),
+        initial: written == null ? null : rebaseProgress(written, now()),
         noteMaxChars: max,
       ),
-      check: (context, value) => checkWords(
+      check: (context, edit) => checkWords(
         context,
         c,
-        value,
-        value.note,
-        put: (note) => (since: value.since, note: note),
+        edit,
+        edit.next.note,
+        put: (note) =>
+            (seen: edit.seen, next: (since: edit.next.since, note: note)),
         fits: (note) => validProgressNote(note, max),
         over: '伏せ字にすると$max文字を超えます。ひとことを短くしてください。',
       ),
-      hasWords: (value) => value.note != null,
-      send: (value) => c.requestItemProgress(
+      hasWords: (edit) =>
+          edit.next.note != null &&
+          edit.next.note != edit.seen.progressMark?.note,
+      since: (edit) => rewrittenElsewhere(
+        '今のひとこと',
+        edit.seen.progressMark?.note,
+        edit.next.note,
+        now().progressMark?.note,
+      ),
+      send: (edit) => c.requestItemProgress(
         scope,
         item.key,
-        progress: value,
-        expected: progressOf(now),
+        progress: edit.next,
+        expected: edit.seen.progressMark,
       ),
       saved: (_) => '取りかかり中の依頼を保存しました。Mac miniで処理されると現状と一覧に反映されます。',
     );
@@ -149,7 +153,7 @@ extension HubProgress on HubViewState {
   Future<void> _sendProgress(
     String scope,
     NowItemRef item,
-    ProgressInput? progress, {
+    ProgressMark? progress, {
     required String saved,
   }) async {
     try {
@@ -157,7 +161,7 @@ extension HubProgress on HubViewState {
         scope,
         item.key,
         progress: progress,
-        expected: progressOf(item),
+        expected: item.progressMark,
       );
       told.show((at) => requestNotice(at, c, result, saved));
     } catch (e) {

@@ -102,23 +102,36 @@ extension HubPromiseDelegation on HubViewState {
 
   /// 頼んだ相手と頼まれた日を選んで依頼する。
   Future<void> promiseItem(String scope, NowItemRef item) async {
-    final value = await showDialog<({String since, String? person, String? who})>(
-      context: context,
-      builder: (_) => PromiseDialog(
-        item: item,
+    NowItemRef now() => currentItem(scope, item.key) ?? item;
+    await sendWritten<PromiseEdit>(
+      context,
+      c,
+      name: 'promise/$scope/${item.key}',
+      form: (written) => PromiseDialog(
+        item: now(),
         people: repo.orderedPeople,
+        initial: written == null ? null : rebasePromise(written, now()),
         whoMaxChars: repo.intakeFeatures.promiseLimits?.whoMaxChars ?? 40,
       ),
-    );
-    if (value == null || !mounted) return;
-    await _sendPromise(
-      scope,
-      item,
-      value,
-      saved:
-          '頼まれたことの依頼を保存しました。Mac miniで処理されると「頼まれたこと」${value.person == null ? '' : 'と人の画面'}に反映されます。',
+      hasWords: (edit) =>
+          edit.next.who != null && edit.next.who != edit.seen.promiseMark?.who,
+      since: (edit) => rewrittenElsewhere(
+        '今の頼んだ人',
+        _promisedBy(edit.seen.promiseMark),
+        _promisedBy(edit.next),
+        _promisedBy(now().promiseMark),
+      ),
+      send: (edit) => _requestPromise(scope, edit.seen, edit.next),
+      saved: (edit) =>
+          '頼まれたことの依頼を保存しました。Mac miniで処理されると「頼まれたこと」${edit.next.person == null ? '' : 'と人の画面'}に反映されます。',
     );
   }
+
+  /// 頼んだ人の名前（登録した人が見つからなければ、そのID）。
+  String? _promisedBy(PromiseMark? mark) => switch (mark?.person) {
+    final id? => repo.people[id]?.name ?? id,
+    _ => mark?.who,
+  };
 
   /// 頼まれたことの印を外す（断った・ほかの人に渡したとき）。返したときは完了にする。
   Future<void> promiseClear(String scope, NowItemRef item) async {
@@ -130,59 +143,67 @@ extension HubPromiseDelegation on HubViewState {
         !mounted) {
       return;
     }
-    await _sendPromise(
-      scope,
-      item,
-      null,
-      saved: '頼まれたことから外す依頼を保存しました。Mac miniで処理されると反映されます。',
+    await sendRequest(
+      context,
+      c,
+      () => _requestPromise(scope, item, null),
+      '頼まれたことから外す依頼を保存しました。Mac miniで処理されると反映されます。',
     );
   }
 
-  Future<void> _sendPromise(
+  Future<CaptureResult> _requestPromise(
     String scope,
-    NowItemRef item,
-    ({String since, String? person, String? who})? value, {
-    required String saved,
-  }) async {
-    try {
-      final result = await c.requestItemPromise(
-        scope,
-        item.key,
-        since: value?.since,
-        person: value?.person,
-        who: value?.who,
-      );
-      told.show((at) => requestNotice(at, c, result, saved));
-    } catch (e) {
-      tellFailure(e);
-    }
-  }
+    NowItemRef seen,
+    PromiseMark? next,
+  ) => c.requestItemPromise(
+    scope,
+    seen.key,
+    since: next?.since,
+    person: next?.person,
+    who: next?.who,
+    seen: seen.promiseMark,
+  );
 
   /// 相手のAI・ひとこと・任せた日を入力して依頼する。ひとことは保存の前に秘密情報らしい文字列を確かめる。
   Future<void> delegateItem(String scope, NowItemRef item) async {
     final limits = repo.intakeFeatures.delegationLimits,
         max = limits?.noteMaxChars ?? delegationNoteChars;
-    await sendWritten<DelegationInput>(
+    NowItemRef now() => currentItem(scope, item.key) ?? item;
+    await sendWritten<DelegationEdit>(
       context,
       c,
       name: 'delegation/$scope/${item.key}',
       form: (written) => DelegationDialog(
-        item: currentItem(scope, item.key) ?? item,
-        initial: written,
+        item: now(),
+        initial: written == null ? null : rebaseDelegation(written, now()),
         toMaxChars: limits?.toMaxChars ?? delegationToChars,
         noteMaxChars: max,
       ),
-      check: (context, value) => checkWords(
+      check: (context, edit) => checkWords(
         context,
         c,
-        value,
-        value.note,
-        put: (note) => (since: value.since, to: value.to, note: note),
+        edit,
+        edit.next.note,
+        put: (note) => (
+          seen: edit.seen,
+          next: (since: edit.next.since, to: edit.next.to, note: note),
+        ),
         fits: (note) => validDelegationText(note, max),
         over: '伏せ字にすると$max文字を超えます。ひとことを短くしてください。',
       ),
-      hasWords: (value) => value.note != null || value.to != null,
-      send: (value) => _requestDelegation(scope, item, value),
+      hasWords: (edit) {
+        final next = edit.next, seen = edit.seen.delegationMark;
+        return (next.to != null && next.to != seen?.to) ||
+            (next.note != null && next.note != seen?.note);
+      },
+      since: (edit) {
+        final seen = edit.seen.delegationMark, mark = now().delegationMark;
+        return [
+          rewrittenElsewhere('今の相手', seen?.to, edit.next.to, mark?.to),
+          rewrittenElsewhere('今のひとこと', seen?.note, edit.next.note, mark?.note),
+        ].where((text) => text.isNotEmpty).join('／');
+      },
+      send: (edit) => _requestDelegation(scope, edit.seen, edit.next),
       saved: (_) =>
           'AIに任せる依頼を保存しました。Mac miniで処理されると「AIに任せた」にまとまり、AIエージェントが読めるようになります。',
     );
@@ -215,13 +236,14 @@ extension HubPromiseDelegation on HubViewState {
 
   Future<CaptureResult> _requestDelegation(
     String scope,
-    NowItemRef item,
-    DelegationInput? value,
+    NowItemRef seen,
+    DelegationMark? next,
   ) => c.requestItemDelegation(
     scope,
-    item.key,
-    since: value?.since,
-    to: value?.to,
-    note: value?.note,
+    seen.key,
+    since: next?.since,
+    to: next?.to,
+    note: next?.note,
+    seen: seen.delegationMark,
   );
 }

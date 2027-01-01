@@ -297,6 +297,7 @@ class _MetricsDialogState extends State<MetricsDialog> {
               ),
               const SizedBox(height: 10),
               for (var i = 0; i < rows.length; i++) _row(i),
+              ...overLimit(context, '数字', rows.length, widget.max, 'つ'),
               if (rows.length < widget.max)
                 TextButton.icon(
                   key: const Key('metric-add'),
@@ -324,7 +325,7 @@ class _MetricsDialogState extends State<MetricsDialog> {
         ),
         FilledButton(
           key: const Key('metrics-submit'),
-          onPressed: valid && changed
+          onPressed: valid && changed && rows.length <= widget.max
               ? () => Navigator.pop<MetricsEdit>(context, (
                   seen: widget.metrics,
                   next: result,

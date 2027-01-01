@@ -394,6 +394,26 @@ String progressMoved(NowItemRef item) => [
 bool progressStale(NowItemRef item, String today, int staleDays) =>
     item.progressing && waitingDays(progressMoved(item), today) >= staleDays;
 
+/// 項目に付いている印の、今の内容（返事待ち・頼まれたこと・AIに任せた・取りかかり中）。
+typedef WaitMark = ({String since, String? who});
+typedef PromiseMark = ({String since, String? person, String? who});
+typedef DelegationMark = ({String since, String? to, String? note});
+typedef ProgressMark = ({String since, String? note});
+
+/// 書き直す画面で、見ていた内容として比べる、今の印（付いていなければnull）。
+extension ItemMarks on NowItemRef {
+  WaitMark? get waitMark =>
+      waiting ? (since: waitingSince!, who: waitingWho) : null;
+  PromiseMark? get promiseMark => promised
+      ? (since: promiseSince!, person: promisePerson, who: promiseWho)
+      : null;
+  DelegationMark? get delegationMark => delegated
+      ? (since: delegationSince!, to: delegationTo, note: delegationNote)
+      : null;
+  ProgressMark? get progressMark =>
+      progressing ? (since: progressSince!, note: progressNote) : null;
+}
+
 /// 本体と同じ、先に済ませることにできる項目の数の上限（ITEM_BLOCKS_MAX）。
 const itemBlocksMax = 3;
 

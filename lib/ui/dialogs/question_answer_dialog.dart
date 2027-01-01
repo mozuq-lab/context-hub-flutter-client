@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
 import '../../core/models.dart';
+import '../../core/rebase.dart';
 import '../hub/next_row.dart' show nextOn;
 import '../parts.dart';
 import '../send_written.dart';
 
-/// ダイアログの答え。[answer]がnullなら質問を取り下げる。
-typedef QuestionReply = ({String? answer});
+/// ダイアログの答え（nullなら質問を取り下げる）と、書いたときに見ていた答え（まだ答えていなければnull）。
+typedef QuestionReply = Edit<String?, String?>;
 
 /// 任せたAIからの質問に答えるダイアログ。候補を選ぶか、自分の言葉で書く。答えていない質問は取り下げられる。
 class QuestionAnswerDialog extends StatefulWidget {
@@ -42,6 +43,11 @@ class _QuestionAnswerDialogState extends State<QuestionAnswerDialog> {
     answer.dispose();
     super.dispose();
   }
+
+  void _close(String? text) => Navigator.pop<QuestionReply>(context, (
+    seen: widget.question.answer,
+    next: text,
+  ));
 
   void _pick(String choice) => setState(
     () => answer.value = TextEditingValue(
@@ -133,15 +139,14 @@ class _QuestionAnswerDialogState extends State<QuestionAnswerDialog> {
         if (q.open)
           TextButton(
             key: const Key('question-dismiss'),
-            onPressed: () =>
-                Navigator.pop<QuestionReply>(context, (answer: null)),
+            onPressed: () => _close(null),
             child: const Text('答えなくてよい'),
           ),
         FilledButton(
           key: const Key('question-submit'),
           onPressed: parsed == null || parsed == q.answer
               ? null
-              : () => Navigator.pop<QuestionReply>(context, (answer: parsed)),
+              : () => _close(parsed),
           child: Text(q.answered ? '直す' : '答える'),
         ),
       ],
@@ -162,9 +167,14 @@ Future<void> answerItemQuestion(
   String scope,
   NowItemRef item,
 ) async {
-  final question = item.question,
+  final asked = item.question,
       limits = c.repository?.intakeFeatures.questionLimits;
-  if (question == null || limits == null) return;
+  if (asked == null || limits == null) return;
+  // 答えている間に別の質問に変わっていたら、書いた答えを違う質問の下に出さないよう、開いたときの質問のままにする（送ると断られる）。
+  ItemQuestion now() => switch (latestItem(c, scope, item).question) {
+    final now? when now.askId == asked.askId => now,
+    _ => asked,
+  };
   String? parse(String text) => parseQuestionAnswer(
     text,
     maxChars: limits.answerMaxChars,
@@ -173,27 +183,34 @@ Future<void> answerItemQuestion(
   await sendWritten<QuestionReply>(
     context,
     c,
-    name: 'question-answer/${question.askId}',
+    name: 'question-answer/${asked.askId}',
     form: (written) => QuestionAnswerDialog(
       item: item,
-      question: question,
+      question: now(),
       maxChars: limits.answerMaxChars,
       maxLines: limits.answerMaxLines,
-      initial: written?.answer,
+      initial: written?.next,
     ),
-    hasWords: (reply) => reply.answer != null,
+    hasWords: (reply) => reply.next != null,
+    since: (reply) =>
+        rewrittenElsewhere('今の答え', reply.seen, reply.next, now().answer),
     check: (context, reply) => checkWords(
       context,
       c,
       reply,
-      reply.answer,
-      put: (answer) => (answer: parse(answer)),
+      reply.next,
+      put: (answer) => (seen: reply.seen, next: parse(answer)),
       fits: (answer) => parse(answer) != null,
       over: '伏せ字にすると${limits.answerMaxChars}文字を超えます。答えを短くしてください。',
     ),
-    send: (reply) =>
-        c.requestItemAnswer(scope, item.key, question.askId, reply.answer),
-    saved: (reply) => reply.answer == null
+    send: (reply) => c.requestItemAnswer(
+      scope,
+      item.key,
+      asked.askId,
+      reply.next,
+      seen: reply.seen,
+    ),
+    saved: (reply) => reply.next == null
         ? '答えなくてよいことにしました。Mac miniで処理されると反映されます。'
         : '答えを保存しました。Mac miniで処理されると、任せたAIが次に一覧を読んだときに受け取ります。',
   );

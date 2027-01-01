@@ -186,15 +186,23 @@ List<Concern> rebaseConcerns(
   now,
   idOf: (c) => c.id,
   same: (a, b) => a.sameDraft(b),
-  carry: (c, latest) => Concern(
-    id: latest?.id,
+  merge: (c, before, latest) => Concern(
+    id: c.id,
+    text: rebaseValue(before.text, c.text, latest.text),
+    weight: rebaseValue(before.weight, c.weight, latest.weight),
+    sign: rebaseValue(before.sign, c.sign, latest.sign),
+    prep: rebaseValue(before.prep, c.prep, latest.prep),
+    reviewOn: rebaseValue(before.reviewOn, c.reviewOn, latest.reviewOn),
+    since: latest.since,
+    reviewedOn: latest.reviewedOn,
+  ),
+  fresh: (c) => Concern(
+    id: null,
     text: c.text,
     weight: c.weight,
     sign: c.sign,
     prep: c.prep,
     reviewOn: c.reviewOn,
-    since: latest?.since,
-    reviewedOn: latest?.reviewedOn,
   ),
 );
 

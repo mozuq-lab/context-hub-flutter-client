@@ -1,14 +1,26 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../../core/rebase.dart';
 import '../labels.dart' show dayOffsetLabel;
 import '../parts.dart';
 
-/// 取りかかり中の印の、始めた日と、どこまで進んだかのひとこと。
-typedef ProgressInput = ({String since, String? note});
+/// 書き直した、取りかかり中の印（始めた日と、どこまで進んだかのひとこと）と、書いたときに見ていた項目。
+typedef ProgressEdit = Edit<NowItemRef, ProgressMark>;
 
-/// 取りかかり中の印の、どこまで進んだかのひとことと始めた日を入力する。
-/// 結果のひとこと（note）がnullならひとことを外す。印を付けていない項目では、始めた日の既定は今日。
+/// 書き直した欄だけを、その後に別の端末などで変わった、今の項目[now]の印に重ねる。
+ProgressMark rebaseProgress(ProgressEdit edit, NowItemRef now) => rebaseFields(
+  edit.seen.progressMark,
+  edit.next,
+  now.progressMark,
+  (seen, next, now) => (
+    since: rebaseValue(seen.since, next.since, now.since),
+    note: rebaseValue(seen.note, next.note, now.note),
+  ),
+);
+
+/// 取りかかり中の印の、どこまで進んだかのひとことと始めた日を入力する。結果は[ProgressEdit]。
+/// ひとこと（note）がnullならひとことを外す。印を付けていない項目では、始めた日の既定は今日。
 class ProgressDialog extends StatefulWidget {
   const ProgressDialog({
     super.key,
@@ -19,7 +31,7 @@ class ProgressDialog extends StatefulWidget {
   final NowItemRef item;
 
   /// 最初に入れておく、前に書いた内容（`sendWritten`）。nullなら項目の今の内容。
-  final ProgressInput? initial;
+  final ProgressMark? initial;
 
   /// ひとことの文字数の上限（本体の`item_progress.note_max_chars`）。
   final int noteMaxChars;
@@ -28,15 +40,12 @@ class ProgressDialog extends StatefulWidget {
 }
 
 class _ProgressDialogState extends State<ProgressDialog> {
-  late final note = TextEditingController(
-        text: switch (widget.initial) {
-          final initial? => initial.note ?? '',
-          _ => widget.item.progressNote ?? '',
-        },
-      ),
-      since = TextEditingController(
-        text: widget.initial?.since ?? widget.item.progressSince ?? hubToday(),
-      );
+  late final ProgressMark _start =
+      widget.initial ??
+      widget.item.progressMark ??
+      (since: hubToday(), note: null);
+  late final note = TextEditingController(text: _start.note ?? ''),
+      since = TextEditingController(text: _start.since);
 
   @override
   void dispose() {
@@ -63,11 +72,7 @@ class _ProgressDialogState extends State<ProgressDialog> {
   Widget build(BuildContext context) {
     final item = widget.item,
         valid = noteProblem == null && sinceProblem == null,
-        sinceValue = since.text.trim(),
-        changed =
-            !item.progressing ||
-            item.progressSince != sinceValue ||
-            item.progressNote != noteValue;
+        next = (since: since.text.trim(), note: noteValue);
     return HubAlertDialog(
       key: const Key('progress-dialog'),
       title: Text(item.progressing ? 'どこまで進んだかを書く' : '取りかかる'),
@@ -154,9 +159,11 @@ class _ProgressDialogState extends State<ProgressDialog> {
         ),
         FilledButton(
           key: const Key('progress-submit'),
-          onPressed: valid && changed
-              ? () =>
-                    Navigator.pop(context, (since: sinceValue, note: noteValue))
+          onPressed: valid && next != item.progressMark
+              ? () => Navigator.pop<ProgressEdit>(context, (
+                  seen: item,
+                  next: next,
+                ))
               : null,
           child: const Text('依頼する'),
         ),

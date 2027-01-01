@@ -155,6 +155,8 @@ Future<void> editProjectCurrent(
   if (limits == null) return;
   ProjectCurrent? now() => c.repository?.projects[project.id]?.ownCurrent;
   var more = add;
+  // 開くたびに控える、いま載っている行。
+  var shown = const <String>[];
   await sendWritten<CurrentEdit>(
     context,
     c,
@@ -166,6 +168,7 @@ Future<void> editProjectCurrent(
             ...more,
           ];
       more = const [];
+      shown = current?.lines ?? const [];
       return ProjectCurrentDialog(
         projectTitle: project.title,
         current: current,
@@ -174,7 +177,7 @@ Future<void> editProjectCurrent(
         initial: lines,
       );
     },
-    hasWords: (edit) => edit.lines.isNotEmpty,
+    hasWords: (edit) => newWords((seen: shown, next: edit.lines)),
     // 別の端末で書き直されていたら、その文を読んでから、書いた内容で書き直すかを決めてもらう。
     since: (edit) => switch (now()) {
       final now? when now.id != edit.seen => '今の現在地: ${now.lines.join(' / ')}',

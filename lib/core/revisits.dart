@@ -38,6 +38,15 @@ class RecordRevisit {
   final DateTime decidedAt, createdAt;
 }
 
+/// 記録に付いている予約の、読み返す日とひとこと（書き直す画面で、見ていた内容として比べる）。
+typedef RevisitMark = ({String on, String? note});
+
+/// 今の予約。付いていなければ（外した記録を含む）null。
+RevisitMark? revisitMark(RecordRevisit? revisit) => switch (revisit?.on) {
+  null => null,
+  final on => (on: on, note: revisit!.note),
+};
+
 /// 記録ごとに、本人が最後に判断した記録（外した記録を含む）。入力ID → 記録。
 Map<String, RecordRevisit> latestRevisits(Iterable<RecordRevisit> records) {
   final ordered = records.toList()

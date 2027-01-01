@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../app/controller.dart';
+import '../core/models.dart' show NowItemRef;
+import '../core/rebase.dart' show LinesEdit;
+import '../core/repository.dart';
 import '../storage/capture_service.dart' show CaptureResult;
 import 'notice.dart';
 import 'parts.dart' show FormNote, showForm;
@@ -39,6 +42,24 @@ Future<Checked<T>> checkWords<T>(
       : (value: null, problem: over);
 }
 
+/// 今の内容[now]が、書いたときに見ていた[seen]からも、書いた[next]からも変わっているときに、[sendWritten]の`since`に添える文
+/// （書いた方を欄に残すので、別の端末などで書き直された方は、ここに出す）。
+String rewrittenElsewhere(
+  String label,
+  String? seen,
+  String? next,
+  String? now,
+) => now == null || now == seen || now == next ? '' : '$label: $now';
+
+/// 項目[item]の、いまの記録。一覧になければ（片付いた・文が変わったなど）、画面を開いたときのもの。
+NowItemRef latestItem(HubController c, String scope, NowItemRef item) =>
+    c.repository?.itemsOf(scope)?.where((i) => i.key == item.key).firstOrNull ??
+    item;
+
+/// 1行に1つずつ書く内容に、見ていた行にはない、書いた行があるか（外しただけ・並べ替えただけなら、ない。[sendWritten]の`hasWords`）。
+bool newWords(LinesEdit edit) =>
+    edit.next.any((line) => !edit.seen.contains(line));
+
 /// 書く欄のある小さな画面（[form]。`HubAlertDialog`で作り、書いた内容を渡して閉じる）を開き、書いた内容を送って、結果を「取り消す」と
 /// 一緒に知らせる。保存できたら、送った内容を返す（やめた・保存できていなければnull）。
 ///
@@ -46,11 +67,14 @@ Future<Checked<T>> checkWords<T>(
 /// 画面を離れたとき・保存できたかを確かめられなかったとき・送った依頼を取り消したときは、次に開いたときに戻す（[name]で見分ける。
 /// 書くものの種類と相手。端末のメモリにだけ残す）。
 ///
-/// [form]は開くたびに呼ぶので、中では、そのときの最新の記録から作る（渡されるのは、前に書いた内容）。
+/// [form]は開くたびに呼ぶので、中では、そのときの最新の記録から作る（渡されるのは、前に書いた内容）。今の内容を書き直す画面では、
+/// 書いたときに見ていた内容も一緒に残し（`Edit`）、書き直した欄だけを、最新の内容に重ねて出す（`core/rebase.dart`。その間に別の端末で
+/// 変えた欄を、知らずに戻さない）。送る依頼にも、見ていた内容を渡して、違っていれば断らせる。
 /// [check]は、送る前の確かめ（秘密情報らしい文字列など）。[saved]は、送った内容から作る、結果の案内。
 /// [hasWords]は、足した文か書き直した文を含むか。含まない内容（外すだけ・並べ替えるだけ・日付だけなど）は、送れなくても開き直さず、
 /// 訳だけを知らせる。取り消した後に、次に開いたときにも戻さない（取り消したのに、また外した形で出てしまう）。
 /// [since]は、前に書いた内容を戻したときの知らせに添える文（その後に、別の端末などで変わったことなど）。
+/// [also]は、同じ内容から先に保存した依頼（「取り消す」で一緒に取り消す）。
 /// [reported]は、項目を欄から外す報告のときの、その項目の文（[requestNotice]）。
 Future<T?> sendWritten<T extends Object>(
   BuildContext context,
@@ -62,6 +86,7 @@ Future<T?> sendWritten<T extends Object>(
   FutureOr<Checked<T>> Function(BuildContext context, T written)? check,
   bool Function(T written)? hasWords,
   String Function(T written)? since,
+  List<CaptureResult> Function()? also,
   String? reported,
 }) async {
   if (c.unconfirmed.isNotEmpty) {
@@ -129,6 +154,7 @@ Future<T?> sendWritten<T extends Object>(
           result,
           saved(value),
           reported: reported,
+          also: also?.call() ?? const [],
           undone: !words
               ? null
               : () {

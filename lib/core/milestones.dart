@@ -151,8 +151,23 @@ List<Milestone> rebaseMilestones(
   now,
   idOf: (m) => m.id,
   same: (a, b) => a == b,
-  carry: (m, latest) => Milestone(
-    id: latest?.id,
+  merge: (m, before, latest) {
+    // 越えた日とひとことは、合わせて1つの報告として扱う（ひとことだけを残せない）。
+    final (passedOn, note) = rebaseValue(
+      (before.passedOn, before.note),
+      (m.passedOn, m.note),
+      (latest.passedOn, latest.note),
+    );
+    return Milestone(
+      id: m.id,
+      title: rebaseValue(before.title, m.title, latest.title),
+      target: rebaseValue(before.target, m.target, latest.target),
+      passedOn: passedOn,
+      note: note,
+    );
+  },
+  fresh: (m) => Milestone(
+    id: null,
     title: m.title,
     target: m.target,
     passedOn: m.passedOn,

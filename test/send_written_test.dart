@@ -125,6 +125,18 @@ final _forms = <String, _Form>{
     submit: 'options-submit',
     operation: 'item-options',
   ),
+  '返事待ち': _Form(
+    open: (t, c) => _more(t, c, ConfirmSeed.settled, 'wait'),
+    words: {'wait-who': '印刷所の佐藤さん'},
+    submit: 'wait-submit',
+    operation: 'item-wait',
+  ),
+  '頼まれたこと': _Form(
+    open: (t, c) => _more(t, c, ConfirmSeed.settled, 'promise'),
+    words: {'promise-who': '町内会の田中さん'},
+    submit: 'promise-submit',
+    operation: 'item-promise',
+  ),
   '抜き書き': _Form(
     open: (t, c) => _record(t, 'excerpt-add'),
     words: {

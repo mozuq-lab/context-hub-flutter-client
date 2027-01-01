@@ -70,7 +70,12 @@ extension HubItemOptions on HubViewState {
       return;
     }
     try {
-      final result = await c.requestItemOptions(scope, item.key, null);
+      final result = await c.requestItemOptions(
+        scope,
+        item.key,
+        null,
+        seen: item.options,
+      );
       told.show(
         (at) => requestNotice(
           at,

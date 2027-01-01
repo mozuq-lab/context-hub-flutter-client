@@ -8,8 +8,10 @@ import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../../storage/capture_service.dart';
 import '../labels.dart' show uncertainSaveText;
+import '../notice.dart';
 import '../parts.dart';
 import '../save_checks.dart';
+import '../send_written.dart' show uncertainFirst;
 
 /// 新しいプロジェクトの作成を依頼する画面を開く。作成の依頼を端末に保存したらtrueを返す。
 /// [actionFrom]を渡すと、その行（プロジェクト未定の行など）を最初の次の一手として引き継ぐ。
@@ -19,6 +21,10 @@ Future<bool> showProjectCreate(
   ActionSource? actionFrom,
 }) async {
   if (c.composing) return false;
+  if (c.unconfirmed.isNotEmpty) {
+    notice(context, uncertainFirst);
+    return false;
+  }
   c.composing = true;
   // 保存できたかは、閉じ方（ボタン・端末の「戻る」）に関係なく、画面から受け取る。
   var saved = false;

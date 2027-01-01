@@ -313,7 +313,7 @@ void main() {
     addTearDown(c.dispose);
     await c.useSample();
     final key = _first(c.repository!).key;
-    await c.requestItemAnswer(projectId, key, askId, '税込みで');
+    await c.requestItemAnswer(projectId, key, askId, '税込みで', seen: null);
     final MapEntry(key: id, value: raw) = a.requests.entries.single;
     Map<String, String> accepted(Map<String, String> base) => {
       ...base,
@@ -460,7 +460,13 @@ void main() {
       String message, {
       String ask = askId,
     }) => expectLater(
-      () => c.requestItemAnswer(projectId, items[index].key, ask, answer),
+      () => c.requestItemAnswer(
+        projectId,
+        items[index].key,
+        ask,
+        answer,
+        seen: items[index].question?.answer,
+      ),
       throwsA(isA<StateError>().having((e) => e.message, 'message', message)),
     );
     await refused(0, null, '取り消せるのは、答えていない質問だけです。');
@@ -472,7 +478,13 @@ void main() {
     await refused(2, '税込みで', changed);
     expect(a.requests, isEmpty);
     // 答えは後から直せる。
-    await c.requestItemAnswer(projectId, items[0].key, askId, '税抜きで');
+    await c.requestItemAnswer(
+      projectId,
+      items[0].key,
+      askId,
+      '税抜きで',
+      seen: items[0].question!.answer,
+    );
     final request = parseMarkdown(a.requests.values.single);
     expect(request.meta['action'], 'answer');
     expect(request.meta['question_id'], askId);
@@ -492,6 +504,7 @@ void main() {
       _first(c.repository!).key,
       askId,
       null,
+      seen: null,
     );
     a.current = fixture({
       ...files,

@@ -181,14 +181,18 @@ void main() {
     addTearDown(c.dispose);
     await c.useSample();
     final key = c.repository!.projects[projectId]!.nowItems.first.key;
-    await expectLater(c.requestItemWait(projectId, key, since: '2026-10-20'), throwsA(isA<StateError>()));
-    expect(() => c.requestItemWait(projectId, key, who: '山田', since: '2026-02-30'), throwsA(isA<StateError>()));
+    await expectLater(c.requestItemWait(projectId, key, since: '2026-10-20', seen: null), throwsA(isA<StateError>()));
+    expect(() => c.requestItemWait(projectId, key, who: '山田', since: '2026-02-30', seen: null), throwsA(isA<StateError>()));
     final waiting = withWaiting(fixtureFiles(), 0, who: '山田さん');
     final b = MemoryUIAccess()..current = fixture(waiting);
     final d = HubController(b, sampleLoader: () async => waiting);
     addTearDown(d.dispose);
     await d.useSample();
-    await expectLater(d.requestItemWait(projectId, key, who: '山田さん', since: '2026-10-20'), throwsA(isA<StateError>()));
+    final seen = d.repository!.projects[projectId]!.nowItems.first.waitMark;
+    await expectLater(
+      d.requestItemWait(projectId, key, who: '山田さん', since: '2026-10-20', seen: seen),
+      throwsA(isA<StateError>().having((e) => e.message, 'message', contains('変わっていません'))),
+    );
     expect(a.requests, isEmpty);
     expect(b.requests, isEmpty);
   });

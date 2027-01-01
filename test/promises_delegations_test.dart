@@ -295,6 +295,7 @@ void main() {
         second,
         since: '2026-11-10',
         person: 'sato',
+        seen: null,
       ),
       throwsA(isA<StateError>()),
     );
@@ -304,6 +305,7 @@ void main() {
         second,
         since: '2026-11-10',
         who: 'x' * 41,
+        seen: null,
       ),
       throwsStateError,
     );
@@ -313,6 +315,7 @@ void main() {
         first,
         since: '2026-11-10',
         person: 'tanaka',
+        seen: items[0].promiseMark,
       ),
       throwsA(isA<StateError>()),
     );
@@ -322,6 +325,7 @@ void main() {
         second,
         since: '2999-01-01',
         who: '山田さん',
+        seen: null,
       ),
       throwsStateError,
     );
@@ -332,17 +336,22 @@ void main() {
         since: '2026-11-10',
         to: 'Claude Code',
         note: 'READMEの手順を確かめる',
+        seen: items[1].delegationMark,
       ),
       throwsA(isA<StateError>()),
     );
     // 付いていない印は外せない。
     await expectLater(
-      c.requestItemDelegation(projectId, first),
+      c.requestItemDelegation(projectId, first, seen: null),
       throwsA(isA<StateError>()),
     );
     expect(a.requests, isEmpty);
     // 外す依頼と、相手を名前に変える依頼は送れる。
-    await c.requestItemDelegation(projectId, second);
+    await c.requestItemDelegation(
+      projectId,
+      second,
+      seen: items[1].delegationMark,
+    );
     expect(parseMarkdown(a.requests.values.single).meta['delegation'], isNull);
   });
 

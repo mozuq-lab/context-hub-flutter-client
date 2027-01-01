@@ -275,7 +275,12 @@ void main() {
       final (old, oldAccess) = await open(withoutOptions(fixtureFiles()));
       final oldItem = old.repository!.projects[projectId]!.nowItems[1];
       await refused(
-        () => old.requestItemOptions(projectId, oldItem.key, twoOptions),
+        () => old.requestItemOptions(
+          projectId,
+          oldItem.key,
+          twoOptions,
+          seen: const [],
+        ),
         oldAccess,
         'Mac miniの本体が選択肢に対応していません。本体を更新してください。',
       );
@@ -284,22 +289,38 @@ void main() {
       final (c, access) = await open(files);
       final items = c.repository!.projects[projectId]!.nowItems;
       await refused(
-        () => c.requestItemOptions(projectId, items[0].key, twoOptions),
+        () => c.requestItemOptions(
+          projectId,
+          items[0].key,
+          twoOptions,
+          seen: const [],
+        ),
         access,
         '選択肢を並べられるのは「まだ決めていないこと」の項目だけです。',
       );
       await refused(
-        () => c.requestItemOptions(projectId, items[1].key, twoOptions),
+        () => c.requestItemOptions(
+          projectId,
+          items[1].key,
+          twoOptions,
+          seen: twoOptions,
+        ),
         access,
         '選択肢は変わっていません。',
       );
       await refused(
-        () => c.requestItemOptions(projectId, items[2].key, null),
+        () =>
+            c.requestItemOptions(projectId, items[2].key, null, seen: const []),
         access,
         'この項目には選択肢が並んでいません。',
       );
       await refused(
-        () => c.requestItemOptions(unassignedScope, items[1].key, twoOptions),
+        () => c.requestItemOptions(
+          unassignedScope,
+          items[1].key,
+          twoOptions,
+          seen: const [],
+        ),
         access,
         'プロジェクト未定の行には選択肢を並べられません。',
       );
@@ -308,7 +329,7 @@ void main() {
         (await c.requestItemOptions(projectId, items[1].key, [
           ...twoOptions,
           const ItemOption('先送りする'),
-        ])).saved,
+        ], seen: twoOptions)).saved,
         isTrue,
       );
       access.current = fixture({
@@ -317,7 +338,12 @@ void main() {
       });
       await c.reload();
       await refused(
-        () => c.requestItemOptions(projectId, items[1].key, null),
+        () => c.requestItemOptions(
+          projectId,
+          items[1].key,
+          null,
+          seen: twoOptions,
+        ),
         access,
         'この項目の選択肢は依頼済みです。「反映待ち」で確かめてください。',
       );

@@ -3,16 +3,28 @@ import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
 import '../../app/controller.dart';
 import '../../core/models.dart';
+import '../../core/rebase.dart';
 import '../../core/repository.dart';
 import '../labels.dart' show dayOffsetLabel;
 import '../parts.dart';
 import '../send_written.dart';
 import '../undo.dart';
 
-/// 読み返す日と、任意のひとこと。
-typedef RevisitInput = ({String on, String? note});
+/// 書き直した読み返す日とひとことと、書いたときに見ていた予約（付いていなければnull）。
+typedef RevisitEdit = Edit<RevisitMark?, RevisitMark>;
 
-/// 記録の「また読む日」と、任意のひとことを入力する。結果の`note`がnullならひとことなし。
+/// 書き直した欄だけを、今の予約[now]に重ねる。
+RevisitMark rebaseRevisit(RevisitEdit edit, RevisitMark? now) => rebaseFields(
+  edit.seen,
+  edit.next,
+  now,
+  (seen, next, now) => (
+    on: rebaseValue(seen.on, next.on, now.on),
+    note: rebaseValue(seen.note, next.note, now.note),
+  ),
+);
+
+/// 記録の「また読む日」と、任意のひとことを入力する。結果は[RevisitEdit]（`note`がnullならひとことなし）。
 /// [current]は今付いている予約（なければnull。付け直すときは日とひとことを引き継ぐ）。
 class RevisitDialog extends StatefulWidget {
   const RevisitDialog({
@@ -26,7 +38,7 @@ class RevisitDialog extends StatefulWidget {
   final RecordRevisit? current;
 
   /// 最初に入れておく、前に書いた内容（[sendWritten]）。
-  final RevisitInput? initial;
+  final RevisitMark? initial;
 
   /// ひとことの文字数の上限（本体の`record_revisits.note_max_chars`）。
   final int noteMaxChars;
@@ -162,9 +174,9 @@ class _RevisitDialogState extends State<RevisitDialog> {
         FilledButton(
           key: const Key('revisit-submit'),
           onPressed: valid && changed
-              ? () => Navigator.pop<RevisitInput>(context, (
-                  on: onValue,
-                  note: noteValue,
+              ? () => Navigator.pop<RevisitEdit>(context, (
+                  seen: revisitMark(current),
+                  next: (on: onValue, note: noteValue),
                 ))
               : null,
           child: const Text('依頼する'),
@@ -185,29 +197,44 @@ Future<void> pickRecordRevisit(
   final max =
       c.repository!.intakeFeatures.revisitLimits?.noteMaxChars ??
       revisitNoteChars;
-  await sendWritten<RevisitInput>(
+  RevisitMark? now() => revisitMark(c.repository?.revisitOf(inputId));
+  await sendWritten<RevisitEdit>(
     context,
     c,
     name: 'revisit/$inputId',
     form: (written) => RevisitDialog(
       title: title,
       current: c.repository?.revisitOf(inputId),
-      initial: written,
+      initial: written == null ? null : rebaseRevisit(written, now()),
       noteMaxChars: max,
     ),
-    hasWords: (input) => input.note != null,
-    check: (context, input) => checkWords(
+    hasWords: (edit) =>
+        edit.next.note != null && edit.next.note != edit.seen?.note,
+    since: (edit) => [
+      rewrittenElsewhere('今の読み返す日', edit.seen?.on, edit.next.on, now()?.on),
+      rewrittenElsewhere(
+        '今のひとこと',
+        edit.seen?.note,
+        edit.next.note,
+        now()?.note,
+      ),
+    ].where((text) => text.isNotEmpty).join('／'),
+    check: (context, edit) => checkWords(
       context,
       c,
-      input,
-      input.note,
-      put: (note) => (on: input.on, note: note),
+      edit,
+      edit.next.note,
+      put: (note) => (seen: edit.seen, next: (on: edit.next.on, note: note)),
       fits: (note) => validRevisitNote(note, max),
       over: '伏せ字にすると$max文字を超えます。ひとことを短くしてください。',
     ),
-    send: (input) =>
-        c.requestRecordRevisit(inputId, on: input.on, note: input.note),
-    saved: (input) => '読み返す日（${input.on}）の依頼を保存しました。Mac miniで処理されると反映されます。',
+    send: (edit) => c.requestRecordRevisit(
+      inputId,
+      on: edit.next.on,
+      note: edit.next.note,
+      seen: edit.seen,
+    ),
+    saved: (edit) => '読み返す日（${edit.next.on}）の依頼を保存しました。Mac miniで処理されると反映されます。',
   );
 }
 
@@ -218,9 +245,12 @@ Future<void> clearRecordRevisit(
   String inputId, {
   required String reason,
   required String saved,
-}) => sendRequest(
-  context,
-  c,
-  () => c.requestRecordRevisit(inputId, on: null, reason: reason),
-  saved,
-);
+}) {
+  final seen = revisitMark(c.repository?.revisitOf(inputId));
+  return sendRequest(
+    context,
+    c,
+    () => c.requestRecordRevisit(inputId, on: null, reason: reason, seen: seen),
+    saved,
+  );
+}

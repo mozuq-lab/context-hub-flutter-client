@@ -559,7 +559,10 @@ extension HubPeriods on HubViewState {
                 // 書いた文ごと消えるので、次に開いたときに戻す。
                 undone: note == null
                     ? null
-                    : () => keepUndone(c, vault, periodNoteName(at), note),
+                    : () => keepUndone(c, vault, periodNoteName(at), (
+                        seen: repo.periodNotes[at],
+                        next: note,
+                      )),
               ),
           ],
         ),

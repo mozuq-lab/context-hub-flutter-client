@@ -4,10 +4,14 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 
 import 'agenda_test.dart' show withPerson;
+import 'contexts_test.dart' show withContexts, withVocabulary;
 import 'fixtures.dart';
-import 'item_questions_test.dart' show askId, withQuestion;
+import 'item_options_test.dart' show twoOptions, withOptions;
+import 'item_questions_test.dart' show askId, questionOf, withQuestion;
+import 'item_references_test.dart' show withReferences;
 import 'milestones_revisits_test.dart'
-    show ms2, threeMilestones, withoutOperations;
+    show ms2, threeMilestones, withRevisit, withoutOperations;
+import 'promises_delegations_test.dart' show withDelegation, withPromise;
 import 'recurring_ask_preferences_test.dart' show withRepeat;
 import 'someday_test.dart' show withSomeday;
 import 'waiting_test.dart' show withWaiting;
@@ -86,7 +90,7 @@ final markCases = <MarkCase>[
     name: '場所・道具の札',
     operation: 'item-contexts',
     files: fixtureFiles,
-    call: (c, k) => c.requestItemContexts(projectId, k, ['自宅']),
+    call: (c, k) => c.requestItemContexts(projectId, k, ['自宅'], seen: const []),
     unsupported: 'Mac miniの本体が場所・道具の札に対応していません。本体を更新してください。',
     requested: 'この項目の札は依頼済みです。「反映待ち」で確かめてください。',
     waiting: resolution,
@@ -97,7 +101,7 @@ final markCases = <MarkCase>[
     files: fixtureFiles,
     call: (c, k) => c.requestItemReferences(projectId, k, [
       ItemReference.url('https://example.com/guide', title: '手引き'),
-    ]),
+    ], seen: const []),
     unsupported: 'Mac miniの本体が次の一手に資料を添えることに対応していません。本体を更新してください。',
     requested: 'この項目の資料は依頼済みです。「反映待ち」で確かめてください。',
     waiting: resolution,
@@ -115,8 +119,13 @@ final markCases = <MarkCase>[
     name: '連絡待ち',
     operation: 'item-wait',
     files: fixtureFiles,
-    call: (c, k) =>
-        c.requestItemWait(projectId, k, who: '山田さん', since: '2026-11-10'),
+    call: (c, k) => c.requestItemWait(
+      projectId,
+      k,
+      who: '山田さん',
+      since: '2026-11-10',
+      seen: null,
+    ),
     unsupported: 'Mac miniの本体が返事待ちに対応していません。本体を更新してください。',
     requested: 'この項目の返事待ちは依頼済みです。「反映待ち」で確かめてください。',
     waiting: resolution,
@@ -188,6 +197,7 @@ final markCases = <MarkCase>[
       k,
       since: '2026-11-10',
       person: 'tanaka',
+      seen: null,
     ),
     unsupported: 'Mac miniの本体が「頼まれたこと」に対応していません。本体を更新してください。',
     requested: 'この項目の「頼まれたこと」は依頼済みです。「反映待ち」で確かめてください。',
@@ -203,6 +213,7 @@ final markCases = <MarkCase>[
       since: '2026-11-10',
       to: 'Claude Code',
       note: 'READMEの手順を確かめる',
+      seen: null,
     ),
     unsupported: 'Mac miniの本体が「AIに任せる」に対応していません。本体を更新してください。',
     requested: 'この項目の「AIに任せる」は依頼済みです。「反映待ち」で確かめてください。',
@@ -212,12 +223,141 @@ final markCases = <MarkCase>[
     name: 'AIからの質問への答え',
     operation: 'item-answer',
     files: () => withQuestion(fixtureFiles(), 0),
-    call: (c, k) => c.requestItemAnswer(projectId, k, askId, '税込みで'),
+    call: (c, k) =>
+        c.requestItemAnswer(projectId, k, askId, '税込みで', seen: null),
     unsupported: 'Mac miniの本体がAIからの質問に対応していません。本体を更新してください。',
     requested: 'この質問への答えは依頼済みです。「反映待ち」で確かめてください。',
     waiting: resolution,
   ),
 ];
+
+/// 見ていた内容が、読み直した内容と違うときに断る依頼。[files]は別の端末などで変わった後の記録で、
+/// [call]は、それより前の内容を見て書いた依頼。
+final changedCases =
+    <
+      ({
+        String name,
+        Map<String, String> Function() files,
+        int item,
+        Future<CaptureResult> Function(HubController c, String key) call,
+        String message,
+      })
+    >[
+      (
+        name: '札',
+        files: () => withContexts(fixtureFiles(), 0, ['電話']),
+        item: 0,
+        call: (c, k) =>
+            c.requestItemContexts(projectId, k, ['自宅'], seen: const []),
+        message: 'この項目の札は、別の端末などで変わっています。今の札を確かめてから、もう一度選んでください。',
+      ),
+      (
+        name: '見る資料',
+        files: () => withReferences(fixtureFiles(), 0, [
+          {'kind': 'url', 'url': 'https://example.com/price'},
+        ]),
+        item: 0,
+        call: (c, k) => c.requestItemReferences(projectId, k, [
+          ItemReference.url('https://example.com/guide'),
+        ], seen: const []),
+        message: 'この項目に添えた資料は、別の端末などで変わっています。今の資料を確かめてから操作してください。',
+      ),
+      (
+        name: '返事待ちの日',
+        files: () => withWaiting(fixtureFiles(), 0, who: '山田さん'),
+        item: 0,
+        call: (c, k) => c.requestItemWait(
+          projectId,
+          k,
+          who: '山田さん（営業）',
+          since: '2026-10-10',
+          seen: (since: '2026-10-10', who: '山田さん'),
+        ),
+        message: 'この項目の返事待ちは、別の端末などで変わっています。今の相手と頼んだ日を確かめてから操作してください。',
+      ),
+      (
+        name: '頼まれた人',
+        files: () => withPromise(withPerson(), 0),
+        item: 0,
+        call: (c, k) => c.requestItemPromise(
+          projectId,
+          k,
+          since: '2026-11-12',
+          who: '町内会',
+          seen: null,
+        ),
+        message: 'この項目の「頼まれたこと」は、別の端末などで変わっています。今の頼んだ人と日を確かめてから操作してください。',
+      ),
+      (
+        name: 'AIへの任せ方',
+        files: () => withDelegation(fixtureFiles(), 0),
+        item: 0,
+        call: (c, k) => c.requestItemDelegation(
+          projectId,
+          k,
+          since: '2026-11-10',
+          to: 'Codex',
+          note: null,
+          seen: (since: '2026-11-10', to: 'Claude Code', note: null),
+        ),
+        message: 'この項目のAIへの任せ方は、別の端末などで変わっています。今の内容を確かめてから操作してください。',
+      ),
+      (
+        name: '選択肢',
+        files: () => withOptions(fixtureFiles(), 1),
+        item: 1,
+        call: (c, k) => c.requestItemOptions(
+          projectId,
+          k,
+          [...twoOptions, const ItemOption('持ってきてもらう')],
+          seen: const [ItemOption('直接渡す'), ItemOption('郵送する')],
+        ),
+        message: 'この項目の選択肢は、別の端末などで変わっています。今の選択肢を確かめてから操作してください。',
+      ),
+      (
+        name: 'AIからの質問',
+        files: () => withQuestion(
+          fixtureFiles(),
+          0,
+          question: questionOf(state: 'answered', answer: '税込みで'),
+        ),
+        item: 0,
+        call: (c, k) => c.requestItemAnswer(
+          projectId,
+          k,
+          askId,
+          '税抜きで、税額を別に書く',
+          seen: null,
+        ),
+        message: 'この質問には、別の端末などで答えています。今の答えを確かめてから操作してください。',
+      ),
+      (
+        name: 'また読む日',
+        files: () => withRevisit(
+          fixtureFiles(),
+          n: 1,
+          input: inputId,
+          on: '2027-02-01',
+          decidedAt: '2026-12-01T00:00:00.000Z',
+        ),
+        item: 0,
+        call: (c, k) => c.requestRecordRevisit(
+          inputId,
+          on: '2027-03-01',
+          note: null,
+          seen: null,
+        ),
+        message: 'この記録の「また読む日」は、別の端末などで変わっています。今の日とひとことを確かめてから操作してください。',
+      ),
+      (
+        name: '札の一覧',
+        files: () => withVocabulary(fixtureFiles(), ['自宅', '電話']),
+        item: 0,
+        call: (c, k) =>
+            c.requestContextVocabulary(['自宅', '職場'], seen: const ['自宅']),
+        message: '札の一覧は、別の端末などで変わっています。今の一覧を確かめてから操作してください。',
+      ),
+    ];
 
 /// サンプルを読み込んだ操作の窓口。
 Future<(HubController, MemoryUIAccess)> open(Map<String, String> files) async {
@@ -293,6 +433,14 @@ void main() {
         await synced(c, access, files);
         await refused(() => m.call(c, key), access, m.waiting);
       });
+    });
+  }
+
+  for (final m in changedCases) {
+    test('${m.name}は、見ていた内容と違えば送らない', () async {
+      final (c, access) = await open(m.files());
+      final key = c.repository!.projects[projectId]!.nowItems[m.item].key;
+      await refused(() => m.call(c, key), access, m.message);
     });
   }
 

@@ -217,6 +217,7 @@ class _MilestonesDialogState extends State<MilestonesDialog> {
                     ],
                   ),
                 ),
+              ...overLimit(context, '節目', list.length, widget.max, 'つ'),
               const SizedBox(height: 6),
               OutlinedButton.icon(
                 key: const Key('milestone-add'),
@@ -247,7 +248,7 @@ class _MilestonesDialogState extends State<MilestonesDialog> {
         ),
         FilledButton(
           key: const Key('milestones-submit'),
-          onPressed: changed
+          onPressed: changed && list.length <= widget.max
               ? () => Navigator.pop<MilestonesEdit>(context, (
                   seen: widget.milestones,
                   next: list,

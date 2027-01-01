@@ -37,6 +37,7 @@ extension HubControllerOtherRequests on HubController {
     String inputId,
     String action, {
     String? title,
+    ({String? title})? seen,
   }) {
     late int max;
     return _confirmedRequest(
@@ -68,10 +69,19 @@ extension HubControllerOtherRequests on HubController {
         if (action == 'remove' && entry == null) {
           throw StateError('このメモは資料にありません。表示を確認してください。');
         }
-        if (action == 'add' && entry != null && entry.title == title) {
-          throw StateError(
-            title == null ? 'このメモはすでに資料にあります。' : '資料の名前は変わっていません。',
-          );
+        if (action == 'add') {
+          if (seen != null && entry == null) {
+            throw StateError('この資料は、別の端末などで資料から外れています。名前は変えていません。');
+          }
+          if (seen == null && entry != null) {
+            throw StateError('このメモはすでに資料にあります。今の名前を確かめてから操作してください。');
+          }
+          if (entry?.title != seen?.title) {
+            throw StateError('この資料の名前は、別の端末などで変わっています。今の名前を確かめてから操作してください。');
+          }
+          if (entry != null && entry.title == title) {
+            throw StateError('資料の名前は変わっていません。');
+          }
         }
         return 'reference-mark/$inputId/$action/${title ?? ''}';
       },
@@ -574,11 +584,13 @@ extension HubControllerOtherRequests on HubController {
   }
 
   /// 記録の「また読む日」を依頼する。[on]がYYYY-MM-DDなら予約（付け直しを含む）、nullなら外す（[reason]は読んだ`read`か取りやめた`cancelled`）。
+  /// [seen]は本人が見ていた予約（付いていなければnull）。
   Future<CaptureResult> requestRecordRevisit(
     String inputId, {
     required String? on,
     String? note,
     String? reason,
+    required RevisitMark? seen,
   }) {
     late int noteMax;
     // 訂正のIDで頼まれても、元の記録のIDで送る（同じ内容の再試行を同じ操作にするため）。
@@ -612,6 +624,11 @@ extension HubControllerOtherRequests on HubController {
         final current = parsed.revisitOf(root);
         if (on == null && current == null) {
           throw StateError('この記録に読み返す日は付いていません。');
+        }
+        if (revisitMark(current) != seen) {
+          throw StateError(
+            'この記録の「また読む日」は、別の端末などで変わっています。今の日とひとことを確かめてから操作してください。',
+          );
         }
         if (on != null && current?.on == on && current?.note == note) {
           throw StateError('読み返す日は変わっていません。');

@@ -642,6 +642,7 @@ void main() {
               since: hubToday(),
               to: 'AI',
               note: '三社の比べ方を表にしてほしい',
+              seen: null,
             ),
           ),
           (
@@ -726,6 +727,7 @@ void main() {
         since: hubToday(),
         to: 'AI',
         note: '三社の比べ方を表にしてほしい',
+        seen: null,
       );
       await tester.pumpAndSettle();
       final id = access.requests.keys.single;

@@ -2,17 +2,33 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../../core/rebase.dart';
 import '../parts.dart';
 
 /// 資料を選ぶときの候補1件。[inputId]は元のメモのID、[label]は資料の一覧に示す文。
 typedef ItemReferenceChoice = ({String inputId, String label});
 
+/// 選び直した資料の全体と、選んだときに見ていた項目。
+typedef ReferencesEdit = Edit<NowItemRef, List<ItemReference>>;
+
 /// [next]に、項目にはまだ添えていないURL（打ったもの）があるか。
 bool newItemReferenceUrls(NowItemRef item, List<ItemReference> next) =>
     next.any((r) => r.url != null && !item.references.contains(r));
 
+/// [seen]を見て選んだ[next]の、足した資料と外した資料だけを、その後に別の端末などで変わった、今の資料[now]に重ねる。
+List<ItemReference> rebaseReferences(
+  List<ItemReference> seen,
+  List<ItemReference> next,
+  List<ItemReference> now,
+) => [
+  for (final r in now)
+    if (next.any(r.sameTarget) || !seen.any(r.sameTarget)) r,
+  for (final r in next)
+    if (!seen.any(r.sameTarget) && !now.any(r.sameTarget)) r,
+];
+
 /// 次の一手・未解決に、取りかかるときに見る資料（記録・URL）を添える・外す。URLには足すときに名前を付けられる。
-/// 資料は本人が選び、AIは付けない。結果のreferencesがnullなら資料をすべて外す。
+/// 資料は本人が選び、AIは付けない。結果が空なら、資料をすべて外す。
 class ItemReferencesDialog extends StatefulWidget {
   const ItemReferencesDialog({
     super.key,
@@ -112,7 +128,7 @@ class _ItemReferencesDialogState extends State<ItemReferencesDialog> {
       if (url.text.trim().isNotEmpty) return;
     }
     if (unchanged) return;
-    Navigator.pop(context, (references: selected.isEmpty ? null : selected));
+    Navigator.pop<ReferencesEdit>(context, (seen: widget.item, next: selected));
   }
 
   @override
@@ -177,6 +193,13 @@ class _ItemReferencesDialogState extends State<ItemReferencesDialog> {
                     ),
                   ],
                 ),
+              ...overLimit(
+                context,
+                '添えられる資料',
+                selected.length,
+                widget.max,
+                '件',
+              ),
               const SizedBox(height: 12),
               Text('資料から選ぶ', style: theme.textTheme.labelLarge),
               if (choices.isEmpty)
@@ -270,7 +293,11 @@ class _ItemReferencesDialogState extends State<ItemReferencesDialog> {
         ),
         FilledButton(
           key: const Key('item-references-submit'),
-          onPressed: unchanged && url.text.trim().isEmpty ? null : submit,
+          onPressed:
+              selected.length > widget.max ||
+                  unchanged && url.text.trim().isEmpty
+              ? null
+              : submit,
           child: Text(
             selected.isEmpty && widget.item.references.isNotEmpty
                 ? '資料を外す'

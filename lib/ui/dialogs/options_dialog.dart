@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
 import '../../core/models.dart';
-import '../../core/repository.dart';
+import '../../core/rebase.dart';
 import '../parts.dart';
 import '../save_checks.dart';
 import '../send_written.dart';
@@ -15,7 +15,29 @@ typedef OptionsLimits = ({
   int noteMaxChars,
 });
 
-/// 未解決に並べる選択肢を編集する（足す・名前や良い点・気になる点を変える・並べ替え・外す）。結果は変更後の並び全体。
+/// 書き直した選択肢の並び全体と、書いたときに見ていた項目。
+typedef OptionsEdit = Edit<NowItemRef, List<ItemOption>>;
+
+/// 書き直した並び[next]のうち、書き直した選択肢と欄だけを、今の並び[now]に重ねる。選択肢は名前で見分ける。
+List<ItemOption> rebaseOptions(
+  List<ItemOption> seen,
+  List<ItemOption> next,
+  List<ItemOption> now,
+) => rebaseRows(
+  seen,
+  next,
+  now,
+  idOf: (o) => o.label,
+  same: (next, seen) => next == seen,
+  merge: (next, seen, now) => ItemOption(
+    next.label,
+    pros: rebaseValue(seen.pros, next.pros, now.pros),
+    cons: rebaseValue(seen.cons, next.cons, now.cons),
+  ),
+  fresh: (next) => next,
+);
+
+/// 未解決に並べる選択肢を編集する（足す・名前や良い点・気になる点を変える・並べ替え・外す）。結果は[OptionsEdit]。
 /// 選択肢をすべて外すときは、ここではなく「選択肢を外す」を使う。
 class OptionsDialog extends StatefulWidget {
   const OptionsDialog({
@@ -229,6 +251,7 @@ class _OptionsDialogState extends State<OptionsDialog> {
               ),
               const SizedBox(height: 10),
               for (var i = 0; i < rows.length; i++) _row(i),
+              ...overLimit(context, '選択肢', rows.length, widget.limits.max, 'つ'),
               if (rows.length < widget.limits.max)
                 TextButton.icon(
                   key: const Key('option-add'),
@@ -248,7 +271,10 @@ class _OptionsDialogState extends State<OptionsDialog> {
         FilledButton(
           key: const Key('options-submit'),
           onPressed: valid && changed
-              ? () => Navigator.pop(context, result)
+              ? () => Navigator.pop<OptionsEdit>(context, (
+                  seen: widget.item,
+                  next: result,
+                ))
               : null,
           child: const Text('依頼する'),
         ),
@@ -272,42 +298,60 @@ Future<void> editItemOptions(
     labelMaxChars: features.labelMaxChars,
     noteMaxChars: features.noteMaxChars,
   );
-  var now = item;
-  await sendWritten<List<ItemOption>>(
+  NowItemRef now() => latestItem(c, projectId, item);
+  await sendWritten<OptionsEdit>(
     context,
     c,
     name: 'options/$projectId/${item.key}',
     form: (written) => OptionsDialog(
-      item: now =
-          c.repository
-              ?.itemsOf(projectId)
-              ?.where((i) => i.key == item.key)
-              .firstOrNull ??
-          item,
+      item: now(),
       limits: limits,
-      initial: written,
+      initial: written == null
+          ? null
+          : rebaseOptions(written.seen.options, written.next, now().options),
     ),
-    check: (context, next) => _checkSecrets(context, c, next, limits),
-    hasWords: (next) => next.any(
-      (o) => !now.options.any(
+    check: (context, edit) => _checkSecrets(context, c, edit, limits),
+    hasWords: (edit) => edit.next.any(
+      (o) => !edit.seen.options.any(
         (b) =>
             b.label == o.label &&
             (o.pros ?? b.pros) == b.pros &&
             (o.cons ?? b.cons) == b.cons,
       ),
     ),
-    send: (next) => c.requestItemOptions(projectId, item.key, next),
+    since: (edit) => rewrittenElsewhere(
+      '今の選択肢',
+      _shown(edit.seen.options),
+      _shown(edit.next),
+      _shown(now().options),
+    ),
+    send: (edit) => c.requestItemOptions(
+      projectId,
+      item.key,
+      edit.next,
+      seen: edit.seen.options,
+    ),
     saved: (_) => '選択肢の依頼を保存しました。Mac miniで処理されると反映されます。',
   );
 }
 
+String _shown(List<ItemOption> options) => [
+  for (final o in options)
+    [
+      o.label,
+      if (o.pros case final pros?) '良い点: $pros',
+      if (o.cons case final cons?) '気になる点: $cons',
+    ].join('、'),
+].join(' / ');
+
 /// 名前・良い点・気になる点を確かめる。伏せ字にしたら、文字数と、名前の重なりも確かめる。
-Future<Checked<List<ItemOption>>> _checkSecrets(
+Future<Checked<OptionsEdit>> _checkSecrets(
   BuildContext context,
   HubController c,
-  List<ItemOption> next,
+  OptionsEdit edit,
   OptionsLimits limits,
 ) async {
+  final next = edit.next;
   final checked = await checkSecretLinesBeforeSave(context, [
     for (final o in next) ...[o.label, ?o.pros, ?o.cons],
   ], secrets: c.repository?.secretPolicy);
@@ -328,6 +372,6 @@ Future<Checked<List<ItemOption>>> _checkSecrets(
         labelMax: limits.labelMaxChars,
         noteMax: limits.noteMaxChars,
       )
-      ? (value: result, problem: null)
+      ? (value: (seen: edit.seen, next: result), problem: null)
       : (value: null, problem: '伏せ字にすると文字数を超えるか、同じ名前の選択肢になります。直してください。');
 }

@@ -1890,9 +1890,14 @@ void main() {
 
     test('本人が変えた札や領域の一覧を書けなくても、アプリが片付けずに残し、破棄した後に、同じ一覧を送れる', () async {
       Future<CaptureResult> contexts(HubController c) =>
-          c.requestContextVocabulary(['家', '外']);
-      Future<CaptureResult> areas(HubController c) =>
-          c.requestAreaVocabulary(['仕事', '家']);
+          c.requestContextVocabulary([
+            '家',
+            '外',
+          ], seen: c.repository!.contextVocabulary);
+      Future<CaptureResult> areas(HubController c) => c.requestAreaVocabulary([
+        '仕事',
+        '家',
+      ], seen: c.repository!.areaVocabulary);
       for (final (group, items, send) in [
         ('contexts', ['家', '外'], contexts),
         ('areas', ['仕事', '家'], areas),

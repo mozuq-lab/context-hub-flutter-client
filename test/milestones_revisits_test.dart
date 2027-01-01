@@ -469,7 +469,7 @@ void main() {
       throwsA(isA<StateError>()),
     );
     await expectLater(
-      c.requestRecordRevisit(inputId, on: '2027-01-10'),
+      c.requestRecordRevisit(inputId, on: '2027-01-10', seen: null),
       throwsA(isA<StateError>()),
     );
 
@@ -506,7 +506,7 @@ void main() {
     );
     // 付いていない予約は外せない。
     await expectLater(
-      d.requestRecordRevisit(inputId, on: null, reason: 'read'),
+      d.requestRecordRevisit(inputId, on: null, reason: 'read', seen: null),
       throwsA(isA<StateError>()),
     );
     expect(a.requests, isEmpty);

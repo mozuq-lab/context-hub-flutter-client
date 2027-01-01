@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../../core/rebase.dart';
 import '../parts.dart';
+
+/// 書き直した手順の全体（[ItemSteps]。nullなら外す）と、書いたときに見ていた項目。
+typedef StepsEdit = Edit<NowItemRef, ItemSteps?>;
 
 /// 次の一手を手順に分ける・直す・外す。1行に1つの手順を書く（2〜10個）。AIは手順を作らない。
 /// 直すときは、先頭から変えていない手順の分だけ、終えた数を保つ。
@@ -101,7 +105,10 @@ class _StepsDialogState extends State<StepsDialog> {
         if (old != null)
           TextButton(
             key: const Key('steps-clear'),
-            onPressed: () => Navigator.pop(context, (steps: null)),
+            onPressed: () => Navigator.pop<StepsEdit>(context, (
+              seen: widget.item,
+              next: null,
+            )),
             child: const Text('手順を外す'),
           ),
         TextButton(
@@ -112,7 +119,10 @@ class _StepsDialogState extends State<StepsDialog> {
           key: const Key('steps-submit'),
           onPressed: steps == null || steps == old
               ? null
-              : () => Navigator.pop(context, (steps: steps)),
+              : () => Navigator.pop<StepsEdit>(context, (
+                  seen: widget.item,
+                  next: steps,
+                )),
           child: const Text('依頼する'),
         ),
       ],

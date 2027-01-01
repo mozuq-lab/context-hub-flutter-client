@@ -316,8 +316,15 @@ void main() {
           field = find.byKey(const Key('reference-title-field'));
       expect(tester.widget<FilledButton>(save).onPressed, isNull);
       await expectLater(
-        c.requestReferenceMark(inputId, 'add', title: '集約の設計資料'),
-        throwsA(isA<StateError>()),
+        c.requestReferenceMark(
+          inputId,
+          'add',
+          title: '集約の設計資料',
+          seen: (title: '集約の設計資料'),
+        ),
+        throwsA(
+          isA<StateError>().having((e) => e.message, '訳', '資料の名前は変わっていません。'),
+        ),
       );
 
       await tester.enterText(field, '  新しい資料名  ');

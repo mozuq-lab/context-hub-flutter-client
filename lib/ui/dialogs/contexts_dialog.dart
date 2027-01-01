@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../../core/rebase.dart';
 import '../look/choices.dart';
 import '../parts.dart';
 
@@ -102,17 +103,7 @@ class _ContextsDialogState extends State<ContextsDialog> {
                 selected: selected,
                 onChanged: (next) => setState(() => selected = next),
               ),
-            if (selected.length > contextTagsMax)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  '札は1つの項目に$contextTagsMax個までです。',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(context).colorScheme.error,
-                  ),
-                ),
-              ),
+            ...overLimit(context, '札', selected.length, contextTagsMax, '個'),
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
@@ -154,15 +145,19 @@ class _ContextsDialogState extends State<ContextsDialog> {
   );
 }
 
-/// 場所・道具の札の一覧（語彙）を編集する。足す・外す・並べ替える。結果は変更後の全体。
+/// 場所・道具の札の一覧（語彙）を編集する。足す・外す・並べ替える。結果は[LinesEdit]。
 /// 一覧はVaultに置き、同じVaultを使うすべての端末で同じものを使う。外した札は、付いている項目に残る。
 class ContextVocabularyDialog extends StatefulWidget {
   const ContextVocabularyDialog({
     super.key,
     required this.current,
+    this.initial,
     this.pending = false,
   });
   final List<String> current;
+
+  /// 最初に並べておく、前に書いた一覧（`sendWritten`）。nullなら今の一覧。
+  final List<String>? initial;
 
   /// 前の変更がまだ反映されていない（その変更の一覧を見せている）。
   final bool pending;
@@ -172,7 +167,7 @@ class ContextVocabularyDialog extends StatefulWidget {
 }
 
 class _ContextVocabularyDialogState extends State<ContextVocabularyDialog> {
-  late final List<String> items = [...widget.current];
+  late final List<String> items = [...widget.initial ?? widget.current];
   final input = TextEditingController();
   String? error;
 
@@ -209,7 +204,7 @@ class _ContextVocabularyDialogState extends State<ContextVocabularyDialog> {
       add();
       if (error != null) return;
     }
-    Navigator.pop(context, [...items]);
+    Navigator.pop<LinesEdit>(context, (seen: widget.current, next: [...items]));
   }
 
   @override
@@ -256,6 +251,13 @@ class _ContextVocabularyDialogState extends State<ContextVocabularyDialog> {
                   ),
                 ],
               ),
+            ...overLimit(
+              context,
+              '札の一覧',
+              items.length,
+              contextVocabularyMax,
+              '個',
+            ),
             Row(
               children: [
                 Expanded(
@@ -295,8 +297,9 @@ class _ContextVocabularyDialogState extends State<ContextVocabularyDialog> {
       FilledButton(
         key: const Key('vocabulary-submit'),
         onPressed:
-            listEquals(items, widget.current) &&
-                normalizeContextTag(input.text).isEmpty
+            items.length > contextVocabularyMax ||
+                listEquals(items, widget.current) &&
+                    normalizeContextTag(input.text).isEmpty
             ? null
             : submit,
         child: const Text('依頼する'),

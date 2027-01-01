@@ -6,6 +6,7 @@ import '../../app/controller.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
+import '../../core/rebase.dart';
 import '../../core/repository.dart';
 import '../../storage/capture_service.dart';
 import '../dialogs/area_dialog.dart';
@@ -358,22 +359,23 @@ extension HubProjectActions on HubViewState {
   }
 
   /// 領域の一覧（語彙と並び）を編集して、Vaultの好みとして依頼する。依頼したらtrue。
-  Future<bool> editAreaVocabulary() async {
-    final next = await showDialog<List<String>>(
-      context: context,
-      builder: (_) => AreaVocabularyDialog(
-        current: repo.areaVocabulary,
-        pending: repo.areaVocabularyPending,
-      ),
-    );
-    if (next == null || !mounted) return false;
-    return sendRequest(
-      context,
-      c,
-      () => c.requestAreaVocabulary(next),
-      '領域の一覧を依頼しました。Mac miniで処理されると、ほかの端末にも同じ一覧と並びが出ます。',
-    );
-  }
+  Future<bool> editAreaVocabulary() async =>
+      await sendWritten<LinesEdit>(
+        context,
+        c,
+        name: 'vocabulary/areas',
+        form: (written) => AreaVocabularyDialog(
+          current: repo.areaVocabulary,
+          pending: repo.areaVocabularyPending,
+          initial: written == null
+              ? null
+              : rebaseLines(written.seen, written.next, repo.areaVocabulary),
+        ),
+        hasWords: newWords,
+        send: (edit) => c.requestAreaVocabulary(edit.next, seen: edit.seen),
+        saved: (_) => '領域の一覧を依頼しました。Mac miniで処理されると、ほかの端末にも同じ一覧と並びが出ます。',
+      ) !=
+      null;
 
   /// 本体が生成するプロジェクトの経緯（HISTORY.md）を開く。
   void showHistory(HubProject project) =>

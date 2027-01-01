@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
 import '../../core/models.dart';
+import '../../core/rebase.dart';
 import '../../core/repository.dart';
 import '../notice.dart';
 import '../parts.dart';
@@ -10,7 +11,7 @@ import '../send_written.dart';
 import 'schedule_fields.dart';
 
 /// 期間のある目標を1つ足す・書き直す画面。名前・達成の目安・期間（開始日と終了日）・結ぶプロジェクトを本人が決める（AIは作らない）。
-/// 結果は書き直した目標（新しく足すときはIDなし）。
+/// 結果は書き直した目標（新しく足すときはIDなし）と、書いたときに見ていた目標[goal]。
 class GoalDialog extends StatefulWidget {
   const GoalDialog({
     super.key,
@@ -194,6 +195,13 @@ class _GoalDialogState extends State<GoalDialog> {
                       ),
                   ],
                 ),
+              ...overLimit(
+                context,
+                '結ぶプロジェクト',
+                linked.length,
+                widget.projectsMax,
+                '件',
+              ),
               const SizedBox(height: 10),
               Text(
                 '休んでいるプロジェクトと終わったプロジェクトは結んだまま残せますが、新しく結べるのは進行中のものだけです。目標はMac miniが処理すると反映されます。',
@@ -211,9 +219,9 @@ class _GoalDialogState extends State<GoalDialog> {
         FilledButton(
           key: const Key('goal-save'),
           onPressed: valid
-              ? () => Navigator.pop(
-                  context,
-                  Goal(
+              ? () => Navigator.pop<Edit<Goal?, Goal>>(context, (
+                  seen: widget.goal,
+                  next: Goal(
                     id: widget.goal?.id,
                     title: name,
                     doneWhen: when.isEmpty ? null : when,
@@ -230,7 +238,7 @@ class _GoalDialogState extends State<GoalDialog> {
                     ],
                     since: widget.goal?.since,
                   ),
-                )
+                ))
               : null,
           child: const Text('依頼する'),
         ),
@@ -443,10 +451,11 @@ Future<void> editGoal(
   // 開くたびに控える、いまの目標の記録と、書き直す目標（書いている間に閉じられていたら、新しい目標として置き直す）。
   HubGoals? seen;
   Goal? now;
-  await sendWritten<Goal>(
+  await sendWritten<Edit<Goal?, Goal>>(
     context,
     c,
-    name: 'goal/${goal?.id ?? 'new'}',
+    // 新しい目標は、置こうとしたプロジェクトごとに残す（別のプロジェクトから開いたときに、前のプロジェクトに結んだまま出さない）。
+    name: 'goal/${goal?.id ?? 'new/${withProject ?? ''}'}',
     form: (written) {
       final repo = c.repository!;
       seen = repo.goals;
@@ -454,11 +463,16 @@ Future<void> editGoal(
       // 結んだプロジェクトは統合先へ読み替えて示す（画面の札は今あるプロジェクトだけ）。
       Goal shown(Goal g) =>
           g.copyWith(projectIds: goalProjectIds(g.projectIds, repo.projects));
+      final current = now == null ? null : shown(now!);
       return GoalDialog(
         projects: goalProjectChoices(repo, now),
-        goal: now == null ? null : shown(now!),
+        goal: current,
         initial: written != null
-            ? shown(written)
+            ? rebaseGoal(
+                written.seen == null ? null : shown(written.seen!),
+                shown(written.next),
+                current,
+              )
             : goal == null && withProject != null
             ? Goal(
                 id: null,
@@ -474,7 +488,8 @@ Future<void> editGoal(
         spanDaysMax: limits.spanDaysMax,
       );
     },
-    check: (context, edited) async {
+    check: (context, edit) async {
+      final edited = edit.next;
       final checked = await checkSecretLinesBeforeSave(context, [
         edited.title,
         ?edited.doneWhen,
@@ -491,24 +506,27 @@ Future<void> editGoal(
       }
       final from = now, repo = c.repository;
       return (
-        // 画面では統合先へ読み替えて示したので、前から結んでいたものは記録のIDへ戻す。
-        value: from == null || repo == null
-            ? next
-            : next.copyWith(
-                projectIds: restoreGoalProjectIds(
-                  from.projectIds,
-                  next.projectIds,
-                  repo.projects,
+        value: (
+          seen: edit.seen,
+          // 画面では統合先へ読み替えて示したので、前から結んでいたものは記録のIDへ戻す。
+          next: from == null || repo == null
+              ? next
+              : next.copyWith(
+                  projectIds: restoreGoalProjectIds(
+                    from.projectIds,
+                    next.projectIds,
+                    repo.projects,
+                  ),
                 ),
-              ),
+        ),
         problem: null,
       );
     },
-    hasWords: (goal) =>
-        goal.title != now?.title ||
-        (goal.doneWhen ?? now?.doneWhen) != now?.doneWhen,
-    send: (goal) {
-      final list = seen?.goals ?? const <Goal>[];
+    hasWords: (edit) =>
+        edit.next.title != edit.seen?.title ||
+        (edit.next.doneWhen ?? edit.seen?.doneWhen) != edit.seen?.doneWhen,
+    send: (edit) {
+      final list = seen?.goals ?? const <Goal>[], goal = edit.next;
       return c.requestGoals(
         seen?.recordId,
         goal.id == null
@@ -516,7 +534,7 @@ Future<void> editGoal(
             : [for (final g in list) g.id == goal.id ? goal : g],
       );
     },
-    saved: (goal) => goal.id == null
+    saved: (edit) => edit.next.id == null
         ? '目標を置く依頼を保存しました。Mac miniで処理されると反映されます。'
         : '目標を書き直す依頼を保存しました。Mac miniで処理されると反映されます。',
   );

@@ -252,7 +252,7 @@ void main() {
     await c.requestItemOptions(projectId, item.key, const [
       ItemOption('公民館'),
       ItemOption('オンライン'),
-    ]);
+    ], seen: const []);
     final options = access.requests.entries.single;
     access.current = fixture({
       ...files,

@@ -94,6 +94,27 @@ Widget fieldNote(
   child: Text(text, key: key, style: noteStyle(context)),
 );
 
+/// 並びの数[count]が上限[max]を超えているときに、並びの下に置く訳（書いたものに、別の端末で増えた分を重ねると、超えることがある）。
+/// 超えていなければ、何も置かない。[unit]は「つ」「件」など。
+List<Widget> overLimit(
+  BuildContext context,
+  String name,
+  int count,
+  int max,
+  String unit,
+) => [
+  if (count > max)
+    Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Text(
+        '$nameは$max$unitまでです。${count - max}$unit外してください。',
+        key: const Key('form-over'),
+        style: noteStyle(context)
+            ?.copyWith(color: Theme.of(context).colorScheme.error),
+      ),
+    ),
+];
+
 /// フォームの中のチェック欄・切り替え欄（CheckboxListTile・SwitchListTile）の詰め具合。
 /// 既定のままだと、印と文字の間が広く空き、フォームのほかの欄より一段内側に見える。
 const formTileDensity = VisualDensity(horizontal: -2, vertical: -2);

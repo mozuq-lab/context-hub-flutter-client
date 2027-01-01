@@ -324,7 +324,7 @@ void main() {
     await expectLater(f.requestItemSomeday(projectId, key, 'keep'), throwsA(isA<StateError>()));
     await expectLater(f.requestItemSomeday(projectId, key, 'move'), throwsA(isA<StateError>()));
     // 「いつかやる」の項目には連絡待ちの印を付けない。
-    await expectLater(f.requestItemWait(projectId, key, since: today), throwsA(isA<StateError>()));
+    await expectLater(f.requestItemWait(projectId, key, since: today, seen: null), throwsA(isA<StateError>()));
     expect(a.requests, isEmpty);
     expect(b.requests, isEmpty);
     expect(e.requests, isEmpty);

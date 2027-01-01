@@ -454,11 +454,7 @@ extension HubControllerItemRequests on HubController {
   /// 控え[left]の行を、書く欄へ移した。まだ確かめていない行だけを、控えに残す。
   Future<void> takeLines(LeftLines left) => left.unsure.isEmpty
       ? drafts.remove(left.key)
-      : keepLines(
-          left.key,
-          linesWith(left.lines, const []),
-          sent: left.unsure,
-        );
+      : keepLines(left.key, linesWith(left.lines, const []), sent: left.unsure);
 
   /// 書いたこと（[text]）を、送れないまま画面がなくなったので残す。[vault]は書いたときのVault、[what]は何を書いていたか
   /// （`project-current/<プロジェクトID>`など）。

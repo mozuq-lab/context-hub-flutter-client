@@ -307,6 +307,7 @@ class _ConcernsDialogState extends State<ConcernsDialog> {
               ),
               const SizedBox(height: 10),
               for (var i = 0; i < rows.length; i++) _row(i),
+              ...overLimit(context, '懸念', rows.length, widget.max, '件'),
               if (rows.length < widget.max)
                 TextButton.icon(
                   key: const Key('concern-add'),
@@ -334,7 +335,7 @@ class _ConcernsDialogState extends State<ConcernsDialog> {
         ),
         FilledButton(
           key: const Key('concerns-submit'),
-          onPressed: valid && changed
+          onPressed: valid && changed && rows.length <= widget.max
               ? () => Navigator.pop<ConcernsEdit>(context, (
                   seen: widget.seen,
                   next: result,

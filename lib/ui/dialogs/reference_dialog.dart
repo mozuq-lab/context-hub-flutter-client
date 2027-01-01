@@ -3,13 +3,20 @@ import 'package:flutter/material.dart';
 import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
+import '../../core/rebase.dart';
 import '../../core/repository.dart';
 import '../ask_before.dart';
 import '../parts.dart';
 import '../send_written.dart';
 import '../undo.dart';
 
-/// 資料の名前を書く。空なら名前を付けず、AIの要約を資料の名前にする。
+/// 資料に付けた名前（付けていなければnull）。
+typedef ReferenceTitle = ({String? title});
+
+/// 書いた名前と、書いたときに見ていた名前（資料にしていないメモならnull）。
+typedef ReferenceTitleEdit = Edit<ReferenceTitle?, ReferenceTitle>;
+
+/// 資料の名前を書く。空なら名前を付けず、AIの要約を資料の名前にする。結果は[ReferenceTitleEdit]。
 class ReferenceTitleDialog extends StatefulWidget {
   const ReferenceTitleDialog({
     super.key,
@@ -65,7 +72,11 @@ class _ReferenceTitleDialogState extends State<ReferenceTitleDialog> {
       _problem == null && (widget.adding || _title != widget.current);
 
   void _submit() {
-    if (_ready) Navigator.pop(context, (title: _title));
+    if (!_ready) return;
+    Navigator.pop<ReferenceTitleEdit>(context, (
+      seen: widget.adding ? null : (title: widget.current),
+      next: (title: _title),
+    ));
   }
 
   @override
@@ -116,8 +127,7 @@ Future<void> renameReference(
   HubController c,
   String inputId,
 ) async {
-  final adding = c.repository?.referenceEntryOf(inputId) == null;
-  await sendWritten<({String? title})>(
+  await sendWritten<ReferenceTitleEdit>(
     context,
     c,
     name: 'reference/$inputId',
@@ -125,17 +135,28 @@ Future<void> renameReference(
       final repo = c.repository!, entry = repo.referenceEntryOf(inputId);
       return ReferenceTitleDialog(
         current: entry?.title,
-        initial: written == null ? entry?.title : written.title,
+        initial: written == null ? entry?.title : written.next.title,
         aiSummary: entry?.aiSummary,
         max: repo.intakeFeatures.referenceTitleMax ?? referenceTitleChars,
-        adding: adding,
+        adding: entry == null,
         secret: repo.secretInReferenceTitle,
       );
     },
-    hasWords: (written) => written.title != null,
-    send: (written) =>
-        c.requestReferenceMark(inputId, 'add', title: written.title),
-    saved: (_) => adding
+    hasWords: (edit) =>
+        edit.next.title != null && edit.next.title != edit.seen?.title,
+    since: (edit) => rewrittenElsewhere(
+      '今の名前',
+      edit.seen?.title,
+      edit.next.title,
+      c.repository?.referenceEntryOf(inputId)?.title,
+    ),
+    send: (edit) => c.requestReferenceMark(
+      inputId,
+      'add',
+      title: edit.next.title,
+      seen: edit.seen,
+    ),
+    saved: (edit) => edit.seen == null
         ? '資料に加えます。Mac miniで処理されると、「資料」に並びます。'
         : '資料の名前を変えます。Mac miniで処理されると反映されます。',
   );

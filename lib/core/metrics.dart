@@ -171,8 +171,22 @@ List<Metric> rebaseMetrics(
   now,
   idOf: (m) => m.id,
   same: (a, b) => a == b,
-  carry: (m, latest) => Metric(
-    id: latest?.id,
+  merge: (m, before, latest) {
+    final target = rebaseValue(before.target, m.target, latest.target),
+        on = rebaseValue(before.targetOn, m.targetOn, latest.targetOn);
+    // 目標日だけは残せないので、目標値がなくなっていたら、手元で書いた組にする。
+    final lost = target == null && on != null;
+    return Metric(
+      id: m.id,
+      name: rebaseValue(before.name, m.name, latest.name),
+      unit: rebaseValue(before.unit, m.unit, latest.unit),
+      direction: rebaseValue(before.direction, m.direction, latest.direction),
+      target: lost ? m.target : target,
+      targetOn: lost ? m.targetOn : on,
+    );
+  },
+  fresh: (m) => Metric(
+    id: null,
     name: m.name,
     unit: m.unit,
     direction: m.direction,
