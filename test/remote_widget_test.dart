@@ -25,13 +25,17 @@ void main() {
   tearDown(() => directory.deleteSync(recursive: true));
 
   /// ファイルの読み書きと画面の動きを、落ち着くまで交互に進める（1回の読み書きごとに1回ずつ進む）。
-  Future<void> settle(WidgetTester tester) async {
-    for (var i = 0; i < 100; i++) {
+  /// 保存中は、画面の時刻だけ進めてもファイルの読み書きが終わらない。完了を待つときも回数に上限を置く。
+  Future<void> settle(WidgetTester tester, {bool Function()? until}) async {
+    const steps = 100;
+    for (var i = 1; i <= steps * 6; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 4)),
       );
       await tester.pump(const Duration(milliseconds: 50));
+      if (i >= steps && (until == null || until())) return;
     }
+    fail('ファイルの読み書きと画面の更新が終わりませんでした。');
   }
 
   Future<HubController> start(WidgetTester tester) async {
@@ -71,26 +75,30 @@ void main() {
 
     await tester.enterText(find.byKey(const Key('connect-token')), hubToken);
     await tester.tap(find.byKey(const Key('connect-submit')));
-    await settle(tester);
-    expect(find.byKey(const Key('connect-dialog')), findsNothing);
+    final dialog = find.byKey(const Key('connect-dialog'));
+    await settle(tester, until: () => dialog.evaluate().isEmpty && !c.loading);
+    expect(dialog, findsNothing);
     expect(c.repository!.projects, isNotEmpty);
     expect(find.byKey(const Key('remote-note')), findsNothing);
 
     hub.offline = true;
+    CaptureResult? result;
     final saved = c.save(
       const CaptureDraft(
         operationId: '11111111-2222-4333-8444-555555555555',
         text: '圏外で書いたメモ',
       ),
     );
-    await settle(tester);
-    expect((await saved).saved, isTrue);
+    unawaited(saved.then((value) => result = value));
+    await settle(tester, until: () => result != null);
+    expect(result!.saved, isTrue);
     expect(find.textContaining('送っていないもの1件'), findsOneWidget);
 
     hub.offline = false;
     await tester.tap(find.byKey(const Key('remote-retry')));
-    await settle(tester);
-    expect(find.byKey(const Key('remote-note')), findsNothing);
+    final note = find.byKey(const Key('remote-note'));
+    await settle(tester, until: () => note.evaluate().isEmpty && !c.loading);
+    expect(note, findsNothing);
     expect(hub.files.keys.where((p) => p.startsWith('Input/')), hasLength(1));
 
     // 画面から書いたメモも、同じように届く。
@@ -99,7 +107,10 @@ void main() {
     await tester.enterText(find.byKey(const Key('memo-text')), '画面から書いたメモ');
     await tester.pump();
     await tester.tap(find.byKey(const Key('save-memo')));
-    await settle(tester);
+    await settle(
+      tester,
+      until: () => find.byKey(const Key('memo-text')).evaluate().isEmpty,
+    );
     expect(
       hub.files.values.where((raw) => raw.contains('画面から書いたメモ')),
       hasLength(1),
@@ -124,21 +135,29 @@ void main() {
   testWidgets('足した一手の取り消しの返事が切れても、書いた文は欄に戻り、消えた依頼は送り直さない', (tester) async {
     final c = await start(tester);
     unawaited(c.connectRemote(hubUrl, hubToken));
-    await settle(tester);
+    await settle(tester, until: () => c.repository != null && !c.loading);
     await tester.tap(find.byKey(const Key('nav-next')));
     await settle(tester);
     final field = find.byKey(const Key('next-quick-add'));
     await tester.enterText(field, '席の並べ方の案を書く');
     await tester.testTextInput.receiveAction(TextInputAction.done);
-    await settle(tester);
-    Iterable<String> sent() => hub.files.keys.where((p) => p.startsWith('Input/'));
+    final undo = find.descendant(
+      of: find.byType(SnackBar),
+      matching: find.text('取り消す'),
+    );
+    await settle(tester, until: () => undo.hitTestable().evaluate().isNotEmpty);
+    Iterable<String> sent() =>
+        hub.files.keys.where((p) => p.startsWith('Input/'));
     expect(sent(), hasLength(1));
 
     hub.loseReply = true;
-    await tester.tap(
-      find.descendant(of: find.byType(SnackBar), matching: find.text('取り消す')),
+    await tester.tap(undo);
+    await settle(
+      tester,
+      until: () =>
+          sent().isEmpty &&
+          tester.widget<TextField>(field).controller!.text.isNotEmpty,
     );
-    await settle(tester);
     expect(sent(), isEmpty);
     expect(tester.widget<TextField>(field).controller!.text, '席の並べ方の案を書く');
     expect(find.textContaining('取り消せたか、まだ確かめられません。'), findsOneWidget);
@@ -147,7 +166,7 @@ void main() {
       ..loseReply = false
       ..calls.clear();
     unawaited(c.reload());
-    await settle(tester);
+    await settle(tester, until: () => !c.loading);
     expect(hub.calls.where((call) => call.startsWith('send')), isEmpty);
     expect(sent(), isEmpty);
     expect(tester.takeException(), isNull);
