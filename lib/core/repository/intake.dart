@@ -50,7 +50,7 @@ extension HubRepositoryIntake on HubRepository {
   }
 
   /// AIの読み取りに失敗していて、本人が答えないと進まないメモ（新しい順）。やり直しを頼んだもの・自動でやり直すもの・
-  /// 「AIに読ませない」としたものは除く（本体の`screen-state`の`unread`と同じ）。
+  /// 「自動読み取りから外す」としたものは除く（本体の`screen-state`の`unread`と同じ）。
   List<HubRecord> get organizeFailures => [
     for (final e in _receipts.entries)
       if (e.value['status'] == 'failed' &&
@@ -142,19 +142,19 @@ extension HubRepositoryIntake on HubRepository {
     }
   }
 
-  // ---- AIに読ませないメモ（本体の`organize-skips.ts`） ----
+  // ---- 自動読み取りから外すメモ（本体の`organize-skips.ts`） ----
 
-  /// 本人が「AIに読ませない」とした、まだ読み終えていないメモか（反映を待っている依頼も含む）。
+  /// 本人が「自動読み取りから外す」とした、まだ読み終えていないメモか（反映を待っている依頼も含む）。
   bool organizeSkipped(String inputId) =>
       _receipts[inputId]?['status'] != 'organized' &&
       (_outstandingSkips[inputId]?.skip ??
           _skipState.skipped.contains(inputId));
 
-  /// 反映を待っている、「AIに読ませない」とする（またはやめる）依頼。
+  /// 反映を待っている、「自動読み取りから外す」とする（またはやめる）依頼。
   String? organizeSkipRequestIdFor(String inputId) =>
       _outstandingSkips[inputId]?.requestId;
 
-  /// このメモへの、最後の「AIに読ませない」・それをやめる記録のID。まだなければnull。
+  /// このメモへの、最後の「自動読み取りから外す」・それをやめる記録のID。まだなければnull。
   String? organizeSkipRecordOf(String inputId) => [
     for (final r in _organizeSkips)
       if (r.inputId == inputId) r.id,
@@ -164,9 +164,9 @@ extension HubRepositoryIntake on HubRepository {
   bool organizeAwaited(String inputId) =>
       organizeRetryQueued(inputId) || _skipState.reopened.contains(inputId);
 
-  /// 「AIに読ませない」を選べるか（本体が断らないもの）。自分で足した行動と、編集した（編集の反映を待っている）前の文、
+  /// 「自動読み取りから外す」を選べるか（本体が断らないもの）。自分で足した行動と、編集した（編集の反映を待っている）前の文、
   /// もう読み終えたメモは除く。編集する前の文をAIが読み終えているメモも、読み取ったことと編集した文が食い違ったままになるので、
-  /// 読ませないことは選べない（[skip]がfalseの、やめるほうは選べる）。
+  /// 自動読み取りから外すことは選べない（[skip]がfalseの、やめるほうは選べる）。
   bool organizeSkippable(String inputId, {bool skip = true}) {
     final record = _inputs[inputId];
     if (record == null ||

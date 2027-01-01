@@ -305,7 +305,7 @@ OSフォルダー選択と再起動後の権限保持、実端末・実同期な
 
 整理のやり直しは、`operations`に`organize-retry`があるときだけ依頼できます。処理記録（`90_system/receipts/IN-*.json`）が失敗のメモの中身に、失敗の理由（`error`）と「もう一度読んでもらう」を出し、`operation: organize-retry`で入力IDと、本人が見た失敗の試行回数（`attempts`）を送ります。やり直しの記録（`90_system/organize-retries/ORT-*.json`）が同じ試行回数で残っている間は、「もう一度読んでもらうよう頼みました」と示し、重ねて頼みません。受領結果の`inputId`はやり直すメモなので、依頼の状態（失敗・整理済み）にはそのメモの状態を写しません。
 
-「AIに読ませない」は、`operations`に`organize-skip`があるときだけ依頼できます（`action`は`skip`・`unskip`、`input_id`）。本体の記録（`90_system/organize-skips/OSK-*.json`）とやり直しの記録から、本体の`organizeSkipState`と同じ決め方で、いま読ませないメモを求めます（`lib/core/organize_skips.dart`。判断した日時の順で最後のものが効き、後からの「もう一度読んでもらう」と、読み終えたことで外れます）。「確認」と失敗の件数（`HubRepository.organizeFailures`）には、読ませないもの、やり直しを頼んで待っているもの、本体が自動でやり直す1回目の失敗（対応表の`organize_auto_retry`が有効なとき）を入れません。編集する前の文をAIが読み終えているメモには出しません（読ませないと、プロジェクトの`beforeEdit`が解けず、AIに渡す文章を作れないままになるため）。
+「自動読み取りから外す」は、`operations`に`organize-skip`があるときだけ依頼できます（`action`は`skip`・`unskip`、`input_id`）。本体の記録（`90_system/organize-skips/OSK-*.json`）とやり直しの記録から、本体の`organizeSkipState`と同じ決め方で、いま整理から外れているメモを求めます（`lib/core/organize_skips.dart`。判断した日時の順で最後のものが効き、後からの「もう一度読んでもらう」と、読み終えたことで外れます）。「確認」と失敗の件数（`HubRepository.organizeFailures`）には、整理から外したもの、やり直しを頼んで待っているもの、本体が自動でやり直す1回目の失敗（対応表の`organize_auto_retry`が有効なとき）を入れません。編集する前の文をAIが読み終えているメモには出しません（読ませないと、プロジェクトの`beforeEdit`が解けず、AIに渡す文章を作れないままになるため）。
 
 項目一覧の`title`（AIが付けた短い見出し）は一覧の行だけに使い、項目の中身・知らせ・依頼の確かめには、もとの文を出します（`NowItemRef.line`）。「記録」で探すときは、両方を探し、見出しに語がなければ、もとの文の当たった所を添えます。`related`（その項目に触れていると、AIが推定したメモ）は、項目の中身の「関係ありそうなメモ」に出します。「関係ない」は「片付いたかも」の「まだ」と同じ依頼（`item-hint-dismiss`）なので、受け取られた後は`90_system/item-relations.json`の`dismissal_id`で見分けます（記録が古くなって消えた後は、そのメモの読み取りに「片付いたかも」がなければ、つながりへの答えとします）。「関係ない」は、項目を引き取った後や、片付けて戻した後でも元に戻せます。
 

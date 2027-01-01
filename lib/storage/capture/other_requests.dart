@@ -24,7 +24,7 @@ extension CaptureServiceOtherRequests on CaptureService {
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
   });
 
-  /// メモ1件を、AIに読ませない（[skip]）・それをやめる依頼。[inputId]は、いちばん新しい編集の入力ID。
+  /// メモ1件を、自動読み取りから外す（[skip]）・それをやめる依頼。[inputId]は、いちばん新しい編集の入力ID。
   Future<CaptureResult> saveOrganizeSkip(
     String operationId,
     String inputId, {

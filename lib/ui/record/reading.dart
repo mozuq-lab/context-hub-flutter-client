@@ -48,13 +48,23 @@ extension _RecordReading on _RecordDetailState {
       repo.organizeSkippable(id, skip: skip) &&
       repo.organizeSkipRequestIdFor(id) == null;
 
-  Widget _skipLink(String id, {bool skip = true}) => HubLink(
-    skip ? 'AIに読ませない' : 'AIに読んでもらう',
-    key: Key(skip ? 'organize-skip' : 'organize-unskip'),
-    onPressed: busy ? null : () => _sendSkip(id, skip: skip),
-  );
+  Widget _skipLink(String id, {bool skip = true}) {
+    final link = HubLink(
+      skip ? '自動読み取りから外す' : '自動読み取りに戻す',
+      key: Key(skip ? 'organize-skip' : 'organize-unskip'),
+      onPressed: busy ? null : () => _sendSkip(id, skip: skip),
+    );
+    if (!skip) return link;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        link,
+        say('自動読み取りから外しても、「AIに聞く」や「今週の気づき」には引き続き使われます。'),
+      ],
+    );
+  }
 
-  /// 「AIに読ませない」としたメモ（反映待ちも含む）と、それをやめて反映を待っているメモの案内。どちらでもなければnull。
+  /// 「自動読み取りから外す」としたメモ（反映待ちも含む）と、それをやめて反映を待っているメモの案内。どちらでもなければnull。
   Widget? _skip(String id) {
     final latestStatus = (chain?.last ?? root).status,
         skipped = repo.organizeSkipped(id),
@@ -68,12 +78,12 @@ extension _RecordReading on _RecordDetailState {
         children: [
           if (skipped)
             PhraseText(
-              'AIに読ませないことにしてあります。メモはそのまま残り、「記録」で探せます。やることの候補などは拾いません。',
+              '自動読み取りから外すと、やることの候補などは拾いません。「AIに聞く」や「今週の気づき」には引き続き使われます。',
               style: HubLook.of(context).bodyStyle,
             ),
           if (request != null)
             WaitingLine(
-              skipped ? 'まだ反映されていません。' : 'AIに読んでもらうよう頼みました（反映待ち）。',
+              skipped ? 'まだ反映されていません。' : '自動読み取りに戻すよう頼みました（反映待ち）。',
               key: const Key('organize-skip-requested'),
               controller: c,
               requestId: request,
@@ -90,8 +100,8 @@ extension _RecordReading on _RecordDetailState {
     c,
     () => c.requestOrganizeSkip(id, skip: skip),
     skip
-        ? 'AIに読ませないことにしました。メモはそのまま残ります。'
-        : 'AIに読んでもらうよう頼みました。Mac miniが次に動いたときに読みます。',
+        ? '自動読み取りから外すよう頼みました。「AIに聞く」や「今週の気づき」には引き続き使われます。'
+        : '自動読み取りに戻すよう頼みました。Mac miniが次に動いたときに読みます。',
   );
 
   /// AIが読めなかったメモの案内と、もう一度読んでもらう操作。頼んだ1件だけを、次に動いたときに1回だけ読む（メモは変わらない）。

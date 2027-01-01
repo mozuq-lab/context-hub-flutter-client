@@ -780,13 +780,17 @@ extension HubConfirmCard on HubViewState {
     final memo = card.memo,
         id = memo.sourceId,
         attempts = repo.failedAttemptsFor(id) ?? 1;
+    final canSkip =
+        repo.intakeFeatures.organizeSkip && repo.organizeSkippable(id);
     return _Ask(
       kind: 'AIが読めなかったメモ',
       mark: DiamondState.late,
       title: attempts > 1
           ? 'このメモを、AIが$attempts回続けて読めませんでした。'
           : 'このメモを、AIが読めませんでした。',
-      detail: 'メモはそのまま残っています。やることの候補には、まだ入っていません。',
+      detail: canSkip
+          ? '自動読み取りから外しても、メモは残り、「AIに聞く」や「今週の気づき」には引き続き使われます。'
+          : 'メモはそのまま残っています。やることの候補には、まだ入っていません。',
       sources: [
         if (nextSource(id) case final source?)
           sourceView(source, key: const Key('confirm-source')),
@@ -805,15 +809,15 @@ extension HubConfirmCard on HubViewState {
             today: today,
             main: true,
           ),
-        if (repo.intakeFeatures.organizeSkip && repo.organizeSkippable(id))
+        if (canSkip)
           _to(
             card,
             'skip',
-            'AIに読ませない',
+            '自動読み取りから外す',
             clip(memo.title, 60),
             () => _request(
               () => c.requestOrganizeSkip(id, skip: true),
-              'AIに読ませないことにしました。メモはそのまま残ります。',
+              '自動読み取りから外すよう頼みました。「AIに聞く」や「今週の気づき」には引き続き使われます。',
             ),
             today: today,
           ),

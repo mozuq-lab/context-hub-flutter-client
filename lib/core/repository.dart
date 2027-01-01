@@ -117,7 +117,7 @@ class HubRepository {
   final List<OrganizeRetry> _organizeRetries = [];
   final Map<String, String> _outstandingRetries = {};
 
-  /// 「AIに読ませない」とした・やめた記録（OSK-）と、反映を待っている依頼（入力IDごとに、最後のもの）。
+  /// 「自動読み取りから外す」とした・やめた記録（OSK-）と、反映を待っている依頼（入力IDごとに、最後のもの）。
   final List<OrganizeSkip> _organizeSkips = [];
   final Map<String, ({String requestId, bool skip, String at})>
   _outstandingSkips = {};

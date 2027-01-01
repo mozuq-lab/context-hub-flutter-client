@@ -31,24 +31,26 @@ extension HubControllerOtherRequests on HubController {
     );
   }
 
-  /// メモ1件を、AIに読ませない（[skip]）・それをやめるよう頼む。メモは残り、読み取りの対象から外れるだけ。
+  /// メモ1件を、自動読み取りから外す（[skip]）・それをやめるよう頼む。メモは残り、読み取りの対象から外れるだけ。
   Future<CaptureResult> requestOrganizeSkip(
     String inputId, {
     required bool skip,
   }) => _confirmedRequest(
     (parsed) {
       if (!parsed.intakeFeatures.organizeSkip) {
-        throw StateError('Mac miniの本体が、AIに読ませないことに対応していません。本体を更新してください。');
+        throw StateError('Mac miniの本体が、自動読み取りから外す操作に対応していません。本体を更新してください。');
       }
       if (!parsed.organizeSkippable(inputId, skip: skip)) {
-        throw StateError('このメモは、AIがもう読み終えているか、後から編集してあります（または、編集の反映を待っています）。読み直して、表示を確認してください。');
+        throw StateError(
+          'このメモは、AIがもう読み終えているか、後から編集してあります（または、編集の反映を待っています）。読み直して、表示を確認してください。',
+        );
       }
       if (parsed.organizeSkipRequestIdFor(inputId) != null) {
         throw StateError('このメモへの依頼が反映待ちです。「反映待ち」で確かめてください。');
       }
       if (parsed.organizeSkipped(inputId) == skip) {
         throw StateError(
-          skip ? 'このメモは、もうAIに読ませないことにしてあります。' : 'このメモは、AIに読ませないことにしていません。',
+          skip ? 'このメモは、すでに自動読み取りから外れています。' : 'このメモは、自動読み取りから外れていません。',
         );
       }
       return 'organize-skip/$inputId/$skip/${parsed.organizeSkipRecordOf(inputId) ?? ''}';

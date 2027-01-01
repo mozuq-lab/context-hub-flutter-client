@@ -449,7 +449,7 @@ extension HubRecordRows on HubViewState {
       if (e.pending)
         (m!.shown.kind == 'correction' ? '編集の反映待ち' : '反映待ち', false),
       if (m != null && !e.pending && repo.organizeSkipped(m.shown.sourceId))
-        ('AIに読ませない', false)
+        ('自動読み取りから除外', false)
       else if (e.unread)
         ('AIが読めていません', true),
     ];

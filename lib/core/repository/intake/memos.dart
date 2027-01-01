@@ -367,7 +367,7 @@ final _organizeRetryKind = _IntakeKind(
   words: _noWords,
 );
 
-/// メモ1件を、AIに読ませない・それをやめる依頼。
+/// メモ1件を、自動読み取りから外す・それをやめる依頼。
 final _organizeSkipKind = _IntakeKind(
   const ['organize-skip'],
   check: (repo, m, doc) => _require(
@@ -378,9 +378,7 @@ final _organizeSkipKind = _IntakeKind(
   ),
   title: (repo, read) {
     final memo = repo._inputs[read.m['input_id']]?.title ?? read.m['input_id'];
-    return read.m['action'] == 'skip'
-        ? 'AIに読ませない: $memo'
-        : 'AIに読んでもらう: $memo';
+    return read.m['action'] == 'skip' ? '自動読み取りから外す: $memo' : '自動読み取りに戻す: $memo';
   },
   resultInput: false,
   accept: (repo, read, r, ack, input) {
@@ -397,9 +395,23 @@ final _organizeSkipKind = _IntakeKind(
     void wait() {
       final at = read.m['occurred_at'] as String? ?? '',
           last = repo._outstandingSkips[inputId];
+      // 別の端末の古い依頼が後から届いても、本体に残っている新しい判断を上書きしない。
+      // 依頼そのものは「反映待ち」に残し、受け取りまで取り消せるようにする。
+      final decided = timestamp(at);
+      if (decided != null &&
+          (repo._organizeSkips.any(
+                (r) => r.inputId == inputId && r.decidedAt.isAfter(decided),
+              ) ||
+              skip &&
+                  repo._organizeRetries.any(
+                    (r) =>
+                        r.inputId == inputId &&
+                        (r.decidedAt?.isAfter(decided) ?? false),
+                  ))) {
+        return;
+      }
       if (last == null ||
-          !(timestamp(last.at)?.isAfter(timestamp(at) ?? DateTime(0)) ??
-              false)) {
+          !(timestamp(last.at)?.isAfter(decided ?? DateTime(0)) ?? false)) {
         repo._outstandingSkips[inputId] = (
           requestId: item.id,
           skip: skip,
@@ -425,7 +437,7 @@ final _organizeSkipKind = _IntakeKind(
           final chain? when chain.last.sourceId != inputId =>
             '後から編集したので、AIは、編集した後の文を読みます。',
           _ when repo._skipState.skipped.contains(inputId) =>
-            'AIは、このメモを読みません。メモを開くと、いつでも戻せます。',
+            'このメモは自動読み取りから外れています。メモを開くと、いつでも戻せます。',
           _
               when repo.failedAttemptsFor(inputId) != null &&
                   !repo.organizeAwaited(inputId) &&

@@ -319,7 +319,7 @@ class IntakeFeatures {
   /// 整理（AIの読み取り）に失敗したメモ1件のやり直しを頼める（organize-retry）。
   bool get organizeRetry => operations.contains('organize-retry');
 
-  /// 整理に失敗したか、まだ整理していないメモ1件を、AIに読ませない・それをやめることを依頼できる（organize-skip）。
+  /// 整理に失敗したか、まだ整理していないメモ1件を、自動読み取りから外す・それをやめることを依頼できる（organize-skip）。
   bool get organizeSkip => operations.contains('organize-skip');
 
   /// 次の一手・未解決に場所・道具の札を付け外しでき、札の語彙を好みとしてVaultに置ける（item-contexts）。

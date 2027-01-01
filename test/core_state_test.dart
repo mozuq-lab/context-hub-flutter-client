@@ -28,7 +28,7 @@ import 'next_vault.dart';
 import 'record_vault.dart';
 import 'work_records_test.dart' show protocol, projectId;
 
-// 本体が一覧に足した、短い見出し・関係ありそうなメモ・現在地の下書き・動作状況・「AIに読ませない」の読み方と見せ方。
+// 本体が一覧に足した、短い見出し・関係ありそうなメモ・現在地の下書き・動作状況・「自動読み取りから外す」の読み方と見せ方。
 
 const _op = '11111111-2222-4333-8444-999999999999',
     _itemsPath = '90_system/now-items/$projectId.json',
@@ -142,7 +142,7 @@ Map<String, String> _draft(
   },
 );
 
-/// 反映を待っている、「AIに読ませない」とする（またはやめる）依頼。[n]は受付IDに使う1文字。
+/// 反映を待っている、「自動読み取りから外す」とする（またはやめる）依頼。[n]は受付IDに使う1文字。
 Map<String, String> _skipRequest(
   String n,
   String input,
@@ -393,7 +393,7 @@ void main() {
     });
   });
 
-  group('AIに読ませない', () {
+  group('自動読み取りから外す', () {
     test('同じメモでは最後の判断が効き、後からの「もう一度読んでもらう」と、読み終えたことで外れる', () {
       const a = 'IN-A', b = 'IN-B', c = 'IN-C', d = 'IN-D', e = 'IN-E';
       final state = organizeSkipState(
@@ -501,7 +501,7 @@ void main() {
       expect(after.organizeSkipped(input), isTrue);
       expect(
         after.intake.firstWhere((i) => i.id == saved.requestId).detail,
-        startsWith('AIは、このメモを読みません。'),
+        startsWith('このメモは自動読み取りから外れています。'),
       );
       final next = File('${access.directory.path}/next.json')
             ..writeAsStringSync(jsonEncode(taken)),
@@ -550,6 +550,45 @@ void main() {
         ).organizeSkipped(input),
         isTrue,
       );
+    });
+
+    test('別の端末から古い依頼が遅れて届いても、新しい判断を優先する', () {
+      const seeds = [Seed('庭の柵を直す', kind: SeedKind.summary)];
+      final input = seedInput(0);
+      for (final skip in [true, false]) {
+        final recorded = _skipFile(input, action: skip ? 'skip' : 'unskip');
+        final repo = HubRepository(
+          nextSnapshot({
+            ...withFailed(nextVault(seeds), input, attempts: 2),
+            for (final e in recorded.entries)
+              e.key: e.value.replaceAll('T00:', 'T02:'),
+            ..._skipRequest('1', input, skip ? 'unskip' : 'skip', 1),
+          }),
+        );
+        expect(repo.organizeSkipped(input), skip);
+        expect(repo.organizeSkipRequestIdFor(input), isNull);
+        expect(repo.intake.single.state, 'waiting');
+      }
+    });
+
+    test('整理をやり直した記録より前に出した除外依頼は、届くのが遅れても効かない', () {
+      const seeds = [Seed('庭の柵を直す', kind: SeedKind.summary)];
+      final input = seedInput(0), retry = 'ORT-${'1' * 26}';
+      final repo = HubRepository(
+        nextSnapshot({
+          ...withFailed(nextVault(seeds), input, attempts: 2),
+          ..._skipRequest('1', input, 'skip', 1),
+          '90_system/organize-retries/$retry.json': jsonEncode({
+            'schema_version': 1,
+            'id': retry,
+            'input_id': input,
+            'attempts': 2,
+            'created_at': '2026-12-01T02:00:00Z',
+          }),
+        }),
+      );
+      expect(repo.organizeSkipped(input), isFalse);
+      expect(repo.organizeAwaited(input), isTrue);
     });
 
     test('読み終えたメモには効かず、反対の依頼が2つあれば後のほうが効く', () {
@@ -636,13 +675,27 @@ void main() {
       );
       await refused(true, 'もう読み終えている');
       access.files = withFailed(access.files, input, attempts: 2);
-      await refused(false, '読ませないことにしていません');
+      await refused(false, '自動読み取りから外れていません');
       await c.requestOrganizeSkip(input, skip: true);
       await refused(true, '反映待ち');
       access
         ..requests.clear()
         ..files = {...access.files, ..._skipFile(input)};
-      await refused(true, 'もうAIに読ませないことに');
+      await refused(true, 'すでに自動読み取りから外');
+    });
+
+    testWidgets('記録で自動読み取りから外す前に、ほかのAI機能では引き続き使うと伝える', (t) async {
+      const seeds = [Seed('庭の柵を直す', kind: SeedKind.summary)];
+      final input = seedInput(0);
+      await startNext(
+        t,
+        seeds,
+        change: (files) => withFailed(files, input, attempts: 2),
+      );
+      await openPage(t, 'recent');
+      await openRecordRow(t, '庭の柵を直す');
+      expect(at('organize-skip'), findsOneWidget);
+      expect(find.textContaining('「AIに聞く」や「今週の気づき」'), findsOneWidget);
     });
 
     testWidgets('確認のカードから送り、記録から戻せる', (t) async {
@@ -654,6 +707,8 @@ void main() {
         change: (files) => withFailed(files, input, attempts: 2),
       );
       await openPage(t, 'review');
+      expect(find.text('自動読み取りから外す'), findsOneWidget);
+      expect(find.textContaining('「AIに聞く」や「今週の気づき」'), findsOneWidget);
       await press(t, at('confirm-skip'));
       await settleRows(t);
       expect(

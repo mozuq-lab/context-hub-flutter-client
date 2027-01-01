@@ -479,7 +479,7 @@ extension HubIntake on HubViewState {
                 'waiting' when !sentHere(c, s) =>
                   'この端末から送ったものではないので、ここからは取り消せません。',
                 'waiting' => 'この端末に保存してあります。Mac miniが次に動いたときに受け取ります。',
-                'accepted' || 'failed' when skipped => 'AIに読ませないことにしてあります。',
+                'accepted' || 'failed' when skipped => '自動読み取りから外す指定があります。',
                 'accepted' when record != null && record.status == 'waiting' =>
                   'AIの読み取りは、これからです。',
                 'accepted' => '次の反映で、一覧に載ります。',
