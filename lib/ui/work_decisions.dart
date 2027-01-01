@@ -228,101 +228,97 @@ Future<void> _detail(
     for (final ref in (d['sources'] ?? question?['sources'] ?? []))
       ref['revision'],
   };
-  final action = await showDialog<Object>(
-    context: context,
-    builder: (ctx) {
-      void done([Object? result]) => Navigator.pop(ctx, result);
-      bool ready(String action) =>
-          c.work.view.can(action) &&
-          !c.work.blocked(d) &&
-          (review == null || !c.work.blocked(review));
-      return HubAlertDialog(
-        title: Text(d['conclusion'] == null ? '旧版の判断（結論なし）' : _state(d)),
-        onClose: () => done(),
-        content: SizedBox(
-          width: 520,
-          child: DialogScroll(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (d['conclusion'] case final String text)
-                  SelectableText(
-                    text,
-                    style: Theme.of(ctx).textTheme.titleMedium,
-                  ),
-                Text(index.decidedAt(d), style: noteStyle(ctx)),
-                if (d['reason'] case final String reason) ...[
-                  const SizedBox(height: 12),
-                  const Text('理由'),
-                  SelectableText(reason),
-                ],
-                if (d['alternatives'] case final List alternatives
-                    when alternatives.isNotEmpty)
-                  Text('見送った案\n${alternatives.join('、')}'),
-                if (d['review_on'] case final String day) Text('見直す日　$day'),
-                if (d.containsKey('resolution_id'))
-                  Text('旧版の判断です。変更は従来の画面で行ってください。', style: noteStyle(ctx)),
-                if (question != null)
-                  TextButton(
-                    onPressed: () => done('question'),
-                    child: Text('元の問い　${question['text']}'),
-                  )
-                else if (d['question'] case final String title)
-                  Text('元の問い　$title'),
-                for (final id in sources)
-                  if (c.repository?.inputRecord(id) case final record?)
-                    TextButton(
-                      onPressed: () => showWorkSource(ctx, record),
-                      child: Text('出典　${record.title}'),
-                    )
-                  else
-                    SelectableText(
-                      '出典の同期を確認してください。\n$id',
-                      style: noteStyle(ctx),
-                    ),
-                if (sameSeries.isNotEmpty) ...[
-                  const Divider(),
-                  const Text('同じ決定の経緯'),
-                  for (final other in sameSeries)
-                    TextButton(
-                      onPressed: () => done(other),
-                      child: Text('${_state(other)}　${other['conclusion']}'),
-                    ),
-                ],
-                if (editable) ...[
-                  const Divider(),
-                  if (review != null)
-                    OutlinedButton(
-                      onPressed: () => done('review'),
-                      child: Text('見直し中の問い　${review['text']}'),
-                    )
-                  else
-                    OutlinedButton(
-                      key: const Key('work-reconsider'),
-                      onPressed: ready('reconsider')
-                          ? () => done('reconsider')
-                          : null,
-                      child: const Text('再検討する'),
-                    ),
-                  TextButton(
-                    key: const Key('work-withdraw'),
-                    onPressed: ready('withdraw')
-                        ? () => done('withdraw')
-                        : null,
-                    child: const Text('決定を撤回'),
-                  ),
-                ],
+  final action = await showForm<Object>(context, (ctx) {
+    void done([Object? result]) => Navigator.pop(ctx, result);
+    bool ready(String action) =>
+        c.work.view.can(action) &&
+        !c.work.blocked(d) &&
+        (review == null || !c.work.blocked(review));
+    return HubAlertDialog(
+      title: Text(d['conclusion'] == null ? '旧版の判断（結論なし）' : _state(d)),
+      onClose: () => done(),
+      content: SizedBox(
+        width: 520,
+        child: DialogScroll(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (d['conclusion'] case final String text)
+                SelectableText(
+                  text,
+                  style: Theme.of(ctx).textTheme.titleMedium,
+                ),
+              Text(index.decidedAt(d), style: noteStyle(ctx)),
+              if (d['reason'] case final String reason) ...[
+                const SizedBox(height: 12),
+                const Text('理由'),
+                SelectableText(reason),
               ],
-            ),
+              if (d['alternatives'] case final List alternatives
+                  when alternatives.isNotEmpty)
+                Text('見送った案\n${alternatives.join('、')}'),
+              if (d['review_on'] case final String day) Text('見直す日　$day'),
+              if (d.containsKey('resolution_id'))
+                Text('旧版の判断です。変更は従来の画面で行ってください。', style: noteStyle(ctx)),
+              if (question != null)
+                TextButton(
+                  onPressed: () => done('question'),
+                  child: Text('元の問い　${question['text']}'),
+                )
+              else if (d['question'] case final String title)
+                Text('元の問い　$title'),
+              for (final id in sources)
+                if (c.repository?.inputRecord(id) case final record?)
+                  TextButton(
+                    onPressed: () => showWorkSource(ctx, record),
+                    child: Text('出典　${record.title}'),
+                  )
+                else
+                  SelectableText('出典の同期を確認してください。\n$id', style: noteStyle(ctx)),
+              if (sameSeries.isNotEmpty) ...[
+                const Divider(),
+                const Text('同じ決定の経緯'),
+                for (final other in sameSeries)
+                  TextButton(
+                    onPressed: () => done(other),
+                    child: Text('${_state(other)}　${other['conclusion']}'),
+                  ),
+              ],
+              if (editable) ...[
+                const Divider(),
+                if (review != null)
+                  OutlinedButton(
+                    onPressed: () => done('review'),
+                    child: Text('見直し中の問い　${review['text']}'),
+                  )
+                else
+                  OutlinedButton(
+                    key: const Key('work-reconsider'),
+                    onPressed: ready('reconsider')
+                        ? () => done('reconsider')
+                        : null,
+                    child: const Text('再検討する'),
+                  ),
+                TextButton(
+                  key: const Key('work-withdraw'),
+                  onPressed: ready('withdraw') ? () => done('withdraw') : null,
+                  child: const Text('決定を撤回'),
+                ),
+              ],
+            ],
           ),
         ),
-        actions: [
-          TextButton(onPressed: () => done(), child: const Text('閉じる')),
-        ],
-      );
-    },
-  );
+      ),
+      actions: [
+        TextButton(
+          key: const Key('work-decision-close'),
+          onPressed: () => done(),
+          child: const Text('閉じる'),
+        ),
+      ],
+    );
+  });
   if (action == null || !context.mounted) return;
   if (c.work.view.generation != index.generation) {
     notice(context, '表示が変わりました。決定をもう一度開いてください。');
