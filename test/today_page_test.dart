@@ -909,7 +909,18 @@ void main() {
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
     testWidgets('12時間より長く反映がないと、いちばん上に出し、反映の様子を開ける', (t) async {
-      final (c, _) = await startToday(t);
+      const index = '90_system/review/index.json';
+      final listed = DateTime.now().toUtc().subtract(const Duration(hours: 13));
+      final (c, _) = await startToday(
+        t,
+        change: (files) => {
+          ...files,
+          index: jsonEncode({
+            ...jsonDecode(files[index]!) as Map,
+            'generated_at': listed.toIso8601String(),
+          }),
+        },
+      );
       // サンプルにはMac miniがないので、遅れを数えない。
       expect(at('today-late'), findsNothing);
       await c.activate(const VaultLocation('vault', '見本のVault'));

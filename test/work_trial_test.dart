@@ -42,6 +42,9 @@ void main() {
       expect(find.textContaining('更新中'), findsWidgets);
       expect(find.textContaining('やること 1'), findsOneWidget);
       expect(a.requests, isEmpty);
+      await t.tap(find.byType(CloseButton));
+      await t.pumpAndSettle();
+      expect(find.text('開く'), findsOneWidget);
       expect(t.takeException(), isNull);
     });
   }
