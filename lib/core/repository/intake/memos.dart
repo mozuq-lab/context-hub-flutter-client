@@ -367,7 +367,7 @@ final _organizeRetryKind = _IntakeKind(
   words: _noWords,
 );
 
-/// メモ1件を、AIに読ませなくてよいことにする・やめる依頼。この端末からは送らない（コマンドなど、ほかから届いたものを読む）。
+/// メモ1件を、AIに読ませない・それをやめる依頼。
 final _organizeSkipKind = _IntakeKind(
   const ['organize-skip'],
   check: (repo, m, doc) => _require(
@@ -379,8 +379,8 @@ final _organizeSkipKind = _IntakeKind(
   title: (repo, read) {
     final memo = repo._inputs[read.m['input_id']]?.title ?? read.m['input_id'];
     return read.m['action'] == 'skip'
-        ? 'AIに読ませなくてよいことにする: $memo'
-        : 'AIに読ませなくてよいことにしたのをやめる: $memo';
+        ? 'AIに読ませない: $memo'
+        : 'AIに読んでもらう: $memo';
   },
   resultInput: false,
   accept: (repo, read, r, ack, input) {
@@ -388,6 +388,26 @@ final _organizeSkipKind = _IntakeKind(
       r['inputId'] == read.m['input_id'] && r['action'] == read.m['action'],
     );
     read.recordId = _ackRecordId(r, 'skipId', 'OSK');
+  },
+  apply: (repo, read, scan) {
+    final item = read.item,
+        inputId = read.m['input_id'] as String,
+        skip = read.m['action'] == 'skip';
+    if (item.state == 'waiting') {
+      repo._outstandingSkips[inputId] = (requestId: item.id, skip: skip);
+    } else if (item.state == 'accepted') {
+      final recorded = repo._organizeSkips.any((r) => r.id == read.recordId);
+      if (!recorded) {
+        repo._outstandingSkips[inputId] = (requestId: item.id, skip: skip);
+        item.detail = 'Mac miniが受け取り済み。受け取った記録の同期を待っています。';
+      } else if (repo._inputs[inputId]?.status == 'organized') {
+        item.detail = 'このメモは、AIが読み終えています。';
+      } else {
+        item.detail = repo._skipState.skipped.contains(inputId)
+            ? 'AIは、このメモを読みません。メモを開くと、いつでも戻せます。'
+            : '次に動いたときに、AIが読みます。';
+      }
+    }
   },
   words: _noWords,
 );

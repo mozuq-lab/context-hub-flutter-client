@@ -1,5 +1,6 @@
 import 'models.dart';
 import 'repository.dart';
+import 'run_status.dart';
 
 /// 送ったものの一覧に並べる依頼（新しい順）。端末ごとの好みや今日の3つをそろえる依頼は、後から送ったものだけが残るので、同じ端末の
 /// 同じまとまりの、最後の1件だけにする。断られたものなど、手当てが要るものは残す。
@@ -26,6 +27,8 @@ class Reflection {
     this.missed = 0,
     this.last,
     this.since,
+    this.halt,
+    this.parts = const [],
   });
 
   /// [repo]から求める。[mine]は、この端末から保存した依頼か。
@@ -36,10 +39,17 @@ class Reflection {
     int missed = 0,
     DateTime? checkedAt,
   }) {
-    final last = repo.review.generatedAt,
+    final listed = repo.review.generatedAt,
+        run = repo.runStatus,
+        last = run == null ? listed : run.reflectedAt(listed),
         since = last == null || checkedAt == null
             ? null
             : checkedAt.difference(last);
+    // 動作状況の記録が古いとき（Mac miniが動いていない・記録を書かない版へ戻した）は、うまくいかなかったことを示さない。
+    final cycle =
+        run?.fresh(listed: listed, now: checkedAt, within: lateAfter) ?? false
+        ? run!.cycle
+        : null;
     return Reflection(
       waiting: [
         for (final s in sentRequests(repo))
@@ -63,6 +73,8 @@ class Reflection {
       missed: missed,
       last: last,
       since: since == null || since.isNegative ? null : since,
+      halt: cycle != null && cycle.halted ? cycle : null,
+      parts: cycle == null || cycle.halted ? const [] : cycle.missed,
     );
   }
 
@@ -91,6 +103,12 @@ class Reflection {
   final DateTime? last;
   final Duration? since;
 
+  /// Mac miniは動いているのに、反映が途中で止まった、最後の回。止まっていない・記録を書かない本体ではnull。
+  final RunCycle? halt;
+
+  /// 止まらずに終わった最後の回で、できなかったこと。
+  final List<String> parts;
+
   /// この時間を超えて反映がなければ、最後の反映を示す・手当てが要ると示す。
   static const quietAfter = Duration(hours: 3), lateAfter = Duration(hours: 12);
 
@@ -98,8 +116,11 @@ class Reflection {
   bool get late => since != null && since! > lateAfter;
   bool get quiet => since != null && since! > quietAfter;
 
+  /// 反映が届かないままか（途中で止まっている・長いあいだ返事がない）。
+  bool get stuck => halt != null || late;
+
   /// 失敗や遅れのように、手当てが要るか（朱で示す）。
-  bool get trouble => failures > 0 || late;
+  bool get trouble => failures > 0 || stuck;
 
   /// 書いたものを、Mac miniがぜんぶ受け取ったと言えるか。
   bool get clear =>
@@ -121,7 +142,9 @@ class Reflection {
       : flow;
 
   /// 失敗を除いた短い表示（失敗を別の行に出すとき）。
-  String get flow => late
+  String get flow => halt != null
+      ? '反映が停止中'
+      : late
       ? '${span(since!)}、反映なし'
       : waiting.isNotEmpty
       ? '反映待ち ${waiting.length}件'

@@ -203,6 +203,7 @@ extension HubItemMore on HubViewState {
   /// 項目に添えるもの（この件のメモ・この件が済むと動けること・これまでの動き）。左右の余白は、それぞれが持つ。
   List<Widget> itemParts(String scope, NowItemRef item) => [
     ?_notes(item),
+    ?_related(scope, item),
     ?_dependents(scope, item),
     _history(scope, item),
   ];
@@ -346,6 +347,78 @@ extension HubItemMore on HubViewState {
         if (older > 0 && (nextOpened.contains(name) || notes.length <= 4))
           nextInset(Text('さらに古い$older件は、「記録」で探せます。', style: look.noteStyle)),
       ],
+    );
+  }
+
+  // ---- 関係ありそうなメモ ----
+
+  /// この項目に触れていそうだと、AIが推定したメモ（新しい順）。この件のメモ・もとのメモとして出ているものと、「関係ない」と
+  /// 答えたものは除く。なければnull。
+  Widget? _related(String scope, NowItemRef item) {
+    final project = repo.projects[scope],
+        above = {
+          for (final n in repo.notesOf(item)) n.inputId,
+          item.inputId,
+          ?item.fromInputId,
+        },
+        found = [
+          for (final h in item.related)
+            if (!above.contains(h.inputId) &&
+                repo.hintDismissRequestIdFor(item.key, h.inputId) == null)
+              if (repo.inputRecord(h.inputId) case final record?)
+                (hint: h, record: record),
+        ];
+    if (found.isEmpty) return null;
+    final look = HubLook.of(context);
+    return panePart(
+      '関係ありそうなメモ',
+      key: const Key('detail-related'),
+      count: found.length,
+      note: 'AIの推測',
+      cutList(
+        'related:${item.key}',
+        '関係ありそうなメモ',
+        found,
+        limit: 3,
+        (f, _) => nextInset(
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                sourceView(
+                  (
+                    text: clip(
+                      f.hint.quote.trim().replaceAll(RegExp(r'\s+'), ' '),
+                      100,
+                    ),
+                    own: f.record.origin == 'user-note',
+                    when: f.record.at == null
+                        ? ''
+                        : nextWritten(hubToday(f.record.at!), hubToday()),
+                    recordId: f.record.id,
+                  ),
+                  key: Key('detail-related-${f.hint.inputId}'),
+                  name: '関係ありそうなメモ',
+                ),
+                if (project != null && !project.merged && !item.resolved)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: HubLink(
+                      '関係ない',
+                      key: Key('unrelated-${f.hint.inputId}'),
+                      size: look.small,
+                      semanticLabel: '関係ない: ${clip(f.hint.quote.trim(), 40)}',
+                      onPressed: busy
+                          ? null
+                          : () => dismissRelated(project, item, f.hint),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 

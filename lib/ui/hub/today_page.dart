@@ -112,10 +112,10 @@ extension HubToday on HubViewState {
 
   // ---- 上から順に ----
 
-  /// Mac miniから長いあいだ反映がないときの知らせ。いちばん上に出す。
+  /// Mac miniから長いあいだ反映がない（または、反映が途中で止まっている）ときの知らせ。いちばん上に出す。
   Widget? _late() {
     final now = c.reflection;
-    if (!now.late) return null;
+    if (!now.stuck) return null;
     final look = HubLook.of(context);
     return HubNote(
       key: const Key('today-late'),
@@ -125,7 +125,9 @@ extension HubToday on HubViewState {
           children: [
             Expanded(
               child: PhraseText(
-                'Mac miniから、${Reflection.span(now.since!)}返事がありません。書いたものは、この端末に残っています。',
+                now.halt != null
+                    ? 'Mac miniで、反映が途中で止まっています。書いたものは、この端末に残っています。'
+                    : 'Mac miniから、${Reflection.span(now.since!)}返事がありません。書いたものは、この端末に残っています。',
                 style: look.bodyStyle,
               ),
             ),

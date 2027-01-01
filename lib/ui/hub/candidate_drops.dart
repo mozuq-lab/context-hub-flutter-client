@@ -281,7 +281,7 @@ extension HubCandidateDrops on HubViewState {
                 [
                   '元に戻すと、外す前にあった一覧に、また並びます。',
                   if (repo.droppedCut)
-                    'ここには、置き場ごとに新しい${HubRepositoryCandidateDeclines.declinedListed}件までが並びます。',
+                    'ここには、置き場ごとに新しい${HubRepositoryCandidateDeclines.declinedListed}件までが並びます${repo.droppedHidden == 0 ? '' : '（ほかに、古いものが${repo.droppedHidden}件あります）'}。',
                 ].join('\n'),
                 key: const Key('candidate-dropped-note'),
                 style: look.noteStyle,

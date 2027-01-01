@@ -24,6 +24,24 @@ extension CaptureServiceOtherRequests on CaptureService {
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
   });
 
+  /// メモ1件を、AIに読ませない（[skip]）・それをやめる依頼。[inputId]は、いちばん新しい編集の入力ID。
+  Future<CaptureResult> saveOrganizeSkip(
+    String operationId,
+    String inputId, {
+    required bool skip,
+  }) => _serial(() async {
+    if (!_uuid.hasMatch(operationId) || !inputIdPattern.hasMatch(inputId)) {
+      throw const FormatException('メモを確認してください。');
+    }
+    final fields = <String, dynamic>{
+      'operation': 'organize-skip',
+      'input_id': inputId,
+      'action': skip ? 'skip' : 'unskip',
+      'confirmed': true,
+    };
+    return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
+  });
+
   /// 保存済みのメモを資料に加える（[action]が`add`）か、資料から外す（`remove`）依頼。
   /// 名前を変えるのも外した資料を戻すのも`add`で、変更後の名前（[title]、nullならAIの要約のまま）を送る。
   Future<CaptureResult> saveReferenceMark(

@@ -349,7 +349,7 @@ extension HubTodayPick on HubViewState {
         size: look.ringBox,
         child: Center(child: SquareMark(on)),
       ),
-      text: row.shown,
+      text: row.line,
       lines: 4,
       focusNode: nextLine(row.id),
       onTap: () {

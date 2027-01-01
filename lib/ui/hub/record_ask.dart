@@ -264,7 +264,7 @@ extension HubRecordAsk on HubViewState {
   String _askNote(Asking what, AskDraft draft) {
     final features = repo.intakeFeatures;
     if (what == Asking.ask) {
-      return '次の反映のときに、AIがメモとAIの作業の記録だけを読んで答えます。答えはメモにはならず、$askRetentionDays日間、「AIに聞いたこと」に残ります。';
+      return '${c.answersSoon ? 'Mac miniに届くと、まもなく、' : '次の反映のときに、'}AIがメモとAIの作業の記録だけを読んで答えます。答えはメモにはならず、$askRetentionDays日間、「AIに聞いたこと」に残ります。';
     }
     final tools = features.researchTools,
         how = [
@@ -327,7 +327,11 @@ extension HubRecordAsk on HubViewState {
           at,
           c,
           result,
-          ask ? '問いを送りました。答えは、次の反映で届きます。' : '調べるよう頼みました。下書きは、次の反映で届きます。',
+          ask
+              ? c.answersSoon
+                    ? '問いを送りました。答えは、まもなく届きます。'
+                    : '問いを送りました。答えは、次の反映で届きます。'
+              : '調べるよう頼みました。下書きは、次の反映で届きます。',
           undone: () {
             // 次の問いを書き始めていれば、消さずに、その前に足す。
             final next = draft.question.text, both = joinWriting(written, next);

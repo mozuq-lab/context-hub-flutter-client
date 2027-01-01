@@ -805,6 +805,18 @@ extension HubConfirmCard on HubViewState {
             today: today,
             main: true,
           ),
+        if (repo.intakeFeatures.organizeSkip)
+          _to(
+            card,
+            'skip',
+            'AIに読ませない',
+            clip(memo.title, 60),
+            () => _request(
+              () => c.requestOrganizeSkip(id, skip: true),
+              'AIに読ませないことにしました。メモはそのまま残ります。',
+            ),
+            today: today,
+          ),
       ],
     );
   }

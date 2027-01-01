@@ -399,8 +399,19 @@ extension HubRepositoryNowItems on HubRepository {
       worked: r == null ? ItemWorked.tryParse(i['worked']) : null,
       // 項目についてのメモ（片付いた項目にも残る）。形が合わないときはメモだけを出さない。
       notes: ItemNotes.tryParse(i['notes']),
+      title: itemTitleOf(i['title']),
+      related: r == null ? _relatedOf(i['related']) : const [],
     );
   }
+
+  /// 項目一覧の`related`（この項目に触れていると、AIが推定したメモ）。形の合わないものと、原文の届いていないメモは飛ばす。
+  List<NowItemHint> _relatedOf(Object? raw) => [
+    if (raw is List)
+      for (final r in raw.take(50))
+        if (r case {'input_id': final String id, 'quote': final String quote}
+            when _inputs.containsKey(id) && quote.trim().isNotEmpty)
+          NowItemHint(inputId: id, quote: quote, at: _inputs[id]!.at),
+  ];
 
   /// 項目一覧の`after`（本体のnowItemSchemaと同じ形）。形が合わなければnull。
   static ItemAfter? _itemAfterOf(Object? raw) {
@@ -463,10 +474,14 @@ extension HubRepositoryNowItems on HubRepository {
         project.folds.addAll(_readFolds(path, j['folds']));
         project.proposals.addAll(ListedProposal.parseAll(j['proposals']));
         project.declined.addAll(DeclinedCandidate.parseAll(j['declined']));
+        project.declinedTotal = DeclinedCandidate.totalOf(j['declined_total']);
         try {
           // 書いていないとき・対応前の本体では欄がない。
           if (JsonRecord(j).optRecord('current') case final current?) {
             project.ownCurrent = ProjectCurrent.from(current);
+          }
+          if (JsonRecord(j).optRecord('current_draft') case final draft?) {
+            project.currentDraft = CurrentDraft.from(draft);
           }
         } catch (error) {
           // 現在地だけを読めないときも、項目の操作は止めない。
@@ -492,6 +507,7 @@ extension HubRepositoryNowItems on HubRepository {
         project.folds.clear();
         project.proposals.clear();
         project.declined.clear();
+        project.declinedTotal = null;
         _problem(path);
       }
     }
@@ -921,6 +937,7 @@ extension HubRepositoryNowItems on HubRepository {
       project.lastEvidenceAt = timestamp(m['last_evidence_at']);
       // 定例の回を最後に完了した日時。完了した回のないプロジェクトと、この欄を知らない本体のNOWにはない。
       project.lastOccurrenceAt = timestamp(m['last_occurrence_at']);
+      project.lastMovedAt = timestamp(m['last_moved_at']);
       project.nowRecordId = recordId(path);
       if (region == null ||
           m['project'] != project.id ||
@@ -1175,14 +1192,43 @@ extension HubRepositoryNowItems on HubRepository {
   }
 
   /// 「片付いたかも」の見送りの反映状況。NOWの項目一覧からその候補が消えていれば反映済みとする。
+  /// 見送りの依頼[m]が、「片付いたかも」へのものか（falseなら「関係ありそうなメモ」へのもの）。一覧から消えた後は、本体が
+  /// つながりの記録に残した見送りの印で見分ける。
+  bool _hintAnswered(Map<String, dynamic> m) {
+    final input = m['input_id'] as String,
+        item = projects[resolveProject(m['project_id'] as String)]?.nowItems
+            .where((i) => i.key == m['item_key'])
+            .firstOrNull;
+    if (item?.hints.any((h) => h.inputId == input) ?? false) return true;
+    return !(item?.related.any((h) => h.inputId == input) ?? false) &&
+        !_droppedRelations.values.contains((input, m['item_key'] as String));
+  }
+
+  /// 受け取られた見送り[answerId]が、「片付いたかも」へのものか（falseなら「関係ありそうなメモ」へのもの）。
+  bool doneHintAnswered(String answerId) =>
+      !_droppedRelations.containsKey(answerId);
+
+  /// 「関係ない」と見送られたつながり（本体の`item-relations.json`）の、見送りの記録のIDと、メモ・項目キー。
+  static Map<String, (String, String)> _readDroppedRelations(String? raw) {
+    if (raw == null) return const {};
+    try {
+      return {
+        for (final r in JsonRecord.versioned(raw).records('relations'))
+          ?r.optStr('dismissal_id'): (r.str('memo_id'), r.str('item_key')),
+      };
+    } catch (_) {
+      // 見分けるための補助なので、読めなければ、どれも「片付いたかも」として読む。
+      return const {};
+    }
+  }
+
   void _hintDismissRequest(IntakeStatus item, Map<String, dynamic> m) {
     final key = m['item_key'] as String, input = m['input_id'] as String;
     final shown =
         projects[m['project_id']]?.nowItems
             .where((i) => i.key == key)
             .firstOrNull
-            ?.hints
-            .any((h) => h.inputId == input) ??
+            ?.hinted(input) ??
         false;
     if (item.state == 'waiting' || (item.state == 'accepted' && shown)) {
       _outstandingHintDismissals['$key/$input'] = item.id;

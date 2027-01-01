@@ -33,8 +33,14 @@ extension HubRepositoryCandidateDeclines on HubRepository {
 
   /// 断った候補が多く、置き場[scope]の一覧に載りきっていないか。一覧には、置き場ごとに新しい[declinedListed]件までが載る。
   /// 載っていない候補も、項目キーで指せば戻せる（もう戻してあったものは、本体が飛ばす）。
-  bool declinedCut(String scope) => declinedIn(scope).length >= declinedListed;
+  /// 全部の件数を書く本体では、その件数で決める。
+  bool declinedCut(String scope) =>
+      (_declinedTotalIn(scope) ?? 0) > declinedIn(scope).length ||
+      declinedIn(scope).length >= declinedListed;
   static const declinedListed = 100;
+  int? _declinedTotalIn(String scope) => scope == unassignedScope
+      ? _unassignedDeclinedTotal
+      : projects[scope]?.declinedTotal;
 
   /// 置き場[scope]で「やらない」にした候補のうち、戻すと一覧に現れるもの。
   ///
@@ -81,6 +87,13 @@ extension HubRepositoryCandidateDeclines on HubRepository {
 
   /// [droppedCandidates]に、本体の一覧に載りきらなかったものがあるか。
   bool get droppedCut => _droppedScopes.any(declinedCut);
+
+  /// [droppedCandidates]に載りきらなかった、古い候補の件数。全部の件数を書かない本体では0。
+  int get droppedHidden => [
+    for (final scope in _droppedScopes)
+      if (_declinedTotalIn(scope) case final total?)
+        math.max(0, total - declinedIn(scope).length),
+  ].fold(0, (a, b) => a + b);
 
   /// 「やらない」にした候補への依頼で、反映を待っているもの。trueは戻す依頼、falseは外した依頼（一覧が、受け取りの知らせより
   /// 先に届いたとき）。なければnull。

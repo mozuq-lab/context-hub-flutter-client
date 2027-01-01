@@ -86,8 +86,12 @@ final _itemHintDismissKind = _IntakeKind(
         m['input_id'] is String &&
         inputIdPattern.hasMatch(m['input_id']),
   ),
-  title: (repo, read) =>
-      '「片付いたかも」に「まだ」: ${repo._itemTitle(read.m['project_id'], read.m['item_key'])}',
+  title: (repo, read) {
+    final m = read.m, item = repo._itemTitle(m['project_id'], m['item_key']);
+    return repo._hintAnswered(m)
+        ? '「片付いたかも」に「まだ」: $item'
+        : '「関係ありそうなメモ」に「関係ない」: $item';
+  },
   accept: (repo, read, r, ack, input) {
     _ackSameItem(r, read.m);
     _require(r['hintInputId'] == read.m['input_id']);

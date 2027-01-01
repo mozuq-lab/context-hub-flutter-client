@@ -418,7 +418,7 @@ extension HubNextRow on HubViewState {
         round = nextRoundSent(row),
         leaving = nextLeaving(row) || round;
     return [
-      row.shown,
+      row.line,
       if (row.candidate)
         'AIが拾った候補'
       else if (row.reading)
@@ -504,8 +504,8 @@ extension HubNextRow on HubViewState {
           if (!closed) ...nextNotes(row, today),
         ],
         fresh = nextFresh(row, view),
-        // メモの文がそのまま候補になっているときは、同じ文を2回並べない。
-        memo = same || source?.text == row.shown
+        // メモの文がそのまま候補になっているときは、同じ文を2回並べない（短い見出しを出しているときは、メモの文を添える）。
+        memo = same || source?.text == row.line
             ? null
             : source;
     return HubRow(
@@ -529,7 +529,7 @@ extension HubNextRow on HubViewState {
                   : Center(child: SquareMark(pick.on)),
             )
           : nextMark(row, today),
-      text: row.shown,
+      text: row.line,
       lines: 4,
       focusNode: nextLine(row.id),
       onTap: pick == null ? () => pickNext(row, view) : pick.onTap,

@@ -148,7 +148,7 @@ extension HubNextPane on HubViewState {
     }
     // プロジェクトの画面の「現在地」に並ぶ、AIのまとめの文。
     if (of != null) {
-      for (final row in currentRows(of)) {
+      for (final row in [...draftRows(of), ...currentRows(of)]) {
         if (row.id == id) return row;
       }
     }

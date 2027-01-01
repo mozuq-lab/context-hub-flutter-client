@@ -89,6 +89,7 @@ extension HubProjectPage on HubViewState {
     );
     // 画面に並ぶ行（上から順）。
     final all = [
+      ...draftRows(project),
       ...currentRows(project),
       ...groups.readings,
       ...rows,

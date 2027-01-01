@@ -296,6 +296,7 @@ extension HubRepositoryReversals on HubRepository {
         review.byId(answeredCandidateId(id))?.kind == 'knowledge'
             ? '外した知識の候補'
             : '外した方針の候補',
+      AnswerKind.hint when !doneHintAnswered(id) => '「関係ありそうなメモ」の答え',
       AnswerKind.hint => '「片付いたかも」の答え',
       AnswerKind.waitReply => '「返事が来たかも」の答え',
       AnswerKind.round => '片付けた繰り返しの回',
@@ -327,6 +328,8 @@ extension HubRepositoryReversals on HubRepository {
         item.detail = switch (AnswerKind.of(id)) {
           AnswerKind.policy ||
           AnswerKind.project => '候補を、もう一度「確認」に並べました。',
+          AnswerKind.hint when !doneHintAnswered(id) =>
+            '「関係ありそうなメモ」に、また出すようにしました。',
           AnswerKind.hint => '「片付いたかも」を、また出すようにしました。',
           AnswerKind.waitReply => '「返事が来たかも」を、また出すようにしました。',
           AnswerKind.round =>

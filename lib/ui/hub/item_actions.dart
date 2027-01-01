@@ -855,6 +855,33 @@ extension HubItemActions on HubViewState {
     );
   }
 
+  /// 「関係ありそうなメモ」に「関係ない」と答える。メモも項目もそのまま残り、この項目の中身に出なくなるだけ。
+  Future<void> dismissRelated(
+    HubProject project,
+    NowItemRef item,
+    NowItemHint hint,
+  ) async {
+    if (c.confirmComplete &&
+        (!await confirmAction(
+              '関係ないメモ',
+              '${item.shown}\n\nメモ: 「${hint.quote}」\n\nこのメモを、この項目の「関係ありそうなメモ」に出さないよう依頼します。メモはそのまま残ります。',
+              '関係ない',
+            ) ||
+            !mounted)) {
+      return;
+    }
+    await nextInTurn(
+      () => sendRequest(
+        context,
+        c,
+        () => c.requestHintDismiss(project.id, item.key, hint.inputId),
+        'このメモは、「${clip(item.line, 40)}」とは関係ないことにしました。',
+      ),
+      about: item.shown,
+      tells: true,
+    );
+  }
+
   /// 行動にできるAIの読み取りの行なら、その元の行。作業要約の次の一手・未解決（キー付きの未完了の項目）と「提案」の行が対象。
   /// 未解決は、本体が対応しているときだけ対象にする（AIが同じメモの同じ文面を提案と未確認の次の一手の両方に挙げたとき、本体が未解決の1行にまとめるため）。
   ActionSource? actionSourceOf(

@@ -35,7 +35,7 @@ import 'memo_line.dart';
 import 'notice.dart';
 import 'open_outside.dart';
 import 'parts.dart';
-import 'undo.dart' show requestNotice;
+import 'undo.dart' show requestNotice, sendRequest;
 import 'waiting_line.dart';
 
 part 'record/detail.dart';

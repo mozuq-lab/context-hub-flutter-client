@@ -87,9 +87,13 @@ class IntakeFeatures {
     this.concernLimits,
     this.goalLimits,
     this.lookingBack,
+    this.organizeAutoRetryHours,
   });
   static const none = IntakeFeatures._({}, {});
   final Set<String> operations, captureFields;
+
+  /// 整理に1回失敗したメモを、本体が自動で1回だけやり直すまでの時間（`organize_auto_retry`）。やり直さない本体ではnull。
+  final int? organizeAutoRetryHours;
 
   /// 期日が重なる日の数え方（本体の`due_load`: 今日から数える日数・1日の件数と手間の合計（時間）の目安・手間の目安を時間に直した値）。
   /// 書かれていない本体ではnull（期日が重なる日を示さない）。
@@ -314,6 +318,9 @@ class IntakeFeatures {
 
   /// 整理（AIの読み取り）に失敗したメモ1件のやり直しを頼める（organize-retry）。
   bool get organizeRetry => operations.contains('organize-retry');
+
+  /// 整理に失敗したか、まだ整理していないメモ1件を、AIに読ませない・それをやめることを依頼できる（organize-skip）。
+  bool get organizeSkip => operations.contains('organize-skip');
 
   /// 次の一手・未解決に場所・道具の札を付け外しでき、札の語彙を好みとしてVaultに置ける（item-contexts）。
   bool get contexts =>
@@ -728,6 +735,11 @@ class IntakeFeatures {
           {'max_chars': final int chars, 'max_lines': final int lines}
               when chars >= 1 && lines >= 1 =>
             (maxChars: chars, maxLines: lines),
+          _ => null,
+        },
+        organizeAutoRetryHours: switch (m['organize_auto_retry']) {
+          {'enabled': true, 'after_hours': final int hours} when hours >= 0 =>
+            hours,
           _ => null,
         },
         projectCurrentLimits: switch (m['project_current']) {

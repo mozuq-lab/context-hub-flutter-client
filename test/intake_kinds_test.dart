@@ -400,7 +400,7 @@ void main() {
     final read = {for (final s in repo.intake) s.id: (s.state, s.title)};
     expect(repo.warnings, isEmpty);
     expect(read[accepted]!.$1, 'accepted');
-    expect(read[accepted]!.$2, startsWith('AIに読ませなくてよいことにする: '));
+    expect(read[accepted]!.$2, startsWith('AIに読ませない: '));
     expect(read[cancelled], ('accepted', '「調べてまとめる」の取り消し'));
   });
 }
