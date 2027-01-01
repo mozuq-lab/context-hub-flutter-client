@@ -2,6 +2,12 @@ import 'models.dart';
 import 'repository.dart';
 import 'work_sync.dart';
 
+String oldReportLabel(WorkRow report) => switch (report['action']) {
+  'exclude' => '旧版で外した',
+  'reopen' => '旧版で再開を報告',
+  _ => report['section'] == 'open' ? '旧版で解決を報告' : '旧版で完了を報告',
+};
+
 enum HistoryKind {
   all('すべて'),
   complete('作業の完了'),
@@ -63,6 +69,10 @@ class WorkHistoryIndex {
     for (final d in [..._rows('decisions'), ..._rows('judgments')])
       if (d['decision_id'] case final String id) id: d,
   };
+  late final legacyReports = {
+    for (final j in _rows('judgments'))
+      if (j['report'] is WorkRow) j['resolution_id'] as String: j,
+  };
   late final _questions = {
     for (final i in items.values)
       if (i['series_id'] != null &&
@@ -79,7 +89,9 @@ class WorkHistoryIndex {
   };
   String decidedAt(WorkRow d) {
     final at = _made[d['decision_id']];
-    return at == null ? d['decided_on'] ?? '' : displayTime(DateTime.parse(at));
+    if (at != null) return displayTime(DateTime.parse(at));
+    if (d['legacy_judgment'] case {'decided_on': final String day}) return day;
+    return d['decided_on'] ?? '';
   }
 
   List<WorkRow> active(String? projectId) => [
@@ -99,6 +111,100 @@ class WorkHistoryIndex {
         (other != null && other['item_id'] != item['item_id']);
   }
 
+  // 旧版の解決と結論は同じ受付の記録。解決IDを照合し、決定・終了それぞれの欄から1行をたどる。
+  Iterable<WorkEvent> _legacy(String? projectId, Set<String> closed) sync* {
+    final concluded = <String>{};
+    for (final d in _rows('decisions')) {
+      if (d['legacy_judgment'] case {'resolution_id': final String id}) {
+        concluded.add(id);
+        if (d['project_id'] != projectId) continue;
+        final item = items[d['item_id']];
+        yield WorkEvent(
+          id,
+          item == null ? 'judgment' : 'decide',
+          '旧版の決定',
+          d['conclusion'],
+          decidedAt(d),
+          decision: d,
+          item: item,
+        );
+      }
+    }
+    final represented = <String>{};
+    for (final item in items.values) {
+      final marks = item['legacy_marks'];
+      if (marks is! WorkRow) continue;
+      final question = item['kind'] == 'question';
+      final itemId = item['item_id'] as String;
+      for (final field in ['resolutions', 'occurrences']) {
+        final records = marks[field];
+        if (records is! List) continue;
+        for (final event in records.whereType<WorkRow>()) {
+          final id = event['id'], at = event['created_at'];
+          if (id is! String || at is! String || concluded.contains(id)) {
+            continue;
+          }
+          final action = switch (event['action']) {
+            'resolve' => event['section'] == 'open' ? 'close' : 'complete',
+            'reopen' => 'reopen',
+            'exclude' => 'exclude',
+            'done' => 'complete',
+            'skip' => 'skip',
+            _ => null,
+          };
+          if (action == null) continue;
+          if (action == 'close') closed.add(itemId);
+          if (action == 'reopen') closed.remove(itemId);
+          if (item['project_id'] != projectId) continue;
+          represented.add(id);
+          final label = switch (action) {
+            'close' => '結論なしで終了',
+            'reopen' => question ? '検討を再開' : 'やることに戻した',
+            'exclude' => '外した',
+            'skip' => '繰り返しの今回分を見送り',
+            _ => field == 'occurrences' ? '繰り返しの今回分を完了' : '作業を完了',
+          };
+          final date = displayTime(DateTime.tryParse(at));
+          final due = event['due'];
+          yield WorkEvent(
+            id,
+            action,
+            '旧版で$label',
+            event['text'] ?? item['text'],
+            due == null ? date : '$date ・ $dueの回',
+            item: item,
+          );
+        }
+      }
+    }
+    for (final j in _rows('judgments')) {
+      if (j['project_id'] != projectId ||
+          represented.contains(j['resolution_id']) ||
+          concluded.contains(j['resolution_id'])) {
+        continue;
+      }
+      if (j['report'] case final WorkRow report) {
+        yield WorkEvent(
+          j['resolution_id'],
+          'report',
+          oldReportLabel(report),
+          j['question'],
+          displayTime(DateTime.tryParse(report['created_at'])),
+          decision: j,
+        );
+        continue;
+      }
+      yield WorkEvent(
+        j['resolution_id'],
+        j['conclusion'] == null ? 'legacy' : 'judgment',
+        j['conclusion'] == null ? '旧版の判断（結論なし）' : '旧版の決定',
+        j['conclusion'] ?? j['question'],
+        j['decided_on'],
+        decision: j,
+      );
+    }
+  }
+
   List<WorkEvent> events(String? projectId, HubRepository? repo) {
     final entries = <WorkEvent>[];
     final replied = {
@@ -107,6 +213,7 @@ class WorkHistoryIndex {
     };
     // 履歴は新しい順。結論なしで閉じてからの追記は、もう一度閉じた件数に含めない。
     final closed = <String>{}, additions = <int>{};
+    entries.addAll(_legacy(projectId, closed));
     for (final row in _rows('history').reversed) {
       final id = row['item_id'];
       if (id is! String) continue;
@@ -155,19 +262,6 @@ class WorkHistoryIndex {
           appended: appended,
           item: item,
           decision: decision,
-        ),
-      );
-    }
-    for (final j in _rows('judgments')) {
-      if (j['project_id'] != projectId) continue;
-      entries.add(
-        WorkEvent(
-          j['resolution_id'],
-          j['conclusion'] == null ? 'legacy' : 'judgment',
-          j['conclusion'] == null ? '旧版の判断（結論なし）' : '旧版の決定',
-          j['conclusion'] ?? j['question'],
-          j['decided_on'],
-          decision: j,
         ),
       );
     }

@@ -5,6 +5,7 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/core/work_history.dart';
+import 'package:context_hub_client/core/work_screen.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/work_decisions.dart';
 import 'package:flutter/material.dart';
@@ -51,16 +52,31 @@ void _review(Map s, {bool closed = false}) {
 Future<SeedAccess> _open(
   WidgetTester t, {
   void Function(Map s)? edit,
+  List<Memo> memos = const [],
+  bool active = false,
   Size size = const Size(390, 780),
 }) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.resetPhysicalSize);
   addTearDown(t.view.resetDevicePixelRatio);
-  final a = SeedAccess(workFixture(edit: edit)),
+  final a = SeedAccess(withMemoList(workFixture(edit: edit), memos)),
       c = HubController(a, sampleLoader: () async => {});
   addTearDown(c.dispose);
+  if (active) {
+    a.files['90_system/work/activation.json'] = jsonEncode({
+      'schema_version': 1,
+      'protocol': 1,
+      'mode': 'active',
+      'epoch': 2,
+      'plan': digest('展示会'),
+      'generation': jsonDecode(
+        a.files['90_system/work/current.json']!,
+      )['generation'],
+    });
+  }
   await c.activate(const VaultLocation('work', '展示会'));
+  if (active) await c.enableWork();
   await c.refreshWork();
   expect(c.work.view.updating, isFalse);
   await t.pumpWidget(
@@ -100,7 +116,140 @@ Future<void> _tap(WidgetTester t, String key) async {
 
 Map _sent(SeedAccess a) =>
     jsonDecode(parseMarkdown(a.requests.values.single).body);
+final _resolution = 'RES-${'0' * 25}1';
+final _closure = 'RES-${'0' * 25}2';
+
+void _migrated(Map s) {
+  final v = s['view'], question = v['items'][2];
+  v['history'].removeRange(0, 2);
+  v['decisions'][0]['legacy_judgment'] = <String, dynamic>{
+    'resolution_id': _resolution,
+    'decided_on': '2026-10-01',
+    'question': '展示をどんな順にする？',
+  };
+  question['legacy_marks'] = <String, dynamic>{
+    'resolutions': [
+      <String, dynamic>{
+        'id': _resolution,
+        'action': 'resolve',
+        'section': 'open',
+        'created_at': '2026-10-01T03:00:00Z',
+        'text': '展示をどんな順にする？',
+      },
+    ],
+  };
+  v['items'].add(<String, dynamic>{
+    ...question as Map<String, dynamic>,
+    'item_id': _question,
+    'text': '入口の案内は？',
+    'state': 'closed',
+    'revision': 1,
+    'legacy_marks': <String, dynamic>{
+      'resolutions': [
+        <String, dynamic>{
+          'id': _closure,
+          'action': 'resolve',
+          'section': 'open',
+          'created_at': '2026-10-02T03:00:00Z',
+          'text': '入口の案内は？',
+        },
+      ],
+      'delegation': <String, dynamic>{
+        'since': '2026-09-25',
+        'to': '見本係',
+        'note': '概要を整理',
+      },
+      'contexts': ['受付', '印刷'],
+    },
+  });
+}
+
 void main() {
+  testWidgets('移行した判断は当時の問い・日付・解決IDで1件の履歴になり、再検討できる', (t) async {
+    await _open(t, edit: _migrated);
+    await _tap(t, 'work-history');
+    await _tap(t, 'work-history-$_resolution');
+    expect(find.text('元の問い　展示をどんな順にする？'), findsOneWidget);
+    expect(find.text('2026-10-01'), findsOneWidget);
+    expect(find.textContaining(_resolution), findsOneWidget);
+    expect(find.byKey(const Key('work-reconsider')), findsOneWidget);
+  });
+
+  testWidgets('移行した本人の問いでは当時の印を確認し、閉じたあとに本人が結論を追記できる', (t) async {
+    final a = await _open(t, edit: _migrated, size: const Size(360, 740));
+    await _tap(t, 'work-history');
+    await _tap(t, 'work-history-$_closure');
+    await _tap(t, 'work-legacy-marks');
+    expect(find.textContaining('概要を整理'), findsOneWidget);
+    expect(find.textContaining('受付、印刷'), findsOneWidget);
+    await t.ensureVisible(find.text('結論を追記'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('結論を追記'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('work-conclusion')), '表示を大きくする');
+    await _tap(t, 'work-decision-send');
+    expect(_sent(a), {
+      'action': 'decide',
+      'item_id': _question,
+      'expected_revision': 1,
+      'conclusion': '表示を大きくする',
+    });
+  });
+
+  test('移行した判断と終了は重複しない。追記・完了・取り消し・定例の見送りを区別する', () {
+    final s = workExample('screen');
+    _migrated(s);
+    final v = s['view'], task = v['items'][0];
+    final done = 'RES-${'0' * 25}3',
+        reopened = 'RES-${'0' * 25}4',
+        skipped = 'OCC-${'0' * 25}1';
+    task['legacy_marks'] = <String, dynamic>{
+      'resolutions': [
+        for (final (id, action) in [(done, 'resolve'), (reopened, 'reopen')])
+          <String, dynamic>{
+            'id': id,
+            'action': action,
+            'section': 'next',
+            'created_at': s['generated_at'],
+            'text': '印刷を頼む',
+          },
+      ],
+      'occurrences': [
+        <String, dynamic>{
+          'id': skipped,
+          'action': 'skip',
+          'created_at': s['generated_at'],
+          'due': s['day'],
+          'next_due': addScheduleDays(s['day'], 1),
+        },
+      ],
+    };
+    final id = 'WD-${'0' * 25}2';
+    v['decisions'].add(<String, dynamic>{
+      'decision_id': id,
+      'item_id': _question,
+      'project_id': 'gallery',
+      'conclusion': '表示を大きくする',
+    });
+    v['history'].insert(0, <String, dynamic>{
+      'action': 'decide',
+      'item_id': _question,
+      'decision_id': id,
+      'sequence': 7,
+      'recorded_at': s['generated_at'],
+    });
+    final rows = WorkHistoryIndex(s).events('gallery', null);
+    expect(rows.where((e) => e.id == _resolution), hasLength(1));
+    expect(
+      rows.where((e) => e.matches(HistoryKind.close)).map((e) => e.id),
+      unorderedEquals([_closure, _resolution]),
+    );
+    expect(rows.where((e) => e.matches(HistoryKind.complete)).single.id, done);
+    expect(rows.singleWhere((e) => e.id == reopened).action, 'reopen');
+    expect(rows.singleWhere((e) => e.id == skipped).action, 'skip');
+    expect(rows.singleWhere((e) => e.id == '7').appended, isTrue);
+  });
+
   test('決定を端末保存した直後に確認情報を読み直せなくても同じ入力を重ねて送らない', () async {
     final a = SeedAccess(workFixture()),
         c = HubController(a, sampleLoader: () async => {});
@@ -136,6 +285,135 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(const Key('work-conclusion')), findsNothing);
     expect(a.requests, hasLength(1));
+  });
+
+  test('旧報告の種類・日時・出典が合わない画面には切り替えない', () {
+    for (final bad in [
+      {'action': 'reject'},
+      {'section': 'facts'},
+      {'created_at': '不明'},
+      {
+        'source_ref': {
+          'input_id': 'IN-${'0' * 25}2',
+          'revision': 'IN-${'0' * 25}2',
+          'start': 0,
+          'end': 1,
+        },
+      },
+    ]) {
+      final files = workFixture(
+        edit: (s) {
+          s['view']['judgments'].add({
+            'resolution_id': _closure,
+            'input_id': 'IN-${'0' * 26}',
+            'project_id': 'gallery',
+            'question': '人数は？',
+            'state': 'legacy',
+            'decided_on': s['day'],
+            'report': {
+              'action': 'resolve',
+              'section': 'open',
+              'created_at': s['generated_at'],
+              ...bad,
+            },
+          });
+        },
+      );
+      expect(readWorkView(files).updating, isTrue);
+    }
+  });
+
+  testWidgets('旧解決で原文を確認し、本人が問いと明示すると出典付きで決定を残せる', (t) async {
+    const memo = Memo(
+      92,
+      '当日の人数は？',
+      at: '2026-10-02T03:00:00Z',
+      project: 'gallery',
+      work: true,
+    );
+    final ref = {
+      'input_id': memo.id,
+      'revision': memo.id,
+      'start': 0,
+      'end': memo.text.runes.length,
+    };
+    final a = await _open(
+      t,
+      active: true,
+      memos: [memo],
+      edit: (s) {
+        final other = s['view']['decisions'][0];
+        other['sources'] = [ref];
+        other['legacy_resolution_id'] = _resolution;
+        s['view']['judgments'].add({
+          'resolution_id': _closure,
+          'input_id': memo.id,
+          'project_id': 'gallery',
+          'question': memo.text,
+          'state': 'legacy',
+          'decided_on': s['day'],
+          'report': {
+            'action': 'resolve',
+            'section': 'open',
+            'created_at': s['generated_at'],
+            'source_ref': ref,
+          },
+        });
+        s['view']['judgments'].add({
+          ...s['view']['judgments'].last as Map,
+          'question': 'ほかの問い',
+          'resolution_id': _resolution,
+        });
+      },
+    );
+    await _tap(t, 'work-history');
+    await _tap(t, 'work-history-$_closure');
+    await _tap(t, 'work-confirm-report');
+    await t.enterText(find.byKey(const Key('work-conclusion')), '十人を予定する');
+    expect(
+      t
+          .widget<FilledButton>(find.byKey(const Key('work-decision-send')))
+          .onPressed,
+      isNull,
+    );
+    await _tap(t, 'work-report-question');
+    expect(a.requests, isEmpty);
+    await _tap(t, 'work-decision-send');
+    expect(_sent(a), {
+      'action': 'record_decision',
+      'source_ref': ref,
+      'legacy_resolution_id': _closure,
+      'activation_epoch': 2,
+      'project_id': 'gallery',
+      'conclusion': '十人を予定する',
+    });
+  });
+
+  testWidgets('原文未着の旧解決は履歴で読むだけで、結論を追記できない', (t) async {
+    await _open(
+      t,
+      edit: (s) {
+        s['view']['judgments'].add({
+          'resolution_id': _closure,
+          'input_id': 'IN-${'0' * 26}',
+          'project_id': 'gallery',
+          'question': '当日の人数は？',
+          'decided_on': s['day'],
+          'state': 'legacy',
+          'report': {
+            'action': 'resolve',
+            'section': 'open',
+            'created_at': s['generated_at'],
+          },
+        });
+      },
+    );
+    await _tap(t, 'work-history');
+    expect(find.text('旧版で解決を報告'), findsOneWidget);
+    await _tap(t, 'work-history-$_closure');
+    expect(find.text('元の項目　当日の人数は？'), findsOneWidget);
+    expect(find.text('結論を追記'), findsNothing);
+    expect(find.byKey(const Key('work-reconsider')), findsNothing);
   });
 
   testWidgets('旧版の判断は後から変わった作業名でなく判断したときの原文を表示する', (t) async {

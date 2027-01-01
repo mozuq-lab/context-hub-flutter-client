@@ -64,7 +64,143 @@ extension _Sources on _ItemState {
     );
   }
 
+  // 新形式で変更した現在の印とは区別し、切り替えた時点で残っていた内容を読むだけにする。
+  Iterable<Widget> legacyMarks(WorkRow marks) sync* {
+    Iterable<String> values(Object? list) =>
+        list is List ? list.whereType<String>() : const [];
+    Iterable<WorkRow> records(Object? list) =>
+        list is List ? list.whereType<WorkRow>() : const [];
+    String join(Iterable<Object?> parts) =>
+        parts.whereType<String>().where((p) => p.isNotEmpty).join(' ・ ');
+    for (final (key, label) in [
+      ('wait', '返事待ち'),
+      ('delegation', '委任'),
+      ('progress', '取りかかり中'),
+      ('promise', '頼まれたこと'),
+      ('someday', 'いつかやる'),
+    ]) {
+      if (marks[key] case final WorkRow m) {
+        yield Text(
+          join([
+            label,
+            m['since'],
+            m['who'],
+            m['person'],
+            m['to'],
+            m['note'],
+            if (m['reviewed'] case final String day) '見直し $day',
+          ]),
+        );
+      }
+    }
+    if (marks['effort'] case final String effort) {
+      yield Text('手間　${itemEffortLabels[effort] ?? effort}');
+    }
+    if (marks['contexts'] case final List tags) {
+      yield Text('場所・道具　${values(tags).join('、')}');
+    }
+    if (marks['schedule'] case final WorkRow m) {
+      if (m['due'] case final String due) {
+        yield Text(
+          join([
+            '期日',
+            due,
+            switch (m['firmness']) {
+              'firm' => '必ず',
+              'soft' => '目安',
+              _ => null,
+            },
+          ]),
+        );
+      }
+      if (m['repeat'] != null) {
+        try {
+          yield Text('繰り返し　${RepeatRule.parse(m['repeat']).label}');
+        } on FormatException {
+          yield const Text('以前の繰り返しの間隔を読み取れません。');
+        }
+      }
+      if (m['review_after'] case final String day) yield Text('見直す日　$day');
+    }
+    if (marks['steps'] case final WorkRow steps) {
+      for (final (i, text) in values(steps['items']).indexed) {
+        final done = steps['done'];
+        yield Text('手順${i + 1}　${done is int && i < done ? '済み　' : ''}$text');
+      }
+    }
+    if (marks['agenda'] case final String person) yield Text('次に話す相手　$person');
+    if (marks['milestone'] case final String id) yield Text('節目　$id');
+    for (final block in records(marks['blocks'])) {
+      if (block['text'] case final String text) yield Text('先に済ませること　$text');
+    }
+    if (marks['question'] case final WorkRow q) {
+      yield Text(
+        join(['AIからの質問', q['asked_on'], q['text'], ...values(q['choices'])]),
+      );
+      if (q['answer'] case final String answer) yield Text('答え　$answer');
+    }
+    if (marks['options'] case {'options': final WorkRow options}) {
+      for (final option in records(options['list'])) {
+        yield Text(
+          join([
+            '選択肢',
+            option['label'],
+            if (option['pros'] case final String pros) '良い点　$pros',
+            if (option['cons'] case final String cons) '気になる点　$cons',
+          ]),
+        );
+      }
+    }
+    for (final (key, label) in [('references', '資料'), ('notes', 'メモ')]) {
+      for (final ref in records(marks[key])) {
+        final id = ref['input_id'] ?? ref['id'];
+        final record = id is String ? c.repository?.inputRecord(id) : null;
+        if (record != null) {
+          yield TextButton(
+            onPressed: () => showWorkSource(context, record),
+            child: Text(join([label, ref['title'] ?? record.title])),
+          );
+        } else {
+          yield SelectableText(join([label, ref['title'], id, ref['url']]));
+        }
+      }
+    }
+    for (final event in [
+      ...records(marks['resolutions']),
+      ...records(marks['occurrences']),
+    ]) {
+      final label = switch (event['action']) {
+        'resolve' => event['section'] == 'open' ? '検討を終了' : '作業を完了',
+        'reopen' => '再開',
+        'exclude' => '外した',
+        'done' => '繰り返しの今回分を完了',
+        'skip' => '繰り返しの今回分を見送り',
+        _ => '旧版の操作',
+      };
+      yield SelectableText(
+        join([
+          label,
+          if (event['created_at'] case final String at)
+            timeLabel(DateTime.tryParse(at)),
+          event['text'],
+          if (event['due'] case final String due) '$dueの回',
+          event['note'],
+          event['id'],
+        ]),
+      );
+    }
+  }
+
   Iterable<Widget> sources() sync* {
+    if (!widget.candidate && row['legacy_marks'] is WorkRow) {
+      final marks = row['legacy_marks'] as WorkRow;
+      yield ExpansionTile(
+        key: const Key('work-legacy-marks'),
+        title: const Text('移行時の印と経緯'),
+        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+        children: legacyMarks(marks).toList(),
+      );
+    }
     final refs = widget.candidate
         ? [row['source_ref'] as WorkRow]
         : (row['sources'] as List).cast<WorkRow>();

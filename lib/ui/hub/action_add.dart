@@ -12,7 +12,9 @@ import '../write_end.dart';
 /// キーボード操作やアイコンの長押しなど、画面の外の入口を出すかどうかに使う。
 bool canAddAction(HubController c) {
   final repo = c.repository;
-  if (repo == null || !repo.intakeFeatures.actions) return false;
+  if (c.workSwitching || repo == null || !repo.intakeFeatures.actions) {
+    return false;
+  }
   return repo.intakeFeatures.unassignedActions ||
       repo.projects.values.any((p) => p.active && !p.merged);
 }

@@ -328,7 +328,11 @@ extension HubControllerCapture on HubController {
       if (epoch != _epoch || _disposed) throw StateError('Vaultが切り替わりました。');
       repository = fresh;
       _changed();
-      final service = CaptureService(access, target);
+      final service = CaptureService(
+        access,
+        target,
+        protectItems: workSwitching,
+      );
       final status = fresh.intake.where((s) => s.id == requestId).firstOrNull,
           memo = fresh.pendingMemos
               .where((r) => r.sourceId == requestId)
@@ -455,6 +459,9 @@ extension HubControllerCapture on HubController {
       throw StateError('編集する前と同じ本文です。直したい箇所を書き換えてください。');
     }
     // 行動の文面は、行動と同じく1行・200文字以内にする（本体が断るため）。
+    if (workSwitching && chain.first.kind == 'action') {
+      throw StateError(oldItemMessage);
+    }
     if (chain.first.kind == 'action' && !validActionText(text)) {
       throw StateError('次の一手の文面は1行・$actionTextChars文字以内で、前後に空白を付けずに入力してください。');
     }
@@ -923,7 +930,7 @@ extension HubControllerCapture on HubController {
         () => const Uuid().v4(),
       );
       final result = await save(
-        CaptureService(access, target),
+        CaptureService(access, target, protectItems: workSwitching),
         parsed,
         operation,
       );

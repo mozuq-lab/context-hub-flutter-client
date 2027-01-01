@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../core/happened.dart';
+import '../core/work_activation.dart';
 import '../core/work_sync.dart';
 import '../core/milestones.dart';
 import '../core/revisits.dart';
@@ -110,7 +111,8 @@ final _uuid = RegExp(
 );
 
 class CaptureService {
-  CaptureService(this.access, this.location);
+  CaptureService(this.access, this.location, {this.protectItems = false});
+  final bool protectItems;
   final VaultAccess access;
   final VaultLocation location;
   static final _queues = Expando<_CaptureQueue>();
@@ -199,6 +201,7 @@ class CaptureService {
     'errors.json',
     'work-cache.json',
     'work-drafts.json',
+    workSwitchState,
     'work-picks.json',
   };
   Future<List<String>> _journalNames() async => [
@@ -322,6 +325,24 @@ class CaptureService {
     String? localDay,
     bool leave = false,
   }) async {
+    // 旧画面で開いたままの入力も、実際に書く種類を見て止める。メモ・資料は引き続き保存できる。
+    final operation = fields['operation'] as String?;
+    if (protectItems &&
+        (fields['kind'] == 'action' ||
+            (operation?.startsWith('item-') ?? false) ||
+            operation == 'answer-undo' &&
+                !AnswerKind.of(fields['answer_id']).dropped ||
+            const {
+              'candidate-decline',
+              'day-close',
+              'project-merge',
+              'project-unmerge',
+              'memo-split',
+            }.contains(operation) ||
+            operation == 'client-preferences' &&
+                preferenceGroupsOf(text)!.contains(todayGroup))) {
+      throw StateError(oldItemMessage);
+    }
     await _checkJournals();
     // 取り下げた依頼の操作IDで保存し直さない（消したファイルを書き直すと、取り下げが取り消される）。
     final requestOf = 'REQ-${operationId.replaceAll('-', '')}';

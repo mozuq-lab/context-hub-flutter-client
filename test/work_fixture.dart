@@ -46,7 +46,7 @@ Map<String, String> workFixture({
   }
 
   String markdown(String title) =>
-      '# $title（比較用・本人向け）\n\n業務日 ${view['day']} / 生成日時 ${view['generated_at']}\n\n世代 $generation\n';
+      '# $title（${view.containsKey('past_candidate_ids') ? '' : '比較用・'}本人向け）\n\n業務日 ${view['day']} / 生成日時 ${view['generated_at']}\n\n世代 $generation\n';
   final projects = <String>{
     ...List<String>.from(view['project_ids']),
     for (final group in ['items', 'judgments', 'decisions', 'candidates'])

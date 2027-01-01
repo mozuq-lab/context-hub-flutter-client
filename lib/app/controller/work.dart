@@ -1,6 +1,6 @@
 part of '../controller.dart';
 
-/// 一時Vaultの比較画面だけから使う。従来の好みには比較用のIDを混ぜない。
+/// 本人の一覧。従来の好みには新しいIDを混ぜない。
 extension HubWork on HubController {
   WorkState get work =>
       _work ?? WorkState(readWorkView(const {}), const [], const []);
@@ -9,7 +9,7 @@ extension HubWork on HubController {
     final epoch = _epoch, target = location;
     final done = _workQueue.then((_) async {
       if (target == null || remote != null || _disposed || epoch != _epoch) {
-        throw StateError('一時Vaultを選び直してください。');
+        throw StateError('Vaultを選び直してください。');
       }
       _settling++;
       try {
@@ -24,17 +24,22 @@ extension HubWork on HubController {
 
   Future<void> refreshWork() => _queueWork((target) async {
     await reload();
-    await _updateWork(target);
+    if (workComparison) await _updateWork(target);
   });
 
   Future<void> _updateWork(
     VaultLocation target, {
+    WorkView? verified,
+    bool Function()? current,
     String? toggle,
     bool on = false,
     bool moving = false,
     String? after,
   }) async {
     final root = digest(target.identity), snapshot = repository?.snapshot;
+    if (verified == null && !workComparison && !workActive) {
+      throw StateError('表示を更新し、切り替え状態を確認してください。');
+    }
     WorkView? previous = _work?.view;
     if (previous == null && keepSnapshot) {
       try {
@@ -49,15 +54,24 @@ extension HubWork on HubController {
     final files = error == null && snapshot != null
         ? snapshot.files
         : const <String, String>{};
-    final view = readWorkView(files, previous: previous), screen = view.screen;
+    final view = verified == null
+        ? readWorkView(files, previous: previous)
+        : verified.screen == null
+        ? readWorkView(const {}, previous: previous)
+        : verified;
+    if (verified == null &&
+        workActive &&
+        view.generation != _activation?.generation) {
+      throw StateError('表示を更新し、切り替え状態を確認してください。');
+    }
+    final screen = view.screen;
     final requests = await CaptureService(
       access,
       target,
-    ).readWork(files, screen?['view']);
+    ).readWork(files, view.updating ? null : screen?['view']);
     final day = screen?['day'];
-    final saved = jsonDecode(
-      await access.readState('work-picks.json') ?? '{}',
-    ) as WorkRow;
+    final previousPicks = await access.readState('work-picks.json') ?? '{}';
+    final saved = jsonDecode(previousPicks) as WorkRow;
     final same = saved[root]?['day'] == day && day != null;
     final local = same ? List<String>.from(saved[root]['ids']) : <String>[];
     final handled = same
@@ -73,6 +87,16 @@ extension HubWork on HubController {
       local.removeWhere(
         (id) => !open.containsKey(id) || saved[root]?['due']?[id] != due(id),
       );
+      // 同じ移行での再開は解除や並べ替えを維持する。旧画面へ戻してやり直した移行では選び直した分も照合する。
+      String? imported = same ? saved[root]['imported_plan'] : null;
+      if (_workReady && _workApproved && imported != _activation!.plan) {
+        imported = _activation!.plan;
+        if (!preferenceSyncEnabled) {
+          final previousIds = _oldLocalIds(screen);
+          local.removeWhere(previousIds.contains);
+          local.insertAll(0, previousIds);
+        }
+      }
       for (final r in requests) {
         if (r.localDay != day ||
             r.status != WorkStatus.reflected ||
@@ -101,7 +125,7 @@ extension HubWork on HubController {
           local.add(toggle);
         }
       }
-      if (same || local.isNotEmpty || handled.isNotEmpty) {
+      if (same || local.isNotEmpty || handled.isNotEmpty || imported != null) {
         saved[root] = {
           'day': day,
           'ids': local,
@@ -110,12 +134,15 @@ extension HubWork on HubController {
               if (due(id) != null) id: due(id),
           },
           'handled': handled.toList(),
+          'imported_plan': ?imported,
         };
         final raw = jsonEncode(saved);
         if (utf8.encode(raw).length > 65536) {
           throw StateError('端末の選択を保存できる容量を超えました。');
         }
-        await access.writeState('work-picks.json', raw);
+        if (raw != previousPicks) {
+          await access.writeState('work-picks.json', raw);
+        }
       }
       if (keepSnapshot && previous?.generation != view.generation) {
         await access.writeState(
@@ -126,13 +153,15 @@ extension HubWork on HubController {
     } else if (toggle != null) {
       throw StateError('更新中です。表示を更新してから選んでください。');
     }
-    if (location != target || _disposed) return;
+    if (location != target || _disposed || (current != null && !current())) {
+      return;
+    }
     _work = WorkState(
       view,
       requests.where((r) => r.status != WorkStatus.reflected).toList(),
       local,
     );
-    _changed();
+    if (verified == null) _changed();
   }
 
   Future<void> clearRefusedWork(String id) => _queueWork((target) async {
@@ -142,7 +171,12 @@ extension HubWork on HubController {
       throw StateError('見直せる入力がありません。');
     }
     await CaptureService(access, target).forgetRefusedWork(id);
-    await _updateWork(target);
+    if (workComparison) {
+      await _updateWork(target);
+    } else {
+      await _syncWorkSwitch(target);
+      _changed();
+    }
   });
 
   Future<void> setLocalWorkToday(String id, bool on) =>
@@ -251,15 +285,23 @@ extension HubWork on HubController {
   }) {
     final cmd = jsonDecode(jsonEncode(command)) as WorkRow;
     final shared = shareWorkToday;
+    final shown = _activation;
+    final comparison = workComparison;
     return _queueWork((target) async {
       final previous = work.view;
-      if (previous.generation != generation ||
+      if ((!comparison && !workActive) ||
+          previous.generation != generation ||
           previous.updating ||
           work.blocked(cmd)) {
         throw StateError('反映待ちか更新中です。表示を更新してから確認してください。');
       }
       final saved = await _confirmedRequest(
         (parsed) {
+          if (comparison
+              ? !workComparison
+              : !workActive || shown == null || !_declaration.matches(shown)) {
+            throw StateError('切り替え状態が変わりました。入力を残して表示を更新してください。');
+          }
           final fresh = readWorkView(parsed.snapshot.files, previous: previous);
           if (!fresh.supported) throw StateError('この本体では比較用の操作を送れません。');
           if (fresh.updating ||
@@ -284,26 +326,32 @@ extension HubWork on HubController {
               policy.find(jsonEncode(cmd)).isNotEmpty) {
             throw StateError('秘密情報の検査に通りませんでした。入力を確認してください。');
           }
-          return 'work-change/${digest(jsonEncode(cmd))}/$localToday';
+          return 'work-change/${shown?.epoch}/${digest(jsonEncode(cmd))}/$localToday';
         },
         (service, parsed, id) => service.saveWork(
           id,
           cmd,
+          activationEpoch: shown?.epoch,
           localDay: localToday ? previous.screen!['day'] : null,
         ),
       );
       try {
-        await _updateWork(target);
+        if (workComparison) {
+          await _updateWork(target);
+        } else if (!workActive) {
+          throw StateError('表示を更新してください。');
+        }
       } catch (_) {
         // Inputへの保存後に端末の確認情報を読めなくても、別の受付IDで同じ結論を送らない。
         if (!_disposed && location == target) {
           _work = WorkState(readWorkView(const {}, previous: previous), [
             ...work.pending,
-            WorkRequest(
-              saved.requestId,
-              cmd,
-              saved.saved ? WorkStatus.saved : WorkStatus.uncertain,
-            ),
+            if (!work.pending.any((r) => r.id == saved.requestId))
+              WorkRequest(
+                saved.requestId,
+                cmd,
+                saved.saved ? WorkStatus.saved : WorkStatus.uncertain,
+              ),
           ], work.local);
           _changed();
         }

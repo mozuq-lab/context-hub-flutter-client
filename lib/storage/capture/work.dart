@@ -9,14 +9,15 @@ extension CaptureWork on CaptureService {
     String operationId,
     WorkRow command, {
     String? localDay,
+    int? activationEpoch,
   }) => _serial(() async {
-    final body = jsonEncode(command);
+    final body = jsonEncode({...command, 'activation_epoch': ?activationEpoch});
     if (!_uuid.hasMatch(operationId) || body.length > 8000) {
       throw StateError('1件の操作を本体の既定の上限（8,000文字）以内にしてください。');
     }
     return _saveRequest(
       operationId,
-      digest('work-change/$body/$localDay'),
+      digest('work-change/${jsonEncode(command)}/$localDay'),
       const {'operation': 'work-change', 'version': 1, 'confirmed': true},
       body,
       workAction: command['action'],
@@ -59,6 +60,11 @@ extension CaptureWork on CaptureService {
         continue;
       }
       final draft = drafts[id];
+      // 受領・反映の記録だけが先に残ることがある。端末の当日分は選択の保存後に付ける印で重複を防ぐ。
+      final settled = draft == null && j['workResult'] != null;
+      if (settled && (j['localDay'] == null || j['localDay'] != view?['day'])) {
+        continue;
+      }
       if (draft != null &&
           digest('work-change/${jsonEncode(draft)}/${j['localDay']}') !=
               j['fingerprint']) {
@@ -72,6 +78,8 @@ extension CaptureWork on CaptureService {
         files,
         view,
       );
+      // 切り戻した一覧に該当する履歴がなくても、処理済みの依頼を反映待ちへ戻さない。
+      if (settled && request.status != WorkStatus.reflected) continue;
       if (draft != null || request.status != WorkStatus.refused) {
         requests.add(request);
       }

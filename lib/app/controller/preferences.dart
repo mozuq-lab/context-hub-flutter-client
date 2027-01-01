@@ -235,7 +235,8 @@ extension HubControllerPreferences on HubController {
 
   /// まだ送っていないまとまりのうち、いまの本体に送れるもの。
   Set<String> _unsent(String? identity) =>
-      _dirtyOf(identity).intersection(preferenceSyncGroups.toSet());
+      _dirtyOf(identity).intersection(preferenceSyncGroups.toSet())
+        ..removeWhere((group) => workSwitching && group == todayGroup);
 
   /// まとまりの状態を変える。[at]は持っている版の日時（nullなら、まだ版がないことにする）。[sent]を渡すと、最後に送った受付IDも記録する
   /// （空なら消す）。
@@ -481,7 +482,11 @@ extension HubControllerPreferences on HubController {
           for (final g in _unsent(identity)) g: _preferenceTime(g, identity),
         };
     try {
-      final service = CaptureService(access, target);
+      final service = CaptureService(
+        access,
+        target,
+        protectItems: workSwitching,
+      );
       // 保存確認待ちの操作がある間は、ほかの依頼と同じく送らない（結果が不明のまま、依頼を重ねて作らない）。
       // 読込の途中でも確かめられるよう、操作の記録を直接読む。
       final waiting = await _settlePreferences(
@@ -505,6 +510,7 @@ extension HubControllerPreferences on HubController {
       }
       var stuck = false;
       for (final group in tried.keys) {
+        if (workSwitching && group == todayGroup) continue;
         final at = _preferenceTime(group, identity) ?? _stamp(identity, group);
         Map<String, Object?>? value;
         switch (group) {
@@ -717,7 +723,9 @@ extension HubControllerPreferences on HubController {
         taken = <String>[],
         replaced = <String>[];
     for (final group in preferenceSyncGroups) {
-      if (group == todayGroup && todaySharingProblem != null) continue;
+      if (group == todayGroup && (workSwitching || todaySharingProblem != null)) {
+        continue;
+      }
       final undecided = await _undecided(group),
           ofToday = group == todayGroup,
           shared = repository?.sharedPreferences[group];
@@ -772,7 +780,10 @@ extension HubControllerPreferences on HubController {
     }
     final plan = useVault ? plans.vault : plans.device;
     _preferenceSync['vaults'] = vaults;
-    if (todaySyncSupported && todaySharingProblem != null && !today.isEmpty) {
+    if (!workSwitching &&
+        todaySyncSupported &&
+        todaySharingProblem != null &&
+        !today.isEmpty) {
       _setPreferenceState(
         target.identity,
         todayGroup,
@@ -834,6 +845,7 @@ extension HubControllerPreferences on HubController {
     var changed = false;
     final notices = <String>[];
     for (final group in preferenceGroups) {
+      if (workSwitching && group == todayGroup) continue;
       final vault = _syncFor(identity);
       if (vault == null) return;
       final sent = _mapOf(vault, 'sent')[group];
@@ -1183,6 +1195,11 @@ extension HubControllerPreferences on HubController {
       lastCheckedAt = DateTime.now();
       if (_sameSnapshot(previous, data)) {
         // ファイルは変わっていなくても、日付が変われば今日やることの持ち越しを反映し、反映の遅れなど、時刻で変わる表示を描き直す。
+        if (workSwitching && (work.view.updating || _clock != _shownClock)) {
+          await _syncWorkSwitch(target);
+          if (!current()) return false;
+          _changed();
+        }
         final rolled = _syncToday();
         if (rolled) await _writeSettings().catchError((Object _) {});
         if (rolled || _clock != _shownClock) _changed();
@@ -1198,6 +1215,8 @@ extension HubControllerPreferences on HubController {
       await _loadSeen();
       bool still() => epoch == _epoch && generation == _reloads && !_disposed;
       if (!still()) return false;
+      await _syncWorkSwitch(target);
+      if (!still()) return false;
       final seen = _initializeSeen(),
           attended = _syncAttention(),
           rolled = _syncToday();
@@ -1211,6 +1230,10 @@ extension HubControllerPreferences on HubController {
       _changed();
       return true;
     } catch (_) {
+      if (current() && workSwitching) {
+        _pauseWork();
+        _changed();
+      }
       return false;
     }
   }

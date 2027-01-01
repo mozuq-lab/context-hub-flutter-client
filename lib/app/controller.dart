@@ -18,6 +18,7 @@ import '../storage/item_op_store.dart';
 import '../storage/state_read_failures.dart';
 import '../core/repository.dart';
 import '../core/work_screen.dart';
+import '../core/work_activation.dart';
 import '../core/work_sync.dart';
 import '../core/work_change.dart';
 import '../core/appearance.dart';
@@ -67,6 +68,7 @@ part 'controller/seen.dart';
 part 'controller/recent.dart';
 part 'controller/snapshot_cache.dart';
 part 'controller/work.dart';
+part 'controller/work_switch.dart';
 part 'controller/excerpts_metrics.dart';
 part 'controller/concerns.dart';
 part 'controller/goals.dart';
@@ -234,6 +236,9 @@ class HubController extends ChangeNotifier {
   final ErrorLog errorLog;
   VaultLocation? location;
   WorkState? _work;
+  WorkActivation? _activation;
+  bool _workSwitching = false, _workReady = false, _workApproved = false;
+  Future<void> _switchQueue = Future.value();
   Future<void> _workQueue = Future.value();
   HubRepository? _repository;
   HubRepository? get repository => _repository;
@@ -698,6 +703,8 @@ class HubController extends ChangeNotifier {
     repository = null;
     location = target;
     _work = null;
+    _workSwitching = _workReady = _workApproved = false;
+    _activation = null;
     pending = [];
     ownRequests = const {};
     withdrawnRequests = const [];
@@ -765,6 +772,8 @@ class HubController extends ChangeNotifier {
       await _ensureRecents(target);
       if (epoch != _epoch) return;
       await _loadSeen();
+      await _syncWorkSwitch(target);
+      if (epoch != _epoch) return;
       _initializeSeen();
       _syncAttention();
       _syncToday();
@@ -839,6 +848,8 @@ class HubController extends ChangeNotifier {
       // Vaultを開くのに失敗した後の再読込でも、残した設定（既読・ピン留め・ウィジェット・判断待ち）を読んでから書く（空の設定で上書きしない）。
       await _loadSeen();
       if (!current()) return;
+      await _syncWorkSwitch(target);
+      if (!current()) return;
       final seen = _initializeSeen(),
           attended = _syncAttention(),
           rolled = _syncToday();
@@ -854,6 +865,7 @@ class HubController extends ChangeNotifier {
     } catch (e) {
       if (current()) {
         error = message(e);
+        _pauseWork();
       }
     } finally {
       if (current()) {

@@ -18,6 +18,8 @@ class WorkView {
   final Set<String> actions;
   final int? _sequence;
 
+  WorkView readOnly() => WorkView._(screen, true, actions, _sequence);
+
   bool get supported => actions.isNotEmpty;
   String? get generation => screen?['generation'];
   bool can(String action) => !updating && actions.contains(action);
@@ -43,6 +45,13 @@ WorkView? restoreWorkView(Map<String, dynamic> screen) => _read(() {
   _validate(screen);
   return WorkView._(screen, true, const {}, null);
 });
+
+/// 本体が明示的に戻した表示だけを開く。正本の末尾は新しいままなので、通常の操作には決して使わない。
+WorkView? pausedWorkView(Map<String, String> files, String? generation) {
+  final screen = _load(files, _current);
+  if (screen == null || screen['generation'] != generation) return null;
+  return WorkView._(screen, true, const {}, null);
+}
 
 /// 同期順が逆でも、別の世代の画面・文書を継ぎ足さず、一度読んだ操作より前へ戻らない。
 WorkView readWorkView(
@@ -152,7 +161,7 @@ _Json? _load(Map<String, String> files, String path) => _read(() {
     final text = checked(ref, name);
     _check(
       text.startsWith(
-        '# $title（比較用・本人向け）\n\n業務日 ${screen['day']} / 生成日時 ${screen['generated_at']}\n\n世代 ${screen['generation']}\n',
+        '# $title（${view.containsKey('past_candidate_ids') ? '' : '比較用・'}本人向け）\n\n業務日 ${screen['day']} / 生成日時 ${screen['generated_at']}\n\n世代 ${screen['generation']}\n',
       ),
     );
   }
@@ -210,6 +219,33 @@ void _source(_Json source) {
   );
 }
 
+// 引き継いだ履歴から別の判断を開いたり、作業に結論を追記したりしない。
+void _legacyMarks(_Json row) {
+  if (!row.containsKey('legacy_marks')) return;
+  final marks = row['legacy_marks'] as _Json;
+  for (final key in ['resolutions', 'occurrences']) {
+    if (!marks.containsKey(key)) continue;
+    final resolutions = key == 'resolutions';
+    final rows = _index(_rows(marks, key), 'id', resolutions ? 'RES' : 'OCC');
+    for (final r in rows.values) {
+      _check(DateTime.tryParse(r['created_at']) != null);
+      if (resolutions) {
+        _check(
+          const {'resolve', 'exclude', 'reopen'}.contains(r['action']) &&
+              const {'open', 'next'}.contains(r['section']) &&
+              _text(r['text']),
+        );
+      } else {
+        _check(
+          const {'done', 'skip'}.contains(r['action']) &&
+              validScheduleDate(r['due']) &&
+              validScheduleDate(r['next_due']),
+        );
+      }
+    }
+  }
+}
+
 void _validate(_Json screen) {
   final view = screen['view'] as _Json, summary = screen['summary'] as _Json;
   final generation = view['generation'], timestamp = view['generated_at'];
@@ -252,12 +288,27 @@ void _validate(_Json screen) {
     );
   }
   for (final row in _rows(view, 'tracked')) {
-    _check(_hash.hasMatch(row['item_key']) && _validId(row['input_id'], 'IN'));
+    _check(
+      _hash.hasMatch(row['item_key']) &&
+          _validId(row['input_id'], 'IN') &&
+          (row['project_id'] == null || _project.hasMatch(row['project_id'])) &&
+          (row['marks'] as List).every(_text),
+    );
+    for (final key in ['due', 'review_on']) {
+      if (row.containsKey(key)) _check(validScheduleDate(row[key]));
+    }
+    _legacyMarks(row);
   }
   final items = _index(_rows(view, 'items'), 'item_id', 'WI');
   final decisions = _index(_rows(view, 'decisions'), 'decision_id', 'WD');
   final series = _index(_rows(view, 'series'), 'series_id', 'WS');
   final candidates = _index(_rows(view, 'candidates'), 'candidate_id', 'CA');
+  if (view.containsKey('past_candidate_ids')) {
+    final past = view['past_candidate_ids'] as List;
+    _check(
+      past.length == past.toSet().length && past.every(candidates.containsKey),
+    );
+  }
   final replies = <String, _Json>{};
   for (final r in _rows(view, 'replies')) {
     final id = (r['candidate'] as _Json)['candidate_id'] as String;
@@ -318,6 +369,7 @@ void _validate(_Json screen) {
     _source(c['source_ref']);
   }
   for (final item in items.values) {
+    _legacyMarks(item);
     _check(
       _revision(item['revision']) &&
           _text(item['text']) &&
@@ -331,6 +383,9 @@ void _validate(_Json screen) {
             'cancelled',
           }.contains(item['state']) &&
           (item['marks'] as List).every((m) => m is String) &&
+          (item['legacy_keys'] as List).every(
+            (key) => key is String && _hash.hasMatch(key),
+          ) &&
           (!item.containsKey('legacy') || item['legacy'] == true) &&
           (item['candidate_id'] == null ||
               replies.containsKey(item['candidate_id'])) &&
@@ -355,7 +410,36 @@ void _validate(_Json screen) {
       );
     }
   }
+  final byResolution = _index(judgments, 'resolution_id', 'RES');
+  final recorded = <String>{};
   for (final d in decisions.values) {
+    if (d.containsKey('legacy_resolution_id')) {
+      final id = d['legacy_resolution_id'] as String;
+      final j = byResolution[id];
+      final ref = j?['report']?['source_ref'];
+      final source = _rows(d, 'sources').singleOrNull;
+      _check(
+        j != null &&
+            j['project_id'] == d['project_id'] &&
+            !d.containsKey('legacy_judgment') &&
+            recorded.add(id) &&
+            ref is _Json &&
+            source != null &&
+            source.length == 4 &&
+            ref.entries.every((e) => source[e.key] == e.value),
+      );
+    }
+    if (d.containsKey('legacy_judgment')) {
+      final j = d['legacy_judgment'] as _Json;
+      _check(
+        _validId(j['resolution_id'], 'RES') &&
+            d['decision_id'] ==
+                'WD-${(j['resolution_id'] as String).substring(4)}' &&
+            validScheduleDate(j['decided_on']) &&
+            _text(j['question']) &&
+            !byResolution.containsKey(j['resolution_id']),
+      );
+    }
     final s = series[d['series_id']];
     _check(
       s != null &&
@@ -367,7 +451,6 @@ void _validate(_Json screen) {
     );
   }
   // 旧判断には結論を記入しなかったものもある。有効な結論だけを新形式と合わせて照合する。
-  _index(judgments, 'resolution_id', 'RES');
   for (final j in judgments) {
     _check(
       _text(j['question']) &&
@@ -376,6 +459,27 @@ void _validate(_Json screen) {
           validScheduleDate(j['decided_on']) &&
           (j['state'] != 'active' || j['decision_id'] != null),
     );
+    if (j.containsKey('report')) {
+      final report = j['report'] as _Json;
+      _check(
+        j['state'] == 'legacy' &&
+            j['decision_id'] == null &&
+            j['item_id'] == null &&
+            const {'resolve', 'exclude', 'reopen'}.contains(report['action']) &&
+            const {'next', 'open'}.contains(report['section']) &&
+            DateTime.tryParse(report['created_at']) != null,
+      );
+      if (report.containsKey('source_ref')) {
+        final ref = report['source_ref'] as _Json;
+        _source(ref);
+        _check(
+          report['action'] == 'resolve' &&
+              report['section'] == 'open' &&
+              ref['input_id'] == j['input_id'] &&
+              ref.length == 4,
+        );
+      }
+    }
     if (j['decision_id'] != null) {
       _check(
         _validId(j['decision_id'], 'WD') &&

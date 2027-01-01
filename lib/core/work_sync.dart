@@ -30,7 +30,12 @@ class WorkState {
   final List<String> local;
   bool blocked(WorkRow cmd) => pending.any((r) {
     if (r.status == WorkStatus.refused) return false;
-    for (final key in ['item_id', 'candidate_id', 'decision_id']) {
+    for (final key in [
+      'item_id',
+      'candidate_id',
+      'decision_id',
+      'legacy_resolution_id',
+    ]) {
       if (cmd[key] != null && cmd[key] == r.command[key]) return true;
     }
     return jsonEncode(cmd) == jsonEncode(r.command);

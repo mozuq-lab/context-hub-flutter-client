@@ -84,7 +84,7 @@ const _fields = <String, (Set<String>, Set<String>)>{
   'decide': ({..._item, 'conclusion'}, {..._series, ..._details}),
   'record_decision': (
     {'project_id', 'conclusion'},
-    {'source_ref', ..._details},
+    {'source_ref', 'legacy_resolution_id', ..._details},
   ),
   'reconsider': (_decision, {'text'}),
   'withdraw': (_decision, {'expected_item_revision'}),
@@ -150,6 +150,9 @@ class _Change {
             (value is String &&
                 projectIdPattern.hasMatch(value) &&
                 view.list('project_ids').contains(value)),
+      'legacy_resolution_id' =>
+        value is String &&
+            RegExp(r'^RES-[0-9A-HJKMNP-TV-Z]{26}$').hasMatch(value),
       'source_ref' => currentSource(c.record(key)),
       'text' || 'reason' || 'conclusion' => _line(value),
       'options' ||
@@ -189,6 +192,25 @@ class _Change {
   String? check(String action) {
     if (c.has('candidate_id')) return answer(action);
     if (c.has('decision_id')) return changeDecision(action);
+    if (c.has('legacy_resolution_id')) {
+      final id = c['legacy_resolution_id'];
+      final related = view
+          .records('judgments')
+          .where((j) => j['resolution_id'] == id)
+          .singleOrNull;
+      if (related == null ||
+          related['project_id'] != c['project_id'] ||
+          !c.has('source_ref') ||
+          !_sameSource(
+            related.record('report').record('source_ref'),
+            c.record('source_ref'),
+          ) ||
+          view
+              .records('decisions')
+              .any((d) => d['legacy_resolution_id'] == id)) {
+        return _changed;
+      }
+    }
     if (action == 'create' || action == 'record_decision') {
       return c.has('today') ? select() : null;
     }
