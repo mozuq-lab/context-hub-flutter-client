@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
 import '../../core/models.dart';
+import '../../core/parser.dart' show clip;
 import '../../core/reflection.dart';
 import '../labels.dart';
 import '../look/buttons.dart';
@@ -28,7 +29,9 @@ bool sentUnsure(HubController c, IntakeStatus status) =>
 /// 反映の様子の説明。いまどうなっていて、次に何が起きるか。
 String reflectionWords(HubController c) {
   final now = c.reflection;
-  return now.late
+  return now.halt != null
+      ? 'Mac miniは動いていますが、反映が途中で止まっています。書いたものは、この端末に残っています。'
+      : now.late
       ? 'Mac miniから、${Reflection.span(now.since!)}返事がありません。書いたものは、この端末に残っています。Mac miniと同期が動いているか確かめてください。'
       : now.waiting.any((w) => sentHere(c, w))
       ? 'この端末には保存してあります。Mac miniが次に動いたときに受け取って、反映します。'
@@ -68,7 +71,7 @@ class SyncButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = HubLook.of(context),
-        trouble = failures ? state.trouble : state.late,
+        trouble = failures ? state.trouble : state.stuck,
         label = failures ? state.label : state.flow,
         color = trouble ? look.shu : look.sub,
         icon = trouble
@@ -387,8 +390,18 @@ class _SyncPanelState extends State<SyncPanel> {
         say(
           reflectionWords(c),
           key: const Key('sync-note'),
-          color: now.late ? look.shu : null,
+          color: now.stuck ? look.shu : null,
         ),
+        if (now.halt?.haltReason case final why? when why.trim().isNotEmpty)
+          say(
+            '理由: ${clip(why.trim().replaceAll(RegExp(r'\s+'), ' '), 200)}',
+            key: const Key('sync-halt'),
+          ),
+        if (now.parts.isNotEmpty)
+          say(
+            '前に動いたときに、できなかったことがあります: ${now.parts.join('、')}。',
+            key: const Key('sync-parts'),
+          ),
         // 待っているものがほかにあっても、隠さずに出す。
         if (now.others > 0)
           say(

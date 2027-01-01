@@ -162,7 +162,7 @@ extension HubIntake on HubViewState {
           PhraseText(
             reflectionWords(c),
             key: const Key('intake-now'),
-            style: look.noteStyle.copyWith(color: now.late ? look.shu : null),
+            style: look.noteStyle.copyWith(color: now.stuck ? look.shu : null),
           ),
           Wrap(
             spacing: 14,
@@ -457,8 +457,14 @@ extension HubIntake on HubViewState {
   String _sentWords(IntakeStatus s, HubRecord? record) {
     final retrying =
             record != null &&
-            (repo.organizeRetryQueued(record.sourceId) ||
-                repo.organizeRetryRequestIdFor(record.sourceId) != null),
+            !repo.organizeSkipped(record.sourceId) &&
+            (repo.organizeAwaited(record.sourceId) ||
+                repo.organizeRetryRequestIdFor(record.sourceId) != null ||
+                repo.organizeSkipRequestIdFor(record.sourceId) != null),
+        skipped = record != null && repo.organizeSkipped(record.sourceId),
+        again = record == null
+            ? null
+            : repo.organizeAutoRetryAt(record.sourceId),
         now = s.detail.isNotEmpty
             ? s.detail
             : switch (s.state) {
@@ -473,16 +479,19 @@ extension HubIntake on HubViewState {
                 'waiting' when !sentHere(c, s) =>
                   'この端末から送ったものではないので、ここからは取り消せません。',
                 'waiting' => 'この端末に保存してあります。Mac miniが次に動いたときに受け取ります。',
+                'accepted' || 'failed' when skipped => '自動読み取りから外す指定があります。',
                 'accepted' when record != null && record.status == 'waiting' =>
                   'AIの読み取りは、これからです。',
                 'accepted' => '次の反映で、一覧に載ります。',
                 'organized' => 'AIが読み取って、一覧に載せました。',
                 'failed' when retrying => 'もう一度読んでもらうよう、頼んであります。次に動いたときに読みます。',
+                'failed' when again != null =>
+                  'AIが、まだ読めていません。時間をおいて、自動でもう一度読みます。',
                 'rejected' => 'Mac miniが、この依頼を読めませんでした。',
                 'conflict' => '受け取った記録と、この端末にある依頼が食い違っています。',
                 _ => '',
               },
-        next = retrying && s.state == 'failed'
+        next = (retrying || skipped || again != null) && s.state == 'failed'
             ? null
             : intakeNextStep(
                 s,

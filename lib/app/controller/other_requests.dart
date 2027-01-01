@@ -31,6 +31,34 @@ extension HubControllerOtherRequests on HubController {
     );
   }
 
+  /// メモ1件を、自動読み取りから外す（[skip]）・それをやめるよう頼む。メモは残り、読み取りの対象から外れるだけ。
+  Future<CaptureResult> requestOrganizeSkip(
+    String inputId, {
+    required bool skip,
+  }) => _confirmedRequest(
+    (parsed) {
+      if (!parsed.intakeFeatures.organizeSkip) {
+        throw StateError('Mac miniの本体が、自動読み取りから外す操作に対応していません。本体を更新してください。');
+      }
+      if (!parsed.organizeSkippable(inputId, skip: skip)) {
+        throw StateError(
+          'このメモは、AIがもう読み終えているか、後から編集してあります（または、編集の反映を待っています）。読み直して、表示を確認してください。',
+        );
+      }
+      if (parsed.organizeSkipRequestIdFor(inputId) != null) {
+        throw StateError('このメモへの依頼が反映待ちです。「反映待ち」で確かめてください。');
+      }
+      if (parsed.organizeSkipped(inputId) == skip) {
+        throw StateError(
+          skip ? 'このメモは、すでに自動読み取りから外れています。' : 'このメモは、自動読み取りから外れていません。',
+        );
+      }
+      return 'organize-skip/$inputId/$skip/${parsed.organizeSkipRecordOf(inputId) ?? ''}';
+    },
+    (service, parsed, operation) =>
+        service.saveOrganizeSkip(operation, inputId, skip: skip),
+  );
+
   /// 保存済みのメモを資料に加える・名前を変える・外した資料を戻す（[action]が`add`）か、資料から外す（`remove`）依頼。
   /// [title]は本人が付ける資料の名前（`add`だけ）。nullならAIの要約を資料の名前にする。
   Future<CaptureResult> requestReferenceMark(
@@ -438,7 +466,7 @@ extension HubControllerOtherRequests on HubController {
             service.saveResearchCancel(operation, researchId),
       );
 
-  /// 「片付いたかも」が違うとき、そのメモからの候補を見送る依頼を保存する。項目の完了・解決は変えない。
+  /// 「片付いたかも」や「関係ありそうなメモ」が違うとき、そのメモからの推測を見送る依頼を保存する。項目の完了・解決は変えない。
   Future<CaptureResult> requestHintDismiss(
     String projectId,
     String itemKey,
@@ -456,7 +484,7 @@ extension HubControllerOtherRequests on HubController {
             .firstOrNull;
         if (found == null ||
             found.resolved ||
-            !found.hints.any((h) => h.inputId == inputId)) {
+            !found.hinted(inputId)) {
           throw StateError('現状が更新されています。表示を確認してから操作してください。');
         }
         if (parsed.itemRequestIdFor(itemKey) != null) {

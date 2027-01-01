@@ -49,13 +49,17 @@ extension HubRepositoryIntake on HubRepository {
         correctionRequestIdFor(record.id) == null;
   }
 
-  /// AIの読み取りに失敗していて、まだやり直しを頼んでいないメモ（新しい順）。
+  /// AIの読み取りに失敗していて、本人が答えないと進まないメモ（新しい順）。やり直しを頼んだもの・自動でやり直すもの・
+  /// 「自動読み取りから外す」としたものは除く（本体の`screen-state`の`unread`と同じ）。
   List<HubRecord> get organizeFailures => [
     for (final e in _receipts.entries)
       if (e.value['status'] == 'failed' &&
           organizeRetryable(e.key) &&
           organizeRetryRequestIdFor(e.key) == null &&
-          !organizeRetryQueued(e.key))
+          organizeSkipRequestIdFor(e.key) == null &&
+          !organizeSkipped(e.key) &&
+          !organizeAwaited(e.key) &&
+          organizeAutoRetryAt(e.key) == null)
         ?_inputs[e.key],
   ]..sort((a, b) => (b.at ?? _epoch).compareTo(a.at ?? _epoch));
 
@@ -125,24 +129,96 @@ extension HubRepositoryIntake on HubRepository {
       final match = pattern.firstMatch(e.key);
       if (match == null) continue;
       try {
-        final j = jsonDecode(e.value) as Map<String, dynamic>;
-        final attempts = j['attempts'];
-        if (j['schema_version'] != 1 ||
-            j['id'] != match.group(1) ||
-            j['input_id'] is! String ||
-            !inputIdPattern.hasMatch(j['input_id']) ||
-            attempts is! int ||
-            attempts < 1) {
+        final retry = OrganizeRetry.from(
+          jsonDecode(e.value) as Map<String, dynamic>,
+        );
+        if (retry == null || retry.id != match.group(1)) {
           throw const FormatException();
         }
-        _organizeRetries.add((
-          id: j['id'] as String,
-          inputId: j['input_id'] as String,
-          attempts: attempts,
-        ));
+        _organizeRetries.add(retry);
       } catch (_) {
         _problem(e.key);
       }
+    }
+  }
+
+  // ---- 自動読み取りから外すメモ（本体の`organize-skips.ts`） ----
+
+  /// 本人が「自動読み取りから外す」とした、まだ読み終えていないメモか（反映を待っている依頼も含む）。
+  bool organizeSkipped(String inputId) =>
+      _receipts[inputId]?['status'] != 'organized' &&
+      (_outstandingSkips[inputId]?.skip ??
+          _skipState.skipped.contains(inputId));
+
+  /// 反映を待っている、「自動読み取りから外す」とする（またはやめる）依頼。
+  String? organizeSkipRequestIdFor(String inputId) =>
+      _outstandingSkips[inputId]?.requestId;
+
+  /// このメモへの、最後の「自動読み取りから外す」・それをやめる記録のID。まだなければnull。
+  String? organizeSkipRecordOf(String inputId) => [
+    for (final r in _organizeSkips)
+      if (r.inputId == inputId) r.id,
+  ].fold(null, (a, b) => a == null || b.compareTo(a) > 0 ? b : a);
+
+  /// 印を外した（または、もう一度読んでもらうよう頼んだ）ので、次の整理で読まれるのを待っている失敗か。
+  bool organizeAwaited(String inputId) =>
+      organizeRetryQueued(inputId) || _skipState.reopened.contains(inputId);
+
+  /// 「自動読み取りから外す」を選べるか（本体が断らないもの）。自分で足した行動と、編集した（編集の反映を待っている）前の文、
+  /// もう読み終えたメモは除く。編集する前の文をAIが読み終えているメモも、読み取ったことと編集した文が食い違ったままになるので、
+  /// 自動読み取りから外すことは選べない（[skip]がfalseの、やめるほうは選べる）。
+  bool organizeSkippable(String inputId, {bool skip = true}) {
+    final record = _inputs[inputId];
+    if (record == null ||
+        record.kind == 'action' ||
+        _receipts[inputId]?['status'] == 'organized') {
+      return false;
+    }
+    final chain = correctionChainOf(record.id);
+    return chain != null &&
+        chain.last.sourceId == inputId &&
+        correctionRequestIdFor(record.id) == null &&
+        !(skip &&
+            chain.any((r) => _receipts[r.sourceId]?['status'] == 'organized'));
+  }
+
+  /// 1回読めなかったメモを、本体が自動でやり直す時刻（本体の`autoRetryPlanned`と同じ）。やり直さないものはnull。
+  DateTime? organizeAutoRetryAt(String inputId) {
+    final hours = intakeFeatures.organizeAutoRetryHours,
+        receipt = _receipts[inputId];
+    return hours == null ||
+            failedAttemptsFor(inputId) != 1 ||
+            receipt!['error'] == 'prompt-too-large' ||
+            organizeSkipped(inputId)
+        ? null
+        : timestamp(receipt['organized_at'])?.add(Duration(hours: hours));
+  }
+
+  void _readOrganizeSkips() {
+    final pattern = RegExp(
+      r'^90_system/organize-skips/(OSK-[0-9A-HJKMNP-TV-Z]{26})\.json$',
+    );
+    for (final e in _files.entries) {
+      final match = pattern.firstMatch(e.key);
+      if (match == null) continue;
+      try {
+        _organizeSkips.add(OrganizeSkip.decode(e.value, id: match.group(1)!));
+      } catch (_) {
+        _problem(e.key);
+      }
+    }
+  }
+
+  // ---- 本体の動作状況 ----
+
+  /// 補助の記録なので、読めなくても、これまでどおり一覧の時刻で示す。
+  RunStatus? _readRunStatus() {
+    final raw = snapshot.files[runStatusPath];
+    if (raw == null) return null;
+    try {
+      return RunStatus.decode(raw);
+    } catch (_) {
+      return null;
     }
   }
 

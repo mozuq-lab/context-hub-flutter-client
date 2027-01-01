@@ -418,6 +418,87 @@ void main() {
       expect(after.hintDismissRequestIdFor(item.key, hint.inputId), isNull);
     });
 
+    _core('「関係ない」と答えた項目を、やることにした後や、片付けて戻した後でも、元に戻せる', (core) async {
+      final repo = core.read(),
+          item = repo.projects[projectId]!.nowItems.first,
+          memo = repo.projects[projectId]!.nowItems
+              .firstWhere((i) => i.inputId != item.inputId)
+              .inputId,
+          listed = (jsonDecode(core.files[_nowItems]!) as Map)['items'] as List,
+          raw = listed.cast<Map>().firstWhere((i) => i['key'] == item.key);
+      // AIの読み取りが残すつながりの記録。一覧には、本体が載せる。
+      core.files = {
+        ...core.files,
+        '90_system/item-relations.json': jsonEncode({
+          'schema_version': 1,
+          'relations': [
+            {
+              'memo_id': memo,
+              'read_id': memo,
+              'project_id': projectId,
+              'item_key': item.key,
+              'section': raw['section'],
+              'input_id': item.inputId,
+              'text': raw['text'],
+              'quote': '手がかりになる文',
+              'created_at': '2026-10-20T00:00:00Z',
+            },
+          ],
+        }),
+      };
+      final taken = await core.take(
+            await core.service.saveAction(
+              _operation(1),
+              projectId,
+              '見積もりを頼む',
+              from: ActionSource(
+                inputId: item.inputId,
+                text: item.text,
+                key: item.key,
+              ),
+            ),
+          ),
+          own = taken.itemsOf(projectId)!.singleWhere((i) => i.action);
+      expect(own.related.single.inputId, memo);
+      final answer = await core.service.saveHintDismiss(
+            _operation(2),
+            projectId,
+            own,
+            memo,
+          ),
+          answered = await core.take(answer);
+      expect(itemOf(answered, own.key).related, isEmpty);
+      // つながりの記録のキーは、やることにする前の行のものなので、見送りの記録のIDで見分ける。
+      expect(own.key, isNot(item.key));
+      expect(
+        core.status(answered, answer).title,
+        '「関係ありそうなメモ」に「関係ない」: 見積もりを頼む',
+      );
+      final done = await core.service.saveItemResolution(
+        _operation(3),
+        projectId,
+        itemOf(answered, own.key),
+        'resolve',
+      );
+      final closed = itemOf(await core.take(done), own.key);
+      await core.take(
+        await core.service.saveItemResolution(
+          _operation(4),
+          projectId,
+          closed,
+          'reopen',
+        ),
+      );
+      final after = await core.undo(
+        answer,
+        AnswerKind.hint,
+        title: '「関係ありそうなメモ」の答えを元に戻す: 見積もりを頼む',
+        reflected: '「関係ありそうなメモ」に、また出すようにしました。',
+        stale: _nowItems,
+      );
+      expect(itemOf(after, own.key).related.single.inputId, memo);
+    });
+
     _core('「返事が来たかも」に「返事ではない」と答えたのを取り消せる', (core) async {
       // 一覧にだけ印を書くと、本体が一覧を記録から作り直したときに消えるので、返事待ちも依頼して記録を残す。
       final key = core.read().projects[projectId]!.nowItems[0].key;

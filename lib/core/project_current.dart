@@ -2,6 +2,7 @@ import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
 import 'json_record.dart';
 import 'models.dart';
+import 'parser.dart' show inputIdPattern;
 
 /// 本人が自分の言葉で書くプロジェクトの現在地（本体のproject-current）。
 /// 本体の記録はプロジェクトごとに最後の1件が効き、NOWの現在地と項目一覧（`now-items`の`current`）に載る。AIは書かない・書き直さない。
@@ -37,6 +38,34 @@ class ProjectCurrent {
       writtenAt: j.time('written_at'),
     );
   }
+}
+
+/// 本体がメモからまとめさせた現在地の下書き（項目一覧の`current_draft`。AIのまとめ・未確認）。本人の現在地は書き換えない。
+/// 本人が現在地を書く・下げると、本体は下書きを出さなくなる。
+class CurrentDraft {
+  const CurrentDraft({required this.createdAt, required this.lines});
+
+  /// AIがメモを読んだ日時。
+  final DateTime createdAt;
+
+  /// 1行ずつの文と、もとのメモの入力ID。
+  final List<({String text, List<String> inputIds})> lines;
+  List<String> get texts => [for (final l in lines) l.text];
+
+  /// 項目一覧の`current_draft`。形が合わなければ[RecordFormatException]。
+  factory CurrentDraft.from(JsonRecord j) => CurrentDraft(
+    createdAt: j.time('created_at'),
+    lines: [
+      for (final l in j.records('lines', nonEmpty: true, max: 10))
+        (
+          text: l.str('text', nonBlank: true).trim(),
+          inputIds: [
+            for (final id in l.list('input_ids', max: 20))
+              if (id is String && inputIdPattern.hasMatch(id)) id,
+          ],
+        ),
+    ],
+  );
 }
 
 /// 反映を待っている現在地の依頼。[lines]が空なら下げる依頼。

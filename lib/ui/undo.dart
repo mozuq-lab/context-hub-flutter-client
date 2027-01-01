@@ -515,6 +515,9 @@ String reversalWords(HubRepository repo, List<Reversal> ways, String about) {
   return switch (answers.first) {
     AnswerKind.policy ||
     AnswerKind.project => '${name == null ? '外した候補' : what}を、もう一度「確認」に並べる',
+    AnswerKind.hint
+        when !repo.doneHintAnswered((ways.first as UndoAnswer).answerId) =>
+      '$whatの「関係ありそうなメモ」に、もう一度出す',
     AnswerKind.hint => '$whatの「片付いたかも」を、もう一度出す',
     AnswerKind.waitReply => '$whatの「返事が来たかも」を、もう一度出す',
     AnswerKind.round => '$whatの今回の分を、片付ける前に戻す',

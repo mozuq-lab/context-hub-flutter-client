@@ -22,6 +22,15 @@ extension HubControllerHomeState on HubController {
           checkedAt: location?.handle == 'sample' ? null : confirmedAt,
         );
 
+  /// 聞いたことに、本体が次の反映を待たずに答えるか（受付の見張りが動いていて、答えるところまで続けるとき）。
+  bool get answersSoon {
+    final watch = repository?.runStatus?.watch;
+    return watch != null &&
+        watch.running &&
+        watch.answers &&
+        DateTime.now().difference(watch.checkedAt) < Reflection.quietAfter;
+  }
+
   /// 記録が変わらなくても、時刻だけで変わる表示（今日の日付で決まるものと、反映の様子）。
   Object get _clock => (hubToday(), reflection.flow);
 

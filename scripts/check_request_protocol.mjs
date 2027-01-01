@@ -1,5 +1,5 @@
 // Dartが保存したNOW項目の完了・解決報告（選択肢から決めたもの・自分の言葉で決めたものを含む）と、本人が追加する次の一手（行動）と「誤りとして外す」報告、期日・見直す日（と繰り返し）・手間の目安・場所・道具の札・連絡待ち・「いつかやる」・次に話すことの依頼、「いつかやる」の見直し、週次レビューの「見直した」、定例の回の完了・見送り、記録に聞くの問い、調べてまとめるの依頼、端末間でそろえる好み、「片付いたかも」の見送り、作業記録の下書きの見送り、下書きから作った入力、メモの続き、項目についてのメモ、メモの訂正のREQを、
-// 手順・領域・整理のやり直しの依頼、先に済ませること・1日の締め（明日へのひとことを消すを含む）・取りかかり中の依頼、続いていない定例の「そのまま」の依頼、ファイルを添えたメモ（files/<受付ID>に置いたファイル）、期日の「必ず」「目安」、期間のある目標の依頼、キーワードの候補の「候補にしない」、連絡待ちの「返事が来たかも」の「違う」、任せたAIからの質問への答えと取り下げ、「やらないと決めたこと」として外す報告、ほぼ同じ行としてまとめた行を分ける依頼、決めたことの一覧へ入れる・似た未解決への返事、月と年のふりかえりのひとこと、メモを話ごとに分ける・やめる・このままでいいの依頼、AIの候補を「やらない」と断る・元に戻す依頼、反映された答えを取り消す依頼も含む。
+// 手順・領域・整理のやり直し・「自動読み取りから外す」の依頼、先に済ませること・1日の締め（明日へのひとことを消すを含む）・取りかかり中の依頼、続いていない定例の「そのまま」の依頼、ファイルを添えたメモ（files/<受付ID>に置いたファイル）、期日の「必ず」「目安」、期間のある目標の依頼、キーワードの候補の「候補にしない」、連絡待ちの「返事が来たかも」の「違う」、任せたAIからの質問への答えと取り下げ、「やらないと決めたこと」として外す報告、ほぼ同じ行としてまとめた行を分ける依頼、決めたことの一覧へ入れる・似た未解決への返事、月と年のふりかえりのひとこと、メモを話ごとに分ける・やめる・このままでいいの依頼、AIの候補を「やらない」と断る・元に戻す依頼、反映された答えを取り消す依頼も含む。
 // 固定参照の本体が受理して反映するかを検査する。fixtureには前回の出力（ファイルの対応表）も渡せる。
 // 4番目の引数に stale を渡すと、古い訂正対象への訂正として本体が受付を断り、理由を記録することを確認する。
 import assert from 'node:assert/strict';
@@ -7,9 +7,9 @@ import {copyFile,mkdir,mkdtemp,readFile,rm,stat,utimes,writeFile} from 'node:fs/
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join,basename,dirname} from 'node:path';
-import {readAnswerUndos,answerUndoKind,buildReviewIndex,readCandidateDeclines,readProjectCurrents,splitProjectCurrent,readDecisionMarks,readPeriodNotes,readMemoSplits,memoSplitState,readDecisionChecks,readItemUnfolds,readWaitReplyDismissals,readKeywordHintDismissals,readKeywordHints,parseIntake,defaultConfig,Vault,ingest,organize,MockLlm,readItemResolutions,readItemSchedules,activeSchedules,readNowItems,readHintDismissals,readGitDrafts,readRereads,rebuildDashboard,readInputs,readItemOccurrences,readAskRecords,answerPending,readResearchRecords,researchPending,requestResearch,researchPath,MockResearchAgent,readClientPreferences,readItemEfforts,readItemContexts,readItemReferences,readItemSteps,readOrganizeRetries,readProjectAreaChanges,readProjects,readReceipts,readItemWaits,readItemSomedays,readSomedayReviews,somedayListPath,readWeeklyReviews,weeklyReviewPath,readReferenceMarks,rebuildReferences,readReferenceIndex,readItemBlocks,readDayCloses,currentDayNote,readItemProgress,readItemAgendas,rebuildPeople,readItemRoundKeeps,readProjectMilestones,latestMilestones,readItemMilestones,readRecordRevisits,latestRevisits,readItemPromises,readItemDelegations,readItemQuestions,readItemOptions,buildHistory,readRecordExcerpts,activeExcerpts,readProjectMetrics,latestMetrics,readMetricValues,metricSeries,readProjectConcerns,latestConcerns,readGoals,latestGoals,referencesPath} from '../vendor/context-hub/packages/core/dist/index.js';
+import {readAnswerUndos,answerUndoKind,buildReviewIndex,readCandidateDeclines,readProjectCurrents,splitProjectCurrent,readDecisionMarks,readPeriodNotes,readMemoSplits,memoSplitState,readDecisionChecks,readItemUnfolds,readWaitReplyDismissals,readKeywordHintDismissals,readKeywordHints,parseIntake,defaultConfig,Vault,ingest,organize,MockLlm,readItemResolutions,readItemSchedules,activeSchedules,readNowItems,readHintDismissals,readGitDrafts,readRereads,rebuildDashboard,readInputs,readItemOccurrences,readAskRecords,answerPending,readResearchRecords,researchPending,requestResearch,researchPath,MockResearchAgent,readClientPreferences,readItemEfforts,readItemContexts,readItemReferences,readItemSteps,readOrganizeRetries,readOrganizeSkips,readProjectAreaChanges,readProjects,readReceipts,readItemWaits,readItemSomedays,readSomedayReviews,somedayListPath,readWeeklyReviews,weeklyReviewPath,readReferenceMarks,rebuildReferences,readReferenceIndex,readItemBlocks,readDayCloses,currentDayNote,readItemProgress,readItemAgendas,rebuildPeople,readItemRoundKeeps,readProjectMilestones,latestMilestones,readItemMilestones,readRecordRevisits,latestRevisits,readItemPromises,readItemDelegations,readItemQuestions,readItemOptions,buildHistory,readRecordExcerpts,activeExcerpts,readProjectMetrics,latestMetrics,readMetricValues,metricSeries,readProjectConcerns,latestConcerns,readGoals,latestGoals,referencesPath} from '../vendor/context-hub/packages/core/dist/index.js';
 const [file,fixture,out,mode]=process.argv.slice(2),raw=await readFile(file,'utf8'),path=`Input/${basename(file)}`,packet=parseIntake(path,raw,8000);
-assert.ok(['item-resolution','item-unfold','keyword-hint-dismiss','item-hint-dismiss','item-schedule','item-effort','item-contexts','item-references','item-steps','project-area','organize-retry','item-wait','item-someday','someday-review','weekly-review','item-occurrence','ask','research','research-cancel','client-preferences','git-draft-dismiss','reference-mark','item-blocks','day-close','item-progress','item-agenda','item-promise','item-delegation','item-answer','item-options','item-round-keep','project-milestones','item-milestone','record-revisit','record-excerpt','project-metrics','metric-value','project-concerns','goals','item-wait-reply','item-decision-check','item-decision-mark','period-note','memo-split','project-current','candidate-decline','answer-undo','capture','correct'].includes(packet.operation));
+assert.ok(['item-resolution','item-unfold','keyword-hint-dismiss','item-hint-dismiss','item-schedule','item-effort','item-contexts','item-references','item-steps','project-area','organize-retry','organize-skip','item-wait','item-someday','someday-review','weekly-review','item-occurrence','ask','research','research-cancel','client-preferences','git-draft-dismiss','reference-mark','item-blocks','day-close','item-progress','item-agenda','item-promise','item-delegation','item-answer','item-options','item-round-keep','project-milestones','item-milestone','record-revisit','record-excerpt','project-metrics','metric-value','project-concerns','goals','item-wait-reply','item-decision-check','item-decision-mark','period-note','memo-split','project-current','candidate-decline','answer-undo','capture','correct'].includes(packet.operation));
 const root=await mkdtemp(join(tmpdir(),'ctx-request-protocol-'));
 try{
  const config=defaultConfig(join(root,'vault'),join(root,'state')),vault=new Vault(config);await vault.init();
@@ -170,6 +170,11 @@ try{
   const tried=await organize(config,new MockLlm());
   assert.deepEqual(tried.inputIds,[packet.input_id]);
   assert.deepEqual(((await readReceipts(config)).find(r=>r.input_id===packet.input_id)),{...(await readReceipts(config)).find(r=>r.input_id===packet.input_id),status:'organized',attempts:packet.attempts+1});
+ }else if(packet.operation==='organize-skip'){
+  // 判断がそのまま記録される。次の整理で読まれるかは、最後に確かめる。
+  assert.deepEqual({inputId:ack.result.inputId,action:ack.result.action,deduped:ack.result.deduped},{inputId:packet.input_id,action:packet.action,deduped:false});
+  const record=(await readOrganizeSkips(vault)).records.find(r=>r.id===ack.result.skipId);
+  assert.deepEqual({input:record.input_id,action:record.action,event:record.source_event_id},{input:packet.input_id,action:packet.action,event:packet.request_id});
  }else if(packet.operation==='item-wait'){
   // 変更後の印（相手と頼んだ日）がそのまま記録され、項目一覧に反映される。nullなら外す。NOW.mdには相手の名前を載せない。
   assert.deepEqual({projectId:ack.result.projectId,itemKey:ack.result.itemKey,deduped:ack.result.deduped},{projectId:packet.project_id,itemKey:packet.item_key,deduped:false});
@@ -262,7 +267,7 @@ try{
   assert.deepEqual({projectId:ack.result.projectId,cleared:ack.result.cleared,deduped:ack.result.deduped},{projectId:packet.project_id,cleared:lines.length===0,deduped:false});
   const latest=(await readProjectCurrents(vault)).records.filter(r=>r.project_id===packet.project_id).at(-1);
   assert.deepEqual({id:latest.id,lines:latest.lines,base:latest.base,event:latest.source_event_id},{id:ack.result.currentId,lines,base:packet.base,event:packet.request_id});
-  assert.deepEqual((await readNowItems(vault,packet.project_id)).current?.lines??[],lines);
+  const listed=await readNowItems(vault,packet.project_id);assert.deepEqual(listed.current?.lines??[],lines);assert.equal(listed.current_draft,undefined);
   const now=await vault.read(`10_projects/${packet.project_id}/NOW.md`);
   assert.equal(now.split('\n').filter(l=>l.startsWith('- 本人が書いた（')).length,lines.length);
  }else if(packet.operation==='item-milestone'){
@@ -384,8 +389,11 @@ try{
    }
   }else{
    const item=(await readNowItems(vault,projectId)).items.find(i=>i.key===itemKey);
+   // 「関係ありそうなメモ」への答えなら、つながりがまた載る（引き取った項目にも、片付けて戻した項目にも）。
+   const relation=JSON.parse(was['90_system/item-relations.json']??'{"relations":[]}').relations.find(r=>r.dismissal_id===packet.answer_id);
+   if(relation)assert.ok((await readNowItems(vault,projectId)).items.some(i=>i.related?.some(r=>r.input_id===relation.memo_id)));
    // 片付けて元の欄に戻した項目には、戻すより前に読み取ったメモの「片付いたかも」は、もう出ない。
-   if(kind==='hint')assert.equal((item.hints??[]).length>0,!Object.entries(was).some(([p,v])=>p.startsWith('90_system/item-resolutions/')&&(({action,item_key})=>action==='reopen'&&item_key===itemKey)(JSON.parse(v))));
+   else if(kind==='hint')assert.equal((item.hints??[]).length>0,!Object.entries(was).some(([p,v])=>p.startsWith('90_system/item-resolutions/')&&(({action,item_key})=>action==='reopen'&&item_key===itemKey)(JSON.parse(v))));
    else if(kind==='wait-reply')assert.ok(!(await readWaitReplyDismissals(vault)).records.some(r=>r.id===packet.answer_id));
    else if(kind==='occurrence'){
     const round=JSON.parse(was[answered.find(p=>p.endsWith(`/${packet.answer_id}.json`))]);
@@ -501,7 +509,7 @@ try{
   assert.deepEqual({projectId:ack.result.projectId,itemKey:ack.result.itemKey,hintInputId:ack.result.hintInputId,deduped:ack.result.deduped},{projectId:packet.project_id,itemKey:packet.item_key,hintInputId:packet.input_id,deduped:false});
   assert.ok((await readHintDismissals(vault)).some(d=>d.id===ack.result.dismissalId&&d.item_key===packet.item_key&&d.input_id===packet.input_id));
   const item=(await readNowItems(vault,packet.project_id)).items.find(i=>i.key===packet.item_key);
-  assert.equal(item.resolution,null);assert.equal(item.hints,undefined);
+  assert.equal(item.resolution,null);assert.equal(item.hints,undefined);assert.ok(!item.related?.some(r=>r.input_id===packet.input_id));
  }else if(packet.operation==='reference-mark'){
   // 資料の記録は、本人の判断（加える・名前・外す）をそのまま残し、資料棚の一覧に反映される。
   assert.deepEqual({inputId:ack.result.inputId,action:ack.result.action,deduped:ack.result.deduped},{inputId:packet.input_id,action:packet.action,deduped:false});
@@ -595,5 +603,7 @@ try{
  const snapshot={};for(const dir of ['00_inbox','10_projects','20_ideas','30_knowledge','40_people','90_system','Input'])for(const p of await vault.files(dir))snapshot[p]=await vault.read(p);
  for(const p of ['POLICY.md','REVIEW.md']){const v=await vault.read(p);if(v!==undefined)snapshot[p]=v;}
  await writeFile(out,JSON.stringify(snapshot));
+ // 読ませないとしたメモは次の整理で読まれず、やめると、失敗していても次の整理で1回読まれる（状態が変わるので、結果を書いた後に確かめる）。
+ if(packet.operation==='organize-skip')assert.equal((await organize(config,new MockLlm())).inputIds.includes(packet.input_id),packet.action==='unskip');
  process.stdout.write(`DartのREQ（${packet.operation}）を受理し、反映と重複なしを確認\n`);
 }finally{await rm(root,{recursive:true,force:true});}

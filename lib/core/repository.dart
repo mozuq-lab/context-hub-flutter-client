@@ -1,7 +1,9 @@
+import 'organize_skips.dart';
 import 'people.dart';
 import 'policies.dart';
 
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'review_candidates.dart';
 
@@ -9,6 +11,7 @@ import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
 import 'answer_undos.dart';
 import 'models.dart';
+import 'run_status.dart';
 import 'secrets.dart';
 import 'intake_features.dart';
 import 'json_record.dart';
@@ -110,9 +113,30 @@ class HubRepository {
   final Map<String, Map<String, dynamic>> _areaChanges = {};
   final Map<String, String> _outstandingArea = {};
 
-  /// 本人が頼んだ整理のやり直しの記録（ORT-。入力IDと、頼んだ時点の試行回数）と、反映を待っている依頼（入力IDごと）。
-  final List<({String id, String inputId, int attempts})> _organizeRetries = [];
+  /// 本人が頼んだ整理のやり直しの記録（ORT-）と、反映を待っている依頼（入力IDごと）。
+  final List<OrganizeRetry> _organizeRetries = [];
   final Map<String, String> _outstandingRetries = {};
+
+  /// 「自動読み取りから外す」とした・やめた記録（OSK-）と、反映を待っている依頼（入力IDごとに、最後のもの）。
+  final List<OrganizeSkip> _organizeSkips = [];
+  final Map<String, ({String requestId, bool skip, String at})>
+  _outstandingSkips = {};
+  late final OrganizeSkipState _skipState = organizeSkipState(
+    _organizeSkips,
+    _organizeRetries,
+    (id) => switch (_receipts[id]) {
+      null => null,
+      final r => (status: r['status'], attempts: r['attempts']),
+    },
+  );
+
+  late final Set<String>? _droppedRelations =
+      HubRepositoryNowItems._readDroppedRelations(
+        snapshot.files['90_system/item-relations.json'],
+      );
+
+  /// 本体の動作状況。書かない版の本体と、読めないときはnull。
+  late final RunStatus? runStatus = _readRunStatus();
   final Map<String, String> _outstandingDefinition = {};
   final Map<String, Map<String, dynamic>> _mergeChanges = {};
   final Map<String, String> _outstandingMerge = {}, _outstandingMergeInto = {};
@@ -492,6 +516,7 @@ class HubRepository {
 
   /// 「プロジェクト未定」の行のうち、「やらない」と断った候補（項目一覧の`declined`）。
   final List<DeclinedCandidate> unassignedDeclined = [];
+  int? _unassignedDeclinedTotal;
 
   /// 「プロジェクト未定」の項目一覧を本体が書いた日時。完了・却下の反映を確かめるのに使う。
   DateTime? unassignedItemsGeneratedAt;
@@ -776,6 +801,7 @@ class HubRepository {
     _readStatusChanges();
     _readAreaChanges();
     _readOrganizeRetries();
+    _readOrganizeSkips();
     _readDefinitionChanges();
     people = readPeople(snapshot.files, _problem);
     _readPersonChanges();

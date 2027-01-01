@@ -142,8 +142,16 @@ class NowItemRef {
     this.rounds,
     this.worked,
     this.notes,
+    this.title,
+    this.related = const [],
   });
   final String key, section, label, text, inputId;
+
+  /// 長い本文に、本体の整理でAIが付けた一覧用の短い見出し（30文字まで）。付いていない項目・付けない本体ではnull。
+  final String? title;
+
+  /// この項目に触れていると、本体の整理でAIが推定したメモ（新しい順）。本人が書いた「項目についてのメモ」（[notes]）とは別。
+  final List<NowItemHint> related;
 
   /// 作業したAIが作業要約でこの項目を進めたと名指しした、いちばん新しい記録（本体の項目一覧の`worked`）。
   /// 名指しのない項目・名指しを知らない本体・形の合わない記録ではnull。
@@ -274,6 +282,13 @@ class NowItemRef {
   /// 本体のNOWの行と同じ表示文（views.tsのplainと同じ置換）。NOWの本文と照らし合わせるときと、ウィジェットに渡すときに使う。
   String get display =>
       '$label${text.replaceAll(RegExp(r'[\r\n]+'), ' ').replaceAll('<!--', '&lt;!--')}';
+
+  /// AIの推測（「片付いたかも」か「関係ありそうなメモ」）の根拠に、メモ[inputId]が挙がっているか。
+  bool hinted(String inputId) =>
+      [...hints, ...related].any((h) => h.inputId == inputId);
+
+  /// 一覧の行に出す文。AIが付けた短い見出しがあればそれを、なければ[shown]を出す（もとの文は、行を押した先に出す）。
+  String get line => title ?? shown;
 
   /// 画面に出す文。区分の語（「本人が追加: 」など）を付けず、強調やリンクの印と改行を除いた1行。
   String get shown =>

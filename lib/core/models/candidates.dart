@@ -10,8 +10,12 @@ class ListedProposal {
     required this.key,
     required this.text,
     required this.inputId,
+    this.title,
   });
   final String key, text, inputId;
+
+  /// 一覧用の短い見出し（[NowItemRef.title]と同じ）。
+  final String? title;
 
   /// 項目一覧の`proposals`。形の合わないものは飛ばす（その行を断れないだけで、一覧は読む）。
   static List<ListedProposal> parseAll(Object? raw) => [
@@ -25,9 +29,23 @@ class ListedProposal {
             }
             when _itemKeyPattern.hasMatch(key) &&
                 _inputIdPattern.hasMatch(input))
-          ListedProposal(key: key, text: text, inputId: input),
+          ListedProposal(
+            key: key,
+            text: text,
+            inputId: input,
+            title: itemTitleOf(r['title']),
+          ),
   ];
 }
+
+/// 項目一覧の`title`（AIが付けた短い見出し）。1行で、本体の上限に収まるものだけを使う。
+String? itemTitleOf(Object? raw) =>
+    raw is String &&
+        raw.trim().isNotEmpty &&
+        raw.runes.length <= 60 &&
+        !RegExp(r'[\p{Cc}\u2028\u2029]', unicode: true).hasMatch(raw)
+    ? plainInline(raw.trim())
+    : null;
 
 /// 「やらない」と断った候補（項目一覧の`declined`の1件）。[key]は、戻す依頼で指す。
 class DeclinedCandidate {
@@ -78,6 +96,9 @@ class DeclinedCandidate {
           )
         : null;
   }
+
+  /// 項目一覧の`declined_total`。
+  static int? totalOf(Object? raw) => raw is int && raw > 0 ? raw : null;
 
   /// 項目一覧の`declined`（新しい順）。形の合わないものは飛ばす。
   static List<DeclinedCandidate> parseAll(Object? raw) => [

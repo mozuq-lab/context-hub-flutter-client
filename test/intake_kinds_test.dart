@@ -343,7 +343,7 @@ void main() {
     expect(wrong, isEmpty);
   });
 
-  // この端末からは送らないが、ほかから届いた依頼も「反映待ち」で読める。
+  // ほかの端末やコマンドから届いた依頼も「反映待ち」で読める。
   test('読まなくてよい印と、調べものの取り消しの依頼を、題と受け取りまで読む', () {
     const accepted = 'REQ-11111111111111111111111111111111',
         cancelled = 'REQ-22222222222222222222222222222222';
@@ -400,7 +400,7 @@ void main() {
     final read = {for (final s in repo.intake) s.id: (s.state, s.title)};
     expect(repo.warnings, isEmpty);
     expect(read[accepted]!.$1, 'accepted');
-    expect(read[accepted]!.$2, startsWith('AIに読ませなくてよいことにする: '));
+    expect(read[accepted]!.$2, startsWith('自動読み取りから外す: '));
     expect(read[cancelled], ('accepted', '「調べてまとめる」の取り消し'));
   });
 }

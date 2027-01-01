@@ -172,6 +172,7 @@ void main() {
         ...jsonDecode(files['90_system/receipts/${seedInput(1)}.json']!)
             as Map<String, dynamic>,
         'status': 'failed',
+        'attempts': 2,
         'result': null,
         'error': 'モデルの応答を読めませんでした',
       }),

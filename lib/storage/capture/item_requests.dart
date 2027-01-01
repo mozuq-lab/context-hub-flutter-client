@@ -134,7 +134,7 @@ extension CaptureServiceItemRequests on CaptureService {
     return _saveRequest(operationId, digest(jsonEncode(fields)), fields, '');
   });
 
-  /// 「片付いたかも」が違うとき、そのメモからの候補を見送る依頼。項目は未解決のまま。
+  /// 「片付いたかも」が違うときと、「関係ありそうなメモ」が関係ないときに、そのメモを出さないようにする依頼。項目は未解決のまま。
   Future<CaptureResult> saveHintDismiss(
     String operationId,
     String projectId,
@@ -146,7 +146,7 @@ extension CaptureServiceItemRequests on CaptureService {
         !RegExp(r'^[a-f0-9]{64}$').hasMatch(item.key) ||
         !inputIdPattern.hasMatch(inputId) ||
         item.resolved ||
-        !item.hints.any((h) => h.inputId == inputId)) {
+        !item.hinted(inputId)) {
       throw const FormatException('項目と候補を確認してください。');
     }
     final fields = <String, dynamic>{

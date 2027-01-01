@@ -138,9 +138,11 @@ extension HubRepositoryReversals on HubRepository {
     return item != null &&
         !item.resolved &&
         switch (way.kind) {
-          // 「片付いたかも」は、メモから読み取った行に付く。やることにした・移した行には、もう出ない。
+          // 「片付いたかも」は、メモから読み取った行に付く。やることにした・移した行には、もう出ない。「関係ありそうなメモ」は、
+          // 引き取った後や、片付けて戻した後の項目にも、また出る。
           AnswerKind.hint =>
-            item.key == read!.place!.key && !_reopenedSince(item, read),
+            !doneHintAnswered(id) ||
+                item.key == read!.place!.key && !_reopenedSince(item, read),
           AnswerKind.waitReply => item.waiting,
           // 片付けた後に期日が動いていなければ戻せる。日付を変える依頼や、次の回を片付ける依頼を送ってあれば、待つ。
           _ => switch (_outstandingSchedules[item.key]) {
@@ -296,6 +298,7 @@ extension HubRepositoryReversals on HubRepository {
         review.byId(answeredCandidateId(id))?.kind == 'knowledge'
             ? '外した知識の候補'
             : '外した方針の候補',
+      AnswerKind.hint when !doneHintAnswered(id) => '「関係ありそうなメモ」の答え',
       AnswerKind.hint => '「片付いたかも」の答え',
       AnswerKind.waitReply => '「返事が来たかも」の答え',
       AnswerKind.round => '片付けた繰り返しの回',
@@ -327,6 +330,8 @@ extension HubRepositoryReversals on HubRepository {
         item.detail = switch (AnswerKind.of(id)) {
           AnswerKind.policy ||
           AnswerKind.project => '候補を、もう一度「確認」に並べました。',
+          AnswerKind.hint when !doneHintAnswered(id) =>
+            '「関係ありそうなメモ」に、また出すようにしました。',
           AnswerKind.hint => '「片付いたかも」を、また出すようにしました。',
           AnswerKind.waitReply => '「返事が来たかも」を、また出すようにしました。',
           AnswerKind.round =>

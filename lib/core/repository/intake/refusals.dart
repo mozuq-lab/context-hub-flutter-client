@@ -210,8 +210,8 @@ String? _refusalReason(HubRepository repo, Map reason, Object? scope) {
       _ => null,
     },
     'organize-skip-refused' => switch (cause) {
-      'missing' => 'AIに読ませなくてよいことにするメモが見つかりませんでした。同期の後に読み直して、確かめてください。',
-      'action' => '自分で足したやることは、AIが読まないので、「読まなくてよい」の印は要りません。',
+      'missing' => '自動読み取りから外すメモが見つかりませんでした。同期の後に読み直して、確かめてください。',
+      'action' => '自分で足したやることは、もともとAIが読みません。',
       'superseded' => 'このメモは、後から編集してあります。編集した後の文で、もう一度操作してください。',
       'organized' => 'このメモは、AIがもう読み終えていました。読み取った内容が違うときは、その項目を外してください。',
       _ => null,

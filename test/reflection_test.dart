@@ -51,6 +51,8 @@ Map<String, String> _unread(Map<String, String> files, int index) {
     path: jsonEncode({
       ...jsonDecode(files[path]!) as Map<String, dynamic>,
       'status': 'failed',
+      // 1回目の失敗は本体が自動でやり直すので、2回続けて読めなかったことにする。
+      'attempts': 2,
       'result': null,
       'error': 'モデルの応答を読めませんでした',
     }),

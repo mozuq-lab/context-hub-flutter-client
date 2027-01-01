@@ -322,6 +322,10 @@ class AnswerDetail extends StatelessWidget {
       );
     }
     final does = _asked ? 'AIが答えます' : 'AIが調べます',
+        // 聞いたことには、次の反映を待たずに答える本体がある。
+        when = _asked && c.answersSoon
+            ? 'まもなく、'
+            : '次の反映で',
         started = (ask.research?.result?.attempts ?? 0) > 0,
         waits = state.why == null
             ? WaitingLine(
@@ -330,8 +334,8 @@ class AnswerDetail extends StatelessWidget {
                     : ask.memo != null
                     ? 'Mac miniが受け取りました。受け取ってから15分ほどたつと、次の反映で$does。'
                     : request == null || request.state == 'waiting'
-                    ? 'まだ反映されていません。Mac miniに届くと、次の反映で$does。'
-                    : 'Mac miniが受け取りました。次の反映で$does。',
+                    ? 'まだ反映されていません。Mac miniに届くと、$when$does。'
+                    : 'Mac miniが受け取りました。$when$does。',
                 key: const Key('answer-waiting'),
                 controller: c,
                 requestId: request?.id,

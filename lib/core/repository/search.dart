@@ -346,7 +346,10 @@ extension HubRepositorySearch on HubRepository {
                 u.related.contains(id) &&
                 // 本人が追加した行動は、上のNOWの「次の一手」に載っている（本体のcontextと同じ）。
                 u.root.kind != 'action' &&
-                (u.chain.last.status == 'organized') == organized,
+                // 読ませないとしたメモは、待っていないので、関連メモの側に並べる（本体のcontextと同じ）。
+                (u.chain.last.status == 'organized' ||
+                        _skipState.skipped.contains(u.chain.last.sourceId)) ==
+                    organized,
           )
           .take(10)
           .toList();
@@ -363,6 +366,9 @@ extension HubRepositorySearch on HubRepository {
           }
         }
         if (u.owner != id) out.writeln('  関連候補（AI推定、帰属未確定）');
+        if (organized && u.chain.last.status != 'organized') {
+          out.writeln('  読まないメモ（本人が「読まなくてよい」としました）');
+        }
         if (!organized) {
           out.writeln('  ${u.chain.last.status == 'failed' ? '整理失敗' : '未整理'}');
         }

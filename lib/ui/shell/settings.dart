@@ -243,7 +243,13 @@ extension _HubShellSettings on _HubShellState {
                 key: const Key('about'),
                 leading: const Icon(Icons.info_outline),
                 title: const Text('このアプリについて'),
-                subtitle: Text('バージョン $appVersion'),
+                subtitle: Text(
+                  [
+                    'バージョン $appVersion',
+                    if (c.repository?.runStatus case final core?)
+                      'Mac miniの本体 ${core.label}',
+                  ].join('\n'),
+                ),
                 trailing: chevron,
                 onTap: about,
               ),

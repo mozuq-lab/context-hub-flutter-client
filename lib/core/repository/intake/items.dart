@@ -77,7 +77,14 @@ final _itemResolutionKind = _IntakeKind(
   ]),
 );
 
-/// 「片付いたかも」の候補を見送る依頼。
+String _hintDismissTitle(HubRepository repo, _IntakeRead read) {
+  final m = read.m, item = repo._itemTitle(m['project_id'], m['item_key']);
+  return repo._hintAnswered(m, read.recordId)
+      ? '「片付いたかも」に「まだ」: $item'
+      : '「関係ありそうなメモ」に「関係ない」: $item';
+}
+
+/// 「片付いたかも」か「関係ありそうなメモ」を見送る依頼。
 final _itemHintDismissKind = _IntakeKind(
   const ['item-hint-dismiss'],
   check: (repo, m, doc) => _require(
@@ -86,13 +93,16 @@ final _itemHintDismissKind = _IntakeKind(
         m['input_id'] is String &&
         inputIdPattern.hasMatch(m['input_id']),
   ),
-  title: (repo, read) =>
-      '「片付いたかも」に「まだ」: ${repo._itemTitle(read.m['project_id'], read.m['item_key'])}',
+  title: _hintDismissTitle,
   accept: (repo, read, r, ack, input) {
     _ackSameItem(r, read.m);
     _require(r['hintInputId'] == read.m['input_id']);
   },
-  apply: (repo, read, scan) => repo._hintDismissRequest(read.item, read.m),
+  apply: (repo, read, scan) {
+    repo._hintDismissRequest(read.item, read.m);
+    // どちらへの答えかは、受け取られた後なら、見送りの記録のIDで確かに見分けられる。
+    if (read.recordId != null) read.item.title = _hintDismissTitle(repo, read);
+  },
   record: (_, r) => _ackRecordId(r, 'dismissalId', 'HDM'),
   reverse: (repo, read) => repo._answerReversal(read, AnswerKind.hint),
   words: _noWords,

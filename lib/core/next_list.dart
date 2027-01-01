@@ -22,6 +22,7 @@ class NextRow {
     this.memo,
     this.source,
     this.proposalKey,
+    this.title,
     this.candidate = false,
     this.reading = false,
     this.order = 0,
@@ -53,6 +54,9 @@ class NextRow {
   /// 「提案」の行の項目キー（項目に結び付かないので、「やらない」だけがこれで指す）。分からなければnull。
   final String? proposalKey;
 
+  /// 「提案」の行に、AIが付けた短い見出し。項目の行では、項目のもの（[NowItemRef.title]）を使う。
+  final String? title;
+
   /// AIが拾っただけの行（本人は、まだ自分のやることにしていない）。
   final bool candidate;
 
@@ -62,8 +66,11 @@ class NextRow {
   /// 置き場の中での並び順。
   final int order;
 
-  /// 一覧と見出しに出す文（強調やコードの印を除いたもの）。
+  /// 見出しと知らせに出す文（強調やコードの印を除いたもの）。
   String get shown => plainInline(text);
+
+  /// 一覧の行に出す文。AIが付けた短い見出しがあればそれを出し、もとの文は、行を押した先に出す。
+  String get line => item?.title ?? title ?? shown;
 
   bool get unassigned => scope == unassignedScope;
   bool get question => section == 'open';
@@ -561,6 +568,10 @@ NextList nextListOf(
               entry: entry,
               source: source,
               proposalKey: key,
+              title: project.proposals
+                  .where((p) => p.key == key)
+                  .firstOrNull
+                  ?.title,
               candidate: true,
               order: order,
             ),

@@ -217,6 +217,15 @@ ContinueRow continueRowOf(
   if (p.ownCurrent case final own? when pending == null) {
     return ContinueRow(p, ContinueKind.own, own.lines.first, own.writtenOn);
   }
+  // メモからの下書きは、作業の記録のまとめより新しいときだけ、本体が載せる。
+  if (p.currentDraft case final draft? when pending == null) {
+    return ContinueRow(
+      p,
+      ContinueKind.summary,
+      plainInline(draft.texts.first),
+      hubToday(draft.createdAt),
+    );
+  }
   final entry = p.entriesWithSource('current').where((e) => !e.own).firstOrNull;
   if (entry != null) {
     final at = p.lastEvidenceAt;

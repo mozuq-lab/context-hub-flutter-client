@@ -1,13 +1,17 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
+import '../../app/controller.dart';
 import '../../core/models.dart';
 import '../../core/next_list.dart';
 import '../../core/repository.dart';
 import '../dialogs/project_current_dialog.dart';
 import '../look/buttons.dart';
 import '../look/look.dart';
+import '../look/phrase_text.dart';
 import '../look/selectable_phrase.dart';
 import '../send_written.dart';
+import '../undo.dart';
 import 'columns.dart';
 import 'hub_common.dart';
 import 'hub_view.dart';
@@ -43,6 +47,30 @@ extension HubProjectCurrent on HubViewState {
         ),
   ];
 
+  /// AIがメモからまとめた現在地の下書きの文。現在地の依頼が反映待ちの間は出さない（書いても下げても、本体が下書きを片付ける）。
+  List<NextRow> draftRows(HubProject project) {
+    final draft = project.currentDraft;
+    if (draft == null || repo.pendingCurrentOf(project.id) != null) {
+      return const [];
+    }
+    return [
+      for (final (i, line) in draft.lines.indexed)
+        NextRow(
+          id: '${project.id}:draft:${digest('$i\n${line.text}').substring(0, 16)}',
+          scope: project.id,
+          section: 'current',
+          text: line.text,
+          project: project,
+          entry: NowEntry(line.text, raw: line.text)
+            ..references.addAll([
+              for (final id in line.inputIds) ?repo.inputRecord(id)?.id,
+            ]),
+          reading: true,
+          order: i,
+        ),
+    ];
+  }
+
   /// 「現在地」の欄。[readings]は、「まだ決めていないこと」の欄に載っていても、決めることではない、AIの読み取り。
   Widget currentPart(
     HubProject project,
@@ -62,8 +90,13 @@ extension HubProjectCurrent on HubViewState {
         sent = pending != null && pending.lines.isNotEmpty,
         lines = sent ? pending.lines : written,
         mine = lines.isNotEmpty,
-        rows = currentRows(project),
-        folded = [if (mine) ...rows, ...readings],
+        older = currentRows(project),
+        draft = draftRows(project),
+        // メモからの下書きは、作業の記録のまとめより新しいときだけ、本体が載せる。
+        rows = draft.isNotEmpty
+            ? draft
+            : older,
+        folded = [if (mine || draft.isNotEmpty) ...older, ...readings],
         evidence = project.lastEvidenceAt,
         vault = c.location?.identity,
         writes = repo.intakeFeatures.projectCurrent && !project.merged;
@@ -95,6 +128,8 @@ extension HubProjectCurrent on HubViewState {
                 ].join('・')
               : rows.isEmpty
               ? null
+              : draft.isNotEmpty
+              ? 'AIのまとめ・${nextWritten(hubToday(project.currentDraft!.createdAt), view.today)}までのメモから'
               : [
                   'AIのまとめ',
                   if (evidence != null)
@@ -120,7 +155,7 @@ extension HubProjectCurrent on HubViewState {
             padding: const EdgeInsets.only(top: 4),
             child: waitingLine(
               [
-                if (!sent) '現在地を下げる依頼は、',
+                if (!sent) own == null ? 'AIのまとめを下げる依頼は、' : '現在地を下げる依頼は、',
                 repo.requestReceived(pending.requestId)
                     ? 'Mac miniが受け取りました。次の反映で、一覧に載ります。'
                     : 'まだ反映されていません。',
@@ -128,8 +163,11 @@ extension HubProjectCurrent on HubViewState {
               key: const Key('project-current-requested'),
               requestId: pending.requestId,
               // 書いた文ごと消えるので、次に開いたときに戻す。
+              // 「今のままでよい」で送り直しただけの文は、書きかけにしない。
               undone: !sent
                   ? null
+                  : listEquals(pending.lines, own?.lines)
+                  ? () => null
                   : () => keepUndone(c, vault, projectCurrentName(project.id), (
                       lines: pending.lines,
                       seen: own?.id,
@@ -137,7 +175,19 @@ extension HubProjectCurrent on HubViewState {
             ),
           ),
         ),
-      if (staleCurrentRecords(repo, project) case final count?)
+      if (mine && draft.isNotEmpty) ...[
+        nextInset(
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: PhraseText(
+              'この後のメモから、AIがまとめた案です（未確認）。',
+              key: const Key('current-draft-note'),
+              style: look.noteStyle,
+            ),
+          ),
+        ),
+        for (final row in draft) nextRow(row, view, project: false),
+      ] else if (staleCurrentRecords(repo, project) case final count?)
         nextInset(
           Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -150,6 +200,8 @@ extension HubProjectCurrent on HubViewState {
         ),
       if (!mine)
         for (final row in rows) nextRow(row, view, project: false),
+      if (draft.isNotEmpty && writes)
+        nextInset(_draftAnswers(project, own: own)),
       if (!mine && rows.isEmpty) ...[
         if (edit == null || project.generatedAt == null)
           nextInset(
@@ -186,6 +238,72 @@ extension HubProjectCurrent on HubViewState {
           ),
         ),
     ]);
+  }
+
+  /// AIがまとめた案への答え。自分の現在地にする（直してから載せる）か、案を使わない。
+  Widget _draftAnswers(HubProject project, {required ProjectCurrent? own}) {
+    final blocked = busy || c.composing, draft = project.currentDraft!;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Wrap(
+        key: const Key('current-draft-answers'),
+        spacing: 18,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          OutlinedButton(
+            key: const Key('current-draft-use'),
+            onPressed: blocked
+                ? null
+                : () => editProjectCurrent(
+                    context,
+                    c,
+                    project,
+                    instead: draft.texts,
+                  ),
+            child: Text(own == null ? '自分の現在地にする' : 'この案で書き直す'),
+          ),
+          HubLink(
+            own == null ? '使わない' : '今のままでよい',
+            key: const Key('current-draft-drop'),
+            semanticLabel: own == null
+                ? '使わない（AIのまとめを下げる）'
+                : '今のままでよい（自分で書いた現在地を残し、AIの案を下げる）',
+            onPressed: blocked ? null : () => _dropDraft(project, own),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 案を下げる。自分の現在地があれば、同じ文を「今もこのとおり」として書き直す（空で送ると、自分の現在地まで下がる）。
+  Future<void> _dropDraft(HubProject project, ProjectCurrent? own) async {
+    // 見ていた案。読み直したら新しい案に替わっていたときは、送らずに知らせる。
+    final seen = project.currentDraft?.createdAt;
+    if (c.confirmComplete &&
+        (!await confirmAction(
+              'AIのまとめを下げる',
+              'AIがメモからまとめた案を下げるよう依頼します。メモは変わりません。${own == null ? '' : '自分で書いた現在地は、今日の日付で、そのまま残ります。'}新しいメモが増えると、またまとめることがあります。',
+              '下げる',
+            ) ||
+            !mounted)) {
+      return;
+    }
+    await nextInTurn(
+      () => sendRequest(
+        context,
+        c,
+        () => c.requestProjectCurrent(
+          project.id,
+          own?.id,
+          own?.lines ?? const [],
+          draft: seen,
+        ),
+        own == null ? 'AIのまとめを下げました。' : '今の現在地を、今日の日付でそのまま残しました。',
+      ),
+      about: project.title,
+      tells: true,
+    );
   }
 
   /// AIの読み取りの行を開いたときの操作。自分の現在地に載せることと、（項目になっている行では）違うと伝えて外すこと。

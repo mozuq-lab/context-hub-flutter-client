@@ -144,17 +144,18 @@ class _ProjectCurrentDialogState extends State<ProjectCurrentDialog> {
 String projectCurrentName(String projectId) => 'project-current/$projectId';
 
 /// 現在地を書く・書き直す・下げる依頼をする。秘密情報らしい文字列は、保存の前に確かめる。[add]は、今の現在地の後ろに足した状態で始める
-/// 文（AIの読み取り）。
+/// 文（AIの読み取り）、[instead]は、今の現在地の代わりに入れて始める文（AIのまとめた案）。
 Future<void> editProjectCurrent(
   BuildContext context,
   HubController c,
   HubProject project, {
   List<String> add = const [],
+  List<String>? instead,
 }) async {
   final limits = c.repository?.intakeFeatures.projectCurrentLimits;
   if (limits == null) return;
   ProjectCurrent? now() => c.repository?.projects[project.id]?.ownCurrent;
-  var more = add;
+  var more = add, whole = instead;
   // 開くたびに控える、いま載っている行。
   var shown = const <String>[];
   await sendWritten<CurrentEdit>(
@@ -164,10 +165,17 @@ Future<void> editProjectCurrent(
     form: (written) {
       final current = now(),
           lines = <String>[
-            ...written?.lines ?? current?.lines ?? const [],
+            // 書きかけがあれば消さずに、案はその後ろに足す。
+            if (written != null) ...[
+              ...written.lines,
+              for (final line in whole ?? const <String>[])
+                if (!written.lines.contains(line)) line,
+            ],
+            if (written == null) ...whole ?? current?.lines ?? const [],
             ...more,
           ];
       more = const [];
+      whole = null;
       shown = current?.lines ?? const [];
       return ProjectCurrentDialog(
         projectTitle: project.title,

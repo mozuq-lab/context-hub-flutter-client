@@ -7,7 +7,7 @@ ContextHubは、AIとの作業の記録や日々の思いつきをMarkdownに集
 - 対応OS: Mac（Apple Silicon、macOS 12以降）、Android
 - 試作: iPad（iPadOS 15以降。自分でビルドして入れます。[iPadで使う](#ipadで使う試作)）
 - 対象外: iPhone、Intel Mac
-- 現在の版: 0.13.0
+- 現在の版: 0.14.0
 - 検証状況: Androidはエミュレーターで、Macは実アプリでサンプルの閲覧・保存・候補操作を確認済みです。Macのフォルダー選択と再起動後の権限復元、実機のAndroid端末、実際の同期は未検証です。詳しくは[検証状況](docs/verification.md)を参照してください。
 - ライセンス: MIT
 

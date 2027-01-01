@@ -117,14 +117,17 @@ class HubProject {
   /// この欄を知らない本体ではnull。
   DateTime? lastOccurrenceAt;
 
-  /// 最後に動いた日時。最終根拠と、定例の回を最後に完了した日時の新しいほう（本体のHOMEと同じ）。
-  /// 停滞と「最近動いた順」はこれで判断する（メモを書かずに定例をこなしているプロジェクトを止まっているとしない）。
-  DateTime? get lastActivityAt {
-    final evidence = lastEvidenceAt, occurrence = lastOccurrenceAt;
-    return evidence == null || (occurrence != null && occurrence.isAfter(evidence))
-        ? occurrence ?? evidence
-        : evidence;
-  }
+  /// 項目を片付けた・現在地を書いた日時（NOWのfrontmatterのlast_moved_at）。上の2つより新しいときだけ本体が書く。
+  DateTime? lastMovedAt;
+
+  /// 最後に動いた日時。最終根拠と、定例の回を最後に完了した日時と、項目を片付けた・現在地を書いた日時の、いちばん新しいもの
+  /// （本体のHOMEと同じ）。停滞と「最近動いた順」はこれで判断する（メモを書かずに、定例や片付けだけをこなしている
+  /// プロジェクトを止まっているとしない）。
+  DateTime? get lastActivityAt =>
+      [?lastEvidenceAt, ?lastOccurrenceAt, ?lastMovedAt].fold<DateTime?>(
+        null,
+        (a, b) => a == null || b.isAfter(a) ? b : a,
+      );
 
   String notes = '';
   final Map<String, List<NowEntry>> sections = {
@@ -176,6 +179,9 @@ class HubProject {
   /// 「提案」の行の項目キー（項目一覧の`proposals`）と、「やらない」と断った候補（`declined`）。対応前の本体では空。
   final List<ListedProposal> proposals = [];
   final List<DeclinedCandidate> declined = [];
+
+  /// 断った候補の全部の件数。[declined]に載りきらないときだけ、本体が書く。
+  int? declinedTotal;
   DateTime? nowItemsGeneratedAt;
   Iterable<NowItemRef> get resolvedItems =>
       nowItems.where((i) => i.resolved && !i.excluded);
@@ -195,6 +201,9 @@ class HubProject {
 
   /// 本人が自分の言葉で書いた現在地。書いていない・対応前の本体ではnull。
   ProjectCurrent? ownCurrent;
+
+  /// AIがメモからまとめた、現在地の下書き。ないとき・対応前の本体ではnull。
+  CurrentDraft? currentDraft;
 
   /// 行に結び付いた項目（項目一覧にない行・古い本体ではnull）。
   NowItemRef? itemOf(NowEntry entry) => entry.itemKey == null

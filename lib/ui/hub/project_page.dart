@@ -89,6 +89,7 @@ extension HubProjectPage on HubViewState {
     );
     // 画面に並ぶ行（上から順）。
     final all = [
+      ...draftRows(project),
       ...currentRows(project),
       ...groups.readings,
       ...rows,
@@ -504,7 +505,7 @@ extension HubProjectPage on HubViewState {
       i,
     ) {
       final row = found[item.id],
-          text = row?.shown ?? item.shown,
+          text = row?.line ?? item.shown,
           place = row != null && row.candidate
               ? 'やることの候補'
               : row != null && row.reading && row.section == 'open'
