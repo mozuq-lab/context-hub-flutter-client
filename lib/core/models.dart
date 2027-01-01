@@ -48,8 +48,10 @@ String recordId(String path) => 'record-${digest(path).substring(0, 24)}';
 /// 本体の受付・整理の回復用や、表示完了の記録で、アプリのどの画面も参照しない。
 /// 確認待ち一覧の依存hashを検証する確認情報・反映記録は読み込む。
 const snapshotSkippedPaths = [
-  // 比較用の正本は本体専用。端末は一覧・受領と世代の控えだけを使う。
+  // 本人の一覧・受領と切り替え宣言・履歴だけを読む。正本・移行の対応表・再整理の作業記録は本体専用。
   '90_system/work/commits',
+  '90_system/work/migration',
+  '90_system/work/reread',
   '90_system/receipts/pending',
   '90_system/receipts/events',
   '90_system/intake/pending',

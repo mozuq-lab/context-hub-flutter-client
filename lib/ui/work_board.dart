@@ -26,12 +26,14 @@ class _BoardState extends State<WorkBoard> {
   List<WorkRow> rows(String key) => (view[key] as List).cast<WorkRow>();
   late String? project = (view['project_ids'] as List).firstOrNull;
   bool today = false;
+  String pastQuery = '';
   final expanded = <String>{};
 
   void choose(String? id, {bool day = false}) => setState(() {
     project = id;
     today = day;
     expanded.clear();
+    pastQuery = '';
   });
 
   Widget section(
@@ -187,13 +189,72 @@ class _BoardState extends State<WorkBoard> {
   }
 
   void leave(String page) {
-    Navigator.pop(context);
+    if (c.workComparison) Navigator.pop(context);
     c.openPage(page);
+  }
+
+  Widget tracked(WorkRow row) {
+    final record = c.repository?.inputRecord(row['input_id']);
+    final labels = [
+      if (row['due'] != null) "期日 ${row['due']}",
+      if (row['review_on'] != null) "見直す日 ${row['review_on']}",
+      for (final mark in row['marks'])
+        switch (mark) {
+          'wait' => '返事待ち',
+          'delegation' => '任せたもの',
+          'progress' => '取りかかり中',
+          'options' => '選択肢あり',
+          'notes' => '補足あり',
+          'blocks' => '先に必要な作業あり',
+          'someday' => 'いつかやる',
+          'schedule' => '日程あり',
+          _ => '印あり',
+        },
+    ];
+    return ListTile(
+      title: Text(record?.title ?? '原文は未着です'),
+      subtitle: Text(labels.toSet().join('・')),
+      onTap: record == null ? null : () => showWorkSource(context, record),
+    );
+  }
+
+  Widget pastReadings(List<WorkRow> past) {
+    final shown = past.where(
+      (r) =>
+          "${r['title'] ?? ''} ${r['quote']}".toLowerCase().contains(pastQuery),
+    );
+    return ExpansionTile(
+      key: ValueKey(('past', project)),
+      title: const Text('過去の読み取り'),
+      subtitle: Text('未確認の候補 ${past.length}件・返答は不要です'),
+      children: [
+        TextField(
+          key: const Key('work-past-search'),
+          decoration: const InputDecoration(labelText: '過去の候補を検索'),
+          onChanged: (s) => setState(() => pastQuery = s.trim().toLowerCase()),
+        ),
+        for (final (kind, title) in [
+          ('question', '以前の問いの候補'),
+          ('task', '以前の行動の候補'),
+        ])
+          section(
+            title,
+            shown.where((r) => r['kind'] == kind).toList(),
+            proposal,
+            folded: true,
+          ),
+      ],
+    );
   }
 
   Widget side(HubProject? p) {
     final gen = screen['generation'] as String;
     bool belongs(WorkRow r) => r['project_id'] == project;
+    final pastIds = Set<String>.from(view['past_candidate_ids'] ?? const []);
+    final candidates = rows('candidates').where(belongs);
+    bool prior(WorkRow row) => pastIds.contains(row['candidate_id']);
+    final past = candidates.where(prior).toList();
+    final watching = rows('tracked').where(belongs).toList();
     final draft = p?.currentDraft;
     final replies = rows('replies').where((r) => belongs(r['candidate']));
     final changes = rows('changes').where(belongs).toList();
@@ -233,10 +294,13 @@ class _BoardState extends State<WorkBoard> {
           ),
         section(
           'AIからの提案',
-          rows('candidates').where(belongs).toList(),
+          candidates.where((row) => !prior(row)).toList(),
           proposal,
           folded: true,
         ),
+        if (watching.isNotEmpty)
+          section('以前から追っている項目', watching, tracked, folded: true),
+        if (past.isNotEmpty) pastReadings(past),
         if (changes.isNotEmpty)
           section('読み取りの変更', changes, proposal, folded: true),
         for (final (name, states) in [
@@ -423,6 +487,7 @@ class _BoardState extends State<WorkBoard> {
         'judgments',
         'candidates',
         'changes',
+        'tracked',
       ])
         for (final row in rows(key))
           if (row['project_id'] != null) row['project_id'],

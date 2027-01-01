@@ -3,13 +3,17 @@ import 'package:flutter/material.dart';
 import '../app/controller.dart';
 import '../core/work_sync.dart';
 import 'ask_before.dart';
+import 'notice.dart';
 import 'parts.dart';
 import 'work_board.dart';
 
 /// 毎回、本人が一時Vaultを確認する。通常画面の保存先や次回の起動先は変えない。
 Future<void> openWorkTrial(BuildContext context, HubController c) async {
   final location = c.location;
-  if (location == null || location.handle == 'sample' || c.remote != null) {
+  if (!c.workComparison ||
+      location == null ||
+      location.handle == 'sample' ||
+      c.remote != null) {
     return;
   }
   final ok = await askBefore(
@@ -18,7 +22,9 @@ Future<void> openWorkTrial(BuildContext context, HubController c) async {
     '「${location.name}」がテスト用の一時Vaultか確認してください。\n\nここで確定した項目は従来の一覧に出ません。実際の記録には使わないでください。',
     '一時Vaultで試す',
   );
-  if (!context.mounted || !ok || location != c.location) return;
+  if (!context.mounted || !ok || !c.workComparison || location != c.location) {
+    return;
+  }
   await showForm<void>(context, (_) => Dialog.fullscreen(child: _Trial(c)));
 }
 
@@ -58,8 +64,7 @@ class _TrialState extends State<_Trial> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: c,
     builder: (context, _) {
-      final state = c.work, view = state.view, screen = view.screen;
-      final counts = screen?['summary']['counts'];
+      final view = c.work.view;
       final waiting = busy || c.loading || c.saving;
       return Scaffold(
         appBar: AppBar(
@@ -83,7 +88,9 @@ class _TrialState extends State<_Trial> {
                 padding: const EdgeInsets.all(16),
                 children: [
                   if (waiting) const LinearProgressIndicator(),
-                  if (problem != null || c.error != null || view.updating)
+                  if (!c.workComparison)
+                    const Text('本体の切り替え状態が変わりました。閉じてから一覧を確認してください。')
+                  else if (problem != null || c.error != null || view.updating)
                     Semantics(
                       liveRegion: true,
                       child: Text(
@@ -94,17 +101,7 @@ class _TrialState extends State<_Trial> {
                                 : '更新中です。一式がそろうまで、前回の表示があれば残します。'),
                       ),
                     ),
-                  if (counts != null)
-                    Text(
-                      "やること ${counts['tasks']}　検討中 ${counts['questions']}　決めたこと ${counts['decisions']}",
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  for (final request in state.pending) _Pending(request, c),
-                  if (screen != null) ...[
-                    const SizedBox(height: 16),
-                    Text("業務日 ${screen['day']}"),
-                    WorkBoard(c),
-                  ],
+                  if (c.workComparison) ..._contents(context, c),
                 ],
               ),
             ),
@@ -113,6 +110,146 @@ class _TrialState extends State<_Trial> {
       );
     },
   );
+}
+
+List<Widget> _contents(BuildContext context, HubController c) {
+  final state = c.work, screen = state.view.screen;
+  final counts = screen?['summary']['counts'];
+  return [
+    if (counts != null)
+      Text(
+        "やること ${counts['tasks']}　検討中 ${counts['questions']}　決めたこと ${counts['decisions']}",
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+    for (final request in state.pending) _Pending(request, c),
+    if (screen != null) ...[
+      const SizedBox(height: 16),
+      Text("業務日 ${screen['day']}"),
+      WorkBoard(c),
+    ],
+  ];
+}
+
+Future<void> confirmWorkSwitch(BuildContext context, HubController c) async {
+  final to = NoticeTarget(context), location = c.location;
+  if (location == null || !c.canEnableWork) return;
+  final gen = c.work.view.generation, epoch = c.workEpoch;
+  final ok = await askBefore(
+    context,
+    '新しい一覧を通常の画面にしますか？',
+    '「${location.name}」のやること、検討中の問い、決めたこと、今日の選択と、反映待ちの内容を確認してください。\n\nこの端末からは新しい一覧で項目を変更します。ほかの端末ではそれぞれ確認が必要です。以前の操作は送り直さないでください。',
+    'この端末で使う',
+  );
+  if (!ok || !context.mounted || location != c.location) return;
+  if (gen != c.work.view.generation || epoch != c.workEpoch) {
+    to.say('一覧が変わりました。内容を確認してください。');
+    return;
+  }
+  try {
+    await c.enableWork();
+  } catch (e) {
+    to.failure(e);
+  }
+}
+
+/// 本体が切り替えを始めたら旧一覧と並べず、確認するまで閲覧だけにする。
+class WorkHome extends StatelessWidget {
+  const WorkHome(this.c, {required this.write, required this.open, super.key});
+  final HubController c;
+  final VoidCallback? write;
+  final ValueChanged<String> open;
+
+  @override
+  Widget build(BuildContext context) {
+    final waiting = c.loading || c.saving;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1120),
+        child: ListView(
+          key: const PageStorageKey('work-home'),
+          padding: const EdgeInsets.all(16),
+          children: [
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    c.workActive ? '本人の一覧' : '一覧の切り替え',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+                IconButton(
+                  tooltip: '表示を更新',
+                  onPressed: waiting ? null : c.reload,
+                  icon: const Icon(Icons.refresh),
+                ),
+                IconButton(
+                  tooltip: '設定',
+                  onPressed: () => open('settings'),
+                  icon: const Icon(Icons.settings_outlined),
+                ),
+              ],
+            ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                FilledButton.icon(
+                  onPressed: write,
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('メモを書く'),
+                ),
+                TextButton(
+                  onPressed: () => open('review'),
+                  child: const Text('確認'),
+                ),
+                TextButton(
+                  onPressed: () => open('projects'),
+                  child: const Text('プロジェクト'),
+                ),
+                TextButton(
+                  onPressed: () => open('recent'),
+                  child: const Text('記録を探す'),
+                ),
+                TextButton(
+                  onPressed: () => open('intake'),
+                  child: const Text('送ったものの一覧'),
+                ),
+              ],
+            ),
+            if (!c.workActive)
+              Semantics(
+                liveRegion: true,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(c.workStatus),
+                ),
+              ),
+            if (c.workTodayMessage case final message?)
+              ExpansionTile(
+                title: const Text('以前の今日の選択'),
+                subtitle: Text(message),
+                children: [
+                  for (final text in c.oldWorkPicks)
+                    ListTile(title: Text(text)),
+                ],
+              ),
+            if (c.canEnableWork)
+              FilledButton(
+                key: const Key('work-enable'),
+                onPressed: waiting ? null : () => confirmWorkSwitch(context, c),
+                child: const Text('この端末の利用を確認'),
+              ),
+            const SizedBox(height: 12),
+            ..._contents(context, c),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 const _actions = {

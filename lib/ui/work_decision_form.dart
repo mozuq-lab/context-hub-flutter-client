@@ -29,10 +29,12 @@ Future<void> _form(
   String? projectId,
   WorkRow? item,
   WorkRow? decision,
+  _ReportSource? selection,
 }) async {
   await showForm<void>(
     context,
-    (_) => _DecisionForm(c, index, action, projectId, item, decision),
+    (_) =>
+        _DecisionForm(c, index, action, projectId, item, decision, selection),
   );
 }
 
@@ -44,12 +46,14 @@ class _DecisionForm extends StatefulWidget {
     this.projectId,
     this.item,
     this.decision,
+    this.selection,
   );
   final HubController controller;
   final WorkHistoryIndex index;
   final String action;
   final String? projectId;
   final WorkRow? item, decision;
+  final _ReportSource? selection;
   @override
   State<_DecisionForm> createState() => _DecisionFormState();
 }
@@ -69,7 +73,7 @@ class _DecisionFormState extends State<_DecisionForm> {
       reason = TextEditingController(),
       alternatives = TextEditingController(),
       question = TextEditingController();
-  bool busy = false;
+  bool busy = false, confirmed = false;
   String? reviewOn, error;
 
   String get action => widget.action;
@@ -104,6 +108,10 @@ class _DecisionFormState extends State<_DecisionForm> {
     return {
       'action': action,
       if (action == 'record_decision') 'project_id': widget.projectId,
+      if (widget.selection case final selected?) ...{
+        'source_ref': selected.ref,
+        'legacy_resolution_id': selected.resolutionId,
+      },
       if (item != null) ...{
         'item_id': item!['item_id'],
         'expected_revision': item!['revision'],
@@ -153,7 +161,8 @@ class _DecisionFormState extends State<_DecisionForm> {
         throw StateError('更新中です。同期を確認してください。');
       }
       final fresh = WorkHistoryIndex(view.screen!);
-      if (decision != null && fresh.generation != index.generation) {
+      if ((decision != null || widget.selection != null) &&
+          fresh.generation != index.generation) {
         throw StateError('一覧が変わりました。決定を開き直してください。');
       }
       if (item != null) {
@@ -191,6 +200,7 @@ class _DecisionFormState extends State<_DecisionForm> {
         !busy &&
         !stale &&
         !pending &&
+        (widget.selection == null || confirmed) &&
         c.work.view.can(action) &&
         (!writes || conclusion.text.trim().isNotEmpty);
     return HubAlertDialog(
@@ -219,6 +229,20 @@ class _DecisionFormState extends State<_DecisionForm> {
                 ),
               ],
               if (pending) const Text('同じ対象への操作が反映待ちです。'),
+              if (widget.selection case final selected?) ...[
+                Text('旧版の項目　${selected.question}'),
+                const Text('出典の原文'),
+                SelectableText(selected.text),
+                CheckboxListTile(
+                  key: const Key('work-report-question'),
+                  title: const Text('原文を読み、自分が判断する問いだと確認しました'),
+                  subtitle: const Text('旧版の報告は残し、出典付きで決定を新しく記録します。'),
+                  value: confirmed,
+                  onChanged: busy
+                      ? null
+                      : (value) => setState(() => confirmed = value == true),
+                ),
+              ],
               if (item != null) Text(item!['text']),
               if (active != null) Text('現在の決定　${active['conclusion']}'),
               if (stale) ...[

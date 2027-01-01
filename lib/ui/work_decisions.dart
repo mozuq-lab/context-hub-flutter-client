@@ -83,6 +83,7 @@ class _WorkDecisionsState extends State<WorkDecisions> {
                 if (index.reviewing(d) != null) '見直し中',
                 if (index.reviewDue(d)) '見直す日です',
                 if (d.containsKey('resolution_id')) '旧版',
+                if (d.containsKey('legacy_judgment')) '旧版から引き継ぎ',
                 index.decidedAt(d),
               ].join(' ・ '),
             ),
@@ -202,6 +203,41 @@ String _state(WorkRow d) => switch (d['state']) {
   _ => '旧版の判断',
 };
 
+// 当時の原文が確認できる場合に限り、本人が読み直して出典を選べる。未着や訂正中は履歴としてだけ読む。
+typedef _ReportSource = ({
+  String resolutionId,
+  WorkRow ref,
+  String text,
+  String question,
+});
+
+_ReportSource? _reportSource(HubController c, WorkRow d) {
+  final repo = c.repository;
+  if (!c.workActive || repo == null || d['report'] is! WorkRow) return null;
+  final ref = d['report']['source_ref'];
+  if (ref is! WorkRow) return null;
+  final root = repo.inputRecord(ref['input_id']);
+  final last = root == null ? null : repo.correctionChainOf(root.id)?.last;
+  if (last == null ||
+      last.sourceId != ref['revision'] ||
+      last.pending ||
+      last.warnings.isNotEmpty ||
+      repo.correctionRequestIdForInput(ref['input_id']) != null) {
+    return null;
+  }
+  final points = last.body.replaceAll(RegExp(r'\r\n?'), '\n').runes.toList();
+  final int end = ref['end'];
+  if (points.length < end) return null;
+  final text = String.fromCharCodes(points.sublist(ref['start'], end));
+  if (text.trim().isEmpty) return null;
+  return (
+    resolutionId: d['resolution_id'],
+    ref: ref,
+    text: text,
+    question: d['question'],
+  );
+}
+
 /// 過去の版からも同じ系列の決定をたどれる。変更前・撤回済みの結論には操作を出さない。
 Future<void> _detail(
   BuildContext context,
@@ -213,6 +249,9 @@ Future<void> _detail(
   final question = d.containsKey('resolution_id')
       ? null
       : index.items[d['item_id']];
+  final origin = d['legacy_judgment'] is WorkRow
+      ? d['legacy_judgment'] as WorkRow
+      : index.legacyReports[d['legacy_resolution_id']] ?? d;
   final review = index.reviewing(d);
   final editable = d['state'] == 'active' && !d.containsKey('resolution_id');
   final sameSeries = index.decisions.values
@@ -223,8 +262,22 @@ Future<void> _detail(
             other != d,
       )
       .toList();
+  final report = d['report'] as WorkRow?;
+  final selection = _reportSource(c, d);
+  // 同じ原文に複数の問いがある。解決IDで、別の問いへの追記や決定の系列を混ぜない。
+  final related = <WorkRow>[
+    if (report != null)
+      for (final other in index.decisions.values)
+        if (other['legacy_resolution_id'] == d['resolution_id']) other,
+  ];
+  final pending =
+      report != null &&
+      c.work.blocked({'legacy_resolution_id': d['resolution_id']});
   final sources = <String>{
-    if (d['input_id'] case final String id) id,
+    if (report?['source_ref']?['revision'] case final String revision)
+      revision
+    else if (d['input_id'] case final String id)
+      id,
     for (final ref in (d['sources'] ?? question?['sources'] ?? []))
       ref['revision'],
   };
@@ -235,7 +288,13 @@ Future<void> _detail(
         !c.work.blocked(d) &&
         (review == null || !c.work.blocked(review));
     return HubAlertDialog(
-      title: Text(d['conclusion'] == null ? '旧版の判断（結論なし）' : _state(d)),
+      title: Text(
+        report != null
+            ? oldReportLabel(report)
+            : d['conclusion'] == null
+            ? '旧版の判断（結論なし）'
+            : _state(d),
+      ),
       onClose: () => done(),
       content: SizedBox(
         width: 520,
@@ -259,15 +318,23 @@ Future<void> _detail(
                   when alternatives.isNotEmpty)
                 Text('見送った案\n${alternatives.join('、')}'),
               if (d['review_on'] case final String day) Text('見直す日　$day'),
-              if (d.containsKey('resolution_id'))
-                Text('旧版の判断です。変更は従来の画面で行ってください。', style: noteStyle(ctx)),
+              if (origin['resolution_id'] case final String id)
+                SelectableText('旧版の解決ID　$id', style: noteStyle(ctx)),
+              if (report != null)
+                Text('当時の操作を表示しています。決定としては数えません。', style: noteStyle(ctx))
+              else if (d.containsKey('resolution_id'))
+                Text('旧版の判断を表示しています。', style: noteStyle(ctx)),
+              if (origin['question'] case final String title)
+                Text(report == null ? '元の問い　$title' : '元の項目　$title'),
               if (question != null)
                 TextButton(
                   onPressed: () => done('question'),
-                  child: Text('元の問い　${question['text']}'),
-                )
-              else if (d['question'] case final String title)
-                Text('元の問い　$title'),
+                  child: Text(
+                    origin == d
+                        ? '元の問い　${question['text']}'
+                        : '現在の項目　${question['text']}',
+                  ),
+                ),
               for (final id in sources)
                 if (c.repository?.inputRecord(id) case final record?)
                   TextButton(
@@ -276,6 +343,21 @@ Future<void> _detail(
                   )
                 else
                   SelectableText('出典の同期を確認してください。\n$id', style: noteStyle(ctx)),
+              for (final other in related)
+                TextButton(
+                  onPressed: () => done(other),
+                  child: Text('この解決に追記した決定　${other['conclusion']}'),
+                ),
+              if (pending)
+                const Text('この解決への追記を反映中です。')
+              else if (selection != null && related.isEmpty)
+                OutlinedButton(
+                  key: const Key('work-confirm-report'),
+                  onPressed: ready('record_decision')
+                      ? () => done('record_decision')
+                      : null,
+                  child: const Text('原文を確認して決定を記録'),
+                ),
               if (sameSeries.isNotEmpty) ...[
                 const Divider(),
                 const Text('同じ決定の経緯'),
@@ -325,6 +407,16 @@ Future<void> _detail(
     return;
   }
   if (action is WorkRow) return _detail(context, c, index, action);
+  if (action == 'record_decision' && selection != null) {
+    return _form(
+      context,
+      c,
+      index,
+      'record_decision',
+      projectId: d['project_id'],
+      selection: selection,
+    );
+  }
   if (action == 'question') return _item(context, c, question!);
   if (action == 'review') return _item(context, c, review!);
   await _form(context, c, index, action as String, decision: d);
