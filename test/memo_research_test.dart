@@ -196,11 +196,16 @@ void main() {
       await press(t, at('memo-research'));
       expect(await split(both), [false, null, false]);
       expect(noticeText(t), isNot(contains('Web')));
-      // まとめて取り消すと、外したまま戻る。
+      // まとめて取り消すと、外したまま戻る。もう一度分ける画面でも外したままで、そのまま送っても頼まない。
       await t.tap(find.text('取り消す'));
       await settleRows(t);
       await openWrite(t);
       expect(_check(t)!.value, isFalse);
+      await openWriteMore(t);
+      await press(t, at('memo-split-send'));
+      expect(t.widget<HubCheck>(at('split-research')).value, isFalse);
+      await press(t, find.text('やめる'));
+      expect(await split(both), [false, null, false]);
     });
 
     testWidgets('話をまとめて初めて調べることができたときも、分ける画面で外せる', (t) async {
