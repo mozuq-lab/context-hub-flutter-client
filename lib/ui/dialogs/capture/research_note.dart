@@ -16,15 +16,32 @@ extension _CaptureResearchNote on _CaptureDialogState {
       ? false
       : null;
 
+  bool _asksResearch(String part) =>
+      memoResearchMarker(part) != null &&
+      memoResearchHasSubject(memoResearchQuestion(_redacted(part)));
+
+  /// 「前のまとまりと一緒にする」で印と本文がつながることがある。保存する話が変わるたびに、依頼の件数を数え直す。
+  Widget _splitResearchNote(List<String> texts) => ListenableBuilder(
+    listenable: widget.controller,
+    builder: (context, _) {
+      if (!_canMemoResearch) return const SizedBox.shrink();
+      final count = texts.where(_asksResearch).length;
+      if (count == 0) return const SizedBox.shrink();
+      return StatefulBuilder(
+        builder: (context, refresh) => _researchToggle(
+          context,
+          'この分け方では、最初に「調べて」の印がある話のうち$count件をAIがWebで調べて下書きにします。',
+          refresh: refresh,
+        ),
+      );
+    },
+  );
+
   /// 話ごとに分けて送れるときの、分けた話の最初の印の数（本体は分けた話ごとに印を見る）。
   int _markedBlocks(String body) => !_canSplit
       ? 0
       : memoBlocks(body)
-            .where((b) {
-              final part = body.substring(b.start, b.end);
-              return memoResearchMarker(part) != null &&
-                  memoResearchHasSubject(memoResearchQuestion(_redacted(part)));
-            })
+            .where((b) => _asksResearch(body.substring(b.start, b.end)))
             .length;
 
   /// 本体は伏せ字にした本文から問いを作るので、案内も伏せ字にした文で示す。
@@ -75,9 +92,13 @@ extension _CaptureResearchNote on _CaptureDialogState {
   );
 
   /// 「調べてまとめる」にも頼むかの切り替え。「調べない」は、分けて送るときも印があるすべての話に当てる。
-  Widget _researchToggle(BuildContext context, String plan) {
+  Widget _researchToggle(
+    BuildContext context,
+    String plan, {
+    StateSetter? refresh,
+  }) {
     return CheckboxListTile(
-      key: const Key('memo-research'),
+      key: Key(refresh == null ? 'memo-research' : 'split-research'),
       contentPadding: EdgeInsets.zero,
       visualDensity: formTileDensity,
       horizontalTitleGap: formTileGap,
@@ -87,13 +108,14 @@ extension _CaptureResearchNote on _CaptureDialogState {
           ? null
           : (v) {
               _update(() => _researchOff = !(v ?? true));
+              refresh?.call(() {});
               _schedulePersist();
             },
       title: Text('「調べてまとめる」にも頼む', style: formTileTitle(context)),
       subtitle: Text(
         _researchOff
             ? 'メモとしてだけ保存します。'
-            : '$plan保存してから15分ほどは調べないので、その間なら「調べてまとめる」から取り消せます。',
+            : '${plan}Mac miniが受け取ってから15分ほどは調べないので、その間なら「調べてまとめる」から取り消せます。',
       ),
     );
   }

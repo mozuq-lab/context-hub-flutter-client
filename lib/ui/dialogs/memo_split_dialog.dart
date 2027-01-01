@@ -26,6 +26,7 @@ class MemoSplitDialog extends StatefulWidget {
     this.secrets,
     this.compose = false,
     this.notices,
+    this.composeNote,
   });
   final String text;
 
@@ -37,6 +38,9 @@ class MemoSplitDialog extends StatefulWidget {
   final int max;
   final SecretPolicy? secrets;
   final bool compose;
+
+  /// 書いている途中で分けて送るときに、いまの分け方で保存する本文ごとに確かめること。
+  final Widget Function(List<String> texts)? composeNote;
 
   /// 分ける話の本文から、引き継げない印のある項目を求める。
   final List<({String text, List<String> marks})> Function(List<String> texts)?
@@ -159,6 +163,8 @@ class _MemoSplitDialogState extends State<MemoSplitDialog> {
       widget.compose ? '話ごとに別々のメモとして保存します。続いている話は「前のまとまりと一緒にする」でまとめてください。' : '分けた話は、それぞれ新しいメモとしてAIが読み取ります。元のメモは原文のまま残ります。「分けない」にした話は元のメモだけに残り、次の一手や「まだ決めていないこと」には載りません。',
       top: 0,
     ),
+    if (widget.composeNote case final note?)
+      note([for (final p in _parts) widget.text.substring(p.start, p.end)]),
     for (final (i, b) in blocks.indexed) ...[
       if (!joined[i]) ...[
         const SizedBox(height: 16),

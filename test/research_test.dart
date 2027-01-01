@@ -597,6 +597,56 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('話をまとめて初めて調べる内容ができたときも、保存前に調べないと選べる', (t) async {
+    t.view.physicalSize = const Size(1280, 1000);
+    t.view.devicePixelRatio = 1;
+    final access = _OpeningAccess();
+    await access.init();
+    final files = withResearch(fixtureFiles(), fromMemos: true);
+    access.current = fixture(files);
+    final c = HubController(access, sampleLoader: () async => files);
+    addTearDown(() {
+      c.dispose();
+      t.view.resetPhysicalSize();
+      t.view.resetDevicePixelRatio();
+    });
+    await t.pumpWidget(ContextHubApp(controller: c));
+    await t.pumpAndSettle();
+    await press(t, find.text('サンプルで試す'));
+    await press(t, find.byKey(const Key('new-memo')).first);
+    await t.enterText(
+      find.byKey(const Key('memo-text')),
+      '今日の記録\n\n調べて:\n\n扇風機の選び方',
+    );
+    await t.pumpAndSettle();
+    await press(t, find.byKey(const Key('memo-split-send')));
+    final toggle = find.byKey(const Key('split-research'));
+    expect(toggle, findsNothing);
+    final join = find.byKey(const Key('memo-split-join-2'));
+    await press(t, join);
+    expect(toggle, findsOneWidget);
+    await press(t, toggle);
+    await press(t, join);
+    expect(toggle, findsNothing);
+    await press(t, join);
+    expect(t.widget<CheckboxListTile>(toggle).value, isFalse);
+    await press(t, find.byKey(const Key('memo-split-submit')));
+    final parts = access.requests.values.map(parseMarkdown).toList();
+    expect(parts.map((p) => p.meta['research']), [null, false]);
+    expect(parts.last.body.trim(), '調べて:\n\n扇風機の選び方');
+  });
+
+  test('調べ始めた回数が分からないときは、未着手として取り消せる扱いにしない', () {
+    for (final count in [null, '0', -1]) {
+      final record = researchRecord({'status': 'pending', 'attempts': count});
+      if (count == null) record.remove('attempts');
+      final repo = HubRepository(
+        fixture({...fixtureFiles(), researchPath: jsonEncode(record)}),
+      );
+      expect(repo.researches.single.result!.cancellable, isFalse);
+    }
+  });
+
   testWidgets('調べ始めた依頼（attempts）は取り消しを出さず、送っても断る', (tester) async {
     tester.view.physicalSize = const Size(1280, 1000);
     tester.view.devicePixelRatio = 1;
