@@ -16,6 +16,9 @@ extension _GuidedSetup on GuidedForm {
 
   Future<void> _start(BuildContext context) async {
     if (!_canStart) return;
+    // 本人が見ている資料。確かめている間に読み直されて、中身が変わることがある。
+    final id = _project,
+        shown = _include && _materialShown(id) ? _material : null;
     if (g.resumable != null &&
         !await _confirm(
           context,
@@ -26,8 +29,8 @@ extension _GuidedSetup on GuidedForm {
       return;
     }
     if (_gone || !_canStart) return;
-    final id = _project;
-    if (_include && !_materialShown(id)) {
+    final material = _include ? _materialOf(id) : const GuidedContext.none();
+    if (_include && !identical(material, shown)) {
       _set(() {
         _failure = 'Vaultの資料が更新されました。表示した資料を確かめてから、もう一度「始める」を押してください。';
         _told++;
@@ -37,12 +40,7 @@ extension _GuidedSetup on GuidedForm {
     _failure = null;
     _taken = true;
     focus.unfocus();
-    await g.start(
-      purpose,
-      project: id,
-      seed: text.text,
-      context: _include ? _materialOf(id) : const GuidedContext.none(),
-    );
+    await g.start(purpose, project: id, seed: text.text, context: material);
   }
 
   /// 前回の問答を続ける。書く欄の文は、書きかけのまま残る。
@@ -52,20 +50,27 @@ extension _GuidedSetup on GuidedForm {
     g.resume();
   }
 
-  /// 送る資料。始める前に見せたものをそのまま送る。
+  /// 送る資料。始める前に見せたものをそのまま送る。読み直しても、作った時刻のほかが同じなら、見せたものを使い続ける。
   GuidedContext _materialOf(String? id) {
-    final key = id ?? '', repo = hub.repository;
-    if (_material == null ||
-        _materialFor != key ||
-        !identical(_materialRepo, repo)) {
-      _material = g.buildContext(id);
+    final key = id ?? '',
+        repo = hub.repository,
+        before = _materialFor == key ? _material : null;
+    if (before == null || !identical(_materialRepo, repo)) {
+      final now = g.buildContext(id);
+      _material = before != null && _sameMaterial(before, now) ? before : now;
       _materialFor = key;
       _materialRepo = repo;
     }
     return _material!;
   }
 
-  /// 表示した資料が今の読込結果のものか。違えば、見せていない資料を送らない。
+  bool _sameMaterial(GuidedContext a, GuidedContext b) {
+    String words(GuidedContext it) =>
+        it.text.replaceFirst(RegExp('^出力時点: .*\$', multiLine: true), '');
+    return a.label == b.label && a.reason == b.reason && words(a) == words(b);
+  }
+
+  /// 表示した資料が、いまの読み込みの結果から作ったものか。
   bool _materialShown(String? id) =>
       _material != null &&
       _materialFor == (id ?? '') &&

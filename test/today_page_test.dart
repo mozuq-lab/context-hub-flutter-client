@@ -295,6 +295,49 @@ void main() {
       expect(lost, findsNothing);
       expect(c.today.isEmpty, isTrue);
     });
+
+    testWidgets('1つ外した直後に続けて押しても、位置のずれた別の行は外さない', (t) async {
+      final (c, access) = await startToday(t);
+      for (final i in [0, 1, 2]) {
+        await press(t, at('today-offer-${_tag(i)}'));
+        await settleRows(t);
+      }
+      // 選んだ3つが、どれも一覧から消える。
+      access.files = nextVault([
+        for (final text in ['印刷所を探す', '紙の色を比べる', '会場を見に行く'])
+          Seed(text, kind: SeedKind.summary),
+        ..._seeds.skip(3),
+      ]);
+      await c.reload();
+      await settleRows(t);
+      final tags = [for (final p in c.today.picks) p.itemKey.substring(0, 12)];
+      await t.tap(at('today-remove-${tags[0]}'));
+      await t.pump(const Duration(milliseconds: 50));
+      await t.tap(at('today-remove-${tags[2]}'));
+      await settleRows(t);
+      expect(picks(c), hasLength(2));
+      await t.tap(at('today-remove-${tags[2]}'));
+      await settleRows(t);
+      expect(picks(c), hasLength(1));
+    });
+
+    testWidgets('前の日の残りを1つ外した直後に続けて押しても、「残りをすべて外す」は受けない', (t) async {
+      final (c, _) = await startToday(
+        t,
+        before: (access) => access.states['settings.json'] = leftFromYesterday(
+          _seeds,
+          [0, 1, 2],
+        ),
+      );
+      await t.tap(at('today-drop-${_tag(0)}'));
+      await t.pump(const Duration(milliseconds: 50));
+      await t.tap(at('today-carry-clear'));
+      await settleRows(t);
+      expect(c.today.carry, hasLength(2));
+      await t.tap(at('today-carry-clear'));
+      await settleRows(t);
+      expect(c.today.carry, isEmpty);
+    });
   });
 
   group('足す', () {

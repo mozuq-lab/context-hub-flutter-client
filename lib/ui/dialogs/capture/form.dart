@@ -399,7 +399,7 @@ extension _CaptureForm on _CaptureDialogState {
 
   /// 閉じる。書いたことは、書きかけに残る。残さない設定のときは、消してよいかを先に聞く。
   Future<void> _close() async {
-    if (_held || _asking) return;
+    if (_held) return;
     if (_thinks) return _leaveThinking();
     // 初めに入れてあった文のままなら、書いたことにしない。
     final wrote = text.text.trim().isNotEmpty && text.text != _seedText,
@@ -408,9 +408,7 @@ extension _CaptureForm on _CaptureDialogState {
     // 保存できたか確かめられていないものは、「反映待ち」に残る。届いていないと分かったものは、書いたことと同じに扱う。
     if (!kept &&
         (_rest != null || wrote && (!locked || (result?.missing ?? false)))) {
-      _asking = true;
       final lose = await askToLoseWriting(context, note: notKeptWriting);
-      _asking = false;
       if (!lose || !mounted) return;
     } else {
       _persistNow();

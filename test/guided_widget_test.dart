@@ -10,6 +10,7 @@ import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/look/buttons.dart' show HubSection;
 import 'package:context_hub_client/ui/look/select.dart' show HubCheck, HubSelect;
+import 'package:context_hub_client/ui/write_parts.dart' show WriteNote;
 import 'fixtures.dart';
 import 'guided_test.dart'
     show FakeModel, MemorySecrets, question, recordSummary;
@@ -228,6 +229,58 @@ void main() {
     await openWrite(tester);
     expect(find.byKey(const Key('draft-restored')), findsNothing);
     expect(typed(tester), isEmpty);
+  });
+
+  testWidgets('確かめている間に資料が読み直されて変わったら、見せていない資料は送らない', (tester) async {
+    await openApp(tester);
+    secrets.value = 'sk-ant-test-key-0000000000';
+    await openWrite(tester, 2);
+    await tester.enterText(find.byKey(const Key('memo-text')), '前の問答');
+    model.replies.addAll([
+      question('何をしましたか？', ['読取を直した', '画面を作った']),
+      question('次に何をしますか？', ['計測', '後回し']),
+    ]);
+    await tapKey(tester, 'guided-start');
+    await closeWrite(tester);
+    await openWrite(tester, 2);
+    await tester.enterText(find.byKey(const Key('memo-text')), '今日の作業');
+    await tapKey(tester, 'guided-include-context');
+    expect(find.textContaining('# 進行中のプロジェクト'), findsOneWidget);
+    Future<void> restart() async {
+      await tapKey(tester, 'guided-start');
+      expect(find.text('新しく始めますか？'), findsOneWidget);
+    }
+
+    await restart();
+    const path = '00_inbox/2026-09-14_IN-01M2DSFVSNCJSF7XKRPW29TM7M.md';
+    final files = fixtureFiles();
+    access.current = fixture({
+      ...files,
+      path: files[path]!.replaceFirst('分けるにはどうする？', '別の場所に置く？'),
+    });
+    await c.reload();
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'guided-confirm-action');
+    expect(model.prompts, hasLength(1));
+    expect(
+      tester.widget<WriteNote>(find.byKey(const Key('guided-error'))).text,
+      'Vaultの資料が更新されました。表示した資料を確かめてから、もう一度「始める」を押してください。',
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('guided-context-preview')),
+        matching: find.textContaining('別の場所に置く？'),
+        matchRoot: true,
+      ),
+      findsOneWidget,
+    );
+    // 読み直しても中身が同じなら、そのまま始める。
+    await restart();
+    await c.reload();
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'guided-confirm-action');
+    expect(find.text('次に何をしますか？'), findsOneWidget);
+    expect(model.prompts.last.context, contains('別の場所に置く？'));
   });
 
   testWidgets('プロジェクト画面から始め、答え直しと再開ができる', (tester) async {

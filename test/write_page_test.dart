@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:context_hub_client/ai/guided_services.dart';
 import 'package:context_hub_client/app/controller.dart';
+import 'package:context_hub_client/core/guided.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/ui/app.dart';
 import 'package:context_hub_client/ui/dialogs/capture_dialog.dart'
     show WriteWay;
+import 'package:context_hub_client/ui/guided_form.dart' show putBackThinking;
 import 'package:context_hub_client/ui/look/buttons.dart' show HubSegments;
 import 'package:context_hub_client/ui/look/select.dart' show HubSelect;
 import 'package:context_hub_client/ui/undo.dart' show keptNotice, wordsKept;
@@ -777,6 +779,28 @@ void main() {
         t.widget<TextField>(at('guided-summary')).controller!.text,
         'Aを先にする。',
       );
+    });
+
+    testWidgets('ほかの問答を始めた後に保存を取り消しても、いまの問答を消さず、まとめを「書く」に戻す', (t) async {
+      final (:c, :access, model: _) = await begin(t, '発表の順番');
+      await press(t, at('guided-option-0'));
+      await closeWrite(t);
+      final now = access.states['guided.json'];
+      expect(now, contains('発表の順番'));
+      final before = GuidedSession(
+        id: '0f8fad5b-d9cb-469f-a165-70867728950e',
+        vault: c.location!.identity,
+        purpose: GuidedPurpose.sparring,
+        startedAt: DateTime.now(),
+        summary: '紙は白にする。',
+      );
+      expect(await putBackThinking(c, before, key: c.draftKey()), wordsKept);
+      expect(access.states['guided.json'], now);
+      await openWrite(t);
+      expect(_typed(t), startsWith('紙は白にする。'));
+      await turnWrite(t, 2);
+      await press(t, at('guided-resume-continue'));
+      expect(find.text('どちらが先？'), findsOneWidget);
     });
 
     testWidgets(

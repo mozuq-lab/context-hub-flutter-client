@@ -111,7 +111,9 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
       ? _project
       : widget.kept!.written.project;
   final _focus = FocusNode();
-  late final String? _vault = c.location?.identity;
+
+  /// 開いたときのVault。
+  late final String? _vault;
 
   /// 直す前の、いまの文とプロジェクトの指定。
   String get _body => latest.body.trimRight();
@@ -172,6 +174,7 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
   @override
   void initState() {
     super.initState();
+    _vault = c.location?.identity;
     // 指で押す端末では、直すところを押してもらう（先にキーボードを出すと、直すところが隠れる）。
     if (onDesktop) writeOn(text, _focus);
   }

@@ -323,9 +323,11 @@ void main() {
       await turnTo(t, item.key);
       a.delay = const Duration(milliseconds: 500);
       await t.ensureVisible(add);
+      // 続けて押しても、保存を待つ間に押しても、2つは足さない。
+      await t.tap(add);
       await t.tap(add);
       await t.pump();
-      // 保存を待つ間に、もう一度押しても、2つは足さない。
+      expect(noticeText(t), isNull);
       await t.tap(add, warnIfMissed: false);
       await passTime(t, const Duration(seconds: 5));
       a.delay = Duration.zero;

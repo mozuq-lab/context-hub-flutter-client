@@ -101,6 +101,26 @@ void main() {
     });
   });
 
+  test('配られている部品は、どれも THIRD_PARTY_NOTICES.txt にライセンスを載せている', () {
+    final names = [
+      for (final m in RegExp(
+        r'^  (\w+):\n(?:    .*\n)*?    source: hosted$',
+        multiLine: true,
+      ).allMatches(File('pubspec.lock').readAsStringSync()))
+        m[1]!,
+    ];
+    expect(names, containsAll(['intl', 'markdown', 'yaml']));
+    final bar = '=' * 72;
+    final told = {
+      for (final m in RegExp(
+        '^$bar\\n(\\w+)(?:（.*）)?\\n$bar\\n(?=\\s*[^=\\s])',
+        multiLine: true,
+      ).allMatches(File('THIRD_PARTY_NOTICES.txt').readAsStringSync()))
+        m[1]!,
+    };
+    expect(names.where((name) => !told.contains(name)), isEmpty);
+  });
+
   group('同梱する書体', () {
     test('pubspecに書いた書体のファイルがあり、ライセンスを添えている', () {
       final spec = File('pubspec.yaml').readAsStringSync();

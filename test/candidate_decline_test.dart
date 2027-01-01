@@ -1031,6 +1031,20 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('選び始めた直後に続けて押しても、替わって出た「やめる」を受けない', (tester) async {
+      await _start(tester);
+      await tester.ensureVisible(at('candidate-pick-start'));
+      await tester.pumpAndSettle();
+      await tester.tap(at('candidate-pick-start'));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tap(at('candidate-pick-cancel'));
+      await settleRows(tester);
+      expect(at('candidate-bar'), findsOne);
+      await tester.tap(at('candidate-pick-cancel'));
+      await settleRows(tester);
+      expect(at('candidate-bar'), findsNothing);
+    });
+
     testWidgets('「やめる」・Esc・Androidの「戻る」で選ぶのをやめ、選んだものは送らない', (tester) async {
       final (_, access, _) = await _start(tester);
       for (final leave in [

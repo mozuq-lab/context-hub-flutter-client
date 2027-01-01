@@ -249,9 +249,6 @@ class _CaptureDialogState extends State<CaptureDialog> {
   /// はじめから長い文が入っているので、ひと回り小さい文字で出すか（書いている間は変えない）。
   bool _small = false;
 
-  /// 閉じてよいかを聞いているか。
-  bool _asking = false;
-
   // ---- 書きかけの保持（端末内のみ） ----
   /// 書きかけの鍵と、書いているVault。
   String? _draftKey, _vault;

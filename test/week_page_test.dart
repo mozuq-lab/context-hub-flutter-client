@@ -347,6 +347,22 @@ void main() {
       expect(_fold(t, 'waiting').note, '見終えた');
     });
 
+    testWidgets('見終えた直後に続けて押しても、次に開いた段まで見終えたことにしない', (t) async {
+      final (c, _) = await _review(t, [
+        const Seed('長く残っている行動'),
+        Seed('返事を待つ', marks: waitMark(ago(3))),
+      ]);
+      expect(_fold(t, 'projects').open, isTrue);
+      await t.tap(at('weekly-seen-projects'));
+      await t.pump(const Duration(milliseconds: 50));
+      await t.tap(at('weekly-seen-waiting'));
+      await settleRows(t);
+      expect(c.weeklyProgress?.seen, {'projects'});
+      expect(_fold(t, 'waiting').open, isTrue);
+      await press(t, at('weekly-seen-waiting'));
+      expect(c.weeklyProgress?.seen, {'projects', 'waiting'});
+    });
+
     testWidgets('「見直した」を送った後は、案内から取り消せて、もう一度押せる', (t) async {
       final (c, access) = await _review(t, const [Seed('最近の行動')]);
       await press(t, at('weekly-done'));

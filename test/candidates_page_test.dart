@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/core/review_candidates.dart';
+import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/look/facts.dart';
 import 'package:context_hub_client/ui/look/marks.dart';
 import 'package:context_hub_client/ui/look/row.dart';
@@ -14,7 +17,7 @@ import 'confirm_page_test.dart' show at, phone, startConfirm, text;
 import 'confirm_vault.dart';
 import 'layout_sweep.dart';
 import 'nav_helpers.dart';
-import 'next_access.dart' show passTime;
+import 'next_access.dart' show noticeText, passTime;
 import 'policy_test.dart' show scopedFiles;
 import 'policy_views_test.dart' show folded;
 import 'proposal_requests_test.dart' show request, withIndex;
@@ -248,6 +251,24 @@ void main() {
       expect(access.requests, isEmpty, reason: '$wait');
       access.delay = Duration.zero;
     }
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('読み込みを待つ間にVaultが切り替わったら、切り替えた先のVaultには送らない', (t) async {
+    final (c, access) = await startConfirm(t, files: scopedFiles());
+    await openDirect(t, 'candidates');
+    await tapShown(t, at('review-$_policy'));
+    access.delay = const Duration(milliseconds: 300);
+    unawaited(c.reload());
+    await t.pump(const Duration(milliseconds: 50));
+    await t.tap(at('review-reject'));
+    await t.pump();
+    unawaited(c.activate(const VaultLocation('other', '別のVault')));
+    await passTime(t, const Duration(seconds: 2));
+    access.delay = Duration.zero;
+    await t.pumpAndSettle();
+    expect(noticeText(t), 'Vaultが切り替わったため、送っていません。一覧へ戻って、選び直してください。');
+    expect(access.requests, isEmpty);
     expect(t.takeException(), isNull);
   });
 

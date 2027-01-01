@@ -876,13 +876,15 @@ extension HubConfirmGroups on HubViewState {
 
   /// 候補の詳しい画面（内容・もとのメモ・まとめた案・決めた後の操作）を開く。使う場所に選んだものは、この画面と行き来しても残す。
   Future<void> openReview(String id) async {
+    // 画面が描き直されるときに読むと、切り替えた先のVaultのものになるので、開くときに覚えておく。
+    final identity = c.location!.identity;
     await Navigator.push(
       context,
       MaterialPageRoute<void>(
         builder: (_) => ReviewDetail(
           controller: c,
           id: id,
-          identity: c.location!.identity,
+          identity: identity,
           places: confirming.places,
         ),
       ),

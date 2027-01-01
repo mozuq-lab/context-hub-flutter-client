@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/concerns.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/rebase.dart';
+import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/notice_box.dart';
 import 'package:context_hub_client/ui/send_written.dart';
 import 'package:context_hub_client/ui/undo.dart';
@@ -798,6 +800,39 @@ void main() {
     await form.open(t, c);
     expect(_note(t), isNull);
     expect(access.requests, isEmpty);
+  });
+
+  testWidgets('送るのを待つ間にVaultが切り替わったら、送らずに、元のVaultで開いたときに戻す', (t) async {
+    final (c, access) = await startConfirm(t);
+    final form = _forms['返事待ち']!, home = c.location!;
+    await form.open(t, c);
+    await _write(t, form);
+    await t.ensureVisible(at(form.submit));
+    access.delay = const Duration(milliseconds: 300);
+    unawaited(c.reload());
+    await t.pump(const Duration(milliseconds: 50));
+    await t.tap(at(form.submit));
+    await t.pump();
+    unawaited(c.activate(const VaultLocation('other', '別のVault')));
+    await passTime(t, const Duration(seconds: 2));
+    access.delay = Duration.zero;
+    await t.pumpAndSettle();
+    expect(access.requests, isEmpty);
+    expect(at(form.submit), findsNothing);
+    expect(
+      noticeText(t),
+      'Vaultが切り替わったため、送っていません。書いたことは、元のVaultで、もう一度開くと残っています。',
+    );
+    // 切り替えた先では、出さない。
+    await form.open(t, c);
+    expect(_note(t), isNull);
+    await t.tap(find.text('やめる'));
+    await t.pumpAndSettle();
+    await c.activate(home);
+    await t.pumpAndSettle();
+    await form.open(t, c);
+    expect(_note(t)?.text, '送れなかった内容を戻しました。');
+    expect(_written(t, form), form.words);
   });
 
   testWidgets('日付だけなら、聞かずに閉じ、送れなくても訳だけを伝える', (t) async {
