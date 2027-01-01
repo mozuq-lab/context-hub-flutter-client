@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../app/controller.dart';
+import '../../core/memo_research.dart';
 import '../../core/models.dart';
 import '../../core/repository.dart';
 import '../../storage/capture_service.dart';
@@ -127,6 +128,44 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
     text.dispose();
     super.dispose();
   }
+
+  /// 最初に「調べて」の印があるメモの案内。受け取られる前のメモは、書き直した文の印で本体が依頼にもする。
+  /// 受け取られた後の編集で印を付けても、本体は依頼にしない。
+  Widget _researchNote(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([text, widget.controller]),
+    builder: (context, _) {
+      final repo = widget.controller.repository;
+      if (action ||
+          !(repo?.intakeFeatures.memoResearch ?? false) ||
+          memoResearchMarker(text.text) == null) {
+        return const SizedBox.shrink();
+      }
+      final String? note;
+      if (latest.pending && latest.kind != 'correction') {
+        final m = latest.metadata;
+        final redacted = repo!.secretPolicy.redact(text.text);
+        note = !memoResearchEligible(m)
+            ? null
+            : m['research'] == false
+            ? '「調べてまとめる」に頼まないで保存したメモなので、印があっても頼みません。'
+            : !memoResearchHasSubject(memoResearchQuestion(redacted))
+            ? '「調べて」の印の後に調べることが書かれていないため、「調べてまとめる」には頼みません。'
+            : '最初に「調べて」の印があるので、Mac miniが受け取ると、AIがWebで調べて下書きにします。'
+                  '受け取ってから15分ほどは調べないので、その間なら「調べてまとめる」から取り消せます。';
+      } else {
+        final root = repo!
+            .correctionChainOf(_targetRecordId ?? recordId)
+            ?.first;
+        note = root?.kind != 'memo' || memoResearchMarker(latest.body) != null
+            ? null
+            : '受け取られた後の編集で「調べて」の印を付けても、「調べてまとめる」には頼みません。'
+                  '調べてほしいときは、新しいメモとして書いてください。';
+      }
+      return note == null
+          ? const SizedBox.shrink()
+          : fieldNote(context, note, key: const Key('correction-research'));
+    },
+  );
 
   /// 選べるプロジェクト。統合済みのものは選ばせない（今の指定だけは残す）。開いた後に消えた指定も、欄が壊れないよう残す。
   List<({String id, String title})> get _projects {
@@ -385,6 +424,7 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
                       ),
                       onChanged: action ? (_) => setState(() {}) : null,
                     ),
+                    _researchNote(context),
                     if (canMove) ...[
                       fieldGap,
                       DropdownButtonFormField<String>(

@@ -48,6 +48,7 @@ extension _CaptureSplit on _CaptureDialogState {
       barrierDismissible: false,
       builder: (_) => MemoSplitDialog(
         compose: true,
+        composeNote: _splitResearchNote,
         text: body,
         projects: [
           for (final p in repo?.projects.values ?? const <HubProject>[])
@@ -87,6 +88,7 @@ extension _CaptureSplit on _CaptureDialogState {
             project: p.project,
             happenedOn: _canBackdate ? happenedOn : null,
             maxBackdateDays: _maxBackdateDays,
+            research: _researchFieldFor(texts[i]),
           ),
         );
         if (!mounted) return;

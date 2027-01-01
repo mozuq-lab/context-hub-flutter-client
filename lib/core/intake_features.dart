@@ -35,6 +35,8 @@ class IntakeFeatures {
     this.researchEnabled = false,
     this.researchMaxChars = researchQuestionChars,
     this.researchTools = const [],
+    this.researchFromMemos = false,
+    this.researchAppMemos = false,
     this.captureKinds = const {},
     this.itemScopes = const {},
     this.actionScopes = const {},
@@ -110,6 +112,13 @@ class IntakeFeatures {
   final bool researchEnabled;
   final int researchMaxChars;
   final List<String> researchTools;
+
+  /// 本体が、最初に「調べて:」などの印を付けたメモも調べてまとめるの依頼にするか（`research.from_memos`）。
+  final bool researchFromMemos;
+
+  /// 本体が、アプリで書いたメモ（作業ツールの名前`context-hub-client`）も印で依頼にするか（`research.app_memos`）。
+  /// これがない本体は`from_memos`を出していても、アプリのメモをAIのメモとして見分けないため、頼めない。
+  final bool researchAppMemos;
 
   /// 送れる入力の種類（`capture_kinds`）。書かれていなければメモと作業要約だけ。
   final Set<String> captureKinds;
@@ -575,6 +584,16 @@ class IntakeFeatures {
   /// 「調べてまとめる」に対応した本体で、本人が設定で無効にしているか（既定は無効）。受け付け済みの依頼は有効に戻すまで調べ待ちのまま残る。
   bool get researchOff => operations.contains('research') && !researchEnabled;
 
+  /// 印を付けたメモを、本体が調べてまとめるの依頼にもする。メモごとに「調べない」を選べる（captureの`research`）。
+  bool get memoResearch =>
+      research &&
+      researchFromMemos &&
+      researchAppMemos &&
+      captureFields.contains('research');
+
+  /// 調べ待ちの依頼を取り消せる（`research-cancel`）。
+  bool get researchCancel => operations.contains('research-cancel');
+
   /// アプリの好みを端末間でそろえられる。
   bool get preferences => operations.contains('client-preferences');
 
@@ -660,6 +679,8 @@ class IntakeFeatures {
             for (final v in researchTools)
               if (v is String) v,
         ],
+        researchFromMemos: research is Map && research['from_memos'] == true,
+        researchAppMemos: research is Map && research['app_memos'] == true,
         maxBackdateDays: days is int && days >= 1 && days <= 3650
             ? days
             : defaultMaxBackdateDays,

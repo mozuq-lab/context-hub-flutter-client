@@ -104,6 +104,7 @@ extension HubRepositoryRefused on HubRepository {
         {'name': final String name} => name,
         _ => null,
       },
+      noResearch: m['research'] == false,
     );
   }
 }

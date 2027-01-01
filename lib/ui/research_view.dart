@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import '../core/repository.dart';
 import 'dialogs/capture_dialog.dart' show showCapture;
 import 'markdown_view.dart';
+import 'look/look.dart';
 import 'parts.dart';
 import '../app/controller.dart';
 import '../core/models.dart';
+import '../core/parser.dart' show clip;
 import 'notice.dart';
 import 'undo.dart' show unsavedNotice;
 import 'views.dart' show checkSecretsBeforeSave, intakeStateLabel, timeLabel;
@@ -98,6 +100,52 @@ class _ResearchPanelState extends State<ResearchPanel> {
       await c.access.openExternal(url);
     } catch (_) {
       to.say('リンクを開けませんでした。');
+    }
+  }
+
+  /// 調べ待ちの依頼を取り消す（確かめてから送る）。調べ始めていれば、本体が断る。
+  Future<void> cancelResearch(ResearchResult result) async {
+    final ok =
+        await showDialog<bool>(
+          context: context,
+          builder: (dialog) => HubAlertDialog(
+            title: const Text('調べるのを取り消す'),
+            onClose: () => Navigator.pop(dialog, false),
+            content: SizedBox(
+              width: 520,
+              child: DialogScroll(
+                child: Text(
+                  '「${clip(result.question.replaceAll(RegExp(r'\s+'), ' '), 80)}」を調べないよう依頼しますか。'
+                  '${result.fromMemo ? 'メモはそのまま残ります。' : ''}'
+                  'Mac miniがもう調べ始めていれば、取り消せません。',
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: const Text('やめる'),
+              ),
+              FilledButton(
+                key: const Key('research-cancel-confirm'),
+                onPressed: () => Navigator.pop(dialog, true),
+                child: const Text('取り消す'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    if (!ok || !mounted) return;
+    final to = NoticeTarget(context);
+    try {
+      final saved = await c.requestResearchCancel(result.id);
+      to.say(
+        saved.saved
+            ? '取り消しを送りました。Mac miniが受け取ると、調べずに閉じます。'
+            : unsavedNotice,
+      );
+    } catch (e) {
+      to.failure(e);
     }
   }
 
@@ -201,6 +249,14 @@ class _ResearchPanelState extends State<ResearchPanel> {
         saved == null &&
         result != null &&
         (c.repository?.researchSavePending(result.id) ?? false);
+    // 調べ待ちの依頼の取り消し。送った取り消しが断られたときは、理由を示して送り直せるようにする。
+    final cancel = result == null ? null : c.repository?.researchCancels[result.id];
+    final cancelRefused =
+        cancel != null && const ['rejected', 'conflict'].contains(cancel.state);
+    final canCancel =
+        result != null &&
+        result.cancellable &&
+        (c.repository?.intakeFeatures.researchCancel ?? false);
     return Card(
       key: Key('research-thread-$index'),
       child: Padding(
@@ -216,6 +272,7 @@ class _ResearchPanelState extends State<ResearchPanel> {
             Text(
               [
                 timeLabel(t.at),
+                if (result?.fromMemo ?? false) 'メモから',
                 ?projectTitle,
                 if (!t.useRecords) '記録と突き合わせない',
                 statusOf(t),
@@ -238,6 +295,38 @@ class _ResearchPanelState extends State<ResearchPanel> {
                   style: TextStyle(fontSize: 12, color: scheme.error),
                 ),
               ),
+            if (canCancel && cancel != null && !cancelRefused)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  '取り消しを送りました（Mac miniへの反映待ち）',
+                  key: Key('research-cancel-pending-$index'),
+                  style: noteStyle(context),
+                ),
+              )
+            else if (canCancel) ...[
+              if (cancelRefused && cancel.detail.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    cancel.detail,
+                    key: Key('research-cancel-refused-$index'),
+                    style: HubLook.of(
+                      context,
+                    ).noteStyle.copyWith(color: HubLook.of(context).shu),
+                  ),
+                ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  key: Key('research-cancel-$index'),
+                  onPressed: c.saving || c.loading
+                      ? null
+                      : () => cancelResearch(result),
+                  child: const Text('調べるのを取り消す'),
+                ),
+              ),
+            ],
             if (result != null && result.done) ...[
               const SizedBox(height: 12),
               const Text(

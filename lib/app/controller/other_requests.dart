@@ -346,6 +346,37 @@ extension HubControllerOtherRequests on HubController {
     );
   }
 
+  /// 調べ待ちの「調べてまとめる」[researchId]を取り消す依頼を保存する。読み直して、もう調べ待ちでなければ送らない。
+  Future<CaptureResult> requestResearchCancel(String researchId) =>
+      _confirmedRequest(
+        (parsed) {
+          if (!parsed.intakeFeatures.researchCancel) {
+            throw StateError('Mac miniの本体が、調べてまとめるの取り消しに対応していません。本体を更新してください。');
+          }
+          final found = parsed.researches
+              .map((t) => t.result)
+              .where((r) => r?.id == researchId)
+              .firstOrNull;
+          if (found == null || !found.pending) {
+            throw StateError('この依頼は、もう調べ待ちではありません。表示を確かめてください。');
+          }
+          if (found.attempts == null) {
+            throw StateError('調べ始めたか確かめられないため、取り消せません。読み直してください。');
+          }
+          if (!found.cancellable) {
+            throw StateError('Mac miniがもう調べ始めているため、取り消せません。');
+          }
+          final sent = parsed.researchCancels[researchId];
+          if (sent != null && !const ['rejected', 'conflict'].contains(sent.state)) {
+            throw StateError('この依頼の取り消しは、もう送ってあります。');
+          }
+          // 断られた後に送り直すときは、新しい依頼にする。
+          return 'research-cancel/$researchId/${sent?.id ?? ''}';
+        },
+        (service, parsed, operation) =>
+            service.saveResearchCancel(operation, researchId),
+      );
+
   /// 「片付いたかも」が違うとき、そのメモからの候補を見送る依頼を保存する。項目の完了・解決は変えない。
   Future<CaptureResult> requestHintDismiss(
     String projectId,

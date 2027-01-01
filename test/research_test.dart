@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/app/controller.dart';
@@ -9,7 +10,9 @@ import 'package:context_hub_client/core/repository.dart';
 import 'package:context_hub_client/storage/capture_service.dart';
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/dialogs/correction_dialog.dart' show showPendingEdit;
 import 'capture_test.dart' show TempAccess, location;
+import 'decisions_test.dart' show syncRequests;
 import 'nav_helpers.dart';
 import 'next_access.dart' show SeedAccess, press;
 import 'widget_test.dart' show MemoryUIAccess;
@@ -63,6 +66,7 @@ Map<String, String> withResearch(
   Map<String, String> files, {
   bool enabled = true,
   List<String> tools = const ['web_search', 'web_fetch'],
+  bool fromMemos = false,
 }) {
   final features =
       jsonDecode(files[intakeFeaturesPath]!) as Map<String, dynamic>;
@@ -70,6 +74,8 @@ Map<String, String> withResearch(
     'enabled': enabled,
     'max_question_chars': 500,
     'tools': tools,
+    'from_memos': fromMemos,
+    'app_memos': fromMemos,
   };
   return {...files, intakeFeaturesPath: jsonEncode(features)};
 }
@@ -80,6 +86,8 @@ class _OpeningAccess extends MemoryUIAccess {
   @override
   Future<void> openExternal(String url) async => opened.add(url);
 }
+
+typedef DocumentText = ({Map<String, dynamic> meta, String body});
 
 void main() {
   test('本体の対応表から、調べてまとめるの有効・上限・道具を読む', () {
@@ -96,6 +104,100 @@ void main() {
     final plain = HubRepository(fixture());
     expect(plain.intakeFeatures.research, isFalse);
     expect(plain.intakeFeatures.researchOff, isTrue);
+  });
+
+  test('メモから頼めるか（本体の設定と機能一覧）と、取り消しに対応しているかを読む', () {
+    final on = HubRepository(
+      fixture(withResearch(fixtureFiles(), fromMemos: true)),
+    );
+    expect(on.intakeFeatures.memoResearch, isTrue);
+    expect(on.intakeFeatures.researchCancel, isTrue);
+    // アプリで書いたメモを印で依頼にすると示していない本体（app_memosがない）では、from_memosがあっても頼めない。
+    final older = withResearch(fixtureFiles(), fromMemos: true),
+        olderFeatures =
+            jsonDecode(older[intakeFeaturesPath]!) as Map<String, dynamic>;
+    (olderFeatures['research'] as Map).remove('app_memos');
+    expect(
+      HubRepository(
+        fixture({...older, intakeFeaturesPath: jsonEncode(olderFeatures)}),
+      ).intakeFeatures.memoResearch,
+      isFalse,
+    );
+    // メモからは頼まない設定・調べてまとめるが無効・capture_fieldsにresearchがない本体では、頼めない。
+    expect(
+      HubRepository(
+        fixture(withResearch(fixtureFiles())),
+      ).intakeFeatures.memoResearch,
+      isFalse,
+    );
+    expect(
+      HubRepository(
+        fixture(withResearch(fixtureFiles(), enabled: false, fromMemos: true)),
+      ).intakeFeatures.memoResearch,
+      isFalse,
+    );
+    final files = withResearch(fixtureFiles(), fromMemos: true),
+        features =
+            jsonDecode(files[intakeFeaturesPath]!) as Map<String, dynamic>;
+    features['capture_fields'] = [
+      for (final f in features['capture_fields'] as List)
+        if (f != 'research') f,
+    ];
+    expect(
+      HubRepository(
+        fixture({...files, intakeFeaturesPath: jsonEncode(features)}),
+      ).intakeFeatures.memoResearch,
+      isFalse,
+    );
+  });
+
+  test('調べ待ちの取り消しの依頼を本体が受理し、調べずに閉じた結果を読む', () async {
+    final access = TempAccess();
+    await access.init();
+    try {
+      final service = CaptureService(access, location);
+      const op = 'a2222222-2222-4333-8444-555555555555';
+      await expectLater(
+        service.saveResearchCancel(op, 'RSR-x'),
+        throwsFormatException,
+      );
+      final saved = await service.saveResearchCancel(op, researchId);
+      final raw = (await access.readRequest(location, saved.requestId))!;
+      final request = parseMarkdown(raw);
+      expect(request.meta['operation'], 'research-cancel');
+      expect(request.meta['research_id'], researchId);
+      expect(request.meta['confirmed'], true);
+      expect(request.body, '');
+      final files = withResearch(fixtureFiles());
+      final waiting = HubRepository(
+        fixture({
+          ...files,
+          researchPath: jsonEncode(
+            researchRecord({'status': 'pending', 'source': 'memo'}),
+          ),
+          'Input/${saved.requestId}.md': raw,
+        }),
+      );
+      expect(waiting.researchCancels[researchId]?.state, 'waiting');
+      expect(waiting.researches.single.result?.fromMemo, isTrue);
+      final synced = HubRepository(
+        fixture(
+          await protocol(
+            access,
+            saved.requestId,
+            'assets/sample.json',
+            'research-cancel',
+          ),
+        ),
+      );
+      expect(synced.warnings, isEmpty);
+      expect(synced.researchCancels[researchId]?.state, 'accepted');
+      final result = synced.researches.single.result!;
+      expect(result.error, 'cancelled');
+      expect(researchStatus(result), researchFailureLabels['cancelled']);
+    } finally {
+      await access.directory.delete(recursive: true);
+    }
   });
 
   test('Dartの依頼を本体が受理して調べ、結果を依頼に結び付けて読む', () async {
@@ -314,6 +416,274 @@ void main() {
       RegExp(r'[\uD800-\uDBFF](?![\uDC00-\uDFFF])').hasMatch(memo.text),
       isFalse,
     );
+  });
+
+  testWidgets('メモから頼んだ調べ待ちに「メモから」と出し、取り消しを送れる。印を付けたメモは「調べない」を選べる', (tester) async {
+    tester.view.physicalSize = const Size(1280, 1000);
+    tester.view.devicePixelRatio = 1;
+    final access = _OpeningAccess();
+    await access.init();
+    final files = withResearch({
+      ...fixtureFiles(),
+      researchPath: jsonEncode(
+        researchRecord({
+          'status': 'pending',
+          'source': 'memo',
+          'question': '小さなUPSの選び方',
+          'attempts': 0,
+          'last_attempt_at': null,
+          'finished_at': null,
+          'title': '',
+          'report': '',
+          'web_sources': [],
+          'record_sources': [],
+        }),
+      ),
+    }, fromMemos: true);
+    access.current = fixture(files);
+    final c = HubController(access, sampleLoader: () async => files);
+    addTearDown(() {
+      c.dispose();
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    await tester.pumpWidget(ContextHubApp(controller: c));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('サンプルで試す'));
+    await tester.pumpAndSettle();
+    await openPage(tester, 'research');
+    expect(find.textContaining('メモから'), findsOneWidget);
+    // 取り消すときは確かめる。「やめる」なら送らない。
+    await tester.tap(find.byKey(const Key('research-cancel-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('やめる'));
+    await tester.pumpAndSettle();
+    expect(access.requests, isEmpty);
+    await tester.tap(find.byKey(const Key('research-cancel-0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('research-cancel-confirm')));
+    await tester.pumpAndSettle();
+    final cancel = parseMarkdown(access.requests.values.single);
+    expect(cancel.meta['operation'], 'research-cancel');
+    expect(cancel.meta['research_id'], researchId);
+    // 送った取り消しは反映待ちとして出し、もう一度は送らせない。
+    await syncRequests(c, access, files);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('research-cancel-pending-0')), findsOneWidget);
+    expect(find.byKey(const Key('research-cancel-0')), findsNothing);
+    tester
+        .firstState<ScaffoldMessengerState>(find.byType(ScaffoldMessenger))
+        .clearSnackBars();
+    await tester.pumpAndSettle();
+
+    Future<DocumentText> write(String text, {bool uncheck = false}) async {
+      await tester.tap(find.byKey(const Key('new-memo')).first);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('memo-text')), text);
+      await tester.pumpAndSettle();
+      if (uncheck) {
+        await tester.ensureVisible(find.byKey(const Key('memo-research')));
+        await tester.tap(find.byKey(const Key('memo-research')));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('メモとしてだけ保存します'), findsOneWidget);
+      }
+      final before = access.requests.length;
+      await tester.ensureVisible(find.byKey(const Key('save-memo')));
+      await tester.tap(find.byKey(const Key('save-memo')));
+      await tester.pumpAndSettle();
+      expect(access.requests.length, before + 1);
+      await tester.tap(find.text('閉じる'));
+      await tester.pumpAndSettle();
+      final memo = access.requests.values
+          .map(parseMarkdown)
+          .where((r) => r.meta['operation'] == 'capture')
+          .last;
+      return (meta: memo.meta, body: memo.body);
+    }
+
+    // 印のないメモ・調べることのないメモには、頼む印を出さない。
+    await tester.tap(find.byKey(const Key('new-memo')).first);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('memo-text')),
+      'UPSの選び方を調べて欲しい',
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('memo-research')), findsNothing);
+    await tester.enterText(find.byKey(const Key('memo-text')), '調べて: これ');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('memo-research')), findsNothing);
+    expect(find.byKey(const Key('memo-research-empty')), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('memo-text')),
+      '調べて: 小さなUPSの選び方',
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('memo-research')), findsOneWidget);
+    expect(find.textContaining('「小さなUPSの選び方」をAIがWebで調べ'), findsOneWidget);
+    await tester.tap(find.text('フォームを閉じる'));
+    await tester.pumpAndSettle();
+
+    // そのまま保存すると、本体が印で見分ける（researchを付けない）。外すとresearch: falseを付ける。
+    final asked = await write('調べて: 小さなUPSの選び方');
+    expect(asked.meta.containsKey('research'), isFalse);
+    final memoOnly = await write('#調べて 電気代の比較', uncheck: true);
+    expect(memoOnly.meta['research'], false);
+    expect(memoOnly.body, '#調べて 電気代の比較');
+
+    // 受け取られる前のメモの編集でも、印で頼むかを示す（頼まないで保存したメモは、そのまま頼まない）。
+    await syncRequests(c, access, files);
+    await tester.pumpAndSettle();
+    Future<void> edit(String body, String note) async {
+      final memo = c.repository!.pendingMemos.firstWhere((m) => m.body.trim() == body);
+      unawaited(showPendingEdit(tester.element(find.byType(Scaffold).first), c, memo));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('correction-research')), findsOneWidget);
+      expect(find.textContaining(note), findsOneWidget);
+      await tester.tap(find.text('フォームを閉じる'));
+      await tester.pumpAndSettle();
+    }
+
+    await edit('調べて: 小さなUPSの選び方', 'Mac miniが受け取ると、AIがWebで調べて');
+    await edit('#調べて 電気代の比較', '頼まないで保存したメモなので');
+
+    // 話ごとに分けて送るときは、分けた話ごとに最初の印を見る。「調べない」は印がある話すべてに付ける。
+    await tester.tap(find.byKey(const Key('new-memo')).first);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('memo-text')),
+      '今日は暑かった\n\n調べて: 扇風機の選び方',
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('最初に「調べて」の印がある話（1件）'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('memo-text')),
+      '調べて: 小型の除湿機\n\n今日は暑かった\n\n#調べて 扇風機の選び方',
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('最初に印がある話（2件）ごとに頼みます'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('memo-research')));
+    await tester.tap(find.byKey(const Key('memo-research')));
+    await tester.pumpAndSettle();
+    final before = access.requests.length;
+    await tester.ensureVisible(find.byKey(const Key('memo-split-send')));
+    await tester.tap(find.byKey(const Key('memo-split-send')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('memo-split-submit')));
+    await tester.pumpAndSettle();
+    final parts = [
+      for (final r in access.requests.values.skip(before)) parseMarkdown(r),
+    ];
+    expect([for (final p in parts) p.body.trim()], [
+      '調べて: 小型の除湿機',
+      '今日は暑かった',
+      '#調べて 扇風機の選び方',
+    ]);
+    expect([for (final p in parts) p.meta['research']], [false, null, false]);
+    await tester.tap(find.text('閉じる'));
+    await tester.pumpAndSettle();
+
+    // 資料として保存するメモは、印があっても頼まないと示す。
+    await tester.tap(find.byKey(const Key('new-memo')).first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('memo-text')), '調べて: 小型の除湿機');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('capture-reference')));
+    await tester.tap(find.byKey(const Key('capture-reference')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('memo-research')), findsNothing);
+    expect(find.byKey(const Key('memo-research-reference')), findsOneWidget);
+    await tester.tap(find.text('フォームを閉じる'));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('話をまとめて初めて調べる内容ができたときも、保存前に調べないと選べる', (t) async {
+    t.view.physicalSize = const Size(1280, 1000);
+    t.view.devicePixelRatio = 1;
+    final access = _OpeningAccess();
+    await access.init();
+    final files = withResearch(fixtureFiles(), fromMemos: true);
+    access.current = fixture(files);
+    final c = HubController(access, sampleLoader: () async => files);
+    addTearDown(() {
+      c.dispose();
+      t.view.resetPhysicalSize();
+      t.view.resetDevicePixelRatio();
+    });
+    await t.pumpWidget(ContextHubApp(controller: c));
+    await t.pumpAndSettle();
+    await press(t, find.text('サンプルで試す'));
+    await press(t, find.byKey(const Key('new-memo')).first);
+    await t.enterText(
+      find.byKey(const Key('memo-text')),
+      '今日の記録\n\n調べて:\n\n扇風機の選び方',
+    );
+    await t.pumpAndSettle();
+    await press(t, find.byKey(const Key('memo-split-send')));
+    final toggle = find.byKey(const Key('split-research'));
+    expect(toggle, findsNothing);
+    final join = find.byKey(const Key('memo-split-join-2'));
+    await press(t, join);
+    expect(toggle, findsOneWidget);
+    await press(t, toggle);
+    await press(t, join);
+    expect(toggle, findsNothing);
+    await press(t, join);
+    expect(t.widget<CheckboxListTile>(toggle).value, isFalse);
+    await press(t, find.byKey(const Key('memo-split-submit')));
+    final parts = access.requests.values.map(parseMarkdown).toList();
+    expect(parts.map((p) => p.meta['research']), [null, false]);
+    expect(parts.last.body.trim(), '調べて:\n\n扇風機の選び方');
+  });
+
+  test('調べ始めた回数が分からないときは、未着手として取り消せる扱いにしない', () {
+    for (final count in [null, '0', -1]) {
+      final record = researchRecord({'status': 'pending', 'attempts': count});
+      if (count == null) record.remove('attempts');
+      final repo = HubRepository(
+        fixture({...fixtureFiles(), researchPath: jsonEncode(record)}),
+      );
+      expect(repo.researches.single.result!.cancellable, isFalse);
+    }
+  });
+
+  testWidgets('調べ始めた依頼（attempts）は取り消しを出さず、送っても断る', (tester) async {
+    tester.view.physicalSize = const Size(1280, 1000);
+    tester.view.devicePixelRatio = 1;
+    final access = _OpeningAccess();
+    await access.init();
+    final files = withResearch({
+      ...fixtureFiles(),
+      researchPath: jsonEncode(
+        researchRecord({
+          'status': 'pending',
+          'source': 'memo',
+          'attempts': 1,
+          'finished_at': null,
+          'title': '',
+          'report': '',
+          'web_sources': [],
+          'record_sources': [],
+        }),
+      ),
+    }, fromMemos: true);
+    access.current = fixture(files);
+    final c = HubController(access, sampleLoader: () async => files);
+    addTearDown(() {
+      c.dispose();
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    await tester.pumpWidget(ContextHubApp(controller: c));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('サンプルで試す'));
+    await tester.pumpAndSettle();
+    await openPage(tester, 'research');
+    expect(find.textContaining('メモから'), findsOneWidget);
+    expect(find.byKey(const Key('research-cancel-0')), findsNothing);
+    expect(c.repository!.researches.single.result!.cancellable, isFalse);
+    await expectLater(c.requestResearchCancel(researchId), throwsStateError);
+    expect(access.requests, isEmpty);
   });
 
   testWidgets('調べてまとめるで依頼を送り、届いた下書きを直して資料として保存できる', (tester) async {

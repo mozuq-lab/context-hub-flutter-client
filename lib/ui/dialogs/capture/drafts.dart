@@ -76,6 +76,7 @@ extension _CaptureDrafts on _CaptureDialogState {
       referenceTitle.text = reference ? stored.referenceTitle ?? '' : '';
       // ファイルは戻せないため、選び直してもらう（保存を試みた操作を確かめている間は、案内を出さない）。
       _lostAttachment = reference ? stored.attachmentName : null;
+      _researchOff = stored.noResearch;
       // 残りの話には、保存を試みた話とは別の行き先を選んでいたかもしれないので、選び直してもらう。
       if (rest != null || (state == null && stored.rest != null)) {
         project = null;
@@ -142,6 +143,7 @@ extension _CaptureDrafts on _CaptureDialogState {
         reference: reference,
         referenceTitle: reference ? _referenceTitleValue : null,
         attachmentName: reference ? attachment?.name ?? _lostAttachment : null,
+        noResearch: _researchOff,
         updatedAt: DateTime.now(),
       ),
     );
