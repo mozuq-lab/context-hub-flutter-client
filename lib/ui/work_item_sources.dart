@@ -73,7 +73,7 @@ extension _Sources on _ItemState {
     String join(Iterable<Object?> parts) =>
         parts.whereType<String>().where((p) => p.isNotEmpty).join(' ・ ');
     for (final (key, label) in [
-      ('wait', '連絡待ち'),
+      ('wait', '返事待ち'),
       ('delegation', '委任'),
       ('progress', '取りかかり中'),
       ('promise', '頼まれたこと'),
@@ -115,9 +115,9 @@ extension _Sources on _ItemState {
       }
       if (m['repeat'] != null) {
         try {
-          yield Text('定例　${RepeatRule.parse(m['repeat']).label}');
+          yield Text('繰り返し　${RepeatRule.parse(m['repeat']).label}');
         } on FormatException {
-          yield const Text('以前の定例の間隔を読み取れません。');
+          yield const Text('以前の繰り返しの間隔を読み取れません。');
         }
       }
       if (m['review_after'] case final String day) yield Text('見直す日　$day');
@@ -172,9 +172,9 @@ extension _Sources on _ItemState {
       final label = switch (event['action']) {
         'resolve' => event['section'] == 'open' ? '検討を終了' : '作業を完了',
         'reopen' => '再開',
-        'exclude' => '誤りとして外した',
-        'done' => '定例を完了',
-        'skip' => '定例を見送り',
+        'exclude' => '外した',
+        'done' => '繰り返しの今回分を完了',
+        'skip' => '繰り返しの今回分を見送り',
         _ => '旧版の操作',
       };
       yield SelectableText(

@@ -3,7 +3,7 @@ import 'repository.dart';
 import 'work_sync.dart';
 
 String oldReportLabel(WorkRow report) => switch (report['action']) {
-  'exclude' => '旧版で誤りとして外した',
+  'exclude' => '旧版で外した',
   'reopen' => '旧版で再開を報告',
   _ => report['section'] == 'open' ? '旧版で解決を報告' : '旧版で完了を報告',
 };
@@ -160,9 +160,9 @@ class WorkHistoryIndex {
           final label = switch (action) {
             'close' => '結論なしで終了',
             'reopen' => question ? '検討を再開' : 'やることに戻した',
-            'exclude' => '誤りとして外した',
-            'skip' => '定例を見送り',
-            _ => field == 'occurrences' ? '定例を完了' : '作業を完了',
+            'exclude' => '外した',
+            'skip' => '繰り返しの今回分を見送り',
+            _ => field == 'occurrences' ? '繰り返しの今回分を完了' : '作業を完了',
           };
           final date = displayTime(DateTime.tryParse(at));
           final due = event['due'];

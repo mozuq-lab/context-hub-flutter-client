@@ -1,6 +1,6 @@
 # 新しい一覧への切り替えを検証する
 
-更新前に本体と端末の対応版を確認します。[本体での差分確認と復旧](https://github.com/mozuq-lab/context-hub/blob/5bcd334814c8b98bfd944897c8e76cb5d2885850/docs/work-migration.md)と[端末での確認](guide/next.md#新しい一覧に切り替える)を順に行います。実際に移行する前に、次の検査を合成データだけの一時Vaultで行ってください。
+更新前に本体と端末の対応版を確認します。[本体での差分確認と復旧](https://github.com/mozuq-lab/context-hub/blob/5bcd334814c8b98bfd944897c8e76cb5d2885850/docs/work-migration.md)と[端末での確認](guide/device.md#新しい一覧に切り替える)を順に行います。実際に移行する前に、次の検査を合成データだけの一時Vaultで行ってください。
 
 ## 自動検査で確かめる範囲
 
