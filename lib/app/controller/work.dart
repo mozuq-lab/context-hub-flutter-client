@@ -31,6 +31,8 @@ extension HubWork on HubController {
     VaultLocation target, {
     String? toggle,
     bool on = false,
+    bool moving = false,
+    String? after,
   }) async {
     final root = digest(target.identity), snapshot = repository?.snapshot;
     WorkView? previous = _work?.view;
@@ -89,7 +91,15 @@ extension HubWork on HubController {
           throw StateError('選択できる項目を読み直してください。');
         }
         local.remove(toggle);
-        if (on) local.add(toggle);
+        if (moving) {
+          final position = after == null ? 0 : local.indexOf(after) + 1;
+          if (!on || (after != null && position == 0)) {
+            throw StateError('選んだ並びを確認してください。');
+          }
+          local.insert(position, toggle);
+        } else if (on) {
+          local.add(toggle);
+        }
       }
       if (same || local.isNotEmpty || handled.isNotEmpty) {
         saved[root] = {
@@ -141,6 +151,99 @@ extension HubWork on HubController {
         await _updateWork(target, toggle: id, on: on);
       });
 
+  Future<void> moveWorkToday(String id, String? after) async {
+    final screen = work.view.screen;
+    if (screen == null || work.view.updating) throw StateError('表示を更新してください。');
+    final picks = (screen['view']['picks'] as List).cast<WorkRow>().where(
+      (p) => p['carry'] != true,
+    );
+    final ids = shareWorkToday
+        ? picks.map((p) => p['item_id']).toList()
+        : work.local;
+    if (!ids.contains(id) ||
+        id == after ||
+        (after != null && !ids.contains(after))) {
+      throw StateError('選択した並びが変わりました。');
+    }
+    if (shareWorkToday) {
+      final row = (screen['view']['items'] as List).firstWhere(
+        (r) => r['item_id'] == id,
+      );
+      await sendWork({
+        'action': 'select',
+        'item_id': id,
+        'expected_revision': row['revision'],
+        'day': screen['day'],
+        'after': after,
+        'keep': picks.firstWhere((p) => p['item_id'] == id)['keep'] == true,
+      }, screen['generation']);
+      return;
+    }
+    await _queueWork((target) async {
+      await reload();
+      await _updateWork(
+        target,
+        toggle: id,
+        on: true,
+        moving: true,
+        after: after,
+      );
+    });
+  }
+
+  // 比較用の画面より編集・資料化が先に届くことがある。原文を読み直した結果で確認する。
+  void _verifySource(HubRepository parsed, WorkRow cmd, WorkRow screen) {
+    final id = cmd['candidate_id'];
+    WorkRow? candidate;
+    if (id != null) {
+      final WorkRow v = screen['view'];
+      final rows = <WorkRow>[
+        ...(v['candidates'] as List).cast<WorkRow>(),
+        ...(v['changes'] as List).cast<WorkRow>(),
+        for (final r in v['replies']) r['candidate'],
+      ];
+      candidate = rows.where((r) => r['candidate_id'] == id).firstOrNull;
+    }
+    final WorkRow? ref = candidate?['source_ref'] ?? cmd['source_ref'];
+    if (ref == null) return;
+    final root = parsed.inputRecord(ref['input_id']);
+    final actual = root == null
+        ? null
+        : parsed.correctionChainOf(root.id)?.last;
+    if (root == null ||
+        actual == null ||
+        actual.sourceId != ref['revision'] ||
+        actual.pending ||
+        actual.warnings.isNotEmpty ||
+        parsed.correctionRequestIdForInput(root.sourceId) != null ||
+        parsed.correctionRequestIdForInput(actual.sourceId) != null) {
+      throw StateError('出典の編集や同期を確認し、表示を更新してください。');
+    }
+    final points = actual.body
+        .replaceAll(RegExp(r'\r\n?'), '\n')
+        .runes
+        .toList();
+    final int start = ref['start'], end = ref['end'];
+    if (end > points.length ||
+        (candidate != null &&
+            String.fromCharCodes(points.sublist(start, end)) !=
+                candidate['quote'])) {
+      throw StateError('原文と抜粋が一致しません。表示を更新してください。');
+    }
+    if (candidate != null && ['accept', 'link'].contains(cmd['action'])) {
+      for (final record in {root, actual}) {
+        final key = record.sourceId;
+        if (record.metadata['reference_only'] == true ||
+            parsed.referenceEntryOf(key) != null ||
+            parsed.referenceRequestIdFor(key) != null ||
+            parsed.organizeSkipped(key) ||
+            parsed.organizeSkipRequestIdFor(key) != null) {
+          throw StateError('資料や読み取りの設定が変わりました。表示を更新してください。');
+        }
+      }
+    }
+  }
+
   Future<void> sendWork(
     WorkRow command,
     String generation, {
@@ -166,6 +269,7 @@ extension HubWork on HubController {
           }
           final message = workChangeError(cmd, fresh.screen!, fresh.actions);
           if (message != null) throw StateError(message);
+          _verifySource(parsed, cmd, fresh.screen!);
           final pick =
               ['select', 'unselect'].contains(cmd['action']) ||
               cmd.containsKey('today');

@@ -327,8 +327,7 @@ class GuidedController extends ChangeNotifier {
 
   /// 本人が送る範囲を確かめた問いに、1回だけ案を頼む。案は端末に残さず、利用量だけを記録する。
   Future<OptionIdeas?> suggestOptions(
-    String scope,
-    String key,
+    IdeaInput Function(HubRepository) readInput,
     IdeaInput seen,
   ) async {
     final st = state;
@@ -340,7 +339,7 @@ class GuidedController extends ChangeNotifier {
     try {
       final verified = await hub.verifiedForIdeas();
       if (epoch != _epoch) return null;
-      final current = ideaInput(verified, scope, key);
+      final current = readInput(verified);
       if (seen != current || hub.repository != verified) {
         throw const FormatException('送る内容が変わりました。開き直して、もう一度確認してください。');
       }

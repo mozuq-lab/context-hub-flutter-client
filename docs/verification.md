@@ -2,6 +2,11 @@
 
 2026-11-01。架空サンプル・一時Vault・専用エミュレーターを使用した確認結果です。実Vault・実モデル・Gateway・同期サービスへの接続や設定反映は含みません。
 
+## 比較用のプロジェクト
+
+- `test/work_board_test.dart`・`test/work_items_test.dart` では、未所属、選択順と期日の重なり、候補の根拠、本人の問いと保留、送信前に版が変わる場合を確認します。
+- `test/work_support_test.dart` では偽の相談先で送信範囲、案の閲覧・保存・失敗・中止を確認します。資料専用の依頼は一時Vaultで検査します。実際のAPIは使用していません。
+
 ## 一時Vaultの比較と日付表示
 
 - 本体の `work-screen.json` と `work-public.json` を照合。世代・参照先・内容の不一致、順序逆転、対象の版、受領待ち、重複と競合を `test/work_screen_test.dart`・`test/work_change_test.dart`・`test/work_sync_test.dart` で確認します。
