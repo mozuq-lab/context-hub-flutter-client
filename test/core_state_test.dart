@@ -63,7 +63,12 @@ String _run(
 }
 
 /// 一覧を作った時刻を[listed]、動作状況を[run]にした、[now]に確かめたときの反映の様子。
-Reflection _reflection(DateTime now, String? run, {required Duration listed}) {
+Reflection _reflection(
+  DateTime now,
+  String? run, {
+  required Duration listed,
+  Map<String, String> requests = const {},
+}) {
   const index = '90_system/review/index.json';
   final files = nextVault(const [Seed('庭の柵を直す')]);
   return Reflection.of(
@@ -75,6 +80,7 @@ Reflection _reflection(DateTime now, String? run, {required Duration listed}) {
           'generated_at': now.subtract(listed).toUtc().toIso8601String(),
         }),
         runStatusPath: ?run,
+        ...requests,
       }),
     ),
     mine: (_) => true,
@@ -274,28 +280,25 @@ void main() {
         (3, false, false, false),
         (1, true, false, false),
       ]) {
-        final state = Reflection.of(
-          HubRepository(
-            nextSnapshot({
-              ...nextVault(const [Seed('庭の柵を直す')]),
-              runStatusPath: _run(
-                now,
-                status: 'failed',
-                streak: streak,
-                failures: [
-                  {'part': 'intake-blocked'},
-                ],
-                watch: {
-                  'running': running,
-                  'checked_at': now.toIso8601String(),
-                  'answers': true,
-                },
-              ),
-              if (waiting) ..._skipRequest('1', seedInput(0), 'skip', 1),
-            }),
+        final state = _reflection(
+          now,
+          _run(
+            now,
+            status: 'failed',
+            streak: streak,
+            failures: [
+              {'part': 'intake-blocked'},
+            ],
+            watch: {
+              'running': running,
+              'checked_at': now.toIso8601String(),
+              'answers': true,
+            },
           ),
-          mine: (_) => true,
-          checkedAt: now,
+          listed: minutes,
+          requests: waiting
+              ? _skipRequest('1', seedInput(0), 'skip', 1)
+              : const {},
         );
         expect(state.waiting, hasLength(waiting ? 1 : 0));
         expect(state.halt != null, halted, reason: '$streak $waiting $running');
