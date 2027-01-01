@@ -512,7 +512,9 @@ try{
   assert.deepEqual({kind:saved.kind,text:saved.text,project:saved.project,tool:saved.tool,meta:saved.meta},{kind:'action',text:packet.text,project:packet.project,tool:undefined,meta:packet.meta});
   // プロジェクトを指定しない行動は、プロジェクト未定の項目一覧（_unassigned）に載る。
   const scope=packet.project??'_unassigned',items=(await readNowItems(vault,scope)).items,item=items.find(i=>i.input_id===saved.id);
-  assert.deepEqual({section:item.section,label:item.label,text:item.text,resolution:item.resolution},question?{section:'open',label:'本人が追加した問い: ',text:packet.text,resolution:null}:{section:'next',label:'本人が追加: ',text:packet.text,resolution:null});
+  assert.deepEqual({section:item.section,label:item.label,text:item.text,resolution:packet.done?null:item.resolution},question?{section:'open',label:'本人が追加した問い: ',text:packet.text,resolution:null}:{section:'next',label:'本人が追加: ',text:packet.text,resolution:null});
+  // もう済んでいた「提案」の行（done）は、引き取ると同時に、同じ受付で完了になる。
+  if(packet.done)assert.ok(item.resolution?.id&&item.resolution.action!=='exclude');
   assert.deepEqual(item.action,packet.meta?.action_from_input?{from:{input_id:packet.meta.action_from_input,text:packet.meta.action_from_text,...(packet.meta.action_from_key?{key:packet.meta.action_from_key}:{})}}:{});
   if(packet.meta?.action_from_key)assert.ok(!items.some(i=>i.key===packet.meta.action_from_key));
   // 追加と一緒に付けた手間の目安と札は、行動の記録として項目に載る。

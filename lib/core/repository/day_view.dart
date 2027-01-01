@@ -34,8 +34,9 @@ class DayDone {
     this.section,
     this.text,
     this.at,
-    this.item,
-  );
+    this.item, {
+    required this.question,
+  });
 
   /// 項目の置き場（プロジェクトのIDかプロジェクト未定）と、その名前。
   final String scope, place;
@@ -48,6 +49,9 @@ class DayDone {
 
   /// 今の項目一覧にある項目（詳細を開ける）。一覧にない・完了ではなくなっていればnull。
   final NowItemRef? item;
+
+  /// 決める問いだったか（[DoneItem.question]）。
+  final bool question;
 }
 
 /// 片付けた項目（今も完了・解決のまま。誤りとして外したもの・未解決へ戻したものは含めない）。
@@ -62,8 +66,12 @@ class DoneItem {
     required this.text,
     required this.at,
     required this.item,
+    required this.question,
     this.decision,
   });
+
+  /// 決める問いだったか（画面では「決まった」と示す）。
+  final bool question;
 
   /// 完了・解決の報告の記録ID（RES-…）。
   final String id;
@@ -91,7 +99,7 @@ class DoneItem {
       : '解決にした未解決';
 
   /// 画面に出す、片付け方。
-  String get how => section == 'next' ? '次の一手を完了' : '問いが決まった';
+  String get how => question ? '問いが決まった' : '次の一手を完了';
 
   /// 検索の対象にする本文（本体のdoneItemTextと同じく、見出し・項目の本文と、残した決めたこと・理由・見送った案）。
   String get searchText => decision == null
@@ -262,6 +270,9 @@ extension HubRepositoryDayView on HubRepository {
           text: j['text'] as String,
           at: r.at,
           item: item != null && item.resolved && !item.excluded ? item : null,
+          question: item == null
+              ? j['section'] == 'open'
+              : settledQuestion(item),
           decision: _resolutionDecisions[j['id']],
         ),
       );
@@ -301,7 +312,17 @@ extension HubRepositoryDayView on HubRepository {
     // 完了・解決。今も完了・解決のままのものを報告した日に数える。
     for (final d in doneItems) {
       at(hubToday(d.at)).done
-          .add(DayDone(d.scope, d.place, d.section, d.text, d.at, d.item));
+          .add(
+            DayDone(
+              d.scope,
+              d.place,
+              d.section,
+              d.text,
+              d.at,
+              d.item,
+              question: d.question,
+            ),
+          );
     }
 
     // 定例の回。片付けたのを取り消した回は数えない。同じ項目の前の日付の記録と比べる。行動の文面を直した・統合したなどでキーが変わった直後の回は、

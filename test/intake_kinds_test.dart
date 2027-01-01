@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -283,6 +284,8 @@ const _chosen = {
   'answer-undo',
   'memo-split',
   'organize-retry',
+  'organize-skip',
+  'research-cancel',
   'git-draft-dismiss',
   'conflict-resolve',
   'client-preferences',
@@ -338,5 +341,66 @@ void main() {
       }
     }
     expect(wrong, isEmpty);
+  });
+
+  // この端末からは送らないが、ほかから届いた依頼も「反映待ち」で読める。
+  test('読まなくてよい印と、調べものの取り消しの依頼を、題と受け取りまで読む', () {
+    const accepted = 'REQ-11111111111111111111111111111111',
+        cancelled = 'REQ-22222222222222222222222222222222';
+    String raw(String id, Map<String, Object?> meta) => encodePacket({
+      'schema_version': 1,
+      'request_id': id,
+      'source': 'cli',
+      'occurred_at': '2026-12-01T00:00:00Z',
+      'confirmed': true,
+      ...meta,
+    }, '');
+    final repo = HubRepository(
+      fixture({
+        ...fixtureFiles(),
+        for (final (id, meta, result) in [
+          (
+            accepted,
+            {
+              'operation': 'organize-skip',
+              'action': 'skip',
+              'input_id': inputId,
+            },
+            {
+              'action': 'skip',
+              'inputId': inputId,
+              'skipId': ulidId('OSK', 1),
+              'deduped': false,
+            },
+          ),
+          (
+            cancelled,
+            {'operation': 'research-cancel', 'research_id': ulidId('RSR', 1)},
+            {
+              'researchId': ulidId('RSR', 1),
+              'cancelled': true,
+              'deduped': false,
+            },
+          ),
+        ]) ...{
+          'Input/$id.md': raw(id, meta),
+          '90_system/intake/$id.json': jsonEncode({
+            'schema_version': 1,
+            'request_id': id,
+            'path': 'Input/$id.md',
+            'operation': meta['operation'],
+            'request_hash': digest(raw(id, meta)),
+            'status': 'accepted',
+            'received_at': '2026-12-01T00:01:00Z',
+            'result': result,
+          }),
+        },
+      }),
+    );
+    final read = {for (final s in repo.intake) s.id: (s.state, s.title)};
+    expect(repo.warnings, isEmpty);
+    expect(read[accepted]!.$1, 'accepted');
+    expect(read[accepted]!.$2, startsWith('AIに読ませなくてよいことにする: '));
+    expect(read[cancelled], ('accepted', '「調べてまとめる」の取り消し'));
   });
 }

@@ -222,7 +222,10 @@ class _ResearchPanelState extends State<ResearchPanel> {
               ].where((s) => s.isNotEmpty).join(' · '),
               style: TextStyle(
                 fontSize: 12,
-                color: failed || result?.status == 'failed'
+                color:
+                    failed ||
+                        result?.status == 'failed' &&
+                            result?.error != 'cancelled'
                     ? scheme.error
                     : null,
               ),

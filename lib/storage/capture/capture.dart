@@ -237,12 +237,21 @@ extension CaptureServiceCapture on CaptureService {
     RepeatRule? repeat,
     String? firmness,
     bool question = false,
+    bool done = false,
   }) => _serial(() async {
     final unassigned = projectId == unassignedScope;
     if (!_uuid.hasMatch(operationId) ||
         (!unassigned && !projectIdPattern.hasMatch(projectId)) ||
         !validActionText(text) ||
         (question && unassigned) ||
+        // もう済んでいるものとして引き取れるのは、キーのない「提案」の行だけ。目安・札・期日は付けない（本体も断る）。
+        (done &&
+            (from == null ||
+                from.key != null ||
+                question ||
+                effort != null ||
+                contexts != null ||
+                due != null)) ||
         (effort != null && !itemEfforts.contains(effort)) ||
         (contexts != null && !validContextTags(contexts)) ||
         (due != null && !validScheduleDate(due)) ||
@@ -271,6 +280,7 @@ extension CaptureServiceCapture on CaptureService {
           if (effort != null || contexts != null) [effort, contexts],
           if (due != null) [due, repeat?.toJson(), ?firmness],
           if (question) 'open',
+          if (done) 'done',
         ]),
       ),
       {
@@ -282,6 +292,7 @@ extension CaptureServiceCapture on CaptureService {
         'due': ?due,
         'repeat': ?repeat?.toJson(),
         'firmness': ?firmness,
+        if (done) 'done': true,
         if (from != null || question)
           'meta': {
             'action_from_input': ?from?.inputId,

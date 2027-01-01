@@ -315,7 +315,7 @@ extension HubDays on HubViewState {
                   leading: const Icon(Icons.check_circle_outline),
                   title: Text(clip(d.text, 200)),
                   subtitle: Text(
-                    '${d.place} · ${d.section == 'next' ? '完了' : '決まった'} · ${_time(d.at)}',
+                    '${d.place} · ${d.question ? '決まった' : '完了'} · ${_time(d.at)}',
                   ),
                   // 項目一覧から外れた項目（完了の後でメモを訂正したなど）は、詳細を開けない。
                   onTap: d.item == null

@@ -666,7 +666,7 @@ extension HubProjectPage on HubViewState {
               children: [
                 for (final item in project.resolvedItems)
                   _closedRow(
-                    '${item.section == 'next' ? '完了' : '決まった'}: ${item.shown}（${timeLabel(item.resolvedAt)}）',
+                    '${repo.settledQuestion(item) ? '決まった' : '完了'}: ${item.shown}（${timeLabel(item.resolvedAt)}）',
                     item.key,
                     waiting: repo.returningItem(item.key),
                     back: () => reopenItem(project.id, item),

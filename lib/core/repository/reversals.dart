@@ -48,6 +48,18 @@ extension HubRepositoryReversals on HubRepository {
   void _readTakenAnswer(String requestId, String raw) {
     try {
       final ack = jsonDecode(raw) as Map;
+      // 「もう済んでいる」を選んだ「提案」の行は、受領結果では、ふつうの行動の追加と見分けられない。同時に付いた完了の記録で見分ける。
+      if (ack case {
+        'schema_version': 1,
+        'operation': 'capture',
+        'status': 'accepted',
+        'request_id': final String id,
+        'result': {'inputId': final String input},
+      } when id == requestId) {
+        _reversals[requestId] = () =>
+            _doneInputs.containsKey(input) ? _doneActionReversal(input) : null;
+        return;
+      }
       final kind = _intakeKindByOperation[ack['operation']];
       if (kind?.reverse == null ||
           ack['schema_version'] != 1 ||
@@ -376,6 +388,39 @@ extension HubRepositoryReversals on HubRepository {
             latest != null && latest.compareTo(read.recordId!) > 0
         ? _reversalBack
         : _reversalReady(ReopenItem(scope, item));
+  }
+
+  /// 「もう済んでいる」を選んだ「提案」の行の戻し方。引き取った行動を、次の一手へ戻す。ほかの行動の追加ではnull。
+  AnswerReversal? _doneReversal(_IntakeRead read) {
+    final m = read.m;
+    if (!_actionCaptureOf(m) || m['done'] != true) return null;
+    final input = read.capturedInputId;
+    if (read.item.state == 'waiting' || input == null) return _reversalWaiting;
+    final place = m['project'] as String? ?? unassignedScope;
+    return _doneActionReversal(input) ??
+        (_listedSince(place, ulidTime(input.substring(3)))
+            ? _reversalChanged
+            : _reversalWaiting);
+  }
+
+  /// 引き取ると同時に完了にした行動（入力[input]）の戻し方。一覧に見当たらなければnull。
+  AnswerReversal? _doneActionReversal(String input) {
+    for (final scope in [unassignedScope, ...projects.keys]) {
+      for (final item in itemsOf(scope) ?? const <NowItemRef>[]) {
+        if (!item.action || item.inputId != input) continue;
+        if (itemRequestIdFor(item.key) != null) {
+          return _outstandingItemActions[item.key] == 'reopen'
+              ? _reversalSent
+              : _reversalWaiting;
+        }
+        final latest = _latestResolutions[item.key];
+        return item.resolved &&
+                (latest == null || latest == _doneInputs[input])
+            ? _reversalReady(ReopenItem(scope, item))
+            : _reversalBack;
+      }
+    }
+    return null;
   }
 
   /// 「やらない」にした候補の戻し方。まとめて送ったもののうち、いま戻せるものを戻す。

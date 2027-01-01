@@ -445,6 +445,7 @@ extension HubControllerItemRequests on HubController {
   /// 現状を1回だけ確かめ、1件ずつ別の依頼として保存する。手間の目安・札・期日・繰り返しは、どの行動にも同じものを付ける。
   /// [question]なら、次の一手でなく未解決（決めたい問い）に載せる。
   /// 保存を確認できない依頼が出たら、そこで止める（残りは保存しない）。[from]は1件のときだけ指定できる。
+  /// [done]なら、「提案」の行[from]を引き取ると同時に、完了にする（もう済んでいたもの）。
   Future<ActionBatch> requestActions(
     String projectId,
     List<String> texts, {
@@ -455,7 +456,11 @@ extension HubControllerItemRequests on HubController {
     RepeatRule? repeat,
     String? firmness,
     bool question = false,
+    bool done = false,
   }) async {
+    if (done && (from == null || from.key != null || question)) {
+      throw StateError('項目と操作を確認してください。');
+    }
     if (question && (from != null || projectId == unassignedScope)) {
       throw StateError('「まだ決めていないこと」に足す問いは、プロジェクトを選んで書いてください。');
     }
@@ -482,13 +487,18 @@ extension HubControllerItemRequests on HubController {
     }
     // 同じ内容の再試行だけを同じ操作として扱う。保存できたら操作IDを外すので、同じ文面を改めて足すこともできる。
     String keyOf(String text) =>
-        'action/$projectId/${digest(jsonEncode([text, from?.inputId, from?.text, from?.key, effort, contexts, due, repeat?.toJson(), ?firmness, if (question) 'open']))}';
+        'action/$projectId/${digest(jsonEncode([text, from?.inputId, from?.text, from?.key, effort, contexts, due, repeat?.toJson(), ?firmness, if (question) 'open', if (done) 'done']))}';
     var saved = 0;
     Object? error;
     final last = await _confirmedRequest(
       (parsed) {
         if (!parsed.intakeFeatures.actions) {
           throw StateError('Mac miniの本体が、次の一手を直接足すことに対応していません。本体を更新してください。');
+        }
+        if (done && !parsed.intakeFeatures.actionDone) {
+          throw StateError(
+            'Mac miniの本体が、この候補を1回で完了にすることに対応していません。本体を更新してください。',
+          );
         }
         if (question && !parsed.intakeFeatures.actionQuestions) {
           throw StateError('Mac miniの本体が、「まだ決めていないこと」に直接足すことに対応していません。本体を更新してください。');
@@ -561,10 +571,10 @@ extension HubControllerItemRequests on HubController {
           throw StateError('現状が更新されています。表示を確認してから操作してください。');
         }
         if (from != null && parsed.takenOver(from.inputId, from.text)) {
-          throw StateError('この行は既に「やることにする」を押しています。次の一手を確認してください。');
+          throw StateError('この候補は、既に自分のやることにしたか、済んだものにしています。「反映待ち」と次の一手を確かめてください。');
         }
         if (from != null && parsed.decliningSource(from)) {
-          throw StateError('この候補には「やらない」を送ってあります。「反映待ち」から取り消すと、「やることにする」を選べます。');
+          throw StateError('この候補には「やらない」を送ってあります。「反映待ち」から取り消すと、「${done ? 'もう済んでいる' : 'やることにする'}」を選べます。');
         }
         return keyOf(texts.first);
       },
@@ -589,6 +599,7 @@ extension HubControllerItemRequests on HubController {
               repeat: repeat,
               firmness: firmness,
               question: question,
+              done: done,
             );
           } catch (e) {
             // 1件も保存していなければ、失敗をそのまま伝える。途中の失敗は、保存できた件数と理由を一緒に伝える。
