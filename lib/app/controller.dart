@@ -17,6 +17,9 @@ import '../storage/recent_store.dart';
 import '../storage/item_op_store.dart';
 import '../storage/state_read_failures.dart';
 import '../core/repository.dart';
+import '../core/work_screen.dart';
+import '../core/work_sync.dart';
+import '../core/work_change.dart';
 import '../core/appearance.dart';
 import '../core/attention.dart';
 import '../core/confirm_list.dart';
@@ -42,7 +45,7 @@ import '../core/reflection.dart';
 import 'dart:math' show Random, min;
 
 import '../core/parser.dart' show clip, parseMarkdown, projectIdPattern;
-import '../core/secrets.dart' show SecretPolicy;
+import '../core/secrets.dart' show SecretPolicy, privacyPatternsPath;
 import '../ai/guided_services.dart';
 import '../app_version.dart';
 import '../remote/remote_vault_access.dart' show RemoteVault;
@@ -63,6 +66,7 @@ part 'controller/other_requests.dart';
 part 'controller/seen.dart';
 part 'controller/recent.dart';
 part 'controller/snapshot_cache.dart';
+part 'controller/work.dart';
 part 'controller/excerpts_metrics.dart';
 part 'controller/concerns.dart';
 part 'controller/goals.dart';
@@ -229,6 +233,8 @@ class HubController extends ChangeNotifier {
   /// 想定外のエラーの記録（端末内のみ）。残すのは`main`が`captureErrors`をつないだときだけ。
   final ErrorLog errorLog;
   VaultLocation? location;
+  WorkState? _work;
+  Future<void> _workQueue = Future.value();
   HubRepository? _repository;
   HubRepository? get repository => _repository;
 
@@ -691,6 +697,7 @@ class HubController extends ChangeNotifier {
     error = null;
     repository = null;
     location = target;
+    _work = null;
     pending = [];
     ownRequests = const {};
     withdrawnRequests = const [];

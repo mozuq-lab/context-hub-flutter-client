@@ -475,6 +475,8 @@ extension HubRepositoryIntake on HubRepository {
     )) {
       try {
         final doc = parseMarkdown(e.value), m = doc.meta, id = m['request_id'];
+        // 比較用の受付と拒否は比較画面で照合する。従来の未処理件数には含めない。
+        if (m['operation'] == 'work-change') continue;
         final kind = _intakeKindByOperation[m['operation']];
         if (m['schema_version'] != 1 ||
             id is! String ||

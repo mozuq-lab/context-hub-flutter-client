@@ -14,6 +14,7 @@ import '../app/controller.dart';
 import 'views.dart';
 import 'preference_sync_view.dart';
 import 'guided_view.dart';
+import 'work_trial.dart';
 import 'japanese.dart';
 import '../core/models.dart';
 import '../core/capture_progress.dart';
