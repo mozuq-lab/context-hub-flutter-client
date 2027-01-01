@@ -21,7 +21,7 @@ import 'nav_helpers.dart';
 import 'next_access.dart';
 import 'next_vault.dart';
 import 'periods_test.dart' show withPeriods;
-import 'policy_test.dart' show scopedFiles;
+import 'policy_test.dart' show scopedFiles, scopedPolicyId;
 import 'policy_views_test.dart' show folded;
 import 'project_current_test.dart' show withCurrent;
 import 'unassigned_proposals_test.dart' show inboxFiles, leadOf, sample;
@@ -313,14 +313,14 @@ void main() {
         >{
           '方針にする': (
             scopedFiles,
-            'CAN-01MATSH3KAYY2YJHMTFKRT5GKC',
+            scopedPolicyId,
             null,
             'review-approve',
             'を、方針にしました。',
           ),
           '外す': (
             scopedFiles,
-            'CAN-01MATSH3KAYY2YJHMTFKRT5GKC',
+            scopedPolicyId,
             null,
             'review-reject',
             'を、候補から外しました。',
@@ -405,7 +405,7 @@ void main() {
           final access = _GatedAccess(scopedFiles()),
               c = await sample(t, access, access.files);
           await openDirect(t, 'candidates');
-          await tapShown(t, at('review-CAN-01MATSH3KAYY2YJHMTFKRT5GKC'));
+          await tapShown(t, at('review-$scopedPolicyId'));
           await t.ensureVisible(at('review-reject'));
           await t.pumpAndSettle();
           prepare(access);

@@ -124,7 +124,9 @@ class _Access extends SeedAccess {
     for (final MapEntry(key: id, value: raw) in requests.entries)
       if (parseMarkdown(raw).body case final body
           when preferenceGroupsOf(body)?.contains(group) ?? false)
-        (id, (jsonDecode(body) as Map)['groups'][group]),
+        for (final MapEntry(:key, :value)
+            in ((jsonDecode(body) as Map)['groups'] as Map).entries)
+          if (preferenceGroupOf(key as String) == group) (id, value),
   ];
 
   /// 今日やることの、まだ送っていない版の日時を[by]だけ先にする（時計の進んだ端末で選んだことにする）。
@@ -177,14 +179,20 @@ class _Mini {
       final body = jsonDecode(doc.body) as Map, applied = <String>[];
       for (final MapEntry(key: group, value: entry)
           in (body['groups'] as Map).entries) {
+        // 本体と同じく、今日の選択は旧版と新版で1つの日時を比べ、新版が採用された後は旧版に戻さない。
+        if (group == todayGroup && groups.containsKey(todayAllGroup)) continue;
         final now = DateTime.now().toUtc(),
             sent = DateTime.parse('${entry['updated_at']}'),
             at = sent.isAfter(now) ? now : sent,
-            known = groups[group] as Map?;
+            known =
+                (groups[group] ??
+                        (group == todayAllGroup ? groups[todayGroup] : null))
+                    as Map?;
         if (known != null &&
             !at.isAfter(DateTime.parse('${known['updated_at']}'))) {
           continue;
         }
+        if (group == todayAllGroup) groups.remove(todayGroup);
         groups['$group'] = {
           'updated_at': at.toIso8601String(),
           'device': body['device'],
@@ -433,6 +441,16 @@ void main() {
     });
   });
 
+  // 旧版では選べる件数に上限があり、「明日も」は選択に含めず、締めの記録から読み取る。
+  Map<String, String> legacyToday() {
+    final files = nextVault(_seeds);
+    files[intakeFeaturesPath] = jsonEncode(
+      (jsonDecode(files[intakeFeaturesPath]!) as Map)
+        ..['today_picks'] = {'max': 3, 'carry_max': 6, 'text_max_chars': 40},
+    );
+    return files;
+  }
+
   Map<String, String> allToday({int bytes = 32768}) {
     final files = nextVault(_seeds);
     files[intakeFeaturesPath] = jsonEncode(
@@ -467,7 +485,7 @@ void main() {
   });
 
   test('旧本体や容量超過のときは一部だけ送らず、更新後も遅れて届いた旧形式に戻さない', () async {
-    for (final files in [nextVault(_seeds), allToday(bytes: 350)]) {
+    for (final files in [legacyToday(), allToday(bytes: 350)]) {
       final (c, access) = await _device(files);
       await c.enablePreferenceSync(useVault: false);
       for (final i in [0, 1, 2, 3]) {
@@ -806,7 +824,7 @@ void main() {
     });
 
     test('1日を締めたことは、選んだものが同じでも送り、ほかの端末でも「明日も」のまま次の日に残る', () async {
-      final (c, access) = await _device();
+      final (c, access) = await _device(legacyToday());
       await c.enablePreferenceSync(useVault: false);
       await c.setToday(_project, _key(0), true);
       await c.sendPreferences();
@@ -1027,7 +1045,7 @@ void main() {
       await c.sendPreferences();
       await mini.exchange([(c, access)]);
       final before = DateTime.parse(
-        (mini.groups[todayGroup]! as Map)['updated_at'] as String,
+        (mini.groups[todayAllGroup]! as Map)['updated_at'] as String,
       );
       const edited = [Seed('会場の見積もりを2社に頼む'), ..._rest];
       access.files = {...nextVault(edited), clientPreferencesPath: mini.file};

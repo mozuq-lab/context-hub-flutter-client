@@ -15,6 +15,7 @@ class _IntakeKind {
     this.prepare,
     this.accept,
     this.resultInput = true,
+    this.comparison = false,
     this.refused,
     this.apply,
     this.record,
@@ -53,6 +54,9 @@ class _IntakeKind {
   /// 受領結果の`inputId`が、この依頼で作った入力か。整理のやり直し・資料の印の`inputId`は対象のメモ
   /// （依頼で作った入力ではない）なので、依頼の状態（整理済み・整理失敗）には使わない。
   final bool resultInput;
+
+  /// 比較用の画面で、端末に残した本人の入力と受領結果を照合する依頼。
+  final bool comparison;
 
   /// Mac miniが理由付きで断ったときに、見出しの説明を依頼の種類に合わせて書き換える。
   final void Function(_IntakeRead read, Map error)? refused;
@@ -245,6 +249,7 @@ final List<_IntakeKind> _intakeKinds = [
   _answerUndoKind,
   _researchCancelKind,
   _organizeSkipKind,
+  _workChangeKind,
 ];
 
 /// 操作名 → 定義。

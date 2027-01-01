@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../app/controller.dart';
 import '../core/work_sync.dart';
+import 'ask_before.dart';
+import 'parts.dart';
 
 /// 毎回、本人が一時Vaultを確認する。通常画面の保存先や次回の起動先は変えない。
 Future<void> openWorkTrial(BuildContext context, HubController c) async {
@@ -9,32 +11,14 @@ Future<void> openWorkTrial(BuildContext context, HubController c) async {
   if (location == null || location.handle == 'sample' || c.remote != null) {
     return;
   }
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      scrollable: true,
-      title: const Text('比較用の一覧'),
-      content: Text(
-        '「${location.name}」がテスト用の一時Vaultか確認してください。\n\nここで確定した項目は従来の一覧に出ません。実際の記録には使わないでください。',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: const Text('やめる'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(ctx, true),
-          child: const Text('一時Vaultで試す'),
-        ),
-      ],
-    ),
+  final ok = await askBefore(
+    context,
+    '比較用の一覧',
+    '「${location.name}」がテスト用の一時Vaultか確認してください。\n\nここで確定した項目は従来の一覧に出ません。実際の記録には使わないでください。',
+    '一時Vaultで試す',
   );
-  if (!context.mounted || ok != true || location != c.location) return;
-  await showDialog<void>(
-    context: context,
-    useSafeArea: false,
-    builder: (_) => Dialog.fullscreen(child: _Trial(c)),
-  );
+  if (!context.mounted || !ok || location != c.location) return;
+  await showForm<void>(context, (_) => Dialog.fullscreen(child: _Trial(c)));
 }
 
 class _Trial extends StatefulWidget {
@@ -78,6 +62,7 @@ class _TrialState extends State<_Trial> {
       final waiting = busy || c.loading || c.saving;
       return Scaffold(
         appBar: AppBar(
+          automaticallyImplyLeading: false,
           title: const Text('比較用の一覧'),
           actions: [
             IconButton(
@@ -85,6 +70,7 @@ class _TrialState extends State<_Trial> {
               onPressed: waiting ? null : refresh,
               icon: const Icon(Icons.refresh),
             ),
+            const CloseButton(),
           ],
         ),
         body: SafeArea(
@@ -199,25 +185,14 @@ class _Pending extends StatelessWidget {
           if (request.status == WorkStatus.refused)
             TextButton(
               onPressed: () async {
-                final confirmed = await showDialog<bool>(
-                  context: context,
-                  builder: (ctx) => AlertDialog(
-                    scrollable: true,
-                    title: const Text('この端末の入力を消しますか？'),
-                    content: const Text('拒否された入力だけを片付けます。Vaultの依頼には触れません。'),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(ctx, false),
-                        child: const Text('残す'),
-                      ),
-                      TextButton(
-                        onPressed: () => Navigator.pop(ctx, true),
-                        child: const Text('入力を消す'),
-                      ),
-                    ],
-                  ),
+                final confirmed = await askBefore(
+                  context,
+                  'この端末の入力を消しますか？',
+                  '拒否された入力だけを片付けます。Vaultの依頼には触れません。',
+                  '入力を消す',
+                  keep: '残す',
                 );
-                if (confirmed != true || !context.mounted) return;
+                if (!confirmed || !context.mounted) return;
                 try {
                   await c.clearRefusedWork(request.id);
                 } catch (_) {

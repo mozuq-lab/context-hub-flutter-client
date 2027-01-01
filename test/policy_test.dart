@@ -14,6 +14,12 @@ Map<String, dynamic> scopedFixture() =>
         as Map<String, dynamic>;
 Map<String, String> scopedFiles() =>
     Map<String, String>.from(scopedFixture()['files'] as Map);
+
+/// 見本を作り直すたびにIDが変わるので、一覧から対象の方針を特定する。
+final scopedPolicyId = ReviewRepository(VaultSnapshot(scopedFiles())).pending
+    .singleWhere((i) => i.kind == 'decision' && i.title == '新しい採用候補')
+    .id;
+
 void main() {
   test('本体と同じ全文・有効範囲を読みproject内の知識を閲覧できる', () {
     final repo = HubRepository(VaultSnapshot(scopedFiles())),

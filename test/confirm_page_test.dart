@@ -18,6 +18,7 @@ import 'milestones_revisits_test.dart' show ulidId, withRevisit;
 import 'nav_helpers.dart';
 import 'next_access.dart';
 import 'next_vault.dart' show Seed, SeedKind, dueMark, seedInput, seedKey;
+import 'review_test.dart' show review, reviewFiles;
 
 /// 「確認」の画面。1件ずつ答えるカードと、種類ごとにまとめて決める画面の、答えと依頼・送った後の動きを確かめる。
 ///
@@ -111,8 +112,10 @@ Map<String, Object?> request(SeedAccess access) => {
 String tagOf(ConfirmSeed seed) => seedTag(confirmSeeds(), seed.index);
 
 /// 見本のプロジェクト案と、コミット履歴の下書き。
-const proposal = 'PCAN-01MATSH0WWGQ5NVC9085GNDYZT',
-    draft = 'GDR-01M7AAAAAAAAAAAAAAAAAAAAAA';
+final proposal = review(reviewFiles()).pending
+    .singleWhere((i) => i.kind == 'project' && i.title == 'ノート管理の改善')
+    .id;
+const draft = 'GDR-01M7AAAAAAAAAAAAAAAAAAAAAA';
 
 /// 「いつかやる」の見直しに並ぶ、休んでいるプロジェクトの鍵。
 final zine = digest('project:zine').substring(0, 12);

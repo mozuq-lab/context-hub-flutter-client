@@ -135,6 +135,9 @@ void main() {
     await c.refreshWork();
     expect(c.work.pending.single.status, WorkStatus.refused);
     expect(c.work.pending.single.command, create);
+    // 本人の文は比較画面だけに残す。従来の反映待ち・取り消しの対象にはしない。
+    expect(c.repository!.intake.where((s) => s.id == req), isEmpty);
+    expect(c.repository!.problemPaths, isNot(contains('Input/$req.md')));
     await c.clearRefusedWork(req);
     expect(c.work.pending, isEmpty);
     expect(a.requests, hasLength(1));
