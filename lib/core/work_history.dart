@@ -1,0 +1,201 @@
+import 'models.dart';
+import 'repository.dart';
+import 'work_sync.dart';
+
+enum HistoryKind {
+  all('すべて'),
+  complete('作業の完了'),
+  close('検討の終了'),
+  decision('決定・変更'),
+  record('記録');
+
+  const HistoryKind(this.label);
+  final String label;
+}
+
+/// 本体の一つの受付を一行のまま絞り込む。結論を確定した行は「検討の終了」からも読める。
+class WorkEvent {
+  const WorkEvent(
+    this.id,
+    this.action,
+    this.label,
+    this.text,
+    this.date, {
+    this.item,
+    this.decision,
+    this.record,
+    this.appended = false,
+  });
+  final String id, action, label, text, date;
+  final WorkRow? item, decision;
+  final HubRecord? record;
+  final bool appended;
+
+  bool matches(HistoryKind kind) => switch (kind) {
+    HistoryKind.all => true,
+    HistoryKind.complete => action == 'complete',
+    HistoryKind.close => action == 'close' || (action == 'decide' && !appended),
+    HistoryKind.decision => const {
+      'record_decision',
+      'decide',
+      'withdraw',
+      'reconsider',
+      'judgment',
+    }.contains(action),
+    HistoryKind.record => record != null,
+  };
+}
+
+/// 一覧・詳細・履歴では同じ世代のIDを参照する。旧判断には本人が結論を残さなかったものもある。
+class WorkHistoryIndex {
+  WorkHistoryIndex(this.screen);
+  final WorkRow screen;
+  String get generation => screen['generation'];
+  List<WorkRow> _rows(String key) =>
+      (screen['view'][key] as List).cast<WorkRow>();
+  late final items = {
+    for (final i in _rows('items')) i['item_id'] as String: i,
+  };
+  late final series = {
+    for (final s in _rows('series')) s['series_id'] as String: s,
+  };
+  late final decisions = {
+    for (final d in [..._rows('decisions'), ..._rows('judgments')])
+      if (d['decision_id'] case final String id) id: d,
+  };
+  late final _questions = {
+    for (final i in items.values)
+      if (i['series_id'] != null &&
+          (i['state'] == 'open' || i['state'] == 'held'))
+        i['series_id'] as String: i,
+  };
+  WorkRow? reviewing(WorkRow row) => _questions[row['series_id']];
+  WorkRow? current(WorkRow row) =>
+      decisions[series[row['series_id']]?['head_id']];
+  late final _made = {
+    for (final h in _rows('history'))
+      if (h['action'] == 'decide' || h['action'] == 'record_decision')
+        h['decision_id'] as String: h['recorded_at'] as String,
+  };
+  String decidedAt(WorkRow d) {
+    final at = _made[d['decision_id']];
+    return at == null ? d['decided_on'] ?? '' : displayTime(DateTime.parse(at));
+  }
+
+  List<WorkRow> active(String? projectId) => [
+    for (final id in screen['summary']['decision_ids'])
+      if (decisions[id]?['project_id'] == projectId) decisions[id]!,
+  ];
+  bool reviewDue(WorkRow d) =>
+      (screen['summary']['review']['decisions'] as List).contains(
+        d['decision_id'],
+      );
+
+  /// 同じ系列でも、閉じた問いの基準が古ければ追記や再開をしない。
+  bool stale(WorkRow item) {
+    if (item['series_id'] == null) return false;
+    final other = reviewing(item);
+    return current(item)?['decision_id'] != item['base_decision_id'] ||
+        (other != null && other['item_id'] != item['item_id']);
+  }
+
+  List<WorkEvent> events(String? projectId, HubRepository? repo) {
+    final entries = <WorkEvent>[];
+    final replied = {
+      for (final r in _rows('replies'))
+        r['candidate']['candidate_id']: r['candidate'] as WorkRow,
+    };
+    // 履歴は新しい順。結論なしで閉じてからの追記は、もう一度閉じた件数に含めない。
+    final closed = <String>{}, additions = <int>{};
+    for (final row in _rows('history').reversed) {
+      final id = row['item_id'];
+      if (id is! String) continue;
+      if (row['action'] == 'close') closed.add(id);
+      if (row['action'] == 'reopen') closed.remove(id);
+      if (row['action'] == 'decide' && closed.remove(id)) {
+        additions.add(row['sequence']);
+      }
+    }
+    for (final row in _rows('history')) {
+      final appended = additions.contains(row['sequence']);
+      final a = row['action'] as String;
+      final item = items[row['item_id']],
+          decision = decisions[row['decision_id']];
+      final source = decision ?? item ?? replied[row['candidate_id']];
+      if (source == null || source['project_id'] != projectId) continue;
+      final label = switch (a) {
+        'create' => item?['kind'] == 'question' ? '問いを追加' : 'やることを追加',
+        'accept' => '提案を採用',
+        'link' => '提案を関連付け',
+        'dismiss' => '提案を見送り',
+        'restore' => '提案を復帰',
+        'undo_accept' => '提案への返答を取り消し',
+        'edit' => '項目を編集',
+        'select' => '今日に追加',
+        'unselect' => '今日から外した',
+        'complete' => '作業を完了',
+        'hold' => '検討を保留',
+        'resume' => '保留を解除',
+        'reopen' => item?['kind'] == 'question' ? '検討を再開' : 'やることに戻した',
+        'close' => '結論なしで終了',
+        'record_decision' => '決定を直接記録',
+        'decide' when appended => '結論を追記',
+        'decide' => decision?['previous_id'] != null ? '決め直した' : '結論を記録',
+        'reconsider' => '再検討を開始',
+        'withdraw' => '決定を撤回',
+        _ => '本人の操作',
+      };
+      entries.add(
+        WorkEvent(
+          '${row['sequence']}',
+          a,
+          label,
+          source['conclusion'] ?? source['text'] ?? source['quote'],
+          displayTime(DateTime.parse(row['recorded_at'])),
+          appended: appended,
+          item: item,
+          decision: decision,
+        ),
+      );
+    }
+    for (final j in _rows('judgments')) {
+      if (j['project_id'] != projectId) continue;
+      entries.add(
+        WorkEvent(
+          j['resolution_id'],
+          j['conclusion'] == null ? 'legacy' : 'judgment',
+          j['conclusion'] == null ? '旧版の判断（結論なし）' : '旧版の決定',
+          j['conclusion'] ?? j['question'],
+          j['decided_on'],
+          decision: j,
+        ),
+      );
+    }
+    if (repo != null) {
+      for (final r in repo.relatedCandidates) {
+        if (r.owner != projectId &&
+            !(projectId != null && r.related.contains(projectId))) {
+          continue;
+        }
+        final record = r.latest;
+        entries.add(
+          WorkEvent(
+            record.sourceId,
+            'record',
+            r.root.kind == 'work-summary' ? '作業の記録' : 'メモ',
+            record.title,
+            displayTime(record.at),
+            record: record,
+          ),
+        );
+      }
+    }
+    // 同じ分の操作は新しい受付を先に保つ。
+    final ordered = entries.indexed.toList()
+      ..sort((a, b) {
+        final date = b.$2.date.compareTo(a.$2.date);
+        return date == 0 ? a.$1.compareTo(b.$1) : date;
+      });
+    return ordered.map((e) => e.$2).toList();
+  }
+}

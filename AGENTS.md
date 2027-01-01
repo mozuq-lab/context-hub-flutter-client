@@ -25,6 +25,8 @@ Mac・Androidの一時Vaultで本人が設定から明示的に開く画面で�
 
 比較用の一覧は `lib/ui/work_board.dart`、項目の確認・採否は `lib/ui/work_items.dart`、相談の送信前検査は `lib/core/work_advice.dart` に置きます。資料専用の依頼は `reference_only` が機能宣言にあるときだけ送ります。
 
+比較画面の決定と履歴は `lib/core/work_history.dart` と `lib/ui/work_decisions.dart` で扱います。本人の有効な結論は一覧のID順で読み、同じ受付を履歴の「すべて」に重ねません。旧版の判断を新たな決定として送り直しません。
+
 ## 使い方の説明の足し方
 
 - 機能の説明は、READMEではなく`docs/guide/`の場面ごとの文書（`write.md`・`next.md`など）に、`##`の見出し1つと本文で足す。同じ文書を、アプリの「使い方を探す」と各画面の「?」がそのまま読む（`pubspec.yaml`のassets、`lib/core/guide.dart`）。

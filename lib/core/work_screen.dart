@@ -367,9 +367,11 @@ void _validate(_Json screen) {
     );
   }
   // 旧判断には結論を記入しなかったものもある。有効な結論だけを新形式と合わせて照合する。
+  _index(judgments, 'resolution_id', 'RES');
   for (final j in judgments) {
     _check(
       _text(j['question']) &&
+          (j['conclusion'] == null) == (j['decision_id'] == null) &&
           _validId(j['input_id'], 'IN') &&
           validScheduleDate(j['decided_on']) &&
           (j['state'] != 'active' || j['decision_id'] != null),
@@ -377,6 +379,7 @@ void _validate(_Json screen) {
     if (j['decision_id'] != null) {
       _check(
         _validId(j['decision_id'], 'WD') &&
+            _validId(j['series_id'], 'WS') &&
             _text(j['conclusion']) &&
             !decisions.containsKey(j['decision_id']),
       );
@@ -414,6 +417,27 @@ void _validateHistory(
           DateTime.tryParse(row['recorded_at']) != null &&
           (row['decision_id'] == null ||
               decisions.containsKey(row['decision_id'])),
+    );
+    if (const {
+      'decide',
+      'record_decision',
+      'reconsider',
+      'withdraw',
+    }.contains(row['action'])) {
+      final decision = decisions[row['decision_id']];
+      _check(
+        decision != null &&
+            !decision.containsKey('resolution_id') &&
+            row['series_id'] == decision['series_id'] &&
+            (row['action'] != 'decide' ||
+                (row['item_id'] != null &&
+                    row['item_id'] == decision['item_id'])),
+      );
+    }
+    _check(
+      row['item_id'] != null ||
+          row['decision_id'] != null ||
+          row['candidate_id'] != null,
     );
     last = n;
     void target(String id, String revision, Map<String, _Json> index) {

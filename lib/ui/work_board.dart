@@ -7,6 +7,7 @@ import '../core/work_sync.dart';
 import 'dialogs/project_current_dialog.dart';
 import 'notice.dart';
 import 'work_items.dart';
+import 'work_decisions.dart';
 import 'work_support.dart';
 
 /// 比較用の一覧では本人の項目だけを数え、提案と下書きは開いたときに読む。
@@ -89,8 +90,15 @@ class _BoardState extends State<WorkBoard> {
     );
   }
 
-  Future<void> open(WorkRow item) =>
-      showWorkItem(context, c, item, candidate: false);
+  Future<void> open(WorkRow item) => showWorkItem(
+    context,
+    c,
+    item,
+    candidate: false,
+    decide: item['kind'] == 'question' && item['legacy'] != true
+        ? () => showWorkDecision(context, c, item)
+        : null,
+  );
 
   Widget item(WorkRow row, {String? reasons}) {
     final id = row['item_id'];
@@ -253,6 +261,7 @@ class _BoardState extends State<WorkBoard> {
             (cmd) => c.sendWork(cmd, gen),
           ),
         ),
+        WorkHistory(key: ValueKey(project), controller: c, projectId: project),
         if (p != null)
           TextButton(
             onPressed: () => leave('project:${p.id}'),
@@ -294,6 +303,8 @@ class _BoardState extends State<WorkBoard> {
               item,
               folded: !due,
             ),
+        const Divider(),
+        WorkDecisions(controller: c, projectId: project),
       ],
     );
     return LayoutBuilder(

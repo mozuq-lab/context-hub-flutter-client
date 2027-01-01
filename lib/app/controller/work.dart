@@ -258,7 +258,7 @@ extension HubWork on HubController {
           work.blocked(cmd)) {
         throw StateError('反映待ちか更新中です。表示を更新してから確認してください。');
       }
-      await _confirmedRequest(
+      final saved = await _confirmedRequest(
         (parsed) {
           final fresh = readWorkView(parsed.snapshot.files, previous: previous);
           if (!fresh.supported) throw StateError('この本体では比較用の操作を送れません。');
@@ -292,7 +292,23 @@ extension HubWork on HubController {
           localDay: localToday ? previous.screen!['day'] : null,
         ),
       );
-      await _updateWork(target);
+      try {
+        await _updateWork(target);
+      } catch (_) {
+        // Inputへの保存後に端末の確認情報を読めなくても、別の受付IDで同じ結論を送らない。
+        if (!_disposed && location == target) {
+          _work = WorkState(readWorkView(const {}, previous: previous), [
+            ...work.pending,
+            WorkRequest(
+              saved.requestId,
+              cmd,
+              saved.saved ? WorkStatus.saved : WorkStatus.uncertain,
+            ),
+          ], work.local);
+          _changed();
+        }
+        // 通常の保存時と同様にフォームを閉じ、以降は一覧の同じ受付IDで状態を追う。
+      }
     });
   }
 }
