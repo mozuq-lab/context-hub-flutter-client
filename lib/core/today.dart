@@ -682,10 +682,10 @@ bool todayOpen(HubRepository repo, TodayPick pick, {String? since}) {
 
 /// 選んだもの[entry]が、反映まで済んで片付いているか。依頼を送って反映を待っているものは含めない。[since]は今日の3つを選んだ日。
 ///
-/// 「いつかやる」へ移した項目は、今はやらないと決めたものなので片付いたものとする。定例は、選んだ日から後に回を片付けていれば
-/// 片付いたものとする。
+/// 「いつかやる」へ移した項目は、今はやらないと決めたものなので片付いたものとする（元の欄へ戻すよう頼んだ後は、反映を待たずに、
+/// やるものとして扱う）。定例は、選んだ日から後に回を片付けていれば片付いたものとする。
 bool todaySettled(HubRepository repo, TodayEntry entry, {String? since}) =>
     entry.done ||
-    entry.someday ||
+    (entry.someday && !repo.comingBack(entry.item!.key)) ||
     (!repo.roundRequested(entry.pick.itemKey) &&
         todayRoundCleared(repo, entry.pick, since));

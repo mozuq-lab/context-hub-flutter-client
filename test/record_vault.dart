@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:context_hub_client/core/models.dart' show digest;
 import 'package:context_hub_client/core/parser.dart' show encodePacket;
 
 import 'fixtures.dart';
@@ -46,6 +47,16 @@ class Memo {
 
   String get id => ulidId('IN', n);
   String get path => '00_inbox/${(happened ?? at).substring(0, 10)}_$id.md';
+}
+
+/// 本体が書いたときのままの生成物（整合性の印つき）。
+String _generated(Map<String, Object?> meta, String body) {
+  final lines = [
+        for (final MapEntry(:key, :value) in meta.entries)
+          '$key: ${jsonEncode(value)}\n',
+      ].join(),
+      hash = digest('---\n$lines---\n$body');
+  return '---\n${lines}generated_hash: sha256:$hash\n---\n$body';
 }
 
 /// [files]に、メモ[list]を足す。
@@ -105,7 +116,7 @@ Map<String, String> withMemoList(Map<String, String> files, List<Memo> list) {
       });
     }
     if (m.idea case final idea?) {
-      out['20_ideas/${ulidId('IDEA', m.n)}.md'] = encodePacket({
+      out['20_ideas/${ulidId('IDEA', m.n)}.md'] = _generated({
         'schema_version': 1,
         'generated_by': {'model': 'mock', 'prompt_version': 1},
         'generated_at': m.at,
@@ -121,6 +132,62 @@ Map<String, String> withMemoList(Map<String, String> files, List<Memo> list) {
     }
   }
   return out;
+}
+
+/// [files]に、メモ[root]を編集した後の文[edit]を、AIが読み終えた記録を足す（[at]は読み終えた日時）。拾ったものはない。
+/// [idea]があれば、編集した後の文からも、アイデアを作り直す。
+Map<String, String> withReadEdit(
+  Map<String, String> files,
+  Memo root,
+  Memo edit, {
+  required String at,
+  String? idea,
+}) {
+  final evidence = [root, edit];
+  return {
+    ...files,
+    '90_system/receipts/${edit.id}.json': jsonEncode({
+      'schema_version': 1,
+      'input_id': edit.id,
+      'input_hash': digest(files[edit.path]!),
+      'status': 'organized',
+      'attempts': 1,
+      'organized_at': at,
+      'root_input_id': root.id,
+      'evidence_ids': [for (final m in evidence) m.id],
+      'evidence_hash': digest(
+        evidence.map((m) => '${m.id}:${digest(files[m.path]!)}').join('\n'),
+      ),
+      'llm': {'provider': 'mock', 'model': 'mock', 'prompt_version': 1},
+      'result': {
+        'category': idea == null ? 'unclassified' : 'idea',
+        'summary': idea ?? edit.text,
+        'project_candidates': <Object?>[],
+        'next_action_suggestions': <Object?>[],
+        'extracted': {
+          for (final s in ['current', 'next', 'open']) s: <Object?>[],
+        },
+        'knowledge_candidate': null,
+        'new_project_hint': null,
+      },
+      'writes': <Object?>[],
+      'error': null,
+    }),
+    if (idea != null)
+      '20_ideas/${ulidId('IDEA', root.n)}.md': _generated({
+        'schema_version': 1,
+        'generated_by': {'model': 'mock', 'prompt_version': 1},
+        'generated_at': at,
+        'input_ids': [for (final m in evidence) m.id],
+        'source': 'flutter',
+        'occurred_at': root.at,
+        'origin': 'user-note',
+        'verified': false,
+        'id': ulidId('IDEA', root.n),
+        'category': 'idea',
+        'project_candidates': <Object?>[],
+      }, '# アイデア（AI生成・未検証）\n\n$idea\n'),
+  };
 }
 
 /// サンプルから、メモとアイデアを除いたVault。

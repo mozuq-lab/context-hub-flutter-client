@@ -294,7 +294,7 @@ extension HubNextRow on HubViewState {
     }
     // AIのまとめの文には、もとにした記録の数を添える。
     if (row.section == 'current') {
-      final count = row.entry!.references.length;
+      final count = repo.sourcesOf(row.entry!.references).length;
       return count == 0 ? null : say('記録$count件');
     }
     if (item == null) return null;

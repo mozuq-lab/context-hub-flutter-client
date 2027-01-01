@@ -862,23 +862,20 @@ extension HubToday on HubViewState {
   static const nearPart = 'today-near';
 
   Widget _nearPart(TodayView view, NextView rows) {
-    const title = '期日が近いもの', limit = 5;
-    // 残りが1件だけなら、畳んでも場所は変わらないので出す。
-    final near = view.near,
-        cut = near.length > limit + 1 && !nextOpened.contains(nearPart),
-        shown = cut ? near.take(limit).toList() : near;
+    const title = '期日が近いもの';
+    final (:shown, :hidden) = splitRows(nearPart, view.near, limit: 5);
     return KeepInView(
       key: const ValueKey('part-near'),
       active: nextReveal == nearPart,
       child: screenPart('near', [
         nextInset(const HubSection(title, key: Key(nearPart))),
         for (final row in shown) nextRow(row, rows),
-        if (cut)
+        if (hidden.isNotEmpty)
           Padding(
             padding: EdgeInsets.only(
               left: HubRow.textInset(HubLook.of(context)),
             ),
-            child: moreRows(nearPart, title, near, shown: shown.length),
+            child: moreRows(nearPart, title, hidden),
           ),
       ]),
     );
@@ -952,17 +949,19 @@ extension HubToday on HubViewState {
         doing = [
           for (final r in view.doing)
             if (!offered.contains(r.id)) r,
-        ],
-        shown = nextOpened.contains(_doingPart)
-            ? doing
-            : doing.take(todayContinues).toList();
+        ];
+    final (:shown, :hidden) = splitRows(
+      _doingPart,
+      doing,
+      limit: todayContinues,
+    );
     return screenPart('continue', [
       nextInset(const HubSection('続きから', key: Key('today-continue'))),
       for (final row in shown) nextRow(row, rows),
-      if (shown.length < doing.length)
+      if (hidden.isNotEmpty)
         Padding(
           padding: EdgeInsets.only(left: HubRow.textInset(look)),
-          child: moreRows(_doingPart, '取りかかり中', doing, shown: shown.length),
+          child: moreRows(_doingPart, '取りかかり中', hidden),
         ),
       if (shown.isNotEmpty && view.continues.isNotEmpty)
         const SizedBox(height: 6),

@@ -9,6 +9,7 @@ import 'package:context_hub_client/ui/look/buttons.dart';
 import 'package:context_hub_client/ui/look/milestone_track.dart';
 import 'package:context_hub_client/ui/look/row.dart';
 import 'package:context_hub_client/ui/look/selectable_phrase.dart';
+import 'package:context_hub_client/ui/look/tap.dart';
 import 'package:context_hub_client/ui/record_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -22,7 +23,8 @@ import 'fixtures.dart';
 import 'milestones_revisits_test.dart'
     show ms2, ms3, threeMilestones, ulidId, withMilestones;
 import 'nav_helpers.dart';
-import 'next_access.dart' show press;
+import 'next_access.dart';
+import 'next_vault.dart';
 import 'project_current_test.dart' show withCurrent;
 import 'record_vault.dart';
 import 'widget_test.dart' show MemoryUIAccess;
@@ -70,6 +72,38 @@ Future<void> _sync(
   });
   await c.reload();
   await settleRows(tester);
+}
+
+/// 見本の行[seeds]だけのVaultで、見本のプロジェクトの画面を開く。[status]はプロジェクトの状態。
+Future<(HubController, SeedAccess)> _seeded(
+  WidgetTester t,
+  List<Seed> seeds, {
+  String status = 'active',
+}) async {
+  const path = '10_projects/$projectId/project.md';
+  final opened = await startNext(
+    t,
+    seeds,
+    size: _wide,
+    change: (files) => {
+      ...files,
+      path: files[path]!.replaceFirst('status: active', 'status: $status'),
+    },
+  );
+  await openDirect(t, 'project:$projectId');
+  return opened;
+}
+
+/// 「いつかやる」へ移した印。[days]日前に移した。
+Map<String, Object?> _someday(int days) {
+  final on = addScheduleDays(hubToday(), -days);
+  return {
+    'someday': {
+      'id': 'SMD-${'$days'.padLeft(26, '1')}',
+      'since': on,
+      'reviewed': on,
+    },
+  };
 }
 
 Map<String, dynamic> _sent(MemoryUIAccess access) =>
@@ -363,6 +397,128 @@ void main() {
       expect(at('now-conflict'), findsNothing);
       expect(find.text(HubProject.changedWarning), findsOneWidget);
     });
+
+    testWidgets('メモを編集した後は、まとめに届くまでだけ、ふつうの色で知らせ、AIに渡す文章を作れない訳を言う', (t) async {
+      const root = Memo(
+            801,
+            '土は来週買う。',
+            at: '2026-11-01T00:00:00Z',
+            project: projectId,
+          ),
+          edit = Memo(802, '土はもう買った。', at: '2026-11-02T00:00:00Z', edits: 801);
+      final copied = <String>[];
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied.add((call.arguments as Map)['text'] as String);
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      final files = withMemoList(fixtureFiles(), [root, edit]),
+          late = find.byWidgetPredicate((w) => w is HubNote && w.late);
+      final (c, access) = await _open(t, files);
+      expect(t.widget<HubNote>(at('project-before-edit')).late, isFalse);
+      expect(late, findsNothing);
+      await press(t, at('copy-context'));
+      expect(noticeText(t), contains('編集したメモが、まだプロジェクトのまとめに反映されていない'));
+      expect(copied, isEmpty);
+      // AIが読み終え、まとめも書き直された。拾ったことがなくても、止まり続けない。
+      access.current = fixture(
+        withReadEdit(files, root, edit, at: '2026-11-02T01:00:00Z'),
+      );
+      await c.reload();
+      await settleRows(t);
+      expect(at('project-before-edit'), findsNothing);
+      expect(late, findsNothing);
+      await press(t, at('copy-context'));
+      expect(copied.single, contains('土はもう買った。'));
+    });
+
+    testWidgets('前回見てから増えた項目を並べ、押すと中身を出す。候補にも「NEW」を付ける', (t) async {
+      const seeds = [Seed('会場の見積もりを頼む')],
+          more = [
+            ...seeds,
+            Seed('机を並べる', day: 2),
+            Seed('椅子を借りる', day: 3),
+            Seed('案内を刷る', day: 4),
+            Seed('名札を用意する', day: 5),
+            Seed('受付の係を決める', kind: SeedKind.summary, day: 6),
+          ];
+      final (c, access) = await _seeded(t, seeds);
+      expect(at('project-changes'), findsNothing);
+      await openPage(t, 'home');
+      access.files = nextVault(more);
+      await c.reload();
+      await openDirect(t, 'project:$projectId');
+      _says(at('project-changes'), '新しい項目が5件');
+      // 3件まで出し、残りは「ほかN件」に畳む。
+      String line(int i) => t.widget<HubTap>(at('project-added-$i')).label!;
+      expect(line(0), '新しい項目: 机を並べる（次の一手）');
+      expect(at('project-added-3'), findsNothing);
+      await press(t, at('project-added-more'));
+      final last = [for (var i = 0; i < 5; i++) line(i)]
+          .indexWhere((l) => l.contains('受付の係を決める'));
+      expect(line(last), '新しい項目: 受付の係を決める（やることの候補）');
+      await press(t, at('project-added-$last'));
+      expect(
+        find.descendant(
+          of: at('next-pane'),
+          matching: find.text('受付の係を決める', findRichText: true),
+        ),
+        findsWidgets,
+      );
+      await press(t, at('pane-close'));
+      // 右の欄の候補も、新しいものだと分かる。
+      expect(
+        find.descendant(
+          of: at('project-candidates-rows').evaluate().isEmpty
+              ? at('next-pane')
+              : at('project-candidates-rows'),
+          matching: find.byType(FreshMark),
+        ),
+        findsOneWidget,
+      );
+    });
+  });
+
+  group('いつかやる', () {
+    for (final (status, name) in const [
+      ('active', '進行中'),
+      ('paused', '休んでいる'),
+      ('done', '終わった'),
+    ]) {
+      testWidgets('$nameプロジェクトでも、置いた項目をその場で開いて、いまやることにできる', (t) async {
+        final seeds = [
+          const Seed('会場の見積もりを頼む'),
+          Seed('棚を作る', marks: _someday(3), day: 2),
+          Seed('犬を飼うか', kind: SeedKind.question, marks: _someday(40), day: 3),
+        ];
+        final (_, access) = await _seeded(t, seeds, status: status);
+        await press(t, at('project-someday'));
+        // 長く見直していない順。次の一手も、決めることも並べる。
+        final old = at('next-row-${seedTag(seeds, 2)}'),
+            recent = at('next-row-${seedTag(seeds, 1)}');
+        expect(t.getTopLeft(old).dy, lessThan(t.getTopLeft(recent).dy));
+        await openRow(t, recent);
+        await press(t, at('pane-someday-start'));
+        expect(
+          (
+            access.sent.single.meta['operation'],
+            access.sent.single.meta['item_key'],
+            access.sent.single.meta['someday'],
+          ),
+          ('item-someday', seedKey(seeds, 1), null),
+        );
+      });
+    }
   });
 
   group('このプロジェクトについて', () {
@@ -392,6 +548,42 @@ void main() {
   });
 
   group('次の一手', () {
+    testWidgets('足したばかりのやることは、多いときも「ほかN件」に畳まない', (t) async {
+      // 期日の近いものが先に並ぶので、期日のないものは、後ろへ回る。
+      final due = dueMark(addScheduleDays(hubToday(), 1)),
+          seeds = [
+            for (var i = 1; i <= 8; i++) Seed('案内を$i枚刷る', marks: due, day: i),
+          ];
+      await _seeded(t, seeds);
+      String more() => t
+          .widget<HubTap>(
+            find.descendant(
+              of: at('project-next-more'),
+              matching: find.byType(HubTap),
+              matchRoot: true,
+            ),
+          )
+          .label!;
+      final hidden = RegExp(r'\d+').firstMatch(more())![0]!;
+      await t.enterText(
+        find.descendant(
+          of: at('next-quick-add'),
+          matching: find.byType(EditableText),
+        ),
+        '椅子を借りる',
+      );
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await settleRows(t);
+      expect(
+        find.descendant(
+          of: at('part-project-next'),
+          matching: find.text('椅子を借りる', findRichText: true),
+        ),
+        findsOneWidget,
+      );
+      expect(RegExp(r'\d+').firstMatch(more())![0], hidden);
+    });
+
     testWidgets('打ちかけた文は、ほかの画面へ移っても残り、「次の一手」の画面の欄とは混ざらない', (t) async {
       await _open(t, fixtureFiles());
       final field = find.descendant(

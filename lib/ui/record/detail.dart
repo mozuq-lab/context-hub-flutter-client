@@ -291,7 +291,8 @@ class _RecordDetailState extends State<RecordDetail> {
               child: lead,
             ),
           for (final warning in root.warnings)
-            if (warning != aiRecordWarning)
+            if (warning != aiRecordWarning &&
+                warning != HubProject.summaryWarning)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: HubNote(
@@ -299,6 +300,19 @@ class _RecordDetailState extends State<RecordDetail> {
                   children: [PhraseText(warning, style: look.bodyStyle)],
                 ),
               ),
+          if (root.beforeEdit)
+            Padding(
+              key: const Key('record-before-edit'),
+              padding: const EdgeInsets.only(bottom: 10),
+              child: HubNote(
+                children: [
+                  PhraseText(
+                    'もとのメモを、後から編集しています。ここの文は、編集する前のメモから作ったものです。',
+                    style: look.bodyStyle,
+                  ),
+                ],
+              ),
+            ),
           SafeMarkdown(
             key: const Key('record-body'),
             text: shown.body,

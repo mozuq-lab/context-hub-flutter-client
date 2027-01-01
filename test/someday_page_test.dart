@@ -6,6 +6,7 @@ import 'package:context_hub_client/core/intake_features.dart'
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/next_list.dart' show nextItemId;
 import 'package:context_hub_client/core/parser.dart';
+import 'package:context_hub_client/core/today.dart' show todayOpen;
 import 'package:context_hub_client/ui/hub/hub_view.dart';
 import 'package:context_hub_client/ui/hub/next_pane.dart';
 import 'package:context_hub_client/ui/hub/next_row.dart'
@@ -295,7 +296,12 @@ void main() {
     expect(_row(t, _words).sent, isTrue);
     expect(at('someday-actions'), findsNothing);
     final id = access.requests.keys.single;
-    expect(at('pane-pending-$id'), findsOne);
+    expect(waitingText(t, 'pane-pending-$id'), '「いまやる」は、まだ反映されていません。');
+    // 今日の3つには、反映を待たずに入れられて、片付いたものとは見なさない。
+    await press(t, at(today));
+    expect(c.today.picked(seedKey(_seeds, 2)), isTrue);
+    expect(todayOpen(c.repository!, c.today.picks.single), isTrue);
+    await press(t, at(today));
     await press(t, at('pane-withdraw-$id'));
     await settleRows(t);
     expect(access.requests, isEmpty);

@@ -167,6 +167,12 @@ class HubRecord {
   final List<String> warnings, references;
   final Map<String, Object?> metadata;
 
+  /// もとにしたメモを編集しているときの様子（アイデア・知識だけ）。編集していなければ空。
+  final Set<MemoEditState> edits = {};
+
+  /// もとにしたメモを編集した後の文が、この記録にまだ届いていないか。
+  bool get beforeEdit => edits.any((e) => e != MemoEditState.reached);
+
   /// 本体がまだ受け取っていない（または受け取った原文が同期されていない）、保存済みの依頼から作った記録か。
   /// `HubRepository.pendingMemos`だけに入り、`records`にはない（開く・検索・かごの対象にしない）。
   bool get pending => path.startsWith('Input/');

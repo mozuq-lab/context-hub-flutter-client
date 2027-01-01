@@ -647,7 +647,10 @@ extension HubRepositoryItemDetail on HubRepository {
         ('選択肢', _outstandingOptions),
         ('繰り返しの「そのまま」', _outstandingRoundKeeps),
         ('取りかかり中', _outstandingProgress),
-        ('「いつかやる」', _outstandingSomedays),
+        (
+          _outstandingSomedayMoves[key]?.name ?? '「いつかやる」',
+          _outstandingSomedays,
+        ),
         ('節目', _outstandingItemMilestones),
       ])
         if (ids[key] case final id?) (name: name, requestId: id),

@@ -297,6 +297,29 @@ final _itemWaitKind = _itemMarkKind(
   what: '返事待ち',
 );
 
+/// 「いつかやる」の依頼が頼むこと。
+enum _SomedayMove {
+  /// 「いつかやる」へ移す。
+  move('「いつかやる」へ移す依頼', '「いつかやる」へ移すこと'),
+
+  /// 見直したが、このまま置く。
+  keep('「いつかやる」を見直した（そのまま）', '「このまま置く」'),
+
+  /// 元の欄へ戻す（いまやる）。
+  back('「いつかやる」から戻す依頼', '「いまやる」');
+
+  const _SomedayMove(this.title, this.name);
+
+  /// 送ったものの一覧の題と、「…は、まだ反映されていません。」と言うときの名前。
+  final String title, name;
+
+  static _SomedayMove of(Map<String, dynamic> m) => switch (m['someday']) {
+    {'since': final since, 'reviewed': final seen?} when seen != since => keep,
+    null => back,
+    _ => move,
+  };
+}
+
 /// 「いつかやる」へ移す・見直した・戻す（nullは戻す）。
 final _itemSomedayKind = _itemMarkKind(
   'item-someday',
@@ -311,15 +334,7 @@ final _itemSomedayKind = _itemMarkKind(
                     validScheduleDate(value['reviewed'])) &&
                 value.keys.every((k) => k == 'since' || k == 'reviewed')));
   },
-  label: (repo, m) {
-    final value = m['someday'];
-    return value == null
-        ? '「いつかやる」から戻す依頼'
-        : (value as Map)['reviewed'] != null &&
-              value['reviewed'] != value['since']
-        ? '「いつかやる」を見直した（そのまま）'
-        : '「いつかやる」へ移す依頼';
-  },
+  label: (repo, m) => _SomedayMove.of(m).title,
   idField: 'somedayId',
   records: _somedayRecords,
   outstanding: (repo) => repo._outstandingSomedays,

@@ -552,20 +552,14 @@ extension HubNextPane on HubViewState {
 
   /// 線でつなぐ、もとのメモ（3件まで）。直接足した行動には、もとのメモがない。
   List<NextSource> rowSources(NextRow row) {
-    final first = row.memoId == null ? null : repo.inputRecord(row.memoId!),
-        out = <NextSource>[],
-        seen = <String>{};
-    for (final record in [
-      ?first,
-      for (final id in row.entry?.references ?? const <String>[])
-        ?repo.records[id],
-    ]) {
-      if (out.length == 3 || !seen.add(record.id)) continue;
-      if (memoSource(repo, record, item: row.text) case final source?) {
-        out.add(source);
-      }
-    }
-    return out;
+    final first = row.memoId == null ? null : repo.inputRecord(row.memoId!);
+    return [
+      for (final record in repo.sourcesOf([
+        ?first?.id,
+        ...?row.entry?.references,
+      ]))
+        ?memoSource(repo, record, item: row.text),
+    ].take(3).toList();
   }
 
   /// もとのメモがないときに添える、同じプロジェクトの最近のメモ（2件まで。つながりは分からないので、線は引かない）。
@@ -820,9 +814,10 @@ extension HubNextPane on HubViewState {
     if (now == null || now.closed) return null;
     final picked = c.today.picked(item.key),
         full = !picked && c.todayFull,
-            // 「いつかやる」に置いている間は選べない（先に「いまやる」で戻す）。選んだままなら、外せる。
+            // 「いつかやる」に置いている間は選べない（先に「いまやる」で戻す。戻すよう頼んだ後は、反映を待たずに選べる）。
+            // 選んだままなら、外せる。
             away =
-            !picked && item.someday,
+            !picked && item.someday && !repo.comingBack(item.key),
         tick = nextTick(row),
         dated = now.actions.any((a) => a.op == ItemOp.schedule),
         others = now.actions.any((a) => a.op != ItemOp.schedule);

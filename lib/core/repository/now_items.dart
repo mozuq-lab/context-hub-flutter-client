@@ -1116,6 +1116,9 @@ extension HubRepositoryNowItems on HubRepository {
     if (outstanding == null && m['action'] is String) {
       _outstandingItemActions[key] = m['action'] as String;
     }
+    if (m.containsKey('someday')) {
+      _outstandingSomedayMoves[key] = _SomedayMove.of(m);
+    }
   }
 
   /// AIからの質問への答え・取り下げの反映状況。受領結果の`questionId`は質問そのもののIDなので、記録の時刻では確かめず、

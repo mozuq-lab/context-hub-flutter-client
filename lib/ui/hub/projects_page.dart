@@ -18,6 +18,7 @@ import 'columns.dart';
 import 'goal_section.dart';
 import 'hub_view.dart';
 import 'next_pane.dart';
+import 'next_row.dart';
 import 'screen_head.dart';
 
 /// 「プロジェクト」の画面。すべてのプロジェクトの一覧と、期間のある目標。
@@ -93,7 +94,13 @@ extension HubProjects on HubViewState {
         changed = changes.values.where((v) => v?.isEmpty == false).length,
         memos = latestMemos(repo, listed),
         next = nextListOf(repo, now: now, picked: c.today.keys),
+            // 開いた画面の「次の一手」に並ぶ行。件数は、その見出しと同じ数え方にする。
+            rows =
+            <String, List<NextRow>>{},
         candidates = <String, int>{};
+    for (final row in next.inHand) {
+      if (!nextLeaving(row)) (rows[row.scope] ??= []).add(row);
+    }
     for (final row in next.candidates) {
       candidates.update(row.scope, (n) => n + 1, ifAbsent: () => 1);
     }
@@ -114,12 +121,12 @@ extension HubProjects on HubViewState {
                       frame,
                       now: now,
                       said: continueRowOf(repo, p, now: now, memo: memos[p.id]),
-                      next: next.counts[p.id] ?? 0,
+                      next: rows[p.id] ?? const [],
                       candidates: candidates[p.id] ?? 0,
                       changes: changes[p.id],
                       first: i == 0,
                     )
-                  : _restingRow(p, now, first: i == 0),
+                  : _restingRow(p, now, changes: changes[p.id], first: i == 0),
           ], gap: heading == null ? 12 : null);
     final areas = !repo.usesAreas
         ? const <String?>[]
@@ -306,13 +313,45 @@ extension HubProjects on HubViewState {
         },
       };
 
-  /// プロジェクトの1件。名前・最後に動いた日、いちばん新しく書いてあること、次の一手の件数と前回見てからの変化。
+  /// 前回見てからの変化の言い方。変わっていなければ空。
+  static String _changeWords(ProjectChanges? changes) => [
+    if (changes != null && changes.added.isNotEmpty)
+      '新しい項目 ${changes.added.length}件',
+    if (changes != null && changes.removed.isNotEmpty)
+      '外れた項目 ${changes.removed.length}件',
+  ].join('・');
+
+  /// まだ答えていない、コミット履歴の下書きの件数。なければnull。
+  String? _draftWords(HubProject project) {
+    final left = project.drafts
+        .where((d) => repo.draftRequestIdFor(d.id) == null)
+        .length;
+    return left == 0 ? null : 'コミット履歴の下書き $left件';
+  }
+
+  /// 次の一手（[rows]）の、いちばん近い期日。目安の日を過ぎただけのものは、急がないので出さない。
+  ({String text, bool late})? _nearestDue(List<NextRow> rows, String today) {
+    final dated = [
+      for (final row in rows)
+        if (row.due case final due?
+            when due.compareTo(today) >= 0 || nextLate(row, today))
+          due,
+    ];
+    if (dated.isEmpty) return null;
+    final due = dated.reduce((a, b) => a.compareTo(b) <= 0 ? a : b);
+    return (
+      text: '期日 ${nextDueLabel(due, today)}',
+      late: due.compareTo(today) < 0,
+    );
+  }
+
+  /// プロジェクトの1件。名前・最後に動いた日、いちばん新しく書いてあること、次の一手の件数と近い期日、前回見てからの変化。
   Widget _projectRow(
     HubProject project,
     ColumnFrame frame, {
     required DateTime now,
     required ContinueRow said,
-    required int next,
+    required List<NextRow> next,
     required int candidates,
     required ProjectChanges? changes,
     required bool first,
@@ -330,19 +369,16 @@ extension HubProjects on HubViewState {
         counts = [
           if (!project.active)
             project.lifecycleLabel
-          else if (next > 0)
-            '次の一手 $next件'
+          else if (next.isNotEmpty)
+            '次の一手 ${next.length}件'
           else
             '次の一手はありません',
-          if (project.active && next == 0 && candidates > 0) '候補 $candidates件',
-          if (project.drafts.isNotEmpty) 'コミット履歴の下書き ${project.drafts.length}件',
+          if (project.active && next.isEmpty && candidates > 0)
+            '候補 $candidates件',
+          ?_draftWords(project),
         ].join('・'),
-        change = [
-          if (changes != null && changes.added.isNotEmpty)
-            '新しい項目 ${changes.added.length}件',
-          if (changes != null && changes.removed.isNotEmpty)
-            '外れた項目 ${changes.removed.length}件',
-        ].join('・');
+        due = _nearestDue(next, hubToday(now)),
+        change = _changeWords(changes);
     return DecoratedBox(
       decoration: BoxDecoration(
         border: frame.wide || first
@@ -358,6 +394,7 @@ extension HubProjects on HubViewState {
           if (when.isNotEmpty) '最後に動いたのは$when',
           if (by == null) text else '$by: $text',
           counts,
+          ?due?.text,
           if (change.isNotEmpty) '前回見てから、$change',
         ].join('、'),
         onTap: () => widget.onNavigate('project:${project.id}'),
@@ -454,6 +491,14 @@ extension HubProjects on HubViewState {
                     key: Key('project-status-${project.id}'),
                     style: look.numberStyle,
                   ),
+                  if (due != null)
+                    Text(
+                      due.text,
+                      key: Key('project-due-${project.id}'),
+                      style: look.numberStyle.copyWith(
+                        color: due.late ? look.shu : null,
+                      ),
+                    ),
                   if (change.isNotEmpty)
                     Text(
                       change,
@@ -472,18 +517,30 @@ extension HubProjects on HubViewState {
     );
   }
 
-  /// 休んでいるもの・終わったものの1行。
-  Widget _restingRow(HubProject project, DateTime now, {required bool first}) =>
-      HubLine(
-        project.title,
-        key: Key('all-project-${project.id}'),
-        note: [
-          project.lifecycleLabel,
-          if (project.lastActivityAt != null) _movedAt(project, now),
-        ].join('・'),
-        ruled: !first,
-        onPressed: () => widget.onNavigate('project:${project.id}'),
-      );
+  /// 休んでいるもの・終わったものの1行。前回見てからの変化と、まだ答えていない下書きがあれば、名前の下に添える。
+  Widget _restingRow(
+    HubProject project,
+    DateTime now, {
+    required ProjectChanges? changes,
+    required bool first,
+  }) {
+    final change = _changeWords(changes),
+        below = [
+          if (change.isNotEmpty) change,
+          ?_draftWords(project),
+        ].join('・');
+    return HubLine(
+      project.title,
+      key: Key('all-project-${project.id}'),
+      note: [
+        project.lifecycleLabel,
+        if (project.lastActivityAt != null) _movedAt(project, now),
+      ].join('・'),
+      below: below.isEmpty ? null : below,
+      ruled: !first,
+      onPressed: () => widget.onNavigate('project:${project.id}'),
+    );
+  }
 
   /// プロジェクトをピン留めする、または外す（この端末の並びだけ。Vaultには書かない）。
   Future<void> togglePin(HubProject project) async {

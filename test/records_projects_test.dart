@@ -2,12 +2,14 @@ import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart' show encodePacket;
 import 'package:context_hub_client/core/repository.dart';
+import 'package:context_hub_client/ui/look/buttons.dart';
 import 'package:context_hub_client/ui/look/phrase_text.dart';
 import 'package:context_hub_client/ui/look/tap.dart';
 import 'package:context_hub_client/ui/page_titles.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'attention_test.dart' show withDraft;
 import 'confirm_vault.dart' show withoutOperation;
 import 'goals_firmness_test.dart' show goalJson, withGoals;
 import 'milestones_revisits_test.dart' show ulidId;
@@ -19,6 +21,7 @@ import 'package:context_hub_client/ui/look/pick.dart';
 
 import 'research_test.dart' show withResearch;
 import 'today_view_test.dart' show withOwnCurrent;
+import 'work_records_test.dart' show projectId;
 
 /// 「記録」の右の欄の入口と、「プロジェクト」（一覧と目標）の画面。
 ///
@@ -333,6 +336,53 @@ void main() {
       expect(access.requests, isEmpty);
     });
 
+    testWidgets('次の一手の件数は、開いた画面の見出しと同じ数え方にし、いちばん近い期日を添える', (t) async {
+      final today = hubToday(), daily = {'every': 1, 'unit': 'day'};
+      String on(int days) => addScheduleDays(today, days);
+      await startNext(t, [
+        Seed('展示の台を探す', project: 'zine', marks: dueMark(on(3))),
+        Seed('刷る部数を決める', project: 'zine', marks: dueMark(on(6)), day: 2),
+        // 返事を待っているものも並ぶ。次の回を待っている繰り返しは、別に畳む。
+        Seed(
+          '印刷所の返事を受け取る',
+          project: 'zine',
+          marks: {
+            'waiting': {'id': ulidId('WAIT', 1), 'since': on(-2), 'who': '印刷所'},
+          },
+          day: 3,
+        ),
+        Seed(
+          '原稿を1枚書く',
+          project: 'zine',
+          marks: dueMark(on(1), repeat: daily),
+          day: 4,
+        ),
+        Seed('苗を注文する', project: 'garden', marks: dueMark(on(-2)), day: 5),
+        // 目安の日を過ぎただけのものは、急がないので出さない。
+        Seed('会場の見積もりを頼む', marks: dueMark(on(-2), firmness: 'soft'), day: 6),
+      ], projects: _projects);
+      await openPage(t, 'projects');
+      Text say(String key) => t.widget<Text>(at(key));
+      expect(say('project-status-zine').data, '次の一手 3件');
+      expect(say('project-due-zine').data, startsWith('期日 '));
+      expect(say('project-due-zine').data, isNot(contains('過ぎ')));
+      expect(say('project-due-garden').data, '期日 2日過ぎ');
+      expect(
+        say('project-due-garden').style!.color,
+        isNot(say('project-due-zine').style!.color),
+      );
+      expect(at('project-due-context-hub'), findsNothing);
+      expect(
+        t.widget<HubTap>(at('all-project-garden')).label,
+        contains('次の一手 1件、期日 2日過ぎ'),
+      );
+      for (final (id, count) in [('zine', 3), ('garden', 1)]) {
+        await openDirect(t, 'project:$id');
+        expect(sectionCount(t, 'project-next'), count, reason: id);
+        await _back(t);
+      }
+    });
+
     testWidgets('足したばかりのやることも、反映を待たずに次の一手の件数に入れる', (t) async {
       final id = 'REQ-${'1' * 32}';
       await _start(
@@ -371,6 +421,33 @@ void main() {
       await tapShown(t, at('mark-all-seen'));
       expect(at('projects-changes'), findsNothing);
       expect(at('project-changes-garden'), findsNothing);
+    });
+
+    testWidgets('休んでいるものの行にも、前回見てからの変化と、まだ答えていない下書きを添える', (t) async {
+      const path = '10_projects/$projectId/project.md';
+      Map<String, String> vault(List<Seed> seeds) {
+        final files = nextVault(seeds, projects: _projects);
+        return withDraft({
+          ...files,
+          path: files[path]!.replaceFirst('status: active', 'status: paused'),
+        });
+      }
+
+      final (c, access) = await _start(
+        t,
+        'projects',
+        change: (files) => vault(_seeds),
+      );
+      String? below() => t.widget<HubLine>(at('all-project-$projectId')).below;
+      expect(below(), 'コミット履歴の下書き 1件');
+      access.files = vault([..._seeds, const Seed('机を並べる', day: 9)]);
+      await c.reload();
+      await settleRows(t);
+      expect(below(), '新しい項目 1件・コミット履歴の下書き 1件');
+      // 開けば、変化は見たことになる。
+      await openDirect(t, 'project:$projectId');
+      await _back(t);
+      expect(below(), 'コミット履歴の下書き 1件');
     });
 
     testWidgets('止まっている日数は、左の並びと同じ数え方で出す', (t) async {

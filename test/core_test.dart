@@ -4,9 +4,15 @@ import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/core/parser.dart';
 import 'package:context_hub_client/core/repository.dart';
 import 'fixtures.dart';
+import 'record_vault.dart' show Memo, withMemoList, withReadEdit;
 
 String packet(Map<String, dynamic> meta, String text) =>
     '---\n${jsonEncode(meta)}\n---\n$text';
+
+/// 編集したメモがまとめに届くまで、AIに渡す文章を作らないときの断り方。
+final _edited = throwsA(
+  isA<FormatException>().having((e) => e.message, '訳', contains('編集したメモが、まだ')),
+);
 
 void main() {
   test('サンプルのNOW・原文・出典・AI自己報告を読み、元のmapを変更しない', () {
@@ -120,22 +126,18 @@ void main() {
           ? Map<String, String>.fromEntries(files.entries.toList().reversed)
           : files;
       final repo = HubRepository(fixture(ordered));
+      final project = repo.projects['context-hub']!;
       if (mode == 'all') {
-        expect(
-          repo.projects['context-hub']!.warnings.join(' '),
-          isNot(contains('反映未確認')),
-        );
+        expect(project.edits, {MemoEditState.reached});
         expect(repo.context('context-hub'), contains(correctionId));
       } else {
-        expect(
-          repo.projects['context-hub']!.warnings.join(' '),
-          contains('反映未確認'),
-        );
-        expect(() => repo.context('context-hub'), throwsFormatException);
+        expect(project.edits, {MemoEditState.reached, MemoEditState.behind});
+        expect(project.beforeEdit, isTrue);
+        expect(() => repo.context('context-hub'), _edited);
       }
     });
   }
-  test('未反映の訂正を原文とNOWの両方へ示し、最新原文を辿れる', () {
+  test('まだ読んでいない訂正をプロジェクトに示し、最新原文を辿れる', () {
     final files = fixtureFiles(), original = parseMarkdown(files[inputPath]!);
     files[correctionPath] = packet({
       ...original.meta,
@@ -148,16 +150,17 @@ void main() {
     }, '検証は未完了です。');
     final repo = HubRepository(fixture(files)),
         project = repo.projects['context-hub']!;
-    expect(project.warnings.join(' '), contains('訂正未反映'));
+    expect(project.edits, {MemoEditState.unread});
     final originalRecord = repo.records.values.firstWhere(
       (r) => r.sourceId == inputId,
     );
-    expect(originalRecord.warnings.join(' '), contains('訂正'));
+    // 読んでいないことは、メモの「AIの読み取り」に出すので、注意としては付けない。
+    expect(originalRecord.warnings, isEmpty);
     expect(
       originalRecord.references.map((id) => repo.records[id]!.sourceId),
       contains(correctionId),
     );
-    expect(() => repo.context('context-hub'), throwsFormatException);
+    expect(() => repo.context('context-hub'), _edited);
   });
   test('訂正receiptだけが先に届いた旧NOWを反映済みと扱わない', () {
     final files = fixtureFiles(), original = parseMarkdown(files[inputPath]!);
@@ -185,8 +188,107 @@ void main() {
     });
     files['90_system/receipts/$correctionId.json'] = jsonEncode(receipt);
     final repo = HubRepository(fixture(files));
-    expect(repo.projects['context-hub']!.warnings.join(' '), contains('反映未確認'));
-    expect(() => repo.context('context-hub'), throwsFormatException);
+    expect(repo.projects['context-hub']!.edits, {MemoEditState.behind});
+    expect(() => repo.context('context-hub'), _edited);
+  });
+
+  group('訂正したメモが、NOWのどの行にも載っていないとき', () {
+    const root = Memo(
+          801,
+          '土は来週買う。',
+          at: '2026-11-01T00:00:00Z',
+          project: 'context-hub',
+        ),
+        edit = Memo(802, '土はもう買った。', at: '2026-11-02T00:00:00Z', edits: 801);
+    final made = timestamp(
+      parseMarkdown(fixtureFiles()[nowPath]!).meta['generated_at'],
+    )!;
+    String around(Duration by) => made.add(by).toIso8601String();
+    HubProject read(Map<String, String> files) =>
+        HubRepository(fixture(files)).projects['context-hub']!;
+
+    test('AIが何も拾わなければ、その後に書いたNOWで届いたとみなし、AIに渡す文章を作れる', () {
+      final files = withMemoList(fixtureFiles(), [root, edit]);
+      expect(read(files).edits, {MemoEditState.unread});
+      final before = withReadEdit(
+        files,
+        root,
+        edit,
+        at: around(const Duration(minutes: -1)),
+      );
+      expect(read(before).edits, {MemoEditState.reached});
+      expect(
+        HubRepository(fixture(before)).context('context-hub'),
+        contains('土はもう買った。'),
+      );
+      // NOWが届くまでは、まだ前のまとめかもしれない。
+      final after = withReadEdit(
+        files,
+        root,
+        edit,
+        at: around(const Duration(minutes: 1)),
+      );
+      expect(read(after).edits, {MemoEditState.behind});
+    });
+
+    test('文を直したやることをほかのプロジェクトへ移しても、もとのプロジェクトで止まり続けない', () {
+      Memo own(int n, String text, Duration by, {int? edits}) => Memo(
+        n,
+        text,
+        at: around(by),
+        action: edits == null,
+        edits: edits,
+        project: edits == null ? 'context-hub' : null,
+      );
+      Map<String, String> vault(Duration by) => withMemoList(fixtureFiles(), [
+        own(811, '土を買う', const Duration(days: -2)),
+        own(812, '土を2袋買う', by, edits: 811),
+      ]);
+      expect(read(vault(const Duration(days: -1))).edits, {
+        MemoEditState.reached,
+      });
+      // 直した文を受け取った後のNOWが、まだ届いていない。
+      expect(read(vault(const Duration(days: 1))).edits, {
+        MemoEditState.behind,
+      });
+    });
+  });
+
+  test('アイデアは、訂正した後のメモから作ってあるかを見分け、AIに渡す文章には前と同じ注意を添える', () {
+    const root = Memo(
+          821,
+          '朝の記録を1行にする',
+          at: '2026-11-01T00:00:00Z',
+          idea: '朝の記録を1行にする案',
+        ),
+        edit = Memo(822, '夜の記録を1行にする', at: '2026-11-02T00:00:00Z', edits: 821),
+        at = '2026-11-02T01:00:00Z';
+    final files = withMemoList(fixtureFiles(), [root, edit]);
+    HubRecord idea(HubRepository repo) => repo.records.values.firstWhere(
+      (r) => r.path.endsWith('${root.id.replaceFirst('IN-', 'IDEA-')}.md'),
+    );
+    void check(Map<String, String> files, MemoEditState state, String notice) {
+      final repo = HubRepository(fixture(files)), found = idea(repo);
+      expect(found.edits, {state});
+      expect(found.beforeEdit, state != MemoEditState.reached);
+      expect(found.warnings, [aiRecordWarning]);
+      expect(
+        repo.bundleContext([found.id], maxChars: 20000).text,
+        contains('注意: $aiRecordWarning\n注意: $notice'),
+      );
+    }
+
+    check(files, MemoEditState.unread, '訂正未反映です。');
+    check(
+      withReadEdit(files, root, edit, at: at),
+      MemoEditState.behind,
+      '訂正を読み取り済みですが、',
+    );
+    check(
+      withReadEdit(files, root, edit, at: at, idea: '夜の記録を1行にする案'),
+      MemoEditState.reached,
+      '訂正を読み取り済みですが、',
+    );
   });
   for (final status in ['error', 'conflict']) {
     test('受付の$statusを本文hashで照合して状態表示する', () {

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show mergeSort;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -69,32 +70,50 @@ extension HubProjectPage on HubViewState {
           of: project,
         ),
         list = groups.next,
-        rows = _nextRows(list),
-        gate = projectGate(project);
+        rows = list.inHand.toList(),
+        later = [...list.routines, ...list.resting],
+        someday = _somedayRows(project),
+        gate = projectGate(project),
+        added = {
+          project.id: {
+            for (final i in changes?.added ?? const <SeenItem>[]) i.id,
+          },
+        };
     NextView viewOf(NextList list, ColumnFrame frame) => NextView(
       list: list,
       wide: frame.wide,
       shape: frame.shape,
       gutter: frame.gutter,
-      added: {
-        project.id: {
-          for (final i in changes?.added ?? const <SeenItem>[]) i.id,
-        },
-      },
+      added: added,
     );
+    // 画面に並ぶ行（上から順）。
+    final all = [
+      ...currentRows(project),
+      ...groups.readings,
+      ...rows,
+      ...later,
+      ...someday,
+      ...groups.openRows,
+      ...groups.shelved,
+      ...list.candidates,
+    ];
     return columns(
       at: widget.page,
-      rows: [
-        for (final row in [...rows, ...groups.openRows, ...list.candidates])
-          row.id,
-      ],
+      rows: [for (final row in all) row.id],
       notices: notices,
       middle: (frame) {
         final next = viewOf(list, frame), open = viewOf(groups.openList, frame);
         return [
           _head(project, frame),
           nextInset(_aims(project, editable: gate.editable)),
-          for (final note in _notes(project, now, gate, changes))
+          for (final note in _notes(
+            project,
+            now,
+            gate,
+            changes,
+            all,
+            wide: frame.wide,
+          ))
             Padding(
               key: note.key == null ? null : ValueKey(('note', note.key)),
               padding: const EdgeInsets.only(top: 16),
@@ -109,7 +128,7 @@ extension HubProjectPage on HubViewState {
                 child: nextInset(line),
               ),
             currentPart(project, open, groups.readings),
-            _nextPart(project, list, rows, next),
+            _nextPart(project, rows, later, someday, next),
             _openPart(project, groups, open, editable: gate.editable),
             ?decisionsPart(project, next),
             // 狭い画面では、右の欄の代わりに、ここへ続ける。
@@ -149,7 +168,7 @@ extension HubProjectPage on HubViewState {
               NextView(
                 list: list,
                 shape: HubRowShape.below,
-                added: const {},
+                added: added,
                 wide: true,
               ),
               editable: gate.editable,
@@ -157,6 +176,18 @@ extension HubProjectPage on HubViewState {
         ]),
       ),
     );
+  }
+
+  /// 「いつかやる」に置いた項目（最後に見直した日の古い順）。休んでいる・終わったプロジェクトの項目は「いつかやる」の画面には
+  /// 並ばないので、ここから決める。
+  List<NextRow> _somedayRows(HubProject project) {
+    final items = [
+      for (final i in project.nowItems)
+        if (i.someday) i,
+    ];
+    String day(NowItemRef i) => i.somedayReviewed ?? i.somedaySince!;
+    mergeSort(items, compare: (a, b) => day(a).compareTo(day(b)));
+    return [for (final i in items) nextRowOf(repo, project.id, i)];
   }
 
   // ---- 頭 ----
@@ -308,7 +339,9 @@ extension HubProjectPage on HubViewState {
     DateTime now,
     ({bool editable, bool mergeable}) gate,
     ProjectChanges? changes,
-  ) {
+    List<NextRow> rows, {
+    required bool wide,
+  }) {
     final look = HubLook.of(context), today = hubToday(now);
     Widget say(String text, {Key? key, Color? color}) => PhraseText(
       text,
@@ -346,6 +379,12 @@ extension HubProjectPage on HubViewState {
         _conflict(project, conflict),
       for (final warning in problems)
         HubNote(late: true, children: [say(warning)]),
+      // まとめが止まっている・同期の途中のときは、上の知らせだけにする。
+      if (project.beforeEdit && project.intact)
+        HubNote(
+          key: const Key('project-before-edit'),
+          children: [say('編集したメモの内容は、まだここに出ていません。次の反映で変わります。')],
+        ),
       if (into != null)
         HubNote(
           key: const Key('project-merged'),
@@ -432,6 +471,8 @@ extension HubProjectPage on HubViewState {
             say(
               '前回見てから、${[if (changes.added.isNotEmpty) '新しい項目が${changes.added.length}件', if (changes.removed.isNotEmpty) '外れた項目が${changes.removed.length}件'].join('、')}あります。',
             ),
+            if (changes.added.isNotEmpty)
+              ..._added(changes.added, rows, wide: wide),
             for (final item in changes.removed.take(5))
               small(
                 '外れた（${sectionLabels[item.section] ?? item.section}）: ${item.text.isEmpty ? '（本文は記録していません）' : item.shown}',
@@ -441,6 +482,63 @@ extension HubProjectPage on HubViewState {
           ],
         ),
     ];
+  }
+
+  /// 前回見てから増えた項目。画面に並んでいるもの（[rows]）は、押すと中身を出す。
+  List<Widget> _added(
+    List<SeenItem> added,
+    List<NextRow> rows, {
+    required bool wide,
+  }) {
+    final look = HubLook.of(context),
+        found = {
+          for (final row in rows)
+            if (row.entry case final entry?)
+              ?SeenItem.of(row.section, entry)?.id: row,
+        };
+    return cutList('project-added', '新しい項目', added, limit: 3, inset: false, (
+      item,
+      i,
+    ) {
+      final row = found[item.id],
+          text = row?.shown ?? item.shown,
+          place = row != null && row.candidate
+              ? 'やることの候補'
+              : row != null && row.reading && row.section == 'open'
+              ? 'AIの読み取り'
+              : sectionLabels[item.section] ?? item.section;
+      // 押せる範囲の分だけ左へ出して、文の頭を上の文とそろえる。
+      return Transform.translate(
+        offset: const Offset(-6, 0),
+        child: HubTap(
+          key: Key('project-added-$i'),
+          radius: 6,
+          label: '新しい項目: $text（$place）',
+          onTap: row == null ? null : () => openPane(row.id, wide: wide),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: look.touch ? 48 : 28),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                heightFactor: 1,
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(text: text),
+                      TextSpan(text: '\u2002$place', style: look.noteStyle),
+                    ],
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: look.bodyStyle,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    });
   }
 
   /// 休んでいる・終わったプロジェクトの様子。そうしたときのひとこと・また始めるかを考える日と、また始める操作。
@@ -557,30 +655,16 @@ extension HubProjectPage on HubViewState {
 
   // ---- 次の一手 ----
 
-  /// 「次の一手」に並べる行。取りかかっているもの・先に済ませることが片付いたもの・期日の近いもの・約束・ふつうのもの・
-  /// 目安の過ぎたもの・返事待ちの順。
-  List<NextRow> _nextRows(NextList list) => [
-    ...list.progress,
-    ...list.ready,
-    ...list.due,
-    ...list.promised,
-    for (final group in [...list.projects, ...list.stale]) ...group.rows,
-    ...list.softLate,
-    ...list.replies,
-    ...list.checks,
-    ...list.waiting,
-  ];
-
   Widget _nextPart(
     HubProject project,
-    NextList list,
     List<NextRow> rows,
+    List<NextRow> later,
+    List<NextRow> someday,
     NextView view,
   ) {
     const name = 'project-next', title = '次の一手';
     final look = HubLook.of(context),
         count = rows.where((r) => !nextLeaving(r)).length,
-        later = [...list.routines, ...list.resting],
         adds = !project.merged && repo.intakeFeatures.actions;
     return screenPart(name, [
       nextInset(
@@ -615,18 +699,16 @@ extension HubProjectPage on HubViewState {
         project: false,
         inside: true,
       ),
-      if (list.someday > 0)
-        nextInset(
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: HubLink(
-              '「いつかやる」に${list.someday}件',
-              key: const Key('project-someday'),
-              size: look.small,
-              onPressed: () => widget.onNavigate('someday'),
-            ),
-          ),
-        ),
+      ?foldRows(
+        view,
+        'project-someday',
+        'いつかやる',
+        someday,
+        note: '${someday.length}件',
+        below: 'いまは取り組まないこととして置いたものです。押すと、始めるか、外すかを決められます。',
+        project: false,
+        inside: true,
+      ),
     ]);
   }
 
@@ -642,12 +724,8 @@ extension HubProjectPage on HubViewState {
     final look = HubLook.of(context),
         rows = groups.openRows,
         left = groups.open.length,
-        whole =
-            nextOpened.contains(name) ||
-            rows.length <= 4 ||
-            rows.skip(3).any((r) => r.id == nextPicked),
-        shown = whole ? rows : rows.take(3).toList(),
         adds = !project.merged && repo.intakeFeatures.actionQuestions;
+    final (:shown, :hidden) = splitRows(name, rows, limit: 3);
     return screenPart(name, [
       nextInset(
         HubSection(title, key: const Key(name), count: left == 0 ? null : left),
@@ -665,7 +743,7 @@ extension HubProjectPage on HubViewState {
           nextRow(row, view, project: false)
         else
           openRow(row, view, first: i == 0, project: false),
-      if (!whole) moreRows(name, title, rows, shown: shown.length),
+      if (hidden.isNotEmpty) moreRows(name, title, hidden),
       if (adds)
         nextInset(
           Align(

@@ -344,6 +344,7 @@ class HubRepository {
 
   /// 反映を待っている「いつかやる」へ移す依頼（項目キーごと）。
   final Map<String, String> _outstandingSomedays = {};
+  final Map<String, _SomedayMove> _outstandingSomedayMoves = {};
 
   /// 本人が付けた印・報告の記録（作った順。「これまでの動き」を出すときに初めて読む）。
   late final List<_ItemRecord> _itemRecords = _readItemRecords();

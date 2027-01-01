@@ -129,9 +129,12 @@ extension _RecordTies on _RecordDetailState {
     ];
   }
 
-  /// アイデア・知識などの、もとの記録。
+  /// アイデア・知識などの、もとの記録。このメモ自身の編集の前後は、もとの記録ではないので出さない。
   Widget? _origins() {
-    final records = [for (final id in root.references) ?repo.records[id]];
+    final records = [
+      for (final r in repo.sourcesOf(root.references))
+        if (r.id != root.id) r,
+    ];
     return records.isEmpty
         ? null
         : _tie('もとのメモ', key: const Key('record-origins'), [

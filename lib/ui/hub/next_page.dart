@@ -1,3 +1,5 @@
+import 'dart:math' show max;
+
 import 'package:flutter/material.dart';
 
 import '../../app/controller.dart';
@@ -546,6 +548,35 @@ extension HubNext on HubViewState {
     );
   }
 
+  /// まとまり[name]の行を、先に出すもの（[shown]）と、「ほかN件」に畳むもの（[hidden]）に分ける。先に出すのは、先頭の[limit]件と、
+  /// 選んでいる行まで、それと、足したばかりで反映を待っている行（足したのに見えないと、もう一度足してしまうため）。
+  ({List<NextRow> shown, List<NextRow> hidden}) splitRows(
+    String name,
+    List<NextRow> rows, {
+    required int? limit,
+  }) {
+    // 残りが1件だけなら、畳んでも場所は変わらないので出す。
+    if (limit != null &&
+        !nextOpened.contains(name) &&
+        rows.length > limit + 1) {
+      final cut = max(limit, rows.indexWhere((r) => r.id == nextPicked) + 1),
+          shown = [
+            for (final (i, row) in rows.indexed)
+              if (i < cut || row.pending != null) row,
+          ];
+      if (rows.length > shown.length + 1) {
+        return (
+          shown: shown,
+          hidden: [
+            for (final (i, row) in rows.indexed)
+              if (i >= cut && row.pending == null) row,
+          ],
+        );
+      }
+    }
+    return (shown: rows, hidden: const []);
+  }
+
   /// まとまり[name]の行。[limit]を超えた分は「ほかN件」に畳む。[line]は、行と、その番号から部品を作る。
   List<Widget> limitedRows(
     String name,
@@ -555,51 +586,33 @@ extension HubNext on HubViewState {
     required Widget Function(NextRow row, int i) line,
   }) {
     final look = HubLook.of(context);
-    // 残りが1件だけなら、畳んでも場所は変わらないので出す。
-    final cut =
-            limit != null &&
-            !nextOpened.contains(name) &&
-            rows.length > limit + 1,
-        // 選んでいる行が畳んだ中にあるときは、その行まで出す。
-        picked = cut
-            ? rows.indexWhere((r) => r.id == nextPicked)
-            : -1,
-        shown = !cut
-            ? rows.length
-            : picked >= limit
-            ? picked + 1
-            : limit;
+    final (:shown, :hidden) = splitRows(name, rows, limit: limit);
     return [
-      for (final (i, row) in rows.take(shown).indexed) line(row, i),
-      if (shown < rows.length)
+      for (final (i, row) in shown.indexed) line(row, i),
+      if (hidden.isNotEmpty)
         Padding(
           padding: EdgeInsets.only(
             left: HubRow.textInset(look),
             top: look.touch ? 0 : 6,
           ),
-          child: moreRows(name, title, rows, shown: shown),
+          child: moreRows(name, title, hidden),
         ),
     ];
   }
 
-  /// まとまり[name]の、出していない残りを開く「ほかN件」。[shown]は、いま出している件数。
-  Widget moreRows(
-    String name,
-    String title,
-    List<NextRow> rows, {
-    required int shown,
-  }) => Align(
+  /// まとまり[name]の、畳んである残り（[hidden]）を開く「ほかN件」。
+  Widget moreRows(String name, String title, List<NextRow> hidden) => Align(
     alignment: AlignmentDirectional.centerStart,
     child: HubLink(
-      'ほか${rows.length - shown}件',
+      'ほか${hidden.length}件',
       key: Key('$name-more'),
-      semanticLabel: '$titleの、ほか${rows.length - shown}件を出す',
+      semanticLabel: '$titleの、ほか${hidden.length}件を出す',
       onPressed: () {
         // キーボードで押したら、押した文字は消えるので、出てきた先頭の行へ移る。
         final at = FocusManager.instance.primaryFocus?.context
             ?.findAncestorWidgetOfExactType<HubLink>();
         refresh(() => nextOpened.add(name));
-        if (at?.key == Key('$name-more')) focusNext(rows[shown].id);
+        if (at?.key == Key('$name-more')) focusNext(hidden.first.id);
       },
     ),
   );

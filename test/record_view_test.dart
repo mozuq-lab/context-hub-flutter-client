@@ -3,18 +3,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/models.dart';
 import 'package:context_hub_client/ui/app.dart';
+import 'package:context_hub_client/ui/look/buttons.dart';
 import 'package:context_hub_client/ui/views.dart' show RecordView;
 import 'widget_test.dart' show MemoryUIAccess;
 import 'fixtures.dart';
+import 'milestones_revisits_test.dart' show ulidId;
+import 'record_vault.dart';
 
 /// 記録1件の画面を、記録の種類ごとに描いて、出す欄・出さない欄と、上からの順を確かめる。
 void main() {
-  Future<HubController> sample(WidgetTester tester) async {
+  Future<HubController> sample(
+    WidgetTester tester, [
+    Map<String, String>? vault,
+  ]) async {
     tester.view.physicalSize = const Size(1280, 1000);
     tester.view.devicePixelRatio = 1;
     final access = MemoryUIAccess();
     await access.init();
-    final files = fixtureFiles();
+    final files = vault ?? fixtureFiles();
     access.current = fixture(files);
     final c = HubController(access, sampleLoader: () async => files);
     addTearDown(() {
@@ -198,6 +204,66 @@ void main() {
     ]) {
       expect(shown(key), isFalse, reason: key);
     }
+  });
+
+  group('編集したメモ', () {
+    const root = Memo(
+          801,
+          '窓を開けて寝ると、よく眠れた。',
+          at: '2026-11-01T00:00:00Z',
+          idea: '窓を開けて寝る',
+        ),
+        edit = Memo(
+          802,
+          '窓を閉めて寝ると、よく眠れた。',
+          at: '2026-11-02T00:00:00Z',
+          edits: 801,
+        ),
+        read = '2026-11-02T01:00:00Z';
+    final before = withMemoList(fixtureFiles(), const [root, edit]),
+        late = find.byWidgetPredicate((w) => w is HubNote && w.late);
+    HubRecord of(HubController c, String sourceId) =>
+        c.repository!.records.values.firstWhere((r) => r.sourceId == sourceId);
+
+    testWidgets('AIが読み終えた後は、手当てが要るようには見せず、自分自身を「もとのメモ」に並べない', (tester) async {
+      final c = await sample(
+        tester,
+        withReadEdit(before, root, edit, at: read),
+      );
+      for (final sourceId in [root.id, edit.id]) {
+        await tester.pumpWidget(const SizedBox());
+        await show(tester, c, of(c, sourceId));
+        expect(find.textContaining('窓を閉めて寝ると'), findsWidgets);
+        expect(late, findsNothing);
+        expect(shown('record-before-edit'), isFalse);
+        expect(shown('record-unread'), isFalse);
+        expect(shown('record-origins'), isFalse);
+      }
+    });
+
+    testWidgets('アイデアは、編集する前のメモから作ったときだけ知らせ、もとのメモは1回だけ並べる', (tester) async {
+      for (final (files, old) in [
+        (before, true),
+        (withReadEdit(before, root, edit, at: read, idea: '窓を閉めて寝る'), false),
+      ]) {
+        await tester.pumpWidget(const SizedBox());
+        final c = await sample(tester, files);
+        await show(tester, c, of(c, ulidId('IDEA', root.n)));
+        expect(shown('record-before-edit'), old);
+        expect(late, findsNothing);
+        expect(
+          find.byWidgetPredicate(
+            (w) => switch (w.key) {
+              ValueKey<String>(:final value) => value.startsWith(
+                'record-origin-',
+              ),
+              _ => false,
+            },
+          ),
+          findsOneWidget,
+        );
+      }
+    });
   });
 
   testWidgets('もとのメモの行から、元の記録を開ける', (tester) async {

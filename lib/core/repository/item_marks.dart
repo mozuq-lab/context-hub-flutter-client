@@ -371,6 +371,10 @@ extension HubRepositoryItemMarks on HubRepository {
   /// 反映を待っている、この項目への「いつかやる」の依頼（移す・そのまま・戻す）。
   String? somedayRequestIdFor(String itemKey) => _outstandingSomedays[itemKey];
 
+  /// 「いつかやる」から元の欄へ戻すよう頼んで（いまやる）、反映を待っている項目か。
+  bool comingBack(String itemKey) =>
+      _outstandingSomedayMoves[itemKey] == _SomedayMove.back;
+
   /// この項目の最新の「いつかやる」の記録のID（戻した記録を含む）。記録がなければnull。
   String? latestSomedayIdFor(String itemKey) =>
       _latestMarkOf(_somedayRecords, itemKey);

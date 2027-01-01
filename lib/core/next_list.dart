@@ -189,6 +189,21 @@ class NextList {
     ...readings,
   ];
 
+  /// プロジェクトの画面の「次の一手」に並べる行（一覧に添える件数も、これで数える）。取りかかっているもの・先に済ませることが
+  /// 片付いたもの・期日の近いもの・約束・ふつうのもの・目安の過ぎたもの・待っているものの順。次の回を待っている繰り返し、
+  /// 見直す日まで休ませている項目、候補は含めない。
+  Iterable<NextRow> get inHand => [
+    ...progress,
+    ...ready,
+    ...due,
+    ...promised,
+    for (final p in [...projects, ...stale]) ...p.rows,
+    ...softLate,
+    ...replies,
+    ...checks,
+    ...waiting,
+  ];
+
   /// 名前で行を探す。見つからなければnull。
   NextRow? find(String? id) =>
       id == null ? null : rows.where((r) => r.id == id).firstOrNull;

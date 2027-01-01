@@ -140,6 +140,15 @@ class HubProject {
   static const changedWarning = '現状の整合性を確認できません。手動変更や同期競合の可能性があります。';
   final List<String> warnings = [summaryWarning], references = [];
 
+  /// このプロジェクトに関わるメモ（とやること）を編集しているときの様子。編集していなければ空。
+  final Set<MemoEditState> edits = {};
+
+  /// 編集した後の文が、まとめ（NOW）にまだ届いていないか。届くまで、AIに渡す文章は作らない。
+  bool get beforeEdit => edits.any((e) => e != MemoEditState.reached);
+
+  /// まとめが、本体が書いたときのままか（手で変えた・同期の途中なら偽）。
+  bool get intact => !warnings.any((w) => w.contains('整合性'));
+
   /// 本体が生成するプロジェクトの経緯（HISTORY.md）。古い本体や未生成ならnull。
   HubDigest? history;
 

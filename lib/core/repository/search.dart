@@ -311,8 +311,13 @@ extension HubRepositorySearch on HubRepository {
     if (project == null || maxChars < 200) {
       throw const FormatException('対象と文字数上限を確認してください。');
     }
-    if (copyBlocked({id}) || _blocksContext(project)) {
+    if (copyBlocked({id}) || !project.intact) {
       throw const FormatException('読めない記録か、まだ届いていない記録があるため、AIに渡す文章を作れません。同期の後に読み直してください。');
+    }
+    if (project.beforeEdit) {
+      throw const FormatException(
+        '編集したメモが、まだプロジェクトのまとめに反映されていないため、AIに渡す文章を作れません。次の反映の後に、もう一度試してください。',
+      );
     }
     _requireSecretPolicy();
     // 別AIへ渡す資料なので、秘密情報らしい文字列は伏せる（本体のcontextと同じ）。抜粋で値が途切れないよう、切る前に伏せる。
@@ -370,15 +375,6 @@ extension HubRepositorySearch on HubRepository {
             ? text
             : clip(text, optionalMax - suffix.length) + suffix);
   }
-
-  /// contextのコピーを止めるプロジェクトの警告（整合性・訂正の反映・競合）。
-  static bool _blocksContext(HubProject project) => project.warnings.any(
-    (w) =>
-        w.contains('整合性') ||
-        w.contains('訂正未反映') ||
-        w.contains('反映未確認') ||
-        w.contains('競合'),
-  );
 
   /// 望む結果と、NOWの「現在地・次の一手・未解決・提案」を出典付きで書く。[level]は見出しの記号。
   void _writeNowSections(
@@ -508,9 +504,14 @@ extension HubRepositorySearch on HubRepository {
       if (record.kind == 'project') {
         // 統合済みのプロジェクトのNOWは、統合先のNOWとして束ねる（本体と同じ）。
         final project = projects[resolveProject(record.sourceId)];
-        if (project == null || _blocksContext(project)) {
+        if (project == null || !project.intact) {
           throw FormatException(
-            '「${record.title}」の現状に整合性・訂正の反映・競合の注意があります。プロジェクト画面で確認するか、かごから外してください。',
+            '「${record.title}」のまとめが、手で変えられているか、同期の途中です。プロジェクトの画面で確かめるか、かごから外してください。',
+          );
+        }
+        if (project.beforeEdit) {
+          throw FormatException(
+            '「${record.title}」は、編集したメモがまだまとめに反映されていません。次の反映の後にもう一度作るか、かごから外してください。',
           );
         }
         if (!seen.add('NOW:${project.id}')) continue;
@@ -572,7 +573,10 @@ extension HubRepositorySearch on HubRepository {
         }
       }
       out.writeln('出典: ${refs.isEmpty ? '原文参照なし' : refs}');
-      for (final w in record.warnings) {
+      for (final w in [
+        ...record.warnings,
+        for (final notice in {for (final e in record.edits) e.notice}) notice,
+      ]) {
         out.writeln('注意: $w');
       }
       out.writeln('本文:');

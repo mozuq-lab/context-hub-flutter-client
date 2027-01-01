@@ -86,7 +86,8 @@ extension HubProjectPane on HubViewState {
     );
   }
 
-  /// [items]の先頭[limit]件と、残りを出す「ほかN件」。残りが1件だけなら、畳まずに出す。
+  /// [items]の先頭[limit]件と、残りを出す「ほかN件」。残りが1件だけなら、畳まずに出す。知らせの中などに並べるときは、[inset]を
+  /// falseにして、「ほかN件」の左の余白を付けない。
   List<Widget> cutList<T>(
     String name,
     String title,
@@ -94,12 +95,14 @@ extension HubProjectPane on HubViewState {
     Widget Function(T item, int i) line, {
     required int limit,
     bool indent = false,
+    bool inset = true,
   }) {
     final opened = nextOpened.contains(name),
         all = opened || items.length <= limit + 1,
         shown = all ? items : items.take(limit).toList(),
         look = HubLook.of(context);
     final more = nextLine('$name-more'), rest = nextLine('$name-rest');
+    Widget place(Widget child) => inset ? nextInset(child) : child;
     return [
       for (final (i, item) in shown.indexed)
         if (opened && i == limit)
@@ -112,7 +115,7 @@ extension HubProjectPane on HubViewState {
         else
           line(item, i),
       if (!all)
-        nextInset(
+        place(
           Padding(
             padding: EdgeInsets.only(
               top: 4,
