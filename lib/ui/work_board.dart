@@ -106,9 +106,9 @@ class _BoardState extends State<WorkBoard> {
           : c.work.local.contains(id)))
         '今日の選択',
       if (reasons == null && row['due'] != null) "期日 ${row['due']}",
-      if ((summary['waiting'] as List).contains(id)) '連絡待ち',
+      if ((summary['waiting'] as List).contains(id)) '返事待ち',
       if ((summary['delegated'] as List).contains(id)) '任せたもの',
-      if ((summary['blocked'] as List).contains(id)) '先待ち',
+      if ((summary['blocked'] as List).contains(id)) '先に必要な作業あり',
       if ((summary['someday'] as List).contains(id)) 'いつかやる',
       if (row['options'] is List) "比較中の案 ${row['options'].length}件",
     ];
@@ -207,7 +207,7 @@ class _BoardState extends State<WorkBoard> {
                       child: Text(record.title),
                     )
                   else
-                    const Text('元の記録は未着です'),
+                    const Text('原文は未着です'),
               ],
               if (!p.merged && c.repository!.intakeFeatures.projectCurrent)
                 TextButton(
@@ -343,11 +343,12 @@ class _BoardState extends State<WorkBoard> {
         .where((id) => selected.contains(id) && items[id]?['legacy'] != true)
         .toList();
     Future<void> move(String id, String? after) async {
+      final to = NoticeTarget(context);
       try {
         await c.moveWorkToday(id, after);
         if (mounted) setState(() {});
       } catch (e) {
-        if (mounted) notice(context, HubController.message(e));
+        to.failure(e);
       }
     }
 

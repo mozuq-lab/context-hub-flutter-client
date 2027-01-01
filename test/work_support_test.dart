@@ -177,7 +177,7 @@ void main() {
       await tapShown(t, by('ideas-send'));
       // 同期時点の差を検出した後も、古い問いを再度送ってしまわない。
       await tapShown(t, by('ideas-send'));
-      expect(find.textContaining('元のメモを送れません'), findsOneWidget);
+      expect(find.textContaining('原文を送れません'), findsOneWidget);
       expect(model.prompts, isEmpty);
     }
     expect(access.sent, isEmpty);
