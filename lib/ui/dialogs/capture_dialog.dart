@@ -14,6 +14,7 @@ import '../../core/parser.dart' show clip;
 import '../../core/people.dart' show HubPerson;
 import '../../core/related.dart';
 import '../../core/repository.dart';
+import '../../core/secrets.dart' show SecretPolicy;
 import '../../core/tags.dart';
 import '../../core/templates.dart';
 import '../../storage/capture_service.dart';

@@ -58,3 +58,23 @@ String _clip(String text, int limit) {
 String memoResearchQuestion(String text) => _strip(
   _clip(_strip(text.substring(memoResearchMarker(text) ?? 0)), researchQuestionChars),
 );
+
+/// アプリが書くメモの作業ツールの名前（本体の`CLIENT_TOOL`。本体はこれだけをAIのメモとして見分けない）。
+const memoResearchClientTool = 'context-hub-client';
+
+const _aiSources = {'mac-agent', 'linux-agent', 'windows-agent', 'ai-agent'};
+
+/// 依頼の欄[m]が、本体が最初の印を見るメモか（本体の`memoResearchRequest`と同じ除外。`research`の欄は見ない）。
+/// 資料・調べた結果から作るメモ・質問に答えてまとめるメモ・作業記録の下書き・AIが書いたメモは、印があっても依頼にしない。
+bool memoResearchEligible(Map<String, dynamic> m) {
+  final meta = m['meta'], tool = m['tool'];
+  return m['operation'] == 'capture' &&
+      m['kind'] == 'memo' &&
+      m['reference'] != true &&
+      !(meta is Map &&
+          (meta.containsKey('research_id') ||
+              meta['capture_mode'] == 'guided' ||
+              meta.containsKey('git_draft'))) &&
+      (tool == null || tool == memoResearchClientTool) &&
+      !_aiSources.contains(m['source']);
+}

@@ -360,6 +360,9 @@ extension HubControllerOtherRequests on HubController {
           if (found == null || !found.pending) {
             throw StateError('この依頼は、もう調べ待ちではありません。表示を確かめてください。');
           }
+          if (!found.cancellable) {
+            throw StateError('Mac miniがもう調べ始めているため、取り消せません。');
+          }
           final sent = parsed.researchCancels[researchId];
           if (sent != null && !const ['rejected', 'conflict'].contains(sent.state)) {
             throw StateError('この依頼の取り消しは、もう送ってあります。');

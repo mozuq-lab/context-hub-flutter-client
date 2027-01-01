@@ -7,8 +7,8 @@ import 'package:context_hub_client/core/decision_checks.dart';
 import 'package:context_hub_client/core/record_links.dart';
 import 'package:context_hub_client/core/due_load.dart';
 import 'package:context_hub_client/core/goals.dart';
-import 'package:context_hub_client/core/memo_splits.dart';
 import 'package:context_hub_client/core/memo_research.dart';
+import 'package:context_hub_client/core/memo_splits.dart';
 import 'package:context_hub_client/core/models.dart';
 
 /// 本体とアプリで二重に持つ規則を、本体が書き出した同じ例（`packages/core/test/fixtures/rule-cases.json`。
@@ -224,7 +224,8 @@ final Map<String, Object? Function(Map<String, dynamic>)> ruleFunctions = {
   'record-link-id': (i) => switch (linkIdOf(i['text'])) {
     final id? => {'kind': id.kind, 'id': id.id},
     null => null,
-  },  'memo-research-marker': (i) => memoResearchMarker(i['text']),
+  },
+  'memo-research-marker': (i) => memoResearchMarker(i['text']),
   'memo-research-subject': (i) => memoResearchHasSubject(i['text']),
   'memo-research-question': (i) => memoResearchQuestion(i['text']),
 };

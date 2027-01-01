@@ -36,6 +36,7 @@ class IntakeFeatures {
     this.researchMaxChars = researchQuestionChars,
     this.researchTools = const [],
     this.researchFromMemos = false,
+    this.researchAppMemos = false,
     this.captureKinds = const {},
     this.itemScopes = const {},
     this.actionScopes = const {},
@@ -114,6 +115,10 @@ class IntakeFeatures {
 
   /// 本体が、最初に「調べて:」などの印を付けたメモも調べてまとめるの依頼にするか（`research.from_memos`）。
   final bool researchFromMemos;
+
+  /// 本体が、アプリで書いたメモ（作業ツールの名前`context-hub-client`）も印で依頼にするか（`research.app_memos`）。
+  /// これがない本体は`from_memos`を出していても、アプリのメモをAIのメモとして見分けないため、頼めない。
+  final bool researchAppMemos;
 
   /// 送れる入力の種類（`capture_kinds`）。書かれていなければメモと作業要約だけ。
   final Set<String> captureKinds;
@@ -581,7 +586,10 @@ class IntakeFeatures {
 
   /// 印を付けたメモを、本体が調べてまとめるの依頼にもする。メモごとに「調べない」を選べる（captureの`research`）。
   bool get memoResearch =>
-      research && researchFromMemos && captureFields.contains('research');
+      research &&
+      researchFromMemos &&
+      researchAppMemos &&
+      captureFields.contains('research');
 
   /// 調べ待ちの依頼を取り消せる（`research-cancel`）。
   bool get researchCancel => operations.contains('research-cancel');
@@ -672,6 +680,7 @@ class IntakeFeatures {
               if (v is String) v,
         ],
         researchFromMemos: research is Map && research['from_memos'] == true,
+        researchAppMemos: research is Map && research['app_memos'] == true,
         maxBackdateDays: days is int && days >= 1 && days <= 3650
             ? days
             : defaultMaxBackdateDays,

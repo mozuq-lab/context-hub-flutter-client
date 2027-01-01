@@ -155,6 +155,49 @@ void main() {
       isFalse,
     );
   });
+  test('「調べてまとめる」に頼まないこと（research）は、ふつうのメモにだけ付けて送る', () async {
+    final saved = await service.save(
+      const CaptureDraft(operationId: op, text: '調べて: UPS', research: false),
+    );
+    final packet = parseMarkdown(
+      (await access.readRequest(location, saved.requestId))!,
+    );
+    expect(packet.meta['research'], false);
+    // 省くと、欄を付けない（本体が印で見分ける）。
+    const other = 'a1111111-2222-4333-8444-555555555555';
+    final plain = await service.save(
+      const CaptureDraft(operationId: other, text: '調べて: UPS'),
+    );
+    expect(
+      parseMarkdown(
+        (await access.readRequest(location, plain.requestId))!,
+      ).meta.containsKey('research'),
+      isFalse,
+    );
+    for (final wrong in const [
+      CaptureDraft(
+        operationId: 'a2222222-2222-4333-8444-555555555555',
+        text: '調べて: UPS',
+        kind: 'work-summary',
+        research: false,
+      ),
+      CaptureDraft(
+        operationId: 'a3333333-2222-4333-8444-555555555555',
+        text: '調べて: UPS',
+        kind: 'action',
+        research: false,
+      ),
+      CaptureDraft(
+        operationId: 'a4444444-2222-4333-8444-555555555555',
+        text: '調べて: UPS',
+        reference: true,
+        research: true,
+      ),
+    ]) {
+      await expectLater(service.save(wrong), throwsA(anything));
+    }
+    expect(access.writes, 2);
+  });
   test('同じ操作の内容を変えると拒否し保存を増やさない', () async {
     await service.save(draft);
     await expectLater(

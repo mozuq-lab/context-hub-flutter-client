@@ -16,11 +16,36 @@ extension _CaptureResearchNote on _CaptureDialogState {
       ? false
       : null;
 
+  /// 話ごとに分けて送れるときの、分けた話の最初の印の数（本体は分けた話ごとに印を見る）。
+  int _markedBlocks(String body) => !_canSplit
+      ? 0
+      : memoBlocks(body)
+            .where((b) {
+              final part = body.substring(b.start, b.end);
+              return memoResearchMarker(part) != null &&
+                  memoResearchHasSubject(memoResearchQuestion(_redacted(part)));
+            })
+            .length;
+
+  /// 本体は伏せ字にした本文から問いを作るので、案内も伏せ字にした文で示す。
+  String _redacted(String body) =>
+      widget.controller.repository?.secretPolicy.redact(body) ??
+      SecretPolicy.builtin.redact(body);
+
   Widget _researchNote(BuildContext context) => ListenableBuilder(
-    listenable: text,
+    // 本体の機能一覧が読み直しで変わったときも、案内を出し直す。
+    listenable: Listenable.merge([text, widget.controller]),
     builder: (context, _) {
       final body = text.text;
-      if (memoResearchMarker(body) == null) return const SizedBox.shrink();
+      final blocks = _markedBlocks(body);
+      if (memoResearchMarker(body) == null) {
+        // メモの途中の話に印があるときは、分けて送ると、その話が依頼になる。
+        if (blocks == 0 || !_canMemoResearch) return const SizedBox.shrink();
+        return _researchToggle(
+          context,
+          '「話ごとに分けて送る」と、最初に「調べて」の印がある話（$blocks件）は、AIがWebで調べて下書きにします。',
+        );
+      }
       // 資料として保存するメモは、本体が印があっても依頼にしない。
       if (kind == 'memo' &&
           reference &&
@@ -33,7 +58,7 @@ extension _CaptureResearchNote on _CaptureDialogState {
         );
       }
       if (!_canMemoResearch) return const SizedBox.shrink();
-      final question = memoResearchQuestion(body);
+      final question = memoResearchQuestion(_redacted(body));
       if (!memoResearchHasSubject(question)) {
         return fieldNote(
           context,
@@ -41,27 +66,35 @@ extension _CaptureResearchNote on _CaptureDialogState {
           key: const Key('memo-research-empty'),
         );
       }
-      return CheckboxListTile(
-        key: const Key('memo-research'),
-        contentPadding: EdgeInsets.zero,
-        visualDensity: formTileDensity,
-        horizontalTitleGap: formTileGap,
-        controlAffinity: ListTileControlAffinity.leading,
-        value: !_researchOff,
-        onChanged: locked
-            ? null
-            : (v) {
-                _update(() => _researchOff = !(v ?? true));
-                _schedulePersist();
-              },
-        title: Text('「調べてまとめる」にも頼む', style: formTileTitle(context)),
-        subtitle: Text(
-          _researchOff
-              ? 'メモとしてだけ保存します。'
-              : '最初の「調べて」の印で、「${clip(question.replaceAll(RegExp(r'\s+'), ' '), 60)}」をAIがWebで調べ、下書きにします。'
-                    '保存してから15分ほどは調べないので、その間なら「調べてまとめる」から取り消せます。',
-        ),
+      return _researchToggle(
+        context,
+        '最初の「調べて」の印で、「${clip(question.replaceAll(RegExp(r'\s+'), ' '), 60)}」をAIがWebで調べ、下書きにします。'
+        '${blocks > 1 ? '「話ごとに分けて送る」ときは、最初に印がある話（$blocks件）ごとに頼みます。' : ''}',
       );
     },
   );
+
+  /// 「調べてまとめる」にも頼むかの切り替え。「調べない」は、分けて送るときも印があるすべての話に当てる。
+  Widget _researchToggle(BuildContext context, String plan) {
+    return CheckboxListTile(
+      key: const Key('memo-research'),
+      contentPadding: EdgeInsets.zero,
+      visualDensity: formTileDensity,
+      horizontalTitleGap: formTileGap,
+      controlAffinity: ListTileControlAffinity.leading,
+      value: !_researchOff,
+      onChanged: locked
+          ? null
+          : (v) {
+              _update(() => _researchOff = !(v ?? true));
+              _schedulePersist();
+            },
+      title: Text('「調べてまとめる」にも頼む', style: formTileTitle(context)),
+      subtitle: Text(
+        _researchOff
+            ? 'メモとしてだけ保存します。'
+            : '$plan保存してから15分ほどは調べないので、その間なら「調べてまとめる」から取り消せます。',
+      ),
+    );
+  }
 }

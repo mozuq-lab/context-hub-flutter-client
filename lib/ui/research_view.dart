@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../core/repository.dart';
 import 'dialogs/capture_dialog.dart' show showCapture;
 import 'markdown_view.dart';
+import 'look/look.dart';
 import 'parts.dart';
 import '../app/controller.dart';
 import '../core/models.dart';
@@ -254,7 +255,7 @@ class _ResearchPanelState extends State<ResearchPanel> {
         cancel != null && const ['rejected', 'conflict'].contains(cancel.state);
     final canCancel =
         result != null &&
-        result.pending &&
+        result.cancellable &&
         (c.repository?.intakeFeatures.researchCancel ?? false);
     return Card(
       key: Key('research-thread-$index'),
@@ -310,7 +311,9 @@ class _ResearchPanelState extends State<ResearchPanel> {
                   child: Text(
                     cancel.detail,
                     key: Key('research-cancel-refused-$index'),
-                    style: TextStyle(fontSize: 12, color: scheme.error),
+                    style: HubLook.of(
+                      context,
+                    ).noteStyle.copyWith(color: HubLook.of(context).shu),
                   ),
                 ),
               Align(
