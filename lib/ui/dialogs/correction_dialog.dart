@@ -231,6 +231,8 @@ class _CorrectionDialogState extends State<CorrectionDialog> {
       error = null;
     });
     try {
+      // ほかの依頼の取り消しや、自動の読み込みと重なったら、終わるのを待ってから送る。
+      await c.whenIdle();
       // 先に受け取られたと分かった後は、原文が届くまで書かずに待つ（書いては消す依頼を同期に載せない）。
       if (_taken case final taken?) {
         await c.reload();

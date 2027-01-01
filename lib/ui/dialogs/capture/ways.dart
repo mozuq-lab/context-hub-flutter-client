@@ -121,7 +121,7 @@ extension _CaptureWays on _CaptureDialogState {
       context,
       widget.controller,
       back: _linesBack,
-      draft: _draftKey,
+      draft: _slot,
     );
     if (!mounted) return;
     if (end == null) {

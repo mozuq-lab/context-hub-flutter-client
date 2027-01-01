@@ -610,6 +610,7 @@ class GuidedController extends ChangeNotifier {
       return;
     }
     try {
+      await hub.whenIdle();
       final r = await hub.save(
         CaptureDraft(
           operationId: op,

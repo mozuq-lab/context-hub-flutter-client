@@ -122,6 +122,8 @@ extension _CaptureSubmit on _CaptureDialogState {
     _debounce?.cancel();
     await _persist();
     final sent = _plain(_writing());
+    // 前の依頼の取り消しや、自動の読み込みと重なったら、終わるのを待ってから保存する。
+    await widget.controller.whenIdle();
     try {
       final r = await widget.controller.save(
         CaptureDraft(

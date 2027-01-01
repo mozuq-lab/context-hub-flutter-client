@@ -175,14 +175,16 @@ extension HubControllerCapture on HubController {
   Future<void> _dropRefusedDraft(String requestId, {bool sent = false}) async {
     final key = draftKey(refused: requestId);
     if (key == null) return;
-    if (sent) {
-      final op = (await drafts.read(key))?.operationId;
-      if (op == null ||
-          !ownRequests.containsKey(CaptureServiceCapture.requestOf(op))) {
-        return;
+    for (final key in [key, DraftStore.sideKey(key)]) {
+      if (sent) {
+        final op = (await drafts.read(key))?.operationId;
+        if (op == null ||
+            !ownRequests.containsKey(CaptureServiceCapture.requestOf(op))) {
+          continue;
+        }
       }
+      await drafts.remove(key);
     }
-    await drafts.remove(key);
   }
 
   /// 書きかけに残した操作IDの保存状態。journalがなければnull、読めなければ再送を防ぐため'uncertain'。
@@ -466,7 +468,10 @@ extension HubControllerCapture on HubController {
         key = draftKey(refused: requestId);
     if (target == null || repo == null || key == null) return null;
     final service = CaptureService(access, target),
-        drafted = (await drafts.read(key))?.operationId;
+        drafted = [
+          for (final key in [key, DraftStore.sideKey(key)])
+            ?(await drafts.read(key))?.operationId,
+        ];
     await service.journalRequests();
     await _markOldRewrites(service, target);
     ({String operationId, RewriteState state, bool drafted})? found;
@@ -489,7 +494,7 @@ extension HubControllerCapture on HubController {
       found = (
         operationId: r.operationId,
         state: state,
-        drafted: r.operationId == drafted,
+        drafted: drafted.contains(r.operationId),
       );
     }
     return found;
@@ -651,6 +656,7 @@ extension HubControllerCapture on HubController {
   }
 
   Future<CaptureResult> confirm(String operation) async {
+    if (saving) await whenIdle();
     if (location == null || saving) {
       throw StateError('保存先を確認してください。');
     }
@@ -672,6 +678,7 @@ extension HubControllerCapture on HubController {
   /// 破棄すると保存確認待ちから外れ、ほかの保存を再開できる。同じ内容は、新しい操作として送り直す。
   /// 変えるのはこの端末の記録だけで、Vaultのファイルには触れない。
   Future<void> discardPending(String operation) async {
+    if (saving) await whenIdle();
     final target = location, epoch = _epoch;
     if (target == null || saving) {
       throw StateError('保存先を確認してください。');

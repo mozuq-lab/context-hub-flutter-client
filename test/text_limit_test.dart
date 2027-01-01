@@ -30,6 +30,33 @@ void main() {
     // 変換中は切らない（確定したときに切る）。
     final composing = v('abcdefg', composing: const TextRange(start: 4, end: 7));
     expect(limit.formatEditUpdate(v(''), composing).text, 'abcdefg');
+    expect(limit.formatEditUpdate(composing, v('abcdefg')).text, 'abcde');
+  });
+
+  test('途中に入れた文字が入りきらなければ、入れた分の終わりを切り、後ろの文は残す', () {
+    final limit = Utf16LengthLimit(5);
+    TextEditingValue at(String text, {TextRange composing = TextRange.empty}) {
+      final cursor = text.indexOf('|');
+      return TextEditingValue(
+        text: text.replaceFirst('|', ''),
+        selection: TextSelection.collapsed(offset: cursor),
+        composing: composing,
+      );
+    }
+
+    // 貼り付けたとき。
+    expect(limit.formatEditUpdate(at('a|bc'), at('aXYZ|bc')), at('aXY|bc'));
+    expect(limit.formatEditUpdate(at('a|bc'), at('aX😀|bc')), at('aX|bc'));
+    // 変換して確定したとき。
+    final composing = at(
+      'aXYZ|bc',
+      composing: const TextRange(start: 1, end: 4),
+    );
+    expect(limit.formatEditUpdate(composing, at('aXYZ|bc')), at('aXY|bc'));
+    // はじめから上限を超えている文は、途中からでも短くできる（長くはできない）。
+    final over = at('abc|defgh'), shorter = at('ab|defgh');
+    expect(limit.formatEditUpdate(over, shorter), shorter);
+    expect(limit.formatEditUpdate(over, at('abcX|defgh')), over);
   });
 
   testWidgets('文字数の表示もUTF-16の単位で数える', (tester) async {

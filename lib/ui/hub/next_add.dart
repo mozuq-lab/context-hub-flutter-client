@@ -4,6 +4,7 @@ import '../../app/controller.dart';
 import '../../core/intake_features.dart' show unassignedScope;
 import '../../core/models.dart';
 import '../../core/parser.dart' show clip;
+import '../../storage/draft_store.dart' show SentLine;
 import '../look/buttons.dart';
 import '../look/focus_block.dart';
 import '../look/icons.dart';
@@ -226,6 +227,18 @@ extension HubNextAdd on HubViewState {
     final root = Navigator.of(context, rootNavigator: true).context,
         controller = c,
         secrets = repo.secretPolicy;
+    // 「書く」に残す行（次に開いたときに、続きとして出る）。
+    Future<void> keep(List<String> texts, [List<SentLine> sent = const []]) =>
+        controller.keepLines(controller.newLines(vault), (
+          projectId: scope,
+          texts: texts,
+          effort: null,
+          contexts: null,
+          due: null,
+          repeat: null,
+          firmness: null,
+          question: false,
+        ), sent: sent);
     drafts.setSaving(vault, true, scope);
     try {
       final texts = await checkSecretLinesBeforeSave(root, [
@@ -264,31 +277,21 @@ extension HubNextAdd on HubViewState {
           controller,
           result.last,
           '「${clip(texts.single, 40)}」を足しました。${left ?? 'Mac miniが受け取るまで、「反映待ち」と出ます。'}',
-          // 書いた文ごと消えるので、書き直せるよう欄に戻す。次の文を書き始めていたらそのままにし、消えた文を案内に出す。
-          undone: () {
-            if (field.text.trim().isNotEmpty) {
-              return '欄に次の文があるので、「${clip(text, 100)}」は戻していません。';
+          // 書いた文ごと消えるので、書き直せるよう欄に戻す。次の文を書き始めていたら、そちらはそのままにし、「書く」に残す。
+          undone: () async {
+            if (field.text.trim().isEmpty) {
+              field.text = texts.single;
+              return '書いた文は、足す欄に戻しました。';
             }
-            field.text = text;
-            return '書いた文は、足す欄に戻しました。';
+            await keep(texts);
+            return '足す欄には次の文があるので、書いた文は「書く」に残しました。';
           },
         );
       } else {
         // 「反映待ち」でその操作を破棄したら、「書く」に戻す。
-        await controller.keepLines(
-          controller.newLines(vault),
-          (
-            projectId: scope,
-            texts: const [],
-            effort: null,
-            contexts: null,
-            due: null,
-            repeat: null,
-            firmness: null,
-            question: false,
-          ),
-          sent: [(operation: result.last.operationId, text: texts.single)],
-        );
+        await keep(const [], [
+          (operation: result.last.operationId, text: texts.single),
+        ]);
         if (!root.mounted) return;
         notice(root, unsavedNotice);
       }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/parser.dart' show parseMarkdown;
 import 'package:context_hub_client/ui/app.dart';
@@ -104,6 +106,21 @@ void main() {
     await _edit(t);
     expect(_text(t), _first);
     expect(at('draft-restored'), findsNothing);
+  });
+
+  testWidgets('ほかの読み込みと重なっても、終わるのを待って保存する', (t) async {
+    final (c, access) = await _start(t);
+    await _type(t, _fixed);
+    access.delay = const Duration(milliseconds: 400);
+    unawaited(c.reload());
+    await t.pump(const Duration(milliseconds: 50));
+    expect(c.loading, isTrue);
+    await t.tap(at('save-correction'));
+    await passTime(t, const Duration(seconds: 3));
+    access.delay = Duration.zero;
+    await t.pumpAndSettle();
+    expect(at('correction-text'), findsNothing);
+    expect(_sent(access).text, _fixed);
   });
 
   testWidgets('保存すると閉じて知らせ、取り消した文は、次に開いたときに戻る', (t) async {

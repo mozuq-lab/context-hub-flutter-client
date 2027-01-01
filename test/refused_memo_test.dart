@@ -232,8 +232,10 @@ Future<void> _open(WidgetTester t) async {
   await settleRows(t);
 }
 
+/// 面を閉じる（残さない設定で、保存できていなければ、消してよいかを聞かれる）。
 Future<void> _close(WidgetTester t) async {
   await closeWrite(t);
+  if (at('write-lose').evaluate().isNotEmpty) await press(t, at('write-lose'));
   await settleCard(t);
 }
 

@@ -124,9 +124,14 @@ class _ActionDialogState extends State<ActionDialog> {
     if (form.busy || _closing) return;
     if (!_wrote) return _stop();
     _closing = true;
-    await _keep(form.draftOf(form.lines), form.kept);
+    final key = _from == null ? form.kept ?? c.newLines(_vault) : null;
+    await _keep(form.draftOf(form.lines), key);
     if (!mounted) return;
-    leaveWriting(context, form.stopped(c, _back, kept: true) ?? writingKept);
+    leaveWriting(
+      context,
+      form.stopped(c, _back, kept: true) ??
+          (key == null ? writingKept : draftKept(c.drafts, key)),
+    );
   }
 
   /// 閉じるところか（端末に残している間に、もう一度押しても、2度は閉じない）。

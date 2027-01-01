@@ -5,26 +5,25 @@ extension _CaptureDrafts on _CaptureDialogState {
   /// 前回の書きかけを戻す。保存済みの操作の書きかけは消し、保存結果が不明なものは確認へ戻す。
   Future<void> _restore() async {
     final key = _draftKey;
-    WritingDraft? back;
+    // 送った後に取り消した文のうち、端末のファイルに残していないもの。
+    var held = const <WritingDraft>[];
     LeftLines? taken;
     try {
       _templates = await widget.controller.templates.list();
       _showRelated = await _drafts.relatedEnabled();
       if (key == null) return;
       _keepDrafts = await _drafts.enabled();
-      // 送った後に取り消した文のうち、端末のファイルに残していないもの。
-      back = widget.controller.takeWritten<WritingDraft>(writingName(key));
-      final stored = await _storedDraft(key);
-      if (back != null && stored?.operationId != null) {
-        // 保存を確かめていない書きかけを先に片付けてもらい、次に開いたときに戻す。
-        widget.controller.keepWritten(_vault, writingName(key), back);
-        back = null;
+      held = takeWriting(widget.controller, key);
+      var words = await _pickStored(key);
+      // 書きかけの前に足す。保存を確かめていない書きかけは、先に片付けてもらう。つなぐと長すぎるものも、1つずつ出す。
+      final later = [...held];
+      while (later.isNotEmpty && words?.operationId == null) {
+        final both = words == null ? later.last : addWriting(later.last, words);
+        if (both == null) break;
+        words = both;
+        later.removeLast();
       }
-      var words = back == null
-          ? stored
-          : stored == null
-          ? back
-          : stored.withText(joinWriting(back.text, stored.text));
+      if (later.isNotEmpty) _another = true;
       // 前に「やること」として送って、まだ足せていない行。
       final left = widget.ways
               ? await widget.controller.leftLines(writing: true)
@@ -44,20 +43,18 @@ extension _CaptureDrafts on _CaptureDialogState {
       if (words != null && mounted && text.text == _seedText) {
         await _fill(words);
         _leftLines = fresh;
-        back = null;
+        held = later;
       } else {
         taken = null;
       }
     } catch (_) {
       // 書きかけを戻せなくても入力は始められる。
     } finally {
+      for (final draft in held) {
+        keepWriting(widget.controller, _vault, key!, draft);
+      }
       if (mounted) {
-        final lost = back;
         _update(() {
-          if (lost != null && text.text == _seedText) {
-            text.text = lost.text;
-            _restoredAt = lost.updatedAt;
-          }
           _ready = true;
           _asLeft = text.text;
           _small = text.text.length > _longFrom;
@@ -88,6 +85,18 @@ extension _CaptureDrafts on _CaptureDialogState {
       return null;
     }
     return words.withText({...lines.texts, ...words.lines.texts}.join('\n'));
+  }
+
+  /// 端末に残っている書きかけのうち、先に出すもの（ほかにもあれば[_another]）。
+  ///
+  /// 前の書きかけを読めないときは、別の鍵に残していく。後で読めて両方あれば、保存を確かめていないものから、なければ新しいものから出す。
+  Future<WritingDraft?> _pickStored(String key) async {
+    final first = await _storedDraft(key),
+        side = await _storedDraft(DraftStore.sideKey(key));
+    _unread = _drafts.unreadable;
+    _aside = _unread || first?.operationId == null && side != null;
+    _another = first != null && side != null;
+    return _aside ? side : first;
   }
 
   /// はじめからこの長さを超える文が入っていれば、小さめの文字で出す。
@@ -250,10 +259,12 @@ extension _CaptureDrafts on _CaptureDialogState {
 
   /// 書きかけを残さない設定では、保存を試みた操作IDだけを残す（本文は[DraftStore]が外す）。
   Future<void> _persist() async {
-    final key = _draftKey;
+    final key = _slot;
     if (key == null || !_ready || _finished) return;
     if (!_keepDrafts && !locked) return;
     await _drafts.write(key, _writing());
+    final unkept = !await _drafts.kept(key);
+    if (mounted && unkept != _unkept) _update(() => _unkept = unkept);
   }
 
   /// 端末に残せる長さまで（超えた分は残さない）。
@@ -264,7 +275,7 @@ extension _CaptureDrafts on _CaptureDialogState {
 
   /// 操作から離れた書きかけを残し直す（次に開いたときに、離れた操作の確認へ戻さない）。残さない設定では消す。
   Future<void> _release() async {
-    final key = _draftKey;
+    final key = _slot;
     if (key == null || _finished) return;
     if (_keepDrafts) {
       await _persist();
@@ -275,7 +286,7 @@ extension _CaptureDrafts on _CaptureDialogState {
 
   /// 戻した書きかけを消し、最初の状態から書き直す。書き始めるまでは、戻せるようにしておく（保存を試みた操作から離れたときを除く）。
   Future<void> _discard() async {
-    final key = _draftKey, dropped = locked ? null : _writing();
+    final key = _slot, dropped = locked ? null : _writing();
     _debounce?.cancel();
     if (key != null) await _drafts.remove(key);
     if (!mounted) return;

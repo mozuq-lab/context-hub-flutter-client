@@ -140,6 +140,26 @@ void main() {
       expect(await again.read(DraftStore.keyFor('v3')), isNotNull);
     });
 
+    test('容量を超えてファイルに書けない書きかけも、開いている間は持ち、空きができたら書く', () async {
+      final access = MemoryUIAccess();
+      final store = DraftStore(access);
+      final long = 'あ' * 8000, base = DateTime.utc(2026, 11, 1);
+      final keys = [for (var i = 0; i < 3; i++) DraftStore.keyFor('v$i')];
+      for (final (i, key) in keys.indexed) {
+        await store.write(key, draft(long, at: base.add(Duration(hours: i))));
+        expect(await store.kept(key), isTrue);
+      }
+      expect(await store.kept(keys.first), isFalse);
+      expect(store.crowded, isTrue);
+      expect((await store.read(keys.first))!.text, long);
+      await store.remove(keys.last);
+      expect(await store.kept(keys.first), isTrue);
+      expect(store.crowded, isFalse);
+      expect((await DraftStore(access).read(keys.first))!.text, long);
+      // 残っていない（消した）ものは、残せなかったことにしない。
+      expect(await store.kept(keys.last), isTrue);
+    });
+
     test('容量が足りなくても保存結果が不明な書きかけは捨てず、本文だけを外す', () async {
       final access = MemoryUIAccess();
       final store = DraftStore(access);
@@ -248,6 +268,8 @@ void main() {
       await store.remove(c);
       expect(access.states[DraftStore.fileName], saved);
       expect((await store.read(d))!.operationId, 'op-d');
+      expect(store.unreadable, isTrue);
+      expect(await store.kept(d), isFalse);
 
       // 読めるようになったら、残っていた内容に、読めない間の変更（追加と削除）を重ねて書く。
       access.broken = false;

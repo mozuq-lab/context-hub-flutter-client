@@ -754,7 +754,7 @@ class _RenderUnmeasuredHeight extends RenderProxyBox {
 
 /// 入力欄の長さを本体と同じ数え方（UTF-16の単位、絵文字は2）で[max]までに抑える。
 /// TextFieldのmaxLengthは見た目の文字で数えるため、絵文字を含むと本体の上限を超えて入力できてしまう。
-/// 変換中（IMEの未確定）は抑えず、確定した時に切る。保存の前の確かめは各画面で行う。
+/// 変換中（IMEの未確定）は抑えず、確定した時に、いま入れた文字の終わりを切る（後ろに書いてある文は消さない）。保存の前の確かめは各画面で行う。
 class Utf16LengthLimit extends TextInputFormatter {
   Utf16LengthLimit(this.max);
   final int max;
@@ -764,20 +764,25 @@ class Utf16LengthLimit extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    final text = newValue.text;
-    if (text.length <= max || newValue.composing.isValid) return newValue;
-    // 上限に達した本文の途中へ打ったときは、末尾を黙って消さずに入力を受け付けない（maxLengthと同じ）。
-    if (oldValue.text.length >= max && oldValue.selection.isCollapsed) {
-      return oldValue;
+    final text = newValue.text, over = text.length - max;
+    if (over <= 0 || newValue.composing.isValid) return newValue;
+    if (!oldValue.composing.isValid) {
+      // はじめから上限を超えている文は、短くする変更を受け付ける（直して、上限に収められるように）。
+      if (text.length < oldValue.text.length) return newValue;
+      // 上限に達した本文へ打ったときは、入力を受け付けない（maxLengthと同じ）。
+      if (oldValue.text.length >= max && oldValue.selection.isCollapsed) {
+        return oldValue;
+      }
     }
+    // いま入れた文字は、カーソルの手前にある。
+    final cursor = newValue.selection.extentOffset,
+        end = cursor < over ? text.length : cursor;
+    var start = end - over;
     // サロゲートペアの途中では切らない。
-    final end = (text.codeUnitAt(max - 1) & 0xFC00) == 0xD800 ? max - 1 : max;
-    final cut = text.substring(0, end);
+    if (start > 0 && (text.codeUnitAt(start) & 0xFC00) == 0xDC00) start--;
     return TextEditingValue(
-      text: cut,
-      selection: TextSelection.collapsed(
-        offset: newValue.selection.extentOffset.clamp(0, cut.length),
-      ),
+      text: text.replaceRange(start, end, ''),
+      selection: TextSelection.collapsed(offset: start),
     );
   }
 }

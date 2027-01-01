@@ -237,8 +237,8 @@ class WritingDraft {
 
 /// 書きかけのメモを端末に残す。キーはVaultのidentityと入力の種類（新規メモ・作業記録の下書きID）。
 ///
-/// 状態ファイルは64KiBまでなので、[budget]を超えるときは古い書きかけから捨てる。
-/// 書き込みは直列にし、失敗しても入力は続けられるように例外を外へ出さない。
+/// 状態ファイルは64KiBまでなので、[budget]を超えるときは、古い書きかけをファイルに書かず、アプリを閉じるまでだけ持つ。
+/// 書き込みは直列にし、失敗しても入力は続けられるように例外を外へ出さない（残せたかは[kept]で見る）。
 class DraftStore {
   DraftStore(this.access);
   final VaultAccess access;
@@ -287,6 +287,10 @@ class DraftStore {
   static String linesKey(String identity, String id) =>
       '$identity\u001flines:$id';
 
+  /// [key]の書きかけを読めないまま（[unreadable]）書いたものを、別に残すキー。ファイルに残っている前の書きかけは、まだ誰も見ていないので、
+  /// 消しも上書きもしない。
+  static String sideKey(String key) => '$key\u001fside';
+
   /// 状態ファイルを読めなかった（壊れた内容ではなく、読み出しそのものの失敗）。
   /// 残っている書きかけと操作IDを空で上書きしないよう、読めるまで書かずに次の操作で読み直す。
   /// 読めない間に変えた分（[_touched]のキーと設定）は手元に持ち、読めたときに読んだ内容へ重ねる。
@@ -301,6 +305,23 @@ class DraftStore {
 
   /// 読めない間に「残さない」へ変えたことがある（後で戻しても、その時点で残っていた本文は消す）。
   bool _disabledMeanwhile = false;
+
+  /// 前の書きかけがあるかどうかを、まだ確かめられていないか（状態ファイルを読めていない）。
+  bool get unreadable => _unreadable;
+
+  /// 最後の書き込みに失敗したか。ファイルに書けていない（文を外して書いた）書きかけのキー。
+  bool _failed = false;
+  var _unwritten = <String>{};
+
+  /// [key]の書きかけを、端末のファイルに残せたか（書いている途中なら、終わるのを待つ）。残せていなければ、アプリを閉じると消える。
+  Future<bool> kept(String key) async {
+    await _tail;
+    return !(_drafts?.containsKey(key) ?? false) ||
+        !_unreadable && !_failed && !_unwritten.contains(key);
+  }
+
+  /// 大きさの上限を超えるので、ファイルに書いていない書きかけがあるか。
+  bool get crowded => _unwritten.isNotEmpty;
 
   /// 読込は1回だけ行い、同時の呼び出しは同じ読込を待つ。読めなかった後は、次の呼び出しで読み直す。
   Future<void> _load() {
@@ -441,7 +462,7 @@ class DraftStore {
     return {
       for (final MapEntry(:key, value: draft) in _drafts!.entries)
         if (key.startsWith(head))
-          key.substring(head.length): ?draft.operationId,
+          key.substring(head.length).split('\u001f').first: ?draft.operationId,
     };
   }
 
@@ -542,46 +563,53 @@ class DraftStore {
     return _tail;
   }
 
-  String _encode() => jsonEncode({
+  String _encode(Map<String, WritingDraft> drafts) => jsonEncode({
     'version': 1,
     'enabled': _enabled,
     'related': _related,
-    'drafts': {for (final e in _drafts!.entries) e.key: e.value.toJson()},
+    'drafts': {for (final e in drafts.entries) e.key: e.value.toJson()},
   });
 
   Future<void> _flush() async {
     if (_unreadable) return;
     _recovered = false;
-    var raw = _encode();
+    final drafts = {..._drafts!};
+    var raw = _encode(drafts);
     bool over() => utf8.encode(raw).length > budget;
     List<String> oldest(bool Function(WritingDraft) test) => [
-      for (final e in _drafts!.entries)
+      for (final e in drafts.entries)
         if (test(e.value)) e.key,
-    ]..sort((a, b) => _drafts![a]!.updatedAt.compareTo(_drafts![b]!.updatedAt));
-    // 容量を超える間は、まず保存を試みていない書きかけを古いものから捨てる（最新の1件は残す）。
+    ]..sort((a, b) => drafts[a]!.updatedAt.compareTo(drafts[b]!.updatedAt));
+    // 容量を超える間は、まず保存を試みていない書きかけを古いものから外す（最新の1件は残す）。
     final plain = oldest((d) => d.operationId == null);
     final all = oldest((_) => true);
     final newest = all.isEmpty ? null : all.last;
     plain.remove(newest);
     while (over() && plain.isNotEmpty) {
-      _drafts!.remove(plain.removeAt(0));
-      raw = _encode();
+      drafts.remove(plain.removeAt(0));
+      raw = _encode(drafts);
     }
-    // 保存結果が不明な書きかけは捨てない。足りなければ本文だけを外し、同じ操作の確認へ戻れるようにする。
+    // 保存結果が不明な書きかけは外さない。足りなければ本文だけを外し、同じ操作の確認へ戻れるようにする。
     for (final key in oldest(
       (d) => d.operationId != null && d.text.isNotEmpty,
     )) {
       if (!over()) break;
-      _drafts![key] = _withoutText(_drafts![key]!);
-      raw = _encode();
+      drafts[key] = _withoutText(drafts[key]!);
+      raw = _encode(drafts);
     }
-    if (over() && newest != null && _drafts![newest]?.operationId == null) {
-      _drafts!.remove(newest);
-      raw = _encode();
+    if (over() && newest != null && drafts[newest]?.operationId == null) {
+      drafts.remove(newest);
+      raw = _encode(drafts);
     }
+    _unwritten = {
+      for (final MapEntry(:key, :value) in _drafts!.entries)
+        if (!identical(drafts[key], value)) key,
+    };
+    _failed = true;
     if (over()) return;
     try {
       await access.writeState(fileName, raw);
+      _failed = false;
     } catch (_) {
       // 書きかけの保存に失敗しても入力は続ける。
     }

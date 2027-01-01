@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:context_hub_client/ai/guided_services.dart';
 import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/models.dart';
@@ -700,6 +702,21 @@ void main() {
         expect(_typed(t), '発表の順番');
       });
     }
+
+    testWidgets('ほかの読み込みと重なっても、終わるのを待って、まとめを保存する', (t) async {
+      final (:c, :access, model: _) = await begin(t, '発表の順番');
+      await wrapUp(t);
+      access.delay = const Duration(milliseconds: 400);
+      unawaited(c.reload());
+      await t.pump(const Duration(milliseconds: 50));
+      expect(c.loading, isTrue);
+      await t.tap(at('guided-save'));
+      await passTime(t, const Duration(seconds: 3));
+      access.delay = Duration.zero;
+      await settleRows(t);
+      expect(at('guided-summary'), findsNothing);
+      expect(access.requests, hasLength(1));
+    });
 
     testWidgets('まとめを保存した後に状態を残せなくても、きっかけの文は書きかけに戻さない', (t) async {
       final (:c, :access, model: _) = await begin(t, '発表の順番');

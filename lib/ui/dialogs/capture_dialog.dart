@@ -256,6 +256,18 @@ class _CaptureDialogState extends State<CaptureDialog> {
   String? _draftKey, _vault;
   bool _ready = false, _keepDrafts = true, _finished = false;
 
+  /// 前の書きかけを読めなかったので、それを消さないように、別に残しているか（[DraftStore.sideKey]）。
+  bool _aside = false;
+
+  /// いま書いているものを残す鍵。
+  String? get _slot => _aside ? DraftStore.sideKey(_draftKey!) : _draftKey;
+
+  /// 前の書きかけを、いまは読めないか。いま書いているものを、端末のファイルに残せていないか。
+  bool _unread = false, _unkept = false;
+
+  /// いま出しているもののほかにも、前の書きかけがあるか。
+  bool _another = false;
+
   /// 保存結果が不明な書きかけで、「同じ操作を確認」を一度でも行ったか。行うまでは書きかけを閉じられない。
   bool _confirmedOnce = false;
 

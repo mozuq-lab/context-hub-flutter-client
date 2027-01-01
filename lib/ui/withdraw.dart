@@ -5,6 +5,7 @@ import '../core/models.dart';
 import '../core/parser.dart' show clip;
 import '../storage/capture_service.dart'
     show RequestTakenError, WithdrawUnsureError;
+import '../storage/draft_store.dart' show DraftStore;
 import 'labels.dart' show intakeParts;
 import 'notice.dart';
 import 'parts.dart';
@@ -62,11 +63,14 @@ Future<bool> withdrawAll(
 /// 受け付けられなかった依頼[requests]に、「書き直す」で書いた、まだ保存できていない文が端末に残っているか。
 Future<bool> _rewriting(HubController c, List<IntakeStatus> requests) async {
   for (final status in requests) {
-    final key = c.draftKey(refused: status.id),
-        draft = key == null ? null : await c.drafts.read(key);
-    if (draft == null || draft.text.isEmpty) continue;
-    final op = draft.operationId;
-    if (op == null || await c.operationState(op) != 'saved') return true;
+    final key = c.draftKey(refused: status.id);
+    if (key == null) continue;
+    for (final slot in [key, DraftStore.sideKey(key)]) {
+      final draft = await c.drafts.read(slot);
+      if (draft == null || draft.text.isEmpty) continue;
+      final op = draft.operationId;
+      if (op == null || await c.operationState(op) != 'saved') return true;
+    }
   }
   return false;
 }

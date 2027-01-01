@@ -164,6 +164,26 @@ extension _CaptureForm on _CaptureDialogState {
             ),
           ),
         ),
+      if (_unread)
+        WriteNote.boxed(
+          '前の書きかけを、いまは読めません。閉じて開き直すと、出ることがあります。',
+          key: const Key('draft-unread'),
+          late: true,
+          top: gap,
+        )
+      else if (_unkept)
+        WriteNote.boxed(
+          '書きかけを、この端末に書き込めません。アプリを閉じると、ここに書いたことは残りません。',
+          key: const Key('draft-unkept'),
+          late: true,
+          top: gap,
+        ),
+      if (_another)
+        WriteNote(
+          'ほかにも、前の書きかけがあります。いま書いてあるものを保存するか消してから、もう一度開くと出ます。',
+          key: const Key('draft-another'),
+          top: gap,
+        ),
       if (_unsureLines case [final first, ...])
         WriteNote.boxed(
           '前に足そうとした${_unsureLines.length > 1 ? '${_unsureLines.length}件' : '「${clip(first.text, 40)}」'}は、保存できたか確かめられていません。'
@@ -370,8 +390,11 @@ extension _CaptureForm on _CaptureDialogState {
     if (_thinks) return _leaveThinking();
     // 初めに入れてあった文のままなら、書いたことにしない。
     final wrote = text.text.trim().isNotEmpty && text.text != _seedText,
-        kept = _draftKey != null && _keepDrafts;
-    if (!kept && (locked ? _rest != null : wrote)) {
+        slot = _keepDrafts ? _slot : null,
+        kept = slot != null;
+    // 保存できたか確かめられていないものは、「反映待ち」に残る。届いていないと分かったものは、書いたことと同じに扱う。
+    if (!kept &&
+        (_rest != null || wrote && (!locked || (result?.missing ?? false)))) {
       _asking = true;
       final lose = await askToLoseWriting(context, note: notKeptWriting);
       _asking = false;
@@ -387,7 +410,7 @@ extension _CaptureForm on _CaptureDialogState {
             _linesBack,
             kept: kept && wrote && way == WriteWay.action,
           ) ??
-          (kept && wrote && !locked ? writingKept : null),
+          (kept && wrote && !locked ? draftKept(_drafts, slot) : null),
     );
   }
 
@@ -404,7 +427,7 @@ extension _CaptureForm on _CaptureDialogState {
         key != null &&
         !_thinking!.taken &&
         text.text.trim().isNotEmpty) {
-      widget.controller.keepWritten(_vault, writingName(key), _writing());
+      keepWriting(widget.controller, _vault, key, _writing());
     }
     _persistNow();
   }
@@ -413,7 +436,7 @@ extension _CaptureForm on _CaptureDialogState {
   Future<void> _clear() async {
     _finished = true;
     _debounce?.cancel();
-    if (_draftKey case final key?) await _drafts.remove(key);
+    if (_slot case final key?) await _drafts.remove(key);
   }
 
   /// 残らず保存できた。書きかけを消して閉じ、下の画面で知らせる。
@@ -454,7 +477,7 @@ extension _CaptureForm on _CaptureDialogState {
                       : 'people',
                 ),
               );
-    Future<String> back(Iterable<WritingDraft> drafts) {
+    Future<String> back(WritingDraft draft) {
       // 書き直しは、前の依頼がもう片付いていると、「書き直す」を開けない。「書く」に戻す。
       final gone =
           refused != null &&
@@ -464,17 +487,32 @@ extension _CaptureForm on _CaptureDialogState {
         c,
         vault: vault,
         key: gone ? memo : key,
-        draft: drafts.first.withText(
-          [for (final d in drafts) d.text].join('\n\n'),
-        ),
+        draft: draft,
         place: gone ? '書く' : null,
       );
+    }
+
+    // 話ごとに分けて送ったもの（ふつうのメモだけ）は、つないで戻す。行き先が別々だったら、選び直してもらう。
+    Future<String> backParts(List<WritingDraft> parts) async {
+      final to = {for (final part in parts) part.project},
+          told = await putBackWriting(
+            c,
+            vault: vault,
+            key: key,
+            draft: WritingDraft(
+              text: [for (final part in parts) part.text].join('\n\n'),
+              project: to.length > 1 ? null : to.single,
+              happenedOn: parts.first.happenedOn,
+              updatedAt: parts.first.updatedAt,
+            ),
+          );
+      return to.length > 1 ? '$toldプロジェクトは、選び直してください。' : told;
     }
 
     // 書いた内容がこの端末に残っていなかったとき（前回の保存を確かめただけのとき）は、戻す文がない。
     final undone = many || sent.first.draft.text.isEmpty
         ? null
-        : () => back([sent.first.draft]);
+        : () => back(sent.first.draft);
     return WriteEnd(
       saved: sent.last.result,
       undone: undone,
@@ -491,7 +529,7 @@ extension _CaptureForm on _CaptureDialogState {
         more: see,
         undone: undone,
         undoneMany: many
-            ? (gone) => back([
+            ? (gone) => backParts([
                 for (final s in sent)
                   if (gone.contains(s.result.requestId)) s.draft,
               ])

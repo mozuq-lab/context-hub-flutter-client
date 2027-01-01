@@ -78,6 +78,7 @@ extension _CaptureSplit on _CaptureDialogState {
         });
         await _persist();
         final sent = _plain(_writing());
+        await widget.controller.whenIdle();
         last = await widget.controller.save(
           CaptureDraft(
             operationId: operation,
