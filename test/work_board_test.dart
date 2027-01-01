@@ -39,6 +39,9 @@ void main() {
 
       expect(find.text('案内図を印刷する'), findsOneWidget);
       expect(find.text('決まった問い'), findsNothing);
+      expect(find.text('決めたこと（1）'), findsOneWidget);
+      expect(find.text('季節順に並べる'), findsOneWidget);
+      expect(find.text('履歴'), findsOneWidget);
       Future<void> tap(String label) async {
         final f = find.text(label);
         await t.ensureVisible(f);
@@ -49,6 +52,7 @@ void main() {
 
       await tap('未所属');
       expect(find.text('検討中（1）'), findsOneWidget);
+      expect(find.text('決めたこと（0）'), findsOneWidget);
       expect(find.text('やること（0）'), findsOneWidget);
       await tap('AIからの提案 1件');
       expect(find.text('雨の日の開催場所'), findsOneWidget);
