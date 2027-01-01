@@ -19,7 +19,7 @@ import 'package:context_hub_client/core/record_list.dart';
 import 'shortcuts_test.dart' as keys show press;
 import 'today_page_test.dart' show back, startToday;
 
-/// 画面の中で開いているところ（「確認」の種類の画面・「今日」の3つを選ぶ画面など）と、ほかの画面との行き来。
+/// 画面の中で開いているところ（「確認」の種類の画面・「今日やること」を選ぶ画面など）と、ほかの画面との行き来。
 /// 画面どうしの道のりは`shell_navigation_test.dart`が確かめる。
 
 HubViewState _hub(WidgetTester tester) =>
@@ -70,7 +70,7 @@ void main() {
       });
     }
 
-    testWidgets('「今日」の3つを選ぶ画面', (t) async {
+    testWidgets('「今日やること」を選ぶ画面', (t) async {
       await startToday(t);
       await press(t, at('today-pick'));
       expect(at('pick-count'), findsOneWidget);
@@ -149,7 +149,7 @@ void main() {
     expect(at('confirm-group-open').hitTestable(), findsOneWidget);
   });
 
-  testWidgets('3つを選ぶ画面で設定を開いて戻ると、選んでいるところに戻る', (t) async {
+  testWidgets('今日やることを選ぶ画面で設定を開いて戻ると、選んでいるところに戻る', (t) async {
     await startToday(t);
     await press(t, at('today-pick'));
     await press(t, at('nav-look'));

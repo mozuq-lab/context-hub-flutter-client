@@ -283,7 +283,7 @@ extension HubControllerOtherRequests on HubController {
           ? RequestTakenError()
           : StateError(RequestTakenError.text);
     }
-    // 好みや今日の3つをそろえる依頼は、続けて送っても最後の1件だけを示している（`sentRequests`）。その前に送ったものだけがほかの端末に
+    // 好みや今日やることをそろえる依頼は、続けて送っても最後の1件だけを示している（`sentRequests`）。その前に送ったものだけがほかの端末に
     // 届かないよう、待っているものを一緒に取り消す（古いものから。途中で止まっても、示している最後の1件が残る）。
     final earlier = {
       if (status.sharing != null && status.state == 'waiting')
@@ -319,7 +319,7 @@ extension HubControllerOtherRequests on HubController {
       } on WithdrawUnsureError {
         // 消えたかもしれない操作IDでも、保存し直せない。
         await forget();
-        // 送り直したものと、今日の3つに2つ並ばないように。
+        // 送り直したものと、今日やることに2つ並ばないように。
         await _dropAdded(s.id);
         // iPad版では、つながったときに取り消しの続きをするので、書きかけた文もここで消す（消えることは、確かめる画面で伝えてある）。
         // ほかでは、依頼が残っていることもあるので、片付けられたと分かるまで残す。
@@ -332,7 +332,7 @@ extension HubControllerOtherRequests on HubController {
       await forget();
     }
     if (status.state == 'rejected') unawaited(_dropRefusedDraft(requestId));
-    // 「今日」の画面で足したものを取り消したら、今日の3つからも外す。
+    // 「今日」の画面で足したものを取り消したら、今日やることからも外す。
     await _dropAdded(requestId);
   }
 

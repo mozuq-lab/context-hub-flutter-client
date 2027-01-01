@@ -789,7 +789,7 @@ void main() {
       expect(tester.takeException(), isNull);
     }, variant: mac);
 
-    testWidgets('埋まっているときに「今日やる」を押すと、理由と空ける場所を示す', (tester) async {
+    testWidgets('4件目も「今日やる」を押して選べる', (tester) async {
       const four = [Seed('一つ目'), Seed('二つ目'), Seed('三つ目'), Seed('四つ目')];
       final (c, _) = await startNext(tester, four);
       for (var i = 0; i < 3; i++) {
@@ -799,14 +799,9 @@ void main() {
       await hover(tester, find.byKey(Key('next-row-${seedTag(four, 3)}')));
       await tester.tap(find.byKey(Key('today-hover-${seedTag(four, 3)}')));
       await tester.pumpAndSettle();
-      expect(c.today.picks, hasLength(3));
-      expect(noticeText(tester), startsWith('今日選べるのは3つまでです。'));
+      expect(c.today.picks, hasLength(4));
       // 押しても、行の中身は開かない。
       expect(find.byKey(const Key('pane-close')), findsNothing);
-      await tester.tap(find.text('選び直す'));
-      await tester.pumpAndSettle();
-      expect(topTitle(tester), '今日');
-      expect(find.byKey(const Key('pick-count')), findsOne);
       expect(tester.takeException(), isNull);
     }, variant: mac);
 
@@ -893,7 +888,7 @@ void main() {
     });
   });
 
-  group('今日の3つ', () {
+  group('今日やること', () {
     const seeds = [
       Seed('掲示の文面を決める'),
       Seed('会場に電話する'),
@@ -1015,9 +1010,9 @@ void main() {
       semantics.dispose();
     });
 
-    testWidgets('上の帯に読み直す印がない「次の一手」では、下へ引いて読み直す', (tester) async {
+    testWidgets('「次の一手」では、表示を更新する印のほかに下へ引いても読み直せる', (tester) async {
       final (_, access) = await startNext(tester, seeds, size: _phone);
-      expect(find.byTooltip('読み直す'), findsNothing);
+      expect(find.byTooltip('表示を更新'), findsOne);
       access.files = nextVault(const [Seed('掲示の文面を決める'), Seed('椅子を借りる')]);
       await tester.fling(find.text('掲示の文面を決める'), const Offset(0, 400), 1000);
       await tester.pumpAndSettle();

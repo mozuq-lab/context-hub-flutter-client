@@ -18,7 +18,6 @@ import '../look/look.dart';
 import '../look/marks.dart';
 import '../look/phrase_text.dart';
 import '../look/row.dart';
-import '../notice.dart';
 import '../shell/sync_panel.dart';
 import '../undo.dart';
 import '../withdraw.dart';
@@ -175,12 +174,12 @@ extension HubIntake on HubViewState {
                   style: look.noteStyle,
                 ),
               HubLink(
-                c.loading ? '読み込んでいます…' : 'いま読み直す',
+                c.loading ? '読み込んでいます…' : '表示を更新',
                 key: const Key('intake-reload'),
                 size: look.small,
-                onPressed: c.loading || c.saving
-                    ? null
-                    : () => guarded(context, c.reload),
+                onPressed: canRefreshDisplay(c)
+                    ? () => refreshDisplay(context, c)
+                    : null,
               ),
             ],
           ),
@@ -663,7 +662,7 @@ extension HubIntake on HubViewState {
   /// 保存できていない操作を破棄すると、どうなるか。
   String _discarding(CaptureResult result) => !c.preferenceRequest(result)
       ? '破棄すると、ほかの操作をまた保存できるようになり、同じ内容を送り直せます。'
-      : '好みや今日の3つをほかの端末とそろえる依頼です。残っていても、ほかの操作は保存できます。'
+      : '好みや今日やることをほかの端末とそろえる依頼です。残っていても、ほかの操作は保存できます。'
             '${c.preferenceSyncEnabled ? '破棄すると、アプリがあとで送り直します。' : 'そろえるのはやめているので、破棄しても送り直しません。'}';
 
   /// 保存できていない操作（Inputに依頼のファイルがないと確かめられたもの）を破棄する。
@@ -686,9 +685,9 @@ extension HubIntake on HubViewState {
           '保存できていない操作を破棄する',
           '${unsureName(result)}です。${unsavedReason(result)}\n\n'
               '${resent
-                  ? '好みや今日の3つをほかの端末とそろえる依頼なので、破棄すると、アプリがあとで送り直します。'
+                  ? '好みや今日やることをほかの端末とそろえる依頼なので、破棄すると、アプリがあとで送り直します。'
                   : preference
-                  ? '好みや今日の3つをほかの端末とそろえる依頼です。そろえるのはやめているので、破棄しても送り直しません。'
+                  ? '好みや今日やることをほかの端末とそろえる依頼です。そろえるのはやめているので、破棄しても送り直しません。'
                   : '破棄すると、ほかの操作をまた保存できるようになります。'}破棄で変わるのはこの端末の記録だけで、Vaultのファイルは消しません。'
               '${preference ? '' : '同じ内容は、もう一度操作して送り直してください。$left'}',
           '破棄する',

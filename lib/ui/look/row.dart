@@ -97,7 +97,7 @@ class HubRow extends StatefulWidget {
   /// 文の下に添える小さな1行。
   final String? note;
 
-  /// 前に見てから増えた行と、今日の3つに選んでいる行。
+  /// 前に見てから増えた行と、今日やることに選んでいる行。
   final bool fresh, picked;
 
   /// もとのメモの頭。[memoOwn]なら自分の書いた文として示す。
@@ -120,7 +120,7 @@ class HubRow extends StatefulWidget {
   /// 右端に、いつも出しておくボタンなど。
   final Widget? end;
 
-  /// 文を大きく出すか（今日の3つ）。
+  /// 文を大きく出すか（今日やること）。
   final bool large;
 
   /// 行の下に続ける部品。

@@ -167,7 +167,7 @@ void main() {
     }
     final view = _view(files);
     expect(_texts(view.others).toSet(), {'田中さんと旅行に行く', '休んでいる件を田中さんに聞く'});
-    // AIが拾っただけの行でも、今日の3つに選んでいれば、本人のものとして出す。
+    // AIが拾っただけの行でも、今日やることに選んでいれば、本人のものとして出す。
     final item = view.others
         .firstWhere((r) => r.scope == 'resting')
         .project!

@@ -83,7 +83,7 @@ void main() {
       expect(pending.unassignedOwnActions, isEmpty);
       expect(pending.unassignedPendingActions, isEmpty);
       expect(pending.projects[projectId]!.pendingActions.single.from?.key, item.key);
-      // 今日の3つに選んでいたら、反映待ちの間は移す先の反映待ちの行、反映された後は移した先の行に当てる。
+      // 今日やることに選んでいたら、反映待ちの間は移す先の反映待ちの行、反映された後は移した先の行に当てる。
       final pick = TodayPick.of(unassignedScope, item);
       expect(todayOpen(pending, pick), isTrue);
       expect(
@@ -239,7 +239,7 @@ void main() {
     expect(rows(), isNot(contains(row.text)));
   }, timeout: const Timeout(Duration(minutes: 2)));
 
-  test('文を直しても、何度移しても、先に済ませる行動と今日の3つに選んだ行動を見失わない（本体と同じ判断）', () async {
+  test('文を直しても、何度移しても、先に済ませる行動と今日やることに選んだ行動を見失わない（本体と同じ判断）', () async {
     final access = TempAccess();
     await access.init();
     addTearDown(() => access.directory.delete(recursive: true));

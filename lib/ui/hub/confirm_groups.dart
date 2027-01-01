@@ -943,7 +943,7 @@ extension HubConfirmGroups on HubViewState {
       name: tag,
       mark: nextDiamond(row, today),
       fresh: nextFresh(row, view),
-      title: row.shown,
+      title: row.line,
       onTap: () => pickNext(row, view),
       note: notes.isEmpty ? null : notes.join('・'),
       sources: sources,
@@ -975,6 +975,8 @@ extension HubConfirmGroups on HubViewState {
       ],
       links: [
         if (item != null) ...[
+          if (!nextLeaving(row))
+            ideasLink(row.scope, item, 'ideas-$tag', clip(row.line, 60)),
           if (options.isEmpty &&
               !asked &&
               optionsAvailable(

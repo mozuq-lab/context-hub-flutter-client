@@ -195,7 +195,7 @@ Future<(HubController, SeedAccess)> startNext(
 String seedTag(List<Seed> seeds, int index) =>
     seedKey(seeds, index).substring(0, 12);
 
-/// 見本の行[seeds]のうち[indexes]を、昨日の「今日の3つ」に選んだままにした、端末の設定（[SeedAccess.states]の`settings.json`）。
+/// 見本の行[seeds]のうち[indexes]を、昨日の「今日やること」に選んだままにした、端末の設定（[SeedAccess.states]の`settings.json`）。
 /// 開くと、前の日の残りになる。
 String leftFromYesterday(List<Seed> seeds, List<int> indexes) => jsonEncode({
   'handle': 'sample',

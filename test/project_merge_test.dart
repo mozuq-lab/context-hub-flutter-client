@@ -108,7 +108,7 @@ void main() {
       );
       // 項目キーはプロジェクトIDを含むので、統合先では別のキーになる。
       expect(item.key, isNot(old.key));
-      // 統合の前に今日の3つに選んだものは、統合先の行として見つかる。
+      // 統合の前に今日やることに選んだものは、統合先の行として見つかる。
       final pick = TodayPick.of('hub-tool', old),
           found = locatePick(merged, pick)!;
       expect((found.scope, found.item.key), ('context-hub', item.key));

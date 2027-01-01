@@ -79,6 +79,7 @@ extension HubScreenHead on HubViewState {
                       2 +
                       GuideButton.widthOf(context) +
                       trailing.length * _backSize +
+                      SyncButton.iconWidth(look) +
                       SyncButton.widthOf(context, now) <=
                   box.maxWidth;
           return Row(
@@ -91,7 +92,10 @@ extension HubScreenHead on HubViewState {
                 ),
               ),
               ...trailing,
-              if (!wideWindow) ?syncMark(iconOnly: !roomy),
+              if (!wideWindow) ...[
+                ?syncMark(iconOnly: !roomy),
+                RefreshDisplayButton(c),
+              ],
             ],
           );
         },
@@ -320,6 +324,7 @@ extension HubScreenHead on HubViewState {
             width -
             textWidth(context, date, look.sectionStyle()) -
             GuideButton.widthOf(context) -
+            SyncButton.iconWidth(look) -
             _lookWidth,
         labelled = week + SyncButton.widthOf(context, now) <= rest,
         named = week + (now.notable ? SyncButton.iconWidth(look) : 0) <= rest;
@@ -348,6 +353,7 @@ extension HubScreenHead on HubViewState {
           ),
         ),
         ?syncMark(iconOnly: !labelled),
+        RefreshDisplayButton(c),
         Builder(
           builder: (context) => IconButton(
             key: const Key('nav-look'),

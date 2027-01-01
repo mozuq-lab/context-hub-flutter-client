@@ -252,7 +252,7 @@ void main() {
     final a = MemoryUIAccess(), c = await sample(t, a, synced);
     final item = c.repository!.unassignedOwnActions.single,
         tag = item.key.substring(0, 12);
-    // 今日の3つをまだ選んでいなければ、自分で足したものから勧める。
+    // 今日やることをまだ選んでいなければ、自分で足したものから勧める。
     expect(find.byKey(Key('today-offer-$tag')), findsOneWidget);
     await openPage(t, 'next');
     expect(find.byKey(Key('next-row-$tag')), findsOneWidget);

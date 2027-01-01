@@ -20,7 +20,7 @@ extension _HubShellMenus on _HubShellState {
       case HubCommand.search:
         goTo('search');
       case HubCommand.reload:
-        if (canReload) await run(c.reload);
+        if (canReload) await refreshDisplay(context, c);
       case HubCommand.copyContext:
         await copyContext();
       case HubCommand.settings:

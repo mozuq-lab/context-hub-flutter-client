@@ -292,8 +292,9 @@ Future<void> editItemOptions(
   BuildContext context,
   HubController c,
   String projectId,
-  NowItemRef item,
-) async {
+  NowItemRef item, {
+  List<ItemOption> suggestions = const [],
+}) async {
   final features = c.repository?.intakeFeatures.optionsLimits;
   if (features == null) return;
   final limits = (
@@ -307,13 +308,18 @@ Future<void> editItemOptions(
     context,
     c,
     name: 'options/$projectId/${item.key}',
-    form: (written) => OptionsDialog(
-      item: now(),
-      limits: limits,
-      initial: written == null
+    form: (written) {
+      final current = now();
+      var initial = written == null
           ? null
-          : rebaseOptions(written.seen.options, written.next, now().options),
-    ),
+          : rebaseOptions(written.seen.options, written.next, current.options);
+      // 戻した書きかけや、すでに並ぶ選択肢は消さない。送れず開き直したときに案を足し直さない。
+      if (suggestions.isNotEmpty) {
+        initial = [...(initial ?? current.options), ...suggestions];
+        suggestions = const [];
+      }
+      return OptionsDialog(item: current, limits: limits, initial: initial);
+    },
     check: (context, edit) => _checkSecrets(context, c, edit, limits),
     hasWords: (edit) => edit.next.any(
       (o) => !edit.seen.options.any(

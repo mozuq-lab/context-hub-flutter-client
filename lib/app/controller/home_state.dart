@@ -1,6 +1,6 @@
 part of '../controller.dart';
 
-/// 反映の様子と「確認」の件数、この端末から保存したメモの進み具合の知らせ、今日の3つ、Androidのホーム画面ウィジェット、
+/// 反映の様子と「確認」の件数、この端末から保存したメモの進み具合の知らせ、今日やること、Androidのホーム画面ウィジェット、
 /// 端末の通知（確認すること・期日）。
 extension HubControllerHomeState on HubController {
   // ---- 反映の様子と、「確認」の件数 ----
@@ -80,12 +80,12 @@ extension HubControllerHomeState on HubController {
     }
   }
 
-  // ---- 今日の3つ（端末の設定に、Vaultごとに持つ） ----
+  // ---- 今日やること（端末の設定に、Vaultごとに持つ） ----
   // settings.jsonの`today`に、Vaultのidentityごとの今日選んだ項目と、持ち越しの確認を保存する。
   // 好みを端末間でそろえているときは、本人が変えるたびに送り、ほかの端末で後から決めたものを取り込む（preferences.dart）。
   static const _maxTodayVaults = 6;
 
-  /// 今日の3つ。日付が変わっていれば、片付いていない項目を持ち越しの確認へ回した状態を返す
+  /// 今日やること。日付が変わっていれば、片付いていない項目を持ち越しの確認へ回した状態を返す
   /// （保存は次に設定を書くとき。読むたびに持ち越しの日数は増えない）。
   TodayFocus get today {
     final stored = TodayFocus.fromJson(_today[location?.identity ?? '']),
@@ -96,7 +96,7 @@ extension HubControllerHomeState on HubController {
     final settled = stored.settle((p) => settledPick(repo, p)),
             // ほかの端末で決めたもので、その日を締めてあれば、残っているものは「明日も」と答えたもの。
             closed =
-            settled.elsewhere && date != null && repo.dayClosed(date);
+            settled.inferKeep && date != null && repo.dayClosed(date);
     // 区切りが分からない間（起動してすぐに本体の一覧を読めなかったなど）は、いちばん遅い区切りでも日付が変わるまで、残りにしない。
     if (!repo.dayStartKnown && date == dayOf(DateTime.now(), dayStartMax)) {
       return settled;
@@ -119,7 +119,12 @@ extension HubControllerHomeState on HubController {
     if (stored == null) return false;
     final next = today;
     if (jsonEncode(next.toJson()) == jsonEncode(stored)) return false;
-    _putToday(target.identity, next);
+    try {
+      _putToday(target.identity, next);
+    } on StateError {
+      // 容量を超えても前の記録は失わず、日付の判定は表示のたびに行う。
+      return false;
+    }
     if (TodayFocus.fromJson(stored).renamedIn(next)) {
       _markPreference(todayGroup, chosen: false);
     }
@@ -127,22 +132,30 @@ extension HubControllerHomeState on HubController {
   }
 
   void _putToday(String identity, TodayFocus value) {
-    // いま使っているVaultを最後に置き、古いVaultの分から手放す。
-    _today.remove(identity);
-    if (!value.isEmpty) _today[identity] = value.toJson();
-    while (_today.length > _maxTodayVaults) {
-      _today.remove(_today.keys.first);
+    // 設定にはほかのVaultの分も残す。容量や保存先の数を超えても、古い項目を黙って消さない。
+    final next = {..._today}..remove(identity);
+    if (!value.isEmpty) next[identity] = value.toJson();
+    final bytes = utf8.encode(jsonEncode(next)).length;
+    if (next.length > _maxTodayVaults ||
+        (bytes > HubControllerSeen._settingsBudget &&
+            bytes > utf8.encode(jsonEncode(_today)).length)) {
+      todayStorageProblem = next.length > _maxTodayVaults
+          ? '「今日やること」を保存できるVaultの数が上限に達しました。別のVaultで選択を外してください。'
+          : '「今日やること」が端末の設定の容量を超えました。項目を減らしてから、もう一度お試しください。';
+      throw StateError(todayStorageProblem!);
     }
+    todayStorageProblem = null;
+    _today = next;
   }
 
-  /// 今日の3つを変えて、端末に保存する。好みを端末間でそろえているときは、選んだものが変わったら（1日を締める[closing]・締めを
+  /// 今日やることを変えて、端末に保存する。好みを端末間でそろえているときは、選んだものが変わったら（1日を締める[closing]・締めを
   /// 取り消す[reopening]ときは、変わらなくても。ほかの端末にも「明日も」と答えたことが伝わるように）、少し待ってほかの端末へも送る。
   ///
-  /// 3つそのものを変えていないとき（前の日の残りを外す・締める）は、選び直したのではないので、ほかの端末で選んだものには負けるように
-  /// する（まだ届いていない3つを、空の3つなどで消さない）。
+  /// 選んだものや順番を変えていないとき（前の日の残りを外す・締める）は、選び直したのではないので、ほかの端末で選んだものには負けるように
+  /// する（まだ届いていない選択を、空の一覧などで消さない）。
   ///
   /// 決めた日時（[TodayFocus.at]）は、選んだものが変わったら、いまにする。締める・締めを取り消すときは、[change]が決める。
-  /// 締めたことをまだ送らないうちに取り消して、締める前の3つ（`before`）に戻るなら、版も締める前に戻す（締めなかったのと同じ）。
+  /// 締めたことをまだ送らないうちに取り消して、締める前の選択（`before`）に戻るなら、版も締める前に戻す（締めなかったのと同じ）。
   Future<void> _saveToday(
     TodayFocus Function(TodayFocus current) change, {
     bool closing = false,
@@ -191,23 +204,24 @@ extension HubControllerHomeState on HubController {
         : null;
     try {
       await _writeSettings();
-    } catch (_) {
+    } catch (e) {
       // 保存できなかった選択を、保存できたように見せない。
       _today = before;
       _setPreferenceState(identity, todayGroup, version, dirty: unsent);
       _closedToday = closed;
       _changed();
-      throw StateError('今日の3つを保存できませんでした。もう一度お試しください。');
+      if (e is StateError && e.message == HubControllerSeen.settingsTooLarge) {
+        rethrow;
+      }
+      throw StateError('今日やることを保存できませんでした。もう一度お試しください。');
     }
     _changed();
     if (sharing) _schedulePreferenceSend();
   }
 
-  /// 今日の3つに、もう1つ選べないか。片付けたもの（片付ける依頼を送ったものを含む）は、次に選んだものと入れ替わるので数えない。
-  bool get todayFull {
-    final focus = today;
-    return focus.full(_openIn(focus));
-  }
+  /// 項目のキーを頼りに上または下へ動かし、順番も他の端末に伝える。
+  Future<void> moveToday(String itemKey, int by) =>
+      _saveToday((t) => t.move(itemKey, by));
 
   bool Function(TodayPick) _openIn(TodayFocus focus) {
     final repo = repository;
@@ -219,12 +233,12 @@ extension HubControllerHomeState on HubController {
       [...focus.picks, ...focus.carry].any(_openIn(focus));
 
   Future<void> _addPick(TodayPick pick) => _saveToday((t) {
-    final next = t.add(pick, open: _openIn(t)), date = t.date;
-    // もう締めた日に足したものも、「明日も」と残す（ほかの端末でも、締めた日に残っているものはそう扱う。[today]）。
-    return date != null && repository!.dayClosed(date) ? next.keepAll() : next;
+    final date = t.date;
+    // 締めた日には、追加した項目に「明日も」を付ける。ほかの端末から届いた選択の印は変えない。
+    return t.add(pick, tomorrow: date != null && repository!.dayClosed(date));
   });
 
-  /// 次の一手・未解決の項目を、今日の3つに加える（[on]がfalseなら外す）。
+  /// 次の一手・未解決の項目を、今日やることに加える（[on]がfalseなら外す）。
   /// 持ち越しの確認にある項目を加えると、「今日も続ける」として持ち越しから移す。
   Future<void> setToday(String projectId, String itemKey, bool on) async {
     if (!on) return _saveToday((t) => t.remove(itemKey));
@@ -247,11 +261,11 @@ extension HubControllerHomeState on HubController {
     await _addPick(TodayPick.of(projectId, item));
   }
 
-  /// 「今日」の画面で足した文（足した依頼が[requestId]）を、今日の3つに加える。一覧に載ったら、その項目の選択に置き換わる。
+  /// 「今日」の画面で足した文（足した依頼が[requestId]）を、今日やることに加える。一覧に載ったら、その項目の選択に置き換わる。
   Future<void> addToday(String requestId, String text) =>
       _addPick(TodayPick.added(requestId, text));
 
-  /// 足した依頼を取り消したら、今日の3つからも外す。端末の設定に書けなくても、取り消しそのものは済んでいるので続ける。
+  /// 足した依頼を取り消したら、今日やることからも外す。端末の設定に書けなくても、取り消しそのものは済んでいるので続ける。
   Future<void> _dropAdded(String requestId) async {
     final added = [
       for (final p in [...today.picks, ...today.carry])
@@ -264,7 +278,7 @@ extension HubControllerHomeState on HubController {
     }
   }
 
-  /// [day]を締めて、今日の3つと前の日の残りのうち、[keep]を「明日も」と残し（次の日も、確かめずに今日の3つに入る）、[drop]を外す。
+  /// [day]を締めて、今日やることと前の日の残りのうち、[keep]を「明日も」と残し（次の日も、確かめずに今日やることに入る）、[drop]を外す。
   Future<void> closeToday(
     String day, {
     required Iterable<TodayPick> keep,
@@ -279,12 +293,7 @@ extension HubControllerHomeState on HubController {
       },
     };
     return _saveToday((t) {
-      final next = t.close(
-        day,
-        keep: names(keep),
-        drop: names(drop),
-        open: _openIn(t),
-      );
+      final next = t.close(day, keep: names(keep), drop: names(drop));
       // 「明日も」と残したことも、いま決めたこと。
       return next.keep.isEmpty && next.samePicks(t)
           ? next
@@ -292,20 +301,9 @@ extension HubControllerHomeState on HubController {
     }, closing: true);
   }
 
-  /// 締めを取り消したときに、締める前（[before]。分からなければnull）に選んでいた3つへ戻す。締めた後に選んだもののうち、
-  /// 入りきらずに外れたものの文を返す。
-  Future<List<String>> reopenToday(TodayFocus? before) async {
-    var left = const <String>[];
-    await _saveToday((t) {
-      final open = _openIn(t), next = t.reopen(before, open: open);
-      left = [
-        for (final p in t.picks)
-          if (open(p) && !next.keys.contains(p.itemKey)) p.text,
-      ];
-      return next;
-    }, reopening: (before: before));
-    return left;
-  }
+  /// 締める前の選択に、締めた後で足したものも残す。
+  Future<void> reopenToday(TodayFocus? before) =>
+      _saveToday((t) => t.reopen(before), reopening: (before: before));
 
   /// 持ち越しの確認から外す（今日はやらない）。
   Future<void> dropCarried(String itemKey) =>

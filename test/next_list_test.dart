@@ -110,14 +110,14 @@ void main() {
     expect(list.empty, isEmpty);
   });
 
-  test('候補でも、本人が印を付けた行・今日の3つに選んだ行は、まん中に並べる', () {
+  test('候補でも、本人が印を付けた行・今日やることに選んだ行は、まん中に並べる', () {
     final seeds = [
       Seed('期日を付けた読み取り', kind: SeedKind.summary, marks: dueMark('2026-12-03')),
       const Seed('今日やる読み取り', kind: SeedKind.summary),
       const Seed('まだの読み取り', kind: SeedKind.summary),
       const Seed('未定の読み取り', project: unassignedScope, kind: SeedKind.summary),
     ];
-    // 項目一覧の印は、プロジェクト未定のAIの行には付かない。今日の3つは端末だけの印なので、どちらにも効く。
+    // 項目一覧の印は、プロジェクト未定のAIの行には付かない。今日やることは端末だけの印なので、どちらにも効く。
     final list = listOf(
       nextVault(seeds),
       picked: {seedKey(seeds, 1), seedKey(seeds, 3)},

@@ -206,7 +206,7 @@ class ConfirmGroups {
   final HubRepository repo;
   final DateTime now;
 
-  /// 「今日の3つ」に選んだ項目のキーと、行を並べる1つのプロジェクト（[nextListOf]と同じ）。
+  /// 「今日やること」に選んだ項目のキーと、行を並べる1つのプロジェクト（[nextListOf]と同じ）。
   /// [of]が効くのは、「次の一手」と「まだ決めていないこと」の行だけ。
   final Set<String> picked;
   final HubProject? of;

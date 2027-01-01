@@ -396,7 +396,7 @@ extension HubItemActions on HubViewState {
   /// 一覧の行（本人が追加した行動・AIが読み取った行）から、新しいプロジェクトの作成を依頼する。
   /// 行は、作ったプロジェクトの最初の次の一手として引き継ぐ（付けていた期日などは本体が写し、元の行は元の一覧から外れる）。
   Future<void> newProjectFrom(NowItemRef item) async {
-    // 今日の3つに選んでいたら、選んだままにする（引き継いだ先の行に当たる。[locatePick]）。
+    // 今日やることに選んでいたら、選んだままにする（引き継いだ先の行に当たる。[locatePick]）。
     await showProjectCreate(
       context,
       c,
@@ -432,7 +432,7 @@ extension HubItemActions on HubViewState {
       title: fromScope == unassignedScope ? 'プロジェクトへ移す' : 'ほかのプロジェクトへ移す',
       about: item.shown,
       note:
-          '${item.section == 'open' ? '移した先でも「まだ決めていないこと」に載ります。期日・見直す日・並べた選択肢・返事待ち・「いつかやる」は、移した先に引き継ぎます。' : '期日・見直す日・繰り返し・手間の目安・返事待ち・「いつかやる」は、移した先に引き継ぎます。'}「今日の3つ」に選んでいれば、選んだままです。元に戻すときは、移した先でもう一度移します。',
+          '${item.section == 'open' ? '移した先でも「まだ決めていないこと」に載ります。期日・見直す日・並べた選択肢・返事待ち・「いつかやる」は、移した先に引き継ぎます。' : '期日・見直す日・繰り返し・手間の目安・返事待ち・「いつかやる」は、移した先に引き継ぎます。'}「今日やること」に選んでいれば、選んだままです。元に戻すときは、移した先でもう一度移します。',
       choices: [
         for (final t in targets)
           (
@@ -741,7 +741,7 @@ extension HubItemActions on HubViewState {
     }
   }
 
-  /// 定例の今の回を片付けられるか（行の丸・右の欄・今日の3つで共通）。日付の依頼が反映待ちの間は出さない。
+  /// 定例の今の回を片付けられるか（行の丸・右の欄・今日やることで共通）。日付の依頼が反映待ちの間は出さない。
   /// プロジェクト未定の行では、本人が追加した行動に、記録に対応した本体のときだけ。
   bool canCompleteRound(NowItemRef item, {bool unassigned = false}) =>
       item.repeating &&

@@ -226,7 +226,7 @@ class _HubShellState extends State<HubShell> {
   bool get _canAnnounce =>
       mounted && !c.loading && !c.saving && !c.composing && !noticeHeld.value;
 
-  /// 自動の知らせ（反映を待っていた「元に戻す」と、足した問いの「選択肢を並べる」と、ほかの端末で替わった今日の3つと、この端末から
+  /// 自動の知らせ（反映を待っていた「元に戻す」と、足した問いの「選択肢を並べる」と、ほかの端末で替わった今日やることと、この端末から
   /// 保存したメモの進み具合）を1つ出す。
   /// 操作の結果の案内より先に取り出して消してしまわないよう、描いた後にもう一度確かめてから取り出す。
   void _announce() {
@@ -311,12 +311,12 @@ class _HubShellState extends State<HubShell> {
     return true;
   }
 
-  /// この端末で今日の3つに選んでいたものが、ほかの端末で後から選んだものに替わったことを知らせる。出したらtrue。
+  /// この端末で今日やることに選んでいたものが、ほかの端末で後から選んだものに替わったことを知らせる。出したらtrue。
   bool _announceToday() {
     if (!c.takeTodayReplaced()) return false;
     notice(
       context,
-      '今日の3つが、ほかの端末であとから選んだものに替わりました。',
+      '今日やることが、ほかの端末であとから選んだものに替わりました。',
       automatic: true,
       action: page == 'home'
           ? null
@@ -406,7 +406,7 @@ class _HubShellState extends State<HubShell> {
 
   bool get canCompose =>
       c.repository != null && c.captureWarning == null && !c.loading;
-  bool get canReload => c.location != null && !c.loading;
+  bool get canReload => canRefreshDisplay(c);
 
   /// 次の一手を追加できるか（メモを書ける状態で、本体が行動の追加に対応し、保存の途中でない）。
   bool get canAct => canCompose && !c.saving && canAddAction(c);
@@ -633,12 +633,7 @@ class _HubShellState extends State<HubShell> {
         automaticallyImplyLeading: false,
         title: const Text('ContextHub'),
         actions: [
-          if (c.location != null)
-            IconButton(
-              tooltip: '読み直す',
-              onPressed: c.loading ? null : () => run(c.reload),
-              icon: const Icon(Icons.refresh, size: 21),
-            ),
+          if (c.location != null) RefreshDisplayButton(c),
           IconButton(
             tooltip: 'このアプリについて',
             icon: const Icon(Icons.info_outline),
@@ -695,7 +690,7 @@ class _HubShellState extends State<HubShell> {
             ? (
                 key: const Key('notice-reload'),
                 label: 'もう一度読む',
-                onPressed: () => run(c.reload),
+                onPressed: () => refreshDisplay(context, c),
               )
             : null,
       ),
@@ -710,7 +705,7 @@ class _HubShellState extends State<HubShell> {
                 : (
                     key: const Key('remote-retry'),
                     label: 'つなぎ直す',
-                    onPressed: () => run(c.reload),
+                    onPressed: () => refreshDisplay(context, c),
                   ),
           ),
     if (c.captureWarning != null) NoticeBox(c.captureWarning!, error: true),

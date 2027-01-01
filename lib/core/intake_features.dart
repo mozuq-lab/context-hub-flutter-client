@@ -436,9 +436,11 @@ class IntakeFeatures {
   bool undoes(String kind) =>
       operations.contains('answer-undo') && answerUndoKinds.contains(kind);
 
-  /// 「今日の3つ」を端末の間でそろえる好み（client-preferencesの`today`）の、選べる件数・持ち越しの件数・文の文字数の上限
+  /// 「今日やること」を端末の間でそろえる好み（client-preferencesの`today`）の、選べる件数・持ち越しの件数・文の文字数の上限
   /// （`today_picks`）。対応前の本体はnull（この端末だけに残す）。
-  final ({int max, int carryMax, int textMaxChars})? todayPickLimits;
+  /// 件数の上限がない本体では、件数の代わりに依頼全体の容量を見る。
+  final ({int? max, int? carryMax, int textMaxChars, int? maxBytes})?
+  todayPickLimits;
   bool get todayPicks => preferences && todayPickLimits != null;
 
   /// 決めたことの答え合わせの上限（`item_decision_checks`: ひとことの文字数・既定の候補の月数・付けられる日数・並べる件数・詳細に添える件数）。対応前の本体はnull。
@@ -551,7 +553,7 @@ class IntakeFeatures {
 
   bool get happenedOn => captureFields.contains('happened_on');
 
-  /// 「プロジェクト未定」の行を完了・却下にでき、「今日の3つ」に選べる（行に項目キーがある）。
+  /// 「プロジェクト未定」の行を完了・却下にでき、「今日やること」に選べる（行に項目キーがある）。
   bool get unassignedItems => itemScopes.contains(unassignedScope);
 
   /// 本人が次の一手に直接足す行動（`kind: action`）を送れる。
@@ -873,12 +875,19 @@ class IntakeFeatures {
         },
         todayPickLimits: switch (m['today_picks']) {
           {
+            'group': 'today_all',
+            'max_bytes': final int bytes,
+            'text_max_chars': final int chars,
+          }
+              when bytes >= 1 && chars >= 1 =>
+            (max: null, carryMax: null, textMaxChars: chars, maxBytes: bytes),
+          {
             'max': final int max,
             'carry_max': final int carry,
             'text_max_chars': final int chars,
           }
               when max >= 1 && carry >= 1 && chars >= 1 =>
-            (max: max, carryMax: carry, textMaxChars: chars),
+            (max: max, carryMax: carry, textMaxChars: chars, maxBytes: null),
           _ => null,
         },
         decisionCheckLimits: switch (m['item_decision_checks']) {

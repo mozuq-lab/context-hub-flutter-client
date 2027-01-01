@@ -178,14 +178,17 @@ final _clientPreferencesKind = _IntakeKind(
         : '好みをほかの端末とそろえる（$names）';
   },
   accept: (repo, read, r, ack, input) {
-    final applied = r['applied'];
+    final raw = r['applied'];
+    final applied = raw is List && raw.every((v) => v is String)
+        ? raw.cast<String>().map(preferenceGroupOf).toList()
+        : null;
     _require(
-      applied is List &&
+      applied != null &&
           applied.every(sharedPreferenceGroups.contains) &&
           r['deduped'] is bool,
     );
     read.preferenceAck = (
-      applied: applied as List,
+      applied: applied!,
       received: timestamp(ack['received_at']),
     );
     read.item.detail = applied.isEmpty

@@ -90,7 +90,7 @@ void main() {
       everyElement(isIn(shown)),
     );
 
-    // 今日の3つに選んだもの・持ち越しに出ているものは、上に出ているので並べない。
+    // 今日やることに選んだもの・持ち越しに出ているものは、上に出ているので並べない。
     TodayPick pick(int i) =>
         TodayPick('context-hub', seedKey(seeds, i), seeds[i].text);
     expect(

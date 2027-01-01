@@ -55,7 +55,7 @@ const homeWidgetMaxBytes = 4096;
 /// 本文を出す場合も、秘密情報らしい文字列は伏せる。
 /// 件数は「次の一手」の画面の見出しと同じにする。行は、期日が近い項目を先に並べ、いま手を付けられないもの
 /// （見直す日まで休ませている項目・次の回を待っている定例・片付ける報告を送った項目）は出さない。
-/// 本人が[focus]（今日の3つ）に選んだ項目は、期日の近い項目よりも先に並べる。
+/// 本人が[focus]（今日やること）に選んだ項目は、期日の近い項目よりも先に並べる。
 /// [confirm]は、「確認」の画面で1件ずつ答えるものの数。
 Map<String, Object?> homeWidgetContent(
   HubRepository repo, {
@@ -122,7 +122,7 @@ Map<String, Object?> homeWidgetContent(
       ));
     }
     // 本人が付けた期日が近い行動はプロジェクトの項目と一緒に先頭へ、見直す日まで休ませている行動は出さない。
-    // 「今日の3つ」に選んだAIの行は、件数と同じく本人のものとして出す。
+    // 「今日やること」に選んだAIの行は、件数と同じく本人のものとして出す。
     var order = 0;
     for (final i in [
       ...repo.unassignedOwnActions,
@@ -166,7 +166,7 @@ Map<String, Object?> homeWidgetContent(
     return i < 0 ? focus.picks.length : i;
   }
 
-  // 安定した並べ替え（今日の3つの順、残りは元の順）。
+  // 安定した並べ替え（今日やることの順、残りは元の順）。
   final entries = [
     for (final (i, e) in ordered.indexed) (rank(e), i, e),
   ]..sort((a, b) => a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2));

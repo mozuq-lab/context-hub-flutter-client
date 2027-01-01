@@ -55,7 +55,7 @@ enum HubCommand {
   newAction('次の一手を足す'),
   guided('AIと考える'),
   search('記録を探す'),
-  reload('読み直す'),
+  reload('表示を更新'),
   copyContext('開いているプロジェクトの、AIに渡す文章をコピー'),
   settings('設定'),
   guide('使い方を探す'),

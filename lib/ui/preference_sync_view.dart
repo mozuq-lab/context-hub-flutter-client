@@ -5,7 +5,7 @@ import '../app/controller.dart';
 import '../core/preferences.dart';
 import 'views.dart' show timeLabel;
 
-/// 好み（ピン留めと並び順・メモのひな形・文脈かごの上限）と今日の3つを、ほかの端末とそろえるかを選ぶ。Vaultごとに選ぶ。
+/// 好み（ピン留めと並び順・メモのひな形・文脈かごの上限）と今日やることを、ほかの端末とそろえるかを選ぶ。Vaultごとに選ぶ。
 Future<void> showPreferenceSync(BuildContext context, HubController c) async {
   var busy = false;
   String? problem;
@@ -74,11 +74,18 @@ Future<void> showPreferenceSync(BuildContext context, HubController c) async {
                   if (groups.contains(todayGroup)) ...[
                     const SizedBox(height: 8),
                     const Text(
-                      '今日の3つは、2台で別々に選ぶと、あとから選んだほうの3つになります（1つずつは混ぜません）。',
+                      '今日やることは、2台で別々に選ぶと、あとから選んだほうの一覧になります（1つずつは混ぜません）。共有した当日の項目名は本体のHOME.mdにも載ります。',
                       key: Key('preference-sync-today'),
                       style: TextStyle(fontSize: 13, height: 1.6),
                     ),
                   ],
+                  if (c.todaySharingProblem case final message?)
+                    Text(
+                      message,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
                   const SizedBox(height: 12),
                   if (!c.preferenceSyncSupported && !enabled)
                     const Text(

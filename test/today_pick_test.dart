@@ -16,7 +16,7 @@ import 'next_list_test.dart' show doing;
 import 'next_vault.dart';
 import 'today_page_test.dart' show at, back, count, picks, startToday;
 
-/// 「今日」の3つの出し入れ。片付いたものとの入れ替え・前の日の残り・選ぶ画面の並びと動きを確かめる。
+/// 「今日やること」の出し入れ。片付いたものの表示・前の日の残り・選ぶ画面の並びと動きを確かめる。
 ///
 /// 選ぶ・足す・締めるの基本は`today_page_test.dart`、記録の計算は`today_test.dart`が確かめる。
 
@@ -53,7 +53,7 @@ Map<String, String> _done(Set<int> done) => nextVault([
     done.contains(i) ? Seed(s.text, day: s.day, marks: _resolved(i + 1)) : s,
 ]);
 
-/// 端末に残した今日の3つが[focus]のときに、アプリを開く前の用意。
+/// 端末に残した今日やることが[focus]のときに、アプリを開く前の用意。
 void Function(SeedAccess) _left(TodayFocus focus) =>
     (access) => access.states['settings.json'] = jsonEncode({
       'handle': 'sample',
@@ -70,13 +70,13 @@ void main() {
   final yesterday = addScheduleDays(hubToday(), -1);
 
   group('片付いたもの', () {
-    testWidgets('3つとも片付けたら、次を選べる・足せる。先に片付けたものから入れ替わる', (t) async {
+    testWidgets('片付いたものを残して、次を選べる・足せる', (t) async {
       final (c, access) = await startToday(t, seeds: _seeds);
       for (final i in [0, 1, 2]) {
         await c.setToday('context-hub', seedKey(_seeds, i), true);
       }
       await settleRows(t);
-      expect(at('today-pick'), findsNothing);
+      expect(at('today-pick'), findsOneWidget);
       access.files = _done({0, 1, 2});
       await c.reload();
       await settleRows(t);
@@ -87,19 +87,25 @@ void main() {
       await t.pump();
       await press(t, at('next-quick-submit'));
       await settleRows(t);
-      expect(picks(c), ['案内の文を直す', '冊子の表紙を決める', '花を買う']);
+      expect(picks(c), ['会場の見積もりを頼む', '案内の文を直す', '冊子の表紙を決める', '花を買う']);
       expect(at('today-all-done'), findsNothing);
 
-      // 選ぶ画面の枠には、残っているものだけを出す。
+      // 選ぶ画面の枠には、片付いたものも出す。
       await press(t, at('today-pick'));
       await settleRows(t);
-      expect(t.widget<Text>(at('pick-count')).data, '1 / 3');
+      expect(t.widget<Text>(at('pick-count')).data, '4件');
       await press(t, at('pick-row-${_tag(3)}'));
-      expect(t.widget<Text>(at('pick-count')).data, '2 / 3');
-      expect(picks(c), ['冊子の表紙を決める', '花を買う', '参加者の名簿を作る']);
+      expect(t.widget<Text>(at('pick-count')).data, '5件');
+      expect(picks(c), [
+        '会場の見積もりを頼む',
+        '案内の文を直す',
+        '冊子の表紙を決める',
+        '花を買う',
+        '参加者の名簿を作る',
+      ]);
     });
 
-    testWidgets('片付いた行も、開いて今日の3つから外せる', (t) async {
+    testWidgets('片付いた行も、開いて今日やることから外せる', (t) async {
       final (c, access) = await startToday(t, seeds: _seeds);
       await c.setToday('context-hub', seedKey(_seeds, 0), true);
       access.files = _done({0});
@@ -113,7 +119,7 @@ void main() {
       expect(at('today-row-${_tag(0)}'), findsNothing);
     });
 
-    testWidgets('3つ埋まってから足したものは、足したうえで「次の一手」に入れたと伝える', (t) async {
+    testWidgets('4件目に足したものも今日の選択に入る', (t) async {
       final (c, access) = await startToday(t, seeds: _seeds);
       for (final i in [0, 1]) {
         await c.setToday('context-hub', seedKey(_seeds, i), true);
@@ -121,15 +127,15 @@ void main() {
       await settleRows(t);
       await t.enterText(at('next-quick-add'), '花を買う');
       await t.pump();
-      // 書いている間に3つ埋まっても、書きかけの欄は残す。
+      // 書いている間に3つ目を選んでも、書きかけの欄は残す。
       await c.setToday('context-hub', seedKey(_seeds, 2), true);
       await settleRows(t);
-      expect(count(t), '3 / 3');
+      expect(count(t), '3件');
       await press(t, at('next-quick-submit'));
       await settleRows(t);
       expect(access.sent.single.body.trim(), '花を買う');
-      expect(noticeText(t), '「花を買う」を足しました。今日の3つは埋まっているので、「次の一手」に入れました。');
-      expect(picks(c), ['会場の見積もりを頼む', '案内の文を直す', '冊子の表紙を決める']);
+      expect(noticeText(t), '「花を買う」を足しました。Mac miniが受け取るまで、「反映待ち」と出ます。');
+      expect(picks(c), ['会場の見積もりを頼む', '案内の文を直す', '冊子の表紙を決める', '花を買う']);
     });
   });
 
@@ -159,8 +165,8 @@ void main() {
       }
     });
 
-    testWidgets('3つ選んであれば、先に外すよう伝える。片付いたものがあれば、入れ替えて続けられる', (t) async {
-      final (c, access) = await startToday(
+    testWidgets('3つ選んでいても持ち越しを追加できる', (t) async {
+      final (c, _) = await startToday(
         t,
         seeds: _seeds,
         before: _left(
@@ -172,20 +178,10 @@ void main() {
           ),
         ),
       );
-      expect(_asked(t), '昨日の残りです。3つ選んであるので、続けるときは、先にどれかを外してください。');
-      await press(t, at('today-keep-${_tag(3)}'));
-      expect(noticeText(t), contains('3つ'));
-      expect(picks(c), hasLength(3));
-      expect(c.today.carry, hasLength(1));
-
-      ScaffoldMessenger.of(t.element(at('today-carry'))).clearSnackBars();
-      access.files = _done({1});
-      await c.reload();
-      await settleRows(t);
       expect(_asked(t), '昨日の残りです。今日もやりますか？');
       await press(t, at('today-keep-${_tag(3)}'));
       await settleRows(t);
-      expect(picks(c), ['会場の見積もりを頼む', '冊子の表紙を決める', '参加者の名簿を作る']);
+      expect(picks(c), ['会場の見積もりを頼む', '案内の文を直す', '冊子の表紙を決める', '参加者の名簿を作る']);
       expect(c.today.carry, isEmpty);
     });
 
@@ -274,7 +270,7 @@ void main() {
           await t.pumpAndSettle();
           expect(t.getTopLeft(row).dy, top, reason: '$size $i');
         }
-        expect(at('pick-full'), findsOneWidget);
+        expect(at('pick-full'), findsNothing);
         final top = t.getTopLeft(row).dy;
         // ×を続けて押しても、前に詰まった隣のものまで外さない。
         await t.tap(at('pick-remove-0'));
@@ -315,7 +311,7 @@ void main() {
     });
   });
 
-  testWidgets('取りかかり中のものは「続きから」の先頭に出し、今日の3つに選ぶとそちらへ移る', (t) async {
+  testWidgets('取りかかり中のものは「続きから」の先頭に出し、今日やることに選ぶとそちらへ移る', (t) async {
     final seeds = [
       ..._seeds,
       const Seed('名札を作る', day: 8, marks: doing),

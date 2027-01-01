@@ -728,11 +728,11 @@ class LayoutSweep {
     return kinds;
   }
 
-  /// 「今日」の、3つを選ぶ画面と、今日を締める画面。
+  /// 「今日やること」を選ぶ画面と、今日を締める画面。
   Future<void> dayScreens() async {
     await page('home', '今日');
     for (final (button, inside, name) in const [
-      ('today-pick', 'pick-done', '今日の3つを選ぶ画面'),
+      ('today-pick', 'pick-done', '今日やることを選ぶ画面'),
       ('today-close', 'day-close-submit', '今日を締める画面'),
     ]) {
       final open = find.byKey(Key(button));

@@ -24,6 +24,7 @@ import '../page_titles.dart';
 import '../parts.dart';
 import '../save_checks.dart';
 import '../shell/back_to.dart';
+import '../shell/sync_panel.dart';
 import '../undo.dart';
 import 'basket_page.dart';
 import 'candidate_drops.dart';
@@ -133,13 +134,13 @@ class HubViewState extends State<HubView> {
   /// 「月と年のふりかえり」に並べるもの。同じ記録と期間の間は、数え直さない。
   ((HubRepository, String, String), PeriodView)? periodSeen;
 
-  /// 1人の画面に並べるもの（記録・人・日付・今日の3つと、そのときの中身）。
+  /// 1人の画面に並べるもの（記録・人・日付・今日やることと、そのときの中身）。
   ((HubRepository, String, String, String), PersonView)? personSeen;
 
-  /// 「今日」の画面で、今日の3つを選んでいるか。
+  /// 「今日」の画面で、今日やることを選んでいるか。
   bool picking = false;
 
-  /// 「今日」の候補から選んでいる途中か。1つ選んでも、3つ埋まるか画面を移るまでは、残りの候補を出しておく。
+  /// 「今日」の候補から選んでいる途中か。1つ選んでも、画面を移るまでは、残りの候補を出しておく。
   bool offering = false;
 
   /// 「今日」の「今週の気づき」で見ている1件の番号。
@@ -932,7 +933,7 @@ class HubViewState extends State<HubView> {
         constraints: const BoxConstraints(maxWidth: pageMaxWidth),
         child: HubLook.of(context).touch
             ? RefreshIndicator(
-                onRefresh: () => guarded(context, c.reload),
+                onRefresh: () => refreshDisplay(context, c),
                 child: list,
               )
             : list,

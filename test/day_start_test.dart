@@ -188,7 +188,7 @@ void main() {
     }
   });
 
-  test('決めた日時のない前の版の「今日の3つ」は、区切りの時刻から始まる日に決めたものと見る', () {
+  test('決めた日時のない前の版の「今日やること」は、区切りの時刻から始まる日に決めたものと見る', () {
     for (final hour in [0, 4, 6]) {
       hubDayStart = hour;
       final focus = TodayFocus(
@@ -241,7 +241,7 @@ void main() {
   });
 
   // 0時から6時の間に動かしたときだけ、今日が1日先に見える。
-  test('起動してすぐに本体の一覧を読めなくても、選んでいた今日の3つを残りにしない', () async {
+  test('起動してすぐに本体の一覧を読めなくても、選んでいた今日やることを残りにしない', () async {
     hubDayStart = 0;
     final access = MemoryUIAccess();
     await access.init();
@@ -275,7 +275,7 @@ void main() {
     expect(dayChoiceLabel('明日', '2026-12-31', jst('2026-12-30T04:00')), '明日');
   });
 
-  test('0時すぎに区切りを遅くしても、選んだばかりの今日の3つを残りにしない', () {
+  test('0時すぎに区切りを遅くしても、選んだばかりの今日やることを残りにしない', () {
     final focus = TodayFocus(
       date: '2026-12-30',
       picks: [TodayPick(projectId, 'a' * 64, '書く')],

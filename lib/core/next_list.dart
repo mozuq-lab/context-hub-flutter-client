@@ -1,6 +1,7 @@
 import 'intake_features.dart' show unassignedScope;
 import 'models.dart';
 import 'parser.dart' show plainInline;
+import 'question_title.dart';
 import 'repository.dart';
 
 // 「次の一手」の画面に並べる行と、まとまりの計算。画面の部品は使わない。
@@ -54,7 +55,7 @@ class NextRow {
   /// 「提案」の行の項目キー（項目に結び付かないので、「やらない」だけがこれで指す）。分からなければnull。
   final String? proposalKey;
 
-  /// 「提案」の行に、AIが付けた短い見出し。項目の行では、項目のもの（[NowItemRef.title]）を使う。
+  /// 「提案」の短い見出し、または元のメモで補った問い。なければ項目のもの（[NowItemRef.title]）を使う。
   final String? title;
 
   /// AIが拾っただけの行（本人は、まだ自分のやることにしていない）。
@@ -70,7 +71,9 @@ class NextRow {
   String get shown => plainInline(text);
 
   /// 一覧の行に出す文。AIが付けた短い見出しがあればそれを出し、もとの文は、行を押した先に出す。
-  String get line => item?.title ?? title ?? shown;
+  String get line => question && item?.action == true
+      ? shown
+      : title ?? item?.title ?? shown;
 
   bool get unassigned => scope == unassignedScope;
   bool get question => section == 'open';
@@ -236,7 +239,7 @@ class NextList {
 }
 
 /// 本人の印が付いた行か（AIが拾った行でも、本人が期日などを付けていれば本人のものとして並べる）。
-/// [picked]は「今日の3つ」に選んだ項目と、持ち越しの確認に残る項目のキー（`TodayFocus.keys`）。
+/// [picked]は「今日やること」に選んだ項目と、持ち越しの確認に残る項目のキー（`TodayFocus.keys`）。
 bool nextMarked(NowItemRef item, Set<String> picked) =>
     item.action ||
     item.scheduled ||
@@ -293,7 +296,7 @@ const nextPendingPrefix = 'pending:';
 /// 項目の行の名前。
 String nextItemId(String scope, String key) => '$scope:$key';
 
-/// 項目1つを、まとまりの外に1行で出すときの行（「今日の3つ」・確認のカードなど）。本人のものとして並べる。
+/// 項目1つを、まとまりの外に1行で出すときの行（「今日やること」・確認のカードなど）。本人のものとして並べる。
 NextRow nextRowOf(HubRepository repo, String scope, NowItemRef item) {
   final project = repo.projects[scope];
   return NextRow(
@@ -303,6 +306,7 @@ NextRow nextRowOf(HubRepository repo, String scope, NowItemRef item) {
     text: item.text.trim(),
     project: project,
     entry: project?.entryOf(item),
+    title: questionTitle(repo, item),
     item: item,
     source: item.action
         ? null
@@ -474,6 +478,9 @@ NextList nextListOf(
       scope: project.id,
       section: section,
       text: item?.text.trim() ?? entry.text,
+      title: item == null || candidate || reading
+          ? null
+          : questionTitle(repo, item),
       project: project,
       entry: entry,
       item: item,
@@ -658,7 +665,7 @@ NextList nextListOf(
           candidate: split && (item == null || !nextMarked(item, picked)),
           order: order,
         );
-        // 今日の3つに選んだ行など、本人の印が付いた行は、まん中の一覧に並べる。
+        // 今日やることに選んだ行など、本人の印が付いた行は、まん中の一覧に並べる。
         if (row.candidate) {
           list.candidates.add(row);
         } else {

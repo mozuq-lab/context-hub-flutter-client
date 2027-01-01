@@ -275,7 +275,7 @@ void main() {
     expect(await key(LogicalKeyboardKey.arrowUp), contains('search-query'));
   }, variant: mac);
 
-  testWidgets('今日の3つを選ぶ画面と、「確認」の種類の画面でも、Tabでどの区画にも止まれる', (t) async {
+  testWidgets('今日やることを選ぶ画面と、「確認」の種類の画面でも、Tabでどの区画にも止まれる', (t) async {
     await startConfirm(t, size: const Size(1280, 3000));
     for (final group in confirmVaultGroups) {
       await openPage(t, 'review');

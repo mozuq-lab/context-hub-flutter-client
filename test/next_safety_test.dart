@@ -4,7 +4,6 @@ import 'package:context_hub_client/app/controller.dart';
 import 'package:context_hub_client/core/intake_features.dart'
     show unassignedScope;
 import 'package:context_hub_client/core/models.dart';
-import 'package:context_hub_client/core/today.dart' show todayMax;
 import 'package:context_hub_client/storage/vault_access.dart';
 import 'package:context_hub_client/ui/hub/hub_view.dart' show HubViewState;
 import 'package:context_hub_client/ui/undo.dart'
@@ -918,14 +917,8 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    for (final (name, size, from) in [
-      ('右の欄を開いたまま', _wide, null),
-      ('設定に移ってから', _wide, 'settings'),
-      ('下から出る面の中で', _phone, null),
-    ]) {
-      testWidgets('今日の3つが埋まっているときの案内は、$name「選び直す」を押せて、押さなければ時間で消える', (
-        tester,
-      ) async {
+    for (final size in [_wide, _phone]) {
+      testWidgets('今日やることを4件目も選べて外せる（$size）', (tester) async {
         const rows = [
           Seed('一つ目'),
           Seed('二つ目', day: 2),
@@ -933,32 +926,16 @@ void main() {
           Seed('四つ目', day: 4),
         ];
         final (c, _) = await startNext(tester, rows, size: size);
-        for (var i = 0; i < todayMax; i++) {
+        for (var i = 0; i < 3; i++) {
           await c.setToday('context-hub', seedKey(rows, i), true);
         }
         await tester.pumpAndSettle();
-        final tag = seedTag(rows, 3), phone = size == _phone;
+        final tag = seedTag(rows, 3);
         await openNextRow(tester, tag);
-        Future<void> pick() async {
-          await press(tester, find.byKey(Key('today-$tag')));
-          expect(noticeText(tester), startsWith('今日選べるのは3つまでです。'));
-        }
-
-        await pick();
-        await tester.pump(const Duration(seconds: 30));
-        await tester.pumpAndSettle();
-        expect(noticeText(tester), isNull);
-        expect(find.byKey(const Key('next-sheet-result')), findsNothing);
-        await pick();
-        if (from != null) await openPage(tester, from);
-        await tester.tap(
-          phone ? find.byKey(const Key('next-sheet-undo')) : find.text('選び直す'),
-        );
-        await tester.pumpAndSettle();
-        expect(topTitle(tester), '今日');
-        expect(find.byKey(const Key('pick-count')), findsOne);
-        expect(find.byKey(const Key('next-sheet')), findsNothing);
-        expect(c.today.picks, hasLength(todayMax));
+        await press(tester, find.byKey(Key('today-$tag')));
+        expect(c.today.picks, hasLength(4));
+        await press(tester, find.byKey(Key('today-$tag')));
+        expect(c.today.picks, hasLength(3));
         expect(tester.takeException(), isNull);
       });
     }
